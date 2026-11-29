@@ -57,6 +57,7 @@ export function approvalStatusText(t: Translate, status: ApprovalStatus | string
     case 'denied': return t('approvalStatus.denied')
     case 'expired': return t('approvalStatus.expired')
     case 'consumed': return t('approvalStatus.consumed')
+    case 'cancelled': return t('approvalStatus.cancelled')
     default: return t('common.unknownStatus')
   }
 }

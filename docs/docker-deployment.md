@@ -87,11 +87,11 @@ make docker-smoke     # 容器栈验收：HTTP/MCP/预览，失败非零
 `make docker-up` 完成后：
 
 - Web（含 `/api`、`/oauth`、`/mcp`）：<http://localhost:18080>
-- 独立预览站：<http://localhost:18081>
+- 独立预览站：<http://127.0.0.1:18081>
 - app 调试直连（仅本机）：<http://127.0.0.1:18088>
-- 健康检查：`curl -fsS http://localhost:18080/healthz`、`curl -fsS http://localhost:18081/healthz`
+- 健康检查：`curl -fsS http://localhost:18080/healthz`、`curl -fsS http://127.0.0.1:18081/healthz`
 
-注意：默认 `YAJI_DOCKER_PUBLIC_ORIGIN=http://localhost:18080`。预览 CSP 对回环地址会自动同时允许 `localhost` 与 `127.0.0.1` 的同端口，因此本地用两者打开都能嵌入预览；但 OAuth issuer / Cookie 仍以 `YAJI_DOCKER_PUBLIC_ORIGIN` 为准，建议固定使用 `localhost:18080`。预览站默认 origin 是 `http://localhost:18081`。生产域名需要额外 origin 时设置 `YAJI_PREVIEW_FRAME_ANCESTORS`（空格/逗号分隔），并使用与真实访问地址一致的主站 origin。需要 8080/8081 时同时覆盖四个变量（见第 5 节），不要让端口与 origin 不一致。
+注意：默认 `YAJI_DOCKER_PUBLIC_ORIGIN=http://localhost:18080`。预览 CSP 对回环地址会自动同时允许 `localhost` 与 `127.0.0.1` 的同端口，因此本地用两者打开都能嵌入预览；但 OAuth issuer / Cookie 仍以 `YAJI_DOCKER_PUBLIC_ORIGIN` 为准，建议固定使用 `localhost:18080`。预览站默认 origin 是 `http://127.0.0.1:18081`。生产域名需要额外 origin 时设置 `YAJI_PREVIEW_FRAME_ANCESTORS`（空格/逗号分隔），并使用与真实访问地址一致的主站 origin。需要 8080/8081 时同时覆盖四个变量（见第 5 节），不要让端口与 origin 不一致。
 
 只启动不重建：
 
@@ -143,7 +143,7 @@ make docker-smoke
 - `linjian` 登录、`yaji_csrf` Cookie、`GET /api/me`、`/api/me/works` 与公开发现流的 seed 数据。
 - `POST /mcp` `initialize` 经 nginx 返回 200；未授权 `tools/list` 返回 401 + `WWW-Authenticate: resource_metadata=...`。
 - 预览站 `/healthz`；创建真实预览票据并访问票据 URL（CSP `sandbox allow-scripts` + `Cache-Control: no-store`）。
-- 本机有 Go 时额外运行 `backend/cmd/yaji-smoke` 完整 30 项（`YAJI_SMOKE_FULL=0` 可跳过）。
+- 本机有 Go 时额外运行 `backend/cmd/yaji-smoke` 完整 32 项（`YAJI_SMOKE_FULL=0` 可跳过）。
 
 任一项失败脚本返回非零；`yaji-smoke` 默认清理临时账号/作品，审计记录保留，`-keep` 可保留现场（`make docker-smoke` 暂不透传参数，可直连运行）：
 
@@ -153,6 +153,35 @@ cd backend && YAJI_SMOKE_BASE_URL=http://localhost:18080 \
 ```
 
 另可按第 7 节的浏览器路径人工走查：登录 → 发现流 → 固定版详情 → 预览 iframe → 工作台/管理。
+
+## 6.1 安全开关与 origin/Git CA
+
+Compose 直接转发这些环境变量（shell 环境优先于 `.env`），用于本地演练和部署边界验证：
+
+```sh
+# 关闭注册、关闭预览、切换实例模式；seed 会因 public 自动跳过
+YAJI_MODE=public \
+YAJI_PREVIEW_ENABLED=false \
+YAJI_REGISTRATION_ENABLED=false \
+docker compose --profile stack config
+
+# 自定义预览来源/旧票据/审批不可回退；主站 origin 必须与浏览器实际地址一致
+YAJI_DOCKER_PUBLIC_ORIGIN=https://yaji.example.com \
+YAJI_DOCKER_PREVIEW_BASE_URL=https://preview.example.com \
+YAJI_PREVIEW_FRAME_ANCESTORS='https://yaji.example.com https://www.yaji.example.com' \
+docker compose --profile stack up -d
+
+# 内网 Git CA：宿主机文件只读挂载到容器固定路径
+YAJI_GIT_CA_HOST_FILE=/srv/private/internal-ca.pem \
+YAJI_GIT_CA_FILE=/etc/yaji/git-ca.pem \
+YAJI_GIT_ALLOW_INSECURE=false \
+docker compose --profile stack up -d
+```
+
+- 默认预览 origin 使用 `http://127.0.0.1:18081`，主站使用 `http://localhost:18080`，两者 host 不同，避免只靠端口区分 Cookie 域。
+- `YAJI_GIT_ALLOW_INSECURE` 默认 false；只有本地 HTTP Gitea 测试才显式设 true。
+- `deploy/empty-ca.pem` 是未配置 CA 时的空占位挂载；设置 `YAJI_GIT_CA_FILE` 时必须同时提供 `YAJI_GIT_CA_HOST_FILE`。
+- 公开模式不会再由 seed 写开发账号：`public` 时 seed 容器以 0 跳过。
 
 ## 7. 生产部署必须替换/确认
 
@@ -198,7 +227,7 @@ docker compose --profile stack down -v   # 删除 yaji-postgres / yaji-rustfs �
 |---|---|---|
 | 进程 | `go run ./cmd/yajid` + Vite 构建产物 | `app` 容器 + `frontend`(nginx) 容器 |
 | Web 入口 | `http://127.0.0.1:8088`（Go 托管 `web/dist`） | `http://localhost:18080`（nginx 托管静态 SPA，Go 的 `YAJI_WEB_DIST` 留空） |
-| 预览站 | `http://localhost:8089` | `http://localhost:18081` |
+| 预览站 | `http://localhost:8089` | `http://127.0.0.1:18081` |
 | 接口代理 | 同源 Go 服务；Vite 开发时 `/api` 代理到 8088 | nginx 把 `/api /oauth /.well-known /mcp /healthz` 反代到 `app:8088` |
 | 数据库/对象 | 宿主机 `127.0.0.1:55432` / `:59000` | 容器网络 `postgres:5432` / `rustfs:9000`；**同一组数据卷** |
 | seed | 宿主机 `go run ./cmd/yaji-seed` | 容器内 `seed` 服务执行 `/app/yaji-seed`（`make docker-up` 自动一次） |
@@ -220,7 +249,14 @@ docker compose --profile stack down -v   # 删除 yaji-postgres / yaji-rustfs �
 
 ## 11. 本次验证结论与未验证项
 
-**已验证：** 在 arm64 Docker Desktop 上用本地等价镜像完成 `docker compose --profile stack build`、`up`、seed、健康检查、nginx 代理、MCP 代理、预览票据，以及 `scripts/docker-smoke.sh` 的容器检查（PASS 15/15）和完整 30 项 `yaji-smoke`（PASS 30/30）。Web 构建 + 45 项前端测试通过；Chrome 实测 zh/en × light/dark。详细证据见 [Docker 与主题验收记录](docker-i18n-verification.md)。
+**已验证：** 在 arm64 Docker Desktop 上用本地等价镜像完成 `docker compose --profile stack build`、`up`、seed、健康检查、nginx 代理、MCP 代理、预览票据，以及 `scripts/docker-smoke.sh` 的容器检查（PASS 16/16）和完整 32 项 `yaji-smoke`（PASS 32/32）。Web 构建 + 51 项前端测试通过；Chrome 实测 zh/en × light/dark。：
+
+- `YAJI_MODE=public YAJI_PREVIEW_ENABLED=false YAJI_REGISTRATION_ENABLED=false` 重建后，`/api/auth/session` 实际返回 `public/false/false`，注册 403，预览站与 preview-ticket 404，seed 输出「跳过开发 seed」并退出 0。
+- 默认主站 `localhost:18080`、预览 `127.0.0.1:18081` 为不同 host；Chrome 实测跨 host iframe 正常。
+- nginx 访问日志只记录 `/api/transfers/downloads/[redacted]` 与 uploads 脱敏路径，完整票据不再入日志。
+- 已验证预览票据在所有者退出后 200→404（容器实测）；更多失败用例在 Go 集成测试中。
+
+详细证据见 [复审修复验收记录](review-fix-verification.md)。
 
 
 - 官方默认镜像（`golang:1.27-alpine`、`alpine:3.22`、`node:24-alpine`、`nginx:1.27-alpine`）在受限网络中未能实际拉取；本次用等价本地镜像完成构建/启动/验收，参数化入口已在 compose 中保留。

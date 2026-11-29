@@ -5,6 +5,7 @@ package gitimport
 import (
 	"context"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"os/exec"
@@ -89,19 +90,29 @@ func ValidateURL(raw string, opt Options) (*url.URL, error) {
 	if len(opt.AllowedHosts) == 0 {
 		return nil, importErr("git_host_not_allowed", "未配置允许的 Git host，拒绝导入")
 	}
-	host := strings.ToLower(u.Host)
 	hostname := strings.ToLower(u.Hostname())
+	port := u.Port()
 	allowed := false
 	for _, entry := range opt.AllowedHosts {
 		entry = strings.ToLower(strings.TrimSpace(entry))
 		if entry == "" {
 			continue
 		}
-		if entry == host || entry == hostname {
-			allowed = true
-			break
+		entryHost, entryPort := splitHostPortLoose(entry)
+		if entryHost != hostname {
+			continue
 		}
-		if !strings.Contains(entry, ":") && u.Port() == "" && entry == hostname {
+		if entryPort != "" {
+			// 配置了端口的条目只允许完全相同的 host:port，禁止换端口绕过。
+			if port == entryPort {
+				allowed = true
+				break
+			}
+			continue
+		}
+		// 无端口条目只允许 scheme 默认端口：https 443 / http 80；
+		// 未显式写端口等价于默认端口，其余任意端口一律拒绝。
+		if port == "" || port == defaultSchemePort(u.Scheme) {
 			allowed = true
 			break
 		}
@@ -114,6 +125,28 @@ func ValidateURL(raw string, opt Options) (*url.URL, error) {
 		return nil, importErr("invalid_git_url", "Git 地址路径不合法")
 	}
 	return u, nil
+}
+
+// splitHostPortLoose 解析允许列表条目：带端口时按 host:port 拆分，
+// 不带端口时视为整个 entry 是 hostname。IPv6 字面量需写成 [::1]:port 形式。
+func splitHostPortLoose(entry string) (host, port string) {
+	if h, p, err := net.SplitHostPort(entry); err == nil {
+		return strings.Trim(h, "[]"), p
+	}
+	return strings.Trim(entry, "[]"), ""
+}
+
+// defaultSchemePort 返回 scheme 的默认端口。只允许 https/http，
+// ValidateURL 已在更早的分支拒绝其他 scheme。
+func defaultSchemePort(scheme string) string {
+	switch scheme {
+	case "https":
+		return "443"
+	case "http":
+		return "80"
+	default:
+		return ""
+	}
 }
 
 // ValidateSubdir 校验并返回干净的相对子目录（空表示仓库根）。
@@ -143,6 +176,25 @@ func sanitizeGitError(err error, rawURL string) string {
 		msg = msg[:300] + "…"
 	}
 	return "git 命令失败：" + msg
+}
+
+// gitBaseArgs 构造所有 git 子命令共享的安全配置：
+//   - 禁用重定向，避免白名单 host 把请求 302 到任意地址；
+//   - AllowInsecure 只影响是否允许 http scheme，绝不关闭 HTTPS TLS 校验；
+//   - file:// 仅在显式 AllowFile 且目标本身是 file scheme 时放行 protocol.file.allow；
+//   - CA 文件继续通过 http.sslCAInfo 传给内网 Git。
+func gitBaseArgs(tmpDir, scheme string, opt Options) []string {
+	args := []string{
+		"-c", "core.hooksPath=" + filepath.Join(tmpDir, "no-hooks"),
+		"-c", "http.followRedirects=false",
+	}
+	if scheme == "file" && opt.AllowFile {
+		args = append(args, "-c", "protocol.file.allow=always")
+	}
+	if opt.CAFile != "" {
+		args = append(args, "-c", "http.sslCAInfo="+opt.CAFile)
+	}
+	return args
 }
 
 // Import 克隆来源并生成 subdir 快照（ZIP 包）。临时目录在返回前删除，不保存仓库历史。
@@ -182,13 +234,7 @@ func Import(ctx context.Context, rawURL, ref, subdir string, opt Options) (*Resu
 		"GIT_CONFIG_GLOBAL="+filepath.Join(tmp, "empty-gitconfig"),
 		"HOME="+tmp,
 	)
-	baseArgs := []string{"-c", "core.hooksPath=" + filepath.Join(tmp, "no-hooks"), "-c", "protocol.file.allow=always"}
-	if opt.AllowInsecure {
-		baseArgs = append(baseArgs, "-c", "http.sslVerify=false")
-	}
-	if opt.CAFile != "" {
-		baseArgs = append(baseArgs, "-c", "http.sslCAInfo="+opt.CAFile)
-	}
+	baseArgs := gitBaseArgs(tmp, repoURL.Scheme, opt)
 	run := func(args ...string) (string, error) {
 		full := append(append([]string{}, baseArgs...), args...)
 		cmd := exec.CommandContext(ctx, opt.GitBin, full...)

@@ -190,16 +190,6 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actor := s.actor(r)
-	if ticket.UserID != nil {
-		if actor == nil {
-			httpx.WriteError(w, r, httpx.Err(http.StatusUnauthorized, "unauthorized", "下载链接绑定登录账号，请先登录"))
-			return
-		}
-		if actor.User.ID != *ticket.UserID || actor.User.Status != "active" {
-			httpx.WriteError(w, r, httpx.Err(http.StatusForbidden, "forbidden", "下载链接不属于当前账号"))
-			return
-		}
-	}
 	work, err := s.getWork(r.Context(), ticket.WorkID)
 	if err != nil {
 		httpx.WriteError(w, r, s.notFound())
@@ -214,30 +204,66 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, s.notFound())
 		return
 	}
-	if ticket.UserID == nil {
-		if work.Visibility != "public" {
+	sameUser := ticket.UserID != nil && actor != nil && actor.User.ID == *ticket.UserID
+	bindingOK := sameUser && ticketBindingMatchesActor(actor, ticket)
+	switch {
+	case work.Visibility != "public":
+		// 私有作品：只允许所有者本人、私有签发且当前请求凭证正是票据绑定凭证。
+		if ticket.IssuedVisibility != "private" || ticket.UserID == nil || *ticket.UserID != work.OwnerID || !bindingOK {
 			httpx.WriteError(w, r, s.notFound())
 			return
 		}
-	} else if actor != nil && actor.User.ID != work.OwnerID && !canReadWork(actor, work) {
-		httpx.WriteError(w, r, s.notFound())
-		return
+	case ticket.IssuedVisibility == "private":
+		// 私有签发票据在作品后来公开时仍要求绑定凭证仍有效（退出/撤销即失效）。
+		if !bindingOK {
+			httpx.WriteError(w, r, s.notFound())
+			return
+		}
+	default:
+		// 公开票据：作品仍公开时可用；匿名票据不要求登录，登录绑定的票据仍要求同一用户。
+		if ticket.UserID != nil && !sameUser {
+			httpx.WriteError(w, r, s.notFound())
+			return
+		}
 	}
 	data, err := s.Blob.Get(r.Context(), storage.PackageKey(version.ID))
 	if err != nil {
 		httpx.WriteError(w, r, s.notFound())
 		return
 	}
+	// 优先使用版本保存的原始包文件名与内容类型；旧版本为空时回退既有命名。
 	name := fmt.Sprintf("%s-%s.zip", work.Title, version.Semver)
+	if version.PackageFilename != nil && strings.TrimSpace(*version.PackageFilename) != "" {
+		name = normalizeMultipartFilename(*version.PackageFilename)
+	}
+	contentType := "application/octet-stream"
+	if version.PackageContentType != nil && strings.TrimSpace(*version.PackageContentType) != "" {
+		contentType = strings.TrimSpace(*version.PackageContentType)
+	}
 	disp := mime.FormatMediaType("attachment", map[string]string{"filename": name})
 	if disp == "" {
 		disp = `attachment; filename="artifact.zip"`
 	}
-	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Disposition", disp)
 	w.Header().Set("Content-Length", fmt.Sprintf("%d", len(data)))
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
+}
+
+// ticketBindingMatchesActor 校验当前请求凭证是否正是票据签发时绑定的会话或访问令牌。
+// 私有票据在退出、撤销或改用其他凭证后必须失效。
+func ticketBindingMatchesActor(actor *auth.Actor, t *model.Ticket) bool {
+	if actor == nil || t == nil || t.UserID == nil || actor.User.ID != *t.UserID {
+		return false
+	}
+	if t.SessionID != nil && actor.SessionID != "" && *t.SessionID == actor.SessionID {
+		return true
+	}
+	if t.AccessTokenID != nil && actor.AccessTokenID != "" && *t.AccessTokenID == actor.AccessTokenID {
+		return true
+	}
+	return false
 }

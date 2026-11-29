@@ -19,8 +19,8 @@ make dev
 
 ```sh
 make docker-build      # 构建 yaji-app 与 yaji-frontend
-make docker-up         # Web http://localhost:18080，预览 http://localhost:18081
-make docker-smoke      # 前端 + API + MCP + 预览 + 30 项 smoke
+make docker-up         # Web http://localhost:18080，预览 http://127.0.0.1:18081
+make docker-smoke      # 前端 + API + MCP + 预览 + 32 项 smoke
 make docker-down
 ```
 
@@ -30,19 +30,19 @@ make docker-down
 
 ```sh
 make verify             # 格式/静态检查/构建 + Go 单测 + Web 测试与构建
-make smoke              # 对运行中的实例走 HTTP + MCP 全链路（30 项 PASS）
+make smoke              # 对运行中的实例走 HTTP + MCP 全链路（32 项 PASS）
 make test-integration   # 真实 PostgreSQL + RustFS 集成测试
 ```
 
-更详细步骤（可选本地 Gitea、Claude Code/Codex CLI OAuth 连接检查、浏览器走查、隔离探针）见 [本地复验手册](docs/local-verification.md)。容器与双语/主题的本轮证据见 [Docker 与主题验收记录](docs/docker-i18n-verification.md)。
+更详细步骤（可选本地 Gitea、Claude Code/Codex CLI OAuth 连接检查、浏览器走查、隔离探针）见 [本地复验手册](docs/local-verification.md)。容器与双语/主题的证据见 [Docker 与主题验收记录](docs/docker-i18n-verification.md)；复审阻塞修复见 [复审修复验收记录](docs/review-fix-verification.md)。
 
 ## 已接通的第一批
 
 - **真实身份**：本地注册/登录/退出、Argon2id、服务端会话、CSRF、禁用账号撤销会话与令牌；无演示身份切换。
 - **不可变版本**：PostgreSQL 迁移与触发器、同作品 semver 唯一、逐文件 SHA-256、规范化 digest、原始字节摘要、RustFS 保存原件与预览对象、重复 semver 409。
-- **Agent 入口**：OAuth 2.1 + PKCE + 动态客户端注册/预注册、Streamable HTTP MCP（31 个工具）、上传/下载票据、operationId 与 `Idempotency-Key`。
-- **业务闭环**：发现、固定版详情、反馈提交、维护者跟进、关联更晚修复版、提交者查询、举报处置、首次公开审批、单版撤回、Fork 独立私有、点赞/收藏、审计查询。
-- **独立预览**：不同 host/port、票据路径前缀、CSP sandbox、无 Cookie、每次请求复核状态，撤回/转私/禁用后立即拒绝。
+- **Agent 入口**：OAuth 2.1 + PKCE + 动态客户端注册/预注册、Streamable HTTP MCP（35 个工具）、维护者待办/审批查询/治理撤回/版本验证证据、上传下载票据、operationId 与可续办幂等租约。
+- **业务闭环**：发现、固定版详情、反馈提交、维护者跟进、关联更晚修复版、提交者查询、举报处置、首次公开审批（可取消/重提）、单版撤回、Fork 独立私有、点赞/收藏（固定版）、审计查询。
+- **独立预览**：不同 host/port、票据路径前缀、CSP sandbox、无 Cookie；票据绑定签发会话/访问令牌与可见性，退出/转私/禁用后立即拒绝。
 - **Web**：React 19 + TanStack Router + shadcn/ui，登录、发现、详情、Studio、Admin 接入真实 API；未接通项在界面明确标注。
 - **双语与主题**：zh-CN / en-US 切换（localStorage + 浏览器语言，首屏无闪烁），light / dark 中性黑白主题（跟随系统或手动切换）；服务端内容保持原文。
 - **Docker**：后端多阶段镜像（非 root、`CGO=0`、vendor 依赖、含 git/CA），前端 Node 构建 + nginx 静态/同源反代；Compose `stack` profile 含 app/frontend/seed；独立预览站与 MCP 走 nginx 代理。

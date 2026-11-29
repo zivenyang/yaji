@@ -111,31 +111,35 @@ type FileMeta struct {
 }
 
 type Version struct {
-	ID            string     `db:"id"`
-	WorkID        string     `db:"work_id"`
-	Semver        string     `db:"semver"`
-	Notes         string     `db:"notes"`
-	Status        string     `db:"status"`
-	Digest        string     `db:"digest"`
-	PackageSHA256 string     `db:"package_sha256"`
-	FormatCheck   string     `db:"format_check"`
-	SourceType    string     `db:"source_type"`
-	SourceLabel   string     `db:"source_label"`
-	SourceURL     *string    `db:"source_url"`
-	SourceCommit  *string    `db:"source_commit"`
-	SourcePrivate bool       `db:"source_private"`
-	PreviewEntry  *string    `db:"preview_entry"`
-	Files         []FileMeta `db:"-"`
-	FilesJSON     []byte     `db:"files"`
-	Requirements  []byte     `db:"requirements"`
-	Dependencies  []byte     `db:"dependencies"`
-	Manifest      []byte     `db:"yaji_manifest"`
-	TaskSpec      []byte     `db:"task_spec"`
-	StoragePrefix string     `db:"storage_prefix"`
-	CreatedAt     time.Time  `db:"created_at"`
-	PublishedAt   *time.Time `db:"published_at"`
-	WithdrawnAt   *time.Time `db:"withdrawn_at"`
-	OperationID   string     `db:"-"`
+	ID            string  `db:"id"`
+	WorkID        string  `db:"work_id"`
+	Semver        string  `db:"semver"`
+	Notes         string  `db:"notes"`
+	Status        string  `db:"status"`
+	Digest        string  `db:"digest"`
+	PackageSHA256 string  `db:"package_sha256"`
+	FormatCheck   string  `db:"format_check"`
+	SourceType    string  `db:"source_type"`
+	SourceLabel   string  `db:"source_label"`
+	SourceURL     *string `db:"source_url"`
+	SourceCommit  *string `db:"source_commit"`
+	SourcePrivate bool    `db:"source_private"`
+	PreviewEntry  *string `db:"preview_entry"`
+	// PackageFilename/PackageContentType 保存上传时的原始包文件名与内容类型；
+	// 旧版本为空时下载接口回退到 Title-Semver.zip 与 application/octet-stream。
+	PackageFilename    *string    `db:"package_filename"`
+	PackageContentType *string    `db:"package_content_type"`
+	Files              []FileMeta `db:"-"`
+	FilesJSON          []byte     `db:"files"`
+	Requirements       []byte     `db:"requirements"`
+	Dependencies       []byte     `db:"dependencies"`
+	Manifest           []byte     `db:"yaji_manifest"`
+	TaskSpec           []byte     `db:"task_spec"`
+	StoragePrefix      string     `db:"storage_prefix"`
+	CreatedAt          time.Time  `db:"created_at"`
+	PublishedAt        *time.Time `db:"published_at"`
+	WithdrawnAt        *time.Time `db:"withdrawn_at"`
+	OperationID        string     `db:"-"`
 }
 
 func (v *Version) Decode() {
@@ -230,15 +234,35 @@ type Upload struct {
 }
 
 // Ticket 同时用于下载票据与预览票据。
+// IssuedVisibility 记录签发时作品可见性；SessionID/AccessTokenID 记录签发时
+// 的会话或访问令牌，用于私有票据在退出/撤销后立即失效。
 type Ticket struct {
-	ID        string     `db:"id"`
-	TokenHash string     `db:"token_hash"`
-	WorkID    string     `db:"work_id"`
-	VersionID string     `db:"version_id"`
-	UserID    *string    `db:"user_id"`
-	ExpiresAt time.Time  `db:"expires_at"`
-	CreatedAt time.Time  `db:"created_at"`
-	RevokedAt *time.Time `db:"revoked_at"`
+	ID               string     `db:"id"`
+	TokenHash        string     `db:"token_hash"`
+	WorkID           string     `db:"work_id"`
+	VersionID        string     `db:"version_id"`
+	UserID           *string    `db:"user_id"`
+	SessionID        *string    `db:"session_id"`
+	AccessTokenID    *string    `db:"access_token_id"`
+	IssuedVisibility string     `db:"issued_visibility"`
+	ExpiresAt        time.Time  `db:"expires_at"`
+	CreatedAt        time.Time  `db:"created_at"`
+	RevokedAt        *time.Time `db:"revoked_at"`
+}
+
+// VersionEvidence 是版本验证证据的数据库实体。
+type VersionEvidence struct {
+	ID            string    `db:"id"`
+	WorkID        string    `db:"work_id"`
+	VersionID     string    `db:"version_id"`
+	Client        string    `db:"client"`
+	ClientVersion string    `db:"client_version"`
+	Environment   string    `db:"environment"`
+	Task          string    `db:"task"`
+	Outcome       string    `db:"outcome"`
+	Method        string    `db:"method"`
+	RecordedBy    string    `db:"recorded_by"`
+	RecordedAt    time.Time `db:"recorded_at"`
 }
 
 type Job struct {
@@ -342,6 +366,20 @@ type FileView struct {
 	Text        string `json:"text,omitempty"`
 }
 
+// EvidenceView 是版本验证证据的对外形态。
+// 记录成功只代表有人记录过一次真实执行结果，不代表平台背书安全或客户端兼容。
+type EvidenceView struct {
+	ID          string    `json:"id"`
+	Harness     string    `json:"harness"`
+	HarnessVer  string    `json:"harnessVersion"`
+	Environment string    `json:"environment"`
+	Task        string    `json:"task"`
+	Outcome     string    `json:"outcome"`
+	Method      string    `json:"method"`
+	RecordedBy  *UserRef  `json:"recordedBy"`
+	Date        time.Time `json:"date"`
+}
+
 type VersionView struct {
 	ID            string             `json:"id"`
 	WorkID        string             `json:"workId"`
@@ -361,7 +399,7 @@ type VersionView struct {
 	Dependencies  any                `json:"dependencies"`
 	YajiManifest  any                `json:"yajiManifest"`
 	TaskSpec      any                `json:"taskSpec"`
-	Evidence      []any              `json:"evidence"`
+	Evidence      []EvidenceView     `json:"evidence"`
 	OperationID   string             `json:"operationId,omitempty"`
 }
 

@@ -102,8 +102,9 @@
 | PUT | `/api/works/{workId}/bookmark` | 登录 | `{versionId}` 收藏固定版（可已撤回，保留提示）；`DELETE` 取消。 |
 | GET | `/api/works/{workId}/versions/{versionId}/files` | 按可见性 | 文件清单。 |
 | GET | `/api/works/{workId}/versions/{versionId}/file?path=...` | 按可见性 | 只读文本内容（≤256KiB，text/* 或已知文本扩展），不执行；二进制 `415`。 |
-| POST | `/api/works/{workId}/versions/{versionId}/download-ticket` | 按可见性 | 返回 `{url,sha256,size,expiresAt}`；下载原始包。撤回/转私后旧票据立即失效。 |
-| POST | `/api/works/{workId}/versions/{versionId}/preview-ticket` | 按可见性 | 返回 `{url,expiresAt}`，`url` 指向独立预览站；详情页按需申请。发现流不申请。 |
+| POST | `/api/works/{workId}/versions/{versionId}/download-ticket` | 按可见性 | 返回 `{url,sha256,size,expiresAt}`；下载原始包，绑定签发凭证与可见性；退出/转私/撤回后旧票据立即失效。 |
+| POST | `/api/works/{workId}/versions/{versionId}/preview-ticket` | 按可见性 | 返回 `{url,expiresAt}`，`url` 指向独立预览站；票据绑定签发会话/访问令牌与可见性。发现流不申请。 |
+| POST | `/api/works/{workId}/versions/{versionId}/evidence` | 所有者/发布委托 | 记录真实执行结果：`{harness,harnessVersion?,environment?,task,outcome:"passed"|"failed",method?}`；仅已发布版本；`VersionView.evidence` 可读。 |
 | GET | `/api/me/works` | 登录 | 自己维护的作品（含私有）。 |
 | GET | `/api/me/bookmarks` | 登录 | 收藏版及当前可读状态。 |
 
@@ -116,7 +117,7 @@
 | POST | `/api/transfers/uploads` | Bearer 或 Cookie（发布权限）：`{filename,size,sha256}`。返回 `{uploadId,url,method:"PUT",headers,expiresAt}`，`url` 为同源绝对或相对路径。 |
 | PUT | `/api/transfers/uploads/{uploadId}?token=...` | 原始字节直传，最大 10MiB。校验大小与摘要；过期/已用/摘要不符拒绝。完成后状态 `uploaded`。 |
 | GET | `/api/transfers/uploads/{uploadId}` | 返回 `{status,sha256,size,expiresAt}`；ID 本身不授权，需同一主体/令牌。 |
-| GET | `/api/transfers/downloads/{token}` | 下载原始包；绑定版本与主体，短时有效；每次重新校验当前权限。 |
+| GET | `/api/transfers/downloads/{token}` | 下载原始包；绑定版本、可见性、签发会话/令牌与主体，短时有效；每次重新校验。响应保留原始文件名与内容类型（单 HTML 为 `.html`/`text/html`，生成 ZIP 为 `.zip`/`application/zip`）。 |
 
 Agent 纯本地发布：`create_upload` → `PUT` → `create_version(uploadId)` → `publish_version`。Web 也可直接 multipart POST，共用同一校验。
 
@@ -146,11 +147,11 @@ Feedback 对象：
 
 ## 5. 审批、管理、审计
 
-高风险动作：作品首次公开（`visibility: public`）、管理员撤回公开作品的推荐版（第一批实现）。没有可信审批结果时返回 `202`，不改变状态。审批绑定对象、修订、操作者、动作和有效期；提交执行时重新检查授权、目标修订和过期；同一审批只能消费一次；发起人不能自批。
+高风险动作：作品首次公开（`visibility: public`）、管理员撤回公开作品的推荐版（第一批实现）。没有可信审批结果时返回 `202`，不改变状态。审批绑定对象、修订、操作者、动作和有效期；提交执行时重新检查授权、目标修订和过期；同一审批只能消费一次；发起人不能自批。作者把作品保持/设回私有、作品修订变化或重新申请时，旧 pending 审批置 `cancelled`/`superseded`，绝不复用；已取消审批不能执行。
 
 ```json
 {"id":"apr_...","action":"work.publish","requester":{"id":"usr_..."},"targetId":"wk_...",
- "payload":{},"status":"pending|approved|denied|expired|consumed","expiresAt":"...","createdAt":"..."}
+ "payload":{},"status":"pending|approved|denied|expired|consumed|cancelled","expiresAt":"...","createdAt":"..."}
 ```
 
 | 方法 | 路径 | 说明 |
@@ -184,17 +185,17 @@ Feedback 对象：
   - `POST /oauth/revoke`；`POST /oauth/introspect` 可留空。
   - scope：`yaji:read`、`yaji:social`、`yaji:feedback`、`yaji:publish`、`yaji:admin`。默认授予该用户可用且被同意的前四项；`yaji:admin` 仅管理员且明确请求/同意时授予。禁用账号立即失效。
 - 工具（`tools/list` 的 `inputSchema` 用对象 schema；工具结果 `content:[{type:"text",text:"<JSON>"}]` 并同时给结构化 `structuredContent`）：
-  - 读：`yaji_whoami`、`yaji_search_works`、`yaji_get_work`、`yaji_get_version`、`yaji_list_versions`、`yaji_get_operation`、`yaji_list_my_feedback`、`yaji_get_feedback`、`yaji_list_my_works`。
+  - 读/接手：`yaji_whoami`、`yaji_search_works`、`yaji_get_work`、`yaji_get_version`、`yaji_list_versions`、`yaji_get_operation`、`yaji_list_my_feedback`、`yaji_get_feedback`、`yaji_list_my_works`、`yaji_get_approval`、`yaji_list_feedback_todo`。
   - 社交/使用：`yaji_like_work`、`yaji_bookmark_version`、`yaji_fork_version`、`yaji_create_download_ticket`、`yaji_create_preview_ticket`。
   - 反馈：`yaji_submit_feedback`、`yaji_track_feedback`、`yaji_resolve_feedback`（维护者）。
-  - 发布：`yaji_create_work`、`yaji_set_work_tags`、`yaji_set_work_visibility`、`yaji_create_upload`、`yaji_create_version`、`yaji_publish_version`、`yaji_withdraw_version`、`yaji_import_git_version`。
-  - 治理：`yaji_list_pending_approvals`、`yaji_approve_action`、`yaji_deny_action`、`yaji_list_reports`、`yaji_dismiss_report`、`yaji_search_audit`。
+  - 发布/修复：`yaji_create_work`、`yaji_set_work_tags`、`yaji_set_work_visibility`、`yaji_create_upload`、`yaji_create_version`、`yaji_publish_version`、`yaji_withdraw_version`、`yaji_import_git_version`、`yaji_record_version_evidence`。
+  - 治理：`yaji_list_pending_approvals`、`yaji_approve_action`、`yaji_deny_action`、`yaji_admin_withdraw_version`、`yaji_list_reports`、`yaji_dismiss_report`、`yaji_search_audit`。
   - 每个工具接受可选 `idempotency_key`；返回对象 ID、状态与 `nextSteps`（人可读数组），失败返回 `isError:true` 和结构化 `{code,message,details}`，说明可采取的下一步。工具不返回令牌、Cookie、私有仓库地址或完整文件内容。
 - 工具结果从不把「查询到」「已获取」「已发布」「已验证」混为一谈；下载票据返回摘要，客户端自行核对实际字节。
 
 ## 7. 独立预览站
 
-- 地址：`YAJI_PREVIEW_BASE_URL`，默认 `http://localhost:8089`（与主站不同 host）。路由前缀 `/pv/{ticket}/{...path}`；票据为随机 32 字节，只存哈希，绑定版本、查看者（私有）和 10 分钟有效期，可撤销。
+- 地址：`YAJI_PREVIEW_BASE_URL`，默认 `http://localhost:8089`（与主站不同 host）。路由前缀 `/pv/{ticket}/{...path}`；票据为随机 32 字节，只存哈希，绑定版本、查看者（私有）、签发时的 session 或 access token、签发时可见性和 10 分钟有效期，可撤销。私有票据每次请求都校验绑定的会话/令牌仍有效、未撤销、未过期且同用户；作品转私时批量撤销该作品全部旧票据，重新公开也不复活。
 - 每次请求：票据有效 → 版本 `published` → 作品当前可见性/所有权/账号状态 → 文件在清单内 → 从 RustFS 读取。撤回/转私/禁用后立即失效；旧窗口已加载内容不追回。
 - 响应头：`Content-Security-Policy: sandbox allow-scripts; default-src 'none'; script-src <preview-origin> 'unsafe-inline'; style-src <preview-origin> 'unsafe-inline'; img-src <preview-origin> data:; font-src <preview-origin>; connect-src <preview-origin>; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors <public-origin>`；`X-Content-Type-Options:nosniff`、`Referrer-Policy:no-referrer`、`Cache-Control:no-store`、`Cross-Origin-Resource-Policy:cross-origin`、`Access-Control-Allow-Origin:*`（只用于静态资源，不带凭据）。不含任何 Cookie。
 - 主站 iframe：`sandbox="allow-scripts"`（无 `allow-same-origin`）、`referrerpolicy="no-referrer"`。发现流只显示封面，不申请预览票据。
@@ -202,7 +203,7 @@ Feedback 对象：
 
 ## 8. Git 导入
 
-- `POST /api/works/{workId}/git-import`（所有者/发布委托）`{url,ref,subdir?,semver,notes,previewEntry?}`。只允许管理员配置的 host[:port]，必须 https（`GIT_ALLOW_FILE=true` 仅测试允许 `file://`）；拒绝 URL 中用户名/密码、查询串、片段、非 Git 主机。用服务端 `git` 拉取到临时目录，`GIT_TERMINAL_PROMPT=0`、无 hooks、无 submodule、跳过 LFS；解析实际 commit。只保存 subdir 快照，不保存仓库历史；公开来源只显示 `Git 导入` 与 commit，私有 URL 仅所有者/管理员可见。导入不是发布；生成 `ready` 版本，需显式 publish。上游不可达时只影响该导入。
+- `POST /api/works/{workId}/git-import`（所有者/发布委托）`{url,ref,subdir?,semver,notes,previewEntry?}`。只允许管理员配置的 host[:port]：带端口条目精确匹配，无端口条目只允许 https 443/http 80；必须 https（`GIT_ALLOW_FILE=true` 仅测试允许 `file://`）；拒绝 URL 中用户名/密码、查询串、片段、非 Git 主机。Git 子进程设置 `http.followRedirects=false`，不把入口字符串校验当成重定向后的出站隔离；`AllowInsecure` 只放开 http scheme，不关闭 HTTPS TLS 校验。用服务端 `git` 拉取到临时目录，`GIT_TERMINAL_PROMPT=0`、无 hooks、无 submodule、跳过 LFS；解析实际 commit。只保存 subdir 快照，不保存仓库历史；公开来源只显示 `Git 导入` 与 commit，私有 URL 仅所有者/管理员可见。导入不是发布；生成 `ready` 版本，需显式 publish。上游不可达时只影响该导入。
 - 第一批以本地上传 + 可验证的 Git HTTP 服务为本地测试。真实内网 Gitea 未接入时在验收记录中单列，不得标为通过。
 
 ## 9. 开发样例与测试约定

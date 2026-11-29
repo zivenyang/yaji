@@ -110,3 +110,73 @@ func TestImportLocalRepo(t *testing.T) {
 		t.Fatalf("来源标签错误: %s", res.Label)
 	}
 }
+
+// TestValidateURLStrictHostPort 覆盖复审 P1：host:port 必须严格匹配。
+// 配置了端口的条目只允许相同端口；无端口条目只允许 scheme 默认端口。
+func TestValidateURLStrictHostPort(t *testing.T) {
+	opt := Options{AllowedHosts: []string{"git.example.com", "gitea.internal:3000"}}
+	allowed := []string{
+		"https://git.example.com/team/repo",
+		"https://git.example.com:443/team/repo",
+		"https://gitea.internal:3000/team/repo.git",
+	}
+	for _, raw := range allowed {
+		if _, err := ValidateURL(raw, opt); err != nil {
+			t.Fatalf("%s 应允许: %v", raw, err)
+		}
+	}
+	denied := []string{
+		"https://git.example.com:8443/team/repo",        // 配置域名但 URL 指定 8443
+		"https://git.example.com:3000/team/repo",        // 默认端口条目禁止任意端口
+		"https://gitea.internal/team/repo",              // 配置 :3000，缺端口等价 443，应拒绝
+		"https://gitea.internal:3001/team/repo",         // 换端口绕过
+		"https://gitea.internal:3000@evil.example/repo", // 凭据伪装
+	}
+	for _, raw := range denied {
+		if _, err := ValidateURL(raw, opt); err == nil {
+			t.Fatalf("%s 应拒绝", raw)
+		}
+	}
+	// http 默认端口：AllowInsecure 只放开 scheme，不放开任意端口。
+	insecure := Options{AllowedHosts: []string{"git.example.com", "gitea.internal:3000"}, AllowInsecure: true}
+	if _, err := ValidateURL("http://git.example.com/repo", insecure); err != nil {
+		t.Fatalf("http 默认 80 应允许: %v", err)
+	}
+	if _, err := ValidateURL("http://git.example.com:80/repo", insecure); err != nil {
+		t.Fatalf("http:80 应允许: %v", err)
+	}
+	if _, err := ValidateURL("http://git.example.com:8080/repo", insecure); err == nil {
+		t.Fatal("http 非默认端口应拒绝")
+	}
+	if _, err := ValidateURL("http://gitea.internal:3000/repo", insecure); err != nil {
+		t.Fatalf("允许条目 http:3000 应通过: %v", err)
+	}
+}
+
+// TestGitBaseArgsSecurity 覆盖复审 P1：禁用重定向、不因 AllowInsecure 关闭 TLS 校验、
+// CA 文件继续传入、file:// 仅在显式 AllowFile 且目标为 file scheme 时放行。
+func TestGitBaseArgsSecurity(t *testing.T) {
+	args := gitBaseArgs("/tmp/yaji-git", "https", Options{AllowInsecure: true, AllowFile: true, CAFile: "/tmp/ca.pem"})
+	joined := strings.Join(args, " ")
+	if !strings.Contains(joined, "http.followRedirects=false") {
+		t.Fatalf("必须禁用 Git 重定向: %v", args)
+	}
+	if strings.Contains(joined, "http.sslVerify=false") || strings.Contains(joined, "sslVerify") {
+		t.Fatalf("AllowInsecure 不得关闭 HTTPS TLS 校验: %v", args)
+	}
+	if !strings.Contains(joined, "http.sslCAInfo=/tmp/ca.pem") {
+		t.Fatalf("CA 文件必须继续传入: %v", args)
+	}
+	if strings.Contains(joined, "protocol.file.allow") {
+		t.Fatalf("非 file scheme 不应开启 protocol.file.allow: %v", args)
+	}
+
+	fileArgs := strings.Join(gitBaseArgs("/tmp/yaji-git", "file", Options{AllowFile: true}), " ")
+	if !strings.Contains(fileArgs, "protocol.file.allow=always") {
+		t.Fatalf("显式 AllowFile 的 file:// 导入应放行: %s", fileArgs)
+	}
+	noFile := strings.Join(gitBaseArgs("/tmp/yaji-git", "file", Options{}), " ")
+	if strings.Contains(noFile, "protocol.file.allow") {
+		t.Fatalf("未 AllowFile 时不得开启 protocol.file.allow: %s", noFile)
+	}
+}

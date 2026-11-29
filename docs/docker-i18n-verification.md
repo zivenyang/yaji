@@ -2,7 +2,7 @@
 
 **日期：** 2026-11-29（Asia/Shanghai）
 **范围：** 前后端 Docker 镜像与 Compose 服务、前端 zh-CN / en-US 双语、light / dark 黑白主题。
-**结论：** 两条新能力均已在本地真实验收；容器栈使用同一套 Go/Web 代码与 PostgreSQL + RustFS 数据卷，nginx 同源反代、独立预览站、OAuth/MCP 和完整 30 项 smoke 均通过。受本机 Docker Hub/registry 网络限制，镜像构建使用参数化的等价本地镜像完成；默认官方镜像参数仍保留，未在正常公网环境实测。
+**结论：** 两条新能力均已在本地真实验收；容器栈使用同一套 Go/Web 代码与 PostgreSQL + RustFS 数据卷，nginx 同源反代、独立预览站、OAuth/MCP 和完整 32 项 smoke 均通过。受本机 Docker Hub/registry 网络限制，镜像构建使用参数化的等价本地镜像完成；默认官方镜像参数仍保留，未在正常公网环境实测。
 
 ## 1. 环境与端口
 
@@ -15,7 +15,7 @@
 | Node 构建镜像 | `node:20-slim`（本地已有；默认值 `node:24-alpine`） |
 | nginx 运行镜像 | `nginx:alpine`（1.31.8；默认值 `nginx:alpine`） |
 | Web / API / MCP | <http://localhost:18080> |
-| 独立预览站 | <http://localhost:18081> |
+| 独立预览站 | <http://127.0.0.1:18081> |
 | app 调试直连 | `127.0.0.1:18088` |
 | 数据 | 复用 `yaji-postgres`、`yaji-rustfs` 卷 |
 
@@ -54,8 +54,8 @@ make docker-down       # 停止容器，保留卷
 
 ```text
 scripts/docker-smoke.sh（容器栈 + 完整 yaji-smoke）
-PASS 15 / FAIL 0
-完整 yaji-smoke：PASS 30 / FAIL 0
+PASS 16 / FAIL 0
+完整 yaji-smoke：PASS 32 / FAIL 0
 ```
 
 覆盖：
@@ -64,7 +64,7 @@ PASS 15 / FAIL 0
 - `/api/auth/session` 经 nginx 200（`instance.mode=intranet`）；`linjian` 登录与 CSRF；`/api/me`；seed 作品与公开发现流。
 - `/mcp` 未授权 initialize 经 nginx 返回 401 + `WWW-Authenticate: resource_metadata=...`；完整 smoke 覆盖 OAuth + 认证后 MCP initialize/tools/治理。
 - 预览站 `/healthz` 200；真实预览票据 URL 可取回内容，CSP `sandbox allow-scripts` + `Cache-Control: no-store`。
-- 完整 30 项：注册/登录、OAuth + PKCE、幂等、上传/发版、审批、反馈修复、举报、票据、Fork、撤回、权限审计、MCP scope、最后管理员保护。
+- 完整 32 项：注册/登录、OAuth + PKCE、幂等、上传/发版、审批、反馈修复、举报、票据、Fork、撤回、权限审计、MCP scope、最后管理员保护。
 
 ## 4. 双语与主题
 
@@ -89,7 +89,7 @@ Chrome 158，真实后端 + 真实容器栈：
 
 - 首屏：`zh-CN` + 系统深色；切换 English 后 nav 为 Discover / My Works / Saved / Categories，标题 `Discover works`；`<html lang=en-US>`、标题、meta 同步。
 - 主题：暗色 token 生效（`dark` class、`colorScheme=dark`、body 背景近黑/前景近白）；点击 Sun 后切为 light，`dark` class 与 localStorage 同步；刷新后语言与主题保持。
-- Docker 容器：`http://localhost:18080` 上同样可切换语言/主题；详情 iframe 的预览票据来自 `http://localhost:18081`，暗色外层与作品自身浅色内容正确共存。
+- Docker 容器：`http://localhost:18080` 上同样可切换语言/主题；详情 iframe 的预览票据来自 `http://127.0.0.1:18081`，暗色外层与作品自身浅色内容正确共存。
 - Admin 页在 English + light 下完整可读；移动端 390px：header 语言/主题按钮、抽屉、底部操作条不溢出，导航与筛选可用。
 - 用户生成内容（作品标题/摘要、版本说明、反馈正文、审计理由、显示名、来源标签）按设计保持原文。
 

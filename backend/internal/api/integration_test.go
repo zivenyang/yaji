@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -17,7 +16,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -141,7 +139,7 @@ func (e *testEnv) reset(t *testing.T) {
 	t.Helper()
 	_, err := e.store.Pool.Exec(context.Background(), `truncate table identities, sessions, oauth_codes, oauth_tokens, oauth_clients,
 		feedback, likes, bookmarks, approvals, audit, operations, idempotency_keys, uploads,
-		download_tickets, preview_tickets, jobs, work_versions, works, users restart identity cascade`)
+		download_tickets, preview_tickets, jobs, version_evidence, work_versions, works, users restart identity cascade`)
 	if err != nil {
 		t.Fatalf("清空测试库失败: %v", err)
 	}
@@ -731,53 +729,7 @@ func TestOAuthPKCERefreshRevokeAndMCP(t *testing.T) {
 
 func oauthFlow(t *testing.T, c *testClient, redirect string) (access, refresh, clientID string) {
 	t.Helper()
-	status, regOut, _ := c.json(http.MethodPost, "/oauth/register", map[string]any{
-		"client_name": "integration", "redirect_uris": []string{redirect}, "token_endpoint_auth_method": "none",
-	}, nil)
-	if status != http.StatusCreated {
-		t.Fatalf("OAuth 注册失败: %d %+v", status, regOut)
-	}
-	clientID = regOut["client_id"].(string)
-	verifier := base64.RawURLEncoding.EncodeToString([]byte(strings.Repeat("a", 43)))
-	sum := sha256.Sum256([]byte(verifier))
-	challenge := base64.RawURLEncoding.EncodeToString(sum[:])
-	state := "integration-state"
-	query := url.Values{
-		"response_type": {"code"}, "client_id": {clientID}, "redirect_uri": {redirect},
-		"state": {state}, "code_challenge": {challenge}, "code_challenge_method": {"S256"},
-		"scope": {"yaji:read yaji:social yaji:feedback yaji:publish"},
-	}
-	status, _, body := c.do(http.MethodGet, "/oauth/authorize?"+query.Encode(), nil, "", nil)
-	if status != http.StatusOK {
-		t.Fatalf("授权页失败: %d", status)
-	}
-	m := regexp.MustCompile(`name="state_token" value="([^"]+)"`).FindSubmatch(body)
-	if m == nil {
-		t.Fatalf("授权页缺少 state_token")
-	}
-	form := url.Values{"state_token": {string(m[1])}, "decision": {"approve"}}
-	status, headers, _ := c.do(http.MethodPost, "/oauth/authorize", []byte(form.Encode()), "application/x-www-form-urlencoded", nil)
-	if status != http.StatusFound {
-		t.Fatalf("授权提交期望 302，实际 %d", status)
-	}
-	loc, _ := url.Parse(headers.Get("Location"))
-	code := loc.Query().Get("code")
-	if code == "" {
-		t.Fatalf("授权回调缺少 code: %s", headers.Get("Location"))
-	}
-	status, tokenOut, _ := postForm(t, c.base, "/oauth/token", url.Values{
-		"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {redirect},
-		"client_id": {clientID}, "code_verifier": {verifier},
-	})
-	if status != http.StatusOK {
-		t.Fatalf("token 交换失败: %d %+v", status, tokenOut)
-	}
-	access, _ = tokenOut["access_token"].(string)
-	refresh, _ = tokenOut["refresh_token"].(string)
-	if access == "" || refresh == "" {
-		t.Fatalf("token 响应缺少 access/refresh: %+v", tokenOut)
-	}
-	return access, refresh, clientID
+	return oauthFlowScope(t, c, redirect, "yaji:read yaji:social yaji:feedback yaji:publish")
 }
 
 func refreshToken(t *testing.T, origin, clientID, refresh string) (string, string, map[string]any) {

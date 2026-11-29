@@ -303,7 +303,7 @@ func (s *Server) buildVersionView(ctx context.Context, actor *auth.Actor, w *mod
 		Digest: v.Digest, PackageSHA256: v.PackageSHA256, FormatCheck: v.FormatCheck,
 		CreatedAt: v.CreatedAt, PublishedAt: v.PublishedAt, WithdrawnAt: v.WithdrawnAt,
 		Source: src, Preview: preview, Files: files, Requirements: req, Dependencies: deps,
-		YajiManifest: manifest, TaskSpec: task, Evidence: []any{},
+		YajiManifest: manifest, TaskSpec: task, Evidence: s.loadEvidence(ctx, v.ID),
 	}, nil
 }
 

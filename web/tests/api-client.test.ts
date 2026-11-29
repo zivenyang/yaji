@@ -52,6 +52,35 @@ test('writes send cookies and the readable CSRF cookie as X-CSRF-Token', async (
   }
 })
 
+test('saved bookmarks come from /api/me/bookmarks and keep the fixed version and readability', async () => {
+  const stub = installFetch(async () => jsonResponse({
+    items: [{
+      work: {
+        id: 'wk_1', title: '周报速写', kind: 'skill', summary: '整理周报。',
+        owner: { id: 'usr_author', displayName: '林见' }, visibility: 'public', allowFork: true, featured: false,
+        recommendedVersionId: 'ver_recommended', visibleVersionId: 'ver_recommended', tags: ['工作效率'],
+        likes: 3, liked: false, bookmarked: true, previewAvailable: false,
+        capabilities: { canFork: true, canEdit: false, canPublish: false },
+      },
+      versionId: 'ver_saved',
+      versionStatus: 'withdrawn',
+      readable: false,
+      unavailableReason: '收藏版本已撤回或不可用',
+    }],
+  }))
+  try {
+    const page = await api.meBookmarks()
+    assert.equal(stub.calls[0].url, '/api/me/bookmarks', 'the saved feed must not reuse the discovery endpoint')
+    assert.equal(page.items[0].versionId, 'ver_saved')
+    assert.equal(page.items[0].versionStatus, 'withdrawn')
+    assert.equal(page.items[0].readable, false)
+    assert.equal(page.items[0].unavailableReason, '收藏版本已撤回或不可用')
+    assert.equal(page.nextCursor, null)
+  } finally {
+    stub.restore()
+  }
+})
+
 test('a 401 notifies the session provider and keeps the unified error fields', async () => {
   const stub = installFetch(async () => jsonResponse({
     error: { code: 'unauthorized', message: '登录已过期', details: { reason: 'expired' }, operationId: 'op_1' },

@@ -13,11 +13,12 @@ import { WorkCover } from '@/components/work-cover'
 import { WorkTagBadges } from '@/components/work-tags'
 import { api, toApiError, type ApiError } from '@/lib/api'
 import { localizeApiErrorMessage } from '@/lib/api-errors'
-import type { WorkCard, WorkEnvironment, WorkKind } from '@/lib/api-types'
+import type { WorkEnvironment, WorkKind } from '@/lib/api-types'
 import { useAuth } from '@/lib/auth'
 import { toggleWorkTag, workEnvironments, workKinds, workTagKey } from '@/lib/domain'
 import { useI18n } from '@/lib/i18n-context'
 import { workEnvironmentLabel, workKindLabel } from '@/lib/labels'
+import { discoveryFeedItems, feedCardVersionSearch, filterSavedFeedItems, savedFeedItems, savedUnavailableMessageKey, type FeedItem } from '@/lib/saved-feed'
 import { collectWorkTags, usePublicTagOptions } from '@/lib/use-tags'
 
 export type BrowseSearch = {
@@ -37,15 +38,20 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
   const { user, openLogin, status: authStatus } = useAuth()
   const { t, language } = useI18n()
   const isSaved = search.view === 'saved'
-  const tags = isSaved ? undefined : search.tags
+  const tags = search.tags
   const sentinel = useRef<HTMLDivElement>(null)
   const moreButton = useRef<HTMLButtonElement>(null)
   const focusAfterLoad = useRef<number | null>(null)
   const taxonomy = usePublicTagOptions()
   const taxonomyOptions = useMemo(() => collectWorkTags(taxonomy.data?.items ?? []), [taxonomy.data])
   const tagLabels = useMemo(() => tags?.map(key => taxonomyOptions.find(tag => workTagKey(tag) === key) ?? key), [tags, taxonomyOptions])
-  const feed = useWorksFeed(search, user?.id ?? null, user !== null, tagLabels)
-  const tagOptions = useMemo(() => collectWorkTags([...feed.items, ...(taxonomy.data?.items ?? [])]), [feed.items, taxonomy.data])
+  const feed = useWorksFeed(search, user?.id ?? null, user !== null, isSaved ? undefined : tagLabels)
+  // Tag filter options keep coming from the existing public discovery feed; the
+  // saved view does not invent a private tag taxonomy endpoint.
+  const tagOptions = useMemo(
+    () => isSaved ? taxonomyOptions : collectWorkTags([...feed.items.map(item => item.work), ...(taxonomy.data?.items ?? [])]),
+    [isSaved, taxonomyOptions, feed.items, taxonomy.data],
+  )
   useEffect(() => {
     const target = sentinel.current
     if (!feed.nextCursor || feed.loadingMore || !target || !('IntersectionObserver' in window)) return
@@ -62,9 +68,9 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
   useEffect(() => {
     const index = focusAfterLoad.current
     if (index === null) return
-    const work = feed.items[index]
-    if (work) {
-      document.getElementById(`feed-work-${work.id}`)?.focus()
+    const item = feed.items[index]
+    if (item) {
+      document.getElementById(`feed-work-${item.work.id}`)?.focus()
       focusAfterLoad.current = null
     }
   }, [feed.items.length])
@@ -98,7 +104,7 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
             </ToggleGroup>
           </div>
           <div className="flex flex-wrap items-center justify-start gap-2">
-            {!isSaved ? <TagFilters options={tagOptions} selected={tags} onChange={value => onSearch({ ...search, tags: value })} /> : null}
+            <TagFilters options={tagOptions} selected={tags} onChange={value => onSearch({ ...search, tags: value })} />
             <Select value={search.env ?? 'all'} onValueChange={value => onSearch({ ...search, env: value === 'all' ? undefined : value as WorkEnvironment })}>
               <SelectTrigger size="sm" aria-label={t('browse.envLabel')}><SlidersHorizontal aria-hidden="true" /><SelectValue /></SelectTrigger>
               <SelectContent><SelectGroup><SelectItem value="all">{t('browse.envLabel')}</SelectItem>{environments.map(key => <SelectItem key={key} value={key}>{workEnvironmentLabel(t, key)}</SelectItem>)}</SelectGroup></SelectContent>
@@ -120,12 +126,12 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
           : feed.error && !feed.items.length ? <ErrorBlock error={feed.error} title={t('browse.loadFailed')} onRetry={feed.reload} />
             : feed.items.length ? <>
               <div className="grid auto-rows-min grid-cols-1 items-start gap-4 min-[22.5rem]:grid-cols-2 sm:gap-5 md:grid-cols-3 min-[90rem]:grid-cols-4 min-[105rem]:grid-cols-5">
-                {feed.items.map((work, index) => <FeedCard key={work.id} work={work} eager={index < 4} />)}
+                {feed.items.map((item, index) => <FeedCard key={item.work.id} item={item} eager={index < 4} />)}
               </div>
               {feed.error ? <p role="alert" className="flex flex-wrap items-center justify-center gap-2 py-2 text-sm text-destructive">{t('browse.loadMoreFailed', { message: localizeApiErrorMessage(feed.error, language) })}<Button type="button" size="xs" variant="outline" onClick={() => void feed.loadMore()}>{t('common.retry')}</Button></p>
                 : feed.nextCursor ? <div ref={sentinel} className="flex justify-center py-3">
                   <Button ref={moreButton} type="button" variant="outline" disabled={feed.loadingMore} onClick={event => { if (event.detail === 0) focusAfterLoad.current = feed.items.length; void feed.loadMore() }}>{feed.loadingMore ? t('browse.loadingMore') : t('browse.loadMore')}</Button>
-                </div> : <p className="py-2 text-center text-xs text-muted-foreground">{t('browse.allLoaded')}</p>}
+                </div> : <p className="py-2 text-center text-xs text-muted-foreground">{isSaved ? t('browse.saved.allLoaded') : t('browse.allLoaded')}</p>}
             </> : <div className="grid gap-2">
               <NoResults title={isSaved ? (hasFilters ? t('browse.empty.savedFiltered') : t('browse.empty.saved')) : hasFilters ? t('browse.empty.filtered') : t('browse.empty.discover')}
                 detail={isSaved ? (hasFilters ? t('browse.detail.savedFiltered') : t('browse.detail.saved')) : hasFilters ? t('browse.detail.filtered') : t('browse.detail.discover')} />
@@ -136,14 +142,15 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
 }
 
 function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boolean, tagLabels: string[] | undefined) {
-  const [items, setItems] = useState<WorkCard[]>([])
+  const [items, setItems] = useState<FeedItem[]>([])
   const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<ApiError | null>(null)
   const [tick, setTick] = useState(0)
   const generation = useRef(0)
-  const blocked = search.view === 'saved' && !signedIn
+  const saved = search.view === 'saved'
+  const blocked = saved && !signedIn
   const key = JSON.stringify([search.q, search.kind, search.sort, search.env, search.tags, tagLabels, search.view, userId, tick])
 
   useEffect(() => {
@@ -161,15 +168,24 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
     setNextCursor(null)
     setLoading(true)
     setError(null)
-    api.listWorks({
-      q: search.q,
-      kind: search.kind,
-      tags: tagLabels,
-      environment: search.env,
-      sort: search.sort,
-      view: search.view === 'saved' ? 'saved' : 'public',
-      limit: batchSize,
-    }).then(page => {
+    // The saved feed is not the discovery endpoint with a flag: it reads the
+    // saved fixed version and the server's readability verdict from
+    // /api/me/bookmarks, then applies the browse filters on the client.
+    const request = saved
+      ? api.meBookmarks().then(page => ({
+        items: filterSavedFeedItems(savedFeedItems(page.items), { q: search.q, kind: search.kind, env: search.env, tags: search.tags, sort: search.sort }),
+        nextCursor: null,
+      }))
+      : api.listWorks({
+        q: search.q,
+        kind: search.kind,
+        tags: tagLabels,
+        environment: search.env,
+        sort: search.sort,
+        view: 'public',
+        limit: batchSize,
+      }).then(page => ({ items: discoveryFeedItems(page.items), nextCursor: page.nextCursor }))
+    request.then(page => {
       if (!active || generation.current !== current) return
       setItems(page.items)
       setNextCursor(page.nextCursor)
@@ -190,13 +206,13 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
     try {
       const page = await api.listWorks({
         q: search.q, kind: search.kind, tags: tagLabels, environment: search.env,
-        sort: search.sort, view: search.view === 'saved' ? 'saved' : 'public',
+        sort: search.sort, view: 'public',
         cursor: nextCursor, limit: batchSize,
       })
       if (generation.current !== current) return
       setItems(previous => {
-        const seen = new Set(previous.map(work => work.id))
-        return [...previous, ...page.items.filter(work => !seen.has(work.id))]
+        const seen = new Set(previous.map(item => item.work.id))
+        return [...previous, ...discoveryFeedItems(page.items).filter(item => !seen.has(item.work.id))]
       })
       setNextCursor(page.nextCursor)
     } catch (cause) {
@@ -204,7 +220,7 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
     } finally {
       if (generation.current === current) setLoadingMore(false)
     }
-  }, [nextCursor, loadingMore, search.q, search.kind, tagLabels, search.env, search.sort, search.view])
+  }, [nextCursor, loadingMore, search.q, search.kind, tagLabels, search.env, search.sort])
 
   const reload = useCallback(() => setTick(value => value + 1), [])
   return { items, nextCursor, loading, loadingMore, error, loadMore, reload }
@@ -228,17 +244,32 @@ function TagFilters({ options, selected, onChange }: { options: string[]; select
   </DropdownMenu>
 }
 
-function FeedCard({ work, eager }: { work: WorkCard; eager: boolean }) {
+function FeedCard({ item, eager }: { item: FeedItem; eager: boolean }) {
   const { t } = useI18n()
+  const { work, bookmark } = item
+  const versionSearch = feedCardVersionSearch(item)
+  const unavailableKey = bookmark && !bookmark.readable ? savedUnavailableMessageKey(bookmark) : null
   return <Card className="min-w-0 gap-0 p-0">
-    <Link id={`feed-work-${work.id}`} to="/works/$workId" params={{ workId: work.id }} state={state => ({ ...state, yajiFromFeed: true })} aria-label={t('browse.viewWork', { title: work.title })} className="block min-w-0 overflow-hidden rounded-[inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+    <Link
+      id={`feed-work-${work.id}`}
+      to="/works/$workId"
+      params={{ workId: work.id }}
+      search={versionSearch}
+      state={state => ({ ...state, yajiFromFeed: true })}
+      aria-label={bookmark
+        ? t(bookmark.readable ? 'browse.saved.viewFixed' : 'browse.saved.viewUnavailable', { title: work.title, version: bookmark.versionId })
+        : t('browse.viewWork', { title: work.title })}
+      className="block min-w-0 overflow-hidden rounded-[inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+    >
       <div className="relative">
         <WorkCover kind={work.kind} cover={work.cover} sampleText={work.kind === 'prompt' ? work.summary : undefined} eager={eager} />
+        {bookmark ? <Badge variant={bookmark.readable ? 'outline' : 'destructive'} className="absolute top-2 left-2" title={bookmark.versionId}>{bookmark.readable ? t('browse.saved.fixedVersion') : t('browse.saved.unavailable.badge')}</Badge> : null}
         <Badge variant="secondary" className="absolute right-2 bottom-2">{workKindLabel(t, work.kind)}</Badge>
       </div>
       <CardContent className="grid min-w-0 gap-1 p-3">
         <h2 title={work.title} className="truncate text-sm font-semibold sm:text-base">{work.title}</h2>
         <p className="truncate text-xs text-muted-foreground" title={work.summary}>{work.summary}</p>
+        {bookmark && !bookmark.readable ? <p className="text-xs leading-relaxed text-destructive wrap-anywhere">{t(unavailableKey ?? 'browse.saved.unavailable.generic', { version: bookmark.versionId })}</p> : null}
         <div className="flex min-w-0 items-center justify-between gap-1.5 text-xs text-muted-foreground">
           <span className="truncate">{work.owner.displayName}{work.featured ? t('browse.featuredSuffix') : ''}</span>
           <span aria-label={t('browse.likes', { count: work.likes })} className="inline-flex shrink-0 items-center gap-1 tabular-nums"><Heart className="size-3" aria-hidden="true" />{work.likes}</span>

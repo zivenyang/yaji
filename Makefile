@@ -16,7 +16,7 @@ help:
 	@echo "make test-integration 用专用 yaji_test 库与 yaji-test bucket 跑集成测试"
 	@echo "make verify          格式/静态检查/构建 + Go 单测 + Web 测试与构建"
 	@echo "make docker-build    构建后端/前端容器镜像（profile stack）"
-	@echo "make docker-up       启动容器栈并等待健康：Web http://localhost:18080，预览 http://localhost:18081"
+	@echo "make docker-up       启动容器栈并等待健康：Web http://localhost:18080，预览 http://127.0.0.1:18081"
 	@echo "make docker-down     停止容器栈（保留数据卷）"
 	@echo "make docker-seed     在容器内幂等写入开发样例"
 	@echo "make docker-logs     跟踪容器栈日志"
@@ -71,7 +71,7 @@ docker-up:
 	@bash scripts/docker-wait.sh
 	@echo "雅集容器栈已启动"
 	@echo "  Web + API + OAuth + MCP : http://localhost:18080"
-	@echo "  独立预览站              : http://localhost:18081"
+	@echo "  独立预览站              : http://127.0.0.1:18081"
 	@echo "  app 调试直连（仅本机）  : http://127.0.0.1:18088"
 	@echo "  开发账号 linjian / mingjing / admin，密码取 YAJI_DEV_PASSWORD（默认 yaji-dev-only，仅本地开发）"
 

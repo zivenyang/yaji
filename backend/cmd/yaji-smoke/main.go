@@ -427,12 +427,12 @@ func run() error {
 				names[fmt.Sprint(tm["name"])] = true
 			}
 		}
-		for _, want := range []string{"yaji_whoami", "yaji_create_work", "yaji_create_upload", "yaji_create_version", "yaji_publish_version", "yaji_withdraw_version", "yaji_search_audit", "yaji_approve_action", "yaji_import_git_version"} {
+		for _, want := range []string{"yaji_whoami", "yaji_create_work", "yaji_create_upload", "yaji_create_version", "yaji_publish_version", "yaji_withdraw_version", "yaji_search_audit", "yaji_approve_action", "yaji_import_git_version", "yaji_list_feedback_todo", "yaji_get_approval", "yaji_admin_withdraw_version", "yaji_record_version_evidence"} {
 			if !names[want] {
 				return fmt.Errorf("tools/list 缺少 %s", want)
 			}
 		}
-		if len(names) < 30 {
+		if len(names) < 35 {
 			return fmt.Errorf("工具数量过少：%d", len(names))
 		}
 		return nil
@@ -551,6 +551,14 @@ func run() error {
 		if st.approvalID == "" {
 			return fmt.Errorf("缺少 approvalId")
 		}
+		approvalObj, approvalErr, err := mcpOwner.tool("yaji_get_approval", map[string]any{"approvalId": st.approvalID}, "")
+		if err != nil || approvalErr {
+			return fmt.Errorf("MCP 查询审批失败：%v %v", err, approvalObj)
+		}
+		approvalBody, _ := approvalObj["object"].(map[string]any)
+		if approvalBody["status"] != "pending" {
+			return fmt.Errorf("MCP 审批状态期望 pending，实际 %v", approvalBody["status"])
+		}
 		status, approve, _, err := admin.json(http.MethodPost, "/api/approvals/"+st.approvalID+"/approve", map[string]any{"reason": "smoke 首次公开审批"}, nil)
 		if err != nil || status != http.StatusOK {
 			return fmt.Errorf("批准 HTTP %d %s %v", status, apiErr(approve), err)
@@ -633,6 +641,20 @@ func run() error {
 		}
 		return fmt.Errorf("待办中缺少反馈")
 	})
+	check("MCP 维护者待办可接手", func() error {
+		obj, isErr, err := mcpOwner.tool("yaji_list_feedback_todo", map[string]any{}, "")
+		if err != nil || isErr {
+			return fmt.Errorf("%v %v", err, obj)
+		}
+		object, _ := obj["object"].(map[string]any)
+		items, _ := object["items"].([]any)
+		for _, it := range items {
+			if m, ok := it.(map[string]any); ok && m["id"] == st.feedbackID {
+				return nil
+			}
+		}
+		return fmt.Errorf("MCP 待办中缺少反馈")
+	})
 	check("multipart 创建 v1.1.0（与 uploadId 共用校验）", func() error {
 		var buf bytes.Buffer
 		mw := multipart.NewWriter(&buf)
@@ -665,6 +687,31 @@ func run() error {
 		status, _, _, _ = anon.json(http.MethodGet, "/api/works/"+st.workID+"?version=v1.0.0", nil, nil)
 		if status != http.StatusOK {
 			return fmt.Errorf("旧版 v1.0.0 HTTP %d", status)
+		}
+		return nil
+	})
+	check("MCP 记录版本验证结果", func() error {
+		obj, isErr, err := mcpOwner.tool("yaji_record_version_evidence", map[string]any{
+			"workId": st.workID, "versionId": st.version2, "harness": "yaji-smoke",
+			"harnessVersion": "0.1.0", "environment": "docker/local", "task": "fixed version preview smoke",
+			"outcome": "passed", "method": "automated",
+		}, "")
+		if err != nil || isErr {
+			return fmt.Errorf("%v %v", err, obj)
+		}
+		obj, isErr, err = mcpOwner.tool("yaji_get_version", map[string]any{"workId": st.workID, "versionId": st.version2}, "")
+		if err != nil || isErr {
+			return fmt.Errorf("读取证据失败：%v %v", err, obj)
+		}
+		object, _ := obj["object"].(map[string]any)
+		version, _ := object["version"].(map[string]any)
+		evidence, _ := version["evidence"].([]any)
+		if len(evidence) == 0 {
+			return fmt.Errorf("版本详情缺少验证证据")
+		}
+		first, _ := evidence[0].(map[string]any)
+		if first["outcome"] != "passed" || first["harness"] != "yaji-smoke" {
+			return fmt.Errorf("证据内容不符：%v", first)
 		}
 		return nil
 	})

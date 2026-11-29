@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   canAccessAdmin, canEditWorkTags, canForkVersion, canPublishVersion, canWithdrawVersion,
-  describeVersionTime, mapAdminOverview, mapApproval, mapAudit, mapFeedback, mapJob, mapSession, mapUploadedVersion,
+  describeVersionTime, mapAdminOverview, mapApproval, mapAudit, mapBookmarkView, mapFeedback, mapJob, mapSession, mapUploadedVersion,
   mapVersionSummary, mapVersionView, mapWorkCard, mapWorkView, parseApprovalOutcome, parseErrorBody,
   selectFixedVersion, toPage, versionStatusLabel,
 } from '../src/lib/api-mapping.ts'
@@ -94,6 +94,27 @@ test('fixed-version selection never falls back to the recommendation', () => {
   const empty = selectFixedVersion({ work: mapWorkCard(work), version: null }, 'ver_2')
   assert.equal(empty.version, null)
   assert.equal(empty.missing, true)
+})
+
+test('bookmark mapping preserves the saved fixed version and its readability verdict', () => {
+  const readable = mapBookmarkView({ work, versionId: 'ver_saved', versionStatus: 'published', readable: true, unavailableReason: null })
+  assert.equal(readable.work.id, 'wk_1')
+  assert.equal(readable.versionId, 'ver_saved')
+  assert.equal(readable.versionStatus, 'published')
+  assert.equal(readable.readable, true)
+  assert.equal(readable.unavailableReason, null)
+  const withdrawn = mapBookmarkView({ work, versionId: 'ver_withdrawn', versionStatus: 'withdrawn', readable: false, unavailableReason: '收藏版本已撤回或不可用' })
+  assert.equal(withdrawn.versionId, 'ver_withdrawn')
+  assert.equal(withdrawn.versionStatus, 'withdrawn')
+  assert.equal(withdrawn.readable, false)
+  assert.equal(withdrawn.unavailableReason, '收藏版本已撤回或不可用')
+  const missingVersion = mapBookmarkView({ work, versionId: 'ver_gone', versionStatus: null, readable: false })
+  assert.equal(missingVersion.versionStatus, null)
+  assert.equal(missingVersion.readable, false)
+  assert.equal(missingVersion.unavailableReason, null)
+  const unknownStatus = mapBookmarkView({ work, versionId: 'ver_new', versionStatus: 'future_status', readable: false })
+  assert.equal(unknownStatus.versionStatus, null, 'unknown server statuses are not invented as a VersionStatus')
+  assert.equal(mapBookmarkView({ work, versionId: 'ver_x' }).readable, false, 'missing readable is never assumed readable')
 })
 
 test('WorkView mapping accepts {work,version} and flattened card+version envelopes', () => {

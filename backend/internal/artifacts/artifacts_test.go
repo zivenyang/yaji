@@ -248,3 +248,21 @@ func TestPackageTooLarge(t *testing.T) {
 		t.Fatalf("超过包大小应失败")
 	}
 }
+
+func TestPackageContentType(t *testing.T) {
+	cases := []struct{ filename, provided, want string }{
+		{"index.html", "application/octet-stream", "text/html"},
+		{"index.html", "", "text/html"},
+		{"index.html", "text/html; charset=utf-8", "text/html; charset=utf-8"},
+		{"bundle.zip", "application/octet-stream", "application/zip"},
+		{"bundle.zip", "", "application/zip"},
+		{"data.bin", "application/x-custom", "application/x-custom"},
+		{"data.bin", "", "application/octet-stream"},
+		{"data.bin", "not-a-media-type", "application/octet-stream"},
+	}
+	for _, tc := range cases {
+		if got := PackageContentType(tc.filename, tc.provided); got != tc.want {
+			t.Fatalf("PackageContentType(%q,%q)=%q，期望 %q", tc.filename, tc.provided, got, tc.want)
+		}
+	}
+}

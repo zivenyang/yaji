@@ -56,7 +56,11 @@ func (s *Server) Tools() []mcp.Tool {
 		}, "versionId")),
 		t("yaji_list_versions", "列出作品版本摘要。", auth.ScopeRead, objSchema(map[string]any{"workId": strSchema("作品 ID")}, "workId")),
 		t("yaji_get_operation", "按 operationId 查询写操作状态与结果。", auth.ScopeRead, objSchema(map[string]any{"operationId": strSchema("操作 ID")}, "operationId")),
+		t("yaji_get_approval", "按 ID 读取单个审批状态（pending/cancelled/expired/consumed）；发起人或管理员可读。", auth.ScopeRead, objSchema(map[string]any{
+			"approvalId": strSchema("审批 ID"),
+		}, "approvalId")),
 		t("yaji_list_my_feedback", "列出我提交的反馈与举报及状态。", auth.ScopeRead, objSchema(map[string]any{})),
+		t("yaji_list_feedback_todo", "维护者待办：列出我维护作品的 quality 反馈（open/tracking）。", auth.ScopeFeedback, objSchema(map[string]any{})),
 		t("yaji_get_feedback", "读取单条反馈；仅提交者、维护者或管理员可读。", auth.ScopeRead, objSchema(map[string]any{"feedbackId": strSchema("反馈 ID")}, "feedbackId")),
 		t("yaji_list_my_works", "列出我维护的作品（含私有）。", auth.ScopeRead, objSchema(map[string]any{})),
 		t("yaji_like_work", "切换点赞公开可读作品。", auth.ScopeSocial, objSchema(map[string]any{"workId": strSchema("作品 ID"), "idempotency_key": idemProp()}, "workId")),
@@ -116,6 +120,14 @@ func (s *Server) Tools() []mcp.Tool {
 			"workId": strSchema("作品 ID"), "versionId": strSchema("版本 ID"), "reason": strSchema("理由 2–400 字"),
 			"idempotency_key": idemProp(),
 		}, "workId", "versionId", "reason")),
+		t("yaji_record_version_evidence", "记录一次真实执行结果（outcome=passed|failed）。仅作品所有者、版本已发布；记录成功不等于平台已验证。", auth.ScopePublish, objSchema(map[string]any{
+			"workId": strSchema("作品 ID"), "versionId": strSchema("版本 ID"),
+			"harness": strSchema("客户端/执行器名称"), "harnessVersion": strSchema("客户端版本（可选）"),
+			"environment": strSchema("环境说明（可选）"), "task": strSchema("执行的任务/用例"),
+			"outcome":         map[string]any{"type": "string", "enum": []string{"passed", "failed"}},
+			"method":          strSchema("记录方法（可选，如 manual/automated）"),
+			"idempotency_key": idemProp(),
+		}, "workId", "versionId", "harness", "task", "outcome")),
 		t("yaji_import_git_version", "从受限 host 的 Git 仓库导入 subdir 快照为 ready 版本；不保存历史。", auth.ScopePublish, objSchema(map[string]any{
 			"workId": strSchema("作品 ID"), "url": strSchema("https Git 地址（测试可 file://）"), "ref": strSchema("分支/tag/commit"),
 			"subdir": strSchema("仓库内子目录"), "semver": strSchema("版本号"), "notes": strSchema("版本说明"), "previewEntry": strSchema("预览入口"),
@@ -128,6 +140,10 @@ func (s *Server) Tools() []mcp.Tool {
 		t("yaji_deny_action", "管理员：拒绝审批动作。", auth.ScopeAdmin, objSchema(map[string]any{
 			"approvalId": strSchema("审批 ID"), "reason": strSchema("拒绝说明"), "idempotency_key": idemProp(),
 		}, "approvalId", "reason")),
+		t("yaji_admin_withdraw_version", "管理员：撤回公开作品指定已发布版本；若为推荐版则创建需另一名管理员批准的审批。", auth.ScopeAdmin, objSchema(map[string]any{
+			"workId": strSchema("作品 ID"), "versionId": strSchema("版本 ID"), "reason": strSchema("理由 2–400 字"),
+			"idempotency_key": idemProp(),
+		}, "workId", "versionId", "reason")),
 		t("yaji_list_reports", "管理员：举报队列（仅公开作品）。", auth.ScopeAdmin, objSchema(map[string]any{})),
 		t("yaji_dismiss_report", "管理员：处置举报；内部理由不进入提交者可见回复。", auth.ScopeAdmin, objSchema(map[string]any{
 			"feedbackId": strSchema("举报 ID"), "internalReason": strSchema("内部理由"), "idempotency_key": idemProp(),
@@ -155,16 +171,19 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, name string, args 
 	delete(argMap, "idempotency_key")
 	canonical, _ := json.Marshal(argMap)
 	// 幂等：同主体、同工具、同 key、同参数重放首次工具结果。
+	// 占位写入 processing_at 与 operation_id；超过 5 分钟仍无结果时原子回收并安全续办。
+	opID := ""
 	if idemKey != "" {
 		if len(idemKey) < 8 || len(idemKey) > 128 {
 			return nil, badToolArgs("idempotency_key 长度必须为 8–128")
 		}
+		opID = ids.New("op")
 		sum := sha256.Sum256(canonical)
 		reqHash := hex.EncodeToString(sum[:])
 		principal := "user:" + actor.User.ID
 		route := "mcp:" + name
-		tag, err := s.Store.Pool.Exec(r.Context(), `insert into idempotency_keys(principal,route,key,request_hash,created_at)
-			values($1,$2,$3,$4,now()) on conflict do nothing`, principal, route, idemKey, reqHash)
+		tag, err := s.Store.Pool.Exec(r.Context(), `insert into idempotency_keys(principal,route,key,request_hash,processing_at,operation_id,created_at)
+			values($1,$2,$3,$4,now(),$5,now()) on conflict do nothing`, principal, route, idemKey, reqHash, opID)
 		if err != nil {
 			return nil, toolErr("internal", "幂等键保存失败", nil)
 		}
@@ -176,21 +195,36 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, name string, args 
 			if rec.RequestHash != reqHash {
 				return nil, toolErr("idempotency_conflict", "同一 idempotency_key 提交了不同参数", []string{"使用新的 idempotency_key 或保持参数一致后重试"})
 			}
-			if rec.Body == nil {
-				return nil, toolErr("conflict", "相同幂等键的请求正在处理中", []string{"稍后重试"})
+			if rec.Body != nil {
+				var stored map[string]any
+				if err := json.Unmarshal([]byte(*rec.Body), &stored); err != nil {
+					return nil, toolErr("internal", "幂等结果损坏", nil)
+				}
+				if isErr, _ := stored["__toolError"].(bool); isErr {
+					return nil, toolErrorFromStored(stored)
+				}
+				stored["idempotentReplayed"] = true
+				return stored, nil
 			}
-			var stored map[string]any
-			if err := json.Unmarshal([]byte(*rec.Body), &stored); err != nil {
-				return nil, toolErr("internal", "幂等结果损坏", nil)
+			// 无结果占位：租约未过期返回 processing；超时则原子回收后继续执行。
+			if rec.ProcessingAt != nil && time.Since(*rec.ProcessingAt) < idempotencyLease {
+				return nil, toolErr("processing", "相同幂等键的请求正在处理中", []string{"稍后重试；不要更换参数或 key"})
 			}
-			if isErr, _ := stored["__toolError"].(bool); isErr {
-				return nil, toolErrorFromStored(stored)
+			claim, err := s.Store.Pool.Exec(r.Context(), `update idempotency_keys set processing_at=now(), operation_id=$4
+				where principal=$1 and route=$2 and key=$3 and response_body is null and status_code is null
+				  and (processing_at is null or processing_at < now() - interval '5 minutes')`,
+				principal, route, idemKey, opID)
+			if err != nil {
+				return nil, toolErr("internal", "回收幂等租约失败", nil)
 			}
-			stored["idempotentReplayed"] = true
-			return stored, nil
+			if claim.RowsAffected() != 1 {
+				return nil, toolErr("processing", "相同幂等键的请求正在处理中", []string{"稍后重试；不要更换参数或 key"})
+			}
 		}
 	}
-	opID := ids.New("op")
+	if opID == "" {
+		opID = ids.New("op")
+	}
 	now := time.Now().UTC()
 	_, err := s.Store.Pool.Exec(r.Context(), `insert into operations(id,action,actor_id,status,created_at,updated_at)
 		values($1,$2,$3,'pending',$4,$4)`, opID, "mcp:"+name, actor.User.ID, now)
@@ -242,14 +276,15 @@ func toolErr(code, msg string, next []string) *mcp.ToolError {
 }
 
 type mcpIdemRecord struct {
-	RequestHash string  `db:"request_hash"`
-	Body        *string `db:"response_body"`
+	RequestHash  string     `db:"request_hash"`
+	Body         *string    `db:"response_body"`
+	ProcessingAt *time.Time `db:"processing_at"`
 }
 
 func structScanMCP(ctx context.Context, s *Server, principal, route, key string) (*mcpIdemRecord, error) {
-	row := s.Store.Pool.QueryRow(ctx, `select request_hash, response_body from idempotency_keys where principal=$1 and route=$2 and key=$3`, principal, route, key)
+	row := s.Store.Pool.QueryRow(ctx, `select request_hash, response_body, processing_at from idempotency_keys where principal=$1 and route=$2 and key=$3`, principal, route, key)
 	var rec mcpIdemRecord
-	if err := row.Scan(&rec.RequestHash, &rec.Body); err != nil {
+	if err := row.Scan(&rec.RequestHash, &rec.Body, &rec.ProcessingAt); err != nil {
 		return nil, err
 	}
 	return &rec, nil
@@ -270,7 +305,7 @@ func (s *Server) storeToolIdempotency(ctx context.Context, actor *auth.Actor, na
 	sum := sha256.Sum256(canonical)
 	reqHash := hex.EncodeToString(sum[:])
 	body, _ := json.Marshal(result)
-	_, err := s.Store.Pool.Exec(context.Background(), `update idempotency_keys set status_code=200, content_type='application/json', response_body=$4
+	_, err := s.Store.Pool.Exec(context.Background(), `update idempotency_keys set status_code=200, content_type='application/json', response_body=$4, processing_at=null
 		where principal=$1 and route=$2 and key=$3`, "user:"+actor.User.ID, "mcp:"+name, key, string(body))
 	if err != nil {
 		s.logger.Error("保存 MCP 幂等结果失败", "error", err)
@@ -343,8 +378,12 @@ func errorNextSteps(code string) []string {
 		return []string{"选择同作品、已发布、发布时间晚于被反馈版本的修复版"}
 	case "approval_required", "pending_approval":
 		return []string{"将 approvalId 交给非发起人的管理员批准", "轮询 GET /api/approvals/{id} 或使用 yaji_list_pending_approvals"}
+	case "approval_cancelled", "approval_expired", "approval_denied", "approval_consumed", "stale":
+		return []string{"该审批不可复用；需要时重新发起申请并获取新的 approvalId", "用 yaji_get_approval 确认当前状态"}
 	case "idempotency_conflict":
 		return []string{"保持参数不变以重放，或更换 idempotency_key"}
+	case "processing":
+		return []string{"相同幂等键正在处理中，稍后重试；不要更换参数或 key"}
 	case "upload_not_ready", "upload_expired", "upload_not_pending":
 		return []string{"重新创建上传任务并完成 PUT 后再创建版本"}
 	case "git_host_not_allowed", "insecure_git_url", "forbidden_git_scheme":
@@ -450,8 +489,15 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 			return 0, nil, err
 		}
 		return do("GET", "/api/operations/"+url.PathEscape(get("operationId")), nil, "")
+	case "yaji_get_approval":
+		if err := required("approvalId"); err != nil {
+			return 0, nil, err
+		}
+		return do("GET", "/api/approvals/"+url.PathEscape(get("approvalId")), nil, "")
 	case "yaji_list_my_feedback":
 		return do("GET", "/api/me/feedback", nil, "")
+	case "yaji_list_feedback_todo":
+		return do("GET", "/api/me/feedback/todo", nil, "")
 	case "yaji_get_feedback":
 		if err := required("feedbackId"); err != nil {
 			return 0, nil, err
@@ -579,6 +625,19 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 			return 0, nil, err
 		}
 		return do("POST", "/api/works/"+url.PathEscape(get("workId"))+"/versions/"+url.PathEscape(get("versionId"))+"/withdraw", map[string]any{"reason": get("reason")}, "")
+	case "yaji_record_version_evidence":
+		if err := required("workId", "versionId", "harness", "task", "outcome"); err != nil {
+			return 0, nil, err
+		}
+		body := map[string]any{
+			"harness": get("harness"), "task": get("task"), "outcome": get("outcome"),
+		}
+		for _, k := range []string{"harnessVersion", "environment", "method"} {
+			if v := get(k); v != "" {
+				body[k] = v
+			}
+		}
+		return do("POST", "/api/works/"+url.PathEscape(get("workId"))+"/versions/"+url.PathEscape(get("versionId"))+"/evidence", body, "")
 	case "yaji_import_git_version":
 		if err := required("workId", "url", "semver"); err != nil {
 			return 0, nil, err
@@ -601,6 +660,11 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 			return 0, nil, err
 		}
 		return do("POST", "/api/approvals/"+url.PathEscape(get("approvalId"))+"/deny", map[string]any{"reason": get("reason")}, "")
+	case "yaji_admin_withdraw_version":
+		if err := required("workId", "versionId", "reason"); err != nil {
+			return 0, nil, err
+		}
+		return do("POST", "/api/admin/works/"+url.PathEscape(get("workId"))+"/versions/"+url.PathEscape(get("versionId"))+"/withdraw", map[string]any{"reason": get("reason")}, "")
 	case "yaji_list_reports":
 		return do("GET", "/api/admin/reports", nil, "")
 	case "yaji_dismiss_report":
@@ -698,6 +762,13 @@ func toolStatus(name string, body map[string]any) string {
 		return "tracking"
 	case "yaji_resolve_feedback":
 		return "resolved"
+	case "yaji_record_version_evidence":
+		return "evidence_recorded"
+	case "yaji_admin_withdraw_version":
+		if _, ok := body["approvalId"]; ok {
+			return "pending_approval"
+		}
+		return "withdrawn"
 	case "yaji_dismiss_report":
 		return "dismissed"
 	case "yaji_set_work_visibility":
@@ -734,6 +805,17 @@ func toolNextSteps(name, status string) []string {
 		return []string{"修复并发布新版本后，用 yaji_resolve_feedback 关联 fixedVersionId"}
 	case "yaji_resolve_feedback":
 		return []string{"用 yaji_get_feedback 复核提交者可见的解决说明；关联不等于已验证"}
+	case "yaji_list_feedback_todo":
+		return []string{"用 yaji_track_feedback 标记处理中，修复后用 yaji_resolve_feedback 关联修复版", "需要记录真实执行结果时调用 yaji_record_version_evidence"}
+	case "yaji_get_approval":
+		return []string{"pending：等待非发起人的管理员批准；cancelled/expired 需重新发起申请", "不要复用已取消或过期的 approvalId"}
+	case "yaji_record_version_evidence":
+		return []string{"证据已记录；这不等于平台验证通过或客户端兼容", "若结果为 failed，修复后发布新版本并重新记录证据"}
+	case "yaji_admin_withdraw_version":
+		if status == "pending_approval" {
+			return []string{"撤回推荐版需要另一名管理员批准；用 yaji_get_approval 轮询", "审批被取消/过期时需重新发起"}
+		}
+		return []string{"撤回不回退到其他版本；旧下载/预览票据立即失效"}
 	case "yaji_set_work_visibility":
 		if status == "pending_approval" {
 			return []string{"等待非发起人的管理员批准；轮询 yaji_list_pending_approvals 或 GET /api/approvals/{id}", "审批被拒绝/过期时需重新发起"}

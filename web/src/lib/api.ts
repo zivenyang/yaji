@@ -5,13 +5,13 @@
 // response notifies the AuthProvider so the in-memory session is cleared
 // instead of continuing to render stale identity.
 import {
-  isRecord, mapAdminOverview, mapApproval, mapAudit, mapAuthResult, mapDownloadTicket,
+  isRecord, mapAdminOverview, mapApproval, mapAudit, mapAuthResult, mapBookmarkView, mapDownloadTicket,
   mapFeedback, mapJob, mapLikeResult, mapMember, mapPreviewTicket, mapSession, mapUploadedVersion,
   mapVersionSummary, mapWorkCard, mapWorkView, parseApprovalOutcome, parseErrorBody,
   selectFixedVersion, toPage,
 } from './api-mapping.ts'
 import type {
-  AdminOverview, Approval, ApprovalOutcome, AuditRecord, CreateVersionInput, CreateWorkInput,
+  AdminOverview, Approval, ApprovalOutcome, AuditRecord, BookmarkView, CreateVersionInput, CreateWorkInput,
   DownloadTicket, Feedback, JobRecord, LikeResult, MemberSummary, Page, PreviewTicket, ResolveFeedbackInput,
   SessionResponse, SubmitFeedbackInput, User, VersionSummary, VersionView, WorkCard, WorkPatch, WorksQuery, WorkView,
 } from './api-types.ts'
@@ -305,15 +305,14 @@ class ApiClient {
     return toPage(await this.request<unknown>('/api/me/works'), mapWorkCard, ['works', 'items'])
   }
 
-  async meBookmarks(): Promise<Page<{ work: WorkCard; versionId: string | null }>> {
+  /**
+   * Saved feed source. The server returns the fixed version saved by the user
+   * plus its current readability; this endpoint has no pagination cursor (the
+   * contract caps it at 100), so the feed renders one complete snapshot.
+   */
+  async meBookmarks(): Promise<Page<BookmarkView>> {
     const payload = await this.request<unknown>('/api/me/bookmarks')
-    return toPage(payload, raw => {
-      const record = isRecord(raw) ? raw : {}
-      return {
-        work: isRecord(record.work) ? mapWorkCard(record.work) : mapWorkCard(raw),
-        versionId: typeof record.versionId === 'string' ? record.versionId : null,
-      }
-    }, ['bookmarks', 'items'])
+    return toPage(payload, mapBookmarkView, ['bookmarks', 'items'])
   }
 
   async meFeedback(): Promise<Page<Feedback>> {

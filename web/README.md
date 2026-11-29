@@ -30,6 +30,7 @@ pnpm build
 - **首屏**：`index.html` 在加载模块脚本前内联执行语言解析并设置 `<html lang>`，避免英文用户先看到中文闪烁。
 - **标签**：`src/lib/labels.ts` 集中翻译服务端稳定枚举（作品类型、运行条件、可见性、版本/反馈/审批状态、格式检查、审批动作）以及 `Intl` 时间展示。
 - **日期时间**：可展示的时间统一经 `Intl.DateTimeFormat` 按当前 locale 格式化（审批创建/到期、反馈时间、版本发布/创建时间、审计与作业时间、预览票据到期等）；缺失或非法时间显示明确的「未知/Time not provided」。
+- **收藏固定版**：`src/lib/saved-feed.ts` 负责可读/撤回收藏的固定版链接、失效分类和客户端筛选；收藏流不静默丢弃失效条目。
 - **后端错误**：`src/lib/api-errors.ts` 为 `unauthorized`、`invalid_credentials`、`forbidden`、`not_found`、`version_not_found`、`invalid_artifact`、`csrf_invalid`、`insufficient_scope`、`approval_required`、`rate_limited`、`conflict`、`unsupported`、`internal`、网络/客户端错误等常见 code 提供英文映射；未收录的 code 原样显示服务端消息，不吞掉新错误。
 - **不翻译**：作品标题/摘要、版本说明、文件正文、依赖与要求文本、反馈正文与处理说明、审计理由、成员显示名等用户/服务端内容保持原文；`source.label` 等由服务端生成的中文数据标签也保持服务端原文。
 - **范围**：第一批只有 `zh-CN` 与 `en-US`；不提供按 URL 固定语言的链接，偏好存于本机。
@@ -56,7 +57,7 @@ pnpm build
 
 | 路径 | 真实能力 |
 |---|---|
-| `/` | `GET /api/works` 服务端查询与游标分页：关键词、类型、多选标签、运行条件、排序/精选；滚动与「加载更多」；返回列表保留筛选与滚动位置。`view=saved` 需登录，并区分未登录收藏与无结果。标签选项没有独立分类接口，来自同一公开发现流的前 50 件作品。 |
+| `/` | `GET /api/works` 服务端查询与游标分页：关键词、类型、多选标签、运行条件、排序/精选；滚动与「加载更多」；返回列表保留筛选与滚动位置。`view=saved` 需登录，改用 `GET /api/me/bookmarks`：每条收藏使用服务端返回的固定 `versionId` 和 `readable` 状态；可读卡片链接带 `?version=`，撤回/不可用仍保留并显示失效原因，绝不自动打开推荐版。标签选项来自公开发现流前 50 件作品。 |
 | `/works/$workId` | `GET /api/works/{id}?version=` 固定版 WorkView；版本下拉仍走显式参数；预览票据 iframe；目录文件经只读文件 API 打开；展示真实依赖、来源、证据、摘要与版本状态。点赞、收藏固定版、Fork、反馈/举报、维护者标签编辑都调用真实 API；Skill/MCP/插件只生成带固定版的交接请求，明确不自动安装。 |
 | `/preview/$workId` | 沉浸预览页；只读取固定版并申请票据，展示独立预览站地址，可在新窗口锁定同一版本打开。不再读取前端样例数据，旧 `createPortal` 私有预览逻辑已删除。 |
 | `/studio` | 登录后读取 `GET /api/me/works`；新建私有作品；`GET /api/me/feedback/todo` 维护者质量队列（open→tracking→resolved，可关联真实修复版）；`GET /api/me/feedback` 查看自己提交的反馈/举报、回复与修复版链接。首次公开的 202 会显示 `approvalId` 与等待状态，未批准前不显示公开成功。 |

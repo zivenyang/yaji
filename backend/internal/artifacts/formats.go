@@ -3,6 +3,7 @@ package artifacts
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"path"
 	"regexp"
 	"sort"
@@ -376,6 +377,48 @@ func ValidateContentJSON(kind string, raw []SourceFile, previewEntry string) (ma
 		if !hasDesc && !hasPackages && !hasRemotes && !hasVersion {
 			return nil, formatErr("invalid_format", manifestPath, "MCP 描述至少需要 description/packages/remotes/version 之一")
 		}
+		// 字段存在不等于结构合法：类型错误必须拒绝，不能因此判定 formatCheck=passed。
+		if v, ok := doc["description"]; ok {
+			if _, isStr := v.(string); !isStr {
+				return nil, formatErr("invalid_format", manifestPath, "MCP 描述的 description 必须是字符串")
+			}
+		}
+		if v, ok := doc["version"]; ok {
+			if _, isStr := v.(string); !isStr {
+				return nil, formatErr("invalid_format", manifestPath, "MCP 描述的 version 必须是字符串")
+			}
+		}
+		if v, ok := doc["remotes"]; ok {
+			list, isArr := v.([]any)
+			if !isArr {
+				return nil, formatErr("invalid_format", manifestPath, "MCP 描述的 remotes 必须是数组")
+			}
+			for i, item := range list {
+				obj, isObj := item.(map[string]any)
+				if !isObj {
+					return nil, formatErr("invalid_format", manifestPath, fmt.Sprintf("remotes[%d] 必须是对象", i))
+				}
+				typ, isStr := obj["type"].(string)
+				if !isStr || strings.TrimSpace(typ) == "" {
+					return nil, formatErr("invalid_format", manifestPath, fmt.Sprintf("remotes[%d].type 必须是非空字符串", i))
+				}
+				remoteURL, isStr := obj["url"].(string)
+				if !isStr || !validMCPRemoteURL(remoteURL) {
+					return nil, formatErr("invalid_format", manifestPath, fmt.Sprintf("remotes[%d].url 必须是合法的 http/https 地址且不含凭据", i))
+				}
+			}
+		}
+		if v, ok := doc["packages"]; ok {
+			list, isArr := v.([]any)
+			if !isArr {
+				return nil, formatErr("invalid_format", manifestPath, "MCP 描述的 packages 必须是数组")
+			}
+			for i, item := range list {
+				if _, isObj := item.(map[string]any); !isObj {
+					return nil, formatErr("invalid_format", manifestPath, fmt.Sprintf("packages[%d] 必须是对象", i))
+				}
+			}
+		}
 		return map[string]any{"mcp": map[string]any{"name": name, "manifest": manifestPath}}, nil
 	case KindPlugin:
 		manifestPath, _ := mcpOrPluginManifest(kind, raw, previewEntry)
@@ -397,6 +440,19 @@ func ValidateContentJSON(kind string, raw []SourceFile, previewEntry string) (ma
 		return map[string]any{"plugin": meta}, nil
 	}
 	return nil, nil
+}
+
+// validMCPRemoteURL 校验 MCP remotes.url：必须是 http/https 绝对地址且不含凭据。
+func validMCPRemoteURL(raw string) bool {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.User != nil || u.Host == "" || u.Hostname() == "" {
+		return false
+	}
+	return u.Scheme == "http" || u.Scheme == "https"
 }
 
 func mcpOrPluginManifest(kind string, raw []SourceFile, previewEntry string) (string, *SourceFile) {

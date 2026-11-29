@@ -2,7 +2,7 @@
 // Nothing here performs network I/O, so the mapping is easy to unit test and
 // tolerant of the envelope details the contract leaves open.
 import type {
-  AdminOverview, ApiErrorPayload, Approval, ApprovalOutcome, ApprovalStatus, AuditRecord,
+  AdminOverview, ApiErrorPayload, Approval, ApprovalOutcome, ApprovalStatus, AuditRecord, BookmarkView,
   DownloadTicket, Feedback, FeedbackStatus, InstanceInfo, JobRecord, LikeResult, MemberSummary,
   Page, PreviewTicket, SessionResponse, User, UserRole, UserStatus, VersionStatus, VersionSummary,
   VersionView, WorkCard, WorkEnvironment, WorkKind, WorkView,
@@ -46,7 +46,7 @@ const WORK_KINDS: readonly WorkKind[] = ['skill', 'site', 'doc', 'prompt', 'mcp'
 const WORK_ENVIRONMENTS: readonly WorkEnvironment[] = ['offline', 'intranet', 'client']
 const VERSION_STATUSES: readonly VersionStatus[] = ['draft', 'validating', 'ready', 'published', 'withdrawn']
 const FEEDBACK_STATUSES: readonly FeedbackStatus[] = ['open', 'tracking', 'resolved', 'dismissed']
-const APPROVAL_STATUSES: readonly ApprovalStatus[] = ['pending', 'approved', 'denied', 'expired', 'consumed']
+const APPROVAL_STATUSES: readonly ApprovalStatus[] = ['pending', 'approved', 'denied', 'expired', 'consumed', 'cancelled']
 
 export function isWorkKind(value: string): value is WorkKind {
   return (WORK_KINDS as readonly string[]).includes(value)
@@ -222,6 +222,27 @@ export function mapWorkView(payload: unknown): WorkView {
   return {
     work: mapWorkCard(workRaw),
     version: versionRaw ? mapVersionView(versionRaw) : null,
+  }
+}
+
+function asVersionStatus(value: unknown): VersionStatus | null {
+  return typeof value === 'string' && isVersionStatus(value) ? value : null
+}
+
+/**
+ * `/api/me/bookmarks` item. The saved fixed version is the point of this view:
+ * `versionId` and `readable` are preserved verbatim so the feed can link to the
+ * fixed version and never substitute the work's recommended version.
+ */
+export function mapBookmarkView(raw: unknown): BookmarkView {
+  const record = asRecord(raw)
+  const workRaw = isRecord(record.work) ? record.work : record
+  return {
+    work: mapWorkCard(workRaw),
+    versionId: asString(record.versionId),
+    versionStatus: asVersionStatus(record.versionStatus),
+    readable: asBoolean(record.readable),
+    unavailableReason: asNullableString(record.unavailableReason),
   }
 }
 
@@ -532,6 +553,7 @@ export const approvalStatusLabels: Record<ApprovalStatus, string> = {
   denied: '已拒绝',
   expired: '已过期',
   consumed: '已执行',
+  cancelled: '已取消',
 }
 
 export function versionStatusLabel(status: string): string {

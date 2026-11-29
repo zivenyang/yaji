@@ -187,11 +187,16 @@ func ensureWork(ctx context.Context, store *db.Store, blob storage.Store, sw see
 			depJSON = []byte("[]")
 		}
 		published := sv.PublishedAt
+		pkgFilename := sv.Filename
+		if strings.TrimSpace(pkgFilename) == "" {
+			pkgFilename = fmt.Sprintf("%s-%s.zip", sw.Title, sv.Semver)
+		}
+		pkgContentType := artifacts.PackageContentType(pkgFilename, "")
 		_, err = store.Pool.Exec(ctx, `insert into work_versions(id,work_id,semver,notes,status,digest,package_sha256,format_check,
-			source_type,source_label,preview_entry,files,requirements,dependencies,yaji_manifest,storage_prefix,created_at,published_at)
-			values($1,$2,$3,$4,'published',$5,$6,'passed','upload','本地上传',$7,$8,$9,$10,$11,$12,$13,$14)`,
+			source_type,source_label,preview_entry,package_filename,package_content_type,files,requirements,dependencies,yaji_manifest,storage_prefix,created_at,published_at)
+			values($1,$2,$3,$4,'published',$5,$6,'passed','upload','本地上传',$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
 			versionID, sw.ID, sv.Semver, sv.Notes, analysis.Digest, analysis.PackageSHA256,
-			analysis.PreviewEntry, filesJSON, reqJSON, depJSON, manifestJSON, "versions/"+versionID, published, published)
+			analysis.PreviewEntry, pkgFilename, pkgContentType, filesJSON, reqJSON, depJSON, manifestJSON, "versions/"+versionID, published, published)
 		if err != nil {
 			if db.IsUniqueViolation(err) {
 				skipped++

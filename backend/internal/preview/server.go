@@ -115,8 +115,19 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if work.Visibility != "public" {
-		// 私有作品只允许所有者本人已绑定的票据。
-		if ticket.UserID == nil || *ticket.UserID != work.OwnerID {
+		// 私有作品只允许所有者本人、且票据必须是私有签发并绑定仍有效的会话/访问令牌。
+		if ticket.IssuedVisibility != "private" || ticket.UserID == nil || *ticket.UserID != work.OwnerID {
+			s.notFound(w)
+			return
+		}
+		if !s.ticketBindingValid(ctx, ticket) {
+			s.notFound(w)
+			return
+		}
+	} else if ticket.IssuedVisibility == "private" {
+		// 私有作品签发的票据即使作品后来公开，也要求会话/令牌仍有效：
+		// 退出、撤销或过期后立即失效。
+		if !s.ticketBindingValid(ctx, ticket) {
 			s.notFound(w)
 			return
 		}
@@ -167,6 +178,40 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Length", itoa(len(data)))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
+}
+
+// ticketBindingValid 校验票据绑定的会话或访问令牌仍有效、未撤销、未过期，
+// 且属于票据记录的用户。绑定缺失（旧票据/匿名票据）一律视为无效。
+func (s *Server) ticketBindingValid(ctx context.Context, ticket *model.Ticket) bool {
+	if ticket.UserID == nil {
+		return false
+	}
+	now := time.Now().UTC()
+	switch {
+	case ticket.SessionID != nil:
+		row, err := db.One[struct {
+			UserID    string     `db:"user_id"`
+			ExpiresAt time.Time  `db:"expires_at"`
+			RevokedAt *time.Time `db:"revoked_at"`
+		}](ctx, s.Store.Pool, `select user_id,expires_at,revoked_at from sessions where id=$1`, *ticket.SessionID)
+		if err != nil || row.UserID != *ticket.UserID || row.RevokedAt != nil || now.After(row.ExpiresAt) {
+			return false
+		}
+		return true
+	case ticket.AccessTokenID != nil:
+		row, err := db.One[struct {
+			UserID    string     `db:"user_id"`
+			Kind      string     `db:"kind"`
+			ExpiresAt time.Time  `db:"expires_at"`
+			RevokedAt *time.Time `db:"revoked_at"`
+		}](ctx, s.Store.Pool, `select user_id,kind,expires_at,revoked_at from oauth_tokens where id=$1`, *ticket.AccessTokenID)
+		if err != nil || row.UserID != *ticket.UserID || row.Kind != "access" || row.RevokedAt != nil || now.After(row.ExpiresAt) {
+			return false
+		}
+		return true
+	default:
+		return false
+	}
 }
 
 func (s *Server) loadVersion(ctx context.Context, id string) (*model.Version, error) {

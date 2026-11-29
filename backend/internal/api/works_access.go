@@ -270,7 +270,7 @@ func (s *Server) handleDownloadTicket(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, s.conflict("invalid_state", "只能为已发布版本创建下载票据"))
 		return
 	}
-	token, expires, err := s.createTicket(r.Context(), "download", work.ID, version.ID, actor)
+	token, expires, err := s.createTicket(r.Context(), "download", work.ID, version.ID, work.Visibility, actor)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "创建下载票据失败"))
 		return
@@ -319,7 +319,7 @@ func (s *Server) handlePreviewTicket(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, s.conflict("preview_unavailable", "该版本没有可用的网页预览入口或尚未发布"))
 		return
 	}
-	token, expires, err := s.createTicket(r.Context(), "preview", work.ID, version.ID, actor)
+	token, expires, err := s.createTicket(r.Context(), "preview", work.ID, version.ID, work.Visibility, actor)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "创建预览票据失败"))
 		return
@@ -330,28 +330,52 @@ func (s *Server) handlePreviewTicket(w http.ResponseWriter, r *http.Request) {
 }
 
 // createTicket 创建下载/预览票据，只把哈希写入数据库。
-func (s *Server) createTicket(ctx context.Context, kind, workID, versionID string, actor *auth.Actor) (string, time.Time, error) {
+// 票据同时绑定签发时的会话/访问令牌与作品可见性：私有票据在退出、撤销令牌或
+// 会话过期后立即失效；公开票据在作品转私时由转私事务批量撤销。
+func (s *Server) createTicket(ctx context.Context, kind, workID, versionID, visibility string, actor *auth.Actor) (string, time.Time, error) {
 	token := ids.Token(32)
 	hash := auth.HashToken(token)
 	now := time.Now().UTC()
 	expires := now.Add(s.Cfg.TicketTTL)
-	var userID *string
+	var userID, sessionID, tokenID *string
 	if actor != nil {
 		uid := actor.User.ID
 		userID = &uid
+		if actor.SessionID != "" {
+			sid := actor.SessionID
+			sessionID = &sid
+		}
+		if actor.AccessTokenID != "" {
+			tid := actor.AccessTokenID
+			tokenID = &tid
+		}
+	}
+	if visibility != "public" {
+		visibility = "private"
 	}
 	var err error
 	switch kind {
 	case "download":
-		_, err = s.Store.Pool.Exec(ctx, `insert into download_tickets(id,token_hash,work_id,version_id,user_id,expires_at,created_at)
-			values($1,$2,$3,$4,$5,$6,$7)`, ids.New("dtk"), hash, workID, versionID, userID, expires, now)
+		_, err = s.Store.Pool.Exec(ctx, `insert into download_tickets(id,token_hash,work_id,version_id,user_id,session_id,access_token_id,issued_visibility,expires_at,created_at)
+			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, ids.New("dtk"), hash, workID, versionID, userID, sessionID, tokenID, visibility, expires, now)
 	case "preview":
-		_, err = s.Store.Pool.Exec(ctx, `insert into preview_tickets(id,token_hash,work_id,version_id,user_id,expires_at,created_at)
-			values($1,$2,$3,$4,$5,$6,$7)`, ids.New("ptk"), hash, workID, versionID, userID, expires, now)
+		_, err = s.Store.Pool.Exec(ctx, `insert into preview_tickets(id,token_hash,work_id,version_id,user_id,session_id,access_token_id,issued_visibility,expires_at,created_at)
+			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, ids.New("ptk"), hash, workID, versionID, userID, sessionID, tokenID, visibility, expires, now)
 	default:
 		return "", time.Time{}, fmt.Errorf("未知票据类型")
 	}
 	return token, expires, err
+}
+
+// revokeWorkTickets 撤销作品所有未撤销的预览/下载票据（转私、撤回等场景）。
+func revokeWorkTickets(ctx context.Context, tx db.Queryer, workID string) error {
+	if _, err := tx.Exec(ctx, `update preview_tickets set revoked_at=now() where work_id=$1 and revoked_at is null`, workID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `update download_tickets set revoked_at=now() where work_id=$1 and revoked_at is null`, workID); err != nil {
+		return err
+	}
+	return nil
 }
 
 // ---------- 我的作品/收藏 ----------

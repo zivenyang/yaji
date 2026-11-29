@@ -34,7 +34,7 @@ export type WorkEnvironment = 'offline' | 'intranet' | 'client'
 export type VersionStatus = 'draft' | 'validating' | 'ready' | 'published' | 'withdrawn'
 export type FeedbackKind = 'quality' | 'report'
 export type FeedbackStatus = 'open' | 'tracking' | 'resolved' | 'dismissed'
-export type ApprovalStatus = 'pending' | 'approved' | 'denied' | 'expired' | 'consumed'
+export type ApprovalStatus = 'pending' | 'approved' | 'denied' | 'expired' | 'consumed' | 'cancelled'
 
 export type WorkOwner = { id: string; displayName: string }
 
@@ -130,6 +130,19 @@ export type VersionView = {
 export type WorkView = {
   work: WorkCard
   version: VersionView | null
+}
+
+/**
+ * `/api/me/bookmarks` keeps the fixed version that was saved. `readable` is the
+ * server's authoritative answer; `unavailableReason` is free-form server text
+ * and must be localised by the Web app, not rendered as-is.
+ */
+export type BookmarkView = {
+  work: WorkCard
+  versionId: string
+  versionStatus: VersionStatus | null
+  readable: boolean
+  unavailableReason: string | null
 }
 
 export type VersionSummary = {

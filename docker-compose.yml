@@ -17,11 +17,13 @@ x-yaji-backend-env: &yaji-backend-env
   YAJI_DEV_PASSWORD: ${YAJI_DEV_PASSWORD:-yaji-dev-only}
   # 浏览器从宿主机访问的 origin；必须是实际访问地址（HTTPS 部署时同步替换）。
   YAJI_PUBLIC_ORIGIN: ${YAJI_DOCKER_PUBLIC_ORIGIN:-http://localhost:18080}
-  YAJI_PREVIEW_BASE_URL: ${YAJI_DOCKER_PREVIEW_BASE_URL:-http://localhost:18081}
+  YAJI_PREVIEW_BASE_URL: ${YAJI_DOCKER_PREVIEW_BASE_URL:-http://127.0.0.1:18081}
   YAJI_INSTANCE_ID: yaji-docker
-  YAJI_MODE: intranet
-  YAJI_REGISTRATION_ENABLED: "true"
-  YAJI_PREVIEW_ENABLED: "true"
+  YAJI_MODE: ${YAJI_MODE:-intranet}
+  YAJI_REGISTRATION_ENABLED: ${YAJI_REGISTRATION_ENABLED:-true}
+  YAJI_PREVIEW_ENABLED: ${YAJI_PREVIEW_ENABLED:-true}
+  # 可选 CSP frame-ancestors 额外白名单；留空由后端从 PUBLIC_ORIGIN 推导。
+  YAJI_PREVIEW_FRAME_ANCESTORS: ${YAJI_PREVIEW_FRAME_ANCESTORS:-}
   # 前端由 frontend(nginx) 提供，Go 服务不再托管 SPA，避免加载陈旧构建。
   YAJI_WEB_DIST: ""
   # 样例由独立的 seed 服务显式执行；app 启动不自动写演示数据。
@@ -30,8 +32,10 @@ x-yaji-backend-env: &yaji-backend-env
   # 受限 Git 导入白名单；gitea:3000 供容器内访问可选 gitea profile。
   YAJI_GIT_ALLOWED_HOSTS: ${YAJI_GIT_ALLOWED_HOSTS:-127.0.0.1:13000,gitea:3000}
   # 仅本地测试允许 http Git 源；生产必须 false 并改用 HTTPS + 可信 CA。
-  YAJI_GIT_ALLOW_INSECURE: ${YAJI_GIT_ALLOW_INSECURE:-true}
+  YAJI_GIT_ALLOW_INSECURE: ${YAJI_GIT_ALLOW_INSECURE:-false}
   YAJI_GIT_ALLOW_FILE: "false"
+  # 可选内网 Git CA；文件由 app 的只读挂载提供，见 volumes。
+  YAJI_GIT_CA_FILE: ${YAJI_GIT_CA_FILE:-}
 
 services:
   postgres:
@@ -102,6 +106,12 @@ services:
     ports:
       - "127.0.0.1:18088:8088" # 调试直连（正常访问走 frontend）
       - "127.0.0.1:${YAJI_PREVIEW_PORT:-18081}:8089" # 独立预览站
+    volumes:
+      # 可选 Git CA；未设置 YAJI_GIT_CA_HOST_FILE 时挂载空占位文件，不参与信任链。
+      - type: bind
+        source: ${YAJI_GIT_CA_HOST_FILE:-./deploy/empty-ca.pem}
+        target: /etc/yaji/git-ca.pem
+        read_only: true
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8088/healthz || exit 1"]
       interval: 5s
@@ -141,8 +151,15 @@ services:
       app:
         condition: service_healthy
     environment: *yaji-backend-env
-    # 覆盖 Dockerfile 的 ENTRYPOINT，执行一次性 seed 而不是 yajid。
-    entrypoint: ["/app/yaji-seed"]
+    # 覆盖 Dockerfile 的 ENTRYPOINT；public 模式跳过开发样例，避免 seed 因保护而失败。
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        if [ "$$YAJI_MODE" = "public" ]; then
+          echo "YAJI_MODE=public：跳过开发 seed"
+          exit 0
+        fi
+        exec /app/yaji-seed
     restart: "no"
 
 volumes:

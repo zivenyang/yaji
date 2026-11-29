@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -125,11 +126,14 @@ func (s *Server) handleGitImport(w http.ResponseWriter, r *http.Request) {
 	manifestJSON, _ := json.Marshal(analysis.Manifest)
 	sourceURL := req.URL
 	commit := res.Commit
+	pkgFilename := normalizeMultipartFilename(fmt.Sprintf("%s-%s.zip", work.Title, req.Semver))
+	pkgContentType := "application/zip"
 	version := model.Version{
 		ID: versionID, WorkID: work.ID, Semver: req.Semver, Notes: req.Notes, Status: "ready",
 		Digest: analysis.Digest, PackageSHA256: analysis.PackageSHA256, FormatCheck: analysis.FormatCheck,
 		SourceType: "git", SourceLabel: res.Label, SourceURL: &sourceURL, SourceCommit: &commit, SourcePrivate: true,
-		PreviewEntry: analysis.PreviewEntry, Files: analysis.Files, FilesJSON: filesJSON,
+		PreviewEntry: analysis.PreviewEntry, PackageFilename: &pkgFilename, PackageContentType: &pkgContentType,
+		Files: analysis.Files, FilesJSON: filesJSON,
 		Requirements: []byte("[]"), Dependencies: []byte("[]"), Manifest: manifestJSON,
 		StoragePrefix: "versions/" + versionID, CreatedAt: now,
 	}
@@ -148,11 +152,12 @@ func (s *Server) handleGitImport(w http.ResponseWriter, r *http.Request) {
 	}
 	err = s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
 		_, err := tx.Exec(r.Context(), `insert into work_versions(id,work_id,semver,notes,status,digest,package_sha256,format_check,
-			source_type,source_label,source_url,source_commit,source_private,preview_entry,files,requirements,dependencies,yaji_manifest,storage_prefix,created_at)
-			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
+			source_type,source_label,source_url,source_commit,source_private,preview_entry,package_filename,package_content_type,files,requirements,dependencies,yaji_manifest,storage_prefix,created_at)
+			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
 			version.ID, version.WorkID, version.Semver, version.Notes, version.Status, version.Digest,
 			version.PackageSHA256, version.FormatCheck, version.SourceType, version.SourceLabel,
 			version.SourceURL, version.SourceCommit, version.SourcePrivate, version.PreviewEntry,
+			version.PackageFilename, version.PackageContentType,
 			filesJSON, []byte("[]"), []byte("[]"), manifestJSON, version.StoragePrefix, version.CreatedAt)
 		return err
 	})

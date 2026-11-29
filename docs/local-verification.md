@@ -40,7 +40,7 @@ make seed          # 只迁移 + seed（需先 make up）
 make run           # 只启动服务（需已构建 web/dist）
 make dev-web       # Vite 开发服务器 http://127.0.0.1:4173，/api 代理到 8088
 make gitea         # 可选：启动本地 Gitea 测试源（127.0.0.1:13000）
-make smoke         # 对运行中的实例跑 HTTP + MCP 全链路（30 项）
+make smoke         # 对运行中的实例跑 HTTP + MCP 全链路（32 项）
 make test-integration  # 专用 yaji_test 库 + yaji-test bucket 的 Go 集成测试
 make verify        # gofmt/vet/build + Go 单测 + Web typecheck/test/build
 ```
@@ -65,7 +65,7 @@ make verify        # gofmt/vet/build + Go 单测 + Web typecheck/test/build
 make smoke
 ```
 
-预期最后一行：`结果：PASS 30 / FAIL 0`。覆盖：
+预期最后一行：`结果：PASS 32 / FAIL 0`。覆盖：
 
 - 实例会话、注册、登录、OAuth 发现、DCR + PKCE + token；
 - MCP 无令牌 401 + `resource_metadata`、initialize、tools/list、whoami；
@@ -194,8 +194,8 @@ CODEX_HOME="$CODEX_HOME" /tmp/yaji-codex/node_modules/.bin/codex mcp list --json
 
 ```sh
 make docker-build       # 后端 yaji-app:local + 前端 yaji-frontend:local
-make docker-up          # 默认 http://localhost:18080，预览 http://localhost:18081
-make docker-smoke       # 容器内 HTTP/MCP/预览 + 完整 30 项
+make docker-up          # 默认 http://localhost:18080，预览 http://127.0.0.1:18081
+make docker-smoke       # 容器内 HTTP/MCP/预览 + 完整 32 项
 make docker-down        # 停止容器，保留数据卷
 ```
 
@@ -207,7 +207,7 @@ make docker-down        # 停止容器，保留数据卷
 YAJI_GO_IMAGE=golang-local:1.27 YAJI_RUNTIME_IMAGE=user-env-base:latest YAJI_NODE_IMAGE=node:20-slim YAJI_NGINX_IMAGE=nginx:alpine YAJI_NPM_REGISTRY=https://registry.npmmirror.com docker compose --profile stack build
 ```
 
-预期：`docker compose --profile stack ps` 中 app/frontend healthy、seed 已退出 0；`make docker-smoke` 输出容器栈检查 PASS 15 / FAIL 0 与完整 smoke PASS 30 / FAIL 0。容器与本地 `make dev` 共用 PostgreSQL/RustFS 数据卷，两种模式不宜同时做写操作验收。
+预期：`docker compose --profile stack ps` 中 app/frontend healthy、seed 已退出 0；`make docker-smoke` 输出容器栈检查 PASS 16 / FAIL 0 与完整 smoke PASS 32 / FAIL 0。容器与本地 `make dev` 共用 PostgreSQL/RustFS 数据卷，两种模式不宜同时做写操作验收。
 
 ### 3.7 中英双语与黑白主题
 
@@ -215,6 +215,20 @@ YAJI_GO_IMAGE=golang-local:1.27 YAJI_RUNTIME_IMAGE=user-env-base:latest YAJI_NOD
 - 切换后 `document.documentElement.lang`、`dark` class、`color-scheme`、`localStorage['yaji.lang']`、`localStorage['yaji.theme']` 同步；刷新保持；首屏无闪烁。
 - 在 zh/en × light/dark 下检查首页、登录弹窗、作品详情、预览页、Studio、Admin 和 390px 窄屏；用户生成内容保持原文是预期行为。
 - `make verify` 中的 Web 测试包含 i18n/theme 纯逻辑用例（当前 45 项）。
+
+### 3.8 复审安全回归（本轮新增）
+
+- **私有预览随授权失效**：所有者申请私有预览并打开 200 → 退出登录 → 同一 URL 匿名请求必须 404；访问令牌撤销同理；作品转私后旧公开票据 404，重新公开也不复活。
+- **审批不可复用**：私有作品申请公开后修改作品，再申请应得到新的 `approvalId`，旧审批为 `cancelled`；作者保持/设回私有时 pending 审批取消，旧审批 approve 返回 409。
+- **治理 scope**：管理员角色但 OAuth token 只有 `yaji:read` 时，举报 `internalReason` 不可见、管理读取被拒；需要 `yaji:admin`。
+- **Agent 续办**：官方 MCP 可调用 `yaji_list_feedback_todo`、`yaji_get_approval`、`yaji_admin_withdraw_version`、`yaji_record_version_evidence`；版本详情 `evidence` 有记录。
+- **幂等恢复**：幂等占位超过 5 分钟无结果后可用同一 key 续办；近期占位仍返回 processing。
+- **部署开关**：`YAJI_MODE=public YAJI_PREVIEW_ENABLED=false YAJI_REGISTRATION_ENABLED=false` 重建后，session 状态、注册 403、预览 404、seed 跳过；恢复后正常。
+- **传输日志**：docker-smoke 会创建下载票据并检查 nginx 日志；完整 token 不应出现，只应有 `/api/transfers/downloads/[redacted]`（uploads 同理）。
+- **收藏固定版**：`/api/me/bookmarks` 返回固定 versionId；Web 收藏链接带 `?version=`；撤回收藏显示不可用，不自动打开推荐版。
+- **下载原件名**：新上传单 HTML 下载头应是原 `.html` + `text/html`；生成 ZIP 才是 `.zip` + `application/zip`。旧单文件包由迁移 0003 回填。
+
+完整失败用例与容器证据见 [复审修复验收记录](review-fix-verification.md)。
 
 ## 4. 数据与故障排查
 

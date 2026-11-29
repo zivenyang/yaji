@@ -148,18 +148,20 @@ go test ./... -v
 ### MCP（Streamable HTTP）
 - `POST /mcp`，无状态 JSON-RPC：`initialize`、`notifications/initialized`（202）、`tools/list`、`tools/call`、`ping`、未知方法 -32601。
 - 401 携带 `WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource"`；scope 不足 403 + `insufficient_scope`。
-- 已实现契约第 6 节全部工具（31 个）：
+- 已实现契约第 6 节全部工具（35 个）：
 
 ```text
-读: yaji_whoami yaji_search_works yaji_get_work yaji_get_version yaji_list_versions
+读/接手: yaji_whoami yaji_search_works yaji_get_work yaji_get_version yaji_list_versions
     yaji_get_operation yaji_list_my_feedback yaji_get_feedback yaji_list_my_works
+    yaji_get_approval yaji_list_feedback_todo
 社交: yaji_like_work yaji_bookmark_version yaji_fork_version
       yaji_create_download_ticket yaji_create_preview_ticket
 反馈: yaji_submit_feedback yaji_track_feedback yaji_resolve_feedback
-发布: yaji_create_work yaji_set_work_tags yaji_set_work_visibility yaji_create_upload
+发布/修复: yaji_create_work yaji_set_work_tags yaji_set_work_visibility yaji_create_upload
       yaji_create_version yaji_publish_version yaji_withdraw_version yaji_import_git_version
+      yaji_record_version_evidence
 治理: yaji_list_pending_approvals yaji_approve_action yaji_deny_action
-      yaji_list_reports yaji_dismiss_report yaji_search_audit
+      yaji_admin_withdraw_version yaji_list_reports yaji_dismiss_report yaji_search_audit
 ```
 
 - 工具结果 `structuredContent` 含 `object/objectId/status/nextSteps/operationId`；错误 `isError:true` + `{code,message,details,nextSteps}`。
@@ -196,6 +198,15 @@ go test ./... -v
 - 私有作品转公开目前**每次**都要求审批（不仅是首次），因为转私后再公开属于扩大可见范围；这是安全侧收紧。
 - 管理员撤回公开作品的推荐版需要另一名管理员审批；非推荐版可直接撤回。
 - 下载/预览票据 URL 使用 `PUBLIC_ORIGIN`/`PREVIEW_BASE_URL`；反向代理部署时必须正确设置这两个 origin。
+
+## 6.1 复审安全修复（0002/0003）
+
+- 预览/下载票据绑定签发时的 `session_id` 或 `access_token_id` 以及 `issued_visibility`；退出、令牌撤销、禁用、会话过期、转私或重新公开后，旧票据不会被重新激活。作品转私会批量撤销该作品全部票据并取消待公开审批。
+- 审批状态增加 `cancelled`；作品修订变化、过期、重新申请或作者保持私有时，旧 pending 审批置 `cancelled`/`superseded`，执行时再次锁定并拒绝 stale。
+- 内部举报理由和管理员读取公开 quality 都要求账号角色为 admin 且当前委托具备 `yaji:admin`；仅靠账号角色不满足。
+- MCP 新增 `yaji_list_feedback_todo`、`yaji_get_approval`、`yaji_admin_withdraw_version`、`yaji_record_version_evidence`；版本验证证据落库并通过 `VersionView.evidence` 返回。
+- HTTP 与 MCP 幂等占位记录 `processing_at`；超过 5 分钟无结果可原子回收续办，近期仍返回 processing。
+- Git 严格 host:port 白名单、禁止重定向、`AllowInsecure` 不再关闭 HTTPS 校验；MCP `remotes` 结构离线校验；下载使用原始文件名/内容类型。0003 回填旧单文件包的下载元数据。
 
 ## 7. 安全与演示限制
 

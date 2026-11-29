@@ -23,7 +23,7 @@ const browseRoute = createRoute({
     view: search.view === 'saved' ? 'saved' : undefined,
     sort: search.sort === 'latest' || search.sort === 'popular' || search.sort === 'featured' ? search.sort : undefined,
     env: typeof search.env === 'string' && Object.hasOwn(workEnvironments, search.env) ? search.env as WorkEnvironment : undefined,
-    tags: search.view === 'saved' ? undefined : normalizeTagSearch(search.tags),
+    tags: normalizeTagSearch(search.tags),
   }),
   component: BrowseRoute,
 })

@@ -3,7 +3,7 @@
 # seed 数据、MCP 经 nginx 的代理、预览票据；任一项失败返回非零。
 #
 # 依赖：curl、python3；若本机有 Go，还会额外运行 backend 的完整 yaji-smoke
-# （HTTP + MCP 30 项，可用 YAJI_SMOKE_FULL=0 跳过）。
+# （HTTP + MCP 32 项，可用 YAJI_SMOKE_FULL=0 跳过）。
 #
 # 环境变量：
 #   YAJI_SMOKE_BASE_URL     默认 http://localhost:18080（必须与 PUBLIC_ORIGIN 一致）
@@ -170,6 +170,40 @@ else
   bad "公开发现流 /api/works" "HTTP ${code}，作品数 ${discover_count:-0}"
 fi
 
+# ---------- 2.1 传输票据日志脱敏 ----------
+section "传输票据日志脱敏"
+
+work_id="$(json_val "$TMP/my-works.json" "items.0.id" 2>/dev/null || true)"
+if [[ -z "$work_id" ]]; then
+  bad "传输日志脱敏" "缺少可测试作品"
+else
+  enc_work="$(python3 -c 'import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=""))' "$work_id")"
+  code=$(http_get "$TMP/versions.json" "$BASE_URL/api/works/$enc_work/versions" -b "$COOKIES")
+  version_id="$(json_val "$TMP/versions.json" "items.0.id" 2>/dev/null || true)"
+  if [[ -z "$version_id" ]]; then
+    bad "传输日志脱敏" "作品中缺少版本"
+  else
+    enc_ver="$(python3 -c 'import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=""))' "$version_id")"
+    code=$(http_post_json "$TMP/dl-ticket.json" "$BASE_URL/api/works/$enc_work/versions/$enc_ver/download-ticket" '{}' -b "$COOKIES" -H "X-CSRF-Token: $CSRF")
+    dl_url="$(json_val "$TMP/dl-ticket.json" "url" 2>/dev/null || true)"
+    if [[ "$code" == "200" && -n "$dl_url" ]]; then
+      dl_token="${dl_url##*/}"
+      curl -sS -o /dev/null --max-time 30 -b "$COOKIES" "$dl_url" >/dev/null 2>&1 || true
+      sleep 0.5
+      nginx_logs="$(docker compose --profile stack logs --no-color --tail=300 frontend 2>/dev/null || true)"
+      if [[ -n "$nginx_logs" ]] && printf '%s' "$nginx_logs" | grep -Fq "$dl_token"; then
+        bad "传输票据日志" "nginx 日志包含完整下载票据"
+      elif [[ -n "$nginx_logs" ]] && printf '%s' "$nginx_logs" | grep -Fq 'downloads/[redacted]'; then
+        ok "nginx 访问日志只记录脱敏后的传输路径"
+      else
+        bad "传输票据日志" "未在 nginx 日志中看到脱敏记录"
+      fi
+    else
+      bad "传输票据日志" "创建下载票据失败 HTTP ${code}"
+    fi
+  fi
+fi
+
 # ---------- 3. MCP 经 nginx 代理 ----------
 section "MCP 代理"
 
@@ -227,7 +261,7 @@ else
 fi
 
 # ---------- 5. 完整 yaji-smoke（可选） ----------
-section "完整 yaji-smoke（HTTP + MCP 30 项）"
+section "完整 yaji-smoke（HTTP + MCP 32 项）"
 run_full=0
 case "$FULL_SMOKE" in
   0) printf 'SKIP  按 YAJI_SMOKE_FULL=0 跳过完整 smoke\n' ;;

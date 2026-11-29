@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"mime"
 	"path"
 	"sort"
 	"strings"
@@ -138,6 +139,32 @@ func ContentTypeFor(p string) string {
 	default:
 		return "application/octet-stream"
 	}
+}
+
+// PackageContentType 计算下载原始包应使用的内容类型。ZIP 包固定为 application/zip；
+// 单文件优先使用上传方声明的具体类型，缺失或过于笼统时按文件名推断。
+// 返回规范化后的类型，避免把未经解析的上传头原样写进响应头。
+func PackageContentType(filename, provided string) string {
+	fn := strings.TrimSpace(filename)
+	if strings.EqualFold(path.Ext(fn), ".zip") {
+		return "application/zip"
+	}
+	if mt, params, err := mime.ParseMediaType(strings.TrimSpace(provided)); err == nil {
+		if mt != "" && mt != "application/octet-stream" && strings.Contains(mt, "/") {
+			if out := mime.FormatMediaType(mt, params); out != "" {
+				return out
+			}
+			return mt
+		}
+	}
+	if ct := ContentTypeFor(fn); ct != "application/octet-stream" {
+		// 推断出的类型只保留裸 media type（如 text/html），便于下载响应精确断言。
+		if mt, _, err := mime.ParseMediaType(ct); err == nil {
+			return mt
+		}
+		return ct
+	}
+	return "application/octet-stream"
 }
 
 // IsTextContentType 判断是否可按文本只读展示。

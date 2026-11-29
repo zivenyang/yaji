@@ -89,6 +89,7 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/works/{workId}/versions", s.handleCreateVersion)
 	m.HandleFunc("POST /api/works/{workId}/versions/{versionId}/publish", s.handlePublishVersion)
 	m.HandleFunc("POST /api/works/{workId}/versions/{versionId}/withdraw", s.handleWithdrawVersion)
+	m.HandleFunc("POST /api/works/{workId}/versions/{versionId}/evidence", s.handleRecordEvidence)
 	m.HandleFunc("POST /api/works/{workId}/versions/{versionId}/fork", s.handleForkVersion)
 	m.HandleFunc("POST /api/works/{workId}/likes", s.handleToggleLike)
 	m.HandleFunc("PUT /api/works/{workId}/bookmark", s.handlePutBookmark)
@@ -169,10 +170,11 @@ func (w *statusWriter) Flush() {
 }
 
 func (s *Server) middleware(next http.Handler) http.Handler {
-	// 由内到外：mux <- 操作记录 <- 幂等 <- 认证 <- 日志 <- 恢复 <- 请求 ID
+	// 由内到外：mux <- 幂等 <- 操作记录 <- 认证 <- 日志 <- 恢复 <- 请求 ID。
+	// 操作记录先于幂等创建，这样幂等占位可以写入 operation_id；重放不会创建业务副作用。
 	h := next
-	h = s.operationMiddleware(h)
 	h = s.idempotencyMiddleware(h)
+	h = s.operationMiddleware(h)
 	h = s.authMiddleware(h)
 	h = s.accessLogMiddleware(h)
 	h = s.recoverMiddleware(h)
@@ -457,12 +459,17 @@ func (w *recordingWriter) Flush() {
 }
 
 type idemRecord struct {
-	RequestHash string  `db:"request_hash"`
-	StatusCode  *int    `db:"status_code"`
-	ContentType *string `db:"content_type"`
-	Body        *string `db:"response_body"`
-	OperationID *string `db:"operation_id"`
+	RequestHash  string     `db:"request_hash"`
+	StatusCode   *int       `db:"status_code"`
+	ContentType  *string    `db:"content_type"`
+	Body         *string    `db:"response_body"`
+	OperationID  *string    `db:"operation_id"`
+	ProcessingAt *time.Time `db:"processing_at"`
 }
+
+// idempotencyLease 是幂等占位的处理租约。超过该时间仍未写入结果时，
+// 允许同一 key 的请求原子回收并继续执行（可安全续办）。
+const idempotencyLease = 5 * time.Minute
 
 func (s *Server) idempotencyMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -495,14 +502,20 @@ func (s *Server) idempotencyMiddleware(next http.Handler) http.Handler {
 		}
 		route := r.Method + " " + r.URL.Path
 		ctx := r.Context()
-		tag, err := s.Store.Pool.Exec(ctx, `insert into idempotency_keys(principal,route,key,request_hash,created_at)
-			values($1,$2,$3,$4,now()) on conflict do nothing`, principal, route, key, reqHash)
+		opID := httpx.OperationID(ctx)
+		var opPtr *string
+		if opID != "" {
+			opPtr = &opID
+		}
+		// 占位写入 processing_at 与 operation_id；结果写入后清空 processing_at。
+		tag, err := s.Store.Pool.Exec(ctx, `insert into idempotency_keys(principal,route,key,request_hash,processing_at,operation_id,created_at)
+			values($1,$2,$3,$4,now(),$5,now()) on conflict do nothing`, principal, route, key, reqHash, opPtr)
 		if err != nil {
 			httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "保存幂等键失败"))
 			return
 		}
 		if tag.RowsAffected() == 0 {
-			rec, err := db.One[idemRecord](ctx, s.Store.Pool, `select request_hash, status_code, content_type, response_body, operation_id
+			rec, err := db.One[idemRecord](ctx, s.Store.Pool, `select request_hash, status_code, content_type, response_body, operation_id, processing_at
 				from idempotency_keys where principal=$1 and route=$2 and key=$3`, principal, route, key)
 			if err != nil {
 				s.logger.Error("读取幂等记录失败", "error", err, "route", route)
@@ -513,21 +526,36 @@ func (s *Server) idempotencyMiddleware(next http.Handler) http.Handler {
 				httpx.WriteError(w, r, httpx.Err(http.StatusConflict, "idempotency_conflict", "同一 Idempotency-Key 提交了不同请求体"))
 				return
 			}
-			if rec.StatusCode == nil || rec.Body == nil {
-				httpx.WriteError(w, r, httpx.Err(http.StatusConflict, "conflict", "相同幂等键的请求正在处理中，请稍后重试"))
+			if rec.StatusCode != nil && rec.Body != nil {
+				if rec.ContentType != nil {
+					w.Header().Set("Content-Type", *rec.ContentType)
+				}
+				if rec.OperationID != nil {
+					w.Header().Set("X-Operation-Id", *rec.OperationID)
+				}
+				w.Header().Set("Idempotent-Replayed", "true")
+				w.Header().Set("Cache-Control", "no-store")
+				w.WriteHeader(*rec.StatusCode)
+				_, _ = w.Write([]byte(*rec.Body))
 				return
 			}
-			if rec.ContentType != nil {
-				w.Header().Set("Content-Type", *rec.ContentType)
+			// 无结果的占位：租约未过期则判定为处理中；超时则原子回收后继续执行。
+			if rec.ProcessingAt != nil && time.Since(*rec.ProcessingAt) < idempotencyLease {
+				httpx.WriteError(w, r, httpx.Err(http.StatusConflict, "processing", "相同幂等键的请求正在处理中，请稍后重试"))
+				return
 			}
-			if rec.OperationID != nil {
-				w.Header().Set("X-Operation-Id", *rec.OperationID)
+			claim, err := s.Store.Pool.Exec(ctx, `update idempotency_keys set processing_at=now(), operation_id=$4
+				where principal=$1 and route=$2 and key=$3 and status_code is null and response_body is null
+				  and (processing_at is null or processing_at < now() - interval '5 minutes')`,
+				principal, route, key, opPtr)
+			if err != nil {
+				httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "回收幂等租约失败"))
+				return
 			}
-			w.Header().Set("Idempotent-Replayed", "true")
-			w.Header().Set("Cache-Control", "no-store")
-			w.WriteHeader(*rec.StatusCode)
-			_, _ = w.Write([]byte(*rec.Body))
-			return
+			if claim.RowsAffected() != 1 {
+				httpx.WriteError(w, r, httpx.Err(http.StatusConflict, "processing", "相同幂等键的请求正在处理中，请稍后重试"))
+				return
+			}
 		}
 		rw := &recordingWriter{ResponseWriter: w}
 		next.ServeHTTP(rw, r)
@@ -535,16 +563,16 @@ func (s *Server) idempotencyMiddleware(next http.Handler) http.Handler {
 			rw.status = http.StatusOK
 		}
 		ct := rw.Header().Get("Content-Type")
-		opID := rw.Header().Get("X-Operation-Id")
-		var opPtr *string
-		if opID != "" {
-			opPtr = &opID
+		respOpID := rw.Header().Get("X-Operation-Id")
+		var respOpPtr *string
+		if respOpID != "" {
+			respOpPtr = &respOpID
 		}
 		bodyCopy := rw.body.String()
 		_, err = s.Store.Pool.Exec(context.Background(), `update idempotency_keys
-			set status_code=$4, content_type=$5, response_body=$6, operation_id=$7
+			set status_code=$4, content_type=$5, response_body=$6, operation_id=coalesce($7, operation_id), processing_at=null
 			where principal=$1 and route=$2 and key=$3`,
-			principal, route, key, rw.status, ct, bodyCopy, opPtr)
+			principal, route, key, rw.status, ct, bodyCopy, respOpPtr)
 		if err != nil {
 			s.logger.Error("保存幂等响应失败", "error", err)
 		}

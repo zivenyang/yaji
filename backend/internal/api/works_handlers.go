@@ -318,13 +318,20 @@ func (s *Server) handlePatchWork(w http.ResponseWriter, r *http.Request) {
 			return
 		case "private":
 			if work.Visibility == "private" {
-				cards, _ := s.buildCards(r.Context(), actor, []model.Work{*work})
+				// 即使作品已经是私有，也代表作者撤销公开意图：取消全部 pending 首次公开审批。
+				// 同时在事务内撤销该作品所有未撤销票据，避免旧链接在后续公开时被复用。
+				updated, err := s.setWorkPrivate(r.Context(), work.ID)
+				if err != nil {
+					httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "更新可见性失败"))
+					return
+				}
+				cards, _ := s.buildCards(r.Context(), actor, []model.Work{*updated})
+				s.audit(r, "work.set_visibility", "work", work.ID, "success", "", map[string]any{"visibility": "private", "alreadyPrivate": true})
+				setOperationResult(r, map[string]any{"workId": work.ID, "visibility": "private"})
 				httpx.WriteJSON(w, http.StatusOK, cards[0])
 				return
 			}
-			updated, err := db.One[model.Work](r.Context(), s.Store.Pool, `update works
-				set visibility='private', allow_fork=false, revision=revision+1, updated_at=now()
-				where id=$1 returning *`, work.ID)
+			updated, err := s.setWorkPrivate(r.Context(), work.ID)
 			if err != nil {
 				httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "更新可见性失败"))
 				return
@@ -423,21 +430,62 @@ func (s *Server) handlePatchWork(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, cards[0])
 }
 
-// requestPublicApproval 创建首次公开审批（或返回已有 pending）。
+// setWorkPrivate 在同一事务内完成转私：更新作品、撤销该作品全部未撤销票据、
+// 取消该作品相关 pending 审批（作者撤销公开意图）。
+func (s *Server) setWorkPrivate(ctx context.Context, workID string) (*model.Work, error) {
+	var updated *model.Work
+	err := s.Store.WithTx(ctx, func(tx pgx.Tx) error {
+		row, err := db.One[model.Work](ctx, tx, `update works
+			set visibility='private', allow_fork=false,
+			    revision = case when visibility='public' then revision+1 else revision end,
+			    updated_at=now()
+			where id=$1 returning *`, workID)
+		if err != nil {
+			return err
+		}
+		updated = row
+		if err := revokeWorkTickets(ctx, tx, workID); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `update approvals set status='cancelled', decision_reason='cancelled', decided_at=now()
+			where status='pending' and (
+				(action='work.publish' and target_id=$1)
+				or (action='version.withdraw' and payload->>'workId' = $1)
+			)`, workID)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return updated, nil
+}
+
+// requestPublicApproval 创建首次公开审批。已公开时直接 200 且不创建审批；
+// 旧 pending 在过期、作品修订变化或用户重提时置 cancelled，绝不保留可复用 pending。
 func (s *Server) requestPublicApproval(w http.ResponseWriter, r *http.Request, actor *auth.Actor, work *model.Work) {
-	// 已有 pending 审批则复用，避免重复点击产生多条。
-	existing, err := db.One[model.Approval](r.Context(), s.Store.Pool,
-		`select * from approvals where action='work.publish' and target_id=$1 and requester_id=$2 and status='pending' order by created_at desc limit 1`, work.ID, actor.User.ID)
-	if err == nil {
-		view, _ := s.approvalView(r.Context(), existing)
-		httpx.WriteJSON(w, http.StatusAccepted, map[string]any{
-			"approvalId": existing.ID, "approval": view, "message": "首次公开需要管理员审批",
-			"operationId": httpx.OperationID(r.Context()),
-		})
+	if work.Visibility == "public" {
+		// 已是公开状态：无需审批。顺带清掉可能残留的 pending，避免后续被误用。
+		_, _ = s.Store.Pool.Exec(r.Context(), `update approvals set status='cancelled', decision_reason='cancelled', decided_at=now()
+			where action='work.publish' and target_id=$1 and status='pending'`, work.ID)
+		cards, err := s.buildCards(r.Context(), actor, []model.Work{*work})
+		if err != nil {
+			httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "构造作品卡片失败"))
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, cards[0])
 		return
 	}
-	if err != db.ErrNotFound && err != nil {
-		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取审批失败"))
+	// 旧 pending 不能继续复用：过期或修订不匹配记为 superseded，普通重提记为 cancelled。
+	revisionText := fmt.Sprintf("%d", work.Revision)
+	if _, err := s.Store.Pool.Exec(r.Context(), `update approvals set
+			status='cancelled',
+			decision_reason = case
+				when expires_at < now() then 'superseded'
+				when coalesce(payload->>'revision','') <> $2 then 'superseded'
+				else 'cancelled' end,
+			decided_at=now()
+		where action='work.publish' and target_id=$1 and status='pending'`, work.ID, revisionText); err != nil {
+		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "更新审批状态失败"))
 		return
 	}
 	now := time.Now().UTC()
@@ -449,7 +497,7 @@ func (s *Server) requestPublicApproval(w http.ResponseWriter, r *http.Request, a
 	}
 	reason := "作品首次公开"
 	approval.Reason = &reason
-	_, err = s.Store.Pool.Exec(r.Context(), `insert into approvals(id,action,requester_id,target_type,target_id,payload,status,reason,expires_at,created_at)
+	_, err := s.Store.Pool.Exec(r.Context(), `insert into approvals(id,action,requester_id,target_type,target_id,payload,status,reason,expires_at,created_at)
 		values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
 		approval.ID, approval.Action, approval.RequesterID, approval.TargetType, approval.TargetID, approval.Payload,
 		approval.Status, approval.Reason, approval.ExpiresAt, approval.CreatedAt)
@@ -502,6 +550,7 @@ type versionCreateInput struct {
 	Notes        string
 	PreviewEntry string
 	Filename     string
+	ContentType  string
 	Package      []byte
 	UploadID     string
 	Requirements []byte
@@ -581,6 +630,7 @@ func (s *Server) handleCreateVersion(w http.ResponseWriter, r *http.Request) {
 		}
 		input.Package = data
 		input.Filename = normalizeMultipartFilename(hdr.Filename)
+		input.ContentType = hdr.Header.Get("Content-Type")
 	} else if input.UploadID != "" {
 		upload, err = db.One[model.Upload](r.Context(), s.Store.Pool, `select * from uploads where id=$1`, input.UploadID)
 		if err != nil || upload.OwnerID != actor.User.ID {
@@ -628,10 +678,13 @@ func (s *Server) handleCreateVersion(w http.ResponseWriter, r *http.Request) {
 	versionID := ids.New("ver")
 	filesJSON, _ := json.Marshal(analysis.Files)
 	manifestJSON, _ := json.Marshal(analysis.Manifest)
+	pkgFilename := input.Filename
+	pkgContentType := artifacts.PackageContentType(input.Filename, input.ContentType)
 	version := model.Version{
 		ID: versionID, WorkID: work.ID, Semver: input.Semver, Notes: input.Notes, Status: "ready",
 		Digest: analysis.Digest, PackageSHA256: analysis.PackageSHA256, FormatCheck: analysis.FormatCheck,
 		SourceType: "upload", SourceLabel: "本地上传", PreviewEntry: analysis.PreviewEntry,
+		PackageFilename: &pkgFilename, PackageContentType: &pkgContentType,
 		Files: analysis.Files, FilesJSON: filesJSON,
 		Requirements: input.Requirements, Dependencies: input.Dependencies, Manifest: manifestJSON, TaskSpec: input.TaskSpec,
 		StoragePrefix: "versions/" + versionID, CreatedAt: now,
@@ -649,10 +702,11 @@ func (s *Server) handleCreateVersion(w http.ResponseWriter, r *http.Request) {
 	}
 	err = s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
 		_, err := tx.Exec(r.Context(), `insert into work_versions(id,work_id,semver,notes,status,digest,package_sha256,format_check,
-			source_type,source_label,preview_entry,files,requirements,dependencies,yaji_manifest,task_spec,storage_prefix,created_at)
-			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+			source_type,source_label,preview_entry,package_filename,package_content_type,files,requirements,dependencies,yaji_manifest,task_spec,storage_prefix,created_at)
+			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
 			version.ID, version.WorkID, version.Semver, version.Notes, version.Status, version.Digest,
 			version.PackageSHA256, version.FormatCheck, version.SourceType, version.SourceLabel, version.PreviewEntry,
+			version.PackageFilename, version.PackageContentType,
 			filesJSON, nullableJSON(version.Requirements), nullableJSON(version.Dependencies), manifestJSON, nullableJSON(version.TaskSpec),
 			version.StoragePrefix, version.CreatedAt)
 		if err != nil {
@@ -886,7 +940,8 @@ func (s *Server) handleForkVersion(w http.ResponseWriter, r *http.Request) {
 		ID: newVersionID, WorkID: newWorkID, Semver: version.Semver, Notes: version.Notes, Status: "published",
 		Digest: version.Digest, PackageSHA256: version.PackageSHA256, FormatCheck: version.FormatCheck,
 		SourceType: "fork", SourceLabel: label, SourcePrivate: version.SourcePrivate,
-		PreviewEntry: version.PreviewEntry, Files: copyFiles, FilesJSON: filesJSON,
+		PreviewEntry: version.PreviewEntry, PackageFilename: version.PackageFilename, PackageContentType: version.PackageContentType,
+		Files: copyFiles, FilesJSON: filesJSON,
 		Requirements: reqJSON, Dependencies: depJSON, Manifest: manifest, TaskSpec: taskJSON,
 		StoragePrefix: "versions/" + newVersionID, CreatedAt: now, PublishedAt: &now,
 	}
@@ -912,11 +967,12 @@ func (s *Server) handleForkVersion(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		_, err = tx.Exec(r.Context(), `insert into work_versions(id,work_id,semver,notes,status,digest,package_sha256,format_check,
-			source_type,source_label,source_private,preview_entry,files,requirements,dependencies,yaji_manifest,task_spec,storage_prefix,created_at,published_at)
-			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
+			source_type,source_label,source_private,preview_entry,package_filename,package_content_type,files,requirements,dependencies,yaji_manifest,task_spec,storage_prefix,created_at,published_at)
+			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
 			newVersion.ID, newVersion.WorkID, newVersion.Semver, newVersion.Notes, newVersion.Status, newVersion.Digest,
 			newVersion.PackageSHA256, newVersion.FormatCheck, newVersion.SourceType, newVersion.SourceLabel, newVersion.SourcePrivate,
-			newVersion.PreviewEntry, newVersion.FilesJSON, nullableJSON(newVersion.Requirements), nullableJSON(newVersion.Dependencies),
+			newVersion.PreviewEntry, newVersion.PackageFilename, newVersion.PackageContentType,
+			newVersion.FilesJSON, nullableJSON(newVersion.Requirements), nullableJSON(newVersion.Dependencies),
 			manifest, nullableJSON(newVersion.TaskSpec), newVersion.StoragePrefix, newVersion.CreatedAt, newVersion.PublishedAt)
 		if err != nil {
 			return err

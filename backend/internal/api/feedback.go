@@ -77,11 +77,12 @@ func (s *Server) canReadFeedback(actor *auth.Actor, fb *model.Feedback, work *fe
 		if work != nil && actor.User.ID == work.OwnerID {
 			return true
 		}
-		if actor.IsAdmin() && work != nil && work.Vis == "public" {
+		// 管理员读取公开作品 quality 也属于治理路径：角色为 admin 且凭证具备 yaji:admin。
+		if actor.IsAdmin() && actor.HasScope(auth.ScopeAdmin) && work != nil && work.Vis == "public" {
 			return true
 		}
 	}
-	if fb.Kind == "report" && actor.IsAdmin() {
+	if fb.Kind == "report" && actor.IsAdmin() && actor.HasScope(auth.ScopeAdmin) {
 		return true
 	}
 	return false
@@ -205,7 +206,9 @@ func (s *Server) handleGetFeedback(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, s.notFound())
 		return
 	}
-	includeInternal := actor.IsAdmin() && fb.Kind == "report"
+	// 内部理由属于治理数据：必须是管理员角色，且当前凭证明确具备 yaji:admin。
+	// 仅角色为 admin 但 Bearer 只持有 yaji:read 的凭证看不到内部理由。
+	includeInternal := actor.IsAdmin() && actor.HasScope(auth.ScopeAdmin) && fb.Kind == "report"
 	view, _ := s.feedbackView(r.Context(), actor, fb, includeInternal)
 	httpx.WriteJSON(w, http.StatusOK, view)
 }

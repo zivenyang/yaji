@@ -56,7 +56,8 @@ func (s *Server) handleListApprovals(w http.ResponseWriter, r *http.Request) {
 		where = append(where, `requester_id=$1`)
 	}
 	if status != "" {
-		if status != "pending" && status != "approved" && status != "denied" && status != "expired" && status != "consumed" {
+		if status != "pending" && status != "approved" && status != "denied" && status != "expired" &&
+			status != "consumed" && status != "cancelled" {
 			httpx.WriteError(w, r, s.invalid("status 参数无效"))
 			return
 		}
@@ -144,6 +145,8 @@ func approvalStateConflict(a *model.Approval) *httpx.APIError {
 		return httpx.Err(http.StatusConflict, "approval_denied", "该审批已被拒绝")
 	case "expired":
 		return httpx.Err(http.StatusConflict, "approval_expired", "审批已过期，请重新发起")
+	case "cancelled":
+		return httpx.Err(http.StatusConflict, "approval_cancelled", "审批已被取消（作品转私或重新发起），不能执行")
 	case "approved":
 		return httpx.Err(http.StatusConflict, "invalid_state", "审批状态异常")
 	case "pending":
@@ -152,6 +155,16 @@ func approvalStateConflict(a *model.Approval) *httpx.APIError {
 		return httpx.Err(http.StatusConflict, "invalid_state", "审批状态异常")
 	}
 }
+
+// approvalStaleError 表示审批绑定状态已失效。执行事务会提交取消状态，
+// 然后向调用方返回 409，绝不把 stale 审批留在 pending 状态供复用。
+type approvalStaleError struct {
+	Code           string
+	Message        string
+	DecisionReason string
+}
+
+func (e *approvalStaleError) Error() string { return e.Message }
 
 func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 	a, actor, err := s.loadApprovalForDecision(r)
@@ -190,6 +203,7 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now().UTC()
 	var result map[string]any
+	var staleErr *approvalStaleError
 	err = s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
 		locked, err := db.One[model.Approval](r.Context(), tx, `select * from approvals where id=$1 for update`, a.ID)
 		if err != nil {
@@ -203,6 +217,18 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 		}
 		res, err := s.executeApprovalAction(r.Context(), tx, locked, actor.User.ID, req.Reason)
 		if err != nil {
+			var se *approvalStaleError
+			if errors.As(err, &se) {
+				// 绑定状态已失效：在同一事务内把审批置 cancelled 并提交，
+				// 避免错误回滚后又留下可复用的 pending。
+				if _, uerr := tx.Exec(r.Context(), `update approvals set status='cancelled', decided_by=$2,
+					decision_reason=$3, decided_at=now(), consumed_at=null where id=$1 and status='pending'`,
+					locked.ID, actor.User.ID, se.DecisionReason); uerr != nil {
+					return uerr
+				}
+				staleErr = se
+				return nil
+			}
 			return err
 		}
 		result = res
@@ -229,6 +255,12 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 		}
 		s.logger.Error("执行审批失败", "error", err)
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "执行审批失败"))
+		return
+	}
+	if staleErr != nil {
+		s.audit(r, "approval.approve", "approval", a.ID, "failed", staleErr.Code, map[string]any{"action": a.Action, "targetId": a.TargetID})
+		setOperationResult(r, map[string]any{"approvalId": a.ID, "status": "cancelled", "action": a.Action})
+		httpx.WriteError(w, r, httpx.Err(http.StatusConflict, staleErr.Code, staleErr.Message))
 		return
 	}
 	s.audit(r, "approval.approve", "approval", a.ID, "success", req.Reason, map[string]any{
@@ -297,10 +329,11 @@ func (s *Server) executeApprovalAction(ctx context.Context, tx pgx.Tx, a *model.
 			return nil, httpx.Err(http.StatusForbidden, "forbidden", "发起人已不再是作品所有者")
 		}
 		if work.Visibility == "public" {
-			return map[string]any{"workId": work.ID, "visibility": "public", "note": "已经是公开状态"}, nil
+			// 作品已被其他路径公开：该审批不再是有效待执行动作，取消而不是复用。
+			return nil, &approvalStaleError{Code: "stale", Message: "作品已公开，该审批已失效", DecisionReason: "superseded"}
 		}
 		if work.Revision != payload.Revision {
-			return nil, httpx.Err(http.StatusConflict, "stale", "作品修订在审批期间已变化，请重新发起首次公开")
+			return nil, &approvalStaleError{Code: "stale", Message: "作品修订在审批期间已变化，请重新发起首次公开", DecisionReason: "superseded"}
 		}
 		updated, err := db.One[model.Work](ctx, tx, `update works set visibility='public', ever_public=true,
 			revision=revision+1, updated_at=now() where id=$1 returning *`, work.ID)
@@ -310,9 +343,10 @@ func (s *Server) executeApprovalAction(ctx context.Context, tx pgx.Tx, a *model.
 		return map[string]any{"workId": updated.ID, "visibility": "public"}, nil
 	case "version.withdraw":
 		var payload struct {
-			Reason    string `json:"reason"`
-			WorkID    string `json:"workId"`
-			VersionID string `json:"versionId"`
+			Reason       string `json:"reason"`
+			WorkID       string `json:"workId"`
+			VersionID    string `json:"versionId"`
+			WorkRevision int64  `json:"workRevision"`
 		}
 		if err := json.Unmarshal(a.Payload, &payload); err != nil {
 			return nil, httpx.Err(http.StatusConflict, "invalid_state", "审批载荷无效")
@@ -322,7 +356,11 @@ func (s *Server) executeApprovalAction(ctx context.Context, tx pgx.Tx, a *model.
 			return nil, httpx.Err(http.StatusNotFound, "not_found", "作品不存在")
 		}
 		if work.Visibility != "public" {
-			return nil, httpx.Err(http.StatusNotFound, "not_found", "作品不存在")
+			// 作品已转私：撤回审批不再可执行，取消并返回 409。
+			return nil, &approvalStaleError{Code: "stale", Message: "作品已转私，该撤回审批已失效", DecisionReason: "cancelled"}
+		}
+		if payload.WorkRevision != 0 && work.Revision != payload.WorkRevision {
+			return nil, &approvalStaleError{Code: "stale", Message: "作品修订在审批期间已变化，请重新发起撤回", DecisionReason: "superseded"}
 		}
 		version, err := db.One[model.Version](ctx, tx, `select * from work_versions where id=$1 and work_id=$2 for update`, payload.VersionID, work.ID)
 		if err != nil {
