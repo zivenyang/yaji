@@ -65,7 +65,10 @@ func (s *Server) handleOptions(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) setHeaders(w http.ResponseWriter) {
 	pv := strings.TrimRight(s.Cfg.PreviewBaseURL, "/")
-	public := strings.TrimRight(s.Cfg.PublicOrigin, "/")
+	frameAncestors := s.Cfg.PreviewFrameAncestors
+	if len(frameAncestors) == 0 {
+		frameAncestors = []string{strings.TrimRight(s.Cfg.PublicOrigin, "/")}
+	}
 	csp := "sandbox allow-scripts; default-src 'none'; " +
 		"script-src " + pv + " 'unsafe-inline'; " +
 		"style-src " + pv + " 'unsafe-inline'; " +
@@ -73,7 +76,7 @@ func (s *Server) setHeaders(w http.ResponseWriter) {
 		"font-src " + pv + "; " +
 		"connect-src " + pv + "; " +
 		"base-uri 'none'; form-action 'none'; object-src 'none'; " +
-		"frame-ancestors " + public
+		"frame-ancestors " + strings.Join(frameAncestors, " ")
 	h := w.Header()
 	h.Set("Content-Security-Policy", csp)
 	h.Set("X-Content-Type-Options", "nosniff")

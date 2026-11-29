@@ -221,7 +221,7 @@ YAJI_GO_IMAGE=golang-local:1.27 YAJI_RUNTIME_IMAGE=user-env-base:latest YAJI_NOD
 - 数据重置（会删除本地开发库与对象，仅限本地）：`docker compose --profile stack down -v && make up && make seed`；容器与宿主机共用卷。
 - `YAJI_WEB_DIST`：从 `backend/` 启动时自动向上查找仓库根的 `web/dist`；也可设置绝对路径。
 - 主站启动但 `/` 404：确认已 `pnpm build`，且 `YAJI_WEB_DIST` 指向存在的 `index.html`。
-- 预览 iframe 空白/404：确认主站与预览站端口不同 host（`127.0.0.1:8088` vs `localhost:8089`），票据未过期，版本仍 `published` 且作品可见。
+- 预览 iframe 空白/破图：先看浏览器控制台是否 CSP `frame-ancestors` 拒绝；主站 origin 必须与后端 `YAJI_PUBLIC_ORIGIN` 或 `YAJI_PREVIEW_FRAME_ANCESTORS` 匹配。本地回环地址会自动同时允许 `localhost` 与 `127.0.0.1` 同端口；自定义域名/反代时显式设置白名单并保持主站 origin 一致。确认票据未过期、版本仍 `published` 且作品可见。
 - Gitea 导入报 `insecure_git_url`：本地测试需显式 `YAJI_GIT_ALLOW_INSECURE=true`；生产应配置 HTTPS 与 CA。
 - `make gitea` 端口冲突：本地 Gitea 固定 `127.0.0.1:13000`，不要与其他容器共用。
 - smoke 失败：先确认服务已启动、seed 已执行、端口与 `.env` 一致；smoke 的错误会输出 HTTP 状态与服务端错误码。

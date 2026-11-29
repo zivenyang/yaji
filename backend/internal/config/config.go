@@ -7,6 +7,7 @@ package config
 import (
 	"bufio"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -20,6 +21,9 @@ type Config struct {
 	PreviewAddr    string
 	PreviewBaseURL string
 	PublicOrigin   string
+	// PreviewFrameAncestors 是允许嵌入预览 iframe 的主站 origin 列表。
+	// 默认只允许 PublicOrigin；本地 Docker 可同时允许 localhost 与 127.0.0.1。
+	PreviewFrameAncestors []string
 
 	DatabaseURL string
 
@@ -114,6 +118,11 @@ func fromGetter(get func(string) string) (*Config, error) {
 	}
 	cfg.PublicOrigin = strings.TrimRight(cfg.PublicOrigin, "/")
 	cfg.PreviewBaseURL = strings.TrimRight(cfg.PreviewBaseURL, "/")
+	frameAncestors, err := parseFrameAncestors(strings.TrimSpace(get("YAJI_PREVIEW_FRAME_ANCESTORS")), cfg.PublicOrigin)
+	if err != nil {
+		return nil, err
+	}
+	cfg.PreviewFrameAncestors = frameAncestors
 
 	if cfg.Mode != "intranet" && cfg.Mode != "public" {
 		return nil, fmt.Errorf("YAJI_MODE 只能是 intranet 或 public，当前为 %q", cfg.Mode)
@@ -173,3 +182,60 @@ func loadDotEnv() {
 
 // IsProductionLike 用于提示 demo 限制；首版没有单独生产模式。
 func (c *Config) IsProductionLike() bool { return c.Mode == "public" }
+
+// parseFrameAncestors 解析 CSP frame-ancestors 白名单。
+// 允许用空格或逗号分隔；只接受 http(s) origin，拒绝路径、查询串、凭据和片段，
+// 避免把配置值直接拼进 CSP 造成注入。空值回退到主站 origin。
+func parseFrameAncestors(raw, publicOrigin string) ([]string, error) {
+	parts := strings.FieldsFunc(raw, func(r rune) bool {
+		return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '\r'
+	})
+	if len(parts) == 0 {
+		return defaultFrameAncestors(publicOrigin), nil
+	}
+	seen := map[string]bool{}
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		u, err := url.Parse(part)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
+			u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+			return nil, fmt.Errorf("YAJI_PREVIEW_FRAME_ANCESTORS 包含无效 origin：%q（只接受 http(s)://host[:port]）", part)
+		}
+		origin := u.Scheme + "://" + u.Host
+		if !seen[origin] {
+			seen[origin] = true
+			out = append(out, origin)
+		}
+	}
+	return out, nil
+}
+
+// defaultFrameAncestors 默认只允许配置的主站 origin；当它是本机回环地址时，
+// 同时允许 localhost 与 127.0.0.1 的同一端口，避免本地 Docker/开发时因
+// 浏览器地址栏写法不同导致 iframe 被 CSP frame-ancestors 拒绝。
+func defaultFrameAncestors(publicOrigin string) []string {
+	base := strings.TrimRight(publicOrigin, "/")
+	out := []string{base}
+	u, err := url.Parse(base)
+	if err != nil || u.Host == "" {
+		return out
+	}
+	var alias string
+	switch strings.ToLower(u.Hostname()) {
+	case "localhost":
+		alias = "127.0.0.1"
+	case "127.0.0.1":
+		alias = "localhost"
+	default:
+		return out
+	}
+	host := alias
+	if port := u.Port(); port != "" {
+		host += ":" + port
+	}
+	origin := u.Scheme + "://" + host
+	if origin != base {
+		out = append(out, origin)
+	}
+	return out
+}

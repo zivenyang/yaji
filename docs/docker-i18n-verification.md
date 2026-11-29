@@ -98,6 +98,17 @@ Chrome 158，真实后端 + 真实容器栈：
 ![English + light + mobile](/Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/mobile-light-en.png)
 ![Docker preview + dark + zh](/Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/docker-preview-dark-zh.png)
 
+## 4.1 预览加载问题修复
+
+浏览器从 `http://127.0.0.1:18080` 打开时，后端只把 `frame-ancestors` 配成 `http://localhost:18080`，Chrome 会因 CSP 拒绝嵌入，表现为预览框空白/破图；从 `localhost:18080` 打开则正常。已修复：
+
+- 后端新增 `YAJI_PREVIEW_FRAME_ANCESTORS` 可选白名单；未显式配置时回退 `PUBLIC_ORIGIN`。
+- 当 `PUBLIC_ORIGIN` 是本机回环地址时，自动同时允许 `localhost` 与 `127.0.0.1` 的同 scheme/端口；Docker 默认因此同时支持两种地址。
+- 解析器只接受 `http(s)://host[:port]`，拒绝路径、查询串、凭据和片段，避免 CSP 注入；新增单元测试。
+- 已在 Chrome 从 `127.0.0.1:18080` 重新加载，iframe 正常渲染，CSP 响应同时包含两个祖先 origin；Docker stack smoke 仍全部通过。
+
+![127.0.0.1 打开时预览正常](/Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/docker-preview-127-fixed.png)
+
 ## 5. 已知限制与下一步
 
 1. **默认官方镜像未在本机拉取验证**：Docker Hub/proxy.golang.org/registry.npmjs.org 在本机出现 EOF/ECONNRESET；使用本地等价镜像 + npm 镜像完成构建与运行。Dockerfile/Compose 已参数化，正常网络默认使用官方镜像。

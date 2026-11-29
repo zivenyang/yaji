@@ -69,6 +69,7 @@ go run ./cmd/yaji-smoke       # 对运行实例走 HTTP + MCP 全链路，逐项
 | `GIT_ALLOW_INSECURE` | `false` | 仅本地测试允许 http Git；默认保持 https |
 | `GIT_CA_FILE` | 空 | 可选内网 CA 文件路径 |
 | `PREVIEW_ENABLED` | `true` | 紧急关闭时预览站所有路径 404 |
+| `PREVIEW_FRAME_ANCESTORS` | 空（回退 `PUBLIC_ORIGIN`） | 可选的 CSP `frame-ancestors` 白名单，空格/逗号分隔；本机回环 origin 会自动同时允许 localhost 与 127.0.0.1 同端口 |
 | `WEB_DIST` | 空 | SPA 构建目录 |
 | `DEV_SEED` | `false` | 启动时写开发样例（仅本地） |
 | `DEV_PASSWORD` | `yaji-dev-only`（仅 seed） | 开发样例密码 |

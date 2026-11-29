@@ -91,7 +91,7 @@ make docker-smoke     # 容器栈验收：HTTP/MCP/预览，失败非零
 - app 调试直连（仅本机）：<http://127.0.0.1:18088>
 - 健康检查：`curl -fsS http://localhost:18080/healthz`、`curl -fsS http://localhost:18081/healthz`
 
-注意：默认 `YAJI_DOCKER_PUBLIC_ORIGIN=http://localhost:18080`，**请用 `localhost:18080` 访问**；用 `127.0.0.1:18080` 会与 OAuth issuer / Cookie 域不一致。预览站默认 origin 是 `http://localhost:18081`。需要 8080/8081 时同时覆盖四个变量（见第 5 节），不要让端口与 origin 不一致。
+注意：默认 `YAJI_DOCKER_PUBLIC_ORIGIN=http://localhost:18080`。预览 CSP 对回环地址会自动同时允许 `localhost` 与 `127.0.0.1` 的同端口，因此本地用两者打开都能嵌入预览；但 OAuth issuer / Cookie 仍以 `YAJI_DOCKER_PUBLIC_ORIGIN` 为准，建议固定使用 `localhost:18080`。预览站默认 origin 是 `http://localhost:18081`。生产域名需要额外 origin 时设置 `YAJI_PREVIEW_FRAME_ANCESTORS`（空格/逗号分隔），并使用与真实访问地址一致的主站 origin。需要 8080/8081 时同时覆盖四个变量（见第 5 节），不要让端口与 origin 不一致。
 
 只启动不重建：
 
@@ -213,7 +213,7 @@ docker compose --profile stack down -v   # 删除 yaji-postgres / yaji-rustfs �
 - **`curl http://localhost:18080/` 返回 502/504**：看 `docker compose --profile stack logs app frontend`；常见原因是 app 未健康（数据库/RustFS 未就绪）或 `app` 容器内监听地址不是 `0.0.0.0`。
 - **登录 401 / smoke 报缺少账号**：先 `make docker-seed`；确认 `YAJI_MODE=intranet`。
 - **`/covers/*.svg` 404**：`web/dist` 未包含 `public/covers`（构建失败或用了旧产物），重新 `make docker-build`。
-- **预览票据 404/空白**：确认 `YAJI_DOCKER_PREVIEW_BASE_URL` 与浏览器可达地址一致、版本仍 `published`、`YAJI_PREVIEW_ENABLED=true`，且访问的是 `localhost:18081`。
+- **预览票据 404/空白**：确认 `YAJI_DOCKER_PREVIEW_BASE_URL` 与浏览器可达地址一致、版本仍 `published`、`YAJI_PREVIEW_ENABLED=true`。若浏览器报 CSP `frame-ancestors` 拒绝，检查主站访问 origin 是否在 `YAJI_PREVIEW_FRAME_ANCESTORS`（默认回退 `YAJI_DOCKER_PUBLIC_ORIGIN`，本地回环自动含 localhost/127.0.0.1 别名）；自定义域名需显式设置。
 - **MCP 401 的 `resource_metadata` 指向错误 origin**：检查 `YAJI_DOCKER_PUBLIC_ORIGIN` 与外部反向代理地址是否一致（不要用 `127.0.0.1` 打开却配置 `localhost`）。
 - **镜像拉取失败**：用第 3 节的四个 `YAJI_*_IMAGE` 参数切换到本地等价镜像；默认值仍是官方镜像，正常网络无需改动。
 - **`docker compose --profile stack config` 报 YAML/插值错误**：确认仓库根 `.env` 没有语法错误；compose 会自动读取 `.env` 做变量插值。
