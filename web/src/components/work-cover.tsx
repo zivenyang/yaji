@@ -1,6 +1,7 @@
 import { BookOpen, Code2, FileText, Globe, Plug, Puzzle, Quote } from 'lucide-react'
 import type { WorkKind } from '@/lib/api-types'
-import { workKinds } from '@/lib/domain'
+import { useI18n } from '@/lib/i18n-context'
+import { workKindLabel } from '@/lib/labels'
 import { cn } from '@/lib/utils'
 
 const kindIcons = { site: Globe, skill: Code2, doc: FileText, prompt: Quote, mcp: Plug, plugin: Puzzle } as const
@@ -24,6 +25,7 @@ export function WorkCover({ kind, cover, sampleText, className, eager = false }:
   className?: string
   eager?: boolean
 }) {
+  const { t } = useI18n()
   const Icon = kindIcons[kind] ?? BookOpen
   const source = safeCover(cover)
   if (source) return <div className={cn('aspect-[16/10] overflow-hidden bg-muted', className)}>
@@ -32,6 +34,6 @@ export function WorkCover({ kind, cover, sampleText, className, eager = false }:
   return <div aria-hidden="true" className={cn('flex aspect-[16/10] min-h-0 items-center justify-center overflow-hidden bg-muted px-[10%] py-5', className)}>
     {kind === 'prompt' && sampleText
       ? <div className="flex w-full max-w-72 flex-col gap-2"><Quote className="size-5 text-muted-foreground" /><p className="line-clamp-3 text-xs leading-relaxed sm:text-sm">{sampleText}</p></div>
-      : <div className="grid justify-items-center gap-2 text-xs text-muted-foreground"><Icon className="size-7" />{workKinds[kind]}</div>}
+      : <div className="grid justify-items-center gap-2 text-xs text-muted-foreground"><Icon className="size-7" />{workKindLabel(t, kind)}</div>}
   </div>
 }

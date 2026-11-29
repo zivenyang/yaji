@@ -1,0 +1,11 @@
+# 构建上下文只保留源码与迁移；本地 .env、二进制、日志不进入镜像。
+.git
+.gitignore
+.env
+.env.*
+*.log
+bin/
+yajid
+yaji-seed
+yaji-smoke
+testdata/

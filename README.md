@@ -15,6 +15,17 @@ make dev
 
 打开 <http://127.0.0.1:8088/>。开发账号 `linjian` / `mingjing` / `admin`，密码取 `.env` 的 `YAJI_DEV_PASSWORD`（默认 `yaji-dev-only`，仅本地开发）。
 
+也可以完全用容器运行前后端：
+
+```sh
+make docker-build      # 构建 yaji-app 与 yaji-frontend
+make docker-up         # Web http://localhost:18080，预览 http://localhost:18081
+make docker-smoke      # 前端 + API + MCP + 预览 + 30 项 smoke
+make docker-down
+```
+
+默认端口为 18080/18081（避开本机常见 8080 占用）；需要 8080/8081 时同时覆盖端口与 origin，详见 [Docker 部署](docs/docker-deployment.md)。受限网络可用 `YAJI_GO_IMAGE` / `YAJI_RUNTIME_IMAGE` / `YAJI_NODE_IMAGE` / `YAJI_NGINX_IMAGE` / `YAJI_NPM_REGISTRY` 切换到本地等价镜像。
+
 验证：
 
 ```sh
@@ -23,7 +34,7 @@ make smoke              # 对运行中的实例走 HTTP + MCP 全链路（30 项
 make test-integration   # 真实 PostgreSQL + RustFS 集成测试
 ```
 
-更详细步骤（可选本地 Gitea、Claude Code/Codex CLI OAuth 连接检查、浏览器走查、隔离探针）见 [本地复验手册](docs/local-verification.md)。
+更详细步骤（可选本地 Gitea、Claude Code/Codex CLI OAuth 连接检查、浏览器走查、隔离探针）见 [本地复验手册](docs/local-verification.md)。容器与双语/主题的本轮证据见 [Docker 与主题验收记录](docs/docker-i18n-verification.md)。
 
 ## 已接通的第一批
 
@@ -33,6 +44,8 @@ make test-integration   # 真实 PostgreSQL + RustFS 集成测试
 - **业务闭环**：发现、固定版详情、反馈提交、维护者跟进、关联更晚修复版、提交者查询、举报处置、首次公开审批、单版撤回、Fork 独立私有、点赞/收藏、审计查询。
 - **独立预览**：不同 host/port、票据路径前缀、CSP sandbox、无 Cookie、每次请求复核状态，撤回/转私/禁用后立即拒绝。
 - **Web**：React 19 + TanStack Router + shadcn/ui，登录、发现、详情、Studio、Admin 接入真实 API；未接通项在界面明确标注。
+- **双语与主题**：zh-CN / en-US 切换（localStorage + 浏览器语言，首屏无闪烁），light / dark 中性黑白主题（跟随系统或手动切换）；服务端内容保持原文。
+- **Docker**：后端多阶段镜像（非 root、`CGO=0`、vendor 依赖、含 git/CA），前端 Node 构建 + nginx 静态/同源反代；Compose `stack` profile 含 app/frontend/seed；独立预览站与 MCP 走 nginx 代理。
 - **Git**：受限 host 的 Git 导入（本地测试含真实 Gitea 1.24 HTTP 实例、生产要求 HTTPS + 可信 CA）。
 
 ## 目录
@@ -40,9 +53,11 @@ make test-integration   # 真实 PostgreSQL + RustFS 集成测试
 ```text
 backend/        Go 服务、迁移、seed、smoke、集成测试
 web/            React SPA
+backend/vendor/ Go 依赖快照，支持离线/受限网络构建
+web/            React SPA（含 i18n 词典与主题 context）
 docs/           产品文档、实施契约、复验手册、验收记录
-scripts/        本地启动、集成测试、Gitea 测试源
-docker-compose.yml  PostgreSQL 16 + RustFS 1.0.7（可选 Gitea 1.24）
+scripts/        本地启动、集成测试、Gitea 测试源、Docker 验收
+docker-compose.yml  PostgreSQL 16 + RustFS 1.0.7；stack profile 的 app/frontend/seed；可选 Gitea 1.24
 ```
 
 ## 安全提醒

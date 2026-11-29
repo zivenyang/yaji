@@ -1,0 +1,9 @@
+# 构建上下文只保留 SPA 源码、锁文件与构建配置；本地产物不进入构建阶段。
+.git
+.gitignore
+node_modules
+dist
+.env
+.env.*
+*.log
+README.md

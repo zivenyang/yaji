@@ -8,6 +8,8 @@ import { BrowsePage, type BrowseSearch } from '@/features/community'
 import { AdminLayout } from '@/features/admin-layout'
 import { validateAdminContentSearch } from '@/lib/admin-actions'
 import { AuthProvider } from '@/lib/auth'
+import { I18nProvider, useI18n } from '@/lib/i18n-context'
+import { ThemeProvider } from '@/lib/theme-context'
 import { normalizeTagSearch, validateVersionSearch, workEnvironments, workKinds, type WorkEnvironment, type WorkKind } from '@/lib/domain'
 import './index.css'
 
@@ -56,9 +58,18 @@ function BrowseRoute() {
 }
 
 function NotFound() {
-  return <div className="grid gap-3"><NoResults title="找不到页面" detail="请检查地址，或返回社区。" /><Button className="justify-self-start" asChild variant="outline"><Link to="/">返回社区</Link></Button></div>
+  const { t } = useI18n()
+  return <div className="grid gap-3"><NoResults title={t('notFound.title')} detail={t('notFound.detail')} /><Button className="justify-self-start" asChild variant="outline"><Link to="/">{t('notFound.back')}</Link></Button></div>
 }
 
 const container = document.getElementById('root')
 if (!container) throw new Error('Missing app root')
-createRoot(container).render(<StrictMode><AuthProvider><RouterProvider router={router} /></AuthProvider></StrictMode>)
+createRoot(container).render(
+  <StrictMode>
+    <I18nProvider>
+      <ThemeProvider>
+        <AuthProvider><RouterProvider router={router} /></AuthProvider>
+      </ThemeProvider>
+    </I18nProvider>
+  </StrictMode>,
+)

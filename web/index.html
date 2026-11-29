@@ -3,9 +3,30 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="description" content="雅集 · Agent 原生作品库" />
     <link rel="icon" href="data:," />
-    <title>雅集</title>
+    <title>雅集 · Agent 原生作品库</title>
+    <script>
+      // First-paint language + theme. Keep in sync with src/lib/i18n.ts and
+      // src/lib/theme.ts: storage keys, prefix matching and system fallback.
+      ;(function () {
+        try {
+          var storedLang = window.localStorage.getItem('yaji.lang') || ''
+          var tag = storedLang.toLowerCase()
+          if (tag.indexOf('en') !== 0 && tag.indexOf('zh') !== 0) {
+            tag = (navigator.language || '').toLowerCase()
+          }
+          document.documentElement.lang = tag.indexOf('en') === 0 ? 'en-US' : 'zh-CN'
+
+          var storedTheme = window.localStorage.getItem('yaji.theme')
+          var systemDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
+          var dark = storedTheme === 'dark' || (storedTheme !== 'light' && systemDark)
+          document.documentElement.classList.toggle('dark', dark)
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+        } catch (error) {}
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

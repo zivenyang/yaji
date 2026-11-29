@@ -190,9 +190,35 @@ CODEX_HOME="$CODEX_HOME" /tmp/yaji-codex/node_modules/.bin/codex mcp list --json
 - 撤回/转私后，之前获得的预览票据 → 404；
 - `YAJI_PREVIEW_ENABLED=false` 启动临时实例 → 预览路径与 preview-ticket 均 404。
 
+### 3.6 前后端 Docker 部署
+
+```sh
+make docker-build       # 后端 yaji-app:local + 前端 yaji-frontend:local
+make docker-up          # 默认 http://localhost:18080，预览 http://localhost:18081
+make docker-smoke       # 容器内 HTTP/MCP/预览 + 完整 30 项
+make docker-down        # 停止容器，保留数据卷
+```
+
+容器栈在 Compose `stack` profile 中，默认不启动，不改变前面 `make up` / `make dev` 的流程。默认端口 18080/18081，避开本机常见的 8080；需要 8080/8081 时同时覆盖 `YAJI_WEB_PORT`、`YAJI_PREVIEW_PORT`、`YAJI_DOCKER_PUBLIC_ORIGIN`、`YAJI_DOCKER_PREVIEW_BASE_URL`。
+
+受限网络/Docker Hub 不可达时，使用本地等价镜像和 npm 镜像完成验收（默认仍为官方镜像）：
+
+```sh
+YAJI_GO_IMAGE=golang-local:1.27 YAJI_RUNTIME_IMAGE=user-env-base:latest YAJI_NODE_IMAGE=node:20-slim YAJI_NGINX_IMAGE=nginx:alpine YAJI_NPM_REGISTRY=https://registry.npmmirror.com docker compose --profile stack build
+```
+
+预期：`docker compose --profile stack ps` 中 app/frontend healthy、seed 已退出 0；`make docker-smoke` 输出容器栈检查 PASS 15 / FAIL 0 与完整 smoke PASS 30 / FAIL 0。容器与本地 `make dev` 共用 PostgreSQL/RustFS 数据卷，两种模式不宜同时做写操作验收。
+
+### 3.7 中英双语与黑白主题
+
+- header 右侧 `Languages` 按钮切换 中文/EN；`Sun/Moon` 按钮切换 light/dark；移动端 header、抽屉和账户菜单也可用。
+- 切换后 `document.documentElement.lang`、`dark` class、`color-scheme`、`localStorage['yaji.lang']`、`localStorage['yaji.theme']` 同步；刷新保持；首屏无闪烁。
+- 在 zh/en × light/dark 下检查首页、登录弹窗、作品详情、预览页、Studio、Admin 和 390px 窄屏；用户生成内容保持原文是预期行为。
+- `make verify` 中的 Web 测试包含 i18n/theme 纯逻辑用例（当前 45 项）。
+
 ## 4. 数据与故障排查
 
-- 数据重置（会删除本地开发库与对象，仅限本地）：`docker compose down -v && make up && make seed`。
+- 数据重置（会删除本地开发库与对象，仅限本地）：`docker compose --profile stack down -v && make up && make seed`；容器与宿主机共用卷。
 - `YAJI_WEB_DIST`：从 `backend/` 启动时自动向上查找仓库根的 `web/dist`；也可设置绝对路径。
 - 主站启动但 `/` 404：确认已 `pnpm build`，且 `YAJI_WEB_DIST` 指向存在的 `index.html`。
 - 预览 iframe 空白/404：确认主站与预览站端口不同 host（`127.0.0.1:8088` vs `localhost:8089`），票据未过期，版本仍 `published` 且作品可见。

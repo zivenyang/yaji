@@ -3,7 +3,7 @@ COMPOSE := docker compose
 BACKEND := backend
 WEB := web
 
-.PHONY: help up down logs gitea migrate seed build-web dev-web dev run smoke test test-integration build verify
+.PHONY: help up down logs gitea migrate seed build-web dev-web dev run smoke test test-integration build verify docker-build docker-up docker-down docker-logs docker-seed docker-smoke
 
 help:
 	@echo "make up              启动 PostgreSQL + RustFS"
@@ -15,6 +15,12 @@ help:
 	@echo "make smoke           对运行中的实例跑 HTTP+MCP 全链路"
 	@echo "make test-integration 用专用 yaji_test 库与 yaji-test bucket 跑集成测试"
 	@echo "make verify          格式/静态检查/构建 + Go 单测 + Web 测试与构建"
+	@echo "make docker-build    构建后端/前端容器镜像（profile stack）"
+	@echo "make docker-up       启动容器栈并等待健康：Web http://localhost:18080，预览 http://localhost:18081"
+	@echo "make docker-down     停止容器栈（保留数据卷）"
+	@echo "make docker-seed     在容器内幂等写入开发样例"
+	@echo "make docker-logs     跟踪容器栈日志"
+	@echo "make docker-smoke    对容器栈跑 HTTP/MCP/预览验收（失败非零）"
 
 up:
 	$(COMPOSE) up -d
@@ -54,6 +60,35 @@ dev:
 run:
 	cd $(BACKEND) && go run ./cmd/yajid
 
+# ---------- 容器化部署（profile stack，默认不启动，不影响 make up/dev） ----------
+
+docker-build:
+	$(COMPOSE) --profile stack build
+	@echo "镜像构建完成：yaji-app:local、yaji-frontend:local"
+
+docker-up:
+	$(COMPOSE) --profile stack up -d --build
+	@bash scripts/docker-wait.sh
+	@echo "雅集容器栈已启动"
+	@echo "  Web + API + OAuth + MCP : http://localhost:18080"
+	@echo "  独立预览站              : http://localhost:18081"
+	@echo "  app 调试直连（仅本机）  : http://127.0.0.1:18088"
+	@echo "  开发账号 linjian / mingjing / admin，密码取 YAJI_DEV_PASSWORD（默认 yaji-dev-only，仅本地开发）"
+
+docker-down:
+	$(COMPOSE) --profile stack down
+	@echo "容器已停止，数据卷保留。删除本地数据：docker compose --profile stack down -v（不可恢复）"
+
+docker-logs:
+	$(COMPOSE) --profile stack logs -f --tail=100
+
+docker-seed:
+	$(COMPOSE) --profile stack up -d --build --wait --wait-timeout 120 app
+	$(COMPOSE) --profile stack run --rm seed
+
+docker-smoke:
+	bash scripts/docker-smoke.sh
+
 test-integration:
 	bash scripts/test-integration.sh
 
@@ -70,7 +105,7 @@ build:
 	cd $(WEB) && pnpm build
 
 verify:
-	@test -z "$$(cd $(BACKEND) && gofmt -l .)" || (echo "gofmt 未通过；请运行 gofmt -w backend" && exit 1)
+	@cd $(BACKEND) && out=$$(gofmt -l . | grep -v '^vendor/' || true); test -z "$$out" || (echo "gofmt 未通过：\n$$out"; exit 1)
 	cd $(BACKEND) && go vet ./... && go build ./...
 	cd $(BACKEND) && go test ./... -count=1
 	cd $(WEB) && pnpm typecheck

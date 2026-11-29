@@ -1,5 +1,38 @@
 name: yaji
 
+# 容器化部署栈（profile: stack）共用的后端环境变量。
+# 全部值为本地开发占位/可覆盖默认值；生产必须通过 .env 或 shell 环境覆盖秘密，
+# 并按 docs/docker-deployment.md 配置 HTTPS、PUBLIC_ORIGIN / PREVIEW_BASE_URL 与 COOKIE_SECURE。
+x-yaji-backend-env: &yaji-backend-env
+  # 容器内监听 0.0.0.0，外部只经 nginx 或固定的 127.0.0.1 端口映射访问。
+  YAJI_ADDR: 0.0.0.0:8088
+  YAJI_PREVIEW_ADDR: 0.0.0.0:8089
+  YAJI_DATABASE_URL: postgres://yaji:${YAJI_DB_PASSWORD:-yaji-dev-only}@postgres:5432/yaji?sslmode=disable
+  YAJI_S3_ENDPOINT: http://rustfs:9000
+  YAJI_S3_ACCESS_KEY: ${YAJI_S3_ACCESS_KEY:-yajiadmin}
+  YAJI_S3_SECRET_KEY: ${YAJI_S3_SECRET_KEY:-yaji-dev-secret-change-me}
+  YAJI_S3_BUCKET: yaji
+  YAJI_S3_REGION: us-east-1
+  YAJI_SESSION_SECRET: ${YAJI_SESSION_SECRET:-dev-only-session-secret-change-me-32bytes}
+  YAJI_DEV_PASSWORD: ${YAJI_DEV_PASSWORD:-yaji-dev-only}
+  # 浏览器从宿主机访问的 origin；必须是实际访问地址（HTTPS 部署时同步替换）。
+  YAJI_PUBLIC_ORIGIN: ${YAJI_DOCKER_PUBLIC_ORIGIN:-http://localhost:18080}
+  YAJI_PREVIEW_BASE_URL: ${YAJI_DOCKER_PREVIEW_BASE_URL:-http://localhost:18081}
+  YAJI_INSTANCE_ID: yaji-docker
+  YAJI_MODE: intranet
+  YAJI_REGISTRATION_ENABLED: "true"
+  YAJI_PREVIEW_ENABLED: "true"
+  # 前端由 frontend(nginx) 提供，Go 服务不再托管 SPA，避免加载陈旧构建。
+  YAJI_WEB_DIST: ""
+  # 样例由独立的 seed 服务显式执行；app 启动不自动写演示数据。
+  YAJI_DEV_SEED: "false"
+  YAJI_COOKIE_SECURE: ${YAJI_COOKIE_SECURE:-false}
+  # 受限 Git 导入白名单；gitea:3000 供容器内访问可选 gitea profile。
+  YAJI_GIT_ALLOWED_HOSTS: ${YAJI_GIT_ALLOWED_HOSTS:-127.0.0.1:13000,gitea:3000}
+  # 仅本地测试允许 http Git 源；生产必须 false 并改用 HTTPS + 可信 CA。
+  YAJI_GIT_ALLOW_INSECURE: ${YAJI_GIT_ALLOW_INSECURE:-true}
+  YAJI_GIT_ALLOW_FILE: "false"
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -47,6 +80,70 @@ services:
       - "127.0.0.1:13000:3000"
     volumes:
       - yaji-gitea:/data
+
+  # ---------- 容器化部署栈（默认不启动；make docker-up 启用 profile） ----------
+
+  # Go 主站/API/OAuth/MCP + 独立预览站。前端 nginx 反向代理到 app:8088。
+  app:
+    profiles: ["stack"]
+    build:
+      context: ./backend
+      args:
+        GO_IMAGE: ${YAJI_GO_IMAGE:-golang:1.27-alpine}
+        RUNTIME_IMAGE: ${YAJI_RUNTIME_IMAGE:-alpine:3.22}
+        GO_PROXY: ${YAJI_GO_PROXY:-https://proxy.golang.org,direct}
+    image: yaji-app:local
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rustfs:
+        condition: service_started
+    environment: *yaji-backend-env
+    ports:
+      - "127.0.0.1:18088:8088" # 调试直连（正常访问走 frontend）
+      - "127.0.0.1:${YAJI_PREVIEW_PORT:-18081}:8089" # 独立预览站
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8088/healthz || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 24
+      start_period: 20s
+    restart: unless-stopped
+
+  # nginx：静态 SPA + 同源反向代理（/api、/oauth、/.well-known、/mcp、/healthz）。
+  frontend:
+    profiles: ["stack"]
+    build:
+      context: ./web
+      args:
+        NODE_IMAGE: ${YAJI_NODE_IMAGE:-node:24-alpine}
+        NGINX_IMAGE: ${YAJI_NGINX_IMAGE:-nginx:alpine}
+        NPM_REGISTRY: ${YAJI_NPM_REGISTRY:-}
+    image: yaji-frontend:local
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${YAJI_WEB_PORT:-18080}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+    restart: unless-stopped
+
+  # 一次性开发样例：复用 app 镜像显式执行 /app/yaji-seed；幂等，失败不自动重启。
+  seed:
+    profiles: ["stack"]
+    image: yaji-app:local
+    depends_on:
+      app:
+        condition: service_healthy
+    environment: *yaji-backend-env
+    # 覆盖 Dockerfile 的 ENTRYPOINT，执行一次性 seed 而不是 yajid。
+    entrypoint: ["/app/yaji-seed"]
+    restart: "no"
 
 volumes:
   yaji-postgres:

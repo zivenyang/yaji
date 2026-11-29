@@ -2,7 +2,7 @@
 // hold; the CSRF token is mirrored from `/api/auth/session` for clients that
 // cannot read the cookie (and always re-read from `document.cookie` on writes).
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { api, toApiError } from './api'
+import { api, toApiError, type ApiError } from './api'
 import type { InstanceInfo, SessionResponse, User } from './api-types'
 
 const emptyInstance: InstanceInfo = {
@@ -21,7 +21,7 @@ type AuthContextValue = {
   user: User | null
   instance: InstanceInfo
   csrfToken: string | null
-  sessionError: string | null
+  sessionError: ApiError | null
   sessionExpired: boolean
   clearExpired: () => void
   loginOpen: boolean
@@ -40,7 +40,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [instance, setInstance] = useState<InstanceInfo>(emptyInstance)
   const [csrfToken, setCsrfToken] = useState<string | null>(null)
-  const [sessionError, setSessionError] = useState<string | null>(null)
+  const [sessionError, setSessionError] = useState<ApiError | null>(null)
   const [sessionExpired, setSessionExpired] = useState(false)
   const [loginOpen, setLoginOpen] = useState(false)
 
@@ -58,7 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSessionError(null)
       setSessionExpired(false)
     } catch (cause) {
-      setSessionError(toApiError(cause).message)
+      setSessionError(toApiError(cause))
     } finally {
       setStatus('ready')
     }

@@ -2,6 +2,8 @@
 
 React 19 + TypeScript + Vite、TanStack Router、shadcn/ui（Radix / neutral）。页面结构与视觉沿用评审骨架，数据源已从浏览器内存演示切换到真实 Go 服务：登录、会话、作品、版本、预览票据、反馈、审批与审计都调用 [服务端契约](../docs/api-contract.md) 中的 HTTP API。没有演示身份切换，也不在前端伪造成功结果。
 
+界面支持 **zh-CN / en-US 双语** 与 **light / dark 明暗主题**（中性黑白色板），不引入运行时依赖；两者都在首屏绘制前读取浏览器偏好，切换后立即生效并持久化。
+
 ## 开发与验证
 
 ```sh
@@ -14,7 +16,32 @@ pnpm build
 
 - `YAJI_API_ORIGIN` 可覆盖开发代理目标（默认 `http://127.0.0.1:8088`）。生产环境由 Go 服务同源托管 `web/dist`，不需要代理。
 - 浏览器标题、样式与字体不依赖 CDN；界面使用系统字体，封面只读取实例内置的 `/covers/*.svg`。
-- 测试命令使用 Node 的类型剥离运行 `tests/*.test.ts`，不引入测试框架或额外运行时依赖。
+- 测试命令使用 Node 的类型剥离运行 `tests/*.test.ts`，不引入测试框架或额外运行时依赖。`tests/i18n.test.ts` 与 `tests/theme.test.ts` 覆盖双语、回退、插值、语言/主题解析与 API 错误映射；`tsc` 会强制英文词典补齐中文词典的每一个键。
+
+## 语言与主题
+
+### 双语（zh-CN / en-US）
+
+- **纯逻辑**：`src/lib/i18n.ts` 提供 `normalizeLanguage` / `resolveLanguage` / `interpolate` / `translate` / `translateWith` / `missingMessageKeys` 与 `Intl` 日期时间格式化；不依赖 React 或浏览器 API。
+- **typed 词典**：`src/lib/i18n-messages.ts` 以中文词典 `zhCN` 为键的事实来源，英文 `enUS` 必须满足 `Record<MessageKey, string>`，漏一个键 `pnpm typecheck` 直接失败。`translateWith` 对部分词典仍回退中文，缺失键回退键名，测试可枚举缺失键。
+- **React**：`src/lib/i18n-context.tsx` 的 `I18nProvider` / `useI18n()` 暴露 `language`、`setLanguage`、`toggleLanguage`、`t(key, params?)` 和当前 locale 的 `formatDateTime` / `formatDate`。
+- **初始值**：`localStorage['yaji.lang']`（`en`/`en-*` 记为 `en-US`，`zh`/`zh-*` 记为 `zh-CN`）优先；否则 `navigator.language`，`en` 前缀为 `en-US`，其余为 `zh-CN`。
+- **切换行为**：写入 `localStorage`，更新 `<html lang>`、`document.title` 与 `meta[name=description]`；语言按钮位于 header（`Languages` 图标 + 当前语言 `中文`/`EN`），移动端 header 与抽屉、账户菜单也提供入口。
+- **首屏**：`index.html` 在加载模块脚本前内联执行语言解析并设置 `<html lang>`，避免英文用户先看到中文闪烁。
+- **标签**：`src/lib/labels.ts` 集中翻译服务端稳定枚举（作品类型、运行条件、可见性、版本/反馈/审批状态、格式检查、审批动作）以及 `Intl` 时间展示。
+- **日期时间**：可展示的时间统一经 `Intl.DateTimeFormat` 按当前 locale 格式化（审批创建/到期、反馈时间、版本发布/创建时间、审计与作业时间、预览票据到期等）；缺失或非法时间显示明确的「未知/Time not provided」。
+- **后端错误**：`src/lib/api-errors.ts` 为 `unauthorized`、`invalid_credentials`、`forbidden`、`not_found`、`version_not_found`、`invalid_artifact`、`csrf_invalid`、`insufficient_scope`、`approval_required`、`rate_limited`、`conflict`、`unsupported`、`internal`、网络/客户端错误等常见 code 提供英文映射；未收录的 code 原样显示服务端消息，不吞掉新错误。
+- **不翻译**：作品标题/摘要、版本说明、文件正文、依赖与要求文本、反馈正文与处理说明、审计理由、成员显示名等用户/服务端内容保持原文；`source.label` 等由服务端生成的中文数据标签也保持服务端原文。
+- **范围**：第一批只有 `zh-CN` 与 `en-US`；不提供按 URL 固定语言的链接，偏好存于本机。
+
+### 明暗主题
+
+- **纯逻辑**：`src/lib/theme.ts` 提供 `resolveTheme(stored, prefersDark)`、`nextTheme`、`applyTheme` 与系统偏好读取；默认 `localStorage['yaji.theme']`（`light`/`dark`）优先，否则跟随 `prefers-color-scheme`，并监听系统变化直到用户显式选择。
+- **React**：`src/lib/theme-context.tsx` 的 `ThemeProvider` / `useTheme()` 在 `<html>` 上切换 `dark` class、`style.colorScheme` 并持久化选择。
+- **样式**：`src/index.css` 使用 Tailwind v4 `@custom-variant dark (&:where(.dark, .dark *))` 与中性色 `--background/--card/--popover/--input/--border/--muted/...` 深色 token；shadcn 组件现成的 `dark:` 变体继续生效。卡片、输入、下拉/弹层、表格、Tabs、代码块与预览卡片都走 token，不依赖硬编码白色背景。
+- **首屏**：`index.html` 在内联脚本中依据存储值与系统偏好预先设置 `dark` class 与 `color-scheme`，加载 JS 前不会闪白。
+- **入口**：header 的 Sun/Moon 按钮（`aria-label` 随语言变化）；抽屉底部与账户菜单也提供主题切换。
+- **预览 iframe**：作品 HTML 的**内容**不参与本站主题，仍由作品自身样式决定；外层容器使用主题 token。独立预览站票据与 sandbox 规则不变。
 
 ## 数据与安全边界
 

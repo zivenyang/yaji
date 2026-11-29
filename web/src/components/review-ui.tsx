@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Textarea } from '@/components/ui/textarea'
+import { useI18n } from '@/lib/i18n-context'
 
 export function PageHeading({ category, title, description, action }: { category?: string; title: string; description: string; action?: ReactNode }) {
   return <div className="flex flex-wrap items-end justify-between gap-4">
@@ -33,6 +34,7 @@ export function ConfirmReason({ pending, onClose }: { pending: Confirmation | nu
 }
 
 function ReasonForm({ pending, onClose }: { pending: Confirmation; onClose: () => void }) {
+  const { t } = useI18n()
   const [reason,setReason] = useState('')
   function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -45,8 +47,8 @@ function ReasonForm({ pending, onClose }: { pending: Confirmation; onClose: () =
     <AlertDialogContent>
       <form onSubmit={submit} className="grid gap-4">
         <AlertDialogHeader><AlertDialogTitle>{pending.title}</AlertDialogTitle><AlertDialogDescription>{pending.description}</AlertDialogDescription></AlertDialogHeader>
-        <FieldGroup><Field><FieldLabel htmlFor="admin-reason">操作理由</FieldLabel><Textarea id="admin-reason" value={reason} maxLength={400} onChange={event=>setReason(event.target.value)} required /></Field></FieldGroup>
-        <AlertDialogFooter><AlertDialogCancel>取消</AlertDialogCancel><Button type="submit" variant={pending.destructive ? 'destructive' : 'default'} disabled={!reason.trim()}>{pending.action}</Button></AlertDialogFooter>
+        <FieldGroup><Field><FieldLabel htmlFor="admin-reason">{t('common.reason')}</FieldLabel><Textarea id="admin-reason" value={reason} maxLength={400} onChange={event=>setReason(event.target.value)} required /></Field></FieldGroup>
+        <AlertDialogFooter><AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel><Button type="submit" variant={pending.destructive ? 'destructive' : 'default'} disabled={!reason.trim()}>{pending.action}</Button></AlertDialogFooter>
       </form>
     </AlertDialogContent>
   </AlertDialog>

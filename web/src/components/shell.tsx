@@ -1,24 +1,62 @@
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
-import { Bookmark, Check, ChevronDown, Compass, FolderKanban, LayoutGrid, LogIn, LogOut, Menu, Mountain, Plus, Search, ShieldCheck, Tags } from 'lucide-react'
+import { Bookmark, Check, ChevronDown, Compass, FolderKanban, Languages, LayoutGrid, LogIn, LogOut, Menu, Moon, Mountain, Plus, Search, ShieldCheck, Sun, Tags } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
 import { Separator } from '@/components/ui/separator'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { Note } from '@/components/review-ui'
 import { AuthDialog } from '@/features/auth-dialog'
 import { toApiError } from '@/lib/api'
+import { localizeApiErrorMessage } from '@/lib/api-errors'
 import { useAuth } from '@/lib/auth'
 import { normalizeTagSearch, toggleWorkTag, workKinds, workTagKey, type WorkKind } from '@/lib/domain'
+import { languages, languageNames } from '@/lib/i18n'
+import { useI18n } from '@/lib/i18n-context'
+import { workKindLabel } from '@/lib/labels'
+import { useTheme } from '@/lib/theme-context'
 import { usePublicTagOptions } from '@/lib/use-tags'
 import { cn } from '@/lib/utils'
 
-const kinds = Object.entries(workKinds) as [WorkKind, string][]
+const kinds = Object.keys(workKinds) as WorkKind[]
+
+/** Compact language picker in the header; also reused in the mobile drawer. */
+function LanguageMenu() {
+  const { language, setLanguage, t } = useI18n()
+  return <DropdownMenu>
+    <DropdownMenuTrigger asChild>
+      <Button type="button" size="sm" variant="ghost" className="gap-1 px-1.5 sm:px-2" aria-label={t('language.menuLabel', { language: languageNames[language] })} title={t('language.switchHint')}>
+        <Languages aria-hidden="true" />
+        <span className="text-xs font-medium">{language === 'zh-CN' ? '中文' : 'EN'}</span>
+      </Button>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="end" className="min-w-36">
+      <DropdownMenuLabel>{t('language.label')}</DropdownMenuLabel>
+      <DropdownMenuGroup>
+        {languages.map(value => <DropdownMenuItem key={value} onSelect={() => setLanguage(value)}>
+          <span>{languageNames[value]}</span>
+          {language === value ? <Check data-icon="inline-end" className="ml-auto" aria-hidden="true" /> : null}
+        </DropdownMenuItem>)}
+      </DropdownMenuGroup>
+    </DropdownMenuContent>
+  </DropdownMenu>
+}
+
+/** Sun in dark mode / Moon in light mode; the label describes the action. */
+function ThemeToggle() {
+  const { theme, toggleTheme } = useTheme()
+  const { t } = useI18n()
+  const label = theme === 'dark' ? t('theme.switchToLight') : t('theme.switchToDark')
+  return <Button type="button" size="icon" variant="ghost" aria-label={label} title={label} onClick={toggleTheme}>
+    {theme === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+  </Button>
+}
 
 export function AppShell() {
   const { user, openLogin, sessionError, sessionExpired, clearExpired, refreshSession } = useAuth()
+  const { t, language } = useI18n()
   const navigate = useNavigate()
   const location = useRouterState({ select: state => state.location })
   const [collapsed, setCollapsed] = useState(false)
@@ -34,23 +72,29 @@ export function AppShell() {
   }
 
   return <div className="min-h-dvh">
-    <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:p-3">跳到主体</a>
+    <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:p-3">{t('app.skipToContent')}</a>
     <header className="sticky top-0 z-30 border-b bg-background">
       <div className="mx-auto grid h-[var(--yaji-header-height)] max-w-[112rem] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 px-3 pt-1 pb-2 sm:px-5 md:gap-x-5 md:py-0">
         <div className="col-start-1 row-start-1 flex items-center gap-1.5 sm:gap-3">
-          <Button type="button" size="icon" variant="ghost" className="hidden lg:inline-flex" aria-label={collapsed ? '展开侧栏' : '折叠侧栏'} title={collapsed ? '展开侧栏' : '折叠侧栏'} aria-controls="desktop-navigation" aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)}><Menu aria-hidden="true" /></Button>
+          <Button type="button" size="icon" variant="ghost" className="hidden lg:inline-flex" aria-label={collapsed ? t('nav.expandSidebar') : t('nav.collapseSidebar')} title={collapsed ? t('nav.expandSidebar') : t('nav.collapseSidebar')} aria-controls="desktop-navigation" aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)}><Menu aria-hidden="true" /></Button>
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-            <SheetTrigger asChild><Button type="button" size="icon" variant="ghost" className="lg:hidden" aria-label="展开导航"><Menu aria-hidden="true" /></Button></SheetTrigger>
+            <SheetTrigger asChild><Button type="button" size="icon" variant="ghost" className="lg:hidden" aria-label={t('nav.openNav')}><Menu aria-hidden="true" /></Button></SheetTrigger>
             <SheetContent side="left" className="w-68 max-w-[calc(100%-2rem)] overflow-y-auto">
-              <SheetHeader><SheetTitle>雅集导航</SheetTitle><SheetDescription className="sr-only">前往发现、我的作品和收藏，或按分类和标签浏览。</SheetDescription></SheetHeader>
+              <SheetHeader><SheetTitle>{t('app.navTitle')}</SheetTitle><SheetDescription className="sr-only">{t('app.navDescription')}</SheetDescription></SheetHeader>
               <MainNavigation categoriesOpen={categoriesOpen} onCategories={() => setCategoriesOpen(value => !value)} tagsOpen={tagsOpen} onTags={() => setTagsOpen(value => !value)} onNavigate={() => setMobileOpen(false)} />
+              <div className="mt-4 flex items-center justify-between gap-2 border-t px-3 pt-3">
+                <LanguageMenu />
+                <ThemeToggle />
+              </div>
             </SheetContent>
           </Sheet>
-          <Link to="/" search={{}} aria-label="雅集首页" className="inline-flex min-w-0 items-center gap-1.5 rounded-md px-1 py-1.5 text-lg font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-ring"><Mountain className="size-5" aria-hidden="true" />雅集 <span className="hidden text-xs font-normal text-muted-foreground xl:inline">yaji</span></Link>
+          <Link to="/" search={{}} aria-label={t('app.homeLabel')} className="inline-flex min-w-0 items-center gap-1.5 rounded-md px-1 py-1.5 text-lg font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-ring"><Mountain className="size-5" aria-hidden="true" />{t('app.name')} <span className="hidden text-xs font-normal text-muted-foreground xl:inline">yaji</span></Link>
         </div>
         <GlobalSearch key={query} query={query} keepFilters={onBrowse} />
-        <div className="col-start-3 row-start-1 flex items-center justify-self-end gap-1 sm:gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={createWork}><Plus data-icon="inline-start" aria-hidden="true" />创建</Button>
+        <div className="col-start-3 row-start-1 flex items-center justify-self-end gap-0.5 sm:gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={createWork} aria-label={t('nav.create')}><Plus data-icon="inline-start" aria-hidden="true" /><span className="hidden sm:inline">{t('nav.create')}</span></Button>
+          <LanguageMenu />
+          <ThemeToggle />
           <AccountMenu />
         </div>
       </div>
@@ -66,10 +110,10 @@ export function AppShell() {
         }} />
       </aside>
       <div className="min-w-0 px-4 pt-5 pb-8 sm:px-6 lg:px-7 lg:pt-6">
-        {sessionExpired ? <div className="mb-4"><Note title="登录已过期" destructive>服务端返回未授权，当前会话已清空。<Button type="button" size="sm" className="ml-2" onClick={openLogin}>重新登录</Button><Button type="button" size="sm" variant="ghost" onClick={clearExpired}>忽略</Button></Note></div> : null}
-        {sessionError ? <div className="mb-4"><Note title="无法读取登录状态" destructive>{sessionError}<Button type="button" size="sm" variant="outline" className="ml-2" onClick={() => void refreshSession()}>重试</Button></Note></div> : null}
+        {sessionExpired ? <div className="mb-4"><Note title={t('session.expiredTitle')} destructive>{t('session.expiredDetail')}<Button type="button" size="sm" className="ml-2" onClick={openLogin}>{t('session.relogin')}</Button><Button type="button" size="sm" variant="ghost" onClick={clearExpired}>{t('session.dismiss')}</Button></Note></div> : null}
+        {sessionError ? <div className="mb-4"><Note title={t('session.errorTitle')} destructive>{localizeApiErrorMessage(sessionError, language)}<Button type="button" size="sm" variant="outline" className="ml-2" onClick={() => void refreshSession()}>{t('session.retry')}</Button></Note></div> : null}
         <main id="main" tabIndex={-1} className="min-w-0"><Outlet /></main>
-        <footer className="mt-8 text-xs text-muted-foreground"><Separator className="mb-4" /><p>雅集 · 数据来自当前实例的服务端 API；未接入能力会明确标注，不在前端伪造结果。</p></footer>
+        <footer className="mt-8 text-xs text-muted-foreground"><Separator className="mb-4" /><p>{t('app.footer')}</p></footer>
       </div>
     </div>
     <AuthDialog />
@@ -77,6 +121,7 @@ export function AppShell() {
 }
 
 function GlobalSearch({ query, keepFilters }: { query: string; keepFilters: boolean }) {
+  const { t } = useI18n()
   const [value, setValue] = useState(query)
   const navigate = useNavigate()
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -87,14 +132,15 @@ function GlobalSearch({ query, keepFilters }: { query: string; keepFilters: bool
   }
   return <form role="search" onSubmit={submit} className="col-span-3 col-start-1 row-start-2 w-full md:col-span-1 md:col-start-2 md:row-start-1 md:max-w-xl md:justify-self-center">
     <InputGroup>
-      <InputGroupInput type="search" aria-label="搜索作品" placeholder="搜索作品、说明或作者" maxLength={100} value={value} onChange={event => setValue(event.target.value)} />
-      <InputGroupAddon align="inline-end"><InputGroupButton type="submit" aria-label="提交搜索" title="搜索" size="icon-sm"><Search aria-hidden="true" /></InputGroupButton></InputGroupAddon>
+      <InputGroupInput type="search" aria-label={t('search.label')} placeholder={t('search.placeholder')} maxLength={100} value={value} onChange={event => setValue(event.target.value)} />
+      <InputGroupAddon align="inline-end"><InputGroupButton type="submit" aria-label={t('search.submit')} title={t('search.title')} size="icon-sm"><Search aria-hidden="true" /></InputGroupButton></InputGroupAddon>
     </InputGroup>
   </form>
 }
 
 function MainNavigation({ collapsed = false, categoriesOpen, onCategories, tagsOpen, onTags, onNavigate }: { collapsed?: boolean; categoriesOpen: boolean; onCategories: () => void; tagsOpen: boolean; onTags: () => void; onNavigate?: () => void }) {
   const { user } = useAuth()
+  const { t } = useI18n()
   const navigate = useNavigate()
   const { pathname, search } = useRouterState({ select: state => state.location })
   const onBrowse = pathname === '/' && search.view !== 'saved'
@@ -110,30 +156,31 @@ function MainNavigation({ collapsed = false, categoriesOpen, onCategories, tagsO
     void navigate({ to: '/', search: previous => onBrowse ? { ...previous, tags: toggleWorkTag(normalizeTagSearch(previous.tags), tag) } : { tags: [tag] }, replace: onBrowse, resetScroll: !onBrowse })
     onNavigate?.()
   }
-  return <nav aria-label="主要导航" className="flex flex-col gap-1 px-3">
-    <Button asChild variant={onDiscover ? 'secondary' : 'ghost'} size={buttonSize} className={placement}><Link to="/" search={{}} title={collapsed ? '发现' : undefined} aria-current={onDiscover ? 'page' : undefined} onClick={onNavigate}><Compass aria-hidden="true" /><span className={labelClass}>发现</span></Link></Button>
-    <Button asChild variant={onStudio ? 'secondary' : 'ghost'} size={buttonSize} className={placement}><Link to="/studio" search={{}} title={collapsed ? '我的' : undefined} aria-current={onStudio ? 'page' : undefined} onClick={onNavigate}><FolderKanban aria-hidden="true" /><span className={labelClass}>我的</span></Link></Button>
-    <Button asChild variant={onSaved ? 'secondary' : 'ghost'} size={buttonSize} className={placement}><Link to="/" search={{ view: 'saved' }} title={collapsed ? '收藏' : undefined} aria-current={onSaved ? 'page' : undefined} onClick={onNavigate}><Bookmark aria-hidden="true" /><span className={labelClass}>收藏</span></Link></Button>
+  return <nav aria-label={t('nav.primary')} className="flex flex-col gap-1 px-3">
+    <Button asChild variant={onDiscover ? 'secondary' : 'ghost'} size={buttonSize} className={placement}><Link to="/" search={{}} title={collapsed ? t('nav.discover') : undefined} aria-current={onDiscover ? 'page' : undefined} onClick={onNavigate}><Compass aria-hidden="true" /><span className={labelClass}>{t('nav.discover')}</span></Link></Button>
+    <Button asChild variant={onStudio ? 'secondary' : 'ghost'} size={buttonSize} className={placement}><Link to="/studio" search={{}} title={collapsed ? t('nav.studio') : undefined} aria-current={onStudio ? 'page' : undefined} onClick={onNavigate}><FolderKanban aria-hidden="true" /><span className={labelClass}>{t('nav.studio')}</span></Link></Button>
+    <Button asChild variant={onSaved ? 'secondary' : 'ghost'} size={buttonSize} className={placement}><Link to="/" search={{ view: 'saved' }} title={collapsed ? t('nav.saved') : undefined} aria-current={onSaved ? 'page' : undefined} onClick={onNavigate}><Bookmark aria-hidden="true" /><span className={labelClass}>{t('nav.saved')}</span></Link></Button>
     <Separator className="my-2" />
-    <Button type="button" variant="ghost" size={buttonSize} className={placement} title={collapsed ? '分类' : undefined} aria-expanded={!collapsed && categoriesOpen} onClick={onCategories}><LayoutGrid aria-hidden="true" /><span className={labelClass}>分类</span>{!collapsed ? <ChevronDown aria-hidden="true" className={cn('ml-auto', !categoriesOpen && '-rotate-90')} /> : null}</Button>
+    <Button type="button" variant="ghost" size={buttonSize} className={placement} title={collapsed ? t('nav.categories') : undefined} aria-expanded={!collapsed && categoriesOpen} onClick={onCategories}><LayoutGrid aria-hidden="true" /><span className={labelClass}>{t('nav.categories')}</span>{!collapsed ? <ChevronDown aria-hidden="true" className={cn('ml-auto', !categoriesOpen && '-rotate-90')} /> : null}</Button>
     {!collapsed && categoriesOpen ? <div className="ml-4 flex flex-col gap-0.5 border-l pl-2">
-      {kinds.map(([id, label]) => {
+      {kinds.map(id => {
         const active = onBrowse && search.kind === id
-        return <Button asChild key={id} variant={active ? 'secondary' : 'ghost'} size="sm" className="w-full justify-start"><Link to="/" search={previous => ({ ...(onBrowse ? previous : {}), kind: id })} aria-current={active ? 'page' : undefined} onClick={onNavigate}>{label}</Link></Button>
+        return <Button asChild key={id} variant={active ? 'secondary' : 'ghost'} size="sm" className="w-full justify-start"><Link to="/" search={previous => ({ ...(onBrowse ? previous : {}), kind: id })} aria-current={active ? 'page' : undefined} onClick={onNavigate}>{workKindLabel(t, id)}</Link></Button>
       })}
     </div> : null}
-    <Button type="button" variant={selectedTags?.length ? 'secondary' : 'ghost'} size={buttonSize} className={placement} title={collapsed ? '标签' : undefined} aria-expanded={!collapsed && tagsOpen} onClick={onTags}><Tags aria-hidden="true" /><span className={labelClass}>标签</span>{!collapsed ? <>{selectedTags?.length ? <span className="ml-auto tabular-nums" aria-label={`${selectedTags.length} 个已选标签`}>{selectedTags.length}</span> : null}<ChevronDown aria-hidden="true" className={cn(!selectedTags?.length && 'ml-auto', !tagsOpen && '-rotate-90')} /></> : null}</Button>
+    <Button type="button" variant={selectedTags?.length ? 'secondary' : 'ghost'} size={buttonSize} className={placement} title={collapsed ? t('nav.tags') : undefined} aria-expanded={!collapsed && tagsOpen} onClick={onTags}><Tags aria-hidden="true" /><span className={labelClass}>{t('nav.tags')}</span>{!collapsed ? <>{selectedTags?.length ? <span className="ml-auto tabular-nums" aria-label={t('nav.selectedTagCount', { count: selectedTags.length })}>{selectedTags.length}</span> : null}<ChevronDown aria-hidden="true" className={cn(!selectedTags?.length && 'ml-auto', !tagsOpen && '-rotate-90')} /></> : null}</Button>
     {!collapsed && tagsOpen ? <SidebarTags selected={selectedTags} onSelect={selectTag} /> : null}
-    {user?.role === 'admin' ? <><Separator className="my-2" /><Button asChild variant={onAdmin ? 'secondary' : 'ghost'} size={buttonSize} className={placement}><Link to="/admin" title={collapsed ? '管理' : undefined} aria-current={onAdmin ? 'page' : undefined} onClick={onNavigate}><ShieldCheck aria-hidden="true" /><span className={labelClass}>管理</span></Link></Button></> : null}
+    {user?.role === 'admin' ? <><Separator className="my-2" /><Button asChild variant={onAdmin ? 'secondary' : 'ghost'} size={buttonSize} className={placement}><Link to="/admin" title={collapsed ? t('nav.admin') : undefined} aria-current={onAdmin ? 'page' : undefined} onClick={onNavigate}><ShieldCheck aria-hidden="true" /><span className={labelClass}>{t('nav.admin')}</span></Link></Button></> : null}
   </nav>
 }
 
 function SidebarTags({ selected, onSelect }: { selected?: string[]; onSelect: (key: string) => void }) {
+  const { t } = useI18n()
   const { options, loading, error, reload } = usePublicTagOptions()
-  if (loading) return <p className="px-2 py-1 text-xs text-muted-foreground">正在读取公开标签…</p>
-  if (error) return <div className="px-2 py-1 text-xs text-muted-foreground"><p>标签读取失败。</p><Button type="button" size="xs" variant="ghost" onClick={reload}>重试</Button></div>
-  if (!options.length) return <p className="px-2 py-1 text-xs text-muted-foreground">暂无公开标签</p>
-  return <div aria-label="按标签浏览" className="ml-4 flex flex-col gap-0.5 border-l pl-2">
+  if (loading) return <p className="px-2 py-1 text-xs text-muted-foreground">{t('nav.publicTagsLoading')}</p>
+  if (error) return <div className="px-2 py-1 text-xs text-muted-foreground"><p>{t('nav.publicTagsFailed')}</p><Button type="button" size="xs" variant="ghost" onClick={reload}>{t('common.retry')}</Button></div>
+  if (!options.length) return <p className="px-2 py-1 text-xs text-muted-foreground">{t('nav.noPublicTags')}</p>
+  return <div aria-label={t('nav.browseByTag')} className="ml-4 flex flex-col gap-0.5 border-l pl-2">
     {options.map(label => {
       const key = workTagKey(label)
       const active = selected?.includes(key) ?? false
@@ -144,10 +191,12 @@ function SidebarTags({ selected, onSelect }: { selected?: string[]; onSelect: (k
 
 function AccountMenu() {
   const { status, user, openLogin, logout } = useAuth()
+  const { language, setLanguage, t } = useI18n()
+  const { theme, toggleTheme } = useTheme()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  if (status === 'loading') return <Button type="button" size="sm" variant="ghost" disabled>读取会话…</Button>
-  if (!user) return <Button type="button" size="sm" variant="ghost" onClick={openLogin}><LogIn data-icon="inline-start" aria-hidden="true" />登录</Button>
+  if (status === 'loading') return <Button type="button" size="sm" variant="ghost" disabled>{t('account.loading')}</Button>
+  if (!user) return <Button type="button" size="sm" variant="ghost" aria-label={t('common.login')} onClick={openLogin}><LogIn data-icon="inline-start" aria-hidden="true" /><span className="hidden sm:inline">{t('common.login')}</span></Button>
   async function doLogout() {
     if (pending) return
     setPending(true)
@@ -155,22 +204,34 @@ function AccountMenu() {
     try {
       await logout()
     } catch (cause) {
-      setError(toApiError(cause).message)
+      setError(localizeApiErrorMessage(toApiError(cause), language))
     } finally {
       setPending(false)
     }
   }
+  const role = user.role === 'admin' ? t('account.role.admin') : t('account.role.member')
   return <DropdownMenu>
-    <DropdownMenuTrigger asChild><Button type="button" size="sm" variant="ghost" aria-label={`账号菜单 · ${user.displayName} · ${user.role === 'admin' ? '管理员' : '成员'}`} className="gap-2 px-1.5 sm:px-2"><Avatar size="sm"><AvatarFallback>{user.displayName.slice(0, 1)}</AvatarFallback></Avatar><span className="hidden sm:inline">{user.displayName}</span><span className="hidden text-xs text-muted-foreground md:inline">{user.role === 'admin' ? '管理员' : '成员'}</span><ChevronDown aria-hidden="true" className="hidden sm:block" /></Button></DropdownMenuTrigger>
+    <DropdownMenuTrigger asChild><Button type="button" size="sm" variant="ghost" aria-label={t('account.menuLabel', { name: user.displayName, role })} className="gap-2 px-1.5 sm:px-2"><Avatar size="sm"><AvatarFallback>{user.displayName.slice(0, 1)}</AvatarFallback></Avatar><span className="hidden sm:inline">{user.displayName}</span><span className="hidden text-xs text-muted-foreground md:inline">{role}</span><ChevronDown aria-hidden="true" className="hidden sm:block" /></Button></DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="min-w-48">
-      <DropdownMenuLabel>{user.displayName} · {user.role === 'admin' ? '管理员' : '成员'}</DropdownMenuLabel>
+      <DropdownMenuLabel>{user.displayName} · {role}</DropdownMenuLabel>
       <DropdownMenuSeparator />
       <DropdownMenuGroup>
-        <DropdownMenuItem asChild><Link to="/studio" search={{}}><FolderKanban aria-hidden="true" />我的工作台</Link></DropdownMenuItem>
-        {user.role === 'admin' ? <DropdownMenuItem asChild><Link to="/admin"><ShieldCheck aria-hidden="true" />管理后台</Link></DropdownMenuItem> : null}
+        <DropdownMenuItem asChild><Link to="/studio" search={{}}><FolderKanban aria-hidden="true" />{t('nav.workspace')}</Link></DropdownMenuItem>
+        {user.role === 'admin' ? <DropdownMenuItem asChild><Link to="/admin"><ShieldCheck aria-hidden="true" />{t('nav.adminConsole')}</Link></DropdownMenuItem> : null}
       </DropdownMenuGroup>
       <DropdownMenuSeparator />
-      <DropdownMenuGroup><DropdownMenuItem disabled={pending} onSelect={event => { event.preventDefault(); void doLogout() }}><LogOut aria-hidden="true" />{pending ? '正在退出…' : '退出登录'}</DropdownMenuItem></DropdownMenuGroup>
+      <DropdownMenuLabel>{t('language.label')}</DropdownMenuLabel>
+      <DropdownMenuGroup>
+        {languages.map(value => <DropdownMenuCheckboxItem key={value} checked={language === value} onSelect={event => event.preventDefault()} onCheckedChange={() => setLanguage(value)}>{languageNames[value]}</DropdownMenuCheckboxItem>)}
+      </DropdownMenuGroup>
+      <DropdownMenuGroup>
+        <DropdownMenuItem onSelect={event => { event.preventDefault(); toggleTheme() }}>
+          {theme === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+          {theme === 'dark' ? t('theme.switchToLight') : t('theme.switchToDark')}
+        </DropdownMenuItem>
+      </DropdownMenuGroup>
+      <DropdownMenuSeparator />
+      <DropdownMenuGroup><DropdownMenuItem disabled={pending} onSelect={event => { event.preventDefault(); void doLogout() }}><LogOut aria-hidden="true" />{pending ? t('account.logoutPending') : t('account.logout')}</DropdownMenuItem></DropdownMenuGroup>
       {error ? <p role="alert" className="px-2 py-1 text-xs text-destructive wrap-break-word">{error}</p> : null}
     </DropdownMenuContent>
   </DropdownMenu>

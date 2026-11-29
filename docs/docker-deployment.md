@@ -1,0 +1,230 @@
+# 雅集 · Docker 容器化部署
+
+**状态：** 2026-11-29 第一版容器化验收记录。本文命令均在仓库根目录执行，默认只用于本地开发或受控内网试点；生产部署另有硬性替换项，见第 7 节。
+
+容器化栈与本地 `make dev` 是**同一套 Go/Web 代码和同一组 PostgreSQL + RustFS 数据卷**，区别只在进程边界与端口（见第 9 节）。它不能替代生产所需的 TLS、身份、审批、备份恢复与容量配置。
+
+## 1. 拓扑
+
+```text
+浏览器
+  │  http://localhost:18080
+  ▼
+frontend（nginx 容器，127.0.0.1:18080 -> 80）
+  │  静态 SPA /assets /covers /licenses
+  │  /api/ /oauth/ /.well-known/ /healthz /mcp
+  ▼
+app（Go 容器，127.0.0.1:18088 -> 8088；预览 127.0.0.1:18081 -> 8089）
+  │  PostgreSQL（postgres:5432，宿主机 127.0.0.1:55432）
+  └  RustFS（rustfs:9000，宿主机 127.0.0.1:59000）
+```
+
+- `app`：`yajid` 主站/API/OAuth/MCP（8088）+ 独立预览站（8089），非 root 运行。
+- `frontend`：nginx 提供 `web/dist` 静态 SPA，并把同源接口反代到 `app:8088`。
+- `seed`：复用 `yaji-app:local` 镜像运行 `/app/yaji-seed`，一次性、幂等、`restart: no`。
+- `postgres` / `rustfs`：复用仓库原有的 compose 服务与数据卷，`make up` 和容器栈共享数据。
+
+三个新服务都在 compose `stack` profile 中，**默认不启动**，不改变 `make up` / `make dev` 的既有行为。
+
+## 2. 前置
+
+- Docker Engine / Docker Desktop，Docker Compose v2（本文用 Compose v2 语法验证）。
+- 仓库根目录可写；首次构建需要能访问 Docker 镜像源与 npm registry。Go 依赖已 vendor 到 `backend/vendor`，构建不再需要 Go module proxy。
+- 宿主机端口 `18080`、`18081`、`18088` 可用。若被其它项目占用（例如别的 compose 服务的 `0.0.0.0:8080`），先停止占用者，否则 `frontend` 无法启动。
+- 验收脚本需要 `curl`、`python3`；完整链路 smoke 需要 Go 1.27+（或预置 `backend/yaji-smoke`）。
+- 不需要 Redis、LDAP、OIDC；这些能力当前未实现。
+
+开发默认账号（仅本地开发，密码来自 `YAJI_DEV_PASSWORD`，默认 `yaji-dev-only`）：
+
+| 账号 | 角色 | 用途 |
+|---|---|---|
+| `linjian` | 成员 | seed 作品维护者 |
+| `mingjing` | 成员 | 反馈/举报提交者 |
+| `admin` | 管理员（应急） | 审批、精选、单版撤回、审计 |
+
+## 3. 构建镜像
+
+默认使用官方镜像（Dockerfile 内的 ARG 默认值）：
+
+| 参数 | 默认值 | 说明 |
+|---|---|---|
+| `YAJI_GO_IMAGE` | `golang:1.27-alpine` | 后端构建阶段（Go 1.27、CGO 关闭、`-trimpath`） |
+| `YAJI_RUNTIME_IMAGE` | `alpine:3.22` | 后端运行阶段（镜像内检测 apk/apt 补齐 git/ca-certificates/tzdata） |
+| `YAJI_NODE_IMAGE` | `node:24-alpine` | 前端构建阶段（安装 pnpm 10.12.4，frozen lockfile） |
+| `YAJI_NGINX_IMAGE` | `nginx:alpine` | 前端运行阶段 |
+
+```sh
+make docker-build
+# 等价于
+docker compose --profile stack build
+```
+
+受限网络/离线环境可用等价本地镜像覆盖参数（官方镜像拉取失败时也可以这样完成验收）：
+
+```sh
+YAJI_GO_IMAGE=golang-local:1.27 \
+YAJI_RUNTIME_IMAGE=user-env-base:latest \
+YAJI_NODE_IMAGE=node:20-slim \
+YAJI_NGINX_IMAGE=nginx:alpine \
+YAJI_NPM_REGISTRY=https://registry.npmmirror.com \
+docker compose --profile stack build
+```
+
+- 后端：`go build -mod=vendor -trimpath` 产出 `yajid`、`yaji-seed`；运行镜像内为非 root `yaji` 用户，`ENTRYPOINT /app/yajid`，`HEALTHCHECK` 调用 `/healthz`。依赖 vendor 化后可在无 Go module proxy 的受限网络构建。
+- 前端：`pnpm install --frozen-lockfile` + `pnpm build`；运行镜像复制 `web/nginx.conf` 到 `/etc/nginx/conf.d/default.conf`，静态目录 `/usr/share/nginx/html`。
+- 构建上下文由 `backend/.dockerignore`、`web/.dockerignore` 裁剪，本地 `.env`、二进制、`node_modules`、`dist` 不进入镜像。
+
+## 4. 启动 / 停止 / 日志 / seed
+
+```sh
+make docker-up        # docker compose --profile stack up -d --build + 等待健康 + seed 完成
+make docker-down      # 停止容器，保留数据卷
+make docker-logs      # 跟踪 app/frontend/seed 日志
+make docker-seed      # 在容器内重新执行幂等 seed（make docker-up 已自动执行一次）
+make docker-smoke     # 容器栈验收：HTTP/MCP/预览，失败非零
+```
+
+`make docker-up` 完成后：
+
+- Web（含 `/api`、`/oauth`、`/mcp`）：<http://localhost:18080>
+- 独立预览站：<http://localhost:18081>
+- app 调试直连（仅本机）：<http://127.0.0.1:18088>
+- 健康检查：`curl -fsS http://localhost:18080/healthz`、`curl -fsS http://localhost:18081/healthz`
+
+注意：默认 `YAJI_DOCKER_PUBLIC_ORIGIN=http://localhost:18080`，**请用 `localhost:18080` 访问**；用 `127.0.0.1:18080` 会与 OAuth issuer / Cookie 域不一致。预览站默认 origin 是 `http://localhost:18081`。需要 8080/8081 时同时覆盖四个变量（见第 5 节），不要让端口与 origin 不一致。
+
+只启动不重建：
+
+```sh
+docker compose --profile stack up -d
+```
+
+显式重新 seed：
+
+```sh
+docker compose --profile stack run --rm seed
+```
+
+seed 使用真实字节上传 RustFS 并计算摘要；重复执行幂等，不覆盖已存在版本；`YAJI_MODE=public` 时拒绝执行。
+
+## 5. 端口
+
+默认使用 `18080`（Web）与 `18081`（预览），避开常见被占用的 `8080`。如确需 `8080/8081`，必须同时覆盖端口与 origin，不要在浏览器里混用 host/port：
+
+```sh
+YAJI_WEB_PORT=8080 YAJI_PREVIEW_PORT=8081 \
+YAJI_DOCKER_PUBLIC_ORIGIN=http://localhost:8080 \
+YAJI_DOCKER_PREVIEW_BASE_URL=http://localhost:8081 \
+docker compose --profile stack up -d --build
+```
+
+| 宿主机 | 容器 | 服务 | 说明 |
+|---|---|---|---|
+| `127.0.0.1:18080` | `frontend:80` | Web | 唯一推荐入口，SPA + 同源接口 |
+| `127.0.0.1:18088` | `app:8088` | app 调试 | 绕过 nginx 直连，仅本地排查 |
+| `127.0.0.1:18081` | `app:8089` | 独立预览站 | 票据路径 `/pv/{ticket}/...` |
+| `127.0.0.1:55432` | `postgres:5432` | PostgreSQL | 与 `make up` 共用 |
+| `127.0.0.1:59000` | `rustfs:9000` | RustFS S3 | 与 `make up` 共用 |
+| `127.0.0.1:59001` | `rustfs:9001` | RustFS 控制台 | 仅本地 |
+
+`app` 与 `frontend` 的健康检查分别调用 `/healthz` 与静态 `/`，compose 依赖为
+`frontend -> app -> postgres/rustfs`，`seed -> app`。
+
+## 6. 验收
+
+```sh
+make docker-smoke
+```
+
+脚本 `scripts/docker-smoke.sh` 对运行中的 compose 栈做真实检查：
+
+- 前端 `/` 200 且包含 SPA 挂载点；未知页面路径 try_files 回退 200；`/covers/*.svg` 由 nginx 静态返回（未代理到后端）；hashed `/assets/*` 带 `immutable` 长缓存。
+- `GET /api/auth/session` 经 nginx 返回 200（`instance.mode=intranet`）。
+- `linjian` 登录、`yaji_csrf` Cookie、`GET /api/me`、`/api/me/works` 与公开发现流的 seed 数据。
+- `POST /mcp` `initialize` 经 nginx 返回 200；未授权 `tools/list` 返回 401 + `WWW-Authenticate: resource_metadata=...`。
+- 预览站 `/healthz`；创建真实预览票据并访问票据 URL（CSP `sandbox allow-scripts` + `Cache-Control: no-store`）。
+- 本机有 Go 时额外运行 `backend/cmd/yaji-smoke` 完整 30 项（`YAJI_SMOKE_FULL=0` 可跳过）。
+
+任一项失败脚本返回非零；`yaji-smoke` 默认清理临时账号/作品，审计记录保留，`-keep` 可保留现场（`make docker-smoke` 暂不透传参数，可直连运行）：
+
+```sh
+cd backend && YAJI_SMOKE_BASE_URL=http://localhost:18080 \
+  YAJI_PREVIEW_BASE_URL=http://127.0.0.1:18081 go run ./cmd/yaji-smoke -keep
+```
+
+另可按第 7 节的浏览器路径人工走查：登录 → 发现流 → 固定版详情 → 预览 iframe → 工作台/管理。
+
+## 7. 生产部署必须替换/确认
+
+本仓库**不是生产交付包**。把容器栈放到生产/公网前，至少要完成：
+
+1. **秘密全部替换**（不要沿用默认值）：
+   - `YAJI_SESSION_SECRET`：≥32 字符的随机值，轮换会使现有 OAuth state 失效；
+   - `YAJI_DB_PASSWORD`、`YAJI_S3_ACCESS_KEY`、`YAJI_S3_SECRET_KEY`；
+   - `YAJI_DEV_PASSWORD`：仅在需要 seed 时设置，生产不应执行 seed；
+   - 建议用编排平台的 secret 注入，不写入镜像或仓库。
+2. **HTTPS**：在 frontend 之前增加 TLS 终止（外部 nginx/Traefik/云 LB），不要把 18080/18088/18081 直接暴露公网；nginx 已保留上游的 `Host`、`X-Forwarded-Proto`、`X-Forwarded-For`。
+3. **Cookie 安全**：设置 `YAJI_COOKIE_SECURE=true`（本 compose 默认 `false`，仅本地 http）。
+4. **origin 正确**：
+   - `YAJI_DOCKER_PUBLIC_ORIGIN` = 浏览器实际访问的 HTTPS origin（如 `https://yaji.example.com`）；
+   - `YAJI_DOCKER_PREVIEW_BASE_URL` = 预览站实际 origin（如 `https://preview.yaji.example.com`），**必须与主站不同 host**，否则预览隔离失效；
+   - 两者都要与外部反向代理最终暴露的地址一致，否则 OAuth issuer、Cookie、预览 CSP 全部错位。
+5. **实例模式**：公网/生产使用 `YAJI_MODE=public`（此时 seed 拒绝写入）；评审 `YAJI_REGISTRATION_ENABLED` 与开放注册策略。
+6. **Git 导入**：`YAJI_GIT_ALLOW_INSECURE=false`，`YAJI_GIT_ALLOWED_HOSTS` 收紧到明确的 `host[:port]`；内网 CA 需把 PEM 挂载进 app 并设置 `YAJI_GIT_CA_FILE`。
+7. **反向代理语义**：`/api/`、`/oauth/`、`/.well-known/`、`/mcp`、`/healthz` 必须指向 frontend；`/covers` 保持前端静态；MCP 链路必须关闭代理缓冲并放宽读超时（`web/nginx.conf` 已配置）。
+8. 审批可信通道、LDAP/OIDC、限速/配额、对象存储备份恢复、真实双客户端业务闭环仍未实现或未验收，不满足生产上线门槛；见 [落地检查表](implementation-readiness.md) 与 [本地复验手册](local-verification.md)。
+
+## 8. 数据卷与重置（危险）
+
+| 卷 | 内容 |
+|---|---|
+| `yaji-postgres` | 账号、作品、版本、审批、审计等全部关系数据 |
+| `yaji-rustfs` | 原始包与逐文件预览对象 |
+| `yaji-gitea` | 可选本地 Gitea 测试源数据 |
+
+- `make docker-down` 只停止容器，**不删除存储**；再次 `make docker-up` 数据仍在。
+- 数据与 `make dev` 共用：先在本地 `make dev` 写入的作品，容器栈启动后同样可见；反之亦然。
+- **重置会不可恢复地删除全部本地账号、作品、版本与对象**：
+
+```sh
+docker compose --profile stack down -v   # 删除 yaji-postgres / yaji-rustfs 等卷
+```
+
+- 生产备份必须同时覆盖 PostgreSQL 与 RustFS 对象，并做恢复演练；当前仓库未提供备份/恢复脚本。
+
+## 9. 与本地 `make dev` 的区别
+
+| 项目 | `make dev`（宿主机） | `make docker-up`（容器栈） |
+|---|---|---|
+| 进程 | `go run ./cmd/yajid` + Vite 构建产物 | `app` 容器 + `frontend`(nginx) 容器 |
+| Web 入口 | `http://127.0.0.1:8088`（Go 托管 `web/dist`） | `http://localhost:18080`（nginx 托管静态 SPA，Go 的 `YAJI_WEB_DIST` 留空） |
+| 预览站 | `http://localhost:8089` | `http://localhost:18081` |
+| 接口代理 | 同源 Go 服务；Vite 开发时 `/api` 代理到 8088 | nginx 把 `/api /oauth /.well-known /mcp /healthz` 反代到 `app:8088` |
+| 数据库/对象 | 宿主机 `127.0.0.1:55432` / `:59000` | 容器网络 `postgres:5432` / `rustfs:9000`；**同一组数据卷** |
+| seed | 宿主机 `go run ./cmd/yaji-seed` | 容器内 `seed` 服务执行 `/app/yaji-seed`（`make docker-up` 自动一次） |
+| 秘密来源 | `.env` 直接注入 Go 进程 | `.env` 只做 compose 插值，再注入容器环境 |
+| 适用 | 日常开发、调试、`make verify` | 可复跑部署演练、验收镜像/nginx 行为 |
+
+两种模式可以同时运行（端口不冲突、数据共享），但会互相看到对方的写入；验收时建议只保留一种。
+
+## 10. 故障排查
+
+- **`frontend` 起不来 / 18080 被占用**：`127.0.0.1:18080` 已被其它进程或容器占用（`lsof -nP -iTCP:18080 -sTCP:LISTEN`）；可停止冲突服务，或同时设置 `YAJI_WEB_PORT`、`YAJI_DOCKER_PUBLIC_ORIGIN`（以及预览的 `YAJI_PREVIEW_PORT`、`YAJI_DOCKER_PREVIEW_BASE_URL`）改用其它端口。
+- **`curl http://localhost:18080/` 返回 502/504**：看 `docker compose --profile stack logs app frontend`；常见原因是 app 未健康（数据库/RustFS 未就绪）或 `app` 容器内监听地址不是 `0.0.0.0`。
+- **登录 401 / smoke 报缺少账号**：先 `make docker-seed`；确认 `YAJI_MODE=intranet`。
+- **`/covers/*.svg` 404**：`web/dist` 未包含 `public/covers`（构建失败或用了旧产物），重新 `make docker-build`。
+- **预览票据 404/空白**：确认 `YAJI_DOCKER_PREVIEW_BASE_URL` 与浏览器可达地址一致、版本仍 `published`、`YAJI_PREVIEW_ENABLED=true`，且访问的是 `localhost:18081`。
+- **MCP 401 的 `resource_metadata` 指向错误 origin**：检查 `YAJI_DOCKER_PUBLIC_ORIGIN` 与外部反向代理地址是否一致（不要用 `127.0.0.1` 打开却配置 `localhost`）。
+- **镜像拉取失败**：用第 3 节的四个 `YAJI_*_IMAGE` 参数切换到本地等价镜像；默认值仍是官方镜像，正常网络无需改动。
+- **`docker compose --profile stack config` 报 YAML/插值错误**：确认仓库根 `.env` 没有语法错误；compose 会自动读取 `.env` 做变量插值。
+
+## 11. 本次验证结论与未验证项
+
+**已验证：** 在 arm64 Docker Desktop 上用本地等价镜像完成 `docker compose --profile stack build`、`up`、seed、健康检查、nginx 代理、MCP 代理、预览票据，以及 `scripts/docker-smoke.sh` 的容器检查（PASS 15/15）和完整 30 项 `yaji-smoke`（PASS 30/30）。Web 构建 + 45 项前端测试通过；Chrome 实测 zh/en × light/dark。详细证据见 [Docker 与主题验收记录](docker-i18n-verification.md)。
+
+
+- 官方默认镜像（`golang:1.27-alpine`、`alpine:3.22`、`node:24-alpine`、`nginx:1.27-alpine`）在受限网络中未能实际拉取；本次用等价本地镜像完成构建/启动/验收，参数化入口已在 compose 中保留。
+- 仅验证当前宿主机架构（arm64）；未做 amd64 多平台构建。
+- 未在真实 HTTPS / 外部反向代理 / 生产域名下验证 Cookie Secure、OAuth issuer 与预览 origin。
+- 未做 RustFS 对象级备份恢复演练、容量与并发压测、多浏览器矩阵。
+- 生产审批通道、LDAP/OIDC、限速与账号恢复仍未实现，容器化不改变这些边界。
