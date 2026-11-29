@@ -1,0 +1,54 @@
+name: yaji
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: yaji
+      POSTGRES_PASSWORD: ${YAJI_DB_PASSWORD:-yaji-dev-only}
+      POSTGRES_DB: yaji
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - yaji-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U yaji -d yaji"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  rustfs:
+    image: rustfs/rustfs:latest
+    environment:
+      RUSTFS_ACCESS_KEY: ${YAJI_S3_ACCESS_KEY:-yajiadmin}
+      RUSTFS_SECRET_KEY: ${YAJI_S3_SECRET_KEY:-yaji-dev-secret-change-me}
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "127.0.0.1:59000:9000"
+      - "127.0.0.1:59001:9001"
+    volumes:
+      - yaji-rustfs:/data
+
+  # 本地 Git 导入验收源；不是生产实例。默认不启动，make gitea 时启用。
+  gitea:
+    image: gitea/gitea:1.24
+    profiles: ["gitea"]
+    environment:
+      GITEA__database__DB_TYPE: sqlite3
+      GITEA__server__ROOT_URL: http://127.0.0.1:13000/
+      GITEA__server__HTTP_PORT: "3000"
+      GITEA__server__DISABLE_SSH: "true"
+      GITEA__security__INSTALL_LOCK: "true"
+      GITEA__service__DISABLE_REGISTRATION: "true"
+    ports:
+      - "127.0.0.1:13000:3000"
+    volumes:
+      - yaji-gitea:/data
+
+volumes:
+  yaji-postgres:
+  yaji-rustfs:
+  yaji-gitea:

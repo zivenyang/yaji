@@ -1,0 +1,10 @@
+.env
+*.log
+/tmp/
+/backend/bin/
+/backend/yajid
+/backend/yaji-seed
+/backend/yaji-smoke
+/web/node_modules/
+/web/dist/
+.DS_Store

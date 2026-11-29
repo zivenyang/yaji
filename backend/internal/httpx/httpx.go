@@ -1,0 +1,243 @@
+// Package httpx 提供 HTTP JSON 响应、统一错误、请求上下文和游标编码。
+// 本包只含无状态工具，不访问数据库。
+package httpx
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	// MaxJSONBody 是普通 JSON 请求体上限。
+	MaxJSONBody int64 = 1 << 20
+	// MaxUploadBody 是制品上传（multipart/transfer）请求体上限，10 MiB + 包结构开销。
+	MaxUploadBody int64 = 12 << 20
+)
+
+type ctxKey string
+
+const (
+	ctxRequestID   ctxKey = "yaji.requestID"
+	ctxOperationID ctxKey = "yaji.operationID"
+)
+
+// APIError 是统一错误对象。所有面向用户的错误都使用中文 message。
+type APIError struct {
+	Code        string         `json:"code"`
+	Message     string         `json:"message"`
+	Details     map[string]any `json:"details"`
+	HTTPStatus  int            `json:"-"`
+	OperationID string         `json:"-"`
+}
+
+func (e *APIError) Error() string { return e.Code + ": " + e.Message }
+
+// Err 构造 APIError。
+func Err(status int, code, message string) *APIError {
+	return &APIError{Code: code, Message: message, Details: map[string]any{}, HTTPStatus: status}
+}
+
+// ErrDetails 构造带 details 的 APIError。
+func ErrDetails(status int, code, message string, details map[string]any) *APIError {
+	if details == nil {
+		details = map[string]any{}
+	}
+	return &APIError{Code: code, Message: message, Details: details, HTTPStatus: status}
+}
+
+func (e *APIError) WithOperation(id string) *APIError {
+	e.OperationID = id
+	return e
+}
+
+// AsAPIError 将任意 error 转为面向外部的 APIError，未知错误统一 500 且不泄露内部细节。
+func AsAPIError(err error) *APIError {
+	if err == nil {
+		return nil
+	}
+	var ae *APIError
+	if errors.As(err, &ae) {
+		if ae.HTTPStatus == 0 {
+			ae.HTTPStatus = http.StatusInternalServerError
+		}
+		if ae.Details == nil {
+			ae.Details = map[string]any{}
+		}
+		return ae
+	}
+	return Err(http.StatusInternalServerError, "internal", "服务器内部错误，请稍后重试或联系管理员")
+}
+
+// WriteJSON 写入 JSON 响应。
+func WriteJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	if v != nil {
+		enc := json.NewEncoder(w)
+		enc.SetEscapeHTML(false)
+		_ = enc.Encode(v)
+	}
+}
+
+// ErrorBody 是统一错误响应外壳。
+type ErrorBody struct {
+	Error errorPayload `json:"error"`
+}
+
+type errorPayload struct {
+	Code        string         `json:"code"`
+	Message     string         `json:"message"`
+	Details     map[string]any `json:"details"`
+	OperationID string         `json:"operationId,omitempty"`
+}
+
+// WriteError 写入统一错误。operationId 若存在会带上。
+func WriteError(w http.ResponseWriter, r *http.Request, err error) {
+	ae := AsAPIError(err)
+	opID := OperationID(r.Context())
+	if ae.OperationID != "" {
+		opID = ae.OperationID
+	}
+	if opID != "" {
+		ae.OperationID = opID
+		w.Header().Set("X-Operation-Id", opID)
+	}
+	status := ae.HTTPStatus
+	if status == 0 {
+		status = http.StatusInternalServerError
+	}
+	details := ae.Details
+	if details == nil {
+		details = map[string]any{}
+	}
+	WriteJSON(w, status, ErrorBody{Error: errorPayload{
+		Code: ae.Code, Message: ae.Message, Details: details, OperationID: opID,
+	}})
+}
+
+// DecodeJSON 限制大小并解析 JSON。body 为空返回 invalid。
+func DecodeJSON(r *http.Request, dst any) error {
+	defer r.Body.Close()
+	dec := json.NewDecoder(io.LimitReader(r.Body, MaxJSONBody+1))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		if errors.Is(err, io.EOF) {
+			return Err(http.StatusBadRequest, "invalid", "请求体不能为空")
+		}
+		return Err(http.StatusBadRequest, "invalid", "请求 JSON 格式不正确："+safeJSONErr(err))
+	}
+	var extra any
+	if err := dec.Decode(&extra); err != io.EOF {
+		return Err(http.StatusBadRequest, "invalid", "请求体只能包含一个 JSON 对象")
+	}
+	return nil
+}
+
+func safeJSONErr(err error) string {
+	s := err.Error()
+	if len(s) > 200 {
+		s = s[:200]
+	}
+	return s
+}
+
+// WithRequestID / RequestID。
+func WithRequestID(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, ctxRequestID, id)
+}
+func RequestID(ctx context.Context) string {
+	v, _ := ctx.Value(ctxRequestID).(string)
+	return v
+}
+
+// WithOperationID / OperationID。
+func WithOperationID(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, ctxOperationID, id)
+}
+func OperationID(ctx context.Context) string {
+	v, _ := ctx.Value(ctxOperationID).(string)
+	return v
+}
+
+// Cursor 是透明游标：base64url(JSON)。只用于稳定排序后的续页。
+type Cursor map[string]any
+
+func EncodeCursor(c Cursor) string {
+	if len(c) == 0 {
+		return ""
+	}
+	b, err := json.Marshal(c)
+	if err != nil {
+		return ""
+	}
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func DecodeCursor(s string) (Cursor, error) {
+	if s == "" {
+		return nil, nil
+	}
+	b, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil {
+		return nil, Err(http.StatusBadRequest, "invalid_cursor", "游标格式不正确")
+	}
+	var c Cursor
+	if err := json.Unmarshal(b, &c); err != nil {
+		return nil, Err(http.StatusBadRequest, "invalid_cursor", "游标格式不正确")
+	}
+	return c, nil
+}
+
+// QueryInt 读取整数查询参数并校验范围。
+func QueryInt(r *http.Request, name string, def, min, max int) (int, error) {
+	raw := strings.TrimSpace(r.URL.Query().Get(name))
+	if raw == "" {
+		return def, nil
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < min || n > max {
+		return 0, ErrDetails(http.StatusBadRequest, "invalid", fmt.Sprintf("参数 %s 必须是 %d–%d 的整数", name, min, max), map[string]any{"field": name})
+	}
+	return n, nil
+}
+
+// ParseTime 解析 RFC3339 时间。
+func ParseTime(s string) (time.Time, error) {
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		return time.Time{}, Err(http.StatusBadRequest, "invalid", "时间格式必须为 RFC3339")
+	}
+	return t.UTC(), nil
+}
+
+// Nonce 生成用于页面表单的一次性随机串（不用于安全令牌存储）。
+func Nonce(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+// SafePathPart 对 URL 路径段做转义，用于拼接预览/下载地址。
+func SafePathPart(parts ...string) string {
+	escaped := make([]string, 0, len(parts))
+	for _, p := range parts {
+		for _, seg := range strings.Split(p, "/") {
+			if seg == "" {
+				continue
+			}
+			escaped = append(escaped, url.PathEscape(seg))
+		}
+	}
+	return strings.Join(escaped, "/")
+}

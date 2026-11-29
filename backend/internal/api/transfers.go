@@ -1,0 +1,243 @@
+package api
+
+import (
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+
+	"yaji/internal/auth"
+	"yaji/internal/db"
+	"yaji/internal/httpx"
+	"yaji/internal/ids"
+	"yaji/internal/model"
+	"yaji/internal/storage"
+)
+
+var sha256Re = regexp.MustCompile(`^(?:sha256:)?([0-9a-fA-F]{64})$`)
+
+func normalizeSHA256(v string) (string, bool) {
+	m := sha256Re.FindStringSubmatch(strings.TrimSpace(v))
+	if m == nil {
+		return "", false
+	}
+	return "sha256:" + strings.ToLower(m[1]), true
+}
+
+type createUploadRequest struct {
+	Filename string `json:"filename"`
+	Size     int64  `json:"size"`
+	SHA256   string `json:"sha256"`
+}
+
+func (s *Server) handleCreateUpload(w http.ResponseWriter, r *http.Request) {
+	actor, err := s.requireScope(r, auth.ScopePublish)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	var req createUploadRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	req.Filename = normalizeMultipartFilename(req.Filename)
+	if req.Filename == "" || req.Filename == "." || req.Filename == "/" {
+		httpx.WriteError(w, r, s.invalid("filename 不能为空"))
+		return
+	}
+	if req.Size < 1 || req.Size > 10<<20 {
+		httpx.WriteError(w, r, s.invalid("上传大小必须为 1 字节–10 MiB"))
+		return
+	}
+	sha, ok := normalizeSHA256(req.SHA256)
+	if !ok {
+		httpx.WriteError(w, r, s.invalid("sha256 必须是 64 位十六进制或 sha256:<hex>"))
+		return
+	}
+	now := time.Now().UTC()
+	upload := model.Upload{
+		ID: ids.New("up"), OwnerID: actor.User.ID, Filename: req.Filename,
+		ExpectedSize: req.Size, ExpectedSHA256: sha, Status: "pending",
+		TokenHash: "", StorageKey: mountUploadKey(), ExpiresAt: now.Add(s.Cfg.UploadTTL), CreatedAt: now,
+	}
+	token := ids.Token(32)
+	upload.TokenHash = auth.HashToken(token)
+	upload.StorageKey = uploadStorageKey(upload.ID)
+	_, err = s.Store.Pool.Exec(r.Context(), `insert into uploads(id,owner_id,filename,expected_size,expected_sha256,status,token_hash,storage_key,expires_at,created_at)
+		values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+		upload.ID, upload.OwnerID, upload.Filename, upload.ExpectedSize, upload.ExpectedSHA256, upload.Status,
+		upload.TokenHash, upload.StorageKey, upload.ExpiresAt, upload.CreatedAt)
+	if err != nil {
+		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "创建上传任务失败"))
+		return
+	}
+	s.audit(r, "transfer.upload_create", "upload", upload.ID, "success", "", map[string]any{"filename": upload.Filename, "size": upload.ExpectedSize})
+	setOperationResult(r, map[string]any{"uploadId": upload.ID, "status": "pending"})
+	httpx.WriteJSON(w, http.StatusCreated, map[string]any{
+		"uploadId":    upload.ID,
+		"url":         strings.TrimRight(s.Cfg.PublicOrigin, "/") + "/api/transfers/uploads/" + upload.ID + "?token=" + url.QueryEscape(token),
+		"method":      "PUT",
+		"headers":     map[string]string{"Content-Type": "application/octet-stream"},
+		"expiresAt":   upload.ExpiresAt,
+		"operationId": httpx.OperationID(r.Context()),
+	})
+}
+
+func mountUploadKey() string { return "" }
+
+func (s *Server) handlePutUpload(w http.ResponseWriter, r *http.Request) {
+	uploadID := r.PathValue("uploadId")
+	upload, err := db.One[model.Upload](r.Context(), s.Store.Pool, `select * from uploads where id=$1`, uploadID)
+	if err != nil {
+		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "upload_not_found", "上传任务不存在"))
+		return
+	}
+	token := r.URL.Query().Get("token")
+	if token == "" || subtle.ConstantTimeCompare([]byte(auth.HashToken(token)), []byte(upload.TokenHash)) != 1 {
+		httpx.WriteError(w, r, httpx.Err(http.StatusForbidden, "forbidden", "上传令牌无效"))
+		return
+	}
+	if actor := s.actor(r); actor != nil && actor.User.ID != upload.OwnerID {
+		httpx.WriteError(w, r, httpx.Err(http.StatusForbidden, "forbidden", "上传任务属于其他账号"))
+		return
+	}
+	if upload.Status != "pending" {
+		httpx.WriteError(w, r, s.conflict("upload_not_pending", "上传任务已上传或已被使用"))
+		return
+	}
+	if time.Now().UTC().After(upload.ExpiresAt) {
+		httpx.WriteError(w, r, s.conflict("upload_expired", "上传任务已过期"))
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
+	data, err := io.ReadAll(r.Body)
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			httpx.WriteError(w, r, httpx.Err(http.StatusRequestEntityTooLarge, "invalid", "上传内容超过 10 MiB"))
+			return
+		}
+		httpx.WriteError(w, r, s.invalid("读取上传内容失败"))
+		return
+	}
+	if int64(len(data)) != upload.ExpectedSize {
+		httpx.WriteError(w, r, s.invalid("上传内容大小与声明不一致"))
+		return
+	}
+	sum := sha256.Sum256(data)
+	actual := "sha256:" + hex.EncodeToString(sum[:])
+	if actual != upload.ExpectedSHA256 {
+		httpx.WriteError(w, r, httpx.Err(http.StatusBadRequest, "checksum_mismatch", "上传内容摘要与声明不一致"))
+		return
+	}
+	if err := s.Blob.Put(r.Context(), upload.StorageKey, data, "application/octet-stream"); err != nil {
+		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "保存上传内容失败"))
+		return
+	}
+	tag, err := s.Store.Pool.Exec(r.Context(), `update uploads set status='uploaded', actual_sha256=$2, actual_size=$3, uploaded_at=now()
+		where id=$1 and status='pending'`, upload.ID, actual, int64(len(data)))
+	if err != nil || tag.RowsAffected() != 1 {
+		httpx.WriteError(w, r, s.conflict("upload_not_pending", "上传任务状态已变化"))
+		return
+	}
+	s.audit(r, "transfer.upload_complete", "upload", upload.ID, "success", "", map[string]any{"sha256": actual, "size": len(data)})
+	setOperationResult(r, map[string]any{"uploadId": upload.ID, "status": "uploaded", "sha256": actual})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"uploadId": upload.ID, "status": "uploaded", "sha256": actual, "size": len(data),
+		"operationId": httpx.OperationID(r.Context()),
+	})
+}
+
+func (s *Server) handleUploadStatus(w http.ResponseWriter, r *http.Request) {
+	upload, err := db.One[model.Upload](r.Context(), s.Store.Pool, `select * from uploads where id=$1`, r.PathValue("uploadId"))
+	if err != nil {
+		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "upload_not_found", "上传任务不存在"))
+		return
+	}
+	allowed := false
+	if actor := s.actor(r); actor != nil && actor.User.ID == upload.OwnerID {
+		allowed = true
+	}
+	if token := r.URL.Query().Get("token"); token != "" &&
+		subtle.ConstantTimeCompare([]byte(auth.HashToken(token)), []byte(upload.TokenHash)) == 1 {
+		allowed = true
+	}
+	if !allowed {
+		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "upload_not_found", "上传任务不存在"))
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, model.UploadStatus{
+		UploadID: upload.ID, Filename: upload.Filename, Status: upload.Status,
+		SHA256: upload.ActualSHA256, Size: upload.ActualSize, ExpiresAt: upload.ExpiresAt,
+	})
+}
+
+func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
+	token := r.PathValue("token")
+	ticket, err := db.One[model.Ticket](r.Context(), s.Store.Pool,
+		`select * from download_tickets where token_hash=$1`, auth.HashToken(token))
+	if err != nil || ticket.RevokedAt != nil || time.Now().UTC().After(ticket.ExpiresAt) {
+		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "not_found", "下载链接不存在或已过期"))
+		return
+	}
+	actor := s.actor(r)
+	if ticket.UserID != nil {
+		if actor == nil {
+			httpx.WriteError(w, r, httpx.Err(http.StatusUnauthorized, "unauthorized", "下载链接绑定登录账号，请先登录"))
+			return
+		}
+		if actor.User.ID != *ticket.UserID || actor.User.Status != "active" {
+			httpx.WriteError(w, r, httpx.Err(http.StatusForbidden, "forbidden", "下载链接不属于当前账号"))
+			return
+		}
+	}
+	work, err := s.getWork(r.Context(), ticket.WorkID)
+	if err != nil {
+		httpx.WriteError(w, r, s.notFound())
+		return
+	}
+	version, err := s.getVersionInWork(r.Context(), work.ID, ticket.VersionID)
+	if err != nil {
+		httpx.WriteError(w, r, s.notFound())
+		return
+	}
+	if version.Status != "published" {
+		httpx.WriteError(w, r, s.notFound())
+		return
+	}
+	if ticket.UserID == nil {
+		if work.Visibility != "public" {
+			httpx.WriteError(w, r, s.notFound())
+			return
+		}
+	} else if actor != nil && actor.User.ID != work.OwnerID && !canReadWork(actor, work) {
+		httpx.WriteError(w, r, s.notFound())
+		return
+	}
+	data, err := s.Blob.Get(r.Context(), storage.PackageKey(version.ID))
+	if err != nil {
+		httpx.WriteError(w, r, s.notFound())
+		return
+	}
+	name := fmt.Sprintf("%s-%s.zip", work.Title, version.Semver)
+	disp := mime.FormatMediaType("attachment", map[string]string{"filename": name})
+	if disp == "" {
+		disp = `attachment; filename="artifact.zip"`
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", disp)
+	w.Header().Set("Content-Length", fmt.Sprintf("%d", len(data)))
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
+}

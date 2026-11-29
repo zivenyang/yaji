@@ -1,0 +1,52 @@
+# 雅集 yaji
+
+雅集是面向 Agent 与人的作品库：官方远程 MCP 是 Agent 的主入口，Web 负责发现、预览、交互和查看结果。同一套 Go 业务动作同时服务 Web、MCP 和经授权的 HTTP 传输，权限、版本、审批和审计只在服务端实现。
+
+当前仓库处于**第一批真实链路**阶段：本地账号、不可变版本、RustFS 制品、反馈修复闭环、Fork、撤回、独立预览、OAuth/MCP 已接通；真实双客户端业务闭环、LDAP/OIDC、公网 Git、生产审批与恢复仍未完成。完整边界见 [落地检查表](docs/implementation-readiness.md)、[实施契约](docs/api-contract.md) 和 [第一批验收记录](docs/first-slice-verification.md)。
+
+## 快速开始
+
+前置：Go 1.27+、Node 24 + pnpm 10、Docker Compose v2。
+
+```sh
+cp .env.example .env
+make dev
+```
+
+打开 <http://127.0.0.1:8088/>。开发账号 `linjian` / `mingjing` / `admin`，密码取 `.env` 的 `YAJI_DEV_PASSWORD`（默认 `yaji-dev-only`，仅本地开发）。
+
+验证：
+
+```sh
+make verify             # 格式/静态检查/构建 + Go 单测 + Web 测试与构建
+make smoke              # 对运行中的实例走 HTTP + MCP 全链路（30 项 PASS）
+make test-integration   # 真实 PostgreSQL + RustFS 集成测试
+```
+
+更详细步骤（可选本地 Gitea、Claude Code/Codex CLI OAuth 连接检查、浏览器走查、隔离探针）见 [本地复验手册](docs/local-verification.md)。
+
+## 已接通的第一批
+
+- **真实身份**：本地注册/登录/退出、Argon2id、服务端会话、CSRF、禁用账号撤销会话与令牌；无演示身份切换。
+- **不可变版本**：PostgreSQL 迁移与触发器、同作品 semver 唯一、逐文件 SHA-256、规范化 digest、原始字节摘要、RustFS 保存原件与预览对象、重复 semver 409。
+- **Agent 入口**：OAuth 2.1 + PKCE + 动态客户端注册/预注册、Streamable HTTP MCP（31 个工具）、上传/下载票据、operationId 与 `Idempotency-Key`。
+- **业务闭环**：发现、固定版详情、反馈提交、维护者跟进、关联更晚修复版、提交者查询、举报处置、首次公开审批、单版撤回、Fork 独立私有、点赞/收藏、审计查询。
+- **独立预览**：不同 host/port、票据路径前缀、CSP sandbox、无 Cookie、每次请求复核状态，撤回/转私/禁用后立即拒绝。
+- **Web**：React 19 + TanStack Router + shadcn/ui，登录、发现、详情、Studio、Admin 接入真实 API；未接通项在界面明确标注。
+- **Git**：受限 host 的 Git 导入（本地测试含真实 Gitea 1.24 HTTP 实例、生产要求 HTTPS + 可信 CA）。
+
+## 目录
+
+```text
+backend/        Go 服务、迁移、seed、smoke、集成测试
+web/            React SPA
+docs/           产品文档、实施契约、复验手册、验收记录
+scripts/        本地启动、集成测试、Gitea 测试源
+docker-compose.yml  PostgreSQL 16 + RustFS 1.0.7（可选 Gitea 1.24）
+```
+
+## 安全提醒
+
+- `.env`、token、Cookie 与上传票据不得提交或写入日志；仓库内的密码均为本地开发占位值。
+- 预览站执行作者 HTML，但只能通过短时票据读取该版本包内资源；不要把它当作网络隔离或安全背书。
+- 本仓库不是生产交付包；生产部署需要 TLS、独立身份/审批通道、密钥管理与备份恢复演练。

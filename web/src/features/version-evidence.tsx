@@ -1,61 +1,75 @@
-import { useState, type FormEvent } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Textarea } from '@/components/ui/textarea'
-import { newId, today, useDemo } from '@/lib/demo-store'
-import { canRecordEvidence, demonstration, recordEvidence, type EvidenceRecord, type Harness, type Work, type WorkVersion } from '@/lib/domain'
+import type { VersionSummary, VersionView, WorkCard } from '@/lib/api-types'
+import { formatCheckLabel, versionStatusLabel } from '@/lib/api-mapping'
 
-export function VersionEvidence({ work, version }: { work: Work; version: WorkVersion }) {
-  const { role } = useDemo()
-  const [open, setOpen] = useState(false)
-  return <Card><CardHeader><CardTitle><h2>版本与验证</h2></CardTitle><CardDescription>下列记录为示例，格式检查、场景验证与精选互不替代。</CardDescription></CardHeader><CardContent className="grid gap-4">
-    <div className="flex flex-wrap gap-2"><Badge variant="outline">{version.formatCheck==='passed' ? '格式检查通过（示例）' : '未执行格式检查'}</Badge><Badge variant="outline">{version.evidence.length ? '有场景验证记录' : '未验证场景'}</Badge></div>
-    <p className="text-sm">{version.id} · {version.date} · {version.notes}</p>
-    {version.evidence.length ? <ul className="grid gap-3 text-sm">{version.evidence.map(entry=><li key={entry.id} className="grid gap-1 rounded-md border p-3">
-      <strong>{entry.harness}{entry.harnessVersion ? ` ${entry.harnessVersion}` : ''} · {entry.outcome==='passed' ? '通过' : '未通过'}（示例）</strong>
-      <span className="break-words">{entry.task}</span><span className="break-words text-muted-foreground">{entry.environment} · {entry.method} · {entry.recordedBy} · {entry.date}</span>
-    </li>)}</ul> : <p className="text-sm text-muted-foreground">尚无已记录的客户端场景验证，不把检查、下载或精选状态当作运行成功。</p>}
-    {canRecordEvidence(work,role) && version.state==='published' ? <Button className="justify-self-start" variant="outline" onClick={()=>setOpen(true)}>记录场景验证</Button> : null}
-    <div className="grid gap-1 text-sm"><strong>版本快照</strong>{work.versions.map(item=><p key={item.id}>{item.id} · {item.state==='withdrawn' ? '已撤回' : item.notes}</p>)}</div>
-    {open ? <EvidenceForm work={work} version={version} onClose={()=>setOpen(false)} /> : null}
-  </CardContent></Card>
+function evidenceValue(entry: Record<string, unknown>, key: string): string | null {
+  const value = entry[key]
+  return typeof value === 'string' && value ? value : typeof value === 'number' ? String(value) : null
 }
 
-function EvidenceForm({ work, version, onClose }: { work: Work; version: WorkVersion; onClose: () => void }) {
-  const { role, update } = useDemo()
-  const [harness,setHarness]=useState<Harness>('Claude Code')
-  const [outcome,setOutcome]=useState<EvidenceRecord['outcome']|''>('')
-  const [error,setError]=useState('')
-  function submit(event:FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!role) return
-    const data = new FormData(event.currentTarget)
-    const get = (name:string) => String(data.get(name) ?? '').trim()
-    const task=get('task'), environment=get('environment')
-    if (!task || !environment || !outcome) {setError('请填写实际验证的任务、运行环境，并选择验证结论。');return}
-    const evidence:EvidenceRecord={id:newId('evidence'),harness,harnessVersion:get('harness-version')||undefined,environment,method:'人工',task,outcome,date:today(),recordedBy:demonstration[role].name}
-    update(current=>recordEvidence(current,role,work.id,version.id,evidence))
-    onClose()
+function evidenceEntries(entry: Record<string, unknown>): { label: string; value: string }[] {
+  const relevant: [string, string][] = [
+    ['harness', '客户端'], ['harnessVersion', '客户端版本'], ['environment', '运行环境'],
+    ['method', '方式'], ['task', '用例与观察'], ['outcome', '结论'], ['recordedBy', '记录者'], ['date', '日期'],
+  ]
+  const rows: { label: string; value: string }[] = []
+  for (const [key, label] of relevant) {
+    const value = evidenceValue(entry, key)
+    if (value) rows.push({ label, value: key === 'outcome' ? (value === 'passed' ? '通过' : value === 'failed' ? '未通过' : value) : value })
   }
-  return <Dialog open onOpenChange={value=>{if(!value)onClose()}}><DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
-    <DialogHeader><DialogTitle>记录场景验证</DialogTitle><DialogDescription>{work.title} · {version.id}。登记一次人工验证示例；不会运行 Skill 或读取实际会话。</DialogDescription></DialogHeader>
-    <form onSubmit={submit} className="grid gap-4">
-      <FieldGroup>
-        <FieldGroup className="grid gap-3 sm:grid-cols-2">
-          <Field><FieldLabel htmlFor="evidence-harness">客户端</FieldLabel><Select value={harness} onValueChange={value=>{if(value==='Claude Code'||value==='Codex CLI')setHarness(value)}}><SelectTrigger id="evidence-harness" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem value="Claude Code">Claude Code</SelectItem><SelectItem value="Codex CLI">Codex CLI</SelectItem></SelectGroup></SelectContent></Select></Field>
-          <Field><FieldLabel htmlFor="evidence-harness-version">客户端版本（选填）</FieldLabel><Input id="evidence-harness-version" name="harness-version" maxLength={50} /></Field>
-        </FieldGroup>
-        <Field><FieldLabel htmlFor="evidence-env">运行环境</FieldLabel><Input id="evidence-env" name="environment" placeholder="例如模型名称与离线样例目录" maxLength={120} required /></Field>
-        <Field><FieldLabel htmlFor="evidence-task">用例与观察结果</FieldLabel><Textarea id="evidence-task" name="task" defaultValue={version.taskSpec?.example} maxLength={500} required /></Field>
-        <Field><FieldLabel htmlFor="evidence-outcome">验证结论</FieldLabel><Select value={outcome} onValueChange={value=>{if(value==='passed'||value==='failed')setOutcome(value)}}><SelectTrigger id="evidence-outcome"><SelectValue placeholder="请选择实际结果" /></SelectTrigger><SelectContent><SelectGroup><SelectItem value="passed">通过</SelectItem><SelectItem value="failed">未通过</SelectItem></SelectGroup></SelectContent></Select></Field>
-      </FieldGroup>
-      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-      <DialogFooter><Button type="button" variant="outline" onClick={onClose}>取消</Button><Button type="submit">保存验证记录</Button></DialogFooter>
-    </form>
-  </DialogContent></Dialog>
+  if (!rows.length) rows.push({ label: '记录', value: '服务端返回了验证记录，但没有本页可读的字段。' })
+  return rows
+}
+
+export function VersionEvidence({ work, version, versions, onSelectVersion }: {
+  work: WorkCard
+  version: VersionView
+  versions: VersionSummary[]
+  onSelectVersion: (versionId: string) => void
+}) {
+  return <Card>
+    <CardHeader>
+      <CardTitle><h2>版本与验证</h2></CardTitle>
+      <CardDescription>格式检查、场景验证、下载或精选互不替代；这里只展示服务端返回的真实版本状态。</CardDescription>
+    </CardHeader>
+    <CardContent className="grid gap-4">
+      <div className="flex flex-wrap gap-2">
+        <Badge variant="outline">{version.id} · {version.semver}</Badge>
+        <Badge variant="outline">{versionStatusLabel(version.status)}</Badge>
+        <Badge variant="outline">{formatCheckLabel(version.formatCheck)}</Badge>
+        <Badge variant="outline">{version.evidence.length ? `场景验证记录 ${version.evidence.length} 条` : '尚无场景验证记录'}</Badge>
+        {work.recommendedVersionId === version.id ? <Badge variant="secondary">当前推荐版本</Badge> : null}
+      </div>
+
+      <dl className="grid min-w-0 gap-2 text-sm">
+        <div className="min-w-0"><dt className="font-medium">版本说明</dt><dd className="text-muted-foreground wrap-anywhere">{version.notes || '未填写发版说明'}</dd></div>
+        <div className="min-w-0"><dt className="font-medium">文件清单摘要（digest）</dt><dd><code className="block rounded bg-muted p-2 text-xs wrap-anywhere">{version.digest || '服务端未返回摘要'}</code></dd></div>
+        <div className="min-w-0"><dt className="font-medium">上传原始字节摘要（packageSha256）</dt><dd><code className="block rounded bg-muted p-2 text-xs wrap-anywhere">{version.packageSha256 || '服务端未返回摘要'}</code></dd></div>
+        {version.publishedAt ? <div><dt className="font-medium">发布时间</dt><dd className="text-muted-foreground">{version.publishedAt}</dd></div> : null}
+      </dl>
+
+      {version.evidence.length ? <ul className="grid gap-3 text-sm">
+        {version.evidence.map((entry, index) => <li key={typeof entry.id === 'string' ? entry.id : index} className="grid gap-1 rounded-md border p-3">
+          {evidenceEntries(entry).map(row => <div key={row.label} className="grid gap-0.5"><strong>{row.label}</strong><span className="wrap-anywhere text-muted-foreground">{row.value}</span></div>)}
+        </li>)}
+      </ul> : <p className="text-sm text-muted-foreground">尚无已记录的客户端场景验证。不要把格式检查、下载、收藏或精选状态当作运行成功。</p>}
+
+      <div className="grid gap-2">
+        <h3 className="text-sm font-medium">版本快照</h3>
+        <ul className="grid gap-1.5">
+          {versions.map(item => <li key={item.id} className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm">
+            <span className="min-w-0 wrap-anywhere">{item.id} · {item.semver}</span>
+            <Badge variant="outline">{versionStatusLabel(item.status)}</Badge>
+            {work.recommendedVersionId === item.id ? <Badge variant="secondary">推荐</Badge> : null}
+            {item.id !== version.id
+              ? <Button type="button" size="xs" variant="ghost" className="ml-auto" onClick={() => onSelectVersion(item.id)}>查看此版</Button>
+              : <span className="ml-auto text-xs text-muted-foreground">当前查看</span>}
+          </li>)}
+        </ul>
+        <p className="text-xs text-muted-foreground">第一批契约没有登记场景验证的写接口，Web 不提供模拟登记按钮。已发布版本不可覆盖；撤回只改状态，不会把固定链接回退到其他版本。</p>
+      </div>
+    </CardContent>
+  </Card>
 }

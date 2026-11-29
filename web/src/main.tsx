@@ -7,51 +7,58 @@ import { NoResults } from '@/components/review-ui'
 import { BrowsePage, type BrowseSearch } from '@/features/community'
 import { AdminLayout } from '@/features/admin-layout'
 import { validateAdminContentSearch } from '@/lib/admin-actions'
-import { DemoProvider } from '@/lib/demo-store'
+import { AuthProvider } from '@/lib/auth'
 import { normalizeTagSearch, validateVersionSearch, workEnvironments, workKinds, type WorkEnvironment, type WorkKind } from '@/lib/domain'
 import './index.css'
 
-const rootRoute=createRootRoute({component:RootLayout,notFoundComponent:NotFound})
-const browseRoute=createRoute({getParentRoute:()=>rootRoute,path:'/',validateSearch:(search:Record<string,unknown>):BrowseSearch=>({
-  q:typeof search.q==='string'?search.q.slice(0,100):undefined,
-  kind:typeof search.kind==='string'&&Object.hasOwn(workKinds,search.kind)?search.kind as WorkKind:undefined,
-  view:search.view==='featured'||search.view==='saved'?search.view:undefined,
-  sort:search.sort==='latest'||search.sort==='popular'?search.sort:undefined,
-  env:typeof search.env==='string'&&Object.hasOwn(workEnvironments,search.env)?search.env as WorkEnvironment:undefined,
-  tags:search.view==='saved'?undefined:normalizeTagSearch(search.tags),
-}),component:BrowseRoute})
-const workRoute=createRoute({getParentRoute:()=>rootRoute,path:'/works/$workId',validateSearch:validateVersionSearch,component:lazyRouteComponent(()=>import('@/features/work-detail'),'WorkRoute')})
-const previewRoute=createRoute({getParentRoute:()=>rootRoute,path:'/preview/$workId',validateSearch:validateVersionSearch,component:lazyRouteComponent(()=>import('@/features/preview-sample'),'ImmersivePreviewRoute')})
-const studioRoute=createRoute({getParentRoute:()=>rootRoute,path:'/studio',component:lazyRouteComponent(()=>import('@/features/studio'),'StudioPage')})
-const draftRoute=createRoute({getParentRoute:()=>rootRoute,path:'/studio/drafts/$draftId',component:lazyRouteComponent(()=>import('@/features/studio'),'StudioDraftRoute')})
-const adminRoute=createRoute({getParentRoute:()=>rootRoute,path:'/admin',component:AdminLayout})
-const adminOverviewRoute=createRoute({getParentRoute:()=>adminRoute,path:'/',component:lazyRouteComponent(()=>import('@/features/admin'),'AdminOverview')})
-const adminContentRoute=createRoute({getParentRoute:()=>adminRoute,path:'content',validateSearch:validateAdminContentSearch,component:lazyRouteComponent(()=>import('@/features/admin'),'AdminContentPage')})
-const adminReportsRoute=createRoute({getParentRoute:()=>adminRoute,path:'reports',validateSearch:(search:Record<string,unknown>):{queue?:'quality'}=>({queue:search.queue==='quality'?'quality':undefined}),component:lazyRouteComponent(()=>import('@/features/admin'),'AdminReportsPage')})
-const adminMembersRoute=createRoute({getParentRoute:()=>adminRoute,path:'members',component:lazyRouteComponent(()=>import('@/features/admin'),'AdminMembersPage')})
-const adminJobsRoute=createRoute({getParentRoute:()=>adminRoute,path:'jobs',component:lazyRouteComponent(()=>import('@/features/admin'),'AdminJobsPage')})
-const adminSettingsRoute=createRoute({getParentRoute:()=>adminRoute,path:'settings',component:lazyRouteComponent(()=>import('@/features/admin'),'AdminSettingsPage')})
-const adminAuditRoute=createRoute({getParentRoute:()=>adminRoute,path:'audit',component:lazyRouteComponent(()=>import('@/features/admin'),'AdminAuditPage')})
+const rootRoute = createRootRoute({ component: RootLayout, notFoundComponent: NotFound })
+const browseRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/',
+  validateSearch: (search: Record<string, unknown>): BrowseSearch => ({
+    q: typeof search.q === 'string' ? search.q.slice(0, 100) : undefined,
+    kind: typeof search.kind === 'string' && Object.hasOwn(workKinds, search.kind) ? search.kind as WorkKind : undefined,
+    view: search.view === 'saved' ? 'saved' : undefined,
+    sort: search.sort === 'latest' || search.sort === 'popular' || search.sort === 'featured' ? search.sort : undefined,
+    env: typeof search.env === 'string' && Object.hasOwn(workEnvironments, search.env) ? search.env as WorkEnvironment : undefined,
+    tags: search.view === 'saved' ? undefined : normalizeTagSearch(search.tags),
+  }),
+  component: BrowseRoute,
+})
+const workRoute = createRoute({ getParentRoute: () => rootRoute, path: '/works/$workId', validateSearch: validateVersionSearch, component: lazyRouteComponent(() => import('@/features/work-detail'), 'WorkRoute') })
+const previewRoute = createRoute({ getParentRoute: () => rootRoute, path: '/preview/$workId', validateSearch: validateVersionSearch, component: lazyRouteComponent(() => import('@/features/preview-sample'), 'ImmersivePreviewRoute') })
+const studioRoute = createRoute({ getParentRoute: () => rootRoute, path: '/studio', validateSearch: (search: Record<string, unknown>): { create?: '1' } => ({ create: search.create === '1' ? '1' : undefined }), component: lazyRouteComponent(() => import('@/features/studio'), 'StudioPage') })
+const studioWorkRoute = createRoute({ getParentRoute: () => rootRoute, path: '/studio/works/$workId', component: lazyRouteComponent(() => import('@/features/studio'), 'StudioWorkRoute') })
+const adminRoute = createRoute({ getParentRoute: () => rootRoute, path: '/admin', component: AdminLayout })
+const adminOverviewRoute = createRoute({ getParentRoute: () => adminRoute, path: '/', component: lazyRouteComponent(() => import('@/features/admin'), 'AdminOverview') })
+const adminContentRoute = createRoute({ getParentRoute: () => adminRoute, path: 'content', validateSearch: validateAdminContentSearch, component: lazyRouteComponent(() => import('@/features/admin'), 'AdminContentPage') })
+const adminApprovalsRoute = createRoute({ getParentRoute: () => adminRoute, path: 'approvals', component: lazyRouteComponent(() => import('@/features/admin'), 'AdminApprovalsPage') })
+const adminReportsRoute = createRoute({ getParentRoute: () => adminRoute, path: 'reports', validateSearch: (search: Record<string, unknown>): { queue?: 'quality' } => ({ queue: search.queue === 'quality' ? 'quality' : undefined }), component: lazyRouteComponent(() => import('@/features/admin'), 'AdminReportsPage') })
+const adminMembersRoute = createRoute({ getParentRoute: () => adminRoute, path: 'members', component: lazyRouteComponent(() => import('@/features/admin'), 'AdminMembersPage') })
+const adminJobsRoute = createRoute({ getParentRoute: () => adminRoute, path: 'jobs', component: lazyRouteComponent(() => import('@/features/admin'), 'AdminJobsPage') })
+const adminSettingsRoute = createRoute({ getParentRoute: () => adminRoute, path: 'settings', component: lazyRouteComponent(() => import('@/features/admin'), 'AdminSettingsPage') })
+const adminAuditRoute = createRoute({ getParentRoute: () => adminRoute, path: 'audit', component: lazyRouteComponent(() => import('@/features/admin'), 'AdminAuditPage') })
 
-const routeTree=rootRoute.addChildren([browseRoute,workRoute,previewRoute,studioRoute,draftRoute,adminRoute.addChildren([adminOverviewRoute,adminContentRoute,adminReportsRoute,adminMembersRoute,adminJobsRoute,adminSettingsRoute,adminAuditRoute])])
-const router=createRouter({routeTree,scrollRestoration:true,defaultPreload:'intent'})
+const routeTree = rootRoute.addChildren([browseRoute, workRoute, previewRoute, studioRoute, studioWorkRoute, adminRoute.addChildren([adminOverviewRoute, adminContentRoute, adminApprovalsRoute, adminReportsRoute, adminMembersRoute, adminJobsRoute, adminSettingsRoute, adminAuditRoute])])
+const router = createRouter({ routeTree, scrollRestoration: true, defaultPreload: 'intent' })
 
 declare module '@tanstack/react-router' { interface Register { router: typeof router } }
 
 function RootLayout() {
-  const immersive=useMatch({from:'/preview/$workId',shouldThrow:false,select:()=>true})
-  return immersive?<Outlet />:<AppShell />
+  const immersive = useMatch({ from: '/preview/$workId', shouldThrow: false, select: () => true })
+  return immersive ? <Outlet /> : <AppShell />
 }
 
 function BrowseRoute() {
-  const search=browseRoute.useSearch()
-  const navigate=browseRoute.useNavigate()
-  return <BrowsePage search={search} onSearch={value=>{void navigate({search:value,replace:true,resetScroll:false})}} />
+  const search = browseRoute.useSearch()
+  const navigate = browseRoute.useNavigate()
+  return <BrowsePage search={search} onSearch={value => { void navigate({ search: value, replace: true, resetScroll: false }) }} />
 }
+
 function NotFound() {
   return <div className="grid gap-3"><NoResults title="找不到页面" detail="请检查地址，或返回社区。" /><Button className="justify-self-start" asChild variant="outline"><Link to="/">返回社区</Link></Button></div>
 }
 
-const container=document.getElementById('root')
+const container = document.getElementById('root')
 if (!container) throw new Error('Missing app root')
-createRoot(container).render(<StrictMode><DemoProvider><RouterProvider router={router} /></DemoProvider></StrictMode>)
+createRoot(container).render(<StrictMode><AuthProvider><RouterProvider router={router} /></AuthProvider></StrictMode>)
