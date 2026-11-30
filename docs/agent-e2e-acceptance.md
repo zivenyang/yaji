@@ -127,7 +127,7 @@ Claude Code 通过 `yaji_list_my_feedback` / `yaji_get_feedback` 查到 `status=
 bash scripts/agent-e2e-prepare.sh
 ```
 
-记录输出的 `专用验收目录` 为 `ROOT`。本轮保留的目录是 `/tmp/yaji-agent-e2e.l3ftIse4`（仅专用数据容器在运行；本次实测分别启动 `claude/` 实例 18421 与 `codex/` 实例 18431；两套数据互不复用）；如果临时目录已被系统回收，重新执行准备脚本。**不要**把 `infra.env`、`instance.env` 或原始客户端记录交给 Agent；这些是操作员文件。两个容器不共用现有项目/卷。每次重跑核心链路建议新建一套，不对已经跑过的业务数据做清空或覆盖。
+记录输出的 `专用验收目录` 为 `ROOT`。本轮实际使用过 `/tmp/yaji-agent-e2e.l3ftIse4`（分别启动 `claude/` 实例 18421 与 `codex/` 实例 18431；两套数据互不复用），验收后已清理临时容器、客户端 OAuth 配置和目录；复跑时重新执行准备脚本会生成新目录。**不要**把 `infra.env`、`instance.env` 或原始客户端记录交给 Agent；这些是操作员文件。两个容器不共用现有项目/卷。每次重跑核心链路建议新建一套，不对已经跑过的业务数据做清空或覆盖。
 
 ```sh
 # 人工操作员终端，从非 Agent 工作目录启动。切换到 Codex 时 CLIENT=codex。
