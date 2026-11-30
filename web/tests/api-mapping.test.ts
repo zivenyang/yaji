@@ -3,7 +3,7 @@ import test from 'node:test'
 import {
   canAccessAdmin, canEditWorkTags, canForkVersion, canPublishVersion, canWithdrawVersion,
   describeVersionTime, mapAdminOverview, mapApproval, mapAudit, mapBookmarkView, mapFeedback, mapJob, mapSession, mapUploadedVersion,
-  mapVersionSummary, mapVersionView, mapWorkCard, mapWorkView, parseApprovalOutcome, parseErrorBody,
+  mapFollowingUser, mapFollowResult, mapUserProfile, mapVersionSummary, mapVersionView, mapWorkCard, mapWorkView, parseApprovalOutcome, parseErrorBody,
   selectFixedVersion, toPage, versionStatusLabel,
 } from '../src/lib/api-mapping.ts'
 
@@ -58,6 +58,7 @@ test('work cards map server-provided capabilities instead of inferring UI permis
   assert.equal(mapped.owner.displayName, '明镜')
   assert.equal(mapped.visibility, 'public')
   assert.equal(mapped.allowFork, true)
+  assert.equal(mapped.archived, false)
   assert.equal(mapped.liked, true)
   assert.equal(mapped.recommendedVersionId, 'ver_2')
   assert.deepEqual(mapped.capabilities, { canFork: false, canEdit: false, canPublish: false })
@@ -207,4 +208,33 @@ test('approval mapping and unified error parsing keep operation ids', () => {
   const fallback = parseErrorBody('<html>proxy error</html>', 403)
   assert.equal(fallback.code, 'forbidden')
   assert.match(fallback.message, /权限/)
+})
+
+
+test('user profile and follow results preserve social counts and relationship', () => {
+  const profile = mapUserProfile({
+    ...user, followers: 3, following: 1, publicWorks: 6, followedByMe: true, isSelf: false,
+  })
+  assert.equal(profile.displayName, '明镜')
+  assert.equal(profile.followers, 3)
+  assert.equal(profile.following, 1)
+  assert.equal(profile.publicWorks, 6)
+  assert.equal(profile.followedByMe, true)
+  assert.equal(profile.isSelf, false)
+  assert.deepEqual(mapFollowResult({ followed: false, followers: 2 }), { followed: false, followers: 2 })
+})
+
+
+test('following user mapping keeps username, display name and follow time', () => {
+  const person = mapFollowingUser({ id: 'usr_author', username: 'linjian', displayName: '林见', role: 'admin', followedAt: '2026-11-30T08:00:00Z' })
+  assert.equal(person.username, 'linjian')
+  assert.equal(person.displayName, '林见')
+  assert.equal(person.role, 'admin')
+  assert.equal(person.followedAt, '2026-11-30T08:00:00Z')
+})
+
+
+test('archived work cards preserve the server archive flag', () => {
+  const mapped = mapWorkCard({ ...work, archived: true })
+  assert.equal(mapped.archived, true)
 })

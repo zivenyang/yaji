@@ -63,6 +63,9 @@ func canReadWork(actor *auth.Actor, w *model.Work) bool {
 	if w == nil {
 		return false
 	}
+	if w.ArchivedAt != nil {
+		return actor != nil && actor.User.ID == w.OwnerID
+	}
 	if w.Visibility == "public" {
 		return true
 	}
@@ -77,6 +80,9 @@ func canReadVersion(actor *auth.Actor, w *model.Work, v *model.Version) bool {
 	}
 	if actor != nil && actor.User.ID == w.OwnerID {
 		return true
+	}
+	if w.ArchivedAt != nil {
+		return false
 	}
 	return w.Visibility == "public" && v.Status == "published"
 }
@@ -212,7 +218,7 @@ func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []mode
 			Owner:      model.UserRef{ID: w.OwnerID, DisplayName: owners[w.OwnerID]},
 			Visibility: w.Visibility, AllowFork: w.AllowFork, Featured: w.Featured,
 			Tags: w.Tags, Cover: w.Cover, Environment: w.Environment, Network: w.Network,
-			PublishedAt: w.PublishedAt, Likes: likes[w.ID], Liked: liked[w.ID], Bookmarked: bookmarked[w.ID],
+			PublishedAt: w.PublishedAt, Archived: w.ArchivedAt != nil, Likes: likes[w.ID], Liked: liked[w.ID], Bookmarked: bookmarked[w.ID],
 		}
 		if card.Tags == nil {
 			card.Tags = []string{}

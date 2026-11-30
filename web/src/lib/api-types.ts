@@ -13,6 +13,22 @@ export type User = {
   createdAt: string | null
 }
 
+export type FollowingUser = {
+  id: string
+  username: string
+  displayName: string
+  role: UserRole
+  followedAt: string | null
+}
+
+export type UserProfile = User & {
+  followers: number
+  following: number
+  publicWorks: number
+  followedByMe: boolean
+  isSelf: boolean
+}
+
 export type InstanceInfo = {
   id: string
   mode: 'intranet' | 'public' | string
@@ -83,6 +99,7 @@ export type WorkCard = {
   likes: number
   liked: boolean
   bookmarked: boolean
+  archived: boolean
   previewAvailable: boolean
   forkedFrom: ForkedFrom | null
   capabilities: WorkCapabilities
@@ -180,7 +197,7 @@ export type WorksQuery = {
   sort?: 'latest' | 'popular' | 'featured'
   cursor?: string
   limit?: number
-  view?: 'public' | 'saved'
+  view?: 'public' | 'saved' | 'following'
 }
 
 export type CreateWorkInput = {
@@ -211,6 +228,7 @@ export type CreateVersionInput = {
 export type PreviewTicket = { url: string; expiresAt: string | null }
 export type DownloadTicket = { url: string; sha256: string; size: number; expiresAt: string | null }
 export type LikeResult = { liked: boolean; count: number }
+export type FollowResult = { followed: boolean; followers: number }
 
 export type Feedback = {
   id: string

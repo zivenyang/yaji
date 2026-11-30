@@ -103,6 +103,9 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/works", s.handleCreateWork)
 	m.HandleFunc("GET /api/works/{workId}", s.handleGetWork)
 	m.HandleFunc("PATCH /api/works/{workId}", s.handlePatchWork)
+	m.HandleFunc("POST /api/works/{workId}/archive", s.handleArchiveWork)
+	m.HandleFunc("POST /api/works/{workId}/unarchive", s.handleUnarchiveWork)
+	m.HandleFunc("DELETE /api/works/{workId}", s.handleDeleteWork)
 	m.HandleFunc("GET /api/works/{workId}/versions", s.handleListVersions)
 	m.HandleFunc("POST /api/works/{workId}/versions", s.handleCreateVersion)
 	m.HandleFunc("POST /api/works/{workId}/versions/{versionId}/publish", s.handlePublishVersion)
@@ -119,6 +122,13 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/works/{workId}/git-import", s.handleGitImport)
 	m.HandleFunc("GET /api/me/works", s.handleMyWorks)
 	m.HandleFunc("GET /api/me/bookmarks", s.handleMyBookmarks)
+	m.HandleFunc("GET /api/me/following", s.handleMyFollowing)
+
+	// 用户空间与关注
+	m.HandleFunc("GET /api/users/{userId}", s.handleGetUser)
+	m.HandleFunc("GET /api/users/{userId}/works", s.handleListUserWorks)
+	m.HandleFunc("POST /api/users/{userId}/follow", s.handleFollowUser)
+	m.HandleFunc("DELETE /api/users/{userId}/follow", s.handleFollowUser)
 
 	// 传输
 	m.HandleFunc("POST /api/transfers/uploads", s.handleCreateUpload)

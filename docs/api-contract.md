@@ -63,7 +63,7 @@
 {"id":"wk_...","title":"周报速写","kind":"skill","summary":"...","owner":{"id":"usr_...","displayName":"林见"},
  "visibility":"public","allowFork":true,"featured":true,"recommendedVersionId":"ver_...",
  "visibleVersionId":"ver_...","tags":["工作效率"],"cover":"notes","environment":"client","network":"本地工作区",
- "publishedAt":"...","likes":128,"liked":false,"bookmarked":false,"previewAvailable":false,
+ "publishedAt":"...","likes":128,"liked":false,"bookmarked":false,"archived":false,"previewAvailable":false,
  "forkedFrom":{"workId":"wk_...","versionId":"ver_...","title":"周报速写","author":"林见"},
  "capabilities":{"canFork":true,"canEdit":false,"canPublish":false}}
 ```
@@ -92,7 +92,7 @@
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
-| GET | `/api/works` | 公开 | 查询 `q,kind,tags(逗号),environment,sort=latest|popular|featured,cursor,limit(1..50),view=public|saved`。只返回可读且推荐版本有效公开的作品；`view=saved` 需登录，按收藏版本是否仍可读。游标不透明，默认 24。 |
+| GET | `/api/works` | 公开 | 查询 `q,kind,tags(逗号),environment,sort=latest|popular|featured,cursor,limit(1..50),view=public|saved|following`。只返回可读且推荐版本有效公开的作品；`view=saved` 需登录，按收藏版本是否仍可读；`view=following` 需登录，只返回当前用户已关注作者的公开作品并按最新排序。游标不透明，默认 24。 |
 | GET | `/api/works/{workId}?version={semver或id}` | 按可见性 | 固定版本语义：显式 `version` 不存在/格式错时 `404 version_not_found`，**绝不回退**到推荐版。未传时用推荐版；推荐为空则返回作品与空 `visibleVersionId`，不猜。 |
 | POST | `/api/works` | 登录 | 创建私有作品：`{title,kind,summary,tags,allowFork}`；返回 WorkCard。默认私有、禁止 Fork、无推荐版。 |
 | PATCH | `/api/works/{workId}` | 所有者 | 可改 `summary,tags,allowFork,recommendedVersionId`。`visibility` 单独：`PATCH {visibility:"public"}` 首次公开 → `202 approval_required` + `approvalId`；已获批准后才改。转私立即生效。允许 Fork 只在公开时允许设置。 |
@@ -100,6 +100,9 @@
 | POST | `/api/works/{workId}/versions` | 所有者/发布委托 | multipart：`semver,notes,artifact`（或 `uploadId`）、`previewEntry?`、`dependencies?`(JSON)、`requirements?`(JSON)、`taskSpec?`(JSON)。同步校验；成功返回 `ready` 版本。格式失败返回 `400 invalid_artifact` 与具体位置。 |
 | POST | `/api/works/{workId}/versions/{versionId}/publish` | 所有者/发布委托 | 将 `ready` 版本发布，设置推荐指针（若为空）；同版本重复发布返回原结果。作品私有也可发布（仅自己可见）。 |
 | POST | `/api/works/{workId}/versions/{versionId}/withdraw` | 所有者/管理委托 | `{reason}` 必填 2–400。只会撤回指定版；若为推荐版则推荐置空，不回退；已撤回重复调用返回原状态，不写成功审计。 |
+| POST | `/api/works/{workId}/archive` | 所有者 | 软归档作品：从发现、用户空间、关注流隐藏，撤销预览/下载票据并取消待审批公开申请；版本、点赞、收藏和审计保留。 |
+| POST | `/api/works/{workId}/unarchive` | 所有者 | 恢复归档作品；恢复后的可见性沿用原值，不恢复已取消的审批。 |
+| DELETE | `/api/works/{workId}` | 所有者 | 永久删除作品：数据库级联清理版本、收藏、点赞、反馈、票据和审批；对象存储文件尽力清理，无法恢复。 |
 | POST | `/api/works/{workId}/versions/{versionId}/fork` | 登录 | 仅公开 + `allowFork` + 已发布未撤回。创建独立私有作品（只复制该版文件/说明/封面/依赖/许可/来源声明，不复制历史/点赞收藏/验证/权限），返回新 WorkCard。 |
 | POST | `/api/works/{workId}/likes` | 登录 | 切换点赞；唯一关系去重，返回 `{liked,count}`。 |
 | PUT | `/api/works/{workId}/bookmark` | 登录 | `{versionId}` 收藏固定版（可已撤回，保留提示）；`DELETE` 取消。 |
@@ -110,6 +113,23 @@
 | POST | `/api/works/{workId}/versions/{versionId}/evidence` | 所有者/发布委托 | 记录真实执行结果：`{harness,harnessVersion?,environment?,task,outcome:"passed"|"failed",method?}`；仅已发布版本；`VersionView.evidence` 可读。 |
 | GET | `/api/me/works` | 登录 | 自己维护的作品（含私有）。 |
 | GET | `/api/me/bookmarks` | 登录 | 收藏版及当前可读状态。 |
+| GET | `/api/me/following` | 登录 | 当前用户正在关注的活跃用户，按关注时间倒序；返回 `{items:[{id,username,displayName,role,followedAt}]}`，最多 200 人，用于关注页横向头像列表。 |
+| GET | `/api/users/{userId}` | 公开 | 用户空间公开资料：身份、加入时间、followers、following、publicWorks、followedByMe、isSelf。停用用户按 404 处理。 |
+| GET | `/api/users/{userId}/works?cursor=&limit=` | 公开 | 作者全部公开、推荐版本有效的作品；按发布时间倒序，offset cursor 分页。 |
+| POST | `/api/users/{userId}/follow` | 登录 | 关注用户；幂等，返回 `{followed:true,followers}`；不能关注自己，停用用户 404。 |
+| DELETE | `/api/users/{userId}/follow` | 登录 | 取消关注；幂等，返回 `{followed:false,followers}`。 |
+
+
+用户空间资料响应：
+
+```json
+{
+  "id":"usr_...","username":"linjian","displayName":"林见","role":"member","status":"active",
+  "createdAt":"...","followers":3,"following":1,"publicWorks":6,"followedByMe":true,"isSelf":false
+}
+```
+
+关注/取关只改变关注关系和 followers 计数；作品卡仍由同一 WorkCard 构造器返回，私密作品、草稿和撤回推荐版不会进入用户空间或关注流。
 
 文件清单里的 `text` 只对详情页填充，列表和发现流不返回正文。目录中的 HTML/代码只读显示，不执行。
 

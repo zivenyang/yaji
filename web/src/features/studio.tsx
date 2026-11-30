@@ -1,14 +1,16 @@
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { ExternalLink, GitBranch, Plus, RefreshCw, Upload } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Check, Ellipsis, ExternalLink, Plus, RefreshCw, Upload } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { ActionStatus, ErrorBlock, ErrorDetails, FormError, LoadingBlock } from '@/components/async-state'
 import { LoginRequired } from '@/features/auth-dialog'
-import { NoResults, Note, PageHeading } from '@/components/review-ui'
+import { NoResults, PageHeading } from '@/components/review-ui'
+import { WorkCover } from '@/components/work-cover'
 import { WorkTagBadges, WorkTagInput } from '@/components/work-tags'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -25,6 +27,7 @@ import {
   feedbackStatusText, validateWorkTagsText, versionStatusText, workKindLabel,
 } from '@/lib/labels'
 import { useAction, useApiQuery } from '@/lib/use-api'
+import { cn } from '@/lib/utils'
 
 const studioRoute = getRouteApi('/studio')
 const studioWorkRoute = getRouteApi('/studio/works/$workId')
@@ -46,6 +49,7 @@ function StudioContent({ user }: { user: User }) {
   const search = studioRoute.useSearch()
   const navigate = studioRoute.useNavigate()
   const [createOpen, setCreateOpen] = useState(search.create === '1')
+  const [showArchived, setShowArchived] = useState(false)
   useEffect(() => { if (search.create === '1') setCreateOpen(true) }, [search.create])
   const worksQuery = useApiQuery(['me-works', user.id], () => api.meWorks())
   const approvalsQuery = useApiQuery(['my-approvals', user.id], () => api.approvals('pending'))
@@ -58,42 +62,75 @@ function StudioContent({ user }: { user: User }) {
     if (search.create === '1') void navigate({ search: {}, replace: true })
   }
 
-  return <div className="grid gap-6">
-    <PageHeading category={t('studio.category')} title={t('studio.title')} description={t('studio.description')} action={<Button type="button" onClick={() => setCreateOpen(true)}><Plus data-icon="inline-start" aria-hidden="true" />{t('studio.newWork')}</Button>} />
+  const works = worksQuery.data?.items ?? []
+  const activeWorks = works.filter(work => !work.archived)
+  const archivedWorks = works.filter(work => work.archived)
+  const displayedWorks = showArchived ? archivedWorks : activeWorks
+  const qualityCount = qualityQuery.data?.items.length ?? 0
+  const submittedCount = submittedQuery.data?.items.length ?? 0
+  const publicCount = activeWorks.filter(work => work.visibility === 'public').length
+  const todoCount = ownApprovals.length + qualityCount
+  useEffect(() => { if (showArchived && archivedWorks.length === 0) setShowArchived(false) }, [showArchived, archivedWorks.length])
+
+  return <div className="grid gap-5">
+    <header className="flex flex-wrap items-end justify-between gap-3">
+      <h1 className="text-2xl font-semibold tracking-tight">{t('studio.title')}</h1>
+      <Button type="button" onClick={() => setCreateOpen(true)}><Plus data-icon="inline-start" aria-hidden="true" />{t('studio.newWork')}</Button>
+    </header>
+
+    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <StudioStat label={t('studio.stats.works')} value={works.length} />
+      <StudioStat label={t('studio.stats.public')} value={publicCount} />
+      <StudioStat label={t('studio.stats.private')} value={activeWorks.length - publicCount} />
+      <StudioStat label={t('studio.stats.todo')} value={todoCount} />
+    </dl>
+
     {ownApprovals.length ? <Card>
-      <CardHeader><CardTitle>{t('studio.approvals.title')}</CardTitle><CardDescription>{t('studio.approvals.description')}<Button type="button" size="xs" variant="outline" className="ml-2" onClick={() => { approvalsQuery.reload(); worksQuery.reload() }}>{t('studio.approvals.refresh')}</Button></CardDescription></CardHeader>
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+        <CardTitle className="text-base">{t('studio.approvals.title')} <Badge variant="secondary">{ownApprovals.length}</Badge></CardTitle>
+        <Button type="button" size="xs" variant="outline" onClick={() => { approvalsQuery.reload(); worksQuery.reload() }}><RefreshCw data-icon="inline-start" aria-hidden="true" />{t('studio.approvals.refresh')}</Button>
+      </CardHeader>
       <CardContent className="grid gap-2">
         {ownApprovals.map(approval => {
-          const work = worksQuery.data?.items.find(item => item.id === approval.targetId)
-          return <div key={approval.id} className="grid gap-1 rounded-md border p-3 text-sm">
-            <div className="flex flex-wrap items-center gap-2"><span className="font-medium">{approvalActionText(t, approval.action)}</span><Badge variant="outline">{approvalStatusText(t, approval.status)}</Badge>{work ? <span className="text-muted-foreground">{work.title}</span> : null}</div>
-            <p className="text-xs text-muted-foreground wrap-anywhere">{t('studio.approvals.meta', { id: approval.id, createdAt: displayDateTime(t, language, approval.createdAt), expiresAt: displayDateTime(t, language, approval.expiresAt) })}</p>
+          const work = works.find(item => item.id === approval.targetId)
+          return <div key={approval.id} className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm">
+            <span className="font-medium">{approvalActionText(t, approval.action)}</span>
+            <Badge variant="outline">{approvalStatusText(t, approval.status)}</Badge>
+            {work ? <span className="min-w-0 truncate text-muted-foreground">{work.title}</span> : null}
+            <span className="ml-auto text-xs text-muted-foreground">{displayDateTime(t, language, approval.createdAt)}</span>
           </div>
         })}
       </CardContent>
     </Card> : null}
+
     <Tabs defaultValue="works">
       <TabsList aria-label={t('studio.tabsLabel')} className="h-auto max-w-full flex-wrap justify-start">
-        <TabsTrigger value="works">{t('studio.tab.works')}</TabsTrigger>
-        <TabsTrigger value="quality">{t('studio.tab.quality')}</TabsTrigger>
-        <TabsTrigger value="submitted">{t('studio.tab.submitted')}</TabsTrigger>
+        <TabsTrigger value="works" className="gap-1.5">{t('studio.tab.works')}<span className="text-xs text-muted-foreground tabular-nums">{works.length}</span></TabsTrigger>
+        <TabsTrigger value="quality" className="gap-1.5">{t('studio.tab.quality')}<span className="text-xs text-muted-foreground tabular-nums">{qualityCount}</span></TabsTrigger>
+        <TabsTrigger value="submitted" className="gap-1.5">{t('studio.tab.submitted')}<span className="text-xs text-muted-foreground tabular-nums">{submittedCount}</span></TabsTrigger>
       </TabsList>
       <TabsContent value="works" className="grid gap-3">
+        {archivedWorks.length ? <div role="group" aria-label={t('studio.tab.works')} className="inline-flex justify-self-start rounded-lg border bg-muted/40 p-0.5">
+          <Button type="button" size="xs" variant={!showArchived ? 'secondary' : 'ghost'} onClick={() => setShowArchived(false)}>{t('studio.works.active')} <span className="tabular-nums">{activeWorks.length}</span></Button>
+          <Button type="button" size="xs" variant={showArchived ? 'secondary' : 'ghost'} onClick={() => setShowArchived(true)}>{t('studio.works.archived')} <span className="tabular-nums">{archivedWorks.length}</span></Button>
+        </div> : null}
         {worksQuery.loading ? <LoadingBlock label={t('studio.works.loading')} />
           : worksQuery.error ? <ErrorBlock error={worksQuery.error} title={t('studio.works.failed')} onRetry={worksQuery.reload} />
-            : worksQuery.data?.items.length ? worksQuery.data.items.map(work => <MyWorkCard key={work.id} work={work} onChanged={worksQuery.reload} onApprovalChanged={approvalsQuery.reload} />)
-              : <NoResults title={t('studio.works.emptyTitle')} detail={t('studio.works.emptyDetail')} />}
+            : displayedWorks.length ? <ul className="grid grid-cols-1 items-stretch gap-3 min-[20rem]:grid-cols-2 lg:gap-4 xl:grid-cols-3">
+              {displayedWorks.map(work => <li key={work.id} className="min-w-0"><StudioWorkCard work={work} /></li>)}
+            </ul>
+              : <NoResults title={showArchived ? t('studio.works.emptyArchivedTitle') : archivedWorks.length ? t('studio.works.emptyActiveTitle') : t('studio.works.emptyTitle')} detail={showArchived ? t('studio.works.emptyArchivedDetail') : archivedWorks.length ? t('studio.works.emptyActiveDetail') : t('studio.works.emptyDetail')} />}
       </TabsContent>
       <TabsContent value="quality" className="grid gap-3">
         {qualityQuery.loading ? <LoadingBlock label={t('studio.quality.loading')} />
           : qualityQuery.error ? <ErrorBlock error={qualityQuery.error} title={t('studio.quality.failed')} onRetry={qualityQuery.reload} />
-            : qualityQuery.data?.items.length ? qualityQuery.data.items.map(item => <QualityTodoCard key={item.id} item={item} onChanged={qualityQuery.reload} />)
+            : qualityCount ? qualityQuery.data!.items.map(item => <QualityTodoCard key={item.id} item={item} onChanged={qualityQuery.reload} />)
               : <NoResults title={t('studio.quality.emptyTitle')} detail={t('studio.quality.emptyDetail')} />}
       </TabsContent>
       <TabsContent value="submitted" className="grid gap-3">
         {submittedQuery.loading ? <LoadingBlock label={t('studio.submitted.loading')} />
           : submittedQuery.error ? <ErrorBlock error={submittedQuery.error} title={t('studio.submitted.failed')} onRetry={submittedQuery.reload} />
-            : submittedQuery.data?.items.length ? submittedQuery.data.items.map(item => <SubmissionCard key={item.id} item={item} />)
+            : submittedCount ? submittedQuery.data!.items.map(item => <SubmissionCard key={item.id} item={item} />)
               : <NoResults title={t('studio.submitted.emptyTitle')} detail={t('studio.submitted.emptyDetail')} />}
       </TabsContent>
     </Tabs>
@@ -101,41 +138,31 @@ function StudioContent({ user }: { user: User }) {
   </div>
 }
 
-function MyWorkCard({ work, onChanged, onApprovalChanged }: { work: WorkCard; onChanged: () => void; onApprovalChanged: () => void }) {
-  const { t } = useI18n()
-  const visibility = work.visibility === 'public' ? t('visibility.public') : t('visibility.private')
-  return <Card className="min-w-0">
-    <CardHeader>
-      <CardTitle><Link to="/works/$workId" params={{ workId: work.id }} className="hover:underline">{work.title}</Link></CardTitle>
-      <CardDescription>{t('studio.work.meta', { kind: workKindLabel(t, work.kind), visibility, version: work.recommendedVersionId ?? t('studio.work.recommendedNone') })}{work.featured ? ` · ${t('common.featured')}` : ''}</CardDescription>
-    </CardHeader>
-    <CardContent className="grid gap-2">
-      {work.tags.length ? <WorkTagBadges tags={work.tags} /> : null}
-      <MyWorkVersions work={work} />
-      <VisibilityActions work={work} onChanged={onChanged} onApprovalChanged={onApprovalChanged} />
-    </CardContent>
-    <CardFooter className="flex flex-wrap gap-2">
-      <Button asChild size="sm"><Link to="/studio/works/$workId" params={{ workId: work.id }}><Upload data-icon="inline-start" aria-hidden="true" />{t('studio.uploadAndRelease')}</Link></Button>
-      <Button asChild size="sm" variant="outline"><Link to="/works/$workId" params={{ workId: work.id }}><ExternalLink data-icon="inline-start" aria-hidden="true" />{t('studio.viewWork')}</Link></Button>
-    </CardFooter>
-  </Card>
+function StudioStat({ label, value }: { label: string; value: number }) {
+  return <div className="rounded-lg border bg-card px-3 py-2">
+    <dt className="text-xs text-muted-foreground">{label}</dt>
+    <dd className="mt-0.5 text-lg font-semibold tabular-nums">{value}</dd>
+  </div>
 }
 
-function MyWorkVersions({ work }: { work: WorkCard }) {
-  const { t, language } = useI18n()
-  const query = useApiQuery(['my-work-versions', work.id], () => api.listWorkVersions(work.id))
-  if (query.loading) return <p className="text-xs text-muted-foreground">{t('studio.versions.loading')}</p>
-  if (query.error) return <p className="text-xs text-muted-foreground">{t('studio.versions.failed', { message: localizeApiErrorMessage(query.error, language) })}</p>
-  const versions = query.data?.items ?? []
-  if (!versions.length) return <p className="text-xs text-muted-foreground">{t('studio.versions.empty')}</p>
-  return <div className="grid gap-1 text-xs text-muted-foreground">
-    {versions.slice(0, 4).map(version => <div key={version.id} className="flex flex-wrap items-center gap-2">
-      <span className="wrap-anywhere">{version.semver} · {version.notes || t('studio.versions.notesEmpty')}</span>
-      <Badge variant="outline">{versionStatusText(t, version.status)}</Badge>
-      {work.recommendedVersionId === version.id ? <Badge variant="secondary">{t('common.recommended')}</Badge> : null}
-    </div>)}
-    {versions.length > 4 ? <p>{t('studio.versions.more', { count: versions.length - 4 })}</p> : null}
-  </div>
+function StudioWorkCard({ work }: { work: WorkCard }) {
+  const { t } = useI18n()
+  const visibility = work.visibility === 'public' ? t('visibility.public') : t('visibility.private')
+  return <Link to="/studio/works/$workId" params={{ workId: work.id }} className="group block h-full min-w-0 overflow-hidden rounded-xl border bg-card transition-colors hover:border-foreground/25 focus-visible:outline-2 focus-visible:outline-ring">
+    <div className="relative">
+      <WorkCover kind={work.kind} cover={work.cover} />
+      <Badge variant={work.visibility === 'public' ? 'secondary' : 'outline'} className="absolute top-2 left-2 bg-background/90 shadow-sm">{visibility}</Badge>
+      {work.archived ? <Badge variant="outline" className="absolute top-2 right-2 bg-background/90 shadow-sm">{t('studio.archived')}</Badge> : null}
+    </div>
+    <div className="flex min-w-0 flex-col gap-2 p-3">
+      <h2 className="line-clamp-2 text-[15px] leading-5 font-semibold tracking-tight wrap-break-word">{work.title}</h2>
+      <p className="text-xs text-muted-foreground">{workKindLabel(t, work.kind)} · {work.recommendedVersionId ? t('studio.work.published') : t('studio.work.noVersion')}</p>
+      {work.tags.length ? <WorkTagBadges tags={work.tags} limit={2} variant="secondary" compact /> : null}
+      <div className="mt-auto flex items-center justify-between gap-2 pt-1 text-xs text-muted-foreground">
+        <span>{t('studio.work.maintain')}</span><ArrowUpRight className="size-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden="true" />
+      </div>
+    </div>
+  </Link>
 }
 
 function VisibilityActions({ work, onChanged, onApprovalChanged }: { work: WorkCard; onChanged: () => void; onApprovalChanged: () => void }) {
@@ -182,7 +209,6 @@ function VisibilityActions({ work, onChanged, onApprovalChanged }: { work: WorkC
     </div>
     {approval ? <div className="grid gap-2 rounded-md border p-3">
       <p className="text-sm">{t('studio.visibility.approvalTitle')}<Badge variant="outline">{approvalStatusText(t, approval.status)}</Badge>{approval.id ? <span className="ml-2 text-xs text-muted-foreground wrap-anywhere">approvalId: {approval.id}</span> : null}</p>
-      <p className="text-xs text-muted-foreground">{t('studio.visibility.pendingNote')}</p>
       {approval.id ? <Button type="button" size="xs" variant="outline" className="justify-self-start" disabled={checking} onClick={() => void checkApproval()}><RefreshCw data-icon="inline-start" aria-hidden="true" />{checking ? t('studio.visibility.checking') : t('studio.visibility.check')}</Button> : null}
     </div> : null}
     <ActionStatus message={action.message} error={action.error} />
@@ -254,6 +280,7 @@ export function StudioWorkRoute() {
 
 function WorkStudioContent({ workId, user }: { workId: string; user: User }) {
   const { t, language } = useI18n()
+  const navigate = studioWorkRoute.useNavigate()
   const workQuery = useApiQuery(['studio-work', workId, user.id], () => api.getWork(workId))
   const versionsQuery = useApiQuery(['studio-versions', workId], () => api.listWorkVersions(workId))
   const approvalsQuery = useApiQuery(['studio-approvals', workId, user.id], () => api.approvals('pending'))
@@ -266,7 +293,11 @@ function WorkStudioContent({ workId, user }: { workId: string; user: User }) {
   const uploadAction = useAction()
   const [withdrawTarget, setWithdrawTarget] = useState<VersionSummary | null>(null)
   const [withdrawReason, setWithdrawReason] = useState('')
+  const [archiveConfirm, setArchiveConfirm] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleteTitle, setDeleteTitle] = useState('')
   const withdrawAction = useAction()
+  const lifecycle = useAction()
 
   if (workQuery.loading) return <div className="grid gap-4"><LoadingBlock label={t('studio.upload.loadingWork')} /></div>
   if (workQuery.error) {
@@ -321,64 +352,146 @@ function WorkStudioContent({ workId, user }: { workId: string; user: User }) {
     }
   }
 
+  async function archiveWork() {
+    const result = await lifecycle.run(() => api.archiveWork(currentWork.id), t('studio.archive.success'))
+    if (result) {
+      setArchiveConfirm(false)
+      approvalsQuery.reload()
+      workQuery.reload()
+      versionsQuery.reload()
+    }
+  }
+
+  async function unarchiveWork() {
+    const result = await lifecycle.run(() => api.unarchiveWork(currentWork.id), t('studio.unarchive.success'))
+    if (result) {
+      workQuery.reload()
+      approvalsQuery.reload()
+    }
+  }
+
+  async function deleteWork() {
+    if (deleteTitle.trim() !== currentWork.title) return
+    const result = await lifecycle.run(() => api.deleteWork(currentWork.id), t('studio.delete.success'))
+    if (result) {
+      setDeleteOpen(false)
+      void navigate({ to: '/studio', search: {} })
+    }
+  }
+
   const visibility = work.visibility === 'public' ? t('visibility.public') : t('visibility.private')
   const pendingApproval = approvalsQuery.data?.items.find(approval => approval.targetId === work.id && approval.requester.id === user.id)
+  const versions = versionsQuery.data?.items ?? []
+
   return <div className="grid gap-5">
-    <PageHeading category={t('studio.category.release')} title={work.title} description={t('studio.work.meta', { kind: workKindLabel(t, work.kind), visibility, version: work.recommendedVersionId ?? t('studio.work.recommendedNone') })} action={<Button asChild variant="outline"><Link to="/studio" search={{}}>{t('studio.upload.back')}</Link></Button>} />
-    <div className="flex flex-wrap items-center gap-2"><Badge variant="outline">{visibility}</Badge>{work.tags.length ? <WorkTagBadges tags={work.tags} /> : null}</div>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <Button asChild variant="ghost" size="sm" className="justify-self-start"><Link to="/studio" search={{}}><ArrowLeft data-icon="inline-start" aria-hidden="true" />{t('studio.upload.back')}</Link></Button>
+      <div className="flex items-center gap-1">
+        <Button asChild variant="outline" size="sm"><Link to="/works/$workId" params={{ workId: work.id }}><ExternalLink data-icon="inline-start" aria-hidden="true" />{t('studio.viewWork')}</Link></Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button type="button" size="icon" variant="ghost" aria-label={t('studio.lifecycle.more')}><Ellipsis aria-hidden="true" /></Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {work.archived
+              ? <DropdownMenuItem onSelect={() => void unarchiveWork()}>{t('studio.lifecycle.unarchive')}</DropdownMenuItem>
+              : <DropdownMenuItem onSelect={() => { lifecycle.reset(); setArchiveConfirm(true) }}>{t('studio.lifecycle.archive')}</DropdownMenuItem>}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem className="text-destructive" onSelect={() => { lifecycle.reset(); setDeleteTitle(''); setDeleteOpen(true) }}>{t('studio.lifecycle.delete')}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </div>
 
-    <Card>
-      <CardHeader><CardTitle>{t('studio.upload.formTitle')}</CardTitle><CardDescription>{t('studio.upload.formDescription')}</CardDescription></CardHeader>
-      <CardContent>
-        <form onSubmit={upload} className="grid gap-4" noValidate>
-          <FieldGroup>
-            <Field><FieldLabel htmlFor="artifact-file">{t('studio.upload.fileLabel')}</FieldLabel><Input key={uploadKey} id="artifact-file" type="file" onChange={event => setFile(event.target.files?.[0] ?? null)} /><FieldDescription>{file ? t('studio.upload.fileSize', { name: file.name, size: (file.size / 1024).toFixed(1) }) : t('studio.upload.fileHint')}</FieldDescription></Field>
-            <FieldGroup className="grid gap-4 sm:grid-cols-2">
-              <Field><FieldLabel htmlFor="artifact-semver">{t('studio.upload.semverLabel')}</FieldLabel><Input id="artifact-semver" value={semver} maxLength={40} onChange={event => setSemver(event.target.value)} /></Field>
-              <Field><FieldLabel htmlFor="artifact-entry">{t('studio.upload.entryLabel')}</FieldLabel><Input id="artifact-entry" value={previewEntry} maxLength={200} placeholder={t('studio.upload.entryPlaceholder')} onChange={event => setPreviewEntry(event.target.value)} /><FieldDescription>{t('studio.upload.entryHint')}</FieldDescription></Field>
-            </FieldGroup>
-            <Field><FieldLabel htmlFor="artifact-notes">{t('studio.upload.notesLabel')}</FieldLabel><Textarea id="artifact-notes" value={notes} maxLength={400} onChange={event => setNotes(event.target.value)} /><FieldDescription>{t('studio.upload.notesHint')}</FieldDescription></Field>
-          </FieldGroup>
-          {fieldError ? <p role="alert" className="text-sm text-destructive">{fieldError}</p> : null}
-          <ActionStatus message={uploadAction.message} error={uploadAction.error} />
-          <ErrorDetails error={uploadAction.error} />
-          <Button type="submit" className="justify-self-start" disabled={uploadAction.pending}><Upload data-icon="inline-start" aria-hidden="true" />{uploadAction.pending ? t('studio.upload.pending') : t('studio.upload.submit')}</Button>
-        </form>
-      </CardContent>
-    </Card>
+    <header className="flex min-w-0 items-start gap-4">
+      <WorkCover kind={work.kind} cover={work.cover} eager className="hidden w-36 shrink-0 rounded-lg border md:block lg:w-40" />
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+          <span className="font-medium text-foreground">{workKindLabel(t, work.kind)}</span>
+          <span aria-hidden="true">·</span>
+          <Badge variant="outline">{visibility}</Badge>
+          <span aria-hidden="true">·</span>
+          <span>{work.recommendedVersionId ? t('studio.work.published') : t('studio.work.noVersion')}</span>
+          {work.archived ? <Badge variant="secondary">{t('studio.archived')}</Badge> : null}
+        </div>
+        <h1 className="mt-2 wrap-break-word text-2xl font-semibold tracking-tight sm:text-3xl">{work.title}</h1>
+        {work.tags.length ? <div className="mt-2"><WorkTagBadges tags={work.tags} /></div> : null}
+      </div>
+    </header>
 
-    <WorkSettingsCard work={work} versions={versionsQuery.data?.items ?? []} onChanged={() => { workQuery.reload(); versionsQuery.reload() }} />
+    <ReleaseFlow work={work} versions={versions} pendingApproval={pendingApproval} />
 
-    <Card>
-      <CardHeader><CardTitle>{t('studio.versionsCard.title')}</CardTitle><CardDescription>{t('studio.versionsCard.description')}</CardDescription></CardHeader>
-      <CardContent className="grid gap-3">
-        {versionsQuery.loading ? <LoadingBlock label={t('studio.versions.loading')} />
-          : versionsQuery.error ? <ErrorBlock error={versionsQuery.error} title={t('studio.versions.failedTitle')} onRetry={versionsQuery.reload} />
-            : versionsQuery.data?.items.length ? <ul className="grid gap-2">{versionsQuery.data.items.map(version => <li key={version.id} className="grid gap-2 rounded-md border p-3">
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <span className="font-medium wrap-anywhere">{version.semver}</span><code className="text-xs text-muted-foreground wrap-anywhere">{version.id}</code>
-                <Badge variant="outline">{versionStatusText(t, version.status)}</Badge>
-                {work.recommendedVersionId === version.id ? <Badge variant="secondary">{t('common.recommended')}</Badge> : null}
-              </div>
-              <p className="text-sm text-muted-foreground wrap-anywhere">{version.notes || t('detail.notesEmpty')}</p>
-              <p className="text-xs text-muted-foreground wrap-anywhere">{describeVersionTimeText(t, language, version)}{version.digest ? ` · ${version.digest.slice(0, 23)}…` : ''}</p>
-              <div className="flex flex-wrap gap-2">
-                {version.status === 'ready' ? <Button type="button" size="sm" disabled={uploadAction.pending} onClick={() => void publish(version)}>{t('studio.publish')}</Button> : null}
-                {version.status === 'published' ? <Button type="button" size="sm" variant="ghost" onClick={() => { setWithdrawTarget(version); setWithdrawReason('') }}>{t('studio.withdrawThis')}</Button> : null}
-                <Button asChild size="sm" variant="outline"><Link to="/works/$workId" params={{ workId: work.id }} search={{ version: version.id }}>{t('studio.viewFixed')}</Link></Button>
-              </div>
-            </li>)}</ul>
-              : <p className="text-sm text-muted-foreground">{t('studio.noVersions')}</p>}
-        <ActionStatus message={uploadAction.message} error={uploadAction.error} />
-      </CardContent>
-    </Card>
+    <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      <div className="grid min-w-0 gap-4">
+        <Card>
+          <CardHeader><CardTitle>{t('studio.upload.formTitle')}</CardTitle></CardHeader>
+          <CardContent className="grid gap-3">
+            <p className="text-xs text-muted-foreground">{t('studio.upload.constraints')}</p>
+            <form onSubmit={upload} className="grid gap-4" noValidate>
+              <FieldGroup>
+                <Field><FieldLabel htmlFor="artifact-file">{t('studio.upload.fileLabel')}</FieldLabel><Input key={uploadKey} id="artifact-file" type="file" onChange={event => setFile(event.target.files?.[0] ?? null)} />{file ? <FieldDescription>{t('studio.upload.fileSize', { name: file.name, size: (file.size / 1024).toFixed(1) })}</FieldDescription> : null}</Field>
+                <FieldGroup className="grid gap-4 sm:grid-cols-2">
+                  <Field><FieldLabel htmlFor="artifact-semver">{t('studio.upload.semverLabel')}</FieldLabel><Input id="artifact-semver" value={semver} maxLength={40} onChange={event => setSemver(event.target.value)} /></Field>
+                  <Field><FieldLabel htmlFor="artifact-entry">{t('studio.upload.entryLabel')}</FieldLabel><Input id="artifact-entry" value={previewEntry} maxLength={200} placeholder={t('studio.upload.entryPlaceholder')} onChange={event => setPreviewEntry(event.target.value)} /></Field>
+                </FieldGroup>
+                <Field><FieldLabel htmlFor="artifact-notes">{t('studio.upload.notesLabel')}</FieldLabel><Textarea id="artifact-notes" value={notes} maxLength={400} onChange={event => setNotes(event.target.value)} /></Field>
+              </FieldGroup>
+              {fieldError ? <p role="alert" className="text-sm text-destructive">{fieldError}</p> : null}
+              <ActionStatus message={uploadAction.message} error={uploadAction.error} />
+              <ErrorDetails error={uploadAction.error} />
+              <Button type="submit" className="justify-self-start" disabled={uploadAction.pending}><Upload data-icon="inline-start" aria-hidden="true" />{uploadAction.pending ? t('studio.upload.pending') : t('studio.upload.submit')}</Button>
+            </form>
+          </CardContent>
+        </Card>
 
-    <div className="grid gap-4 sm:grid-cols-2">
-      <Card><CardHeader><CardTitle><h2>{t('studio.git.title')}</h2></CardTitle><CardDescription>{t('studio.git.badge')}</CardDescription></CardHeader><CardContent className="text-sm text-muted-foreground"><Note title={t('studio.git.noteTitle')}>{t('studio.git.note')}</Note></CardContent></Card>
-      <Card><CardHeader><CardTitle><h2>{t('studio.visibilityCard.title')}</h2></CardTitle><CardDescription>{t('studio.visibilityCard.description')}</CardDescription></CardHeader><CardContent><VisibilityActions work={work} onChanged={workQuery.reload} onApprovalChanged={() => { workQuery.reload(); approvalsQuery.reload() }} />
-        {pendingApproval ? <p className="mt-2 rounded-md border p-3 text-sm">{t('studio.visibilityCard.pendingTitle')} · <Badge variant="outline">{approvalStatusText(t, pendingApproval.status)}</Badge><span className="mt-1 block text-xs text-muted-foreground wrap-anywhere">{t('studio.visibilityCard.pendingMeta', { id: pendingApproval.id, expiresAt: displayDateTime(t, language, pendingApproval.expiresAt) })}</span></p> : null}
-        <p className="mt-2 text-sm text-muted-foreground"><GitBranch className="mr-1 inline size-4" aria-hidden="true" />{t('studio.visibilityCard.forkNote')}</p>
-      </CardContent></Card>
+        <Card>
+          <CardHeader><CardTitle>{t('studio.versionsCard.title')}</CardTitle></CardHeader>
+          <CardContent className="grid gap-3">
+            {versionsQuery.loading ? <LoadingBlock label={t('studio.versions.loading')} />
+              : versionsQuery.error ? <ErrorBlock error={versionsQuery.error} title={t('studio.versions.failedTitle')} onRetry={versionsQuery.reload} />
+                : versions.length ? <ol className="relative ml-2 grid gap-4 border-l pl-4">
+                  {versions.map(version => <li key={version.id} className="relative grid min-w-0 gap-2">
+                    <span aria-hidden="true" className={cn('absolute -left-[1.32rem] top-1.5 size-2.5 rounded-full border-2 border-background', version.status === 'published' ? 'bg-foreground' : version.status === 'ready' ? 'bg-muted-foreground' : version.status === 'withdrawn' ? 'bg-destructive' : 'bg-border')} />
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <span className="font-medium wrap-anywhere">{version.semver}</span>
+                      <code className="text-xs text-muted-foreground wrap-anywhere">{version.id}</code>
+                      <Badge variant="outline">{versionStatusText(t, version.status)}</Badge>
+                      {work.recommendedVersionId === version.id ? <Badge variant="secondary">{t('common.recommended')}</Badge> : null}
+                    </div>
+                    <p className="text-sm text-muted-foreground wrap-anywhere">{version.notes || t('detail.notesEmpty')}</p>
+                    <p className="text-xs text-muted-foreground wrap-anywhere">{describeVersionTimeText(t, language, version)}{version.digest ? ` · ${version.digest.slice(0, 23)}…` : ''}</p>
+                    <div className="flex flex-wrap gap-2">
+                      {version.status === 'ready' ? <Button type="button" size="sm" disabled={uploadAction.pending} onClick={() => void publish(version)}>{t('studio.publish')}</Button> : null}
+                      {version.status === 'published' ? <Button type="button" size="sm" variant="ghost" onClick={() => { setWithdrawTarget(version); setWithdrawReason('') }}>{t('studio.withdrawThis')}</Button> : null}
+                      <Button asChild size="sm" variant="outline"><Link to="/works/$workId" params={{ workId: work.id }} search={{ version: version.id }}>{t('studio.viewFixed')}</Link></Button>
+                    </div>
+                  </li>)}
+                </ol>
+                  : <p className="text-sm text-muted-foreground">{t('studio.noVersions')}</p>}
+            <ActionStatus message={uploadAction.message} error={uploadAction.error} />
+          </CardContent>
+        </Card>
+      </div>
+
+      <aside className="grid min-w-0 gap-4 self-start lg:sticky lg:top-[calc(var(--yaji-header-height)+1rem)]">
+        <WorkSettingsCard work={work} versions={versions} onChanged={() => { workQuery.reload(); versionsQuery.reload() }} />
+        <Card>
+          <CardHeader><CardTitle><h2>{t('studio.visibilityCard.title')}</h2></CardTitle></CardHeader>
+          <CardContent className="grid gap-2">
+            <VisibilityActions work={work} onChanged={workQuery.reload} onApprovalChanged={() => { workQuery.reload(); approvalsQuery.reload() }} />
+            {pendingApproval ? <p className="text-xs text-muted-foreground">{t('studio.visibilityCard.pendingTitle')} · <Badge variant="outline">{approvalStatusText(t, pendingApproval.status)}</Badge><span className="mt-1 block wrap-anywhere">{t('studio.visibilityCard.pendingMeta', { id: pendingApproval.id, expiresAt: displayDateTime(t, language, pendingApproval.expiresAt) })}</span></p> : null}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader><CardTitle><h2>{t('studio.lifecycle.title')}</h2></CardTitle></CardHeader>
+          <CardContent className="grid gap-2">
+            {work.archived
+              ? <Button type="button" variant="outline" disabled={lifecycle.pending} onClick={() => void unarchiveWork()}>{t('studio.lifecycle.unarchive')}</Button>
+              : <Button type="button" variant="outline" disabled={lifecycle.pending} onClick={() => { lifecycle.reset(); setArchiveConfirm(true) }}>{t('studio.lifecycle.archive')}</Button>}
+            <Button type="button" variant="destructive" disabled={lifecycle.pending} onClick={() => { lifecycle.reset(); setDeleteTitle(''); setDeleteOpen(true) }}>{t('studio.lifecycle.delete')}</Button>
+            <ActionStatus message={lifecycle.message} error={lifecycle.error} />
+          </CardContent>
+        </Card>
+        <p className="text-xs text-muted-foreground">{t('studio.git.short')}</p>
+      </aside>
     </div>
 
     <Dialog open={withdrawTarget !== null} onOpenChange={open => { if (!open) setWithdrawTarget(null) }}>
@@ -389,7 +502,52 @@ function WorkStudioContent({ workId, user }: { workId: string; user: User }) {
         <DialogFooter><Button variant="outline" onClick={() => setWithdrawTarget(null)}>{t('common.cancel')}</Button><Button variant="destructive" disabled={withdrawAction.pending || withdrawReason.trim().length < 2} onClick={() => void withdraw()}>{withdrawAction.pending ? t('studio.withdraw.pending') : t('studio.withdraw.confirm')}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
+
+    <Dialog open={archiveConfirm} onOpenChange={setArchiveConfirm}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>{t('studio.archive.title')}</DialogTitle><DialogDescription>{t('studio.archive.description')}</DialogDescription></DialogHeader>
+        <ActionStatus error={lifecycle.error} />
+        <DialogFooter><Button variant="outline" onClick={() => setArchiveConfirm(false)}>{t('common.cancel')}</Button><Button disabled={lifecycle.pending} onClick={() => void archiveWork()}>{lifecycle.pending ? t('studio.archive.pending') : t('studio.archive.confirm')}</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <Dialog open={deleteOpen} onOpenChange={open => { setDeleteOpen(open); if (open) { lifecycle.reset(); setDeleteTitle('') } }}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>{t('studio.delete.title')}</DialogTitle><DialogDescription>{t('studio.delete.description')}</DialogDescription></DialogHeader>
+        <Field><FieldLabel htmlFor="delete-work-title">{t('studio.delete.input')}</FieldLabel><Input id="delete-work-title" value={deleteTitle} placeholder={work.title} onChange={event => setDeleteTitle(event.target.value)} /></Field>
+        <ActionStatus error={lifecycle.error} />
+        <DialogFooter><Button variant="outline" onClick={() => setDeleteOpen(false)}>{t('common.cancel')}</Button><Button variant="destructive" disabled={lifecycle.pending || deleteTitle.trim() !== currentWork.title} onClick={() => void deleteWork()}>{lifecycle.pending ? t('studio.delete.pending') : t('studio.delete.confirm')}</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
   </div>
+}
+
+function ReleaseFlow({ work, versions, pendingApproval }: { work: WorkCard; versions: VersionSummary[]; pendingApproval: Approval | undefined }) {
+  const { t } = useI18n()
+  const hasVersion = versions.length > 0
+  const hasPublished = versions.some(version => version.status === 'published')
+  const hasRecommended = Boolean(work.recommendedVersionId)
+  const isPublic = work.visibility === 'public'
+  const steps = [
+    { key: 'upload', label: t('studio.flow.upload'), done: hasVersion, active: !hasVersion, state: hasVersion ? t('studio.flow.hasVersion') : t('studio.flow.needUpload') },
+    { key: 'publish', label: t('studio.flow.publish'), done: hasPublished, active: hasVersion && !hasPublished, state: hasPublished ? t('studio.flow.published') : hasVersion ? t('studio.flow.needPublish') : t('studio.flow.waitVersion') },
+    { key: 'recommend', label: t('studio.flow.recommend'), done: hasRecommended, active: hasPublished && !hasRecommended, state: hasRecommended ? t('studio.flow.recommended') : hasPublished ? t('studio.flow.needRecommend') : t('studio.flow.waitPublish') },
+    { key: 'public', label: t('studio.flow.public'), done: isPublic, active: !isPublic && hasRecommended, state: isPublic ? t('studio.flow.publicDone') : pendingApproval ? t('studio.flow.pendingApproval') : hasRecommended ? t('studio.flow.needPublic') : t('studio.flow.waitFlow') },
+  ]
+  return <section aria-label={t('studio.flow.title')} className="rounded-xl border bg-card px-3 py-3">
+    <p className="mb-2 text-xs font-medium text-muted-foreground">{t('studio.flow.title')}</p>
+    <ol className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {steps.map((step, index) => <li key={step.key} className="flex min-w-0 items-center gap-2">
+        <span className={cn('grid size-7 shrink-0 place-items-center rounded-full border text-xs font-medium', step.done ? 'border-primary bg-primary text-primary-foreground' : step.active ? 'border-foreground text-foreground' : 'border-border text-muted-foreground')}>
+          {step.done ? <Check className="size-3.5" aria-hidden="true" /> : index + 1}
+        </span>
+        <div className="min-w-0">
+          <p className="truncate text-xs font-medium">{step.label}</p>
+          <p className={cn('truncate text-[11px]', step.active ? 'text-foreground' : 'text-muted-foreground')}>{step.state}</p>
+        </div>
+      </li>)}
+    </ol>
+  </section>
 }
 
 function WorkSettingsCard({ work, versions, onChanged }: { work: WorkCard; versions: VersionSummary[]; onChanged: () => void }) {
@@ -417,14 +575,13 @@ function WorkSettingsCard({ work, versions, onChanged }: { work: WorkCard; versi
   }
 
   return <Card>
-    <CardHeader><CardTitle>{t('studio.settings.title')}</CardTitle><CardDescription>{t('studio.settings.description')}</CardDescription></CardHeader>
+    <CardHeader><CardTitle>{t('studio.settings.title')}</CardTitle></CardHeader>
     <CardContent>
       <form onSubmit={save} className="grid gap-4">
         <FieldGroup>
-          <Field><FieldLabel htmlFor="work-summary">{t('studio.settings.summary')}</FieldLabel><Textarea id="work-summary" value={summary} maxLength={400} onChange={event => setSummary(event.target.value)} /><FieldDescription>{t('studio.settings.summaryHint')}</FieldDescription></Field>
-          <FieldGroup className="grid gap-4 sm:grid-cols-2">
-            <Field><FieldLabel htmlFor="work-fork">{t('studio.settings.allowFork')}</FieldLabel><Select value={allowFork ? 'yes' : 'no'} onValueChange={value => setAllowFork(value === 'yes')} disabled={work.visibility !== 'public'}><SelectTrigger id="work-fork" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem value="no">{t('studio.settings.allowForkNo')}</SelectItem><SelectItem value="yes">{t('studio.settings.allowForkYes')}</SelectItem></SelectGroup></SelectContent></Select><FieldDescription>{work.visibility === 'public' ? t('studio.settings.allowForkHintPublic') : t('studio.settings.allowForkHintPrivate')}</FieldDescription></Field>
-            <Field><FieldLabel htmlFor="work-recommended">{t('studio.settings.recommended')}</FieldLabel><Select value={recommended} onValueChange={setRecommended}><SelectTrigger id="work-recommended" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem value="none">{t('studio.settings.recommendedNone')}</SelectItem>{published.map(version => <SelectItem key={version.id} value={version.id}>{version.semver} · {version.id}</SelectItem>)}</SelectGroup></SelectContent></Select><FieldDescription>{t('studio.settings.recommendedHint')}</FieldDescription></Field></FieldGroup>
+          <Field><FieldLabel htmlFor="work-summary">{t('studio.settings.summary')}</FieldLabel><Textarea id="work-summary" value={summary} maxLength={400} onChange={event => setSummary(event.target.value)} /></Field>
+          <Field><FieldLabel htmlFor="work-fork">{t('studio.settings.allowFork')}</FieldLabel><Select value={allowFork ? 'yes' : 'no'} onValueChange={value => setAllowFork(value === 'yes')} disabled={work.visibility !== 'public'}><SelectTrigger id="work-fork" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem value="no">{t('studio.settings.allowForkNo')}</SelectItem><SelectItem value="yes">{t('studio.settings.allowForkYes')}</SelectItem></SelectGroup></SelectContent></Select></Field>
+          <Field><FieldLabel htmlFor="work-recommended">{t('studio.settings.recommended')}</FieldLabel><Select value={recommended} onValueChange={setRecommended}><SelectTrigger id="work-recommended" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem value="none">{t('studio.settings.recommendedNone')}</SelectItem>{published.map(version => <SelectItem key={version.id} value={version.id}>{version.semver}</SelectItem>)}</SelectGroup></SelectContent></Select></Field>
         </FieldGroup>
         <ActionStatus message={action.message} error={action.error} />
         <Button type="submit" className="justify-self-start" variant="outline" disabled={action.pending}>{action.pending ? t('studio.settings.pending') : t('studio.settings.save')}</Button>

@@ -20,7 +20,7 @@ const browseRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): BrowseSearch => ({
     q: typeof search.q === 'string' ? search.q.slice(0, 100) : undefined,
     kind: typeof search.kind === 'string' && Object.hasOwn(workKinds, search.kind) ? search.kind as WorkKind : undefined,
-    view: search.view === 'saved' ? 'saved' : undefined,
+    view: search.view === 'saved' ? 'saved' : search.view === 'following' ? 'following' : undefined,
     sort: search.sort === 'latest' || search.sort === 'popular' || search.sort === 'featured' ? search.sort : undefined,
     env: typeof search.env === 'string' && Object.hasOwn(workEnvironments, search.env) ? search.env as WorkEnvironment : undefined,
     tags: normalizeTagSearch(search.tags),
@@ -29,7 +29,8 @@ const browseRoute = createRoute({
 })
 const workRoute = createRoute({ getParentRoute: () => rootRoute, path: '/works/$workId', validateSearch: validateVersionSearch, component: lazyRouteComponent(() => import('@/features/work-detail'), 'WorkRoute') })
 const previewRoute = createRoute({ getParentRoute: () => rootRoute, path: '/preview/$workId', validateSearch: validateVersionSearch, component: lazyRouteComponent(() => import('@/features/preview-sample'), 'ImmersivePreviewRoute') })
-const studioRoute = createRoute({ getParentRoute: () => rootRoute, path: '/studio', validateSearch: (search: Record<string, unknown>): { create?: '1' } => ({ create: search.create === '1' ? '1' : undefined }), component: lazyRouteComponent(() => import('@/features/studio'), 'StudioPage') })
+const userRoute = createRoute({ getParentRoute: () => rootRoute, path: '/users/$userId', component: lazyRouteComponent(() => import('@/features/user-space'), 'UserSpaceRoute') })
+const studioRoute = createRoute({ getParentRoute: () => rootRoute, path: '/studio', validateSearch: (search: Record<string, unknown>): { create?: '1' } => ({ create: search.create === '1' || search.create === 1 ? '1' : undefined }), component: lazyRouteComponent(() => import('@/features/studio'), 'StudioPage') })
 const studioWorkRoute = createRoute({ getParentRoute: () => rootRoute, path: '/studio/works/$workId', component: lazyRouteComponent(() => import('@/features/studio'), 'StudioWorkRoute') })
 const agentConnectRoute = createRoute({ getParentRoute: () => rootRoute, path: '/connect', component: lazyRouteComponent(() => import('@/features/agent-connect'), 'AgentConnectPage') })
 const adminRoute = createRoute({ getParentRoute: () => rootRoute, path: '/admin', component: AdminLayout })
@@ -42,7 +43,7 @@ const adminJobsRoute = createRoute({ getParentRoute: () => adminRoute, path: 'jo
 const adminSettingsRoute = createRoute({ getParentRoute: () => adminRoute, path: 'settings', component: lazyRouteComponent(() => import('@/features/admin'), 'AdminSettingsPage') })
 const adminAuditRoute = createRoute({ getParentRoute: () => adminRoute, path: 'audit', component: lazyRouteComponent(() => import('@/features/admin'), 'AdminAuditPage') })
 
-const routeTree = rootRoute.addChildren([browseRoute, workRoute, previewRoute, studioRoute, studioWorkRoute, agentConnectRoute, adminRoute.addChildren([adminOverviewRoute, adminContentRoute, adminApprovalsRoute, adminReportsRoute, adminMembersRoute, adminJobsRoute, adminSettingsRoute, adminAuditRoute])])
+const routeTree = rootRoute.addChildren([browseRoute, workRoute, userRoute, previewRoute, studioRoute, studioWorkRoute, agentConnectRoute, adminRoute.addChildren([adminOverviewRoute, adminContentRoute, adminApprovalsRoute, adminReportsRoute, adminMembersRoute, adminJobsRoute, adminSettingsRoute, adminAuditRoute])])
 const router = createRouter({ routeTree, scrollRestoration: true, defaultPreload: 'intent' })
 
 declare module '@tanstack/react-router' { interface Register { router: typeof router } }

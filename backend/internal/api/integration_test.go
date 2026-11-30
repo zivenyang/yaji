@@ -138,7 +138,7 @@ func setupIntegration(dbURL, s3Endpoint string) (*testEnv, error) {
 func (e *testEnv) reset(t *testing.T) {
 	t.Helper()
 	_, err := e.store.Pool.Exec(context.Background(), `truncate table identities, sessions, oauth_codes, oauth_tokens, oauth_clients,
-		feedback, likes, bookmarks, approvals, audit, operations, idempotency_keys, uploads,
+		feedback, likes, bookmarks, user_follows, approvals, audit, operations, idempotency_keys, uploads,
 		download_tickets, preview_tickets, jobs, version_evidence, work_versions, works, users restart identity cascade`)
 	if err != nil {
 		t.Fatalf("清空测试库失败: %v", err)

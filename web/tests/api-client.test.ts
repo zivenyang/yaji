@@ -81,6 +81,62 @@ test('saved bookmarks come from /api/me/bookmarks and keep the fixed version and
   }
 })
 
+test('user space, following feed and follow writes use the social endpoints', async () => {
+  const profile = {
+    id: 'usr_author', username: 'linjian', displayName: '林见', role: 'member', status: 'active',
+    createdAt: '2026-11-29T10:00:00Z', followers: 1, following: 0, publicWorks: 1, followedByMe: true, isSelf: false,
+  }
+  const card = {
+    id: 'wk_social', title: '关注流作品', kind: 'site', summary: '社交作品',
+    owner: { id: 'usr_author', displayName: '林见' }, visibility: 'public', allowFork: false, featured: false,
+    recommendedVersionId: 'ver_1', visibleVersionId: 'ver_1', tags: [], likes: 0, liked: false, bookmarked: false,
+    previewAvailable: false, capabilities: { canFork: false, canEdit: false, canPublish: false },
+  }
+  const stub = installFetch(async call => {
+    if (call.url.startsWith('/api/users/usr_author/works')) return jsonResponse({ items: [card], nextCursor: 'next' })
+    if (call.url.endsWith('/users/usr_author/follow')) return jsonResponse({ followed: (call.init.method ?? 'GET') === 'POST', followers: (call.init.method ?? 'GET') === 'POST' ? 2 : 1 })
+    if (call.url.endsWith('/users/usr_author')) return jsonResponse(profile)
+    if (call.url.endsWith('/api/me/following')) return jsonResponse({ items: [{ id: 'usr_author', username: 'linjian', displayName: '林见', role: 'member', followedAt: '2026-11-30T08:00:00Z' }] })
+    if (call.url.includes('/api/works')) return jsonResponse({ items: [card], nextCursor: null })
+    return jsonResponse({})
+  })
+  try {
+    const following = await api.listWorks({ view: 'following' })
+    assert.equal(following.items[0].id, 'wk_social')
+    assert.match(stub.calls[0].url, /view=following/)
+    const space = await api.getUserProfile('usr_author')
+    assert.equal(space.followers, 1)
+    assert.equal(space.followedByMe, true)
+    const works = await api.listUserWorks('usr_author', { limit: 24 })
+    assert.equal(works.items[0].title, '关注流作品')
+    assert.equal(works.nextCursor, 'next')
+    const followingUsers = await api.myFollowing()
+    assert.equal(followingUsers.items[0].username, 'linjian')
+    assert.deepEqual(await api.followUser('usr_author'), { followed: true, followers: 2 })
+    assert.deepEqual(await api.unfollowUser('usr_author'), { followed: false, followers: 1 })
+  } finally {
+    stub.restore()
+  }
+})
+
+test('archive, restore and permanent delete use the work lifecycle endpoints', async () => {
+  const stub = installFetch(async call => {
+    if (call.url.endsWith('/api/works/wk_1/archive')) return jsonResponse({ archived: true })
+    if (call.url.endsWith('/api/works/wk_1/unarchive')) return jsonResponse({ archived: false })
+    if (call.url.endsWith('/api/works/wk_1') && call.init.method === 'DELETE') return jsonResponse({ deleted: true })
+    return jsonResponse({})
+  })
+  try {
+    assert.deepEqual(await api.archiveWork('wk_1'), { archived: true })
+    assert.deepEqual(await api.unarchiveWork('wk_1'), { archived: false })
+    assert.deepEqual(await api.deleteWork('wk_1'), { deleted: true })
+    assert.equal(stub.calls[0].init.method, 'POST')
+    assert.equal(stub.calls[2].init.method, 'DELETE')
+  } finally {
+    stub.restore()
+  }
+})
+
 test('a 401 notifies the session provider and keeps the unified error fields', async () => {
   const stub = installFetch(async () => jsonResponse({
     error: { code: 'unauthorized', message: '登录已过期', details: { reason: 'expired' }, operationId: 'op_1' },

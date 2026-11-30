@@ -25,12 +25,12 @@ func (s *Server) handleListWorks(w http.ResponseWriter, r *http.Request) {
 	actor := s.actor(r)
 	q := r.URL.Query()
 	view := q.Get("view")
-	if view != "" && view != "public" && view != "saved" {
-		httpx.WriteError(w, r, s.invalid("view 只能是 public 或 saved"))
+	if view != "" && view != "public" && view != "saved" && view != "following" {
+		httpx.WriteError(w, r, s.invalid("view 只能是 public、saved 或 following"))
 		return
 	}
-	if view == "saved" && actor == nil {
-		httpx.WriteError(w, r, httpx.Err(http.StatusUnauthorized, "unauthorized", "查看收藏需要登录"))
+	if (view == "saved" || view == "following") && actor == nil {
+		httpx.WriteError(w, r, httpx.Err(http.StatusUnauthorized, "unauthorized", "查看个人动态需要登录"))
 		return
 	}
 	limit, err := httpx.QueryInt(r, "limit", 24, 1, 50)
@@ -80,12 +80,18 @@ func (s *Server) handleListWorks(w http.ResponseWriter, r *http.Request) {
 		bidx := next(actor.User.ID)
 		sql += ` join bookmarks b on b.work_id = w.id and b.user_id = ` + bidx
 		where = append(where, `(w.visibility = 'public' or w.owner_id = `+bidx+`)`)
-		where = append(where, `(w.visibility = 'public' or w.owner_id = `+bidx+`)`)
 		// 收藏版本必须仍存在；撤回版由 me/bookmarks 显示状态，这里只列作品。
 		where = append(where, `exists (select 1 from work_versions bv where bv.id = b.version_id)`)
+	} else if view == "following" {
+		fidx := next(actor.User.ID)
+		sql += ` join work_versions rv on rv.id = w.recommended_version_id and rv.status = 'published'`
+		sql += ` join user_follows uf on uf.followee_id = w.owner_id and uf.follower_id = ` + fidx
+		where = append(where, `w.visibility = 'public'`)
+		where = append(where, `w.archived_at is null`)
 	} else {
 		sql += ` join work_versions rv on rv.id = w.recommended_version_id and rv.status = 'published'`
 		where = append(where, `w.visibility = 'public'`)
+		where = append(where, `w.archived_at is null`)
 	}
 	if query := strings.TrimSpace(q.Get("q")); query != "" {
 		idx := next("%" + query + "%")

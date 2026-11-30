@@ -104,7 +104,7 @@ function WorkPage({ workId, requested, onVersion }: { workId: string; requested?
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
               <span className="font-medium text-foreground">{workKindLabel(t, work.kind)}</span>
               <span aria-hidden="true">·</span>
-              <span className="inline-flex min-w-0 items-center gap-1.5"><Avatar size="sm"><AvatarFallback aria-hidden="true">{work.owner.displayName.slice(0, 1)}</AvatarFallback></Avatar><span className="truncate">{work.owner.displayName}</span></span>
+              <Link to="/users/$userId" params={{ userId: work.owner.id }} aria-label={t('user.viewProfile', { name: work.owner.displayName })} className="inline-flex min-w-0 items-center gap-1.5 rounded-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"><Avatar size="sm"><AvatarFallback aria-hidden="true">{work.owner.displayName.slice(0, 1)}</AvatarFallback></Avatar><span className="truncate">{work.owner.displayName}</span></Link>
               {work.visibility === 'private' ? <Badge variant="outline">{t('common.private')}</Badge> : null}
             </div>
             <h1 className="mt-2 max-w-4xl wrap-break-word text-2xl font-semibold tracking-tight sm:text-3xl">{work.title}</h1>

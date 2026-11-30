@@ -6,14 +6,14 @@
 // instead of continuing to render stale identity.
 import {
   isRecord, mapAdminOverview, mapApproval, mapAudit, mapAuthResult, mapBookmarkView, mapDownloadTicket,
-  mapFeedback, mapIdentities, mapJob, mapLikeResult, mapMember, mapPreviewTicket, mapSession, mapUploadedVersion,
-  mapVersionSummary, mapWorkCard, mapWorkView, parseApprovalOutcome, parseErrorBody,
+  mapFeedback, mapFollowingUser, mapFollowResult, mapIdentities, mapJob, mapLikeResult, mapMember, mapPreviewTicket, mapSession, mapUploadedVersion,
+  mapUserProfile, mapVersionSummary, mapWorkCard, mapWorkView, parseApprovalOutcome, parseErrorBody,
   selectFixedVersion, toPage,
 } from './api-mapping.ts'
 import type {
   AdminOverview, Approval, ApprovalOutcome, AuditRecord, BookmarkView, CreateVersionInput, CreateWorkInput,
-  DownloadTicket, Feedback, Identity, JobRecord, LikeResult, MemberSummary, Page, PreviewTicket, ResolveFeedbackInput,
-  SessionResponse, SubmitFeedbackInput, User, VersionSummary, VersionView, WorkCard, WorkPatch, WorksQuery, WorkView,
+  DownloadTicket, Feedback, FollowingUser, FollowResult, Identity, JobRecord, LikeResult, MemberSummary, Page, PreviewTicket, ResolveFeedbackInput,
+  SessionResponse, SubmitFeedbackInput, User, UserProfile, VersionSummary, VersionView, WorkCard, WorkPatch, WorksQuery, WorkView,
 } from './api-types.ts'
 
 export class ApiError extends Error {
@@ -202,6 +202,46 @@ class ApiClient {
       view: query.view,
     })}`)
     return toPage(payload, mapWorkCard, ['works', 'items'])
+  }
+
+  async getUserProfile(userId: string): Promise<UserProfile> {
+    return mapUserProfile(await this.request<unknown>(`/api/users/${encodeURIComponent(userId)}`))
+  }
+
+  async listUserWorks(userId: string, options: { cursor?: string; limit?: number } = {}): Promise<Page<WorkCard>> {
+    const payload = await this.request<unknown>(`/api/users/${encodeURIComponent(userId)}/works${buildQuery({
+      cursor: options.cursor,
+      limit: options.limit,
+    })}`)
+    return toPage(payload, mapWorkCard, ['items', 'works'])
+  }
+
+  async myFollowing(): Promise<Page<FollowingUser>> {
+    const payload = await this.request<unknown>('/api/me/following')
+    return toPage(payload, mapFollowingUser, ['items', 'following'])
+  }
+
+  async archiveWork(workId: string): Promise<{ archived: boolean }> {
+    const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/archive`, { method: 'POST' })
+    return { archived: isRecord(payload) ? payload.archived === true : true }
+  }
+
+  async unarchiveWork(workId: string): Promise<{ archived: boolean }> {
+    const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/unarchive`, { method: 'POST' })
+    return { archived: isRecord(payload) ? payload.archived === true : false }
+  }
+
+  async deleteWork(workId: string): Promise<{ deleted: boolean }> {
+    const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}`, { method: 'DELETE' })
+    return { deleted: isRecord(payload) ? payload.deleted === true : true }
+  }
+
+  async followUser(userId: string): Promise<FollowResult> {
+    return mapFollowResult(await this.request<unknown>(`/api/users/${encodeURIComponent(userId)}/follow`, { method: 'POST' }))
+  }
+
+  async unfollowUser(userId: string): Promise<FollowResult> {
+    return mapFollowResult(await this.request<unknown>(`/api/users/${encodeURIComponent(userId)}/follow`, { method: 'DELETE' }))
   }
 
   async getWork(workId: string, version?: string): Promise<WorkView> {

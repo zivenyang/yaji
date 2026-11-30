@@ -4,7 +4,7 @@
 import type {
   AdminOverview, ApiErrorPayload, Approval, ApprovalOutcome, ApprovalStatus, AuditRecord, BookmarkView,
   DownloadTicket, Feedback, FeedbackStatus, Identity, InstanceInfo, JobRecord, LikeResult, MemberSummary,
-  Page, PreviewTicket, SessionResponse, User, UserRole, UserStatus, VersionStatus, VersionSummary,
+  FollowingUser, FollowResult, Page, PreviewTicket, SessionResponse, User, UserProfile, UserRole, UserStatus, VersionStatus, VersionSummary,
   VersionView, WorkCard, WorkEnvironment, WorkKind, WorkView,
 } from './api-types.ts'
 
@@ -104,6 +104,41 @@ export function mapUser(raw: unknown): User {
   }
 }
 
+
+
+export function mapFollowingUser(raw: unknown): FollowingUser {
+  const record = asRecord(raw)
+  const role: UserRole = record.role === 'admin' ? 'admin' : 'member'
+  return {
+    id: asString(record.id),
+    username: asString(record.username, asString(record.displayName)),
+    displayName: asString(record.displayName, asString(record.username, '雅集用户')),
+    role,
+    followedAt: asNullableString(record.followedAt),
+  }
+}
+
+export function mapUserProfile(raw: unknown): UserProfile {
+  const record = asRecord(raw)
+  const user = mapUser(record)
+  return {
+    ...user,
+    followers: asNumber(record.followers),
+    following: asNumber(record.following),
+    publicWorks: asNumber(record.publicWorks),
+    followedByMe: asBoolean(record.followedByMe),
+    isSelf: asBoolean(record.isSelf),
+  }
+}
+
+export function mapFollowResult(raw: unknown): FollowResult {
+  const record = asRecord(raw)
+  return {
+    followed: asBoolean(record.followed),
+    followers: asNumber(record.followers),
+  }
+}
+
 function mapOwner(raw: unknown, fallback = '未知维护者'): { id: string; displayName: string } {
   if (isRecord(raw)) {
     return {
@@ -140,6 +175,7 @@ export function mapWorkCard(raw: unknown): WorkCard {
     likes: asNumber(record.likes),
     liked: asBoolean(record.liked),
     bookmarked: asBoolean(record.bookmarked),
+    archived: asBoolean(record.archived),
     previewAvailable: asBoolean(record.previewAvailable) || isRecord(record.preview),
     forkedFrom: isRecord(record.forkedFrom) ? {
       workId: asString(forkedRaw.workId),

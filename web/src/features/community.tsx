@@ -3,6 +3,7 @@ import { ArrowUpDown, ChevronDown, Heart, Loader2, LockKeyhole, SlidersHorizonta
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ErrorBlock, LoadingBlock } from '@/components/async-state'
 import { NoResults } from '@/components/review-ui'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -22,6 +23,7 @@ import { useAuth } from '@/lib/auth'
 import { toggleWorkTag, workEnvironments, workKinds, workTagKey } from '@/lib/domain'
 import { feedSnapshotKey, patchFeedScroll, readFeedSnapshot, shouldWriteFeedSnapshot, writeFeedSnapshot, type FeedSnapshot } from '@/lib/feed-snapshot'
 import { useI18n } from '@/lib/i18n-context'
+import { useApiQuery } from '@/lib/use-api'
 import { workEnvironmentLabel, workKindLabel } from '@/lib/labels'
 import { discoveryFeedItems, feedCardVersionSearch, filterSavedFeedItems, savedFeedItems, savedUnavailableMessageKey, type FeedItem } from '@/lib/saved-feed'
 import { collectWorkTags, usePublicTagOptions } from '@/lib/use-tags'
@@ -29,7 +31,7 @@ import { collectWorkTags, usePublicTagOptions } from '@/lib/use-tags'
 export type BrowseSearch = {
   q?: string
   kind?: WorkKind
-  view?: 'saved'
+  view?: 'saved' | 'following'
   sort?: 'latest' | 'popular' | 'featured'
   env?: WorkEnvironment
   tags?: string[]
@@ -45,6 +47,7 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
   const { user, openLogin, status: authStatus } = useAuth()
   const { t, language } = useI18n()
   const isSaved = search.view === 'saved'
+  const isFollowing = search.view === 'following'
   const tags = search.tags
   const sentinel = useRef<HTMLDivElement>(null)
   const moreButton = useRef<HTMLButtonElement>(null)
@@ -101,15 +104,15 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
     return () => window.cancelAnimationFrame(frame)
   }, [search.kind, language])
 
-  const heading = isSaved ? t('browse.heading.saved') : search.q ? t('browse.heading.search') : t('browse.heading.discover')
+  const heading = isSaved ? t('browse.heading.saved') : isFollowing ? t('browse.heading.following') : search.q ? t('browse.heading.search') : t('browse.heading.discover')
   const hasFilters = !!search.q || !!search.kind || !!search.env || !!search.sort || !!tags?.length
   const narrowFilterCount = (tags?.length ?? 0) + (search.env ? 1 : 0)
-  const statusText = savedStatusText(feed, isSaved, user, t)
+  const statusText = feedStatusText(feed, isSaved, isFollowing, user, t)
   const updateSearch = useCallback((next: BrowseSearch) => {
     onSearch(next)
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'auto' })
   }, [onSearch])
-  const clearFilters = () => updateSearch(isSaved ? { view: 'saved' } : {})
+  const clearFilters = () => updateSearch(isSaved ? { view: 'saved' } : isFollowing ? { view: 'following' } : {})
 
   return <section aria-labelledby="browse-heading" className="flex min-w-0 flex-col gap-2 sm:gap-3">
     <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -117,10 +120,12 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
       {statusText ? <p role="status" className="text-xs text-muted-foreground tabular-nums">{statusText}</p> : null}
     </header>
 
-    {isSaved && authStatus === 'loading'
+    {isFollowing && user ? <FollowingRail /> : null}
+
+    {(isSaved || isFollowing) && authStatus === 'loading'
       ? <LoadingBlock label={t('common.loadingSession')} />
-      : isSaved && !user
-      ? <SavedLoginGate onLogin={openLogin} goDiscover={<Button variant="outline" asChild><Link to="/" search={{}}>{t('browse.goDiscover')}</Link></Button>} />
+      : (isSaved || isFollowing) && !user
+      ? <FeedLoginGate title={isSaved ? t('browse.savedLoginTitle') : t('browse.followingLoginTitle')} detail={isSaved ? t('browse.savedLoginDetail') : t('browse.followingLoginDetail')} onLogin={openLogin} goDiscover={<Button variant="outline" asChild><Link to="/" search={{}}>{t('browse.goDiscover')}</Link></Button>} />
       : <>
         <div role="group" aria-label={t('browse.filterLabel')} className="flex min-w-0 flex-col gap-2 border-b py-1.5">
           <div className="flex min-w-0 items-center gap-2">
@@ -182,13 +187,13 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
               </div>
               : <p className="py-2 text-center text-xs text-muted-foreground">{isSaved ? t('browse.saved.allLoaded') : t('browse.allLoaded')}</p>}
           </>
-          : <EmptyResults isSaved={isSaved} hasFilters={hasFilters} onClear={clearFilters} />}
+          : <EmptyResults isSaved={isSaved} isFollowing={isFollowing} hasFilters={hasFilters} onClear={clearFilters} />}
       </>}
   </section>
 }
 
-function savedStatusText(feed: ReturnType<typeof useWorksFeed>, isSaved: boolean, user: ReturnType<typeof useAuth>['user'], t: ReturnType<typeof useI18n>['t']) {
-  if (isSaved && !user) return null
+function feedStatusText(feed: ReturnType<typeof useWorksFeed>, isSaved: boolean, isFollowing: boolean, user: ReturnType<typeof useAuth>['user'], t: ReturnType<typeof useI18n>['t']) {
+  if ((isSaved || isFollowing) && !user) return null
   if (feed.loading && !feed.items.length) return t('browse.loading')
   if (feed.error && !feed.items.length) return null
   if (!feed.items.length) return t('browse.count', { count: 0 })
@@ -388,13 +393,13 @@ function sortLabel(t: ReturnType<typeof useI18n>['t'], sort: FeedSort, isSaved: 
   }
 }
 
-function SavedLoginGate({ onLogin, goDiscover }: { onLogin: () => void; goDiscover: ReactNode }) {
+function FeedLoginGate({ title, detail, onLogin, goDiscover }: { title: string; detail: string; onLogin: () => void; goDiscover: ReactNode }) {
   const { t } = useI18n()
   return <Empty className="border border-dashed py-14">
     <EmptyHeader>
       <EmptyMedia variant="icon"><LockKeyhole aria-hidden="true" /></EmptyMedia>
-      <EmptyTitle>{t('browse.savedLoginTitle')}</EmptyTitle>
-      <EmptyDescription>{t('browse.savedLoginDetail')}</EmptyDescription>
+      <EmptyTitle>{title}</EmptyTitle>
+      <EmptyDescription>{detail}</EmptyDescription>
     </EmptyHeader>
     <EmptyContent className="flex-row flex-wrap justify-center">
       <Button type="button" onClick={onLogin}>{t('common.login')}</Button>
@@ -403,15 +408,23 @@ function SavedLoginGate({ onLogin, goDiscover }: { onLogin: () => void; goDiscov
   </Empty>
 }
 
-function EmptyResults({ isSaved, hasFilters, onClear }: { isSaved: boolean; hasFilters: boolean; onClear: () => void }) {
+function EmptyResults({ isSaved, isFollowing, hasFilters, onClear }: { isSaved: boolean; isFollowing: boolean; hasFilters: boolean; onClear: () => void }) {
   const { t } = useI18n()
-  const title = isSaved ? (hasFilters ? t('browse.empty.savedFiltered') : t('browse.empty.saved')) : hasFilters ? t('browse.empty.filtered') : t('browse.empty.discover')
-  const detail = isSaved ? (hasFilters ? t('browse.detail.savedFiltered') : t('browse.detail.saved')) : hasFilters ? t('browse.detail.filtered') : t('browse.detail.discover')
+  const title = isSaved
+    ? (hasFilters ? t('browse.empty.savedFiltered') : t('browse.empty.saved'))
+    : isFollowing
+      ? (hasFilters ? t('browse.empty.followingFiltered') : t('browse.empty.following'))
+      : hasFilters ? t('browse.empty.filtered') : t('browse.empty.discover')
+  const detail = isSaved
+    ? (hasFilters ? t('browse.detail.savedFiltered') : t('browse.detail.saved'))
+    : isFollowing
+      ? (hasFilters ? t('browse.detail.followingFiltered') : t('browse.detail.following'))
+      : hasFilters ? t('browse.detail.filtered') : t('browse.detail.discover')
   return <div className="grid gap-3">
     <NoResults title={title} detail={detail} />
     <div className="flex flex-wrap justify-center gap-2">
       {hasFilters ? <Button type="button" variant="outline" onClick={onClear}>{t('browse.clearFilters')}</Button> : null}
-      {isSaved && !hasFilters ? <Button variant="outline" asChild><Link to="/" search={{}}>{t('browse.goDiscover')}</Link></Button> : null}
+      {(!isSaved || isFollowing) && !hasFilters ? <Button variant="outline" asChild><Link to="/" search={{}}>{t('browse.goDiscover')}</Link></Button> : null}
     </div>
   </div>
 }
@@ -432,7 +445,7 @@ function FeedSkeleton() {
   </div>
 }
 
-async function fetchDiscoveryFeed(search: BrowseSearch, tagLabels: string[] | undefined, targetCount: number) {
+async function fetchDiscoveryFeed(search: BrowseSearch, tagLabels: string[] | undefined, targetCount: number, view: 'public' | 'following' = 'public') {
   const collected: FeedItem[] = []
   const seen = new Set<string>()
   let cursor: string | undefined
@@ -445,7 +458,7 @@ async function fetchDiscoveryFeed(search: BrowseSearch, tagLabels: string[] | un
       tags: tagLabels,
       environment: search.env,
       sort: search.sort,
-      view: 'public',
+      view,
       cursor,
       limit: Math.min(50, Math.max(1, remaining)),
     })
@@ -463,7 +476,8 @@ async function fetchDiscoveryFeed(search: BrowseSearch, tagLabels: string[] | un
 
 function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boolean, tagLabels: string[] | undefined) {
   const saved = search.view === 'saved'
-  const blocked = saved && !signedIn
+  const following = search.view === 'following'
+  const blocked = (saved || following) && !signedIn
   const cacheKey = feedSnapshotKey([search.q, search.kind, search.sort, search.env, search.tags, search.view, userId])
   const requestKey = JSON.stringify([search.q, search.kind, search.sort, search.env, search.tags, tagLabels, search.view, userId])
   const initialRef = useRef<{ key: string; snapshot: FeedSnapshot | null } | null>(null)
@@ -525,7 +539,7 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
         items: filterSavedFeedItems(savedFeedItems(page.items), { q: search.q, kind: search.kind, env: search.env, tags: search.tags, sort: search.sort }),
         nextCursor: null,
       }))
-      : fetchDiscoveryFeed(search, tagLabels, targetCount)
+      : fetchDiscoveryFeed(search, tagLabels, targetCount, following ? 'following' : 'public')
     request.then(page => {
       if (!active || generation.current !== current) return
       setItems(page.items)
@@ -592,7 +606,7 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
     try {
       const page = await api.listWorks({
         q: search.q, kind: search.kind, tags: tagLabels, environment: search.env,
-        sort: search.sort, view: 'public',
+        sort: search.sort, view: following ? 'following' : 'public',
         cursor: nextCursor, limit: batchSize,
       })
       if (generation.current !== current) return
@@ -607,7 +621,7 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
     } finally {
       if (generation.current === current) setLoadingMore(false)
     }
-  }, [nextCursor, loadingMore, search.q, search.kind, tagLabels, search.env, search.sort])
+  }, [nextCursor, loadingMore, search.q, search.kind, tagLabels, search.env, search.sort, following])
 
   const rememberPosition = useCallback(() => {
     if (!blocked) patchFeedScroll(cacheKeyRef.current, window.scrollY)
@@ -617,12 +631,51 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
   return { items, nextCursor, loading, loadingMore, error, loadMore, reload, rememberPosition }
 }
 
-function FeedCard({ item, eager, onOpen }: { item: FeedItem; eager: boolean; onOpen: () => void }) {
+function FollowingRail() {
+  const { user } = useAuth()
+  const { t } = useI18n()
+  const query = useApiQuery(['my-following', user?.id ?? 'guest'], () => api.myFollowing())
+  if (query.loading) return <FollowingRailSkeleton />
+  if (query.error || !query.data?.items.length) return null
+  const people = query.data.items
+  return <section aria-labelledby="following-rail-heading" className="min-w-0">
+    <div className="mb-2 flex items-baseline justify-between gap-3">
+      <h2 id="following-rail-heading" className="text-sm font-medium">{t('following.railTitle')}</h2>
+      <span className="text-xs text-muted-foreground tabular-nums">{t('following.railCount', { count: people.length })}</span>
+    </div>
+    <div className="relative">
+      <ul aria-label={t('following.railLabel')} className="flex min-w-0 snap-x snap-mandatory gap-2 overflow-x-auto overscroll-x-contain pb-2 [scrollbar-width:thin]">
+        {people.map(person => <li key={person.id} className="shrink-0 snap-start">
+          <Link to="/users/$userId" params={{ userId: person.id }} title={`@${person.username}`} className="group flex w-20 flex-col items-center gap-1.5 rounded-lg p-1.5 text-center outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
+            <Avatar className="size-11 ring-1 ring-border shadow-sm transition-shadow group-hover:ring-foreground/25">
+              <AvatarFallback className="bg-secondary text-sm font-semibold text-secondary-foreground">{person.displayName.slice(0, 1)}</AvatarFallback>
+            </Avatar>
+            <span className="w-full truncate text-xs text-foreground">{person.displayName}</span>
+          </Link>
+        </li>)}
+      </ul>
+      <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-background to-transparent" />
+    </div>
+  </section>
+}
+
+function FollowingRailSkeleton() {
+  return <div aria-hidden="true" className="grid gap-2">
+    <Skeleton className="h-4 w-20" />
+    <div className="flex gap-2">{Array.from({ length: 6 }).map((_, index) => <div key={index} className="flex w-20 flex-col items-center gap-1.5 p-1.5"><Skeleton className="size-11 rounded-full" /><Skeleton className="h-3 w-12" /></div>)}</div>
+  </div>
+}
+
+export function FeedCard({ item, eager, onOpen }: { item: FeedItem; eager: boolean; onOpen: () => void }) {
   const { t } = useI18n()
   const { work, bookmark } = item
   const versionSearch = feedCardVersionSearch(item)
   const unavailableKey = bookmark && !bookmark.readable ? savedUnavailableMessageKey(bookmark) : null
-  return <Card data-feed-card className="group h-full min-w-0 gap-0 overflow-hidden rounded-xl p-0 shadow-none transition-colors hover:border-foreground/25 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background">
+  const authorContent = <>
+    <Avatar className="hidden size-4 shrink-0 min-[22.5rem]:inline-flex"><AvatarFallback className="text-[9px]">{work.owner.displayName.slice(0, 1)}</AvatarFallback></Avatar>
+    <span className="truncate" title={work.owner.displayName}>{work.owner.displayName}</span>
+  </>
+  return <Card data-feed-card className="group relative h-full min-w-0 gap-0 overflow-hidden rounded-xl p-0 shadow-none transition-colors hover:border-foreground/25 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background">
     <Link
       id={`feed-work-${work.id}`}
       to="/works/$workId"
@@ -633,8 +686,9 @@ function FeedCard({ item, eager, onOpen }: { item: FeedItem; eager: boolean; onO
       aria-label={bookmark
         ? t(bookmark.readable ? 'browse.saved.viewFixed' : 'browse.saved.viewUnavailable', { title: work.title, version: bookmark.versionId })
         : t('browse.viewWork', { title: work.title })}
-      className="flex h-full min-w-0 flex-col rounded-[inherit] outline-none"
-    >
+      className="absolute inset-0 z-0 rounded-[inherit] outline-none"
+    />
+    <div className="pointer-events-none relative z-0 flex h-full min-w-0 flex-col">
       <div className="relative">
         <WorkCover kind={work.kind} cover={work.cover} sampleText={work.kind === 'prompt' ? work.summary : undefined} eager={eager} />
         {bookmark ? <Badge variant={bookmark.readable ? 'secondary' : 'destructive'} className="absolute top-2 left-2 shadow-sm" title={bookmark.versionId} aria-hidden="true">{bookmark.readable ? t('browse.saved.fixedVersion') : t('browse.saved.unavailable.badge')}</Badge> : null}
@@ -647,13 +701,15 @@ function FeedCard({ item, eager, onOpen }: { item: FeedItem; eager: boolean; onO
           <span className="flex min-w-0 items-center gap-1">
             <span className="shrink-0 font-medium text-foreground/80">{workKindLabel(t, work.kind)}</span>
             <span aria-hidden="true" className="text-muted-foreground/60">·</span>
-            <span className="truncate" title={work.owner.displayName}>{work.owner.displayName}</span>
+            {work.owner.id
+              ? <Link to="/users/$userId" params={{ userId: work.owner.id }} aria-label={t('user.viewProfile', { name: work.owner.displayName })} className="pointer-events-auto relative z-10 inline-flex min-w-0 items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-ring">{authorContent}</Link>
+              : <span className="inline-flex min-w-0 items-center gap-1">{authorContent}</span>}
           </span>
           <span className="inline-flex shrink-0 items-center gap-1 tabular-nums" aria-label={t('browse.likes', { count: work.likes })}>
             <Heart className="size-3.5" aria-hidden="true" />{work.likes}
           </span>
         </div>
       </div>
-    </Link>
+    </div>
   </Card>
 }

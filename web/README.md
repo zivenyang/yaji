@@ -60,11 +60,13 @@ pnpm build
 | 路径 | 真实能力 |
 |---|---|
 | `/connect` | 静态 Agent 接入页：当前 origin 的 MCP/OAuth、Claude Code/Codex 命令、`llms.txt` 和接入包下载；不依赖登录。 |
-| `/` | `GET /api/works` 服务端查询与游标分页：关键词、类型、多选标签、运行条件、排序/精选；滚动与「加载更多」；返回列表保留筛选与滚动位置。`view=saved` 需登录，改用 `GET /api/me/bookmarks`：每条收藏使用服务端返回的固定 `versionId` 和 `readable` 状态；可读卡片链接带 `?version=`，撤回/不可用仍保留并显示失效原因，绝不自动打开推荐版。标签选项来自公开发现流前 50 件作品。 |
-| `/works/$workId` | `GET /api/works/{id}?version=` 固定版 WorkView；版本下拉仍走显式参数；预览票据 iframe；目录文件经只读文件 API 打开；展示真实依赖、来源、证据、摘要与版本状态。点赞、收藏固定版、Fork、反馈/举报、维护者标签编辑都调用真实 API；Skill/MCP/插件只生成带固定版的交接请求，明确不自动安装。 |
-| `/preview/$workId` | 沉浸预览页；只读取固定版并申请票据，展示独立预览站地址，可在新窗口锁定同一版本打开。不再读取前端样例数据，旧 `createPortal` 私有预览逻辑已删除。 |
-| `/studio` | 登录后读取 `GET /api/me/works`；新建私有作品；`GET /api/me/feedback/todo` 维护者质量队列（open→tracking→resolved，可关联真实修复版）；`GET /api/me/feedback` 查看自己提交的反馈/举报、回复与修复版链接。首次公开的 202 会显示 `approvalId` 与等待状态，未批准前不显示公开成功。 |
-| `/studio/works/$workId` | 维护者上传单文件或 ZIP（≤10 MiB）+ semver/说明，multipart 先 `POST /api/works/{id}/versions` 再显式 publish；可撤回指定版；可保存摘要、公开后允许 Fork、修改推荐版本（均不创建新版本）。Git 导入显示为「第一批未在 Web 接通」，不伪造导入或发布。 |
+| `/` | `GET /api/works` 服务端查询与游标分页：关键词、类型、多选标签、运行条件、排序/精选；滚动与「加载更多」；返回列表保留筛选与滚动位置。`view=saved` 需登录，改用 `GET /api/me/bookmarks`：每条收藏使用服务端返回的固定 `versionId` 和 `readable` 状态；可读卡片链接带 `?version=`，撤回/不可用仍保留并显示失效原因，绝不自动打开推荐版。`view=following` 需登录，复用同一套筛选与卡片，只列已关注作者的公开作品。标签选项来自公开发现流前 50 件作品。 |
+| `/users/$userId` | `GET /api/users/{id}` 公开资料与社交计数；`GET /api/users/{id}/works` 作者全部公开作品；关注/取关走真实写接口，不能自关注。作品卡作者头像与详情作者头像进入这里。 |
+| `/?view=following` | `GET /api/works?view=following` 只返回已关注作者的公开作品；顶部 `GET /api/me/following` 横向头像列表展示当前关注用户（头像在上、用户名在下），头像/昵称进入用户空间，未登录时显示登录门。 |
+| `/works/$workId` | `GET /api/works/{id}?version=` 固定版 WorkView；版本下拉仍走显式参数；预览票据 iframe；目录文件经只读文件 API 打开；展示真实依赖、来源、证据、摘要与版本状态。作者姓名/头像进入用户空间。点赞、收藏固定版、Fork、反馈/举报、维护者标签编辑都调用真实 API；Skill/MCP/插件只生成带固定版的交接请求，明确不自动安装。 |
+| `/preview/$workId` | 沉浸预览页；只读取固定版并申请票据；成功时全屏 iframe 直接显示预览站，不渲染雅集标题、说明或票据栏。不再读取前端样例数据，旧 `createPortal` 私有预览逻辑已删除。 |
+| `/studio` | 登录后读取 `GET /api/me/works`；总览用作品状态统计与封面作品卡展示作品，卡片进入维护页；新建私有作品；`GET /api/me/feedback/todo` 维护者质量队列（open→tracking→resolved，可关联真实修复版）；`GET /api/me/feedback` 查看自己提交的反馈/举报、回复与修复版链接。首次公开的 202 会显示 `approvalId` 与等待状态，未批准前不显示公开成功。 |
+| `/studio/works/$workId` | 作品维护页：封面与版本状态头、上传→发布→推荐→公开四步流程，主栏上传单文件或 ZIP（≤10 MiB）+ semver/说明并显式 publish，版本以时间线展示；侧栏维护摘要、允许 Fork、推荐版本和可见性/审批（均不创建新版本）。顶部「更多」菜单和侧栏提供归档、恢复与永久删除；归档从公开/社交读路径隐藏，可恢复；删除需输入作品标题确认。Git 导入只保留未接通一行，不伪造导入或发布。 |
 | `/admin` | 真实 `GET /api/admin/overview`；公开作品列表；精选；单版撤回（理由）；审批队列批准/拒绝；举报处置；成员停用/启用（应急管理员受保护，服务端错误如实显示）；审计查询。`/admin/jobs` 与 `/admin/settings` 明确标注第一批未接入并给出原因。 |
 
 ## 第一批未接通 / 明确占位

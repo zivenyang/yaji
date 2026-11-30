@@ -1,5 +1,5 @@
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
-import { Bookmark, Check, ChevronDown, Compass, FolderKanban, Languages, LayoutGrid, LogIn, LogOut, Menu, Moon, Plug, Plus, Search, ShieldCheck, Sun, Tags } from 'lucide-react'
+import { Bookmark, Check, ChevronDown, Compass, FolderKanban, Languages, LayoutGrid, LogIn, LogOut, Menu, Moon, Plug, Plus, Search, ShieldCheck, Sun, Tags, Users } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -120,7 +120,7 @@ export function AppShell() {
         {sessionExpired ? <div className="mb-4"><Note title={t('session.expiredTitle')} destructive>{t('session.expiredDetail')}<Button type="button" size="sm" className="ml-2" onClick={openLogin}>{t('session.relogin')}</Button><Button type="button" size="sm" variant="ghost" onClick={clearExpired}>{t('session.dismiss')}</Button></Note></div> : null}
         {sessionError ? <div className="mb-4"><Note title={t('session.errorTitle')} destructive>{localizeApiErrorMessage(sessionError, language)}<Button type="button" size="sm" variant="outline" className="ml-2" onClick={() => void refreshSession()}>{t('session.retry')}</Button></Note></div> : null}
         <main id="main" tabIndex={-1} className="min-w-0"><Outlet /></main>
-        {location.pathname !== '/' && !location.pathname.startsWith('/works/') ? <footer className="mt-8 text-xs text-muted-foreground"><Separator className="mb-4" /><p>{t('app.footer')}</p></footer> : null}
+        {location.pathname !== '/' && !location.pathname.startsWith('/works/') && !location.pathname.startsWith('/users/') && !location.pathname.startsWith('/studio') ? <footer className="mt-8 text-xs text-muted-foreground"><Separator className="mb-4" /><p>{t('app.footer')}</p></footer> : null}
       </div>
     </div>
     <AuthDialog />
@@ -150,31 +150,34 @@ function MainNavigation({ collapsed = false, categoriesOpen, onCategories, tagsO
   const { t } = useI18n()
   const navigate = useNavigate()
   const { pathname, search } = useRouterState({ select: state => state.location })
-  const onBrowse = pathname === '/' && search.view !== 'saved'
+  const onSaved = pathname === '/' && search.view === 'saved'
+  const onFollowing = pathname === '/' && search.view === 'following'
+  const onBrowse = pathname === '/' && search.view !== 'saved' && search.view !== 'following'
+  const onFilterableFeed = pathname === '/' && search.view !== 'saved'
   const onDiscover = onBrowse || pathname.startsWith('/works/')
   const onStudio = pathname.startsWith('/studio')
-  const onSaved = pathname === '/' && search.view === 'saved'
   const onConnect = pathname.startsWith('/connect')
   const onAdmin = pathname.startsWith('/admin')
   const buttonSize = collapsed ? 'icon' : 'default'
   const placement = collapsed ? 'self-center' : 'w-full justify-start'
   const labelClass = collapsed ? 'sr-only' : undefined
-  const selectedTags = onBrowse ? normalizeTagSearch(search.tags) : undefined
+  const selectedTags = onFilterableFeed ? normalizeTagSearch(search.tags) : undefined
   function selectTag(tag: string) {
-    void navigate({ to: '/', search: previous => onBrowse ? { ...previous, tags: toggleWorkTag(normalizeTagSearch(previous.tags), tag) } : { tags: [tag] }, replace: onBrowse, resetScroll: true })
+    void navigate({ to: '/', search: previous => onFilterableFeed ? { ...previous, tags: toggleWorkTag(normalizeTagSearch(previous.tags), tag) } : { tags: [tag] }, replace: onFilterableFeed, resetScroll: true })
     onNavigate?.()
   }
   return <nav aria-label={t('nav.primary')} className="flex flex-col gap-1 px-3">
-    <Button asChild variant={onDiscover ? 'secondary' : 'ghost'} size={buttonSize} className={placement}><Link to="/" search={{}} title={collapsed ? t('nav.discover') : undefined} aria-current={onDiscover ? 'page' : undefined} onClick={onNavigate}><Compass aria-hidden="true" /><span className={labelClass}>{t('nav.discover')}</span></Link></Button>
+    <Button asChild variant={onDiscover ? 'secondary' : 'ghost'} size={buttonSize} className={placement}><Link to="/" search={{}} activeOptions={{ exact: true, includeSearch: true }} title={collapsed ? t('nav.discover') : undefined} aria-current={onDiscover ? 'page' : undefined} onClick={onNavigate}><Compass aria-hidden="true" /><span className={labelClass}>{t('nav.discover')}</span></Link></Button>
+    <Button asChild variant={onFollowing ? 'secondary' : 'ghost'} size={buttonSize} className={placement}><Link to="/" search={{ view: 'following' }} activeOptions={{ exact: true, includeSearch: true }} title={collapsed ? t('nav.following') : undefined} aria-current={onFollowing ? 'page' : undefined} onClick={onNavigate}><Users aria-hidden="true" /><span className={labelClass}>{t('nav.following')}</span></Link></Button>
+    <Button asChild variant={onSaved ? 'secondary' : 'ghost'} size={buttonSize} className={placement}><Link to="/" search={{ view: 'saved' }} activeOptions={{ exact: true, includeSearch: true }} title={collapsed ? t('nav.saved') : undefined} aria-current={onSaved ? 'page' : undefined} onClick={onNavigate}><Bookmark aria-hidden="true" /><span className={labelClass}>{t('nav.saved')}</span></Link></Button>
     <Button asChild variant={onStudio ? 'secondary' : 'ghost'} size={buttonSize} className={placement}><Link to="/studio" search={{}} title={collapsed ? t('nav.studio') : undefined} aria-current={onStudio ? 'page' : undefined} onClick={onNavigate}><FolderKanban aria-hidden="true" /><span className={labelClass}>{t('nav.studio')}</span></Link></Button>
-    <Button asChild variant={onSaved ? 'secondary' : 'ghost'} size={buttonSize} className={placement}><Link to="/" search={{ view: 'saved' }} title={collapsed ? t('nav.saved') : undefined} aria-current={onSaved ? 'page' : undefined} onClick={onNavigate}><Bookmark aria-hidden="true" /><span className={labelClass}>{t('nav.saved')}</span></Link></Button>
     <Button asChild variant={onConnect ? 'secondary' : 'ghost'} size={buttonSize} className={placement}><Link to="/connect" title={collapsed ? t('nav.connect') : undefined} aria-current={onConnect ? 'page' : undefined} onClick={onNavigate}><Plug aria-hidden="true" /><span className={labelClass}>{t('nav.connect')}</span></Link></Button>
     <Separator className="my-2" />
     <Button type="button" variant="ghost" size={buttonSize} className={placement} title={collapsed ? t('nav.categories') : undefined} aria-expanded={!collapsed && categoriesOpen} onClick={onCategories}><LayoutGrid aria-hidden="true" /><span className={labelClass}>{t('nav.categories')}</span>{!collapsed ? <ChevronDown aria-hidden="true" className={cn('ml-auto', !categoriesOpen && '-rotate-90')} /> : null}</Button>
     {!collapsed && categoriesOpen ? <div className="ml-4 flex flex-col gap-0.5 border-l pl-2">
       {kinds.map(id => {
         const active = onBrowse && search.kind === id
-        return <Button asChild key={id} variant={active ? 'secondary' : 'ghost'} size="sm" className="w-full justify-start"><Link to="/" search={previous => ({ ...(onBrowse ? previous : {}), kind: id })} aria-current={active ? 'true' : undefined} onClick={onNavigate}>{workKindLabel(t, id)}</Link></Button>
+        return <Button asChild key={id} variant={active ? 'secondary' : 'ghost'} size="sm" className="w-full justify-start"><Link to="/" search={previous => ({ ...(onBrowse ? previous : {}), kind: id })} activeOptions={{ exact: true, includeSearch: true }} aria-current={active ? 'true' : undefined} onClick={onNavigate}>{workKindLabel(t, id)}</Link></Button>
       })}
     </div> : null}
     <Button type="button" variant={selectedTags?.length ? 'secondary' : 'ghost'} size={buttonSize} className={placement} title={collapsed ? t('nav.tags') : undefined} aria-expanded={!collapsed && tagsOpen} onClick={onTags}><Tags aria-hidden="true" /><span className={labelClass}>{t('nav.tags')}</span>{!collapsed ? <>{selectedTags?.length ? <span className="ml-auto tabular-nums" aria-label={t('nav.selectedTagCount', { count: selectedTags.length })}>{selectedTags.length}</span> : null}<ChevronDown aria-hidden="true" className={cn(!selectedTags?.length && 'ml-auto', !tagsOpen && '-rotate-90')} /></> : null}</Button>

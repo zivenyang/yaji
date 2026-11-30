@@ -99,6 +99,7 @@ type Work struct {
 	Revision             int64      `db:"revision"`
 	EverPublic           bool       `db:"ever_public"`
 	PublishedAt          *time.Time `db:"published_at"`
+	ArchivedAt           *time.Time `db:"archived_at"`
 	CreatedAt            time.Time  `db:"created_at"`
 	UpdatedAt            time.Time  `db:"updated_at"`
 }
@@ -299,6 +300,27 @@ type UserRef struct {
 	DisplayName string `json:"displayName"`
 }
 
+// UserProfileView 是用户空间的公开资料：身份、加入时间、社交计数与当前
+// 查看者的关注关系。不包含邮箱、目录标识或其它登录凭据。
+type UserProfileView struct {
+	UserView
+	Followers    int64 `json:"followers"`
+	Following    int64 `json:"following"`
+	PublicWorks  int64 `json:"publicWorks"`
+	FollowedByMe bool  `json:"followedByMe"`
+	IsSelf       bool  `json:"isSelf"`
+}
+
+// FollowingUserView 是“我正在关注的人”列表项。只返回公开可见的身份字段
+// 与关注时间，不返回邮箱、目录标识或密码信息。
+type FollowingUserView struct {
+	ID          string    `json:"id"`
+	Username    string    `json:"username"`
+	DisplayName string    `json:"displayName"`
+	Role        string    `json:"role"`
+	FollowedAt  time.Time `json:"followedAt"`
+}
+
 type InstanceView struct {
 	ID                  string `json:"id"`
 	Mode                string `json:"mode"`
@@ -340,6 +362,7 @@ type WorkCard struct {
 	Likes                int64           `json:"likes"`
 	Liked                bool            `json:"liked"`
 	Bookmarked           bool            `json:"bookmarked"`
+	Archived             bool            `json:"archived"`
 	PreviewAvailable     bool            `json:"previewAvailable"`
 	ForkedFrom           *ForkedFromView `json:"forkedFrom"`
 	Capabilities         Capabilities    `json:"capabilities"`
