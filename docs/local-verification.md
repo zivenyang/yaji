@@ -217,7 +217,7 @@ make docker-down        # 停止容器，保留数据卷
 YAJI_GO_IMAGE=golang-local:1.27 YAJI_RUNTIME_IMAGE=user-env-base:latest YAJI_NODE_IMAGE=node:20-slim YAJI_NGINX_IMAGE=nginx:alpine YAJI_NPM_REGISTRY=https://registry.npmmirror.com docker compose --profile stack build
 ```
 
-预期：`docker compose --profile stack ps` 中 app/frontend healthy、seed 已退出 0；`make docker-smoke` 输出容器栈检查 PASS 16 / FAIL 0 与完整 smoke PASS 32 / FAIL 0。容器与本地 `make dev` 共用 PostgreSQL/RustFS 数据卷，两种模式不宜同时做写操作验收。
+预期：`docker compose --profile stack ps` 中 app/frontend healthy、seed 已退出 0；`make docker-smoke` 输出容器栈检查 PASS 20 / FAIL 0 与完整 smoke PASS 32 / FAIL 0。容器与本地 `make dev` 共用 PostgreSQL/RustFS 数据卷，两种模式不宜同时做写操作验收。
 
 ### 3.7 中英双语与黑白主题
 
@@ -239,6 +239,19 @@ YAJI_GO_IMAGE=golang-local:1.27 YAJI_RUNTIME_IMAGE=user-env-base:latest YAJI_NOD
 - **下载原件名**：新上传单 HTML 下载头应是原 `.html` + `text/html`；生成 ZIP 才是 `.zip` + `application/zip`。旧单文件包由迁移 0003 回填。
 
 完整失败用例与容器证据见 [复审修复验收记录](review-fix-verification.md)。
+
+### 3.9 Agent 接入页与 llms.txt
+
+```sh
+BASE=http://127.0.0.1:8088
+curl -fsS "$BASE/connect" | grep -q 'id="root"'
+curl -fsS "$BASE/llms.txt" | grep -E '/mcp|claude mcp add|codex mcp add|yaji_whoami'
+curl -fsS "$BASE/llm.txt" | cmp -s - "$BASE/llms.txt"
+curl -fsS -o /tmp/yaji-agent-kit.zip "$BASE/agent-kit/yaji-agent-kit.zip"
+unzip -l /tmp/yaji-agent-kit.zip
+```
+
+页面应显示当前 origin 的 MCP/OAuth 地址、Claude Code / Codex CLI 命令和三个下载入口；接入包只含配置样例、README 与 Agent 指南，不含凭据或二进制。浏览器实测 `/connect`、`/llms.txt`、`/llm.txt` 和 ZIP 下载均可用。
 
 ## 4. 数据与故障排查
 

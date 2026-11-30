@@ -27,7 +27,7 @@ make verify
   gofmt/vet/build 通过
   Go 单测通过
   pnpm typecheck 通过
-  pnpm test      51 / 51 PASS
+  pnpm test      53 / 53 PASS（含 Agent 接入页新增用例）
   pnpm build     通过（仅既有 chunk 警告）
 ```
 
@@ -57,7 +57,7 @@ gitimport: strict host/port + base args PASS
 
 ```text
 make docker-smoke
-  容器检查 PASS 16 / FAIL 0
+  容器检查 PASS 20 / FAIL 0（含 Agent 接入/llms/接入包静态检查）
   完整 HTTP/MCP smoke PASS 32 / FAIL 0
 ```
 

@@ -2,7 +2,7 @@
 
 雅集是面向 Agent 与人的作品库：官方远程 MCP 是 Agent 的主入口，Web 负责发现、预览、交互和查看结果。同一套 Go 业务动作同时服务 Web、MCP 和经授权的 HTTP 传输，权限、版本、审批和审计只在服务端实现。
 
-当前仓库处于**第一批真实链路**阶段：本地账号、不可变版本、RustFS 制品、反馈修复闭环、Fork、撤回、独立预览、OAuth/MCP 已接通；真实双客户端业务闭环、LDAP/OIDC、公网 Git、生产审批与恢复仍未完成。完整边界见 [落地检查表](docs/implementation-readiness.md)、[实施契约](docs/api-contract.md) 和 [第一批验收记录](docs/first-slice-verification.md)。
+当前仓库处于**第一批真实链路**阶段：本地账号、不可变版本、RustFS 制品、反馈修复闭环、Fork、撤回、独立预览、OAuth/MCP 已接通；两款客户端已用本机自定义模型参数完成双向业务闭环，私有传输/断线/首次公开审批的模型实测、LDAP/OIDC、公网 Git、生产审批与恢复仍未完成。完整边界见 [落地检查表](docs/implementation-readiness.md)、[实施契约](docs/api-contract.md) 和 [第一批验收记录](docs/first-slice-verification.md)。
 
 ## 快速开始
 
@@ -13,7 +13,7 @@ cp .env.example .env
 make dev
 ```
 
-打开 <http://127.0.0.1:8088/>。开发账号 `linjian` / `mingjing` / `admin`，密码取 `.env` 的 `YAJI_DEV_PASSWORD`（默认 `yaji-dev-only`，仅本地开发）。
+打开 <http://127.0.0.1:8088/>；Agent 接入入口在 <http://127.0.0.1:8088/connect>，Agent 指南在 `/llms.txt`（兼容 `/llm.txt`）。开发账号 `linjian` / `mingjing` / `admin`，密码取 `.env` 的 `YAJI_DEV_PASSWORD`（默认 `yaji-dev-only`，仅本地开发）。
 
 也可以完全用容器运行前后端：
 
@@ -41,6 +41,7 @@ make test-integration   # 真实 PostgreSQL + RustFS 集成测试
 - **真实身份**：本地注册/登录/退出、Argon2id、服务端会话、CSRF、禁用账号撤销会话与令牌；无演示身份切换。
 - **不可变版本**：PostgreSQL 迁移与触发器、同作品 semver 唯一、逐文件 SHA-256、规范化 digest、原始字节摘要、RustFS 保存原件与预览对象、重复 semver 409。
 - **Agent 入口**：OAuth 2.1 + PKCE + 动态客户端注册/预注册、Streamable HTTP MCP（35 个工具）、维护者待办/审批查询/治理撤回/版本验证证据、上传下载票据、operationId 与可续办幂等租约。
+- **Agent 接入面板**：Web `/connect` 提供当前实例 MCP/OAuth、Claude Code/Codex 连接命令、`llms.txt`/`llm.txt` 和 Agent 接入包下载（不含凭据或二进制）。
 - **业务闭环**：发现、固定版详情、反馈提交、维护者跟进、关联更晚修复版、提交者查询、举报处置、首次公开审批（可取消/重提）、单版撤回、Fork 独立私有、点赞/收藏（固定版）、审计查询。
 - **独立预览**：不同 host/port、票据路径前缀、CSP sandbox、无 Cookie；票据绑定签发会话/访问令牌与可见性，退出/转私/禁用后立即拒绝。
 - **Web**：React 19 + TanStack Router + shadcn/ui，登录、发现、详情、Studio、Admin 接入真实 API；未接通项在界面明确标注。

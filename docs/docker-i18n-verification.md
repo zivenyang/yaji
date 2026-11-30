@@ -54,7 +54,7 @@ make docker-down       # 停止容器，保留卷
 
 ```text
 scripts/docker-smoke.sh（容器栈 + 完整 yaji-smoke）
-PASS 16 / FAIL 0
+PASS 20 / FAIL 0
 完整 yaji-smoke：PASS 32 / FAIL 0
 ```
 

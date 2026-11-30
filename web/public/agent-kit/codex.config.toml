@@ -1,0 +1,3 @@
+# 将 <YAJI_ORIGIN> 替换为雅集实例 origin；不要在这里放模型或雅集 token。
+[mcp_servers.yaji]
+url = "<YAJI_ORIGIN>/mcp"

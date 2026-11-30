@@ -34,6 +34,8 @@ FROM ${NGINX_IMAGE} AS runtime
 # 替换官方默认站点：SPA + 反向代理配置见 web/nginx.conf。
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
+# nginx worker 以非 root 用户读取静态文件；避免构建上下文中的 0600 权限导致 /llms.txt 403。
+RUN chmod -R a+rX /usr/share/nginx/html
 
 EXPOSE 80
 

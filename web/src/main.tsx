@@ -31,6 +31,7 @@ const workRoute = createRoute({ getParentRoute: () => rootRoute, path: '/works/$
 const previewRoute = createRoute({ getParentRoute: () => rootRoute, path: '/preview/$workId', validateSearch: validateVersionSearch, component: lazyRouteComponent(() => import('@/features/preview-sample'), 'ImmersivePreviewRoute') })
 const studioRoute = createRoute({ getParentRoute: () => rootRoute, path: '/studio', validateSearch: (search: Record<string, unknown>): { create?: '1' } => ({ create: search.create === '1' ? '1' : undefined }), component: lazyRouteComponent(() => import('@/features/studio'), 'StudioPage') })
 const studioWorkRoute = createRoute({ getParentRoute: () => rootRoute, path: '/studio/works/$workId', component: lazyRouteComponent(() => import('@/features/studio'), 'StudioWorkRoute') })
+const agentConnectRoute = createRoute({ getParentRoute: () => rootRoute, path: '/connect', component: lazyRouteComponent(() => import('@/features/agent-connect'), 'AgentConnectPage') })
 const adminRoute = createRoute({ getParentRoute: () => rootRoute, path: '/admin', component: AdminLayout })
 const adminOverviewRoute = createRoute({ getParentRoute: () => adminRoute, path: '/', component: lazyRouteComponent(() => import('@/features/admin'), 'AdminOverview') })
 const adminContentRoute = createRoute({ getParentRoute: () => adminRoute, path: 'content', validateSearch: validateAdminContentSearch, component: lazyRouteComponent(() => import('@/features/admin'), 'AdminContentPage') })
@@ -41,7 +42,7 @@ const adminJobsRoute = createRoute({ getParentRoute: () => adminRoute, path: 'jo
 const adminSettingsRoute = createRoute({ getParentRoute: () => adminRoute, path: 'settings', component: lazyRouteComponent(() => import('@/features/admin'), 'AdminSettingsPage') })
 const adminAuditRoute = createRoute({ getParentRoute: () => adminRoute, path: 'audit', component: lazyRouteComponent(() => import('@/features/admin'), 'AdminAuditPage') })
 
-const routeTree = rootRoute.addChildren([browseRoute, workRoute, previewRoute, studioRoute, studioWorkRoute, adminRoute.addChildren([adminOverviewRoute, adminContentRoute, adminApprovalsRoute, adminReportsRoute, adminMembersRoute, adminJobsRoute, adminSettingsRoute, adminAuditRoute])])
+const routeTree = rootRoute.addChildren([browseRoute, workRoute, previewRoute, studioRoute, studioWorkRoute, agentConnectRoute, adminRoute.addChildren([adminOverviewRoute, adminContentRoute, adminApprovalsRoute, adminReportsRoute, adminMembersRoute, adminJobsRoute, adminSettingsRoute, adminAuditRoute])])
 const router = createRouter({ routeTree, scrollRestoration: true, defaultPreload: 'intent' })
 
 declare module '@tanstack/react-router' { interface Register { router: typeof router } }

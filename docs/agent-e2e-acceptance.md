@@ -109,7 +109,7 @@ Claude Code 通过 `yaji_list_my_feedback` / `yaji_get_feedback` 查到 `status=
 | HTTP | `fb_9limb61ndnl0gfa5v4kg` → `op_efafmlf59kd45k7o0m3g` | `ver_htm7ehmasrj28004od90` → `op_aff59lqb20bjtaqflsjg` |
 | MCP | `fb_rnmgj2qia93np5gcfqrg` → `op_betjsbgbtr20ocjqg61g` | `ver_7ens5u7lu1ocjln2jkhg` → `op_2fi7a6ocdvfc1hc3tgsg` |
 
-检查：专用 PostgreSQL/RustFS 上跑完整 Go 单测和集成测试（未跳过集成）；Go `gofmt/vet/build`；Web `pnpm typecheck/test/build`（51/51，仅原有 chunk 警告）；额外独立库/桶上运行真实服务及 HTTP/MCP smoke（32/32）；准备脚本执行成功；`git diff --check` 通过。没有在现有开发库/桶执行迁移、清库或 smoke。
+检查：专用 PostgreSQL/RustFS 上跑完整 Go 单测和集成测试（未跳过集成）；Go `gofmt/vet/build`；Web `pnpm typecheck/test/build`（当时 51/51；当前包含接入页测试共 53/53，仅原有 chunk 警告）；额外独立库/桶上运行真实服务及 HTTP/MCP smoke（32/32）；准备脚本执行成功；`git diff --check` 通过。没有在现有开发库/桶执行迁移、清库或 smoke。
 
 改动定位：新 [事务幂等](../backend/internal/api/idempotency.go)，[DB 事务上下文](../backend/internal/db/db.go) 与原 API/auth handlers 接线；[MCP](../backend/internal/api/mcp_backend.go)、[传输](../backend/internal/api/transfers.go)、[签发](../backend/internal/api/works_access.go) 和 [上传迁移](../backend/migrations/0004_agent_upload_binding.sql)；服务端 MCP 协议脱敏日志；三个 `integration_agent_*_test.go` 与旧租约回归；[隔离样本](../backend/internal/seed/agent_acceptance.go)、[输入及预期](../backend/testdata/agent-e2e)、[准备脚本](../scripts/agent-e2e-prepare.sh) 和 [文件适配器](../scripts/agent-e2e-transfer.py)。既有审批流程复用，不增加审批平台或改 UI。
 

@@ -119,6 +119,37 @@ else
   bad "hashed asset 长缓存" "index.html 中找不到 /assets/*.js|css"
 fi
 
+# ---------- 1.1 Agent 接入静态入口 ----------
+section "Agent 接入 / llms.txt / 接入包"
+
+code=$(http_get "$TMP/connect.html" "$BASE_URL/connect")
+if [[ "$code" == "200" ]] && grep -q 'id="root"' "$TMP/connect.html"; then
+  ok "Agent 接入页 /connect 由 SPA 提供"
+else
+  bad "Agent 接入页" "HTTP ${code}"
+fi
+
+code=$(http_get "$TMP/llms.txt" "$BASE_URL/llms.txt")
+if [[ "$code" == "200" ]] && grep -Fq '/mcp' "$TMP/llms.txt" && grep -Fq 'yaji_whoami' "$TMP/llms.txt" && grep -Fq 'claude mcp add' "$TMP/llms.txt" && grep -Fq 'codex mcp add' "$TMP/llms.txt"; then
+  ok "llms.txt 返回 MCP/OAuth/客户端接入指引"
+else
+  bad "llms.txt" "HTTP ${code} 或缺少关键内容"
+fi
+
+code=$(http_get "$TMP/llm.txt" "$BASE_URL/llm.txt")
+if [[ "$code" == "200" ]] && cmp -s "$TMP/llms.txt" "$TMP/llm.txt"; then
+  ok "llm.txt 与 llms.txt 内容一致（兼容别名）"
+else
+  bad "llm.txt" "HTTP ${code} 或内容不一致"
+fi
+
+code=$(curl -sS -o "$TMP/yaji-agent-kit.zip" -w '%{http_code}' --max-time 30 "$BASE_URL/agent-kit/yaji-agent-kit.zip" 2>/dev/null) || code="000"
+if [[ "$code" == "200" ]] && [[ "$(head -c 2 "$TMP/yaji-agent-kit.zip")" == "PK" ]]; then
+  ok "Agent 接入包 ZIP 可下载"
+else
+  bad "Agent 接入包" "HTTP ${code} 或不是 ZIP"
+fi
+
 # ---------- 2. 会话 / 登录 / seed 数据 ----------
 section "会话 / 登录 / seed 数据"
 

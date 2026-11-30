@@ -16,7 +16,7 @@ pnpm build
 
 - `YAJI_API_ORIGIN` 可覆盖开发代理目标（默认 `http://127.0.0.1:8088`）。生产环境由 Go 服务同源托管 `web/dist`，不需要代理。
 - 浏览器标题、样式与字体不依赖 CDN；界面使用系统字体，封面只读取实例内置的 `/covers/*.svg`。
-- 测试命令使用 Node 的类型剥离运行 `tests/*.test.ts`，不引入测试框架或额外运行时依赖。`tests/i18n.test.ts` 与 `tests/theme.test.ts` 覆盖双语、回退、插值、语言/主题解析与 API 错误映射；`tsc` 会强制英文词典补齐中文词典的每一个键。
+- 测试命令使用 Node 的类型剥离运行 `tests/*.test.ts`，不引入测试框架或额外运行时依赖。`tests/i18n.test.ts`、`tests/theme.test.ts` 与 `tests/agent-connect.test.ts` 覆盖双语、回退、插值、语言/主题解析、API 错误映射和 Agent 接入命令/`llms.txt`/接入包；`tsc` 会强制英文词典补齐中文词典的每一个键。
 
 ## 语言与主题
 
@@ -57,6 +57,7 @@ pnpm build
 
 | 路径 | 真实能力 |
 |---|---|
+| `/connect` | 静态 Agent 接入页：当前 origin 的 MCP/OAuth、Claude Code/Codex 命令、`llms.txt`/`llm.txt` 和接入包下载；不依赖登录。 |
 | `/` | `GET /api/works` 服务端查询与游标分页：关键词、类型、多选标签、运行条件、排序/精选；滚动与「加载更多」；返回列表保留筛选与滚动位置。`view=saved` 需登录，改用 `GET /api/me/bookmarks`：每条收藏使用服务端返回的固定 `versionId` 和 `readable` 状态；可读卡片链接带 `?version=`，撤回/不可用仍保留并显示失效原因，绝不自动打开推荐版。标签选项来自公开发现流前 50 件作品。 |
 | `/works/$workId` | `GET /api/works/{id}?version=` 固定版 WorkView；版本下拉仍走显式参数；预览票据 iframe；目录文件经只读文件 API 打开；展示真实依赖、来源、证据、摘要与版本状态。点赞、收藏固定版、Fork、反馈/举报、维护者标签编辑都调用真实 API；Skill/MCP/插件只生成带固定版的交接请求，明确不自动安装。 |
 | `/preview/$workId` | 沉浸预览页；只读取固定版并申请票据，展示独立预览站地址，可在新窗口锁定同一版本打开。不再读取前端样例数据，旧 `createPortal` 私有预览逻辑已删除。 |

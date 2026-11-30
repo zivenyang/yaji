@@ -1,5 +1,5 @@
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
-import { Bookmark, Check, ChevronDown, Compass, FolderKanban, Languages, LayoutGrid, LogIn, LogOut, Menu, Moon, Mountain, Plus, Search, ShieldCheck, Sun, Tags } from 'lucide-react'
+import { Bookmark, Check, ChevronDown, Compass, FolderKanban, Languages, LayoutGrid, LogIn, LogOut, Menu, Moon, Mountain, Plug, Plus, Search, ShieldCheck, Sun, Tags } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -147,6 +147,7 @@ function MainNavigation({ collapsed = false, categoriesOpen, onCategories, tagsO
   const onDiscover = onBrowse || pathname.startsWith('/works/')
   const onStudio = pathname.startsWith('/studio')
   const onSaved = pathname === '/' && search.view === 'saved'
+  const onConnect = pathname.startsWith('/connect')
   const onAdmin = pathname.startsWith('/admin')
   const buttonSize = collapsed ? 'icon' : 'default'
   const placement = collapsed ? 'self-center' : 'w-full justify-start'
@@ -160,6 +161,7 @@ function MainNavigation({ collapsed = false, categoriesOpen, onCategories, tagsO
     <Button asChild variant={onDiscover ? 'secondary' : 'ghost'} size={buttonSize} className={placement}><Link to="/" search={{}} title={collapsed ? t('nav.discover') : undefined} aria-current={onDiscover ? 'page' : undefined} onClick={onNavigate}><Compass aria-hidden="true" /><span className={labelClass}>{t('nav.discover')}</span></Link></Button>
     <Button asChild variant={onStudio ? 'secondary' : 'ghost'} size={buttonSize} className={placement}><Link to="/studio" search={{}} title={collapsed ? t('nav.studio') : undefined} aria-current={onStudio ? 'page' : undefined} onClick={onNavigate}><FolderKanban aria-hidden="true" /><span className={labelClass}>{t('nav.studio')}</span></Link></Button>
     <Button asChild variant={onSaved ? 'secondary' : 'ghost'} size={buttonSize} className={placement}><Link to="/" search={{ view: 'saved' }} title={collapsed ? t('nav.saved') : undefined} aria-current={onSaved ? 'page' : undefined} onClick={onNavigate}><Bookmark aria-hidden="true" /><span className={labelClass}>{t('nav.saved')}</span></Link></Button>
+    <Button asChild variant={onConnect ? 'secondary' : 'ghost'} size={buttonSize} className={placement}><Link to="/connect" title={collapsed ? t('nav.connect') : undefined} aria-current={onConnect ? 'page' : undefined} onClick={onNavigate}><Plug aria-hidden="true" /><span className={labelClass}>{t('nav.connect')}</span></Link></Button>
     <Separator className="my-2" />
     <Button type="button" variant="ghost" size={buttonSize} className={placement} title={collapsed ? t('nav.categories') : undefined} aria-expanded={!collapsed && categoriesOpen} onClick={onCategories}><LayoutGrid aria-hidden="true" /><span className={labelClass}>{t('nav.categories')}</span>{!collapsed ? <ChevronDown aria-hidden="true" className={cn('ml-auto', !categoriesOpen && '-rotate-90')} /> : null}</Button>
     {!collapsed && categoriesOpen ? <div className="ml-4 flex flex-col gap-0.5 border-l pl-2">

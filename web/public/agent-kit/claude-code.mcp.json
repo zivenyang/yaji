@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "yaji": {
+      "type": "http",
+      "url": "<YAJI_ORIGIN>/mcp"
+    }
+  }
+}

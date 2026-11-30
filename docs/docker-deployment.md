@@ -249,7 +249,7 @@ docker compose --profile stack down -v   # 删除 yaji-postgres / yaji-rustfs �
 
 ## 11. 本次验证结论与未验证项
 
-**已验证：** 在 arm64 Docker Desktop 上用本地等价镜像完成 `docker compose --profile stack build`、`up`、seed、健康检查、nginx 代理、MCP 代理、预览票据，以及 `scripts/docker-smoke.sh` 的容器检查（PASS 16/16）和完整 32 项 `yaji-smoke`（PASS 32/32）。Web 构建 + 51 项前端测试通过；Chrome 实测 zh/en × light/dark。：
+**已验证：** 在 arm64 Docker Desktop 上用本地等价镜像完成 `docker compose --profile stack build`、`up`、seed、健康检查、nginx 代理、MCP 代理、预览票据，以及 `scripts/docker-smoke.sh` 的容器检查（PASS 20/20，含 `/connect`、`/llms.txt`、`/llm.txt`、接入包 ZIP）和完整 32 项 `yaji-smoke`（PASS 32/32）。Web 构建 + 53 项前端测试通过；Chrome 实测 zh/en × light/dark。：
 
 - `YAJI_MODE=public YAJI_PREVIEW_ENABLED=false YAJI_REGISTRATION_ENABLED=false` 重建后，`/api/auth/session` 实际返回 `public/false/false`，注册 403，预览站与 preview-ticket 404，seed 输出「跳过开发 seed」并退出 0。
 - 默认主站 `localhost:18080`、预览 `127.0.0.1:18081` 为不同 host；Chrome 实测跨 host iframe 正常。
