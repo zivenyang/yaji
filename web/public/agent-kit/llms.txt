@@ -36,7 +36,6 @@ codex mcp list --json
 
 - [Agent 接入包](/agent-kit/yaji-agent-kit.zip)：Claude Code / Codex CLI 配置样例、README、Agent 接入说明；不含凭据、令牌或客户端二进制。
 - [llms.txt](/llms.txt)：本文件。
-- [llm.txt](/llm.txt)：本文件的兼容别名。
 
 ## 核心工作流
 

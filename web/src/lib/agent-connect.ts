@@ -37,7 +37,3 @@ export function agentKitHref(): string {
 export function llmsHref(): string {
   return '/llms.txt'
 }
-
-export function llmAliasHref(): string {
-  return '/llm.txt'
-}

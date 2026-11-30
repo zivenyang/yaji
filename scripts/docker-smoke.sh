@@ -136,18 +136,18 @@ else
   bad "llms.txt" "HTTP ${code} 或缺少关键内容"
 fi
 
-code=$(http_get "$TMP/llm.txt" "$BASE_URL/llm.txt")
-if [[ "$code" == "200" ]] && cmp -s "$TMP/llms.txt" "$TMP/llm.txt"; then
-  ok "llm.txt 与 llms.txt 内容一致（兼容别名）"
-else
-  bad "llm.txt" "HTTP ${code} 或内容不一致"
-fi
-
 code=$(curl -sS -o "$TMP/yaji-agent-kit.zip" -w '%{http_code}' --max-time 30 "$BASE_URL/agent-kit/yaji-agent-kit.zip" 2>/dev/null) || code="000"
 if [[ "$code" == "200" ]] && [[ "$(head -c 2 "$TMP/yaji-agent-kit.zip")" == "PK" ]]; then
   ok "Agent 接入包 ZIP 可下载"
 else
   bad "Agent 接入包" "HTTP ${code} 或不是 ZIP"
+fi
+
+code=$(http_get "$TMP/llm-alias.html" "$BASE_URL/llm.txt")
+if [[ "$code" == "404" ]]; then
+  ok "非标准 /llm.txt 明确 404（不会回退成 index.html）"
+else
+  bad "/llm.txt" "HTTP ${code}，非约定路径应删除"
 fi
 
 # ---------- 2. 会话 / 登录 / seed 数据 ----------

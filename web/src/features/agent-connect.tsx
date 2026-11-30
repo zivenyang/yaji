@@ -1,4 +1,4 @@
-import { BookOpen, Copy, Download, FileJson, FileText, Plug, Terminal } from 'lucide-react'
+import { Copy, Download, FileText, Plug, Terminal } from 'lucide-react'
 import { useState } from 'react'
 import { Note } from '@/components/review-ui'
 import { Badge } from '@/components/ui/badge'
@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   agentKitHref, claudeCommands, claudeMcpConfig, codexCommands, codexMcpConfig,
-  llmAliasHref, llmsHref, mcpEndpoint, oauthResourceMetadata,
+  llmsHref, mcpEndpoint, oauthResourceMetadata,
 } from '@/lib/agent-connect'
 import { useI18n } from '@/lib/i18n-context'
 
@@ -48,7 +48,6 @@ export function AgentConnectPage() {
       <div className="flex flex-wrap gap-2">
         <Button asChild><a href={agentKitHref()} download><Download data-icon="inline-start" aria-hidden="true" />{t('connect.downloadKit')}</a></Button>
         <Button asChild variant="outline"><a href={llmsHref()} target="_blank" rel="noreferrer"><FileText data-icon="inline-start" aria-hidden="true" />{t('connect.openLlms')}</a></Button>
-        <Button asChild variant="ghost"><a href={llmAliasHref()} target="_blank" rel="noreferrer"><BookOpen data-icon="inline-start" aria-hidden="true" />{t('connect.openLlmAlias')}</a></Button>
       </div>
     </div>
 
@@ -80,7 +79,6 @@ export function AgentConnectPage() {
         <CardContent className="grid min-w-0 gap-3">
           <Button asChild variant="default" className="w-full justify-start"><a href={agentKitHref()} download><Download data-icon="inline-start" aria-hidden="true" />{t('connect.downloadKit')}</a></Button>
           <Button asChild variant="outline" className="w-full justify-start"><a href={llmsHref()} target="_blank" rel="noreferrer"><FileText data-icon="inline-start" aria-hidden="true" />{t('connect.downloadLlms')}</a></Button>
-          <Button asChild variant="outline" className="w-full justify-start"><a href={llmAliasHref()} target="_blank" rel="noreferrer"><FileJson data-icon="inline-start" aria-hidden="true" />{t('connect.downloadLlmAlias')}</a></Button>
           <p className="text-xs leading-relaxed text-muted-foreground">{t('connect.kitIncludes')}</p>
         </CardContent>
       </Card>

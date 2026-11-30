@@ -46,7 +46,7 @@
 ## Agent 接入页（`/connect`）
 
 - 侧栏常驻「Agent 接入」，不要求登录；展示当前 origin 的 MCP 端点、OAuth 发现地址、Claude Code 与 Codex CLI 命令及项目配置样例。
-- 下载 `/llms.txt`、`/llm.txt`（别名）和 `/agent-kit/yaji-agent-kit.zip`。接入包只有配置样例、README 和 Agent 指南，明确不是独立 CLI，也不含令牌或客户端二进制。
+- 下载 `/llms.txt` 和 `/agent-kit/yaji-agent-kit.zip`。接入包只有配置样例、README 和 Agent 指南，明确不是独立 CLI，也不含令牌或客户端二进制。
 - 模型配置与雅集 OAuth 分离；页面提示使用本机自定义模型参数，不需要 Claude/OpenAI 官方账号登录。
 
 正式服务的落地与验收门槛见 [落地检查表](implementation-readiness.md)。

@@ -245,13 +245,13 @@ YAJI_GO_IMAGE=golang-local:1.27 YAJI_RUNTIME_IMAGE=user-env-base:latest YAJI_NOD
 ```sh
 BASE=http://127.0.0.1:8088
 curl -fsS "$BASE/connect" | grep -q 'id="root"'
+test "$(curl -s -o /dev/null -w "%{http_code}" "$BASE/llm.txt")" = 404
 curl -fsS "$BASE/llms.txt" | grep -E '/mcp|claude mcp add|codex mcp add|yaji_whoami'
-curl -fsS "$BASE/llm.txt" | cmp -s - "$BASE/llms.txt"
 curl -fsS -o /tmp/yaji-agent-kit.zip "$BASE/agent-kit/yaji-agent-kit.zip"
 unzip -l /tmp/yaji-agent-kit.zip
 ```
 
-页面应显示当前 origin 的 MCP/OAuth 地址、Claude Code / Codex CLI 命令和三个下载入口；接入包只含配置样例、README 与 Agent 指南，不含凭据或二进制。浏览器实测 `/connect`、`/llms.txt`、`/llm.txt` 和 ZIP 下载均可用。
+页面应显示当前 origin 的 MCP/OAuth 地址、Claude Code / Codex CLI 命令和两个下载入口；接入包只含配置样例、README 与 Agent 指南，不含凭据或二进制。浏览器实测 `/connect`、`/llms.txt` 和 ZIP 下载均可用。
 
 ## 4. 数据与故障排查
 

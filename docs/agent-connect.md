@@ -8,7 +8,7 @@ Web 侧边栏的 **Agent 接入**（`/connect`）是给操作员和 Agent 的统
 - Claude Code / Codex CLI 的连接命令和项目配置样例；命令使用 `window.location.origin`，本地、内网、公网同一构建。
 - 下载：
   - `/agent-kit/yaji-agent-kit.zip`：Claude Code / Codex 配置样例、README、`llms.txt`；不含令牌或二进制。
-  - `/llms.txt`：Agent 指南；`/llm.txt` 是兼容别名。
+  - `/llms.txt`：Agent 指南。`llm.txt` 不是 llmstxt.org 约定文件，已删除；nginx 对该路径明确返回 404，避免 SPA 回退把 `index.html` 当成指南返回。
 - 明确说明模型配置与雅集 OAuth 分离，自定义模型参数无需官方账号登录。
 
 ## 静态文件
@@ -17,7 +17,6 @@ Web 侧边栏的 **Agent 接入**（`/connect`）是给操作员和 Agent 的统
 |---|---|
 | `/connect` | SPA 页面，侧边栏“Agent 接入” |
 | `/llms.txt` | Agent 读取的站点指南：端点、OAuth、客户端命令、工具范围、边界 |
-| `/llm.txt` | 与 `llms.txt` 相同的兼容别名 |
 | `/agent-kit/yaji-agent-kit.zip` | 接入包；`web/public/agent-kit/` 为可审查源文件 |
 | `/agent-kit/README.md` | 包内说明的在线副本 |
 
@@ -29,7 +28,11 @@ rm -f yaji-agent-kit.zip
 zip -X -q -r yaji-agent-kit.zip README.md llms.txt claude-code.mcp.json codex.config.toml
 ```
 
-`web/tests/agent-connect.test.ts` 会校验 helper、`llms.txt` 关键词、`llm.txt` 同步和 ZIP 存在；`make verify` 与 Docker smoke 会覆盖静态文件可访问性。
+`web/tests/agent-connect.test.ts` 会校验 helper、`llms.txt` 关键词和 ZIP 存在；`make verify` 与 Docker smoke 会覆盖静态文件可访问性。
+
+## 标准说明
+
+`llms.txt` 是 [llmstxt.org](https://llmstxt.org/) 的社区约定，不是 IETF/W3C 正式标准；本仓库保留它，因为它是 Agent 站点指南的既定文件名。`llm.txt` 不是该约定的一部分，已删除。
 
 ## 边界
 
