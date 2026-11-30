@@ -115,6 +115,6 @@ Chrome 158，真实后端 + 真实容器栈：
 2. 只验证 arm64 单平台；未做 amd64 多平台 buildx。
 3. 未在真实 HTTPS/外部反向代理/生产域名下验证 `COOKIE_SECURE=true`、OAuth issuer、预览 CSP `frame-ancestors`；当前本地 origin 是 `http://localhost:18080`。
 4. 未做 Firefox/Safari 矩阵；当前仅 Chrome 158。
-5. 真实 Claude Code/Codex CLI 业务闭环、LDAP/OIDC、生产 Gitea/CA、外部审批、备份恢复仍未完成，不属于本轮新增能力。
+5. 本机自定义模型参数的 Claude Code → Codex CLI → Claude Code 跨客户端链路已在后续验收中跑通（见[双 Agent 端到端验收](agent-e2e-acceptance.md)）；每客户端独立全角色矩阵及 LDAP/OIDC、生产 Gitea/CA、外部审批、备份恢复仍未完成，不属于本轮新增能力。
 6. 请求级限速/配额、账号恢复与登录审计 actor 归属仍是下一批事项。
 7. 本机 8080 被其它项目占用；Yaji 容器默认改用 18080/18081，未改动其它项目。

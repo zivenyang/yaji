@@ -34,7 +34,7 @@ make smoke              # 对运行中的实例走 HTTP + MCP 全链路（32 项
 make test-integration   # 真实 PostgreSQL + RustFS 集成测试
 ```
 
-更详细步骤（可选本地 Gitea、Claude Code/Codex CLI OAuth 连接检查、浏览器走查、隔离探针）见 [本地复验手册](docs/local-verification.md)。容器与双语/主题的证据见 [Docker 与主题验收记录](docs/docker-i18n-verification.md)；复审阻塞修复见 [复审修复验收记录](docs/review-fix-verification.md)。
+更详细步骤（可选本地 Gitea、Claude Code/Codex CLI 自定义模型与 OAuth、浏览器走查、隔离探针）见 [本地复验手册](docs/local-verification.md)。真实跨客户端业务链路证据见 [双 Agent 端到端验收](docs/agent-e2e-acceptance.md)；容器与双语/主题见 [Docker 与主题验收记录](docs/docker-i18n-verification.md)；复审阻塞修复见 [复审修复验收记录](docs/review-fix-verification.md)。
 
 ## 已接通的第一批
 

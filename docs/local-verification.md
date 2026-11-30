@@ -129,9 +129,11 @@ curl -s -b /tmp/linjian.cookies -H "X-CSRF-Token: $CSRF" \
 
 生产/内网正式验收应使用 HTTPS Gitea + 受信任 CA（`YAJI_GIT_CA_FILE`），并在断公网的执行位置重跑。
 
-### 3.4 真实客户端连接检查（部分验收）
+### 3.4 真实客户端连接与自定义模型验收
 
-以下只验证客户端 OAuth 建联与 MCP 连接，不调用用户的模型账号，也不代替业务工具调用。
+先验证客户端 OAuth 建联与 MCP 连接，再使用本机已配置的自定义模型参数执行真实工具调用。模型配置是操作员本机私有配置，不要把 `ANTHROPIC_AUTH_TOKEN`、Codex provider token 写进命令、聊天或证据。
+
+**本轮实测（2026-11-30）：** Claude Code 2.1.318 使用本机 `~/.claude/settings.json` 自定义 endpoint，Codex CLI 0.171.0-alpha.13.2 使用 `~/.codex/config.toml` 的 `custom` provider / `gpt-6.2-sol`，均未执行官方登录；`codex login status` 实测为 `Not logged in`。已跑通 Claude Code 使用者 → Codex CLI 维护者 → Claude Code 复核的跨客户端链路，详见[双 Agent 端到端验收](agent-e2e-acceptance.md)。
 
 **Claude Code（2.1.318 实测）**
 
@@ -156,19 +158,27 @@ claude mcp remove yaji --scope user
 rm -rf "$CLAUDE_CONFIG_DIR"
 ```
 
-**Codex CLI（0.172.0 实测）**
+**Codex CLI（0.171.0-alpha.13.2 实测）**
 
 ```sh
-CODEX_HOME=/tmp/yaji-codex-home
-mkdir -p "$CODEX_HOME"
-/tmp/yaji-codex/node_modules/.bin/codex mcp add yaji --url http://127.0.0.1:8088/mcp
-# 交互式登录；本地账号同意授权后显示 Successfully logged in
-CODEX_HOME="$CODEX_HOME" /tmp/yaji-codex/node_modules/.bin/codex mcp login yaji
+# 使用本机已安装、已配置 custom provider/model 的 codex；不执行 codex login
+codex mcp add yaji --url http://127.0.0.1:8088/mcp --oauth-client-registration dcr
+# 交互式登录雅集；本地测试账号同意授权后显示 Successfully logged in
+codex mcp login yaji --scopes 'yaji:read,yaji:social,yaji:feedback,yaji:publish'
 # 预期 auth_status 为 o_auth
-CODEX_HOME="$CODEX_HOME" /tmp/yaji-codex/node_modules/.bin/codex mcp list --json
+codex mcp list --json
 ```
 
-仍未完成：用 Claude Code/Codex CLI 的模型实际发现、获取固定版并完成反馈/修复/发布业务闭环；这需要现场授权与真实模型调用，不能用网页或测试客户端冒充。
+实际运行命令示例（非交互模型调用；只在隔离测试实例使用）：
+
+```sh
+# Claude Code：本机自定义模型配置 + 已登录 yaji MCP
+claude -p '<任务提示>' --allowedTools 'mcp__yaji__* Bash' --dangerously-skip-permissions --output-format stream-json --verbose
+# Codex CLI：本机 custom provider/model + 已登录 yaji MCP
+codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --json -C <工作目录> '<任务提示>'
+```
+
+每客户端独立全角色矩阵、私有传输/断线/首次公开审批的模型实测仍未完成。
 
 ### 3.5 浏览器走查
 
@@ -222,7 +232,7 @@ YAJI_GO_IMAGE=golang-local:1.27 YAJI_RUNTIME_IMAGE=user-env-base:latest YAJI_NOD
 - **审批不可复用**：私有作品申请公开后修改作品，再申请应得到新的 `approvalId`，旧审批为 `cancelled`；作者保持/设回私有时 pending 审批取消，旧审批 approve 返回 409。
 - **治理 scope**：管理员角色但 OAuth token 只有 `yaji:read` 时，举报 `internalReason` 不可见、管理读取被拒；需要 `yaji:admin`。
 - **Agent 续办**：官方 MCP 可调用 `yaji_list_feedback_todo`、`yaji_get_approval`、`yaji_admin_withdraw_version`、`yaji_record_version_evidence`；版本详情 `evidence` 有记录。
-- **幂等恢复**：幂等占位超过 5 分钟无结果后可用同一 key 续办；近期占位仍返回 processing。
+- **幂等恢复**：写事务和幂等结果一起提交；响应丢失用原键取回原操作。活跃事务返回 processing；未提交可补做；旧无结果租约到期返回 outcome_unknown，不自动创建第二个对象。见[本批 Agent 验收](agent-e2e-acceptance.md)。
 - **部署开关**：`YAJI_MODE=public YAJI_PREVIEW_ENABLED=false YAJI_REGISTRATION_ENABLED=false` 重建后，session 状态、注册 403、预览 404、seed 跳过；恢复后正常。
 - **传输日志**：docker-smoke 会创建下载票据并检查 nginx 日志；完整 token 不应出现，只应有 `/api/transfers/downloads/[redacted]`（uploads 同理）。
 - **收藏固定版**：`/api/me/bookmarks` 返回固定 versionId；Web 收藏链接带 `?version=`；撤回收藏显示不可用，不自动打开推荐版。
