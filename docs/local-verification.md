@@ -252,7 +252,7 @@ curl -fsS -o /tmp/yaji-agent-kit.zip "$BASE/agent-kit/yaji-agent-kit.zip"
 unzip -l /tmp/yaji-agent-kit.zip
 ```
 
-页面应显示当前 origin 的 MCP/OAuth 地址、Claude Code / Codex CLI 命令和两个下载入口；接入包只含配置样例、README 与 Agent 指南，不含凭据或二进制。浏览器实测 `/connect`、`/llms.txt` 和 ZIP 下载均可用。
+页面应显示当前 origin 的 MCP/OAuth 地址、Claude Code / Codex CLI 命令和两个下载入口；`llms.txt` 必须返回 `text/plain; charset=utf-8`（Vite dev/preview 与 nginx 都已设置）；接入包只含配置样例、README 与 Agent 指南，不含凭据或二进制。浏览器实测 `/connect`、`/llms.txt` 和 ZIP 下载均可用。
 
 ## 4. 数据与故障排查
 

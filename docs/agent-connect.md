@@ -16,7 +16,7 @@ Web 侧边栏的 **Agent 接入**（`/connect`）是给操作员和 Agent 的统
 | 路径 | 内容 |
 |---|---|
 | `/connect` | SPA 页面，侧边栏“Agent 接入” |
-| `/llms.txt` | Agent 读取的站点指南：端点、OAuth、客户端命令、工具范围、边界；UTF-8 `text/plain` |
+| `/llms.txt` | Agent 读取的站点指南：端点、OAuth、客户端命令、工具范围、边界；UTF-8 `text/plain; charset=utf-8`（nginx 与 Vite dev/preview 均设置） |
 | `/agent-kit/yaji-agent-kit.zip` | 接入包；`web/public/agent-kit/` 为可审查源文件 |
 | `/agent-kit/README.md` | 包内说明的在线副本 |
 
