@@ -173,34 +173,42 @@ fi
 # ---------- 2.1 传输票据日志脱敏 ----------
 section "传输票据日志脱敏"
 
-work_id="$(json_val "$TMP/my-works.json" "items.0.id" 2>/dev/null || true)"
-if [[ -z "$work_id" ]]; then
-  bad "传输日志脱敏" "缺少可测试作品"
+pair="$(python3 - "$TMP/my-works.json" <<'PY'
+import json,sys
+try:
+    with open(sys.argv[1], encoding="utf-8") as fh:
+        data=json.load(fh)
+except Exception:
+    sys.exit(0)
+for item in data.get("items", []):
+    if isinstance(item, dict) and item.get("visibleVersionId"):
+        print(str(item.get("id",""))+"|"+str(item["visibleVersionId"]))
+        break
+PY
+)"
+work_id="${pair%%|*}"
+version_id="${pair##*|}"
+if [[ -z "$work_id" || -z "$version_id" || "$work_id" == "$version_id" ]]; then
+  bad "传输日志脱敏" "缺少带已发布固定版的作品"
 else
   enc_work="$(python3 -c 'import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=""))' "$work_id")"
-  code=$(http_get "$TMP/versions.json" "$BASE_URL/api/works/$enc_work/versions" -b "$COOKIES")
-  version_id="$(json_val "$TMP/versions.json" "items.0.id" 2>/dev/null || true)"
-  if [[ -z "$version_id" ]]; then
-    bad "传输日志脱敏" "作品中缺少版本"
-  else
-    enc_ver="$(python3 -c 'import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=""))' "$version_id")"
-    code=$(http_post_json "$TMP/dl-ticket.json" "$BASE_URL/api/works/$enc_work/versions/$enc_ver/download-ticket" '{}' -b "$COOKIES" -H "X-CSRF-Token: $CSRF")
-    dl_url="$(json_val "$TMP/dl-ticket.json" "url" 2>/dev/null || true)"
-    if [[ "$code" == "200" && -n "$dl_url" ]]; then
-      dl_token="${dl_url##*/}"
-      curl -sS -o /dev/null --max-time 30 -b "$COOKIES" "$dl_url" >/dev/null 2>&1 || true
-      sleep 0.5
-      nginx_logs="$(docker compose --profile stack logs --no-color --tail=300 frontend 2>/dev/null || true)"
-      if [[ -n "$nginx_logs" ]] && printf '%s' "$nginx_logs" | grep -Fq "$dl_token"; then
-        bad "传输票据日志" "nginx 日志包含完整下载票据"
-      elif [[ -n "$nginx_logs" ]] && printf '%s' "$nginx_logs" | grep -Fq 'downloads/[redacted]'; then
-        ok "nginx 访问日志只记录脱敏后的传输路径"
-      else
-        bad "传输票据日志" "未在 nginx 日志中看到脱敏记录"
-      fi
+  enc_ver="$(python3 -c 'import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=""))' "$version_id")"
+  code=$(http_post_json "$TMP/dl-ticket.json" "$BASE_URL/api/works/$enc_work/versions/$enc_ver/download-ticket" '{}' -b "$COOKIES" -H "X-CSRF-Token: $CSRF")
+  dl_url="$(json_val "$TMP/dl-ticket.json" "url" 2>/dev/null || true)"
+  if [[ "$code" == "200" && -n "$dl_url" ]]; then
+    dl_token="${dl_url##*/}"
+    curl -sS -o /dev/null --max-time 30 -b "$COOKIES" "$dl_url" >/dev/null 2>&1 || true
+    sleep 0.5
+    nginx_logs="$(docker compose --profile stack logs --no-color --tail=300 frontend 2>/dev/null || true)"
+    if [[ -n "$nginx_logs" ]] && printf '%s' "$nginx_logs" | grep -Fq "$dl_token"; then
+      bad "传输票据日志" "nginx 日志包含完整下载票据"
+    elif [[ -n "$nginx_logs" ]] && printf '%s' "$nginx_logs" | grep -Fq 'downloads/[redacted]'; then
+      ok "nginx 访问日志只记录脱敏后的传输路径"
     else
-      bad "传输票据日志" "创建下载票据失败 HTTP ${code}"
+      bad "传输票据日志" "未在 nginx 日志中看到脱敏记录"
     fi
+  else
+    bad "传输票据日志" "创建下载票据失败 HTTP ${code}"
   fi
 fi
 
