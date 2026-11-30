@@ -28,16 +28,16 @@ func (s *Server) feedbackView(ctx context.Context, actor *auth.Actor, fb *model.
 		Expected: fb.Expected, Actual: fb.Actual, Environment: fb.Environment,
 		Status: fb.Status, CreatedAt: fb.CreatedAt, UpdatedAt: fb.UpdatedAt,
 	}
-	work, err := db.One[feedbackWorkInfo](ctx, s.Store.Pool, `select id,title,owner_id,visibility from works where id=$1`, fb.WorkID)
+	work, err := db.One[feedbackWorkInfo](ctx, s.Store, `select id,title,owner_id,visibility from works where id=$1`, fb.WorkID)
 	if err == nil {
 		view.Work = model.FeedbackWorkRef{ID: work.ID, Title: work.Title}
 	}
-	reporter, err := db.One[cardOwner](ctx, s.Store.Pool, `select id,display_name from users where id=$1`, fb.ReporterID)
+	reporter, err := db.One[cardOwner](ctx, s.Store, `select id,display_name from users where id=$1`, fb.ReporterID)
 	if err == nil {
 		view.Reporter = model.UserRef{ID: reporter.ID, DisplayName: reporter.DisplayName}
 	}
 	if fb.AssigneeID != nil {
-		if a, err := db.One[cardOwner](ctx, s.Store.Pool, `select id,display_name from users where id=$1`, *fb.AssigneeID); err == nil {
+		if a, err := db.One[cardOwner](ctx, s.Store, `select id,display_name from users where id=$1`, *fb.AssigneeID); err == nil {
 			view.Assignee = &model.UserRef{ID: a.ID, DisplayName: a.DisplayName}
 		}
 	}
@@ -45,7 +45,7 @@ func (s *Server) feedbackView(ctx context.Context, actor *auth.Actor, fb *model.
 		res := &model.FeedbackResolutionView{Explanation: *fb.ResolutionExpl, FixedVersionID: fb.FixedVersionID, At: fb.ResolvedAt}
 		if fb.FixedVersionID != nil {
 			var semver string
-			if err := s.Store.Pool.QueryRow(ctx, `select semver from work_versions where id=$1`, *fb.FixedVersionID).Scan(&semver); err == nil {
+			if err := s.Store.QueryRow(ctx, `select semver from work_versions where id=$1`, *fb.FixedVersionID).Scan(&semver); err == nil {
 				res.FixedVersion = &semver
 			}
 		}
@@ -165,7 +165,7 @@ func (s *Server) handleSubmitFeedback(w http.ResponseWriter, r *http.Request) {
 		Expected: req.Expected, Actual: req.Actual, Environment: req.Environment,
 		Status: "open", CreatedAt: now, UpdatedAt: now,
 	}
-	_, err = s.Store.Pool.Exec(r.Context(), `insert into feedback(id,work_id,version_id,kind,reporter_id,assignee_id,title,expected,actual,environment,status,created_at,updated_at)
+	_, err = s.Store.Exec(r.Context(), `insert into feedback(id,work_id,version_id,kind,reporter_id,assignee_id,title,expected,actual,environment,status,created_at,updated_at)
 		values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
 		fb.ID, fb.WorkID, fb.VersionID, fb.Kind, fb.ReporterID, fb.AssigneeID, fb.Title,
 		fb.Expected, fb.Actual, fb.Environment, fb.Status, fb.CreatedAt, fb.UpdatedAt)
@@ -180,11 +180,11 @@ func (s *Server) handleSubmitFeedback(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) loadFeedback(ctx context.Context, id string) (*model.Feedback, *feedbackWorkInfo, error) {
-	fb, err := db.One[model.Feedback](ctx, s.Store.Pool, `select * from feedback where id=$1`, id)
+	fb, err := db.One[model.Feedback](ctx, s.Store, `select * from feedback where id=$1`, id)
 	if err != nil {
 		return nil, nil, httpx.Err(http.StatusNotFound, "not_found", "反馈不存在")
 	}
-	work, err := db.One[feedbackWorkInfo](ctx, s.Store.Pool, `select id,title,owner_id,visibility from works where id=$1`, fb.WorkID)
+	work, err := db.One[feedbackWorkInfo](ctx, s.Store, `select id,title,owner_id,visibility from works where id=$1`, fb.WorkID)
 	if err != nil {
 		return nil, nil, httpx.Err(http.StatusNotFound, "not_found", "反馈不存在")
 	}
@@ -224,7 +224,7 @@ func (s *Server) handleMyFeedback(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	rows, err := db.All[model.Feedback](r.Context(), s.Store.Pool,
+	rows, err := db.All[model.Feedback](r.Context(), s.Store,
 		`select * from feedback where reporter_id=$1 order by created_at desc limit $2`, actor.User.ID, limit)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取我的反馈失败"))
@@ -244,7 +244,7 @@ func (s *Server) handleFeedbackTodo(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	rows, err := db.All[model.Feedback](r.Context(), s.Store.Pool, `select f.* from feedback f
+	rows, err := db.All[model.Feedback](r.Context(), s.Store, `select f.* from feedback f
 		join works w on w.id=f.work_id
 		where w.owner_id=$1 and f.kind='quality' and f.status in ('open','tracking')
 		order by f.created_at asc limit 100`, actor.User.ID)
@@ -292,7 +292,7 @@ func (s *Server) handleTrackFeedback(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, s.conflict("invalid_state", "只有 open 反馈可以进入处理中"))
 		return
 	}
-	updated, err := db.One[model.Feedback](r.Context(), s.Store.Pool,
+	updated, err := db.One[model.Feedback](r.Context(), s.Store,
 		`update feedback set status='tracking', updated_at=now() where id=$1 and status='open' returning *`, fb.ID)
 	if err != nil {
 		httpx.WriteError(w, r, s.conflict("invalid_state", "反馈状态已变化"))
@@ -355,7 +355,7 @@ func (s *Server) handleResolveFeedback(w http.ResponseWriter, r *http.Request) {
 	if fixedVersion != nil {
 		fixedID = &fixedVersion.ID
 	}
-	updated, err := db.One[model.Feedback](r.Context(), s.Store.Pool, `update feedback set
+	updated, err := db.One[model.Feedback](r.Context(), s.Store, `update feedback set
 			status='resolved', resolution_explanation=$2, fixed_version_id=$3, resolved_at=now(), updated_at=now()
 			where id=$1 and status='tracking' returning *`, fb.ID, req.Explanation, fixedID)
 	if err != nil {
@@ -413,7 +413,7 @@ func (s *Server) handleDismissFeedback(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, s.conflict("invalid_state", "已解决的举报不能直接驳回"))
 		return
 	}
-	updated, err := db.One[model.Feedback](r.Context(), s.Store.Pool, `update feedback set
+	updated, err := db.One[model.Feedback](r.Context(), s.Store, `update feedback set
 			status='dismissed', internal_reason=$2, updated_at=now()
 			where id=$1 and status in ('open','tracking') returning *`, fb.ID, req.InternalReason)
 	if err != nil {
@@ -432,7 +432,7 @@ func (s *Server) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	rows, err := db.All[model.Feedback](r.Context(), s.Store.Pool, `select f.* from feedback f
+	rows, err := db.All[model.Feedback](r.Context(), s.Store, `select f.* from feedback f
 		join works w on w.id=f.work_id
 		where f.kind='report' and w.visibility='public'
 		order by f.created_at desc limit 100`)
@@ -454,7 +454,7 @@ func (s *Server) handleAdminQuality(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	rows, err := db.All[model.Feedback](r.Context(), s.Store.Pool, `select f.* from feedback f
+	rows, err := db.All[model.Feedback](r.Context(), s.Store, `select f.* from feedback f
 		join works w on w.id=f.work_id
 		where f.kind='quality' and w.visibility='public'
 		order by f.created_at desc limit 100`)

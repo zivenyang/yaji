@@ -69,9 +69,47 @@ func Open(ctx context.Context, databaseURL string) (*Store, error) {
 
 func (s *Store) Close() { s.Pool.Close() }
 
-// WithTx 执行一个事务；fn 返回错误则回滚。
+type transactionKey struct{}
+
+type boundTransaction struct {
+	store *Store
+	tx    pgx.Tx
+}
+
+type transactionStarter interface {
+	Queryer
+	Begin(context.Context) (pgx.Tx, error)
+}
+
+func (s *Store) queryer(ctx context.Context) transactionStarter {
+	if bound, _ := ctx.Value(transactionKey{}).(*boundTransaction); bound != nil && bound.store == s {
+		return bound.tx
+	}
+	return s.Pool
+}
+
+func (s *Store) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	return s.queryer(ctx).Exec(ctx, sql, args...)
+}
+
+func (s *Store) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	return s.queryer(ctx).Query(ctx, sql, args...)
+}
+
+func (s *Store) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	return s.queryer(ctx).QueryRow(ctx, sql, args...)
+}
+
+// InTransaction binds all Store queries on the returned context to a single transaction.
+func (s *Store) InTransaction(ctx context.Context, fn func(context.Context) error) error {
+	return s.WithTx(ctx, func(tx pgx.Tx) error {
+		return fn(context.WithValue(ctx, transactionKey{}, &boundTransaction{s, tx}))
+	})
+}
+
+// WithTx 执行一个事务（有外层事务时使用 savepoint）；fn 返回错误则回滚。
 func (s *Store) WithTx(ctx context.Context, fn func(tx pgx.Tx) error) error {
-	tx, err := s.Pool.Begin(ctx)
+	tx, err := s.queryer(ctx).Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("开启事务失败: %w", err)
 	}

@@ -3,14 +3,12 @@
 package api
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -31,7 +29,6 @@ type actorCtxKey struct{}
 type opResultCtxKey struct{}
 
 type opResult struct {
-	mu   chan struct{} // 未使用，仅占位避免误用；操作为单协程。
 	data map[string]any
 }
 
@@ -107,6 +104,7 @@ func (s *Server) routes() {
 	m.HandleFunc("PUT /api/transfers/uploads/{uploadId}", s.handlePutUpload)
 	m.HandleFunc("GET /api/transfers/uploads/{uploadId}", s.handleUploadStatus)
 	m.HandleFunc("GET /api/transfers/downloads/{token}", s.handleDownload)
+	m.HandleFunc("GET /api/transfers/downloads/by-id/{downloadId}", s.handleAgentDownload)
 
 	// 反馈与治理
 	m.HandleFunc("POST /api/works/{workId}/feedback", s.handleSubmitFeedback)
@@ -170,11 +168,10 @@ func (w *statusWriter) Flush() {
 }
 
 func (s *Server) middleware(next http.Handler) http.Handler {
-	// 由内到外：mux <- 幂等 <- 操作记录 <- 认证 <- 日志 <- 恢复 <- 请求 ID。
-	// 操作记录先于幂等创建，这样幂等占位可以写入 operation_id；重放不会创建业务副作用。
+	// 幂等在操作记录之外：业务、审计、操作和幂等响应共用事务；重放不创建操作。
 	h := next
-	h = s.idempotencyMiddleware(h)
 	h = s.operationMiddleware(h)
+	h = s.idempotencyMiddleware(h)
 	h = s.authMiddleware(h)
 	h = s.accessLogMiddleware(h)
 	h = s.recoverMiddleware(h)
@@ -232,10 +229,13 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 			httpx.WriteError(w, r, authErr)
 			return
 		}
-		if actor != nil {
-			r = r.WithContext(context.WithValue(r.Context(), actorCtxKey{}, actor))
+		if actor == nil {
+			next.ServeHTTP(w, r)
+			return
 		}
-		next.ServeHTTP(w, r)
+		inner := r.WithContext(context.WithValue(r.Context(), actorCtxKey{}, actor))
+		next.ServeHTTP(w, inner)
+		r.Pattern = inner.Pattern
 	})
 }
 
@@ -287,8 +287,6 @@ func (s *Server) requireAdminRole(r *http.Request) (*auth.Actor, error) {
 
 // ---------- 操作记录与审计 ----------
 
-const opTable = `operations`
-
 // operationMiddleware 为 /api 写请求建立操作记录；响应头携带 operationId。
 func (s *Server) operationMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -307,7 +305,7 @@ func (s *Server) operationMiddleware(next http.Handler) http.Handler {
 		if len(action) > 200 {
 			action = action[:200]
 		}
-		_, err := s.Store.Pool.Exec(r.Context(), `insert into operations(id,action,actor_id,status,created_at,updated_at)
+		_, err := s.Store.Exec(r.Context(), `insert into operations(id,action,actor_id,status,created_at,updated_at)
 			values($1,$2,$3,'pending',$4,$4)`, opID, action, actorID, now)
 		if err != nil {
 			s.logger.Error("创建操作记录失败", "error", err)
@@ -317,9 +315,10 @@ func (s *Server) operationMiddleware(next http.Handler) http.Handler {
 		w.Header().Set("X-Operation-Id", opID)
 		ctx := httpx.WithOperationID(r.Context(), opID)
 		ctx = context.WithValue(ctx, opResultCtxKey{}, &opResult{})
-		r = r.WithContext(ctx)
+		inner := r.WithContext(ctx)
 		sw := &statusWriter{ResponseWriter: w}
-		next.ServeHTTP(sw, r)
+		next.ServeHTTP(sw, inner)
+		r.Pattern = inner.Pattern
 		status := sw.status
 		if status == 0 {
 			status = http.StatusOK
@@ -330,17 +329,17 @@ func (s *Server) operationMiddleware(next http.Handler) http.Handler {
 			opStatus = "failed"
 			errJSON = map[string]any{"statusCode": status}
 		}
-		res := opResultFrom(r)
+		res := opResultFrom(inner)
 		var resultJSON any
 		if res != nil && res.data != nil {
 			resultJSON = res.data
 		}
 		pattern := r.Pattern
 		if pattern != "" {
-			action = r.Method + " " + pattern
+			action = pattern
 		}
 		update := func() error {
-			_, err := s.Store.Pool.Exec(context.Background(), `update operations
+			_, err := s.Store.Exec(context.WithoutCancel(r.Context()), `update operations
 				set status=$2, action=$3, result=$4, error=$5, updated_at=now() where id=$1`,
 				opID, opStatus, action, mustJSON(resultJSON), mustJSON(errJSON))
 			return err
@@ -411,7 +410,7 @@ func (s *Server) auditCtx(ctx context.Context, opID string, actor *auth.Actor, a
 	if reason != "" {
 		reasonPtr = &reason
 	}
-	_, err := s.Store.Pool.Exec(ctx, `insert into audit(id,operation_id,actor_id,actor_type,action,target_type,target_id,result,reason,meta,created_at)
+	_, err := s.Store.Exec(ctx, `insert into audit(id,operation_id,actor_id,actor_type,action,target_type,target_id,result,reason,meta,created_at)
 		values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now())`,
 		ids.New("aud"), opID, actorID, actorType, action, targetType, targetID, result, reasonPtr, mustJSON(meta))
 	if err != nil {
@@ -431,153 +430,6 @@ func (s *Server) canViewOperation(r *http.Request, actor *auth.Actor, operationA
 }
 
 // ---------- 幂等 ----------
-
-type recordingWriter struct {
-	http.ResponseWriter
-	status int
-	body   bytes.Buffer
-	header http.Header
-}
-
-func (w *recordingWriter) WriteHeader(code int) {
-	if w.status == 0 {
-		w.status = code
-	}
-	w.ResponseWriter.WriteHeader(code)
-}
-func (w *recordingWriter) Write(b []byte) (int, error) {
-	if w.status == 0 {
-		w.status = http.StatusOK
-	}
-	w.body.Write(b)
-	return w.ResponseWriter.Write(b)
-}
-func (w *recordingWriter) Flush() {
-	if f, ok := w.ResponseWriter.(http.Flusher); ok {
-		f.Flush()
-	}
-}
-
-type idemRecord struct {
-	RequestHash  string     `db:"request_hash"`
-	StatusCode   *int       `db:"status_code"`
-	ContentType  *string    `db:"content_type"`
-	Body         *string    `db:"response_body"`
-	OperationID  *string    `db:"operation_id"`
-	ProcessingAt *time.Time `db:"processing_at"`
-}
-
-// idempotencyLease 是幂等占位的处理租约。超过该时间仍未写入结果时，
-// 允许同一 key 的请求原子回收并继续执行（可安全续办）。
-const idempotencyLease = 5 * time.Minute
-
-func (s *Server) idempotencyMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
-		if key == "" || !isWritePath(r) {
-			next.ServeHTTP(w, r)
-			return
-		}
-		if len(key) < 8 || len(key) > 128 {
-			httpx.WriteError(w, r, httpx.Err(http.StatusBadRequest, "invalid", "Idempotency-Key 长度必须为 8–128"))
-			return
-		}
-		body, err := io.ReadAll(io.LimitReader(r.Body, httpx.MaxUploadBody+1))
-		if err != nil {
-			httpx.WriteError(w, r, httpx.Err(http.StatusBadRequest, "invalid", "读取请求体失败"))
-			return
-		}
-		if int64(len(body)) > httpx.MaxUploadBody {
-			httpx.WriteError(w, r, httpx.Err(http.StatusRequestEntityTooLarge, "invalid", "请求体超过上限"))
-			return
-		}
-		_ = r.Body.Close()
-		r.Body = io.NopCloser(bytes.NewReader(body))
-		r.ContentLength = int64(len(body))
-		h := sha256.Sum256(body)
-		reqHash := hex.EncodeToString(h[:])
-		principal := "anon:" + shortHash(clientIP(r))
-		if a := s.actor(r); a != nil {
-			principal = "user:" + a.User.ID
-		}
-		route := r.Method + " " + r.URL.Path
-		ctx := r.Context()
-		opID := httpx.OperationID(ctx)
-		var opPtr *string
-		if opID != "" {
-			opPtr = &opID
-		}
-		// 占位写入 processing_at 与 operation_id；结果写入后清空 processing_at。
-		tag, err := s.Store.Pool.Exec(ctx, `insert into idempotency_keys(principal,route,key,request_hash,processing_at,operation_id,created_at)
-			values($1,$2,$3,$4,now(),$5,now()) on conflict do nothing`, principal, route, key, reqHash, opPtr)
-		if err != nil {
-			httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "保存幂等键失败"))
-			return
-		}
-		if tag.RowsAffected() == 0 {
-			rec, err := db.One[idemRecord](ctx, s.Store.Pool, `select request_hash, status_code, content_type, response_body, operation_id, processing_at
-				from idempotency_keys where principal=$1 and route=$2 and key=$3`, principal, route, key)
-			if err != nil {
-				s.logger.Error("读取幂等记录失败", "error", err, "route", route)
-				httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取幂等记录失败"))
-				return
-			}
-			if rec.RequestHash != reqHash {
-				httpx.WriteError(w, r, httpx.Err(http.StatusConflict, "idempotency_conflict", "同一 Idempotency-Key 提交了不同请求体"))
-				return
-			}
-			if rec.StatusCode != nil && rec.Body != nil {
-				if rec.ContentType != nil {
-					w.Header().Set("Content-Type", *rec.ContentType)
-				}
-				if rec.OperationID != nil {
-					w.Header().Set("X-Operation-Id", *rec.OperationID)
-				}
-				w.Header().Set("Idempotent-Replayed", "true")
-				w.Header().Set("Cache-Control", "no-store")
-				w.WriteHeader(*rec.StatusCode)
-				_, _ = w.Write([]byte(*rec.Body))
-				return
-			}
-			// 无结果的占位：租约未过期则判定为处理中；超时则原子回收后继续执行。
-			if rec.ProcessingAt != nil && time.Since(*rec.ProcessingAt) < idempotencyLease {
-				httpx.WriteError(w, r, httpx.Err(http.StatusConflict, "processing", "相同幂等键的请求正在处理中，请稍后重试"))
-				return
-			}
-			claim, err := s.Store.Pool.Exec(ctx, `update idempotency_keys set processing_at=now(), operation_id=$4
-				where principal=$1 and route=$2 and key=$3 and status_code is null and response_body is null
-				  and (processing_at is null or processing_at < now() - interval '5 minutes')`,
-				principal, route, key, opPtr)
-			if err != nil {
-				httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "回收幂等租约失败"))
-				return
-			}
-			if claim.RowsAffected() != 1 {
-				httpx.WriteError(w, r, httpx.Err(http.StatusConflict, "processing", "相同幂等键的请求正在处理中，请稍后重试"))
-				return
-			}
-		}
-		rw := &recordingWriter{ResponseWriter: w}
-		next.ServeHTTP(rw, r)
-		if rw.status == 0 {
-			rw.status = http.StatusOK
-		}
-		ct := rw.Header().Get("Content-Type")
-		respOpID := rw.Header().Get("X-Operation-Id")
-		var respOpPtr *string
-		if respOpID != "" {
-			respOpPtr = &respOpID
-		}
-		bodyCopy := rw.body.String()
-		_, err = s.Store.Pool.Exec(context.Background(), `update idempotency_keys
-			set status_code=$4, content_type=$5, response_body=$6, operation_id=coalesce($7, operation_id), processing_at=null
-			where principal=$1 and route=$2 and key=$3`,
-			principal, route, key, rw.status, ct, bodyCopy, respOpPtr)
-		if err != nil {
-			s.logger.Error("保存幂等响应失败", "error", err)
-		}
-	})
-}
 
 func clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)

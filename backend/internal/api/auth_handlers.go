@@ -100,7 +100,7 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		ID: ids.New("usr"), Username: req.Username, DisplayName: req.DisplayName,
 		PasswordHash: hash, Role: "member", Status: "active", CreatedAt: now, UpdatedAt: now,
 	}
-	_, err = s.Store.Pool.Exec(r.Context(), `insert into users(id,username,display_name,password_hash,role,status,created_at,updated_at)
+	_, err = s.Store.Exec(r.Context(), `insert into users(id,username,display_name,password_hash,role,status,created_at,updated_at)
 		values($1,$2,$3,$4,$5,$6,$7,$8)`, u.ID, u.Username, u.DisplayName, u.PasswordHash, u.Role, u.Status, u.CreatedAt, u.UpdatedAt)
 	if err != nil {
 		if db.IsUniqueViolation(err) {
@@ -136,7 +136,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Username = strings.TrimSpace(req.Username)
-	u, err := db.One[model.User](r.Context(), s.Store.Pool, `select * from users where lower(username)=lower($1)`, req.Username)
+	u, err := db.One[model.User](r.Context(), s.Store, `select * from users where lower(username)=lower($1)`, req.Username)
 	if err != nil || req.Username == "" {
 		s.audit(r, "auth.login", "user", "", "failed", "invalid_credentials", nil)
 		httpx.WriteError(w, r, httpx.Err(http.StatusUnauthorized, "invalid_credentials", "用户名或密码不正确"))
@@ -191,7 +191,7 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		Bookmarks         int64 `db:"bookmarks"`
 		FeedbackSubmitted int64 `db:"feedback_submitted"`
 	}{}
-	err = s.Store.Pool.QueryRow(r.Context(), `
+	err = s.Store.QueryRow(r.Context(), `
 		select
 		 (select count(*) from works where owner_id=$1),
 		 (select count(*) from work_versions v join works w on w.id=v.work_id where w.owner_id=$1 and v.status='published'),
@@ -243,7 +243,7 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, s.invalid("新密码不符合要求"))
 		return
 	}
-	_, err = s.Store.Pool.Exec(r.Context(), `update users set password_hash=$2, updated_at=now() where id=$1`, actor.User.ID, hash)
+	_, err = s.Store.Exec(r.Context(), `update users set password_hash=$2, updated_at=now() where id=$1`, actor.User.ID, hash)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "更新密码失败"))
 		return

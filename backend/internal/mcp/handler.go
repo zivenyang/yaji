@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"yaji/internal/auth"
@@ -44,6 +46,7 @@ type Handler struct {
 	Backend      Backend
 	Origin       string
 	Authenticate func(*http.Request) (*auth.Actor, *httpx.APIError)
+	Logger       *slog.Logger
 }
 
 type rpcRequest struct {
@@ -100,8 +103,17 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	isNotification := len(req.ID) == 0 || string(req.ID) == "null"
 	switch req.Method {
 	case "initialize":
+		protocol := negotiateProtocol(req.Params)
+		if h.Logger != nil {
+			logged := "unrecognized"
+			if protocolDate.MatchString(protocol) {
+				logged = protocol
+			}
+			// No request headers/body, _meta, query, OAuth or URL ever enters this log.
+			h.Logger.Info("MCP initialize", "transport", "streamable-http", "protocolVersion", logged, "userId", actor.User.ID)
+		}
 		result := map[string]any{
-			"protocolVersion": negotiateProtocol(req.Params),
+			"protocolVersion": protocol,
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
 			"serverInfo":      map[string]any{"name": "yaji", "title": "雅集", "version": "0.1.0"},
 			"instructions":    "雅集作品库 MCP。先调用 yaji_whoami 确认身份；写操作需对应 scope；工具结果返回对象 ID、状态与 nextSteps。发布不等于已验证，下载后请自行核对摘要。",
@@ -207,6 +219,8 @@ func (h *Handler) handleToolCall(w http.ResponseWriter, r *http.Request, actor *
 		"isError":           false,
 	}})
 }
+
+var protocolDate = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
 
 func negotiateProtocol(raw json.RawMessage) string {
 	var p struct {

@@ -37,13 +37,13 @@ func (s *Server) handleToggleLike(w http.ResponseWriter, r *http.Request) {
 	}
 	liked := false
 	// 先尝试取消，再尝试插入；依赖主键去重。
-	tag, err := s.Store.Pool.Exec(r.Context(), `delete from likes where user_id=$1 and work_id=$2`, actor.User.ID, work.ID)
+	tag, err := s.Store.Exec(r.Context(), `delete from likes where user_id=$1 and work_id=$2`, actor.User.ID, work.ID)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "更新点赞失败"))
 		return
 	}
 	if tag.RowsAffected() == 0 {
-		_, err = s.Store.Pool.Exec(r.Context(), `insert into likes(user_id,work_id,created_at) values($1,$2,now()) on conflict do nothing`, actor.User.ID, work.ID)
+		_, err = s.Store.Exec(r.Context(), `insert into likes(user_id,work_id,created_at) values($1,$2,now()) on conflict do nothing`, actor.User.ID, work.ID)
 		if err != nil {
 			httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "更新点赞失败"))
 			return
@@ -51,7 +51,7 @@ func (s *Server) handleToggleLike(w http.ResponseWriter, r *http.Request) {
 		liked = true
 	}
 	var count int64
-	_ = s.Store.Pool.QueryRow(r.Context(), `select count(*) from likes where work_id=$1`, work.ID).Scan(&count)
+	_ = s.Store.QueryRow(r.Context(), `select count(*) from likes where work_id=$1`, work.ID).Scan(&count)
 	s.audit(r, "work.like", "work", work.ID, "success", "", map[string]any{"liked": liked})
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"liked": liked, "count": count, "operationId": httpx.OperationID(r.Context())})
 }
@@ -90,7 +90,7 @@ func (s *Server) handlePutBookmark(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	_, err = s.Store.Pool.Exec(r.Context(), `insert into bookmarks(user_id,work_id,version_id,created_at)
+	_, err = s.Store.Exec(r.Context(), `insert into bookmarks(user_id,work_id,version_id,created_at)
 		values($1,$2,$3,now()) on conflict (user_id,work_id) do update set version_id=excluded.version_id, created_at=now()`,
 		actor.User.ID, work.ID, req.VersionID)
 	if err != nil {
@@ -116,7 +116,7 @@ func (s *Server) handleDeleteBookmark(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, s.notFound())
 		return
 	}
-	tag, err := s.Store.Pool.Exec(r.Context(), `delete from bookmarks where user_id=$1 and work_id=$2`, actor.User.ID, work.ID)
+	tag, err := s.Store.Exec(r.Context(), `delete from bookmarks where user_id=$1 and work_id=$2`, actor.User.ID, work.ID)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "取消收藏失败"))
 		return
@@ -270,12 +270,25 @@ func (s *Server) handleDownloadTicket(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, s.conflict("invalid_state", "只能为已发布版本创建下载票据"))
 		return
 	}
-	token, expires, err := s.createTicket(r.Context(), "download", work.ID, version.ID, work.Visibility, actor)
+	agent, _ := r.Context().Value(agentToolContextKey{}).(bool)
+	if agent && (actor == nil || actor.AccessTokenID == "") {
+		httpx.WriteError(w, r, httpx.Err(http.StatusUnauthorized, "invalid_token", "Agent 传输需要 OAuth Bearer"))
+		return
+	}
+	ticketID, token, expires, err := s.createTicket(r.Context(), "download", work.ID, version.ID, work.Visibility, actor)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "创建下载票据失败"))
 		return
 	}
 	s.audit(r, "version.download_ticket", "version", version.ID, "success", "", map[string]any{"workId": work.ID})
+	if agent {
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{
+			"downloadId": ticketID, "versionId": version.ID, "sha256": version.PackageSHA256,
+			"size": packageSize(r.Context(), s, version), "expiresAt": expires, "method": http.MethodGet,
+			"url": strings.TrimRight(s.Cfg.PublicOrigin, "/") + "/api/transfers/downloads/by-id/" + ticketID,
+		})
+		return
+	}
 	httpx.WriteJSON(w, http.StatusOK, model.DownloadTicketView{
 		URL:       strings.TrimRight(s.Cfg.PublicOrigin, "/") + "/api/transfers/downloads/" + token,
 		SHA256:    version.PackageSHA256,
@@ -319,7 +332,7 @@ func (s *Server) handlePreviewTicket(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, s.conflict("preview_unavailable", "该版本没有可用的网页预览入口或尚未发布"))
 		return
 	}
-	token, expires, err := s.createTicket(r.Context(), "preview", work.ID, version.ID, work.Visibility, actor)
+	_, token, expires, err := s.createTicket(r.Context(), "preview", work.ID, version.ID, work.Visibility, actor)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "创建预览票据失败"))
 		return
@@ -332,7 +345,7 @@ func (s *Server) handlePreviewTicket(w http.ResponseWriter, r *http.Request) {
 // createTicket 创建下载/预览票据，只把哈希写入数据库。
 // 票据同时绑定签发时的会话/访问令牌与作品可见性：私有票据在退出、撤销令牌或
 // 会话过期后立即失效；公开票据在作品转私时由转私事务批量撤销。
-func (s *Server) createTicket(ctx context.Context, kind, workID, versionID, visibility string, actor *auth.Actor) (string, time.Time, error) {
+func (s *Server) createTicket(ctx context.Context, kind, workID, versionID, visibility string, actor *auth.Actor) (string, string, time.Time, error) {
 	token := ids.Token(32)
 	hash := auth.HashToken(token)
 	now := time.Now().UTC()
@@ -354,17 +367,20 @@ func (s *Server) createTicket(ctx context.Context, kind, workID, versionID, visi
 		visibility = "private"
 	}
 	var err error
+	var id string
 	switch kind {
 	case "download":
-		_, err = s.Store.Pool.Exec(ctx, `insert into download_tickets(id,token_hash,work_id,version_id,user_id,session_id,access_token_id,issued_visibility,expires_at,created_at)
-			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, ids.New("dtk"), hash, workID, versionID, userID, sessionID, tokenID, visibility, expires, now)
+		id = ids.New("dtk")
+		_, err = s.Store.Exec(ctx, `insert into download_tickets(id,token_hash,work_id,version_id,user_id,session_id,access_token_id,issued_visibility,expires_at,created_at)
+			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, id, hash, workID, versionID, userID, sessionID, tokenID, visibility, expires, now)
 	case "preview":
-		_, err = s.Store.Pool.Exec(ctx, `insert into preview_tickets(id,token_hash,work_id,version_id,user_id,session_id,access_token_id,issued_visibility,expires_at,created_at)
-			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, ids.New("ptk"), hash, workID, versionID, userID, sessionID, tokenID, visibility, expires, now)
+		id = ids.New("ptk")
+		_, err = s.Store.Exec(ctx, `insert into preview_tickets(id,token_hash,work_id,version_id,user_id,session_id,access_token_id,issued_visibility,expires_at,created_at)
+			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, id, hash, workID, versionID, userID, sessionID, tokenID, visibility, expires, now)
 	default:
-		return "", time.Time{}, fmt.Errorf("未知票据类型")
+		return "", "", time.Time{}, fmt.Errorf("未知票据类型")
 	}
-	return token, expires, err
+	return id, token, expires, err
 }
 
 // revokeWorkTickets 撤销作品所有未撤销的预览/下载票据（转私、撤回等场景）。
@@ -391,7 +407,7 @@ func (s *Server) handleMyWorks(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	rows, err := db.All[model.Work](r.Context(), s.Store.Pool,
+	rows, err := db.All[model.Work](r.Context(), s.Store,
 		`select * from works where owner_id=$1 order by updated_at desc limit $2`, actor.User.ID, limit)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取我的作品失败"))
@@ -411,7 +427,7 @@ func (s *Server) handleMyBookmarks(w http.ResponseWriter, r *http.Request) {
 		WorkID    string    `db:"work_id"`
 		VersionID string    `db:"version_id"`
 		CreatedAt time.Time `db:"created_at"`
-	}](r.Context(), s.Store.Pool, `select work_id, version_id, created_at from bookmarks where user_id=$1 order by created_at desc limit 100`, actor.User.ID)
+	}](r.Context(), s.Store, `select work_id, version_id, created_at from bookmarks where user_id=$1 order by created_at desc limit 100`, actor.User.ID)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取收藏失败"))
 		return

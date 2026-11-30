@@ -224,6 +224,7 @@ type Upload struct {
 	ExpectedSHA256 string     `db:"expected_sha256"`
 	Status         string     `db:"status"`
 	TokenHash      string     `db:"token_hash"`
+	AccessTokenID  *string    `db:"access_token_id"`
 	StorageKey     string     `db:"storage_key"`
 	ActualSHA256   *string    `db:"actual_sha256"`
 	ActualSize     *int64     `db:"actual_size"`

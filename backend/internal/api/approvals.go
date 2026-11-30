@@ -23,7 +23,7 @@ func (s *Server) approvalView(ctx context.Context, a *model.Approval) (model.App
 		Payload: a.Payload, Status: a.Status, Reason: a.Reason, ExpiresAt: a.ExpiresAt,
 		CreatedAt: a.CreatedAt, DecidedAt: a.DecidedAt, ConsumedAt: a.ConsumedAt,
 	}
-	if r, err := db.One[cardOwner](ctx, s.Store.Pool, `select id,display_name from users where id=$1`, a.RequesterID); err == nil {
+	if r, err := db.One[cardOwner](ctx, s.Store, `select id,display_name from users where id=$1`, a.RequesterID); err == nil {
 		v.Requester = model.UserRef{ID: r.ID, DisplayName: r.DisplayName}
 	}
 	return v, nil
@@ -32,10 +32,10 @@ func (s *Server) approvalView(ctx context.Context, a *model.Approval) (model.App
 // expireStaleApprovals 惰性将过期 pending 审批置为 expired。
 func (s *Server) expireStaleApprovals(ctx context.Context, id string) {
 	if id != "" {
-		_, _ = s.Store.Pool.Exec(ctx, `update approvals set status='expired' where id=$1 and status='pending' and expires_at < now()`, id)
+		_, _ = s.Store.Exec(ctx, `update approvals set status='expired' where id=$1 and status='pending' and expires_at < now()`, id)
 		return
 	}
-	_, _ = s.Store.Pool.Exec(ctx, `update approvals set status='expired' where status='pending' and expires_at < now()`)
+	_, _ = s.Store.Exec(ctx, `update approvals set status='expired' where status='pending' and expires_at < now()`)
 }
 
 func (s *Server) handleListApprovals(w http.ResponseWriter, r *http.Request) {
@@ -68,7 +68,7 @@ func (s *Server) handleListApprovals(w http.ResponseWriter, r *http.Request) {
 		sql += ` where ` + strings.Join(where, " and ")
 	}
 	sql += ` order by created_at desc limit 100`
-	rows, err := db.All[model.Approval](r.Context(), s.Store.Pool, sql, args...)
+	rows, err := db.All[model.Approval](r.Context(), s.Store, sql, args...)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取审批列表失败"))
 		return
@@ -89,7 +89,7 @@ func (s *Server) handleGetApproval(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	s.expireStaleApprovals(r.Context(), id)
-	a, err := db.One[model.Approval](r.Context(), s.Store.Pool, `select * from approvals where id=$1`, id)
+	a, err := db.One[model.Approval](r.Context(), s.Store, `select * from approvals where id=$1`, id)
 	if err != nil {
 		httpx.WriteError(w, r, s.notFound())
 		return
@@ -116,7 +116,7 @@ func (s *Server) loadApprovalForDecision(r *http.Request) (*model.Approval, *aut
 	}
 	id := r.PathValue("id")
 	s.expireStaleApprovals(r.Context(), id)
-	a, err := db.One[model.Approval](r.Context(), s.Store.Pool, `select * from approvals where id=$1`, id)
+	a, err := db.One[model.Approval](r.Context(), s.Store, `select * from approvals where id=$1`, id)
 	if err != nil {
 		return nil, nil, httpx.Err(http.StatusNotFound, "not_found", "审批不存在")
 	}
@@ -189,7 +189,7 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, approvalStateConflict(a))
 		return
 	}
-	requester, err := db.One[model.User](r.Context(), s.Store.Pool, `select * from users where id=$1`, a.RequesterID)
+	requester, err := db.One[model.User](r.Context(), s.Store, `select * from users where id=$1`, a.RequesterID)
 	if err != nil || requester.Status != "active" {
 		s.audit(r, "approval.approve", "approval", a.ID, "denied", "requester_inactive", nil)
 		httpx.WriteError(w, r, httpx.Err(http.StatusConflict, "requester_inactive", "发起人已被禁用，不能执行该审批"))
@@ -267,7 +267,7 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 		"action": a.Action, "targetId": a.TargetID, "requesterId": a.RequesterID, "result": result,
 	})
 	setOperationResult(r, map[string]any{"approvalId": a.ID, "status": "consumed", "action": a.Action})
-	updated, _ := db.One[model.Approval](r.Context(), s.Store.Pool, `select * from approvals where id=$1`, a.ID)
+	updated, _ := db.One[model.Approval](r.Context(), s.Store, `select * from approvals where id=$1`, a.ID)
 	view, _ := s.approvalView(r.Context(), updated)
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"approvalId": a.ID, "approval": view, "result": result,
@@ -295,7 +295,7 @@ func (s *Server) handleDeny(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, approvalStateConflict(a))
 		return
 	}
-	tag, err := s.Store.Pool.Exec(r.Context(), `update approvals set status='denied', decided_by=$2, decision_reason=$3, decided_at=now()
+	tag, err := s.Store.Exec(r.Context(), `update approvals set status='denied', decided_by=$2, decision_reason=$3, decided_at=now()
 		where id=$1 and status='pending'`, a.ID, actor.User.ID, req.Reason)
 	if err != nil || tag.RowsAffected() != 1 {
 		httpx.WriteError(w, r, s.conflict("approval_consumed", "审批状态已变化"))
@@ -303,7 +303,7 @@ func (s *Server) handleDeny(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, "approval.deny", "approval", a.ID, "success", req.Reason, map[string]any{"action": a.Action, "targetId": a.TargetID})
 	setOperationResult(r, map[string]any{"approvalId": a.ID, "status": "denied"})
-	updated, _ := db.One[model.Approval](r.Context(), s.Store.Pool, `select * from approvals where id=$1`, a.ID)
+	updated, _ := db.One[model.Approval](r.Context(), s.Store, `select * from approvals where id=$1`, a.ID)
 	view, _ := s.approvalView(r.Context(), updated)
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"approvalId": a.ID, "approval": view, "operationId": httpx.OperationID(r.Context()),

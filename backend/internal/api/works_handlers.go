@@ -116,7 +116,7 @@ func (s *Server) handleListWorks(w http.ResponseWriter, r *http.Request) {
 	}
 	sql += fmt.Sprintf(` limit %s offset %s`, next(limit+1), next(offset))
 	var rows []model.Work
-	rows, err = db.All[model.Work](r.Context(), s.Store.Pool, sql, args...)
+	rows, err = db.All[model.Work](r.Context(), s.Store, sql, args...)
 	if err != nil {
 		s.logger.Error("查询作品列表失败", "error", err)
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "查询作品列表失败"))
@@ -169,7 +169,7 @@ func (s *Server) handleGetWork(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
-		version, err = db.One[model.Version](r.Context(), s.Store.Pool,
+		version, err = db.One[model.Version](r.Context(), s.Store,
 			`select * from work_versions where work_id=$1 and lower(semver)=lower($2)`, work.ID, selector)
 		if err != nil {
 			if err == db.ErrNotFound {
@@ -192,7 +192,8 @@ func (s *Server) handleGetWork(w http.ResponseWriter, r *http.Request) {
 	}
 	detail := model.WorkDetail{Work: cards[0], Version: nil}
 	if version != nil {
-		vv, err := s.buildVersionView(r.Context(), actor, work, version, true)
+		agent, _ := r.Context().Value(agentToolContextKey{}).(bool)
+		vv, err := s.buildVersionView(r.Context(), actor, work, version, !agent || work.Kind == "prompt")
 		if err != nil {
 			httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "构造版本视图失败"))
 			return
@@ -253,7 +254,7 @@ func (s *Server) handleCreateWork(w http.ResponseWriter, r *http.Request) {
 		Tags: tags, Cover: cover, Environment: environment, Network: network,
 		Revision: 1, CreatedAt: now, UpdatedAt: now,
 	}
-	_, err = s.Store.Pool.Exec(r.Context(), `insert into works(id,owner_id,title,kind,summary,visibility,allow_fork,featured,tags,cover,environment,network,revision,created_at,updated_at)
+	_, err = s.Store.Exec(r.Context(), `insert into works(id,owner_id,title,kind,summary,visibility,allow_fork,featured,tags,cover,environment,network,revision,created_at,updated_at)
 		values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
 		work.ID, work.OwnerID, work.Title, work.Kind, work.Summary, work.Visibility, work.AllowFork, work.Featured,
 		work.Tags, work.Cover, work.Environment, work.Network, work.Revision, work.CreatedAt, work.UpdatedAt)
@@ -412,7 +413,7 @@ func (s *Server) handlePatchWork(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, s.invalid("没有可更新的字段"))
 		return
 	}
-	updated, err := db.One[model.Work](r.Context(), s.Store.Pool, `update works set
+	updated, err := db.One[model.Work](r.Context(), s.Store, `update works set
 			summary = coalesce($2::text, summary),
 			tags = coalesce($3::text[], tags),
 			allow_fork = coalesce($4::boolean, allow_fork),
@@ -465,7 +466,7 @@ func (s *Server) setWorkPrivate(ctx context.Context, workID string) (*model.Work
 func (s *Server) requestPublicApproval(w http.ResponseWriter, r *http.Request, actor *auth.Actor, work *model.Work) {
 	if work.Visibility == "public" {
 		// 已是公开状态：无需审批。顺带清掉可能残留的 pending，避免后续被误用。
-		_, _ = s.Store.Pool.Exec(r.Context(), `update approvals set status='cancelled', decision_reason='cancelled', decided_at=now()
+		_, _ = s.Store.Exec(r.Context(), `update approvals set status='cancelled', decision_reason='cancelled', decided_at=now()
 			where action='work.publish' and target_id=$1 and status='pending'`, work.ID)
 		cards, err := s.buildCards(r.Context(), actor, []model.Work{*work})
 		if err != nil {
@@ -477,7 +478,7 @@ func (s *Server) requestPublicApproval(w http.ResponseWriter, r *http.Request, a
 	}
 	// 旧 pending 不能继续复用：过期或修订不匹配记为 superseded，普通重提记为 cancelled。
 	revisionText := fmt.Sprintf("%d", work.Revision)
-	if _, err := s.Store.Pool.Exec(r.Context(), `update approvals set
+	if _, err := s.Store.Exec(r.Context(), `update approvals set
 			status='cancelled',
 			decision_reason = case
 				when expires_at < now() then 'superseded'
@@ -497,7 +498,7 @@ func (s *Server) requestPublicApproval(w http.ResponseWriter, r *http.Request, a
 	}
 	reason := "作品首次公开"
 	approval.Reason = &reason
-	_, err := s.Store.Pool.Exec(r.Context(), `insert into approvals(id,action,requester_id,target_type,target_id,payload,status,reason,expires_at,created_at)
+	_, err := s.Store.Exec(r.Context(), `insert into approvals(id,action,requester_id,target_type,target_id,payload,status,reason,expires_at,created_at)
 		values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
 		approval.ID, approval.Action, approval.RequesterID, approval.TargetType, approval.TargetID, approval.Payload,
 		approval.Status, approval.Reason, approval.ExpiresAt, approval.CreatedAt)
@@ -531,7 +532,7 @@ func (s *Server) handleListVersions(w http.ResponseWriter, r *http.Request) {
 		sql += ` and status='published'`
 	}
 	sql += ` order by published_at desc nulls last, created_at desc`
-	rows, err := db.All[model.Version](r.Context(), s.Store.Pool, sql, args...)
+	rows, err := db.All[model.Version](r.Context(), s.Store, sql, args...)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取版本列表失败"))
 		return
@@ -632,9 +633,13 @@ func (s *Server) handleCreateVersion(w http.ResponseWriter, r *http.Request) {
 		input.Filename = normalizeMultipartFilename(hdr.Filename)
 		input.ContentType = hdr.Header.Get("Content-Type")
 	} else if input.UploadID != "" {
-		upload, err = db.One[model.Upload](r.Context(), s.Store.Pool, `select * from uploads where id=$1`, input.UploadID)
+		upload, err = db.One[model.Upload](r.Context(), s.Store, `select * from uploads where id=$1`, input.UploadID)
 		if err != nil || upload.OwnerID != actor.User.ID {
 			httpx.WriteError(w, r, htpxErr(http.StatusNotFound, "upload_not_found", "上传任务不存在"))
+			return
+		}
+		if upload.AccessTokenID != nil && !s.canUseAgentTransfer(r.Context(), actor, work.OwnerID, upload.AccessTokenID, auth.ScopePublish) {
+			httpx.WriteError(w, r, s.notFound())
 			return
 		}
 		if upload.Status != "uploaded" {

@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"os"
@@ -15,14 +16,16 @@ import (
 )
 
 func main() {
+	fixture := flag.String("agent-acceptance", "", "seed an isolated claude or codex test workspace")
+	flag.Parse()
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
-	if err := run(logger); err != nil {
+	if err := run(*fixture); err != nil {
 		logger.Error("seed 失败", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run(logger *slog.Logger) error {
+func run(fixture string) error {
 	cfg, err := config.Load()
 	if err != nil {
 		return err
@@ -31,6 +34,9 @@ func run(logger *slog.Logger) error {
 		return errors.New("YAJI_MODE=public 时拒绝写入开发样例；开发样例仅用于 intranet 本地环境")
 	}
 	ctx := context.Background()
+	if fixture != "" {
+		return seed.AgentAcceptance(ctx, cfg, fixture)
+	}
 	store, err := db.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err

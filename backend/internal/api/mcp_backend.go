@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"mime/multipart"
 	"net/http"
@@ -70,11 +71,8 @@ func (s *Server) Tools() []mcp.Tool {
 		t("yaji_fork_version", "将允许 Fork 的公开作品指定版复制为当前账号的独立私有作品。", auth.ScopeSocial, objSchema(map[string]any{
 			"workId": strSchema("作品 ID"), "versionId": strSchema("版本 ID"), "idempotency_key": idemProp(),
 		}, "workId", "versionId")),
-		t("yaji_create_download_ticket", "为已发布固定版本创建短时下载票据，返回包摘要与大小。", auth.ScopeRead, objSchema(map[string]any{
-			"workId": strSchema("作品 ID"), "versionId": strSchema("版本 ID"),
-		}, "workId", "versionId")),
-		t("yaji_create_preview_ticket", "为已发布固定版本创建 10 分钟预览票据。", auth.ScopeRead, objSchema(map[string]any{
-			"workId": strSchema("作品 ID"), "versionId": strSchema("版本 ID"),
+		t("yaji_create_download_ticket", "为已发布固定版本创建短时下载任务，返回非凭据 downloadId、原件摘要与大小；文件需经认证传输。", auth.ScopeRead, objSchema(map[string]any{
+			"workId": strSchema("作品 ID"), "versionId": strSchema("版本 ID"), "idempotency_key": idemProp(),
 		}, "workId", "versionId")),
 		t("yaji_submit_feedback", "提交版级 quality 反馈或 report 举报。", auth.ScopeFeedback, objSchema(map[string]any{
 			"workId": strSchema("作品 ID"), "versionId": strSchema("版本 ID"), "kind": map[string]any{"type": "string", "enum": []string{"quality", "report"}},
@@ -101,7 +99,7 @@ func (s *Server) Tools() []mcp.Tool {
 			"workId": strSchema("作品 ID"), "visibility": map[string]any{"type": "string", "enum": []string{"public", "private"}},
 			"idempotency_key": idemProp(),
 		}, "workId", "visibility")),
-		t("yaji_create_upload", "创建制品上传任务；然后用 PUT 上传原始字节。", auth.ScopePublish, objSchema(map[string]any{
+		t("yaji_create_upload", "创建制品上传任务，返回非凭据 uploadId；用已认证的传输端 PUT 原始字节。", auth.ScopePublish, objSchema(map[string]any{
 			"filename": strSchema("文件名"), "size": map[string]any{"type": "integer", "minimum": 1, "maximum": 10485760},
 			"sha256": strSchema("原始字节 SHA-256"), "idempotency_key": idemProp(),
 		}, "filename", "size", "sha256")),
@@ -170,66 +168,62 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, name string, args 
 	}
 	delete(argMap, "idempotency_key")
 	canonical, _ := json.Marshal(argMap)
-	// 幂等：同主体、同工具、同 key、同参数重放首次工具结果。
-	// 占位写入 processing_at 与 operation_id；超过 5 分钟仍无结果时原子回收并安全续办。
-	opID := ""
-	if idemKey != "" {
-		if len(idemKey) < 8 || len(idemKey) > 128 {
-			return nil, badToolArgs("idempotency_key 长度必须为 8–128")
-		}
-		opID = ids.New("op")
-		sum := sha256.Sum256(canonical)
-		reqHash := hex.EncodeToString(sum[:])
-		principal := "user:" + actor.User.ID
-		route := "mcp:" + name
-		tag, err := s.Store.Pool.Exec(r.Context(), `insert into idempotency_keys(principal,route,key,request_hash,processing_at,operation_id,created_at)
-			values($1,$2,$3,$4,now(),$5,now()) on conflict do nothing`, principal, route, idemKey, reqHash, opID)
-		if err != nil {
-			return nil, toolErr("internal", "幂等键保存失败", nil)
-		}
-		if tag.RowsAffected() == 0 {
-			rec, err := structScanMCP(r.Context(), s, principal, route, idemKey)
-			if err != nil {
-				return nil, toolErr("internal", "幂等记录读取失败", nil)
-			}
-			if rec.RequestHash != reqHash {
-				return nil, toolErr("idempotency_conflict", "同一 idempotency_key 提交了不同参数", []string{"使用新的 idempotency_key 或保持参数一致后重试"})
-			}
-			if rec.Body != nil {
-				var stored map[string]any
-				if err := json.Unmarshal([]byte(*rec.Body), &stored); err != nil {
-					return nil, toolErr("internal", "幂等结果损坏", nil)
-				}
-				if isErr, _ := stored["__toolError"].(bool); isErr {
-					return nil, toolErrorFromStored(stored)
-				}
-				stored["idempotentReplayed"] = true
-				return stored, nil
-			}
-			// 无结果占位：租约未过期返回 processing；超时则原子回收后继续执行。
-			if rec.ProcessingAt != nil && time.Since(*rec.ProcessingAt) < idempotencyLease {
-				return nil, toolErr("processing", "相同幂等键的请求正在处理中", []string{"稍后重试；不要更换参数或 key"})
-			}
-			claim, err := s.Store.Pool.Exec(r.Context(), `update idempotency_keys set processing_at=now(), operation_id=$4
-				where principal=$1 and route=$2 and key=$3 and response_body is null and status_code is null
-				  and (processing_at is null or processing_at < now() - interval '5 minutes')`,
-				principal, route, idemKey, opID)
-			if err != nil {
-				return nil, toolErr("internal", "回收幂等租约失败", nil)
-			}
-			if claim.RowsAffected() != 1 {
-				return nil, toolErr("processing", "相同幂等键的请求正在处理中", []string{"稍后重试；不要更换参数或 key"})
-			}
-		}
+	ctx := context.WithValue(r.Context(), agentToolContextKey{}, true)
+	if idemKey == "" {
+		_, result, te := s.executeTool(r.WithContext(ctx), actor, name, canonical)
+		return result, te
 	}
-	if opID == "" {
-		opID = ids.New("op")
+	if len(idemKey) < 8 || len(idemKey) > 128 {
+		return nil, badToolArgs("idempotency_key 长度必须为 8–128")
 	}
+	sum := sha256.Sum256(canonical)
+	req := idemRequest{"user:" + actor.User.ID, "mcp:" + name, idemKey, hex.EncodeToString(sum[:])}
+	var result map[string]any
+	var te *mcp.ToolError
+	replay, err := s.runIdempotent(ctx, req, func(ctx context.Context) (int, string, string, string) {
+		var status int
+		status, result, te = s.executeTool(r.WithContext(ctx), actor, name, canonical)
+		if te != nil {
+			op, _ := te.Details["operationId"].(string)
+			return status, "application/json", string(mustJSON(toolErrorResult(te, op))), op
+		}
+		return status, "application/json", string(mustJSON(result)), result["operationId"].(string)
+	})
+	if err != nil {
+		var ae *httpx.APIError
+		if errors.As(err, &ae) {
+			return nil, &mcp.ToolError{Code: ae.Code, Message: ae.Message, Details: ae.Details, NextSteps: errorNextSteps(ae.Code)}
+		}
+		return nil, toolErr("retry_same_key", "未能确认结果，请用相同幂等键重试", []string{"保留原参数与原键"})
+	}
+	if replay != nil {
+		if err := json.Unmarshal([]byte(*replay.Body), &result); err != nil {
+			return nil, toolErr("internal", "幂等结果损坏", nil)
+		}
+		if isErr, _ := result["__toolError"].(bool); isErr {
+			return nil, toolErrorFromStored(result)
+		}
+		if object, ok := result["object"].(map[string]any); ok {
+			if (name == "yaji_create_upload" && object["transportAuth"] != "oauth_bearer") ||
+				(name == "yaji_create_download_ticket" && object["downloadId"] == nil) {
+				return nil, toolErr("transfer_renewal_required", "旧协议传输任务不能安全重放，请创建新的传输任务", nil)
+			}
+		}
+		result["idempotentReplayed"] = true
+		return result, nil
+	}
+	return result, te
+}
+
+type agentToolContextKey struct{}
+
+func (s *Server) executeTool(r *http.Request, actor *auth.Actor, name string, canonical []byte) (int, map[string]any, *mcp.ToolError) {
+	opID := ids.New("op")
 	now := time.Now().UTC()
-	_, err := s.Store.Pool.Exec(r.Context(), `insert into operations(id,action,actor_id,status,created_at,updated_at)
+	_, err := s.Store.Exec(r.Context(), `insert into operations(id,action,actor_id,status,created_at,updated_at)
 		values($1,$2,$3,'pending',$4,$4)`, opID, "mcp:"+name, actor.User.ID, now)
 	if err != nil {
-		return nil, toolErr("internal", "创建操作记录失败", nil)
+		return 500, nil, toolErr("internal", "创建操作记录失败", nil)
 	}
 	ctx := httpx.WithOperationID(r.Context(), opID)
 	ctx = context.WithValue(ctx, actorCtxKey{}, actor)
@@ -240,17 +234,14 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, name string, args 
 	statusCode, body, callErr := s.dispatchTool(req, actor, name, canonical)
 	if callErr != nil {
 		s.finishToolOperation(ctx, opID, "failed", nil, map[string]any{"code": callErr.Code, "message": callErr.Message})
-		result := toolErrorResult(callErr, opID)
-		s.storeToolIdempotency(ctx, actor, name, idemKey, canonical, result)
-		return nil, callErr
+		callErr.Details["operationId"] = opID
+		return 400, nil, callErr
 	}
 	if statusCode >= 400 {
 		te := toolErrorFromResponse(statusCode, body)
 		te.NextSteps = errorNextSteps(te.Code)
 		s.finishToolOperation(ctx, opID, "failed", nil, map[string]any{"code": te.Code, "message": te.Message, "statusCode": statusCode})
-		result := toolErrorResult(te, opID)
-		s.storeToolIdempotency(ctx, actor, name, idemKey, canonical, result)
-		return nil, te
+		return statusCode, nil, te
 	}
 	objectID := extractObjectID(body)
 	status := toolStatus(name, body)
@@ -260,8 +251,7 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, name string, args 
 		"operationId": opID,
 	}
 	s.finishToolOperation(ctx, opID, "succeeded", map[string]any{"objectId": objectID, "status": status}, nil)
-	s.storeToolIdempotency(ctx, actor, name, idemKey, canonical, result)
-	return result, nil
+	return statusCode, result, nil
 }
 
 func badToolArgs(msg string) *mcp.ToolError {
@@ -275,42 +265,12 @@ func toolErr(code, msg string, next []string) *mcp.ToolError {
 	return &mcp.ToolError{Code: code, Message: msg, Details: map[string]any{}, NextSteps: next}
 }
 
-type mcpIdemRecord struct {
-	RequestHash  string     `db:"request_hash"`
-	Body         *string    `db:"response_body"`
-	ProcessingAt *time.Time `db:"processing_at"`
-}
-
-func structScanMCP(ctx context.Context, s *Server, principal, route, key string) (*mcpIdemRecord, error) {
-	row := s.Store.Pool.QueryRow(ctx, `select request_hash, response_body, processing_at from idempotency_keys where principal=$1 and route=$2 and key=$3`, principal, route, key)
-	var rec mcpIdemRecord
-	if err := row.Scan(&rec.RequestHash, &rec.Body, &rec.ProcessingAt); err != nil {
-		return nil, err
-	}
-	return &rec, nil
-}
-
 func (s *Server) finishToolOperation(ctx context.Context, opID, status string, result, errObj map[string]any) {
-	_, err := s.Store.Pool.Exec(context.Background(), `update operations set status=$2, result=$3, error=$4, updated_at=now() where id=$1`,
+	_, err := s.Store.Exec(context.WithoutCancel(ctx), `update operations set status=$2, result=$3, error=$4, updated_at=now() where id=$1`,
 		opID, status, mustJSON(result), mustJSON(errObj))
 	if err != nil {
 		s.logger.Error("更新 MCP 操作失败", "error", err)
 	}
-}
-
-func (s *Server) storeToolIdempotency(ctx context.Context, actor *auth.Actor, name, key string, canonical []byte, result map[string]any) {
-	if key == "" {
-		return
-	}
-	sum := sha256.Sum256(canonical)
-	reqHash := hex.EncodeToString(sum[:])
-	body, _ := json.Marshal(result)
-	_, err := s.Store.Pool.Exec(context.Background(), `update idempotency_keys set status_code=200, content_type='application/json', response_body=$4, processing_at=null
-		where principal=$1 and route=$2 and key=$3`, "user:"+actor.User.ID, "mcp:"+name, key, string(body))
-	if err != nil {
-		s.logger.Error("保存 MCP 幂等结果失败", "error", err)
-	}
-	_ = reqHash
 }
 
 func toolErrorResult(te *mcp.ToolError, opID string) map[string]any {
@@ -377,11 +337,13 @@ func errorNextSteps(code string) []string {
 	case "invalid_fixed_version":
 		return []string{"选择同作品、已发布、发布时间晚于被反馈版本的修复版"}
 	case "approval_required", "pending_approval":
-		return []string{"将 approvalId 交给非发起人的管理员批准", "轮询 GET /api/approvals/{id} 或使用 yaji_list_pending_approvals"}
+		return []string{"等待独立管理员经已验证渠道批准", "发起人用 yaji_get_approval 查询；没有可信渠道时保持 pending"}
 	case "approval_cancelled", "approval_expired", "approval_denied", "approval_consumed", "stale":
 		return []string{"该审批不可复用；需要时重新发起申请并获取新的 approvalId", "用 yaji_get_approval 确认当前状态"}
 	case "idempotency_conflict":
 		return []string{"保持参数不变以重放，或更换 idempotency_key"}
+	case "outcome_unknown":
+		return []string{"用 originalOperationId 查原操作及审计；未核对前不要换键或重新提交"}
 	case "processing":
 		return []string{"相同幂等键正在处理中，稍后重试；不要更换参数或 key"}
 	case "upload_not_ready", "upload_expired", "upload_not_pending":
@@ -472,7 +434,7 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 		workID := get("workId")
 		if workID == "" {
 			var found string
-			err := s.Store.Pool.QueryRow(r.Context(), `select work_id from work_versions where id=$1`, get("versionId")).Scan(&found)
+			err := s.Store.QueryRow(r.Context(), `select work_id from work_versions where id=$1`, get("versionId")).Scan(&found)
 			if err != nil {
 				return 0, nil, toolErr("version_not_found", "版本不存在", errorNextSteps("version_not_found"))
 			}
@@ -525,11 +487,7 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 			return 0, nil, err
 		}
 		return do("POST", "/api/works/"+url.PathEscape(get("workId"))+"/versions/"+url.PathEscape(get("versionId"))+"/download-ticket", map[string]any{}, "")
-	case "yaji_create_preview_ticket":
-		if err := required("workId", "versionId"); err != nil {
-			return 0, nil, err
-		}
-		return do("POST", "/api/works/"+url.PathEscape(get("workId"))+"/versions/"+url.PathEscape(get("versionId"))+"/preview-ticket", map[string]any{}, "")
+
 	case "yaji_submit_feedback":
 		if err := required("workId", "versionId", "kind", "title", "expected", "actual"); err != nil {
 			return 0, nil, err
@@ -711,7 +669,7 @@ func (s *Server) internalCall(r *http.Request, method, path string, body []byte,
 }
 
 func extractObjectID(body map[string]any) string {
-	preferred := []string{"workId", "versionId", "feedbackId", "approvalId", "uploadId", "jobId", "operationId", "userId"}
+	preferred := []string{"downloadId", "workId", "versionId", "feedbackId", "approvalId", "uploadId", "jobId", "operationId", "userId"}
 	for _, k := range preferred {
 		if v, ok := body[k].(string); ok && v != "" {
 			return v
@@ -780,7 +738,7 @@ func toolStatus(name string, body map[string]any) string {
 		return "consumed"
 	case "yaji_deny_action":
 		return "denied"
-	case "yaji_create_download_ticket", "yaji_create_preview_ticket":
+	case "yaji_create_download_ticket":
 		return "ticket_ready"
 	default:
 		return "ok"
@@ -790,7 +748,7 @@ func toolStatus(name string, body map[string]any) string {
 func toolNextSteps(name, status string) []string {
 	switch name {
 	case "yaji_create_upload":
-		return []string{"用返回 url 与 method=PUT 上传原始字节", "上传成功后调用 yaji_create_version（传 uploadId），再显式 yaji_publish_version"}
+		return []string{"用 uploadId 和同一账号仍有效的 OAuth 授权经认证传输端 PUT 原始字节；不要把凭据放入工具参数或输出", "上传成功后调用 yaji_create_version（传 uploadId），再显式 yaji_publish_version"}
 	case "yaji_create_work":
 		return []string{"创建上传任务 yaji_create_upload，校验通过后 yaji_publish_version", "发布不自动公开；首次公开需 yaji_set_work_visibility=public 并等待管理员审批"}
 	case "yaji_create_version":
@@ -808,7 +766,7 @@ func toolNextSteps(name, status string) []string {
 	case "yaji_list_feedback_todo":
 		return []string{"用 yaji_track_feedback 标记处理中，修复后用 yaji_resolve_feedback 关联修复版", "需要记录真实执行结果时调用 yaji_record_version_evidence"}
 	case "yaji_get_approval":
-		return []string{"pending：等待非发起人的管理员批准；cancelled/expired 需重新发起申请", "不要复用已取消或过期的 approvalId"}
+		return []string{"pending：等待独立管理员经已验证渠道批准；consumed：查询目标确认结果后继续，无需再次批准", "不要复用已取消或过期的 approvalId"}
 	case "yaji_record_version_evidence":
 		return []string{"证据已记录；这不等于平台验证通过或客户端兼容", "若结果为 failed，修复后发布新版本并重新记录证据"}
 	case "yaji_admin_withdraw_version":
@@ -818,15 +776,14 @@ func toolNextSteps(name, status string) []string {
 		return []string{"撤回不回退到其他版本；旧下载/预览票据立即失效"}
 	case "yaji_set_work_visibility":
 		if status == "pending_approval" {
-			return []string{"等待非发起人的管理员批准；轮询 yaji_list_pending_approvals 或 GET /api/approvals/{id}", "审批被拒绝/过期时需重新发起"}
+			return []string{"保持私有，等待独立管理员经已验证渠道批准；用 yaji_get_approval 查询状态", "审批被拒绝/过期时需重新发起"}
 		}
 		return []string{"公开后可设置 allowFork；转私立即生效"}
 	case "yaji_fork_version":
 		return []string{"Fork 是独立私有作品；发布前请检查来源声明与许可", "确认副本可读后再决定是否公开"}
-	case "yaji_create_preview_ticket":
-		return []string{"在 iframe sandbox='allow-scripts' 中打开返回 URL；票据 10 分钟且撤回/转私后立即失效"}
+
 	case "yaji_create_download_ticket":
-		return []string{"客户端必须自行核对实际字节 SHA-256 与返回摘要一致；下载成功不等于已安装/可用"}
+		return []string{"用 downloadId 和同一账号仍有效的 OAuth 授权经认证传输端 GET 原件；核对实际字节 SHA-256 后再使用"}
 	case "yaji_approve_action":
 		return []string{"用 yaji_get_operation 查询执行结果；审批已一次性消费", "向发起人回报结果；不要重复批准"}
 	case "yaji_search_audit":
@@ -835,5 +792,3 @@ func toolNextSteps(name, status string) []string {
 		return []string{}
 	}
 }
-
-var _ = time.Now

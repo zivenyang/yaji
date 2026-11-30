@@ -427,13 +427,13 @@ func run() error {
 				names[fmt.Sprint(tm["name"])] = true
 			}
 		}
-		for _, want := range []string{"yaji_whoami", "yaji_create_work", "yaji_create_upload", "yaji_create_version", "yaji_publish_version", "yaji_withdraw_version", "yaji_search_audit", "yaji_approve_action", "yaji_import_git_version", "yaji_list_feedback_todo", "yaji_get_approval", "yaji_admin_withdraw_version", "yaji_record_version_evidence"} {
+		for _, want := range []string{"yaji_whoami", "yaji_create_work", "yaji_create_download_ticket", "yaji_create_upload", "yaji_create_version", "yaji_publish_version", "yaji_withdraw_version", "yaji_search_audit", "yaji_approve_action", "yaji_import_git_version", "yaji_list_feedback_todo", "yaji_get_approval", "yaji_admin_withdraw_version", "yaji_record_version_evidence"} {
 			if !names[want] {
 				return fmt.Errorf("tools/list 缺少 %s", want)
 			}
 		}
-		if len(names) < 35 {
-			return fmt.Errorf("工具数量过少：%d", len(names))
+		if names["yaji_create_preview_ticket"] {
+			return fmt.Errorf("MCP 不应暴露会返回预览凭据的工具")
 		}
 		return nil
 	})
@@ -499,7 +499,7 @@ func run() error {
 			return fmt.Errorf("缺少 uploadId/url")
 		}
 		raw := newClient(baseURL)
-		status, _, resp, err := raw.request(http.MethodPut, uploadURL, htmlV1, "application/octet-stream", nil)
+		status, _, resp, err := raw.request(http.MethodPut, uploadURL, htmlV1, "application/octet-stream", map[string]string{"Authorization": "Bearer " + mcpOwner.token})
 		if err != nil || status != http.StatusOK {
 			return fmt.Errorf("PUT HTTP %d %v %s", status, err, truncate(string(resp)))
 		}

@@ -22,7 +22,7 @@
 - 错误统一：`{"error":{"code":"...","message":"中文可读说明","details":{},"operationId":"op_..."}}`。
   HTTP 状态：`400 invalid`、`401 unauthorized`、`403 forbidden`、`404 not_found`、`409 conflict`/`idempotency_conflict`/`stale`、`415 unsupported`、`429 rate_limited`、`202 approval_required`、`500 internal`。
 - 会话 Cookie：`yaji_session`（HttpOnly、SameSite=Lax、Path=/），CSRF Cookie：`yaji_csrf`（可读）。Cookie 认证的写请求必须带 `X-CSRF-Token` 且等于 CSRF Cookie。Bearer 认证（Agent）不需要 CSRF。
-- 所有写请求可带 `Idempotency-Key` 请求头（MCP 用 `idempotency_key` 参数，长度 8–128）。同一主体、同一路由、同一 key、同一请求体：返回首次结果并加 `Idempotent-Replayed: true`；同 key 不同请求体：`409 idempotency_conflict`。首次响应成功或失败都保存；不重复写成功审计、不重复入队/发版/Fork。
+- 业务写请求可带 `Idempotency-Key`（MCP 用 `idempotency_key`，8–128 字符）。同主体、同入口、同键、同请求体：重放原结果和 `operationId`（HTTP `Idempotent-Replayed: true`，MCP 成功结果 `idempotentReplayed: true`）；不同请求体 `409 idempotency_conflict`。业务 SQL、审计、操作记录、最终响应在同一事务提交，响应在提交后才发送；处理中 `409 processing`。收到 `retry_same_key` 或掉线时必须保留原参数和原键。未提交的事务可安全补做；升级前遗留的不完整记录不能靠租约证明未提交，超时返回 `409 outcome_unknown`（有记录时附 `originalOperationId`），需核对操作和审计，不自动重建。上传字节 PUT 每次重验授权和摘要，不以通用响应缓存替代授权。
 - 所有写响应尽量包含 `operationId`；`GET /api/operations/{id}` 可续办。
 - 审计：成功动作 `result=success`；无权限 `denied`；失败 `failed`；重放不新增成功审计。审计不保存密码、Cookie、Bearer、上传 token、私有仓库 URL 或完整文件内容。无权限时不得泄露私有对象是否存在：统一 `404 not_found` 或 `403` 但不含对象细节。
 
@@ -119,7 +119,12 @@
 | GET | `/api/transfers/uploads/{uploadId}` | 返回 `{status,sha256,size,expiresAt}`；ID 本身不授权，需同一主体/令牌。 |
 | GET | `/api/transfers/downloads/{token}` | 下载原始包；绑定版本、可见性、签发会话/令牌与主体，短时有效；每次重新校验。响应保留原始文件名与内容类型（单 HTML 为 `.html`/`text/html`，生成 ZIP 为 `.zip`/`application/zip`）。 |
 
-Agent 纯本地发布：`create_upload` → `PUT` → `create_version(uploadId)` → `publish_version`。Web 也可直接 multipart POST，共用同一校验。
+**Agent 文件通道**（Web 端点保持兼容）：
+
+- 下载：`yaji_create_download_ticket(workId, versionId)` 返回无凭据的 `{downloadId, versionId, url, sha256, size, expiresAt}`。字节端点 `GET /api/transfers/downloads/by-id/{downloadId}` 要求 OAuth Bearer + `yaji:read`。即使是公开包，也不得对这个端点匿名取件。
+- 上传：`yaji_create_upload` 返回无查询票据的 `{uploadId, url, method, expiresAt, transportAuth}`。用 OAuth Bearer + `yaji:publish` 向返回的同源路径 `PUT` 原始字节，校验限量及 SHA-256；然后 `yaji_create_version(uploadId)` → `yaji_publish_version`。在未被消费且仍有效时，同字节重试 PUT 不重复写成功审计。
+- 两者都要求传输端与 MCP 签发主体为同一个雅集账号，且两端 OAuth 授权有效。可由受信字节适配器单独获同主体授权，不需要读取客户端凭据库。任务 ID/无凭据 URL 不授权；过期、签发授权撤销、下载目标不再可读均拒绝。上传任务被撤销后也不能用来创建版本。
+- 旧下载/预览 URL 与 Web 上传票据仅留在既有 HTTP 路径，不能成为 Agent 的后备通道。文件型版本 MCP 详情仅返回文件清单，Prompt 文本例外；MCP 不签发预览凭据。
 
 ## 4. 反馈、修复与治理
 
@@ -186,11 +191,11 @@ Feedback 对象：
   - scope：`yaji:read`、`yaji:social`、`yaji:feedback`、`yaji:publish`、`yaji:admin`。默认授予该用户可用且被同意的前四项；`yaji:admin` 仅管理员且明确请求/同意时授予。禁用账号立即失效。
 - 工具（`tools/list` 的 `inputSchema` 用对象 schema；工具结果 `content:[{type:"text",text:"<JSON>"}]` 并同时给结构化 `structuredContent`）：
   - 读/接手：`yaji_whoami`、`yaji_search_works`、`yaji_get_work`、`yaji_get_version`、`yaji_list_versions`、`yaji_get_operation`、`yaji_list_my_feedback`、`yaji_get_feedback`、`yaji_list_my_works`、`yaji_get_approval`、`yaji_list_feedback_todo`。
-  - 社交/使用：`yaji_like_work`、`yaji_bookmark_version`、`yaji_fork_version`、`yaji_create_download_ticket`、`yaji_create_preview_ticket`。
+  - 社交/使用：`yaji_like_work`、`yaji_bookmark_version`、`yaji_fork_version`、`yaji_create_download_ticket`。
   - 反馈：`yaji_submit_feedback`、`yaji_track_feedback`、`yaji_resolve_feedback`（维护者）。
   - 发布/修复：`yaji_create_work`、`yaji_set_work_tags`、`yaji_set_work_visibility`、`yaji_create_upload`、`yaji_create_version`、`yaji_publish_version`、`yaji_withdraw_version`、`yaji_import_git_version`、`yaji_record_version_evidence`。
   - 治理：`yaji_list_pending_approvals`、`yaji_approve_action`、`yaji_deny_action`、`yaji_admin_withdraw_version`、`yaji_list_reports`、`yaji_dismiss_report`、`yaji_search_audit`。
-  - 每个工具接受可选 `idempotency_key`；返回对象 ID、状态与 `nextSteps`（人可读数组），失败返回 `isError:true` 和结构化 `{code,message,details}`，说明可采取的下一步。工具不返回令牌、Cookie、私有仓库地址或完整文件内容。
+  - 每个工具接受可选 `idempotency_key`；返回对象 ID、状态与 `nextSteps`（人可读数组），失败返回 `isError:true` 和结构化 `{code,message,details}`，说明可采取的下一步。工具不返回令牌、Cookie、带授权票据的 URL、私有仓库地址或文件包正文。
 - 工具结果从不把「查询到」「已获取」「已发布」「已验证」混为一谈；下载票据返回摘要，客户端自行核对实际字节。
 
 ## 7. 独立预览站

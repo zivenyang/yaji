@@ -211,7 +211,7 @@ func (s *Service) CreateSession(ctx context.Context, userID string) (token, csrf
 		CreatedAt: now,
 		ExpiresAt: now.Add(s.Cfg.SessionTTL),
 	}
-	_, err = s.Store.Pool.Exec(ctx, `insert into sessions(id,user_id,token_hash,csrf_token,created_at,expires_at)
+	_, err = s.Store.Exec(ctx, `insert into sessions(id,user_id,token_hash,csrf_token,created_at,expires_at)
 		values($1,$2,$3,$4,$5,$6)`, sess.ID, sess.UserID, sess.TokenHash, sess.CSRFToken, sess.CreatedAt, sess.ExpiresAt)
 	if err != nil {
 		return "", "", nil, fmt.Errorf("创建会话失败: %w", err)
@@ -246,7 +246,7 @@ func (s *Service) ClearCookies(w http.ResponseWriter) {
 
 func (s *Service) lookupSession(ctx context.Context, token string) (*sessionRow, error) {
 	hash := HashToken(token)
-	row := s.Store.Pool.QueryRow(ctx, `
+	row := s.Store.QueryRow(ctx, `
 		select s.id, s.user_id, s.token_hash, s.csrf_token, s.expires_at, s.revoked_at,
 		       u.username, u.display_name, u.password_hash, u.role, u.status, u.created_at, u.updated_at
 		from sessions s join users u on u.id = s.user_id
@@ -266,7 +266,7 @@ func (s *Service) lookupSession(ctx context.Context, token string) (*sessionRow,
 // lookupBearer 查询 access token 与用户。
 func (s *Service) lookupBearer(ctx context.Context, token string) (*Actor, error) {
 	hash := HashToken(token)
-	row := s.Store.Pool.QueryRow(ctx, `
+	row := s.Store.QueryRow(ctx, `
 		select t.id, t.client_id, t.scope, t.expires_at, t.revoked_at,
 		       u.id, u.username, u.display_name, u.password_hash, u.role, u.status, u.created_at, u.updated_at
 		from oauth_tokens t join users u on u.id = t.user_id
@@ -379,13 +379,13 @@ func (s *Service) RevokeCurrent(ctx context.Context, actor *Actor) error {
 	if actor == nil || actor.AuthType != AuthCookie {
 		return nil
 	}
-	_, err := s.Store.Pool.Exec(ctx, `update sessions set revoked_at = now() where id = $1 and revoked_at is null`, actor.SessionID)
+	_, err := s.Store.Exec(ctx, `update sessions set revoked_at = now() where id = $1 and revoked_at is null`, actor.SessionID)
 	return err
 }
 
 // RevokeOtherSessions 撤销除当前会话外的全部会话。
 func (s *Service) RevokeOtherSessions(ctx context.Context, userID, keepSessionID string) error {
-	_, err := s.Store.Pool.Exec(ctx, `update sessions set revoked_at = now()
+	_, err := s.Store.Exec(ctx, `update sessions set revoked_at = now()
 		where user_id = $1 and revoked_at is null and id <> $2`, userID, keepSessionID)
 	return err
 }
@@ -415,7 +415,7 @@ func (s *Service) RevalidateActorUser(ctx context.Context, actor *Actor) (*Actor
 		ID     string `db:"id"`
 		Role   string `db:"role"`
 		Status string `db:"status"`
-	}](ctx, s.Store.Pool, `select id, role, status from users where id = $1`, actor.User.ID)
+	}](ctx, s.Store, `select id, role, status from users where id = $1`, actor.User.ID)
 	if err != nil {
 		return nil, httpx.Err(http.StatusUnauthorized, "invalid_token", "账号不存在或已被删除")
 	}

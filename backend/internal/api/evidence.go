@@ -30,7 +30,7 @@ type evidenceRow struct {
 // loadEvidence 读取版本验证证据并按时间升序返回。查询失败时返回空列表，
 // 不因证据读取失败而阻断版本详情。
 func (s *Server) loadEvidence(ctx context.Context, versionID string) []model.EvidenceView {
-	rows, err := db.All[evidenceRow](ctx, s.Store.Pool, `select e.id,e.client,e.client_version,e.environment,e.task,
+	rows, err := db.All[evidenceRow](ctx, s.Store, `select e.id,e.client,e.client_version,e.environment,e.task,
 			e.outcome,e.method,e.recorded_by,e.recorded_at,coalesce(u.display_name,'') as display_name
 		from version_evidence e left join users u on u.id=e.recorded_by
 		where e.version_id=$1 order by e.recorded_at asc, e.id asc`, versionID)
@@ -144,7 +144,7 @@ func (s *Server) handleRecordEvidence(w http.ResponseWriter, r *http.Request) {
 		Environment: req.Environment, Task: req.Task, Outcome: req.Outcome, Method: req.Method,
 		RecordedBy: actor.User.ID, RecordedAt: now, DisplayName: actor.User.DisplayName,
 	}
-	_, err = s.Store.Pool.Exec(r.Context(), `insert into version_evidence(id,work_id,version_id,client,client_version,environment,task,outcome,method,recorded_by,recorded_at)
+	_, err = s.Store.Exec(r.Context(), `insert into version_evidence(id,work_id,version_id,client,client_version,environment,task,outcome,method,recorded_by,recorded_at)
 		values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
 		row.ID, work.ID, version.ID, row.Client, row.ClientVersion, row.Environment,
 		row.Task, row.Outcome, row.Method, row.RecordedBy, row.RecordedAt)

@@ -70,6 +70,7 @@ func run(logger *slog.Logger) error {
 	mcpHandler := &mcp.Handler{
 		Backend: apiSrv,
 		Origin:  cfg.PublicOrigin,
+		Logger:  logger,
 		Authenticate: func(r *http.Request) (*auth.Actor, *httpx.APIError) {
 			actor, ae := apiSrv.Auth.Resolve(r)
 			if ae != nil {

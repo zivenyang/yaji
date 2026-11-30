@@ -66,7 +66,7 @@ func (s *Server) handleGitImport(w http.ResponseWriter, r *http.Request) {
 	}
 	jobID := ids.New("job")
 	started := time.Now().UTC()
-	_, err = s.Store.Pool.Exec(r.Context(), `insert into jobs(id,kind,status,actor_id,target_id,meta,started_at)
+	_, err = s.Store.Exec(r.Context(), `insert into jobs(id,kind,status,actor_id,target_id,meta,started_at)
 		values($1,'git_import','running',$2,$3,$4,$5)`, jobID, actor.User.ID, work.ID,
 		mustJSON(map[string]any{"host": gitHost(req.URL), "ref": req.Ref, "subdir": req.Subdir}), started)
 	if err != nil {
@@ -81,7 +81,7 @@ func (s *Server) handleGitImport(w http.ResponseWriter, r *http.Request) {
 		if errMsg != "" {
 			errPtr = &errMsg
 		}
-		_, _ = s.Store.Pool.Exec(r.Context(), `update jobs set status=$2, commit_sha=$3, error=$4, finished_at=now() where id=$1`,
+		_, _ = s.Store.Exec(r.Context(), `update jobs set status=$2, commit_sha=$3, error=$4, finished_at=now() where id=$1`,
 			jobID, status, commitPtr, errPtr)
 	}
 	opts := gitimport.Options{
@@ -177,7 +177,7 @@ func (s *Server) handleGitImport(w http.ResponseWriter, r *http.Request) {
 	}
 	finishJob("succeeded", commit, "")
 	vv, _ := s.buildVersionView(r.Context(), actor, work, &version, false)
-	job, _ := db.One[model.Job](r.Context(), s.Store.Pool, `select * from jobs where id=$1`, jobID)
+	job, _ := db.One[model.Job](r.Context(), s.Store, `select * from jobs where id=$1`, jobID)
 	s.audit(r, "version.git_import", "version", version.ID, "success", "", map[string]any{
 		"workId": work.ID, "commit": commit, "jobId": jobID, "host": gitHost(req.URL),
 	})

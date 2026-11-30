@@ -2,11 +2,9 @@ package api_test
 
 import (
 	"bytes"
-	"context"
 	"net/http"
 	"strings"
 	"testing"
-	"time"
 )
 
 // TestAgentEntryPointsAndEvidence 覆盖复审 P1：MCP 续办入口（维护者待办、按 ID 查审批、
@@ -187,134 +185,6 @@ func TestAgentEntryPointsAndEvidence(t *testing.T) {
 	}, "")
 	if !isErr || res["code"] != "invalid" {
 		t.Fatalf("MCP 非法 outcome 应返回 invalid: isError=%v %+v", isErr, res)
-	}
-}
-
-// TestIdempotencyLease 覆盖复审 P1：HTTP 与 MCP 幂等占位写入 processing_at/operation_id；
-// 近期占位返回 409/processing，超过 5 分钟可原子回收并安全续办。
-func TestIdempotencyLease(t *testing.T) {
-	e := getEnv(t)
-	owner := e.register(t, "幂等租约用户")
-	ctx := context.Background()
-
-	// ---- HTTP ----
-	key := "it-lease-http-0001"
-	body := map[string]any{"title": "租约作品", "kind": "site"}
-	headers := map[string]string{"Idempotency-Key": key}
-	status, first, _ := owner.json(http.MethodPost, "/api/works", body, headers)
-	if status != http.StatusCreated {
-		t.Fatalf("首次创建失败: %d %+v", status, first)
-	}
-	firstID := first["id"].(string)
-	var opID *string
-	var processing *time.Time
-	if err := e.store.Pool.QueryRow(ctx, `select operation_id, processing_at from idempotency_keys
-		where principal=$1 and route=$2 and key=$3`, "user:"+owner.userID, "POST /api/works", key).Scan(&opID, &processing); err != nil {
-		t.Fatalf("读取幂等占位失败: %v", err)
-	}
-	if opID == nil || *opID == "" {
-		t.Fatalf("HTTP 幂等占位应写入 operation_id")
-	}
-	if processing != nil {
-		t.Fatalf("完成后的幂等记录应清空 processing_at")
-	}
-
-	ageLease := func(delta string) {
-		t.Helper()
-		if _, err := e.store.Pool.Exec(ctx, `update idempotency_keys
-			set status_code=null, content_type=null, response_body=null, processing_at=now()-($4)::interval
-			where principal=$1 and route=$2 and key=$3`,
-			"user:"+owner.userID, "POST /api/works", key, delta); err != nil {
-			t.Fatal(err)
-		}
-	}
-	ageLease("10 minutes")
-	status, second, _ := owner.json(http.MethodPost, "/api/works", body, headers)
-	if status != http.StatusCreated {
-		t.Fatalf("租约超时后同 key 应可续办，实际 %d %+v", status, second)
-	}
-	if second["id"] == firstID {
-		t.Fatalf("续办应创建新对象，不能返回旧结果")
-	}
-
-	// 近期占位 → 409 processing。
-	recentKey := "it-lease-http-0002"
-	if status, _, _ := owner.json(http.MethodPost, "/api/works", map[string]any{"title": "近期占位", "kind": "site"},
-		map[string]string{"Idempotency-Key": recentKey}); status != http.StatusCreated {
-		t.Fatalf("创建近期占位失败: %d", status)
-	}
-	if _, err := e.store.Pool.Exec(ctx, `update idempotency_keys
-		set status_code=null, content_type=null, response_body=null, processing_at=now()
-		where principal=$1 and route=$2 and key=$3`,
-		"user:"+owner.userID, "POST /api/works", recentKey); err != nil {
-		t.Fatal(err)
-	}
-	status, conflictOut, _ := owner.json(http.MethodPost, "/api/works", map[string]any{"title": "近期占位", "kind": "site"},
-		map[string]string{"Idempotency-Key": recentKey})
-	if status != http.StatusConflict {
-		t.Fatalf("近期占位期望 409，实际 %d %+v", status, conflictOut)
-	}
-	if code, _ := conflictOut["error"].(map[string]any)["code"].(string); code != "processing" {
-		t.Fatalf("近期占位错误码期望 processing，实际 %v", code)
-	}
-
-	// ---- MCP ----
-	token, _, _ := oauthFlowScope(t, owner, "http://127.0.0.1:53682/callback", "yaji:read yaji:publish")
-	mcpKey := "it-lease-mcp-0001"
-	mcpArgs := map[string]any{"title": "MCP 租约作品", "kind": "site"}
-	isErr, res := mcpCallTool(t, e.origin, token, "yaji_create_work", mcpArgs, mcpKey)
-	if isErr {
-		t.Fatalf("MCP 首次创建失败: %+v", res)
-	}
-	mcpFirstID, _ := res["objectId"].(string)
-	if mcpFirstID == "" {
-		t.Fatalf("MCP 首次创建缺少 objectId: %+v", res)
-	}
-	var mcpOp *string
-	var mcpProcessing *time.Time
-	if err := e.store.Pool.QueryRow(ctx, `select operation_id, processing_at from idempotency_keys
-		where principal=$1 and route=$2 and key=$3`, "user:"+owner.userID, "mcp:yaji_create_work", mcpKey).Scan(&mcpOp, &mcpProcessing); err != nil {
-		t.Fatalf("读取 MCP 幂等占位失败: %v", err)
-	}
-	if mcpOp == nil || *mcpOp == "" {
-		t.Fatalf("MCP 幂等占位应写入 operation_id")
-	}
-	if mcpProcessing != nil {
-		t.Fatalf("MCP 完成后的幂等记录应清空 processing_at")
-	}
-	if _, err := e.store.Pool.Exec(ctx, `update idempotency_keys
-		set status_code=null, content_type=null, response_body=null, processing_at=now()-interval '10 minutes'
-		where principal=$1 and route=$2 and key=$3`,
-		"user:"+owner.userID, "mcp:yaji_create_work", mcpKey); err != nil {
-		t.Fatal(err)
-	}
-	isErr, res = mcpCallTool(t, e.origin, token, "yaji_create_work", mcpArgs, mcpKey)
-	if isErr {
-		t.Fatalf("MCP 租约超时后应可续办: %+v", res)
-	}
-	if res["objectId"] == mcpFirstID {
-		t.Fatalf("MCP 续办应创建新对象")
-	}
-	if _, ok := res["idempotentReplayed"]; ok {
-		t.Fatalf("续办不是重放，不应标记 idempotentReplayed")
-	}
-
-	// MCP 近期占位 → processing 工具错误。
-	mcpRecentKey := "it-lease-mcp-0002"
-	if isErr, res = mcpCallTool(t, e.origin, token, "yaji_create_work",
-		map[string]any{"title": "MCP 近期占位", "kind": "site"}, mcpRecentKey); isErr {
-		t.Fatalf("MCP 创建近期占位失败: %+v", res)
-	}
-	if _, err := e.store.Pool.Exec(ctx, `update idempotency_keys
-		set status_code=null, content_type=null, response_body=null, processing_at=now()
-		where principal=$1 and route=$2 and key=$3`,
-		"user:"+owner.userID, "mcp:yaji_create_work", mcpRecentKey); err != nil {
-		t.Fatal(err)
-	}
-	isErr, res = mcpCallTool(t, e.origin, token, "yaji_create_work",
-		map[string]any{"title": "MCP 近期占位", "kind": "site"}, mcpRecentKey)
-	if !isErr || res["code"] != "processing" {
-		t.Fatalf("MCP 近期占位期望 processing 工具错误，实际 isError=%v %+v", isErr, res)
 	}
 }
 

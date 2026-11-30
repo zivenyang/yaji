@@ -23,7 +23,7 @@ var semverRe = regexp.MustCompile(`^v?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?
 
 // getWork 读取作品；不检查可见性。
 func (s *Server) getWork(ctx context.Context, id string) (*model.Work, error) {
-	w, err := db.One[model.Work](ctx, s.Store.Pool, `select * from works where id=$1`, id)
+	w, err := db.One[model.Work](ctx, s.Store, `select * from works where id=$1`, id)
 	if err != nil {
 		if err == db.ErrNotFound {
 			return nil, httpx.Err(http.StatusNotFound, "not_found", "作品不存在")
@@ -35,7 +35,7 @@ func (s *Server) getWork(ctx context.Context, id string) (*model.Work, error) {
 
 // getVersion 读取版本并解析文件清单。
 func (s *Server) getVersion(ctx context.Context, id string) (*model.Version, error) {
-	v, err := db.One[model.Version](ctx, s.Store.Pool, `select * from work_versions where id=$1`, id)
+	v, err := db.One[model.Version](ctx, s.Store, `select * from work_versions where id=$1`, id)
 	if err != nil {
 		if err == db.ErrNotFound {
 			return nil, httpx.Err(http.StatusNotFound, "not_found", "版本不存在")
@@ -47,7 +47,7 @@ func (s *Server) getVersion(ctx context.Context, id string) (*model.Version, err
 }
 
 func (s *Server) getVersionInWork(ctx context.Context, workID, versionID string) (*model.Version, error) {
-	v, err := db.One[model.Version](ctx, s.Store.Pool, `select * from work_versions where id=$1 and work_id=$2`, versionID, workID)
+	v, err := db.One[model.Version](ctx, s.Store, `select * from work_versions where id=$1 and work_id=$2`, versionID, workID)
 	if err != nil {
 		if err == db.ErrNotFound {
 			return nil, httpx.Err(http.StatusNotFound, "version_not_found", "版本不存在")
@@ -152,21 +152,21 @@ func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []mode
 		}
 	}
 	owners := map[string]string{}
-	if rows, err := db.All[cardOwner](ctx, s.Store.Pool, `select id,display_name from users where id = any($1)`, uniq(ownerIDs)); err == nil {
+	if rows, err := db.All[cardOwner](ctx, s.Store, `select id,display_name from users where id = any($1)`, uniq(ownerIDs)); err == nil {
 		for _, r := range rows {
 			owners[r.ID] = r.DisplayName
 		}
 	}
 	recs := map[string]cardVersion{}
 	if len(recIDs) > 0 {
-		if rows, err := db.All[cardVersion](ctx, s.Store.Pool, `select id,work_id,status,preview_entry from work_versions where id = any($1)`, recIDs); err == nil {
+		if rows, err := db.All[cardVersion](ctx, s.Store, `select id,work_id,status,preview_entry from work_versions where id = any($1)`, recIDs); err == nil {
 			for _, r := range rows {
 				recs[r.ID] = r
 			}
 		}
 	}
 	likes := map[string]int64{}
-	if rows, err := db.All[likeCountRow](ctx, s.Store.Pool, `select work_id, count(*) as count from likes where work_id = any($1) group by work_id`, workIDs); err == nil {
+	if rows, err := db.All[likeCountRow](ctx, s.Store, `select work_id, count(*) as count from likes where work_id = any($1) group by work_id`, workIDs); err == nil {
 		for _, r := range rows {
 			likes[r.WorkID] = r.Count
 		}
@@ -176,14 +176,14 @@ func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []mode
 	if actor != nil {
 		if rows, err := db.All[struct {
 			WorkID string `db:"work_id"`
-		}](ctx, s.Store.Pool, `select work_id from likes where user_id=$1 and work_id = any($2)`, actor.User.ID, workIDs); err == nil {
+		}](ctx, s.Store, `select work_id from likes where user_id=$1 and work_id = any($2)`, actor.User.ID, workIDs); err == nil {
 			for _, r := range rows {
 				liked[r.WorkID] = true
 			}
 		}
 		if rows, err := db.All[struct {
 			WorkID string `db:"work_id"`
-		}](ctx, s.Store.Pool, `select work_id from bookmarks where user_id=$1 and work_id = any($2)`, actor.User.ID, workIDs); err == nil {
+		}](ctx, s.Store, `select work_id from bookmarks where user_id=$1 and work_id = any($2)`, actor.User.ID, workIDs); err == nil {
 			for _, r := range rows {
 				bookmarked[r.WorkID] = true
 			}
@@ -191,14 +191,14 @@ func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []mode
 	}
 	forked := map[string]cardForkSrc{}
 	if len(forkIDs) > 0 {
-		if rows, err := db.All[cardForkSrc](ctx, s.Store.Pool, `select id,title,owner_id from works where id = any($1)`, uniq(forkIDs)); err == nil {
+		if rows, err := db.All[cardForkSrc](ctx, s.Store, `select id,title,owner_id from works where id = any($1)`, uniq(forkIDs)); err == nil {
 			forkOwnerIDs := []string{}
 			for _, r := range rows {
 				forked[r.ID] = r
 				forkOwnerIDs = append(forkOwnerIDs, r.OwnerID)
 			}
 			if len(forkOwnerIDs) > 0 {
-				if orows, err := db.All[cardOwner](ctx, s.Store.Pool, `select id,display_name from users where id = any($1)`, uniq(forkOwnerIDs)); err == nil {
+				if orows, err := db.All[cardOwner](ctx, s.Store, `select id,display_name from users where id = any($1)`, uniq(forkOwnerIDs)); err == nil {
 					for _, or := range orows {
 						owners[or.ID] = or.DisplayName
 					}
@@ -291,7 +291,8 @@ func (s *Server) buildVersionView(ctx context.Context, actor *auth.Actor, w *mod
 		files = append(files, fv)
 	}
 	src := model.VersionSourceView{Type: v.SourceType, Label: v.SourceLabel, Commit: v.SourceCommit}
-	if v.SourceURL != nil && actor != nil && (actor.User.ID == w.OwnerID || actor.IsAdmin()) {
+	agent, _ := ctx.Value(agentToolContextKey{}).(bool)
+	if !agent && v.SourceURL != nil && actor != nil && (actor.User.ID == w.OwnerID || actor.IsAdmin()) {
 		src.URLVisibleToOwner = v.SourceURL
 	}
 	preview := model.VersionPreviewView{Kind: artifactsPreviewKind(w.Kind), EntryPath: v.PreviewEntry}

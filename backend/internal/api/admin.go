@@ -18,7 +18,7 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ov := model.OverviewView{}
-	err := s.Store.Pool.QueryRow(r.Context(), `
+	err := s.Store.QueryRow(r.Context(), `
 		select
 		 (select count(*) from feedback f join works w on w.id=f.work_id
 		    where f.kind='report' and f.status in ('open','tracking') and w.visibility='public'),
@@ -45,7 +45,7 @@ func (s *Server) handleAdminWorks(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	rows, err := db.All[model.Work](r.Context(), s.Store.Pool, `select w.* from works w
+	rows, err := db.All[model.Work](r.Context(), s.Store, `select w.* from works w
 		join work_versions rv on rv.id=w.recommended_version_id and rv.status='published'
 		where w.visibility='public' order by w.published_at desc nulls last, w.id desc limit $1`, limit)
 	if err != nil {
@@ -100,7 +100,7 @@ func (s *Server) handleFeatureWork(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, http.StatusOK, cards[0])
 		return
 	}
-	updated, err := db.One[model.Work](r.Context(), s.Store.Pool, `update works set featured=$2, revision=revision+1, updated_at=now()
+	updated, err := db.One[model.Work](r.Context(), s.Store, `update works set featured=$2, revision=revision+1, updated_at=now()
 		where id=$1 returning *`, work.ID, req.Featured)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "更新精选状态失败"))
@@ -157,7 +157,7 @@ func (s *Server) handleAdminWithdraw(w http.ResponseWriter, r *http.Request) {
 	}
 	if work.RecommendedVersionID != nil && *work.RecommendedVersionID == version.ID {
 		// 高风险动作：管理员撤回公开作品的推荐版，需要另一名管理员审批。
-		existing, err := db.One[model.Approval](r.Context(), s.Store.Pool, `select * from approvals
+		existing, err := db.One[model.Approval](r.Context(), s.Store, `select * from approvals
 			where action='version.withdraw' and target_id=$1 and requester_id=$2 and status='pending' order by created_at desc limit 1`,
 			version.ID, actor.User.ID)
 		if err == nil {
@@ -177,7 +177,7 @@ func (s *Server) handleAdminWithdraw(w http.ResponseWriter, r *http.Request) {
 			TargetType: "version", TargetID: version.ID, Payload: payload, Status: "pending",
 			Reason: &req.Reason, ExpiresAt: now.Add(s.Cfg.ApprovalTTL), CreatedAt: now,
 		}
-		_, err = s.Store.Pool.Exec(r.Context(), `insert into approvals(id,action,requester_id,target_type,target_id,payload,status,reason,expires_at,created_at)
+		_, err = s.Store.Exec(r.Context(), `insert into approvals(id,action,requester_id,target_type,target_id,payload,status,reason,expires_at,created_at)
 			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
 			approval.ID, approval.Action, approval.RequesterID, approval.TargetType, approval.TargetID,
 			approval.Payload, approval.Status, approval.Reason, approval.ExpiresAt, approval.CreatedAt)
@@ -195,7 +195,7 @@ func (s *Server) handleAdminWithdraw(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now().UTC()
-	updated, err := db.One[model.Version](r.Context(), s.Store.Pool, `update work_versions set status='withdrawn', withdrawn_at=$2
+	updated, err := db.One[model.Version](r.Context(), s.Store, `update work_versions set status='withdrawn', withdrawn_at=$2
 		where id=$1 and status='published' returning *`, version.ID, now)
 	if err != nil {
 		httpx.WriteError(w, r, s.conflict("invalid_state", "版本状态已变化"))
@@ -221,7 +221,7 @@ func (s *Server) handleAdminMembers(w http.ResponseWriter, r *http.Request) {
 		Status      string    `db:"status"`
 		CreatedAt   time.Time `db:"created_at"`
 		Sessions    int64     `db:"sessions"`
-	}](r.Context(), s.Store.Pool, `select u.id,u.username,u.display_name,u.role,u.status,u.created_at,
+	}](r.Context(), s.Store, `select u.id,u.username,u.display_name,u.role,u.status,u.created_at,
 			(select count(*) from sessions s where s.user_id=u.id and s.revoked_at is null and s.expires_at>now()) as sessions
 		from users u order by u.created_at asc`)
 	if err != nil {
@@ -257,7 +257,7 @@ func (s *Server) handleDisableMember(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, s.invalid("理由必须为 1–400 个字符"))
 		return
 	}
-	target, err := db.One[model.User](r.Context(), s.Store.Pool, `select * from users where id=$1`, r.PathValue("userId"))
+	target, err := db.One[model.User](r.Context(), s.Store, `select * from users where id=$1`, r.PathValue("userId"))
 	if err != nil {
 		httpx.WriteError(w, r, s.notFound())
 		return
@@ -268,14 +268,14 @@ func (s *Server) handleDisableMember(w http.ResponseWriter, r *http.Request) {
 	}
 	if target.Role == "admin" {
 		var activeAdmins int64
-		_ = s.Store.Pool.QueryRow(r.Context(), `select count(*) from users where role='admin' and status='active'`).Scan(&activeAdmins)
+		_ = s.Store.QueryRow(r.Context(), `select count(*) from users where role='admin' and status='active'`).Scan(&activeAdmins)
 		if activeAdmins <= 1 {
 			s.audit(r, "member.disable", "user", target.ID, "denied", "last_admin", nil)
 			httpx.WriteError(w, r, s.conflict("last_admin", "不能停用最后一名应急管理员"))
 			return
 		}
 	}
-	updated, err := db.One[model.User](r.Context(), s.Store.Pool, `update users set status='disabled', updated_at=now()
+	updated, err := db.One[model.User](r.Context(), s.Store, `update users set status='disabled', updated_at=now()
 		where id=$1 returning *`, target.ID)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "停用账号失败"))
@@ -307,7 +307,7 @@ func (s *Server) handleEnableMember(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, s.invalid("理由必须为 1–400 个字符"))
 		return
 	}
-	target, err := db.One[model.User](r.Context(), s.Store.Pool, `select * from users where id=$1`, r.PathValue("userId"))
+	target, err := db.One[model.User](r.Context(), s.Store, `select * from users where id=$1`, r.PathValue("userId"))
 	if err != nil {
 		httpx.WriteError(w, r, s.notFound())
 		return
@@ -316,7 +316,7 @@ func (s *Server) handleEnableMember(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"user": target.View(), "operationId": httpx.OperationID(r.Context())})
 		return
 	}
-	updated, err := db.One[model.User](r.Context(), s.Store.Pool, `update users set status='active', updated_at=now()
+	updated, err := db.One[model.User](r.Context(), s.Store, `update users set status='active', updated_at=now()
 		where id=$1 returning *`, target.ID)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "启用账号失败"))
@@ -351,7 +351,7 @@ func (s *Server) handleAudit(w http.ResponseWriter, r *http.Request) {
 	}
 	sql += ` order by a.created_at desc limit $` + itoa(len(args)+1)
 	args = append(args, limit)
-	rows, err := db.All[model.Audit](r.Context(), s.Store.Pool, sql, args...)
+	rows, err := db.All[model.Audit](r.Context(), s.Store, sql, args...)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取审计失败"))
 		return
@@ -381,7 +381,7 @@ func (s *Server) handleOperation(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	op, err := db.One[model.Operation](r.Context(), s.Store.Pool, `select * from operations where id=$1`, r.PathValue("id"))
+	op, err := db.One[model.Operation](r.Context(), s.Store, `select * from operations where id=$1`, r.PathValue("id"))
 	if err != nil {
 		httpx.WriteError(w, r, s.notFound())
 		return
@@ -401,7 +401,7 @@ func (s *Server) handleJobs(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	rows, err := db.All[model.Job](r.Context(), s.Store.Pool, `select * from jobs order by started_at desc limit 50`)
+	rows, err := db.All[model.Job](r.Context(), s.Store, `select * from jobs order by started_at desc limit 50`)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取作业失败"))
 		return

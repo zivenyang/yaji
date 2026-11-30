@@ -133,7 +133,7 @@ func ensureWork(ctx context.Context, store *db.Store, blob storage.Store, sw see
 	if err == db.ErrNotFound {
 		latest := sw.Versions[len(sw.Versions)-1].PublishedAt
 		_, err = store.Pool.Exec(ctx, `insert into works(id,owner_id,title,kind,summary,visibility,allow_fork,featured,tags,cover,environment,network,revision,ever_public,published_at,created_at,updated_at)
-			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,1,true,$13,$14,$15)`,
+			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,1,($6='public'),$13,$14,$15)`,
 			sw.ID, sw.Owner, sw.Title, sw.Kind, sw.Summary, sw.Visibility, sw.AllowFork, sw.Featured, sw.Tags,
 			sw.Cover, sw.Environment, sw.Network, latest, now, now)
 		if err != nil {
