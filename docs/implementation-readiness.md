@@ -1,6 +1,6 @@
 # 雅集 · 全面评审与落地检查表
 
-> **实施进度（2026-11-30）：** 第一批真实链路已在本地实现并复跑：Go + PostgreSQL + RustFS、不可变版本/摘要、反馈修复闭环、OAuth/MCP、Fork、独立预览与撤回、Web 接通。Claude Code 2.1.318 与 Codex CLI 0.171.0-alpha.13.2 **已使用本机自定义模型参数**完成“使用者发现固定版 → 实际运行 → 反馈 → Codex 维护者修复发版/写证据/关闭 → Claude 复核”的跨客户端链路，未使用 Claude/OpenAI 官方账号登录；证据见[双 Agent 端到端验收](agent-e2e-acceptance.md)。仍**未**跑每款客户端独立全角色矩阵、私有传输/断线/首次公开审批的模型实测；LDAP/OIDC、生产 Gitea/CA、外部审批、备份恢复仍未验收。前后端 Docker、Web 中英/黑白主题与复审 P1/P2 修复证据见[Docker 与主题验收记录](docker-i18n-verification.md)和[复审修复验收记录](review-fix-verification.md)。本文第 3 节两条切片的全部现场门槛仍未满足，不能据此称首版完成。
+> **实施进度（2026-11-30）：** 第一批真实链路已在本地实现并复跑：Go + PostgreSQL + RustFS、不可变版本/摘要、反馈修复闭环、OAuth/MCP、Fork、独立预览与撤回、Web 接通。Claude Code 2.1.318 与 Codex CLI 0.171.0-alpha.13.2 **已使用本机自定义模型参数**完成两条独立跨客户端链路（Claude 使用者→Codex 维护者→Claude 复核；Codex 使用者→Claude 维护者→Codex 复核），未使用 Claude/OpenAI 官方账号登录；证据见[双 Agent 端到端验收](agent-e2e-acceptance.md)。仍**未**做私有传输/断线/首次公开审批的模型实测；LDAP/OIDC、生产 Gitea/CA、外部审批、备份恢复仍未验收。前后端 Docker、Web 中英/黑白主题与复审 P1/P2 修复证据见[Docker 与主题验收记录](docker-i18n-verification.md)和[复审修复验收记录](review-fix-verification.md)。本文第 3 节两条切片的全部现场门槛仍未满足，不能据此称首版完成。
 
 
 **评审日期：** 2026 年 11 月 29 日。**范围：** 产品方案、Agent 产品契约、制品规范、Web 骨架与后台。现有项目只有 React 演示与方案文档；本轮没有接入真实身份服务、Git、对象存储、官方 MCP 或生产预览服务。

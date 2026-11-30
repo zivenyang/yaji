@@ -133,7 +133,7 @@ curl -s -b /tmp/linjian.cookies -H "X-CSRF-Token: $CSRF" \
 
 先验证客户端 OAuth 建联与 MCP 连接，再使用本机已配置的自定义模型参数执行真实工具调用。模型配置是操作员本机私有配置，不要把 `ANTHROPIC_AUTH_TOKEN`、Codex provider token 写进命令、聊天或证据。
 
-**本轮实测（2026-11-30）：** Claude Code 2.1.318 使用本机 `~/.claude/settings.json` 自定义 endpoint，Codex CLI 0.171.0-alpha.13.2 使用 `~/.codex/config.toml` 的 `custom` provider / `gpt-6.2-sol`，均未执行官方登录；`codex login status` 实测为 `Not logged in`。已跑通 Claude Code 使用者 → Codex CLI 维护者 → Claude Code 复核的跨客户端链路，详见[双 Agent 端到端验收](agent-e2e-acceptance.md)。
+**本轮实测（2026-11-30）：** Claude Code 2.1.318 使用本机 `~/.claude/settings.json` 自定义 endpoint，Codex CLI 0.171.0-alpha.13.2 使用 `~/.codex/config.toml` 的 `custom` provider / `gpt-6.2-sol`，均未执行官方登录；`codex login status` 实测为 `Not logged in`。已跑通两条独立跨客户端链路（Claude 使用者→Codex 维护者→Claude 复核；Codex 使用者→Claude 维护者→Codex 复核），详见[双 Agent 端到端验收](agent-e2e-acceptance.md)。
 
 **Claude Code（2.1.318 实测）**
 
@@ -178,7 +178,7 @@ claude -p '<任务提示>' --allowedTools 'mcp__yaji__* Bash' --dangerously-skip
 codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --json -C <工作目录> '<任务提示>'
 ```
 
-每客户端独立全角色矩阵、私有传输/断线/首次公开审批的模型实测仍未完成。
+私有传输/断线/首次公开审批的模型实测仍未完成。
 
 ### 3.5 浏览器走查
 

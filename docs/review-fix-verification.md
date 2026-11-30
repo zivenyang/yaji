@@ -2,7 +2,7 @@
 
 **日期：** 2026-11-29 · **基线：** `b657f0a` 之后的本轮修复（后端提交以最终 commit 为准）
 **范围：** 审核结论中的 P1 授权/审批/部署/Git/Agent 入口与 P2 制品/下载/收藏回归。
-**结论：** P1/P2 均已在代码和可跑环境中修复，并新增失败用例回归；容器栈与 HTTP/MCP smoke 通过。后续已用本机自定义模型参数完成 Claude Code → Codex CLI → Claude Code 的跨客户端业务链路，未使用官方账号登录；详见[双 Agent 端到端验收](agent-e2e-acceptance.md)。
+**结论：** P1/P2 均已在代码和可跑环境中修复，并新增失败用例回归；容器栈与 HTTP/MCP smoke 通过。后续已用本机自定义模型参数完成两条独立跨客户端业务链路（Claude 使用者→Codex 维护者→Claude 复核；Codex 使用者→Claude 维护者→Codex 复核），未使用官方账号登录；详见[双 Agent 端到端验收](agent-e2e-acceptance.md)。
 
 ## 1. 根本原因与修复
 
@@ -99,7 +99,7 @@ nginx 日志：/api/transfers/downloads/[redacted]、/api/transfers/uploads/[red
 
 ## 5. 仍未验收（不冒充通过）
 
-- 每款客户端独立全角色矩阵、私有传输/断线/首次公开审批的模型实测；本轮只跑通一条跨客户端闭环，证据见[双 Agent 端到端验收](agent-e2e-acceptance.md)。
+- 私有传输/断线/首次公开审批的模型实测；本轮两条跨客户端闭环见[双 Agent 端到端验收](agent-e2e-acceptance.md)。
 - 生产 HTTPS/外部反向代理、`COOKIE_SECURE=true`、现场内网 CA、自定义预览域名。
 - 真实外部审批通道、LDAP/OIDC、公网 GitHub/GitLab、worker/重试、备份恢复、多浏览器矩阵。
 - 容器官方默认镜像：本机 Docker Hub 拉取不稳定，使用参数化等价本地镜像验收；默认官方镜像保留，正常网络需复验。

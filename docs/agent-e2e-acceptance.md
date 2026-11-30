@@ -1,24 +1,24 @@
 # 雅集 · 双 Agent 端到端验收记录
 
-**结果：跨客户端离线自定义配置业务闭环通过（未使用 Claude/OpenAI 官方账号登录）；P0 双客户端全矩阵仍未全部重跑。** 2026 年 11 月 29–30 日（北京时间）；本轮基于 `12fc355` 之后的原子幂等/传输绑定改动（最终提交以本轮提交为准），未回退或改写历史。
+**结果：双客户端离线自定义配置业务闭环均通过（未使用 Claude/OpenAI 官方账号登录）；私有传输/断线/首次公开审批仍未模型实测。** 2026 年 11 月 29–30 日（北京时间）；本轮基于 `12fc355` 之后的原子幂等/传输绑定改动（最终提交以本轮提交为准），未回退或改写历史。
 
 **本轮直接使用本机已配置客户端和自定义模型参数。** Claude Code 2.1.318 读取本机 `~/.claude/settings.json` 的 `ANTHROPIC_BASE_URL`/`ANTHROPIC_AUTH_TOKEN`（token 不写入证据）；Codex CLI 0.171.0-alpha.13.2 读取本机 `~/.codex/config.toml` 的 `model_provider="custom"`、`model="gpt-6.2-sol"` 与自定义 provider。未执行 `claude auth login` 或 `codex login`；`codex login status` 实测为 `Not logged in`，但 Codex 模型工具调用正常。模型请求走操作员本机已配置的自定义 endpoint，本轮未断外网，因此只证明“不依赖官方账号/客户端登录”，不把模型推理标为断网离线。
 
-**范围说明：** 本轮跑通的是 **Claude Code 使用者 → Codex CLI 维护者 → Claude Code 复核** 的一条真实跨客户端交接链路；不是每款客户端都独立重跑完整使用者/维护者/审批矩阵。私有传输拒绝、断线续办、首次公开人工审批仍以服务端回归为准，未在本次模型会话中充当现场证据。
+**范围说明：** 本轮在两套独立隔离库上分别跑通 **Claude Code 使用者 → Codex CLI 维护者 → Claude Code 复核**，以及 **Codex CLI 使用者 → Claude Code 维护者 → Codex CLI 复核**。两款客户端的使用者、维护者、复核三个角色均由模型实际调用 yaji MCP 工具并操作真实文件。私有传输拒绝、断线续办、首次公开人工审批仍以服务端回归为准，未在本次模型会话中充当现场证据。
 
 ## 1. 双客户端签收清单
 
 | 项目 | Claude Code | Codex CLI |
 |---|---|---|
 | 本机实际二进制 | **通过**：`2.1.318 (Claude Code)` | **通过**：`codex-cli 0.171.0-alpha.13.2` |
-| 协议与模型 | **通过**：MCP `2025-11-25`，模型 `claude-opus-5-5`，本机自定义 Anthropic-compatible endpoint；未用官方登录 | **通过**：MCP `2025-06-18`，模型 `gpt-6.2-sol`，本机自定义 provider；`codex login status` 为 Not logged in |
-| 独立固定版样本及缺陷复现 | **通过（本次实名）**：`wk_seedclaudeweekly` / `ver_seedclaudeweeklyv120`；实际解包运行、diff 3 行差异 | **通过（本次实名）**：同一作品由 Codex 复核并修复；Codex 自有样本 `wk_seedcodexweekly` 未在本次模型会话使用 |
-| 使用者从名称发现 → 核对原件 → 生成周报 → 版级反馈 | **通过（本次实名）**：反馈 `fb_hds8r71h2srhfh81jhm0` / `op_fe9giov7sjnfhmraivlg` | **未跑使用者角色**（本次由 Claude Code 完成使用者路径） |
-| 维护者从待办接手 → 原输入修复 → 本地上传发版 → 证据/关联/关闭 | **未跑维护者角色**（由 Codex 接手） | **通过（本次实名）**：v1.2.1 `ver_7fen7lgjuj2riao6na4g`、证据 `evi_dedts5kd3bimpri5779g`、上传 `up_0qlnf1e2s2ocsg61gv8g` |
-| 使用者查询处理结果、实际运行修复版、按旧 ID 复核原包 | **通过（本次实名）**：diff、退出码 0；旧包 SHA 未变 | **未跑复核角色** |
-| 可授权私有下载、本地上传、无权/到期/撤销拒绝 | **未由本次模型调用覆盖**；服务端/适配器自动回归通过 | **未由本次模型调用覆盖**；同左 |
-| 提交后断线同键取回原操作 | **未由本次模型调用覆盖**；服务端回归通过 | **未由本次模型调用覆盖**；同左 |
-| 首次公开可信审批 + 发起者续办 | **未由本次模型调用覆盖**；服务端规则通过 | **未由本次模型调用覆盖**；同左 |
+| 协议与模型 | **通过**：MCP `2025-11-25`，模型 `claude-opus-5-5`，本机自定义 endpoint；未用官方登录 | **通过**：MCP `2025-06-18`，模型 `gpt-6.2-sol`，本机自定义 provider；`codex login status` 为 Not logged in |
+| 独立固定版样本及缺陷复现 | **通过**：`wk_seedclaudeweekly` / `ver_seedclaudeweeklyv120`；实际运行 diff 3 行 | **通过**：`wk_seedcodexweekly` / `ver_seedcodexweeklyv120`；实际运行 diff 3 行 |
+| 使用者发现 → 核对原件 → 生成周报 → 版级反馈 | **通过（Claude 使用者）**：反馈 `fb_hds8r71h2srhfh81jhm0` | **通过（Codex 使用者）**：反馈 `fb_vvhj8esqclpmvmlbh8u0` |
+| 维护者从待办接手 → 修复 → 上传发版 → 证据/关联/关闭 | **通过（Claude 维护者）**：`ver_l1s6jp9gotvtj1u3us60`、证据 `evi_nff16dkt1233u1tiumt0` | **通过（Codex 维护者）**：`ver_7fen7lgjuj2riao6na4g`、证据 `evi_dedts5kd3bimpri5779g` |
+| 使用者查询结果、重跑修复版、复核旧包 | **通过（Claude 复核）**：diff 0；旧包 SHA 不变 | **通过（Codex 复核）**：diff 0；旧包 SHA 不变 |
+| 私密下载/本地上传/无权/到期/撤销拒绝 | **未由本次模型覆盖**；服务端/适配器自动回归通过 | **未由本次模型覆盖**；同左 |
+| 提交后断线同键取回原操作 | **未由本次模型覆盖**；服务端回归通过 | **未由本次模型覆盖**；同左 |
+| 首次公开可信审批 + 发起者续办 | **未由本次模型覆盖**；服务端规则通过 | **未由本次模型覆盖**；同左 |
 
 两套样本的版本号 `v1.2.0`，独立 ID、独立库 `yaji_agent_{claude,codex}_test`、独立桶 `yaji-agent-{claude,codex}-test`、各自的使用者/维护者/测试管理员。包字节等价，不覆盖普通 seed：
 
@@ -72,13 +72,31 @@ Claude Code 通过 `yaji_list_my_feedback` / `yaji_get_feedback` 查到 `status=
 - `old-again.zip` SHA-256 仍为 `sha256:f05861af281d8dce7617ba9c1795f743d469569e85e07fbbaec3c84201ba97ae`，固定版未被推荐版替换。
 - 修复版 `diff -u expected.md weekly-fixed.md` 无输出、退出码 0；修复版详情包含证据记录。
 
-### 2.4 边界
+### 2.4 反向链路：Codex 使用者 → Claude 维护者 → Codex 复核
 
-- 这是一条真实跨客户端交接链路，不是“每客户端独立全角色矩阵”；Claude 未跑维护者、Codex 未跑使用者和复核，已在结果表中明确。
+**环境：** `/tmp/yaji-agent-e2e.l3ftIse4/codex`，`yaji_agent_codex_test` + `yaji-agent-codex-test`，主站 `127.0.0.1:18431`。Codex MCP 使用 `o_auth`（`streamable_http`），协议 `2025-06-18`；Claude MCP 使用 `2025-11-25`。两客户端均未官方登录。
+
+**Codex 使用者：**
+
+- work `wk_seedcodexweekly`；固定版 `ver_seedcodexweeklyv120`；旧包 SHA-256 `sha256:f05861af281d8dce7617ba9c1795f743d469569e85e07fbbaec3c84201ba97ae`。
+- 实际运行、`diff` 退出码 1；反馈 `fb_vvhj8esqclpmvmlbh8u0`，操作 `op_14hrohheeah2ufivdeag`。
+
+**Claude 维护者：**
+
+- 从 `yaji_list_feedback_todo` 认领同一反馈 → track → 下载固定版 → 复现 → 最小修改 → ZIP 上传。
+- 修复版 `ver_l1s6jp9gotvtj1u3us60`（v1.2.1），包 SHA-256 `sha256:c12e2a5a692335ac9974ce0d0c439a7581152f39248b1f6781250551b6521045`；上传 `up_n79684tmc4g13ihg6a2g`；证据 `evi_nff16dkt1233u1tiumt0`（Claude Code / passed）；修复后 diff 退出码 0；反馈 resolved。
+
+**Codex 复核：**
+
+- `yaji_list_my_feedback` / `yaji_get_feedback` 确认 resolved；重新下载修复版并运行，`fixed.zip` SHA-256 为 `sha256:c12e2a5a...1045`，`old-again.zip` 仍为 `sha256:f05861af...97ae`；修复版 diff 无输出、退出码 0。
+
+### 2.5 边界
+
+- 两条独立跨客户端链路均跑了使用者、维护者、复核；每款客户端各参与两个角色，但未在各自的第二个独立库上重复全矩阵。
 - 私有传输、断线同键恢复、首次公开审批仍由服务端/适配器回归覆盖，未冒充本次模型实测。
 - 模型请求走本机自定义 endpoint，未断外网；不把“自定义模型参数可用”写成“模型推理离线”。
 
-## 2.5 脱敏的服务端证据（不计为 Agent 实测）
+## 2.6 脱敏的服务端证据（不计为 Agent 实测）
 
 - **私有传输：通过。** `TestAgentAuthenticatedTransfer` 用不同 OAuth 客户端授权的同一主体走 MCP 建任务，实际通过 Python 适配代码写本地原件/上传，再从 RustFS 下载并按字节核对。匿名、不同主体、上传 scope 不足均拒绝；错误摘要拒绝；任务到期后下载 `404`、上传 `409`；传输端令牌撤销后 `401`；签发端撤销后另一有效同主体令牌也不能继续原任务。上传同字节重试只记一次成功。测试的字节适配器用进程 stdin 注入测试授权，**未**代替真实客户端或声称已走通操作员浏览器授权；示例回归上传 `up_mduvdphsklit1k3rar7g`，下载 `dtk_l781lfigq1jveor7ido0`。
 - **HTTP 与 MCP 掉线：通过。** `TestAgentAtomicRecovery` 对创建作品、提交反馈、登记新版本、发布分别注入幂等响应落库失败，检查业务事务未提交；移除故障后同键执行，真实连接在提交后、发送响应前断开；再同键得到原对象/操作 ID、恰好一条成功审计、不新增操作。数据库写入和最终响应同一事务，消除了“业务已 commit、幂等结果尚未 commit”的窗口，而不是把旧占位超时当成补做许可。`TestAgentIdempotencyActiveLock` 验证并发 `processing`；`TestIdempotencyLease` 验证旧不完整结果即使超时也不重做。
@@ -109,7 +127,7 @@ Claude Code 通过 `yaji_list_my_feedback` / `yaji_get_feedback` 查到 `status=
 bash scripts/agent-e2e-prepare.sh
 ```
 
-记录输出的 `专用验收目录` 为 `ROOT`。本轮保留的目录是 `/tmp/yaji-agent-e2e.l3ftIse4`（仅专用数据容器在运行；本次实测启动了 `claude/` 实例 18421，Codex 实例 18431 未启动，Codex 客户端复用同一隔离实例完成维护者角色）；如果临时目录已被系统回收，重新执行准备脚本。**不要**把 `infra.env`、`instance.env` 或原始客户端记录交给 Agent；这些是操作员文件。两个容器不共用现有项目/卷。每次重跑核心链路建议新建一套，不对已经跑过的业务数据做清空或覆盖。
+记录输出的 `专用验收目录` 为 `ROOT`。本轮保留的目录是 `/tmp/yaji-agent-e2e.l3ftIse4`（仅专用数据容器在运行；本次实测分别启动 `claude/` 实例 18421 与 `codex/` 实例 18431；两套数据互不复用）；如果临时目录已被系统回收，重新执行准备脚本。**不要**把 `infra.env`、`instance.env` 或原始客户端记录交给 Agent；这些是操作员文件。两个容器不共用现有项目/卷。每次重跑核心链路建议新建一套，不对已经跑过的业务数据做清空或覆盖。
 
 ```sh
 # 人工操作员终端，从非 Agent 工作目录启动。切换到 Codex 时 CLIENT=codex。
