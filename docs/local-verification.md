@@ -246,6 +246,7 @@ YAJI_GO_IMAGE=golang-local:1.27 YAJI_RUNTIME_IMAGE=user-env-base:latest YAJI_NOD
 BASE=http://127.0.0.1:8088
 curl -fsS "$BASE/connect" | grep -q 'id="root"'
 test "$(curl -s -o /dev/null -w "%{http_code}" "$BASE/llm.txt")" = 404
+curl -fsSI "$BASE/llms.txt" | grep -qi 'content-type: text/plain; charset=utf-8'
 curl -fsS "$BASE/llms.txt" | grep -E '/mcp|claude mcp add|codex mcp add|yaji_whoami'
 curl -fsS -o /tmp/yaji-agent-kit.zip "$BASE/agent-kit/yaji-agent-kit.zip"
 unzip -l /tmp/yaji-agent-kit.zip

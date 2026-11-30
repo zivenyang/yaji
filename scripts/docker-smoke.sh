@@ -129,11 +129,11 @@ else
   bad "Agent 接入页" "HTTP ${code}"
 fi
 
-code=$(http_get "$TMP/llms.txt" "$BASE_URL/llms.txt")
-if [[ "$code" == "200" ]] && grep -Fq '/mcp' "$TMP/llms.txt" && grep -Fq 'yaji_whoami' "$TMP/llms.txt" && grep -Fq 'claude mcp add' "$TMP/llms.txt" && grep -Fq 'codex mcp add' "$TMP/llms.txt"; then
-  ok "llms.txt 返回 MCP/OAuth/客户端接入指引"
+code=$(curl -sS -D "$TMP/llms.headers" -o "$TMP/llms.txt" -w '%{http_code}' --max-time 30 "$BASE_URL/llms.txt" 2>/dev/null) || code="000"
+if [[ "$code" == "200" ]] && grep -Fq 'yaji_whoami' "$TMP/llms.txt" && grep -Fq 'claude mcp add' "$TMP/llms.txt" && grep -Fq 'codex mcp add' "$TMP/llms.txt" && grep -qi '^content-type: text/plain; charset=utf-8' "$TMP/llms.headers"; then
+  ok "llms.txt 返回 UTF-8 text/plain 与客户端接入指引"
 else
-  bad "llms.txt" "HTTP ${code} 或缺少关键内容"
+  bad "llms.txt" "HTTP ${code}、缺少 charset 或关键内容"
 fi
 
 code=$(curl -sS -o "$TMP/yaji-agent-kit.zip" -w '%{http_code}' --max-time 30 "$BASE_URL/agent-kit/yaji-agent-kit.zip" 2>/dev/null) || code="000"
