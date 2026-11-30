@@ -1,6 +1,6 @@
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import type { VersionSummary, VersionView, WorkCard } from '@/lib/api-types'
 import { useI18n } from '@/lib/i18n-context'
 import { formatDateTime } from '@/lib/i18n'
@@ -37,7 +37,6 @@ export function VersionEvidence({ work, version, versions, onSelectVersion }: {
   return <Card>
     <CardHeader>
       <CardTitle><h2>{t('evidence.title')}</h2></CardTitle>
-      <CardDescription>{t('evidence.description')}</CardDescription>
     </CardHeader>
     <CardContent className="grid gap-4">
       <div className="flex flex-wrap gap-2">
@@ -73,7 +72,6 @@ export function VersionEvidence({ work, version, versions, onSelectVersion }: {
               : <span className="ml-auto text-xs text-muted-foreground">{t('evidence.currentlyViewing')}</span>}
           </li>)}
         </ul>
-        <p className="text-xs text-muted-foreground">{t('evidence.contractNote')}</p>
       </div>
     </CardContent>
   </Card>

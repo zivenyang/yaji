@@ -1,0 +1,13 @@
+/* 雅集 / 聚八仙 — editorial inks. Do not reuse accent colors for product status. */
+:root {
+  --yaji-jade: #183F36;  /* 叶墨 · ink / dark ground */
+  --yaji-paper: #F8F5E9; /* 琼白 · flowers / paper */
+  --yaji-gold: #E9CA78;  /* 粟金 · central florets */
+  --yaji-bud: #ADC7A7;   /* 芽青 · field notes */
+  --yaji-fruit: #B85E4D; /* 丹实 · small editorial accents */
+  --yaji-signature: var(--yaji-jade);
+  --yaji-serif: "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", SimSun, Georgia, serif;
+  --yaji-sans: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --yaji-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+.dark { --yaji-signature: var(--yaji-paper); }

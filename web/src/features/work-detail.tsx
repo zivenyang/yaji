@@ -1,6 +1,6 @@
 import { getRouteApi, Link, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
 import { ArrowLeft, Bookmark, Copy, Ellipsis, Flag, GitFork, Heart, MessageSquare, Share2, Tags, Terminal } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { ActionStatus, ErrorBlock, LoadingBlock } from '@/components/async-state'
 import { NoResults, Note } from '@/components/review-ui'
 import { WorkTagBadges, WorkTagInput } from '@/components/work-tags'
@@ -23,34 +23,17 @@ import { useAuth } from '@/lib/auth'
 import { parseWorkTags } from '@/lib/domain'
 import { useI18n } from '@/lib/i18n-context'
 import { formatCheckText, validateWorkTagsText, versionStatusText, workKindLabel } from '@/lib/labels'
-import type { Translate } from '@/lib/i18n'
 import { useAction, useApiQuery } from '@/lib/use-api'
 import { cn } from '@/lib/utils'
+import { WorkCover } from '@/components/work-cover'
 import { ImmersivePreviewAction, WorkPreview } from './preview-sample'
 import { VersionEvidence } from './version-evidence'
 import { WorkFiles } from './work-files'
 
-const detailSections = ['preview', 'files', 'requirements', 'versions'] as const
-type DetailSection = (typeof detailSections)[number]
-const sectionLayout = 'scroll-mt-[calc(var(--yaji-header-height)+var(--yaji-detail-nav-height)+1rem)] outline-none'
+const sectionLayout = 'scroll-mt-[calc(var(--yaji-header-height)+1rem)] outline-none'
 const workRoute = getRouteApi('/works/$workId')
 
-function sectionLabel(t: Translate, section: DetailSection): string {
-  switch (section) {
-    case 'preview': return t('detail.section.preview')
-    case 'files': return t('detail.section.files')
-    case 'requirements': return t('detail.section.requirements')
-    case 'versions': return t('detail.section.versions')
-  }
-}
-
 type Overlay = 'install' | 'share' | 'copy' | 'fork' | FeedbackKind
-
-function showSection(section: DetailSection) {
-  const target = document.getElementById(`work-${section}`)
-  target?.scrollIntoView({ block: 'start' })
-  target?.focus({ preventScroll: true })
-}
 
 export function WorkRoute() {
   const { workId } = workRoute.useParams()
@@ -103,31 +86,43 @@ function WorkPage({ workId, requested, onVersion }: { workId: string; requested?
     ? (versionsQuery.data.items.some(item => item.id === version.id) ? versionsQuery.data.items : [currentSummary, ...versionsQuery.data.items])
     : [currentSummary]
 
+  const workMeta = work.tags.length || canEditWorkTags(work, user) || work.forkedFrom
+    ? <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-muted-foreground">
+        <WorkTagBadges tags={work.tags} compact />
+        {canEditWorkTags(work, user) ? <EditTagsDialog work={work} onUpdated={tags => query.setData(current => current ? { ...current, work: { ...current.work, tags } } : current)} /> : null}
+        {work.forkedFrom ? <span className="min-w-0 wrap-anywhere">{t('detail.forkedFrom', { author: work.forkedFrom.author, title: work.forkedFrom.title, version: work.forkedFrom.versionId })}</span> : null}
+      </div>
+    : null
+
   return <div className="grid min-w-0 gap-5">
     <BackToFeed />
-    <header className="grid min-w-0 gap-3">
-      <h1 className="wrap-break-word text-3xl font-semibold tracking-tight sm:text-4xl">{work.title}</h1>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-        <div className="flex items-center gap-2 font-medium"><Avatar size="sm"><AvatarFallback aria-hidden="true">{work.owner.displayName.slice(0, 1)}</AvatarFallback></Avatar><span>{work.owner.displayName}</span></div>
-        <Badge variant="secondary">{workKindLabel(t, work.kind)}</Badge>
-        <Badge variant="outline">{work.visibility === 'public' ? t('common.public') : t('common.private')}</Badge>
-        {work.featured && work.visibility === 'public' ? <Badge variant="outline">{t('common.featured')}</Badge> : null}
-        <Select value={version.id} onValueChange={onVersion}>
-          <SelectTrigger size="sm" aria-label={t('detail.versionSelectLabel')}><SelectValue placeholder={t('detail.versionSelectPlaceholder')} /></SelectTrigger>
-          <SelectContent><SelectGroup>{versions.map(item => <SelectItem key={item.id} value={item.id}>{t('detail.versionOption', { semver: item.semver, status: versionStatusText(t, item.status) })}{item.id === work.recommendedVersionId ? ` · ${t('common.recommended')}` : ''}</SelectItem>)}</SelectGroup></SelectContent>
-        </Select>
+    <header className="flex min-w-0 items-start gap-4">
+      <WorkCover kind={work.kind} cover={work.cover} eager className="hidden w-36 shrink-0 rounded-lg border md:block lg:w-40" />
+      <div className="grid min-w-0 flex-1 gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+              <span className="font-medium text-foreground">{workKindLabel(t, work.kind)}</span>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex min-w-0 items-center gap-1.5"><Avatar size="sm"><AvatarFallback aria-hidden="true">{work.owner.displayName.slice(0, 1)}</AvatarFallback></Avatar><span className="truncate">{work.owner.displayName}</span></span>
+              {work.visibility === 'private' ? <Badge variant="outline">{t('common.private')}</Badge> : null}
+            </div>
+            <h1 className="mt-2 max-w-4xl wrap-break-word text-2xl font-semibold tracking-tight sm:text-3xl">{work.title}</h1>
+            {work.summary ? <p className="mt-2 line-clamp-2 max-w-3xl wrap-break-word text-sm leading-relaxed text-muted-foreground">{work.summary}</p> : null}
+          </div>
+          <div className="flex shrink-0 items-center">
+            <Select value={version.id} onValueChange={onVersion}>
+              <SelectTrigger size="sm" aria-label={t('detail.versionSelectLabel')}><SelectValue placeholder={t('detail.versionSelectPlaceholder')} /></SelectTrigger>
+              <SelectContent><SelectGroup>{versions.map(item => <SelectItem key={item.id} value={item.id}>{t('detail.versionOption', { semver: item.semver, status: versionStatusText(t, item.status) })}{item.id === work.recommendedVersionId ? ` · ${t('common.recommended')}` : ''}</SelectItem>)}</SelectGroup></SelectContent>
+            </Select>
+          </div>
+        </div>
+        {versionsQuery.error ? <p className="text-xs text-muted-foreground">{t('detail.versionsLoadFailed', { message: localizeApiErrorMessage(versionsQuery.error, language) })}</p> : null}
       </div>
-      <p className="max-w-3xl wrap-break-word text-sm leading-relaxed text-muted-foreground">{work.summary || t('detail.summaryEmpty')}</p>
-      {canEditWorkTags(work, user) || work.tags.length ? <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <WorkTagBadges tags={work.tags} />
-        {canEditWorkTags(work, user) ? <EditTagsDialog work={work} onUpdated={tags => query.setData(current => current ? { ...current, work: { ...current.work, tags } } : current)} /> : null}
-      </div> : null}
-      {work.forkedFrom ? <p className="text-sm text-muted-foreground">{t('detail.forkedFrom', { author: work.forkedFrom.author, title: work.forkedFrom.title, version: work.forkedFrom.versionId })}</p> : null}
-      {versionsQuery.error ? <p className="text-xs text-muted-foreground">{t('detail.versionsLoadFailed', { message: localizeApiErrorMessage(versionsQuery.error, language) })}</p> : null}
     </header>
 
     {version.status === 'published'
-      ? <PublishedWork work={work} version={version} versions={versions} onWorkUpdate={patch => query.setData(current => current ? { ...current, work: { ...current.work, ...patch } } : current)} onVersionSelect={onVersion} />
+      ? <PublishedWork work={work} version={version} versions={versions} meta={workMeta} onWorkUpdate={patch => query.setData(current => current ? { ...current, work: { ...current.work, ...patch } } : current)} onVersionSelect={onVersion} />
       : <div className="grid gap-4">
         <Note title={t('detail.versionStatusTitle', { status: versionStatusText(t, version.status) })}>
           {version.status === 'withdrawn' ? t('detail.withdrawnNote') : t('detail.unpublishedNote')}
@@ -187,10 +182,11 @@ function BackToFeed() {
   }}><ArrowLeft data-icon="inline-start" aria-hidden="true" />{t('detail.backToFeed')}</Link></Button>
 }
 
-function PublishedWork({ work, version, versions, onWorkUpdate, onVersionSelect }: {
+function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionSelect }: {
   work: WorkCard
   version: VersionView
   versions: VersionSummary[]
+  meta?: ReactNode
   onWorkUpdate: (patch: Partial<WorkCard>) => void
   onVersionSelect: (versionId: string) => void
 }) {
@@ -205,7 +201,7 @@ function PublishedWork({ work, version, versions, onWorkUpdate, onVersionSelect 
   const [message, setMessage] = useState('')
   const forkable = canForkVersion(work, version, user)
   const forkVisible = work.visibility === 'public' && work.allowFork && version.status === 'published' && (!user || work.capabilities.canFork)
-  const promptFile = version.files.find(file => file.path === 'prompt.txt' || file.path.endsWith('/prompt.txt'))
+  const promptFile = version.files.find(file => file.path === 'prompt.txt' || file.path === 'prompt.md' || file.path.endsWith('/prompt.txt') || file.path.endsWith('/prompt.md'))
   const handoff = work.kind === 'skill' || work.kind === 'plugin' || work.kind === 'mcp'
   const link = router.buildLocation({ to: '/works/$workId', params: { workId: work.id }, search: { version: version.id } }).href
   const fixedLink = new URL(link, window.location.origin).href
@@ -279,23 +275,15 @@ function PublishedWork({ work, version, versions, onWorkUpdate, onVersionSelect 
 
   return <div className="grid min-w-0 items-start gap-6 pb-18 lg:grid-cols-[minmax(0,1fr)_17rem] lg:pb-0 xl:grid-cols-[minmax(0,1fr)_19rem]">
     <div className="grid min-w-0 gap-5">
-      <nav aria-label={t('detail.sectionsLabel')} className="sticky top-[calc(var(--yaji-header-height)+1px)] z-20 flex h-[var(--yaji-detail-nav-height)] min-w-0 items-center gap-1 overflow-x-auto border-b bg-background px-1">
-        {detailSections.map(id => <Button key={id} type="button" size="sm" variant="ghost" onClick={() => showSection(id)}>{sectionLabel(t, id)}</Button>)}
-      </nav>
       <section id="work-preview" tabIndex={-1} aria-labelledby="work-preview-title" className={sectionLayout}>
-        <Card className="gap-3">
-          <CardHeader><CardTitle><h2 id="work-preview-title">{t('detail.preview.title')}</h2></CardTitle><CardDescription>{version.preview ? t('detail.preview.description.ticket') : t('detail.preview.description.none')}</CardDescription></CardHeader>
-          <CardContent><WorkPreview work={work} version={version} /></CardContent>
-        </Card>
+        <h2 id="work-preview-title" className="sr-only">{t('detail.preview.title')}</h2>
+        <WorkPreview work={work} version={version} />
       </section>
-      <section id="work-files" tabIndex={-1} aria-labelledby="work-files-title" className={sectionLayout}>
-        <Card className="gap-3"><CardHeader><CardTitle><h2 id="work-files-title">{t('detail.files.title')}</h2></CardTitle><CardDescription>{t('detail.files.description', { version: version.id })}</CardDescription></CardHeader>
-          <CardContent><WorkFiles work={work} version={version} /></CardContent>
-        </Card>
-      </section>
+      {meta}
       <section id="work-requirements" tabIndex={-1} aria-labelledby="work-requirements-title" className={sectionLayout}>
-        <Card className="gap-3"><CardHeader><CardTitle><h2 id="work-requirements-title">{t('detail.requirements.title')}</h2></CardTitle><CardDescription>{work.network || t('detail.requirements.noNetwork')}</CardDescription></CardHeader>
+        <Card className="gap-3"><CardHeader><CardTitle><h2 id="work-requirements-title">{t('detail.requirements.title')}</h2></CardTitle></CardHeader>
           <CardContent className="grid gap-3 text-sm">
+            <p className="text-xs text-muted-foreground">{work.network || t('detail.requirements.noNetwork')}</p>
             {version.requirements.length ? <ul className="ml-5 grid list-disc gap-1">{version.requirements.map(item => <li key={item}>{item}</li>)}</ul> : <p className="text-muted-foreground">{t('detail.requirements.none')}</p>}
             {version.dependencies.length ? <div className="grid gap-2"><h3 className="font-medium">{t('detail.requirements.dependencies')}</h3><ul className="grid gap-1">{version.dependencies.map((dependency, index) => <li key={`${dependency.name}-${index}`} className="rounded-md border px-3 py-2 wrap-anywhere"><span className="font-medium">{dependency.name}</span> {dependency.version}<span className="block text-xs text-muted-foreground">{dependency.kind} · {dependency.instance}{dependency.namespace ? ` · ${dependency.namespace}` : ''}</span></li>)}</ul></div> : <p className="text-muted-foreground">{t('detail.requirements.noDependencies')}</p>}
             <p className="wrap-anywhere"><span className="font-medium">{t('detail.requirements.source')}</span>{version.source?.label || t('detail.requirements.sourceEmpty')}{version.source?.commit ? t('detail.requirements.sourceCommit', { commit: version.source.commit }) : ''}</p>
@@ -306,12 +294,11 @@ function PublishedWork({ work, version, versions, onWorkUpdate, onVersionSelect 
       </section>
       <section id="work-versions" aria-label={t('detail.section.versions')} tabIndex={-1} className={sectionLayout}><VersionEvidence work={work} version={version} versions={versions} onSelectVersion={onVersionSelect} /></section>
     </div>
-    <aside aria-label={t('detail.action.aria')} className="min-w-0 lg:sticky lg:top-[calc(var(--yaji-header-height)+1rem)] lg:max-h-[calc(100dvh-var(--yaji-header-height)-2rem)] lg:overflow-y-auto">
+    <aside aria-label={t('detail.action.aria')} className="grid min-w-0 gap-4 self-start lg:sticky lg:top-[calc(var(--yaji-header-height)+1rem)] lg:max-h-[calc(100dvh-var(--yaji-header-height)-2rem)] lg:overflow-y-auto">
       <Card className="gap-4">
-        <CardHeader><CardTitle>{handoff ? t('detail.action.useInProject') : t('detail.action.workActions')}</CardTitle><CardDescription>{t('detail.action.currentVersion', { version: version.id, kind: workKindLabel(t, work.kind) })}</CardDescription></CardHeader>
+        <CardHeader><CardTitle>{handoff ? t('detail.action.useInProject') : t('detail.action.workActions')}</CardTitle></CardHeader>
         <CardContent className="grid gap-3">
           {renderPrimary('hidden w-full lg:inline-flex')}
-          {handoff ? <p className="text-xs text-muted-foreground">{work.kind === 'plugin' ? t('detail.action.handoffHint.plugin') : work.kind === 'mcp' ? t('detail.action.handoffHint.mcp') : t('detail.action.handoffHint.skill')}</p> : null}
           <div className="grid grid-cols-2 gap-2">
             <Button type="button" size="sm" variant={work.liked ? 'secondary' : 'outline'} aria-pressed={work.liked} disabled={action.pending} onClick={() => void like()}><Heart aria-hidden="true" />{work.liked ? t('detail.action.liked') : t('detail.action.like')} {work.likes}</Button>
             <Button type="button" size="sm" variant={work.bookmarked ? 'secondary' : 'outline'} aria-pressed={work.bookmarked} disabled={action.pending} onClick={() => void bookmark()}><Bookmark aria-hidden="true" />{work.bookmarked ? t('detail.action.bookmarked') : t('detail.action.bookmark')}</Button>
@@ -328,11 +315,16 @@ function PublishedWork({ work, version, versions, onWorkUpdate, onVersionSelect 
           <ActionStatus message={message} error={action.error} />
         </CardContent>
       </Card>
+      <section id="work-files" tabIndex={-1} aria-labelledby="work-files-title" className={sectionLayout}>
+        <Card className="gap-3"><CardHeader><CardTitle><h2 id="work-files-title">{t('detail.files.title')}</h2></CardTitle></CardHeader>
+          <CardContent><WorkFiles work={work} version={version} /></CardContent>
+        </Card>
+      </section>
     </aside>
-    <div className={cn('fixed inset-x-0 bottom-0 z-20 grid items-center gap-2 border-t bg-background px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden', version.preview?.kind === 'web' || primary ? 'grid-cols-[minmax(0,1fr)_auto]' : 'justify-items-end')} aria-label={t('detail.action.quick')}>
-      {renderPrimary('w-full')}
-      <Button type="button" size="icon" variant={work.bookmarked ? 'secondary' : 'outline'} aria-label={work.bookmarked ? t('detail.action.unbookmarkAria') : t('detail.action.bookmarkAria')} aria-pressed={work.bookmarked} onClick={() => void bookmark()}><Bookmark aria-hidden="true" /></Button>
-      <span role="status" className="col-span-2 text-xs text-muted-foreground">{message}</span>
+    <div className="fixed inset-x-0 bottom-0 z-20 flex items-center gap-2 border-t bg-background px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden" aria-label={t('detail.action.quick')}>
+      {renderPrimary('min-w-0 flex-1')}
+      <Button type="button" size="icon" variant={work.bookmarked ? 'secondary' : 'outline'} aria-label={work.bookmarked ? t('detail.action.unbookmarkAria') : t('detail.action.bookmarkAria')} aria-pressed={work.bookmarked} onClick={() => void bookmark()} className={version.preview?.kind === 'web' || primary ? undefined : 'ml-auto'}><Bookmark aria-hidden="true" /></Button>
+      <span role="status" className="sr-only">{message}</span>
     </div>
     {overlay === 'install' ? <Acquire work={work} version={version} fixedLink={fixedLink} onClose={() => setOverlay(null)} /> : null}
     {overlay === 'share' ? <TextDialog title={t('detail.share.title')} detail={t('detail.share.detail', { title: work.title, version: version.id })} label={t('detail.share.label')} value={fixedLink} action={t('detail.share.action')} onClose={() => setOverlay(null)} /> : null}

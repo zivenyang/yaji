@@ -1,13 +1,17 @@
 import { Link } from '@tanstack/react-router'
-import { ChevronDown, Heart, SlidersHorizontal, Tags, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowUpDown, ChevronDown, Heart, Loader2, LockKeyhole, SlidersHorizontal, Tags, X } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ErrorBlock, LoadingBlock } from '@/components/async-state'
 import { NoResults } from '@/components/review-ui'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Card } from '@/components/ui/card'
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Separator } from '@/components/ui/separator'
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
+import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { WorkCover } from '@/components/work-cover'
 import { WorkTagBadges } from '@/components/work-tags'
@@ -16,6 +20,7 @@ import { localizeApiErrorMessage } from '@/lib/api-errors'
 import type { WorkEnvironment, WorkKind } from '@/lib/api-types'
 import { useAuth } from '@/lib/auth'
 import { toggleWorkTag, workEnvironments, workKinds, workTagKey } from '@/lib/domain'
+import { feedSnapshotKey, patchFeedScroll, readFeedSnapshot, shouldWriteFeedSnapshot, writeFeedSnapshot, type FeedSnapshot } from '@/lib/feed-snapshot'
 import { useI18n } from '@/lib/i18n-context'
 import { workEnvironmentLabel, workKindLabel } from '@/lib/labels'
 import { discoveryFeedItems, feedCardVersionSearch, filterSavedFeedItems, savedFeedItems, savedUnavailableMessageKey, type FeedItem } from '@/lib/saved-feed'
@@ -30,6 +35,8 @@ export type BrowseSearch = {
   tags?: string[]
 }
 
+type FeedSort = NonNullable<BrowseSearch['sort']>
+
 const batchSize = 24
 const kinds = Object.keys(workKinds) as WorkKind[]
 const environments = Object.keys(workEnvironments) as WorkEnvironment[]
@@ -42,6 +49,8 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
   const sentinel = useRef<HTMLDivElement>(null)
   const moreButton = useRef<HTMLButtonElement>(null)
   const focusAfterLoad = useRef<number | null>(null)
+  const kindScrollRef = useRef<HTMLDivElement>(null)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const taxonomy = usePublicTagOptions()
   const taxonomyOptions = useMemo(() => collectWorkTags(taxonomy.data?.items ?? []), [taxonomy.data])
   const tagLabels = useMemo(() => tags?.map(key => taxonomyOptions.find(tag => workTagKey(tag) === key) ?? key), [tags, taxonomyOptions])
@@ -60,7 +69,7 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
         observer.disconnect()
         void feed.loadMore()
       }
-    }, { rootMargin: '0px 0px 100px 0px' })
+    }, { rootMargin: '0px 0px 160px 0px' })
     observer.observe(target)
     return () => observer.disconnect()
   }, [feed.nextCursor, feed.loadMore, feed.loadingMore])
@@ -75,132 +84,509 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
     }
   }, [feed.items.length])
 
+  useEffect(() => {
+    const container = kindScrollRef.current
+    if (!container) return
+    // Direct links and back navigation can put the selected kind outside the
+    // horizontal viewport on narrow screens. Scroll only this strip, never the
+    // page, so the active category is always visible.
+    const frame = window.requestAnimationFrame(() => {
+      const active = container.querySelector<HTMLElement>('[data-state="on"]')
+      if (!active) return
+      const viewport = container.getBoundingClientRect()
+      const selected = active.getBoundingClientRect()
+      if (selected.left < viewport.left) container.scrollLeft += selected.left - viewport.left - 8
+      else if (selected.right > viewport.right) container.scrollLeft += selected.right - viewport.right + 24
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [search.kind, language])
+
   const heading = isSaved ? t('browse.heading.saved') : search.q ? t('browse.heading.search') : t('browse.heading.discover')
   const hasFilters = !!search.q || !!search.kind || !!search.env || !!search.sort || !!tags?.length
-  const clearFilters = () => onSearch(isSaved ? { view: 'saved' } : {})
+  const narrowFilterCount = (tags?.length ?? 0) + (search.env ? 1 : 0)
+  const statusText = savedStatusText(feed, isSaved, user, t)
+  const updateSearch = useCallback((next: BrowseSearch) => {
+    onSearch(next)
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'auto' })
+  }, [onSearch])
+  const clearFilters = () => updateSearch(isSaved ? { view: 'saved' } : {})
 
-  return <section aria-labelledby="browse-heading" className="grid min-w-0 gap-4">
-    <div className="flex flex-wrap items-baseline justify-between gap-2">
-      <div className="min-w-0">
-        <h1 id="browse-heading" className="text-2xl font-semibold tracking-tight">{heading}</h1>
-        {search.q ? <p className="mt-1 wrap-break-word text-sm text-muted-foreground">{t('browse.keyword', { q: search.q })}</p> : null}
-      </div>
-      {!isSaved || user ? <p role="status" className="text-xs text-muted-foreground">{t(feed.nextCursor ? 'browse.loadedMore' : 'browse.loaded', { count: feed.items.length })}</p> : null}
-    </div>
+  return <section aria-labelledby="browse-heading" className="flex min-w-0 flex-col gap-2 sm:gap-3">
+    <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <h1 id="browse-heading" className="text-2xl font-semibold tracking-tight">{heading}</h1>
+      {statusText ? <p role="status" className="text-xs text-muted-foreground tabular-nums">{statusText}</p> : null}
+    </header>
 
     {isSaved && authStatus === 'loading'
       ? <LoadingBlock label={t('common.loadingSession')} />
       : isSaved && !user
-      ? <Card>
-        <CardHeader><CardTitle>{t('browse.savedLoginTitle')}</CardTitle><CardDescription>{t('browse.savedLoginDetail')}</CardDescription></CardHeader>
-        <CardContent><Button type="button" onClick={openLogin}>{t('common.login')}</Button></CardContent>
-      </Card>
+      ? <SavedLoginGate onLogin={openLogin} goDiscover={<Button variant="outline" asChild><Link to="/" search={{}}>{t('browse.goDiscover')}</Link></Button>} />
       : <>
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-3" aria-label={t('browse.filterLabel')}>
-          <div className="w-full min-w-0 overflow-x-auto p-1 -m-1 xl:w-auto">
-            <ToggleGroup type="single" size="sm" variant="outline" spacing={1.5} aria-label={t('browse.kindLabel')} value={search.kind ?? 'all'} onValueChange={value => { if (value) onSearch({ ...search, kind: value === 'all' ? undefined : value as WorkKind }) }}>
-              <ToggleGroupItem value="all">{t('common.all')}</ToggleGroupItem>
-              {kinds.map(key => <ToggleGroupItem key={key} value={key}>{workKindLabel(t, key)}</ToggleGroupItem>)}
-            </ToggleGroup>
-          </div>
-          <div className="flex flex-wrap items-center justify-start gap-2">
-            <TagFilters options={tagOptions} selected={tags} onChange={value => onSearch({ ...search, tags: value })} />
-            <Select value={search.env ?? 'all'} onValueChange={value => onSearch({ ...search, env: value === 'all' ? undefined : value as WorkEnvironment })}>
-              <SelectTrigger size="sm" aria-label={t('browse.envLabel')}><SlidersHorizontal aria-hidden="true" /><SelectValue /></SelectTrigger>
-              <SelectContent><SelectGroup><SelectItem value="all">{t('browse.envLabel')}</SelectItem>{environments.map(key => <SelectItem key={key} value={key}>{workEnvironmentLabel(t, key)}</SelectItem>)}</SelectGroup></SelectContent>
-            </Select>
-            <Select value={search.sort ?? 'default'} onValueChange={value => onSearch({ ...search, sort: value === 'latest' || value === 'popular' || value === 'featured' ? value : undefined })}>
-              <SelectTrigger size="sm" aria-label={t('browse.sortLabel')}><SelectValue /></SelectTrigger>
-              <SelectContent><SelectGroup><SelectItem value="default">{isSaved ? t('browse.sort.saved') : t('browse.sort.default')}</SelectItem><SelectItem value="latest">{t('browse.sort.latest')}</SelectItem><SelectItem value="popular">{t('browse.sort.popular')}</SelectItem>{!isSaved ? <SelectItem value="featured">{t('browse.sort.featured')}</SelectItem> : null}</SelectGroup></SelectContent>
-            </Select>
-          </div>
-        </div>
-        {tags?.length ? <ul aria-label={t('browse.selectedTags')} className="flex min-w-0 flex-wrap gap-1.5">
-          {tags.map(key => {
-            const label = tagOptions.find(tag => workTagKey(tag) === key) ?? key
-            return <li key={key} className="min-w-0 max-w-full"><Button type="button" variant="secondary" size="xs" className="max-w-full" aria-label={t('browse.removeTag', { tag: label })} onClick={() => onSearch({ ...search, tags: toggleWorkTag(tags, key) })}><span className="truncate">{label}</span><X data-icon="inline-end" aria-hidden="true" /></Button></li>
-          })}
-        </ul> : null}
-
-        {feed.loading && !feed.items.length ? <LoadingBlock label={t('browse.loading')} />
-          : feed.error && !feed.items.length ? <ErrorBlock error={feed.error} title={t('browse.loadFailed')} onRetry={feed.reload} />
-            : feed.items.length ? <>
-              <div className="grid auto-rows-min grid-cols-1 items-start gap-4 min-[22.5rem]:grid-cols-2 sm:gap-5 md:grid-cols-3 min-[90rem]:grid-cols-4 min-[105rem]:grid-cols-5">
-                {feed.items.map((item, index) => <FeedCard key={item.work.id} item={item} eager={index < 4} />)}
+        <div role="group" aria-label={t('browse.filterLabel')} className="flex min-w-0 flex-col gap-2 border-b py-1.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="relative min-w-0 flex-1 xl:flex-none">
+              <div ref={kindScrollRef} className="overflow-x-auto overscroll-x-contain px-0.5 py-0.5 pr-6 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <KindFilter value={search.kind} onChange={kind => updateSearch({ ...search, kind })} />
               </div>
-              {feed.error ? <p role="alert" className="flex flex-wrap items-center justify-center gap-2 py-2 text-sm text-destructive">{t('browse.loadMoreFailed', { message: localizeApiErrorMessage(feed.error, language) })}<Button type="button" size="xs" variant="outline" onClick={() => void feed.loadMore()}>{t('common.retry')}</Button></p>
-                : feed.nextCursor ? <div ref={sentinel} className="flex justify-center py-3">
-                  <Button ref={moreButton} type="button" variant="outline" disabled={feed.loadingMore} onClick={event => { if (event.detail === 0) focusAfterLoad.current = feed.items.length; void feed.loadMore() }}>{feed.loadingMore ? t('browse.loadingMore') : t('browse.loadMore')}</Button>
-                </div> : <p className="py-2 text-center text-xs text-muted-foreground">{isSaved ? t('browse.saved.allLoaded') : t('browse.allLoaded')}</p>}
-            </> : <div className="grid gap-2">
-              <NoResults title={isSaved ? (hasFilters ? t('browse.empty.savedFiltered') : t('browse.empty.saved')) : hasFilters ? t('browse.empty.filtered') : t('browse.empty.discover')}
-                detail={isSaved ? (hasFilters ? t('browse.detail.savedFiltered') : t('browse.detail.saved')) : hasFilters ? t('browse.detail.filtered') : t('browse.detail.discover')} />
-              {hasFilters ? <Button variant="outline" className="justify-self-start" onClick={clearFilters}>{t('browse.clearFilters')}</Button> : isSaved ? <Button variant="outline" asChild className="justify-self-start"><Link to="/" search={{}}>{t('browse.goDiscover')}</Link></Button> : null}
-            </div>}
+              <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-background to-transparent xl:hidden" />
+            </div>
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              <div className="hidden items-center gap-2 xl:flex">
+                <TagFilterMenu options={tagOptions} selected={tags} onChange={value => updateSearch({ ...search, tags: value })} />
+                <EnvironmentFilter value={search.env} onChange={env => updateSearch({ ...search, env })} />
+                <SortFilter value={search.sort} isSaved={isSaved} onChange={sort => updateSearch({ ...search, sort })} />
+              </div>
+              <MobileFilters
+                open={filtersOpen}
+                onOpenChange={setFiltersOpen}
+                search={search}
+                isSaved={isSaved}
+                options={tagOptions}
+                count={narrowFilterCount}
+                hasFilters={hasFilters}
+                onChange={updateSearch}
+                onClear={clearFilters}
+              />
+            </div>
+          </div>
+          <ActiveFilters
+            search={search}
+            tagOptions={tagOptions}
+            isSaved={isSaved}
+            onChange={updateSearch}
+            onClear={clearFilters}
+          />
+        </div>
+
+        {feed.loading && !feed.items.length
+          ? <FeedSkeleton />
+          : feed.error && !feed.items.length
+          ? <ErrorBlock error={feed.error} title={t('browse.loadFailed')} onRetry={feed.reload} />
+          : feed.items.length
+          ? <>
+            <ul className="grid grid-cols-1 items-stretch gap-3 [&>li]:min-w-0 min-[20rem]:grid-cols-2 sm:gap-3.5 lg:gap-4 md:grid-cols-3 min-[80rem]:grid-cols-4 min-[90rem]:grid-cols-5 min-[105rem]:grid-cols-6">
+              {feed.items.map((item, index) => <li key={item.work.id}>
+                <FeedCard item={item} eager={index < 4} onOpen={feed.rememberPosition} />
+              </li>)}
+            </ul>
+            {feed.error
+              ? <p role="alert" className="flex flex-wrap items-center justify-center gap-2 py-2 text-sm text-destructive">
+                {t('browse.loadMoreFailed', { message: localizeApiErrorMessage(feed.error, language) })}
+                <Button type="button" size="xs" variant="outline" onClick={() => void feed.loadMore()}>{t('common.retry')}</Button>
+              </p>
+              : feed.nextCursor
+              ? <div ref={sentinel} className="flex justify-center py-4">
+                <Button ref={moreButton} type="button" variant="outline" disabled={feed.loadingMore} onClick={event => { if (event.detail === 0) focusAfterLoad.current = feed.items.length; void feed.loadMore() }}>
+                  {feed.loadingMore ? <><Loader2 className="animate-spin" data-icon="inline-start" aria-hidden="true" />{t('browse.loadingMore')}</> : t('browse.loadMore')}
+                </Button>
+              </div>
+              : <p className="py-2 text-center text-xs text-muted-foreground">{isSaved ? t('browse.saved.allLoaded') : t('browse.allLoaded')}</p>}
+          </>
+          : <EmptyResults isSaved={isSaved} hasFilters={hasFilters} onClear={clearFilters} />}
       </>}
   </section>
 }
 
+function savedStatusText(feed: ReturnType<typeof useWorksFeed>, isSaved: boolean, user: ReturnType<typeof useAuth>['user'], t: ReturnType<typeof useI18n>['t']) {
+  if (isSaved && !user) return null
+  if (feed.loading && !feed.items.length) return t('browse.loading')
+  if (feed.error && !feed.items.length) return null
+  if (!feed.items.length) return t('browse.count', { count: 0 })
+  return t(feed.nextCursor ? 'browse.countMore' : 'browse.count', { count: feed.items.length })
+}
+
+function KindFilter({ value, onChange }: { value?: WorkKind; onChange: (kind?: WorkKind) => void }) {
+  const { t } = useI18n()
+  return <ToggleGroup
+    type="single"
+    size="sm"
+    aria-label={t('browse.kindLabel')}
+    value={value ?? 'all'}
+    onValueChange={next => { if (next) onChange(next === 'all' ? undefined : next as WorkKind) }}
+    className="h-10 w-max gap-0 rounded-lg bg-muted p-1 xl:h-9"
+  >
+    <ToggleGroupItem value="all" className="h-8 rounded-md px-2.5 text-sm text-muted-foreground sm:px-3 xl:h-7 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm">{t('common.all')}</ToggleGroupItem>
+    {kinds.map(key => <ToggleGroupItem key={key} value={key} className="h-8 rounded-md px-2.5 text-sm text-muted-foreground sm:px-3 xl:h-7 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm">{workKindLabel(t, key)}</ToggleGroupItem>)}
+  </ToggleGroup>
+}
+
+function TagFilterMenu({ options, selected, onChange }: { options: string[]; selected?: string[]; onChange: (tags?: string[]) => void }) {
+  const { t } = useI18n()
+  const count = selected?.length ?? 0
+  return <DropdownMenu>
+    <DropdownMenuTrigger asChild>
+      <Button type="button" size="sm" variant="outline" aria-label={count ? t('browse.tagFilterCount', { count }) : t('browse.tagFilter')}>
+        <Tags data-icon="inline-start" aria-hidden="true" />{t('browse.tagFilter')}
+        {count ? <Badge variant="secondary" className="ml-0.5 h-5 min-w-5 px-1.5 text-[11px] tabular-nums">{count}</Badge> : null}
+        <ChevronDown data-icon="inline-end" aria-hidden="true" />
+      </Button>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="start" className="max-h-80 w-64 max-w-[calc(100vw-2rem)] overflow-y-auto">
+      <DropdownMenuGroup>
+        {options.length ? options.map(label => {
+          const key = workTagKey(label)
+          return <DropdownMenuCheckboxItem key={key} checked={selected?.includes(key) ?? false} onSelect={event => event.preventDefault()} onCheckedChange={() => onChange(toggleWorkTag(selected, key))}><span className="wrap-anywhere">{label}</span></DropdownMenuCheckboxItem>
+        }) : <DropdownMenuItem disabled>{t('browse.noPublicTags')}</DropdownMenuItem>}
+      </DropdownMenuGroup>
+      {selected?.length ? <><DropdownMenuSeparator /><DropdownMenuGroup><DropdownMenuItem onSelect={() => onChange(undefined)}>{t('browse.clearTags')}</DropdownMenuItem></DropdownMenuGroup></> : null}
+    </DropdownMenuContent>
+  </DropdownMenu>
+}
+
+function EnvironmentFilter({ value, onChange }: { value?: WorkEnvironment; onChange: (env?: WorkEnvironment) => void }) {
+  const { t } = useI18n()
+  return <Select value={value ?? 'all'} onValueChange={next => onChange(next === 'all' ? undefined : next as WorkEnvironment)}>
+    <SelectTrigger size="sm" aria-label={t('browse.envLabel')}><SlidersHorizontal aria-hidden="true" /><SelectValue /></SelectTrigger>
+    <SelectContent><SelectGroup>
+      <SelectItem value="all">{t('browse.envLabel')}</SelectItem>
+      {environments.map(key => <SelectItem key={key} value={key}>{workEnvironmentLabel(t, key)}</SelectItem>)}
+    </SelectGroup></SelectContent>
+  </Select>
+}
+
+function SortFilter({ value, isSaved, onChange, fullWidth = false }: { value?: FeedSort; isSaved: boolean; onChange: (sort?: FeedSort) => void; fullWidth?: boolean }) {
+  const { t } = useI18n()
+  return <Select value={value ?? 'default'} onValueChange={next => onChange(next === 'latest' || next === 'popular' || next === 'featured' ? next : undefined)}>
+    <SelectTrigger size={fullWidth ? 'default' : 'sm'} aria-label={t('browse.sortLabel')} className={fullWidth ? 'w-full' : undefined}><ArrowUpDown aria-hidden="true" /><SelectValue /></SelectTrigger>
+    <SelectContent><SelectGroup>
+      <SelectItem value="default">{isSaved ? t('browse.sort.saved') : t('browse.sort.default')}</SelectItem>
+      <SelectItem value="latest">{t('browse.sort.latest')}</SelectItem>
+      <SelectItem value="popular">{t('browse.sort.popular')}</SelectItem>
+      {!isSaved ? <SelectItem value="featured">{t('browse.sort.featured')}</SelectItem> : null}
+    </SelectGroup></SelectContent>
+  </Select>
+}
+
+function MobileFilters({ open, onOpenChange, search, isSaved, options, count, hasFilters, onChange, onClear }: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  search: BrowseSearch
+  isSaved: boolean
+  options: string[]
+  count: number
+  hasFilters: boolean
+  onChange: (next: BrowseSearch) => void
+  onClear: () => void
+}) {
+  const { t } = useI18n()
+  const tags = search.tags
+  return <Sheet open={open} onOpenChange={onOpenChange}>
+    <SheetTrigger asChild>
+      <Button type="button" size="default" variant="outline" className="xl:hidden" aria-haspopup="dialog" aria-label={count ? t('browse.filterButtonCount', { count }) : t('browse.filterButton')}>
+        <SlidersHorizontal data-icon="inline-start" aria-hidden="true" />
+        {t('browse.filterButton')}
+        {count ? <Badge variant="secondary" className="ml-0.5 h-5 min-w-5 px-1.5 text-[11px] tabular-nums">{count}</Badge> : null}
+      </Button>
+    </SheetTrigger>
+    <SheetContent side="bottom" className="max-h-[88dvh] gap-0 p-0">
+      <SheetHeader className="border-b px-4 py-4 text-left">
+        <SheetTitle>{t('browse.filtersTitle')}</SheetTitle>
+        <SheetDescription className="sr-only">{t('browse.filtersDescription')}</SheetDescription>
+      </SheetHeader>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <section className="grid gap-2 px-4 py-4" aria-labelledby="mobile-tag-filter-heading">
+          <h3 id="mobile-tag-filter-heading" className="text-sm font-medium">{t('browse.tagFilter')}</h3>
+          {options.length ? <ToggleGroup
+            type="multiple"
+            variant="outline"
+            size="default"
+            spacing={2}
+            value={tags ?? []}
+            onValueChange={next => onChange({ ...search, tags: next.length ? next : undefined })}
+            className="flex w-full flex-wrap justify-start"
+            aria-label={t('browse.tagFilter')}
+          >
+            {options.map(label => {
+              const key = workTagKey(label)
+              return <ToggleGroupItem key={key} value={key} className="max-w-full data-[state=on]:border-foreground/30 data-[state=on]:bg-secondary data-[state=on]:font-medium"><span className="truncate">{label}</span></ToggleGroupItem>
+            })}
+          </ToggleGroup> : <p className="text-sm text-muted-foreground">{t('browse.noPublicTags')}</p>}
+          {tags?.length ? <Button type="button" variant="ghost" size="xs" className="justify-self-start text-muted-foreground" onClick={() => onChange({ ...search, tags: undefined })}>{t('browse.clearTags')}</Button> : null}
+        </section>
+        <Separator />
+        <section className="grid gap-2 px-4 py-4" aria-labelledby="mobile-env-filter-heading">
+          <h3 id="mobile-env-filter-heading" className="text-sm font-medium">{t('browse.envLabel')}</h3>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="default"
+            spacing={2}
+            value={search.env ?? 'all'}
+            onValueChange={next => { if (!next) return; onChange({ ...search, env: next === 'all' ? undefined : next as WorkEnvironment }) }}
+            className="flex w-full flex-wrap justify-start"
+            aria-label={t('browse.envLabel')}
+          >
+            <ToggleGroupItem value="all" className="data-[state=on]:border-foreground/30 data-[state=on]:bg-secondary data-[state=on]:font-medium">{t('common.all')}</ToggleGroupItem>
+            {environments.map(key => <ToggleGroupItem key={key} value={key} className="data-[state=on]:border-foreground/30 data-[state=on]:bg-secondary data-[state=on]:font-medium">{workEnvironmentLabel(t, key)}</ToggleGroupItem>)}
+          </ToggleGroup>
+        </section>
+        <Separator />
+        <section className="grid gap-2 px-4 py-4" aria-labelledby="mobile-sort-filter-heading">
+          <h3 id="mobile-sort-filter-heading" className="text-sm font-medium">{t('browse.sortLabel')}</h3>
+          <SortFilter value={search.sort} isSaved={isSaved} onChange={sort => onChange({ ...search, sort })} fullWidth />
+        </section>
+      </div>
+      <SheetFooter className="flex-row items-center justify-between gap-2 border-t px-4 py-3">
+        <Button type="button" variant="ghost" size="sm" onClick={onClear} disabled={!hasFilters}>{t('browse.clearFilters')}</Button>
+        <SheetClose asChild><Button type="button" size="sm">{t('browse.viewResults')}</Button></SheetClose>
+      </SheetFooter>
+    </SheetContent>
+  </Sheet>
+}
+
+function ActiveFilters({ search, tagOptions, isSaved, onChange, onClear }: { search: BrowseSearch; tagOptions: string[]; isSaved: boolean; onChange: (next: BrowseSearch) => void; onClear: () => void }) {
+  const { t } = useI18n()
+  const chips: { key: string; label: string; remove: string; onRemove: () => void }[] = []
+  if (search.q) chips.push({
+    key: 'q',
+    label: t('browse.keyword', { q: search.q }),
+    remove: t('browse.removeKeyword', { q: search.q }),
+    onRemove: () => onChange({ ...search, q: undefined }),
+  })
+  for (const key of search.tags ?? []) {
+    const label = tagOptions.find(tag => workTagKey(tag) === key) ?? key
+    chips.push({
+      key: `tag:${key}`,
+      label,
+      remove: t('browse.removeTag', { tag: label }),
+      onRemove: () => onChange({ ...search, tags: toggleWorkTag(search.tags, key) }),
+    })
+  }
+  if (search.env) {
+    const label = workEnvironmentLabel(t, search.env)
+    chips.push({
+      key: 'env',
+      label,
+      remove: t('browse.removeEnv', { env: label }),
+      onRemove: () => onChange({ ...search, env: undefined }),
+    })
+  }
+  if (search.sort) {
+    const label = sortLabel(t, search.sort, isSaved)
+    chips.push({
+      key: 'sort',
+      label: t('browse.sortChip', { value: label }),
+      remove: t('browse.removeSort', { sort: label }),
+      onRemove: () => onChange({ ...search, sort: undefined }),
+    })
+  }
+  if (!chips.length) return null
+  return <div role="group" className="flex min-w-0 flex-wrap items-center gap-1.5" aria-label={t('browse.activeFilters')}>
+    {chips.map(chip => <Button key={chip.key} type="button" variant="secondary" size="xs" className="min-w-0 max-w-full" title={chip.label} aria-label={chip.remove} onClick={chip.onRemove}>
+      <span className="min-w-0 truncate">{chip.label}</span><X data-icon="inline-end" aria-hidden="true" />
+    </Button>)}
+    <Button type="button" variant="ghost" size="xs" className="text-muted-foreground" onClick={onClear}>{t('browse.clearFilters')}</Button>
+  </div>
+}
+
+function sortLabel(t: ReturnType<typeof useI18n>['t'], sort: FeedSort, isSaved: boolean) {
+  switch (sort) {
+    case 'latest': return t('browse.sort.latest')
+    case 'popular': return t('browse.sort.popular')
+    case 'featured': return t('browse.sort.featured')
+    default: return isSaved ? t('browse.sort.saved') : t('browse.sort.default')
+  }
+}
+
+function SavedLoginGate({ onLogin, goDiscover }: { onLogin: () => void; goDiscover: ReactNode }) {
+  const { t } = useI18n()
+  return <Empty className="border border-dashed py-14">
+    <EmptyHeader>
+      <EmptyMedia variant="icon"><LockKeyhole aria-hidden="true" /></EmptyMedia>
+      <EmptyTitle>{t('browse.savedLoginTitle')}</EmptyTitle>
+      <EmptyDescription>{t('browse.savedLoginDetail')}</EmptyDescription>
+    </EmptyHeader>
+    <EmptyContent className="flex-row flex-wrap justify-center">
+      <Button type="button" onClick={onLogin}>{t('common.login')}</Button>
+      {goDiscover}
+    </EmptyContent>
+  </Empty>
+}
+
+function EmptyResults({ isSaved, hasFilters, onClear }: { isSaved: boolean; hasFilters: boolean; onClear: () => void }) {
+  const { t } = useI18n()
+  const title = isSaved ? (hasFilters ? t('browse.empty.savedFiltered') : t('browse.empty.saved')) : hasFilters ? t('browse.empty.filtered') : t('browse.empty.discover')
+  const detail = isSaved ? (hasFilters ? t('browse.detail.savedFiltered') : t('browse.detail.saved')) : hasFilters ? t('browse.detail.filtered') : t('browse.detail.discover')
+  return <div className="grid gap-3">
+    <NoResults title={title} detail={detail} />
+    <div className="flex flex-wrap justify-center gap-2">
+      {hasFilters ? <Button type="button" variant="outline" onClick={onClear}>{t('browse.clearFilters')}</Button> : null}
+      {isSaved && !hasFilters ? <Button variant="outline" asChild><Link to="/" search={{}}>{t('browse.goDiscover')}</Link></Button> : null}
+    </div>
+  </div>
+}
+
+function FeedSkeleton() {
+  return <div>
+    <div aria-hidden="true" className="grid grid-cols-1 gap-3 min-[20rem]:grid-cols-2 sm:gap-3.5 lg:gap-4 md:grid-cols-3 min-[80rem]:grid-cols-4 min-[90rem]:grid-cols-5 min-[105rem]:grid-cols-6">
+      {Array.from({ length: 10 }).map((_, index) => <div key={index} className="overflow-hidden rounded-xl border bg-card">
+        <Skeleton className="aspect-[16/10] w-full rounded-none" />
+        <div className="flex flex-col gap-2 p-3">
+          <Skeleton className="h-4 w-4/5" />
+          <Skeleton className="h-4 w-3/5" />
+          <div className="flex gap-1 pt-1"><Skeleton className="h-5 w-12 rounded-full" /><Skeleton className="h-5 w-14 rounded-full" /></div>
+          <div className="mt-auto flex items-center justify-between gap-3 pt-1"><Skeleton className="h-3 w-16" /><Skeleton className="h-3 w-8" /></div>
+        </div>
+      </div>)}
+    </div>
+  </div>
+}
+
+async function fetchDiscoveryFeed(search: BrowseSearch, tagLabels: string[] | undefined, targetCount: number) {
+  const collected: FeedItem[] = []
+  const seen = new Set<string>()
+  let cursor: string | undefined
+  let nextCursor: string | null = null
+  while (collected.length < targetCount) {
+    const remaining = targetCount - collected.length
+    const page = await api.listWorks({
+      q: search.q,
+      kind: search.kind,
+      tags: tagLabels,
+      environment: search.env,
+      sort: search.sort,
+      view: 'public',
+      cursor,
+      limit: Math.min(50, Math.max(1, remaining)),
+    })
+    for (const item of discoveryFeedItems(page.items)) {
+      if (seen.has(item.work.id)) continue
+      seen.add(item.work.id)
+      collected.push(item)
+    }
+    nextCursor = page.nextCursor
+    if (!page.items.length || !page.nextCursor) break
+    cursor = page.nextCursor
+  }
+  return { items: collected.slice(0, targetCount), nextCursor }
+}
+
 function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boolean, tagLabels: string[] | undefined) {
-  const [items, setItems] = useState<FeedItem[]>([])
-  const [nextCursor, setNextCursor] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
+  const saved = search.view === 'saved'
+  const blocked = saved && !signedIn
+  const cacheKey = feedSnapshotKey([search.q, search.kind, search.sort, search.env, search.tags, search.view, userId])
+  const requestKey = JSON.stringify([search.q, search.kind, search.sort, search.env, search.tags, tagLabels, search.view, userId])
+  const initialRef = useRef<{ key: string; snapshot: FeedSnapshot | null } | null>(null)
+  if (initialRef.current === null) {
+    initialRef.current = { key: cacheKey, snapshot: blocked ? null : readFeedSnapshot(cacheKey) }
+  }
+  const restoredSnapshot = initialRef.current.key === cacheKey ? initialRef.current.snapshot : null
+  const [items, setItems] = useState<FeedItem[]>(restoredSnapshot?.items ?? [])
+  const [nextCursor, setNextCursor] = useState<string | null>(restoredSnapshot?.nextCursor ?? null)
+  const [loading, setLoading] = useState(!restoredSnapshot && !blocked)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<ApiError | null>(null)
   const [tick, setTick] = useState(0)
   const generation = useRef(0)
-  const saved = search.view === 'saved'
-  const blocked = saved && !signedIn
-  const key = JSON.stringify([search.q, search.kind, search.sort, search.env, search.tags, tagLabels, search.view, userId, tick])
+  const hydratedKey = useRef<string | null>(restoredSnapshot ? cacheKey : null)
+  // The key whose loaded response is allowed to be written into the snapshot.
+  // It is cleared before a new request starts, so the previous category's cards
+  // can never be written under the next category's key.
+  const resolvedKey = useRef<string | null>(restoredSnapshot ? cacheKey : null)
+  const pendingRestore = useRef<number | null>(restoredSnapshot?.items.length ? restoredSnapshot.scrollY : null)
+  const responseVersion = useRef(0)
+  const writtenVersion = useRef(restoredSnapshot ? 0 : -1)
+  const cacheKeyRef = useRef(cacheKey)
+  cacheKeyRef.current = cacheKey
 
   useEffect(() => {
     const current = ++generation.current
     if (blocked) {
+      hydratedKey.current = null
+      resolvedKey.current = null
+      pendingRestore.current = null
       setItems([])
       setNextCursor(null)
       setError(null)
       setLoading(false)
       return
     }
-    const controller = new AbortController()
-    let active = true
-    setItems([])
-    setNextCursor(null)
-    setLoading(true)
+    const fromSnapshot = tick === 0 && hydratedKey.current === cacheKey && !!restoredSnapshot
+    if (fromSnapshot) {
+      // Restore the cards and reading position immediately, then revalidate the
+      // same number of loaded cards in the background. Never flash a skeleton.
+      resolvedKey.current = cacheKey
+      setLoading(false)
+    } else {
+      hydratedKey.current = null
+      resolvedKey.current = null
+      pendingRestore.current = null
+      setItems([])
+      setNextCursor(null)
+      setLoading(true)
+    }
     setError(null)
-    // The saved feed is not the discovery endpoint with a flag: it reads the
-    // saved fixed version and the server's readability verdict from
-    // /api/me/bookmarks, then applies the browse filters on the client.
+    let active = true
+    // Refresh exactly as many cards as were already loaded so returning from a
+    // detail page does not collapse a multi-page feed back to page one.
+    const targetCount = fromSnapshot ? Math.max(items.length, batchSize) : batchSize
     const request = saved
       ? api.meBookmarks().then(page => ({
         items: filterSavedFeedItems(savedFeedItems(page.items), { q: search.q, kind: search.kind, env: search.env, tags: search.tags, sort: search.sort }),
         nextCursor: null,
       }))
-      : api.listWorks({
-        q: search.q,
-        kind: search.kind,
-        tags: tagLabels,
-        environment: search.env,
-        sort: search.sort,
-        view: 'public',
-        limit: batchSize,
-      }).then(page => ({ items: discoveryFeedItems(page.items), nextCursor: page.nextCursor }))
+      : fetchDiscoveryFeed(search, tagLabels, targetCount)
     request.then(page => {
       if (!active || generation.current !== current) return
       setItems(page.items)
       setNextCursor(page.nextCursor)
       setLoading(false)
+      resolvedKey.current = cacheKey
+      responseVersion.current += 1
     }).catch((cause: unknown) => {
       if (!active || generation.current !== current) return
-      setError(toApiError(cause))
       setLoading(false)
+      // A failed background refresh keeps the snapshot visible. Only replace an
+      // empty feed with the explicit error state.
+      if (!fromSnapshot || items.length === 0) setError(toApiError(cause))
     })
-    return () => { active = false; controller.abort() }
-  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { active = false }
+  }, [requestKey, tick]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (blocked) return
+    let frame = 0
+    const save = () => { frame = 0; patchFeedScroll(cacheKeyRef.current, window.scrollY) }
+    const onScroll = () => { if (!frame) frame = window.requestAnimationFrame(save) }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      if (frame) window.cancelAnimationFrame(frame)
+    }
+  }, [blocked])
+
+  useLayoutEffect(() => {
+    if (blocked || loading || !items.length || pendingRestore.current === null) return
+    const target = pendingRestore.current
+    const frame = window.requestAnimationFrame(() => {
+      window.scrollTo({ top: target, behavior: 'auto' })
+      pendingRestore.current = null
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [blocked, loading, items.length])
+
+  useEffect(() => {
+    if (!shouldWriteFeedSnapshot({
+      resolvedKey: resolvedKey.current,
+      cacheKey,
+      responseVersion: responseVersion.current,
+      writtenVersion: writtenVersion.current,
+      blocked,
+      loading,
+      loadingMore,
+      error: error !== null,
+    })) return
+    writtenVersion.current = responseVersion.current
+    // If a background refresh resolves before the rAF scroll restore, retain the
+    // intended position rather than briefly caching the detail page's scroll 0.
+    writeFeedSnapshot(cacheKey, { items, nextCursor, scrollY: pendingRestore.current ?? window.scrollY })
+  }, [blocked, cacheKey, error, items, loading, loadingMore, nextCursor])
 
   const loadMore = useCallback(async () => {
     if (!nextCursor || loadingMore) return
-    const current = generation.current
+    // A manual/automatic load supersedes any in-flight background refresh; once
+    // newer cards are appended the refresh must not replace them with page one.
+    const current = ++generation.current
     setLoadingMore(true)
     setError(null)
     try {
@@ -215,6 +601,7 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
         return [...previous, ...discoveryFeedItems(page.items).filter(item => !seen.has(item.work.id))]
       })
       setNextCursor(page.nextCursor)
+      responseVersion.current += 1
     } catch (cause) {
       if (generation.current === current) setError(toApiError(cause))
     } finally {
@@ -222,60 +609,51 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
     }
   }, [nextCursor, loadingMore, search.q, search.kind, tagLabels, search.env, search.sort])
 
+  const rememberPosition = useCallback(() => {
+    if (!blocked) patchFeedScroll(cacheKeyRef.current, window.scrollY)
+  }, [blocked])
+
   const reload = useCallback(() => setTick(value => value + 1), [])
-  return { items, nextCursor, loading, loadingMore, error, loadMore, reload }
+  return { items, nextCursor, loading, loadingMore, error, loadMore, reload, rememberPosition }
 }
 
-function TagFilters({ options, selected, onChange }: { options: string[]; selected?: string[]; onChange: (tags?: string[]) => void }) {
-  const { t } = useI18n()
-  return <DropdownMenu>
-    <DropdownMenuTrigger asChild><Button type="button" size="sm" variant="outline"><Tags data-icon="inline-start" aria-hidden="true" />{selected?.length ? t('browse.tagFilterCount', { count: selected.length }) : t('browse.tagFilter')}<ChevronDown data-icon="inline-end" aria-hidden="true" /></Button></DropdownMenuTrigger>
-    <DropdownMenuContent align="start" className="w-56 max-w-[calc(100vw-2rem)]">
-      <DropdownMenuLabel>{t('browse.tagsMatchAny')}</DropdownMenuLabel>
-      <DropdownMenuSeparator />
-      <DropdownMenuGroup>
-        {options.length ? options.map(label => {
-          const key = workTagKey(label)
-          return <DropdownMenuCheckboxItem key={key} checked={selected?.includes(key) ?? false} onSelect={event => event.preventDefault()} onCheckedChange={() => onChange(toggleWorkTag(selected, key))}><span className="wrap-anywhere">{label}</span></DropdownMenuCheckboxItem>
-        }) : <DropdownMenuItem disabled>{t('browse.noPublicTags')}</DropdownMenuItem>}
-      </DropdownMenuGroup>
-      {selected?.length ? <><DropdownMenuSeparator /><DropdownMenuGroup><DropdownMenuItem onSelect={() => onChange(undefined)}>{t('browse.clearTags')}</DropdownMenuItem></DropdownMenuGroup></> : null}
-    </DropdownMenuContent>
-  </DropdownMenu>
-}
-
-function FeedCard({ item, eager }: { item: FeedItem; eager: boolean }) {
+function FeedCard({ item, eager, onOpen }: { item: FeedItem; eager: boolean; onOpen: () => void }) {
   const { t } = useI18n()
   const { work, bookmark } = item
   const versionSearch = feedCardVersionSearch(item)
   const unavailableKey = bookmark && !bookmark.readable ? savedUnavailableMessageKey(bookmark) : null
-  return <Card className="min-w-0 gap-0 p-0">
+  return <Card data-feed-card className="group h-full min-w-0 gap-0 overflow-hidden rounded-xl p-0 shadow-none transition-colors hover:border-foreground/25 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background">
     <Link
       id={`feed-work-${work.id}`}
       to="/works/$workId"
       params={{ workId: work.id }}
       search={versionSearch}
       state={state => ({ ...state, yajiFromFeed: true })}
+      onClick={onOpen}
       aria-label={bookmark
         ? t(bookmark.readable ? 'browse.saved.viewFixed' : 'browse.saved.viewUnavailable', { title: work.title, version: bookmark.versionId })
         : t('browse.viewWork', { title: work.title })}
-      className="block min-w-0 overflow-hidden rounded-[inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      className="flex h-full min-w-0 flex-col rounded-[inherit] outline-none"
     >
       <div className="relative">
         <WorkCover kind={work.kind} cover={work.cover} sampleText={work.kind === 'prompt' ? work.summary : undefined} eager={eager} />
-        {bookmark ? <Badge variant={bookmark.readable ? 'outline' : 'destructive'} className="absolute top-2 left-2" title={bookmark.versionId}>{bookmark.readable ? t('browse.saved.fixedVersion') : t('browse.saved.unavailable.badge')}</Badge> : null}
-        <Badge variant="secondary" className="absolute right-2 bottom-2">{workKindLabel(t, work.kind)}</Badge>
+        {bookmark ? <Badge variant={bookmark.readable ? 'secondary' : 'destructive'} className="absolute top-2 left-2 shadow-sm" title={bookmark.versionId} aria-hidden="true">{bookmark.readable ? t('browse.saved.fixedVersion') : t('browse.saved.unavailable.badge')}</Badge> : null}
       </div>
-      <CardContent className="grid min-w-0 gap-1 p-3">
-        <h2 title={work.title} className="truncate text-sm font-semibold sm:text-base">{work.title}</h2>
-        <p className="truncate text-xs text-muted-foreground" title={work.summary}>{work.summary}</p>
-        {bookmark && !bookmark.readable ? <p className="text-xs leading-relaxed text-destructive wrap-anywhere">{t(unavailableKey ?? 'browse.saved.unavailable.generic', { version: bookmark.versionId })}</p> : null}
-        <div className="flex min-w-0 items-center justify-between gap-1.5 text-xs text-muted-foreground">
-          <span className="truncate">{work.owner.displayName}{work.featured ? t('browse.featuredSuffix') : ''}</span>
-          <span aria-label={t('browse.likes', { count: work.likes })} className="inline-flex shrink-0 items-center gap-1 tabular-nums"><Heart className="size-3" aria-hidden="true" />{work.likes}</span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-2 sm:gap-2 sm:p-3">
+        <h2 title={work.title} className="line-clamp-2 text-[15px] leading-5 font-semibold tracking-tight wrap-break-word">{work.title}</h2>
+        {work.tags.length ? <WorkTagBadges tags={work.tags} limit={2} variant="secondary" compact /> : null}
+        {bookmark && !bookmark.readable ? <p title={t(unavailableKey ?? 'browse.saved.unavailable.generic', { version: bookmark.versionId })} className="line-clamp-3 text-xs leading-4 text-destructive wrap-break-word">{t(unavailableKey ?? 'browse.saved.unavailable.generic', { version: bookmark.versionId })}</p> : null}
+        <div className="mt-auto flex min-w-0 items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span className="flex min-w-0 items-center gap-1">
+            <span className="shrink-0 font-medium text-foreground/80">{workKindLabel(t, work.kind)}</span>
+            <span aria-hidden="true" className="text-muted-foreground/60">·</span>
+            <span className="truncate" title={work.owner.displayName}>{work.owner.displayName}</span>
+          </span>
+          <span className="inline-flex shrink-0 items-center gap-1 tabular-nums" aria-label={t('browse.likes', { count: work.likes })}>
+            <Heart className="size-3.5" aria-hidden="true" />{work.likes}
+          </span>
         </div>
-        {work.tags.length ? <div className="pt-1"><WorkTagBadges tags={work.tags} limit={2} /></div> : null}
-      </CardContent>
+      </div>
     </Link>
   </Card>
 }

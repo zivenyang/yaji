@@ -1,5 +1,5 @@
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
-import { Bookmark, Check, ChevronDown, Compass, FolderKanban, Languages, LayoutGrid, LogIn, LogOut, Menu, Moon, Mountain, Plug, Plus, Search, ShieldCheck, Sun, Tags } from 'lucide-react'
+import { Bookmark, Check, ChevronDown, Compass, FolderKanban, Languages, LayoutGrid, LogIn, LogOut, Menu, Moon, Plug, Plus, Search, ShieldCheck, Sun, Tags } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -89,13 +89,19 @@ export function AppShell() {
               </div>
             </SheetContent>
           </Sheet>
-          <Link to="/" search={{}} aria-label={t('app.homeLabel')} className="inline-flex min-w-0 items-center gap-1.5 rounded-md px-1 py-1.5 text-lg font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-ring"><Mountain className="size-5" aria-hidden="true" />{t('app.name')} <span className="hidden text-xs font-normal text-muted-foreground xl:inline">yaji</span></Link>
+          <Link to="/" search={{}} aria-label={t('app.homeLabel')} className="inline-flex shrink-0 items-center rounded-md p-1 text-[var(--yaji-signature)] focus-visible:outline-2 focus-visible:outline-ring">
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 120 120" className="hidden size-7 fill-current max-[23rem]:block">
+              <use href="/brand/mark-small.svg#artwork" />
+            </svg>
+            <svg aria-hidden="true" focusable="false" viewBox={language === 'zh-CN' ? '0 0 322 120' : '0 0 348 120'} className="h-7 w-auto fill-current max-[23rem]:hidden">
+              <use href="/brand/mark-small.svg#artwork" />
+              <use href={language === 'zh-CN' ? '/brand/yaji-zh.svg#wordmark' : '/brand/yaji-en.svg#wordmark'} />
+            </svg>
+          </Link>
         </div>
         <GlobalSearch key={query} query={query} keepFilters={onBrowse} />
         <div className="col-start-3 row-start-1 flex items-center justify-self-end gap-0.5 sm:gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={createWork} aria-label={t('nav.create')}><Plus data-icon="inline-start" aria-hidden="true" /><span className="hidden sm:inline">{t('nav.create')}</span></Button>
-          <LanguageMenu />
-          <ThemeToggle />
+          <Button type="button" variant="default" size="sm" onClick={createWork} aria-label={t('nav.create')}><Plus data-icon="inline-start" aria-hidden="true" /><span className="hidden sm:inline">{t('nav.create')}</span></Button>
           <AccountMenu />
         </div>
       </div>
@@ -110,11 +116,11 @@ export function AppShell() {
           else setTagsOpen(value => !value)
         }} />
       </aside>
-      <div className="min-w-0 px-4 pt-5 pb-8 sm:px-6 lg:px-7 lg:pt-6">
+      <div className="min-w-0 px-4 pt-4 pb-6 sm:px-5 lg:px-5 lg:pt-4">
         {sessionExpired ? <div className="mb-4"><Note title={t('session.expiredTitle')} destructive>{t('session.expiredDetail')}<Button type="button" size="sm" className="ml-2" onClick={openLogin}>{t('session.relogin')}</Button><Button type="button" size="sm" variant="ghost" onClick={clearExpired}>{t('session.dismiss')}</Button></Note></div> : null}
         {sessionError ? <div className="mb-4"><Note title={t('session.errorTitle')} destructive>{localizeApiErrorMessage(sessionError, language)}<Button type="button" size="sm" variant="outline" className="ml-2" onClick={() => void refreshSession()}>{t('session.retry')}</Button></Note></div> : null}
         <main id="main" tabIndex={-1} className="min-w-0"><Outlet /></main>
-        <footer className="mt-8 text-xs text-muted-foreground"><Separator className="mb-4" /><p>{t('app.footer')}</p></footer>
+        {location.pathname !== '/' && !location.pathname.startsWith('/works/') ? <footer className="mt-8 text-xs text-muted-foreground"><Separator className="mb-4" /><p>{t('app.footer')}</p></footer> : null}
       </div>
     </div>
     <AuthDialog />
@@ -155,7 +161,7 @@ function MainNavigation({ collapsed = false, categoriesOpen, onCategories, tagsO
   const labelClass = collapsed ? 'sr-only' : undefined
   const selectedTags = onBrowse ? normalizeTagSearch(search.tags) : undefined
   function selectTag(tag: string) {
-    void navigate({ to: '/', search: previous => onBrowse ? { ...previous, tags: toggleWorkTag(normalizeTagSearch(previous.tags), tag) } : { tags: [tag] }, replace: onBrowse, resetScroll: !onBrowse })
+    void navigate({ to: '/', search: previous => onBrowse ? { ...previous, tags: toggleWorkTag(normalizeTagSearch(previous.tags), tag) } : { tags: [tag] }, replace: onBrowse, resetScroll: true })
     onNavigate?.()
   }
   return <nav aria-label={t('nav.primary')} className="flex flex-col gap-1 px-3">
@@ -168,7 +174,7 @@ function MainNavigation({ collapsed = false, categoriesOpen, onCategories, tagsO
     {!collapsed && categoriesOpen ? <div className="ml-4 flex flex-col gap-0.5 border-l pl-2">
       {kinds.map(id => {
         const active = onBrowse && search.kind === id
-        return <Button asChild key={id} variant={active ? 'secondary' : 'ghost'} size="sm" className="w-full justify-start"><Link to="/" search={previous => ({ ...(onBrowse ? previous : {}), kind: id })} aria-current={active ? 'page' : undefined} onClick={onNavigate}>{workKindLabel(t, id)}</Link></Button>
+        return <Button asChild key={id} variant={active ? 'secondary' : 'ghost'} size="sm" className="w-full justify-start"><Link to="/" search={previous => ({ ...(onBrowse ? previous : {}), kind: id })} aria-current={active ? 'true' : undefined} onClick={onNavigate}>{workKindLabel(t, id)}</Link></Button>
       })}
     </div> : null}
     <Button type="button" variant={selectedTags?.length ? 'secondary' : 'ghost'} size={buttonSize} className={placement} title={collapsed ? t('nav.tags') : undefined} aria-expanded={!collapsed && tagsOpen} onClick={onTags}><Tags aria-hidden="true" /><span className={labelClass}>{t('nav.tags')}</span>{!collapsed ? <>{selectedTags?.length ? <span className="ml-auto tabular-nums" aria-label={t('nav.selectedTagCount', { count: selectedTags.length })}>{selectedTags.length}</span> : null}<ChevronDown aria-hidden="true" className={cn(!selectedTags?.length && 'ml-auto', !tagsOpen && '-rotate-90')} /></> : null}</Button>
@@ -215,7 +221,13 @@ function AccountMenu() {
   }
   const role = user.role === 'admin' ? t('account.role.admin') : t('account.role.member')
   return <DropdownMenu>
-    <DropdownMenuTrigger asChild><Button type="button" size="sm" variant="ghost" aria-label={t('account.menuLabel', { name: user.displayName, role })} className="gap-2 px-1.5 sm:px-2"><Avatar size="sm"><AvatarFallback>{user.displayName.slice(0, 1)}</AvatarFallback></Avatar><span className="hidden sm:inline">{user.displayName}</span><span className="hidden text-xs text-muted-foreground md:inline">{role}</span><ChevronDown aria-hidden="true" className="hidden sm:block" /></Button></DropdownMenuTrigger>
+    <DropdownMenuTrigger asChild>
+      <Button type="button" size="icon-lg" variant="ghost" aria-label={t('account.menuLabel', { name: user.displayName, role })} title={t('account.menuLabel', { name: user.displayName, role })} className="group/button rounded-full p-0.5 data-[state=open]:bg-accent">
+        <Avatar size="sm" className="size-9 shadow-sm ring-2 ring-foreground/25 transition-[box-shadow,background-color] group-hover/button:ring-foreground/40 group-data-[state=open]/button:ring-foreground/45">
+          <AvatarFallback className="bg-secondary text-[13px] font-semibold text-secondary-foreground">{user.displayName.slice(0, 1)}</AvatarFallback>
+        </Avatar>
+      </Button>
+    </DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="min-w-48">
       <DropdownMenuLabel>{user.displayName} · {role}</DropdownMenuLabel>
       <DropdownMenuSeparator />

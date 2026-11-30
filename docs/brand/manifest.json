@@ -1,0 +1,49 @@
+{
+  "name": "雅集 · 聚八仙",
+  "version": "1.0.0",
+  "releasedOn": "2026-11-30",
+  "illustration": "一枝两叶原稿，仅加粗主枝；五点小花标独立保留",
+  "assets": {
+    "guides": [
+      "docs/brand/README.md",
+      "docs/brand/ui-foundation.md"
+    ],
+    "sources": [
+      "docs/brand/master.svg",
+      "web/public/brand/garden.svg",
+      "web/public/brand/tokens.css"
+    ],
+    "logos": [
+      "web/public/brand/yaji.svg",
+      "web/public/brand/yaji-zh.svg",
+      "web/public/brand/yaji-en.svg",
+      "web/public/brand/yaji-mono.svg",
+      "web/public/brand/yaji-reverse.svg",
+      "web/public/brand/mark.svg",
+      "web/public/brand/mark-on-jade.svg",
+      "web/public/brand/mark-compact.svg",
+      "web/public/brand/mark-small.svg",
+      "web/public/brand/favicon.svg",
+      "web/public/brand/favicon-compact.svg"
+    ],
+    "applications": [
+      "docs/brand/identity.svg",
+      "docs/brand/identity.png",
+      "docs/brand/examples/ai-gathering.html",
+      "docs/brand/examples/ai-gathering.svg",
+      "docs/brand/examples/ai-gathering.png",
+      "docs/brand/examples/open-studio.html",
+      "docs/brand/examples/open-studio.svg",
+      "docs/brand/examples/open-studio.png",
+      "docs/brand/examples/field-notes.svg",
+      "docs/brand/examples/poster.css"
+    ],
+    "licenses": [
+      "web/public/licenses/source-han-serif-OFL.txt"
+    ],
+    "tools": [
+      "scripts/brand-exports.py",
+      "scripts/brand-package.py"
+    ]
+  }
+}

@@ -4,6 +4,8 @@ React 19 + TypeScript + Vite、TanStack Router、shadcn/ui（Radix / neutral）�
 
 界面支持 **zh-CN / en-US 双语** 与 **light / dark 明暗主题**（中性黑白色板），不引入运行时依赖；两者都在首屏绘制前读取浏览器偏好，切换后立即生效并持久化。
 
+**设计接入：** 从[品牌定版](../docs/brand/README.md)取正式资产，从 [UI 设计基础](../docs/brand/ui-foundation.md)取使用规则。`public/brand/tokens.css` 是品牌色和字体栈，`src/index.css` 是产品语义色与现有主题；后续开发不从历史原型取色值或重画 Logo。
+
 ## 开发与验证
 
 ```sh
@@ -50,7 +52,7 @@ pnpm build
 - **401**：除登录/注册外，任何 401 都会通知 `AuthProvider` 清空内存中的用户与 CSRF，并提示重新登录；不会继续显示过期身份。
 - **错误**：统一解析 `{"error":{code,message,details,operationId}}`，保留错误代码、详情和操作编号；上传校验失败会展示服务端返回的具体位置。
 - **公开数据**：发现流只展示服务端返回的公开可读作品；私有作品、草稿与撤回版不会出现在发现流。所有权限以服务端 `capabilities` 与逐请求鉴权为准，前端只控制入口展示。
-- **预览**：作品 HTML 不进入 `srcDoc`，也不在主站执行。详情页与 `/preview/$workId` 都向后端申请 `preview-ticket`，把票据 URL 放进 `sandbox="allow-scripts"`、`referrerPolicy="no-referrer"` 的 iframe，并提供在新窗口打开独立预览站的入口。票据申请失败会区分 401、403、404、409/415、503 与网络错误。
+- **预览**：作品 HTML 不进入 `srcDoc`，也不在主站执行。详情页与 `/preview/$workId` 都向后端申请 `preview-ticket`，把票据 URL 放进 `sandbox="allow-scripts"`、`referrerPolicy="no-referrer"` 的 iframe。详情内联预览按作品类型给出不同画布；`/preview/$workId` 成功时直接全屏 iframe，不渲染雅集外壳，加载/失败才显示最小状态。票据申请失败会区分 401、403、404、409/415、503 与网络错误。
 - **固定版**：`?version=` 显式指定时只显示服务端返回的该版本；不存在、格式错误或已撤回都明确提示，绝不自动回退到推荐版。撤回推荐版不会自动改推荐指针。
 
 ## 页面

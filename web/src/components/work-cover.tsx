@@ -4,7 +4,7 @@ import { useI18n } from '@/lib/i18n-context'
 import { workKindLabel } from '@/lib/labels'
 import { cn } from '@/lib/utils'
 
-const kindIcons = { site: Globe, skill: Code2, doc: FileText, prompt: Quote, mcp: Plug, plugin: Puzzle } as const
+export const workKindIcons = { site: Globe, skill: Code2, doc: FileText, prompt: Quote, mcp: Plug, plugin: Puzzle } as const
 
 const packagedCovers = new Set(['notes', 'ridge', 'city', 'atlas', 'letters', 'mapkit', 'connector', 'tide', 'spectrum'])
 // The Go service may name a default design by artifact kind instead of a cover
@@ -18,6 +18,11 @@ function safeCover(cover?: string | null) {
   return packagedCovers.has(key) ? `/covers/${key}.svg` : null
 }
 
+/**
+ * The 16:10 cover frame used by every work card. Covers are decorative: the
+ * card link carries the work title, so the image has an empty alternative. A
+ * missing cover becomes a quiet typographic plate instead of a broken image.
+ */
 export function WorkCover({ kind, cover, sampleText, className, eager = false }: {
   kind: WorkKind
   cover?: string | null
@@ -26,10 +31,10 @@ export function WorkCover({ kind, cover, sampleText, className, eager = false }:
   eager?: boolean
 }) {
   const { t } = useI18n()
-  const Icon = kindIcons[kind] ?? BookOpen
+  const Icon = workKindIcons[kind] ?? BookOpen
   const source = safeCover(cover)
   if (source) return <div className={cn('aspect-[16/10] overflow-hidden bg-muted', className)}>
-    <img src={source} alt="" loading={eager ? 'eager' : 'lazy'} className="size-full object-cover" />
+    <img src={source} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" className="size-full object-cover" />
   </div>
   return <div aria-hidden="true" className={cn('flex aspect-[16/10] min-h-0 items-center justify-center overflow-hidden bg-muted px-[10%] py-5', className)}>
     {kind === 'prompt' && sampleText
