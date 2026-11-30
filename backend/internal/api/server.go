@@ -22,6 +22,7 @@ import (
 	"yaji/internal/db"
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
+	"yaji/internal/ldap"
 	"yaji/internal/storage"
 )
 
@@ -38,6 +39,7 @@ type Server struct {
 	Store *db.Store
 	Blob  storage.Store
 	Auth  *auth.Service
+	LDAP  *ldap.Service
 
 	mux     *http.ServeMux
 	handler http.Handler
@@ -50,6 +52,24 @@ func New(cfg *config.Config, store *db.Store, blob storage.Store) *Server {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	s := &Server{Cfg: cfg, Store: store, Blob: blob, Auth: auth.New(store, cfg), mux: http.NewServeMux(), logger: logger,
 		webRoot: resolveWebRoot(cfg.WebDist)}
+	if cfg.LDAPEnabled {
+		svc, err := ldap.New(ldap.Settings{
+			URL: cfg.LDAPURL, CAFile: cfg.LDAPCAFile,
+			BindDN: cfg.LDAPBindDN, BindPassword: cfg.LDAPBindPassword,
+			BaseDN: cfg.LDAPBaseDN, UserFilter: cfg.LDAPUserFilter,
+			UsernameAttr: cfg.LDAPUsernameAttr, DisplayNameAttr: cfg.LDAPDisplayAttr,
+			EmailAttr: cfg.LDAPEmailAttr, StableIDAttr: cfg.LDAPStableIDAttr,
+			GroupBaseDN: cfg.LDAPGroupBaseDN, GroupFilter: cfg.LDAPGroupFilter,
+			InstanceID: cfg.LDAPInstanceID, AllowInsecure: cfg.LDAPAllowInsecure,
+			Timeout: cfg.LDAPTimeout,
+		})
+		if err != nil {
+			logger.Error("LDAP 配置无效，目录登录不可用（本地登录不受影响）", "error", err)
+		} else {
+			s.LDAP = svc
+			logger.Info("LDAP 目录登录已配置", "directory", svc.InstanceID(), "trustedCA", svc.HasTrustedCA())
+		}
+	}
 	s.routes()
 	s.handler = s.middleware(s.mux)
 	return s
@@ -69,13 +89,14 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/auth/register", s.handleRegister)
 	m.HandleFunc("POST /api/auth/login", s.handleLogin)
 	m.HandleFunc("POST /api/auth/logout", s.handleLogout)
-	m.HandleFunc("POST /api/auth/ldap", s.handleLDAPNotImplemented)
+	m.HandleFunc("POST /api/auth/ldap", s.handleLDAPLogin)
+	m.HandleFunc("GET /api/auth/ldap", s.handleLDAPInfo)
 	m.HandleFunc("POST /api/auth/oidc", s.handleOIDCNotImplemented)
-	m.HandleFunc("GET /api/auth/ldap", s.handleLDAPNotImplemented)
 	m.HandleFunc("GET /api/auth/oidc", s.handleOIDCNotImplemented)
 	m.HandleFunc("GET /api/me", s.handleMe)
 	m.HandleFunc("POST /api/me/password", s.handleChangePassword)
 	m.HandleFunc("GET /api/me/identities", s.handleIdentities)
+	m.HandleFunc("POST /api/me/identities/ldap/bind", s.handleLDAPBind)
 
 	// 作品、版本、发现
 	m.HandleFunc("GET /api/works", s.handleListWorks)
@@ -397,6 +418,10 @@ func (s *Server) audit(r *http.Request, action, targetType, targetID, result, re
 }
 
 func (s *Server) auditCtx(ctx context.Context, opID string, actor *auth.Actor, action, targetType, targetID, result, reason string, meta map[string]any) {
+	if opID == "" {
+		// OAuth 授权页等无操作中间件的路径不写残缺审计；不伪造 operationId。
+		return
+	}
 	if meta == nil {
 		meta = map[string]any{}
 	}

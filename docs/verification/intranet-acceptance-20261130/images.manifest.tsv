@@ -1,0 +1,5 @@
+# image	digest	arch	role
+yaji-app:0.1.0-intranet-batch2	sha256:4111dfb22205962346d3cb53e8f0a72e7af772555814b8075bce1f747f018f39	linux/arm64	yaji-app
+yaji-frontend:0.1.0-intranet-batch2	sha256:9ab397698795cfc4c4a5cc297f5b2d6a2668d94dd332dd98ae9a1fc0155249ff	linux/arm64	yaji-frontend
+postgres:16-alpine	postgres@sha256:f4610795587492cd4fb887c2dc3de301b813278bb6f616992061141b5f15ac36	linux/arm64	runtime-db
+rustfs/rustfs:1.0.7	rustfs/rustfs@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c	linux/arm64	runtime-object-store

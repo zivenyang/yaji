@@ -565,7 +565,15 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 		fields := map[string]string{"semver": get("semver"), "notes": get("notes"), "uploadId": get("uploadId")}
 		for _, k := range []string{"previewEntry", "requirements", "dependencies", "taskSpec"} {
 			if raw, ok := a[k]; ok && len(raw) > 0 && string(raw) != "null" {
-				fields[k] = string(raw)
+				if k == "previewEntry" {
+					// JSON 字符串需要去掉外层引号；其它字段按 JSON 文本原样传给 HTTP 表单。
+					var entry string
+					if json.Unmarshal(raw, &entry) == nil {
+						fields[k] = entry
+					}
+				} else {
+					fields[k] = string(raw)
+				}
 			}
 		}
 		for k, v := range fields {

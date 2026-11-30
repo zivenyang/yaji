@@ -1,7 +1,11 @@
 package api
 
 import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
@@ -11,6 +15,7 @@ import (
 	"yaji/internal/db"
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
+	"yaji/internal/ldap"
 	"yaji/internal/model"
 )
 
@@ -45,7 +50,7 @@ func (s *Server) handleAuthSession(w http.ResponseWriter, r *http.Request) {
 		ID:                  s.Cfg.InstanceID,
 		Mode:                s.Cfg.Mode,
 		RegistrationEnabled: s.Cfg.RegistrationEnabled,
-		LDAPEnabled:         false,
+		LDAPEnabled:         s.LDAP != nil,
 		OIDCEnabled:         false,
 		PreviewEnabled:      s.Cfg.PreviewEnabled,
 	}
@@ -232,6 +237,11 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
+	if actor.User.PasswordHash == auth.PasswordNotSet {
+		s.audit(r, "account.password_change", "user", actor.User.ID, "denied", "local_password_not_set", nil)
+		httpx.WriteError(w, r, httpx.Err(http.StatusConflict, "local_password_not_set", "该账号通过目录登录，尚未设置本地密码；本地密码暂不支持在此修改"))
+		return
+	}
 	ok, verr := auth.VerifyPassword(actor.User.PasswordHash, req.CurrentPassword)
 	if verr != nil || !ok {
 		s.audit(r, "account.password_change", "user", actor.User.ID, "denied", "current_password_invalid", nil)
@@ -260,26 +270,363 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "operationId": httpx.OperationID(r.Context())})
 }
 
-func (s *Server) handleIdentities(w http.ResponseWriter, r *http.Request) {
-	actor, err := s.requireUser(r)
-	if err != nil {
+// ---------- LDAP 目录登录与显式绑定 ----------
+
+type ldapLoginRequest struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+type ldapBindRequest struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+// handleLDAPInfo 只返回是否启用，不泄露目录地址、BaseDN 或服务账号。
+func (s *Server) handleLDAPInfo(w http.ResponseWriter, r *http.Request) {
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"enabled": s.LDAP != nil, "provider": "ldap"})
+}
+
+func (s *Server) handleLDAPLogin(w http.ResponseWriter, r *http.Request) {
+	if s.LDAP == nil {
+		httpx.WriteError(w, r, httpx.Err(http.StatusServiceUnavailable, "ldap_not_configured",
+			"本实例未配置 LDAP；本地账号仍可登录"))
+		return
+	}
+	var req ldapLoginRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	subject := actor.User.Username
-	httpx.WriteJSON(w, http.StatusOK, model.IdentitiesView{Identities: []model.IdentityView{
-		{Provider: "local", Available: true, Subject: &subject, Status: "active", Description: "本地用户名密码"},
-		{Provider: "ldap", Available: false, Status: "not_configured", Description: "LDAP 登录未接入（首批不实现，显式 501）"},
-		{Provider: "oidc", Available: false, Status: "not_configured", Description: "OIDC 身份绑定未接入（首批不实现，显式 501）"},
-	}})
+	req.Username = strings.TrimSpace(req.Username)
+	if req.Username == "" || req.Password == "" {
+		s.audit(r, "auth.login", "user", "", "failed", "invalid_credentials", map[string]any{"provider": "ldap"})
+		httpx.WriteError(w, r, httpx.Err(http.StatusBadRequest, "invalid", "目录用户名和密码不能为空"))
+		return
+	}
+	u, apiErr := s.directoryLogin(r.Context(), r, req.Username, req.Password)
+	if apiErr != nil {
+		httpx.WriteError(w, r, apiErr)
+		return
+	}
+	token, csrf, _, err := s.Auth.CreateSession(r.Context(), u.ID)
+	if err != nil {
+		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "创建会话失败"))
+		return
+	}
+	s.Auth.SetCookies(w, token, csrf)
+	setOperationResult(r, map[string]any{"userId": u.ID, "provider": "ldap"})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"user": u.View(), "csrfToken": csrf, "operationId": httpx.OperationID(r.Context()),
+	})
 }
 
-func (s *Server) handleLDAPNotImplemented(w http.ResponseWriter, r *http.Request) {
-	httpx.WriteError(w, r, httpx.Err(http.StatusNotImplemented, "not_implemented", "LDAP 登录未接入：首版仅保留端点与配置状态，不提供演示身份切换"))
+// directoryLogin 验证目录凭据并解析/创建雅集账号。登录成功不代表已授权任何
+// 作品操作；账号禁用时拒绝且不创建会话。
+func (s *Server) directoryLogin(ctx context.Context, r *http.Request, username, password string) (*model.User, *httpx.APIError) {
+	if s.LDAP == nil {
+		return nil, httpx.Err(http.StatusServiceUnavailable, "ldap_not_configured", "本实例未配置 LDAP")
+	}
+	du, err := s.LDAP.Authenticate(ctx, username, password)
+	if err != nil {
+		code, msg, status := publicLDAPError(err)
+		result := "failed"
+		if ldap.KindOf(err) == ldap.KindNotAdmitted || ldap.KindOf(err) == ldap.KindIdentityUnsupported {
+			result = "denied"
+		}
+		s.audit(r, "auth.login", "user", "", result, code, map[string]any{"provider": "ldap"})
+		return nil, httpx.Err(status, code, msg)
+	}
+	u, err := s.resolveDirectoryUser(ctx, du)
+	if err != nil {
+		s.logger.Error("LDAP 账号解析失败", "error", err)
+		s.audit(r, "auth.login", "user", "", "failed", "ldap_account_error", map[string]any{"provider": "ldap"})
+		return nil, httpx.Err(http.StatusInternalServerError, "internal", "目录账号处理失败，请联系管理员")
+	}
+	if u.Status != "active" {
+		s.audit(r, "auth.login", "user", u.ID, "denied", "account_disabled", map[string]any{"provider": "ldap"})
+		return nil, httpx.Err(http.StatusForbidden, "account_disabled", "账号已被禁用，请联系管理员")
+	}
+	s.audit(r, "auth.login", "user", u.ID, "success", "", map[string]any{
+		"provider": "ldap", "directory": s.LDAP.InstanceID(), "subject": du.StableID,
+	})
+	return u, nil
+}
+
+// publicLDAPError 把底层目录错误映射成不泄露目录内部信息的 API 错误。
+func publicLDAPError(err error) (code, message string, status int) {
+	switch ldap.KindOf(err) {
+	case ldap.KindInvalidCredentials:
+		return "invalid_credentials", "目录账号或密码不正确", http.StatusUnauthorized
+	case ldap.KindNotAdmitted:
+		return "ldap_not_admitted", "目录账号未被本实例准入，请联系管理员", http.StatusForbidden
+	case ldap.KindIdentityUnsupported:
+		return "ldap_identity_unsupported", "目录条目缺少稳定身份标识，无法安全建立雅集账号；请联系管理员", http.StatusConflict
+	case ldap.KindTLS:
+		return "ldap_tls_failed", "目录证书校验失败；请联系管理员检查内网 CA 与主机名配置，本地账号登录不受影响", http.StatusServiceUnavailable
+	default:
+		return "ldap_unavailable", "目录服务暂时不可用；本地账号登录不受影响", http.StatusServiceUnavailable
+	}
+}
+
+// resolveDirectoryUser 只按“目录实例标识 + 稳定条目 ID”识别身份。
+// 用户名、邮箱、DN 都不参与合并；同名/同邮箱会创建独立账号。
+func (s *Server) resolveDirectoryUser(ctx context.Context, du *ldap.DirectoryUser) (*model.User, error) {
+	if s.LDAP == nil {
+		return nil, errors.New("LDAP 未配置")
+	}
+	directory := s.LDAP.InstanceID()
+	lookup := func() (*model.User, error) {
+		return db.One[model.User](ctx, s.Store, `
+			select u.* from identities i join users u on u.id = i.user_id
+			where i.provider = 'ldap' and i.directory = $1 and i.subject = $2`, directory, du.StableID)
+	}
+	if u, err := lookup(); err == nil {
+		_, _ = s.Store.Exec(ctx, `update identities
+			set last_login_at = now(),
+			    username_hint = case when username_hint = '' then $3 else username_hint end,
+			    email = case when email is null or email = '' then $4 else email end
+			where provider = 'ldap' and directory = $1 and subject = $2`,
+			directory, du.StableID, du.Username, nullIfEmpty(du.Email))
+		return u, nil
+	} else if !errors.Is(err, db.ErrNotFound) {
+		return nil, err
+	}
+
+	base := ldapUsernameBase(du, directory)
+	var lastErr error
+	for attempt := 0; attempt < 50; attempt++ {
+		username := base
+		if attempt > 0 {
+			username = suffixUsername(base, attempt+1)
+		}
+		now := time.Now().UTC()
+		u := model.User{
+			ID: ids.New("usr"), Username: username, DisplayName: ldapDisplayName(du, username),
+			PasswordHash: auth.PasswordNotSet, Role: "member", Status: "active",
+			CreatedAt: now, UpdatedAt: now,
+		}
+		err := s.Store.InTransaction(ctx, func(txCtx context.Context) error {
+			if _, err := s.Store.Exec(txCtx, `insert into users(id,username,display_name,password_hash,role,status,created_at,updated_at)
+				values($1,$2,$3,$4,$5,$6,$7,$8)`, u.ID, u.Username, u.DisplayName, u.PasswordHash, u.Role, u.Status, u.CreatedAt, u.UpdatedAt); err != nil {
+				return err
+			}
+			_, err := s.Store.Exec(txCtx, `insert into identities(id,user_id,provider,directory,subject,email,username_hint,last_login_at,created_at)
+				values($1,$2,'ldap',$3,$4,$5,$6,now(),now())`,
+				ids.New("idn"), u.ID, directory, du.StableID, nullIfEmpty(du.Email), du.Username)
+			return err
+		})
+		if err == nil {
+			s.auditCtx(ctx, httpx.OperationID(ctx), nil, "account.ldap_provision", "user", u.ID, "success", "", map[string]any{
+				"provider": "ldap", "directory": directory, "subject": du.StableID,
+			})
+			return &u, nil
+		}
+		lastErr = err
+		if !db.IsUniqueViolation(err) {
+			return nil, err
+		}
+		// 另一并发请求可能已创建同一目录身份；身份存在时以身份为准。
+		if u, e := lookup(); e == nil {
+			return u, nil
+		}
+	}
+	return nil, fmt.Errorf("无法为目录账号分配唯一用户名: %w", lastErr)
+}
+
+func nullIfEmpty(v string) any {
+	if strings.TrimSpace(v) == "" {
+		return nil
+	}
+	return strings.TrimSpace(v)
+}
+
+// ldapUsernameBase 从目录用户名派生合法本地用户名；非法/过短时使用稳定 ID 摘要。
+func ldapUsernameBase(du *ldap.DirectoryUser, directory string) string {
+	raw := strings.ToLower(strings.TrimSpace(du.Username))
+	var b strings.Builder
+	for _, r := range raw {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '.', r == '_', r == '-':
+			b.WriteRune(r)
+		}
+	}
+	candidate := strings.Trim(b.String(), ".-_")
+	if len([]rune(candidate)) < 3 || len(candidate) > 32 {
+		sum := sha256.Sum256([]byte(directory + "\x00" + du.StableID))
+		candidate = "ldap-" + hex.EncodeToString(sum[:4])
+	}
+	if len(candidate) > 32 {
+		candidate = candidate[:32]
+	}
+	return candidate
+}
+
+func suffixUsername(base string, n int) string {
+	suffix := fmt.Sprintf("-%d", n)
+	if len(base)+len(suffix) > 32 {
+		base = base[:32-len(suffix)]
+	}
+	return base + suffix
+}
+
+func ldapDisplayName(du *ldap.DirectoryUser, fallback string) string {
+	name := strings.TrimSpace(strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, du.DisplayName))
+	runes := []rune(name)
+	if len(runes) == 0 {
+		return fallback
+	}
+	if len(runes) > 40 {
+		return string(runes[:40])
+	}
+	return string(runes)
+}
+
+// handleLDAPBind 是“已有本地账号先以原身份登录、再显式绑定”的唯一入口。
+// 绑定不改变账号 ID、作品、收藏、权限；同一目录身份不能绑定两个账号。
+func (s *Server) handleLDAPBind(w http.ResponseWriter, r *http.Request) {
+	actor, apiErr := s.requireUser(r)
+	if apiErr != nil {
+		httpx.WriteError(w, r, apiErr)
+		return
+	}
+	if s.LDAP == nil {
+		httpx.WriteError(w, r, httpx.Err(http.StatusServiceUnavailable, "ldap_not_configured", "本实例未配置 LDAP"))
+		return
+	}
+	if actor.AuthType != auth.AuthCookie {
+		httpx.WriteError(w, r, httpx.Err(http.StatusForbidden, "cookie_required", "绑定目录身份必须在 Web 登录后发起"))
+		return
+	}
+	if actor.User.PasswordHash == auth.PasswordNotSet {
+		s.audit(r, "account.identity_bind", "user", actor.User.ID, "denied", "local_password_required", nil)
+		httpx.WriteError(w, r, httpx.Err(http.StatusConflict, "local_password_required", "该账号没有本地密码，不能作为绑定目标；请先用本地账号登录"))
+		return
+	}
+	var req ldapBindRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	req.Username = strings.TrimSpace(req.Username)
+	if req.Username == "" || req.Password == "" {
+		httpx.WriteError(w, r, httpx.Err(http.StatusBadRequest, "invalid", "目录用户名和密码不能为空"))
+		return
+	}
+	var count int
+	if err := s.Store.QueryRow(r.Context(), `select count(*) from identities where user_id=$1 and provider='ldap'`, actor.User.ID).Scan(&count); err != nil {
+		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取身份绑定失败"))
+		return
+	}
+	if count > 0 {
+		httpx.WriteError(w, r, httpx.Err(http.StatusConflict, "ldap_already_bound", "当前账号已绑定目录身份；首版不支持更换绑定"))
+		return
+	}
+	du, err := s.LDAP.Authenticate(r.Context(), req.Username, req.Password)
+	if err != nil {
+		code, msg, status := publicLDAPError(err)
+		s.audit(r, "account.identity_bind", "user", actor.User.ID, "denied", code, map[string]any{"provider": "ldap"})
+		httpx.WriteError(w, r, httpx.Err(status, code, msg))
+		return
+	}
+	_, err = s.Store.Exec(r.Context(), `insert into identities(id,user_id,provider,directory,subject,email,username_hint,last_login_at,created_at)
+		values($1,$2,'ldap',$3,$4,$5,$6,now(),now())`,
+		ids.New("idn"), actor.User.ID, s.LDAP.InstanceID(), du.StableID, nullIfEmpty(du.Email), du.Username)
+	if err != nil {
+		if db.IsUniqueViolation(err) {
+			s.audit(r, "account.identity_bind", "user", actor.User.ID, "denied", "identity_already_bound", map[string]any{"provider": "ldap"})
+			httpx.WriteError(w, r, httpx.Err(http.StatusConflict, "identity_already_bound", "该目录身份已绑定到另一个雅集账号；未做任何合并"))
+			return
+		}
+		s.logger.Error("绑定目录身份失败", "error", err)
+		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "绑定目录身份失败"))
+		return
+	}
+	s.audit(r, "account.identity_bind", "user", actor.User.ID, "success", "", map[string]any{
+		"provider": "ldap", "directory": s.LDAP.InstanceID(), "subject": du.StableID,
+	})
+	setOperationResult(r, map[string]any{"userId": actor.User.ID, "provider": "ldap"})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "identities": s.buildIdentities(r.Context(), actor),
+		"operationId": httpx.OperationID(r.Context()),
+	})
+}
+
+type identityRow struct {
+	Provider     string     `db:"provider"`
+	Directory    string     `db:"directory"`
+	Subject      string     `db:"subject"`
+	UsernameHint string     `db:"username_hint"`
+	Email        *string    `db:"email"`
+	CreatedAt    time.Time  `db:"created_at"`
+	LastLoginAt  *time.Time `db:"last_login_at"`
+}
+
+func (s *Server) handleIdentities(w http.ResponseWriter, r *http.Request) {
+	actor, apiErr := s.requireUser(r)
+	if apiErr != nil {
+		httpx.WriteError(w, r, apiErr)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, model.IdentitiesView{Identities: s.buildIdentities(r.Context(), actor)})
+}
+
+func (s *Server) buildIdentities(ctx context.Context, actor *auth.Actor) []model.IdentityView {
+	subject := actor.User.Username
+	out := []model.IdentityView{{
+		Provider: "local", Available: true, Subject: &subject, Status: "active",
+		Description: "本地用户名密码",
+	}}
+	rows, err := db.All[identityRow](ctx, s.Store, `select provider, directory, subject, username_hint, email, created_at, last_login_at
+		from identities where user_id=$1 and provider='ldap' order by created_at`, actor.User.ID)
+	if err != nil {
+		s.logger.Error("读取身份绑定失败", "error", err)
+	}
+	for i := range rows {
+		row := rows[i]
+		desc := "目录账号"
+		if row.UsernameHint != "" {
+			desc += " " + row.UsernameHint
+		}
+		if row.Directory != "" {
+			desc += " · " + row.Directory
+		}
+		out = append(out, model.IdentityView{
+			Provider: "ldap", Available: true, Status: "active",
+			Description: desc, Directory: row.Directory, Username: row.UsernameHint,
+			BoundAt: &row.CreatedAt, LastLoginAt: row.LastLoginAt,
+		})
+	}
+	if len(rows) == 0 {
+		if s.LDAP != nil {
+			out = append(out, model.IdentityView{
+				Provider: "ldap", Available: true, Status: "not_bound",
+				Description: "可绑定目录账号；绑定后沿用当前账号与作品",
+			})
+		} else {
+			out = append(out, model.IdentityView{
+				Provider: "ldap", Available: false, Status: "not_configured",
+				Description: "LDAP 未配置",
+			})
+		}
+	}
+	out = append(out, model.IdentityView{
+		Provider: "oidc", Available: false, Status: "not_configured",
+		Description: "OIDC 身份绑定放到后续批次",
+	})
+	return out
 }
 
 func (s *Server) handleOIDCNotImplemented(w http.ResponseWriter, r *http.Request) {
-	httpx.WriteError(w, r, httpx.Err(http.StatusNotImplemented, "not_implemented", "OIDC 登录/身份绑定未接入：首版仅保留端点与配置状态，不提供演示身份切换"))
+	httpx.WriteError(w, r, httpx.Err(http.StatusNotImplemented, "not_implemented", "OIDC 登录/身份绑定未接入；放到后续批次"))
 }
 
-var _ = errors.Is
+// DirectoryLogin 供 OAuth 授权页复用同一套目录登录规则（含首登开户与禁用检查）。
+func (s *Server) DirectoryLogin(r *http.Request, username, password string) (*model.User, *httpx.APIError) {
+	return s.directoryLogin(r.Context(), r, username, password)
+}

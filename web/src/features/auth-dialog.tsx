@@ -39,9 +39,10 @@ export function AuthDialog() {
 }
 
 function LoginForm({ onDone }: { onDone: () => void }) {
-  const { login } = useAuth()
+  const { login, ldapLogin, instance } = useAuth()
   const { t, language } = useI18n()
   const [pending, setPending] = useState(false)
+  const [ldapMode, setLdapMode] = useState(false)
   const [error, setError] = useState<string | null>(null)
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -53,7 +54,8 @@ function LoginForm({ onDone }: { onDone: () => void }) {
     setPending(true)
     setError(null)
     try {
-      await login(username, password)
+      if (ldapMode) await ldapLogin(username, password)
+      else await login(username, password)
       onDone()
     } catch (cause) {
       setError(localizeApiErrorMessage(toApiError(cause), language))
@@ -63,11 +65,15 @@ function LoginForm({ onDone }: { onDone: () => void }) {
   }
   return <form onSubmit={submit} className="grid gap-4" noValidate>
     <FieldGroup>
-      <Field><FieldLabel htmlFor="login-username">{t('auth.username')}</FieldLabel><Input id="login-username" name="username" autoComplete="username" maxLength={32} required /></Field>
+      <Field><FieldLabel htmlFor="login-username">{t('auth.username')}</FieldLabel><Input id="login-username" name="username" autoComplete="username" maxLength={64} required /></Field>
       <Field><FieldLabel htmlFor="login-password">{t('auth.password')}</FieldLabel><Input id="login-password" name="password" type="password" autoComplete="current-password" maxLength={200} required /></Field>
+      {instance.ldapEnabled ? <Field>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4" checked={ldapMode} onChange={event => setLdapMode(event.currentTarget.checked)} />{t('auth.ldapToggle')}</label>
+        <FieldDescription>{t('auth.ldapHint')}</FieldDescription>
+      </Field> : null}
     </FieldGroup>
     <FormError message={error} />
-    <Button type="submit" disabled={pending}>{pending ? t('auth.loginPending') : t('auth.login')}</Button>
+    <Button type="submit" disabled={pending}>{pending ? t('auth.loginPending') : (ldapMode ? t('auth.ldapLogin') : t('auth.login'))}</Button>
   </form>
 }
 

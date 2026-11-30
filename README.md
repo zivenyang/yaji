@@ -2,7 +2,7 @@
 
 雅集是面向 Agent 与人的作品库：官方远程 MCP 是 Agent 的主入口，Web 负责发现、预览、交互和查看结果。同一套 Go 业务动作同时服务 Web、MCP 和经授权的 HTTP 传输，权限、版本、审批和审计只在服务端实现。
 
-当前仓库处于**第一批真实链路**阶段：本地账号、不可变版本、RustFS 制品、反馈修复闭环、Fork、撤回、独立预览、OAuth/MCP 已接通；两款客户端已用本机自定义模型参数完成双向业务闭环，私有传输/断线/首次公开审批的模型实测、LDAP/OIDC、公网 Git、生产审批与恢复仍未完成。完整边界见 [落地检查表](docs/implementation-readiness.md)、[实施契约](docs/api-contract.md) 和 [第一批验收记录](docs/first-slice-verification.md)。
+当前仓库处于**内网首版交付**阶段：本地账号、不可变版本、RustFS 制品、反馈修复闭环、Fork、撤回、独立预览、OAuth/MCP、LDAP 登录与显式绑定已接通；两款客户端已用本机自定义模型参数完成双向业务闭环。本批另完成 HTTPS Gitea + 内网 CA、离线发行包断网冷启动、官方 MCP 边界（确定性客户端）与 PostgreSQL+RustFS 备份恢复，证据见[内网首版验收记录](docs/intranet-release-acceptance.md)。真实组织 LDAP/AD、OIDC、可信外部审批、真实模型现场与 `linux/amd64` 仍未完成。完整边界见 [落地检查表](docs/implementation-readiness.md)、[实施契约](docs/api-contract.md) 和 [第一批验收记录](docs/first-slice-verification.md)。
 
 ## 快速开始
 

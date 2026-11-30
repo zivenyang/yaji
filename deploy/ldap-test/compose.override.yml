@@ -1,0 +1,45 @@
+# Mock LDAP 本地验收栈的端口与目录配置覆盖。
+#
+# 用法（在仓库根目录）：
+#   bash scripts/ldap-test-up.sh
+#   bash scripts/ldap-test-down.sh
+#
+# 使用独立 compose 项目名 yaji-ldaptest 与不同宿主端口，绝不触碰现有开发栈
+# 的数据卷、账号或桶。app/frontend 镜像来自本仓库构建。
+services:
+  mock-ldap:
+    ports:
+      - "127.0.0.1:11637:1636"
+  postgres:
+    ports: !override
+      - "127.0.0.1:55433:5432"
+  rustfs:
+    ports: !override
+      - "127.0.0.1:59010:9000"
+      - "127.0.0.1:59011:9001"
+  app:
+    ports: !override
+      - "127.0.0.1:18188:8088"
+      - "127.0.0.1:18181:8089"
+    environment:
+      YAJI_PUBLIC_ORIGIN: http://localhost:18180
+      YAJI_PREVIEW_BASE_URL: http://127.0.0.1:18181
+      YAJI_INSTANCE_ID: yaji-ldaptest
+      YAJI_MODE: intranet
+      # 合成目录配置；密码仅本地验收使用，生产由部署方注入真实值。
+      YAJI_LDAP_ENABLED: "true"
+      YAJI_LDAP_URL: ldaps://ldap.intranet.test:1636
+      YAJI_LDAP_CA_FILE: /etc/yaji/ldap-ca.pem
+      YAJI_LDAP_BIND_DN: cn=svc,dc=intranet,dc=test
+      YAJI_LDAP_BIND_PASSWORD: mock-ldap-svc-pass-123
+      YAJI_LDAP_BASE_DN: dc=intranet,dc=test
+      YAJI_LDAP_USER_FILTER: (uid={username})
+      YAJI_LDAP_STABLE_ID_ATTR: entryUUID
+      YAJI_LDAP_GROUP_BASE_DN: ou=groups,dc=intranet,dc=test
+      YAJI_LDAP_GROUP_FILTER: (&(objectClass=groupOfNames)(member={dn}))
+      YAJI_LDAP_INSTANCE_ID: yaji-ldaptest-directory
+    volumes:
+      - ./deploy/test-ca/ca.crt:/etc/yaji/ldap-ca.pem:ro
+  frontend:
+    ports: !override
+      - "127.0.0.1:18180:80"

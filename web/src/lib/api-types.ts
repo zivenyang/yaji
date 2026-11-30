@@ -28,6 +28,19 @@ export type SessionResponse = {
   instance: InstanceInfo
 }
 
+// 身份绑定摘要（GET /api/me/identities）。服务端只返回绑定事实，不返回目录凭据。
+export type Identity = {
+  provider: 'local' | 'ldap' | 'oidc' | string
+  available: boolean
+  subject: string | null
+  status: string
+  description: string
+  directory: string | null
+  username: string | null
+  boundAt: string | null
+  lastLoginAt: string | null
+}
+
 export type WorkKind = 'skill' | 'site' | 'doc' | 'prompt' | 'mcp' | 'plugin'
 export type WorkVisibility = 'public' | 'private'
 export type WorkEnvironment = 'offline' | 'intranet' | 'client'

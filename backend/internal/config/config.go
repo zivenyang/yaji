@@ -39,14 +39,33 @@ type Config struct {
 	InstanceID          string
 	Mode                string
 	RegistrationEnabled bool
-	GitAllowedHosts     []string
-	GitAllowFile        bool
-	GitAllowInsecure    bool
-	GitCAFile           string
-	PreviewEnabled      bool
-	WebDist             string
-	DevSeed             bool
-	DevPassword         string
+
+	// LDAP 仅在 YAJI_LDAP_ENABLED=true 时启用；未配置或暂时不可用不影响本地登录。
+	LDAPEnabled       bool
+	LDAPURL           string
+	LDAPCAFile        string
+	LDAPBindDN        string
+	LDAPBindPassword  string
+	LDAPBaseDN        string
+	LDAPUserFilter    string
+	LDAPUsernameAttr  string
+	LDAPDisplayAttr   string
+	LDAPEmailAttr     string
+	LDAPStableIDAttr  string
+	LDAPGroupBaseDN   string
+	LDAPGroupFilter   string
+	LDAPInstanceID    string
+	LDAPAllowInsecure bool
+	LDAPTimeout       time.Duration
+
+	GitAllowedHosts  []string
+	GitAllowFile     bool
+	GitAllowInsecure bool
+	GitCAFile        string
+	PreviewEnabled   bool
+	WebDist          string
+	DevSeed          bool
+	DevPassword      string
 
 	SessionTTL  time.Duration
 	TicketTTL   time.Duration
@@ -74,6 +93,18 @@ func envBool(get func(string) string, key string, def bool) bool {
 	return b
 }
 
+func envInt(get func(string) string, key string, def int) int {
+	v := strings.TrimSpace(get(key))
+	if v == "" {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return def
+	}
+	return n
+}
+
 // Load 读取 .env（若存在）再读取进程环境变量。已存在的环境变量优先。
 func Load() (*Config, error) {
 	loadDotEnv()
@@ -97,6 +128,22 @@ func fromGetter(get func(string) string) (*Config, error) {
 		InstanceID:          env(get, "YAJI_INSTANCE_ID", "yaji-local"),
 		Mode:                env(get, "YAJI_MODE", "intranet"),
 		RegistrationEnabled: envBool(get, "YAJI_REGISTRATION_ENABLED", true),
+		LDAPEnabled:         envBool(get, "YAJI_LDAP_ENABLED", false),
+		LDAPURL:             strings.TrimSpace(get("YAJI_LDAP_URL")),
+		LDAPCAFile:          strings.TrimSpace(get("YAJI_LDAP_CA_FILE")),
+		LDAPBindDN:          strings.TrimSpace(get("YAJI_LDAP_BIND_DN")),
+		LDAPBindPassword:    strings.TrimSpace(get("YAJI_LDAP_BIND_PASSWORD")),
+		LDAPBaseDN:          strings.TrimSpace(get("YAJI_LDAP_BASE_DN")),
+		LDAPUserFilter:      env(get, "YAJI_LDAP_USER_FILTER", "(uid={username})"),
+		LDAPUsernameAttr:    env(get, "YAJI_LDAP_USERNAME_ATTR", "uid"),
+		LDAPDisplayAttr:     env(get, "YAJI_LDAP_DISPLAY_NAME_ATTR", "cn"),
+		LDAPEmailAttr:       env(get, "YAJI_LDAP_EMAIL_ATTR", "mail"),
+		LDAPStableIDAttr:    env(get, "YAJI_LDAP_STABLE_ID_ATTR", "entryUUID"),
+		LDAPGroupBaseDN:     strings.TrimSpace(get("YAJI_LDAP_GROUP_BASE_DN")),
+		LDAPGroupFilter:     strings.TrimSpace(get("YAJI_LDAP_GROUP_FILTER")),
+		LDAPInstanceID:      strings.TrimSpace(get("YAJI_LDAP_INSTANCE_ID")),
+		LDAPAllowInsecure:   envBool(get, "YAJI_LDAP_ALLOW_INSECURE", false),
+		LDAPTimeout:         time.Duration(envInt(get, "YAJI_LDAP_TIMEOUT_SECONDS", 10)) * time.Second,
 		GitAllowFile:        envBool(get, "YAJI_GIT_ALLOW_FILE", false),
 		GitAllowInsecure:    envBool(get, "YAJI_GIT_ALLOW_INSECURE", false),
 		GitCAFile:           strings.TrimSpace(get("YAJI_GIT_CA_FILE")),
@@ -126,6 +173,24 @@ func fromGetter(get func(string) string) (*Config, error) {
 
 	if cfg.Mode != "intranet" && cfg.Mode != "public" {
 		return nil, fmt.Errorf("YAJI_MODE 只能是 intranet 或 public，当前为 %q", cfg.Mode)
+	}
+	if cfg.LDAPEnabled {
+		u, err := url.Parse(cfg.LDAPURL)
+		if err != nil || u.Host == "" {
+			return nil, fmt.Errorf("YAJI_LDAP_ENABLED=true 时 YAJI_LDAP_URL 必须是有效地址")
+		}
+		if u.Scheme != "ldaps" && !(cfg.LDAPAllowInsecure && u.Scheme == "ldap") {
+			return nil, fmt.Errorf("YAJI_LDAP_URL 必须是 ldaps://；仅测试可设置 YAJI_LDAP_ALLOW_INSECURE=true 使用 ldap://")
+		}
+		if cfg.LDAPBaseDN == "" {
+			return nil, fmt.Errorf("YAJI_LDAP_ENABLED=true 时 YAJI_LDAP_BASE_DN 不能为空")
+		}
+		if (cfg.LDAPGroupBaseDN == "") != (cfg.LDAPGroupFilter == "") {
+			return nil, fmt.Errorf("YAJI_LDAP_GROUP_BASE_DN 与 YAJI_LDAP_GROUP_FILTER 必须同时配置或同时留空")
+		}
+		if cfg.LDAPTimeout <= 0 {
+			cfg.LDAPTimeout = 10 * time.Second
+		}
 	}
 	if cfg.DatabaseURL == "" {
 		return nil, fmt.Errorf("缺少 YAJI_DATABASE_URL；可参考仓库根目录 .env.example")

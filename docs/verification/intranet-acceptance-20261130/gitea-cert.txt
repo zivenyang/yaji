@@ -1,0 +1,2 @@
+subject=CN=gitea.intranet.test, O=Yaji Intranet Acceptance Test
+sha256 Fingerprint=B1:CE:21:DE:9D:0A:41:50:F6:18:55:05:8B:A1:3D:82:7F:98:2B:F6:A8:93:F4:CF:B5:01:17:30:70:8A:8E:73

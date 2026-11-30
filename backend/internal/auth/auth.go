@@ -97,6 +97,10 @@ const (
 	argonKeyLen  = 32
 )
 
+// PasswordNotSet 是目录首登账号的占位哈希：不是合法 Argon2id 串，
+// 因此本地密码登录永远失败；不会被当作可校验密码。
+const PasswordNotSet = "!ldap-only"
+
 // HashPassword 生成 Argon2id 编码串。
 func HashPassword(password string) (string, error) {
 	if len(password) < 10 || len(password) > 200 {
@@ -365,7 +369,7 @@ func isUnsafeMethod(m string) bool {
 
 func csrfExempt(path string) bool {
 	switch {
-	case path == "/api/auth/register", path == "/api/auth/login", path == "/api/auth/logout":
+	case path == "/api/auth/register", path == "/api/auth/login", path == "/api/auth/ldap", path == "/api/auth/logout":
 		// logout 仍需有效会话；无 CSRF 的风险是登出 CSRF，可接受但保留会话校验。
 		return path != "/api/auth/logout"
 	case strings.HasPrefix(path, "/oauth/"):

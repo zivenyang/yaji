@@ -3,7 +3,7 @@ COMPOSE := docker compose
 BACKEND := backend
 WEB := web
 
-.PHONY: help up down logs gitea migrate seed build-web dev-web dev run smoke test test-integration build verify docker-build docker-up docker-down docker-logs docker-seed docker-smoke
+.PHONY: help up down logs gitea migrate seed build-web dev-web dev run smoke test test-integration build verify docker-build docker-up docker-down docker-logs docker-seed docker-smoke ldap-test-up ldap-test-down ldap-acceptance release-build backup restore intranet-acceptance
 
 help:
 	@echo "make up              启动 PostgreSQL + RustFS"
@@ -21,6 +21,13 @@ help:
 	@echo "make docker-seed     在容器内幂等写入开发样例"
 	@echo "make docker-logs     跟踪容器栈日志"
 	@echo "make docker-smoke    对容器栈跑 HTTP/MCP/预览验收（失败非零）"
+	@echo "make ldap-test-up    启动独立 Mock LDAP 验收栈（yaji-ldaptest，端口 18180）"
+	@echo "make ldap-acceptance 对 Mock LDAP 栈跑登录/绑定/OAuth 验收（PASS/FAIL）"
+	@echo "make ldap-test-down  清理 Mock LDAP 验收栈（仅该项目容器与卷）"
+	@echo "make release-build   生成离线发行包（dist/，固定镜像+compose+校验和）"
+	@echo "make intranet-acceptance 用发行包在隔离网络冷启动并跑内网全链路验收"
+	@echo "make backup ENV=... OUT=... 短暂停写备份 PostgreSQL+RustFS"
+	@echo "make restore ENV=... BACKUP=... PROJECT=... 恢复到空实例"
 
 up:
 	$(COMPOSE) up -d
@@ -103,6 +110,31 @@ test:
 build:
 	cd $(BACKEND) && go build ./...
 	cd $(WEB) && pnpm build
+
+ldap-test-up:
+	bash scripts/ldap-test-up.sh
+
+ldap-test-down:
+	bash scripts/ldap-test-down.sh
+
+ldap-acceptance:
+	python3 scripts/ldap-acceptance.py
+
+release-build:
+	bash scripts/release-build.sh
+
+intranet-acceptance:
+	bash scripts/intranet-acceptance.sh
+
+# 用法：make backup ENV=yaji.env OUT=/srv/yaji-backup/2026-11-30 [OVERLAY=...]
+backup:
+	@test -n "$(ENV)" -a -n "$(OUT)" || (echo "需要 ENV=<yaji.env> OUT=<备份目录>" >&2; exit 1)
+	bash scripts/backup.sh --env "$(ENV)" --out "$(OUT)" $(if $(OVERLAY),--overlay "$(OVERLAY)")
+
+# 用法：make restore ENV=yaji-restore.env BACKUP=/srv/yaji-backup/... PROJECT=yaji-restore [OVERLAY=...]
+restore:
+	@test -n "$(ENV)" -a -n "$(BACKUP)" -a -n "$(PROJECT)" || (echo "需要 ENV=<env> BACKUP=<目录> PROJECT=<新项目名>" >&2; exit 1)
+	bash scripts/restore.sh --env "$(ENV)" --backup "$(BACKUP)" --project "$(PROJECT)" $(if $(OVERLAY),--overlay "$(OVERLAY)")
 
 verify:
 	@cd $(BACKEND) && out=$$(gofmt -l . | grep -v '^vendor/' || true); test -z "$$out" || (echo "gofmt 未通过：\n$$out"; exit 1)

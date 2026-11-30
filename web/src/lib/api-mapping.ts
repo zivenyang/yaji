@@ -3,7 +3,7 @@
 // tolerant of the envelope details the contract leaves open.
 import type {
   AdminOverview, ApiErrorPayload, Approval, ApprovalOutcome, ApprovalStatus, AuditRecord, BookmarkView,
-  DownloadTicket, Feedback, FeedbackStatus, InstanceInfo, JobRecord, LikeResult, MemberSummary,
+  DownloadTicket, Feedback, FeedbackStatus, Identity, InstanceInfo, JobRecord, LikeResult, MemberSummary,
   Page, PreviewTicket, SessionResponse, User, UserRole, UserStatus, VersionStatus, VersionSummary,
   VersionView, WorkCard, WorkEnvironment, WorkKind, WorkView,
 } from './api-types.ts'
@@ -282,6 +282,22 @@ export function mapSession(payload: unknown): SessionResponse {
     csrfToken: asNullableString(record.csrfToken),
     instance: mapInstance(record.instance),
   }
+}
+
+export function mapIdentities(payload: unknown): Identity[] {
+  const record = asRecord(payload)
+  const raw = Array.isArray(record.identities) ? record.identities : Array.isArray(payload) ? payload : []
+  return raw.filter(isRecord).map(item => ({
+    provider: asString(item.provider),
+    available: asBoolean(item.available),
+    subject: asNullableString(item.subject),
+    status: asString(item.status),
+    description: asString(item.description),
+    directory: asNullableString(item.directory),
+    username: asNullableString(item.username),
+    boundAt: asNullableString(item.boundAt),
+    lastLoginAt: asNullableString(item.lastLoginAt),
+  }))
 }
 
 export function mapAuthResult(payload: unknown): { user: User; csrfToken: string | null } {

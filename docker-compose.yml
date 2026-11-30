@@ -36,6 +36,24 @@ x-yaji-backend-env: &yaji-backend-env
   YAJI_GIT_ALLOW_FILE: "false"
   # 可选内网 Git CA；文件由 app 的只读挂载提供，见 volumes。
   YAJI_GIT_CA_FILE: ${YAJI_GIT_CA_FILE:-}
+  # LDAP 目录登录（默认关闭；未配置或不可用不影响本地登录）。
+  # 本地验收可用 --profile ldap-test 启动 Mock LDAP，生产由部署方提供真实目录。
+  YAJI_LDAP_ENABLED: ${YAJI_LDAP_ENABLED:-false}
+  YAJI_LDAP_URL: ${YAJI_LDAP_URL:-}
+  YAJI_LDAP_CA_FILE: ${YAJI_LDAP_CA_FILE:-}
+  YAJI_LDAP_BIND_DN: ${YAJI_LDAP_BIND_DN:-}
+  YAJI_LDAP_BIND_PASSWORD: ${YAJI_LDAP_BIND_PASSWORD:-}
+  YAJI_LDAP_BASE_DN: ${YAJI_LDAP_BASE_DN:-}
+  YAJI_LDAP_USER_FILTER: ${YAJI_LDAP_USER_FILTER:-(uid={username})}
+  YAJI_LDAP_USERNAME_ATTR: ${YAJI_LDAP_USERNAME_ATTR:-uid}
+  YAJI_LDAP_DISPLAY_NAME_ATTR: ${YAJI_LDAP_DISPLAY_NAME_ATTR:-cn}
+  YAJI_LDAP_EMAIL_ATTR: ${YAJI_LDAP_EMAIL_ATTR:-mail}
+  YAJI_LDAP_STABLE_ID_ATTR: ${YAJI_LDAP_STABLE_ID_ATTR:-entryUUID}
+  YAJI_LDAP_GROUP_BASE_DN: ${YAJI_LDAP_GROUP_BASE_DN:-}
+  YAJI_LDAP_GROUP_FILTER: ${YAJI_LDAP_GROUP_FILTER:-}
+  YAJI_LDAP_INSTANCE_ID: ${YAJI_LDAP_INSTANCE_ID:-}
+  YAJI_LDAP_ALLOW_INSECURE: ${YAJI_LDAP_ALLOW_INSECURE:-false}
+  YAJI_LDAP_TIMEOUT_SECONDS: ${YAJI_LDAP_TIMEOUT_SECONDS:-10}
 
 services:
   postgres:
@@ -68,6 +86,34 @@ services:
       - "127.0.0.1:59001:9001"
     volumes:
       - yaji-rustfs:/data
+
+  # Mock LDAP：仅本地/内网验收，合成账号 + 测试 CA + 只监听 LDAPS。
+  # 不是组织目录，不进入正式发行包；默认不启动，--profile ldap-test 时启用。
+  mock-ldap:
+    image: yaji-mock-ldap:local
+    profiles: ["ldap-test"]
+    build:
+      context: ./deploy/ldap-test
+      dockerfile: Dockerfile
+    environment:
+      LDAP_BASE_DN: dc=intranet,dc=test
+      LDAP_ADMIN_PASSWORD: ${YAJI_MOCK_LDAP_ADMIN_PASSWORD:-mock-ldap-admin-pass-123}
+      LDAP_SVC_PASSWORD: ${YAJI_MOCK_LDAP_SVC_PASSWORD:-mock-ldap-svc-pass-123}
+      LDAP_USER_PASSWORD: ${YAJI_MOCK_LDAP_USER_PASSWORD:-mock-ldap-user-pass-123}
+    networks:
+      default:
+        aliases:
+          - ldap.intranet.test
+    volumes:
+      - ./deploy/test-ca:/certs:ro
+      - yaji-mock-ldap:/var/lib/openldap/openldap-data
+    healthcheck:
+      test: ["CMD-SHELL", "openssl s_client -connect 127.0.0.1:1636 -CAfile /etc/openldap/certs/ca.crt -verify_return_error -brief < /dev/null >/dev/null 2>&1 || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+    restart: unless-stopped
 
   # 本地 Git 导入验收源；不是生产实例。默认不启动，make gitea 时启用。
   gitea:
@@ -111,6 +157,11 @@ services:
       - type: bind
         source: ${YAJI_GIT_CA_HOST_FILE:-./deploy/empty-ca.pem}
         target: /etc/yaji/git-ca.pem
+        read_only: true
+      # 可选 LDAP CA；未设置时挂载空占位文件，不参与信任链。
+      - type: bind
+        source: ${YAJI_LDAP_CA_HOST_FILE:-./deploy/empty-ca.pem}
+        target: /etc/yaji/ldap-ca.pem
         read_only: true
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8088/healthz || exit 1"]
@@ -166,3 +217,4 @@ volumes:
   yaji-postgres:
   yaji-rustfs:
   yaji-gitea:
+  yaji-mock-ldap:

@@ -1,0 +1,10 @@
+{
+  "base": "http://yaji.intranet.test",
+  "workId": "wk_tv7uvc5h23j7v07igh0g",
+  "versionId": "ver_edgq8miq7djqkkk1jl20",
+  "digest": "sha256:75493922b31c58f73a8d213ad47e2d88d2504df009463cb72e0d0a20061a4d56",
+  "packageSha256": "sha256:415efb22deec079633e587b2eb325bb6233bd090eec09d2c81b62b6091f56e7f",
+  "previewUrl": "http://preview.intranet.test:8089/pv/-4mtyr9lEpC3Ps1SLs-fOR1msAKT9nlYToldxTE7GQU/index.html",
+  "anonymousPrivateRead": "404",
+  "giteaReachable": false
+}

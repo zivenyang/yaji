@@ -67,6 +67,10 @@ func run(logger *slog.Logger) error {
 
 	apiSrv := api.New(cfg, store, blob)
 	oauthSrv := oauth.New(cfg, store)
+	if apiSrv.LDAP != nil {
+		// 授权页提供目录账号登录；与主站登录共用同一套开户/禁用规则。
+		oauthSrv.SetDirectoryLogin(apiSrv.DirectoryLogin)
+	}
 	mcpHandler := &mcp.Handler{
 		Backend: apiSrv,
 		Origin:  cfg.PublicOrigin,

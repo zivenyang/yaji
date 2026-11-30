@@ -26,7 +26,9 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=linux \
       go build -mod=vendor -trimpath -buildvcs=false -ldflags="-s -w" -o /out/yajid ./cmd/yajid \
  && CGO_ENABLED=0 GOOS=linux \
-      go build -mod=vendor -trimpath -buildvcs=false -ldflags="-s -w" -o /out/yaji-seed ./cmd/yaji-seed
+      go build -mod=vendor -trimpath -buildvcs=false -ldflags="-s -w" -o /out/yaji-seed ./cmd/yaji-seed \
+ && CGO_ENABLED=0 GOOS=linux \
+      go build -mod=vendor -trimpath -buildvcs=false -ldflags="-s -w" -o /out/yaji-admin ./cmd/yaji-admin
 
 # ---------- 运行阶段 ----------
 FROM ${RUNTIME_IMAGE} AS runtime
@@ -52,7 +54,7 @@ RUN set -eux; \
     fi
 
 WORKDIR /app
-COPY --from=build /out/yajid /out/yaji-seed /app/
+COPY --from=build /out/yajid /out/yaji-seed /out/yaji-admin /app/
 
 # 非 root 运行；种子与 Git 导入的临时文件写到 /tmp，无需额外可写目录。
 RUN set -eux; \

@@ -28,6 +28,7 @@ type AuthContextValue = {
   openLogin: () => void
   closeLogin: () => void
   login: (username: string, password: string) => Promise<void>
+  ldapLogin: (username: string, password: string) => Promise<void>
   register: (input: RegisterInput) => Promise<void>
   logout: () => Promise<void>
   refreshSession: () => Promise<void>
@@ -88,6 +89,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setLoginOpen(false)
   }, [])
 
+  const ldapLogin = useCallback(async (username: string, password: string) => {
+    const result = await api.ldapLogin(username, password)
+    api.setCsrfToken(result.csrfToken)
+    setUser(result.user)
+    setCsrfToken(result.csrfToken)
+    setSessionExpired(false)
+    setSessionError(null)
+    setLoginOpen(false)
+  }, [])
+
   const register = useCallback(async (input: RegisterInput) => {
     const result = await api.register(input)
     api.setCsrfToken(result.csrfToken)
@@ -114,9 +125,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AuthContextValue>(() => ({
     status, user, instance, csrfToken, sessionError, sessionExpired,
-    clearExpired, loginOpen, openLogin, closeLogin, login, register, logout,
+    clearExpired, loginOpen, openLogin, closeLogin, login, ldapLogin, register, logout,
     refreshSession: () => loadSession(false),
-  }), [status, user, instance, csrfToken, sessionError, sessionExpired, clearExpired, loginOpen, openLogin, closeLogin, login, register, logout, loadSession])
+  }), [status, user, instance, csrfToken, sessionError, sessionExpired, clearExpired, loginOpen, openLogin, closeLogin, login, ldapLogin, register, logout, loadSession])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

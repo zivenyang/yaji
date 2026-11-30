@@ -8,6 +8,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '
 import { Separator } from '@/components/ui/separator'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { Note } from '@/components/review-ui'
+import { AccountIdentitiesDialog } from '@/features/account-identities'
 import { AuthDialog } from '@/features/auth-dialog'
 import { toApiError } from '@/lib/api'
 import { localizeApiErrorMessage } from '@/lib/api-errors'
@@ -197,6 +198,7 @@ function AccountMenu() {
   const { theme, toggleTheme } = useTheme()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [accountOpen, setAccountOpen] = useState(false)
   if (status === 'loading') return <Button type="button" size="sm" variant="ghost" disabled>{t('account.loading')}</Button>
   if (!user) return <Button type="button" size="sm" variant="ghost" aria-label={t('common.login')} onClick={openLogin}><LogIn data-icon="inline-start" aria-hidden="true" /><span className="hidden sm:inline">{t('common.login')}</span></Button>
   async function doLogout() {
@@ -220,6 +222,7 @@ function AccountMenu() {
       <DropdownMenuGroup>
         <DropdownMenuItem asChild><Link to="/studio" search={{}}><FolderKanban aria-hidden="true" />{t('nav.workspace')}</Link></DropdownMenuItem>
         {user.role === 'admin' ? <DropdownMenuItem asChild><Link to="/admin"><ShieldCheck aria-hidden="true" />{t('nav.adminConsole')}</Link></DropdownMenuItem> : null}
+        <DropdownMenuItem onSelect={event => { event.preventDefault(); setAccountOpen(true) }}><ShieldCheck aria-hidden="true" />{t('account.identities.menu')}</DropdownMenuItem>
       </DropdownMenuGroup>
       <DropdownMenuSeparator />
       <DropdownMenuLabel>{t('language.label')}</DropdownMenuLabel>
@@ -236,5 +239,6 @@ function AccountMenu() {
       <DropdownMenuGroup><DropdownMenuItem disabled={pending} onSelect={event => { event.preventDefault(); void doLogout() }}><LogOut aria-hidden="true" />{pending ? t('account.logoutPending') : t('account.logout')}</DropdownMenuItem></DropdownMenuGroup>
       {error ? <p role="alert" className="px-2 py-1 text-xs text-destructive wrap-break-word">{error}</p> : null}
     </DropdownMenuContent>
+    <AccountIdentitiesDialog open={accountOpen} onOpenChange={setAccountOpen} />
   </DropdownMenu>
 }

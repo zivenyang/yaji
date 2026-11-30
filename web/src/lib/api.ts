@@ -6,13 +6,13 @@
 // instead of continuing to render stale identity.
 import {
   isRecord, mapAdminOverview, mapApproval, mapAudit, mapAuthResult, mapBookmarkView, mapDownloadTicket,
-  mapFeedback, mapJob, mapLikeResult, mapMember, mapPreviewTicket, mapSession, mapUploadedVersion,
+  mapFeedback, mapIdentities, mapJob, mapLikeResult, mapMember, mapPreviewTicket, mapSession, mapUploadedVersion,
   mapVersionSummary, mapWorkCard, mapWorkView, parseApprovalOutcome, parseErrorBody,
   selectFixedVersion, toPage,
 } from './api-mapping.ts'
 import type {
   AdminOverview, Approval, ApprovalOutcome, AuditRecord, BookmarkView, CreateVersionInput, CreateWorkInput,
-  DownloadTicket, Feedback, JobRecord, LikeResult, MemberSummary, Page, PreviewTicket, ResolveFeedbackInput,
+  DownloadTicket, Feedback, Identity, JobRecord, LikeResult, MemberSummary, Page, PreviewTicket, ResolveFeedbackInput,
   SessionResponse, SubmitFeedbackInput, User, VersionSummary, VersionView, WorkCard, WorkPatch, WorksQuery, WorkView,
 } from './api-types.ts'
 
@@ -151,6 +151,24 @@ class ApiClient {
       method: 'POST',
       body: JSON.stringify({ username, password }),
     }, { skipUnauthorized: true }))
+  }
+
+  async ldapLogin(username: string, password: string): Promise<{ user: User; csrfToken: string | null }> {
+    return mapAuthResult(await this.request<unknown>('/api/auth/ldap', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    }, { skipUnauthorized: true }))
+  }
+
+  async identities(): Promise<Identity[]> {
+    return mapIdentities(await this.request<unknown>('/api/me/identities'))
+  }
+
+  async bindLDAPIdentity(username: string, password: string): Promise<Identity[]> {
+    return mapIdentities(await this.request<unknown>('/api/me/identities/ldap/bind', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    }))
   }
 
   async register(input: { username: string; displayName: string; password: string }): Promise<{ user: User; csrfToken: string | null }> {

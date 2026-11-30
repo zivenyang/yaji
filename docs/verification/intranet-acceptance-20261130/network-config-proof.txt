@@ -1,0 +1,2 @@
+    internal: true
+    pull_policy: never

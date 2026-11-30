@@ -30,12 +30,22 @@ var SupportedScopes = []string{auth.ScopeRead, auth.ScopeSocial, auth.ScopeFeedb
 
 var DefaultScopes = []string{auth.ScopeRead, auth.ScopeSocial, auth.ScopeFeedback, auth.ScopePublish}
 
+// DirectoryLoginFunc 由 api.Server 提供：验证目录凭据并解析/创建雅集账号。
+// 返回错误时由授权页显示通用失败信息，不泄漏目录内部错误。
+type DirectoryLoginFunc func(r *http.Request, username, password string) (*model.User, *httpx.APIError)
+
 type Server struct {
 	Cfg   *config.Config
 	Store *db.Store
 	Auth  *auth.Service
 	mux   *http.ServeMux
+
+	directoryLogin DirectoryLoginFunc
 }
+
+// SetDirectoryLogin 启用授权页上的目录账号登录入口。未设置时只显示本地账号
+// 登录，LDAP 用户仍可先在主站登录后再打开授权页。
+func (s *Server) SetDirectoryLogin(fn DirectoryLoginFunc) { s.directoryLogin = fn }
 
 func New(cfg *config.Config, store *db.Store) *Server {
 	s := &Server{Cfg: cfg, Store: store, Auth: auth.New(store, cfg), mux: http.NewServeMux()}
@@ -243,6 +253,8 @@ h1{font-size:22px;margin:0 0 6px} .muted{color:#777;font-size:14px}
 label{display:block;font-size:13px;margin:12px 0 4px;color:#555}
 input{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #d9d2c4;border-radius:8px;font-size:15px}
 .actions{display:flex;gap:12px;margin-top:24px}
+.check{display:flex;align-items:center;gap:8px;font-size:14px;color:#444;margin-top:14px}
+.check input{width:auto;margin:0}
 button{flex:1;padding:11px;border-radius:9px;border:1px solid #222;font-size:15px;cursor:pointer}
 .primary{background:#222;color:#fff}.secondary{background:#fff;color:#222}
 .err{background:#fdecea;color:#a12a20;padding:10px 12px;border-radius:8px;font-size:14px;margin-top:14px}
@@ -257,6 +269,7 @@ code{background:#f1eee7;padding:2px 6px;border-radius:5px;font-size:12px}
 {{if not .LoggedIn}}
 <label for="username">用户名</label><input id="username" name="username" autocomplete="username" required>
 <label for="password">密码</label><input id="password" name="password" type="password" autocomplete="current-password" required>
+{{if .LDAPEnabled}}<label class="check" for="use_ldap"><input id="use_ldap" type="checkbox" name="use_ldap" value="1">使用 LDAP 目录账号（无需本地密码）</label>{{end}}
 {{end}}
 <div class="actions">
 <button class="secondary" name="decision" value="deny">拒绝</button>
@@ -270,6 +283,7 @@ type authorizePageData struct {
 	Scopes      []string
 	SignedState string
 	LoggedIn    bool
+	LDAPEnabled bool
 	User        string
 	Error       string
 }
@@ -327,7 +341,7 @@ func (s *Server) handleAuthorizePage(w http.ResponseWriter, r *http.Request) {
 	})
 	s.setConsentCookie(w, signed)
 	actor, _ := s.Auth.Resolve(r)
-	data := authorizePageData{ClientName: client.ClientName, Scopes: scopes, SignedState: signed}
+	data := authorizePageData{ClientName: client.ClientName, Scopes: scopes, SignedState: signed, LDAPEnabled: s.directoryLogin != nil}
 	if actor != nil {
 		data.LoggedIn = true
 		data.User = actor.User.DisplayName
@@ -372,14 +386,9 @@ func (s *Server) handleAuthorizeSubmit(w http.ResponseWriter, r *http.Request) {
 	if actor == nil {
 		username := strings.TrimSpace(r.FormValue("username"))
 		password := r.FormValue("password")
-		u, err := db.One[model.User](r.Context(), s.Store.Pool, `select * from users where lower(username)=lower($1)`, username)
-		if err != nil || u.Status != "active" {
-			s.renderAuthorizeError(w, client, st, "用户名或密码不正确")
-			return
-		}
-		ok, verr := auth.VerifyPassword(u.PasswordHash, password)
-		if verr != nil || !ok {
-			s.renderAuthorizeError(w, client, st, "用户名或密码不正确")
+		u, err := s.directoryOrLocalLogin(r, username, password)
+		if err != nil {
+			s.renderAuthorizeError(w, client, st, "账号或密码不正确，或目录暂不可用")
 			return
 		}
 		token, csrf, _, err := s.Auth.CreateSession(r.Context(), u.ID)
@@ -414,6 +423,27 @@ func (s *Server) handleAuthorizeSubmit(w http.ResponseWriter, r *http.Request) {
 	redirectWith(w, r, st.RedirectURI, map[string]string{"code": code, "state": st.State})
 }
 
+// directoryOrLocalLogin 在授权页内完成本地或目录登录。目录登录只在显式勾选
+// “使用 LDAP 目录账号”时启用，不回落到本地密码。
+func (s *Server) directoryOrLocalLogin(r *http.Request, username, password string) (*model.User, error) {
+	if s.directoryLogin != nil && r.FormValue("use_ldap") == "1" {
+		u, apiErr := s.directoryLogin(r, username, password)
+		if apiErr != nil {
+			return nil, apiErr
+		}
+		return u, nil
+	}
+	u, err := db.One[model.User](r.Context(), s.Store.Pool, `select * from users where lower(username)=lower($1)`, username)
+	if err != nil || u.Status != "active" {
+		return nil, errors.New("账号不存在或已禁用")
+	}
+	ok, verr := auth.VerifyPassword(u.PasswordHash, password)
+	if verr != nil || !ok {
+		return nil, errors.New("密码不正确")
+	}
+	return u, nil
+}
+
 func (s *Server) renderAuthorizeError(w http.ResponseWriter, client *model.OAuthClient, st *authorizeState, msg string) {
 	signed := s.signState(st)
 	s.setConsentCookie(w, signed)
@@ -421,6 +451,7 @@ func (s *Server) renderAuthorizeError(w http.ResponseWriter, client *model.OAuth
 	w.Header().Set("Cache-Control", "no-store")
 	_ = authorizeTmpl.Execute(w, authorizePageData{
 		ClientName: client.ClientName, Scopes: st.Scopes, SignedState: signed, Error: msg,
+		LDAPEnabled: s.directoryLogin != nil,
 	})
 }
 

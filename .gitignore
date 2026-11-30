@@ -8,3 +8,9 @@
 /web/node_modules/
 /web/dist/
 .DS_Store
+
+# 验收测试 CA/证书（由 scripts/test-ca.sh 生成，禁止提交或打进正式包）
+/deploy/test-ca/
+
+# 离线发行包与验收运行产物
+/dist/

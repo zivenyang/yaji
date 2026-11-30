@@ -12,7 +12,7 @@
 | PostgreSQL | `127.0.0.1:55432/yaji` | 不用 Redis |
 | RustFS S3 | `http://127.0.0.1:59000` | bucket `yaji`；私有桶，浏览器不直连 |
 
-环境变量（`YAJI_` 前缀）：`ADDR`、`PREVIEW_ADDR`、`PREVIEW_BASE_URL`、`PUBLIC_ORIGIN`、`DATABASE_URL`、`S3_ENDPOINT`、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、`S3_BUCKET`、`S3_REGION`、`SESSION_SECRET`、`COOKIE_SECURE`、`INSTANCE_ID`、`MODE`（`intranet|public`）、`REGISTRATION_ENABLED`、`GIT_ALLOWED_HOSTS`（逗号分隔 host[:port]）、`GIT_ALLOW_FILE`（仅测试）、`PREVIEW_ENABLED`、`WEB_DIST`、`DEV_SEED`。所有秘密只从环境或本地 `.env`（不提交）读取。
+环境变量（`YAJI_` 前缀）：`ADDR`、`PREVIEW_ADDR`、`PREVIEW_BASE_URL`、`PUBLIC_ORIGIN`、`DATABASE_URL`、`S3_ENDPOINT`、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、`S3_BUCKET`、`S3_REGION`、`SESSION_SECRET`、`COOKIE_SECURE`、`INSTANCE_ID`、`MODE`（`intranet|public`）、`REGISTRATION_ENABLED`、`GIT_ALLOWED_HOSTS`（逗号分隔 host[:port]）、`GIT_ALLOW_FILE`（仅测试）、`LDAP_ENABLED`、`LDAP_URL`、`LDAP_CA_FILE`、`LDAP_BIND_DN`、`LDAP_BIND_PASSWORD`、`LDAP_BASE_DN`、`LDAP_USER_FILTER`、`LDAP_STABLE_ID_ATTR`、`LDAP_GROUP_BASE_DN`、`LDAP_GROUP_FILTER`、`LDAP_INSTANCE_ID`、`PREVIEW_ENABLED`、`WEB_DIST`、`DEV_SEED`。所有秘密只从环境或本地 `.env`（不提交）读取。
 
 首次启动自动执行迁移；`cmd/yaji-seed` 幂等写入开发样例（仅 `DEV_SEED=true` 或显式调用）。生产不自动写样例账号。
 
@@ -34,7 +34,7 @@
 {"id":"usr_...","username":"linjian","displayName":"林见","role":"member","status":"active","createdAt":"2026-11-29T10:00:00Z"}
 ```
 
-`role` 仅 `member|admin`。`status` 仅 `active|disabled`。首版不实现 LDAP/OIDC 登录，但保留身份绑定表和明确 `501 not_implemented` 的端点；不得用演示身份切换代替。
+`role` 仅 `member|admin`。`status` 仅 `active|disabled`。LDAP 登录与账号绑定已接入（见 [LDAP 文档](ldap.md)）：身份按「目录实例标识 + 稳定条目 ID」识别，不按用户名/邮箱/DN 合并。OIDC 仍保留 `501` 端点；不得用演示身份切换代替。
 
 ### 2.2 端点
 
@@ -46,7 +46,10 @@
 | GET | `/api/auth/session` | `{user|null,csrfToken|null,instance:{id,mode,registrationEnabled,ldapEnabled,oidcEnabled,previewEnabled}}`。 |
 | GET | `/api/me` | 登录用户 + 自己的统计。 |
 | POST | `/api/me/password` | `{currentPassword,newPassword}`；成功后撤销其他会话。 |
-| GET | `/api/me/identities` | 返回已绑定身份摘要（本地）；LDAP/OIDC 未接入时标记 `available:false`。 |
+| GET | `/api/me/identities` | 返回本地与已绑定 LDAP 身份摘要；未配置的 OIDC 标记 `available:false`。 |
+| POST | `/api/auth/ldap` | `{username,password}`；LDAP/LDAPS 目录登录。首次准入登录创建普通成员账号；未配置返回 `503 ldap_not_configured`，目录不可达 `503 ldap_unavailable`，证书失败 `503 ldap_tls_failed`。 |
+| GET | `/api/auth/ldap` | `{enabled,provider:"ldap"}`；不返回目录地址/BaseDN。 |
+| POST | `/api/me/identities/ldap/bind` | 已登录 Cookie 会话 + CSRF：`{username,password}`，验证并绑定到当前账号；同一目录身份不能绑定两个账号。 |
 
 密码使用 Argon2id，服务端只存哈希。会话令牌只存 SHA-256。禁用账号立即撤销会话、委托、OAuth 令牌。
 
@@ -223,4 +226,4 @@ Feedback 对象：
 
 ## 10. 明确未纳入第一批（不得假成功）
 
-LDAP 登录、OAuth2/OIDC 身份绑定、公网 GitHub/GitLab 适配、真实 Gitea 实例验收、真实 Claude Code / Codex CLI 客户端安装与授权、内网 CA、生产级审批通道、Redis、独立 worker、作业重试执行、全文搜索服务、PDF.js、Office 转换。对应界面必须显示「未接入/待补验」，不得使用演示身份切换或仅前端状态冒充。
+OAuth2/OIDC 身份绑定、公网 GitHub/GitLab 适配、真实组织 LDAP/AD 联调、生产级可信审批通道、Redis、独立 worker、作业重试执行、全文搜索服务、PDF.js、Office 转换。LDAP 已在 Mock LDAP 上通过真实 LDAPS 协议验收，组织目录仍待现场；对应界面必须区分「已配置」「Mock 验收」与「组织目录已联调」，不得用演示身份切换或仅前端状态冒充。

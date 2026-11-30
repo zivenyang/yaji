@@ -1,0 +1,6 @@
+### app
+== ip route ==
+172.25.0.0/16 dev eth0 scope link  src 172.25.0.8 
+EXTERNAL_HTTPS=BLOCKED
+EXTERNAL_IP=BLOCKED
+INTERNAL_APP=OK

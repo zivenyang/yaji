@@ -580,9 +580,13 @@ type IdentitiesView struct {
 }
 
 type IdentityView struct {
-	Provider    string  `json:"provider"`
-	Available   bool    `json:"available"`
-	Subject     *string `json:"subject,omitempty"`
-	Status      string  `json:"status"`
-	Description string  `json:"description"`
+	Provider    string     `json:"provider"`
+	Available   bool       `json:"available"`
+	Subject     *string    `json:"subject,omitempty"`
+	Status      string     `json:"status"`
+	Description string     `json:"description"`
+	Directory   string     `json:"directory,omitempty"`
+	Username    string     `json:"username,omitempty"`
+	BoundAt     *time.Time `json:"boundAt,omitempty"`
+	LastLoginAt *time.Time `json:"lastLoginAt,omitempty"`
 }

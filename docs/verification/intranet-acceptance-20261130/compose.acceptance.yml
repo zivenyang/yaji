@@ -1,0 +1,189 @@
+# 内网冷启动验收 overlay：在发行包 compose 之上增加隔离网络、HTTPS Gitea、
+# Mock LDAP、验收端与浏览器。不是发行包内容；不进入生产配置。
+#
+# 使用 scripts/intranet-acceptance.sh 生成运行目录与 env 后启动。
+# 默认网络 internal: true：服务端与验收端没有公网路由，只保留内网 DNS/服务可达。
+
+services:
+  frontend:
+    ports: !reset []
+    networks:
+      default:
+        aliases:
+          - yaji.intranet.test
+  app:
+    ports: !reset []
+    networks:
+      default:
+        aliases:
+          - preview.intranet.test
+    environment:
+      YAJI_PUBLIC_ORIGIN: http://yaji.intranet.test
+      YAJI_PREVIEW_BASE_URL: http://preview.intranet.test:8089
+      YAJI_PREVIEW_FRAME_ANCESTORS: http://yaji.intranet.test
+      YAJI_COOKIE_SECURE: "false"
+      YAJI_MODE: intranet
+      YAJI_INSTANCE_ID: yaji-intranet-acceptance
+      YAJI_PREVIEW_ENABLED: "true"
+      YAJI_GIT_ALLOWED_HOSTS: gitea.intranet.test:3000
+      YAJI_GIT_ALLOW_INSECURE: "false"
+      YAJI_GIT_CA_FILE: /etc/yaji/git-ca.pem
+      YAJI_LDAP_ENABLED: "true"
+      YAJI_LDAP_URL: ldaps://ldap.intranet.test:1636
+      YAJI_LDAP_CA_FILE: /etc/yaji/ldap-ca.pem
+      YAJI_LDAP_BIND_DN: cn=svc,dc=intranet,dc=test
+      YAJI_LDAP_BIND_PASSWORD: mock-ldap-svc-pass-123
+      YAJI_LDAP_BASE_DN: dc=intranet,dc=test
+      YAJI_LDAP_USER_FILTER: (uid={username})
+      YAJI_LDAP_STABLE_ID_ATTR: entryUUID
+      YAJI_LDAP_GROUP_BASE_DN: ou=groups,dc=intranet,dc=test
+      YAJI_LDAP_GROUP_FILTER: (&(objectClass=groupOfNames)(member={dn}))
+      YAJI_LDAP_INSTANCE_ID: yaji-intranet-acceptance-directory
+    volumes:
+      - ${YAJI_TEST_CA_DIR:?缺少测试 CA 目录}/ca.crt:/etc/yaji/git-ca.pem:ro
+      - ${YAJI_TEST_CA_DIR:?缺少测试 CA 目录}/ca.crt:/etc/yaji/ldap-ca.pem:ro
+
+  # 故意不信任内网 CA 的第二个 app 实例：用于证明证书不受信时 Git 导入失败且
+  # 不降级 HTTP。与主 app 共用数据库/对象存储，只做负例。
+  app-badca:
+    image: yaji-app:${YAJI_RELEASE_VERSION:?缺少 YAJI_RELEASE_VERSION}
+    pull_policy: never
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rustfs:
+        condition: service_started
+    networks:
+      default:
+        aliases:
+          - app-badca.intranet.test
+    environment:
+      YAJI_ADDR: 0.0.0.0:8088
+      YAJI_PREVIEW_ADDR: 0.0.0.0:8089
+      YAJI_DATABASE_URL: postgres://yaji:${YAJI_DB_PASSWORD:?}@postgres:5432/yaji?sslmode=disable
+      YAJI_S3_ENDPOINT: http://rustfs:9000
+      YAJI_S3_ACCESS_KEY: ${YAJI_S3_ACCESS_KEY:?}
+      YAJI_S3_SECRET_KEY: ${YAJI_S3_SECRET_KEY:?}
+      YAJI_S3_BUCKET: yaji
+      YAJI_S3_REGION: us-east-1
+      YAJI_SESSION_SECRET: ${YAJI_SESSION_SECRET:?}
+      YAJI_PUBLIC_ORIGIN: http://app-badca.intranet.test:8088
+      YAJI_PREVIEW_BASE_URL: http://app-badca-preview.intranet.test:8089
+      YAJI_INSTANCE_ID: yaji-intranet-badca
+      YAJI_MODE: intranet
+      YAJI_COOKIE_SECURE: "false"
+      YAJI_WEB_DIST: ""
+      YAJI_DEV_SEED: "false"
+      YAJI_GIT_ALLOWED_HOSTS: gitea.intranet.test:3000
+      YAJI_GIT_ALLOW_INSECURE: "false"
+      # 空 CA：只用系统信任链，必然拒绝测试 CA 的 Gitea。
+      YAJI_GIT_CA_FILE: ""
+      YAJI_GIT_CA_HOST_FILE: ${YAJI_REPO_ROOT:?}/deploy/empty-ca.pem
+      YAJI_LDAP_ENABLED: "false"
+    volumes:
+      - ${YAJI_REPO_ROOT:?}/deploy/empty-ca.pem:/etc/yaji/git-ca.pem:ro
+      - ${YAJI_REPO_ROOT:?}/deploy/empty-ca.pem:/etc/yaji/ldap-ca.pem:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8088/healthz || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 24
+      start_period: 20s
+    restart: unless-stopped
+
+  # 真实 Gitea 测试实例，HTTPS + 内网测试 CA；只用于验收，不是生产源。
+  gitea:
+    image: gitea/gitea:1.24
+    pull_policy: never
+    networks:
+      default:
+        aliases:
+          - gitea.intranet.test
+    environment:
+      GITEA__database__DB_TYPE: sqlite3
+      GITEA__server__PROTOCOL: https
+      GITEA__server__ROOT_URL: https://gitea.intranet.test:3000/
+      GITEA__server__HTTP_PORT: "3000"
+      GITEA__server__CERT_FILE: /certs/gitea.intranet.test.crt
+      GITEA__server__KEY_FILE: /certs/gitea.intranet.test.key
+      GITEA__server__DISABLE_SSH: "true"
+      GITEA__security__INSTALL_LOCK: "true"
+      GITEA__service__DISABLE_REGISTRATION: "true"
+    volumes:
+      - yaji-gitea-data:/data
+      - ${YAJI_TEST_CA_DIR:?}/gitea.intranet.test.crt:/certs/gitea.intranet.test.crt:ro
+      - ${YAJI_TEST_CA_DIR:?}/gitea.intranet.test.key:/certs/gitea.intranet.test.key:ro
+      - ${YAJI_TEST_CA_DIR:?}/ca.crt:/certs/ca.crt:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-check-certificate -q -O /dev/null https://127.0.0.1:3000/api/v1/version || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 10s
+    restart: unless-stopped
+
+  # Mock LDAP（合成账号 + LDAPS + 测试 CA），仅验收；与正式发行包无关。
+  mock-ldap:
+    image: yaji-mock-ldap:local
+    pull_policy: never
+    networks:
+      default:
+        aliases:
+          - ldap.intranet.test
+    environment:
+      LDAP_BASE_DN: dc=intranet,dc=test
+      LDAP_ADMIN_PASSWORD: mock-ldap-admin-pass-123
+      LDAP_SVC_PASSWORD: mock-ldap-svc-pass-123
+      LDAP_USER_PASSWORD: mock-ldap-user-pass-123
+    volumes:
+      - ${YAJI_TEST_CA_DIR:?}/ca.crt:/certs/ca.crt:ro
+      - ${YAJI_TEST_CA_DIR:?}/ldap.intranet.test.crt:/certs/ldap.intranet.test.crt:ro
+      - ${YAJI_TEST_CA_DIR:?}/ldap.intranet.test.key:/certs/ldap.intranet.test.key:ro
+      - yaji-mock-ldap-data:/var/lib/openldap/openldap-data
+    healthcheck:
+      test: ["CMD-SHELL", "openssl s_client -connect 127.0.0.1:1636 -CAfile /etc/openldap/certs/ca.crt -verify_return_error -brief < /dev/null >/dev/null 2>&1 || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+    restart: unless-stopped
+
+  # 验收端：与 app 同在 internal 网络，没有公网路由。
+  acceptance-client:
+    image: yaji-acceptance-tools:local
+    pull_policy: never
+    command: ["sleep", "infinity"]
+    networks:
+      default:
+        aliases:
+          - acceptance-client
+    volumes:
+      - ${YAJI_REPO_ROOT:?}/scripts:/repo/scripts:ro
+      - ${YAJI_REPO_ROOT:?}/deploy/samples:/repo/samples:ro
+      - ${YAJI_RUN_DIR:?}/evidence:/run/evidence:rw
+      - ${YAJI_RUN_DIR:?}/admin-password:/run/admin-password:ro
+      - ${YAJI_TEST_CA_DIR:?}:/certs:ro
+      - ${YAJI_FIXTURE_DIR:?}:/fixture:ro
+    restart: unless-stopped
+
+  # 浏览器验收端：容器内 Chromium，与 app 同在 internal 网络。
+  acceptance-browser:
+    image: yaji-acceptance-tools:local
+    pull_policy: never
+    command: ["sleep", "infinity"]
+    networks:
+      default:
+        aliases:
+          - acceptance-browser
+    volumes:
+      - ${YAJI_RUN_DIR:?}/evidence:/run/evidence:rw
+      - ${YAJI_TEST_CA_DIR:?}:/certs:ro
+    restart: unless-stopped
+
+volumes:
+  yaji-gitea-data:
+  yaji-mock-ldap-data:
+
+networks:
+  default:
+    internal: true

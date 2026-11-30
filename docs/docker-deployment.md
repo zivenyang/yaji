@@ -32,7 +32,7 @@ app（Go 容器，127.0.0.1:18088 -> 8088；预览 127.0.0.1:18081 -> 8089）
 - 仓库根目录可写；首次构建需要能访问 Docker 镜像源与 npm registry。Go 依赖已 vendor 到 `backend/vendor`，构建不再需要 Go module proxy。
 - 宿主机端口 `18080`、`18081`、`18088` 可用。若被其它项目占用（例如别的 compose 服务的 `0.0.0.0:8080`），先停止占用者，否则 `frontend` 无法启动。
 - 验收脚本需要 `curl`、`python3`；完整链路 smoke 需要 Go 1.27+（或预置 `backend/yaji-smoke`）。
-- 不需要 Redis、LDAP、OIDC；这些能力当前未实现。
+- 不需要 Redis、OIDC；LDAP 可选（默认关闭，未配置不影响本地登录），配置见 [LDAP 文档](ldap.md)。
 
 开发默认账号（仅本地开发，密码来自 `YAJI_DEV_PASSWORD`，默认 `yaji-dev-only`）：
 
@@ -201,7 +201,7 @@ docker compose --profile stack up -d
 5. **实例模式**：公网/生产使用 `YAJI_MODE=public`（此时 seed 拒绝写入）；评审 `YAJI_REGISTRATION_ENABLED` 与开放注册策略。
 6. **Git 导入**：`YAJI_GIT_ALLOW_INSECURE=false`，`YAJI_GIT_ALLOWED_HOSTS` 收紧到明确的 `host[:port]`；内网 CA 需把 PEM 挂载进 app 并设置 `YAJI_GIT_CA_FILE`。
 7. **反向代理语义**：`/api/`、`/oauth/`、`/.well-known/`、`/mcp`、`/healthz` 必须指向 frontend；`/covers` 保持前端静态；MCP 链路必须关闭代理缓冲并放宽读超时（`web/nginx.conf` 已配置）。
-8. 审批可信通道、LDAP/OIDC、限速/配额、对象存储备份恢复、真实双客户端业务闭环仍未实现或未验收，不满足生产上线门槛；见 [落地检查表](implementation-readiness.md) 与 [本地复验手册](local-verification.md)。
+8. 审批可信通道、组织 LDAP/AD 联调、OIDC、限速/配额、真实双客户端现场与生产容量仍未验收；对象存储备份恢复、离线发行包与内网验收见 [内网首版验收记录](intranet-release-acceptance.md)。这些边界不满足生产上线门槛。
 
 ## 8. 数据卷与重置（危险）
 
@@ -263,4 +263,4 @@ docker compose --profile stack down -v   # 删除 yaji-postgres / yaji-rustfs �
 - 仅验证当前宿主机架构（arm64）；未做 amd64 多平台构建。
 - 未在真实 HTTPS / 外部反向代理 / 生产域名下验证 Cookie Secure、OAuth issuer 与预览 origin。
 - 未做 RustFS 对象级备份恢复演练、容量与并发压测、多浏览器矩阵。
-- 生产审批通道、LDAP/OIDC、限速与账号恢复仍未实现，容器化不改变这些边界。
+- 生产审批通道、组织 LDAP/AD 联调、OIDC、限速与账号恢复仍未验收，容器化不改变这些边界；Mock LDAP 与内网离线验收见 [LDAP 文档](ldap.md) 与 [内网首版验收记录](intranet-release-acceptance.md)。

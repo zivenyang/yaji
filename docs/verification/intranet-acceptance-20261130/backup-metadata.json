@@ -1,0 +1,12 @@
+{
+  "formatVersion": 1,
+  "createdAt": "2026-11-30T02:43:55Z",
+  "project": "yaji-intranet-acceptance",
+  "releaseVersion": "0.1.0-intranet-batch2",
+  "appImage": "yaji-app:0.1.0-intranet-batch2",
+  "appImageId": "sha256:4111dfb22205962346d3cb53e8f0a72e7af772555814b8075bce1f747f018f39",
+  "postgresDumpSha256": "1cc2f0e6c77116752560c4c026e1ea467a62bb5ee95fde6385157e3c19ae111e",
+  "rustfsDataSha256": "ba974f8441eb5db6ce1d46474ab51cce82c5c30e16b92caa50ffd70c7079e46f",
+  "writePause": "app/frontend/rustfs stopped while snapshotting; services restarted",
+  "notes": "Backup contains private database and object data. Keep it outside Git and the release package. Directory/LDAP/CA secrets are NOT included and must be kept separately."
+}
