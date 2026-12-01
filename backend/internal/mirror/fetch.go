@@ -63,25 +63,24 @@ func (s *Server) refreshPackument(ctx context.Context, owner, slug string) (*pac
 		return nil, err
 	}
 	if resp.Status == 304 {
-		if !hasCached {
-			// 没有本地表示却收到 304（异常 origin）：退回无条件请求。
-			resp, err = s.origin.get(ctx, originPackumentPath(owner, slug), nil, "")
-			if err != nil {
-				return nil, err
+		if hasCached {
+			if err := s.cache.Touch(key, s.now()); err != nil {
+				s.logger.Warn("更新 packument 校验时间失败", "package", pkg, "error", err)
 			}
-			if resp.Status == 304 {
-				return nil, fmt.Errorf("%w: 无条件请求仍返回 304", errUpstreamPayload)
+			doc, derr := s.packumentDocFromEntry(cached)
+			if derr != nil {
+				return nil, derr
 			}
-			return s.storePackument(key, pkg, resp)
+			return &packumentResult{entry: cached, doc: doc}, nil
 		}
-		if err := s.cache.Touch(key, s.now()); err != nil {
-			s.logger.Warn("更新 packument 校验时间失败", "package", pkg, "error", err)
-		}
-		doc, err := s.packumentDocFromEntry(cached)
+		// 没有本地表示却收到 304（异常 origin）：退回无条件请求，再按状态处理。
+		resp, err = s.origin.get(ctx, originPackumentPath(owner, slug), nil, "")
 		if err != nil {
 			return nil, err
 		}
-		return &packumentResult{entry: cached, doc: doc}, nil
+		if resp.Status == 304 {
+			return nil, fmt.Errorf("%w: 无条件请求仍返回 304", errUpstreamPayload)
+		}
 	}
 	switch resp.Status {
 	case 200:
