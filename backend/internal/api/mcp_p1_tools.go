@@ -723,8 +723,6 @@ func P1ErrorNextSteps(code string) []string {
 		return []string{"已发布版本的协议/版权不可改；如需变更请发布新版本"}
 	case "no_published_version":
 		return []string{"公开要求至少一个已发布版本：先 yaji_publish_version"}
-	case "field_removed":
-		return []string{"旧字段已删除：改用 defaultVersionId/latestVersion 与新设置字段"}
 	case "invalid_state":
 		return []string{"当前状态不允许该操作：刷新对象状态后按允许的动作重试"}
 	case "audit_missing":

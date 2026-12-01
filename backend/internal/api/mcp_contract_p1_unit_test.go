@@ -119,7 +119,7 @@ func TestP1MCPToolContract(t *testing.T) {
 		"invalid", "unauthorized", "forbidden", "not_found", "conflict", "rate_limited",
 		"slug_taken", "slug_locked", "kind_mismatch", "kind_pending", "legal_confirmation_required",
 		"license_conflict", "invalid_license", "no_stable_version", "no_prerelease",
-		"version_not_found", "work_archived", "work_taken_down", "work_quarantined", "field_removed",
+		"version_not_found", "work_archived", "work_taken_down", "work_quarantined",
 		"upload_incomplete", "upload_part_mismatch", "upload_expired", "idempotency_conflict",
 	} {
 		if steps := errorNextSteps(code); len(steps) == 0 {

@@ -1,0 +1,19 @@
+=== task-48 恢复后校验（2026-12-01T10:53:41Z）===
+ schema 
+--------
+     12
+(1 row)
+
+  kind  | count 
+--------+-------
+ report |     1
+(1 row)
+
+ quality_cols 
+--------------
+            0
+(1 row)
+
+old versions objects=0 blobs=2 manifests=1
+slug=arch-fixture
+dist=sha256:8c02ad5c195f5c59ae1a9158cc1bd58e12ddece2939419e7552e221e336a8594

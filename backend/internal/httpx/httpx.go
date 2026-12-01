@@ -246,3 +246,14 @@ func SafePathPart(parts ...string) string {
 	}
 	return strings.Join(escaped, "/")
 }
+
+// SetCache 统一写入策略内核产生的缓存头（architecture/policy-kernel.md §1）：
+// Cache-Control 只允许由 internal/policy 决定，经本 helper 落到响应；Vary 为空时不写。
+func SetCache(w http.ResponseWriter, cache, vary string) {
+	if cache != "" {
+		w.Header().Set("Cache-Control", cache)
+	}
+	if vary != "" {
+		w.Header().Set("Vary", vary)
+	}
+}

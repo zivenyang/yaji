@@ -199,7 +199,11 @@ export YAJI_TEST_ISOLATED_RUN_ID="$RUN_ID"
 
 say "开始集成测试（隔离资源：db=${DB_NAME} bucket=${S3_BUCKET}）"
 set +e
-(cd "$ROOT/backend" && go test ./... -count=1 -v) 2>&1 | tee -a "$TEST_LOG"
+GO_TEST_ARGS=(./... -count=1 -v)
+if [[ -n "${YAJI_TEST_PATTERN:-}" ]]; then
+  GO_TEST_ARGS=(-run "$YAJI_TEST_PATTERN" -count=1 -v ./internal/api)
+fi
+(cd "$ROOT/backend" && go test "${GO_TEST_ARGS[@]}") 2>&1 | tee -a "$TEST_LOG"
 TEST_RC=${PIPESTATUS[0]}
 set -e
 printf 'testExit=%s\n' "$TEST_RC" >>"$META"
@@ -213,10 +217,14 @@ if [[ "$TEST_RC" -ne 0 ]]; then
   printf 'FAIL 集成测试（输出见 %s）\n' "$TEST_LOG" >&2
   exit "$TEST_RC"
 fi
-if ! python3 "$ROOT/scripts/p1-test-log-check.py" "$TEST_LOG" >>"$TEST_LOG" 2>&1; then
+if [[ "${YAJI_TEST_SKIP_LOG_CHECK:-0}" != "1" ]] && ! python3 "$ROOT/scripts/p1-test-log-check.py" "$TEST_LOG" >>"$TEST_LOG" 2>&1; then
   say "Q-01 日志门禁失败：产品错误 SKIP / 必跑测试缺失或未 PASS（见 run.log）"
   printf 'FAIL Q-01 日志门禁（输出见 %s）\n' "$TEST_LOG" >&2
   exit 1
 fi
-say "集成测试通过（Q-01 必跑测试全部 PASS）"
+if [[ "${YAJI_TEST_SKIP_LOG_CHECK:-0}" == "1" ]]; then
+  say "定向测试通过（矩阵模式：Q-01 必跑名单在全量集成执行时核验）"
+else
+  say "集成测试通过（Q-01 必跑测试全部 PASS）"
+fi
 exit 0

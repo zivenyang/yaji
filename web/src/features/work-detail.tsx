@@ -1,5 +1,5 @@
 import { getRouteApi, Link, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
-import { ArrowLeft, Bookmark, Copy, Ellipsis, Flag, GitFork, Heart, MessageSquare, Share2, Tags, Terminal } from 'lucide-react'
+import { ArrowLeft, Bookmark, Copy, Ellipsis, Flag, GitFork, Heart, Share2, Tags, Terminal } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { ActionStatus, ErrorBlock, LoadingBlock } from '@/components/async-state'
 import { NoResults, Note } from '@/components/review-ui'
@@ -19,7 +19,7 @@ import { api, ApiError } from '@/lib/api'
 import { localizeApiErrorMessage } from '@/lib/api-errors'
 import { canEditWorkTags, canForkVersion, hasPrereleaseAhead, selectFixedVersion, workVersionChannel } from '@/lib/api-mapping'
 import { shouldOfferEmptyVersionBookmark, shouldOfferFeedback } from '@/lib/work-actions'
-import type { FeedbackKind, VersionSummary, VersionView, WorkCard } from '@/lib/api-types'
+import type { VersionSummary, VersionView, WorkCard } from '@/lib/api-types'
 import { useAuth } from '@/lib/auth'
 import { parseWorkTags } from '@/lib/domain'
 import type { Translate } from '@/lib/i18n'
@@ -40,7 +40,7 @@ import { PackageDownloadButton, WorkFiles } from './work-files'
 const sectionLayout = 'min-w-0 scroll-mt-[calc(var(--yaji-header-height)+1rem)] outline-none'
 const workRoute = getRouteApi('/works/$workId')
 
-type Overlay = 'install' | 'share' | 'copy' | 'fork' | FeedbackKind
+type Overlay = 'install' | 'share' | 'copy' | 'fork' | 'report'
 
 export function WorkRoute() {
   const { workId } = workRoute.useParams()
@@ -476,7 +476,6 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
           <Separator />
           <div className="flex flex-wrap items-center gap-1">
             {work.visibility === 'public' ? <Button type="button" variant="ghost" size="sm" onClick={() => setOverlay('share')}><Share2 data-icon="inline-start" aria-hidden="true" />{t('detail.action.share')}</Button> : <span className="px-2 text-xs text-muted-foreground">{t('detail.action.privateNoShare')}</span>}
-            {shouldOfferFeedback(work) ? <Button type="button" variant="ghost" size="sm" onClick={() => authenticated(() => setOverlay('quality'))}><MessageSquare data-icon="inline-start" aria-hidden="true" />{t('detail.action.feedback')}</Button> : null}
             <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon-sm" aria-label={t('detail.action.more')}><Ellipsis aria-hidden="true" /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end"><DropdownMenuGroup>{shouldOfferFeedback(work) ? <DropdownMenuItem onSelect={() => authenticated(() => setOverlay('report'))}><Flag aria-hidden="true" />{t('detail.action.report')}</DropdownMenuItem> : null}</DropdownMenuGroup></DropdownMenuContent>
             </DropdownMenu>
@@ -512,7 +511,7 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
       <ActionStatus error={forkError ? new Error(forkError) : null} />
       <DialogFooter><Button variant="outline" onClick={() => setOverlay(null)}>{t('common.cancel')}</Button><Button onClick={() => void fork()} disabled={forkPending}>{forkPending ? t('detail.fork.creating') : t('detail.fork.create')}</Button></DialogFooter>
     </DialogContent></Dialog> : null}
-    {(overlay === 'quality' || overlay === 'report') && user && shouldOfferFeedback(work) ? <FeedbackForm work={work} version={version} kind={overlay} onClose={() => setOverlay(null)} onSent={() => { setMessage(overlay === 'report' ? t('detail.feedback.sent.report') : t('detail.feedback.sent.quality')); setOverlay(null); action.reset() }} /> : null}
+    {overlay === 'report' && user && shouldOfferFeedback(work) ? <FeedbackForm work={work} version={version} onClose={() => setOverlay(null)} onSent={() => { setMessage(t('detail.feedback.sent.report')); setOverlay(null); action.reset() }} /> : null}
   </div>
 }
 
@@ -576,11 +575,10 @@ function EmptyVersionBookmark({ work, onWorkUpdate }: { work: WorkCard; onWorkUp
   </Card>
 }
 
-function FeedbackForm({ work, version, kind, onClose, onSent }: { work: WorkCard; version: VersionView; kind: FeedbackKind; onClose: () => void; onSent: () => void }) {
+function FeedbackForm({ work, version, onClose, onSent }: { work: WorkCard; version: VersionView; onClose: () => void; onSent: () => void }) {
   const { t } = useI18n()
   const action = useAction()
   const [fieldError, setFieldError] = useState('')
-  const report = kind === 'report'
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
@@ -588,21 +586,21 @@ function FeedbackForm({ work, version, kind, onClose, onSent }: { work: WorkCard
     const title = get('title'), expected = get('expected'), actual = get('actual')
     if (!title || !expected || !actual) { setFieldError(t('detail.feedback.required')); return }
     setFieldError('')
-    const result = await action.run(() => api.submitFeedback(work.id, { versionId: version.id, kind, title, expected, actual, environment: get('environment') || undefined }))
+    const result = await action.run(() => api.submitFeedback(work.id, { versionId: version.id, kind: 'report', title, expected, actual, environment: get('environment') || undefined }))
     if (result) onSent()
   }
   return <Dialog open onOpenChange={open => { if (!open) onClose() }}><DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
-    <DialogHeader><DialogTitle>{report ? t('detail.feedback.reportTitle') : t('detail.feedback.qualityTitle')}</DialogTitle><DialogDescription>{t('detail.feedback.description', { title: work.title, version: version.id, handling: report ? t('detail.feedback.handling.report') : t('detail.feedback.handling.quality') })}</DialogDescription></DialogHeader>
+    <DialogHeader><DialogTitle>{t('detail.feedback.reportTitle')}</DialogTitle><DialogDescription>{t('detail.feedback.description', { title: work.title, version: version.id, handling: t('detail.feedback.handling.report') })}</DialogDescription></DialogHeader>
     <form onSubmit={submit} className="grid gap-4">
       <FieldGroup>
         <Field><FieldLabel htmlFor="feedback-title">{t('detail.feedback.titleLabel')}</FieldLabel><Input id="feedback-title" name="title" required maxLength={80} /></Field>
-        <Field><FieldLabel htmlFor="feedback-expected">{report ? t('detail.feedback.expectedReport') : t('detail.feedback.expectedQuality')}</FieldLabel><Textarea id="feedback-expected" name="expected" required maxLength={400} /></Field>
-        <Field><FieldLabel htmlFor="feedback-actual">{report ? t('detail.feedback.actualReport') : t('detail.feedback.actualQuality')}</FieldLabel><Textarea id="feedback-actual" name="actual" required maxLength={400} /></Field>
+        <Field><FieldLabel htmlFor="feedback-expected">{t('detail.feedback.expectedReport')}</FieldLabel><Textarea id="feedback-expected" name="expected" required maxLength={400} /></Field>
+        <Field><FieldLabel htmlFor="feedback-actual">{t('detail.feedback.actualReport')}</FieldLabel><Textarea id="feedback-actual" name="actual" required maxLength={400} /></Field>
         <Field><FieldLabel htmlFor="feedback-env">{t('detail.feedback.environment')}</FieldLabel><Input id="feedback-env" name="environment" maxLength={100} /><FieldDescription>{t('detail.feedback.environmentHint')}</FieldDescription></Field>
       </FieldGroup>
       {fieldError ? <p role="alert" className="text-sm text-destructive">{fieldError}</p> : null}
       <ActionStatus error={action.error} />
-      <DialogFooter><Button type="button" variant="outline" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" disabled={action.pending}>{action.pending ? t('detail.feedback.pending') : report ? t('detail.feedback.submitReport') : t('detail.feedback.submitQuality')}</Button></DialogFooter>
+      <DialogFooter><Button type="button" variant="outline" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" disabled={action.pending}>{action.pending ? t('detail.feedback.pending') : t('detail.feedback.submitReport')}</Button></DialogFooter>
     </form>
   </DialogContent></Dialog>
 }

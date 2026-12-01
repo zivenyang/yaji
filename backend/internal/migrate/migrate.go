@@ -1,4 +1,7 @@
-// Package migrate 落地 P1-02 存量回填（docs/publish-model-redesign.md §4.12 / §7.2）。
+// Package migrate [LEGACY 一次性工具] 落地 pre-P1 存量回填（docs/publish-model-redesign.md §4.12 / §7.2）。
+//
+// 仅由离线 CLI（cmd/yaji-backfill-p1）在升级窗口调用；P1 正常运行时/启动流程不调用本包。
+// 旧布局 versions/<verId>/... 只在此处与 registry.MigrateLegacyVersion 中处理，运行时无回退。
 //
 // 回填内容：
 //  1. work_versions.prerelease：按 SemVer 预发布后缀补齐；

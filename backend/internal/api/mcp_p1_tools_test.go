@@ -216,7 +216,7 @@ func TestP1ErrorNextSteps(t *testing.T) {
 		"no_stable_version", "no_prerelease", "kind_pending", "kind_mismatch",
 		"legal_confirmation_required", "license_conflict", "slug_taken", "slug_locked",
 		"work_archived", "work_taken_down", "work_published_immutable", "no_published_version",
-		"field_removed", "invalid_state",
+		"invalid_state",
 	} {
 		if steps := P1ErrorNextSteps(code); len(steps) == 0 {
 			t.Fatalf("%s 失败路径 nextSteps 不能为空", code)

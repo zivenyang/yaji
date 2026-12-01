@@ -23,6 +23,7 @@ import (
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
 	"yaji/internal/model"
+	"yaji/internal/policy"
 	"yaji/internal/storage"
 	"yaji/internal/workstate"
 )
@@ -1025,18 +1026,7 @@ func (s *Server) canUseAgentTransfer(ctx context.Context, actor *auth.Actor, own
 func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 	ticket, err := db.One[model.Ticket](r.Context(), s.Store,
 		`select * from download_tickets where token_hash=$1`, auth.HashToken(r.PathValue("token")))
-	s.serveDownload(w, r, ticket, err, false)
-}
-
-func (s *Server) handleAgentDownload(w http.ResponseWriter, r *http.Request) {
-	actor := s.actor(r)
-	if actor == nil || actor.AccessTokenID == "" || !actor.HasScope(auth.ScopeRead) {
-		httpx.WriteError(w, r, s.notFound())
-		return
-	}
-	ticket, err := db.One[model.Ticket](r.Context(), s.Store,
-		`select * from download_tickets where id=$1 and user_id=$2`, r.PathValue("downloadId"), actor.User.ID)
-	s.serveDownload(w, r, ticket, err, true)
+	s.serveDownload(w, r, ticket, err)
 }
 
 // serveDownload 兑换下载票据：P1 起下载确定性 tarball（dist_sha256），并在每次
@@ -1046,7 +1036,7 @@ func (s *Server) handleAgentDownload(w http.ResponseWriter, r *http.Request) {
 //   - 私有作品：仅所有者且票据为私有签发、绑定凭证仍有效；否则 404；
 //   - 版本撤回/隔离/未发布：404 version_not_found，绝不回退到其他版本；
 //   - 归档作品：正常放行（归档不撤销票据，也不禁止后续兑换）。
-func (s *Server) serveDownload(w http.ResponseWriter, r *http.Request, ticket *model.Ticket, err error, bound bool) {
+func (s *Server) serveDownload(w http.ResponseWriter, r *http.Request, ticket *model.Ticket, err error) {
 	if err != nil || ticket == nil {
 		httpx.WriteError(w, r, s.notFound())
 		return
@@ -1061,47 +1051,32 @@ func (s *Server) serveDownload(w http.ResponseWriter, r *http.Request, ticket *m
 		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, workstate.CodeVersionNotFound, "指定版本不可见"))
 		return
 	}
-	// P0-02 统一分发策略：票据兑换与包/Registry dist 共用 CanDistribute。
-	// 下架 410/404、私有/撤回/隔离不出字节、allowDownload=false 403；admin/owner 治理读不能绕过。
+	// 架构收敛：票据字节授权/缓存统一由 policy 判定（capability URL 恒 private,no-store）。
 	actor := s.actor(r)
-	if derr := workstate.CanDistribute(workProjection(work), versionProjection(version),
-		workstateViewer(actor), work.AllowDownload); derr != nil {
-		status := derr.HTTPStatus
-		if derr.Code == workstate.CodeWorkTakenDown && s.Cfg.TakedownPublicStatus == "404" {
+	decision := policy.EvaluateBytesTicket(policyViewerForActor(actor),
+		policy.WorkFactsFrom(work.ID, work.OwnerID, work.Visibility, work.ModerationState,
+			work.ArchivedAt != nil, work.AllowDownload, work.AllowFork),
+		policy.VersionFactsFrom(version.ID, version.Status, version.LicenseSource,
+			version.LegalDetection, version.ScanFindings, version.ScanState, version.DistSHA256 != nil))
+	if !decision.Allowed {
+		status := decision.HTTPStatus
+		if decision.ErrorCode == "work_taken_down" && s.Cfg.TakedownPublicStatus == "404" {
 			status = http.StatusNotFound
 		}
-		httpx.WriteError(w, r, httpx.Err(status, derr.Code, derr.Message))
+		httpx.WriteError(w, r, httpx.Err(status, decision.ErrorCode, decision.Message))
 		return
 	}
 	if ticket.RevokedAt != nil || !time.Now().Before(ticket.ExpiresAt) {
 		httpx.WriteError(w, r, s.notFound())
 		return
 	}
-	if bound && (ticket.UserID == nil || !s.canUseAgentTransfer(r.Context(), actor, *ticket.UserID, ticket.AccessTokenID, auth.ScopeRead)) {
+	sameUser := ticket.UserID != nil && actor != nil && actor.User.ID == *ticket.UserID
+	bindingOK := sameUser && ticketBindingMatchesActor(actor, ticket)
+	// 票据绑定（字节/预览授权已由 policy 判定；这里只处理 capability 的持有者绑定）。
+	// 登录签发的票据（含公开票据）必须由同一用户且同一会话/访问令牌兑换：token URL 是 capability。
+	if ticket.UserID != nil && (!sameUser || !bindingOK) {
 		httpx.WriteError(w, r, s.notFound())
 		return
-	}
-	sameUser := ticket.UserID != nil && actor != nil && actor.User.ID == *ticket.UserID
-	bindingOK := sameUser && (bound || ticketBindingMatchesActor(actor, ticket))
-	switch {
-	case work.Visibility != "public":
-		// 私有作品：只允许所有者本人、私有签发且当前请求凭证正是票据绑定凭证。
-		if ticket.IssuedVisibility != "private" || ticket.UserID == nil || *ticket.UserID != work.OwnerID || !bindingOK {
-			httpx.WriteError(w, r, s.notFound())
-			return
-		}
-	case ticket.IssuedVisibility == "private":
-		// 私有签发票据在作品后来公开时仍要求绑定凭证仍有效（退出/撤销即失效）。
-		if !bindingOK {
-			httpx.WriteError(w, r, s.notFound())
-			return
-		}
-	default:
-		// 公开票据：作品仍公开时可用；匿名票据不要求登录，登录绑定的票据仍要求同一用户。
-		if ticket.UserID != nil && !sameUser {
-			httpx.WriteError(w, r, s.notFound())
-			return
-		}
 	}
 	// P1 分发内容为确定性 tarball；缺失 dist 说明版本未完成生成，不做旧原始包回退。
 	distSHA := ""
@@ -1128,8 +1103,8 @@ func (s *Server) serveDownload(w http.ResponseWriter, r *http.Request, ticket *m
 	w.Header().Set("Content-Type", "application/gzip")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
-	// 票据兑换是按凭证的私有响应：禁止共享缓存，且每次请求都重新校验分发策略。
-	w.Header().Set("Cache-Control", workstate.CacheControlPrivateNoStore)
+	// 票据兑换按凭证的私有响应：缓存结论来自 policy（capability URL 恒 private,no-store）。
+	httpx.SetCache(w, string(decision.Cache), policy.VaryHeader(decision))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("ETag", `"`+bare+`"`)
 	w.WriteHeader(http.StatusOK)

@@ -15,12 +15,13 @@ import {
   mapVersionSummary, mapWorkCard, mapWorkModerationDetail, mapWorkStatsResponse, mapWorkView, parseApprovalOutcome, parseErrorBody,
   selectFixedVersion, toPage,
 } from './api-mapping.ts'
+import { decodeWorkPatch } from './work-patch.ts'
 import type {
   AdminAppeal, AdminModerationOverview, AdminOverview, AppealDecision, AppealSubmission, Approval, ApprovalOutcome,
   AuditRecord, BookmarkView, CreateUploadInput, CreateVersionInput, CreateWorkInput, DecideAppealInput,
   Feedback, FollowingUser, FollowResult, Identity, JobRecord, LicenseOption, LikeResult, MemberSummary, MyAppeal,
   Page, PackageAvailability, PackageMetadata, PackageResolution, PreviewTicket, PublishVersionResult, RegistryCatalogEntry,
-  RegistryDiscovery, RegistryHealth, RegistryManifest, RegistryPackument, ResolveFeedbackInput, RestoreInput,
+  RegistryDiscovery, RegistryHealth, RegistryManifest, RegistryPackument, RestoreInput,
   SessionResponse, SubmitAppealInput, SubmitFeedbackInput, TakedownInput, UploadComplete, UploadPartResult, UploadSession, UploadStatus, WorkStatsResponse,
   User, UserProfile, VersionLegalPatch, VersionSummary, VersionView, WorkCard, WorkModerationDetail, WorkPatch,
   WorksQuery, WorkView,
@@ -281,9 +282,10 @@ class ApiClient {
   }
 
   async updateWork(workId: string, patch: WorkPatch): Promise<WorkCard> {
+    const strictPatch = decodeWorkPatch(patch as unknown as Record<string, unknown>)
     return unwrapWork(await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}`, {
       method: 'PATCH',
-      body: JSON.stringify(patch),
+      body: JSON.stringify(strictPatch),
     }))
   }
 
@@ -486,12 +488,14 @@ class ApiClient {
     return toPage(payload, mapBookmarkView, ['bookmarks', 'items'])
   }
 
-  async meFeedback(): Promise<Page<Feedback>> {
-    return toPage(await this.request<unknown>('/api/me/feedback'), mapFeedback, ['feedback', 'items'])
-  }
 
-  async meFeedbackTodo(): Promise<Page<Feedback>> {
-    return toPage(await this.request<unknown>('/api/me/feedback/todo'), mapFeedback, ['feedback', 'items'])
+
+
+
+  /** 举报历史兜底：只读取 report 行。 */
+  async myReports(): Promise<Page<Feedback>> {
+    const page = toPage(await this.request<unknown>('/api/me/feedback'), mapFeedback, ['feedback', 'items'])
+    return { ...page, items: page.items.filter(item => item.kind === 'report') }
   }
 
   async submitFeedback(workId: string, input: SubmitFeedbackInput): Promise<Feedback> {
@@ -502,23 +506,11 @@ class ApiClient {
     return mapFeedback(isRecord(payload) && isRecord(payload.feedback) ? payload.feedback : payload)
   }
 
-  async trackFeedback(feedbackId: string): Promise<unknown> {
-    return (await this.request<unknown>(`/api/feedback/${encodeURIComponent(feedbackId)}/track`, { method: 'POST' })) ?? {}
-  }
 
-  async resolveFeedback(feedbackId: string, input: ResolveFeedbackInput): Promise<unknown> {
-    return (await this.request<unknown>(`/api/feedback/${encodeURIComponent(feedbackId)}/resolve`, {
-      method: 'POST',
-      body: JSON.stringify(input),
-    })) ?? {}
-  }
 
-  async dismissFeedback(feedbackId: string, internalReason: string): Promise<unknown> {
-    return (await this.request<unknown>(`/api/feedback/${encodeURIComponent(feedbackId)}/dismiss`, {
-      method: 'POST',
-      body: JSON.stringify({ internalReason }),
-    })) ?? {}
-  }
+
+
+
 
   // ---- governance: owner ---------------------------------------------------
 
@@ -605,6 +597,14 @@ class ApiClient {
   /** 只读 Registry/dist 健康；purge 动作在 P2。 */
   async adminRegistry(): Promise<RegistryHealth> {
     return mapRegistryHealth(await this.request<unknown>('/api/admin/registry'))
+  }
+
+  /** 举报处置（P1 report 兜底）。 */
+  async dismissReport(feedbackId: string, internalReason: string): Promise<unknown> {
+    return (await this.request<unknown>(`/api/feedback/${encodeURIComponent(feedbackId)}/dismiss`, {
+      method: 'POST',
+      body: JSON.stringify({ internalReason }),
+    })) ?? {}
   }
 
   async adminReports(): Promise<Page<Feedback>> {

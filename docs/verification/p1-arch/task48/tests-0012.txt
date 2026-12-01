@@ -1,0 +1,6 @@
+=== RUN   TestMigration0012DropsQualityFeedback
+--- PASS: TestMigration0012DropsQualityFeedback (0.53s)
+=== RUN   TestMigration0012EmptyDatabase
+--- PASS: TestMigration0012EmptyDatabase (0.68s)
+PASS
+ok  	yaji/internal/migrate	1.704s

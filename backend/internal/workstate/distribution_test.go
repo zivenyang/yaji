@@ -78,10 +78,10 @@ func TestCanPreviewMatrix(t *testing.T) {
 		{name: "公开已发布匿名可预览", work: publicActive, version: published, viewer: guest},
 		{name: "公开归档可预览", work: publicArchived, version: published, viewer: guest},
 		{name: "合并关闭下载仍可预览（allowDownload 不影响）", work: publicActive, version: published, viewer: guest},
-		{name: "私有 owner 可预览", work: privateActive, version: published, viewer: owner},
+		{name: "私有 owner 也不得预览字节", work: privateActive, version: published, viewer: owner, wantCode: CodeNotFound},
 		{name: "私有匿名隐藏", work: privateActive, version: published, viewer: guest, wantCode: CodeNotFound},
 		{name: "下架 owner 也不可预览", work: publicTakenDown, version: published, viewer: owner, wantCode: CodeWorkTakenDown},
-		{name: "隔离 owner 拒绝", work: publicActive, version: quarantined, viewer: owner, wantCode: CodeWorkQuarantined},
+		{name: "隔离 owner 也拒绝字节", work: publicActive, version: quarantined, viewer: owner, wantCode: CodeVersionNotFound},
 		{name: "隔离匿名不可见", work: publicActive, version: quarantined, viewer: guest, wantCode: CodeVersionNotFound},
 	}
 	for _, tc := range cases {

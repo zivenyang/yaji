@@ -10,6 +10,7 @@ import (
 
 	"yaji/internal/httpx"
 	"yaji/internal/model"
+	"yaji/internal/policy"
 	"yaji/internal/storage"
 )
 
@@ -45,7 +46,7 @@ func (s *Service) handlePackageMetadata(w http.ResponseWriter, r *http.Request) 
 		httpx.WriteError(w, r, ae)
 		return
 	}
-	s.writeJSON(w, r, packument, "public, max-age=30, must-revalidate")
+	s.writeJSON(w, r, packument, string(policy.CachePublic30s), policy.VaryHeader(policy.CacheForList(registryViewer(r))))
 }
 
 // PackageResolve 是固定版本解析响应（/api/packages/{owner}/{slug}/{versionOrTag}）。
@@ -90,7 +91,7 @@ func (s *Service) handlePackageResolve(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, ae)
 		return
 	}
-	version, ae := s.selectVersion(versions, versionOrTag)
+	version, ae := s.selectVersion(pkg.work, versions, versionOrTag)
 	if ae != nil {
 		httpx.WriteError(w, r, ae)
 		return
@@ -114,7 +115,7 @@ func (s *Service) handlePackageResolve(w http.ResponseWriter, r *http.Request) {
 		ManifestURL:     "/api/registry/packages/" + url.PathEscape(pkg.owner.Username) + "/" + url.PathEscape(*pkg.work.Slug) + "/" + url.PathEscape(sem),
 		RegistryURL:     "/api/registry/packages/" + url.PathEscape(pkg.owner.Username) + "/" + url.PathEscape(*pkg.work.Slug),
 	}
-	s.writeJSON(w, r, resp, "public, max-age=30, must-revalidate")
+	s.writeJSON(w, r, resp, string(policy.CachePublic30s), policy.VaryHeader(policy.CacheForList(registryViewer(r))))
 }
 
 // handlePackageDist 按固定版本返回确定性 tarball（与 Registry dist 同源校验）。
@@ -134,7 +135,7 @@ func (s *Service) handlePackageDist(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, ae)
 		return
 	}
-	version, ae := s.selectVersion(versions, versionID)
+	version, ae := s.selectVersion(pkg.work, versions, versionID)
 	if ae != nil {
 		httpx.WriteError(w, r, ae)
 		return
@@ -146,7 +147,7 @@ func (s *Service) handlePackageDist(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Disposition", `attachment; filename="`+versionFileName(pkg.pkg, version)+`"`)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	s.writeBytes(w, r, data, "application/gzip", manifestETag(*version.DistSHA256), "public, max-age=300, must-revalidate")
+	s.writeBytes(w, r, data, "application/gzip", manifestETag(*version.DistSHA256), string(policy.CachePublic30s), policy.VaryHeader(policy.CacheForList(registryViewer(r))))
 }
 
 // distRefView 转换分发摘要；缺失时返回 nil。

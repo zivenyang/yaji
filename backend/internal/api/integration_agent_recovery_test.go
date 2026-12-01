@@ -99,8 +99,8 @@ func TestAgentAtomicRecovery(t *testing.T) {
 					stateSQL, stateArg = `select id from works where title=$1`, title
 				case "feedback.submit":
 					bearer = reporterToken
-					path, tool = "/api/works/"+fixedWork+"/feedback", "yaji_submit_feedback"
-					args = map[string]any{"versionId": versionID, "kind": "quality", "title": title, "expected": "有负责人", "actual": "无负责人"}
+					path, tool = "/api/works/"+fixedWork+"/feedback", "yaji_submit_report"
+					args = map[string]any{"versionId": versionID, "kind": "report", "title": title}
 					if protocol == "MCP" {
 						args["workId"] = fixedWork
 					}

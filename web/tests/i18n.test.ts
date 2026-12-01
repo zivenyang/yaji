@@ -80,7 +80,7 @@ test('backend error codes get English messages while unknown codes keep the serv
 })
 
 test('P1 publish and governance error codes are mapped in both locales', () => {
-  const codes = ['slug_taken', 'slug_locked', 'kind_mismatch', 'kind_pending', 'legal_confirmation_required', 'license_conflict', 'invalid_license', 'no_stable_version', 'no_prerelease', 'work_archived', 'work_taken_down', 'work_quarantined', 'field_removed', 'upload_incomplete', 'upload_part_mismatch', 'upload_expired']
+  const codes = ['slug_taken', 'slug_locked', 'kind_mismatch', 'kind_pending', 'legal_confirmation_required', 'license_conflict', 'invalid_license', 'no_stable_version', 'no_prerelease', 'work_archived', 'work_taken_down', 'work_quarantined', 'unknown_field', 'upload_incomplete', 'upload_part_mismatch', 'upload_expired']
   for (const code of codes) {
     const english = localizeApiErrorMessage({ code, message: '' }, 'en-US')
     const chinese = localizeApiErrorMessage({ code, message: '' }, 'zh-CN')
@@ -90,6 +90,10 @@ test('P1 publish and governance error codes are mapped in both locales', () => {
   }
   assert.match(localizeApiErrorMessage({ code: 'slug_locked', message: '' }, 'zh-CN'), /首次发布/)
   assert.match(localizeApiErrorMessage({ code: 'legal_confirmation_required', message: '' }, 'en-US'), /license/i)
+  assert.match(localizeApiErrorMessage({ code: 'unknown_field', message: '' }, 'en-US'), /field/i)
+  assert.match(localizeApiErrorMessage({ code: 'unknown_field', message: '' }, 'zh-CN'), /字段/)
+  const retiredQualityPrefix = ['studio', 'quality'].join('.')
+  assert.equal(Object.keys(zhCN).some(key => key.startsWith(retiredQualityPrefix)), false, 'retired Studio quality copy must be removed')
 })
 
 test('user-facing Chinese copy never uses 制品 as the main noun', () => {

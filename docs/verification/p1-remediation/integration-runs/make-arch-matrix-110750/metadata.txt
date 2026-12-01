@@ -1,0 +1,11 @@
+runId=make-arch-matrix-110750
+isolation=1
+project=yaji-it-ea9a5215
+network=yaji-it-ea9a5215-net
+dbName=yaji_it_ea9a5215
+bucket=yaji-it-ea9a5215
+anonVolumes=cdc6c814bf8c6be0c13997ad5905f37bd6ccffe9cc431fb59e1d5e1c00ff89c6 a49ca65a2737c2719c5e1305cb3a1cddbff8f5db5277210101930b5fe715a7c5
+pgPort=60207
+rustfsPort=60208
+testExit=0
+cleanupFailures=0

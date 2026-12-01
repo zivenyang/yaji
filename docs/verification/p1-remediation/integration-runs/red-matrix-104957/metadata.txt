@@ -1,0 +1,11 @@
+runId=red-matrix-104957
+isolation=1
+project=yaji-it-1f94032a
+network=yaji-it-1f94032a-net
+dbName=yaji_it_1f94032a
+bucket=yaji-it-1f94032a
+anonVolumes=3e4eb1ab9e833d08010c163ba0aa505bac8c8ccb01b57cf19947522faf33c2d1 734477575b5245ef82a45e90b328ef6655bf234a04ce4be7c8270051fc125dcb
+pgPort=58325
+rustfsPort=58326
+testExit=1
+cleanupFailures=0

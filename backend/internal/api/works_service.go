@@ -19,6 +19,7 @@ import (
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
 	"yaji/internal/model"
+	"yaji/internal/policy"
 	"yaji/internal/registry"
 	"yaji/internal/semver"
 	"yaji/internal/storage"
@@ -68,9 +69,7 @@ func (s *Server) getVersionInWork(ctx context.Context, workID, versionID string)
 
 // ---------- P1 发布治理：workstate 适配与写守卫 ----------
 
-// workstateViewer 把请求身份映射为 workstate 读者视角。
-// 匿名、登录用户、所有者（由 UserID 与作品 OwnerID 比较得出）与管理员分别对应；
-// 管理员日常读取不借管理身份越权（break-glass 见设计 §3.5.4，不在本函数建模）。
+// workstateViewer 是旧调用点的兼容适配；新代码只允许调用 policy.Evaluate。
 func workstateViewer(actor *auth.Actor) workstate.Viewer {
 	if actor == nil {
 		return workstate.GuestViewer()
@@ -81,77 +80,113 @@ func workstateViewer(actor *auth.Actor) workstate.Viewer {
 	return workstate.UserViewer(actor.User.ID)
 }
 
-// workProjection 把 model.Work 投影为 workstate.Work：三轴事实为
-// visibility、archived_at != nil、moderation_state，其余字段不参与治理判定。
+// workProjection 把作品行投影为 workstate.Work（仅供选择算法等非授权路径使用）。
 func workProjection(w *model.Work) workstate.Work {
 	if w == nil {
 		return workstate.Work{}
 	}
-	return workstate.Work{
-		ID:              w.ID,
-		OwnerID:         w.OwnerID,
-		Visibility:      w.Visibility,
-		Archived:        w.ArchivedAt != nil,
-		ModerationState: w.ModerationState,
-	}
+	return workstate.Work{ID: w.ID, OwnerID: w.OwnerID, Visibility: w.Visibility,
+		Archived: w.ArchivedAt != nil, ModerationState: w.ModerationState}
 }
 
-// versionProjection 把 model.WorkVersion 投影为 workstate.VersionRef。
+// versionProjection 把版本行投影为 workstate.VersionRef（仅供选择算法等非授权路径使用）。
 func versionProjection(v *model.WorkVersion) workstate.VersionRef {
 	if v == nil {
 		return workstate.VersionRef{}
 	}
-	facts := versionpipe.ExposureFactsFromVersion(v.Status, v.LicenseSource, v.LegalDetection, v.ScanFindings, v.ScanState)
-	return workstate.VersionRef{
-		ID: v.ID, WorkID: v.WorkID, Semver: v.Semver, Status: v.Status,
-		Prerelease: v.Prerelease, PublishedAt: v.PublishedAt,
-		LicenseSource: v.LicenseSource, LegalConflict: facts.LegalConflict,
-		LegalNeedsConfirmation: facts.LegalNeedsConfirmation,
-		LicenseConfidence:      facts.LicenseConfidence, ScanBlocked: facts.ScanBlocked,
-	}
+	f := versionpipe.ExposureFactsFromVersion(v.Status, v.LicenseSource, v.LegalDetection, v.ScanFindings, v.ScanState)
+	return workstate.VersionRef{ID: v.ID, WorkID: v.WorkID, Semver: v.Semver, Status: v.Status,
+		Prerelease: v.Prerelease, PublishedAt: v.PublishedAt, LicenseSource: v.LicenseSource,
+		LegalConflict: f.LegalConflict, LegalNeedsConfirmation: f.LegalNeedsConfirmation,
+		LicenseConfidence: f.LicenseConfidence, ScanBlocked: f.ScanBlocked}
 }
 
-// versionScanBlocked 判断版本是否被同步凭据扫描阻断（P1-04）。
-func versionScanBlocked(v *model.WorkVersion) bool {
-	if v == nil {
-		return false
+// policyViewer 把请求身份映射为策略内核视角（唯一授权入口）。
+func policyViewer(actor *auth.Actor) policy.Viewer {
+	if actor == nil {
+		return policy.GuestViewer()
 	}
-	if v.ScanState == "blocked" {
-		return true
-	}
-	if len(v.ScanFindings) == 0 {
-		return false
-	}
-	var findings []struct {
-		Severity string `json:"severity"`
-	}
-	if err := json.Unmarshal(v.ScanFindings, &findings); err != nil {
-		return false
-	}
-	for _, f := range findings {
-		if f.Severity == "block" {
-			return true
+	scopes := make([]string, 0, 4)
+	for _, scope := range []string{auth.ScopeRead, auth.ScopeSocial, auth.ScopePublish, auth.ScopeFeedback, auth.ScopeAdmin} {
+		if actor.HasScope(scope) {
+			scopes = append(scopes, scope)
 		}
 	}
-	return false
+	if actor.IsAdmin() {
+		return policy.AdminViewer(actor.User.ID, scopes)
+	}
+	return policy.UserViewer(actor.User.ID, scopes)
 }
 
-// canReadWork：公开且未下架作品（含归档）所有人可读；私有/下架作品仅所有者可读。
-// 有效状态矩阵统一由 workstate 维护，避免多处实现漂移（§3.2、§3.4、§3.5）。
+// policyWork 把作品行投影为策略事实。
+func policyWork(w *model.Work) policy.WorkFacts {
+	if w == nil {
+		return policy.WorkFacts{}
+	}
+	return policy.WorkFactsFrom(w.ID, w.OwnerID, w.Visibility, w.ModerationState,
+		w.ArchivedAt != nil, w.AllowDownload, w.AllowFork)
+}
+
+// policyVersion 把版本行投影为策略事实（法务/扫描由 versionpipe 唯一解析）。
+func policyVersion(v *model.WorkVersion) policy.VersionFacts {
+	if v == nil {
+		return policy.VersionFacts{}
+	}
+	return policy.VersionFactsFrom(v.ID, v.Status, v.LicenseSource, v.LegalDetection,
+		v.ScanFindings, v.ScanState, v.DistSHA256 != nil)
+}
+
+// writePolicyError 输出策略拒绝：状态码由 policy 给出，下架公开面按实例配置降级 404；
+// 拒绝响应一律 private,no-store（缓存由 policy 结论决定，不在这里自行判断）。
+func (s *Server) writePolicyError(w http.ResponseWriter, r *http.Request, d policy.Decision) {
+	httpx.SetCache(w, string(d.Cache), d.Vary)
+	status := d.HTTPStatus
+	if d.ErrorCode == workstate.CodeWorkTakenDown && s.Cfg.TakedownPublicStatus == "404" {
+		status = http.StatusNotFound
+	}
+	if d.Message == "" {
+		d.Message = "请求不被允许"
+	}
+	httpx.WriteError(w, r, httpx.Err(status, d.ErrorCode, d.Message))
+}
+
+// requireReadableWork 校验作品读权限（policy 唯一授权）；成功时写入策略缓存头。
+func (s *Server) requireReadableWork(w http.ResponseWriter, r *http.Request, actor *auth.Actor, work *model.Work) bool {
+	d := policy.Evaluate(policyViewer(actor), policyWork(work), nil, policy.ActionReadMetadata)
+	if !d.Allowed {
+		s.writePolicyError(w, r, d)
+		return false
+	}
+	httpx.SetCache(w, string(d.Cache), d.Vary)
+	return true
+}
+
+// requireReadableVersion 校验版本读权限（固定版/列表共用 policy）。
+func (s *Server) requireReadableVersion(w http.ResponseWriter, r *http.Request, actor *auth.Actor, work *model.Work, version *model.WorkVersion) bool {
+	ver := policyVersion(version)
+	d := policy.Evaluate(policyViewer(actor), policyWork(work), &ver, policy.ActionReadMetadata)
+	if !d.Allowed {
+		s.writePolicyError(w, r, d)
+		return false
+	}
+	httpx.SetCache(w, string(d.Cache), d.Vary)
+	return true
+}
+
+// canReadWork/ canReadVersion 是内部判定包装（policy 决策），不直接调用 workstate。
 func canReadWork(actor *auth.Actor, w *model.Work) bool {
-	return workstate.CanReadWork(workProjection(w), workstateViewer(actor))
+	return policy.EvaluateWork(policyViewer(actor), policyWork(w), policy.ActionReadMetadata).Allowed
 }
 
-// canReadVersion：所有者可读自己作品的任意版本；其他读者仅公开未下架作品（含归档）
-// 的 published 版本。已撤回/隔离版本对非所有者不可见，固定链接不回退（§3.3.5）。
 func canReadVersion(actor *auth.Actor, w *model.Work, v *model.WorkVersion) bool {
-	return workstate.CanReadVersion(workProjection(w), versionProjection(v), workstateViewer(actor))
+	ver := policyVersion(v)
+	return policy.EvaluateVersion(policyViewer(actor), policyWork(w), ver, policy.ActionReadMetadata).Allowed
 }
 
-// writeWorkstateError 输出 workstate 守卫错误。
-// 下架作品公开面按实例配置 YAJI_TAKEDOWN_PUBLIC_STATUS 返回 410（默认）或 404。
+// writeWorkstateError 输出旧调用点的 workstate 错误（新代码应走 writePolicyError）。
 func (s *Server) writeWorkstateError(w http.ResponseWriter, r *http.Request, err *workstate.Error) {
 	if err == nil {
+		httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
 		httpx.WriteError(w, r, s.notFound())
 		return
 	}
@@ -159,57 +194,60 @@ func (s *Server) writeWorkstateError(w http.ResponseWriter, r *http.Request, err
 	if err.Code == workstate.CodeWorkTakenDown && s.Cfg.TakedownPublicStatus == "404" {
 		status = http.StatusNotFound
 	}
+	httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
 	httpx.WriteError(w, r, httpx.Err(status, err.Code, err.Message))
 }
 
-// requireReadableWork 校验作品读权限；失败时已写响应，调用方直接 return。
-func (s *Server) requireReadableWork(w http.ResponseWriter, r *http.Request, actor *auth.Actor, work *model.Work) bool {
-	err := workstate.ReadError(workProjection(work), workstateViewer(actor))
-	if err == nil {
-		return true
-	}
-	s.writeWorkstateError(w, r, err)
-	return false
-}
-
-// requireReadableVersion 校验版本读权限；失败时已写响应。
-func (s *Server) requireReadableVersion(w http.ResponseWriter, r *http.Request, actor *auth.Actor, work *model.Work, version *model.WorkVersion) bool {
-	err := workstate.VersionReadError(workProjection(work), versionProjection(version), workstateViewer(actor))
-	if err == nil {
-		return true
-	}
-	s.writeWorkstateError(w, r, err)
-	return false
-}
-
-// guardWorkWrite 校验作品级写操作（角色 + 归档/下架生命周期）；失败时已写响应。
+// guardWorkWrite 校验作品级写操作：先 policy 授权/生命周期，再 workstate 细粒度动作状态机。
 func (s *Server) guardWorkWrite(w http.ResponseWriter, r *http.Request, actor *auth.Actor, work *model.Work, action workstate.Action) bool {
-	err := workstate.GuardWorkAction(workProjection(work), action, workstateViewer(actor))
-	if err == nil {
+	viewer := policyViewer(actor)
+	var d policy.Decision
+	switch action {
+	case workstate.ActionAdminTakedownWork, workstate.ActionAdminRestoreWork:
+		d = policy.EvaluateAdminWrite(viewer, policyWork(work), nil, action)
+	case workstate.ActionCreateIssue, workstate.ActionCommentIssue:
+		// Issue/反馈是登录读者可执行的社交写动作，不是 owner-only 发布写。
+		d = policy.Evaluate(viewer, policyWork(work), nil, policy.ActionWriteSocial)
+		if d.Allowed {
+			if err := workstate.GuardWorkAction(workProjection(work), action, workstateViewer(actor)); err != nil {
+				// 归档/下架等状态错误必须原样透传（如 409 work_archived），不能降级成 owner-only 403。
+				s.writeWorkstateError(w, r, err)
+				return false
+			}
+		}
+	default:
+		d = policy.EvaluateDomainWorkWrite(viewer, policyWork(work), action)
+	}
+	if d.Allowed {
 		return true
 	}
-	s.writeWorkstateError(w, r, err)
+	s.writePolicyError(w, r, d)
 	return false
 }
 
-// guardVersionWrite 校验版本级写操作（角色 + 作品生命周期 + 版本状态机）；失败时已写响应。
+// guardVersionWrite 校验版本级写操作：policy 授权 + workstate 版本状态机。
 func (s *Server) guardVersionWrite(w http.ResponseWriter, r *http.Request, actor *auth.Actor, work *model.Work, version *model.WorkVersion, action workstate.Action) bool {
-	err := workstate.GuardVersionAction(workProjection(work), versionProjection(version), action, workstateViewer(actor))
-	if err == nil {
+	ver := policyVersion(version)
+	viewer := policyViewer(actor)
+	var d policy.Decision
+	switch action {
+	case workstate.ActionAdminQuarantineVersion, workstate.ActionAdminRestoreVersion:
+		d = policy.EvaluateAdminWrite(viewer, policyWork(work), &ver, action)
+	default:
+		d = policy.EvaluateDomainVersionWrite(viewer, policyWork(work), ver, action)
+	}
+	if d.Allowed {
 		return true
 	}
-	s.writeWorkstateError(w, r, err)
+	s.writePolicyError(w, r, d)
 	return false
 }
 
 // requireWorkVisible 保留旧调用点语义：不可读统一 404，不泄露私有作品。
 func (s *Server) requireWorkVisible(r *http.Request, w *model.Work) error {
-	err := workstate.ReadError(workProjection(w), workstateViewer(s.actor(r)))
-	if err == nil {
+	d := policy.Evaluate(policyViewer(s.actor(r)), policyWork(w), nil, policy.ActionReadMetadata)
+	if d.Allowed {
 		return nil
-	}
-	if err.Code == workstate.CodeWorkTakenDown {
-		return httpx.Err(http.StatusNotFound, "not_found", "作品不存在")
 	}
 	return httpx.Err(http.StatusNotFound, "not_found", "作品不存在")
 }
@@ -222,11 +260,9 @@ func (s *Server) visibleVersion(ctx context.Context, w *model.Work, actor *auth.
 		return nil, err
 	}
 	byID := make(map[string]*model.WorkVersion, len(rows))
-	refs := make([]workstate.VersionRef, 0, len(rows))
 	for i := range rows {
 		rows[i].Decode()
 		byID[rows[i].ID] = &rows[i]
-		refs = append(refs, versionProjection(&rows[i]))
 	}
 	work := workProjection(w)
 	privileged := actor != nil && (actor.User.ID == w.OwnerID || actor.IsAdmin())
@@ -234,7 +270,7 @@ func (s *Server) visibleVersion(ctx context.Context, w *model.Work, actor *auth.
 	// owner/admin 治理视图与私有作品 Studio 保留原始指针（响应 private,no-store）。
 	if w.DefaultVersionID != nil {
 		if v := byID[*w.DefaultVersionID]; v != nil && !v.Prerelease {
-			if privileged || workstate.Exposable(work, versionProjection(v)) {
+			if privileged || policy.ExposeVersion(policyWork(w), policyVersion(v)) {
 				return v, nil
 			}
 		}
@@ -243,7 +279,7 @@ func (s *Server) visibleVersion(ctx context.Context, w *model.Work, actor *auth.
 		// 私有作品没有公开受众，保持服务端指针语义供 Studio 使用。
 		return nil, nil
 	}
-	sel := workstate.SelectExposableVersions(work, refs)
+	sel := exposableSelection(w, rows)
 	if sel.Default == nil {
 		return nil, nil
 	}
@@ -588,7 +624,7 @@ func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []mode
 		}
 		var sel workstate.Selection
 		if workstate.EffectiveState(workProjection(&w)).IsPublicVisible() {
-			sel = workstate.SelectExposableVersions(workProjection(&w), refs)
+			sel = exposableCardSelection(&w, publishedByWork[w.ID])
 		} else {
 			// 私有/下架作品没有公开受众（读取已由作品守卫限制），保留服务端指针语义，
 			// 避免 owner Studio 看不到 default/latest；响应仍 private,no-store（R-02）。
@@ -651,6 +687,39 @@ func cardVersionRef(v *cardVersion) workstate.VersionRef {
 	ref.LicenseConfidence = facts.LicenseConfidence
 	ref.ScanBlocked = facts.ScanBlocked
 	return ref
+}
+
+// exposableCardSelection 是卡片批量查询的暴露过滤版本选择（policy 授权）。
+func exposableCardSelection(w *model.Work, cards []cardVersion) workstate.Selection {
+	wf := policyWork(w)
+	refs := make([]workstate.VersionRef, 0, len(cards))
+	for i := range cards {
+		ref := cardVersionRef(&cards[i])
+		if policy.ExposeVersion(wf, policyVersionFromRef(ref)) {
+			refs = append(refs, ref)
+		}
+	}
+	return workstate.SelectVersions(refs)
+}
+
+// policyVersionFromRef 把 workstate.VersionRef 映射回 policy.VersionFacts（仅包装，不复制规则）。
+func policyVersionFromRef(ref workstate.VersionRef) policy.VersionFacts {
+	return policy.VersionFacts{ID: ref.ID, Status: ref.Status, LicenseSource: ref.LicenseSource,
+		LegalConflict: ref.LegalConflict, LegalNeeds: ref.LegalNeedsConfirmation,
+		LicenseConfidence: ref.LicenseConfidence, ScanBlocked: ref.ScanBlocked}
+}
+
+// exposableSelection 在 policy 暴露资格过滤后的版本集合上重算 default/latest/@next。
+// 排序算法复用 workstate.SelectVersions；授权/暴露判定只走 policy。
+func exposableSelection(w *model.Work, versions []model.WorkVersion) workstate.Selection {
+	wf := policyWork(w)
+	eligible := make([]model.WorkVersion, 0, len(versions))
+	for i := range versions {
+		if policy.ExposeVersion(wf, policyVersion(&versions[i])) {
+			eligible = append(eligible, versions[i])
+		}
+	}
+	return workstate.SelectVersions(versionRefs(eligible))
 }
 
 // packageName 由 owner username + 作品 slug 组成对外包名（§5.1）；slug 回填完成前可能为空。

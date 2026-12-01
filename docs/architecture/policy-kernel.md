@@ -62,6 +62,22 @@ type Decision struct {
 4. **契约一致性检查**：OpenAPI/文档路由清单与 `server.go` 注册路由差集为 0；旧路由/旧字段若出现即失败。
 5. 每次合并前由独立 reviewer 用新 SHA 复跑矩阵与负控，不接受旧 PASS。
 
+### 2.1 验证实现清单（task-47）
+
+| 门禁 | 实现/命令 | 通过判据 |
+|---|---|---|
+| 静态守卫 | `cd backend && go test ./internal/architecture -count=1` | 5 组规则全绿；`TestGuardSelfTest` 证明可失败 |
+| 入口矩阵 | `YAJI_TEST_ISOLATION=1 bash scripts/p1-arch-matrix.sh`（`backend/internal/api/conformance_matrix_test.go`） | works/包/Registry/MCP/票/预览交叉 diff=0；缓存/Vary/错误码符合契约 |
+| 矩阵负控 | `TestMatrixDiffDetectorSelfTest`（含在矩阵文件）+ `scripts/p1-arch-negative-controls.sh` | 故意错配/特权缓存违规必须被判失败 |
+| 门禁接线 | `make verify-architecture`（`YAJI_ARCH_MATRIX=1` 时含矩阵）；`make verify` 已并入静态守卫 | 新 SHA 上 verify/verify-architecture 绿 |
+| 证据 | `docs/verification/p1-arch/README.md`、`docs/verification/p1-remediation/integration-runs/<runId>/` | 原始日志可复核，不接受旧 PASS |
+
+矩阵维度（实现事实来源）：作品 public active/archived/taken_down/private；版本 published/withdrawn/quarantined/
+ready/法务未确认冲突/scan blocked；viewer 匿名/登录非 owner/owner/admin/agent read/agent admin；
+入口 works 详情-固定版-文件 / 包 API / Registry manifest-dist / MCP get_work / 下载票据 / 预览票据。
+拒绝响应不得公共缓存；匿名无特权表示 `public, max-age=30, must-revalidate`；其余 `private, no-store` +
+`Vary: Cookie, Authorization`。
+
 ## 3. 旧架构/旧契约/旧协议清理（不再兼容）
 
 原则：**运行时不保留 pre-P1 兼容分支**；历史数据只允许一次性离线迁移工具，不进入正常运行时。P1 设计明确保留的 report 兜底（D-04）保留；其余 pre-P1 协议删除。

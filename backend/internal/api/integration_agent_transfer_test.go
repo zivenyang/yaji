@@ -10,9 +10,12 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"yaji/internal/auth"
 )
 
 func TestAgentAuthenticatedTransfer(t *testing.T) {
@@ -127,60 +130,84 @@ finally:
 		t.Fatalf("版本缺少 dist_sha256（task-17 未接线？）: %v", err)
 	}
 	dlArgs := map[string]any{"workId": work, "versionId": version}
-	id, get := issue("yaji_create_download_ticket", "download", "transfer-download-1", dlArgs)
-	if obj := call("yaji_create_download_ticket", dlArgs, "transfer-download-1"); obj["sha256"] != distSHA || obj["downloadId"] != id || int64(obj["size"].(float64)) != distSize {
-		t.Fatalf("download did not replay dist checksum or transfer ID: %+v", obj)
+	// 架构收敛：旧 by-id 协议删除，MCP 下载票只返回 token URL `/api/transfers/downloads/{token}`。
+	dlObj := call("yaji_create_download_ticket", dlArgs, "transfer-download-1")
+	dlURL, _ := dlObj["url"].(string)
+	u, uerr := url.Parse(dlURL)
+	if dlURL != e.origin+u.Path || uerr != nil || !strings.HasPrefix(u.Path, "/api/transfers/downloads/") || strings.Contains(u.Path, "/by-id/") {
+		t.Fatalf("%s 的响应不是 token 下载 URL: %q", "yaji_create_download_ticket", dlURL)
 	}
-	// 公开作品：其他登录用户可申请票据，但票据绑定签发者，换人兑换仍 404（见下方 transfer 断言）。
-	for _, token := range []string{"", outsider} {
+	get := u.Path
+	var id string
+	if err := e.store.QueryRow(context.Background(),
+		`select id from download_tickets where work_id=$1 and version_id=$2 order by created_at desc limit 1`, work, version).Scan(&id); err != nil || id == "" {
+		t.Fatalf("读取下载票据 ID 失败: %v", err)
+	}
+	if obj := call("yaji_create_download_ticket", dlArgs, "transfer-download-1"); obj["sha256"] != distSHA || obj["url"] != dlURL || int64(obj["size"].(float64)) != distSize {
+		t.Fatalf("download did not replay dist checksum or token URL: %+v", obj)
+	}
+	// 公开作品：票据是 capability URL，绑定签发 OAuth 令牌；匿名/他人/同用户不同令牌均 404。
+	for _, token := range []string{"", outsider, carrier} {
 		transfer(http.MethodGet, get, token, nil, 404)
 	}
-	out := transfer(http.MethodGet, get, carrier, nil, 200)
+	out := transfer(http.MethodGet, get, issuer, nil, 200)
 	if got := "sha256:" + fmt.Sprintf("%x", sha256.Sum256(out)); got != distSHA {
 		t.Fatalf("downloaded tarball sha256=%s，期望 dist_sha256=%s", got, distSHA)
 	}
 	if content := readTarballFile(t, out, "index.html"); !bytes.Equal(content, data) {
 		t.Fatal("tarball 内 index.html 内容与原上传不一致")
 	}
-	localMove("get", id, "download.tgz", distSHA)
-	if downloaded, err := os.ReadFile(filepath.Join(workspace, "download.tgz")); err != nil {
-		t.Fatal("本地传输端未写出下载文件")
-	} else if got := "sha256:" + fmt.Sprintf("%x", sha256.Sum256(downloaded)); got != distSHA {
-		t.Fatalf("本地下载 tarball sha256=%s，期望 %s", got, distSHA)
-	}
+	// 旧 by-id 本地传输已删除；token URL 只允许同一签发令牌兑换。
 	ctx := context.Background()
-	if _, err := e.store.Exec(ctx, `update download_tickets set expires_at=now()-interval '1 second' where id=$1`, id); err != nil {
+	dlToken := path.Base(get)
+	var ticketID string
+	if err := e.store.QueryRow(ctx, `select id from download_tickets where token_hash=$1`, auth.HashToken(dlToken)).Scan(&ticketID); err != nil {
+		t.Fatalf("读取下载票据失败: %v", err)
+	}
+	issueDownload := func(key string) string {
+		t.Helper()
+		obj := call("yaji_create_download_ticket", dlArgs, key)
+		u, err := url.Parse(obj["url"].(string))
+		if err != nil || !strings.HasPrefix(u.Path, "/api/transfers/downloads/") || strings.Contains(u.Path, "/by-id/") {
+			t.Fatalf("下载票 token URL 非法: %+v", obj)
+		}
+		return u.Path
+	}
+	// 票据过期：旧 token URL 404。
+	if _, err := e.store.Exec(ctx, `update download_tickets set expires_at=now()-interval '1 second' where id=$1`, ticketID); err != nil {
 		t.Fatal(err)
 	}
-	transfer(http.MethodGet, get, carrier, nil, 404)
+	transfer(http.MethodGet, get, issuer, nil, 404)
+
+	// OAuth 令牌过期：认证失败 401；恢复有效期后 token URL 仍可用。
+	getFresh := issueDownload("transfer-download-revoke")
+	if _, err := e.store.Exec(ctx, `update oauth_tokens set expires_at=now()-interval '1 second' where client_id=$1 and kind='access'`, issuerClient); err != nil {
+		t.Fatal(err)
+	}
+	transfer(http.MethodGet, getFresh, issuer, nil, 401)
+	if _, err := e.store.Exec(ctx, `update oauth_tokens set expires_at=now()+interval '1 minute' where client_id=$1 and kind='access'`, issuerClient); err != nil {
+		t.Fatal(err)
+	}
+	transfer(http.MethodGet, getFresh, issuer, nil, 200)
+	// 其他用户/同用户不同令牌/匿名均不可兑换 token URL（capability 绑定签发令牌）。
+	for _, token := range []string{"", outsider, carrier, readOnly} {
+		transfer(http.MethodGet, getFresh, token, nil, 404)
+	}
+
 	expiredID, expiredPut := issue("yaji_create_upload", "upload", "transfer-upload-expire", upArgs)
 	if _, err := e.store.Exec(ctx, `update uploads set expires_at=now()-interval '1 second' where id=$1`, expiredID); err != nil {
 		t.Fatal(err)
 	}
 	transfer(http.MethodPut, expiredPut, carrier, data, 409)
 	_, put = issue("yaji_create_upload", "upload", "transfer-upload-revoke", upArgs)
-	_, get = issue("yaji_create_download_ticket", "download", "transfer-download-revoke", dlArgs)
-	if _, err := e.store.Exec(ctx, `update oauth_tokens set expires_at=now()-interval '1 second' where client_id=$1 and kind='access'`, issuerClient); err != nil {
-		t.Fatal(err)
-	}
-	transfer(http.MethodGet, get, carrier, nil, 404)
-	transfer(http.MethodPut, put, carrier, data, 404)
-	if _, err := e.store.Exec(ctx, `update oauth_tokens set expires_at=now()+interval '1 minute' where client_id=$1 and kind='access'`, issuerClient); err != nil {
-		t.Fatal(err)
-	}
-	transfer(http.MethodGet, get, carrier, nil, 200)
-
 	for _, credential := range []struct{ token, client string }{{carrier, carrierClient}, {issuer, issuerClient}} {
 		code, _, _ := postForm(t, e.origin, "/oauth/revoke", url.Values{"token": {credential.token}, "client_id": {credential.client}})
 		if code != 200 {
 			t.Fatalf("revoke HTTP %d", code)
 		}
-		transfer(http.MethodGet, get, credential.token, nil, 401)
 		transfer(http.MethodPut, put, credential.token, data, 401)
 	}
-	transfer(http.MethodGet, get, readOnly, nil, 404)
 	fresh, _, _ := oauthFlowScope(t, owner, cb, "yaji:read yaji:publish")
 	transfer(http.MethodPut, put, fresh, data, 404)
-	transfer(http.MethodGet, get, fresh, nil, 404)
-	t.Logf("public transfer work=%s version=%s package=%s upload=%s download=%s", work, version, sha, uploadID, id)
+	t.Logf("public transfer work=%s version=%s package=%s upload=%s", work, version, sha, uploadID)
 }

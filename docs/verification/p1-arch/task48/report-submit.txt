@@ -1,0 +1,5 @@
+=== 0012 后 report 提交（运行时真实 API）2026-12-01T10:58:38Z ===
+work=wk_seedbetaonly version=ver_seedbetaonlyv020beta1
+{"feedback":{"id":"fb_mhiiiomf127m9crb3gig","kind":"report","work":{"id":"wk_seedbetaonly","title":"仅预发布样例"},"versionId":"ver_seedbetaonlyv020beta1","reporter":{"id":"usr_seedlinjian","displayName":"林见"},"title":"迁移后报告样例2","expected":"可选预期","actual":"实际说明","environment":"内网","status":"open","createdAt":"2026-12-01T10:58:38.06351Z","updatedAt":"2026-12-01T10:58:38.06351Z","canReply":false},"operationId":"op_ht5qc7obkq1jhp615gk0"}
+
+POST /api/works/{workId}/feedback report -> 201

@@ -15,6 +15,8 @@ import (
 	"yaji/internal/auth"
 	"yaji/internal/db"
 	"yaji/internal/httpx"
+	"yaji/internal/model"
+	"yaji/internal/policy"
 	"yaji/internal/workstate"
 )
 
@@ -152,7 +154,7 @@ func (s *Server) idempotencyMiddleware(next http.Handler) http.Handler {
 				w.Header().Set("X-Operation-Id", *replay.OperationID)
 			}
 			w.Header().Set("Idempotent-Replayed", "true")
-			w.Header().Set("Cache-Control", "no-store")
+			httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
 			w.WriteHeader(*replay.StatusCode)
 			_, _ = io.WriteString(w, *replay.Body)
 			return
@@ -228,27 +230,33 @@ func (s *Server) replayGuard(r *http.Request) error {
 		return s.notFound()
 	}
 	if !admin {
+		// 架构收敛：重放授权/生命周期统一由 policy 判定，不再本地比较 visibility/moderation/archived。
+		wf := policyWorkFactsFor(work)
+		pv := policyViewerForActor(actor)
 		ownerOnly := action != "bookmark" && action != "like" && action != "follow" && action != "feedback" &&
 			action != "submit_appeal"
-		if ownerOnly && actor.User.ID != work.OwnerID {
-			// 作品已转移/actor 失去作者权限：按当前权限拒绝且不回放首次响应。
-			return httpx.Err(http.StatusForbidden, workstate.CodeForbidden, "当前账号不再是作品作者，不能重放该写操作")
-		}
-		if work.Visibility != workstate.VisibilityPublic && actor.User.ID != work.OwnerID {
-			return s.notFound()
-		}
-		// 下架：申诉提交/管理员恢复等动作的合法输入态；其他动作回放属于独立治理变化。
-		if work.ModerationState == workstate.ModerationTakenDown && action != "submit_appeal" {
-			status := http.StatusGone
-			if s.Cfg.TakedownPublicStatus == "404" {
-				status = http.StatusNotFound
+		if ownerOnly {
+			d := policy.EvaluateWork(pv, wf, policy.ActionWritePublish)
+			if !d.Allowed {
+				ownTerminal := ((action == "archive" || action == "unarchive") && d.ErrorCode == workstate.CodeWorkArchived) ||
+					(action == "submit_appeal" && d.ErrorCode == workstate.CodeWorkTakenDown)
+				if !ownTerminal {
+					status := d.HTTPStatus
+					if d.ErrorCode == workstate.CodeWorkTakenDown && s.Cfg.TakedownPublicStatus == "404" {
+						status = http.StatusNotFound
+					}
+					return httpx.Err(status, d.ErrorCode, d.Message)
+				}
 			}
-			return httpx.Err(status, workstate.CodeWorkTakenDown, "作品已下架，不能重放旧的成功结果")
-		}
-		// 归档：归档/解档/删除是动作自身终态；发布/编辑等写操作在归档后不能重放。
-		if work.ArchivedAt != nil && action != "archive" && action != "unarchive" && action != "delete" &&
-			action != "bookmark" && action != "like" && action != "follow" && action != "feedback" {
-			return httpx.Err(http.StatusConflict, workstate.CodeWorkArchived, "作品已归档，写操作不能重放旧的成功结果")
+		} else {
+			d := policy.EvaluateWork(pv, wf, policy.ActionReadMetadata)
+			if !d.Allowed {
+				status := d.HTTPStatus
+				if d.ErrorCode == workstate.CodeWorkTakenDown && s.Cfg.TakedownPublicStatus == "404" {
+					status = http.StatusNotFound
+				}
+				return httpx.Err(status, d.ErrorCode, d.Message)
+			}
 		}
 	}
 	if versionID != "" {
@@ -266,12 +274,15 @@ func (s *Server) replayGuard(r *http.Request) error {
 		}
 		// 票据类动作：撤销/过期后不能回放旧 URL（A-07 “票据撤销另判”）。
 		if action == "download_ticket" || action == "preview_ticket" {
-			werr := workstate.CanDistribute(workProjection(work), versionProjection(version), workstateViewer(actor), work.AllowDownload)
+			pv := policyViewerForActor(actor)
+			var d policy.Decision
 			if action == "preview_ticket" {
-				werr = workstate.CanPreview(workProjection(work), versionProjection(version), workstateViewer(actor))
+				d = policy.EvaluatePreview(pv, policyWorkFactsFor(work), policyVersionFactsFor(version))
+			} else {
+				d = policy.EvaluateBytesTicket(pv, policyWorkFactsFor(work), policyVersionFactsFor(version))
 			}
-			if werr != nil {
-				return httpx.Err(werr.HTTPStatus, werr.Code, "票据授权已撤销，不能重放旧下载/预览结果")
+			if !d.Allowed {
+				return httpx.Err(d.HTTPStatus, d.ErrorCode, "票据授权已撤销，不能重放旧下载/预览结果")
 			}
 		}
 	}
@@ -351,4 +362,41 @@ func replayScope(path string) string {
 	default:
 		return auth.ScopePublish
 	}
+}
+
+// policyViewerForActor 把 API actor 映射为 policy.Viewer（供重放守卫等跨入口统一策略使用）。
+func policyViewerForActor(actor *auth.Actor) policy.Viewer {
+	if actor == nil {
+		return policy.GuestViewer()
+	}
+	scopes := make([]string, 0, len(actor.Scopes)+len(auth.AllScopes))
+	for scope := range actor.Scopes {
+		scopes = append(scopes, scope)
+	}
+	if actor.AuthType == auth.AuthCookie {
+		// Web 会话隐含 read/social/feedback/publish（与 auth.Actor.HasScope 语义一致）；
+		// admin scope 不自动授予，仍要求管理员角色 + 显式 admin scope。
+		scopes = append(scopes, auth.ScopeRead, auth.ScopeSocial, auth.ScopeFeedback, auth.ScopePublish)
+	}
+	if actor.IsAdmin() {
+		return policy.AdminViewer(actor.User.ID, scopes)
+	}
+	return policy.UserViewer(actor.User.ID, scopes)
+}
+
+// policyWorkFactsFor / policyVersionFactsFor 构造 policy 事实输入。
+func policyWorkFactsFor(w *model.Work) policy.WorkFacts {
+	if w == nil {
+		return policy.WorkFacts{}
+	}
+	return policy.WorkFactsFrom(w.ID, w.OwnerID, w.Visibility, w.ModerationState,
+		w.ArchivedAt != nil, w.AllowDownload, w.AllowFork)
+}
+
+func policyVersionFactsFor(v *model.WorkVersion) policy.VersionFacts {
+	if v == nil {
+		return policy.VersionFacts{}
+	}
+	return policy.VersionFactsFrom(v.ID, v.Status, v.LicenseSource,
+		v.LegalDetection, v.ScanFindings, v.ScanState, v.DistSHA256 != nil)
 }

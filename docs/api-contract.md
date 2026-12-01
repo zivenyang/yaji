@@ -53,7 +53,7 @@
 | PATCH | `/api/works/{workId}` | owner；字段：`summary,tags,allowFork,allowDownload,showInstallCount,issuesEnabled,issuesVisibility,visibility,slug,kind,docSubtype,legalDefaults`；严格 JSON；`visibility=public` 校验至少一个 published + **所有将公开版本**法务/扫描资格；manual 首次公开返回 `202 approval_required` |
 | DELETE | `/api/works/{workId}` | owner 永久删除（释放引用、写 slug 墓碑） |
 | POST | `/api/works/{workId}/archive` / `unarchive` | 归档只读 / 解档；归档不撤票据 |
-| POST/DELETE | `/api/works/{workId}/likes` | 点赞/取消 |
+| POST | `/api/works/{workId}/likes` | 点赞/取消（toggle；DELETE 已删除，不保留旧路由） |
 | PUT/DELETE | `/api/works/{workId}/bookmark` | **作品级**收藏/取消；请求体不接受 `versionId` |
 | GET | `/api/me/bookmarks` | 我的作品级收藏 |
 | POST/DELETE | `/api/users/{userId}/follow` | 关注/取关 |

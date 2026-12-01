@@ -1996,16 +1996,25 @@ print("\n".join(t.get("name","") for t in tools if isinstance(t,dict)))
 PY
 )"
   [[ -n "$names" ]] || { CHECK_REASON="tools/list 没有工具"; return 1; }
-  local required=(yaji_create_work yaji_create_upload yaji_create_version yaji_publish_version yaji_archive_work yaji_unarchive_work yaji_bookmark_work yaji_get_work yaji_get_package yaji_resolve_package yaji_set_version_legal yaji_get_work_stats yaji_admin_takedown_work yaji_admin_restore_work)
+  local required=(yaji_create_work yaji_create_upload yaji_create_version yaji_publish_version yaji_archive_work yaji_unarchive_work yaji_bookmark_work yaji_get_work yaji_get_package yaji_resolve_package yaji_set_version_legal yaji_get_work_stats yaji_admin_takedown_work yaji_admin_restore_work yaji_submit_report yaji_list_my_reports yaji_get_feedback yaji_list_reports yaji_dismiss_report)
   local missing=() t
   for t in "${required[@]}"; do
     if ! grep -qx "$t" <<<"$names"; then missing+=("$t"); fi
   done
+  local gone=(yaji_list_feedback_todo yaji_track_feedback yaji_resolve_feedback yaji_submit_feedback yaji_list_my_feedback yaji_bookmark_version yaji_admin_withdraw_version)
+  local present=() t
+  for t in "${gone[@]}"; do
+    if grep -qx "$t" <<<"$names"; then present+=("$t"); fi
+  done
+  if ((${#present[@]} > 0)); then
+    CHECK_REASON="旧 MCP 工具仍在 tools/list：${present[*]}（不再兼容）"
+    return 1
+  fi
   if ((${#missing[@]} > 0)); then
     CHECK_REASON="P1 工具未全部提供，缺少：${missing[*]}"
     return 4
   fi
-  CHECK_NOTE="P1 必需工具齐全（$(wc -l <<<"$names") 个工具）"
+  CHECK_NOTE="P1 必需工具齐全，且旧工具已删除（$(wc -l <<<"$names") 个工具）"
   return 0
 }
 
@@ -2586,14 +2595,14 @@ check_n11_ticket_revocation() {
     CHECK_REASON="撤回后旧下载票据期望 404/403，实际 ${code}"
     return 1
   fi
-  # 旧客户端字段：P1 应 400 field_removed；旧契约会接受，记录差异。
+  # 严格 JSON：旧字段不再特殊兼容，未知字段统一 400 unknown_field。
   http_req PATCH "/api/works/$TICKET_WORK_ID" '{"recommendedVersionId":null}' user
-  if [[ "$HTTP_CODE" == "400" ]] && [[ "$(json_get error.code 2>/dev/null || true)" == "field_removed" ]]; then
-    CHECK_NOTE="撤回后旧票据失效；recommendedVersionId 返回 400 field_removed"
+  if [[ "$HTTP_CODE" == "400" ]] && [[ "$(json_get error.code 2>/dev/null || true)" == "unknown_field" ]]; then
+    CHECK_NOTE="撤回后旧票据失效；未知/旧字段返回 400 unknown_field（严格 JSON）"
     return 0
   fi
-  CHECK_NOTE="撤回后旧票据失效；recommendedVersionId 仍被接受（P1 前契约，P1 应为 400 field_removed）"
-  return 4
+  CHECK_REASON="旧字段应返回 400 unknown_field，实际 ${HTTP_CODE}/$(json_get error.code 2>/dev/null || true)"
+  return 1
 }
 
 # ---------------------------------------------------------------------------
@@ -2740,7 +2749,7 @@ run_check "N11.1" "固定链接（ID/semver）" check_n11_fixed_link
 run_check "N11.2" "dist_sha256 可信" check_n11_dist_sha256
 run_check "N11.3" "预览票据 + CSP/no-store" check_n11_preview_ticket
 run_check "N11.4" "Fork 私有独立作品" check_n11_fork
-run_check "N11.5" "撤回后旧票据失效 + 旧字段 field_removed" check_n11_ticket_revocation
+run_check "N11.5" "撤回后旧票据失效 + 严格 JSON 未知字段" check_n11_ticket_revocation
 check_n11_bogus_ticket_always_rejected() {
   local code
   code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$PREVIEW_BASE_URL/pv/not-a-valid-ticket/hello.html" 2>>"$TMP/curl.err")" || code="000"

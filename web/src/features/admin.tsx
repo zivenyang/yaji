@@ -415,32 +415,31 @@ export function AdminReportsPage() {
       title: t('admin.reports.dismissTitle', { title: item.title }),
       description: t('admin.reports.dismissDescription'),
       action: t('admin.reports.dismiss'),
-      commit: reason => { void action.run(async () => { await api.dismissFeedback(item.id, reason); reports.reload(); return true }, t('admin.reports.dismissDone')) },
+      commit: reason => { void action.run(async () => { await api.dismissReport(item.id, reason); reports.reload(); return true }, t('admin.reports.dismissDone')) },
     })
   }
-  function list(loading: boolean, error: ApiError | null, retry: () => void, items: Feedback[], kind: Feedback['kind']) {
+  function list(loading: boolean, error: ApiError | null, retry: () => void, items: Feedback[]) {
     if (loading) return <LoadingBlock label={t('admin.reports.loading')} />
     if (error) return <ErrorBlock error={error} title={t('admin.reports.failed')} onRetry={retry} />
-    if (!items.length) return <NoResults title={t('admin.reports.emptyTitle')} detail={kind === 'report' ? t('admin.reports.emptyReport') : t('admin.reports.emptyQuality')} />
+    if (!items.length) return <NoResults title={t('admin.reports.emptyTitle')} detail={t('admin.reports.emptyReport')} />
     return items.map(item => <Card key={item.id} className="min-w-0 wrap-anywhere">
       <CardHeader><CardTitle>{item.title}</CardTitle><CardDescription>{item.work.title} · {item.versionId} · {t('admin.reports.submittedBy', { name: item.reporter.displayName })} · {displayDateTime(t, language, item.createdAt)}</CardDescription></CardHeader>
       <CardContent className="grid gap-2 text-sm">
         <div><Badge variant="outline">{feedbackStatusText(t, item.status)}</Badge></div>
         {item.expected ? <p><strong>{t('admin.reports.expected')}</strong>{item.expected}</p> : null}
-        <p><strong>{kind === 'report' ? t('admin.reports.actual.report') : t('admin.reports.actual.quality')}{t('common.colon')}</strong>{item.actual}</p>
+        <p><strong>{t('admin.reports.actual.report')}{t('common.colon')}</strong>{item.actual}</p>
         {item.resolution ? <p><strong>{t('admin.reports.resolution')}</strong>{item.resolution.explanation}</p> : null}
-        <p className="text-xs text-muted-foreground">{kind === 'report' ? t('admin.reports.note.report') : t('admin.reports.note.quality')}</p>
+        <p className="text-xs text-muted-foreground">{t('admin.reports.note.report')}</p>
       </CardContent>
       <CardFooter className="flex flex-wrap gap-2">
         <Button asChild variant="outline" size="sm"><Link to="/works/$workId" params={{ workId: item.work.id }} search={{ version: item.versionId }}>{t('admin.reports.viewVersion')}</Link></Button>
-        {kind === 'report' && (item.status === 'open' || item.status === 'tracking') ? <Button size="sm" onClick={() => dismiss(item)}>{t('admin.reports.dismiss')}</Button> : null}
+        {item.status === 'open' || item.status === 'tracking' ? <Button size="sm" onClick={() => dismiss(item)}>{t('admin.reports.dismiss')}</Button> : null}
       </CardFooter>
     </Card>)
   }
   return <div className="grid gap-4">
     <h2 className="text-xl font-semibold">{t('admin.reports.title')}</h2>
-    <p className="text-sm text-muted-foreground">{t('admin.reports.reportOnlyNote')}</p>
-    <div className="grid gap-3">{list(reports.loading, reports.error, reports.reload, reports.data?.items ?? [], 'report')}</div>
+    <div className="grid gap-3">{list(reports.loading, reports.error, reports.reload, reports.data?.items ?? [])}</div>
     <ActionStatus message={action.message} error={action.error} />
     <ConfirmReason pending={confirmation} onClose={() => setConfirmation(null)} />
   </div>

@@ -1,0 +1,8 @@
+=== 运行时只读 blobs/manifests（恢复链，旧 versions/ 已为 0）2026-12-01T10:58:31Z ===
+healthz=200
+GET /api/works/wk_arch -> 200
+GET registry packument -> 200
+GET registry dist -> 200
+dist sha=8c02ad5c195f5c59ae1a9158cc1bd58e12ddece2939419e7552e221e336a8594
+GET registry files/README.md -> 200
+file: # arch fixture

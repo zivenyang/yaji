@@ -24,6 +24,7 @@ import (
 	"yaji/internal/model"
 	"yaji/internal/packageid"
 	"yaji/internal/packages"
+	"yaji/internal/policy"
 	"yaji/internal/registry"
 	"yaji/internal/semver"
 	"yaji/internal/storage"
@@ -210,13 +211,13 @@ func (s *Server) handleGetWork(w http.ResponseWriter, r *http.Request) {
 		}
 	} else if selector == "" || !(isVersionID(selector) || isSemverSelector(selector)) {
 		// 显式 version 只接受版本 ID 或 SemVer；@latest/@next 仅用于包解析入口（裁决 c）。
-		w.Header().Set("Cache-Control", workstate.CacheControlPrivateNoStore)
+		httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
 		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "version_not_found", "指定版本不存在"))
 		return
 	} else if isVersionID(selector) {
 		version, err = s.getVersionInWork(r.Context(), work.ID, selector)
 		if err != nil {
-			w.Header().Set("Cache-Control", workstate.CacheControlPrivateNoStore)
+			httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
 			httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "version_not_found", "指定版本不存在"))
 			return
 		}
@@ -226,7 +227,7 @@ func (s *Server) handleGetWork(w http.ResponseWriter, r *http.Request) {
 		version, err = s.findVersionByExactSemver(r.Context(), work.ID, selector)
 		if err != nil {
 			if err == db.ErrNotFound {
-				w.Header().Set("Cache-Control", workstate.CacheControlPrivateNoStore)
+				httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
 				httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "version_not_found", "指定版本不存在"))
 			} else {
 				httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取版本失败"))
@@ -234,15 +235,12 @@ func (s *Server) handleGetWork(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// 固定版本链接不回退：撤回/隔离/未确认旧版对非所有者一律 404 version_not_found。
-	// R-02：拒绝响应（含 404）不得进入公共缓存；先置 private 再写错误，成功后再按身份恢复。
+	// 固定版本链接不回退：撤回/隔离/未确认旧版对非所有者一律 404。
+	// 缓存头由 requireReadableVersion 的 policy 决策统一写入（拒绝 private,no-store）。
 	if version != nil {
-		publicCC := w.Header().Get("Cache-Control")
-		w.Header().Set("Cache-Control", workstate.CacheControlPrivateNoStore)
 		if !s.requireReadableVersion(w, r, actor, work, version) {
 			return
 		}
-		w.Header().Set("Cache-Control", publicCC)
 	}
 	cards, err := s.buildCards(r.Context(), actor, []model.Work{*work})
 	if err != nil {
@@ -274,28 +272,16 @@ type createWorkRequest struct {
 	AllowFork bool     `json:"allowFork"`
 }
 
-// setMetadataCacheHeaders 按身份裁剪缓存（R-02）：
-// 只有完全匿名、无特权字段的公开表示可公共短缓存；任何登录/owner/admin/凭证响应
-// （含 legalDetection、未发布版本、私有来源）一律 private, no-store。
-// 统一加 Vary: Cookie, Authorization，避免共享缓存跨身份复用。
+// setMetadataCacheHeaders 缓存结论只由 policy 产生（handler 不再自行判断身份）。
 func setMetadataCacheHeaders(w http.ResponseWriter, work *model.Work, actor *auth.Actor) {
-	viewer := workstateViewer(actor)
-	privileged := actor != nil
-	cc := workstate.CacheControlForViewer(workProjection(work), viewer, privileged)
-	w.Header().Set("Cache-Control", cc)
-	w.Header().Add("Vary", "Cookie")
-	w.Header().Add("Vary", "Authorization")
+	d := policy.Evaluate(policyViewer(actor), policyWork(work), nil, policy.ActionReadMetadata)
+	httpx.SetCache(w, string(d.Cache), d.Vary)
 }
 
-// setListCacheHeaders 列表响应按 viewer 分流：匿名公开列表可短缓存，登录用户 private。
+// setListCacheHeaders 列表响应缓存策略（匿名公开短缓存，登录 private,no-store）。
 func setListCacheHeaders(w http.ResponseWriter, actor *auth.Actor) {
-	if actor == nil {
-		w.Header().Set("Cache-Control", workstate.CacheControlPublicMetadata)
-	} else {
-		w.Header().Set("Cache-Control", workstate.CacheControlPrivateNoStore)
-	}
-	w.Header().Add("Vary", "Cookie")
-	w.Header().Add("Vary", "Authorization")
+	d := policy.CacheForList(policyViewer(actor))
+	httpx.SetCache(w, string(d.Cache), d.Vary)
 }
 
 func (s *Server) handleCreateWork(w http.ResponseWriter, r *http.Request) {
@@ -417,6 +403,21 @@ func (s *Server) handleCreateWork(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusCreated, cards[0])
 }
 
+// rejectUnknownFields 执行严格 JSON：PATCH 只接受显式 allowlist 字段，否则
+// 400 unknown_field（旧字段不再特殊识别/兼容）。
+func rejectUnknownFields(raw map[string]json.RawMessage, allowed ...string) error {
+	known := make(map[string]bool, len(allowed))
+	for _, f := range allowed {
+		known[f] = true
+	}
+	for field := range raw {
+		if !known[field] {
+			return httpx.ErrDetails(http.StatusBadRequest, "unknown_field", "未知字段："+field, map[string]any{"field": field})
+		}
+	}
+	return nil
+}
+
 // handlePatchWork 处理作品元数据与可见性；P1 默认放行（auto 模式 200），manual 保留 202 审批。
 func (s *Server) handlePatchWork(w http.ResponseWriter, r *http.Request) {
 	actor, err := s.requireScope(r, auth.ScopePublish)
@@ -438,12 +439,12 @@ func (s *Server) handlePatchWork(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, s.invalid("没有可更新的字段"))
 		return
 	}
-	// 旧客户端字段同批删除：显式发送已移除字段返回 field_removed（§5.4、§10.11）。
-	for _, removed := range []string{"recommendedVersionId", "visibleVersionId"} {
-		if _, ok := raw[removed]; ok {
-			httpx.WriteError(w, r, httpx.Err(http.StatusBadRequest, "field_removed", "字段 "+removed+" 已移除，默认版本由服务端按 SemVer 自动维护"))
-			return
-		}
+	// 严格 JSON：未知字段（含已删除的旧字段）一律 400 unknown_field，不保留旧错误码兼容。
+	if err := rejectUnknownFields(raw, "visibility", "issuesVisibility", "confirm", "summary", "tags",
+		"allowFork", "allowDownload", "showInstallCount", "issuesEnabled", "kind", "docSubtype",
+		"slug", "legalDefaults"); err != nil {
+		httpx.WriteError(w, r, err)
+		return
 	}
 	if visRaw, ok := raw["visibility"]; ok {
 		// 可见性可单独提交，也可与 issuesVisibility 同批提交：后者用于首次公开时显式保留 internal。
@@ -1131,9 +1132,8 @@ func (s *Server) handleListVersions(w http.ResponseWriter, r *http.Request) {
 	}
 	// SemVer 倒序（同优先级 published_at/id 兜底），而不是上传/发布时间（§3.3.5）。
 	sortVersionsSemverDesc(rows)
-	// R-01：default/latest 在公开表示中只解析可公开暴露版本（未确认/阻断版本不得成为
-	// 默认或 latest）；owner 仍可在 items 中看到自己全部版本，但指针不指向不合格版本。
-	sel := workstate.SelectExposableVersions(workProjection(work), versionRefs(rows))
+	// R-01：default/latest 在公开表示中只解析可公开暴露版本（授权结论由 policy 给出）。
+	sel := exposableSelection(work, rows)
 	// 非所有者只看已发布版本；所有者可看全部状态（Studio 需要）。
 	visible := make([]model.WorkVersion, 0, len(rows))
 	for i := range rows {
@@ -1626,6 +1626,10 @@ func (s *Server) handlePatchVersion(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(raw) == 0 {
 		httpx.WriteError(w, r, s.invalid("没有可更新的字段"))
+		return
+	}
+	if err := rejectUnknownFields(raw, "prerelease", "license", "copyright"); err != nil {
+		httpx.WriteError(w, r, err)
 		return
 	}
 	args := []any{}

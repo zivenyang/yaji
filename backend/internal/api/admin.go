@@ -14,6 +14,7 @@ import (
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
 	"yaji/internal/model"
+	"yaji/internal/policy"
 	"yaji/internal/workstate"
 )
 
@@ -709,8 +710,8 @@ func (s *Server) handleMyAppeals(w http.ResponseWriter, r *http.Request) {
 
 // handleWorkModeration 所有者/管理员查看作品治理摘要与申诉入口。
 func (s *Server) handleWorkModeration(w http.ResponseWriter, r *http.Request) {
-	// 治理摘要含内部治理字段：按凭证/身份裁缓存（R-02）。
-	w.Header().Set("Cache-Control", workstate.CacheControlPrivateNoStore)
+	// 治理摘要含内部治理字段：策略结论恒 private,no-store。
+	httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
 	actor := s.actor(r)
 	work, err := s.getWork(r.Context(), r.PathValue("workId"))
 	if err != nil {

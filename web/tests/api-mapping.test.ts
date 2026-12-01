@@ -79,7 +79,6 @@ test('P1 work cards map package name, three states, default/latest pointers, leg
   assert.equal(mapped.allowDownload, true)
   assert.equal(mapped.showInstallCount, true)
   assert.deepEqual(mapped.issues, { enabled: true, visibility: 'internal', openCount: 0 })
-  assert.equal('recommendedVersionId' in mapped, false, 'recommendedVersionId is removed in P1')
   assert.equal(mapped.licenseSource === 'user' ? canEditWorkTags(mapped, user) : null, false, 'archived works stop tag editing')
 })
 
@@ -337,7 +336,7 @@ test('registry health maps the frozen read-only summary', () => {
 
 test('feedback, audit, job and approval mapping keep their existing fields', () => {
   const mapped = mapFeedback({
-    id: 'fb_1', kind: 'quality', work: { id: 'wk_1', title: '周报速写' }, versionId: 'ver_1',
+    id: 'fb_1', kind: 'report', work: { id: 'wk_1', title: '周报速写' }, versionId: 'ver_1',
     reporter: { id: 'usr_member', displayName: '明镜' }, assignee: { id: 'usr_author', displayName: '林见' },
     title: '负责人被补造', expected: '标注待确认', actual: '补了人名', environment: 'Claude Code', status: 'resolved',
     resolution: { explanation: '已修复', fixedVersionId: 'ver_2', fixedVersion: 'v1.2.0', at: '2026-11-29T12:00:00Z' },

@@ -2,7 +2,7 @@ package packages
 
 import (
 	"yaji/internal/model"
-	"yaji/internal/versionpipe"
+	"yaji/internal/policy"
 )
 
 // PubliclyExposableVersions 过滤出可出现在匿名公开面的版本（R-01）。
@@ -14,8 +14,8 @@ func PubliclyExposableVersions(versions []model.WorkVersion) []model.WorkVersion
 	out := make([]model.WorkVersion, 0, len(versions))
 	for i := range versions {
 		v := &versions[i]
-		facts := versionpipe.ExposureFactsFromVersion(v.Status, v.LicenseSource, v.LegalDetection, v.ScanFindings, v.ScanState)
-		if versionpipe.PubliclyExposable(facts) {
+		facts := policy.VersionFactsFrom(v.ID, v.Status, v.LicenseSource, v.LegalDetection, v.ScanFindings, v.ScanState, v.DistSHA256 != nil)
+		if policy.ExposeVersion(policy.WorkFacts{Visibility: "public", Moderation: "clear"}, facts) {
 			out = append(out, *v)
 		}
 	}

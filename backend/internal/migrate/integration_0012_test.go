@@ -1,0 +1,131 @@
+package migrate
+
+import (
+	"context"
+	"io/fs"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"yaji/internal/db"
+	"yaji/internal/model"
+	migrations "yaji/migrations"
+)
+
+// M-0012：删除 quality feedback 行与 quality 专用列；report 兜底保留；重复执行幂等。
+func TestMigration0012DropsQualityFeedback(t *testing.T) {
+	store := newIsolatedStore(t, "migrate_it_0012")
+	ctx := context.Background()
+	applyMigrationsUpTo(t, store, 11)
+	now := time.Now().UTC()
+	owner, reporter := "usr_0012", "usr_0012r"
+	if _, err := store.Exec(ctx, `insert into users(id,username,display_name,password_hash,role,status,created_at,updated_at) values
+		($1,'u0012','U0012','x','member','active',$3,$3),
+		($2,'u0012r','U0012R','x','member','active',$3,$3)`, owner, reporter, now); err != nil {
+		t.Fatalf("插入用户失败: %v", err)
+	}
+	if _, err := store.Exec(ctx, `insert into works(id,owner_id,title,kind,slug,summary,visibility,allow_fork,featured,tags,cover,environment,network,revision,ever_public,created_at,updated_at)
+		values('wk_0012',$1,'0012','doc','m0012','','private',false,false,'{}','','','',1,false,$2,$2)`, owner, now); err != nil {
+		t.Fatalf("插入作品失败: %v", err)
+	}
+	if _, err := store.Exec(ctx, `insert into work_versions(id,work_id,semver,notes,status,digest,format_check,source_type,source_label,files,created_at)
+		values('ver_0012','wk_0012','1.0.0','','ready',$1,'passed','upload','本地上传','[]'::jsonb,$2)`,
+		"sha256:"+strings.Repeat("a", 64), now); err != nil {
+		t.Fatalf("插入版本失败: %v", err)
+	}
+	// 存量夹具：quality（带 quality 专用列）与 report 各一条。
+	if _, err := store.Exec(ctx, `insert into feedback(id,work_id,version_id,kind,reporter_id,assignee_id,title,expected,actual,environment,status,internal_reason,resolution_explanation,fixed_version_id,resolved_at,created_at,updated_at) values
+		('fb_q','wk_0012','ver_0012','quality',$1,$2,'旧 quality','预期','实际','环境','resolved','内部','修复说明','ver_0012',$3,$4,$4),
+		('fb_r','wk_0012','ver_0012','report',$1,null,'举报标题','预期保留','实际保留','环境保留','open','举报内部理由',null,null,null,$4,$4)`,
+		reporter, owner, now, now); err != nil {
+		t.Fatalf("插入 feedback 夹具失败: %v", err)
+	}
+	// 应用 0012。
+	if err := db.Migrate(ctx, store); err != nil {
+		t.Fatalf("应用 0012 失败: %v", err)
+	}
+	var quality, report int
+	if err := store.QueryRow(ctx, `select count(*) filter (where kind='quality'), count(*) filter (where kind='report') from feedback`).Scan(&quality, &report); err != nil {
+		t.Fatalf("读取 feedback 失败: %v", err)
+	}
+	if quality != 0 || report != 1 {
+		t.Fatalf("quality 行应删除、report 保留，实际 quality=%d report=%d", quality, report)
+	}
+	var title, expected, actual, environment, internal string
+	if err := store.QueryRow(ctx, `select title,expected,actual,environment,coalesce(internal_reason,'') from feedback where id='fb_r'`).
+		Scan(&title, &expected, &actual, &environment, &internal); err != nil {
+		t.Fatalf("report 行字段应保留: %v", err)
+	}
+	if title != "举报标题" || expected != "预期保留" || actual != "实际保留" || environment != "环境保留" || internal != "举报内部理由" {
+		t.Fatalf("report 保留字段不正确: %q/%q/%q/%q/%q", title, expected, actual, environment, internal)
+	}
+	// 现有 model.Feedback 使用 select * 扫描；确认 0012 后 report 读取不会因缺列失败。
+	if _, err := db.One[model.Feedback](ctx, store, `select * from feedback where id='fb_r'`); err != nil {
+		t.Fatalf("0012 后 model.Feedback 读取 report 行失败（需要同步清理 model/feedback.go 引用）: %v", err)
+	}
+	for _, col := range []string{"assignee_id", "resolution_explanation", "fixed_version_id", "resolved_at"} {
+		var exists bool
+		if err := store.QueryRow(ctx, `select exists(select 1 from information_schema.columns where table_schema=current_schema() and table_name='feedback' and column_name=$1)`, col).Scan(&exists); err != nil {
+			t.Fatalf("查询列 %s 失败: %v", col, err)
+		}
+		if exists {
+			t.Fatalf("quality 列 %s 应已删除", col)
+		}
+	}
+	for _, col := range []string{"expected", "actual", "environment", "internal_reason", "status"} {
+		var exists bool
+		if err := store.QueryRow(ctx, `select exists(select 1 from information_schema.columns where table_schema=current_schema() and table_name='feedback' and column_name=$1)`, col).Scan(&exists); err != nil || !exists {
+			t.Fatalf("report 使用列 %s 应保留: err=%v exists=%v", col, err, exists)
+		}
+	}
+	// 直接重复执行 0012 两次：幂等、无报错、report 行不变。
+	body, err := fs.ReadFile(migrations.FS, "0012_p1_drop_quality_feedback.sql")
+	if err != nil {
+		t.Fatalf("读取 0012 失败: %v", err)
+	}
+	for i := 0; i < 2; i++ {
+		tx, err := store.Pool.Begin(ctx)
+		if err != nil {
+			t.Fatalf("开启 0012 复跑事务失败: %v", err)
+		}
+		if _, err := tx.Exec(ctx, string(body), pgx.QueryExecModeSimpleProtocol); err != nil {
+			_ = tx.Rollback(ctx)
+			t.Fatalf("第 %d 次复跑 0012 失败: %v", i+1, err)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatalf("提交 0012 复跑失败: %v", err)
+		}
+	}
+	if err := store.QueryRow(ctx, `select count(*) from feedback`).Scan(&report); err != nil || report != 1 {
+		t.Fatalf("复跑后 report 行数不应变化: err=%v count=%d", err, report)
+	}
+}
+
+// 空库 0001→0012 一次通过，且 feedback 已是 report-only 结构。
+func TestMigration0012EmptyDatabase(t *testing.T) {
+	store := newIsolatedStore(t, "migrate_it_0012_empty")
+	ctx := context.Background()
+	if err := db.Migrate(ctx, store); err != nil {
+		t.Fatalf("空库 0001→0012 迁移失败: %v", err)
+	}
+	var maxVersion int64
+	if err := store.QueryRow(ctx, `select max(version) from schema_migrations`).Scan(&maxVersion); err != nil || maxVersion != 12 {
+		t.Fatalf("schema_migrations 应到 0012: err=%v max=%d", err, maxVersion)
+	}
+	var qualityCols, reportCols int
+	if err := store.QueryRow(ctx, `select
+		count(*) filter (where column_name in ('assignee_id','resolution_explanation','fixed_version_id','resolved_at')),
+		count(*) filter (where column_name in ('expected','actual','environment','internal_reason','status'))
+		from information_schema.columns where table_schema=current_schema() and table_name='feedback'`).Scan(&qualityCols, &reportCols); err != nil {
+		t.Fatalf("查询 feedback 列失败: %v", err)
+	}
+	if qualityCols != 0 || reportCols != 5 {
+		t.Fatalf("空库 feedback 结构不正确：qualityCols=%d reportCols=%d", qualityCols, reportCols)
+	}
+	var qualityRows int
+	if err := store.QueryRow(ctx, `select count(*) from feedback where kind='quality'`).Scan(&qualityRows); err != nil || qualityRows != 0 {
+		t.Fatalf("空库不应有 quality 行: err=%v rows=%d", err, qualityRows)
+	}
+}

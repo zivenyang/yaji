@@ -103,39 +103,19 @@ func CacheControlForMetadata(w Work, viewer Viewer) string {
 // 私有作品仅所有者可预览；下架作品一律拒绝（治理只读不预览）；仅 published 版本可预览。
 func CanPreview(w Work, ver VersionRef, viewer Viewer) *Error {
 	state := EffectiveState(w)
-	if !state.IsPublic() {
-		// A-03：私有 owner 预览也必须版本状态合法；撤回/隔离/未发布一律不可预览。
-		if viewer.IsOwner(w) {
-			switch ver.Status {
-			case VersionPublished:
-				return nil
-			case VersionQuarantined:
-				return errQuarantined()
-			default:
-				return errVersionNotFound()
-			}
+	// 预览是字节能力（capability URL）：私有/下架作品任何角色都不出字节。
+	if !state.IsPublicVisible() {
+		if state.IsTakenDown() {
+			return errTakenDown()
 		}
 		return errNotFound()
 	}
-	if state.IsTakenDown() {
-		return errTakenDown()
-	}
-	// R-01：公开面预览同样要求法务/扫描/状态合格；owner/admin 治理预览保留（private,no-store）。
-	if !viewer.IsOwner(w) && !viewer.IsAdmin() && !Exposable(w, ver) {
-		if ver.Status == VersionQuarantined {
-			return errVersionNotFound()
-		}
+	// 公开面预览要求版本 published 且法务/扫描合格；owner/admin 也不能预览非法版本字节。
+	if ver.Status == VersionQuarantined {
 		return errVersionNotFound()
 	}
-	switch ver.Status {
-	case VersionPublished:
-		return nil
-	case VersionQuarantined:
-		if viewer.IsOwner(w) || viewer.IsAdmin() {
-			return errQuarantined()
-		}
-		return errVersionNotFound()
-	default:
+	if ver.Status != VersionPublished || !Exposable(w, ver) {
 		return errVersionNotFound()
 	}
+	return nil
 }

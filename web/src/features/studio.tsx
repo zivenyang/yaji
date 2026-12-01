@@ -67,8 +67,7 @@ function StudioContent({ user }: { user: User }) {
   const [showArchived, setShowArchived] = useState(false)
   useEffect(() => { if (search.create === '1') setCreateOpen(true) }, [search.create])
   const worksQuery = useApiQuery(['me-works', user.id], () => api.meWorks())
-  const qualityQuery = useApiQuery(['me-feedback-todo', user.id], () => api.meFeedbackTodo())
-  const submittedQuery = useApiQuery(['me-feedback', user.id], () => api.meFeedback())
+  const submittedQuery = useApiQuery(['my-reports', user.id], () => api.myReports())
 
   function closeCreate() {
     setCreateOpen(false)
@@ -79,7 +78,6 @@ function StudioContent({ user }: { user: User }) {
   const activeWorks = works.filter(work => work.state !== 'archived')
   const archivedWorks = works.filter(work => work.state === 'archived')
   const displayedWorks = showArchived ? archivedWorks : activeWorks
-  const qualityCount = qualityQuery.data?.items.length ?? 0
   const submittedCount = submittedQuery.data?.items.length ?? 0
   const publicCount = activeWorks.filter(work => work.visibility === 'public').length
   useEffect(() => { if (showArchived && archivedWorks.length === 0) setShowArchived(false) }, [showArchived, archivedWorks.length])
@@ -90,11 +88,10 @@ function StudioContent({ user }: { user: User }) {
       <Button type="button" onClick={() => setCreateOpen(true)}><Plus data-icon="inline-start" aria-hidden="true" />{t('studio.newWork')}</Button>
     </header>
 
-    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
       <StudioStat label={t('studio.stats.works')} value={works.length} />
       <StudioStat label={t('studio.stats.public')} value={publicCount} />
       <StudioStat label={t('studio.stats.private')} value={activeWorks.length - publicCount} />
-      <StudioStat label={t('studio.stats.todo')} value={qualityCount} />
     </dl>
 
     {showsApprovalQueue(instance.publishReview) ? <OwnPendingApprovals userId={user.id} /> : null}
@@ -102,7 +99,6 @@ function StudioContent({ user }: { user: User }) {
     <Tabs defaultValue="works">
       <TabsList aria-label={t('studio.tabsLabel')} className="h-auto max-w-full flex-wrap justify-start">
         <TabsTrigger value="works" className="gap-1.5">{t('studio.tab.works')}<span className="text-xs text-muted-foreground tabular-nums">{works.length}</span></TabsTrigger>
-        <TabsTrigger value="quality" className="gap-1.5">{t('studio.tab.quality')}<span className="text-xs text-muted-foreground tabular-nums">{qualityCount}</span></TabsTrigger>
         <TabsTrigger value="submitted" className="gap-1.5">{t('studio.tab.submitted')}<span className="text-xs text-muted-foreground tabular-nums">{submittedCount}</span></TabsTrigger>
       </TabsList>
       <TabsContent value="works" className="grid gap-3">
@@ -116,12 +112,6 @@ function StudioContent({ user }: { user: User }) {
               {displayedWorks.map(work => <li key={work.id} className="min-w-0"><StudioWorkCard work={work} /></li>)}
             </ul>
               : <NoResults title={showArchived ? t('studio.works.emptyArchivedTitle') : archivedWorks.length ? t('studio.works.emptyActiveTitle') : t('studio.works.emptyTitle')} detail={showArchived ? t('studio.works.emptyArchivedDetail') : archivedWorks.length ? t('studio.works.emptyActiveDetail') : t('studio.works.emptyDetail')} />}
-      </TabsContent>
-      <TabsContent value="quality" className="grid gap-3">
-        {qualityQuery.loading ? <LoadingBlock label={t('studio.quality.loading')} />
-          : qualityQuery.error ? <ErrorBlock error={qualityQuery.error} title={t('studio.quality.failed')} onRetry={qualityQuery.reload} />
-            : qualityCount ? qualityQuery.data!.items.map(item => <QualityTodoCard key={item.id} item={item} onChanged={qualityQuery.reload} />)
-              : <NoResults title={t('studio.quality.emptyTitle')} detail={t('studio.quality.emptyDetail')} />}
       </TabsContent>
       <TabsContent value="submitted" className="grid gap-3">
         {submittedQuery.loading ? <LoadingBlock label={t('studio.submitted.loading')} />
@@ -1023,77 +1013,21 @@ function WorkSettingsCard({ work, versions, onChanged }: { work: WorkCard; versi
   </Card>
 }
 
-function QualityTodoCard({ item, onChanged }: { item: Feedback; onChanged: () => void }) {
-  const { t, language } = useI18n()
-  const track = useAction()
-  const versionQuery = useApiQuery(['quality-versions', item.work.id], () => api.listWorkVersions(item.work.id))
-  const [explanation, setExplanation] = useState('')
-  const [fixedVersionId, setFixedVersionId] = useState('')
-  const [fieldError, setFieldError] = useState('')
-  const resolve = useAction()
-  const versions = versionQuery.data?.items ?? []
-  const reported = versions.find(version => version.id === item.versionId)
-  // 与服务端规则一致：只允许关联同作品、已发布、未撤回且发布时间晚于被反馈版本的修复版。
-  const fixes = versions.filter(version => version.status === 'published' && version.id !== item.versionId &&
-    (!reported?.publishedAt || (version.publishedAt != null && version.publishedAt > reported.publishedAt)))
-
-  async function startTracking() {
-    const result = await track.run(() => api.trackFeedback(item.id), t('studio.quality.tracked'))
-    if (result !== undefined) onChanged()
-  }
-
-  async function resolveItem() {
-    const clean = explanation.trim()
-    if (!clean) { setFieldError(t('studio.quality.explanationRequired')); return }
-    if (fixes.length && fixedVersionId && !fixes.some(version => version.id === fixedVersionId)) { setFieldError(t('studio.quality.fixUnavailable')); return }
-    setFieldError('')
-    const result = await resolve.run(() => api.resolveFeedback(item.id, { explanation: clean, fixedVersionId: fixedVersionId || undefined }), t('studio.quality.resolved'))
-    if (result !== undefined) onChanged()
-  }
-
-  return <Card className="min-w-0 wrap-anywhere">
-    <CardHeader><CardTitle>{item.title}</CardTitle><CardDescription>{item.work.title} · {item.versionId} · {item.reporter.displayName} · {displayDateTime(t, language, item.createdAt)}</CardDescription></CardHeader>
-    <CardContent className="grid gap-3 text-sm">
-      <div><Badge variant="outline">{feedbackStatusText(t, item.status)}</Badge></div>
-      <p><strong>{t('studio.quality.expected')}</strong>{item.expected || t('detail.requirements.empty')}</p>
-      <p><strong>{t('studio.quality.actual')}</strong>{item.actual}</p>
-      {item.environment ? <p className="text-muted-foreground">{t('studio.quality.environment', { environment: item.environment })}</p> : null}
-      {item.resolution ? <p><strong>{t('studio.quality.resolution')}</strong>{item.resolution.explanation}{item.resolution.fixedVersion ? t('studio.quality.fixedVersion', { version: item.resolution.fixedVersion }) : ''}</p> : null}
-      {item.status === 'tracking' ? <div className="grid gap-3">
-        <FieldGroup>
-          <Field><FieldLabel htmlFor={`${item.id}-fix`}>{t('studio.quality.fixLabel')}</FieldLabel>
-            <Select value={fixedVersionId || 'none'} onValueChange={value => setFixedVersionId(value === 'none' ? '' : value)}><SelectTrigger id={`${item.id}-fix`}><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem value="none">{t('studio.quality.fixNone')}</SelectItem>{fixes.map(version => <SelectItem key={version.id} value={version.id}>{version.semver} · {versionStatusText(t, version.status)}{item.resolution?.fixedVersionId === version.id ? t('studio.quality.alreadyLinked') : ''}</SelectItem>)}</SelectGroup></SelectContent></Select>
-            <FieldDescription>{t('studio.quality.fixHint')}</FieldDescription>
-          </Field>
-          <Field><FieldLabel htmlFor={`${item.id}-explanation`}>{t('studio.quality.explanationLabel')}</FieldLabel><Textarea id={`${item.id}-explanation`} value={explanation} maxLength={400} onChange={event => setExplanation(event.target.value)} /></Field>
-        </FieldGroup>
-        {versionQuery.error ? <p className="text-xs text-muted-foreground">{t('studio.quality.versionFailed', { message: localizeApiErrorMessage(versionQuery.error, language) })}</p> : null}
-        {fieldError ? <p role="alert" className="text-sm text-destructive">{fieldError}</p> : null}
-        <ActionStatus error={resolve.error} />
-      </div> : null}
-    </CardContent>
-    {item.status === 'open' || item.status === 'tracking' ? <CardFooter className="flex-wrap gap-2">
-      {item.status === 'open' ? <Button type="button" size="sm" variant="outline" disabled={track.pending} onClick={() => void startTracking()}>{track.pending ? t('studio.quality.tracking') : t('studio.quality.track')}</Button> : null}
-      {item.status === 'tracking' ? <Button type="button" size="sm" disabled={resolve.pending} onClick={() => void resolveItem()}>{resolve.pending ? t('studio.quality.resolving') : t('studio.quality.resolve')}</Button> : null}
-    </CardFooter> : null}
-  </Card>
-}
-
 function SubmissionCard({ item }: { item: Feedback }) {
   const { t, language } = useI18n()
   const fixed = item.resolution?.fixedVersionId
   return <Card className="min-w-0 wrap-anywhere">
-    <CardHeader><CardTitle>{item.title}</CardTitle><CardDescription>{t('studio.quality.submissionMeta', { kind: item.kind === 'report' ? t('studio.quality.report') : t('studio.quality.quality'), work: item.work.title, version: item.versionId, createdAt: displayDateTime(t, language, item.createdAt) })}</CardDescription></CardHeader>
+    <CardHeader><CardTitle>{item.title}</CardTitle><CardDescription>{t('studio.submitted.meta', { work: item.work.title, version: item.versionId, createdAt: displayDateTime(t, language, item.createdAt) })}</CardDescription></CardHeader>
     <CardContent className="grid gap-2 text-sm">
-      <div><Badge variant="outline">{item.kind === 'report' && item.status === 'resolved' ? t('studio.quality.handled') : feedbackStatusText(t, item.status)}</Badge></div>
+      <div><Badge variant="outline">{feedbackStatusText(t, item.status)}</Badge></div>
       <p>{item.actual}</p>
-      {item.resolution ? <p><strong>{t('studio.quality.reporterReply')}</strong>{item.resolution.explanation}</p> : null}
-      {item.resolution?.fixedVersion ? <p className="text-muted-foreground">{t('studio.quality.fixedLink', { version: item.resolution.fixedVersion })}</p> : null}
-      <p className="text-xs text-muted-foreground">{item.kind === 'report' ? t('studio.quality.submissionNote.report') : t('studio.quality.submissionNote.quality')}</p>
+      {item.resolution ? <p><strong>{t('studio.submitted.reply')}</strong>{item.resolution.explanation}</p> : null}
+      {item.resolution?.fixedVersion ? <p className="text-muted-foreground">{t('studio.submitted.fixedLink', { version: item.resolution.fixedVersion })}</p> : null}
+      <p className="text-xs text-muted-foreground">{t('studio.submitted.note')}</p>
     </CardContent>
     <CardFooter className="flex flex-wrap gap-2">
-      <Button asChild variant="outline" size="sm"><Link to="/works/$workId" params={{ workId: item.work.id }} search={{ version: item.versionId }}>{t('studio.quality.viewVersion')}</Link></Button>
-      {fixed ? <Button asChild variant="outline" size="sm"><Link to="/works/$workId" params={{ workId: item.work.id }} search={{ version: fixed }}>{t('studio.quality.viewFix')}</Link></Button> : null}
+      <Button asChild variant="outline" size="sm"><Link to="/works/$workId" params={{ workId: item.work.id }} search={{ version: item.versionId }}>{t('studio.submitted.viewVersion')}</Link></Button>
+      {fixed ? <Button asChild variant="outline" size="sm"><Link to="/works/$workId" params={{ workId: item.work.id }} search={{ version: fixed }}>{t('studio.submitted.viewFix')}</Link></Button> : null}
     </CardFooter>
   </Card>
 }

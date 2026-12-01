@@ -146,16 +146,12 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/transfers/uploads/{uploadId}/complete", s.handleCompleteUpload)
 	m.HandleFunc("GET /api/transfers/uploads/{uploadId}", s.handleUploadStatus)
 	m.HandleFunc("GET /api/transfers/downloads/{token}", s.handleDownload)
-	m.HandleFunc("GET /api/transfers/downloads/by-id/{downloadId}", s.handleAgentDownload)
 
 	// 反馈与治理
 	m.HandleFunc("POST /api/works/{workId}/feedback", s.handleSubmitFeedback)
 	m.HandleFunc("GET /api/feedback/{id}", s.handleGetFeedback)
 	m.HandleFunc("GET /api/me/feedback", s.handleMyFeedback)
-	m.HandleFunc("GET /api/me/feedback/todo", s.handleFeedbackTodo)
-	m.HandleFunc("POST /api/feedback/{id}/track", s.handleTrackFeedback)
-	m.HandleFunc("POST /api/feedback/{id}/resolve", s.handleResolveFeedback)
-	m.HandleFunc("POST /api/feedback/{id}/dismiss", s.handleDismissFeedback)
+	m.HandleFunc("POST /api/feedback/{id}/dismiss", s.handleDismissFeedback) // report 兜底：管理员处置举报
 	m.HandleFunc("GET /api/admin/reports", s.handleAdminReports)
 	// A-06（lead 裁决）：旧 quality 管理队列整体删除（路由/UI/契约计数移除）；
 	// feedback 历史表保留只读，旧 report 举报治理队列按 P1 兜底保留。

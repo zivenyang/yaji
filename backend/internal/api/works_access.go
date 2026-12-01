@@ -15,7 +15,7 @@ import (
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
 	"yaji/internal/model"
-	"yaji/internal/workstate"
+	"yaji/internal/policy"
 )
 
 // ---------- 点赞 ----------
@@ -169,6 +169,12 @@ func (s *Server) handleVersionFile(w http.ResponseWriter, r *http.Request) {
 	if !s.requireReadableVersion(w, r, actor, work, version) {
 		return
 	}
+	// 文件正文是分发字节：即使 owner/admin 也不能读取非法版本（撤回/隔离/未发布/未确认/
+	// 扫描阻断/私有/关闭下载）的字节；授权统一走 policy.EvaluateBytes。
+	if d := policy.EvaluateBytes(policyViewer(actor), policyWork(work), policyVersion(version)); !d.Allowed {
+		s.writePolicyError(w, r, d)
+		return
+	}
 	filePath := r.URL.Query().Get("path")
 	if filePath == "" {
 		httpx.WriteError(w, r, s.invalid("缺少 path 参数"))
@@ -239,8 +245,8 @@ func escapePreviewPath(p string) string {
 }
 
 func (s *Server) handleDownloadTicket(w http.ResponseWriter, r *http.Request) {
-	// 票据 URL 是凭证，任何响应（含 403/404）都不得进入共享缓存。
-	w.Header().Set("Cache-Control", workstate.CacheControlPrivateNoStore)
+	// 票据 URL 是凭证，任何响应（含 403/404）都不得进入共享缓存（policy 结论）。
+	httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
 	actor := s.actor(r)
 	work, err := s.getWork(r.Context(), r.PathValue("workId"))
 	if err != nil {
@@ -260,17 +266,18 @@ func (s *Server) handleDownloadTicket(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, httpx.Err(http.StatusUnauthorized, "invalid_token", "Agent 传输需要 OAuth Bearer"))
 		return
 	}
-	ticketID, token, expires, err := s.createTicket(r.Context(), "download", work.ID, version.ID, work.Visibility, actor)
+	_, token, expires, err := s.createTicket(r.Context(), "download", work.ID, version.ID, work.Visibility, actor)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "创建下载票据失败"))
 		return
 	}
 	s.audit(r, "version.download_ticket", "version", version.ID, "success", "", map[string]any{"workId": work.ID})
 	if agent {
+		// 架构清理：Agent 与 Web 共用 token URL，不再返回 by-id 旧协议。
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
-			"downloadId": ticketID, "versionId": version.ID, "sha256": distDigest(version),
+			"versionId": version.ID, "sha256": distDigest(version),
 			"size": packageSize(r.Context(), s, version), "expiresAt": expires, "method": http.MethodGet,
-			"url": strings.TrimRight(s.Cfg.PublicOrigin, "/") + "/api/transfers/downloads/by-id/" + ticketID,
+			"url": strings.TrimRight(s.Cfg.PublicOrigin, "/") + "/api/transfers/downloads/" + token,
 		})
 		return
 	}
@@ -300,7 +307,7 @@ func packageSize(ctx context.Context, s *Server, v *model.WorkVersion) int64 {
 }
 
 func (s *Server) handlePreviewTicket(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", workstate.CacheControlPrivateNoStore)
+	httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
 	actor := s.actor(r)
 	work, err := s.getWork(r.Context(), r.PathValue("workId"))
 	if err != nil {
@@ -333,31 +340,35 @@ func (s *Server) handlePreviewTicket(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, model.PreviewTicketView{URL: u, ExpiresAt: expires})
 }
 
-// guardDownloadTicket 守卫下载票据签发：统一走 workstate.CanDistribute（P0-02）。
-// 仅公开未下架 + 已发布 + allowDownload=true 允许；私有/下架/隔离/撤回一律不出字节。
+// guardDownloadTicket 守卫下载票据签发：唯一授权走 policy.EvaluateBytes。
 func (s *Server) guardDownloadTicket(w http.ResponseWriter, r *http.Request, actor *auth.Actor, work *model.Work, version *model.WorkVersion) bool {
 	if version == nil {
-		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, workstate.CodeVersionNotFound, "指定版本不可见"))
+		httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
+		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "version_not_found", "指定版本不可见"))
 		return false
 	}
-	if err := workstate.CanDistribute(workProjection(work), versionProjection(version), workstateViewer(actor), work.AllowDownload); err != nil {
-		s.writeWorkstateError(w, r, err)
+	d := policy.EvaluateBytes(policyViewer(actor), policyWork(work), policyVersion(version))
+	if !d.Allowed {
+		s.writePolicyError(w, r, d)
 		return false
 	}
+	httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
 	return true
 }
 
-// guardPreviewTicket 守卫预览票据签发：预览不受 allowDownload 影响（lead 裁决），
-// 只校验可见性/治理/版本状态；私有作品仅所有者可预览。
+// guardPreviewTicket 守卫预览票据签发：唯一授权走 policy.EvaluatePreview。
 func (s *Server) guardPreviewTicket(w http.ResponseWriter, r *http.Request, actor *auth.Actor, work *model.Work, version *model.WorkVersion) bool {
 	if version == nil {
-		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, workstate.CodeVersionNotFound, "指定版本不可见"))
+		httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
+		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "version_not_found", "指定版本不可见"))
 		return false
 	}
-	if err := workstate.CanPreview(workProjection(work), versionProjection(version), workstateViewer(actor)); err != nil {
-		s.writeWorkstateError(w, r, err)
+	d := policy.EvaluatePreview(policyViewer(actor), policyWork(work), policyVersion(version))
+	if !d.Allowed {
+		s.writePolicyError(w, r, d)
 		return false
 	}
+	httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
 	return true
 }
 
@@ -382,9 +393,8 @@ func (s *Server) createTicket(ctx context.Context, kind, workID, versionID, visi
 			tokenID = &tid
 		}
 	}
-	if visibility != "public" {
-		visibility = "private"
-	}
+	// 票据可见性分类由 policy 统一（非授权分支）。
+	visibility = policy.TicketVisibility(visibility)
 	var err error
 	var id string
 	switch kind {

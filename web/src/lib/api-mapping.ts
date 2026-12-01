@@ -2,7 +2,7 @@
 // Nothing here performs network I/O, so the mapping is easy to unit test and
 // tolerant of the envelope details the contract leaves open.
 //
-// P1: 默认版本/收藏固定版/packageSha256 已删除；类型识别、协议版权、默认/最新
+// P1: 类型识别、协议版权、默认/最新版本指针、治理与申诉按冻结形状映射。
 // 版本指针、治理与申诉都按 docs/publish-model-redesign.md §5.1 的冻结形状映射。
 import type {
   AdminAppeal, AdminModerationOverview, AdminModerationWork, AdminOverview, AdminQuarantinedVersion,
@@ -146,8 +146,8 @@ export function isModerationActionKind(value: string): value is ModerationAction
 }
 
 const PAGE_KEYS = [
-  'items', 'data', 'results', 'works', 'bookmarks', 'versions', 'feedback', 'todo',
-  'members', 'reports', 'quality', 'approvals', 'appeals', 'audit', 'jobs', 'records', 'notifications',
+  'items', 'data', 'results', 'works', 'bookmarks', 'versions', 'feedback',
+  'members', 'reports', 'approvals', 'appeals', 'audit', 'jobs', 'records', 'notifications',
 ]
 
 /** Accept either a bare array or any common list envelope (`{items,...}`). */
@@ -652,7 +652,7 @@ export function mapFeedback(raw: unknown): Feedback {
   const statusRaw = asString(record.status, 'open')
   return {
     id: asString(record.id),
-    kind: record.kind === 'report' ? 'report' : 'quality',
+    kind: 'report',
     work: {
       id: asString(workRaw.id, asString(record.workId)),
       title: asString(workRaw.title, '关联作品'),

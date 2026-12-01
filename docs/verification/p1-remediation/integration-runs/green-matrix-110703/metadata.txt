@@ -1,0 +1,11 @@
+runId=green-matrix-110703
+isolation=1
+project=yaji-it-5e1882df
+network=yaji-it-5e1882df-net
+dbName=yaji_it_5e1882df
+bucket=yaji-it-5e1882df
+anonVolumes=54faebcb2cba72c316d3dad87822161d4f5771e29dc376e41e81a47670321101 69e7543529b0ef5c06b1d7192350ce93ddb522b1d6451e718240fb1165d27b72
+pgPort=60144
+rustfsPort=60146
+testExit=0
+cleanupFailures=0

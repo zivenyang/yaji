@@ -36,7 +36,7 @@ func TestSelectVersionExactBuildMetadataStrict(t *testing.T) {
 		{"1.0.0+third", "", "version_not_found"},
 	}
 	for _, tc := range cases {
-		got, ae := s.selectVersion(versions, tc.selector)
+		got, ae := s.selectVersion(testPublicWork(), versions, tc.selector)
 		if tc.wantCode != "" {
 			if ae == nil || ae.Code != tc.wantCode || ae.HTTPStatus != http.StatusNotFound {
 				t.Fatalf("selectVersion(%q) = %v, want %s/404", tc.selector, ae, tc.wantCode)
@@ -49,7 +49,7 @@ func TestSelectVersionExactBuildMetadataStrict(t *testing.T) {
 	}
 	// +first 被撤回（publishedVersions 过滤后）不得回退到 +second。
 	onlySecond := []model.WorkVersion{second}
-	if _, ae := s.selectVersion(onlySecond, "1.0.0+first"); ae == nil || ae.Code != "version_not_found" {
+	if _, ae := s.selectVersion(testPublicWork(), onlySecond, "1.0.0+first"); ae == nil || ae.Code != "version_not_found" {
 		t.Fatalf("撤回的 build 变体不应回退到 +second")
 	}
 }
@@ -62,11 +62,11 @@ func TestSelectVersionNextExplicitPrerelease(t *testing.T) {
 	flagPre := testVersion("ver_flag_pre", "1.3.0", true, "published", &now)
 	stable := testVersion("ver_stable", "1.1.0", false, "published", &now)
 	versions := []model.WorkVersion{suffixStable, flagPre, stable}
-	got, ae := s.selectVersion(versions, "next")
+	got, ae := s.selectVersion(testPublicWork(), versions, "next")
 	if ae != nil || got == nil || got.ID != "ver_flag_pre" {
 		t.Fatalf("next 应取显式 prerelease=true：%v/%v", got, ae)
 	}
-	if _, ae := s.selectVersion([]model.WorkVersion{suffixStable, stable}, "next"); ae == nil || ae.Code != "no_prerelease" {
+	if _, ae := s.selectVersion(testPublicWork(), []model.WorkVersion{suffixStable, stable}, "next"); ae == nil || ae.Code != "no_prerelease" {
 		t.Fatalf("无显式 prerelease=true 时应 no_prerelease")
 	}
 }

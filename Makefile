@@ -17,14 +17,14 @@ GC_LIMIT ?= $(if $(strip $(LIMIT)),$(LIMIT),200)
 OLDER_THAN ?= 24h
 BACKUP ?= $(shell ls -1dt $(HOME)/yaji-backups/*/ 2>/dev/null | head -1)
 
-.PHONY: help up down logs gitea migrate seed build-web dev-web dev run smoke test test-integration build verify docker-build docker-up docker-down docker-logs docker-seed docker-smoke ldap-test-up ldap-test-down ldap-acceptance release-build backup restore intranet-acceptance p1-e2e p1-backfill p1-gc p1-gc-reconcile
+.PHONY: help up down logs gitea migrate seed build-web dev-web dev run smoke test test-integration build verify verify-architecture docker-build docker-up docker-down docker-logs docker-seed docker-smoke ldap-test-up ldap-test-down ldap-acceptance release-build backup restore intranet-acceptance p1-e2e p1-backfill p1-gc p1-gc-reconcile
 
 help:
 	@echo "make up              启动 PostgreSQL + RustFS"
 	@echo "make gitea           启动本地 Gitea 测试源并推送样例 dist"
 	@echo "make seed            迁移并写入开发样例（需先 make up）"
 	@echo "make migrate         执行迁移并输出状态"
-	@echo "make p1-backfill     P1 存量回填（APPLY=0 dry-run/1 执行；ALLOW_PARTIAL=1；SKIP_STORAGE=1；LIMIT=正整数）"
+	@echo "make p1-backfill     [LEGACY 一次性] 旧库回填；仅升级窗口使用，P1 运行时不调用（APPLY=0/1）"
 	@echo "make p1-gc           blob GC（EXECUTE=0 dry-run/1 执行；OLDER_THAN=24h LIMIT=200）"
 	@echo "make p1-gc-reconcile 引用计数对账 dry-run（EXECUTE=1 重算写入）"
 	@echo "make p1-e2e          P1 HTTP+MCP 全链路验收（YAJI_E2E_STRICT=1 严格）"
@@ -73,8 +73,10 @@ seed:
 migrate:
 	@cd $(BACKEND) && go run ./cmd/yaji-admin status
 
-# P1 回填：slug/default/latest/法务与旧对象迁移；默认 dry-run，确认后传 APPLY=1。
+# LEGACY 一次性工具：仅用于 pre-P1 旧库升级窗口；不进入 yajid 启动/make up/seed/run/verify。
+# 旧布局 versions/<verId>/... 只由本工具/registry.MigrateLegacyVersion 处理，运行时无回退。
 p1-backfill:
+	@echo "LEGACY 一次性工具：pre-P1 存量回填，仅升级窗口使用（不进入正常运行）" >&2
 	@case "$(APPLY)" in 0|1) ;; *) echo "APPLY 只能取 0 或 1（当前 '$(APPLY)'）；0=只读 dry-run，1=执行" >&2; exit 2;; esac
 	@case "$(ALLOW_PARTIAL)" in 0|1) ;; *) echo "ALLOW_PARTIAL 只能取 0 或 1（当前 '$(ALLOW_PARTIAL)'）" >&2; exit 2;; esac
 	@case "$(SKIP_STORAGE)" in 0|1) ;; *) echo "SKIP_STORAGE 只能取 0 或 1（当前 '$(SKIP_STORAGE)'）" >&2; exit 2;; esac
@@ -146,6 +148,11 @@ docker-smoke:
 test-integration:
 	bash scripts/test-integration.sh
 
+# P1 架构收敛门禁（task-47）：静态守卫 + 自测负控；YAJI_ARCH_MATRIX=1 时跑隔离入口矩阵。
+verify-architecture:
+	cd $(BACKEND) && YAJI_ARCH_STRICT_ROUTES=1 go test ./internal/architecture -count=1
+	@if [ "$$YAJI_ARCH_MATRIX" = "1" ]; then bash scripts/p1-arch-matrix.sh; fi
+
 smoke:
 	cd $(BACKEND) && go run ./cmd/yaji-smoke
 
@@ -198,6 +205,7 @@ verify:
 	cd $(BACKEND) && env -u YAJI_TEST_DATABASE_URL -u YAJI_TEST_S3_ENDPOINT -u YAJI_TEST_S3_BUCKET \
 		-u YAJI_TEST_S3_ACCESS_KEY -u YAJI_TEST_S3_SECRET_KEY -u YAJI_TEST_ISOLATION -u YAJI_TEST_ISOLATED_RUN_ID \
 		YAJI_DISABLE_INTEGRATION=1 go test ./... -count=1 -short
+	cd $(BACKEND) && YAJI_ARCH_STRICT_ROUTES=1 go test ./internal/architecture -count=1
 	cd $(WEB) && pnpm typecheck
 	cd $(WEB) && pnpm test
 	cd $(WEB) && pnpm build

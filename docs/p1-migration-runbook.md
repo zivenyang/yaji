@@ -2,6 +2,15 @@
 
 **适用：** 0007 → P1（0008 + 0009 + 0010 + 0011）的本地/内网原型实例。**原则：** 原型阶段允许破坏性迁移，不双写、不兼容旧客户端；生产化前需重新评审。**依据：** [publish-model-redesign.md](publish-model-redesign.md) §7、[publish-model-p1-plan.md](publish-model-p1-plan.md) §5、`backend/internal/migrate` 与 `backend/cmd/yaji-backfill-p1`。
 
+## 0. LEGACY 边界（2026-12-01 架构收敛）
+
+本文档与相关 CLI 只服务 **pre-P1 旧实例的一次性离线升级**，不属于 P1 正常运行链路：
+
+- `cmd/yaji-migrate-storage`、`registry.MigrateLegacyVersion`、`cmd/yaji-backfill-p1`（含 `-cleanup-only`）均标记为 **LEGACY 一次性工具**，只在维护窗口由运维显式执行；**不进入** `yajid` 启动、`make up/seed/run/verify` 或任何自动迁移。
+- P1 运行时**不读取**旧布局 `versions/<verId>/...`，也没有回退/双读：分发字节只来自 `blobs/sha256/...` 与 `manifests/sha256/...`。旧布局只允许离线工具读取、迁移、清理。
+- 升级完成后，旧布局对象应为 0、所有版本 `p1_legacy_migration_state.status=done` 且 `legacy_keys_remaining=0`；否则不得启动新后端（见 §3 验证）。
+- 迁移 0012 会删除旧 `feedback.kind='quality'` 数据与 quality 专用列；`kind='report'` 举报兜底保留。详见 `docs/legacy/schema-removed.md`。
+
 ## 0. 变更摘要
 
 | 迁移 | 内容 |
@@ -10,10 +19,10 @@
 | `0009_p1_schema_tighten.sql` | `works.slug NOT NULL`（无空 slug 时）、slug 格式、治理时间戳一致性、default/latest 指针一致性、dist 四字段同进同退 CHECK；幂等 |
 | `0011_p1_legacy_migration_state.sql` | R-03：旧对象迁移状态机 `p1_legacy_migration_state`（pending/verified/cleanup_pending/done/failed、剩余 key、游标）+ `p1_migration_progress` 批次游标；完成判定必须状态 done + 回读字节校验 + 旧 key 实际为 0 |
 | `0010_p1_legacy_archived_privatize.sql` | P0-03：0008 前存量归档作品（`kind_source='legacy'` 且 `archived_at` 非空）转 `private` 并撤销下载/预览票据，转换清单写 `p1_legacy_archived_privatized`；P1-09：`work_slug_tombstones`（删除后 90 天不可复用）；P1-02：发布期 manifest 重建触发器（仅 `ready→published` 且 tarball 不变时允许 `manifest_sha256` 变化）；幂等 |
-| `cmd/yaji-backfill-p1` | slug 拼音回填 + 去重/锁定时间、kind/docSubtype、default/latest 指针、旧对象→确定性 tarball/manifest/blobs 迁移、回读校验、旧前缀实际删除计数；支持 `-dry-run`、`-skip-storage`（不连 S3）、`-limit`、`-allow-partial`、`-cleanup-only`、`-report`；报告 `remaining/migrated/verified/deleted/failed`；`-cleanup-only` 对残留旧对象失败非零并可重试 |
-| `cmd/yaji-gc-blobs` | P1-08 可执行 GC/对账：默认 dry-run；`-execute` 持 advisory lock + 行锁清理 `ref_count<=0` 超期对象；`-mode reconcile` 按版本引用重算 `ref_count` |
+| `cmd/yaji-backfill-p1`（LEGACY 一次性） | slug 拼音回填 + 去重/锁定时间、kind/docSubtype、default/latest 指针、旧对象→确定性 tarball/manifest/blobs 迁移、回读校验、旧前缀实际删除计数；支持 `-dry-run`、`-skip-storage`（不连 S3）、`-limit`、`-allow-partial`、`-cleanup-only`、`-report`；报告 `remaining/migrated/verified/deleted/failed`；`-cleanup-only` 对残留旧对象失败非零并可重试 |
+| `cmd/yaji-gc-blobs`（GC/对账，运维显式执行） | P1-08 可执行 GC/对账：默认 dry-run；`-execute` 持 advisory lock + 行锁清理 `ref_count<=0` 超期对象；`-mode reconcile` 按版本引用重算 `ref_count` |
 
-**关键语义：** slug 由标题离线拼音生成，同 owner 冲突追加 `-2/-3…`；已有发布版本的作品 `slug_locked_at=首次发布时间`，之后改 slug 返回 409；`default_version_id`=最高正式版，`latest_version_id`=最高已发布版（可预发布）；旧 `versions/<verId>/...` 对象在成功迁移后删除，不保留双读。
+**关键语义：** slug 由标题离线拼音生成，同 owner 冲突追加 `-2/-3…`；已有发布版本的作品 `slug_locked_at=首次发布时间`，之后改 slug 返回 409；`default_version_id`=最高正式版，`latest_version_id`=最高已发布版（可预发布）；旧 `versions/<verId>/...` 对象在成功迁移后删除，不保留双读；P1 运行时不读取旧布局（仅 LEGACY 工具在升级窗口读取）。
 
 ## 1. 迁移前
 
@@ -55,7 +64,7 @@ make p1-backfill APPLY=1
 # 明确接受分批暂停：make p1-backfill APPLY=1 LIMIT=200 ALLOW_PARTIAL=1
 ```
 
-命令内部顺序：`db.Migrate`（0008→0010）→ prerelease/kind/docSubtype 回填 → slug（含去重与锁定）→ 旧对象迁移到 blobs（逐个校验 sha256/size → 回读校验 dist/manifest/文件 → 删旧对象并记录实际删除数）→ default/latest 指针 → 收紧 `slug NOT NULL`。
+命令内部顺序：`db.Migrate`（0008→0012）→ prerelease/kind/docSubtype 回填 → slug（含去重与锁定）→ 旧对象迁移到 blobs（逐个校验 sha256/size → 回读校验 dist/manifest/文件 → 删旧对象并记录实际删除数）→ default/latest 指针 → 收紧 `slug NOT NULL`。
 - P1-07 完成判定：报告输出 `remaining`；`-limit` 截断后仍有剩余、或存储失败时命令**非零退出且不收紧 schema**。`-cleanup-only` 不复用 `-allow-partial` 豁免：只要有残留旧 key 或回读/删除失败就非零；重试直到状态 `done`、旧 key=0 才能签发布完成。仅 `-allow-partial` 显式接受暂停（打印 PARTIAL、不收紧 schema，不得签发布完成）；下次重跑从剩余版本继续（幂等）。
 - `-skip-storage` 真正不连接对象存储（不 NewS3/EnsureBucket），用于仅元数据阶段；有未迁移版本时报告 `remaining` 且不得签发布完成，存储恢复后必须重跑。
 - `0009` 在仍有空 slug 时只发 NOTICE 跳过 `NOT NULL`，由回填命令最后收紧；**不要**手工跳过回填直接启动新后端。回填前不要手工写入 slug（尤其大写/非法格式：`0009` 的 slug 格式 CHECK 会让迁移在回填前失败）；存量行的 slug 列由 `0008` 新增、初始为 NULL，因此正常情况下不会触发该问题。
