@@ -35,7 +35,7 @@
 
 | 门禁 | 状态 | 证据 |
 |---|---|---|
-| `make verify`（gofmt/vet/build/Go 单测/Web typecheck/test/build） | PEND | 当前 backend build/vet/internal tests 绿；Web 在 task-5 中 |
+| `make verify`（gofmt/vet/build/Go 单测/Web typecheck/test/build） | PASS | 2026-12-01 commit `f66ce62` 快照：`make verify` exit 0（gofmt/vet/build/Go 全部 internal 包测试通过；Web typecheck + node tests + vite build 通过，仅 >500kB chunk 提示）。最终交付前需在全部批次合入后重跑。 |
 | `make test-integration`（真实 PG+RustFS） | PEND | 基线旧库可跑；P1 场景由 task-18 补 |
 | `make smoke`（新契约 HTTP+MCP） | PEND | task-18 |
 | `make docker-smoke` | PEND | task-18 |
