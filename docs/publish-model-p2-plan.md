@@ -331,6 +331,12 @@ const (
 func EvaluateIssue(v Viewer, w WorkFacts, f IssueFacts, action Action) Decision
 func EvaluateReport(v Viewer, f ReportFacts, action Action) Decision // work 事实由调用方在 f 之外先按现有 ReadError 校验
 func EvaluateNotification(v Viewer, ownerUserID string, action Action) Decision
+// P2 补充（lead 裁决 2026-12-01）：
+//   - 镜像管理入口无作品上下文，用独立 action；
+//   - Issue 列表无单条 IssueFacts，用列表封装（等价 read_issue + 空 facts）。
+const ActionAdminMirrorRead Action = "admin_read_mirror"
+func EvaluateAdminMirror(v Viewer) Decision                 // admin+yaji:admin；恒 private,no-store
+func EvaluateIssueList(v Viewer, w WorkFacts) Decision      // 列表级读：作品可读 + issuesEnabled；匿名仅 effective public
 ```
 
 **决策表（必须逐条实现/测试）：**
