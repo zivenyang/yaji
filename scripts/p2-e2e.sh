@@ -168,6 +168,7 @@ I4_ID=""; I4_NUM=""
 I5_ID=""; I5_NUM=""
 I7_ID=""; I7_NUM=""
 LABEL_ID=""
+PUBLIC_OPEN_COUNT=""
 REPORT_ID=""
 AGENT_WORK=""
 AGENT_ISSUE_ID=""
@@ -274,6 +275,11 @@ finish() {
   if [[ "$FINISHED" == "1" ]]; then return; fi
   FINISHED=1
   cleanup
+  if [[ "$rc" -eq 0 && "$MODE" == "live" ]]; then
+    if [[ "$FAIL" -gt 0 || ( "$STRICT" == "1" && ( "$SKIP" -gt 0 || "$BLOCKED" -gt 0 ) ) || "$EVIDENCE_FAIL" -gt 0 || "$CLEANUP_FAIL" -gt 0 ]]; then
+      rc=1
+    fi
+  fi
   local status
   case "$MODE" in
     self-check) if [[ "$rc" -eq 0 && "$FAIL" -eq 0 ]]; then status="SELF-CHECK-PASS"; else status="SELF-CHECK-FAIL"; fi ;;
@@ -288,11 +294,6 @@ finish() {
       ;;
   esac
   write_result "$rc" "$status"
-  if [[ "$rc" -eq 0 && "$MODE" == "live" ]]; then
-    if [[ "$FAIL" -gt 0 || ( "$STRICT" == "1" && ( "$SKIP" -gt 0 || "$BLOCKED" -gt 0 ) ) || "$EVIDENCE_FAIL" -gt 0 || "$CLEANUP_FAIL" -gt 0 ]]; then
-      rc=1
-    fi
-  fi
   exit "$rc"
 }
 trap finish EXIT
@@ -1083,6 +1084,18 @@ m01_get_by_id() {
   return 0
 }
 
+m01_work_open_count() {
+  need "$WORK_PUB" "公开作品未创建" || return 2
+  http_req GET "/api/works/$WORK_PUB" "" anon
+  [[ "$LAST_CODE" == "200" ]] || { CHECK_REASON="匿名作品详情 HTTP ${LAST_CODE}"; return 1; }
+  local n; n="$(jget work.issues.openCount 2>/dev/null || jget issues.openCount 2>/dev/null || true)"
+  [[ "$n" =~ ^[0-9]+$ ]] || { CHECK_REASON="WorkCard issues.openCount 非数字：${n:-<缺>}"; return 1; }
+  [[ "$n" -ge 1 ]] || { CHECK_REASON="公开作品至少有 1 个 open Issue，匿名 openCount=${n}"; return 1; }
+  PUBLIC_OPEN_COUNT="$n"
+  CHECK_NOTE="匿名 issues.openCount=${n}"
+  return 0
+}
+
 m01_list_filter() {
   need "$I1_ID" "公开 Issue 未创建" || return 2
   http_req GET "/api/works/$WORK_PUB/issues?state=open&limit=100" "" anon
@@ -1184,6 +1197,22 @@ m03_create_internal_issue() {
   [[ "$LAST_CODE" == "201" ]] || { CHECK_REASON="创建内部 Issue HTTP ${LAST_CODE}"; return 1; }
   I2_ID="$(jget issue.id 2>/dev/null || true)"; I2_NUM="$(jget issue.number 2>/dev/null || true)"
   [[ "$(jget issue.visibility)" == "internal" ]] || { CHECK_REASON="visibility 不是 internal"; return 1; }
+  return 0
+}
+
+m03_internal_not_in_open_count() {
+  need "$I2_ID" "内部 Issue 未创建" || return 2
+  need "$PUBLIC_OPEN_COUNT" "公开 Issue openCount 未采集" || return 2
+  http_req GET "/api/works/$WORK_PUB" "" anon
+  [[ "$LAST_CODE" == "200" ]] || { CHECK_REASON="匿名作品详情 HTTP ${LAST_CODE}"; return 1; }
+  local anon_count; anon_count="$(jget work.issues.openCount 2>/dev/null || jget issues.openCount 2>/dev/null || true)"
+  [[ "$anon_count" == "$PUBLIC_OPEN_COUNT" ]] || { CHECK_REASON="内部 Issue 泄漏到匿名 issues.openCount（创建内部 Issue 前 ${PUBLIC_OPEN_COUNT}，之后 ${anon_count:-<缺>}）"; return 1; }
+  http_req GET "/api/works/$WORK_PUB" "" user
+  [[ "$LAST_CODE" == "200" ]] || { CHECK_REASON="所有者作品详情 HTTP ${LAST_CODE}"; return 1; }
+  local owner_count; owner_count="$(jget work.issues.openCount 2>/dev/null || jget issues.openCount 2>/dev/null || true)"
+  [[ "$owner_count" =~ ^[0-9]+$ ]] || { CHECK_REASON="所有者 issues.openCount 非数字：${owner_count:-<缺>}"; return 1; }
+  [[ "$owner_count" -ge $((PUBLIC_OPEN_COUNT + 1)) ]] || { CHECK_REASON="所有者 openCount=${owner_count} 应至少比匿名多 1（含内部 Issue，匿名=${PUBLIC_OPEN_COUNT}）"; return 1; }
+  CHECK_NOTE="匿名=${anon_count}（未泄漏内部），owner=${owner_count}"
   return 0
 }
 
@@ -2381,9 +2410,9 @@ m10_work_card_fields() {
 LIVE_CHECK_IDS=(
   S01_instance S02_login_owner S03_login_other S04_login_admin
   S05_public_work S06_public_work2 S07_private_work
-  M01.1 M01.2 M01.3 M01.4 M01.5 M01.6
+  M01.1 M01.2 M01.3 M01.4 M01.5 M01.6 M01.7
   M02.1 M02.2 M02.3 M02.4 M02.5 M02.6
-  M03.1 M03.2 M03.3 M03.4 M03.5 M03.6 M03.7 M03.8 M03.9
+  M03.1 M03.2 M03.3 M03.4 M03.5 M03.6 M03.7 M03.8 M03.9 M03.10
   M04.0 M04.1 M04.2 M04.3 M04.4 M04.5 M04.6 M04.7 M04.8 M04.9 M04.10 M04.11 M04.13 M04.15 M04.16
   M05.1 M05.2 M05.3 M05.4 M05.5 M05.6 M05.7
   M06.1 M06.2 M06.3 M06.4 M06.5 M06.6 M06.7 M06.8 M06.9 M06.10
@@ -2603,6 +2632,7 @@ run_check M01.3 "匿名详情 {issue,comments,timeline} + 缓存" m01_anon_detai
 run_check M01.4 "匿名创建 401 unauthorized" m01_anon_create_401
 run_check M01.5 "按 issueId 读取（匿名）" m01_get_by_id
 run_check M01.6 "列表 state 筛选" m01_list_filter
+run_check M01.7 "匿名 WorkCard issues.openCount ≥1" m01_work_open_count
 
 section "M02 评论：登录评论/编辑/越权/软删"
 run_check M02.1 "其他用户登录评论 201" m02_comment_login
@@ -2614,6 +2644,7 @@ run_check M02.6 "所有者软删他人评论" m02_owner_delete_comment
 
 section "M03 内部 Issue / 私有作品 / 转私"
 run_check M03.1 "创建内部 Issue" m03_create_internal_issue
+run_check M03.10 "内部 Issue 不泄漏到匿名 openCount" m03_internal_not_in_open_count
 run_check M03.2 "匿名读内部 Issue 404" m03_anon_internal_404
 run_check M03.3 "非参与者 404" m03_nonparticipant_404
 run_check M03.4 "指派后参与者可读" m03_participant_readable

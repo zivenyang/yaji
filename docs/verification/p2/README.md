@@ -41,7 +41,7 @@ YAJI_P2_RUN_ID=20261201T1230-final bash scripts/p2-negative-controls.sh
 ## 自检 / 负控（不依赖产品实现）
 
 ```bash
-bash scripts/p2-e2e.sh --dry-run            # 语法/依赖/89 项检查清单均已实现
+bash scripts/p2-e2e.sh --dry-run            # 语法/依赖/92 项检查清单均已实现
 bash scripts/p2-e2e.sh --self-verify        # 11 类合成错误（旧路由/旧工具/隐私/假 PASS…）必须被检出
 bash scripts/p2-mirror-e2e.sh --dry-run
 bash scripts/p2-mirror-e2e.sh --self-verify # 10 类镜像错误（转发凭据/写未拒绝/ETag/…）必须被检出

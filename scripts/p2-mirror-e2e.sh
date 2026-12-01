@@ -214,6 +214,7 @@ finish() {
     fi
   fi
   cleanup
+  rm -f "$OUT/actions/.last-body" "$OUT/actions/.last-headers" 2>/dev/null
   local status
   case "$MODE" in
     self-check) if [[ "$rc" -eq 0 && "$FAIL" -eq 0 ]]; then status="SELF-CHECK-PASS"; else status="SELF-CHECK-FAIL"; fi ;;
