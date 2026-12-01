@@ -5,6 +5,8 @@
 **Worktree：** `/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p1-publish-model`
 **性质：** 临时环境验证。最终 `docker-smoke` 由 qa 在代码冻结后执行；本文镜像为收尾期间的中间态构建，冻结后需重建。
 
+> **历史快照声明（2026-12-01 整改后更新）：** §1–§7 记录的是独立评审 REJECT **之前**的收尾期环境（MCP tools=55、临时宿主端口 55444/59120、中间态镜像），仅作历史过程证据，**不得作为最终验收/复评证据**。整改后最终重建与正式验收见 **§8**（HEAD `7c7fd17`、标准端口 55432/59000、无 override、新卷、tools=63、内层 smoke 52/0、reviewer `docker-smoke` PASS 36/0）。
+
 ---
 
 ## 1. 结论
@@ -134,6 +136,8 @@ seed 幂等复跑：
 
 ---
 
+> **历史快照说明：** 本文件 §5.3/§6.2 中的 55 tools 与临时端口数字来自整改前（2026-12-01 上午）的候选；整改后最终栈为 **63 tools**、标准端口 18080/18081/18088，最新记录见 §8。
+
 ## 5. 数据库与接口验证证据
 
 ### 5.1 迁移与数据（容器内 psql）
@@ -175,7 +179,7 @@ PASS OAuth 动态客户端注册（PKCE public client）
 PASS OAuth 授权页 / 同意回调 code
 PASS OAuth PKCE token 交换
 PASS MCP initialize（serverInfo.name=yaji）
-PASS MCP tools/list = 55 tools
+PASS MCP tools/list = 55 tools（整改前快照；最终 63，见 §8）
 PASS MCP P1 工具齐全（§10.9 新增工具全部在列）
 PASS MCP 旧工具名不存在（yaji_bookmark_version / yaji_admin_withdraw_version）
 PASS MCP yaji_whoami
@@ -210,8 +214,8 @@ PASS 预览正文含作品内容（山脊）
 ## 6. 限制、口径注意与待办
 
 1. **Dockerfile 变更需 lead 复核**：移除 `# syntax=docker/dockerfile:1` 是为了在无外网环境复用本地基础镜像构建。若后续需要固定 frontend 版本，可在有稳定镜像源的构建环境恢复，或改为本地镜像 tag。
-2. **本实例 PG/RustFS 宿主端口为 55444/59120（临时 override）**：为不打断并行 agent 的旧库测试；容器内部服务发现仍为标准 `postgres:5432`/`rustfs:9000`。代码冻结后的最终重建应停旧 project 全部容器，使用标准端口 55432/59000 且不带 override。
-3. **镜像为收尾期中间态**：agent-2/4/6 仍在修 task-17/22/28 相关 bug；最终 `docker-smoke` 前需按本文第 4 节重新 `up -d --build` 并复跑 5.2–5.4 检查（可复用 `/tmp/p1-*.sh`）。
+2. **（历史快照）本实例 PG/RustFS 宿主端口为 55444/59120（临时 override）**：为不打断并行 agent 的旧库测试；容器内部服务发现仍为标准 `postgres:5432`/`rustfs:9000`。代码冻结后的最终重建应停旧 project 全部容器，使用标准端口 55432/59000 且不带 override。
+3. **（历史快照）镜像为收尾期中间态**：agent-2/4/6 仍在修 task-17/22/28 相关 bug；最终 `docker-smoke` 前需按本文第 4 节重新 `up -d --build` 并复跑 5.2–5.4 检查（可复用 `/tmp/p1-*.sh`）。
 4. **版本 SemVer 展示口径**：seed 数据 `distTags`/`versions[].semver` 显示 `v1.2.0` 前缀，而 `/api/packages/.../{version}` resolve 返回规范化 `1.2.0`；契约 §10.3 示例带 `v`、§10.5 distTags 示例不带 `v`，两者不一致。容器验证不阻塞，但建议 lead 统一口径（是否在 packument/distTags 去掉前导 `v`）并交对应 owner 处理。
 5. `/api/works` 首条为 `@mingjing/beta-only`（仅预发布、无 defaultVersionId），公开详情 `version=null` 属契约预期（不自动选预发布）；验证脚本已改为选择有正式默认版本的作品。
 6. 本次未跑 `scripts/docker-smoke.sh` 全量（qa 在代码冻结后负责）；未做 TLS/公网/多实例场景。

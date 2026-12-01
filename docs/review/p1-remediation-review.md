@@ -66,6 +66,13 @@ go test ./internal/packages -count=1 -v
 pnpm --dir web test        # 122 pass / 0 fail
 pnpm --dir web typecheck   # exit 0
 pnpm --dir web build       # exit 0（仅既有 chunk 警告）
+
+# 最终 Docker 栈（HEAD 7c7fd17，标准端口/新卷）官方 docker-smoke 独立复跑
+YAJI_DOCKER_SMOKE_PROJECT=yaji-p1 YAJI_SMOKE_BASE_URL=http://localhost:18080 \
+YAJI_PREVIEW_BASE_URL=http://127.0.0.1:18081 YAJI_SMOKE_ALLOWED_ORIGINS=http://localhost:18080 \
+YAJI_SMOKE_EXPECT_INSTANCE_ID=yaji-docker bash scripts/docker-smoke.sh
+# exit 0：容器栈 PASS 36 / FAIL 0；内层 yaji-smoke PASS 52 / FAIL 0
+# /tmp/p1review/final-docker-smoke-reviewer.log
 ```
 
 task-32 的 7 项复评证据见 [p1-independent-review-remediation.md](p1-independent-review-remediation.md) §5。
