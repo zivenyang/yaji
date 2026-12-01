@@ -1360,7 +1360,7 @@ create index notifications_user_idx on notifications (user_id, created_at desc);
 - `yaji_bookmark_version` → `yaji_bookmark_work`；原型阶段不保留旧名别名。
 - `yaji_set_work_visibility`：不再返回 `202`，直接返回公开后的 WorkCard。
 - `yaji_create_version`：接受 `prerelease`、`license`、`copyright`；自动识别/校验 `kind` 并返回 `kindStatus`/`kindSource`/`kindConfidence`/`docSubtype`、`license`/`licenseSource`/`copyright`/`licenseConflict`/`legalDetection`；`yaji_publish_version` 返回 `defaultVersionId` / `latestVersionId`，不再需要「设置推荐版本」。
-- `yaji_submit_feedback`：拆成 `yaji_create_issue` 与 `yaji_submit_report`；旧工具保留一个版本，按 `kind` 映射。
+- `yaji_submit_feedback`：拆成 `yaji_create_issue` 与 `yaji_submit_report`；P2 已删除旧工具（不保留按 `kind` 映射的兼容版本）。
 - `yaji_withdraw_version` 不变；撤回/隔离后自动重算默认版本；新增 `yaji_admin_takedown_version`（可选）。
 - 审批类工具（`yaji_list_pending_approvals`、`yaji_approve_action`、`yaji_deny_action`）只在 `manual` 模式使用，默认工具的 `nextSteps` 不再引导首次公开审批。
 

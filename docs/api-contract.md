@@ -66,7 +66,7 @@
 | POST | `/api/works/{workId}/appeals` | 作者申诉（下架后 30 天内） |
 | GET | `/api/me/appeals` | 我的申诉 |
 
-**WorkCard（列表/详情）：** `id,packageName,title,summary,tags,visibility,state,archivedAt,moderation,publishedAt,updatedAt,kind,kindStatus,kindSource,kindConfidence,docSubtype,owner,defaultVersionId,latestVersion,license,licenseSource,copyright,licenseConflict,legalDefaults,stats,allowDownload,showInstallCount,issues{enabled,visibility,openCount},capabilities{canFork,canBookmark,canAppeal,...},bookmarked,featured`；空值字段显式 `null`（不省略）。
+**WorkCard（列表/详情 `work`，实现事实源 model.WorkCard）：** `id,packageName,title,summary,tags,visibility,state,archived,archivedAt,moderation,publishedAt,kind,kindStatus,kindSource,kindConfidence,docSubtype,owner,defaultVersionId,latestVersion,forkedFrom,license,licenseSource,copyright,licenseConflict,stats,allowDownload,allowFork,showInstallCount,previewAvailable,issues{enabled,visibility,openCount},capabilities{canFork,canEdit,canPublish,canArchive,canManageIssues,canAppeal,...},bookmarked,liked,likes,featured,cover,environment,network`；空值字段显式 `null`（不省略）。`issues.openCount` 为当前 viewer 可见的 open Issue 数：匿名/非 owner 只计 effective public（作品 public + issues_visibility=public + issue public，且未 hidden/未删除），owner 额外计入本作品内部 open Issue；不返回 `updatedAt`/`legalDefaults`（作品详情另外返回 `version`）。
 
 > P2 破坏性变更：Issues 设置从 P1 的顶层 `issuesEnabled/issuesVisibility` 改为嵌套 `issues{enabled,visibility,openCount}`（与设计 §5.1 一致）；旧顶层字段不再返回。
 

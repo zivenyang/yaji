@@ -32,7 +32,7 @@ zip -X -q -r yaji-agent-kit.zip README.md llms.txt claude-code.mcp.json codex.co
 
 ## P2 更新（2026-12-01）
 
-- `llms.txt` 的工具范围改为 P2：Issues（`yaji_create_issue`/`yaji_comment_issue`/`yaji_update_issue`/`yaji_manage_issue`/`yaji_manage_issue_labels`）、举报（`yaji_submit_report`/`yaji_list_my_reports`/`yaji_list_reports`/`yaji_admin_decide_report`）、通知（`yaji_list_notifications`/`yaji_mark_notification_read`）、只读镜像健康（`yaji_get_mirror_status`）。
+- `llms.txt` 的工具范围改为 P2：Issues 读（`yaji_list_issues`/`yaji_get_issue`/`yaji_list_issue_labels`）、Issues 写（`yaji_create_issue`/`yaji_comment_issue`/`yaji_update_issue`/`yaji_manage_issue`/`yaji_manage_issue_labels`）、举报（`yaji_submit_report`/`yaji_list_my_reports`/`yaji_list_reports`/`yaji_admin_decide_report`）、管理员 Issue 违规处置（`yaji_admin_moderate_issue`）、通知（`yaji_list_notifications`/`yaji_mark_notification_read`）、只读镜像健康（`yaji_get_mirror_status`）。
 - 旧 feedback 工具（`yaji_submit_feedback`、`yaji_track_feedback`、`yaji_resolve_feedback`、`yaji_list_feedback_todo`、`yaji_get_feedback`、`yaji_dismiss_report`）已删除，不得再出现在 Agent 指引、接入包或示例中。
 - 报告/Issue 规则：举报永远私密、提交者只看自己的状态；Issue 公开/内部按作品与参与者边界；镜像只读、写操作 405、不转发 Cookie/Bearer。
 - 修改 `web/public/llms.txt` 或 `web/public/agent-kit/llms.txt` 后同样需要重新生成接入包；两份 llms.txt 内容保持一致。
