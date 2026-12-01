@@ -18,6 +18,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { api, ApiError } from '@/lib/api'
 import { localizeApiErrorMessage } from '@/lib/api-errors'
 import { canEditWorkTags, canForkVersion, hasPrereleaseAhead, selectFixedVersion, workVersionChannel } from '@/lib/api-mapping'
+import { shouldOfferEmptyVersionBookmark, shouldOfferFeedback } from '@/lib/work-actions'
 import type { FeedbackKind, VersionSummary, VersionView, WorkCard } from '@/lib/api-types'
 import { useAuth } from '@/lib/auth'
 import { parseWorkTags } from '@/lib/domain'
@@ -29,13 +30,14 @@ import {
 } from '@/lib/labels'
 import { fixedPackageRef } from '@/lib/package-ref'
 import { useAction, useApiQuery } from '@/lib/use-api'
+import { canOpenImmersivePreview, mainDocumentPath } from '@/lib/version-file'
 import { cn } from '@/lib/utils'
 import { WorkCover } from '@/components/work-cover'
 import { ImmersivePreviewAction, WorkPreview } from './preview-sample'
 import { VersionEvidence } from './version-evidence'
 import { PackageDownloadButton, WorkFiles } from './work-files'
 
-const sectionLayout = 'scroll-mt-[calc(var(--yaji-header-height)+1rem)] outline-none'
+const sectionLayout = 'min-w-0 scroll-mt-[calc(var(--yaji-header-height)+1rem)] outline-none'
 const workRoute = getRouteApi('/works/$workId')
 
 type Overlay = 'install' | 'share' | 'copy' | 'fork' | FeedbackKind
@@ -102,6 +104,7 @@ function WorkPage({ workId, requested, onVersion }: { workId: string; requested?
             ? <Note title={t('detail.noAvailableVersion.title')}>{t('detail.noAvailableVersion.detail')}</Note>
             : <Note title={t('detail.noVersion.title.current')}>{t('detail.noVersion.detail.current')}</Note>}
       {work.state === 'taken_down' ? <TakenDownFiles work={work} versions={versions} /> : null}
+      {!requested && shouldOfferEmptyVersionBookmark(work) ? <EmptyVersionBookmark work={work} onWorkUpdate={patch => query.setData(current => current ? { ...current, work: { ...current.work, ...patch } } : current)} /> : null}
       {versions.filter(item => item.status === 'published').length ? <VersionListCard work={work} versions={versions} onSelect={onVersion} /> : null}
     </div>
   }
@@ -162,8 +165,8 @@ function WorkHeader({ work, versions, defaultVersionId, latestVersionId, selecte
   return <header className="flex min-w-0 items-start gap-4">
     <WorkCover kind={work.kind} cover={work.cover} eager className="hidden w-36 shrink-0 rounded-lg border md:block lg:w-40" />
     <div className="grid min-w-0 flex-1 gap-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
+      <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+        <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
             <span className="font-medium text-foreground">{workTypeLabel(t, work.kind, work.docSubtype)}</span>
             {work.kindStatus === 'pending' ? <Badge variant="outline">{t('kindStatus.pending')}</Badge> : null}
@@ -181,9 +184,9 @@ function WorkHeader({ work, versions, defaultVersionId, latestVersionId, selecte
           {work.summary ? <p className="mt-2 line-clamp-2 max-w-3xl wrap-break-word text-sm leading-relaxed text-muted-foreground">{work.summary}</p> : null}
           {work.packageName ? <p className="mt-1 text-xs text-muted-foreground"><code className="wrap-anywhere">{work.packageName}</code></p> : null}
         </div>
-        <div className="flex shrink-0 items-center">
+        <div className="flex w-full min-w-0 items-center sm:w-auto sm:shrink-0">
           <Select value={selectedVersionId ?? ''} onValueChange={value => { if (value) onVersion(value) }}>
-            <SelectTrigger size="sm" aria-label={t('detail.versionSelectLabel')}><SelectValue placeholder={channel === 'prerelease-only' ? t('detail.noDefaultVersion') : t('detail.versionSelectPlaceholder')} /></SelectTrigger>
+            <SelectTrigger size="sm" className="w-full min-w-0 overflow-hidden sm:w-auto [&_[data-slot=select-value]]:min-w-0" aria-label={t('detail.versionSelectLabel')}><SelectValue placeholder={channel === 'prerelease-only' ? t('detail.noDefaultVersion') : t('detail.versionSelectPlaceholder')} /></SelectTrigger>
             <SelectContent><SelectGroup>{selectable.map(item => <SelectItem key={item.id} value={item.id}>{versionOptionLabel(t, item, defaultVersionId, latestVersionId)}</SelectItem>)}</SelectGroup></SelectContent>
           </Select>
         </div>
@@ -426,7 +429,7 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
   }
 
   const primaryLabel = version.prerelease ? t('detail.installPrerelease', { version: version.semver }) : primary
-  const renderPrimary = (className: string) => version.preview?.kind === 'web' && !bundle
+  const renderPrimary = (className: string) => version.preview?.kind === 'web' && canOpenImmersivePreview(version) && !bundle
     ? <ImmersivePreviewAction work={work} version={version} className={className} />
     : primaryLabel ? <Button type="button" className={className} onClick={usePrimary}><PrimaryIcon data-icon="inline-start" aria-hidden="true" />{primaryLabel}</Button> : null
 
@@ -472,9 +475,9 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
           <Separator />
           <div className="flex flex-wrap items-center gap-1">
             {work.visibility === 'public' ? <Button type="button" variant="ghost" size="sm" onClick={() => setOverlay('share')}><Share2 data-icon="inline-start" aria-hidden="true" />{t('detail.action.share')}</Button> : <span className="px-2 text-xs text-muted-foreground">{t('detail.action.privateNoShare')}</span>}
-            <Button type="button" variant="ghost" size="sm" onClick={() => authenticated(() => setOverlay('quality'))}><MessageSquare data-icon="inline-start" aria-hidden="true" />{t('detail.action.feedback')}</Button>
+            {shouldOfferFeedback(work) ? <Button type="button" variant="ghost" size="sm" onClick={() => authenticated(() => setOverlay('quality'))}><MessageSquare data-icon="inline-start" aria-hidden="true" />{t('detail.action.feedback')}</Button> : null}
             <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon-sm" aria-label={t('detail.action.more')}><Ellipsis aria-hidden="true" /></Button></DropdownMenuTrigger>
-              <DropdownMenuContent align="end"><DropdownMenuGroup><DropdownMenuItem onSelect={() => authenticated(() => setOverlay('report'))}><Flag aria-hidden="true" />{t('detail.action.report')}</DropdownMenuItem></DropdownMenuGroup></DropdownMenuContent>
+              <DropdownMenuContent align="end"><DropdownMenuGroup>{shouldOfferFeedback(work) ? <DropdownMenuItem onSelect={() => authenticated(() => setOverlay('report'))}><Flag aria-hidden="true" />{t('detail.action.report')}</DropdownMenuItem> : null}</DropdownMenuGroup></DropdownMenuContent>
             </DropdownMenu>
           </div>
           <ActionStatus message={message} error={action.error} />
@@ -507,18 +510,18 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
       <ActionStatus error={forkError ? new Error(forkError) : null} />
       <DialogFooter><Button variant="outline" onClick={() => setOverlay(null)}>{t('common.cancel')}</Button><Button onClick={() => void fork()} disabled={forkPending}>{forkPending ? t('detail.fork.creating') : t('detail.fork.create')}</Button></DialogFooter>
     </DialogContent></Dialog> : null}
-    {(overlay === 'quality' || overlay === 'report') && user ? <FeedbackForm work={work} version={version} kind={overlay} onClose={() => setOverlay(null)} onSent={() => { setMessage(overlay === 'report' ? t('detail.feedback.sent.report') : t('detail.feedback.sent.quality')); setOverlay(null); action.reset() }} /> : null}
+    {(overlay === 'quality' || overlay === 'report') && user && shouldOfferFeedback(work) ? <FeedbackForm work={work} version={version} kind={overlay} onClose={() => setOverlay(null)} onSent={() => { setMessage(overlay === 'report' ? t('detail.feedback.sent.report') : t('detail.feedback.sent.quality')); setOverlay(null); action.reset() }} /> : null}
   </div>
 }
 
 /** 文档集：有 README/index 时标出主文档，否则说明目录由文件清单生成。 */
 function CollectionCard({ work, version }: { work: WorkCard; version: VersionView }) {
   const { t } = useI18n()
-  const mainDocument = version.files.find(file => /(^|\/)(readme|index)\.(md|markdown|html?|txt)$/i.test(file.path))
+  const mainDocument = mainDocumentPath(version)
   return <Card>
     <CardHeader>
       <CardTitle><h2>{t('detail.collection.title')}</h2></CardTitle>
-      <CardDescription>{mainDocument ? `${t('detail.collection.main')} · ${mainDocument.path}` : t('detail.collection.generated')}</CardDescription>
+      <CardDescription>{mainDocument ? `${t('detail.collection.main')} · ${mainDocument}` : t('detail.collection.generated')}</CardDescription>
     </CardHeader>
     <CardContent><WorkFiles work={work} version={version} download /></CardContent>
   </Card>
@@ -539,6 +542,34 @@ function LicenseAndCopyright({ version }: { version: VersionView }) {
       {version.licenseConflict ? <p role="note" className="text-sm text-destructive">{t('detail.license.conflict')}</p> : null}
       {license?.text ? <details className="text-xs"><summary className="cursor-pointer text-muted-foreground">{t('detail.license.viewText')}</summary><pre className="mt-1 max-h-64 overflow-auto rounded bg-muted p-2 whitespace-pre-wrap wrap-anywhere">{license.text}</pre></details>
         : license?.url ? <a href={license.url} target="_blank" rel="noreferrer" className="text-xs underline underline-offset-2">{t('detail.license.viewText')}</a> : null}
+    </CardContent>
+  </Card>
+}
+
+function EmptyVersionBookmark({ work, onWorkUpdate }: { work: WorkCard; onWorkUpdate: (patch: Partial<WorkCard>) => void }) {
+  const { user, openLogin } = useAuth()
+  const { t } = useI18n()
+  const action = useAction()
+  async function toggle() {
+    if (!user) { openLogin(); return }
+    void action.run(async () => {
+      if (work.bookmarked) {
+        await api.unbookmark(work.id)
+        onWorkUpdate({ bookmarked: false })
+        return false
+      }
+      await api.bookmark(work.id)
+      onWorkUpdate({ bookmarked: true })
+      return true
+    }, result => result ? t('detail.bookmark.added') : t('detail.bookmark.removed'))
+  }
+  return <Card>
+    <CardHeader><CardTitle>{t('detail.action.workActions')}</CardTitle><CardDescription>{t('detail.bookmark.hint')}</CardDescription></CardHeader>
+    <CardContent className="grid gap-3">
+      <Button type="button" variant={work.bookmarked ? 'secondary' : 'outline'} aria-pressed={work.bookmarked} disabled={action.pending} onClick={() => void toggle()} className="justify-self-start">
+        <Bookmark aria-hidden="true" />{work.bookmarked ? t('detail.action.bookmarked') : t('detail.action.bookmark')}
+      </Button>
+      <ActionStatus message={action.message} error={action.error} />
     </CardContent>
   </Card>
 }

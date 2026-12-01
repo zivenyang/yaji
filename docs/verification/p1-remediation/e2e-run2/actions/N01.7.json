@@ -1,0 +1,10 @@
+{
+  "id": "N01.7",
+  "label": "分片/续传上传（mode=multipart）",
+  "result": "PASS",
+  "reason": "",
+  "note": "multipart 会话（partCount=1）→ 授权分片 PUT → complete → versions ready",
+  "httpStatus": "201",
+  "method": "POST",
+  "path": "/api/transfers/uploads/up_uov63cnsv1k0uvkd3d90/complete"
+}

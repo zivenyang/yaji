@@ -100,10 +100,50 @@ func versionProjection(v *model.WorkVersion) workstate.VersionRef {
 	if v == nil {
 		return workstate.VersionRef{}
 	}
-	return workstate.VersionRef{
+	ref := workstate.VersionRef{
 		ID: v.ID, WorkID: v.WorkID, Semver: v.Semver, Status: v.Status,
 		Prerelease: v.Prerelease, PublishedAt: v.PublishedAt,
+		LicenseSource: v.LicenseSource, ScanBlocked: versionScanBlocked(v),
 	}
+	if len(v.LegalDetection) > 0 {
+		var det struct {
+			License struct {
+				Conflict bool `json:"conflict"`
+			} `json:"license"`
+		}
+		if err := json.Unmarshal(v.LegalDetection, &det); err == nil {
+			// licenseSource=user 表示作者已确认：冲突证据保留，但不再对访客隐藏。
+			ref.LegalConflict = det.License.Conflict && v.LicenseSource != "user"
+			// 未声明协议不阻断（设计 §3.3.2），只按冲突/低置信判断。
+			ref.LegalNeedsConfirmation = false
+		}
+	}
+	return ref
+}
+
+// versionScanBlocked 判断版本是否被同步凭据扫描阻断（P1-04）。
+func versionScanBlocked(v *model.WorkVersion) bool {
+	if v == nil {
+		return false
+	}
+	if v.ScanState == "blocked" {
+		return true
+	}
+	if len(v.ScanFindings) == 0 {
+		return false
+	}
+	var findings []struct {
+		Severity string `json:"severity"`
+	}
+	if err := json.Unmarshal(v.ScanFindings, &findings); err != nil {
+		return false
+	}
+	for _, f := range findings {
+		if f.Severity == "block" {
+			return true
+		}
+	}
+	return false
 }
 
 // canReadWork：公开且未下架作品（含归档）所有人可读；私有/下架作品仅所有者可读。
@@ -727,6 +767,10 @@ func (s *Server) analyticsEvent(r *http.Request, eventType, workID, versionID, o
 
 // recordAnalytics 记录统计事件；失败只记日志，不阻断主流程。
 func (s *Server) recordAnalytics(r *http.Request, eventType, workID, versionID, ownerID string, actor *auth.Actor, source string) {
+	// 单元测试/无统计依赖的 handler 可能不注入 Store/Cfg；统计不能因此阻断主流程或 panic。
+	if s.Store == nil || s.Cfg == nil {
+		return
+	}
 	ev := s.analyticsEvent(r, eventType, workID, versionID, ownerID, actor, source)
 	analytics.SafeRecord(r.Context(), s.Store, s.Cfg.SessionSecret, ev, s.logger)
 }

@@ -9,7 +9,7 @@ import type {
   ApiErrorPayload, AppealDecision, AppealStatus, AppealSubmission, Approval, ApprovalOutcome, ApprovalStatus,
   AuditRecord, BookmarkView, CopyrightDeclaration, DecideAppealInput, DocSubtype, Feedback,
   FeedbackStatus, FollowingUser, FollowResult, Identity, InstanceInfo, JobRecord, KindConfidence, KindSource,
-  KindStatus, LatestVersionRef, LegalDetection, LicenseDeclaration, LicenseKind, LicenseSource, LikeResult,
+  KindStatus, LatestVersionRef, LegalCopyrightCandidate, LegalDetection, LegalLicenseCandidate, LicenseDeclaration, LicenseKind, LicenseSource, LikeResult,
   MemberSummary, ModerationAction, ModerationActionKind, ModerationCategory, ModerationScope, ModerationState,
   LicenseOption, MyAppeal, PackageAvailability, PackageMetadata, PackageResolution, Page, PreviewTicket,
   PublishVersionResult, RegistryCatalogEntry, RegistryDiscovery, RegistryHealth, RegistryManifest,
@@ -256,6 +256,30 @@ export function mapCopyright(raw: unknown): CopyrightDeclaration | null {
   return { holder, years, notice, files }
 }
 
+function mapLegalLicenseCandidate(raw: unknown): LegalLicenseCandidate {
+  const record = asRecord(raw)
+  const confidence = asString(record.confidence, 'low')
+  return {
+    name: asString(record.name, asString(record.file)),
+    kind: asString(record.kind, 'custom'),
+    file: asString(record.file),
+    confidence: isKindConfidence(confidence) ? confidence : 'low',
+    similarity: asNumber(record.similarity),
+  }
+}
+
+function mapLegalCopyrightCandidate(raw: unknown): LegalCopyrightCandidate {
+  const record = asRecord(raw)
+  const confidence = asString(record.confidence, 'low')
+  return {
+    holder: asString(record.holder),
+    notice: asString(record.notice),
+    file: asString(record.file),
+    source: asString(record.source),
+    confidence: isKindConfidence(confidence) ? confidence : 'low',
+  }
+}
+
 export function mapLegalDetection(raw: unknown): LegalDetection {
   const record = asRecord(raw)
   const licenseRaw = asRecord(record.license)
@@ -267,6 +291,9 @@ export function mapLegalDetection(raw: unknown): LegalDetection {
         spdxId: asNullableString(licenseRaw.spdxId),
         evidence: stringArray(licenseRaw.evidence),
         conflict: asBoolean(licenseRaw.conflict),
+        suggested: mapLicense(licenseRaw.suggested),
+        suggestedSource: asString(licenseRaw.suggestedSource),
+        candidates: asArray(licenseRaw.candidates).map(mapLegalLicenseCandidate),
       }
     : null
   const copyright = Object.keys(copyrightRaw).length
@@ -275,9 +302,11 @@ export function mapLegalDetection(raw: unknown): LegalDetection {
         confidence: isKindConfidence(asString(copyrightRaw.confidence, 'low')) ? asString(copyrightRaw.confidence, 'low') as KindConfidence : 'low' as const,
         notices: stringArray(copyrightRaw.notices),
         files: stringArray(copyrightRaw.files),
+        suggested: mapCopyright(copyrightRaw.suggested),
+        candidates: asArray(copyrightRaw.candidates).map(mapLegalCopyrightCandidate),
       }
     : null
-  return { license, copyright }
+  return { license, copyright, warnings: stringArray(record.warnings) }
 }
 
 export function mapLatestVersion(raw: unknown): LatestVersionRef | null {

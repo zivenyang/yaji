@@ -26,6 +26,23 @@ BASE_URL="${YAJI_SMOKE_BASE_URL:-http://localhost:18080}"
 BASE_URL="${BASE_URL%/}"
 PREVIEW_BASE_URL="${YAJI_PREVIEW_BASE_URL:-http://127.0.0.1:18081}"
 PREVIEW_BASE_URL="${PREVIEW_BASE_URL%/}"
+# P1-06 隔离默认：必须显式指定一次性 docker project，且该 project 正在运行；
+# 拒绝"默认项目名/共享栈"静默验收。
+DOCKER_SMOKE_PROJECT="${YAJI_DOCKER_SMOKE_PROJECT:-}"
+if [[ -z "$DOCKER_SMOKE_PROJECT" ]]; then
+  printf 'FAIL  ISOLATION_REQUIRED：必须显式 YAJI_DOCKER_SMOKE_PROJECT=<一次性 compose project>（默认拒绝共享栈）\n' >&2
+  exit 2
+fi
+if ! docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "${DOCKER_SMOKE_PROJECT}-frontend-1"; then
+  printf 'FAIL  project 未运行：%s（期望容器 %s-frontend-1）\n' "$DOCKER_SMOKE_PROJECT" "$DOCKER_SMOKE_PROJECT" >&2
+  exit 2
+fi
+for origin in "$BASE_URL" "$PREVIEW_BASE_URL"; do
+  case "$origin" in
+    http://127.0.0.1:*|http://localhost:*) ;;
+    *) printf 'FAIL  非本机目标拒绝：%s（docker-smoke 仅限一次性本机隔离栈）\n' "$origin" >&2; exit 2 ;;
+  esac
+done
 DEV_PASSWORD="${YAJI_DEV_PASSWORD:-yaji-dev-only}"
 FULL_SMOKE="${YAJI_SMOKE_FULL:-auto}"
 
@@ -401,16 +418,7 @@ if [[ -n "${work_id:-}" && -n "${version_id:-}" ]]; then
     curl -sS -o /dev/null --max-time 30 -b "$COOKIES" "$dl_url" >/dev/null 2>&1 || true
     sleep 0.5
     # 选择正在运行的容器栈 project（默认 yaji；P1 专用 project 为 yaji-p1）。
-    compose_project="${COMPOSE_PROJECT_NAME:-}"
-    if [[ -z "$compose_project" ]]; then
-      if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx 'yaji-p1-frontend-1'; then
-        compose_project="yaji-p1"
-      elif docker ps --format '{{.Names}}' 2>/dev/null | grep -qx 'yaji-frontend-1'; then
-        compose_project="yaji"
-      else
-        compose_project="yaji"
-      fi
-    fi
+    compose_project="$DOCKER_SMOKE_PROJECT"
     nginx_logs="$(COMPOSE_PROJECT_NAME="$compose_project" docker compose --profile stack logs --no-color --tail=300 frontend 2>/dev/null || true)"
     if [[ -n "$nginx_logs" ]] && printf '%s' "$nginx_logs" | grep -Fq "$dl_token"; then
       bad "传输票据日志" "nginx 日志包含完整下载票据"

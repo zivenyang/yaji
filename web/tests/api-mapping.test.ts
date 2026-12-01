@@ -1,16 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {
-  canAccessAdmin, canEditWorkTags, canForkVersion, canPublishVersion, canWithdrawVersion, describeVersionTime,
-  hasPrereleaseAhead, isVersionDefault, isVersionLatest, mapAdminAppeal, mapAdminModeration, mapAdminOverview,
-  mapAppealDecision, mapAppealSubmission, mapApproval, mapAudit, mapBookmarkView, mapFeedback, mapJob, mapMyAppeal,
-  mapLicenseOptions, mapPackageAvailability, mapPackageMetadata, mapPackageResolution, mapPublishVersionResult,
-  mapRegistryCatalogEntry, mapRegistryDiscovery, mapRegistryHealth, mapRegistryManifest, mapRegistryPackument,
-  mapSession, mapUploadedVersion, mapUserProfile, mapVersionSummary, mapVersionView, mapWorkCard, mapWorkModerationDetail,
-  mapWorkStatsResponse,
-  mapWorkView, parseApprovalOutcome, parseErrorBody, selectFixedVersion, toPage, versionStatusLabel,
-  workVersionChannel,
-} from '../src/lib/api-mapping.ts'
+import { canAccessAdmin, canEditWorkTags, canForkVersion, canPublishVersion, canWithdrawVersion, describeVersionTime, hasPrereleaseAhead, isVersionDefault, isVersionLatest, mapAdminAppeal, mapAdminModeration, mapAdminOverview, mapAppealDecision, mapAppealSubmission, mapApproval, mapAudit, mapBookmarkView, mapFeedback, mapJob, mapLegalDetection, mapLicenseOptions, mapMyAppeal, mapPackageAvailability, mapPackageMetadata, mapPackageResolution, mapPublishVersionResult, mapRegistryCatalogEntry, mapRegistryDiscovery, mapRegistryHealth, mapRegistryManifest, mapRegistryPackument, mapSession, mapUploadedVersion, mapUserProfile, mapVersionSummary, mapVersionView, mapWorkCard, mapWorkModerationDetail, mapWorkStatsResponse, mapWorkView, parseApprovalOutcome, parseErrorBody, selectFixedVersion, toPage, versionStatusLabel, workVersionChannel } from '../src/lib/api-mapping.ts'
 
 const user = { id: 'usr_member', username: 'mingjing', displayName: '明镜', role: 'member' as const, status: 'active' as const, createdAt: '2026-11-29T10:00:00Z' }
 const admin = { ...user, id: 'usr_admin', username: 'admin', displayName: '管理员', role: 'admin' as const }
@@ -381,4 +371,29 @@ test('user profile mapping keeps social counts', () => {
   const profile = mapUserProfile({ ...user, followers: 3, following: 1, publicWorks: 6, followedByMe: true, isSelf: false })
   assert.equal(profile.followers, 3)
   assert.equal(profile.followedByMe, true)
+})
+
+
+test('legal detection keeps reloaded candidates, suggested values and warnings', () => {
+  const detection = mapLegalDetection({
+    license: {
+      source: 'native_manifest', confidence: 'medium', spdxId: 'MIT', evidence: ['LICENSE', 'package.json'], conflict: true,
+      suggested: { kind: 'spdx', id: 'MIT', name: 'MIT License', url: 'https://spdx.org/licenses/MIT.html' },
+      suggestedSource: 'manifest',
+      candidates: [{ name: 'Apache License', kind: 'custom', file: 'LICENSE', confidence: 'low', similarity: 0 }],
+    },
+    copyright: {
+      source: 'license_file', confidence: 'high', files: ['LICENSE'],
+      notices: ['© notice that is included in or attached to the work', '© 2026 林见'],
+      suggested: { holder: 'notice that is included in or attached to the work', years: '', notice: '© notice that is included in or attached to the work', files: ['LICENSE'] },
+      candidates: [{ holder: 'notice that is included in or attached to the work', notice: '© notice that is included in or attached to the work', file: 'LICENSE', source: 'license_file', confidence: 'high' }],
+    },
+    warnings: ['发现多个版权持有人，全部并列展示，请作者选择或合并后再发布'],
+  })
+  assert.equal(detection.license?.suggested?.id, 'MIT')
+  assert.equal(detection.license?.suggestedSource, 'manifest')
+  assert.deepEqual(detection.license?.candidates.map(candidate => candidate.name), ['Apache License'])
+  assert.equal(detection.copyright?.suggested?.holder, 'notice that is included in or attached to the work')
+  assert.equal(detection.copyright?.candidates[0].file, 'LICENSE')
+  assert.deepEqual(detection.warnings, ['发现多个版权持有人，全部并列展示，请作者选择或合并后再发布'])
 })

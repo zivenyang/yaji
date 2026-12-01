@@ -27,6 +27,16 @@ type Service struct {
 	Cfg   *config.Config
 	Store *db.Store
 	Blobs *Blobs
+
+	// installRecorder 是分发成功（完整 200 dist 字节）后的可选安装量埋点回调。
+	// Registry 属公开匿名入口，actor 可为 nil；回调必须自行去重且不得阻断响应。
+	installRecorder func(r *http.Request, work *model.Work, version *model.WorkVersion)
+}
+
+// SetInstallRecorder 注入安装量埋点回调（由 api 层注入，Registry 包不反向依赖 api）。
+// 仅在完整 200 GET 的 dist 字节写出成功后调用；HEAD/304/4xx/5xx 不调用。
+func (s *Service) SetInstallRecorder(fn func(r *http.Request, work *model.Work, version *model.WorkVersion)) {
+	s.installRecorder = fn
 }
 
 // New 构造只读 Registry 服务。

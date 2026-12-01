@@ -1,0 +1,10 @@
+{
+  "id": "N03.3",
+  "label": "发现流默认包含归档 + state 过滤",
+  "result": "SKIP",
+  "reason": "前置未就绪：N01.1 作品未创建",
+  "note": "",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/works"
+}

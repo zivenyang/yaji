@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"yaji/internal/auth"
@@ -50,6 +51,9 @@ const (
 	maxActiveUploadsPerOwner = 50
 	// uploadCleanupBatch 是每次创建上传时顺带清理的过期上传条数（不做同步全表扫描）。
 	uploadCleanupBatch = 20
+	// uploadConsumedCleanupBatch 是每次机会式回收“已消费上传”的条数（P1-18，有界）。
+	// 查询按 used_at 由新到旧，避免“最旧未标记行”长期占位导致清理常驻。
+	uploadConsumedCleanupBatch = 20
 )
 
 const (
@@ -197,6 +201,7 @@ func (s *Server) handleCreateUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.cleanupExpiredUploadObjects(r.Context(), uploadCleanupBatch)
+	s.cleanupConsumedUploads(r.Context(), uploadConsumedCleanupBatch)
 
 	now := time.Now().UTC()
 	upload := model.Upload{
@@ -309,6 +314,146 @@ func (s *Server) deleteUploadObjects(ctx context.Context, upload *model.Upload) 
 	for i := range parts {
 		if err := s.Blob.Delete(ctx, parts[i].StorageKey); err != nil && !errors.Is(err, storage.ErrNotFound) {
 			s.logger.Warn("删除上传分片失败", "uploadId", upload.ID, "partNo", parts[i].PartNo, "error", err)
+		}
+	}
+}
+
+// uploadCleanupHooks 收集“提交成功后才允许执行”的上传对象回收任务（P1-18）。
+// 关键背景：API handler 可能运行在外层幂等事务（db.InTransaction 绑定 ctx）中；
+// 在事务内直接删除 S3 对象会在事务回滚后造成“行仍在、对象已删”的不一致。
+// 因此 handler 只登记，待最外层确认 2xx（事务已提交）后再用独立 context 执行。
+type uploadCleanupHooksKey struct{}
+
+type uploadCleanupHooks struct {
+	mu  sync.Mutex
+	ids []string
+}
+
+// withUploadCleanupHooks 把回收任务收集器挂到 ctx；middleware/MCP 入口使用。
+func withUploadCleanupHooks(ctx context.Context) (context.Context, *uploadCleanupHooks) {
+	hooks := &uploadCleanupHooks{}
+	return context.WithValue(ctx, uploadCleanupHooksKey{}, hooks), hooks
+}
+
+// addUploadCleanupHook 登记待回收 uploadId（去重）。无收集器时返回 false。
+func addUploadCleanupHook(ctx context.Context, uploadID string) bool {
+	hooks, _ := ctx.Value(uploadCleanupHooksKey{}).(*uploadCleanupHooks)
+	if hooks == nil || uploadID == "" {
+		return false
+	}
+	hooks.mu.Lock()
+	defer hooks.mu.Unlock()
+	for _, existing := range hooks.ids {
+		if existing == uploadID {
+			return true
+		}
+	}
+	hooks.ids = append(hooks.ids, uploadID)
+	return true
+}
+
+// runUploadCleanupHooks 在事务已提交后执行登记的回收任务；使用独立 ctx（不携带
+// 已提交/已关闭的事务绑定），失败只告警，等待 sweeper 重试。
+func (s *Server) runUploadCleanupHooks(hooks *uploadCleanupHooks) {
+	if hooks == nil {
+		return
+	}
+	hooks.mu.Lock()
+	ids := append([]string(nil), hooks.ids...)
+	hooks.ids = nil
+	hooks.mu.Unlock()
+	for _, id := range ids {
+		if err := s.cleanupConsumedUploadNow(context.Background(), id); err != nil {
+			s.logger.Warn("回收已消费上传失败，保留行等待重试", "uploadId", id, "error", err)
+		}
+	}
+}
+
+// CleanupConsumedUpload 在“创建版本”事务提交后回收已消费的原始上传（P1-18）。
+//
+// 语义：
+//   - 只处理 status='used' 的上传（created_version 已在同一事务标记消费）；
+//   - 删除原始对象与全部分片对象，成功后删除 uploads 行作为“清理完成”标记；
+//   - 幂等：行已不存在直接返回 nil；对象已不存在（storage.ErrNotFound）视为已删除；
+//   - 可重试：任一对象删除失败返回 error 并保留行，由 bounded sweeper 重试；
+//   - 调用方必须把清理失败当作“可重试告警”，不得阻断已提交版本的响应。
+func (s *Server) CleanupConsumedUpload(ctx context.Context, uploadID string) error {
+	if strings.TrimSpace(uploadID) == "" {
+		return nil
+	}
+	// 存在提交后收集器时（HTTP middleware / MCP 幂等入口）只登记，等事务提交后再删；
+	// 避免外层幂等事务回滚时已删除 S3 对象造成不一致。
+	if addUploadCleanupHook(ctx, uploadID) {
+		return nil
+	}
+	return s.cleanupConsumedUploadNow(ctx, uploadID)
+}
+
+// cleanupConsumedUploadNow 立即执行回收（无外层事务时可直接调用；sweeper 也用它）。
+func (s *Server) cleanupConsumedUploadNow(ctx context.Context, uploadID string) error {
+	if strings.TrimSpace(uploadID) == "" {
+		return nil
+	}
+	upload, err := db.One[model.Upload](ctx, s.Store, `select * from uploads where id=$1`, uploadID)
+	if err != nil {
+		if errors.Is(err, db.ErrNotFound) {
+			return nil // 已清理（幂等）
+		}
+		return fmt.Errorf("读取已消费上传失败: %w", err)
+	}
+	if upload.Status != "used" {
+		// 未消费（pending/uploaded）不属于回收范围；避免误删仍在创建版本中的字节。
+		return nil
+	}
+	if err := s.removeUploadObjects(ctx, upload); err != nil {
+		return err
+	}
+	if _, err := s.Store.Exec(ctx, `delete from uploads where id=$1 and status='used'`, upload.ID); err != nil {
+		return fmt.Errorf("删除已消费上传行失败: %w", err)
+	}
+	s.logger.Info("已回收已消费上传的原始对象", "uploadId", upload.ID, "ownerId", upload.OwnerID)
+	return nil
+}
+
+// removeUploadObjects 严格删除上传原始对象与分片对象；任何非 NotFound 错误都会返回，
+// 用于“可重试”语义（deleteUploadObjects 是过期清理的 best-effort 变体）。
+func (s *Server) removeUploadObjects(ctx context.Context, upload *model.Upload) error {
+	if upload == nil {
+		return nil
+	}
+	if upload.StorageKey != "" {
+		if err := s.Blob.Delete(ctx, upload.StorageKey); err != nil && !errors.Is(err, storage.ErrNotFound) {
+			return fmt.Errorf("删除上传对象 %s 失败: %w", upload.StorageKey, err)
+		}
+	}
+	parts, err := db.All[model.UploadPart](ctx, s.Store, `select * from upload_parts where upload_id=$1`, upload.ID)
+	if err != nil {
+		return fmt.Errorf("读取上传分片失败: %w", err)
+	}
+	for i := range parts {
+		if err := s.Blob.Delete(ctx, parts[i].StorageKey); err != nil && !errors.Is(err, storage.ErrNotFound) {
+			return fmt.Errorf("删除分片 %s 失败: %w", parts[i].StorageKey, err)
+		}
+	}
+	return nil
+}
+
+// cleanupConsumedUploads 机会式重试回收已消费上传（bounded）。按 used_at 由新到旧取一批，
+// 避免“最旧未标记行”常驻阻塞；单条失败只告警，不影响新上传创建。
+func (s *Server) cleanupConsumedUploads(ctx context.Context, limit int) {
+	if limit <= 0 {
+		return
+	}
+	rows, err := db.All[model.Upload](ctx, s.Store,
+		`select * from uploads where status='used' order by used_at desc nulls last, id desc limit $1`, limit)
+	if err != nil {
+		s.logger.Warn("扫描已消费上传失败", "error", err)
+		return
+	}
+	for i := range rows {
+		// 走统一入口：若当前请求在外层事务中，则登记到提交后再删，避免回滚不一致。
+		if err := s.CleanupConsumedUpload(ctx, rows[i].ID); err != nil {
+			s.logger.Warn("回收已消费上传失败，保留行等待重试", "uploadId", rows[i].ID, "error", err)
 		}
 	}
 }
@@ -872,27 +1017,23 @@ func (s *Server) serveDownload(w http.ResponseWriter, r *http.Request, ticket *m
 		httpx.WriteError(w, r, s.notFound())
 		return
 	}
-	// 下架优先于票据状态判断：旧票据兑换也必须得到 work_taken_down（410/404），
-	// 不因票据已被撤销而退化成无法区分的 404。
-	if work.ModerationState == workstate.ModerationTakenDown {
-		status := http.StatusGone
-		if s.Cfg.TakedownPublicStatus == "404" {
-			status = http.StatusNotFound
-		}
-		httpx.WriteError(w, r, httpx.Err(status, workstate.CodeWorkTakenDown, "作品已下架，下载不可用"))
-		return
-	}
 	version, verr := s.getVersionInWork(r.Context(), work.ID, ticket.VersionID)
 	if verr != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, workstate.CodeVersionNotFound, "指定版本不可见"))
 		return
 	}
-	if version.Status != workstate.VersionPublished {
-		// 撤回、隔离、未发布版本对外一律 version_not_found；不回退、不泄露内部状态。
-		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, workstate.CodeVersionNotFound, "指定版本不可见"))
+	// P0-02 统一分发策略：票据兑换与包/Registry dist 共用 CanDistribute。
+	// 下架 410/404、私有/撤回/隔离不出字节、allowDownload=false 403；admin/owner 治理读不能绕过。
+	actor := s.actor(r)
+	if derr := workstate.CanDistribute(workProjection(work), versionProjection(version),
+		workstateViewer(actor), work.AllowDownload); derr != nil {
+		status := derr.HTTPStatus
+		if derr.Code == workstate.CodeWorkTakenDown && s.Cfg.TakedownPublicStatus == "404" {
+			status = http.StatusNotFound
+		}
+		httpx.WriteError(w, r, httpx.Err(status, derr.Code, derr.Message))
 		return
 	}
-	actor := s.actor(r)
 	if ticket.RevokedAt != nil || !time.Now().Before(ticket.ExpiresAt) {
 		httpx.WriteError(w, r, s.notFound())
 		return
@@ -948,7 +1089,8 @@ func (s *Server) serveDownload(w http.ResponseWriter, r *http.Request, ticket *m
 	w.Header().Set("Content-Type", "application/gzip")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
-	w.Header().Set("Cache-Control", "no-store")
+	// 票据兑换是按凭证的私有响应：禁止共享缓存，且每次请求都重新校验分发策略。
+	w.Header().Set("Cache-Control", workstate.CacheControlPrivateNoStore)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("ETag", `"`+bare+`"`)
 	w.WriteHeader(http.StatusOK)

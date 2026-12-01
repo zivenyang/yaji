@@ -1,0 +1,10 @@
+{
+  "id": "N05.4",
+  "label": "收藏随作品保留（发版/撤回/转私）",
+  "result": "SKIP",
+  "reason": "前置未就绪：N01 未就绪",
+  "note": "",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/audit?limit=20"
+}

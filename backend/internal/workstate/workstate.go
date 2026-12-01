@@ -139,6 +139,13 @@ type VersionRef struct {
 	Status      string
 	Prerelease  bool
 	PublishedAt *time.Time
+	// LicenseSource / LegalConflict / LegalNeedsConfirmation 是 P1-01 法务投影：
+	// licenseSource=user 表示作者已确认；冲突/待确认版本对访客不可读。
+	LicenseSource          string
+	LegalConflict          bool
+	LegalNeedsConfirmation bool
+	// ScanBlocked 表示同步凭据扫描命中 block（P1-04），访客不可读。
+	ScanBlocked bool
 }
 
 // Version 是 VersionRef 的别名：读守卫与指针选择使用同一投影，避免两份结构体漂移。
@@ -290,6 +297,10 @@ func CanReadVersion(w Work, ver Version, viewer Viewer) bool {
 	}
 	if viewer.IsOwner(w) {
 		return true
+	}
+	// P1-01/P1-04：协议冲突/待确认或凭据扫描阻断的版本对访客隐藏（管理员治理只读仍可见元数据）。
+	if !viewer.IsAdmin() && (ver.LegalConflict || ver.LegalNeedsConfirmation || ver.ScanBlocked) {
+		return false
 	}
 	return ver.Status == VersionPublished
 }

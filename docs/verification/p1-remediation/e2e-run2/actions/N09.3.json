@@ -1,0 +1,10 @@
+{
+  "id": "N09.3",
+  "label": "固定版/摘要/协议/格式/归档/下架状态分开",
+  "result": "PASS",
+  "reason": "",
+  "note": "固定版/摘要/协议/格式/精选/归档/下架状态字段已分开",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/works/wk_v4qggbmu29eb19ilkb00"
+}

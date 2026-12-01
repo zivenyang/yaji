@@ -126,3 +126,23 @@ test('shared label helpers translate stable server enums', () => {
   assert.equal(licenseSourceText(en, 'user'), 'Author confirmed')
   assert.equal(copyrightSummary(en, { holder: '林见', years: '2020-2026', notice: '© 2020-2026 林见' }), '© 2020-2026 林见')
 })
+
+
+test('Apache license prose is not rendered as the copyright holder', () => {
+  assert.equal(copyrightSummary(en, {
+    holder: 'notice that is included in or attached to the work',
+    years: '',
+    notice: '© notice that is included in or attached to the work',
+  }), translate('en-US', 'common.notDeclared'))
+})
+
+test('saved and fixed-version copy is work-level and uses default-version terminology', () => {
+  assert.doesNotMatch(zhCN['browse.savedLoginDetail'], /固定版本/)
+  assert.match(zhCN['browse.savedLoginDetail'], /作品/)
+  assert.doesNotMatch(enUS['browse.savedLoginDetail'], /fixed version/i)
+  assert.doesNotMatch(enUS['browse.subtitle.saved'], /fixed version/i)
+  assert.doesNotMatch(enUS['detail.versionMissing.detail'], /recommended version/i)
+  assert.doesNotMatch(enUS['detail.invalidVersionQuery'], /recommended version/i)
+  assert.doesNotMatch(enUS['preview.immersive.versionMissing.detail'], /recommended version/i)
+  assert.match(enUS['detail.versionMissing.detail'], /default version/i)
+})

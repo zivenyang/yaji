@@ -1,0 +1,20 @@
+{
+  "csrfToken": "<redacted>",
+  "instance": {
+    "id": "yaji-p1-remediation",
+    "mode": "intranet",
+    "registrationEnabled": true,
+    "ldapEnabled": false,
+    "oidcEnabled": false,
+    "previewEnabled": true,
+    "publishReview": "auto"
+  },
+  "user": {
+    "id": "usr_seedlinjian",
+    "username": "linjian",
+    "displayName": "林见",
+    "role": "member",
+    "status": "active",
+    "createdAt": "2026-12-01T05:05:07.88306Z"
+  }
+}

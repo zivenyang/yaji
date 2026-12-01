@@ -141,6 +141,22 @@ export type LegalDefaults = {
   copyright: CopyrightDeclaration | null
 }
 
+export type LegalLicenseCandidate = {
+  name: string
+  kind: string
+  file: string
+  confidence: KindConfidence
+  similarity: number
+}
+
+export type LegalCopyrightCandidate = {
+  holder: string
+  notice: string
+  file: string
+  source: string
+  confidence: KindConfidence
+}
+
 /** 自动发现证据，仅所有者/Agent 可见（§4.9）。 */
 export type LegalDetection = {
   license: {
@@ -149,13 +165,19 @@ export type LegalDetection = {
     spdxId: string | null
     evidence: string[]
     conflict: boolean
+    suggested: LicenseDeclaration | null
+    suggestedSource: string
+    candidates: LegalLicenseCandidate[]
   } | null
   copyright: {
     source: string
     confidence: KindConfidence
     notices: string[]
     files: string[]
+    suggested: CopyrightDeclaration | null
+    candidates: LegalCopyrightCandidate[]
   } | null
+  warnings: string[]
 }
 
 export type VersionDist = {

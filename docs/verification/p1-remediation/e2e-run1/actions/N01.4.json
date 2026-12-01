@@ -1,0 +1,10 @@
+{
+  "id": "N01.4",
+  "label": "发布版本",
+  "result": "PASS",
+  "reason": "",
+  "note": "status=published",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/works/wk_kio2bmfp64fnilcdehjg/versions/ver_4ti5mr5i6sq0g1fju2m0/publish"
+}

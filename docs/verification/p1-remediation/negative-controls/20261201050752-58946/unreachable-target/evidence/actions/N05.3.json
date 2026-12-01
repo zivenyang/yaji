@@ -1,0 +1,10 @@
+{
+  "id": "N05.3",
+  "label": "作品级收藏 + 收藏列表",
+  "result": "SKIP",
+  "reason": "前置未就绪：N01.1 作品未创建",
+  "note": "",
+  "httpStatus": "000",
+  "method": "POST",
+  "path": "/api/works"
+}

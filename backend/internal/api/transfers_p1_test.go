@@ -502,11 +502,17 @@ func TestP1DownloadTicketRevalidatesState(t *testing.T) {
 	admin := e.register(t, "下载复核管理员")
 	e.promoteAdmin(t, admin)
 	other := e.register(t, "下载复核旁观者")
+	anon := e.newClient()
+	anon.t = t
 
 	workID := owner.createWork("下载复核作品", "site")
 	html := htmlDoc("下载复核内容")
 	v1 := owner.createVersion(workID, "v1.0.0", "index.html", html)
 	versionID := v1["id"].(string)
+	semver, _ := v1["semver"].(string)
+	if semver == "" {
+		semver = "1.0.0"
+	}
 	owner.publish(workID, versionID)
 	e.publishPublic(t, owner, admin, workID, versionID)
 	d := persistVersionDist(t, e, workID, versionID, map[string][]byte{"index.html": html})
@@ -599,26 +605,54 @@ func TestP1DownloadTicketRevalidatesState(t *testing.T) {
 		t.Fatalf("撤回版本错误码期望 version_not_found，实际 %q", code)
 	}
 
-	// 私有作品：非 owner/非绑定主体 404，owner 自己可下载。
+	// P0-02 分发策略：私有作品不提供分发字节——owner 签发/兑换也 403 download_disabled，
+	// 非 owner 统一 404 隐藏存在性；治理读只能看元数据。
 	privateWork := owner.createWork("私有下载复核", "site")
 	pv := owner.createVersion(privateWork, "v1.0.0", "index.html", html)
 	owner.publish(privateWork, pv["id"].(string))
-	pd := persistVersionDist(t, e, privateWork, pv["id"].(string), map[string][]byte{"index.html": html})
-	_ = pd
-	privateTicket := owner.mustStatus(http.StatusOK, http.MethodPost,
-		"/api/works/"+privateWork+"/versions/"+pv["id"].(string)+"/download-ticket", nil)
-	privateURL, _ := privateTicket["url"].(string)
-	// owner 自己（同一会话）可兑换。
-	if status, _, _ := owner.do(http.MethodGet, privateURL, nil, "", nil); status != http.StatusOK {
-		t.Fatalf("私有作品 owner 兑换期望 200，实际 %d", status)
+	persistVersionDist(t, e, privateWork, pv["id"].(string), map[string][]byte{"index.html": html})
+	status, body, _ := owner.json(http.MethodPost,
+		"/api/works/"+privateWork+"/versions/"+pv["id"].(string)+"/download-ticket", nil, nil)
+	if status != http.StatusForbidden || errorCode(body) != "download_disabled" {
+		t.Fatalf("私有作品 owner 签发下载票据期望 403 download_disabled，实际 %d %+v", status, body)
 	}
-	// 其他登录用户与匿名都 404，不泄露。
-	if status, body, _ := other.json(http.MethodGet, privateURL, nil, nil); status != http.StatusNotFound {
-		t.Fatalf("私有作品他人兑换期望 404，实际 %d %+v", status, body)
+	status, body, _ = other.json(http.MethodPost,
+		"/api/works/"+privateWork+"/versions/"+pv["id"].(string)+"/download-ticket", nil, nil)
+	if status != http.StatusNotFound {
+		t.Fatalf("私有作品他人签发下载票据期望 404，实际 %d %+v", status, body)
 	}
-	// 匿名 fetch：票据绑定会话，匿名不可兑换。
-	if status, _, _ := fetchURL(t, privateURL); status != http.StatusNotFound {
-		t.Fatalf("私有作品匿名兑换期望 404，实际 %d", status)
+
+	// allowDownload=false：公开作品对匿名/owner 均 403 download_disabled；Registry dist/files 同策略。
+	// 前文已撤回 1.0.0，这里发布一个新的正式版用于分发开关验证。
+	v2 := owner.createVersion(workID, "v1.1.0", "index.html", htmlDoc("allowDownload 版本"))
+	v2ID, _ := v2["id"].(string)
+	v2Semver, _ := v2["semver"].(string)
+	if v2ID == "" || v2Semver == "" {
+		t.Fatalf("创建 v1.1.0 失败: %+v", v2)
+	}
+	owner.confirmVersionLegal(workID, v2ID)
+	owner.publish(workID, v2ID)
+	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"allowDownload": false})
+	status, body, _ = owner.json(http.MethodPost,
+		"/api/works/"+workID+"/versions/"+v2ID+"/download-ticket", nil, nil)
+	if status != http.StatusForbidden || errorCode(body) != "download_disabled" {
+		t.Fatalf("allowDownload=false owner 签发下载票据期望 403 download_disabled，实际 %d %+v", status, body)
+	}
+	regBase := registryPackagePath(t, d.OwnerUsername+"/"+d.Slug) + "/" + v2Semver
+	status, _, raw := anon.do(http.MethodGet, regBase+"/dist", nil, "", nil)
+	var distErr map[string]any
+	_ = json.Unmarshal(raw, &distErr)
+	if status != http.StatusForbidden || errorCode(distErr) != "download_disabled" {
+		t.Fatalf("allowDownload=false Registry dist 期望 403 download_disabled，实际 %d %s", status, raw)
+	}
+	status, _, raw = anon.do(http.MethodGet, regBase+"/files/index.html", nil, "", nil)
+	_ = json.Unmarshal(raw, &distErr)
+	if status != http.StatusForbidden || errorCode(distErr) != "download_disabled" {
+		t.Fatalf("allowDownload=false Registry files 期望 403 download_disabled，实际 %d %s", status, raw)
+	}
+	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"allowDownload": true})
+	if status, _, _ := anon.do(http.MethodGet, regBase+"/dist", nil, "", nil); status != http.StatusOK {
+		t.Fatalf("恢复 allowDownload 后 Registry dist 期望 200，实际 %d", status)
 	}
 }
 

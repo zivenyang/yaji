@@ -1,0 +1,10 @@
+{
+  "id": "N10.2",
+  "label": "确定性 tarball（同文件 SHA-256 一致）",
+  "result": "FAIL",
+  "reason": "创建确定性作品失败（HTTP 000）",
+  "note": "",
+  "httpStatus": "000",
+  "method": "POST",
+  "path": "/api/works"
+}

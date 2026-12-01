@@ -69,14 +69,14 @@ func (s *Server) handlePutBookmark(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	// 请求体可省略；显式传 versionId 视为旧客户端，返回 400 invalid（不做兼容映射，§3.6）。
+	// 请求体可省略；P2-05：旧字段 versionId 出现即 400 invalid（即使值为空串），不做兼容映射。
 	if r.ContentLength != 0 && r.Body != nil {
-		var req bookmarkRequest
-		if err := httpx.DecodeJSON(r, &req); err != nil {
+		var raw map[string]json.RawMessage
+		if err := httpx.DecodeJSON(r, &raw); err != nil {
 			httpx.WriteError(w, r, err)
 			return
 		}
-		if req.VersionID != "" {
+		if _, present := raw["versionId"]; present {
 			httpx.WriteError(w, r, s.invalid("收藏是作品级关系，不再接受 versionId"))
 			return
 		}
@@ -484,6 +484,7 @@ func (s *Server) handleMyBookmarks(w http.ResponseWriter, r *http.Request) {
 		rows = rows[:limit]
 	}
 	works := make([]model.Work, 0, len(rows))
+	workByID := make(map[string]model.Work, len(rows))
 	readable := make(map[string]bool, len(rows))
 	for _, row := range rows {
 		work, werr := s.getWork(r.Context(), row.WorkID)
@@ -491,8 +492,12 @@ func (s *Server) handleMyBookmarks(w http.ResponseWriter, r *http.Request) {
 			// 作品被删除时数据库级联删除收藏关系；理论上不会出现，跳过脏行。
 			continue
 		}
-		works = append(works, *work)
+		workByID[work.ID] = *work
 		readable[work.ID] = canReadWork(actor, work)
+		if readable[work.ID] {
+			// 只对“当前可读”的作品构建实时完整卡片，避免不可读收藏泄露最新内容。
+			works = append(works, *work)
+		}
 	}
 	cards, _ := s.buildCards(r.Context(), actor, works)
 	cardMap := make(map[string]model.WorkCard, len(cards))
@@ -501,16 +506,30 @@ func (s *Server) handleMyBookmarks(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]model.BookmarkView, 0, len(rows))
 	for _, row := range rows {
-		card, ok := cardMap[row.WorkID]
-		if !ok {
+		work, exists := workByID[row.WorkID]
+		if !exists {
 			continue
 		}
-		bv := model.BookmarkView{Work: card, Readable: readable[row.WorkID], BookmarkedAt: row.CreatedAt}
-		if !bv.Readable {
-			reason := "作品当前不可读（已下架或已转私有）"
-			bv.UnavailableReason = &reason
+		if readable[row.WorkID] {
+			card, ok := cardMap[row.WorkID]
+			if !ok {
+				continue
+			}
+			items = append(items, model.BookmarkView{Work: card, Readable: true, BookmarkedAt: row.CreatedAt})
+			continue
 		}
-		items = append(items, bv)
+		// P1-13：不可读收藏只返回最小占位/快照（id/title/state），不带实时摘要、协议、
+		// 统计、最新版本指针等，避免从收藏侧通道泄露当前内容。
+		placeholder := model.WorkCard{
+			ID: work.ID, Title: work.Title, State: workState(&work),
+			Archived:   work.ArchivedAt != nil,
+			Moderation: model.WorkModerationView{State: work.ModerationState},
+			Tags:       []string{},
+		}
+		reason := "作品当前不可读（已下架或已转私有）"
+		items = append(items, model.BookmarkView{
+			Work: placeholder, Readable: false, UnavailableReason: &reason, BookmarkedAt: row.CreatedAt,
+		})
 	}
 	resp := map[string]any{"items": items}
 	if hasNext {

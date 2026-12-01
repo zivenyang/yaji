@@ -1,0 +1,66 @@
+N00.1	实例可达 + 夹具存在	FAIL	实例不可达（/healthz 与 /api/auth/session 均非 200）：http://127.0.0.1:1	
+N00.2	普通用户登录（linjian）	FAIL	登录失败（HTTP 000）；确认实例已 seed 或设置 YAJI_E2E_USER/YAJI_DEV_PASSWORD	
+N00.3	管理员登录（admin）	SKIP	管理员 admin 登录失败（HTTP 000）；治理/MCP admin 节点将 SKIP	
+N00.4	会话与实例信息	FAIL	HTTP 000	
+N00.5	公开发现流	FAIL	HTTP 000	
+N01.1	创建作品（不传 kind）	FAIL	创建作品 HTTP 000	
+N01.2	单文件上传会话 + PUT 字节	SKIP	前置未就绪：N01.1 作品未创建	
+N01.3	创建版本	SKIP	前置未就绪：N01.1 作品未创建	
+N01.4	发布版本	SKIP	前置未就绪：N01.1/1.3 未就绪	
+N01.5	首次公开即时生效（无 202）	SKIP	前置未就绪：N01.1 作品未创建	
+N01.6	公开后访客可见	SKIP	前置未就绪：作品未公开（见 N01.5）	
+N01.7	分片/续传上传（mode=multipart）	SKIP	前置未就绪：N01.1 作品未创建	
+N02.1	defaultVersionId/latestVersion 字段	SKIP	前置未就绪：N01.1 作品未创建	
+N02.2	默认版本指针正确	SKIP	前置未就绪：N01.1 作品未创建	
+N02.3	预发布不改变 @latest，@next 指向预发布	SKIP	前置未就绪：N01.1 作品未创建	
+N03.1	归档成功	SKIP	前置未就绪：N01.1 作品未创建	
+N03.2	归档后详情 200 + 徽标	SKIP	前置未就绪：N01.1 作品未创建	
+N03.3	发现流默认包含归档 + state 过滤	SKIP	前置未就绪：N01.1 作品未创建	
+N03.4	归档后预览/下载/Fork/收藏可用	SKIP	前置未就绪：N01.1 作品未创建	
+N03.5	归档后发版/编辑 409（删除/解档仍允许）	SKIP	前置未就绪：N01.1 作品未创建	
+N03.6	解档恢复	SKIP	前置未就绪：N01.1 作品未创建	
+N04.1	后台总览	SKIP	前置未就绪：管理员不可用	
+N04.2	后台作品列表	SKIP	前置未就绪：管理员不可用	
+N04.3	默认路径不产生首次公开审批	SKIP	前置未就绪：管理员不可用	
+N04.4	管理员直接下架 → 410/404 → 恢复	SKIP	前置未就绪：管理员不可用	
+N04.5	申诉队列	SKIP	前置未就绪：管理员不可用	
+N04.6	内容治理/隔离队列	SKIP	前置未就绪：管理员不可用	
+N04.7	审计可查	SKIP	前置未就绪：管理员不可用	
+N05.1	收藏接口可用（作品级探测）	SKIP	前置未就绪：N01.1 作品未创建	
+N05.2	显式 versionId → 400 invalid	SKIP	前置未就绪：N01 未就绪	
+N05.3	作品级收藏 + 收藏列表	SKIP	前置未就绪：N01.1 作品未创建	
+N05.4	收藏随作品保留（发版/撤回/转私）	SKIP	前置未就绪：N01 未就绪	
+N06.1	包解析/可用性 API	FAIL	availability HTTP 000	
+N06.2	作品 slug/packageName 字段	SKIP	前置未就绪：N01.1 作品未创建	
+N06.3	包解析/重名/别名	SKIP	前置未就绪：N01.1 作品未创建	
+N06.4	首次发布后改 slug 409	SKIP	前置未就绪：N01.1 作品未创建	
+N07.1	多文档无主文件 → doc/collection	FAIL	创建类型探测作品 HTTP 000	
+N07.2	根 index.html → site	FAIL	创建类型夹具作品失败（HTTP 000）	
+N07.3	混合包 → bundle	FAIL	创建类型夹具作品失败（HTTP 000）	
+N07.4	LICENSE 自动发现	FAIL	创建 MIT 作品失败（HTTP 000）	
+N07.5	自定义协议 → custom（不冒充 SPDX）	FAIL	创建自定义协议作品失败（HTTP 000）	
+N07.6	协议冲突手动优先 + 原始文件保留	FAIL	创建冲突作品失败（HTTP 000）	
+N08.1	OAuth PKCE 获取用户 Bearer	FAIL	OAuth PKCE 获取用户 Bearer 失败；见证据与 YAJI_E2E_DEBUG=1 日志	
+N08.2	OAuth PKCE 获取管理员 Bearer	SKIP	前置未就绪：管理员不可用	
+N08.3	MCP initialize	SKIP	前置未就绪：N08.1 OAuth 未就绪	
+N08.4	MCP tools/list 含 P1 工具	SKIP	前置未就绪：N08.1 OAuth 未就绪	
+N08.5	Agent MCP 全流程（上传→tarball→发布→公开→归档→收藏→统计）	SKIP	前置未就绪：N08.1 OAuth 未就绪	
+N08.6	失败返回 nextSteps	SKIP	前置未就绪：N08.1 OAuth 未就绪	
+N08.7	Agent MCP 创建作品（无 Web）	SKIP	前置未就绪：N08.1 OAuth 未就绪	
+N08.8	Agent MCP 上传→版本→发布→公开	SKIP	前置未就绪：N08.1 OAuth 未就绪	
+N08.9	Agent MCP 归档→收藏→统计	SKIP	前置未就绪：N08.1 OAuth 未就绪	
+N09.1	公开详情无需登录	SKIP	前置未就绪：作品未公开	
+N09.2	分享链接锁固定版 + 不存在的版本不回退	SKIP	前置未就绪：N01 未就绪	
+N09.3	固定版/摘要/协议/格式/归档/下架状态分开	SKIP	前置未就绪：N01.1 作品未创建	
+N09.4	点赞（社交入口）	SKIP	前置未就绪：作品未公开	
+N09.5	Issues/浏览器视觉走查（P2/人工）	SKIP	Issues/举报/通知属 P2（P1 不做）；Web 视觉走查（1440/390/320、明暗、中英）需人工/前端测试	
+N10.1	只读 Registry .well-known	FAIL	Registry .well-known HTTP 000	
+N10.2	确定性 tarball（同文件 SHA-256 一致）	FAIL	创建确定性作品失败（HTTP 000）	
+N10.3	Registry packument/manifest/dist 可拉取	SKIP	前置未就绪：N01.3 版本未创建	
+N10.4	private/takedown 404/410	FAIL	创建私有作品失败（HTTP 000）	
+N10.5	旧 versions/<id>/... 物理对象清理（迁移审计）	SKIP	旧 versions/<verId>/... 物理对象是否删除需数据库/ RustFS 审计（P1-65 迁移演练），HTTP e2e 不检查	
+N11.1	固定链接（ID/semver）	SKIP	前置未就绪：N01 未就绪	
+N11.2	dist_sha256 可信	SKIP	前置未就绪：N01 未就绪	
+N11.3	预览票据 + CSP/no-store	SKIP	前置未就绪：N01 未就绪	
+N11.4	Fork 私有独立作品	SKIP	前置未就绪：公开作品未就绪	
+N11.5	撤回后旧票据失效 + 旧字段 field_removed	FAIL	创建票据回归作品 HTTP 000	

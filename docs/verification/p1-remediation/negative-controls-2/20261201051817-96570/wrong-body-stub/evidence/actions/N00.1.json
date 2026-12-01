@@ -1,0 +1,10 @@
+{
+  "id": "N00.1",
+  "label": "实例可达 + 夹具存在",
+  "result": "FAIL",
+  "reason": "实例会话 JSON 非法：缺少 instance.id（INSTANCE_SESSION_INVALID）",
+  "note": "",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/auth/session"
+}

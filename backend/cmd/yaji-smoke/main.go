@@ -42,12 +42,15 @@ import (
 )
 
 var (
-	baseURL    string
-	previewURL string
-	devPass    string
-	passed     int
-	failed     int
-	keepData   bool
+	baseURL        string
+	previewURL     string
+	devPass        string
+	allowedOrigins string
+	expectInstance string
+	passed         int
+	failed         int
+	keepData       bool
+	cleanupFailed  bool
 )
 
 func main() {
@@ -56,14 +59,58 @@ func main() {
 	baseURL = strings.TrimRight(env("YAJI_SMOKE_BASE_URL", "http://127.0.0.1:8088"), "/")
 	previewURL = strings.TrimRight(env("YAJI_PREVIEW_BASE_URL", "http://localhost:8089"), "/")
 	devPass = env("YAJI_DEV_PASSWORD", "yaji-dev-only")
+	allowedOrigins = strings.TrimSpace(os.Getenv("YAJI_SMOKE_ALLOWED_ORIGINS"))
+	expectInstance = strings.TrimSpace(os.Getenv("YAJI_SMOKE_EXPECT_INSTANCE_ID"))
+	if err := preflightIsolation(); err != nil {
+		fmt.Printf("FAIL  ISOLATION_PREFLIGHT：%v\n", err)
+		os.Exit(2)
+	}
 	if err := run(); err != nil {
 		fmt.Printf("\nFAIL 致命错误: %v\n", err)
 		failed++
+	}
+	if cleanupFailed {
+		failed++
+		fmt.Println("FAIL  CLEANUP_FAILED：smoke 清理动作失败或未完成（P1-06）")
 	}
 	fmt.Printf("\n结果：PASS %d / FAIL %d\n", passed, failed)
 	if failed > 0 {
 		os.Exit(1)
 	}
+}
+
+// preflightIsolation 默认拒绝共享/开发资源（P1-06）：必须显式 allowlist + 期望实例 ID。
+func preflightIsolation() error {
+	if allowedOrigins == "" || expectInstance == "" {
+		return fmt.Errorf("必须显式设置 YAJI_SMOKE_ALLOWED_ORIGINS 与 YAJI_SMOKE_EXPECT_INSTANCE_ID（默认拒绝共享/开发实例）")
+	}
+	origin := ""
+	if u, err := url.Parse(baseURL); err == nil {
+		origin = u.Scheme + "://" + u.Host
+	}
+	allowed := false
+	for _, cand := range strings.Split(allowedOrigins, ",") {
+		cand = strings.TrimSuffix(strings.TrimSpace(cand), "/")
+		if cand != "" && cand == origin {
+			allowed = true
+		}
+	}
+	if !allowed {
+		return fmt.Errorf("目标 %s 不在 YAJI_SMOKE_ALLOWED_ORIGINS=%s（allowlist 拒绝）", origin, allowedOrigins)
+	}
+	c := newClient()
+	status, out, _, err := c.json(http.MethodGet, "/api/auth/session", nil, nil)
+	if err != nil || status != http.StatusOK {
+		return fmt.Errorf("读取实例会话失败：HTTP %d %v", status, err)
+	}
+	got := str(out, "instance", "id")
+	if got == "" {
+		return fmt.Errorf("实例会话 JSON 非法：缺少 instance.id（INSTANCE_SESSION_INVALID）")
+	}
+	if got != expectInstance {
+		return fmt.Errorf("实例 ID 不匹配：实际 %s，期望 %s（ISOLATION_INSTANCE_MISMATCH）", got, expectInstance)
+	}
+	return nil
 }
 
 func env(k, def string) string {
@@ -693,7 +740,12 @@ func run() error {
 	if !registered {
 		return nil
 	}
-	defer cleanupSmoke(st, owner, other, admin)
+	defer func() {
+		if err := cleanupSmoke(st, owner, other, admin); err != nil {
+			cleanupFailed = true
+			fmt.Printf("WARN  清理未完成：%v\n", err)
+		}
+	}()
 	check("样例账号 mingjing 登录", func() error { return other.login("mingjing", devPass) })
 	check("样例账号 admin 登录", func() error { return admin.login("admin", devPass) })
 
@@ -2085,11 +2137,14 @@ func splitParts(data []byte, partSize int) [][]byte {
 
 // cleanupSmoke 删除本次创建的作品（P1 允许所有者删除），并停用临时账号。
 // Fork 作品归属 mingjing（other），需用其会话删除。
-func cleanupSmoke(st *smokeState, owner, other, admin *client) {
+// 安全约束（P1-06）：绝不幂等停用共享 seed 账号（admin/linjian/mingjing）；
+// 任一步失败返回错误，由 main 计入 FAIL/非零。
+func cleanupSmoke(st *smokeState, owner, other, admin *client) error {
 	if keepData {
 		fmt.Println("INFO 保留 smoke 测试数据（-keep）")
-		return
+		return nil
 	}
+	var errs []string
 	for _, id := range st.works {
 		if id == "" {
 			continue
@@ -2098,19 +2153,40 @@ func cleanupSmoke(st *smokeState, owner, other, admin *client) {
 		if id == st.fork {
 			c = other
 		}
-		// 解档后删除；忽略错误（记录保留，不阻塞清理）。
-		_, _, _, _ = c.json(http.MethodPost, "/api/works/"+id+"/unarchive", map[string]any{}, nil)
-		_, _, _, _ = c.json(http.MethodDelete, "/api/works/"+id, nil, nil)
+		// 解档后删除；失败记录并最终非零。
+		if status, _, _, err := c.json(http.MethodPost, "/api/works/"+id+"/unarchive", map[string]any{}, nil); err != nil || (status != http.StatusOK && status != http.StatusNotFound) {
+			errs = append(errs, fmt.Sprintf("unarchive %s HTTP %d %v", id, status, err))
+		}
+		if status, _, _, err := c.json(http.MethodDelete, "/api/works/"+id, nil, nil); err != nil || (status != http.StatusOK && status != http.StatusNotFound) {
+			errs = append(errs, fmt.Sprintf("delete %s HTTP %d %v", id, status, err))
+		}
 	}
 	uid := str(owner.user, "id")
+	username := str(owner.user, "username")
+	seedAdminID := str(admin.user, "id")
 	if uid != "" {
-		if admin.user == nil {
-			_ = admin.login("admin", devPass)
-		}
-		if admin.csrf != "" {
-			_, _, _, _ = admin.json(http.MethodPost, "/api/admin/members/"+uid+"/disable",
-				map[string]any{"reason": "smoke 测试账号清理"}, nil)
+		// 只清理本次随机创建的 smoke-* 临时账号；不触碰共享 seed 账号。
+		if username == "" || !strings.HasPrefix(username, "smoke-") ||
+			(seedAdminID != "" && uid == seedAdminID) ||
+			username == "admin" || username == "linjian" || username == "mingjing" {
+			fmt.Printf("INFO 跳过停用非 smoke 临时账号 uid=%s username=%s（不得停用共享 seed admin）\n", uid, username)
+		} else {
+			if admin.user == nil {
+				if err := admin.login("admin", devPass); err != nil {
+					errs = append(errs, "admin 登录失败，无法清理临时账号: "+err.Error())
+				}
+			}
+			if admin.csrf != "" {
+				if status, _, _, err := admin.json(http.MethodPost, "/api/admin/members/"+uid+"/disable",
+					map[string]any{"reason": "smoke 测试账号清理"}, nil); err != nil || status != http.StatusOK {
+					errs = append(errs, fmt.Sprintf("disable 临时账号 HTTP %d %v", status, err))
+				}
+			}
 		}
 	}
+	if len(errs) > 0 {
+		return fmt.Errorf("%s", strings.Join(errs, "; "))
+	}
 	fmt.Println("INFO 清理：smoke 作品已删除、临时账号已停用（审计记录保留，可用 -keep 保留现场）")
+	return nil
 }

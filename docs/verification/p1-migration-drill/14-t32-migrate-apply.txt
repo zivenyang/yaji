@@ -1,0 +1,9 @@
+=== 2026-12-01T05:13:15Z 镜像内离线迁移：完整 apply（预期 exit 0、remaining=0、P0-03 清单）===
+=== P1 回填摘要（APPLY）===
+prerelease 变更=0 kind 变更=0 docSubtype 变更=0
+slug 赋值=0（生成=0 归一=0 锁时间=0）剩余空 slug=0
+default/latest 指针更新=0（清空=0）
+旧对象存储迁移：成功=5 已校验=5 删除旧对象=11 失败=0 剩余=0
+P0-03 存量归档转 private：1 个 -> [wk_drill_archived]
+schema 已收紧：works.slug NOT NULL
+apply exit=0

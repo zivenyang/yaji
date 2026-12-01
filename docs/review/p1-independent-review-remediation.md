@@ -80,3 +80,26 @@
 7. **事件**：浏览去重固定作品维度（不因默认版本变化）；登录访客键只用 `userId+UTC 日期`；安装事件覆盖票据兑换、包直出、Registry dist 成功；留存任务 P1 交付命令（30 天事件/seen）。
 8. **Registry 文件**：一律附件；活动类型降级安全类型；不提供同源可执行/可内联内容。
 9. **0010**：存量归档转私是升级必需步骤；升级验收必须包含匿名 404 对照；升级后新归档语义不变。
+
+---
+
+## 5. task-32 复评签署（agent-1，2026-12-01 13:30）
+
+**范围：** 仅复评 agent-4 task-32 声明的 7 项（P0-03/P1-02/P1-07/P1-08/P1-15/P1-16/P1-04）。**本签署不改变 P1 整体 REJECT**：§1/§2 其余 P0/P1 未在本轮复评，不能据此合并/发布；旧 `p1-final-review.md` 的 P1 PASS 已被独立评审推翻，最终 PASS 需全部 P0/P1 清零并重新整体复评。
+
+| ID | 复评结论 | 独立证据/说明 |
+|---|---|---|
+| **P0-03** | **PASS（后端/迁移）＋OBS-1** | `TestMigration0010LegacyArchivedPrivatized` PASS（0007 夹具→0008-0010；legacy public archived→private/issues internal、两类票据 revoked、转换清单 1 条；0010 直接复跑两次幂等；升级后新 auto 归档仍 public）。真实 drill：匿名详情/Registry 404、owner 会话 200；`14-t32-restore-read.txt`、`14-t32-restore-verify.txt`。**OBS-1：** 产品内没有“该作品因 0010 被转私”的专属提示/API 字段；owner 只看到通用 archived 状态，`p1_legacy_archived_privatized` 仅供运维查询，runbook 要求人工导出清单通知 owner。若“owner 可见并提示”要求产品内提示，则 P0-03 仍为 PARTIAL，需 Web/API 补；若接受 runbook 人工通知，则 PASS。 |
+| **P1-02** | **PASS** | `TestMigration0010AllowsManifestRebuildOnPublish` PASS（0010 前同事务改 manifest 被拒；0010 后 ready→published 同事务成功且 dist_sha256/dist_size 不变；发布后再改 manifest/dist 仍拒）；`TestPublishManifestRegeneratedP1_02` 独立真实 PG+RustFS PASS（改 license 后发布重建 manifest，tarball 不变，API 快照一致）；`TestRegenerateManifestAfterLegalChangeKeepsDist` PASS。 |
+| **P1-07** | **PASS** | `TestBackfillRemainingAndCleanupFailure`、`TestBackfillStorageObjectUnreachable`、`TestBackfillSkipStorageWithoutObjectStore` PASS；真实 drill `-limit=2` → `已校验=2 删除=4 剩余=5`、**exit=1**、拒绝收紧；完整 apply → 剩余=0、exit 0、not null；`-cleanup-only` 幂等重试、删除失败保留旧对象且 failed>0（`14-t32-migrate-limit.txt`/`14-t32-migrate-apply.txt`）。 |
+| **P1-08** | **PASS** | `TestBlobsReleaseByOccurrenceAndGC`（同摘要跨版本 ref 2、按出现次数释放 8 次归零、GC/失败保留行/advisory lock）、`TestBlobsReconcileRefCounts` PASS；drill `make p1-gc` dry-run/execute、`p1-gc-reconcile` 22 引用/0 差异/0 缺行 `14-t32-gc.txt`。 |
+| **P1-15** | **PASS** | `TestBackfillSkipStorageWithoutObjectStore` PASS（blob=nil 不建 S3 客户端/不 EnsureBucket）；镜像 `yaji-app:p1-t32` 实测 `/app` 含 `yajid/yaji-seed/yaji-admin/yaji-backfill-p1/yaji-migrate-storage/yaji-gc-blobs` 6 工具；`make backup` 默认 OUT=`~/yaji-backups/<UTC>`、`make restore` 默认最新备份到新 project 实测 exit 0；源/恢复指纹一致、7/7 版本 dist+manifest SHA-256/size 一致、旧 `versions/`=0（`14-t32-backup.txt`/`14-t32-restore*.txt`）；runbook 旧列 SQL 已修。 |
+| **P1-16** | **PASS** | `TestBlobsPutEmptyFile` PASS（0 字节 → `sha256:e3b0c442…`，refcount/GetVerified 正常）；`TestBuildEmptyFile`、`TestBuildLongSingleSegmentASCII`/`TestFormatForBoundaries`/`TestBuildBoundaryDeterministic` PASS。 |
+| **P1-04** | **PASS** | `TestLegalAndSecretPublishGates` 独立真实 PG+RustFS PASS（公开作品追加含 AWS token 的版本 → 409 `secret_detected`，响应不含秘密原文；协议冲突/确认路径同时覆盖）；`internal/secretscan` 全量 PASS；`version_pipeline`/git 导入 insert 后同事务 `persistVersionScan` 已接（`version_pipeline.go:404-`、`git_handlers.go:167`）。 |
+
+**独立复跑环境：** PG `yaji_review_task32` + bucket `yaji-review-task32`（`go test ./internal/migrate ./internal/registry ./internal/dist ./internal/versionpipe -count=1 -v` 全 PASS，17.959s/12.173s 等）；API `yaji_review_task32_api` + bucket `yaji-review-task32-api`（P1-02/P1-04 API 用例 PASS）；未使用共享 `yaji`/`yaji_test`/`yaji_seedtest`。原始日志：`/tmp/p1review/task32-full.log`、`task32-api.log`、`task32-secretscan.log`。
+
+**未见证项/外部状态：** 当前工作区 `go build ./...` 因并行在途 `internal/api/mcp_backend.go:272/292 undefined: workstate` 瞬时红（非 task-32 包；task-32 的 migrate/registry/dist/versionpipe/secretscan 测试均独立编译通过）；lead 收口后需重跑全仓 build/vet。P0-03 OBS-1 需 lead 明确是否接受 runbook 人工提示。
+
+**签署：** task-32 声明范围内 **6 PASS + P0-03 PASS with OBS-1（若要求产品内提示则为 PARTIAL）**；P1 整体仍 **REJECT**，待其余 P0/P1 整改及整体复评。
+

@@ -9,10 +9,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
 	"yaji/internal/db"
+	"yaji/internal/model"
 	"yaji/internal/storage"
 )
 
@@ -48,9 +50,8 @@ func NewBlobs(store storage.Store, database *db.Store) *Blobs {
 // 相同字节只存一份（key 由摘要决定），重复写入幂等；引用计数只在事务内累加，
 // 因此失败回滚时不会留下多余引用。q 为 nil 时只写对象、不记引用（迁移脚本可用）。
 func (b *Blobs) Put(ctx context.Context, q db.Queryer, data []byte, contentType string) (BlobRef, error) {
-	if len(data) == 0 {
-		return BlobRef{}, errors.New("registry: 空对象不能写入内容寻址存储")
-	}
+	// P1-16：合法包允许 0 字节文件（dist 会打包空条目）；内容寻址存储对空字节同样可用，
+	// 摘要为 sha256(空串)，不能因为 len(data)==0 拒绝合法文件。
 	ref := BlobRef{SHA256: "sha256:" + storage.SHA256Hex(data), Size: int64(len(data))}
 	key, ok := storage.BlobKey(ref.SHA256)
 	if !ok {
@@ -271,4 +272,282 @@ func (b *Blobs) GC(ctx context.Context, dryRun bool, olderThan time.Duration, li
 			len(failures), strings.Join(failures, ","))
 	}
 	return removed, nil
+}
+
+// versionRefDigests 返回一个版本按“引用出现次数”统计的内容寻址摘要：
+// dist(1) + manifest(1) + files 中每个文件（按出现次数，不去重）。与 Blobs.Put 的
+// 累加次数一一对应，供删除作品时按次数 Release，避免同摘要跨版本/跨文件泄漏引用。
+func versionRefDigests(version *model.WorkVersion) []string {
+	if version == nil {
+		return nil
+	}
+	digests := make([]string, 0, len(version.Files)+2)
+	if version.DistSHA256 != nil && strings.TrimSpace(*version.DistSHA256) != "" {
+		digests = append(digests, *version.DistSHA256)
+	}
+	if version.ManifestSHA256 != nil && strings.TrimSpace(*version.ManifestSHA256) != "" {
+		digests = append(digests, *version.ManifestSHA256)
+	}
+	for _, f := range version.Files {
+		if strings.TrimSpace(f.SHA256) != "" {
+			digests = append(digests, f.SHA256)
+		}
+	}
+	return digests
+}
+
+// ReleaseVersionReferences 按引用出现次数释放一个版本的对象引用。
+// 返回 released/missing 计数；缺失或已归零的引用计入 missing，不报错（历史数据容错）。
+// 调用方必须与删除 works 行放在同一事务内，保证“先减引用、后删作品”原子。
+func (b *Blobs) ReleaseVersionReferences(ctx context.Context, q db.Queryer, version *model.WorkVersion) (released, missing int, err error) {
+	for _, digest := range versionRefDigests(version) {
+		ok, err := b.Release(ctx, q, digest)
+		if err != nil {
+			return released, missing, err
+		}
+		if ok {
+			released++
+		} else {
+			missing++
+		}
+	}
+	return released, missing, nil
+}
+
+// ErrGCBusy 表示已有另一个 GC 进程持有全局 advisory lock；调用方应稍后重试。
+var ErrGCBusy = errors.New("registry: 另一个 blob GC 正在运行")
+
+// gcAdvisoryLockKey 是 GC/对账共用的 advisory lock key（跨进程串行化，避免两个 GC 同时删同一对象）。
+const gcAdvisoryLockKey int64 = 0x59414A4947432026
+
+// GCResult 是一次可执行 GC 的结果。
+type GCResult struct {
+	DryRun     bool     `json:"dryRun"`
+	OlderThan  string   `json:"olderThan"`
+	Limit      int      `json:"limit"`
+	Candidates []string `json:"candidates,omitempty"`
+	Removed    []string `json:"removed,omitempty"`
+	Failed     []string `json:"failed,omitempty"`
+}
+
+// GCRun 是可执行版 GC：持有全局 advisory lock，在事务内按 created_at 顺序锁定候选行
+// （for update skip locked），删除对象成功后删除 blobs 行；对象删除失败保留行待重试。
+// 行锁 + advisory lock 保证与并发写入的竞态：新引用会先锁同一 blob 行再 +1，
+// GC 拿到行锁后看到 ref_count>0 会跳过；dryRun 只列候选、不加锁、不删除。
+func (b *Blobs) GCRun(ctx context.Context, dryRun bool, olderThan time.Duration, limit int) (*GCResult, error) {
+	if b.db == nil {
+		return nil, errors.New("registry: GC 缺少数据库连接")
+	}
+	if limit <= 0 || limit > 1000 {
+		limit = 200
+	}
+	if olderThan < 0 {
+		olderThan = 0
+	}
+	result := &GCResult{DryRun: dryRun, OlderThan: olderThan.String(), Limit: limit}
+	cutoff := time.Now().UTC().Add(-olderThan)
+	conn, err := b.db.Pool.Acquire(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("registry: 获取 GC 连接失败: %w", err)
+	}
+	defer conn.Release()
+	var locked bool
+	if err := conn.QueryRow(ctx, `select pg_try_advisory_lock($1)`, gcAdvisoryLockKey).Scan(&locked); err != nil {
+		return nil, fmt.Errorf("registry: 获取 GC advisory lock 失败: %w", err)
+	}
+	if !locked {
+		return nil, ErrGCBusy
+	}
+	defer func() { _, _ = conn.Exec(context.Background(), `select pg_advisory_unlock($1)`, gcAdvisoryLockKey) }()
+
+	if dryRun {
+		rows, err := conn.Query(ctx, `select sha256 from blobs
+			where ref_count <= 0 and created_at < $1 order by created_at, sha256 limit $2`, cutoff, limit)
+		if err != nil {
+			return nil, fmt.Errorf("registry: 查询 GC 候选失败: %w", err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var digest string
+			if err := rows.Scan(&digest); err != nil {
+				return nil, err
+			}
+			result.Candidates = append(result.Candidates, digest)
+		}
+		return result, rows.Err()
+	}
+	if b.store == nil {
+		return nil, errors.New("registry: 执行 GC 需要对象存储")
+	}
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("registry: 开启 GC 事务失败: %w", err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	rows, err := tx.Query(ctx, `select sha256 from blobs
+		where ref_count <= 0 and created_at < $1
+		order by created_at, sha256 limit $2 for update skip locked`, cutoff, limit)
+	if err != nil {
+		return nil, fmt.Errorf("registry: 锁定 GC 候选失败: %w", err)
+	}
+	for rows.Next() {
+		var digest string
+		if err := rows.Scan(&digest); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		result.Candidates = append(result.Candidates, digest)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+	for _, digest := range result.Candidates {
+		var delErr error
+		if key, ok := storage.BlobKey(digest); ok {
+			delErr = b.store.Delete(ctx, key) // S3 删除不存在对象幂等
+		}
+		if delErr == nil {
+			if key, ok := storage.ManifestKey(digest); ok {
+				delErr = b.store.Delete(ctx, key)
+			}
+		}
+		if delErr != nil {
+			result.Failed = append(result.Failed, digest)
+			continue
+		}
+		// 行锁仍持有：ref_count 若被并发写入改为 >0 则本次不删行（skip locked/条件删除双保险）。
+		tag, err := tx.Exec(ctx, `delete from blobs where sha256=$1 and ref_count <= 0`, digest)
+		if err != nil {
+			return nil, fmt.Errorf("registry: 删除 blob 行失败: %w", err)
+		}
+		if tag.RowsAffected() == 1 {
+			result.Removed = append(result.Removed, digest)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("registry: 提交 GC 事务失败: %w", err)
+	}
+	return result, nil
+}
+
+// RefCountDiff 描述一次对账中单个摘要引用计数的变化。
+type RefCountDiff struct {
+	SHA256 string `json:"sha256"`
+	Before int64  `json:"before"`
+	After  int64  `json:"after"`
+}
+
+// ReconcileResult 是一次引用计数对账结果。
+type ReconcileResult struct {
+	DryRun  bool           `json:"dryRun"`
+	Checked int            `json:"checked"`
+	Changed []RefCountDiff `json:"changed,omitempty"`
+	Missing []string       `json:"missing,omitempty"`
+}
+
+// ReconcileRefCounts 以 work_versions 的实际引用（dist/manifest/files 出现次数）重算 blobs.ref_count：
+// 只修改与目标值不同的行；被引用但 blobs 表缺行的摘要进入 Missing（调用方应判失败）。
+// dryRun=true 时只计算差异与 Missing，不写库。持 GC advisory lock，避免与 GC/删除并发改写。
+func (b *Blobs) ReconcileRefCounts(ctx context.Context, dryRun bool) (*ReconcileResult, error) {
+	if b.db == nil {
+		return nil, errors.New("registry: 对账缺少数据库连接")
+	}
+	result := &ReconcileResult{DryRun: dryRun}
+	conn, err := b.db.Pool.Acquire(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("registry: 获取对账连接失败: %w", err)
+	}
+	defer conn.Release()
+	var locked bool
+	if err := conn.QueryRow(ctx, `select pg_try_advisory_lock($1)`, gcAdvisoryLockKey).Scan(&locked); err != nil {
+		return nil, fmt.Errorf("registry: 获取对账 advisory lock 失败: %w", err)
+	}
+	if !locked {
+		return nil, ErrGCBusy
+	}
+	defer func() { _, _ = conn.Exec(context.Background(), `select pg_advisory_unlock($1)`, gcAdvisoryLockKey) }()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	refs, err := queryReferenceCounts(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	result.Checked = len(refs)
+	rows, err := tx.Query(ctx, `select sha256, ref_count from blobs for update`)
+	if err != nil {
+		return nil, fmt.Errorf("registry: 读取 blobs 失败: %w", err)
+	}
+	existing := map[string]int64{}
+	for rows.Next() {
+		var digest string
+		var count int64
+		if err := rows.Scan(&digest, &count); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		existing[digest] = count
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for digest := range refs {
+		if _, ok := existing[digest]; !ok {
+			result.Missing = append(result.Missing, digest)
+		}
+	}
+	for digest, before := range existing {
+		after := refs[digest]
+		if after == before {
+			continue
+		}
+		if !dryRun {
+			if _, err := tx.Exec(ctx, `update blobs set ref_count=$2 where sha256=$1`, digest, after); err != nil {
+				return nil, fmt.Errorf("registry: 更新 blob 引用计数失败: %w", err)
+			}
+		}
+		result.Changed = append(result.Changed, RefCountDiff{SHA256: digest, Before: before, After: after})
+	}
+	if dryRun {
+		return result, nil
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	sort.Slice(result.Missing, func(i, j int) bool { return result.Missing[i] < result.Missing[j] })
+	sort.Slice(result.Changed, func(i, j int) bool { return result.Changed[i].SHA256 < result.Changed[j].SHA256 })
+	return result, nil
+}
+
+// queryReferenceCounts 按出现次数统计 work_versions 引用的摘要（dist+manifest+files）。
+func queryReferenceCounts(ctx context.Context, q db.Queryer) (map[string]int64, error) {
+	rows, err := q.Query(ctx, `select sha256, sum(cnt)::bigint from (
+		select dist_sha256 as sha256, 1 as cnt from work_versions where dist_sha256 is not null and dist_sha256 <> ''
+		union all
+		select manifest_sha256, 1 from work_versions where manifest_sha256 is not null and manifest_sha256 <> ''
+		union all
+		select f->>'sha256', 1
+		  from work_versions v
+		  cross join lateral jsonb_array_elements(coalesce(v.files, '[]'::jsonb)) f
+		 where coalesce(f->>'sha256','') <> ''
+	) t group by sha256`)
+	if err != nil {
+		return nil, fmt.Errorf("registry: 统计版本引用失败: %w", err)
+	}
+	defer rows.Close()
+	counts := map[string]int64{}
+	for rows.Next() {
+		var digest string
+		var count int64
+		if err := rows.Scan(&digest, &count); err != nil {
+			return nil, err
+		}
+		counts[digest] = count
+	}
+	return counts, rows.Err()
 }

@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "download_disabled",
+    "message": "私有作品不提供分发，仅所有者可读取元数据",
+    "details": {},
+    "operationId": "op_q3v1nfh92e2vfjjmj7g0"
+  }
+}

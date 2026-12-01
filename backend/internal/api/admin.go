@@ -26,6 +26,43 @@ var takedownCategories = map[string]bool{
 
 func validTakedownCategory(category string) bool { return takedownCategories[category] }
 
+// auditTx 在业务事务内写审计并返回真实 aud_ ID（P1-11）。
+// 写审计失败返回 error，调用方必须回滚业务写入，不得返回假成功。
+func (s *Server) auditTx(ctx context.Context, q db.Queryer, r *http.Request, action, targetType, targetID, result, reason string, meta map[string]any) (string, error) {
+	opID := httpx.OperationID(r.Context())
+	if opID == "" {
+		return "", httpx.Err(http.StatusInternalServerError, "internal", "缺少 operationId，不能写审计")
+	}
+	if meta == nil {
+		meta = map[string]any{}
+	}
+	var actorID *string
+	actorType := "system"
+	if a := s.actor(r); a != nil {
+		actorID = &a.User.ID
+		actorType = a.AuthType
+	}
+	var reasonPtr *string
+	if reason != "" {
+		reasonPtr = &reason
+	}
+	auditID := ids.New("aud")
+	_, err := q.Exec(ctx, `insert into audit(id,operation_id,actor_id,actor_type,action,target_type,target_id,result,reason,meta,created_at)
+		values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now())`,
+		auditID, opID, actorID, actorType, action, targetType, targetID, result, reasonPtr, mustJSON(meta))
+	if err != nil {
+		return "", err
+	}
+	return auditID, nil
+}
+
+// setAuditHeader 在响应头暴露真实审计 ID，供 MCP/客户端续办；业务响应体保持契约形状。
+func setAuditHeader(w http.ResponseWriter, auditID string) {
+	if auditID != "" {
+		w.Header().Set("X-Yaji-Audit-Id", auditID)
+	}
+}
+
 // handleAdminOverview 管理总览：默认不含首次公开审批；manual 模式才返回 pendingApprovals（契约 §10.6）。
 func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 	if _, err := s.requireAdmin(r); err != nil {
@@ -210,6 +247,7 @@ func (s *Server) handleAdminTakedownWork(w http.ResponseWriter, r *http.Request)
 	}
 	now := time.Now().UTC()
 	actionID := ids.New("wma")
+	takedownAuditID := ""
 	err = s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
 		if _, err := tx.Exec(r.Context(), `insert into work_moderation_actions(id,work_id,version_id,scope,action,category,
 				reason_internal,reason_public,actor_id,created_at)
@@ -231,6 +269,13 @@ func (s *Server) handleAdminTakedownWork(w http.ResponseWriter, r *http.Request)
 			where target_type='work' and target_id=$1 and status='pending'`, work.ID, now); err != nil {
 			return err
 		}
+		auditID, aerr := s.auditTx(r.Context(), tx, r, "work.takedown", "work", work.ID, "success", req.InternalReason, map[string]any{
+			"actionId": actionID, "category": req.Category, "publicNotice": req.PublicNotice,
+		})
+		if aerr != nil {
+			return aerr
+		}
+		takedownAuditID = auditID
 		return nil
 	})
 	if err != nil {
@@ -238,12 +283,10 @@ func (s *Server) handleAdminTakedownWork(w http.ResponseWriter, r *http.Request)
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "下架作品失败"))
 		return
 	}
-	s.audit(r, "work.takedown", "work", work.ID, "success", req.InternalReason, map[string]any{
-		"actionId": actionID, "category": req.Category, "publicNotice": req.PublicNotice,
-	})
+	setAuditHeader(w, takedownAuditID)
 	setOperationResult(r, map[string]any{"workId": work.ID, "actionId": actionID, "state": "taken_down"})
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
-		"workId": work.ID, "actionId": actionID, "state": "taken_down",
+		"workId": work.ID, "actionId": actionID, "auditId": takedownAuditID, "state": "taken_down",
 		"takenDownAt": now, "operationId": httpx.OperationID(r.Context()),
 	})
 }
@@ -277,10 +320,15 @@ func (s *Server) handleAdminRestoreWork(w http.ResponseWriter, r *http.Request) 
 	if actionID == "" && work.TakedownActionID != nil {
 		actionID = *work.TakedownActionID
 	}
-	var restoreActionID string
+	var restoreActionID, restoreAuditID string
 	err = s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
 		var err error
 		restoreActionID, err = s.restoreWorkTx(r.Context(), tx, actor.User.ID, work.ID, actionID, req.InternalReason)
+		if err != nil {
+			return err
+		}
+		restoreAuditID, err = s.auditTx(r.Context(), tx, r, "work.restore", "work", work.ID, "success", req.InternalReason,
+			map[string]any{"actionId": restoreActionID, "restoredFrom": actionID})
 		return err
 	})
 	if err != nil {
@@ -297,8 +345,8 @@ func (s *Server) handleAdminRestoreWork(w http.ResponseWriter, r *http.Request) 
 		httpx.WriteError(w, r, err)
 		return
 	}
-	s.audit(r, "work.restore", "work", work.ID, "success", req.InternalReason, map[string]any{"actionId": restoreActionID, "restoredFrom": actionID})
-	setOperationResult(r, map[string]any{"workId": work.ID, "actionId": restoreActionID, "state": workState(updated)})
+	setAuditHeader(w, restoreAuditID)
+	setOperationResult(r, map[string]any{"workId": work.ID, "actionId": restoreActionID, "auditId": restoreAuditID, "state": workState(updated)})
 	s.writeWorkCard(w, r, actor, updated)
 }
 
@@ -384,7 +432,7 @@ func (s *Server) handleAdminTakedownVersion(w http.ResponseWriter, r *http.Reque
 		httpx.WriteError(w, r, s.invalid("内部理由必须为 10–4000 个字符"))
 		return
 	}
-	actionID, defaultID, latestID, err := s.quarantineVersionTx(r.Context(), actor.User.ID, work.ID, version.ID, req.Category, req.InternalReason)
+	actionID, auditID, defaultID, latestID, err := s.quarantineVersionTx(r.Context(), r, actor.User.ID, work.ID, version.ID, req.Category, req.InternalReason)
 	if err != nil {
 		s.logger.Error("隔离版本失败", "error", err)
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "隔离版本失败"))
@@ -392,19 +440,17 @@ func (s *Server) handleAdminTakedownVersion(w http.ResponseWriter, r *http.Reque
 	}
 	updated, _ := s.getVersionInWork(r.Context(), work.ID, version.ID)
 	vv, _ := s.buildVersionView(r.Context(), actor, work, updated, false)
-	s.audit(r, "version.quarantine", "version", version.ID, "success", req.InternalReason, map[string]any{
-		"workId": work.ID, "actionId": actionID, "category": req.Category,
-	})
-	setOperationResult(r, map[string]any{"versionId": version.ID, "actionId": actionID, "status": "quarantined"})
+	setAuditHeader(w, auditID)
+	setOperationResult(r, map[string]any{"versionId": version.ID, "actionId": actionID, "auditId": auditID, "status": "quarantined"})
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
-		"version": vv, "actionId": actionID, "status": "quarantined",
+		"version": vv, "actionId": actionID, "auditId": auditID, "status": "quarantined",
 		"defaultVersionId": defaultID, "latestVersionId": latestID,
 		"operationId": httpx.OperationID(r.Context()),
 	})
 }
 
 // quarantineVersionTx 在事务内隔离版本并重算指针（published/ready → quarantined）。
-func (s *Server) quarantineVersionTx(ctx context.Context, actorID, workID, versionID, category, reason string) (actionID string, defaultID, latestID *string, err error) {
+func (s *Server) quarantineVersionTx(ctx context.Context, r *http.Request, actorID, workID, versionID, category, reason string) (actionID, auditID string, defaultID, latestID *string, err error) {
 	now := time.Now().UTC()
 	actionID = ids.New("wma")
 	err = s.Store.WithTx(ctx, func(tx pgx.Tx) error {
@@ -428,9 +474,14 @@ func (s *Server) quarantineVersionTx(ctx context.Context, actorID, workID, versi
 		}
 		var rerr error
 		defaultID, latestID, rerr = recomputeVersionPointers(ctx, tx, workID)
+		if rerr != nil {
+			return rerr
+		}
+		auditID, rerr = s.auditTx(ctx, tx, r, "version.quarantine", "version", versionID, "success", reason,
+			map[string]any{"workId": workID, "actionId": actionID, "category": category})
 		return rerr
 	})
-	return actionID, defaultID, latestID, err
+	return actionID, auditID, defaultID, latestID, err
 }
 
 // handleAdminRestoreVersion 恢复隔离/撤回版本为 published，并重算指针。
@@ -462,7 +513,7 @@ func (s *Server) handleAdminRestoreVersion(w http.ResponseWriter, r *http.Reques
 		httpx.WriteError(w, r, s.invalid("内部理由必须为 2–400 个字符"))
 		return
 	}
-	actionID, defaultID, latestID, err := s.restoreVersionTx(r.Context(), actor.User.ID, work.ID, version.ID, strings.TrimSpace(req.ActionID), req.InternalReason)
+	actionID, auditID, defaultID, latestID, err := s.restoreVersionTx(r.Context(), r, actor.User.ID, work.ID, version.ID, strings.TrimSpace(req.ActionID), req.InternalReason)
 	if err != nil {
 		if ae, ok := err.(*httpx.APIError); ok {
 			httpx.WriteError(w, r, ae)
@@ -474,17 +525,17 @@ func (s *Server) handleAdminRestoreVersion(w http.ResponseWriter, r *http.Reques
 	}
 	updated, _ := s.getVersionInWork(r.Context(), work.ID, version.ID)
 	vv, _ := s.buildVersionView(r.Context(), actor, work, updated, false)
-	s.audit(r, "version.restore", "version", version.ID, "success", req.InternalReason, map[string]any{"workId": work.ID, "actionId": actionID})
-	setOperationResult(r, map[string]any{"versionId": version.ID, "actionId": actionID, "status": "published"})
+	setAuditHeader(w, auditID)
+	setOperationResult(r, map[string]any{"versionId": version.ID, "actionId": actionID, "auditId": auditID, "status": "published"})
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
-		"version": vv, "actionId": actionID, "status": "published",
+		"version": vv, "actionId": actionID, "auditId": auditID, "status": "published",
 		"defaultVersionId": defaultID, "latestVersionId": latestID,
 		"operationId": httpx.OperationID(r.Context()),
 	})
 }
 
 // restoreVersionTx 恢复 quarantine/withdrawn 版本为 published 并重算指针。
-func (s *Server) restoreVersionTx(ctx context.Context, actorID, workID, versionID, takedownActionID, reason string) (actionID string, defaultID, latestID *string, err error) {
+func (s *Server) restoreVersionTx(ctx context.Context, r *http.Request, actorID, workID, versionID, takedownActionID, reason string) (actionID, auditID string, defaultID, latestID *string, err error) {
 	now := time.Now().UTC()
 	actionID = ids.New("wma")
 	var activeActionID string
@@ -497,10 +548,10 @@ func (s *Server) restoreVersionTx(ctx context.Context, actorID, workID, versionI
 		if err := s.Store.QueryRow(ctx, `select exists(select 1 from work_moderation_actions
 			where id=$1 and work_id=$2 and version_id=$3 and scope='version' and action='quarantine' and revoked_at is null)`,
 			takedownActionID, workID, versionID).Scan(&valid); err != nil {
-			return "", nil, nil, err
+			return "", "", nil, nil, err
 		}
 		if !valid {
-			return "", nil, nil, httpx.Err(http.StatusConflict, "invalid_state", "隔离动作不存在或已恢复")
+			return "", "", nil, nil, httpx.Err(http.StatusConflict, "invalid_state", "隔离动作不存在或已恢复")
 		}
 	} else if qerr == nil {
 		takedownActionID = activeActionID
@@ -529,9 +580,14 @@ func (s *Server) restoreVersionTx(ctx context.Context, actorID, workID, versionI
 		}
 		var rerr error
 		defaultID, latestID, rerr = recomputeVersionPointers(ctx, tx, workID)
+		if rerr != nil {
+			return rerr
+		}
+		auditID, rerr = s.auditTx(ctx, tx, r, "version.restore", "version", versionID, "success", reason,
+			map[string]any{"workId": workID, "actionId": actionID})
 		return rerr
 	})
-	return actionID, defaultID, latestID, err
+	return actionID, auditID, defaultID, latestID, err
 }
 
 // ---------- 申诉 ----------
@@ -597,15 +653,30 @@ func (s *Server) handleCreateAppeal(w http.ResponseWriter, r *http.Request) {
 		ID: ids.New("apl"), WorkID: work.ID, ActionID: action.ID, OwnerID: actor.User.ID,
 		Message: req.Message, Status: "open", CreatedAt: now,
 	}
-	_, err = s.Store.Exec(r.Context(), `insert into work_appeals(id,work_id,action_id,owner_id,message,status,created_at)
-		values($1,$2,$3,$4,$5,$6,$7)`, appeal.ID, appeal.WorkID, appeal.ActionID, appeal.OwnerID, appeal.Message, appeal.Status, appeal.CreatedAt)
+	var appealAuditID string
+	err = s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
+		if _, ierr := tx.Exec(r.Context(), `insert into work_appeals(id,work_id,action_id,owner_id,message,status,created_at)
+			values($1,$2,$3,$4,$5,$6,$7)`, appeal.ID, appeal.WorkID, appeal.ActionID, appeal.OwnerID, appeal.Message, appeal.Status, appeal.CreatedAt); ierr != nil {
+			return ierr
+		}
+		auditID, aerr := s.auditTx(r.Context(), tx, r, "work.appeal", "work", work.ID, "success", req.Message,
+			map[string]any{"appealId": appeal.ID, "actionId": action.ID})
+		if aerr != nil {
+			return aerr
+		}
+		appealAuditID = auditID
+		return nil
+	})
 	if err != nil {
+		s.logger.Error("提交申诉失败", "error", err)
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "提交申诉失败"))
 		return
 	}
-	s.audit(r, "work.appeal", "work", work.ID, "success", req.Message, map[string]any{"appealId": appeal.ID, "actionId": action.ID})
-	setOperationResult(r, map[string]any{"appealId": appeal.ID, "status": "open"})
-	httpx.WriteJSON(w, http.StatusCreated, appealResponse(work, &appeal, ""))
+	setAuditHeader(w, appealAuditID)
+	setOperationResult(r, map[string]any{"appealId": appeal.ID, "auditId": appealAuditID, "status": "open"})
+	resp := appealResponse(work, &appeal, "")
+	resp["auditId"] = appealAuditID
+	httpx.WriteJSON(w, http.StatusCreated, resp)
 }
 
 // handleMyAppeals 所有者查看自己的申诉列表。
@@ -754,6 +825,7 @@ func (s *Server) handleAdminDecideAppeal(w http.ResponseWriter, r *http.Request)
 	}
 	now := time.Now().UTC()
 	restored := false
+	decideAuditID := ""
 	err = s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
 		tag, uerr := tx.Exec(r.Context(), `update work_appeals set status=$2, decision_reason=$3,
 			decided_by=$4, decided_at=$5 where id=$1 and status='open'`,
@@ -777,6 +849,12 @@ func (s *Server) handleAdminDecideAppeal(w http.ResponseWriter, r *http.Request)
 			}
 			restored = true
 		}
+		auditID, aerr := s.auditTx(r.Context(), tx, r, "appeal.decide", "appeal", appeal.ID, "success", req.Reason,
+			map[string]any{"decision": req.Decision, "workId": appeal.WorkID, "restored": restored})
+		if aerr != nil {
+			return aerr
+		}
+		decideAuditID = auditID
 		return nil
 	})
 	if err != nil {
@@ -788,12 +866,10 @@ func (s *Server) handleAdminDecideAppeal(w http.ResponseWriter, r *http.Request)
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "处理申诉失败"))
 		return
 	}
-	s.audit(r, "appeal.decide", "appeal", appeal.ID, "success", req.Reason, map[string]any{
-		"decision": req.Decision, "workId": appeal.WorkID, "restored": restored,
-	})
-	setOperationResult(r, map[string]any{"appealId": appeal.ID, "status": req.Decision, "restored": restored})
+	setAuditHeader(w, decideAuditID)
+	setOperationResult(r, map[string]any{"appealId": appeal.ID, "auditId": decideAuditID, "status": req.Decision, "restored": restored})
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
-		"id": appeal.ID, "status": req.Decision, "decidedAt": now, "restored": restored,
+		"id": appeal.ID, "auditId": decideAuditID, "status": req.Decision, "decidedAt": now, "restored": restored,
 		"operationId": httpx.OperationID(r.Context()),
 	})
 }

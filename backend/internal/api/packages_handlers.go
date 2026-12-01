@@ -17,6 +17,7 @@ import (
 	"yaji/internal/packageid"
 	"yaji/internal/packages"
 	"yaji/internal/storage"
+	"yaji/internal/workstate"
 )
 
 // 本文件实现 P1 包解析只读 API（P1-16/P1-32）。路由注册由 task-14 platform
@@ -56,6 +57,7 @@ func (s *Server) handlePackageAvailability(w http.ResponseWriter, r *http.Reques
 
 // writePackageMetadata 生成 packument。可见性/下架状态由 workstate 守卫决定。
 func (s *Server) writePackageMetadata(w http.ResponseWriter, r *http.Request, svc *packages.Service) {
+	w.Header().Set("Cache-Control", workstate.CacheControlPrivateNoStore)
 	owner, slug, err := normalizePackagePath(r)
 	if err != nil {
 		httpx.WriteError(w, r, s.notFound())
@@ -63,6 +65,11 @@ func (s *Server) writePackageMetadata(w http.ResponseWriter, r *http.Request, sv
 	}
 	pack, err := svc.PackageByName(r.Context(), owner, slug)
 	if err != nil {
+		var redirect *packages.Redirect
+		if errors.As(err, &redirect) {
+			s.redirectAfterReadableCheck(w, r, svc, redirect, "")
+			return
+		}
 		s.writePackageLookupError(w, r, err)
 		return
 	}
@@ -70,12 +77,14 @@ func (s *Server) writePackageMetadata(w http.ResponseWriter, r *http.Request, sv
 	if !s.requireReadableWork(w, r, actor, pack.Work) {
 		return
 	}
+	w.Header().Set("Cache-Control", workstate.CacheControlForMetadata(workProjection(pack.Work), workstateViewer(actor)))
 	httpx.WriteJSON(w, http.StatusOK, s.packageMetadataResponse(pack))
 }
 
 // writePackageResolve 解析 latest/next/精确版本。固定版本链接不回退，已撤回/隔离
 // 版本不在已发布列表中，因此返回 404 version_not_found。
 func (s *Server) writePackageResolve(w http.ResponseWriter, r *http.Request, svc *packages.Service) {
+	w.Header().Set("Cache-Control", workstate.CacheControlPrivateNoStore)
 	owner, slug, err := normalizePackagePath(r)
 	if err != nil {
 		httpx.WriteError(w, r, s.notFound())
@@ -87,25 +96,60 @@ func (s *Server) writePackageResolve(w http.ResponseWriter, r *http.Request, svc
 		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, packages.CodeVersionNotFound, "指定版本不存在"))
 		return
 	}
-	resolution, err := svc.Resolve(r.Context(), owner, slug, selector)
+	// P1-13：先解析 owner/作品（别名只返回 Redirect），做读权限守卫后才解析版本，
+	// 避免“先解析版本/别名再鉴权”的私有作品/撤回版本侧通道。
+	pres, err := svc.ResolvePackage(r.Context(), owner, slug)
 	if err != nil {
+		var redirect *packages.Redirect
+		if errors.As(err, &redirect) {
+			redirect.Selector = selector
+			s.redirectAfterReadableCheck(w, r, svc, redirect, "")
+			return
+		}
 		s.writePackageLookupError(w, r, err)
 		return
 	}
 	actor := s.actor(r)
-	if !s.requireReadableWork(w, r, actor, resolution.Work) {
+	if !s.requireReadableWork(w, r, actor, pres.Work) {
 		return
 	}
-	if !s.requireReadableVersion(w, r, actor, resolution.Work, resolution.Version) {
+	version, err := svc.ResolveVersion(r.Context(), pres.Work, selector)
+	if err != nil {
+		s.writePackageLookupError(w, r, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, s.packageResolutionResponse(resolution))
+	if !s.requireReadableVersion(w, r, actor, pres.Work, version) {
+		return
+	}
+	w.Header().Set("Cache-Control", workstate.CacheControlForMetadata(workProjection(pres.Work), workstateViewer(actor)))
+	httpx.WriteJSON(w, http.StatusOK, s.packageResolutionResponse(&packages.Resolution{
+		Owner: pres.Owner, Work: pres.Work, CanonicalSlug: pres.CanonicalSlug, Version: version, Selector: selector,
+	}))
+}
+
+// redirectAfterReadableCheck 在写旧 slug 308 前先解析目标作品并做读权限守卫（P1-13）：
+// 目标私有/下架对匿名仍按 404/410 处理，不因别名先泄露目标存在性。
+func (s *Server) redirectAfterReadableCheck(w http.ResponseWriter, r *http.Request, svc *packages.Service, redirect *packages.Redirect, suffix string) {
+	if redirect == nil {
+		httpx.WriteError(w, r, s.notFound())
+		return
+	}
+	target, err := svc.ResolvePackage(r.Context(), redirect.Owner, redirect.Slug)
+	if err != nil {
+		s.writePackageLookupError(w, r, err)
+		return
+	}
+	if !s.requireReadableWork(w, r, s.actor(r), target.Work) {
+		return
+	}
+	writePackageRedirect(w, redirect, suffix)
 }
 
 // writePackageDist 返回固定版本的确定性 tarball：Content-Type application/gzip，
 // 文件名 `<owner>-<slug>-<semver>.tgz`，ETag/摘要来自 dist_sha256；读取后再次校验
 // 字节 SHA-256 与大小，避免内容寻址对象损坏时静默返回错误内容。
 func (s *Server) writePackageDist(w http.ResponseWriter, r *http.Request, svc *packages.Service) {
+	w.Header().Set("Cache-Control", workstate.CacheControlPrivateNoStore)
 	owner, slug, err := normalizePackagePath(r)
 	if err != nil {
 		httpx.WriteError(w, r, s.notFound())
@@ -116,24 +160,40 @@ func (s *Server) writePackageDist(w http.ResponseWriter, r *http.Request, svc *p
 		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, packages.CodeVersionNotFound, "该版本没有可用分发包"))
 		return
 	}
-	resolution, err := svc.Resolve(r.Context(), owner, slug, selector)
+	pres, err := svc.ResolvePackage(r.Context(), owner, slug)
 	if err != nil {
 		var redirect *packages.Redirect
 		if errors.As(err, &redirect) {
-			writePackageRedirect(w, redirect, "/dist")
+			redirect.Selector = selector
+			s.redirectAfterReadableCheck(w, r, svc, redirect, "/dist")
 			return
 		}
 		s.writePackageLookupError(w, r, err)
 		return
 	}
 	actor := s.actor(r)
-	if !s.requireReadableWork(w, r, actor, resolution.Work) {
+	// P1-13：先作品读权限，再解析版本；版本可见（法务/状态）再由 CanDistribute 做分发门禁。
+	if !s.requireReadableWork(w, r, actor, pres.Work) {
 		return
 	}
-	if !s.requireReadableVersion(w, r, actor, resolution.Work, resolution.Version) {
+	version, err := svc.ResolveVersion(r.Context(), pres.Work, selector)
+	if err != nil {
+		s.writePackageLookupError(w, r, err)
 		return
 	}
-	version := resolution.Version
+	if !s.requireReadableVersion(w, r, actor, pres.Work, version) {
+		return
+	}
+	// P0-02：包 dist 与票据/Registry 共用分发策略——仅公开未下架 + allowDownload +
+	// published 可出字节；owner/admin 治理读也只能读元数据。私有/下架/关闭下载
+	// 分别映射 404/410(或配置 404)/403 download_disabled，并禁止共享缓存。
+	distErr := workstate.CanDistribute(workProjection(pres.Work), versionProjection(version),
+		workstateViewer(actor), pres.Work.AllowDownload)
+	if distErr != nil {
+		w.Header().Set("Cache-Control", workstate.CacheControlForDistribution(false))
+		s.writeWorkstateError(w, r, distErr)
+		return
+	}
 	if version.DistSHA256 == nil || version.DistSize == nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, packages.CodeVersionNotFound, "该版本没有可用分发包"))
 		return
@@ -156,16 +216,22 @@ func (s *Server) writePackageDist(w http.ResponseWriter, r *http.Request, svc *p
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "分发包校验失败"))
 		return
 	}
-	pkg := "@" + resolution.Owner.Username + "/" + resolution.CanonicalSlug
+	pkg := "@" + pres.Owner.Username + "/" + pres.CanonicalSlug
 	filename := tarballFileName(pkg, version.Semver)
+	w.Header().Set("Cache-Control", workstate.CacheControlForDistribution(true))
 	w.Header().Set("Content-Type", "application/gzip")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("ETag", `"`+withSHA256Prefix(*version.DistSHA256)+`"`)
-	w.Header().Set("Cache-Control", "public, max-age=300, must-revalidate")
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data)
+	if _, err := w.Write(data); err != nil {
+		return
+	}
+	// P1-12：完整 200 成功分发才计安装事件（HEAD/206/304/失败不计）；失败不阻断。
+	if r.Method == http.MethodGet {
+		s.recordDownloadInstallEvent(r, pres.Work, version, actor)
+	}
 }
 
 // tarballFileName 生成下载文件名：owner-slug-semver.tgz，去掉 @/斜杠并限制长度。

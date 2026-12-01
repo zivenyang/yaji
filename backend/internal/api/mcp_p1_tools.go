@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"yaji/internal/auth"
+	"yaji/internal/httpx"
 	"yaji/internal/mcp"
 )
 
@@ -50,6 +51,9 @@ func (s *Server) P1Tools() []mcp.Tool {
 			"workId": strSchema("作品 ID"),
 		}, "workId")),
 		t("yaji_list_my_appeals", "列出我作为所有者提交的下架申诉及处理状态。", auth.ScopeRead, objSchema(map[string]any{})),
+		t("yaji_get_work_moderation", "读取单作治理摘要与申诉入口（owner/admin）：state/takenDownAt/action/appeal/canAppeal；不返回举报人身份或私有来源。", auth.ScopeRead, objSchema(map[string]any{
+			"workId": strSchema("作品 ID"),
+		}, "workId")),
 
 		// ---- yaji:social ----
 		t("yaji_bookmark_work", "收藏/关注作品（作品级关系，无 versionId；旧 yaji_bookmark_version 已删除）。", auth.ScopeSocial, objSchema(map[string]any{
@@ -102,6 +106,11 @@ func (s *Server) P1Tools() []mcp.Tool {
 			"prerelease":      boolProp("true=预发布，false=正式版"),
 			"idempotency_key": idemProp(),
 		}, "workId", "versionId", "prerelease")),
+		t("yaji_submit_appeal", "作者对被下架作品提交申诉（10–4000 字；下架 30 天内且无待处理申诉）；不自动恢复，处理期间下架持续。", auth.ScopePublish, objSchema(map[string]any{
+			"workId":          strSchema("作品 ID"),
+			"message":         map[string]any{"type": "string", "minLength": 10, "maxLength": 4000, "description": "申诉说明 10–4000 字"},
+			"idempotency_key": idemProp(),
+		}, "workId", "message")),
 
 		// ---- yaji:admin ----
 		t("yaji_admin_takedown_work", "管理员：下架作品（立即生效、撤销票据、直接恢复）。必须提供 category 与 reason；结果返回 actionId/auditId。", auth.ScopeAdmin, objSchema(map[string]any{
@@ -140,6 +149,27 @@ func (s *Server) P1Tools() []mcp.Tool {
 			"reason":          map[string]any{"type": "string", "minLength": 2, "maxLength": 400, "description": "理由 2–400 字"},
 			"idempotency_key": idemProp(),
 		}, "appealId", "decision", "reason")),
+		t("yaji_list_admin_works", "管理员：后台作品列表（公开 + 已下架，不含从未公开的私有作品）。", auth.ScopeAdmin, objSchema(map[string]any{
+			"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 100, "description": "默认 100"},
+		})),
+		t("yaji_get_registry_health", "管理员：只读 Registry/分发对象健康度聚合（available/distCount/missingDist/pendingPurges/checkedAt）；不返回对象 key 或私有内容。", auth.ScopeAdmin, objSchema(map[string]any{})),
+		t("yaji_feature_work", "管理员：设置/取消作品精选（仅公开且有默认正式版）；必须给出理由，结果返回真实 auditId。", auth.ScopeAdmin, objSchema(map[string]any{
+			"workId":          strSchema("作品 ID"),
+			"featured":        boolProp("true=设为精选，false=取消精选"),
+			"reason":          map[string]any{"type": "string", "minLength": 1, "maxLength": 400, "description": "审计理由 1–400 字"},
+			"idempotency_key": idemProp(),
+		}, "workId", "featured", "reason")),
+		t("yaji_list_members", "管理员：成员列表（id/username/displayName/role/status/sessions 摘要）。", auth.ScopeAdmin, objSchema(map[string]any{})),
+		t("yaji_disable_member", "管理员：停用成员并撤销其会话/令牌（不能停用最后一名应急管理员）；返回真实 auditId。", auth.ScopeAdmin, objSchema(map[string]any{
+			"userId":          strSchema("成员用户 ID"),
+			"reason":          map[string]any{"type": "string", "minLength": 1, "maxLength": 400, "description": "审计理由 1–400 字"},
+			"idempotency_key": idemProp(),
+		}, "userId", "reason")),
+		t("yaji_enable_member", "管理员：启用成员；返回真实 auditId。", auth.ScopeAdmin, objSchema(map[string]any{
+			"userId":          strSchema("成员用户 ID"),
+			"reason":          map[string]any{"type": "string", "minLength": 1, "maxLength": 400, "description": "审计理由 1–400 字"},
+			"idempotency_key": idemProp(),
+		}, "userId", "reason")),
 		t("yaji_get_admin_moderation", "管理员：治理总览（待处理申诉、隔离版本、下架作品与动作摘要；actionId 用于恢复）。", auth.ScopeAdmin, objSchema(map[string]any{})),
 		t("yaji_get_admin_overview", "管理员：后台总览计数（reports/quality/appeals/quarantined/failedJobs/activeMembers；manual 模式含 pendingApprovals）。", auth.ScopeAdmin, objSchema(map[string]any{})),
 	}
@@ -204,6 +234,12 @@ func (s *Server) DispatchP1Tool(r *http.Request, actor *auth.Actor, name string,
 		}
 		return s.internalCall(r, method, path, raw, "")
 	}
+	// doAudited 在内部调用成功后附加真实 aud_ auditId（P1-11）；require=true 时审计缺失即失败。
+	doAudited := func(requireAudit bool, method, path string, body any) (int, map[string]any, *mcp.ToolError, bool) {
+		status, resp, te := do(method, path, body)
+		status, resp, te = s.attachRealAuditID(r, requireAudit, status, resp, te)
+		return status, resp, te, true
+	}
 	esc := url.PathEscape
 
 	switch name {
@@ -243,14 +279,14 @@ func (s *Server) DispatchP1Tool(r *http.Request, actor *auth.Actor, name string,
 		if err := required("workId"); err != nil {
 			return 0, nil, err, true
 		}
-		return finishP1(do("POST", "/api/works/"+esc(get("workId"))+"/archive", map[string]any{}))
+		return doAudited(false, "POST", "/api/works/"+esc(get("workId"))+"/archive", map[string]any{})
 	case "yaji_unarchive_work":
 		if err := required("workId"); err != nil {
 			return 0, nil, err, true
 		}
-		return finishP1(do("POST", "/api/works/"+esc(get("workId"))+"/unarchive", map[string]any{}))
+		return doAudited(false, "POST", "/api/works/"+esc(get("workId"))+"/unarchive", map[string]any{})
 	case "yaji_set_work_settings":
-		return s.dispatchSetWorkSettings(a, get, getBool, has, required, do)
+		return s.dispatchSetWorkSettings(r, a, get, getBool, has, required, do, doAudited)
 	case "yaji_set_work_kind":
 		if err := required("workId"); err != nil {
 			return 0, nil, err, true
@@ -267,7 +303,7 @@ func (s *Server) DispatchP1Tool(r *http.Request, actor *auth.Actor, name string,
 		if len(body) == 0 {
 			return 0, nil, badToolArgs("至少提供 kind、docSubtype 或 confirm 之一"), true
 		}
-		return finishP1(do("PATCH", "/api/works/"+esc(get("workId")), body))
+		return doAudited(false, "PATCH", "/api/works/"+esc(get("workId")), body)
 	case "yaji_set_work_legal_defaults":
 		if err := required("workId"); err != nil {
 			return 0, nil, err, true
@@ -281,7 +317,7 @@ func (s *Server) DispatchP1Tool(r *http.Request, actor *auth.Actor, name string,
 		if len(legal) == 0 {
 			return 0, nil, badToolArgs("license 或 copyright 至少提供一个"), true
 		}
-		return finishP1(do("PATCH", "/api/works/"+esc(get("workId")), map[string]any{"legalDefaults": legal}))
+		return doAudited(false, "PATCH", "/api/works/"+esc(get("workId")), map[string]any{"legalDefaults": legal})
 	case "yaji_set_version_legal":
 		if err := required("workId", "versionId"); err != nil {
 			return 0, nil, err, true
@@ -295,7 +331,7 @@ func (s *Server) DispatchP1Tool(r *http.Request, actor *auth.Actor, name string,
 		if len(body) == 0 {
 			return 0, nil, badToolArgs("license 或 copyright 至少提供一个"), true
 		}
-		return finishP1(do("PATCH", "/api/works/"+esc(get("workId"))+"/versions/"+esc(get("versionId")), body))
+		return doAudited(false, "PATCH", "/api/works/"+esc(get("workId"))+"/versions/"+esc(get("versionId")), body)
 	case "yaji_set_version_prerelease":
 		if err := required("workId", "versionId"); err != nil {
 			return 0, nil, err, true
@@ -304,8 +340,8 @@ func (s *Server) DispatchP1Tool(r *http.Request, actor *auth.Actor, name string,
 		if !ok {
 			return 0, nil, badToolArgs("缺少必填参数 prerelease"), true
 		}
-		return finishP1(do("PATCH", "/api/works/"+esc(get("workId"))+"/versions/"+esc(get("versionId")),
-			map[string]any{"prerelease": prerelease}))
+		return doAudited(false, "PATCH", "/api/works/"+esc(get("workId"))+"/versions/"+esc(get("versionId")),
+			map[string]any{"prerelease": prerelease})
 
 	// ---- admin ----
 	case "yaji_admin_takedown_work":
@@ -316,7 +352,7 @@ func (s *Server) DispatchP1Tool(r *http.Request, actor *auth.Actor, name string,
 		if v := get("publicNotice"); v != "" {
 			body["publicNotice"] = v
 		}
-		return finishP1(withAuditID(do("POST", "/api/admin/works/"+esc(get("workId"))+"/takedown", body)))
+		return doAudited(true, "POST", "/api/admin/works/"+esc(get("workId"))+"/takedown", body)
 	case "yaji_admin_restore_work":
 		if err := required("workId", "reason"); err != nil {
 			return 0, nil, err, true
@@ -325,14 +361,14 @@ func (s *Server) DispatchP1Tool(r *http.Request, actor *auth.Actor, name string,
 		if v := get("actionId"); v != "" {
 			body["actionId"] = v
 		}
-		return finishP1(withAuditID(do("POST", "/api/admin/works/"+esc(get("workId"))+"/restore", body)))
+		return doAudited(true, "POST", "/api/admin/works/"+esc(get("workId"))+"/restore", body)
 	case "yaji_admin_takedown_version":
 		if err := required("workId", "versionId", "category", "reason"); err != nil {
 			return 0, nil, err, true
 		}
 		body := map[string]any{"category": get("category"), "internalReason": get("reason")}
-		return finishP1(withAuditID(do("POST",
-			"/api/admin/works/"+esc(get("workId"))+"/versions/"+esc(get("versionId"))+"/takedown", body)))
+		return doAudited(true, "POST",
+			"/api/admin/works/"+esc(get("workId"))+"/versions/"+esc(get("versionId"))+"/takedown", body)
 	case "yaji_admin_restore_version":
 		if err := required("workId", "versionId", "reason"); err != nil {
 			return 0, nil, err, true
@@ -341,8 +377,8 @@ func (s *Server) DispatchP1Tool(r *http.Request, actor *auth.Actor, name string,
 		if v := get("actionId"); v != "" {
 			body["actionId"] = v
 		}
-		return finishP1(withAuditID(do("POST",
-			"/api/admin/works/"+esc(get("workId"))+"/versions/"+esc(get("versionId"))+"/restore", body)))
+		return doAudited(true, "POST",
+			"/api/admin/works/"+esc(get("workId"))+"/versions/"+esc(get("versionId"))+"/restore", body)
 	case "yaji_list_appeals":
 		q := url.Values{}
 		if v := get("status"); v != "" {
@@ -357,8 +393,51 @@ func (s *Server) DispatchP1Tool(r *http.Request, actor *auth.Actor, name string,
 		if err := required("appealId", "decision", "reason"); err != nil {
 			return 0, nil, err, true
 		}
-		return finishP1(withAuditID(do("POST", "/api/admin/appeals/"+esc(get("appealId"))+"/decide",
-			map[string]any{"decision": get("decision"), "reason": get("reason")})))
+		return doAudited(true, "POST", "/api/admin/appeals/"+esc(get("appealId"))+"/decide",
+			map[string]any{"decision": get("decision"), "reason": get("reason")})
+	case "yaji_get_work_moderation":
+		if err := required("workId"); err != nil {
+			return 0, nil, err, true
+		}
+		return finishP1(do("GET", "/api/works/"+esc(get("workId"))+"/moderation", nil))
+	case "yaji_submit_appeal":
+		if err := required("workId", "message"); err != nil {
+			return 0, nil, err, true
+		}
+		return doAudited(true, "POST", "/api/works/"+esc(get("workId"))+"/appeals",
+			map[string]any{"message": get("message")})
+	case "yaji_list_admin_works":
+		path := "/api/admin/works"
+		if v := get("limit"); v != "" {
+			path += "?limit=" + url.QueryEscape(v)
+		}
+		return finishP1(do("GET", path, nil))
+	case "yaji_get_registry_health":
+		return finishP1(do("GET", "/api/admin/registry", nil))
+	case "yaji_feature_work":
+		if err := required("workId", "reason"); err != nil {
+			return 0, nil, err, true
+		}
+		featured, ok := getBool("featured")
+		if !ok {
+			return 0, nil, badToolArgs("缺少必填参数 featured（布尔值）"), true
+		}
+		return doAudited(true, "POST", "/api/admin/works/"+esc(get("workId"))+"/feature",
+			map[string]any{"featured": featured, "reason": get("reason")})
+	case "yaji_list_members":
+		return finishP1(do("GET", "/api/admin/members", nil))
+	case "yaji_disable_member":
+		if err := required("userId", "reason"); err != nil {
+			return 0, nil, err, true
+		}
+		return doAudited(true, "POST", "/api/admin/members/"+esc(get("userId"))+"/disable",
+			map[string]any{"reason": get("reason")})
+	case "yaji_enable_member":
+		if err := required("userId", "reason"); err != nil {
+			return 0, nil, err, true
+		}
+		return doAudited(true, "POST", "/api/admin/members/"+esc(get("userId"))+"/enable",
+			map[string]any{"reason": get("reason")})
 	case "yaji_get_admin_moderation":
 		return finishP1(do("GET", "/api/admin/moderation", nil))
 	case "yaji_get_admin_overview":
@@ -372,12 +451,14 @@ func (s *Server) DispatchP1Tool(r *http.Request, actor *auth.Actor, name string,
 // dispatchSetWorkSettings 处理设置类字段（PATCH 一次提交），visibility 必须单独提交，
 // 与其它字段同时给出时先改设置、再切可见性；两步都有真实 HTTP 校验与审计。
 func (s *Server) dispatchSetWorkSettings(
+	r *http.Request,
 	a map[string]json.RawMessage,
 	get func(string) string,
 	getBool func(string) (bool, bool),
 	has func(string) bool,
 	required func(...string) *mcp.ToolError,
 	do func(string, string, any) (int, map[string]any, *mcp.ToolError),
+	doAudited func(bool, string, string, any) (int, map[string]any, *mcp.ToolError, bool),
 ) (int, map[string]any, *mcp.ToolError, bool) {
 	if err := required("workId"); err != nil {
 		return 0, nil, err, true
@@ -400,20 +481,15 @@ func (s *Server) dispatchSetWorkSettings(
 	if len(body) == 0 && !visibilitySet {
 		return 0, nil, badToolArgs("至少提供一个设置字段"), true
 	}
+	// P1-11 原子性：HTTP PATCH 禁止 visibility 与其他设置同批提交；MCP 若混合则直接拒绝，
+	// 避免“先写设置、再切可见性”两步造成部分成功。visibility 必须单独调用 yaji_set_work_visibility。
+	if visibilitySet && len(body) > 0 {
+		return 0, nil, badToolArgs("visibility 必须单独提交（yaji_set_work_visibility），不能与其他设置混合；本次未做任何修改"), true
+	}
 	if len(body) > 0 {
-		status, resp, te := do("PATCH", workPath, body)
-		if te != nil || status >= 400 {
-			return status, resp, te, true
-		}
-		if !visibilitySet {
-			return status, resp, te, true
-		}
+		return doAudited(false, "PATCH", workPath, body)
 	}
-	status, resp, te := do("PATCH", workPath, map[string]any{"visibility": get("visibility")})
-	if te != nil && len(resp) == 0 {
-		return status, resp, te, true
-	}
-	return status, resp, te, true
+	return doAudited(false, "PATCH", workPath, map[string]any{"visibility": get("visibility")})
 }
 
 // finishP1 把 do 的三返回值转成 DispatchP1Tool 的四返回值（known tool）。
@@ -421,16 +497,33 @@ func finishP1(status int, body map[string]any, terr *mcp.ToolError) (int, map[st
 	return status, body, terr, true
 }
 
-// withAuditID 把下架/恢复接口返回的 actionId 同时暴露为 auditId（§5.2 工具语义）。
-func withAuditID(status int, body map[string]any, terr *mcp.ToolError) (int, map[string]any, *mcp.ToolError) {
-	if terr != nil || body == nil {
+// attachRealAuditID 按本次 operationId 查询 audit 表的真实 `aud_` 行并写入结果（P1-11）。
+//
+// 审计与治理动作必须同事务（HTTP handler 负责）；这里即使 HTTP 已成功，只要查不到审计行
+// 也不得把工具结果伪装成成功：require=true 时返回 audit_missing 错误，调用方可查
+// yaji_search_audit/operationId 核对。require=false 用于普通写工具，查不到时保持原响应。
+func (s *Server) attachRealAuditID(r *http.Request, require bool, status int, body map[string]any, terr *mcp.ToolError) (int, map[string]any, *mcp.ToolError) {
+	if terr != nil || body == nil || status < 200 || status >= 300 {
 		return status, body, terr
 	}
-	if _, ok := body["auditId"]; !ok {
-		if actionID, ok := body["actionId"].(string); ok && actionID != "" {
-			body["auditId"] = actionID
-		}
+	if existing, ok := body["auditId"].(string); ok && existing != "" {
+		return status, body, terr
 	}
+	opID := httpx.OperationID(r.Context())
+	if opID == "" {
+		if require {
+			return status, nil, toolErr("audit_missing", "操作已执行但缺少 operationId，无法确认审计，不能视为完成", []string{"用 yaji_search_audit 按对象 ID 核对，必要时联系管理员"})
+		}
+		return status, body, terr
+	}
+	var auditID string
+	if err := s.Store.QueryRow(r.Context(), `select id from audit where operation_id=$1 order by created_at asc limit 1`, opID).Scan(&auditID); err != nil || auditID == "" {
+		if require {
+			return status, nil, toolErr("audit_missing", "操作已执行但未找到对应审计记录，不能视为完成", []string{"用 yaji_search_audit 按 operationId 核对；审计失败需人工复核对象状态"})
+		}
+		return status, body, terr
+	}
+	body["auditId"] = auditID
 	return status, body, terr
 }
 
@@ -460,6 +553,10 @@ func P1ToolNextSteps(name, status string) []string {
 		return []string{"统计只返回聚合值，不含访客标识", "安装量口径为「成功取走固定版本包」，不等于已安装启用"}
 	case "yaji_list_my_appeals":
 		return []string{"申诉处理期间下架持续；用 yaji_get_work 查看当前状态"}
+	case "yaji_get_work_moderation":
+		return []string{"canAppeal=true 时可用 yaji_submit_appeal 提交申诉；恢复由管理员处理", "治理动作含 actionId/理由摘要与 auditId；不要假设申诉会自动恢复"}
+	case "yaji_submit_appeal":
+		return []string{"用 yaji_get_work_moderation 查询申诉状态与 canAppeal", "申诉处理期间下架持续；决定后向管理员/作者回报理由（owner 可用 yaji_list_my_appeals 复核）"}
 	case "yaji_bookmark_work":
 		return []string{"作品级收藏；发版/撤回/默认版本切换不影响收藏关系"}
 	case "yaji_archive_work":
@@ -488,6 +585,18 @@ func P1ToolNextSteps(name, status string) []string {
 		return []string{"用 yaji_decide_appeal 处理；accepted 会恢复作品，rejected 维持下架"}
 	case "yaji_decide_appeal":
 		return []string{"accepted 已恢复作品；用 yaji_get_work 复核状态并向申诉人回报理由"}
+	case "yaji_list_admin_works":
+		return []string{"用 yaji_admin_takedown_work / restore 处置下架作品；用 yaji_get_admin_moderation 查申诉与隔离", "后台列表只含公开+已下架作品，不含从未公开的私有作品"}
+	case "yaji_get_registry_health":
+		return []string{"available=false 时检查 missingDist/pendingPurges 并交运维处理；健康视图只读、无副作用", "不返回对象 key 或私有内容；发布/回填后重新查询"}
+	case "yaji_feature_work":
+		return []string{"精选只影响发现流展示，不改变可见性/版本；操作已写审计（auditId）", "取消精选用 featured=false；非公开或无正式版作品会被拒绝"}
+	case "yaji_list_members":
+		return []string{"处置成员前核对 role/status；不能停用最后一名应急管理员", "停用/启用成员需要理由并返回真实 auditId"}
+	case "yaji_disable_member":
+		return []string{"停用会立即撤销目标成员的会话与 OAuth 令牌；用 yaji_list_members 复核 status", "不能停用最后一名应急管理员；操作写审计并返回真实 auditId"}
+	case "yaji_enable_member":
+		return []string{"启用后成员需重新登录/授权；用 yaji_list_members 复核 status", "操作写审计并返回真实 auditId"}
 	case "yaji_get_admin_moderation":
 		return []string{"恢复单版必须使用返回的 actionId，不得为空占位", "治理动作必须带理由、操作者、operationId 与 auditId"}
 	case "yaji_get_admin_overview":
@@ -524,8 +633,21 @@ func P1ToolStatus(name string, body map[string]any) string {
 		"yaji_list_my_appeals", "yaji_list_appeals", "yaji_get_admin_moderation", "yaji_get_admin_overview":
 		return "ok"
 	case "yaji_set_work_settings", "yaji_set_work_kind", "yaji_set_work_legal_defaults",
-		"yaji_set_version_legal", "yaji_set_version_prerelease":
+		"yaji_set_version_legal", "yaji_set_version_prerelease",
+		"yaji_list_admin_works", "yaji_get_registry_health", "yaji_list_members",
+		"yaji_get_work_moderation":
 		return "ok"
+	case "yaji_submit_appeal":
+		return "open"
+	case "yaji_feature_work":
+		if featured, ok := body["featured"].(bool); ok && featured {
+			return "featured"
+		}
+		return "unfeatured"
+	case "yaji_disable_member":
+		return "disabled"
+	case "yaji_enable_member":
+		return "active"
 	default:
 		return ""
 	}
@@ -563,6 +685,10 @@ func P1ErrorNextSteps(code string) []string {
 		return []string{"旧字段已删除：改用 defaultVersionId/latestVersion 与新设置字段"}
 	case "invalid_state":
 		return []string{"当前状态不允许该操作：刷新对象状态后按允许的动作重试"}
+	case "audit_missing":
+		return []string{"操作可能已执行但未找到审计记录：用 yaji_search_audit 按 operationId/对象 ID 核对后再决定是否重试", "审计失败需人工复核对象状态，不能把工具错误当作未执行"}
+	case "download_disabled":
+		return []string{"作品已关闭下载（allowDownload=false）：owner 可在 Studio 打开后再下载；治理读不能绕过分发策略"}
 	default:
 		return nil
 	}

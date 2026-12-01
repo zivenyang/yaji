@@ -206,7 +206,41 @@ func (s *Service) PackageByName(ctx context.Context, owner, slug string) (*Packu
 
 // Resolve 解析 `latest` / `next` / 精确 SemVer 到已发布版本。
 // 找不到包时若命中未过期别名返回 *Redirect（Selector 保留原选择器）。
+// Resolve 是 ResolvePackage + ResolveVersion 的便捷组合（既有调用方兼容）。
 func (s *Service) Resolve(ctx context.Context, owner, slug, selector string) (*Resolution, error) {
+	pres, err := s.ResolvePackage(ctx, owner, slug)
+	if err != nil {
+		var redirect *Redirect
+		if errors.As(err, &redirect) {
+			redirect.Selector = selector
+		}
+		return nil, err
+	}
+	version, err := s.ResolveVersion(ctx, pres.Work, selector)
+	if err != nil {
+		return nil, err
+	}
+	return &Resolution{
+		Owner:         pres.Owner,
+		Work:          pres.Work,
+		CanonicalSlug: pres.CanonicalSlug,
+		Version:       version,
+		Selector:      selector,
+	}, nil
+}
+
+// PackageResolution 只解析 owner + 作品（含未过期别名重定向），不解析版本。
+// P1-13：HTTP handler 必须先用它做读权限/可见性守卫，再调用 ResolveVersion；
+// 避免“先解析版本/别名再鉴权”造成私有作品或撤回版本存在性侧通道。
+type PackageResolution struct {
+	Owner         Owner
+	Work          *model.Work
+	CanonicalSlug string
+}
+
+// ResolvePackage 解析 owner 与作品；works 中找不到 slug 时尝试未过期别名并返回
+// *Redirect（由 handler 在确认目标作品可读后写 308）。
+func (s *Service) ResolvePackage(ctx context.Context, owner, slug string) (*PackageResolution, error) {
 	ownerUser, err := s.owner(ctx, owner)
 	if err != nil {
 		return nil, err
@@ -214,7 +248,7 @@ func (s *Service) Resolve(ctx context.Context, owner, slug, selector string) (*R
 	work, err := s.repo.WorkByOwnerSlug(ctx, ownerUser.ID, slug)
 	if err != nil {
 		if errors.Is(err, db.ErrNotFound) {
-			return nil, s.aliasRedirect(ctx, ownerUser, slug, selector)
+			return nil, s.aliasRedirect(ctx, ownerUser, slug, "")
 		}
 		return nil, err
 	}
@@ -222,21 +256,17 @@ func (s *Service) Resolve(ctx context.Context, owner, slug, selector string) (*R
 	if err != nil {
 		return nil, err
 	}
+	return &PackageResolution{Owner: ownerFromUser(ownerUser), Work: work, CanonicalSlug: canonicalSlug}, nil
+}
+
+// ResolveVersion 在作品的可发布版本中解析 latest/next/精确 SemVer（P0-04 严格匹配）。
+// 调用方必须已完成作品读权限守卫（P1-13）。
+func (s *Service) ResolveVersion(ctx context.Context, work *model.Work, selector string) (*model.WorkVersion, error) {
 	versions, err := s.repo.PublishedVersions(ctx, work.ID)
 	if err != nil {
 		return nil, err
 	}
-	version, err := SelectVersionForRef(versions, work.DefaultVersionID, selector)
-	if err != nil {
-		return nil, err
-	}
-	return &Resolution{
-		Owner:         ownerFromUser(ownerUser),
-		Work:          work,
-		CanonicalSlug: canonicalSlug,
-		Version:       version,
-		Selector:      selector,
-	}, nil
+	return SelectVersionForRef(versions, work.DefaultVersionID, selector)
 }
 
 // Availability 检查当前 owner 下 slug 是否可用并给出候选。

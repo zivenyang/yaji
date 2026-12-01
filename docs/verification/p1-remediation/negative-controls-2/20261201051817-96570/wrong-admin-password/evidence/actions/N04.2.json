@@ -1,0 +1,10 @@
+{
+  "id": "N04.2",
+  "label": "后台作品列表",
+  "result": "SKIP",
+  "reason": "前置未就绪：管理员不可用",
+  "note": "",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/works/wk_ls3r1mdnt65g4mgik24g"
+}

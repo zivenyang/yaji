@@ -1,0 +1,28 @@
+{
+  "schema": "yaji/package-manifest/v1",
+  "package": "@linjian/p1-e2e-fa-bu-20261201050752-58954",
+  "version": "1.0.0",
+  "kind": "doc",
+  "dist": {
+    "sha256": "sha256:eb49f040ab3c930536c1d00035e42502321396a9b7b752977d60b4eb00a6533e",
+    "size": 686,
+    "contentType": "application/gzip",
+    "format": "tgz-v1"
+  },
+  "files": [
+    {
+      "path": "hello.html",
+      "size": 898,
+      "sha256": "sha256:d85742d6c1736ab35e07d4df2b42cc6ea932719b10ad9dd2f3c676b2db327d8c"
+    }
+  ],
+  "license": {
+    "kind": "unspecified"
+  },
+  "copyright": {
+    "holder": "",
+    "years": "",
+    "notice": ""
+  },
+  "tool": "yaji-dist/1"
+}

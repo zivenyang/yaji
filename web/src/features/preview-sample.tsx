@@ -14,7 +14,7 @@ import type { Language, Translate } from '@/lib/i18n'
 import { useI18n } from '@/lib/i18n-context'
 import { versionStatusText, workTypeLabel } from '@/lib/labels'
 import { useApiQuery } from '@/lib/use-api'
-import { pickDocumentEntry, pickFileEntry, readVersionFileText } from '@/lib/version-file'
+import { canOpenImmersivePreview, pickDocumentEntry, pickFileEntry, readVersionFileText } from '@/lib/version-file'
 import { cn } from '@/lib/utils'
 
 const previewRoute = getRouteApi('/preview/$workId')
@@ -24,6 +24,7 @@ type PreviewActionProps = { work: WorkCard; version: VersionView; className?: st
 /** Detail-page entry to the dedicated ticket page; the version id stays fixed. */
 export function ImmersivePreviewAction({ work, version, className }: PreviewActionProps) {
   const { t } = useI18n()
+  if (!canOpenImmersivePreview(version)) return null
   return <Button asChild className={className}>
     <Link to="/preview/$workId" params={{ workId: work.id }} search={{ version: version.id }} target="_blank" rel="noopener noreferrer">
       <ExternalLink data-icon="inline-start" aria-hidden="true" />{t('preview.openNewWindow')}
@@ -103,13 +104,6 @@ function ImmersiveTicketFrame({ work, version }: { work: WorkCard; version: Vers
   />
 }
 
-function PreviewLaunch({ work, version }: { work: WorkCard; version: VersionView }) {
-  const { t } = useI18n()
-  return <Button asChild size="xs" variant="ghost">
-    <Link to="/preview/$workId" params={{ workId: work.id }} search={{ version: version.id }} target="_blank" rel="noopener noreferrer"><ExternalLink data-icon="inline-start" aria-hidden="true" />{t('preview.openNewWindow')}</Link>
-  </Button>
-}
-
 function PreviewToolbar({ work, version }: { work: WorkCard; version: VersionView }) {
   const { t } = useI18n()
   return <div className="flex min-w-0 items-center justify-between gap-3 border-b bg-muted/25 px-3 py-2">
@@ -118,7 +112,6 @@ function PreviewToolbar({ work, version }: { work: WorkCard; version: VersionVie
       <span aria-hidden="true">·</span>
       <span className="truncate">{version.semver}</span>
     </div>
-    {version.preview && version.preview.kind !== 'web' ? <PreviewLaunch work={work} version={version} /> : null}
   </div>
 }
 
@@ -165,7 +158,9 @@ function previewAspect(work: WorkCard) {
 export function WorkPreview({ work, version }: { work: WorkCard; version: VersionView }) {
   const { t } = useI18n()
   if (version.preview?.kind === 'web') return <PreviewFrame work={work} version={version}>
-    <div className={cn('bg-muted/30', previewAspect(work))}><TicketFrame work={work} version={version} /></div>
+    {canOpenImmersivePreview(version)
+      ? <div className={cn('bg-muted/30', previewAspect(work))}><TicketFrame work={work} version={version} /></div>
+      : <div className={cn('grid place-items-center bg-muted/30 px-6 text-center text-sm text-muted-foreground', previewAspect(work))}>{t('preview.noImmersiveEntry')}</div>}
   </PreviewFrame>
   if (version.preview?.kind === 'document') return <PreviewFrame work={work} version={version}>
     <div className="flex max-h-[72vh] justify-center overflow-auto bg-muted/30 p-4 sm:p-6">
@@ -220,7 +215,7 @@ export function ImmersivePreviewRoute() {
   } else if (!view) content = <FullScreenState><LoadingBlock label={t('preview.immersive.loading')} /></FullScreenState>
   else if (!selected?.version) content = <FullScreenState><div className="grid w-full max-w-md gap-3"><NoResults title={requested ? t('preview.immersive.versionMissing.title') : t('preview.immersive.noRecommended.title')} detail={t('preview.immersive.noVersionDetail')} /><Button asChild variant="ghost" size="sm" className="justify-self-start"><Link to="/works/$workId" params={{ workId: view.work.id }}>{t('preview.immersive.workDetail')}</Link></Button></div></FullScreenState>
   else if (selected.version.status !== 'published') content = <FullScreenState><div className="grid w-full max-w-md gap-3"><NoResults title={t('preview.immersive.unpublished.title')} detail={t('preview.immersive.unpublished.detail', { status: versionStatusText(t, selected.version.status) })} /><Button asChild variant="ghost" size="sm" className="justify-self-start"><Link to="/works/$workId" params={{ workId: view.work.id }} search={{ version: selected.version.id }}>{t('preview.immersive.workDetail')}</Link></Button></div></FullScreenState>
-  else if (!selected.version.preview) content = <FullScreenState><div className="grid w-full max-w-md gap-3"><NoResults title={t('preview.immersive.noEntry.title')} detail={t('preview.immersive.noEntry.detail')} /><Button asChild variant="ghost" size="sm" className="justify-self-start"><Link to="/works/$workId" params={{ workId: view.work.id }}>{t('preview.immersive.workDetail')}</Link></Button></div></FullScreenState>
+  else if (!selected.version.preview || selected.version.preview.kind !== 'web' || !selected.version.preview.entryPath) content = <FullScreenState><div className="grid w-full max-w-md gap-3"><NoResults title={t('preview.immersive.noEntry.title')} detail={t('preview.immersive.noEntry.detail')} /><Button asChild variant="ghost" size="sm" className="justify-self-start"><Link to="/works/$workId" params={{ workId: view.work.id }} search={{ version: selected.version.id }}>{t('preview.immersive.workDetail')}</Link></Button></div></FullScreenState>
   else content = <ImmersiveTicketFrame work={view.work} version={selected.version} />
 
   return <div className="h-dvh w-full overflow-hidden bg-background">{content}</div>

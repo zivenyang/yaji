@@ -1,10 +1,12 @@
 import { Download, FileText } from 'lucide-react'
+import { useState } from 'react'
 import { ErrorBlock, LoadingBlock } from '@/components/async-state'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import type { VersionFile, VersionView, WorkCard } from '@/lib/api-types'
 import { useI18n } from '@/lib/i18n-context'
 import { packageDistUrl } from '@/lib/package-ref'
+import { requiresPrereleaseConfirmation } from '@/lib/work-actions'
 import { useApiQuery } from '@/lib/use-api'
 import { readVersionFileText } from '@/lib/version-file'
 
@@ -21,13 +23,33 @@ function formatBytes(size: number, unknown: string): string {
  */
 export function PackageDownloadButton({ work, version, className }: { work: WorkCard; version: VersionView; className?: string }) {
   const { t } = useI18n()
+  const [confirmOpen, setConfirmOpen] = useState(false)
   const url = work.packageName ? packageDistUrl(work.packageName, version.semver) : ''
   if (!url || (!work.allowDownload && !work.capabilities.canEdit)) return null
-  return <Button asChild variant="outline" size="sm" className={className}>
-    <a href={url} download={url.split('/').at(-1) ?? true}>
-      <Download data-icon="inline-start" aria-hidden="true" />{t('files.downloadAll')}
-    </a>
-  </Button>
+  const prerelease = requiresPrereleaseConfirmation(version)
+  return <>
+    <Button asChild variant="outline" size="sm" className={className}>
+      <a href={url} download={url.split('/').at(-1) ?? true} onClick={event => {
+        if (!prerelease) return
+        event.preventDefault()
+        setConfirmOpen(true)
+      }}>
+        <Download data-icon="inline-start" aria-hidden="true" />{t('files.downloadAll')}
+      </a>
+    </Button>
+    {prerelease ? <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t('files.prereleaseConfirmTitle')}</DialogTitle>
+          <DialogDescription>{t('files.prereleaseConfirmDetail', { version: version.semver })}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => setConfirmOpen(false)}>{t('common.cancel')}</Button>
+          <Button asChild><a href={url} download={url.split('/').at(-1) ?? true} onClick={() => setConfirmOpen(false)}>{t('files.prereleaseConfirmDownload')}</a></Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog> : null}
+  </>
 }
 
 export function WorkFiles({ work, version, download = false }: { work: WorkCard; version: VersionView; download?: boolean }) {

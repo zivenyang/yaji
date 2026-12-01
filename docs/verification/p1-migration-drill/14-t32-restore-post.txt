@@ -1,0 +1,22 @@
+=== 2026-12-01T05:15:25Z P1-15 用迁移后备份 make restore（默认最新备份；新 project=yaji-p1-t32r）===
+ Container yaji-p1-t32r-app-1 Creating 
+ Container yaji-p1-t32r-app-1 Created 
+ Container yaji-p1-t32r-frontend-1 Creating 
+ Container yaji-p1-t32r-frontend-1 Created 
+ Container yaji-p1-t32r-rustfs-1 Starting 
+ Container yaji-p1-t32r-postgres-1 Waiting 
+ Container yaji-p1-t32r-postgres-1 Healthy 
+ Container yaji-p1-t32r-rustfs-1 Started 
+ Container yaji-p1-t32r-app-1 Starting 
+ Container yaji-p1-t32r-app-1 Started 
+ Container yaji-p1-t32r-app-1 Waiting 
+ Container yaji-p1-t32r-app-1 Healthy 
+ Container yaji-p1-t32r-frontend-1 Starting 
+ Container yaji-p1-t32r-frontend-1 Started 
+恢复完成：project=yaji-p1-t32r
+下一步（验收必须）：
+  1) 确认公网与源 Gitea 不可达；
+  2) 用备份前的账号与固定版本 ID 查询作品/版本，核对对象 SHA-256 与私有权限；
+  3) 在浏览器打开同一固定版本的独立预览。
+注意：目录/LDAP/CA/会话密钥不在备份中，恢复后由运维重新注入。
+restore-post exit=0

@@ -1,0 +1,10 @@
+{
+  "id": "N08.1",
+  "label": "OAuth PKCE 获取用户 Bearer",
+  "result": "FAIL",
+  "reason": "OAuth PKCE 获取用户 Bearer 失败；见证据与 YAJI_E2E_DEBUG=1 日志",
+  "note": "",
+  "httpStatus": "000",
+  "method": "POST",
+  "path": "/api/works"
+}

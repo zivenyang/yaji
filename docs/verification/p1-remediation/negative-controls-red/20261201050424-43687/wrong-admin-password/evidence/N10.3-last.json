@@ -1,0 +1,14 @@
+{
+  "distFormat": "tgz-v1",
+  "endpoints": {
+    "catalog": "/api/registry/catalog",
+    "dist": "/api/registry/packages/{owner}/{slug}/{version}/dist",
+    "files": "/api/registry/packages/{owner}/{slug}/{version}/files/{path}",
+    "manifest": "/api/registry/packages/{owner}/{slug}/{versionOrTag}",
+    "packument": "/api/registry/packages/{owner}/{slug}"
+  },
+  "instance": "yaji-p1-qa-final2",
+  "origin": "http://127.0.0.1:28092",
+  "protocol": "1",
+  "schema": "yaji-registry/v1"
+}

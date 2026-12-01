@@ -23,6 +23,7 @@ import (
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
 	"yaji/internal/ldap"
+	"yaji/internal/model"
 	"yaji/internal/registry"
 	"yaji/internal/storage"
 )
@@ -198,6 +199,11 @@ func (s *Server) routes() {
 	// 不提供公共 /blobs/{hash} 入口，分发一律按版本作用域（Registry/dist/files）。
 	// /api/registry/* 由 registry 包注册；/api/packages/* 归 api 包 handler（上面），二者不重复。
 	pkgAPI := registry.New(s.Cfg, s.Store, s.Blob)
+	// P1-12：Registry 是公开匿名分发入口，dist 完整 200 成功后按同一 SafeRecord 计 install
+	// （visitor 去重/owner 排除在 analytics 内部；失败不阻断响应）。
+	pkgAPI.SetInstallRecorder(func(r *http.Request, work *model.Work, version *model.WorkVersion) {
+		s.recordDownloadInstallEvent(r, work, version, s.actor(r))
+	})
 	pkgAPI.Register(m)
 
 	// 未知 API 路径返回 JSON 404；同路径存在其他方法的路由时返回 405（不被兜底吞成 404）。
@@ -265,11 +271,29 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 	h := next
 	h = s.operationMiddleware(h)
 	h = s.idempotencyMiddleware(h)
+	h = s.uploadCleanupMiddleware(h)
 	h = s.authMiddleware(h)
 	h = s.accessLogMiddleware(h)
 	h = s.recoverMiddleware(h)
 	h = s.requestIDMiddleware(h)
 	return h
+}
+
+// uploadCleanupMiddleware 为请求挂载“提交后才执行”的上传对象回收收集器（P1-18）。
+// 位于幂等中间件外侧：只有幂等事务/业务事务成功提交且响应 2xx 后才真正删除 S3 对象；
+// 事务回滚（如幂等结果写失败注入）时丢弃任务，行与对象保持一致，后续 sweeper 再清。
+func (s *Server) uploadCleanupMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx, hooks := withUploadCleanupHooks(r.Context())
+		sw := &statusWriter{ResponseWriter: w}
+		next.ServeHTTP(sw, r.WithContext(ctx))
+		if sw.status == 0 {
+			sw.status = http.StatusOK
+		}
+		if sw.status >= 200 && sw.status < 300 {
+			s.runUploadCleanupHooks(hooks)
+		}
+	})
 }
 
 func (s *Server) requestIDMiddleware(next http.Handler) http.Handler {

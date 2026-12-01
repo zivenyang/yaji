@@ -314,3 +314,21 @@ test('network failures are surfaced as a retryable API error', async () => {
     stub.restore()
   }
 })
+
+
+test('updateWork sends legalDefaults as part of the documented work patch', async () => {
+  const { calls, restore } = installFetch(async () => jsonResponse(card))
+  try {
+    const defaults = {
+      license: { kind: 'spdx' as const, id: 'MIT', name: 'MIT License', url: null, file: null, text: null },
+      copyright: null,
+    }
+    const result = await api.updateWork('wk_1', { legalDefaults: defaults })
+    assert.equal(result.id, 'wk_1')
+    const call = calls.at(-1)
+    assert.ok(call)
+    assert.equal(call.url, '/api/works/wk_1')
+    assert.equal(call.init.method, 'PATCH')
+    assert.deepEqual(JSON.parse(String(call.init.body)), { legalDefaults: defaults })
+  } finally { restore() }
+})

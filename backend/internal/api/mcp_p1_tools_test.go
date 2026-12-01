@@ -23,6 +23,7 @@ func p1ExpectedScopes() map[string]string {
 		"yaji_list_licenses":           auth.ScopeRead,
 		"yaji_get_work_stats":          auth.ScopeRead,
 		"yaji_list_my_appeals":         auth.ScopeRead,
+		"yaji_get_work_moderation":     auth.ScopeRead,
 		"yaji_bookmark_work":           auth.ScopeSocial,
 		"yaji_archive_work":            auth.ScopePublish,
 		"yaji_unarchive_work":          auth.ScopePublish,
@@ -31,6 +32,7 @@ func p1ExpectedScopes() map[string]string {
 		"yaji_set_work_legal_defaults": auth.ScopePublish,
 		"yaji_set_version_legal":       auth.ScopePublish,
 		"yaji_set_version_prerelease":  auth.ScopePublish,
+		"yaji_submit_appeal":           auth.ScopePublish,
 		"yaji_admin_takedown_work":     auth.ScopeAdmin,
 		"yaji_admin_restore_work":      auth.ScopeAdmin,
 		"yaji_admin_takedown_version":  auth.ScopeAdmin,
@@ -38,6 +40,12 @@ func p1ExpectedScopes() map[string]string {
 		"yaji_list_appeals":            auth.ScopeAdmin,
 		"yaji_decide_appeal":           auth.ScopeAdmin,
 		"yaji_get_admin_moderation":    auth.ScopeAdmin,
+		"yaji_list_admin_works":        auth.ScopeAdmin,
+		"yaji_get_registry_health":     auth.ScopeAdmin,
+		"yaji_feature_work":            auth.ScopeAdmin,
+		"yaji_list_members":            auth.ScopeAdmin,
+		"yaji_disable_member":          auth.ScopeAdmin,
+		"yaji_enable_member":           auth.ScopeAdmin,
 		"yaji_get_admin_overview":      auth.ScopeAdmin,
 	}
 }
@@ -57,6 +65,10 @@ var p1WriteTools = map[string]bool{
 	"yaji_admin_takedown_version":  true,
 	"yaji_admin_restore_version":   true,
 	"yaji_decide_appeal":           true,
+	"yaji_submit_appeal":           true,
+	"yaji_feature_work":            true,
+	"yaji_disable_member":          true,
+	"yaji_enable_member":           true,
 }
 
 func TestP1ToolsDefinitions(t *testing.T) {
@@ -241,6 +253,11 @@ func TestDispatchP1ToolValidation(t *testing.T) {
 		{"yaji_admin_takedown_version", `{"workId":"wk_1","versionId":"ver_1"}`},
 		{"yaji_admin_restore_version", `{"workId":"wk_1","versionId":"ver_1"}`},
 		{"yaji_decide_appeal", `{"appealId":"apl_1"}`},
+		{"yaji_get_work_moderation", `{}`},
+		{"yaji_submit_appeal", `{"workId":"wk_1"}`},
+		{"yaji_feature_work", `{"workId":"wk_1"}`},
+		{"yaji_disable_member", `{"userId":"usr_1"}`},
+		{"yaji_enable_member", `{"userId":"usr_1"}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

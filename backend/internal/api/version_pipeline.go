@@ -212,6 +212,10 @@ func (s *Server) prepareVersionContent(ctx context.Context, tx pgx.Tx, work *mod
 		scanFiles = append(scanFiles, secretscan.File{Path: f.Path, Data: f.Data})
 	}
 	scan := secretscan.Scan(scanFiles)
+	if scan.Findings == nil {
+		// 干净文件必须落 "[]" 而不是 "null"：DB 约束要求 scan_findings 是 JSON 数组。
+		scan.Findings = []secretscan.Finding{}
+	}
 	scanJSON, _ := json.Marshal(scan.Findings)
 	version.ScanFindings = scanJSON
 	switch {
@@ -336,6 +340,67 @@ func pkgManifestError(err error) error {
 	return httpx.Err(http.StatusBadRequest, "invalid", "yaji-package.json 校验失败："+err.Error())
 }
 
+// regeneratePublishManifest 在发布事务内用版本最终法务重生成 manifest 并写 blob（P1-02）。
+//
+// 只重建 manifest（tarball 字节与 dist_* 不变）；旧 manifest blob 引用在同事务内释放，
+// 新摘要回填 version，供随后“单条 UPDATE status=published + manifest_sha256”一次落库。
+func (s *Server) regeneratePublishManifest(ctx context.Context, tx pgx.Tx, work *model.Work, version *model.WorkVersion) error {
+	if version.DistSHA256 == nil || version.DistSize == nil || work.Slug == nil {
+		// 历史版本没有确定性 dist：跳过重生成，保持兼容（新版本均有 dist）。
+		return nil
+	}
+	ownerName := ""
+	if err := tx.QueryRow(ctx, `select username from users where id=$1`, work.OwnerID).Scan(&ownerName); err != nil {
+		return err
+	}
+	var lic legaldoc.License
+	if len(version.License) > 0 {
+		if err := json.Unmarshal(version.License, &lic); err != nil {
+			return httpx.Err(http.StatusBadRequest, "invalid_license", "版本协议快照不合法")
+		}
+	}
+	var cp legaldoc.Copyright
+	if len(version.Copyright) > 0 {
+		_ = json.Unmarshal(version.Copyright, &cp)
+	}
+	files := make([]versionpipe.FileMeta, 0, len(version.Files))
+	for _, f := range version.Files {
+		files = append(files, versionpipe.FileMeta{Path: f.Path, Size: f.Size, SHA256: f.SHA256, ContentType: f.ContentType})
+	}
+	res, err := versionpipe.RegenerateManifest(versionpipe.ManifestRegenInput{
+		PackageName: "@" + ownerName + "/" + *work.Slug,
+		Version:     version.Semver,
+		Kind:        kindValue(work.Kind),
+		DistSHA256:  *version.DistSHA256,
+		DistSize:    *version.DistSize,
+		DistFormat:  version.DistFormat,
+		Files:       files,
+		License:     lic,
+		Copyright:   cp,
+	})
+	if err != nil {
+		return versionPipeError(err)
+	}
+	blobs := registry.NewBlobs(s.Blob, s.Store)
+	if version.ManifestSHA256 != nil && *version.ManifestSHA256 == res.ManifestSHA256 {
+		// 法务未变化：manifest 摘要一致，不重复 +1（否则引用计数翻倍、删除后无法归零）。
+		version.Manifest = res.ManifestJSON
+		return nil
+	}
+	if version.ManifestSHA256 != nil {
+		if _, rerr := blobs.Release(ctx, tx, *version.ManifestSHA256); rerr != nil {
+			return rerr
+		}
+	}
+	if _, perr := blobs.PutManifest(ctx, tx, res.ManifestJSON); perr != nil {
+		return perr
+	}
+	sha := res.ManifestSHA256
+	version.ManifestSHA256 = &sha
+	version.Manifest = res.ManifestJSON
+	return nil
+}
+
 // persistVersionScan 在版本行插入后落库同步凭据扫描结果（P1-04）。
 // 由 create_version 与 Git 导入在同一事务内调用；失败必须回滚整个版本创建。
 func persistVersionScan(ctx context.Context, tx pgx.Tx, version *model.WorkVersion) error {
@@ -343,8 +408,8 @@ func persistVersionScan(ctx context.Context, tx pgx.Tx, version *model.WorkVersi
 	if state == "" {
 		state = "passed"
 	}
-	findings := version.ScanFindings
-	if len(findings) == 0 {
+	findings := bytes.TrimSpace(version.ScanFindings)
+	if len(findings) == 0 || bytes.Equal(findings, []byte("null")) {
 		findings = []byte("[]")
 	}
 	_, err := tx.Exec(ctx, `update work_versions set scan_state=$2, scan_findings=$3, scanned_at=now() where id=$1`,

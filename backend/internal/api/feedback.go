@@ -453,6 +453,8 @@ func (s *Server) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
+// P1-14 裁决：quality 管理队列 P1 只保留只读历史查看（P2 由 Issues 替换）；
+// 平台管理员不能处置 quality（track/resolve/dismiss 均要求作品所有者或仅 report）。
 func (s *Server) handleAdminQuality(w http.ResponseWriter, r *http.Request) {
 	actor, err := s.requireAdmin(r)
 	if err != nil {

@@ -3,6 +3,7 @@ package analytics
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"yaji/internal/db"
 	"yaji/internal/ids"
@@ -39,11 +40,17 @@ func RecordTx(ctx context.Context, q db.Queryer, instanceSecret string, ev Event
 	if !dec.Record {
 		return result, nil
 	}
+	// 浏览去重固定 work 维度（P1-12）：A/A/B 跨版本在同一 30 分钟槽只算 1 次，
+	// 因此 analytics_seen 的 version_id 对 work.view 恒为空（原始事件仍保留具体版本）。
+	seenVersion := ev.VersionID
+	if ev.Type == EventWorkView {
+		seenVersion = ""
+	}
 	tag, err := q.Exec(ctx, `
 		insert into analytics_seen (visitor_key, work_id, event_type, version_id, bucket_key, bucket_date)
 		values ($1, $2, $3, $4, $5, $6::date)
 		on conflict do nothing`,
-		dec.VisitorKey, ev.WorkID, ev.Type, ev.VersionID, dec.BucketKey, dec.BucketDate)
+		dec.VisitorKey, ev.WorkID, ev.Type, seenVersion, dec.BucketKey, dec.BucketDate)
 	if err != nil {
 		return result, err
 	}
@@ -104,6 +111,38 @@ func SafeRecord(ctx context.Context, store *db.Store, instanceSecret string, ev 
 			"error", err, "event", ev.Type, "workId", ev.WorkID, "versionId", ev.VersionID)
 	}
 	return result
+}
+
+// CleanupResult 是一次留存清理的结果（P1-12）。
+type CleanupResult struct {
+	EventsDeleted int64 // 删除的 analytics_events 行数
+	SeenDeleted   int64 // 删除的 analytics_seen 行数
+	Cutoff        time.Time
+}
+
+// Cleanup 清理超过 retention 的原始事件与去重行（默认由运维命令按 30 天调用）。
+// 只删除 analytics_events / analytics_seen 两张统计表，不触碰作品与审计。
+// 重复执行幂等；任一步失败返回错误并保留已提交部分由调用方决定是否重试。
+func Cleanup(ctx context.Context, q db.Queryer, now time.Time, retention time.Duration) (CleanupResult, error) {
+	if retention <= 0 {
+		return CleanupResult{}, nil
+	}
+	if now.IsZero() {
+		now = time.Now().UTC()
+	}
+	cutoff := now.UTC().Add(-retention)
+	res := CleanupResult{Cutoff: cutoff}
+	tag, err := q.Exec(ctx, `delete from analytics_events where occurred_at < $1`, cutoff)
+	if err != nil {
+		return res, err
+	}
+	res.EventsDeleted = tag.RowsAffected()
+	seenTag, err := q.Exec(ctx, `delete from analytics_seen where bucket_date < $1::date`, cutoff)
+	if err != nil {
+		return res, err
+	}
+	res.SeenDeleted = seenTag.RowsAffected()
+	return res, nil
 }
 
 // RecordWorkView 记录作品浏览（EventWorkView）。

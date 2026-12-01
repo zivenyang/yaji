@@ -1,0 +1,10 @@
+{
+  "id": "N05.1",
+  "label": "收藏接口可用（作品级探测）",
+  "result": "PASS",
+  "reason": "",
+  "note": "作品级收藏接受空请求体",
+  "httpStatus": "200",
+  "method": "PUT",
+  "path": "/api/works/wk_v4qggbmu29eb19ilkb00/bookmark"
+}

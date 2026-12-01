@@ -33,7 +33,10 @@ import {
   workTypeLabel,
 } from '@/lib/labels'
 import { isWorkOwner } from '@/lib/api-mapping'
+import { buildLegalDefaults, legalDefaultsForm, type LegalDefaultsForm } from '@/lib/legal-defaults'
+import { chooseLegalDetection, sanitizeCopyright, visibleCopyrightNotices } from '@/lib/legal-display'
 import { fixedPackageRef, isPrereleaseSemver, packageSlug, validateSlugInput } from '@/lib/package-ref'
+import { publishSuccessMessage } from '@/lib/publish-message'
 import { createStoreZip, filesToZipEntries } from '@/lib/zip-store'
 import { listStoredUploads, MULTIPART_PART_SIZE, planUpload, uploadZipMultipart, type StoredUpload, type UploadProgress } from '@/lib/multipart-upload'
 import { useAction, useApiQuery } from '@/lib/use-api'
@@ -278,6 +281,12 @@ function WorkStudioContent({ workId, user }: { workId: string; user: User }) {
   const navigate = studioWorkRoute.useNavigate()
   const workQuery = useApiQuery(['studio-work', workId, user.id], () => api.getWork(workId))
   const versionsQuery = useApiQuery(['studio-versions', workId], () => api.listWorkVersions(workId))
+  const earlyReadyId = versionsQuery.data?.items.find(version => version.status === 'ready')?.id
+  // 版本列表只带摘要；重新打开页面后要单独读版本详情，才能恢复 legalDetection 的候选/证据。
+  const legalDetailQuery = useApiQuery(
+    ['studio-legal-detail', workId, earlyReadyId ?? 'none'],
+    async () => earlyReadyId ? (await api.getWork(workId, earlyReadyId)).version : null,
+  )
   const [selectedFiles, setSelectedFiles] = useState<File[]>([])
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null)
   const [resumable, setResumable] = useState<StoredUpload[]>([])
@@ -383,16 +392,7 @@ function WorkStudioContent({ workId, user }: { workId: string; user: User }) {
   }
 
   async function publish(version: VersionSummary) {
-    const result = await publishAction.run(() => api.publishVersion(currentWork.id, version.id), outcome => {
-      const stable = outcome.defaultVersionId ? versions.find(item => item.id === outcome.defaultVersionId)?.semver ?? outcome.defaultVersionId : null
-      const base = version.prerelease
-        ? stable
-          ? t('studio.publishResult.prerelease', { version: version.semver, stable })
-          : t('studio.publishResult.prereleaseOnly', { version: version.semver })
-        : t('studio.publishResult.stable', { version: version.semver })
-      const ref = currentWork.packageName ? ` · ${t('studio.publishResult.ref', { ref: fixedPackageRef(currentWork.packageName, version) })}` : ''
-      return base + ref
-    })
+    const result = await publishAction.run(() => api.publishVersion(currentWork.id, version.id), outcome => publishSuccessMessage(t, version, outcome, versions, currentWork.packageName))
     if (result !== undefined) {
       versionsQuery.reload()
       workQuery.reload()
@@ -445,7 +445,8 @@ function WorkStudioContent({ workId, user }: { workId: string; user: User }) {
   const defaultVersion = versions.find(version => version.id === work.defaultVersionId)
   // 优先使用重新拉取的 ready 版本，避免法务确认后仍显示上传响应里的旧 licenseSource。
   const readyVersion = versions.find(version => version.status === 'ready') ?? (lastUpload && lastUpload.status === 'ready' ? lastUpload : undefined)
-  const legalDetection = lastUpload?.legalDetection
+  const reloadedLegalVersion = legalDetailQuery.data && legalDetailQuery.data.id === readyVersion?.id ? legalDetailQuery.data : null
+  const legalDetection = chooseLegalDetection(lastUpload?.legalDetection, reloadedLegalVersion?.legalDetection)
 
   const versionList = <Card>
     <CardHeader><CardTitle>{t('studio.versionsCard.title')}</CardTitle><CardDescription>{t('studio.versionsCard.description')}</CardDescription></CardHeader>
@@ -587,7 +588,7 @@ function WorkStudioContent({ workId, user }: { workId: string; user: User }) {
         </Card> : null}
 
         {!archived ? <RecognitionCard work={work} upload={lastUpload} onChanged={() => { workQuery.reload(); versionsQuery.reload() }} /> : null}
-        {!archived && readyVersion ? <LegalCard work={work} version={readyVersion} detection={legalDetection} onChanged={() => { versionsQuery.reload(); workQuery.reload() }} /> : null}
+        {!archived && readyVersion ? <LegalCard work={work} version={reloadedLegalVersion ?? readyVersion} detection={legalDetection} onChanged={() => { versionsQuery.reload(); workQuery.reload(); legalDetailQuery.reload() }} /> : null}
 
         {versionList}
       </div>
@@ -751,24 +752,27 @@ function RecognitionCard({ work, upload, onChanged }: { work: WorkCard; upload: 
 function LegalCard({ work, version, detection, onChanged }: {
   work: WorkCard
   version: Pick<VersionSummary, 'id' | 'license' | 'copyright' | 'licenseConflict' | 'licenseSource'>
-  detection?: LegalDetection
+  detection?: LegalDetection | null
   onChanged: () => void
 }) {
   const { t } = useI18n()
   const action = useAction()
+  const detectedCopyright = sanitizeCopyright(version.copyright)
   const [editing, setEditing] = useState(false)
   const [kind, setKind] = useState<LicenseDeclaration['kind']>(version.license?.kind ?? 'unspecified')
   const [spdxId, setSpdxId] = useState(version.license?.id ?? '')
   const [customName, setCustomName] = useState(version.license?.name ?? '')
   const [customText, setCustomText] = useState(version.license?.text ?? '')
-  const [holder, setHolder] = useState(version.copyright?.holder ?? '')
-  const [years, setYears] = useState(version.copyright?.years ?? '')
-  const [notice, setNotice] = useState(version.copyright?.notice ?? '')
+  const [holder, setHolder] = useState(detectedCopyright?.holder ?? '')
+  const [years, setYears] = useState(detectedCopyright?.years ?? '')
+  const [notice, setNotice] = useState(detectedCopyright?.notice ?? '')
   const licenses = useApiQuery(['licenses'], () => api.licenses())
   const conflict = version.licenseConflict || detection?.license?.conflict === true
   const evidence = detection?.license?.evidence ?? []
   const copyrightFiles = detection?.copyright?.files ?? []
   const evidenceFiles = [...new Set([...evidence, ...copyrightFiles])]
+  const licenseCandidates = detection?.license?.candidates ?? []
+  const copyrightNotices = visibleCopyrightNotices(detection?.copyright?.notices ?? [])
   const confirmed = version.licenseSource === 'user'
 
   async function save(patch: { license: LicenseDeclaration; copyright: CopyrightDeclaration | null }) {
@@ -789,7 +793,7 @@ function LegalCard({ work, version, detection, onChanged }: {
   }
 
   async function useDetected() {
-    await save({ license: version.license ?? { kind: 'unspecified', id: null, name: '', url: null, file: null, text: null }, copyright: version.copyright })
+    await save({ license: version.license ?? { kind: 'unspecified', id: null, name: '', url: null, file: null, text: null }, copyright: detectedCopyright })
   }
 
   async function markUnspecified() {
@@ -816,10 +820,17 @@ function LegalCard({ work, version, detection, onChanged }: {
         <div><dt className="font-medium">{t('studio.legal.copyright')}</dt><dd>{copyrightSummary(t, version.copyright)}</dd></div>
         {evidenceFiles.length ? <div><dt className="font-medium">{t('studio.legal.evidence', { files: evidenceFiles.join('、') })}</dt></div> : null}
       </dl>
+      {detection ? <div className="grid gap-1 rounded-md border bg-muted/20 p-3 text-xs" aria-label={t('studio.legal.detection')}>
+        <p className="font-medium">{t('studio.legal.detection')}</p>
+        {detection.license ? <p>{t('studio.legal.detectedLicense', { spdx: detection.license.spdxId || t('common.notDeclared'), confidence: confidenceText(t, detection.license.confidence), source: detection.license.source || t('common.notDeclared') })}</p> : null}
+        {licenseCandidates.length ? <p className="wrap-anywhere">{t('studio.legal.licenseCandidates', { names: licenseCandidates.map(candidate => `${candidate.name}${candidate.file ? `（${candidate.file}）` : ''}`).join('、') })}</p> : null}
+        {copyrightNotices.length ? <p className="wrap-anywhere">{t('studio.legal.copyrightCandidates', { notices: copyrightNotices.join('、') })}</p> : null}
+        {detection.warnings.length ? <ul className="ml-4 list-disc text-muted-foreground">{detection.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul> : null}
+      </div> : null}
       {conflict ? <p className="text-sm text-destructive">{t('studio.legal.conflict')}</p> : null}
       <div className="flex flex-wrap gap-2">
         <Button type="button" size="sm" variant="outline" disabled={action.pending} onClick={() => void useDetected()}>{t('studio.legal.useDetected')}</Button>
-        <Button type="button" size="sm" variant="ghost" onClick={() => { setKind(version.license?.kind ?? 'unspecified'); setSpdxId(version.license?.id ?? ''); setCustomName(version.license?.name ?? ''); setCustomText(version.license?.text ?? ''); setHolder(version.copyright?.holder ?? ''); setYears(version.copyright?.years ?? ''); setNotice(version.copyright?.notice ?? ''); action.reset(); setEditing(true) }}>{t('studio.legal.edit')}</Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => { setKind(version.license?.kind ?? 'unspecified'); setSpdxId(version.license?.id ?? ''); setCustomName(version.license?.name ?? ''); setCustomText(version.license?.text ?? ''); setHolder(detectedCopyright?.holder ?? ''); setYears(detectedCopyright?.years ?? ''); setNotice(detectedCopyright?.notice ?? ''); action.reset(); setEditing(true) }}>{t('studio.legal.edit')}</Button>
         <Button type="button" size="sm" variant="ghost" disabled={action.pending} onClick={() => void markUnspecified()}>{t('studio.legal.undeclared')}</Button>
       </div>
       <ActionStatus message={action.message} error={action.error} />
@@ -922,20 +933,27 @@ function PackageNameCard({ work, versions, onChanged }: { work: WorkCard; versio
 function WorkSettingsCard({ work, versions, onChanged }: { work: WorkCard; versions: VersionSummary[]; onChanged: () => void }) {
   const { t } = useI18n()
   const action = useAction()
+  const licenses = useApiQuery(['licenses'], () => api.licenses())
   const [summary, setSummary] = useState(work.summary)
   const [allowFork, setAllowFork] = useState(work.allowFork)
+  const [legalForm, setLegalForm] = useState<LegalDefaultsForm>(() => legalDefaultsForm(work))
+  const [legalDirty, setLegalDirty] = useState(false)
+  const updateLegal = (patch: Partial<LegalDefaultsForm>) => { setLegalDirty(true); setLegalForm(current => ({ ...current, ...patch })) }
   useEffect(() => {
     setSummary(work.summary)
     setAllowFork(work.allowFork)
   }, [work.summary, work.allowFork])
+  // 只在切换作品时重置；保存后 work 查询刷新不应把用户刚填的默认值清空。
+  useEffect(() => { setLegalForm(legalDefaultsForm(work)); setLegalDirty(false) }, [work.id])
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const result = await action.run(() => api.updateWork(work.id, {
       summary: summary.trim(),
       ...(work.visibility === 'public' && allowFork !== work.allowFork ? { allowFork } : {}),
+      ...(legalDirty ? { legalDefaults: buildLegalDefaults(legalForm) } : {}),
     }), t('studio.settings.saved'))
-    if (result) onChanged()
+    if (result) { setLegalDirty(false); onChanged() }
   }
 
   return <Card>
@@ -948,6 +966,34 @@ function WorkSettingsCard({ work, versions, onChanged }: { work: WorkCard; versi
           <div className="grid gap-1 text-xs text-muted-foreground">
             <p>{t('studio.settings.defaultVersion')}{t('common.colon')}{versions.find(version => version.id === work.defaultVersionId)?.semver ?? t('studio.settings.noStable')}</p>
             <p>{t('studio.settings.latestVersion')}{t('common.colon')}{work.latestVersion?.semver ?? t('common.notSet')}</p>
+          </div>
+          <div className="grid gap-3 border-t pt-4">
+            <div className="grid gap-1">
+              <p className="text-sm font-medium">{t('studio.legalDefaults.title')}</p>
+              <p className="text-xs text-muted-foreground">{t('studio.legalDefaults.description')}</p>
+            </div>
+            <Field><FieldLabel htmlFor="defaults-license-kind">{t('studio.legal.licenseKind')}</FieldLabel>
+              <Select value={legalForm.licenseKind} onValueChange={value => { if (value === 'spdx' || value === 'all-rights-reserved' || value === 'unspecified') updateLegal({ licenseKind: value }) }}>
+                <SelectTrigger id="defaults-license-kind" className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent><SelectGroup>
+                  <SelectItem value="spdx">{t('studio.legal.spdx')}</SelectItem>
+                  <SelectItem value="all-rights-reserved">{t('studio.legal.allRightsReserved')}</SelectItem>
+                  <SelectItem value="unspecified">{t('studio.legal.unspecified')}</SelectItem>
+                </SelectGroup></SelectContent>
+              </Select>
+            </Field>
+            {legalForm.licenseKind === 'spdx' ? <Field><FieldLabel htmlFor="defaults-spdx">{t('studio.legal.spdxId')}</FieldLabel>
+              <Input id="defaults-spdx" list="defaults-spdx-options" value={legalForm.spdxId} maxLength={80} placeholder={t('studio.legal.spdxPlaceholder')} onChange={event => {
+                const id = event.target.value
+                const option = licenses.data?.find(item => item.id === id)
+                updateLegal({ spdxId: id, spdxName: option?.name ?? legalForm.spdxName })
+              }} />
+              <datalist id="defaults-spdx-options">{licenses.data?.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}</datalist>
+              {licenses.error ? <FieldDescription>{t('common.loadFailed')}</FieldDescription> : null}
+            </Field> : null}
+            <Field><FieldLabel htmlFor="defaults-holder">{t('studio.legal.holder')}</FieldLabel><Input id="defaults-holder" value={legalForm.copyrightHolder} maxLength={200} onChange={event => updateLegal({ copyrightHolder: event.target.value })} /></Field>
+            <Field><FieldLabel htmlFor="defaults-years">{t('studio.legal.years')}</FieldLabel><Input id="defaults-years" value={legalForm.copyrightYears} maxLength={40} onChange={event => updateLegal({ copyrightYears: event.target.value })} /></Field>
+            <Field><FieldLabel htmlFor="defaults-notice">{t('studio.legal.notice')}</FieldLabel><Input id="defaults-notice" value={legalForm.copyrightNotice} maxLength={400} onChange={event => updateLegal({ copyrightNotice: event.target.value })} /></Field>
           </div>
         </FieldGroup>
         <ActionStatus message={action.message} error={action.error} />

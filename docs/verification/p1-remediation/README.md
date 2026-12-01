@@ -1,0 +1,58 @@
+# QA 整改证据（P1-05 / P1-06 / P1-12）
+
+日期：2026-12-01（UTC）。对应评审：`docs/review/p1-independent-review-remediation.md`。旧 PASS 证据作废，本目录只收录整改后的可重放证据。
+
+## P1-05 e2e 门禁真实性与脱敏
+
+- `scripts/p1-e2e.sh` STRICT 改为 fail-closed：
+  - 仅允许 SKIP `N09.5`（Issues/P2）与 `N10.5`（物理旧对象审计）；
+  - 缺管理员凭据（`ADMIN_CREDENTIALS_MISSING`）、非白名单 SKIP、PEND、FAIL、证据写失败、动作证据缺失、清理失败，任一即非零；
+  - 必须显式 `YAJI_E2E_ALLOWED_ORIGINS` + `YAJI_E2E_EXPECT_INSTANCE_ID`；目标 origin 不在 allowlist / 实例 ID 不符 / 输出目录已存在或不可写，均 exit 2；
+  - 每动作一条 `actions/<ID>.json` 脱敏证据；`/pv/<token>` 与 `/api/transfers/downloads/<token>` 整段遮蔽；同时校验票据 `expiresAt` TTL（1s–2h）与撤回后预览/下载票据 404/403。
+- 负向控制：`scripts/p1-e2e-negative-controls.sh`，5 个 case 全部按预期非零：
+  - wrong-admin-password → `ADMIN_CREDENTIALS_MISSING`；
+  - unreachable-target → `实例不可达`；
+  - wrong-body-stub → `INSTANCE_SESSION_INVALID`；
+  - unwritable-evidence → `EVIDENCE_WRITE_FAILED`；
+  - origin-not-allowlisted → `allowlist 拒绝`。
+  证据：`negative-controls/<runId>/`。
+- 正向：隔离实例 28094/28095（当前 build，全新 DB `yaji_p1_remediation` / bucket `yaji-p1-remediation`）`YAJI_E2E_STRICT=1` →
+  **PASS 64 / FAIL 0 / PEND 0 / SKIP 2（66 项），exit 0**；证据 `e2e-run3/`（66 条动作证据）。
+- 历史脱敏：清理 4 个含裸票据路径的旧证据文件，详见 `evidence-sanitization.md`；二次扫描无裸 token。
+
+## P1-06 隔离默认
+
+- `scripts/test-integration.sh` 重写：
+  - 未显式 `YAJI_TEST_ISOLATION=1` 默认拒绝（exit 2 `ISOLATION_REQUIRED`）；
+  - 隔离模式创建一次性 docker project/网络/PostgreSQL/RustFS、随机端口/随机凭据、专属最小权限 DB+bucket，跑完销毁；
+  - 建桶、容器创建、清理任一失败均非零；输出目录唯一 `integration-runs/<runId>/`（run.log/metadata/result）。
+- `cmd/yaji-smoke`：新增 `YAJI_SMOKE_ALLOWED_ORIGINS` + `YAJI_SMOKE_EXPECT_INSTANCE_ID` preflight；清理失败计 FAIL；只停用 `smoke-*` 临时账号，绝不触碰共享 seed 账号（admin/linjian/mingjing），实测 smoke 52/0 后 admin 仍可登录。
+- `scripts/p1-isolation-negative-controls.sh`：6/6 通过（test-integration 默认拒绝、external 缺 allowlist、smoke 缺 allowlist/错 allowlist/错实例 ID、e2e 输出目录复用）；证据 `isolation-negative-controls/`。
+- 隔离集成测试实测：临时 project/网络/随机端口/自建 bucket 成功；当前 7 个非 QA 用例因 P0-02/回填 WIP 中间态红，属 owner 修复范围（修复完成后重跑对照）。
+
+## P1-12 事件维度与留存
+
+- `backend/internal/analytics`：
+  - `work.view` 去重固定 work 维度（`analytics_seen.version_id` 恒空；A/A/B 同 30 分钟槽只计 1），原始事件仍保留具体版本；
+  - 登录访客键只用 `userId + UTC 日期`（不混 IP/UA）；匿名仍按 IP/UA+日期；
+  - `Cleanup(now, retention)` 只删 `analytics_events` / `analytics_seen`，不触碰 works 计数；
+  - 单测：`go test ./internal/analytics` 绿（含跨版本去重、登录键、Cleanup 参数/计数）。
+- install 语义（评审裁决）：仅完整 200 GET 成功写出字节才计数；206/304/HEAD/4xx/5xx/写失败不计；去重 visitor+work+version+UTC 自然日；owner/admin 排除。
+  - 三入口（票据 / 包 dist / Registry dist）与 Range/304/写失败不阻断分发测试：
+    `backend/internal/api/p1_analytics_integration_test.go`（待 agent-7 接线后转绿）。
+- 清理命令：`backend/cmd/yaji-analytics-cleanup`（lead 批准位置），默认 `-retention 30d`；
+  运行测试 `scripts/p1-analytics-cleanup-check.sh`（一次性 PG，插入 40 天前/今天数据，断言旧删新留、works 不变），证据 `analytics-cleanup-runs/<runId>/`。
+
+## 重跑矩阵（待其它 owner P0 修复完成后执行）
+
+| 门禁 | 命令 | 状态 |
+|---|---|---|
+| 单元/构建 | `make verify` | 本次改动后待重跑记录 |
+| 集成 | `YAJI_TEST_ISOLATION=1 bash scripts/test-integration.sh` | 隔离栈已跑；7 个非 QA 用例红（P0-02/WIP） |
+| smoke | 隔离实例 + `YAJI_SMOKE_ALLOWED_ORIGINS`/`YAJI_SMOKE_EXPECT_INSTANCE_ID` | 28094: PASS 52/0 |
+| e2e strict | 隔离实例 + allowlist/实例 ID + `YAJI_E2E_STRICT=1` | 28094: PASS 64/0/0/2 |
+| e2e 负控 | `scripts/p1-e2e-negative-controls.sh` | 5/5 按预期非零 |
+| 隔离负控 | `scripts/p1-isolation-negative-controls.sh` | 6/6 拒绝共享目标 |
+| cleanup 运行 | `YAJI_TEST_ISOLATION=1 bash scripts/p1-analytics-cleanup-check.sh` | PASS |
+
+原始日志均在对应 `<runId>/` 或 `/tmp/p1qa/` 中同步保留；不得以旧 PASS 复用。

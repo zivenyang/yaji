@@ -212,6 +212,8 @@ func TestDownloadOriginalFilenameAndContentType(t *testing.T) {
 	html := htmlDoc("下载头单页")
 	v1 := owner.createVersion(workID, "v1.0.0", "index.html", html)
 	owner.publish(workID, v1["id"].(string))
+	// P0-02：私有作品不提供分发字节，下载语义在公开作品上验证。
+	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
 
 	dist := func(versionID string) (sha string, size int64, wantName string) {
 		t.Helper()

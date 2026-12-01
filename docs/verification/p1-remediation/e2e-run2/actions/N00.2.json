@@ -1,0 +1,10 @@
+{
+  "id": "N00.2",
+  "label": "普通用户登录（linjian）",
+  "result": "PASS",
+  "reason": "",
+  "note": "",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/auth/login"
+}

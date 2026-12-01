@@ -127,44 +127,36 @@ func (s *Server) handleDeleteWork(w http.ResponseWriter, r *http.Request) {
 		for _, v := range rows {
 			versionIDs = append(versionIDs, v.ID)
 		}
-		// R-02/R-03：同一事务内先递减版本所有内容寻址对象引用（tarball/manifest/每个文件），
-		// ref_count 归零后 GC 可回收；缺失记录只计数不阻断删除（历史数据容错）。
+		// P1-08 整改：引用按“出现次数”释放——同一 blob 在多个版本/多个文件复用时会
+		// 有多次 +1，必须对每个版本的每个引用各 -1，不能按作品去重（否则共享摘要泄漏）。
+		// 缺失/已归零只计数，不阻断删除（历史数据容错）；失败回滚整个事务。
 		blobs := registry.NewBlobs(s.Blob, s.Store)
-		seen := map[string]bool{}
 		for i := range rows {
 			v := &rows[i]
 			v.Decode()
-			digests := make([]string, 0, len(v.Files)+2)
-			if v.DistSHA256 != nil {
-				digests = append(digests, *v.DistSHA256)
+			r, m, rerr := blobs.ReleaseVersionReferences(ctx, s.Store, v)
+			if rerr != nil {
+				return rerr
 			}
-			if v.ManifestSHA256 != nil {
-				digests = append(digests, *v.ManifestSHA256)
-			}
-			for _, f := range v.Files {
-				if f.SHA256 != "" {
-					digests = append(digests, f.SHA256)
-				}
-			}
-			for _, digest := range digests {
-				if seen[digest] {
-					continue
-				}
-				seen[digest] = true
-				ok, rerr := blobs.Release(ctx, s.Store, digest)
-				if rerr != nil {
-					return rerr
-				}
-				if ok {
-					released++
-				} else {
-					missing++
-				}
-			}
+			released += r
+			missing += m
 		}
 		if _, err := s.Store.Exec(ctx, `update approvals set status='cancelled', decision_reason='作品已删除', decided_at=now()
 			where status='pending' and (target_id=$1 or target_id = any($2))`, work.ID, versionIDs); err != nil {
 			return err
+		}
+		// P1-09 墓碑：删除后在 90 天内保留 slug 不可复用（0010 迁移建表；未部署时降级跳过）。
+		var hasTombstones bool
+		if err := s.Store.QueryRow(ctx, `select to_regclass('work_slug_tombstones') is not null`).Scan(&hasTombstones); err != nil {
+			return err
+		}
+		if hasTombstones && work.Slug != nil && *work.Slug != "" {
+			if _, err := s.Store.Exec(ctx, `insert into work_slug_tombstones(owner_id, slug, work_id, created_at, expires_at)
+				values($1, lower($2), $3, now(), now()+interval '90 days')
+				on conflict (owner_id, slug) do update set work_id=excluded.work_id, created_at=excluded.created_at, expires_at=excluded.expires_at`,
+				work.OwnerID, *work.Slug, work.ID); err != nil {
+				return err
+			}
 		}
 		_, err = s.Store.Exec(ctx, `delete from works where id=$1`, work.ID)
 		return err

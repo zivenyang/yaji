@@ -1,5 +1,7 @@
 # P1 最终评审（task-31，最终签署）
 
+> **STATUS: REJECTED / VOID（2026-12-01 独立评审后）**：独立评审对候选签署 **REJECT**；本文件的历史 PASS 与旧验收结论**全部作废**，不得作为合并/发布依据。整改与逐项复评见 [p1-independent-review-remediation.md](p1-independent-review-remediation.md)；task-32 仅完成其中 7 项复评，P1 整体仍为 REJECT，待全部 P0/P1 清零后重新整体复评。
+
 **评审人：** agent-1（reviewer，只读评审）
 **日期：** 2026-12-01 11:35（Asia/Shanghai）
 **代码基线：** 冻结候选 commit（`e0314ba` + docs `7232c80`，见 `p1-acceptance.md` §4.1）

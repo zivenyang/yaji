@@ -162,6 +162,11 @@ func (s *Server) handleGitImport(w http.ResponseWriter, r *http.Request) {
 			version.DistSHA256, version.DistSize, version.ManifestSHA256, version.DistFormat, version.CreatedAt); ierr != nil {
 			return ierr
 		}
+		// P1-04：与 create_version 一致，在版本行插入后同事务落库同步凭据扫描结果；
+		// 失败必须回滚整个 Git 导入版本。
+		if serr := persistVersionScan(r.Context(), tx, &version); serr != nil {
+			return serr
+		}
 		if derr := s.writeVersionArtifacts(r.Context(), tx, prepared); derr != nil {
 			return derr
 		}

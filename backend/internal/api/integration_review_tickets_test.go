@@ -206,26 +206,16 @@ func TestTicketBindingAndRevocation(t *testing.T) {
 	if issuedVis != "private" || boundSession == nil || boundToken != nil {
 		t.Fatalf("私有预览票据应记录 private + session_id: vis=%s session=%v token=%v", issuedVis, boundSession, boundToken)
 	}
-	// 私有下载票据要求当前请求凭证正是绑定凭证。
-	dl := owner.mustStatus(http.StatusOK, http.MethodPost, downloadPath, nil)
-	sessionDownloadURL := dl["url"].(string)
-	if hasDist {
-		if code, _, _ := owner.do(http.MethodGet, sessionDownloadURL, nil, "", nil); code != http.StatusOK {
-			t.Fatalf("所有者有效会话下载失败: %d", code)
-		}
-	} else {
-		t.Log("P1-06 确定性 tarball 尚未接线，跳过下载兑换断言")
+	// P0-02：私有作品不提供分发字节，owner 下载票据签发必须 403 download_disabled；
+	// 私有票据绑定语义由上面的预览票据覆盖（预览不受 allowDownload 影响）。
+	status, body, _ := owner.json(http.MethodPost, downloadPath, map[string]any{}, nil)
+	if status != http.StatusForbidden || body["error"].(map[string]any)["code"] != "download_disabled" {
+		t.Fatalf("私有作品 owner 下载票据期望 403 download_disabled，实际 %d %+v", status, body)
 	}
 	// 退出后：旧 Cookie 与匿名请求都必须 404。
 	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/auth/logout", nil)
 	if code, _, _ := fetchURL(t, sessionPreviewURL); code != http.StatusNotFound {
 		t.Fatalf("退出后旧私有预览票据期望 404，实际 %d", code)
-	}
-	if code, _, _ := fetchURL(t, sessionDownloadURL); code != http.StatusNotFound {
-		t.Fatalf("退出后匿名下载旧私有票据期望 404，实际 %d", code)
-	}
-	if code, _, _ := owner.do(http.MethodGet, sessionDownloadURL, nil, "", nil); code != http.StatusNotFound {
-		t.Fatalf("退出后旧会话下载旧私有票据期望 404，实际 %d", code)
 	}
 
 	// 重新登录后使用 access token 签发的私有票据：撤销令牌后必须失效。

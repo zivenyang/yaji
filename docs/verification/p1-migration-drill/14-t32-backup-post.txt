@@ -1,0 +1,12 @@
+=== 2026-12-01T05:14:52Z P1-15 迁移后一致性备份（供恢复 P1 状态）===
+导出 PostgreSQL…
+快照 RustFS 数据卷（短暂停止 rustfs）…
+ Container yaji-p1-t32-rustfs-1 Stopping 
+ Container yaji-p1-t32-rustfs-1 Stopped 
+恢复服务…
+备份完成：/Users/yangziwen/yaji-backups/20261201T051452Z
+  postgres.dump       sha256:588ad20f7a7797b71663d2d57bcb6144746f1e3026c005f2770d611d9be0c3eb
+  rustfs-data.tar.gz  sha256:71df23a84912b327087535b7c94c325a70803dbba22748bd593f1dd7459ab099
+  备份含私有数据，请按运维策略加密/离机保存；密钥不在备份中。
+备份目录：/Users/yangziwen/yaji-backups/20261201T051452Z
+backup-post exit=0

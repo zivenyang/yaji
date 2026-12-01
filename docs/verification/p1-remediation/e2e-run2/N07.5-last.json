@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "path": "LICENSE",
+      "size": 376,
+      "sha256": "sha256:89e7224f1b06fd2a57f61c4c92b749c20cdd26921090b5ef27f4e026599a8eb6",
+      "contentType": "application/octet-stream"
+    },
+    {
+      "path": "content.md",
+      "size": 215,
+      "sha256": "sha256:d9f986053658dcaea8eae93c9da72f35066ffec3ae2ed6e799b0ff09782f3561",
+      "contentType": "text/markdown; charset=utf-8"
+    }
+  ],
+  "previewAvailable": true,
+  "versionId": "ver_effs7u72caod47e1747g",
+  "workId": "wk_pnh9u2883s3s19cmpv60"
+}

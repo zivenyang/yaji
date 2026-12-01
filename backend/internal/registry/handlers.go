@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"mime"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 	"time"
 
@@ -73,6 +75,131 @@ func (s *Service) redirectAlias(w http.ResponseWriter, r *http.Request, pkg reso
 		return
 	}
 	http.Redirect(w, r, target, http.StatusPermanentRedirect)
+}
+
+// registryWorkProjection / registryVersionRef 把 model 映射为 workstate 判定输入。
+func registryWorkProjection(w *model.Work) workstate.Work {
+	if w == nil {
+		return workstate.Work{}
+	}
+	return workstate.Work{
+		ID: w.ID, OwnerID: w.OwnerID, Visibility: w.Visibility,
+		Archived: w.ArchivedAt != nil, ModerationState: w.ModerationState,
+	}
+}
+
+func registryVersionRef(v *model.WorkVersion) workstate.VersionRef {
+	if v == nil {
+		return workstate.VersionRef{}
+	}
+	return workstate.VersionRef{
+		ID: v.ID, WorkID: v.WorkID, Semver: v.Semver, Status: v.Status,
+		Prerelease: v.Prerelease, PublishedAt: v.PublishedAt,
+	}
+}
+
+// distributionError 对 Registry 入口执行统一分发策略（P0-02）：Registry 面向匿名读者，
+// 仅公开未下架 + allowDownload=true + published 版本可出 manifest/dist/files 字节。
+// 下架按实例配置 410/404，私有/隔离/撤回按 workstate 语义 404/403/409，不泄露存在性。
+func (s *Service) distributionError(work *model.Work, version *model.WorkVersion) *httpx.APIError {
+	werr := workstate.CanDistribute(registryWorkProjection(work), registryVersionRef(version),
+		workstate.GuestViewer(), work != nil && work.AllowDownload)
+	if werr == nil {
+		return nil
+	}
+	status := werr.HTTPStatus
+	if werr.Code == workstate.CodeWorkTakenDown {
+		status = s.takedownStatus()
+	}
+	return httpx.Err(status, werr.Code, werr.Message)
+}
+
+// isDynamicVersionRef 判断是否动态标签（latest/next）。动态标签的 manifest/dist 必须短缓存并重验，
+// 精确版本可长缓存；见 P1-17。
+func isDynamicVersionRef(ref string) bool {
+	switch strings.ToLower(strings.TrimSpace(ref)) {
+	case "latest", "next", "@latest", "@next":
+		return true
+	}
+	return false
+}
+
+// cacheControlForVersionRef 返回 Registry 版本资源的缓存策略：动态标签短 TTL+重验，
+// 精确版本（不可变内容）长缓存 immutable（P1-17；P0-02 的 public dist 短缓存用于票据/包直出入口）。
+func cacheControlForVersionRef(ref string) string {
+	if isDynamicVersionRef(ref) {
+		return "public, max-age=30, must-revalidate"
+	}
+	return "public, max-age=31536000, immutable"
+}
+
+// activeFileExt 按扩展名识别可执行/可脚本化内容（即使元数据 Content-Type 被错标也要降级）。
+func activeFileExt(filePath string) bool {
+	switch strings.ToLower(path.Ext(filePath)) {
+	case ".html", ".htm", ".xhtml", ".xht", ".svg", ".svgz", ".xml", ".xsl", ".xslt",
+		".js", ".mjs", ".cjs", ".jsx", ".css", ".wasm", ".swf", ".pdf":
+		return true
+	}
+	return false
+}
+
+// activeFileType 按 MIME 识别活动内容类型。
+func activeFileType(contentType string) bool {
+	switch strings.ToLower(strings.TrimSpace(strings.SplitN(contentType, ";", 2)[0])) {
+	case "text/html", "application/xhtml+xml", "image/svg+xml",
+		"text/xml", "application/xml", "text/javascript", "application/javascript",
+		"application/x-javascript", "application/ecmascript", "text/ecmascript",
+		"text/css", "application/pdf", "application/wasm", "application/x-shockwave-flash":
+		return true
+	}
+	return false
+}
+
+// safeFileContentType 返回 Registry files 的对外 Content-Type（P0-01）：
+// 活动内容一律降级为 text/plain; charset=utf-8（或 octet-stream），其余保留元数据/扩展名类型；
+// 空类型归一为 application/octet-stream，任何值都配合 nosniff + attachment。
+func safeFileContentType(meta *model.FileMeta, filePath string) string {
+	raw := ""
+	if meta != nil {
+		raw = strings.TrimSpace(meta.ContentType)
+	}
+	lower := strings.ToLower(raw)
+	base := strings.TrimSpace(strings.SplitN(lower, ";", 2)[0])
+	if raw == "" {
+		base = strings.TrimSpace(strings.ToLower(mime.TypeByExtension(path.Ext(filePath))))
+		if i := strings.IndexByte(base, ';'); i >= 0 {
+			base = strings.TrimSpace(base[:i])
+		}
+	}
+	if activeFileType(base) || activeFileExt(filePath) {
+		// 即使被错标成 text/plain 的活动扩展名也统一按纯文本；绝不回内联 MIME。
+		if activeFileExt(filePath) && !activeFileType(base) {
+			return "application/octet-stream"
+		}
+		return "text/plain; charset=utf-8"
+	}
+	if base == "" {
+		return "application/octet-stream"
+	}
+	if strings.HasPrefix(base, "text/") && !strings.Contains(lower, "charset") {
+		return base + "; charset=utf-8"
+	}
+	return raw
+}
+
+// fileAttachmentDisposition 生成附件下载头（含 UTF-8 文件名安全编码）。
+func fileAttachmentDisposition(filePath string) string {
+	name := filePath
+	if i := strings.LastIndex(name, "/"); i >= 0 {
+		name = name[i+1:]
+	}
+	if name == "" {
+		name = "file"
+	}
+	if disp := mime.FormatMediaType("attachment", map[string]string{"filename": name}); disp != "" {
+		return disp
+	}
+	return `attachment; filename="file"`
 }
 
 // handleWellKnown 返回 Registry 协议与实例发现信息。
@@ -237,6 +364,12 @@ func (s *Service) handleManifest(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, ae)
 		return
 	}
+	if ae := s.distributionError(pkg.work, version); ae != nil {
+		// P0-02：分发拒绝响应不得被共享缓存；httpx.WriteJSON 会保留调用方已设置的 Cache-Control。
+		w.Header().Set("Cache-Control", workstate.CacheControlPrivateNoStore)
+		httpx.WriteError(w, r, ae)
+		return
+	}
 	body, err := s.Blobs.GetManifest(r.Context(), *version.ManifestSHA256)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
@@ -246,8 +379,10 @@ func (s *Service) handleManifest(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "版本清单校验失败"))
 		return
 	}
-	// 清单内容不可变，可长期缓存；takedown/转私仍由前面的可见性校验即时拦截。
-	s.writeBytes(w, r, body, "application/json", manifestETag(*version.ManifestSHA256), "public, max-age=31536000, immutable")
+	// 动态标签（latest/next）必须短 TTL 重验；精确版清单不可变可长缓存（P1-17）。
+	// 下架/转私/隔离由前序 resolvePackage 与 distributionError 每次请求即时拦截。
+	s.writeBytes(w, r, body, "application/json; charset=utf-8",
+		manifestETag(*version.ManifestSHA256), cacheControlForVersionRef(versionOrTag))
 }
 
 // handleDist 返回固定版本的确定性 tarball（每次校验大小与 SHA-256）。
@@ -272,6 +407,12 @@ func (s *Service) handleDist(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, ae)
 		return
 	}
+	if ae := s.distributionError(pkg.work, version); ae != nil {
+		// P0-02：分发拒绝响应不得被共享缓存；httpx.WriteJSON 会保留调用方已设置的 Cache-Control。
+		w.Header().Set("Cache-Control", workstate.CacheControlPrivateNoStore)
+		httpx.WriteError(w, r, ae)
+		return
+	}
 	data, err := s.Blobs.GetVerified(r.Context(), *version.DistSHA256, *version.DistSize)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
@@ -284,7 +425,14 @@ func (s *Service) handleDist(w http.ResponseWriter, r *http.Request) {
 	name := versionFileName(pkg.pkg, version)
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", name))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	s.writeBytes(w, r, data, "application/gzip", manifestETag(*version.DistSHA256), "public, max-age=300, must-revalidate")
+	// 精确版 tarball 不可变可长缓存；动态标签短 TTL 重验（P1-17）。
+	written := s.writeBytes(w, r, data, "application/gzip", manifestETag(*version.DistSHA256),
+		cacheControlForVersionRef(versionID))
+	if written && s.installRecorder != nil {
+		// P1-12：只有完整 200 GET 的 dist 字节成功写出才计 install；HEAD/304/4xx/5xx 不计，
+		// 埋点失败由 api 层 SafeRecord 自行吞掉，不阻断分发。
+		s.installRecorder(r, pkg.work, version)
+	}
 }
 
 // handleFile 返回版本内单个文件（从内容寻址 blob 读取并校验）。不含公共 /blobs/{hash} 入口。
@@ -334,12 +482,23 @@ func (s *Service) handleFile(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "文件对象大小不一致"))
 		return
 	}
-	contentType := meta.ContentType
-	if contentType == "" {
-		contentType = "application/octet-stream"
+	if ae := s.distributionError(pkg.work, version); ae != nil {
+		// P0-02：分发拒绝响应不得被共享缓存；httpx.WriteJSON 会保留调用方已设置的 Cache-Control。
+		w.Header().Set("Cache-Control", workstate.CacheControlPrivateNoStore)
+		httpx.WriteError(w, r, ae)
+		return
 	}
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	s.writeBytes(w, r, data, contentType, manifestETag(meta.SHA256), "public, max-age=300, must-revalidate")
+	// P0-01：Registry 文件一律附件下载；活动内容降级为纯文本/octet-stream，禁止内联执行；
+	// nosniff + CSP sandbox/frame-ancestors none 在 HTTP/HEAD/304 上保持一致（writeBytesWithHeaders）。
+	headers := map[string]string{
+		"Content-Disposition":          fileAttachmentDisposition(filePath),
+		"X-Content-Type-Options":       "nosniff",
+		"Content-Security-Policy":      "sandbox; default-src 'none'; frame-ancestors 'none'",
+		"X-Frame-Options":              "DENY",
+		"Cross-Origin-Resource-Policy": "same-origin",
+	}
+	s.writeBytesWithHeaders(w, r, data, safeFileContentType(meta, filePath),
+		manifestETag(meta.SHA256), cacheControlForVersionRef(versionID), headers)
 }
 
 // manifestETag 把摘要转成强 ETag。
@@ -364,20 +523,33 @@ func (s *Service) writeJSON(w http.ResponseWriter, r *http.Request, v any, cache
 }
 
 // writeBytes 写入响应并处理条件请求（If-None-Match → 304）。
-func (s *Service) writeBytes(w http.ResponseWriter, r *http.Request, body []byte, contentType, etag, cacheControl string) {
+// 返回 true 表示本次写入了完整 200 响应体（GET 且非 304）；HEAD/304 返回 false。
+func (s *Service) writeBytes(w http.ResponseWriter, r *http.Request, body []byte, contentType, etag, cacheControl string) bool {
+	return s.writeBytesWithHeaders(w, r, body, contentType, etag, cacheControl, nil)
+}
+
+// writeBytesWithHeaders 在 writeBytes 基础上设置表示头（Content-Type/Disposition/CSP 等）。
+// 关键：Content-Type 与附加头在 304/HEAD 分支之前写入，保证条件请求与缓存复用的表示语义一致
+// （P0-01 要求 HTTP/HEAD/304 一致；304 不写 Content-Length 与正文）。
+func (s *Service) writeBytesWithHeaders(w http.ResponseWriter, r *http.Request, body []byte, contentType, etag, cacheControl string, headers map[string]string) bool {
 	w.Header().Set("X-Yaji-Protocol", ProtocolVersion)
 	w.Header().Set("Cache-Control", cacheControl)
 	w.Header().Set("ETag", etag)
+	w.Header().Set("Content-Type", contentType)
+	for k, v := range headers {
+		w.Header().Set(k, v)
+	}
 	if matchesETag(r.Header.Get("If-None-Match"), etag) {
 		w.WriteHeader(http.StatusNotModified)
-		return
+		return false
 	}
-	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Length", fmt.Sprintf("%d", len(body)))
 	w.WriteHeader(http.StatusOK)
-	if r.Method != http.MethodHead {
-		_, _ = w.Write(body)
+	if r.Method == http.MethodHead {
+		return false
 	}
+	_, _ = w.Write(body)
+	return true
 }
 
 func etagOf(body []byte) string { return `"` + storage.SHA256Hex(body) + `"` }

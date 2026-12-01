@@ -19,6 +19,7 @@ import (
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
 	"yaji/internal/mcp"
+	"yaji/internal/workstate"
 )
 
 func strSchema(desc string) map[string]any {
@@ -182,7 +183,11 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, name string, args 
 	canonical, _ := json.Marshal(argMap)
 	ctx := context.WithValue(r.Context(), agentToolContextKey{}, true)
 	if idemKey == "" {
-		_, result, te := s.executeTool(r.WithContext(ctx), actor, name, canonical)
+		innerCtx, hooks := withUploadCleanupHooks(ctx)
+		status, result, te := s.executeTool(r.WithContext(innerCtx), actor, name, canonical)
+		if te == nil && status >= 200 && status < 300 {
+			s.runUploadCleanupHooks(hooks)
+		}
 		return result, te
 	}
 	if len(idemKey) < 8 || len(idemKey) > 128 {
@@ -192,9 +197,12 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, name string, args 
 	req := idemRequest{"user:" + actor.User.ID, "mcp:" + name, idemKey, hex.EncodeToString(sum[:])}
 	var result map[string]any
 	var te *mcp.ToolError
+	var uploadHooks *uploadCleanupHooks
 	replay, err := s.runIdempotent(ctx, req, func(ctx context.Context) (int, string, string, string) {
 		var status int
-		status, result, te = s.executeTool(r.WithContext(ctx), actor, name, canonical)
+		innerCtx, hooks := withUploadCleanupHooks(ctx)
+		uploadHooks = hooks
+		status, result, te = s.executeTool(r.WithContext(innerCtx), actor, name, canonical)
 		if te != nil {
 			op, _ := te.Details["operationId"].(string)
 			return status, "application/json", string(mustJSON(toolErrorResult(te, op))), op
@@ -208,7 +216,13 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, name string, args 
 		}
 		return nil, toolErr("retry_same_key", "未能确认结果，请用相同幂等键重试", []string{"保留原参数与原键"})
 	}
+	// 幂等事务已成功提交（无 err）；此时才允许删除已消费上传的 S3 对象。
+	s.runUploadCleanupHooks(uploadHooks)
 	if replay != nil {
+		// P1-13：MCP 幂等重放同样先按当前角色/作品/版本状态重新授权。
+		if gerr := s.mcpReplayGuard(r, actor, name, canonical); gerr != nil {
+			return nil, gerr
+		}
 		if err := json.Unmarshal([]byte(*replay.Body), &result); err != nil {
 			return nil, toolErr("internal", "幂等结果损坏", nil)
 		}
@@ -225,6 +239,77 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, name string, args 
 		return result, nil
 	}
 	return result, te
+}
+
+// mcpReplayGuard 在 MCP 幂等重放前重新校验角色与目标状态（P1-13）。
+// 防止下架/转私/撤回/隔离/归档后的旧成功结果被直接回放；同键异体由 request hash 另行返回 409。
+func (s *Server) mcpReplayGuard(r *http.Request, actor *auth.Actor, name string, canonical []byte) *mcp.ToolError {
+	var args map[string]any
+	_ = json.Unmarshal(canonical, &args)
+	workID, _ := args["workId"].(string)
+	versionID, _ := args["versionId"].(string)
+	scope := auth.ScopePublish
+	for _, tool := range s.Tools() {
+		if tool.Name == name {
+			scope = tool.Scope
+			break
+		}
+	}
+	if scope == auth.ScopeAdmin {
+		if !actor.IsAdmin() || !actor.HasScope(auth.ScopeAdmin) {
+			return toolErr("forbidden", "重放该管理员操作需要 yaji:admin 权限", errorNextSteps("forbidden"))
+		}
+	} else if !actor.HasScope(scope) {
+		return toolErr("forbidden", "当前授权缺少重放该操作所需 scope："+scope, errorNextSteps("forbidden"))
+	}
+	// 申诉处置重放：申诉已结案时不能回放旧成功。
+	if name == "yaji_decide_appeal" {
+		if appealID, _ := args["appealId"].(string); appealID != "" {
+			var status string
+			if err := s.Store.QueryRow(r.Context(), `select status from work_appeals where id=$1`, appealID).Scan(&status); err != nil {
+				return toolErr("not_found", "申诉不存在", errorNextSteps("not_found"))
+			}
+			if status != "open" {
+				return toolErr(workstate.CodeInvalidState, "申诉已处置，不能重放旧的成功结果", errorNextSteps(workstate.CodeInvalidState))
+			}
+		}
+	}
+	if workID == "" {
+		return nil
+	}
+	work, err := s.getWork(r.Context(), workID)
+	if err != nil {
+		return toolErr("not_found", "作品不存在或不可见", errorNextSteps("not_found"))
+	}
+	adminTool := scope == auth.ScopeAdmin
+	action := ""
+	switch name {
+	case "yaji_unarchive_work":
+		action = "unarchive"
+	case "yaji_archive_work":
+		action = "archive"
+	}
+	if !adminTool {
+		if work.ModerationState == workstate.ModerationTakenDown {
+			return toolErr(workstate.CodeWorkTakenDown, "作品已下架，不能重放旧的成功结果", errorNextSteps(workstate.CodeWorkTakenDown))
+		}
+		if work.Visibility != workstate.VisibilityPublic && actor.User.ID != work.OwnerID {
+			return toolErr("not_found", "作品不存在或不可见", errorNextSteps("not_found"))
+		}
+		if work.ArchivedAt != nil && action != "unarchive" {
+			return toolErr(workstate.CodeWorkArchived, "作品已归档，写操作不能重放旧的成功结果", errorNextSteps(workstate.CodeWorkArchived))
+		}
+	}
+	if versionID != "" {
+		version, verr := s.getVersionInWork(r.Context(), workID, versionID)
+		if verr != nil {
+			return toolErr(workstate.CodeVersionNotFound, "指定版本不可见", errorNextSteps(workstate.CodeVersionNotFound))
+		}
+		if version.Status == workstate.VersionWithdrawn || version.Status == workstate.VersionQuarantined {
+			return toolErr(workstate.CodeVersionNotFound, "版本已撤回或隔离，不能重放旧的成功结果", errorNextSteps(workstate.CodeVersionNotFound))
+		}
+	}
+	return nil
 }
 
 type agentToolContextKey struct{}

@@ -17,6 +17,10 @@ import (
 // 迁移必须先校验再打包/删除旧对象，避免把错误字节当成分发包（R-04）。
 var ErrLegacyFileMismatch = errors.New("registry: 旧对象字节与文件元数据不一致")
 
+// ErrLegacyCleanupFailed 表示分发包已写入/校验通过，但旧对象删除失败（重试可续；
+// 命令必须非零退出并保留失败清单，不能伪报完成）。
+var ErrLegacyCleanupFailed = errors.New("registry: 旧对象清理失败")
+
 // verifyLegacyFile 校验旧对象字节的大小与 SHA-256 与 version.Files 元数据一致。
 // meta.SHA256 兼容 "sha256:<hex>" 与裸 hex 两种历史写法；不一致返回 ErrLegacyFileMismatch。
 func verifyLegacyFile(meta model.FileMeta, data []byte) error {
@@ -215,7 +219,11 @@ type LegacyMigrationReport struct {
 	DistFormat     string
 	// LegacyKeys 是迁移成功后可删除的旧对象 key（versions/<verId>/...）。
 	LegacyKeys []string
-	Warnings   []string
+	// Verified 表示删除旧对象前已回读校验 dist/manifest/文件字节与元数据一致。
+	Verified bool
+	// RemovedLegacy 是实际删除成功的旧对象数（不是计划数；删除失败会返回 ErrLegacyCleanupFailed）。
+	RemovedLegacy int
+	Warnings      []string
 }
 
 // MigrateLegacyVersion 把一个旧版本从 versions/<verId>/... 迁移为内容寻址 blobs：
@@ -256,7 +264,16 @@ func (s *Service) MigrateLegacyVersion(ctx context.Context, versionID string, dr
 		report.LegacyKeys = legacyKeys(version)
 		report.Warnings = append(report.Warnings, "版本分发包已存在，仅清理旧对象")
 		if !dryRun {
-			s.removeLegacyObjects(ctx, report)
+			// P1-07：删旧对象前回读校验 dist/manifest/文件，避免把不可用对象当已完成。
+			if err := s.verifyVersionArtifacts(ctx, version.ID); err != nil {
+				return report, err
+			}
+			report.Verified = true
+			removed, failures := s.removeLegacyObjects(ctx, report)
+			report.RemovedLegacy = removed
+			if len(failures) > 0 {
+				return report, fmt.Errorf("%w: %s", ErrLegacyCleanupFailed, strings.Join(failures, "; "))
+			}
 		}
 		return report, nil
 	}
@@ -295,8 +312,47 @@ func (s *Service) MigrateLegacyVersion(ctx context.Context, versionID string, dr
 	}); err != nil {
 		return nil, err
 	}
-	s.removeLegacyObjects(ctx, report)
+	// P1-07：写入完成后先回读校验（tarball/manifest/每个文件），再删除旧对象。
+	if err := s.verifyVersionArtifacts(ctx, version.ID); err != nil {
+		return report, fmt.Errorf("registry: 版本 %s 迁移后校验失败（旧对象保留）: %w", version.ID, err)
+	}
+	report.Verified = true
+	removed, failures := s.removeLegacyObjects(ctx, report)
+	report.RemovedLegacy = removed
+	if len(failures) > 0 {
+		return report, fmt.Errorf("%w: %s", ErrLegacyCleanupFailed, strings.Join(failures, "; "))
+	}
 	return report, nil
+}
+
+// verifyVersionArtifacts 回读版本分发包与文件对象，校验 SHA-256/大小与元数据一致；
+// 任一缺失/不一致返回错误，调用方不得删除旧对象。
+func (s *Service) verifyVersionArtifacts(ctx context.Context, versionID string) error {
+	version, err := db.One[model.WorkVersion](ctx, s.Store, `select * from work_versions where id=$1`, versionID)
+	if err != nil {
+		return fmt.Errorf("registry: 读取版本 %s 失败: %w", versionID, err)
+	}
+	version.Decode()
+	if version.DistSHA256 == nil || version.DistSize == nil || version.ManifestSHA256 == nil {
+		return fmt.Errorf("registry: 版本 %s 分发包字段不完整", versionID)
+	}
+	if _, err := s.Blobs.GetVerified(ctx, *version.DistSHA256, *version.DistSize); err != nil {
+		return fmt.Errorf("registry: 回读 tarball %s 失败: %w", *version.DistSHA256, err)
+	}
+	if _, err := s.Blobs.GetManifest(ctx, *version.ManifestSHA256); err != nil {
+		return fmt.Errorf("registry: 回读 manifest %s 失败: %w", *version.ManifestSHA256, err)
+	}
+	for _, meta := range version.Files {
+		data, err := s.Blobs.Get(ctx, meta.SHA256)
+		if err != nil {
+			return fmt.Errorf("registry: 回读文件 %s 失败: %w", meta.Path, err)
+		}
+		if int64(len(data)) != meta.Size {
+			return fmt.Errorf("registry: 文件 %s 大小 %d 与元数据 %d 不一致: %w",
+				meta.Path, len(data), meta.Size, ErrLegacyFileMismatch)
+		}
+	}
+	return nil
 }
 
 // legacyKeys 返回旧存储布局下该版本的所有对象 key。
@@ -309,11 +365,19 @@ func legacyKeys(version *model.WorkVersion) []string {
 	return keys
 }
 
-// removeLegacyObjects 删除旧对象；失败只记录 warning（数据库已指向 blobs，旧对象可稍后重试清理）。
-func (s *Service) removeLegacyObjects(ctx context.Context, report *LegacyMigrationReport) {
+// removeLegacyObjects 删除旧对象并返回实际删除数/失败清单；删除失败由调用方计入
+// ErrLegacyCleanupFailed 并保留重试语义（数据库已指向 blobs，重跑只重试清理）。
+func (s *Service) removeLegacyObjects(ctx context.Context, report *LegacyMigrationReport) (int, []string) {
+	removed := 0
+	failures := make([]string, 0)
 	for _, key := range report.LegacyKeys {
 		if err := s.Blobs.store.Delete(ctx, key); err != nil && !errors.Is(err, storage.ErrNotFound) {
-			report.Warnings = append(report.Warnings, fmt.Sprintf("删除旧对象 %s 失败: %v", key, err))
+			msg := fmt.Sprintf("删除旧对象 %s 失败: %v", key, err)
+			report.Warnings = append(report.Warnings, msg)
+			failures = append(failures, msg)
+			continue
 		}
+		removed++
 	}
+	return removed, failures
 }

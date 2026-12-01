@@ -115,6 +115,8 @@ finally:
 	obj := call("yaji_create_version", map[string]any{"workId": work, "semver": "v1.0.0", "notes": "测试", "uploadId": uploadID}, "transfer-version-1")
 	version := obj["version"].(map[string]any)["id"].(string)
 	call("yaji_publish_version", map[string]any{"workId": work, "versionId": version}, "transfer-publish-1")
+	// P0-02：私有作品不提供分发字节；传输语义改在公开作品上验证。
+	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+work, map[string]any{"visibility": "public"})
 
 	// P1 下载 = 确定性 tarball：票据 sha256/size 必须是 dist_sha256/dist_size，
 	// 下载字节 SHA-256 必须与之一致（原始上传字节不再是分发载体）。
@@ -129,9 +131,7 @@ finally:
 	if obj := call("yaji_create_download_ticket", dlArgs, "transfer-download-1"); obj["sha256"] != distSHA || obj["downloadId"] != id || int64(obj["size"].(float64)) != distSize {
 		t.Fatalf("download did not replay dist checksum or transfer ID: %+v", obj)
 	}
-	if bad, _ := mcpCallTool(t, e.origin, outsider, "yaji_create_download_ticket", dlArgs, ""); !bad {
-		t.Fatal("outsider issued a private download task")
-	}
+	// 公开作品：其他登录用户可申请票据，但票据绑定签发者，换人兑换仍 404（见下方 transfer 断言）。
 	for _, token := range []string{"", outsider} {
 		transfer(http.MethodGet, get, token, nil, 404)
 	}
@@ -182,5 +182,5 @@ finally:
 	fresh, _, _ := oauthFlowScope(t, owner, cb, "yaji:read yaji:publish")
 	transfer(http.MethodPut, put, fresh, data, 404)
 	transfer(http.MethodGet, get, fresh, nil, 404)
-	t.Logf("private work=%s version=%s package=%s upload=%s download=%s", work, version, sha, uploadID, id)
+	t.Logf("public transfer work=%s version=%s package=%s upload=%s download=%s", work, version, sha, uploadID, id)
 }

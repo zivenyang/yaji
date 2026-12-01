@@ -217,16 +217,9 @@ func (s *Server) handleGetWork(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
-		// 兼容历史数据与客户端：v1.2.0 与 1.2.0 同优先级（§3.3.5），按规范化结果比较。
-		normalized := selector
-		if n, nerr := semver.Normalize(selector); nerr == nil {
-			normalized = n
-		}
-		version, err = db.One[model.WorkVersion](r.Context(), s.Store,
-			`select * from work_versions where work_id=$1
-			 and (lower(semver)=lower($2) or lower(semver)=lower($3) or lower(ltrim(semver,'vV'))=lower($3))
-			 order by created_at desc limit 1`,
-			work.ID, selector, normalized)
+		// P0-04：精确版只按完整规范化标识（含 build metadata）严格匹配；
+		// 不做优先级兜底、不忽略 build：1.0.0 在 1.0.0+first/+second 并存时返回 404。
+		version, err = s.findVersionByExactSemver(r.Context(), work.ID, selector)
 		if err != nil {
 			if err == db.ErrNotFound {
 				httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "version_not_found", "指定版本不存在"))
@@ -235,7 +228,6 @@ func (s *Server) handleGetWork(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-		version.Decode()
 	}
 	// 固定版本链接不回退：撤回/隔离版本对非所有者一律 404 version_not_found。
 	if version != nil && !s.requireReadableVersion(w, r, actor, work, version) {
@@ -564,7 +556,7 @@ func (s *Server) handlePatchWork(w http.ResponseWriter, r *http.Request) {
 	if newSlug != nil && work.Slug != nil && *work.Slug != *newSlug {
 		err = s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
 			if _, aerr := tx.Exec(r.Context(), `insert into work_slug_aliases(owner_id,old_slug,work_id,created_at,expires_at)
-				values($1,$2,$3,now(),now()+interval '180 days') on conflict do nothing`, work.OwnerID, *work.Slug, work.ID); aerr != nil {
+				values($1,$2,$3,now(),now()+interval '90 days') on conflict do nothing`, work.OwnerID, *work.Slug, work.ID); aerr != nil {
 				return aerr
 			}
 			row, uerr := db.One[model.Work](r.Context(), tx, updateSQL, args...)
@@ -623,17 +615,11 @@ func (s *Server) handlePatchVisibility(w http.ResponseWriter, r *http.Request, a
 			s.writeWorkstateError(w, r, err)
 			return
 		}
-		if needs, conflict, details := legalPublishStatus(versions); needs {
-			code := "legal_confirmation_required"
-			message := "公开前需要确认版权协议检测结果"
-			if conflict {
-				code = "license_conflict"
-				message = "结构化协议与包内协议文件冲突，公开前需要作者确认"
-			}
-			httpx.WriteError(w, r, httpx.ErrDetails(http.StatusConflict, code, message, details))
+		if !s.guardPublicRelease(w, r, versions, nil) {
 			return
 		}
-		if s.Cfg.PublishReview == "manual" {
+		// P1-14：manual 仅对“从未公开过”的首次公开生效；复公开直接生效。
+		if s.Cfg.PublishReview == "manual" && !work.EverPublic {
 			s.requestPublicApproval(w, r, actor, work, explicitIssues)
 			return
 		}
@@ -790,52 +776,128 @@ func legalPublishStatus(versions []model.WorkVersion) (needs, conflict bool, det
 		return false, false, nil
 	}
 	for i := range versions {
-		v := &versions[i]
-		if v.ID != targetID || v.LicenseSource == "user" {
-			continue
+		if versions[i].ID == targetID {
+			return legalStatusForVersion(&versions[i])
 		}
-		if len(v.LegalDetection) == 0 {
-			return false, false, nil
-		}
-		var det struct {
-			NeedsConfirmation bool `json:"needsConfirmation"`
-			License           struct {
-				Source     string           `json:"source"`
-				Conflict   bool             `json:"conflict"`
-				Confidence string           `json:"confidence"`
-				Candidates []map[string]any `json:"candidates"`
-				Evidence   []string         `json:"evidence"`
-				Suggested  struct {
-					Kind string `json:"kind"`
-				} `json:"suggested"`
-			} `json:"license"`
-			Copyright struct {
-				Candidates []map[string]any `json:"candidates"`
-			} `json:"copyright"`
-		}
-		if err := json.Unmarshal(v.LegalDetection, &det); err != nil {
-			return false, false, nil
-		}
-		// §3.3.8/§8.2：「未声明协议」（包内没有任何协议文件/声明）默认保留所有权利，
-		// 公开时只给非阻断提示，不要求作者确认；只有协议冲突、低置信度候选或多持有人
-		// 等需要作者裁决的情况才阻塞公开。
-		unspecifiedNoDiscovery := det.License.Source == "none" &&
-			det.License.Suggested.Kind == "unspecified" && len(det.License.Candidates) == 0 &&
-			len(det.Copyright.Candidates) <= 1
-		if !unspecifiedNoDiscovery {
-			needs = det.NeedsConfirmation || det.License.Conflict || det.License.Confidence == "low"
-		}
-		if !needs {
-			return false, false, nil
-		}
-		details = map[string]any{
-			"versionId": v.ID, "licenseConflict": det.License.Conflict,
-			"candidates": det.License.Candidates, "evidenceFiles": det.License.Evidence,
-			"legalDetection": json.RawMessage(v.LegalDetection),
-		}
-		return true, det.License.Conflict, details
 	}
 	return false, false, nil
+}
+
+// legalStatusForVersion 判断单个版本是否因协议冲突/低置信度需要作者确认。
+// licenseSource=user 表示作者已手动确认；「未声明协议」不阻断（设计 §3.3.2/§3.3.8）。
+func legalStatusForVersion(v *model.WorkVersion) (needs, conflict bool, details map[string]any) {
+	if v == nil || v.LicenseSource == "user" || len(v.LegalDetection) == 0 {
+		return false, false, nil
+	}
+	var det struct {
+		NeedsConfirmation bool `json:"needsConfirmation"`
+		License           struct {
+			Source     string           `json:"source"`
+			Conflict   bool             `json:"conflict"`
+			Confidence string           `json:"confidence"`
+			Candidates []map[string]any `json:"candidates"`
+			Evidence   []string         `json:"evidence"`
+			Suggested  struct {
+				Kind string `json:"kind"`
+			} `json:"suggested"`
+		} `json:"license"`
+		Copyright struct {
+			Candidates []map[string]any `json:"candidates"`
+		} `json:"copyright"`
+	}
+	if err := json.Unmarshal(v.LegalDetection, &det); err != nil {
+		return false, false, nil
+	}
+	// §3.3.8/§8.2：包内没有任何协议文件/声明的「未声明」只作提示，不阻塞公开；
+	// 只有冲突、低置信度候选或多持有人等需作者裁决的情况才阻塞。
+	unspecifiedNoDiscovery := det.License.Source == "none" &&
+		det.License.Suggested.Kind == "unspecified" && len(det.License.Candidates) == 0 &&
+		len(det.Copyright.Candidates) <= 1
+	if !unspecifiedNoDiscovery {
+		needs = det.NeedsConfirmation || det.License.Conflict || det.License.Confidence == "low"
+	}
+	if !needs {
+		return false, false, nil
+	}
+	return true, det.License.Conflict, map[string]any{
+		"versionId": v.ID, "licenseConflict": det.License.Conflict,
+		"candidates": det.License.Candidates, "evidenceFiles": det.License.Evidence,
+		"legalDetection": json.RawMessage(v.LegalDetection),
+	}
+}
+
+// scanBlockFindings 返回版本凭据扫描命中项（P1-04），details 只给 path/line/code，不含秘密。
+func scanBlockFindings(v *model.WorkVersion) (blocked bool, findings []map[string]any) {
+	if v == nil {
+		return false, nil
+	}
+	if len(v.ScanFindings) > 0 {
+		var items []struct {
+			Code     string `json:"code"`
+			Severity string `json:"severity"`
+			Path     string `json:"path"`
+			Line     int    `json:"line"`
+		}
+		if err := json.Unmarshal(v.ScanFindings, &items); err == nil {
+			for _, item := range items {
+				if item.Severity != "block" {
+					continue
+				}
+				blocked = true
+				findings = append(findings, map[string]any{"code": item.Code, "path": item.Path, "line": item.Line})
+			}
+		}
+	}
+	if v.ScanState == "blocked" {
+		blocked = true
+	}
+	return blocked, findings
+}
+
+// scanBlockedStatus 检查一组版本中是否存在凭据扫描阻断；onlyPublished=true 时只看已发布版本。
+func scanBlockedStatus(versions []model.WorkVersion, onlyPublished bool) (blocked bool, details map[string]any) {
+	for i := range versions {
+		v := &versions[i]
+		if onlyPublished && v.Status != workstate.VersionPublished {
+			continue
+		}
+		if b, findings := scanBlockFindings(v); b {
+			return true, map[string]any{"versionId": v.ID, "findings": findings}
+		}
+	}
+	return false, nil
+}
+
+// guardPublicRelease 对“公开切换/公开作品发版”执行完整法务+凭据扫描守卫（P1-01/P1-04）。
+// versions 为作品版本全集；target 非空表示只守卫该将发布版本，nil 表示守卫当前已发布集合。
+func (s *Server) guardPublicRelease(w http.ResponseWriter, r *http.Request, versions []model.WorkVersion, target *model.WorkVersion) bool {
+	var needs, conflict bool
+	var details map[string]any
+	message := "公开前需要确认版权协议检测结果"
+	if target != nil {
+		needs, conflict, details = legalStatusForVersion(target)
+		message = "公开发布前需要确认版权协议检测结果"
+	} else {
+		needs, conflict, details = legalPublishStatus(versions)
+	}
+	if needs {
+		code := "legal_confirmation_required"
+		if conflict {
+			code = "license_conflict"
+			message = "结构化协议与包内协议文件冲突，公开前需要作者确认"
+		}
+		httpx.WriteError(w, r, httpx.ErrDetails(http.StatusConflict, code, message, details))
+		return false
+	}
+	check := versions
+	if target != nil {
+		check = []model.WorkVersion{*target}
+	}
+	if blocked, details := scanBlockedStatus(check, target == nil); blocked {
+		httpx.WriteError(w, r, httpx.ErrDetails(http.StatusConflict, "secret_detected", "版本包含疑似凭据，不能公开", details))
+		return false
+	}
+	return true
 }
 
 // workHasPublishedVersion 判断作品是否至少有一个已发布版本（公开完整性检查）。
@@ -847,8 +909,7 @@ func (s *Server) workHasPublishedVersion(ctx context.Context, workID string) (bo
 
 // loadWorkVersions 读取作品全部版本（含撤回/隔离），供指针重算与完整性检查复用。
 func (s *Server) loadWorkVersions(ctx context.Context, workID string) ([]model.WorkVersion, error) {
-	return db.All[model.WorkVersion](ctx, s.Store,
-		`select id,work_id,semver,notes,status,prerelease,published_at,withdrawn_at,created_at from work_versions where work_id=$1`, workID)
+	return db.All[model.WorkVersion](ctx, s.Store, `select * from work_versions where work_id=$1`, workID)
 }
 
 // uniqueWorkSlug 为作品生成同 owner 内唯一的规范 slug（中文标题走离线拼音转写）。
@@ -1172,6 +1233,10 @@ func (s *Server) handleCreateVersion(w http.ResponseWriter, r *http.Request) {
 			version.CreatedAt); ierr != nil {
 			return ierr
 		}
+		// P1-04：同步凭据扫描结果与版本同事务落库，失败回滚。
+		if serr := persistVersionScan(r.Context(), tx, &version); serr != nil {
+			return serr
+		}
 		// 确定性 tarball/manifest/文件写入内容寻址 blobs（纯包已生成，不重复 Build）。
 		if derr := s.writeVersionArtifacts(r.Context(), tx, prepared); derr != nil {
 			return derr
@@ -1202,6 +1267,12 @@ func (s *Server) handleCreateVersion(w http.ResponseWriter, r *http.Request) {
 		s.logger.Error("创建版本失败", "error", err)
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "创建版本失败"))
 		return
+	}
+	// P1-18：commit 后清理已消费的原始上传；失败只告警（sweeper 会重试），不阻断 201。
+	if upload != nil {
+		if cerr := s.CleanupConsumedUpload(context.WithoutCancel(r.Context()), upload.ID); cerr != nil {
+			s.logger.Warn("清理已消费上传失败（可重试）", "uploadId", upload.ID, "error", cerr)
+		}
 	}
 	vv, _ := s.buildVersionView(r.Context(), actor, work, &version, false)
 	s.audit(r, "version.create", "version", version.ID, "success", "", map[string]any{
@@ -1247,6 +1318,17 @@ func (s *Server) handlePublishVersion(w http.ResponseWriter, r *http.Request) {
 	if !s.guardVersionWrite(w, r, actor, work, version, workstate.ActionPublishVersion) {
 		return
 	}
+	// P1-01/P1-04：公开作品上的每次发版都对将公开版本执行完整法务+凭据扫描守卫。
+	if version.Status == workstate.VersionReady && work.Visibility == workstate.VisibilityPublic {
+		versions, verr := s.loadWorkVersions(r.Context(), work.ID)
+		if verr != nil {
+			httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取版本失败"))
+			return
+		}
+		if !s.guardPublicRelease(w, r, versions, version) {
+			return
+		}
+	}
 	// 幂等重放：已发布版本直接返回当前结果，不重复写 success 审计。
 	if version.Status == workstate.VersionPublished {
 		vv, _ := s.buildVersionView(r.Context(), actor, work, version, false)
@@ -1259,9 +1341,19 @@ func (s *Server) handlePublishVersion(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UTC()
 	var defaultID, latestID *string
 	err = s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
+		// P1-02：ready→published 同一事务内按最终法务重建 manifest；单条 UPDATE 同时写
+		// status/published_at/manifest_sha256（0010 触发器只允许这种形式），tarball 不变。
+		if merr := s.regeneratePublishManifest(r.Context(), tx, work, version); merr != nil {
+			return merr
+		}
+		manifestSHA := any(nil)
+		if version.ManifestSHA256 != nil {
+			manifestSHA = *version.ManifestSHA256
+		}
 		tag, uerr := tx.Exec(r.Context(), `update work_versions
-			set status='published', published_at=coalesce(published_at,$2), withdrawn_at=null
-			where id=$1 and status in ('ready','published')`, version.ID, now)
+			set status='published', published_at=coalesce(published_at,$2), withdrawn_at=null,
+			    manifest_sha256=$3
+			where id=$1 and status='ready'`, version.ID, now, manifestSHA)
 		if uerr != nil {
 			return uerr
 		}
@@ -1580,7 +1672,9 @@ func (s *Server) handleForkVersion(w http.ResponseWriter, r *http.Request) {
 		Environment: work.Environment, Network: work.Network,
 		ForkedFromWorkID: &work.ID, ForkedFromVersionID: &version.ID,
 		Revision: 1, PublishedAt: &now, CreatedAt: now, UpdatedAt: now,
-		Slug: &slug, KindSource: work.KindSource, KindConfidence: work.KindConfidence,
+		// Fork 首版立即 published：slug 自创建即锁定，改 slug 返回 409 slug_locked。
+		Slug: &slug, SlugLockedAt: &now,
+		KindSource: work.KindSource, KindConfidence: work.KindConfidence,
 		DocSubtype: work.DocSubtype, LegalDefaults: work.LegalDefaults,
 		ModerationState: "clear", IssuesEnabled: true, IssuesVisibility: "internal",
 		AllowDownload: work.AllowDownload, ShowInstallCount: true,
@@ -1612,13 +1706,13 @@ func (s *Server) handleForkVersion(w http.ResponseWriter, r *http.Request) {
 		tagsJSON, _ := json.Marshal(newWork.Tags)
 		_, err = tx.Exec(r.Context(), `insert into works(id,owner_id,title,kind,summary,visibility,allow_fork,featured,
 				tags,cover,environment,network,forked_from_work_id,forked_from_version_id,revision,ever_public,
-				published_at,created_at,updated_at,slug,kind_source,kind_confidence,doc_subtype,legal_defaults,
+				published_at,created_at,updated_at,slug,slug_locked_at,kind_source,kind_confidence,doc_subtype,legal_defaults,
 				moderation_state,issues_enabled,issues_visibility,allow_download,show_install_count)
-			values($1,$2,$3,$4,$5,$6,$7,false,$8,$9,$10,$11,$12,$13,1,false,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)`,
+			values($1,$2,$3,$4,$5,$6,$7,false,$8,$9,$10,$11,$12,$13,1,false,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)`,
 			newWork.ID, newWork.OwnerID, newWork.Title, newWork.Kind, newWork.Summary, newWork.Visibility, newWork.AllowFork,
 			pgTextArray(tagsJSON), newWork.Cover, newWork.Environment, newWork.Network,
 			newWork.ForkedFromWorkID, newWork.ForkedFromVersionID, newWork.PublishedAt, newWork.CreatedAt, newWork.UpdatedAt,
-			newWork.Slug, newWork.KindSource, newWork.KindConfidence, newWork.DocSubtype, newWork.LegalDefaults,
+			newWork.Slug, newWork.SlugLockedAt, newWork.KindSource, newWork.KindConfidence, newWork.DocSubtype, newWork.LegalDefaults,
 			newWork.ModerationState, newWork.IssuesEnabled, newWork.IssuesVisibility, newWork.AllowDownload, newWork.ShowInstallCount)
 		_ = tagsJSON
 		if err != nil {
@@ -1668,6 +1762,37 @@ func (s *Server) handleForkVersion(w http.ResponseWriter, r *http.Request) {
 }
 
 var errForkUnavailable = errors.New("fork unavailable")
+
+// findVersionByExactSemver 按完整规范化标识精确匹配版本（含 prerelease/build），
+// 不做 SemVer 优先级兜底；多义（同规范标识多行、异常数据）或不存在一律 version_not_found。
+func (s *Server) findVersionByExactSemver(ctx context.Context, workID, selector string) (*model.WorkVersion, error) {
+	canonical, ok := semver.CanonicalExact(selector)
+	if !ok {
+		return nil, db.ErrNotFound
+	}
+	rows, err := db.All[model.WorkVersion](ctx, s.Store, `select * from work_versions where work_id=$1`, workID)
+	if err != nil {
+		return nil, err
+	}
+	var match *model.WorkVersion
+	for i := range rows {
+		candidate, cok := semver.CanonicalExact(rows[i].Semver)
+		if !cok || candidate != canonical {
+			continue
+		}
+		if match != nil {
+			// 同规范标识多行属于脏数据：精确版不猜，按不存在处理。
+			return nil, db.ErrNotFound
+		}
+		clone := rows[i]
+		match = &clone
+	}
+	if match == nil {
+		return nil, db.ErrNotFound
+	}
+	match.Decode()
+	return match, nil
+}
 
 // isSemverSelector 判断 version 查询参数是否是合法 SemVer（含前导 v）。
 func isSemverSelector(selector string) bool {

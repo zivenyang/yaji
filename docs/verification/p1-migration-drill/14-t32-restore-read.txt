@@ -1,0 +1,21 @@
+=== 2026-12-01T05:16:26Z P1-15 恢复实例应用侧验证（当前代码 + 恢复库/bucket，28920）===
+healthz=200
+[1] P0-03 存量归档作品已转私：匿名详情/Registry 404
+  GET /api/works/wk_drill_archived -> 404（期望 404）
+  GET Registry drillming/gui-dang-cun-liang-zuo-pin -> 404（期望 404）
+[2] 公开作品与 rc 版本可读、dist 字节与 DB 一致
+  GET /api/works/wk_drill_notes -> 200
+  packageName=@drilllin/zhou-bao-su-xie state=active defaultVersionId=ver_drill_nb100
+  GET Registry drilllin/zhou-bao-su-xie -> 200
+  distTags={'latest': '1.0.0', 'next': '1.1.0-rc.1'} versions=2
+  GET Registry 1.0.0/dist -> 200
+  dist sha256=544befd7104ab8234f633cf328c18c5b32044598f55e0b4a25235c6b7bebcbb3
+  dist size=233
+  DB: sha256:544befd7104ab8234f633cf328c18c5b32044598f55e0b4a25235c6b7bebcbb3 size=233
+=== 完成 ===
+[3] P0-03 owner 可见（会话由演练直接写入，仅用于核验权限）
+  GET /api/works/wk_drill_archived（owner cookie） -> 200
+  owner=None visibility=private archived=2026-11-23T04:48:05Z state=archived
+[4] 匿名同作品对照
+  GET /api/works/wk_drill_archived（无 cookie） -> 404（期望 404）
+=== 完成 ===

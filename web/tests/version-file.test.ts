@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { mapVersionView, mapWorkCard } from '../src/lib/api-mapping.ts'
-import { isPublicPublished, pickDocumentEntry, pickFileEntry } from '../src/lib/version-file.ts'
+import { canOpenImmersivePreview, isPublicPublished, mainDocumentPath, pickDocumentEntry, pickFileEntry } from '../src/lib/version-file.ts'
 
 function version(overrides: Record<string, unknown> = {}) {
   return mapVersionView({
@@ -37,4 +37,26 @@ test('public published versions are eligible for the registry file fallback', ()
   assert.equal(isPublicPublished(work, published), true)
   assert.equal(isPublicPublished({ ...work, visibility: 'private' }, published), false)
   assert.equal(isPublicPublished(work, version({ status: 'ready' })), false)
+})
+
+
+test('an explicit collection main document is labelled even when another README exists', () => {
+  const explicit = version({
+    preview: { kind: 'collection', entryPath: 'docs/guide.md', url: null },
+    files: [
+      { path: 'README.md', size: 1, sha256: 'sha256:a', contentType: 'text/markdown' },
+      { path: 'docs/guide.md', size: 1, sha256: 'sha256:b', contentType: 'text/markdown' },
+    ],
+  })
+  assert.equal(mainDocumentPath(explicit), 'docs/guide.md', 'explicit server entry wins over README detection')
+  const generated = version({ preview: { kind: 'collection', entryPath: null, url: null }, files: [{ path: 'README.md', size: 1, sha256: 'sha256:a', contentType: 'text/markdown' }] })
+  assert.equal(mainDocumentPath(generated), 'README.md')
+  assert.equal(mainDocumentPath(version({ preview: { kind: 'collection', entryPath: null, url: null }, files: [] })), '', 'no main document stays empty')
+})
+
+test('only a web preview with a concrete entry can open the ticket-backed immersive route', () => {
+  assert.equal(canOpenImmersivePreview(version({ preview: { kind: 'web', entryPath: 'index.html', url: null } })), true)
+  assert.equal(canOpenImmersivePreview(version({ preview: { kind: 'web', entryPath: null, url: null } })), false)
+  assert.equal(canOpenImmersivePreview(version({ preview: { kind: 'collection', entryPath: null, url: null } })), false)
+  assert.equal(canOpenImmersivePreview(version({ preview: { kind: 'document', entryPath: 'README.md', url: null } })), false, 'non-web previews stay in the inline directory/file view')
 })

@@ -27,11 +27,13 @@ import (
 	"yaji/internal/config"
 	"yaji/internal/db"
 	"yaji/internal/httpx"
+	"yaji/internal/legaldoc"
 	"yaji/internal/mcp"
 	"yaji/internal/oauth"
 	"yaji/internal/preview"
 	"yaji/internal/registry"
 	"yaji/internal/storage"
+	"yaji/internal/workstate"
 )
 
 // 集成测试需要真实 PostgreSQL 与 S3 兼容对象存储。未设置环境变量时跳过并明确说明，
@@ -1523,15 +1525,18 @@ func TestDeleteWorkReleasesBlobs(t *testing.T) {
 		}
 		return n
 	}
-	for _, digest := range []string{distSHA, manifestSHA, fileSHA} {
-		if refCount(digest) <= 0 {
-			t.Fatalf("删除前 blob 引用应大于 0: %s", digest)
+	named := []struct{ name, digest string }{{"dist", distSHA}, {"manifest", manifestSHA}, {"file", fileSHA}}
+	before := map[string]int64{}
+	for _, item := range named {
+		before[item.digest] = refCount(item.digest)
+		if before[item.digest] <= 0 {
+			t.Fatalf("删除前 blob 引用应大于 0: %s", item.digest)
 		}
 	}
 	owner.mustStatus(http.StatusOK, http.MethodDelete, "/api/works/"+workID, nil)
-	for _, digest := range []string{distSHA, manifestSHA, fileSHA} {
-		if got := refCount(digest); got != 0 {
-			t.Fatalf("删除后 blob 引用应归零: %s ref_count=%d", digest, got)
+	for _, item := range named {
+		if got := refCount(item.digest); got != 0 {
+			t.Fatalf("删除后 %s blob 引用应归零: %s ref_count=%d（删除前=%d）", item.name, item.digest, got, before[item.digest])
 		}
 	}
 	// GC dry-run 应能列出删除后的 dist 候选（保留行、ref_count=0）。
@@ -1686,4 +1691,490 @@ func TestFirstPublishIssuesVisibility(t *testing.T) {
 	if issues := privateOut["issues"].(map[string]any); issues["visibility"] != "internal" {
 		t.Fatalf("转私后 issues 必须 internal: %+v", privateOut["issues"])
 	}
+}
+
+// TestDistributionPolicyP0 覆盖 P0-02：票据签发矩阵、allowDownload 关闭、私有/下架/隔离、
+// 预览不受 allowDownload 影响、元数据/凭证缓存策略。
+func TestDistributionPolicyP0(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "分发作弊作者")
+	admin := e.register(t, "分发作弊管理员")
+	e.promoteAdmin(t, admin)
+	anon := e.newClient()
+	anon.t = t
+
+	// 1) 公开活跃作品：默认 allowDownload=true，匿名可签发下载/预览票据。
+	workID := owner.createWork("分发策略公开作品", "site")
+	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("dist policy"))
+	vID := v["id"].(string)
+	e.publishPublic(t, owner, admin, workID, vID)
+
+	if got := detailCacheControl(t, anon, "/api/works/"+workID); got != workstate.CacheControlPublicMetadata {
+		t.Fatalf("公开详情 Cache-Control = %q，期望 %q", got, workstate.CacheControlPublicMetadata)
+	}
+	mustCacheControl(t, anon, http.MethodPost, "/api/works/"+workID+"/versions/"+vID+"/download-ticket", nil, workstate.CacheControlPrivateNoStore)
+	anon.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+workID+"/versions/"+vID+"/preview-ticket", nil)
+
+	// 2) allowDownload=false：下载票据一律 403 download_disabled（含 owner）；预览不受影响。
+	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"allowDownload": false})
+	for name, client := range map[string]*testClient{"匿名": anon, "owner": owner, "管理员": admin} {
+		status, body, _ := client.json(http.MethodPost, "/api/works/"+workID+"/versions/"+vID+"/download-ticket", map[string]any{}, nil)
+		if status != http.StatusForbidden || body["error"].(map[string]any)["code"] != "download_disabled" {
+			t.Fatalf("%s 关闭下载后期望 403 download_disabled，实际 %d %+v", name, status, body)
+		}
+	}
+	// 预览仍可签发并兑换（allowDownload 不影响）。
+	previewTicket := anon.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+workID+"/versions/"+vID+"/preview-ticket", nil)
+	if code, _, body := fetchURL(t, previewTicket["url"].(string)); code != http.StatusOK || !strings.Contains(string(body), "dist policy") {
+		t.Fatalf("关闭下载后预览应仍可兑换: %d body=%s", code, body)
+	}
+	// 恢复 allowDownload 供后续矩阵。
+	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"allowDownload": true})
+
+	// 3) 归档作品仍公开可分发。
+	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+workID+"/archive", map[string]any{})
+	anon.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+workID+"/versions/"+vID+"/download-ticket", nil)
+	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+workID+"/unarchive", map[string]any{})
+
+	// 4) 私有作品：匿名 404 隐藏存在性；owner 也不能分发（403 download_disabled）；元数据 private/no-store。
+	privateID := owner.createWork("分发策略私有作品", "site")
+	pv := owner.createVersion(privateID, "v1.0.0", "index.html", htmlDoc("private bytes"))
+	pvID := pv["id"].(string)
+	owner.publish(privateID, pvID)
+	if status, _, _ := anon.json(http.MethodPost, "/api/works/"+privateID+"/versions/"+pvID+"/download-ticket", map[string]any{}, nil); status != http.StatusNotFound {
+		t.Fatalf("私有作品匿名下载票据期望 404，实际 %d", status)
+	}
+	status, body, _ := owner.json(http.MethodPost, "/api/works/"+privateID+"/versions/"+pvID+"/download-ticket", map[string]any{}, nil)
+	if status != http.StatusForbidden || body["error"].(map[string]any)["code"] != "download_disabled" {
+		t.Fatalf("私有作品 owner 下载票据期望 403 download_disabled，实际 %d %+v", status, body)
+	}
+	if got := detailCacheControl(t, owner, "/api/works/"+privateID); got != workstate.CacheControlPrivateNoStore {
+		t.Fatalf("私有详情 Cache-Control = %q，期望 %q", got, workstate.CacheControlPrivateNoStore)
+	}
+	if got := detailCacheControl(t, anon, "/api/works/"+privateID); got != workstate.CacheControlPrivateNoStore {
+		t.Fatalf("私有 404 响应 Cache-Control = %q，期望 %q", got, workstate.CacheControlPrivateNoStore)
+	}
+
+	// 5) 下架：owner/admin 治理读可读元数据，但票据签发一律 work_taken_down 410。
+	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workID+"/takedown", map[string]any{
+		"category": "other", "internalReason": "分发策略下架断言理由",
+	})
+	for name, client := range map[string]*testClient{"匿名": anon, "owner": owner, "管理员": admin} {
+		status, body, _ := client.json(http.MethodPost, "/api/works/"+workID+"/versions/"+vID+"/download-ticket", map[string]any{}, nil)
+		if status != http.StatusGone || body["error"].(map[string]any)["code"] != "work_taken_down" {
+			t.Fatalf("%s 下架作品下载票据期望 410 work_taken_down，实际 %d %+v", name, status, body)
+		}
+	}
+	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workID+"/restore", map[string]any{
+		"internalReason": "分发策略恢复理由",
+	})
+
+	// 6) 隔离版本：owner/admin 409 work_quarantined；匿名固定链接 404 version_not_found。
+	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workID+"/versions/"+vID+"/takedown", map[string]any{
+		"category": "other", "internalReason": "分发策略隔离断言理由",
+	})
+	status, body, _ = owner.json(http.MethodPost, "/api/works/"+workID+"/versions/"+vID+"/download-ticket", map[string]any{}, nil)
+	if status != http.StatusConflict || body["error"].(map[string]any)["code"] != "work_quarantined" {
+		t.Fatalf("隔离版本 owner 票据期望 409 work_quarantined，实际 %d %+v", status, body)
+	}
+	if status, _, _ := anon.json(http.MethodPost, "/api/works/"+workID+"/versions/"+vID+"/download-ticket", map[string]any{}, nil); status != http.StatusNotFound {
+		t.Fatalf("隔离版本匿名票据期望 404，实际 %d", status)
+	}
+}
+
+// detailCacheControl 读取 GET 响应的 Cache-Control（用于缓存策略断言）。
+func detailCacheControl(t *testing.T, c *testClient, path string) string {
+	t.Helper()
+	status, _, hdr := c.json(http.MethodGet, path, nil, nil)
+	_ = status
+	return hdr.Get("Cache-Control")
+}
+
+// mustCacheControl 断言某请求响应的 Cache-Control。
+func mustCacheControl(t *testing.T, c *testClient, method, path string, payload any, want string) {
+	t.Helper()
+	status, out, hdr := c.json(method, path, payload, nil)
+	if status != http.StatusOK {
+		t.Fatalf("%s %s 期望 200，实际 %d %+v", method, path, status, out)
+	}
+	if got := hdr.Get("Cache-Control"); got != want {
+		t.Fatalf("%s %s Cache-Control = %q，期望 %q", method, path, got, want)
+	}
+}
+
+// TestLegalAndSecretPublishGates 覆盖 P1-01/P1-04：公开切换与公开作品发版的法务/凭据门禁。
+func TestLegalAndSecretPublishGates(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "门禁作者")
+	admin := e.register(t, "门禁管理员")
+	e.promoteAdmin(t, admin)
+	anon := e.newClient()
+	anon.t = t
+
+	// 构造站点包：package.json 声明 MIT + LICENSE 为 Apache-2.0 → 协议冲突。
+	apacheText, ok := legaldoc.LicenseText("Apache-2.0")
+	if !ok {
+		t.Fatal("缺少 Apache-2.0 协议文本")
+	}
+	conflictZip := mustZip(t, map[string][]byte{
+		"index.html":   htmlDoc("conflict page"),
+		"package.json": []byte(`{"name":"conflict-sample","version":"1.0.0","license":"MIT"}`),
+		"LICENSE":      []byte(apacheText),
+	})
+	// 场景 A：首版协议冲突不能公开（发布在私有态，公开切换被门禁拦截）。
+	workID := owner.createWork("法务门禁作品", "site")
+	vConflict := owner.createVersion(workID, "v1.0.0", "bundle.zip", conflictZip)
+	vConflictID := vConflict["id"].(string)
+	owner.publish(workID, vConflictID)
+	status, body, _ := owner.json(http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"}, nil)
+	if status != http.StatusConflict {
+		t.Fatalf("协议冲突作品公开期望 409，实际 %d %+v", status, body)
+	}
+	code := body["error"].(map[string]any)["code"]
+	if code != "license_conflict" && code != "legal_confirmation_required" {
+		t.Fatalf("协议冲突公开错误码期望 license_conflict/legal_confirmation_required，实际 %v", code)
+	}
+	// 作者修复路径：另建版本（ready 阶段）显式确认协议，再发布并公开。
+	confirmedWork := owner.createWork("已确认协议作品", "site")
+	vConfirmed := owner.createVersion(confirmedWork, "v1.0.0", "bundle.zip", conflictZip)
+	vConfirmedID := vConfirmed["id"].(string)
+	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+confirmedWork+"/versions/"+vConfirmedID,
+		map[string]any{"license": map[string]any{"kind": "spdx", "id": "MIT"}})
+	owner.publish(confirmedWork, vConfirmedID)
+	published := owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+confirmedWork, map[string]any{"visibility": "public"})
+	if published["visibility"] != "public" {
+		t.Fatalf("确认协议后应可公开: %+v", published)
+	}
+	if status, _ := anon.getWork(confirmedWork, vConfirmedID); status != http.StatusOK {
+		t.Fatalf("确认后冲突版本对访客应可读，实际 %d", status)
+	}
+
+	// 公开作品中追加冲突版本：发布必须 409，且不能对访客可见。
+	cleanWork := owner.createWork("追加发版作品", "site")
+	vClean := owner.createVersion(cleanWork, "v1.0.0", "index.html", htmlDoc("clean"))
+	e.publishPublic(t, owner, admin, cleanWork, vClean["id"].(string))
+	v2 := owner.createVersion(cleanWork, "v1.1.0", "bundle.zip", conflictZip)
+	v2ID := v2["id"].(string)
+	status, body, _ = owner.json(http.MethodPost, "/api/works/"+cleanWork+"/versions/"+v2ID+"/publish", map[string]any{}, nil)
+	if status != http.StatusConflict {
+		t.Fatalf("公开作品追加冲突版发布期望 409，实际 %d %+v", status, body)
+	}
+	if status, _ := anon.getWork(cleanWork, v2ID); status != http.StatusNotFound {
+		t.Fatalf("未发布冲突版对访客应 404，实际 %d", status)
+	}
+	// 确认后再次发布成功。
+	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+cleanWork+"/versions/"+v2ID,
+		map[string]any{"license": map[string]any{"kind": "spdx", "id": "MIT"}})
+	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+cleanWork+"/versions/"+v2ID+"/publish", map[string]any{})
+
+	// 凭据扫描阻断：公开作品发版命中 block → 409 secret_detected，details 不含秘密片段。
+	secretWork := owner.createWork("凭据门禁作品", "site")
+	vSecretClean := owner.createVersion(secretWork, "v1.0.0", "index.html", htmlDoc("secret clean"))
+	e.publishPublic(t, owner, admin, secretWork, vSecretClean["id"].(string))
+	secretHTML := []byte("<!doctype html><title>leak</title><script>const k='AKIAIOSFODNN7EXAMPLE';</script>")
+	vBlocked := owner.createVersion(secretWork, "v1.1.0", "index.html", secretHTML)
+	vBlockedID := vBlocked["id"].(string)
+	status, body, _ = owner.json(http.MethodPost, "/api/works/"+secretWork+"/versions/"+vBlockedID+"/publish", map[string]any{}, nil)
+	if status != http.StatusConflict || body["error"].(map[string]any)["code"] != "secret_detected" {
+		t.Fatalf("公开作品发版命中凭据期望 409 secret_detected，实际 %d %+v", status, body)
+	}
+	rawBody, _ := json.Marshal(body)
+	if strings.Contains(string(rawBody), "AKIAIOSFODNN7EXAMPLE") {
+		t.Fatalf("secret_detected 响应不得包含秘密原文: %s", rawBody)
+	}
+}
+
+// TestExactSemverBuildMetadataP0 覆盖 P0-04：build metadata 精确匹配，不按优先级兜底。
+func TestExactSemverBuildMetadataP0(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "Build 精确作者")
+	anon := e.newClient()
+	anon.t = t
+	workID := owner.createWork("Build 精确作品", "site")
+	first := owner.createVersion(workID, "1.0.0+first", "index.html", htmlDoc("first build"))
+	second := owner.createVersion(workID, "1.0.0+second", "index.html", htmlDoc("second build"))
+	firstID, secondID := first["id"].(string), second["id"].(string)
+	owner.publish(workID, firstID)
+	owner.publish(workID, secondID)
+	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
+
+	for selector, wantID := range map[string]string{
+		"1.0.0+first":  firstID,
+		"v1.0.0+first": firstID,
+		"1.0.0+second": secondID,
+	} {
+		status, detail, _ := anon.json(http.MethodGet, "/api/works/"+workID+"?version="+url.QueryEscape(selector), nil, nil)
+		if status != http.StatusOK || detail["version"] == nil || detail["version"].(map[string]any)["id"] != wantID {
+			t.Fatalf("精确版 %q 期望命中 %s，实际 %d %+v", selector, wantID, status, detail["version"])
+		}
+	}
+	// 无 build 输入在多义时必须 404，不按优先级/时间选一个。
+	status, body, _ := anon.json(http.MethodGet, "/api/works/"+workID+"?version="+url.QueryEscape("1.0.0"), nil, nil)
+	if status != http.StatusNotFound || body["error"].(map[string]any)["code"] != "version_not_found" {
+		t.Fatalf("无 build 多义期望 404 version_not_found，实际 %d %+v", status, body)
+	}
+	// 撤回 first 后仍精确匹配 second；first 固定链接 404。
+	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+workID+"/versions/"+firstID+"/withdraw", map[string]any{"reason": "撤回 build first"})
+	if status, _ := anon.getWork(workID, "1.0.0+first"); status != http.StatusNotFound {
+		t.Fatalf("撤回后 first build 应 404，实际 %d", status)
+	}
+	if status, _ := anon.getWork(workID, "1.0.0+second"); status != http.StatusOK {
+		t.Fatalf("second build 应仍可读，实际 %d", status)
+	}
+}
+
+// TestPublishManifestRegeneratedP1_02 发布时按最终法务重建 manifest，tarball/dist 不变。
+func TestPublishManifestRegeneratedP1_02(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "Manifest 重生成作者")
+	workID := owner.createWork("Manifest 重生成作品", "site")
+	mitText, _ := legaldoc.LicenseText("MIT")
+	zipData := mustZip(t, map[string][]byte{
+		"index.html": htmlDoc("manifest regen"),
+		"LICENSE":    []byte(mitText),
+	})
+	v := owner.createVersion(workID, "v1.0.0", "bundle.zip", zipData)
+	vID := v["id"].(string)
+	var distBefore, manifestBefore string
+	if err := e.store.Pool.QueryRow(context.Background(),
+		`select coalesce(dist_sha256,''), coalesce(manifest_sha256,'') from work_versions where id=$1`, vID).
+		Scan(&distBefore, &manifestBefore); err != nil {
+		t.Fatal(err)
+	}
+	// ready 阶段作者改协议为 Apache-2.0；发布事务应重建 manifest（tarball 不变）。
+	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID+"/versions/"+vID,
+		map[string]any{"license": map[string]any{"kind": "spdx", "id": "Apache-2.0"}})
+	owner.publish(workID, vID)
+	var distAfter, manifestAfter string
+	if err := e.store.Pool.QueryRow(context.Background(),
+		`select coalesce(dist_sha256,''), coalesce(manifest_sha256,'') from work_versions where id=$1`, vID).
+		Scan(&distAfter, &manifestAfter); err != nil {
+		t.Fatal(err)
+	}
+	if distAfter != distBefore {
+		t.Fatalf("发布不应重建 tarball: dist %q → %q", distBefore, distAfter)
+	}
+	if manifestAfter == "" || manifestAfter == manifestBefore {
+		t.Fatalf("发布应重建 manifest 摘要: before=%q after=%q", manifestBefore, manifestAfter)
+	}
+	// API 详情的协议快照为作者最终选择。
+	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
+	anon := e.newClient()
+	anon.t = t
+	status, detail, _ := anon.json(http.MethodGet, "/api/works/"+workID+"?version="+url.QueryEscape(vID), nil, nil)
+	if status != http.StatusOK {
+		t.Fatalf("发布后读取详情失败: %d", status)
+	}
+	version := detail["version"].(map[string]any)
+	license, _ := version["license"].(map[string]any)
+	if license["id"] != "Apache-2.0" || version["licenseSource"] != "user" {
+		t.Fatalf("版本协议快照应为作者最终选择 Apache-2.0/user: %+v", version)
+	}
+}
+
+// TestDeleteTombstoneAndForkSlugLockP1_09 删除写 90 天墓碑；Fork 已发布作品 slug 锁定。
+func TestDeleteTombstoneAndForkSlugLockP1_09(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "墓碑作者")
+	forker := e.register(t, "Fork slug 用户")
+	workID := owner.createWork("墓碑作品", "site")
+	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("tombstone"))
+	vID := v["id"].(string)
+	e.publishPublic(t, owner, nil, workID, vID)
+	var slug string
+	if err := e.store.Pool.QueryRow(context.Background(), `select slug from works where id=$1`, workID).Scan(&slug); err != nil || slug == "" {
+		t.Fatalf("读取 slug 失败: %q %v", slug, err)
+	}
+	// Fork：新作品首版即 published，slug 必须锁定。
+	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"allowFork": true})
+	status, forkOut, _ := forker.json(http.MethodPost, "/api/works/"+workID+"/versions/"+vID+"/fork", map[string]any{}, nil)
+	if status != http.StatusCreated {
+		t.Fatalf("Fork 失败: %d %+v", status, forkOut)
+	}
+	forkWork := forkOut["work"].(map[string]any)
+	forkID := forkWork["id"].(string)
+	status, body, _ := forker.json(http.MethodPatch, "/api/works/"+forkID, map[string]any{"slug": "fork-renamed"}, nil)
+	if status != http.StatusConflict || body["error"].(map[string]any)["code"] != "slug_locked" {
+		t.Fatalf("Fork 已发布作品改 slug 期望 409 slug_locked，实际 %d %+v", status, body)
+	}
+	// 删除作品写 90 天墓碑（0010 已部署）。
+	owner.mustStatus(http.StatusOK, http.MethodDelete, "/api/works/"+workID, nil)
+	var expiresAt time.Time
+	if err := e.store.Pool.QueryRow(context.Background(),
+		`select expires_at from work_slug_tombstones where owner_id=$1 and slug=lower($2)`,
+		owner.userID, slug).Scan(&expiresAt); err != nil {
+		t.Fatalf("删除后应写 slug 墓碑: %v", err)
+	}
+	if time.Until(expiresAt) < 80*24*time.Hour {
+		t.Fatalf("墓碑有效期应约 90 天，实际 %v", time.Until(expiresAt))
+	}
+}
+
+// TestGovernanceAuditIDsP1_11 治理动作返回真实 aud_ ID 且审计与业务同事务（失败回滚）。
+func TestGovernanceAuditIDsP1_11(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "审计 ID 作者")
+	admin := e.register(t, "审计 ID 管理员")
+	e.promoteAdmin(t, admin)
+	workID := owner.createWork("审计 ID 作品", "site")
+	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("audit id"))
+	vID := v["id"].(string)
+	e.publishPublic(t, owner, nil, workID, vID)
+
+	takedown := admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workID+"/takedown", map[string]any{
+		"category": "other", "internalReason": "审计 ID 下架断言理由",
+	})
+	auditID, _ := takedown["auditId"].(string)
+	if !strings.HasPrefix(auditID, "aud_") {
+		t.Fatalf("下架响应应返回真实 aud_ auditId: %+v", takedown)
+	}
+	var auditCount int
+	if err := e.store.Pool.QueryRow(context.Background(), `select count(*) from audit where id=$1 and action='work.takedown' and result='success'`, auditID).Scan(&auditCount); err != nil || auditCount != 1 {
+		t.Fatalf("审计行应存在且成功: count=%d err=%v", auditCount, err)
+	}
+	// restore 返回 WorkCard（契约形状），审计 ID 走响应头。
+	status, _, hdr := admin.json(http.MethodPost, "/api/admin/works/"+workID+"/restore", map[string]any{
+		"internalReason": "审计 ID 恢复断言理由",
+	}, nil)
+	if status != http.StatusOK || !strings.HasPrefix(hdr.Get("X-Yaji-Audit-Id"), "aud_") {
+		t.Fatalf("恢复作品应返回审计头: status=%d auditId=%q", status, hdr.Get("X-Yaji-Audit-Id"))
+	}
+	// 申诉创建/处理均返回 auditId。
+	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workID+"/takedown", map[string]any{
+		"category": "other", "internalReason": "审计 ID 再下架断言理由",
+	})
+	appeal := owner.mustStatus(http.StatusCreated, http.MethodPost, "/api/works/"+workID+"/appeals", map[string]any{
+		"message": "审计 ID 申诉说明不少于十个字符",
+	})
+	if id, _ := appeal["auditId"].(string); !strings.HasPrefix(id, "aud_") {
+		t.Fatalf("申诉创建应返回 aud_ auditId: %+v", appeal)
+	}
+	appealID, _ := appeal["id"].(string)
+	decide := admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/appeals/"+appealID+"/decide", map[string]any{
+		"decision": "accepted", "reason": "审计 ID 受理理由",
+	})
+	if id, _ := decide["auditId"].(string); !strings.HasPrefix(id, "aud_") {
+		t.Fatalf("申诉处理应返回 aud_ auditId: %+v", decide)
+	}
+
+	// 审计写失败时业务必须回滚：注入触发器拒绝 work.takedown 审计。
+	if _, err := e.store.Pool.Exec(context.Background(), `create or replace function yaji_test_reject_audit() returns trigger language plpgsql as $$
+		begin
+			if new.action = 'work.takedown' then raise exception 'injected audit failure'; end if;
+			return new;
+		end $$`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Pool.Exec(context.Background(), `drop trigger if exists yaji_test_reject_audit on audit`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Pool.Exec(context.Background(), `create trigger yaji_test_reject_audit before insert on audit
+		for each row execute function yaji_test_reject_audit()`); err != nil {
+		t.Fatal(err)
+	}
+	status, body, _ := admin.json(http.MethodPost, "/api/admin/works/"+workID+"/takedown", map[string]any{
+		"category": "other", "internalReason": "注入审计失败下架理由",
+	}, nil)
+	if status != http.StatusInternalServerError {
+		t.Fatalf("审计写失败时期望 500，实际 %d %+v", status, body)
+	}
+	var state string
+	if err := e.store.Pool.QueryRow(context.Background(), `select moderation_state from works where id=$1`, workID).Scan(&state); err != nil {
+		t.Fatal(err)
+	}
+	if state != "clear" {
+		t.Fatalf("审计失败必须回滚下架状态，实际 moderation_state=%q", state)
+	}
+	if _, err := e.store.Pool.Exec(context.Background(), `drop trigger if exists yaji_test_reject_audit on audit`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestManualOnlyFirstPublicP1_14 manual 仅 ever_public=false 首次公开生效；复公开直接 200。
+func TestManualOnlyFirstPublicP1_14(t *testing.T) {
+	e := getEnv(t)
+	e.setPublishReview(t, "manual")
+	owner := e.register(t, "Manual 首次作者")
+	admin := e.register(t, "Manual 首次管理员")
+	e.promoteAdmin(t, admin)
+	workID := owner.createWork("Manual 首次作品", "site")
+	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("manual first"))
+	vID := v["id"].(string)
+	owner.publish(workID, vID)
+	first := owner.mustStatus(http.StatusAccepted, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
+	approvalID, _ := first["approvalId"].(string)
+	if approvalID == "" {
+		t.Fatalf("首次公开在 manual 模式应 202 + approvalId: %+v", first)
+	}
+	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/approvals/"+approvalID+"/approve", map[string]any{"reason": "首次公开批准"})
+	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "private"})
+	// 已 ever_public=true：复公开直接 200，不再走审批。
+	again := owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
+	if again["approvalId"] != nil || again["visibility"] != "public" {
+		t.Fatalf("复公开应直接生效且无 approvalId: %+v", again)
+	}
+}
+
+// TestBookmarkPlaceholderP1_13 不可读收藏只返回最小占位，不泄露实时内容。
+func TestBookmarkPlaceholderP1_13(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "收藏占位作者")
+	viewer := e.register(t, "收藏占位访客")
+	anon := e.newClient()
+	anon.t = t
+	workID := owner.createWork("收藏占位作品", "site")
+	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("bookmark placeholder"))
+	vID := v["id"].(string)
+	e.publishPublic(t, owner, nil, workID, vID)
+	viewer.mustStatus(http.StatusOK, http.MethodPut, "/api/works/"+workID+"/bookmark", nil)
+	// 作者转私后，收藏者只能看到占位/快照，不得看到最新 summary/协议/统计/版本指针。
+	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "private"})
+	list := viewer.mustStatus(http.StatusOK, http.MethodGet, "/api/me/bookmarks", nil)
+	items := list["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("收藏项数量错误: %+v", list)
+	}
+	bv := items[0].(map[string]any)
+	if bv["readable"] != false || bv["unavailableReason"] == nil {
+		t.Fatalf("不可读收藏应标 readable=false + 原因: %+v", bv)
+	}
+	card := bv["work"].(map[string]any)
+	if card["summary"] != "" || card["defaultVersionId"] != nil || card["latestVersion"] != nil {
+		t.Fatalf("不可读收藏不得返回实时完整卡片: %+v", card)
+	}
+	if card["title"] == "" || card["state"] == nil {
+		t.Fatalf("占位/快照应保留 id/title/state: %+v", card)
+	}
+}
+
+// TestQualityQueueReadOnlyP1_14 quality 管理队列 P1 只读；管理员不能处置 quality。
+func TestQualityQueueReadOnlyP1_14(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "Quality 只读作者")
+	admin := e.register(t, "Quality 只读管理员")
+	reporter := e.register(t, "Quality 只读提交者")
+	e.promoteAdmin(t, admin)
+	workID := owner.createWork("Quality 只读作品", "site")
+	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("quality readonly"))
+	vID := v["id"].(string)
+	e.publishPublic(t, owner, admin, workID, vID)
+	fb := reporter.mustStatus(http.StatusCreated, http.MethodPost, "/api/works/"+workID+"/feedback", map[string]any{
+		"versionId": vID, "kind": "quality", "title": "只读质量反馈", "expected": "x", "actual": "y",
+	})
+	fbID := fb["feedback"].(map[string]any)["id"].(string)
+	// 管理员只读队列可读。
+	queue := admin.mustStatus(http.StatusOK, http.MethodGet, "/api/admin/quality", nil)
+	if _, ok := queue["items"]; !ok {
+		t.Fatalf("admin quality 队列应为只读列表: %+v", queue)
+	}
+	// 管理员不能 track/resolve quality（P2 迁移，仅作品所有者可处置）。
+	if status, _, _ := admin.json(http.MethodPost, "/api/feedback/"+fbID+"/track", map[string]any{}, nil); status == http.StatusOK {
+		t.Fatalf("管理员不应能处置 quality 反馈（track）")
+	}
+	if status, _, _ := admin.json(http.MethodPost, "/api/feedback/"+fbID+"/resolve", map[string]any{"explanation": "越权解决"}, nil); status == http.StatusOK {
+		t.Fatalf("管理员不应能处置 quality 反馈（resolve）")
+	}
+	// 所有者仍可处置（既有语义保留）。
+	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/feedback/"+fbID+"/track", map[string]any{})
+	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/feedback/"+fbID+"/resolve", map[string]any{"explanation": "所有者解决"})
 }

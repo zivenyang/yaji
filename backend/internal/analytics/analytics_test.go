@@ -37,12 +37,24 @@ func TestVisitorKey(t *testing.T) {
 	for _, other := range []string{
 		VisitorKey("other-secret", "usr_actor", ip, ua, day),
 		VisitorKey(secret, "usr_other", ip, ua, day),
-		VisitorKey(secret, "usr_actor", "198.51.100.1", ua, day),
-		VisitorKey(secret, "usr_actor", ip, "OtherUA", day),
 	} {
 		if other == key {
-			t.Fatalf("不同输入应得到不同 visitor key")
+			t.Fatalf("不同 secret/user 应得到不同 visitor key")
 		}
+	}
+	// P1-12：登录访客键只用 userId+日期，不混 IP/UA；同用户换网络/设备同日必须同键。
+	if same := VisitorKey(secret, "usr_actor", "198.51.100.1", "OtherUA", day); same != key {
+		t.Fatalf("登录用户换 IP/UA 后 visitor key 不应变化（只用 userId+日期）")
+	}
+	// 匿名访客仍按 IP/UA+日期区分。
+	anon := VisitorKey(secret, "", ip, ua, day)
+	anonOtherIP := VisitorKey(secret, "", "198.51.100.1", ua, day)
+	anonOtherUA := VisitorKey(secret, "", ip, "OtherUA", day)
+	if anon == anonOtherIP || anon == anonOtherUA {
+		t.Fatalf("匿名访客应由 IP/UA 区分")
+	}
+	if anon == key {
+		t.Fatalf("登录与匿名访客键不应相同")
 	}
 	// 不包含原始 IP/UA/用户 ID 明文。
 	for _, raw := range []string{ip, "Mozilla", "Chrome", "usr_actor"} {
@@ -248,6 +260,77 @@ func TestRecordTxFirstEvent(t *testing.T) {
 	}
 	if args[5] != "2026-12-01" {
 		t.Fatalf("bucket_date = %v", args[5])
+	}
+}
+
+func TestRecordTxViewDedupWorkDimension(t *testing.T) {
+	// 同一访客 30 分钟内访问同一作品的 A、A、B 三个版本：analytics_seen 的 version_id
+	// 必须恒为空（work 维度），从而跨版本只计 1 次；原始事件仍可记录具体版本。
+	// 调用序列：第 1 次 seen/events/update 占 3 条，第 2 次 seen 为第 4 条（重复）。
+	q := &fakeQueryer{tags: []pgconn.CommandTag{seenFirst(), seenFirst(), seenFirst(), seenDuplicate()}}
+	ev := baseEvent(EventWorkView)
+	ev.VersionID = "ver_A"
+	first, err := RecordTx(context.Background(), q, "secret", ev)
+	if err != nil || !first.Recorded {
+		t.Fatalf("首个浏览事件应记录：%+v %v", first, err)
+	}
+	if len(q.calls) == 0 {
+		t.Fatalf("缺少 analytics_seen 写入")
+	}
+	if args := q.calls[0].args; len(args) < 4 || args[3] != "" {
+		t.Fatalf("work.view 的 analytics_seen.version_id 必须为空（work 维度去重），got %v", args)
+	}
+	// 同槽不同版本：重复判定（seen 返回 0 行）后不应再写 events。
+	ev.VersionID = "ver_B"
+	second, err := RecordTx(context.Background(), q, "secret", ev)
+	if err != nil {
+		t.Fatalf("第二个浏览事件不应报错：%v", err)
+	}
+	if second.Recorded {
+		t.Fatalf("同槽同作品跨版本不应重复计数：%+v", second)
+	}
+	// 首次 3 条（seen/events/update）+ 重复 1 条（seen）= 4 条。
+	if len(q.calls) != 4 {
+		t.Fatalf("重复事件只应再执行 1 条去重 SQL，got %d 条", len(q.calls))
+	}
+}
+
+func TestCleanupRetention(t *testing.T) {
+	q := &fakeQueryer{tags: []pgconn.CommandTag{pgconn.NewCommandTag("DELETE 3"), pgconn.NewCommandTag("DELETE 7")}}
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	res, err := Cleanup(context.Background(), q, now, 30*24*time.Hour)
+	if err != nil {
+		t.Fatalf("Cleanup error: %v", err)
+	}
+	if res.EventsDeleted != 3 || res.SeenDeleted != 7 {
+		t.Fatalf("清理计数错误：%+v", res)
+	}
+	if len(q.calls) != 2 {
+		t.Fatalf("应执行 2 条 DELETE，got %d", len(q.calls))
+	}
+	if !strings.Contains(q.calls[0].sql, "analytics_events") || !strings.Contains(q.calls[0].sql, "occurred_at") {
+		t.Fatalf("第一条应清理 analytics_events：%s", q.calls[0].sql)
+	}
+	if !strings.Contains(q.calls[1].sql, "analytics_seen") || !strings.Contains(q.calls[1].sql, "bucket_date") {
+		t.Fatalf("第二条应清理 analytics_seen：%s", q.calls[1].sql)
+	}
+	want := now.Add(-30 * 24 * time.Hour)
+	for _, args := range [][]any{q.calls[0].args, q.calls[1].args} {
+		if len(args) != 1 {
+			t.Fatalf("清理参数应只有 cutoff：%v", args)
+		}
+		ts, ok := args[0].(time.Time)
+		if !ok || !ts.Equal(want) {
+			t.Fatalf("cutoff = %v，want %v", args[0], want)
+		}
+	}
+	// 零/负保留期不做任何删除。
+	before := len(q.calls)
+	if _, err := Cleanup(context.Background(), q, now, 0); err != nil {
+		t.Fatalf("零保留期不应报错：%v", err)
+	}
+	if len(q.calls) != before {
+		t.Fatalf("零保留期不应执行 DELETE")
 	}
 }
 

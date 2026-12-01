@@ -1,0 +1,10 @@
+{
+  "id": "N01.1",
+  "label": "创建作品（不传 kind）",
+  "result": "PASS",
+  "reason": "",
+  "note": "work=wk_l792c8cbpcu03p2tuv1g（不传 kind）",
+  "httpStatus": "201",
+  "method": "POST",
+  "path": "/api/works"
+}

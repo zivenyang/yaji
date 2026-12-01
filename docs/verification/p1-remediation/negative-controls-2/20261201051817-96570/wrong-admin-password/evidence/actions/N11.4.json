@@ -1,0 +1,10 @@
+{
+  "id": "N11.4",
+  "label": "Fork 私有独立作品",
+  "result": "PASS",
+  "reason": "",
+  "note": "fork=wk_1almkc4tb4q2p2lef5eg（私有独立作品）",
+  "httpStatus": "201",
+  "method": "POST",
+  "path": "/api/works/wk_ls3r1mdnt65g4mgik24g/versions/ver_d9holfdj0safcgkdqce0/fork"
+}

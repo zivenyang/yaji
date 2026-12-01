@@ -1,0 +1,10 @@
+{
+  "id": "N10.3",
+  "label": "Registry packument/manifest/dist 可拉取",
+  "result": "PASS",
+  "reason": "",
+  "note": "packument latest=1.1.0；manifest/dist 摘要一致",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/registry/packages/linjian/p1-e2e-fa-bu-20261201051818-96578/1.0.0"
+}

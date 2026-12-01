@@ -37,7 +37,11 @@
 #   summary.txt / summary.tsv 逐项结果；Nxx.*.json 脱敏响应；env.txt 运行环境。
 #   不保存 Cookie、CSRF、Bearer、票据 token、密码。
 #
-# 注意：本脚本会创建并（默认）删除临时作品/版本，用于真实链路验证；请勿对生产实例运行。
+# 隔离要求：必须显式提供 YAJI_E2E_ALLOWED_ORIGINS（目标白名单）与
+# YAJI_E2E_EXPECT_INSTANCE_ID（期望实例 ID），且 YAJI_E2E_OUT 必须是新的唯一目录；
+# 不满足即拒绝运行（P1-06 默认拒绝共享/开发资源）。STRICT 模式 fail-closed：
+# 仅 N09.5（Issues/P2）与 N10.5（物理旧对象审计）允许 SKIP，其余 SKIP/PEND/缺管理员/
+# 证据写入失败/动作未执行/清理失败均非零退出。
 # =============================================================================
 set -uo pipefail
 if [[ "${YAJI_E2E_DEBUG:-0}" == "1" ]]; then set -x; fi
@@ -56,7 +60,9 @@ E2E_ADMIN_PASSWORD="${YAJI_E2E_ADMIN_PASSWORD:-$DEV_PASSWORD}"
 MCP_TOKEN="${YAJI_E2E_MCP_TOKEN:-}"
 STRICT="${YAJI_E2E_STRICT:-0}"
 KEEP="${YAJI_E2E_KEEP:-0}"
-OUT="${YAJI_E2E_OUT:-$ROOT/docs/verification/p1-e2e}"
+ALLOWED_ORIGINS="${YAJI_E2E_ALLOWED_ORIGINS:-}"
+EXPECT_INSTANCE_ID="${YAJI_E2E_EXPECT_INSTANCE_ID:-}"
+OUT="${YAJI_E2E_OUT:-}"
 
 FIXTURES="$ROOT/backend/testdata/p1"
 FIXTURE_ZIPS="$FIXTURES/zips"
@@ -69,6 +75,16 @@ FAIL=0
 PEND=0
 SKIP=0
 TOTAL=0
+EVIDENCE_FAIL=0
+CLEANUP_FAIL=0
+ADMIN_MISSING=0
+LAST_METHOD=""
+LAST_PATH=""
+PASS_IDS=()
+FAIL_IDS=()
+PEND_IDS=()
+SKIPPED_IDS=()
+ALLOWED_SKIP_IDS=(N09.5 N10.5)
 SETUP_FAILED=0
 WORK_ID=""
 WORK_PUBLIC=0
@@ -106,9 +122,15 @@ ADMIN_COOKIES="$TMP/admin-cookies.txt"
 cleanup() {
   local rc=$?
   if [[ "$KEEP" != "1" ]]; then
-    cleanup_works >"$TMP/cleanup.log" 2>&1 || true
+    if ! cleanup_works >"$TMP/cleanup.log" 2>&1; then
+      CLEANUP_FAIL=$((CLEANUP_FAIL + 1))
+    fi
   fi
-  [[ -d "$OUT" ]] && cp -f "$TMP/cleanup.log" "$OUT/cleanup.log" 2>/dev/null || true
+  if [[ -d "$OUT" ]]; then
+    if ! cp -f "$TMP/cleanup.log" "$OUT/cleanup.log" 2>/dev/null; then
+      CLEANUP_FAIL=$((CLEANUP_FAIL + 1))
+    fi
+  fi
   rm -rf -- "$TMP"
   return 0
 }
@@ -203,13 +225,20 @@ if data is not None:
     def norm_key(k):
         return k.lower().replace("_", "").replace("-", "")
     token_re = re.compile(r"([?&](?:token|ticket|sig|signature|download_token)=)[^&\"\s]+")
+    path_re = [
+        re.compile(r"(/pv/)[^/\"\s?]+"),
+        re.compile(r"(/api/transfers/downloads/(?:by-id/)?)[^/\"\s?]+"),
+    ]
     def scrub(v):
         if isinstance(v, dict):
             return {k: ("<redacted>" if norm_key(k) in sensitive else scrub(x)) for k, x in v.items()}
         if isinstance(v, list):
             return [scrub(x) for x in v]
         if isinstance(v, str):
-            return token_re.sub(r"\1<redacted>", v)
+            v = token_re.sub(r"\1<redacted>", v)
+            for rx in path_re:
+                v = rx.sub(r"\1<redacted>", v)
+            return v
         return v
     with open(base + ".json", "w", encoding="utf-8") as fh:
         json.dump(scrub(data), fh, ensure_ascii=False, indent=2)
@@ -220,12 +249,18 @@ else:
 with open(base + ".meta", "w", encoding="utf-8") as fh:
     fh.write("\n".join(meta) + "\n")
 PY
+  if [[ $? -ne 0 ]]; then
+    EVIDENCE_FAIL=$((EVIDENCE_FAIL + 1))
+    return 1
+  fi
 }
 
 # http_req <method> <path> [body] [auth] [content-type] [extra curl args...]
 # auth: user|admin|anon|userjar|adminjar。结果：HTTP_CODE / $TMP/last-body / $TMP/last-headers
 http_req() {
   local method="$1" path="$2" body="${3:-}" auth="${4:-user}" ctype="application/json"
+  LAST_METHOD="$method"
+  LAST_PATH="$path"
   shift 4
   if (($# > 0)); then ctype="$1"; shift; fi
   local url="$BASE_URL$path"
@@ -381,13 +416,21 @@ run_check() {
   fi
   local result
   case "$rc" in
-    0) PASS=$((PASS + 1)); result="PASS" ;;
-    1) FAIL=$((FAIL + 1)); result="FAIL" ;;
-    2) SKIP=$((SKIP + 1)); result="SKIP" ;;
-    4) PEND=$((PEND + 1)); result="PEND" ;;
-    *) FAIL=$((FAIL + 1)); result="FAIL"; CHECK_REASON="检查函数返回未知状态码 ${rc}" ;;
+    0) PASS=$((PASS + 1)); result="PASS"; PASS_IDS+=("$id") ;;
+    1) FAIL=$((FAIL + 1)); result="FAIL"; FAIL_IDS+=("$id") ;;
+    2) SKIP=$((SKIP + 1)); result="SKIP"; SKIPPED_IDS+=("$id") ;;
+    4) PEND=$((PEND + 1)); result="PEND"; PEND_IDS+=("$id") ;;
+    *) FAIL=$((FAIL + 1)); result="FAIL"; FAIL_IDS+=("$id"); CHECK_REASON="检查函数返回未知状态码 ${rc}" ;;
   esac
-  if [[ -s "$TMP/last-body" ]]; then save_evidence "$id" "last"; fi
+  if [[ -s "$TMP/last-body" ]]; then
+    save_evidence "$id" "last" || { result="FAIL"; EVIDENCE_FAIL=$((EVIDENCE_FAIL + 1)); CHECK_REASON="${CHECK_REASON}（证据写入失败）"; }
+  fi
+  if ! write_action_evidence "$id" "$label" "$result" "$CHECK_REASON" "$CHECK_NOTE"; then
+    if [[ "$result" != "FAIL" ]]; then
+      result="FAIL"
+      EVIDENCE_FAIL=$((EVIDENCE_FAIL + 1))
+    fi
+  fi
   local line
   if [[ -n "$CHECK_REASON" ]]; then
     line="$(printf '%-4s %-8s %s：%s' "$result" "$id" "$label" "$CHECK_REASON")"
@@ -409,6 +452,100 @@ dep_skip() {
 }
 
 # ---------------------------------------------------------------------------
+# 隔离与证据 preflight（P1-05/P1-06 fail-closed；先于任何动作执行）
+# ---------------------------------------------------------------------------
+
+origin_of() {
+  python3 - "$1" <<'PY'
+import sys, urllib.parse
+u=urllib.parse.urlparse(sys.argv[1])
+if not u.scheme or not u.netloc:
+    raise SystemExit(1)
+print(f"{u.scheme}://{u.netloc}")
+PY
+}
+
+preflight_isolation() {
+  local origin
+  if [[ -z "$OUT" ]]; then
+    printf 'FAIL  证据目录：必须显式设置 YAJI_E2E_OUT（唯一输出目录，P1-06）\n' >&2
+    exit 2
+  fi
+  if [[ -e "$OUT" ]]; then
+    printf 'FAIL  证据目录已存在，拒绝复用：%s（P1-05）\n' "$OUT" >&2
+    exit 2
+  fi
+  mkdir -p "$OUT/actions" 2>/dev/null || {
+    printf 'FAIL  证据目录不可写：%s（EVIDENCE_WRITE_FAILED）\n' "$OUT" >&2
+    exit 2
+  }
+  if ! printf 'probe\n' >"$OUT/.write-probe" 2>/dev/null; then
+    printf 'FAIL  证据目录不可写：%s（EVIDENCE_WRITE_FAILED）\n' "$OUT" >&2
+    exit 2
+  fi
+  rm -f "$OUT/.write-probe"
+  if [[ -z "$ALLOWED_ORIGINS" || -z "$EXPECT_INSTANCE_ID" ]]; then
+    printf 'FAIL  allowlist：必须显式设置 YAJI_E2E_ALLOWED_ORIGINS 与 YAJI_E2E_EXPECT_INSTANCE_ID（P1-06 默认拒绝共享/开发资源）\n' >&2
+    exit 2
+  fi
+  origin="$(origin_of "$BASE_URL" 2>/dev/null || true)"
+  if [[ -z "$origin" ]]; then
+    printf 'FAIL  allowlist：BASE_URL 非法：%s\n' "$BASE_URL" >&2
+    exit 2
+  fi
+  local ok=0 candidate
+  IFS=',' read -ra _origins <<<"$ALLOWED_ORIGINS"
+  for candidate in "${_origins[@]}"; do
+    candidate="${candidate// /}"
+    candidate="${candidate%/}"
+    if [[ "$candidate" == "$origin" ]]; then ok=1; fi
+  done
+  if [[ "$ok" != "1" ]]; then
+    printf 'FAIL  allowlist 拒绝：目标 %s 不在 YAJI_E2E_ALLOWED_ORIGINS=%s（P1-06）\n' "$origin" "$ALLOWED_ORIGINS" >&2
+    exit 2
+  fi
+}
+
+# 脱敏路径：票据 token 整段遮蔽（预览 /pv/<token>/…、下载 /downloads/<token>）。
+scrub_path() {
+  python3 - "$1" <<'PY'
+import re, sys
+s = sys.argv[1]
+s = re.sub(r'(/pv/)[^/"\s?]+', r'<redacted>', s)
+s = re.sub(r'(/api/transfers/downloads/(?:by-id/)?)[^/"\s?]+', r'<redacted>', s)
+s = re.sub(r'([?&](?:token|ticket|sig|signature|download_token)=)[^&"\s]+', r'<redacted>', s)
+print(s)
+PY
+}
+
+# 每个动作写单条脱敏证据（动作-证据一一绑定；写失败即 EVIDENCE_FAIL）。
+write_action_evidence() {
+  local id="$1" label="$2" result="$3" reason="$4" note="$5"
+  local safe_path
+  safe_path="$(scrub_path "$LAST_PATH" 2>/dev/null || printf '%s' "$LAST_PATH")"
+  python3 - "$OUT/actions" "$id" "$label" "$result" "$reason" "$note" "$HTTP_CODE" "$LAST_METHOD" "$safe_path" <<'PY'
+import json, os, sys
+outdir, cid, label, result, reason, note, code, method, path = sys.argv[1:10]
+doc = {
+    "id": cid, "label": label, "result": result, "reason": reason, "note": note,
+    "httpStatus": code, "method": method, "path": path,
+}
+fname = os.path.join(outdir, cid + ".json")
+tmp = fname + ".tmp"
+with open(tmp, "w", encoding="utf-8") as fh:
+    json.dump(doc, fh, ensure_ascii=False, indent=2)
+    fh.write("\n")
+os.replace(tmp, fname)
+PY
+  if [[ $? -ne 0 ]]; then
+    EVIDENCE_FAIL=$((EVIDENCE_FAIL + 1))
+    printf 'FAIL  证据写入失败：%s（EVIDENCE_WRITE_FAILED）\n' "$id" >&2
+    return 1
+  fi
+  return 0
+}
+
+# ---------------------------------------------------------------------------
 # 环境与会话（前置，不属于 11 节点但失败会阻断后续）
 # ---------------------------------------------------------------------------
 
@@ -418,15 +555,33 @@ check_env() {
     return 1
   fi
   http_req GET "/healthz" "" anon
-  if [[ "$HTTP_CODE" == "200" ]]; then return 0; fi
+  local health="$HTTP_CODE"
   http_req GET "/api/auth/session" "" anon
-  if [[ "$HTTP_CODE" == "200" ]]; then return 0; fi
-  CHECK_REASON="实例不可达（/healthz 与 /api/auth/session 均非 200）：$BASE_URL"
-  return 1
+  if [[ "$health" != "200" && "$HTTP_CODE" != "200" ]]; then
+    CHECK_REASON="实例不可达（/healthz 与 /api/auth/session 均非 200）：${BASE_URL}"
+    return 1
+  fi
+  local inst
+  inst="$(json_get instance.id 2>/dev/null || true)"
+  if [[ -z "$inst" || "$inst" == "null" ]]; then
+    CHECK_REASON="实例会话 JSON 非法：缺少 instance.id（INSTANCE_SESSION_INVALID）"
+    return 1
+  fi
+  if [[ "$inst" != "$EXPECT_INSTANCE_ID" ]]; then
+    CHECK_REASON="实例 ID 不匹配：实际 ${inst}，期望 ${EXPECT_INSTANCE_ID}（ISOLATION_INSTANCE_MISMATCH）"
+    return 1
+  fi
+  return 0
 }
 
 check_login_user() {
-  if login "$E2E_USER" "$DEV_PASSWORD" user; then return 0; fi
+  if login "$E2E_USER" "$DEV_PASSWORD" user; then
+    if [[ "$(json_get user.id 2>/dev/null || true)" == "" || "$(json_get user.id 2>/dev/null || true)" == "null" ]]; then
+      CHECK_REASON="登录响应缺少 user.id（LOGIN_JSON_INVALID）"
+      return 1
+    fi
+    return 0
+  fi
   CHECK_REASON="登录失败（HTTP ${HTTP_CODE}）；确认实例已 seed 或设置 YAJI_E2E_USER/YAJI_DEV_PASSWORD"
   return 1
 }
@@ -440,15 +595,22 @@ check_login_admin() {
     CHECK_REASON="账号 ${E2E_ADMIN} 登录成功但不是 admin"
     return 2
   fi
-  CHECK_REASON="管理员 ${E2E_ADMIN} 登录失败（HTTP ${HTTP_CODE}）；治理/MCP admin 节点将 SKIP"
+  ADMIN_MISSING=1
+  CHECK_REASON="管理员凭据缺失（ADMIN_CREDENTIALS_MISSING）：${E2E_ADMIN} 登录失败（HTTP ${HTTP_CODE}）"
   return 2
 }
 
 check_session() {
   http_req GET "/api/auth/session" "" user
-  [[ "$HTTP_CODE" == "200" ]] || { CHECK_REASON="HTTP $HTTP_CODE"; return 1; }
-  local mode; mode="$(json_get instance.mode)"
-  CHECK_NOTE="instance.mode=${mode:-<空>}"
+  [[ "$HTTP_CODE" == "200" ]] || { CHECK_REASON="HTTP ${HTTP_CODE}"; return 1; }
+  local mode inst
+  mode="$(json_get instance.mode 2>/dev/null || true)"
+  inst="$(json_get instance.id 2>/dev/null || true)"
+  if [[ -z "$inst" || "$inst" == "null" ]]; then
+    CHECK_REASON="会话响应缺少 instance.id（INSTANCE_SESSION_INVALID）"
+    return 1
+  fi
+  CHECK_NOTE="instance=${inst} mode=${mode:-<空>}"
   return 0
 }
 
@@ -2163,6 +2325,24 @@ check_n10_legacy_objects() {
 # N11 回归：固定链接、dist_sha256、预览票据、Fork、转私/撤回后票据撤销
 # ---------------------------------------------------------------------------
 
+# ticket_ttl_ok <json-file> <minSeconds> <maxSeconds>：校验 expiresAt 在未来且 TTL 合理。
+ticket_ttl_ok() {
+  python3 - "$1" "$2" "$3" <<'PY'
+import datetime, json, sys
+try:
+    data=json.load(open(sys.argv[1],encoding="utf-8"))
+    exp=data.get("expiresAt")
+    if not exp: raise SystemExit(1)
+    ts=datetime.datetime.fromisoformat(exp.replace("Z","+00:00"))
+    now=datetime.datetime.now(datetime.timezone.utc)
+    delta=(ts-now).total_seconds()
+    lo,hi=int(sys.argv[2]),int(sys.argv[3])
+    if not (lo <= delta <= hi): raise SystemExit(1)
+except Exception:
+    raise SystemExit(1)
+PY
+}
+
 check_n11_fixed_link() {
   [[ -n "$WORK_ID" && -n "$V1_ID" ]] || { dep_skip "N01 未就绪"; return 2; }
   http_req GET "/api/works/$WORK_ID?version=$V1_ID" "" anon
@@ -2262,21 +2442,48 @@ check_n11_ticket_revocation() {
   fi
   local vid="$VERSION_ID"
   if ! publish_version "$TICKET_WORK_ID" "$vid"; then
-    CHECK_REASON="发布票据回归版本 HTTP $HTTP_CODE"
+    CHECK_REASON="发布票据回归版本 HTTP ${HTTP_CODE}"
+    return 1
+  fi
+  # 票据撤销按公开可分发作品验证（私有作品仅 owner 元数据，P0-02 不签发票据）。
+  http_req PATCH "/api/works/$TICKET_WORK_ID" '{"visibility":"public"}' user
+  if [[ "$HTTP_CODE" != "200" ]]; then
+    CHECK_REASON="票据回归作品公开失败（HTTP ${HTTP_CODE}）"
     return 1
   fi
   http_req POST "/api/works/$TICKET_WORK_ID/versions/$vid/preview-ticket" '{}' user
   if [[ "$HTTP_CODE" != "200" ]]; then
-    CHECK_REASON="票据回归：预览票据 HTTP $HTTP_CODE"
+    CHECK_REASON="票据回归：预览票据 HTTP ${HTTP_CODE}"
     return 1
   fi
-  local url; url="$(json_get url)"
+  cp "$TMP/last-body" "$TMP/preview-ticket.json"
+  local preview_url; preview_url="$(json_get url)"
+  if ! ticket_ttl_ok "$TMP/preview-ticket.json" 1 7200; then
+    CHECK_REASON="预览票据 TTL 非法或已过期"
+    return 1
+  fi
+  http_req POST "/api/works/$TICKET_WORK_ID/versions/$vid/download-ticket" '{}' user
+  if [[ "$HTTP_CODE" != "200" ]]; then
+    CHECK_REASON="票据回归：下载票据 HTTP ${HTTP_CODE}"
+    return 1
+  fi
+  cp "$TMP/last-body" "$TMP/download-ticket.json"
+  local download_url; download_url="$(json_get url)"
+  if ! ticket_ttl_ok "$TMP/download-ticket.json" 1 7200; then
+    CHECK_REASON="下载票据 TTL 非法或已过期"
+    return 1
+  fi
   http_req POST "/api/works/$TICKET_WORK_ID/versions/$vid/withdraw" '{"reason":"p1-e2e 票据回归撤回"}' user
-  [[ "$HTTP_CODE" == "200" ]] || { CHECK_REASON="撤回 HTTP $HTTP_CODE"; return 1; }
+  [[ "$HTTP_CODE" == "200" ]] || { CHECK_REASON="撤回 HTTP ${HTTP_CODE}"; return 1; }
   local code
-  code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "$url" 2>>"$TMP/curl.err")" || code="000"
+  code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "$preview_url" 2>>"$TMP/curl.err")" || code="000"
   if [[ "$code" != "404" && "$code" != "403" ]]; then
-    CHECK_REASON="撤回后旧预览票据期望 404/403，实际 $code"
+    CHECK_REASON="撤回后旧预览票据期望 404/403，实际 ${code}"
+    return 1
+  fi
+  code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "$download_url" 2>>"$TMP/curl.err")" || code="000"
+  if [[ "$code" != "404" && "$code" != "403" ]]; then
+    CHECK_REASON="撤回后旧下载票据期望 404/403，实际 ${code}"
     return 1
   fi
   # 旧客户端字段：P1 应 400 field_removed；旧契约会接受，记录差异。
@@ -2299,26 +2506,32 @@ delete_work() { # delete_work <workId> [admin]
   http_req POST "/api/works/$id/unarchive" '{}' user >/dev/null 2>&1 || true
   http_req DELETE "/api/works/$id" "" user >/dev/null 2>&1 || true
   printf 'cleanup %s -> HTTP %s\n' "$id" "$HTTP_CODE"
+  # 已删除（404）与不存在视为成功；网络错误/5xx 视为清理失败（P1-06）。
+  case "$HTTP_CODE" in
+    200|201|204|404) return 0 ;;
+    *) CLEANUP_FAIL=$((CLEANUP_FAIL + 1)); return 1 ;;
+  esac
 }
 
 cleanup_works() {
-  local extra
+  local extra failed=0
   for extra in "${EXTRA_WORKS[@]:-}"; do
-    [[ -n "$extra" ]] && delete_work "$extra"
+    [[ -n "$extra" ]] || continue
+    delete_work "$extra" || failed=1
   done
-  delete_work "$AGENT_WORK_ID"
-  delete_work "$FORK_ID"
-  delete_work "$DOC_WORK_ID"
-  delete_work "$TICKET_WORK_ID"
-  delete_work "$WORK_ID"
+  delete_work "$AGENT_WORK_ID" || failed=1
+  delete_work "$FORK_ID" || failed=1
+  delete_work "$DOC_WORK_ID" || failed=1
+  delete_work "$TICKET_WORK_ID" || failed=1
+  delete_work "$WORK_ID" || failed=1
+  return "$failed"
 }
 
 # ---------------------------------------------------------------------------
 # 主流程
 # ---------------------------------------------------------------------------
 
-mkdir -p "$OUT"
-rm -rf -- "${OUT:?}"/* 2>/dev/null || true
+preflight_isolation
 : >"$OUT/summary.tsv"
 
 {
@@ -2451,17 +2664,59 @@ run_check "N11.5" "撤回后旧票据失效 + 旧字段 field_removed" check_n11
 
 printf '\n结果：PASS %d / FAIL %d / PEND %d / SKIP %d（共 %d 项）\n' "$PASS" "$FAIL" "$PEND" "$SKIP" "$TOTAL"
 printf '证据：%s\n' "$OUT"
+
+# 严格模式 fail-closed：仅白名单 SKIP 容忍；其余任何缺项/证据失败/清理失败均非零。
+if [[ "$STRICT" == "1" ]]; then
+  strict_fail=0
+  missing=()
+  if [[ "$ADMIN_MISSING" == "1" ]]; then
+    printf 'FAIL  ADMIN_CREDENTIALS_MISSING：缺少管理员凭据，治理/审计动作未执行。\n' >&2
+    strict_fail=1
+  fi
+  for id in "${SKIPPED_IDS[@]:-}"; do
+    [[ -n "$id" ]] || continue
+    allowed=0
+    for w in "${ALLOWED_SKIP_IDS[@]}"; do [[ "$id" == "$w" ]] && allowed=1; done
+    if [[ "$allowed" != "1" ]]; then
+      missing+=("$id")
+    fi
+  done
+  if ((${#missing[@]} > 0)); then
+    printf 'FAIL  关键动作未执行（SKIP 不允许）：%s\n' "${missing[*]}" >&2
+    strict_fail=1
+  fi
+  if [[ "$PEND" -gt 0 ]]; then
+    printf 'FAIL  严格模式不允许 PEND：%s\n' "${PEND_IDS[*]:-}" >&2
+    strict_fail=1
+  fi
+  if [[ "$FAIL" -gt 0 ]]; then
+    printf 'FAIL  存在契约失败：%s\n' "${FAIL_IDS[*]:-}" >&2
+    strict_fail=1
+  fi
+  if [[ "$EVIDENCE_FAIL" -gt 0 ]]; then
+    printf 'FAIL  EVIDENCE_WRITE_FAILED：%d 个动作证据写入失败。\n' "$EVIDENCE_FAIL" >&2
+    strict_fail=1
+  fi
+  if [[ "$CLEANUP_FAIL" -gt 0 ]]; then
+    printf 'FAIL  CLEANUP_FAILED：%d 个清理动作失败。\n' "$CLEANUP_FAIL" >&2
+    strict_fail=1
+  fi
+  action_count="$(find "$OUT/actions" -name '*.json' 2>/dev/null | wc -l | tr -d ' ')"
+  if [[ "${action_count:-0}" -lt "$TOTAL" ]]; then
+    printf 'FAIL  EVIDENCE_MISSING：动作证据 %s 条 < 检查 %s 项。\n' "$action_count" "$TOTAL" >&2
+    strict_fail=1
+  fi
+  if [[ "$strict_fail" != "0" ]]; then
+    printf '严格验收未通过（fail-closed）。\n' >&2
+    exit 1
+  fi
+  printf '严格验收通过：FAIL=0 且 PEND=0；SKIP 仅白名单 %s。\n' "${ALLOWED_SKIP_IDS[*]}"
+  exit 0
+fi
+
 if [[ "$FAIL" -gt 0 ]]; then
   printf '存在 FAIL：真实契约不符，不算通过。\n' >&2
   exit 1
 fi
-if [[ "$STRICT" == "1" && "$PEND" -gt 0 ]]; then
-  printf '严格验收模式：%d 项 P1 待实现（PEND）按失败计。\n' "$PEND" >&2
-  exit 1
-fi
-if [[ "$STRICT" == "1" ]]; then
-  printf '严格验收通过：FAIL=0 且 PEND=0。\n'
-else
-  printf '开发模式：PEND 不阻断；最终验收请加 YAJI_E2E_STRICT=1。\n'
-fi
+printf '开发模式：PEND 不阻断；最终验收请加 YAJI_E2E_STRICT=1。\n'
 exit 0

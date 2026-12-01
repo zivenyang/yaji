@@ -1,0 +1,10 @@
+{
+  "id": "N02.2",
+  "label": "默认版本指针正确",
+  "result": "SKIP",
+  "reason": "前置未就绪：N01.1 作品未创建",
+  "note": "",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/works"
+}

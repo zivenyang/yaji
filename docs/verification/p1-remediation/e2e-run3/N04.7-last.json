@@ -1,0 +1,352 @@
+{
+  "items": [
+    {
+      "id": "aud_ps3p2uf9d9b1tqie8o3g",
+      "operationId": "op_e1msbbnmb8kajq6rh0ag",
+      "actor": {
+        "id": "usr_seedadmin",
+        "displayName": "应急管理员"
+      },
+      "action": "work.restore",
+      "targetType": "work",
+      "targetId": "wk_l792c8cbpcu03p2tuv1g",
+      "result": "success",
+      "reason": "p1-e2e 验收恢复理由（不少于十个字）",
+      "meta": {
+        "actionId": "wma_7dm1nef2a36ikn270agg",
+        "restoredFrom": "wma_j3b12cp1qdh0v7hq87j0"
+      },
+      "createdAt": "2026-12-01T05:09:40.821893Z"
+    },
+    {
+      "id": "aud_a3taqr8nvihj8uq2h4d0",
+      "operationId": "op_7p82vkvomp7ic2tt9kjg",
+      "actor": {
+        "id": "usr_seedadmin",
+        "displayName": "应急管理员"
+      },
+      "action": "work.takedown",
+      "targetType": "work",
+      "targetId": "wk_l792c8cbpcu03p2tuv1g",
+      "result": "success",
+      "reason": "p1-e2e 验收下架理由（不少于十个字）",
+      "meta": {
+        "actionId": "wma_j3b12cp1qdh0v7hq87j0",
+        "category": "other",
+        "publicNotice": ""
+      },
+      "createdAt": "2026-12-01T05:09:40.592101Z"
+    },
+    {
+      "id": "aud_989iilk6atrvvghi4gtg",
+      "operationId": "op_06k7dq8lkq86n6777a5g",
+      "actor": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "action": "work.unarchive",
+      "targetType": "work",
+      "targetId": "wk_l792c8cbpcu03p2tuv1g",
+      "result": "success",
+      "meta": {},
+      "createdAt": "2026-12-01T05:09:39.235569Z"
+    },
+    {
+      "id": "aud_nmcc3h65srveqv585lcg",
+      "operationId": "op_hrnj8te6kacuensoin50",
+      "actor": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "action": "work.bookmark",
+      "targetType": "work",
+      "targetId": "wk_l792c8cbpcu03p2tuv1g",
+      "result": "success",
+      "meta": {},
+      "createdAt": "2026-12-01T05:09:38.478343Z"
+    },
+    {
+      "id": "aud_dc8077nji6e2qscuduog",
+      "operationId": "op_r5qcrgem3b4uce984n10",
+      "actor": null,
+      "action": "version.download_ticket",
+      "targetType": "version",
+      "targetId": "ver_bvj6ut5e51e2ick5ifjg",
+      "result": "success",
+      "meta": {
+        "workId": "wk_l792c8cbpcu03p2tuv1g"
+      },
+      "createdAt": "2026-12-01T05:09:38.3744Z"
+    },
+    {
+      "id": "aud_61bvanaoof7sqjknk13g",
+      "operationId": "op_cvt6eqcpuhtgkk37t80g",
+      "actor": null,
+      "action": "version.preview_ticket",
+      "targetType": "version",
+      "targetId": "ver_bvj6ut5e51e2ick5ifjg",
+      "result": "success",
+      "meta": {
+        "workId": "wk_l792c8cbpcu03p2tuv1g"
+      },
+      "createdAt": "2026-12-01T05:09:38.263324Z"
+    },
+    {
+      "id": "aud_lodqdnubjfuldr07q6i0",
+      "operationId": "op_82aj1npa7hgh6cmb6dc0",
+      "actor": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "action": "work.archive",
+      "targetType": "work",
+      "targetId": "wk_l792c8cbpcu03p2tuv1g",
+      "result": "success",
+      "meta": {},
+      "createdAt": "2026-12-01T05:09:37.344055Z"
+    },
+    {
+      "id": "aud_84cdv1evipa10sss0tg0",
+      "operationId": "op_nlf8j95qda0khvpsif5g",
+      "actor": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "action": "version.withdraw",
+      "targetType": "version",
+      "targetId": "ver_81uok8eeij7q5q0r79qg",
+      "result": "success",
+      "reason": "p1-e2e 撤回默认版",
+      "meta": {
+        "semver": "1.3.0",
+        "workId": "wk_l792c8cbpcu03p2tuv1g"
+      },
+      "createdAt": "2026-12-01T05:09:37.101771Z"
+    },
+    {
+      "id": "aud_05nvib4u3jkbg2u9u7a0",
+      "operationId": "op_2re1oigiio25rk4v72ag",
+      "actor": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "action": "version.publish",
+      "targetType": "version",
+      "targetId": "ver_81uok8eeij7q5q0r79qg",
+      "result": "success",
+      "meta": {
+        "digest": "sha256:92c14e94513437097f37336ef572f066a3cc5d8a55868a9de9bb45f651b8aa39",
+        "semver": "1.3.0",
+        "workId": "wk_l792c8cbpcu03p2tuv1g",
+        "latestVersionId": "ver_81uok8eeij7q5q0r79qg",
+        "defaultVersionId": "ver_81uok8eeij7q5q0r79qg"
+      },
+      "createdAt": "2026-12-01T05:09:36.94766Z"
+    },
+    {
+      "id": "aud_4jkbh2rndg9vrqhjmf40",
+      "operationId": "op_5g1b9rqes8o86lpbd920",
+      "actor": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "action": "version.create",
+      "targetType": "version",
+      "targetId": "ver_81uok8eeij7q5q0r79qg",
+      "result": "success",
+      "meta": {
+        "kind": "doc",
+        "digest": "sha256:92c14e94513437097f37336ef572f066a3cc5d8a55868a9de9bb45f651b8aa39",
+        "semver": "1.3.0",
+        "workId": "wk_l792c8cbpcu03p2tuv1g",
+        "distSha256": "sha256:eb49f040ab3c930536c1d00035e42502321396a9b7b752977d60b4eb00a6533e"
+      },
+      "createdAt": "2026-12-01T05:09:36.802699Z"
+    },
+    {
+      "id": "aud_scup4tt9ds46iv2c6gt0",
+      "operationId": "op_8lq403kcm20ai4qn1vvg",
+      "actor": null,
+      "action": "transfer.upload_complete",
+      "targetType": "upload",
+      "targetId": "up_45p77kp04hibv282cjr0",
+      "result": "success",
+      "meta": {
+        "mode": "single",
+        "size": 898,
+        "sha256": "sha256:d85742d6c1736ab35e07d4df2b42cc6ea932719b10ad9dd2f3c676b2db327d8c"
+      },
+      "createdAt": "2026-12-01T05:09:36.735357Z"
+    },
+    {
+      "id": "aud_i60elvtmoegl9b7vh000",
+      "operationId": "op_53me6tjui0q3plmqf0tg",
+      "actor": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "action": "transfer.upload_create",
+      "targetType": "upload",
+      "targetId": "up_45p77kp04hibv282cjr0",
+      "result": "success",
+      "meta": {
+        "mode": "single",
+        "size": 898,
+        "filename": "hello.html",
+        "partSize": 0,
+        "partCount": 1
+      },
+      "createdAt": "2026-12-01T05:09:36.562394Z"
+    },
+    {
+      "id": "aud_lr0fvbm066o906r05adg",
+      "operationId": "op_ooh9rgg550n7288lk7r0",
+      "actor": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "action": "version.publish",
+      "targetType": "version",
+      "targetId": "ver_2oov3i0ogmanouqj4rg0",
+      "result": "success",
+      "meta": {
+        "digest": "sha256:92c14e94513437097f37336ef572f066a3cc5d8a55868a9de9bb45f651b8aa39",
+        "semver": "1.3.0-beta.1",
+        "workId": "wk_l792c8cbpcu03p2tuv1g",
+        "latestVersionId": "ver_2oov3i0ogmanouqj4rg0",
+        "defaultVersionId": "ver_1t8eg373746f4f8p7gng"
+      },
+      "createdAt": "2026-12-01T05:09:36.197891Z"
+    },
+    {
+      "id": "aud_04ugpjnkro8laafk0clg",
+      "operationId": "op_dqjr3g7ttgog76q9dre0",
+      "actor": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "action": "version.create",
+      "targetType": "version",
+      "targetId": "ver_2oov3i0ogmanouqj4rg0",
+      "result": "success",
+      "meta": {
+        "kind": "doc",
+        "digest": "sha256:92c14e94513437097f37336ef572f066a3cc5d8a55868a9de9bb45f651b8aa39",
+        "semver": "1.3.0-beta.1",
+        "workId": "wk_l792c8cbpcu03p2tuv1g",
+        "distSha256": "sha256:eb49f040ab3c930536c1d00035e42502321396a9b7b752977d60b4eb00a6533e"
+      },
+      "createdAt": "2026-12-01T05:09:36.144604Z"
+    },
+    {
+      "id": "aud_bhe5063pcghia4fvnjqg",
+      "operationId": "op_gu88na1gjhpbr50l0m10",
+      "actor": null,
+      "action": "transfer.upload_complete",
+      "targetType": "upload",
+      "targetId": "up_or6e19jpsn67u0be23fg",
+      "result": "success",
+      "meta": {
+        "mode": "single",
+        "size": 898,
+        "sha256": "sha256:d85742d6c1736ab35e07d4df2b42cc6ea932719b10ad9dd2f3c676b2db327d8c"
+      },
+      "createdAt": "2026-12-01T05:09:36.085833Z"
+    },
+    {
+      "id": "aud_9snrgekiva4u2f6408eg",
+      "operationId": "op_imvt3hln0uolbdbla1eg",
+      "actor": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "action": "transfer.upload_create",
+      "targetType": "upload",
+      "targetId": "up_or6e19jpsn67u0be23fg",
+      "result": "success",
+      "meta": {
+        "mode": "single",
+        "size": 898,
+        "filename": "hello.html",
+        "partSize": 0,
+        "partCount": 1
+      },
+      "createdAt": "2026-12-01T05:09:35.98448Z"
+    },
+    {
+      "id": "aud_4d16ph6t2euc7k4ubbng",
+      "operationId": "op_115uesrvdbaobrs57430",
+      "actor": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "action": "version.publish",
+      "targetType": "version",
+      "targetId": "ver_1t8eg373746f4f8p7gng",
+      "result": "success",
+      "meta": {
+        "digest": "sha256:92c14e94513437097f37336ef572f066a3cc5d8a55868a9de9bb45f651b8aa39",
+        "semver": "1.1.0",
+        "workId": "wk_l792c8cbpcu03p2tuv1g",
+        "latestVersionId": "ver_1t8eg373746f4f8p7gng",
+        "defaultVersionId": "ver_1t8eg373746f4f8p7gng"
+      },
+      "createdAt": "2026-12-01T05:09:35.842557Z"
+    },
+    {
+      "id": "aud_lq4fkfab9nern5t67heg",
+      "operationId": "op_hlv90mbb5554mcmrsjhg",
+      "actor": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "action": "version.create",
+      "targetType": "version",
+      "targetId": "ver_1t8eg373746f4f8p7gng",
+      "result": "success",
+      "meta": {
+        "kind": "doc",
+        "digest": "sha256:92c14e94513437097f37336ef572f066a3cc5d8a55868a9de9bb45f651b8aa39",
+        "semver": "1.1.0",
+        "workId": "wk_l792c8cbpcu03p2tuv1g",
+        "distSha256": "sha256:eb49f040ab3c930536c1d00035e42502321396a9b7b752977d60b4eb00a6533e"
+      },
+      "createdAt": "2026-12-01T05:09:35.504769Z"
+    },
+    {
+      "id": "aud_c0tl20ab0p383mc87k9g",
+      "operationId": "op_ju02une9vu06183i6bvg",
+      "actor": null,
+      "action": "transfer.upload_complete",
+      "targetType": "upload",
+      "targetId": "up_mgs6rbk9sv87m5639sg0",
+      "result": "success",
+      "meta": {
+        "mode": "single",
+        "size": 898,
+        "sha256": "sha256:d85742d6c1736ab35e07d4df2b42cc6ea932719b10ad9dd2f3c676b2db327d8c"
+      },
+      "createdAt": "2026-12-01T05:09:35.393053Z"
+    },
+    {
+      "id": "aud_4q8mv0dd9j7ah9f6tcfg",
+      "operationId": "op_dbhfp82324ntjgflgiag",
+      "actor": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "action": "transfer.upload_create",
+      "targetType": "upload",
+      "targetId": "up_mgs6rbk9sv87m5639sg0",
+      "result": "success",
+      "meta": {
+        "mode": "single",
+        "size": 898,
+        "filename": "hello.html",
+        "partSize": 0,
+        "partCount": 1
+      },
+      "createdAt": "2026-12-01T05:09:35.239427Z"
+    }
+  ]
+}

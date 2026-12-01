@@ -358,6 +358,10 @@ func (s *Server) executeApprovalAction(ctx context.Context, tx pgx.Tx, a *model.
 			}
 			return nil, &approvalStaleError{Code: code, Message: "作品协议尚未确认，公开审批已失效", DecisionReason: "cancelled"}
 		}
+		// P1-04：manual 审批执行同样复查已发布版本的凭据扫描阻断。
+		if blocked, _ := scanBlockedStatus(versions, true); blocked {
+			return nil, &approvalStaleError{Code: "secret_detected", Message: "作品存在包含疑似凭据的已发布版本，公开审批已失效", DecisionReason: "cancelled"}
+		}
 		explicitIssues := payload.IssuesVisibility
 		if explicitIssues != "public" && explicitIssues != "internal" {
 			explicitIssues = ""

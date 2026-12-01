@@ -44,13 +44,21 @@ var errDryRunRollback = errors.New("migrate: dry-run 回滚")
 // 不得把“部分处理 + 有失败”当成成功。
 var ErrIncomplete = errors.New("migrate: 回填未全部完成")
 
-// CheckComplete 在回填报告存在 Failures 时返回聚合错误；无失败时返回 nil。
-// 这是命令退出码的唯一判定入口，便于独立测试（R-01）。
+// CheckComplete 判定回填是否真正完成：Failures 非空，或 apply 后仍有未迁移版本
+// （-limit 截断/存储不可达/skip-storage）且未显式 AllowPartial，返回 ErrIncomplete。
+// 这是命令退出码的唯一判定入口，便于独立测试（R-01/P1-07）；dry-run 不做剩余判定。
 func CheckComplete(report *Report) error {
-	if report == nil || len(report.Failures) == 0 {
+	if report == nil {
 		return nil
 	}
-	return fmt.Errorf("%w: %d 项失败（详见回填摘要与日志）", ErrIncomplete, len(report.Failures))
+	if len(report.Failures) > 0 {
+		return fmt.Errorf("%w: %d 项失败（详见回填摘要与日志）", ErrIncomplete, len(report.Failures))
+	}
+	if !report.DryRun && !report.AllowPartial && report.Storage.Remaining > 0 {
+		return fmt.Errorf("%w: 仍有 %d 个版本未完成旧对象迁移（可重跑或显式 -allow-partial；未完成不得签发布）",
+			ErrIncomplete, report.Storage.Remaining)
+	}
+	return nil
 }
 
 // Options 控制一次回填。
@@ -61,18 +69,29 @@ type Options struct {
 	DryRun bool
 	// Limit 限制单次存储迁移的版本数（<=0 表示 500）。
 	Limit int
-	// SkipStorage=true 只回填元数据，不迁移旧对象（便于分步执行）。
+	// SkipStorage=true 只回填元数据，不迁移旧对象；命令不会连接对象存储，也不会签“已完成”
+	// （仍有未迁移版本时 CheckComplete 返回 ErrIncomplete，Registry/下载对它们不可用）。
 	SkipStorage bool
+	// AllowPartial=true 显式允许 -limit 截断后仍有剩余版本时以 0 退出（报告标记 Partial；
+	// 不得据此签发布完成，命令也不会执行 schema 收紧）。
+	AllowPartial bool
+	// CleanupOnly=true 只对已有 dist 的版本重试旧对象清理（回读校验后删除残留）：
+	// 用于上次迁移“分发包已写入但旧对象删除失败”后的幂等重跑；不统计 remaining。
+	CleanupOnly bool
 }
 
 // Report 是回填摘要，可序列化为 JSON 交给 lead/QA 存档（不直接写 docs）。
 type Report struct {
-	DryRun      bool           `json:"dryRun"`
-	GeneratedAt time.Time      `json:"generatedAt"`
-	Metadata    MetadataReport `json:"metadata"`
-	Storage     StorageReport  `json:"storage"`
-	Warnings    []string       `json:"warnings,omitempty"`
-	Failures    []string       `json:"failures,omitempty"`
+	DryRun       bool           `json:"dryRun"`
+	AllowPartial bool           `json:"allowPartial,omitempty"`
+	GeneratedAt  time.Time      `json:"generatedAt"`
+	Metadata     MetadataReport `json:"metadata"`
+	Storage      StorageReport  `json:"storage"`
+	Warnings     []string       `json:"warnings,omitempty"`
+	Failures     []string       `json:"failures,omitempty"`
+	// LegacyArchivedPrivatized 是 0010/P0-03 转换的存量归档作品清单（来自
+	// p1_legacy_archived_privatized；仅当迁移已执行时存在）。
+	LegacyArchivedPrivatized []string `json:"legacyArchivedPrivatized,omitempty"`
 }
 
 // MetadataReport 汇总元数据回填结果。
@@ -126,10 +145,13 @@ type PointerChange struct {
 
 // StorageReport 是旧对象存储迁移结果。
 type StorageReport struct {
-	Skipped  bool          `json:"skipped"`
-	Migrated int           `json:"migrated"`
-	Failed   int           `json:"failed"`
-	Items    []StorageItem `json:"items,omitempty"`
+	Skipped   bool          `json:"skipped"`
+	Migrated  int           `json:"migrated"`
+	Verified  int           `json:"verified"`
+	Deleted   int           `json:"deletedLegacyObjects"`
+	Failed    int           `json:"failed"`
+	Remaining int64         `json:"remaining"`
+	Items     []StorageItem `json:"items,omitempty"`
 }
 
 // StorageItem 是单个版本的存储迁移结果。
@@ -139,6 +161,7 @@ type StorageItem struct {
 	DistSHA256     string   `json:"distSha256,omitempty"`
 	DistSize       int64    `json:"distSize,omitempty"`
 	ManifestSHA256 string   `json:"manifestSha256,omitempty"`
+	Verified       bool     `json:"verified"`
 	RemovedLegacy  int      `json:"removedLegacyObjects"`
 	Warnings       []string `json:"warnings,omitempty"`
 }
@@ -161,7 +184,11 @@ func New(store *db.Store, blob storage.Store, cfg *config.Config, opts Options) 
 	if cfg == nil {
 		cfg = &config.Config{InstanceID: "yaji-backfill", PublicOrigin: "http://localhost"}
 	}
-	return &Runner{store: store, blob: blob, registry: registry.New(cfg, store, blob), opts: opts}
+	var svc *registry.Service
+	if blob != nil {
+		svc = registry.New(cfg, store, blob)
+	}
+	return &Runner{store: store, blob: blob, registry: svc, opts: opts}
 }
 
 // Report 返回最近一次 Run 的摘要（即使 Run 返回错误也保留已完成阶段的结果）。
@@ -221,6 +248,16 @@ func (r *Runner) finishReport(ctx context.Context) {
 	var nulls int64
 	if err := r.store.QueryRow(ctx, `select count(*) from works where slug is null or btrim(slug)=''`).Scan(&nulls); err == nil {
 		r.report.Metadata.NullSlugsRemaining = nulls
+	}
+	// P0-03：0010 会把 0008 前存量归档作品转 private；回填摘要输出清单供运维复核/通知 owner。
+	// 表不存在（例如只迁移到 0008 的早期测试库）时忽略。
+	rows, err := db.All[struct {
+		WorkID string `db:"work_id"`
+	}](ctx, r.store, `select work_id from p1_legacy_archived_privatized order by work_id`)
+	if err == nil {
+		for _, row := range rows {
+			r.report.LegacyArchivedPrivatized = append(r.report.LegacyArchivedPrivatized, row.WorkID)
+		}
 	}
 }
 
@@ -623,15 +660,33 @@ func (r *Runner) backfillPointers(ctx context.Context) error {
 // ---------- 旧对象存储迁移 ----------
 
 func (r *Runner) backfillStorage(ctx context.Context, dryRun bool) error {
+	pending, err := r.pendingStorageVersions(ctx)
+	if err != nil {
+		return fmt.Errorf("统计待迁移版本失败: %w", err)
+	}
 	if r.opts.SkipStorage {
-		r.report.Storage = StorageReport{Skipped: true}
+		r.report.Storage = StorageReport{Skipped: true, Remaining: pending}
+		if pending > 0 {
+			r.report.Warnings = append(r.report.Warnings,
+				fmt.Sprintf("skip-storage：%d 个版本的旧对象未迁移，Registry/下载不可用；存储可用后必须重跑，不得签发布完成", pending))
+		}
 		return nil
+	}
+	if r.registry == nil {
+		return fmt.Errorf("存储迁移需要对象存储（当前未初始化）")
+	}
+	query := `select id from work_versions
+		where dist_sha256 is null or manifest_sha256 is null
+		order by created_at asc, id asc limit $1`
+	if r.opts.CleanupOnly {
+		// 只重试清理：dist 已存在分支会回读校验并删除上次删除失败的旧对象。
+		query = `select id from work_versions
+			where dist_sha256 is not null
+			order by created_at asc, id asc limit $1`
 	}
 	ids, err := db.All[struct {
 		ID string `db:"id"`
-	}](ctx, r.store, `select id from work_versions
-		where dist_sha256 is null or manifest_sha256 is null
-		order by created_at asc, id asc limit $1`, r.opts.Limit)
+	}](ctx, r.store, query, r.opts.Limit)
 	if err != nil {
 		return fmt.Errorf("查询待迁移版本失败: %w", err)
 	}
@@ -644,19 +699,47 @@ func (r *Runner) backfillStorage(ctx context.Context, dryRun bool) error {
 			continue
 		}
 		r.report.Storage.Migrated++
+		r.report.Storage.Verified++
+		r.report.Storage.Deleted += report.RemovedLegacy
 		r.report.Storage.Items = append(r.report.Storage.Items, StorageItem{
 			VersionID: report.VersionID, WorkID: report.WorkID,
 			DistSHA256: report.DistSHA256, DistSize: report.DistSize, ManifestSHA256: report.ManifestSHA256,
-			RemovedLegacy: len(report.LegacyKeys), Warnings: report.Warnings,
+			Verified: report.Verified, RemovedLegacy: report.RemovedLegacy, Warnings: report.Warnings,
 		})
 	}
-	if len(failures) > 0 {
-		for _, f := range failures {
-			r.report.Failures = append(r.report.Failures, f)
+	if r.opts.CleanupOnly {
+		// 清理模式不改变“待迁移”剩余口径，只统计本轮清理成功/失败。
+		r.report.Storage.Remaining = 0
+	} else if dryRun {
+		remaining := pending - int64(len(ids))
+		if remaining < 0 {
+			remaining = 0
 		}
+		r.report.Storage.Remaining = remaining
+	} else {
+		remaining, err := r.pendingStorageVersions(ctx)
+		if err != nil {
+			return fmt.Errorf("统计剩余待迁移版本失败: %w", err)
+		}
+		r.report.Storage.Remaining = remaining
+	}
+	if r.report.Storage.Remaining > 0 && !r.opts.AllowPartial {
+		r.report.Warnings = append(r.report.Warnings,
+			fmt.Sprintf("仍有 %d 个版本未完成旧对象迁移（本批上限 %d）", r.report.Storage.Remaining, r.opts.Limit))
+	}
+	if len(failures) > 0 {
+		r.report.Failures = append(r.report.Failures, failures...)
 		return fmt.Errorf("有 %d 个版本的旧对象存储迁移失败", len(failures))
 	}
 	return nil
+}
+
+// pendingStorageVersions 返回仍缺 dist/manifest 的版本数（剩余/未完成判定）。
+func (r *Runner) pendingStorageVersions(ctx context.Context) (int64, error) {
+	var n int64
+	err := r.store.QueryRow(ctx, `select count(*) from work_versions
+		where dist_sha256 is null or manifest_sha256 is null`).Scan(&n)
+	return n, err
 }
 
 // TightenSchema 在 slug 回填完成后执行与 0009 相同的 not null 收紧（幂等）。

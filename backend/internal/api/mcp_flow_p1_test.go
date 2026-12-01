@@ -50,6 +50,10 @@ func TestP1MCPToolListAndScope(t *testing.T) {
 		"yaji_admin_restore_work", "yaji_admin_takedown_version", "yaji_admin_restore_version",
 		"yaji_list_appeals", "yaji_decide_appeal", "yaji_get_admin_moderation", "yaji_get_admin_overview",
 		"yaji_create_upload", "yaji_upload_part", "yaji_complete_upload",
+		// P1-10 新增入口（HTTP↔MCP 覆盖）
+		"yaji_submit_appeal", "yaji_get_work_moderation", "yaji_list_admin_works",
+		"yaji_get_registry_health", "yaji_feature_work", "yaji_list_members",
+		"yaji_disable_member", "yaji_enable_member",
 	} {
 		if tools[name] == nil {
 			t.Fatalf("tools/list 缺少 §10.9 工具 %s", name)

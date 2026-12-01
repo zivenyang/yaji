@@ -38,21 +38,33 @@ func ValidEventTypes() []string {
 // visitorKeyBytes 是 HMAC 截断长度：16 字节（32 位十六进制），足够去重且不可逆。
 const visitorKeyBytes = 16
 
-// VisitorKey 计算匿名访客键：HMAC-SHA256(secret, actorID || ip + userAgent + 日期) 截断。
+// VisitorKey 计算去重访客键（P1-12 / §3.8.2）。
 //
-// 日期按 UTC 自然日参与哈希，因此同一访客跨天得到不同键（用于按天去重）；
+//   - 登录用户：只用 userId + UTC 日期（不混 IP/UA），同一天跨设备/网络仍去重；
+//   - 匿名访客：用 ip + userAgent + UTC 日期，不写原始值；
+//   - 日期参与哈希，跨天得到不同键（按天去重）。
+//
 // 返回值不含原始 IP/UA/用户 ID，库中只存该摘要。
 func VisitorKey(instanceSecret, actorID, ip, userAgent string, day time.Time) string {
 	date := utcDay(day).Format("2006-01-02")
 	mac := hmac.New(sha256.New, []byte(instanceSecret))
-	// 用 0x00 分隔字段，避免拼接歧义（如 ip="1.2" + ua="3" 与 ip="1.2.3" + ua=""）。
-	mac.Write([]byte(actorID))
-	mac.Write([]byte{0})
-	mac.Write([]byte(ip))
-	mac.Write([]byte{0})
-	mac.Write([]byte(userAgent))
-	mac.Write([]byte{0})
-	mac.Write([]byte(date))
+	// 用 0x00 分隔字段，避免拼接歧义。
+	if actorID != "" {
+		// 登录访客键固定 userId+日期，不混 IP/UA（§3.8.2；隐私与跨设备去重）。
+		mac.Write([]byte("user"))
+		mac.Write([]byte{0})
+		mac.Write([]byte(actorID))
+		mac.Write([]byte{0})
+		mac.Write([]byte(date))
+	} else {
+		mac.Write([]byte("anon"))
+		mac.Write([]byte{0})
+		mac.Write([]byte(ip))
+		mac.Write([]byte{0})
+		mac.Write([]byte(userAgent))
+		mac.Write([]byte{0})
+		mac.Write([]byte(date))
+	}
 	sum := mac.Sum(nil)
 	return hex.EncodeToString(sum[:visitorKeyBytes])
 }

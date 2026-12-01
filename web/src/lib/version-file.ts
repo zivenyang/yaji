@@ -56,3 +56,14 @@ export async function readVersionFileText(work: WorkCard, version: VersionView, 
   }
   return api.getFile(work.id, version.id, path)
 }
+
+
+/** 目录卡片的主文档：服务端显式 entryPath 优先，其次 README/SKILL/prompt 回退。 */
+export function mainDocumentPath(version: Pick<VersionView, 'preview' | 'files'>): string {
+  return version.preview?.entryPath || pickDocumentEntry(version as VersionView)
+}
+
+/** 只有带具体入口的 web 预览才能走票据沉浸页；其余留在目录/文件视图。 */
+export function canOpenImmersivePreview(version: Pick<VersionView, 'preview'>): boolean {
+  return version.preview?.kind === 'web' && !!version.preview.entryPath
+}

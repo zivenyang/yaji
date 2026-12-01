@@ -88,6 +88,21 @@
   - 旧错误用法 `go run ./cmd/yaji-backfill-p1 -apply` 仍如 reviewer 所述报 `flag provided but not defined: -apply`，证明 Makefile 修正生效且无需 cmd 增加兼容别名。
 - 证据：[13-m1-makefile-verify.txt](13-m1-makefile-verify.txt)。
 
+### 2.9 task-32 整改复跑：P0-03 / P1-07 / P1-08 / P1-15 / P1-02（2026-12-01）— PASS
+
+独立评审 REJECT 后按 `docs/review/p1-independent-review-remediation.md` 复跑，仍使用独立 drill 实例（PG 55452 / RustFS 59120）与新 project（PG 55453 / RustFS 59130），未触碰共享库：
+
+- **离线工具镜像**：`docker build ... -t yaji-app:p1-t32 backend` 成功；镜像 `/app` 含 `yajid/yaji-seed/yaji-admin/yaji-backfill-p1/yaji-migrate-storage/yaji-gc-blobs` 六个二进制（P1-15）。
+- **旧库 0007 夹具**（实例默认库 `yaji`）：6 作品/7 版本/4 旧 pending 审批/1 个公开归档作品/15 个 `versions/` 旧对象。
+- **P0-03**：`-limit=2` 首轮迁移即执行 0010：输出 `P0-03 存量归档转 private：1 个 -> [wk_drill_archived]`；完整 apply 后清单 1 条、该作品 `visibility=private`（详见 §2.1 同源夹具与 §2.9 恢复验证）。
+- **P1-07**：`-limit=2` → `成功=2 已校验=2 删除旧对象=4 剩余=5`，**exit=1** 且拒绝收紧 schema；完整 apply → `成功=5 验证=5 删除=11 剩余=0`，exit=0，`works.slug NOT NULL`、旧 `versions/` 对象清零、新 blobs=15/manifests=7。
+- **P1-08**：`make p1-gc`（dry-run）候选 0；`make p1-gc-reconcile` 检查引用 22、差异 0、缺行 0；`EXECUTE=1` 两种模式均 exit=0。共享摘要按次数 Release/GC 删对象/失败保留行/advisory lock 由集成测试覆盖（`TestBlobsReleaseByOccurrenceAndGC` 等）。
+- **P1-15 离线备份→迁移→校验→恢复**：`make backup` 默认路径（`~/yaji-backups/<UTC>`）成功（迁移前/迁移后各一次）；`make restore` 默认取最新备份，恢复到新 project 成功。迁移后备份恢复结果：源/恢复计数与版本指纹完全一致（`6/7/22/schema10/0/md5=a35b7c49…`）；7/7 版本 dist+manifest 字节 SHA-256/size 一致；旧 `versions/` 对象 0；恢复实例匿名访问转私归档作品 **404**、owner 会话 **200**、Registry 该包 **404**；公开作品详情 200、Registry `distTags={latest:1.0.0,next:1.1.0-rc.1}`、dist 字节与 DB 一致。
+- **P1-02 触发器**：0010 前 ready→published 同事务改 manifest 被拒（红）；0010 后同事务成功且 tarball 摘要/大小不变；发布后再改 manifest / 改 dist 仍被拒（`TestMigration0010AllowsManifestRebuildOnPublish`）。
+- **P1-16**：`Blobs.Put` 已放行 0 字节文件（空串 SHA-256 `e3b0c442…`；refcount/GetVerified 正常，`TestBlobsPutEmptyFile`）。
+- **Makefile 修正**：`make backup` 首次失败暴露脚本默认 compose 指向 `scripts/docker-compose.yml`；已在 Makefile 显式传 `--compose "$(CURDIR)/docker-compose.yml"`，且默认 OUT 改为仓库外 `~/yaji-backups/<UTC>`（脚本拒绝写 Git 工作区）。
+- 证据：[14-t32-backup.txt](14-t32-backup.txt)、[14-t32-backup-post.txt](14-t32-backup-post.txt)、[14-t32-migrate-limit.txt](14-t32-migrate-limit.txt)、[14-t32-migrate-apply.txt](14-t32-migrate-apply.txt)、[14-t32-gc.txt](14-t32-gc.txt)、[14-t32-restore.txt](14-t32-restore.txt)、[14-t32-restore-post.txt](14-t32-restore-post.txt)、[14-t32-restore-verify.txt](14-t32-restore-verify.txt)、[14-t32-restore-read.txt](14-t32-restore-read.txt)。
+
 ## 3. 关键结论
 
 | # | 结论 | 证据 |
@@ -99,6 +114,7 @@
 | 5 | 恢复实例详情/Registry/预览可读，私有权限保持 | §2.6 |
 | 6 | 空库 0001→0009 + seed 一次通过，slug NOT NULL 生效 | §2.7 |
 | 7 | 缺陷 R-01（storage 失败 exit 0）已由 task-27 修复并复验：非零退出、无半状态、旧对象保留 | §2.5B/§4.1 |
+| 8 | 独立评审 P0-03/P1-07/P1-08/P1-15/P1-02 整改复跑通过（离线镜像迁移→备份→恢复、归档转私、GC/对账） | §2.9 |
 
 ## 4. 执行中发现与说明
 
@@ -128,6 +144,12 @@
 | [11-empty-db.txt](11-empty-db.txt) | 空库 0001→0009 + seed |
 | [12-r01-fix-reverify.txt](12-r01-fix-reverify.txt) / [12-r01-fix-report.json](12-r01-fix-report.json) | R-01 修复后失败场景复验（exit=1、无半状态） |
 | [13-m1-makefile-verify.txt](13-m1-makefile-verify.txt) | `make p1-backfill APPLY=1` / dry-run 命令目标验证（M-1） |
+| [14-t32-backup.txt](14-t32-backup.txt) / [14-t32-backup-post.txt](14-t32-backup-post.txt) | P1-15 迁移前/后 `make backup` 默认路径 |
+| [14-t32-migrate-limit.txt](14-t32-migrate-limit.txt) / [14-t32-migrate-apply.txt](14-t32-migrate-apply.txt) | 镜像内 `-limit` 剩余非零 / 完整 apply + P0-03 清单 |
+| [14-t32-gc.txt](14-t32-gc.txt) | `make p1-gc` / `p1-gc-reconcile`（dry-run + execute） |
+| [14-t32-restore.txt](14-t32-restore.txt) / [14-t32-restore-post.txt](14-t32-restore-post.txt) | `make restore` 默认最新备份到新 project |
+| [14-t32-restore-verify.txt](14-t32-restore-verify.txt) / [14-t32-restore-read.txt](14-t32-restore-read.txt) | 恢复计数/指纹/7 版本字节/P0-03 权限 |
+| [15-t32-tests.txt](15-t32-tests.txt) | task-32 定向+全量集成测试（独立 scratch 库/桶） |
 
 ## 6. 复现与清理
 

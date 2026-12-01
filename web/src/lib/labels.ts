@@ -2,6 +2,7 @@
 //
 // These helpers keep the typed message keys in one place and never guess a
 // server value: unknown statuses fall back to an explicit "unknown" label.
+import { sanitizeCopyright } from './legal-display.ts'
 import type {
   AppealStatus, ApprovalStatus, DocSubtype, FeedbackStatus, KindConfidence, KindSource, KindStatus,
   LicenseDeclaration, LicenseSource, ModerationCategory, ModerationState, VersionStatus, WorkEnvironment,
@@ -127,9 +128,10 @@ export function licenseSourceText(t: Translate, source: LicenseSource | null): s
 }
 
 export function copyrightSummary(t: Translate, copyright: { notice: string; holder: string; years: string } | null): string {
-  if (!copyright) return t('common.notDeclared')
-  if (copyright.notice) return copyright.notice
-  if (copyright.holder) return `© ${copyright.years ? `${copyright.years} ` : ''}${copyright.holder}`.trim()
+  const clean = sanitizeCopyright(copyright ? { ...copyright, files: [] } : null)
+  if (!clean) return t('common.notDeclared')
+  if (clean.notice) return clean.notice
+  if (clean.holder) return `© ${clean.years ? `${clean.years} ` : ''}${clean.holder}`.trim()
   return t('common.notDeclared')
 }
 
