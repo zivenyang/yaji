@@ -639,16 +639,23 @@ func TestP1DownloadTicketRevalidatesState(t *testing.T) {
 		t.Fatalf("allowDownload=false owner 签发下载票据期望 403 download_disabled，实际 %d %+v", status, body)
 	}
 	regBase := registryPackagePath(t, d.OwnerUsername+"/"+d.Slug) + "/" + v2Semver
-	status, _, raw := anon.do(http.MethodGet, regBase+"/dist", nil, "", nil)
+	status, hdr, raw := anon.do(http.MethodGet, regBase+"/dist", nil, "", nil)
 	var distErr map[string]any
 	_ = json.Unmarshal(raw, &distErr)
 	if status != http.StatusForbidden || errorCode(distErr) != "download_disabled" {
 		t.Fatalf("allowDownload=false Registry dist 期望 403 download_disabled，实际 %d %s", status, raw)
 	}
-	status, _, raw = anon.do(http.MethodGet, regBase+"/files/index.html", nil, "", nil)
+	// P0-02：分发拒绝响应必须 private,no-store（不能被共享缓存复用）。
+	if cc := hdr.Get("Cache-Control"); !strings.Contains(cc, "private") || !strings.Contains(cc, "no-store") {
+		t.Fatalf("Registry dist 403 Cache-Control 期望 private,no-store，实际 %q", cc)
+	}
+	status, hdr, raw = anon.do(http.MethodGet, regBase+"/files/index.html", nil, "", nil)
 	_ = json.Unmarshal(raw, &distErr)
 	if status != http.StatusForbidden || errorCode(distErr) != "download_disabled" {
 		t.Fatalf("allowDownload=false Registry files 期望 403 download_disabled，实际 %d %s", status, raw)
+	}
+	if cc := hdr.Get("Cache-Control"); !strings.Contains(cc, "private") || !strings.Contains(cc, "no-store") {
+		t.Fatalf("Registry files 403 Cache-Control 期望 private,no-store，实际 %q", cc)
 	}
 	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"allowDownload": true})
 	if status, _, _ := anon.do(http.MethodGet, regBase+"/dist", nil, "", nil); status != http.StatusOK {

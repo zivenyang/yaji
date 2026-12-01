@@ -2178,3 +2178,53 @@ func TestQualityQueueReadOnlyP1_14(t *testing.T) {
 	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/feedback/"+fbID+"/track", map[string]any{})
 	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/feedback/"+fbID+"/resolve", map[string]any{"explanation": "所有者解决"})
 }
+
+// TestManualApprovalLegalStaleP1_01 manual 审批执行前法务状态变化：审批必须失效 409，不得公开。
+func TestManualApprovalLegalStaleP1_01(t *testing.T) {
+	e := getEnv(t)
+	e.setPublishReview(t, "manual")
+	owner := e.register(t, "Manual 法务作者")
+	admin := e.register(t, "Manual 法务管理员")
+	e.promoteAdmin(t, admin)
+	apacheText, _ := legaldoc.LicenseText("Apache-2.0")
+	conflictZip := mustZip(t, map[string][]byte{
+		"index.html":   htmlDoc("manual legal stale"),
+		"package.json": []byte(`{"name":"manual-legal-stale","version":"1.0.0","license":"MIT"}`),
+		"LICENSE":      []byte(apacheText),
+	})
+	workID := owner.createWork("Manual 法务作品", "site")
+	v := owner.createVersion(workID, "v1.0.0", "bundle.zip", conflictZip)
+	vID := v["id"].(string)
+	owner.publish(workID, vID)
+	// 直接插入一条待审批记录，模拟审批排队期间法务检测变为冲突（绕过请求时门禁，
+	// 专测 approvals.go 执行路径的同一完整守卫）。
+	approvalID := "apr_manual_legal_stale"
+	var workRevision int
+	if err := e.store.Pool.QueryRow(context.Background(), `select revision from works where id=$1`, workID).Scan(&workRevision); err != nil {
+		t.Fatal(err)
+	}
+	payload := fmt.Sprintf(`{"visibility":"public","revision":%d,"title":"Manual 法务作品"}`, workRevision)
+	if _, err := e.store.Pool.Exec(context.Background(), `insert into approvals(id,action,requester_id,target_type,target_id,payload,status,reason,expires_at,created_at)
+		values($1,'work.publish',$2,'work',$3,$4::jsonb,'pending','首次公开',$5,now())`,
+		approvalID, owner.userID, workID, payload, time.Now().UTC().Add(time.Hour)); err != nil {
+		t.Fatalf("插入待审批记录失败: %v", err)
+	}
+	status, body, _ := admin.json(http.MethodPost, "/api/approvals/"+approvalID+"/approve", map[string]any{"reason": "尝试批准"}, nil)
+	code := ""
+	if errObj, ok := body["error"].(map[string]any); ok {
+		code, _ = errObj["code"].(string)
+	}
+	if status != http.StatusConflict || (code != "license_conflict" && code != "legal_confirmation_required") {
+		t.Fatalf("审批执行应因法务冲突失效 409，实际 %d %+v", status, body)
+	}
+	var approvalStatus, workVisibility string
+	if err := e.store.Pool.QueryRow(context.Background(), `select status from approvals where id=$1`, approvalID).Scan(&approvalStatus); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.store.Pool.QueryRow(context.Background(), `select visibility from works where id=$1`, workID).Scan(&workVisibility); err != nil {
+		t.Fatal(err)
+	}
+	if approvalStatus == "approved" || workVisibility == "public" {
+		t.Fatalf("法务冲突时审批不得批准、作品不得公开: approval=%s visibility=%s", approvalStatus, workVisibility)
+	}
+}

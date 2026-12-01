@@ -1,0 +1,10 @@
+{
+  "id": "N07.1",
+  "label": "多文档无主文件 → doc/collection",
+  "result": "PASS",
+  "reason": "",
+  "note": "多文档 ZIP 可发布；识别 kind=doc docSubtype=collection",
+  "httpStatus": "201",
+  "method": "POST",
+  "path": "/api/transfers/uploads"
+}

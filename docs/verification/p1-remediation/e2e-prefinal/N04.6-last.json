@@ -1,0 +1,36 @@
+{
+  "counts": {
+    "pendingAppeals": 1,
+    "quarantinedVersions": 0,
+    "takenDownWorks": 1
+  },
+  "quarantined": [],
+  "works": [
+    {
+      "archived": false,
+      "id": "wk_seedtakedownsample",
+      "latestAction": {
+        "action": "takedown",
+        "actor": {
+          "displayName": "应急管理员",
+          "id": "usr_seedadmin",
+          "username": "admin"
+        },
+        "category": "copyright",
+        "createdAt": "2026-12-01T05:26:55.556413Z",
+        "id": "wma_seedtakedown-sample",
+        "reasonInternal": "权利方投诉：样例页面包含未授权素材。",
+        "reasonPublic": "该作品因版权投诉暂停分发。",
+        "scope": "work"
+      },
+      "owner": {
+        "displayName": "林见",
+        "id": "usr_seedlinjian",
+        "username": "linjian"
+      },
+      "state": "taken_down",
+      "takenDownAt": "2026-12-01T05:26:55.556413Z",
+      "title": "下架样例"
+    }
+  ]
+}

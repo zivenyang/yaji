@@ -321,12 +321,15 @@ func TestP1_17RegistryCacheLayering(t *testing.T) {
 		map[string]any{"category": "security", "internalReason": "P1-17 缓存条件请求下架测试"})
 	actionID, _ := td["actionId"].(string)
 	for _, path := range []string{regBase + fx.semver, regBase + fx.semver + "/dist", regBase + fx.semver + "/files/index.html"} {
-		status, _, body := get(path, exactHdr.Get("ETag"))
+		status, hdr, body := get(path, exactHdr.Get("ETag"))
 		if status != http.StatusGone {
 			t.Fatalf("下架后条件请求 %s 期望 410，实际 %d %s", path, status, body)
 		}
 		if code := errorCodeFromBody(body); code != "work_taken_down" {
 			t.Fatalf("下架后 %s 错误码期望 work_taken_down，实际 %q", path, code)
+		}
+		if cc := hdr.Get("Cache-Control"); !strings.Contains(cc, "private") || !strings.Contains(cc, "no-store") {
+			t.Fatalf("下架后 %s 拒绝响应 Cache-Control 期望 private,no-store，实际 %q", path, cc)
 		}
 	}
 	fx.admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+fx.workID+"/restore",
@@ -353,9 +356,12 @@ func TestP1_17RegistryCacheLayering(t *testing.T) {
 	// 转私后：条件请求 404（不泄露存在性）。
 	fx.owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+fx.workID,
 		map[string]any{"visibility": "private"})
-	status, _, body := get(regBase+fx.semver, exactHdr.Get("ETag"))
+	status, hdr404, body := get(regBase+fx.semver, exactHdr.Get("ETag"))
 	if status != http.StatusNotFound {
 		t.Fatalf("转私后 Registry 条件请求期望 404，实际 %d %s", status, body)
+	}
+	if cc := hdr404.Get("Cache-Control"); !strings.Contains(cc, "private") || !strings.Contains(cc, "no-store") {
+		t.Fatalf("转私后 Registry 404 Cache-Control 期望 private,no-store，实际 %q", cc)
 	}
 }
 

@@ -1,0 +1,163 @@
+{
+  "copyright": {
+    "holder": "",
+    "years": "",
+    "notice": ""
+  },
+  "dist": {
+    "sha256": "sha256:b5331e90639cf6bc2fe26d7b636cf8015ce39f2cce98f575b22d78d7097df62e",
+    "size": 781,
+    "format": "tgz-v1"
+  },
+  "docSubtype": null,
+  "kind": "bundle",
+  "kindConfidence": "low",
+  "kindSource": "auto",
+  "kindStatus": "resolved",
+  "legalDetection": {
+    "license": {
+      "source": "none",
+      "confidence": "low",
+      "conflict": false,
+      "suggested": {
+        "kind": "unspecified"
+      },
+      "suggestedSource": "default"
+    },
+    "copyright": {
+      "source": "none",
+      "confidence": "low",
+      "suggested": {
+        "holder": "",
+        "years": "",
+        "notice": ""
+      }
+    },
+    "needsConfirmation": true
+  },
+  "license": {
+    "kind": "unspecified"
+  },
+  "licenseConflict": false,
+  "licenseSource": "default",
+  "operationId": "op_2umli2qm0mcdr81ftn00",
+  "version": {
+    "id": "ver_dp2eihl0egqmmuuia0ug",
+    "workId": "wk_u1jlgtoljgvp38nma46g",
+    "semver": "1.0.0",
+    "notes": "p1-e2e 夹具版本",
+    "status": "ready",
+    "prerelease": false,
+    "digest": "sha256:a309ea4f759079e398757c8977299015130ff801c059c7fee852a934e853d499",
+    "dist": {
+      "sha256": "sha256:b5331e90639cf6bc2fe26d7b636cf8015ce39f2cce98f575b22d78d7097df62e",
+      "size": 781,
+      "format": "tgz-v1"
+    },
+    "formatCheck": "passed",
+    "license": {
+      "kind": "unspecified"
+    },
+    "licenseSource": "default",
+    "copyright": {
+      "holder": "",
+      "years": "",
+      "notice": ""
+    },
+    "licenseConflict": false,
+    "legalDetection": {
+      "license": {
+        "source": "none",
+        "confidence": "low",
+        "conflict": false,
+        "suggested": {
+          "kind": "unspecified"
+        },
+        "suggestedSource": "default"
+      },
+      "copyright": {
+        "source": "none",
+        "confidence": "low",
+        "suggested": {
+          "holder": "",
+          "years": "",
+          "notice": ""
+        }
+      },
+      "needsConfirmation": true
+    },
+    "createdAt": "2026-12-01T05:27:16.851698Z",
+    "publishedAt": null,
+    "source": {
+      "type": "upload",
+      "label": "本地上传",
+      "commit": null
+    },
+    "preview": {
+      "kind": "file",
+      "entryPath": null
+    },
+    "files": [
+      {
+        "path": "bin/convert.sh",
+        "size": 221,
+        "sha256": "sha256:97b193e9eb325a02b4cd2e4035b384876885c74d0159f3b5ff7a80032c4d31ff",
+        "contentType": "application/octet-stream"
+      },
+      {
+        "path": "config/app.toml",
+        "size": 53,
+        "sha256": "sha256:f5e6bf25cdcaef177cf9e173a89c2d884019cbcf782e1387c84549e691cfc18b",
+        "contentType": "application/octet-stream"
+      },
+      {
+        "path": "data/sample.bin",
+        "size": 265,
+        "sha256": "sha256:2c314c99ea6268bcb48968e1705c43365bee3207aa089c7aa33796308a71beb7",
+        "contentType": "application/octet-stream"
+      }
+    ],
+    "requirements": [],
+    "dependencies": [],
+    "yajiManifest": {
+      "copyright": {
+        "holder": "",
+        "notice": "",
+        "years": ""
+      },
+      "dist": {
+        "contentType": "application/gzip",
+        "format": "tgz-v1",
+        "sha256": "sha256:b5331e90639cf6bc2fe26d7b636cf8015ce39f2cce98f575b22d78d7097df62e",
+        "size": 781
+      },
+      "files": [
+        {
+          "path": "bin/convert.sh",
+          "sha256": "sha256:97b193e9eb325a02b4cd2e4035b384876885c74d0159f3b5ff7a80032c4d31ff",
+          "size": 221
+        },
+        {
+          "path": "config/app.toml",
+          "sha256": "sha256:f5e6bf25cdcaef177cf9e173a89c2d884019cbcf782e1387c84549e691cfc18b",
+          "size": 53
+        },
+        {
+          "path": "data/sample.bin",
+          "sha256": "sha256:2c314c99ea6268bcb48968e1705c43365bee3207aa089c7aa33796308a71beb7",
+          "size": 265
+        }
+      ],
+      "kind": "bundle",
+      "license": {
+        "kind": "unspecified"
+      },
+      "package": "@linjian/p1-e2e-lei-xing-mixed-bundle-20261201052705-22811",
+      "schema": "yaji/package-manifest/v1",
+      "tool": "yaji-dist/1",
+      "version": "1.0.0"
+    },
+    "taskSpec": null,
+    "evidence": []
+  }
+}

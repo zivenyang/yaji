@@ -1,0 +1,10 @@
+{
+  "id": "N04.1",
+  "label": "后台总览",
+  "result": "PASS",
+  "reason": "",
+  "note": "",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/admin/overview"
+}

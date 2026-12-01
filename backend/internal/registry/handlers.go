@@ -62,7 +62,7 @@ func (s *Service) resolvePackage(r *http.Request) resolvedPackage {
 // redirectAlias 把旧 slug 请求 308 到 canonical 包路径；JSON 场景同时返回 redirectedTo。
 func (s *Service) redirectAlias(w http.ResponseWriter, r *http.Request, pkg resolvedPackage, basePath, suffix string) {
 	if pkg.work.Slug == nil {
-		httpx.WriteError(w, r, registryNotFound())
+		writeRegistryError(w, r, registryNotFound())
 		return
 	}
 	target := basePath + "/" + url.PathEscape(pkg.owner.Username) + "/" + url.PathEscape(*pkg.work.Slug) + suffix
@@ -75,6 +75,13 @@ func (s *Service) redirectAlias(w http.ResponseWriter, r *http.Request, pkg reso
 		return
 	}
 	http.Redirect(w, r, target, http.StatusPermanentRedirect)
+}
+
+// writeRegistryError 写 Registry 错误响应：一律 private,no-store，避免共享缓存复用
+// 过期/拒绝结果（P0-02/P1-17）。httpx.WriteJSON 会保留调用方已设置的 Cache-Control。
+func writeRegistryError(w http.ResponseWriter, r *http.Request, err error) {
+	w.Header().Set("Cache-Control", workstate.CacheControlPrivateNoStore)
+	httpx.WriteError(w, r, err)
 }
 
 // registryWorkProjection / registryVersionRef 把 model 映射为 workstate 判定输入。
@@ -240,14 +247,14 @@ func (s *Service) handleCatalog(w http.ResponseWriter, r *http.Request) {
 	if sinceRaw != "" {
 		t, err := httpx.ParseTime(sinceRaw)
 		if err != nil {
-			httpx.WriteError(w, r, err)
+			writeRegistryError(w, r, err)
 			return
 		}
 		since = &t
 	}
 	cursor, err := httpx.DecodeCursor(r.URL.Query().Get("cursor"))
 	if err != nil {
-		httpx.WriteError(w, r, err)
+		writeRegistryError(w, r, err)
 		return
 	}
 	sql := `select w.id, w.owner_id, w.slug, u.username, u.display_name,
@@ -268,7 +275,7 @@ func (s *Service) handleCatalog(w http.ResponseWriter, r *http.Request) {
 		if tsRaw != "" && idRaw != "" {
 			ts, perr := time.Parse(time.RFC3339Nano, tsRaw)
 			if perr != nil {
-				httpx.WriteError(w, r, httpx.Err(http.StatusBadRequest, "invalid_cursor", "游标格式不正确"))
+				writeRegistryError(w, r, httpx.Err(http.StatusBadRequest, "invalid_cursor", "游标格式不正确"))
 				return
 			}
 			sql += ` and (w.updated_at, w.id) > (` + add(ts) + `, ` + add(idRaw) + `)`
@@ -288,7 +295,7 @@ func (s *Service) handleCatalog(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, qerr := db.All[catalogRow](r.Context(), s.Store, sql, args...)
 	if qerr != nil {
-		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取目录失败"))
+		writeRegistryError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取目录失败"))
 		return
 	}
 	hasNext := len(rows) > pageSize
@@ -322,7 +329,7 @@ func (s *Service) handleCatalog(w http.ResponseWriter, r *http.Request) {
 func (s *Service) handlePackument(w http.ResponseWriter, r *http.Request) {
 	pkg := s.resolvePackage(r)
 	if pkg.apiErr != nil {
-		httpx.WriteError(w, r, pkg.apiErr)
+		writeRegistryError(w, r, pkg.apiErr)
 		return
 	}
 	if pkg.alias {
@@ -331,12 +338,12 @@ func (s *Service) handlePackument(w http.ResponseWriter, r *http.Request) {
 	}
 	versions, ae := s.loadVersions(r.Context(), pkg.work.ID)
 	if ae != nil {
-		httpx.WriteError(w, r, ae)
+		writeRegistryError(w, r, ae)
 		return
 	}
 	packument, ae := s.buildPackument(pkg.work, pkg.owner, versions)
 	if ae != nil {
-		httpx.WriteError(w, r, ae)
+		writeRegistryError(w, r, ae)
 		return
 	}
 	s.writeJSON(w, r, packument, "public, max-age=30, must-revalidate")
@@ -346,7 +353,7 @@ func (s *Service) handlePackument(w http.ResponseWriter, r *http.Request) {
 func (s *Service) handleManifest(w http.ResponseWriter, r *http.Request) {
 	pkg := s.resolvePackage(r)
 	if pkg.apiErr != nil {
-		httpx.WriteError(w, r, pkg.apiErr)
+		writeRegistryError(w, r, pkg.apiErr)
 		return
 	}
 	versionOrTag := r.PathValue("versionOrTag")
@@ -356,27 +363,27 @@ func (s *Service) handleManifest(w http.ResponseWriter, r *http.Request) {
 	}
 	versions, ae := s.loadVersions(r.Context(), pkg.work.ID)
 	if ae != nil {
-		httpx.WriteError(w, r, ae)
+		writeRegistryError(w, r, ae)
 		return
 	}
 	version, ae := s.selectVersion(versions, versionOrTag)
 	if ae != nil {
-		httpx.WriteError(w, r, ae)
+		writeRegistryError(w, r, ae)
 		return
 	}
 	if ae := s.distributionError(pkg.work, version); ae != nil {
 		// P0-02：分发拒绝响应不得被共享缓存；httpx.WriteJSON 会保留调用方已设置的 Cache-Control。
 		w.Header().Set("Cache-Control", workstate.CacheControlPrivateNoStore)
-		httpx.WriteError(w, r, ae)
+		writeRegistryError(w, r, ae)
 		return
 	}
 	body, err := s.Blobs.GetManifest(r.Context(), *version.ManifestSHA256)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
-			httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "版本清单暂不可用"))
+			writeRegistryError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "版本清单暂不可用"))
 			return
 		}
-		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "版本清单校验失败"))
+		writeRegistryError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "版本清单校验失败"))
 		return
 	}
 	// 动态标签（latest/next）必须短 TTL 重验；精确版清单不可变可长缓存（P1-17）。
@@ -389,7 +396,7 @@ func (s *Service) handleManifest(w http.ResponseWriter, r *http.Request) {
 func (s *Service) handleDist(w http.ResponseWriter, r *http.Request) {
 	pkg := s.resolvePackage(r)
 	if pkg.apiErr != nil {
-		httpx.WriteError(w, r, pkg.apiErr)
+		writeRegistryError(w, r, pkg.apiErr)
 		return
 	}
 	versionID := r.PathValue("version")
@@ -399,27 +406,27 @@ func (s *Service) handleDist(w http.ResponseWriter, r *http.Request) {
 	}
 	versions, ae := s.loadVersions(r.Context(), pkg.work.ID)
 	if ae != nil {
-		httpx.WriteError(w, r, ae)
+		writeRegistryError(w, r, ae)
 		return
 	}
 	version, ae := s.selectVersion(versions, versionID)
 	if ae != nil {
-		httpx.WriteError(w, r, ae)
+		writeRegistryError(w, r, ae)
 		return
 	}
 	if ae := s.distributionError(pkg.work, version); ae != nil {
 		// P0-02：分发拒绝响应不得被共享缓存；httpx.WriteJSON 会保留调用方已设置的 Cache-Control。
 		w.Header().Set("Cache-Control", workstate.CacheControlPrivateNoStore)
-		httpx.WriteError(w, r, ae)
+		writeRegistryError(w, r, ae)
 		return
 	}
 	data, err := s.Blobs.GetVerified(r.Context(), *version.DistSHA256, *version.DistSize)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
-			httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "分发包暂不可用"))
+			writeRegistryError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "分发包暂不可用"))
 			return
 		}
-		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "分发包校验失败"))
+		writeRegistryError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "分发包校验失败"))
 		return
 	}
 	name := versionFileName(pkg.pkg, version)
@@ -439,7 +446,7 @@ func (s *Service) handleDist(w http.ResponseWriter, r *http.Request) {
 func (s *Service) handleFile(w http.ResponseWriter, r *http.Request) {
 	pkg := s.resolvePackage(r)
 	if pkg.apiErr != nil {
-		httpx.WriteError(w, r, pkg.apiErr)
+		writeRegistryError(w, r, pkg.apiErr)
 		return
 	}
 	versionID := r.PathValue("version")
@@ -450,12 +457,12 @@ func (s *Service) handleFile(w http.ResponseWriter, r *http.Request) {
 	}
 	versions, ae := s.loadVersions(r.Context(), pkg.work.ID)
 	if ae != nil {
-		httpx.WriteError(w, r, ae)
+		writeRegistryError(w, r, ae)
 		return
 	}
 	version, ae := s.selectVersion(versions, versionID)
 	if ae != nil {
-		httpx.WriteError(w, r, ae)
+		writeRegistryError(w, r, ae)
 		return
 	}
 	var meta *model.FileMeta
@@ -466,26 +473,26 @@ func (s *Service) handleFile(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if meta == nil {
-		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, workstate.CodeNotFound, "文件不存在"))
+		writeRegistryError(w, r, httpx.Err(http.StatusNotFound, workstate.CodeNotFound, "文件不存在"))
 		return
 	}
 	data, err := s.Blobs.Get(r.Context(), meta.SHA256)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
-			httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "文件对象暂不可用"))
+			writeRegistryError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "文件对象暂不可用"))
 			return
 		}
-		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "文件对象校验失败"))
+		writeRegistryError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "文件对象校验失败"))
 		return
 	}
 	if int64(len(data)) != meta.Size {
-		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "文件对象大小不一致"))
+		writeRegistryError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "文件对象大小不一致"))
 		return
 	}
 	if ae := s.distributionError(pkg.work, version); ae != nil {
 		// P0-02：分发拒绝响应不得被共享缓存；httpx.WriteJSON 会保留调用方已设置的 Cache-Control。
 		w.Header().Set("Cache-Control", workstate.CacheControlPrivateNoStore)
-		httpx.WriteError(w, r, ae)
+		writeRegistryError(w, r, ae)
 		return
 	}
 	// P0-01：Registry 文件一律附件下载；活动内容降级为纯文本/octet-stream，禁止内联执行；
@@ -515,7 +522,7 @@ func (s *Service) writeJSON(w http.ResponseWriter, r *http.Request, v any, cache
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
 	if err := enc.Encode(v); err != nil {
-		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "响应编码失败"))
+		writeRegistryError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "响应编码失败"))
 		return
 	}
 	body := bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
