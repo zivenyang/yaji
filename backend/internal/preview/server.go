@@ -139,8 +139,21 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w)
 		return
 	}
-	// 版本撤回/隔离/未发布对外一律 version_not_found，不回退。
-	if version.Status != workstate.VersionPublished {
+	// P0-02：预览不受 allowDownload 影响，只受可见性/治理/版本状态约束（lead 裁决）。
+	previewWork := workstate.Work{
+		ID: work.ID, OwnerID: work.OwnerID, Visibility: work.Visibility,
+		Archived: work.ArchivedAt != nil, ModerationState: work.ModerationState,
+	}
+	previewVersion := workstate.VersionRef{
+		ID: version.ID, WorkID: version.WorkID, Semver: version.Semver,
+		Status: version.Status, Prerelease: version.Prerelease, PublishedAt: version.PublishedAt,
+	}
+	previewViewer := workstate.GuestViewer()
+	if ticket.UserID != nil {
+		previewViewer = workstate.UserViewer(*ticket.UserID)
+	}
+	if err := workstate.CanPreview(previewWork, previewVersion, previewViewer); err != nil {
+		// 下架已在前面按 410/404 处理；这里统一按预览不可用处理，不回退其他版本。
 		s.notFound(w)
 		return
 	}

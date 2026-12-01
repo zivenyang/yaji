@@ -2,7 +2,10 @@ package packages
 
 import (
 	"context"
+	"errors"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"yaji/internal/db"
 	"yaji/internal/model"
@@ -107,6 +110,31 @@ func (r *sqlRepository) UnexpiredAliasSlugsByOwner(ctx context.Context, ownerID 
 		if row.OldSlug != "" {
 			out = append(out, row.OldSlug)
 		}
+	}
+	return out, nil
+}
+
+// TombstonesByOwner 返回 owner 下未过期的删除作品墓碑（0010 迁移后生效）。
+// 0010 尚未部署时（表不存在）降级为空列表，避免 availability 因迁移顺序 500；
+// 0010 部署后墓碑期内 slug 不可复用（P1-09，TTL = TombstoneTTL 90 天）。
+func (r *sqlRepository) TombstonesByOwner(ctx context.Context, ownerID string) ([]Tombstone, error) {
+	type tombstoneRow struct {
+		Slug      string    `db:"slug"`
+		ExpiresAt time.Time `db:"expires_at"`
+	}
+	rows, err := db.All[tombstoneRow](ctx, r.q,
+		`select slug, expires_at from work_slug_tombstones where owner_id = $1 and expires_at > now()`, ownerID)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "42P01" {
+			// undefined_table：0010 迁移尚未执行，墓碑语义暂不可用。
+			return nil, nil
+		}
+		return nil, err
+	}
+	out := make([]Tombstone, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, Tombstone{Slug: row.Slug, ExpiresAt: row.ExpiresAt})
 	}
 	return out, nil
 }

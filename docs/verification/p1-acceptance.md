@@ -1,4 +1,6 @@
-# 雅集 P1 验收记录（进行中）
+# 雅集 P1 验收记录（历史快照，已作废）
+
+> **⚠️ 2026-12-01 更正：本文的 PASS 签署已被独立评审推翻（候选 45af72d，签署 REJECT）。** 已确认 P0-01～04 与多项 P1 缺陷；本文件仅作历史证据，不再作为合并/发布依据。整改与复评见 [p1-independent-review-remediation.md](../review/p1-independent-review-remediation.md) 与 `docs/review/p1-remediation-review.md`（待产出）。
 
 **目标：** 按 `publish-model-redesign.md` v1.5 与 `publish-model-p1-plan.md` §6 记录 P1 全链路验收证据；只有本文标记 PASS 且附原始命令/证据文件的项目才算通过。**状态以最后一轮复跑为准，不沿用历史快照。**
 **分支/worktree：** `p1-publish-model`（`.agents/worktrees/p1-publish-model`）。**开始：** 2026-12-01。

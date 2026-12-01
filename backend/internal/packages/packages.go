@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"yaji/internal/db"
 	"yaji/internal/model"
@@ -19,6 +20,13 @@ import (
 
 // ErrNotFound 表示 owner 或包不存在。handler 统一映射 404，不泄露私有作品存在性。
 var ErrNotFound = errors.New("packages: 包不存在")
+
+// AliasTTL / TombstoneTTL 是包名生命周期统一期限（P1-09）：旧 slug 别名重定向与
+// 删除作品后的墓碑期均为 90 天。writer（works handler）与读取侧应使用同一常量/时长。
+const (
+	AliasTTL     = 90 * 24 * time.Hour
+	TombstoneTTL = 90 * 24 * time.Hour
+)
 
 // VersionError 是版本解析失败分类，Code 与 api-contract §10.5 的错误码一致。
 type VersionError struct {
@@ -113,10 +121,25 @@ type Availability struct {
 	Slug        string   // 归一化/生成的 slug（与 normalized 相同）
 	Available   bool     // 是否可直接使用
 	Reserved    bool     // 是否命中平台保留名
-	Taken       bool     // 是否被同 owner 现有作品或未过期别名占用
+	Taken       bool     // 是否被同 owner 现有作品/未过期别名/墓碑占用
+	Tombstone   bool     // 是否命中已删除作品的墓碑期（90 天，P1-09）
 	Generated   bool     // 输入不是合法 slug，是否由标题/名称自动生成
 	Suggestions []string // 可用候选
 	Reason      string   // 中文原因
+}
+
+// Tombstone 是已删除作品留下的 slug 占用事实（work_slug_tombstones，0010 迁移）。
+// 接口只在 0010 部署后由 sqlRepository 返回；未部署时查询降级为空（可用性不受影响，
+// 但墓碑语义需 0010 生效后完整）。
+type Tombstone struct {
+	Slug      string
+	ExpiresAt time.Time
+}
+
+// tombstoneRepository 是可选 Repository 扩展：实现后 Availability 会把墓碑期内的
+// slug 视为已占用。拆成可选接口避免影响既有测试替身/其他 Repository 实现。
+type tombstoneRepository interface {
+	TombstonesByOwner(ctx context.Context, ownerID string) ([]Tombstone, error)
 }
 
 // Alias 是旧 slug 到 canonical 作品的重定向事实。
@@ -231,29 +254,47 @@ func (s *Service) Availability(ctx context.Context, owner, raw string) (*Availab
 	if err != nil {
 		return nil, err
 	}
-	taken := make([]string, 0, len(workSlugs)+len(aliasSlugs))
+	var tombstones []Tombstone
+	if tr, ok := s.repo.(tombstoneRepository); ok {
+		tombstones, err = tr.TombstonesByOwner(ctx, ownerUser.ID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	taken := make([]string, 0, len(workSlugs)+len(aliasSlugs)+len(tombstones))
 	taken = append(taken, workSlugs...)
 	taken = append(taken, aliasSlugs...)
+	tombstoneSet := make(map[string]struct{}, len(tombstones))
+	for _, ts := range tombstones {
+		if slug := strings.ToLower(strings.TrimSpace(ts.Slug)); slug != "" {
+			taken = append(taken, slug)
+			tombstoneSet[slug] = struct{}{}
+		}
+	}
 	avail, err := packageid.CheckAvailability(raw, packageid.DedupOptions{Taken: taken})
 	if err != nil {
 		return nil, err
 	}
+	_, hitTombstone := tombstoneSet[strings.ToLower(avail.Slug)]
 	return &Availability{
 		Requested:   raw,
 		Slug:        avail.Slug,
 		Available:   avail.Available,
 		Reserved:    avail.Reserved,
 		Taken:       avail.Taken,
+		Tombstone:   hitTombstone,
 		Generated:   avail.Generated,
 		Suggestions: avail.Suggestions,
-		Reason:      availabilityReason(avail),
+		Reason:      availabilityReason(avail, hitTombstone),
 	}, nil
 }
 
-func availabilityReason(avail packageid.Availability) string {
+func availabilityReason(avail packageid.Availability, tombstone bool) string {
 	switch {
 	case avail.Reserved:
 		return "slug 是平台保留名，不分配给用户包"
+	case tombstone:
+		return "slug 属于已删除作品的墓碑期（90 天），暂不可复用"
 	case avail.Taken:
 		return "同 owner 下已被现有作品或旧包名占用"
 	case avail.Available:

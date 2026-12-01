@@ -190,6 +190,8 @@ func (s *Server) handleGetWork(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
+	// P0-02 缓存分层：公开元数据短缓存；私有/下架/治理只读响应禁止缓存（含 403/404）。
+	w.Header().Set("Cache-Control", workstate.CacheControlForMetadata(workProjection(work), workstateViewer(actor)))
 	// 读权限：公开未下架（含归档）200；下架按实例配置 410/404；私有对无权读者 404。
 	if !s.requireReadableWork(w, r, actor, work) {
 		return
@@ -946,6 +948,7 @@ func (s *Server) handleListVersions(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
+	w.Header().Set("Cache-Control", workstate.CacheControlForMetadata(workProjection(work), workstateViewer(actor)))
 	if !s.requireReadableWork(w, r, actor, work) {
 		return
 	}

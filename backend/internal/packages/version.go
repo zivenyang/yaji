@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"yaji/internal/model"
-	"yaji/internal/packageid"
 	"yaji/internal/semver"
 )
 
@@ -28,11 +27,14 @@ func DistTags(defaultVersion *model.WorkVersion, versions []model.WorkVersion) (
 }
 
 // HighestPrerelease 返回已发布版本中最高的预发布版本；没有则返回 nil。
+//
+// P1-09：预发布身份只认显式 `version.prerelease` 字段，不用 SemVer 后缀兜底；
+// 因此作者可以把带后缀的版本标记为正式版（prerelease=false）而不进入 next。
 func HighestPrerelease(versions []model.WorkVersion) *model.WorkVersion {
 	var best *model.WorkVersion
 	for i := range versions {
 		v := &versions[i]
-		if !v.Prerelease && !isPrereleaseSemver(v.Semver) {
+		if !v.Prerelease {
 			continue
 		}
 		if best == nil || semverGreater(v.Semver, best.Semver) {
@@ -46,9 +48,10 @@ func HighestPrerelease(versions []model.WorkVersion) *model.WorkVersion {
 //
 // versions 必须是已发布版本（含预发布）：
 //   - latest 只认 defaultVersionID 指针且必须是非预发布已发布版本，否则 no_stable_version；
-//   - next 取最高预发布版本，没有则 no_prerelease；
-//   - 精确版本接受前导 v，先按规范化字符串匹配，再按 SemVer 优先级兜底；
-//     不存在返回 version_not_found。
+//   - next 取显式 prerelease=true 的最高版本（按 SemVer 优先级排序），没有则 no_prerelease；
+//   - 精确版本按 P0-04 严格匹配：只接受“一个明确前导 v/V + 合法 SemVer”，比较完整
+//     规范化标识（含 build metadata），**不做 SemVer 优先级兜底**；因此
+//     `1.0.0` 不会命中 `1.0.0+first`，多义/找不到一律 version_not_found。
 func SelectVersionForRef(versions []model.WorkVersion, defaultVersionID *string, selector string) (*model.WorkVersion, error) {
 	ref := strings.ToLower(strings.TrimSpace(selector))
 	switch ref {
@@ -73,31 +76,17 @@ func SelectVersionForRef(versions []model.WorkVersion, defaultVersionID *string,
 		}
 		return nil, &VersionError{Code: CodeNoPrerelease}
 	}
-	normalized, err := packageid.NormalizeVersion(selector)
-	if err != nil {
+	want, ok := semver.CanonicalExact(selector)
+	if !ok {
 		return nil, &VersionError{Code: CodeVersionNotFound}
 	}
+	// 严格完整标识匹配（含 build metadata）；不按优先级兜底，保证 +first/+second 各自命中。
 	for i := range versions {
-		if n, err := packageid.NormalizeVersion(versions[i].Semver); err == nil && n == normalized {
+		if got, ok := semver.CanonicalExact(versions[i].Semver); ok && got == want {
 			return &versions[i], nil
 		}
 	}
-	// 兜底：按 SemVer 优先级匹配（build metadata 不参与比较），要求唯一命中。
-	var match *model.WorkVersion
-	for i := range versions {
-		cmp, err := semver.CompareStrings(versions[i].Semver, normalized)
-		if err != nil || cmp != 0 {
-			continue
-		}
-		if match != nil {
-			return nil, &VersionError{Code: CodeVersionNotFound}
-		}
-		match = &versions[i]
-	}
-	if match == nil {
-		return nil, &VersionError{Code: CodeVersionNotFound}
-	}
-	return match, nil
+	return nil, &VersionError{Code: CodeVersionNotFound}
 }
 
 // SortPublishedVersions 按 SemVer 降序排序已发布版本；同优先级按发布时间降序、ID 兜底。
@@ -137,13 +126,4 @@ func semverGreater(a, b string) bool {
 		return a > b
 	}
 	return cmp > 0
-}
-
-// isPrereleaseSemver 在 prerelease 标记缺失时用版本号兜底判断。
-func isPrereleaseSemver(v string) bool {
-	parsed, err := semver.Parse(v)
-	if err != nil {
-		return strings.Contains(v, "-")
-	}
-	return parsed.IsPrerelease()
 }

@@ -293,6 +293,7 @@ Feedback 对象：
 | `invalid_cursor` | 400 | 分页游标非法 |
 | `insufficient_scope` | 403 | MCP/OAuth scope 不足 |
 | `download_disabled` | 403 | 作品关闭下载（`allowDownload=false`），票据/包 dist/Registry dist 一致拒绝 |
+| `secret_detected` | 409 | 公开作品版本命中高置信凭据（私钥/平台 token）；`details.findings[]` 只给路径/行/类型，不含秘密；私有作品仅警告 |
 
 - 写请求沿用 `Idempotency-Key`；发布、撤回、下架、恢复、归档、申诉、收藏、上传 complete 必须可重放；同键不同请求体 `409 idempotency_conflict`。
 - **统计标记**：Web 详情请求带 `X-Yaji-Surface: web`（同时校验同源 `Origin/Referer`）才计浏览；MCP/Agent HTTP、`HEAD`、预取不计。该标记只影响统计，不作为鉴权依据。

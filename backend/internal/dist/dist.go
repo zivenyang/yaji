@@ -201,14 +201,31 @@ func archiveEntries(files []File) []archiveEntry {
 //   - ASCII 且 USTAR 可编码时用 USTAR（最通用、无扩展）；
 //   - 含非 ASCII 字符或超长路径时用 GNU 长名扩展（可确定性编码中文文件名），
 //     仍不使用 pax 扩展头。
+//
+// formatFor 按 USTAR 的实际字段边界选择 tar 格式（P1-16）：
+//   - USTAR 的 name 字段 100 字节、prefix 字段 155 字节，总路径最多 255 字节；
+//   - 任一非 ASCII 字节、最后一段超过 100 字节、目录前缀超过 155 字节或
+//     总长超过 255 字节时使用 GNU 长名扩展；
+//   - 合法但较长的 ASCII 单段（如 105 字节）必须可打包，不能返回 500。
 func formatFor(name string) tar.Format {
 	for i := 0; i < len(name); i++ {
 		if name[i] >= 0x80 {
 			return tar.FormatGNU
 		}
 	}
-	// USTAR 通过 prefix/name 两段编码，总长超过 256 字节时改用 GNU。
-	if len(name) > 256 {
+	p := strings.TrimSuffix(name, "/")
+	if len(p) > 255 {
+		return tar.FormatGNU
+	}
+	if i := strings.LastIndexByte(p, '/'); i >= 0 {
+		prefixLen := i
+		baseLen := len(p) - i - 1
+		if prefixLen > 155 || baseLen > 100 {
+			return tar.FormatGNU
+		}
+		return tar.FormatUSTAR
+	}
+	if len(p) > 100 {
 		return tar.FormatGNU
 	}
 	return tar.FormatUSTAR

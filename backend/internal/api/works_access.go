@@ -239,6 +239,8 @@ func escapePreviewPath(p string) string {
 }
 
 func (s *Server) handleDownloadTicket(w http.ResponseWriter, r *http.Request) {
+	// 票据 URL 是凭证，任何响应（含 403/404）都不得进入共享缓存。
+	w.Header().Set("Cache-Control", workstate.CacheControlPrivateNoStore)
 	actor := s.actor(r)
 	work, err := s.getWork(r.Context(), r.PathValue("workId"))
 	if err != nil {
@@ -250,7 +252,7 @@ func (s *Server) handleDownloadTicket(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	if !s.guardTicketIssue(w, r, actor, work, version) {
+	if !s.guardDownloadTicket(w, r, actor, work, version) {
 		return
 	}
 	agent, _ := r.Context().Value(agentToolContextKey{}).(bool)
@@ -298,6 +300,7 @@ func packageSize(ctx context.Context, s *Server, v *model.WorkVersion) int64 {
 }
 
 func (s *Server) handlePreviewTicket(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", workstate.CacheControlPrivateNoStore)
 	actor := s.actor(r)
 	work, err := s.getWork(r.Context(), r.PathValue("workId"))
 	if err != nil {
@@ -313,7 +316,7 @@ func (s *Server) handlePreviewTicket(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "not_found", "预览服务已关闭"))
 		return
 	}
-	if !s.guardTicketIssue(w, r, actor, work, version) {
+	if !s.guardPreviewTicket(w, r, actor, work, version) {
 		return
 	}
 	if version.PreviewEntry == nil || *version.PreviewEntry == "" {
@@ -330,45 +333,29 @@ func (s *Server) handlePreviewTicket(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, model.PreviewTicketView{URL: u, ExpiresAt: expires})
 }
 
-// guardTicketIssue 守卫下载/预览票据签发（lead 裁决 b、契约 §10.4）。
-//
-//   - 作品不可读：公开面按 410/404（work_taken_down）或 404（私有）；
-//   - 作品已下架：owner 仍可读详情/文件清单，但一律不签发票据（410 work_taken_down）；
-//   - 隔离版本：owner 不签发（409 work_quarantined），其他读者统一 version_not_found；
-//   - 撤回/未发布版本：公开固定链接一律 version_not_found，绝不回退；
-//   - 归档作品按可见性正常签发票据（归档不撤票据、不禁新票据）。
-func (s *Server) guardTicketIssue(w http.ResponseWriter, r *http.Request, actor *auth.Actor, work *model.Work, version *model.WorkVersion) bool {
-	viewer := workstateViewer(actor)
-	state := workstate.EffectiveState(workProjection(work))
-	if err := workstate.ReadError(workProjection(work), viewer); err != nil {
+// guardDownloadTicket 守卫下载票据签发：统一走 workstate.CanDistribute（P0-02）。
+// 仅公开未下架 + 已发布 + allowDownload=true 允许；私有/下架/隔离/撤回一律不出字节。
+func (s *Server) guardDownloadTicket(w http.ResponseWriter, r *http.Request, actor *auth.Actor, work *model.Work, version *model.WorkVersion) bool {
+	if version == nil {
+		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, workstate.CodeVersionNotFound, "指定版本不可见"))
+		return false
+	}
+	if err := workstate.CanDistribute(workProjection(work), versionProjection(version), workstateViewer(actor), work.AllowDownload); err != nil {
 		s.writeWorkstateError(w, r, err)
 		return false
 	}
-	if state.IsTakenDown() {
-		// 走到这里的只能是所有者（非所有者在 ReadError 已被拒绝）。
-		s.writeWorkstateError(w, r, &workstate.Error{
-			Code: workstate.CodeWorkTakenDown, HTTPStatus: http.StatusGone,
-			Message: "作品已下架，不能签发下载或预览票据",
-		})
-		return false
-	}
+	return true
+}
+
+// guardPreviewTicket 守卫预览票据签发：预览不受 allowDownload 影响（lead 裁决），
+// 只校验可见性/治理/版本状态；私有作品仅所有者可预览。
+func (s *Server) guardPreviewTicket(w http.ResponseWriter, r *http.Request, actor *auth.Actor, work *model.Work, version *model.WorkVersion) bool {
 	if version == nil {
-		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "version_not_found", "指定版本不可见"))
+		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, workstate.CodeVersionNotFound, "指定版本不可见"))
 		return false
 	}
-	if version.Status == workstate.VersionQuarantined {
-		if actor != nil && actor.User.ID == work.OwnerID {
-			s.writeWorkstateError(w, r, &workstate.Error{
-				Code: workstate.CodeWorkQuarantined, HTTPStatus: http.StatusConflict,
-				Message: "版本已被隔离，不能签发下载或预览票据",
-			})
-			return false
-		}
-		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "version_not_found", "指定版本不可见"))
-		return false
-	}
-	if version.Status != workstate.VersionPublished || !workstate.CanReadVersion(workProjection(work), versionProjection(version), viewer) {
-		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "version_not_found", "指定版本不可见"))
+	if err := workstate.CanPreview(workProjection(work), versionProjection(version), workstateViewer(actor)); err != nil {
+		s.writeWorkstateError(w, r, err)
 		return false
 	}
 	return true

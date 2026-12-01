@@ -250,3 +250,33 @@ func TestSortRefs(t *testing.T) {
 		t.Fatal("同优先级时有发布时间者应排前")
 	}
 }
+
+func TestCanonicalExact(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+		ok   bool
+	}{
+		{"1.0.0+first", "1.0.0+first", true},
+		{"v1.0.0+first", "1.0.0+first", true},
+		{"V1.2.0-rc.1+build.5", "1.2.0-rc.1+build.5", true},
+		{"1.0.0", "1.0.0", true},
+		{" 1.0.0+First ", "1.0.0+First", true}, // build metadata 大小写保留（SemVer 标识符区分大小写）
+		{"1.0", "", false},
+		{"01.0.0", "", false},
+		{"latest", "", false},
+		{"", "", false},
+	}
+	for _, tt := range cases {
+		got, ok := CanonicalExact(tt.in)
+		if got != tt.want || ok != tt.ok {
+			t.Fatalf("CanonicalExact(%q) = %q,%v want %q,%v", tt.in, got, ok, tt.want, tt.ok)
+		}
+	}
+	if !ExactEqual("v1.0.0+first", "1.0.0+first") {
+		t.Fatalf("v 前缀规范后应相等")
+	}
+	if ExactEqual("1.0.0+first", "1.0.0+second") || ExactEqual("1.0.0", "1.0.0+first") {
+		t.Fatalf("build metadata 必须参与精确比较")
+	}
+}

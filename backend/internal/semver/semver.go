@@ -350,3 +350,30 @@ func lessTieBreak(a, b Ref) bool {
 func SortRefs(refs []Ref) {
 	sort.SliceStable(refs, func(i, j int) bool { return LessRef(refs[i], refs[j]) })
 }
+
+// CanonicalExact 返回用于“精确版本”比较的完整规范化标识：仅去除一个明确前导
+// v/V（与 Parse 规则一致），保留 prerelease 与 build metadata。非法返回 false。
+//
+// 用途（P0-04）：`1.0.0+first` 与 `1.0.0+second` 是不同制品，精确解析必须按
+// 完整字符串匹配；不得按 SemVer 优先级回退或忽略 build metadata。标签
+// latest/next 仍按优先级选择，不经过本函数。
+func CanonicalExact(input string) (string, bool) {
+	v, err := Parse(strings.TrimSpace(input))
+	if err != nil {
+		return "", false
+	}
+	return v.String(), true
+}
+
+// ExactEqual 报告两个版本标识的完整规范化形式是否完全相等（含 build metadata）。
+func ExactEqual(a, b string) bool {
+	ca, ok := CanonicalExact(a)
+	if !ok {
+		return false
+	}
+	cb, ok := CanonicalExact(b)
+	if !ok {
+		return false
+	}
+	return ca == cb
+}

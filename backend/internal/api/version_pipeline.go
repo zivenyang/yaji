@@ -20,6 +20,7 @@ import (
 	"yaji/internal/model"
 	"yaji/internal/pkgmanifest"
 	"yaji/internal/registry"
+	"yaji/internal/secretscan"
 	"yaji/internal/typedetect"
 	"yaji/internal/versionpipe"
 )
@@ -205,6 +206,22 @@ func (s *Server) prepareVersionContent(ctx context.Context, tx pgx.Tx, work *mod
 	version.Copyright = prep.CopyrightJSON
 	version.LicenseSource = prep.LicenseSource
 	version.LegalDetection = prep.LegalDetection
+	// P1-04 同步高置信凭据扫描：结果随版本落库；公开暴露时由 handler 阻断 blocked。
+	scanFiles := make([]secretscan.File, 0, len(prep.Files))
+	for _, f := range prep.Files {
+		scanFiles = append(scanFiles, secretscan.File{Path: f.Path, Data: f.Data})
+	}
+	scan := secretscan.Scan(scanFiles)
+	scanJSON, _ := json.Marshal(scan.Findings)
+	version.ScanFindings = scanJSON
+	switch {
+	case scan.Blocked:
+		version.ScanState = "blocked"
+	case scan.Warned:
+		version.ScanState = "warned"
+	default:
+		version.ScanState = "passed"
+	}
 	version.Files = make([]model.FileMeta, 0, len(prep.FileMetas))
 	for _, fm := range prep.FileMetas {
 		version.Files = append(version.Files, model.FileMeta{Path: fm.Path, Size: fm.Size, SHA256: fm.SHA256, ContentType: fm.ContentType})
@@ -317,4 +334,20 @@ func pkgManifestError(err error) error {
 			map[string]any{"reason": string(pe.Code), "field": pe.Field})
 	}
 	return httpx.Err(http.StatusBadRequest, "invalid", "yaji-package.json 校验失败："+err.Error())
+}
+
+// persistVersionScan 在版本行插入后落库同步凭据扫描结果（P1-04）。
+// 由 create_version 与 Git 导入在同一事务内调用；失败必须回滚整个版本创建。
+func persistVersionScan(ctx context.Context, tx pgx.Tx, version *model.WorkVersion) error {
+	state := version.ScanState
+	if state == "" {
+		state = "passed"
+	}
+	findings := version.ScanFindings
+	if len(findings) == 0 {
+		findings = []byte("[]")
+	}
+	_, err := tx.Exec(ctx, `update work_versions set scan_state=$2, scan_findings=$3, scanned_at=now() where id=$1`,
+		version.ID, state, findings)
+	return err
 }

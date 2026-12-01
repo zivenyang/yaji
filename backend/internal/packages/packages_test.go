@@ -75,11 +75,36 @@ func TestSelectVersionNoPrerelease(t *testing.T) {
 	}
 }
 
-func TestSelectVersionBuildMetadataFallback(t *testing.T) {
-	versions := []model.WorkVersion{mkVersion("ver_1", "1.2.0+build.5", false)}
-	got, err := SelectVersionForRef(versions, nil, "1.2.0")
-	if err != nil || got.ID != "ver_1" {
-		t.Fatalf("build metadata 应回退按优先级匹配：%v %v", got, err)
+func TestSelectVersionBuildMetadataStrict(t *testing.T) {
+	// P0-04：精确版必须按完整规范化标识（含 build metadata）匹配，不回退优先级。
+	versions := []model.WorkVersion{
+		mkVersion("ver_first", "1.0.0+first", false),
+		mkVersion("ver_second", "1.0.0+second", false),
+	}
+	for selector, wantID := range map[string]string{
+		"1.0.0+first":  "ver_first",
+		"v1.0.0+first": "ver_first",
+		"1.0.0+second": "ver_second",
+	} {
+		got, err := SelectVersionForRef(versions, nil, selector)
+		if err != nil || got.ID != wantID {
+			t.Fatalf("SelectVersionForRef(%q) = %v, %v; want %s", selector, got, err, wantID)
+		}
+	}
+	// 无 build 输入在多义时 404，不得命中任意一个 build 变体。
+	if _, err := SelectVersionForRef(versions, nil, "1.0.0"); err == nil {
+		t.Fatalf("无 build 输入不应命中 1.0.0+first/+second")
+	} else {
+		var verr *VersionError
+		if !errors.As(err, &verr) || verr.Code != CodeVersionNotFound {
+			t.Fatalf("应返回 version_not_found：%v", err)
+		}
+	}
+	// 非法/不存在标识仍是 version_not_found。
+	for _, selector := range []string{"1.0.0+build.5", "9.9.9", "version"} {
+		if _, err := SelectVersionForRef(versions, nil, selector); err == nil {
+			t.Fatalf("SelectVersionForRef(%q) 应返回 version_not_found", selector)
+		}
 	}
 }
 
@@ -335,5 +360,48 @@ func TestAvailabilityReason(t *testing.T) {
 	}
 	if !avail.Available || avail.Reason != "slug 可用" {
 		t.Fatalf("可用原因 = %+v", avail)
+	}
+}
+
+// tombstoneFakeRepo 演示可选墓碑 Repository 扩展（0010 后 sqlRepository 实现）。
+type tombstoneFakeRepo struct {
+	*fakeRepo
+	tombstones []Tombstone
+}
+
+func (f *tombstoneFakeRepo) TombstonesByOwner(_ context.Context, _ string) ([]Tombstone, error) {
+	return f.tombstones, nil
+}
+
+func TestAvailabilityTombstone(t *testing.T) {
+	_, base := newFixture()
+	repo := &tombstoneFakeRepo{fakeRepo: base, tombstones: []Tombstone{
+		{Slug: "deleted-name", ExpiresAt: time.Now().Add(30 * 24 * time.Hour)},
+	}}
+	svc := NewWithRepository(repo)
+	avail, err := svc.Availability(context.Background(), "linjian", "deleted-name")
+	if err != nil {
+		t.Fatalf("Availability error: %v", err)
+	}
+	if avail.Available || !avail.Taken || !avail.Tombstone {
+		t.Fatalf("墓碑期内 slug 应不可复用：%+v", avail)
+	}
+	if !strings.Contains(avail.Reason, "墓碑") {
+		t.Fatalf("Reason 应说明墓碑期：%q", avail.Reason)
+	}
+	if len(avail.Suggestions) == 0 || avail.Suggestions[0] != "deleted-name-2" {
+		t.Fatalf("应给可用候选：%v", avail.Suggestions)
+	}
+	// 未在墓碑列表中的 slug 不受影响。
+	avail, err = svc.Availability(context.Background(), "linjian", "fresh-name")
+	if err != nil || !avail.Available || avail.Tombstone {
+		t.Fatalf("普通新 slug 应可用：%+v %v", avail, err)
+	}
+}
+
+func TestPackageNameTTLConstants(t *testing.T) {
+	// P1-09：别名重定向与删除墓碑统一 90 天；writer 侧需使用同一时长。
+	if AliasTTL != 90*24*time.Hour || TombstoneTTL != 90*24*time.Hour {
+		t.Fatalf("TTL 必须统一 90 天：alias=%v tombstone=%v", AliasTTL, TombstoneTTL)
 	}
 }

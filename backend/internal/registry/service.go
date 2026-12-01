@@ -204,13 +204,14 @@ func (s *Service) selectVersion(versions []model.WorkVersion, selector string) (
 		}
 		return nil, httpx.Err(http.StatusNotFound, workstate.CodeVersionNotFound, "版本不存在")
 	}
-	want, err := semver.Parse(selector)
-	if err != nil {
+	// P0-04：精确版按完整规范化标识（含 build metadata）严格匹配；
+	// 不做 SemVer 优先级兜底，因此 1.0.0 不会命中 1.0.0+first/+second。
+	want, ok := semver.CanonicalExact(selector)
+	if !ok {
 		return nil, httpx.Err(http.StatusNotFound, workstate.CodeVersionNotFound, "版本不存在")
 	}
 	for i := range ready {
-		got, perr := semver.Parse(ready[i].Semver)
-		if perr == nil && got.Equal(want) {
+		if got, ok := semver.CanonicalExact(ready[i].Semver); ok && got == want {
 			return &ready[i], nil
 		}
 	}
