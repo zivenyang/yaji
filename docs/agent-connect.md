@@ -30,6 +30,13 @@ zip -X -q -r yaji-agent-kit.zip README.md llms.txt claude-code.mcp.json codex.co
 
 `web/tests/agent-connect.test.ts` 会校验 helper、`llms.txt` 关键词和 ZIP 存在；`make verify` 与 Docker smoke 会覆盖静态文件可访问性。
 
+## P2 更新（2026-12-01）
+
+- `llms.txt` 的工具范围改为 P2：Issues（`yaji_create_issue`/`yaji_comment_issue`/`yaji_update_issue`/`yaji_manage_issue`/`yaji_manage_issue_labels`）、举报（`yaji_submit_report`/`yaji_list_my_reports`/`yaji_list_reports`/`yaji_admin_decide_report`）、通知（`yaji_list_notifications`/`yaji_mark_notification_read`）、只读镜像健康（`yaji_get_mirror_status`）。
+- 旧 feedback 工具（`yaji_submit_feedback`、`yaji_track_feedback`、`yaji_resolve_feedback`、`yaji_list_feedback_todo`、`yaji_get_feedback`、`yaji_dismiss_report`）已删除，不得再出现在 Agent 指引、接入包或示例中。
+- 报告/Issue 规则：举报永远私密、提交者只看自己的状态；Issue 公开/内部按作品与参与者边界；镜像只读、写操作 405、不转发 Cookie/Bearer。
+- 修改 `web/public/llms.txt` 或 `web/public/agent-kit/llms.txt` 后同样需要重新生成接入包；两份 llms.txt 内容保持一致。
+
 ## 标准说明
 
 `llms.txt` 是 [llmstxt.org](https://llmstxt.org/) 的社区约定，不是 IETF/W3C 正式标准；本仓库保留它，因为它是 Agent 站点指南的既定文件名。`llm.txt` 不是该约定的一部分，已删除。
