@@ -35,18 +35,12 @@ export type Draft = {
   method: 'upload' | 'git'; source: string; visibility: Visibility; version: string;
   notes: string; dependencies: string; tags: string[]; allowFork?: boolean; state: 'draft' | 'checked' | 'published'; errors: string[];
 }
-export type Feedback = {
-  id: string; workId: string; version: string; kind: 'report'; reporter: string; assignedTo: string;
-  title: string; expected: string; actual: string; optionalEnvironment: string;
-  status: 'open' | 'tracking' | 'resolved' | 'dismissed';
-  result?: { explanation: string; fixedVersion?: string }; date: string;
-}
 export type Member = { id: string; name: string; identity: '本地' | 'LDAP' | 'OIDC'; role: '成员' | '管理员'; status: 'active' | 'disabled'; recovery?: boolean }
 export type Job = { id: string; target: string; type: 'Git 导入' | '包检查' | '预览检查'; status: 'failed' | 'queued' | 'done'; message: string; attempts: number }
 export type Audit = { id: string; actor: string; action: string; target: string; reason: string; at: string }
 export type Settings = { registration: boolean; mode: '内网离线' | '公网联网'; ldap: boolean; oidc: boolean; gitHost: string }
 export type Data = {
-  works: Work[]; drafts: Draft[]; feedback: Feedback[]; members: Member[]; jobs: Job[]; audit: Audit[];
+  works: Work[]; drafts: Draft[]; members: Member[]; jobs: Job[]; audit: Audit[];
   settings: Settings; activity: Record<Role, { saved: Record<string, string>; likes: string[] }>;
 }
 
@@ -143,14 +137,6 @@ export function validateVersionSearch(search:Record<string,unknown>): {version?:
 
 export function findWorkVersion(work:Work,requested?:string) {
   return work.versions.find(version=>version.id===(requested===undefined?work.recommended:requested))
-}
-
-export function ownsFeedbackSubmission(item:Feedback,role:DemoRole) {
-  return role!==null&&item.reporter===demonstration[role].name
-}
-
-export function canReadFeedback(item:Feedback,work:Work|undefined,role:DemoRole) {
-  return ownsFeedbackSubmission(item,role)||(role==='admin'&&!!work&&work.visibility==='public')
 }
 
 export function canRecordEvidence(work: Work, role: DemoRole) {

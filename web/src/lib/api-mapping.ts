@@ -5,15 +5,17 @@
 // P1: 类型识别、协议版权、默认/最新版本指针、治理与申诉按冻结形状映射。
 // 版本指针、治理与申诉都按 docs/publish-model-redesign.md §5.1 的冻结形状映射。
 import type {
-  AdminAppeal, AdminModerationOverview, AdminModerationWork, AdminOverview, AdminQuarantinedVersion,
+  AdminAppeal, AdminModerationOverview, AdminModerationWork, AdminOverview, AdminQuarantinedVersion, AdminReport,
   ApiErrorPayload, AppealDecision, AppealStatus, AppealSubmission, Approval, ApprovalOutcome, ApprovalStatus,
-  AuditRecord, BookmarkView, CopyrightDeclaration, DecideAppealInput, DocSubtype, Feedback,
-  FeedbackStatus, FollowingUser, FollowResult, Identity, InstanceInfo, JobRecord, KindConfidence, KindSource,
+  AuditRecord, BookmarkView, CopyrightDeclaration, DecideAppealInput, DocSubtype, FollowingUser, FollowResult,
+  Identity, InstanceInfo, Issue, IssueCapabilities, IssueComment, IssueDetail, IssueLabel, IssueListResponse,
+  IssueState, IssueStateReason, IssueTimelineEntry, IssueVisibility, JobRecord, KindConfidence, KindSource,
   KindStatus, LatestVersionRef, LegalCopyrightCandidate, LegalDetection, LegalLicenseCandidate, LicenseDeclaration, LicenseKind, LicenseSource, LikeResult,
-  MemberSummary, ModerationAction, ModerationActionKind, ModerationCategory, ModerationScope, ModerationState,
-  LicenseOption, MyAppeal, PackageAvailability, PackageMetadata, PackageResolution, Page, PreviewTicket,
+  MeProfile, MeStats, MemberSummary, MirrorHealth, ModerationAction, ModerationActionKind, ModerationCategory, ModerationScope, ModerationState,
+  LicenseOption, MyAppeal, Notification, NotificationListResponse, NotificationPayload, NotificationType,
+  PackageAvailability, PackageMetadata, PackageResolution, Page, PersonRef, PreviewTicket,
   PublishVersionResult, RegistryCatalogEntry, RegistryDiscovery, RegistryHealth, RegistryManifest,
-  RegistryPackument, RestoreInput, SessionResponse, TakedownInput, UploadComplete, UploadPartClaim, UploadPartResult, UploadSession,
+  RegistryPackument, Report, ReportCategory, ReportStatus, RestoreInput, SessionResponse, TakedownInput, UploadComplete, UploadPartClaim, UploadPartResult, UploadSession,
   UploadStatus, User, UserProfile, UserRole, UserStatus, VersionDist, VersionStatus, VersionSummary, VersionView,
   WorkAppealSummary, WorkCard, WorkEnvironment, WorkKind, WorkModeration, WorkModerationAction, WorkModerationDetail, WorkState, WorkStatsResponse,
   WorkStats, WorkView,
@@ -62,7 +64,17 @@ const WORK_KINDS: readonly WorkKind[] = ['skill', 'site', 'doc', 'prompt', 'mcp'
 const WORK_ENVIRONMENTS: readonly WorkEnvironment[] = ['offline', 'intranet', 'client']
 const WORK_STATES: readonly WorkState[] = ['active', 'archived', 'taken_down']
 const VERSION_STATUSES: readonly VersionStatus[] = ['draft', 'validating', 'ready', 'published', 'withdrawn', 'quarantined']
-const FEEDBACK_STATUSES: readonly FeedbackStatus[] = ['open', 'tracking', 'resolved', 'dismissed']
+const ISSUE_STATES: readonly IssueState[] = ['open', 'closed']
+const ISSUE_STATE_REASONS: readonly IssueStateReason[] = ['completed', 'not_planned', 'duplicate', 'invalid']
+const ISSUE_VISIBILITIES: readonly IssueVisibility[] = ['public', 'internal']
+const REPORT_STATUSES: readonly ReportStatus[] = ['open', 'reviewing', 'resolved', 'dismissed']
+const REPORT_CATEGORIES: readonly ReportCategory[] = [
+  'illegal', 'malware', 'privacy', 'copyright', 'harassment', 'hate', 'spam', 'impersonation', 'other',
+]
+const NOTIFICATION_TYPES: readonly NotificationType[] = [
+  'issue_opened', 'issue_commented', 'issue_closed', 'issue_assigned',
+  'takedown', 'restored', 'appeal_decided', 'quarantined',
+]
 const APPROVAL_STATUSES: readonly ApprovalStatus[] = ['pending', 'approved', 'denied', 'expired', 'consumed', 'cancelled']
 const KIND_STATUSES: readonly KindStatus[] = ['pending', 'resolved']
 const KIND_SOURCES: readonly KindSource[] = ['auto', 'manifest', 'user', 'legacy']
@@ -97,8 +109,28 @@ export function isVersionStatus(value: string): value is VersionStatus {
   return includesValue(VERSION_STATUSES, value)
 }
 
-export function isFeedbackStatus(value: string): value is FeedbackStatus {
-  return includesValue(FEEDBACK_STATUSES, value)
+export function isIssueState(value: string): value is IssueState {
+  return includesValue(ISSUE_STATES, value)
+}
+
+export function isIssueStateReason(value: string): value is IssueStateReason {
+  return includesValue(ISSUE_STATE_REASONS, value)
+}
+
+export function isIssueVisibility(value: string): value is IssueVisibility {
+  return includesValue(ISSUE_VISIBILITIES, value)
+}
+
+export function isReportStatus(value: string): value is ReportStatus {
+  return includesValue(REPORT_STATUSES, value)
+}
+
+export function isReportCategory(value: string): value is ReportCategory {
+  return includesValue(REPORT_CATEGORIES, value)
+}
+
+export function isNotificationType(value: string): value is NotificationType {
+  return includesValue(NOTIFICATION_TYPES, value)
 }
 
 export function isApprovalStatus(value: string): value is ApprovalStatus {
@@ -146,7 +178,7 @@ export function isModerationActionKind(value: string): value is ModerationAction
 }
 
 const PAGE_KEYS = [
-  'items', 'data', 'results', 'works', 'bookmarks', 'versions', 'feedback',
+  'items', 'data', 'results', 'works', 'bookmarks', 'versions', 'issues',
   'members', 'reports', 'approvals', 'appeals', 'audit', 'jobs', 'records', 'notifications',
 ]
 
@@ -645,36 +677,275 @@ export function mapAuthResult(payload: unknown): { user: User; csrfToken: string
   }
 }
 
-export function mapFeedback(raw: unknown): Feedback {
+// ---- P2 issues / reports / notifications ----------------------------------
+
+function listFrom(record: JsonRecord, keys: readonly string[]): unknown[] {
+  for (const key of keys) if (Array.isArray(record[key])) return record[key] as unknown[]
+  return []
+}
+
+export function mapIssueCapabilities(raw: unknown): IssueCapabilities {
   const record = asRecord(raw)
-  const workRaw = asRecord(record.work)
-  const resolutionRaw = asRecord(record.resolution)
-  const statusRaw = asString(record.status, 'open')
+  return {
+    canEdit: asBoolean(record.canEdit),
+    canComment: asBoolean(record.canComment),
+    canClose: asBoolean(record.canClose),
+    canReopen: asBoolean(record.canReopen),
+    canLock: asBoolean(record.canLock),
+    canManage: asBoolean(record.canManage),
+    canDelete: asBoolean(record.canDelete),
+    canSetVisibility: asBoolean(record.canSetVisibility),
+  }
+}
+
+export function mapIssueLabel(raw: unknown): IssueLabel {
+  const record = asRecord(raw)
+  const color = asString(record.color, 'ededed').replace(/^#/, '').toLowerCase()
   return {
     id: asString(record.id),
-    kind: 'report',
-    work: {
-      id: asString(workRaw.id, asString(record.workId)),
-      title: asString(workRaw.title, '关联作品'),
-    },
-    versionId: asString(record.versionId, asString(record.version && isRecord(record.version) ? record.version.id : '')),
-    reporter: mapOwner(record.reporter, '提交者'),
-    assignee: isRecord(record.assignee) ? mapOwner(record.assignee) : null,
-    title: asString(record.title, '未命名问题'),
-    expected: asString(record.expected),
-    actual: asString(record.actual),
-    environment: asNullableString(record.environment),
-    status: isFeedbackStatus(statusRaw) ? statusRaw : 'open',
-    resolution: isRecord(record.resolution) ? {
-      explanation: asString(resolutionRaw.explanation),
-      fixedVersionId: asNullableString(resolutionRaw.fixedVersionId),
-      fixedVersion: asNullableString(resolutionRaw.fixedVersion),
-      at: asNullableString(resolutionRaw.at),
-    } : null,
+    name: asString(record.name, '未命名标签'),
+    color: /^[0-9a-f]{6}$/.test(color) ? color : 'ededed',
+    description: asString(record.description),
+  }
+}
+
+/** GET /api/works/{workId}/labels：接受裸数组或 `{labels}` 信封。 */
+export function mapIssueLabels(payload: unknown): IssueLabel[] {
+  if (Array.isArray(payload)) return payload.map(mapIssueLabel)
+  const record = asRecord(payload)
+  const data = asRecord(record.data)
+  const raw = Array.isArray(record.labels) ? record.labels
+    : Array.isArray(record.items) ? record.items
+      : Array.isArray(data.labels) ? data.labels
+        : Array.isArray(data.items) ? data.items : []
+  return raw.map(mapIssueLabel)
+}
+
+/** 标签写响应是 `{label}`；只取 label 本身，避免把外层 operationId 当成标签。 */
+export function mapIssueLabelResponse(payload: unknown): IssueLabel {
+  const outer = isRecord(payload) && isRecord(payload.data) ? payload.data : payload
+  const record = asRecord(outer)
+  return mapIssueLabel(isRecord(record.label) ? record.label : record)
+}
+
+export function mapIssue(raw: unknown): Issue {
+  const record = asRecord(raw)
+  const stateRaw = asString(record.state, 'open')
+  const reasonRaw = asString(record.stateReason)
+  const visibilityRaw = asString(record.visibility, 'internal')
+  const workRaw = asRecord(record.work)
+  return {
+    id: asString(record.id),
+    workId: asString(record.workId, asString(workRaw.id)),
+    number: asNumber(record.number),
+    title: asString(record.title, '未命名 Issue'),
+    body: asString(record.body),
+    author: mapOwner(record.author, '提交者'),
+    state: isIssueState(stateRaw) ? stateRaw : 'open',
+    stateReason: isIssueStateReason(reasonRaw) ? reasonRaw : null,
+    visibility: isIssueVisibility(visibilityRaw) ? visibilityRaw : 'internal',
+    locked: asBoolean(record.locked),
+    versionContextId: asNullableString(record.versionContextId),
+    fixedVersionId: asNullableString(record.fixedVersionId),
+    labels: asArray(record.labels).map(mapIssueLabel),
+    assignees: asArray(record.assignees).map(item => mapOwner(item, '被指派者')),
+    commentCount: asNumber(record.commentCount, Array.isArray(record.comments) ? record.comments.length : 0),
+    hidden: asBoolean(record.hidden),
+    hiddenReason: asNullableString(record.hiddenReason),
     createdAt: asNullableString(record.createdAt),
     updatedAt: asNullableString(record.updatedAt),
-    canReply: asBoolean(record.canReply),
+    editedAt: asNullableString(record.editedAt),
+    closedAt: asNullableString(record.closedAt),
+    closedBy: isRecord(record.closedBy) || typeof record.closedBy === 'string' ? mapOwner(record.closedBy, '关闭者') : null,
+    capabilities: mapIssueCapabilities(record.capabilities),
+    work: Object.keys(workRaw).length
+      ? { id: asString(workRaw.id, asString(record.workId)), title: asString(workRaw.title, '关联作品') }
+      : null,
   }
+}
+
+/** 写入响应可能是裸 issue、`{issue}` 或 `{data:{issue}}`；只取 issue 本身。 */
+export function mapIssueResponse(payload: unknown): Issue {
+  const outer = isRecord(payload) && isRecord(payload.data) && !isRecord(payload.issue) ? payload.data : payload
+  const record = asRecord(outer)
+  return mapIssue(isRecord(record.issue) ? record.issue : record)
+}
+
+export function mapIssueComment(raw: unknown): IssueComment {
+  const record = asRecord(raw)
+  return {
+    id: asString(record.id),
+    issueId: asString(record.issueId),
+    author: mapOwner(record.author, '评论者'),
+    body: asString(record.body),
+    createdAt: asNullableString(record.createdAt),
+    editedAt: asNullableString(record.editedAt),
+  }
+}
+
+export function mapIssueTimelineEntry(raw: unknown): IssueTimelineEntry {
+  const record = asRecord(raw)
+  const actorRaw = record.actor
+  return {
+    id: asString(record.id),
+    type: asString(record.type, 'unknown'),
+    actor: isRecord(actorRaw) || typeof actorRaw === 'string' ? mapOwner(actorRaw, '系统') : null,
+    payload: asRecord(record.payload),
+    createdAt: asNullableString(record.createdAt),
+  }
+}
+
+/** GET /api/works/{workId}/issues/{number} → `{issue,comments,timeline}`。 */
+export function mapIssueDetail(payload: unknown): IssueDetail {
+  const outer = isRecord(payload) && isRecord(payload.data) ? payload.data : payload
+  const record = asRecord(outer)
+  return {
+    issue: mapIssue(isRecord(record.issue) ? record.issue : record),
+    comments: listFrom(record, ['comments']).map(mapIssueComment),
+    timeline: listFrom(record, ['timeline', 'events']).map(mapIssueTimelineEntry),
+  }
+}
+
+/**
+ * 列表额外定义 open/closed 计数（§3.1 + Web 筛选器）。
+ * 服务端没给计数时按当前页推断，仅用于占位，不改变筛选语义。
+ */
+export function mapIssueList(payload: unknown): IssueListResponse {
+  const page = toPage(payload, mapIssue, ['issues'])
+  const record = asRecord(payload)
+  const counts = asRecord(record.counts)
+  const pick = (...keys: string[]): number | null => {
+    for (const source of [record, counts]) for (const key of keys) if (typeof source[key] === 'number') return asNumber(source[key])
+    return null
+  }
+  const openCount = pick('openCount', 'open', 'totalOpen') ?? page.items.filter(item => item.state === 'open').length
+  const closedCount = pick('closedCount', 'closed', 'totalClosed') ?? page.items.filter(item => item.state === 'closed').length
+  return { ...page, openCount, closedCount }
+}
+
+export function mapReport(raw: unknown): Report {
+  const record = asRecord(raw)
+  const workRaw = asRecord(record.work)
+  const statusRaw = asString(record.status, 'open')
+  const categoryRaw = asString(record.category, 'other')
+  const resolutionRaw = asRecord(record.resolution)
+  return {
+    id: asString(record.id),
+    work: {
+      id: asString(workRaw.id, asString(record.workId)),
+      title: asString(workRaw.title, asString(record.workTitle, '关联作品')),
+    },
+    versionId: asNullableString(record.versionId),
+    category: isReportCategory(categoryRaw) ? categoryRaw : 'other',
+    detail: asString(record.detail),
+    status: isReportStatus(statusRaw) ? statusRaw : 'open',
+    resolution: asNullableString(record.resolution) ?? asNullableString(resolutionRaw.resolution) ?? asNullableString(resolutionRaw.explanation),
+    createdAt: asNullableString(record.createdAt),
+    updatedAt: asNullableString(record.updatedAt),
+    handledAt: asNullableString(record.handledAt),
+  }
+}
+
+/** 管理端举报：额外 reporter/internalReason/handledBy，绝不进入提交者视图。 */
+export function mapAdminReport(raw: unknown): AdminReport {
+  const record = asRecord(raw)
+  const handledRaw = record.handledBy
+  return {
+    ...mapReport(record),
+    reporter: mapOwner(record.reporter, '提交者'),
+    internalReason: asNullableString(record.internalReason),
+    handledBy: isRecord(handledRaw) || typeof handledRaw === 'string' ? mapOwner(handledRaw, '处理人') : null,
+  }
+}
+
+export function mapAdminReportList(payload: unknown): Page<AdminReport> {
+  return toPage(payload, mapAdminReport, ['reports'])
+}
+
+const NOTIFICATION_PAYLOAD_STRING_KEYS = [
+  'workId', 'issueId', 'commentId', 'actionId', 'versionId', 'stateReason', 'title', 'actorDisplayName',
+] as const
+
+/**
+ * 通知 payload 白名单（§2.3）。即使服务端响应意外包含 reporter/internalReason，
+ * 也不会被复制进前端状态或渲染。
+ */
+export function mapNotificationPayload(raw: unknown): NotificationPayload {
+  const record = asRecord(raw)
+  const payload: NotificationPayload = {}
+  for (const key of NOTIFICATION_PAYLOAD_STRING_KEYS) {
+    const value = record[key]
+    if (typeof value === 'string' && value) payload[key] = value
+  }
+  const issueNumber = record.issueNumber
+  if (typeof issueNumber === 'number' && Number.isFinite(issueNumber)) payload.issueNumber = issueNumber
+  return payload
+}
+
+export function mapNotification(raw: unknown): Notification {
+  const record = asRecord(raw)
+  const payload = mapNotificationPayload(record.payload)
+  const issueNumber = typeof record.issueNumber === 'number' && Number.isFinite(record.issueNumber) ? asNumber(record.issueNumber) : payload.issueNumber ?? null
+  const workRef = asRecord(record.work)
+  return {
+    id: asString(record.id),
+    type: asString(record.type, 'unknown'),
+    workId: asNullableString(record.workId) ?? asNullableString(workRef.id) ?? payload.workId ?? null,
+    workTitle: asNullableString(workRef.title),
+    issueId: asNullableString(record.issueId) ?? payload.issueId ?? null,
+    issueNumber,
+    actorDisplayName: asNullableString(record.actorDisplayName) ?? payload.actorDisplayName ?? null,
+    payload,
+    readAt: asNullableString(record.readAt),
+    createdAt: asNullableString(record.createdAt),
+  }
+}
+
+export function mapNotificationList(payload: unknown): NotificationListResponse {
+  const page = toPage(payload, mapNotification, ['notifications'])
+  const record = asRecord(payload)
+  const provided = typeof record.unreadCount === 'number' && Number.isFinite(record.unreadCount) ? asNumber(record.unreadCount) : null
+  return { ...page, unreadCount: provided ?? page.items.filter(item => item.readAt === null).length }
+}
+
+/** GET /api/admin/mirror：未配置时只有 configured=false，其余字段保持 null。 */
+export function mapMirrorHealth(raw: unknown): MirrorHealth {
+  const record = asRecord(raw)
+  const optionalNumber = (value: unknown): number | null => typeof value === 'number' && Number.isFinite(value) ? asNumber(value) : null
+  return {
+    configured: asBoolean(record.configured),
+    url: asNullableString(record.url),
+    healthy: asBoolean(record.healthy),
+    mode: asNullableString(record.mode),
+    staleItems: optionalNumber(record.staleItems),
+    lastSyncAt: asNullableString(record.lastSyncAt),
+    lastError: asNullableString(record.lastError),
+    checkedAt: asNullableString(record.checkedAt),
+  }
+}
+
+/** /api/me stats（P2 破坏性计数）：旧 feedbackSubmitted 不再读取。 */
+export function mapMeStats(raw: unknown): MeStats {
+  const record = asRecord(raw)
+  const statsRaw = asRecord(record.stats)
+  const pick = (...keys: string[]): number => {
+    for (const source of [statsRaw, record]) for (const key of keys) if (typeof source[key] === 'number') return asNumber(source[key])
+    return 0
+  }
+  return {
+    works: pick('works'),
+    publishedVersions: pick('publishedVersions', 'published_versions'),
+    likesReceived: pick('likesReceived', 'likes_received'),
+    bookmarks: pick('bookmarks'),
+    issuesSubmitted: pick('issuesSubmitted', 'issues'),
+    reportsSubmitted: pick('reportsSubmitted', 'reports'),
+  }
+}
+
+export function mapMeProfile(payload: unknown): MeProfile {
+  const record = asRecord(payload)
+  const userRaw = isRecord(record.user) ? record.user : record
+  return { ...mapUser(userRaw), stats: mapMeStats(record) }
 }
 
 export function mapApproval(raw: unknown): Approval {
@@ -751,12 +1022,16 @@ export function mapAdminOverview(raw: unknown): AdminOverview {
     for (const key of keys) if (typeof record[key] === 'number') return asNumber(record[key])
     return 0
   }
+  // 只优先新字段；旧 quality/feedback 计数不再映射。
   return {
-    pendingReports: pick('pendingReports', 'reportsPending', 'pendingReportCount', 'openReports', 'reports'),
-    pendingAppeals: pick('pendingAppeals', 'appealsPending', 'pendingAppealCount', 'openAppeals', 'appeals'),
+    openReports: pick('openReports'),
+    openIssues: pick('openIssues'),
+    unreadNotifications: pick('unreadNotifications'),
+    openAppeals: pick('openAppeals'),
     quarantinedVersions: pick('quarantinedVersions', 'quarantined', 'quarantineCount', 'versionsQuarantined'),
     failedJobs: pick('failedJobs', 'jobsFailed', 'failedJobCount', 'failed'),
     activeMembers: pick('activeMembers', 'membersActive', 'activeMemberCount', 'members'),
+    pendingApprovals: typeof record.pendingApprovals === 'number' ? pick('pendingApprovals') : null,
   }
 }
 
@@ -1339,13 +1614,6 @@ export const versionStatusLabels: Record<VersionStatus, string> = {
   quarantined: '已隔离',
 }
 
-export const feedbackStatusLabels: Record<FeedbackStatus, string> = {
-  open: '待处理',
-  tracking: '跟进中',
-  resolved: '已解决',
-  dismissed: '已处置',
-}
-
 export const approvalStatusLabels: Record<ApprovalStatus, string> = {
   pending: '待审批',
   approved: '已批准',
@@ -1372,6 +1640,85 @@ export function describeVersionTime(version: { createdAt: string | null; publish
   return '时间未提供'
 }
 
-export function feedbackStatusLabel(status: string): string {
-  return isFeedbackStatus(status) ? feedbackStatusLabels[status] : status || '未知状态'
+// ---- P2 pure visibility / permission helpers ------------------------------
+// 这些函数只做 Web 侧展示与按钮门槛预判；服务端 policy 仍是唯一授权方，
+// 页面在收到真实 401/403/404/409/410 时按错误码显示真实原因。
+
+export type IssueAction = 'create' | 'comment' | 'edit' | 'close' | 'reopen' | 'lock' | 'manage' | 'delete'
+export type IssueWriteBlockCode =
+  | 'unauthorized' | 'not_found' | 'forbidden'
+  | 'issues_disabled' | 'work_archived' | 'work_taken_down' | 'issue_locked'
+
+type IssueWorkFacts = Pick<WorkCard, 'state' | 'visibility' | 'issues' | 'owner'>
+type IssueFlags = Pick<Issue, 'locked' | 'hidden' | 'state'>
+
+/** effective public = 作品公开 + Issue public + 未隐藏（作品可见性由调用方先校验）。 */
+export function isIssueEffectivelyPublic(issue: Pick<Issue, 'visibility' | 'hidden'>): boolean {
+  return issue.visibility === 'public' && !issue.hidden
+}
+
+/**
+ * 写操作的前置拦截：未登录、作品归档/下架、Issues 关闭、私有作品越权、Issue 隐藏/锁定。
+ * 归档作品对新建/评论/编辑/关闭/锁定/标签/指派/软删全部返回 work_archived（§2.1）。
+ */
+export function issueWriteBlockCode(
+  work: IssueWorkFacts,
+  issue: IssueFlags | null,
+  user: Pick<User, 'id' | 'role'> | null,
+  action: IssueAction,
+): IssueWriteBlockCode | null {
+  if (!user) return 'unauthorized'
+  if (work.state === 'taken_down') return 'work_taken_down'
+  if (work.state === 'archived') return 'work_archived'
+  if (!work.issues.enabled) return 'issues_disabled'
+  const owner = !!work.owner.id && work.owner.id === user.id
+  const admin = user.role === 'admin'
+  if (work.visibility === 'private' && !owner) return 'not_found'
+  if (issue) {
+    if (issue.hidden && !owner && !admin) return 'not_found'
+    if (action === 'comment' && issue.locked && !owner && !admin) return 'issue_locked'
+  }
+  return null
+}
+
+export function canCreateIssue(work: IssueWorkFacts, user: Pick<User, 'id' | 'role'> | null): boolean {
+  return issueWriteBlockCode(work, null, user, 'create') === null
+}
+
+export function canCommentOnIssue(
+  work: IssueWorkFacts,
+  issue: IssueFlags,
+  user: Pick<User, 'id' | 'role'> | null,
+): boolean {
+  return issueWriteBlockCode(work, issue, user, 'comment') === null
+}
+
+/** open/closed 计数：服务端给了计数就用服务端值，否则按当前列表回退。 */
+export function issueStateCounts(items: readonly Pick<Issue, 'state'>[]): { open: number; closed: number } {
+  let open = 0
+  let closed = 0
+  for (const item of items) {
+    if (item.state === 'closed') closed += 1
+    else open += 1
+  }
+  return { open, closed }
+}
+
+/** 导航未读徽标：响应带 unreadCount 时以服务端为准，否则数当前页未读。 */
+export function notificationUnreadCount(items: readonly Pick<Notification, 'readAt'>[], provided?: number | null): number {
+  if (typeof provided === 'number' && Number.isFinite(provided) && provided >= 0) return provided
+  return items.filter(item => item.readAt === null).length
+}
+
+/**
+ * 本地已读状态的纯更新：标记已读后立即反映到列表/徽标，失败时由调用方 reload
+ * 回到服务端事实，不伪造服务端结果。
+ */
+export function applyNotificationsRead<T extends Pick<Notification, 'id' | 'readAt'>>(
+  items: readonly T[],
+  choice: { ids?: readonly string[]; all?: boolean },
+  readAt: string,
+): T[] {
+  const ids = choice.all ? null : new Set(choice.ids ?? [])
+  return items.map(item => (ids === null || ids.has(item.id)) && item.readAt === null ? ({ ...item, readAt } as T) : item)
 }

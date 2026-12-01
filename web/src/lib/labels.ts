@@ -4,9 +4,9 @@
 // server value: unknown statuses fall back to an explicit "unknown" label.
 import { sanitizeCopyright } from './legal-display.ts'
 import type {
-  AppealStatus, ApprovalStatus, DocSubtype, FeedbackStatus, KindConfidence, KindSource, KindStatus,
-  LicenseDeclaration, LicenseSource, ModerationCategory, ModerationState, VersionStatus, WorkEnvironment,
-  WorkKind, WorkState, WorkVisibility,
+  AppealStatus, ApprovalStatus, DocSubtype, IssueState, IssueStateReason, IssueTimelineEntry, IssueVisibility,
+  KindConfidence, KindSource, KindStatus, LicenseDeclaration, LicenseSource, ModerationCategory, ModerationState,
+  Notification, ReportCategory, ReportStatus, VersionStatus, WorkEnvironment, WorkKind, WorkState, WorkVisibility,
 } from './api-types.ts'
 import { formatDateTime, type Language, type Translate } from './i18n.ts'
 import { maxWorkTags, validateWorkTags } from './domain.ts'
@@ -159,14 +159,107 @@ export function versionStatusText(t: Translate, status: VersionStatus | string):
   }
 }
 
-export function feedbackStatusText(t: Translate, status: FeedbackStatus | string): string {
+export function issueStateText(t: Translate, state: IssueState | string): string {
+  return state === 'closed' ? t('issueState.closed') : state === 'open' ? t('issueState.open') : t('common.unknownStatus')
+}
+
+export function issueStateReasonText(t: Translate, reason: IssueStateReason | string | null): string {
+  switch (reason) {
+    case 'completed': return t('issueStateReason.completed')
+    case 'not_planned': return t('issueStateReason.not_planned')
+    case 'duplicate': return t('issueStateReason.duplicate')
+    case 'invalid': return t('issueStateReason.invalid')
+    default: return t('common.notProvided')
+  }
+}
+
+export function issueVisibilityText(t: Translate, visibility: IssueVisibility | string): string {
+  return visibility === 'public' ? t('issueVisibility.public') : t('issueVisibility.internal')
+}
+
+function payloadText(payload: Record<string, unknown>, keys: readonly string[]): string {
+  for (const key of keys) {
+    const value = payload[key]
+    if (typeof value === 'string' && value.trim()) return value.trim()
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value)
+  }
+  return ''
+}
+
+/**
+ * 时间线事件文案。payload 只按事件类型读取白名单字段；
+ * 隐藏/删除等治理事件不展示内部理由，避免泄漏举报人/私有来源。
+ */
+export function issueEventText(t: Translate, entry: Pick<IssueTimelineEntry, 'type' | 'payload'>): string {
+  const payload = entry.payload ?? {}
+  const label = payloadText(payload, ['labelName', 'label', 'name'])
+  const assignee = payloadText(payload, ['assigneeDisplayName', 'assigneeName', 'displayName', 'assignee'])
+  switch (entry.type) {
+    case 'opened': return t('issueEvent.opened')
+    case 'edited': return t('issueEvent.edited')
+    case 'closed': return t('issueEvent.closed', { reason: issueStateReasonText(t, typeof payload.stateReason === 'string' ? payload.stateReason : null) })
+    case 'reopened': return t('issueEvent.reopened')
+    case 'locked': return t('issueEvent.locked')
+    case 'unlocked': return t('issueEvent.unlocked')
+    case 'labeled': return label ? t('issueEvent.labeled', { label }) : t('issueEvent.labeled.generic')
+    case 'unlabeled': return label ? t('issueEvent.unlabeled', { label }) : t('issueEvent.unlabeled.generic')
+    case 'assigned': return assignee ? t('issueEvent.assigned', { assignee }) : t('issueEvent.assigned.generic')
+    case 'unassigned': return assignee ? t('issueEvent.unassigned', { assignee }) : t('issueEvent.unassigned.generic')
+    case 'hidden': return t('issueEvent.hidden')
+    case 'unhidden': return t('issueEvent.unhidden')
+    case 'deleted': return t('issueEvent.deleted')
+    default: return t('issueEvent.unknown')
+  }
+}
+
+export function reportStatusText(t: Translate, status: ReportStatus | string): string {
   switch (status) {
-    case 'open': return t('feedbackStatus.open')
-    case 'tracking': return t('feedbackStatus.tracking')
-    case 'resolved': return t('feedbackStatus.resolved')
-    case 'dismissed': return t('feedbackStatus.dismissed')
+    case 'open': return t('reportStatus.open')
+    case 'reviewing': return t('reportStatus.reviewing')
+    case 'resolved': return t('reportStatus.resolved')
+    case 'dismissed': return t('reportStatus.dismissed')
     default: return t('common.unknownStatus')
   }
+}
+
+export function reportCategoryText(t: Translate, category: ReportCategory | string | null): string {
+  switch (category) {
+    case 'illegal': return t('reportCategory.illegal')
+    case 'malware': return t('reportCategory.malware')
+    case 'privacy': return t('reportCategory.privacy')
+    case 'copyright': return t('reportCategory.copyright')
+    case 'harassment': return t('reportCategory.harassment')
+    case 'hate': return t('reportCategory.hate')
+    case 'spam': return t('reportCategory.spam')
+    case 'impersonation': return t('reportCategory.impersonation')
+    case 'other': return t('reportCategory.other')
+    default: return t('common.unknownStatus')
+  }
+}
+
+export function notificationTypeText(t: Translate, type: string): string {
+  switch (type) {
+    case 'issue_opened': return t('notificationType.issue_opened')
+    case 'issue_commented': return t('notificationType.issue_commented')
+    case 'issue_closed': return t('notificationType.issue_closed')
+    case 'issue_assigned': return t('notificationType.issue_assigned')
+    case 'takedown': return t('notificationType.takedown')
+    case 'restored': return t('notificationType.restored')
+    case 'appeal_decided': return t('notificationType.appeal_decided')
+    case 'quarantined': return t('notificationType.quarantined')
+    default: return t('notificationType.unknown')
+  }
+}
+
+/**
+ * 通知标题只使用白名单 payload：issueNumber/title/versionId。
+ * 不拼接 reporter、internalReason 或任何私有来源字段。
+ */
+export function notificationTitleText(t: Translate, notification: Pick<Notification, 'type' | 'issueNumber' | 'payload'>): string {
+  const title = notification.payload.title?.trim()
+  if (title) return title
+  if (notification.issueNumber !== null) return t('notifications.issueRef', { number: notification.issueNumber })
+  return notificationTypeText(t, notification.type)
 }
 
 export function approvalStatusText(t: Translate, status: ApprovalStatus | string): string {

@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -15,13 +15,15 @@ import { Textarea } from '@/components/ui/textarea'
 import { api, ApiError } from '@/lib/api'
 import { canDecideApproval, showsApprovalQueue } from '@/lib/approval-visibility'
 import type {
-  AdminAppeal, Approval, Feedback, MemberSummary, ModerationCategory, VersionSummary, WorkCard,
+  AdminAppeal, AdminReport, Approval, DecideReportInput, MemberSummary, ModerationCategory,
+  ReportCategory, ReportStatus, VersionSummary, WorkCard,
 } from '@/lib/api-types'
 import { useAuth } from '@/lib/auth'
 import { useI18n } from '@/lib/i18n-context'
 import {
-  appealStatusText, approvalActionText, approvalStatusText, displayDateTime, feedbackStatusText,
-  moderationCategoryText, scanStateText, versionStatusText, workStateText, workTypeLabel,
+  appealStatusText, approvalActionText, approvalStatusText, displayDateTime,
+  moderationCategoryText, reportCategoryText, reportStatusText, scanStateText, versionStatusText,
+  workStateText, workTypeLabel,
 } from '@/lib/labels'
 import { useAction, useApiQuery } from '@/lib/use-api'
 
@@ -36,37 +38,80 @@ export function AdminOverview() {
   const { instance } = useAuth()
   const { t, language } = useI18n()
   const overview = useApiQuery(['admin-overview', 'overview'], () => api.adminOverview())
-  const registry = useApiQuery(['admin-registry', 'overview'], () => api.adminRegistry())
   if (overview.loading) return <LoadingBlock label={t('admin.overview.loading')} />
   if (overview.error) return <ErrorBlock error={overview.error} title={t('admin.overview.failed')} onRetry={overview.reload} />
   const data = overview.data
   const stats = [
-    { id: 'reports', title: t('admin.overview.pendingReports'), count: data?.pendingReports ?? 0, to: '/admin/reports' as const, detail: t('admin.overview.pendingReportsDetail') },
-    { id: 'appeals', title: t('admin.overview.pendingAppeals'), count: data?.pendingAppeals ?? 0, to: '/admin/moderation' as const, search: { tab: 'appeals' as const }, detail: t('admin.overview.pendingAppealsDetail') },
+    { id: 'reports', title: t('admin.overview.openReports'), count: data?.openReports ?? 0, to: '/admin/reports' as const, detail: t('admin.overview.openReportsDetail') },
+    { id: 'issues', title: t('admin.overview.openIssues'), count: data?.openIssues ?? 0, detail: t('admin.overview.openIssuesDetail') },
+    { id: 'notifications', title: t('admin.overview.unreadNotifications'), count: data?.unreadNotifications ?? 0, to: '/notifications' as const, detail: t('admin.overview.unreadNotificationsDetail') },
+    { id: 'appeals', title: t('admin.overview.openAppeals'), count: data?.openAppeals ?? 0, to: '/admin/moderation' as const, search: { tab: 'appeals' as const }, detail: t('admin.overview.openAppealsDetail') },
     { id: 'quarantine', title: t('admin.overview.quarantinedVersions'), count: data?.quarantinedVersions ?? 0, to: '/admin/moderation' as const, search: { tab: 'quarantine' as const }, detail: t('admin.overview.quarantinedVersionsDetail') },
     { id: 'jobs', title: t('admin.overview.failedJobs'), count: data?.failedJobs ?? 0, to: '/admin/jobs' as const, detail: t('admin.overview.failedJobsDetail') },
     { id: 'members', title: t('admin.overview.activeMembers'), count: data?.activeMembers ?? 0, to: '/admin/members' as const, detail: t('admin.overview.activeMembersDetail') },
+    ...(showsApprovalQueue(instance.publishReview) ? [{ id: 'approvals', title: t('admin.overview.approvals'), count: data?.pendingApprovals ?? 0, to: '/admin/approvals' as const, detail: t('admin.overview.approvalsDetail') }] : []),
   ]
   return <section aria-label={t('admin.overview.aria')} className="grid gap-4">
     <h2 className="text-xl font-semibold">{t('admin.overview.title')}</h2>
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">{stats.map(entry => <Card key={entry.id}><CardHeader><CardTitle>{entry.title}</CardTitle><CardDescription>{entry.detail}</CardDescription></CardHeader><CardContent><p className="text-3xl font-semibold tabular-nums">{entry.count}</p></CardContent><CardFooter><Button asChild variant="outline" size="sm"><Link to={entry.to} search={'search' in entry && entry.search ? entry.search : {}}>{t('admin.overview.viewRecords')}<span className="sr-only">{t('common.colon')}{entry.title}</span></Link></Button></CardFooter></Card>)}</div>
-    {showsApprovalQueue(instance.publishReview) ? <ManualApprovalPanel /> : null}
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{stats.map(entry => <Card key={entry.id}><CardHeader><CardTitle>{entry.title}</CardTitle><CardDescription>{entry.detail}</CardDescription></CardHeader><CardContent><p className="text-3xl font-semibold tabular-nums">{entry.count}</p></CardContent>{'to' in entry && entry.to ? <CardFooter><Button asChild variant="outline" size="sm"><Link to={entry.to} search={'search' in entry && entry.search ? entry.search : {}}>{t('admin.overview.viewRecords')}<span className="sr-only">{t('common.colon')}{entry.title}</span></Link></Button></CardFooter> : null}</Card>)}</div>
     <Note title={t('admin.overview.noteTitle')}>{t('admin.overview.note')}</Note>
-    <Card>
-      <CardHeader><CardTitle>{t('admin.registry.title')}</CardTitle><CardDescription>{t('admin.registry.description')}</CardDescription></CardHeader>
-      <CardContent>
-        {registry.loading ? <LoadingBlock label={t('admin.registry.loading')} />
-          : registry.error ? <div className="grid gap-2"><ErrorBlock error={registry.error} title={t('admin.registry.failed')} onRetry={registry.reload} /><Button type="button" size="sm" variant="outline" className="justify-self-start" onClick={registry.reload}>{t('admin.registry.retry')}</Button></div>
-            : registry.data ? <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-              <div><dt className="text-xs text-muted-foreground">{t('admin.registry.available')}</dt><dd className="mt-0.5"><Badge variant={registry.data.available ? 'secondary' : 'destructive'}>{registry.data.available ? t('admin.registry.available') : t('admin.registry.unavailable')}</Badge></dd></div>
-              <div><dt className="text-xs text-muted-foreground">{t('admin.registry.distCount')}</dt><dd className="mt-0.5 font-semibold tabular-nums">{registry.data.distCount}</dd></div>
-              <div><dt className="text-xs text-muted-foreground">{t('admin.registry.missingDist')}</dt><dd className="mt-0.5 font-semibold tabular-nums">{registry.data.missingDist}</dd></div>
-              <div><dt className="text-xs text-muted-foreground">{t('admin.registry.pendingPurges')}</dt><dd className="mt-0.5 font-semibold tabular-nums">{registry.data.pendingPurges}</dd></div>
-              <div className="col-span-2 sm:col-span-4"><dt className="text-xs text-muted-foreground">{t('admin.registry.checkedAt')}</dt><dd className="mt-0.5 text-muted-foreground">{displayDateTime(t, language, registry.data.checkedAt)}</dd></div>
-            </dl> : null}
-      </CardContent>
-    </Card>
+    <div className="grid gap-4 lg:grid-cols-2">
+      <RegistryCard />
+      <MirrorCard />
+    </div>
   </section>
+}
+
+function RegistryCard() {
+  const { t, language } = useI18n()
+  const registry = useApiQuery(['admin-registry', 'overview'], () => api.adminRegistry())
+  return <Card>
+    <CardHeader><CardTitle>{t('admin.registry.title')}</CardTitle><CardDescription>{t('admin.registry.description')}</CardDescription></CardHeader>
+    <CardContent>
+      {registry.loading ? <LoadingBlock label={t('admin.registry.loading')} />
+        : registry.error ? <div className="grid gap-2"><ErrorBlock error={registry.error} title={t('admin.registry.failed')} onRetry={registry.reload} /><Button type="button" size="sm" variant="outline" className="justify-self-start" onClick={registry.reload}>{t('common.retry')}</Button></div>
+          : registry.data ? <dl className="grid grid-cols-2 gap-3 text-sm">
+            <div><dt className="text-xs text-muted-foreground">{t('admin.registry.available')}</dt><dd className="mt-0.5"><Badge variant={registry.data.available ? 'secondary' : 'destructive'}>{registry.data.available ? t('admin.registry.available') : t('admin.registry.unavailable')}</Badge></dd></div>
+            <div><dt className="text-xs text-muted-foreground">{t('admin.registry.distCount')}</dt><dd className="mt-0.5 font-semibold tabular-nums">{registry.data.distCount}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">{t('admin.registry.missingDist')}</dt><dd className="mt-0.5 font-semibold tabular-nums">{registry.data.missingDist}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">{t('admin.registry.pendingPurges')}</dt><dd className="mt-0.5 font-semibold tabular-nums">{registry.data.pendingPurges}</dd></div>
+            <div className="col-span-2"><dt className="text-xs text-muted-foreground">{t('admin.registry.checkedAt')}</dt><dd className="mt-0.5 text-muted-foreground">{displayDateTime(t, language, registry.data.checkedAt)}</dd></div>
+          </dl> : null}
+    </CardContent>
+  </Card>
+}
+
+/** `GET /api/admin/mirror`：未配置时只显示「未配置」，不伪造健康值。 */
+function MirrorCard() {
+  const { t, language } = useI18n()
+  const mirror = useApiQuery(['admin-mirror'], () => api.adminMirror())
+  return <Card>
+    <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+      <div className="min-w-0"><CardTitle>{t('admin.mirror.title')}</CardTitle><CardDescription>{t('admin.mirror.description')}</CardDescription></div>
+      <Button type="button" size="xs" variant="outline" onClick={mirror.reload} disabled={mirror.loading}>{t('common.retry')}</Button>
+    </CardHeader>
+    <CardContent>
+      {mirror.loading ? <LoadingBlock label={t('admin.mirror.loading')} />
+        : mirror.error ? <ErrorBlock error={mirror.error} title={t('admin.mirror.failed')} onRetry={mirror.reload} />
+          : mirror.data
+            ? !mirror.data.configured
+              ? <MirrorNotConfigured />
+              : <dl className="grid gap-2 text-sm">
+                <div className="flex flex-wrap items-center gap-2"><dt className="text-xs text-muted-foreground">{t('admin.mirror.healthy')}</dt><dd><Badge variant={mirror.data.healthy ? 'secondary' : 'destructive'}>{mirror.data.healthy ? t('admin.mirror.healthyYes') : t('admin.mirror.healthyNo')}</Badge></dd></div>
+                <div><dt className="text-xs text-muted-foreground">{t('admin.mirror.mode')}</dt><dd className="font-medium">{mirror.data.mode ?? t('common.notProvided')}</dd></div>
+                <div><dt className="text-xs text-muted-foreground">{t('admin.mirror.staleItems')}</dt><dd className="tabular-nums">{mirror.data.staleItems ?? t('common.notProvided')}</dd></div>
+                <div><dt className="text-xs text-muted-foreground">{t('admin.mirror.lastSyncAt')}</dt><dd>{displayDateTime(t, language, mirror.data.lastSyncAt)}</dd></div>
+                <div><dt className="text-xs text-muted-foreground">{t('admin.mirror.checkedAt')}</dt><dd>{displayDateTime(t, language, mirror.data.checkedAt)}</dd></div>
+                {mirror.data.lastError ? <div><dt className="text-xs text-destructive">{t('admin.mirror.lastError')}</dt><dd className="text-destructive wrap-anywhere">{mirror.data.lastError}</dd></div> : null}
+              </dl>
+            : null}
+    </CardContent>
+  </Card>
+}
+
+function MirrorNotConfigured() {
+  const { t } = useI18n()
+  return <p className="text-sm text-muted-foreground">{t('admin.mirror.notConfigured')}</p>
 }
 
 /** 仅 manual 模式出现；auto 模式后台不显示审批入口（§6.4）。 */
@@ -299,6 +344,7 @@ export function AdminModerationPage() {
               <TableCell className="hidden md:table-cell">{displayDateTime(t, language, item.takenDownAt)}</TableCell>
               <TableCell><div className="flex flex-wrap gap-1">
                 <Button size="sm" variant="ghost" asChild><Link to="/works/$workId" params={{ workId: item.id }}>{t('admin.content.viewCommunity')}</Link></Button>
+                <Button size="sm" variant="ghost" asChild><Link to="/works/$workId/issues" params={{ workId: item.id }}>{t('admin.moderation.viewIssues')}</Link></Button>
                 {item.state === 'taken_down' ? <Button size="sm" variant="outline" disabled={!item.latestAction} onClick={() => { if (item.latestAction) restoreWork(item.id, item.title, item.latestAction.id) }}>{t('admin.content.restore')}</Button> : null}
               </div></TableCell>
             </TableRow>)}
@@ -407,42 +453,170 @@ export function AdminApprovalsPage() {
 
 export function AdminReportsPage() {
   const { t, language } = useI18n()
-  const reports = useApiQuery(['admin-reports'], () => api.adminReports())
-  const action = useAction()
-  const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
-  function dismiss(item: Feedback) {
-    setConfirmation({
-      title: t('admin.reports.dismissTitle', { title: item.title }),
-      description: t('admin.reports.dismissDescription'),
-      action: t('admin.reports.dismiss'),
-      commit: reason => { void action.run(async () => { await api.dismissReport(item.id, reason); reports.reload(); return true }, t('admin.reports.dismissDone')) },
-    })
-  }
-  function list(loading: boolean, error: ApiError | null, retry: () => void, items: Feedback[]) {
-    if (loading) return <LoadingBlock label={t('admin.reports.loading')} />
-    if (error) return <ErrorBlock error={error} title={t('admin.reports.failed')} onRetry={retry} />
-    if (!items.length) return <NoResults title={t('admin.reports.emptyTitle')} detail={t('admin.reports.emptyReport')} />
-    return items.map(item => <Card key={item.id} className="min-w-0 wrap-anywhere">
-      <CardHeader><CardTitle>{item.title}</CardTitle><CardDescription>{item.work.title} · {item.versionId} · {t('admin.reports.submittedBy', { name: item.reporter.displayName })} · {displayDateTime(t, language, item.createdAt)}</CardDescription></CardHeader>
-      <CardContent className="grid gap-2 text-sm">
-        <div><Badge variant="outline">{feedbackStatusText(t, item.status)}</Badge></div>
-        {item.expected ? <p><strong>{t('admin.reports.expected')}</strong>{item.expected}</p> : null}
-        <p><strong>{t('admin.reports.actual.report')}{t('common.colon')}</strong>{item.actual}</p>
-        {item.resolution ? <p><strong>{t('admin.reports.resolution')}</strong>{item.resolution.explanation}</p> : null}
-        <p className="text-xs text-muted-foreground">{t('admin.reports.note.report')}</p>
-      </CardContent>
-      <CardFooter className="flex flex-wrap gap-2">
-        <Button asChild variant="outline" size="sm"><Link to="/works/$workId" params={{ workId: item.work.id }} search={{ version: item.versionId }}>{t('admin.reports.viewVersion')}</Link></Button>
-        {item.status === 'open' || item.status === 'tracking' ? <Button size="sm" onClick={() => dismiss(item)}>{t('admin.reports.dismiss')}</Button> : null}
-      </CardFooter>
-    </Card>)
-  }
+  const [status, setStatus] = useState<ReportStatus | 'all'>('open')
+  const [category, setCategory] = useState<ReportCategory | 'all'>('all')
+  const reports = useApiQuery(
+    ['admin-reports', status, category],
+    () => api.adminReports({ status: status === 'all' ? undefined : status, category: category === 'all' ? undefined : category }),
+  )
+  const [decide, setDecide] = useState<{ report: AdminReport; decision: DecideReportInput['decision'] } | null>(null)
+  const items = reports.data?.items ?? []
   return <div className="grid gap-4">
-    <h2 className="text-xl font-semibold">{t('admin.reports.title')}</h2>
-    <div className="grid gap-3">{list(reports.loading, reports.error, reports.reload, reports.data?.items ?? [])}</div>
-    <ActionStatus message={action.message} error={action.error} />
-    <ConfirmReason pending={confirmation} onClose={() => setConfirmation(null)} />
+    <div>
+      <h2 className="text-xl font-semibold">{t('admin.reports.title')}</h2>
+      <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{t('admin.reports.description')}</p>
+    </div>
+    <Note title={t('admin.reports.noteTitle')}>{t('admin.reports.note')}</Note>
+    <IssueAbuseEntry />
+    <Card className="min-w-0">
+      <CardContent className="grid gap-3 pt-6 sm:grid-cols-2 lg:grid-cols-3">
+        <Field>
+          <FieldLabel htmlFor="report-status-filter">{t('admin.reports.filter.status')}</FieldLabel>
+          <Select value={status} onValueChange={value => setStatus(value === 'all' || ['open', 'reviewing', 'resolved', 'dismissed'].includes(value) ? value as ReportStatus | 'all' : 'open')}>
+            <SelectTrigger id="report-status-filter" className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectGroup>
+              <SelectItem value="all">{t('common.all')}</SelectItem>
+              <SelectItem value="open">{reportStatusText(t, 'open')}</SelectItem>
+              <SelectItem value="reviewing">{reportStatusText(t, 'reviewing')}</SelectItem>
+              <SelectItem value="resolved">{reportStatusText(t, 'resolved')}</SelectItem>
+              <SelectItem value="dismissed">{reportStatusText(t, 'dismissed')}</SelectItem>
+            </SelectGroup></SelectContent>
+          </Select>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="report-category-filter">{t('admin.reports.filter.category')}</FieldLabel>
+          <Select value={category} onValueChange={value => setCategory(value === 'all' || reportCategories.includes(value as ReportCategory) ? value as ReportCategory | 'all' : 'all')}>
+            <SelectTrigger id="report-category-filter" className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectGroup>
+              <SelectItem value="all">{t('common.all')}</SelectItem>
+              {reportCategories.map(item => <SelectItem key={item} value={item}>{reportCategoryText(t, item)}</SelectItem>)}
+            </SelectGroup></SelectContent>
+          </Select>
+        </Field>
+        <div className="flex items-end"><Button type="button" variant="outline" onClick={reports.reload} disabled={reports.loading}>{t('common.retry')}</Button></div>
+      </CardContent>
+    </Card>
+    <div className="grid gap-3">
+      {reports.loading ? <LoadingBlock label={t('admin.reports.loading')} />
+        : reports.error ? <ErrorBlock error={reports.error} title={t('admin.reports.failed')} onRetry={reports.reload} />
+          : items.length ? items.map(item => <AdminReportCard key={item.id} report={item} onDecide={decision => setDecide({ report: item, decision })} />)
+            : <NoResults title={t('admin.reports.emptyTitle')} detail={t('admin.reports.emptyDetail')} />}
+    </div>
+    {decide ? <DecideReportDialog
+      report={decide.report}
+      decision={decide.decision}
+      onClose={() => setDecide(null)}
+      onDone={() => { setDecide(null); reports.reload() }}
+    /> : null}
   </div>
+}
+
+const reportCategories: readonly ReportCategory[] = [
+  'illegal', 'malware', 'privacy', 'copyright', 'harassment', 'hate', 'spam', 'impersonation', 'other',
+]
+
+/** 后台 Issue 违规处置入口：定位到公开 Issue 详情页的管理员治理卡。 */
+function IssueAbuseEntry() {
+  const { t } = useI18n()
+  const [workId, setWorkId] = useState('')
+  const [issueNumber, setIssueNumber] = useState('')
+  const ready = workId.trim().length > 0 && /^\d+$/.test(issueNumber.trim())
+  return <Card className="min-w-0">
+    <CardHeader><CardTitle>{t('admin.reports.issueAbuseTitle')}</CardTitle><CardDescription>{t('admin.reports.issueAbuseDescription')}</CardDescription></CardHeader>
+    <CardContent className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem_auto] sm:items-end">
+      <Field><FieldLabel htmlFor="abuse-work-id">{t('admin.reports.issueAbuseWorkId')}</FieldLabel><Input id="abuse-work-id" value={workId} maxLength={100} placeholder="wk_..." onChange={event => setWorkId(event.target.value)} /></Field>
+      <Field><FieldLabel htmlFor="abuse-issue-number">{t('admin.reports.issueAbuseNumber')}</FieldLabel><Input id="abuse-issue-number" value={issueNumber} maxLength={12} inputMode="numeric" placeholder="1" onChange={event => setIssueNumber(event.target.value.replace(/[^0-9]/g, ''))} /></Field>
+      <Button asChild={ready} variant="outline" disabled={!ready}>{ready
+        ? <Link to="/works/$workId/issues/$number" params={{ workId: workId.trim(), number: issueNumber.trim() }}>{t('admin.reports.issueAbuseOpen')}</Link>
+        : <span>{t('admin.reports.issueAbuseOpen')}</span>}</Button>
+    </CardContent>
+  </Card>
+}
+
+function AdminReportCard({ report, onDecide }: { report: AdminReport; onDecide: (decision: DecideReportInput['decision']) => void }) {
+  const { t, language } = useI18n()
+  const open = report.status === 'open' || report.status === 'reviewing'
+  return <Card className="min-w-0 wrap-anywhere">
+    <CardHeader className="gap-1">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <Badge variant={report.status === 'open' ? 'secondary' : 'outline'}>{reportStatusText(t, report.status)}</Badge>
+        <Badge variant="outline">{reportCategoryText(t, report.category)}</Badge>
+        <span>{t('admin.reports.submittedBy', { name: report.reporter.displayName })}</span>
+        <span className="ml-auto">{displayDateTime(t, language, report.createdAt)}</span>
+      </div>
+      <CardTitle className="text-base">{report.work.title}</CardTitle>
+      <CardDescription>
+        {report.versionId ? t('admin.reports.versionRef', { id: report.versionId }) : t('admin.reports.workLevel')}
+        {report.handledAt ? ` · ${t('admin.reports.handledAt', { time: displayDateTime(t, language, report.handledAt) })}` : ''}
+        {report.handledBy ? ` · ${t('admin.reports.handledBy', { name: report.handledBy.displayName })}` : ''}
+      </CardDescription>
+    </CardHeader>
+    <CardContent className="grid gap-2 text-sm">
+      <div><strong>{t('admin.reports.detailLabel')}{t('common.colon')}</strong><p className="mt-0.5 whitespace-pre-wrap">{report.detail}</p></div>
+      {report.internalReason ? <div><strong>{t('admin.reports.internalReason')}{t('common.colon')}</strong><p className="mt-0.5 text-muted-foreground">{report.internalReason}</p></div> : null}
+      {report.resolution ? <div><strong>{t('admin.reports.resolution')}{t('common.colon')}</strong><p className="mt-0.5">{report.resolution}</p></div> : null}
+      <p className="text-xs text-muted-foreground">{t('admin.reports.noAutoAction')}</p>
+    </CardContent>
+    <CardFooter className="flex flex-wrap gap-2">
+      <Button asChild variant="outline" size="sm"><Link to="/works/$workId" params={{ workId: report.work.id }} search={report.versionId ? { version: report.versionId } : {}}>{t('admin.reports.viewContent')}</Link></Button>
+      {report.status === 'open' ? <Button size="sm" variant="outline" onClick={() => onDecide('reviewing')}>{t('admin.reports.startReview')}</Button> : null}
+      {open ? <Button size="sm" onClick={() => onDecide('resolved')}>{t('admin.reports.resolve')}</Button> : null}
+      {open ? <Button size="sm" variant="destructive" onClick={() => onDecide('dismissed')}>{t('admin.reports.dismiss')}</Button> : null}
+    </CardFooter>
+  </Card>
+}
+
+function DecideReportDialog({ report, decision, onClose, onDone }: {
+  report: AdminReport
+  decision: DecideReportInput['decision']
+  onClose: () => void
+  onDone: () => void
+}) {
+  const { t } = useI18n()
+  const action = useAction()
+  const [internalReason, setInternalReason] = useState(report.internalReason ?? '')
+  const [resolution, setResolution] = useState(report.resolution ?? '')
+  const [fieldError, setFieldError] = useState('')
+  const needsResolution = decision !== 'reviewing'
+  const actionLabel = decision === 'reviewing' ? t('admin.reports.startReview') : decision === 'resolved' ? t('admin.reports.resolve') : t('admin.reports.dismiss')
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const reason = internalReason.trim()
+    const publicResolution = resolution.trim()
+    if (!reason || reason.length > 400 || (needsResolution && (!publicResolution || publicResolution.length > 400))) {
+      setFieldError(t('admin.reports.decideRequired'))
+      return
+    }
+    setFieldError('')
+    const result = await action.run(() => api.decideReport(report.id, {
+      decision,
+      internalReason: reason,
+      ...(needsResolution ? { resolution: publicResolution } : {}),
+    }))
+    if (result) onDone()
+  }
+
+  return <Dialog open onOpenChange={open => { if (!open) onClose() }}>
+    <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+      <DialogHeader>
+        <DialogTitle>{t('admin.reports.decideTitle', { action: actionLabel, title: report.work.title })}</DialogTitle>
+        <DialogDescription>{t('admin.reports.decideDescription')}</DialogDescription>
+      </DialogHeader>
+      <form onSubmit={submit} className="grid gap-4">
+        <FieldGroup>
+          <Field><FieldLabel htmlFor="report-internal-reason">{t('admin.reports.internalReason')}</FieldLabel><Textarea id="report-internal-reason" value={internalReason} maxLength={400} rows={3} onChange={event => setInternalReason(event.target.value)} /><FieldDescription>{t('admin.reports.internalReasonHint')}</FieldDescription></Field>
+          {needsResolution ? <Field><FieldLabel htmlFor="report-resolution">{t('admin.reports.resolutionLabel')}</FieldLabel><Textarea id="report-resolution" value={resolution} maxLength={400} rows={3} onChange={event => setResolution(event.target.value)} /><FieldDescription>{t('admin.reports.resolutionHint')}</FieldDescription></Field> : null}
+        </FieldGroup>
+        {fieldError ? <p role="alert" className="text-sm text-destructive">{fieldError}</p> : null}
+        <ActionStatus error={action.error} />
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
+          <Button type="submit" variant={decision === 'dismissed' ? 'destructive' : 'default'} disabled={action.pending}>{action.pending ? t('common.saving') : actionLabel}</Button>
+        </DialogFooter>
+      </form>
+    </DialogContent>
+  </Dialog>
 }
 
 export function AdminMembersPage() {

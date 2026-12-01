@@ -86,8 +86,6 @@ export type ModerationCategory =
   | 'illegal' | 'malware' | 'security' | 'privacy' | 'harassment'
   | 'hate' | 'spam' | 'copyright' | 'impersonation' | 'other'
 export type VersionStatus = 'draft' | 'validating' | 'ready' | 'published' | 'withdrawn' | 'quarantined'
-export type FeedbackKind = 'report'
-export type FeedbackStatus = 'open' | 'tracking' | 'resolved' | 'dismissed'
 export type ApprovalStatus = 'pending' | 'approved' | 'denied' | 'expired' | 'consumed' | 'cancelled'
 export type LicenseKind = 'spdx' | 'custom' | 'all-rights-reserved' | 'unspecified'
 export type LicenseSource = 'user' | 'detected' | 'manifest' | 'default' | 'legacy'
@@ -443,37 +441,251 @@ export type PreviewTicket = { url: string; expiresAt: string | null }
 export type LikeResult = { liked: boolean; count: number }
 export type FollowResult = { followed: boolean; followers: number }
 
-export type Feedback = {
-  id: string
-  kind: FeedbackKind
-  work: { id: string; title: string }
-  versionId: string
-  reporter: WorkOwner
-  assignee: WorkOwner | null
-  title: string
-  expected: string
-  actual: string
-  environment: string | null
-  status: FeedbackStatus
-  resolution: {
-    explanation: string
-    fixedVersionId: string | null
-    fixedVersion: string | null
-    at: string | null
-  } | null
-  createdAt: string | null
-  updatedAt: string | null
-  canReply: boolean
+/**
+ * P2 人的公开引用：Issue 作者/指派者/评论作者、举报管理员视图等。
+ * 服务端只返回定位与显示名；Web 不自行拼身份。
+ */
+export type PersonRef = { id: string; displayName: string }
+
+// ---- issues（P2 契约：docs/publish-model-p2-plan.md §2.1 / §3.1） -----------
+
+export type IssueState = 'open' | 'closed'
+export type IssueStateReason = 'completed' | 'not_planned' | 'duplicate' | 'invalid'
+export type IssueVisibility = 'public' | 'internal'
+export type IssueEventType =
+  | 'opened' | 'edited' | 'closed' | 'reopened' | 'locked' | 'unlocked'
+  | 'labeled' | 'unlabeled' | 'assigned' | 'unassigned' | 'hidden' | 'unhidden' | 'deleted'
+
+/** 服务端按当前会话给出；Web 只读不猜，缺省一律按不可操作。 */
+export type IssueCapabilities = {
+  canEdit: boolean
+  canComment: boolean
+  canClose: boolean
+  canReopen: boolean
+  canLock: boolean
+  canManage: boolean
+  canDelete: boolean
+  canSetVisibility: boolean
 }
 
-export type SubmitFeedbackInput = {
-  versionId: string
-  kind: 'report'
-  title: string
-  expected: string
-  actual: string
-  environment?: string
+export type IssueLabel = {
+  id: string
+  name: string
+  color: string
+  description: string
 }
+
+/** 列表项与详情共用 `issue`（§2.1）。 */
+export type Issue = {
+  id: string
+  workId: string
+  number: number
+  title: string
+  body: string
+  author: PersonRef
+  state: IssueState
+  stateReason: IssueStateReason | null
+  visibility: IssueVisibility
+  locked: boolean
+  versionContextId: string | null
+  fixedVersionId: string | null
+  labels: IssueLabel[]
+  assignees: PersonRef[]
+  commentCount: number
+  hidden: boolean
+  /** 仅管理员表示会返回隐藏理由；公开面/参与者没有该字段。 */
+  hiddenReason: string | null
+  createdAt: string | null
+  updatedAt: string | null
+  editedAt: string | null
+  closedAt: string | null
+  closedBy: PersonRef | null
+  capabilities: IssueCapabilities
+  /** 列表接口可附带作品标题（Studio「我提交的/待办」展示用）；以 workId 为准。 */
+  work?: { id: string; title: string } | null
+}
+
+export type IssueComment = {
+  id: string
+  issueId: string
+  author: PersonRef
+  body: string
+  createdAt: string | null
+  editedAt: string | null
+}
+
+/** `issue_events` 一行；payload 记录前后值，UI 只按类型/白名单字段展示。 */
+export type IssueTimelineEntry = {
+  id: string
+  type: IssueEventType | string
+  actor: PersonRef | null
+  payload: Record<string, unknown>
+  createdAt: string | null
+}
+
+/** GET /api/works/{workId}/issues/{number} → `{issue,comments,timeline}`。 */
+export type IssueDetail = {
+  issue: Issue
+  comments: IssueComment[]
+  timeline: IssueTimelineEntry[]
+}
+
+export type IssueListQuery = {
+  state?: IssueState
+  label?: string
+  author?: string
+  limit?: number
+  cursor?: string
+}
+
+/** 列表额外给出 open/closed 计数，用于筛选器上的真实数字。 */
+export type IssueListResponse = Page<Issue> & {
+  openCount: number
+  closedCount: number
+}
+
+export type CreateIssueInput = {
+  title: string
+  body: string
+  visibility?: IssueVisibility
+  versionContextId?: string
+}
+
+export type UpdateIssueInput = {
+  title?: string
+  body?: string
+  state?: IssueState
+  stateReason?: IssueStateReason
+  locked?: boolean
+  labels?: string[]
+  assignees?: string[]
+  visibility?: IssueVisibility
+  fixedVersionId?: string | null
+  deleted?: true
+}
+
+export type CreateLabelInput = { name: string; color: string; description?: string }
+export type UpdateLabelInput = Partial<CreateLabelInput>
+
+// ---- reports（P2 契约 §2.2 / §3.1；提交者视图绝不包含内部字段） -----------
+
+export type ReportCategory =
+  | 'illegal' | 'malware' | 'privacy' | 'copyright' | 'harassment'
+  | 'hate' | 'spam' | 'impersonation' | 'other'
+export type ReportStatus = 'open' | 'reviewing' | 'resolved' | 'dismissed'
+
+/** 提交者/公开面形状：没有 reporter、internalReason 或 handledBy。 */
+export type Report = {
+  id: string
+  work: { id: string; title: string }
+  versionId: string | null
+  category: ReportCategory
+  detail: string
+  status: ReportStatus
+  /** 对提交者可见的处置结果说明。 */
+  resolution: string | null
+  createdAt: string | null
+  updatedAt: string | null
+  handledAt: string | null
+}
+
+/** 管理端条目额外含 reporter/internalReason/handledBy（§2.2）。 */
+export type AdminReport = Report & {
+  reporter: PersonRef
+  internalReason: string | null
+  handledBy: PersonRef | null
+}
+
+export type AdminReportQuery = {
+  status?: ReportStatus
+  category?: ReportCategory
+  workId?: string
+  limit?: number
+  cursor?: string
+}
+
+export type SubmitReportInput = {
+  category: ReportCategory
+  detail: string
+  versionId?: string
+}
+
+export type DecideReportInput = {
+  decision: 'reviewing' | 'resolved' | 'dismissed'
+  internalReason: string
+  resolution?: string
+}
+
+export type ModerateIssueInput = { action: 'hide' | 'unhide'; reason: string }
+
+// ---- notifications（P2 契约 §2.3） -----------------------------------------
+
+export type NotificationType =
+  | 'issue_opened' | 'issue_commented' | 'issue_closed' | 'issue_assigned'
+  | 'takedown' | 'restored' | 'appeal_decided' | 'quarantined'
+
+/**
+ * 白名单 payload。服务端只允许这些字段；映射层也只保留这些字段，
+ * 即使响应意外包含举报人/内部理由也不会进入 UI 状态。
+ */
+export type NotificationPayload = {
+  workId?: string
+  issueId?: string
+  issueNumber?: number
+  commentId?: string
+  actionId?: string
+  versionId?: string
+  stateReason?: string
+  title?: string
+  actorDisplayName?: string
+}
+
+export type Notification = {
+  id: string
+  /** 已知类型用 NotificationType；未知值保留原字符串，由 UI 显示「未知通知」。 */
+  type: NotificationType | string
+  workId: string | null
+  /** 通知 WorkRef 的标题（公开定位信息，不含私有来源）。 */
+  workTitle: string | null
+  issueId: string | null
+  issueNumber: number | null
+  actorDisplayName: string | null
+  payload: NotificationPayload
+  readAt: string | null
+  createdAt: string | null
+}
+
+export type NotificationListResponse = Page<Notification> & { unreadCount: number }
+
+export type MarkNotificationsReadInput = { ids?: string[]; all?: boolean }
+export type MarkNotificationsReadResult = { updated: number; unreadCount: number }
+
+// ---- admin mirror health（P2 契约 §7.3） -----------------------------------
+
+/** GET /api/admin/mirror：未配置时只有 `{configured:false}`，不伪造健康值。 */
+export type MirrorHealth = {
+  configured: boolean
+  url: string | null
+  healthy: boolean
+  mode: string | null
+  staleItems: number | null
+  lastSyncAt: string | null
+  lastError: string | null
+  checkedAt: string | null
+}
+
+// ---- /api/me（P2 破坏性计数：feedbackSubmitted → issuesSubmitted/reportsSubmitted） --
+
+export type MeStats = {
+  works: number
+  publishedVersions: number
+  likesReceived: number
+  bookmarks: number
+  issuesSubmitted: number
+  reportsSubmitted: number
+}
+export type MeProfile = User & { stats: MeStats }
+
 
 
 export type MemberSummary = {
@@ -504,13 +716,19 @@ export type ApprovalOutcome = {
   work: WorkCard | null
 }
 
-/** 后台总览计数：默认没有「首次公开审批」（§5.1 / §6.4）。 */
+/**
+ * 后台总览计数（P2 §6）：默认没有「首次公开审批」；
+ * manual 模式才额外返回 pendingApprovals。
+ */
 export type AdminOverview = {
-  pendingReports: number
-  pendingAppeals: number
+  openReports: number
+  openIssues: number
+  unreadNotifications: number
+  openAppeals: number
   quarantinedVersions: number
   failedJobs: number
   activeMembers: number
+  pendingApprovals: number | null
 }
 
 export type AuditRecord = {
@@ -667,6 +885,7 @@ export type RegistryHealth = {
   pendingPurges: number
   checkedAt: string | null
 }
+
 
 // ---- uploads (P1 分片骨架) -------------------------------------------------
 

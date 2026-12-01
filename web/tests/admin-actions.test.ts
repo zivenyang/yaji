@@ -62,15 +62,6 @@ test('disabling a member affects demo sign-in, while recovery accounts cannot be
   assert.equal(applyAdminCommand(seed,'admin',{...cmd,memberId:'person-4'},audit).data,seed)
 })
 
-test('resolving a report does not withdraw content or expose the audit reason as a reply',()=>{
-  const {data,outcome}=applyAdminCommand(seed,'admin',{type:'report',feedbackId:'feedback-102',result:'resolved'},audit)
-  assert.equal(outcome.status,'applied')
-  assert.equal(data.feedback.find(item=>item.id==='feedback-102')?.status,'resolved')
-  assert.equal(data.feedback.find(item=>item.id==='feedback-102')?.result,undefined)
-  assert.equal(data.works,seed.works)
-  assert.equal(applyAdminCommand(seed,'admin',{type:'report',feedbackId:'feedback-101',result:'resolved'},audit).data,seed)
-})
-
 test('strategy edit validates Git host, preserves deployment mode, and refuses stale input',()=>{
   for (const host of ['repo.example.invalid:65536','repo.example.invalid:0','-repo','foo..bar','https://git/a','user@git']) assert.equal(isValidGitHost(host),false,host)
   assert.equal(isValidGitHost('gitea:8443'),true)

@@ -29,6 +29,22 @@ const browseRoute = createRoute({
   component: BrowseRoute,
 })
 const workRoute = createRoute({ getParentRoute: () => rootRoute, path: '/works/$workId', validateSearch: validateVersionSearch, component: lazyRouteComponent(() => import('@/features/work-detail'), 'WorkRoute') })
+const issueListRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/works/$workId/issues',
+  validateSearch: (search: Record<string, unknown>): { state?: 'open' | 'closed'; label?: string; author?: string } => ({
+    state: search.state === 'open' || search.state === 'closed' ? search.state : undefined,
+    label: typeof search.label === 'string' && search.label.trim() ? search.label.trim().slice(0, 80) : undefined,
+    author: typeof search.author === 'string' && search.author.trim() ? search.author.trim().slice(0, 80) : undefined,
+  }),
+  component: lazyRouteComponent(() => import('@/features/issues'), 'IssueListRoute'),
+})
+const issueDetailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/works/$workId/issues/$number',
+  component: lazyRouteComponent(() => import('@/features/issues'), 'IssueDetailRoute'),
+})
+const notificationsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/notifications', component: lazyRouteComponent(() => import('@/features/notifications'), 'NotificationsPage') })
 const previewRoute = createRoute({ getParentRoute: () => rootRoute, path: '/preview/$workId', validateSearch: validateVersionSearch, component: lazyRouteComponent(() => import('@/features/preview-sample'), 'ImmersivePreviewRoute') })
 const userRoute = createRoute({ getParentRoute: () => rootRoute, path: '/users/$userId', component: lazyRouteComponent(() => import('@/features/user-space'), 'UserSpaceRoute') })
 const studioRoute = createRoute({ getParentRoute: () => rootRoute, path: '/studio', validateSearch: (search: Record<string, unknown>): { create?: '1' } => ({ create: search.create === '1' || search.create === 1 ? '1' : undefined }), component: lazyRouteComponent(() => import('@/features/studio'), 'StudioPage') })
@@ -45,7 +61,7 @@ const adminJobsRoute = createRoute({ getParentRoute: () => adminRoute, path: 'jo
 const adminSettingsRoute = createRoute({ getParentRoute: () => adminRoute, path: 'settings', component: lazyRouteComponent(() => import('@/features/admin'), 'AdminSettingsPage') })
 const adminAuditRoute = createRoute({ getParentRoute: () => adminRoute, path: 'audit', component: lazyRouteComponent(() => import('@/features/admin'), 'AdminAuditPage') })
 
-const routeTree = rootRoute.addChildren([browseRoute, workRoute, userRoute, previewRoute, studioRoute, studioWorkRoute, agentConnectRoute, adminRoute.addChildren([adminOverviewRoute, adminContentRoute, adminModerationRoute, adminApprovalsRoute, adminReportsRoute, adminMembersRoute, adminJobsRoute, adminSettingsRoute, adminAuditRoute])])
+const routeTree = rootRoute.addChildren([browseRoute, workRoute, issueListRoute, issueDetailRoute, notificationsRoute, userRoute, previewRoute, studioRoute, studioWorkRoute, agentConnectRoute, adminRoute.addChildren([adminOverviewRoute, adminContentRoute, adminModerationRoute, adminApprovalsRoute, adminReportsRoute, adminMembersRoute, adminJobsRoute, adminSettingsRoute, adminAuditRoute])])
 const router = createRouter({ routeTree, scrollRestoration: true, defaultPreload: 'intent' })
 
 declare module '@tanstack/react-router' { interface Register { router: typeof router } }

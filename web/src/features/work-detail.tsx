@@ -1,5 +1,5 @@
 import { getRouteApi, Link, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
-import { ArrowLeft, Bookmark, Copy, Ellipsis, Flag, GitFork, Heart, Share2, Tags, Terminal } from 'lucide-react'
+import { ArrowLeft, Bookmark, Copy, Ellipsis, Flag, GitFork, Heart, MessageSquare, Share2, Tags, Terminal } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { ActionStatus, ErrorBlock, LoadingBlock } from '@/components/async-state'
 import { NoResults, Note } from '@/components/review-ui'
@@ -18,7 +18,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { api, ApiError } from '@/lib/api'
 import { localizeApiErrorMessage } from '@/lib/api-errors'
 import { canEditWorkTags, canForkVersion, hasPrereleaseAhead, selectFixedVersion, workVersionChannel } from '@/lib/api-mapping'
-import { shouldOfferEmptyVersionBookmark, shouldOfferFeedback } from '@/lib/work-actions'
+import { shouldOfferEmptyVersionBookmark, shouldOfferReport, showsIssuesEntry } from '@/lib/work-actions'
 import type { VersionSummary, VersionView, WorkCard } from '@/lib/api-types'
 import { useAuth } from '@/lib/auth'
 import { parseWorkTags } from '@/lib/domain'
@@ -36,6 +36,7 @@ import { WorkCover } from '@/components/work-cover'
 import { ImmersivePreviewAction, WorkPreview } from './preview-sample'
 import { VersionEvidence } from './version-evidence'
 import { PackageDownloadButton, WorkFiles } from './work-files'
+import { ReportDialog } from './report-dialog'
 
 const sectionLayout = 'min-w-0 scroll-mt-[calc(var(--yaji-header-height)+1rem)] outline-none'
 const workRoute = getRouteApi('/works/$workId')
@@ -475,9 +476,10 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
           {forkVisible ? <Button type="button" size="sm" variant="outline" className="w-full" onClick={() => authenticated(() => { if (forkable) { setOverlay('fork'); setForkError(null) } })}><GitFork data-icon="inline-start" aria-hidden="true" />{t('detail.action.fork')}</Button> : null}
           <Separator />
           <div className="flex flex-wrap items-center gap-1">
+            {showsIssuesEntry(work) ? <Button asChild variant="ghost" size="sm"><Link to="/works/$workId/issues" params={{ workId: work.id }}><MessageSquare data-icon="inline-start" aria-hidden="true" />{t('detail.action.issues')}{work.issues.openCount ? <span className="ml-1 tabular-nums">({work.issues.openCount})</span> : null}</Link></Button> : null}
             {work.visibility === 'public' ? <Button type="button" variant="ghost" size="sm" onClick={() => setOverlay('share')}><Share2 data-icon="inline-start" aria-hidden="true" />{t('detail.action.share')}</Button> : <span className="px-2 text-xs text-muted-foreground">{t('detail.action.privateNoShare')}</span>}
             <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon-sm" aria-label={t('detail.action.more')}><Ellipsis aria-hidden="true" /></Button></DropdownMenuTrigger>
-              <DropdownMenuContent align="end"><DropdownMenuGroup>{shouldOfferFeedback(work) ? <DropdownMenuItem onSelect={() => authenticated(() => setOverlay('report'))}><Flag aria-hidden="true" />{t('detail.action.report')}</DropdownMenuItem> : null}</DropdownMenuGroup></DropdownMenuContent>
+              <DropdownMenuContent align="end"><DropdownMenuGroup>{shouldOfferReport(work) ? <DropdownMenuItem onSelect={() => authenticated(() => setOverlay('report'))}><Flag aria-hidden="true" />{t('detail.action.report')}</DropdownMenuItem> : null}</DropdownMenuGroup></DropdownMenuContent>
             </DropdownMenu>
           </div>
           <ActionStatus message={message} error={action.error} />
@@ -511,7 +513,14 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
       <ActionStatus error={forkError ? new Error(forkError) : null} />
       <DialogFooter><Button variant="outline" onClick={() => setOverlay(null)}>{t('common.cancel')}</Button><Button onClick={() => void fork()} disabled={forkPending}>{forkPending ? t('detail.fork.creating') : t('detail.fork.create')}</Button></DialogFooter>
     </DialogContent></Dialog> : null}
-    {overlay === 'report' && user && shouldOfferFeedback(work) ? <FeedbackForm work={work} version={version} onClose={() => setOverlay(null)} onSent={() => { setMessage(t('detail.feedback.sent.report')); setOverlay(null); action.reset() }} /> : null}
+    {overlay === 'report' && user && shouldOfferReport(work) ? <ReportDialog
+      workId={work.id}
+      workTitle={work.title}
+      versionId={version.id}
+      versions={versions}
+      onClose={() => setOverlay(null)}
+      onSubmitted={() => { setMessage(t('report.sentShort')); setOverlay(null); action.reset() }}
+    /> : null}
   </div>
 }
 
@@ -573,36 +582,6 @@ function EmptyVersionBookmark({ work, onWorkUpdate }: { work: WorkCard; onWorkUp
       <ActionStatus message={action.message} error={action.error} />
     </CardContent>
   </Card>
-}
-
-function FeedbackForm({ work, version, onClose, onSent }: { work: WorkCard; version: VersionView; onClose: () => void; onSent: () => void }) {
-  const { t } = useI18n()
-  const action = useAction()
-  const [fieldError, setFieldError] = useState('')
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    const get = (name: string) => String(form.get(name) ?? '').trim()
-    const title = get('title'), expected = get('expected'), actual = get('actual')
-    if (!title || !expected || !actual) { setFieldError(t('detail.feedback.required')); return }
-    setFieldError('')
-    const result = await action.run(() => api.submitFeedback(work.id, { versionId: version.id, kind: 'report', title, expected, actual, environment: get('environment') || undefined }))
-    if (result) onSent()
-  }
-  return <Dialog open onOpenChange={open => { if (!open) onClose() }}><DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
-    <DialogHeader><DialogTitle>{t('detail.feedback.reportTitle')}</DialogTitle><DialogDescription>{t('detail.feedback.description', { title: work.title, version: version.id, handling: t('detail.feedback.handling.report') })}</DialogDescription></DialogHeader>
-    <form onSubmit={submit} className="grid gap-4">
-      <FieldGroup>
-        <Field><FieldLabel htmlFor="feedback-title">{t('detail.feedback.titleLabel')}</FieldLabel><Input id="feedback-title" name="title" required maxLength={80} /></Field>
-        <Field><FieldLabel htmlFor="feedback-expected">{t('detail.feedback.expectedReport')}</FieldLabel><Textarea id="feedback-expected" name="expected" required maxLength={400} /></Field>
-        <Field><FieldLabel htmlFor="feedback-actual">{t('detail.feedback.actualReport')}</FieldLabel><Textarea id="feedback-actual" name="actual" required maxLength={400} /></Field>
-        <Field><FieldLabel htmlFor="feedback-env">{t('detail.feedback.environment')}</FieldLabel><Input id="feedback-env" name="environment" maxLength={100} /><FieldDescription>{t('detail.feedback.environmentHint')}</FieldDescription></Field>
-      </FieldGroup>
-      {fieldError ? <p role="alert" className="text-sm text-destructive">{fieldError}</p> : null}
-      <ActionStatus error={action.error} />
-      <DialogFooter><Button type="button" variant="outline" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" disabled={action.pending}>{action.pending ? t('detail.feedback.pending') : t('detail.feedback.submitReport')}</Button></DialogFooter>
-    </form>
-  </DialogContent></Dialog>
 }
 
 function PromptDialog({ work, version, filePath, onClose }: { work: WorkCard; version: VersionView; filePath: string; onClose: () => void }) {
