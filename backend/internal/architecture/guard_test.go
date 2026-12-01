@@ -340,6 +340,13 @@ func routeSet(root string) (server, contract map[string]bool) {
 			pos = tok[1]
 		}
 	}
+	// 镜像服务（cmd/yaji-mirror）是独立进程，不注册在 server.go；其 /api/mirror/*
+	// 端点由 docs/api-contract.md §4.1 单独声明，不参与主站路由差集。
+	for key := range contract {
+		if strings.Contains(key, " /api/mirror/") {
+			delete(contract, key)
+		}
+	}
 	return server, contract
 }
 
@@ -475,6 +482,21 @@ var legacyRouteNeedles = []string{
 	"/feedback/{id}/track",
 	"/feedback/{id}/resolve",
 	"/api/admin/quality",
+	// P2：旧 feedback 举报兜底整体替换为 reports/issues，旧路由不得残留。
+	"/api/works/{workId}/feedback",
+	"/api/feedback/{id}",
+	"/api/me/feedback",
+}
+
+// P2：旧 feedback MCP 工具/quality 工具不得出现在运行时源码（测试与 legacy/smoke 负控除外）。
+var legacyToolNeedles = []string{
+	"yaji_submit_feedback",
+	"yaji_list_my_feedback",
+	"yaji_track_feedback",
+	"yaji_resolve_feedback",
+	"yaji_list_feedback_todo",
+	"yaji_get_feedback",
+	"yaji_dismiss_report",
 }
 
 var legacyFieldNeedles = []string{
@@ -505,6 +527,11 @@ func findLegacyViolations(root string, backendFiles, webFiles []string) []string
 		for _, needle := range legacyFieldNeedles {
 			if strings.Contains(text, needle) {
 				out = append(out, rel+" 含旧字段 "+needle)
+			}
+		}
+		for _, needle := range legacyToolNeedles {
+			if strings.Contains(text, needle) {
+				out = append(out, rel+" 含旧工具 "+needle)
 			}
 		}
 	}
@@ -599,6 +626,45 @@ func TestServerRoutesMatchContract(t *testing.T) {
 	if len(missing) > 0 || len(extra) > 0 {
 		t.Fatalf("server.go /api 路由与 docs/api-contract.md 差集必须为 0：\n server 未文档化（%d）：\n  %s\n 文档未注册（%d）：\n  %s",
 			len(missing), strings.Join(missing, "\n  "), len(extra), strings.Join(extra, "\n  "))
+	}
+}
+
+// P2：新入口（Issues/Reports/Notifications）必须经 policy.Evaluate*；旧 feedback handler 删除；
+// policy 必须声明冻结的 P2 动作（字符串形式与 Go 常量一一对应）。
+func TestP2EntrypointsMustUsePolicy(t *testing.T) {
+	root := repoRoot(t)
+	handlers := []string{
+		"backend/internal/api/issues_handlers.go",
+		"backend/internal/api/reports_handlers.go",
+		"backend/internal/api/notifications_handlers.go",
+	}
+	for _, rel := range handlers {
+		text, err := os.ReadFile(filepath.Join(root, rel))
+		if err != nil {
+			t.Fatalf("P2 入口文件缺失 %s：%v", rel, err)
+		}
+		if !strings.Contains(string(text), "policy.Evaluate") {
+			t.Fatalf("%s 必须通过 policy.Evaluate* 获取授权/缓存/Vary 结论，禁止 handler 自写", rel)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, "backend/internal/api/feedback.go")); err == nil {
+		t.Fatal("旧 feedback handler 必须删除：P2 由 issues/reports 替换，不保留旧兼容")
+	}
+	// P2 action 常量允许放在 policy 包的独立文件（如 p2_issues.go），这里汇总该包非测试源码。
+	policyText := ""
+	for _, rel := range walkFiles(t, root, "backend/internal/policy", ".go") {
+		if isTestFile(rel) {
+			continue
+		}
+		policyText += readFileRaw(root, rel)
+	}
+	for _, action := range []string{
+		"read_issue", "write_issue", "write_comment", "moderate_issue",
+		"read_report", "write_report", "admin_report", "read_notification",
+	} {
+		if !strings.Contains(policyText, `"`+action+`"`) {
+			t.Fatalf("policy 缺少冻结的 P2 动作 %q", action)
+		}
 	}
 }
 

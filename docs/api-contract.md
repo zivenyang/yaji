@@ -173,10 +173,17 @@
 | GET | `/api/admin/registry` | 只读 Registry 健康（P1） |
 | GET | `/api/admin/appeals` | 申诉队列 |
 | POST | `/api/admin/appeals/{appealId}/decide` | 处理申诉（接受/拒绝） |
+| GET | `/api/approvals` | manual 模式审批列表（auto 下 409） |
+| GET | `/api/approvals/{approvalId}` | 审批详情 |
+| POST | `/api/approvals/{approvalId}/approve` | 批准（仅 manual；只消费一次） |
+| POST | `/api/approvals/{approvalId}/deny` | 拒绝（仅 manual） |
 | POST | `/api/admin/works/{workId}/takedown` / `.../restore` | 作品下架/恢复 |
 | POST | `/api/admin/works/{workId}/versions/{versionId}/takedown` / `.../restore` | 版本隔离/恢复 |
 | POST | `/api/admin/works/{workId}/feature` | 精选 |
-| GET | `/api/audit`、`GET /api/operations/{id}`、`GET /api/jobs` | 审计/操作/作业 |
+| GET | `/api/audit` | 审计日志 |
+| GET | `/api/operations/{id}` | 操作/续办查询 |
+| GET | `/api/jobs` | 作业列表 |
+| GET | `/api/admin/works` | 后台作品列表（公开 + 已下架） |
 | GET | `/api/admin/members` | 成员列表 |
 | POST | `/api/admin/members/{userId}/disable` / `enable` | 停用/恢复成员 |
 
