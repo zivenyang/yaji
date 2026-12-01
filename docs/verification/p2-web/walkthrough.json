@@ -1,0 +1,91 @@
+{
+  "base": "http://127.0.0.1:8088",
+  "at": "2026-12-01T12:24:50.876Z",
+  "report": [
+    {
+      "name": "00-home-1440-dark",
+      "file": "/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-issues-mirror/docs/verification/p2-web/00-home-1440-dark.png",
+      "text": "跳到主体 创建 登录 发现 关注 收藏 通知 我的 Agent 接入 分类 Skill 静态网页 文档 提示词 MCP 插件 文件 标签 发现作品 已显示 14 件 全部 Skill 静态网页 文档 提示词 MCP 插件 文件 标签筛选 运行条件 隐藏已归档 默认（最新） 仅预发布 仅预发布样例 预发布 静态网页 · 明 明镜 0 0 0 协议冲突样例 法务 冲突 提示词 · 林 林见 0 0 0"
+    },
+    {
+      "name": "01-issue-list-1440-dark-zh",
+      "file": "/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-issues-mirror/docs/verification/p2-web/01-issue-list-1440-dark-zh.png",
+      "text": "跳到主体 创建 登录 发现 关注 收藏 通知 我的 Agent 接入 分类 Skill 静态网页 文档 提示词 MCP 插件 文件 标签 返回 周报速写 周报速写 · @linjian/weekly-notes Issues 公开 Issue 匿名可读；新建、评论与举报需要登录。内部 Issue 只对参与者可见。 新建 Issue 全部 1 未关闭 1 已关闭 0 标签 全部标签 作者 筛选 清除"
+    },
+    {
+      "name": "02-issue-create-dialog-1440-dark-zh",
+      "file": "/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-issues-mirror/docs/verification/p2-web/02-issue-create-dialog-1440-dark-zh.png",
+      "text": "跳到主体 创建 登录 发现 关注 收藏 通知 我的 Agent 接入 分类 Skill 静态网页 文档 提示词 MCP 插件 文件 标签 返回 周报速写 周报速写 · @linjian/weekly-notes Issues 公开 Issue 匿名可读；新建、评论与举报需要登录。内部 Issue 只对参与者可见。 新建 Issue 全部 1 未关闭 1 已关闭 0 标签 全部标签 作者 筛选 清除"
+    },
+    {
+      "name": "03-issue-detail-1440-dark-zh",
+      "file": "/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-issues-mirror/docs/verification/p2-web/03-issue-detail-1440-dark-zh.png",
+      "text": "跳到主体 创建 登录 发现 关注 收藏 通知 我的 Agent 接入 分类 Skill 静态网页 文档 提示词 MCP 插件 文件 标签 返回 周报速写 周报速写 · #1 未关闭 公开（匿名可读） 安装后找不到技能入口 作者 林见 · 创建于 2026年12月1日 20:21 · 更新于 2026年12月1日 20:21 正文 在 Claude Code 中安装 1.0.0 后，技能列表里没有出"
+    },
+    {
+      "name": "04-issue-detail-390-dark-zh",
+      "file": "/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-issues-mirror/docs/verification/p2-web/04-issue-detail-390-dark-zh.png",
+      "text": "跳到主体 返回 周报速写 周报速写 · #1 未关闭 公开（匿名可读） 安装后找不到技能入口 作者 林见 · 创建于 2026年12月1日 20:21 · 更新于 2026年12月1日 20:21 正文 在 Claude Code 中安装 1.0.0 后，技能列表里没有出现入口。 复现：按固定版本安装，重启客户端。 评论 1 明镜 2026年12月1日 20:21 我这边能复现，看起来是技能入口缓"
+    },
+    {
+      "name": "05-issue-list-390-light-zh",
+      "file": "/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-issues-mirror/docs/verification/p2-web/05-issue-list-390-light-zh.png",
+      "text": "跳到主体 返回 周报速写 周报速写 · @linjian/weekly-notes Issues 公开 Issue 匿名可读；新建、评论与举报需要登录。内部 Issue 只对参与者可见。 新建 Issue 全部 1 未关闭 1 已关闭 0 标签 全部标签 作者 筛选 清除筛选 #1 未关闭 更新于 2026年12月1日 20:21 安装后找不到技能入口 作者 林见 1 条评论"
+    },
+    {
+      "name": "06-issue-detail-320-light-zh",
+      "file": "/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-issues-mirror/docs/verification/p2-web/06-issue-detail-320-light-zh.png",
+      "text": "跳到主体 返回 周报速写 周报速写 · #1 未关闭 公开（匿名可读） 安装后找不到技能入口 作者 林见 · 创建于 2026年12月1日 20:21 · 更新于 2026年12月1日 20:21 正文 在 Claude Code 中安装 1.0.0 后，技能列表里没有出现入口。 复现：按固定版本安装，重启客户端。 评论 1 明镜 2026年12月1日 20:21 我这边能复现，看起来是技能入口缓"
+    },
+    {
+      "name": "07-issue-detail-1440-light-en",
+      "file": "/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-issues-mirror/docs/verification/p2-web/07-issue-detail-1440-light-en.png",
+      "text": "Skip to main content Create Sign in Discover Following Saved Notifications My Works Agent access Categories Skill Static site Document Prompt MCP Plugin File bundle Tags Back to 周报速写 周报速写 · #1 Open Pu"
+    },
+    {
+      "name": "08-work-detail-1440-dark-zh",
+      "file": "/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-issues-mirror/docs/verification/p2-web/08-work-detail-1440-dark-zh.png",
+      "text": "跳到主体 创建 登录 发现 关注 收藏 通知 我的 Agent 接入 分类 Skill 静态网页 文档 提示词 MCP 插件 文件 标签 返回列表 Skill · 林 林见 精选 有预发布版本 周报速写 把零散工作记录整理成结构化周报，适合内网与离线环境。 @linjian/weekly-notes v1.2.0 · 已发布 · 默认安装 预发布 最新版本 v1.3.0-rc.1 为预发布，默认提"
+    },
+    {
+      "name": "click-miss",
+      "text": "举报"
+    },
+    {
+      "name": "09-report-dialog-1440-dark-zh",
+      "file": "/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-issues-mirror/docs/verification/p2-web/09-report-dialog-1440-dark-zh.png",
+      "text": "跳到主体 创建 登录 发现 关注 收藏 通知 我的 Agent 接入 分类 Skill 静态网页 文档 提示词 MCP 插件 文件 标签 返回列表 Skill · 林 林见 精选 有预发布版本 周报速写 把零散工作记录整理成结构化周报，适合内网与离线环境。 @linjian/weekly-notes v1.2.0 · 已发布 · 默认安装 预发布 最新版本 v1.3.0-rc.1 为预发布，默认提"
+    },
+    {
+      "name": "10-notifications-1440-dark-zh",
+      "file": "/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-issues-mirror/docs/verification/p2-web/10-notifications-1440-dark-zh.png",
+      "text": "跳到主体 创建 林 发现 关注 收藏 通知 1 我的 Agent 接入 分类 Skill 静态网页 文档 提示词 MCP 插件 文件 标签 账号动态 通知 与你相关的事件；不展示举报人身份或私有来源。 未读 1 全部标记已读 全部 未读 未读 Issue 有新评论 2026年12月1日 20:21 安装后找不到技能入口 周报速写 · 来源：明镜 查看 Issue 查看作品 标记已读 雅集 · 数据"
+    },
+    {
+      "name": "11-studio-1440-dark-zh",
+      "file": "/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-issues-mirror/docs/verification/p2-web/11-studio-1440-dark-zh.png",
+      "text": "跳到主体 创建 林 发现 关注 收藏 通知 1 我的 Agent 接入 分类 Skill 静态网页 文档 提示词 MCP 插件 文件 标签 我的工作台 新建作品 全部作品 12 公开 10 私有 1 待办 1 作品 12 待办 1 我提交的 1 进行中 11 已归档 1 公开 周报速写 Skill · 有正式版 工作效率 周报 维护 公开 已下架 下架样例 静态网页 · 有正式版 治理 维护 公开"
+    },
+    {
+      "name": "12-admin-reports-1440-dark-zh",
+      "file": "/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-issues-mirror/docs/verification/p2-web/12-admin-reports-1440-dark-zh.png",
+      "text": "跳到主体 创建 应 发现 关注 收藏 通知 我的 Agent 接入 分类 Skill 静态网页 文档 提示词 MCP 插件 文件 标签 管理 雅集 / 实例运营 管理后台 管理公开作品与版次、下架与申诉、举报与 Issue 违规处置、镜像健康、查询审计（manual 模式另含首次公开审批）。所有状态来自服务端；未接入能力单独标注。 总览 内容与版本 下架与申诉 举报队列 成员 作业 实例设置 审计"
+    },
+    {
+      "name": "13-admin-overview-1440-dark-zh",
+      "file": "/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-issues-mirror/docs/verification/p2-web/13-admin-overview-1440-dark-zh.png",
+      "text": "跳到主体 创建 应 发现 关注 收藏 通知 我的 Agent 接入 分类 Skill 静态网页 文档 提示词 MCP 插件 文件 标签 管理 雅集 / 实例运营 管理后台 管理公开作品与版次、下架与申诉、举报与 Issue 违规处置、镜像健康、查询审计（manual 模式另含首次公开审批）。所有状态来自服务端；未接入能力单独标注。 总览 内容与版本 下架与申诉 举报队列 成员 作业 实例设置 审计"
+    },
+    {
+      "name": "14-admin-content-1440-dark-zh",
+      "file": "/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-issues-mirror/docs/verification/p2-web/14-admin-content-1440-dark-zh.png",
+      "text": "跳到主体 创建 应 发现 关注 收藏 通知 我的 Agent 接入 分类 Skill 静态网页 文档 提示词 MCP 插件 文件 标签 管理 雅集 / 实例运营 管理后台 管理公开作品与版次、下架与申诉、举报与 Issue 违规处置、镜像健康、查询审计（manual 模式另含首次公开审批）。所有状态来自服务端；未接入能力单独标注。 总览 内容与版本 下架与申诉 举报队列 成员 作业 实例设置 审计"
+    },
+    {
+      "name": "15-issue-detail-admin-1440-dark-zh",
+      "file": "/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-issues-mirror/docs/verification/p2-web/15-issue-detail-admin-1440-dark-zh.png",
+      "text": "跳到主体 创建 应 发现 关注 收藏 通知 我的 Agent 接入 分类 Skill 静态网页 文档 提示词 MCP 插件 文件 标签 管理 返回 周报速写 周报速写 · #1 未关闭 公开（匿名可读） 安装后找不到技能入口 作者 林见 · 创建于 2026年12月1日 20:21 · 更新于 2026年12月1日 20:21 正文 在 Claude Code 中安装 1.0.0 后，技能列表里没"
+    }
+  ],
+  "pageErrors": []
+}

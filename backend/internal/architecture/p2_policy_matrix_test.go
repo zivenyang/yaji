@@ -11,11 +11,11 @@ import (
 )
 
 var (
-	anon       = policy.GuestViewer()
-	user       = policy.UserViewer("usr_reader", []string{"yaji:read", "yaji:feedback"})
+	anon        = policy.GuestViewer()
+	user        = policy.UserViewer("usr_reader", []string{"yaji:read", "yaji:feedback"})
 	participant = policy.UserViewer("usr_participant", []string{"yaji:read", "yaji:feedback"})
-	owner      = policy.UserViewer("usr_owner", []string{"yaji:read", "yaji:feedback", "yaji:publish"})
-	admin      = policy.AdminViewer("usr_admin", []string{"yaji:read", "yaji:admin"})
+	owner       = policy.UserViewer("usr_owner", []string{"yaji:read", "yaji:feedback", "yaji:publish"})
+	admin       = policy.AdminViewer("usr_admin", []string{"yaji:read", "yaji:admin"})
 	// 管理员评论仍需 feedback scope（最小权限；管理角色不自动获得业务 scope）。
 	adminFeedback = policy.AdminViewer("usr_admin", []string{"yaji:read", "yaji:admin", "yaji:feedback"})
 )
