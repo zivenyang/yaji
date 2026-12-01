@@ -992,3 +992,135 @@ func TestP1_13IdempotentReplayStateGuards(t *testing.T) {
 	}
 	_ = action2
 }
+
+// TestP1_10MCPBuildMetadataExactVersion 覆盖 reviewer 指出的 MCP 精确版低风险缺口：
+// 同核心不同 build metadata 并存时，yaji_get_work 的 version 选择器必须按完整规范化
+// 标识精确匹配（+first/+second 各取各的版本与 dist），无 build 输入在多义时 404 不回退。
+func TestP1_10MCPBuildMetadataExactVersion(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "MCP build 精确版所有者")
+	const cb = "http://127.0.0.1:53682/callback"
+	ownerToken, _, _ := oauthFlowScope(t, owner, cb, "yaji:read yaji:publish")
+	workID := owner.createWork("MCP build 精确版作品", "site")
+	htmlFirst := htmlDoc("build first")
+	htmlSecond := htmlDoc("build second")
+	vFirst := owner.createVersion(workID, "v1.0.0+first", "index.html", htmlFirst)
+	vSecond := owner.createVersion(workID, "v1.0.0+second", "index.html", htmlSecond)
+	firstID, _ := vFirst["id"].(string)
+	secondID, _ := vSecond["id"].(string)
+	if firstID == "" || secondID == "" {
+		t.Fatalf("创建 build metadata 版本失败: first=%+v second=%+v", vFirst, vSecond)
+	}
+	distOf := func(versionID string) string {
+		t.Helper()
+		var sha string
+		if err := e.store.QueryRow(context.Background(), `select coalesce(dist_sha256,'') from work_versions where id=$1`, versionID).Scan(&sha); err != nil {
+			t.Fatalf("读取版本 dist 失败: %v", err)
+		}
+		return sha
+	}
+	getByVersion := func(selector string) (bool, map[string]any) {
+		t.Helper()
+		return mcpCallTool(t, e.origin, ownerToken, "yaji_get_work", map[string]any{
+			"workId": workID, "version": selector,
+		}, "")
+	}
+	for _, tc := range []struct {
+		selector string
+		wantID   string
+		wantHTML []byte
+	}{
+		{"1.0.0+first", firstID, htmlFirst},
+		{"1.0.0+second", secondID, htmlSecond},
+	} {
+		bad, out := getByVersion(tc.selector)
+		if bad {
+			t.Fatalf("MCP get_work(%q) 失败: %+v", tc.selector, out)
+		}
+		version := mcpMap(mcpObject(t, out)["version"])
+		if version["id"] != tc.wantID {
+			t.Fatalf("MCP get_work(%q) 返回错误版本：%+v", tc.selector, version)
+		}
+		if got := mcpMap(version["dist"])["sha256"]; got != distOf(tc.wantID) {
+			t.Fatalf("MCP get_work(%q) dist.sha256 不匹配：%v != %s", tc.selector, got, distOf(tc.wantID))
+		}
+		_ = tc.wantHTML
+	}
+	// 无 build 输入在多义时 404 version_not_found，不按优先级兜底。
+	bad, out := getByVersion("1.0.0")
+	if !bad {
+		t.Fatalf("无 build 的多义选择不应成功: %+v", out)
+	}
+	if code, _ := out["code"].(string); code != "version_not_found" {
+		t.Fatalf("多义选择错误码期望 version_not_found，实际 %q", code)
+	}
+	// 不存在的 build 组合同样 404。
+	if bad, out := getByVersion("1.0.0+third"); !bad {
+		t.Fatalf("不存在的 build 版本不应成功: %+v", out)
+	}
+}
+
+// TestP1_10MCPManualVisibilityFlow 覆盖 reviewer 指出的 MCP manual 低风险缺口：
+// 首次公开走 202 approval_required（MCP 返回 approvalId/pending_approval）；管理员批准后
+// 复公开直接 200，不再产生审批。
+func TestP1_10MCPManualVisibilityFlow(t *testing.T) {
+	e := getEnv(t)
+	e.setPublishReview(t, "manual")
+	owner := e.register(t, "MCP manual 作者")
+	admin := e.register(t, "MCP manual 管理员")
+	e.promoteAdmin(t, admin)
+	const cb = "http://127.0.0.1:53682/callback"
+	ownerToken, _, _ := oauthFlowScope(t, owner, cb, "yaji:read yaji:publish")
+
+	workID := owner.createWork("MCP manual 作品", "site")
+	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("manual visibility"))
+	vID, _ := v["id"].(string)
+	owner.confirmVersionLegal(workID, vID)
+	owner.publish(workID, vID)
+
+	bad, out := mcpCallTool(t, e.origin, ownerToken, "yaji_set_work_visibility", map[string]any{
+		"workId": workID, "visibility": "public",
+	}, "")
+	if bad {
+		t.Fatalf("manual 首次公开 MCP 调用失败: %+v", out)
+	}
+	obj := mcpObject(t, out)
+	approvalID, _ := obj["approvalId"].(string)
+	if approvalID == "" {
+		t.Fatalf("manual 首次公开应返回 approvalId: %+v", out)
+	}
+	if status, _ := out["status"].(string); status != "pending_approval" {
+		t.Fatalf("manual 首次公开工具状态期望 pending_approval，实际 %q", status)
+	}
+	// 默认 nextSteps 必须引导审批而非假成功。
+	if steps, _ := out["nextSteps"].([]any); len(steps) == 0 {
+		t.Fatalf("manual 202 必须返回可执行 nextSteps: %+v", out)
+	}
+	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/approvals/"+approvalID+"/approve",
+		map[string]any{"reason": "MCP manual 审批通过"})
+	if status, body, _ := admin.json(http.MethodGet, "/api/works/"+workID, nil, nil); status != http.StatusOK {
+		t.Fatalf("批准后读取作品失败: %d %+v", status, body)
+	}
+
+	// 复公开（ever_public=true）直接 200，不产生审批。
+	setVisibility := func(visibility string) map[string]any {
+		t.Helper()
+		bad, out := mcpCallTool(t, e.origin, ownerToken, "yaji_set_work_visibility", map[string]any{
+			"workId": workID, "visibility": visibility,
+		}, "")
+		if bad {
+			t.Fatalf("MCP set_work_visibility(%s) 失败: %+v", visibility, out)
+		}
+		return mcpObject(t, out)
+	}
+	if card := setVisibility("private"); card["visibility"] != "private" {
+		t.Fatalf("转私应直接生效: %+v", card)
+	}
+	republic := setVisibility("public")
+	if republic["visibility"] != "public" {
+		t.Fatalf("复公开应直接生效: %+v", republic)
+	}
+	if republic["approvalId"] != nil {
+		t.Fatalf("复公开不应再产生审批: %+v", republic)
+	}
+}
