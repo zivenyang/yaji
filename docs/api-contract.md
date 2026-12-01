@@ -173,7 +173,6 @@ Feedback 对象：
 | POST | `/api/feedback/{id}/resolve` | 维护者：`tracking→resolved`，`{explanation(1..400),fixedVersionId?}`。修复版必须是同作品、已发布、未撤回、发布时间晚于被反馈版本；否则 `409 invalid_fixed_version`。仅关联不等于验证通过。 |
 | POST | `/api/feedback/{id}/dismiss` | 管理员处理 report：`{internalReason(1..400)}`；内部理由不进入公开回复。标记处置不自动撤回。 |
 | GET | `/api/admin/reports` | 管理员：举报队列（不泄露私有全文）。 |
-| GET | `/api/admin/quality` | 管理员：仅公开作品的 quality 概览。 |
 
 ## 5. 审批、管理、审计
 
@@ -275,6 +274,8 @@ Feedback 对象：
 | `upload_incomplete` | 409 | 分片未齐或 complete 前状态不对 |
 | `upload_part_mismatch` | 400 | 分片大小/摘要不匹配 |
 | `upload_expired` | 409 | 上传会话过期 |
+| `upload_too_large` | 413 | 单文件 >10MiB 或 multipart 合并 >100MiB（建会话即拒绝） |
+| `manual_mode_disabled` | 409 | 实例为 auto 发布模式，遗留 manual 审批不可执行 |
 
 - 错误响应保持 `{"error":{"code","message","details","operationId"}}`；`details` 可含 `suggestions`、`candidates`、`evidenceFiles`、`detected`、`nextSteps`。
 补充错误码（P1 实现细节，均沿用同一错误响应形状）：
@@ -470,7 +471,7 @@ GET /api/registry/packages/{owner}/{slug}/{version}/files/{path}
 | GET | `/api/works/{workId}/moderation` | owner/admin：`{state,takenDownAt?,action?:{id,scope,category,reasonPublic,reasonInternal,createdAt},appeal?:{...},canAppeal}` |
 | GET | `/api/admin/moderation` | 管理员：`{counts:{pendingAppeals,quarantinedVersions,takenDownWorks},works:[{id,title,owner,state,archived,takenDownAt,latestAction?}],quarantined:[{workId,workTitle,versionId,semver,scanState,findingsCount,actionId,category,reasonPublic,quarantinedAt}]}`；`actionId` 用于恢复单版，不得为空 |
 | GET | `/api/admin/registry` | 管理员：`{available,distCount,missingDist,pendingPurges,checkedAt}`（P1 只读健康） |
-| GET | `/api/admin/overview` | 计数改为 `{reports,quality,appeals,quarantined,failedJobs,activeMembers}`；**默认不含首次公开审批**；manual 模式才多 `pendingApprovals`。 |
+| GET | `/api/admin/overview` | 计数 `{reports,appeals,quarantined,failedJobs,activeMembers}`（旧 quality 管理队列已移除）；**默认不含首次公开审批**；manual 模式才多 `pendingApprovals`。 |
 | GET | `/api/admin/works` | 范围 = 公开 + 已下架；不含从未公开的私有作品。 |
 
 - 下架分类：`illegal|malware|security|privacy|harassment|hate|spam|copyright|impersonation|other`。
