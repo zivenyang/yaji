@@ -472,3 +472,37 @@ func TestPreparedDigestMatchesArtifacts(t *testing.T) {
 		t.Fatalf("digest 与 artifacts.Digest 不一致：%q != %q", prep.Digest, want)
 	}
 }
+
+// S-01：12.5MiB 合法包必须能走完整纯构建（无更低上限），供 handler 建版。
+func TestPrepareLargeArtifactS01(t *testing.T) {
+	mk := func(n int) []byte {
+		b := make([]byte, n)
+		for i := range b {
+			b[i] = byte(i*37 + i>>7)
+		}
+		return b
+	}
+	kind := "bundle"
+	prep, err := versionpipe.Prepare(versionpipe.Input{
+		Files: []versionpipe.File{
+			{Path: "data.bin", Data: mk(10 << 20)},
+			{Path: "extra.bin", Data: mk(2<<20 + 512<<10)},
+		},
+		Work:        workCtx(&kind, nil),
+		Semver:      "1.0.0",
+		ConfirmKind: true,
+	})
+	if err != nil {
+		t.Fatalf("12.5MiB 合法包应可构建：%v", err)
+	}
+	var total int64
+	for _, meta := range prep.FileMetas {
+		total += meta.Size
+	}
+	if total < int64(12<<20) {
+		t.Fatalf("文件总大小=%d 小于 12MiB", total)
+	}
+	if prep.DistSHA256 == "" || len(prep.Tarball) == 0 || prep.DistSize <= 0 {
+		t.Fatalf("构建结果缺失")
+	}
+}

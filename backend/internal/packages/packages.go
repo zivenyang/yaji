@@ -194,6 +194,7 @@ func (s *Service) PackageByName(ctx context.Context, owner, slug string) (*Packu
 	if err != nil {
 		return nil, err
 	}
+	versions = PubliclyExposableVersions(versions)
 	return &Packument{
 		Owner:          ownerFromUser(ownerUser),
 		Work:           work,
@@ -266,7 +267,7 @@ func (s *Service) ResolveVersion(ctx context.Context, work *model.Work, selector
 	if err != nil {
 		return nil, err
 	}
-	return SelectVersionForRef(versions, work.DefaultVersionID, selector)
+	return SelectVersionForRef(PubliclyExposableVersions(versions), work.DefaultVersionID, selector)
 }
 
 // Availability 检查当前 owner 下 slug 是否可用并给出候选。

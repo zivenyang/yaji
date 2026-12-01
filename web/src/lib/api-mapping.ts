@@ -2,7 +2,7 @@
 // Nothing here performs network I/O, so the mapping is easy to unit test and
 // tolerant of the envelope details the contract leaves open.
 //
-// P1: 推荐版本/收藏固定版/packageSha256 已删除；类型识别、协议版权、默认/最新
+// P1: 默认版本/收藏固定版/packageSha256 已删除；类型识别、协议版权、默认/最新
 // 版本指针、治理与申诉都按 docs/publish-model-redesign.md §5.1 的冻结形状映射。
 import type {
   AdminAppeal, AdminModerationOverview, AdminModerationWork, AdminOverview, AdminQuarantinedVersion,
@@ -18,7 +18,7 @@ import type {
   WorkAppealSummary, WorkCard, WorkEnvironment, WorkKind, WorkModeration, WorkModerationAction, WorkModerationDetail, WorkState, WorkStatsResponse,
   WorkStats, WorkView,
 } from './api-types.ts'
-import { isPrereleaseSemver } from './package-ref.ts'
+import { isPrereleaseSemver, normalizeSemver } from './package-ref.ts'
 
 export type JsonRecord = Record<string, unknown>
 
@@ -309,12 +309,20 @@ export function mapLegalDetection(raw: unknown): LegalDetection {
   return { license, copyright, warnings: stringArray(record.warnings) }
 }
 
+
+/** 字段缺失才按 SemVer 后缀推断；显式 false/true 一律优先（W-03）。 */
+function mapPrereleaseFlag(record: Record<string, unknown>, semver: string): boolean {
+  const value = record.prerelease
+  if (typeof value === 'boolean') return value
+  return isPrereleaseSemver(semver)
+}
+
 export function mapLatestVersion(raw: unknown): LatestVersionRef | null {
   const record = asRecord(raw)
   const id = asString(record.id)
   const semver = asString(record.semver)
   if (!id && !semver) return null
-  return { id, semver, prerelease: asBoolean(record.prerelease) || isPrereleaseSemver(semver) }
+  return { id, semver, prerelease: mapPrereleaseFlag(record, semver) }
 }
 
 export function mapWorkStats(raw: unknown, fallbackLikes = 0): WorkStats {
@@ -445,7 +453,7 @@ export function mapVersionView(raw: unknown): VersionView {
     semver,
     notes: asString(record.notes),
     status: isVersionStatus(statusRaw) ? statusRaw : 'draft',
-    prerelease: asBoolean(record.prerelease) || isPrereleaseSemver(semver),
+    prerelease: mapPrereleaseFlag(record, semver),
     digest: asString(record.digest),
     dist: mapVersionDist(record.dist),
     license: mapLicense(record.license),
@@ -574,7 +582,7 @@ export function mapVersionSummary(raw: unknown): VersionSummary {
     semver,
     notes: asString(record.notes),
     status: isVersionStatus(statusRaw) ? statusRaw : 'draft',
-    prerelease: asBoolean(record.prerelease) || isPrereleaseSemver(semver),
+    prerelease: mapPrereleaseFlag(record, semver),
     isDefault: asBoolean(record.isDefault),
     isLatest: asBoolean(record.isLatest),
     digest: asString(record.digest),
@@ -870,7 +878,7 @@ export function mapPackageResolution(raw: unknown): PackageResolution {
     package: asString(record.package),
     version: asString(record.version),
     versionId: asString(record.versionId),
-    prerelease: asBoolean(record.prerelease) || isPrereleaseSemver(asString(record.version)),
+    prerelease: mapPrereleaseFlag(record, asString(record.version)),
     digest: asString(record.digest),
     integrity: asString(record.integrity),
     dist: mapVersionDist(record.dist),
@@ -1253,7 +1261,7 @@ export function selectFixedVersion(view: WorkView, requested?: string | null): {
   if (!requested) return { version: view.version, missing: false, requested: null }
   const version = view.version
   if (!version) return { version: null, missing: true, requested }
-  if (version.id === requested || version.semver === requested) return { version, missing: false, requested }
+  if (version.id === requested || normalizeSemver(version.semver) === normalizeSemver(requested)) return { version, missing: false, requested }
   return { version: null, missing: true, requested }
 }
 
@@ -1295,7 +1303,7 @@ export function isVersionDefault(work: WorkCard, versionId: string): boolean {
 }
 
 export function isVersionLatest(work: WorkCard, version: VersionSummary | VersionView): boolean {
-  return work.latestVersion !== null && (work.latestVersion.id === version.id || work.latestVersion.semver === version.semver)
+  return work.latestVersion !== null && (work.latestVersion.id === version.id || normalizeSemver(work.latestVersion.semver) === normalizeSemver(version.semver))
 }
 
 export type WorkVersionChannel = 'stable' | 'prerelease-only' | 'none'

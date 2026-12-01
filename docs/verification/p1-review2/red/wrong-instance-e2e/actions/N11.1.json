@@ -1,0 +1,10 @@
+{
+  "id": "N11.1",
+  "label": "固定链接（ID/semver）",
+  "result": "SKIP",
+  "reason": "前置未就绪：N01 未就绪",
+  "note": "",
+  "httpStatus": "404",
+  "method": "POST",
+  "path": "/api/works"
+}

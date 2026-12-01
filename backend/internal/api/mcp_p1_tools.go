@@ -66,6 +66,16 @@ func (s *Server) P1Tools() []mcp.Tool {
 			"workId":          strSchema("作品 ID"),
 			"idempotency_key": idemProp(),
 		}, "workId")),
+		t("yaji_delete_work", "永久删除作品（不可逆）：释放包名占位进入墓碑期；需明确给出标题确认。仅作品所有者可用。", auth.ScopePublish, objSchema(map[string]any{
+			"workId":          strSchema("作品 ID"),
+			"confirmTitle":    strSchema("必须与作品标题完全一致，防止误删"),
+			"idempotency_key": idemProp(),
+		}, "workId", "confirmTitle")),
+		t("yaji_set_work_slug", "在首次发布前修改作品 slug（包名 @owner/slug 的最后一段）；发布后锁定需走迁移。", auth.ScopePublish, objSchema(map[string]any{
+			"workId":          strSchema("作品 ID"),
+			"slug":            strSchema("新 slug（小写字母/数字/点/下划线/连字符，≤64）"),
+			"idempotency_key": idemProp(),
+		}, "workId", "slug")),
 		t("yaji_unarchive_work", "解除归档，恢复可编辑；不改可见性与治理状态。", auth.ScopePublish, objSchema(map[string]any{
 			"workId":          strSchema("作品 ID"),
 			"idempotency_key": idemProp(),
@@ -171,7 +181,7 @@ func (s *Server) P1Tools() []mcp.Tool {
 			"idempotency_key": idemProp(),
 		}, "userId", "reason")),
 		t("yaji_get_admin_moderation", "管理员：治理总览（待处理申诉、隔离版本、下架作品与动作摘要；actionId 用于恢复）。", auth.ScopeAdmin, objSchema(map[string]any{})),
-		t("yaji_get_admin_overview", "管理员：后台总览计数（reports/quality/appeals/quarantined/failedJobs/activeMembers；manual 模式含 pendingApprovals）。", auth.ScopeAdmin, objSchema(map[string]any{})),
+		t("yaji_get_admin_overview", "管理员：后台总览计数（reports/appeals/quarantined/failedJobs/activeMembers；manual 模式含 pendingApprovals；旧 quality 管理队列已按 A-06 移除）。", auth.ScopeAdmin, objSchema(map[string]any{})),
 	}
 }
 
@@ -280,6 +290,24 @@ func (s *Server) DispatchP1Tool(r *http.Request, actor *auth.Actor, name string,
 			return 0, nil, err, true
 		}
 		return doAudited(false, "POST", "/api/works/"+esc(get("workId"))+"/archive", map[string]any{})
+	case "yaji_delete_work":
+		if err := required("workId", "confirmTitle"); err != nil {
+			return 0, nil, err, true
+		}
+		// 删除不可逆：MCP 用标题强确认，避免 Agent 误删；HTTP 删除端点仍要求作者/管理员权限。
+		work, werr := s.getWork(r.Context(), get("workId"))
+		if werr != nil {
+			return 0, nil, toolErr("not_found", "作品不存在或不可见", errorNextSteps("not_found")), true
+		}
+		if strings.TrimSpace(get("confirmTitle")) != work.Title {
+			return 0, nil, badToolArgs("confirmTitle 必须与作品标题完全一致"), true
+		}
+		return doAudited(false, "DELETE", "/api/works/"+esc(get("workId")), nil)
+	case "yaji_set_work_slug":
+		if err := required("workId", "slug"); err != nil {
+			return 0, nil, err, true
+		}
+		return doAudited(false, "PATCH", "/api/works/"+esc(get("workId")), map[string]any{"slug": get("slug")})
 	case "yaji_unarchive_work":
 		if err := required("workId"); err != nil {
 			return 0, nil, err, true
@@ -441,7 +469,13 @@ func (s *Server) DispatchP1Tool(r *http.Request, actor *auth.Actor, name string,
 	case "yaji_get_admin_moderation":
 		return finishP1(do("GET", "/api/admin/moderation", nil))
 	case "yaji_get_admin_overview":
-		return finishP1(do("GET", "/api/admin/overview", nil))
+		// A-06（lead 裁决）：旧 quality 管理队列计数从对外契约移除；HTTP handler 侧由 agent-2
+		// 同步删除，这里先保证 MCP 表示不再暴露 quality（历史 feedback 表只读保留）。
+		status, body, terr := do("GET", "/api/admin/overview", nil)
+		if body != nil {
+			delete(body, "quality")
+		}
+		return finishP1(status, body, terr)
 
 	default:
 		return 0, nil, nil, false
@@ -561,6 +595,10 @@ func P1ToolNextSteps(name, status string) []string {
 		return []string{"作品级收藏；发版/撤回/默认版本切换不影响收藏关系"}
 	case "yaji_archive_work":
 		return []string{"归档后作品只读：发版/编辑/转私返回 409 work_archived；用 yaji_unarchive_work 解档", "归档不撤销已签发票据"}
+	case "yaji_delete_work":
+		return []string{"删除不可逆且进入墓碑期：旧包名短时间不换包，重新创建同名包需等墓碑到期", "删除后旧固定包引用必须 404；如需保留请先归档而非删除"}
+	case "yaji_set_work_slug":
+		return []string{"改 slug 仅允许首次发布前；发布后返回 409 slug_locked，需走迁移流程", "改后旧包名别名只在有效期内 308，新工具/浏览器应使用新 @owner/slug"}
 	case "yaji_unarchive_work":
 		return []string{"解档后恢复可编辑；可见性与治理状态保持原样"}
 	case "yaji_set_work_settings":
@@ -617,6 +655,10 @@ func P1ToolStatus(name string, body map[string]any) string {
 		return "bookmarked"
 	case "yaji_archive_work":
 		return "archived"
+	case "yaji_delete_work":
+		return "deleted"
+	case "yaji_set_work_slug":
+		return "ok"
 	case "yaji_unarchive_work":
 		return "active"
 	case "yaji_admin_takedown_work":
@@ -688,7 +730,7 @@ func P1ErrorNextSteps(code string) []string {
 	case "audit_missing":
 		return []string{"操作可能已执行但未找到审计记录：用 yaji_search_audit 按 operationId/对象 ID 核对后再决定是否重试", "审计失败需人工复核对象状态，不能把工具错误当作未执行"}
 	case "download_disabled":
-		return []string{"作品已关闭下载（allowDownload=false）：owner 可在 Studio 打开后再下载；治理读不能绕过分发策略"}
+		return []string{"作品已关闭下载（allowDownload=false）：owner 可调用 yaji_set_work_settings 打开 allowDownload 后重试；治理读不能绕过分发策略"}
 	default:
 		return nil
 	}

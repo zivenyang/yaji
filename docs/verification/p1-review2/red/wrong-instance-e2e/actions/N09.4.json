@@ -1,0 +1,10 @@
+{
+  "id": "N09.4",
+  "label": "点赞（社交入口）",
+  "result": "SKIP",
+  "reason": "前置未就绪：作品未公开",
+  "note": "",
+  "httpStatus": "404",
+  "method": "POST",
+  "path": "/api/works"
+}

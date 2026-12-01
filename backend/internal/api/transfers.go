@@ -183,7 +183,10 @@ func (s *Server) handleCreateUpload(w http.ResponseWriter, r *http.Request) {
 	switch mode {
 	case uploadModeSingle:
 		if req.Size < 1 || req.Size > maxSingleUploadBytes {
-			httpx.WriteError(w, r, s.invalid("单文件上传大小必须为 1 字节–10 MiB；更大内容请使用分片模式"))
+			// S-01：超限在创建会话即拒绝（413），不能上传成功后才在消费/读取阶段失败。
+			httpx.WriteError(w, r, httpx.ErrDetails(http.StatusRequestEntityTooLarge, "upload_too_large",
+				fmt.Sprintf("单文件上传不能超过 %d MiB；更大内容请使用分片模式", maxSingleUploadBytes>>20),
+				map[string]any{"maxBytes": maxSingleUploadBytes, "mode": mode}))
 			return
 		}
 		partCount = 1
@@ -278,9 +281,10 @@ func (s *Server) checkUploadQuota(ctx context.Context, ownerID string) error {
 	return nil
 }
 
-// cleanupExpiredUploadObjects 清理过期上传留下的临时对象（单文件对象 + 分片对象）。
-// 只删对象、不删 uploads 行：过期会话随后续请求仍应得到 409 upload_expired，
-// 行与分片的删除留给独立清理任务（设计 §4.10「由清理任务删除」）。幂等、失败只记日志。
+// cleanupExpiredUploadObjects 清理过期上传留下的临时对象（单文件对象 + 分片对象），
+// 并在外层事务提交后删除 uploads 行作为“已清理”进度标记（S-02）：否则按最早 20 条
+// 的查询会反复命中同一批行、游标永不推进。删除对象幂等；行删除失败保留等待下次重试。
+// 未触发清理的过期会话仍返回 409 upload_expired；清理完成后变为 404。
 func (s *Server) cleanupExpiredUploadObjects(ctx context.Context, limit int) {
 	if limit <= 0 {
 		return
@@ -293,6 +297,18 @@ func (s *Server) cleanupExpiredUploadObjects(ctx context.Context, limit int) {
 	}
 	for i := range uploads {
 		s.deleteUploadObjects(ctx, &uploads[i])
+		id := uploads[i].ID
+		// S-02：对象删除成功后删除行作为“已清理”进度标记，避免按最早 20 条的查询反复命中
+		// 同一批已清理行而永不推进；事务回滚时行恢复，下次 sweep 幂等重试（对象 NotFound 忽略）。
+		removeRow := func() {
+			if _, err := s.Store.Exec(context.Background(),
+				`delete from uploads where id=$1 and status <> 'used'`, id); err != nil {
+				s.logger.Warn("删除已清理过期上传行失败，等待重试", "uploadId", id, "error", err)
+			}
+		}
+		if !addPostCommitAction(ctx, removeRow) {
+			removeRow()
+		}
 	}
 }
 
@@ -325,8 +341,22 @@ func (s *Server) deleteUploadObjects(ctx context.Context, upload *model.Upload) 
 type uploadCleanupHooksKey struct{}
 
 type uploadCleanupHooks struct {
-	mu  sync.Mutex
-	ids []string
+	mu      sync.Mutex
+	ids     []string
+	actions []func()
+}
+
+// addPostCommitAction 登记“事务提交成功后才执行”的副作用（S-02：分片删除、过期行回收等）。
+// 无 hooks 上下文（例如直接调用 handler 的单测）返回 false，由调用方立即执行。
+func addPostCommitAction(ctx context.Context, fn func()) bool {
+	hooks, _ := ctx.Value(uploadCleanupHooksKey{}).(*uploadCleanupHooks)
+	if hooks == nil || fn == nil {
+		return false
+	}
+	hooks.mu.Lock()
+	hooks.actions = append(hooks.actions, fn)
+	hooks.mu.Unlock()
+	return true
 }
 
 // withUploadCleanupHooks 把回收任务收集器挂到 ctx；middleware/MCP 入口使用。
@@ -360,12 +390,18 @@ func (s *Server) runUploadCleanupHooks(hooks *uploadCleanupHooks) {
 	}
 	hooks.mu.Lock()
 	ids := append([]string(nil), hooks.ids...)
+	actions := append([]func(){}, hooks.actions...)
 	hooks.ids = nil
+	hooks.actions = nil
 	hooks.mu.Unlock()
 	for _, id := range ids {
 		if err := s.cleanupConsumedUploadNow(context.Background(), id); err != nil {
 			s.logger.Warn("回收已消费上传失败，保留行等待重试", "uploadId", id, "error", err)
 		}
+	}
+	// S-02：提交后才删除分片/过期行等副作用；失败只告警，后续 sweeper 兜底。
+	for _, action := range actions {
+		action()
 	}
 }
 
@@ -794,8 +830,11 @@ func (s *Server) handleCompleteUpload(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, s.conflict("upload_incomplete", "上传任务状态已变化"))
 		return
 	}
-	// 原始分片不再长期保留：合并成功后尽力删除；失败不影响上传结果（由清理任务兜底）。
-	s.deletePartObjects(r.Context(), parts)
+	// S-02：原始分片在“外层事务确认提交后”删除。handler 可能运行在幂等事务内，
+	// 在事务内直接删 S3 分片会在回滚后造成“complete 重试缺片”；无 hooks 时立即删。
+	if !addPostCommitAction(r.Context(), func() { s.deletePartObjects(context.Background(), parts) }) {
+		s.deletePartObjects(r.Context(), parts)
+	}
 	s.audit(r, "transfer.upload_complete", "upload", upload.ID, "success", "",
 		map[string]any{"sha256": actual, "size": len(assembled), "mode": upload.Mode, "partCount": partCount})
 	setOperationResult(r, map[string]any{"uploadId": upload.ID, "status": "uploaded", "sha256": actual})

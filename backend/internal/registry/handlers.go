@@ -16,6 +16,7 @@ import (
 	"yaji/internal/httpx"
 	"yaji/internal/model"
 	"yaji/internal/storage"
+	"yaji/internal/versionpipe"
 	"yaji/internal/workstate"
 )
 
@@ -99,10 +100,29 @@ func registryVersionRef(v *model.WorkVersion) workstate.VersionRef {
 	if v == nil {
 		return workstate.VersionRef{}
 	}
+	// R-01：Registry 与 works/包 API 共用 versionpipe 的公开暴露判定所需事实，
+	// 不能只投影状态而漏掉法务/扫描字段（否则未确认旧版仍可经 Registry 分发）。
+	facts := exposureFacts(v)
 	return workstate.VersionRef{
 		ID: v.ID, WorkID: v.WorkID, Semver: v.Semver, Status: v.Status,
 		Prerelease: v.Prerelease, PublishedAt: v.PublishedAt,
+		LicenseSource: v.LicenseSource, LegalConflict: facts.LegalConflict,
+		LegalNeedsConfirmation: facts.LegalNeedsConfirmation,
+		LicenseConfidence:      facts.LicenseConfidence, ScanBlocked: facts.ScanBlocked,
 	}
+}
+
+// exposureFacts 把版本行字段映射为 versionpipe 的公开暴露事实（R-01 唯一事实源）。
+func exposureFacts(v *model.WorkVersion) versionpipe.PublicExposureFacts {
+	if v == nil {
+		return versionpipe.PublicExposureFacts{}
+	}
+	return versionpipe.ExposureFactsFromVersion(v.Status, v.LicenseSource, v.LegalDetection, v.ScanFindings, v.ScanState)
+}
+
+// publiclyExposable 判定版本能否出现在 Registry 匿名公开面（R-01）。
+func publiclyExposable(v *model.WorkVersion) bool {
+	return versionpipe.PubliclyExposable(exposureFacts(v))
 }
 
 // distributionError 对 Registry 入口执行统一分发策略（P0-02）：Registry 面向匿名读者，
@@ -131,13 +151,12 @@ func isDynamicVersionRef(ref string) bool {
 	return false
 }
 
-// cacheControlForVersionRef 返回 Registry 版本资源的缓存策略：动态标签短 TTL+重验，
-// 精确版本（不可变内容）长缓存 immutable（P1-17；P0-02 的 public dist 短缓存用于票据/包直出入口）。
+// cacheControlForVersionRef 返回 Registry 版本资源的缓存策略（S-03 lead 裁决）：
+// 公开时 manifest/dist/files 一律 `public, max-age=30, must-revalidate`，不使用 immutable/
+// 一年缓存；内容身份仍由 ETag/摘要保证，下架/转私/隔离/关下载后最多 30s 重验停止分发。
 func cacheControlForVersionRef(ref string) string {
-	if isDynamicVersionRef(ref) {
-		return "public, max-age=30, must-revalidate"
-	}
-	return "public, max-age=31536000, immutable"
+	_ = ref
+	return "public, max-age=30, must-revalidate"
 }
 
 // activeFileExt 按扩展名识别可执行/可脚本化内容（即使元数据 Content-Type 被错标也要降级）。

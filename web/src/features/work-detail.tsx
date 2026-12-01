@@ -429,6 +429,7 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
   }
 
   const primaryLabel = version.prerelease ? t('detail.installPrerelease', { version: version.semver }) : primary
+  const showPrimary = (version.preview?.kind === 'web' && canOpenImmersivePreview(version)) || !!primaryLabel
   const renderPrimary = (className: string) => version.preview?.kind === 'web' && canOpenImmersivePreview(version) && !bundle
     ? <ImmersivePreviewAction work={work} version={version} className={className} />
     : primaryLabel ? <Button type="button" className={className} onClick={usePrimary}><PrimaryIcon data-icon="inline-start" aria-hidden="true" />{primaryLabel}</Button> : null
@@ -464,7 +465,7 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
         <CardContent className="grid gap-3">
           {version.prerelease ? <Note title={t('common.prerelease')}>{t('detail.prereleaseWarning', { version: version.semver })}</Note> : null}
           {renderPrimary('hidden w-full lg:inline-flex')}
-          {work.packageName ? <PackageDownloadButton work={work} version={version} className="hidden w-full lg:inline-flex" /> : null}
+          {work.packageName ? <PackageDownloadButton work={work} version={version} className="w-full" /> : null}
           <p className="text-xs text-muted-foreground">{work.stats.installs !== null ? t('detail.stats.installs', { count: work.stats.installs }) : ''}{work.stats.views !== null ? `${work.stats.installs !== null ? ' · ' : ''}${t('detail.stats.views', { count: work.stats.views })}` : ''}</p>
           <div className="grid grid-cols-2 gap-2">
             <Button type="button" size="sm" variant={work.liked ? 'secondary' : 'outline'} aria-pressed={work.liked} disabled={action.pending} onClick={() => void like()}><Heart aria-hidden="true" />{work.liked ? t('detail.action.liked') : t('detail.action.like')} {work.likes}</Button>
@@ -491,8 +492,9 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
       </section> : null}
     </aside>
     <div className="fixed inset-x-0 bottom-0 z-20 flex items-center gap-2 border-t bg-background px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden" aria-label={t('detail.action.quick')}>
-      {renderPrimary('min-w-0 flex-1')}
-      <Button type="button" size="icon" variant={work.bookmarked ? 'secondary' : 'outline'} aria-label={work.bookmarked ? t('detail.action.unbookmarkAria') : t('detail.action.bookmarkAria')} aria-pressed={work.bookmarked} onClick={() => void bookmark()} className={version.preview?.kind === 'web' || primary ? undefined : 'ml-auto'}><Bookmark aria-hidden="true" /></Button>
+      {renderPrimary('min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-xs')}
+      {work.packageName && showPrimary ? <PackageDownloadButton work={work} version={version} iconOnly className="shrink-0" /> : null}
+      <Button type="button" size="icon" variant={work.bookmarked ? 'secondary' : 'outline'} aria-label={work.bookmarked ? t('detail.action.unbookmarkAria') : t('detail.action.bookmarkAria')} aria-pressed={work.bookmarked} onClick={() => void bookmark()} className={showPrimary ? undefined : 'ml-auto'}><Bookmark aria-hidden="true" /></Button>
       <span role="status" className="sr-only">{message}</span>
     </div>
     <Dialog open={preflightOpen} onOpenChange={setPreflightOpen}>

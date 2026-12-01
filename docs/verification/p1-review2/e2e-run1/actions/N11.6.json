@@ -1,0 +1,10 @@
+{
+  "id": "N11.6",
+  "label": "无效/伪造票据始终拒绝（Q-02 负控）",
+  "result": "FAIL",
+  "reason": "检查函数返回未知状态码 127",
+  "note": "",
+  "httpStatus": "400",
+  "method": "PATCH",
+  "path": "/api/works/wk_eqv8h6jl5u3j9qneabd0"
+}

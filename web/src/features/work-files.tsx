@@ -6,6 +6,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import type { VersionFile, VersionView, WorkCard } from '@/lib/api-types'
 import { useI18n } from '@/lib/i18n-context'
 import { packageDistUrl } from '@/lib/package-ref'
+import { canReadVersionText } from '@/lib/download-access'
 import { requiresPrereleaseConfirmation } from '@/lib/work-actions'
 import { useApiQuery } from '@/lib/use-api'
 import { readVersionFileText } from '@/lib/version-file'
@@ -21,22 +22,32 @@ function formatBytes(size: number, unknown: string): string {
  * 确定性 tarball 下载：真实 API 为 GET 直接返回 attachment 字节，
  * 不是票据 JSON；锁定精确版本，不使用 latest/next。
  */
-export function PackageDownloadButton({ work, version, className }: { work: WorkCard; version: VersionView; className?: string }) {
+export function PackageDownloadButton({ work, version, className, iconOnly = false }: { work: WorkCard; version: VersionView; className?: string; iconOnly?: boolean }) {
   const { t } = useI18n()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const url = work.packageName ? packageDistUrl(work.packageName, version.semver) : ''
   if (!url || (!work.allowDownload && !work.capabilities.canEdit)) return null
   const prerelease = requiresPrereleaseConfirmation(version)
   return <>
-    <Button asChild variant="outline" size="sm" className={className}>
-      <a href={url} download={url.split('/').at(-1) ?? true} onClick={event => {
-        if (!prerelease) return
-        event.preventDefault()
-        setConfirmOpen(true)
-      }}>
-        <Download data-icon="inline-start" aria-hidden="true" />{t('files.downloadAll')}
-      </a>
-    </Button>
+    {iconOnly
+      ? <Button asChild variant="outline" size="icon" className={className}>
+        <a href={url} download={url.split('/').at(-1) ?? true} aria-label={t('files.downloadAll')} title={t('files.downloadAll')} onClick={event => {
+          if (!prerelease) return
+          event.preventDefault()
+          setConfirmOpen(true)
+        }}>
+          <Download aria-hidden="true" /><span className="sr-only">{t('files.downloadAll')}</span>
+        </a>
+      </Button>
+      : <Button asChild variant="outline" size="sm" className={className}>
+        <a href={url} download={url.split('/').at(-1) ?? true} onClick={event => {
+          if (!prerelease) return
+          event.preventDefault()
+          setConfirmOpen(true)
+        }}>
+          <Download data-icon="inline-start" aria-hidden="true" />{t('files.downloadAll')}
+        </a>
+      </Button>}
     {prerelease ? <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
       <DialogContent>
         <DialogHeader>
@@ -91,9 +102,20 @@ function FileRow({ work, version, file }: { work: WorkCard; version: VersionView
 
 function FileContent({ work, version, file }: { work: WorkCard; version: VersionView; file: VersionFile }) {
   const { t } = useI18n()
+  // 详情响应已带正文时直接只读展示，不触发下载/文件请求；关闭下载时也不进入 403 死路。
+  if (typeof file.text === 'string') return <ReadonlyFileText text={file.text} label={t('files.contentAria')} empty={t('common.emptyFile')} />
+  if (!canReadVersionText(work)) return <p className="text-sm text-muted-foreground">{t('files.readonlyDownloadDisabled')}</p>
+  return <RemoteFileContent work={work} version={version} file={file} />
+}
+
+function ReadonlyFileText({ text, label, empty }: { text: string; label: string; empty: string }) {
+  return <pre tabIndex={0} aria-label={label} className="min-h-0 min-w-0 overflow-auto rounded-md bg-muted p-3 text-sm whitespace-pre-wrap wrap-anywhere"><code>{text || empty}</code></pre>
+}
+
+function RemoteFileContent({ work, version, file }: { work: WorkCard; version: VersionView; file: VersionFile }) {
+  const { t } = useI18n()
   const query = useApiQuery(['file', work.id, version.id, file.path], () => readVersionFileText(work, version, file.path))
   if (query.loading) return <LoadingBlock label={t('files.loading')} />
   if (query.error) return <ErrorBlock error={query.error} title={t('files.loadFailed')} onRetry={query.reload} />
-  const text = query.data ?? ''
-  return <pre tabIndex={0} aria-label={t('files.contentAria')} className="min-h-0 min-w-0 overflow-auto rounded-md bg-muted p-3 text-sm whitespace-pre-wrap wrap-anywhere"><code>{text || t('common.emptyFile')}</code></pre>
+  return <ReadonlyFileText text={query.data ?? ''} label={t('files.contentAria')} empty={t('common.emptyFile')} />
 }

@@ -34,7 +34,8 @@ import {
 } from '@/lib/labels'
 import { isWorkOwner } from '@/lib/api-mapping'
 import { buildLegalDefaults, legalDefaultsForm, type LegalDefaultsForm } from '@/lib/legal-defaults'
-import { chooseLegalDetection, sanitizeCopyright, visibleCopyrightNotices } from '@/lib/legal-display'
+import { localizeLegalWarning, sanitizeCopyright, visibleCopyrightNotices } from '@/lib/legal-display'
+import { legalDetectionForTarget, selectLegalTargetId } from '@/lib/studio-legal'
 import { fixedPackageRef, isPrereleaseSemver, packageSlug, validateSlugInput } from '@/lib/package-ref'
 import { publishSuccessMessage } from '@/lib/publish-message'
 import { createStoreZip, filesToZipEntries } from '@/lib/zip-store'
@@ -281,11 +282,14 @@ function WorkStudioContent({ workId, user }: { workId: string; user: User }) {
   const navigate = studioWorkRoute.useNavigate()
   const workQuery = useApiQuery(['studio-work', workId, user.id], () => api.getWork(workId))
   const versionsQuery = useApiQuery(['studio-versions', workId], () => api.listWorkVersions(workId))
-  const earlyReadyId = versionsQuery.data?.items.find(version => version.status === 'ready')?.id
-  // 版本列表只带摘要；重新打开页面后要单独读版本详情，才能恢复 legalDetection 的候选/证据。
+  const [legalTargetId, setLegalTargetId] = useState<string | null>(null)
+  const earlyReadyIds = (versionsQuery.data?.items ?? []).filter(version => version.status === 'ready').map(version => version.id)
+  const earlyLegalTargetId = legalTargetId ?? selectLegalTargetId(earlyReadyIds, null)
+  // 版本列表只带摘要；重新打开页面后要单独读所选版本详情，才能恢复 legalDetection 的候选/证据。
+  // W-02：目标必须绑定明确 versionId；新的临时上传只能由 legalTargetId 指定，不能回填到首个 ready。
   const legalDetailQuery = useApiQuery(
-    ['studio-legal-detail', workId, earlyReadyId ?? 'none'],
-    async () => earlyReadyId ? (await api.getWork(workId, earlyReadyId)).version : null,
+    ['studio-legal-detail', workId, earlyLegalTargetId ?? 'none'],
+    async () => earlyLegalTargetId ? (await api.getWork(workId, earlyLegalTargetId)).version : null,
   )
   const [selectedFiles, setSelectedFiles] = useState<File[]>([])
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null)
@@ -377,6 +381,7 @@ function WorkStudioContent({ workId, user }: { workId: string; user: User }) {
         setPrerelease(false)
         setUploadKey(value => value + 1)
         setLastUpload(version)
+        setLegalTargetId(version.id)
         versionsQuery.reload()
         workQuery.reload()
       }
@@ -392,7 +397,18 @@ function WorkStudioContent({ workId, user }: { workId: string; user: User }) {
   }
 
   async function publish(version: VersionSummary) {
-    const result = await publishAction.run(() => api.publishVersion(currentWork.id, version.id), outcome => publishSuccessMessage(t, version, outcome, versions, currentWork.packageName))
+    // W-02：法务 409 必须回到本次点击的目标版本，而不是首个 ready。
+    const result = await publishAction.run(async () => {
+      try {
+        return await api.publishVersion(currentWork.id, version.id)
+      } catch (cause) {
+        if (cause instanceof ApiError && cause.status === 409) {
+          setLegalTargetId(version.id)
+          window.setTimeout(() => document.getElementById('legal-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50)
+        }
+        throw cause
+      }
+    }, outcome => publishSuccessMessage(t, version, outcome, versions, currentWork.packageName))
     if (result !== undefined) {
       versionsQuery.reload()
       workQuery.reload()
@@ -443,10 +459,13 @@ function WorkStudioContent({ workId, user }: { workId: string; user: User }) {
   const versions = versionsQuery.data?.items ?? []
   const archived = work.state === 'archived'
   const defaultVersion = versions.find(version => version.id === work.defaultVersionId)
-  // 优先使用重新拉取的 ready 版本，避免法务确认后仍显示上传响应里的旧 licenseSource。
-  const readyVersion = versions.find(version => version.status === 'ready') ?? (lastUpload && lastUpload.status === 'ready' ? lastUpload : undefined)
-  const reloadedLegalVersion = legalDetailQuery.data && legalDetailQuery.data.id === readyVersion?.id ? legalDetailQuery.data : null
-  const legalDetection = chooseLegalDetection(lastUpload?.legalDetection, reloadedLegalVersion?.legalDetection)
+  const readyVersions = versions.filter(version => version.status === 'ready')
+  const readyVersion = readyVersions[0] ?? (lastUpload && lastUpload.status === 'ready' ? lastUpload : undefined)
+  const readyIds = [...new Set([...readyVersions.map(version => version.id), ...(lastUpload?.status === 'ready' ? [lastUpload.id] : [])])]
+  const legalTarget = selectLegalTargetId(readyIds, legalTargetId)
+  const reloadedLegalVersion = legalDetailQuery.data && legalDetailQuery.data.id === legalTarget ? legalDetailQuery.data : null
+  const legalTargetVersion = versions.find(version => version.id === legalTarget) ?? (lastUpload?.id === legalTarget ? lastUpload : undefined)
+  const legalDetection = legalDetectionForTarget(legalTarget, lastUpload, legalDetailQuery.data)
 
   const versionList = <Card>
     <CardHeader><CardTitle>{t('studio.versionsCard.title')}</CardTitle><CardDescription>{t('studio.versionsCard.description')}</CardDescription></CardHeader>
@@ -468,7 +487,8 @@ function WorkStudioContent({ workId, user }: { workId: string; user: User }) {
               <p className="text-xs text-muted-foreground wrap-anywhere">{describeVersionTimeText(t, language, version)}{version.digest ? ` · ${version.digest.slice(0, 23)}…` : ''}</p>
               <p className="text-xs text-muted-foreground wrap-anywhere">{licenseSummary(t, version.license)} · {copyrightSummary(t, version.copyright)}</p>
               <div className="flex flex-wrap gap-2">
-                {version.status === 'ready' && !archived ? <Button type="button" size="sm" disabled={uploadAction.pending} onClick={() => void publish(version)}>{t('studio.publish')}</Button> : null}
+                {version.status === 'ready' && !archived ? <Button type="button" size="sm" variant={legalTarget === version.id ? 'secondary' : 'outline'} onClick={() => { setLegalTargetId(version.id); window.setTimeout(() => document.getElementById('legal-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 30) }}>{t('studio.legal.selectVersion')}</Button> : null}
+                {version.status === 'ready' && !archived ? <Button type="button" size="sm" disabled={uploadAction.pending || publishAction.pending} onClick={() => { setLegalTargetId(version.id); void publish(version) }}>{t('studio.publish')}</Button> : null}
                 {version.status === 'published' && !archived ? <Button type="button" size="sm" variant="ghost" onClick={() => { setWithdrawTarget(version); setWithdrawReason('') }}>{t('studio.withdrawThis')}</Button> : null}
                 <Button asChild size="sm" variant="outline"><Link to="/works/$workId" params={{ workId: work.id }} search={{ version: version.id }}>{t('studio.viewFixed')}</Link></Button>
               </div>
@@ -588,7 +608,7 @@ function WorkStudioContent({ workId, user }: { workId: string; user: User }) {
         </Card> : null}
 
         {!archived ? <RecognitionCard work={work} upload={lastUpload} onChanged={() => { workQuery.reload(); versionsQuery.reload() }} /> : null}
-        {!archived && readyVersion ? <LegalCard work={work} version={reloadedLegalVersion ?? readyVersion} detection={legalDetection} onChanged={() => { versionsQuery.reload(); workQuery.reload(); legalDetailQuery.reload() }} /> : null}
+        {!archived && legalTargetVersion ? <LegalCard work={work} version={reloadedLegalVersion ?? legalTargetVersion} detection={legalDetection} onChanged={() => { versionsQuery.reload(); workQuery.reload(); legalDetailQuery.reload() }} /> : null}
 
         {versionList}
       </div>
@@ -751,7 +771,7 @@ function RecognitionCard({ work, upload, onChanged }: { work: WorkCard; upload: 
 /** 版权协议卡：检测结果、证据、冲突与「使用检测结果 / 修改 / 未声明」。 */
 function LegalCard({ work, version, detection, onChanged }: {
   work: WorkCard
-  version: Pick<VersionSummary, 'id' | 'license' | 'copyright' | 'licenseConflict' | 'licenseSource'>
+  version: Pick<VersionSummary, 'id' | 'semver' | 'license' | 'copyright' | 'licenseConflict' | 'licenseSource'>
   detection?: LegalDetection | null
   onChanged: () => void
 }) {
@@ -806,13 +826,13 @@ function LegalCard({ work, version, detection, onChanged }: {
     await save({ license: buildLicense(), copyright: buildCopyright() })
   }
 
-  return <Card>
+  return <Card id="legal-card">
     <CardHeader>
       <CardTitle className="flex flex-wrap items-center gap-2">{t('studio.legal.title')}
         <Badge variant={confirmed ? 'secondary' : 'outline'}>{confirmed ? t('studio.legal.confirmed') : t('studio.legal.pendingTitle')}</Badge>
-        {conflict ? <Badge variant="destructive">{t('studio.legal.conflict')}</Badge> : null}
+        {conflict ? <Badge variant="destructive" className="h-auto max-w-full whitespace-normal text-left">{t('studio.legal.conflict')}</Badge> : null}
       </CardTitle>
-      <CardDescription>{t('studio.legal.description')}</CardDescription>
+      <CardDescription>{t('studio.legal.description')} <span className="text-foreground">· {t('studio.legal.versionLabel', { semver: version.semver, id: version.id })}</span></CardDescription>
     </CardHeader>
     <CardContent className="grid gap-3 text-sm">
       <dl className="grid gap-2">
@@ -825,7 +845,7 @@ function LegalCard({ work, version, detection, onChanged }: {
         {detection.license ? <p>{t('studio.legal.detectedLicense', { spdx: detection.license.spdxId || t('common.notDeclared'), confidence: confidenceText(t, detection.license.confidence), source: detection.license.source || t('common.notDeclared') })}</p> : null}
         {licenseCandidates.length ? <p className="wrap-anywhere">{t('studio.legal.licenseCandidates', { names: licenseCandidates.map(candidate => `${candidate.name}${candidate.file ? `（${candidate.file}）` : ''}`).join('、') })}</p> : null}
         {copyrightNotices.length ? <p className="wrap-anywhere">{t('studio.legal.copyrightCandidates', { notices: copyrightNotices.join('、') })}</p> : null}
-        {detection.warnings.length ? <ul className="ml-4 list-disc text-muted-foreground">{detection.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul> : null}
+        {detection.warnings.length ? <ul className="ml-4 list-disc text-muted-foreground">{detection.warnings.map(warning => <li key={warning}>{localizeLegalWarning(t, warning)}</li>)}</ul> : null}
       </div> : null}
       {conflict ? <p className="text-sm text-destructive">{t('studio.legal.conflict')}</p> : null}
       <div className="flex flex-wrap gap-2">

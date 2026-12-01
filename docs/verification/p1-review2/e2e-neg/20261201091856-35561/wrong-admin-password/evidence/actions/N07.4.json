@@ -1,0 +1,10 @@
+{
+  "id": "N07.4",
+  "label": "LICENSE 自动发现",
+  "result": "PASS",
+  "reason": "",
+  "note": "license=MIT source=manifest，原始 LICENSE 保留",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/works/wk_cavqdeknb38jrgvb3hn0/versions/ver_9jmvqd2idiu3g1t2p3t0/files"
+}

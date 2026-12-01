@@ -16,12 +16,13 @@
 
 ## 1. 迁移前
 
-1. **停止写入**：停止 `yajid`（或容器栈 `make docker-down` 保留卷）；不要再让旧 Web/旧 MCP 客户端写入。
-2. **备份**（必须）：
+1. **停止写入（只停应用，不停 PostgreSQL/RustFS）**：停止 `yajid` 与预览进程（容器栈执行 `docker compose stop app frontend`，不要 `down`/停 `postgres`/`rustfs`）；确认旧 Web/MCP/上传/Publish 均无写入。数据库与对象存储保持运行，备份脚本会自行短暂停写并在快照 RustFS 时短暂停 rustfs。
+2. **备份**（必须，默认路径在仓库外）：
    ```bash
-   make backup ENV=.env OUT=./backups/p1-pre
+   make backup ENV=.env            # OUT 默认 ~/yaji-backups/<UTC>；脚本拒绝写 Git 工作区
+   # 需要指定目录：make backup ENV=.env OUT=/srv/yaji-backup/p1-pre
    ```
-   或按 [backup-restore.md](backup-restore.md) 对 PostgreSQL + RustFS 做一致性备份。记录当前镜像/提交号。
+   或按 [backup-restore.md](backup-restore.md) 对 PostgreSQL + RustFS 做一致性备份。记录当前镜像/提交号。恢复侧 `restore.sh` 会在首次破坏性操作前渲染 compose 并核对 postgres/rustfs 实际挂载卷，拒绝旧实例卷/external 卷/已存在容器。
 3. **确认环境**：`make up` 后 PostgreSQL/RustFS 健康；`.env` 含 `YAJI_DATABASE_URL`/S3/`YAJI_SESSION_SECRET`。
 4. **预检数据**（开发/内网样例）：
    ```sql

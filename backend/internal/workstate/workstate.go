@@ -144,6 +144,7 @@ type VersionRef struct {
 	LicenseSource          string
 	LegalConflict          bool
 	LegalNeedsConfirmation bool
+	LicenseConfidence      string
 	// ScanBlocked 表示同步凭据扫描命中 block（P1-04），访客不可读。
 	ScanBlocked bool
 }
@@ -298,8 +299,9 @@ func CanReadVersion(w Work, ver Version, viewer Viewer) bool {
 	if viewer.IsOwner(w) {
 		return true
 	}
-	// P1-01/P1-04：协议冲突/待确认或凭据扫描阻断的版本对访客隐藏（管理员治理只读仍可见元数据）。
-	if !viewer.IsAdmin() && (ver.LegalConflict || ver.LegalNeedsConfirmation || ver.ScanBlocked) {
+	// R-01：非 owner/非治理读必须通过统一暴露资格（法务确认/扫描/发布状态）。
+	// 管理员治理读仍可看元数据；作者确认后（licenseSource=user）由 Exposable 放行。
+	if !viewer.IsAdmin() && !Exposable(w, ver) {
 		return false
 	}
 	return ver.Status == VersionPublished

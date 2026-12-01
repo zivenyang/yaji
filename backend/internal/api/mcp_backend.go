@@ -16,9 +16,12 @@ import (
 	"time"
 
 	"yaji/internal/auth"
+	"yaji/internal/db"
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
 	"yaji/internal/mcp"
+	"yaji/internal/model"
+	"yaji/internal/packages"
 	"yaji/internal/workstate"
 )
 
@@ -241,8 +244,11 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, name string, args 
 	return result, te
 }
 
-// mcpReplayGuard 在 MCP 幂等重放前重新校验角色与目标状态（P1-13）。
-// 防止下架/转私/撤回/隔离/归档后的旧成功结果被直接回放；同键异体由 request hash 另行返回 409。
+// mcpReplayGuard 在 MCP 幂等重放前重新校验“当前”角色与目标独立性（A-07 lead 裁决）。
+//
+// 同 actor/key/body 首次成功后的重放：动作自身终态（已归档/已下架/已撤回/已隔离/
+// 已处理申诉）允许回放首次结果；只有独立越权变化（失权/转移/删除/scope 撤销/票据撤销）
+// 才按当前权限拒绝，且不回放敏感载荷。不同请求体已由 request hash 返回 409。
 func (s *Server) mcpReplayGuard(r *http.Request, actor *auth.Actor, name string, canonical []byte) *mcp.ToolError {
 	var args map[string]any
 	_ = json.Unmarshal(canonical, &args)
@@ -255,61 +261,158 @@ func (s *Server) mcpReplayGuard(r *http.Request, actor *auth.Actor, name string,
 			break
 		}
 	}
+	action := mcpReplayAction(name)
 	if scope == auth.ScopeAdmin {
-		if !actor.IsAdmin() || !actor.HasScope(auth.ScopeAdmin) {
+		if actor == nil || !actor.IsAdmin() || !actor.HasScope(auth.ScopeAdmin) {
 			return toolErr("forbidden", "重放该管理员操作需要 yaji:admin 权限", errorNextSteps("forbidden"))
 		}
-	} else if !actor.HasScope(scope) {
-		return toolErr("forbidden", "当前授权缺少重放该操作所需 scope："+scope, errorNextSteps("forbidden"))
-	}
-	// 申诉处置重放：申诉已结案时不能回放旧成功。
-	if name == "yaji_decide_appeal" {
-		if appealID, _ := args["appealId"].(string); appealID != "" {
-			var status string
-			if err := s.Store.QueryRow(r.Context(), `select status from work_appeals where id=$1`, appealID).Scan(&status); err != nil {
-				return toolErr("not_found", "申诉不存在", errorNextSteps("not_found"))
-			}
-			if status != "open" {
-				return toolErr(workstate.CodeInvalidState, "申诉已处置，不能重放旧的成功结果", errorNextSteps(workstate.CodeInvalidState))
+		if name == "yaji_decide_appeal" {
+			if appealID, _ := args["appealId"].(string); appealID != "" {
+				var status string
+				if err := s.Store.QueryRow(r.Context(), `select status from work_appeals where id=$1`, appealID).Scan(&status); err != nil {
+					return toolErr("not_found", "申诉不存在（目标已删除）", errorNextSteps("not_found"))
+				}
+				if status != "open" && status != "accepted" && status != "rejected" {
+					return toolErr(workstate.CodeInvalidState, "申诉状态已发生独立变化，不能重放旧结果", errorNextSteps(workstate.CodeInvalidState))
+				}
 			}
 		}
+		if workID == "" {
+			return nil
+		}
+		if _, err := s.getWork(r.Context(), workID); err != nil {
+			return toolErr("not_found", "作品不存在（目标已删除）", errorNextSteps("not_found"))
+		}
+		return nil // 管理员动作自身终态允许回放；存在性已复核。
+	}
+	if actor == nil {
+		return toolErr("unauthorized", "重放写请求需要有效身份", errorNextSteps("unauthorized"))
+	}
+	if !actor.HasScope(scope) {
+		return toolErr("forbidden", "当前授权缺少重放该操作所需 scope："+scope, errorNextSteps("forbidden"))
 	}
 	if workID == "" {
 		return nil
 	}
 	work, err := s.getWork(r.Context(), workID)
 	if err != nil {
+		return toolErr("not_found", "作品不存在（目标已删除）", errorNextSteps("not_found"))
+	}
+	ownerOnly := action != "bookmark" && action != "like" && action != "follow" && action != "feedback" &&
+		action != "submit_appeal"
+	if ownerOnly && actor.User.ID != work.OwnerID {
+		return toolErr("forbidden", "当前账号不再是作品作者，不能重放该写操作", errorNextSteps("forbidden"))
+	}
+	if work.Visibility != workstate.VisibilityPublic && actor.User.ID != work.OwnerID {
 		return toolErr("not_found", "作品不存在或不可见", errorNextSteps("not_found"))
 	}
-	adminTool := scope == auth.ScopeAdmin
-	action := ""
-	switch name {
-	case "yaji_unarchive_work":
-		action = "unarchive"
-	case "yaji_archive_work":
-		action = "archive"
+	if work.ModerationState == workstate.ModerationTakenDown && action != "submit_appeal" {
+		return toolErr(workstate.CodeWorkTakenDown, "作品已下架，不能重放旧的成功结果", errorNextSteps(workstate.CodeWorkTakenDown))
 	}
-	if !adminTool {
-		if work.ModerationState == workstate.ModerationTakenDown {
-			return toolErr(workstate.CodeWorkTakenDown, "作品已下架，不能重放旧的成功结果", errorNextSteps(workstate.CodeWorkTakenDown))
-		}
-		if work.Visibility != workstate.VisibilityPublic && actor.User.ID != work.OwnerID {
-			return toolErr("not_found", "作品不存在或不可见", errorNextSteps("not_found"))
-		}
-		if work.ArchivedAt != nil && action != "unarchive" {
-			return toolErr(workstate.CodeWorkArchived, "作品已归档，写操作不能重放旧的成功结果", errorNextSteps(workstate.CodeWorkArchived))
-		}
+	if work.ArchivedAt != nil && action != "archive" && action != "unarchive" &&
+		action != "bookmark" && action != "like" && action != "follow" && action != "feedback" {
+		return toolErr(workstate.CodeWorkArchived, "作品已归档，写操作不能重放旧的成功结果", errorNextSteps(workstate.CodeWorkArchived))
 	}
-	if versionID != "" {
-		version, verr := s.getVersionInWork(r.Context(), workID, versionID)
-		if verr != nil {
-			return toolErr(workstate.CodeVersionNotFound, "指定版本不可见", errorNextSteps(workstate.CodeVersionNotFound))
+	if versionID == "" {
+		return nil
+	}
+	version, verr := s.getVersionInWork(r.Context(), workID, versionID)
+	if verr != nil {
+		return toolErr(workstate.CodeVersionNotFound, "指定版本不存在（目标已删除）", errorNextSteps(workstate.CodeVersionNotFound))
+	}
+	if version.Status == workstate.VersionWithdrawn && action != "withdraw_version" {
+		return toolErr(workstate.CodeVersionNotFound, "版本已撤回，不能重放旧的成功结果", errorNextSteps(workstate.CodeVersionNotFound))
+	}
+	if version.Status == workstate.VersionQuarantined && action != "admin_takedown_version" {
+		return toolErr(workstate.CodeVersionNotFound, "版本已隔离，不能重放旧的成功结果", errorNextSteps(workstate.CodeVersionNotFound))
+	}
+	// 票据撤销另判：下载/预览票重放按当前分发/预览资格判断，撤销后不得回放旧 URL。
+	if action == "download_ticket" || action == "preview_ticket" {
+		var werr *workstate.Error
+		if action == "preview_ticket" {
+			werr = workstate.CanPreview(workProjection(work), versionProjection(version), workstateViewer(actor))
+		} else {
+			werr = workstate.CanDistribute(workProjection(work), versionProjection(version), workstateViewer(actor), work.AllowDownload)
 		}
-		if version.Status == workstate.VersionWithdrawn || version.Status == workstate.VersionQuarantined {
-			return toolErr(workstate.CodeVersionNotFound, "版本已撤回或隔离，不能重放旧的成功结果", errorNextSteps(workstate.CodeVersionNotFound))
+		if werr != nil {
+			return toolErr(werr.Code, "票据授权已撤销，不能重放旧下载/预览结果", errorNextSteps(werr.Code))
 		}
 	}
 	return nil
+}
+
+// mcpReplayAction 把工具名归一化为 A-07 的“动作自身终态”分类。
+func mcpReplayAction(name string) string {
+	switch name {
+	case "yaji_archive_work":
+		return "archive"
+	case "yaji_unarchive_work":
+		return "unarchive"
+	case "yaji_publish_version":
+		return "publish_version"
+	case "yaji_withdraw_version":
+		return "withdraw_version"
+	case "yaji_admin_takedown_version":
+		return "admin_takedown_version"
+	case "yaji_admin_restore_version":
+		return "admin_restore_version"
+	case "yaji_submit_appeal":
+		return "submit_appeal"
+	case "yaji_create_download_ticket":
+		return "download_ticket"
+	case "yaji_create_preview_ticket":
+		return "preview_ticket"
+	case "yaji_bookmark_work":
+		return "bookmark"
+	case "yaji_like_work":
+		return "like"
+	case "yaji_follow_user":
+		return "follow"
+	case "yaji_submit_feedback":
+		return "feedback"
+	default:
+		return "write"
+	}
+}
+
+// resolveMCPPackageWork 按 @owner/slug 解析作品；A-08：支持 work_slug_aliases 别名，
+// 但墓碑期/已删除作品必须 404，不得解析到新 work（同名重建由 A-05 的 claim 锁阻止）。
+func (s *Server) resolveMCPPackageWork(ctx context.Context, ref *packages.PackageRef) (*model.Work, *mcp.ToolError) {
+	work, err := db.One[model.Work](ctx, s.Store, `select w.* from works w join users u on u.id=w.owner_id
+		where lower(u.username)=lower($1) and lower(w.slug)=lower($2)`, ref.Owner, ref.Slug)
+	if err == nil {
+		return work, nil
+	}
+	alias, aerr := db.One[model.WorkSlugAlias](ctx, s.Store, `select * from work_slug_aliases
+		where lower(old_slug)=lower($1) and expires_at > now() and owner_id in
+			(select id from users where lower(username)=lower($2))`, ref.Slug, ref.Owner)
+	if aerr == nil {
+		work, werr := db.One[model.Work](ctx, s.Store, `select * from works where id=$1`, alias.WorkID)
+		if werr == nil {
+			return work, nil
+		}
+	}
+	return nil, toolErr("not_found", "包不存在或别名已过期（墓碑期旧包引用不换包）", errorNextSteps("not_found"))
+}
+
+// mcpDefaultVersionReason 区分空 default 的原因（A-08）。
+func (s *Server) mcpDefaultVersionReason(ctx context.Context, workID string) string {
+	var published, stable int
+	if err := s.Store.QueryRow(ctx, `select
+		count(*) filter (where status='published'),
+		count(*) filter (where status='published' and not prerelease)
+		from work_versions where work_id=$1`, workID).Scan(&published, &stable); err != nil {
+		return "unknown"
+	}
+	switch {
+	case published == 0:
+		return "no_published_version"
+	case stable == 0:
+		return "prerelease_only"
+	default:
+		// 有正式版但 default 指针为空/悬空：服务端尚未重算或指针不可用。
+		return "default_unrecomputed"
+	}
 }
 
 type agentToolContextKey struct{}
@@ -483,6 +586,15 @@ func parseMCPPackageRef(raw string) (owner, slug, selector string, ok bool) {
 
 // dispatchTool 将 MCP 工具映射为同一业务 handler 的内部调用。
 func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, args json.RawMessage) (int, map[string]any, *mcp.ToolError) {
+	// A-06（lead 裁决）：publishReview=auto 时审批队列/批准/拒绝工具整体不可用，
+	// 与 HTTP 同一开关返回 409 manual_mode_disabled，不能因“审批不存在”先返回 404 掩盖模式。
+	if s.Cfg.PublishReview != "manual" {
+		switch name {
+		case "yaji_list_pending_approvals", "yaji_approve_action", "yaji_deny_action":
+			return http.StatusConflict, nil, toolErr("manual_mode_disabled",
+				"当前为自动发布模式，审批队列与审批动作不可用", errorNextSteps("manual_mode_disabled"))
+		}
+	}
 	// P1 增量工具（mcp_p1_tools.go）优先；handled=false 才落到下面的旧工具 switch。
 	if status, body, terr, handled := s.DispatchP1Tool(r, actor, name, args); handled {
 		return status, body, terr
@@ -552,28 +664,55 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 		workID := get("workId")
 		version := get("version")
 		if workID == "" {
-			ref := get("packageRef")
-			if ref == "" {
+			rawRef := get("packageRef")
+			if rawRef == "" {
 				return 0, nil, badToolArgs("必须提供 workId 或 packageRef")
 			}
-			owner, slug, refVersion, ok := parseMCPPackageRef(ref)
-			if !ok {
-				return 0, nil, badToolArgs("packageRef 格式应为 @owner/slug[@versionOrTag]")
+			// A-08：统一 ParsePackageRef，支持 @owner/slug、@latest/@next、精确 build 与别名。
+			ref, perr := packages.ParsePackageRef(rawRef)
+			if perr != nil {
+				return 0, nil, badToolArgs("packageRef 不合法：" + perr.Error())
 			}
-			if refVersion != "" {
-				version = refVersion
+			work, werr := s.resolveMCPPackageWork(r.Context(), ref)
+			if werr != nil {
+				return 0, nil, werr
 			}
-			// 按 canonical 包名反查作品 ID；私有作品同样可查（授权由后续 HTTP 读守卫判定）。
-			if err := s.Store.QueryRow(r.Context(), `select w.id from works w join users u on u.id=w.owner_id
-				where lower(u.username)=lower($1) and lower(w.slug)=lower($2)`, owner, slug).Scan(&workID); err != nil || workID == "" {
-				return 0, nil, toolErr("not_found", "包不存在或无权读取", errorNextSteps("not_found"))
+			workID = work.ID
+			if version == "" {
+				versions, verr := db.All[model.WorkVersion](r.Context(), s.Store,
+					`select * from work_versions where work_id=$1`, work.ID)
+				if verr != nil {
+					return 0, nil, toolErr("internal", "读取版本失败", errorNextSteps("internal"))
+				}
+				selected, serr := packages.SelectVersion(versions, work.DefaultVersionID, ref.Selector)
+				if serr != nil {
+					code := "version_not_found"
+					if ve, ok := serr.(*packages.VersionError); ok && ve.Code != "" {
+						code = ve.Code
+					}
+					// A-08：@latest/空选择器在“无默认正式版”时仍返回作品元数据 + defaultVersionReason，
+					// 让 Agent 区分“已重算为空/仅预发布”；显式 @next/精确版解析失败仍报对应错误。
+					if code != "no_stable_version" || (ref.Selector != "latest" && ref.Selector != "") {
+						return 0, nil, toolErr(code, "包引用无法解析到可读版本："+serr.Error(), errorNextSteps(code))
+					}
+				} else {
+					version = selected.ID
+				}
 			}
 		}
 		path := "/api/works/" + url.PathEscape(workID)
 		if version != "" {
 			path += "?version=" + url.QueryEscape(version)
 		}
-		return do("GET", path, nil, "")
+		status, body, terr := do("GET", path, nil, "")
+		// A-08：空 default 不应只给 null；区分“无已发布版本/仅预发布/指针不可用”，
+		// 让 Agent 能判断是已重算为空还是数据尚未重算。
+		if terr == nil && status == http.StatusOK && body != nil {
+			if v, ok := body["version"]; !ok || v == nil {
+				body["defaultVersionReason"] = s.mcpDefaultVersionReason(r.Context(), workID)
+			}
+		}
+		return status, body, terr
 	case "yaji_get_version":
 		if err := required("versionId"); err != nil {
 			return 0, nil, err

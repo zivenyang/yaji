@@ -53,11 +53,14 @@ type Limits struct {
 	MaxRatio        int64
 }
 
+// DefaultLimits 是制品安全上限（S-01 裁决：多分片合并 ≤100 MiB 可建版、
+// 单文件 ≤10 MiB）。MaxPackageBytes/MaxTotalBytes 与传输/会话上限一致，
+// 避免“上传/complete 成功但建版 400”；MaxFileBytes 对齐单文件上传上限。
 var DefaultLimits = Limits{
-	MaxPackageBytes: 10 << 20,
+	MaxPackageBytes: 100 << 20,
 	MaxFiles:        500,
-	MaxFileBytes:    5 << 20,
-	MaxTotalBytes:   25 << 20,
+	MaxFileBytes:    10 << 20,
+	MaxTotalBytes:   100 << 20,
 	MaxPathLength:   400,
 	MaxRatio:        200,
 }

@@ -240,7 +240,7 @@ func TestP1_17RegistryCacheLayering(t *testing.T) {
 		return resp.StatusCode, resp.Header, body
 	}
 
-	// 动态 tag（latest）：短 TTL + must-revalidate，禁止 immutable 长缓存。
+	// S-03（lead 裁决）：公开 manifest/dist/files 一律 30s must-revalidate，禁止 immutable。
 	status, latestHdr, latestBody := get(regBase+"latest", "")
 	if status != http.StatusOK {
 		t.Fatalf("GET manifest latest 期望 200，实际 %d", status)
@@ -251,13 +251,13 @@ func TestP1_17RegistryCacheLayering(t *testing.T) {
 	}
 	latestETag := latestHdr.Get("ETag")
 
-	// 精确版 manifest：长缓存 immutable。
+	// 精确版 manifest 也不再 immutable：授权可撤销，内容身份由 ETag/摘要保证。
 	status, exactHdr, _ := get(regBase+fx.semver, "")
 	if status != http.StatusOK {
 		t.Fatalf("GET manifest exact 期望 200，实际 %d", status)
 	}
-	if cc := exactHdr.Get("Cache-Control"); !strings.Contains(cc, "immutable") {
-		t.Fatalf("精确版 manifest 应长缓存 immutable，实际 %q", cc)
+	if cc := exactHdr.Get("Cache-Control"); !strings.Contains(cc, "max-age=30") || !strings.Contains(cc, "must-revalidate") || strings.Contains(cc, "immutable") {
+		t.Fatalf("精确版 manifest 缓存策略错误：%q", cc)
 	}
 	// 精确版条件请求：304 且表示头一致。
 	status, condHdr, _ := get(regBase+fx.semver, exactHdr.Get("ETag"))
@@ -272,20 +272,20 @@ func TestP1_17RegistryCacheLayering(t *testing.T) {
 		t.Fatalf("latest manifest 条件请求期望 304，实际 %d", status)
 	}
 
-	// dist / files 精确版：长缓存 immutable。
+	// dist / files 精确版同样 30s must-revalidate（S-03）。
 	status, distHdr, _ := get(regBase+fx.semver+"/dist", "")
 	if status != http.StatusOK {
 		t.Fatalf("GET dist 期望 200，实际 %d", status)
 	}
-	if cc := distHdr.Get("Cache-Control"); !strings.Contains(cc, "immutable") {
-		t.Fatalf("精确版 dist 应长缓存 immutable，实际 %q", cc)
+	if cc := distHdr.Get("Cache-Control"); !strings.Contains(cc, "max-age=30") || !strings.Contains(cc, "must-revalidate") || strings.Contains(cc, "immutable") {
+		t.Fatalf("精确版 dist 缓存策略错误：%q", cc)
 	}
 	status, fileHdr, _ := get(regBase+fx.semver+"/files/index.html", "")
 	if status != http.StatusOK {
 		t.Fatalf("GET files 期望 200，实际 %d", status)
 	}
-	if cc := fileHdr.Get("Cache-Control"); !strings.Contains(cc, "immutable") {
-		t.Fatalf("精确版 files 应长缓存 immutable，实际 %q", cc)
+	if cc := fileHdr.Get("Cache-Control"); !strings.Contains(cc, "max-age=30") || !strings.Contains(cc, "must-revalidate") || strings.Contains(cc, "immutable") {
+		t.Fatalf("精确版 files 缓存策略错误：%q", cc)
 	}
 	// 动态 tag 的 dist 必须短缓存（不允许 immutable）。
 	status, tagDistHdr, _ := get(regBase+"latest/dist", "")
@@ -964,7 +964,7 @@ func TestP1_13IdempotentReplayStateGuards(t *testing.T) {
 		t.Fatalf("撤回后重放错误码期望 version_not_found，实际 %q %+v", code, out)
 	}
 
-	// 4) MCP：申诉处置重放 → 409 invalid_state（不能重复处置）。
+	// 4) A-07：申诉处置重放返回首次成功（动作自身终态），不报 invalid_state；审计不新增。
 	td2 := fx.admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+fx.workID+"/takedown",
 		map[string]any{"category": "security", "internalReason": "P1-13 申诉重放守卫下架"})
 	action2, _ := td2["actionId"].(string)
@@ -984,11 +984,11 @@ func TestP1_13IdempotentReplayStateGuards(t *testing.T) {
 	bad, replayDecide := mcpCallTool(t, e.origin, adminToken, "yaji_decide_appeal", map[string]any{
 		"appealId": appealID, "decision": "accepted", "reason": "P1-13 处理申诉",
 	}, "p1-13-mcp-decide-1")
-	if !bad {
-		t.Fatalf("已处置申诉的重放不应成功: %+v", replayDecide)
+	if bad {
+		t.Fatalf("A-07：动作自身终态（已处理申诉）同键重放应返回首次成功，不应拒绝: %+v", replayDecide)
 	}
-	if code, _ := replayDecide["code"].(string); code != "invalid_state" {
-		t.Fatalf("申诉重复处置重放错误码期望 invalid_state，实际 %q %+v", code, replayDecide)
+	if replayed, _ := replayDecide["idempotentReplayed"].(bool); !replayed {
+		t.Fatalf("A-07：重放结果应标记 idempotentReplayed: %+v", replayDecide)
 	}
 	_ = action2
 }

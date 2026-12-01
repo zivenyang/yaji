@@ -1,0 +1,7 @@
+SDK 2026/12/01 09:15:46 WARN Response has no supported checksum. Not validating response payload.
+=== P1 回填摘要（APPLY）===
+prerelease 变更=0 kind 变更=0 docSubtype 变更=0
+slug 赋值=1（生成=1 归一=0 锁时间=1）剩余空 slug=0
+default/latest 指针更新=1（清空=0）
+旧对象存储迁移：成功=1 已校验=1 删除旧对象=2 失败=0 剩余=0
+schema 已收紧：works.slug NOT NULL

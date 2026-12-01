@@ -1,0 +1,5 @@
+# Q-01 允许的 SKIP 白名单：仅明确环境型（每行 TestName<TAB>原因）。
+# 产品错误（kind_pending/invalid_artifact/unsupported_kind 等）一律不得在此豁免。
+TestMockLDAPProtocol	需要 mock LDAP profile/外部 LDAP 服务（环境型）
+TestMockLDAPRejectsUntrustedCA	需要 mock LDAP profile/外部 LDAP 服务（环境型）
+TestMockLDAPRejectsHostnameMismatch	需要 mock LDAP profile/外部 LDAP 服务（环境型）

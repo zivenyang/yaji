@@ -1,0 +1,10 @@
+{
+  "id": "N11.5",
+  "label": "撤回后旧票据失效 + 旧字段 field_removed",
+  "result": "FAIL",
+  "reason": "创建票据回归作品 HTTP 404",
+  "note": "",
+  "httpStatus": "404",
+  "method": "POST",
+  "path": "/api/works"
+}

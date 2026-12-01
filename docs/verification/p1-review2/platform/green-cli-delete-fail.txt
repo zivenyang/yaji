@@ -1,0 +1,16 @@
+SDK 2026/12/01 09:17:24 WARN Response has no supported checksum. Not validating response payload.
+SDK 2026/12/01 09:17:24 WARN Response has no supported checksum. Not validating response payload.
+SDK 2026/12/01 09:17:24 WARN Response has no supported checksum. Not validating response payload.
+SDK 2026/12/01 09:17:24 WARN Response has no supported checksum. Not validating response payload.
+SDK 2026/12/01 09:17:24 WARN Response has no supported checksum. Not validating response payload.
+SDK 2026/12/01 09:17:24 WARN Response has no supported checksum. Not validating response payload.
+=== P1 回填摘要（APPLY）===
+prerelease 变更=0 kind 变更=0 docSubtype 变更=0
+slug 赋值=0（生成=0 归一=0 锁时间=0）剩余空 slug=0
+default/latest 指针更新=0（清空=0）
+旧对象存储迁移：成功=0 已校验=0 删除旧对象=0 失败=1 剩余=1 旧对象残留=2 扫描版本=1 游标=
+模式：cleanup-only（完成条件=回读字节校验+旧对象实际残留 0；残留不接受 -allow-partial）
+WARN 版本 ver_chain 回填状态=failed registry: 旧对象清理失败: 删除旧对象 versions/ver_chain/package 失败: 注入故障：Delete 失败; 删除旧对象 versions/ver_chain/files/README.md 失败: 注入故障：Delete 失败
+FAIL 版本 ver_chain 存储迁移失败: registry: 旧对象清理失败: 删除旧对象 versions/ver_chain/package 失败: 注入故障：Delete 失败; 删除旧对象 versions/ver_chain/files/README.md 失败: 注入故障：Delete 失败
+FAIL 有 1 个版本未完成旧对象迁移/校验/清理（exit 非零，schema 不应收紧）
+time=2026-12-01T09:17:24.209Z level=ERROR msg="P1 回填失败" error="migrate: 回填未全部完成: 2 项失败（详见回填摘要与日志）"

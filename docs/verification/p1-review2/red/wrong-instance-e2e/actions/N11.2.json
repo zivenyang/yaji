@@ -1,0 +1,10 @@
+{
+  "id": "N11.2",
+  "label": "dist_sha256 可信",
+  "result": "SKIP",
+  "reason": "前置未就绪：N01 未就绪",
+  "note": "",
+  "httpStatus": "404",
+  "method": "POST",
+  "path": "/api/works"
+}

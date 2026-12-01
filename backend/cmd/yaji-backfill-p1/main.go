@@ -65,12 +65,13 @@ func run(logger *slog.Logger, dryRun, skipStorage, allowPartial, cleanupOnly boo
 		if err := s3.EnsureBucket(ctx); err != nil {
 			return err
 		}
-		blob = s3
+		// R-03 CLI 负控：仅当显式设置 YAJI_BACKFILL_FAULT 时包装故障注入。
+		blob = wrapBackfillFaults(s3)
 	} else {
 		fmt.Println("WARN -skip-storage：未连接对象存储；仍有未迁移版本时 Registry/下载不可用，不得签发布完成")
 	}
 
-	runner := migrate.New(store, blob, cfg, migrate.Options{DryRun: dryRun, SkipStorage: skipStorage, AllowPartial: allowPartial, Limit: limit})
+	runner := migrate.New(store, blob, cfg, migrate.Options{DryRun: dryRun, SkipStorage: skipStorage, AllowPartial: allowPartial, CleanupOnly: cleanupOnly, Limit: limit})
 	runErr := runner.Run(ctx)
 	report := runner.Report()
 	if report != nil {
@@ -130,12 +131,16 @@ func printSummary(report *migrate.Report) {
 	if report.Storage.Skipped {
 		fmt.Printf("旧对象存储迁移：已跳过（-skip-storage）剩余未迁移=%d（Registry/下载不可用）\n", report.Storage.Remaining)
 	} else {
-		fmt.Printf("旧对象存储迁移：成功=%d 已校验=%d 删除旧对象=%d 失败=%d 剩余=%d\n",
+		fmt.Printf("旧对象存储迁移：成功=%d 已校验=%d 删除旧对象=%d 失败=%d 剩余=%d 旧对象残留=%d 扫描版本=%d 游标=%s\n",
 			report.Storage.Migrated, report.Storage.Verified, report.Storage.Deleted,
-			report.Storage.Failed, report.Storage.Remaining)
+			report.Storage.Failed, report.Storage.Remaining, report.Storage.Residual,
+			report.Storage.CleanupScanned, report.Storage.Cursor)
 	}
 	if len(report.LegacyArchivedPrivatized) > 0 {
 		fmt.Printf("P0-03 存量归档转 private：%d 个 -> %v\n", len(report.LegacyArchivedPrivatized), report.LegacyArchivedPrivatized)
+	}
+	if report.CleanupOnly {
+		fmt.Println("模式：cleanup-only（完成条件=回读字节校验+旧对象实际残留 0；残留不接受 -allow-partial）")
 	}
 	if report.AllowPartial && report.Storage.Remaining > 0 {
 		fmt.Println("报告标记：PARTIAL（allowPartial=true）")

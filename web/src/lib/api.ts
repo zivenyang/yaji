@@ -611,9 +611,7 @@ class ApiClient {
     return toPage(await this.request<unknown>('/api/admin/reports'), mapFeedback, ['reports', 'feedback', 'items'])
   }
 
-  async adminQuality(): Promise<Page<Feedback>> {
-    return toPage(await this.request<unknown>('/api/admin/quality'), mapFeedback, ['quality', 'feedback', 'items'])
-  }
+
 
   async members(): Promise<Page<MemberSummary>> {
     return toPage(await this.request<unknown>('/api/admin/members'), mapMember, ['members', 'items'])

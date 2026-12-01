@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { mapVersionView, mapWorkCard } from '../src/lib/api-mapping.ts'
-import { canOpenImmersivePreview, isPublicPublished, mainDocumentPath, pickDocumentEntry, pickFileEntry } from '../src/lib/version-file.ts'
+import { canOpenImmersivePreview, embeddedFileText, isPublicPublished, mainDocumentPath, pickDocumentEntry, pickFileEntry } from '../src/lib/version-file.ts'
 
 function version(overrides: Record<string, unknown> = {}) {
   return mapVersionView({
@@ -59,4 +59,11 @@ test('only a web preview with a concrete entry can open the ticket-backed immers
   assert.equal(canOpenImmersivePreview(version({ preview: { kind: 'web', entryPath: null, url: null } })), false)
   assert.equal(canOpenImmersivePreview(version({ preview: { kind: 'collection', entryPath: null, url: null } })), false)
   assert.equal(canOpenImmersivePreview(version({ preview: { kind: 'document', entryPath: 'README.md', url: null } })), false, 'non-web previews stay in the inline directory/file view')
+})
+
+
+test('detail file text is used as a read-only fallback without a download request', async () => {
+  const withText = version({ files: [{ path: 'docs/guide.md', size: 10, sha256: 'sha256:a', contentType: 'text/markdown', text: '# Embedded guide' }] })
+  assert.equal(embeddedFileText(withText, 'docs/guide.md'), '# Embedded guide')
+  assert.equal(embeddedFileText(withText, 'docs/missing.md'), undefined)
 })

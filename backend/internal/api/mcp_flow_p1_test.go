@@ -54,6 +54,8 @@ func TestP1MCPToolListAndScope(t *testing.T) {
 		"yaji_submit_appeal", "yaji_get_work_moderation", "yaji_list_admin_works",
 		"yaji_get_registry_health", "yaji_feature_work", "yaji_list_members",
 		"yaji_disable_member", "yaji_enable_member",
+		// A-08 新增入口
+		"yaji_delete_work", "yaji_set_work_slug",
 	} {
 		if tools[name] == nil {
 			t.Fatalf("tools/list 缺少 §10.9 工具 %s", name)

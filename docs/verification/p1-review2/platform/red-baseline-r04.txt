@@ -1,0 +1,12 @@
+=== RUN   TestR04PutVsGCReuseExpired
+    integration_r04_test.go:104: GC（Put 持锁期间） 不应在持锁期间完成，实际返回 &{DryRun:false OlderThan:0s Limit:100 Candidates:[sha256:a936f6148fed4b3053bc00bb9fe17ae6e03947f2a8392bb3ab9afc054a2641f8] Removed:[sha256:a936f6148fed4b3053bc00bb9fe17ae6e03947f2a8392bb3ab9afc054a2641f8] Failed:[]}
+--- FAIL: TestR04PutVsGCReuseExpired (2.30s)
+=== RUN   TestR04ReleaseVsPut
+    integration_r04_test.go:162: Release（Put 持锁期间） 不应在持锁期间完成，实际返回 1
+--- FAIL: TestR04ReleaseVsPut (1.49s)
+=== RUN   TestR04ReconcileVsPut
+    integration_r04_test.go:210: Reconcile（Put 持锁期间） 不应在持锁期间完成，实际返回 &{DryRun:false Checked:4 Changed:[{SHA256:sha256:a2f098956b23964707174d69fa7a9964a320bd34186dd4501cb07b37d2058b59 Before:99 After:1}] Missing:[]}
+--- FAIL: TestR04ReconcileVsPut (1.35s)
+FAIL
+FAIL	yaji/internal/registry	5.513s
+FAIL

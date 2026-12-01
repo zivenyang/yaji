@@ -1,0 +1,10 @@
+{
+  "id": "N07.6",
+  "label": "协议冲突手动优先 + 原始文件保留",
+  "result": "PASS",
+  "reason": "",
+  "note": "冲突候选可见；手动选择 MIT 生效且源 LICENSE 保留",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/works/wk_1rvg96p4hbij1ikud3e0/versions/ver_qhv3sa1t07j6dpec4ju0/publish"
+}

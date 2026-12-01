@@ -1,0 +1,2 @@
+ok  	yaji/internal/migrate	9.263s
+ok  	yaji/internal/registry	11.294s

@@ -67,3 +67,10 @@ func TestSHA256Hex(t *testing.T) {
 		t.Fatalf("SHA256Hex 结果不正确: %s", got)
 	}
 }
+
+func TestMaxObjectReadBytesCoversS01(t *testing.T) {
+	// S-01：100 MiB 制品必须可完整读取，不能被旧 32 MiB 截断。
+	if MaxObjectReadBytes < 100<<20 {
+		t.Fatalf("MaxObjectReadBytes=%d 小于 100MiB", MaxObjectReadBytes)
+	}
+}

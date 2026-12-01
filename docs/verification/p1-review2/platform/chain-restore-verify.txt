@@ -1,0 +1,13 @@
+=== R-03 链：恢复后校验（2026-12-01T09:14:17Z）===
+ works | versions | schema | state_done | residual_state 
+-------+----------+--------+------------+----------------
+     1 |        1 |     11 |          1 |              0
+(1 row)
+
+旧 versions/ 对象=0 blobs=2 manifests=1
+dist_sha256=sha256:44950d9ffae37ece39d86c6bff325c3704cc98e6c73662c5bb38b09a9d0f5697
+恢复 bucket 字节 sha=44950d9ffae37ece39d86c6bff325c3704cc98e6c73662c5bb38b09a9d0f5697
+=== 链：恢复实例上 cleanup-only 幂等 ===
+旧对象存储迁移：成功=1 已校验=1 删除旧对象=2 失败=0 剩余=0 旧对象残留=0 扫描版本=1 游标=ver_chain
+schema 已收紧：works.slug NOT NULL
+cleanup-only exit=0

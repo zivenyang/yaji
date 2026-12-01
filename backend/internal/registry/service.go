@@ -171,11 +171,13 @@ func artifactReady(v *model.WorkVersion) bool {
 		v.DistSHA256 != nil && v.DistSize != nil && v.ManifestSHA256 != nil
 }
 
-// publishedVersions 过滤已发布且分发产物就绪的版本，并按 SemVer 优先级降序排列。
+// publishedVersions 过滤“已发布 + 分发产物就绪 + 可公开暴露（法务/扫描，R-01）”
+// 的版本，并按 SemVer 优先级降序排列。Registry 是匿名公开面，未确认/被阻断版本
+// 不得出现在 packument/manifest/dist/files/tag 解析中的任何一处。
 func publishedVersions(versions []model.WorkVersion) []model.WorkVersion {
 	out := make([]model.WorkVersion, 0, len(versions))
 	for _, v := range versions {
-		if artifactReady(&v) {
+		if artifactReady(&v) && publiclyExposable(&v) {
 			out = append(out, v)
 		}
 	}

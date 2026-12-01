@@ -61,7 +61,7 @@ export function applyAdminCommand(data:Data,role:DemoRole,command:AdminCommand,r
     const target=`${work.title} · ${work.id} @ ${version.id}`
     if (command.type==='recommend') {
       if (work.recommended!==command.expected||work.recommended===version.id) return stop('stale')
-      return applied(change({recommended:version.id}),'设为推荐版本',target)
+      return applied(change({recommended:version.id}),'设为默认版本',target)
     }
     return applied(change({recommended:recommendedAfterWithdrawal(work,version.id),versions:work.versions.map(v=>v===version?{...v,state:'withdrawn'}:v)}),'撤回版本',target)
   }

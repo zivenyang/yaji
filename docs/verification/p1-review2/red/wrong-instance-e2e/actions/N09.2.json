@@ -1,0 +1,10 @@
+{
+  "id": "N09.2",
+  "label": "分享链接锁固定版 + 不存在的版本不回退",
+  "result": "SKIP",
+  "reason": "前置未就绪：N01 未就绪",
+  "note": "",
+  "httpStatus": "404",
+  "method": "POST",
+  "path": "/api/works"
+}

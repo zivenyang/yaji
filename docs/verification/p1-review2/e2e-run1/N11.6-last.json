@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "field_removed",
+    "message": "字段 recommendedVersionId 已移除，默认版本由服务端按 SemVer 自动维护",
+    "details": {},
+    "operationId": "op_0js3mltc6jb8k0ja6q30"
+  }
+}

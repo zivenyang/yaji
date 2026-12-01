@@ -157,7 +157,8 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/feedback/{id}/resolve", s.handleResolveFeedback)
 	m.HandleFunc("POST /api/feedback/{id}/dismiss", s.handleDismissFeedback)
 	m.HandleFunc("GET /api/admin/reports", s.handleAdminReports)
-	m.HandleFunc("GET /api/admin/quality", s.handleAdminQuality)
+	// A-06（lead 裁决）：旧 quality 管理队列整体删除（路由/UI/契约计数移除）；
+	// feedback 历史表保留只读，旧 report 举报治理队列按 P1 兜底保留。
 
 	// 审批
 	m.HandleFunc("GET /api/approvals", s.handleListApprovals)

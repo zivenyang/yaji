@@ -26,7 +26,6 @@ import {
 import { useAction, useApiQuery } from '@/lib/use-api'
 
 const contentRoute = getRouteApi('/admin/content')
-const reportsRoute = getRouteApi('/admin/reports')
 const moderationRoute = getRouteApi('/admin/moderation')
 
 const categories: readonly ModerationCategory[] = [
@@ -355,9 +354,10 @@ export function AdminModerationPage() {
 }
 
 export function AdminApprovalsPage() {
-  const { user } = useAuth()
+  const { user, instance } = useAuth()
+  const manual = showsApprovalQueue(instance.publishReview)
   const { t, language } = useI18n()
-  const query = useApiQuery(['admin-approvals', 'pending'], () => api.approvals('pending'))
+  const query = useApiQuery(['admin-approvals', 'pending', manual ? 'manual' : 'auto'], async () => manual ? api.approvals('pending') : { items: [], nextCursor: null })
   const action = useAction()
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
   function decide(approval: Approval, decision: 'approve' | 'deny') {
@@ -382,7 +382,7 @@ export function AdminApprovalsPage() {
     <Card>
       <CardHeader><CardTitle>{t('admin.approvals.title')}</CardTitle><CardDescription>{t('admin.approvals.description')}</CardDescription></CardHeader>
       <CardContent className="grid gap-3">
-        {query.loading ? <LoadingBlock label={t('admin.approvals.loading')} /> : query.error ? <ErrorBlock error={query.error} title={t('admin.approvals.failed')} onRetry={query.reload} />
+        {!manual ? <NoResults title={t('admin.approvals.manualOnlyTitle')} detail={t('admin.approvals.manualOnlyDetail')} /> : query.loading ? <LoadingBlock label={t('admin.approvals.loading')} /> : query.error ? <ErrorBlock error={query.error} title={t('admin.approvals.failed')} onRetry={query.reload} />
           : query.data?.items.length ? query.data.items.map(approval => {
             const own = approval.requester.id === user?.id
             return <Card key={approval.id} className="min-w-0">
@@ -407,10 +407,7 @@ export function AdminApprovalsPage() {
 
 export function AdminReportsPage() {
   const { t, language } = useI18n()
-  const { queue } = reportsRoute.useSearch()
-  const navigate = reportsRoute.useNavigate()
   const reports = useApiQuery(['admin-reports'], () => api.adminReports())
-  const quality = useApiQuery(['admin-quality'], () => api.adminQuality())
   const action = useAction()
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
   function dismiss(item: Feedback) {
@@ -442,11 +439,8 @@ export function AdminReportsPage() {
   }
   return <div className="grid gap-4">
     <h2 className="text-xl font-semibold">{t('admin.reports.title')}</h2>
-    <Tabs value={queue ?? 'report'} onValueChange={value => void navigate({ search: { queue: value === 'quality' ? 'quality' : undefined }, replace: true, resetScroll: false })}>
-      <TabsList aria-label={t('admin.reports.tabsLabel')}><TabsTrigger value="report">{t('admin.reports.tab.report')}</TabsTrigger><TabsTrigger value="quality">{t('admin.reports.tab.quality')}</TabsTrigger></TabsList>
-      <TabsContent value="report" className="grid gap-3">{list(reports.loading, reports.error, reports.reload, reports.data?.items ?? [], 'report')}</TabsContent>
-      <TabsContent value="quality" className="grid gap-3">{list(quality.loading, quality.error, quality.reload, quality.data?.items ?? [], 'quality')}</TabsContent>
-    </Tabs>
+    <p className="text-sm text-muted-foreground">{t('admin.reports.reportOnlyNote')}</p>
+    <div className="grid gap-3">{list(reports.loading, reports.error, reports.reload, reports.data?.items ?? [], 'report')}</div>
     <ActionStatus message={action.message} error={action.error} />
     <ConfirmReason pending={confirmation} onClose={() => setConfirmation(null)} />
   </div>

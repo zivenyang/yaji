@@ -1,0 +1,10 @@
+{
+  "id": "N04.3",
+  "label": "默认路径不产生首次公开审批",
+  "result": "PASS",
+  "reason": "",
+  "note": "",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/approvals?status=pending"
+}

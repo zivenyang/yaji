@@ -1,0 +1,11 @@
+runId=review2-full3-091604
+isolation=1
+project=yaji-it-508cfa08
+network=yaji-it-508cfa08-net
+dbName=yaji_it_508cfa08
+bucket=yaji-it-508cfa08
+anonVolumes=70d503206d3eab465d768dc5b4d8e311d16123b30dd57110bc7b1747bd09c7c8 8bd8c20ae5bafe0b5ca161f79ab5d9d74a26e91444e32ab6a9c842a3931a2b6a
+pgPort=49690
+rustfsPort=49691
+testExit=1
+cleanupFailures=0

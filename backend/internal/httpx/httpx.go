@@ -20,8 +20,9 @@ import (
 const (
 	// MaxJSONBody 是普通 JSON 请求体上限。
 	MaxJSONBody int64 = 1 << 20
-	// MaxUploadBody 是制品上传（multipart/transfer）请求体上限，10 MiB + 包结构开销。
-	MaxUploadBody int64 = 12 << 20
+	// MaxUploadBody 是制品上传（multipart/transfer）请求体上限（S-01 裁决：合并后
+	// 版本包 ≤100 MiB；单文件 ≤10 MiB 由 upload/artifacts 层另行限制）。
+	MaxUploadBody int64 = 100 << 20
 )
 
 type ctxKey string

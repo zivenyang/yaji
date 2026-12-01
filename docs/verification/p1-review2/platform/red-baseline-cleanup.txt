@@ -1,0 +1,6 @@
+=== P1 回填摘要（APPLY）===
+prerelease 变更=0 kind 变更=0 docSubtype 变更=0
+slug 赋值=0（生成=0 归一=0 锁时间=0）剩余空 slug=0
+default/latest 指针更新=0（清空=0）
+旧对象存储迁移：成功=0 已校验=0 删除旧对象=0 失败=0 剩余=0
+schema 已收紧：works.slug NOT NULL

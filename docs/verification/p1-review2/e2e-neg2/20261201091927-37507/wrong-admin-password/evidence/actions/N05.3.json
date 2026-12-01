@@ -1,0 +1,10 @@
+{
+  "id": "N05.3",
+  "label": "作品级收藏 + 收藏列表",
+  "result": "PASS",
+  "reason": "",
+  "note": "",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/me/bookmarks"
+}

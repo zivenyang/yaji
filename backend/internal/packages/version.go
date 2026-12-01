@@ -54,6 +54,7 @@ func HighestPrerelease(versions []model.WorkVersion) *model.WorkVersion {
 //     `1.0.0` 不会命中 `1.0.0+first`，多义/找不到一律 version_not_found。
 func SelectVersionForRef(versions []model.WorkVersion, defaultVersionID *string, selector string) (*model.WorkVersion, error) {
 	ref := strings.ToLower(strings.TrimSpace(selector))
+	ref = strings.TrimPrefix(ref, "@") // 兼容 @latest/@next（包引用/Registry 标签）
 	switch ref {
 	case "", "latest":
 		if defaultVersionID == nil || *defaultVersionID == "" {

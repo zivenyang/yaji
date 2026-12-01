@@ -89,7 +89,7 @@ run_case "wrong-admin-password" "ADMIN_CREDENTIALS_MISSING" \
   YAJI_E2E_ADMIN=admin YAJI_E2E_ADMIN_PASSWORD="definitely-wrong-$(date +%s)"
 
 # case 2：错误目标（端口不可达）—— 必须非零。
-run_case "unreachable-target" "实例不可达" \
+run_case "unreachable-target" "SESSION_UNREADABLE" \
   YAJI_BASE_URL="http://127.0.0.1:1" YAJI_PREVIEW_BASE_URL="$PREVIEW" \
   YAJI_E2E_ALLOWED_ORIGINS="http://127.0.0.1:1"
 

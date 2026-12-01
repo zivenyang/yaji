@@ -69,24 +69,23 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	var reports, quality, appeals, quarantined, failedJobs, activeMembers, pendingApprovals int64
+	// A-06 裁决：旧 quality 管理队列已移除（路由/UI/契约计数），历史表只读、report 队列保留。
+	var reports, appeals, quarantined, failedJobs, activeMembers, pendingApprovals int64
 	err := s.Store.QueryRow(r.Context(), `select
 		 (select count(*) from feedback f join works w on w.id=f.work_id
 		    where f.kind='report' and f.status in ('open','tracking') and w.visibility='public'),
-		 (select count(*) from feedback f join works w on w.id=f.work_id
-		    where f.kind='quality' and f.status in ('open','tracking') and w.visibility='public'),
 		 (select count(*) from work_appeals where status='open'),
 		 (select count(*) from work_versions where status='quarantined'),
 		 (select count(*) from jobs where status='failed'),
 		 (select count(*) from users where status='active'),
 		 (select count(*) from approvals where action='work.publish' and status='pending')`).
-		Scan(&reports, &quality, &appeals, &quarantined, &failedJobs, &activeMembers, &pendingApprovals)
+		Scan(&reports, &appeals, &quarantined, &failedJobs, &activeMembers, &pendingApprovals)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取总览失败"))
 		return
 	}
 	resp := map[string]any{
-		"reports": reports, "quality": quality, "appeals": appeals,
+		"reports": reports, "appeals": appeals,
 		"quarantined": quarantined, "failedJobs": failedJobs, "activeMembers": activeMembers,
 	}
 	// 默认 auto 模式不暴露审批计数；manual 实例才需要审批队列。
@@ -154,7 +153,7 @@ func (s *Server) handleFeatureWork(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, s.notFound())
 		return
 	}
-	ver, err := s.visibleVersion(r.Context(), work)
+	ver, err := s.visibleVersion(r.Context(), work, nil)
 	if err != nil || ver == nil {
 		httpx.WriteError(w, r, s.conflict("invalid_state", "只有公开且有默认正式版的作品可以设为精选"))
 		return
@@ -710,13 +709,31 @@ func (s *Server) handleMyAppeals(w http.ResponseWriter, r *http.Request) {
 
 // handleWorkModeration 所有者/管理员查看作品治理摘要与申诉入口。
 func (s *Server) handleWorkModeration(w http.ResponseWriter, r *http.Request) {
+	// 治理摘要含内部治理字段：按凭证/身份裁缓存（R-02）。
+	w.Header().Set("Cache-Control", workstate.CacheControlPrivateNoStore)
 	actor := s.actor(r)
 	work, err := s.getWork(r.Context(), r.PathValue("workId"))
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	if actor == nil || (actor.User.ID != work.OwnerID && !actor.IsAdmin()) {
+	isOwner := actor != nil && actor.User.ID == work.OwnerID
+	isAdmin := actor != nil && actor.IsAdmin()
+	// A-02：作者摘要与管理员治理分流。
+	//   - 作者仅能读自己的作品摘要；
+	//   - 管理员必须同时具备 yaji:admin scope 与可治理目标（公开/下架作品），
+	//     不能借 yaji:read 或管理员角色读取从未公开的私有作品（break-glass 另计）。
+	if isAdmin && !isOwner {
+		if _, aerr := s.requireScope(r, auth.ScopeAdmin); aerr != nil {
+			httpx.WriteError(w, r, aerr)
+			return
+		}
+		state := workstate.EffectiveState(workProjection(work))
+		if !state.IsPublic() {
+			httpx.WriteError(w, r, s.notFound())
+			return
+		}
+	} else if !isOwner {
 		httpx.WriteError(w, r, s.notFound())
 		return
 	}
@@ -840,7 +857,14 @@ func (s *Server) handleAdminDecideAppeal(w http.ResponseWriter, r *http.Request)
 		if tag.RowsAffected() != 1 {
 			return httpx.Err(http.StatusConflict, "invalid_state", "申诉状态已变化")
 		}
+		// A-04：accepted/rejected 都必须在业务事务内写真实 aud_，驳回不得 auditId 为空。
 		if req.Decision != "accepted" {
+			auditID, aerr := s.auditTx(r.Context(), tx, r, "appeal.decide", "appeal", appeal.ID, "success", req.Reason,
+				map[string]any{"decision": req.Decision, "workId": appeal.WorkID, "restored": false})
+			if aerr != nil {
+				return aerr
+			}
+			decideAuditID = auditID
 			return nil
 		}
 		work, werr := db.One[model.Work](r.Context(), tx, `select * from works where id=$1 for update`, appeal.WorkID)

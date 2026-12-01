@@ -50,6 +50,7 @@ mkdir -p "$OUT" || fail "无法创建输出目录：$OUT"
 
 CLEANUP_FAIL=0
 PG_CONTAINER=""
+ANON_VOLUMES=()
 RUSTFS_CONTAINER=""
 NETWORK=""
 TEST_LOG="$OUT/run.log"
@@ -59,14 +60,23 @@ META="$OUT/metadata.txt"
 cleanup() {
   local rc=$?
   if [[ -n "$PG_CONTAINER" ]]; then
-    if ! docker rm -f "$PG_CONTAINER" >/dev/null 2>&1; then CLEANUP_FAIL=$((CLEANUP_FAIL + 1)); fi
+    # N-03：-v 清理容器匿名卷，避免残留。
+    if ! docker rm -fv "$PG_CONTAINER" >/dev/null 2>&1; then CLEANUP_FAIL=$((CLEANUP_FAIL + 1)); fi
   fi
   if [[ -n "$RUSTFS_CONTAINER" ]]; then
-    if ! docker rm -f "$RUSTFS_CONTAINER" >/dev/null 2>&1; then CLEANUP_FAIL=$((CLEANUP_FAIL + 1)); fi
+    if ! docker rm -fv "$RUSTFS_CONTAINER" >/dev/null 2>&1; then CLEANUP_FAIL=$((CLEANUP_FAIL + 1)); fi
   fi
   if [[ -n "$NETWORK" ]]; then
     if ! docker network rm "$NETWORK" >/dev/null 2>&1; then CLEANUP_FAIL=$((CLEANUP_FAIL + 1)); fi
   fi
+  local vol
+  for vol in "${ANON_VOLUMES[@]:-}"; do
+    [[ -n "$vol" ]] || continue
+    if docker volume inspect "$vol" >/dev/null 2>&1; then
+      CLEANUP_FAIL=$((CLEANUP_FAIL + 1))
+      printf '清理失败：匿名卷仍存在 %s\n' "$vol" >>"$TEST_LOG" 2>&1 || true
+    fi
+  done
   printf 'cleanupFailures=%d\n' "$CLEANUP_FAIL" >>"$META"
   if [[ "$CLEANUP_FAIL" -gt 0 && "$rc" == "0" ]]; then
     rc=1
@@ -140,11 +150,11 @@ elif [[ "$ISOLATION" == "1" || "$ISOLATION" == "docker" ]]; then
   for _ in $(seq 1 180); do
     PG_PORT="$(docker port "$PG_CONTAINER" 5432/tcp 2>/dev/null | awk -F: 'NF>1{print $NF; exit}')"
     [[ -n "$PG_PORT" ]] || { sleep 1; continue; }
-    if docker exec "$PG_CONTAINER" pg_isready -U yaji -d "$DB_NAME" >/dev/null 2>&1; then break; fi
+    if docker exec "$PG_CONTAINER" psql -U yaji -d "$DB_NAME" -tAc 'select 1' >/dev/null 2>&1; then break; fi
     sleep 1
   done
   [[ -n "$PG_PORT" ]] || { docker logs "$PG_CONTAINER" >>"$TEST_LOG" 2>&1; docker inspect -f 'pgState={{.State.Status}} exit={{.State.ExitCode}}' "$PG_CONTAINER" >>"$TEST_LOG" 2>&1; fail "隔离 PostgreSQL 端口未就绪"; }
-  if ! docker exec "$PG_CONTAINER" pg_isready -U yaji -d "$DB_NAME" >/dev/null 2>&1; then
+  if ! docker exec "$PG_CONTAINER" psql -U yaji -d "$DB_NAME" -tAc 'select 1' >/dev/null 2>&1; then
     docker logs "$PG_CONTAINER" >>"$TEST_LOG" 2>&1
     docker inspect -f 'pgState={{.State.Status}} exit={{.State.ExitCode}}' "$PG_CONTAINER" >>"$TEST_LOG" 2>&1
     fail "隔离 PostgreSQL 未就绪"
@@ -167,6 +177,11 @@ elif [[ "$ISOLATION" == "1" || "$ISOLATION" == "docker" ]]; then
     minio/mc:RELEASE.2025-08-13T08-35-41Z mb "iso/$S3_BUCKET" >>"$TEST_LOG" 2>&1; then
     fail "创建隔离 bucket 失败（非零退出）"
   fi
+  # N-03：记录容器匿名卷，清理时核验真正删除（docker rm -v）。
+  while IFS= read -r vol; do
+    [[ -n "$vol" ]] && ANON_VOLUMES+=("$vol")
+  done < <(docker inspect -f '{{range .Mounts}}{{if .Name}}{{.Name}}{{"\n"}}{{end}}{{end}}' "$PG_CONTAINER" "$RUSTFS_CONTAINER" 2>/dev/null)
+  printf 'anonVolumes=%s\n' "${ANON_VOLUMES[*]:-none}" >>"$META"
   DB_URL="postgres://yaji:$PG_PASSWORD@127.0.0.1:$PG_PORT/$DB_NAME?sslmode=disable"
   S3_ENDPOINT="http://127.0.0.1:$RUSTFS_PORT"
   printf 'pgPort=%s\nrustfsPort=%s\n' "$PG_PORT" "$RUSTFS_PORT" >>"$META"
@@ -188,10 +203,20 @@ set +e
 TEST_RC=${PIPESTATUS[0]}
 set -e
 printf 'testExit=%s\n' "$TEST_RC" >>"$META"
+if [[ "${YAJI_TEST_INJECT_PRODUCT_ERROR:-0}" == "1" ]]; then
+  # Q-01 负控注入：模拟产品错误被降级为 SKIP，runner 必须非零。
+  printf '%s\n' "--- SKIP: TestInjectedProductError (0.00s)" "    reason: kind_pending（注入负控）" >>"$TEST_LOG"
+  say "已注入产品错误 SKIP（Q-01 负控）"
+fi
 if [[ "$TEST_RC" -ne 0 ]]; then
   say "集成测试失败：exit $TEST_RC"
   printf 'FAIL 集成测试（输出见 %s）\n' "$TEST_LOG" >&2
   exit "$TEST_RC"
 fi
-say "集成测试通过"
+if ! python3 "$ROOT/scripts/p1-test-log-check.py" "$TEST_LOG" >>"$TEST_LOG" 2>&1; then
+  say "Q-01 日志门禁失败：产品错误 SKIP / 必跑测试缺失或未 PASS（见 run.log）"
+  printf 'FAIL Q-01 日志门禁（输出见 %s）\n' "$TEST_LOG" >&2
+  exit 1
+fi
+say "集成测试通过（Q-01 必跑测试全部 PASS）"
 exit 0

@@ -371,7 +371,18 @@ func (s *Service) removeLegacyObjects(ctx context.Context, report *LegacyMigrati
 	removed := 0
 	failures := make([]string, 0)
 	for _, key := range report.LegacyKeys {
-		if err := s.Blobs.store.Delete(ctx, key); err != nil && !errors.Is(err, storage.ErrNotFound) {
+		// “实际删除数”只统计确实存在并删除成功的 key；S3 Delete 对不存在对象是
+		// 幂等成功，不能据此虚增删除计数（R-03 完成判定/报告要求）。
+		if _, gerr := s.Blobs.store.Get(ctx, key); gerr != nil {
+			if errors.Is(gerr, storage.ErrNotFound) {
+				continue
+			}
+			msg := fmt.Sprintf("检查旧对象 %s 失败: %v", key, gerr)
+			report.Warnings = append(report.Warnings, msg)
+			failures = append(failures, msg)
+			continue
+		}
+		if err := s.Blobs.store.Delete(ctx, key); err != nil {
 			msg := fmt.Sprintf("删除旧对象 %s 失败: %v", key, err)
 			report.Warnings = append(report.Warnings, msg)
 			failures = append(failures, msg)

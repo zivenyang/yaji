@@ -23,6 +23,7 @@ import (
 	"yaji/internal/semver"
 	"yaji/internal/storage"
 	"yaji/internal/typedetect"
+	"yaji/internal/versionpipe"
 	"yaji/internal/workstate"
 )
 
@@ -100,25 +101,14 @@ func versionProjection(v *model.WorkVersion) workstate.VersionRef {
 	if v == nil {
 		return workstate.VersionRef{}
 	}
-	ref := workstate.VersionRef{
+	facts := versionpipe.ExposureFactsFromVersion(v.Status, v.LicenseSource, v.LegalDetection, v.ScanFindings, v.ScanState)
+	return workstate.VersionRef{
 		ID: v.ID, WorkID: v.WorkID, Semver: v.Semver, Status: v.Status,
 		Prerelease: v.Prerelease, PublishedAt: v.PublishedAt,
-		LicenseSource: v.LicenseSource, ScanBlocked: versionScanBlocked(v),
+		LicenseSource: v.LicenseSource, LegalConflict: facts.LegalConflict,
+		LegalNeedsConfirmation: facts.LegalNeedsConfirmation,
+		LicenseConfidence:      facts.LicenseConfidence, ScanBlocked: facts.ScanBlocked,
 	}
-	if len(v.LegalDetection) > 0 {
-		var det struct {
-			License struct {
-				Conflict bool `json:"conflict"`
-			} `json:"license"`
-		}
-		if err := json.Unmarshal(v.LegalDetection, &det); err == nil {
-			// licenseSource=user 表示作者已确认：冲突证据保留，但不再对访客隐藏。
-			ref.LegalConflict = det.License.Conflict && v.LicenseSource != "user"
-			// 未声明协议不阻断（设计 §3.3.2），只按冲突/低置信判断。
-			ref.LegalNeedsConfirmation = false
-		}
-	}
-	return ref
 }
 
 // versionScanBlocked 判断版本是否被同步凭据扫描阻断（P1-04）。
@@ -226,21 +216,41 @@ func (s *Server) requireWorkVisible(r *http.Request, w *model.Work) error {
 
 // visibleVersion 返回作品的默认版本：已发布正式版中 SemVer 最高者，由服务端维护。
 // 指针无效或指向非正式版时返回 nil，不回退到预发布/旧推荐字段（§3.3.5）。
-func (s *Server) visibleVersion(ctx context.Context, w *model.Work) (*model.WorkVersion, error) {
-	if w.DefaultVersionID == nil {
-		return nil, nil
-	}
-	v, err := s.getVersion(ctx, *w.DefaultVersionID)
+func (s *Server) visibleVersion(ctx context.Context, w *model.Work, actor *auth.Actor) (*model.WorkVersion, error) {
+	rows, err := db.All[model.WorkVersion](ctx, s.Store, `select * from work_versions where work_id=$1`, w.ID)
 	if err != nil {
-		if ae, ok := err.(*httpx.APIError); ok && ae.HTTPStatus == http.StatusNotFound {
-			return nil, nil
-		}
 		return nil, err
 	}
-	if v.WorkID != w.ID || v.Status != "published" || v.Prerelease {
+	byID := make(map[string]*model.WorkVersion, len(rows))
+	refs := make([]workstate.VersionRef, 0, len(rows))
+	for i := range rows {
+		rows[i].Decode()
+		byID[rows[i].ID] = &rows[i]
+		refs = append(refs, versionProjection(&rows[i]))
+	}
+	work := workProjection(w)
+	privileged := actor != nil && (actor.User.ID == w.OwnerID || actor.IsAdmin())
+	// R-01：公开表示的默认指针若指向未确认/被阻断/撤回的旧版，不得公开暴露；
+	// owner/admin 治理视图与私有作品 Studio 保留原始指针（响应 private,no-store）。
+	if w.DefaultVersionID != nil {
+		if v := byID[*w.DefaultVersionID]; v != nil && !v.Prerelease {
+			if privileged || workstate.Exposable(work, versionProjection(v)) {
+				return v, nil
+			}
+		}
+	}
+	if privileged && !workstate.EffectiveState(work).IsPublicVisible() {
+		// 私有作品没有公开受众，保持服务端指针语义供 Studio 使用。
 		return nil, nil
 	}
-	return v, nil
+	sel := workstate.SelectExposableVersions(work, refs)
+	if sel.Default == nil {
+		return nil, nil
+	}
+	if v := byID[sel.Default.ID]; v != nil {
+		return v, nil
+	}
+	return nil, nil
 }
 
 // recomputeVersionPointers 在调用方事务内按 SemVer 全量重算 default/latest 指针（§3.3.5）。
@@ -398,11 +408,14 @@ type cardVersion struct {
 	Status         string          `db:"status"`
 	Semver         string          `db:"semver"`
 	Prerelease     bool            `db:"prerelease"`
+	PublishedAt    *time.Time      `db:"published_at"`
 	PreviewEntry   *string         `db:"preview_entry"`
 	License        json.RawMessage `db:"license"`
 	Copyright      json.RawMessage `db:"copyright"`
 	LicenseSource  string          `db:"license_source"`
 	LegalDetection json.RawMessage `db:"legal_detection"`
+	ScanState      string          `db:"scan_state"`
+	ScanFindings   json.RawMessage `db:"scan_findings"`
 }
 
 type cardForkSrc struct {
@@ -451,11 +464,21 @@ func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []mode
 	}
 	versions := map[string]cardVersion{}
 	if len(versionIDs) > 0 {
-		if rows, err := db.All[cardVersion](ctx, s.Store, `select id,work_id,status,semver,prerelease,preview_entry,
-			license,copyright,license_source,legal_detection from work_versions where id = any($1)`, versionIDs); err == nil {
+		if rows, err := db.All[cardVersion](ctx, s.Store, `select id,work_id,status,semver,prerelease,published_at,preview_entry,
+			license,copyright,license_source,legal_detection,scan_state,scan_findings from work_versions where id = any($1)`, versionIDs); err == nil {
 			for _, r := range rows {
 				versions[r.ID] = r
 			}
+		}
+	}
+	// R-01：卡片的 default/latest/协议/预览必须来自“可公开暴露”的版本集合，
+	// 不得仅凭 DB 指针把未确认法务或被扫描阻断的版本暴露给匿名/社区。
+	publishedByWork := map[string][]cardVersion{}
+	if rows, err := db.All[cardVersion](ctx, s.Store, `select id,work_id,status,semver,prerelease,published_at,preview_entry,
+		license,copyright,license_source,legal_detection,scan_state,scan_findings
+		from work_versions where work_id = any($1) and status='published'`, workIDs); err == nil {
+		for _, r := range rows {
+			publishedByWork[r.WorkID] = append(publishedByWork[r.WorkID], r)
 		}
 	}
 	likes := map[string]int64{}
@@ -557,8 +580,25 @@ func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []mode
 			card.Stats.Views = &views
 		}
 		// TODO(p1): 收藏数/Fork 数聚合与 30 分钟浏览去重由 P1-05 统计服务接线，当前保持 0。
-		if w.DefaultVersionID != nil {
-			if dv, ok := versions[*w.DefaultVersionID]; ok && dv.WorkID == w.ID && dv.Status == "published" {
+		// R-01：default/latest 只能解析到可公开暴露的版本；不合格旧版不得出现在卡片。
+		refs := make([]workstate.VersionRef, 0, len(publishedByWork[w.ID]))
+		for i := range publishedByWork[w.ID] {
+			r := &publishedByWork[w.ID][i]
+			refs = append(refs, cardVersionRef(r))
+		}
+		var sel workstate.Selection
+		if workstate.EffectiveState(workProjection(&w)).IsPublicVisible() {
+			sel = workstate.SelectExposableVersions(workProjection(&w), refs)
+		} else {
+			// 私有/下架作品没有公开受众（读取已由作品守卫限制），保留服务端指针语义，
+			// 避免 owner Studio 看不到 default/latest；响应仍 private,no-store（R-02）。
+			sel = workstate.SelectVersions(refs)
+		}
+		card.DefaultVersionID = nil
+		card.LatestVersion = nil
+		if sel.Default != nil {
+			if dv, ok := versions[sel.Default.ID]; ok {
+				card.DefaultVersionID = &dv.ID
 				card.License = dv.License
 				card.Copyright = dv.Copyright
 				card.LicenseSource = dv.LicenseSource
@@ -567,15 +607,10 @@ func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []mode
 				}
 				card.LicenseConflict = legalDetectionConflict(dv.LegalDetection)
 				card.PreviewAvailable = dv.PreviewEntry != nil && *dv.PreviewEntry != ""
-			} else {
-				// 指针失效（历史数据/并发）时不暴露悬空 defaultVersionId，读取侧不猜版本。
-				card.DefaultVersionID = nil
 			}
 		}
-		if w.LatestVersionID != nil {
-			if lv, ok := versions[*w.LatestVersionID]; ok && lv.WorkID == w.ID && lv.Status == "published" {
-				card.LatestVersion = &model.LatestVersionView{ID: lv.ID, Semver: lv.Semver, Prerelease: lv.Prerelease}
-			}
+		if sel.Latest != nil {
+			card.LatestVersion = &model.LatestVersionView{ID: sel.Latest.ID, Semver: sel.Latest.Semver, Prerelease: sel.Latest.Prerelease}
 		}
 		if w.ForkedFromWorkID != nil && w.ForkedFromVersionID != nil {
 			if src, ok := forked[*w.ForkedFromWorkID]; ok {
@@ -602,6 +637,20 @@ func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []mode
 		out = append(out, card)
 	}
 	return out, nil
+}
+
+// cardVersionRef 把卡片用的轻量版本投影为 workstate.VersionRef（R-01 暴露资格）。
+func cardVersionRef(v *cardVersion) workstate.VersionRef {
+	ref := workstate.VersionRef{
+		ID: v.ID, WorkID: v.WorkID, Semver: v.Semver, Status: v.Status,
+		Prerelease: v.Prerelease, PublishedAt: v.PublishedAt, LicenseSource: v.LicenseSource,
+	}
+	facts := versionpipe.ExposureFactsFromVersion(v.Status, v.LicenseSource, v.LegalDetection, v.ScanFindings, v.ScanState)
+	ref.LegalConflict = facts.LegalConflict
+	ref.LegalNeedsConfirmation = facts.LegalNeedsConfirmation
+	ref.LicenseConfidence = facts.LicenseConfidence
+	ref.ScanBlocked = facts.ScanBlocked
+	return ref
 }
 
 // packageName 由 owner username + 作品 slug 组成对外包名（§5.1）；slug 回填完成前可能为空。

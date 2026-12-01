@@ -469,10 +469,11 @@ func TestP1UploadQuotaAndExpiredObjectCleanup(t *testing.T) {
 	if _, err := e.blob.Get(ctx, storageKey); err == nil {
 		t.Fatalf("过期上传的临时对象应已被清理")
 	}
-	// 行保留：过期会话仍返回 409 upload_expired（而不是无法区分的 404）。
+	// S-02：清理成功后 uploads 行也删除作为游标进度标记；之后会话为 404 upload_not_found。
+	// （清理前仍返回 409 upload_expired，见 TestP1UploadExpiredAndCrossSubject。）
 	status, body, _ := owner.json(http.MethodGet, "/api/transfers/uploads/"+cleanupID, nil, nil)
-	if status != http.StatusConflict || errorCode(body) != "upload_expired" {
-		t.Fatalf("清理后过期会话期望 409 upload_expired，实际 %d %+v", status, body)
+	if status != http.StatusNotFound || errorCode(body) != "upload_not_found" {
+		t.Fatalf("S-02：清理后过期会话期望 404 upload_not_found，实际 %d %+v", status, body)
 	}
 
 	// 配额：直接写入上限数量的有效上传会话，再创建应 429 rate_limited。

@@ -1,0 +1,7 @@
+runId=review2-full-090847
+isolation=1
+project=yaji-it-c4a146b8
+network=yaji-it-c4a146b8-net
+dbName=yaji_it_c4a146b8
+bucket=yaji-it-c4a146b8
+cleanupFailures=0
