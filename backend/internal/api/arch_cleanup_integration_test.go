@@ -30,7 +30,7 @@ func TestArchMCPDownloadTicketTokenURLOnly(t *testing.T) {
 }
 
 // TestArchQualityRoutesRemoved 覆盖旧 quality workflow 路由删除：出现即 404，
-// 不再提供 todo/track/resolve/dismiss；report 路由（/api/admin/reports）仍存在。
+// 不再提供 todo/track/resolve；管理员 report dismiss 保留（contract §10.10）。
 func TestArchQualityRoutesRemoved(t *testing.T) {
 	e := getEnv(t)
 	owner := e.register(t, "Arch quality 路由所有者")

@@ -16,5 +16,5 @@
 明确**不**在例外内（必须迁 policy/清理）：
 - `internal/api/**`、`internal/registry/**`、`internal/preview/**`、`internal/packages/**` 的
   Cache-Control、`workstate.Can*`/`versionpipe.PubliclyExposable` 调用与 visibility/moderation 授权比较；
-- 运行时旧路由（by-id/quality/track/resolve/dismiss）与旧字段（recommendedVersionId/visibleVersionId/
+- 运行时旧路由（by-id/quality/track/resolve；report dismiss 保留）与旧字段（recommendedVersionId/visibleVersionId/
   packageSha256/field_removed）；迁移/离线工具之外的 Go/Web 源码出现即静态测试失败。

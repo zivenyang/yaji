@@ -1,0 +1,9 @@
+runId=final-arch-full-110926
+isolation=1
+project=yaji-it-83159d61
+network=yaji-it-83159d61-net
+dbName=yaji_it_83159d61
+bucket=yaji-it-83159d61
+anonVolumes=08b125ed99d52bdd57ae6c392091e7e8a0d18dd637ef7773f4f86381cdebef56 8a51ba7d8576ba6ed52272b59e3a9782e32522f2eb8701db87f2d9f7921370c8
+pgPort=60450
+rustfsPort=60451

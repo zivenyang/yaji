@@ -117,11 +117,9 @@ def checksum(data):
 
 
 def move(origin, token, root, command):
-    action, task, sha = command["action"], command["id"], command["sha256"]
+    action, sha = command["action"], command["sha256"]
     if action not in ("get", "put") or not re.fullmatch(r"[0-9a-f]{64}", sha.removeprefix("sha256:")):
         raise TransferError("invalid action or SHA-256")
-    if not re.fullmatch(("dtk" if action == "get" else "up") + r"_[a-z0-9]{20}", task):
-        raise TransferError("invalid transfer ID")
     sha = "sha256:" + sha.removeprefix("sha256:")
     # Work on a single named file at the root. No symlink following, no
     # existing-file overwrite, no arbitrary path or custom method/URL.
@@ -129,13 +127,29 @@ def move(origin, token, root, command):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,119}", name):
         raise TransferError("use a plain file name in the approved workspace root")
     if action == "get":
-        data = request(origin, "/api/transfers/downloads/by-id/" + task, "GET", token=token)
+        # 架构收敛：旧 by-id 下载协议已删除；MCP 下载票只返回 capability token URL，
+        # 适配器只接受本实例 /api/transfers/downloads/{token} 的绝对/相对 URL，禁止任意 URL。
+        raw = command.get("url", "")
+        parsed = urllib.parse.urlsplit(raw)
+        if parsed.scheme or parsed.netloc:
+            if f"{parsed.scheme}://{parsed.netloc}" != origin:
+                raise TransferError("download URL is not this instance")
+        if parsed.query or parsed.fragment or parsed.username or parsed.password:
+            raise TransferError("download URL must not contain query/fragment/credentials")
+        path = parsed.path
+        if not re.fullmatch(r"/api/transfers/downloads/[A-Za-z0-9_-]{20,}", path):
+            raise TransferError("download URL must be a capability ticket")
+        data = request(origin, path, "GET", token=token)
         if checksum(data) != sha:
             raise TransferError("download SHA-256 mismatch")
         fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=root)
         with os.fdopen(fd, "wb") as f:
             f.write(data)
+        transfer_id = path.rsplit("/", 1)[-1]
     else:
+        task = command["id"]
+        if not re.fullmatch(r"up_[a-z0-9]{20}", task):
+            raise TransferError("invalid upload ID")
         fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=root)
         with os.fdopen(fd, "rb") as f:
             if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
@@ -147,7 +161,8 @@ def move(origin, token, root, command):
                                  "application/octet-stream", token, limit=32768))
         if out.get("uploadId") != task or out.get("status") != "uploaded" or out.get("sha256") != sha:
             raise TransferError("unexpected upload acknowledgement")
-    return {"status": "sha256_verified" if action == "get" else "uploaded", "transferId": task,
+        transfer_id = task
+    return {"status": "sha256_verified" if action == "get" else "uploaded", "transferId": transfer_id,
             "sha256": sha, "bytes": len(data)}
 
 
@@ -207,6 +222,10 @@ def main():
             p.add_argument("--origin", required=True)
             p.add_argument("--workspace", required=True)
             p.add_argument("--publish", action="store_true")
+        elif action == "get":
+            p.add_argument("url")
+            p.add_argument("file")
+            p.add_argument("sha256")
         else:
             p.add_argument("id")
             p.add_argument("file")
@@ -215,7 +234,12 @@ def main():
     if args.action == "serve":
         serve(args)
         return
-    data = {k: getattr(args, k) for k in ("action", "id", "file", "sha256")}
+    keys = ("action", "file", "sha256")
+    if args.action == "get":
+        keys = ("action", "url", "file", "sha256")
+    else:
+        keys = ("action", "id", "file", "sha256")
+    data = {k: getattr(args, k) for k in keys}
     with socket.socket(socket.AF_UNIX) as s:
         s.settimeout(35)
         s.connect(args.socket)
