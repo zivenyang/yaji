@@ -192,22 +192,6 @@ func (v *WorkVersion) Decode() {
 	}
 }
 
-type Feedback struct {
-	ID             string    `db:"id"`
-	WorkID         string    `db:"work_id"`
-	VersionID      string    `db:"version_id"`
-	Kind           string    `db:"kind"`
-	ReporterID     string    `db:"reporter_id"`
-	Title          string    `db:"title"`
-	Expected       string    `db:"expected"`
-	Actual         string    `db:"actual"`
-	Environment    string    `db:"environment"`
-	Status         string    `db:"status"`
-	InternalReason *string   `db:"internal_reason"`
-	CreatedAt      time.Time `db:"created_at"`
-	UpdatedAt      time.Time `db:"updated_at"`
-}
-
 type Approval struct {
 	ID             string          `db:"id"`
 	Action         string          `db:"action"`
@@ -639,29 +623,6 @@ type WorkDetail struct {
 	Version *VersionView `json:"version"`
 }
 
-type FeedbackWorkRef struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-}
-
-type FeedbackView struct {
-	ID             string          `json:"id"`
-	Kind           string          `json:"kind"`
-	Work           FeedbackWorkRef `json:"work"`
-	VersionID      string          `json:"versionId"`
-	Reporter       UserRef         `json:"reporter"`
-	Title          string          `json:"title"`
-	Expected       string          `json:"expected"`
-	Actual         string          `json:"actual"`
-	Environment    string          `json:"environment,omitempty"`
-	Status         string          `json:"status"`
-	CreatedAt      time.Time       `json:"createdAt"`
-	UpdatedAt      time.Time       `json:"updatedAt"`
-	CanReply       bool            `json:"canReply"`
-	InternalReason *string         `json:"internalReason,omitempty"`
-	OperationID    string          `json:"operationId,omitempty"`
-}
-
 type ApprovalView struct {
 	ID          string          `json:"id"`
 	Action      string          `json:"action"`
@@ -769,19 +730,6 @@ type OverviewView struct {
 	OpenQuality    int64 `json:"openQuality"`
 	FailedJobs     int64 `json:"failedJobs"`
 	ActiveMembers  int64 `json:"activeMembers"`
-}
-
-type StatsView struct {
-	Works             int64 `json:"works"`
-	PublishedVersions int64 `json:"publishedVersions"`
-	LikesReceived     int64 `json:"likesReceived"`
-	Bookmarks         int64 `json:"bookmarks"`
-	FeedbackSubmitted int64 `json:"feedbackSubmitted"`
-}
-
-type MeView struct {
-	User  UserView  `json:"user"`
-	Stats StatsView `json:"stats"`
 }
 
 type IdentitiesView struct {
