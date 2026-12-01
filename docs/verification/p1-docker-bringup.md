@@ -357,7 +357,18 @@ YAJI_SMOKE_EXPECT_INSTANCE_ID=yaji-docker \
 bash scripts/docker-smoke.sh
 ```
 
-### 8.6 状态与限制
+### 8.6 正式 docker-smoke 证据（独立评审 reviewer 执行）
+
+独立评审 agent-1 在保留的最终栈（本节 HEAD/镜像/标准端口）按 8.5 命令独立执行：
+
+```text
+YAJI_DOCKER_SMOKE_PROJECT=yaji-p1 ... YAJI_SMOKE_EXPECT_INSTANCE_ID=yaji-docker bash scripts/docker-smoke.sh
+→ exit 0；容器栈 PASS 36 / FAIL 0；内层 yaji-smoke PASS 52 / FAIL 0
+```
+
+日志：`/tmp/p1review/final-docker-smoke-reviewer.log`；覆盖前端静态/SPA/缓存、会话与登录、seed、默认版本/包解析/归档/下架边界、tarball sha256、Registry/private/takedown、MCP 401+resource_metadata、预览 CSP/no-store、事件与治理等。执行期间未 down/重建栈。
+
+### 8.7 状态与限制
 
 - 本栈**保持运行、不再 down/重建**，供 lead 跑 `make docker-smoke` 与 reviewer 复评取证。
 - 构建期本机无法访问 docker.io；Dockerfile 已按 §3 移除外部 `# syntax` frontend 依赖，使用本地缓存基础镜像离线构建成功。
