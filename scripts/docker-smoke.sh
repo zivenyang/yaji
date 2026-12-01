@@ -44,6 +44,8 @@ for origin in "$BASE_URL" "$PREVIEW_BASE_URL"; do
   esac
 done
 DEV_PASSWORD="${YAJI_DEV_PASSWORD:-yaji-dev-only}"
+SMOKE_ALLOWED="${YAJI_SMOKE_ALLOWED_ORIGINS:-}"
+SMOKE_INSTANCE="${YAJI_SMOKE_EXPECT_INSTANCE_ID:-}"
 FULL_SMOKE="${YAJI_SMOKE_FULL:-auto}"
 
 PASS=0
@@ -555,10 +557,16 @@ case "$FULL_SMOKE" in
 esac
 
 if [[ "$run_full" == "1" ]]; then
-  if (cd "$ROOT/backend" && \
+  # P1-06：内层 yaji-smoke 默认拒绝未显式 allowlist 的目标，docker-smoke 必须
+  # 显式传入期望实例与允许来源，不能靠脚本默认值绕过。
+  if [[ -z "$SMOKE_ALLOWED" || -z "$SMOKE_INSTANCE" ]]; then
+    bad "完整 yaji-smoke" "必须显式设置 YAJI_SMOKE_ALLOWED_ORIGINS 与 YAJI_SMOKE_EXPECT_INSTANCE_ID（P1-06 隔离默认）"
+  elif (cd "$ROOT/backend" && \
       YAJI_SMOKE_BASE_URL="$BASE_URL" \
       YAJI_PREVIEW_BASE_URL="$PREVIEW_BASE_URL" \
       YAJI_DEV_PASSWORD="$DEV_PASSWORD" \
+      YAJI_SMOKE_ALLOWED_ORIGINS="$SMOKE_ALLOWED" \
+      YAJI_SMOKE_EXPECT_INSTANCE_ID="$SMOKE_INSTANCE" \
       go run ./cmd/yaji-smoke "$@"); then
     ok "完整 yaji-smoke 通过（HTTP + OAuth + MCP P1 全链路）"
   else
