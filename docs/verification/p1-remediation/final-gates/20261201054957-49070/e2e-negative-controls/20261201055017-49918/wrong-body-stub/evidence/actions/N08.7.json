@@ -1,0 +1,10 @@
+{
+  "id": "N08.7",
+  "label": "Agent MCP 创建作品（无 Web）",
+  "result": "SKIP",
+  "reason": "前置未就绪：N08.1 OAuth 未就绪",
+  "note": "",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/works"
+}

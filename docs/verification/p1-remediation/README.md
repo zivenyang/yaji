@@ -43,19 +43,27 @@
 - 清理命令：`backend/cmd/yaji-analytics-cleanup`（lead 批准位置），默认 `-retention 30d`；
   运行测试 `scripts/p1-analytics-cleanup-check.sh`（一次性 PG，插入 40 天前/今天数据，断言旧删新留、works 不变），证据 `analytics-cleanup-runs/<runId>/`。
 
-## 重跑矩阵（待其它 owner P0 修复完成后执行）
+## 最终门禁（2026-12-01 05:51Z，全部绿）
 
-| 门禁 | 命令 | 状态 |
+一次性串行执行脚本：`bash scripts/p1-final-gates.sh`（隔离 Docker project `yaji-p1`，实例 `yaji-docker`，不触碰共享库/开发实例）。
+证据目录：`docs/verification/p1-remediation/final-gates/20261201055128-52405/`
+
+| 门禁 | 原始结果 | 日志 |
 |---|---|---|
-| 单元/构建 | `make verify` | 本次改动后待重跑记录 |
-| 集成 | `YAJI_TEST_ISOLATION=1 bash scripts/test-integration.sh` | 隔离栈已跑；7 个非 QA 用例红（P0-02/WIP） |
-| smoke | 隔离实例 + `YAJI_SMOKE_ALLOWED_ORIGINS`/`YAJI_SMOKE_EXPECT_INSTANCE_ID` | 28094: PASS 52/0 |
-| e2e strict | 隔离实例 + allowlist/实例 ID + `YAJI_E2E_STRICT=1` | 28094: PASS 64/0/0/2 |
-| e2e 负控 | `scripts/p1-e2e-negative-controls.sh` | 5/5 按预期非零 |
-| 隔离负控 | `scripts/p1-isolation-negative-controls.sh` | 6/6 拒绝共享目标 |
-| cleanup 运行 | `YAJI_TEST_ISOLATION=1 bash scripts/p1-analytics-cleanup-check.sh` | PASS |
+| `make verify` | PASS / exit 0；Go vet/build/test 全过；Web tests 122/122 | `verify.log` |
+| e2e strict | **PASS 64 / FAIL 0 / PEND 0 / SKIP 2（66 项），exit 0**；66 条动作脱敏证据 | `e2e.log` + `e2e/` |
+| e2e 负控（错误 admin/错误正文/证据不可写/未授权 origin） | 5/5 按预期非零 | `e2e-negative.log` + `e2e-negative-controls/` |
+| 隔离默认负控（共享目标/错误实例/输出复用） | 6/6 拒绝 | `isolation-negative.log` |
+| smoke | **PASS 52 / FAIL 0 / exit 0** | `smoke.log` |
+| isolated test-integration | **PASS / exit 0**（一次性 docker project/独立网络/随机端口/专属 DB+bucket，21 包 ok；含 P1-12 三入口与 304/写失败语义） | `integration.log` |
+| docker-smoke（重建后的 P1 栈） | **PASS 36 / FAIL 0（内含 yaji-smoke PASS 52/0），exit 0** | `docker-smoke.log` |
 
-原始日志均在对应 `<runId>/` 或 `/tmp/p1qa/` 中同步保留；不得以旧 PASS 复用。
+额外运行测试：
+- `YAJI_TEST_ISOLATION=1 bash scripts/p1-analytics-cleanup-check.sh` → PASS（40 天前删、今天留、works 不变），证据 `analytics-cleanup-runs/`；
+- 历史证据脱敏：`evidence-sanitization.md`，二次扫描无裸 token；
+- 修复前红 → 修复后绿对照：隔离集成首跑 7 个非 QA 用例红（P0-02/WIP 中间态，`integration-runs/` 首跑日志），最终门禁全绿。
+
+> 说明：最终 e2e 运行在一次性 `yaji-p1` Docker 栈（标准端口/新卷/seed 16 作品 19 版本）上；此前的本地 DB 曾被他方清理脚本误删（环境操作，非产品缺陷），因此最终证据统一落在一次性栈上，不再依赖本地 scratch DB。原始日志均保留，旧 PASS 不复用。
 
 ## 最终门禁（lead，整改冻结后）
 

@@ -1,0 +1,6 @@
+runId=20261201054957-49070
+time=2026-12-01T05:49:57Z
+base=http://127.0.0.1:28096
+preview=http://127.0.0.1:28097
+instanceId=yaji-p1-remediation2
+dockerProject=yaji-p1

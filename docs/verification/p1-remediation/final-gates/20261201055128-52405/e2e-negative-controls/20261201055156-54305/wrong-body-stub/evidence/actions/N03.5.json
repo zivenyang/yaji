@@ -1,0 +1,10 @@
+{
+  "id": "N03.5",
+  "label": "归档后发版/编辑 409（删除/解档仍允许）",
+  "result": "SKIP",
+  "reason": "前置未就绪：N01.1 作品未创建",
+  "note": "",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/works"
+}

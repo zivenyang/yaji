@@ -1,0 +1,7 @@
+make-verify	0	PASS
+e2e-strict	0	PASS
+e2e-negative-controls	0	PASS
+isolation-negative-controls	0	PASS
+make-smoke	0	PASS
+test-integration-isolated	0	PASS
+docker-smoke	0	PASS

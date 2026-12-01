@@ -1,0 +1,10 @@
+{
+  "id": "N03.1",
+  "label": "归档成功",
+  "result": "PASS",
+  "reason": "",
+  "note": "",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/works/wk_i6gcjsv6phhlhr7aaad0/archive"
+}

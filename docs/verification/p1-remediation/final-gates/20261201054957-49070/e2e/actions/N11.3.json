@@ -1,0 +1,10 @@
+{
+  "id": "N11.3",
+  "label": "预览票据 + CSP/no-store",
+  "result": "SKIP",
+  "reason": "前置未就绪：N01 未就绪",
+  "note": "",
+  "httpStatus": "500",
+  "method": "POST",
+  "path": "/api/works"
+}

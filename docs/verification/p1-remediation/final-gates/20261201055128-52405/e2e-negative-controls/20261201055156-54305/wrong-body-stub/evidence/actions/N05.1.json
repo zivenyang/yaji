@@ -1,0 +1,10 @@
+{
+  "id": "N05.1",
+  "label": "收藏接口可用（作品级探测）",
+  "result": "SKIP",
+  "reason": "前置未就绪：N01.1 作品未创建",
+  "note": "",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/audit?limit=20"
+}

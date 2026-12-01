@@ -1,0 +1,10 @@
+runId=final-20261201054957-49070
+isolation=1
+project=yaji-it-efa6ceb3
+network=yaji-it-efa6ceb3-net
+dbName=yaji_it_efa6ceb3
+bucket=yaji-it-efa6ceb3
+pgPort=50339
+rustfsPort=50341
+testExit=0
+cleanupFailures=0

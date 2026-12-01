@@ -57,7 +57,11 @@ run_gate() { # run_gate <name> <logfile> <env assignments...> -- <command...>
   [[ "${1:-}" == "--" ]] && shift
   printf '\n===== %s =====\n' "$name" | tee -a "$OUT/$log"
   local rc=0
-  env "${envs[@]}" "$@" >>"$OUT/$log" 2>&1 || rc=$?
+  if ((${#envs[@]} > 0)); then
+    env "${envs[@]}" "$@" >>"$OUT/$log" 2>&1 || rc=$?
+  else
+    "$@" >>"$OUT/$log" 2>&1 || rc=$?
+  fi
   printf '%s\t%s\t%s\n' "$name" "$rc" "$([[ "$rc" -eq 0 ]] && echo PASS || echo FAIL)" >>"$SUMMARY"
   if [[ "$rc" -ne 0 ]]; then
     FAILED=$((FAILED + 1))

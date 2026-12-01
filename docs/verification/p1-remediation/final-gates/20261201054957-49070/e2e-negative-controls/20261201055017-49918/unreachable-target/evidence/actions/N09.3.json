@@ -1,0 +1,10 @@
+{
+  "id": "N09.3",
+  "label": "固定版/摘要/协议/格式/归档/下架状态分开",
+  "result": "SKIP",
+  "reason": "前置未就绪：N01.1 作品未创建",
+  "note": "",
+  "httpStatus": "000",
+  "method": "POST",
+  "path": "/api/works"
+}

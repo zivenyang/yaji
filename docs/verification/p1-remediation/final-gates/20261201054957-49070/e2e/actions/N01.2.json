@@ -1,0 +1,10 @@
+{
+  "id": "N01.2",
+  "label": "单文件上传会话 + PUT 字节",
+  "result": "SKIP",
+  "reason": "前置未就绪：N01.1 作品未创建",
+  "note": "",
+  "httpStatus": "500",
+  "method": "POST",
+  "path": "/api/works"
+}

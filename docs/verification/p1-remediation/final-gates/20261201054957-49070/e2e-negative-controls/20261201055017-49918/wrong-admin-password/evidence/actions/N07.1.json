@@ -1,0 +1,10 @@
+{
+  "id": "N07.1",
+  "label": "多文档无主文件 → doc/collection",
+  "result": "FAIL",
+  "reason": "创建类型探测作品 HTTP 500",
+  "note": "",
+  "httpStatus": "500",
+  "method": "POST",
+  "path": "/api/works"
+}

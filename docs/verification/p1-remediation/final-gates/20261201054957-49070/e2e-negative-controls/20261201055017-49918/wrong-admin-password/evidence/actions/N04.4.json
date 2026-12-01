@@ -1,0 +1,10 @@
+{
+  "id": "N04.4",
+  "label": "管理员直接下架 → 410/404 → 恢复",
+  "result": "SKIP",
+  "reason": "前置未就绪：管理员不可用",
+  "note": "",
+  "httpStatus": "500",
+  "method": "POST",
+  "path": "/api/works"
+}

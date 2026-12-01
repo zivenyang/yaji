@@ -1,0 +1,10 @@
+{
+  "id": "N04.2",
+  "label": "后台作品列表",
+  "result": "SKIP",
+  "reason": "前置未就绪：管理员不可用",
+  "note": "",
+  "httpStatus": "500",
+  "method": "POST",
+  "path": "/api/works"
+}

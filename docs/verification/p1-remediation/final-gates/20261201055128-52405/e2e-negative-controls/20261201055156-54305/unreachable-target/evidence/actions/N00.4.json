@@ -1,0 +1,10 @@
+{
+  "id": "N00.4",
+  "label": "会话与实例信息",
+  "result": "FAIL",
+  "reason": "HTTP 000",
+  "note": "",
+  "httpStatus": "000",
+  "method": "GET",
+  "path": "/api/auth/session"
+}
