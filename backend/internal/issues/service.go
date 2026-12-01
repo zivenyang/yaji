@@ -1120,7 +1120,8 @@ func (s *Service) AddComment(ctx context.Context, in AddCommentInput) (*Comment,
 		if err := CheckCommentRateLimit(count); err != nil {
 			return err
 		}
-		comment := &Comment{ID: ids.New("cmt"), IssueID: issue.ID, AuthorID: in.ActorID, Body: body, CreatedAt: in.Now}
+		comment := &Comment{ID: ids.New("cmt"), IssueID: issue.ID, AuthorID: in.ActorID,
+			AuthorDisplayName: in.ActorDisplayName, Body: body, CreatedAt: in.Now}
 		if _, err := s.Store.Exec(txCtx, `insert into issue_comments(id,issue_id,author_id,body,created_at)
 			values($1,$2,$3,$4,$5)`, comment.ID, comment.IssueID, comment.AuthorID, comment.Body, comment.CreatedAt); err != nil {
 			return fmt.Errorf("写入评论失败: %w", err)

@@ -232,7 +232,7 @@ drop table if exists feedback;
 - 标签：作品级；首次读取/创建时懒初始化 `bug/enhancement/question`（`insert ... on conflict do nothing`），所有者可增删改；名称 1–30 字、颜色 `^[0-9a-fA-F]{6}$`。
 - 指派：所有者可指派任意 active 用户；被指派者可自行取消；多人；重复指派幂等。
 - 时间线：`issue_events` 记录 opened/edited/closed/reopened/locked/unlocked/labeled/unlabeled/assigned/unassigned/hidden/unhidden/deleted；payload 记录前后值。
-- `fixedVersionId`：关闭为 `completed` 时可关联同作品、`status='published'`、`published_at` 晚于上下文版本（有上下文时）、未撤回/隔离的版本；否则 409 `invalid_state`。
+- `fixedVersionId`：关闭为 `completed` 时可关联同作品、`status='published'`、`published_at` 晚于上下文版本（有上下文时）、未撤回/隔离的版本。版本不存在/不属于本作品 → `404 version_not_found`（与 P1 固定版语义一致）；版本存在但不合格 → `409 invalid_state`。
 - `versionContextId`：可选，必须属于同作品；不阻塞发版，不自动切换。
 - 归档：Issue 列表/详情仍可读；新建/评论/编辑/关闭/锁定/标签/指派/举报讨论全部 `409 work_archived`（举报仍允许，见 2.2）。
 - 下架：仅所有者可读；公开面按配置 `410 work_taken_down`/`404`；写全部拒绝；恢复后按原状态读取。
