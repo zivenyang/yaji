@@ -34,7 +34,7 @@ P1 只做：
 - 原始事件采集（浏览/预览/安装/Fork），不做日聚合和看板。
 - P1 的 HTTP/MCP/Web/测试/文档/迁移。
 
-P1 不做：Issues/举报/通知、镜像 proxy/sync、日聚合/看板、Git LFS/OCI Registry、跨实例、协作者/所有权转让、依赖求解、全文搜索、Redis。P2/P3/P4 留到后续。原型阶段不保留旧客户端兼容、不双写；旧审批/旧 feedback 由新模型同批替换（feedback 在 P2）。
+P1 不做：Issues/举报/通知、镜像 proxy/sync、Vue/React 专用 SPA 预览（独立 origin/fallback/存储隔离）、日聚合/看板、Git LFS/OCI Registry、跨实例、协作者/所有权转让、依赖求解、全文搜索、Redis。P2/P3/P4 留到后续。原型阶段不保留旧客户端兼容、不双写；旧审批/旧 feedback 由新模型同批替换（feedback 在 P2）。
 
 二、团队与写入边界（必须用 Agent Teams）
 先 list_agents，建立/复用 timeline tree，用 team_task_create 建任务并写清 write_scopes；任务依赖用 blocked_by。团队建议 7 人：
@@ -90,6 +90,7 @@ Sprint 4：P1-60..65；按 p1-plan §6 验收。
 七、交付与提交
 - 在独立分支/worktree（如 p1-publish-model）工作；小步提交，提交前通过相关测试。
 - 每个批次结束更新 docs/api-contract.md、artifact-registry.md、registry-storage-mirror.md、web-layout.md、llms.txt 与任务状态。
+- Vue/React 专用 SPA 预览后置，不阻塞 P1；P1 只验证单 HTML 与简单静态站，复杂 SPA 先下载/文件查看。
 - 最终提交：代码、迁移、测试、文档、e2e 证据；不提交 .env、token、Cookie、私密来源。
 - 最终回复给用户：完成项、未完成/阻塞、验证命令与结果、迁移说明、风险与回滚、遗留 P2/P3。
 

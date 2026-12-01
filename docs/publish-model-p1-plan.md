@@ -26,6 +26,7 @@
 - Issues、举报、通知（P2）。
 - 日聚合、创作者看板、公开安装量展示（P3）。
 - 镜像 proxy/sync 服务、完整只读 Web 镜像（P2）。
+- Vue/React 构建产物的专用 SPA 预览（独立 origin/SPA fallback/存储隔离）；P1 只支持单 HTML 与简单相对路径静态站，复杂 SPA 先下载/文件查看。
 - Git LFS、OCI Registry 端点、跨实例、协作者/所有权转让。
 - 旧客户端兼容、双写、旧字段/旧路由别名。
 - 依赖求解、全文搜索、Redis。
@@ -178,3 +179,8 @@ P1-30/31/33/34/35 → P1-50..54 → P1-62
 4. **Sprint 4（验证）：** P1-60..65，按 §6 清单验收。
 
 **完成定义：** 迁移可重复、状态机有单测、固定链接不漂移、Agent 无 Web 全流程、Web 首屏可信可体验、文档与实现一致。
+
+## 9. 后置事项
+
+- Vue/React 构建产物的专用 SPA 预览：独立预览 origin、SPA fallback、localStorage 隔离、wildcard DNS/TLS、构建产物校验。
+- 触发条件：底座文档稳定、预览基础设施可支持独立 origin 后单独立项；不阻塞 P1。
