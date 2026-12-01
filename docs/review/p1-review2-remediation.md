@@ -58,3 +58,12 @@
 | 复评 | reviewer（agent-1） | `docs/review/` | 新 SHA 逐项红→绿、真实故障注入 |
 
 **规则：** 先失败复现（红）再修；禁止复用 `45af72d`/`8c55235` 旧 PASS；P0 未清零不得跑“最终签收”；设计取舍（S-03 缓存窗口、A-06 pending 策略、A-07 幂等语义）由 lead 在任务中显式裁决并同步契约；不 commit（lead 统一提交）；隔离资源不碰开发栈。
+
+## 4. Lead 裁决（二轮，整改前冻结；复审可挑战）
+
+1. **S-01 上限**：单文件 PUT 仍 ≤10 MiB（设计 §3.7.1/契约 §10.7）；multipart 分片 5–10 MiB、**合并后版本包总大小 ≤100 MiB**（契约 §10.7 的合并内存上限），消费/读取/Web 同一 100 MiB；单文件超 10 MiB 在创建会话即拒绝，multipart 超 100 MiB 在创建/complete 即拒绝；不得出现“上传成功、建版 400”。>100 MiB 流式能力留后续。
+2. **S-03 缓存**：Registry **manifest/dist/files 一律 `Cache-Control: public, max-age=30, must-revalidate`**（公开时），不使用 `immutable`/一年缓存；下架/转私/隔离/关下载后源站 410/404/403，且缓存最多 30s 内重验停止分发。精确版身份仍由 ETag/摘要保证；按凭证/owner/admin 响应 `private, no-store`。内容寻址不等于授权永久有效；契约 §10.5 同步修改。
+3. **A-06 manual→auto**：`publishReview=auto` 时**遗留 pending 审批不可执行**（approve/deny 返回 `409 manual_mode_disabled`），管理审批列表在 auto 下不可用；服务端、MCP、Web 路由/导航统一。旧 **quality 管理队列删除**（路由/UI/契约计数移除），历史数据表保留只读，旧 `feedback.kind=report` 举报治理队列按 P1 兜底保留。
+4. **A-07 幂等重放**：同 actor+同 key+同请求体：若首次操作已成功，重放返回**首次成功结果**（operationId/auditId 不新增），不因动作自身终态（已归档/已下架/已撤回/已处理）再次拒绝；若之后发生**独立越权变化**（actor 失权、目标删除/转移、scope 被撤销、票据撤销），按当前权限返回 403/404/410 且不回放敏感载荷；不同请求体 409；审计只记首次成功。
+5. **R-02 缓存**：任何 owner/admin/凭证请求或包含 `legalDetection`/未发布版本/私有来源的响应一律 `private, no-store`（含列表、拒绝响应）；只有完全匿名、无特权字段的表示可用公共短缓存。契约 §10.5 同步。
+6. **R-01 暴露资格**：一个纯函数作为唯一事实源（工作可见性/治理状态 + 版本发布状态 + 法务确认 + 扫描状态），works 详情/列表/固定版/预览/包 API/Registry manifest/dist/files/票据全部调用；公开切换校验所有将公开的已发布版本；任何入口不允许“另一个入口仍公开”。

@@ -451,9 +451,9 @@ GET /api/registry/packages/{owner}/{slug}/{version}/files/{path}
 
 - packument 含 `dist-tags`、versions、visibility、archived、takedown、license、origin；manifest 由服务端生成（`yaji/package-manifest/v1`），`dist` 为确定性 tarball。
 - 仅公开、未下架、已发布版本可读；private → `404`，takedown → `410`（按实例配置），不暴露存在性；不提供公共 `/blobs/{hash}` 入口。
-- **分发授权（P1 整改）**：只有 `visibility=public`、`moderation_state=clear`、版本 `published` 且作品 `allowDownload=true` 时才可返回 tarball/files；`allowDownload=false` 一律 `403 download_disabled`。管理员治理读不得分发下架/隔离/私有字节。任何按凭证/owner/admin 响应必须 `Cache-Control: private, no-store`；公开元数据可短缓存（30s，必须重验）。
+- **分发授权（P1 整改）**：只有 `visibility=public`、`moderation_state=clear`、版本 `published` 且作品 `allowDownload=true` 时才可返回 tarball/files；`allowDownload=false` 一律 `403 download_disabled`。管理员治理读不得分发下架/隔离/私有字节。**任何 owner/admin/凭证请求、含 `legalDetection`/未发布版本/私有来源的响应（含列表与拒绝响应）一律 `Cache-Control: private, no-store`**；只有完全匿名且无特权字段的表示可公共短缓存（30s，必须重验）。
 - **Registry files 安全**：`/files/{path}` 一律 `Content-Disposition: attachment`；HTML/SVG/XML/JS/CSS 等活动类型降级为 `text/plain; charset=utf-8` 或 `application/octet-stream`，并带 `X-Content-Type-Options: nosniff`、`Content-Security-Policy: sandbox; frame-ancestors 'none'`；关闭独立预览不影响该限制。
-- 响应头：`ETag`/`If-None-Match`；packument `Cache-Control: max-age=30, must-revalidate`；manifest `immutable`；dist/files 短 TTL 且每次校验可见性。`X-Yaji-Protocol: 1`。
+- 响应头：`ETag`/`If-None-Match`；packument、manifest、dist、files 一律 `Cache-Control: public, max-age=30, must-revalidate`（**不使用 `immutable`**；下架/转私/隔离/关下载后源站 410/404/403，最多 30s 重验停止分发）；每次请求先过可见性/分发守卫。`X-Yaji-Protocol: 1`。
 
 ### 10.6 治理、下架与申诉
 
@@ -488,7 +488,7 @@ GET /api/registry/packages/{owner}/{slug}/{version}/files/{path}
 | POST | `/api/transfers/uploads/{uploadId}/complete` | `{sha256,size}`；校验分片连续性、总大小、总摘要；成功后 `uploaded`，供创建版本使用。 |
 | GET | `/api/transfers/uploads/{uploadId}` | `{status,mode,partSize,partCount,receivedParts,missingParts,sha256,size,expiresAt}`；ID 本身不授权。 |
 
-- 分片 5–10 MiB；断点续传；失败可重试；临时对象过期清理；P1 不提供取消端点（重新创建上传即可）。单次 multipart 合并内存上限 100 MiB，超限拒绝（超大分包后续再演进流式合并）。
+- 分片 5–10 MiB；断点续传；失败可重试；临时对象过期清理；P1 不提供取消端点（重新创建上传即可）。**单文件 ≤10 MiB；multipart 合并后版本包总大小 ≤100 MiB；建会话/complete/建版/读取/Web 使用同一上限**，超限在创建会话或 complete 即拒绝（不得上传成功后才 400）；>100 MiB 流式能力后续演进。
 - 上传完成→服务端生成确定性 tarball+manifest 写 blobs→创建版本；原始上传不长期保留；生成失败不创建版本。
 - Web 文件夹上传由前端打包 ZIP 后走单文件/分片；浏览器不直连对象存储。
 - MCP：`yaji_create_upload` / `yaji_upload_part` / `yaji_complete_upload`，与 HTTP 同一票据、幂等与授权语义。
