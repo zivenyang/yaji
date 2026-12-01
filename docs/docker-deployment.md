@@ -264,3 +264,16 @@ docker compose --profile stack down -v   # 删除 yaji-postgres / yaji-rustfs �
 - 未在真实 HTTPS / 外部反向代理 / 生产域名下验证 Cookie Secure、OAuth issuer 与预览 origin。
 - 未做 RustFS 对象级备份恢复演练、容量与并发压测、多浏览器矩阵。
 - 生产审批通道、组织 LDAP/AD 联调、OIDC、限速与账号恢复仍未验收，容器化不改变这些边界；Mock LDAP 与内网离线验收见 [LDAP 文档](ldap.md) 与 [内网首版验收记录](intranet-release-acceptance.md)。
+
+## P1 发布治理配置（2026-12-01）
+
+容器栈默认值即可跑通 P1：
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `YAJI_PUBLISH_REVIEW` | `auto` | 首次公开默认放行，无审批/无 202；`manual` 才创建 `work.publish` 审批（合规实例） |
+| `YAJI_TAKEDOWN_PUBLIC_STATUS` | `410` | 下架作品公开面返回 410（明确）或 404（不泄露存在性） |
+
+- P1 不提供 `YAJI_ADMIN_TAKEDOWN_APPROVAL` 双人审批（留 P2）；管理员下架直接生效并写审计。
+- 新库：容器启动会执行 0001→0009；`make docker-seed` 写入 16 个 P1 样例（含确定性 tarball/归档/下架/仅预发布）。存量库升级必须按 [P1 迁移 Runbook](p1-migration-runbook.md) 先回填，再启动新镜像。
+- Registry 只读公开包：`GET /api/registry/.well-known`；镜像 proxy/sync 在 P2。
