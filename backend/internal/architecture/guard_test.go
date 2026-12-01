@@ -710,6 +710,12 @@ const H="Cache-Control"
 func f(visibility string) bool { if visibility == "public" { return true }; return false }
 func g() { _ = workstate.CanReadWork }
 `)
+	// 状态常量比较（work.Visibility == workstate.VisibilityPublic）也必须被识别，
+	// 防止用常量替代字符串枚举绕过授权守卫。
+	mk("backend/internal/api/admin_constant.go", `package api
+import "yaji/internal/workstate"
+func h(w workstate.Work) bool { if w.Visibility == workstate.VisibilityPublic { return true }; return false }
+`)
 	mk("backend/internal/api/server.go", `package api
 func (s *S) routes(m *M) { m.HandleFunc("GET /api/transfers/downloads/by-id/{id}", s.h) }
 `)
@@ -721,8 +727,10 @@ func (s *S) routes(m *M) { m.HandleFunc("GET /api/transfers/downloads/by-id/{id}
 	if got := findDirectDomainCalls(dir, files); len(got) != 1 || !strings.Contains(got[0], "api/bad.go") {
 		t.Fatalf("领域调用守卫自测失败：%v", got)
 	}
-	if got := findVisibilityAuthViolations(dir, files); len(got) != 1 || !strings.Contains(got[0], "api/bad.go") {
-		t.Fatalf("visibility 授权守卫自测失败：%v", got)
+	if got := findVisibilityAuthViolations(dir, files); len(got) < 2 ||
+		!strings.Contains(strings.Join(got, ","), "api/bad.go") ||
+		!strings.Contains(strings.Join(got, ","), "api/admin_constant.go") {
+		t.Fatalf("visibility 授权守卫自测失败（字符串+常量比较都应被识别）：%v", got)
 	}
 	server, contract := routeSet(dir)
 	if len(server) == 0 || len(contract) == 0 {

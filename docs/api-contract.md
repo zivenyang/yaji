@@ -140,7 +140,7 @@
 | DELETE | `/api/works/{workId}/labels/{labelId}` | 所有者删除 |
 | GET | `/api/me/issues` | `role=author|owner`（默认 author）；Studio 待办/我提交的 |
 
-**IssueView：** `id,workId,number,title,body,author{id,displayName},state,stateReason,visibility,locked,versionContextId,fixedVersionId,labels[{id,name,color,description}],assignees[{id,displayName}],commentCount,hidden,createdAt,updatedAt,editedAt,closedAt,closedBy,capabilities{canEdit,canComment,canClose,canReopen,canLock,canManage,canDelete,canSetVisibility}`；详情附加 `comments[]`、`timeline[]`。规则：标题 2–120、正文≤8000、评论≤4000（rune）；close 必须 `stateReason`；软删除公开面 404；限流 10 issues/50 comments 每人每作品 24h；归档写 `409 work_archived`；下架公开面 410/404。
+**IssueView：** `id,workId,number,title,body,author{id,displayName},state,stateReason,visibility,locked,versionContextId,fixedVersionId,labels[{id,name,color,description}],assignees[{id,displayName}],commentCount,hidden,createdAt,updatedAt,editedAt,closedAt,closedBy,capabilities{canEdit,canComment,canClose,canReopen,canLock,canManage,canDelete,canSetVisibility}`；详情附加 `comments[]`、`timeline[]`。分页游标只编码实际返回可见的最后一条 Issue；若整页都被 effective 可见性过滤，则不返回 `nextCursor`（fail closed，不泄漏内部/隐藏 Issue 的存在性与时间）。规则：标题 2–120、正文≤8000、评论≤4000（rune）；close 必须 `stateReason`；软删除公开面 404；限流 10 issues/50 comments 每人每作品 24h；归档写 `409 work_archived`；下架公开面 410/404。
 
 ### 6.2 举报（私密治理通道，永不公开）
 
