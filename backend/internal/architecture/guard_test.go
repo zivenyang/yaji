@@ -151,6 +151,7 @@ var authCompareLits = map[string]bool{
 var visibilityCompareAllowlist = map[string]string{
 	"backend/internal/api/works_handlers.go": "幂等/审计分支比较 visibility，授权已由 guardWorkWrite 前置 policy 判定",
 	"backend/internal/api/approvals.go":      "审批执行状态分支比较 visibility，授权在审批发起/执行前由 policy 判定",
+	"backend/internal/api/admin.go":          "feature 作品仅允许公开且未下架；该比较是管理员前置拒绝条件（不授予权限），实际写授权由 policy/admin 校验",
 }
 
 var handlerDirs = []string{
@@ -175,8 +176,10 @@ func compareFeature(expr ast.Expr) bool {
 	case *ast.ParenExpr:
 		return compareFeature(e.X)
 	case *ast.SelectorExpr:
-		switch strings.ToLower(e.Sel.Name) {
-		case "visibility", "moderationstate", "moderation":
+		low := strings.ToLower(e.Sel.Name)
+		// 字段与状态常量（如 workstate.VisibilityPublic/ModerationTakenDown）都算状态枚举；
+		// 防止 `work.Visibility == workstate.VisibilityPublic` 这类常量比较绕过。
+		if strings.HasPrefix(low, "visibility") || strings.HasPrefix(low, "moderation") {
 			return true
 		}
 	case *ast.Ident:
@@ -201,6 +204,11 @@ func conditionChecksAuth(expr ast.Expr) bool {
 		}
 		if !compareFeature(bin.X) && !compareFeature(bin.Y) {
 			return true
+		}
+		// 两侧都是状态特征（字段/常量）时直接视为授权比较。
+		if compareFeature(bin.X) && compareFeature(bin.Y) {
+			hit = true
+			return false
 		}
 		// 只把与状态枚举比较视为授权；与 nil/空串比较不单独判违规（由 Can* 守卫覆盖）。
 		litOK := false
@@ -659,8 +667,8 @@ func TestP2EntrypointsMustUsePolicy(t *testing.T) {
 		policyText += readFileRaw(root, rel)
 	}
 	for _, action := range []string{
-		"read_issue", "write_issue", "write_comment", "moderate_issue",
-		"read_report", "write_report", "admin_report", "read_notification",
+		"read_issue", "write_issue", "write_comment", "moderate_issue", "admin_moderate_issue",
+		"read_report", "write_report", "admin_report", "read_notification", "admin_mirror_read",
 	} {
 		if !strings.Contains(policyText, `"`+action+`"`) {
 			t.Fatalf("policy 缺少冻结的 P2 动作 %q", action)

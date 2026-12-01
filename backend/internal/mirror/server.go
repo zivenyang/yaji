@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"yaji/internal/httpx"
+	"yaji/internal/policy"
 )
 
 // Server 是只读镜像 HTTP 服务与缓存/同步状态的持有者。不依赖数据库。
@@ -402,13 +403,13 @@ func (s *Server) serveBytes(w http.ResponseWriter, r *http.Request, kind, conten
 // cacheControlFor 返回镜像自身的 TTL（禁止 immutable；stale 表示 max-age=0 重验）。
 func (s *Server) cacheControlFor(kind string, stale bool) string {
 	if stale {
-		return "public, max-age=0, must-revalidate"
+		return string(policy.CachePublicStale)
 	}
 	switch kind {
 	case KindPackument, KindCatalog:
-		return "public, max-age=30, must-revalidate"
+		return string(policy.CachePublic30s)
 	default:
-		return "public, max-age=60, must-revalidate"
+		return string(policy.CachePublicPackageDist)
 	}
 }
 

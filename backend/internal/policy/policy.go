@@ -127,7 +127,9 @@ const (
 	CachePublicDist CachePolicy = "public, max-age=30, must-revalidate"
 	// CachePublicPackageDist 用于 /api/packages 固定版 dist（lead 裁决 60s）。
 	CachePublicPackageDist CachePolicy = "public, max-age=60, must-revalidate"
-	CachePrivateNoStore    CachePolicy = "private, no-store"
+	// CachePublicStale 用于只读镜像 origin 不可达时的 stale 表示：允许共享缓存但必须立即重验。
+	CachePublicStale    CachePolicy = "public, max-age=0, must-revalidate"
+	CachePrivateNoStore CachePolicy = "private, no-store"
 )
 
 // VaryIdentity 是所有按身份/凭证裁剪响应的 Vary 值。

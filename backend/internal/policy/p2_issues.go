@@ -310,8 +310,10 @@ func evaluateAdminModerateIssue(v Viewer, work workstate.Work, w WorkFacts, f Is
 	if !v.IsAdmin() || !v.HasScope("yaji:admin") {
 		return deny(codeForbidden, 403, "需要管理员权限")
 	}
-	// 管理员只对公开作品的公开 Issue 有治理可见性；private/internal/deleted 一律 404。
-	if w.Visibility != "public" || f.Visibility != IssuesVisibilityPublic || f.Deleted {
+	// 管理员只对公开作品的“effective public” Issue 有治理可见性：作品必须公开、
+	// 作品 Issues 设置必须 public、Issue 本身 public 且未删除；effective internal 一律 404。
+	if w.Visibility != "public" || w.IssuesVisibility != IssuesVisibilityPublic ||
+		f.Visibility != IssuesVisibilityPublic || f.Deleted {
 		return deny(codeNotFound, 404, "资源不存在")
 	}
 	return allowed(true, false, false)
