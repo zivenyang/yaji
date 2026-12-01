@@ -1,55 +1,111 @@
 {
   "work": {
-    "id": "wk_7epn5tb4561ne11pnaog",
-    "title": "P1 E2E 发布 20261201021258-24966",
-    "kind": "site",
+    "id": "wk_b4fanailgnn7vd6jgg80",
+    "packageName": "@linjian/p1-e2e-fa-bu-20261201031313-13058",
+    "title": "P1 E2E 发布 20261201031313-13058",
+    "kind": "doc",
+    "kindStatus": "resolved",
+    "kindSource": "auto",
+    "kindConfidence": "high",
+    "docSubtype": "single",
     "summary": "P1 E2E 自动创建，运行后清理。",
     "owner": {
       "id": "usr_seedlinjian",
       "displayName": "林见"
     },
     "visibility": "public",
+    "state": "active",
     "allowFork": false,
+    "allowDownload": true,
+    "showInstallCount": true,
     "featured": false,
-    "recommendedVersionId": "ver_t8e2mrljhub5gmh9ft6g",
-    "visibleVersionId": "ver_t8e2mrljhub5gmh9ft6g",
+    "defaultVersionId": "ver_hgcqrl9p758qk2o2bun0",
+    "latestVersion": {
+      "id": "ver_81calo2mkcq8f5c3ei4g",
+      "semver": "1.3.0-beta.1",
+      "prerelease": true
+    },
+    "issues": {
+      "enabled": true,
+      "visibility": "public",
+      "openCount": 0
+    },
+    "license": {
+      "kind": "unspecified"
+    },
+    "copyright": {
+      "years": "",
+      "holder": "",
+      "notice": ""
+    },
+    "licenseConflict": false,
+    "licenseSource": "default",
     "tags": [
       "p1-e2e"
     ],
-    "cover": "ridge",
-    "environment": "offline",
-    "network": "本地静态资源",
-    "publishedAt": "2026-12-01T02:13:05.042484Z",
+    "cover": "notes",
+    "environment": "client",
+    "network": "本地工作区",
+    "publishedAt": "2026-12-01T03:13:15.065171Z",
+    "archived": false,
+    "archivedAt": null,
+    "moderation": {
+      "state": "clear"
+    },
     "likes": 0,
     "liked": false,
     "bookmarked": false,
-    "archived": false,
+    "stats": {
+      "views": null,
+      "installs": 0,
+      "likes": 0,
+      "bookmarks": 1,
+      "forks": 0
+    },
     "previewAvailable": true,
     "forkedFrom": null,
     "capabilities": {
       "canFork": false,
       "canEdit": false,
-      "canPublish": false
+      "canPublish": false,
+      "canArchive": false,
+      "canManageIssues": false,
+      "canAppeal": false
     }
   },
   "version": {
-    "id": "ver_t8e2mrljhub5gmh9ft6g",
-    "workId": "wk_7epn5tb4561ne11pnaog",
-    "semver": "1.0.0",
+    "id": "ver_hgcqrl9p758qk2o2bun0",
+    "workId": "wk_b4fanailgnn7vd6jgg80",
+    "semver": "1.1.0",
     "notes": "p1-e2e 自动创建",
     "status": "published",
+    "prerelease": false,
     "digest": "sha256:92c14e94513437097f37336ef572f066a3cc5d8a55868a9de9bb45f651b8aa39",
-    "packageSha256": "sha256:d85742d6c1736ab35e07d4df2b42cc6ea932719b10ad9dd2f3c676b2db327d8c",
+    "dist": {
+      "sha256": "sha256:eb49f040ab3c930536c1d00035e42502321396a9b7b752977d60b4eb00a6533e",
+      "size": 686,
+      "format": "tgz-v1"
+    },
     "formatCheck": "passed",
-    "createdAt": "2026-12-01T02:13:04.107641Z",
-    "publishedAt": "2026-12-01T02:13:05.042484Z",
+    "license": {
+      "kind": "unspecified"
+    },
+    "licenseSource": "default",
+    "copyright": {
+      "years": "",
+      "holder": "",
+      "notice": ""
+    },
+    "licenseConflict": false,
+    "createdAt": "2026-12-01T03:13:15.892154Z",
+    "publishedAt": "2026-12-01T03:13:15.953997Z",
     "source": {
       "type": "upload",
       "label": "本地上传",
       "commit": null
     },
     "preview": {
-      "kind": "web",
+      "kind": "document",
       "entryPath": "hello.html"
     },
     "files": [
@@ -64,8 +120,17 @@
     "requirements": [],
     "dependencies": [],
     "yajiManifest": {
-      "detector": "yaji-artifacts/1",
-      "entry": "hello.html",
+      "copyright": {
+        "holder": "",
+        "notice": "",
+        "years": ""
+      },
+      "dist": {
+        "contentType": "application/gzip",
+        "format": "tgz-v1",
+        "sha256": "sha256:eb49f040ab3c930536c1d00035e42502321396a9b7b752977d60b4eb00a6533e",
+        "size": 686
+      },
       "files": [
         {
           "path": "hello.html",
@@ -73,13 +138,14 @@
           "size": 898
         }
       ],
-      "formatCheck": "passed",
-      "kind": "site",
-      "schema": "yaji.dev/artifact/v1",
-      "web": {
-        "entry": "hello.html",
-        "subtype": "single-html"
-      }
+      "kind": "doc",
+      "license": {
+        "kind": "unspecified"
+      },
+      "package": "@linjian/p1-e2e-fa-bu-20261201031313-13058",
+      "schema": "yaji/package-manifest/v1",
+      "tool": "yaji-dist/1",
+      "version": "1.1.0"
     },
     "taskSpec": null,
     "evidence": []

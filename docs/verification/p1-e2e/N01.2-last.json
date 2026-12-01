@@ -1,10 +1,15 @@
 {
-  "expiresAt": "2026-12-01T03:13:02.81452817Z",
+  "uploadId": "up_p5uus7rmngli6qn3aq80",
+  "filename": "hello.html",
+  "mode": "single",
+  "partSize": null,
+  "partCount": 1,
+  "parts": [],
+  "url": "http://127.0.0.1:8088/api/transfers/uploads/up_p5uus7rmngli6qn3aq80?token=<redacted>",
+  "method": "PUT",
   "headers": {
     "Content-Type": "application/octet-stream"
   },
-  "method": "PUT",
-  "operationId": "op_bpamt35snkf92up2t2dg",
-  "uploadId": "up_ggglardtvodhp7o4io9g",
-  "url": "http://localhost:18080/api/transfers/uploads/up_ggglardtvodhp7o4io9g?token=<redacted>"
+  "expiresAt": "2026-12-01T04:13:14.758896Z",
+  "operationId": "op_8ldp7v2gb4m1tle8c7kg"
 }

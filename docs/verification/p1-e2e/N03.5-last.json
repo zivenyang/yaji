@@ -1,7 +1,8 @@
 {
   "error": {
-    "code": "not_found",
-    "message": "对象不存在",
-    "details": {}
+    "code": "work_archived",
+    "message": "作品已归档，不能执行该写操作；请先解档",
+    "details": {},
+    "operationId": "op_k65f29v03nvp8at6f5cg"
   }
 }

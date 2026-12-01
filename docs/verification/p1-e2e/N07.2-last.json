@@ -1,34 +1,163 @@
 {
-  "work": {
-    "id": "wk_8nan32cngm7uge004ibg",
-    "title": "P1 E2E 类型 20261201021258-24966",
-    "kind": "doc",
-    "summary": "P1 E2E 类型识别探测",
-    "owner": {
-      "id": "usr_seedlinjian",
-      "displayName": "林见"
-    },
-    "visibility": "private",
-    "allowFork": false,
-    "featured": false,
-    "recommendedVersionId": null,
-    "visibleVersionId": null,
-    "tags": [],
-    "cover": "atlas",
-    "environment": "offline",
-    "network": "只读",
-    "publishedAt": null,
-    "likes": 0,
-    "liked": false,
-    "bookmarked": false,
-    "archived": false,
-    "previewAvailable": false,
-    "forkedFrom": null,
-    "capabilities": {
-      "canFork": false,
-      "canEdit": true,
-      "canPublish": true
-    }
+  "copyright": {
+    "holder": "",
+    "years": "",
+    "notice": ""
   },
-  "version": null
+  "dist": {
+    "sha256": "sha256:40e89f76d2418a7ac07995ed1ef0ec92934e4714a377b37317dbdedb1ff655e6",
+    "size": 584,
+    "format": "tgz-v1"
+  },
+  "docSubtype": null,
+  "kind": "site",
+  "kindConfidence": "high",
+  "kindSource": "auto",
+  "kindStatus": "resolved",
+  "legalDetection": {
+    "license": {
+      "source": "none",
+      "confidence": "low",
+      "conflict": false,
+      "suggested": {
+        "kind": "unspecified"
+      },
+      "suggestedSource": "default"
+    },
+    "copyright": {
+      "source": "none",
+      "confidence": "low",
+      "suggested": {
+        "holder": "",
+        "years": "",
+        "notice": ""
+      }
+    },
+    "needsConfirmation": true
+  },
+  "license": {
+    "kind": "unspecified"
+  },
+  "licenseConflict": false,
+  "licenseSource": "default",
+  "operationId": "op_e9i6cdskoummmtebi0fg",
+  "version": {
+    "id": "ver_0rnte0ur2unega9bts20",
+    "workId": "wk_0naduc8frnlbbjbudaf0",
+    "semver": "1.0.0",
+    "notes": "p1-e2e 夹具版本",
+    "status": "ready",
+    "prerelease": false,
+    "digest": "sha256:6adebbd6f0c16ef4172161f3c45e9b59189809942ec01ea98c8a8d46faa40cc4",
+    "dist": {
+      "sha256": "sha256:40e89f76d2418a7ac07995ed1ef0ec92934e4714a377b37317dbdedb1ff655e6",
+      "size": 584,
+      "format": "tgz-v1"
+    },
+    "formatCheck": "passed",
+    "license": {
+      "kind": "unspecified"
+    },
+    "licenseSource": "default",
+    "copyright": {
+      "holder": "",
+      "years": "",
+      "notice": ""
+    },
+    "licenseConflict": false,
+    "legalDetection": {
+      "license": {
+        "source": "none",
+        "confidence": "low",
+        "conflict": false,
+        "suggested": {
+          "kind": "unspecified"
+        },
+        "suggestedSource": "default"
+      },
+      "copyright": {
+        "source": "none",
+        "confidence": "low",
+        "suggested": {
+          "holder": "",
+          "years": "",
+          "notice": ""
+        }
+      },
+      "needsConfirmation": true
+    },
+    "createdAt": "2026-12-01T03:13:20.08136Z",
+    "publishedAt": null,
+    "source": {
+      "type": "upload",
+      "label": "本地上传",
+      "commit": null
+    },
+    "preview": {
+      "kind": "web",
+      "entryPath": "index.html"
+    },
+    "files": [
+      {
+        "path": "assets/site.css",
+        "size": 103,
+        "sha256": "sha256:815b7d42fe1bdc3dee00ea8130ffc41a1bfbfb7ef6a15116aec19a9bf4040155",
+        "contentType": "text/css; charset=utf-8"
+      },
+      {
+        "path": "index.html",
+        "size": 365,
+        "sha256": "sha256:cfb5958bc3d28cd70568fb5ca75a94f98b337ad164ae4544e8b4fe046ac31815",
+        "contentType": "text/html; charset=utf-8"
+      },
+      {
+        "path": "pages/guide.html",
+        "size": 175,
+        "sha256": "sha256:4f01119de0b9955ce952911ce462e72d1d558932b1036797aee7cba3f3cd26f0",
+        "contentType": "text/html; charset=utf-8"
+      }
+    ],
+    "requirements": [],
+    "dependencies": [],
+    "yajiManifest": {
+      "copyright": {
+        "holder": "",
+        "notice": "",
+        "years": ""
+      },
+      "dist": {
+        "contentType": "application/gzip",
+        "format": "tgz-v1",
+        "sha256": "sha256:40e89f76d2418a7ac07995ed1ef0ec92934e4714a377b37317dbdedb1ff655e6",
+        "size": 584
+      },
+      "files": [
+        {
+          "path": "assets/site.css",
+          "sha256": "sha256:815b7d42fe1bdc3dee00ea8130ffc41a1bfbfb7ef6a15116aec19a9bf4040155",
+          "size": 103
+        },
+        {
+          "path": "index.html",
+          "sha256": "sha256:cfb5958bc3d28cd70568fb5ca75a94f98b337ad164ae4544e8b4fe046ac31815",
+          "size": 365
+        },
+        {
+          "path": "pages/guide.html",
+          "sha256": "sha256:4f01119de0b9955ce952911ce462e72d1d558932b1036797aee7cba3f3cd26f0",
+          "size": 175
+        }
+      ],
+      "kind": "site",
+      "license": {
+        "kind": "unspecified"
+      },
+      "package": "@linjian/p1-e2e-lei-xing-site-root-index-20261201031313-13058",
+      "schema": "yaji/package-manifest/v1",
+      "tool": "yaji-dist/1",
+      "version": "1.0.0"
+    },
+    "taskSpec": null,
+    "evidence": []
+  }
 }

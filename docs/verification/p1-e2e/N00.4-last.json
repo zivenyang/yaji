@@ -1,12 +1,13 @@
 {
   "csrfToken": "<redacted>",
   "instance": {
-    "id": "yaji-docker",
+    "id": "yaji-local",
     "mode": "intranet",
     "registrationEnabled": true,
     "ldapEnabled": false,
     "oidcEnabled": false,
-    "previewEnabled": true
+    "previewEnabled": true,
+    "publishReview": "auto"
   },
   "user": {
     "id": "usr_seedlinjian",
@@ -14,6 +15,6 @@
     "displayName": "林见",
     "role": "member",
     "status": "active",
-    "createdAt": "2026-11-29T11:30:06.002526Z"
+    "createdAt": "2026-12-01T03:12:19.520618Z"
   }
 }

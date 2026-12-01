@@ -61,3 +61,16 @@
 - 2026-12-01 Docker 部署栈（agent-7，独立 project `yaji-p1` 新卷）：迁移 1→9、seed 16 作品/19 版本、slug NOT NULL、dist 齐全；HTTP 23/23、OAuth PKCE+MCP 12/12、预览 8/8；`docs/verification/p1-docker-bringup.md`。
 - 2026-12-01 迁移/备份恢复演练（agent-4）：旧库 0007→0009+回填、dry-run/幂等/失败回滚、backup→restore、空库 seed 全部 PASS；`docs/verification/p1-migration-drill/`。
 - 2026-12-01 Web 真实 API 走查（agent-5）：发布全流程 + 57 张截图、103 Web tests；`docs/verification/p1-web-real/`。
+
+### 4.1 最终门禁运行（2026-12-01，commit e0314ba + docs 7232c80）
+
+| 门禁 | 结果 | 证据 |
+|---|---|---|
+| `make verify` | **PASS（exit 0）** | gofmt/vet/build/Go 单测全绿；Web 103 tests、typecheck、build 绿；`/tmp/p1-final-verify.log` |
+| `make smoke`（最终实例 8088，新库 `yaji_p1_final`/新桶 `yaji-p1-final`） | **PASS 52 / FAIL 0（exit 0）** | `/tmp/p1-final-smoke.log`；覆盖默认公开/默认与最新/预发布/包解析/类型/法务/分片上传/tarball/Registry/治理/收藏/事件/MCP 治理 |
+| `YAJI_E2E_STRICT=1 scripts/p1-e2e.sh`（同最终实例） | **PASS 64 / FAIL 0 / PEND 0 / SKIP 2（exit 0）** | `/tmp/p1-final-e2e.log`；证据 `docs/verification/p1-e2e/`；2 SKIP 为 Issues/人工视觉（P2）与旧对象物理审计（由迁移演练覆盖） |
+| `make test-integration`（真实 PG+RustFS，串行、无并发 agent） | **PASS（exit 0，21 包 ok）** | `/tmp/p1-final-integration2.log`；`internal/api` 全量 P1/MCP/治理/上传/Registry 集成通过 |
+| `make docker-smoke`（最终栈 18080/18081） | 见 §4.2 | 由 qa 在最终栈运行后补 |
+| 浏览器走查（真实 API） | **PASS** | `docs/verification/p1-web-real/`（57 张截图+报告）；Web 103 tests |
+| 迁移/备份恢复演练 | **PASS** | `docs/verification/p1-migration-drill/`（7/7 步，R-01 修复后复验） |
+| Docker 部署栈（最终重建） | **PASS** | `docs/verification/p1-docker-bringup.md` §7：标准端口、新卷、seed 16/19、HTTP 23/23、MCP 12/12、预览 8/8、全量 api 集成 0 FAIL |

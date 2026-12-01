@@ -1,5 +1,8 @@
 {
-  "bookmarked": true,
-  "operationId": "op_5a8pjjquqogjj5kmg5s0",
-  "versionId": "ver_t8e2mrljhub5gmh9ft6g"
+  "error": {
+    "code": "invalid",
+    "message": "收藏是作品级关系，不再接受 versionId",
+    "details": {},
+    "operationId": "op_vrqfmvjekpvjnkaik8vg"
+  }
 }

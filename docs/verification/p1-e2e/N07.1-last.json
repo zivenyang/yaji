@@ -1,15 +1,92 @@
 {
-  "operationId": "op_ns9j318biec7gnp0b2o0",
+  "copyright": {
+    "holder": "",
+    "years": "",
+    "notice": ""
+  },
+  "dist": {
+    "sha256": "sha256:71de6fd7a344a604283365ec71cd486c39876c04f8c28e3e1ca1c4ce27ca59e3",
+    "size": 680,
+    "format": "tgz-v1"
+  },
+  "docSubtype": "collection",
+  "kind": "doc",
+  "kindConfidence": "high",
+  "kindSource": "auto",
+  "kindStatus": "resolved",
+  "legalDetection": {
+    "license": {
+      "source": "none",
+      "confidence": "low",
+      "conflict": false,
+      "suggested": {
+        "kind": "unspecified"
+      },
+      "suggestedSource": "default"
+    },
+    "copyright": {
+      "source": "none",
+      "confidence": "low",
+      "suggested": {
+        "holder": "",
+        "years": "",
+        "notice": ""
+      }
+    },
+    "needsConfirmation": true
+  },
+  "license": {
+    "kind": "unspecified"
+  },
+  "licenseConflict": false,
+  "licenseSource": "default",
+  "operationId": "op_t6krgbj4glbk6fnobs20",
   "version": {
-    "id": "ver_dgg6dc56qv3jkbqrm9lg",
-    "workId": "wk_8nan32cngm7uge004ibg",
+    "id": "ver_bkpva4pii8d9f81956j0",
+    "workId": "wk_tohvsn7qjjekt8rhc030",
     "semver": "1.0.0",
     "notes": "p1-e2e 自动创建",
     "status": "ready",
+    "prerelease": false,
     "digest": "sha256:8c87a644de4535138ed8caebcb819907c4193aad8d4b4a7e337fce21f90a944e",
-    "packageSha256": "sha256:7687cb83cb0b36816370b8b1ee6af5c56e1af78d64742e2a7277067258710b92",
+    "dist": {
+      "sha256": "sha256:71de6fd7a344a604283365ec71cd486c39876c04f8c28e3e1ca1c4ce27ca59e3",
+      "size": 680,
+      "format": "tgz-v1"
+    },
     "formatCheck": "passed",
-    "createdAt": "2026-12-01T02:13:16.070554926Z",
+    "license": {
+      "kind": "unspecified"
+    },
+    "licenseSource": "default",
+    "copyright": {
+      "holder": "",
+      "years": "",
+      "notice": ""
+    },
+    "licenseConflict": false,
+    "legalDetection": {
+      "license": {
+        "source": "none",
+        "confidence": "low",
+        "conflict": false,
+        "suggested": {
+          "kind": "unspecified"
+        },
+        "suggestedSource": "default"
+      },
+      "copyright": {
+        "source": "none",
+        "confidence": "low",
+        "suggested": {
+          "holder": "",
+          "years": "",
+          "notice": ""
+        }
+      },
+      "needsConfirmation": true
+    },
+    "createdAt": "2026-12-01T03:13:19.745501Z",
     "publishedAt": null,
     "source": {
       "type": "upload",
@@ -17,8 +94,8 @@
       "commit": null
     },
     "preview": {
-      "kind": "document",
-      "entryPath": "docs/guide/01-introduction.md"
+      "kind": "collection",
+      "entryPath": null
     },
     "files": [
       {
@@ -49,11 +126,17 @@
     "requirements": [],
     "dependencies": [],
     "yajiManifest": {
-      "detector": "yaji-artifacts/1",
-      "document": {
-        "mainFile": "docs/guide/01-introduction.md"
+      "copyright": {
+        "holder": "",
+        "notice": "",
+        "years": ""
       },
-      "entry": "docs/guide/01-introduction.md",
+      "dist": {
+        "contentType": "application/gzip",
+        "format": "tgz-v1",
+        "sha256": "sha256:71de6fd7a344a604283365ec71cd486c39876c04f8c28e3e1ca1c4ce27ca59e3",
+        "size": 680
+      },
       "files": [
         {
           "path": "docs/guide/01-introduction.md",
@@ -76,9 +159,14 @@
           "size": 100
         }
       ],
-      "formatCheck": "passed",
       "kind": "doc",
-      "schema": "yaji.dev/artifact/v1"
+      "license": {
+        "kind": "unspecified"
+      },
+      "package": "@linjian/p1-e2e-lei-xing-20261201031313-13058",
+      "schema": "yaji/package-manifest/v1",
+      "tool": "yaji-dist/1",
+      "version": "1.0.0"
     },
     "taskSpec": null,
     "evidence": []

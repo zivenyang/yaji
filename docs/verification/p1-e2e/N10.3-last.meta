@@ -1,4 +1,4 @@
-httpStatus=404
-bytes=72
-sha256=055d201d0d8046c286481ba413bbd3d7a53d93d77e531f11656d2a6cffc01af9
+httpStatus=200
+bytes=506
+sha256=33e279256ea171a815dc8da72c27ab8f6552830e0efd44717e406e4dcc3b15b8
 body=json(redacted)

@@ -1,7 +1,12 @@
 {
-  "error": {
-    "code": "not_found",
-    "message": "接口不存在",
-    "details": {}
-  }
+  "available": true,
+  "slug": "p1-e2e-probe",
+  "normalized": "p1-e2e-probe",
+  "generated": false,
+  "suggestions": [
+    "p1-e2e-probe",
+    "p1-e2e-probe-2",
+    "p1-e2e-probe-3"
+  ],
+  "reason": "slug 可用"
 }

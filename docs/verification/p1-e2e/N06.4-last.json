@@ -1,7 +1,8 @@
 {
   "error": {
-    "code": "not_found",
-    "message": "接口不存在",
-    "details": {}
+    "code": "slug_locked",
+    "message": "首次发布后不能修改 slug",
+    "details": {},
+    "operationId": "op_3o8buhs45m21qm1hu900"
   }
 }

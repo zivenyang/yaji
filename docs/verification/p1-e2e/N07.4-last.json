@@ -1,34 +1,25 @@
 {
-  "work": {
-    "id": "wk_8nan32cngm7uge004ibg",
-    "title": "P1 E2E 类型 20261201021258-24966",
-    "kind": "doc",
-    "summary": "P1 E2E 类型识别探测",
-    "owner": {
-      "id": "usr_seedlinjian",
-      "displayName": "林见"
+  "items": [
+    {
+      "path": "LICENSE",
+      "size": 1063,
+      "sha256": "sha256:6679982ff6a2409b80a14f3d539d37073fff7b4b5e2170f98324fcddfe497a0f",
+      "contentType": "application/octet-stream"
     },
-    "visibility": "private",
-    "allowFork": false,
-    "featured": false,
-    "recommendedVersionId": null,
-    "visibleVersionId": null,
-    "tags": [],
-    "cover": "atlas",
-    "environment": "offline",
-    "network": "只读",
-    "publishedAt": null,
-    "likes": 0,
-    "liked": false,
-    "bookmarked": false,
-    "archived": false,
-    "previewAvailable": false,
-    "forkedFrom": null,
-    "capabilities": {
-      "canFork": false,
-      "canEdit": true,
-      "canPublish": true
+    {
+      "path": "content.md",
+      "size": 203,
+      "sha256": "sha256:a754a730b27875b0eb19bd34bf12658c3580b43893fa2135b101378ab266c035",
+      "contentType": "text/markdown; charset=utf-8"
+    },
+    {
+      "path": "package.json",
+      "size": 167,
+      "sha256": "sha256:b4d3ea2df9199cf4b7e680dc8cfb28da64a981a5a43083f9142e02b98b0504a4",
+      "contentType": "application/json; charset=utf-8"
     }
-  },
-  "version": null
+  ],
+  "previewAvailable": true,
+  "versionId": "ver_1n1jrmoaht8u6m7qot40",
+  "workId": "wk_vppr1e7po3th2j0pqm50"
 }

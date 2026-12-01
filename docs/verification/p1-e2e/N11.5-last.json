@@ -1,31 +1,8 @@
 {
-  "id": "wk_7h5j8p1mq6pl7devflog",
-  "title": "P1 E2E 票据回归 20261201021258-24966",
-  "kind": "site",
-  "summary": "P1 E2E 票据回归",
-  "owner": {
-    "id": "usr_seedlinjian",
-    "displayName": "林见"
-  },
-  "visibility": "private",
-  "allowFork": false,
-  "featured": false,
-  "recommendedVersionId": null,
-  "visibleVersionId": null,
-  "tags": [],
-  "cover": "ridge",
-  "environment": "offline",
-  "network": "本地静态资源",
-  "publishedAt": "2026-12-01T02:13:25.729714Z",
-  "likes": 0,
-  "liked": false,
-  "bookmarked": false,
-  "archived": false,
-  "previewAvailable": false,
-  "forkedFrom": null,
-  "capabilities": {
-    "canFork": false,
-    "canEdit": true,
-    "canPublish": true
+  "error": {
+    "code": "field_removed",
+    "message": "字段 recommendedVersionId 已移除，默认版本由服务端按 SemVer 自动维护",
+    "details": {},
+    "operationId": "op_6f4f8kpdmh4b5be2tbb0"
   }
 }
