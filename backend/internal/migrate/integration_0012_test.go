@@ -65,7 +65,7 @@ func TestMigration0012DropsQualityFeedback(t *testing.T) {
 		ID    string `db:"id"`
 		Title string `db:"title"`
 	}
-	if _, err := db.One[feedbackReportRow](ctx, store, `select * from feedback where id='fb_r'`); err != nil {
+	if _, err := db.One[feedbackReportRow](ctx, store, `select id, title from feedback where id='fb_r'`); err != nil {
 		t.Fatalf("0012 后 feedback report 行读取失败: %v", err)
 	}
 	for _, col := range []string{"assignee_id", "resolution_explanation", "fixed_version_id", "resolved_at"} {
