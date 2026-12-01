@@ -1139,6 +1139,19 @@ func TestGovernanceTakedownRestoreAppeal(t *testing.T) {
 	if mod["state"] != "taken_down" || mod["canAppeal"] != false {
 		t.Fatalf("治理摘要状态或 canAppeal 错误: %+v", mod)
 	}
+	if action, ok := mod["action"].(map[string]any); ok {
+		if _, leaked := action["reasonInternal"]; leaked {
+			t.Fatalf("P1-03：作者治理摘要不得返回内部理由: %+v", action)
+		}
+		if action["reasonPublic"] == nil {
+			t.Fatalf("P1-03：作者治理摘要应返回公开理由: %+v", action)
+		}
+	}
+	if adminMod := admin.mustStatus(http.StatusOK, http.MethodGet, "/api/works/"+workID+"/moderation", nil); true {
+		if action, ok := adminMod["action"].(map[string]any); !ok || action["reasonInternal"] == nil {
+			t.Fatalf("P1-03：管理员治理读应返回内部理由: %+v", adminMod)
+		}
+	}
 	if status, _, _ := anon.json(http.MethodGet, "/api/works/"+workID+"/moderation", nil, nil); status != http.StatusNotFound {
 		t.Fatalf("匿名读治理摘要期望 404，实际 %d", status)
 	}

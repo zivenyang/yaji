@@ -724,11 +724,15 @@ func (s *Server) handleWorkModeration(w http.ResponseWriter, r *http.Request) {
 	if action, aerr := db.One[model.WorkModerationAction](r.Context(), s.Store, `select * from work_moderation_actions
 		where work_id=$1 and scope='work' and action='takedown' and revoked_at is null
 		order by created_at desc limit 1`, work.ID); aerr == nil {
-		resp["action"] = map[string]any{
+		actionView := map[string]any{
 			"id": action.ID, "scope": action.Scope, "category": action.Category,
-			"reasonPublic": action.ReasonPublic, "reasonInternal": action.ReasonInternal,
-			"createdAt": action.CreatedAt,
+			"reasonPublic": action.ReasonPublic, "createdAt": action.CreatedAt,
 		}
+		// P1-03：内部理由只给管理员治理读；作者/公众只拿公开理由摘要。
+		if actor.IsAdmin() {
+			actionView["reasonInternal"] = action.ReasonInternal
+		}
+		resp["action"] = actionView
 	}
 	openAppeal := false
 	if appeal, aerr := db.One[model.WorkAppeal](r.Context(), s.Store, `select * from work_appeals

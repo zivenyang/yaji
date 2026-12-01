@@ -14,7 +14,7 @@
 | P0-01 Registry files 同源内容隔离 | **PASS** | `TestP0_01RegistryFileContentIsolation` 独立真实 PG+RustFS PASS：HTML/SVG/XML/JS/CSS/PDF/WASM 降级、attachment/nosniff/CSP sandbox/`frame-ancestors 'none'`、GET/HEAD/304 表示一致、关闭预览仍仅附件；代码 `handlers.go` 统一安全头。 |
 | P0-02 分发授权/缓存/allowDownload | **PASS** | `TestDistributionPolicyP0`（owner/匿名/管理员 × allowDownload/私有/下架/隔离 × 预览独立 × 缓存头）PASS；`TestPackageDistDistributionPolicy` PASS；`TestP1DownloadTicketRevalidatesState` 的 Registry dist/files `download_disabled` 及 `Cache-Control: private,no-store` PASS；代码统一 `workstate.CanDistribute`（票据/包/Registry）。 |
 | P0-03 存量归档转私 | **PASS** | task-32 复评：0007 夹具升级→private、票据撤销、清单、幂等、匿名 404/owner 200；OBS-1 已由 lead §4 #10 接受（runbook 人工通知，产品提示 P2）。 |
-| P0-04 精确版 build metadata | **PASS** | 独立真实 PG+RustFS：`TestExactSemverBuildMetadataP0`、`TestPackageBuildMetadataExactResolutionHTTP` PASS；`TestSelectVersionExactBuildMetadataStrict`/`TestSelectVersionBuildMetadataStrict` PASS；无 build 多义 404、撤回 first 后 first 404/second 保留。Registry/包解析共用严格匹配；MCP 走同一 packages/workstate 解析（无独立 MCP build 断言，低风险测试缺口）。 |
+| P0-04 精确版 build metadata | **PASS** | 独立真实 PG+RustFS：`TestExactSemverBuildMetadataP0`、`TestPackageBuildMetadataExactResolutionHTTP`、`TestP1_10MCPBuildMetadataExactVersion` PASS；`TestSelectVersionExactBuildMetadataStrict`/`TestSelectVersionBuildMetadataStrict` PASS；无 build 多义 404、撤回 first 后 first 404/second 保留、不存在 build 404。works/包 HTTP/Registry/MCP 共用严格匹配。 |
 | P1-01 法务公开门禁 | **PASS** | `TestLegalAndSecretPublishGates` 独立 PASS：首版冲突不能公开、确认后公开、公开作品追加冲突版本发布 409 且访客 404、未声明协议正例；新增 `TestManualApprovalLegalStaleP1_01` 独立 PASS（manual pending 审批执行路径遇协议冲突 409 license_conflict，approval 未 approved、作品仍 private）；`approvals.go:349-354` 同一 `legalPublishStatus`。 |
 | P1-02 manifest 重建 | **PASS** | task-32：0010 触发器 + `TestPublishManifestRegeneratedP1_02`（tarball 不变、manifest 变化、API 快照一致）+ 发布后改 manifest/dist 拒绝。 |
 | P1-03 治理读/break-glass | **PENDING** | 取决于 lead §4 #2 的 P1-03 降级裁决与实现/测试；未在本轮复评。 |
@@ -28,7 +28,7 @@
 | P1-11 MCP 原子与审计 | **PASS** | `TestP1_11MCPSettingsAtomicAudit`（混合提交 invalid_params 无部分写入、真实 `aud_` auditId、同键异体 409、audit_missing+nextSteps）、`TestGovernanceAuditIDsP1_11` PASS。 |
 | P1-12 事件 | **PENDING** | agent-6 收尾中。 |
 | P1-13 侧通道 | **PASS** | `TestBookmarkPlaceholderP1_13`（不可读收藏占位/快照、不泄露 summary/指针）、`TestPackageAliasRedirectRequiresTargetReadable`（私有目标 308 前 404）、`TestP1_13IdempotentReplayStateGuards`（重放过角色/状态守卫）PASS。 |
-| P1-14 manual 首次 | **PASS（测试缺口低）** | `TestManualOnlyFirstPublicP1_14`（首次 202+审批、复公开直接 200 无 approvalId）、`TestQualityQueueReadOnlyP1_14`（旧 quality 队列只读、管理员不能处置）PASS；MCP/导航沿用同一 PATCH `publishReview` 开关，无独立 MCP manual 批准链路测试。 |
+| P1-14 manual 首次 | **PASS** | `TestManualOnlyFirstPublicP1_14`（首次 202+审批、复公开直接 200 无 approvalId）、`TestQualityQueueReadOnlyP1_14`（旧 quality 队列只读、管理员不能处置）、`TestP1_10MCPManualVisibilityFlow`（MCP 首次 public 返回 approvalId/pending_approval/nextSteps；管理员批准后公开；转私再公开 MCP 直接 200 无 approvalId）PASS。 |
 | P1-15 运维命令 | **PASS** | task-32：镜像 6 工具、`-skip-storage` 无 S3、`make backup` 默认路径、`make restore` 最新备份到新 project、离线链源/恢复指纹一致、7/7 dist+manifest 一致、旧 `versions/`=0；runbook 旧列 SQL 已修。 |
 | P1-16 合法包边界 | **PASS** | task-32：`TestBlobsPutEmptyFile`、`TestBuildEmptyFile`、`TestBuildLongSingleSegmentASCII`/`TestFormatForBoundaries`/`TestBuildBoundaryDeterministic` PASS。 |
 | P1-17 缓存分层 | **PASS** | `TestP1_17RegistryCacheLayering` 独立 PASS：latest/next `30s must-revalidate`、精确 manifest/dist/files `immutable`、304 ETag/Cache-Control、下架 410/隔离 404/转私 404 条件请求不返回 304、拒绝响应 `private,no-store`。 |
@@ -48,6 +48,9 @@ go test ./internal/api -run 'Test(LegalAndSecretPublishGates|ExactSemverBuildMet
 # task-34 P0-01/P1-10/P1-17/P1-18 + P0-02 cache 补测（独立库 yaji_review_r34 / bucket yaji-review-r34）
 go test ./internal/api -run 'Test(P0_01RegistryFileContentIsolation|P1_10MCPGovernanceClosedLoop|P1_17RegistryCacheLayering|P1_18ConsumedUploadCleanupAfterCommit|P1_18ConsumedUploadSweeperPaginationConcurrency|AgentAtomicRecovery|P1DownloadTicketRevalidatesState)$' -count=1 -v
 # 7/7 PASS (ok yaji/internal/api 4.081s) → /tmp/p1review/r34-focused.log
+# agent-7 补测：MCP 精确版/manual + Registry 缓存（独立 PASS）
+go test ./internal/api -run 'Test(P1_10MCPBuildMetadataExactVersion|P1_10MCPManualVisibilityFlow|P1DownloadTicketRevalidatesState|P1_17RegistryCacheLayering)$' -count=1 -v
+# 4/4 PASS → /tmp/p1review/r34-gap-tests.log
 
 # P0-02 三入口（票据/包/Registry）独立
 go test ./internal/api -run 'Test(DistributionPolicyP0|PackageDistDistributionPolicy)$' -count=1 -v
@@ -71,8 +74,8 @@ task-32 的 7 项复评证据见 [p1-independent-review-remediation.md](p1-indep
 ## 3. 先行发现（非 P0 阻断，供最终报告收敛）
 
 1. **P1-01（已关闭）**：manual 审批路径调用同一法务守卫（`approvals.go:349-354`）；`TestManualApprovalLegalStaleP1_01` 独立 PASS（409 license_conflict，approval 未 approved、作品仍 private）。
-2. **P0-04**：works/包 HTTP/Registry 严格匹配均有独立测试；MCP 解析复用同一纯函数，但没有独立 MCP build metadata 用例；建议最终报告注明或补测。
-3. **P1-14**：HTTP manual 首次/复公开、quality 队列只读有测试；MCP 侧走同一 `PATCH` 处理器，缺独立 MCP manual 审批链路测试；建议最终批次补一条或接受代码路径复核。
+2. **P0-04（已关闭）**：MCP 精确版用例 `TestP1_10MCPBuildMetadataExactVersion` 独立 PASS（first/second 正确 versionId+dist.sha256、无 build 多义 404、不存在 build 404）。
+3. **P1-14（已关闭）**：MCP manual 用例 `TestP1_10MCPManualVisibilityFlow` 独立 PASS（首次 pending_approval/管理员批准/复公开直接 200 无 approvalId）。
 4. **P2-02**：320px 英文裁切是视觉问题，单测不能完全证明；保留最终人工走查截图（agent-5 已有历史证据，最终批次复核）。
 5. **P0-02**：三入口状态矩阵/allowDownload/预览独立测试通过；Registry dist/files 的拒绝响应 `private, no-store` 已补断言（`TestP1DownloadTicketRevalidatesState`），P0-02 缓存头缺口关闭；条件请求矩阵可继续由最终 e2e 补强。
 6. **P1-18**：task-34 定向清理/并发/幂等恢复测试 PASS；`go test ./internal/api` 全量仍有 agent-6 的 `p1_analytics_integration_test.go` nil-client panic（非 agent-7 文件），等 agent-6 收口后重跑全量。
