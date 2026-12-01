@@ -1,0 +1,11 @@
+script=p2-mirror-e2e.sh
+mode=self-verify
+result=SELF-VERIFY-PASS
+exitCode=0
+pass=10
+fail=0
+skip=0
+blocked=0
+checks=10
+failedIds=
+finishedAt=2026-12-01T12:57:03Z

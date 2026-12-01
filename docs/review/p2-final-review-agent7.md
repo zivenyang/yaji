@@ -4,9 +4,9 @@
 **评审时间：** 2026-12-01 21:00–21:05（Asia/Shanghai）
 **运行时冻结 SHA：** `834ef75b59f1bdffda853140d55a1e5c3b12b158`（lead 指定）
 **QA 最终证据树 SHA：** `e7a4527911e54f78133f0b27cedb55477f913fce`（runId `20261201T1535-final`；相对 834ef75 仅 `scripts/p2-e2e.sh` +223/-11，**backend/运行时无差异**）
-**评审时 HEAD：** `428cb77`（`834ef75..HEAD` 仅测试脚本/证据/文档提交；`git diff 834ef75..HEAD -- backend cmd deploy docker-compose.yml Makefile` **为空** → 运行时仍等于 834ef75）
+**评审时 HEAD：** `428cb77`；收口时 HEAD=`98e6011`（`834ef75..HEAD` 仅测试脚本/证据/文档提交；`git diff 834ef75..HEAD -- backend web deploy docker-compose.yml Makefile` **为空** → 运行时仍等于 834ef75）。
 **主报告约定：** 按 lead 裁决，`docs/review/p2-final-review.md` 由 agent-6 主笔；本文件为 agent-7 的**独立交叉证据**，不覆盖主文件。
-**说明：** task-8 在任务板因依赖未完成无法 claim（`team task "task-8" has unfinished dependencies`），本报告按 lead 直接指令执行。
+**说明：** task-8 在任务板因依赖未完成无法 claim（`team task "task-8" has unfinished dependencies`），本报告按 lead 直接指令执行；主报告 `p2-final-review.md` 由 agent-6 主笔（收口时已落盘，结论 PASS，与本文件一致）。
 
 ## 0. 结论
 
@@ -55,6 +55,16 @@
 
 - `docs/review/p2-review-pre-migration-20261201.md`（agent-7 预评审）结论 A/B/C/D 无 blocker；本最终复评确认其发现的 3 个 blocker 均已在 834ef75 前修复并复验；openCount 语义/e2e 值断言已由 `eb6c4bd`/`e7a4527` 落地。
 - `docs/review/p2-review-pre-arch-20261201.md`（agent-6 预评审）结论请与主报告 `p2-final-review.md` 对照；本报告只做交叉证据，不覆盖主文件。
+
+## 4.1 与 agent-6 主报告/并发证据的交叉核对（收口补充）
+
+- **主报告已落盘且结论一致**：`docs/review/p2-final-review.md`（agent-6 主笔）签署 **PASS（无 blocker）**，并在其 §1 引用本文件“结论一致：PASS”。
+- **agent-6 独立四门禁**（证据 `docs/review/evidence/p2-final-review-20261201T125428Z/p2-final-20261201T125428Z/`）：e2e PASS 101/0/0、mirror PASS 40/0/0、migration PASS 57/0/0、negative PASS cases=13 asExpected=13 skipped=0；与其主报告一致。
+- **并发提交导致的混合 metadata SHA**：agent-6 证据四门禁 metadata 分别为 e2e=`e7a4527`、migration/negative=`428cb77`、mirror=`abec3bb`（运行期间 lead 连续提交证据/文档/测试脚本）。我核实 `git diff e7a4527..428cb77 -- backend web deploy docker-compose.yml Makefile scripts/p2-e2e.sh scripts/p2-mirror-e2e.sh scripts/p2-migration-drill.sh scripts/p2-negative-controls.sh` **为空** → 运行期间 gate 脚本与 runtime 均未变化，混合 SHA 不影响结论；签署文档已按 §5-1 记录双 SHA，建议引用 agent-6 证据时同样注明该并发现象。
+- **自检/负控自检**：`docs/verification/p2/20261201T1535-selfcheck` 四脚本均 SELF-CHECK-PASS；`20261201T1535-selfverify` e2e/mirror/migration 均 SELF-VERIFY-PASS（迁移 9 类合成错误真实 PG 检出）。negative 的自检用例在其 `20261201T1535-final/negative/cases/nc-self-test` 通过。
+- **README 基线**：`docs/verification/p2/README.md` §“当前基线（P2 最终验收）”已更新为 runId `20261201T1535-final`，逐门禁列 PASS/计数与说明（e2e 101、mirror 40、migration 57、negative 13/13）。
+- **旧 runId**：`git ls-tree HEAD docs/verification/p2/` 仅 `20261201T1535-final`、`-selfcheck`、`-selfverify`、`README.md`；历史 runId 已不在树中。
+- 以上补充不改变 §0 的 **PASS** 结论。
 
 ## 5. 残余 minor（不影响 PASS 判定，建议签署时注明）
 

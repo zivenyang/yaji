@@ -1,0 +1,8 @@
+{
+  "user": {
+    "id": "usr_stub",
+    "username": "linjian",
+    "role": "member"
+  },
+  "csrfToken": "<redacted>"
+}

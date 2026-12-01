@@ -1,0 +1,4 @@
+case=e2e-p1-only-product
+expect=one
+actualExit=1
+result=AS_EXPECTED

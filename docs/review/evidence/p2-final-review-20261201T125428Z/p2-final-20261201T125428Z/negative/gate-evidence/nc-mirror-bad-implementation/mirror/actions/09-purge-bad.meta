@@ -1,0 +1,11 @@
+{
+  "id": "09-purge-bad",
+  "label": "purge 错误 token",
+  "httpStatus": "200",
+  "bodyBytes": 18,
+  "bodySha256": "46248d8383d58e9e01b587db1fbff8bd2c36b9fabaa984aaea5b50d03bcc6ca7",
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "18"
+  }
+}
