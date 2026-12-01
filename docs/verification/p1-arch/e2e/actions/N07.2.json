@@ -1,0 +1,10 @@
+{
+  "id": "N07.2",
+  "label": "根 index.html → site",
+  "result": "PASS",
+  "reason": "",
+  "note": "kind=site docSubtype=null confidence=high",
+  "httpStatus": "201",
+  "method": "POST",
+  "path": "/api/works"
+}

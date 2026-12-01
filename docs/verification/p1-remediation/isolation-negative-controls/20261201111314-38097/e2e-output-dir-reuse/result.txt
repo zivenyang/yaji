@@ -1,0 +1,3 @@
+case=e2e-output-dir-reuse
+exit=2
+result=PASS

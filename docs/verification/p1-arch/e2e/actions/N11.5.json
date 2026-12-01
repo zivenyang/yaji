@@ -1,0 +1,10 @@
+{
+  "id": "N11.5",
+  "label": "撤回后旧票据失效 + 严格 JSON 未知字段",
+  "result": "PASS",
+  "reason": "",
+  "note": "撤回后旧票据失效；未知/旧字段返回 400 unknown_field（严格 JSON）",
+  "httpStatus": "400",
+  "method": "PATCH",
+  "path": "/api/works/wk_lp838d2jmncbclap9170"
+}

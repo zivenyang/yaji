@@ -92,3 +92,24 @@ allowlist（QA 工具，不兼容旧协议）。
 - Docker 镜像需从本 SHA 重建后重跑 smoke/docker-smoke/strict e2e（lead/agent-7 安排）；
 - reviewer 用新 SHA 独立复跑静态+矩阵+负控并签署；
 - 旧契约历史材料仅保留 `docs/legacy/`。
+
+
+## 6. 最终门禁（2026-12-01 11:13Z，冻结生产 88eaa2d；HEAD 811dfa9 仅文档）
+
+栈：`yaji-p1` 从冻结代码重建；镜像 `yaji-app:local c0479316a570`、`yaji-frontend:local e14ea3fb9fcc`；
+标准端口/新卷、迁移 **1..12**、seed 16 作品/19 版本、实例 `yaji-docker`。
+
+| 门禁 | 原始结果 | 证据 |
+|---|---|---|
+| make verify | PASS / exit 0；Go 全过；Web 133/133 + typecheck + build；含架构静态守卫（strict routes） | `final-verify.log` |
+| strict e2e（新栈） | **PASS 65 / FAIL 0 / PEND 0 / SKIP 2（67 项）**；67 条动作证据；62 工具/old quality/by-id 断言 | `e2e.log` + `e2e/` |
+| e2e 负控 | 5/5 按预期非零 | `e2e-negative.log` + `e2e-negative/` |
+| 隔离负控 | 6/6 拒绝共享/未授权目标 | `isolation-negative.log` |
+| smoke（新栈） | PASS 52 / FAIL 0 | `smoke.log` |
+| docker-smoke（FULL=1，新镜像） | PASS 36 / FAIL 0（内含 yaji-smoke 52/0） | `docker-smoke.log` |
+| isolated full integration | **PASS / exit 0**；Q-01 必跑 31/31，PASS=955，SKIP=3（LDAP 环境型白名单），FAIL=0 | `final-integration.log` + `docs/verification/p1-remediation/integration-runs/final-arch-full3-111325/run.log` |
+| 架构静态+矩阵 | PASS（strict routes 差集 0；矩阵 diff=0 3.53s） | `verify-architecture.log` |
+| 架构负控 | PASS（守卫/矩阵断言可失败） | `/tmp/p1qa/arch-neg2.log` |
+
+修复闭环：首次 isolated 集成因 `TestNameClaimTx` 夹具 FK/并发 TRUNCATE 失败（agent-3 改为事务+回滚+唯一后缀后复跑绿）；
+`scripts/agent-e2e-transfer.py` 的 get 已从 by-id 旧协议改为 capability token URL。
