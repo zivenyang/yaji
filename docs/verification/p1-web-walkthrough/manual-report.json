@@ -1,0 +1,46 @@
+{
+  "base": "http://127.0.0.1:8788",
+  "generatedAt": "2026-12-01T02:33:05.306Z",
+  "results": [
+    {
+      "name": "27-admin-overview-manual-1440-light-zh",
+      "path": "/admin",
+      "viewport": "1440x900",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 222,
+      "errors": []
+    },
+    {
+      "name": "28-studio-manual-1440-light-zh",
+      "path": "/studio/works/wk_studio",
+      "viewport": "1440x900",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 1219,
+      "errors": []
+    },
+    {
+      "name": "29-admin-approvals-manual-1440-light-zh",
+      "path": "/admin/approvals",
+      "viewport": "1440x900",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 1,
+      "errors": []
+    },
+    {
+      "name": "34-studio-main-manual-1440-light-zh",
+      "path": "/studio",
+      "viewport": "1440x900",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 761,
+      "errors": []
+    }
+  ]
+}

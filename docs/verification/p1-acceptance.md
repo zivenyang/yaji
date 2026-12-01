@@ -25,7 +25,7 @@
 | 6 | 包标识：中文标题拼音 slug、重名后缀、`@owner/slug@1.0.0`、改名后旧 slug 308/redirectedTo、首次发布后改 slug 409 | PEND | task-16/task-17 |
 | 7 | 类型/法务：多文档无主文件可发布；根 index.html=site；混合包=bundle；清单与 LICENSE 冲突手动优先、原始文件保留 | PEND | task-17 |
 | 8 | Agent-only：MCP 上传→确定性 tarball→发布→公开→归档→收藏→统计；失败 nextSteps | PEND | task-15/task-18 |
-| 9 | Web 人类入口：公开详情免登录预览；固定版/dist_sha256/协议/格式/验证/精选/归档/下架分开；分享锁固定版；社交可用 | PEND | 前端第二轮 + 浏览器走查 |
+| 9 | Web 人类入口：公开详情免登录预览；固定版/dist_sha256/协议/格式/验证/精选/归档/下架分开；分享锁固定版；社交可用 | PARTIAL | 样例数据 + mock API 浏览器走查 PASS：1440/390/320、light/dark、zh/en，38 张截图与 auto/manual 报告见 `docs/verification/p1-web-walkthrough/`；归档/仅预发布/无版本/410+申诉/文档集/bundle/协议冲突/Studio 无类型下拉/manual 审批/后台治理均覆盖，overflowX=0、无 console error；浏览器 ZIP→multipart 上传冒烟通过（96 Web 单测）。真实 API/真实 OAuth/MCP 入口待 task-14/task-15 后补跑。 |
 | 10 | 存储/Registry：同一文件两次 tarball SHA-256 相同；公开 Registry 可拉 packument/manifest/dist；private/takedown 404/410；旧 `versions/<id>/...` 迁移后删除 | PARTIAL | `go test ./internal/dist` PASS（golden hash）。2026-12-01 lead 实测（seed 库 `yaji_seedtest` + 实例 18090）：`/api/registry/.well-known` 200；packument `distTags.latest=1.2.0,next=1.3.0-rc.1`、`defaultVersionId=v1.2.0`；manifest 200 且 `dist.sha256`/files 前缀规范；dist 200，字节 sha256 `ddfed5…` 与 DB `dist_sha256` 一致、`Content-Type: application/gzip`、ETag 304；private-notes 404、takedown-sample 410；catalog 200；files 200；Cache-Control 30s/300s 正确。旧对象迁移（task-13）与 beta-only/latest 的 `no_stable_version` 错误码仍待补。 |
 | 11 | 回归：固定链接、`dist_sha256`、预览票据、Fork、转私/撤回后票据撤销 | PEND | task-3/task-18 |
 
@@ -40,7 +40,7 @@
 | `make smoke`（新契约 HTTP+MCP） | PEND | task-18 |
 | `make docker-smoke` | PEND | task-18 |
 | `scripts/p1-e2e.sh` 严格模式（HTTP+MCP 11 节点） | PEND | task-18；基线 24 PASS/36 PEND |
-| 浏览器走查 1440/390/320、明暗、中英 | PEND | 前端第二轮 |
+| 浏览器走查 1440/390/320、明暗、中英 | PARTIAL | 样例数据/mock API 走查 PASS（见节点 9 证据）；真实 API 实例走查待 task-14 完成后补跑。 |
 | 迁移演练：空库/开发夹具/旧对象清理/备份恢复 | PARTIAL | 0008 空库+幂等+回填约束已 PASS；0009/旧对象/备份恢复待 task-13 |
 
 ## 3. 已知风险与 P1 例外（必须随最终交付说明）

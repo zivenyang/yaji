@@ -1,0 +1,308 @@
+{
+  "base": "http://127.0.0.1:8787",
+  "generatedAt": "2026-12-01T02:32:55.970Z",
+  "results": [
+    {
+      "name": "01-discover-1440-light-zh",
+      "path": "/",
+      "viewport": "1440x900",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 1,
+      "errors": []
+    },
+    {
+      "name": "02-archived-detail-1440-light-zh",
+      "path": "/works/wk_archived",
+      "viewport": "1440x900",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 1661,
+      "errors": []
+    },
+    {
+      "name": "03-prerelease-only-1440-light-zh",
+      "path": "/works/wk_prerelease",
+      "viewport": "1440x900",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 1,
+      "errors": []
+    },
+    {
+      "name": "04-prerelease-selected-1440-light-zh",
+      "path": "/works/wk_skill_rc?version=ver_krc11",
+      "viewport": "1440x900",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 1701,
+      "errors": []
+    },
+    {
+      "name": "05-prerelease-confirm-1440-light-zh",
+      "path": "/works/wk_skill_rc?version=ver_krc11",
+      "viewport": "1440x900",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 1701,
+      "errors": []
+    },
+    {
+      "name": "06-no-version-1440-light-zh",
+      "path": "/works/wk_none",
+      "viewport": "1440x900",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 1,
+      "errors": []
+    },
+    {
+      "name": "07-collection-1440-light-zh",
+      "path": "/works/wk_collection",
+      "viewport": "1440x900",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 1424,
+      "errors": []
+    },
+    {
+      "name": "08-bundle-1440-light-zh",
+      "path": "/works/wk_bundle",
+      "viewport": "1440x900",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 1216,
+      "errors": []
+    },
+    {
+      "name": "09-license-conflict-1440-light-zh",
+      "path": "/works/wk_conflict",
+      "viewport": "1440x900",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 1649,
+      "errors": []
+    },
+    {
+      "name": "10-takedown-410-1440-light-zh",
+      "path": "/works/wk_takedown_public",
+      "viewport": "1440x900",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 1,
+      "errors": [
+        "[log] Failed to load resource: the server responded with a status of 410 (Gone)"
+      ]
+    },
+    {
+      "name": "11-owner-appeal-1440-light-zh",
+      "path": "/works/wk_owner",
+      "viewport": "1440x900",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 1,
+      "errors": []
+    },
+    {
+      "name": "12-studio-1440-light-zh",
+      "path": "/studio/works/wk_studio",
+      "viewport": "1440x900",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 1219,
+      "errors": []
+    },
+    {
+      "name": "13-admin-overview-auto-1440-light-zh",
+      "path": "/admin",
+      "viewport": "1440x900",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 56,
+      "errors": []
+    },
+    {
+      "name": "14-admin-quarantine-1440-light-zh",
+      "path": "/admin/moderation?tab=quarantine",
+      "viewport": "1440x900",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 1,
+      "errors": []
+    },
+    {
+      "name": "15-admin-appeals-1440-light-zh",
+      "path": "/admin/moderation?tab=appeals",
+      "viewport": "1440x900",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 1,
+      "errors": []
+    },
+    {
+      "name": "16-admin-content-1440-light-zh",
+      "path": "/admin/content",
+      "viewport": "1440x900",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 398,
+      "errors": []
+    },
+    {
+      "name": "17-discover-390-light-zh",
+      "path": "/",
+      "viewport": "390x844",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 478,
+      "errors": []
+    },
+    {
+      "name": "18-archived-detail-390-light-zh",
+      "path": "/works/wk_archived",
+      "viewport": "390x844",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 2167,
+      "errors": []
+    },
+    {
+      "name": "19-studio-390-light-zh",
+      "path": "/studio/works/wk_studio",
+      "viewport": "390x844",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 2900,
+      "errors": []
+    },
+    {
+      "name": "20-discover-320-light-zh",
+      "path": "/",
+      "viewport": "320x568",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 665,
+      "errors": []
+    },
+    {
+      "name": "21-collection-320-light-zh",
+      "path": "/works/wk_collection",
+      "viewport": "320x568",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 2399,
+      "errors": []
+    },
+    {
+      "name": "22-discover-1440-dark-zh",
+      "path": "/",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 1,
+      "errors": []
+    },
+    {
+      "name": "23-collection-1440-dark-zh",
+      "path": "/works/wk_collection",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 1424,
+      "errors": []
+    },
+    {
+      "name": "24-discover-1440-light-en",
+      "path": "/",
+      "viewport": "1440x900",
+      "theme": "light",
+      "lang": "en-US",
+      "overflowX": 0,
+      "overflowY": 1,
+      "errors": []
+    },
+    {
+      "name": "25-bundle-1440-light-en",
+      "path": "/works/wk_bundle",
+      "viewport": "1440x900",
+      "theme": "light",
+      "lang": "en-US",
+      "overflowX": 0,
+      "overflowY": 1216,
+      "errors": []
+    },
+    {
+      "name": "26-admin-overview-1440-light-en",
+      "path": "/admin",
+      "viewport": "1440x900",
+      "theme": "light",
+      "lang": "en-US",
+      "overflowX": 0,
+      "overflowY": 76,
+      "errors": []
+    },
+    {
+      "name": "30-conflict-license-scroll-1440-light-zh",
+      "path": "/works/wk_conflict",
+      "viewport": "1440x900",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 1649,
+      "errors": []
+    },
+    {
+      "name": "31-collection-preview-1440-light-zh",
+      "path": "/works/wk_collection",
+      "viewport": "1440x900",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 1424,
+      "errors": []
+    },
+    {
+      "name": "32-studio-legal-scroll-1440-light-zh",
+      "path": "/studio/works/wk_studio",
+      "viewport": "1440x900",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 1219,
+      "errors": []
+    },
+    {
+      "name": "33-studio-versions-scroll-1440-light-zh",
+      "path": "/studio/works/wk_studio",
+      "viewport": "1440x900",
+      "theme": "light",
+      "lang": "zh-CN",
+      "overflowX": 0,
+      "overflowY": 1219,
+      "errors": []
+    }
+  ]
+}

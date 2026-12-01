@@ -170,6 +170,7 @@ function WorkHeader({ work, versions, defaultVersionId, latestVersionId, selecte
             <span aria-hidden="true">·</span>
             <Link to="/users/$userId" params={{ userId: work.owner.id }} aria-label={t('user.viewProfile', { name: work.owner.displayName })} className="inline-flex min-w-0 items-center gap-1.5 rounded-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"><Avatar size="sm"><AvatarFallback aria-hidden="true">{work.owner.displayName.slice(0, 1)}</AvatarFallback></Avatar><span className="truncate">{work.owner.displayName}</span></Link>
             {work.visibility === 'private' ? <Badge variant="outline">{t('common.private')}</Badge> : null}
+            {work.featured ? <Badge variant="outline">{t('common.featured')}</Badge> : null}
             {work.state === 'archived' ? <Badge variant="secondary">{t('detail.archivedBadge')}</Badge> : null}
             {work.state === 'taken_down' ? <Badge variant="destructive">{t('common.takenDown')}</Badge> : null}
             {channel === 'prerelease-only' ? <Badge variant="secondary">{t('common.prereleaseOnly')}</Badge> : null}

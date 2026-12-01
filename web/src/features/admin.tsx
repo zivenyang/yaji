@@ -379,7 +379,6 @@ export function AdminApprovalsPage() {
     })
   }
   return <div className="grid gap-4">
-    <Note title={t('admin.approvals.title')}>{t('admin.approvals.description')}</Note>
     <Card>
       <CardHeader><CardTitle>{t('admin.approvals.title')}</CardTitle><CardDescription>{t('admin.approvals.description')}</CardDescription></CardHeader>
       <CardContent className="grid gap-3">

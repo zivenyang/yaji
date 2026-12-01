@@ -599,7 +599,7 @@ function WorkStudioContent({ workId, user }: { workId: string; user: User }) {
         </Card> : null}
         {lifecycleCard}
         {!archived ? <Card>
-          <CardHeader><CardTitle><h2>{t('studio.legal.title')}</h2></CardTitle><CardDescription>{t('studio.legal.description')}</CardDescription></CardHeader>
+          <CardHeader><CardTitle><h2>{t('studio.defaults.title')}</h2></CardTitle><CardDescription>{t('studio.settings.description')}</CardDescription></CardHeader>
           <CardContent className="grid gap-2 text-sm">
             <p>{t('studio.settings.defaultVersion')}{t('common.colon')}{defaultVersion?.semver ?? t('studio.settings.noStable')}</p>
             <p>{t('studio.settings.latestVersion')}{t('common.colon')}{work.latestVersion?.semver ?? t('common.notSet')}</p>
