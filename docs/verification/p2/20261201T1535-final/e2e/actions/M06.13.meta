@@ -1,0 +1,14 @@
+{
+  "id": "M06.13",
+  "label": "private 作品举报 decide 404 且不误处置",
+  "method": "PATCH",
+  "path": "/api/works/wk_ta72tun8tqm5qoemhg1g",
+  "httpStatus": "200",
+  "bytes": 1367,
+  "sha256": "31d5353a8b329d17aa57e51c3b2c90d7f60ba95082cfb0b6b3ae8907beffdafc",
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "1367"
+  }
+}

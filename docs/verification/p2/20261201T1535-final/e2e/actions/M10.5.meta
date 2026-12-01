@@ -1,0 +1,14 @@
+{
+  "id": "M10.5",
+  "label": "登录 Issue 列表 private/no-store + Vary",
+  "method": "GET",
+  "path": "/api/works/wk_3gua68upi05ke32l1o70/issues",
+  "httpStatus": "200",
+  "bytes": 2865,
+  "sha256": "79a43c347870fa3fd7765da9f9ad0245db78a1c3bf144f3b0e0efca8e9683a29",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization"
+  }
+}

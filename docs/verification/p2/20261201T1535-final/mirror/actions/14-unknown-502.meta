@@ -1,0 +1,15 @@
+{
+  "id": "14-unknown-502",
+  "label": "未知包 502",
+  "httpStatus": "502",
+  "bodyBytes": 105,
+  "bodySha256": "b90ea60981259623045cda6484ef0a7461282dba842771230798ba176c2e05ff",
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    "x-yaji-mirror": "proxy",
+    "x-yaji-origin": "http://127.0.0.1:62091",
+    "x-yaji-protocol": "1",
+    "content-length": "105"
+  }
+}

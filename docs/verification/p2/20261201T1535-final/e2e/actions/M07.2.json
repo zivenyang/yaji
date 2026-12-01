@@ -1,0 +1,259 @@
+{
+  "items": [
+    {
+      "id": "ntf_g67ld8svinot3m12dj60",
+      "type": "issue_opened",
+      "work": {
+        "id": "wk_3gua68upi05ke32l1o70",
+        "title": "P2 E2E 20261201T125056Z 80662 公开作品"
+      },
+      "issueId": "iss_om6eqo110vbgpf6cbvgg",
+      "payload": {
+        "actorDisplayName": "明镜",
+        "issueId": "iss_om6eqo110vbgpf6cbvgg",
+        "issueNumber": 6,
+        "title": "P2 E2E 通知 Issue 6Z 80662",
+        "workId": "wk_3gua68upi05ke32l1o70"
+      },
+      "readAt": null,
+      "createdAt": "2026-12-01T12:51:17.329112Z"
+    },
+    {
+      "id": "ntf_gln6pksodt5hgem8vqag",
+      "type": "appeal_decided",
+      "work": {
+        "id": "wk_ta72tun8tqm5qoemhg1g",
+        "title": "P2 E2E 20261201T125056Z 80662 公开作品2（归档/治理）"
+      },
+      "payload": {
+        "actionId": "wma_6q8fg9fau4rg43fiicg0",
+        "actorDisplayName": "应急管理员",
+        "appealId": "apl_oiatcpd4nflke1s2hpkg",
+        "status": "accepted",
+        "workId": "wk_ta72tun8tqm5qoemhg1g"
+      },
+      "readAt": null,
+      "createdAt": "2026-12-01T12:51:17.259635Z"
+    },
+    {
+      "id": "ntf_7hudlmuq62v5oljg965g",
+      "type": "takedown",
+      "work": {
+        "id": "wk_ta72tun8tqm5qoemhg1g",
+        "title": "P2 E2E 20261201T125056Z 80662 公开作品2（归档/治理）"
+      },
+      "payload": {
+        "actionId": "wma_6q8fg9fau4rg43fiicg0",
+        "actorDisplayName": "应急管理员",
+        "status": "taken_down",
+        "title": "P2 E2E 20261201T125056Z 80662 公开作品2（归档/治理）",
+        "workId": "wk_ta72tun8tqm5qoemhg1g"
+      },
+      "readAt": null,
+      "createdAt": "2026-12-01T12:51:17.138691Z"
+    },
+    {
+      "id": "ntf_us340og5v6erbs4l543g",
+      "type": "restored",
+      "work": {
+        "id": "wk_ta72tun8tqm5qoemhg1g",
+        "title": "P2 E2E 20261201T125056Z 80662 公开作品2（归档/治理）"
+      },
+      "payload": {
+        "actionId": "wma_ek5hhv093b6qucnl7fcg",
+        "actorDisplayName": "应急管理员",
+        "status": "published",
+        "title": "P2 E2E 20261201T125056Z 80662 公开作品2（归档/治理）",
+        "versionId": "ver_h2vvslshpmbt2i2qdo7g",
+        "workId": "wk_ta72tun8tqm5qoemhg1g"
+      },
+      "readAt": null,
+      "createdAt": "2026-12-01T12:51:17.089865Z"
+    },
+    {
+      "id": "ntf_jnefipvfuqb0hcpbhs8g",
+      "type": "quarantined",
+      "work": {
+        "id": "wk_ta72tun8tqm5qoemhg1g",
+        "title": "P2 E2E 20261201T125056Z 80662 公开作品2（归档/治理）"
+      },
+      "payload": {
+        "actionId": "wma_tldqpei8bm9mj05r1hl0",
+        "actorDisplayName": "应急管理员",
+        "status": "quarantined",
+        "title": "P2 E2E 20261201T125056Z 80662 公开作品2（归档/治理）",
+        "versionId": "ver_h2vvslshpmbt2i2qdo7g",
+        "workId": "wk_ta72tun8tqm5qoemhg1g"
+      },
+      "readAt": null,
+      "createdAt": "2026-12-01T12:51:17.007562Z"
+    },
+    {
+      "id": "ntf_mupjrkk0sak3u452677g",
+      "type": "restored",
+      "work": {
+        "id": "wk_ta72tun8tqm5qoemhg1g",
+        "title": "P2 E2E 20261201T125056Z 80662 公开作品2（归档/治理）"
+      },
+      "payload": {
+        "actionId": "wma_m090ii3a609i9tjdh40g",
+        "actorDisplayName": "应急管理员",
+        "status": "clear",
+        "title": "P2 E2E 20261201T125056Z 80662 公开作品2（归档/治理）",
+        "workId": "wk_ta72tun8tqm5qoemhg1g"
+      },
+      "readAt": null,
+      "createdAt": "2026-12-01T12:51:16.924961Z"
+    },
+    {
+      "id": "ntf_4utp2glm2lq36h8h906g",
+      "type": "takedown",
+      "work": {
+        "id": "wk_ta72tun8tqm5qoemhg1g",
+        "title": "P2 E2E 20261201T125056Z 80662 公开作品2（归档/治理）"
+      },
+      "payload": {
+        "actionId": "wma_3hr16uuoomdl1eo1q51g",
+        "actorDisplayName": "应急管理员",
+        "status": "taken_down",
+        "title": "P2 E2E 20261201T125056Z 80662 公开作品2（归档/治理）",
+        "workId": "wk_ta72tun8tqm5qoemhg1g"
+      },
+      "readAt": null,
+      "createdAt": "2026-12-01T12:51:16.669618Z"
+    },
+    {
+      "id": "ntf_ftfrm60cijv2gc0q0k8g",
+      "type": "issue_commented",
+      "work": {
+        "id": "wk_3gua68upi05ke32l1o70",
+        "title": "P2 E2E 20261201T125056Z 80662 公开作品"
+      },
+      "issueId": "iss_v1ksb2j5aaamq8e1rf30",
+      "payload": {
+        "actorDisplayName": "明镜",
+        "commentId": "cmt_61abe2ibu5a130l5hcpg",
+        "issueId": "iss_v1ksb2j5aaamq8e1rf30",
+        "issueNumber": 1,
+        "title": "P2 E2E 作者 feedback scope 编辑",
+        "workId": "wk_3gua68upi05ke32l1o70"
+      },
+      "readAt": null,
+      "createdAt": "2026-12-01T12:51:14.17226Z"
+    },
+    {
+      "id": "ntf_4h23vvmu36haq0rjgen0",
+      "type": "issue_opened",
+      "work": {
+        "id": "wk_3gua68upi05ke32l1o70",
+        "title": "P2 E2E 20261201T125056Z 80662 公开作品"
+      },
+      "issueId": "iss_n1slr2g0f1626p0b75e0",
+      "payload": {
+        "actorDisplayName": "明镜",
+        "issueId": "iss_n1slr2g0f1626p0b75e0",
+        "issueNumber": 5,
+        "title": "P2 E2E scope 边界 Issue  80662",
+        "workId": "wk_3gua68upi05ke32l1o70"
+      },
+      "readAt": null,
+      "createdAt": "2026-12-01T12:51:12.962851Z"
+    },
+    {
+      "id": "ntf_0dboql0ji6172r5rb6ig",
+      "type": "issue_commented",
+      "work": {
+        "id": "wk_3gua68upi05ke32l1o70",
+        "title": "P2 E2E 20261201T125056Z 80662 公开作品"
+      },
+      "issueId": "iss_77o4p989p5639rian880",
+      "payload": {
+        "actorDisplayName": "明镜",
+        "commentId": "cmt_v5e1kfqemr16ue0ame90",
+        "issueId": "iss_77o4p989p5639rian880",
+        "issueNumber": 4,
+        "title": "P2 E2E 生命周期 Issue（已编辑）",
+        "workId": "wk_3gua68upi05ke32l1o70"
+      },
+      "readAt": null,
+      "createdAt": "2026-12-01T12:51:12.055736Z"
+    },
+    {
+      "id": "ntf_ce6stdp00ucfubpr3u70",
+      "type": "issue_opened",
+      "work": {
+        "id": "wk_3gua68upi05ke32l1o70",
+        "title": "P2 E2E 20261201T125056Z 80662 公开作品"
+      },
+      "issueId": "iss_77o4p989p5639rian880",
+      "payload": {
+        "actorDisplayName": "明镜",
+        "issueId": "iss_77o4p989p5639rian880",
+        "issueNumber": 4,
+        "title": "P2 E2E 生命周期 Issue 6Z 80662",
+        "workId": "wk_3gua68upi05ke32l1o70"
+      },
+      "readAt": null,
+      "createdAt": "2026-12-01T12:51:11.420654Z"
+    },
+    {
+      "id": "ntf_v4s01mld8ojuv620vsu0",
+      "type": "issue_commented",
+      "work": {
+        "id": "wk_3gua68upi05ke32l1o70",
+        "title": "P2 E2E 20261201T125056Z 80662 公开作品"
+      },
+      "issueId": "iss_9faatoetvcac1rcfa0jg",
+      "payload": {
+        "actorDisplayName": "明镜",
+        "commentId": "cmt_sleqallt8rf4cnn0cv4g",
+        "issueId": "iss_9faatoetvcac1rcfa0jg",
+        "issueNumber": 2,
+        "title": "P2 E2E 内部 Issue 056Z 80662",
+        "workId": "wk_3gua68upi05ke32l1o70"
+      },
+      "readAt": null,
+      "createdAt": "2026-12-01T12:51:10.927771Z"
+    },
+    {
+      "id": "ntf_tp2sh1hqhuij4k5m6ppg",
+      "type": "issue_commented",
+      "work": {
+        "id": "wk_3gua68upi05ke32l1o70",
+        "title": "P2 E2E 20261201T125056Z 80662 公开作品"
+      },
+      "issueId": "iss_v1ksb2j5aaamq8e1rf30",
+      "payload": {
+        "actorDisplayName": "明镜",
+        "commentId": "cmt_37g5hdus9egotmcpkb1g",
+        "issueId": "iss_v1ksb2j5aaamq8e1rf30",
+        "issueNumber": 1,
+        "title": "P2 E2E 公开 Issue P2 E2E 20261201T125056Z 80662",
+        "workId": "wk_3gua68upi05ke32l1o70"
+      },
+      "readAt": null,
+      "createdAt": "2026-12-01T12:51:09.594975Z"
+    },
+    {
+      "id": "ntf_kk7n5rj32bakkkbr7d2g",
+      "type": "issue_commented",
+      "work": {
+        "id": "wk_3gua68upi05ke32l1o70",
+        "title": "P2 E2E 20261201T125056Z 80662 公开作品"
+      },
+      "issueId": "iss_v1ksb2j5aaamq8e1rf30",
+      "payload": {
+        "actorDisplayName": "明镜",
+        "commentId": "cmt_s6u33m12a5i448hl0hgg",
+        "issueId": "iss_v1ksb2j5aaamq8e1rf30",
+        "issueNumber": 1,
+        "title": "P2 E2E 公开 Issue P2 E2E 20261201T125056Z 80662",
+        "workId": "wk_3gua68upi05ke32l1o70"
+      },
+      "readAt": null,
+      "createdAt": "2026-12-01T12:51:09.114013Z"
+    }
+  ],
+  "nextCursor": "",
+  "unreadCount": 14
+}

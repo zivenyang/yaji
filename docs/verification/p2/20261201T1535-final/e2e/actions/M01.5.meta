@@ -1,0 +1,14 @@
+{
+  "id": "M01.5",
+  "label": "按 issueId 读取（匿名）",
+  "method": "GET",
+  "path": "/api/issues/iss_v1ksb2j5aaamq8e1rf30",
+  "httpStatus": "200",
+  "bytes": 936,
+  "sha256": "9095d46eb0a530bfb50fdd18004994384703282d5665af88ed29caee5181e462",
+  "headers": {
+    "cache-control": "public, max-age=30, must-revalidate",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "936"
+  }
+}

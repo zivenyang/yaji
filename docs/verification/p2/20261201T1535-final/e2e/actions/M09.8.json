@@ -1,0 +1,26 @@
+{
+  "jsonrpc": "2.0",
+  "id": 91,
+  "result": {
+    "content": [
+      {
+        "text": "{\"nextSteps\":[\"用 yaji_list_notifications?unreadOnly=true 复核未读数\"],\"object\":{\"operationId\":\"op_vchrpmd87oukbi7a220g\",\"unreadCount\":0,\"updated\":14},\"objectId\":\"op_vchrpmd87oukbi7a220g\",\"operationId\":\"op_vchrpmd87oukbi7a220g\",\"status\":\"read\"}",
+        "type": "text"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "nextSteps": [
+        "用 yaji_list_notifications?unreadOnly=true 复核未读数"
+      ],
+      "object": {
+        "operationId": "op_vchrpmd87oukbi7a220g",
+        "unreadCount": 0,
+        "updated": 14
+      },
+      "objectId": "op_vchrpmd87oukbi7a220g",
+      "operationId": "op_vchrpmd87oukbi7a220g",
+      "status": "read"
+    }
+  }
+}

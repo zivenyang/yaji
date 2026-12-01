@@ -1,0 +1,15 @@
+{
+  "id": "M08.4",
+  "label": "管理员下架：公开面 410/404，owner 可读",
+  "method": "GET",
+  "path": "/api/works/wk_ta72tun8tqm5qoemhg1g/issues",
+  "httpStatus": "200",
+  "bytes": 1362,
+  "sha256": "365d1542046477136cd5da9ae018d80bdbb57da1ef5a989ffc94bd5987fd19c5",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "1362"
+  }
+}

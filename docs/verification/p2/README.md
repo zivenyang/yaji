@@ -51,12 +51,25 @@ bash scripts/p2-negative-controls.sh --dry-run
 bash scripts/p2-negative-controls.sh        # 13 个负控用例全部按预期
 ```
 
-## 当前基线
+## 当前基线（P2 最终验收）
 
-见本目录下各 `result.txt` 与 `run.log`；以 `metadata.txt` 的 `gitCommit` 为准。
-本轮验收（P2 实现合并后）状态由 QA 在执行后更新：
+- **runId：** `20261201T1535-final`
+- **证据 gitCommit：** `e7a4527911e54f78133f0b27cedb55477f913fce`（QA 最终脚本提交；四个门禁与自检均在此提交上运行）
+- **runtime 冻结 SHA：** `834ef75`（lead 冻结；e7a4527 相对 834ef75 仅 `scripts/p2-e2e.sh` 变化，
+  `git diff --stat 834ef75..e7a4527 -- backend/internal/api backend/internal/issues backend/internal/reports backend/internal/policy backend/internal/mirror backend/cmd web/src` 为空）
+- 旧 runId（1230/1245/1250/1300/1315/1420/1500 等）已全部作废并删除，不作为最终证据。
 
-- 待填写：`20261201T1230-final` 各门禁结果。
+| 门禁 | 目录 | 结果 | PASS | FAIL | SKIP/BLOCKED | 说明 |
+|---|---|---|---|---|---|---|
+| 严格 e2e（隔离栈 HTTP+MCP 10 类场景） | `20261201T1535-final/e2e/` | **PASS** | 101 | 0 | 0 | 含 openCount 值断言、owner 管理 scope（HTTP feedback-only 403 无副作用 / publish 成功）、匿名 cursor 隐私 fail-closed、private 作品举报 decide 404、admin hidden/effective-internal 治理 404 |
+| 镜像 e2e（受控 origin proxy/sync） | `20261201T1535-final/mirror/` | **PASS** | 40 | 0 | 0 | 冷/热缓存、ETag 304、stale、private/takedown purge、写 405、不转发 Cookie/Authorization、sync 增量/tombstone/断网可读、health/status |
+| 迁移演练（一次性隔离 PG） | `20261201T1535-final/migration/` | **PASS** | 57 | 0 | 0 | P1 库→0013、空库 0001→0013、备份恢复、0013 失败整体回滚 |
+| 负向控制（13 用例） | `20261201T1535-final/negative/` | **PASS** | 13/13 按预期 | 0 | 0 | 旧路由/工具、私密泄漏、镜像转发凭据、迁移漏 drop、P1-only/坏镜像 stub、默认拒绝、伪造 PASS 审计、负控自身可失败 |
+| 自检（四脚本 `--dry-run`） | `20261201T1535-selfcheck/` | **PASS** | 4/4 | 0 | — | 语法/依赖/实现清单 |
+| 负控自检（`--self-verify`） | `20261201T1535-selfverify/` | **PASS** | 检出 11/10/9 类 | 0 | — | e2e 11 类合成错误、mirror 10 类、migration 9 类（真实 PG） |
+
+复跑方式：`git checkout e7a4527`（runtime 代码与 834ef75 相同）后按上文命令执行；证据目录
+`<runId>/<tag>/` 已含 `run.log`/`metadata.txt`/`result.txt`/`checks.txt`/`actions/`。
 
 ## 已知偏差/裁决记录
 

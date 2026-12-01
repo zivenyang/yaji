@@ -1,0 +1,14 @@
+{
+  "id": "M06.1",
+  "label": "举报 detail 过短 400",
+  "method": "POST",
+  "path": "/api/works/wk_3gua68upi05ke32l1o70/reports",
+  "httpStatus": "400",
+  "bytes": 136,
+  "sha256": "86b483e3045640613d35dff678d9dccc1a8af42943a124186f92ea81b7eaf33e",
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "136"
+  }
+}

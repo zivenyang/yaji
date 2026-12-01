@@ -1,0 +1,15 @@
+{
+  "id": "M03.3",
+  "label": "非参与者 404",
+  "method": "GET",
+  "path": "/api/works/wk_3gua68upi05ke32l1o70/issues/2",
+  "httpStatus": "404",
+  "bytes": 78,
+  "sha256": "46d70e3a835b0a468f9ae8fcdd989a75546d949d6e8bccccc85a80a49b999d51",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "78"
+  }
+}

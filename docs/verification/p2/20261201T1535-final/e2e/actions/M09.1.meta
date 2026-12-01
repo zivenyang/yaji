@@ -1,0 +1,14 @@
+{
+  "id": "M09.1",
+  "label": "OAuth PKCE 获取用户 Bearer",
+  "method": "GET",
+  "path": "/api/me/notifications?limit=100",
+  "httpStatus": "200",
+  "bytes": 245,
+  "sha256": "f3412920169179733544a05e766d0592c26eae8624531f70627d482d8c564b45",
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "245"
+  }
+}

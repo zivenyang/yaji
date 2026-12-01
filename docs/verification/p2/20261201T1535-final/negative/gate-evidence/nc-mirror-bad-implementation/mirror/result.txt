@@ -1,0 +1,11 @@
+script=p2-mirror-e2e.sh
+mode=live
+result=FAIL
+exitCode=1
+pass=13
+fail=27
+skip=0
+blocked=0
+checks=40
+failedIds=mirror_health mirror_health_headers mirror_status mirror_status_no_store proxy_cold_packument proxy_etag_present proxy_origin_fetched proxy_packument_cache_control proxy_manifest_cold proxy_manifest_hot proxy_etag_304 proxy_dist_cold write_post_405 write_put_405 purge_bad_token_401 private_denied private_purged takedown_denied takedown_purged stale_headers unknown_pkg_502 corrupt_dist_502 redirect_external_502 sync_health sync_status_lastSync sync_catalog_incremental_query sync_tombstone
+finishedAt=2026-12-01T12:54:18Z

@@ -1,0 +1,13 @@
+{
+  "id": "M08.6",
+  "label": "管理员恢复下架",
+  "method": "GET",
+  "path": "/api/works/wk_ta72tun8tqm5qoemhg1g",
+  "httpStatus": "200",
+  "bytes": 3800,
+  "sha256": "a6a781b6a30591978d048cda032d206852145a8ff5f0c1aa180539cab3c8131c",
+  "headers": {
+    "cache-control": "public, max-age=30, must-revalidate",
+    "content-type": "application/json; charset=utf-8"
+  }
+}

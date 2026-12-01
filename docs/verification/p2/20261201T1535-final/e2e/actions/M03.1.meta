@@ -1,0 +1,14 @@
+{
+  "id": "M03.1",
+  "label": "创建内部 Issue",
+  "method": "POST",
+  "path": "/api/works/wk_3gua68upi05ke32l1o70/issues",
+  "httpStatus": "201",
+  "bytes": 724,
+  "sha256": "c541ff9917fa23ddbe492e1084943af7bf649c97dac7ce766cadc8acc7925cce",
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "724"
+  }
+}

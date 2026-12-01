@@ -1,0 +1,13 @@
+{
+  "id": "M04.17",
+  "label": "HTTP owner 管理 scope 边界（feedback-only 403 无副作用；publish 成功）",
+  "method": "DELETE",
+  "path": "/api/works/wk_3gua68upi05ke32l1o70/issues/5",
+  "httpStatus": "204",
+  "bytes": 0,
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "headers": {
+    "cache-control": "private, no-store",
+    "vary": "Cookie, Authorization"
+  }
+}

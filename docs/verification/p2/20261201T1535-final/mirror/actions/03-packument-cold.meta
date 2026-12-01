@@ -1,0 +1,16 @@
+{
+  "id": "03-packument-cold",
+  "label": "proxy 冷缓存 packument",
+  "httpStatus": "200",
+  "bodyBytes": 701,
+  "bodySha256": "32ae1a67ecea9e2dd71afaf5253d824102d726e8601ec76d1fcf50484d3aaf28",
+  "headers": {
+    "cache-control": "public, max-age=30, must-revalidate",
+    "content-length": "701",
+    "content-type": "application/json; charset=utf-8",
+    "etag": "\"pkg-p2-mirror-demo\"",
+    "x-yaji-mirror": "proxy",
+    "x-yaji-origin": "http://127.0.0.1:62091",
+    "x-yaji-protocol": "1"
+  }
+}

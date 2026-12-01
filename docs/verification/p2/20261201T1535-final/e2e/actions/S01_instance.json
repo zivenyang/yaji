@@ -1,0 +1,13 @@
+{
+  "csrfToken": "<redacted>",
+  "instance": {
+    "id": "yaji-p2-qa-82bfb77c",
+    "mode": "intranet",
+    "registrationEnabled": true,
+    "ldapEnabled": false,
+    "oidcEnabled": false,
+    "previewEnabled": true,
+    "publishReview": "auto"
+  },
+  "user": null
+}

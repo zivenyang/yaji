@@ -1,0 +1,15 @@
+{
+  "id": "01-health",
+  "label": "镜像 /healthz",
+  "httpStatus": "200",
+  "bodyBytes": 78,
+  "bodySha256": "82ce03db4b8e44b3ace29b0e0c9b0467ec3eb3b86b0d8acc5a9c79cb37d64848",
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    "x-yaji-mirror": "proxy",
+    "x-yaji-origin": "http://127.0.0.1:62091",
+    "x-yaji-protocol": "1",
+    "content-length": "78"
+  }
+}
