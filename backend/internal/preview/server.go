@@ -16,6 +16,7 @@ import (
 	"yaji/internal/httpx"
 	"yaji/internal/model"
 	"yaji/internal/storage"
+	"yaji/internal/workstate"
 )
 
 type Server struct {
@@ -105,12 +106,12 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ticket, err := db.One[model.Ticket](ctx, s.Store.Pool, `select * from preview_tickets where token_hash=$1`, auth.HashToken(token))
-	if err != nil || ticket.RevokedAt != nil || time.Now().UTC().After(ticket.ExpiresAt) {
+	if err != nil {
 		s.notFound(w)
 		return
 	}
 	version, err := s.loadVersion(ctx, ticket.VersionID)
-	if err != nil || version.WorkID != ticket.WorkID || version.Status != "published" {
+	if err != nil || version.WorkID != ticket.WorkID {
 		s.notFound(w)
 		return
 	}
@@ -120,7 +121,8 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// P1 治理：每次兑换都重新校验作品当前状态，不能只信票据。
-	// 已下架作品一律拒绝（公开面按实例配置 410 或 404）；归档作品不撤票据，仍可兑换。
+	// 下架优先于票据撤销/过期判断：旧票据兑换也必须得到 work_taken_down（410/404），
+	// 不能退化成无法区分的 404；归档作品不撤票据，仍可兑换。
 	if work.ModerationState == "taken_down" {
 		// 公开面默认 410，实例配置 404 时改为不泄露存在性。
 		status := http.StatusGone
@@ -128,6 +130,15 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 			status = http.StatusNotFound
 		}
 		s.failPreview(w, status)
+		return
+	}
+	if ticket.RevokedAt != nil || time.Now().UTC().After(ticket.ExpiresAt) {
+		s.notFound(w)
+		return
+	}
+	// 版本撤回/隔离/未发布对外一律 version_not_found，不回退。
+	if version.Status != workstate.VersionPublished {
+		s.notFound(w)
 		return
 	}
 	if work.Visibility != "public" {

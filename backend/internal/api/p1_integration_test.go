@@ -467,6 +467,12 @@ func TestP1MultipartUpload(t *testing.T) {
 	if uploadID == "" {
 		t.Fatalf("缺少 uploadId: %+v", out)
 	}
+	if mode := p1Str(out, "mode"); mode != "" && mode != "multipart" {
+		t.Fatalf("mode=%q，期望 multipart", mode)
+	}
+	if count, ok := out["partCount"].(float64); ok && int(count) != 2 {
+		t.Fatalf("partCount=%v，期望 2", count)
+	}
 	parts := [][]byte{data[:partSize], data[partSize:]}
 	for i, part := range parts {
 		path := "/api/transfers/uploads/" + uploadID + "/parts/" + fmt.Sprint(i+1)
@@ -485,9 +491,6 @@ func TestP1MultipartUpload(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("complete 失败: %d %+v", status, incomplete)
 	}
-	status, ver, _ := owner.json(http.MethodPost, "/api/works/"+workID+"/versions", nil, nil)
-	_ = status
-	_ = ver
 	// 用 uploadId 创建版本（multipart 表单）。
 	var form bytes.Buffer
 	mw := multipart.NewWriter(&form)
@@ -506,6 +509,32 @@ func TestP1MultipartUpload(t *testing.T) {
 	}
 	if got := p1Str(p1Version(created), "dist", "sha256"); got == "" {
 		t.Fatalf("分片上传版本缺少 dist.sha256")
+	}
+
+	// 缺片 complete → 409 upload_incomplete + details.missingParts。
+	status, up2, _ := owner.json(http.MethodPost, "/api/transfers/uploads", map[string]any{
+		"filename": "missing-part.html", "size": len(data), "sha256": totalSHA, "mode": "multipart", "partSize": partSize,
+	}, nil)
+	if status != http.StatusCreated && status != http.StatusOK {
+		t.Fatalf("创建缺片上传失败: %d %+v", status, up2)
+	}
+	uploadID2 := p1Str(up2, "uploadId")
+	if uploadID2 == "" {
+		t.Fatalf("缺片上传缺少 uploadId: %+v", up2)
+	}
+	if status, _, _ = owner.do(http.MethodPut, "/api/transfers/uploads/"+uploadID2+"/parts/1", parts[0], "application/octet-stream", map[string]string{
+		"X-Part-Sha256": strings.TrimPrefix(p1SHA(parts[0]), "sha256:"),
+	}); status != http.StatusOK {
+		t.Fatalf("缺片上传第 1 片失败: %d", status)
+	}
+	status, incomplete, _ = owner.json(http.MethodPost, "/api/transfers/uploads/"+uploadID2+"/complete", map[string]any{
+		"sha256": totalSHA, "size": len(data),
+	}, nil)
+	if status != http.StatusConflict || p1Str(incomplete, "error", "code") != "upload_incomplete" {
+		t.Fatalf("缺片 complete 期望 409 upload_incomplete，实际 %d %+v", status, incomplete)
+	}
+	if len(p1List(incomplete, "error", "details", "missingParts")) == 0 {
+		t.Fatalf("缺片 409 缺少 details.missingParts: %+v", incomplete)
 	}
 }
 

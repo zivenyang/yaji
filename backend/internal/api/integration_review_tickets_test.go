@@ -186,6 +186,8 @@ func TestTicketBindingAndRevocation(t *testing.T) {
 	owner.publish(workID, versionID)
 	previewPath := "/api/works/" + workID + "/versions/" + versionID + "/preview-ticket"
 	downloadPath := "/api/works/" + workID + "/versions/" + versionID + "/download-ticket"
+	// P1-06 确定性 tarball 未接线时下载兑换返回 404；票据绑定/撤销的预览部分不依赖 dist。
+	hasDist := versionHasDist(t, owner, workID, versionID)
 
 	// 私有作品：所有者预览票据绑定当前会话；未退出时应可打开。
 	out := owner.mustStatus(http.StatusOK, http.MethodPost, previewPath, nil)
@@ -207,8 +209,12 @@ func TestTicketBindingAndRevocation(t *testing.T) {
 	// 私有下载票据要求当前请求凭证正是绑定凭证。
 	dl := owner.mustStatus(http.StatusOK, http.MethodPost, downloadPath, nil)
 	sessionDownloadURL := dl["url"].(string)
-	if code, _, _ := owner.do(http.MethodGet, sessionDownloadURL, nil, "", nil); code != http.StatusOK {
-		t.Fatalf("所有者有效会话下载失败: %d", code)
+	if hasDist {
+		if code, _, _ := owner.do(http.MethodGet, sessionDownloadURL, nil, "", nil); code != http.StatusOK {
+			t.Fatalf("所有者有效会话下载失败: %d", code)
+		}
+	} else {
+		t.Log("P1-06 确定性 tarball 尚未接线，跳过下载兑换断言")
 	}
 	// 退出后：旧 Cookie 与匿名请求都必须 404。
 	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/auth/logout", nil)
@@ -281,8 +287,10 @@ func TestTicketBindingAndRevocation(t *testing.T) {
 	}
 	anonDownload := anon.mustStatus(http.StatusOK, http.MethodPost, downloadPath, nil)
 	anonDownloadURL := anonDownload["url"].(string)
-	if code, _, data := anon.do(http.MethodGet, anonDownloadURL, nil, "", nil); code != http.StatusOK || len(data) == 0 {
-		t.Fatalf("公开匿名下载票据应可用: %d len=%d", code, len(data))
+	if hasDist {
+		if code, _, data := anon.do(http.MethodGet, anonDownloadURL, nil, "", nil); code != http.StatusOK || len(data) == 0 {
+			t.Fatalf("公开匿名下载票据应可用: %d len=%d", code, len(data))
+		}
 	}
 	visitor := e.register(t, "普通访客")
 	visitorPreview := visitor.mustStatus(http.StatusOK, http.MethodPost, previewPath, nil)

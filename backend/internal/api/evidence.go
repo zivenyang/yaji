@@ -11,6 +11,7 @@ import (
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
 	"yaji/internal/model"
+	"yaji/internal/workstate"
 )
 
 // evidenceRow 是 version_evidence 与记录者的联表行。
@@ -129,12 +130,22 @@ func (s *Server) handleRecordEvidence(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, s.forbidden("只有作品所有者可以记录验证证据"))
 		return
 	}
+	// P1 生命周期守卫：归档只读（work_archived 409）、下架停止（work_taken_down 410/404），
+	// 统一走 workstate 状态矩阵，避免本文件与作品主流程各写一套判断。
+	if !s.guardWorkWrite(w, r, actor, work, workstate.ActionEditWork) {
+		s.audit(r, "version.record_evidence", "version", r.PathValue("versionId"), "denied", "work_state", nil)
+		return
+	}
 	version, err := s.getVersionInWork(r.Context(), work.ID, r.PathValue("versionId"))
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	if version.Status != "published" {
+	if version.Status == workstate.VersionQuarantined {
+		httpx.WriteError(w, r, s.conflict(workstate.CodeWorkQuarantined, "被隔离的版本不能记录验证证据"))
+		return
+	}
+	if version.Status != workstate.VersionPublished {
 		httpx.WriteError(w, r, s.conflict("invalid_state", "只有已发布版本可以记录验证证据"))
 		return
 	}

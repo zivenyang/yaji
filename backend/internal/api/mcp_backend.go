@@ -150,8 +150,16 @@ func (s *Server) Tools() []mcp.Tool {
 		t("yaji_deny_action", "管理员：拒绝审批动作。", auth.ScopeAdmin, objSchema(map[string]any{
 			"approvalId": strSchema("审批 ID"), "reason": strSchema("拒绝说明"), "idempotency_key": idemProp(),
 		}, "approvalId", "reason")),
-		t("yaji_admin_withdraw_version", "管理员：撤回公开作品指定已发布版本；若为推荐版则创建需另一名管理员批准的审批。", auth.ScopeAdmin, objSchema(map[string]any{
-			"workId": strSchema("作品 ID"), "versionId": strSchema("版本 ID"), "reason": strSchema("理由 2–400 字"),
+		t("yaji_admin_takedown_version", "管理员：单版下架（=quarantined，可恢复）；直接生效、不走审批，返回 version/actionId/status/defaultVersionId/latestVersionId。", auth.ScopeAdmin, objSchema(map[string]any{
+			"workId": strSchema("作品 ID"), "versionId": strSchema("版本 ID"),
+			"category":        map[string]any{"type": "string", "enum": []string{"illegal", "malware", "security", "privacy", "harassment", "hate", "spam", "copyright", "impersonation", "other"}},
+			"internalReason":  strSchema("内部理由 10–4000 字（不进公开面）"),
+			"idempotency_key": idemProp(),
+		}, "workId", "versionId", "category", "internalReason")),
+		// 兼容旧工具名：内部改调 P1 单版处置端点（quarantined，直接生效），不再创建审批。
+		// TODO(task-15): 契约 §10.9 已改名；待调用方迁移后删除本别名。
+		t("yaji_admin_withdraw_version", "已弃用别名：等价 yaji_admin_takedown_version（单版隔离，直接生效、不走审批）。", auth.ScopeAdmin, objSchema(map[string]any{
+			"workId": strSchema("作品 ID"), "versionId": strSchema("版本 ID"), "reason": strSchema("理由（作为内部理由）"),
 			"idempotency_key": idemProp(),
 		}, "workId", "versionId", "reason")),
 		t("yaji_list_reports", "管理员：举报队列（仅公开作品）。", auth.ScopeAdmin, objSchema(map[string]any{})),
@@ -706,11 +714,22 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 			return 0, nil, err
 		}
 		return do("POST", "/api/approvals/"+url.PathEscape(get("approvalId"))+"/deny", map[string]any{"reason": get("reason")}, "")
+	case "yaji_admin_takedown_version":
+		if err := required("workId", "versionId", "category", "internalReason"); err != nil {
+			return 0, nil, err
+		}
+		return do("POST", "/api/admin/works/"+url.PathEscape(get("workId"))+"/versions/"+url.PathEscape(get("versionId"))+"/takedown",
+			map[string]any{"category": get("category"), "internalReason": get("internalReason")}, "")
 	case "yaji_admin_withdraw_version":
 		if err := required("workId", "versionId", "reason"); err != nil {
 			return 0, nil, err
 		}
-		return do("POST", "/api/admin/works/"+url.PathEscape(get("workId"))+"/versions/"+url.PathEscape(get("versionId"))+"/withdraw", map[string]any{"reason": get("reason")}, "")
+		reason := get("reason")
+		if n := len([]rune(reason)); n < 10 {
+			reason += "（旧工具别名：单版隔离）"
+		}
+		return do("POST", "/api/admin/works/"+url.PathEscape(get("workId"))+"/versions/"+url.PathEscape(get("versionId"))+"/takedown",
+			map[string]any{"category": "other", "internalReason": reason}, "")
 	case "yaji_list_reports":
 		return do("GET", "/api/admin/reports", nil, "")
 	case "yaji_dismiss_report":
@@ -812,11 +831,11 @@ func toolStatus(name string, body map[string]any) string {
 		return "resolved"
 	case "yaji_record_version_evidence":
 		return "evidence_recorded"
-	case "yaji_admin_withdraw_version":
-		if _, ok := body["approvalId"]; ok {
-			return "pending_approval"
+	case "yaji_admin_takedown_version", "yaji_admin_withdraw_version":
+		if v, ok := body["status"].(string); ok && v != "" {
+			return v
 		}
-		return "withdrawn"
+		return "quarantined"
 	case "yaji_dismiss_report":
 		return "dismissed"
 	case "yaji_set_work_visibility":
@@ -866,11 +885,8 @@ func toolNextSteps(name, status string) []string {
 		return []string{"pending：等待独立管理员经已验证渠道批准；consumed：查询目标确认结果后继续，无需再次批准", "不要复用已取消或过期的 approvalId"}
 	case "yaji_record_version_evidence":
 		return []string{"证据已记录；这不等于平台验证通过或客户端兼容", "若结果为 failed，修复后发布新版本并重新记录证据"}
-	case "yaji_admin_withdraw_version":
-		if status == "pending_approval" {
-			return []string{"撤回推荐版需要另一名管理员批准；用 yaji_get_approval 轮询", "审批被取消/过期时需重新发起"}
-		}
-		return []string{"撤回不回退到其他版本；旧下载/预览票据立即失效"}
+	case "yaji_admin_takedown_version", "yaji_admin_withdraw_version":
+		return []string{"单版处置=quarantined：已发布的默认/最新指针会立即重算回退，旧下载/预览票据立即失效", "需要恢复时调用管理员恢复接口并带上 actionId；处置必须带 category 与内部理由"}
 	case "yaji_set_work_visibility":
 		if status == "pending_approval" {
 			return []string{"保持私有，等待独立管理员经已验证渠道批准；用 yaji_get_approval 查询状态", "审批被拒绝/过期时需重新发起"}

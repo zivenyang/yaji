@@ -126,7 +126,9 @@ func uploadPartLayout(size, partSize int64) (int64, int64, *httpx.APIError) {
 		return 0, 0, httpx.Err(http.StatusBadRequest, "invalid", "上传大小必须为正整数")
 	}
 	if size > maxMultipartTotalBytes {
-		return 0, 0, httpx.ErrDetails(http.StatusBadRequest, "invalid",
+		// 传输层安全上限（合并分片需要整包进内存）。这是实现限制，不是作品包业务上限；
+		// 413 + 独立错误码，便于客户端区分「包太大」与普通参数错误。
+		return 0, 0, httpx.ErrDetails(http.StatusRequestEntityTooLarge, "upload_too_large",
 			fmt.Sprintf("分片上传合计不能超过 %d MiB", maxMultipartTotalBytes>>20),
 			map[string]any{"maxBytes": maxMultipartTotalBytes})
 	}
@@ -364,8 +366,10 @@ func (s *Server) handlePutUpload(w http.ResponseWriter, r *http.Request) {
 			map[string]any{"mode": upload.Mode, "partsUrlTemplate": "/api/transfers/uploads/" + upload.ID + "/parts/{partNo}"}))
 		return
 	}
-	if upload.Status != "pending" && !(upload.AccessTokenID != nil && upload.Status == "uploaded") {
-		httpx.WriteError(w, r, s.conflict("upload_incomplete", "上传任务已上传或已被使用"))
+	// pending 接收字节；uploaded 允许同字节重试（放弃上次响应）但不重复写对象/审计；
+	// used 表示已被创建版本消费，不能再传入字节。
+	if upload.Status != "pending" && upload.Status != "uploaded" {
+		httpx.WriteError(w, r, s.conflict("upload_incomplete", "上传任务已被使用"))
 		return
 	}
 	if time.Now().UTC().After(upload.ExpiresAt) {
@@ -394,8 +398,8 @@ func (s *Server) handlePutUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if upload.Status == "uploaded" {
-		// Safe transfer recovery after a lost PUT response: same grant and bytes,
-		// no blob write and no duplicate transfer.upload_complete audit.
+		// 掉线后同字节重试：授权与摘要已重新校验，同字节不重复写对象/审计；
+		// 不同字节在上面的摘要校验处已被拒绝。
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"uploadId": upload.ID, "status": "uploaded", "sha256": actual, "size": len(data), "mode": upload.Mode})
 		return
 	}

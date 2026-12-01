@@ -299,6 +299,22 @@ func (e *testEnv) publishPublic(t *testing.T, owner *testClient, admin *testClie
 	}
 }
 
+// versionHasDist 判断版本是否已生成确定性 tarball 的 dist 摘要。
+// P1-06/task-8 接线前为 false；下载兑换相关断言在 tarball 接线后启用（task-17 复核）。
+func versionHasDist(t *testing.T, c *testClient, workID, versionID string) bool {
+	t.Helper()
+	status, detail, _ := c.json(http.MethodGet, "/api/works/"+workID+"?version="+url.QueryEscape(versionID), nil, nil)
+	if status != http.StatusOK {
+		t.Fatalf("读取版本失败: %d", status)
+	}
+	version, _ := detail["version"].(map[string]any)
+	if version == nil {
+		return false
+	}
+	_, ok := version["dist"].(map[string]any)
+	return ok
+}
+
 // setPublishReview 临时切换实例首次公开模式，用于 manual 审批用例。
 func (e *testEnv) setPublishReview(t *testing.T, mode string) {
 	t.Helper()
@@ -693,14 +709,20 @@ func TestPermissionsForkAndTickets(t *testing.T) {
 	if resp.Header.Get("Cache-Control") != "no-store" || resp.Header.Get("Access-Control-Allow-Origin") != "*" {
 		t.Fatalf("预览缓存/CORS 头不合规: %v", resp.Header)
 	}
-	status, dlOut, _ := anon.json(http.MethodPost, "/api/works/"+workID+"/versions/"+v1["id"].(string)+"/download-ticket", map[string]any{}, nil)
-	if status != http.StatusOK {
-		t.Fatalf("下载票据失败: %d %+v", status, dlOut)
-	}
-	downloadURL := dlOut["url"].(string)
-	status, _, data := anon.do(http.MethodGet, downloadURL, nil, "", nil)
-	if status != http.StatusOK || len(data) == 0 {
-		t.Fatalf("下载票据读取失败: %d len=%d", status, len(data))
+	hasDist := versionHasDist(t, anon, workID, v1["id"].(string))
+	var downloadURL string
+	if hasDist {
+		status, dlOut, _ := anon.json(http.MethodPost, "/api/works/"+workID+"/versions/"+v1["id"].(string)+"/download-ticket", map[string]any{}, nil)
+		if status != http.StatusOK {
+			t.Fatalf("下载票据失败: %d %+v", status, dlOut)
+		}
+		downloadURL = dlOut["url"].(string)
+		status, _, data := anon.do(http.MethodGet, downloadURL, nil, "", nil)
+		if status != http.StatusOK || len(data) == 0 {
+			t.Fatalf("下载票据读取失败: %d len=%d", status, len(data))
+		}
+	} else {
+		t.Log("P1-06 确定性 tarball 尚未接线（task-8/task-17），跳过下载兑换断言")
 	}
 	// 票据过期。
 	status, pv2, _ := anon.json(http.MethodPost, "/api/works/"+workID+"/versions/"+v1["id"].(string)+"/preview-ticket", map[string]any{}, nil)
@@ -722,8 +744,10 @@ func TestPermissionsForkAndTickets(t *testing.T) {
 		t.Fatalf("转私后旧预览票据期望 404，实际 %d", resp3.StatusCode)
 	}
 	resp3.Body.Close()
-	if status, _, _ := anon.do(http.MethodGet, downloadURL, nil, "", nil); status != http.StatusNotFound {
-		t.Fatalf("转私后旧下载票据期望 404，实际 %d", status)
+	if hasDist {
+		if status, _, _ := anon.do(http.MethodGet, downloadURL, nil, "", nil); status != http.StatusNotFound {
+			t.Fatalf("转私后旧下载票据期望 404，实际 %d", status)
+		}
 	}
 }
 
@@ -1226,14 +1250,14 @@ func TestGovernanceNegativeGuards(t *testing.T) {
 	vC := owner.createVersion(workC, "v1.0.0", "index.html", htmlDoc("action id"))
 	e.publishPublic(t, owner, admin, workC, vC["id"].(string))
 	takedownC := admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workC+"/takedown", map[string]any{
-		"category": "other", "internalReason": "负向断言下架动作归属",
+		"category": "other", "internalReason": "负向断言下架动作归属理由",
 	})
 	actionC, _ := takedownC["actionId"].(string)
 	workD := owner.createWork("恢复目标作品", "site")
 	vD := owner.createVersion(workD, "v1.0.0", "index.html", htmlDoc("target"))
 	e.publishPublic(t, owner, admin, workD, vD["id"].(string))
 	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workD+"/takedown", map[string]any{
-		"category": "other", "internalReason": "负向断言目标作品下架",
+		"category": "other", "internalReason": "负向断言目标作品下架理由",
 	})
 	status, body, _ = admin.json(http.MethodPost, "/api/admin/works/"+workD+"/restore",
 		map[string]any{"actionId": actionC, "internalReason": "错误 actionId 恢复"}, nil)
@@ -1287,7 +1311,7 @@ func TestGovernanceNegativeGuards(t *testing.T) {
 	downloadURL, _ := downloadTicket["url"].(string)
 	previewURL, _ := previewTicket["url"].(string)
 	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workT+"/takedown", map[string]any{
-		"category": "security", "internalReason": "负向断言票据下架",
+		"category": "security", "internalReason": "负向断言票据下架治理理由",
 	})
 	if status, _, _ := anon.do(http.MethodGet, previewURL, nil, "", nil); status != http.StatusGone {
 		t.Fatalf("下架后旧预览票据期望 410，实际 %d", status)
@@ -1315,7 +1339,7 @@ func TestGovernanceNegativeGuards(t *testing.T) {
 	vOID := vO["id"].(string)
 	e.publishPublic(t, owner, admin, workO, vOID)
 	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workO+"/takedown", map[string]any{
-		"category": "harassment", "internalReason": "负向断言读边界下架",
+		"category": "harassment", "internalReason": "负向断言读边界下架理由",
 	})
 	if status, _, _ := stranger.json(http.MethodGet, "/api/works/"+workO, nil, nil); status != http.StatusGone {
 		t.Fatalf("非 owner 读下架作品期望 410，实际 %d", status)

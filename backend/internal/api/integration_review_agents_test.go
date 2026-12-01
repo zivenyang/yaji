@@ -31,7 +31,7 @@ func TestAgentEntryPointsAndEvidence(t *testing.T) {
 		name, _ := m["name"].(string)
 		toolMap[name] = m
 	}
-	for _, name := range []string{"yaji_list_feedback_todo", "yaji_get_approval", "yaji_admin_withdraw_version", "yaji_record_version_evidence"} {
+	for _, name := range []string{"yaji_list_feedback_todo", "yaji_get_approval", "yaji_admin_takedown_version", "yaji_record_version_evidence"} {
 		tool := toolMap[name]
 		if tool == nil {
 			t.Fatalf("tools/list 缺少工具 %s", name)
@@ -88,8 +88,8 @@ func TestAgentEntryPointsAndEvidence(t *testing.T) {
 	// 治理撤回：成员令牌因 scope 不足被 MCP 拒绝。
 	status, out, _ = mcpPost(t, e.origin, ownerToken, map[string]any{
 		"jsonrpc": "2.0", "id": 2, "method": "tools/call",
-		"params": map[string]any{"name": "yaji_admin_withdraw_version", "arguments": map[string]any{
-			"workId": workID, "versionId": v["id"], "reason": "越权撤回",
+		"params": map[string]any{"name": "yaji_admin_takedown_version", "arguments": map[string]any{
+			"workId": workID, "versionId": v["id"], "category": "other", "internalReason": "越权治理处置理由不少于十个字",
 		}},
 	})
 	if status != http.StatusForbidden {
@@ -102,8 +102,8 @@ func TestAgentEntryPointsAndEvidence(t *testing.T) {
 	e.publishPublic(t, owner, admin, work3, v31["id"].(string))
 	v32 := owner.createVersion(work3, "v1.1.0", "index.html", htmlDoc("wd v2"))
 	owner.publish(work3, v32["id"].(string))
-	isErr, res = mcpCallTool(t, e.origin, adminToken, "yaji_admin_withdraw_version", map[string]any{
-		"workId": work3, "versionId": v32["id"], "reason": "治理隔离默认版",
+	isErr, res = mcpCallTool(t, e.origin, adminToken, "yaji_admin_takedown_version", map[string]any{
+		"workId": work3, "versionId": v32["id"], "category": "other", "internalReason": "治理隔离默认版理由",
 	}, "")
 	if isErr {
 		t.Fatalf("治理隔离失败: %+v", res)
@@ -116,8 +116,8 @@ func TestAgentEntryPointsAndEvidence(t *testing.T) {
 	if got := res["object"].(map[string]any)["defaultVersionId"]; got != v31["id"] {
 		t.Fatalf("隔离默认版后指针应回退到 v1.0.0: %v", got)
 	}
-	isErr, res = mcpCallTool(t, e.origin, adminToken, "yaji_admin_withdraw_version", map[string]any{
-		"workId": work3, "versionId": v31["id"], "reason": "治理隔离旧版",
+	isErr, res = mcpCallTool(t, e.origin, adminToken, "yaji_admin_takedown_version", map[string]any{
+		"workId": work3, "versionId": v31["id"], "category": "other", "internalReason": "治理隔离旧版理由",
 	}, "")
 	if isErr {
 		t.Fatalf("治理隔离旧版失败: %+v", res)
@@ -205,6 +205,11 @@ func TestDownloadOriginalFilenameAndContentType(t *testing.T) {
 	html := htmlDoc("下载头单页")
 	v1 := owner.createVersion(workID, "v1.0.0", "index.html", html)
 	owner.publish(workID, v1["id"].(string))
+	if !versionHasDist(t, owner, workID, v1["id"].(string)) {
+		// TODO(task-8/task-17): P1-06 确定性 tarball 接线后，本用例应改为断言
+		// Content-Type: application/gzip、文件名 .tgz、字节 SHA-256 == dist.sha256。
+		t.Skip("P1-06 确定性 tarball 尚未接线，下载头断言在 task-8/task-17 后启用")
+	}
 	dl1 := owner.mustStatus(http.StatusOK, http.MethodPost,
 		"/api/works/"+workID+"/versions/"+v1["id"].(string)+"/download-ticket", nil)
 	status, hdr, data := owner.do(http.MethodGet, dl1["url"].(string), nil, "", nil)

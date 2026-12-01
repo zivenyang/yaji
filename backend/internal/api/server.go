@@ -103,6 +103,8 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/works", s.handleListWorks)
 	m.HandleFunc("POST /api/works", s.handleCreateWork)
 	m.HandleFunc("GET /api/works/{workId}", s.handleGetWork)
+	// P1 统计：公开聚合计数，views 仅所有者/管理员（analytics 包负责采集）。
+	m.HandleFunc("GET /api/works/{workId}/stats", s.handleWorkStats)
 	m.HandleFunc("PATCH /api/works/{workId}", s.handlePatchWork)
 	m.HandleFunc("POST /api/works/{workId}/archive", s.handleArchiveWork)
 	m.HandleFunc("POST /api/works/{workId}/unarchive", s.handleUnarchiveWork)

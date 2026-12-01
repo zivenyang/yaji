@@ -757,7 +757,7 @@ func run() error {
 			"yaji_create_version", "yaji_publish_version", "yaji_withdraw_version",
 			"yaji_archive_work", "yaji_unarchive_work", "yaji_bookmark_work",
 			"yaji_get_package", "yaji_resolve_package", "yaji_list_licenses",
-			"yaji_set_work_settings", "yaji_set_work_kind", "yaji_set_version_legal",
+			"yaji_set_work_settings", "yaji_set_work_kind", "yaji_set_work_visibility", "yaji_set_version_legal",
 			"yaji_set_version_prerelease", "yaji_get_work_stats", "yaji_search_audit",
 			"yaji_admin_takedown_work", "yaji_admin_restore_work",
 			"yaji_list_appeals", "yaji_decide_appeal", "yaji_admin_takedown_version", "yaji_admin_restore_version",
@@ -1411,11 +1411,31 @@ func run() error {
 		if uploadID == "" {
 			return fmt.Errorf("分片上传缺少 uploadId")
 		}
+		if mode := str(up, "mode"); mode != "" && mode != "multipart" {
+			return fmt.Errorf("上传 mode=%q，期望 multipart", mode)
+		}
+		if count := int(numOrZero(up, "partCount")); count != 0 && count != 2 {
+			return fmt.Errorf("partCount=%d，期望 2", count)
+		}
 		parts := splitParts(data, partSize)
-		for i, chunk := range parts {
-			putURL := baseURL + "/api/transfers/uploads/" + uploadID + "/parts/" + fmt.Sprint(i+1)
-			code, body, err := owner.putRawWithHeaders(putURL, chunk, map[string]string{"X-Part-Sha256": shaHex(chunk)})
-			if err != nil || code != http.StatusOK {
+		// 先只传第 1 片，complete 必须 409 upload_incomplete 并给 missingParts。
+		if code, _, body, err := owner.request(http.MethodPut, "/api/transfers/uploads/"+uploadID+"/parts/1",
+			parts[0], "application/octet-stream", map[string]string{"X-Part-Sha256": shaHex(parts[0])}); err != nil || code != http.StatusOK {
+			return fmt.Errorf("上传第 1 片 HTTP %d %v %s", code, err, truncate(string(body)))
+		}
+		status, incomplete, _, _ := owner.json(http.MethodPost, "/api/transfers/uploads/"+uploadID+"/complete", map[string]any{
+			"sha256": shaPrefixed(data), "size": len(data),
+		}, nil)
+		if status != http.StatusConflict || str(incomplete, "error", "code") != "upload_incomplete" {
+			return fmt.Errorf("缺片 complete 期望 409 upload_incomplete，实际 %d %+v", status, incomplete)
+		}
+		if missing := list(incomplete, "error", "details", "missingParts"); len(missing) == 0 {
+			return fmt.Errorf("缺片 409 缺少 details.missingParts")
+		}
+		// 补传剩余分片后 complete 成功。
+		for i := 1; i < len(parts); i++ {
+			if code, _, body, err := owner.request(http.MethodPut, "/api/transfers/uploads/"+uploadID+"/parts/"+fmt.Sprint(i+1),
+				parts[i], "application/octet-stream", map[string]string{"X-Part-Sha256": shaHex(parts[i])}); err != nil || code != http.StatusOK {
 				return fmt.Errorf("上传第 %d 片 HTTP %d %v %s", i+1, code, err, truncate(string(body)))
 			}
 		}
@@ -1928,25 +1948,6 @@ func mustJSON(v any) []byte {
 	return b
 }
 
-// putRawWithHeaders 带自定义头发送 PUT（分片上传）。
-func (c *client) putRawWithHeaders(u string, data []byte, headers map[string]string) (int, []byte, error) {
-	req, err := http.NewRequest(http.MethodPut, u, bytes.NewReader(data))
-	if err != nil {
-		return 0, nil, err
-	}
-	req.Header.Set("Content-Type", "application/octet-stream")
-	for k, v := range headers {
-		req.Header.Set(k, v)
-	}
-	resp, err := (&http.Client{Timeout: 120 * time.Second}).Do(req)
-	if err != nil {
-		return 0, nil, err
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	return resp.StatusCode, body, nil
-}
-
 func findCard(items []any, workID string) (found, archived bool) {
 	for _, it := range items {
 		card, _ := it.(map[string]any)
@@ -2014,6 +2015,11 @@ func versionHasFile(v map[string]any, name string) bool {
 		}
 	}
 	return false
+}
+
+func numOrZero(v any, path ...string) float64 {
+	f, _ := num(v, path...)
+	return f
 }
 
 func splitParts(data []byte, partSize int) [][]byte {

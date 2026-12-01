@@ -467,7 +467,7 @@ GET /api/registry/packages/{owner}/{slug}/{version}/files/{path}
 | POST | `/api/transfers/uploads/{uploadId}/complete` | `{sha256,size}`；校验分片连续性、总大小、总摘要；成功后 `uploaded`，供创建版本使用。 |
 | GET | `/api/transfers/uploads/{uploadId}` | `{status,mode,partSize,partCount,receivedParts,missingParts,sha256,size,expiresAt}`；ID 本身不授权。 |
 
-- 分片 5–10 MiB；断点续传；失败/取消可重试；临时对象过期清理。
+- 分片 5–10 MiB；断点续传；失败可重试；临时对象过期清理；P1 不提供取消端点（重新创建上传即可）。单次 multipart 合并内存上限 100 MiB，超限拒绝（超大分包后续再演进流式合并）。
 - 上传完成→服务端生成确定性 tarball+manifest 写 blobs→创建版本；原始上传不长期保留；生成失败不创建版本。
 - Web 文件夹上传由前端打包 ZIP 后走单文件/分片；浏览器不直连对象存储。
 - MCP：`yaji_create_upload` / `yaji_upload_part` / `yaji_complete_upload`，与 HTTP 同一票据、幂等与授权语义。
