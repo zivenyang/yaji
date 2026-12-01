@@ -199,6 +199,7 @@ export YAJI_TEST_ISOLATED_RUN_ID="$RUN_ID"
 
 say "开始集成测试（隔离资源：db=${DB_NAME} bucket=${S3_BUCKET}）"
 set +e
+export YAJI_ARCH_STRICT_ROUTES=1
 GO_TEST_ARGS=(./... -count=1 -v)
 if [[ -n "${YAJI_TEST_PATTERN:-}" ]]; then
   GO_TEST_ARGS=(-run "$YAJI_TEST_PATTERN" -count=1 -v ./internal/api)

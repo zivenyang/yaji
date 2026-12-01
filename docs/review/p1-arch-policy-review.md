@@ -7,7 +7,7 @@
 
 ## 结论
 
-**task-45 PASS；task-46 PASS（代码/门禁），最终 Docker 镜像终验待补。**
+**task-45 PASS；task-46 PASS（代码/门禁 + 最终镜像终验）。**
 
 ### 独立复跑
 
@@ -50,11 +50,12 @@ YAJI_ARCH_STRICT_ROUTES=1 go test ./internal/architecture -run TestServerRoutesM
 
 1. **`/feedback/{id}/dismiss` 例外可接受**：contract §10.10 明确 report 兜底保留 `POST /api/feedback/{id}/dismiss`；`TestArchQualityRoutesRemoved` 保留 dismiss（非管理员 403）而 quality todo/track/resolve 均 404。**建议修正注释/审计文档**：测试注释仍写“不再提供 .../dismiss”，`docs/architecture/policy-exceptions.md` 的“明确不在例外内”旧路由列表仍把 `dismiss` 列为旧路由；实际 guard 未禁止且 contract 保留，需把 dismiss 明确标为 report 例外，避免下一轮误删。
 2. **路由差集测试默认 skip**：`TestServerRoutesMatchContract` 仅在 `YAJI_ARCH_STRICT_ROUTES=1` 时运行（默认跳过）；本次 strict 独立 PASS，但标准 `make verify` 是否始终设置该 env 需确认/接入 task-47 门禁，避免默认门禁漏检。
-3. **task-46 最终 Docker 镜像未重建**：agent 明确需等 lead 窗口补 N2+FULL docker-smoke；当前代码/单测 PASS，但最终镜像终验未完成，故 task-46 只能记 PASS（代码/门禁），不能把最终 Docker 终验记 PASS。
+3. **task-46 最终 Docker 镜像终验已通过**：从冻结内容 `88eaa2d`（HEAD `052ee3b` 仅注释/文档）重建新栈，镜像 `yaji-app:local c0479316a570`、`yaji-frontend:local e14ea3fb9fcc`，project `yaji-p1`、标准端口/无 override/新卷、迁移 1..12、seed 3 用户/16 作品/19 版本、`feedback quality=0/report=1`、实例 `yaji-docker`。我独立复跑：N2 错实例 `wrong-instance` → **exit 2 / ISOLATION_INSTANCE_MISMATCH**（零登录/写）；正确 `YAJI_SMOKE_FULL=1` → **exit 0，外层 36/0，内层 yaji-smoke 52/0**；`GET /api/transfers/downloads/by-id/dtk_missing`=404。证据 `/tmp/arch-docker-evidence/`、`docs/verification/p1-arch/docker-final-evidence.md`；reviewer 独立 `/tmp/t46-review-n2.log`、`/tmp/t46-review-full.log`。**最终镜像 caveat 关闭。**
+4. 注释/文档 nit 已由 `052ee3b` 修正：`TestArchQualityRoutesRemoved` 注释与 `policy-exceptions.md` 明确 report dismiss 为 contract §10.10 保留例外；quality todo/track/resolve/by-id 仍删除。
 4. `internal/architecture` 的 allowlist 与 policy-exceptions 需保持一一对应；当前 cache/domain/visibility 例外有文档，但 dismiss 口径需按 #1 修正。
 
 ## 签署
 
 - **task-45：PASS**（策略内核实装/入口收敛/严格 JSON/quality HTTP 删除/全量 API 与静态守卫通过）。
-- **task-46：PASS（代码/门禁）；最终镜像 N2+FULL docker-smoke 待补**。旧协议/旧字段/quality 工具删除与 policy 统一已通过；dismiss 属 report 合法例外，仅需修注释/文档。
+- **task-46：PASS（代码/门禁 + 最终镜像）**。旧协议/旧字段/quality 工具删除与 policy 统一已通过；最终镜像 N2 零写 + FULL docker-smoke 36/0+52/0 通过；dismiss 属 report 合法例外，注释/文档已在 `052ee3b` 修正。
 - 本文件不构成架构整体终签；需最终镜像终验、task-47 门禁接线和 task-48/49 等联合复评。
