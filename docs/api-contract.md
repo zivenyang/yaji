@@ -346,6 +346,7 @@ Feedback 对象：
 - `license`/`copyright` 取默认版本快照；`legalDetection` 只出现在版本详情且仅 owner/Agent 可见。
 - `stats.views` 仅 owner/管理员可见，其他返回 `null`；`stats.installs` 在 `showInstallCount=false` 且非 owner 时返回 `null`。不返回访客标识。
 - `defaultVersionId=null` 表示无正式版（仅预发布或暂无可用版本）；作品仍可公开被发现在。固定版本链接/下载/预览始终锁定所选版本。
+- 下架作品：非 owner 普通读者 `410/404`；**所有者与管理员在治理上下文可读（200）**，管理员用于内容治理/申诉/证据复核，不得把该读取权扩展到私有未公开作品或匿名公开面。
 - 无任何已发布版本的作品仍可出现在发现流（公开且未下架），`latestVersion` 与 `defaultVersionId` 为 `null`，卡片显示「暂无可用版本」。
 
 ### 10.3 版本视图

@@ -1,0 +1,214 @@
+{
+  "base": "http://127.0.0.1:18092",
+  "generatedAt": "2026-12-01T03:05:51.323Z",
+  "workId": "wk_psl0c0il1ubgkppk5ug0",
+  "archivedWork": {
+    "state": "archived",
+    "archived": true,
+    "bookmarked": true,
+    "capabilities": {
+      "canFork": false,
+      "canEdit": false,
+      "canPublish": false,
+      "canArchive": false,
+      "canManageIssues": false,
+      "canAppeal": false
+    }
+  },
+  "finalWork": {
+    "state": "active",
+    "archived": false,
+    "visibility": "public",
+    "bookmarked": true,
+    "defaultVersionId": "ver_vnqiglats7orlrc2mm1g",
+    "latestVersion": {
+      "id": "ver_jflu6co90uitbr44v8jg",
+      "semver": "1.1.0-rc.1",
+      "prerelease": true
+    },
+    "kind": "doc",
+    "kindStatus": "resolved",
+    "docSubtype": "collection",
+    "packageName": "@linjian/zou-cha-zhou-bao",
+    "license": {
+      "file": "LICENSE",
+      "kind": "custom",
+      "name": "MIT License"
+    },
+    "licenseSource": "user",
+    "stats": {
+      "views": 0,
+      "installs": 0,
+      "likes": 0,
+      "bookmarks": 1,
+      "forks": 0
+    },
+    "capabilities": {
+      "canFork": false,
+      "canEdit": true,
+      "canPublish": true,
+      "canArchive": true,
+      "canManageIssues": true,
+      "canAppeal": false
+    }
+  },
+  "versions": {
+    "items": [
+      {
+        "id": "ver_jflu6co90uitbr44v8jg",
+        "workId": "wk_psl0c0il1ubgkppk5ug0",
+        "semver": "1.1.0-rc.1",
+        "notes": "预发布版本：验证默认版本保持 v1.0.0。",
+        "status": "published",
+        "prerelease": true,
+        "digest": "sha256:adcd526e119e5522ca13ff59d2f9cb80ac91546267e155fd03c27cc2bd39c0cb",
+        "dist": {
+          "sha256": "sha256:548b726f02d8e5393e78b0abbb8169b6877eac54f2e9dfca5b77c19d364c14a1",
+          "size": 789,
+          "format": "tgz-v1"
+        },
+        "license": {
+          "file": "LICENSE",
+          "kind": "custom",
+          "name": "MIT License"
+        },
+        "licenseSource": "user",
+        "copyright": {
+          "files": [
+            "LICENSE"
+          ],
+          "years": "2026",
+          "holder": "林见",
+          "notice": "© 2026 林见"
+        },
+        "licenseConflict": false,
+        "isDefault": false,
+        "isLatest": true,
+        "createdAt": "2026-12-01T02:59:44.278565Z",
+        "publishedAt": "2026-12-01T02:59:46.531518Z"
+      },
+      {
+        "id": "ver_vnqiglats7orlrc2mm1g",
+        "workId": "wk_psl0c0il1ubgkppk5ug0",
+        "semver": "1.0.0",
+        "notes": "首个正式版本：多文档集与 MIT 协议。",
+        "status": "published",
+        "prerelease": false,
+        "digest": "sha256:adcd526e119e5522ca13ff59d2f9cb80ac91546267e155fd03c27cc2bd39c0cb",
+        "dist": {
+          "sha256": "sha256:548b726f02d8e5393e78b0abbb8169b6877eac54f2e9dfca5b77c19d364c14a1",
+          "size": 789,
+          "format": "tgz-v1"
+        },
+        "license": {
+          "file": "LICENSE",
+          "kind": "custom",
+          "name": "MIT License"
+        },
+        "licenseSource": "user",
+        "copyright": {
+          "files": [
+            "LICENSE"
+          ],
+          "years": "2026",
+          "holder": "林见",
+          "notice": "© 2026 林见"
+        },
+        "licenseConflict": false,
+        "isDefault": true,
+        "isLatest": false,
+        "createdAt": "2026-12-01T02:57:40.285685Z",
+        "publishedAt": "2026-12-01T02:59:36.545893Z"
+      }
+    ]
+  },
+  "stats": {
+    "likes": 0,
+    "bookmarks": 1,
+    "forks": 0,
+    "installs": 0,
+    "views": 0,
+    "installCountVisible": true
+  },
+  "bookmarkItem": {
+    "work": {
+      "id": "wk_psl0c0il1ubgkppk5ug0",
+      "packageName": "@linjian/zou-cha-zhou-bao",
+      "title": "走查周报",
+      "kind": "doc",
+      "kindStatus": "resolved",
+      "kindSource": "auto",
+      "kindConfidence": "high",
+      "docSubtype": "collection",
+      "summary": "P1 真实实例发布全流程走查样例：多文档集、协议发现、预发布与归档。",
+      "owner": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "visibility": "public",
+      "state": "active",
+      "allowFork": false,
+      "allowDownload": true,
+      "showInstallCount": true,
+      "featured": false,
+      "defaultVersionId": "ver_vnqiglats7orlrc2mm1g",
+      "latestVersion": {
+        "id": "ver_jflu6co90uitbr44v8jg",
+        "semver": "1.1.0-rc.1",
+        "prerelease": true
+      },
+      "issues": {
+        "enabled": true,
+        "visibility": "public",
+        "openCount": 0
+      },
+      "license": {
+        "file": "LICENSE",
+        "kind": "custom",
+        "name": "MIT License"
+      },
+      "copyright": {
+        "files": [
+          "LICENSE"
+        ],
+        "years": "2026",
+        "holder": "林见",
+        "notice": "© 2026 林见"
+      },
+      "licenseConflict": false,
+      "licenseSource": "user",
+      "tags": [],
+      "cover": "notes",
+      "environment": "client",
+      "network": "本地工作区",
+      "publishedAt": "2026-12-01T02:59:36.545893Z",
+      "archived": false,
+      "moderation": {
+        "state": "clear"
+      },
+      "likes": 0,
+      "liked": false,
+      "bookmarked": true,
+      "stats": {
+        "views": 0,
+        "installs": 0,
+        "likes": 0,
+        "bookmarks": 1,
+        "forks": 0
+      },
+      "previewAvailable": true,
+      "forkedFrom": null,
+      "capabilities": {
+        "canFork": false,
+        "canEdit": true,
+        "canPublish": true,
+        "canArchive": true,
+        "canManageIssues": true,
+        "canAppeal": false
+      }
+    },
+    "bookmarkedAt": "2026-12-01T03:00:05.292676Z",
+    "readable": true
+  },
+  "consoleErrors": []
+}

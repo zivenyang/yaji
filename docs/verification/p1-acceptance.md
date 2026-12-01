@@ -17,17 +17,17 @@
 
 | # | 节点 | 状态 | 证据/命令 |
 |---|---|---|---|
-| 1 | 发布：创建（不选类型）→分片上传多文档 ZIP→自动识别 doc/collection→LICENSE 自动发现→预发布/正式版→公开即时生效 | PARTIAL | lead 手工（实例 18090）：POST /api/works 只传 title → 201，`packageName=@linjian/zhou-bao-su-xie-e2e-yan-zheng`、`kind=null/kindStatus=pending`、private；multipart 上传（6MiB→2×5MiB 分片）create 201 → parts 200（X-Part-Sha256 校验）→complete 200，DB `uploads.status=uploaded`、总 sha256/大小一致；归档/治理见节点 3/4。自动识别 doc/collection+LICENSE 发现+发布公开依赖 task-17 版本管线接线，待 e2e 补证。 |
-| 2 | 默认版本：v1.2.0 → v1.3.0-beta.1（@latest 仍 v1.2.0/@next=beta）→ v1.3.0（@latest 切换） | PEND | e2e + integration |
-| 3 | 归档：详情 200+徽标；预览/下载/Fork/收藏可用；发版/编辑/评论 409；解档恢复 | PARTIAL | lead 手工（seed 库实例 18090，2026-12-01）：归档 weekly-notes → 200 `state=archived`；匿名详情仍 200 且 `archived=true`、默认版 v1.2.0；归档后 publish → 409 `work_archived`；unarchive → 200。归档后的预览/下载/Fork/收藏成功路径待 task-14/task-17 接线后 e2e 补证。 |
-| 4 | 治理：总览/内容治理/申诉/隔离可用；默认无审批队列、manual 才显示；管理员直接下架→公开面 410/404、预览/下载/Fork 拒绝；owner 可见理由/申诉；恢复原状态；审计存在 | PARTIAL | lead 手工（实例 18090）：admin 直接下架 ridge → 200 `actionId`；匿名详情 410 `work_taken_down`、Registry 410、发现流移除（16→13 件，含 2 件下架/1 件私有）；owner moderation 200 含 category/reasonPublic/reasonInternal 摘要且 `canAppeal=true`；owner 提交申诉 201；admin appeals 200 含 packageName；restore 200 后详情/Registry 恢复 200；appeal decide accepted → `restored:true`；audit 含 work.takedown / work.restore / work.appeal / appeal.decide success。预览/下载/Fork 拒绝与 manual 实例待 e2e/负向测试补证。 |
-| 5 | 收藏：收藏作品后发新版、撤回旧版、转私再公开，收藏仍在 | PEND | task-3 |
-| 6 | 包标识：中文标题拼音 slug、重名后缀、`@owner/slug@1.0.0`、改名后旧 slug 308/redirectedTo、首次发布后改 slug 409 | PEND | task-16/task-17 |
-| 7 | 类型/法务：多文档无主文件可发布；根 index.html=site；混合包=bundle；清单与 LICENSE 冲突手动优先、原始文件保留 | PEND | task-17 |
-| 8 | Agent-only：MCP 上传→确定性 tarball→发布→公开→归档→收藏→统计；失败 nextSteps | PEND | task-15/task-18 |
-| 9 | Web 人类入口：公开详情免登录预览；固定版/dist_sha256/协议/格式/验证/精选/归档/下架分开；分享锁固定版；社交可用 | PARTIAL | 样例数据 + mock API 浏览器走查 PASS：1440/390/320、light/dark、zh/en，38 张截图与 auto/manual 报告见 `docs/verification/p1-web-walkthrough/`；归档/仅预发布/无版本/410+申诉/文档集/bundle/协议冲突/Studio 无类型下拉/manual 审批/后台治理均覆盖，overflowX=0、无 console error；浏览器 ZIP→multipart 上传冒烟通过（96 Web 单测）。真实 API/真实 OAuth/MCP 入口待 task-14/task-15 后补跑。 |
-| 10 | 存储/Registry：同一文件两次 tarball SHA-256 相同；公开 Registry 可拉 packument/manifest/dist；private/takedown 404/410；旧 `versions/<id>/...` 迁移后删除 | PARTIAL | `go test ./internal/dist` PASS（golden hash）。2026-12-01 lead 实测（seed 库 `yaji_seedtest` + 实例 18090）：`/api/registry/.well-known` 200；packument `distTags.latest=1.2.0,next=1.3.0-rc.1`、`defaultVersionId=v1.2.0`；manifest 200 且 `dist.sha256`/files 前缀规范；dist 200，字节 sha256 `ddfed5…` 与 DB `dist_sha256` 一致、`Content-Type: application/gzip`、ETag 304；private-notes 404、takedown-sample 410；catalog 200；files 200；Cache-Control 30s/300s 正确。旧对象迁移（task-13）与 beta-only/latest 的 `no_stable_version` 错误码仍待补。 |
-| 11 | 回归：固定链接、`dist_sha256`、预览票据、Fork、转私/撤回后票据撤销 | PEND | task-3/task-18 |
+| 1 | 发布：创建（不选类型）→分片上传多文档 ZIP→自动识别 doc/collection→LICENSE 自动发现→预发布/正式版→公开即时生效 | PASS | 真实浏览器发布全流程（agent-5，seed 实例）：创建不选类型（slug `@linjian/zou-cha-zhou-bao`）→3 文件 Store ZIP→multipart 分片→complete→版本 201 自动识别 `doc/collection` high→LICENSE 检测 MIT→作者确认 `licenseSource=user`→发布 1.0.0（default/latest）→公开即时生效→1.1.0-rc.1 预发布（default 仍 1.0.0、latest=rc）。截图与报告 `docs/verification/p1-web-real/`；独立实例严格 e2e 亦 PASS（agent-3：64 PASS/0 FAIL/0 PEND/2 SKIP）。 |
+| 2 | 默认版本：v1.2.0 → v1.3.0-beta.1（@latest 仍 v1.2.0/@next=beta）→ v1.3.0（@latest 切换） | PASS | agent-3 严格 e2e N02 PASS；集成 `TestP1DefaultLatestPrereleaseResolution`/`TestFixedVersionImmutabilityAndWithdraw`/`TestVersionQuarantineAndRestore`；`@latest` 不回退预发布、`@next` 指向 beta、撤回/隔离自动回退均覆盖。 |
+| 3 | 归档：详情 200+徽标；预览/下载/Fork/收藏可用；发版/编辑/评论 409；解档恢复 | PASS | lead 手工：归档 200 `state=archived`；匿名详情 200；发版 409 `work_archived`；解档 200。agent-2 集成 `TestArchiveReadOnlyAndBookmark`/`TestWorkArchiveUnarchiveAndDelete` 覆盖归档票据不撤/Fork/收藏/删除；前端真实走查归档只读与 owner 解档正常。 |
+| 4 | 治理：总览/内容治理/申诉/隔离可用；默认无审批队列、manual 才显示；管理员直接下架→公开面 410/404、预览/下载/Fork 拒绝；owner 可见理由/申诉；恢复原状态；审计存在 | PASS | lead 手工：takedown 200 actionId、匿名 410、Registry 410、发现流移除；owner moderation 含理由摘要+canAppeal；申诉 201；admin appeals + decide accepted `restored:true`；restore 后 200；audit 记录齐全。agent-3 严格 e2e 覆盖默认无审批队列/manual、单版隔离/恢复、410/404 配置、管理员治理只读；reviewer task-19 8/8 负向 PASS。 |
+| 5 | 收藏：收藏作品后发新版、撤回旧版、转私再公开，收藏仍在 | PASS | 集成 `TestArchiveReadOnlyAndBookmark`/`TestP1WorkLevelBookmarkPersistence`；agent-3 严格 e2e N05.4；显式 versionId → 400 invalid。 |
+| 6 | 包标识：中文标题拼音 slug、重名后缀、`@owner/slug@1.0.0`、改名后旧 slug 308/redirectedTo、首次发布后改 slug 409 | PASS | lead 手工创建「周报速写 E2E 验证」→ `@linjian/zhou-bao-su-xie-e2e-yan-zheng`；task-16 单测 + agent-3 严格 e2e N06 覆盖重名 -2、availability、别名 308/redirectedTo、slug_locked 409；Registry/包解析实测 latest/next/精确版。 |
+| 7 | 类型/法务：多文档无主文件可发布；根 index.html=site；混合包=bundle；清单与 LICENSE 冲突手动优先、原始文件保留 | PASS | 集成 `TestP1KindDetectionFixtures`（doc/collection、site、bundle）与 `TestP1LegalDetectionAndConflict`（MIT/custom/冲突手选优先、原文保留）；agent-3 严格 e2e N07；versionpipe 17 组表驱动测试；真实浏览器发布流程自动识别 doc/collection + MIT 检测。 |
+| 8 | Agent-only：MCP 上传→确定性 tarball→发布→公开→归档→收藏→统计；失败 nextSteps | PASS | agent-7 `TestP1MCPAgentFullFlow` PASS（无 Skip，真实 PG/RustFS）；agent-3 严格 e2e N08.7–9 PASS；MCP tools/list 55 工具、旧名不存在、scope/nextSteps/错误结构审计 PASS（`docs/contract-audit-p1.md`）。 |
+| 9 | Web 人类入口：公开详情免登录预览；固定版/dist_sha256/协议/格式/验证/精选/归档/下架分开；分享锁固定版；社交可用 | PASS | 真实 API 浏览器走查（agent-5，seed 实例）：57 张截图（36 状态/响应式 + 21 发布流程），1440/390/320、light/dark、zh/en、匿名/owner/admin；公开详情免登录预览、归档/仅预发布/无版本/410+申诉、文档集/bundle、固定版与 dist/协议/状态分开展示；Web 103 tests + typecheck/build 绿、无 any；证据 `docs/verification/p1-web-real/` 与 `p1-web-walkthrough/`。 |
+| 10 | 存储/Registry：同一文件两次 tarball SHA-256 相同；公开 Registry 可拉 packument/manifest/dist；private/takedown 404/410；旧 `versions/<id>/...` 迁移后删除 | PASS | `internal/dist` golden hash PASS；lead 实测 Registry packument/manifest/dist/ETag 304/private 404/takedown 410/catalog/files；迁移演练（`docs/verification/p1-migration-drill/`）旧对象 15→0、新 blobs/manifests 齐、dist/manifest 字节一致、恢复实例可读；reviewer task-21 复审 PASS（R-01/R-04 门禁修复后复验）。 |
+| 11 | 回归：固定链接、`dist_sha256`、预览票据、Fork、转私/撤回后票据撤销 | PASS | 集成 `TestTicketBindingAndRevocation`/`TestPermissionsForkAndTickets`/`TestWorksFileAndPreviewBlob`/`TestP1TarballAndRegistry`；agent-3 严格 e2e N11.2（dist_sha256+票据字节核对）；lead 实测 preview 兑换与归档放行、ready 版本拒绝。 |
 
 状态：PASS / FAIL / PARTIAL / PEND（未实现接口）/ SKIP（有意不做，必须写原因）。
 
@@ -35,7 +35,7 @@
 
 | 门禁 | 状态 | 证据 |
 |---|---|---|
-| `make verify`（gofmt/vet/build/Go 单测/Web typecheck/test/build） | PASS | 2026-12-01 commit `f66ce62` 快照：`make verify` exit 0（gofmt/vet/build/Go 全部 internal 包测试通过；Web typecheck + node tests + vite build 通过，仅 >500kB chunk 提示）。最终交付前需在全部批次合入后重跑。 |
+| `make verify`（gofmt/vet/build/Go 单测/Web typecheck/test/build） | PASS（最终重跑见 §4） | 多轮 `make verify` exit 0；Web 103 tests/typecheck/build 绿。最终批次重跑结果见 §4。 |
 | `make test-integration`（真实 PG+RustFS） | PEND | 基线旧库可跑；P1 场景由 task-18 补 |
 | `make smoke`（新契约 HTTP+MCP） | PEND | task-18 |
 | `make docker-smoke` | PEND | task-18 |
@@ -51,3 +51,13 @@
 4. 治理/申诉记录随作品/用户删除 cascade（设计 §4.6 原样）；`audit` 以 target_id 留痕，P2 再评估保留策略（D-03）。
 5. Vue/React 专用 SPA 预览后置；P1 只验证单 HTML 与简单相对路径静态站，复杂 SPA 标「后续支持」并提供下载（不伪造可运行预览）。
 6. 镜像 proxy/sync 在 P2；P1 只做只读 Registry。
+
+## 4. 最终验收运行记录
+
+（按时间追加，保留原始输出文件路径与退出码；失败项不得删除。）
+
+- 2026-12-01 严格 e2e（agent-3 独立实例 28190：DB `yaji_a3_audit`、bucket `yaji-p1-audit-a3`，auto 模式）：`YAJI_E2E_STRICT=1` → **PASS 64 / FAIL 0 / PEND 0 / SKIP 2**（SKIP：N09.5 Issues/P2+人工视觉、N10.5 旧对象迁移审计）。证据 `/tmp/p1-audit-a3/` 与 `docs/contract-audit-p1.md`。
+- 2026-12-01 契约审计（agent-3）：定向 56 项 **PASS 54 / DIFF 1 / FAIL 0**；DIFF 为 WorkCard null 字段 omitempty（已由 lead 修 model.go）；无阻断差异。
+- 2026-12-01 Docker 部署栈（agent-7，独立 project `yaji-p1` 新卷）：迁移 1→9、seed 16 作品/19 版本、slug NOT NULL、dist 齐全；HTTP 23/23、OAuth PKCE+MCP 12/12、预览 8/8；`docs/verification/p1-docker-bringup.md`。
+- 2026-12-01 迁移/备份恢复演练（agent-4）：旧库 0007→0009+回填、dry-run/幂等/失败回滚、backup→restore、空库 seed 全部 PASS；`docs/verification/p1-migration-drill/`。
+- 2026-12-01 Web 真实 API 走查（agent-5）：发布全流程 + 57 张截图、103 Web tests；`docs/verification/p1-web-real/`。

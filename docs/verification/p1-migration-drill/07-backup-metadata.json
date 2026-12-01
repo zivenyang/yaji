@@ -1,0 +1,12 @@
+{
+  "formatVersion": 1,
+  "createdAt": "2026-12-01T02:55:58Z",
+  "project": "yaji-p1-drill070",
+  "releaseVersion": "local",
+  "appImage": "yaji-app:local",
+  "appImageId": "sha256:dc05f5070f63b3cfe2fa076af6589aa05e23219c4954fe992166ffdfdaee5026",
+  "postgresDumpSha256": "12f6dd4377f2a4ddbb35bd108aaef680733118a639701094686b4cb37b16ae47",
+  "rustfsDataSha256": "70e828b19ea06be8340962a8c6ebf3c71b5eab21d59a8237718e0817bb11d4e7",
+  "writePause": "app/frontend/rustfs stopped while snapshotting; services restarted",
+  "notes": "Backup contains private database and object data. Keep it outside Git and the release package. Directory/LDAP/CA secrets are NOT included and must be kept separately."
+}

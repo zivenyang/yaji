@@ -1,4 +1,5 @@
-# syntax=docker/dockerfile:1
+# 不使用 `# syntax=docker/dockerfile:1` 外部 frontend 镜像：本仓库面向离线/受限网络部署，
+# 构建只依赖本地已有的基础镜像，Dockerfile 仅使用内置 frontend 支持的标准语法。
 #
 # 雅集后端镜像：多阶段构建 yajid（主站/API/OAuth/MCP）与 yaji-seed（幂等开发样例）。
 #

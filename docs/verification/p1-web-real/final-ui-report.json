@@ -1,0 +1,13 @@
+{
+  "base": "http://127.0.0.1:18092",
+  "generatedAt": "2026-12-01T03:06:39.846Z",
+  "workId": "wk_psl0c0il1ubgkppk5ug0",
+  "studioHasConfirmed": true,
+  "ownerDetailHasDefaultAndLatest": true,
+  "anonDetailHasPrereleaseNotice": true,
+  "previewText": {
+    "src": "http://127.0.0.1:18093/pv/XEAiGZmkBZPXeltuROqdeJO-2CusD_XG573VOmSlb7Q/index.html",
+    "text": "跳到主体\n创建\n登录\n发现\n关注\n收藏\n我的\nAgent 接入\n分类\nSkill\n静态网页\n文档\n提示词\nMCP\n插件\n文件\n标签\n返回列表\n静态网页\n·\n明\n明镜\n精选\n山脊线\n\n单文件交互山脊线生成器，只用包内资源。\n\n@mingjing/ridge\n\nv1.3.0 · 已发布 · 默认安装\n作品预览\n静态网页\n·\nv1.3.0\n可视化\n实验\n版权与协议\n声明来源：默认值\n协议\n未声明 · 默认保留所有权利\n版权\n未声明\n依赖与使用条件\n\n本地静态资源\n\n未声明使用条件。\n\n未声明固定依赖。\n\n来源：本地上传\n\n版本与验证\nver_seedridgev130 · v1.3.0\n正式版\n默认"
+  },
+  "consoleErrors": []
+}
