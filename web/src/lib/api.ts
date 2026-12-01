@@ -7,25 +7,25 @@
 // instead of continuing to render stale identity.
 import {
   isRecord, mapAdminAppeal, mapAdminModeration, mapAdminOverview, mapAppealDecision, mapAppealSubmission,
-  mapApproval, mapAudit, mapAuthResult, mapBookmarkView, mapDownloadTicket, mapFeedback, mapFollowingUser,
+  mapApproval, mapAudit, mapAuthResult, mapBookmarkView, mapFeedback, mapFollowingUser,
   mapFollowResult, mapIdentities, mapJob, mapLikeResult, mapMember, mapMyAppeal,
-  mapPackageAvailability, mapPackageMetadata, mapPackageResolution, mapPreviewTicket, mapPublishVersionResult,
+  mapLicenseOptions, mapPackageAvailability, mapPackageMetadata, mapPackageResolution, mapPreviewTicket, mapPublishVersionResult,
   mapRegistryCatalogEntry, mapRegistryDiscovery, mapRegistryHealth, mapRegistryManifest, mapRegistryPackument,
   mapSession, mapUploadComplete, mapUploadedVersion, mapUploadPartResult, mapUploadSession, mapUploadStatus, mapUserProfile,
-  mapVersionSummary, mapWorkCard, mapWorkModerationDetail, mapWorkView, parseApprovalOutcome, parseErrorBody,
+  mapVersionSummary, mapWorkCard, mapWorkModerationDetail, mapWorkStatsResponse, mapWorkView, parseApprovalOutcome, parseErrorBody,
   selectFixedVersion, toPage,
 } from './api-mapping.ts'
 import type {
   AdminAppeal, AdminModerationOverview, AdminOverview, AppealDecision, AppealSubmission, Approval, ApprovalOutcome,
   AuditRecord, BookmarkView, CreateUploadInput, CreateVersionInput, CreateWorkInput, DecideAppealInput,
-  DownloadTicket, Feedback, FollowingUser, FollowResult, Identity, JobRecord, LikeResult, MemberSummary, MyAppeal,
+  Feedback, FollowingUser, FollowResult, Identity, JobRecord, LicenseOption, LikeResult, MemberSummary, MyAppeal,
   Page, PackageAvailability, PackageMetadata, PackageResolution, PreviewTicket, PublishVersionResult, RegistryCatalogEntry,
   RegistryDiscovery, RegistryHealth, RegistryManifest, RegistryPackument, ResolveFeedbackInput, RestoreInput,
-  SessionResponse, SubmitAppealInput, SubmitFeedbackInput, TakedownInput, UploadComplete, UploadPartResult, UploadSession, UploadStatus,
+  SessionResponse, SubmitAppealInput, SubmitFeedbackInput, TakedownInput, UploadComplete, UploadPartResult, UploadSession, UploadStatus, WorkStatsResponse,
   User, UserProfile, VersionLegalPatch, VersionSummary, VersionView, WorkCard, WorkModerationDetail, WorkPatch,
   WorksQuery, WorkView,
 } from './api-types.ts'
-import { packageApiPath, parsePackageName, registryApiPath } from './package-ref.ts'
+import { packageApiPath, registryApiPath, registryFileUrl } from './package-ref.ts'
 
 export class ApiError extends Error {
   readonly status: number
@@ -404,16 +404,6 @@ class ApiClient {
     return mapPackageAvailability(await this.request<unknown>(`/api/packages/availability${buildQuery({ slug })}`))
   }
 
-  /** 确定性 tarball 下载票据；锁定精确版本，不使用 latest/next。 */
-  async packageDist(packageName: string, version: string): Promise<DownloadTicket> {
-    const parsed = parsePackageName(packageName)
-    if (!parsed) throw new ApiError(400, 'invalid_package_name', '包名格式无效，无法获取版本制品。')
-    return mapDownloadTicket(await this.request<unknown>(
-      `${packageApiPath(parsed.owner, parsed.slug)}/${encodeURIComponent(version)}/dist`,
-      { method: 'POST' },
-    ))
-  }
-
   async registryDiscovery(): Promise<RegistryDiscovery> {
     return mapRegistryDiscovery(await this.request<unknown>('/api/registry/.well-known'))
   }
@@ -430,6 +420,29 @@ class ApiClient {
     return mapRegistryManifest(await this.request<unknown>(
       `${registryApiPath(owner, slug)}/${encodeURIComponent(versionOrTag)}`,
     ))
+  }
+
+  /** Registry 只读文件正文（公开、未下架、已发布版本）。 */
+  async registryFile(packageName: string, version: string, path: string): Promise<string> {
+    const url = registryFileUrl(packageName, version, path)
+    if (!url) throw new ApiError(400, 'invalid_package_name', '包名格式无效，无法读取文件。')
+    const payload = await this.request<unknown>(url)
+    if (typeof payload === 'string') return payload
+    if (isRecord(payload)) {
+      if (typeof payload.text === 'string') return payload.text
+      if (typeof payload.content === 'string') return payload.content
+    }
+    return ''
+  }
+
+  /** 内置 SPDX/CC 协议列表；Studio 的 SPDX 输入使用其 id 建议。 */
+  async licenses(): Promise<LicenseOption[]> {
+    return mapLicenseOptions(await this.request<unknown>('/api/licenses'))
+  }
+
+  /** 公开聚合统计；views 仅 owner/管理员可见，installs 受 showInstallCount 控制。 */
+  async workStats(workId: string): Promise<WorkStatsResponse> {
+    return mapWorkStatsResponse(await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/stats`))
   }
 
   // ---- uploads（P1 分片骨架；页面暂只走单文件 createVersion） ---------------

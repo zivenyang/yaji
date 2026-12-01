@@ -186,6 +186,7 @@ func chooseLicense(in Input, headers SPDXHeaderResult, scan fileLicenseScan, war
 			identity := licenseIdentity(licenseFromCandidate(cand))
 			if identity != chosenIdentity {
 				conflict = true
+				warnings = appendUnique(warnings, "结构化协议声明与包内协议文件不一致，未自动选择；请作者确认（以手动选择为准）")
 				if cand.File != "" {
 					conflictEvidence = append(conflictEvidence, cand.File)
 				}
@@ -723,7 +724,7 @@ var (
 	copyrightLineRe = regexp.MustCompile(`(?i)^(?:版\s*权\s*所\s*有|copyright(?:\s*(?:\(c\)|©))?|\(c\)|©)\s*[:：]?\s*`)
 	yearTokenRe     = regexp.MustCompile(`(?:19|20)[0-9]{2}(?:\s*[-–—~至]\s*(?:(?:19|20)[0-9]{2}|present|now))?`)
 	allRightsRe     = regexp.MustCompile(`(?i)\ball rights reserved\.?`)
-	placeholderRe   = regexp.MustCompile(`<[^>]*>`)
+	placeholderRe   = regexp.MustCompile(`(?:<[^>]*>|\[[^\]]*\])`)
 )
 
 // ParseCopyrightLines 从文本中解析版权行，提取持有人、年份与展示文本。

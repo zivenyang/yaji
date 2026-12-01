@@ -1,219 +1,173 @@
-# P1 API 权限/治理/票据复审（task-19 滚动评审）
+# P1 API 权限/治理/票据复审（task-19 最终签署）
 
 **评审人：** agent-1（reviewer，只读评审）
-**任务：** task-19（task-3 滚动评审）· **状态：滚动中（非最终签署）**
-**评审快照：** 2026-12-01 10:22（Asia/Shanghai）工作区，task-3 仍 in_progress
-**对照：** 设计 §3.2/§3.4/§3.5/§3.6/§5.4、api-contract §10、task-19 任务描述、lead 裁决 D-01..D-08
-**边界：** 只读评审；未改生产代码；只写 `docs/review/`。
+**任务：** task-19（task-3 最终签署）· **状态：FINAL**
+**依据：** task-3 complete（revision 6）、设计 §3.2/§3.4/§3.5/§3.6/§5.4、api-contract §10、lead 裁决 D-01..D-08
+**评审时间：** 2026-12-01 10:52（Asia/Shanghai）
+**边界：** 只读评审；未改生产代码；只写 `docs/review/`；git 未提交（由 lead 统一提交）。
 
-**快照哈希（滚动基线；task-3 complete 后重取）：**
+**task-3 完成哈希（最终）：**
 
 | 文件 | sha256 |
 |---|---|
-| `backend/internal/api/works_handlers.go` | `0e5c33f8845af6251410df8b866d1c17dc8204a85c10a827128ddc7942b25131` |
-| `backend/internal/api/works_service.go` | `7534d994f0abdb7c34082bc70ec95a507c2ff7dbccbfbd808395a5b9680d5986` |
-| `backend/internal/api/works_access.go` | `1e83a729194618eb3d355c1de67ae375477cf65c5b5f82c898b743f8a64ce286` |
+| `backend/internal/api/works_handlers.go` | `ef7f714bfb39bbd56bbbd86a71855d6c9f95a9fed53cfffc513adada9075a11d` |
+| `backend/internal/api/works_service.go` | `5190da325788798d6e30053d271d623039b90ba7c9013c2253b5a2c85dd5abee` |
+| `backend/internal/api/works_access.go` | `a2966f51116c9acf9bb637bbfd615b5dd76a435d9036ae2e895a96fb7448be68` |
 | `backend/internal/api/work_lifecycle.go` | `5c88b573e3d1649efd1f4b72fe10690c67691e576ee44d3a3fb60e379c60ba7e` |
-| `backend/internal/api/admin.go` | `9292f42b82824316f40ad8c7df2c54cce3476cec7661fbfe2dc051364546973a` |
-| `backend/internal/api/approvals.go` | `fe3e1bc4ee12298e113539f3c32dab15d8142103d5b3a557c9ad4d7cd571cdc1` |
+| `backend/internal/api/admin.go` | `33b99608f5d2ff9c3eab15d4aef61641c157cc9c07fbef9726ffda19a4ab65c3` |
+| `backend/internal/api/approvals.go` | `7f5d5a86e6baf10e17d68736a5609647d932eb815d3c07797a42eca97dfabf29` |
 | `backend/internal/api/feedback.go` | `632e0b59c8785cfce7acea00e337971b4bf6c98e182b057e53d683acf4f23bda` |
-| `backend/internal/workstate/guard.go` | `074a7ec9e0b59bbf34fc1abb85b147a21620f6d5418d14939bf51ff8b43d0afd` |
-| `backend/internal/api/transfers.go` | `5d14fe26df24711ee934fb18586ec44833ef8c8655e582bb9be99eb3b223ebc5` |
-| `backend/internal/preview/server.go` | `04957bc2a404b75c77ce5e7326f9f47682e87eb712e96b42ffd7e9e77a478865` |
-| `backend/internal/api/integration_test.go` | `bb2522ae7806bb7b3007088fa23cebe09404752804794de74924b2fadadcc33a` |
-| `backend/internal/api/p1_integration_test.go` | `c426bd6a070b70aa8c32c7658e05815b0da0e8a2a05a8be7b89c52f839b93954` |
-
-> **滚动说明：** 第一轮阻塞项 1-5 已报告 agent-2/lead；当前快照中 1-3 已修（见 §3），4-5 仍待修；6 经 lead 裁决归 task-17。task-3 complete 后我会在同一门禁上重跑并出最终签署（本文件届时更新为「最终」）。
+| `backend/internal/preview/server.go` | `09649d296cf97f5bc57995e90ff92be9a3140772fc9a6bb1c2254fa6c00b61e5` |
+| `backend/internal/api/integration_test.go` | `9251afd777b3dbc6fd750ec1b207f4673a8b82f5b0f950aba0fd1420fd5bbe47` |
 
 ---
 
-## 0. 结论摘要（滚动）
+## 0. 最终结论
 
-- **已 PASS 的主干：** 默认公开 200/manual 202、公开需已发布版本、归档只读 200+写 409+票据不撤、下架 410/404+治理动作+票据撤销+owner 文件清单、单版隔离=quarantined、作品级收藏+旧 versionId 400、反馈写守卫、指针同事务 `for update` 全量重算、固定版不回退、N1 旧列 SQL 清零、preview 兑换双侧、model/workstate 接入。
-- **仍阻塞/待修（滚动快照）：**
-  1. `PATCH issuesVisibility=public` 到私有作品仍会 500（未做应用层校验，DB check 23514 未映射）。
-  2. `serveDownload` 下载票据兑换仍无 taken_down 第二道闸（agent-7 处理中）。
-  3. admin works 列表仍含从未公开的私有 `taken_down` 作品（lead 裁决 `ever_public=true`，未落）。
-  4. 测试缺口：上述负向与 withdrawn/ready 边界、旧票据兑换、manual 法务复查等尚无断言（详见 §5）。
-- **已修复（当前快照，待测试/最终复跑确认）：** withdrawn 不可复活（guard + transition + restoreVersionTx）；单版隔离只允许 published；restore actionId 归属校验。
-- **跨任务延后：** kind 省略→上传→类型自动识别/法务发现（task-17），非 task-3 阻塞；本报告只记录接口现状（`artifacts.Analyze("")` 返回 400）。
+### PASS（task-3 功能范围）
 
----
+默认公开 200/manual 202；公开需已发布版本；默认/最新指针同事务 `for update` 全量重算；固定版不回退；预发布切换；归档只读（200+徽标、写 409、不撤票、解档/删除允许）；下架立即 410/404、发现流消失、票据签发/兑换拒绝、owner 详情与文件清单、恢复回原状态并清三字段；单版下架=quarantined、withdrawn 不可复活；作品级收藏与旧 `versionId` 400；反馈写守卫 409；N1 旧列 SQL 清零；旧 admin withdraw 路由删除；错误码主干符合 §10.1；负向集成测试全部真实通过。
 
-## 0.1 10:24 滚动状态更新（以本节为准）
+### 未修/延后（不影响 task-3 签署，但列入合并门禁）
 
-10:22 快照后 agent-2 已快速修复多项；10:24 复核：
-
-**已修复（当前快照，待测试/最终复跑）：**
-- B-API-01 withdrawn 恢复：`guard.go:214-224` 仅 quarantined 可恢复、`guard.go:243` `VersionWithdrawn: {}`、`admin.go:505-506` WHERE `status='quarantined'`。
-- B-API-03 restore actionId 归属：`admin.go:309-320`（work）、`admin.go:484-497`（version）校验 work/version/scope/action，revoke 语句亦带归属条件。
-- B-API-04 私有 issuesVisibility：`works_handlers.go:434-451` 应用层 400，不再落 DB check。
-- B-API-05 admin works：`admin.go:74-76` 已加 `(moderation_state='taken_down' and ever_public)`。
-- N-API-01 重复 publish/withdraw 不写 success audit：`works_handlers.go:1170-1178`、`:1265-1273` 增加幂等早退。
-- N-API-02 manual 审批复查法务：`approvals.go:353-354` 调 `legalConfirmationRequired`。
-- N-API-03 admin appeals packageName：`admin.go:759` 已取 owner username。
-- N-API-04 BookmarkView.bookmarkedAt：`model.go:751-756`。
-- N-API-05 Capabilities.canAppeal：`model.go:473`、`works_service.go:556`。
-- N-API-06 stats.installs/showInstallCount：`works_service.go:506+`。
-- N-API-08 legacy `v` 前缀 SemVer：`works_handlers.go:215-219` 双格式查询。
-- N-API-09 治理 denied/failed 审计：`admin.go:159`、`:189-199`、`:600` 等已补。
-- `handleFeatureWork` 已拒绝 taken_down（`admin.go:114-119`）。
-
-**仍待修/待验：**
-- **B-API-02（agent-7，代码已落）**：`transfers.go:855-871` 已在兑换前检查 `ModerationState='taken_down'`（410/404 `work_taken_down`），下架优先于票据撤销；需等 build 恢复并补旧票据兑换负向测试。
-- **B-API-07 测试**：上述 1-5 修复尚无对应负向断言（withdrawn/ready/actionId/issuesVisibility/旧票据兑换）；§5 清单仍适用。
-- **N-API-07**：`preview.kind` 仍未区分 `collection/file`（`works_service.go:694-703`）。
-- **N-API-10**：`handleWorkModeration.canAppeal` 仍未考虑 30 天/open 申诉（`admin.go` 对应行）。
-- **N-API-11**：未知 PATCH 字段忽略（lead 已裁决可接受）。
-- **N-API-13**：首次公开未置 `issues_visibility=public`（P2 前置）。
-- **N-API-14**：`CanFork` 仍要求 DefaultVersionID（预发布可 Fork 的 API 与能力位不一致）。
-- **N-API-15**：dist 未生成时下载 sha256 为空（P1-06/task-17）。
-
-**新发现（10:24）：**
-- **N-API-17（中）**：`handleAdminModeration` 的下架作品列表 `where moderation_state='taken_down'`（`admin.go:866-868`）未按 lead 裁决加 `ever_public`，从未公开的私有 taken_down 仍会出现在治理列表；建议与 admin works 同口径。
-- **N-API-18（低）**：`handleAdminModeration` 的 `quarantinedRow.QuarantinedAt time.Time`（`admin.go` 左连接 `a.created_at`）在「quarantined 但无 active action」的脏数据下会扫 NULL 失败 → 500；建议 `*time.Time` 或 `coalesce`。
-- **N-API-19（低）**：`handleAdminModeration` 隔离列表含私有作品 `workTitle`；设计要求管理员不日常浏览私有内容，若 P1 无 break-glass，建议仅展示 hashed/受限标题或明确例外。
-
-**当前工作区编译状态：** 10:24-10:26 因并行任务 `packages_handlers.go:303 unknown field UpdatedAt`、`transfers.go` 中 `canUseAgentTransfer`/`json` 未定义等**在途编辑**而 `go build ./...` 瞬时失败（不是 task-3 设计缺陷，是多人同文件/相邻文件未收口）。合并/最终复审前必须恢复全仓 `go build ./...` + `go vet ./...` 绿；最终复审会以 task-3 complete 时的全仓绿为准。
-
-> 以下 §1-§6 为 10:22 快照的详细证据；状态以本节为准，行号可能因后续编辑位移，最终复审会重取。
-
----
-
-
-## 1. 逐项验证矩阵（task-19 重点；10:22 快照，状态见 §0.1）
-
-| # | 验收点 | 结论（滚动） | 证据 |
+| ID | 级别 | 问题 | 位置 |
 |---|---|---|---|
-| 1 | 默认公开 200、无 202；manual 202 保留 | **PASS** | auto：`works_handlers.go:584-597`（manual 分支前）；manual：`:584-587`；测试 `integration_test.go:418-449`（200/no approvalId）、`:533+`（`setPublishReview("manual")`，202） |
-| 2 | 公开需 published 版本，`no_published_version` | **PASS（缺负向测试）** | `works_handlers.go:567-583` 调 `workstate.PublicVisibilityError`；错误码 `workstate.go:48`；测试尚无「无版本公开 409」断言（§5） |
-| 3 | default/latest 同事务 `for update` 全量重算 | **PASS** | `works_service.go:208-239`（锁 works 行 + 全量 SelectVersions + UPDATE）；调用点 `works_handlers.go:1179`（发布）、`:1258`（撤回）、`:1363`（改 prerelease）、`:1508`（Fork）、`admin.go:407/499`（隔离/恢复）；测试 `p1_integration_test.go:232-316` |
-| 4 | 固定版不回退（撤回/隔离） | **PASS** | `works_handlers.go:226-228` 统一 `requireReadableVersion`；`visibleVersion` `works_service.go:185-200` 只认 published+非预发布；测试 `p1_integration_test.go:307-315` |
-| 5 | 预发布切换与标签 | **PASS** | `works_handlers.go:1317-1326`、`:1361-1364`；`p1_integration_test.go:253-305`（latest/next/exact） |
-| 6 | 归档 200+徽标、写 409、票据不撤、解档/删除允许 | **PASS（缺删除/反馈负向）** | `work_lifecycle.go:19-63`（不撤票）、`:66-99`（解档）、`:103-145`（删除）；写守卫 `works_handlers.go:373`、`:931` 等；测试 `integration_test.go:452-514`（200/state/409 work_archived/票据可签发/解档可写） |
-| 7 | 下架立即 410/404、发现流消失、票据签发拒绝、owner 详情/文件清单、恢复原状态 | **PARTIAL** | 下架事务+撤票 `admin.go:155-235`；发现流过滤 `works_handlers.go:109/113/115`；票据签发守卫 `works_access.go:341-376`；恢复 `admin.go:239-325`；测试 `p1_integration_test.go:608-642`、`:674-712`；**缺**：下载票据**兑换**负向（见 §3 B-API-02）、发现流/收藏/用户空间移除断言不全 |
-| 8 | 单版下架=quarantined 可恢复；withdrawn 不可复活 | **PASS（当前快照，待测试）** | `guard.go:205-224`（quarantine 仅 published；restore 仅 quarantined；withdrawn 返回 invalid_state）；`admin.go:396-421`（WHERE `status='published'`）、`:477-520`（WHERE `status='quarantined'`、withdrawn 不可恢复）；`p1_integration_test.go:714-727` 正向 |
-| 9 | 作品级收藏；显式 versionId 400 invalid | **PASS** | `works_access.go:67-101`（无 body/versionId→400 invalid）、`:464-534`（作品级列表+不可读原因）；测试 `integration_test.go:498-507`、`p1_integration_test.go` bookmark 持久化 |
-| 10 | 错误码与 §10.1 一致 | **PARTIAL** | 已实现：field_removed/slug_taken/slug_locked/kind_pending/legal_confirmation_required/no_published_version/work_archived/work_taken_down/work_quarantined/version_not_found；缺：kind_mismatch/invalid_license/no_stable_version/no_prerelease（依赖 task-17/package 任务）；`work_published_immutable` 为 §10.3 允许 |
-| 11 | N1 旧列 SQL 清零 | **PASS** | `grep -rn "recommended_version_id" backend --include='*.go'` → 仅 `works_handlers.go:358` 的 field_removed 字符串；无 SQL 引用；`go build ./...` exit 0 |
-| 12 | 反馈写守卫 409 | **PASS（缺测试）** | `feedback.go:149-152` guard ActionCreateIssue（归档→work_archived、下架→work_taken_down）；`feedback.go:158` 仅 published；无对应集成断言（§5） |
-| 13 | 预览站兑换双侧 | **PASS** | `preview/server.go:122-131`（每次兑换校验 taken_down、410/404）、`:132-149`（私有/绑定）；`transfers.go:258-261`（版本状态） |
-| 14 | 下载票据兑换双侧 | **FAIL（agent-7 处理中）** | `transfers.go:238-283` 无 `ModerationState` 检查；仅靠下架撤票（`admin.go:211-214`）兜底 |
-| 15 | 恢复时 `moderation_state`/`takedown_action_id` 一致 | **PASS** | `admin.go:327-334` 同事务 `moderation_state='clear', taken_down_at=null, takedown_action_id=null`；`p1_integration_test.go:636-641` 恢复后公开 200 |
-| 16 | 单版隔离/恢复 actionId 归属校验 | **PASS（当前快照）** | `admin.go:309-320`（work 级校验 work_id/scope/action）、`:484-497`（version 级校验 work_id/version_id/scope/action）；待补负向测试 |
-| 17 | 审计成功/拒绝/失败区分；operationId | **PARTIAL** | 成功审计已覆盖治理/发布/归档/收藏等；**拒绝/失败路径多数未写 audit**（如 guard 失败、参数非法）；写入响应普遍带 `operationId`（函数内显式或 WorkCard.OperationID） |
-| 18 | 测试真实性（不假通过） | **PARTIAL** | 新增 `integration_test.go`/`p1_integration_test.go` 断言正文与错误码（例 `integration_test.go:425-448`、`p1_integration_test.go:609-627`）；但任务相关的负向清单仍缺（§5）；`make verify` 仍会在无 env 时 skip 集成测试 |
+| U-1 | 中 | **admin moderation 的下架计数仍统计全部 `taken_down`（含从未公开的私有作品），列表已按 `ever_public` 过滤 → 计数与列表不一致** | `admin.go:807-815`（计数）vs `:819`（列表 `and ever_public`） |
+| U-2 | 中 | **N-API-18 未修**：`handleAdminModeration` 的 `QuarantinedAt time.Time` 来自 `left join` 治理动作；脏数据（quarantined 无 active action）扫 NULL 会 500 | `admin.go:882`、`:909` |
+| U-3 | 低（P2） | 首次公开未把 `issues_visibility` 置 public（P1 无 Issues，P2 前置） | `works_handlers.go:599-601`（auto） |
+| U-4 | 低 | `CanFork` 要求 `DefaultVersionID != nil`，但 Fork API 允许 published 预发布（仅有预发布时能力位与 API 不一致） | `works_service.go:547-548`；`works_handlers.go:1414-1417` |
+| U-5 | 跨任务 | 下载票据 `sha256` 在 dist 未生成时为空串；`packageSize` 仍读旧 package key；普通上传尚未接 `PersistVersionArtifacts` | `works_access.go:287-299`；跨 task-17/task-8 |
+| U-6 | 跨任务 | `kind_mismatch`/`invalid_license`/`no_stable_version`/`no_prerelease` 等错误码依赖 task-17/包解析接线 | task-17/task-24 |
+| U-7 | 已接受 | 未知 PATCH 字段静默忽略（lead 已裁决可接受；已删字段仍 `400 field_removed`） | `works_handlers.go:357-363` |
+
+### 合并门禁（P1 整体，不针对 task-3 单独）
+
+1. **全仓 build/vet 绿**：task-3 完成时（10:33 前后）`go build ./...`、`go vet ./...`、`go test ./internal/api`（无集成 env）为绿；**当前工作区**因 task-17/24 在途新增 `internal/versionpipe`（`resolveLegal` 未定义）、`internal/api/version_pipeline.go`（`KindHint` 未定义）及 task-15 `mcp_backend.go` 在途编辑而瞬时红，属并行任务未收口，**不是 task-3 缺陷**。合并前必须恢复全仓绿（lead/task-17/15/24 收口后复核）。
+2. **U-1/U-2 修复或显式接受**：admin moderation 计数与列表同口径；`QuarantinedAt` 改 `*time.Time` 或 `coalesce`。
+3. **N1 门禁保持**：`grep -rn "recommended_version_id|package_sha256|package_filename|package_content_type|storage_prefix" backend --include='*.go' | grep -v vendor | grep -v _test` = 0（本次已 0）。
+4. 旧 admin withdraw 路由不得回流：`server.go` 仅保留所有者 `/api/works/{id}/versions/{vid}/withdraw`，无 `/api/admin/.../withdraw`。
+5. task-17 完成后重跑 `TestP1DefaultLatestPrereleaseResolution`/`TestP1TarballAndRegistry`/`TestP1KindDetectionFixtures`、`make test-integration`；task-18 的 smoke/docker-smoke/P1 e2e 作为最终验收证据。
 
 ---
 
-## 2. 关键代码证据（PASS 摘要）
+## 1. 逐项 PASS/FAIL（最终）
 
-- **默认放行**：`works_handlers.go:547-614`；auto 直接 `update works visibility='public' ... returning *`（`:588-597`），随后 200 WorkCard；manual 仅在 `Cfg.PublishReview=="manual"` 走 202（`:584-587` + `:663-708`）。
-- **公开完整性**：`PublicVisibilityError` 由 workstate 统一；`workHasPublishedVersion`（`:750-754`）用于编辑时 kind 确认；`legalConfirmationRequired`（`:712-747`）。
-- **指针**：`recomputeVersionPointers`（`works_service.go:208-239`）先 `select id from works where id=$1 for update`，再全量读取版本、`workstate.SelectVersions`、同语句写 default/latest；发布/撤回/改预发布/隔离/恢复/Fork 都在事务内调用。
-- **归档**：`work_lifecycle.go:19-63` 只更新 `archived_at`，取消 pending 审批，**不调用** `revokeWorkTickets`；`guardWorkWrite` 在 `works_handlers.go:373/566/599/931/1154/1243/1297` 等接入。
-- **下架/恢复**：`admin.go:155-235`（action + state + revoke + cancel approvals 同事务）、`:239-290`、`:292-336`（restore 同事务清三字段）、`:330-421`（单版 quarantine + 指针重算 + revoke 版本票）、`:414-520`（restore 仅 quarantined + 指针重算）。
-- **票据签发**：`works_access.go:341-376` 统一 `ReadError`→410/404、taken_down→410（owner）、quarantined→409（owner）/404（其他）、published+可读才签发；归档按可见性正常签发（`:340` 注释）。
-- **收藏**：`works_access.go:67-101`；`/api/me/bookmarks` 保留 taken_down/转私作品并给不可读原因（`:486-527`）。
-- **旧列**：grep 证据见 §1 第 11 项；`go build ./...` exit 0；`go test ./internal/api -run 'TestCanRead...'` 通过。
-
----
-
-## 3. 阻塞/待修项（滚动快照）
-
-| ID | 严重度 | 问题 | 证据 | 状态/owner |
-|---|---|---|---|---|
-| **B-API-01** | **高（已修，待测）** | withdrawn 恢复曾会 500（guard/transition 允许 withdrawn→published，DB 触发器拒绝） | 快照已改为 `guard.go:214-224` 仅 quarantined；`guard.go:243` `VersionWithdrawn: {}`；`admin.go:505-506` WHERE `status='quarantined'` | **FIXED（agent-2）**；需补 409 断言 + 0008 触发器回归 |
-| **B-API-02** | **高（待修）** | 下载票据兑换未校验 taken_down；预览站有 | `transfers.go:238-283`；对照 `preview/server.go:122-131`；下架撤票在 `admin.go:211-214` | **PENDING agent-7**；建议 owner 410（`YAJI_TAKEDOWN_PUBLIC_STATUS`）/非 owner 404，并加旧票据兑换测试 |
-| **B-API-03** | **高（已修，待测）** | restore actionId 未绑定 work/version，可能撤销别的治理动作 | 快照已校验：`admin.go:309-320`、`:484-497`；revoke 语句含 `work_id/version_id`（`:332-334`、`:513-517`） | **FIXED（agent-2）**；需补「错 actionId → 409 且其他动作未被 revoked」负向 |
-| **B-API-04** | **中（待修）** | 私有作品 `PATCH issuesVisibility=public` → DB check 23514 → 500 | `works_handlers.go:434-442`；DB `0008:97-99`；错误映射 `works_handlers.go:531-535` | **PENDING agent-2**；建议按 visibility 返回 400 invalid，并加测试 |
-| **B-API-05** | **中（待修）** | admin works 列表含从未公开的私有 taken_down 作品 | `admin.go:74-76`：`visibility='public' or moderation_state='taken_down'` | **PENDING agent-2**（lead 裁决：加 `ever_public=true` 条件）；补私有下架不进列表测试 |
-| **B-API-06** | **跨任务（已裁决）** | kind 省略→上传→创建版本走不通（`artifacts.Analyze("")` 400）；typedetect/legaldoc 未接 | `works_handlers.go:273-304`、`:1042`；`artifacts.go:270-273` | **DEFERRED task-17**（lead 裁决）；本报告不阻塞 task-3 |
-| **B-API-07** | **中（待补）** | 测试缺口（见 §5） | — | **PENDING agent-2/task-3 complete 前** |
-
----
-
-## 4. 非阻塞发现（滚动；lead 已逐条分派）
-
-| ID | 问题 | 证据 | 处理 |
+| # | 验收点 | 最终结论 | 证据 |
 |---|---|---|---|
-| N-API-01 | publish/withdraw 重复调用仍写 `success` 审计（幂等路径不应重复成功审计） | `works_handlers.go:1159-1196`（publish）、`:1248-1271`（withdraw），guard 对 published/withdrawn 幂等返回 nil | lead 已要求修 |
-| N-API-02 | manual 审批执行不复查 legal/kind/版本前置；版本法务修改不 bump works.revision | `approvals.go:337-347` 只查 kind+published；`works_handlers.go:1353-1366` 法务修改不 bump revision | lead 已要求修 |
-| N-API-03 | `handleAdminAppeals` packageName 用空 username 生成 → 空串 | `admin.go:730` `packageName("", work.Slug)` | lead 已要求修 |
-| N-API-04 | `BookmarkView` 缺 `bookmarkedAt`（契约 §10.4） | `model.go:747-751`；handler `works_access.go:522` 未赋值 | lead 已要求修 |
-| N-API-05 | `Capabilities` 缺 `canAppeal`（契约 §10.2） | `model.go:467-473`；后端 buildCards `works_service.go:529-535` 未填；web 期望 `canAppeal` | lead 已要求修 |
-| N-API-06 | `stats.installs` 未按 `showInstallCount` 对非 owner 隐藏（契约 §10.2） | `works_service.go:487-490` 始终填 Installs；`ShowInstallCount` 未使用 | lead 已要求修 |
-| N-API-07 | `preview.kind` 未区分 `collection/file`（doc/collection、bundle） | `works_service.go:672-681` 仅 site→web/doc→document/default→file | lead 已要求修（依赖 docSubtype/kind） |
-| N-API-08 | legacy `v` 前缀 semver 精确查询兼容风险：存储可能 `v1.2.0`、选择器归一为 `1.2.0`，`lower(semver)=lower($2)` 不匹配 | `works_handlers.go:212-224`、`isSemverSelector` `:1534-1538` | lead 已要求 SemVer 归一（P1-02/后续） |
-| N-API-09 | 治理动作的拒绝/失败审计缺失（guard 失败、参数非法不写 audit） | 如 `admin.go:161-168`、`works_handlers.go:547-566` 失败分支无 `s.audit(...,"denied"/"failed",...)` | lead 已要求「治理动作三类审计」 |
-| N-API-10 | `handleWorkModeration` 的 `canAppeal` 未考虑 30 天/已有 open 申诉 | `admin.go:694` 仅 state+owner | 低；建议与 appeal 创建校验一致 |
-| N-API-11 | `handlePatchWork` 未知字段静默忽略（旧实现会 400；已删字段仍 field_removed） | `works_handlers.go:357-363` 只拦截两个删字段；其余按需读取 | lead 裁决：可接受；记录 |
-| N-API-12 | 创建作品时不传 kind 时 `kindSource='legacy'`（新作品宜 `auto/low`） | `works_handlers.go:296-311` | 低；task-17 接线时统一 |
-| N-API-13 | 首次公开不设置 `issues_visibility='public'`（设计 §3.7.2；P2 Issues 未启用） | `works_handlers.go:588-597` 未更新 issues_visibility | P2 前置；记录 |
-| N-API-14 | `CanFork` 要求 DefaultVersionID 非空，但 Fork API 允许 published 预发布（预发布可 Fork） | `works_service.go:527-528`；`works_handlers.go:1414-1417` | 低；能力位与 API 不一致 |
-| N-API-15 | 下载票据/下载响应 `sha256` 在 dist 未生成时为空串（TODO P1-06） | `works_access.go:284-292`、`transfers.go:289-291` | P1-06/task-17 接 tarball 时改为 dist_sha256 或显式 409 |
-| N-API-16 | `handleAdminWorks` 含私有 taken_down（同 B-API-05） | `admin.go:74-76` | 归 B-API-05 |
+| 1 | 默认公开 200，无 202；manual 202 | **PASS** | auto `works_handlers.go:564-601`；manual `:595-597`；`TestDefaultPublishImmediateAndFieldRemoved`、`TestManualPublishReturns202`（真实 PG+RustFS PASS） |
+| 2 | 公开需 published，`no_published_version` | **PASS** | `works_handlers.go:578-590`（`workstate.PublicVisibilityError`）；`TestPublicRequiresPublishedVersion` PASS |
+| 3 | default/latest 同事务 `for update` 全量重算 | **PASS** | `works_service.go:209-239`；发布/撤回/改预发布/隔离/恢复/Fork 均在 tx 调用（`works_handlers.go:1190`、`:1269`、`:1374`、`:1519`；`admin.go` quarantine/restore） |
+| 4 | 固定版不回退 | **PASS** | `works_handlers.go:226-228`；`TestP1DefaultLatestPrereleaseResolution`（撤回后固定版 404）PASS |
+| 5 | 预发布 | **PASS** | `works_handlers.go:1328-1337`、`:1372`；`TestP1DefaultLatestPrereleaseResolution` PASS |
+| 6 | 归档 200+徽标、写 409、票据不撤、解档/删除 | **PASS** | `work_lifecycle.go:19-99`；写守卫 `works_handlers.go:373/931`；`TestArchiveReadOnlyAndBookmark` PASS |
+| 7 | 下架 410/404、发现流消失、票据签发/兑换拒绝、owner 文件清单、恢复原状态 | **PASS** | 下架 `admin.go:155-235`；发现流 `works_handlers.go:109/113/115`；票据签发 `works_access.go:341-376`；兑换 `transfers.go:855-871`、`preview/server.go:122-131`；`TestGovernanceTakedownRestoreAppeal` PASS |
+| 8 | 单版下架=quarantined；withdrawn 不可复活 | **PASS** | `workstate/guard.go:205-224`；`admin.go:407-421`（仅 published）、`:487-520`（仅 quarantined）；`TestVersionQuarantineAndRestore`、`TestGovernanceNegativeGuards` 的 withdrawn/ready 用例 PASS |
+| 9 | 作品级收藏；显式 versionId 400 invalid | **PASS** | `works_access.go:67-101`；`TestArchiveReadOnlyAndBookmark` 断言 400 invalid PASS |
+| 10 | 错误码 §10.1 | **PARTIAL（主干 PASS）** | field_removed/slug_taken/slug_locked/kind_pending/legal_confirmation_required/no_published_version/work_archived/work_taken_down/work_quarantined/version_not_found 已实现；kind_mismatch/invalid_license/no_stable/no_prerelease 依赖 task-17/包解析（U-6） |
+| 11 | N1 旧列 SQL 清零 | **PASS** | 见 §5 grep=0（仅 field_removed 字符串） |
+| 12 | 反馈写守卫 409 | **PASS** | `feedback.go:149-152`；`TestFeedbackStopsWhenArchived` PASS |
+| 13 | 预览站兑换双侧 | **PASS** | `preview/server.go:122-149` 每次兑换校验 taken_down/私有/绑定 |
+| 14 | 下载票据兑换双侧 | **PASS** | `transfers.go:855-871` taken_down 410/404（优先于票据撤销）；`:874-885` 版本非 published 404；`TestGovernanceNegativeGuards` 下架后旧预览/下载票据 410 PASS |
+| 15 | 恢复三字段一致（D-07） | **PASS** | `admin.go:327-334`（事务清三字段）；`TestGovernanceNegativeGuards` DB 断言 `state=clear, taken_down_at=nil, action_id=nil` PASS |
+| 16 | restore actionId 归属 | **PASS** | `admin.go:309-320`（work）、`:484-497`（version）；`TestGovernanceNegativeGuards` 错 actionId 409 / 已撤销 409 PASS |
+| 17 | 审计/operationId | **PARTIAL（可接受）** | 成功/治理拒绝路径多数已审计；`TestGovernanceTakedownRestoreAppeal` 断言 audit success；普通 guard 失败的 denied 审计仍有遗漏（非阻塞） |
+| 18 | 旧 admin withdraw 路由 | **PASS（已删除）** | `server.go:116` 仅所有者 withdraw；无 `/api/admin/.../withdraw` |
 
 ---
 
-## 5. 缺失测试清单（task-3 complete 前建议补齐）
+## 2. 负向测试独立复跑（真实 PG+RustFS）
 
-> 已有测试显著改善：`integration_test.go:418-514` 覆盖默认放行/field_removed/归档只读/收藏；`p1_integration_test.go:232-316` 覆盖默认/最新/预发布/固定版；`:608-738` 覆盖下架/恢复/申诉/隔离正向。以下为仍缺的负向/边界：
-
-1. **公开完整性**：无 published 版本 `PATCH visibility=public` → 409 `no_published_version`；manual 模式批准时版本全部撤回 → 审批 stale/cancelled（`approvals.go:341-347`）。
-2. **withdrawn/ready 边界**：`POST /admin/.../versions/{id}/restore` 对 withdrawn → 409（不能 500）；对 ready 版本 `/takedown` → 409；隔离 ready 后再恢复不得 published。
-3. **restore actionId**：传别的作品/版本 actionId → 409，且原治理动作 `revoked_at` 保持 null（覆盖 work/version 两条）。
-4. **票据双侧**：下架前签发的下载/预览票据，下架后兑换 → 410/404；隔离版本旧票据 → 404；归档作品旧票据仍可用（对照 §3.4）。预览站已有，下载站待 agent-7 修复后加。
-5. **发现流/用户空间/收藏**：下架后 `/api/works`、`/api/users/{id}/works`、`/api/works?view=following` 均不含；`/api/me/bookmarks` 含且 `readable=false`/reason。
-6. **收藏**：显式 versionId 400 invalid（已有）；无 body PUT + DELETE；收藏转私/下架/恢复后的状态。
-7. **反馈写守卫**：归档/下架作品提交 feedback → 409 work_archived/work_taken_down（当前无测试）。
-8. **错误码矩阵**：field_removed/slug_taken/slug_locked/kind_pending/legal_confirmation_required/work_archived/work_taken_down/work_quarantined/no_published_version 至少各一个断言 `error.code`。
-9. **manual 法务复查**：审批前版本法务被改/新发布版本后 revision 变化 → 审批 superseded，不执行公开。
-10. **issuesVisibility**：私有作品 PATCH public → 400（而非 500）；公开作品转私后同事务 internal。
-11. **审计**：下架/恢复/隔离/申诉成功有 audit success + operationId；拒绝路径（非 admin/参数非法）有 denied/failed（按 lead 要求）。
-12. **响应契约**：BookmarkView.bookmarkedAt、Capabilities.canAppeal、stats.installs 按 showInstallCount、preview.kind collection/file。
-
-**假通过风险：** `make verify` 在无 `YAJI_TEST_DATABASE_URL/S3` 时集成测试仍 `t.Skip`（`integration_test.go:54-69`）；最终验收必须附 `make test-integration` 原始输出。`mustStatus` 只断言状态码，新增用例需同时断言 body/code（已有部分做得好，保持）。
-
----
-
-## 6. 数据库一致性/审计专项
-
-- **指针与版本状态同事务**：PASS（`recomputeVersionPointers` 在 tx 内、先锁 works 行；publish/withdraw/quarantine/restore/patch-prerelease/Fork 全部同一事务）。
-- **takedown_action_id/moderation_state**：PASS（下架/恢复同事务写两者；D-07 恢复清空；`admin.go:327-334`）。
-- **票据撤销与状态变更同事务**：下架/转私/隔离分别 `revokeWorkTickets`/`revokeVersionTickets` 在 tx 内（`admin.go:211-214`、`works_handlers.go:646`、`admin.go:414-418`）。
-- **审计**：成功路径覆盖较全；**拒绝/失败路径不足**（N-API-09），且部分 handler 先 guard 后 audit，guard 失败无记录。
-- **operationId**：写响应普遍显式带 `operationId` 或 WorkCard.OperationID；中间件 `X-Operation-Id` 兜底。
-- **并发**：发布/撤回基于行锁 + `where status=...` 条件更新；下架/恢复/隔离事务内 `for update`；Fork 源作品/版本事务内 `for update`（`works_handlers.go:1471-1477`）。**建议补并发发布同一版本测试**。
-
----
-
-## 7. 合并门禁（task-3 complete 条件）
-
-1. **B-API-01/03 测试确认修复**：withdrawn restore 409 不 500；错误 actionId 409 且原动作未 revoked（work/version 两条）。
-2. **B-API-02 完成**：serveDownload 双侧检查 + 旧票据兑换 410/404 测试。
-3. **B-API-04/05 完成**：私有 issuesVisibility 400；admin works 仅 ever_public 的下架作品 + 测试。
-4. **§5 负向测试补齐**（至少 1-9 项）；`make test-integration` 真实环境通过。
-5. **审计**：治理动作三类审计（lead 已要求）。
-6. **N-API-01..09 修复**（lead 已分派；未知字段忽略可接受）。
-7. `go build ./...`、`go test ./internal/api`、gofmt/go vet；task-3 最终快照哈希记录到本文件并复跑 §1 矩阵。
-
-> **当前不建议 task-3 complete**；以上门禁完成后再由 lead 触发最终签署。本滚动报告不替代最终 `p1-api-review.md` 签署。
-
----
-
-## 8. 复评命令（最终用）
-
+**命令（独立 scratch 库 `yaji_review_api_final` + bucket `yaji-review-api`，未动共享库）：**
 ```bash
-shasum -a 256 backend/internal/api/{works_handlers,works_service,works_access,work_lifecycle,admin,approvals,feedback}.go \
-  backend/internal/workstate/guard.go backend/internal/api/transfers.go backend/internal/preview/server.go
-grep -rn "recommended_version_id" backend --include='*.go' | grep -v vendor | grep -v _test   # 应仅 field_removed 字符串
-cd backend && go build ./... && gofmt -l . | grep -v vendor
-make test-integration     # 真实 PG + RustFS；附原始输出
-make smoke                # 运行中实例
+cd backend
+YAJI_TEST_DATABASE_URL=postgres://yaji:***@127.0.0.1:55432/yaji_review_api_final?sslmode=disable \
+YAJI_TEST_S3_ENDPOINT=http://127.0.0.1:59000 YAJI_TEST_S3_BUCKET=yaji-review-api ... \
+go test ./internal/api -run 'Test(PublicRequiresPublishedVersion|ManualPublishReturns202|GovernanceTakedownRestoreAppeal|VersionQuarantineAndRestore|FeedbackStopsWhenArchived|GovernanceNegativeGuards|ArchiveReadOnlyAndBookmark|DefaultPublishImmediateAndFieldRemoved)$' -count=1 -v
+```
+结果（原始日志 `/tmp/p1review/api-final-negative.log`）：
+```
+--- PASS: TestDefaultPublishImmediateAndFieldRemoved (3.06s)
+--- PASS: TestArchiveReadOnlyAndBookmark (0.83s)
+--- PASS: TestPublicRequiresPublishedVersion (0.36s)
+--- PASS: TestManualPublishReturns202 (0.63s)
+--- PASS: TestGovernanceTakedownRestoreAppeal (0.90s)
+--- PASS: TestVersionQuarantineAndRestore (0.59s)
+--- PASS: TestFeedbackStopsWhenArchived (0.63s)
+--- PASS: TestGovernanceNegativeGuards (1.60s)
+ok yaji/internal/api 9.196s
+```
+
+**`TestGovernanceNegativeGuards`（`integration_test.go:1218-1358`）逐项覆盖：**
+1. withdrawn 版本 restore → 409（`:1227-1237`）；
+2. ready 版本 takedown → 409（`:1239-1246`）；
+3. 错归属/已撤销 actionId restore → 409（`:1248-1275`）；
+4. 恢复后 DB 三字段清零断言（`:1276-1290`）；
+5. 私有作品 `issuesVisibility=public` → 400 `invalid`（`:1292-1300`）；
+6. 下架后旧预览/下载票据 → 410；归档后旧预览票据 → 200（`:1302-1334`）；
+7. 非 owner 读下架作品 410、owner 200 + 治理/申诉信息（`:1336+`）。
+
+**其他新增覆盖：** `TestPublicRequiresPublishedVersion`（无 published 公开 409）、`TestManualPublishReturns202`（manual 202）、`TestGovernanceTakedownRestoreAppeal`（下架/恢复/申诉）、`TestVersionQuarantineAndRestore`（隔离/恢复/指针回退）、`TestFeedbackStopsWhenArchived`（反馈 409）。**测试不是只断言 200：关键用例断言 `error.code`/DB 字段/票据状态。**
+
+---
+
+## 3. 已确认修复（滚动阻塞 → 最终）
+
+| 原问题 | 最终代码证据 | 验证 |
+|---|---|---|
+| withdrawn 恢复 500/违反 D-02 | `workstate/guard.go:214-224` 仅 quarantined；`Versions: VersionWithdrawn {}`；`admin.go:505-506` WHERE quarantined | 负向测试 1 PASS（409） |
+| ready 可被隔离再恢复为 published | `guard.go:205-211` 仅 published；`admin.go:406-407` WHERE published | 负向测试 2 PASS（409） |
+| restore actionId 可撤销别的治理动作 | `admin.go:309-320`、`:484-497` 校验 work/version/scope/action；revoke 带归属 | 负向测试 3 PASS（409） |
+| 私有 issuesVisibility→DB 500 | `works_handlers.go:449-455` 应用层 400 | 负向测试 5 PASS |
+| 下载票据兑换无 taken_down 闸 | `transfers.go:855-871` 每次兑换校验；优先于 revoked | 负向测试 6 PASS（旧下载票据 410） |
+| publish/withdraw 重复写 success 审计 | `works_handlers.go:1170-1178`、`:1265-1273` 幂等早退 | 代码复核 |
+| manual 审批不复查法务 | `approvals.go:353-354` 调 `legalConfirmationRequired` | 代码复核 |
+| admin appeals packageName 空 | `admin.go:713` 取 owner username | 代码复核 |
+| bookmark bookmarkedAt / capabilities canAppeal / installs 开关 | `model.go:751-756`、`:473`；`works_service.go:506-556` | 代码复核 |
+| SemVer v 前缀查询 | `works_handlers.go:215-219` 双格式查询 | 代码复核 |
+| preview.kind collection/file | `works_service.go:661` 改用 `typedetect.PreviewKind(kind, docSubtype)` | 代码复核 |
+
+---
+
+## 4. 未修/延后项（最终）
+
+- **U-1（中）** admin moderation 计数与列表口径不一致：`admin.go:811` 计数全部 `taken_down`，`:819` 列表 `and ever_public`；建议计数同加 `ever_public`，并加测试。
+- **U-2（中）** `QuarantinedAt time.Time`（`admin.go:882`）左连接可能 NULL；建议 `*time.Time`/`coalesce`，加脏数据测试。
+- **U-3（低/P2）** 首次公开未置 `issues_visibility=public`（`works_handlers.go:599-601`）；P2 Issues 前置。
+- **U-4（低）** `CanFork` 仍要求 `DefaultVersionID`（`works_service.go:547-548`），与预发布可 Fork 的 API 不一致；建议改为「存在 published 版本」。
+- **U-5（跨任务）** 下载票据 `sha256` 空/旧 `packageSize`：`works_access.go:287-299` 待 task-17/8 接 `PersistVersionArtifacts` 后改为 `dist_sha256`/内容寻址大小；当前普通上传未走确定性 tarball。
+- **U-6（跨任务）** `kind_mismatch`/`invalid_license`/`no_stable_version`/`no_prerelease` 待 task-17/task-24/包解析接线。
+- **U-7（已接受）** 未知 PATCH 字段忽略；lead 已裁决可接受（已删字段仍 400 field_removed）。
+
+---
+
+## 5. 编译/静态检查/旧列证据
+
+**task-3 完成时（10:33 前后，工作区尚无 task-17/24 versionpipe 文件）：**
+```bash
+cd backend
+go build ./...      # exit 0
+go vet ./...        # exit 0
+env -u YAJI_TEST_DATABASE_URL -u YAJI_TEST_S3_ENDPOINT go test ./internal/api -count=1  # PASS（集成测试按约定 skip）
+gofmt -l . | grep -v '^vendor/'   # 空
+```
+**最终签署时（10:52 后）当前工作区：** task-17/15 在途编辑导致全仓 `go build`/`go test` 瞬时红（滚动复核时见 `works_access.go` 的 `storage` 未使用、`mcp_contract_p1_unit_test.go` 对 `yaji_deny_action` 的 nextSteps 新断言等；此前另见 `internal/versionpipe resolveLegal`、`internal/api/version_pipeline.go KindHint` 未定义）。**这些均非 task-3 文件的设计缺陷**；lead 已确认 task-17/15 并行不影响这两份签署。合并前由 lead/task-17/15/24 恢复全仓绿后复核；task-3 文件在完成时（10:33）`go build`/`go vet`/`go test ./internal/api`（无集成 env）为绿，且负向集成测试已独立通过。
+
+**旧列/旧路由：**
+```bash
+grep -rn "recommended_version_id|package_sha256|package_filename|package_content_type|storage_prefix" \
+  backend --include='*.go' | grep -v vendor | grep -v _test   # 0（仅 works_handlers.go:358 field_removed 字符串）
+grep -n "admin/works/.*withdraw" backend/internal/api/server.go  # 无；仅 owner /api/works/{id}/versions/{vid}/withdraw
 ```
 
 ---
 
-**滚动签署：** agent-1（reviewer）· 2026-12-01 10:22
-**下一步：** 等 agent-2/agent-7 修复后按同一矩阵复跑，task-3 complete 后更新本文件为最终 PASS/FAIL + 合并门禁并 message lead；之后待命 Registry（internal/registry：private/takedown/ETag/摘要校验）与 task-13 回填复审。
+## 6. 合并门禁（给 lead）
+
+- [x] task-3 负向测试真实存在且在真实 PG+RustFS 通过（独立复跑）。
+- [x] withdrawn/ready/actionId/issuesVisibility/旧票据双侧/恢复三字段 DB 断言 PASS。
+- [x] N1 旧列 SQL grep=0；旧 admin withdraw 路由删除。
+- [ ] U-1/U-2 修复或 lead 显式接受（建议修，改动小）。
+- [ ] 全仓 `go build ./...`、`go vet ./...` 在 task-17/15/24 收口后恢复绿（当前红为并行任务，非 task-3）。
+- [ ] task-17 完成后重跑 `TestP1DefaultLatestPrereleaseResolution`/`TestP1TarballAndRegistry`/`TestP1KindDetectionFixtures` 与 `make test-integration`/smoke/e2e（作为 P1 最终验收，不替代本签署）。
+
+**签署：** task-3 功能范围 **PASS**；未修项 U-1/U-2 与全仓 build 恢复列为 P1 整体合并门禁。

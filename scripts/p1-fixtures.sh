@@ -294,10 +294,7 @@ EOF
 name = "mixed-bundle-fixture"
 mode = "offline"
 EOF
-  cat >"$OUT/mixed-bundle/README.txt" <<'EOF'
-混合包夹具：包含二进制、配置与可执行脚本，没有 README.md/index，不构成文档语义，
-应识别为 bundle（仅提供文件清单与下载，不执行内容）。
-EOF
+  # 注意：不要放 README.md/index 等文档标识文件，否则会被识别为 doc 而非 bundle。
 
   # ---------- 6. MIT LICENSE（LICENSE + package.json 双证据） ----------
   mkdir -p "$OUT/licenses/mit"

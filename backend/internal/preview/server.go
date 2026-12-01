@@ -5,16 +5,19 @@ package preview
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"path"
 	"strings"
 	"time"
 
+	"yaji/internal/analytics"
 	"yaji/internal/auth"
 	"yaji/internal/config"
 	"yaji/internal/db"
 	"yaji/internal/httpx"
 	"yaji/internal/model"
+	"yaji/internal/registry"
 	"yaji/internal/storage"
 	"yaji/internal/workstate"
 )
@@ -192,7 +195,9 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w)
 		return
 	}
-	data, err := s.Blob.Get(ctx, storage.FileKey(version.ID, meta.Path))
+	// P1 文件正文存于内容寻址 blobs，按文件 sha256 读取并校验大小。
+	blobs := registry.NewBlobs(s.Blob, s.Store)
+	data, err := blobs.Get(ctx, meta.SHA256)
 	if err != nil || len(data) != int(meta.Size) {
 		s.notFound(w)
 		return
@@ -205,6 +210,28 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Length", itoa(len(data)))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
+	// 预览统计：票据兑换成功才计数；失败不阻断预览响应（§3.8）。
+	actorID, ownerID := "", ""
+	if ticket.UserID != nil {
+		actorID = *ticket.UserID
+	}
+	if work != nil {
+		ownerID = work.OwnerID
+	}
+	analytics.SafeRecord(ctx, s.Store, s.Cfg.SessionSecret, analytics.Event{
+		Type: analytics.EventVersionPreview, WorkID: version.WorkID, VersionID: version.ID,
+		OwnerID: ownerID, ActorID: actorID, IP: previewClientIP(r), UserAgent: r.UserAgent(),
+		Method: r.Method, Source: "preview",
+	}, nil)
+}
+
+// previewClientIP 返回客户端 IP（仅内存参与统计 visitor key 计算，不写库）。
+func previewClientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err == nil {
+		return host
+	}
+	return r.RemoteAddr
 }
 
 // ticketBindingValid 校验票据绑定的会话或访问令牌仍有效、未撤销、未过期，

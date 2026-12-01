@@ -28,9 +28,11 @@ const (
 	KindPrompt = "prompt"
 	KindMCP    = "mcp"
 	KindPlugin = "plugin"
+	// KindBundle 是混合内容包：不下发预览入口，发布为确定性 tarball 供下载。
+	KindBundle = "bundle"
 )
 
-var Kinds = []string{KindSkill, KindSite, KindDoc, KindPrompt, KindMCP, KindPlugin}
+var Kinds = []string{KindSkill, KindSite, KindDoc, KindPrompt, KindMCP, KindPlugin, KindBundle}
 
 func ValidKind(k string) bool {
 	for _, x := range Kinds {

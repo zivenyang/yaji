@@ -19,6 +19,7 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -447,13 +448,17 @@ func TestP1MultipartUpload(t *testing.T) {
 	work := p1CreateWork(t, owner, "P1 分片上传作品")
 	workID := p1Str(work, "id")
 
-	var buf bytes.Buffer
-	buf.WriteString("<!doctype html><html><head><meta charset=\"utf-8\"><title>大页面</title></head><body>")
-	for buf.Len() < 6<<20 {
-		buf.WriteString("<p>padding-for-multipart-test</p>\n")
+	// 分片要求包 > partSize（5MiB）；单文件 ≤5MiB、包 ≤10MiB：
+	// 3 个 2MiB 不可压缩文件组成 ZIP（约 6MiB，2 个分片）。
+	zipFiles := map[string][]byte{}
+	for i := 0; i < 3; i++ {
+		blob := make([]byte, 2<<20)
+		if _, err := rand.Read(blob); err != nil {
+			t.Fatalf("生成分片数据失败: %v", err)
+		}
+		zipFiles[fmt.Sprintf("data/part-%d.bin", i+1)] = blob
 	}
-	buf.WriteString("</body></html>")
-	data := buf.Bytes()
+	data := p1MustZip(t, zipFiles)
 	partSize := 5 << 20
 	totalSHA := p1SHA(data)
 
@@ -640,7 +645,7 @@ func TestP1TarballAndRegistry(t *testing.T) {
 		takedownStatus = http.StatusNotFound
 	}
 	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workID+"/takedown", map[string]any{
-		"category": "test", "internalReason": "P1 集成测试下架（不少于十个字）",
+		"category": "other", "internalReason": "P1 集成测试下架（不少于十个字）",
 	})
 	status, _, _ = anon.json(http.MethodGet, "/api/works/"+workID, nil, nil)
 	if status != takedownStatus {
@@ -702,7 +707,7 @@ func TestP1GovernanceFlow(t *testing.T) {
 
 	// 直接下架。
 	out := admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workID+"/takedown", map[string]any{
-		"category": "test", "internalReason": "P1 集成测试下架理由（不少于十个字）",
+		"category": "other", "internalReason": "P1 集成测试下架理由（不少于十个字）",
 	})
 	if p1Str(out, "actionId") == "" {
 		t.Fatalf("下架响应缺少 actionId: %+v", out)
@@ -741,15 +746,16 @@ func TestP1GovernanceFlow(t *testing.T) {
 	}
 
 	// 单版隔离 → 固定版 version_not_found → 恢复。
-	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workID+"/versions/"+v1ID+"/takedown", map[string]any{
-		"category": "test", "internalReason": "P1 集成测试隔离版本（不少于十个字）",
+	takedownOut := admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workID+"/versions/"+v1ID+"/takedown", map[string]any{
+		"category": "other", "internalReason": "P1 集成测试隔离版本（不少于十个字）",
 	})
+	versionActionID := p1Str(takedownOut, "actionId")
 	status, fixed, _ := anon.json(http.MethodGet, "/api/works/"+workID+"?version=1.0.0", nil, nil)
 	if status != http.StatusNotFound || p1Str(fixed, "error", "code") != "version_not_found" {
 		t.Fatalf("隔离版固定链接期望 404 version_not_found，实际 %d %+v", status, fixed)
 	}
 	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workID+"/versions/"+v1ID+"/restore", map[string]any{
-		"reason": "P1 集成测试恢复版本",
+		"actionId": versionActionID, "internalReason": "P1 集成测试恢复版本",
 	})
 	if status, _ := anon.getWork(workID, "1.0.0"); status != http.StatusOK {
 		t.Fatalf("恢复隔离版后期望 200，实际 %d", status)

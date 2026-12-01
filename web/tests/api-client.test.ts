@@ -137,8 +137,7 @@ test('package resolution and availability use the /api/packages routes', async (
       integrity: 'sha512-x', dist: { sha256: 'sha256:dist', size: 10, format: 'tgz-v1' }, tarballUrl: 'https://example.invalid/d',
       license: null, licenseSource: 'user', copyright: null, licenseConflict: false,
     })
-    if (call.url.startsWith('/api/packages/availability')) return jsonResponse({ slug: 'weekly-notes', available: false, suggestions: ['weekly-notes-2'], reason: 'taken' })
-    if (call.url === '/api/packages/linjian/weekly-notes/1.0.0/dist') return jsonResponse({ url: 'https://example.invalid/ticket', sha256: 'sha256:dist', size: 10, expiresAt: '2026-12-01T11:00:00Z' })
+    if (call.url.startsWith('/api/packages/availability')) return jsonResponse({ slug: 'weekly-notes', normalized: 'weekly-notes', generated: false, available: false, suggestions: ['weekly-notes-2'], reason: 'taken' })
     return jsonResponse({})
   })
   try {
@@ -149,11 +148,8 @@ test('package resolution and availability use the /api/packages routes', async (
     assert.equal(resolved.dist?.format, 'tgz-v1')
     const availability = await api.checkPackageAvailability('weekly-notes')
     assert.equal(availability.available, false)
+    assert.equal(availability.generated, false)
     assert.deepEqual(availability.suggestions, ['weekly-notes-2'])
-    const ticket = await api.packageDist('@linjian/weekly-notes', '1.0.0')
-    assert.equal(ticket.url, 'https://example.invalid/ticket')
-    assert.equal(stub.calls[3].url, '/api/packages/linjian/weekly-notes/1.0.0/dist')
-    assert.equal(stub.calls[3].init.method, 'POST')
   } finally {
     stub.restore()
   }
@@ -241,6 +237,27 @@ test('createVersion sends either artifact bytes or a completed uploadId', async 
     assert.equal(body.get('artifact'), null)
     assert.equal(body.get('prerelease'), 'true')
     await assert.rejects(api.createVersion('wk_1', { semver: 'v1.0.0', notes: 'x' }), ApiError)
+  } finally {
+    stub.restore()
+  }
+})
+
+test('licenses, work stats and registry file text use the real read-only routes', async () => {
+  const stub = installFetch(async call => {
+    if (call.url === '/api/licenses') return jsonResponse({ licenses: [{ id: 'MIT', name: 'MIT License', url: 'https://spdx.org/licenses/MIT.html', hasText: true }] })
+    if (call.url === '/api/works/wk_1/stats') return jsonResponse({ likes: 1, bookmarks: 1, forks: 0, installs: 0, views: null, installCountVisible: true })
+    if (call.url === '/api/registry/packages/linjian/weekly-notes/1.2.0/files/SKILL.md') return new Response('# Skill', { status: 200, headers: { 'content-type': 'text/markdown' } })
+    return jsonResponse({})
+  })
+  try {
+    const licenses = await api.licenses()
+    assert.deepEqual(licenses, [{ id: 'MIT', name: 'MIT License', url: 'https://spdx.org/licenses/MIT.html', hasText: true }])
+    const stats = await api.workStats('wk_1')
+    assert.deepEqual(stats, { likes: 1, bookmarks: 1, forks: 0, installs: 0, views: null, installCountVisible: true })
+    const text = await api.registryFile('@linjian/weekly-notes', 'v1.2.0', 'SKILL.md')
+    assert.equal(text, '# Skill')
+    assert.equal(stub.calls[2].url, '/api/registry/packages/linjian/weekly-notes/1.2.0/files/SKILL.md')
+    assert.equal(stub.calls[2].init.method, 'GET')
   } finally {
     stub.restore()
   }

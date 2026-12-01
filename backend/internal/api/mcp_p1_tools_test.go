@@ -67,13 +67,14 @@ func TestP1ToolsDefinitions(t *testing.T) {
 		t.Fatalf("P1Tools 数量 = %d, want %d", len(tools), len(want))
 	}
 	seen := map[string]bool{}
+	// s.Tools() 在 task-15 合并后 = 旧工具 + P1Tools()；这里只统计旧工具集合，
+	// 断言 P1 工具不与旧定义重名（task-15 已删除旧 yaji_admin_takedown_version 定义）。
 	existing := map[string]bool{}
 	for _, tool := range s.Tools() {
-		existing[tool.Name] = true
+		if _, isP1 := want[tool.Name]; !isP1 {
+			existing[tool.Name] = true
+		}
 	}
-	// 已知历史定义：mcp_backend.go 里已存在 yaji_admin_takedown_version，
-	// agent-7 接线 P1Tools() 时必须删除旧定义，避免 tools/list 重名（见交付说明）。
-	allowedLegacyOverlap := map[string]bool{"yaji_admin_takedown_version": true}
 	for _, tool := range tools {
 		if tool.Name == "" || tool.Description == "" {
 			t.Fatalf("工具定义缺少 name/description：%+v", tool)
@@ -82,7 +83,7 @@ func TestP1ToolsDefinitions(t *testing.T) {
 			t.Fatalf("P1Tools 名称重复：%s", tool.Name)
 		}
 		seen[tool.Name] = true
-		if existing[tool.Name] && !allowedLegacyOverlap[tool.Name] {
+		if existing[tool.Name] {
 			t.Fatalf("P1 工具与旧 Tools() 名称冲突：%s", tool.Name)
 		}
 		scope, ok := want[tool.Name]

@@ -4,8 +4,10 @@ import {
   canAccessAdmin, canEditWorkTags, canForkVersion, canPublishVersion, canWithdrawVersion, describeVersionTime,
   hasPrereleaseAhead, isVersionDefault, isVersionLatest, mapAdminAppeal, mapAdminModeration, mapAdminOverview,
   mapAppealDecision, mapAppealSubmission, mapApproval, mapAudit, mapBookmarkView, mapFeedback, mapJob, mapMyAppeal,
-  mapPackageAvailability, mapPackageMetadata, mapPackageResolution, mapPublishVersionResult, mapRegistryHealth,
+  mapLicenseOptions, mapPackageAvailability, mapPackageMetadata, mapPackageResolution, mapPublishVersionResult,
+  mapRegistryCatalogEntry, mapRegistryDiscovery, mapRegistryHealth, mapRegistryManifest, mapRegistryPackument,
   mapSession, mapUploadedVersion, mapUserProfile, mapVersionSummary, mapVersionView, mapWorkCard, mapWorkModerationDetail,
+  mapWorkStatsResponse,
   mapWorkView, parseApprovalOutcome, parseErrorBody, selectFixedVersion, toPage, versionStatusLabel,
   workVersionChannel,
 } from '../src/lib/api-mapping.ts'
@@ -86,7 +88,7 @@ test('P1 work cards map package name, three states, default/latest pointers, leg
   assert.deepEqual(mapped.capabilities, { canFork: true, canEdit: true, canPublish: true, canArchive: true, canManageIssues: true, canAppeal: false })
   assert.equal(mapped.allowDownload, true)
   assert.equal(mapped.showInstallCount, true)
-  assert.deepEqual(mapped.issues, { enabled: true, visibility: 'internal' })
+  assert.deepEqual(mapped.issues, { enabled: true, visibility: 'internal', openCount: 0 })
   assert.equal('recommendedVersionId' in mapped, false, 'recommendedVersionId is removed in P1')
   assert.equal(mapped.licenseSource === 'user' ? canEditWorkTags(mapped, user) : null, false, 'archived works stop tag editing')
 })
@@ -113,7 +115,7 @@ test('version mapping keeps prerelease/dist/license/copyright and the collection
   const mapped = mapVersionView(version)
   assert.equal(mapped.status, 'published')
   assert.equal(mapped.prerelease, false)
-  assert.deepEqual(mapped.dist, dist)
+  assert.deepEqual(mapped.dist, { ...dist, contentType: null })
   assert.equal(mapped.license?.id, 'MIT')
   assert.equal(mapped.licenseSource, 'user')
   assert.equal(mapped.copyright?.notice, '© 2020-2026 林见')
@@ -266,6 +268,45 @@ test('moderation detail, appeals and admin moderation map the frozen P1 shapes',
   assert.equal(overview.quarantined[0].quarantinedAt, '2026-12-01T09:00:00Z')
 })
 
+test('real API package/registry/license/stats shapes map without inventing fields', () => {
+  const discovery = mapRegistryDiscovery({
+    schema: 'yaji-registry/v1', protocol: '1', instance: 'yaji-local', origin: 'http://127.0.0.1:18092',
+    distFormat: 'tgz-v1', endpoints: { catalog: '/api/registry/catalog', dist: '/dist', files: '/files', manifest: '/manifest', packument: '/packument' },
+  })
+  assert.equal(discovery.schema, 'yaji-registry/v1')
+  assert.equal(discovery.endpoints.packument, '/packument')
+  const catalog = mapRegistryCatalogEntry({ package: '@linjian/archived-sample', workId: 'wk_1', owner: { id: 'usr_1', username: 'linjian', displayName: '林见' }, visibility: 'public', archived: true, updatedAt: '2026-12-01T02:33:40Z' })
+  assert.deepEqual(catalog, { package: '@linjian/archived-sample', workId: 'wk_1', owner: { id: 'usr_1', username: 'linjian', displayName: '林见' }, visibility: 'public', archived: true, updatedAt: '2026-12-01T02:33:40Z' })
+  const packument = mapRegistryPackument({
+    package: '@linjian/weekly-notes', owner: { id: 'usr_1', username: 'linjian', displayName: '林见' },
+    visibility: 'public', archived: false, moderation: { state: 'clear' },
+    distTags: { latest: 'v1.2.0', next: 'v1.3.0-rc.1' }, defaultVersionId: 'ver_1',
+    latestVersion: { id: 'ver_2', semver: 'v1.3.0-rc.1', prerelease: true },
+    versions: [{ ...mapVersionSummary(version), isDefault: true, isLatest: false }],
+    license, copyright, origin: { instanceId: 'yaji-local', package: '@linjian/weekly-notes' }, updatedAt: '2026-12-01T02:38:00Z',
+  })
+  assert.equal(packument.distTags.latest, 'v1.2.0')
+  assert.equal(packument.versions[0].semver, 'v1.2.0')
+  assert.equal(packument.updatedAt, '2026-12-01T02:38:00Z')
+  const manifest = mapRegistryManifest({
+    schema: 'yaji/package-manifest/v1', package: '@linjian/weekly-notes', version: '1.2.0', kind: 'skill', tool: 'yaji-dist/1',
+    dist: { sha256: 'sha256:d', size: 497, format: 'tgz-v1', contentType: 'application/gzip' },
+    files: [{ path: 'SKILL.md', size: 290, sha256: 'sha256:f' }], license, copyright,
+  })
+  assert.equal(manifest.tool, 'yaji-dist/1')
+  assert.equal(manifest.dist?.contentType, 'application/gzip')
+  const licenses = mapLicenseOptions({ licenses: [{ id: 'MIT', name: 'MIT License', url: 'https://spdx.org/licenses/MIT.html', hasText: true }] })
+  assert.deepEqual(licenses, [{ id: 'MIT', name: 'MIT License', url: 'https://spdx.org/licenses/MIT.html', hasText: true }])
+  const stats = mapWorkStatsResponse({ likes: 1, bookmarks: 1, forks: 0, installs: 0, views: null, installCountVisible: true })
+  assert.deepEqual(stats, { likes: 1, bookmarks: 1, forks: 0, installs: 0, views: null, installCountVisible: true })
+})
+
+test('admin appeals with only owner id fall back to the id instead of a placeholder', () => {
+  const appeal = mapAdminAppeal({ id: 'apl_2', workId: 'wk_2', workTitle: '山脊线', status: 'open', message: '申诉', createdAt: null, decidedAt: null, decisionReason: null, work: { id: 'wk_2', title: '山脊线', packageName: '@mingjing/ridge', owner: { id: 'usr_seedmingjing' } } })
+  assert.equal(appeal.work.owner.id, 'usr_seedmingjing')
+  assert.equal(appeal.work.owner.displayName, 'usr_seedmingjing')
+})
+
 test('admin overview maps the governance counters and tolerates documented aliases', () => {
   assert.deepEqual(mapAdminOverview({ pendingReports: 2, pendingAppeals: 1, quarantinedVersions: 3, failedJobs: 0, activeMembers: 7 }), { pendingReports: 2, pendingAppeals: 1, quarantinedVersions: 3, failedJobs: 0, activeMembers: 7 })
   assert.deepEqual(mapAdminOverview({ reportsPending: 3, appealsPending: 1, quarantineCount: 2, jobsFailed: 5, membersActive: 6 }), { pendingReports: 3, pendingAppeals: 1, quarantinedVersions: 2, failedJobs: 5, activeMembers: 6 })
@@ -296,7 +337,7 @@ test('package metadata and resolution follow artifact-registry fields', () => {
   assert.equal(resolved.dist?.format, 'tgz-v1')
   assert.equal(resolved.tarballUrl, 'https://example.invalid/dist')
   assert.equal(resolved.licenseSource, 'user')
-  assert.deepEqual(mapPackageAvailability({ slug: 'weekly-notes', normalized: 'weekly-notes', available: false, suggestions: ['weekly-notes-2'], reason: 'taken' }), { slug: 'weekly-notes', normalized: 'weekly-notes', available: false, suggestions: ['weekly-notes-2'], reason: 'taken' })
+  assert.deepEqual(mapPackageAvailability({ slug: 'weekly-notes', normalized: 'weekly-notes', generated: false, available: false, suggestions: ['weekly-notes-2'], reason: 'taken' }), { slug: 'weekly-notes', normalized: 'weekly-notes', generated: false, available: false, suggestions: ['weekly-notes-2'], reason: 'taken' })
 })
 
 test('registry health maps the frozen read-only summary', () => {

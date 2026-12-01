@@ -15,7 +15,6 @@ import (
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
 	"yaji/internal/model"
-	"yaji/internal/storage"
 	"yaji/internal/workstate"
 )
 
@@ -194,7 +193,7 @@ func (s *Server) handleVersionFile(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, httpx.Err(http.StatusUnsupportedMediaType, "unsupported", "二进制文件不提供文本正文；请使用下载票据"))
 		return
 	}
-	data, err := s.Blob.Get(r.Context(), storage.FileKey(version.ID, meta.Path))
+	data, err := s.readVersionFileBlob(r.Context(), *meta)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "file_not_found", "文件内容不存在"))
 		return
@@ -292,8 +291,8 @@ func distDigest(v *model.WorkVersion) string {
 }
 
 func packageSize(ctx context.Context, s *Server, v *model.WorkVersion) int64 {
-	if data, err := s.Blob.Get(ctx, storage.PackageKey(v.ID)); err == nil {
-		return int64(len(data))
+	if v != nil && v.DistSize != nil {
+		return *v.DistSize
 	}
 	return 0
 }

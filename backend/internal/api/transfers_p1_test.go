@@ -96,16 +96,17 @@ func transferRaw(t *testing.T, method, rawURL, bearer string, body []byte, heade
 }
 
 type testDist struct {
-	Artifacts     *registry.VersionArtifacts
+	DistSHA256    string
+	DistSize      int64
 	OwnerUsername string
 	Slug          string
 }
 
-// persistVersionDist 在集成测试中为已创建版本生成并落库确定性 tarball。
+// persistVersionDist 确保版本已有确定性 tarball，并返回 dist 摘要与下载文件名构成。
 //
-// task-17 接入 create_version 之前 handler 只写旧原始包对象；下载测试需要先有
-// dist_sha256 才能验证 P1 分发语义，这里直接复用 registry 的真实落库原语
-// （生成 tarball/manifest、写 blobs、回填 dist_*），不是伪造断言。
+// task-17 之后 create_version 已真实生成 dist_*；若已有 dist 直接读取（不重复写入，
+// 也避免与 PersistVersionArtifacts 的「摘要不可变」冲突）。仅当历史版本缺少 dist 时，
+// 才复用 registry 的真实落库原语补生成（不是伪造断言）。
 func persistVersionDist(t *testing.T, e *testEnv, workID, versionID string, files map[string][]byte) testDist {
 	t.Helper()
 	ctx := context.Background()
@@ -136,25 +137,37 @@ func persistVersionDist(t *testing.T, e *testEnv, workID, versionID string, file
 		}
 		work.Kind = &kind
 	}
-	distFiles := make([]dist.File, 0, len(files))
-	for path, data := range files {
-		distFiles = append(distFiles, dist.File{Path: path, Data: data})
+	distSHA := ""
+	if version.DistSHA256 != nil {
+		distSHA = *version.DistSHA256
 	}
-	svc := registry.New(e.cfg, e.store, e.blob)
-	var art *registry.VersionArtifacts
-	err = e.store.WithTx(ctx, func(tx pgx.Tx) error {
-		var perr error
-		art, perr = svc.PersistVersionArtifacts(ctx, tx, work, version, distFiles)
-		return perr
-	})
-	if err != nil {
-		t.Fatalf("生成确定性 tarball 失败: %v", err)
+	distSize := int64(0)
+	if version.DistSize != nil {
+		distSize = *version.DistSize
+	}
+	if distSHA == "" {
+		distFiles := make([]dist.File, 0, len(files))
+		for path, data := range files {
+			distFiles = append(distFiles, dist.File{Path: path, Data: data})
+		}
+		svc := registry.New(e.cfg, e.store, e.blob)
+		var art *registry.VersionArtifacts
+		err = e.store.WithTx(ctx, func(tx pgx.Tx) error {
+			var perr error
+			art, perr = svc.PersistVersionArtifacts(ctx, tx, work, version, distFiles)
+			return perr
+		})
+		if err != nil {
+			t.Fatalf("生成确定性 tarball 失败: %v", err)
+		}
+		distSHA = art.DistSHA256
+		distSize = art.DistSize
 	}
 	var ownerUsername string
 	if err := e.store.QueryRow(ctx, `select username from users where id=$1`, work.OwnerID).Scan(&ownerUsername); err != nil {
 		t.Fatalf("读取所有者用户名失败: %v", err)
 	}
-	return testDist{Artifacts: art, OwnerUsername: ownerUsername, Slug: *work.Slug}
+	return testDist{DistSHA256: distSHA, DistSize: distSize, OwnerUsername: ownerUsername, Slug: *work.Slug}
 }
 
 // readTarballFile 解出确定性 tarball 中的单个文件内容。
@@ -497,7 +510,7 @@ func TestP1DownloadTicketRevalidatesState(t *testing.T) {
 	owner.publish(workID, versionID)
 	e.publishPublic(t, owner, admin, workID, versionID)
 	d := persistVersionDist(t, e, workID, versionID, map[string][]byte{"index.html": html})
-	distSHA := d.Artifacts.DistSHA256
+	distSHA := d.DistSHA256
 	wantName := d.OwnerUsername + "-" + d.Slug + "-1.0.0.tgz"
 
 	issueTicket := func() string {

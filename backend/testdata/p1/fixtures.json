@@ -33,7 +33,7 @@
       "name": "mixed-bundle",
       "type": "zip",
       "path": "zips/mixed-bundle.zip",
-      "sha256": "9d368a9badf9961facef53d18227ab7b43414178095a8abcb122df978a6f42c4",
+      "sha256": "9b45e7a80cd104a0c3b13a918d0f10141e1e94e5d786c640de6895ff7f156d7b",
       "expected": {"kind": "bundle", "docSubtype": null, "notes": "二进制+配置+脚本，无文档语义"}
     },
     {

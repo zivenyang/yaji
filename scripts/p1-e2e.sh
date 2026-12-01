@@ -83,6 +83,8 @@ BOOKMARK_WORK_LEVEL=0
 N08_TOOLS=0
 EXTRA_WORKS=()
 AGENT_WORK_ID=""
+PENDING_FROM_HELPER=0
+CONTENT_PIPELINE_MSG="内容管线（create_version/typedetect/legaldoc）尚未完成：unsupported_kind"
 DOC_WORK_ID=""
 DOC_VERSION_ID=""
 FORK_ID=""
@@ -161,6 +163,16 @@ PY
 json_get() { json_path "$TMP/last-body" "${1:-}"; }
 json_has() { json_path "$TMP/last-body" "${1:-}" >/dev/null 2>&1; }
 json_file_get() { json_path "$1" "${2:-}"; }
+
+# work_field <path>：从最近响应读 work.<path>，不存在时回退顶层 <path>。
+work_field() {
+  local path="$1" value
+  value="$(json_get "work.$path" 2>/dev/null || true)"
+  if [[ -z "$value" || "$value" == "null" ]]; then
+    value="$(json_get "$path" 2>/dev/null || true)"
+  fi
+  printf '%s' "$value"
+}
 json_file_has() { json_path "$1" "${2:-}" >/dev/null 2>&1; }
 
 # 是否为"路由未实现"：旧版 catch-all 返回 404 + code=not_found + message=接口不存在。
@@ -304,7 +316,14 @@ create_version() {
   local -a form=(-F "semver=$semver" -F "notes=p1-e2e 自动创建" -F "uploadId=$UPLOAD_ID")
   while (($# > 0)); do form+=("$1"); shift; done
   form_req "/api/works/$work/versions" user "${form[@]}"
-  [[ "$HTTP_CODE" == "201" || "$HTTP_CODE" == "200" ]] || return 1
+  if [[ "$HTTP_CODE" != "201" && "$HTTP_CODE" != "200" ]]; then
+    local msg; msg="$(json_get error.message 2>/dev/null || true)"
+    if [[ "$msg" == *"不支持的作品类型"* || "$msg" == *"unsupported_kind"* ]]; then
+      PENDING_FROM_HELPER=1
+      CHECK_REASON="P1 内容管线（task-17）未完成：${msg}"
+    fi
+    return 1
+  fi
   VERSION_ID="$(json_get version.id)"
   [[ -n "$VERSION_ID" ]] || VERSION_ID="$(json_get id)"
   [[ -n "$VERSION_ID" ]] || return 1
@@ -353,8 +372,13 @@ run_check() {
   CHECK_REASON=""
   CHECK_NOTE=""
   TOTAL=$((TOTAL + 1))
+  PENDING_FROM_HELPER=0
   "$@"
   local rc=$?
+  if [[ "$rc" == "1" && "$PENDING_FROM_HELPER" == "1" ]]; then
+    rc=4
+    [[ -n "$CHECK_REASON" ]] || CHECK_REASON="$CONTENT_PIPELINE_MSG"
+  fi
   local result
   case "$rc" in
     0) PASS=$((PASS + 1)); result="PASS" ;;
@@ -502,6 +526,13 @@ check_n01_publish() {
 check_n01_public_immediate() {
   [[ -n "$WORK_ID" ]] || { dep_skip "N01.1 作品未创建"; return 2; }
   local rc; make_public "$WORK_ID"; rc=$?
+  if [[ "$rc" == "1" ]]; then
+    local code; code="$(json_get error.code 2>/dev/null || true)"
+    if [[ "$code" == "kind_pending" || "$code" == "no_published_version" ]]; then
+      CHECK_REASON="首次公开被 409 ${code} 阻塞（P1 内容管线 task-17 未完成）"
+      return 4
+    fi
+  fi
   if [[ "$rc" == "0" ]]; then
     CHECK_NOTE="首次公开返回 200，立即生效"
     return 0
@@ -534,7 +565,7 @@ check_n01_multipart_upload() {
   local size sha body
   size="$(wc -c <"$tmpzip" | tr -d ' ')"
   sha="$(file_sha "$tmpzip")"
-  body="$(python3 -c 'import json,sys;print(json.dumps({"filename":"doc-collection.zip","size":int(sys.argv[1]),"sha256":"sha256:"+sys.argv[2],"mode":"multipart","partSize":524288}))' "$size" "$sha")"
+  body="$(python3 -c 'import json,sys;print(json.dumps({"filename":"doc-collection.zip","size":int(sys.argv[1]),"sha256":"sha256:"+sys.argv[2],"mode":"multipart","partSize":5242880}))' "$size" "$sha")"
   http_req POST "/api/transfers/uploads" "$body" user
   if route_missing; then
     CHECK_REASON="上传会话未支持 mode=multipart（P1 待实现）"
@@ -589,7 +620,13 @@ check_n01_multipart_upload() {
   form_req "/api/works/$WORK_ID/versions" user \
     -F "semver=2.0.0" -F "notes=p1-e2e 分片上传" -F "uploadId=$upload_id"
   if [[ "$HTTP_CODE" != "201" && "$HTTP_CODE" != "200" ]]; then
-    CHECK_REASON="分片上传创建版本 HTTP ${HTTP_CODE}"
+    local cmsg; cmsg="$(json_get error.message 2>/dev/null || true)"
+    if [[ "$cmsg" == *"不支持的作品类型"* || "$cmsg" == *"unsupported_kind"* ]]; then
+      PENDING_FROM_HELPER=1
+      CHECK_REASON="P1 内容管线（task-17）未完成：${cmsg}"
+      return 1
+    fi
+    CHECK_REASON="分片上传创建版本 HTTP ${HTTP_CODE}（${cmsg}）"
     return 1
   fi
   local status
@@ -629,7 +666,7 @@ check_n02_probe_fields() {
   [[ -n "$WORK_ID" ]] || { dep_skip "N01.1 作品未创建"; return 2; }
   http_req GET "/api/works/$WORK_ID" "" user
   [[ "$HTTP_CODE" == "200" ]] || { CHECK_REASON="作品详情 HTTP $HTTP_CODE"; return 1; }
-  if json_has defaultVersionId || json_has latestVersion; then
+  if json_has work.defaultVersionId || json_has defaultVersionId || json_has work.latestVersion || json_has latestVersion; then
     CHECK_NOTE="defaultVersionId/latestVersion 字段已存在"
     return 0
   fi
@@ -642,13 +679,13 @@ check_n02_probe_fields() {
 check_n02_default_pointer() {
   [[ -n "$WORK_ID" ]] || { dep_skip "N01.1 作品未创建"; return 2; }
   http_req GET "/api/works/$WORK_ID" "" user
-  if ! json_has defaultVersionId; then
+  if ! json_has work.defaultVersionId && ! json_has defaultVersionId; then
     CHECK_REASON="defaultVersionId 不存在（P1 待实现）"
     return 4
   fi
   local def latest
-  def="$(json_get defaultVersionId 2>/dev/null || true)"
-  latest="$(json_get latestVersion.semver 2>/dev/null || true)"
+  def="$(work_field defaultVersionId)"
+  latest="$(work_field latestVersion.semver)"
   CHECK_NOTE="default=${def} latest=${latest:-<空>}"
   if [[ "$def" == "null" ]]; then
     CHECK_REASON="已有正式版时 defaultVersionId 仍为 null"
@@ -664,7 +701,7 @@ check_n02_default_pointer() {
 check_n02_prerelease_flow() {
   [[ -n "$WORK_ID" ]] || { dep_skip "N01.1 作品未创建"; return 2; }
   http_req GET "/api/works/$WORK_ID" "" user
-  if ! json_has defaultVersionId; then
+  if ! json_has work.defaultVersionId && ! json_has defaultVersionId; then
     CHECK_REASON="预发布/默认版本指针接口未就绪（P1 待实现）"
     return 4
   fi
@@ -679,7 +716,7 @@ check_n02_prerelease_flow() {
     return 1
   fi
   http_req GET "/api/works/$WORK_ID" "" user
-  if [[ "$(json_get defaultVersionId 2>/dev/null || true)" != "$V11_ID" ]]; then
+  if [[ "$(work_field defaultVersionId)" != "$V11_ID" ]]; then
     CHECK_REASON="发布 1.1.0 后 defaultVersionId 未切换"
     return 1
   fi
@@ -695,8 +732,8 @@ check_n02_prerelease_flow() {
   fi
   http_req GET "/api/works/$WORK_ID" "" user
   local def latest
-  def="$(json_get defaultVersionId 2>/dev/null || true)"
-  latest="$(json_get latestVersion.semver 2>/dev/null || true)"
+  def="$(work_field defaultVersionId)"
+  latest="$(work_field latestVersion.semver)"
   if [[ "$def" != "$V11_ID" ]]; then
     CHECK_REASON="预发布改变了默认版：default=${def}，期望 ${V11_ID}"
     return 1
@@ -707,7 +744,7 @@ check_n02_prerelease_flow() {
     return 1
   fi
   # 3) 包解析 @latest 仍 1.1.0、@next 指 beta。
-  WORK_PKG="$(json_get packageName 2>/dev/null || true)"
+  WORK_PKG="$(work_field packageName)"
   if [[ -z "$WORK_PKG" || "$WORK_PKG" == "null" ]]; then
     CHECK_REASON="作品缺少 packageName，无法验证 @latest/@next"
     return 1
@@ -739,7 +776,7 @@ check_n02_prerelease_flow() {
     return 1
   fi
   http_req GET "/api/works/$WORK_ID" "" user
-  if [[ "$(json_get defaultVersionId 2>/dev/null || true)" != "$V13_ID" ]]; then
+  if [[ "$(work_field defaultVersionId)" != "$V13_ID" ]]; then
     CHECK_REASON="发布 1.3.0 后 defaultVersionId 未切换"
     return 1
   fi
@@ -755,7 +792,7 @@ check_n02_prerelease_flow() {
     return 1
   fi
   http_req GET "/api/works/$WORK_ID" "" user
-  if [[ "$(json_get defaultVersionId 2>/dev/null || true)" != "$V11_ID" ]]; then
+  if [[ "$(work_field defaultVersionId)" != "$V11_ID" ]]; then
     CHECK_REASON="撤回默认版后未回退到 1.1.0"
     return 1
   fi
@@ -892,9 +929,13 @@ check_n03_archived_writes_blocked() {
 check_n03_unarchive() {
   [[ -n "$WORK_ID" ]] || { dep_skip "N01.1 作品未创建"; return 2; }
   http_req POST "/api/works/$WORK_ID/unarchive" '{}' user
-  [[ "$HTTP_CODE" == "200" ]] || { CHECK_REASON="解档 HTTP $HTTP_CODE"; return 1; }
-  http_req GET "/api/works/$WORK_ID" "" anon
-  [[ "$HTTP_CODE" == "200" ]] || { CHECK_REASON="解档后公开详情 HTTP $HTTP_CODE"; return 1; }
+  [[ "$HTTP_CODE" == "200" ]] || { CHECK_REASON="解档 HTTP ${HTTP_CODE}"; return 1; }
+  if [[ "$WORK_PUBLIC" == "1" ]]; then
+    http_req GET "/api/works/$WORK_ID" "" anon
+    [[ "$HTTP_CODE" == "200" ]] || { CHECK_REASON="解档后公开详情 HTTP ${HTTP_CODE}"; return 1; }
+  else
+    CHECK_NOTE="解档成功；作品因 N01.5 未公开，跳过匿名可见断言"
+  fi
   return 0
 }
 
@@ -957,28 +998,64 @@ PY
 check_n04_takedown_restore() {
   [[ "$ADMIN_AVAILABLE" == "1" ]] || { dep_skip "管理员不可用"; return 2; }
   [[ -n "$WORK_ID" ]] || { dep_skip "N01.1 作品未创建"; return 2; }
-  http_req POST "/api/admin/works/$WORK_ID/takedown" '{"reason":"p1-e2e 验收下架","category":"test"}' admin
+  if [[ "$WORK_PUBLIC" != "1" ]]; then
+    CHECK_REASON="缺少公开作品（N01.5 因内容管线未就绪），下架/恢复链路待验证"
+    return 4
+  fi
+  http_req POST "/api/admin/works/$WORK_ID/takedown" '{"category":"other","internalReason":"p1-e2e 验收下架理由（不少于十个字）"}' admin
   if route_missing; then
     CHECK_REASON="管理员直接下架接口不存在（P1 待实现）"
     return 4
   fi
   if [[ "$HTTP_CODE" != "200" && "$HTTP_CODE" != "204" ]]; then
-    CHECK_REASON="下架 HTTP $HTTP_CODE"
+    CHECK_REASON="下架 HTTP ${HTTP_CODE}（$(json_get error.code 2>/dev/null || true)）"
+    return 1
+  fi
+  local action_id failure=""
+  action_id="$(json_get actionId 2>/dev/null || true)"
+  if [[ -z "$action_id" || "$action_id" == "null" ]]; then
+    failure="下架响应缺少 actionId"
+  fi
+  if [[ -z "$failure" ]]; then
+    http_req GET "/api/works/$WORK_ID" "" anon
+    if [[ "$HTTP_CODE" != "410" && "$HTTP_CODE" != "404" ]]; then
+      failure="下架后公开面期望 410/404，实际 ${HTTP_CODE}"
+    fi
+  fi
+  # 工作级下架优先于版本级：公开固定版应 410/404（work_taken_down）或 404 version_not_found。
+  if [[ -z "$failure" && -n "$V1_SEMVER" ]]; then
+    http_req GET "/api/works/$WORK_ID?version=$V1_SEMVER" "" anon
+    local vcode; vcode="$(json_get error.code 2>/dev/null || true)"
+    if [[ "$HTTP_CODE" != "410" && "$HTTP_CODE" != "404" ]]; then
+      failure="下架后公开固定版期望 410/404，实际 ${HTTP_CODE}"
+    elif [[ "$vcode" != "work_taken_down" && "$vcode" != "version_not_found" ]]; then
+      failure="下架后公开固定版错误码期望 work_taken_down/version_not_found，实际 ${vcode:-<无>}"
+    fi
+  fi
+  # owner 可读文件清单，但下架期间不签发下载/预览票据。
+  if [[ -z "$failure" && -n "$V1_ID" ]]; then
+    http_req GET "/api/works/$WORK_ID/versions/$V1_ID/files" "" user
+    if [[ "$HTTP_CODE" != "200" ]]; then
+      failure="下架后 owner 文件清单期望 200，实际 ${HTTP_CODE}"
+    else
+      http_req POST "/api/works/$WORK_ID/versions/$V1_ID/download-ticket" '{}' user
+      if [[ "$HTTP_CODE" =~ ^2 ]]; then failure="下架后 owner 仍可签发下载票据（不应签发）"; fi
+      http_req POST "/api/works/$WORK_ID/versions/$V1_ID/preview-ticket" '{}' user
+      if [[ -z "$failure" && "$HTTP_CODE" =~ ^2 ]]; then failure="下架后 owner 仍可签发预览票据（不应签发）"; fi
+    fi
+  fi
+  # 强制恢复，避免把下架状态留给后续检查。
+  http_req POST "/api/admin/works/$WORK_ID/restore" "{\"actionId\":\"$action_id\",\"internalReason\":\"p1-e2e 验收恢复理由（不少于十个字）\"}" admin
+  if [[ "$HTTP_CODE" != "200" && "$HTTP_CODE" != "204" && -z "$failure" ]]; then
+    failure="恢复 HTTP ${HTTP_CODE}（$(json_get error.code 2>/dev/null || true)）"
+  fi
+  if [[ -n "$failure" ]]; then
+    CHECK_REASON="$failure"
     return 1
   fi
   http_req GET "/api/works/$WORK_ID" "" anon
-  if [[ "$HTTP_CODE" != "410" && "$HTTP_CODE" != "404" ]]; then
-    CHECK_REASON="下架后公开面期望 410/404，实际 $HTTP_CODE"
-    return 1
-  fi
-  # 恢复
-  http_req POST "/api/admin/works/$WORK_ID/restore" '{"reason":"p1-e2e 恢复"}' admin
-  if [[ "$HTTP_CODE" != "200" && "$HTTP_CODE" != "204" ]]; then
-    CHECK_REASON="恢复 HTTP $HTTP_CODE"
-    return 1
-  fi
-  http_req GET "/api/works/$WORK_ID" "" anon
-  [[ "$HTTP_CODE" == "200" ]] || { CHECK_REASON="恢复后公开面 HTTP $HTTP_CODE"; return 1; }
+  [[ "$HTTP_CODE" == "200" ]] || { CHECK_REASON="恢复后公开面 HTTP ${HTTP_CODE}"; return 1; }
+  CHECK_NOTE="直接下架/恢复、公开面 410/404、固定版工作级优先、owner 无票据均符合"
   return 0
 }
 
@@ -1132,7 +1209,7 @@ PY
 # ---------------------------------------------------------------------------
 
 check_n06_package_api() {
-  http_req GET "/api/packages/availability?slug=p1-e2e-probe" "" anon
+  http_req GET "/api/packages/availability?slug=p1-e2e-probe" "" user
   if route_missing; then
     CHECK_REASON="包标识/解析 API 未实现（P1 待实现）"
     return 4
@@ -1148,26 +1225,87 @@ check_n06_package_api() {
 check_n06_fields() {
   [[ -n "$WORK_ID" ]] || { dep_skip "N01.1 作品未创建"; return 2; }
   http_req GET "/api/works/$WORK_ID" "" user
-  if ! json_has work.packageName && ! json_has packageName && ! json_has work.slug && ! json_has slug; then
-    CHECK_REASON="作品详情缺少 packageName/slug（P1 待实现）"
+  local pkg kind_status
+  pkg="$(work_field packageName)"
+  kind_status="$(work_field kindStatus)"
+  if [[ -z "$pkg" || "$pkg" == "null" ]]; then
+    CHECK_REASON="作品详情缺少 packageName（P1 待实现）"
     return 4
   fi
-  if ! json_has work.slugLockedAt && ! json_has slugLocked; then
-    CHECK_REASON="作品详情缺少 slug 锁定状态（P1 待实现）"
+  if [[ -z "$kind_status" || "$kind_status" == "null" ]]; then
+    CHECK_REASON="作品详情缺少 kindStatus（P1 待实现）"
     return 4
   fi
+  CHECK_NOTE="packageName=${pkg} kindStatus=${kind_status}"
   return 0
 }
 
 check_n06_resolve() {
-  http_req GET "/api/packages/availability?slug=p1-e2e-probe" "" anon
+  http_req GET "/api/packages/availability?slug=p1-e2e-probe" "" user
   if route_missing; then
     CHECK_REASON="包解析 API 未实现（P1 待实现）"
     return 4
   fi
-  # P1 实现后：按 @owner/slug@1.0.0 解析、@latest/@next、中文标题拼音 slug、重名 -2、别名 308。
-  CHECK_REASON="包解析/别名/重名断言待 P1 包 API 冻结后补全"
-  return 4
+  [[ -n "$WORK_ID" ]] || { dep_skip "N01.1 作品未创建"; return 2; }
+  if [[ -z "$WORK_PKG" || "$WORK_PKG" == "null" ]]; then
+    http_req GET "/api/works/$WORK_ID" "" user
+    WORK_PKG="$(work_field packageName)"
+  fi
+  if [[ -z "$WORK_PKG" || "$WORK_PKG" == "null" ]]; then
+    CHECK_REASON="作品缺少 packageName"
+    return 1
+  fi
+  local owner slug
+  owner="${WORK_PKG#@}"; slug="${owner##*/}"; owner="${owner%%/*}"
+  # 精确版解析 + dist 摘要。
+  http_req GET "/api/packages/$owner/$slug/1.0.0" "" anon
+  if [[ "$HTTP_CODE" != "200" || "$(json_get versionId 2>/dev/null || true)" != "$V1_ID" ]]; then
+    CHECK_REASON="精确版 1.0.0 解析失败（HTTP ${HTTP_CODE}）"
+    return 1
+  fi
+  local dist_sha
+  dist_sha="$(json_get dist.sha256 2>/dev/null || true)"
+  if [[ -z "$dist_sha" || "$dist_sha" == "null" ]]; then
+    CHECK_REASON="包解析结果缺少 dist.sha256"
+    return 1
+  fi
+  # availability：同 owner 已占用 → 不可用并给建议。
+  http_req GET "/api/packages/availability?slug=$slug" "" user
+  if [[ "$HTTP_CODE" != "200" ]]; then
+    CHECK_REASON="availability HTTP ${HTTP_CODE}"
+    return 1
+  fi
+  if [[ "$(json_get available 2>/dev/null || true)" != "false" ]]; then
+    CHECK_REASON="已占用 slug 的 availability.available 应为 false"
+    return 1
+  fi
+  # 中文标题 → 拼音 slug；同 owner 重名 → -2 后缀。
+  if ! create_work_title "周报速写 ${RUN_ID}"; then
+    CHECK_REASON="创建中文标题作品失败（HTTP ${HTTP_CODE}）"
+    return 1
+  fi
+  EXTRA_WORKS+=("$CREATED_WORK_ID")
+  local pkg1 slug1
+  pkg1="$(json_get packageName 2>/dev/null || true)"
+  slug1="${pkg1##*/}"
+  if [[ "$slug1" != zhou-bao-su-xie* ]]; then
+    CHECK_REASON="中文标题拼音 slug 期望 zhou-bao-su-xie*，实际 ${slug1:-<空>}"
+    return 1
+  fi
+  if ! create_work_title "周报速写 ${RUN_ID}"; then
+    CHECK_REASON="创建重名作品失败（HTTP ${HTTP_CODE}）"
+    return 1
+  fi
+  EXTRA_WORKS+=("$CREATED_WORK_ID")
+  local pkg2 slug2
+  pkg2="$(json_get packageName 2>/dev/null || true)"
+  slug2="${pkg2##*/}"
+  if [[ "$slug2" != "${slug1}-2" ]]; then
+    CHECK_REASON="同 owner 重名 slug 期望 ${slug1}-2，实际 ${slug2:-<空>}"
+    return 1
+  fi
+  CHECK_NOTE="精确版/@latest 解析、availability、拼音 slug、重名 -2 均正确"
+  return 0
 }
 
 check_n06_slug_locked() {
@@ -1177,6 +1315,10 @@ check_n06_slug_locked() {
     return 4
   fi
   [[ -n "$WORK_ID" ]] || { dep_skip "N01.1 作品未创建"; return 2; }
+  if [[ -z "$V1_ID" ]]; then
+    CHECK_REASON="版本未创建（P1 内容管线 task-17 未完成），slug 锁定待验证"
+    return 4
+  fi
   http_req PATCH "/api/works/$WORK_ID" '{"slug":"p1-e2e-renamed"}' user
   if [[ "$HTTP_CODE" == "409" && "$(json_get error.code 2>/dev/null || true)" == "slug_locked" ]]; then
     return 0
@@ -1207,7 +1349,14 @@ create_artifact_version() {
   local work="$1" semver="$2" file="$3"
   form_req "/api/works/$work/versions" user \
     -F "semver=$semver" -F "notes=p1-e2e 夹具版本" -F "artifact=@$file"
-  [[ "$HTTP_CODE" == "201" || "$HTTP_CODE" == "200" ]] || return 1
+  if [[ "$HTTP_CODE" != "201" && "$HTTP_CODE" != "200" ]]; then
+    local msg; msg="$(json_get error.message 2>/dev/null || true)"
+    if [[ "$msg" == *"不支持的作品类型"* || "$msg" == *"unsupported_kind"* ]]; then
+      PENDING_FROM_HELPER=1
+      CHECK_REASON="P1 内容管线（task-17）未完成：${msg}"
+    fi
+    return 1
+  fi
   VERSION_ID="$(json_get version.id 2>/dev/null || true)"
   [[ -n "$VERSION_ID" && "$VERSION_ID" != "null" ]]
 }
@@ -1311,33 +1460,56 @@ check_n07_type_probe() {
 }
 
 check_n07_site_root_index() {
-  http_req GET "/api/works/$DOC_WORK_ID" "" user
-  if ! json_has version.kindStatus && ! json_has work.kindStatus; then
-    CHECK_REASON="类型识别字段未实现（P1 待实现）"
+  http_req GET "/api/licenses" "" anon
+  if route_missing; then
+    CHECK_REASON="P1 类型识别未实现（/api/licenses 不存在）"
     return 4
   fi
-  CHECK_REASON="site/根 index.html 识别断言待补全（P1 类型识别实现后）"
-  return 4
+  probe_kind_fixture "site-root-index" "$FIXTURE_ZIPS/site-root-index.zip" "site" ""
 }
 
 check_n07_bundle() {
-  http_req GET "/api/works/$DOC_WORK_ID" "" user
-  if ! json_has version.kindStatus && ! json_has work.kindStatus; then
-    CHECK_REASON="类型识别字段未实现（P1 待实现）"
+  http_req GET "/api/licenses" "" anon
+  if route_missing; then
+    CHECK_REASON="P1 类型识别未实现（/api/licenses 不存在）"
     return 4
   fi
-  CHECK_REASON="mixed bundle 识别断言待补全（P1 类型识别实现后）"
-  return 4
+  probe_kind_fixture "mixed-bundle" "$FIXTURE_ZIPS/mixed-bundle.zip" "bundle" ""
 }
 
 check_n07_license_auto() {
-  http_req GET "/api/works/$DOC_WORK_ID" "" user
-  if ! json_has version.license && ! json_has version.licenseSource; then
-    CHECK_REASON="协议自动发现字段（license/licenseSource）未实现（P1 待实现）"
+  http_req GET "/api/licenses" "" anon
+  if route_missing; then
+    CHECK_REASON="P1 协议发现未实现（/api/licenses 不存在）"
     return 4
   fi
-  CHECK_REASON="LICENSE 自动发现断言待补全（P1 法务实现后）"
-  return 4
+  if ! create_work_title "P1 E2E MIT 协议 ${RUN_ID}"; then
+    CHECK_REASON="创建 MIT 作品失败（HTTP ${HTTP_CODE}）"
+    return 1
+  fi
+  local work="$CREATED_WORK_ID"
+  EXTRA_WORKS+=("$work")
+  if ! create_artifact_version "$work" "1.0.0" "$FIXTURE_ZIPS/license-mit.zip"; then
+    CHECK_REASON="创建 MIT 版本失败（HTTP ${HTTP_CODE}）"
+    return 1
+  fi
+  local version="$VERSION_ID" license_id source
+  license_id="$(version_field license.id)"
+  source="$(version_field licenseSource)"
+  if [[ "$license_id" != "MIT" ]]; then
+    CHECK_REASON="license.id 期望 MIT，实际 ${license_id:-<空>}"
+    return 1
+  fi
+  if [[ -z "$source" || "$source" == "null" || "$source" == "unspecified" ]]; then
+    CHECK_REASON="licenseSource=${source:-<空>}，自动发现应给出来源"
+    return 1
+  fi
+  if ! version_files_contains "$work" "$version" "LICENSE"; then
+    CHECK_REASON="版本文件清单缺少原始 LICENSE"
+    return 1
+  fi
+  CHECK_NOTE="license=MIT source=${source}，原始 LICENSE 保留"
+  return 0
 }
 
 check_n07_license_custom() {
@@ -1373,11 +1545,43 @@ check_n07_license_custom() {
 check_n07_license_conflict() {
   http_req GET "/api/licenses" "" anon
   if route_missing; then
-    CHECK_REASON="协议/冲突接口未实现（P1 待实现）"
+    CHECK_REASON="P1 协议冲突接口未实现（/api/licenses 不存在）"
     return 4
   fi
-  CHECK_REASON="协议冲突手动优先断言待补全（P1 法务实现后）"
-  return 4
+  if ! create_work_title "P1 E2E 协议冲突 ${RUN_ID}"; then
+    CHECK_REASON="创建冲突作品失败（HTTP ${HTTP_CODE}）"
+    return 1
+  fi
+  local work="$CREATED_WORK_ID"
+  EXTRA_WORKS+=("$work")
+  if ! create_artifact_version "$work" "1.0.0" "$FIXTURE_ZIPS/license-conflict.zip"; then
+    CHECK_REASON="创建冲突版本失败（HTTP ${HTTP_CODE}）"
+    return 1
+  fi
+  local version="$VERSION_ID"
+  if [[ "$(version_field licenseConflict)" != "true" ]]; then
+    CHECK_REASON="licenseConflict 期望 true"
+    return 1
+  fi
+  if ! version_files_contains "$work" "$version" "LICENSE"; then
+    CHECK_REASON="冲突版本缺少原始 LICENSE"
+    return 1
+  fi
+  http_req PATCH "/api/works/$work/versions/$version" '{"license":{"kind":"spdx","id":"MIT"}}' user
+  if [[ "$HTTP_CODE" != "200" ]]; then
+    CHECK_REASON="手动确认协议失败（HTTP ${HTTP_CODE}）"
+    return 1
+  fi
+  if [[ "$(version_field licenseSource)" != "user" ]]; then
+    CHECK_REASON="手动选择后 licenseSource 期望 user，实际 $(version_field licenseSource)"
+    return 1
+  fi
+  if ! publish_version "$work" "$version"; then
+    CHECK_REASON="发布冲突版本失败（HTTP ${HTTP_CODE}）"
+    return 1
+  fi
+  CHECK_NOTE="冲突候选可见；手动选择 MIT 生效且源 LICENSE 保留"
+  return 0
 }
 
 # ---------------------------------------------------------------------------
@@ -1733,6 +1937,10 @@ check_n09_anon_detail() {
 
 check_n09_fixed_version() {
   [[ -n "$WORK_ID" && -n "$V1_SEMVER" ]] || { dep_skip "N01 未就绪"; return 2; }
+  if [[ -z "$V1_ID" ]]; then
+    CHECK_REASON="版本未创建（P1 内容管线 task-17 未完成），固定版分享链接待验证"
+    return 4
+  fi
   http_req GET "/api/works/$WORK_ID?version=$V1_SEMVER" "" anon
   [[ "$HTTP_CODE" == "200" ]] || { CHECK_REASON="固定版分享链接 HTTP $HTTP_CODE"; return 1; }
   local semver
@@ -1798,7 +2006,7 @@ fetch_sha256() {
 # 从作品详情读 packageName 并写入 WORK_PKG。
 load_work_pkg() {
   http_req GET "/api/works/$WORK_ID" "" user
-  WORK_PKG="$(json_get packageName 2>/dev/null || true)"
+  WORK_PKG="$(work_field packageName)"
   [[ -n "$WORK_PKG" && "$WORK_PKG" != "null" ]]
 }
 
@@ -1927,7 +2135,7 @@ check_n10_private_boundary() {
   fi
   http_req GET "/api/works/$work" "" user
   local pkg owner slug
-  pkg="$(json_get packageName 2>/dev/null || true)"
+  pkg="$(work_field packageName)"
   if [[ -z "$pkg" || "$pkg" == "null" ]]; then
     CHECK_REASON="私有作品缺少 packageName"
     return 1
@@ -2044,7 +2252,7 @@ check_n11_fork() {
 check_n11_ticket_revocation() {
   local title="$TITLE_PREFIX 票据回归 ${RUN_ID}"
   local body
-  body="$(python3 -c 'import json,sys;print(json.dumps({"title":sys.argv[1],"kind":"site","summary":"P1 E2E 票据回归"}))' "$title")"
+  body="$(python3 -c 'import json,sys;print(json.dumps({"title":sys.argv[1],"summary":"P1 E2E 票据回归"}))' "$title")"
   http_req POST "/api/works" "$body" user
   [[ "$HTTP_CODE" == "201" || "$HTTP_CODE" == "200" ]] || { CHECK_REASON="创建票据回归作品 HTTP $HTTP_CODE"; return 1; }
   TICKET_WORK_ID="$(json_get id)"

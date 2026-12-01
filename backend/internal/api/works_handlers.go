@@ -13,15 +13,20 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"yaji/internal/analytics"
 	"yaji/internal/artifacts"
 	"yaji/internal/auth"
 	"yaji/internal/db"
+	"yaji/internal/dist"
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
+	"yaji/internal/legaldoc"
 	"yaji/internal/model"
 	"yaji/internal/packageid"
+	"yaji/internal/registry"
 	"yaji/internal/semver"
 	"yaji/internal/storage"
+	"yaji/internal/typedetect"
 	"yaji/internal/workstate"
 )
 
@@ -238,7 +243,9 @@ func (s *Server) handleGetWork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	detail := model.WorkDetail{Work: cards[0], Version: nil}
+	versionID := ""
 	if version != nil {
+		versionID = version.ID
 		agent, _ := r.Context().Value(agentToolContextKey{}).(bool)
 		vv, err := s.buildVersionView(r.Context(), actor, work, version, !agent || kindValue(work.Kind) == "prompt")
 		if err != nil {
@@ -247,6 +254,8 @@ func (s *Server) handleGetWork(w http.ResponseWriter, r *http.Request) {
 		}
 		detail.Version = &vv
 	}
+	// 浏览统计：仅 X-Yaji-Surface: web 且同源时计数；失败不阻断响应。
+	s.recordAnalytics(r, analytics.EventWorkView, work.ID, versionID, work.OwnerID, actor, "web")
 	httpx.WriteJSON(w, http.StatusOK, detail)
 }
 
@@ -300,18 +309,20 @@ func (s *Server) handleCreateWork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var kindPtr *string
-	kindSource := "legacy"
+	kindSource := "auto"
+	kindConfidence := "low"
 	if req.Kind != "" {
 		k := req.Kind
 		kindPtr = &k
 		kindSource = "user"
+		kindConfidence = "high"
 	}
 	work := model.Work{
 		ID: workID, OwnerID: actor.User.ID, Title: req.Title, Kind: kindPtr,
 		Summary: req.Summary, Visibility: "private", AllowFork: req.AllowFork, Featured: false,
 		Tags: tags, Cover: cover, Environment: environment, Network: network,
 		Revision: 1, EverPublic: false, CreatedAt: now, UpdatedAt: now,
-		KindSource: kindSource, KindConfidence: "high", Slug: &slug,
+		KindSource: kindSource, KindConfidence: kindConfidence, Slug: &slug,
 		ModerationState: "clear", IssuesEnabled: true, IssuesVisibility: "internal",
 		AllowDownload: true, ShowInstallCount: true,
 	}
@@ -454,8 +465,8 @@ func (s *Server) handlePatchWork(w http.ResponseWriter, r *http.Request) {
 	kindOrSubtypeChanged := false
 	if v, ok := raw["kind"]; ok {
 		var kind string
-		if err := json.Unmarshal(v, &kind); err != nil || !artifacts.ValidKind(kind) {
-			httpx.WriteError(w, r, s.invalid("作品类型必须是 skill、site、doc、prompt、mcp 或 plugin"))
+		if err := json.Unmarshal(v, &kind); err != nil || !typedetect.IsValidKind(kind) {
+			httpx.WriteError(w, r, s.invalid("作品类型必须是 skill、site、doc、prompt、mcp、plugin 或 bundle"))
 			return
 		}
 		kindOrSubtypeChanged = true
@@ -464,7 +475,7 @@ func (s *Server) handlePatchWork(w http.ResponseWriter, r *http.Request) {
 	}
 	if v, ok := raw["docSubtype"]; ok {
 		var subtype string
-		if err := json.Unmarshal(v, &subtype); err != nil || (subtype != "" && subtype != "single" && subtype != "collection") {
+		if err := json.Unmarshal(v, &subtype); err != nil || (subtype != "" && !typedetect.IsValidDocSubtype(subtype)) {
 			httpx.WriteError(w, r, s.invalid("docSubtype 只能是 single、collection 或 null"))
 			return
 		}
@@ -511,12 +522,19 @@ func (s *Server) handlePatchWork(w http.ResponseWriter, r *http.Request) {
 		changed = append(changed, "slug")
 	}
 	if v, ok := raw["legalDefaults"]; ok {
-		var obj map[string]json.RawMessage
-		if err := json.Unmarshal(v, &obj); err != nil || len(v) > 16<<10 {
-			httpx.WriteError(w, r, s.invalid("legalDefaults 必须是 JSON 对象且不超过 16KiB"))
+		// 用 legaldoc 做形状/长度/SPDX 校验与规范化，避免把非法默认值写库。
+		defaults, derr := legaldoc.ParseDefaults(v)
+		if derr != nil {
+			httpx.WriteError(w, r, s.invalid("legalDefaults 不合法："+derr.Error()))
 			return
 		}
-		sets = append(sets, "legal_defaults = "+ph([]byte(v)))
+		normalized, nerr := legaldoc.NormalizeDefaults(defaults)
+		if nerr != nil {
+			httpx.WriteError(w, r, s.invalid("legalDefaults 不合法："+nerr.Error()))
+			return
+		}
+		body, _ := json.Marshal(normalized)
+		sets = append(sets, "legal_defaults = "+ph(body))
 		changed = append(changed, "legalDefaults")
 	}
 	if len(sets) == 0 {
@@ -588,8 +606,14 @@ func (s *Server) handlePatchVisibility(w http.ResponseWriter, r *http.Request, a
 			s.writeWorkstateError(w, r, err)
 			return
 		}
-		if legalConfirmationRequired(versions) {
-			httpx.WriteError(w, r, s.conflict("legal_confirmation_required", "公开前需要确认版权协议冲突或低置信度检测结果"))
+		if needs, conflict, details := legalPublishStatus(versions); needs {
+			code := "legal_confirmation_required"
+			message := "公开前需要确认版权协议检测结果"
+			if conflict {
+				code = "license_conflict"
+				message = "结构化协议与包内协议文件冲突，公开前需要作者确认"
+			}
+			httpx.WriteError(w, r, httpx.ErrDetails(http.StatusConflict, code, message, details))
 			return
 		}
 		if s.Cfg.PublishReview == "manual" {
@@ -719,8 +743,14 @@ func (s *Server) requestPublicApproval(w http.ResponseWriter, r *http.Request, a
 }
 
 // legalConfirmationRequired 判断公开前是否必须由作者确认协议（§3.3.2、lead 裁决 5）。
-// 只依据结构化检测字段：默认/最新版本存在协议冲突或低置信度，且作者未手动确认。
 func legalConfirmationRequired(versions []model.WorkVersion) bool {
+	needs, _, _ := legalPublishStatus(versions)
+	return needs
+}
+
+// legalPublishStatus 返回公开前法务确认状态：needs 表示需要确认，conflict 表示协议冲突
+// （对应 409 license_conflict；否则 409 legal_confirmation_required），details 给候选/证据。
+func legalPublishStatus(versions []model.WorkVersion) (needs, conflict bool, details map[string]any) {
 	refs := make([]workstate.VersionRef, 0, len(versions))
 	for i := range versions {
 		refs = append(refs, versionProjection(&versions[i]))
@@ -733,7 +763,7 @@ func legalConfirmationRequired(versions []model.WorkVersion) bool {
 	case sel.Latest != nil:
 		targetID = sel.Latest.ID
 	default:
-		return false
+		return false, false, nil
 	}
 	for i := range versions {
 		v := &versions[i]
@@ -741,20 +771,32 @@ func legalConfirmationRequired(versions []model.WorkVersion) bool {
 			continue
 		}
 		if len(v.LegalDetection) == 0 {
-			return false
+			return false, false, nil
 		}
 		var det struct {
-			License struct {
-				Conflict   bool   `json:"conflict"`
-				Confidence string `json:"confidence"`
+			NeedsConfirmation bool `json:"needsConfirmation"`
+			License           struct {
+				Conflict   bool             `json:"conflict"`
+				Confidence string           `json:"confidence"`
+				Candidates []map[string]any `json:"candidates"`
+				Evidence   []string         `json:"evidence"`
 			} `json:"license"`
 		}
 		if err := json.Unmarshal(v.LegalDetection, &det); err != nil {
-			return false
+			return false, false, nil
 		}
-		return det.License.Conflict || det.License.Confidence == "low"
+		needs = det.NeedsConfirmation || det.License.Conflict || det.License.Confidence == "low"
+		if !needs {
+			return false, false, nil
+		}
+		details = map[string]any{
+			"versionId": v.ID, "licenseConflict": det.License.Conflict,
+			"candidates": det.License.Candidates, "evidenceFiles": det.License.Evidence,
+			"legalDetection": json.RawMessage(v.LegalDetection),
+		}
+		return true, det.License.Conflict, details
 	}
-	return false
+	return false, false, nil
 }
 
 // workHasPublishedVersion 判断作品是否至少有一个已发布版本（公开完整性检查）。
@@ -771,30 +813,25 @@ func (s *Server) loadWorkVersions(ctx context.Context, workID string) ([]model.W
 }
 
 // uniqueWorkSlug 为作品生成同 owner 内唯一的规范 slug（中文标题走离线拼音转写）。
+// 保留名、已占用名与超长截断由 packageid.Deduplicate 统一处理（§5.1）。
 func (s *Server) uniqueWorkSlug(ctx context.Context, ownerID, title, workID string) (string, error) {
 	base, err := packageid.SlugFromTitle(title)
 	if err != nil {
-		base = packageid.FallbackSlug(workID)
-	}
-	base, nerr := packageid.NormalizeSlug(base)
-	if nerr != nil {
-		base = packageid.FallbackSlug(workID)
+		base = packageid.FallbackSlug(title + "-" + workID)
 	}
 	taken, err := s.takenSlugs(ctx, ownerID)
 	if err != nil {
 		return "", err
 	}
-	if !taken[base] {
-		return base, nil
+	list := make([]string, 0, len(taken))
+	for slug := range taken {
+		list = append(list, slug)
 	}
-	for i := 2; i <= 99; i++ {
-		candidate := withSlugSuffix(base, fmt.Sprintf("-%d", i))
-		if packageid.ValidateSlug(candidate) == nil && !taken[candidate] {
-			return candidate, nil
-		}
+	result, derr := packageid.Deduplicate(base, packageid.DedupOptions{Taken: list})
+	if derr != nil {
+		return "", derr
 	}
-	candidate := withSlugSuffix(base, "-"+packageid.ShortHash(workID))
-	return candidate, nil
+	return result.Slug, nil
 }
 
 // takenSlugs 读取同 owner 已占用的规范 slug（作品 + 改名别名），key 为小写。
@@ -954,25 +991,39 @@ func (s *Server) handleCreateVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = r.MultipartForm.RemoveAll() }()
-	input := versionCreateInput{
-		Semver:       strings.TrimSpace(r.FormValue("semver")),
-		Notes:        r.FormValue("notes"),
-		PreviewEntry: strings.TrimSpace(r.FormValue("previewEntry")),
-		UploadID:     strings.TrimSpace(r.FormValue("uploadId")),
-	}
 	// 发布时规范化 SemVer（去前导 v），避免 v1.2.0 与 1.2.0 并存（§3.3.5）。
-	normalizedSemver, semverErr := semver.Normalize(input.Semver)
+	normalizedSemver, semverErr := semver.Normalize(strings.TrimSpace(r.FormValue("semver")))
 	if semverErr != nil {
 		httpx.WriteError(w, r, s.invalid("semver 格式不正确，例如 v1.2.0"))
 		return
 	}
-	input.Semver = normalizedSemver
-	prerelease, preErr := parsePrereleaseFlag(r.FormValue("prerelease"), normalizedSemver)
+	notes := r.FormValue("notes")
+	if len([]rune(notes)) > 4000 {
+		httpx.WriteError(w, r, s.invalid("版本说明不能超过 4000 个字符"))
+		return
+	}
+	prereleaseRaw := strings.TrimSpace(r.FormValue("prerelease"))
+	prerelease, preErr := parsePrereleaseFlag(prereleaseRaw, normalizedSemver)
 	if preErr != nil {
 		httpx.WriteError(w, r, s.invalid("prerelease 必须是布尔值"))
 		return
 	}
-	licenseJSON, licenseSource, licErr := s.versionLegalInput(r, work, "license")
+	requirements, parseErr := parseRequirementsJSON(r.FormValue("requirements"))
+	if parseErr != nil {
+		httpx.WriteError(w, r, parseErr)
+		return
+	}
+	dependencies, parseErr := parseDependenciesJSON(r.FormValue("dependencies"))
+	if parseErr != nil {
+		httpx.WriteError(w, r, parseErr)
+		return
+	}
+	taskSpec, parseErr := parseTaskSpecJSON(r.FormValue("taskSpec"))
+	if parseErr != nil {
+		httpx.WriteError(w, r, parseErr)
+		return
+	}
+	licenseJSON, licErr := parseLegalObjectForm(r.FormValue("license"), "license", 16<<10)
 	if licErr != nil {
 		httpx.WriteError(w, r, licErr)
 		return
@@ -982,31 +1033,13 @@ func (s *Server) handleCreateVersion(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, copyErr)
 		return
 	}
-	if copyrightJSON == nil {
-		// copyright 列 not null；未声明时存空对象，展示层显示「未声明」。
-		copyrightJSON = json.RawMessage("{}")
-	}
-	if len([]rune(input.Notes)) > 4000 {
-		httpx.WriteError(w, r, s.invalid("版本说明不能超过 4000 个字符"))
-		return
-	}
-	var parseErr error
-	input.Requirements, parseErr = parseRequirementsJSON(r.FormValue("requirements"))
-	if parseErr != nil {
-		httpx.WriteError(w, r, parseErr)
-		return
-	}
-	input.Dependencies, parseErr = parseDependenciesJSON(r.FormValue("dependencies"))
-	if parseErr != nil {
-		httpx.WriteError(w, r, parseErr)
-		return
-	}
-	input.TaskSpec, parseErr = parseTaskSpecJSON(r.FormValue("taskSpec"))
-	if parseErr != nil {
-		httpx.WriteError(w, r, parseErr)
-		return
-	}
+	previewEntry := strings.TrimSpace(r.FormValue("previewEntry"))
+	uploadID := strings.TrimSpace(r.FormValue("uploadId"))
+
 	var upload *model.Upload
+	var packageBytes []byte
+	filename := ""
+	contentType := ""
 	if f, hdr, ferr := r.FormFile("artifact"); ferr == nil {
 		defer f.Close()
 		data, rerr := io.ReadAll(io.LimitReader(f, httpx.MaxUploadBody+1))
@@ -1018,46 +1051,36 @@ func (s *Server) handleCreateVersion(w http.ResponseWriter, r *http.Request) {
 			httpx.WriteError(w, r, httpx.Err(http.StatusRequestEntityTooLarge, "invalid", "制品超过 10 MiB 上限"))
 			return
 		}
-		input.Package = data
-		input.Filename = normalizeMultipartFilename(hdr.Filename)
-		input.ContentType = hdr.Header.Get("Content-Type")
-	} else if input.UploadID != "" {
-		upload, err = db.One[model.Upload](r.Context(), s.Store, `select * from uploads where id=$1`, input.UploadID)
-		if err != nil || upload.OwnerID != actor.User.ID {
-			httpx.WriteError(w, r, htpxErr(http.StatusNotFound, "upload_not_found", "上传任务不存在"))
-			return
-		}
-		if upload.AccessTokenID != nil && !s.canUseAgentTransfer(r.Context(), actor, work.OwnerID, upload.AccessTokenID, auth.ScopePublish) {
-			httpx.WriteError(w, r, s.notFound())
-			return
-		}
-		if upload.Status != "uploaded" {
-			httpx.WriteError(w, r, s.conflict("upload_not_ready", "上传任务未完成或已被使用"))
-			return
-		}
-		if time.Now().UTC().After(upload.ExpiresAt) {
-			httpx.WriteError(w, r, s.conflict("upload_expired", "上传任务已过期"))
-			return
-		}
-		data, err := s.Blob.Get(r.Context(), upload.StorageKey)
+		packageBytes = data
+		filename = normalizeMultipartFilename(hdr.Filename)
+		contentType = hdr.Header.Get("Content-Type")
+	} else if uploadID != "" {
+		upload, packageBytes, err = s.LoadCompletedUpload(r.Context(), actor, uploadID)
 		if err != nil {
-			httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取上传内容失败"))
+			httpx.WriteError(w, r, err)
 			return
 		}
-		input.Package = data
-		input.Filename = upload.Filename
+		filename = upload.Filename
 	} else {
 		httpx.WriteError(w, r, s.invalid("必须提供 artifact 文件或 uploadId"))
 		return
 	}
-	analysis, aerr := artifacts.Analyze(kindValue(work.Kind), input.Filename, input.Package, input.PreviewEntry, artifacts.DefaultLimits)
+	_ = contentType
+
+	// 类型识别先于格式校验：kind=pending 的作品必须先从文件名/清单判断格式。
+	resolvedKind, _, _, kindErr := s.resolvePackageKind(r.Context(), work, packageBytes, filename, "", "", normalizedSemver)
+	if kindErr != nil {
+		s.audit(r, "version.create", "work", work.ID, "failed", "kind_conflict", nil)
+		httpx.WriteError(w, r, kindErr)
+		return
+	}
+	analysis, aerr := artifacts.Analyze(resolvedKind, filename, packageBytes, previewEntry, artifacts.DefaultLimits)
 	if aerr != nil {
 		var fe *artifacts.FormatError
 		details := map[string]any{}
 		code := "invalid_artifact"
 		msg := "制品校验失败"
 		if errors.As(aerr, &fe) {
-			code = "invalid_artifact"
 			msg = fe.Message
 			details["reason"] = fe.Code
 			if fe.Path != "" {
@@ -1068,52 +1091,55 @@ func (s *Server) handleCreateVersion(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, httpx.ErrDetails(http.StatusBadRequest, code, msg, details))
 		return
 	}
+
 	now := time.Now().UTC()
 	versionID := ids.New("ver")
-	filesJSON, _ := json.Marshal(analysis.Files)
-	manifestJSON, _ := json.Marshal(analysis.Manifest)
-	// TODO(p1): 版本创建必须同批生成确定性 tarball + manifest 并写 blobs
-	// （dist_sha256/dist_size/manifest_sha256，P1-06/P1-19）；当前仍写旧 raw package 对象，
-	// 待 P1-02 存储迁移后删除，不再作为对外下载来源。
 	version := model.WorkVersion{
-		ID: versionID, WorkID: work.ID, Semver: input.Semver, Notes: input.Notes, Status: "ready",
-		Prerelease: prerelease, License: licenseJSON, LicenseSource: licenseSource, Copyright: copyrightJSON,
-		LegalDetection: json.RawMessage("{}"),
-		Digest:         analysis.Digest, FormatCheck: analysis.FormatCheck,
+		ID: versionID, WorkID: work.ID, Semver: normalizedSemver, Notes: notes, Status: "ready",
+		Prerelease: prerelease, Digest: analysis.Digest, FormatCheck: analysis.FormatCheck,
 		SourceType: "upload", SourceLabel: "本地上传", PreviewEntry: analysis.PreviewEntry,
-		Files: analysis.Files, FilesJSON: filesJSON,
-		Requirements: input.Requirements, Dependencies: input.Dependencies, Manifest: manifestJSON, TaskSpec: input.TaskSpec,
-		CreatedAt: now,
+		Files: analysis.Files, CreatedAt: now,
 	}
-	// 先写对象，避免数据库出现无对象的 ready 版本；冲突时清理对象。
-	if err := s.Blob.Put(r.Context(), storage.PackageKey(versionID), analysis.Package, "application/octet-stream"); err != nil {
-		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "保存制品失败"))
-		return
+	pipelineOpts := VersionPipelineOptions{
+		LicenseJSON: licenseJSON, CopyrightJSON: copyrightJSON,
+		PreviewEntry: previewEntry, PrereleaseExplicit: prereleaseRaw != "",
 	}
-	for i, f := range analysis.Files {
-		if err := s.Blob.Put(r.Context(), storage.FileKey(versionID, f.Path), analysis.Raw[i].Data, f.ContentType); err != nil {
-			httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "保存文件预览对象失败"))
-			return
-		}
-	}
+	var prepared *PreparedVersion
 	err = s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
-		_, err := tx.Exec(r.Context(), `insert into work_versions(id,work_id,semver,notes,status,digest,format_check,
-			prerelease,license,license_source,copyright,legal_detection,
-			source_type,source_label,preview_entry,files,requirements,dependencies,yaji_manifest,task_spec,created_at)
-			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
+		pv, perr := s.prepareVersionContent(r.Context(), tx, work, &version, analysis, pipelineOpts)
+		if perr != nil {
+			return perr
+		}
+		prepared = pv
+		filesJSON, _ := json.Marshal(analysis.Files)
+		version.FilesJSON = filesJSON
+		version.Requirements = requirements
+		version.Dependencies = dependencies
+		version.TaskSpec = taskSpec
+		version.Manifest = prepared.ManifestJSON
+		if _, ierr := tx.Exec(r.Context(), `insert into work_versions(id,work_id,semver,notes,status,digest,format_check,
+				prerelease,license,license_source,copyright,legal_detection,
+				source_type,source_label,preview_entry,files,requirements,dependencies,yaji_manifest,task_spec,
+				dist_sha256,dist_size,manifest_sha256,dist_format,created_at)
+			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)`,
 			version.ID, version.WorkID, version.Semver, version.Notes, version.Status, version.Digest,
 			version.FormatCheck, version.Prerelease, version.License, version.LicenseSource,
 			version.Copyright, version.LegalDetection,
 			version.SourceType, version.SourceLabel, version.PreviewEntry,
-			filesJSON, nullableJSON(version.Requirements), nullableJSON(version.Dependencies), manifestJSON, nullableJSON(version.TaskSpec),
-			version.CreatedAt)
-		if err != nil {
-			return err
+			filesJSON, nullableJSON(version.Requirements), nullableJSON(version.Dependencies),
+			nullableJSON(version.Manifest), nullableJSON(version.TaskSpec),
+			version.DistSHA256, version.DistSize, version.ManifestSHA256, version.DistFormat,
+			version.CreatedAt); ierr != nil {
+			return ierr
+		}
+		// 确定性 tarball/manifest/文件写入内容寻址 blobs（纯包已生成，不重复 Build）。
+		if derr := s.writeVersionArtifacts(r.Context(), tx, prepared); derr != nil {
+			return derr
 		}
 		if upload != nil {
-			tag, err := tx.Exec(r.Context(), `update uploads set status='used', used_at=now() where id=$1 and status='uploaded'`, upload.ID)
-			if err != nil {
-				return err
+			tag, uerr := tx.Exec(r.Context(), `update uploads set status='used', used_at=now() where id=$1 and status='uploaded'`, upload.ID)
+			if uerr != nil {
+				return uerr
 			}
 			if tag.RowsAffected() != 1 {
 				return errors.New("upload already used")
@@ -1122,9 +1148,14 @@ func (s *Server) handleCreateVersion(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		s.cleanupVersionObjects(r.Context(), version.Files, versionID)
+		var ae *httpx.APIError
+		if errors.As(err, &ae) {
+			s.audit(r, "version.create", "work", work.ID, "failed", ae.Code, nil)
+			httpx.WriteError(w, r, ae)
+			return
+		}
 		if db.IsUniqueViolation(err) {
-			s.audit(r, "version.create", "work", work.ID, "failed", "version_exists", map[string]any{"semver": input.Semver})
+			s.audit(r, "version.create", "work", work.ID, "failed", "version_exists", map[string]any{"semver": normalizedSemver})
 			httpx.WriteError(w, r, s.conflict("version_conflict", "同一作品下该版本号已存在，不能覆盖已发布或已创建版本"))
 			return
 		}
@@ -1133,9 +1164,20 @@ func (s *Server) handleCreateVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	vv, _ := s.buildVersionView(r.Context(), actor, work, &version, false)
-	s.audit(r, "version.create", "version", version.ID, "success", "", map[string]any{"workId": work.ID, "semver": version.Semver, "digest": version.Digest})
+	s.audit(r, "version.create", "version", version.ID, "success", "", map[string]any{
+		"workId": work.ID, "semver": version.Semver, "digest": version.Digest,
+		"distSha256": ptrValue(version.DistSHA256), "kind": kindValue(work.Kind),
+	})
 	setOperationResult(r, map[string]any{"workId": work.ID, "versionId": version.ID, "digest": version.Digest, "status": "ready"})
-	httpx.WriteJSON(w, http.StatusCreated, map[string]any{"version": vv, "operationId": httpx.OperationID(r.Context())})
+	resp := map[string]any{
+		"version": vv, "operationId": httpx.OperationID(r.Context()),
+		"kind": work.Kind, "kindStatus": work.KindStatus(), "kindSource": work.KindSource,
+		"kindConfidence": work.KindConfidence, "docSubtype": work.DocSubtype,
+		"license": version.License, "licenseSource": version.LicenseSource, "copyright": version.Copyright,
+		"licenseConflict": prepared != nil && prepared.LicenseConflict,
+		"legalDetection":  version.LegalDetection, "dist": distView(&version),
+	}
+	httpx.WriteJSON(w, http.StatusCreated, resp)
 }
 
 func (s *Server) cleanupVersionObjects(ctx context.Context, files []model.FileMeta, versionID string) {
@@ -1365,13 +1407,36 @@ func (s *Server) handlePatchVersion(w http.ResponseWriter, r *http.Request) {
 			httpx.WriteError(w, r, httpx.Err(http.StatusConflict, "work_published_immutable", "版本发布后不能修改 "+field))
 			return
 		}
-		validated, verr := validateLegalJSONObject(v, field, 16<<10)
-		if verr != nil {
-			httpx.WriteError(w, r, verr)
+		if field == "license" {
+			// 作者手动确认协议：校验/规范化后以 licenseSource=user 落库，冲突证据保留在 legalDetection。
+			var lic legaldoc.License
+			if err := json.Unmarshal(v, &lic); err != nil {
+				httpx.WriteError(w, r, httpx.Err(http.StatusBadRequest, "invalid_license", "license 必须是协议对象"))
+				return
+			}
+			lic = legaldoc.NormalizeLicense(lic)
+			if err := legaldoc.ValidateLicense(lic); err != nil {
+				httpx.WriteError(w, r, httpx.Err(http.StatusBadRequest, "invalid_license", "协议字段不合法："+err.Error()))
+				return
+			}
+			body, _ := json.Marshal(lic)
+			sets = append(sets, "license = "+ph(body), "license_source = 'user'")
+			changed = append(changed, "license", "licenseSource")
+			continue
+		}
+		var cp legaldoc.Copyright
+		if err := json.Unmarshal(v, &cp); err != nil {
+			httpx.WriteError(w, r, s.invalid("copyright 必须是版权对象"))
 			return
 		}
-		sets = append(sets, field+" = "+ph([]byte(validated)))
-		changed = append(changed, field)
+		cp = legaldoc.NormalizeCopyright(cp)
+		if err := legaldoc.ValidateCopyright(cp); err != nil {
+			httpx.WriteError(w, r, s.invalid("版权字段不合法："+err.Error()))
+			return
+		}
+		body, _ := json.Marshal(cp)
+		sets = append(sets, "copyright = "+ph(body))
+		changed = append(changed, "copyright")
 	}
 	if len(sets) == 0 {
 		httpx.WriteError(w, r, s.invalid("没有可更新的字段"))
@@ -1453,17 +1518,16 @@ func (s *Server) handleForkVersion(w http.ResponseWriter, r *http.Request) {
 	var manifest []byte = version.Manifest
 	copyFiles := version.Files
 	var reqJSON, depJSON, taskJSON []byte = version.Requirements, version.Dependencies, version.TaskSpec
-	// TODO(p1): Fork 应复制/引用确定性 tarball 对象（P1-06），当前仍复制旧 raw package。
-	if err := s.Blob.Copy(r.Context(), storage.PackageKey(version.ID), storage.PackageKey(newVersionID), "application/octet-stream"); err != nil {
-		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "复制制品包失败"))
-		return
-	}
-	for i, f := range copyFiles {
-		if err := s.Blob.Copy(r.Context(), storage.FileKey(version.ID, f.Path), storage.FileKey(newVersionID, f.Path), f.ContentType); err != nil {
-			s.logger.Error("复制预览对象失败", "error", err, "index", i)
-			httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "复制文件对象失败"))
+	// Fork 按内容寻址读取源版本文件，再为新版本生成确定性 tarball（同内容自动去重）。
+	forkFiles := make([]dist.File, 0, len(version.Files))
+	for _, f := range version.Files {
+		data, rerr := s.readVersionFileBlob(r.Context(), f)
+		if rerr != nil {
+			s.logger.Error("读取 Fork 源文件失败", "error", rerr, "versionId", version.ID, "path", f.Path)
+			httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "源版本文件对象不可用"))
 			return
 		}
+		forkFiles = append(forkFiles, dist.File{Path: f.Path, Data: data})
 	}
 	slug, err := s.uniqueWorkSlug(r.Context(), actor.User.ID, work.Title, newWorkID)
 	if err != nil {
@@ -1533,6 +1597,11 @@ func (s *Server) handleForkVersion(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		// 新版本写入内容寻址 blobs 并回填 dist_*/manifest_sha256，再重算指针。
+		svc := registry.New(s.Cfg, s.Store, s.Blob)
+		if _, derr := svc.PersistVersionArtifacts(r.Context(), tx, &newWork, &newVersion, forkFiles); derr != nil {
+			return derr
+		}
 		// Fork 首版的 default/latest 也由同一套 SemVer 规则重算：预发布首版不进 default。
 		defID, latestID, ferr := recomputeVersionPointers(r.Context(), tx, newWork.ID)
 		if ferr != nil {
@@ -1543,7 +1612,6 @@ func (s *Server) handleForkVersion(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		s.cleanupVersionObjects(r.Context(), copyFiles, newVersionID)
 		if errors.Is(err, errForkUnavailable) {
 			httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "not_found", "作品不存在"))
 			return
@@ -1553,6 +1621,7 @@ func (s *Server) handleForkVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cards, _ := s.buildCards(r.Context(), actor, []model.Work{newWork})
+	s.recordAnalytics(r, analytics.EventWorkFork, work.ID, version.ID, work.OwnerID, actor, "fork")
 	s.audit(r, "work.fork", "work", newWork.ID, "success", "", map[string]any{"sourceWorkId": work.ID, "sourceVersionId": version.ID})
 	setOperationResult(r, map[string]any{"workId": newWork.ID, "sourceWorkId": work.ID, "sourceVersionId": version.ID})
 	httpx.WriteJSON(w, http.StatusCreated, map[string]any{"work": cards[0], "operationId": httpx.OperationID(r.Context())})

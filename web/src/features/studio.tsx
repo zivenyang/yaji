@@ -760,6 +760,7 @@ function LegalCard({ work, version, detection, onChanged }: {
   const [holder, setHolder] = useState(version.copyright?.holder ?? '')
   const [years, setYears] = useState(version.copyright?.years ?? '')
   const [notice, setNotice] = useState(version.copyright?.notice ?? '')
+  const licenses = useApiQuery(['licenses'], () => api.licenses())
   const conflict = version.licenseConflict || detection?.license?.conflict === true
   const evidence = detection?.license?.evidence ?? []
   const copyrightFiles = detection?.copyright?.files ?? []
@@ -833,7 +834,10 @@ function LegalCard({ work, version, detection, onChanged }: {
               </SelectGroup></SelectContent>
             </Select>
           </Field>
-          {kind === 'spdx' ? <Field><FieldLabel htmlFor="legal-spdx">{t('studio.legal.spdxId')}</FieldLabel><Input id="legal-spdx" value={spdxId} maxLength={80} placeholder={t('studio.legal.spdxPlaceholder')} onChange={event => setSpdxId(event.target.value)} /></Field> : null}
+          {kind === 'spdx' ? <Field><FieldLabel htmlFor="legal-spdx">{t('studio.legal.spdxId')}</FieldLabel><Input id="legal-spdx" list="legal-spdx-options" value={spdxId} maxLength={80} placeholder={t('studio.legal.spdxPlaceholder')} onChange={event => setSpdxId(event.target.value)} />
+            <datalist id="legal-spdx-options">{licenses.data?.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}</datalist>
+            {licenses.error ? <FieldDescription>{t('common.loadFailed')}</FieldDescription> : null}
+          </Field> : null}
           {kind === 'custom' ? <>
             <Field><FieldLabel htmlFor="legal-name">{t('studio.legal.customName')}</FieldLabel><Input id="legal-name" value={customName} maxLength={200} onChange={event => setCustomName(event.target.value)} /></Field>
             <Field><FieldLabel htmlFor="legal-text">{t('studio.legal.customText')}</FieldLabel><Textarea id="legal-text" value={customText} maxLength={16384} onChange={event => setCustomText(event.target.value)} /></Field>

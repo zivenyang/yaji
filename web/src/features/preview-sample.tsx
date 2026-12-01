@@ -14,6 +14,7 @@ import type { Language, Translate } from '@/lib/i18n'
 import { useI18n } from '@/lib/i18n-context'
 import { versionStatusText, workTypeLabel } from '@/lib/labels'
 import { useApiQuery } from '@/lib/use-api'
+import { pickDocumentEntry, pickFileEntry, readVersionFileText } from '@/lib/version-file'
 import { cn } from '@/lib/utils'
 
 const previewRoute = getRouteApi('/preview/$workId')
@@ -130,17 +131,18 @@ function PreviewFrame({ work, version, children }: { work: WorkCard; version: Ve
 
 function FileEntryPreview({ work, version }: { work: WorkCard; version: VersionView }) {
   const { t } = useI18n()
-  const entryPath = version.preview?.entryPath ?? ''
-  const query = useApiQuery(['file-preview', work.id, version.id, entryPath], () => api.getFile(work.id, version.id, entryPath))
+  const entryPath = pickFileEntry(version)
+  const query = useApiQuery(['file-preview', work.id, version.id, entryPath], () => readVersionFileText(work, version, entryPath))
+  if (!entryPath) return <p className="p-4 text-sm text-muted-foreground">{t('preview.doc.noEntry')}</p>
   if (query.loading) return <div className="grid size-full place-items-center p-4"><LoadingBlock label={t('preview.file.loading')} /></div>
   if (query.error) return <div className="grid size-full place-items-center p-4"><ErrorBlock error={query.error} title={t('preview.file.failed')} onRetry={query.reload} /></div>
   return <pre tabIndex={0} aria-label={t('preview.file.aria')} className="size-full overflow-auto bg-muted p-4 text-sm whitespace-pre-wrap wrap-anywhere"><code>{query.data || t('files.emptyFile')}</code></pre>
 }
 
-function DocumentPreview({ work, version }: { work: WorkCard; version: VersionView }) {
+function DocumentPreview({ work, version, entryPath }: { work: WorkCard; version: VersionView; entryPath: string }) {
   const { t } = useI18n()
-  const entryPath = version.preview?.entryPath ?? ''
-  const query = useApiQuery(['document-preview', work.id, version.id, entryPath], () => api.getFile(work.id, version.id, entryPath))
+  const query = useApiQuery(['document-preview', work.id, version.id, entryPath], () => readVersionFileText(work, version, entryPath))
+  if (!entryPath) return <p className="text-sm text-muted-foreground">{t('preview.doc.noEntry')}</p>
   if (query.loading) return <LoadingBlock label={t('preview.doc.loading')} />
   if (query.error) return <ErrorBlock error={query.error} title={t('preview.doc.failed')} onRetry={query.reload} />
   const text = query.data ?? ''
@@ -168,14 +170,14 @@ export function WorkPreview({ work, version }: { work: WorkCard; version: Versio
   if (version.preview?.kind === 'document') return <PreviewFrame work={work} version={version}>
     <div className="flex max-h-[72vh] justify-center overflow-auto bg-muted/30 p-4 sm:p-6">
       <div className="aspect-[4/5] w-full max-w-lg overflow-y-auto rounded-lg border bg-background p-5 shadow-sm sm:p-6">
-        <DocumentPreview work={work} version={version} />
+        <DocumentPreview work={work} version={version} entryPath={pickDocumentEntry(version)} />
       </div>
     </div>
   </PreviewFrame>
   if (version.preview?.kind === 'collection') return <PreviewFrame work={work} version={version}>
     <div className="bg-muted/30 p-3 sm:p-4">
-      {version.preview.entryPath
-        ? <div className="mx-auto max-h-[60vh] w-full max-w-2xl overflow-y-auto rounded-lg border bg-background p-5 shadow-sm sm:p-6"><DocumentPreview work={work} version={version} /></div>
+      {pickDocumentEntry(version)
+        ? <div className="mx-auto max-h-[60vh] w-full max-w-2xl overflow-y-auto rounded-lg border bg-background p-5 shadow-sm sm:p-6"><DocumentPreview work={work} version={version} entryPath={pickDocumentEntry(version)} /></div>
         : <p className="py-6 text-center text-sm text-muted-foreground">{t('detail.collection.generated')}</p>}
     </div>
   </PreviewFrame>
@@ -183,7 +185,7 @@ export function WorkPreview({ work, version }: { work: WorkCard; version: Versio
     if (work.kind === 'prompt') return <PreviewFrame work={work} version={version}>
       <div className="flex justify-center bg-muted/30 p-4 sm:p-6">
         <div className="max-h-[60vh] w-full max-w-2xl overflow-y-auto rounded-lg border bg-background p-5 shadow-sm sm:p-6">
-          <DocumentPreview work={work} version={version} />
+          <DocumentPreview work={work} version={version} entryPath={pickFileEntry(version)} />
         </div>
       </div>
     </PreviewFrame>

@@ -116,6 +116,7 @@ export type WorkCapabilities = {
 export type WorkIssues = {
   enabled: boolean
   visibility: 'public' | 'internal'
+  openCount: number
 }
 
 /** 协议声明；版本快照，不是作品可变标签（§3.3.8 / §4.9）。 */
@@ -161,6 +162,7 @@ export type VersionDist = {
   sha256: string
   size: number
   format: string
+  contentType?: string | null
 }
 
 export type WorkModeration = {
@@ -181,6 +183,16 @@ export type WorkStats = {
   likes: number
   bookmarks: number
   forks: number
+}
+
+/** GET /api/works/{workId}/stats 公开聚合。 */
+export type WorkStatsResponse = {
+  likes: number
+  bookmarks: number
+  forks: number
+  installs: number
+  views: number | null
+  installCountVisible: boolean
 }
 
 export type WorkCard = {
@@ -239,7 +251,8 @@ export type VersionPreviewKind = 'web' | 'document' | 'collection' | 'file'
 
 export type VersionPreview = {
   kind: VersionPreviewKind
-  entryPath: string
+  /** 真实 API 的 document/file 预览可能没有入口文件。 */
+  entryPath: string | null
   url: string | null
 }
 
@@ -406,7 +419,6 @@ export type PublishVersionResult = {
 }
 
 export type PreviewTicket = { url: string; expiresAt: string | null }
-export type DownloadTicket = { url: string; sha256: string; size: number; expiresAt: string | null }
 export type LikeResult = { liked: boolean; count: number }
 export type FollowResult = { followed: boolean; followers: number }
 
@@ -539,6 +551,7 @@ export type PackageMetadata = {
   license: LicenseDeclaration | null
   copyright: CopyrightDeclaration | null
   origin: { instanceId: string; package: string } | null
+  updatedAt: string | null
 }
 
 /** 包解析结果（artifact-registry.md §0.6）。 */
@@ -562,39 +575,67 @@ export type PackageAvailability = {
   slug: string
   normalized: string
   available: boolean
+  /** 服务端是否自动生成过候选 slug。 */
+  generated: boolean
   suggestions: string[]
   reason: string | null
 }
 
+/** GET /api/licenses：内置 SPDX/CC 列表（P1 Web 只用于 SPDX 输入建议）。 */
+export type LicenseOption = {
+  id: string
+  name: string
+  url: string | null
+  hasText: boolean
+}
+
 export type RegistryDiscovery = {
+  schema: string
   protocol: string
+  instance: string
   origin: string
-  catalog: string
-  packages: string
+  distFormat: string
+  endpoints: {
+    catalog: string
+    dist: string
+    files: string
+    manifest: string
+    packument: string
+  }
 }
 
 export type RegistryCatalogEntry = {
   package: string
+  workId: string
+  owner: { id: string; username: string; displayName: string }
+  visibility: WorkVisibility
+  archived: boolean
   updatedAt: string | null
 }
 
+/** Registry packument 与 /api/packages/{owner}/{slug} 同形并带 updatedAt。 */
 export type RegistryPackument = {
   package: string
-  distTags: Record<string, string>
-  versions: PackageVersionSummary[]
+  owner: { id: string; username: string; displayName: string }
   visibility: WorkVisibility
   archived: boolean
-  takedown: boolean
+  moderation: WorkModeration
+  distTags: { latest: string | null; next: string | null }
+  defaultVersionId: string | null
+  latestVersion: LatestVersionRef | null
+  versions: VersionSummary[]
   license: LicenseDeclaration | null
-  origin: string | null
+  copyright: CopyrightDeclaration | null
+  origin: { instanceId: string; package: string } | null
+  updatedAt: string | null
 }
 
-/** Registry 只读 manifest；字段沿用 registry-storage-mirror.md 的示例。 */
 export type RegistryManifest = {
   schema: string
   package: string
   version: string
   kind: WorkKind | null
+  tool: string | null
   dist: VersionDist | null
   files: VersionFile[]
   license: LicenseDeclaration | null

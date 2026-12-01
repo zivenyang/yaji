@@ -57,6 +57,21 @@ export function packageApiPath(owner: string, slug: string): string {
   return `/api/packages/${encodeURIComponent(owner)}/${encodeURIComponent(slug)}`
 }
 
+/** 确定性 tarball 下载地址；真实 API 为 GET 直接返回附件字节，不是票据 JSON。 */
+export function packageDistUrl(packageName: string | null | undefined, version: string): string {
+  const parsed = parsePackageName(packageName)
+  if (!parsed) return ''
+  return `${packageApiPath(parsed.owner, parsed.slug)}/${encodeURIComponent(normalizeSemver(version))}/dist`
+}
+
+/** Registry 只读文件地址（公开、未下架、已发布版本）；路径按段编码。 */
+export function registryFileUrl(packageName: string | null | undefined, version: string, filePath: string): string {
+  const parsed = parsePackageName(packageName)
+  if (!parsed || !filePath) return ''
+  const encodedPath = filePath.split('/').filter(Boolean).map(encodeURIComponent).join('/')
+  return `${registryApiPath(parsed.owner, parsed.slug)}/${encodeURIComponent(normalizeSemver(version))}/files/${encodedPath}`
+}
+
 export function registryApiPath(owner: string, slug: string): string {
   return `/api/registry/packages/${encodeURIComponent(owner)}/${encodeURIComponent(slug)}`
 }

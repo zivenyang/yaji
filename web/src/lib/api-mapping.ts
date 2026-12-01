@@ -7,15 +7,15 @@
 import type {
   AdminAppeal, AdminModerationOverview, AdminModerationWork, AdminOverview, AdminQuarantinedVersion,
   ApiErrorPayload, AppealDecision, AppealStatus, AppealSubmission, Approval, ApprovalOutcome, ApprovalStatus,
-  AuditRecord, BookmarkView, CopyrightDeclaration, DecideAppealInput, DocSubtype, DownloadTicket, Feedback,
+  AuditRecord, BookmarkView, CopyrightDeclaration, DecideAppealInput, DocSubtype, Feedback,
   FeedbackStatus, FollowingUser, FollowResult, Identity, InstanceInfo, JobRecord, KindConfidence, KindSource,
   KindStatus, LatestVersionRef, LegalDetection, LicenseDeclaration, LicenseKind, LicenseSource, LikeResult,
   MemberSummary, ModerationAction, ModerationActionKind, ModerationCategory, ModerationScope, ModerationState,
-  MyAppeal, PackageAvailability, PackageMetadata, PackageResolution, PackageVersionSummary, Page, PreviewTicket,
+  LicenseOption, MyAppeal, PackageAvailability, PackageMetadata, PackageResolution, Page, PreviewTicket,
   PublishVersionResult, RegistryCatalogEntry, RegistryDiscovery, RegistryHealth, RegistryManifest,
   RegistryPackument, RestoreInput, SessionResponse, TakedownInput, UploadComplete, UploadPartClaim, UploadPartResult, UploadSession,
   UploadStatus, User, UserProfile, UserRole, UserStatus, VersionDist, VersionStatus, VersionSummary, VersionView,
-  WorkAppealSummary, WorkCard, WorkEnvironment, WorkKind, WorkModeration, WorkModerationAction, WorkModerationDetail, WorkState,
+  WorkAppealSummary, WorkCard, WorkEnvironment, WorkKind, WorkModeration, WorkModerationAction, WorkModerationDetail, WorkState, WorkStatsResponse,
   WorkStats, WorkView,
 } from './api-types.ts'
 import { isPrereleaseSemver } from './package-ref.ts'
@@ -218,9 +218,11 @@ export function mapFollowResult(raw: unknown): FollowResult {
 
 function mapOwner(raw: unknown, fallback = '未知维护者'): { id: string; displayName: string } {
   if (isRecord(raw)) {
+    const id = asString(raw.id)
+    // 真实 admin/appeals 的 work.owner 只有 id；优先展示 id 而不是丢失主体。
     return {
-      id: asString(raw.id),
-      displayName: asString(raw.displayName, asString(raw.username, asString(raw.name, fallback))),
+      id,
+      displayName: asString(raw.displayName, asString(raw.username, asString(raw.name, id || fallback))),
     }
   }
   if (typeof raw === 'string' && raw) return { id: '', displayName: raw }
@@ -346,6 +348,7 @@ export function mapWorkCard(raw: unknown): WorkCard {
     issues: {
       enabled: asRecord(record.issues).enabled === undefined ? true : asBoolean(asRecord(record.issues).enabled),
       visibility: asRecord(record.issues).visibility === 'public' ? 'public' : 'internal',
+      openCount: asNumber(asRecord(record.issues).openCount),
     },
     featured: asBoolean(record.featured),
     defaultVersionId: asNullableString(record.defaultVersionId),
@@ -385,7 +388,7 @@ function mapVersionDist(raw: unknown): VersionDist | null {
   const record = asRecord(raw)
   const sha256 = asString(record.sha256)
   if (!sha256) return null
-  return { sha256, size: asNumber(record.size), format: asString(record.format, 'tgz-v1') }
+  return { sha256, size: asNumber(record.size), format: asString(record.format, 'tgz-v1'), contentType: asNullableString(record.contentType) }
 }
 
 function mapPreview(raw: unknown): VersionView['preview'] {
@@ -393,7 +396,7 @@ function mapPreview(raw: unknown): VersionView['preview'] {
   if (record.kind === 'web' || record.kind === 'document' || record.kind === 'collection' || record.kind === 'file') {
     return {
       kind: record.kind,
-      entryPath: asString(record.entryPath),
+      entryPath: asNullableString(record.entryPath),
       url: asNullableString(record.url),
     }
   }
@@ -725,16 +728,6 @@ export function mapPreviewTicket(raw: unknown): PreviewTicket {
   return { url: asString(record.url), expiresAt: asNullableString(record.expiresAt) }
 }
 
-export function mapDownloadTicket(raw: unknown): DownloadTicket {
-  const record = asRecord(raw)
-  return {
-    url: asString(record.url),
-    sha256: asString(record.sha256),
-    size: asNumber(record.size),
-    expiresAt: asNullableString(record.expiresAt),
-  }
-}
-
 export function mapLikeResult(raw: unknown): LikeResult {
   const record = asRecord(raw)
   return { liked: asBoolean(record.liked), count: asNumber(record.count) }
@@ -810,18 +803,6 @@ export function mapPublishVersionResult(raw: unknown): PublishVersionResult {
 
 // ---- packages / registry ---------------------------------------------------
 
-export function mapPackageVersionSummary(raw: unknown): PackageVersionSummary {
-  const record = asRecord(raw)
-  return {
-    version: asString(record.version, asString(record.semver)),
-    versionId: asString(record.versionId, asString(record.id)),
-    prerelease: asBoolean(record.prerelease) || isPrereleaseSemver(asString(record.version, asString(record.semver))),
-    digest: asString(record.digest),
-    dist: mapVersionDist(record.dist),
-    publishedAt: asNullableString(record.publishedAt),
-  }
-}
-
 export function mapPackageMetadata(raw: unknown): PackageMetadata {
   const record = asRecord(raw)
   const distTags = asRecord(record.distTags)
@@ -849,6 +830,7 @@ export function mapPackageMetadata(raw: unknown): PackageMetadata {
       instanceId: asString(origin.instanceId),
       package: asString(origin.package),
     } : null,
+    updatedAt: asNullableString(record.updatedAt),
   }
 }
 
@@ -877,6 +859,7 @@ export function mapPackageAvailability(raw: unknown): PackageAvailability {
     slug: asString(record.slug),
     normalized: asString(record.normalized, asString(record.slug)),
     available: asBoolean(record.available),
+    generated: asBoolean(record.generated),
     suggestions: stringArray(record.suggestions),
     reason: asNullableString(record.reason),
   }
@@ -884,33 +867,46 @@ export function mapPackageAvailability(raw: unknown): PackageAvailability {
 
 export function mapRegistryDiscovery(raw: unknown): RegistryDiscovery {
   const record = asRecord(raw)
+  const endpoints = asRecord(record.endpoints)
   return {
+    schema: asString(record.schema, 'yaji-registry/v1'),
     protocol: asString(record.protocol, '1'),
+    instance: asString(record.instance),
     origin: asString(record.origin),
-    catalog: asString(record.catalog),
-    packages: asString(record.packages),
+    distFormat: asString(record.distFormat, 'tgz-v1'),
+    endpoints: {
+      catalog: asString(endpoints.catalog),
+      dist: asString(endpoints.dist),
+      files: asString(endpoints.files),
+      manifest: asString(endpoints.manifest),
+      packument: asString(endpoints.packument),
+    },
   }
 }
 
 export function mapRegistryCatalogEntry(raw: unknown): RegistryCatalogEntry {
   const record = asRecord(raw)
-  return { package: asString(record.package), updatedAt: asNullableString(record.updatedAt) }
+  const owner = asRecord(record.owner)
+  return {
+    package: asString(record.package),
+    workId: asString(record.workId),
+    owner: {
+      id: asString(owner.id),
+      username: asString(owner.username),
+      displayName: asString(owner.displayName),
+    },
+    visibility: record.visibility === 'public' ? 'public' : 'private',
+    archived: asBoolean(record.archived),
+    updatedAt: asNullableString(record.updatedAt),
+  }
 }
 
 export function mapRegistryPackument(raw: unknown): RegistryPackument {
   const record = asRecord(raw)
-  const distTagsRaw = asRecord(record.distTags)
-  const distTags: Record<string, string> = {}
-  for (const [key, value] of Object.entries(distTagsRaw)) if (typeof value === 'string') distTags[key] = value
+  const metadata = mapPackageMetadata(record)
   return {
-    package: asString(record.package),
-    distTags,
-    versions: asArray(record.versions).map(mapPackageVersionSummary),
-    visibility: record.visibility === 'public' ? 'public' : 'private',
-    archived: asBoolean(record.archived),
-    takedown: asBoolean(record.takedown),
-    license: mapLicense(record.license),
-    origin: asNullableString(record.origin),
+    ...metadata,
+    updatedAt: asNullableString(record.updatedAt),
   }
 }
 
@@ -922,6 +918,7 @@ export function mapRegistryManifest(raw: unknown): RegistryManifest {
     package: asString(record.package),
     version: asString(record.version),
     kind: isWorkKind(kindRaw) ? kindRaw : null,
+    tool: asNullableString(record.tool),
     dist: mapVersionDist(record.dist),
     files: asArray(record.files).filter(isRecord).map(file => ({
       path: asString(file.path),
@@ -931,6 +928,34 @@ export function mapRegistryManifest(raw: unknown): RegistryManifest {
     })),
     license: mapLicense(record.license),
     copyright: mapCopyright(record.copyright),
+  }
+}
+
+export function mapLicenseOption(raw: unknown): LicenseOption {
+  const record = asRecord(raw)
+  return {
+    id: asString(record.id),
+    name: asString(record.name),
+    url: asNullableString(record.url),
+    hasText: asBoolean(record.hasText),
+  }
+}
+
+export function mapLicenseOptions(payload: unknown): LicenseOption[] {
+  const record = asRecord(payload)
+  const raw = Array.isArray(record.licenses) ? record.licenses : Array.isArray(payload) ? payload : []
+  return raw.map(mapLicenseOption)
+}
+
+export function mapWorkStatsResponse(raw: unknown): WorkStatsResponse {
+  const record = asRecord(raw)
+  return {
+    likes: asNumber(record.likes),
+    bookmarks: asNumber(record.bookmarks),
+    forks: asNumber(record.forks),
+    installs: asNumber(record.installs),
+    views: typeof record.views === 'number' && Number.isFinite(record.views) ? asNumber(record.views) : null,
+    installCountVisible: record.installCountVisible === undefined ? true : asBoolean(record.installCountVisible),
   }
 }
 

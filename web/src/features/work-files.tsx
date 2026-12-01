@@ -1,13 +1,12 @@
 import { Download, FileText } from 'lucide-react'
-import { useState } from 'react'
 import { ErrorBlock, LoadingBlock } from '@/components/async-state'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { api } from '@/lib/api'
-import { localizeApiErrorMessage } from '@/lib/api-errors'
 import type { VersionFile, VersionView, WorkCard } from '@/lib/api-types'
 import { useI18n } from '@/lib/i18n-context'
+import { packageDistUrl } from '@/lib/package-ref'
 import { useApiQuery } from '@/lib/use-api'
+import { readVersionFileText } from '@/lib/version-file'
 
 function formatBytes(size: number, unknown: string): string {
   if (!Number.isFinite(size) || size < 0) return unknown
@@ -17,33 +16,18 @@ function formatBytes(size: number, unknown: string): string {
 }
 
 /**
- * 确定性 tarball 下载：锁定精确版本，不使用 latest/next（§6.2）。
- * 仅在作品有稳定包名时显示；没有包名时不伪造下载入口。
+ * 确定性 tarball 下载：真实 API 为 GET 直接返回 attachment 字节，
+ * 不是票据 JSON；锁定精确版本，不使用 latest/next。
  */
 export function PackageDownloadButton({ work, version, className }: { work: WorkCard; version: VersionView; className?: string }) {
-  const { t, language } = useI18n()
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  if (!work.packageName || (!work.allowDownload && !work.capabilities.canEdit)) return null
-  async function download() {
-    if (!work.packageName) return
-    setPending(true)
-    setError(null)
-    try {
-      const ticket = await api.packageDist(work.packageName, version.semver)
-      window.location.assign(ticket.url)
-    } catch (cause) {
-      setError(localizeApiErrorMessage(cause, language) || t('files.downloadFailed'))
-    } finally {
-      setPending(false)
-    }
-  }
-  return <div className="grid gap-1">
-    <Button type="button" variant="outline" size="sm" className={className} disabled={pending} onClick={() => void download()}>
-      <Download data-icon="inline-start" aria-hidden="true" />{pending ? t('files.downloadPending') : t('files.downloadAll')}
-    </Button>
-    {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
-  </div>
+  const { t } = useI18n()
+  const url = work.packageName ? packageDistUrl(work.packageName, version.semver) : ''
+  if (!url || (!work.allowDownload && !work.capabilities.canEdit)) return null
+  return <Button asChild variant="outline" size="sm" className={className}>
+    <a href={url} download={url.split('/').at(-1) ?? true}>
+      <Download data-icon="inline-start" aria-hidden="true" />{t('files.downloadAll')}
+    </a>
+  </Button>
 }
 
 export function WorkFiles({ work, version, download = false }: { work: WorkCard; version: VersionView; download?: boolean }) {
@@ -85,7 +69,7 @@ function FileRow({ work, version, file }: { work: WorkCard; version: VersionView
 
 function FileContent({ work, version, file }: { work: WorkCard; version: VersionView; file: VersionFile }) {
   const { t } = useI18n()
-  const query = useApiQuery(['file', work.id, version.id, file.path], () => api.getFile(work.id, version.id, file.path))
+  const query = useApiQuery(['file', work.id, version.id, file.path], () => readVersionFileText(work, version, file.path))
   if (query.loading) return <LoadingBlock label={t('files.loading')} />
   if (query.error) return <ErrorBlock error={query.error} title={t('files.loadFailed')} onRetry={query.reload} />
   const text = query.data ?? ''

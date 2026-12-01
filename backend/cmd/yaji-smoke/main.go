@@ -1416,13 +1416,15 @@ func run() error {
 		}
 		workID := str(created, "id")
 		st.works = append(st.works, workID)
-		var builder bytes.Buffer
-		builder.WriteString("<!doctype html><html><head><meta charset=\"utf-8\"><title>大页面</title></head><body>")
-		for builder.Len() < 6<<20 {
-			builder.WriteString("<p>padding-for-multipart-smoke</p>\n")
+		// 分片上传要求包 > partSize（5MiB），同时单文件 ≤5MiB、包 ≤10MiB：
+		// 用 3 个 2MiB 的不可压缩二进制文件组成 ZIP（约 6MiB，2 个分片）。
+		files := map[string][]byte{}
+		for i := 0; i < 3; i++ {
+			blob := make([]byte, 2<<20)
+			_, _ = rand.Read(blob)
+			files[fmt.Sprintf("data/part-%d.bin", i+1)] = blob
 		}
-		builder.WriteString("</body></html>")
-		data := builder.Bytes()
+		data := zipFiles(files)
 		partSize := 5 << 20
 		status, up, _, err := owner.json(http.MethodPost, "/api/transfers/uploads", map[string]any{
 			"filename": "big.html", "size": len(data), "sha256": shaPrefixed(data),
@@ -1664,7 +1666,7 @@ func run() error {
 	})
 	check("管理员直接下架 → 410/404 + 固定版 version_not_found + owner 边界", func() error {
 		status, out, _, err := admin.json(http.MethodPost, "/api/admin/works/"+st.workID+"/takedown", map[string]any{
-			"category": "test", "internalReason": "smoke 下架测试理由（不少于十个字）",
+			"category": "other", "internalReason": "smoke 下架测试理由（不少于十个字）",
 		}, nil)
 		if err != nil || status != http.StatusOK {
 			return fmt.Errorf("下架 HTTP %d %s %v", status, apiErr(out), err)
@@ -1726,17 +1728,18 @@ func run() error {
 	})
 	check("单版隔离 → version_not_found → 恢复", func() error {
 		status, out, _, _ := admin.json(http.MethodPost, "/api/admin/works/"+st.workID+"/versions/"+st.v3+"/takedown", map[string]any{
-			"category": "test", "internalReason": "smoke 单版隔离测试理由（不少于十个字）",
+			"category": "other", "internalReason": "smoke 单版隔离测试理由（不少于十个字）",
 		}, nil)
 		if status != http.StatusOK {
 			return fmt.Errorf("单版隔离 HTTP %d %s", status, apiErr(out))
 		}
+		versionActionID := str(out, "actionId")
 		status, fixed, _, _ := anon.json(http.MethodGet, "/api/works/"+st.workID+"?version=1.2.0", nil, nil)
 		if status != http.StatusNotFound || str(fixed, "error", "code") != "version_not_found" {
 			return fmt.Errorf("隔离版公开读取期望 404 version_not_found，实际 %d/%s", status, str(fixed, "error", "code"))
 		}
 		status, restored, _, _ := admin.json(http.MethodPost, "/api/admin/works/"+st.workID+"/versions/"+st.v3+"/restore", map[string]any{
-			"reason": "smoke 复核恢复",
+			"actionId": versionActionID, "internalReason": "smoke 复核恢复（版本）",
 		}, nil)
 		if status != http.StatusOK {
 			return fmt.Errorf("恢复隔离版 HTTP %d %s", status, apiErr(restored))
@@ -1798,7 +1801,7 @@ func run() error {
 			return fmt.Errorf("成员访问审计期望 403，实际 %d %s", status, apiErr(out))
 		}
 		status, out, _, _ = owner.json(http.MethodPost, "/api/admin/works/"+st.workID+"/takedown", map[string]any{
-			"category": "test", "internalReason": "越权尝试（smoke）",
+			"category": "other", "internalReason": "越权尝试（smoke）",
 		}, nil)
 		if status != http.StatusForbidden {
 			return fmt.Errorf("成员下架期望 403，实际 %d %s", status, apiErr(out))

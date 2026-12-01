@@ -952,7 +952,11 @@ func (s *Server) serveDownload(w http.ResponseWriter, r *http.Request, ticket *m
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("ETag", `"`+bare+`"`)
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data)
+	if _, werr := w.Write(data); werr == nil {
+		// 安装量口径 = 成功取走固定版本包；analytics 内部按 visitor+work+version+自然日去重、
+		// 排除 owner/admin 与失败请求，失败只记日志不阻断下载（§10.8）。
+		s.recordDownloadInstallEvent(r, work, version, actor)
+	}
 }
 
 // downloadFilename 构造确定性 tarball 的下载名：<owner>-<slug>-<semver>.tgz。

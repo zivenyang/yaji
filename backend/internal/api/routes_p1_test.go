@@ -118,8 +118,8 @@ func TestP1PackageAndLicenseRoutes(t *testing.T) {
 		t.Fatalf("包 dist Content-Type 期望 application/gzip，实际 %q", ct)
 	}
 	sum := sha256.Sum256(data)
-	if got := "sha256:" + hex.EncodeToString(sum[:]); got != d.Artifacts.DistSHA256 {
-		t.Fatalf("包 dist 摘要不一致: %s != %s", got, d.Artifacts.DistSHA256)
+	if got := "sha256:" + hex.EncodeToString(sum[:]); got != d.DistSHA256 {
+		t.Fatalf("包 dist 摘要不一致: %s != %s", got, d.DistSHA256)
 	}
 	// stats 路由已由 task-10 注册，公开作品匿名可读。
 	status, out, _ = anon.json(http.MethodGet, "/api/works/"+workID+"/stats", nil, nil)

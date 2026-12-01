@@ -70,6 +70,9 @@ func validateFormat(kind string, files []model.FileMeta, previewEntry string) (*
 		return validateMCP(files, previewEntry)
 	case KindPlugin:
 		return validatePlugin(files, previewEntry)
+	case KindBundle:
+		// 混合内容包没有可预览主入口，只保证文件清单安全后按 tarball 分发。
+		return nil, map[string]any{"bundle": true}, nil
 	default:
 		return nil, nil, formatErr("unsupported_kind", "", "不支持的作品类型："+kind)
 	}

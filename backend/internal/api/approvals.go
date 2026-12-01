@@ -350,8 +350,12 @@ func (s *Server) executeApprovalAction(ctx context.Context, tx pgx.Tx, a *model.
 		if verr != nil {
 			return nil, verr
 		}
-		if legalConfirmationRequired(versions) {
-			return nil, &approvalStaleError{Code: "legal_confirmation_required", Message: "作品协议尚未确认，公开审批已失效", DecisionReason: "cancelled"}
+		if needs, conflict, _ := legalPublishStatus(versions); needs {
+			code := "legal_confirmation_required"
+			if conflict {
+				code = "license_conflict"
+			}
+			return nil, &approvalStaleError{Code: code, Message: "作品协议尚未确认，公开审批已失效", DecisionReason: "cancelled"}
 		}
 		updated, err := db.One[model.Work](ctx, tx, `update works set visibility='public', ever_public=true,
 			revision=revision+1, updated_at=now() where id=$1 returning *`, work.ID)

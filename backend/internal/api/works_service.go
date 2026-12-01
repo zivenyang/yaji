@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"path"
 	"regexp"
 	"sort"
@@ -12,11 +13,13 @@ import (
 	"strings"
 	"time"
 
+	"yaji/internal/analytics"
 	"yaji/internal/auth"
 	"yaji/internal/db"
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
 	"yaji/internal/model"
+	"yaji/internal/registry"
 	"yaji/internal/semver"
 	"yaji/internal/storage"
 	"yaji/internal/typedetect"
@@ -646,7 +649,7 @@ func (s *Server) buildVersionView(ctx context.Context, actor *auth.Actor, w *mod
 	for _, f := range v.Files {
 		fv := model.FileView{Path: f.Path, Size: f.Size, SHA256: f.SHA256, ContentType: f.ContentType}
 		if includeText && textBudget > 0 && f.Size <= 256<<10 && f.Size <= textBudget {
-			if data, err := s.Blob.Get(ctx, storage.FileKey(v.ID, f.Path)); err == nil {
+			if data, err := s.readVersionFileBlob(ctx, f); err == nil {
 				fv.Text = string(data)
 				textBudget -= int64(len(data))
 			}
@@ -676,6 +679,72 @@ func (s *Server) buildVersionView(ctx context.Context, actor *auth.Actor, w *mod
 		view.LegalDetection = v.LegalDetection
 	}
 	return view, nil
+}
+
+// ---------- P1 统计埋点（失败不阻断主流程，§3.8） ----------
+
+// sameOriginRequest 判断详情请求的 Origin/Referer 是否与实例同源。
+// 只用于统计判定，不作为鉴权依据。
+func sameOriginRequest(r *http.Request, publicOrigin string) bool {
+	if r == nil {
+		return false
+	}
+	origin := strings.TrimSpace(r.Header.Get("Origin"))
+	if origin == "" {
+		origin = strings.TrimSpace(r.Header.Get("Referer"))
+	}
+	if origin == "" || publicOrigin == "" {
+		return false
+	}
+	target, err := url.Parse(publicOrigin)
+	if err != nil {
+		return false
+	}
+	ref, err := url.Parse(origin)
+	if err != nil || ref.Host == "" {
+		return false
+	}
+	return strings.EqualFold(ref.Scheme, target.Scheme) && strings.EqualFold(ref.Host, target.Host)
+}
+
+// analyticsEvent 构造一次统计事件；IP/UA 只在内存参与 visitor key 计算，不写库。
+func (s *Server) analyticsEvent(r *http.Request, eventType, workID, versionID, ownerID string, actor *auth.Actor, source string) analytics.Event {
+	ev := analytics.Event{
+		Type: eventType, WorkID: workID, VersionID: versionID, OwnerID: ownerID,
+		IP: clientIP(r), UserAgent: r.UserAgent(), Method: r.Method,
+		Purpose: r.Header.Get("Sec-Purpose") + " " + r.Header.Get("Purpose"),
+		Surface: r.Header.Get("X-Yaji-Surface"), SameOrigin: sameOriginRequest(r, s.Cfg.PublicOrigin),
+		Source: source,
+	}
+	if actor != nil {
+		ev.ActorID = actor.User.ID
+		ev.ActorAdmin = actor.IsAdmin()
+	}
+	return ev
+}
+
+// recordAnalytics 记录统计事件；失败只记日志，不阻断主流程。
+func (s *Server) recordAnalytics(r *http.Request, eventType, workID, versionID, ownerID string, actor *auth.Actor, source string) {
+	ev := s.analyticsEvent(r, eventType, workID, versionID, ownerID, actor, source)
+	analytics.SafeRecord(r.Context(), s.Store, s.Cfg.SessionSecret, ev, s.logger)
+}
+
+// recordDownloadInstallEvent 供 transfers 下载成功路径调用（同一 api 包）。
+func (s *Server) recordDownloadInstallEvent(r *http.Request, work *model.Work, version *model.WorkVersion, actor *auth.Actor) {
+	if work == nil || version == nil {
+		return
+	}
+	s.recordAnalytics(r, analytics.EventVersionInstall, work.ID, version.ID, work.OwnerID, actor, "download")
+}
+
+// readVersionFileBlob 读取版本文件正文：P1 分发文件存于内容寻址 blobs，按文件 sha256 读取。
+// 旧版本（迁移前）没有文件 sha256 时返回 storage.ErrNotFound，由调用方降级处理。
+func (s *Server) readVersionFileBlob(ctx context.Context, meta model.FileMeta) ([]byte, error) {
+	if meta.SHA256 == "" {
+		return nil, storage.ErrNotFound
+	}
+	blobs := registry.NewBlobs(s.Blob, s.Store)
+	return blobs.Get(ctx, meta.SHA256)
 }
 
 // distView 把版本 tarball 摘要转成对外视图；尚未生成确定性 tarball 时为 nil。
