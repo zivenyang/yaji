@@ -709,3 +709,20 @@ func TestProxyUnknownRoute(t *testing.T) {
 }
 
 var _ = json.Marshal
+
+// TestProxyMaxBytesLimit 验证回源响应体大小上限（超限 502 origin_unavailable，不入缓存）。
+func TestProxyMaxBytesLimit(t *testing.T) {
+	f := newFakeOrigin(t)
+	newSamplePackage(t, f)
+	srv, ts := newTestMirror(t, ModeProxy, f.URL(), func(c *Config) {
+		c.MaxBytes = 64
+	})
+	res := doGET(t, pkgBaseURL(ts.URL, "linjian", "weekly-notes"), nil)
+	requireStatus(t, res, http.StatusBadGateway)
+	if code := errorCode(t, res); code != "origin_unavailable" {
+		t.Fatalf("超限错误码 = %q，期望 origin_unavailable", code)
+	}
+	if srv.cache.Has(packumentKey("linjian", "weekly-notes")) {
+		t.Fatal("超过大小上限的响应不得写入缓存")
+	}
+}
