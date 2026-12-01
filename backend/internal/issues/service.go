@@ -170,6 +170,20 @@ func (s *Service) loadIssue(ctx context.Context, issueID string, forUpdate bool,
 	return issue, nil
 }
 
+// loadIssueFull 在事务/连接内读取 Issue 并填充标签/指派人（写动作响应需要完整表示）。
+func (s *Service) loadIssueFull(ctx context.Context, issueID, viewerID string) (*Issue, error) {
+	issue, err := s.loadIssue(ctx, issueID, false, viewerID)
+	if err != nil {
+		return nil, err
+	}
+	issue.Labels = []Label{}
+	issue.Assignees = []UserRef{}
+	if err := s.hydrate(ctx, []*Issue{issue}); err != nil {
+		return nil, err
+	}
+	return issue, nil
+}
+
 // GetByID 按 ID 读取 Issue（同一权限由 policy 判定，调用方须先 EvaluateIssue）。
 func (s *Service) GetByID(ctx context.Context, issueID, viewerID string) (*Issue, error) {
 	issue, err := s.loadIssue(ctx, issueID, false, viewerID)
@@ -276,7 +290,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*Issue, error) {
 		}, in.Now); err != nil {
 			return err
 		}
-		loaded, err := s.loadIssue(txCtx, issue.ID, false, in.ActorID)
+		loaded, err := s.loadIssueFull(txCtx, issue.ID, in.ActorID)
 		if err != nil {
 			return err
 		}
@@ -579,7 +593,7 @@ func (s *Service) EditContent(ctx context.Context, in EditContentInput) (*Issue,
 		}, in.Now); err != nil {
 			return err
 		}
-		out, err = s.loadIssue(txCtx, issue.ID, false, in.ActorID)
+		out, err = s.loadIssueFull(txCtx, issue.ID, in.ActorID)
 		return err
 	})
 	if err != nil {
@@ -645,7 +659,7 @@ func (s *Service) ChangeState(ctx context.Context, in StateChangeInput) (*Issue,
 				return err
 			}
 		}
-		out, err = s.loadIssue(txCtx, issue.ID, false, in.ActorID)
+		out, err = s.loadIssueFull(txCtx, issue.ID, in.ActorID)
 		return err
 	})
 	if err != nil {
@@ -686,7 +700,7 @@ func (s *Service) SetLocked(ctx context.Context, issueID, actorID string, locked
 		if err := appendEvent(txCtx, s.Store, issue.ID, actorID, evt, map[string]any{"locked": locked}, now); err != nil {
 			return err
 		}
-		out, err = s.loadIssue(txCtx, issue.ID, false, actorID)
+		out, err = s.loadIssueFull(txCtx, issue.ID, actorID)
 		return err
 	})
 	if err != nil {
@@ -735,7 +749,7 @@ func (s *Service) SetVisibility(ctx context.Context, issueID, actorID, visibilit
 		}, now); err != nil {
 			return err
 		}
-		out, err = s.loadIssue(txCtx, issue.ID, false, actorID)
+		out, err = s.loadIssueFull(txCtx, issue.ID, actorID)
 		return err
 	})
 	if err != nil {
@@ -772,7 +786,7 @@ func (s *Service) SetFixedVersion(ctx context.Context, issueID, actorID, version
 			}, now); err != nil {
 				return err
 			}
-			out, err = s.loadIssue(txCtx, issue.ID, false, actorID)
+			out, err = s.loadIssueFull(txCtx, issue.ID, actorID)
 			return err
 		}
 		if issue.State != StateClosed || issue.StateReason == nil || *issue.StateReason != ReasonCompleted {
@@ -801,7 +815,7 @@ func (s *Service) SetFixedVersion(ctx context.Context, issueID, actorID, version
 		}, now); err != nil {
 			return err
 		}
-		out, err = s.loadIssue(txCtx, issue.ID, false, actorID)
+		out, err = s.loadIssueFull(txCtx, issue.ID, actorID)
 		return err
 	})
 	if err != nil {
@@ -894,7 +908,7 @@ func (s *Service) SetLabels(ctx context.Context, issueID, actorID string, labelI
 		if _, err := s.Store.Exec(txCtx, `update issues set updated_at=$2 where id=$1`, issue.ID, now); err != nil {
 			return err
 		}
-		out, err = s.loadIssue(txCtx, issue.ID, false, actorID)
+		out, err = s.loadIssueFull(txCtx, issue.ID, actorID)
 		return err
 	})
 	if err != nil {
@@ -974,7 +988,7 @@ func (s *Service) SetAssignees(ctx context.Context, issueID, actorID string, use
 		if _, err := s.Store.Exec(txCtx, `update issues set updated_at=$2 where id=$1`, issue.ID, now); err != nil {
 			return err
 		}
-		out, err = s.loadIssue(txCtx, issue.ID, false, actorID)
+		out, err = s.loadIssueFull(txCtx, issue.ID, actorID)
 		return err
 	})
 	if err != nil {
@@ -1021,7 +1035,7 @@ func (s *Service) SetHidden(ctx context.Context, issueID, actorID string, hidden
 				return err
 			}
 		}
-		out, err = s.loadIssue(txCtx, issue.ID, false, actorID)
+		out, err = s.loadIssueFull(txCtx, issue.ID, actorID)
 		return err
 	})
 	if err != nil {
