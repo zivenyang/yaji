@@ -100,7 +100,7 @@
 
 **独立复跑环境：** PG `yaji_review_task32` + bucket `yaji-review-task32`（`go test ./internal/migrate ./internal/registry ./internal/dist ./internal/versionpipe -count=1 -v` 全 PASS，17.959s/12.173s 等）；API `yaji_review_task32_api` + bucket `yaji-review-task32-api`（P1-02/P1-04 API 用例 PASS）；未使用共享 `yaji`/`yaji_test`/`yaji_seedtest`。原始日志：`/tmp/p1review/task32-full.log`、`task32-api.log`、`task32-secretscan.log`。
 
-**未见证项/外部状态：** 复核期间工作区一度因并行在途 `internal/api/mcp_backend.go` 的 `undefined: workstate` 导致全仓 build 瞬时红；收口后重试 `go build ./...`/`go vet ./...` 已 **exit 0**（task-32 包测试亦全部独立编译通过）。P0-03 OBS-1 需 lead 明确是否接受 runbook 人工提示。
+**未见证项/外部状态：** 复核期间工作区一度因并行在途 `internal/api/mcp_backend.go` 的 `undefined: workstate` 导致全仓 build 瞬时红；收口后重试 `go build ./...`/`go vet ./...` 已 **exit 0**（task-32 包测试亦全部独立编译通过）。P0-03 OBS-1 已按 §4 #10 lead 裁决接受 runbook 人工通知，产品内提示 P2。
 
-**签署：** task-32 声明范围内 **6 PASS + P0-03 PASS with OBS-1（若要求产品内提示则为 PARTIAL）**；P1 整体仍 **REJECT**，待其余 P0/P1 整改及整体复评。
+**签署：** task-32 声明范围内 **7/7 PASS**（P0-03 PASS，OBS-1 已由 lead 接受，产品内提示 P2）；P1 整体仍 **REJECT**，待其余 P0/P1 整改及整体复评。
 

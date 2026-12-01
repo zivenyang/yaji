@@ -1,0 +1,74 @@
+# P1 整改复评记录（DRAFT，等待全部收尾）
+
+**评审人：** agent-1（reviewer）  
+**状态：** DRAFT / **P1 整体仍 REJECT**；本文件只记录已完成项的先行复审，不是最终签署。  
+**依据：** [p1-independent-review-remediation.md](p1-independent-review-remediation.md)（整改计划、§4 lead 裁决、§5 task-32 签署）。  
+**最终报告：** 待 lead 发“全部收尾”信号后，在本文件形成 `docs/review/p1-remediation-review.md` 终版；当前不要据此合并/发布。
+
+---
+
+## 1. 复评状态总表（先行）
+
+| ID | 状态 | 证据/说明 |
+|---|---|---|
+| P0-01 Registry files 同源内容隔离 | **PENDING** | agent-7 收尾中；等最终复评。 |
+| P0-02 分发授权/缓存/allowDownload | **PENDING** | agent-7 收尾中；含三入口矩阵。 |
+| P0-03 存量归档转私 | **PASS** | task-32 复评：0007 夹具升级→private、票据撤销、清单、幂等、匿名 404/owner 200；OBS-1 已由 lead §4 #10 接受（runbook 人工通知，产品提示 P2）。 |
+| P0-04 精确版 build metadata | **PASS** | 独立真实 PG+RustFS：`TestExactSemverBuildMetadataP0`、`TestPackageBuildMetadataExactResolutionHTTP` PASS；`TestSelectVersionExactBuildMetadataStrict`/`TestSelectVersionBuildMetadataStrict` PASS；无 build 多义 404、撤回 first 后 first 404/second 保留。Registry/包解析共用严格匹配；MCP 走同一 packages/workstate 解析（无独立 MCP build 断言，低风险测试缺口）。 |
+| P1-01 法务公开门禁 | **PASS（测试缺口低）** | `TestLegalAndSecretPublishGates` 独立 PASS：首版冲突不能公开、确认后公开、公开作品追加冲突版本发布 409 且访客 404、未声明协议正例；`approvals.go:349-354` manual 审批执行同一 `legalPublishStatus`。无“manual + 法务冲突”直接集成断言，代码路径已复核。 |
+| P1-02 manifest 重建 | **PASS** | task-32：0010 触发器 + `TestPublishManifestRegeneratedP1_02`（tarball 不变、manifest 变化、API 快照一致）+ 发布后改 manifest/dist 拒绝。 |
+| P1-03 治理读/break-glass | **PENDING** | 取决于 lead §4 #2 的 P1-03 降级裁决与实现/测试；未在本轮复评。 |
+| P1-04 同步凭据扫描 | **PASS** | task-32：`TestLegalAndSecretPublishGates` 命中 AWS token→409 `secret_detected`、响应不含秘密；`internal/secretscan` 全量 PASS；`version_pipeline`/Git 导入同事务 `persistVersionScan`。 |
+| P1-05 e2e 门禁 | **PENDING** | agent-6 收尾中。 |
+| P1-06 隔离默认 | **PENDING** | agent-6 收尾中。 |
+| P1-07 回填完成判定 | **PASS** | task-32：remaining/verified/deleted/failed、`-limit` 剩余 exit=1、`-cleanup-only`、删除失败保留旧对象、不可达；真实 drill 证据。 |
+| P1-08 引用/GC | **PASS** | task-32：按出现次数 Release、GC advisory lock/失败保留行、Reconcile、命令；集成测试 PASS。 |
+| P1-09 @next/墓碑/Fork 锁 | **PASS** | `TestDeleteTombstoneAndForkSlugLockP1_09` PASS；`TestSelectVersionNextExplicitPrerelease`/`TestNextUsesExplicitPrereleaseField` PASS（显式 prerelease，不靠后缀）；`TestAvailabilityTombstone`、别名 90 天 TTL 测试 PASS。 |
+| P1-10 MCP 覆盖 | **PENDING** | agent-7 收尾中（P1-10/P1-11 MCP）。 |
+| P1-11 MCP 原子与审计 | **PASS** | `TestP1_11MCPSettingsAtomicAudit`（混合提交 invalid_params 无部分写入、真实 `aud_` auditId、同键异体 409、audit_missing+nextSteps）、`TestGovernanceAuditIDsP1_11` PASS。 |
+| P1-12 事件 | **PENDING** | agent-6 收尾中。 |
+| P1-13 侧通道 | **PASS** | `TestBookmarkPlaceholderP1_13`（不可读收藏占位/快照、不泄露 summary/指针）、`TestPackageAliasRedirectRequiresTargetReadable`（私有目标 308 前 404）、`TestP1_13IdempotentReplayStateGuards`（重放过角色/状态守卫）PASS。 |
+| P1-14 manual 首次 | **PASS（测试缺口低）** | `TestManualOnlyFirstPublicP1_14`（首次 202+审批、复公开直接 200 无 approvalId）、`TestQualityQueueReadOnlyP1_14`（旧 quality 队列只读、管理员不能处置）PASS；MCP/导航沿用同一 PATCH `publishReview` 开关，无独立 MCP manual 批准链路测试。 |
+| P1-15 运维命令 | **PASS** | task-32：镜像 6 工具、`-skip-storage` 无 S3、`make backup` 默认路径、`make restore` 最新备份到新 project、离线链源/恢复指纹一致、7/7 dist+manifest 一致、旧 `versions/`=0；runbook 旧列 SQL 已修。 |
+| P1-16 合法包边界 | **PASS** | task-32：`TestBlobsPutEmptyFile`、`TestBuildEmptyFile`、`TestBuildLongSingleSegmentASCII`/`TestFormatForBoundaries`/`TestBuildBoundaryDeterministic` PASS。 |
+| P1-17 缓存分层 | **PENDING** | agent-7 收尾中。 |
+| P1-18 上传清理 | **PENDING** | agent-7 收尾中。 |
+| P2-02/03/04 Web | **PASS（视觉证据待最终走查）** | `pnpm --dir web test` **122 pass / 0 fail**；`pnpm --dir web typecheck` exit 0；`pnpm --dir web build` exit 0；agent-5 已有真实浏览器走查（README/证据）。P2-02 的 320px 英文裁切属视觉项，测试无法完全替代最终人工走查，建议最终批次保留一张 320 英文截图。 |
+
+---
+
+## 2. 本轮独立验证命令/证据
+
+```bash
+# API 先行用例（真实 PG+RustFS，独立 scratch 库 yaji_review_pre / bucket yaji-review-pre）
+go test ./internal/api -run 'Test(LegalAndSecretPublishGates|ExactSemverBuildMetadataP0|DeleteTombstoneAndForkSlugLockP1_09|ManualOnlyFirstPublicP1_14|BookmarkPlaceholderP1_13|QualityQueueReadOnlyP1_14|GovernanceAuditIDsP1_11|P1_11MCPSettingsAtomicAudit|P1_13IdempotentReplayStateGuards|PackageBuildMetadataExactResolutionHTTP|PackageAliasRedirectRequiresTargetReadable)$' -count=1 -v
+# 11/11 PASS (ok yaji/internal/api 31.535s) → /tmp/p1review/pre-review-api.log
+
+go test ./internal/packages ./internal/registry -run 'Test(SelectVersionNextExplicitPrerelease|SelectVersionExactBuildMetadataStrict|PackageName)' -count=1 -v
+# PASS → /tmp/p1review/pre-packages-registry.log
+
+go test ./internal/packages -count=1 -v
+# 全 PASS（含 TestAvailabilityTombstone / TestPackageNameTTLConstants / TestNextUsesExplicitPrereleaseField）→ /tmp/p1review/pre-packages-full.log
+
+pnpm --dir web test        # 122 pass / 0 fail
+pnpm --dir web typecheck   # exit 0
+pnpm --dir web build       # exit 0（仅既有 chunk 警告）
+```
+
+task-32 的 7 项复评证据见 [p1-independent-review-remediation.md](p1-independent-review-remediation.md) §5。
+
+---
+
+## 3. 先行发现（非 P0 阻断，供最终报告收敛）
+
+1. **P1-01**：manual 审批路径调用同一法务守卫（`approvals.go:349-354`），但当前没有“manual + 协议冲突”直接集成断言；建议最终批次补一条，或接受代码路径复核。
+2. **P0-04**：works/包 HTTP/Registry 严格匹配均有独立测试；MCP 解析复用同一纯函数，但没有独立 MCP build metadata 用例；建议最终报告注明或补测。
+3. **P1-14**：HTTP manual 首次/复公开、quality 队列只读有测试；MCP 侧走同一 `PATCH` 处理器，缺独立 MCP manual 审批链路测试；建议最终批次补一条或接受代码路径复核。
+4. **P2-02**：320px 英文裁切是视觉问题，单测不能完全证明；保留最终人工走查截图（agent-5 已有历史证据，最终批次复核）。
+5. **P1-03**：等待 lead 对 §4 #2 的降级口径落地/复评；本轮未签。
+
+---
+
+## 4. 当前结论
+
+**P1 整体：REJECT 未变。** 已先行确认 **P0-03/P0-04/P1-01/P1-02/P1-04/P1-07/P1-08/P1-09/P1-11/P1-13/P1-14/P1-15/P1-16** 的实现/测试通过（个别低风险测试缺口已标注）；**P0-01/P0-02/P1-03/P1-05/P1-06/P1-10/P1-12/P1-17/P1-18** 待对应 owner 收尾后整体复评。最终 `docs/review/p1-remediation-review.md` 的 PASS 只能在全部 P0/P1 清零、且旧 PASS 证据不复用的前提下签发。

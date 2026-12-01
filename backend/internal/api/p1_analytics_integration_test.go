@@ -285,7 +285,9 @@ func TestP1AnalyticsExclusionsAndWriteFailure(t *testing.T) {
 	}
 	// 预取（Sec-Purpose）不计数。
 	prefetch := map[string]string{"X-Yaji-Surface": "web", "Origin": e.origin, "Sec-Purpose": "prefetch", "User-Agent": "prefetch-agent/1"}
-	if status, _, _ := e.newClient().do(http.MethodGet, "/api/works/"+workID, nil, "", prefetch); status != http.StatusOK {
+	prefetchClient := e.newClient()
+	prefetchClient.t = t
+	if status, _, _ := prefetchClient.do(http.MethodGet, "/api/works/"+workID, nil, "", prefetch); status != http.StatusOK {
 		t.Fatalf("预取请求失败: %d", status)
 	}
 	if count() != 0 {

@@ -137,17 +137,21 @@ elif [[ "$ISOLATION" == "1" || "$ISOLATION" == "docker" ]]; then
     -p 127.0.0.1::9000 rustfs/rustfs:latest >/dev/null 2>&1 || fail "启动隔离 RustFS 失败"
 
   PG_PORT=""
-  for _ in $(seq 1 60); do
+  for _ in $(seq 1 180); do
     PG_PORT="$(docker port "$PG_CONTAINER" 5432/tcp 2>/dev/null | awk -F: 'NF>1{print $NF; exit}')"
     [[ -n "$PG_PORT" ]] || { sleep 1; continue; }
     if docker exec "$PG_CONTAINER" pg_isready -U yaji -d "$DB_NAME" >/dev/null 2>&1; then break; fi
     sleep 1
   done
-  [[ -n "$PG_PORT" ]] || fail "隔离 PostgreSQL 端口未就绪"
-  docker exec "$PG_CONTAINER" pg_isready -U yaji -d "$DB_NAME" >/dev/null 2>&1 || fail "隔离 PostgreSQL 未就绪"
+  [[ -n "$PG_PORT" ]] || { docker logs "$PG_CONTAINER" >>"$TEST_LOG" 2>&1; docker inspect -f 'pgState={{.State.Status}} exit={{.State.ExitCode}}' "$PG_CONTAINER" >>"$TEST_LOG" 2>&1; fail "隔离 PostgreSQL 端口未就绪"; }
+  if ! docker exec "$PG_CONTAINER" pg_isready -U yaji -d "$DB_NAME" >/dev/null 2>&1; then
+    docker logs "$PG_CONTAINER" >>"$TEST_LOG" 2>&1
+    docker inspect -f 'pgState={{.State.Status}} exit={{.State.ExitCode}}' "$PG_CONTAINER" >>"$TEST_LOG" 2>&1
+    fail "隔离 PostgreSQL 未就绪"
+  fi
 
   RUSTFS_PORT=""
-  for _ in $(seq 1 60); do
+  for _ in $(seq 1 180); do
     RUSTFS_PORT="$(docker port "$RUSTFS_CONTAINER" 9000/tcp 2>/dev/null | awk -F: 'NF>1{print $NF; exit}')"
     [[ -n "$RUSTFS_PORT" ]] || { sleep 1; continue; }
     code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 2 "http://127.0.0.1:$RUSTFS_PORT/" 2>/dev/null || true)"
