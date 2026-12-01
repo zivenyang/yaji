@@ -1,6 +1,6 @@
 # 雅集 · 作品发布与治理模型重构方案（GitHub 仓库模式）
 
-**状态：** 设计稿 v1.4，22 项决策已确认，设计冻结，尚未实施。**日期：** 2026-12-01。**范围：** 作品发布、可见性、归档、下架、收藏、Issues、运营统计、制品传输、包标识、作品类型、版权协议、用词约定与产品边界，以及对应的数据/API/MCP/Web 变更；不改动现有业务代码。
+**状态：** 设计稿 v1.5，24 项决策已确认，设计冻结，尚未实施。**日期：** 2026-12-01。**范围：** 作品发布、可见性、归档、下架、收藏、Issues、运营统计、制品传输、包标识、作品类型、版权协议、用词约定、产品边界、存储镜像与原型阶段策略，以及对应的数据/API/MCP/Web 变更；不改动现有业务代码。
 
 > 本文把「作品」当作 GitHub 的仓库（repository），把「版本」当作发行版（release），把「反馈」当作 Issues，把「举报」当作独立的治理通道。目标不是复制 GitHub 的全部能力，而是借用它已经被验证的默认规则：**公开/私有由所有者选择、发布默认放行、平台只做必要检测、事后治理、归档只读、管理员可强制干预但必须可审计。**
 
@@ -13,7 +13,7 @@
 | §4 | 数据模型、枚举、JSON 形状、迁移顺序 | 后端、DBA |
 | §5 | HTTP/MCP 契约、错误码、上传、权限 | 后端、Agent 接入 |
 | §6 | Web 路由、页面状态、文案 | 前端、设计 |
-| §7 | 兼容、回填、回滚 | 后端、运维 |
+| §7 | 迁移、回填、清理 | 后端、运维 |
 | §8 | 分期、验收、实施检查表 | 项目经理、研发 |
 | §9 | 风险、限制与取舍 | 全员 |
 | §10–§11 | 决策记录、受影响文件、测试变更 | 全员 |
@@ -37,8 +37,10 @@
 11. **版权与协议是版本快照。** 作品只存默认值；默认「未声明（保留所有权利）」；自动发现 `LICENSE`/`NOTICE`/清单/SPDX 头，冲突时由作者手动选择并以选择为准；原始协议文件保留。
 12. **用词分层。** 对用户叫「作品」，对 Agent 叫「包」，对存储/下载叫「版本制品」；「制品」不作为产品主名词。
 13. **包管理内核，双入口。** MCP 是 Agent 的默认入口，Agent 原生完成全部功能；Web 是人类入口，重点是发现、体验、社交、分享、运营；Web 不是流程必经。
+14. **内容寻址存储 + 只读 Registry + 确定性 tarball。** 物理对象按 SHA-256 去重；镜像只读代理/同步，不复制数据库或私有内容。
+15. **原型阶段准确性优先。** 无兼容层、无长期双写；允许破坏性迁移与清理，旧能力由新模型同批替换。
 
-**影响面：** 约 10 个后端文件、3–4 个迁移、10+ 个 Web 页面、35 个 MCP 工具中的 10 余个，以及 `api-contract.md`、`artifact-registry.md`、`web-layout.md`、`implementation-readiness.md` 的规则同步。建议分四期落地，先做发布/治理/收藏，再做 Issues 与统计看板。
+**影响面：** 约 10 个后端文件、3–4 个迁移、10+ 个 Web 页面、35 个 MCP 工具中的 10 余个，以及 `api-contract.md`、`artifact-registry.md`、`registry-storage-mirror.md`、`web-layout.md`、`implementation-readiness.md` 的规则同步。建议分四期落地，先做发布/治理/收藏，再做 Issues 与统计看板。
 
 ---
 
@@ -117,6 +119,17 @@
 4. **Web 让人无疑虑。** 固定版本、摘要、协议、格式检查、场景验证、归档/下架/隔离状态都可见且分开；不假成功、不隐藏限制；预览沙箱提示清楚。
 5. **社交不改变包语义。** 点赞、收藏、关注、Issue 不决定版本、默认版本或安装结果；分享链接锁定固定版本，不随默认版本漂移。
 6. **不做单入口能力。** 不允许「只有 Web 能发布/管理」或「只有 MCP 能完成」的功能；验收必须覆盖两端。
+
+### 1.6 原型阶段原则：准确性优先
+
+当前产品处于原型研发阶段，没有正式上线，**不承担兼容性包袱**：
+
+- 以最新设计的正确性和架构整洁为准；允许破坏性 API/数据/存储变更。
+- 不做旧字段/旧路由/旧客户端的兼容层，不做长期双写或 feature flag 双轨。
+- 旧能力被新模型替代时，同一批删除旧表/旧字段/旧页面/旧测试；不把清理拖到“以后”。
+- 开发数据库可直接重建/重新 seed；迁移仍要幂等、可 dry-run、可在空库执行。
+- Web、MCP、HTTP、测试、文档同批更新；旧客户端不保证可用。
+- 迁移历史可以在 GA 前 squash/重整；生产化前再做一次基线冻结。
 
 ---
 
@@ -448,6 +461,14 @@
 - Agent 读取版本时返回最终声明；`legalDetection` 仅所有者/Agent 可见，公开面只展示最终结果。
 - 平台不裁决协议真伪；版权投诉走举报/下架通道。
 
+#### 3.3.9 存储与镜像（摘要）
+
+- **元数据在 PostgreSQL，内容在 content-addressed 对象存储**：`blobs/sha256/<aa>/<bb>/<sha256>`，不按 owner/slug/version 组织物理 key。
+- **每个版本生成确定性 tarball**（排序、固定 mtime/权限/gzip 头）；`dist_sha256` 是分发摘要，`digest` 是文件清单摘要；原始上传仅作临时输入，不长期保留。
+- **只读 Registry API**：`/api/registry/catalog`、`/packages/{owner}/{slug}`、`/{versionOrTag}`、`/{version}/dist`；只公开、未下架内容。
+- **镜像**是只读代理/同步缓存，不复制数据库、用户或私有内容；packument 短 TTL，manifest/dist 受 takedown 约束；详细见 [存储布局与镜像代理](registry-storage-mirror.md)。
+- P1 落存储/Registry；镜像服务在 P1 Registry 稳定后单独排期。
+
 ### 3.4 归档：只读
 
 **定义：** 归档是所有者主动冻结作品，表示「不再维护，但保留可读快照」。它不是下架，也不是转私。
@@ -558,7 +579,7 @@ alter table bookmarks drop column version_id;
 -- 2) 旧数据无需回填；每个用户对每个作品本来就只有一行
 ```
 
-**兼容：** 旧客户端 `PUT /api/works/{id}/bookmark {versionId}` 仍接受请求体但忽略 `versionId`；响应只返回 `{bookmarked:true}`。Web 与 MCP 同步改为作品级。
+**不兼容：** 收藏只接受作品级；旧 `versionId` 请求返回 `400 invalid`，不做兼容映射。Web 与 MCP 同批改为作品级。
 
 ### 3.7 Issues：与 GitHub 对齐
 
@@ -657,7 +678,7 @@ open ──close(completed|not_planned|duplicate|invalid)──► closed
 
 - 旧 `feedback.kind='quality'` → `issues`，`version_context_id=旧 version_id`，状态：`open/tracking → open`，`resolved → closed/completed`，`dismissed → closed/not_planned`；旧的 `resolution_explanation` 迁移为首条系统评论或关闭说明。
 - 旧 `feedback.kind='report'` → `reports`，保留 `internal_reason`、状态、提交者。
-- 旧 `feedback` 表保留一个发布周期只读，随后删除；旧 `/api/feedback/*` 端点做兼容映射。
+- 旧 `feedback` 表在 P2 被 Issues/Reports 同批替换并删除；不保留兼容端点。
 
 #### 3.7.5 通知与反滥用
 
@@ -675,7 +696,7 @@ open ──close(completed|not_planned|duplicate|invalid)──► closed
 | 浏览量 `views` | 作品详情页成功加载（服务端收到带 `workId` 的详情请求） | 同一访客 + 同一作品 + 30 分钟窗口；排除所有者与管理员；过滤明显 bot/预取 | 仅所有者、管理员 |
 | 独立访客 `viewers` | 同一天内按访客键去重 | 按自然日 | 仅所有者、管理员 |
 | 预览量 `previews` | 预览票据首次成功兑换（preview 站点实际请求资源） | 同一访客 + 作品 + 版本 + 天 | 仅所有者、管理员 |
-| 安装量 `installs` | 已发布版本的原始包成功下载完成（含 Agent 下载） | 同一访客 + 作品 + 版本 + 天；同一访客对同一作品同一天算一次「安装用户」 | 公开聚合数 + 所有者明细 |
+| 安装量 `installs` | 已发布版本确定性 tarball 成功下载完成（含 Agent 下载） | 同一访客 + 作品 + 版本 + 天；同一访客对同一作品同一天算一次「安装用户」 | 公开聚合数 + 所有者明细 |
 | 安装用户 `installers` | 同一天内按访客键去重的下载者 | 按自然日 | 仅所有者、管理员 |
 | Fork / 点赞 / 收藏 / 新 Issue / 评论 | 现有动作计数 | 关系表天然去重 | 公开或按现有规则 |
 | 来源 `referrers` | 详情页来源：`feed`、`search`、`user`、`direct`、`external:<domain>` | 按天、来源聚合 | 仅所有者 |
@@ -864,7 +885,7 @@ create table work_slug_aliases (
 - `latest_version_id`：已发布版本中 SemVer 最高的版本（可能是预发布）；仅用于展示「最新版本」和选择器。
 - 两者都由服务端在发布/撤回/隔离/切换预发布标记时自动重算，**没有手动设置接口**；作者不能指定默认版本。
 - 保留 `archived_at`、`allow_fork`、`featured`、`published_at`。
-- 旧 `recommended_version_id` 在 expand 阶段保留、新代码不再读写；contract 阶段删除其外键与列（见 §7）。
+- 旧 `recommended_version_id` 同批删除；不保留兼容读/双写（见 §7）。
 - `takedown_action_id` 指向 `work_moderation_actions` 的最新有效记录（恢复后置空或保留历史，以 action 状态为准）。
 - 转私事务内同时把 `issues_visibility` 置为 `internal`。
 - 公开作品恢复公开时，Issues 不自动恢复公开。
@@ -879,6 +900,10 @@ alter table work_versions
     check (license_source in ('user','detected','manifest','default','legacy')),
   add column copyright jsonb not null default '{}'::jsonb,
   add column legal_detection jsonb not null default '{}'::jsonb,
+  add column dist_sha256 text,
+  add column dist_size bigint,
+  add column manifest_sha256 text,
+  add column dist_format text not null default 'tgz-v1',
   add column scan_state text not null default 'passed'
     check (scan_state in ('pending','passed','warned','blocked','quarantined')),
   add column scan_findings jsonb not null default '[]'::jsonb,
@@ -898,6 +923,8 @@ alter table work_versions add constraint work_versions_status_check
 ```
 
 - `prerelease` 是发布元数据，不是内容：所有者可在创建或发布后修改；不参与内容不可变校验，但修改要写审计。
+- `dist_sha256` / `dist_size` / `dist_format`：确定性 tarball；`manifest_sha256` 是版本清单摘要；`digest` 仍是文件清单摘要。
+- 原型阶段允许破坏性迁移：旧 `package_sha256` / `package_filename` / `package_content_type` / `storage_prefix` 同批删除，不保留双写。
 - `license` / `copyright` 是版本快照，发布后不可改；`legal_detection` 保存自动发现来源、证据文件与置信度，仅所有者/Agent 可见。
 - 自动发现结果先写入 `ready` 版本，作者确认后发布；公开作品在低置信度或冲突未选择时必须确认，未确认不能公开；一旦手动选择，以 `licenseSource=user` 的声明为准。
 - 原始 `LICENSE`/`NOTICE` 文件保留在文件清单中，平台不改写。
@@ -1071,6 +1098,7 @@ create table work_appeals (
 | `kindStatus` | `pending / resolved` | 首个版本分析前为 pending |
 | `docSubtype` | `single / collection / null` | 仅 `kind=doc` |
 | `preview.kind` | `web / document / collection / file` | 文档集用 collection，文件包用 file |
+| `dist` | `{sha256,size,format}` | 确定性 tarball；`format=tgz-v1` |
 | `moderation.state` | `clear / taken_down` | 作品级治理状态 |
 | `license.kind` | `spdx / custom / all-rights-reserved / unspecified` | 默认 unspecified |
 | `licenseSource` | `user / detected / manifest / default / legacy` | 最终声明来源；`user` 表示作者手动确认（冲突时优先） |
@@ -1123,9 +1151,17 @@ create table work_appeals (
 
 **`legalDefaults`：** `{license, copyright}`，只用于预填新版本；不参与历史版本渲染。
 
-### 4.10 上传会话
+### 4.10 对象与上传
 
 ```sql
+create table blobs (
+  sha256       text primary key,
+  size         bigint not null,
+  content_type text not null default 'application/octet-stream',
+  ref_count    integer not null default 0,
+  created_at   timestamptz not null
+);
+
 alter table uploads
   add column mode text not null default 'single'
     check (mode in ('single','multipart')),
@@ -1143,7 +1179,9 @@ create table upload_parts (
 );
 ```
 
-- 单文件模式沿用现有 `uploads`；分片模式写 `upload_parts`，`complete` 后合并到 `uploads.storage_key`，再进入 `create_version`。
+- 所有内容写入 `blobs/sha256/<aa>/<bb>/<sha256>`；`blobs` 只做去重/引用计数/清理，不存业务可见性。
+- 上传只产生临时分片；完成/校验后生成确定性 tarball 与 manifest，写 blobs，再创建版本。
+- 单文件模式沿用现有 `uploads`；分片模式写 `upload_parts`；原始上传不长期保留。
 - 过期、取消、失败的上传与分片由清理任务删除；分片摘要不符拒绝 `complete`。
 
 ### 4.11 通知
@@ -1169,13 +1207,13 @@ create index notifications_user_idx on notifications (user_id, created_at desc);
 
 ### 4.12 迁移执行顺序
 
-1. **P1 / 0008：** 新增 `works.*`、`work_versions.*`、`uploads` 扩展、`upload_parts`、`work_slug_aliases`、治理/申诉表、`analytics_events` / `analytics_seen`（原始事件与去重）。
-2. 回填 `prerelease`、`kind_source`、`doc_subtype`、`license/copyright`（默认 unspecified）、`slug`（拼音 + 去重）。
-3. 计算并写入 `default_version_id` / `latest_version_id`；旧 `recommended_version_id` 只作过渡兜底。
+1. **P1 / 0008：** 新增 `works.*`、`work_versions.*`（含 `dist_*`）、`blobs`、`uploads` 扩展、`upload_parts`、`work_slug_aliases`、治理/申诉表、`analytics_events` / `analytics_seen`。
+2. 回填 `prerelease`、`kind_source`、`doc_subtype`、`license/copyright`、`slug`（拼音 + 去重）；把现有版本文件生成确定性 tarball + manifest，写入 `blobs`。
+3. 计算并写入 `default_version_id` / `latest_version_id`；**同批删除** `recommended_version_id`、旧审批路径与旧包字段。
 4. 将 `works.slug` 置 `not null`，加唯一索引与外键。
-5. **P2 / 0009：** 创建 `issues`、`reports`、`notifications`；迁移旧 `feedback`，旧端点保留一个发布周期。
+5. **P2 / 0009：** 创建 `issues`、`reports`、`notifications`；旧 `feedback` 在同一批替换并删除，不保留兼容端点。
 6. **P3 / 0010：** 创建日聚合表（`work_stats_daily` / `work_version_stats_daily`）；原始事件已在 0008 采集，统计从上线日开始，不回填历史。
-7. 发布新代码；确认无旧客户端后，删除 `recommended_version_id`、旧审批 UI/端点。
+7. 迁移旧 `versions/<verId>/...` 对象到 blobs 后删除旧前缀；不做双写/双读。
 
 ---
 
@@ -1192,9 +1230,15 @@ create index notifications_user_idx on notifications (user_id, created_at desc);
 | GET | `/api/packages/{owner}/{slug}` | 包元数据、latest/next、版本列表，新增 |
 | GET | `/api/packages/availability?slug=` | 首次发布前检查 slug 可用性，返回建议，新增 |
 | GET | `/api/packages/{owner}/{slug}/{versionOrTag}` | 解析精确版本或 `latest`/`next`，新增 |
-| GET | `/api/packages/{owner}/{slug}/{version}/dist.tarball` | 获取固定版本包（票据），新增 |
-| GET | `/api/works/{workId}/versions` | 版本摘要新增 `prerelease`、`isDefault`、`isLatest`、`license`、`copyright`；按 SemVer 倒序，预发布带徽标 |
-| POST | `/api/works/{workId}/versions` | multipart 新增 `prerelease?`、`license?`、`copyright?`；省略时按 semver 后缀推导并自动发现协议/版权；返回 `kind`、`kindStatus`、`kindSource`、`kindConfidence`、`docSubtype`、`license`、`copyright`、`licenseConflict`、`licenseSource`、`legalDetection` |
+| GET | `/api/packages/{owner}/{slug}/{version}/dist` | 获取固定版本的**确定性 tarball**（票据），新增 |
+| GET | `/api/registry/.well-known` | Registry 协议/实例发现，新增 |
+| GET | `/api/registry/catalog?cursor=&since=` | 公开包增量目录，供镜像同步，新增 |
+| GET | `/api/registry/packages/{owner}/{slug}` | 只读 packument（含 dist-tags），新增 |
+| GET | `/api/registry/packages/{owner}/{slug}/{versionOrTag}` | 只读 manifest，新增 |
+| GET | `/api/registry/packages/{owner}/{slug}/{version}/dist` | 只读 tarball，新增 |
+| GET | `/api/registry/packages/{owner}/{slug}/{version}/files/{path}` | 只读预览文件，新增 |
+| GET | `/api/works/{workId}/versions` | 版本摘要新增 `prerelease`、`isDefault`、`isLatest`、`license`、`copyright`、`dist`；按 SemVer 倒序，预发布带徽标 |
+| POST | `/api/works/{workId}/versions` | multipart 新增 `prerelease?`、`license?`、`copyright?`；省略时按 semver 后缀推导并自动发现协议/版权；返回 `kind`、`kindStatus`、`kindSource`、`kindConfidence`、`docSubtype`、`license`、`copyright`、`licenseConflict`、`licenseSource`、`legalDetection`、`dist` |
 | PATCH | `/api/works/{workId}/versions/{versionId}` | 新增 `{prerelease, license, copyright}`；发布前可确认/覆盖自动发现结果，发布后仅允许 `prerelease` 等发布元数据，法务字段不可改 |
 | POST | `/api/works/{workId}/versions/{versionId}/publish` | 发布成功即自动重算 default/latest；响应返回 `defaultVersionId`、`latestVersionId` |
 | POST | `/api/works/{workId}/versions/{versionId}/withdraw` | 撤回后自动重算 default/latest；固定版本链接仍 `version_not_found`，不回退 |
@@ -1262,7 +1306,7 @@ create index notifications_user_idx on notifications (user_id, created_at desc);
 
 > `stats.views` 只对 owner/管理员返回；公开接口返回 `views: null` 或省略。
 > `defaultVersionId` 为 `null` 表示没有正式版；此时 `latestVersion` 可能仍是预发布，详情页不自动选择版本。
-> `VersionSummary` / `VersionView` 新增 `prerelease`、`license`、`copyright`、`licenseConflict`、`licenseSource`；版本列表额外返回 `isDefault` / `isLatest`（服务端按 SemVer 计算）。
+> `VersionSummary` / `VersionView` 新增 `prerelease`、`license`、`copyright`、`licenseConflict`、`licenseSource`、`dist {sha256,size,format}`；版本列表额外返回 `isDefault` / `isLatest`（服务端按 SemVer 计算）。旧 `packageSha256`/原始包下载字段同批删除。
 > 包引用 `@owner/slug@version` 与内部 `wk_`/`ver_` ID 等价；公开视图同时返回 `packageName`。
 > `license` / `copyright` 取默认版本的快照；每个版本详情返回自己的声明，历史版本不被后续修改覆盖。
 
@@ -1321,16 +1365,17 @@ create index notifications_user_idx on notifications (user_id, created_at desc);
 - 统计数据只返回聚合，不返回访客标识。
 - 下架工具必须要求 `reason` 与 `category`，并在结果中返回 `auditId`。
 
-### 5.3 兼容策略
+### 5.3 不提供兼容层（原型阶段）
 
-- 旧 Web/Agent 发送 `versionId` 收藏：接受并忽略。
-- 旧客户端发送 `recommendedVersionId`：返回 `400 field_removed`；Web/MCP 同批改为读取 `defaultVersionId`，不再提供手动设置推荐版本。
-- 旧客户端不识别 `prerelease`：新字段可忽略；但服务端仍按预发布规则选择默认版本，旧客户端可能把预发布当作普通版本展示，因此 Web/MCP 必须同批升级。
-- 旧 `feedback` 端点：保留一个发布周期，内部映射到 `issues`/`reports`；新客户端直接用新端点。
-- `WorkCard.archived` 保留；新增字段不破坏旧客户端。
-- 版本状态新增 `quarantined`；旧客户端必须能处理未知状态（当前 Web 已有状态映射，需补文案）。
-- 审批 `202` 移除后，旧客户端可能把 200 当异常；契约文档与 Web 同步更新，MCP 结果明确 `status:"published"`。
-- API 契约版本不升级路径，采用「同版本破坏性变更 + 前后端同批发布」；对外部 Agent 至少提前一个版本标注 deprecated。
+按 §1.6，本阶段不维护旧客户端兼容：
+
+- `recommendedVersionId`、`visibleVersionId` 直接删除；旧请求返回 `400 field_removed`，不双写。
+- 收藏只接受作品级；旧 `versionId` 请求体视为无效/忽略，不保留版本收藏语义。
+- 旧 `feedback` 端点在 P2 被 Issues/Reports 替换并删除，不做兼容映射。
+- 首次公开不再返回 `202`；旧客户端不保证理解 200 响应。
+- 下载从“原始上传包”切换为“确定性 tarball”，字段与路由同批替换。
+- 旧 `versions/<verId>/...` 对象迁移后删除，不保留双读路径。
+- Web、MCP、HTTP、测试、文档同批发布；旧客户端失效属于接受范围。
 
 ### 5.4 错误码与通用约定
 
@@ -1513,15 +1558,19 @@ create index notifications_user_idx on notifications (user_id, created_at desc);
 
 ---
 
-## 7. 迁移与兼容
+## 7. 迁移与清理
 
-### 7.1 迁移策略：expand → migrate → contract
+### 7.1 原型阶段迁移策略：破坏性、单轨
 
-1. **Expand：** 新增列/表，全部可空或有默认值；旧代码继续工作。
-2. **Dual-write / backfill：** 新代码同时写新旧结构；后台任务回填；读路径逐步切换。
-3. **Contract：** 确认新读路径稳定后，删除旧列/旧端点/旧审批 UI。
+当前没有正式上线，采用**破坏性迁移**，不做 expand-migrate-contract：
 
-单实例部署可以缩短窗口，但仍建议保留一个发布周期的兼容读，避免 Web 与 MCP 客户端不同步。
+1. 直接新增新表/新列，替换旧字段，删除旧路由/旧表；不保留双写和兼容读。
+2. Web/MCP/HTTP/测试/文档同批更新；旧客户端不保证可用。
+3. 开发数据库可直接重建、重新 seed；存量迁移脚本只需保证空库 + 开发夹具可执行。
+4. 迁移仍要幂等、可 dry-run、在事务中执行；GA 前再做一次迁移基线冻结。
+5. 旧对象（`versions/<verId>/...`）迁移到 blobs 后删除，不保留双读。
+
+单实例、无生产数据是这一策略成立的前提；正式上线前必须重新评估。
 
 ### 7.2 数据回填
 
@@ -1533,17 +1582,18 @@ create index notifications_user_idx on notifications (user_id, created_at desc);
 | `works.kind` / `kindSource` / `docSubtype` | 已有作品 `kind_source='legacy'`；已有 `doc` 且多文件且无预览入口的回填为 `doc_subtype='collection'`；新作品 `kind` 可为空，首个版本分析后写入 |
 | `works.legal_defaults` | 初始为空；作者在设置页保存后用于预填新版本 |
 | `work_versions.license` / `licenseSource` / `copyright` / `legal_detection` | 旧版本回填 `license={kind:"unspecified"}`、`license_source='legacy'`、`copyright={}`、`legal_detection={}`；不追溯自动发现，新上传时自动检测；原始 `LICENSE`/`NOTICE` 文件保留 |
-| 默认/最新版本 | 按 SemVer 重算：`latest` = 已发布中最高；`default` = 已发布正式版中最高；旧 `recommended_version_id` 不再作为事实来源 |
-| 旧 `recommended_version_id` | expand 阶段保留列；contract 阶段删除外键与列；迁移期可临时双写 `recommended_version_id = default_version_id` 以兼容旧读路径 |
+| 默认/最新版本 | 按 SemVer 重算：`latest` = 已发布中最高；`default` = 已发布正式版中最高；指针迁移后直接替换旧推荐字段 |
+| 旧 `recommended_version_id` | 同批删除外键与列；不做双写/兼容读；旧客户端直接失效 |
 | 只有预发布的公开作品 | 重算后 `default_version_id` 为 `null`；**保留在发现流**并带「仅预发布」徽标；详情需手动选择预发布；列出清单提示所有者可补发正式版 |
 | 无可用版本的公开作品 | 全部版本撤回/隔离后仍保留公开与实际发现资格；卡片显示「暂无可用版本」，详情不自动选择版本 |
 | 归档作品 | 本批归档功能（`0007`、`work_lifecycle.go`）尚未提交发布，预计无存量；若已有部署，迁移时把既有归档作品先转为私有，避免静默暴露，并在 Studio 提示所有者可重新公开；新归档语义从本次发布起生效 |
 | 待审批首次公开 | 全部置 `cancelled`；不自动公开；作者可重新点公开（新流程即时生效） |
 | 管理员撤回审批 | 全部置 `cancelled`；新流程直接撤回 |
-| `bookmarks` | 删除 `version_id`（contract 阶段执行）；无需回填 |
+| `bookmarks` | 同批删除 `version_id`；无需回填 |
 | `feedback quality` | 迁移为 `issues`：按作品生成 `number`（按 `created_at` 排序）、`version_context_id`、状态映射、`resolution_explanation` 转关闭评论 |
 | `feedback report` | 迁移为 `reports`：保留分类（默认 `other`）、内部理由、状态 |
-| 旧 `feedback` 表 | 保留只读一个发布周期；旧端点映射 |
+| 旧 `feedback` 表 | P2 同批替换并删除；不保留兼容端点 |
+| 存储/tarball | 旧版本文件生成确定性 tarball + manifest，写 `blobs`；校验后删除 `versions/<verId>/...`；旧 `package_sha256`/`package_filename`/`package_content_type`/`storage_prefix` 同批删除 |
 | 统计 | 不回填历史，页面标注起始日期 |
 
 **回填 SQL 草案（Issue）：**
@@ -1570,7 +1620,7 @@ from ranked;
 
 > 真实迁移需处理 ID 冲突、空标题、超长正文、作品私有/公开的 Issues 可见性；迁移脚本应幂等并有 dry-run。
 
-**版本指针回填顺序：** 先加 `prerelease` 并按 semver 后缀回填；再按 SemVer 计算每个作品的 `latest_version_id` 与 `default_version_id`；最后再允许新代码读写这两个字段。计算失败时保留旧 `recommended_version_id` 作为临时兜底，但新流程不得再手动修改它。
+**版本指针回填顺序：** 先加 `prerelease` 并按 semver 后缀回填；再按 SemVer 计算每个作品的 `latest_version_id` 与 `default_version_id`；计算失败即迁移失败，不保留旧推荐字段兜底。
 
 ### 7.3 行为迁移
 
@@ -1579,14 +1629,14 @@ from ranked;
 - **预发布：** 新增发布表单复选框、版本徽标、详情警示与二次确认；旧版本按 semver 后缀回填；固定版本链接仍锁定版本。
 - **归档：** 从「隐藏」改为「只读可见」；发现流、用户空间、关注流的 `archived_at is null` 条件改为可选过滤；`canReadWork` 去掉归档即 owner-only 的分支；`canReadVersion` 允许归档作品的 published 版本。
 - **归档票据：** 不再调用 `revokeWorkTickets`；转私/下架/撤版仍撤销。
-- **收藏：** Web `api.bookmark(workId, versionId)` 改签名；MCP 工具改名/别名。
+- **收藏：** Web `api.bookmark(workId)` 改签名；MCP 工具直接改名，不保留旧别名。
 - **反馈：** Studio 的「待我处理」「我提交的」切到 Issues；举报进管理后台。
 - **统计：** 详情 GET、下载完成、预览兑换处接入事件；先记录，后做看板。
 
 ### 7.4 回滚
 
-- Expand 阶段新列/表可保留，旧代码忽略；回滚只需回退应用镜像。
-- Contract 阶段删除旧列前，先确认至少一个发布周期无旧客户端；删除迁移单独提交，便于反向补偿。
+- 原型阶段以备份/重建为主：迁移失败回滚事务；开发库可直接重建并重新 seed。
+- 不保留旧代码/旧字段双轨；发布回滚只能回退应用镜像与备份，不能依赖旧兼容路径。
 - 统计事件失败不影响主业务：采集失败只记日志，不阻断浏览/下载。
 
 ---
@@ -1597,11 +1647,11 @@ from ranked;
 
 | 阶段 | 范围 | 关键交付 | 退出条件 |
 |---|---|---|---|
-| **P0 决策冻结（已完成）** | 22 项决策已全部确认 | 设计定稿、API/MCP 契约、迁移方案 | 2026-12-01 已确认，无需再次签字 |
-| **P1 发布与治理** | 移除首次公开审批、默认版本自动/预发布标记、包名与解析、类型自动识别、版权协议自动发现、作品级下架/恢复、归档只读、作品级收藏、统计事件采集 | 迁移 0008+、后端状态机、Web/MCP 改造、审计 | 公开即时生效；所有公开作品可被发现；默认版本自动取最新正式版；预发布需手动确认；`@owner/slug@version` 可解析；多文档包自动识别为文档集；`LICENSE` 自动发现并可确认；下架即时生效；归档只读；收藏跟作品；事件入库 |
-| **P2 Issues** | 新 Issues/举报表、编号、评论、标签、指派、锁定、公开/内部、旧 feedback 迁移 | 迁移 0009、API/MCP/Web、通知 | 公开 Issue 匿名可读；内部 Issue 不泄露；举报不公开；旧数据可查 |
+| **P0 决策冻结（已完成）** | 24 项决策已全部确认 | 设计定稿、API/MCP 契约、迁移方案 | 2026-12-01 已确认，无需再次签字 |
+| **P1 发布与治理** | 移除首次公开审批、默认版本自动/预发布、包名与解析、类型/版权协议、内容寻址存储与确定性 tarball、只读 Registry、作品级下架/恢复、归档只读、作品级收藏、统计事件采集 | 迁移 0008、blobs/manifest、后端状态机、Web/MCP、审计 | 公开即时生效；默认版本/预发布正确；tarball 可复现；Registry 只读可用；类型/协议可识别；下架/归档/收藏/事件入库 |
+| **P2 Issues 与镜像** | Issues/举报/通知替换旧 feedback；只读镜像 proxy/sync、catalog 增量、takedown purge | 迁移 0009、镜像服务、通知 | 公开/内部边界；举报不公开；镜像只读公开包；下架能失效 |
 | **P3 运营看板** | 日聚合、浏览量/安装量、来源、版本分布、账户/作品看板 | 聚合 worker、API/Web、导出（可选） | 去重正确；owner 可见；无 PII；公开安装量正确 |
-| **P4 清理** | 删除旧审批 UI/端点、旧 feedback 表、契约文档同步 | 清理迁移、回归 | 全量测试通过；无 202 路径；旧链接有明确错误 |
+| **P4 GA 收口** | 兼容性基线冻结、文档/容量/备份/恢复、旧代码清理、发布硬化 | 迁移基线、验收、运维文档 | 全量测试通过；无旧字段/旧路由；可恢复 |
 
 **依赖：** P2 依赖 P1 的作品状态与权限；P3 依赖 P1 的事件采集；P4 必须在 P1-P3 稳定后。
 
@@ -1621,6 +1671,9 @@ from ranked;
 | 无推荐字段 | `PATCH recommendedVersionId` 返回 `400 field_removed`；响应只有 `defaultVersionId` / `latestVersion` |
 | 包名解析 | 新作品可直接用 `@owner/slug@1.0.0` 解析到版本；`@latest` 只返回正式版；`@next` 返回预发布；首次发布后改 slug 返回 409；中文标题转拼音并处理重名（如 `zhou-bao-su-xie-2`） |
 | 包名别名 | 迁移/安全改名后旧 slug 返回 308 或 `redirectedTo`；Agent 使用 canonical 包名；墓碑名不可被他人复用 |
+| 确定性 tarball | 同一组文件生成两次 tarball 的 SHA-256 相同；mtime/权限/gzip 头归一；原始上传不长期保留 |
+| Registry 只读 | 公开包 packument/manifest/dist 可读；private/takedown 返回 404/410；不暴露通用 blob 入口 |
+| 存储迁移 | 旧 `versions/<verId>/...` 生成 tarball/manifest 写入 blobs 后删除；无旧字段、无双写/双读 |
 | 类型自动识别 | 上传多文档 ZIP 自动识别为 `doc/collection`，无主文档也发布成功并展示目录；根 `index.html` 的包识别为网页；无文档语义的混合包识别为 `bundle`；创建页无类型下拉 |
 | 类型修正 | 首次发布前可改 `kind`/`docSubtype`；发布后修改需二次确认并写审计；类型不匹配时校验返回具体错误，不静默降级 |
 | 协议自动发现 | 上传含 `LICENSE`（MIT）与 `package.json license=MIT` 的 ZIP：自动填充 MIT，证据指向两个文件；原始 `LICENSE` 保留；发布后版本快照不变 |
@@ -1648,11 +1701,11 @@ from ranked;
 
 ### 8.3 测试与文档
 
-- **Go 单测：** 状态机（可见性/归档/下架/隔离）、权限矩阵、Issue 可见性、统计去重、SemVer 比较与默认版本重算、类型自动识别（多文档/网页/文件包/歧义）、版权协议自动发现（SPDX/自定义/冲突）。
-- **集成测试：** 真实 PostgreSQL + RustFS；覆盖发布/默认版本自动切换/预发布手动选择/多文档文档集/版权协议检测/下架/归档/收藏/Issues/统计；另跑一条**不打开 Web 的 Agent 全流程**。
+- **Go 单测：** 状态机、权限矩阵、Issue 可见性、统计去重、SemVer/默认版本、类型自动识别、版权协议发现、确定性 tarball/Registry。
+- **集成测试：** 真实 PostgreSQL + RustFS；覆盖发布/默认版本/预发布/多文档/协议/下架/归档/收藏/Issues/统计/tarball/Registry；另跑一条**不打开 Web 的 Agent 全流程**。
 - **Web：** 组件测试 + 浏览器走查（1440/390/320、明暗、中英）；覆盖首屏预览、固定版/摘要/协议/状态可信、社交/分享/运营、预发布警示、二次确认、仅预发布空状态、无类型下拉、文档集目录、版权协议确认卡。
 - **MCP：** 工具清单、scope、错误语义、旧工具别名；覆盖全部 owner/admin 动作；`yaji_publish_version` 返回默认/最新版本、识别出的 `kind` 与 `license`/`copyright`。
-- **文档：** 更新 `api-contract.md`、`artifact-registry.md`、`web-layout.md`、`implementation-readiness.md`、`product-plan.md` 第 5 节、`llms.txt`、Agent 接入页。
+- **文档：** 更新 `api-contract.md`、`artifact-registry.md`、`registry-storage-mirror.md`、`publish-model-p1-plan.md`、`web-layout.md`、`implementation-readiness.md`、`product-plan.md` 第 5 节、`llms.txt`、Agent 接入页。
 
 ### 8.4 影响面估算
 
@@ -1669,22 +1722,23 @@ from ranked;
 
 | # | 工作流 | 主要交付 | 依赖 | 验收 |
 |---|---|---|---|---|
-| 1 | 迁移 0008 | works/versions 新列、slug、kind、license、default/latest、takedown、archive、uploads/upload_parts | 无 | 空库+存量库迁移、回填幂等、约束正确 |
+| 1 | 迁移 0008 | works/versions 新列、slug、kind、license、default/latest、takedown、archive、uploads/upload_parts、blobs、dist 字段 | 无 | 空库+开发夹具迁移、回填幂等、约束正确 |
+| 1b | 存储与 Registry | 确定性 tarball、blobs/manifest、只读 Registry、旧对象迁移删除 | 1 | tarball 可复现；private/takedown 不可读；mirror 可拉取 |
 | 2 | 发布与治理 | 默认放行、默认版本/预发布、归档只读、下架/恢复/申诉、审计 | 1 | 无 202 路径；归档只读；下架 410/通知/申诉 |
 | 3 | 包标识 | 拼音 slug + 重名、`@owner/slug` 解析、别名、`yaji-package.json` | 1 | `@latest`/`@next`/精确版解析；改名冲突 409 |
-| 4 | 上传传输 | 单文件/分片/续传、MCP 上传、清理 | 1 | 断点续传；摘要/大小校验；过期清理 |
+| 4 | 上传传输 | 单文件/分片/续传、MCP 上传、确定性 tarball 生成、清理 | 1/1b | 断点续传；摘要/大小校验；过期清理 |
 | 5 | 类型与法务 | 自动识别、doc/collection、bundle、LICENSE 发现、冲突手动优先 | 1 | 多文档、无主文档、自定义协议、冲突选择 |
 | 6 | Issues/举报/通知 | 表、API、所有者管理、举报队列、站内通知 | 1 | 公开/内部可见性；锁定；举报不公开 |
 | 7 | 统计 | 事件采集、日聚合、看板、公开聚合 | 2 | 去重、排除 owner、无 PII |
 | 8 | Web | 发现/详情/Studio/管理/Issues/统计/分享/运营/文案 | 2–7 | 首屏可体验；社交/分享可用；状态可信；1440/390/320、明暗、中英 |
-| 9 | MCP | 全部 owner/admin 工具、scope、错误码、旧别名、文件传输 | 2–6 | 不打开 Web 可完成全流程；与 HTTP 同语义；`nextSteps`；审计 |
-| 10 | 文档与 smoke | 契约、验收、llms.txt、smoke 脚本 | 全部 | 全链路 PASS；旧链接错误明确 |
+| 9 | MCP | 全部 owner/admin 工具、scope、错误码、文件传输 | 2–6 | 不打开 Web 可完成 P1 全流程；与 HTTP 同语义；`nextSteps`；审计 |
+| 10 | 文档与 smoke | 契约、验收、llms.txt、smoke 脚本 | 全部 | 新契约全链路 PASS；无旧字段/旧路由 |
 
 **完成定义：**
 
-- 迁移在空库和带存量数据的库都能一次通过；回填可重复执行。
+- 迁移在空库和开发夹具上一次通过；回填可重复执行；不保留双写/旧对象。
 - 所有新增写操作有权限、幂等、审计；错误码与 §5.4 一致。
-- 固定版本链接、下载摘要、预览票据、Fork、转私/撤回不被新逻辑破坏。
+- 固定版本链接、tarball 摘要、预览票据、Fork、转私/撤回不被新逻辑破坏。
 - Web/MCP/HTTP 同一业务动作结果一致；不存在只有 Web 能做的状态变更。
 - 用户可见文案遵守 §6.7，不再出现「制品」作为主名词。
 - 失败路径有可操作提示；没有假成功、假进度。
@@ -1731,10 +1785,13 @@ from ranked;
 - 上传单文件/分片有实例配额；不把浏览器直连对象存储作为权限边界。
 - `bundle` 只提供文件清单与下载，不做在线预览或执行。
 - 首版不支持复杂 SPDX 表达式、自定义 dist-tag、自动依赖求解、全文搜索或 Redis。
+- 原型阶段不提供旧客户端兼容；允许破坏性字段/路由/存储迁移，旧数据可直接重建。
+- P1 只落内容寻址存储 + Registry API；镜像 proxy/sync 服务在 P2，P1 不提供完整 Web 镜像。
+- 对外分发是确定性 tarball；原始上传不长期保留，下载摘要从原包切换为 `dist_sha256`。
 
 ---
 
-## 10. 决策记录（22 项已确认）
+## 10. 决策记录（24 项已确认）
 
 | # | 问题 | 决定（按推荐） | 备选 | 影响 |
 |---|---|---|---|---|
@@ -1760,8 +1817,10 @@ from ranked;
 | 20 | 版权与协议声明 | **版本级快照 + 作品默认值；可选；自动发现 LICENSE/manifest/SPDX；冲突由作者手动选择，选中即最终（已确认）** | 作品级单一协议 / 必填 | 影响发布表单、详情、下载、Fork 与 Agent 取包 |
 | 21 | 产品主术语 | **用户叫「作品」，技术叫「包/版本制品」；「制品」不作主名词（已确认）** | 统一叫制品 / 统一叫包 | 影响 UI 文案、文档、错误提示与后续重命名成本 |
 | 22 | 产品边界与双入口 | **包管理内核；MCP 为 Agent 全功能入口；Web 为人类发现/体验/社交/运营入口（已确认）** | Web 为中心 / Git 仓库模型 | 影响全部验收、MCP 覆盖与 Web 优先级 |
+| 23 | 存储与镜像 | **content-addressed blobs + 确定性 tarball + 只读 Registry；镜像 proxy/sync（已确认）** | 目录式存储 / 直接镜像对象桶 | 影响存储、下载、镜像与迁移 |
+| 24 | 原型阶段策略 | **准确性优先；无兼容层、无双写；允许破坏性迁移和清理（已确认）** | 保持旧兼容 / 逐步迁移 | 影响所有 API/数据/测试与交付方式 |
 
-> **已全部确认（2026-12-01）：** 第 1–22 项按确认结果执行（13/14/15/17/18/19/20/21/22 为单独确认；18 采用拼音 + 重名检测，19 采用自动识别 + 文档集/文件包，20 采用版本级快照 + 自动发现且手动选择优先，21 采用作品/包/版本制品分层，22 采用包管理内核 + 双入口）。包标识规范见 [artifact-registry.md](artifact-registry.md) §0，类型规则见 §3.3.7，版权协议规则见 §3.3.8，用词见 §6.7，产品边界见 §1.5。
+> **已全部确认（2026-12-01）：** 第 1–24 项按确认结果执行（13/14/15/17/18/19/20/21/22/23/24 为单独确认；18 拼音 + 重名，19 自动识别 + 文档集/文件包，20 版本快照 + 自动发现且手动优先，21 作品/包/版本制品分层，22 包管理内核 + 双入口，23 content-addressed + 确定性 tarball + 只读 Registry，24 原型阶段准确性优先）。包标识见 [artifact-registry.md](artifact-registry.md) §0，类型见 §3.3.7，协议见 §3.3.8，用词见 §6.7，边界见 §1.5，存储镜像见 [registry-storage-mirror.md](registry-storage-mirror.md)。
 
 ---
 
@@ -1795,7 +1854,7 @@ from ranked;
 
 **文档/测试：**
 
-- `docs/api-contract.md`、`docs/artifact-registry.md`、`docs/publish-model-p1-plan.md`、`docs/web-layout.md`、`docs/implementation-readiness.md`、`docs/product-plan.md`
+- `docs/api-contract.md`、`docs/artifact-registry.md`、`docs/registry-storage-mirror.md`、`docs/publish-model-p1-plan.md`、`docs/web-layout.md`、`docs/implementation-readiness.md`、`docs/product-plan.md`
 - `backend/internal/api/*_test.go`、`scripts/smoke.sh`、`web/tests/*`
 
 ### 11.2 现有测试中会被改变的行为
@@ -1821,4 +1880,4 @@ from ranked;
 
 ---
 
-**下一步：** 22 项决策已全部确认，设计冻结。下一步按 P1 切片（公开即时生效 + 默认版本自动 + 预发布手动 + 包名解析 + 类型自动识别 + 版权协议自动发现 + 作品级下架 + 归档只读 + 作品级收藏 + 事件采集）拆实施任务；本文仍只做设计，不改业务代码。
+**下一步：** 24 项决策已全部确认，设计冻结。P1 按 [P1 实施计划](publish-model-p1-plan.md) 落地：公开即时生效、默认版本/预发布、包名解析、类型/版权协议、content-addressed 存储 + 确定性 tarball + 只读 Registry、下架/归档/收藏/事件采集；镜像服务在 P2。本文仍只做设计，不改业务代码。

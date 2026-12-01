@@ -1,8 +1,9 @@
 # 雅集 · 制品注册与依赖声明
 
-**状态：** 首版需求提案。包标识、作品类型、版权与协议规则已确认（2026-11-30）；字段格式与依赖解析算法仍可能调整。
+**状态：** 首版需求提案。包标识、作品类型、版权与协议规则已确认（2026-11-30）；存储/分发生效（2026-12-01）。字段格式与依赖解析算法仍可能调整。
 
 > **术语：** 本文技术层使用「制品」；用户界面统一叫「作品」，需要精确时用「作品包」或「版本制品」。代码标识 `work`/`artifact` 不随文案改名。
+> **分发：** 每个版本对外是确定性 tarball；物理存储与镜像见 [registry-storage-mirror.md](registry-storage-mirror.md)。
 
 ## 0. 包标识规范（已确认）
 
@@ -83,6 +84,7 @@ yaji://yaji-local/@linjian/weekly-notes@1.2.0
 - 原生清单仍是格式权威（`SKILL.md`、MCP `server.json`、插件 manifest 等）；`yaji-package.json` 只补充雅集侧身份、入口、依赖与权限。
 - 必填：`name`、`version`、`kind`；`kind` 取 `skill|site|doc|prompt|mcp|plugin|bundle`，`doc` 可带 `docSubtype: single|collection`；其余可选。
 - 校验：`name` 必须等于 `@owner/slug`；`version` 必须等于发布版本；`kind` 必须等于作品类型；`entry` 必须在文件清单内；`files` 由服务端计算，作者声明只作提示。
+- 分发：服务端生成确定性 tarball，清单返回 `dist: {sha256,size,format}`；作者不能自定义 tarball 字节或摘要。
 - 版权与协议：可选 `license`（SPDX ID / `custom` / `all-rights-reserved` / `unspecified`）与 `copyright`（`holder`、`years`、`notice`）；服务端同时从 `LICENSE*`、`COPYING*`、`NOTICE`、`COPYRIGHT`、SPDX 头和原生清单自动发现；冲突时**以作者手动选择为准**，记录冲突证据，原始文件保留。规则见 [publish-model-redesign.md](publish-model-redesign.md) §3.3.8。
 - `dependencies.yaji` 只接受固定版本引用，首版不支持范围求解；外部依赖单独声明，不自动安装。
 - 禁止或忽略 `scripts`、`postinstall` 等生命周期脚本；平台永不执行包脚本。
@@ -99,7 +101,7 @@ yaji://yaji-local/@linjian/weekly-notes@1.2.0
 | MCP | `yaji_get_package` / `yaji_resolve_package` | Agent 解析与取包 |
 | MCP | `yaji_get_work` 接受 `packageRef` | 兼容现有作品读取 |
 
-解析结果包含 `package`、`version`、`versionId`、`prerelease`、`digest`、`integrity`、`tarballUrl`、`license`、`licenseSource`、`copyright`、`licenseConflict`；不包含私有来源或凭据。
+解析结果包含 `package`、`version`、`versionId`、`prerelease`、`digest`、`integrity`、`dist`、`tarballUrl`、`license`、`licenseSource`、`copyright`、`licenseConflict`；不包含私有来源或凭据。
 
 ### 0.7 已确认（2026-11-30）
 
