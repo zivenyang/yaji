@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"net/http"
 	"strconv"
 	"strings"
@@ -10,7 +9,6 @@ import (
 	"yaji/internal/httpx"
 	"yaji/internal/issues"
 	"yaji/internal/model"
-	"yaji/internal/notifications"
 	"yaji/internal/policy"
 )
 
@@ -212,107 +210,6 @@ func decodeCursor(raw string, timeKey string) (*time.Time, string, error) {
 	return &t, id, nil
 }
 
-// ---------- 通知触发（Emit 失败只记日志，不阻断主业务） ----------
-
-func (s *Server) emitIssueNotification(ctx context.Context, event notifications.Event) {
-	if event.UserID == "" {
-		return
-	}
-	if err := notifications.Emit(ctx, s.Store, event); err != nil {
-		s.logger.Error("发送 Issue 通知失败", "type", event.Type, "userId", event.UserID, "error", err)
-	}
-}
-
-// issueNotifyTargets 返回应收到 Issue 事件通知的用户：owner + 指定角色，排除操作者。
-func issueNotifyTargets(ownerID string, issue *issues.Issue, excludeID string) []string {
-	candidates := []string{ownerID, issue.AuthorID}
-	for _, a := range issue.Assignees {
-		candidates = append(candidates, a.ID)
-	}
-	return dedupeIDs(candidates, excludeID)
-}
-
-func dedupeIDs(ids []string, exclude string) []string {
-	seen := map[string]bool{}
-	out := make([]string, 0, len(ids))
-	for _, id := range ids {
-		if id == "" || id == exclude || seen[id] {
-			continue
-		}
-		seen[id] = true
-		out = append(out, id)
-	}
-	return out
-}
-
-func (s *Server) notifyIssueOpened(r *http.Request, work *model.Work, issue *issues.Issue) {
-	if work.OwnerID == issue.AuthorID {
-		return
-	}
-	workID, issueID := work.ID, issue.ID
-	actorID := issue.AuthorID
-	actorName := issue.AuthorDisplayName
-	s.emitIssueNotification(r.Context(), notifications.Event{
-		UserID: work.OwnerID, Type: notifications.TypeIssueOpened,
-		WorkID: &workID, IssueID: &issueID, ActorID: &actorID,
-		Payload: map[string]any{
-			"workId": work.ID, "issueId": issue.ID, "issueNumber": issue.Number,
-			"title": issue.Title, "actorDisplayName": actorName,
-		},
-		DedupeKey: "issue_opened:" + issue.ID,
-	})
-}
-
-func (s *Server) notifyIssueCommented(r *http.Request, work *model.Work, issue *issues.Issue, comment *issues.Comment, actorName string) {
-	commentID := comment.ID
-	actorID := comment.AuthorID
-	for _, target := range issueNotifyTargets(work.OwnerID, issue, comment.AuthorID) {
-		s.emitIssueNotification(r.Context(), notifications.Event{
-			UserID: target, Type: notifications.TypeIssueCommented,
-			WorkID: issueStrPtr(work.ID), IssueID: issueStrPtr(issue.ID), ActorID: &actorID,
-			Payload: map[string]any{
-				"workId": work.ID, "issueId": issue.ID, "issueNumber": issue.Number,
-				"commentId": commentID, "actorDisplayName": actorName,
-			},
-			DedupeKey: "issue_commented:" + commentID + ":" + target,
-		})
-	}
-}
-
-func (s *Server) notifyIssueClosed(r *http.Request, work *model.Work, issue *issues.Issue, actorID, actorName string, closedAt time.Time) {
-	for _, target := range issueNotifyTargets("", issue, actorID) {
-		payload := map[string]any{
-			"workId": work.ID, "issueId": issue.ID, "issueNumber": issue.Number,
-			"actorDisplayName": actorName,
-		}
-		if issue.StateReason != nil {
-			payload["stateReason"] = *issue.StateReason
-		}
-		s.emitIssueNotification(r.Context(), notifications.Event{
-			UserID: target, Type: notifications.TypeIssueClosed,
-			WorkID: issueStrPtr(work.ID), IssueID: issueStrPtr(issue.ID), ActorID: &actorID,
-			Payload:   payload,
-			DedupeKey: "issue_closed:" + issue.ID + ":" + strconv.FormatInt(closedAt.UnixNano(), 10),
-		})
-	}
-}
-
-func (s *Server) notifyIssueAssigned(r *http.Request, work *model.Work, issue *issues.Issue, newAssigneeIDs []string, actorID, actorName string) {
-	for _, target := range dedupeIDs(newAssigneeIDs, actorID) {
-		s.emitIssueNotification(r.Context(), notifications.Event{
-			UserID: target, Type: notifications.TypeIssueAssigned,
-			WorkID: issueStrPtr(work.ID), IssueID: issueStrPtr(issue.ID), ActorID: &actorID,
-			Payload: map[string]any{
-				"workId": work.ID, "issueId": issue.ID, "issueNumber": issue.Number,
-				"title": issue.Title, "actorDisplayName": actorName,
-			},
-			DedupeKey: "issue_assigned:" + issue.ID + ":" + target,
-		})
-	}
-}
-
-func issueStrPtr(v string) *string { return &v }
-
 // ---------- 列表 / 创建 ----------
 
 // handleListIssues 是 GET /api/works/{workId}/issues。
@@ -399,7 +296,7 @@ func (s *Server) handleCreateIssue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	issue, err := s.issueService().Create(r.Context(), issues.CreateInput{
-		WorkID: work.ID, ActorID: actor.User.ID,
+		WorkID: work.ID, ActorID: actor.User.ID, ActorDisplayName: actor.User.DisplayName,
 		Title: req.Title, Body: req.Body, Visibility: req.Visibility,
 		VersionContextID: req.VersionContextID, Now: time.Now().UTC(),
 	})
@@ -407,7 +304,6 @@ func (s *Server) handleCreateIssue(w http.ResponseWriter, r *http.Request) {
 		s.writeIssueError(w, r, err)
 		return
 	}
-	s.notifyIssueOpened(r, work, issue)
 	s.audit(r, "issue.create", "issue", issue.ID, "success", "", map[string]any{
 		"workId": work.ID, "number": issue.Number, "visibility": issue.Visibility,
 	})
@@ -570,8 +466,8 @@ func (s *Server) handlePatchIssue(w http.ResponseWriter, r *http.Request) {
 
 	if req.State != nil {
 		updated, err := svc.ChangeState(ctx, issues.StateChangeInput{
-			IssueID: issue.ID, ActorID: actor.User.ID, IsOwner: isOwner,
-			Target: *req.State, Reason: req.StateReason, Now: now,
+			IssueID: issue.ID, ActorID: actor.User.ID, ActorDisplayName: actor.User.DisplayName,
+			IsOwner: isOwner, Target: *req.State, Reason: req.StateReason, Now: now,
 		})
 		if err != nil {
 			s.writeIssueError(w, r, err)
@@ -579,7 +475,6 @@ func (s *Server) handlePatchIssue(w http.ResponseWriter, r *http.Request) {
 		}
 		current = updated
 		if updated.State == issues.StateClosed {
-			s.notifyIssueClosed(r, work, updated, actor.User.ID, actor.User.DisplayName, now)
 			s.audit(r, "issue.close", "issue", issue.ID, "success", "", map[string]any{
 				"workId": work.ID, "number": issue.Number, "stateReason": updated.StateReason,
 			})
@@ -637,20 +532,14 @@ func (s *Server) handlePatchIssue(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if req.Assignees != nil {
-		before := assigneeIDs(current.Assignees)
-		updated, err := svc.SetAssignees(ctx, issue.ID, actor.User.ID, *req.Assignees, now)
+		updated, err := svc.SetAssignees(ctx, issue.ID, actor.User.ID, actor.User.DisplayName, *req.Assignees, now)
 		if err != nil {
 			s.writeIssueError(w, r, err)
 			return
 		}
 		current = updated
-		after := assigneeIDs(updated.Assignees)
-		added := diffIDs(after, before)
-		if len(added) > 0 {
-			s.notifyIssueAssigned(r, work, updated, added, actor.User.ID, actor.User.DisplayName)
-		}
 		s.audit(r, "issue.assignees", "issue", issue.ID, "success", "", map[string]any{
-			"workId": work.ID, "assignees": after,
+			"workId": work.ID, "assignees": *req.Assignees,
 		})
 	}
 
@@ -668,28 +557,6 @@ func (s *Server) handlePatchIssue(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, issueMutationResponse{
 		Issue: s.buildIssueView(r, work, current), OperationID: httpx.OperationID(r.Context()),
 	})
-}
-
-func assigneeIDs(assignees []issues.UserRef) []string {
-	out := make([]string, 0, len(assignees))
-	for _, a := range assignees {
-		out = append(out, a.ID)
-	}
-	return out
-}
-
-func diffIDs(after, before []string) []string {
-	seen := make(map[string]bool, len(before))
-	for _, id := range before {
-		seen[id] = true
-	}
-	out := make([]string, 0)
-	for _, id := range after {
-		if !seen[id] {
-			out = append(out, id)
-		}
-	}
-	return out
 }
 
 // handleDeleteIssue 是 DELETE /api/works/{workId}/issues/{number}（所有者软删除）。
@@ -750,7 +617,7 @@ func (s *Server) handleCreateIssueComment(w http.ResponseWriter, r *http.Request
 	}
 	actor := s.actor(r)
 	comment, err := s.issueService().AddComment(r.Context(), issues.AddCommentInput{
-		IssueID: issue.ID, ActorID: actor.User.ID,
+		IssueID: issue.ID, ActorID: actor.User.ID, ActorDisplayName: actor.User.DisplayName,
 		IsOwner: actor.User.ID == work.OwnerID, IsAdmin: actor.IsAdmin(),
 		Body: req.Body, Now: time.Now().UTC(),
 	})
@@ -758,7 +625,6 @@ func (s *Server) handleCreateIssueComment(w http.ResponseWriter, r *http.Request
 		s.writeIssueError(w, r, err)
 		return
 	}
-	s.notifyIssueCommented(r, work, issue, comment, actor.User.DisplayName)
 	s.audit(r, "issue.comment", "issue", issue.ID, "success", "", map[string]any{
 		"workId": work.ID, "commentId": comment.ID,
 	})

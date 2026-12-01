@@ -13,6 +13,7 @@ package issues_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -318,7 +319,7 @@ func TestIntegrationIssueParticipant(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("评论失败: %v", err)
 	}
-	if _, err := svc.SetAssignees(context.Background(), issue.ID, owner, []string{assignee}, time.Now().UTC()); err != nil {
+	if _, err := svc.SetAssignees(context.Background(), issue.ID, owner, "", []string{assignee}, time.Now().UTC()); err != nil {
 		t.Fatalf("指派失败: %v", err)
 	}
 	for _, uid := range []string{author, commenter, assignee} {
@@ -559,7 +560,7 @@ func TestIntegrationIssueTimelineEvents(t *testing.T) {
 	if _, err := svc.SetLocked(context.Background(), issue.ID, owner, false, time.Now().UTC()); err != nil {
 		t.Fatalf("解锁失败: %v", err)
 	}
-	if _, err := svc.SetAssignees(context.Background(), issue.ID, owner, []string{assignee}, time.Now().UTC()); err != nil {
+	if _, err := svc.SetAssignees(context.Background(), issue.ID, owner, "", []string{assignee}, time.Now().UTC()); err != nil {
 		t.Fatalf("指派失败: %v", err)
 	}
 	events, err := svc.ListEvents(context.Background(), issue.ID)
@@ -574,5 +575,126 @@ func TestIntegrationIssueTimelineEvents(t *testing.T) {
 		if types[want] == 0 {
 			t.Fatalf("时间线缺少事件 %q: %+v", want, types)
 		}
+	}
+}
+
+type notificationRow struct {
+	Type      string          `db:"type"`
+	DedupeKey *string         `db:"dedupe_key"`
+	Payload   json.RawMessage `db:"payload"`
+}
+
+func notificationsFor(t *testing.T, store *db.Store, userID, notifyType string) []notificationRow {
+	t.Helper()
+	rows, err := db.All[notificationRow](context.Background(), store,
+		`select type, dedupe_key, payload from notifications
+		 where user_id=$1 and type=$2 order by created_at asc, id asc`, userID, notifyType)
+	if err != nil {
+		t.Fatalf("读取通知失败: %v", err)
+	}
+	return rows
+}
+
+// TestIntegrationIssueNotifications 验证契约 §2.3 四类 Issue 通知的接收人、去重键与
+// payload 白名单：issue_opened / issue_commented / issue_closed / issue_assigned。
+func TestIntegrationIssueNotifications(t *testing.T) {
+	store := issuesStore(t)
+	owner := seedUser(t, store, "member")
+	author := seedUser(t, store, "member")
+	commenter := seedUser(t, store, "member")
+	assignee := seedUser(t, store, "member")
+	workID := seedWork(t, store, owner, "public", "public", true)
+	svc := issues.New(store)
+	ctx := context.Background()
+
+	// issue_opened → 作品所有者；payload 只含定位与公开信息。
+	issue, err := svc.Create(ctx, issues.CreateInput{
+		WorkID: workID, ActorID: author, ActorDisplayName: "作者甲",
+		Title: "通知测试 Issue", Now: time.Now().UTC(),
+	})
+	if err != nil {
+		t.Fatalf("创建 Issue 失败: %v", err)
+	}
+	opened := notificationsFor(t, store, owner, "issue_opened")
+	if len(opened) != 1 || opened[0].DedupeKey == nil || *opened[0].DedupeKey != "issue_opened:"+issue.ID {
+		t.Fatalf("issue_opened 通知缺失/去重键错误: %+v", opened)
+	}
+	var openedPayload map[string]any
+	if err := json.Unmarshal(opened[0].Payload, &openedPayload); err != nil {
+		t.Fatalf("解析通知 payload 失败: %v", err)
+	}
+	if openedPayload["issueId"] != issue.ID || openedPayload["title"] != "通知测试 Issue" ||
+		openedPayload["actorDisplayName"] != "作者甲" || openedPayload["workId"] != workID {
+		t.Fatalf("issue_opened payload 不符合契约: %+v", openedPayload)
+	}
+	for _, forbidden := range []string{"reporter", "reporterId", "internalReason", "sourceUrl", "cookie", "authorization"} {
+		if _, ok := openedPayload[forbidden]; ok {
+			t.Fatalf("通知 payload 不得包含 %q: %+v", forbidden, openedPayload)
+		}
+	}
+
+	// 自操作不通知：所有者创建自己的 Issue 不再通知自己。
+	if _, err := svc.Create(ctx, issues.CreateInput{
+		WorkID: workID, ActorID: owner, ActorDisplayName: "所有者",
+		Title: "所有者自己的 Issue", Now: time.Now().UTC(),
+	}); err != nil {
+		t.Fatalf("所有者创建 Issue 失败: %v", err)
+	}
+	if got := notificationsFor(t, store, owner, "issue_opened"); len(got) != 1 {
+		t.Fatalf("自建 Issue 不应通知所有者自己: %+v", got)
+	}
+
+	// issue_commented → 所有者 + Issue 作者 + 指派人，排除操作者。
+	comment, err := svc.AddComment(ctx, issues.AddCommentInput{
+		IssueID: issue.ID, ActorID: commenter, ActorDisplayName: "评论者",
+		Body: "一条评论", Now: time.Now().UTC(),
+	})
+	if err != nil {
+		t.Fatalf("发表评论失败: %v", err)
+	}
+	for _, target := range []string{owner, author} {
+		rows := notificationsFor(t, store, target, "issue_commented")
+		if len(rows) != 1 || rows[0].DedupeKey == nil ||
+			*rows[0].DedupeKey != "issue_commented:"+comment.ID+":"+target {
+			t.Fatalf("用户 %s 的 issue_commented 通知错误: %+v", target, rows)
+		}
+	}
+	if got := notificationsFor(t, store, commenter, "issue_commented"); len(got) != 0 {
+		t.Fatalf("评论者不应收到自己的评论通知: %+v", got)
+	}
+
+	// issue_assigned → 新被指派人（排除操作者）。
+	if _, err := svc.SetAssignees(ctx, issue.ID, owner, "所有者", []string{assignee}, time.Now().UTC()); err != nil {
+		t.Fatalf("指派失败: %v", err)
+	}
+	assignedRows := notificationsFor(t, store, assignee, "issue_assigned")
+	if len(assignedRows) != 1 || assignedRows[0].DedupeKey == nil ||
+		*assignedRows[0].DedupeKey != "issue_assigned:"+issue.ID+":"+assignee {
+		t.Fatalf("issue_assigned 通知错误: %+v", assignedRows)
+	}
+	if got := notificationsFor(t, store, owner, "issue_assigned"); len(got) != 0 {
+		t.Fatalf("操作者不应收到指派通知: %+v", got)
+	}
+
+	// issue_closed → 作者 + 指派人，排除操作者；payload 携带 stateReason。
+	closedReason := "completed"
+	if _, err := svc.ChangeState(ctx, issues.StateChangeInput{
+		IssueID: issue.ID, ActorID: author, ActorDisplayName: "作者甲",
+		IsOwner: false, Target: "closed", Reason: &closedReason, Now: time.Now().UTC(),
+	}); err != nil {
+		t.Fatalf("关闭 Issue 失败: %v", err)
+	}
+	closedRows := notificationsFor(t, store, assignee, "issue_closed")
+	if len(closedRows) != 1 || closedRows[0].DedupeKey == nil ||
+		!strings.HasPrefix(*closedRows[0].DedupeKey, "issue_closed:"+issue.ID+":") {
+		t.Fatalf("issue_closed 通知错误: %+v", closedRows)
+	}
+	var closedPayload map[string]any
+	_ = json.Unmarshal(closedRows[0].Payload, &closedPayload)
+	if closedPayload["stateReason"] != "completed" {
+		t.Fatalf("issue_closed payload 应含 stateReason: %+v", closedPayload)
+	}
+	if got := notificationsFor(t, store, author, "issue_closed"); len(got) != 0 {
+		t.Fatalf("关闭操作者不应收到 issue_closed: %+v", got)
 	}
 }

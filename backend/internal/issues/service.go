@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -19,10 +20,12 @@ import (
 // 读写权限一律由调用方先经 internal/policy.EvaluateIssue 判定。
 type Service struct {
 	Store *db.Store
+	// Logger 用于通知发送失败等非致命错误日志；为空时使用 slog.Default()。
+	Logger *slog.Logger
 }
 
 // New 构造 Issues 服务。
-func New(store *db.Store) *Service { return &Service{Store: store} }
+func New(store *db.Store) *Service { return &Service{Store: store, Logger: slog.Default()} }
 
 // UserRef 是 Issue/评论/指派展示需要的用户引用（不含邮箱等隐私字段）。
 type UserRef struct {
@@ -214,6 +217,7 @@ func (s *Service) GetByNumber(ctx context.Context, workID string, number int, vi
 type CreateInput struct {
 	WorkID           string
 	ActorID          string
+	ActorDisplayName string
 	Title            string
 	Body             string
 	Visibility       string // 空表示继承作品 issues_visibility
@@ -235,11 +239,13 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*Issue, error) {
 		return nil, ErrInvalid("visibility 只能是 public 或 internal")
 	}
 	var out *Issue
+	var workOwnerID string
 	err := s.Store.InTransaction(ctx, func(txCtx context.Context) error {
 		work, err := s.loadWorkTx(txCtx, in.WorkID, true)
 		if err != nil {
 			return err
 		}
+		workOwnerID = work.OwnerID
 		if err := checkWritable(work, true); err != nil {
 			return err
 		}
@@ -300,6 +306,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*Issue, error) {
 	if err != nil {
 		return nil, err
 	}
+	s.notifyIssueOpened(ctx, out, workOwnerID, in.ActorID, in.ActorDisplayName)
 	return out, nil
 }
 
@@ -604,12 +611,13 @@ func (s *Service) EditContent(ctx context.Context, in EditContentInput) (*Issue,
 
 // StateChangeInput 是关闭/重开入参。
 type StateChangeInput struct {
-	IssueID string
-	ActorID string
-	IsOwner bool
-	Target  string
-	Reason  *string
-	Now     time.Time
+	IssueID          string
+	ActorID          string
+	ActorDisplayName string
+	IsOwner          bool
+	Target           string
+	Reason           *string
+	Now              time.Time
 }
 
 // ChangeState 执行 open<->closed 状态机迁移并写时间线事件。
@@ -664,6 +672,9 @@ func (s *Service) ChangeState(ctx context.Context, in StateChangeInput) (*Issue,
 	})
 	if err != nil {
 		return nil, err
+	}
+	if out.State == StateClosed {
+		s.notifyIssueClosed(ctx, out, in.Now.UnixNano(), in.ActorID, in.ActorDisplayName)
 	}
 	return out, nil
 }
@@ -918,9 +929,10 @@ func (s *Service) SetLabels(ctx context.Context, issueID, actorID string, labelI
 }
 
 // SetAssignees 覆盖式设置指派人（active 用户；重复指派幂等；记录 assigned/unassigned 事件）。
-func (s *Service) SetAssignees(ctx context.Context, issueID, actorID string, userIDs []string, now time.Time) (*Issue, error) {
+func (s *Service) SetAssignees(ctx context.Context, issueID, actorID, actorDisplayName string, userIDs []string, now time.Time) (*Issue, error) {
 	userIDs = uniqStrings(userIDs)
 	var out *Issue
+	added := make([]string, 0, len(userIDs))
 	err := s.Store.InTransaction(ctx, func(txCtx context.Context) error {
 		issue, err := s.loadIssue(txCtx, issueID, true, actorID)
 		if err != nil {
@@ -966,6 +978,7 @@ func (s *Service) SetAssignees(ctx context.Context, issueID, actorID string, use
 				values($1,$2,$3) on conflict do nothing`, issue.ID, id, now); err != nil {
 				return err
 			}
+			added = append(added, id)
 			if err := appendEvent(txCtx, s.Store, issue.ID, actorID, EventAssigned, map[string]any{
 				"userId": id,
 			}, now); err != nil {
@@ -994,6 +1007,7 @@ func (s *Service) SetAssignees(ctx context.Context, issueID, actorID string, use
 	if err != nil {
 		return nil, err
 	}
+	s.notifyIssueAssigned(ctx, out, added, actorID, actorDisplayName)
 	return out, nil
 }
 
@@ -1065,12 +1079,13 @@ func (s *Service) SoftDelete(ctx context.Context, issueID, actorID string, now t
 
 // AddCommentInput 是发表评论入参。
 type AddCommentInput struct {
-	IssueID string
-	ActorID string
-	IsOwner bool
-	IsAdmin bool
-	Body    string
-	Now     time.Time
+	IssueID          string
+	ActorID          string
+	ActorDisplayName string
+	IsOwner          bool
+	IsAdmin          bool
+	Body             string
+	Now              time.Time
 }
 
 // AddComment 发表评论：事务内校验锁定/归档/下架/限流并更新 Issue 活跃时间。
@@ -1118,6 +1133,11 @@ func (s *Service) AddComment(ctx context.Context, in AddCommentInput) (*Comment,
 	})
 	if err != nil {
 		return nil, err
+	}
+	if loaded, err := s.loadIssueFull(ctx, in.IssueID, in.ActorID); err == nil {
+		if work, werr := s.loadWorkTx(ctx, loaded.WorkID, false); werr == nil {
+			s.notifyIssueCommented(ctx, loaded, out.ID, work.OwnerID, in.ActorID, in.ActorDisplayName)
+		}
 	}
 	return out, nil
 }

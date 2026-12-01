@@ -28,7 +28,6 @@ import (
 	"yaji/internal/db"
 	"yaji/internal/ids"
 	"yaji/internal/model"
-	"yaji/internal/notifications"
 )
 
 var (
@@ -604,14 +603,4 @@ func TestP2IntegrationReportsHTTP(t *testing.T) {
 
 	// 终止性检查：管理员对非法 classification 400。
 	_ = issue
-}
-
-// TestP2NotificationEmitFailureDoesNotBlock 验证通知 Emit 失败只记日志、不阻断主业务：
-// notifications.Emit 对 nil store 返回错误，emitIssueNotification 必须吞掉错误（只记录日志）。
-func TestP2NotificationEmitFailureDoesNotBlock(t *testing.T) {
-	s := &Server{logger: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))}
-	// 不 panic、不返回值即通过：主业务写成功后的通知失败不得回滚/阻断。
-	s.emitIssueNotification(context.Background(), notifications.Event{
-		UserID: "usr_emit_failure_test", Type: notifications.TypeIssueOpened,
-	})
 }
