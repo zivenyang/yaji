@@ -103,6 +103,8 @@
 - **Makefile 修正**：`make backup` 首次失败暴露脚本默认 compose 指向 `scripts/docker-compose.yml`；已在 Makefile 显式传 `--compose "$(CURDIR)/docker-compose.yml"`，且默认 OUT 改为仓库外 `~/yaji-backups/<UTC>`（脚本拒绝写 Git 工作区）。
 - 证据：[14-t32-backup.txt](14-t32-backup.txt)、[14-t32-backup-post.txt](14-t32-backup-post.txt)、[14-t32-migrate-limit.txt](14-t32-migrate-limit.txt)、[14-t32-migrate-apply.txt](14-t32-migrate-apply.txt)、[14-t32-gc.txt](14-t32-gc.txt)、[14-t32-restore.txt](14-t32-restore.txt)、[14-t32-restore-post.txt](14-t32-restore-post.txt)、[14-t32-restore-verify.txt](14-t32-restore-verify.txt)、[14-t32-restore-read.txt](14-t32-restore-read.txt)。
 
+> **P0-03 复评注记（2026-12-01，lead 已裁决）**：独立 reviewer 签署「P0-03 PASS（后端/迁移）」，OBS-1 为产品内暂无“该作品因 0010 被转私”的专属 API/UI 提示，当前仅通用 archived 状态 + `p1_legacy_archived_privatized` 运维清单 + runbook 人工通知。**lead 裁决：接受 runbook 人工通知，P0-03 按 PASS 收口；产品内提示列为 P2 后续 UI 待办，不重开 P1 API/Web。**
+
 ## 3. 关键结论
 
 | # | 结论 | 证据 |

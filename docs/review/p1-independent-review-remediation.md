@@ -80,6 +80,7 @@
 7. **事件**：浏览去重固定作品维度（不因默认版本变化）；登录访客键只用 `userId+UTC 日期`；安装事件覆盖票据兑换、包直出、Registry dist 成功；留存任务 P1 交付命令（30 天事件/seen）。
 8. **Registry 文件**：一律附件；活动类型降级安全类型；不提供同源可执行/可内联内容。
 9. **0010**：存量归档转私是升级必需步骤；升级验收必须包含匿名 404 对照；升级后新归档语义不变。
+10. **P0-03 提示口径（2026-12-01 lead 裁决）**：接受 runbook 人工通知 owner 的方式（设计 §7.2 允许「先转私有或通知 owner」二选一）；0010 已强制转私并撤销票据，升级操作者按清单人工通知；产品内通知列为 P2（与 Issues/通知批次），不阻塞 P1。P0-03 记 PASS（后端/迁移）。
 
 ---
 
@@ -89,7 +90,7 @@
 
 | ID | 复评结论 | 独立证据/说明 |
 |---|---|---|
-| **P0-03** | **PASS（后端/迁移）＋OBS-1** | `TestMigration0010LegacyArchivedPrivatized` PASS（0007 夹具→0008-0010；legacy public archived→private/issues internal、两类票据 revoked、转换清单 1 条；0010 直接复跑两次幂等；升级后新 auto 归档仍 public）。真实 drill：匿名详情/Registry 404、owner 会话 200；`14-t32-restore-read.txt`、`14-t32-restore-verify.txt`。**OBS-1：** 产品内没有“该作品因 0010 被转私”的专属提示/API 字段；owner 只看到通用 archived 状态，`p1_legacy_archived_privatized` 仅供运维查询，runbook 要求人工导出清单通知 owner。若“owner 可见并提示”要求产品内提示，则 P0-03 仍为 PARTIAL，需 Web/API 补；若接受 runbook 人工通知，则 PASS。 |
+| **P0-03** | **PASS（OBS-1 已由 lead 接受，见 §4 #10）** | `TestMigration0010LegacyArchivedPrivatized` PASS（0007 夹具→0008-0010；legacy public archived→private/issues internal、两类票据 revoked、转换清单 1 条；0010 直接复跑两次幂等；升级后新 auto 归档仍 public）。真实 drill：匿名详情/Registry 404、owner 会话 200；`14-t32-restore-read.txt`、`14-t32-restore-verify.txt`。OBS-1（产品内专属提示）已由 lead 按设计 §7.2 裁定接受 runbook 人工通知，产品内通知归 P2，不阻塞 P1。 |
 | **P1-02** | **PASS** | `TestMigration0010AllowsManifestRebuildOnPublish` PASS（0010 前同事务改 manifest 被拒；0010 后 ready→published 同事务成功且 dist_sha256/dist_size 不变；发布后再改 manifest/dist 仍拒）；`TestPublishManifestRegeneratedP1_02` 独立真实 PG+RustFS PASS（改 license 后发布重建 manifest，tarball 不变，API 快照一致）；`TestRegenerateManifestAfterLegalChangeKeepsDist` PASS。 |
 | **P1-07** | **PASS** | `TestBackfillRemainingAndCleanupFailure`、`TestBackfillStorageObjectUnreachable`、`TestBackfillSkipStorageWithoutObjectStore` PASS；真实 drill `-limit=2` → `已校验=2 删除=4 剩余=5`、**exit=1**、拒绝收紧；完整 apply → 剩余=0、exit 0、not null；`-cleanup-only` 幂等重试、删除失败保留旧对象且 failed>0（`14-t32-migrate-limit.txt`/`14-t32-migrate-apply.txt`）。 |
 | **P1-08** | **PASS** | `TestBlobsReleaseByOccurrenceAndGC`（同摘要跨版本 ref 2、按出现次数释放 8 次归零、GC/失败保留行/advisory lock）、`TestBlobsReconcileRefCounts` PASS；drill `make p1-gc` dry-run/execute、`p1-gc-reconcile` 22 引用/0 差异/0 缺行 `14-t32-gc.txt`。 |
@@ -99,7 +100,7 @@
 
 **独立复跑环境：** PG `yaji_review_task32` + bucket `yaji-review-task32`（`go test ./internal/migrate ./internal/registry ./internal/dist ./internal/versionpipe -count=1 -v` 全 PASS，17.959s/12.173s 等）；API `yaji_review_task32_api` + bucket `yaji-review-task32-api`（P1-02/P1-04 API 用例 PASS）；未使用共享 `yaji`/`yaji_test`/`yaji_seedtest`。原始日志：`/tmp/p1review/task32-full.log`、`task32-api.log`、`task32-secretscan.log`。
 
-**未见证项/外部状态：** 当前工作区 `go build ./...` 因并行在途 `internal/api/mcp_backend.go:272/292 undefined: workstate` 瞬时红（非 task-32 包；task-32 的 migrate/registry/dist/versionpipe/secretscan 测试均独立编译通过）；lead 收口后需重跑全仓 build/vet。P0-03 OBS-1 需 lead 明确是否接受 runbook 人工提示。
+**未见证项/外部状态：** 复核期间工作区一度因并行在途 `internal/api/mcp_backend.go` 的 `undefined: workstate` 导致全仓 build 瞬时红；收口后重试 `go build ./...`/`go vet ./...` 已 **exit 0**（task-32 包测试亦全部独立编译通过）。P0-03 OBS-1 需 lead 明确是否接受 runbook 人工提示。
 
 **签署：** task-32 声明范围内 **6 PASS + P0-03 PASS with OBS-1（若要求产品内提示则为 PARTIAL）**；P1 整体仍 **REJECT**，待其余 P0/P1 整改及整体复评。
 
