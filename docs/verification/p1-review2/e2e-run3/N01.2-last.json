@@ -1,0 +1,15 @@
+{
+  "uploadId": "up_s3u4a12kanp0doed3030",
+  "filename": "hello.html",
+  "mode": "single",
+  "partSize": null,
+  "partCount": 1,
+  "parts": [],
+  "url": "http://localhost:18080/api/transfers/uploads/up_s3u4a12kanp0doed3030?token=<redacted>",
+  "method": "PUT",
+  "headers": {
+    "Content-Type": "application/octet-stream"
+  },
+  "expiresAt": "2026-12-01T10:31:49.214818928Z",
+  "operationId": "op_7f1lad67lrt4a14kt7kg"
+}

@@ -50,13 +50,23 @@
 - `test-integration.sh` 使用 `docker rm -fv`，记录容器匿名卷并在清理后逐一核验删除；清理失败/残留 → 非零。
 - e2e 收尾扫描证据目录中的裸票据路径/查询 token/敏感 key，命中即 `EVIDENCE_FAIL`；文件权限固定 0644/0755；历史未脱敏材料只保留脱敏后副本。
 
-## 当前结果（待最终门禁补齐）
+## 最终门禁（代码冻结，2026-12-01 09:32Z，全绿）
 
-- `make verify`：PASS（integration disabled）。
-- e2e STRICT（一次性 `yaji-p1` Docker 栈）：PASS 65 / FAIL 0 / PEND 0 / SKIP 2（67 项），含 N11.5 先兑后撤/N11.6 伪造票据负控。
-- smoke：PASS 52 / FAIL 0。
-- docker-smoke FULL=1（`yaji-p1`）：PASS 36 / FAIL 0（内含完整 yaji-smoke 52/0）。
-- isolated test-integration：**PASS**（Q-01 必跑 31 个全 PASS；仅 3 个 LDAP 环境型 SKIP 白名单，见 `p1-allowed-env-skips.txt`）。
-- 二轮负控：6/6 PASS（零认证/零写）。
+- 冻结代码：HEAD `c882d82`（生产内容=`80d03ac`）；一次性 Docker project `yaji-p1`，新卷/迁移 1..11/seed 16 作品 19 版本，实例 `yaji-docker`；镜像 `yaji-app:local 55b8fbae74ba`、`yaji-frontend:local 5f5a2751320d`。
+- 串行脚本：`bash scripts/p1-final-gates.sh`；证据目录：`docs/verification/p1-remediation/final-gates/20261201093208-55641/`
 
-> 最终串行门禁与原始日志将写入 `final-gates/<runId>/`；不得复用 45af72d/8c55235 旧 PASS。
+| 门禁 | 原始结果 | 日志 |
+|---|---|---|
+| make verify | PASS / exit 0；Go vet/build/test 全过；Web tests 131/131 + typecheck + build | `verify.log` |
+| e2e strict | **PASS 65 / FAIL 0 / PEND 0 / SKIP 2（67 项），exit 0**；67 条动作脱敏证据 | `e2e.log` + `e2e/` |
+| e2e 负控（错误 admin/错误正文/证据不可写/不可达/未授权 origin） | 5/5 按预期非零 | `e2e-negative.log` |
+| 二轮负控（R-05 错实例/错目标/错 project/遗留 DSN/产品错误/Q-01 注入） | 6/6 按预期拒绝，零认证/零写 | `review2-negative.log` |
+| 隔离默认负控 | 6/6 拒绝共享/未授权目标 | `isolation-negative.log` |
+| smoke | **PASS 52 / FAIL 0 / exit 0** | `smoke.log` |
+| Q-01 注入产品错误 | **非零（exit 1）符合预期**，日志门禁判 FAIL | `q01-injection.log` |
+| isolated test-integration | **PASS / exit 0**；Q-01 必跑 31 个全 PASS，PASS=935，SKIP=3（LDAP 环境型白名单），FAIL=0 | `integration.log` + `integration-runs/final-20261201093208-55641/` |
+| docker-smoke（FULL=1，最终镜像） | **PASS 36 / FAIL 0（内含 yaji-smoke 52/0），exit 0** | `docker-smoke.log` |
+
+补充：Q-01 首次隔离集成曾真实捕获产品/测试问题（上传过期语义、`TestNameClaimTx` 夹具时钟），分别由 agent-7/agent-3 修正后复跑绿；N04.3 按 A-06 新契约接受 auto 模式审批队列 409 `manual_mode_disabled`。
+
+> 不得复用 45af72d/8c55235/6093923 旧 PASS。

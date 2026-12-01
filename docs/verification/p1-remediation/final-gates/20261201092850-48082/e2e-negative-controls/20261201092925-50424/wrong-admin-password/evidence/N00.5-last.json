@@ -1,0 +1,377 @@
+{
+  "items": [
+    {
+      "id": "wk_seedbetaonly",
+      "packageName": "@mingjing/beta-only",
+      "title": "仅预发布样例",
+      "kind": "site",
+      "kindStatus": "resolved",
+      "kindSource": "auto",
+      "kindConfidence": "high",
+      "docSubtype": null,
+      "summary": "只有预发布版本的公开作品：进入发现流，但默认版本为空。",
+      "owner": {
+        "id": "usr_seedmingjing",
+        "displayName": "明镜"
+      },
+      "visibility": "public",
+      "state": "active",
+      "allowFork": true,
+      "allowDownload": true,
+      "showInstallCount": true,
+      "featured": false,
+      "defaultVersionId": null,
+      "latestVersion": {
+        "id": "ver_seedbetaonlyv020beta1",
+        "semver": "v0.2.0-beta.1",
+        "prerelease": true
+      },
+      "issues": {
+        "enabled": true,
+        "visibility": "public",
+        "openCount": 0
+      },
+      "license": null,
+      "copyright": null,
+      "licenseConflict": false,
+      "licenseSource": "",
+      "tags": [
+        "预发布"
+      ],
+      "cover": "ridge",
+      "environment": "offline",
+      "network": "本地静态资源",
+      "publishedAt": "2026-12-07T10:00:00Z",
+      "archived": false,
+      "archivedAt": null,
+      "moderation": {
+        "state": "clear"
+      },
+      "likes": 0,
+      "liked": false,
+      "bookmarked": false,
+      "stats": {
+        "views": null,
+        "installs": 0,
+        "likes": 0,
+        "bookmarks": 0,
+        "forks": 0
+      },
+      "previewAvailable": false,
+      "forkedFrom": null,
+      "capabilities": {
+        "canFork": false,
+        "canEdit": false,
+        "canPublish": false,
+        "canArchive": false,
+        "canManageIssues": false,
+        "canAppeal": false
+      }
+    },
+    {
+      "id": "wk_seedlegalconflict",
+      "packageName": "@linjian/legal-conflict",
+      "title": "协议冲突样例",
+      "kind": "prompt",
+      "kindStatus": "resolved",
+      "kindSource": "auto",
+      "kindConfidence": "high",
+      "docSubtype": null,
+      "summary": "清单声明 MIT、LICENSE 为 Apache-2.0；作者手动选择 Apache-2.0 为准，原始文件保留。",
+      "owner": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "visibility": "public",
+      "state": "active",
+      "allowFork": false,
+      "allowDownload": true,
+      "showInstallCount": true,
+      "featured": false,
+      "defaultVersionId": "ver_seedlegalconflictv100",
+      "latestVersion": {
+        "id": "ver_seedlegalconflictv100",
+        "semver": "v1.0.0",
+        "prerelease": false
+      },
+      "issues": {
+        "enabled": true,
+        "visibility": "public",
+        "openCount": 0
+      },
+      "license": {
+        "id": "Apache-2.0",
+        "url": "https://spdx.org/licenses/Apache-2.0.html",
+        "file": "LICENSE",
+        "kind": "spdx",
+        "name": "Apache License 2.0"
+      },
+      "copyright": {
+        "files": [
+          "LICENSE"
+        ],
+        "years": "2020-2026",
+        "holder": "林见",
+        "notice": "© 2020-2026 林见"
+      },
+      "licenseConflict": true,
+      "licenseSource": "user",
+      "tags": [
+        "法务",
+        "冲突"
+      ],
+      "cover": "letters",
+      "environment": "client",
+      "network": "本地工作区",
+      "publishedAt": "2026-12-04T10:00:00Z",
+      "archived": false,
+      "archivedAt": null,
+      "moderation": {
+        "state": "clear"
+      },
+      "likes": 0,
+      "liked": false,
+      "bookmarked": false,
+      "stats": {
+        "views": null,
+        "installs": 0,
+        "likes": 0,
+        "bookmarks": 0,
+        "forks": 0
+      },
+      "previewAvailable": false,
+      "forkedFrom": null,
+      "capabilities": {
+        "canFork": false,
+        "canEdit": false,
+        "canPublish": false,
+        "canArchive": false,
+        "canManageIssues": false,
+        "canAppeal": false
+      }
+    },
+    {
+      "id": "wk_seedlegalmit",
+      "packageName": "@linjian/legal-mit",
+      "title": "协议样例 MIT",
+      "kind": "prompt",
+      "kindStatus": "resolved",
+      "kindSource": "auto",
+      "kindConfidence": "high",
+      "docSubtype": null,
+      "summary": "从 LICENSE 自动发现 MIT 的样例。",
+      "owner": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "visibility": "public",
+      "state": "active",
+      "allowFork": false,
+      "allowDownload": true,
+      "showInstallCount": true,
+      "featured": false,
+      "defaultVersionId": "ver_seedlegalmitv100",
+      "latestVersion": {
+        "id": "ver_seedlegalmitv100",
+        "semver": "v1.0.0",
+        "prerelease": false
+      },
+      "issues": {
+        "enabled": true,
+        "visibility": "public",
+        "openCount": 0
+      },
+      "license": {
+        "id": "MIT",
+        "url": "https://spdx.org/licenses/MIT.html",
+        "file": "LICENSE",
+        "kind": "spdx",
+        "name": "MIT License"
+      },
+      "copyright": {
+        "files": [
+          "LICENSE"
+        ],
+        "years": "2020-2026",
+        "holder": "林见",
+        "notice": "© 2020-2026 林见"
+      },
+      "licenseConflict": false,
+      "licenseSource": "detected",
+      "tags": [
+        "法务"
+      ],
+      "cover": "letters",
+      "environment": "client",
+      "network": "本地工作区",
+      "publishedAt": "2026-12-03T10:00:00Z",
+      "archived": false,
+      "archivedAt": null,
+      "moderation": {
+        "state": "clear"
+      },
+      "likes": 0,
+      "liked": false,
+      "bookmarked": false,
+      "stats": {
+        "views": null,
+        "installs": 0,
+        "likes": 0,
+        "bookmarks": 0,
+        "forks": 0
+      },
+      "previewAvailable": false,
+      "forkedFrom": null,
+      "capabilities": {
+        "canFork": false,
+        "canEdit": false,
+        "canPublish": false,
+        "canArchive": false,
+        "canManageIssues": false,
+        "canAppeal": false
+      }
+    },
+    {
+      "id": "wk_seedwenjibundle",
+      "packageName": "@mingjing/mixed-files",
+      "title": "混合文件包",
+      "kind": "bundle",
+      "kindStatus": "resolved",
+      "kindSource": "user",
+      "kindConfidence": "high",
+      "docSubtype": null,
+      "summary": "无明确文档/网页/Skill 语义的混合文件包，下载为主。",
+      "owner": {
+        "id": "usr_seedmingjing",
+        "displayName": "明镜"
+      },
+      "visibility": "public",
+      "state": "active",
+      "allowFork": false,
+      "allowDownload": true,
+      "showInstallCount": true,
+      "featured": false,
+      "defaultVersionId": "ver_seedwenjibundlev100",
+      "latestVersion": {
+        "id": "ver_seedwenjibundlev100",
+        "semver": "v1.0.0",
+        "prerelease": false
+      },
+      "issues": {
+        "enabled": true,
+        "visibility": "public",
+        "openCount": 0
+      },
+      "license": {
+        "kind": "unspecified"
+      },
+      "copyright": {},
+      "licenseConflict": false,
+      "licenseSource": "default",
+      "tags": [
+        "文件"
+      ],
+      "cover": "files",
+      "environment": "offline",
+      "network": "只读",
+      "publishedAt": "2026-12-02T10:00:00Z",
+      "archived": false,
+      "archivedAt": null,
+      "moderation": {
+        "state": "clear"
+      },
+      "likes": 0,
+      "liked": false,
+      "bookmarked": false,
+      "stats": {
+        "views": null,
+        "installs": 0,
+        "likes": 0,
+        "bookmarks": 1,
+        "forks": 0
+      },
+      "previewAvailable": false,
+      "forkedFrom": null,
+      "capabilities": {
+        "canFork": false,
+        "canEdit": false,
+        "canPublish": false,
+        "canArchive": false,
+        "canManageIssues": false,
+        "canAppeal": false
+      }
+    },
+    {
+      "id": "wk_seedcitywalk",
+      "packageName": "@linjian/cheng-shi-man-bu",
+      "title": "城市漫步",
+      "kind": "prompt",
+      "kindStatus": "resolved",
+      "kindSource": "auto",
+      "kindConfidence": "high",
+      "docSubtype": null,
+      "summary": "中文标题拼音 slug 样例：城市漫步。",
+      "owner": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "visibility": "public",
+      "state": "active",
+      "allowFork": false,
+      "allowDownload": true,
+      "showInstallCount": true,
+      "featured": false,
+      "defaultVersionId": "ver_seedcitywalkv100",
+      "latestVersion": {
+        "id": "ver_seedcitywalkv100",
+        "semver": "v1.0.0",
+        "prerelease": false
+      },
+      "issues": {
+        "enabled": true,
+        "visibility": "public",
+        "openCount": 0
+      },
+      "license": {
+        "kind": "unspecified"
+      },
+      "copyright": {},
+      "licenseConflict": false,
+      "licenseSource": "default",
+      "tags": [
+        "城市",
+        "提示词"
+      ],
+      "cover": "city",
+      "environment": "client",
+      "network": "本地工作区",
+      "publishedAt": "2026-12-01T10:00:00Z",
+      "archived": false,
+      "archivedAt": null,
+      "moderation": {
+        "state": "clear"
+      },
+      "likes": 0,
+      "liked": false,
+      "bookmarked": false,
+      "stats": {
+        "views": null,
+        "installs": 0,
+        "likes": 0,
+        "bookmarks": 0,
+        "forks": 0
+      },
+      "previewAvailable": true,
+      "forkedFrom": null,
+      "capabilities": {
+        "canFork": false,
+        "canEdit": false,
+        "canPublish": false,
+        "canArchive": false,
+        "canManageIssues": false,
+        "canAppeal": false
+      }
+    }
+  ],
+  "nextCursor": "eyJvIjo1fQ"
+}

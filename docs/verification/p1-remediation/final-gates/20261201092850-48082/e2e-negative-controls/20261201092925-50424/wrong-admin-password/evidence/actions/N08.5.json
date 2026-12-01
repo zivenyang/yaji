@@ -1,0 +1,10 @@
+{
+  "id": "N08.5",
+  "label": "Agent MCP 全流程（上传→tarball→发布→公开→归档→收藏→统计）",
+  "result": "PASS",
+  "reason": "",
+  "note": "P1 MCP 工具齐全，按 N08.7–N08.9 分步执行 Agent-only 全流程",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/works/wk_liu2sb8itvb8dqcv1c20/versions/ver_o54jiob2hqekqge01tfg/publish"
+}

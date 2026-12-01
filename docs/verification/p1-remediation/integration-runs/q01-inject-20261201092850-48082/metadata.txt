@@ -1,0 +1,11 @@
+runId=q01-inject-20261201092850-48082
+isolation=1
+project=yaji-it-97065e75
+network=yaji-it-97065e75-net
+dbName=yaji_it_97065e75
+bucket=yaji-it-97065e75
+anonVolumes=773b75c518bfaa8532056dde76382d1687c2bf7434b4f0a4bec05090efc8095b 89899d413cd8c316a38069466e92274bcdef8211a067a70f8228766fe72fdbd8
+pgPort=53683
+rustfsPort=53684
+testExit=0
+cleanupFailures=0

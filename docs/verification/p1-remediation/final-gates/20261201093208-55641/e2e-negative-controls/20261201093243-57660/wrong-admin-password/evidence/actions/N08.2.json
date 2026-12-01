@@ -1,0 +1,10 @@
+{
+  "id": "N08.2",
+  "label": "OAuth PKCE 获取管理员 Bearer",
+  "result": "SKIP",
+  "reason": "前置未就绪：管理员不可用",
+  "note": "",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/works/wk_bnk1dap8qq0u74kfppa0/versions/ver_ef1hlcilsaicg2jdjm1g/publish"
+}

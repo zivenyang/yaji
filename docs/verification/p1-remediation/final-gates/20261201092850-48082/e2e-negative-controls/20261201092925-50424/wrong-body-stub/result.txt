@@ -1,0 +1,5 @@
+case=wrong-body-stub
+exit=2
+expectNonZero=yes
+expectText=INSTANCE_SESSION_INVALID
+result=PASS

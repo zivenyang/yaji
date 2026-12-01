@@ -1,0 +1,5 @@
+case=unreachable-target
+exit=2
+expectNonZero=yes
+expectText=SESSION_UNREADABLE
+result=PASS

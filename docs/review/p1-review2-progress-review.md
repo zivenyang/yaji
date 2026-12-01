@@ -1,7 +1,7 @@
 # P1 二轮整改阶段性复评（task-41 / task-43）
 
 **评审人：** agent-1（reviewer，只读评审）
-**状态：** 二轮整改**阶段性 PASS（仅限 task-41/task-43 范围）**；**P1 二轮整体仍未终签**，其余 P0/P1 由其他 owner 收尾后需按 `docs/review/p1-review2-remediation.md` 整体复评。
+**状态：** 二轮整改**阶段性 PASS（task-38/39/40/41/43 范围）**；**P1 二轮整体仍未终签**，其余 P0/P1/Q 由其他 owner 收尾后需按 `docs/review/p1-review2-remediation.md` 整体复评。
 **基线：** `p1-review2`（基于 `6093923d` 二轮 REJECT）；本文件只记录独立复跑结果，不恢复旧 `p1-remediation-review.md` 的 P1 PASS。
 **边界：** 未改生产代码，只写 `docs/review/`。
 
@@ -64,7 +64,7 @@ pnpm --dir web build      # exit 0（仅既有 chunk 警告）
 | **task-39 A-06** | **PASS** | `TestA06MCPApprovalToolsDisabledInAutoMode` PASS；`/api/admin/quality` 删除、overview 无 quality，report 队列保留。 |
 | **task-39 S-02** | **PASS** | `TestS02CompletePartsSurviveIdempotencyRollback`（旧 409→同键重试 200，分片保留）、`TestS02ExpiredCleanupAdvancesCursor`（45 条三批 20/20/5 推进游标）PASS。 |
 | **task-39 S-03** | **PASS** | `TestP1_17RegistryCacheLayering`/`TestP0_01RegistryFileContentIsolation` PASS：公开 manifest/dist/files `30s must-revalidate`、拒绝 `private,no-store`、下架/转私/隔离条件请求不 304。 |
-| **task-39 R-05** | **PASS（脚本/负控）；最终镜像窗口待补** | 二轮负控 `scripts/p1-review2-negative-controls.sh` 独立 **6/6**：错实例/错解析目标/错 project/遗留 DSN/产品错误 SKIP/执行位均按预期非零，哨兵零登录零写；agent-7 另 N1/N2/N3 错 project/实例/端口 exit 2 且登录=0。**最终镜像重建后仍需按 lead 窗口补跑 N2+FULL docker-smoke**，当前不把最终镜像的 docker-smoke 记为 PASS。 |
+| **task-39 R-05** | **PASS（最终镜像已补证）** | 脚本负控 `scripts/p1-review2-negative-controls.sh` 独立 **6/6**（错实例/目标/project/遗留 DSN/产品错误 SKIP/执行位，哨兵零登录零写）。**最终镜像栈已从冻结内容重建**（`yaji-app:local 55b8fbae74ba`、`yaji-frontend:local 5f5a2751320d`，标准端口/新卷/迁移1..11/seed16/19）：我独立跑 `YAJI_DOCKER_SMOKE_EXPECT_INSTANCE_ID=wrong-instance` → **exit 2 / ISOLATION_INSTANCE_MISMATCH**（未登录未写）；正确 `YAJI_SMOKE_FULL=1` → **exit 0，外层 36/0，内层 yaji-smoke 52/0**（`/tmp/r39-review-n2.log`、`/tmp/r39-review-full.log`）。 |
 
 **task-38/task-39 复跑：**
 ```bash
@@ -102,8 +102,8 @@ make p1-gc EXECUTE=2            # exit 2
 ## 4. 阶段性结论
 
 - **task-38：PASS**（R-01/R-02/A-01/A-02/A-05/A-06/S-01 works 侧独立通过；全量 API 84.5s exit 0）。
-- **task-39：PASS（R-05 脚本/负控通过；最终镜像窗口待补）**：R-01/A-08/A-03/A-04/A-07/A-06/S-01/S-02/S-03 定向全 PASS，二轮负控 6/6，全量 API 84.5s exit 0；**最终镜像重建后需补 N2+FULL docker-smoke**，此前不把最终镜像门禁记为 PASS。
+- **task-39：PASS**：R-01/A-08/A-03/A-04/A-07/A-06/S-01/S-02/S-03 定向全 PASS，二轮负控 6/6，全量 API 84.5s exit 0；最终镜像重建后 N2 错实例 exit 2 零写、正确 FULL docker-smoke exit 0（36/0 + 52/0），R-05 caveat 关闭。
 - **task-41：PASS**（R-01/A-08/A-05/S-01 全部独立通过；A-05/S-01 的联调缺口已由 agent-2/7 接线后复跑通过）。
 - **task-43：PASS**（Web 131 tests/typecheck/build 绿；W-01/W-02/W-03/N-01/A-06 通过；W-02 的 409 仅有 mock 浏览器验证，建议整体复评真链路补一次）。
 - **task-40：PASS（R-03/R-04/S-04）**：R-03 3 例 + R-04 3 例独立真实 PG/RustFS PASS；green CLI 残留 exit 1/修复后 exit 0+游标；S-04 参数 0/1、restore 破坏性操作前卷校验、备份 project/env 校验；`restore-sentinel-good` 唯一端口 overlay 复核通过，`chain-restore-verify` 恢复链 PASS。
-- **P1 二轮整体：仍未终签**。剩余主要为 **R-05 最终镜像窗口的 N2+FULL docker-smoke** 与整体门禁/契约收口；task-38/39/40/41/43 范围内已 PASS，不得用本文件恢复旧 PASS。
+- **P1 二轮整体：仍未终签**。R-05 最终镜像 caveat 已关闭；剩余为 Q-01/Q-02/契约收口及整体门禁复评（按 `p1-review2-remediation.md`），task-38/39/40/41/43 范围内已 PASS，不得用本文件恢复旧 PASS。

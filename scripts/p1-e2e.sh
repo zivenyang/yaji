@@ -1219,7 +1219,11 @@ check_n04_no_default_approval() {
     CHECK_NOTE="审批队列接口不存在，默认路径不产生审批"
     return 0
   fi
-  [[ "$HTTP_CODE" == "200" ]] || { CHECK_REASON="审批队列 HTTP $HTTP_CODE"; return 1; }
+  if [[ "$HTTP_CODE" == "409" ]] && [[ "$(json_get error.code 2>/dev/null || true)" == "manual_mode_disabled" ]]; then
+    CHECK_NOTE="auto 模式审批队列已禁用（409 manual_mode_disabled）；默认路径不产生首次公开审批"
+    return 0
+  fi
+  [[ "$HTTP_CODE" == "200" ]] || { CHECK_REASON="审批队列 HTTP ${HTTP_CODE}"; return 1; }
   local pending_for_work
   pending_for_work="$(python3 - "$TMP/last-body" "$WORK_ID" <<'PY'
 import json,sys

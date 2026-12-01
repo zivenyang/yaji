@@ -1,0 +1,5 @@
+case=e2e-wrong-instance
+exit=2
+post=0
+login=0
+total=1

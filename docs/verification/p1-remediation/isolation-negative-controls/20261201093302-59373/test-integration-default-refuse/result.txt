@@ -1,0 +1,3 @@
+case=test-integration-default-refuse
+exit=2
+result=PASS
