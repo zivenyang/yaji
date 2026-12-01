@@ -1,0 +1,14 @@
+{
+  "id": "M09.4",
+  "label": "MCP 创建工作",
+  "method": "GET",
+  "path": "/api/issues/iss_0eeoq8agt3n4d0rfu3r0",
+  "httpStatus": "200",
+  "bytes": 3180,
+  "sha256": "10375c0e4de7dbad81871d22a07c4948b464a59dc5c57b155b9fc93bfe752fd0",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization"
+  }
+}

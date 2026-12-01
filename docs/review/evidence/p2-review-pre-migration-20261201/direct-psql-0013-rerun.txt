@@ -1,0 +1,21 @@
+# 0013 SQL 直接复跑两次（不经迁移器）——独立隔离 PG 验证幂等/映射
+# 环境：一次性 docker 容器 postgres:16-alpine（随机端口，yaji_review_sql 库；结束 docker rm -f，不连开发库/共享库）
+# 步骤：psql 逐文件应用 0001→0012（等价 P1 库）→ 插入 1 条 kind='report'、status='tracking' 的旧 feedback → psql -f 0013 两次 → 断言
+
+$ for f in 0*.sql sort|head -12: psql $DB -v ON_ERROR_STOP=1 -f backend/migrations/$f
+base_0001_0012_ok
+$ psql $DB -v ON_ERROR_STOP=1 -f backend/migrations/0013_p2_issues_reports_notifications.sql   # 第 1 次
+rerun_1_ok
+$ psql $DB -v ON_ERROR_STOP=1 -f backend/migrations/0013_p2_issues_reports_notifications.sql   # 第 2 次
+rerun_2_ok
+
+## 断言输出（psql -tA）
+feedback_regclass=null                                  # feedback 表已 DROP
+reports=1 status=reviewing category=other internal=内部 R version=ver_rev   # tracking→reviewing；category=other；internal_reason/version_id 保留
+detail_concat=1                                         # detail=title+expected+actual+environment 拼接
+timestamps=1                                            # created_at/updated_at 保留
+issues_table=true notif_dedupe=1                        # issues 表与 notifications 去重唯一索引存在
+
+## 迁移 NOTICE
+第1次：NOTICE: P2 0013 旧 report 迁移：feedback report 行=1，reports 新插入=1，跳过=0
+第2次：NOTICE: P2 0013 feedback 表不存在，跳过旧 report 迁移（幂等复跑）

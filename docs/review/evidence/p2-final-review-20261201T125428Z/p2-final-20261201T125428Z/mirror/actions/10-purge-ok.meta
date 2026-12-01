@@ -1,0 +1,15 @@
+{
+  "id": "10-purge-ok",
+  "label": "purge 正确 token",
+  "httpStatus": "200",
+  "bodyBytes": 44,
+  "bodySha256": "b3c7ba4746f3bfd67ecfa2850c2f29c1b8ef9cd59dcd9a7e37564f10cc6fa560",
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    "x-yaji-mirror": "proxy",
+    "x-yaji-origin": "http://127.0.0.1:63603",
+    "x-yaji-protocol": "1",
+    "content-length": "44"
+  }
+}

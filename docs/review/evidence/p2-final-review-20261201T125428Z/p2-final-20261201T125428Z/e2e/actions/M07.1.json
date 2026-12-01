@@ -1,0 +1,136 @@
+{
+  "items": [
+    {
+      "id": "ntf_7f5k23seeej92opt26tg",
+      "type": "issue_closed",
+      "work": {
+        "id": "wk_ugu2bjsvmpa6pocbj840",
+        "title": "P2 E2E 20261201T125434Z 90263 公开作品"
+      },
+      "issueId": "iss_t91s8bl77a7r9u66rjdg",
+      "payload": {
+        "actorDisplayName": "林见",
+        "issueId": "iss_t91s8bl77a7r9u66rjdg",
+        "issueNumber": 6,
+        "stateReason": "completed",
+        "title": "P2 E2E 通知 Issue 4Z 90263",
+        "workId": "wk_ugu2bjsvmpa6pocbj840"
+      },
+      "readAt": null,
+      "createdAt": "2026-12-01T12:54:58.460561Z"
+    },
+    {
+      "id": "ntf_diu0nh94j1v243bql210",
+      "type": "issue_assigned",
+      "work": {
+        "id": "wk_ugu2bjsvmpa6pocbj840",
+        "title": "P2 E2E 20261201T125434Z 90263 公开作品"
+      },
+      "issueId": "iss_t91s8bl77a7r9u66rjdg",
+      "payload": {
+        "actorDisplayName": "林见",
+        "issueId": "iss_t91s8bl77a7r9u66rjdg",
+        "issueNumber": 6,
+        "title": "P2 E2E 通知 Issue 4Z 90263",
+        "workId": "wk_ugu2bjsvmpa6pocbj840"
+      },
+      "readAt": null,
+      "createdAt": "2026-12-01T12:54:58.435733Z"
+    },
+    {
+      "id": "ntf_9kdev6buene92gvalgag",
+      "type": "issue_commented",
+      "work": {
+        "id": "wk_ugu2bjsvmpa6pocbj840",
+        "title": "P2 E2E 20261201T125434Z 90263 公开作品"
+      },
+      "issueId": "iss_t91s8bl77a7r9u66rjdg",
+      "payload": {
+        "actorDisplayName": "林见",
+        "commentId": "cmt_ovk37nd4tk2g1j2983g0",
+        "issueId": "iss_t91s8bl77a7r9u66rjdg",
+        "issueNumber": 6,
+        "title": "P2 E2E 通知 Issue 4Z 90263",
+        "workId": "wk_ugu2bjsvmpa6pocbj840"
+      },
+      "readAt": null,
+      "createdAt": "2026-12-01T12:54:58.406312Z"
+    },
+    {
+      "id": "ntf_fee7fh11t78r3tr22qtg",
+      "type": "issue_closed",
+      "work": {
+        "id": "wk_ugu2bjsvmpa6pocbj840",
+        "title": "P2 E2E 20261201T125434Z 90263 公开作品"
+      },
+      "issueId": "iss_db9smpgtg10u4h7cvtp0",
+      "payload": {
+        "actorDisplayName": "林见",
+        "issueId": "iss_db9smpgtg10u4h7cvtp0",
+        "issueNumber": 4,
+        "stateReason": "completed",
+        "title": "P2 E2E 生命周期 Issue（已编辑）",
+        "workId": "wk_ugu2bjsvmpa6pocbj840"
+      },
+      "readAt": null,
+      "createdAt": "2026-12-01T12:54:53.057705Z"
+    },
+    {
+      "id": "ntf_gcr47cvu82n6j86lubc0",
+      "type": "issue_assigned",
+      "work": {
+        "id": "wk_ugu2bjsvmpa6pocbj840",
+        "title": "P2 E2E 20261201T125434Z 90263 公开作品"
+      },
+      "issueId": "iss_db9smpgtg10u4h7cvtp0",
+      "payload": {
+        "actorDisplayName": "林见",
+        "issueId": "iss_db9smpgtg10u4h7cvtp0",
+        "issueNumber": 4,
+        "title": "P2 E2E 生命周期 Issue（已编辑）",
+        "workId": "wk_ugu2bjsvmpa6pocbj840"
+      },
+      "readAt": null,
+      "createdAt": "2026-12-01T12:54:52.630613Z"
+    },
+    {
+      "id": "ntf_iiqd7pdfi8rjfa7fu4j0",
+      "type": "issue_commented",
+      "work": {
+        "id": "wk_ugu2bjsvmpa6pocbj840",
+        "title": "P2 E2E 20261201T125434Z 90263 公开作品"
+      },
+      "issueId": "iss_db9smpgtg10u4h7cvtp0",
+      "payload": {
+        "actorDisplayName": "林见",
+        "commentId": "cmt_bq0j8om6aqt8slhmd3t0",
+        "issueId": "iss_db9smpgtg10u4h7cvtp0",
+        "issueNumber": 4,
+        "title": "P2 E2E 生命周期 Issue（已编辑）",
+        "workId": "wk_ugu2bjsvmpa6pocbj840"
+      },
+      "readAt": null,
+      "createdAt": "2026-12-01T12:54:51.691674Z"
+    },
+    {
+      "id": "ntf_b7p9ile2f56g4jsbtlk0",
+      "type": "issue_assigned",
+      "work": {
+        "id": "wk_ugu2bjsvmpa6pocbj840",
+        "title": "P2 E2E 20261201T125434Z 90263 公开作品"
+      },
+      "issueId": "iss_k8g5jdgtp37c3ne263c0",
+      "payload": {
+        "actorDisplayName": "林见",
+        "issueId": "iss_k8g5jdgtp37c3ne263c0",
+        "issueNumber": 2,
+        "title": "P2 E2E 内部 Issue 434Z 90263",
+        "workId": "wk_ugu2bjsvmpa6pocbj840"
+      },
+      "readAt": null,
+      "createdAt": "2026-12-01T12:54:50.016555Z"
+    }
+  ],
+  "nextCursor": "",
+  "unreadCount": 7
+}

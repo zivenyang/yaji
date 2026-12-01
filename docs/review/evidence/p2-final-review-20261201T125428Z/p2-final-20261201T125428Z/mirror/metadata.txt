@@ -1,0 +1,13 @@
+script=p2-mirror-e2e.sh
+runId=p2-final-20261201T125428Z
+tag=mirror
+mode=live
+startedAt=2026-12-01T12:55:05Z
+gitCommit=abec3bbc90524242cfd794a46f471f42d2f0ea99
+gitBranch=p2-issues-mirror
+evidenceDir=docs/review/evidence/p2-final-review-20261201T125428Z/p2-final-20261201T125428Z/mirror
+syncTimeout=30s
+python=/Users/yangziwen/anaconda3/bin/python3
+curl=/Users/yangziwen/anaconda3/bin/curl
+go=/opt/homebrew/bin/go
+docker=/usr/local/bin/docker

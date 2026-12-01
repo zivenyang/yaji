@@ -1,0 +1,14 @@
+{
+  "id": "M04.0",
+  "label": "创建生命周期 Issue（作者=其他用户）",
+  "method": "POST",
+  "path": "/api/works/wk_ugu2bjsvmpa6pocbj840/issues",
+  "httpStatus": "201",
+  "bytes": 724,
+  "sha256": "232a7dda2aa070817bdc600f78ec45f42964793118ee16e13da7ead0f5be0ac3",
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "724"
+  }
+}

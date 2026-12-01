@@ -1,0 +1,26 @@
+{
+  "jsonrpc": "2.0",
+  "id": 91,
+  "result": {
+    "content": [
+      {
+        "text": "{\"nextSteps\":[\"healthy=false 时检查 lastError 与镜像 /api/mirror/status\",\"镜像不可达时 origin_unavailable：先确认镜像部署与网络\"],\"object\":{\"checkedAt\":\"2026-12-01T12:55:02Z\",\"configured\":false},\"objectId\":\"\",\"operationId\":\"op_5bg1fp2cl0401nqqha30\",\"status\":\"ok\"}",
+        "type": "text"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "nextSteps": [
+        "healthy=false 时检查 lastError 与镜像 /api/mirror/status",
+        "镜像不可达时 origin_unavailable：先确认镜像部署与网络"
+      ],
+      "object": {
+        "checkedAt": "2026-12-01T12:55:02Z",
+        "configured": false
+      },
+      "objectId": "",
+      "operationId": "op_5bg1fp2cl0401nqqha30",
+      "status": "ok"
+    }
+  }
+}

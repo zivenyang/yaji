@@ -1,0 +1,14 @@
+{
+  "id": "M06.10",
+  "label": "旧 feedback 路由 404/405（含 /api/admin/quality）",
+  "method": "GET",
+  "path": "/api/admin/quality",
+  "httpStatus": "404",
+  "bytes": 72,
+  "sha256": "055d201d0d8046c286481ba413bbd3d7a53d93d77e531f11656d2a6cffc01af9",
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "72"
+  }
+}

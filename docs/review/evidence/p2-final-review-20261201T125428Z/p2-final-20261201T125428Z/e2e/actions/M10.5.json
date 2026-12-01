@@ -1,0 +1,158 @@
+{
+  "items": [
+    {
+      "id": "iss_t91s8bl77a7r9u66rjdg",
+      "workId": "wk_ugu2bjsvmpa6pocbj840",
+      "number": 6,
+      "title": "P2 E2E 通知 Issue 4Z 90263",
+      "body": "通知",
+      "author": {
+        "id": "usr_seedmingjing",
+        "displayName": "明镜"
+      },
+      "state": "closed",
+      "stateReason": "completed",
+      "visibility": "public",
+      "locked": false,
+      "versionContextId": null,
+      "fixedVersionId": null,
+      "labels": [],
+      "assignees": [
+        {
+          "id": "usr_seedmingjing",
+          "displayName": "明镜"
+        }
+      ],
+      "commentCount": 1,
+      "hidden": false,
+      "createdAt": "2026-12-01T12:54:58.311096Z",
+      "updatedAt": "2026-12-01T12:54:58.45707Z",
+      "editedAt": null,
+      "closedAt": "2026-12-01T12:54:58.45707Z",
+      "closedBy": "usr_seedlinjian",
+      "capabilities": {
+        "canEdit": true,
+        "canComment": true,
+        "canClose": false,
+        "canReopen": true,
+        "canLock": true,
+        "canManage": true,
+        "canDelete": true,
+        "canSetVisibility": true
+      }
+    },
+    {
+      "id": "iss_0eeoq8agt3n4d0rfu3r0",
+      "workId": "wk_ugu2bjsvmpa6pocbj840",
+      "number": 1,
+      "title": "P2 E2E 作者 feedback scope 编辑",
+      "body": "匿名可读的公开 Issue",
+      "author": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "state": "open",
+      "stateReason": null,
+      "visibility": "public",
+      "locked": false,
+      "versionContextId": null,
+      "fixedVersionId": null,
+      "labels": [],
+      "assignees": [],
+      "commentCount": 1,
+      "hidden": false,
+      "createdAt": "2026-12-01T12:54:47.951415Z",
+      "updatedAt": "2026-12-01T12:54:55.674614Z",
+      "editedAt": "2026-12-01T12:54:54.082983Z",
+      "closedAt": null,
+      "closedBy": null,
+      "capabilities": {
+        "canEdit": true,
+        "canComment": true,
+        "canClose": true,
+        "canReopen": false,
+        "canLock": true,
+        "canManage": true,
+        "canDelete": true,
+        "canSetVisibility": true
+      }
+    },
+    {
+      "id": "iss_k8g5jdgtp37c3ne263c0",
+      "workId": "wk_ugu2bjsvmpa6pocbj840",
+      "number": 2,
+      "title": "P2 E2E 内部 Issue 434Z 90263",
+      "body": "内部 Issue 正文",
+      "author": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "state": "open",
+      "stateReason": null,
+      "visibility": "internal",
+      "locked": false,
+      "versionContextId": null,
+      "fixedVersionId": null,
+      "labels": [],
+      "assignees": [
+        {
+          "id": "usr_seedmingjing",
+          "displayName": "明镜"
+        }
+      ],
+      "commentCount": 1,
+      "hidden": false,
+      "createdAt": "2026-12-01T12:54:49.230572Z",
+      "updatedAt": "2026-12-01T12:54:50.08659Z",
+      "editedAt": null,
+      "closedAt": null,
+      "closedBy": null,
+      "capabilities": {
+        "canEdit": true,
+        "canComment": true,
+        "canClose": true,
+        "canReopen": false,
+        "canLock": true,
+        "canManage": true,
+        "canDelete": true,
+        "canSetVisibility": true
+      }
+    },
+    {
+      "id": "iss_piin9373vu0ee4rej1q0",
+      "workId": "wk_ugu2bjsvmpa6pocbj840",
+      "number": 3,
+      "title": "P2 E2E 游标分页  90263",
+      "body": "cursor 泄漏检查",
+      "author": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "state": "open",
+      "stateReason": null,
+      "visibility": "public",
+      "locked": false,
+      "versionContextId": null,
+      "fixedVersionId": null,
+      "labels": [],
+      "assignees": [],
+      "commentCount": 0,
+      "hidden": false,
+      "createdAt": "2026-12-01T12:54:49.473135Z",
+      "updatedAt": "2026-12-01T12:54:49.473135Z",
+      "editedAt": null,
+      "closedAt": null,
+      "closedBy": null,
+      "capabilities": {
+        "canEdit": true,
+        "canComment": true,
+        "canClose": true,
+        "canReopen": false,
+        "canLock": true,
+        "canManage": true,
+        "canDelete": true,
+        "canSetVisibility": true
+      }
+    }
+  ]
+}

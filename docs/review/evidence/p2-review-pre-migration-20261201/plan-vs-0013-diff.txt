@@ -1,0 +1,10 @@
+# docs/publish-model-p2-plan.md §1.2/§1.3 与 backend/migrations/0013_p2_issues_reports_notifications.sql 的机械对照
+# 方法：python 提取 plan 的 ```sql 代码块与本迁移文件；去 `--` 注释、按 `;` 切分、空白归一化；
+#       §1.2 排除 comment on（0013 的说明性注释）后逐语句比较；§1.3 单独比较 insert 语句。
+结果：
+- plan §1.2 语句数 = 38，0013 DDL（去掉 DO 块/drop/comment on）= 38
+- plan 有而 0013 缺 = 0
+- 0013 有而 plan 无 = 0
+- plan §1.3 的 `insert into reports ... select ... from feedback where kind='report' on conflict (id) do nothing` 归一化后与 0013 DO 块内 insert **完全一致**（insert equal: True）
+- plan §1.3 的 `drop table if exists feedback` 与 0013 末尾一致
+说明：0013 相对 plan 只多出表/列说明性 `comment on ...` 与 `DO $$ ... $$` 幂等包裹（plan 文字已要求），无契约漂移。

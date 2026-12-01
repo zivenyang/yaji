@@ -1,0 +1,15 @@
+{
+  "id": "M08.1",
+  "label": "归档作品",
+  "method": "GET",
+  "path": "/api/works/wk_5mq6c7pd8o516vqptnc0/issues",
+  "httpStatus": "200",
+  "bytes": 697,
+  "sha256": "a20b6bd7f7c957fee39d12f1571d7d3bd827d93b6363f5c8b48625c148ac7d12",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "697"
+  }
+}

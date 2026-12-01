@@ -1,0 +1,14 @@
+{
+  "id": "M01.1",
+  "label": "所有者创建公开 Issue（201、编号从 1）",
+  "method": "POST",
+  "path": "/api/works/wk_ugu2bjsvmpa6pocbj840/issues",
+  "httpStatus": "201",
+  "bytes": 749,
+  "sha256": "a7be0f0c23ab2260c62218023fb69ff2124b035ef6573e6258bf5f58ff9a6a07",
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "749"
+  }
+}

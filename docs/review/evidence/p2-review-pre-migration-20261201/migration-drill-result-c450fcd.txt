@@ -1,0 +1,12 @@
+script=p2-migration-drill.sh
+mode=live
+result=PASS
+exitCode=0
+pass=57
+fail=0
+skip=0
+blocked=0
+checks=57
+failedIds=
+blockers=
+finishedAt=2026-12-01T12:42:51Z

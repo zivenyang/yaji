@@ -1,0 +1,15 @@
+{
+  "id": "M08.5",
+  "label": "下架后写操作全部拒绝",
+  "method": "POST",
+  "path": "/api/issues/iss_tpbuihefu336vd9m6640/comments",
+  "httpStatus": "410",
+  "bytes": 118,
+  "sha256": "4bd2fe7be3dfedcc44b3a8124f2c78c747df2feaf076f49feb366c5fb6f16b28",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "118"
+  }
+}
