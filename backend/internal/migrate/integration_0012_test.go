@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"yaji/internal/db"
-	"yaji/internal/model"
 	migrations "yaji/migrations"
 )
 
@@ -60,9 +59,14 @@ func TestMigration0012DropsQualityFeedback(t *testing.T) {
 	if title != "举报标题" || expected != "预期保留" || actual != "实际保留" || environment != "环境保留" || internal != "举报内部理由" {
 		t.Fatalf("report 保留字段不正确: %q/%q/%q/%q/%q", title, expected, actual, environment, internal)
 	}
-	// 现有 model.Feedback 使用 select * 扫描；确认 0012 后 report 读取不会因缺列失败。
-	if _, err := db.One[model.Feedback](ctx, store, `select * from feedback where id='fb_r'`); err != nil {
-		t.Fatalf("0012 后 model.Feedback 读取 report 行失败（需要同步清理 model/feedback.go 引用）: %v", err)
+	// 确认 0012 后 report 行可被 select * 扫描（旧 model.Feedback 已随 P2 删除，
+	// 这里用局部结构体保持同一回归意图，不回退旧模型）。
+	type feedbackReportRow struct {
+		ID    string `db:"id"`
+		Title string `db:"title"`
+	}
+	if _, err := db.One[feedbackReportRow](ctx, store, `select * from feedback where id='fb_r'`); err != nil {
+		t.Fatalf("0012 后 feedback report 行读取失败: %v", err)
 	}
 	for _, col := range []string{"assignee_id", "resolution_explanation", "fixed_version_id", "resolved_at"} {
 		var exists bool
