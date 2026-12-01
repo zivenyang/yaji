@@ -74,7 +74,7 @@ go test ./internal/migrate ./internal/registry -count=1  # 全量 PASS
 | R-13 | 低 | `MigrateLegacyVersion` 在 `dist_sha256` 已存在时直接删旧对象，不验证 manifest/对象完整性；与 R-04 同类，建议 dry-run/apply 都校验 | `artifacts.go:226-241` |
 | R-14 | 低/P2 | catalog 不输出 tombstone，slug/pointer 回填不更新 `updated_at`，镜像按 `since` 增量同步可能漏包名/下架变化（P2 镜像需补） | `registry/handlers.go:109-190`；`migrate.go:453-538`、`:569-603` |
 
-> **总体签署：** 存储/Registry **核心分发 PASS**；**回填命令（R-01）与 blobs GC 生命周期（R-02/R-03）不通过**，需修复或由 lead 明确接受「P1 只保留不回收」；R-04 迁移摘要校验为高优先级。0009 空库/幂等/回滚/收紧流程 PASS（R-05/R-06 为运维/存量风险）。
+> **总体签署（历史快照）：** 存储/Registry **核心分发 PASS**；**回填命令（R-01）与 blobs GC 生命周期（R-02/R-03）不通过**，需修复或由 lead 明确接受「P1 只保留不回收」；R-04 迁移摘要校验为高优先级。0009 空库/幂等/回滚/收紧流程 PASS（R-05/R-06 为运维/存量风险）。**2026-12-01 11:15 更新：R-01/R-04/R-08/R-02/R-11 已修复复核 PASS；R-03 已由 lead 接受 P1/P2 限制；最终以 §0.1 为准。**
 
 ---
 

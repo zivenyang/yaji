@@ -40,7 +40,7 @@
 | `make smoke`（新契约 HTTP+MCP） | PASS | 最终实例 8088：PASS 52 / FAIL 0 / exit 0（`/tmp/p1-final-smoke.log`）；qa 独立实例同 52/0。 |
 | `make docker-smoke` | PASS | 最终栈 18080/18081：PASS 36 / FAIL 0（内含 yaji-smoke 52/0），exit 0（`/tmp/p1qa/final-docker-smoke.log`）。 |
 | `scripts/p1-e2e.sh` 严格模式（HTTP+MCP 11 节点） | PASS | 最终实例：PASS 64 / FAIL 0 / PEND 0 / SKIP 2，exit 0（`/tmp/p1-final-e2e.log`，证据 `docs/verification/p1-e2e/`）。 |
-| 浏览器走查 1440/390/320、明暗、中英 | PARTIAL | 样例数据/mock API 走查 PASS（见节点 9 证据）；真实 API 实例走查待 task-14 完成后补跑。 |
+| 浏览器走查 1440/390/320、明暗、中英 | PASS | 真实 API 走查（agent-5）：57 张截图（36 状态/响应式 + 21 发布流程），1440/390/320、light/dark、zh/en、匿名/owner/admin；证据 `docs/verification/p1-web-real/`；另有样例/mock 走查 38 张存档 `p1-web-walkthrough/`。 |
 | 迁移演练：空库/开发夹具/旧对象清理/备份恢复 | PASS | `docs/verification/p1-migration-drill/` 7/7 步 PASS（0007→0009+回填、dry-run/幂等/失败回滚、backup→restore、空库 seed、R-01 复验）。 |
 
 ## 3. 已知风险与 P1 例外（必须随最终交付说明）

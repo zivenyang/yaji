@@ -63,7 +63,7 @@ go test ./internal/api -run 'Test(ExplicitVersionSemverPrefixAndNotFound|AdminGo
 
 | 修复 | 实现 | 测试/证据 | 结论 |
 |---|---|---|---|
-| D-1 WorkCard null 字段 | `model.go:505-506`（views）、`:533-534`（license/copyright）、`:542-543`（archivedAt）已去 `omitempty`；nil 指针/`json.RawMessage(nil)` 序列化为 `null` | 8088 实例 `/api/works?limit=1` 实测：`archivedAt:null`、`license:null`、`copyright:null`、`stats.views:null`（`/tmp/p1review/live-works.json`）；**无后端形状断言测试** | **PASS（代码）**；测试缺口，见 §3 M-4 |
+| D-1 WorkCard null 字段 | `model.go:505-506`（views）、`:533-534`（license/copyright）、`:542-543`（archivedAt）已去 `omitempty`；nil 指针/`json.RawMessage(nil)` 序列化为 `null` | 8088 实例 `/api/works?limit=1` 实测：`archivedAt:null`、`license:null`、`copyright:null`、`stats.views:null`（`/tmp/p1review/live-works.json`）；`TestWorkCardNullShape` 独立 PASS（works_unit_test.go:329-344） | **PASS** |
 | 管理员读下架 200 | `workstate.CanReadWork` 的 `StatePublicTakenDown` 放行 owner/admin；`ReadError` 返回 nil；非 owner/anon 仍 410 | `TestAdminGovernanceReadTakenDown`（integration_test.go:1472）：admin 详情/版本/文件 200、stranger 410、admin 票据仍 410；PASS | **PASS** |
 | 无 v 前缀/显式不存在 404 | `handleGetWork?version=` SQL 支持 `v1.2.0`/`1.2.0`（`ltrim(semver,'vV')`），非法/不存在 404 `version_not_found` | `TestExplicitVersionSemverPrefixAndNotFound`（:1445）：带/不带 v 命中、`9.9.9`/`not-a-version` 404；PASS | **PASS** |
 | admin appeals/moderation 字段 | appeals 的 `work.owner.id/displayName/packageName`；moderation 的 `works[].latestAction.{id,scope,action,category,reasonInternal,createdAt,actor.displayName}` | `TestAdminAppealsAndModerationShape`（:1555）PASS | **PASS** |
@@ -105,7 +105,7 @@ go test ./internal/migrate ./internal/registry -count=1
 
 ---
 
-## 4. 未修项/已知限制（按合并影响排序）
+## 4. M 项收口（最终状态）
 
 ### M-1（已修复，commit `7232c80`）：`make p1-backfill APPLY=1` 参数
 - 原问题：`Makefile:61-62` 在 APPLY 时传 `-apply`，cmd 没有该 flag，`make p1-backfill APPLY=1` 会失败。
