@@ -246,13 +246,16 @@ func (s State) IsPublicVisible() bool { return s.IsPublic() && !s.IsTakenDown() 
 
 // CanReadWork 判断 viewer 能否读取作品（详情、文件清单等）。
 //
-// 公开且未下架的作品（含归档）所有人可读；下架作品与私有作品仅所有者可读。
-// 管理员日常读取与其他读者一致，不能借管理身份读取私有/下架作品（break-glass 另计）。
+// 公开且未下架的作品（含归档）所有人可读；下架作品：所有者与管理员可读（治理只读，
+// 后台需查看版本/恢复/处理申诉，契约 §10.6）；私有作品仅所有者可读。
+// 管理员不能借管理身份读取私有作品（break-glass 另计，§3.5.4）。
 func CanReadWork(w Work, viewer Viewer) bool {
 	switch EffectiveState(w) {
 	case StatePublicActive, StatePublicArchived:
 		return true
-	case StatePublicTakenDown, StatePrivateActive, StatePrivateArchived, StatePrivateTakenDown:
+	case StatePublicTakenDown:
+		return viewer.IsOwner(w) || viewer.IsAdmin()
+	case StatePrivateActive, StatePrivateArchived, StatePrivateTakenDown:
 		return viewer.IsOwner(w)
 	default:
 		return false
@@ -261,8 +264,8 @@ func CanReadWork(w Work, viewer Viewer) bool {
 
 // ReadError 返回作品读守卫错误：nil 表示可读。
 //
-// 公开作品被下架时返回 work_taken_down（410，实例可配置降级为 404）；
-// 私有作品对无权读者返回 not_found（404），不泄露私有作品存在性。
+// 公开作品被下架时，非 owner/非管理员返回 work_taken_down（410，实例可配置降级为 404）；
+// 管理员治理只读放行（返回 nil）；私有作品对无权读者返回 not_found，不泄露存在性。
 func ReadError(w Work, viewer Viewer) *Error {
 	if CanReadWork(w, viewer) {
 		return nil

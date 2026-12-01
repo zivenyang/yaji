@@ -39,9 +39,25 @@ import (
 // errDryRunRollback 用于 dry-run 事务末尾回滚；不是真实失败。
 var errDryRunRollback = errors.New("migrate: dry-run 回滚")
 
+// ErrIncomplete 表示回填已执行但存在未完成项（如单个版本旧对象迁移失败）。
+// cmd/yaji-backfill-p1 必须在打印摘要后检查该错误并返回非零退出码（R-01），
+// 不得把“部分处理 + 有失败”当成成功。
+var ErrIncomplete = errors.New("migrate: 回填未全部完成")
+
+// CheckComplete 在回填报告存在 Failures 时返回聚合错误；无失败时返回 nil。
+// 这是命令退出码的唯一判定入口，便于独立测试（R-01）。
+func CheckComplete(report *Report) error {
+	if report == nil || len(report.Failures) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%w: %d 项失败（详见回填摘要与日志）", ErrIncomplete, len(report.Failures))
+}
+
 // Options 控制一次回填。
 type Options struct {
-	// DryRun=true 时只输出计划：所有元数据写入在事务内完成后回滚，对象存储零写入。
+	// DryRun=true 时只输出回填计划：元数据写入在事务内完成后回滚，对象存储零写入。
+	// 注意（R-07）：cmd 在回填前仍会执行 db.Migrate（0008/0009 的 DDL 会落库）；
+	// 严格“零写入”需要数据库已迁移到 0009，dry-run 只保证回填阶段零写入。
 	DryRun bool
 	// Limit 限制单次存储迁移的版本数（<=0 表示 500）。
 	Limit int
@@ -392,6 +408,10 @@ type slugAssignment struct {
 
 // planSlugs 为没有 slug 的作品生成同 owner 内唯一的包名；已有合法 slug 只做小写归一与锁时间补齐。
 // 返回 assignments 与 warnings；无法生成的标题使用 packageid.FallbackSlug 兜底。
+//
+// 注意（R-05）：0009 的 works_slug_format_check 会在回填命令之前执行；如果存量已有非法/大写 slug，
+// 0009 会整文件失败回滚，而本函数对非法已有 slug 只记 warning、不会自动改名。升级前需人工/脚本修正
+// 非法 slug（或按别名规则改名），不能依赖 0009 自动修复。
 func planSlugs(rows []slugWorkRow, taken map[string]map[string]bool) ([]slugAssignment, []string) {
 	var assignments []slugAssignment
 	var warnings []string

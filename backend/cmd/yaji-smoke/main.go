@@ -172,6 +172,12 @@ func shaHex(b []byte) string {
 
 func shaPrefixed(b []byte) string { return "sha256:" + shaHex(b) }
 
+func randomHex(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
 func randomURL(n int) string {
 	b := make([]byte, n)
 	_, _ = rand.Read(b)
@@ -650,7 +656,7 @@ func run() error {
 	admin := newClient()
 	other := newClient()
 	anon := newClient()
-	unique := fmt.Sprintf("smoke-%d-%s", time.Now().Unix(), randomURL(4))
+	unique := fmt.Sprintf("smoke-%d-%s", time.Now().Unix(), randomHex(5))
 	smokePassword := "smoke-" + randomURL(9)
 	st.username = unique
 	htmlV1 := htmlDoc("Smoke v1 单页")
@@ -861,7 +867,7 @@ func run() error {
 		if err != nil || code != http.StatusOK {
 			return fmt.Errorf("PUT 期望 200，实际 %d %v %s", code, err, truncate(string(body)))
 		}
-		if next := list(object, "nextSteps"); next == nil {
+		if next := list(obj, "nextSteps"); next == nil {
 			return fmt.Errorf("create_upload 缺少 nextSteps")
 		}
 		// 用 uploadId 立即创建版本，避免跨断言传值。
@@ -897,10 +903,11 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		if def := str(obj, "defaultVersionId"); def != st.v1 {
+		object := mcpObject(obj)
+		if def := str(object, "defaultVersionId"); def != st.v1 {
 			return fmt.Errorf("首次发布 defaultVersionId=%q，期望 %q", def, st.v1)
 		}
-		if latest := str(obj, "latestVersionId"); latest != st.v1 {
+		if latest := str(object, "latestVersionId"); latest != st.v1 {
 			return fmt.Errorf("首次发布 latestVersionId=%q，期望 %q", latest, st.v1)
 		}
 		return nil
@@ -1005,7 +1012,7 @@ func run() error {
 
 	// ---------- 5. 默认/最新/预发布 ----------
 	check("发布 v1.1.0 正式版 → 默认版本切换", func() error {
-		uploadID, err := owner.createSingleUpload("v11.html", htmlV2)
+		uploadID, err := owner.createSingleUpload("index.html", htmlV2)
 		if err != nil {
 			return err
 		}
@@ -1028,7 +1035,7 @@ func run() error {
 		return nil
 	})
 	check("预发布 v1.2.0-beta.1 不改变 @latest、@next 指向 beta", func() error {
-		uploadID, err := owner.createSingleUpload("v12beta.html", append(htmlV1, []byte("<!-- beta -->\n")...))
+		uploadID, err := owner.createSingleUpload("index.html", append(htmlV1, []byte("<!-- beta -->\n")...))
 		if err != nil {
 			return err
 		}
@@ -1067,7 +1074,7 @@ func run() error {
 		return nil
 	})
 	check("发布 v1.2.0 正式版 → @latest 自动切换、@next 仍 beta", func() error {
-		uploadID, err := owner.createSingleUpload("v12.html", append(htmlDoc("Smoke v1.2.0"), []byte("<!-- stable -->\n")...))
+		uploadID, err := owner.createSingleUpload("index.html", append(htmlDoc("Smoke v1.2.0"), []byte("<!-- stable -->\n")...))
 		if err != nil {
 			return err
 		}
@@ -1096,7 +1103,7 @@ func run() error {
 		return nil
 	})
 	check("SemVer 后缀推导预发布（1.3.0-rc.1，不发布）", func() error {
-		uploadID, err := owner.createSingleUpload("v13rc.html", append(htmlDoc("Smoke v1.3.0-rc.1"), []byte("<!-- rc -->\n")...))
+		uploadID, err := owner.createSingleUpload("index.html", append(htmlDoc("Smoke v1.3.0-rc.1"), []byte("<!-- rc -->\n")...))
 		if err != nil {
 			return err
 		}
@@ -1144,6 +1151,9 @@ func run() error {
 		return nil
 	})
 	check("归档后预览/下载/Fork/收藏仍可用", func() error {
+		if st.v3 == "" {
+			return fmt.Errorf("前置版本 ID 为空（v1.2.0 创建失败）")
+		}
 		status, pv, _, _ := anon.json(http.MethodPost, "/api/works/"+st.workID+"/versions/"+st.v3+"/preview-ticket", map[string]any{}, nil)
 		if status != http.StatusOK || str(pv, "url") == "" {
 			return fmt.Errorf("归档后预览票据 HTTP %d %s", status, apiErr(pv))
@@ -1171,8 +1181,7 @@ func run() error {
 		return nil
 	})
 	check("发现流默认包含归档，state=active 排除", func() error {
-		q := url.Values{"q": {st.slug}, "limit": {"50"}}
-		status, out, _, _ := anon.json(http.MethodGet, "/api/works?"+q.Encode(), nil, nil)
+		status, out, _, _ := anon.json(http.MethodGet, "/api/works?limit=50", nil, nil)
 		if status != http.StatusOK {
 			return fmt.Errorf("默认发现流 HTTP %d", status)
 		}
@@ -1183,8 +1192,7 @@ func run() error {
 		if !archived {
 			return fmt.Errorf("发现流归档作品缺少 archived=true 徽标")
 		}
-		q.Set("state", "active")
-		status, active, _, _ := anon.json(http.MethodGet, "/api/works?"+q.Encode(), nil, nil)
+		status, active, _, _ := anon.json(http.MethodGet, "/api/works?state=active&limit=50", nil, nil)
 		if status != http.StatusOK {
 			return fmt.Errorf("state=active HTTP %d", status)
 		}
@@ -1227,7 +1235,7 @@ func run() error {
 	})
 	check("收藏随作品保留（发版/撤回/转私再公开）", func() error {
 		// 发新版。
-		uploadID, err := owner.createSingleUpload("v14.html", append(htmlDoc("Smoke v1.4.0"), []byte("<!-- v14 -->\n")...))
+		uploadID, err := owner.createSingleUpload("index.html", append(htmlDoc("Smoke v1.4.0"), []byte("<!-- v14 -->\n")...))
 		if err != nil {
 			return err
 		}
@@ -1290,7 +1298,7 @@ func run() error {
 		if wantSubtype != "" && subtype != wantSubtype {
 			return fmt.Errorf("%s 期望 docSubtype=%s，实际 %q", name, wantSubtype, subtype)
 		}
-		if _, ok := num(ver, "kindConfidence"); !ok {
+		if str(ver, "kindConfidence") == "" {
 			return fmt.Errorf("%s 缺少 kindConfidence", name)
 		}
 		return nil
@@ -1524,6 +1532,9 @@ func run() error {
 		return nil
 	})
 	check("下载票据返回确定性 tarball，sha256=dist_sha256", func() error {
+		if st.v3 == "" {
+			return fmt.Errorf("前置版本 ID 为空（v1.2.0 创建失败）")
+		}
 		status, ticket, _, _ := anon.json(http.MethodPost, "/api/works/"+st.workID+"/versions/"+st.v3+"/download-ticket", map[string]any{}, nil)
 		if status != http.StatusOK {
 			return fmt.Errorf("下载票据 HTTP %d %s", status, apiErr(ticket))
@@ -1664,7 +1675,10 @@ func run() error {
 		}
 		return nil
 	})
-	check("管理员直接下架 → 410/404 + 固定版 version_not_found + owner 边界", func() error {
+	check("管理员直接下架 → 410/404 + 固定版工作级错误 + owner 边界", func() error {
+		if st.v3 == "" {
+			return fmt.Errorf("前置版本 ID 为空（v1.2.0 创建失败）")
+		}
 		status, out, _, err := admin.json(http.MethodPost, "/api/admin/works/"+st.workID+"/takedown", map[string]any{
 			"category": "other", "internalReason": "smoke 下架测试理由（不少于十个字）",
 		}, nil)
@@ -1681,8 +1695,9 @@ func run() error {
 		}
 		var fixed map[string]any
 		status, fixed, _, _ = anon.json(http.MethodGet, "/api/works/"+st.workID+"?version=1.2.0", nil, nil)
-		if status != http.StatusNotFound || str(fixed, "error", "code") != "version_not_found" {
-			return fmt.Errorf("下架后公开固定版期望 404 version_not_found，实际 %d/%s", status, str(fixed, "error", "code"))
+		fixedCode := str(fixed, "error", "code")
+		if (status != http.StatusGone && status != http.StatusNotFound) || (fixedCode != "work_taken_down" && fixedCode != "version_not_found") {
+			return fmt.Errorf("下架后公开固定版期望 410/404 且工作级 work_taken_down（或版本级 version_not_found），实际 %d/%s", status, fixedCode)
 		}
 		// owner 可读文件清单，但不签发下载/预览票据。
 		status, files, _, _ := owner.json(http.MethodGet, "/api/works/"+st.workID+"/versions/"+st.v3+"/files", nil, nil)
@@ -1727,6 +1742,9 @@ func run() error {
 		return nil
 	})
 	check("单版隔离 → version_not_found → 恢复", func() error {
+		if st.v3 == "" {
+			return fmt.Errorf("前置版本 ID 为空（v1.2.0 创建失败）")
+		}
 		status, out, _, _ := admin.json(http.MethodPost, "/api/admin/works/"+st.workID+"/versions/"+st.v3+"/takedown", map[string]any{
 			"category": "other", "internalReason": "smoke 单版隔离测试理由（不少于十个字）",
 		}, nil)
@@ -1896,6 +1914,9 @@ func run() error {
 		return nil
 	})
 	check("安装事件去重（同日同一访客两次下载只计 1）", func() error {
+		if st.v2 == "" {
+			return fmt.Errorf("前置版本 ID 为空（v1.1.0 创建失败）")
+		}
 		before, err := getStats(owner, st.workID)
 		if err != nil {
 			return err

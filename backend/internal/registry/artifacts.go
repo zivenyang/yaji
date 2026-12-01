@@ -13,6 +13,26 @@ import (
 	"yaji/internal/storage"
 )
 
+// ErrLegacyFileMismatch 表示旧对象字节与 version.Files 记录的大小/SHA-256 不一致。
+// 迁移必须先校验再打包/删除旧对象，避免把错误字节当成分发包（R-04）。
+var ErrLegacyFileMismatch = errors.New("registry: 旧对象字节与文件元数据不一致")
+
+// verifyLegacyFile 校验旧对象字节的大小与 SHA-256 与 version.Files 元数据一致。
+// meta.SHA256 兼容 "sha256:<hex>" 与裸 hex 两种历史写法；不一致返回 ErrLegacyFileMismatch。
+func verifyLegacyFile(meta model.FileMeta, data []byte) error {
+	if int64(len(data)) != meta.Size {
+		return fmt.Errorf("%w: %s 大小 %d，元数据 %d", ErrLegacyFileMismatch, meta.Path, len(data), meta.Size)
+	}
+	want, ok := storage.BareSHA256(meta.SHA256)
+	if !ok {
+		return fmt.Errorf("%w: %s 元数据 sha256 非法 %q", ErrLegacyFileMismatch, meta.Path, meta.SHA256)
+	}
+	if got := storage.SHA256Hex(data); got != want {
+		return fmt.Errorf("%w: %s sha256 %s，元数据 %s", ErrLegacyFileMismatch, meta.Path, got, want)
+	}
+	return nil
+}
+
 // VersionArtifacts 是一次确定性分发产物的生成/写入结果。
 type VersionArtifacts struct {
 	DistSHA256     string // "sha256:<hex>"，写入 work_versions.dist_sha256
@@ -249,6 +269,11 @@ func (s *Service) MigrateLegacyVersion(ctx context.Context, versionID string, dr
 				return nil, fmt.Errorf("registry: 旧版本 %s 缺少文件对象 %s", version.ID, meta.Path)
 			}
 			return nil, fmt.Errorf("registry: 读取旧版本文件 %s 失败: %w", meta.Path, err)
+		}
+		// R-04：打包/删除旧对象前先按 version.Files 的 sha256/size 校验字节；
+		// 不一致直接失败，不生成 dist、不删除旧对象（调用方计入 failures 并非零退出）。
+		if err := verifyLegacyFile(meta, data); err != nil {
+			return nil, fmt.Errorf("registry: 旧版本 %s 文件校验失败: %w", version.ID, err)
 		}
 		files = append(files, dist.File{Path: meta.Path, Data: data})
 	}

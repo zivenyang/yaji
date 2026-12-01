@@ -547,8 +547,9 @@ func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []mode
 		isOwner := actor != nil && actor.User.ID == w.OwnerID
 		state := workstate.EffectiveState(workProjection(&w))
 		writable := isOwner && !state.IsReadOnly()
+		// 预发布版本也可 Fork/固定链接（§3.3.5）：只要存在任意已发布版本即可，不要求有正式版。
 		canFork := actor != nil && w.Visibility == workstate.VisibilityPublic && w.AllowFork &&
-			!state.IsTakenDown() && card.DefaultVersionID != nil
+			!state.IsTakenDown() && card.LatestVersion != nil
 		card.Capabilities = model.Capabilities{
 			CanFork:         canFork,
 			CanEdit:         writable,
@@ -568,7 +569,8 @@ func packageName(username string, slug *string) string {
 	if slug == nil || *slug == "" || username == "" {
 		return ""
 	}
-	return "@" + username + "/" + *slug
+	// 包名 owner 统一小写（artifact-registry §0.2：owner 大小写不敏感、存储小写）。
+	return "@" + strings.ToLower(username) + "/" + *slug
 }
 
 // workState 返回 WorkCard.state 派生展示枚举：active|archived|taken_down（契约 §10.2）。

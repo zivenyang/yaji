@@ -22,7 +22,7 @@
 - 新建 `yaji_p1_drill070`，只执行 `0001`–`0007`，并补 `schema_migrations` 1–7（真实旧实例由旧版 `yajid` 记录；手工 psql 回放不会自动写记录，见 §4.3）。
 - 存量数据：2 owner、6 作品（公开/私有/归档、中文标题、同名标题、emoji 标题）、7 个已发布版本（含 `v1.1.0-rc.1`）、4 条旧 pending 审批（`work.publish`×2、`version.withdraw`×1、其他×1）、2 点赞、2 条带 `version_id` 的收藏、2 条旧 `feedback`。
 - 旧对象：15 个 `versions/<verId>/{package,files/...}` 写入独立 bucket `yaji-p1-drill070`（本地夹具树 `/tmp/p1-drill/legacy070`）。
-- 证据：[01-legacy-fixture.log](01-legacy-fixture.log)（`users=2 works=6 versions=7 published=7 pending_approvals=4 likes=2 bookmarks=2 feedback=2`，旧对象总数 15）。
+- 证据：[01-legacy-fixture.txt](01-legacy-fixture.txt)（`users=2 works=6 versions=7 published=7 pending_approvals=4 likes=2 bookmarks=2 feedback=2`，旧对象总数 15）。
 
 ### 2.2 dry-run — PASS（回填数据/对象零写入；schema 迁移会落库，见 §4.2）
 
@@ -30,7 +30,7 @@
 - 计划：`slug 赋值=6（生成=6 锁时间=6）`、`default/latest 指针更新=6`、`旧对象存储迁移 成功=7 失败=0`；emoji 标题 `🚀` 走兜底 slug `package-09bc` 并 WARN。
 - 零写入核对：执行后 `slug_null=6`、`dist_null=7`、bucket 旧对象数=15（与执行前一致）。
 - 注意：命令会先执行 `db.Migrate`（0008/0009），因此 `schema_migrations` 由 7→9、`recommended_version_id` 被删除、旧 pending 审批按 0008 首跑清理；这是**迁移写入**，不是回填写入。与 runbook「空跑只计划、不写库」的表述有出入，已作为 §4.2 记录，runbook 由 lead 同步修正。
-- 证据：[02-dryrun.log](02-dryrun.log)、[02-dryrun-report.json](02-dryrun-report.json)。
+- 证据：[02-dryrun.txt](02-dryrun.txt)、[02-dryrun-report.json](02-dryrun-report.json)。
 
 ### 2.3 apply（0008→0009 + 回填）— PASS
 
@@ -43,13 +43,13 @@
   - `blobs` 22 行 / `ref_count` 合计 22 / 无引用 0；旧 `versions/` 对象数=0；新对象：`blobs/sha256` 15、`manifests/sha256` 7。
   - 旧 pending 审批：0008 首跑清理后剩 1 条（其他 action）；收藏变为作品级（2 行）；旧 feedback 保留 2 行（P2 迁移）。
   - `0008` 直接 psql 复跑 exit=0/0 ERROR，且迁移后新插入的 manual `work.publish` pending 审批**仍存在**（首跑守卫生效）。
-- 证据：[03-apply.log](03-apply.log)、[03-apply-report.json](03-apply-report.json)、[04-verify-sql.log](04-verify-sql.log)、[04b-0008-rerun.out](04b-0008-rerun.out)。
+- 证据：[03-apply.txt](03-apply.txt)、[03-apply-report.json](03-apply-report.json)、[04-verify-sql.txt](04-verify-sql.txt)、[04b-0008-rerun.out](04b-0008-rerun.out)。
 
 ### 2.4 幂等 — PASS
 
 - 二次 apply：全部变更 0（prerelease/kind/docSubtype/slug/指针/存储均 0），schema 收紧幂等。
 - `0009` 直接 psql `-1` 连续执行 2 次：均 exit 0、0 ERROR；数据计数/指纹不变（works=6、versions=7、blobs=22/ref=22）。
-- 证据：[05-idempotent.log](05-idempotent.log)、[05-0009-run1.out](05-0009-run1.out)、[05-0009-run2.out](05-0009-run2.out)。
+- 证据：[05-idempotent.txt](05-idempotent.txt)、[05-0009-run1.out](05-0009-run1.out)、[05-0009-run2.out](05-0009-run2.out)。
 
 ### 2.5 失败回滚 — PASS（含缺陷 R-01）
 
@@ -59,9 +59,9 @@
 - 输出 `旧对象存储迁移：成功=6 失败=1` + `FAIL 版本 ver_drill_nb100 … 缺少文件对象`；
 - **无半状态**：nb100 `dist_sha256/dist_size/manifest_sha256` 全 null、其余 6 版本已迁移、dist 一致性=0 违例、nb100 旧对象保留（2 个）未删除；
 - **缺陷 R-01**：该场景命令退出码为 **0**（应非零），且仍执行了 `schema 已收紧` 打印。根因：`Runner` 将 storage 失败记入 `report.Failures` 后继续（避免阻断其它版本），但 `cmd/yaji-backfill-p1` 未据 `Failures` 返回非零。lead 已建 task-27 授权修复；修复后将以「storage 迁移失败 → exit 非零 + 无半状态」复核本场景。
-- 证据：[06-failure-rollback.log](06-failure-rollback.log)、[06-failure-report.json](06-failure-report.json)。
+- 证据：[06-failure-rollback.txt](06-failure-rollback.txt)、[06-failure-report.json](06-failure-report.json)。
 
-**R-01 修复复验（task-27，2026-12-01）**：修复后在同一 `yaji_p1_drill_half` 场景（ver_drill_nb100 仍缺 `docs/format.md`）重跑 → 仍输出 `失败=1` + FAIL 行，随后 `migrate: 回填未全部完成`，**exit=1**，且不再打印「schema 已收紧」（未执行 TightenSchema）；失败版本 `dist_sha256/dist_size/manifest_sha256` 仍全空、其余 6 版本已迁移、dist 一致性=0 违例、nb100 旧对象保留 2 个。证据：[12-r01-fix-reverify.log](12-r01-fix-reverify.log)、[12-r01-fix-report.json](12-r01-fix-report.json)。
+**R-01 修复复验（task-27，2026-12-01）**：修复后在同一 `yaji_p1_drill_half` 场景（ver_drill_nb100 仍缺 `docs/format.md`）重跑 → 仍输出 `失败=1` + FAIL 行，随后 `migrate: 回填未全部完成`，**exit=1**，且不再打印「schema 已收紧」（未执行 TightenSchema）；失败版本 `dist_sha256/dist_size/manifest_sha256` 仍全空、其余 6 版本已迁移、dist 一致性=0 违例、nb100 旧对象保留 2 个。证据：[12-r01-fix-reverify.txt](12-r01-fix-reverify.txt)、[12-r01-fix-report.json](12-r01-fix-report.json)。
 
 ### 2.6 一致性备份 → 新 project 恢复 — PASS
 
@@ -71,13 +71,13 @@
   - 源/目标计数与指纹完全一致：`works=6 / versions=7 / users=2 / blobs=22 / ref_total=22 / schema_version=9 / slug_null=0`；版本指纹 `md5(...)=a35b7c49d92f4a383fa7a3f6b5709fd3` 相同。
   - 恢复 bucket：`blobs=15 / manifests=7 / versions(旧)=0`；**7/7 版本**的 tarball 与 manifest 字节 SHA-256、dist 大小与 DB `dist_sha256/dist_size/manifest_sha256` 逐一一致。
   - 应用侧（当前代码 + 恢复库/bucket）：公开详情 200（`packageName=@drilllin/zhou-bao-su-xie`、`state=active`、默认版本正确）；固定版本 200（`v1.1.0-rc.1`、`prerelease=true`、`dist.sha256` 与 DB 一致）；私有作品匿名 404；Registry packument `distTags={latest:1.0.0,next:1.1.0-rc.1}`、manifest/dist/files 200 且摘要与 DB 一致；预览票据 200、预览 URL 200 且内容正确（旧版本 `preview_entry` 为空，按 §4.5 临时补元数据后验证并还原）。
-- 证据：[07-backup.log](07-backup.log)、[07-backup-metadata.json](07-backup-metadata.json)、[08-restore.log](08-restore.log)、[09-restore-verify.log](09-restore-verify.log)、[10-restore-read.log](10-restore-read.log)。
+- 证据：[07-backup.txt](07-backup.txt)、[07-backup-metadata.json](07-backup-metadata.json)、[08-restore.txt](08-restore.txt)、[09-restore-verify.txt](09-restore-verify.txt)、[10-restore-read.txt](10-restore-read.txt)。
 
 ### 2.7 空库迁移 + seed — PASS
 
 - 新库 `yaji_p1_drill_empty` + 新 bucket `yaji-p1-drill-empty`，执行 `go run ./cmd/yaji-seed`（内部 `db.Migrate` 0001→0009 后写入 P1 样例）。
 - 结果：`schema_version=9`、`works.slug is_nullable=NO`、`works=16 / slug_null=0 / kind_pending=0`、`versions=19 / 缺 dist=0`、`blobs=61 / ref_total=74`。seed 输出「用户/作品/版本」创建成功（见日志）。
-- 证据：[11-empty-db.log](11-empty-db.log)。
+- 证据：[11-empty-db.txt](11-empty-db.txt)。
 
 ## 3. 关键结论
 
@@ -99,24 +99,25 @@
 4. **bucket 名一致性**：仓库 `docker-compose.yml` 的 backend env anchor 把 `YAJI_S3_BUCKET` 固定为 `yaji`；演练按任务要求用独立 bucket `yaji-p1-drill070` 执行业务命令，因此恢复后的数据用“当前代码 + `YAJI_S3_BUCKET=yaji-p1-drill070`”验证（真实部署应保证实例 env 与迁移命令的 bucket 一致）。
 5. **旧版本无 `preview_entry`**：存量 0007 数据没有预览入口字段；迁移不臆造入口（正确）。为验证恢复后的预览读取链路，演练临时禁用不可变触发器补 `preview_entry='README.md'`，验证 200 后还原；正式迁移后作者可在发新版时提供入口。
 6. **恢复实例容器镜像**：`backup.sh`/`restore.sh` 使用现有 `yaji-app:local` 镜像做卷快照与健康检查；P1 API 行为验证使用当前代码（宿主机临时 `yajid` 连恢复库/bucket）。
-7. **备份目录**：`/tmp/p1-drill/backup` 为演练临时备份（含私有数据，未提交）；本目录仅保存日志/摘要/元数据，不含数据库 dump 与对象字节；日志已脱敏（DB 密码/S3 secret/session secret 替换为 `<redacted-*>`）。
+7. **证据文件扩展名**：根 `.gitignore` 忽略 `*.log`，为让原始输出随仓库提交，本目录日志统一以 `.txt` 保存（内容为脱敏后的原始输出）。
+8. **备份目录**：`/tmp/p1-drill/backup` 为演练临时备份（含私有数据，未提交）；本目录仅保存日志/摘要/元数据，不含数据库 dump 与对象字节；日志已脱敏（DB 密码/S3 secret/session secret 替换为 `<redacted-*>`）。
 
 ## 5. 证据文件
 
 | 文件 | 内容 |
 |---|---|
-| [01-legacy-fixture.log](01-legacy-fixture.log) | 旧库 0001–0007 + 存量夹具 + 15 个旧对象 |
-| [02-dryrun.log](02-dryrun.log) / [02-dryrun-report.json](02-dryrun-report.json) | dry-run 计划与零写入核对 |
-| [03-apply.log](03-apply.log) / [03-apply-report.json](03-apply-report.json) | apply 输出与摘要 |
-| [04-verify-sql.log](04-verify-sql.log) / [04b-0008-rerun.out](04b-0008-rerun.out) | 迁移后 SQL/对象校验、0008 复跑 |
-| [05-idempotent.log](05-idempotent.log) / [05-0009-run1.out](05-0009-run1.out) / [05-0009-run2.out](05-0009-run2.out) | 二次 apply 与 0009 两次执行 |
-| [06-failure-rollback.log](06-failure-rollback.log) / [06-failure-report.json](06-failure-report.json) | 迁移失败回滚 + 存储单版本失败 |
-| [07-backup.log](07-backup.log) / [07-backup-metadata.json](07-backup-metadata.json) | 一致性备份 |
-| [08-restore.log](08-restore.log) | 恢复到新 project |
-| [09-restore-verify.log](09-restore-verify.log) | 计数/指纹/dist+manifest 字节一致性 |
-| [10-restore-read.log](10-restore-read.log) | 恢复实例详情/Registry/预览可读 |
-| [11-empty-db.log](11-empty-db.log) | 空库 0001→0009 + seed |
-| [12-r01-fix-reverify.log](12-r01-fix-reverify.log) / [12-r01-fix-report.json](12-r01-fix-report.json) | R-01 修复后失败场景复验（exit=1、无半状态） |
+| [01-legacy-fixture.txt](01-legacy-fixture.txt) | 旧库 0001–0007 + 存量夹具 + 15 个旧对象 |
+| [02-dryrun.txt](02-dryrun.txt) / [02-dryrun-report.json](02-dryrun-report.json) | dry-run 计划与零写入核对 |
+| [03-apply.txt](03-apply.txt) / [03-apply-report.json](03-apply-report.json) | apply 输出与摘要 |
+| [04-verify-sql.txt](04-verify-sql.txt) / [04b-0008-rerun.out](04b-0008-rerun.out) | 迁移后 SQL/对象校验、0008 复跑 |
+| [05-idempotent.txt](05-idempotent.txt) / [05-0009-run1.out](05-0009-run1.out) / [05-0009-run2.out](05-0009-run2.out) | 二次 apply 与 0009 两次执行 |
+| [06-failure-rollback.txt](06-failure-rollback.txt) / [06-failure-report.json](06-failure-report.json) | 迁移失败回滚 + 存储单版本失败 |
+| [07-backup.txt](07-backup.txt) / [07-backup-metadata.json](07-backup-metadata.json) | 一致性备份 |
+| [08-restore.txt](08-restore.txt) | 恢复到新 project |
+| [09-restore-verify.txt](09-restore-verify.txt) | 计数/指纹/dist+manifest 字节一致性 |
+| [10-restore-read.txt](10-restore-read.txt) | 恢复实例详情/Registry/预览可读 |
+| [11-empty-db.txt](11-empty-db.txt) | 空库 0001→0009 + seed |
+| [12-r01-fix-reverify.txt](12-r01-fix-reverify.txt) / [12-r01-fix-report.json](12-r01-fix-report.json) | R-01 修复后失败场景复验（exit=1、无半状态） |
 
 ## 6. 复现与清理
 

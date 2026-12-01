@@ -49,6 +49,7 @@ try:
         cur = json.load(fh)
 except Exception:
     sys.exit(1)
+missing=False
 for part in sys.argv[2].split("."):
     if part == "":
         continue
@@ -58,9 +59,11 @@ for part in sys.argv[2].split("."):
         except Exception:
             sys.exit(1)
     elif isinstance(cur, dict):
+        if part not in cur:
+            sys.exit(1)
         cur = cur.get(part)
     else:
-        cur = None
+        sys.exit(1)
     if cur is None:
         break
 if isinstance(cur, (dict, list)):
@@ -72,7 +75,27 @@ else:
 PY
 }
 
-json_has() { json_val "$1" "$2" >/dev/null 2>&1; }
+json_has() { # 路径存在即为真（含 null）
+  python3 - "$1" "$2" <<'PY'
+import json,sys
+try:
+    cur=json.load(open(sys.argv[1],encoding="utf-8"))
+except Exception:
+    sys.exit(1)
+for part in sys.argv[2].split("."):
+    if part=="":
+        continue
+    if isinstance(cur,list):
+        try: cur=cur[int(part)]
+        except Exception: sys.exit(1)
+    elif isinstance(cur,dict):
+        if part not in cur: sys.exit(1)
+        cur=cur[part]
+    else:
+        sys.exit(1)
+sys.exit(0)
+PY
+}
 
 http_get() { # http_get <outfile> <url> [curl args...]
   local out="$1" url="$2"
@@ -113,6 +136,20 @@ for work in data.get("items", []):
     semver=str(latest.get("semver") or "")
     print("|".join([str(work.get("id","")), str(ver), owner, slug, semver]))
     break
+PY
+}
+
+pick_preview_work() { # 输出 work_id|version_id
+  python3 - "$1" <<'PY'
+import json,sys
+try:
+    data=json.load(open(sys.argv[1],encoding="utf-8"))
+except Exception:
+    sys.exit(1)
+for work in data.get("items", []):
+    if work.get("previewAvailable") is True and work.get("defaultVersionId"):
+        print(str(work.get("id",""))+"|"+str(work["defaultVersionId"]))
+        break
 PY
 }
 
@@ -353,7 +390,7 @@ if [[ -n "${work_id:-}" && -n "${version_id:-}" ]]; then
   ver_sha="$(json_val "$TMP/detail.json" "version.dist.sha256" 2>/dev/null || true)"
   if [[ "$code" == "200" && -n "$dl_url" && -n "$dl_sha" && "$dl_sha" == "$ver_sha" ]]; then
     ok "下载票据 sha256 等于版本 dist.sha256"
-    code=$(curl -sS -o "$TMP/dist.tgz" -w '%{http_code}' --max-time 60 "$dl_url" 2>/dev/null) || code="000"
+    code=$(curl -sS -o "$TMP/dist.tgz" -w '%{http_code}' --max-time 60 -b "$COOKIES" -c "$COOKIES" "$dl_url" 2>/dev/null) || code="000"
     actual_sha="sha256:$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$TMP/dist.tgz")"
     if [[ "$code" == "200" ]] && [[ "$actual_sha" == "$dl_sha" ]]; then
       ok "tarball 字节 sha256 与 dist_sha256 一致"
@@ -363,7 +400,18 @@ if [[ -n "${work_id:-}" && -n "${version_id:-}" ]]; then
     dl_token="${dl_url##*/}"
     curl -sS -o /dev/null --max-time 30 -b "$COOKIES" "$dl_url" >/dev/null 2>&1 || true
     sleep 0.5
-    nginx_logs="$(docker compose --profile stack logs --no-color --tail=300 frontend 2>/dev/null || true)"
+    # 选择正在运行的容器栈 project（默认 yaji；P1 专用 project 为 yaji-p1）。
+    compose_project="${COMPOSE_PROJECT_NAME:-}"
+    if [[ -z "$compose_project" ]]; then
+      if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx 'yaji-p1-frontend-1'; then
+        compose_project="yaji-p1"
+      elif docker ps --format '{{.Names}}' 2>/dev/null | grep -qx 'yaji-frontend-1'; then
+        compose_project="yaji"
+      else
+        compose_project="yaji"
+      fi
+    fi
+    nginx_logs="$(COMPOSE_PROJECT_NAME="$compose_project" docker compose --profile stack logs --no-color --tail=300 frontend 2>/dev/null || true)"
     if [[ -n "$nginx_logs" ]] && printf '%s' "$nginx_logs" | grep -Fq "$dl_token"; then
       bad "传输票据日志" "nginx 日志包含完整下载票据"
     elif [[ -n "$nginx_logs" ]] && printf '%s' "$nginx_logs" | grep -Eq 'downloads/\[redacted\]|tarballs?/\[redacted\]'; then
@@ -375,20 +423,27 @@ if [[ -n "${work_id:-}" && -n "${version_id:-}" ]]; then
     bad "下载票据" "HTTP ${code}，sha256=${dl_sha:-<空>}，版本 dist=${ver_sha:-<空>}"
   fi
 
-  # 预览票据（独立预览站）。
-  code=$(http_post_json "$TMP/ticket.json" "$BASE_URL/api/works/$enc_work/versions/$version_id/preview-ticket" '{}' -b "$COOKIES" -H "X-CSRF-Token: ${CSRF}")
-  preview_url="$(json_val "$TMP/ticket.json" "url" 2>/dev/null || true)"
-  if [[ "$code" == "200" && -n "$preview_url" ]]; then
-    ok "创建预览票据成功"
-    code=$(http_get "$TMP/preview.html" "$preview_url" -D "$TMP/preview.headers")
-    if [[ "$code" == "200" ]] && grep -qi '^content-security-policy:.*sandbox allow-scripts' "$TMP/preview.headers" \
-       && grep -qi '^cache-control:.*no-store' "$TMP/preview.headers"; then
-      ok "票据 URL 可取回预览内容（CSP sandbox + no-store）"
+  # 预览票据（独立预览站）：选 seed 中 previewAvailable=true 的作品。
+  preview_target="$(pick_preview_work "$TMP/works.json" 2>/dev/null || true)"
+  if [[ -n "$preview_target" ]]; then
+    IFS='|' read -r preview_work preview_version <<<"$preview_target"
+    enc_pw="$(python3 -c 'import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=""))' "$preview_work")"
+    code=$(http_post_json "$TMP/ticket.json" "$BASE_URL/api/works/$enc_pw/versions/$preview_version/preview-ticket" '{}' -b "$COOKIES" -H "X-CSRF-Token: ${CSRF}")
+    preview_url="$(json_val "$TMP/ticket.json" "url" 2>/dev/null || true)"
+    if [[ "$code" == "200" && -n "$preview_url" ]]; then
+      ok "创建预览票据成功（work=${preview_work}）"
+      code=$(http_get "$TMP/preview.html" "$preview_url" -D "$TMP/preview.headers" -b "$COOKIES")
+      if [[ "$code" == "200" ]] && grep -qi '^content-security-policy:.*sandbox allow-scripts' "$TMP/preview.headers" \
+         && grep -qi '^cache-control:.*no-store' "$TMP/preview.headers"; then
+        ok "票据 URL 可取回预览内容（CSP sandbox + no-store）"
+      else
+        bad "预览票据访问" "HTTP ${code}，CSP/no-store 不符"
+      fi
     else
-      bad "预览票据访问" "HTTP ${code}，CSP/no-store 不符"
+      bad "创建预览票据" "HTTP ${code}，url=${preview_url:-<空>}"
     fi
   else
-    bad "创建预览票据" "HTTP ${code}，url=${preview_url:-<空>}"
+    bad "创建预览票据" "seed 中没有 previewAvailable=true 的公开作品；先 make docker-seed"
   fi
 else
   bad "tarball 下载" "缺少可用的公开作品/默认版本"

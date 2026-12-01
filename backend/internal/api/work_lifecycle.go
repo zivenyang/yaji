@@ -11,6 +11,7 @@ import (
 	"yaji/internal/db"
 	"yaji/internal/httpx"
 	"yaji/internal/model"
+	"yaji/internal/registry"
 	"yaji/internal/workstate"
 )
 
@@ -115,6 +116,7 @@ func (s *Server) handleDeleteWork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var versions []model.WorkVersion
+	released, missing := 0, 0
 	err = s.Store.InTransaction(r.Context(), func(ctx context.Context) error {
 		rows, err := db.All[model.WorkVersion](ctx, s.Store, `select * from work_versions where work_id=$1`, work.ID)
 		if err != nil {
@@ -124,6 +126,41 @@ func (s *Server) handleDeleteWork(w http.ResponseWriter, r *http.Request) {
 		versionIDs := make([]string, 0, len(rows))
 		for _, v := range rows {
 			versionIDs = append(versionIDs, v.ID)
+		}
+		// R-02/R-03：同一事务内先递减版本所有内容寻址对象引用（tarball/manifest/每个文件），
+		// ref_count 归零后 GC 可回收；缺失记录只计数不阻断删除（历史数据容错）。
+		blobs := registry.NewBlobs(s.Blob, s.Store)
+		seen := map[string]bool{}
+		for i := range rows {
+			v := &rows[i]
+			v.Decode()
+			digests := make([]string, 0, len(v.Files)+2)
+			if v.DistSHA256 != nil {
+				digests = append(digests, *v.DistSHA256)
+			}
+			if v.ManifestSHA256 != nil {
+				digests = append(digests, *v.ManifestSHA256)
+			}
+			for _, f := range v.Files {
+				if f.SHA256 != "" {
+					digests = append(digests, f.SHA256)
+				}
+			}
+			for _, digest := range digests {
+				if seen[digest] {
+					continue
+				}
+				seen[digest] = true
+				ok, rerr := blobs.Release(ctx, s.Store, digest)
+				if rerr != nil {
+					return rerr
+				}
+				if ok {
+					released++
+				} else {
+					missing++
+				}
+			}
 		}
 		if _, err := s.Store.Exec(ctx, `update approvals set status='cancelled', decision_reason='作品已删除', decided_at=now()
 			where status='pending' and (target_id=$1 or target_id = any($2))`, work.ID, versionIDs); err != nil {
@@ -141,6 +178,12 @@ func (s *Server) handleDeleteWork(w http.ResponseWriter, r *http.Request) {
 		version.Decode()
 		s.cleanupVersionObjects(context.Background(), version.Files, version.ID)
 	}
-	s.audit(r, "work.delete", "work", work.ID, "success", "", nil)
+	if missing > 0 {
+		s.logger.Warn("删除作品时存在缺失/已归零的 blob 引用（已尽力释放，不阻断删除）",
+			"workId", work.ID, "released", released, "missing", missing)
+	}
+	s.audit(r, "work.delete", "work", work.ID, "success", "", map[string]any{
+		"releasedBlobRefs": released, "missingBlobRefs": missing,
+	})
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"deleted": true, "operationId": httpx.OperationID(r.Context())})
 }

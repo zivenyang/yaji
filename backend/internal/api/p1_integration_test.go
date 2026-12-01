@@ -644,16 +644,17 @@ func TestP1TarballAndRegistry(t *testing.T) {
 	if e.cfg.TakedownPublicStatus == "404" {
 		takedownStatus = http.StatusNotFound
 	}
-	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workID+"/takedown", map[string]any{
+	takedownWorkOut := admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workID+"/takedown", map[string]any{
 		"category": "other", "internalReason": "P1 集成测试下架（不少于十个字）",
 	})
+	takedownActionID := p1Str(takedownWorkOut, "actionId")
 	status, _, _ = anon.json(http.MethodGet, "/api/works/"+workID, nil, nil)
 	if status != takedownStatus {
 		t.Fatalf("下架后公开详情期望 %d，实际 %d", takedownStatus, status)
 	}
 	status, fixedOut, _ := anon.json(http.MethodGet, "/api/works/"+workID+"?version=1.0.0", nil, nil)
-	if status != http.StatusNotFound || p1Str(fixedOut, "error", "code") != "version_not_found" {
-		t.Fatalf("下架后固定版期望 404 version_not_found，实际 %d %+v", status, fixedOut)
+	if status != takedownStatus || p1Str(fixedOut, "error", "code") != "work_taken_down" {
+		t.Fatalf("下架后固定版期望 %d work_taken_down（工作级优先），实际 %d %+v", takedownStatus, status, fixedOut)
 	}
 	status, _, _ = anon.json(http.MethodGet, regBase, nil, nil)
 	if status != http.StatusGone && status != http.StatusNotFound {
@@ -668,7 +669,7 @@ func TestP1TarballAndRegistry(t *testing.T) {
 		t.Fatalf("下架后 owner 不应能签发下载票据（实际 %d）", status)
 	}
 	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workID+"/restore", map[string]any{
-		"reason": "P1 集成测试恢复",
+		"actionId": takedownActionID, "internalReason": "P1 集成测试恢复",
 	})
 	if status, _ := anon.getWork(workID, ""); status != http.StatusOK {
 		t.Fatalf("恢复后公开详情期望 200，实际 %d", status)

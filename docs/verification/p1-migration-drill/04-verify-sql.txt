@@ -1,0 +1,112 @@
+=== 2026-12-01T02:49:59Z 迁移后验证（SQL + 对象存储）===
+[1] schema/旧列/旧审批/收藏/反馈
+ schema_version 
+----------------
+              9
+(1 row)
+
+ works_slug_null 
+-----------------
+               0
+(1 row)
+
+ slug_dupes 
+------------
+          0
+(1 row)
+
+ column_name 
+-------------
+(0 rows)
+
+ column_name 
+-------------
+(0 rows)
+
+ column_name 
+-------------
+(0 rows)
+
+ pending_approvals 
+-------------------
+                 1
+(1 row)
+
+ bookmarks 
+-----------
+         2
+(1 row)
+
+ feedback 
+----------
+        2
+(1 row)
+
+[2] slug / locked_at / 指针 / 预发布
+        id         |    owner_id    |            slug            | locked 
+-------------------+----------------+----------------------------+--------
+ wk_drill_emoji    | usr_drill_lin  | package-09bc               | t
+ wk_drill_notes    | usr_drill_lin  | zhou-bao-su-xie            | t
+ wk_drill_notes2   | usr_drill_lin  | zhou-bao-su-xie-2          | t
+ wk_drill_private  | usr_drill_lin  | si-you-cao-gao             | t
+ wk_drill_archived | usr_drill_ming | gui-dang-cun-liang-zuo-pin | t
+ wk_drill_ridge    | usr_drill_ming | shan-ji-xian               | t
+(6 rows)
+
+         id         |   semver    | prerelease | has_dist | dist_size | has_manifest 
+--------------------+-------------+------------+----------+-----------+--------------
+ ver_drill_arc100   | v1.0.0      | f          | t        |       116 | t
+ ver_drill_dup100   | v1.0.0      | f          | t        |       109 | t
+ ver_drill_emoji100 | v0.1.0      | f          | t        |       100 | t
+ ver_drill_nb100    | v1.0.0      | f          | t        |       233 | t
+ ver_drill_nb110rc  | v1.1.0-rc.1 | t          | t        |       142 | t
+ ver_drill_priv090  | v0.9.0      | f          | t        |       109 | t
+ ver_drill_ridge120 | v1.2.0      | f          | t        |       142 | t
+(7 rows)
+
+        id         | default_semver | default_pre | latest_semver | latest_pre 
+-------------------+----------------+-------------+---------------+------------
+ wk_drill_archived | v1.0.0         | f           | v1.0.0        | f
+ wk_drill_emoji    | v0.1.0         | f           | v0.1.0        | f
+ wk_drill_notes    | v1.0.0         | f           | v1.1.0-rc.1   | t
+ wk_drill_notes2   | v1.0.0         | f           | v1.0.0        | f
+ wk_drill_private  | v0.9.0         | f           | v0.9.0        | f
+ wk_drill_ridge    | v1.2.0         | f           | v1.2.0        | f
+(6 rows)
+
+ dist_fields_inconsistent 
+--------------------------
+                        0
+(1 row)
+
+ pointer_invalid 
+-----------------
+               0
+(1 row)
+
+[3] blobs 引用计数
+ blob_rows | ref_total | unreferenced 
+-----------+-----------+--------------
+        22 |        22 |            0
+(1 row)
+
+[4] 旧对象应清零 / 新对象分布
+  versions/ 旧对象数: 0
+  blobs/sha256 对象数: 15
+  manifests/sha256 对象数: 7
+[5] 0008 复跑不删除迁移后新增的 manual 审批
+INSERT 0 1
+  0008 psql -1 复跑 exit=0（输出 ERROR 数: 0）
+          id          |     action      | status  
+----------------------+-----------------+---------
+ apr_drill_manual_new | work.publish    | pending
+ apr_drill_other      | feedback.review | pending
+(2 rows)
+
+          id          |     action      | status  
+----------------------+-----------------+---------
+ apr_drill_manual_new | work.publish    | pending
+ apr_drill_other      | feedback.review | pending
+(2 rows)
+
+=== 完成 ===

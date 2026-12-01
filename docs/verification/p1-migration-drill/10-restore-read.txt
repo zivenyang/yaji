@@ -1,0 +1,34 @@
+=== 2026-12-01T02:57:48Z 恢复实例应用侧可读验证（当前代码 + 恢复库/bucket，临时端口 28900/28901）===
+  healthz=200
+[1] 公开详情（匿名）
+  GET /api/works/wk_drill_notes -> 200
+  packageName=@drilllin/zhou-bao-su-xie state=active defaultVersionId=ver_drill_nb100 archived=False
+[2] 固定版本详情 + dist
+  GET ?version=ver_drill_nb110rc -> 200
+  semver=v1.1.0-rc.1 prerelease=True dist.sha256=sha256:61fba489692b2fccb8f410f15c3ece35db3e234ebb649b448d32e6e8c1fcb18a dist.size=142
+[3] 私有作品匿名不可见
+  GET /api/works/wk_drill_private -> 404（期望 404）
+[4] Registry：packument/manifest/dist/files
+  packument @drilllin/zhou-bao-su-xie -> 200
+  distTags={'latest': '1.0.0', 'next': '1.1.0-rc.1'} versions=2
+  manifest 1.0.0 -> 200
+  manifest sha256=8bd784478e99f4450938c830929316e241ca03d1eeeadc93ab62fd0cc2a16d92
+  dist 1.0.0 -> 200
+  dist sha256=544befd7104ab8234f633cf328c18c5b32044598f55e0b4a25235c6b7bebcbb3  size=
+  dist size=233
+  DB dist_sha256=sha256:544befd7104ab8234f633cf328c18c5b32044598f55e0b4a25235c6b7bebcbb3 size=233 manifest=sha256:8bd784478e99f4450938c830929316e241ca03d1eeeadc93ab62fd0cc2a16d92
+  files README.md -> 200
+  file first line: # 周报速写 v1.0.0
+[5] 预览票据兑换（内容寻址 blobs 读取）
+  preview-ticket -> 409
+  url=
+=== 完成 ===
+
+[6] 预览票据兑换（旧版本无 preview_entry；临时补元数据验证恢复后的 blobs 预览读取）
+ERROR:  version content is immutable
+CONTEXT:  PL/pgSQL function yaji_work_versions_immutable() line 21 at RAISE
+  preview-ticket -> 409
+  url=
+curl: option : blank argument where content is expected
+curl: try 'curl --help' for more information
+head: /tmp/drill-pv-body.txt: No such file or directory

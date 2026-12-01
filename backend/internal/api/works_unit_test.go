@@ -36,7 +36,7 @@ func TestCanReadWorkAndVersion(t *testing.T) {
 	}{
 		{"公开活跃", public, true, true, true, true},
 		{"公开归档", archivedPublic, true, true, true, true},
-		{"公开下架", takenDownPublic, false, false, true, false},
+		{"公开下架（管理员治理只读）", takenDownPublic, false, false, true, true},
 		{"私有", private, false, false, true, false},
 	}
 	for _, tc := range cases {
@@ -75,6 +75,9 @@ func TestCanReadWorkAndVersion(t *testing.T) {
 	}
 	if canReadVersion(nil, takenDownPublic, published) {
 		t.Fatal("下架作品版本不应对匿名可读")
+	}
+	if !canReadVersion(admin, takenDownPublic, published) {
+		t.Fatal("管理员治理只读应可读公开下架作品的已发布版本")
 	}
 }
 
@@ -266,5 +269,59 @@ func TestValidationHelpers(t *testing.T) {
 	var ae *httpx.APIError
 	if !errors.As(httpx.Err(400, "invalid", "x"), &ae) {
 		t.Fatal("APIError 应可被 errors.As 识别")
+	}
+}
+
+// TestLegalPublishStatusUnspecifiedNotBlocking 验证 §3.3.8/§8.2 的公开法务守卫口径：
+// 包内没有任何协议发现（默认 unspecified）时只提示、不阻断公开；协议冲突、
+// 低置信度候选或多持有人等需要作者裁决的情况才要求确认。
+func TestLegalPublishStatusUnspecifiedNotBlocking(t *testing.T) {
+	detection := func(license string, copyright string) json.RawMessage {
+		return json.RawMessage(`{"needsConfirmation":true,"license":` + license + `,"copyright":` + copyright + `}`)
+	}
+	cases := []struct {
+		name     string
+		source   string
+		det      json.RawMessage
+		needs    bool
+		conflict bool
+	}{
+		{
+			name:   "未发现协议不阻断公开",
+			source: "default",
+			det:    detection(`{"source":"none","confidence":"low","suggested":{"kind":"unspecified"}}`, `{"source":"none","confidence":"low"}`),
+			needs:  false,
+		},
+		{
+			name:     "清单与 LICENSE 冲突需要确认",
+			source:   "detected",
+			det:      detection(`{"source":"license_file","confidence":"high","conflict":true,"candidates":[{"id":"MIT"},{"id":"Apache-2.0"}]}`, `{"source":"none","confidence":"low"}`),
+			needs:    true,
+			conflict: true,
+		},
+		{
+			name:   "低置信度候选需要确认",
+			source: "detected",
+			det:    detection(`{"source":"license_file","confidence":"low","candidates":[{"id":"custom"}]}`, `{"source":"none","confidence":"low"}`),
+			needs:  true,
+		},
+		{
+			name:   "作者已确认不阻断",
+			source: "user",
+			det:    detection(`{"source":"license_file","confidence":"low"}`, `{"source":"none","confidence":"low"}`),
+			needs:  false,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			v := model.WorkVersion{
+				ID: "ver_1", WorkID: "wk_1", Semver: "1.0.0", Status: "published",
+				LicenseSource: tc.source, LegalDetection: tc.det,
+			}
+			needs, conflict, _ := legalPublishStatus([]model.WorkVersion{v})
+			if needs != tc.needs || conflict != tc.conflict {
+				t.Fatalf("needs=%v conflict=%v，期望 needs=%v conflict=%v", needs, conflict, tc.needs, tc.conflict)
+			}
+		})
 	}
 }

@@ -2459,5 +2459,9 @@ if [[ "$STRICT" == "1" && "$PEND" -gt 0 ]]; then
   printf '严格验收模式：%d 项 P1 待实现（PEND）按失败计。\n' "$PEND" >&2
   exit 1
 fi
-printf '开发模式：PEND 不阻断；最终验收请加 YAJI_E2E_STRICT=1。\n'
+if [[ "$STRICT" == "1" ]]; then
+  printf '严格验收通过：FAIL=0 且 PEND=0。\n'
+else
+  printf '开发模式：PEND 不阻断；最终验收请加 YAJI_E2E_STRICT=1。\n'
+fi
 exit 0

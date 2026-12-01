@@ -314,8 +314,9 @@ func (s *Server) executeApprovalAction(ctx context.Context, tx pgx.Tx, a *model.
 	switch a.Action {
 	case "work.publish":
 		var payload struct {
-			Visibility string `json:"visibility"`
-			Revision   int64  `json:"revision"`
+			Visibility       string `json:"visibility"`
+			Revision         int64  `json:"revision"`
+			IssuesVisibility string `json:"issuesVisibility"`
 		}
 		if err := json.Unmarshal(a.Payload, &payload); err != nil || payload.Visibility != "public" {
 			return nil, httpx.Err(http.StatusConflict, "invalid_state", "审批载荷无效")
@@ -357,8 +358,14 @@ func (s *Server) executeApprovalAction(ctx context.Context, tx pgx.Tx, a *model.
 			}
 			return nil, &approvalStaleError{Code: code, Message: "作品协议尚未确认，公开审批已失效", DecisionReason: "cancelled"}
 		}
+		explicitIssues := payload.IssuesVisibility
+		if explicitIssues != "public" && explicitIssues != "internal" {
+			explicitIssues = ""
+		}
 		updated, err := db.One[model.Work](ctx, tx, `update works set visibility='public', ever_public=true,
-			revision=revision+1, updated_at=now() where id=$1 returning *`, work.ID)
+			issues_visibility = case when ever_public then issues_visibility
+			    when $2 <> '' then $2 else 'public' end,
+			revision=revision+1, updated_at=now() where id=$1 returning *`, work.ID, explicitIssues)
 		if err != nil {
 			return nil, err
 		}

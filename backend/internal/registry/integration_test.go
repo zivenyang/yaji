@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -563,5 +564,115 @@ func TestRegistryGarbageCollectDryRun(t *testing.T) {
 	removed, err := f.service.Blobs.GC(ctx, false, 24*time.Hour, 100)
 	if err != nil || len(removed) == 0 {
 		t.Fatalf("GC 执行失败: %v %v", removed, err)
+	}
+}
+
+// R-04：旧对象字节与 version.Files 元数据不一致时必须失败：不生成 dist、不删旧对象、不新增 blob 引用。
+func TestRegistryLegacyMigrationRejectsMetaMismatch(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	expected := []byte("# expected " + f.nonce + "\n")
+	actual := []byte("# tampered " + f.nonce + "!!\n") // 与元数据 size/sha 均不一致
+	sum := sha256.Sum256(expected)
+	meta := model.FileMeta{
+		Path: "README.md", Size: int64(len(expected)),
+		SHA256: "sha256:" + hex.EncodeToString(sum[:]), ContentType: "text/markdown; charset=utf-8",
+	}
+	filesJSON, _ := json.Marshal([]model.FileMeta{meta})
+	versionID := "ver_corrupt_" + f.nonce
+	now := time.Now().UTC()
+	if _, err := f.store.Exec(ctx, `insert into work_versions(id,work_id,semver,notes,status,digest,format_check,source_type,source_label,files,created_at,published_at)
+		values($1,$2,'1.0.9','损坏夹具','published',$3,'passed','upload','本地上传',$4,$5,$5)`,
+		versionID, f.work.ID, "sha256:"+strings.Repeat("9", 64), []byte(filesJSON), now); err != nil {
+		t.Fatalf("插入损坏版本失败: %v", err)
+	}
+	if err := f.blob.Put(ctx, storage.PackageKey(versionID), []byte("legacy-package"), "application/octet-stream"); err != nil {
+		t.Fatalf("写入旧包对象失败: %v", err)
+	}
+	if err := f.blob.Put(ctx, storage.FileKey(versionID, meta.Path), actual, meta.ContentType); err != nil {
+		t.Fatalf("写入旧文件对象失败: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = f.blob.Delete(context.Background(), storage.PackageKey(versionID))
+		_ = f.blob.Delete(context.Background(), storage.FileKey(versionID, meta.Path))
+	})
+	var before int64
+	if err := f.store.QueryRow(ctx, `select count(*) from blobs`).Scan(&before); err != nil {
+		t.Fatalf("读取 blobs 计数失败: %v", err)
+	}
+	_, err := f.service.MigrateLegacyVersion(ctx, versionID, false)
+	if err == nil || !errors.Is(err, registry.ErrLegacyFileMismatch) {
+		t.Fatalf("元数据与字节不一致应返回 ErrLegacyFileMismatch，实际 %v", err)
+	}
+	version, _ := db.One[model.WorkVersion](ctx, f.store, `select * from work_versions where id=$1`, versionID)
+	if version.DistSHA256 != nil || version.ManifestSHA256 != nil || version.DistSize != nil {
+		t.Fatalf("校验失败时不得写入 dist: %+v", version)
+	}
+	// 旧对象必须保留，blobs 不得新增引用。
+	if _, err := f.blob.Get(ctx, storage.PackageKey(versionID)); err != nil {
+		t.Fatalf("校验失败时旧包对象应保留: %v", err)
+	}
+	if _, err := f.blob.Get(ctx, storage.FileKey(versionID, meta.Path)); err != nil {
+		t.Fatalf("校验失败时旧文件对象应保留: %v", err)
+	}
+	var after int64
+	if err := f.store.QueryRow(ctx, `select count(*) from blobs`).Scan(&after); err != nil {
+		t.Fatalf("读取 blobs 计数失败: %v", err)
+	}
+	if after != before {
+		t.Fatalf("校验失败时不应新增 blobs 引用: before=%d after=%d", before, after)
+	}
+}
+
+// R-08：PendingPurgeCount 与 GC 同口径（ref_count<=0 且超过 DefaultGCGrace）。
+func TestRegistryPendingPurgeCount(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	oldDigest := "sha256:" + strings.Repeat("1", 64)
+	freshDigest := "sha256:" + strings.Repeat("2", 64)
+	refDigest := "sha256:" + strings.Repeat("3", 64)
+	if _, err := f.store.Exec(ctx, `insert into blobs(sha256,size,content_type,ref_count,created_at) values
+		($1,1,'text/plain',0,now()-interval '2 day'),
+		($2,1,'text/plain',0,now()),
+		($3,1,'text/plain',1,now()-interval '2 day')`,
+		oldDigest, freshDigest, refDigest); err != nil {
+		t.Fatalf("插入 blob 夹具失败: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = f.store.Exec(context.Background(), `delete from blobs where sha256 = any($1)`, []string{oldDigest, freshDigest, refDigest})
+	})
+	count, err := f.service.Blobs.PendingPurgeCount(ctx, registry.DefaultGCGrace)
+	if err != nil {
+		t.Fatalf("PendingPurgeCount 失败: %v", err)
+	}
+	var want int64
+	if err := f.store.QueryRow(ctx, `select count(*) from blobs where ref_count<=0 and created_at < now()-interval '24 hour'`).Scan(&want); err != nil {
+		t.Fatalf("读取期望计数失败: %v", err)
+	}
+	if count != want {
+		t.Fatalf("PendingPurgeCount=%d，期望与 GC 同口径 %d", count, want)
+	}
+	// 老的无引用对象必须在候选内，新鲜/有引用对象不在。
+	var hasOld, hasFresh bool
+	rows, err := f.store.Query(ctx, `select sha256 from blobs where ref_count<=0 and created_at < now()-interval '24 hour'`)
+	if err != nil {
+		t.Fatalf("查询候选失败: %v", err)
+	}
+	for rows.Next() {
+		var d string
+		if err := rows.Scan(&d); err != nil {
+			rows.Close()
+			t.Fatalf("scan: %v", err)
+		}
+		if d == oldDigest {
+			hasOld = true
+		}
+		if d == freshDigest {
+			hasFresh = true
+		}
+	}
+	rows.Close()
+	if !hasOld || hasFresh {
+		t.Fatalf("候选集合不正确: old=%v fresh=%v", hasOld, hasFresh)
 	}
 }

@@ -23,6 +23,7 @@ func TestAgentFirstPublicApproval(t *testing.T) {
 	viewer.t = t
 	work := owner.createWork("首次公开待验作品", "site")
 	v := owner.createVersion(work, "v1.0.0", "index.html", htmlDoc("first public"))
+	owner.confirmVersionLegal(work, v["id"].(string))
 	owner.publish(work, v["id"].(string))
 
 	call := func(token, name, key string, args map[string]any, want string) map[string]any {

@@ -1,0 +1,35 @@
+=== 2026-12-01T02:58:18Z 空库迁移 + seed 一次通过（db=yaji_p1_drill_empty，bucket=yaji-p1-drill-empty）===
+NOTICE:  database "yaji_p1_drill_empty" does not exist, skipping
+DROP DATABASE
+CREATE DATABASE
+开发样例写入完成：用户新增 3，作品新增 16，版本新增 19，跳过 0
+账号：linjian / mingjing / admin；密码来自 YAJI_DEV_PASSWORD（默认仅开发 <redacted-db-password>，不在此打印）。
+注意：seed 使用真实字节上传 RustFS 并计算摘要；重复执行幂等，不会覆盖已存在版本。
+  seed exit=0
+[验证] 0009 生效 + seed 数据完整
+ schema_version 
+----------------
+              9
+(1 row)
+
+ is_nullable 
+-------------
+ NO
+(1 row)
+
+ works | slug_null | kind_pending 
+-------+-----------+--------------
+    16 |         0 |            0
+(1 row)
+
+ versions | versions_missing_dist 
+----------+-----------------------
+       19 |                     0
+(1 row)
+
+ blobs | ref_total 
+-------+-----------
+    61 |        74
+(1 row)
+
+=== 完成 ===

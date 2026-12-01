@@ -1,0 +1,22 @@
+=== 2026-12-01T02:49:43Z APPLY：0008→0009 + 存量回填（db=yaji_p1_drill070） ===
+[1] apply 前关键状态
+ schema_version 
+----------------
+              7
+(1 row)
+
+ pending_approvals 
+-------------------
+                 4
+(1 row)
+
+=== P1 回填摘要（APPLY）===
+prerelease 变更=0 kind 变更=0 docSubtype 变更=0
+slug 赋值=6（生成=6 归一=0 锁时间=6）剩余空 slug=0
+default/latest 指针更新=6（清空=0）
+旧对象存储迁移：成功=7 失败=0
+WARN 作品 wk_drill_emoji 标题 "🚀" 无法转写为 slug，使用兜底 package-09bc
+回填摘要已写入 /tmp/p1-drill/apply-report.json
+schema 已收紧：works.slug NOT NULL
+  apply exit=0
+=== 完成 ===

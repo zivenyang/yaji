@@ -1,0 +1,62 @@
+=== 2026-12-01T02:49:32Z dry-run（在旧库克隆 yaji_p1_drill_dry 上执行，避免污染 apply 演练库） ===
+[1] dry-run 前：旧库数据状态
+ schema_version 
+----------------
+              7
+(1 row)
+
+ has_recommended_col 
+---------------------
+                   1
+(1 row)
+
+ERROR:  column "slug" does not exist
+LINE 1: select count(*) as slug_null from works where slug is null;
+                                                      ^
+ERROR:  column "dist_sha256" does not exist
+LINE 1: ...ct count(*) as dist_null from work_versions where dist_sha25...
+                                                             ^
+ pending_approvals 
+-------------------
+                 4
+(1 row)
+
+  旧对象数: 15
+[2] 执行 dry-run（默认 -dry-run=true）
+SDK 2026/12/01 02:49:35 WARN Response has no supported checksum. Not validating response payload.
+SDK 2026/12/01 02:49:35 WARN Response has no supported checksum. Not validating response payload.
+SDK 2026/12/01 02:49:35 WARN Response has no supported checksum. Not validating response payload.
+SDK 2026/12/01 02:49:35 WARN Response has no supported checksum. Not validating response payload.
+SDK 2026/12/01 02:49:35 WARN Response has no supported checksum. Not validating response payload.
+=== P1 回填摘要（DRY-RUN）===
+prerelease 变更=0 kind 变更=0 docSubtype 变更=0
+slug 赋值=6（生成=6 归一=0 锁时间=6）剩余空 slug=6
+default/latest 指针更新=6（清空=0）
+旧对象存储迁移：成功=7 失败=0
+WARN 作品 wk_drill_emoji 标题 "🚀" 无法转写为 slug，使用兜底 package-09bc
+回填摘要已写入 /tmp/p1-drill/dryrun-report.json
+  dry-run exit=0
+[3] dry-run 后：回填数据/对象零写入核对
+ slug_null 
+-----------
+         6
+(1 row)
+
+ dist_null 
+-----------
+         7
+(1 row)
+
+ pending_approvals 
+-------------------
+                 1
+(1 row)
+
+ schema_version_after 
+----------------------
+                    9
+(1 row)
+
+  旧对象数: 15
+  [说明] 命令先执行 db.Migrate（0008/0009 属迁移写入，见下方 max(version)）；回填阶段本身零写入（slug/dist/对象不变）。
+=== 完成 ===

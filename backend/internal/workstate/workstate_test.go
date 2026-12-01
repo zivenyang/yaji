@@ -109,7 +109,7 @@ func TestCanReadWork(t *testing.T) {
 	}{
 		{name: "公开-活跃-正常", work: publicActive, guest: true, other: true, owner: true, admin: true},
 		{name: "公开-归档-正常", work: publicArchived, guest: true, other: true, owner: true, admin: true},
-		{name: "公开-下架", work: publicTakenDown, guest: false, other: false, owner: true, admin: false},
+		{name: "公开-下架（管理员治理只读）", work: publicTakenDown, guest: false, other: false, owner: true, admin: true},
 		{name: "私有-活跃", work: privateActive, guest: false, other: false, owner: true, admin: false},
 		{name: "私有-归档", work: privateArchived, guest: false, other: false, owner: true, admin: false},
 		{name: "私有-下架", work: privateTakenDown, guest: false, other: false, owner: true, admin: false},
@@ -147,7 +147,7 @@ func TestReadError(t *testing.T) {
 		{name: "公开归档可读", work: publicArchived, viewer: guest},
 		{name: "公开下架访客 410", work: publicTakenDown, viewer: guest, wantCode: CodeWorkTakenDown, wantStatus: 410},
 		{name: "公开下架登录用户 410", work: publicTakenDown, viewer: other, wantCode: CodeWorkTakenDown, wantStatus: 410},
-		{name: "公开下架管理员 410（break-glass 另计）", work: publicTakenDown, viewer: admin, wantCode: CodeWorkTakenDown, wantStatus: 410},
+		{name: "公开下架管理员治理只读放行", work: publicTakenDown, viewer: admin},
 		{name: "公开下架所有者可读", work: publicTakenDown, viewer: owner},
 		{name: "私有正常访客 404", work: privateActive, viewer: guest, wantCode: CodeNotFound, wantStatus: 404},
 		{name: "私有正常其他用户 404", work: privateActive, viewer: other, wantCode: CodeNotFound, wantStatus: 404},
@@ -197,12 +197,16 @@ func TestCanReadVersion(t *testing.T) {
 					t.Fatal("所有者应可读自己作品的任意版本")
 				}
 				want := nonOwnerReadable(ws.work, status)
-				for _, viewer := range []struct {
+				state := EffectiveState(ws.work)
+				// 管理员治理只读：公开下架作品的已发布版本可读（用于治理详情/文件清单）。
+				adminWant := want || (state == StatePublicTakenDown && status == VersionPublished)
+				for _, tcViewer := range []struct {
 					name string
 					v    Viewer
-				}{{"匿名", guest}, {"登录用户", other}, {"管理员", admin}} {
-					if got := CanReadVersion(ws.work, ver, viewer.v); got != want {
-						t.Fatalf("%s CanReadVersion = %v，期望 %v", viewer.name, got, want)
+					want bool
+				}{{"匿名", guest, want}, {"登录用户", other, want}, {"管理员", admin, adminWant}} {
+					if got := CanReadVersion(ws.work, ver, tcViewer.v); got != tcViewer.want {
+						t.Fatalf("%s CanReadVersion = %v，期望 %v", tcViewer.name, got, tcViewer.want)
 					}
 				}
 			})

@@ -32,6 +32,7 @@ import {
   kindSourceText, kindStatusText, licenseSourceText, licenseSummary, validateWorkTagsText, versionStatusText,
   workTypeLabel,
 } from '@/lib/labels'
+import { isWorkOwner } from '@/lib/api-mapping'
 import { fixedPackageRef, isPrereleaseSemver, packageSlug, validateSlugInput } from '@/lib/package-ref'
 import { createStoreZip, filesToZipEntries } from '@/lib/zip-store'
 import { listStoredUploads, MULTIPART_PART_SIZE, planUpload, uploadZipMultipart, type StoredUpload, type UploadProgress } from '@/lib/multipart-upload'
@@ -171,7 +172,7 @@ function StudioWorkCard({ work }: { work: WorkCard }) {
     <div className="relative">
       <WorkCover kind={work.kind} cover={work.cover} />
       <Badge variant={work.visibility === 'public' ? 'secondary' : 'outline'} className="absolute top-2 left-2 bg-background/90 shadow-sm">{visibility}</Badge>
-      {work.state !== 'active' ? <Badge variant={work.state === 'taken_down' ? 'destructive' : 'outline'} className="absolute top-2 right-2 bg-background/90 shadow-sm">{work.state === 'taken_down' ? t('common.takenDown') : t('studio.archived')}</Badge> : null}
+      {work.state !== 'active' ? <Badge variant={work.state === 'taken_down' ? 'destructive' : 'outline'} className={cn('absolute top-2 right-2 shadow-sm', work.state === 'taken_down' ? 'bg-destructive text-white' : 'bg-background/90')}>{work.state === 'taken_down' ? t('common.takenDown') : t('studio.archived')}</Badge> : null}
     </div>
     <div className="flex min-w-0 flex-col gap-2 p-3">
       <h2 className="line-clamp-2 text-[15px] leading-5 font-semibold tracking-tight wrap-break-word">{work.title}</h2>
@@ -288,6 +289,7 @@ function WorkStudioContent({ workId, user }: { workId: string; user: User }) {
   const [fieldError, setFieldError] = useState('')
   const [uploadKey, setUploadKey] = useState(0)
   const uploadAction = useAction()
+  const publishAction = useAction()
   const [withdrawTarget, setWithdrawTarget] = useState<VersionSummary | null>(null)
   const [withdrawReason, setWithdrawReason] = useState('')
   const [archiveConfirm, setArchiveConfirm] = useState(false)
@@ -301,15 +303,18 @@ function WorkStudioContent({ workId, user }: { workId: string; user: User }) {
   // 刷新后列出未完成分片会话；重新选择同一文件夹/文件即可续传。
   useEffect(() => { setResumable(listStoredUploads(workId)) }, [workId])
 
-  if (workQuery.loading) return <div className="grid gap-4"><LoadingBlock label={t('studio.upload.loadingWork')} /></div>
-  if (workQuery.error) {
+  if (workQuery.loading && !workQuery.data) return <div className="grid gap-4"><LoadingBlock label={t('studio.upload.loadingWork')} /></div>
+  if (workQuery.error && !workQuery.data) {
     if (workQuery.error.status === 404) return <NoResults title={t('studio.upload.notFoundTitle')} detail={t('studio.upload.notFoundDetail')} />
     return <div className="grid gap-4"><ErrorBlock error={workQuery.error} title={t('detail.loadFailed')} onRetry={workQuery.reload} /></div>
   }
   const work = workQuery.data?.work
   if (!work) return <LoadingBlock />
   const currentWork = work
-  if (!work.capabilities.canEdit) return <div className="grid gap-4"><NoResults title={t('studio.upload.noPermissionTitle')} detail={t('studio.upload.noPermissionDetail')} /><Button asChild variant="outline" className="justify-self-start"><Link to="/studio" search={{}}>{t('studio.upload.back')}</Link></Button></div>
+  // 真实 API 对归档作品的 capabilities.canEdit=false；owner 仍应进入只读维护页
+  // 解档/删除，而不是被误判成「没有维护权限」。
+  const archivedWork = work.state === 'archived'
+  if (!work.capabilities.canEdit && !(archivedWork && isWorkOwner(work, user))) return <div className="grid gap-4"><NoResults title={t('studio.upload.noPermissionTitle')} detail={t('studio.upload.noPermissionDetail')} /><Button asChild variant="outline" className="justify-self-start"><Link to="/studio" search={{}}>{t('studio.upload.back')}</Link></Button></div>
 
   async function performUpload() {
     if (currentWork.archived) { setFieldError(t('studio.archivedReadOnlyDetail')); return }
@@ -378,7 +383,7 @@ function WorkStudioContent({ workId, user }: { workId: string; user: User }) {
   }
 
   async function publish(version: VersionSummary) {
-    const result = await uploadAction.run(() => api.publishVersion(currentWork.id, version.id), outcome => {
+    const result = await publishAction.run(() => api.publishVersion(currentWork.id, version.id), outcome => {
       const stable = outcome.defaultVersionId ? versions.find(item => item.id === outcome.defaultVersionId)?.semver ?? outcome.defaultVersionId : null
       const base = version.prerelease
         ? stable
@@ -438,9 +443,8 @@ function WorkStudioContent({ workId, user }: { workId: string; user: User }) {
   const versions = versionsQuery.data?.items ?? []
   const archived = work.state === 'archived'
   const defaultVersion = versions.find(version => version.id === work.defaultVersionId)
-  const readyVersion = lastUpload && lastUpload.status === 'ready'
-    ? lastUpload
-    : versions.find(version => version.status === 'ready')
+  // 优先使用重新拉取的 ready 版本，避免法务确认后仍显示上传响应里的旧 licenseSource。
+  const readyVersion = versions.find(version => version.status === 'ready') ?? (lastUpload && lastUpload.status === 'ready' ? lastUpload : undefined)
   const legalDetection = lastUpload?.legalDetection
 
   const versionList = <Card>
@@ -470,7 +474,7 @@ function WorkStudioContent({ workId, user }: { workId: string; user: User }) {
             </li>)}
           </ol>
             : <p className="text-sm text-muted-foreground">{t('studio.noVersions')}</p>}
-      <ActionStatus message={uploadAction.message} error={uploadAction.error} />
+      <ActionStatus message={publishAction.message} error={publishAction.error} />
     </CardContent>
   </Card>
 
@@ -650,7 +654,7 @@ function ReleaseFlow({ work, versions, readyVersion }: { work: WorkCard; version
   const hasVersion = versions.length > 0
   const hasPublished = versions.some(version => version.status === 'published')
   const typeResolved = work.kindStatus === 'resolved'
-  const legalConfirmed = versions.some(version => version.licenseSource !== null && version.licenseSource !== 'default') || !!readyVersion?.licenseSource
+  const legalConfirmed = versions.some(version => version.licenseSource === 'user') || readyVersion?.licenseSource === 'user'
   const isPublic = work.visibility === 'public'
   const steps = [
     { key: 'upload', label: t('studio.flow.upload'), done: hasVersion, active: !hasVersion, state: hasVersion ? t('studio.flow.hasVersion') : t('studio.flow.needUpload') },
@@ -764,6 +768,8 @@ function LegalCard({ work, version, detection, onChanged }: {
   const conflict = version.licenseConflict || detection?.license?.conflict === true
   const evidence = detection?.license?.evidence ?? []
   const copyrightFiles = detection?.copyright?.files ?? []
+  const evidenceFiles = [...new Set([...evidence, ...copyrightFiles])]
+  const confirmed = version.licenseSource === 'user'
 
   async function save(patch: { license: LicenseDeclaration; copyright: CopyrightDeclaration | null }) {
     const result = await action.run(() => api.updateVersionLegal(work.id, version.id, patch), t('studio.legal.saved'))
@@ -799,7 +805,7 @@ function LegalCard({ work, version, detection, onChanged }: {
   return <Card>
     <CardHeader>
       <CardTitle className="flex flex-wrap items-center gap-2">{t('studio.legal.title')}
-        <Badge variant="outline">{t('studio.legal.pendingTitle')}</Badge>
+        <Badge variant={confirmed ? 'secondary' : 'outline'}>{confirmed ? t('studio.legal.confirmed') : t('studio.legal.pendingTitle')}</Badge>
         {conflict ? <Badge variant="destructive">{t('studio.legal.conflict')}</Badge> : null}
       </CardTitle>
       <CardDescription>{t('studio.legal.description')}</CardDescription>
@@ -808,8 +814,7 @@ function LegalCard({ work, version, detection, onChanged }: {
       <dl className="grid gap-2">
         <div><dt className="font-medium">{t('studio.legal.license')}</dt><dd>{licenseSummary(t, version.license)} <span className="text-muted-foreground">· {licenseSourceText(t, version.licenseSource)}</span></dd></div>
         <div><dt className="font-medium">{t('studio.legal.copyright')}</dt><dd>{copyrightSummary(t, version.copyright)}</dd></div>
-        {evidence.length ? <div><dt className="font-medium">{t('studio.legal.evidence', { files: evidence.join('、') })}</dt></div> : null}
-        {copyrightFiles.length ? <div><dt className="font-medium">{t('studio.legal.evidence', { files: copyrightFiles.join('、') })}</dt></div> : null}
+        {evidenceFiles.length ? <div><dt className="font-medium">{t('studio.legal.evidence', { files: evidenceFiles.join('、') })}</dt></div> : null}
       </dl>
       {conflict ? <p className="text-sm text-destructive">{t('studio.legal.conflict')}</p> : null}
       <div className="flex flex-wrap gap-2">

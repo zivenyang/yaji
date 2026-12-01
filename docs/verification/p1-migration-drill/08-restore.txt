@@ -1,0 +1,34 @@
+=== 2026-12-01T02:56:08Z 恢复到新 project（yaji-p1-drill070r，独立卷/端口）===
+命令: bash scripts/restore.sh --env <restore070.env> --backup /tmp/p1-drill/backup --project yaji-p1-drill070r --compose docker-compose.yml --overlay restore.override.yml --app-image yaji-app:local
+ Container yaji-p1-drill070r-postgres-1 Created 
+ Container yaji-p1-drill070r-postgres-1 Starting 
+ Container yaji-p1-drill070r-postgres-1 Started 
+恢复 PostgreSQL…
+恢复 RustFS 数据卷…
+启动恢复实例…
+time="2026-12-01T10:56:14+08:00" level=warning msg="volume \"yaji-p1-drill070r_yaji-rustfs\" already exists but was not created by Docker Compose. Use `external: true` to use an existing volume"
+ Container yaji-p1-drill070r-postgres-1 Running 
+ Container yaji-p1-drill070r-rustfs-1 Creating 
+ Container yaji-p1-drill070r-rustfs-1 Created 
+ Container yaji-p1-drill070r-app-1 Creating 
+ Container yaji-p1-drill070r-app-1 Created 
+ Container yaji-p1-drill070r-frontend-1 Creating 
+ Container yaji-p1-drill070r-frontend-1 Created 
+ Container yaji-p1-drill070r-rustfs-1 Starting 
+ Container yaji-p1-drill070r-postgres-1 Waiting 
+ Container yaji-p1-drill070r-postgres-1 Healthy 
+ Container yaji-p1-drill070r-rustfs-1 Started 
+ Container yaji-p1-drill070r-app-1 Starting 
+ Container yaji-p1-drill070r-app-1 Started 
+ Container yaji-p1-drill070r-app-1 Waiting 
+ Container yaji-p1-drill070r-app-1 Healthy 
+ Container yaji-p1-drill070r-frontend-1 Starting 
+ Container yaji-p1-drill070r-frontend-1 Started 
+恢复完成：project=yaji-p1-drill070r
+下一步（验收必须）：
+  1) 确认公网与源 Gitea 不可达；
+  2) 用备份前的账号与固定版本 ID 查询作品/版本，核对对象 SHA-256 与私有权限；
+  3) 在浏览器打开同一固定版本的独立预览。
+注意：目录/LDAP/CA/会话密钥不在备份中，恢复后由运维重新注入。
+restore exit=0
+=== 完成 ===

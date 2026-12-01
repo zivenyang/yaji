@@ -1,8 +1,9 @@
 // yaji-backfill-p1 执行 P1-02 存量回填（docs/publish-model-redesign.md §4.12 / §7.2）：
 // prerelease、kind/docSubtype、slug、旧对象存储迁移到 blobs、default/latest 指针。
 //
-// 默认 dry-run（只输出计划，不写数据库/对象）；确认后加 -dry-run=false 执行。
-// 非 dry-run 结束时会把 works.slug 收紧为 not null（0009 在仍有空 slug 时会跳过该收紧）。
+// 默认 dry-run（只输出回填计划；注意命令仍会先执行 0008/0009 schema 迁移，回填数据/对象零写入）；
+// 确认后加 -dry-run=false 执行。非 dry-run 且无失败项时才会把 works.slug 收紧为 not null
+// （0009 在仍有空 slug 时会跳过该收紧）。report.Failures 非空时命令以非零退出（R-01）。
 package main
 
 import (
@@ -20,7 +21,7 @@ import (
 )
 
 func main() {
-	dryRun := flag.Bool("dry-run", true, "只输出回填计划，不写数据库/对象；执行时传 -dry-run=false")
+	dryRun := flag.Bool("dry-run", true, "只输出回填计划（仍会先执行 0008/0009 迁移；回填数据/对象零写入）；执行时传 -dry-run=false")
 	skipStorage := flag.Bool("skip-storage", false, "只回填元数据，不迁移旧对象存储")
 	limit := flag.Int("limit", 500, "单次存储迁移最多处理的版本数（1–5000）")
 	reportPath := flag.String("report", "", "把回填摘要 JSON 写到指定路径（默认只打印 stdout）")
@@ -76,6 +77,11 @@ func run(logger *slog.Logger, dryRun, skipStorage bool, limit int, reportPath st
 	}
 	if runErr != nil {
 		return runErr
+	}
+	// R-01：单个版本存储迁移失败只进入 report.Failures（不阻断其它版本），命令必须非零退出，
+	// 且不得继续 TightenSchema 伪装成功。
+	if err := migrate.CheckComplete(report); err != nil {
+		return err
 	}
 	if dryRun {
 		return nil

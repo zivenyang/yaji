@@ -1,7 +1,10 @@
 package registry
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -234,5 +237,39 @@ func TestWriteBytesConditional(t *testing.T) {
 	svc.writeBytes(rec2, req2, []byte("hello"), "text/plain", `"etag1"`, "public, max-age=60")
 	if rec2.Code != http.StatusNotModified || rec2.Body.Len() != 0 {
 		t.Fatalf("条件请求应返回 304 且无 body，实际 %d %q", rec2.Code, rec2.Body.String())
+	}
+}
+
+// R-04：旧对象字节与 files 元数据的 size/sha256 校验（兼容 sha256: 前缀与裸 hex）。
+func TestVerifyLegacyFile(t *testing.T) {
+	data := []byte("hello-旧对象")
+	sum := sha256.Sum256(data)
+	hexSum := hex.EncodeToString(sum[:])
+	base := model.FileMeta{Path: "README.md", Size: int64(len(data))}
+
+	withPrefix := base
+	withPrefix.SHA256 = "sha256:" + hexSum
+	if err := verifyLegacyFile(withPrefix, data); err != nil {
+		t.Fatalf("带 sha256: 前缀的合法元数据应通过: %v", err)
+	}
+	bare := base
+	bare.SHA256 = hexSum
+	if err := verifyLegacyFile(bare, data); err != nil {
+		t.Fatalf("裸 hex 元数据应通过: %v", err)
+	}
+	sizeBad := withPrefix
+	sizeBad.Size++
+	if err := verifyLegacyFile(sizeBad, data); !errors.Is(err, ErrLegacyFileMismatch) {
+		t.Fatalf("大小不一致应返回 ErrLegacyFileMismatch，实际 %v", err)
+	}
+	shaBad := withPrefix
+	shaBad.SHA256 = "sha256:" + strings.Repeat("0", 64)
+	if err := verifyLegacyFile(shaBad, data); !errors.Is(err, ErrLegacyFileMismatch) {
+		t.Fatalf("sha 不一致应返回 ErrLegacyFileMismatch，实际 %v", err)
+	}
+	invalid := base
+	invalid.SHA256 = "not-a-digest"
+	if err := verifyLegacyFile(invalid, data); !errors.Is(err, ErrLegacyFileMismatch) {
+		t.Fatalf("非法元数据 sha 应返回 ErrLegacyFileMismatch，实际 %v", err)
 	}
 }

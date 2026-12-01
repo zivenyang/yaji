@@ -340,6 +340,7 @@ func TestApprovalLifecycle(t *testing.T) {
 	// 1) 修订变化后重新申请得到新 ID，旧审批 cancelled/superseded。
 	work1 := owner.createWork("修订变化作品", "site")
 	v1 := owner.createVersion(work1, "v1.0.0", "index.html", htmlDoc("rev v1"))
+	owner.confirmVersionLegal(work1, v1["id"].(string))
 	owner.publish(work1, v1["id"].(string))
 	out := owner.mustStatus(http.StatusAccepted, http.MethodPatch, "/api/works/"+work1, map[string]any{"visibility": "public"})
 	apr1 := out["approvalId"].(string)
@@ -372,6 +373,7 @@ func TestApprovalLifecycle(t *testing.T) {
 	// 3) 过期 pending 不被复用。
 	work2 := owner.createWork("过期审批作品", "site")
 	v2 := owner.createVersion(work2, "v1.0.0", "index.html", htmlDoc("exp v1"))
+	owner.confirmVersionLegal(work2, v2["id"].(string))
 	owner.publish(work2, v2["id"].(string))
 	out = owner.mustStatus(http.StatusAccepted, http.MethodPatch, "/api/works/"+work2, map[string]any{"visibility": "public"})
 	apr3 := out["approvalId"].(string)
@@ -391,6 +393,7 @@ func TestApprovalLifecycle(t *testing.T) {
 	// 4) 作者保持私有：visibility=private 取消 pending；旧审批 approve 409。
 	work3 := owner.createWork("取消审批作品", "site")
 	v3 := owner.createVersion(work3, "v1.0.0", "index.html", htmlDoc("cancel v1"))
+	owner.confirmVersionLegal(work3, v3["id"].(string))
 	owner.publish(work3, v3["id"].(string))
 	out = owner.mustStatus(http.StatusAccepted, http.MethodPatch, "/api/works/"+work3, map[string]any{"visibility": "public"})
 	apr5 := out["approvalId"].(string)
@@ -409,6 +412,7 @@ func TestApprovalLifecycle(t *testing.T) {
 	// 5) 审批执行时修订不匹配：409 stale，且审批置 cancelled 不保留 pending。
 	work4 := owner.createWork("执行时修订变化作品", "site")
 	v4 := owner.createVersion(work4, "v1.0.0", "index.html", htmlDoc("stale v1"))
+	owner.confirmVersionLegal(work4, v4["id"].(string))
 	owner.publish(work4, v4["id"].(string))
 	out = owner.mustStatus(http.StatusAccepted, http.MethodPatch, "/api/works/"+work4, map[string]any{"visibility": "public"})
 	apr6 := out["approvalId"].(string)
@@ -431,6 +435,7 @@ func TestApprovalLifecycle(t *testing.T) {
 	//    不能保留可复用 pending。
 	work5 := owner.createWork("已公开后旧审批作品", "site")
 	v5 := owner.createVersion(work5, "v1.0.0", "index.html", htmlDoc("already v1"))
+	owner.confirmVersionLegal(work5, v5["id"].(string))
 	owner.publish(work5, v5["id"].(string))
 	out = owner.mustStatus(http.StatusAccepted, http.MethodPatch, "/api/works/"+work5, map[string]any{"visibility": "public"})
 	apr7 := out["approvalId"].(string)

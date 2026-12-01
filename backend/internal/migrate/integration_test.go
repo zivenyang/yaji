@@ -412,3 +412,90 @@ func TestBackfillEmptyDatabase(t *testing.T) {
 }
 
 var _ = fmt.Sprintf
+
+// R-01：单个版本旧对象缺失/迁移失败时，Runner 记录 Failures 不阻断其它版本；
+// CheckComplete 必须返回 ErrIncomplete（cmd 据此非零退出），且失败版本无半状态、旧对象保留。
+func TestBackfillStorageFailureRequiresIncomplete(t *testing.T) {
+	store := newIsolatedStore(t, "migrate_it_storage_fail")
+	ctx := context.Background()
+	applyMigrationsUpTo(t, store, 8)
+	mem := storage.NewMemory()
+	cfg := &config.Config{InstanceID: "yaji-test"}
+	now := time.Now().UTC()
+	nonce := strings.TrimPrefix(ids.New("t"), "t_")
+	owner := "usr_fail_" + nonce
+	if _, err := store.Exec(ctx, `insert into users(id,username,display_name,password_hash,role,status,created_at,updated_at)
+		values($1,$2,'失败演练','x','member','active',$3,$3)`, owner, "f"+nonce, now); err != nil {
+		t.Fatalf("插入用户失败: %v", err)
+	}
+	workID := "wk_fail_" + nonce
+	if _, err := store.Exec(ctx, `insert into works(id,owner_id,title,kind,summary,visibility,allow_fork,featured,tags,cover,environment,network,revision,ever_public,created_at,updated_at)
+		values($1,$2,'失败演练作品','doc','','private',false,false,'{}','','','',1,false,$3,$3)`, workID, owner, now); err != nil {
+		t.Fatalf("插入作品失败: %v", err)
+	}
+	insertVersion := func(id, semver string, files map[string][]byte, writeObjects bool) {
+		t.Helper()
+		filesJSON := fileMetaJSON(files)
+		if _, err := store.Exec(ctx, `insert into work_versions(id,work_id,semver,notes,status,digest,format_check,source_type,source_label,files,created_at,published_at)
+			values($1,$2,$3,'','published',$4,'passed','upload','本地上传',$5,$6,$6)`,
+			id, workID, semver, "sha256:"+strings.Repeat("d", 64), filesJSON, now); err != nil {
+			t.Fatalf("插入版本 %s 失败: %v", id, err)
+		}
+		if !writeObjects {
+			return
+		}
+		_ = mem.Put(ctx, storage.PackageKey(id), []byte("legacy-package-"+id), "application/octet-stream")
+		for path, data := range files {
+			_ = mem.Put(ctx, storage.FileKey(id, path), data, "text/markdown; charset=utf-8")
+		}
+	}
+	badVer := "ver_fail_bad_" + nonce
+	okVer := "ver_fail_ok_" + nonce
+	// 坏版本：files 元数据含 2 个文件，但只写 package + README（缺 docs/a.md）→ 迁移失败。
+	insertVersion(badVer, "v1.0.0", map[string][]byte{
+		"README.md": []byte("# bad\n"),
+		"docs/a.md": []byte("# a\n"),
+	}, true)
+	// 删除坏版本缺失文件对应的对象（确保失败）。
+	_ = mem.Delete(ctx, storage.FileKey(badVer, "docs/a.md"))
+	insertVersion(okVer, "v1.1.0", map[string][]byte{"README.md": []byte("# ok\n")}, true)
+
+	runner := New(store, mem, cfg, Options{DryRun: false, Limit: 10})
+	if err := runner.Run(ctx); err != nil {
+		t.Fatalf("Runner 不应把单版本失败当作致命错误（应进入 report.Failures）: %v", err)
+	}
+	rpt := runner.Report()
+	if rpt == nil || rpt.Storage.Failed != 1 || rpt.Storage.Migrated != 1 {
+		t.Fatalf("存储迁移统计不正确: %+v", rpt.Storage)
+	}
+	if err := CheckComplete(rpt); !errors.Is(err, ErrIncomplete) {
+		t.Fatalf("CheckComplete 应返回 ErrIncomplete（cmd 非零退出依据），实际 %v", err)
+	}
+	if len(rpt.Failures) == 0 {
+		t.Fatal("report.Failures 应包含失败详情")
+	}
+	// 失败版本：dist 三字段全空、旧对象保留；成功版本已迁移并删除旧对象。
+	bad, err := db.One[model.WorkVersion](ctx, store, `select * from work_versions where id=$1`, badVer)
+	if err != nil {
+		t.Fatalf("读取坏版本失败: %v", err)
+	}
+	if bad.DistSHA256 != nil || bad.DistSize != nil || bad.ManifestSHA256 != nil {
+		t.Fatalf("失败版本不得写入 dist: %+v", bad)
+	}
+	if _, err := mem.Get(ctx, storage.PackageKey(badVer)); err != nil {
+		t.Fatalf("失败版本旧包对象应保留: %v", err)
+	}
+	if _, err := mem.Get(ctx, storage.FileKey(badVer, "README.md")); err != nil {
+		t.Fatalf("失败版本已存在旧文件对象应保留: %v", err)
+	}
+	okVersion, err := db.One[model.WorkVersion](ctx, store, `select * from work_versions where id=$1`, okVer)
+	if err != nil {
+		t.Fatalf("读取成功版本失败: %v", err)
+	}
+	if okVersion.DistSHA256 == nil || okVersion.ManifestSHA256 == nil {
+		t.Fatalf("成功版本应写入 dist: %+v", okVersion)
+	}
+	if _, err := mem.Get(ctx, storage.PackageKey(okVer)); err == nil || !errors.Is(err, storage.ErrNotFound) {
+		t.Fatalf("成功版本旧包对象应删除，实际 err=%v", err)
+	}
+}

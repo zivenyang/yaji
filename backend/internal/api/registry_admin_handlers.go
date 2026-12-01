@@ -7,6 +7,7 @@ import (
 
 	"yaji/internal/db"
 	"yaji/internal/httpx"
+	"yaji/internal/registry"
 	"yaji/internal/storage"
 )
 
@@ -45,13 +46,16 @@ func (s *Server) handleAdminRegistry(w http.ResponseWriter, r *http.Request) {
 			count(*) filter (where v.dist_sha256 is null) as missing_dist
 		from work_versions v join works w on w.id = v.work_id
 		where w.visibility = 'public'
-		  and w.moderation_state <> 'takedown'
+		  and w.moderation_state = 'clear'
 		  and v.status = 'published'`).Scan(&distCount, &missingDist); err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取 Registry 健康度失败"))
 		return
 	}
-	var pendingPurges int64
-	if err := s.Store.QueryRow(ctx, `select count(*) from blobs where ref_count <= 0`).Scan(&pendingPurges); err != nil {
+	// R-08：pendingPurges 与 GC 使用同一口径（ref_count<=0 且超过 DefaultGCGrace）；
+	// 不把“刚归零/仍可能被重试引用”的对象算作待清理。P1 限制：失败事务产生的 S3
+	// 孤儿对象没有 blobs 行，GC/健康视图不可见（P2 再补列举清理）。
+	pendingPurges, err := registry.NewBlobs(s.Blob, s.Store).PendingPurgeCount(ctx, registry.DefaultGCGrace)
+	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取待清理对象计数失败"))
 		return
 	}
@@ -60,7 +64,7 @@ func (s *Server) handleAdminRegistry(w http.ResponseWriter, r *http.Request) {
 		// 抽样最新 3 个可分发版本，校验 blob 存在、摘要与大小一致；不返回 key/内容。
 		samples, err := db.All[registryBlobSample](ctx, s.Store, `select v.dist_sha256, v.dist_size, v.manifest_sha256
 			from work_versions v join works w on w.id = v.work_id
-			where w.visibility = 'public' and w.moderation_state <> 'takedown'
+			where w.visibility = 'public' and w.moderation_state = 'clear'
 			  and v.status = 'published' and v.dist_sha256 is not null
 			order by v.published_at desc nulls last, v.id desc limit 3`)
 		if err != nil {

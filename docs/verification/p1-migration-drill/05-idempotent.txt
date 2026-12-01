@@ -1,0 +1,40 @@
+=== 2026-12-01T02:50:15Z 幂等验证 ===
+[1] 二次 apply（应全 0）
+=== P1 回填摘要（APPLY）===
+prerelease 变更=0 kind 变更=0 docSubtype 变更=0
+slug 赋值=0（生成=0 归一=0 锁时间=0）剩余空 slug=0
+default/latest 指针更新=0（清空=0）
+旧对象存储迁移：成功=0 失败=0
+回填摘要已写入 /tmp/p1-drill/apply2-report.json
+schema 已收紧：works.slug NOT NULL
+  2nd apply exit=0
+[2] 0009 直接 psql -1 连续执行 2 次
+  run1 exit=0 error=0
+  run2 exit=0 error=0
+[3] 幂等后数据未漂移
+ schema_version 
+----------------
+              9
+(1 row)
+
+ works 
+-------
+     6
+(1 row)
+
+ versions 
+----------
+        7
+(1 row)
+
+ slug_null_or_dupe 
+-------------------
+                 0
+(1 row)
+
+ blob_rows | ref_total 
+-----------+-----------
+        22 |        22
+(1 row)
+
+=== 完成 ===

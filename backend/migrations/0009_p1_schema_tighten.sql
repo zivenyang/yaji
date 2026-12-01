@@ -10,6 +10,12 @@
 --     并打印 NOTICE，避免迁移失败阻塞部署；backend/cmd/yaji-backfill-p1 回填完成后会执行
 --     同一段 not null DDL（幂等），把 schema 收紧到设计目标；
 --   * 直接重复执行本文件（psql -1）不会报错：所有约束均 drop if exists + add。
+--
+-- 运维注意（reviewer R-05）：本文件的 works_slug_format_check 对存量“非法/大写 slug”会直接失败
+--   并整文件回滚；升级前需先由人工/脚本修正非法 slug（0009 不会自动修复），否则迁移阻塞。
+-- 运维注意（reviewer R-06）：NOTICE 跳过 not null 后，本版本仍会被迁移执行器记为“已应用”，
+--   之后重启不会重试收紧；上线验收必须运行 yaji-backfill-p1 并检查
+--   information_schema.columns.is_nullable='NO'（命令内含 TightenSchema）。
 
 -- 1) 包名：回填完成后置 not null（唯一索引已在 0008 建立，此处不重建）。
 do $$

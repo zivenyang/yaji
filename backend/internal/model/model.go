@@ -503,7 +503,7 @@ type LatestVersionView struct {
 
 // WorkStatsView 是作品卡统计。views 仅所有者/管理员可见，公开接口省略该字段。
 type WorkStatsView struct {
-	Views     *int64 `json:"views,omitempty"`
+	Views     *int64 `json:"views"`
 	Installs  int64  `json:"installs"`
 	Likes     int64  `json:"likes"`
 	Bookmarks int64  `json:"bookmarks"`
@@ -530,8 +530,8 @@ type WorkCard struct {
 	DefaultVersionID *string            `json:"defaultVersionId"`
 	LatestVersion    *LatestVersionView `json:"latestVersion"`
 	Issues           WorkIssuesView     `json:"issues"`
-	License          json.RawMessage    `json:"license,omitempty"`
-	Copyright        json.RawMessage    `json:"copyright,omitempty"`
+	License          json.RawMessage    `json:"license"`
+	Copyright        json.RawMessage    `json:"copyright"`
 	LicenseConflict  bool               `json:"licenseConflict"`
 	LicenseSource    string             `json:"licenseSource"`
 	Tags             []string           `json:"tags"`
@@ -540,7 +540,7 @@ type WorkCard struct {
 	Network          string             `json:"network"`
 	PublishedAt      *time.Time         `json:"publishedAt"`
 	Archived         bool               `json:"archived"`
-	ArchivedAt       *time.Time         `json:"archivedAt,omitempty"`
+	ArchivedAt       *time.Time         `json:"archivedAt"`
 	Moderation       WorkModerationView `json:"moderation"`
 	Likes            int64              `json:"likes"`
 	Liked            bool               `json:"liked"`

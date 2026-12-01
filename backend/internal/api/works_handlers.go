@@ -221,7 +221,9 @@ func (s *Server) handleGetWork(w http.ResponseWriter, r *http.Request) {
 			normalized = n
 		}
 		version, err = db.One[model.WorkVersion](r.Context(), s.Store,
-			`select * from work_versions where work_id=$1 and (lower(semver)=lower($2) or lower(semver)=lower($3))`,
+			`select * from work_versions where work_id=$1
+			 and (lower(semver)=lower($2) or lower(semver)=lower($3) or lower(ltrim(semver,'vV'))=lower($3))
+			 order by created_at desc limit 1`,
 			work.ID, selector, normalized)
 		if err != nil {
 			if err == db.ErrNotFound {
@@ -379,11 +381,24 @@ func (s *Server) handlePatchWork(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if visRaw, ok := raw["visibility"]; ok {
-		if len(raw) != 1 {
-			httpx.WriteError(w, r, s.invalid("visibility 必须单独提交，不能与其他字段同时修改"))
-			return
+		// 可见性可单独提交，也可与 issuesVisibility 同批提交：后者用于首次公开时显式保留 internal。
+		explicitIssues := ""
+		for key := range raw {
+			switch key {
+			case "visibility":
+			case "issuesVisibility":
+				var vis string
+				if err := json.Unmarshal(raw[key], &vis); err != nil || (vis != "public" && vis != "internal") {
+					httpx.WriteError(w, r, s.invalid("issuesVisibility 只能是 public 或 internal"))
+					return
+				}
+				explicitIssues = vis
+			default:
+				httpx.WriteError(w, r, s.invalid("visibility 只能与 issuesVisibility 一起提交，不能同时修改其他字段"))
+				return
+			}
 		}
-		s.handlePatchVisibility(w, r, actor, work, visRaw)
+		s.handlePatchVisibility(w, r, actor, work, visRaw, explicitIssues)
 		return
 	}
 	// 内容/设置编辑：归档或下架后停止（§3.4、§3.5）。
@@ -573,7 +588,7 @@ func (s *Server) handlePatchWork(w http.ResponseWriter, r *http.Request) {
 }
 
 // handlePatchVisibility 处理可见性切换：默认放行（auto 模式 200），manual 模式首次公开 202。
-func (s *Server) handlePatchVisibility(w http.ResponseWriter, r *http.Request, actor *auth.Actor, work *model.Work, visRaw json.RawMessage) {
+func (s *Server) handlePatchVisibility(w http.ResponseWriter, r *http.Request, actor *auth.Actor, work *model.Work, visRaw json.RawMessage, explicitIssues string) {
 	var vis string
 	if err := json.Unmarshal(visRaw, &vis); err != nil {
 		httpx.WriteError(w, r, s.invalid("visibility 必须是 public 或 private"))
@@ -617,12 +632,15 @@ func (s *Server) handlePatchVisibility(w http.ResponseWriter, r *http.Request, a
 			return
 		}
 		if s.Cfg.PublishReview == "manual" {
-			s.requestPublicApproval(w, r, actor, work)
+			s.requestPublicApproval(w, r, actor, work, explicitIssues)
 			return
 		}
 		updated, err := db.One[model.Work](r.Context(), s.Store, `update works
-			set visibility='public', allow_fork = allow_fork, ever_public=true, revision=revision+1, updated_at=now()
-			where id=$1 returning *`, work.ID)
+			set visibility='public', ever_public=true,
+			    issues_visibility = case when ever_public then issues_visibility
+			        when $2 <> '' then $2 else 'public' end,
+			    revision=revision+1, updated_at=now()
+			where id=$1 returning *`, work.ID, explicitIssues)
 		if err != nil {
 			httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "更新可见性失败"))
 			return
@@ -695,7 +713,7 @@ func (s *Server) setWorkPrivate(ctx context.Context, workID string) (*model.Work
 
 // requestPublicApproval 创建首次公开审批（仅 manual 模式）。已公开时直接 200 且不创建审批；
 // 旧 pending 在过期、作品修订变化或用户重提时置 cancelled，绝不保留可复用 pending。
-func (s *Server) requestPublicApproval(w http.ResponseWriter, r *http.Request, actor *auth.Actor, work *model.Work) {
+func (s *Server) requestPublicApproval(w http.ResponseWriter, r *http.Request, actor *auth.Actor, work *model.Work, explicitIssues string) {
 	if work.Visibility == "public" {
 		// 已是公开状态：无需审批。顺带清掉可能残留的 pending，避免后续被误用。
 		_, _ = s.Store.Exec(r.Context(), `update approvals set status='cancelled', decision_reason='cancelled', decided_at=now()
@@ -717,7 +735,11 @@ func (s *Server) requestPublicApproval(w http.ResponseWriter, r *http.Request, a
 		return
 	}
 	now := time.Now().UTC()
-	payload, _ := json.Marshal(map[string]any{"visibility": "public", "revision": work.Revision, "title": work.Title})
+	payloadMap := map[string]any{"visibility": "public", "revision": work.Revision, "title": work.Title}
+	if explicitIssues != "" {
+		payloadMap["issuesVisibility"] = explicitIssues
+	}
+	payload, _ := json.Marshal(payloadMap)
 	approval := model.Approval{
 		ID: ids.New("apr"), Action: "work.publish", RequesterID: actor.User.ID,
 		TargetType: "work", TargetID: work.ID, Payload: payload, Status: "pending",
@@ -776,16 +798,31 @@ func legalPublishStatus(versions []model.WorkVersion) (needs, conflict bool, det
 		var det struct {
 			NeedsConfirmation bool `json:"needsConfirmation"`
 			License           struct {
+				Source     string           `json:"source"`
 				Conflict   bool             `json:"conflict"`
 				Confidence string           `json:"confidence"`
 				Candidates []map[string]any `json:"candidates"`
 				Evidence   []string         `json:"evidence"`
+				Suggested  struct {
+					Kind string `json:"kind"`
+				} `json:"suggested"`
 			} `json:"license"`
+			Copyright struct {
+				Candidates []map[string]any `json:"candidates"`
+			} `json:"copyright"`
 		}
 		if err := json.Unmarshal(v.LegalDetection, &det); err != nil {
 			return false, false, nil
 		}
-		needs = det.NeedsConfirmation || det.License.Conflict || det.License.Confidence == "low"
+		// §3.3.8/§8.2：「未声明协议」（包内没有任何协议文件/声明）默认保留所有权利，
+		// 公开时只给非阻断提示，不要求作者确认；只有协议冲突、低置信度候选或多持有人
+		// 等需要作者裁决的情况才阻塞公开。
+		unspecifiedNoDiscovery := det.License.Source == "none" &&
+			det.License.Suggested.Kind == "unspecified" && len(det.License.Candidates) == 0 &&
+			len(det.Copyright.Candidates) <= 1
+		if !unspecifiedNoDiscovery {
+			needs = det.NeedsConfirmation || det.License.Conflict || det.License.Confidence == "low"
+		}
 		if !needs {
 			return false, false, nil
 		}

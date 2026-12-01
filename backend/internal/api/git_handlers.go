@@ -1,9 +1,7 @@
 package api
 
 import (
-	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -14,13 +12,10 @@ import (
 	"yaji/internal/artifacts"
 	"yaji/internal/auth"
 	"yaji/internal/db"
-	"yaji/internal/dist"
 	"yaji/internal/gitimport"
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
 	"yaji/internal/model"
-	"yaji/internal/registry"
-	"yaji/internal/semver"
 )
 
 type gitImportRequest struct {
@@ -104,7 +99,14 @@ func (s *Server) handleGitImport(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, httpx.ErrDetails(http.StatusBadRequest, code, gerr.Error(), map[string]any{"jobId": jobID}))
 		return
 	}
-	analysis, aerr := artifacts.Analyze(kindValue(work.Kind), "", res.Package, req.PreviewEntry, artifacts.DefaultLimits)
+	// 类型识别先于格式校验：pending 作品从 ZIP 文件清单/清单文件识别类型（与 create_version 一致）。
+	resolvedKind, _, _, kindErr := s.resolvePackageKind(r.Context(), work, res.Package, "", "", "", req.Semver)
+	if kindErr != nil {
+		finishJob("failed", res.Commit, "包内类型冲突或无法识别")
+		httpx.WriteError(w, r, kindErr)
+		return
+	}
+	analysis, aerr := artifacts.Analyze(resolvedKind, "", res.Package, req.PreviewEntry, artifacts.DefaultLimits)
 	if aerr != nil {
 		var fe *artifacts.FormatError
 		details := map[string]any{"jobId": jobID}
@@ -124,60 +126,59 @@ func (s *Server) handleGitImport(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now().UTC()
 	versionID := ids.New("ver")
-	filesJSON, _ := json.Marshal(analysis.Files)
-	manifestJSON, _ := json.Marshal(analysis.Manifest)
 	sourceURL := req.URL
 	commit := res.Commit
-	// 预发布标记按 SemVer 后缀推导（契约 §10.4；作者可在发布前通过 PATCH 版本修改）。
-	prerelease := false
-	if parsed, perr := semver.Parse(req.Semver); perr == nil {
-		prerelease = parsed.IsPrerelease()
-	}
-	// TODO(p1): 待 task-17 版本管线 helper 接入类型/法务发现（backend-publish 计划签名，同包可直接调用）：
-	//   func (s *Server) ResolveWorkKindAndLegal(ctx context.Context, tx pgx.Tx, work *model.Work,
-	//       version *model.WorkVersion, analysis *artifacts.Analysis, userKind string,
-	//       explicitLicense, explicitCopyright json.RawMessage) (typedetect.Detection, legaldoc.Detection, error)
-	//   func (s *Server) PersistVersionDist(ctx context.Context, tx pgx.Tx, work *model.Work,
-	//       version *model.WorkVersion, analysis *artifacts.Analysis) (*registry.VersionArtifacts, error)
-	// 替换点：① insert 版本前调用 ResolveWorkKindAndLegal 填 kind/docSubtype/license/copyright/legal_detection；
-	//        ② 下面 `distByService.PersistVersionArtifacts(...)` 一行替换为 `s.PersistVersionDist(...)`。
-	// 在其落地前，Git 导入沿用作品已解析 kind 与 DB 默认 license={"kind":"unspecified"}、
-	// license_source=legacy；不伪造检测结果、不硬编码 MIT。
-	// 确定性分发：该版本不写旧 raw package/versions/<id>/... 对象，只写 content-addressed
-	// blobs；tarball/manifest 生成失败则整个事务回滚，不创建版本（契约 §10.7）。
+	// 与 create_version 共用内容管线：类型/协议/清单/确定性 tarball 全部一致；
+	// 不再沿用 legacy license 或直接调 registry.PersistVersionArtifacts。
 	version := model.WorkVersion{
 		ID: versionID, WorkID: work.ID, Semver: req.Semver, Notes: req.Notes, Status: "ready",
-		Prerelease: prerelease,
-		Digest:     analysis.Digest, FormatCheck: analysis.FormatCheck,
+		Digest: analysis.Digest, FormatCheck: analysis.FormatCheck,
 		SourceType: "git", SourceLabel: res.Label, SourceURL: &sourceURL, SourceCommit: &commit, SourcePrivate: true,
-		PreviewEntry: analysis.PreviewEntry,
-		Files:        analysis.Files, FilesJSON: filesJSON,
-		Requirements: []byte("[]"), Dependencies: []byte("[]"), Manifest: manifestJSON,
-		CreatedAt: now,
+		PreviewEntry: analysis.PreviewEntry, Files: analysis.Files, CreatedAt: now,
 	}
-	distFiles := make([]dist.File, 0, len(analysis.Raw))
-	for _, f := range analysis.Raw {
-		distFiles = append(distFiles, dist.File{Path: f.Path, Data: f.Data})
-	}
-	// TODO(p1/task-17)：insert 之后改为调用 `s.PersistVersionDist(ctx, tx, work, &version, analysis)`；
-	// 当前直接复用 task-8 的 registry.PersistVersionArtifacts（同一事务、同一幂等语义）。
-	distByService := registry.New(s.Cfg, s.Store, s.Blob)
+	pipelineOpts := VersionPipelineOptions{PreviewEntry: req.PreviewEntry}
+	var prepared *PreparedVersion
 	err = s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
-		if _, err := tx.Exec(r.Context(), `insert into work_versions(id,work_id,semver,notes,status,digest,format_check,
-			prerelease,source_type,source_label,source_url,source_commit,source_private,preview_entry,files,requirements,dependencies,yaji_manifest,created_at)
-			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
-			version.ID, version.WorkID, version.Semver, version.Notes, version.Status, version.Digest,
-			version.FormatCheck, version.Prerelease, version.SourceType, version.SourceLabel,
-			version.SourceURL, version.SourceCommit, version.SourcePrivate, version.PreviewEntry,
-			filesJSON, []byte("[]"), []byte("[]"), manifestJSON, version.CreatedAt); err != nil {
-			return err
+		pv, perr := s.prepareVersionContent(r.Context(), tx, work, &version, analysis, pipelineOpts)
+		if perr != nil {
+			return perr
 		}
-		if _, err := distByService.PersistVersionArtifacts(r.Context(), tx, work, &version, distFiles); err != nil {
-			return fmt.Errorf("生成确定性分发包失败: %w", err)
+		prepared = pv
+		version.Requirements = []byte("[]")
+		version.Dependencies = []byte("[]")
+		version.Manifest = nil // Git 导入不保留旧 yaji_manifest 快照，分发清单由 pipeline 生成
+		if _, ierr := tx.Exec(r.Context(), `insert into work_versions(id,work_id,semver,notes,status,digest,format_check,
+				prerelease,license,license_source,copyright,legal_detection,
+				source_type,source_label,source_url,source_commit,source_private,preview_entry,
+				files,requirements,dependencies,yaji_manifest,task_spec,
+				dist_sha256,dist_size,manifest_sha256,dist_format,created_at)
+			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28)`,
+			version.ID, version.WorkID, version.Semver, version.Notes, version.Status, version.Digest,
+			version.FormatCheck, version.Prerelease, version.License, version.LicenseSource,
+			version.Copyright, version.LegalDetection,
+			version.SourceType, version.SourceLabel, version.SourceURL, version.SourceCommit, version.SourcePrivate,
+			version.PreviewEntry, version.FilesJSON, nullableJSON(version.Requirements), nullableJSON(version.Dependencies),
+			nil, nil,
+			version.DistSHA256, version.DistSize, version.ManifestSHA256, version.DistFormat, version.CreatedAt); ierr != nil {
+			return ierr
+		}
+		if derr := s.writeVersionArtifacts(r.Context(), tx, prepared); derr != nil {
+			return derr
+		}
+		// 指针按 SemVer 全量重算（Git 导入的版本同样参与 default/latest）。
+		if _, _, perr := recomputeVersionPointers(r.Context(), tx, work.ID); perr != nil {
+			return perr
 		}
 		return nil
 	})
 	if err != nil {
+		var ae *httpx.APIError
+		if errors.As(err, &ae) {
+			finishJob("failed", commit, ae.Message)
+			s.audit(r, "version.git_import", "work", work.ID, "failed", ae.Code, map[string]any{"jobId": jobID})
+			httpx.WriteError(w, r, ae)
+			return
+		}
 		msg := "创建 Git 导入版本失败"
 		if db.IsUniqueViolation(err) {
 			msg = "同一作品下该版本号已存在"
@@ -197,7 +198,14 @@ func (s *Server) handleGitImport(w http.ResponseWriter, r *http.Request) {
 		"workId": work.ID, "commit": commit, "jobId": jobID, "host": gitHost(req.URL),
 	})
 	setOperationResult(r, map[string]any{"workId": work.ID, "versionId": version.ID, "commit": commit, "jobId": jobID, "status": "ready"})
-	resp := map[string]any{"version": vv, "commit": commit, "jobId": jobID, "operationId": httpx.OperationID(r.Context())}
+	resp := map[string]any{
+		"version": vv, "commit": commit, "jobId": jobID, "operationId": httpx.OperationID(r.Context()),
+		"kind": work.Kind, "kindStatus": work.KindStatus(), "kindSource": work.KindSource,
+		"kindConfidence": work.KindConfidence, "docSubtype": work.DocSubtype,
+		"license": version.License, "licenseSource": version.LicenseSource, "copyright": version.Copyright,
+		"licenseConflict": prepared != nil && prepared.LicenseConflict,
+		"legalDetection":  version.LegalDetection, "dist": distView(&version),
+	}
 	if job != nil {
 		resp["job"] = model.JobView{
 			ID: job.ID, Kind: job.Kind, Status: job.Status, TargetID: job.TargetID, Commit: job.CommitSHA,

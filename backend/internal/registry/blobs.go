@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"yaji/internal/db"
@@ -17,6 +18,10 @@ import (
 
 // ErrBlobMismatch 表示对象字节与登记摘要/大小不一致（缓存损坏或篡改）。
 var ErrBlobMismatch = errors.New("registry: 对象摘要与登记不一致")
+
+// DefaultGCGrace 是引用计数归零后的默认保留期。GC 与 admin Registry 健康视图共用该口径：
+// 只有 ref_count<=0 且 created_at 早于保留期的 blob 才计入“待清理”。
+const DefaultGCGrace = 24 * time.Hour
 
 // BlobRef 是内容寻址对象引用；SHA256 为 "sha256:<hex>" 规范形式。
 type BlobRef struct {
@@ -170,6 +175,45 @@ func (b *Blobs) Exists(ctx context.Context, digest string) (bool, error) {
 	return true, nil
 }
 
+// Release 递减一个内容寻址对象的引用计数；ref_count 降到 0 后保留行供 GC 回收。
+//
+// 容错语义：blob 行不存在或 ref_count 已为 0 时返回 released=false, nil，由调用方
+// 记录 missing 计数继续执行（历史数据、迁移前版本或重复删除不应让删除作品失败）。
+// P1 限制（R-03）：GC 只处理 blobs 表中 ref_count=0 且超过保留期的对象；事务回滚后
+// 已写入对象存储但未登记引用的孤儿对象不在 blobs 表，GC 不感知，P1 不实现桶级孤儿
+// 扫描（P2）。删除作品时应在一个事务内对所有版本对象逐一 Release 后再删行。
+func (b *Blobs) Release(ctx context.Context, q db.Queryer, digest string) (bool, error) {
+	if q == nil {
+		return false, nil
+	}
+	if _, ok := storage.BareSHA256(digest); !ok {
+		return false, fmt.Errorf("registry: 摘要非法 %q", digest)
+	}
+	tag, err := q.Exec(ctx, `update blobs set ref_count = ref_count - 1
+		where sha256 = $1 and ref_count > 0`, digest)
+	if err != nil {
+		return false, fmt.Errorf("registry: 释放 blob 引用失败: %w", err)
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+// PendingPurgeCount 返回按 GC 语义当前可清理的 blob 数：
+// ref_count<=0 且 created_at 早于 grace（与 GC 的筛选条件一致）。
+//
+// P1 限制：只统计 blobs 表内对象。失败事务中“先写 S3、登记时事务回滚”的孤儿对象
+// 没有 blobs 行，GC 不可见（需人工/后续按前缀列举清理，P2）。
+func (b *Blobs) PendingPurgeCount(ctx context.Context, grace time.Duration) (int64, error) {
+	if grace < 0 {
+		grace = 0
+	}
+	cutoff := time.Now().UTC().Add(-grace)
+	var n int64
+	if err := b.db.QueryRow(ctx, `select count(*) from blobs where ref_count <= 0 and created_at < $1`, cutoff).Scan(&n); err != nil {
+		return 0, fmt.Errorf("registry: 统计待清理 blob 失败: %w", err)
+	}
+	return n, nil
+}
+
 // GC 清理无引用且超过保留期的 blob。dryRun 为 true 时只返回候选、不删除任何对象与行。
 //
 // P1 只提供接口与命令，不强制后台任务；撤回/隔离不减少引用计数，
@@ -200,16 +244,31 @@ func (b *Blobs) GC(ctx context.Context, dryRun bool, olderThan time.Duration, li
 	if dryRun {
 		return digests, nil
 	}
+	// R-11：对象删除失败时保留 blobs 行供下次 GC 重试，不能先删数据库行造成对象永久孤儿。
+	removed := make([]string, 0, len(digests))
+	var failures []string
 	for _, digest := range digests {
+		var delErr error
 		if key, ok := storage.BlobKey(digest); ok {
-			_ = b.store.Delete(ctx, key) // 对象不存在时删除操作也是幂等的。
+			delErr = b.store.Delete(ctx, key) // S3 Delete 对不存在对象幂等。
 		}
-		if key, ok := storage.ManifestKey(digest); ok {
-			_ = b.store.Delete(ctx, key)
+		if delErr == nil {
+			if key, ok := storage.ManifestKey(digest); ok {
+				delErr = b.store.Delete(ctx, key)
+			}
+		}
+		if delErr != nil {
+			failures = append(failures, digest)
+			continue
 		}
 		if _, err := b.db.Exec(ctx, `delete from blobs where sha256=$1 and ref_count <= 0`, digest); err != nil {
-			return digests, fmt.Errorf("registry: 删除 blob 记录失败: %w", err)
+			return removed, fmt.Errorf("registry: 删除 blob 记录失败: %w", err)
 		}
+		removed = append(removed, digest)
 	}
-	return digests, nil
+	if len(failures) > 0 {
+		return removed, fmt.Errorf("registry: %d 个对象删除失败，已保留 blobs 行待重试: %s",
+			len(failures), strings.Join(failures, ","))
+	}
+	return removed, nil
 }

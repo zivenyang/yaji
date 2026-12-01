@@ -704,14 +704,17 @@ func (s *Server) handleAdminAppeals(w http.ResponseWriter, r *http.Request) {
 		}
 		view := appealResponse(&model.Work{ID: rows[i].WorkID, Title: title}, &rows[i], "")
 		if work != nil {
+			ownerObj := map[string]any{"id": work.OwnerID}
 			username := ""
 			if owner, oerr := db.One[model.User](r.Context(), s.Store, `select * from users where id=$1`, work.OwnerID); oerr == nil {
 				username = owner.Username
+				ownerObj["username"] = owner.Username
+				ownerObj["displayName"] = owner.DisplayName
 			}
 			view["work"] = map[string]any{
 				"id": work.ID, "title": work.Title,
 				"packageName": packageName(username, work.Slug),
-				"owner":       map[string]any{"id": work.OwnerID},
+				"owner":       ownerObj,
 			}
 		}
 		items = append(items, view)
@@ -808,7 +811,7 @@ func (s *Server) handleAdminModeration(w http.ResponseWriter, r *http.Request) {
 	if err := s.Store.QueryRow(r.Context(), `select
 		 (select count(*) from work_appeals where status='open'),
 		 (select count(*) from work_versions where status='quarantined'),
-		 (select count(*) from works where moderation_state='taken_down')`).
+		 (select count(*) from works where moderation_state='taken_down' and ever_public)`).
 		Scan(&pendingAppeals, &quarantinedVersions, &takenDownWorks); err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取治理计数失败"))
 		return
@@ -826,12 +829,12 @@ func (s *Server) handleAdminModeration(w http.ResponseWriter, r *http.Request) {
 	for i := range workRows {
 		ownerIDs = append(ownerIDs, workRows[i].OwnerID)
 	}
-	ownerNames := map[string]string{}
+	ownerMap := map[string]cardOwner{}
 	if len(ownerIDs) > 0 {
 		if rows, oerr := db.All[cardOwner](r.Context(), s.Store,
 			`select id,username,display_name from users where id = any($1)`, uniq(ownerIDs)); oerr == nil {
 			for _, owner := range rows {
-				ownerNames[owner.ID] = owner.DisplayName
+				ownerMap[owner.ID] = owner
 			}
 		}
 	}
@@ -840,29 +843,50 @@ func (s *Server) handleAdminModeration(w http.ResponseWriter, r *http.Request) {
 		workIDs = append(workIDs, workRows[i].ID)
 	}
 	latestActions := map[string]model.WorkModerationAction{}
+	actorMap := map[string]cardOwner{}
 	if len(workIDs) > 0 {
 		if rows, aerr := db.All[model.WorkModerationAction](r.Context(), s.Store, `select distinct on (work_id) *
 			from work_moderation_actions where work_id = any($1) and scope='work' and action='takedown'
 			order by work_id, created_at desc`, workIDs); aerr == nil {
+			actorIDs := make([]string, 0, len(rows))
 			for _, action := range rows {
 				latestActions[action.WorkID] = action
+				actorIDs = append(actorIDs, action.ActorID)
+			}
+			// 治理操作者通常是管理员，不一定在作品 owner 集合里，需单独批量补 displayName。
+			if len(actorIDs) > 0 {
+				if actors, uerr := db.All[cardOwner](r.Context(), s.Store,
+					`select id,username,display_name from users where id = any($1)`, uniq(actorIDs)); uerr == nil {
+					for _, actor := range actors {
+						actorMap[actor.ID] = actor
+					}
+				}
 			}
 		}
 	}
 	works := make([]map[string]any, 0, len(workRows))
 	for i := range workRows {
 		w := workRows[i]
+		ownerInfo := ownerMap[w.OwnerID]
 		item := map[string]any{
 			"id": w.ID, "title": w.Title,
-			"owner":       map[string]any{"id": w.OwnerID, "displayName": ownerNames[w.OwnerID]},
+			"owner": map[string]any{
+				"id": w.OwnerID, "username": ownerInfo.Username, "displayName": ownerInfo.DisplayName,
+			},
 			"state":       workState(&w),
 			"archived":    w.ArchivedAt != nil,
 			"takenDownAt": w.TakenDownAt,
 		}
 		if action, ok := latestActions[w.ID]; ok {
+			// 治理动作完整形状：前端恢复/申诉要用 actionId；内部理由只给管理员。
 			item["latestAction"] = map[string]any{
-				"id": action.ID, "category": action.Category, "reasonPublic": action.ReasonPublic,
-				"createdAt": action.CreatedAt,
+				"id": action.ID, "scope": action.Scope, "action": action.Action,
+				"category": action.Category, "reasonInternal": action.ReasonInternal,
+				"reasonPublic": action.ReasonPublic, "createdAt": action.CreatedAt,
+				"actor": map[string]any{
+					"id": action.ActorID, "username": actorMap[action.ActorID].Username,
+					"displayName": actorMap[action.ActorID].DisplayName,
+				},
 			}
 		}
 		works = append(works, item)
