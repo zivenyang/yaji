@@ -9,6 +9,7 @@ package api
 // 且只能读/标记自己的通知（policy 对非本人统一 404，不泄露存在性）。
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -102,6 +103,18 @@ func (s *Server) handleMarkNotificationsRead(w http.ResponseWriter, r *http.Requ
 		"unreadCount": unread,
 		"operationId": httpx.OperationID(r.Context()),
 	})
+}
+
+// emitIssueNotification 是 Issue 领域触发通知的统一入口：Emit 失败只记日志、不阻断主业务
+// （plan §2.3：通知是旁路；去重/自操作过滤由调用方按收件人逐一决定）。
+func (s *Server) emitIssueNotification(ctx context.Context, e notifications.Event) {
+	if s == nil || s.Store == nil || s.logger == nil {
+		return
+	}
+	if err := notifications.Emit(ctx, s.Store, e); err != nil {
+		s.logger.Error("发送 Issue 通知失败", "type", e.Type, "user", e.UserID,
+			"dedupeKey", e.DedupeKey, "error", err)
+	}
 }
 
 // writeNotificationError 映射通知服务错误：参数错误 400，游标错误透传，其余 500 不泄露内部细节。
