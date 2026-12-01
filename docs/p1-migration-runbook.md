@@ -32,7 +32,9 @@
 ## 2. 迁移（存量实例）
 
 ```bash
-# 1) 空跑：只计划、不写库、不写/删对象
+# 1) 空跑：回填阶段在事务内执行并回滚（不写 slug/指针/dist、不写/删对象）。
+#    注意：命令会先执行 db.Migrate（0008/0009 schema 迁移会实际落库），
+#    这是迁移而非回填；若只想看回填计划，请先在备份副本上演练。
 make p1-backfill
 
 # 2) 确认计划（slug 数、指针、待迁移版本/对象、失败项）后执行
@@ -41,7 +43,11 @@ make p1-backfill APPLY=1
 ```
 
 命令内部顺序：`db.Migrate`（0008→0009）→ prerelease/kind/docSubtype 回填 → slug（含去重与锁定）→ 旧对象迁移到 blobs（校验 sha256/size）→ default/latest 指针 → 收紧 `slug NOT NULL`。
-- `0009` 在仍有空 slug 时只发 NOTICE 跳过 `NOT NULL`，由回填命令最后收紧；**不要**手工跳过回填直接启动新后端。
+- `0009` 在仍有空 slug 时只发 NOTICE 跳过 `NOT NULL`，由回填命令最后收紧；**不要**手工跳过回填直接启动新后端。回填前不要手工写入 slug（尤其大写/非法格式：`0009` 的 slug 格式 CHECK 会让迁移在回填前失败）；存量行的 slug 列由 `0008` 新增、初始为 NULL，因此正常情况下不会触发该问题。
+- dry-run 会先应用 schema 迁移；「零写入」指回填阶段。验证收紧结果：
+  ```sql
+  select attnotnull from pg_attribute where attrelid='works'::regclass and attname='slug';
+  ```
 - 存储不可用时先 `-skip-storage`，之后在存储可用时重跑一次回填（幂等），否则 Registry/下载对该版本返回不可用。
 - 失败：命令非零退出；数据库迁移在事务内回滚。按输出修复后重跑，不要手工改半状态。
 
@@ -69,6 +75,8 @@ select count(*) from work_versions where package_sha256 is not null; -- 列应�
 ```
 
 对象存储侧：旧 `versions/<verId>/...` 前缀应为 0；新对象分布 `blobs/sha256/<aa>/<bb>/<sha256>` 与 `manifests/sha256/...`；`blobs.ref_count` 与实际引用一致。
+
+**P1 存储回收限制（已知）：** `blobs.ref_count` 在 P1 只在发布/写版本时递增；删除作品时的引用释放与 GC 按 P1 收口任务实现后，无引用对象可由 `cmd/yaji-migrate-storage` 的 GC 清理。事务回滚后已写入 S3、但未登记 `blobs` 的孤儿对象不在 GC 视野内（P1 不做桶级扫描，留 P2）；这些对象不影响对外分发。
 
 应用侧：
 ```bash
