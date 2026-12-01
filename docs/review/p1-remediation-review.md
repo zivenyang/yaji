@@ -91,6 +91,8 @@
 
 **P1 PASS（整改后）**。P0 全部清零，P1 必改项全部完成或经 lead 显式裁决接受，最终门禁（verify/集成/smoke/strict e2e/负控/隔离/docker-smoke）全部通过；旧 `p1-final-review.md` PASS 保持 VOID，不得恢复。
 
+**QA 串行门禁 corroboration：** QA 用 `scripts/p1-final-gates.sh` 在一次性隔离 Docker 栈串行复跑 **7/7 PASS**（`docs/verification/p1-remediation/final-gates/20261201055128-52405/summary.tsv`，证据提交 `1419703`）：make verify 0/122 tests、strict e2e 64/0/0/2（仅白名单 N09.5/N10.5）、e2e 负控 5/5、隔离负控 6/6、smoke 52/0、隔离集成 22 包、docker-smoke 36/0。与 lead-final 及本 reviewer 独立复跑一致，无负控/白名单 SKIP 差异，不改变 **P1 PASS** 结论。
+
 **可合并/发布的边界：** 使用冻结代码 `7c7fd17` + 证据 `a6b95e3` 对应的最终制品；不得用旧 45af72d 证据替代；P2/§4 已接受项按计划后续处理。若冻结后代码有任何生产行为改动，必须重新跑 §3 全部门禁并重新签署。
 
 **签署：** agent-1，2026-12-01，task-37。
