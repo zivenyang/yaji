@@ -196,6 +196,6 @@ python3 /tmp/audit_p1.py && python3 /tmp/audit_p1b.py && python3 /tmp/audit_mcp2
 ## 6. 审计结论与建议
 
 1. **P1 HTTP/MCP 契约整体通过**：定向 54 项 PASS、严格 e2e 64 PASS/0 FAIL/0 PEND；权限边界（private 404、takedown 410、owner/admin/scope 越权）、幂等、CSRF、旧字段删除、包解析/别名、Registry 可见性、dist 摘要、MCP 55 工具/scope/schema/nextSteps/越权均符合 §10。
-2. **唯一非阻断差异**为 WorkCard 空值字段的 `omitempty`（D-1），建议在后台/前端联调前修掉，避免严格 Agent 客户端把“字段缺失”与“null”区分错误。
-3. e2e 的 2 个 SKIP 属 P2/迁移审计，不在 P1 契约范围；manual 审批模式建议在 QA 最终验收时用独立 manual 实例补一次（契约 §10.1/§10.12）。
+2. ~~唯一非阻断差异为 WorkCard 空值字段的 `omitempty`（D-1）~~ **已修复（2026-12-01）**：`archivedAt/stats.views/license/copyright` 显式 null，并补 `TestWorkCardNullShape`，严格 Agent 客户端不再需要区分“缺失=null”。
+3. e2e 的 2 个 SKIP 属 P2/迁移审计，不在 P1 契约范围；manual 审批模式已由集成测试（TestManualPublishReturns202/ApprovalLifecycle/manual 4 用例）+ Web manual 态走查覆盖，独立 manual 实例联调留作部署时验收项（不阻断 P1）。
 4. 本报告未修改任何生产代码/契约文档；仅新增本文件。

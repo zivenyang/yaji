@@ -116,34 +116,41 @@ go test ./internal/migrate ./internal/registry -count=1
   - 反向确认 `go run ./cmd/yaji-backfill-p1 -apply` 仍按设计报未定义 flag（不再被 runbook 使用）。
 - 证据：`docs/verification/p1-migration-drill/13-m1-makefile-verify.txt`；本机日志 `/tmp/p1review/make-p1-backfill-apply.log`、`make-p1-backfill-dry.log`。**M-1 PASS，解除门禁。**
 
-### M-2（中，文档同步）：`docs/contract-audit-p1.md` DIFF-1 状态不一致
-- 代码已修（model.go 去 omitempty；8088 实测 null）；`docs/contract-audit-p1.md:49` 已写“已于 2026-12-01 修复”，但同一文档 `:22`（定向检查 DIFF=1）、`:26`（唯一差异）、`:144`（D-1 表仍描述旧 omitempty）、`:199`（结论仍建议修）仍是旧文本。
-- 建议：只改文档表格/结论，统一为“DIFF-1 已修/无 DIFF”；不需要改代码。
+### M-2（已修复）：`docs/contract-audit-p1.md` DIFF-1 已标已修
+- `docs/contract-audit-p1.md:22` 已改为 `定向检查 DIFF（非阻断） 0（原 D-1 已修复）`；`:26` 明确“没有发现阻断差异，D-1 已于 2026-12-01 修复”；`:49` 标“已修复”；`:144` D-1 行标“已修复 2026-12-01”；`p1-acceptance.md:60` 同步。
+- 仅 §6 第 2 条仍保留“建议修掉”的历史措辞（D-1 行本身已标历史记录），属非阻断文档 nit，建议顺手统一为“已修复”；**不影响 P1 PASS**。
 
-### M-3（低）：admin moderation `QuarantinedAt` NULL scan 风险仍在
-- `admin.go:906` 仍 `QuarantinedAt time.Time`，`:933` 直接输出；quarantined 版本无 active action 时 left join 为 NULL，可能 500。P1 数据路径保证有 action；脏数据/历史数据风险低。建议 `*time.Time` 或 SQL coalesce + 脏数据测试（N-API-18/U-2）。
+### M-3（已修复）：`QuarantinedAt *time.Time`
+- `admin.go:906` 已改 `QuarantinedAt *time.Time`；`:933` 注释“无 active action 的脏数据为 null，不 panic”。N-API-18/U-2 关闭。
 
-### M-4（低）：D-1 无后端形状测试
-- 实现已修、live 8088 实测 null；但 `backend/internal/api/*_test.go` 没有断言 `archivedAt/license/copyright/stats.views` 必须存在且可为 null 的形状测试；建议补一条，否则未来 `omitempty` 回归无拦截。
+### M-4（已修复）：WorkCard 形状测试
+- 新增 `TestWorkCardNullShape`（`works_unit_test.go:329-344`），断言 `archivedAt/license/copyright/stats.views` 显式 `null`；独立执行 `go test ./internal/api -run TestWorkCardNullShape` → **PASS**（ok 2.669s）。
 
-### M-5（P1 已知限制，需 lead 接受）：R-03 失败事务孤儿对象
-- 见 §3；P1 只支持 blobs 表内 GC，事务回滚产生的 S3 孤儿需 P2 bucket 列举清理。已在 `blobs.go` 注释、agent-4 note 记录；**最终评审不将其视为代码缺陷，但需 lead 明示接受**。
+### M-5（lead 明示接受）：R-03 失败事务 S3 孤儿对象
+- lead 已明示接受 P1 不做桶级列举清理（P2 补），已写入 `docs/verification/p1-acceptance.md` §3 风险 #7；`blobs.go` 注释、agent-4 note 同步。P1 仅处理 blobs 表内 `ref_count=0` 对象；R-02 Release/R-11 GC 保留行已通过测试。
 
-### M-6（验收流程）：task-18 最终批次复跑
-- `make verify` 当前 exit 0；严格 e2e 历史独立实例 64/0/0/2 SKIP（acceptance 文档）；`make test-integration`/`make smoke`/`make docker-smoke`/严格 e2e 的**冻结后最终串行批次**仍由 task-18 执行。历史证据不能替代最终批次，但当前代码/测试状态未见回归。
+### M-6（PASS）：最终冻结批次已完成
+- `make verify` **exit 0**（Go 全包 + Web typecheck/test/build）。
+- `make smoke`（最终实例 8088，新库 `yaji_p1_final`/新桶 `yaji-p1-final`）**PASS 52 / FAIL 0，exit 0**。
+- strict e2e（同最终实例）**PASS 64 / FAIL 0 / PEND 0 / SKIP 2，exit 0**（SKIP 为 Issues/P2 与旧对象物理审计）。
+- `make test-integration`（真实 PG+RustFS，串行）**exit 0，21 包 ok**。
+- `make docker-smoke`（18080/18081，最终镜像）**PASS 36 / FAIL 0，exit 0（inner yaji-smoke 52/0）**；Docker 栈标准端口/新卷/seed 16/19 通过。
+- 证据：`docs/verification/p1-acceptance.md` §4.1；`/tmp/p1-final-smoke.log`、`/tmp/p1-final-e2e.log`、`/tmp/p1-final-integration2.log`、`/tmp/p1qa/final-docker-smoke.log`。
 
 ---
 
 ## 5. 合并门禁结论
 
-- **代码层面：PASS**。task-19 API、task-21 存储/回填、task-27 门禁修复均通过；build/vet/make verify 绿；旧字段/旧路由 0。
-- **合并前剩余动作（均非代码功能阻断）：**
-  1. **M-2（文档）**：把 `docs/contract-audit-p1.md` 的表格/结论统一为“DIFF-1 已修”，消除与 `:49`、`p1-acceptance.md:60` 的矛盾。
-  2. **M-5（裁决）**：lead 明示接受 R-03 P1 限制（失败事务孤儿对象 GC 不可见，P2 bucket orphan scan）。
-  3. **M-6（验收）**：task-18 按冻结代码执行最终 `make verify → make smoke → 独立库 make test-integration → p1-e2e strict → docker-smoke`，保留原始输出；本轮 `make verify` 已 exit 0，历史独立 e2e 64/0/0/2 SKIP 仅作参考。
-- **可后续修（不阻断合并）：** M-3 QuarantinedAt 防御、M-4 D-1 形状测试、R-09/R-10 Registry 边界一致性、R-12/R-13 幂等对象校验、R-05/R-06 操作 runbook 细化。
+- **代码/构建/测试：PASS。** task-19 API、task-21 存储/回填、task-27 R-01/R-04/R-08、D-1/M-3/M-4 全部通过；`go build/vet` 绿、`make verify` exit 0；旧字段/旧路由 0。
+- **M-1（APPLY 参数）：PASS**（commit `7232c80`，独立 `make p1-backfill APPLY=1` exit 0、schema=9、slug NOT NULL）。
+- **M-2（契约审计文档）：PASS**（DIFF-1 已标已修；仅 §6 历史措辞建议统一）。
+- **M-3（QuarantinedAt）：PASS**（`*time.Time`，脏数据 null 不 panic）。
+- **M-4（WorkCard 形状测试）：PASS**（`TestWorkCardNullShape` 独立 PASS）。
+- **M-5（R-03 孤儿对象）：lead 已明示接受 P1/P2 限制**，验收文档 §3 风险 #7 已记录；P1 不阻断。
+- **M-6（最终冻结批次）：PASS**（verify 0 / smoke 52-0 / strict e2e 64-0-0-2 / test-integration 21 包 / docker-smoke 36-0）。
+- **后续不阻断项：** R-09/R-10 Registry 边界一致性、R-12/R-13 幂等对象校验、R-05/R-06 runbook 细化、`contract-audit-p1.md` §6 历史措辞；均 P2/低风险。
 
-**最终判定：P1 代码冻结候选 = PASS（代码/测试/构建；M-1 已修复并独立复验）。** 发布验收前完成 M-2（文档同步）、M-5（lead 接受已知限制）、M-6（task-18 最终批次）；这三项不改变本 reviewer 对代码功能的 PASS 结论。
+**最终判定：P1 PASS。** 没有剩余代码/操作合并阻断；M-5 为 lead 已接受的 P1 已知限制（失败事务 S3 孤儿对象桶级扫描留 P2）。建议按 lead 计划提交冻结候选。
 
 ---
 
@@ -158,6 +165,9 @@ go test ./internal/migrate ./internal/registry -count=1
 | R-01/R-04 命令复验 | `/tmp/p1review/t27-r01-repro.log`、`t27-r04-repro.log`、agent-4 `docs/verification/p1-migration-drill/12-r01-fix-reverify.txt` |
 | registry/migrate 定向/全量 | `/tmp/p1review/t27-targeted.log`、`t27-full.log`、`registry-tests-final.log` |
 | make verify 全绿 | `/tmp/p1review/make-verify-final.log` |
+| M-1 APPLY 复验 | `docs/verification/p1-migration-drill/13-m1-makefile-verify.txt`；`/tmp/p1review/make-p1-backfill-apply.log`、`make-p1-backfill-dry.log` |
+| M-4 WorkCard 形状测试 | `backend/internal/api/works_unit_test.go:329-344`；`go test ./internal/api -run TestWorkCardNullShape` PASS |
+| M-6 最终批次 | `docs/verification/p1-acceptance.md` §4.1；`/tmp/p1-final-smoke.log`、`/tmp/p1-final-e2e.log`、`/tmp/p1-final-integration2.log`、`/tmp/p1qa/final-docker-smoke.log` |
 | D-1 live 形状 | `/tmp/p1review/live-works.json` |
 | 独立 scratch 库/桶 | `yaji_review_t27`/`yaji-review-t27`；`yaji_review_final_api2`/`yaji-review-final2`；`yaji_review_manual`/`yaji-review-manual`（未碰共享 `yaji`/`yaji_seedtest`） |
 | 迁移演练/验收 | `docs/verification/p1-migration-drill/`、`docs/verification/p1-acceptance.md`、`docs/contract-audit-p1.md` |
