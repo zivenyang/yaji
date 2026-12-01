@@ -469,13 +469,9 @@ func (s *Server) DispatchP1Tool(r *http.Request, actor *auth.Actor, name string,
 	case "yaji_get_admin_moderation":
 		return finishP1(do("GET", "/api/admin/moderation", nil))
 	case "yaji_get_admin_overview":
-		// A-06（lead 裁决）：旧 quality 管理队列计数从对外契约移除；HTTP handler 侧由 agent-2
-		// 同步删除，这里先保证 MCP 表示不再暴露 quality（历史 feedback 表只读保留）。
-		status, body, terr := do("GET", "/api/admin/overview", nil)
-		if body != nil {
-			delete(body, "quality")
-		}
-		return finishP1(status, body, terr)
+		// P2：admin overview 已改为 openReports/openIssues/unreadNotifications 等新计数，
+		// 旧 quality 字段与 feedback 表均已删除，这里直接返回服务端表示。
+		return finishP1(do("GET", "/api/admin/overview", nil))
 
 	default:
 		return 0, nil, nil, false

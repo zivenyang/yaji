@@ -492,6 +492,19 @@ func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []mode
 			forkIDs = append(forkIDs, *w.ForkedFromWorkID)
 		}
 	}
+	// P2：作品卡 Issues openCount。匿名/非 owner 只计 effective public 的 open Issue；
+	// owner 额外计本作品的内部 open Issue（owner 视角恒 private,no-store）。
+	openByWork := map[string]openIssueCount{}
+	if rows, err := db.All[openIssueCount](ctx, s.Store, `select i.work_id,
+			count(*) filter (where i.visibility='public' and w.visibility='public' and w.issues_visibility='public') as public_open,
+			count(*) as owner_open
+		from issues i join works w on w.id=i.work_id
+		where i.work_id = any($1) and i.state='open' and i.deleted_at is null and i.hidden_at is null
+		group by i.work_id`, uniq(workIDs)); err == nil {
+		for _, r := range rows {
+			openByWork[r.WorkID] = r
+		}
+	}
 	owners := map[string]cardOwner{}
 	if rows, err := db.All[cardOwner](ctx, s.Store, `select id,username,display_name from users where id = any($1)`, uniq(ownerIDs)); err == nil {
 		for _, r := range rows {
@@ -593,8 +606,11 @@ func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []mode
 			Owner:      model.UserRef{ID: w.OwnerID, DisplayName: owner.DisplayName},
 			Visibility: w.Visibility, State: workState(&w), AllowFork: w.AllowFork, Featured: w.Featured,
 			DefaultVersionID: w.DefaultVersionID,
-			Issues:           model.WorkIssuesView{Enabled: w.IssuesEnabled, Visibility: w.IssuesVisibility},
-			Tags:             w.Tags, Cover: w.Cover, Environment: w.Environment, Network: w.Network,
+			Issues: model.WorkIssuesView{
+				Enabled: w.IssuesEnabled, Visibility: w.IssuesVisibility,
+				OpenCount: issueOpenCount(w, actor, openByWork),
+			},
+			Tags: w.Tags, Cover: w.Cover, Environment: w.Environment, Network: w.Network,
 			PublishedAt: w.PublishedAt, Archived: w.ArchivedAt != nil, ArchivedAt: w.ArchivedAt,
 			Moderation:    model.WorkModerationView{State: w.ModerationState},
 			AllowDownload: w.AllowDownload, ShowInstallCount: w.ShowInstallCount,
@@ -1028,3 +1044,20 @@ func sortStrings(in []string) []string {
 
 var _ = fmt.Sprintf
 var _ = ids.New
+
+// openIssueCount 是作品卡 Issues 计数的批量查询行。
+type openIssueCount struct {
+	WorkID     string `db:"work_id"`
+	PublicOpen int64  `db:"public_open"`
+	OwnerOpen  int64  `db:"owner_open"`
+}
+
+// issueOpenCount 返回 WorkCard 上对当前 actor 可见的 open Issue 数。
+// 非 owner 只公开面计数；owner 含内部 Issue；两者都排除 hidden/soft-deleted。
+func issueOpenCount(w model.Work, actor *auth.Actor, counts map[string]openIssueCount) int64 {
+	c := counts[w.ID]
+	if actor != nil && actor.User.ID == w.OwnerID {
+		return c.OwnerOpen
+	}
+	return c.PublicOpen
+}

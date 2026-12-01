@@ -465,8 +465,8 @@ type WorkModerationView struct {
 	State string `json:"state"`
 }
 
-// WorkIssuesView 是作品卡上的 Issues 设置摘要。
-// P1 不建 Issues 表（P2 迁移 0009），openCount 暂为 0。
+// WorkIssuesView 是作品卡上的 Issues 设置摘要；openCount 为当前 viewer 可见的 open Issue 数
+// （P2 迁移 0013 起由 buildCards 批量填充）。
 type WorkIssuesView struct {
 	Enabled    bool   `json:"enabled"`
 	Visibility string `json:"visibility"`
