@@ -277,6 +277,22 @@ Feedback 对象：
 | `upload_expired` | 409 | 上传会话过期 |
 
 - 错误响应保持 `{"error":{"code","message","details","operationId"}}`；`details` 可含 `suggestions`、`candidates`、`evidenceFiles`、`detected`、`nextSteps`。
+补充错误码（P1 实现细节，均沿用同一错误响应形状）：
+
+| code | 状态 | 含义 |
+|---|---|---|
+| `no_published_version` | 409 | 公开切换缺少至少一个已发布版本 |
+| `work_published_immutable` | 409 | 发布后修改版本法务字段 |
+| `invalid_version` | 400 | SemVer 非法、已存在或无法规范化 |
+| `empty_artifact` | 400 | 包内没有可分发的文件 |
+| `dist_failed` | 500 | 确定性 tarball/manifest 生成失败（不创建版本） |
+| `invalid_slug` | 400 | slug 格式非法或保留名 |
+| `upload_not_found` | 404 | 上传不存在/不属于当前主体/已消费（不泄露存在性） |
+| `file_not_found` | 404 | 版本文件不存在或不在该版本清单内 |
+| `method_not_allowed` | 405 | 路径存在但不支持该方法（含 `Allow` 头） |
+| `invalid_cursor` | 400 | 分页游标非法 |
+| `insufficient_scope` | 403 | MCP/OAuth scope 不足 |
+
 - 写请求沿用 `Idempotency-Key`；发布、撤回、下架、恢复、归档、申诉、收藏、上传 complete 必须可重放；同键不同请求体 `409 idempotency_conflict`。
 - **统计标记**：Web 详情请求带 `X-Yaji-Surface: web`（同时校验同源 `Origin/Referer`）才计浏览；MCP/Agent HTTP、`HEAD`、预取不计。该标记只影响统计，不作为鉴权依据。
 - 管理员边界：`/api/admin/works` 只含公开 + 已下架作品；从未公开的私有作品不进入管理列表，只能通过举报/申诉/法务 break-glass 只读调查（P1 先落审计与限时接口，不提供全量搜索）。
@@ -351,7 +367,7 @@ Feedback 对象：
 `VersionView` 在 `VersionSummary` 基础上增加 `source`、`preview{kind:"web|document|collection|file",entryPath,url?}`、`files[]`、`requirements`、`dependencies`、`yajiManifest`、`evidence`、`taskSpec`、`legalDetection`（owner/Agent 可见）。
 
 - `status`: `draft|validating|ready|published|withdrawn|quarantined`。
-- `prerelease` 是发布元数据，owner 可改（写审计、重算 default/latest）；`license/copyright/license_source` 在 `published` 后不可改（`409 work_published_immutable` 或 `409 invariant`，具体以 handler 为准，但不得静默忽略）。
+- `prerelease` 是发布元数据，owner 可改（写审计、重算 default/latest）；`license/copyright/license_source` 在 `published` 后不可改（`409 work_published_immutable`）。
 - 隔离/撤回的版本对外不可见、不可预览/下载；固定版本链接返回 `version_not_found`，不回退。
 - 旧 `packageSha256`/`packageFilename`/`packageContentType`/`storagePrefix`/`recommendedVersionId`/`visibleVersionId` 同批删除。
 
@@ -495,6 +511,7 @@ GET /api/registry/packages/{owner}/{slug}/{version}/files/{path}
 - P1 不新增 Issues/举报/通知/日聚合工具；旧 `yaji_submit_feedback` 等 feedback 工具保持到 P2 替换。
 - 读工具返回 `packageName/defaultVersionId/latestVersion/prerelease/kindStatus/kindSource/docSubtype/license/copyright/licenseConflict/licenseSource/dist`；`legalDetection` 仅 owner/Agent。
 - 下架工具必须要求 `category`+`reason`，返回 `auditId`；管理员工具需 `yaji:admin` scope 且不能绕过 break-glass 审计。
+- 工具参数错误返回 `invalid_params`（JSON-RPC `isError:true` + 结构化 `{code,message,details,nextSteps}`）；未知工具名返回 `unknown_tool`；scope 不足返回 `insufficient_scope`；均不得返回假成功。
 
 ### 10.10 Web 契约要点
 
