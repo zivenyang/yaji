@@ -275,6 +275,13 @@ func (s *Server) handleAdminDecideReport(w http.ResponseWriter, r *http.Request)
 		s.writeReportError(w, r, err)
 		return
 	}
+	// 管理员只能处置公开/已下架（曾公开）作品上的举报：private 作品一律 404，
+	// 不能凭 reportId 直接处置从未公开作品的举报（不泄露存在性）。
+	workDecision := policy.Evaluate(policyViewer(actor), reportWorkFacts(rp), nil, policy.ActionReadMetadata)
+	if !workDecision.Allowed {
+		s.writePolicyError(w, r, workDecision)
+		return
+	}
 	// 终态再次处置由 policy 统一产出 409 report_not_open。
 	decideGate := policy.EvaluateReport(policyViewer(actor), policy.ReportFacts{
 		ID: rp.ID, WorkID: rp.WorkID, ReporterID: rp.ReporterID, Status: rp.Status,

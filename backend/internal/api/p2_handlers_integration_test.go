@@ -28,8 +28,10 @@ import (
 	"yaji/internal/auth"
 	"yaji/internal/config"
 	"yaji/internal/db"
+	"yaji/internal/httpx"
 	"yaji/internal/ids"
 	"yaji/internal/model"
+	"yaji/internal/reports"
 )
 
 var (
@@ -101,7 +103,7 @@ func p2SeedWork(t *testing.T, store *db.Store, ownerID, visibility, issuesVisibi
 	return id
 }
 
-func p2ActorRequest(t *testing.T, method, target string, user *model.User, body any, pathValues map[string]string) *http.Request {
+func p2RequestWithActor(t *testing.T, method, target string, actor *auth.Actor, body any, pathValues map[string]string) *http.Request {
 	t.Helper()
 	var req *http.Request
 	if body != nil {
@@ -116,11 +118,33 @@ func p2ActorRequest(t *testing.T, method, target string, user *model.User, body 
 	for k, v := range pathValues {
 		req.SetPathValue(k, v)
 	}
-	if user != nil {
-		actor := &auth.Actor{User: *user, AuthType: auth.AuthCookie, Scopes: map[string]bool{}}
+	if actor != nil {
 		req = req.WithContext(context.WithValue(req.Context(), actorCtxKey{}, actor))
 	}
 	return req
+}
+
+// p2CookieActor 模拟 Web 会话（Cookie 隐含全部非 admin scope）。
+func p2CookieActor(user model.User) *auth.Actor {
+	return &auth.Actor{User: user, AuthType: auth.AuthCookie, Scopes: map[string]bool{}}
+}
+
+// p2BearerActor 模拟 OAuth Bearer 令牌（只带显式 scopes，用于 scope 授权测试）。
+func p2BearerActor(user model.User, scopes ...string) *auth.Actor {
+	set := map[string]bool{}
+	for _, s := range scopes {
+		set[s] = true
+	}
+	return &auth.Actor{User: user, AuthType: auth.AuthBearer, Scopes: set}
+}
+
+func p2ActorRequest(t *testing.T, method, target string, user *model.User, body any, pathValues map[string]string) *http.Request {
+	t.Helper()
+	var actor *auth.Actor
+	if user != nil {
+		actor = p2CookieActor(*user)
+	}
+	return p2RequestWithActor(t, method, target, actor, body, pathValues)
 }
 
 func p2ErrorCode(t *testing.T, rec *httptest.ResponseRecorder) string {
@@ -678,5 +702,207 @@ func TestP2IntegrationCloseWithFixedVersionAtomicity(t *testing.T) {
 	if closedDetail.Issue.State != "closed" || closedDetail.Issue.FixedVersionID == nil ||
 		*closedDetail.Issue.FixedVersionID != validVersion {
 		t.Fatalf("关闭后详情应含 fixedVersionId: %+v", closedDetail.Issue)
+	}
+}
+
+// TestP2IntegrationIssueManageScope 验证所有者 Issue 管理 HTTP 入口强制 yaji:publish：
+// 只带 feedback 的 Bearer 所有者不能 PATCH locked/DELETE/labels；作者本人编辑自己
+// 的 Issue 仍只需 feedback；所有者关闭他人 Issue 需要 publish。
+func TestP2IntegrationIssueManageScope(t *testing.T) {
+	s := p2HTTPTestServer(t)
+	owner := p2SeedUser(t, s.Store, "P2 scope 所有者", "member")
+	author := p2SeedUser(t, s.Store, "P2 scope 作者", "member")
+	workID := p2SeedWork(t, s.Store, owner.ID, "public", "public", true)
+	issue := p2CreateIssue(t, s, author, workID, "scope 测试 Issue")
+	number := fmt.Sprintf("%d", issue.Number)
+	pathValues := map[string]string{"workId": workID, "number": number}
+	issuePath := "/api/works/" + workID + "/issues/" + number
+
+	feedbackOnly := p2BearerActor(owner, auth.ScopeRead, auth.ScopeFeedback)
+	withPublish := p2BearerActor(owner, auth.ScopeRead, auth.ScopeFeedback, auth.ScopePublish)
+
+	// 1) owner 仅 feedback scope PATCH locked → 403 insufficient_scope。
+	rec := httptest.NewRecorder()
+	s.handlePatchIssue(rec, p2RequestWithActor(t, http.MethodPatch, issuePath, feedbackOnly,
+		map[string]any{"locked": true}, pathValues))
+	if rec.Code != http.StatusForbidden || p2ErrorCode(t, rec) != "insufficient_scope" {
+		t.Fatalf("feedback-only owner PATCH locked 应 403 insufficient_scope，实际 %d %s", rec.Code, rec.Body.String())
+	}
+	// 确认未生效。
+	rec = httptest.NewRecorder()
+	s.handleGetIssue(rec, p2ActorRequest(t, http.MethodGet, issuePath, &owner, nil, pathValues))
+	var detail issueDetailResponse
+	_ = json.Unmarshal(rec.Body.Bytes(), &detail)
+	if detail.Issue.Locked {
+		t.Fatalf("403 后锁定状态不得生效: %s", rec.Body.String())
+	}
+
+	// 2) owner publish+feedback PATCH locked → 200。
+	rec = httptest.NewRecorder()
+	s.handlePatchIssue(rec, p2RequestWithActor(t, http.MethodPatch, issuePath, withPublish,
+		map[string]any{"locked": true}, pathValues))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("publish+feedback owner PATCH locked 应 200，实际 %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 3) 作者本人仅 feedback 编辑自己的 Issue → 200（作者路径不走 publish）。
+	rec = httptest.NewRecorder()
+	s.handlePatchIssue(rec, p2RequestWithActor(t, http.MethodPatch, issuePath, p2BearerActor(author, auth.ScopeRead, auth.ScopeFeedback),
+		map[string]any{"title": "作者自己改的标题"}, pathValues))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("作者 feedback-only 编辑自己 Issue 应 200，实际 %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 4) 所有者关闭他人 Issue：feedback-only → 403；publish → 200。
+	otherIssue := p2CreateIssue(t, s, author, workID, "关闭他人 Issue 测试")
+	closePath := "/api/works/" + workID + "/issues/" + fmt.Sprintf("%d", otherIssue.Number)
+	closeValues := map[string]string{"workId": workID, "number": fmt.Sprintf("%d", otherIssue.Number)}
+	rec = httptest.NewRecorder()
+	s.handlePatchIssue(rec, p2RequestWithActor(t, http.MethodPatch, closePath, feedbackOnly,
+		map[string]any{"state": "closed", "stateReason": "not_planned"}, closeValues))
+	if rec.Code != http.StatusForbidden || p2ErrorCode(t, rec) != "insufficient_scope" {
+		t.Fatalf("feedback-only owner 关闭他人 Issue 应 403 insufficient_scope，实际 %d %s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	s.handlePatchIssue(rec, p2RequestWithActor(t, http.MethodPatch, closePath, withPublish,
+		map[string]any{"state": "closed", "stateReason": "not_planned"}, closeValues))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("publish owner 关闭他人 Issue 应 200，实际 %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 5) DELETE / labels CRUD 同样要求 publish。
+	rec = httptest.NewRecorder()
+	s.handleDeleteIssue(rec, p2RequestWithActor(t, http.MethodDelete, issuePath, feedbackOnly, nil, pathValues))
+	if rec.Code != http.StatusForbidden || p2ErrorCode(t, rec) != "insufficient_scope" {
+		t.Fatalf("feedback-only owner DELETE Issue 应 403 insufficient_scope，实际 %d %s", rec.Code, rec.Body.String())
+	}
+	labelPath := "/api/works/" + workID + "/labels"
+	rec = httptest.NewRecorder()
+	s.handleCreateIssueLabel(rec, p2RequestWithActor(t, http.MethodPost, labelPath, feedbackOnly,
+		map[string]any{"name": "scope-label", "color": "123456", "description": ""}, map[string]string{"workId": workID}))
+	if rec.Code != http.StatusForbidden || p2ErrorCode(t, rec) != "insufficient_scope" {
+		t.Fatalf("feedback-only owner 新建标签应 403 insufficient_scope，实际 %d %s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	s.handleCreateIssueLabel(rec, p2RequestWithActor(t, http.MethodPost, labelPath, withPublish,
+		map[string]any{"name": "scope-label", "color": "123456", "description": ""}, map[string]string{"workId": workID}))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("publish owner 新建标签应 201，实际 %d %s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	s.handleDeleteIssue(rec, p2RequestWithActor(t, http.MethodDelete, issuePath, withPublish, nil, pathValues))
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("publish owner DELETE Issue 应 204，实际 %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// TestP2IntegrationAnonListCursorVisibility 验证匿名列表 nextCursor 只编码实际返回的
+// 可见 Issue：被过滤掉的 internal Issue 的 id/updatedAt 不得进入游标；整页被过滤时
+// 不返回 nextCursor（fail closed），翻页不重复。
+func TestP2IntegrationAnonListCursorVisibility(t *testing.T) {
+	s := p2HTTPTestServer(t)
+	owner := p2SeedUser(t, s.Store, "P2 游标所有者", "member")
+	author := p2SeedUser(t, s.Store, "P2 游标作者", "member")
+	workID := p2SeedWork(t, s.Store, owner.ID, "public", "public", true)
+
+	// 先创建 internal（较早），再创建 public（较新）：按 updated_at desc 扫描时
+	// public 在前、internal 在后，旧实现会把 internal 放进 nextCursor。
+	rec := httptest.NewRecorder()
+	s.handleCreateIssue(rec, p2ActorRequest(t, http.MethodPost, "/api/works/"+workID+"/issues", &author,
+		map[string]any{"title": "内部 Issue 不得泄漏", "body": "", "visibility": "internal"},
+		map[string]string{"workId": workID}))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("创建 internal Issue 应 201，实际 %d %s", rec.Code, rec.Body.String())
+	}
+	var internalResp issueMutationResponse
+	_ = json.Unmarshal(rec.Body.Bytes(), &internalResp)
+	internalID := internalResp.Issue.ID
+
+	publicIssue := p2CreateIssue(t, s, author, workID, "公开 Issue")
+	if publicIssue.Visibility != "public" {
+		t.Fatalf("公开 Issue 可见性异常: %s", publicIssue.Visibility)
+	}
+
+	// 匿名 limit=1：只返回公开 Issue；nextCursor 只含公开 Issue 的 id/updatedAt。
+	rec = httptest.NewRecorder()
+	s.handleListIssues(rec, p2RequestWithActor(t, http.MethodGet,
+		"/api/works/"+workID+"/issues?limit=1", nil, nil, map[string]string{"workId": workID}))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("匿名列表应 200，实际 %d: %s", rec.Code, rec.Body.String())
+	}
+	rawBody := rec.Body.String()
+	if strings.Contains(rawBody, internalID) {
+		t.Fatalf("匿名列表响应不得包含 internal Issue id: %s", rawBody)
+	}
+	var page1 issueListResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &page1); err != nil {
+		t.Fatalf("解析列表失败: %v", err)
+	}
+	if len(page1.Items) != 1 || page1.Items[0].ID != publicIssue.ID {
+		t.Fatalf("匿名列表应只返回公开 Issue: %+v", page1.Items)
+	}
+	if page1.NextCursor == "" {
+		t.Fatalf("仍有未返回数据时应给出 nextCursor")
+	}
+	cursor, err := httpx.DecodeCursor(page1.NextCursor)
+	if err != nil || cursor == nil {
+		t.Fatalf("nextCursor 应可解析: %v", err)
+	}
+	if id, _ := cursor["id"].(string); id != publicIssue.ID || id == internalID {
+		t.Fatalf("nextCursor 必须编码最后一条可见 Issue（public=%s），实际 %v", publicIssue.ID, cursor)
+	}
+	wantUpdated := publicIssue.UpdatedAt.UTC().Format(time.RFC3339Nano)
+	if u, _ := cursor["u"].(string); u != wantUpdated {
+		t.Fatalf("nextCursor 的 updatedAt 应为可见 Issue 的时间 %q，实际 %v", wantUpdated, cursor)
+	}
+
+	// 第二页：剩余 internal 被过滤 → items 为空且不返回 nextCursor（fail closed）。
+	rec = httptest.NewRecorder()
+	s.handleListIssues(rec, p2RequestWithActor(t, http.MethodGet,
+		"/api/works/"+workID+"/issues?limit=1&cursor="+page1.NextCursor, nil, nil,
+		map[string]string{"workId": workID}))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("第二页应 200，实际 %d: %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), internalID) {
+		t.Fatalf("第二页响应不得包含 internal Issue id: %s", rec.Body.String())
+	}
+	var page2 issueListResponse
+	_ = json.Unmarshal(rec.Body.Bytes(), &page2)
+	if len(page2.Items) != 0 || page2.NextCursor != "" {
+		t.Fatalf("整页被过滤时应 items 空且无 nextCursor（fail closed），实际 %+v", page2)
+	}
+}
+
+// TestP2IntegrationAdminDecideReportPrivateWorkGate 验证管理员不能凭 reportId 直接处置
+// private/从未公开作品上的举报：decide 前按作品状态过滤，返回 404 且举报状态不变。
+func TestP2IntegrationAdminDecideReportPrivateWorkGate(t *testing.T) {
+	s := p2HTTPTestServer(t)
+	owner := p2SeedUser(t, s.Store, "P2 私有举报所有者", "member")
+	admin := p2SeedUser(t, s.Store, "P2 私有举报管理员", "admin")
+	reporter := p2SeedUser(t, s.Store, "P2 私有举报人", "member")
+	privateWork := p2SeedWork(t, s.Store, owner.ID, "private", "internal", true)
+
+	privateReport, err := reports.New(s.Store).Submit(context.Background(), reports.SubmitInput{
+		WorkID: privateWork, ReporterID: reporter.ID, Category: "other",
+		Detail: "私有作品的举报不应被管理员凭 ID 直接处置", Now: time.Now().UTC(),
+	})
+	if err != nil {
+		t.Fatalf("写入私有作品举报失败: %v", err)
+	}
+	rec := httptest.NewRecorder()
+	s.handleAdminDecideReport(rec, p2ActorRequest(t, http.MethodPost,
+		"/api/admin/reports/"+privateReport.ID+"/decide", &admin,
+		map[string]any{"decision": "reviewing", "internalReason": "尝试处置私有作品举报"},
+		map[string]string{"reportId": privateReport.ID}))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("private 作品举报 decide 应 404，实际 %d %s", rec.Code, rec.Body.String())
+	}
+	after, err := reports.New(s.Store).GetByID(context.Background(), privateReport.ID)
+	if err != nil {
+		t.Fatalf("读取举报失败: %v", err)
+	}
+	if after.Status != reports.StatusOpen || after.InternalReason != nil {
+		t.Fatalf("404 后举报不得被处置: %+v", after)
 	}
 }

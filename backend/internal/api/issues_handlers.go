@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"yaji/internal/auth"
 	"yaji/internal/httpx"
 	"yaji/internal/issues"
 	"yaji/internal/model"
@@ -59,6 +60,25 @@ func (s *Server) viewerUserID(r *http.Request) string {
 		return actor.User.ID
 	}
 	return ""
+}
+
+// requireIssueManageScope 强制所有者 Issue 管理动作的 yaji:publish scope。
+//
+// 与 MCP yaji_manage_issue / yaji_manage_issue_labels 声明的 scope 一致；只读或
+// yaji:feedback Bearer 的作品所有者不得通过 HTTP 执行产品管理（锁定/标签/指派/
+// 可见性/删除/关闭他人 Issue 等）。作者本人编辑/关闭自己的 Issue 仍走 feedback。
+func (s *Server) requireIssueManageScope(w http.ResponseWriter, r *http.Request) bool {
+	actor := s.actor(r)
+	if actor == nil {
+		httpx.WriteError(w, r, httpx.Err(http.StatusUnauthorized, "unauthorized", "需要登录后操作"))
+		return false
+	}
+	if !actor.HasScope(auth.ScopePublish) {
+		httpx.WriteError(w, r, httpx.Err(http.StatusForbidden, "insufficient_scope",
+			"当前授权缺少作用域 yaji:publish"))
+		return false
+	}
+	return true
 }
 
 // requireIssueReadable 执行 read_issue 策略判定并写入策略缓存头。
@@ -260,6 +280,7 @@ func (s *Server) handleListIssues(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	items := make([]issueView, 0, len(page.Items))
+	var lastVisible *issues.Issue
 	for i := range page.Items {
 		issue := &page.Items[i]
 		d := policy.EvaluateIssue(viewer, s.issueWorkFacts(work), issuePolicyFacts(issue), policy.ActionReadIssue)
@@ -267,10 +288,13 @@ func (s *Server) handleListIssues(w http.ResponseWriter, r *http.Request) {
 			continue // 逐条 effective 可见性过滤（匿名仅公开、内部仅参与者/owner）
 		}
 		items = append(items, s.buildIssueView(r, work, issue))
+		lastVisible = issue
 	}
 	resp := issueListResponse{Items: items}
-	if page.HasMore && len(page.Items) > 0 {
-		resp.NextCursor = encodeIssueCursor(&page.Items[len(page.Items)-1])
+	// 游标只从“实际返回的可见 Issue”编码：被过滤掉的 internal/hidden Issue
+	// 不得通过 nextCursor 泄露 id/updatedAt；整页被过滤时 fail closed 不返回游标。
+	if page.HasMore && lastVisible != nil {
+		resp.NextCursor = encodeIssueCursor(lastVisible)
 	}
 	httpx.SetCache(w, policy.MetadataCacheControl(listDecision), policy.VaryHeader(listDecision))
 	httpx.WriteJSON(w, http.StatusOK, resp)
@@ -412,22 +436,36 @@ func (s *Server) handlePatchIssue(w http.ResponseWriter, r *http.Request) {
 		req.Visibility != nil || req.FixedVersionID.Set || req.Deleted != nil
 	authorFields := req.Title != nil || req.Body != nil || req.State != nil
 
-	// 授权：所有者管理动作走 moderate_issue；作者内容/状态动作走 write_issue。
+	// 授权：
+	//   - 所有者管理字段（locked/labels/assignees/visibility/fixedVersionId/deleted）
+	//     必须 owner + yaji:publish（MCP yaji_manage_issue 同 scope）；
+	//   - 作者编辑/关闭自己的 Issue 走 write_issue（yaji:feedback，MCP yaji_update_issue 同口径）；
+	//   - 所有者关闭/重开他人的 Issue 属产品管理：owner + yaji:publish（moderate_issue）。
 	if ownerFields {
+		if !s.requireIssueManageScope(w, r) {
+			return
+		}
 		d := s.issueDecision(r, work, issue, policy.ActionModerateIssue)
 		if !d.Allowed {
 			s.writePolicyError(w, r, d)
 			return
 		}
 	}
-	if authorFields {
+	if authorFields && isAuthor {
+		d := s.issueDecision(r, work, issue, policy.ActionWriteIssue)
+		if !d.Allowed {
+			s.writePolicyError(w, r, d)
+			return
+		}
+	} else if authorFields {
 		if isOwner {
-			if !ownerFields {
-				d := s.issueDecision(r, work, issue, policy.ActionModerateIssue)
-				if !d.Allowed {
-					s.writePolicyError(w, r, d)
-					return
-				}
+			if !s.requireIssueManageScope(w, r) {
+				return
+			}
+			d := s.issueDecision(r, work, issue, policy.ActionModerateIssue)
+			if !d.Allowed {
+				s.writePolicyError(w, r, d)
+				return
 			}
 		} else {
 			d := s.issueDecision(r, work, issue, policy.ActionWriteIssue)
@@ -435,10 +473,8 @@ func (s *Server) handlePatchIssue(w http.ResponseWriter, r *http.Request) {
 				s.writePolicyError(w, r, d)
 				return
 			}
-			if !isAuthor {
-				httpx.WriteError(w, r, s.forbidden("只有 Issue 提交者或作品所有者可以修改"))
-				return
-			}
+			httpx.WriteError(w, r, s.forbidden("只有 Issue 提交者或作品所有者可以修改"))
+			return
 		}
 	}
 	if !ownerFields && !authorFields {
@@ -617,6 +653,9 @@ func (s *Server) handleDeleteIssue(w http.ResponseWriter, r *http.Request) {
 	if !s.requireIssueReadable(w, r, work, issue) {
 		return
 	}
+	if !s.requireIssueManageScope(w, r) {
+		return
+	}
 	d := s.issueDecision(r, work, issue, policy.ActionModerateIssue)
 	if !d.Allowed {
 		s.writePolicyError(w, r, d)
@@ -750,19 +789,33 @@ func (s *Server) handleDeleteIssueComment(w http.ResponseWriter, r *http.Request
 		return
 	}
 	isOwner := actor.User.ID == work.OwnerID
-	// 评论作者走 write_comment；所有者走 moderate_issue；其余用户即使能读也被产品规则拒绝。
-	if isOwner {
-		d := s.issueDecision(r, work, issue, policy.ActionModerateIssue)
-		if !d.Allowed {
-			s.writePolicyError(w, r, d)
-			return
-		}
-	} else {
+	isCommentAuthor := comment.AuthorID == actor.User.ID
+	// 评论作者删除自己的评论走 write_comment（feedback）；作品所有者删除他人评论属
+	// 产品管理，必须 owner + yaji:publish（moderate_issue）；其余用户拒绝。
+	switch {
+	case isCommentAuthor:
 		d := s.issueDecision(r, work, issue, policy.ActionWriteComment)
 		if !d.Allowed {
 			s.writePolicyError(w, r, d)
 			return
 		}
+	case isOwner:
+		if !s.requireIssueManageScope(w, r) {
+			return
+		}
+		d := s.issueDecision(r, work, issue, policy.ActionModerateIssue)
+		if !d.Allowed {
+			s.writePolicyError(w, r, d)
+			return
+		}
+	default:
+		d := s.issueDecision(r, work, issue, policy.ActionWriteComment)
+		if !d.Allowed {
+			s.writePolicyError(w, r, d)
+			return
+		}
+		httpx.WriteError(w, r, s.forbidden("只有评论作者或作品所有者可以删除评论"))
+		return
 	}
 	if !issues.CanDeleteComment(comment.AuthorID, actor.User.ID, isOwner) {
 		httpx.WriteError(w, r, s.forbidden("只有评论作者或作品所有者可以删除评论"))
@@ -809,6 +862,10 @@ func (s *Server) handleListIssueLabels(w http.ResponseWriter, r *http.Request) {
 
 // requireWorkIssueManage 是所有者产品管理授权（moderate_issue；标签等作品级操作用）。
 func (s *Server) requireWorkIssueManage(w http.ResponseWriter, r *http.Request, work *model.Work) bool {
+	// 标签 CRUD 是所有者产品管理：要求 yaji:publish（MCP yaji_manage_issue_labels 同 scope）。
+	if !s.requireIssueManageScope(w, r) {
+		return false
+	}
 	d := policy.EvaluateIssue(policyViewer(s.actor(r)), s.issueWorkFacts(work),
 		policy.IssueFacts{WorkID: work.ID}, policy.ActionModerateIssue)
 	if !d.Allowed {
@@ -948,6 +1005,7 @@ func (s *Server) handleMyIssues(w http.ResponseWriter, r *http.Request) {
 	}
 	viewer := policyViewer(actor)
 	items := make([]issueView, 0, len(page.Items))
+	var lastVisible *issues.Issue
 	for i := range page.Items {
 		issue := &page.Items[i]
 		work, werr := s.getWork(r.Context(), issue.WorkID)
@@ -959,10 +1017,11 @@ func (s *Server) handleMyIssues(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		items = append(items, s.buildIssueView(r, work, issue))
+		lastVisible = issue
 	}
 	resp := issueListResponse{Items: items}
-	if page.HasMore && len(page.Items) > 0 {
-		resp.NextCursor = encodeIssueCursor(&page.Items[len(page.Items)-1])
+	if page.HasMore && lastVisible != nil {
+		resp.NextCursor = encodeIssueCursor(lastVisible)
 	}
 	cacheDecision := policy.CacheForList(viewer)
 	httpx.SetCache(w, policy.MetadataCacheControl(cacheDecision), policy.VaryHeader(cacheDecision))
