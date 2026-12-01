@@ -820,15 +820,21 @@ func run() error {
 			"yaji_admin_takedown_work", "yaji_admin_restore_work",
 			"yaji_list_appeals", "yaji_decide_appeal", "yaji_admin_takedown_version", "yaji_admin_restore_version",
 			"yaji_get_admin_moderation", "yaji_get_admin_overview",
-			"yaji_submit_report", "yaji_list_my_reports", "yaji_get_feedback", "yaji_list_reports", "yaji_dismiss_report",
+			"yaji_submit_report", "yaji_list_my_reports", "yaji_list_reports",
+			"yaji_create_issue", "yaji_comment_issue", "yaji_update_issue",
+			"yaji_list_issues", "yaji_get_issue", "yaji_list_issue_labels",
+			"yaji_manage_issue", "yaji_manage_issue_labels",
+			"yaji_list_notifications", "yaji_mark_notification_read",
+			"yaji_admin_decide_report", "yaji_admin_moderate_issue", "yaji_get_mirror_status",
 		} {
 			if !names[want] {
-				return fmt.Errorf("tools/list 缺少 P1 工具 %s", want)
+				return fmt.Errorf("tools/list 缺少 P2 工具 %s", want)
 			}
 		}
 		for _, gone := range []string{
 			"yaji_bookmark_version", "yaji_list_feedback_todo", "yaji_track_feedback",
 			"yaji_resolve_feedback", "yaji_submit_feedback", "yaji_list_my_feedback",
+			"yaji_get_feedback", "yaji_dismiss_report",
 		} {
 			if names[gone] {
 				return fmt.Errorf("tools/list 仍暴露已删除工具 %s", gone)
