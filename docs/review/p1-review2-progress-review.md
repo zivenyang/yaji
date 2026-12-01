@@ -1,7 +1,7 @@
 # P1 二轮整改阶段性复评（task-41 / task-43）
 
 **评审人：** agent-1（reviewer，只读评审）
-**状态：** 二轮整改**阶段性 PASS（task-38/39/40/41/43 范围）**；**P1 二轮整体仍未终签**，其余 P0/P1/Q 由其他 owner 收尾后需按 `docs/review/p1-review2-remediation.md` 整体复评。
+**状态：** 二轮整改**最终复评已签 P1 PASS（仅 p1-review2 分支，见 `docs/review/p1-review2-review.md`）**；本文件保留为阶段性复评过程记录，最终以终版报告为准。
 **基线：** `p1-review2`（基于 `6093923d` 二轮 REJECT）；本文件只记录独立复跑结果，不恢复旧 `p1-remediation-review.md` 的 P1 PASS。
 **边界：** 未改生产代码，只写 `docs/review/`。
 
@@ -35,7 +35,7 @@ go test ./internal/... -count=1 # exit 0，全部包 ok → /tmp/t41-internal-al
 | ID | 结论 | 独立证据/说明 |
 |---|---|---|
 | **W-01** 移动端固定版整包 | **PASS** | 390/320 zh/en/light/dark 有整包入口（aside + 底栏 iconOnly），复用 prerelease 确认 Dialog；浏览器实测 Cancel 后 0 次 /dist 请求、确认下载 776B 且 SHA-256 与 `dist_sha256` 完全一致；截图/报告 `/tmp/p1-review2-web-20261201-1705/`。 |
-| **W-02** 法务确认绑定 versionId | **PASS（少量验证方式 caveat）** | 版本行“确认法务”按明确 versionId 读写法务；新上传只绑定 own id；两 ready 回归 A=3.0.0 确认 user、B=4.0.0 default 不变、临时 C 未进入 A 卡；截图与报告 `final-summary.json`。409 场景因当前后端实例未返回，agent-5 用浏览器拦截 publish 返回 `legal_confirmation_required` 验证目标从 4.0.0 切回 3.0.0；UI 逻辑真实跑通，但需在整体复评的后端 409 真链路上再确认。 |
+| **W-02** 法务确认绑定 versionId | **PASS（真后端 409）** | 版本行“确认法务”按明确 versionId 读写法务；新上传只绑定 own id；两 ready 回归 A=3.0.0 确认 user、B=4.0.0 default 不变、临时 C 未进入 A 卡；截图与报告 `final-summary.json`。**最终复评已在 final 栈补真后端 409**：点击 3.0.0 发布，后端 409 后 LegalCard 绑定回 3.0.0/ver_w02conflicta，显示协议冲突，初始 4.0.0/B 未误选；证据 `docs/review/evidence/p1-review2-w02-real409.txt`；mock 不再作为签署依据。 |
 | **W-03** SemVer/预发布/关闭下载 | **PASS** | 显式 prerelease false 优先、缺失才后缀推断；v 前缀/build metadata 保留；latest/default 归一化；allowDownload=false 时下载入口 0，README 弹窗走详情内嵌正文只读回退、无 403；`web/tests/api-mapping.test.ts`、`version-file.test.ts` PASS。 |
 | **N-01** 窄屏/旧文案 | **PASS** | saved 320 单列卡宽 288、scrollWidth=320；预发页 320 无横溢；旧“推荐版/撤回不回退”文案清零；11 类法律 warning 本地化；390 en 法务卡无中文 warning/横溢；截图 `n01-*`。 |
 | **A-06** 旧 quality/auto 审批 UI | **PASS** | admin quality 队列/请求/route search 已删，report 队列保留；auto 模式 `/admin/approvals` 不发 `/api/approvals`，显示 auto 提示；截图 `a06-*`、`a06-report.json`。 |
@@ -104,6 +104,7 @@ make p1-gc EXECUTE=2            # exit 2
 - **task-38：PASS**（R-01/R-02/A-01/A-02/A-05/A-06/S-01 works 侧独立通过；全量 API 84.5s exit 0）。
 - **task-39：PASS**：R-01/A-08/A-03/A-04/A-07/A-06/S-01/S-02/S-03 定向全 PASS，二轮负控 6/6，全量 API 84.5s exit 0；最终镜像重建后 N2 错实例 exit 2 零写、正确 FULL docker-smoke exit 0（36/0 + 52/0），R-05 caveat 关闭。
 - **task-41：PASS**（R-01/A-08/A-05/S-01 全部独立通过；A-05/S-01 的联调缺口已由 agent-2/7 接线后复跑通过）。
-- **task-43：PASS**（Web 131 tests/typecheck/build 绿；W-01/W-02/W-03/N-01/A-06 通过；W-02 的 409 仅有 mock 浏览器验证，建议整体复评真链路补一次）。
+- **task-43：PASS**（Web 131 tests/typecheck/build 绿；W-01/W-02/W-03/N-01/A-06 通过；W-02 已补真后端 409，证据 `evidence/p1-review2-w02-real409.txt`）。
 - **task-40：PASS（R-03/R-04/S-04）**：R-03 3 例 + R-04 3 例独立真实 PG/RustFS PASS；green CLI 残留 exit 1/修复后 exit 0+游标；S-04 参数 0/1、restore 破坏性操作前卷校验、备份 project/env 校验；`restore-sentinel-good` 唯一端口 overlay 复核通过，`chain-restore-verify` 恢复链 PASS。
-- **P1 二轮整体：仍未终签**。R-05 最终镜像 caveat 已关闭；剩余为 Q-01/Q-02/契约收口及整体门禁复评（按 `p1-review2-remediation.md`），task-38/39/40/41/43 范围内已 PASS，不得用本文件恢复旧 PASS。
+- **task-42：PASS**：final gates 9 项全绿（verify/e2e 65-0-0-2/负控 5/6、Q-01 injection 非零、隔离集成 935 PASS/必跑31、smoke 52/0、docker-smoke 36/0）；详见终版 `p1-review2-review.md`。
+- **P1 二轮整体：PASS（仅 p1-review2 分支）**。P0 清零、P1/Q 门禁通过；`main` 仍为 6093923d REJECT，合并/替换由 lead 决定。最终签署见 [p1-review2-review.md](p1-review2-review.md)。
