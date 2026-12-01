@@ -20,10 +20,10 @@ func TestAgentAuthenticatedTransfer(t *testing.T) {
 	owner := e.register(t, "私有传输维护者")
 	other := e.register(t, "无权使用者")
 	const cb = "http://127.0.0.1:53682/callback"
-	issuer, _, issuerClient := oauthFlowScope(t, owner, cb, "yaji:read yaji:publish")
+	issuer, _, issuerClient := oauthFlowScope(t, owner, cb, "yaji:read yaji:social yaji:publish")
 	carrier, _, carrierClient := oauthFlowScope(t, owner, cb, "yaji:read yaji:publish")
 	readOnly, _, _ := oauthFlowScope(t, owner, cb, "yaji:read")
-	outsider, _, _ := oauthFlowScope(t, other, cb, "yaji:read yaji:publish")
+	outsider, _, _ := oauthFlowScope(t, other, cb, "yaji:read yaji:social yaji:publish")
 	// Exercise the actual filesystem/transport code of the acceptance helper;
 	// the interactive browser grant remains a separate on-site step.
 	workspace := t.TempDir()
@@ -115,24 +115,38 @@ finally:
 	obj := call("yaji_create_version", map[string]any{"workId": work, "semver": "v1.0.0", "notes": "测试", "uploadId": uploadID}, "transfer-version-1")
 	version := obj["version"].(map[string]any)["id"].(string)
 	call("yaji_publish_version", map[string]any{"workId": work, "versionId": version}, "transfer-publish-1")
+	// P0-02：私有作品不提供分发字节；传输语义改在公开作品上验证。
+	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+work, map[string]any{"visibility": "public"})
 
+	// P1 下载 = 确定性 tarball：票据 sha256/size 必须是 dist_sha256/dist_size，
+	// 下载字节 SHA-256 必须与之一致（原始上传字节不再是分发载体）。
+	var distSHA string
+	var distSize int64
+	if err := e.store.QueryRow(context.Background(),
+		`select coalesce(dist_sha256,''), coalesce(dist_size,0) from work_versions where id=$1`, version).Scan(&distSHA, &distSize); err != nil || distSHA == "" {
+		t.Fatalf("版本缺少 dist_sha256（task-17 未接线？）: %v", err)
+	}
 	dlArgs := map[string]any{"workId": work, "versionId": version}
 	id, get := issue("yaji_create_download_ticket", "download", "transfer-download-1", dlArgs)
-	if obj := call("yaji_create_download_ticket", dlArgs, "transfer-download-1"); obj["sha256"] != sha || obj["downloadId"] != id {
-		t.Fatal("download did not replay checksum or transfer ID")
+	if obj := call("yaji_create_download_ticket", dlArgs, "transfer-download-1"); obj["sha256"] != distSHA || obj["downloadId"] != id || int64(obj["size"].(float64)) != distSize {
+		t.Fatalf("download did not replay dist checksum or transfer ID: %+v", obj)
 	}
-	if bad, _ := mcpCallTool(t, e.origin, outsider, "yaji_create_download_ticket", dlArgs, ""); !bad {
-		t.Fatal("outsider issued a private download task")
-	}
+	// 公开作品：其他登录用户可申请票据，但票据绑定签发者，换人兑换仍 404（见下方 transfer 断言）。
 	for _, token := range []string{"", outsider} {
 		transfer(http.MethodGet, get, token, nil, 404)
 	}
-	if out := transfer(http.MethodGet, get, carrier, nil, 200); !bytes.Equal(data, out) {
-		t.Fatal("downloaded bytes differ")
+	out := transfer(http.MethodGet, get, carrier, nil, 200)
+	if got := "sha256:" + fmt.Sprintf("%x", sha256.Sum256(out)); got != distSHA {
+		t.Fatalf("downloaded tarball sha256=%s，期望 dist_sha256=%s", got, distSHA)
 	}
-	localMove("get", id, "download.html", sha)
-	if out, err := os.ReadFile(filepath.Join(workspace, "download.html")); err != nil || !bytes.Equal(out, data) {
-		t.Fatal("local download is not byte-identical")
+	if content := readTarballFile(t, out, "index.html"); !bytes.Equal(content, data) {
+		t.Fatal("tarball 内 index.html 内容与原上传不一致")
+	}
+	localMove("get", id, "download.tgz", distSHA)
+	if downloaded, err := os.ReadFile(filepath.Join(workspace, "download.tgz")); err != nil {
+		t.Fatal("本地传输端未写出下载文件")
+	} else if got := "sha256:" + fmt.Sprintf("%x", sha256.Sum256(downloaded)); got != distSHA {
+		t.Fatalf("本地下载 tarball sha256=%s，期望 %s", got, distSHA)
 	}
 	ctx := context.Background()
 	if _, err := e.store.Exec(ctx, `update download_tickets set expires_at=now()-interval '1 second' where id=$1`, id); err != nil {
@@ -168,5 +182,5 @@ finally:
 	fresh, _, _ := oauthFlowScope(t, owner, cb, "yaji:read yaji:publish")
 	transfer(http.MethodPut, put, fresh, data, 404)
 	transfer(http.MethodGet, get, fresh, nil, 404)
-	t.Logf("private work=%s version=%s package=%s upload=%s download=%s", work, version, sha, uploadID, id)
+	t.Logf("public transfer work=%s version=%s package=%s upload=%s download=%s", work, version, sha, uploadID, id)
 }

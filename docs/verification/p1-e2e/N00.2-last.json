@@ -1,0 +1,12 @@
+{
+  "csrfToken": "<redacted>",
+  "operationId": "op_uvlkl8jaep1pnog1j57g",
+  "user": {
+    "id": "usr_seedlinjian",
+    "username": "linjian",
+    "displayName": "林见",
+    "role": "member",
+    "status": "active",
+    "createdAt": "2026-12-01T03:12:19.520618Z"
+  }
+}

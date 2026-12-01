@@ -1,0 +1,10 @@
+{
+  "id": "N10.3",
+  "label": "Registry packument/manifest/dist 可拉取",
+  "result": "SKIP",
+  "reason": "前置未就绪：N01.3 版本未创建",
+  "note": "",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/registry/.well-known"
+}

@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "version_not_found",
+    "message": "指定版本不可见",
+    "details": {}
+  }
+}

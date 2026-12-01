@@ -1,0 +1,24 @@
+=== 2026-12-01T05:15:51Z P1-15 迁移后备份恢复一致性验证 ===
+[1] 源/恢复计数与指纹
+  --- source ---
+6|7|22|10|0|1|1
+a35b7c49d92f4a383fa7a3f6b5709fd3
+  --- restore ---
+6|7|22|10|0|1|1
+a35b7c49d92f4a383fa7a3f6b5709fd3
+[2] 恢复实例归档转私与可见性/对象
+        id         | visibility 
+-------------------+------------
+ wk_drill_archived | private
+(1 row)
+
+  blobs=15 manifests=7 old_versions=0
+[3] 7 版本 dist/manifest 字节校验（恢复 bucket）
+  OK   ver_drill_arc100 dist=774424e1c5607cb78e8c477ce616ee11b5dc75d8aa098c92abd671ecba44b040 size=116 manifest=9a513b028b2f2cb6930484eb3613c978b3f7fb1e145ad67a8e065f94b5edad28
+  OK   ver_drill_dup100 dist=5c1281d7ecaba430ff7545df9a93cfc1639481f5ec9149543d13813c2dde7f08 size=109 manifest=ac87796119d6a14bac47d799aa52f6e8a47c80710a1c04ab0ad192ec4e26f537
+  OK   ver_drill_emoji100 dist=fc32b2a9e963bc2a0300baec61b5ae6cfff0b85cf3c0d2b35947b4ac334a0be5 size=100 manifest=6e9c57a45ab51dd4457b84bcd8fa577b5493e3db570f306e0a1de9a5f3c4f469
+  OK   ver_drill_nb100 dist=544befd7104ab8234f633cf328c18c5b32044598f55e0b4a25235c6b7bebcbb3 size=233 manifest=8bd784478e99f4450938c830929316e241ca03d1eeeadc93ab62fd0cc2a16d92
+  OK   ver_drill_nb110rc dist=61fba489692b2fccb8f410f15c3ece35db3e234ebb649b448d32e6e8c1fcb18a size=142 manifest=a210bb1160ae694b96630cc7ce072fb84e7812b29f59c0fff70bd86c684d4af1
+  OK   ver_drill_priv090 dist=16f1dfcff5b52f65934961bc8eb88d8ceaafd79180d93139318d935d7c1cfc91 size=109 manifest=65efa0f06c8f627e4ccc8943f50d91d82db0cbb25765e41cbc9817530f69a1be
+  OK   ver_drill_ridge120 dist=01a96a74355b4cec23caf85cdeb3dc16e634adf1fc308c3416cc1d1b100a0134 size=142 manifest=ea5703eef4154b16538aedae87c5b63b802eb41e1c356dfed5d4fca126355b60
+=== 完成 ===

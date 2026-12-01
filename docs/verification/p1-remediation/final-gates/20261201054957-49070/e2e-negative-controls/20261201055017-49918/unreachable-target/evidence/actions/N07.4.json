@@ -1,0 +1,10 @@
+{
+  "id": "N07.4",
+  "label": "LICENSE 自动发现",
+  "result": "FAIL",
+  "reason": "创建 MIT 作品失败（HTTP 000）",
+  "note": "",
+  "httpStatus": "000",
+  "method": "POST",
+  "path": "/api/works"
+}

@@ -3,12 +3,24 @@ COMPOSE := docker compose
 BACKEND := backend
 WEB := web
 
-.PHONY: help up down logs gitea migrate seed build-web dev-web dev run smoke test test-integration build verify docker-build docker-up docker-down docker-logs docker-seed docker-smoke ldap-test-up ldap-test-down ldap-acceptance release-build backup restore intranet-acceptance
+# P1-15 运维默认路径：make backup 无参可用；restore 默认取 backups/ 下最新目录。
+# ENV 可用 ENV=path 覆盖；找不到 .env 时仍要求显式 ENV。
+ENV_FILE := $(firstword $(wildcard .env backend/.env yaji.env))
+ENV ?= $(if $(ENV_FILE),$(ENV_FILE),.env)
+BACKUP_OUT ?= $(HOME)/yaji-backups/$(shell date -u +%Y%m%dT%H%M%SZ)
+BACKUP ?= $(shell ls -1dt $(HOME)/yaji-backups/*/ 2>/dev/null | head -1)
+
+.PHONY: help up down logs gitea migrate seed build-web dev-web dev run smoke test test-integration build verify docker-build docker-up docker-down docker-logs docker-seed docker-smoke ldap-test-up ldap-test-down ldap-acceptance release-build backup restore intranet-acceptance p1-e2e p1-backfill p1-gc p1-gc-reconcile
 
 help:
 	@echo "make up              启动 PostgreSQL + RustFS"
 	@echo "make gitea           启动本地 Gitea 测试源并推送样例 dist"
 	@echo "make seed            迁移并写入开发样例（需先 make up）"
+	@echo "make migrate         执行迁移并输出状态"
+	@echo "make p1-backfill     P1 存量回填（默认 dry-run；APPLY=1 执行；ALLOW_PARTIAL=1 允许 -limit 截断）"
+	@echo "make p1-gc           blob GC dry-run（EXECUTE=1 执行；OLDER_THAN=24h LIMIT=200）"
+	@echo "make p1-gc-reconcile 引用计数对账 dry-run（EXECUTE=1 重算写入）"
+	@echo "make p1-e2e          P1 HTTP+MCP 全链路验收（YAJI_E2E_STRICT=1 严格）"
 	@echo "make dev             一键：up + seed + 构建 Web + 前台启动服务"
 	@echo "make run             启动雅集主站 + 独立预览站（需先 up/seed/构建）"
 	@echo "make dev-web         仅启动 Vite 开发服务器（代理到 8088）"
@@ -26,8 +38,8 @@ help:
 	@echo "make ldap-test-down  清理 Mock LDAP 验收栈（仅该项目容器与卷）"
 	@echo "make release-build   生成离线发行包（dist/，固定镜像+compose+校验和）"
 	@echo "make intranet-acceptance 用发行包在隔离网络冷启动并跑内网全链路验收"
-	@echo "make backup ENV=... OUT=... 短暂停写备份 PostgreSQL+RustFS"
-	@echo "make restore ENV=... BACKUP=... PROJECT=... 恢复到空实例"
+	@echo "make backup         短暂停写备份 PostgreSQL+RustFS（默认 ENV=.env OUT=~/yaji-backups/<UTC 时间>）"
+	@echo "make restore        恢复到空实例（默认 ENV=.env BACKUP=~/yaji-backups/ 最新目录；需 PROJECT=...）"
 
 up:
 	$(COMPOSE) up -d
@@ -50,6 +62,25 @@ logs:
 
 seed:
 	cd $(BACKEND) && go run ./cmd/yaji-seed
+
+migrate:
+	@cd $(BACKEND) && go run ./cmd/yaji-admin status
+
+# P1 回填：slug/default/latest/法务与旧对象迁移；默认 dry-run，确认后传 APPLY=1。
+p1-backfill:
+	@cd $(BACKEND) && go run ./cmd/yaji-backfill-p1 $(if $(APPLY),-dry-run=false,-dry-run) $(if $(ALLOW_PARTIAL),-allow-partial)
+
+# P1-08 可执行 GC / 引用计数对账：默认 dry-run，确认后 EXECUTE=1。
+p1-gc:
+	@cd $(BACKEND) && go run ./cmd/yaji-gc-blobs -mode gc $(if $(EXECUTE),-execute) \
+	  -older-than "$${OLDER_THAN:-24h}" -limit "$${LIMIT:-200}"
+
+p1-gc-reconcile:
+	@cd $(BACKEND) && go run ./cmd/yaji-gc-blobs -mode reconcile $(if $(EXECUTE),-execute)
+
+# P1 全链路 e2e（HTTP+MCP）；需先 make up/migrate/seed 并运行实例。
+p1-e2e:
+	YAJI_E2E_STRICT=$${YAJI_E2E_STRICT:-0} bash scripts/p1-e2e.sh
 
 build-web:
 	cd $(WEB) && pnpm build
@@ -126,15 +157,21 @@ release-build:
 intranet-acceptance:
 	bash scripts/intranet-acceptance.sh
 
-# 用法：make backup ENV=yaji.env OUT=/srv/yaji-backup/2026-11-30 [OVERLAY=...]
+# P1-15 默认路径可用：make backup（ENV 自动取 .env/backend/.env/yaji.env，OUT=~/yaji-backups/<UTC 时间>）
+# 需要覆盖时：make backup ENV=yaji.env OUT=/srv/yaji-backup/2026-11-30 [OVERLAY=...]
 backup:
-	@test -n "$(ENV)" -a -n "$(OUT)" || (echo "需要 ENV=<yaji.env> OUT=<备份目录>" >&2; exit 1)
-	bash scripts/backup.sh --env "$(ENV)" --out "$(OUT)" $(if $(OVERLAY),--overlay "$(OVERLAY)")
+	@test -n "$(ENV)" -a -f "$(ENV)" || (echo "找不到 env 文件：请 ENV=<yaji.env>（当前 ENV='$(ENV)'）" >&2; exit 1)
+	@mkdir -p "$(dir $(BACKUP_OUT))" 2>/dev/null || true
+	bash scripts/backup.sh --env "$(ENV)" --out "$(BACKUP_OUT)" --compose "$(CURDIR)/docker-compose.yml" $(if $(OVERLAY),--overlay "$(OVERLAY)")
+	@echo "备份目录：$(BACKUP_OUT)"
 
-# 用法：make restore ENV=yaji-restore.env BACKUP=/srv/yaji-backup/... PROJECT=yaji-restore [OVERLAY=...]
+# 默认恢复到 ~/yaji-backups/ 下最新备份：make restore ENV=yaji-restore.env PROJECT=yaji-restore
+# 显式指定：make restore ENV=... BACKUP=/srv/yaji-backup/... PROJECT=yaji-restore [OVERLAY=...]
 restore:
-	@test -n "$(ENV)" -a -n "$(BACKUP)" -a -n "$(PROJECT)" || (echo "需要 ENV=<env> BACKUP=<目录> PROJECT=<新项目名>" >&2; exit 1)
-	bash scripts/restore.sh --env "$(ENV)" --backup "$(BACKUP)" --project "$(PROJECT)" $(if $(OVERLAY),--overlay "$(OVERLAY)")
+	@test -n "$(ENV)" -a -f "$(ENV)" || (echo "找不到 env 文件：请 ENV=<env>（当前 ENV='$(ENV)'）" >&2; exit 1)
+	@test -n "$(BACKUP)" -a -d "$(BACKUP)" || (echo "找不到备份目录：请 BACKUP=<目录>（默认取 ~/yaji-backups/ 最新；当前 BACKUP='$(BACKUP)'）" >&2; exit 1)
+	@test -n "$(PROJECT)" || (echo "需要 PROJECT=<新项目名>" >&2; exit 1)
+	bash scripts/restore.sh --env "$(ENV)" --backup "$(BACKUP)" --project "$(PROJECT)" --compose "$(CURDIR)/docker-compose.yml" $(if $(OVERLAY),--overlay "$(OVERLAY)")
 
 verify:
 	@cd $(BACKEND) && out=$$(gofmt -l . | grep -v '^vendor/' || true); test -z "$$out" || (echo "gofmt 未通过：\n$$out"; exit 1)

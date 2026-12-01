@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "internal",
+    "message": "查询作品列表失败",
+    "details": {}
+  }
+}

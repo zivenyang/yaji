@@ -1,0 +1,10 @@
+runId=20261201051755-95574
+container=yaji-cl-7cc281ba-pg
+network=yaji-cl-7cc281ba-net
+db=yaji_cleanup_check
+port=61915
+eventsBefore=2
+eventsAfter=1
+seenBefore=2
+seenAfter=1
+cleanupFailures=0

@@ -1,0 +1,5 @@
+case=unreachable-target
+exit=1
+expectNonZero=yes
+expectText=实例不可达
+result=PASS

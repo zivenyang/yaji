@@ -1,0 +1,17 @@
+=== 2026-12-01T05:13:24Z P1-08 make p1-gc / p1-gc-reconcile（drill 库）===
+--- make p1-gc（dry-run）---
+=== blob GC（DRY-RUN，older-than=24h0m0s，limit=200）===
+候选=0 已删除=0 失败=0
+gc dry exit=0
+--- make p1-gc-reconcile（dry-run）---
+=== 引用计数对账（DRY-RUN）===
+已检查引用=22 需变更=0 缺行=0
+reconcile dry exit=0
+--- make p1-gc-reconcile EXECUTE=1（写回，验证命令可执行）---
+=== 引用计数对账（EXECUTE）===
+已检查引用=22 需变更=0 缺行=0
+reconcile exec exit=0
+--- make p1-gc EXECUTE=1（无候选时也应成功）---
+=== blob GC（EXECUTE，older-than=24h0m0s，limit=200）===
+候选=0 已删除=0 失败=0
+gc exec exit=0

@@ -1,0 +1,10 @@
+{
+  "id": "N05.2",
+  "label": "显式 versionId → 400 invalid",
+  "result": "SKIP",
+  "reason": "前置未就绪：N01 未就绪",
+  "note": "",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/audit?limit=20"
+}

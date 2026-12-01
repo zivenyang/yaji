@@ -5,17 +5,21 @@ package preview
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"path"
 	"strings"
 	"time"
 
+	"yaji/internal/analytics"
 	"yaji/internal/auth"
 	"yaji/internal/config"
 	"yaji/internal/db"
 	"yaji/internal/httpx"
 	"yaji/internal/model"
+	"yaji/internal/registry"
 	"yaji/internal/storage"
+	"yaji/internal/workstate"
 )
 
 type Server struct {
@@ -47,10 +51,15 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) notFound(w http.ResponseWriter) {
+	s.failPreview(w, http.StatusNotFound)
+}
+
+// failPreview 输出统一的预览失败响应；下架公开面可按实例配置返回 410。
+func (s *Server) failPreview(w http.ResponseWriter, status int) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.WriteHeader(http.StatusNotFound)
+	w.WriteHeader(status)
 	_, _ = w.Write([]byte("预览不可用"))
 }
 
@@ -100,17 +109,51 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ticket, err := db.One[model.Ticket](ctx, s.Store.Pool, `select * from preview_tickets where token_hash=$1`, auth.HashToken(token))
-	if err != nil || ticket.RevokedAt != nil || time.Now().UTC().After(ticket.ExpiresAt) {
+	if err != nil {
 		s.notFound(w)
 		return
 	}
 	version, err := s.loadVersion(ctx, ticket.VersionID)
-	if err != nil || version.WorkID != ticket.WorkID || version.Status != "published" {
+	if err != nil || version.WorkID != ticket.WorkID {
 		s.notFound(w)
 		return
 	}
 	work, err := db.One[model.Work](ctx, s.Store.Pool, `select * from works where id=$1`, ticket.WorkID)
 	if err != nil {
+		s.notFound(w)
+		return
+	}
+	// P1 治理：每次兑换都重新校验作品当前状态，不能只信票据。
+	// 下架优先于票据撤销/过期判断：旧票据兑换也必须得到 work_taken_down（410/404），
+	// 不能退化成无法区分的 404；归档作品不撤票据，仍可兑换。
+	if work.ModerationState == "taken_down" {
+		// 公开面默认 410，实例配置 404 时改为不泄露存在性。
+		status := http.StatusGone
+		if work.Visibility != "public" || s.Cfg.TakedownPublicStatus == "404" {
+			status = http.StatusNotFound
+		}
+		s.failPreview(w, status)
+		return
+	}
+	if ticket.RevokedAt != nil || time.Now().UTC().After(ticket.ExpiresAt) {
+		s.notFound(w)
+		return
+	}
+	// P0-02：预览不受 allowDownload 影响，只受可见性/治理/版本状态约束（lead 裁决）。
+	previewWork := workstate.Work{
+		ID: work.ID, OwnerID: work.OwnerID, Visibility: work.Visibility,
+		Archived: work.ArchivedAt != nil, ModerationState: work.ModerationState,
+	}
+	previewVersion := workstate.VersionRef{
+		ID: version.ID, WorkID: version.WorkID, Semver: version.Semver,
+		Status: version.Status, Prerelease: version.Prerelease, PublishedAt: version.PublishedAt,
+	}
+	previewViewer := workstate.GuestViewer()
+	if ticket.UserID != nil {
+		previewViewer = workstate.UserViewer(*ticket.UserID)
+	}
+	if err := workstate.CanPreview(previewWork, previewVersion, previewViewer); err != nil {
+		// 下架已在前面按 410/404 处理；这里统一按预览不可用处理，不回退其他版本。
 		s.notFound(w)
 		return
 	}
@@ -165,7 +208,9 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w)
 		return
 	}
-	data, err := s.Blob.Get(ctx, storage.FileKey(version.ID, meta.Path))
+	// P1 文件正文存于内容寻址 blobs，按文件 sha256 读取并校验大小。
+	blobs := registry.NewBlobs(s.Blob, s.Store)
+	data, err := blobs.Get(ctx, meta.SHA256)
 	if err != nil || len(data) != int(meta.Size) {
 		s.notFound(w)
 		return
@@ -178,6 +223,28 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Length", itoa(len(data)))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
+	// 预览统计：票据兑换成功才计数；失败不阻断预览响应（§3.8）。
+	actorID, ownerID := "", ""
+	if ticket.UserID != nil {
+		actorID = *ticket.UserID
+	}
+	if work != nil {
+		ownerID = work.OwnerID
+	}
+	analytics.SafeRecord(ctx, s.Store, s.Cfg.SessionSecret, analytics.Event{
+		Type: analytics.EventVersionPreview, WorkID: version.WorkID, VersionID: version.ID,
+		OwnerID: ownerID, ActorID: actorID, IP: previewClientIP(r), UserAgent: r.UserAgent(),
+		Method: r.Method, Source: "preview",
+	}, nil)
+}
+
+// previewClientIP 返回客户端 IP（仅内存参与统计 visitor key 计算，不写库）。
+func previewClientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err == nil {
+		return host
+	}
+	return r.RemoteAddr
 }
 
 // ticketBindingValid 校验票据绑定的会话或访问令牌仍有效、未撤销、未过期，
@@ -214,8 +281,8 @@ func (s *Server) ticketBindingValid(ctx context.Context, ticket *model.Ticket) b
 	}
 }
 
-func (s *Server) loadVersion(ctx context.Context, id string) (*model.Version, error) {
-	v, err := db.One[model.Version](ctx, s.Store.Pool, `select * from work_versions where id=$1`, id)
+func (s *Server) loadVersion(ctx context.Context, id string) (*model.WorkVersion, error) {
+	v, err := db.One[model.WorkVersion](ctx, s.Store.Pool, `select * from work_versions where id=$1`, id)
 	if err != nil {
 		return nil, err
 	}

@@ -23,6 +23,8 @@ import (
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
 	"yaji/internal/ldap"
+	"yaji/internal/model"
+	"yaji/internal/registry"
 	"yaji/internal/storage"
 )
 
@@ -102,6 +104,8 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/works", s.handleListWorks)
 	m.HandleFunc("POST /api/works", s.handleCreateWork)
 	m.HandleFunc("GET /api/works/{workId}", s.handleGetWork)
+	// P1 统计：公开聚合计数，views 仅所有者/管理员（analytics 包负责采集）。
+	m.HandleFunc("GET /api/works/{workId}/stats", s.handleWorkStats)
 	m.HandleFunc("PATCH /api/works/{workId}", s.handlePatchWork)
 	m.HandleFunc("POST /api/works/{workId}/archive", s.handleArchiveWork)
 	m.HandleFunc("POST /api/works/{workId}/unarchive", s.handleUnarchiveWork)
@@ -109,7 +113,11 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/works/{workId}/versions", s.handleListVersions)
 	m.HandleFunc("POST /api/works/{workId}/versions", s.handleCreateVersion)
 	m.HandleFunc("POST /api/works/{workId}/versions/{versionId}/publish", s.handlePublishVersion)
+	m.HandleFunc("PATCH /api/works/{workId}/versions/{versionId}", s.handlePatchVersion)
 	m.HandleFunc("POST /api/works/{workId}/versions/{versionId}/withdraw", s.handleWithdrawVersion)
+	m.HandleFunc("POST /api/works/{workId}/appeals", s.handleCreateAppeal)
+	m.HandleFunc("GET /api/me/appeals", s.handleMyAppeals)
+	m.HandleFunc("GET /api/works/{workId}/moderation", s.handleWorkModeration)
 	m.HandleFunc("POST /api/works/{workId}/versions/{versionId}/evidence", s.handleRecordEvidence)
 	m.HandleFunc("POST /api/works/{workId}/versions/{versionId}/fork", s.handleForkVersion)
 	m.HandleFunc("POST /api/works/{workId}/likes", s.handleToggleLike)
@@ -130,9 +138,12 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/users/{userId}/follow", s.handleFollowUser)
 	m.HandleFunc("DELETE /api/users/{userId}/follow", s.handleFollowUser)
 
-	// 传输
+	// 传输：单文件 + 分片/续传 + complete（契约 §10.7）。
+	// 上传 ID/URL 本身不授权，每个字节请求都重新校验同主体授权与摘要。
 	m.HandleFunc("POST /api/transfers/uploads", s.handleCreateUpload)
 	m.HandleFunc("PUT /api/transfers/uploads/{uploadId}", s.handlePutUpload)
+	m.HandleFunc("PUT /api/transfers/uploads/{uploadId}/parts/{partNo}", s.handlePutUploadPart)
+	m.HandleFunc("POST /api/transfers/uploads/{uploadId}/complete", s.handleCompleteUpload)
 	m.HandleFunc("GET /api/transfers/uploads/{uploadId}", s.handleUploadStatus)
 	m.HandleFunc("GET /api/transfers/downloads/{token}", s.handleDownload)
 	m.HandleFunc("GET /api/transfers/downloads/by-id/{downloadId}", s.handleAgentDownload)
@@ -158,7 +169,16 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/admin/overview", s.handleAdminOverview)
 	m.HandleFunc("GET /api/admin/works", s.handleAdminWorks)
 	m.HandleFunc("POST /api/admin/works/{workId}/feature", s.handleFeatureWork)
-	m.HandleFunc("POST /api/admin/works/{workId}/versions/{versionId}/withdraw", s.handleAdminWithdraw)
+	// P1 治理：管理员直接下架/恢复（不返回 202、不再走 approvals 撤回审批）。
+	m.HandleFunc("POST /api/admin/works/{workId}/takedown", s.handleAdminTakedownWork)
+	m.HandleFunc("POST /api/admin/works/{workId}/restore", s.handleAdminRestoreWork)
+	m.HandleFunc("POST /api/admin/works/{workId}/versions/{versionId}/takedown", s.handleAdminTakedownVersion)
+	m.HandleFunc("POST /api/admin/works/{workId}/versions/{versionId}/restore", s.handleAdminRestoreVersion)
+	m.HandleFunc("GET /api/admin/appeals", s.handleAdminAppeals)
+	m.HandleFunc("POST /api/admin/appeals/{appealId}/decide", s.handleAdminDecideAppeal)
+	m.HandleFunc("GET /api/admin/moderation", s.handleAdminModeration)
+	// P1 只读 Registry 健康（task-22）：管理员 401/403，只返回聚合计数，不返回对象 key。
+	m.HandleFunc("GET /api/admin/registry", s.handleAdminRegistry)
 	m.HandleFunc("GET /api/admin/members", s.handleAdminMembers)
 	m.HandleFunc("POST /api/admin/members/{userId}/disable", s.handleDisableMember)
 	m.HandleFunc("POST /api/admin/members/{userId}/enable", s.handleEnableMember)
@@ -166,11 +186,59 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/operations/{id}", s.handleOperation)
 	m.HandleFunc("GET /api/jobs", s.handleJobs)
 
-	// 未知 API 路径返回 JSON 404；其余交给 SPA。
-	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
-		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "not_found", "接口不存在"))
+	// 包解析与协议（契约 §10.5）：公开只读，handler 在 packages_handlers.go/licenses_handlers.go。
+	// 字面量 /api/packages/availability 优先于 /{owner}/{slug}（Go 1.22 ServeMux 精确匹配优先）。
+	// 这些 handler 内部复用 workstate 守卫：private→404、takedown→410/404，不泄露存在性。
+	m.HandleFunc("GET /api/packages/availability", s.handlePackageAvailability)
+	m.HandleFunc("GET /api/packages/{owner}/{slug}", s.handlePackageMetadata)
+	m.HandleFunc("GET /api/packages/{owner}/{slug}/{versionOrTag}", s.handlePackageResolve)
+	m.HandleFunc("GET /api/packages/{owner}/{slug}/{version}/dist", s.handlePackageDist)
+	m.HandleFunc("GET /api/licenses", s.handleListLicenses)
+
+	// 只读 Registry：公开可读，不依赖 Cookie 会话；
+	// 不提供公共 /blobs/{hash} 入口，分发一律按版本作用域（Registry/dist/files）。
+	// /api/registry/* 由 registry 包注册；/api/packages/* 归 api 包 handler（上面），二者不重复。
+	pkgAPI := registry.New(s.Cfg, s.Store, s.Blob)
+	// P1-12：Registry 是公开匿名分发入口，dist 完整 200 成功后按同一 SafeRecord 计 install
+	// （visitor 去重/owner 排除在 analytics 内部；失败不阻断响应）。
+	pkgAPI.SetInstallRecorder(func(r *http.Request, work *model.Work, version *model.WorkVersion) {
+		s.recordDownloadInstallEvent(r, work, version, s.actor(r))
 	})
+	pkgAPI.Register(m)
+
+	// 未知 API 路径返回 JSON 404；同路径存在其他方法的路由时返回 405（不被兜底吞成 404）。
+	m.HandleFunc(apiFallbackPattern, s.handleAPINotFound)
 	m.Handle("/", s.spaHandler())
+}
+
+// apiFallbackPattern 是 /api/ 的兜底 pattern（只匹配未命中的 API 路径）。
+const apiFallbackPattern = "/api/"
+
+// handleAPINotFound 处理未命中的 API 路径。
+//
+// 因为 /api/ 兜底本身匹配所有方法，Go ServeMux 不会自动产出 405；这里用
+// mux.Handler 探测同一路径在其他 HTTP 方法下是否有真实路由（pattern 不是兜底），
+// 有则返回 405 + Allow，否则统一 JSON 404。兜底不得吞掉已注册路由。
+func (s *Server) handleAPINotFound(w http.ResponseWriter, r *http.Request) {
+	methods := []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}
+	allowed := make([]string, 0, len(methods))
+	for _, method := range methods {
+		if method == r.Method {
+			continue
+		}
+		probe := r.Clone(r.Context())
+		probe.Method = method
+		if _, pattern := s.mux.Handler(probe); pattern != "" && pattern != apiFallbackPattern {
+			allowed = append(allowed, method)
+		}
+	}
+	if len(allowed) > 0 {
+		w.Header().Set("Allow", strings.Join(allowed, ", "))
+		httpx.WriteError(w, r, httpx.Err(http.StatusMethodNotAllowed, "method_not_allowed",
+			"该接口不支持 "+r.Method+" 方法"))
+		return
+	}
+	httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "not_found", "接口不存在"))
 }
 
 // ---------- 中间件 ----------
@@ -203,11 +271,29 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 	h := next
 	h = s.operationMiddleware(h)
 	h = s.idempotencyMiddleware(h)
+	h = s.uploadCleanupMiddleware(h)
 	h = s.authMiddleware(h)
 	h = s.accessLogMiddleware(h)
 	h = s.recoverMiddleware(h)
 	h = s.requestIDMiddleware(h)
 	return h
+}
+
+// uploadCleanupMiddleware 为请求挂载“提交后才执行”的上传对象回收收集器（P1-18）。
+// 位于幂等中间件外侧：只有幂等事务/业务事务成功提交且响应 2xx 后才真正删除 S3 对象；
+// 事务回滚（如幂等结果写失败注入）时丢弃任务，行与对象保持一致，后续 sweeper 再清。
+func (s *Server) uploadCleanupMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx, hooks := withUploadCleanupHooks(r.Context())
+		sw := &statusWriter{ResponseWriter: w}
+		next.ServeHTTP(sw, r.WithContext(ctx))
+		if sw.status == 0 {
+			sw.status = http.StatusOK
+		}
+		if sw.status >= 200 && sw.status < 300 {
+			s.runUploadCleanupHooks(hooks)
+		}
+	})
 }
 
 func (s *Server) requestIDMiddleware(next http.Handler) http.Handler {

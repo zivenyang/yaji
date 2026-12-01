@@ -53,6 +53,7 @@ func (s *Server) handleAuthSession(w http.ResponseWriter, r *http.Request) {
 		LDAPEnabled:         s.LDAP != nil,
 		OIDCEnabled:         false,
 		PreviewEnabled:      s.Cfg.PreviewEnabled,
+		PublishReview:       s.Cfg.PublishReview,
 	}
 	resp := map[string]any{"user": nil, "csrfToken": nil, "instance": instance}
 	if actor != nil {

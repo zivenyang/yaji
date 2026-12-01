@@ -1,0 +1,9 @@
+runId=debug-32285
+isolation=1
+project=yaji-it-3022334b
+network=yaji-it-3022334b-net
+dbName=yaji_it_3022334b
+bucket=yaji-it-3022334b
+pgPort=61225
+rustfsPort=61236
+cleanupFailures=0

@@ -1,0 +1,5 @@
+case=wrong-admin-password
+exit=1
+expectNonZero=yes
+expectText=管理员
+result=PASS

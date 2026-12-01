@@ -1,0 +1,202 @@
+DO
+ALTER TABLE
+NOTICE:  column "kind_source" of relation "works" already exists, skipping
+NOTICE:  column "kind_confidence" of relation "works" already exists, skipping
+NOTICE:  column "doc_subtype" of relation "works" already exists, skipping
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+NOTICE:  column "legal_defaults" of relation "works" already exists, skipping
+ALTER TABLE
+NOTICE:  column "moderation_state" of relation "works" already exists, skipping
+NOTICE:  column "taken_down_at" of relation "works" already exists, skipping
+ALTER TABLE
+ALTER TABLE
+NOTICE:  column "takedown_action_id" of relation "works" already exists, skipping
+ALTER TABLE
+NOTICE:  column "issues_enabled" of relation "works" already exists, skipping
+ALTER TABLE
+NOTICE:  column "allow_download" of relation "works" already exists, skipping
+ALTER TABLE
+ALTER TABLE
+NOTICE:  column "show_install_count" of relation "works" already exists, skipping
+NOTICE:  column "slug" of relation "works" already exists, skipping
+ALTER TABLE
+NOTICE:  column "slug_locked_at" of relation "works" already exists, skipping
+ALTER TABLE
+NOTICE:  column "default_version_id" of relation "works" already exists, skipping
+ALTER TABLE
+ALTER TABLE
+NOTICE:  column "latest_version_id" of relation "works" already exists, skipping
+NOTICE:  column "view_count" of relation "works" already exists, skipping
+ALTER TABLE
+NOTICE:  column "install_count" of relation "works" already exists, skipping
+ALTER TABLE
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+DO
+COMMENT
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+NOTICE:  constraint "works_recommended_version_fk" of relation "works" does not exist, skipping
+NOTICE:  column "recommended_version_id" of relation "works" does not exist, skipping
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+CREATE INDEX
+NOTICE:  relation "works_owner_slug_key" already exists, skipping
+CREATE FUNCTION
+NOTICE:  relation "works_discovery_idx" already exists, skipping
+CREATE INDEX
+NOTICE:  relation "works_default_version_idx" already exists, skipping
+CREATE INDEX
+CREATE INDEX
+NOTICE:  relation "works_owner_updated_idx" already exists, skipping
+DO
+COMMENT
+ALTER TABLE
+NOTICE:  column "license" of relation "work_versions" already exists, skipping
+ALTER TABLE
+NOTICE:  column "license_source" of relation "work_versions" already exists, skipping
+ALTER TABLE
+NOTICE:  column "copyright" of relation "work_versions" already exists, skipping
+ALTER TABLE
+NOTICE:  column "legal_detection" of relation "work_versions" already exists, skipping
+NOTICE:  column "dist_sha256" of relation "work_versions" already exists, skipping
+ALTER TABLE
+ALTER TABLE
+NOTICE:  column "dist_size" of relation "work_versions" already exists, skipping
+NOTICE:  column "manifest_sha256" of relation "work_versions" already exists, skipping
+ALTER TABLE
+NOTICE:  column "dist_format" of relation "work_versions" already exists, skipping
+ALTER TABLE
+ALTER TABLE
+NOTICE:  column "scan_state" of relation "work_versions" already exists, skipping
+ALTER TABLE
+NOTICE:  column "scan_findings" of relation "work_versions" already exists, skipping
+ALTER TABLE
+NOTICE:  column "scanned_at" of relation "work_versions" already exists, skipping
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+CREATE FUNCTION
+DROP TRIGGER
+CREATE TRIGGER
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+CREATE INDEX
+NOTICE:  relation "work_versions_default_idx" already exists, skipping
+NOTICE:  column "package_sha256" of relation "work_versions" does not exist, skipping
+ALTER TABLE
+ALTER TABLE
+NOTICE:  column "package_filename" of relation "work_versions" does not exist, skipping
+NOTICE:  column "package_content_type" of relation "work_versions" does not exist, skipping
+ALTER TABLE
+ALTER TABLE
+NOTICE:  column "storage_prefix" of relation "work_versions" does not exist, skipping
+NOTICE:  column "version_id" of relation "bookmarks" does not exist, skipping
+ALTER TABLE
+NOTICE:  relation "bookmarks_user_created_idx" already exists, skipping
+CREATE INDEX
+CREATE TABLE
+NOTICE:  relation "blobs" already exists, skipping
+COMMENT
+NOTICE:  relation "blobs_unreferenced_idx" already exists, skipping
+CREATE INDEX
+NOTICE:  column "mode" of relation "uploads" already exists, skipping
+ALTER TABLE
+ALTER TABLE
+NOTICE:  column "part_size" of relation "uploads" already exists, skipping
+NOTICE:  column "part_count" of relation "uploads" already exists, skipping
+ALTER TABLE
+COMMENT
+COMMENT
+COMMENT
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+CREATE TABLE
+NOTICE:  relation "upload_parts" already exists, skipping
+COMMENT
+NOTICE:  relation "work_slug_aliases" already exists, skipping
+CREATE TABLE
+NOTICE:  relation "work_slug_aliases_key" already exists, skipping
+CREATE INDEX
+NOTICE:  relation "work_slug_aliases_work_idx" already exists, skipping
+CREATE INDEX
+COMMENT
+CREATE TABLE
+NOTICE:  relation "work_moderation_actions" already exists, skipping
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+NOTICE:  relation "work_moderation_actions_work_idx" already exists, skipping
+CREATE INDEX
+NOTICE:  relation "work_moderation_actions_active_idx" already exists, skipping
+CREATE INDEX
+COMMENT
+NOTICE:  relation "work_appeals" already exists, skipping
+NOTICE:  relation "work_appeals_work_idx" already exists, skipping
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+NOTICE:  relation "work_appeals_status_idx" already exists, skipping
+COMMENT
+ALTER TABLE
+ALTER TABLE
+NOTICE:  relation "analytics_events" already exists, skipping
+CREATE TABLE
+CREATE INDEX
+NOTICE:  relation "analytics_events_work_idx" already exists, skipping
+NOTICE:  relation "analytics_events_occurred_idx" already exists, skipping
+CREATE INDEX
+COMMENT
+NOTICE:  relation "analytics_seen" already exists, skipping
+CREATE TABLE
+CREATE INDEX
+NOTICE:  relation "analytics_seen_bucket_idx" already exists, skipping
+COMMENT

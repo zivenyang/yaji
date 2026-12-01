@@ -1,0 +1,10 @@
+{
+  "id": "N00.2",
+  "label": "普通用户登录（linjian）",
+  "result": "FAIL",
+  "reason": "登录响应缺少 user.id（LOGIN_JSON_INVALID）",
+  "note": "",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/auth/login"
+}

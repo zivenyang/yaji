@@ -1,0 +1,10 @@
+{
+  "id": "N07.5",
+  "label": "自定义协议 → custom（不冒充 SPDX）",
+  "result": "FAIL",
+  "reason": "创建自定义协议作品失败（HTTP 200）",
+  "note": "",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/works"
+}

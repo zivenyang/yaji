@@ -1,0 +1,168 @@
+{
+  "dryRun": false,
+  "generatedAt": "2026-12-01T02:49:46.179271Z",
+  "metadata": {
+    "prerelease": {
+      "changed": 0
+    },
+    "kinds": {
+      "changed": 0
+    },
+    "docSubtype": {
+      "changed": 0
+    },
+    "slugs": {
+      "assigned": 6,
+      "generated": 6,
+      "normalized": 0,
+      "locked": 6,
+      "items": [
+        {
+          "workId": "wk_drill_emoji",
+          "ownerId": "usr_drill_lin",
+          "slug": "package-09bc",
+          "generated": true,
+          "slugLockedAt": "2026-11-27T02:48:05Z"
+        },
+        {
+          "workId": "wk_drill_notes",
+          "ownerId": "usr_drill_lin",
+          "slug": "zhou-bao-su-xie",
+          "generated": true,
+          "slugLockedAt": "2026-11-28T02:48:05Z"
+        },
+        {
+          "workId": "wk_drill_notes2",
+          "ownerId": "usr_drill_lin",
+          "slug": "zhou-bao-su-xie-2",
+          "generated": true,
+          "slugLockedAt": "2026-11-25T02:48:05Z"
+        },
+        {
+          "workId": "wk_drill_private",
+          "ownerId": "usr_drill_lin",
+          "slug": "si-you-cao-gao",
+          "generated": true,
+          "slugLockedAt": "2026-11-26T02:48:05Z"
+        },
+        {
+          "workId": "wk_drill_archived",
+          "ownerId": "usr_drill_ming",
+          "slug": "gui-dang-cun-liang-zuo-pin",
+          "generated": true,
+          "slugLockedAt": "2026-11-22T18:48:05Z"
+        },
+        {
+          "workId": "wk_drill_ridge",
+          "ownerId": "usr_drill_ming",
+          "slug": "shan-ji-xian",
+          "generated": true,
+          "slugLockedAt": "2026-11-29T02:48:05Z"
+        }
+      ]
+    },
+    "pointers": {
+      "updated": 6,
+      "cleared": 0,
+      "items": [
+        {
+          "workId": "wk_drill_archived",
+          "defaultVersionId": "ver_drill_arc100",
+          "latestVersionId": "ver_drill_arc100"
+        },
+        {
+          "workId": "wk_drill_emoji",
+          "defaultVersionId": "ver_drill_emoji100",
+          "latestVersionId": "ver_drill_emoji100"
+        },
+        {
+          "workId": "wk_drill_notes",
+          "defaultVersionId": "ver_drill_nb100",
+          "latestVersionId": "ver_drill_nb110rc"
+        },
+        {
+          "workId": "wk_drill_notes2",
+          "defaultVersionId": "ver_drill_dup100",
+          "latestVersionId": "ver_drill_dup100"
+        },
+        {
+          "workId": "wk_drill_private",
+          "defaultVersionId": "ver_drill_priv090",
+          "latestVersionId": "ver_drill_priv090"
+        },
+        {
+          "workId": "wk_drill_ridge",
+          "defaultVersionId": "ver_drill_ridge120",
+          "latestVersionId": "ver_drill_ridge120"
+        }
+      ]
+    },
+    "nullSlugsRemaining": 0
+  },
+  "storage": {
+    "skipped": false,
+    "migrated": 7,
+    "failed": 0,
+    "items": [
+      {
+        "versionId": "ver_drill_arc100",
+        "workId": "wk_drill_archived",
+        "distSha256": "sha256:774424e1c5607cb78e8c477ce616ee11b5dc75d8aa098c92abd671ecba44b040",
+        "distSize": 116,
+        "manifestSha256": "sha256:9a513b028b2f2cb6930484eb3613c978b3f7fb1e145ad67a8e065f94b5edad28",
+        "removedLegacyObjects": 2
+      },
+      {
+        "versionId": "ver_drill_dup100",
+        "workId": "wk_drill_notes2",
+        "distSha256": "sha256:5c1281d7ecaba430ff7545df9a93cfc1639481f5ec9149543d13813c2dde7f08",
+        "distSize": 109,
+        "manifestSha256": "sha256:ac87796119d6a14bac47d799aa52f6e8a47c80710a1c04ab0ad192ec4e26f537",
+        "removedLegacyObjects": 2
+      },
+      {
+        "versionId": "ver_drill_priv090",
+        "workId": "wk_drill_private",
+        "distSha256": "sha256:16f1dfcff5b52f65934961bc8eb88d8ceaafd79180d93139318d935d7c1cfc91",
+        "distSize": 109,
+        "manifestSha256": "sha256:65efa0f06c8f627e4ccc8943f50d91d82db0cbb25765e41cbc9817530f69a1be",
+        "removedLegacyObjects": 2
+      },
+      {
+        "versionId": "ver_drill_emoji100",
+        "workId": "wk_drill_emoji",
+        "distSha256": "sha256:fc32b2a9e963bc2a0300baec61b5ae6cfff0b85cf3c0d2b35947b4ac334a0be5",
+        "distSize": 100,
+        "manifestSha256": "sha256:6e9c57a45ab51dd4457b84bcd8fa577b5493e3db570f306e0a1de9a5f3c4f469",
+        "removedLegacyObjects": 2
+      },
+      {
+        "versionId": "ver_drill_nb100",
+        "workId": "wk_drill_notes",
+        "distSha256": "sha256:544befd7104ab8234f633cf328c18c5b32044598f55e0b4a25235c6b7bebcbb3",
+        "distSize": 233,
+        "manifestSha256": "sha256:8bd784478e99f4450938c830929316e241ca03d1eeeadc93ab62fd0cc2a16d92",
+        "removedLegacyObjects": 3
+      },
+      {
+        "versionId": "ver_drill_ridge120",
+        "workId": "wk_drill_ridge",
+        "distSha256": "sha256:01a96a74355b4cec23caf85cdeb3dc16e634adf1fc308c3416cc1d1b100a0134",
+        "distSize": 142,
+        "manifestSha256": "sha256:ea5703eef4154b16538aedae87c5b63b802eb41e1c356dfed5d4fca126355b60",
+        "removedLegacyObjects": 2
+      },
+      {
+        "versionId": "ver_drill_nb110rc",
+        "workId": "wk_drill_notes",
+        "distSha256": "sha256:61fba489692b2fccb8f410f15c3ece35db3e234ebb649b448d32e6e8c1fcb18a",
+        "distSize": 142,
+        "manifestSha256": "sha256:a210bb1160ae694b96630cc7ce072fb84e7812b29f59c0fff70bd86c684d4af1",
+        "removedLegacyObjects": 2
+      }
+    ]
+  },
+  "warnings": [
+    "作品 wk_drill_emoji 标题 \"🚀\" 无法转写为 slug，使用兜底 package-09bc"
+  ]
+}

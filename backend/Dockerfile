@@ -1,6 +1,9 @@
-# syntax=docker/dockerfile:1
+# 不使用 `# syntax=docker/dockerfile:1` 外部 frontend 镜像：本仓库面向离线/受限网络部署，
+# 构建只依赖本地已有的基础镜像，Dockerfile 仅使用内置 frontend 支持的标准语法。
 #
-# 雅集后端镜像：多阶段构建 yajid（主站/API/OAuth/MCP）与 yaji-seed（幂等开发样例）。
+# 雅集后端镜像：多阶段构建 yajid（主站/API/OAuth/MCP）、yaji-seed（幂等开发样例）
+# 与运维工具 yaji-admin / yaji-backfill-p1 / yaji-migrate-storage / yaji-gc-blobs
+# （P1-15：离线备份/迁移/校验/恢复不再依赖宿主机 Go 工具链）。
 #
 # 默认使用官方镜像；受限网络或离线验收可用 build-arg 换成等价本地镜像，例如：
 #   docker build \
@@ -28,7 +31,13 @@ RUN CGO_ENABLED=0 GOOS=linux \
  && CGO_ENABLED=0 GOOS=linux \
       go build -mod=vendor -trimpath -buildvcs=false -ldflags="-s -w" -o /out/yaji-seed ./cmd/yaji-seed \
  && CGO_ENABLED=0 GOOS=linux \
-      go build -mod=vendor -trimpath -buildvcs=false -ldflags="-s -w" -o /out/yaji-admin ./cmd/yaji-admin
+      go build -mod=vendor -trimpath -buildvcs=false -ldflags="-s -w" -o /out/yaji-admin ./cmd/yaji-admin \
+ && CGO_ENABLED=0 GOOS=linux \
+      go build -mod=vendor -trimpath -buildvcs=false -ldflags="-s -w" -o /out/yaji-backfill-p1 ./cmd/yaji-backfill-p1 \
+ && CGO_ENABLED=0 GOOS=linux \
+      go build -mod=vendor -trimpath -buildvcs=false -ldflags="-s -w" -o /out/yaji-migrate-storage ./cmd/yaji-migrate-storage \
+ && CGO_ENABLED=0 GOOS=linux \
+      go build -mod=vendor -trimpath -buildvcs=false -ldflags="-s -w" -o /out/yaji-gc-blobs ./cmd/yaji-gc-blobs
 
 # ---------- 运行阶段 ----------
 FROM ${RUNTIME_IMAGE} AS runtime
@@ -54,7 +63,8 @@ RUN set -eux; \
     fi
 
 WORKDIR /app
-COPY --from=build /out/yajid /out/yaji-seed /out/yaji-admin /app/
+COPY --from=build /out/yajid /out/yaji-seed /out/yaji-admin \
+     /out/yaji-backfill-p1 /out/yaji-migrate-storage /out/yaji-gc-blobs /app/
 
 # 非 root 运行；种子与 Git 导入的临时文件写到 /tmp，无需额外可写目录。
 RUN set -eux; \

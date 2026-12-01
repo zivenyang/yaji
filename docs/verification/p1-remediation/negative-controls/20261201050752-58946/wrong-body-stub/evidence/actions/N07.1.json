@@ -1,0 +1,10 @@
+{
+  "id": "N07.1",
+  "label": "多文档无主文件 → doc/collection",
+  "result": "FAIL",
+  "reason": "上传多文档 ZIP 创建版本失败（HTTP 200）",
+  "note": "",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/transfers/uploads"
+}

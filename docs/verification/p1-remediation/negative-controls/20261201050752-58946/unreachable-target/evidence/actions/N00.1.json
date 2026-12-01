@@ -1,0 +1,10 @@
+{
+  "id": "N00.1",
+  "label": "实例可达 + 夹具存在",
+  "result": "FAIL",
+  "reason": "实例不可达（/healthz 与 /api/auth/session 均非 200）：http://127.0.0.1:1",
+  "note": "",
+  "httpStatus": "000",
+  "method": "GET",
+  "path": "/api/auth/session"
+}

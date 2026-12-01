@@ -1,0 +1,10 @@
+{
+  "id": "N11.3",
+  "label": "预览票据 + CSP/no-store",
+  "result": "PASS",
+  "reason": "",
+  "note": "预览票据有效，CSP/no-store 符合契约",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/works/wk_ls3r1mdnt65g4mgik24g/versions/ver_d9holfdj0safcgkdqce0/preview-ticket"
+}

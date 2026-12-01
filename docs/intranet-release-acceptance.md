@@ -187,6 +187,16 @@ make verify
 
 本批实际结果：`make verify` 退出 0；集成测试 97 PASS / 0 FAIL（3 个 `TestMockLDAP*` 因该轮未注入 LDAP 环境变量跳过，已在 LDAP 专项中执行并通过）。
 
+## 11. P1 整改注记（2026-12-01，覆盖本文件旧字段/202 假设）
+
+> 本文件第 1–10 节记录 2026-11-30 首版验收；P1 发布治理模型（`publish-model-redesign.md` v1.5）落地后，旧字段与首次公开语义已变化，复跑内网验收前必须按本节更新脚本/断言。
+
+- **旧字段已删除**：`packageSha256`、`recommendedVersionId`、`bookmarks.versionId` 等旧字段/请求参数不再存在；P1 使用 `dist.sha256`/`manifest`、`defaultVersionId`、作品级收藏。旧字段请求按契约返回 `400 field_removed`（见 `api-contract.md` §10）。
+- **首次公开/下架 202 语义按配置**：默认 `YAJI_PUBLISH_REVIEW=auto` 时首次公开直接 200 生效；仅 manual 模式返回 `202 approval_required` + approvalId，批准后执行才生效。管理员下架默认直接生效、不返回 202（P1 不做双人审批）。验收脚本不得无条件断言 202。
+- **迁移步骤**：内网实例升级必须按 [p1-migration-runbook.md](p1-migration-runbook.md) 执行 0008→0010 + `make p1-backfill APPLY=1`，核对 `remaining=0` 且 `works.slug` 收紧后再启动新后端；P0-03 存量归档转私清单需通知 owner。空库直接 `make seed`（0001→0010）。
+- **运维工具进镜像**：`yaji-backfill-p1`/`yaji-migrate-storage`/`yaji-gc-blobs` 已随 backend 镜像打包（`/app/`），离线备份→迁移→校验→恢复不再依赖宿主机 Go 工具链；GC/对账命令见 runbook §3。
+- **备份恢复**：`make backup`/`make restore` 默认路径已可用（`ENV=.env`、`OUT=backups/<UTC 时间>`、`BACKUP=backups/ 最新`），P1 的 dist/manifest 字节与 ref_count 一致性纳入恢复校验。
+
 ## 10. 数据边界与清理
 
 - 所有有写入的验收使用专用 compose 项目、专用数据库/桶/卷与合成账号；未操作现有开发库/桶/真实账号。

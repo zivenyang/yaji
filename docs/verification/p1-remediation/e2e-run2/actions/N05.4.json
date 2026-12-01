@@ -1,0 +1,10 @@
+{
+  "id": "N05.4",
+  "label": "收藏随作品保留（发版/撤回/转私）",
+  "result": "PASS",
+  "reason": "",
+  "note": "收藏=作品级；发版/撤回/转私再公开后仍保留",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/me/bookmarks"
+}

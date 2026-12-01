@@ -1,0 +1,10 @@
+{
+  "id": "N06.1",
+  "label": "包解析/可用性 API",
+  "result": "FAIL",
+  "reason": "availability HTTP 000",
+  "note": "",
+  "httpStatus": "000",
+  "method": "GET",
+  "path": "/api/packages/availability?slug=p1-e2e-probe"
+}

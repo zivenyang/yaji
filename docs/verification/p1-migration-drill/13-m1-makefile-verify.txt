@@ -1,0 +1,38 @@
+=== 2026-12-01T03:16:15Z M-1 复核：make p1-backfill APPLY=1（独立 drill 实例 PG 55442 / RustFS 59100，db=yaji_p1_m1_verify bucket=yaji-p1-m1；不使用共享 yaji/yaji_test/yaji_seedtest）===
+Makefile（commit 7232c80 已修正，已不再使用不存在的 -apply）:
+p1-backfill:
+	@cd $(BACKEND) && go run ./cmd/yaji-backfill-p1 $(if $(APPLY),-dry-run=false,-dry-run)
+
+--- [1] make p1-backfill APPLY=1（apply 路径，空库：迁移 0001→0009 + 回填 + 收紧）---
+=== P1 回填摘要（APPLY）===
+prerelease 变更=0 kind 变更=0 docSubtype 变更=0
+slug 赋值=0（生成=0 归一=0 锁时间=0）剩余空 slug=0
+default/latest 指针更新=0（清空=0）
+旧对象存储迁移：成功=0 失败=0
+schema 已收紧：works.slug NOT NULL
+make APPLY=1 exit=0
+
+--- [2] make p1-backfill（默认 dry-run 路径）---
+=== P1 回填摘要（DRY-RUN）===
+prerelease 变更=0 kind 变更=0 docSubtype 变更=0
+slug 赋值=0（生成=0 归一=0 锁时间=0）剩余空 slug=0
+default/latest 指针更新=0（清空=0）
+旧对象存储迁移：成功=0 失败=0
+make dry-run exit=0
+
+--- [3] 迁移后状态（空库 apply 应 schema=9 + slug NOT NULL）---
+ schema_version 
+----------------
+              9
+(1 row)
+
+ is_nullable 
+-------------
+ NO
+(1 row)
+
+
+--- [4] 旧错误用法（-apply 从未被 cmd 定义；Makefile 已不再使用，仅作 M-1 复现记录）---
+flag provided but not defined: -apply
+Usage of /Users/yangziwen/Library/Caches/go-build/1d/1db76eb12da4e185b11c54a8e15d325fc04263888b2124c987acf816e0aa749f-d/yaji-backfill-p1:
+=== 完成 ===

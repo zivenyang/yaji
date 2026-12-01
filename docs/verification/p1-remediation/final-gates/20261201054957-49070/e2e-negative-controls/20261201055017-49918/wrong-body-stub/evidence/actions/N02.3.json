@@ -1,0 +1,10 @@
+{
+  "id": "N02.3",
+  "label": "预发布不改变 @latest，@next 指向预发布",
+  "result": "SKIP",
+  "reason": "前置未就绪：N01.1 作品未创建",
+  "note": "",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/works"
+}

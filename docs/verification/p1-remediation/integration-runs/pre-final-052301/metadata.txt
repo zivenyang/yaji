@@ -1,0 +1,7 @@
+runId=pre-final-052301
+isolation=1
+project=yaji-it-ce22889d
+network=yaji-it-ce22889d-net
+dbName=yaji_it_ce22889d
+bucket=yaji-it-ce22889d
+cleanupFailures=0

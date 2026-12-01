@@ -12,6 +12,7 @@ const emptyInstance: InstanceInfo = {
   ldapEnabled: false,
   oidcEnabled: false,
   previewEnabled: true,
+  publishReview: 'auto',
 }
 
 export type RegisterInput = { username: string; displayName: string; password: string }

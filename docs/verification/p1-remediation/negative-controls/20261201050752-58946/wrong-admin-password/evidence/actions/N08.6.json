@@ -1,0 +1,10 @@
+{
+  "id": "N08.6",
+  "label": "失败返回 nextSteps",
+  "result": "PASS",
+  "reason": "",
+  "note": "错误返回 nextSteps 数量：1",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/works/wk_ag3q7fphu9qu5i8tj1o0/versions/ver_tu0jmjcmjorhtnhl2n40/publish"
+}

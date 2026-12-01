@@ -1,0 +1,10 @@
+{
+  "id": "N00.5",
+  "label": "公开发现流",
+  "result": "FAIL",
+  "reason": "响应缺少 items 数组",
+  "note": "",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/works?limit=5"
+}

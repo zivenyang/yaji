@@ -15,7 +15,7 @@ import (
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
 	"yaji/internal/model"
-	"yaji/internal/storage"
+	"yaji/internal/workstate"
 )
 
 // ---------- 点赞 ----------
@@ -58,6 +58,7 @@ func (s *Server) handleToggleLike(w http.ResponseWriter, r *http.Request) {
 
 // ---------- 收藏 ----------
 
+// bookmarkRequest 仅为识别旧客户端字段保留：P1 收藏是作品级关系，versionId 已移除。
 type bookmarkRequest struct {
 	VersionID string `json:"versionId"`
 }
@@ -68,37 +69,34 @@ func (s *Server) handlePutBookmark(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	var req bookmarkRequest
-	if err := httpx.DecodeJSON(r, &req); err != nil {
-		httpx.WriteError(w, r, err)
-		return
-	}
-	if req.VersionID == "" {
-		httpx.WriteError(w, r, s.invalid("versionId 不能为空"))
-		return
+	// 请求体可省略；P2-05：旧字段 versionId 出现即 400 invalid（即使值为空串），不做兼容映射。
+	if r.ContentLength != 0 && r.Body != nil {
+		var raw map[string]json.RawMessage
+		if err := httpx.DecodeJSON(r, &raw); err != nil {
+			httpx.WriteError(w, r, err)
+			return
+		}
+		if _, present := raw["versionId"]; present {
+			httpx.WriteError(w, r, s.invalid("收藏是作品级关系，不再接受 versionId"))
+			return
+		}
 	}
 	work, err := s.getWork(r.Context(), r.PathValue("workId"))
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	if !canReadWork(actor, work) {
-		httpx.WriteError(w, r, s.notFound())
+	if !s.requireReadableWork(w, r, actor, work) {
 		return
 	}
-	if _, err := s.getVersionInWork(r.Context(), work.ID, req.VersionID); err != nil {
-		httpx.WriteError(w, r, err)
-		return
-	}
-	_, err = s.Store.Exec(r.Context(), `insert into bookmarks(user_id,work_id,version_id,created_at)
-		values($1,$2,$3,now()) on conflict (user_id,work_id) do update set version_id=excluded.version_id, created_at=now()`,
-		actor.User.ID, work.ID, req.VersionID)
+	_, err = s.Store.Exec(r.Context(), `insert into bookmarks(user_id,work_id,created_at)
+		values($1,$2,now()) on conflict (user_id,work_id) do update set created_at=now()`, actor.User.ID, work.ID)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "收藏失败"))
 		return
 	}
-	s.audit(r, "work.bookmark", "work", work.ID, "success", "", map[string]any{"versionId": req.VersionID})
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"bookmarked": true, "versionId": req.VersionID, "operationId": httpx.OperationID(r.Context())})
+	s.audit(r, "work.bookmark", "work", work.ID, "success", "", nil)
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"bookmarked": true, "operationId": httpx.OperationID(r.Context())})
 }
 
 func (s *Server) handleDeleteBookmark(w http.ResponseWriter, r *http.Request) {
@@ -112,10 +110,7 @@ func (s *Server) handleDeleteBookmark(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	if !canReadWork(actor, work) {
-		httpx.WriteError(w, r, s.notFound())
-		return
-	}
+	// 取消收藏不要求作品当前可读：作品转私/下架后仍可清理自己的收藏。
 	tag, err := s.Store.Exec(r.Context(), `delete from bookmarks where user_id=$1 and work_id=$2`, actor.User.ID, work.ID)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "取消收藏失败"))
@@ -124,7 +119,7 @@ func (s *Server) handleDeleteBookmark(w http.ResponseWriter, r *http.Request) {
 	if tag.RowsAffected() > 0 {
 		s.audit(r, "work.unbookmark", "work", work.ID, "success", "", nil)
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"bookmarked": false, "versionId": nil, "operationId": httpx.OperationID(r.Context())})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"bookmarked": false, "operationId": httpx.OperationID(r.Context())})
 }
 
 // ---------- 文件 ----------
@@ -136,8 +131,7 @@ func (s *Server) handleVersionFiles(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	if !canReadWork(actor, work) {
-		httpx.WriteError(w, r, s.notFound())
+	if !s.requireReadableWork(w, r, actor, work) {
 		return
 	}
 	version, err := s.getVersionInWork(r.Context(), work.ID, r.PathValue("versionId"))
@@ -145,8 +139,8 @@ func (s *Server) handleVersionFiles(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	if !canReadVersion(actor, work, version) {
-		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "version_not_found", "指定版本不可见"))
+	// 所有者可读隔离/撤回版本的文件清单与 source 文本（Studio/治理需要，lead 裁决 b）。
+	if !s.requireReadableVersion(w, r, actor, work, version) {
 		return
 	}
 	files := make([]model.FileMeta, 0, len(version.Files))
@@ -164,8 +158,7 @@ func (s *Server) handleVersionFile(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	if !canReadWork(actor, work) {
-		httpx.WriteError(w, r, s.notFound())
+	if !s.requireReadableWork(w, r, actor, work) {
 		return
 	}
 	version, err := s.getVersionInWork(r.Context(), work.ID, r.PathValue("versionId"))
@@ -173,8 +166,7 @@ func (s *Server) handleVersionFile(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	if !canReadVersion(actor, work, version) {
-		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "version_not_found", "指定版本不可见"))
+	if !s.requireReadableVersion(w, r, actor, work, version) {
 		return
 	}
 	filePath := r.URL.Query().Get("path")
@@ -201,7 +193,7 @@ func (s *Server) handleVersionFile(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, httpx.Err(http.StatusUnsupportedMediaType, "unsupported", "二进制文件不提供文本正文；请使用下载票据"))
 		return
 	}
-	data, err := s.Blob.Get(r.Context(), storage.FileKey(version.ID, meta.Path))
+	data, err := s.readVersionFileBlob(r.Context(), *meta)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "file_not_found", "文件内容不存在"))
 		return
@@ -247,14 +239,12 @@ func escapePreviewPath(p string) string {
 }
 
 func (s *Server) handleDownloadTicket(w http.ResponseWriter, r *http.Request) {
+	// 票据 URL 是凭证，任何响应（含 403/404）都不得进入共享缓存。
+	w.Header().Set("Cache-Control", workstate.CacheControlPrivateNoStore)
 	actor := s.actor(r)
 	work, err := s.getWork(r.Context(), r.PathValue("workId"))
 	if err != nil {
 		httpx.WriteError(w, r, err)
-		return
-	}
-	if !canReadWork(actor, work) {
-		httpx.WriteError(w, r, s.notFound())
 		return
 	}
 	version, err := s.getVersionInWork(r.Context(), work.ID, r.PathValue("versionId"))
@@ -262,12 +252,7 @@ func (s *Server) handleDownloadTicket(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	if !canReadVersion(actor, work, version) {
-		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "version_not_found", "指定版本不可见"))
-		return
-	}
-	if version.Status != "published" {
-		httpx.WriteError(w, r, s.conflict("invalid_state", "只能为已发布版本创建下载票据"))
+	if !s.guardDownloadTicket(w, r, actor, work, version) {
 		return
 	}
 	agent, _ := r.Context().Value(agentToolContextKey{}).(bool)
@@ -283,7 +268,7 @@ func (s *Server) handleDownloadTicket(w http.ResponseWriter, r *http.Request) {
 	s.audit(r, "version.download_ticket", "version", version.ID, "success", "", map[string]any{"workId": work.ID})
 	if agent {
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
-			"downloadId": ticketID, "versionId": version.ID, "sha256": version.PackageSHA256,
+			"downloadId": ticketID, "versionId": version.ID, "sha256": distDigest(version),
 			"size": packageSize(r.Context(), s, version), "expiresAt": expires, "method": http.MethodGet,
 			"url": strings.TrimRight(s.Cfg.PublicOrigin, "/") + "/api/transfers/downloads/by-id/" + ticketID,
 		})
@@ -291,28 +276,35 @@ func (s *Server) handleDownloadTicket(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.WriteJSON(w, http.StatusOK, model.DownloadTicketView{
 		URL:       strings.TrimRight(s.Cfg.PublicOrigin, "/") + "/api/transfers/downloads/" + token,
-		SHA256:    version.PackageSHA256,
+		SHA256:    distDigest(version),
 		Size:      packageSize(r.Context(), s, version),
 		ExpiresAt: expires,
 	})
 }
 
-func packageSize(ctx context.Context, s *Server, v *model.Version) int64 {
-	if data, err := s.Blob.Get(ctx, storage.PackageKey(v.ID)); err == nil {
-		return int64(len(data))
+// distDigest 返回下载摘要：P1 对外分发使用确定性 tarball 的 dist_sha256。
+// TODO(p1): P1-06 接入 tarball 后 dist_sha256 必须存在；当前尚未生成时返回空串，
+// 由 P1-06 把“缺失 dist”改成显式错误。
+func distDigest(v *model.WorkVersion) string {
+	if v == nil || v.DistSHA256 == nil {
+		return ""
+	}
+	return *v.DistSHA256
+}
+
+func packageSize(ctx context.Context, s *Server, v *model.WorkVersion) int64 {
+	if v != nil && v.DistSize != nil {
+		return *v.DistSize
 	}
 	return 0
 }
 
 func (s *Server) handlePreviewTicket(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", workstate.CacheControlPrivateNoStore)
 	actor := s.actor(r)
 	work, err := s.getWork(r.Context(), r.PathValue("workId"))
 	if err != nil {
 		httpx.WriteError(w, r, err)
-		return
-	}
-	if !canReadWork(actor, work) {
-		httpx.WriteError(w, r, s.notFound())
 		return
 	}
 	version, err := s.getVersionInWork(r.Context(), work.ID, r.PathValue("versionId"))
@@ -320,16 +312,15 @@ func (s *Server) handlePreviewTicket(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	if !canReadVersion(actor, work, version) {
-		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "version_not_found", "指定版本不可见"))
-		return
-	}
 	if !s.Cfg.PreviewEnabled {
 		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "not_found", "预览服务已关闭"))
 		return
 	}
-	if version.Status != "published" || version.PreviewEntry == nil || *version.PreviewEntry == "" {
-		httpx.WriteError(w, r, s.conflict("preview_unavailable", "该版本没有可用的网页预览入口或尚未发布"))
+	if !s.guardPreviewTicket(w, r, actor, work, version) {
+		return
+	}
+	if version.PreviewEntry == nil || *version.PreviewEntry == "" {
+		httpx.WriteError(w, r, s.conflict("preview_unavailable", "该版本没有可用的网页预览入口"))
 		return
 	}
 	_, token, expires, err := s.createTicket(r.Context(), "preview", work.ID, version.ID, work.Visibility, actor)
@@ -340,6 +331,34 @@ func (s *Server) handlePreviewTicket(w http.ResponseWriter, r *http.Request) {
 	u := strings.TrimRight(s.Cfg.PreviewBaseURL, "/") + "/pv/" + token + "/" + escapePreviewPath(*version.PreviewEntry)
 	s.audit(r, "version.preview_ticket", "version", version.ID, "success", "", map[string]any{"workId": work.ID})
 	httpx.WriteJSON(w, http.StatusOK, model.PreviewTicketView{URL: u, ExpiresAt: expires})
+}
+
+// guardDownloadTicket 守卫下载票据签发：统一走 workstate.CanDistribute（P0-02）。
+// 仅公开未下架 + 已发布 + allowDownload=true 允许；私有/下架/隔离/撤回一律不出字节。
+func (s *Server) guardDownloadTicket(w http.ResponseWriter, r *http.Request, actor *auth.Actor, work *model.Work, version *model.WorkVersion) bool {
+	if version == nil {
+		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, workstate.CodeVersionNotFound, "指定版本不可见"))
+		return false
+	}
+	if err := workstate.CanDistribute(workProjection(work), versionProjection(version), workstateViewer(actor), work.AllowDownload); err != nil {
+		s.writeWorkstateError(w, r, err)
+		return false
+	}
+	return true
+}
+
+// guardPreviewTicket 守卫预览票据签发：预览不受 allowDownload 影响（lead 裁决），
+// 只校验可见性/治理/版本状态；私有作品仅所有者可预览。
+func (s *Server) guardPreviewTicket(w http.ResponseWriter, r *http.Request, actor *auth.Actor, work *model.Work, version *model.WorkVersion) bool {
+	if version == nil {
+		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, workstate.CodeVersionNotFound, "指定版本不可见"))
+		return false
+	}
+	if err := workstate.CanPreview(workProjection(work), versionProjection(version), workstateViewer(actor)); err != nil {
+		s.writeWorkstateError(w, r, err)
+		return false
+	}
+	return true
 }
 
 // createTicket 创建下载/预览票据，只把哈希写入数据库。
@@ -383,6 +402,17 @@ func (s *Server) createTicket(ctx context.Context, kind, workID, versionID, visi
 	return id, token, expires, err
 }
 
+// revokeVersionTickets 撤销单个版本未撤销的预览/下载票据（隔离/撤回/下架单版）。
+func revokeVersionTickets(ctx context.Context, q db.Queryer, versionID string) error {
+	if _, err := q.Exec(ctx, `update preview_tickets set revoked_at=now() where version_id=$1 and revoked_at is null`, versionID); err != nil {
+		return err
+	}
+	if _, err := q.Exec(ctx, `update download_tickets set revoked_at=now() where version_id=$1 and revoked_at is null`, versionID); err != nil {
+		return err
+	}
+	return nil
+}
+
 // revokeWorkTickets 撤销作品所有未撤销的预览/下载票据（转私、撤回等场景）。
 func revokeWorkTickets(ctx context.Context, tx db.Queryer, workID string) error {
 	if _, err := tx.Exec(ctx, `update preview_tickets set revoked_at=now() where work_id=$1 and revoked_at is null`, workID); err != nil {
@@ -423,67 +453,89 @@ func (s *Server) handleMyBookmarks(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
+	limit, err := httpx.QueryInt(r, "limit", 50, 1, 100)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	cursor, err := httpx.DecodeCursor(r.URL.Query().Get("cursor"))
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	offset := 0
+	if cursor != nil {
+		if f, ok := cursor["o"].(float64); ok && f >= 0 {
+			offset = int(f)
+		}
+	}
+	// 收藏是作品级关系（0008 已删除 bookmarks.version_id）；作品转私/下架后仍保留并展示不可读原因。
 	rows, err := db.All[struct {
 		WorkID    string    `db:"work_id"`
-		VersionID string    `db:"version_id"`
 		CreatedAt time.Time `db:"created_at"`
-	}](r.Context(), s.Store, `select work_id, version_id, created_at from bookmarks where user_id=$1 order by created_at desc limit 100`, actor.User.ID)
+	}](r.Context(), s.Store, `select work_id, created_at from bookmarks where user_id=$1
+		order by created_at desc limit $2 offset $3`, actor.User.ID, limit+1, offset)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取收藏失败"))
 		return
 	}
-	type pair struct {
-		workID, versionID string
+	hasNext := len(rows) > limit
+	if hasNext {
+		rows = rows[:limit]
 	}
-	visible := []pair{}
-	works := []model.Work{}
+	works := make([]model.Work, 0, len(rows))
+	workByID := make(map[string]model.Work, len(rows))
+	readable := make(map[string]bool, len(rows))
 	for _, row := range rows {
-		work, err := s.getWork(r.Context(), row.WorkID)
-		if err != nil || !canReadWork(actor, work) {
+		work, werr := s.getWork(r.Context(), row.WorkID)
+		if werr != nil {
+			// 作品被删除时数据库级联删除收藏关系；理论上不会出现，跳过脏行。
 			continue
 		}
-		visible = append(visible, pair{row.WorkID, row.VersionID})
-		works = append(works, *work)
+		workByID[work.ID] = *work
+		readable[work.ID] = canReadWork(actor, work)
+		if readable[work.ID] {
+			// 只对“当前可读”的作品构建实时完整卡片，避免不可读收藏泄露最新内容。
+			works = append(works, *work)
+		}
 	}
 	cards, _ := s.buildCards(r.Context(), actor, works)
-	cardMap := map[string]model.WorkCard{}
+	cardMap := make(map[string]model.WorkCard, len(cards))
 	for _, c := range cards {
 		cardMap[c.ID] = c
 	}
-	items := make([]model.BookmarkView, 0, len(visible))
-	for _, p := range visible {
-		card, ok := cardMap[p.workID]
-		if !ok {
+	items := make([]model.BookmarkView, 0, len(rows))
+	for _, row := range rows {
+		work, exists := workByID[row.WorkID]
+		if !exists {
 			continue
 		}
-		var status *string
-		var version *model.Version
-		if v, err := s.getVersionInWork(r.Context(), p.workID, p.versionID); err == nil {
-			version = v
-			st := v.Status
-			status = &st
+		if readable[row.WorkID] {
+			card, ok := cardMap[row.WorkID]
+			if !ok {
+				continue
+			}
+			items = append(items, model.BookmarkView{Work: card, Readable: true, BookmarkedAt: row.CreatedAt})
+			continue
 		}
-		readable := version != nil && canReadVersion(actor, mustWork(card, works), version)
-		if version != nil && version.Status != "published" {
-			readable = false
+		// P1-13：不可读收藏只返回最小占位/快照（id/title/state），不带实时摘要、协议、
+		// 统计、最新版本指针等，避免从收藏侧通道泄露当前内容。
+		placeholder := model.WorkCard{
+			ID: work.ID, Title: work.Title, State: workState(&work),
+			Archived:   work.ArchivedAt != nil,
+			Moderation: model.WorkModerationView{State: work.ModerationState},
+			Tags:       []string{},
 		}
-		bv := model.BookmarkView{Work: card, VersionID: p.versionID, VersionStatus: status, Readable: readable}
-		if !readable {
-			reason := "收藏版本已撤回或不可用"
-			bv.UnavailableReason = &reason
-		}
-		items = append(items, bv)
+		reason := "作品当前不可读（已下架或已转私有）"
+		items = append(items, model.BookmarkView{
+			Work: placeholder, Readable: false, UnavailableReason: &reason, BookmarkedAt: row.CreatedAt,
+		})
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": items})
-}
-
-func mustWork(card model.WorkCard, works []model.Work) *model.Work {
-	for i := range works {
-		if works[i].ID == card.ID {
-			return &works[i]
-		}
+	resp := map[string]any{"items": items}
+	if hasNext {
+		resp["nextCursor"] = httpx.EncodeCursor(httpx.Cursor{"o": offset + limit})
 	}
-	return nil
+	httpx.WriteJSON(w, http.StatusOK, resp)
 }
 
 // ---------- JSON 字段校验 ----------

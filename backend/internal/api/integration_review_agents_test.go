@@ -2,9 +2,15 @@ package api_test
 
 import (
 	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"strings"
 	"testing"
+
+	"yaji/internal/db"
+	"yaji/internal/model"
 )
 
 // TestAgentEntryPointsAndEvidence 覆盖复审 P1：MCP 续办入口（维护者待办、按 ID 查审批、
@@ -31,7 +37,7 @@ func TestAgentEntryPointsAndEvidence(t *testing.T) {
 		name, _ := m["name"].(string)
 		toolMap[name] = m
 	}
-	for _, name := range []string{"yaji_list_feedback_todo", "yaji_get_approval", "yaji_admin_withdraw_version", "yaji_record_version_evidence"} {
+	for _, name := range []string{"yaji_list_feedback_todo", "yaji_get_approval", "yaji_admin_takedown_version", "yaji_record_version_evidence"} {
 		tool := toolMap[name]
 		if tool == nil {
 			t.Fatalf("tools/list 缺少工具 %s", name)
@@ -68,7 +74,8 @@ func TestAgentEntryPointsAndEvidence(t *testing.T) {
 		t.Fatalf("维护者待办应包含 quality 反馈: %+v", res)
 	}
 
-	// 按 ID 查审批。
+	// 按 ID 查审批（manual 模式专属，默认模式不产生审批）。
+	e.cfg.PublishReview = "manual"
 	work2 := owner.createWork("Agent 审批作品", "site")
 	v2 := owner.createVersion(work2, "v1.0.0", "index.html", htmlDoc("agent apr"))
 	owner.publish(work2, v2["id"].(string))
@@ -81,45 +88,51 @@ func TestAgentEntryPointsAndEvidence(t *testing.T) {
 	if got, _ := res["object"].(map[string]any)["status"].(string); got != "pending" {
 		t.Fatalf("审批状态期望 pending，实际 %q", got)
 	}
+	// 默认模式恢复：后续用例按默认放行执行。
+	e.cfg.PublishReview = "auto"
 
 	// 治理撤回：成员令牌因 scope 不足被 MCP 拒绝。
 	status, out, _ = mcpPost(t, e.origin, ownerToken, map[string]any{
 		"jsonrpc": "2.0", "id": 2, "method": "tools/call",
-		"params": map[string]any{"name": "yaji_admin_withdraw_version", "arguments": map[string]any{
-			"workId": workID, "versionId": v["id"], "reason": "越权撤回",
+		"params": map[string]any{"name": "yaji_admin_takedown_version", "arguments": map[string]any{
+			"workId": workID, "versionId": v["id"], "category": "other", "reason": "越权治理处置理由不少于十个字",
 		}},
 	})
 	if status != http.StatusForbidden {
 		t.Fatalf("成员调用治理撤回期望 403，实际 %d %+v", status, out)
 	}
 
-	// 管理员撤回非推荐版本 → 直接生效；撤回推荐版 → 需要另一名管理员审批。
+	// 管理员单版处置 = quarantined，直接生效、不走审批（§3.5.2、lead 裁决 3/4）。
 	work3 := owner.createWork("Agent 撤回作品", "site")
 	v31 := owner.createVersion(work3, "v1.0.0", "index.html", htmlDoc("wd v1"))
 	e.publishPublic(t, owner, admin, work3, v31["id"].(string))
 	v32 := owner.createVersion(work3, "v1.1.0", "index.html", htmlDoc("wd v2"))
 	owner.publish(work3, v32["id"].(string))
-	isErr, res = mcpCallTool(t, e.origin, adminToken, "yaji_admin_withdraw_version", map[string]any{
-		"workId": work3, "versionId": v32["id"], "reason": "治理撤回非推荐版",
+	isErr, res = mcpCallTool(t, e.origin, adminToken, "yaji_admin_takedown_version", map[string]any{
+		"workId": work3, "versionId": v32["id"], "category": "other", "reason": "治理隔离默认版本理由",
 	}, "")
 	if isErr {
-		t.Fatalf("治理撤回失败: %+v", res)
+		t.Fatalf("治理隔离失败: %+v", res)
 	}
-	withdrawn := res["object"].(map[string]any)["version"].(map[string]any)
-	if withdrawn["status"] != "withdrawn" {
-		t.Fatalf("治理撤回后状态应为 withdrawn: %+v", withdrawn)
+	quarantined := res["object"].(map[string]any)["version"].(map[string]any)
+	if quarantined["status"] != "quarantined" {
+		t.Fatalf("管理员单版处置后状态应为 quarantined: %+v", quarantined)
 	}
-	isErr, res = mcpCallTool(t, e.origin, adminToken, "yaji_admin_withdraw_version", map[string]any{
-		"workId": work3, "versionId": v31["id"], "reason": "治理撤回推荐版",
+	// 隔离默认版后指针自动回退到 v31。
+	if got := res["object"].(map[string]any)["defaultVersionId"]; got != v31["id"] {
+		t.Fatalf("隔离默认版后指针应回退到 v1.0.0: %v", got)
+	}
+	isErr, res = mcpCallTool(t, e.origin, adminToken, "yaji_admin_takedown_version", map[string]any{
+		"workId": work3, "versionId": v31["id"], "category": "other", "reason": "治理隔离旧版本的理由",
 	}, "")
 	if isErr {
-		t.Fatalf("治理撤回推荐版应创建审批: %+v", res)
+		t.Fatalf("治理隔离旧版失败: %+v", res)
 	}
-	if res["object"].(map[string]any)["approvalId"] == nil {
-		t.Fatalf("撤回推荐版应返回 approvalId: %+v", res)
+	if res["object"].(map[string]any)["approvalId"] != nil {
+		t.Fatalf("P1 管理员处置不应创建审批: %+v", res)
 	}
-	if res["status"] != "pending_approval" {
-		t.Fatalf("撤回推荐版状态期望 pending_approval，实际 %v", res["status"])
+	if res["status"] == "pending_approval" {
+		t.Fatalf("管理员处置不应 pending_approval: %+v", res)
 	}
 
 	// 版本验证证据：MCP 写入口 + VersionView.evidence 读取。
@@ -188,8 +201,9 @@ func TestAgentEntryPointsAndEvidence(t *testing.T) {
 	}
 }
 
-// TestDownloadOriginalFilenameAndContentType 覆盖复审 P2：下载使用上传时保存的
-// 原始文件名与 Content-Type；单 HTML 保留 .html，ZIP 保留 .zip。
+// TestDownloadOriginalFilenameAndContentType 覆盖 P1 分发语义：下载内容为确定性
+// tarball（application/gzip、<owner>-<slug>-<semver>.tgz），字节 SHA-256 == dist_sha256，
+// 原始上传包（单 HTML / ZIP）不再作为下载载体。
 func TestDownloadOriginalFilenameAndContentType(t *testing.T) {
 	e := getEnv(t)
 	owner := e.register(t, "下载头所有者")
@@ -198,40 +212,63 @@ func TestDownloadOriginalFilenameAndContentType(t *testing.T) {
 	html := htmlDoc("下载头单页")
 	v1 := owner.createVersion(workID, "v1.0.0", "index.html", html)
 	owner.publish(workID, v1["id"].(string))
-	dl1 := owner.mustStatus(http.StatusOK, http.MethodPost,
-		"/api/works/"+workID+"/versions/"+v1["id"].(string)+"/download-ticket", nil)
-	status, hdr, data := owner.do(http.MethodGet, dl1["url"].(string), nil, "", nil)
-	if status != http.StatusOK {
-		t.Fatalf("单 HTML 下载失败: %d", status)
+	// P0-02：私有作品不提供分发字节，下载语义在公开作品上验证。
+	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
+
+	dist := func(versionID string) (sha string, size int64, wantName string) {
+		t.Helper()
+		version, err := db.One[model.WorkVersion](context.Background(), e.store,
+			`select * from work_versions where id=$1`, versionID)
+		if err != nil || version.DistSHA256 == nil {
+			t.Fatalf("版本 %s 缺少 dist_sha256: %v", versionID, err)
+		}
+		work, err := db.One[model.Work](context.Background(), e.store, `select * from works where id=$1`, workID)
+		if err != nil || work.Slug == nil {
+			t.Fatalf("读取作品 slug 失败: %v", err)
+		}
+		var username string
+		if err := e.store.QueryRow(context.Background(), `select username from users where id=$1`, work.OwnerID).Scan(&username); err != nil {
+			t.Fatalf("读取所有者用户名失败: %v", err)
+		}
+		return *version.DistSHA256, *version.DistSize, username + "-" + *work.Slug + "-" + version.Semver + ".tgz"
 	}
-	if !strings.HasPrefix(hdr.Get("Content-Type"), "text/html") {
-		t.Fatalf("单 HTML 下载 Content-Type 期望 text/html，实际 %q", hdr.Get("Content-Type"))
+	download := func(versionID, step string) []byte {
+		t.Helper()
+		dl := owner.mustStatus(http.StatusOK, http.MethodPost,
+			"/api/works/"+workID+"/versions/"+versionID+"/download-ticket", nil)
+		status, hdr, data := owner.do(http.MethodGet, dl["url"].(string), nil, "", nil)
+		if status != http.StatusOK {
+			t.Fatalf("%s 下载失败: %d %s", step, status, data)
+		}
+		if ct := hdr.Get("Content-Type"); !strings.HasPrefix(ct, "application/gzip") {
+			t.Fatalf("%s Content-Type 期望 application/gzip，实际 %q", step, ct)
+		}
+		sha, size, wantName := dist(versionID)
+		if dl["sha256"] != sha || int64(dl["size"].(float64)) != size {
+			t.Fatalf("%s 票据摘要/大小应等于 dist（%s/%d），实际 %+v", step, sha, size, dl)
+		}
+		disp := hdr.Get("Content-Disposition")
+		if !strings.Contains(disp, wantName) || !strings.Contains(disp, ".tgz") {
+			t.Fatalf("%s 下载文件名期望 %s，实际 %q", step, wantName, disp)
+		}
+		sum := sha256.Sum256(data)
+		if "sha256:"+hex.EncodeToString(sum[:]) != sha {
+			t.Fatalf("%s 下载字节 SHA-256 与 dist_sha256 不一致", step)
+		}
+		return data
 	}
-	disp := hdr.Get("Content-Disposition")
-	if !strings.Contains(disp, "index.html") || strings.Contains(disp, ".zip") {
-		t.Fatalf("单 HTML 下载文件名应保留 .html，实际 %q", disp)
-	}
-	if !bytes.Equal(data, html) {
-		t.Fatalf("单 HTML 下载内容不一致")
+
+	body := download(v1["id"].(string), "单 HTML 版本")
+	if content := readTarballFile(t, body, "index.html"); !bytes.Equal(content, html) {
+		t.Fatalf("单 HTML 版本的 tarball 内文件内容不一致")
 	}
 
 	zipData := mustZip(t, map[string][]byte{"index.html": htmlDoc("zip 内页")})
 	v2 := owner.createVersion(workID, "v1.1.0", "bundle.zip", zipData)
 	owner.publish(workID, v2["id"].(string))
-	dl2 := owner.mustStatus(http.StatusOK, http.MethodPost,
-		"/api/works/"+workID+"/versions/"+v2["id"].(string)+"/download-ticket", nil)
-	status, hdr, data = owner.do(http.MethodGet, dl2["url"].(string), nil, "", nil)
-	if status != http.StatusOK {
-		t.Fatalf("ZIP 下载失败: %d", status)
-	}
-	if hdr.Get("Content-Type") != "application/zip" {
-		t.Fatalf("ZIP 下载 Content-Type 期望 application/zip，实际 %q", hdr.Get("Content-Type"))
-	}
-	if disp := hdr.Get("Content-Disposition"); !strings.Contains(disp, "bundle.zip") {
-		t.Fatalf("ZIP 下载文件名应保留 .zip，实际 %q", disp)
-	}
-	if !bytes.Equal(data, zipData) {
-		t.Fatalf("ZIP 下载内容不一致")
+	body = download(v2["id"].(string), "ZIP 版本")
+	if content := readTarballFile(t, body, "index.html"); !bytes.Equal(content, htmlDoc("zip 内页")) {
+		t.Fatalf("ZIP 版本的 tarball 内文件内容不一致")
 	}
 }
 

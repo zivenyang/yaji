@@ -1,0 +1,7 @@
+runId=20261201051146-77933
+isolation=1
+project=yaji-it-12ae377b
+network=yaji-it-12ae377b-net
+dbName=yaji_it_12ae377b
+bucket=yaji-it-12ae377b
+cleanupFailures=0

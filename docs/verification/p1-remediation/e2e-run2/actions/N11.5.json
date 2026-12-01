@@ -1,0 +1,10 @@
+{
+  "id": "N11.5",
+  "label": "撤回后旧票据失效 + 旧字段 field_removed",
+  "result": "FAIL",
+  "reason": "票据回归：下载票据 HTTP 403",
+  "note": "",
+  "httpStatus": "403",
+  "method": "POST",
+  "path": "/api/works/wk_e0bd4j1fj1l4ur6m1000/versions/ver_0ivoq0lm0tm35nfo1o40/download-ticket"
+}

@@ -24,6 +24,7 @@ const browseRoute = createRoute({
     sort: search.sort === 'latest' || search.sort === 'popular' || search.sort === 'featured' ? search.sort : undefined,
     env: typeof search.env === 'string' && Object.hasOwn(workEnvironments, search.env) ? search.env as WorkEnvironment : undefined,
     tags: normalizeTagSearch(search.tags),
+    includeArchived: search.includeArchived === '0' || search.includeArchived === 'false' || search.includeArchived === 0 || search.includeArchived === false ? false : undefined,
   }),
   component: BrowseRoute,
 })
@@ -37,13 +38,14 @@ const adminRoute = createRoute({ getParentRoute: () => rootRoute, path: '/admin'
 const adminOverviewRoute = createRoute({ getParentRoute: () => adminRoute, path: '/', component: lazyRouteComponent(() => import('@/features/admin'), 'AdminOverview') })
 const adminContentRoute = createRoute({ getParentRoute: () => adminRoute, path: 'content', validateSearch: validateAdminContentSearch, component: lazyRouteComponent(() => import('@/features/admin'), 'AdminContentPage') })
 const adminApprovalsRoute = createRoute({ getParentRoute: () => adminRoute, path: 'approvals', component: lazyRouteComponent(() => import('@/features/admin'), 'AdminApprovalsPage') })
+const adminModerationRoute = createRoute({ getParentRoute: () => adminRoute, path: 'moderation', validateSearch: (search: Record<string, unknown>): { tab?: 'quarantine' | 'appeals' } => ({ tab: search.tab === 'quarantine' ? 'quarantine' : search.tab === 'appeals' ? 'appeals' : undefined }), component: lazyRouteComponent(() => import('@/features/admin'), 'AdminModerationPage') })
 const adminReportsRoute = createRoute({ getParentRoute: () => adminRoute, path: 'reports', validateSearch: (search: Record<string, unknown>): { queue?: 'quality' } => ({ queue: search.queue === 'quality' ? 'quality' : undefined }), component: lazyRouteComponent(() => import('@/features/admin'), 'AdminReportsPage') })
 const adminMembersRoute = createRoute({ getParentRoute: () => adminRoute, path: 'members', component: lazyRouteComponent(() => import('@/features/admin'), 'AdminMembersPage') })
 const adminJobsRoute = createRoute({ getParentRoute: () => adminRoute, path: 'jobs', component: lazyRouteComponent(() => import('@/features/admin'), 'AdminJobsPage') })
 const adminSettingsRoute = createRoute({ getParentRoute: () => adminRoute, path: 'settings', component: lazyRouteComponent(() => import('@/features/admin'), 'AdminSettingsPage') })
 const adminAuditRoute = createRoute({ getParentRoute: () => adminRoute, path: 'audit', component: lazyRouteComponent(() => import('@/features/admin'), 'AdminAuditPage') })
 
-const routeTree = rootRoute.addChildren([browseRoute, workRoute, userRoute, previewRoute, studioRoute, studioWorkRoute, agentConnectRoute, adminRoute.addChildren([adminOverviewRoute, adminContentRoute, adminApprovalsRoute, adminReportsRoute, adminMembersRoute, adminJobsRoute, adminSettingsRoute, adminAuditRoute])])
+const routeTree = rootRoute.addChildren([browseRoute, workRoute, userRoute, previewRoute, studioRoute, studioWorkRoute, agentConnectRoute, adminRoute.addChildren([adminOverviewRoute, adminContentRoute, adminModerationRoute, adminApprovalsRoute, adminReportsRoute, adminMembersRoute, adminJobsRoute, adminSettingsRoute, adminAuditRoute])])
 const router = createRouter({ routeTree, scrollRestoration: true, defaultPreload: 'intent' })
 
 declare module '@tanstack/react-router' { interface Register { router: typeof router } }

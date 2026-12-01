@@ -1,0 +1,32 @@
+=== 2026-12-01T02:49:17Z 旧库夹具（模拟生产 0007 实例）===
+project=yaji-p1-drill070  db=yaji_p1_drill070  bucket=yaji-p1-drill070
+[0] 重建空库
+DROP DATABASE
+CREATE DATABASE
+DROP DATABASE
+[1] 只执行 0001-0007（旧 schema）
+  psql -1 0001-0007 exit=0
+[1b] 按迁移执行器格式补 schema_migrations 记录（真实旧实例由 yajid 迁移，会留记录）
+CREATE TABLE
+INSERT 0 7
+ERROR:  syntax error at or near "\"
+LINE 1: select string_agg(version::text,\",\" order by version) from...
+                                        ^
+  schema_migrations: 
+[2] 写入存量数据并统计
+  fixture exit=0
+         t          | count 
+--------------------+-------
+ users              |     2
+ works              |     6
+ work_versions      |     7
+ published_versions |     7
+ pending_approvals  |     4
+ likes              |     2
+ bookmarks          |     2
+ feedback           |     2
+(8 rows)
+
+[3] 旧对象上传到独立 bucket（versions/<verId>/...）
+  旧对象总数: 15
+=== 完成 ===

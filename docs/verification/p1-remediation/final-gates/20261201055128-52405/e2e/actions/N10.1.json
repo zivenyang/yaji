@@ -1,0 +1,10 @@
+{
+  "id": "N10.1",
+  "label": "只读 Registry .well-known",
+  "result": "PASS",
+  "reason": "",
+  "note": "",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/registry/.well-known"
+}

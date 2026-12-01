@@ -1,10 +1,10 @@
-import { BookOpen, Code2, FileText, Globe, Plug, Puzzle, Quote } from 'lucide-react'
+import { BookOpen, Code2, FileArchive, FileText, Globe, Plug, Puzzle, Quote } from 'lucide-react'
 import type { WorkKind } from '@/lib/api-types'
 import { useI18n } from '@/lib/i18n-context'
 import { workKindLabel } from '@/lib/labels'
 import { cn } from '@/lib/utils'
 
-export const workKindIcons = { site: Globe, skill: Code2, doc: FileText, prompt: Quote, mcp: Plug, plugin: Puzzle } as const
+export const workKindIcons = { site: Globe, skill: Code2, doc: FileText, prompt: Quote, mcp: Plug, plugin: Puzzle, bundle: FileArchive } as const
 
 const packagedCovers = new Set(['notes', 'ridge', 'city', 'atlas', 'letters', 'mapkit', 'connector', 'tide', 'spectrum'])
 // The Go service may name a default design by artifact kind instead of a cover
@@ -24,14 +24,14 @@ function safeCover(cover?: string | null) {
  * missing cover becomes a quiet typographic plate instead of a broken image.
  */
 export function WorkCover({ kind, cover, sampleText, className, eager = false }: {
-  kind: WorkKind
+  kind: WorkKind | null
   cover?: string | null
   sampleText?: string
   className?: string
   eager?: boolean
 }) {
   const { t } = useI18n()
-  const Icon = workKindIcons[kind] ?? BookOpen
+  const Icon = kind ? workKindIcons[kind] : BookOpen
   const source = safeCover(cover)
   if (source) return <div className={cn('aspect-[16/10] overflow-hidden bg-muted', className)}>
     <img src={source} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" className="size-full object-cover" />

@@ -5,7 +5,7 @@ import type { VersionSummary, VersionView, WorkCard } from '@/lib/api-types'
 import { useI18n } from '@/lib/i18n-context'
 import { formatDateTime } from '@/lib/i18n'
 import type { Translate } from '@/lib/i18n'
-import { formatCheckText, versionStatusText } from '@/lib/labels'
+import { copyrightSummary, formatCheckText, licenseSummary, versionStatusText } from '@/lib/labels'
 
 function evidenceValue(entry: Record<string, unknown>, key: string): string | null {
   const value = entry[key]
@@ -26,6 +26,17 @@ function evidenceEntries(t: Translate, entry: Record<string, unknown>): { label:
   return rows
 }
 
+function formatBytes(size: number, unknown: string): string {
+  if (!Number.isFinite(size) || size < 0) return unknown
+  if (size < 1024) return `${size} B`
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KiB`
+  return `${(size / (1024 * 1024)).toFixed(1)} MiB`
+}
+
+/**
+ * 版本证据区：固定版本、摘要、协议、格式检查、预发布/默认/最新与归档状态分开
+ * 展示（§6.2）。版本级下架/隔离状态由 status=quarantined 表达，不混入格式检查。
+ */
 export function VersionEvidence({ work, version, versions, onSelectVersion }: {
   work: WorkCard
   version: VersionView
@@ -34,6 +45,8 @@ export function VersionEvidence({ work, version, versions, onSelectVersion }: {
 }) {
   const { t, language } = useI18n()
   const publishedAt = formatDateTime(version.publishedAt, language)
+  const isDefault = work.defaultVersionId === version.id
+  const isLatest = work.latestVersion?.id === version.id
   return <Card>
     <CardHeader>
       <CardTitle><h2>{t('evidence.title')}</h2></CardTitle>
@@ -41,16 +54,24 @@ export function VersionEvidence({ work, version, versions, onSelectVersion }: {
     <CardContent className="grid gap-4">
       <div className="flex flex-wrap gap-2">
         <Badge variant="outline">{version.id} · {version.semver}</Badge>
-        <Badge variant="outline">{versionStatusText(t, version.status)}</Badge>
+        {version.prerelease ? <Badge variant="secondary">{t('evidence.badge.prerelease')}</Badge>
+          : <Badge variant="outline">{t('common.stableVersion')}</Badge>}
+        {isDefault ? <Badge variant="secondary">{t('evidence.badge.default')}</Badge> : null}
+        {isLatest && !isDefault ? <Badge variant="outline">{t('evidence.badge.latest')}</Badge> : null}
+        <Badge variant={version.status === 'quarantined' ? 'destructive' : 'outline'}>{versionStatusText(t, version.status)}</Badge>
         <Badge variant="outline">{formatCheckText(t, version.formatCheck)}</Badge>
         <Badge variant="outline">{version.evidence.length ? t('evidence.count', { count: version.evidence.length }) : t('evidence.emptyBadge')}</Badge>
-        {work.recommendedVersionId === version.id ? <Badge variant="secondary">{t('evidence.currentRecommended')}</Badge> : null}
       </div>
+
+      {version.status === 'quarantined' ? <p role="note" className="text-sm text-destructive">{t('evidence.quarantined')}</p> : null}
+      {version.prerelease ? <p className="text-sm text-muted-foreground">{t('evidence.prereleaseNote')}</p> : null}
 
       <dl className="grid min-w-0 gap-2 text-sm">
         <div className="min-w-0"><dt className="font-medium">{t('evidence.versionNotes')}</dt><dd className="text-muted-foreground wrap-anywhere">{version.notes || t('evidence.notesEmpty')}</dd></div>
         <div className="min-w-0"><dt className="font-medium">{t('evidence.digest')}</dt><dd><code className="block rounded bg-muted p-2 text-xs wrap-anywhere">{version.digest || t('evidence.digestMissing')}</code></dd></div>
-        <div className="min-w-0"><dt className="font-medium">{t('evidence.package')}</dt><dd><code className="block rounded bg-muted p-2 text-xs wrap-anywhere">{version.packageSha256 || t('evidence.digestMissing')}</code></dd></div>
+        <div className="min-w-0"><dt className="font-medium">{t('evidence.dist')}</dt><dd><code className="block rounded bg-muted p-2 text-xs wrap-anywhere">{version.dist?.sha256 || t('evidence.digestMissing')}</code>{version.dist ? <span className="mt-1 block text-xs text-muted-foreground">{t('evidence.distFormat', { format: version.dist.format, size: formatBytes(version.dist.size, t('files.unknownSize')) })}</span> : null}</dd></div>
+        <div><dt className="font-medium">{t('evidence.license')}</dt><dd className="text-muted-foreground">{licenseSummary(t, version.license)}{version.licenseConflict ? ` · ${t('evidence.licenseConflict')}` : ''}</dd></div>
+        <div><dt className="font-medium">{t('evidence.copyright')}</dt><dd className="text-muted-foreground">{copyrightSummary(t, version.copyright)}</dd></div>
         {publishedAt ? <div><dt className="font-medium">{t('evidence.publishedAt')}</dt><dd className="text-muted-foreground">{publishedAt}</dd></div> : null}
       </dl>
 
@@ -64,9 +85,11 @@ export function VersionEvidence({ work, version, versions, onSelectVersion }: {
         <h3 className="text-sm font-medium">{t('evidence.snapshots')}</h3>
         <ul className="grid gap-1.5">
           {versions.map(item => <li key={item.id} className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm">
-            <span className="min-w-0 wrap-anywhere">{item.id} · {item.semver}</span>
+            <span className="min-w-0 wrap-anywhere">{item.semver} · {item.id}</span>
             <Badge variant="outline">{versionStatusText(t, item.status)}</Badge>
-            {work.recommendedVersionId === item.id ? <Badge variant="secondary">{t('common.recommended')}</Badge> : null}
+            {item.prerelease ? <Badge variant="secondary">{t('evidence.badge.prerelease')}</Badge> : null}
+            {item.id === work.defaultVersionId || item.isDefault ? <Badge variant="secondary">{t('evidence.badge.default')}</Badge> : null}
+            {item.id === work.latestVersion?.id || item.isLatest ? <Badge variant="outline">{t('evidence.badge.latest')}</Badge> : null}
             {item.id !== version.id
               ? <Button type="button" size="xs" variant="ghost" className="ml-auto" onClick={() => onSelectVersion(item.id)}>{t('detail.viewThisVersion')}</Button>
               : <span className="ml-auto text-xs text-muted-foreground">{t('evidence.currentlyViewing')}</span>}

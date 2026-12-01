@@ -1,0 +1,26 @@
+=== 2026-12-01T05:17:16Z task-32 定向测试（独立 scratch 库 yaji_p1_t32_verify / bucket yaji-p1-t32）===
+=== RUN   TestMigration0010LegacyArchivedPrivatized
+--- PASS: TestMigration0010LegacyArchivedPrivatized (2.70s)
+=== RUN   TestMigration0010AllowsManifestRebuildOnPublish
+--- PASS: TestMigration0010AllowsManifestRebuildOnPublish (1.31s)
+=== RUN   TestBackfillRemainingAndCleanupFailure
+--- PASS: TestBackfillRemainingAndCleanupFailure (1.69s)
+=== RUN   TestBackfillSkipStorageWithoutObjectStore
+--- PASS: TestBackfillSkipStorageWithoutObjectStore (0.83s)
+=== RUN   TestBackfillStorageObjectUnreachable
+--- PASS: TestBackfillStorageObjectUnreachable (0.75s)
+PASS
+ok  	yaji/internal/migrate	7.905s
+=== RUN   TestBlobsReleaseByOccurrenceAndGC
+--- PASS: TestBlobsReleaseByOccurrenceAndGC (2.20s)
+=== RUN   TestBlobsReconcileRefCounts
+--- PASS: TestBlobsReconcileRefCounts (1.41s)
+=== RUN   TestBlobsPutEmptyFile
+--- PASS: TestBlobsPutEmptyFile (1.45s)
+PASS
+ok  	yaji/internal/registry	6.137s
+targeted exit=0
+--- 全量两包 ---
+ok  	yaji/internal/migrate	5.376s
+ok  	yaji/internal/registry	7.613s
+full exit=0

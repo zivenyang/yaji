@@ -1,0 +1,10 @@
+{
+  "id": "N07.6",
+  "label": "协议冲突手动优先 + 原始文件保留",
+  "result": "FAIL",
+  "reason": "创建冲突作品失败（HTTP 200）",
+  "note": "",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/works"
+}

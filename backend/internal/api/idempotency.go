@@ -12,8 +12,10 @@ import (
 	"strings"
 	"time"
 
+	"yaji/internal/auth"
 	"yaji/internal/db"
 	"yaji/internal/httpx"
+	"yaji/internal/workstate"
 )
 
 type idemRequest struct {
@@ -137,6 +139,12 @@ func (s *Server) idempotencyMiddleware(next http.Handler) http.Handler {
 			return
 		}
 		if replay != nil {
+			// P1-13：重放前重新校验当前 actor 权限与目标作品/版本状态，禁止直接返回旧成功结果
+			// 绕过下架/转私/撤回/隔离/归档等后续状态变化。
+			if gerr := s.replayGuard(r); gerr != nil {
+				httpx.WriteError(w, r, gerr)
+				return
+			}
 			if replay.ContentType != nil {
 				w.Header().Set("Content-Type", *replay.ContentType)
 			}
@@ -156,4 +164,136 @@ func (s *Server) idempotencyMiddleware(next http.Handler) http.Handler {
 		w.WriteHeader(rec.Code)
 		_, _ = w.Write(rec.Body.Bytes())
 	})
+}
+
+// ---------- P1-13 幂等重放守卫 ----------
+
+// replayGuard 在幂等重放前按“当前状态”重新授权，而不是直接回放历史成功结果。
+//
+// 覆盖评审要求：下架 → 410/404 work_taken_down；私有对非 owner → 404；
+// 撤回/隔离版本 → 404 version_not_found；归档上的写重放 → 409 work_archived；
+// 管理员路由重新校验 yaji:admin；申诉处置重放时申诉必须仍为 open。
+// 返回 nil 表示允许重放；返回 *httpx.APIError 时以该错误拒绝。
+func (s *Server) replayGuard(r *http.Request) error {
+	actor := s.actor(r)
+	path := r.URL.Path
+	// 管理员申诉处置：重放时申诉已结案 → 409（避免重复处置假成功）。
+	if strings.HasPrefix(path, "/api/admin/appeals/") {
+		if actor == nil || !actor.IsAdmin() || !actor.HasScope(auth.ScopeAdmin) {
+			return httpx.Err(http.StatusForbidden, "forbidden", "重放该管理员操作需要 yaji:admin 权限")
+		}
+		segs := strings.Split(strings.TrimPrefix(path, "/api/admin/appeals/"), "/")
+		if len(segs) > 0 && segs[0] != "" {
+			var status string
+			err := s.Store.QueryRow(r.Context(), `select status from work_appeals where id=$1`, segs[0]).Scan(&status)
+			if err != nil {
+				return httpx.Err(http.StatusNotFound, "not_found", "申诉不存在")
+			}
+			if status != "open" {
+				return httpx.Err(http.StatusConflict, workstate.CodeInvalidState, "申诉已处置，不能重放旧的成功结果")
+			}
+		}
+		return nil
+	}
+
+	workID, versionID, admin := replayTarget(path)
+	if workID == "" {
+		// 非作品目标的写请求：重放仍要求已登录（原动作的权限由各自 handler 再次校验的场景除外，
+		// 这里至少阻止匿名重放旧成功响应）。
+		if actor == nil {
+			return httpx.Err(http.StatusUnauthorized, "unauthorized", "重放写请求需要有效身份")
+		}
+		return nil
+	}
+	action := replayAction(r.Method, path)
+	if admin {
+		if actor == nil || !actor.IsAdmin() || !actor.HasScope(auth.ScopeAdmin) {
+			return httpx.Err(http.StatusForbidden, "forbidden", "重放该管理员操作需要 yaji:admin 权限")
+		}
+	} else {
+		if actor == nil {
+			return httpx.Err(http.StatusUnauthorized, "unauthorized", "重放写请求需要有效身份")
+		}
+		scope := replayScope(path)
+		if !actor.HasScope(scope) {
+			return httpx.Err(http.StatusForbidden, "forbidden", "当前账号缺少重放该操作所需 scope："+scope)
+		}
+	}
+	work, err := s.getWork(r.Context(), workID)
+	if err != nil {
+		return s.notFound()
+	}
+	if !admin {
+		if work.ModerationState == workstate.ModerationTakenDown {
+			status := http.StatusGone
+			if s.Cfg.TakedownPublicStatus == "404" {
+				status = http.StatusNotFound
+			}
+			return httpx.Err(status, workstate.CodeWorkTakenDown, "作品已下架，不能重放旧的成功结果")
+		}
+		if work.Visibility != workstate.VisibilityPublic && actor.User.ID != work.OwnerID {
+			return s.notFound()
+		}
+		if work.ArchivedAt != nil && action != "unarchive" && action != "delete" {
+			return httpx.Err(http.StatusConflict, workstate.CodeWorkArchived, "作品已归档，写操作不能重放旧的成功结果")
+		}
+	}
+	if versionID != "" {
+		version, verr := s.getVersionInWork(r.Context(), workID, versionID)
+		if verr != nil {
+			return httpx.Err(http.StatusNotFound, workstate.CodeVersionNotFound, "指定版本不可见")
+		}
+		if version.Status == workstate.VersionWithdrawn || version.Status == workstate.VersionQuarantined {
+			return httpx.Err(http.StatusNotFound, workstate.CodeVersionNotFound, "版本已撤回或隔离，不能重放旧的成功结果")
+		}
+	}
+	return nil
+}
+
+// replayTarget 从路径解析作品/版本目标与是否管理员路由。
+func replayTarget(path string) (workID, versionID string, admin bool) {
+	var rest string
+	switch {
+	case strings.HasPrefix(path, "/api/admin/works/"):
+		rest, admin = strings.TrimPrefix(path, "/api/admin/works/"), true
+	case strings.HasPrefix(path, "/api/works/"):
+		rest = strings.TrimPrefix(path, "/api/works/")
+	default:
+		return "", "", false
+	}
+	segs := strings.Split(rest, "/")
+	if len(segs) == 0 || segs[0] == "" {
+		return "", "", admin
+	}
+	workID = segs[0]
+	if len(segs) >= 3 && segs[1] == "versions" && segs[2] != "" {
+		versionID = segs[2]
+	}
+	return workID, versionID, admin
+}
+
+// replayAction 归一化写动作，用于归档例外（解档/删除允许在归档态重放）。
+func replayAction(method, path string) string {
+	switch {
+	case strings.HasSuffix(path, "/unarchive"):
+		return "unarchive"
+	case method == http.MethodDelete && strings.HasPrefix(path, "/api/works/"):
+		return "delete"
+	case strings.HasSuffix(path, "/archive"):
+		return "archive"
+	default:
+		return "write"
+	}
+}
+
+// replayScope 按路径判断非管理员写操作所需 scope。
+func replayScope(path string) string {
+	switch {
+	case strings.Contains(path, "/bookmark"), strings.Contains(path, "/likes"), strings.Contains(path, "/follow"):
+		return auth.ScopeSocial
+	case strings.Contains(path, "/feedback"):
+		return auth.ScopeFeedback
+	default:
+		return auth.ScopePublish
+	}
 }

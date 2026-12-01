@@ -1,0 +1,10 @@
+{
+  "id": "N10.2",
+  "label": "确定性 tarball（同文件 SHA-256 一致）",
+  "result": "PASS",
+  "reason": "",
+  "note": "两版本 dist.sha256 一致（sha256:eb49f040ab3c930536c1d00035e42502321396a9b7b752977d60b4eb00a6533e）",
+  "httpStatus": "201",
+  "method": "POST",
+  "path": "/api/transfers/uploads"
+}

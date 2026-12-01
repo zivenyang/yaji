@@ -1,0 +1,10 @@
+{
+  "id": "N04.7",
+  "label": "审计可查",
+  "result": "PASS",
+  "reason": "",
+  "note": "",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/audit?limit=20"
+}

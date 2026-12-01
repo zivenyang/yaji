@@ -81,7 +81,11 @@ func AsAPIError(err error) *APIError {
 // WriteJSON 写入 JSON 响应。
 func WriteJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
+	// 允许调用方预先设置更具体的缓存策略（如 P0-02 分发拒绝的 private, no-store）；
+	// 未设置时保持既有默认 no-store。
+	if w.Header().Get("Cache-Control") == "" {
+		w.Header().Set("Cache-Control", "no-store")
+	}
 	w.WriteHeader(status)
 	if v != nil {
 		enc := json.NewEncoder(w)

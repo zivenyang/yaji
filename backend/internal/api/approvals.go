@@ -13,7 +13,6 @@ import (
 	"yaji/internal/auth"
 	"yaji/internal/db"
 	"yaji/internal/httpx"
-	"yaji/internal/ids"
 	"yaji/internal/model"
 )
 
@@ -315,8 +314,9 @@ func (s *Server) executeApprovalAction(ctx context.Context, tx pgx.Tx, a *model.
 	switch a.Action {
 	case "work.publish":
 		var payload struct {
-			Visibility string `json:"visibility"`
-			Revision   int64  `json:"revision"`
+			Visibility       string `json:"visibility"`
+			Revision         int64  `json:"revision"`
+			IssuesVisibility string `json:"issuesVisibility"`
 		}
 		if err := json.Unmarshal(a.Payload, &payload); err != nil || payload.Visibility != "public" {
 			return nil, httpx.Err(http.StatusConflict, "invalid_state", "审批载荷无效")
@@ -335,51 +335,45 @@ func (s *Server) executeApprovalAction(ctx context.Context, tx pgx.Tx, a *model.
 		if work.Revision != payload.Revision {
 			return nil, &approvalStaleError{Code: "stale", Message: "作品修订在审批期间已变化，请重新发起首次公开", DecisionReason: "superseded"}
 		}
+		// manual 模式也不降低公开完整性要求：类型未解析或没有已发布版本时审批失效（§3.3.1）。
+		if work.Kind == nil {
+			return nil, &approvalStaleError{Code: "kind_pending", Message: "作品类型尚未解析，公开审批已失效", DecisionReason: "cancelled"}
+		}
+		var publishedCount int64
+		if err := tx.QueryRow(ctx, `select count(*) from work_versions where work_id=$1 and status='published'`, work.ID).Scan(&publishedCount); err != nil {
+			return nil, err
+		}
+		if publishedCount == 0 {
+			return nil, &approvalStaleError{Code: "no_published_version", Message: "作品没有已发布版本，公开审批已失效", DecisionReason: "cancelled"}
+		}
+		// manual 审批与默认公开走同一守卫：协议冲突/低置信度未确认时审批失效。
+		versions, verr := db.All[model.WorkVersion](ctx, tx, `select * from work_versions where work_id=$1`, work.ID)
+		if verr != nil {
+			return nil, verr
+		}
+		if needs, conflict, _ := legalPublishStatus(versions); needs {
+			code := "legal_confirmation_required"
+			if conflict {
+				code = "license_conflict"
+			}
+			return nil, &approvalStaleError{Code: code, Message: "作品协议尚未确认，公开审批已失效", DecisionReason: "cancelled"}
+		}
+		// P1-04：manual 审批执行同样复查已发布版本的凭据扫描阻断。
+		if blocked, _ := scanBlockedStatus(versions, true); blocked {
+			return nil, &approvalStaleError{Code: "secret_detected", Message: "作品存在包含疑似凭据的已发布版本，公开审批已失效", DecisionReason: "cancelled"}
+		}
+		explicitIssues := payload.IssuesVisibility
+		if explicitIssues != "public" && explicitIssues != "internal" {
+			explicitIssues = ""
+		}
 		updated, err := db.One[model.Work](ctx, tx, `update works set visibility='public', ever_public=true,
-			revision=revision+1, updated_at=now() where id=$1 returning *`, work.ID)
+			issues_visibility = case when ever_public then issues_visibility
+			    when $2 <> '' then $2 else 'public' end,
+			revision=revision+1, updated_at=now() where id=$1 returning *`, work.ID, explicitIssues)
 		if err != nil {
 			return nil, err
 		}
 		return map[string]any{"workId": updated.ID, "visibility": "public"}, nil
-	case "version.withdraw":
-		var payload struct {
-			Reason       string `json:"reason"`
-			WorkID       string `json:"workId"`
-			VersionID    string `json:"versionId"`
-			WorkRevision int64  `json:"workRevision"`
-		}
-		if err := json.Unmarshal(a.Payload, &payload); err != nil {
-			return nil, httpx.Err(http.StatusConflict, "invalid_state", "审批载荷无效")
-		}
-		work, err := db.One[model.Work](ctx, tx, `select * from works where id=$1 for update`, payload.WorkID)
-		if err != nil {
-			return nil, httpx.Err(http.StatusNotFound, "not_found", "作品不存在")
-		}
-		if work.Visibility != "public" {
-			// 作品已转私：撤回审批不再可执行，取消并返回 409。
-			return nil, &approvalStaleError{Code: "stale", Message: "作品已转私，该撤回审批已失效", DecisionReason: "cancelled"}
-		}
-		if payload.WorkRevision != 0 && work.Revision != payload.WorkRevision {
-			return nil, &approvalStaleError{Code: "stale", Message: "作品修订在审批期间已变化，请重新发起撤回", DecisionReason: "superseded"}
-		}
-		version, err := db.One[model.Version](ctx, tx, `select * from work_versions where id=$1 and work_id=$2 for update`, payload.VersionID, work.ID)
-		if err != nil {
-			return nil, httpx.Err(http.StatusNotFound, "not_found", "版本不存在")
-		}
-		if version.Status == "published" {
-			_, err = tx.Exec(ctx, `update work_versions set status='withdrawn', withdrawn_at=now() where id=$1`, version.ID)
-			if err != nil {
-				return nil, err
-			}
-			_, err = tx.Exec(ctx, `update works set recommended_version_id = case when recommended_version_id=$2 then null else recommended_version_id end,
-				revision=revision+1, updated_at=now() where id=$1`, work.ID, version.ID)
-			if err != nil {
-				return nil, err
-			}
-		} else if version.Status != "withdrawn" {
-			return nil, httpx.Err(http.StatusConflict, "invalid_state", "只有已发布版本可以撤回")
-		}
-		return map[string]any{"workId": work.ID, "versionId": version.ID, "status": "withdrawn"}, nil
 	default:
 		return nil, httpx.Err(http.StatusConflict, "unsupported_action", "不支持的审批动作")
 	}
@@ -398,5 +392,3 @@ func itoa(n int) string {
 	}
 	return string(b[i:])
 }
-
-var _ = ids.New

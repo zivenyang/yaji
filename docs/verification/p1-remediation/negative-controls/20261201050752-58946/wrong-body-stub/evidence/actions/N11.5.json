@@ -1,0 +1,10 @@
+{
+  "id": "N11.5",
+  "label": "撤回后旧票据失效 + 旧字段 field_removed",
+  "result": "FAIL",
+  "reason": "创建票据回归版本 HTTP 200",
+  "note": "",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/transfers/uploads"
+}

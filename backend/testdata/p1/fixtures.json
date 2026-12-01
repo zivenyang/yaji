@@ -1,0 +1,73 @@
+{
+  "generatedBy": "scripts/p1-fixtures.sh",
+  "note": "mtime/权限/排序已归一，zips/*.zip 可重复生成且 SHA-256 稳定；sha256 为小写十六进制。",
+  "fixtures": [
+    {
+      "name": "single-html",
+      "type": "file",
+      "path": "single-html/hello.html",
+      "expected": {"kind": "site", "docSubtype": null, "notes": "自包含单 HTML，仅包内资源"}
+    },
+    {
+      "name": "static-site",
+      "type": "zip",
+      "path": "zips/static-site.zip",
+      "sha256": "634912f69edc747123925d450e5cd9e287ad60a04816f3c9ce796f0090ab0053",
+      "expected": {"kind": "site", "docSubtype": null, "notes": "ZIP 内一层 static-site/ 目录，相对路径资源"}
+    },
+    {
+      "name": "doc-collection",
+      "type": "zip",
+      "path": "zips/doc-collection.zip",
+      "sha256": "7687cb83cb0b36816370b8b1ee6af5c56e1af78d64742e2a7277067258710b92",
+      "expected": {"kind": "doc", "docSubtype": "collection", "notes": "多文档且无 README/index 主文件"}
+    },
+    {
+      "name": "site-root-index",
+      "type": "zip",
+      "path": "zips/site-root-index.zip",
+      "sha256": "c6eb74498e991c68a282a752fd94526e299ebaa08e2c8818d65275c5526edb34",
+      "expected": {"kind": "site", "docSubtype": null, "notes": "ZIP 根目录直接含 index.html"}
+    },
+    {
+      "name": "mixed-bundle",
+      "type": "zip",
+      "path": "zips/mixed-bundle.zip",
+      "sha256": "9b45e7a80cd104a0c3b13a918d0f10141e1e94e5d786c640de6895ff7f156d7b",
+      "expected": {"kind": "bundle", "docSubtype": null, "notes": "二进制+配置+脚本，无文档语义"}
+    },
+    {
+      "name": "license-mit",
+      "type": "zip",
+      "path": "zips/license-mit.zip",
+      "sha256": "3d0135a4f2939041433ebc9c993e62ff36865fdac9d82d1b2eddc5bb60ed2287",
+      "expected": {"license": {"kind": "spdx", "id": "MIT"}, "licenseSource": "auto", "notes": "LICENSE 与 package.json 双证据"}
+    },
+    {
+      "name": "license-custom",
+      "type": "zip",
+      "path": "zips/license-custom.zip",
+      "sha256": "157c73757e7c87c4197744cb100da07796c1cdfe14ab4126e970719366bb7c4a",
+      "expected": {"license": {"kind": "custom"}, "licenseSource": "auto", "notes": "自定义协议不冒充 SPDX"}
+    },
+    {
+      "name": "license-conflict",
+      "type": "zip",
+      "path": "zips/license-conflict.zip",
+      "sha256": "4e70c81074ffbca59d09696b5e8bb6a9e38ea7486888c206e718e7507221e60d",
+      "expected": {"licenseConflict": true, "licenseSource": "auto", "notes": "package.json MIT + LICENSE Apache-2.0；公开前需确认"}
+    },
+    {
+      "name": "prerelease-metadata",
+      "type": "json",
+      "path": "prerelease/metadata.json",
+      "expected": {"notes": "@latest 只指向正式版，@next 只指向预发布；见 cases"}
+    },
+    {
+      "name": "prerelease-version-sample",
+      "type": "json",
+      "path": "prerelease/version-sample.json",
+      "expected": {"semver": "1.3.0-beta.1", "prerelease": true}
+    }
+  ]
+}

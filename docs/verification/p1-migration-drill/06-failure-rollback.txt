@@ -1,0 +1,88 @@
+=== 2026-12-01T02:50:28Z 失败回滚演练 ===
+--- A. 迁移 0008 失败 → 迁移事务回滚、不留半状态 ---
+DROP DATABASE
+NOTICE:  database "yaji_p1_drill_fail" does not exist, skipping
+CREATE DATABASE
+  注入冲突表 blobs(id,note) 完成；执行迁移+回填（预期 0008 失败）：
+time=2026-12-01T02:50:29.339Z level=ERROR msg="P1 回填失败" error="迁移数据库结构失败（0008/0009）: 执行迁移 0008_p1_publish_model.sql 失败: ERROR: column \"ref_count\" does not exist (SQLSTATE 42703)"
+exit status 1
+  exit=1
+  回滚后状态（应仍是 0007 schema）：
+ schema_version 
+----------------
+              7
+(1 row)
+
+ column_name 
+-------------
+(0 rows)
+
+ column_name 
+-------------
+ id
+ note
+(2 rows)
+
+ new_p1_tables 
+---------------
+             0
+(1 row)
+
+ conname 
+---------
+(0 rows)
+
+=== A 完成 ===
+
+--- B. 回填存储阶段单版本失败 → 该版本事务回滚、不留半状态 ---
+NOTICE:  database "yaji_p1_drill_half" does not exist, skipping
+DROP DATABASE
+CREATE DATABASE
+  半程演练库就绪（0007 + 夹具）
+  独立 bucket 旧对象数: 15
+  [1] 先 -skip-storage 完成 0008/0009 + 元数据回填
+=== P1 回填摘要（APPLY）===
+prerelease 变更=0 kind 变更=0 docSubtype 变更=0
+slug 赋值=6（生成=6 归一=0 锁时间=6）剩余空 slug=0
+default/latest 指针更新=6（清空=0）
+旧对象存储迁移：已跳过（-skip-storage）
+WARN 作品 wk_drill_emoji 标题 "🚀" 无法转写为 slug，使用兜底 package-09bc
+schema 已收紧：works.slug NOT NULL
+  skip-storage exit=0
+  [2] 删除 ver_drill_nb100 的一个旧文件对象，制造存储迁移失败
+  [3] 执行存储阶段（预期 nb100 FAIL，其余成功；观察退出码与半状态）
+=== P1 回填摘要（APPLY）===
+prerelease 变更=0 kind 变更=0 docSubtype 变更=0
+slug 赋值=0（生成=0 归一=0 锁时间=0）剩余空 slug=0
+default/latest 指针更新=0（清空=0）
+旧对象存储迁移：成功=6 失败=1
+FAIL 版本 ver_drill_nb100 存储迁移失败: registry: 旧版本 ver_drill_nb100 缺少文件对象 docs/format.md
+FAIL 有 1 个版本的旧对象存储迁移失败
+回填摘要已写入 /tmp/p1-drill/failure-report.json
+schema 已收紧：works.slug NOT NULL
+  storage-phase exit=0
+  [4] 半状态核对（nb100 应 dist 全空、旧对象保留；其余版本已迁移）
+         id         | dist_null | manifest_null | size_null 
+--------------------+-----------+---------------+-----------
+ ver_drill_arc100   | f         | f             | f
+ ver_drill_dup100   | f         | f             | f
+ ver_drill_emoji100 | f         | f             | f
+ ver_drill_nb100    | t         | t             | t
+ ver_drill_nb110rc  | f         | f             | f
+ ver_drill_priv090  | f         | f             | f
+ ver_drill_ridge120 | f         | f             | f
+(7 rows)
+
+ migrated_versions 
+-------------------
+                 6
+(1 row)
+
+ dist_inconsistent 
+-------------------
+                 0
+(1 row)
+
+  nb100 残留旧对象: 2
+[发现] 存储阶段失败时命令退出码：见上（若为 0 属缺陷：Runner 将 storage 失败记入 report.Failures 但 cmd 未据此返回非零）。
+=== B 完成 ===

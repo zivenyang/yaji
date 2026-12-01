@@ -1,0 +1,10 @@
+{
+  "id": "N09.1",
+  "label": "公开详情无需登录",
+  "result": "SKIP",
+  "reason": "前置未就绪：作品未公开",
+  "note": "",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/works"
+}

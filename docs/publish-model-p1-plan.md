@@ -1,6 +1,6 @@
 # 雅集 P1 实施计划 · 发布、治理、存储、包标识与人类入口
 
-**状态：** 待开工。**依据：** [作品发布与治理模型](publish-model-redesign.md) v1.5（24 项决策已确认）与 [存储布局与镜像代理](registry-storage-mirror.md)。**目标：** 把 P1 拆成可并行、可验收的工程任务；本文不写业务代码。
+**状态：** 整改中（2026-12-01 独立评审 REJECT；原 PASS 作废，整改计划见 `docs/review/p1-independent-review-remediation.md`）。**依据：** [作品发布与治理模型](publish-model-redesign.md) v1.5（24 项决策已确认）与 [存储布局与镜像代理](registry-storage-mirror.md)。**目标：** 把 P1 拆成可并行、可验收的工程任务；本文不写业务代码。
 
 ## 1. P1 范围
 
@@ -184,3 +184,35 @@ P1-30/31/33/34/35 → P1-50..54 → P1-62
 
 - Vue/React 构建产物的专用 SPA 预览：独立预览 origin、SPA fallback、localStorage 隔离、wildcard DNS/TLS、构建产物校验。
 - 触发条件：底座文档稳定、预览基础设施可支持独立 origin 后单独立项；不阻塞 P1。
+
+## 10. P1 实施裁决（2026-12-01，lead 记录）
+
+> 以下为评审中发现的设计空白/矛盾的具体裁决；设计事实源仍是 `publish-model-redesign.md` v1.5，本节只补实施口径。
+
+| 编号 | 问题 | 裁决 |
+|---|---|---|
+| D-01 | 收藏旧 `versionId` | 显式发送 `versionId` 返回 `400 invalid`，不忽略、不映射；请求体可省略 |
+| D-02 | 管理员单版下架语义 | 单版下架 = `quarantined`（可恢复）；`withdrawn` 只属于所有者撤回，不可复活 |
+| D-03 | 治理/申诉 FK 级联 | 按设计 §4.6 保留 `on delete cascade`；作品/用户存在期间不得删除治理记录；`audit` 以 target_id 留痕 |
+| D-04 | P1 举报渠道 | 沿用现有 `feedback.kind=report` 管理队列；下架通知/申诉走 `/api/works/{id}/moderation`；P2 由 Issues/Reports/通知同批替换并标注 |
+| D-05 | 浏览 30 分钟去重 | `analytics_seen` 增加 `bucket_key`：浏览=30 分钟槽，预览/安装=日期；`bucket_date` 只用于按天清理 |
+| D-06 | 异步扫描/隔离 | P1 只交付 `quarantined` 状态、管理员隔离/恢复 API、对外不可见与队列计数；异步扫描器、通知 P2 补，验收用模拟命中 |
+| D-07 | `takedown_action_id` 恢复 | 恢复时置空；历史动作只通过 `work_moderation_actions` 查询 |
+| D-08 | 迁移 dry-run 与 slug not null | `0008` 只做 schema（slug nullable、旧字段删除、约束）；`P1-02` 回填命令提供 `-dry-run` 并重复执行；回填完成后由 `0009` 收紧 `slug not null` 与唯一索引（列入 P1-02 交付，不改变 0008 编号承诺） |
+
+**确定性 tarball：** 由 lead 交付 `backend/internal/dist`（golden hash + 中文路径测试）；存储/Registry 直接复用，不重复实现。
+
+**风险保留：** 设计 §3.3.4 要求默认放行前举报/通知同批可用，与 P1 范围（举报/通知 P2）存在张力；P1 以旧 feedback 举报队列 + 下架/申诉兜底，并在验收记录标注该差异，不把它当成已满足。
+
+
+## 11. 实施结果（2026-12-01，已作废，待整改）
+
+P1 已按本计划与设计 v1.5 完成，验收证据与命令见 [P1 验收记录](verification/p1-acceptance.md)。关键结果：
+
+- **迁移**：0008（schema/回填基础）+ 0009（slug NOT NULL/一致性 CHECK）+ `yaji-backfill-p1`（拼音 slug/去重/指针/旧对象迁移/dry-run/失败非零）；空库、存量夹具、幂等、失败回滚、备份恢复演练通过（`verification/p1-migration-drill/`）。
+- **发布治理**：默认放行 200（manual 202 保留）、默认/最新/预发布与指针重算、归档只读、作品级下架/恢复/申诉/单版隔离、作品级收藏、管理员治理只读、审计与幂等。
+- **包/类型/法务**：`@owner/slug` 拼音与去重、别名 308、availability/licenses；`typedetect` 自动识别 doc/collection、site、bundle；`legaldoc` 13 种 SPDX 离线指纹与冲突手动优先；未声明协议不阻断公开。
+- **存储/分发**：content-addressed blobs/manifests、确定性 tarball（golden hash）、只读 Registry（ETag/缓存/private 404/takedown 410）、旧 `versions/<id>/...` 迁移删除；镜像 proxy/sync 仍 P2。
+- **上传/事件/MCP/Web**：单文件/分片/续传/MCP 上传；原始事件去重与 owner 排除；MCP 55 工具（含 Agent-only 全流程）；Web 103 tests + 真实浏览器 57 张走查截图。
+- **验收命令**：`make verify`、`make smoke`（52/0）、`YAJI_E2E_STRICT=1 bash scripts/p1-e2e.sh`（64 PASS/0 FAIL/0 PEND/2 SKIP）、`make test-integration`、`make docker-smoke` 的最终结果记录在验收文档；`make smoke` 与严格 e2e 已在最终实例（新库/新桶）复跑。
+- **未纳入/已知限制**：Issues/举报/通知、镜像、日聚合看板、SPA 专用预览、OIDC/组织 LDAP、生产 TLS/容量/多架构；失败事务产生的 S3 孤儿对象不做桶级扫描（P2）。详见验收文档 §3。

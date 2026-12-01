@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"yaji/internal/auth"
 	"yaji/internal/db"
@@ -40,8 +41,9 @@ func (s *Server) handleGetUser(w http.ResponseWriter, r *http.Request) {
 	if err := s.Store.QueryRow(r.Context(), `select
 		(select count(*) from user_follows where followee_id=$1) as followers,
 		(select count(*) from user_follows where follower_id=$1) as following,
-		(select count(*) from works w join work_versions rv on rv.id=w.recommended_version_id and rv.status='published'
-		 where w.owner_id=$1 and w.visibility='public' and w.archived_at is null) as public_works`,
+		-- P1：作者公开作品含仅预发布/暂无可用版本与归档作品；下架作品不计入公开面。
+		(select count(*) from works w
+		 where w.owner_id=$1 and w.visibility='public' and w.moderation_state <> 'taken_down') as public_works`,
 		user.ID).Scan(&counts.Followers, &counts.Following, &counts.PublicWorks); err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取用户社交信息失败"))
 		return
@@ -83,10 +85,20 @@ func (s *Server) handleListUserWorks(w http.ResponseWriter, r *http.Request) {
 			offset = int(f)
 		}
 	}
+	// 与发现流同口径：公开且未下架，默认含归档（降权），state=active/includeArchived=false 可排除。
+	where := []string{`w.owner_id=$1`, `w.visibility='public'`, `w.moderation_state <> 'taken_down'`}
+	switch strings.TrimSpace(r.URL.Query().Get("state")) {
+	case "archived":
+		where = append(where, `w.archived_at is not null`)
+	case "active":
+		where = append(where, `w.archived_at is null`)
+	}
+	if raw := strings.TrimSpace(r.URL.Query().Get("includeArchived")); raw == "false" {
+		where = append(where, `w.archived_at is null`)
+	}
 	rows, err := db.All[model.Work](r.Context(), s.Store, `select w.* from works w
-		join work_versions rv on rv.id=w.recommended_version_id and rv.status='published'
-		where w.owner_id=$1 and w.visibility='public' and w.archived_at is null
-		order by w.published_at desc nulls last, w.id desc
+		where `+strings.Join(where, ` and `)+`
+		order by (w.archived_at is not null), w.published_at desc nulls last, w.id desc
 		limit $2 offset $3`, user.ID, limit+1, offset)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取用户作品失败"))

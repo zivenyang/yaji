@@ -12,6 +12,7 @@ import (
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
 	"yaji/internal/model"
+	"yaji/internal/workstate"
 )
 
 type feedbackWorkInfo struct {
@@ -141,8 +142,11 @@ func (s *Server) handleSubmitFeedback(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	if !canReadWork(actor, work) {
-		httpx.WriteError(w, r, s.notFound())
+	if !s.requireReadableWork(w, r, actor, work) {
+		return
+	}
+	// 归档=只读、下架=停止互动：新反馈属于 Issue/评论类写操作（§3.4、§3.5.3、lead 裁决 2）。
+	if !s.guardWorkWrite(w, r, actor, work, workstate.ActionCreateIssue) {
 		return
 	}
 	version, err := s.getVersionInWork(r.Context(), work.ID, req.VersionID)
@@ -150,8 +154,9 @@ func (s *Server) handleSubmitFeedback(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	if version.Status != "published" {
-		httpx.WriteError(w, r, s.conflict("invalid_state", "只能对已发布版本提交反馈"))
+	// 反馈统一落到已发布版本；隔离/撤回版本不提供反馈入口（固定链接不回退）。
+	if version.Status != workstate.VersionPublished {
+		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "version_not_found", "指定版本不可见"))
 		return
 	}
 	var assignee *string
@@ -329,7 +334,7 @@ func (s *Server) handleResolveFeedback(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, s.conflict("invalid_state", "只有处理中反馈可以标记解决"))
 		return
 	}
-	var fixedVersion *model.Version
+	var fixedVersion *model.WorkVersion
 	if req.FixedVersionID != nil && strings.TrimSpace(*req.FixedVersionID) != "" {
 		fv, err := s.getVersionInWork(r.Context(), fb.WorkID, strings.TrimSpace(*req.FixedVersionID))
 		if err != nil {
@@ -448,6 +453,8 @@ func (s *Server) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
+// P1-14 裁决：quality 管理队列 P1 只保留只读历史查看（P2 由 Issues 替换）；
+// 平台管理员不能处置 quality（track/resolve/dismiss 均要求作品所有者或仅 report）。
 func (s *Server) handleAdminQuality(w http.ResponseWriter, r *http.Request) {
 	actor, err := s.requireAdmin(r)
 	if err != nil {

@@ -1,0 +1,6 @@
+runId=20261201055128-52405
+time=2026-12-01T05:51:28Z
+base=http://localhost:18080
+preview=http://127.0.0.1:18081
+instanceId=yaji-docker
+dockerProject=yaji-p1

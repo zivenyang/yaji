@@ -1,0 +1,10 @@
+{
+  "id": "N06.4",
+  "label": "首次发布后改 slug 409",
+  "result": "SKIP",
+  "reason": "前置未就绪：N01.1 作品未创建",
+  "note": "",
+  "httpStatus": "401",
+  "method": "GET",
+  "path": "/api/packages/availability?slug=p1-e2e-probe"
+}

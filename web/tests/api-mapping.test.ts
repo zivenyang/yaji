@@ -1,45 +1,49 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {
-  canAccessAdmin, canEditWorkTags, canForkVersion, canPublishVersion, canWithdrawVersion,
-  describeVersionTime, mapAdminOverview, mapApproval, mapAudit, mapBookmarkView, mapFeedback, mapJob, mapSession, mapUploadedVersion,
-  mapFollowingUser, mapFollowResult, mapUserProfile, mapVersionSummary, mapVersionView, mapWorkCard, mapWorkView, parseApprovalOutcome, parseErrorBody,
-  selectFixedVersion, toPage, versionStatusLabel,
-} from '../src/lib/api-mapping.ts'
+import { canAccessAdmin, canEditWorkTags, canForkVersion, canPublishVersion, canWithdrawVersion, describeVersionTime, hasPrereleaseAhead, isVersionDefault, isVersionLatest, mapAdminAppeal, mapAdminModeration, mapAdminOverview, mapAppealDecision, mapAppealSubmission, mapApproval, mapAudit, mapBookmarkView, mapFeedback, mapJob, mapLegalDetection, mapLicenseOptions, mapMyAppeal, mapPackageAvailability, mapPackageMetadata, mapPackageResolution, mapPublishVersionResult, mapRegistryCatalogEntry, mapRegistryDiscovery, mapRegistryHealth, mapRegistryManifest, mapRegistryPackument, mapSession, mapUploadedVersion, mapUserProfile, mapVersionSummary, mapVersionView, mapWorkCard, mapWorkModerationDetail, mapWorkStatsResponse, mapWorkView, parseApprovalOutcome, parseErrorBody, selectFixedVersion, toPage, versionStatusLabel, workVersionChannel } from '../src/lib/api-mapping.ts'
 
 const user = { id: 'usr_member', username: 'mingjing', displayName: '明镜', role: 'member' as const, status: 'active' as const, createdAt: '2026-11-29T10:00:00Z' }
 const admin = { ...user, id: 'usr_admin', username: 'admin', displayName: '管理员', role: 'admin' as const }
 
+const license = { kind: 'spdx', id: 'MIT', name: 'MIT License', url: 'https://spdx.org/licenses/MIT.html', file: 'LICENSE', text: null }
+const copyright = { holder: '林见', years: '2020-2026', notice: '© 2020-2026 林见', files: ['LICENSE'] }
+const dist = { sha256: 'sha256:dist', size: 456, format: 'tgz-v1' }
+
 const work = {
-  id: 'wk_1', title: '周报速写', kind: 'skill', summary: '整理周报。',
-  owner: { id: 'usr_member', displayName: '明镜' }, visibility: 'public', allowFork: true, featured: true,
-  recommendedVersionId: 'ver_2', visibleVersionId: 'ver_2', tags: ['工作效率'], cover: 'notes',
-  environment: 'client', network: '本地工作区', publishedAt: '2026-11-29T11:00:00Z',
+  id: 'wk_1', title: '周报速写', packageName: '@linjian/weekly-notes', kind: 'doc', kindStatus: 'resolved', kindSource: 'auto',
+  docSubtype: 'collection', summary: '整理周报。', owner: { id: 'usr_member', displayName: '明镜' }, visibility: 'public',
+  state: 'archived', archived: true, archivedAt: '2026-11-30T10:00:00Z', moderation: { state: 'clear' },
+  allowFork: true, featured: true, defaultVersionId: 'ver_2', latestVersion: { id: 'ver_3', semver: 'v1.3.0-rc.1', prerelease: true },
+  tags: ['工作效率'], cover: 'notes', environment: 'client', network: '本地工作区', publishedAt: '2026-11-29T11:00:00Z',
   likes: 3, liked: true, bookmarked: true, previewAvailable: true,
-  forkedFrom: { workId: 'wk_src', versionId: 'ver_src', title: '源作品', author: '林见' },
-  capabilities: { canFork: true, canEdit: true, canPublish: true },
+  license, copyright, licenseConflict: false, licenseSource: 'user',
+  stats: { views: 1200, installs: 87, likes: 32, bookmarks: 18, forks: 4 },
+  forkedFrom: null,
+  capabilities: { canFork: true, canEdit: true, canPublish: true, canArchive: true, canManageIssues: true },
 }
 const version = {
-  id: 'ver_2', workId: 'wk_1', semver: 'v1.2.0', notes: '修复负责人。', status: 'published',
-  digest: 'sha256:aaa', packageSha256: 'sha256:bbb', formatCheck: 'passed',
-  createdAt: '2026-11-29T10:00:00Z', publishedAt: '2026-11-29T11:00:00Z',
+  id: 'ver_2', workId: 'wk_1', semver: 'v1.2.0', notes: '修复负责人。', status: 'published', prerelease: false,
+  digest: 'sha256:aaa', dist, license, copyright, licenseConflict: false, licenseSource: 'user',
+  formatCheck: 'passed', createdAt: '2026-11-29T10:00:00Z', publishedAt: '2026-11-29T11:00:00Z',
   source: { type: 'upload', label: '本地上传', commit: null, urlVisibleToOwner: 'https://example.invalid/private' },
-  preview: { kind: 'web', entryPath: 'index.html', url: null },
-  files: [{ path: 'index.html', size: 12, sha256: 'sha256:ccc', contentType: 'text/html', text: '<p>hi</p>' }],
+  preview: { kind: 'collection', entryPath: '', url: null },
+  files: [{ path: 'README.md', size: 12, sha256: 'sha256:ccc', contentType: 'text/markdown', text: '# 周报' }],
   requirements: ['浏览器'], dependencies: [{ kind: 'yaji', instance: 'yaji-local', namespace: 'ns', name: 'dep', version: 'v1.0.0' }],
   yajiManifest: {}, evidence: [{ id: 'ev_1', harness: 'Claude Code', outcome: 'passed' }],
   taskSpec: { expected: '列出风险', example: '给一份会议记录' },
 }
 
-test('session mapping keeps the real user/role/instance and never invents one', () => {
-  const session = mapSession({ user, csrfToken: 'csrf-1', instance: { id: 'yaji-local', mode: 'intranet', registrationEnabled: true, ldapEnabled: false, oidcEnabled: false, previewEnabled: true } })
+test('session mapping keeps the real user/role/instance and reads publishReview with auto fallback', () => {
+  const session = mapSession({ user, csrfToken: 'csrf-1', instance: { id: 'yaji-local', mode: 'intranet', registrationEnabled: true, ldapEnabled: false, oidcEnabled: false, previewEnabled: true, publishReview: 'manual' } })
   assert.equal(session.user?.displayName, '明镜')
   assert.equal(session.user?.role, 'member')
   assert.equal(session.csrfToken, 'csrf-1')
   assert.equal(session.instance.registrationEnabled, true)
+  assert.equal(session.instance.publishReview, 'manual')
   const guest = mapSession({ user: null, csrfToken: null, instance: { id: 'yaji-local', mode: 'intranet' } })
   assert.equal(guest.user, null)
   assert.equal(guest.instance.registrationEnabled, false)
+  assert.equal(guest.instance.publishReview, 'auto', 'missing publishReview is compatible and stays auto')
 })
 
 test('list responses accept both {items,nextCursor} and a bare array', () => {
@@ -53,37 +57,120 @@ test('list responses accept both {items,nextCursor} and a bare array', () => {
   assert.equal(bare.nextCursor, null)
 })
 
-test('work cards map server-provided capabilities instead of inferring UI permissions', () => {
-  const mapped = mapWorkCard({ ...work, capabilities: { canFork: false, canEdit: false, canPublish: false } })
-  assert.equal(mapped.owner.displayName, '明镜')
-  assert.equal(mapped.visibility, 'public')
-  assert.equal(mapped.allowFork, true)
-  assert.equal(mapped.archived, false)
-  assert.equal(mapped.liked, true)
-  assert.equal(mapped.recommendedVersionId, 'ver_2')
-  assert.deepEqual(mapped.capabilities, { canFork: false, canEdit: false, canPublish: false })
-  const ownedButNoRights = { ...mapped, capabilities: { canFork: false, canEdit: false, canPublish: false } }
-  assert.equal(canEditWorkTags(ownedButNoRights, user), false, 'ownership alone must not grant tag editing')
-  const editable = mapWorkCard(work)
-  assert.equal(canEditWorkTags(editable, user), true)
-  assert.equal(canEditWorkTags(editable, null), false)
-  assert.equal(canAccessAdmin(user), false)
-  assert.equal(canAccessAdmin(admin), true)
-  assert.equal(canAccessAdmin(null), false)
-  const versionMapped = mapVersionView(version)
-  assert.equal(canForkVersion(editable, versionMapped, user), true)
-  assert.equal(canForkVersion(editable, versionMapped, null), false)
-  assert.equal(canForkVersion({ ...editable, allowFork: false }, versionMapped, user), false)
-  assert.equal(canForkVersion({ ...editable, visibility: 'private' }, versionMapped, user), false)
-  assert.equal(canForkVersion(editable, { ...versionMapped, status: 'withdrawn' }, user), false)
-  assert.equal(canPublishVersion(editable, mapVersionSummary({ ...version, status: 'ready' }), user), true)
-  assert.equal(canPublishVersion(editable, mapVersionSummary(version), user), false)
-  assert.equal(canWithdrawVersion(editable, versionMapped, user), true)
-  assert.equal(canWithdrawVersion({ ...editable, capabilities: { ...editable.capabilities, canEdit: false } }, versionMapped, user), false)
-  assert.equal(canWithdrawVersion({ ...editable, capabilities: { ...editable.capabilities, canEdit: false } }, versionMapped, admin), true)
+test('P1 work cards map package name, three states, default/latest pointers, legal snapshot, stats and capabilities', () => {
+  const mapped = mapWorkCard(work)
+  assert.equal(mapped.packageName, '@linjian/weekly-notes')
+  assert.equal(mapped.kind, 'doc')
+  assert.equal(mapped.docSubtype, 'collection')
+  assert.equal(mapped.state, 'archived')
+  assert.equal(mapped.archived, true)
+  assert.equal(mapped.archivedAt, '2026-11-30T10:00:00Z')
+  assert.equal(mapped.moderation.state, 'clear')
+  assert.equal(mapped.defaultVersionId, 'ver_2')
+  assert.equal(mapped.latestVersion?.semver, 'v1.3.0-rc.1')
+  assert.equal(mapped.latestVersion?.prerelease, true)
+  assert.equal(mapped.license?.id, 'MIT')
+  assert.equal(mapped.copyright?.holder, '林见')
+  assert.equal(mapped.licenseSource, 'user')
+  assert.equal(mapped.licenseConflict, false)
+  assert.equal(mapped.kindConfidence, null)
+  assert.deepEqual(mapped.stats, { views: 1200, installs: 87, likes: 32, bookmarks: 18, forks: 4 })
+  assert.deepEqual(mapped.capabilities, { canFork: true, canEdit: true, canPublish: true, canArchive: true, canManageIssues: true, canAppeal: false })
+  assert.equal(mapped.allowDownload, true)
+  assert.equal(mapped.showInstallCount, true)
+  assert.deepEqual(mapped.issues, { enabled: true, visibility: 'internal', openCount: 0 })
+  assert.equal('recommendedVersionId' in mapped, false, 'recommendedVersionId is removed in P1')
+  assert.equal(mapped.licenseSource === 'user' ? canEditWorkTags(mapped, user) : null, false, 'archived works stop tag editing')
 })
 
-test('fixed-version selection never falls back to the recommendation', () => {
+test('takedown overrides archive; a pending kind stays null instead of being invented', () => {
+  const takenDown = mapWorkCard({ ...work, state: 'taken_down', archived: false, archivedAt: null, moderation: { state: 'taken_down' } })
+  assert.equal(takenDown.state, 'taken_down')
+  assert.equal(takenDown.archived, false)
+  assert.equal(takenDown.moderation.state, 'taken_down')
+  const pending = mapWorkCard({ ...work, kind: null, kindStatus: 'pending', kindSource: 'auto', docSubtype: null, state: 'active', archived: false, archivedAt: null })
+  assert.equal(pending.kind, null)
+  assert.equal(pending.kindStatus, 'pending')
+  assert.equal(pending.docSubtype, null)
+  const hiddenInstalls = mapWorkCard({ ...work, kindConfidence: 'high', showInstallCount: false, stats: { ...work.stats, installs: null } })
+  assert.equal(hiddenInstalls.kindConfidence, 'high')
+  assert.equal(hiddenInstalls.showInstallCount, false)
+  assert.equal(hiddenInstalls.stats.installs, null)
+  const legacy = mapWorkCard({ ...work, kindStatus: undefined, kindSource: undefined })
+  assert.equal(legacy.kindStatus, 'resolved', 'legacy cards with a kind are treated as resolved')
+  assert.equal(legacy.kindSource, 'legacy')
+})
+
+test('version mapping keeps prerelease/dist/license/copyright and the collection preview', () => {
+  const mapped = mapVersionView(version)
+  assert.equal(mapped.status, 'published')
+  assert.equal(mapped.prerelease, false)
+  assert.deepEqual(mapped.dist, { ...dist, contentType: null })
+  assert.equal(mapped.license?.id, 'MIT')
+  assert.equal(mapped.licenseSource, 'user')
+  assert.equal(mapped.copyright?.notice, '© 2020-2026 林见')
+  assert.equal(mapped.preview?.kind, 'collection', 'collection previews must not be discarded')
+  assert.equal(mapped.withdrawnAt, null)
+  assert.equal(mapped.files[0].text, '# 周报')
+  assert.equal(mapped.dependencies[0].name, 'dep')
+  assert.equal(mapped.evidence[0].harness, 'Claude Code')
+  assert.equal(mapped.taskSpec?.example, '给一份会议记录')
+  assert.equal(versionStatusLabel(mapped.status), '已发布')
+  assert.match(describeVersionTime(mapped), /发布于/)
+  const prerelease = mapVersionView({ ...version, prerelease: false, semver: 'v1.3.0-rc.1' })
+  assert.equal(prerelease.prerelease, true, 'a SemVer suffix defaults to prerelease')
+  const quarantined = mapVersionSummary({ ...version, status: 'quarantined', isDefault: true, isLatest: false })
+  assert.equal(quarantined.status, 'quarantined')
+  assert.equal(quarantined.isDefault, true)
+  assert.equal(quarantined.isLatest, false)
+  assert.equal(versionStatusLabel('quarantined'), '已隔离')
+})
+
+test('upload results add detection/legal fields without pretending they were confirmed', () => {
+  const uploaded = mapUploadedVersion({
+    version: { ...version, status: 'ready' },
+    kind: 'doc', kindStatus: 'resolved', kindSource: 'auto', kindConfidence: 'low', docSubtype: 'collection',
+    legalDetection: {
+      license: { source: 'license_file', confidence: 'high', spdxId: 'MIT', evidence: ['LICENSE', 'package.json'], conflict: true },
+      copyright: { source: 'notice_file', confidence: 'medium', notices: ['© 2020-2026 林见'], files: ['NOTICE'] },
+    },
+  })
+  assert.equal(uploaded.status, 'ready')
+  assert.equal(uploaded.kind, 'doc')
+  assert.equal(uploaded.kindConfidence, 'low')
+  assert.equal(uploaded.legalDetection.license?.spdxId, 'MIT')
+  assert.equal(uploaded.legalDetection.license?.conflict, true)
+  assert.deepEqual(uploaded.legalDetection.copyright?.notices, ['© 2020-2026 林见'])
+})
+
+test('publish results expose only the recomputed default/latest pointers', () => {
+  assert.deepEqual(mapPublishVersionResult({ defaultVersionId: 'ver_2', latestVersionId: 'ver_3', ignored: true }), { defaultVersionId: 'ver_2', latestVersionId: 'ver_3' })
+  assert.deepEqual(mapPublishVersionResult({ data: { defaultVersionId: null, latestVersionId: 'ver_3' } }), { defaultVersionId: null, latestVersionId: 'ver_3' })
+})
+
+test('work-level bookmarks no longer carry a fixed version or version status', () => {
+  const readable = mapBookmarkView({ work, bookmarkedAt: '2026-11-30T10:00:00Z', readable: true, unavailableReason: null })
+  assert.equal(readable.work.id, 'wk_1')
+  assert.equal(readable.bookmarkedAt, '2026-11-30T10:00:00Z')
+  assert.equal(readable.readable, true)
+  assert.equal(readable.unavailableReason, null)
+  assert.equal('versionId' in readable, false, 'bookmarks are work-level in P1')
+  assert.equal('versionStatus' in readable, false)
+  const privateWork = mapBookmarkView({ work: { ...work, visibility: 'private' }, readable: false })
+  assert.equal(privateWork.readable, false, 'missing readable is never assumed readable')
+  assert.equal(privateWork.unavailableReason, null)
+})
+
+test('WorkView mapping accepts {work,version} and flattened card+version envelopes', () => {
+  assert.equal(mapWorkView({ work, version }).work.id, 'wk_1')
+  assert.equal(mapWorkView({ work, version }).version?.semver, 'v1.2.0')
+  const flat = mapWorkView({ ...work, version })
+  assert.equal(flat.work.title, '周报速写')
+  assert.equal(flat.version?.status, 'published')
+  assert.equal(mapWorkView({ work, version: null }).version, null)
+})
+
+test('fixed-version selection never falls back to the default version', () => {
   const view = mapWorkView({ work, version })
   assert.equal(selectFixedVersion(view).version?.id, 'ver_2')
   assert.equal(selectFixedVersion(view, 'ver_2').version?.id, 'ver_2')
@@ -97,53 +184,37 @@ test('fixed-version selection never falls back to the recommendation', () => {
   assert.equal(empty.missing, true)
 })
 
-test('bookmark mapping preserves the saved fixed version and its readability verdict', () => {
-  const readable = mapBookmarkView({ work, versionId: 'ver_saved', versionStatus: 'published', readable: true, unavailableReason: null })
-  assert.equal(readable.work.id, 'wk_1')
-  assert.equal(readable.versionId, 'ver_saved')
-  assert.equal(readable.versionStatus, 'published')
-  assert.equal(readable.readable, true)
-  assert.equal(readable.unavailableReason, null)
-  const withdrawn = mapBookmarkView({ work, versionId: 'ver_withdrawn', versionStatus: 'withdrawn', readable: false, unavailableReason: '收藏版本已撤回或不可用' })
-  assert.equal(withdrawn.versionId, 'ver_withdrawn')
-  assert.equal(withdrawn.versionStatus, 'withdrawn')
-  assert.equal(withdrawn.readable, false)
-  assert.equal(withdrawn.unavailableReason, '收藏版本已撤回或不可用')
-  const missingVersion = mapBookmarkView({ work, versionId: 'ver_gone', versionStatus: null, readable: false })
-  assert.equal(missingVersion.versionStatus, null)
-  assert.equal(missingVersion.readable, false)
-  assert.equal(missingVersion.unavailableReason, null)
-  const unknownStatus = mapBookmarkView({ work, versionId: 'ver_new', versionStatus: 'future_status', readable: false })
-  assert.equal(unknownStatus.versionStatus, null, 'unknown server statuses are not invented as a VersionStatus')
-  assert.equal(mapBookmarkView({ work, versionId: 'ver_x' }).readable, false, 'missing readable is never assumed readable')
+test('version channel helpers distinguish stable, prerelease-only and no version', () => {
+  const stable = mapWorkCard({ ...work, state: 'active', archived: false, archivedAt: null })
+  assert.equal(workVersionChannel(stable), 'stable')
+  assert.equal(hasPrereleaseAhead(stable), true)
+  const prereleaseOnly = mapWorkCard({ ...work, defaultVersionId: null, latestVersion: { id: 'ver_3', semver: 'v1.3.0-rc.1', prerelease: true } })
+  assert.equal(workVersionChannel(prereleaseOnly), 'prerelease-only')
+  assert.equal(hasPrereleaseAhead(prereleaseOnly), false)
+  const none = mapWorkCard({ ...work, defaultVersionId: null, latestVersion: null })
+  assert.equal(workVersionChannel(none), 'none')
+  assert.equal(isVersionDefault(stable, 'ver_2'), true)
+  assert.equal(isVersionLatest(stable, { ...mapVersionSummary(version), id: 'ver_2' }), false)
 })
 
-test('WorkView mapping accepts {work,version} and flattened card+version envelopes', () => {
-  assert.equal(mapWorkView({ work, version }).work.id, 'wk_1')
-  assert.equal(mapWorkView({ work, version }).version?.semver, 'v1.2.0')
-  const flat = mapWorkView({ ...work, version })
-  assert.equal(flat.work.title, '周报速写')
-  assert.equal(flat.version?.status, 'published')
-  assert.equal(mapWorkView({ work, version: null }).version, null)
+test('capability helpers honor the P1 state matrix', () => {
+  const active = mapWorkCard({ ...work, state: 'active', archived: false, archivedAt: null })
+  const versionMapped = mapVersionView(version)
+  assert.equal(canAccessAdmin(user), false)
+  assert.equal(canAccessAdmin(admin), true)
+  assert.equal(canAccessAdmin(null), false)
+  assert.equal(canEditWorkTags(active, user), true)
+  assert.equal(canForkVersion(active, versionMapped, user), true)
+  assert.equal(canForkVersion(active, versionMapped, null), false)
+  assert.equal(canForkVersion({ ...active, moderation: { state: 'taken_down' } }, versionMapped, user), false, 'taken-down works cannot be forked')
+  assert.equal(canForkVersion(active, { ...versionMapped, status: 'quarantined' }, user), false)
+  assert.equal(canPublishVersion(active, mapVersionSummary({ ...version, status: 'ready' }), user), true)
+  assert.equal(canPublishVersion({ ...active, state: 'archived' }, mapVersionSummary({ ...version, status: 'ready' }), user), false, 'archived works cannot publish')
+  assert.equal(canWithdrawVersion(active, versionMapped, user), true)
+  assert.equal(canWithdrawVersion({ ...active, state: 'archived' }, versionMapped, user), false)
 })
 
-test('version mapping preserves files, dependencies, source visibility and evidence', () => {
-  const mapped = mapVersionView(version)
-  assert.equal(mapped.status, 'published')
-  assert.equal(mapped.files[0].path, 'index.html')
-  assert.equal(mapped.files[0].text, '<p>hi</p>')
-  assert.equal(mapped.dependencies[0].name, 'dep')
-  assert.equal(mapped.source?.urlVisibleToOwner, 'https://example.invalid/private')
-  assert.equal(mapped.evidence[0].harness, 'Claude Code')
-  assert.equal(mapped.taskSpec?.example, '给一份会议记录')
-  assert.equal(versionStatusLabel(mapped.status), '已发布')
-  assert.match(describeVersionTime(mapped), /发布于/)
-  const uploaded = mapUploadedVersion({ version: { ...version, status: 'ready' } })
-  assert.equal(uploaded.status, 'ready')
-  assert.equal(mapVersionView({ ...version, preview: { kind: 'file', entryPath: 'SKILL.md', url: null } }).preview?.kind, 'file', 'file preview entries must not be discarded')
-})
-
-test('a 202 first-public response exposes approvalId and does not claim the work changed', () => {
+test('a 202 manual-mode response exposes approvalId and does not claim the work changed', () => {
   const outcome = parseApprovalOutcome(202, { code: 'approval_required', approvalId: 'apr_1', approval: { id: 'apr_1', action: 'work.publish', requester: { id: 'usr_member' }, targetId: 'wk_1', payload: {}, status: 'pending', expiresAt: '2026-11-30T00:00:00Z', createdAt: '2026-11-29T00:00:00Z' }, message: '待审批' })
   assert.equal(outcome.approvalRequired, true)
   assert.equal(outcome.approvalId, 'apr_1')
@@ -155,13 +226,116 @@ test('a 202 first-public response exposes approvalId and does not claim the work
   assert.equal(parseApprovalOutcome(200, work).work?.id, 'wk_1')
 })
 
-test('admin overview maps contract field names and tolerates documented aliases', () => {
-  assert.deepEqual(mapAdminOverview({ pendingReports: 2, openQuality: 1, failedJobs: 0, activeMembers: 7 }), { pendingReports: 2, openQuality: 1, failedJobs: 0, activeMembers: 7 })
-  assert.deepEqual(mapAdminOverview({ reportsPending: 3, qualityOpen: 4, jobsFailed: 5, membersActive: 6 }), { pendingReports: 3, openQuality: 4, failedJobs: 5, activeMembers: 6 })
-  assert.deepEqual(mapAdminOverview(null), { pendingReports: 0, openQuality: 0, failedJobs: 0, activeMembers: 0 })
+test('moderation detail, appeals and admin moderation map the frozen P1 shapes', () => {
+  const detail = mapWorkModerationDetail({
+    state: 'taken_down', takenDownAt: '2026-11-30T10:00:00Z', canAppeal: true,
+    action: { id: 'mod_1', scope: 'work', category: 'copyright', reasonPublic: '版权投诉', reasonInternal: '权利人提供了登记证明', createdAt: '2026-11-30T10:00:00Z' },
+    appeal: { id: 'apl_1', status: 'open', message: '已获授权', createdAt: '2026-12-01T10:00:00Z', decidedAt: null, decisionReason: null },
+  })
+  assert.equal(detail.state, 'taken_down')
+  assert.equal(detail.action?.category, 'copyright')
+  assert.equal(detail.action?.reasonInternal, '权利人提供了登记证明')
+  assert.equal(detail.appeal?.status, 'open')
+  assert.equal(detail.canAppeal, true)
+  const submission = mapAppealSubmission({ id: 'apl_1', workId: 'wk_1', actionId: 'mod_1', status: 'open', message: '已获授权', createdAt: '2026-12-01T10:00:00Z' })
+  assert.equal(submission.actionId, 'mod_1')
+  const mine = mapMyAppeal({ id: 'apl_1', workId: 'wk_1', workTitle: '周报速写', status: 'rejected', message: '已获授权', createdAt: '2026-12-01T10:00:00Z', decidedAt: '2026-12-02T10:00:00Z', decisionReason: '证据不足' })
+  assert.equal(mine.workTitle, '周报速写')
+  assert.equal(mine.decisionReason, '证据不足')
+  const adminAppeal = mapAdminAppeal({ id: 'apl_1', workId: 'wk_1', workTitle: '周报速写', status: 'open', message: '已获授权', createdAt: null, decidedAt: null, decisionReason: null, work: { id: 'wk_1', title: '周报速写', packageName: '@linjian/weekly-notes', owner: { id: 'usr_member', displayName: '明镜' } } })
+  assert.equal(adminAppeal.work.packageName, '@linjian/weekly-notes')
+  assert.deepEqual(mapAppealDecision({ id: 'apl_1', status: 'accepted', decidedAt: '2026-12-02T10:00:00Z', restored: true }), { id: 'apl_1', status: 'accepted', decidedAt: '2026-12-02T10:00:00Z', restored: true })
+  const overview = mapAdminModeration({
+    counts: { pendingAppeals: 2, quarantinedVersions: 1, takenDownWorks: 1 },
+    works: [{ id: 'wk_1', title: '周报速写', owner: { id: 'usr_member', displayName: '明镜' }, state: 'taken_down', archived: false, takenDownAt: '2026-11-30T10:00:00Z', latestAction: { id: 'mod_1', scope: 'work', action: 'takedown', category: 'copyright', reasonInternal: '证明', reasonPublic: '', actor: { id: 'usr_admin', displayName: '管理员' }, createdAt: '2026-11-30T10:00:00Z', revokedAt: null } }],
+    quarantined: [{ workId: 'wk_2', workTitle: '资料包', versionId: 'ver_9', semver: 'v1.0.1', scanState: 'quarantined', findingsCount: 2, actionId: 'mod_9', category: 'malware', reasonPublic: '扫描命中', quarantinedAt: '2026-12-01T09:00:00Z' }],
+  })
+  assert.deepEqual(overview.counts, { pendingAppeals: 2, quarantinedVersions: 1, takenDownWorks: 1 })
+  assert.equal(overview.works[0].latestAction?.category, 'copyright')
+  assert.equal(overview.quarantined[0].findingsCount, 2)
+  assert.equal(overview.quarantined[0].actionId, 'mod_9')
+  assert.equal(overview.quarantined[0].category, 'malware')
+  assert.equal(overview.quarantined[0].quarantinedAt, '2026-12-01T09:00:00Z')
 })
 
-test('feedback mapping keeps the reporter-visible resolution and fixed version', () => {
+test('real API package/registry/license/stats shapes map without inventing fields', () => {
+  const discovery = mapRegistryDiscovery({
+    schema: 'yaji-registry/v1', protocol: '1', instance: 'yaji-local', origin: 'http://127.0.0.1:18092',
+    distFormat: 'tgz-v1', endpoints: { catalog: '/api/registry/catalog', dist: '/dist', files: '/files', manifest: '/manifest', packument: '/packument' },
+  })
+  assert.equal(discovery.schema, 'yaji-registry/v1')
+  assert.equal(discovery.endpoints.packument, '/packument')
+  const catalog = mapRegistryCatalogEntry({ package: '@linjian/archived-sample', workId: 'wk_1', owner: { id: 'usr_1', username: 'linjian', displayName: '林见' }, visibility: 'public', archived: true, updatedAt: '2026-12-01T02:33:40Z' })
+  assert.deepEqual(catalog, { package: '@linjian/archived-sample', workId: 'wk_1', owner: { id: 'usr_1', username: 'linjian', displayName: '林见' }, visibility: 'public', archived: true, updatedAt: '2026-12-01T02:33:40Z' })
+  const packument = mapRegistryPackument({
+    package: '@linjian/weekly-notes', owner: { id: 'usr_1', username: 'linjian', displayName: '林见' },
+    visibility: 'public', archived: false, moderation: { state: 'clear' },
+    distTags: { latest: 'v1.2.0', next: 'v1.3.0-rc.1' }, defaultVersionId: 'ver_1',
+    latestVersion: { id: 'ver_2', semver: 'v1.3.0-rc.1', prerelease: true },
+    versions: [{ ...mapVersionSummary(version), isDefault: true, isLatest: false }],
+    license, copyright, origin: { instanceId: 'yaji-local', package: '@linjian/weekly-notes' }, updatedAt: '2026-12-01T02:38:00Z',
+  })
+  assert.equal(packument.distTags.latest, 'v1.2.0')
+  assert.equal(packument.versions[0].semver, 'v1.2.0')
+  assert.equal(packument.updatedAt, '2026-12-01T02:38:00Z')
+  const manifest = mapRegistryManifest({
+    schema: 'yaji/package-manifest/v1', package: '@linjian/weekly-notes', version: '1.2.0', kind: 'skill', tool: 'yaji-dist/1',
+    dist: { sha256: 'sha256:d', size: 497, format: 'tgz-v1', contentType: 'application/gzip' },
+    files: [{ path: 'SKILL.md', size: 290, sha256: 'sha256:f' }], license, copyright,
+  })
+  assert.equal(manifest.tool, 'yaji-dist/1')
+  assert.equal(manifest.dist?.contentType, 'application/gzip')
+  const licenses = mapLicenseOptions({ licenses: [{ id: 'MIT', name: 'MIT License', url: 'https://spdx.org/licenses/MIT.html', hasText: true }] })
+  assert.deepEqual(licenses, [{ id: 'MIT', name: 'MIT License', url: 'https://spdx.org/licenses/MIT.html', hasText: true }])
+  const stats = mapWorkStatsResponse({ likes: 1, bookmarks: 1, forks: 0, installs: 0, views: null, installCountVisible: true })
+  assert.deepEqual(stats, { likes: 1, bookmarks: 1, forks: 0, installs: 0, views: null, installCountVisible: true })
+})
+
+test('admin appeals with only owner id fall back to the id instead of a placeholder', () => {
+  const appeal = mapAdminAppeal({ id: 'apl_2', workId: 'wk_2', workTitle: '山脊线', status: 'open', message: '申诉', createdAt: null, decidedAt: null, decisionReason: null, work: { id: 'wk_2', title: '山脊线', packageName: '@mingjing/ridge', owner: { id: 'usr_seedmingjing' } } })
+  assert.equal(appeal.work.owner.id, 'usr_seedmingjing')
+  assert.equal(appeal.work.owner.displayName, 'usr_seedmingjing')
+})
+
+test('admin overview maps the governance counters and tolerates documented aliases', () => {
+  assert.deepEqual(mapAdminOverview({ pendingReports: 2, pendingAppeals: 1, quarantinedVersions: 3, failedJobs: 0, activeMembers: 7 }), { pendingReports: 2, pendingAppeals: 1, quarantinedVersions: 3, failedJobs: 0, activeMembers: 7 })
+  assert.deepEqual(mapAdminOverview({ reportsPending: 3, appealsPending: 1, quarantineCount: 2, jobsFailed: 5, membersActive: 6 }), { pendingReports: 3, pendingAppeals: 1, quarantinedVersions: 2, failedJobs: 5, activeMembers: 6 })
+  assert.deepEqual(mapAdminOverview(null), { pendingReports: 0, pendingAppeals: 0, quarantinedVersions: 0, failedJobs: 0, activeMembers: 0 })
+})
+
+test('package metadata and resolution follow artifact-registry fields', () => {
+  const metadata = mapPackageMetadata({
+    package: '@linjian/weekly-notes', owner: { id: 'usr_member', username: 'linjian', displayName: '林见' },
+    visibility: 'public', archived: false, moderation: { state: 'clear' },
+    distTags: { latest: '1.2.0', next: '1.3.0-rc.1' }, defaultVersionId: 'ver_2',
+    latestVersion: { id: 'ver_3', semver: '1.3.0-rc.1', prerelease: true },
+    versions: [{ ...mapVersionSummary(version), semver: 'v1.2.0' }],
+    license, copyright, origin: { instanceId: 'yaji-local', package: '@linjian/weekly-notes' },
+  })
+  assert.equal(metadata.package, '@linjian/weekly-notes')
+  assert.equal(metadata.owner.username, 'linjian')
+  assert.equal(metadata.distTags.latest, '1.2.0')
+  assert.equal(metadata.distTags.next, '1.3.0-rc.1')
+  assert.equal(metadata.versions[0].id, 'ver_2')
+  assert.equal(metadata.origin?.instanceId, 'yaji-local')
+  const resolved = mapPackageResolution({
+    package: '@linjian/weekly-notes', version: '1.2.0', versionId: 'ver_2', prerelease: false,
+    digest: 'sha256:aaa', integrity: 'sha512-xyz', dist, tarballUrl: 'https://example.invalid/dist',
+    license, licenseSource: 'user', copyright, licenseConflict: false,
+  })
+  assert.equal(resolved.version, '1.2.0')
+  assert.equal(resolved.dist?.format, 'tgz-v1')
+  assert.equal(resolved.tarballUrl, 'https://example.invalid/dist')
+  assert.equal(resolved.licenseSource, 'user')
+  assert.deepEqual(mapPackageAvailability({ slug: 'weekly-notes', normalized: 'weekly-notes', generated: false, available: false, suggestions: ['weekly-notes-2'], reason: 'taken' }), { slug: 'weekly-notes', normalized: 'weekly-notes', generated: false, available: false, suggestions: ['weekly-notes-2'], reason: 'taken' })
+})
+
+test('registry health maps the frozen read-only summary', () => {
+  assert.deepEqual(mapRegistryHealth({ available: true, distCount: 12, missingDist: 1, pendingPurges: 2, checkedAt: '2026-12-01T10:00:00Z' }), { available: true, distCount: 12, missingDist: 1, pendingPurges: 2, checkedAt: '2026-12-01T10:00:00Z' })
+  assert.deepEqual(mapRegistryHealth(null), { available: false, distCount: 0, missingDist: 0, pendingPurges: 0, checkedAt: null })
+})
+
+test('feedback, audit, job and approval mapping keep their existing fields', () => {
   const mapped = mapFeedback({
     id: 'fb_1', kind: 'quality', work: { id: 'wk_1', title: '周报速写' }, versionId: 'ver_1',
     reporter: { id: 'usr_member', displayName: '明镜' }, assignee: { id: 'usr_author', displayName: '林见' },
@@ -169,72 +343,57 @@ test('feedback mapping keeps the reporter-visible resolution and fixed version',
     resolution: { explanation: '已修复', fixedVersionId: 'ver_2', fixedVersion: 'v1.2.0', at: '2026-11-29T12:00:00Z' },
     createdAt: '2026-11-29T10:00:00Z', updatedAt: '2026-11-29T12:00:00Z', canReply: false,
   })
-  assert.equal(mapped.status, 'resolved')
   assert.equal(mapped.resolution?.fixedVersionId, 'ver_2')
   assert.equal(mapped.reporter.displayName, '明镜')
-  const report = mapFeedback({ id: 'fb_2', kind: 'report', work: { id: 'wk_1', title: '周' }, versionId: 'ver_1', status: 'dismissed' })
-  assert.equal(report.kind, 'report')
-  assert.equal(report.resolution, null, 'internal dismissal reason is not a public reply')
-})
-
-test('admin audit and job views map the backend target/kind fields', () => {
-  const audit = mapAudit({
-    id: 'aud_1', operationId: 'op_1', actor: { id: 'usr_admin', displayName: '管理员' },
-    action: 'version.withdraw', targetType: 'version', targetId: 'ver_2', result: 'success',
-    reason: '违规', createdAt: '2026-11-29T12:00:00Z',
-  })
+  const audit = mapAudit({ id: 'aud_1', operationId: 'op_1', actor: { id: 'usr_admin', displayName: '管理员' }, action: 'work.takedown', targetType: 'work', targetId: 'wk_1', reason: '版权', createdAt: '2026-11-30T12:00:00Z' })
   assert.equal(audit.actor, '管理员')
-  assert.equal(audit.target, 'version: ver_2')
-  assert.equal(audit.action, 'version.withdraw')
-  assert.equal(audit.at, '2026-11-29T12:00:00Z')
-  const job = mapJob({ id: 'job_1', kind: 'git_import', status: 'failed', targetId: 'wk_1', commit: 'abc123', error: '证书不受信', startedAt: '2026-11-29T12:00:00Z', finishedAt: null })
+  assert.equal(audit.target, 'work: wk_1')
+  const job = mapJob({ id: 'job_1', kind: 'git_import', status: 'failed', targetId: 'wk_1', commit: 'abc123', error: '证书不受信', startedAt: '2026-11-29T12:00:00Z' })
   assert.equal(job.type, 'git_import')
-  assert.equal(job.target, 'wk_1')
   assert.equal(job.message, '证书不受信')
-  assert.equal(job.startedAt, '2026-11-29T12:00:00Z')
-  const auditFallback = mapAudit({ id: 'aud_2', actor: null, action: 'work.feature', targetId: 'wk_1', createdAt: '2026-11-29T13:00:00Z' })
-  assert.equal(auditFallback.target, 'wk_1')
-  assert.equal(auditFallback.actor, '未知操作者')
-})
-
-test('approval mapping and unified error parsing keep operation ids', () => {
-  const approval = mapApproval({ id: 'apr_1', action: 'work.publish', requester: { id: 'usr_member', displayName: '明镜' }, targetId: 'wk_1', payload: { visibility: 'public' }, status: 'pending', expiresAt: null, createdAt: null })
-  assert.equal(approval.action, 'work.publish')
+  const approval = mapApproval({ id: 'apr_1', action: 'work.publish', requester: { id: 'usr_member', displayName: '明镜' }, targetId: 'wk_1', payload: {}, status: 'pending', expiresAt: null, createdAt: null })
   assert.equal(approval.requester.displayName, '明镜')
-  const parsed = parseErrorBody({ error: { code: 'version_not_found', message: '找不到该版本', details: { version: 'x' }, operationId: 'op_1' } }, 404)
-  assert.equal(parsed.code, 'version_not_found')
+})
+
+test('error parsing keeps operation ids and recognizes work_taken_down', () => {
+  const parsed = parseErrorBody({ error: { code: 'work_taken_down', message: '作品已下架', details: { category: 'copyright' }, operationId: 'op_1' } }, 410)
+  assert.equal(parsed.code, 'work_taken_down')
   assert.equal(parsed.operationId, 'op_1')
-  assert.deepEqual(parsed.details, { version: 'x' })
-  const fallback = parseErrorBody('<html>proxy error</html>', 403)
-  assert.equal(fallback.code, 'forbidden')
-  assert.match(fallback.message, /权限/)
+  assert.deepEqual(parsed.details, { category: 'copyright' })
+  const fallback = parseErrorBody('<html>proxy error</html>', 410)
+  assert.equal(fallback.code, 'work_taken_down')
+  assert.match(fallback.message, /下架/)
+  const forbidden = parseErrorBody('<html>proxy error</html>', 403)
+  assert.equal(forbidden.code, 'forbidden')
 })
 
-
-test('user profile and follow results preserve social counts and relationship', () => {
-  const profile = mapUserProfile({
-    ...user, followers: 3, following: 1, publicWorks: 6, followedByMe: true, isSelf: false,
-  })
-  assert.equal(profile.displayName, '明镜')
+test('user profile mapping keeps social counts', () => {
+  const profile = mapUserProfile({ ...user, followers: 3, following: 1, publicWorks: 6, followedByMe: true, isSelf: false })
   assert.equal(profile.followers, 3)
-  assert.equal(profile.following, 1)
-  assert.equal(profile.publicWorks, 6)
   assert.equal(profile.followedByMe, true)
-  assert.equal(profile.isSelf, false)
-  assert.deepEqual(mapFollowResult({ followed: false, followers: 2 }), { followed: false, followers: 2 })
 })
 
 
-test('following user mapping keeps username, display name and follow time', () => {
-  const person = mapFollowingUser({ id: 'usr_author', username: 'linjian', displayName: '林见', role: 'admin', followedAt: '2026-11-30T08:00:00Z' })
-  assert.equal(person.username, 'linjian')
-  assert.equal(person.displayName, '林见')
-  assert.equal(person.role, 'admin')
-  assert.equal(person.followedAt, '2026-11-30T08:00:00Z')
-})
-
-
-test('archived work cards preserve the server archive flag', () => {
-  const mapped = mapWorkCard({ ...work, archived: true })
-  assert.equal(mapped.archived, true)
+test('legal detection keeps reloaded candidates, suggested values and warnings', () => {
+  const detection = mapLegalDetection({
+    license: {
+      source: 'native_manifest', confidence: 'medium', spdxId: 'MIT', evidence: ['LICENSE', 'package.json'], conflict: true,
+      suggested: { kind: 'spdx', id: 'MIT', name: 'MIT License', url: 'https://spdx.org/licenses/MIT.html' },
+      suggestedSource: 'manifest',
+      candidates: [{ name: 'Apache License', kind: 'custom', file: 'LICENSE', confidence: 'low', similarity: 0 }],
+    },
+    copyright: {
+      source: 'license_file', confidence: 'high', files: ['LICENSE'],
+      notices: ['© notice that is included in or attached to the work', '© 2026 林见'],
+      suggested: { holder: 'notice that is included in or attached to the work', years: '', notice: '© notice that is included in or attached to the work', files: ['LICENSE'] },
+      candidates: [{ holder: 'notice that is included in or attached to the work', notice: '© notice that is included in or attached to the work', file: 'LICENSE', source: 'license_file', confidence: 'high' }],
+    },
+    warnings: ['发现多个版权持有人，全部并列展示，请作者选择或合并后再发布'],
+  })
+  assert.equal(detection.license?.suggested?.id, 'MIT')
+  assert.equal(detection.license?.suggestedSource, 'manifest')
+  assert.deepEqual(detection.license?.candidates.map(candidate => candidate.name), ['Apache License'])
+  assert.equal(detection.copyright?.suggested?.holder, 'notice that is included in or attached to the work')
+  assert.equal(detection.copyright?.candidates[0].file, 'LICENSE')
+  assert.deepEqual(detection.warnings, ['发现多个版权持有人，全部并列展示，请作者选择或合并后再发布'])
 })

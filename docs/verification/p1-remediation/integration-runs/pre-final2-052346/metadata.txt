@@ -1,0 +1,10 @@
+runId=pre-final2-052346
+isolation=1
+project=yaji-it-9128fb80
+network=yaji-it-9128fb80-net
+dbName=yaji_it_9128fb80
+bucket=yaji-it-9128fb80
+pgPort=62958
+rustfsPort=62959
+testExit=0
+cleanupFailures=0

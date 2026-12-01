@@ -1,0 +1,10 @@
+{
+  "id": "N00.2",
+  "label": "普通用户登录（linjian）",
+  "result": "FAIL",
+  "reason": "登录失败（HTTP 500）；确认实例已 seed 或设置 YAJI_E2E_USER/YAJI_DEV_PASSWORD",
+  "note": "",
+  "httpStatus": "500",
+  "method": "POST",
+  "path": "/api/auth/login"
+}

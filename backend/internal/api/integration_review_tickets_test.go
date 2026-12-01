@@ -186,6 +186,8 @@ func TestTicketBindingAndRevocation(t *testing.T) {
 	owner.publish(workID, versionID)
 	previewPath := "/api/works/" + workID + "/versions/" + versionID + "/preview-ticket"
 	downloadPath := "/api/works/" + workID + "/versions/" + versionID + "/download-ticket"
+	// P1-06 确定性 tarball 未接线时下载兑换返回 404；票据绑定/撤销的预览部分不依赖 dist。
+	hasDist := versionHasDist(t, owner, workID, versionID)
 
 	// 私有作品：所有者预览票据绑定当前会话；未退出时应可打开。
 	out := owner.mustStatus(http.StatusOK, http.MethodPost, previewPath, nil)
@@ -204,22 +206,16 @@ func TestTicketBindingAndRevocation(t *testing.T) {
 	if issuedVis != "private" || boundSession == nil || boundToken != nil {
 		t.Fatalf("私有预览票据应记录 private + session_id: vis=%s session=%v token=%v", issuedVis, boundSession, boundToken)
 	}
-	// 私有下载票据要求当前请求凭证正是绑定凭证。
-	dl := owner.mustStatus(http.StatusOK, http.MethodPost, downloadPath, nil)
-	sessionDownloadURL := dl["url"].(string)
-	if code, _, _ := owner.do(http.MethodGet, sessionDownloadURL, nil, "", nil); code != http.StatusOK {
-		t.Fatalf("所有者有效会话下载失败: %d", code)
+	// P0-02：私有作品不提供分发字节，owner 下载票据签发必须 403 download_disabled；
+	// 私有票据绑定语义由上面的预览票据覆盖（预览不受 allowDownload 影响）。
+	status, body, _ := owner.json(http.MethodPost, downloadPath, map[string]any{}, nil)
+	if status != http.StatusForbidden || body["error"].(map[string]any)["code"] != "download_disabled" {
+		t.Fatalf("私有作品 owner 下载票据期望 403 download_disabled，实际 %d %+v", status, body)
 	}
 	// 退出后：旧 Cookie 与匿名请求都必须 404。
 	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/auth/logout", nil)
 	if code, _, _ := fetchURL(t, sessionPreviewURL); code != http.StatusNotFound {
 		t.Fatalf("退出后旧私有预览票据期望 404，实际 %d", code)
-	}
-	if code, _, _ := fetchURL(t, sessionDownloadURL); code != http.StatusNotFound {
-		t.Fatalf("退出后匿名下载旧私有票据期望 404，实际 %d", code)
-	}
-	if code, _, _ := owner.do(http.MethodGet, sessionDownloadURL, nil, "", nil); code != http.StatusNotFound {
-		t.Fatalf("退出后旧会话下载旧私有票据期望 404，实际 %d", code)
 	}
 
 	// 重新登录后使用 access token 签发的私有票据：撤销令牌后必须失效。
@@ -254,9 +250,11 @@ func TestTicketBindingAndRevocation(t *testing.T) {
 	out = owner2.mustStatus(http.StatusOK, http.MethodPost, previewPath, nil)
 	sessionPrivateURL := out["url"].(string)
 
-	// 转公开：所有者申请，管理员批准。
-	out = owner2.mustStatus(http.StatusAccepted, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
-	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/approvals/"+out["approvalId"].(string)+"/approve", map[string]any{"reason": "批准公开"})
+	// 转公开：P1 默认放行立即生效（manual 实例才走审批）。
+	out = owner2.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
+	if out["visibility"] != "public" || out["approvalId"] != nil {
+		t.Fatalf("默认模式公开应即时生效: %+v", out)
+	}
 	if code, _, _ := fetchURL(t, sessionPrivateURL); code != http.StatusOK {
 		t.Fatalf("作品公开后，会话仍有效的私有签发票据应可用，实际 %d", code)
 	}
@@ -279,8 +277,10 @@ func TestTicketBindingAndRevocation(t *testing.T) {
 	}
 	anonDownload := anon.mustStatus(http.StatusOK, http.MethodPost, downloadPath, nil)
 	anonDownloadURL := anonDownload["url"].(string)
-	if code, _, data := anon.do(http.MethodGet, anonDownloadURL, nil, "", nil); code != http.StatusOK || len(data) == 0 {
-		t.Fatalf("公开匿名下载票据应可用: %d len=%d", code, len(data))
+	if hasDist {
+		if code, _, data := anon.do(http.MethodGet, anonDownloadURL, nil, "", nil); code != http.StatusOK || len(data) == 0 {
+			t.Fatalf("公开匿名下载票据应可用: %d len=%d", code, len(data))
+		}
 	}
 	visitor := e.register(t, "普通访客")
 	visitorPreview := visitor.mustStatus(http.StatusOK, http.MethodPost, previewPath, nil)
@@ -300,8 +300,10 @@ func TestTicketBindingAndRevocation(t *testing.T) {
 	}
 
 	// 重新公开：旧票据已撤销，仍不可用。
-	out = owner2.mustStatus(http.StatusAccepted, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
-	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/approvals/"+out["approvalId"].(string)+"/approve", map[string]any{"reason": "重新批准公开"})
+	out = owner2.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
+	if out["visibility"] != "public" {
+		t.Fatalf("重新公开失败: %+v", out)
+	}
 	for name, u := range map[string]string{
 		"匿名预览": anonPreviewURL, "访客预览": visitorPreviewURL, "会话私有预览": sessionPrivateURL,
 	} {
@@ -319,6 +321,8 @@ func TestTicketBindingAndRevocation(t *testing.T) {
 // 审批执行时作品修订不匹配返回 409 且不保留 pending。
 func TestApprovalLifecycle(t *testing.T) {
 	e := getEnv(t)
+	// 本用例专测 manual 模式审批生命周期；默认模式由 TestDefaultPublishImmediateAndFieldRemoved 覆盖。
+	e.setPublishReview(t, "manual")
 	owner := e.register(t, "审批生命周期所有者")
 	admin := e.register(t, "审批生命周期管理员")
 	e.promoteAdmin(t, admin)
@@ -326,6 +330,7 @@ func TestApprovalLifecycle(t *testing.T) {
 	// 1) 修订变化后重新申请得到新 ID，旧审批 cancelled/superseded。
 	work1 := owner.createWork("修订变化作品", "site")
 	v1 := owner.createVersion(work1, "v1.0.0", "index.html", htmlDoc("rev v1"))
+	owner.confirmVersionLegal(work1, v1["id"].(string))
 	owner.publish(work1, v1["id"].(string))
 	out := owner.mustStatus(http.StatusAccepted, http.MethodPatch, "/api/works/"+work1, map[string]any{"visibility": "public"})
 	apr1 := out["approvalId"].(string)
@@ -358,6 +363,7 @@ func TestApprovalLifecycle(t *testing.T) {
 	// 3) 过期 pending 不被复用。
 	work2 := owner.createWork("过期审批作品", "site")
 	v2 := owner.createVersion(work2, "v1.0.0", "index.html", htmlDoc("exp v1"))
+	owner.confirmVersionLegal(work2, v2["id"].(string))
 	owner.publish(work2, v2["id"].(string))
 	out = owner.mustStatus(http.StatusAccepted, http.MethodPatch, "/api/works/"+work2, map[string]any{"visibility": "public"})
 	apr3 := out["approvalId"].(string)
@@ -377,6 +383,7 @@ func TestApprovalLifecycle(t *testing.T) {
 	// 4) 作者保持私有：visibility=private 取消 pending；旧审批 approve 409。
 	work3 := owner.createWork("取消审批作品", "site")
 	v3 := owner.createVersion(work3, "v1.0.0", "index.html", htmlDoc("cancel v1"))
+	owner.confirmVersionLegal(work3, v3["id"].(string))
 	owner.publish(work3, v3["id"].(string))
 	out = owner.mustStatus(http.StatusAccepted, http.MethodPatch, "/api/works/"+work3, map[string]any{"visibility": "public"})
 	apr5 := out["approvalId"].(string)
@@ -395,6 +402,7 @@ func TestApprovalLifecycle(t *testing.T) {
 	// 5) 审批执行时修订不匹配：409 stale，且审批置 cancelled 不保留 pending。
 	work4 := owner.createWork("执行时修订变化作品", "site")
 	v4 := owner.createVersion(work4, "v1.0.0", "index.html", htmlDoc("stale v1"))
+	owner.confirmVersionLegal(work4, v4["id"].(string))
 	owner.publish(work4, v4["id"].(string))
 	out = owner.mustStatus(http.StatusAccepted, http.MethodPatch, "/api/works/"+work4, map[string]any{"visibility": "public"})
 	apr6 := out["approvalId"].(string)
@@ -417,6 +425,7 @@ func TestApprovalLifecycle(t *testing.T) {
 	//    不能保留可复用 pending。
 	work5 := owner.createWork("已公开后旧审批作品", "site")
 	v5 := owner.createVersion(work5, "v1.0.0", "index.html", htmlDoc("already v1"))
+	owner.confirmVersionLegal(work5, v5["id"].(string))
 	owner.publish(work5, v5["id"].(string))
 	out = owner.mustStatus(http.StatusAccepted, http.MethodPatch, "/api/works/"+work5, map[string]any{"visibility": "public"})
 	apr7 := out["approvalId"].(string)

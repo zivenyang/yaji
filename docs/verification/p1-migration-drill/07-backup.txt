@@ -1,0 +1,68 @@
+=== 2026-12-01T02:51:07Z 一致性备份（PostgreSQL pg_dump + RustFS 卷快照）===
+命令: bash scripts/backup.sh --env <drill070.env> --out /tmp/p1-drill/backup --project yaji-p1-drill070 --compose docker-compose.yml --overlay drill.override.yml --app-image yaji-app:local
+暂停写入（停止 app/frontend）…
+导出 PostgreSQL…
+快照 RustFS 数据卷（短暂停止 rustfs）…
+ Container yaji-p1-drill070-rustfs-1 Stopping 
+ Container yaji-p1-drill070-rustfs-1 Stopped 
+恢复服务…
+备份完成：/tmp/p1-drill/backup
+  postgres.dump       sha256:eff42cd5be9a8d2c251e2dd64af454c9d89ec4e027c184153a1f7f87f16c58e6
+  rustfs-data.tar.gz  sha256:8b448572ef6cfe63c6ec626b73df18fa5d8ff7577dbaa4cb50b7f94acf917bb1
+  备份含私有数据，请按运维策略加密/离机保存；密钥不在备份中。
+backup exit=0
+--- 备份文件 ---
+total 80
+-rw-------@ 1 yangziwen  wheel   862B Dec  1 10:53 README.txt
+-rw-------@ 1 yangziwen  wheel   698B Dec  1 10:53 metadata.json
+-rw-------@ 1 yangziwen  wheel   801B Dec  1 10:51 postgres.dump
+-rw-------@ 1 yangziwen  wheel    26K Dec  1 10:51 rustfs-data.tar.gz
+--- metadata.json ---
+{
+  "formatVersion": 1,
+  "createdAt": "2026-12-01T02:53:16Z",
+  "project": "yaji-p1-drill070",
+  "releaseVersion": "local",
+  "appImage": "yaji-app:local",
+  "appImageId": "sha256:dc05f5070f63b3cfe2fa076af6589aa05e23219c4954fe992166ffdfdaee5026",
+  "postgresDumpSha256": "eff42cd5be9a8d2c251e2dd64af454c9d89ec4e027c184153a1f7f87f16c58e6",
+  "rustfsDataSha256": "8b448572ef6cfe63c6ec626b73df18fa5d8ff7577dbaa4cb50b7f94acf917bb1",
+  "writePause": "app/frontend/rustfs stopped while snapshotting; services restarted",
+  "notes": "Backup contains private database and object data. Keep it outside Git and the release package. Directory/LDAP/CA secrets are NOT included and must be kept separately."
+}
+=== 完成 ===
+=== 2026-12-01T02:53:42Z 备份前修正：把演练数据放入实例默认库 yaji（compose POSTGRES_DB） ===
+ pg_terminate_backend 
+----------------------
+(0 rows)
+
+DROP DATABASE
+CREATE DATABASE
+  yaji 库统计（应 6 作品/7 版本/9 迁移）:
+ works | versions | schema_version | blobs 
+-------+----------+----------------+-------
+     6 |        7 |              9 |    22
+(1 row)
+
+
+=== 2026-12-01T02:53:48Z 一致性备份（实例默认库 yaji，含迁移后数据）===
+ Container yaji-p1-drill070-frontend-1 Stopped 
+ Container yaji-p1-drill070-app-1 Stopping 
+ Container yaji-p1-drill070-app-1 Stopped 
+导出 PostgreSQL…
+快照 RustFS 数据卷（短暂停止 rustfs）…
+ Container yaji-p1-drill070-rustfs-1 Stopping 
+ Container yaji-p1-drill070-rustfs-1 Stopped 
+恢复服务…
+备份完成：/tmp/p1-drill/backup
+  postgres.dump       sha256:12f6dd4377f2a4ddbb35bd108aaef680733118a639701094686b4cb37b16ae47
+  rustfs-data.tar.gz  sha256:70e828b19ea06be8340962a8c6ebf3c71b5eab21d59a8237718e0817bb11d4e7
+  备份含私有数据，请按运维策略加密/离机保存；密钥不在备份中。
+backup exit=0
+total 272
+-rw-------@ 1 yangziwen  wheel   862B Dec  1 10:55 README.txt
+-rw-------@ 1 yangziwen  wheel   698B Dec  1 10:55 metadata.json
+-rw-------@ 1 yangziwen  wheel    98K Dec  1 10:53 postgres.dump
+-rw-------@ 1 yangziwen  wheel    24K Dec  1 10:53 rustfs-data.tar.gz
+dump TOC 条目数: 29
+=== 完成 ===

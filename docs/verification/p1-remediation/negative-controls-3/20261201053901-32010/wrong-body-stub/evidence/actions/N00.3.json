@@ -1,0 +1,10 @@
+{
+  "id": "N00.3",
+  "label": "管理员登录（admin）",
+  "result": "SKIP",
+  "reason": "账号 admin 登录成功但不是 admin",
+  "note": "",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/me"
+}

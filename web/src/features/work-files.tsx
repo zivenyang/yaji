@@ -1,11 +1,14 @@
-import { FileText } from 'lucide-react'
+import { Download, FileText } from 'lucide-react'
+import { useState } from 'react'
 import { ErrorBlock, LoadingBlock } from '@/components/async-state'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { api } from '@/lib/api'
 import type { VersionFile, VersionView, WorkCard } from '@/lib/api-types'
 import { useI18n } from '@/lib/i18n-context'
+import { packageDistUrl } from '@/lib/package-ref'
+import { requiresPrereleaseConfirmation } from '@/lib/work-actions'
 import { useApiQuery } from '@/lib/use-api'
+import { readVersionFileText } from '@/lib/version-file'
 
 function formatBytes(size: number, unknown: string): string {
   if (!Number.isFinite(size) || size < 0) return unknown
@@ -14,12 +17,50 @@ function formatBytes(size: number, unknown: string): string {
   return `${(size / (1024 * 1024)).toFixed(1)} MiB`
 }
 
-export function WorkFiles({ work, version }: { work: WorkCard; version: VersionView }) {
+/**
+ * 确定性 tarball 下载：真实 API 为 GET 直接返回 attachment 字节，
+ * 不是票据 JSON；锁定精确版本，不使用 latest/next。
+ */
+export function PackageDownloadButton({ work, version, className }: { work: WorkCard; version: VersionView; className?: string }) {
+  const { t } = useI18n()
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const url = work.packageName ? packageDistUrl(work.packageName, version.semver) : ''
+  if (!url || (!work.allowDownload && !work.capabilities.canEdit)) return null
+  const prerelease = requiresPrereleaseConfirmation(version)
+  return <>
+    <Button asChild variant="outline" size="sm" className={className}>
+      <a href={url} download={url.split('/').at(-1) ?? true} onClick={event => {
+        if (!prerelease) return
+        event.preventDefault()
+        setConfirmOpen(true)
+      }}>
+        <Download data-icon="inline-start" aria-hidden="true" />{t('files.downloadAll')}
+      </a>
+    </Button>
+    {prerelease ? <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t('files.prereleaseConfirmTitle')}</DialogTitle>
+          <DialogDescription>{t('files.prereleaseConfirmDetail', { version: version.semver })}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => setConfirmOpen(false)}>{t('common.cancel')}</Button>
+          <Button asChild><a href={url} download={url.split('/').at(-1) ?? true} onClick={() => setConfirmOpen(false)}>{t('files.prereleaseConfirmDownload')}</a></Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog> : null}
+  </>
+}
+
+export function WorkFiles({ work, version, download = false }: { work: WorkCard; version: VersionView; download?: boolean }) {
   const { t } = useI18n()
   if (!version.files.length) return <p className="text-sm text-muted-foreground">{t('files.empty')}</p>
-  return <ul className="grid min-w-0 gap-2">
-    {version.files.map(file => <FileRow key={file.path} work={work} version={version} file={file} />)}
-  </ul>
+  return <div className="grid min-w-0 gap-3">
+    <ul className="grid min-w-0 gap-2">
+      {version.files.map(file => <FileRow key={file.path} work={work} version={version} file={file} />)}
+    </ul>
+    {download ? <PackageDownloadButton work={work} version={version} className="justify-self-start" /> : null}
+  </div>
 }
 
 function FileRow({ work, version, file }: { work: WorkCard; version: VersionView; file: VersionFile }) {
@@ -50,7 +91,7 @@ function FileRow({ work, version, file }: { work: WorkCard; version: VersionView
 
 function FileContent({ work, version, file }: { work: WorkCard; version: VersionView; file: VersionFile }) {
   const { t } = useI18n()
-  const query = useApiQuery(['file', work.id, version.id, file.path], () => api.getFile(work.id, version.id, file.path))
+  const query = useApiQuery(['file', work.id, version.id, file.path], () => readVersionFileText(work, version, file.path))
   if (query.loading) return <LoadingBlock label={t('files.loading')} />
   if (query.error) return <ErrorBlock error={query.error} title={t('files.loadFailed')} onRetry={query.reload} />
   const text = query.data ?? ''

@@ -1,0 +1,11 @@
+=== 2026-12-01T05:13:04Z 镜像内离线迁移：-limit=2（预期非零：remaining>0 且拒绝收紧）===
+=== P1 回填摘要（APPLY）===
+prerelease 变更=0 kind 变更=0 docSubtype 变更=0
+slug 赋值=6（生成=6 归一=0 锁时间=6）剩余空 slug=0
+default/latest 指针更新=6（清空=0）
+旧对象存储迁移：成功=2 已校验=2 删除旧对象=4 失败=0 剩余=5
+P0-03 存量归档转 private：1 个 -> [wk_drill_archived]
+WARN 作品 wk_drill_emoji 标题 "🚀" 无法转写为 slug，使用兜底 package-09bc
+WARN 仍有 5 个版本未完成旧对象迁移（本批上限 2）
+time=2026-12-01T05:13:05.572Z level=ERROR msg="P1 回填失败" error="migrate: 回填未全部完成: 仍有 5 个版本未完成旧对象迁移（可重跑或显式 -allow-partial；未完成不得签发布）"
+limit exit=1

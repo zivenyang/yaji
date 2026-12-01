@@ -1,0 +1,10 @@
+{
+  "id": "N01.5",
+  "label": "首次公开即时生效（无 202）",
+  "result": "SKIP",
+  "reason": "前置未就绪：N01.1 作品未创建",
+  "note": "",
+  "httpStatus": "000",
+  "method": "POST",
+  "path": "/api/works"
+}

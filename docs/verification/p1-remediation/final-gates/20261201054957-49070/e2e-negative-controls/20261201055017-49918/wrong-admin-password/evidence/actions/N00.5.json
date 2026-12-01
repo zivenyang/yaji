@@ -1,0 +1,10 @@
+{
+  "id": "N00.5",
+  "label": "公开发现流",
+  "result": "FAIL",
+  "reason": "HTTP 500",
+  "note": "",
+  "httpStatus": "500",
+  "method": "GET",
+  "path": "/api/works?limit=5"
+}

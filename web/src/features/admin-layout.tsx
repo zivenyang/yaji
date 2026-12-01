@@ -5,14 +5,16 @@ import { Note, PageHeading } from '@/components/review-ui'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth'
 import { canAccessAdmin } from '@/lib/api-mapping'
+import { showsApprovalQueue } from '@/lib/approval-visibility'
 import type { MessageKey } from '@/lib/i18n'
 import { useI18n } from '@/lib/i18n-context'
 import { cn } from '@/lib/utils'
 
-const sections: readonly { to: string; labelKey: MessageKey }[] = [
+const sections: readonly { to: string; labelKey: MessageKey; manualApprovalOnly?: boolean }[] = [
   { to: '/admin', labelKey: 'admin.nav.overview' },
   { to: '/admin/content', labelKey: 'admin.nav.content' },
-  { to: '/admin/approvals', labelKey: 'admin.nav.approvals' },
+  { to: '/admin/moderation', labelKey: 'admin.nav.moderation' },
+  { to: '/admin/approvals', labelKey: 'admin.nav.approvals', manualApprovalOnly: true },
   { to: '/admin/reports', labelKey: 'admin.nav.reports' },
   { to: '/admin/members', labelKey: 'admin.nav.members' },
   { to: '/admin/jobs', labelKey: 'admin.nav.jobs' },
@@ -21,7 +23,7 @@ const sections: readonly { to: string; labelKey: MessageKey }[] = [
 ]
 
 export function AdminLayout() {
-  const { status, user } = useAuth()
+  const { status, user, instance } = useAuth()
   const { t } = useI18n()
   const pathname = useRouterState({ select: state => state.location.pathname })
   if (status === 'loading') return <LoadingBlock label={t('admin.layout.checking')} />
@@ -34,7 +36,7 @@ export function AdminLayout() {
   return <div className="grid gap-5">
     <PageHeading category={t('admin.layout.category')} title={t('admin.layout.title')} description={t('admin.layout.headingDescription')} />
     <nav aria-label={t('admin.layout.navLabel')} className="flex flex-wrap items-center gap-1 rounded-lg border p-1">
-      {sections.map(({ to, labelKey }) => <Link key={to} to={to} aria-current={pathname.replace(/\/$/, '') === to ? 'page' : undefined} className={cn('rounded-md px-3 py-2 text-sm hover:bg-accent hover:text-accent-foreground', pathname.replace(/\/$/, '') === to ? 'bg-muted font-medium' : 'text-muted-foreground')}>{t(labelKey)}</Link>)}
+      {sections.filter(section => !section.manualApprovalOnly || showsApprovalQueue(instance.publishReview)).map(({ to, labelKey }) => <Link key={to} to={to} aria-current={pathname.replace(/\/$/, '') === to ? 'page' : undefined} className={cn('rounded-md px-3 py-2 text-sm hover:bg-accent hover:text-accent-foreground', pathname.replace(/\/$/, '') === to ? 'bg-muted font-medium' : 'text-muted-foreground')}>{t(labelKey)}</Link>)}
     </nav>
     <Outlet />
   </div>

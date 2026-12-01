@@ -1,0 +1,10 @@
+{
+  "id": "N10.4",
+  "label": "private/takedown 404/410",
+  "result": "FAIL",
+  "reason": "创建私有作品失败（HTTP 500）",
+  "note": "",
+  "httpStatus": "500",
+  "method": "POST",
+  "path": "/api/works"
+}

@@ -1,0 +1,6 @@
+{
+  "name": "license-conflict-fixture",
+  "version": "1.0.0",
+  "license": "MIT",
+  "description": "P1 协议冲突夹具：清单声明 MIT，但 LICENSE 文件为 Apache-2.0。"
+}

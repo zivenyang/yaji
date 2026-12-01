@@ -1,0 +1,10 @@
+{
+  "id": "N06.2",
+  "label": "作品 slug/packageName 字段",
+  "result": "PASS",
+  "reason": "",
+  "note": "packageName=@linjian/p1-e2e-fa-bu-20261201050930-68847 kindStatus=resolved",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/works/wk_l792c8cbpcu03p2tuv1g"
+}

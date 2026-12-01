@@ -1,0 +1,10 @@
+{
+  "id": "N01.1",
+  "label": "创建作品（不传 kind）",
+  "result": "FAIL",
+  "reason": "创建成功但响应缺少作品 id",
+  "note": "",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/works"
+}

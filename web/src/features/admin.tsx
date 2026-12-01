@@ -5,43 +5,113 @@ import { ConfirmReason, NoResults, Note, type Confirmation } from '@/components/
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { api, type ApiError } from '@/lib/api'
-import type { Approval, Feedback, MemberSummary, VersionSummary, WorkCard } from '@/lib/api-types'
+import { Textarea } from '@/components/ui/textarea'
+import { api, ApiError } from '@/lib/api'
+import { canDecideApproval, showsApprovalQueue } from '@/lib/approval-visibility'
+import type {
+  AdminAppeal, Approval, Feedback, MemberSummary, ModerationCategory, VersionSummary, WorkCard,
+} from '@/lib/api-types'
 import { useAuth } from '@/lib/auth'
 import { useI18n } from '@/lib/i18n-context'
 import {
-  approvalActionText, approvalStatusText, displayDateTime, feedbackStatusText,
-  workKindLabel, versionStatusText,
+  appealStatusText, approvalActionText, approvalStatusText, displayDateTime, feedbackStatusText,
+  moderationCategoryText, scanStateText, versionStatusText, workStateText, workTypeLabel,
 } from '@/lib/labels'
 import { useAction, useApiQuery } from '@/lib/use-api'
 
 const contentRoute = getRouteApi('/admin/content')
 const reportsRoute = getRouteApi('/admin/reports')
+const moderationRoute = getRouteApi('/admin/moderation')
+
+const categories: readonly ModerationCategory[] = [
+  'illegal', 'malware', 'security', 'privacy', 'harassment', 'hate', 'spam', 'copyright', 'impersonation', 'other',
+]
 
 export function AdminOverview() {
-  const { t } = useI18n()
+  const { instance } = useAuth()
+  const { t, language } = useI18n()
   const overview = useApiQuery(['admin-overview', 'overview'], () => api.adminOverview())
-  const approvals = useApiQuery(['admin-approvals', 'overview'], () => api.approvals('pending'))
+  const registry = useApiQuery(['admin-registry', 'overview'], () => api.adminRegistry())
   if (overview.loading) return <LoadingBlock label={t('admin.overview.loading')} />
   if (overview.error) return <ErrorBlock error={overview.error} title={t('admin.overview.failed')} onRetry={overview.reload} />
   const data = overview.data
   const stats = [
-    { id: 'reports', title: t('admin.overview.pendingReports'), count: data?.pendingReports ?? 0, to: '/admin/reports' as const, queue: undefined, detail: t('admin.overview.pendingReportsDetail') },
-    { id: 'quality', title: t('admin.overview.quality'), count: data?.openQuality ?? 0, to: '/admin/reports' as const, queue: 'quality' as const, detail: t('admin.overview.qualityDetail') },
-    { id: 'jobs', title: t('admin.overview.failedJobs'), count: data?.failedJobs ?? 0, to: '/admin/jobs' as const, queue: undefined, detail: t('admin.overview.failedJobsDetail') },
-    { id: 'members', title: t('admin.overview.activeMembers'), count: data?.activeMembers ?? 0, to: '/admin/members' as const, queue: undefined, detail: t('admin.overview.activeMembersDetail') },
-    { id: 'approvals', title: t('admin.overview.approvals'), count: approvals.data?.items.length ?? 0, to: '/admin/approvals' as const, queue: undefined, detail: t('admin.overview.approvalsDetail') },
+    { id: 'reports', title: t('admin.overview.pendingReports'), count: data?.pendingReports ?? 0, to: '/admin/reports' as const, detail: t('admin.overview.pendingReportsDetail') },
+    { id: 'appeals', title: t('admin.overview.pendingAppeals'), count: data?.pendingAppeals ?? 0, to: '/admin/moderation' as const, search: { tab: 'appeals' as const }, detail: t('admin.overview.pendingAppealsDetail') },
+    { id: 'quarantine', title: t('admin.overview.quarantinedVersions'), count: data?.quarantinedVersions ?? 0, to: '/admin/moderation' as const, search: { tab: 'quarantine' as const }, detail: t('admin.overview.quarantinedVersionsDetail') },
+    { id: 'jobs', title: t('admin.overview.failedJobs'), count: data?.failedJobs ?? 0, to: '/admin/jobs' as const, detail: t('admin.overview.failedJobsDetail') },
+    { id: 'members', title: t('admin.overview.activeMembers'), count: data?.activeMembers ?? 0, to: '/admin/members' as const, detail: t('admin.overview.activeMembersDetail') },
   ]
   return <section aria-label={t('admin.overview.aria')} className="grid gap-4">
     <h2 className="text-xl font-semibold">{t('admin.overview.title')}</h2>
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">{stats.map(entry => <Card key={entry.id}><CardHeader><CardTitle>{entry.title}</CardTitle><CardDescription>{entry.detail}</CardDescription></CardHeader><CardContent><p className="text-3xl font-semibold tabular-nums">{entry.count}</p></CardContent><CardFooter><Button asChild variant="outline" size="sm"><Link to={entry.to} search={entry.queue ? { queue: entry.queue } : {}}>{t('admin.overview.viewRecords')}<span className="sr-only">{t('common.colon')}{entry.title}</span></Link></Button></CardFooter></Card>)}</div>
-    {approvals.error ? <ErrorBlock error={approvals.error} title={t('admin.overview.approvalsFailed')} onRetry={approvals.reload} /> : null}
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">{stats.map(entry => <Card key={entry.id}><CardHeader><CardTitle>{entry.title}</CardTitle><CardDescription>{entry.detail}</CardDescription></CardHeader><CardContent><p className="text-3xl font-semibold tabular-nums">{entry.count}</p></CardContent><CardFooter><Button asChild variant="outline" size="sm"><Link to={entry.to} search={'search' in entry && entry.search ? entry.search : {}}>{t('admin.overview.viewRecords')}<span className="sr-only">{t('common.colon')}{entry.title}</span></Link></Button></CardFooter></Card>)}</div>
+    {showsApprovalQueue(instance.publishReview) ? <ManualApprovalPanel /> : null}
     <Note title={t('admin.overview.noteTitle')}>{t('admin.overview.note')}</Note>
+    <Card>
+      <CardHeader><CardTitle>{t('admin.registry.title')}</CardTitle><CardDescription>{t('admin.registry.description')}</CardDescription></CardHeader>
+      <CardContent>
+        {registry.loading ? <LoadingBlock label={t('admin.registry.loading')} />
+          : registry.error ? <div className="grid gap-2"><ErrorBlock error={registry.error} title={t('admin.registry.failed')} onRetry={registry.reload} /><Button type="button" size="sm" variant="outline" className="justify-self-start" onClick={registry.reload}>{t('admin.registry.retry')}</Button></div>
+            : registry.data ? <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+              <div><dt className="text-xs text-muted-foreground">{t('admin.registry.available')}</dt><dd className="mt-0.5"><Badge variant={registry.data.available ? 'secondary' : 'destructive'}>{registry.data.available ? t('admin.registry.available') : t('admin.registry.unavailable')}</Badge></dd></div>
+              <div><dt className="text-xs text-muted-foreground">{t('admin.registry.distCount')}</dt><dd className="mt-0.5 font-semibold tabular-nums">{registry.data.distCount}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">{t('admin.registry.missingDist')}</dt><dd className="mt-0.5 font-semibold tabular-nums">{registry.data.missingDist}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">{t('admin.registry.pendingPurges')}</dt><dd className="mt-0.5 font-semibold tabular-nums">{registry.data.pendingPurges}</dd></div>
+              <div className="col-span-2 sm:col-span-4"><dt className="text-xs text-muted-foreground">{t('admin.registry.checkedAt')}</dt><dd className="mt-0.5 text-muted-foreground">{displayDateTime(t, language, registry.data.checkedAt)}</dd></div>
+            </dl> : null}
+      </CardContent>
+    </Card>
   </section>
+}
+
+/** 仅 manual 模式出现；auto 模式后台不显示审批入口（§6.4）。 */
+function ManualApprovalPanel() {
+  const { t } = useI18n()
+  const query = useApiQuery(['admin-approvals', 'overview'], () => api.approvals('pending'))
+  return <Card>
+    <CardHeader><CardTitle>{t('admin.overview.approvals')}</CardTitle><CardDescription>{t('admin.overview.approvalsDetail')}</CardDescription></CardHeader>
+    <CardContent className="grid gap-2">
+      {query.loading ? <LoadingBlock /> : query.error ? <ErrorBlock error={query.error} title={t('admin.overview.approvalsFailed')} onRetry={query.reload} />
+        : <p className="text-sm"><Badge variant="secondary">{query.data?.items.length ?? 0}</Badge> <Button asChild variant="link" size="sm" className="px-1"><Link to="/admin/approvals">{t('admin.overview.viewRecords')}</Link></Button></p>}
+    </CardContent>
+  </Card>
+}
+
+function TakedownDialog({ open, title, description, onClose, onConfirm }: {
+  open: boolean
+  title: string
+  description: string
+  onClose: () => void
+  onConfirm: (input: { category: ModerationCategory; internalReason: string; publicNotice?: string }) => void
+}) {
+  const { t } = useI18n()
+  const [category, setCategory] = useState<ModerationCategory>('other')
+  const [reason, setReason] = useState('')
+  const [notice, setNotice] = useState('')
+  const valid = reason.trim().length >= 10
+  if (!open) return null
+  return <Dialog open onOpenChange={value => { if (!value) onClose() }}>
+    <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+      <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
+      <FieldGroup>
+        <Field><FieldLabel htmlFor="takedown-category">{t('admin.content.category')}</FieldLabel>
+          <Select value={category} onValueChange={value => { if (categories.includes(value as ModerationCategory)) setCategory(value as ModerationCategory) }}>
+            <SelectTrigger id="takedown-category" className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectGroup>{categories.map(item => <SelectItem key={item} value={item}>{moderationCategoryText(t, item)}</SelectItem>)}</SelectGroup></SelectContent>
+          </Select>
+        </Field>
+        <Field><FieldLabel htmlFor="takedown-reason">{t('admin.content.internalReason')}</FieldLabel><Textarea id="takedown-reason" value={reason} maxLength={1000} onChange={event => setReason(event.target.value)} /></Field>
+        <Field><FieldLabel htmlFor="takedown-notice">{t('admin.content.publicNotice')}</FieldLabel><Textarea id="takedown-notice" value={notice} maxLength={500} onChange={event => setNotice(event.target.value)} /></Field>
+      </FieldGroup>
+      <DialogFooter><Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button><Button variant="destructive" disabled={!valid} onClick={() => onConfirm({ category, internalReason: reason.trim(), ...(notice.trim() ? { publicNotice: notice.trim() } : {}) })}>{t('admin.content.takedown')}</Button></DialogFooter>
+    </DialogContent>
+  </Dialog>
 }
 
 export function AdminContentPage() {
@@ -58,52 +128,61 @@ export function AdminContentPage() {
   const versionMissing = search.version !== undefined && !!versionsQuery.data && !versionsQuery.data.items.some(version => version.id === search.version)
   const action = useAction()
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
+  const [takedownTarget, setTakedownTarget] = useState<{ work: WorkCard; version?: VersionSummary } | null>(null)
+  const restart = () => { worksQuery.reload(); versionsQuery.reload() }
   const keyword = query.trim().toLowerCase()
-  const results = works.filter(item => !keyword || `${item.title} ${item.id} ${item.owner.displayName}`.toLowerCase().includes(keyword))
-
-  function requireReason(config: Omit<Confirmation, 'commit'>, operation: (reason: string) => Promise<unknown>, success: string) {
-    setConfirmation({ ...config, commit: reason => { void action.run(async () => { const result = await operation(reason); worksQuery.reload(); versionsQuery.reload(); return result }, success) } })
-  }
+  const results = works.filter(item => !keyword || `${item.title} ${item.id} ${item.packageName ?? ''} ${item.owner.displayName}`.toLowerCase().includes(keyword))
 
   function setFeatured(work: WorkCard) {
     const next = !work.featured
-    requireReason({
+    setConfirmation({
       title: t(next ? 'admin.content.featureTitle.feature' : 'admin.content.featureTitle.unfeature', { title: work.title }),
       description: t('admin.content.featureDescription'),
       action: next ? t('admin.content.feature') : t('admin.content.unfeature'),
-    }, reason => api.featureWork(work.id, next, reason), next ? t('admin.content.featuredDone') : t('admin.content.unfeaturedDone'))
+      commit: reason => { void action.run(async () => { await api.featureWork(work.id, next, reason); restart(); return true }, next ? t('admin.content.featuredDone') : t('admin.content.unfeaturedDone')) },
+    })
   }
 
-  function withdraw(work: WorkCard, version: VersionSummary) {
+  function takedown(work: WorkCard, version?: VersionSummary) {
+    setTakedownTarget({ work, version })
+  }
+
+  function restoreWork(work: WorkCard) {
     setConfirmation({
-      title: t('admin.content.withdrawTitle', { title: work.title, version: version.semver }),
-      description: t('admin.content.withdrawDescription'),
-      action: t('admin.content.withdrawAction'),
-      destructive: true,
+      title: t('admin.content.restoreTitle', { title: work.title }),
+      description: t('admin.content.restoreDescription'),
+      action: t('admin.content.restore'),
       commit: reason => {
         void action.run(async () => {
-          const outcome = await api.adminWithdrawVersion(work.id, version.id, reason)
-          worksQuery.reload()
-          versionsQuery.reload()
-          return outcome
-        }, outcome => outcome.approvalRequired
-          ? t('admin.content.withdrawApproval', { id: outcome.approvalId ?? t('studio.visibility.approvalIdFallback') })
-          : t('admin.content.withdrawDone', { version: version.semver }))
+          const detail = await api.workModeration(work.id)
+          if (!detail.action) throw new ApiError(409, 'moderation_action_missing', t('admin.moderation.noAction'))
+          await api.adminRestoreWork(work.id, { actionId: detail.action.id, internalReason: reason })
+          restart()
+          return true
+        }, t('admin.content.restoreDone'))
       },
     })
   }
 
   return <div className="grid gap-4">
     <Card className="min-w-0">
-      <CardHeader><CardTitle>{t('admin.content.title')}</CardTitle><CardDescription>{t('admin.content.description')}</CardDescription></CardHeader>
+      <CardHeader><CardTitle>{t('admin.content.title')}</CardTitle><CardDescription>{t('admin.content.description')} {t('admin.content.scopeNote')}</CardDescription></CardHeader>
       <CardContent className="grid min-w-0 gap-3">
         <FieldGroup><Field><FieldLabel htmlFor="admin-work-query">{t('admin.content.searchLabel')}</FieldLabel><Input id="admin-work-query" type="search" placeholder={t('admin.content.searchPlaceholder')} value={query} maxLength={100} onChange={event => setQuery(event.target.value)} /></Field></FieldGroup>
         {worksQuery.loading ? <LoadingBlock label={t('admin.content.loading')} /> : worksQuery.error ? <ErrorBlock error={worksQuery.error} title={t('admin.content.failed')} onRetry={worksQuery.reload} />
-          : results.length ? <div role="region" aria-label={t('admin.content.region')} tabIndex={0} className="max-h-80 overflow-auto rounded-md border"><Table aria-label={t('admin.content.tableAria')}><TableHeader><TableRow><TableHead>{t('admin.content.colWork')}</TableHead><TableHead className="hidden md:table-cell">{t('admin.content.colMaintainer')}</TableHead><TableHead className="hidden md:table-cell">{t('admin.content.colRecommended')}</TableHead><TableHead className="hidden md:table-cell">{t('admin.content.colFeatured')}</TableHead><TableHead className="text-right md:text-left">{t('admin.content.colActions')}</TableHead></TableRow></TableHeader><TableBody>
+          : results.length ? <div role="region" aria-label={t('admin.content.region')} tabIndex={0} className="max-h-96 overflow-auto rounded-md border"><Table aria-label={t('admin.content.tableAria')}><TableHeader><TableRow><TableHead>{t('admin.content.colWork')}</TableHead><TableHead className="hidden md:table-cell">{t('admin.content.colMaintainer')}</TableHead><TableHead className="hidden md:table-cell">{t('admin.content.colDefaultVersion')}</TableHead><TableHead className="hidden md:table-cell">{t('admin.content.state')}</TableHead><TableHead className="hidden md:table-cell">{t('admin.content.colFeatured')}</TableHead><TableHead className="text-right md:text-left">{t('admin.content.colActions')}</TableHead></TableRow></TableHeader><TableBody>
             {results.map(item => <TableRow key={item.id} data-state={selectedWork?.id === item.id ? 'selected' : undefined}>
-              <TableCell className="whitespace-normal"><div className="flex flex-wrap items-center gap-x-2 gap-y-1"><span className="max-w-56 wrap-anywhere">{item.title}</span><Badge variant="outline">{workKindLabel(t, item.kind)}</Badge></div><p className="mt-1 text-xs text-muted-foreground md:hidden">{item.owner.displayName} · {item.recommendedVersionId ?? t('admin.content.noRecommendedShort')}</p></TableCell>
-              <TableCell className="hidden md:table-cell">{item.owner.displayName}</TableCell><TableCell className="hidden md:table-cell wrap-anywhere">{item.recommendedVersionId ?? t('admin.content.notSet')}</TableCell><TableCell className="hidden md:table-cell">{item.featured ? t('admin.content.featuredYes') : '—'}</TableCell>
-              <TableCell className="text-right md:text-left"><Button size="sm" variant="ghost" aria-pressed={selectedWork?.id === item.id} onClick={() => void navigate({ search: { work: item.id }, replace: true, resetScroll: false })}>{t('admin.content.viewVersions')}<span className="sr-only">{t('common.colon')}{item.title}</span></Button></TableCell>
+              <TableCell className="whitespace-normal"><div className="flex flex-wrap items-center gap-x-2 gap-y-1"><span className="max-w-56 wrap-anywhere">{item.title}</span><Badge variant="outline">{workTypeLabel(t, item.kind, item.docSubtype)}</Badge>{item.state === 'archived' ? <Badge variant="outline">{t('common.archived')}</Badge> : null}</div><p className="mt-1 text-xs text-muted-foreground md:hidden">{item.owner.displayName} · {item.defaultVersionId ?? t('admin.content.noRecommendedShort')}</p></TableCell>
+              <TableCell className="hidden md:table-cell">{item.owner.displayName}</TableCell>
+              <TableCell className="hidden md:table-cell wrap-anywhere">{item.defaultVersionId ?? t('admin.content.notSet')}</TableCell>
+              <TableCell className="hidden md:table-cell"><Badge variant={item.state === 'taken_down' ? 'destructive' : 'outline'}>{workStateText(t, item.state)}</Badge></TableCell>
+              <TableCell className="hidden md:table-cell">{item.featured ? t('admin.content.featuredYes') : '—'}</TableCell>
+              <TableCell className="text-right md:text-left"><div className="flex flex-wrap justify-end gap-1 md:justify-start">
+                <Button size="sm" variant="ghost" aria-pressed={selectedWork?.id === item.id} onClick={() => void navigate({ search: { work: item.id }, replace: true, resetScroll: false })}>{t('admin.content.viewVersions')}<span className="sr-only">{t('common.colon')}{item.title}</span></Button>
+                {item.state === 'taken_down'
+                  ? <Button size="sm" variant="outline" onClick={() => restoreWork(item)}>{t('admin.content.restore')}</Button>
+                  : <Button size="sm" variant="ghost" className="text-destructive" onClick={() => takedown(item)}>{t('admin.content.takedown')}</Button>}
+              </div></TableCell>
             </TableRow>)}
           </TableBody></Table></div> : <NoResults title={t('admin.content.noMatchTitle')} detail={t('admin.content.noMatchDetail')} />}
       </CardContent>
@@ -116,20 +195,162 @@ export function AdminContentPage() {
             : versionMissing ? <NoResults title={t('admin.content.versionMissingTitle')} detail={t('admin.content.versionMissingDetail')} />
               : versionsQuery.data?.items.length ? <Table aria-label={t('admin.content.versionsAria', { title: selectedWork.title })}><TableHeader><TableRow><TableHead>{t('admin.content.colVersion')}</TableHead><TableHead className="hidden md:table-cell">{t('admin.content.colStatus')}</TableHead><TableHead className="hidden md:table-cell">{t('admin.content.colNotes')}</TableHead><TableHead className="text-right md:text-left">{t('admin.content.colActions')}</TableHead></TableRow></TableHeader><TableBody>
                 {versionsQuery.data.items.map(version => <TableRow key={version.id} data-state={search.version === version.id ? 'selected' : undefined}>
-                  <TableCell className="whitespace-normal wrap-anywhere">{version.semver}<code className="mt-1 block text-xs text-muted-foreground">{version.id}</code><div className="mt-1 grid justify-items-start gap-1 md:hidden"><Badge variant="outline">{versionStatusText(t, version.status)}</Badge><p className="text-xs text-muted-foreground">{version.notes}</p></div></TableCell>
-                  <TableCell className="hidden md:table-cell"><Badge variant="outline">{versionStatusText(t, version.status)}</Badge></TableCell>
+                  <TableCell className="whitespace-normal wrap-anywhere">{version.semver}<code className="mt-1 block text-xs text-muted-foreground">{version.id}</code><div className="mt-1 flex flex-wrap gap-1 md:hidden"><Badge variant="outline">{versionStatusText(t, version.status)}</Badge>{version.prerelease ? <Badge variant="secondary">{t('studio.version.badgePrerelease')}</Badge> : null}</div></TableCell>
+                  <TableCell className="hidden md:table-cell"><div className="flex flex-wrap gap-1"><Badge variant={version.status === 'quarantined' ? 'destructive' : 'outline'}>{versionStatusText(t, version.status)}</Badge>{version.prerelease ? <Badge variant="secondary">{t('studio.version.badgePrerelease')}</Badge> : null}</div></TableCell>
                   <TableCell className="hidden min-w-28 whitespace-normal wrap-anywhere md:table-cell">{version.notes || t('admin.content.notesEmpty')}</TableCell>
-                  <TableCell className="text-right md:text-left">{version.status === 'published' ? <div className="flex flex-col items-end gap-1 md:flex-row md:flex-wrap md:items-center"><Button size="sm" variant="ghost" onClick={() => withdraw(selectedWork, version)}>{t('admin.content.withdraw')}<span className="sr-only">{t('common.colon')}{version.id}</span></Button></div> : '—'}</TableCell>
+                  <TableCell className="text-right md:text-left"><div className="flex flex-col items-end gap-1 md:flex-row md:flex-wrap md:items-center">
+                    {version.status === 'published' ? <Button size="sm" variant="ghost" className="text-destructive" onClick={() => takedown(selectedWork, version)}>{t('admin.content.quarantine')}</Button> : null}
+                    {version.status === 'quarantined' ? <Button size="sm" variant="ghost" asChild><Link to="/admin/moderation" search={{ tab: 'quarantine' }}>{t('admin.content.restoreVersion')}</Link></Button> : null}
+                    {version.status !== 'published' && version.status !== 'quarantined' ? '—' : null}
+                  </div></TableCell>
                 </TableRow>)}
               </TableBody></Table> : <p className="text-sm text-muted-foreground">{t('admin.content.noVersions')}</p>}
         </CardContent>
         <CardFooter className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" onClick={() => setFeatured(selectedWork)} disabled={!selectedWork.featured && !selectedWork.recommendedVersionId}>{selectedWork.featured ? t('admin.content.unfeature') : t('admin.content.feature')}</Button>
+          <Button size="sm" variant="outline" onClick={() => setFeatured(selectedWork)} disabled={selectedWork.moderation.state === 'taken_down' || (!selectedWork.featured && !selectedWork.defaultVersionId)}>{selectedWork.featured ? t('admin.content.unfeature') : t('admin.content.feature')}</Button>
           <Button size="sm" variant="ghost" asChild><Link to="/works/$workId" params={{ workId: selectedWork.id }} search={{ version: search.version }}>{t('admin.content.viewCommunity')}</Link></Button>
         </CardFooter>
       </Card> : null}
     <ActionStatus message={action.message} error={action.error} />
     <ConfirmReason pending={confirmation} onClose={() => setConfirmation(null)} />
+    <TakedownDialog
+      open={takedownTarget !== null}
+      title={takedownTarget?.version ? t('admin.content.quarantineTitle', { version: takedownTarget.version.semver }) : t('admin.content.takedownTitle', { title: takedownTarget?.work.title ?? '' })}
+      description={takedownTarget?.version ? t('admin.content.quarantineDescription') : t('admin.content.takedownDescription')}
+      onClose={() => setTakedownTarget(null)}
+      onConfirm={input => {
+        const target = takedownTarget
+        setTakedownTarget(null)
+        if (!target) return
+        void action.run(async () => {
+          if (target.version) await api.adminTakedownVersion(target.work.id, target.version.id, input)
+          else await api.adminTakedownWork(target.work.id, input)
+          restart()
+          return true
+        }, target.version ? t('admin.content.quarantineDone') : t('admin.content.takedownDone'))
+      }}
+    />
+  </div>
+}
+
+export function AdminModerationPage() {
+  const { t, language } = useI18n()
+  const search = moderationRoute.useSearch()
+  const navigate = moderationRoute.useNavigate()
+  const moderation = useApiQuery(['admin-moderation'], () => api.adminModeration())
+  const appeals = useApiQuery(['admin-appeals', 'open'], () => api.adminAppeals('open'))
+  const action = useAction()
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
+  const [escalate, setEscalate] = useState<{ workId: string; title: string } | null>(null)
+  const tab = search.tab ?? 'works'
+  const reload = () => { moderation.reload(); appeals.reload() }
+
+  function decide(appeal: AdminAppeal, decision: 'accepted' | 'rejected') {
+    setConfirmation({
+      title: decision === 'accepted' ? t('admin.moderation.acceptTitle', { title: appeal.work.title }) : t('admin.moderation.rejectTitle', { title: appeal.work.title }),
+      description: t('admin.moderation.decideDescription'),
+      action: decision === 'accepted' ? t('admin.moderation.accept') : t('admin.moderation.reject'),
+      destructive: decision === 'rejected',
+      commit: reason => {
+        void action.run(async () => {
+          await api.decideAppeal(appeal.id, { decision, reason })
+          reload()
+          return true
+        }, decision === 'accepted' ? t('admin.moderation.accepted') : t('admin.moderation.rejected'))
+      },
+    })
+  }
+
+  function restoreWork(workId: string, title: string, actionId: string) {
+    setConfirmation({
+      title: t('admin.content.restoreTitle', { title }),
+      description: t('admin.content.restoreDescription'),
+      action: t('admin.content.restore'),
+      commit: reason => { void action.run(async () => { await api.adminRestoreWork(workId, { actionId, internalReason: reason }); reload(); return true }, t('admin.content.restoreDone')) },
+    })
+  }
+
+  function restoreVersion(workId: string, versionId: string, semver: string, actionId: string) {
+    setConfirmation({
+      title: t('admin.content.restoreVersion', { version: semver }),
+      description: t('admin.content.restoreDescription'),
+      action: t('admin.content.restoreVersion'),
+      commit: reason => { void action.run(async () => { await api.adminRestoreVersion(workId, versionId, { actionId, internalReason: reason }); reload(); return true }, t('admin.content.restoreVersionDone')) },
+    })
+  }
+
+  return <div className="grid gap-4">
+    <div>
+      <h2 className="text-xl font-semibold">{t('admin.moderation.title')}</h2>
+      <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{t('admin.moderation.description')}</p>
+    </div>
+    <Tabs value={tab} onValueChange={value => void navigate({ search: value === 'appeals' ? { tab: 'appeals' } : value === 'quarantine' ? { tab: 'quarantine' } : {}, replace: true, resetScroll: false })}>
+      <TabsList aria-label={t('admin.moderation.title')}>
+        <TabsTrigger value="works">{t('admin.moderation.tab.works')}</TabsTrigger>
+        <TabsTrigger value="quarantine">{t('admin.moderation.tab.quarantine')}</TabsTrigger>
+        <TabsTrigger value="appeals">{t('admin.moderation.tab.appeals')}</TabsTrigger>
+      </TabsList>
+      <TabsContent value="works" className="grid gap-3">
+        {moderation.loading ? <LoadingBlock label={t('admin.moderation.loading')} /> : moderation.error ? <ErrorBlock error={moderation.error} title={t('admin.moderation.failed')} onRetry={moderation.reload} />
+          : moderation.data?.works.length ? <Card><CardContent className="pt-6"><Table aria-label={t('admin.moderation.tab.works')}><TableHeader><TableRow><TableHead>{t('admin.moderation.colWork')}</TableHead><TableHead>{t('admin.moderation.colOwner')}</TableHead><TableHead>{t('admin.moderation.colState')}</TableHead><TableHead className="hidden md:table-cell">{t('admin.moderation.colTakenDownAt')}</TableHead><TableHead>{t('admin.moderation.colActions')}</TableHead></TableRow></TableHeader><TableBody>
+            {moderation.data.works.map(item => <TableRow key={item.id}>
+              <TableCell className="whitespace-normal wrap-anywhere"><span className="font-medium">{item.title}</span>{item.latestAction ? <p className="text-xs text-muted-foreground">{t('admin.moderation.latestAction')}{t('common.colon')}{moderationCategoryText(t, item.latestAction.category)}</p> : null}</TableCell>
+              <TableCell>{item.owner.displayName}</TableCell>
+              <TableCell><Badge variant={item.state === 'taken_down' ? 'destructive' : 'outline'}>{workStateText(t, item.state)}</Badge></TableCell>
+              <TableCell className="hidden md:table-cell">{displayDateTime(t, language, item.takenDownAt)}</TableCell>
+              <TableCell><div className="flex flex-wrap gap-1">
+                <Button size="sm" variant="ghost" asChild><Link to="/works/$workId" params={{ workId: item.id }}>{t('admin.content.viewCommunity')}</Link></Button>
+                {item.state === 'taken_down' ? <Button size="sm" variant="outline" disabled={!item.latestAction} onClick={() => { if (item.latestAction) restoreWork(item.id, item.title, item.latestAction.id) }}>{t('admin.content.restore')}</Button> : null}
+              </div></TableCell>
+            </TableRow>)}
+          </TableBody></Table></CardContent></Card> : <NoResults title={t('admin.moderation.worksEmptyTitle')} detail={t('admin.moderation.worksEmptyDetail')} />}
+      </TabsContent>
+      <TabsContent value="quarantine" className="grid gap-3">
+        {moderation.loading ? <LoadingBlock label={t('admin.moderation.loading')} /> : moderation.error ? <ErrorBlock error={moderation.error} title={t('admin.moderation.failed')} onRetry={moderation.reload} />
+          : moderation.data?.quarantined.length ? <Card><CardContent className="pt-6"><Table aria-label={t('admin.moderation.tab.quarantine')}><TableHeader><TableRow><TableHead>{t('admin.moderation.colWork')}</TableHead><TableHead>{t('admin.moderation.colVersion')}</TableHead><TableHead>{t('admin.moderation.colScan')}</TableHead><TableHead>{t('admin.moderation.colFindings')}</TableHead><TableHead className="hidden md:table-cell">{t('admin.content.category')}</TableHead><TableHead className="hidden md:table-cell">{t('admin.moderation.colTakenDownAt')}</TableHead><TableHead>{t('admin.moderation.colActions')}</TableHead></TableRow></TableHeader><TableBody>
+            {moderation.data.quarantined.map(item => <TableRow key={`${item.workId}:${item.versionId}`}>
+              <TableCell className="whitespace-normal wrap-anywhere">{item.workTitle}</TableCell>
+              <TableCell>{item.semver}<code className="mt-1 block text-xs text-muted-foreground">{item.versionId}</code></TableCell>
+              <TableCell><Badge variant={item.scanState === 'quarantined' ? 'destructive' : 'outline'}>{scanStateText(t, item.scanState)}</Badge></TableCell>
+              <TableCell className="tabular-nums">{item.findingsCount}</TableCell>
+              <TableCell className="hidden md:table-cell">{moderationCategoryText(t, item.category)}</TableCell>
+              <TableCell className="hidden md:table-cell">{displayDateTime(t, language, item.quarantinedAt)}</TableCell>
+              <TableCell><div className="flex flex-wrap gap-1">
+                <Button size="sm" variant="ghost" disabled={!item.actionId} onClick={() => { if (item.actionId) restoreVersion(item.workId, item.versionId, item.semver, item.actionId) }}>{t('admin.content.restoreVersion')}</Button>
+                <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setEscalate({ workId: item.workId, title: item.workTitle })}>{t('admin.content.takedown')}</Button>
+              </div></TableCell>
+            </TableRow>)}
+          </TableBody></Table></CardContent></Card> : <NoResults title={t('admin.moderation.quarantineEmptyTitle')} detail={t('admin.moderation.quarantineEmptyDetail')} />}
+      </TabsContent>
+      <TabsContent value="appeals" className="grid gap-3">
+        {appeals.loading ? <LoadingBlock label={t('admin.moderation.loading')} /> : appeals.error ? <ErrorBlock error={appeals.error} title={t('admin.moderation.failed')} onRetry={appeals.reload} />
+          : appeals.data?.items.length ? appeals.data.items.map(item => <Card key={item.id} className="min-w-0 wrap-anywhere">
+            <CardHeader><CardTitle>{item.work.title}</CardTitle><CardDescription>{item.work.owner.displayName} · {item.work.packageName ?? t('common.notProvided')} · {displayDateTime(t, language, item.createdAt)}</CardDescription></CardHeader>
+            <CardContent className="grid gap-2 text-sm">
+              <div><Badge variant="outline">{appealStatusText(t, item.status)}</Badge></div>
+              <p>{item.message}</p>
+            </CardContent>
+            <CardFooter className="flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => decide(item, 'accepted')}>{t('admin.moderation.accept')}</Button>
+              <Button size="sm" variant="destructive" onClick={() => decide(item, 'rejected')}>{t('admin.moderation.reject')}</Button>
+            </CardFooter>
+          </Card>) : <NoResults title={t('admin.moderation.appealsEmptyTitle')} detail={t('admin.moderation.appealsEmptyDetail')} />}
+      </TabsContent>
+    </Tabs>
+    <ActionStatus message={action.message} error={action.error} />
+    <ConfirmReason pending={confirmation} onClose={() => setConfirmation(null)} />
+    <TakedownDialog
+      open={escalate !== null}
+      title={t('admin.content.takedownTitle', { title: escalate?.title ?? '' })}
+      description={t('admin.content.takedownDescription')}
+      onClose={() => setEscalate(null)}
+      onConfirm={input => {
+        const target = escalate
+        setEscalate(null)
+        if (!target) return
+        void action.run(async () => { await api.adminTakedownWork(target.workId, input); reload(); return true }, t('admin.content.takedownDone'))
+      }}
+    />
   </div>
 }
 
@@ -140,7 +361,7 @@ export function AdminApprovalsPage() {
   const action = useAction()
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
   function decide(approval: Approval, decision: 'approve' | 'deny') {
-    const own = approval.requester.id === user?.id
+    const own = !canDecideApproval(approval, user?.id ?? null)
     if (own) return
     setConfirmation({
       title: t(decision === 'approve' ? 'admin.approvals.confirmTitle.approve' : 'admin.approvals.confirmTitle.deny', { action: approvalActionText(t, approval.action) }),

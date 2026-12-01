@@ -132,7 +132,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for _, t := range tools {
 			list = append(list, map[string]any{
 				"name": t.Name, "description": t.Description, "inputSchema": t.InputSchema,
-				"annotations": map[string]any{"readOnlyHint": strings.HasPrefix(t.Name, "yaji_get") || strings.HasPrefix(t.Name, "yaji_list") || strings.HasPrefix(t.Name, "yaji_search") || t.Name == "yaji_whoami"},
+				"annotations": map[string]any{"readOnlyHint": strings.HasPrefix(t.Name, "yaji_get") || strings.HasPrefix(t.Name, "yaji_list") || strings.HasPrefix(t.Name, "yaji_search") || strings.HasPrefix(t.Name, "yaji_resolve") || t.Name == "yaji_whoami"},
 			})
 		}
 		h.writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{"tools": list}})
