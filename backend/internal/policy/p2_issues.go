@@ -162,8 +162,10 @@ func evaluateIssueRead(v Viewer, work workstate.Work, w WorkFacts, viewer workst
 	}
 	if f.Hidden {
 		// plan §2.1：隐藏 Issue 仅所有者与管理员可读；参与者/公开面 404。
-		// 管理员只对公开作品中的公开 Issue 有治理可见性（unhide 必须能先读到）。
-		if viewer.IsAdmin() && w.Visibility == "public" && w.IssuesVisibility == IssuesVisibilityPublic &&
+		// 管理员只对公开作品中的公开 Issue 有治理可见性（unhide 必须能先读到）；
+		// 隐藏内容/理由是治理数据，还需显式 yaji:admin scope，不能只凭角色读取。
+		if viewer.IsAdmin() && v.HasScope("yaji:admin") &&
+			w.Visibility == "public" && w.IssuesVisibility == IssuesVisibilityPublic &&
 			f.Visibility == IssuesVisibilityPublic {
 			return allowed(true, false, false)
 		}

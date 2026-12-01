@@ -113,6 +113,11 @@ func TestP2IssueReadMatrix(t *testing.T) {
 		assertDecision(t, "user hidden", policy.EvaluateIssue(user, publicWork("public", true), hidden, policy.ActionReadIssue), false, "issue_not_found")
 		assertDecision(t, "owner hidden", policy.EvaluateIssue(owner, publicWork("public", true), hidden, policy.ActionReadIssue), true, "")
 		assertDecision(t, "admin hidden", policy.EvaluateIssue(admin, publicWork("public", true), hidden, policy.ActionReadIssue), true, "")
+		// 仅角色为 admin、但凭证没有 yaji:admin 时不得读取隐藏内容/隐藏理由。
+		adminReadOnly := policy.AdminViewer("usr_admin_read", []string{"yaji:read"})
+		assertDecision(t, "admin read-scope hidden", policy.EvaluateIssue(adminReadOnly, publicWork("public", true), hidden, policy.ActionReadIssue), false, "issue_not_found")
+		// admin_moderate 混合态：作品 issues_visibility=internal 时 effective internal，管理员 404。
+		assertDecision(t, "admin moderate effective internal", policy.EvaluateIssue(admin, publicWork("internal", true), publicIssue, policy.ActionAdminModerateIssue), false, "not_found")
 	})
 	t.Run("admin 不可读 effective internal", func(t *testing.T) {
 		assertDecision(t, "admin internal", policy.EvaluateIssue(admin, publicWork("internal", true), publicIssue, policy.ActionReadIssue), false, "issue_not_found")
