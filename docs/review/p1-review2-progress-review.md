@@ -79,10 +79,31 @@ bash scripts/p1-review2-negative-controls.sh  # 6/6 PASS → /tmp/t39-negctl.log
 
 ---
 
+## 3.1 task-40（R-03/R-04/S-04，agent-4）
+
+| ID | 结论 | 独立证据/说明 |
+|---|---|---|
+| **R-03** 回填完成/清理状态 | **PASS** | `0011_p1_legacy_migration_state.sql` 状态机+游标；`TestCleanupOnlyResidualRequiresNonZero`、`TestCleanupOnlyIdempotentAfterDone`、`TestCleanupOnlyReadbackFailureNonZero` 独立 PASS；green CLI：dist 已写+2 旧 key 残留 `-cleanup-only` **exit 1**、残留=2/失败=1；修复后 exit 0、删除=2、旧对象=0、游标持久化；0007→CLI apply→backup→restore 链 schema=11/state done/0/旧 versions/=0/dist 字节一致（`chain-*.txt`）。 |
+| **R-04** 引用并发锁 | **PASS** | `TestR04PutVsGCReuseExpired`、`TestR04ReleaseVsPut`、`TestR04ReconcileVsPut` 独立真实 PG/RustFS PASS（GC/Release/Reconcile 在 Put 持锁期间不完成，最终 ref=1/字节完整）；baseline 红证据 `red-baseline-r04.txt`。 |
+| **S-04** 运维入口/恢复哨兵 | **PASS** | Makefile `APPLY/EXECUTE/ALLOW_PARTIAL/SKIP_STORAGE` 仅 0/1、LIMIT 正整数、OUT 生效；我独立验证 `APPLY=2`/`EXECUTE=2` exit 2；restore 在首次破坏性操作前拒绝 external/旧卷/已有卷/已有容器（`restore-sentinel-*.txt`）；备份 project/env 不一致停写前拒绝。`restore-sentinel-good.txt` 已用唯一端口 overlay（PG 55482/RustFS 59160）复核：卷校验通过、进入 `pg_restore` 并按 fake dump 预期失败，无端口冲突/旧卷；`chain-restore-verify.txt` 真实恢复链 PASS。 |
+
+**task-40 复跑：**
+```bash
+go test ./internal/migrate ./internal/registry -count=1 -v
+# 全 PASS（含 R03 3 例 + R04 3 例）→ /tmp/t40-tests.log
+go build ./... / go vet ./...   # 绿
+make p1-backfill APPLY=2        # exit 2
+make p1-gc EXECUTE=2            # exit 2
+```
+独立库：`yaji_review_t40` / bucket `yaji-review-t40`；platform 证据目录 `docs/verification/p1-review2/platform/`。
+
+---
+
 ## 4. 阶段性结论
 
 - **task-38：PASS**（R-01/R-02/A-01/A-02/A-05/A-06/S-01 works 侧独立通过；全量 API 84.5s exit 0）。
 - **task-39：PASS（R-05 脚本/负控通过；最终镜像窗口待补）**：R-01/A-08/A-03/A-04/A-07/A-06/S-01/S-02/S-03 定向全 PASS，二轮负控 6/6，全量 API 84.5s exit 0；**最终镜像重建后需补 N2+FULL docker-smoke**，此前不把最终镜像门禁记为 PASS。
 - **task-41：PASS**（R-01/A-08/A-05/S-01 全部独立通过；A-05/S-01 的联调缺口已由 agent-2/7 接线后复跑通过）。
 - **task-43：PASS**（Web 131 tests/typecheck/build 绿；W-01/W-02/W-03/N-01/A-06 通过；W-02 的 409 仅有 mock 浏览器验证，建议整体复评真链路补一次）。
-- **P1 二轮整体：仍未终签**。`docs/review/p1-review2-remediation.md` 中其他 P0/P1（R-03/R-04/R-05 最终镜像、S-04、Q-01/Q-02 等）仍需各自 owner 收尾并整体复评；不得用本文件恢复旧 PASS。
+- **task-40：PASS（R-03/R-04/S-04）**：R-03 3 例 + R-04 3 例独立真实 PG/RustFS PASS；green CLI 残留 exit 1/修复后 exit 0+游标；S-04 参数 0/1、restore 破坏性操作前卷校验、备份 project/env 校验；`restore-sentinel-good` 唯一端口 overlay 复核通过，`chain-restore-verify` 恢复链 PASS。
+- **P1 二轮整体：仍未终签**。剩余主要为 **R-05 最终镜像窗口的 N2+FULL docker-smoke** 与整体门禁/契约收口；task-38/39/40/41/43 范围内已 PASS，不得用本文件恢复旧 PASS。

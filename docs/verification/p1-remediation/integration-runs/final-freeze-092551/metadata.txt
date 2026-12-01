@@ -1,0 +1,9 @@
+runId=final-freeze-092551
+isolation=1
+project=yaji-it-016d4ae7
+network=yaji-it-016d4ae7-net
+dbName=yaji_it_016d4ae7
+bucket=yaji-it-016d4ae7
+anonVolumes=9745dddbb1b71baf18886ff33440cb89d59e46dc3cadfc10547fbb266fdbe211 a3ad60344f511453bdafb4bae142add644cb464685995a9c4af0acbe9b1985f5
+pgPort=52344
+rustfsPort=52345

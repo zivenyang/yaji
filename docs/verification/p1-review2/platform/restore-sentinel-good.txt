@@ -8,5 +8,6 @@
  Container yaji-p1-r2-sentinel-postgres-1 Creating 
  Container yaji-p1-r2-sentinel-postgres-1 Created 
  Container yaji-p1-r2-sentinel-postgres-1 Starting 
- Container yaji-p1-r2-sentinel-postgres-1 Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint yaji-p1-r2-sentinel-postgres-1 (f956be7bd0359846a369b5348f67fc8e483d9f94d8a3a45c4b477e5903285ebc): Bind for 127.0.0.1:55432 failed: port is already allocated 
-Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint yaji-p1-r2-sentinel-postgres-1 (f956be7bd0359846a369b5348f67fc8e483d9f94d8a3a45c4b477e5903285ebc): Bind for 127.0.0.1:55432 failed: port is already allocated
+ Container yaji-p1-r2-sentinel-postgres-1 Started 
+恢复 PostgreSQL…
+pg_restore: error: input file does not appear to be a valid archive (too short?)

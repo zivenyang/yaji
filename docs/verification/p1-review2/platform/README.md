@@ -62,7 +62,7 @@
 - `backup.sh --project` 与 env 不一致 → exit 1，rustfs 仍在运行（未停写）；见 [backup-project-mismatch.txt](backup-project-mismatch.txt)。
 - restore override 挂 external 旧卷 → exit 1，`containers=0 volumes=0`；见 [restore-sentinel-bad.txt](restore-sentinel-bad.txt)。
 - restore 目标已有卷 → exit 1（`已有数据卷；恢复只允许空实例`），零容器；见 [restore-sentinel-existing.txt](restore-sentinel-existing.txt)。
-- 正常项目专属卷渲染 → `卷校验通过`（随后因假 dump 按预期失败，未挂旧卷）；见 [restore-sentinel-good.txt](restore-sentinel-good.txt)。
+- 正常项目专属卷渲染 → `卷校验通过`（**已用唯一端口 55482/59160 复核**，preflight 通过后进入 `pg_restore`，因 fake dump 按预期失败；无端口冲突、未挂旧卷）；见 [restore-sentinel-good.txt](restore-sentinel-good.txt)。
 - `make backup OUT=/tmp/r2-drill/out-evidence` → exit 0，备份写入指定 OUT；见 [s04-backup-out.txt](s04-backup-out.txt)。
 
 ## 4. 总结与限制
