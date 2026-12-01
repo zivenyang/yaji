@@ -1,0 +1,10 @@
+{
+  "id": "N07.2",
+  "label": "根 index.html → site",
+  "result": "FAIL",
+  "reason": "创建类型夹具作品失败（HTTP 200）",
+  "note": "",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/works"
+}

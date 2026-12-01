@@ -45,3 +45,22 @@ N08.2	OAuth PKCE 获取管理员 Bearer	SKIP	前置未就绪：管理员不可�
 N08.3	MCP initialize	PASS		
 N08.4	MCP tools/list 含 P1 工具	PASS		P1 必需工具齐全（      63 个工具）
 N08.5	Agent MCP 全流程（上传→tarball→发布→公开→归档→收藏→统计）	PASS		P1 MCP 工具齐全，按 N08.7–N08.9 分步执行 Agent-only 全流程
+N08.6	失败返回 nextSteps	PASS		错误返回 nextSteps 数量：1
+N08.7	Agent MCP 创建作品（无 Web）	PASS		
+N08.8	Agent MCP 上传→版本→发布→公开	PASS		Agent 未打开 Web：create_work→upload→create_version→publish→public 全通过
+N08.9	Agent MCP 归档→收藏→统计	PASS		Agent archive/unarchive/bookmark/stats 全通过；作品已清理
+N09.1	公开详情无需登录	PASS		
+N09.2	分享链接锁固定版 + 不存在的版本不回退	PASS		
+N09.3	固定版/摘要/协议/格式/归档/下架状态分开	PASS		固定版/摘要/协议/格式/精选/归档/下架状态字段已分开
+N09.4	点赞（社交入口）	PASS		点赞切换正常（liked=true → 取反）
+N09.5	Issues/浏览器视觉走查（P2/人工）	SKIP	Issues/举报/通知属 P2（P1 不做）；Web 视觉走查（1440/390/320、明暗、中英）需人工/前端测试	
+N10.1	只读 Registry .well-known	PASS		
+N10.2	确定性 tarball（同文件 SHA-256 一致）	PASS		两版本 dist.sha256 一致（sha256:eb49f040ab3c930536c1d00035e42502321396a9b7b752977d60b4eb00a6533e）
+N10.3	Registry packument/manifest/dist 可拉取	PASS		packument latest=1.1.0；manifest/dist 摘要一致
+N10.4	private/takedown 404/410	PASS		
+N10.5	旧 versions/<id>/... 物理对象清理（迁移审计）	SKIP	旧 versions/<verId>/... 物理对象是否删除需数据库/ RustFS 审计（P1-65 迁移演练），HTTP e2e 不检查	
+N11.1	固定链接（ID/semver）	PASS		
+N11.2	dist_sha256 可信	PASS		票据与 tarball 字节均匹配 dist.sha256=sha256:eb49f040ab3c930536c1d00035e42502321396a9b7b752977d60b4eb00a6533e
+N11.3	预览票据 + CSP/no-store	PASS		预览票据有效，CSP/no-store 符合契约
+N11.4	Fork 私有独立作品	PASS		fork=wk_ct163o0aengg4i21qtb0（私有独立作品）
+N11.5	撤回后旧票据失效 + 旧字段 field_removed	PASS		撤回后旧票据失效；recommendedVersionId 返回 400 field_removed

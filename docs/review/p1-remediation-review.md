@@ -51,6 +51,7 @@ go test ./internal/api -run 'Test(P0_01RegistryFileContentIsolation|P1_10MCPGove
 # agent-7 补测：MCP 精确版/manual + Registry 缓存（独立 PASS）
 go test ./internal/api -run 'Test(P1_10MCPBuildMetadataExactVersion|P1_10MCPManualVisibilityFlow|P1DownloadTicketRevalidatesState|P1_17RegistryCacheLayering)$' -count=1 -v
 # 4/4 PASS → /tmp/p1review/r34-gap-tests.log
+# 全量 API 独立复跑：go test ./internal/api -count=1 → exit 0（ok 46.415s）→ /tmp/p1review/pre-full-api.log
 
 # P0-02 三入口（票据/包/Registry）独立
 go test ./internal/api -run 'Test(DistributionPolicyP0|PackageDistDistributionPolicy)$' -count=1 -v
@@ -78,7 +79,7 @@ task-32 的 7 项复评证据见 [p1-independent-review-remediation.md](p1-indep
 3. **P1-14（已关闭）**：MCP manual 用例 `TestP1_10MCPManualVisibilityFlow` 独立 PASS（首次 pending_approval/管理员批准/复公开直接 200 无 approvalId）。
 4. **P2-02**：320px 英文裁切是视觉问题，单测不能完全证明；保留最终人工走查截图（agent-5 已有历史证据，最终批次复核）。
 5. **P0-02**：三入口状态矩阵/allowDownload/预览独立测试通过；Registry dist/files 的拒绝响应 `private, no-store` 已补断言（`TestP1DownloadTicketRevalidatesState`），P0-02 缓存头缺口关闭；条件请求矩阵可继续由最终 e2e 补强。
-6. **P1-18**：task-34 定向清理/并发/幂等恢复测试 PASS；`go test ./internal/api` 全量仍有 agent-6 的 `p1_analytics_integration_test.go` nil-client panic（非 agent-7 文件），等 agent-6 收口后重跑全量。
+6. **P1-18（已关闭）**：task-34 定向清理/并发/幂等恢复测试 PASS；全量 `go test ./internal/api -count=1` 独立复跑 **exit 0（ok 46.415s）**，此前 analytics nil-client panic 已随 agent-6 修复消失。
 7. **P1-03**：等待 lead 对 §4 #2 的降级口径落地/复评；本轮未签。
 
 ---

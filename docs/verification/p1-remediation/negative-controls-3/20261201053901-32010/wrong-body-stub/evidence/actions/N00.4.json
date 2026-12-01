@@ -1,0 +1,10 @@
+{
+  "id": "N00.4",
+  "label": "会话与实例信息",
+  "result": "FAIL",
+  "reason": "会话响应缺少 instance.id（INSTANCE_SESSION_INVALID）",
+  "note": "",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/auth/session"
+}
