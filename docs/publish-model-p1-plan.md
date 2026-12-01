@@ -39,7 +39,7 @@
 | 拼音 | 选定并 vendor 离线拼音库（候选 `mozillazg/go-pinyin`），固定词典版本 | 后端 |
 | 协议文本 | 内置 SPDX/CC 常用协议文本与归一化指纹，离线可用 | 后端 |
 | 迁移夹具 | 准备“空库”和“带存量作品/版本/收藏/反馈”的 PostgreSQL 快照 | DBA/后端 |
-| 验收样本 | 单 HTML、SPA、多文档 ZIP、自定义 LICENSE、冲突 LICENSE、无 README 文档集、预发布版本 | 测试 |
+| 验收样本 | 单 HTML、简单相对路径静态站、多文档 ZIP、自定义 LICENSE、冲突 LICENSE、无 README 文档集、预发布版本 | 测试 |
 | 发布策略 | 确认单批发布、无 feature flag；Web/MCP 同批升级；不保留旧客户端兼容 | 全员 |
 | 存储 | 冻结确定性 tarball 规范（排序/mtime/权限/gzip 头）与 `blobs`/manifest schema | 后端 |
 | Registry | 冻结只读 Registry 路径、ETag/缓存/下架语义；P1 不做镜像服务 | 后端 |
@@ -83,7 +83,7 @@
 | P1-31 | 版本 API | 创建（prerelease/license/copyright）、PATCH（法务/预发布）、发布/撤回、默认/最新、dist/tarball 返回 | P1-12/17/18/06 | 类型/协议冲突路径；发布后法务不可改；dist 摘要正确 | L |
 | P1-32 | 包/Registry API | 包元数据、`{versionOrTag}`、`dist`、availability、别名、只读 Registry 路由 | P1-16/06 | `@latest`/`@next`/精确版/别名；tarball 可拉取 | M |
 | P1-33 | 上传 API | 单文件/分片/complete/状态；限流、配额、过期 | P1-19 | 断点续传与错误码 | M |
-| P1-34 | 治理 API | takedown/restore/appeals/moderation/owner 查看；审计 | P1-14 | 直接下架、恢复、申诉、私有边界 | M |
+| P1-34 | 治理 API | overview 计数、takedown/restore/appeals/moderation/registry 健康/owner 查看；审计 | P1-14/06 | 直接下架、恢复、申诉、私有边界；总览无审批默认 | M |
 | P1-35 | 收藏 API | 收藏切换/列表；P1 只做事件采集，不实现公开统计（P3） | P1-15/20 | 收藏作品级；事件去重不泄露访客 | S |
 | P1-40 | MCP 工具 | 新增/修改工具、scope、错误、`nextSteps`；上传/包/Registry/治理/类型/法务 | P1-30..35 | 不打开 Web 完成 P1 全流程 | L |
 | P1-41 | 幂等/审计/限流 | 写操作 Idempotency-Key、审计、限速、配额 | P1-30..40 | 重放原结果；不同 body 409 | M |
@@ -95,7 +95,7 @@
 | P1-50 | 发现与详情 | all public（含无版本/仅预发布）、徽标、默认/预发布、类型/文档集、协议、归档/下架 | P1-30/31 | 首屏可体验；固定版/摘要/协议可信 | L |
 | P1-51 | 创建/发布流程 | 无类型下拉、上传（单/分片）、识别卡、版权协议卡、slug、预发布、公开 | P1-30/31/33 | 中文标题、多文档、冲突协议、仅预发布 | L |
 | P1-52 | Studio 设置/归档 | 作品设置、协议默认值、类型修正、归档/解档、只读态 | P1-30/31 | 归档只读；默认值不影响历史 | M |
-| P1-53 | 后台治理 | 内容治理、下架/恢复、申诉、隔离；不显示私有作品 | P1-34 | 直接下架；审计；break-glass 提示 | M |
+| P1-53 | 后台治理 | 总览/内容治理/申诉/隔离/审计；默认无首次公开审批，manual 才显示；不显示私有作品 | P1-34 | 直接下架；队列计数正确；管理员不改作者内容；break-glass 提示 | M |
 | P1-54 | 收藏/用词/i18n | 作品级收藏页、错误文案、品牌用词、空状态 | P1-35 | 不再出现“制品”主名词；中英/明暗 | M |
 
 ### 3.5 Batch E：验证与交付

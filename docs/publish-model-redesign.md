@@ -1252,6 +1252,7 @@ create index notifications_user_idx on notifications (user_id, created_at desc);
 | DELETE | `/api/works/{workId}/bookmark` | 不变 |
 | GET | `/api/me/bookmarks` | 返回作品级收藏 + 状态；去掉 versionStatus/readable 的版本语义 |
 | GET | `/api/users/{userId}/works` | 返回作者全部公开作品（含仅预发布/无可用版本），与发现流同口径；仅预发布带「仅预发布」徽标、无默认安装 |
+| GET | `/api/admin/overview` | 计数改为待处理举报/申诉/隔离/失败作业/活跃成员；默认不再统计首次公开审批 |
 | GET | `/api/admin/works` | 范围扩为「公开 + 已下架」；不含从未公开的私有作品 |
 | POST | `/api/admin/works/{workId}/takedown` | 直接下架，新增 |
 | POST | `/api/admin/works/{workId}/restore` | 恢复，新增 |
@@ -1273,6 +1274,7 @@ create index notifications_user_idx on notifications (user_id, created_at desc);
 | GET | `/api/admin/reports` | 举报队列（不含私有全文），新增 |
 | POST | `/api/admin/reports/{id}/dismiss` | 管理员处置举报，新增 |
 | GET | `/api/admin/moderation` | 下架/隔离/申诉总览，新增 |
+| GET | `/api/admin/registry` | 公开包 dist/Registry 健康与 purge 状态；P2 加镜像同步，新增 |
 | GET | `/api/me/notifications` | 站内通知列表，新增 |
 | POST | `/api/me/notifications/read` | 标记通知已读，新增 |
 | GET | `/api/me/analytics?range=7d/30d/90d` | 创作者看板，新增 |
@@ -1355,7 +1357,7 @@ create index notifications_user_idx on notifications (user_id, created_at desc);
 
 **修改：**
 
-- `yaji_bookmark_version` → `yaji_bookmark_work`（旧名保留别名，避免破坏已接入 Agent）。
+- `yaji_bookmark_version` → `yaji_bookmark_work`；原型阶段不保留旧名别名。
 - `yaji_set_work_visibility`：不再返回 `202`，直接返回公开后的 WorkCard。
 - `yaji_create_version`：接受 `prerelease`、`license`、`copyright`；自动识别/校验 `kind` 并返回 `kindStatus`/`kindSource`/`kindConfidence`/`docSubtype`、`license`/`licenseSource`/`copyright`/`licenseConflict`/`legalDetection`；`yaji_publish_version` 返回 `defaultVersionId` / `latestVersionId`，不再需要「设置推荐版本」。
 - `yaji_submit_feedback`：拆成 `yaji_create_issue` 与 `yaji_submit_report`；旧工具保留一个版本，按 `kind` 映射。
@@ -1494,11 +1496,38 @@ create index notifications_user_idx on notifications (user_id, created_at desc);
 
 ### 6.4 管理后台
 
-- 新增「内容治理」页：公开作品 + 已下架作品的列表、下架/恢复、单版隔离、申诉队列、举报队列。
-- 下架对话框：分类、内部理由（必填）、公开通知（可选）、影响范围预览（将停止预览/下载/Fork/Issues）。
-- 不显示私有作品；举报详情中的私有作品需 break-glass 按钮（填理由、限时、审计）。
-- 总览计数：待处理举报、待处理申诉、隔离版本、失败作业、活跃成员。
-- 审计页可按下架动作、作品、管理员筛选。
+**默认没有“首次公开审批”队列。** 只有实例开启 `manual` 时才显示审批队列；其余审核工作转为事后的举报/扫描/申诉/下架。
+
+- 「内容治理」页：公开作品 + 已下架作品列表；下架/恢复、单版隔离/恢复、申诉入口；不显示从未公开的私有作品。
+- 「举报」页（P2）：私密举报队列；可查看被举报的公开版本、内部理由、处置结果；不展示私有全文。
+- 「申诉」页：待处理申诉、证据、接受/拒绝；接受恢复作品，拒绝维持并通知。
+- 「隔离」页：扫描/人工隔离的版本；恢复、撤回或升级为作品下架。
+- 「精选」：仅公开且有可用正式版的作品；与下架/隔离互斥。
+- 「成员/审计」：停用/恢复成员、按管理员/动作/作品筛选；高风险动作必须带理由。
+- 「存储/Registry」（P1 只读健康）：blob/dist 摘要、Registry 可用性、takedown purge 状态；镜像同步状态在 P2。
+- 总览计数：待处理举报、待处理申诉、隔离版本、失败作业、活跃成员、镜像同步失败（P2）；不再默认统计待审批。
+
+**后台业务流程：**
+
+| 场景 | 入口 | 管理员动作 | 结果 |
+|---|---|---|---|
+| 公开作品被举报 | 举报队列 | 查看公开版本 → 下架 / 驳回 | 下架立即生效；审计 + 通知 + 可申诉；驳回需内部理由 |
+| 扫描命中恶意内容 | 隔离队列 | 恢复 / 撤回版本 / 下架作品 | 版本或作品停止分发；作者收到状态 |
+| 版权/隐私投诉 | 举报/法务通道 | 下架作品或版本；保留证据 | 不做法务裁决；记录分类与公开通知 |
+| 作者申诉 | 申诉队列 | 接受（恢复）/ 拒绝（维持） | 恢复回下架前状态；拒绝写明理由 |
+| 日常巡检 | 公开+已下架列表 | 精选 / 下架 | 只动治理状态，不改作者内容 |
+| 实例开启 manual | 审批队列 | 批准/拒绝首次公开 | 默认不存在；不影响管理员下架 |
+| 成员违规 | 成员页 | 停用/恢复 | 撤销会话/令牌；作品不自动删除 |
+| Issue 违规内容（P2） | Issue 举报/后台 | 隐藏/删除内容、锁定讨论 | 审计；不替作者做产品决策 |
+| 存储/镜像异常 | 健康页 | purge/重试同步（P2） | 不暴露私有内容；记录审计 |
+
+**边界：**
+
+- 管理员不能编辑标题/简介/标签/可见性/默认版本/类型/版权协议，不能转移所有权。
+- 私有作品只在举报/申诉/法务 break-glass 下可见，限目标、限时、审计、通知。
+- 下架默认直接生效，不需要第二人审批；可选双人审批配置只影响下架，不影响作者日常操作。
+- 举报/申诉处置不自动删除作品；删除仍由所有者发起（法务保留另计）。
+- 所有后台动作必须有理由、操作者、目标、结果；审计页可追溯。
 
 ### 6.5 收藏 / Issues / 统计页面
 
@@ -1591,8 +1620,8 @@ create index notifications_user_idx on notifications (user_id, created_at desc);
 | 只有预发布的公开作品 | 重算后 `default_version_id` 为 `null`；**保留在发现流**并带「仅预发布」徽标；详情需手动选择预发布；列出清单提示所有者可补发正式版 |
 | 无可用版本的公开作品 | 全部版本撤回/隔离后仍保留公开与实际发现资格；卡片显示「暂无可用版本」，详情不自动选择版本 |
 | 归档作品 | 本批归档功能（`0007`、`work_lifecycle.go`）尚未提交发布，预计无存量；若已有部署，迁移时把既有归档作品先转为私有，避免静默暴露，并在 Studio 提示所有者可重新公开；新归档语义从本次发布起生效 |
-| 待审批首次公开 | 全部置 `cancelled`；不自动公开；作者可重新点公开（新流程即时生效） |
-| 管理员撤回审批 | 全部置 `cancelled`；新流程直接撤回 |
+| 待审批首次公开 | 删除旧 pending；不自动公开；manual 模式重新审批；默认流程直接公开 |
+| 管理员撤回审批 | 删除旧 pending；新流程直接下架/隔离，不再走审批 |
 | `bookmarks` | 同批删除 `version_id`；无需回填 |
 | `feedback quality` | 迁移为 `issues`：按作品生成 `number`（按 `created_at` 排序）、`version_context_id`、状态映射、`resolution_explanation` 转关闭评论 |
 | `feedback report` | 迁移为 `reports`：保留分类（默认 `other`）、内部理由、状态 |
@@ -1692,6 +1721,9 @@ from ranked;
 | 异步隔离 | 模拟恶意扫描命中 → 版本 `quarantined`，公开面不可见，管理员队列出现，作者收到通知 |
 | 归档只读 | 归档后公开详情 200 + 徽标；预览/下载成功；发版/编辑/转私/建 Issue/评论均 409；点赞/收藏/Fork 成功；解档后恢复 |
 | 作品级下架 | 管理员直接下架 → 访客 410、发现流消失、预览/下载/Fork 拒绝、Issues 冻结；owner 看到通知；恢复后原状态回来 |
+| 后台治理流程 | 默认无首次公开审批队列；manual 才显示；举报（P2）/申诉/隔离队列可处理；下架/恢复/隔离有理由与审计；总览计数正确 |
+| 管理员边界 | 管理员不能改作者内容/可见性/默认版/类型/协议；私有作品仅 break-glass，限目标/时间/审计 |
+| 存储/Registry 健康 | 后台可看公开包 dist/Registry 健康与 purge 状态（P2 镜像同步）；不展示私有内容或对象 key |
 | 私有边界 | 管理员列表无私有作品；直接访问私有作品 404；break-glass 有理由/限时/审计 |
 | 收藏作品级 | 收藏后作者发新版、撤回旧版、转私再公开，收藏仍在；收藏页状态正确 |
 | Issues 公开 | 公开作品 + public Issues：访客可读列表/详情；登录可评论；未登录写 401 |
@@ -1710,7 +1742,7 @@ from ranked;
 - **Go 单测：** 状态机、权限矩阵、Issue 可见性、统计去重、SemVer/默认版本、类型自动识别、版权协议发现、确定性 tarball/Registry。
 - **集成测试：** 真实 PostgreSQL + RustFS；覆盖发布/默认版本/预发布/多文档/协议/下架/归档/收藏/Issues/统计/tarball/Registry；另跑一条**不打开 Web 的 Agent 全流程**。
 - **Web：** 组件测试 + 浏览器走查（1440/390/320、明暗、中英）；覆盖首屏预览、固定版/摘要/协议/状态可信、社交/分享/运营、预发布警示、二次确认、仅预发布空状态、无类型下拉、文档集目录、版权协议确认卡。
-- **MCP：** 工具清单、scope、错误语义、旧工具别名；覆盖全部 owner/admin 动作；`yaji_publish_version` 返回默认/最新版本、识别出的 `kind` 与 `license`/`copyright`。
+- **MCP：** 工具清单、scope、错误语义；覆盖全部 owner/admin 动作；`yaji_publish_version` 返回默认/最新版本、识别出的 `kind` 与 `license`/`copyright`。
 - **文档：** 更新 `api-contract.md`、`artifact-registry.md`、`registry-storage-mirror.md`、`publish-model-p1-plan.md`、`web-layout.md`、`implementation-readiness.md`、`product-plan.md` 第 5 节、`llms.txt`、Agent 接入页。
 
 ### 8.4 影响面估算
