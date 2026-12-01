@@ -175,6 +175,12 @@ AGENT_ISSUE_ID=""
 AGENT_ISSUE_NUM=""
 MCP_TOKEN=""
 MCP_ADMIN_TOKEN=""
+SCOPE_FEEDBACK_TOKEN=""
+SCOPE_PUBLISH_TOKEN=""
+SCOPE_ISSUE_ID=""
+SCOPE_ISSUE_NUM=""
+PRIVATE_REPORT_ID=""
+ADMIN_READ_TOKEN=""
 DEFAULT_OAUTH_SCOPE="yaji:read yaji:social yaji:feedback yaji:publish yaji:admin"
 CHECK_REASON=""
 CHECK_NOTE=""
@@ -388,6 +394,16 @@ http_req() {
   case "$method" in GET|HEAD) ;; *) [[ -n "$csrf" ]] && args+=(-H "X-CSRF-Token: $csrf") ;; esac
   if [[ -n "$body" ]]; then args+=(-H 'Content-Type: application/json' --data "$body"); fi
   LAST_CODE="$(curl "${args[@]}" "$url" 2>>"$TMP/curl.err")" || LAST_CODE="000"
+}
+
+# http_bearer <method> <path> <body> <token>：OAuth Bearer 访问 HTTP API（无 Cookie/CSRF）。
+http_bearer() {
+  local method="$1" path="$2" body="${3:-}" token="$4"
+  LAST_METHOD="$method"; LAST_PATH="$path"
+  local -a args=(-sS -o "$BODY" -D "$HDRS" -w '%{http_code}' --max-time 60 -X "$method"
+    -H "Authorization: Bearer ${token}")
+  [[ -n "$body" ]] && args+=(-H 'Content-Type: application/json' --data "$body")
+  LAST_CODE="$(curl "${args[@]}" "$BASE_URL$path" 2>>"$TMP/curl.err")" || LAST_CODE="000"
 }
 
 form_req() { # form_req <path> <auth> <curl -F args...>
@@ -1215,21 +1231,64 @@ m03_cursor_no_internal_id() {
     CHECK_REASON="公开 Issue ≥2 条时 limit=1 未返回 nextCursor（无法验证游标泄漏）"
     return 1
   fi
-  local leak; leak="$(python3 - "$cursor" "$I2_ID" <<'PY'
+  # 内部 Issue 的 id/updatedAt 都不得出现在游标或响应体任何位置。
+  http_req GET "/api/issues/$I2_ID" "" user
+  [[ "$LAST_CODE" == "200" ]] || { CHECK_REASON="owner 读内部 Issue HTTP ${LAST_CODE}"; return 1; }
+  local internal_updated; internal_updated="$(jget issue.updatedAt)"
+  local page1_ids; page1_ids="$(python3 - "$BODY" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+print(",".join(it.get("id", "") for it in (d.get("items") or [])))
+PY
+)"
+  # 重新取第一页（上面已被内部 Issue 请求占用 BODY）。
+  http_req GET "/api/works/$WORK_PUB/issues?limit=1" "" anon
+  cursor="$(jget nextCursor 2>/dev/null || true)"
+  page1_ids="$(python3 - "$BODY" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+print(",".join(it.get("id", "") for it in (d.get("items") or [])))
+PY
+)"
+  if grep -qF "$I2_ID" "$BODY" 2>/dev/null; then CHECK_REASON="匿名列表响应体出现内部 Issue ID（序列化泄漏）"; return 1; fi
+  local leak; leak="$(python3 - "$cursor" "$I2_ID" "${internal_updated:-}" "$page1_ids" <<'PY'
 import base64, json, sys, urllib.parse
-cur, internal = sys.argv[1], sys.argv[2]
+cur, internal, updated, page_ids = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+public_ids = {x for x in page_ids.split(",") if x}
 raw = urllib.parse.unquote(cur)
-hay = [raw]
+decoded = []
 for variant in (raw, raw + "=" * ((4 - len(raw) % 4) % 4)):
     for fn in (base64.urlsafe_b64decode, base64.b64decode):
         try:
-            hay.append(fn(variant.encode()).decode("utf-8", "replace"))
+            text = fn(variant.encode()).decode("utf-8", "replace")
         except Exception:
-            pass
-print("LEAK" if any(internal in h for h in hay) else "ok")
+            continue
+        decoded.append(text)
+hay = [raw] + decoded
+if any(internal in h for h in hay) or (updated and any(updated in h for h in hay)):
+    print("LEAK")
+    raise SystemExit
+# 游标可解析时，其中的 id 必须是本页 public Issue。
+parsed = None
+for text in decoded:
+    try:
+        obj = json.loads(text)
+    except Exception:
+        continue
+    parsed = obj
+    break
+if isinstance(parsed, dict):
+    found_id = parsed.get("id")
+    if found_id and found_id not in public_ids:
+        print("BAD_ID:" + str(found_id))
+        raise SystemExit
+elif parsed is None:
+    print("UNPARSEABLE")
+    raise SystemExit
+print("ok")
 PY
 )"
-  [[ "$leak" == "ok" ]] || { CHECK_REASON="匿名列表 nextCursor 泄漏内部 Issue ID"; return 1; }
+  if [[ "$leak" != "ok" ]]; then CHECK_REASON="匿名 nextCursor 隐私/可解析性不符：${leak}"; return 1; fi
   # 游标可用且下一页不出现内部 Issue。
   local enc; enc="$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$cursor")"
   http_req GET "/api/works/$WORK_PUB/issues?limit=1&cursor=$enc" "" anon
@@ -1242,7 +1301,15 @@ print(1 if any(it.get("id") == sys.argv[2] for it in items) else 0)
 PY
 )"
   [[ "$bad" == "0" ]] || { CHECK_REASON="匿名翻页结果出现内部 Issue"; return 1; }
-  [[ "$cid" != "" ]] || true
+  if grep -qF "$I2_ID" "$BODY" 2>/dev/null; then CHECK_REASON="匿名翻页响应体出现内部 Issue ID"; return 1; fi
+  # fail-closed：若下一页为空（剩余行全被过滤），不得再返回 nextCursor。
+  local page2_items page2_cursor
+  page2_items="$(jlen items)"; page2_cursor="$(jget nextCursor 2>/dev/null || true)"
+  if [[ "$page2_items" == "0" && -n "$page2_cursor" && "$page2_cursor" != "null" ]]; then
+    CHECK_REASON="下一页为空（剩余被过滤）却仍返回 nextCursor（应 fail-closed）"
+    return 1
+  fi
+  [[ -n "$cid" ]] || true
   return 0
 }
 
@@ -1569,6 +1636,50 @@ PY
   return 0
 }
 
+m04_owner_manage_scope_http() {
+  need "$WORK_PUB" "公开作品未创建" || return 2
+  # 其他用户创建的公开 Issue（owner=linjian；作者=mingjing），用于验证“所有者管理他人 Issue”。
+  http_req POST "/api/works/$WORK_PUB/issues" "{\"title\":\"P2 E2E scope 边界 Issue ${RUN_TITLE: -6}\",\"body\":\"scope 检查\",\"visibility\":\"public\"}" other
+  [[ "$LAST_CODE" == "201" ]] || { CHECK_REASON="创建 scope 测试 Issue HTTP ${LAST_CODE}"; return 1; }
+  SCOPE_ISSUE_ID="$(jget issue.id)"; SCOPE_ISSUE_NUM="$(jget issue.number)"
+  if [[ -z "$SCOPE_FEEDBACK_TOKEN" ]]; then
+    SCOPE_FEEDBACK_TOKEN="$(oauth_pkce_token user "yaji:read yaji:feedback" || true)"
+    SCOPE_PUBLISH_TOKEN="$(oauth_pkce_token user "yaji:read yaji:feedback yaji:publish" || true)"
+  fi
+  [[ -n "$SCOPE_FEEDBACK_TOKEN" && "$SCOPE_FEEDBACK_TOKEN" != "null" ]] || { CHECK_REASON="无法获取 feedback-only Bearer"; return 1; }
+  [[ -n "$SCOPE_PUBLISH_TOKEN" && "$SCOPE_PUBLISH_TOKEN" != "null" ]] || { CHECK_REASON="无法获取 feedback+publish Bearer"; return 1; }
+
+  local fail=0
+  http_bearer PATCH "/api/works/$WORK_PUB/issues/$SCOPE_ISSUE_NUM" '{"locked":true}' "$SCOPE_FEEDBACK_TOKEN"
+  [[ "$LAST_CODE" == "403" && "$(jget error.code 2>/dev/null || true)" == "insufficient_scope" ]] || { CHECK_REASON="feedback-only 锁定未 403 insufficient_scope（HTTP ${LAST_CODE}）"; fail=1; }
+  http_bearer PATCH "/api/works/$WORK_PUB/issues/$SCOPE_ISSUE_NUM" '{"labels":[],"assignees":[]}' "$SCOPE_FEEDBACK_TOKEN"
+  [[ "$LAST_CODE" == "403" ]] || { CHECK_REASON="feedback-only labels/assignees 未 403（HTTP ${LAST_CODE}）"; fail=1; }
+  http_bearer PATCH "/api/works/$WORK_PUB/issues/$SCOPE_ISSUE_NUM" '{"state":"closed","stateReason":"completed"}' "$SCOPE_FEEDBACK_TOKEN"
+  [[ "$LAST_CODE" == "403" ]] || { CHECK_REASON="feedback-only 关闭他人 Issue 未 403（HTTP ${LAST_CODE}）"; fail=1; }
+  http_bearer DELETE "/api/works/$WORK_PUB/issues/$SCOPE_ISSUE_NUM" "" "$SCOPE_FEEDBACK_TOKEN"
+  [[ "$LAST_CODE" == "403" ]] || { CHECK_REASON="feedback-only DELETE Issue 未 403（HTTP ${LAST_CODE}）"; fail=1; }
+  http_bearer POST "/api/works/$WORK_PUB/labels" '{"name":"scope-e2e","color":"123456","description":""}' "$SCOPE_FEEDBACK_TOKEN"
+  [[ "$LAST_CODE" == "403" ]] || { CHECK_REASON="feedback-only 创建标签未 403（HTTP ${LAST_CODE}）"; fail=1; }
+  if [[ "$fail" != "0" ]]; then return 1; fi
+  http_req GET "/api/issues/$SCOPE_ISSUE_ID" "" user
+  [[ "$LAST_CODE" == "200" && "$(jget issue.locked)" == "false" && "$(jget issue.state)" == "open" ]] || { CHECK_REASON="scope 拒绝后 Issue 状态被改变"; return 1; }
+  # 作者本人（feedback scope）编辑自己的 Issue → 200。
+  http_bearer PATCH "/api/works/$WORK_PUB/issues/$I1_NUM" '{"title":"P2 E2E 作者 feedback scope 编辑"}' "$SCOPE_FEEDBACK_TOKEN"
+  [[ "$LAST_CODE" == "200" ]] || { CHECK_REASON="作者 feedback-only 编辑自己 Issue HTTP ${LAST_CODE}"; return 1; }
+  # publish+feedback：所有者管理他人 Issue / 标签 CRUD / 软删 → 成功。
+  http_bearer PATCH "/api/works/$WORK_PUB/issues/$SCOPE_ISSUE_NUM" '{"locked":true}' "$SCOPE_PUBLISH_TOKEN"
+  [[ "$LAST_CODE" == "200" && "$(jget issue.locked)" == "true" ]] || { CHECK_REASON="publish Bearer 锁定 Issue 失败（HTTP ${LAST_CODE}）"; return 1; }
+  http_bearer POST "/api/works/$WORK_PUB/labels" '{"name":"scope-publish","color":"654321","description":"e2e"}' "$SCOPE_PUBLISH_TOKEN"
+  [[ "$LAST_CODE" == "201" || "$LAST_CODE" == "200" ]] || { CHECK_REASON="publish Bearer 创建标签 HTTP ${LAST_CODE}"; return 1; }
+  local lid; lid="$(jget label.id 2>/dev/null || jget id 2>/dev/null || true)"
+  http_bearer DELETE "/api/works/$WORK_PUB/labels/$lid" "" "$SCOPE_PUBLISH_TOKEN"
+  [[ "$LAST_CODE" == "204" || "$LAST_CODE" == "200" ]] || { CHECK_REASON="publish Bearer 删除标签 HTTP ${LAST_CODE}"; return 1; }
+  http_bearer DELETE "/api/works/$WORK_PUB/issues/$SCOPE_ISSUE_NUM" "" "$SCOPE_PUBLISH_TOKEN"
+  [[ "$LAST_CODE" == "204" || "$LAST_CODE" == "200" ]] || { CHECK_REASON="publish Bearer 软删 Issue HTTP ${LAST_CODE}"; return 1; }
+  CHECK_NOTE="HTTP：feedback-only 管理动作均 403 且无副作用；publish 200/201/204；作者本人 feedback 可编辑"
+  return 0
+}
+
 # ---------------------------------------------------------------------------
 # M05 管理员治理边界
 # ---------------------------------------------------------------------------
@@ -1638,6 +1749,15 @@ m05_admin_cannot_visibility() {
   return 0
 }
 
+m05_admin_internal_issue_404() {
+  need "$I2_ID" "内部 Issue 未创建" || return 2
+  http_req POST "/api/admin/issues/$I2_ID/moderate" '{"action":"hide","reason":"e2e 内部 Issue 不可由管理员治理"}' admin
+  [[ "$LAST_CODE" == "404" ]] || { CHECK_REASON="管理员治理 effective-internal Issue 期望 404，实际 ${LAST_CODE}"; return 1; }
+  http_req GET "/api/works/$WORK_PUB/issues/$I2_NUM" "" user
+  [[ "$LAST_CODE" == "200" && "$(jget issue.hidden)" == "false" ]] || { CHECK_REASON="内部 Issue 被管理员隐藏（越权生效）"; return 1; }
+  return 0
+}
+
 m05_admin_private_issue_404() {
   need "$WORK_PRIV" "私有作品未创建" || return 2
   http_req POST "/api/works/$WORK_PRIV/issues" '{"title":"私有作品内部 Issue","body":"管理员不可治理"}' user
@@ -1646,6 +1766,46 @@ m05_admin_private_issue_404() {
   if [[ "$code" != "201" || -z "$iid" ]]; then CHECK_REASON="私有作品内部 Issue 创建失败 HTTP ${code}"; return 1; fi
   http_req POST "/api/admin/issues/$iid/moderate" '{"action":"hide","reason":"e2e 私有作品不可治理"}' admin
   [[ "$LAST_CODE" == "404" ]] || { CHECK_REASON="管理员治理私有作品 Issue 期望 404，实际 ${LAST_CODE}"; return 1; }
+  return 0
+}
+
+m05_admin_moderate_work_internal_404() {
+  need "$I1_ID" "公开 Issue 未创建" || return 2
+  # owner 把作品 issues_visibility 转 internal 后，公开 Issue 不再是 effective public，
+  # 管理员不得治理（404），并确认未被隐藏。
+  http_req PATCH "/api/works/$WORK_PUB" '{"issuesVisibility":"internal"}' user
+  [[ "$LAST_CODE" == "200" ]] || { CHECK_REASON="作品 issuesVisibility=internal HTTP ${LAST_CODE}"; return 1; }
+  http_req POST "/api/admin/issues/$I1_ID/moderate" '{"action":"hide","reason":"e2e work-internal 不可治理"}' admin
+  local code="$LAST_CODE"
+  [[ "$code" == "404" ]] || { CHECK_REASON="work issues_visibility=internal 时 admin moderate 期望 404，实际 ${code}"; http_req PATCH "/api/works/$WORK_PUB" '{"issuesVisibility":"public"}' user >/dev/null 2>&1 || true; return 1; }
+  http_req GET "/api/works/$WORK_PUB/issues/$I1_NUM" "" user
+  [[ "$LAST_CODE" == "200" && "$(jget issue.hidden)" == "false" ]] || { CHECK_REASON="work-internal 治理请求仍隐藏了 Issue"; http_req PATCH "/api/works/$WORK_PUB" '{"issuesVisibility":"public"}' user >/dev/null 2>&1 || true; return 1; }
+  http_req PATCH "/api/works/$WORK_PUB" '{"issuesVisibility":"public"}' user
+  [[ "$LAST_CODE" == "200" ]] || { CHECK_REASON="恢复 issuesVisibility=public HTTP ${LAST_CODE}"; return 1; }
+  return 0
+}
+
+m05_admin_read_hidden_requires_admin_scope() {
+  need "$I1_ID" "公开 Issue 未创建" || return 2
+  http_req POST "/api/admin/issues/$I1_ID/moderate" '{"action":"hide","reason":"e2e hidden 读取 scope 检查"}' admin
+  [[ "$LAST_CODE" == "200" ]] || { CHECK_REASON="隐藏 Issue HTTP ${LAST_CODE}"; return 1; }
+  if [[ -z "$ADMIN_READ_TOKEN" ]]; then
+    ADMIN_READ_TOKEN="$(oauth_pkce_token admin "yaji:read" || true)"
+  fi
+  if [[ -z "$ADMIN_READ_TOKEN" || "$ADMIN_READ_TOKEN" == "null" ]]; then
+    http_req POST "/api/admin/issues/$I1_ID/moderate" '{"action":"unhide","reason":"e2e 无法获取只读 admin token，恢复"}' admin >/dev/null 2>&1 || true
+    CHECK_REASON="无法获取 role=admin 且 scope=yaji:read 的 Bearer"
+    return 1
+  fi
+  # role=admin + 仅 yaji:read：hidden Issue 不得返回 404（且不得返回 hiddenReason）。
+  http_bearer GET "/api/works/$WORK_PUB/issues/$I1_NUM" "" "$ADMIN_READ_TOKEN"
+  local code="$LAST_CODE" body_leak=0
+  [[ "$code" == "404" ]] || body_leak=1
+  if grep -q 'hiddenReason' "$BODY" 2>/dev/null; then body_leak=1; fi
+  http_req POST "/api/admin/issues/$I1_ID/moderate" '{"action":"unhide","reason":"e2e hidden 读取 scope 检查恢复"}' admin
+  if [[ "$body_leak" != "0" ]]; then CHECK_REASON="仅 yaji:read 的 admin Bearer 读取 hidden Issue 未按 404 裁剪（HTTP ${code}）"; return 1; fi
+  http_req GET "/api/works/$WORK_PUB/issues/$I1_NUM" "" anon
+  [[ "$LAST_CODE" == "200" ]] || { CHECK_REASON="恢复公开后匿名读 HTTP ${LAST_CODE}"; return 1; }
   return 0
 }
 
@@ -1813,6 +1973,53 @@ m06_legacy_feedback_routes() {
   }
   [[ "$c5" == "404" ]] || { CHECK_REASON="旧 /api/admin/quality 期望 404，实际 ${c5}"; return 1; }
   CHECK_NOTE="旧路由全部 404/405"
+  return 0
+}
+
+m06_admin_decide_private_work_report() {
+  need "$WORK_PUB2" "公开作品2 未创建" || return 2
+  # 作品公开时提交举报 → 转私（举报行保留）→ 管理员 decide 必须 404，且不误处置。
+  http_req POST "/api/works/$WORK_PUB2/reports" '{"category":"spam","detail":"P2 e2e 私有作品门禁举报详情（至少十个字符）。"}' other
+  [[ "$LAST_CODE" == "201" ]] || { CHECK_REASON="公开时提交举报 HTTP ${LAST_CODE}"; return 1; }
+  PRIVATE_REPORT_ID="$(jget report.id 2>/dev/null || true)"
+  [[ -n "$PRIVATE_REPORT_ID" && "$PRIVATE_REPORT_ID" != "null" ]] || { CHECK_REASON="举报响应缺 id"; return 1; }
+  http_req PATCH "/api/works/$WORK_PUB2" '{"visibility":"private"}' user
+  [[ "$LAST_CODE" == "200" ]] || { CHECK_REASON="作品转私 HTTP ${LAST_CODE}"; return 1; }
+  http_req POST "/api/admin/reports/$PRIVATE_REPORT_ID/decide" '{"decision":"resolved","internalReason":"e2e 私有作品不应处置","resolution":"不应生效"}' admin
+  if [[ "$LAST_CODE" != "404" ]]; then
+    CHECK_REASON="private 作品举报 decide 期望 404，实际 ${LAST_CODE}（$(jget error.code 2>/dev/null || true)）"
+    http_req PATCH "/api/works/$WORK_PUB2" '{"visibility":"public"}' user >/dev/null 2>&1 || true
+    return 1
+  fi
+  http_req GET "/api/me/reports?limit=100" "" other
+  local state; state="$(python3 - "$BODY" "$PRIVATE_REPORT_ID" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+for it in d.get("items") or []:
+    if it.get("id") == sys.argv[2]:
+        print((it.get("status") or "") + "|" + str(it.get("resolution")))
+        raise SystemExit
+print("missing|")
+PY
+)"
+  [[ "$state" == "open|None" ]] || { CHECK_REASON="decide 被拒后举报状态被改变：${state}"; http_req PATCH "/api/works/$WORK_PUB2" '{"visibility":"public"}' user >/dev/null 2>&1 || true; return 1; }
+  assert_no_private_keys "$BODY" 2>>"$RUN_LOG" || { CHECK_REASON="举报提交者视图泄漏 internalReason"; http_req PATCH "/api/works/$WORK_PUB2" '{"visibility":"public"}' user >/dev/null 2>&1 || true; return 1; }
+  http_req GET "/api/admin/reports?workId=$WORK_PUB2&limit=100" "" admin
+  local inq; inq="$(python3 - "$BODY" "$PRIVATE_REPORT_ID" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+print(1 if any(it.get("id") == sys.argv[2] for it in d.get("items") or []) else 0)
+PY
+)"
+  if [[ "$inq" != "0" ]]; then
+    CHECK_REASON="private 作品举报仍出现在管理员队列"
+    http_req PATCH "/api/works/$WORK_PUB2" '{"visibility":"public"}' user >/dev/null 2>&1 || true
+    return 1
+  fi
+  # 恢复公开供后续归档/下架场景。
+  http_req PATCH "/api/works/$WORK_PUB2" '{"visibility":"public"}' user
+  [[ "$LAST_CODE" == "200" ]] || { CHECK_REASON="恢复公开 HTTP ${LAST_CODE}"; return 1; }
+  CHECK_NOTE="decide 404、举报仍 open、无 internalReason、队列不含该举报"
   return 0
 }
 
@@ -2491,9 +2698,9 @@ LIVE_CHECK_IDS=(
   M01.1 M01.2 M01.3 M01.4 M01.5 M01.6 M01.7
   M02.1 M02.2 M02.3 M02.4 M02.5 M02.6
   M03.1 M03.2 M03.3 M03.4 M03.5 M03.6 M03.7 M03.8 M03.9 M03.10 M03.11
-  M04.0 M04.1 M04.2 M04.3 M04.4 M04.5 M04.6 M04.7 M04.8 M04.9 M04.10 M04.11 M04.13 M04.15 M04.16
-  M05.1 M05.2 M05.3 M05.4 M05.5 M05.6 M05.7
-  M06.1 M06.2 M06.3 M06.4 M06.5 M06.6 M06.7 M06.8 M06.9 M06.10
+  M04.0 M04.1 M04.2 M04.3 M04.4 M04.5 M04.6 M04.7 M04.8 M04.9 M04.10 M04.11 M04.13 M04.15 M04.16 M04.17
+  M05.1 M05.2 M05.3 M05.4 M05.5 M05.6 M05.7 M05.9 M05.10 M05.11
+  M06.1 M06.2 M06.3 M06.4 M06.5 M06.6 M06.7 M06.8 M06.9 M06.10 M06.13
   M07.1 M07.2 M07.3 M07.4
   M08.1 M08.2 M08.3 M08.4 M08.5 M08.6 M08.7 M08.8
   M09.1 M09.2 M09.3 M09.11 M09.4 M09.5 M09.6 M09.7 M09.8 M09.9 M09.10
@@ -2749,6 +2956,7 @@ run_check M04.11 "多人指派 + 重复幂等" m04_assignees
 run_check M04.13 "时间线事件完整" m04_timeline
 run_check M04.15 "fixedVersionId：不存在 404 version_not_found、合格版本回填" m04_invalid_fixed_version
 run_check M04.16 "所有者软删 Issue（204→404/列表消失）" m04_soft_delete
+run_check M04.17 "HTTP owner 管理 scope 边界（feedback-only 403 无副作用；publish 成功）" m04_owner_manage_scope_http
 
 section "M05 管理员治理边界"
 run_check M05.1 "隐藏公开 Issue（匿名/参与者 404，owner/admin 可见）" m05_admin_hide
@@ -2758,6 +2966,9 @@ run_check M05.4 "管理员不能关闭/重开 Issue" m05_admin_cannot_close
 run_check M05.5 "管理员不能加标签" m05_admin_cannot_label
 run_check M05.6 "管理员不能改 Issue 可见性" m05_admin_cannot_visibility
 run_check M05.7 "管理员不能治理私有作品 Issue（404）" m05_admin_private_issue_404
+run_check M05.9 "管理员不能治理 effective-internal Issue（404 且未隐藏）" m05_admin_internal_issue_404
+run_check M05.10 "work issues_visibility=internal 时管理员治理 404" m05_admin_moderate_work_internal_404
+run_check M05.11 "role=admin+仅 yaji:read 读 hidden Issue 404（无 hiddenReason）" m05_admin_read_hidden_requires_admin_scope
 
 section "M06 举报（私密治理）与旧 feedback 路由"
 run_check M06.1 "举报 detail 过短 400" m06_report_validation
@@ -2770,6 +2981,7 @@ run_check M06.7 "处置 resolved 不自动下架/关闭 + 提交者见结论" m0
 run_check M06.8 "终态再处置 409 report_not_open" m06_terminal_409
 run_check M06.9 "私有作品举报 404" m06_private_report_404
 run_check M06.10 "旧 feedback 路由 404/405（含 /api/admin/quality）" m06_legacy_feedback_routes
+run_check M06.13 "private 作品举报 decide 404 且不误处置" m06_admin_decide_private_work_report
 
 section "M08 归档/下架/隔离/申诉（在通知断言前制造事件）"
 run_check M08.1 "归档作品" m08_archive
