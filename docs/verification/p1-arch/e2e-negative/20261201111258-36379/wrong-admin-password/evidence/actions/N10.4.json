@@ -1,0 +1,10 @@
+{
+  "id": "N10.4",
+  "label": "private/takedown 404/410",
+  "result": "PASS",
+  "reason": "",
+  "note": "",
+  "httpStatus": "404",
+  "method": "GET",
+  "path": "/api/packages/linjian/p1-e2e-si-you-bao-tou-20261201111258-36387"
+}

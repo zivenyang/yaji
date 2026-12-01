@@ -27,6 +27,8 @@ func p1ExpectedScopes() map[string]string {
 		"yaji_bookmark_work":           auth.ScopeSocial,
 		"yaji_archive_work":            auth.ScopePublish,
 		"yaji_unarchive_work":          auth.ScopePublish,
+		"yaji_delete_work":             auth.ScopePublish,
+		"yaji_set_work_slug":           auth.ScopePublish,
 		"yaji_set_work_settings":       auth.ScopePublish,
 		"yaji_set_work_kind":           auth.ScopePublish,
 		"yaji_set_work_legal_defaults": auth.ScopePublish,
@@ -55,6 +57,8 @@ var p1WriteTools = map[string]bool{
 	"yaji_bookmark_work":           true,
 	"yaji_archive_work":            true,
 	"yaji_unarchive_work":          true,
+	"yaji_delete_work":             true,
+	"yaji_set_work_slug":           true,
 	"yaji_set_work_settings":       true,
 	"yaji_set_work_kind":           true,
 	"yaji_set_work_legal_defaults": true,
@@ -212,7 +216,7 @@ func TestP1ErrorNextSteps(t *testing.T) {
 		"no_stable_version", "no_prerelease", "kind_pending", "kind_mismatch",
 		"legal_confirmation_required", "license_conflict", "slug_taken", "slug_locked",
 		"work_archived", "work_taken_down", "work_published_immutable", "no_published_version",
-		"field_removed", "invalid_state",
+		"invalid_state",
 	} {
 		if steps := P1ErrorNextSteps(code); len(steps) == 0 {
 			t.Fatalf("%s 失败路径 nextSteps 不能为空", code)

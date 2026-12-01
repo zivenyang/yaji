@@ -3,7 +3,6 @@
 // Design source: docs/publish-model-redesign.md §4.9/§5.1/§5.5 and
 // docs/artifact-registry.md. The Go service is the source of truth; these
 // types describe the JSON the Web app consumes and never invent local state.
-// `recommendedVersionId` / `versionId` bookmarks / `packageSha256` were removed
 // in P1 and must not be reintroduced here.
 //
 // P1 形状由 lead 冻结（2026-12-01 增量契约）；第二轮与后端真实实现对齐时
@@ -87,7 +86,7 @@ export type ModerationCategory =
   | 'illegal' | 'malware' | 'security' | 'privacy' | 'harassment'
   | 'hate' | 'spam' | 'copyright' | 'impersonation' | 'other'
 export type VersionStatus = 'draft' | 'validating' | 'ready' | 'published' | 'withdrawn' | 'quarantined'
-export type FeedbackKind = 'quality' | 'report'
+export type FeedbackKind = 'report'
 export type FeedbackStatus = 'open' | 'tracking' | 'resolved' | 'dismissed'
 export type ApprovalStatus = 'pending' | 'approved' | 'denied' | 'expired' | 'consumed' | 'cancelled'
 export type LicenseKind = 'spdx' | 'custom' | 'all-rights-reserved' | 'unspecified'
@@ -469,17 +468,13 @@ export type Feedback = {
 
 export type SubmitFeedbackInput = {
   versionId: string
-  kind: FeedbackKind
+  kind: 'report'
   title: string
   expected: string
   actual: string
   environment?: string
 }
 
-export type ResolveFeedbackInput = {
-  explanation: string
-  fixedVersionId?: string
-}
 
 export type MemberSummary = {
   id: string

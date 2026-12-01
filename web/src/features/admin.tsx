@@ -26,7 +26,6 @@ import {
 import { useAction, useApiQuery } from '@/lib/use-api'
 
 const contentRoute = getRouteApi('/admin/content')
-const reportsRoute = getRouteApi('/admin/reports')
 const moderationRoute = getRouteApi('/admin/moderation')
 
 const categories: readonly ModerationCategory[] = [
@@ -355,9 +354,10 @@ export function AdminModerationPage() {
 }
 
 export function AdminApprovalsPage() {
-  const { user } = useAuth()
+  const { user, instance } = useAuth()
+  const manual = showsApprovalQueue(instance.publishReview)
   const { t, language } = useI18n()
-  const query = useApiQuery(['admin-approvals', 'pending'], () => api.approvals('pending'))
+  const query = useApiQuery(['admin-approvals', 'pending', manual ? 'manual' : 'auto'], async () => manual ? api.approvals('pending') : { items: [], nextCursor: null })
   const action = useAction()
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
   function decide(approval: Approval, decision: 'approve' | 'deny') {
@@ -382,7 +382,7 @@ export function AdminApprovalsPage() {
     <Card>
       <CardHeader><CardTitle>{t('admin.approvals.title')}</CardTitle><CardDescription>{t('admin.approvals.description')}</CardDescription></CardHeader>
       <CardContent className="grid gap-3">
-        {query.loading ? <LoadingBlock label={t('admin.approvals.loading')} /> : query.error ? <ErrorBlock error={query.error} title={t('admin.approvals.failed')} onRetry={query.reload} />
+        {!manual ? <NoResults title={t('admin.approvals.manualOnlyTitle')} detail={t('admin.approvals.manualOnlyDetail')} /> : query.loading ? <LoadingBlock label={t('admin.approvals.loading')} /> : query.error ? <ErrorBlock error={query.error} title={t('admin.approvals.failed')} onRetry={query.reload} />
           : query.data?.items.length ? query.data.items.map(approval => {
             const own = approval.requester.id === user?.id
             return <Card key={approval.id} className="min-w-0">
@@ -407,10 +407,7 @@ export function AdminApprovalsPage() {
 
 export function AdminReportsPage() {
   const { t, language } = useI18n()
-  const { queue } = reportsRoute.useSearch()
-  const navigate = reportsRoute.useNavigate()
   const reports = useApiQuery(['admin-reports'], () => api.adminReports())
-  const quality = useApiQuery(['admin-quality'], () => api.adminQuality())
   const action = useAction()
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
   function dismiss(item: Feedback) {
@@ -418,35 +415,31 @@ export function AdminReportsPage() {
       title: t('admin.reports.dismissTitle', { title: item.title }),
       description: t('admin.reports.dismissDescription'),
       action: t('admin.reports.dismiss'),
-      commit: reason => { void action.run(async () => { await api.dismissFeedback(item.id, reason); reports.reload(); return true }, t('admin.reports.dismissDone')) },
+      commit: reason => { void action.run(async () => { await api.dismissReport(item.id, reason); reports.reload(); return true }, t('admin.reports.dismissDone')) },
     })
   }
-  function list(loading: boolean, error: ApiError | null, retry: () => void, items: Feedback[], kind: Feedback['kind']) {
+  function list(loading: boolean, error: ApiError | null, retry: () => void, items: Feedback[]) {
     if (loading) return <LoadingBlock label={t('admin.reports.loading')} />
     if (error) return <ErrorBlock error={error} title={t('admin.reports.failed')} onRetry={retry} />
-    if (!items.length) return <NoResults title={t('admin.reports.emptyTitle')} detail={kind === 'report' ? t('admin.reports.emptyReport') : t('admin.reports.emptyQuality')} />
+    if (!items.length) return <NoResults title={t('admin.reports.emptyTitle')} detail={t('admin.reports.emptyReport')} />
     return items.map(item => <Card key={item.id} className="min-w-0 wrap-anywhere">
       <CardHeader><CardTitle>{item.title}</CardTitle><CardDescription>{item.work.title} · {item.versionId} · {t('admin.reports.submittedBy', { name: item.reporter.displayName })} · {displayDateTime(t, language, item.createdAt)}</CardDescription></CardHeader>
       <CardContent className="grid gap-2 text-sm">
         <div><Badge variant="outline">{feedbackStatusText(t, item.status)}</Badge></div>
         {item.expected ? <p><strong>{t('admin.reports.expected')}</strong>{item.expected}</p> : null}
-        <p><strong>{kind === 'report' ? t('admin.reports.actual.report') : t('admin.reports.actual.quality')}{t('common.colon')}</strong>{item.actual}</p>
+        <p><strong>{t('admin.reports.actual.report')}{t('common.colon')}</strong>{item.actual}</p>
         {item.resolution ? <p><strong>{t('admin.reports.resolution')}</strong>{item.resolution.explanation}</p> : null}
-        <p className="text-xs text-muted-foreground">{kind === 'report' ? t('admin.reports.note.report') : t('admin.reports.note.quality')}</p>
+        <p className="text-xs text-muted-foreground">{t('admin.reports.note.report')}</p>
       </CardContent>
       <CardFooter className="flex flex-wrap gap-2">
         <Button asChild variant="outline" size="sm"><Link to="/works/$workId" params={{ workId: item.work.id }} search={{ version: item.versionId }}>{t('admin.reports.viewVersion')}</Link></Button>
-        {kind === 'report' && (item.status === 'open' || item.status === 'tracking') ? <Button size="sm" onClick={() => dismiss(item)}>{t('admin.reports.dismiss')}</Button> : null}
+        {item.status === 'open' || item.status === 'tracking' ? <Button size="sm" onClick={() => dismiss(item)}>{t('admin.reports.dismiss')}</Button> : null}
       </CardFooter>
     </Card>)
   }
   return <div className="grid gap-4">
     <h2 className="text-xl font-semibold">{t('admin.reports.title')}</h2>
-    <Tabs value={queue ?? 'report'} onValueChange={value => void navigate({ search: { queue: value === 'quality' ? 'quality' : undefined }, replace: true, resetScroll: false })}>
-      <TabsList aria-label={t('admin.reports.tabsLabel')}><TabsTrigger value="report">{t('admin.reports.tab.report')}</TabsTrigger><TabsTrigger value="quality">{t('admin.reports.tab.quality')}</TabsTrigger></TabsList>
-      <TabsContent value="report" className="grid gap-3">{list(reports.loading, reports.error, reports.reload, reports.data?.items ?? [], 'report')}</TabsContent>
-      <TabsContent value="quality" className="grid gap-3">{list(quality.loading, quality.error, quality.reload, quality.data?.items ?? [], 'quality')}</TabsContent>
-    </Tabs>
+    <div className="grid gap-3">{list(reports.loading, reports.error, reports.reload, reports.data?.items ?? [])}</div>
     <ActionStatus message={action.message} error={action.error} />
     <ConfirmReason pending={confirmation} onClose={() => setConfirmation(null)} />
   </div>

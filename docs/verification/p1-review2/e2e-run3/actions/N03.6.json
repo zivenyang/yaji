@@ -1,0 +1,10 @@
+{
+  "id": "N03.6",
+  "label": "解档恢复",
+  "result": "PASS",
+  "reason": "",
+  "note": "",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/works/wk_i54j10rqg6kviakm69bg"
+}

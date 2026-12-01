@@ -1,0 +1,3 @@
+case=test-integration-external-no-allowlist
+exit=2
+result=PASS

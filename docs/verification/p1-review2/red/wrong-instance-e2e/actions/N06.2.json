@@ -1,0 +1,10 @@
+{
+  "id": "N06.2",
+  "label": "作品 slug/packageName 字段",
+  "result": "SKIP",
+  "reason": "前置未就绪：N01.1 作品未创建",
+  "note": "",
+  "httpStatus": "404",
+  "method": "GET",
+  "path": "/api/packages/availability?slug=p1-e2e-probe"
+}

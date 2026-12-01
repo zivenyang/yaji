@@ -1,0 +1,10 @@
+{
+  "id": "N00.3",
+  "label": "管理员登录（admin）",
+  "result": "SKIP",
+  "reason": "管理员凭据缺失（ADMIN_CREDENTIALS_MISSING）：admin 登录失败（HTTP 404）",
+  "note": "",
+  "httpStatus": "404",
+  "method": "POST",
+  "path": "/api/auth/login"
+}

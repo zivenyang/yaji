@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { availableFixVersions, canReadFeedback, canReadWork, canRetry, editWorkTags, findWorkVersion, forkWork, getVersionPreview, matchesWorkTags, normalizeTagSearch, parseWorkTags, publicWorkTags, recordEvidence, recommendedAfterWithdrawal, toggleWorkTag, updateQualityFeedback, validateDraft, validateVersionSearch, validateWorkTags, workLikes } from '../src/lib/domain.ts'
+import { canReadFeedback, canReadWork, canRetry, editWorkTags, findWorkVersion, forkWork, getVersionPreview, matchesWorkTags, normalizeTagSearch, parseWorkTags, publicWorkTags, recordEvidence, recommendedAfterWithdrawal, toggleWorkTag, validateDraft, validateVersionSearch, validateWorkTags, workLikes } from '../src/lib/domain.ts'
 import { seed } from '../src/lib/sample-data.ts'
 
 test('draft gates distinguish missing fields from the format/check engine', () => {
@@ -25,11 +25,8 @@ test('private works and reports follow separate read boundaries', () => {
   assert.equal(canReadWork(privateWork,'member'),false)
   assert.equal(canReadWork(privateWork,'author'),true)
   assert.equal(canReadWork(privateWork,'admin'),false)
-  const [quality,report]=seed.feedback
+  const [report]=seed.feedback
   const reportWork=seed.works.find(work=>work.id===report.workId)
-  assert.equal(canReadFeedback(quality,seed.works[0],'author'),true)
-  assert.equal(canReadFeedback(quality,seed.works[0],'member'),true)
-  assert.equal(canReadFeedback(quality,privateWork,'admin'),false)
   assert.equal(canReadFeedback(report,reportWork,'author'),true)
   assert.equal(canReadFeedback(report,reportWork,'member'),false)
   assert.equal(canReadFeedback(report,reportWork,'admin'),true)
@@ -42,29 +39,6 @@ test('only an absent version query follows the recommendation', () => {
   for (const version of ['',null,1,['v1.2.0','v1.3.0'],'missing','a'.repeat(90)]) {
     assert.equal(findWorkVersion(work,validateVersionSearch({version}).version),undefined)
   }
-})
-
-test('maintainer resolves a quality issue only from tracking and can point to a later available release', () => {
-  const [item]=seed.feedback
-  const work=seed.works[0]
-  assert.deepEqual(availableFixVersions(work,item.version).map(v=>v.id),['v1.2.0'])
-  assert.deepEqual(availableFixVersions(work,'missing'),[])
-  assert.deepEqual(availableFixVersions(work,work.recommended!),[])
-  const request={status:'resolved',explanation:'  已用场景样例复查。',fixedVersion:'v1.2.0'} as const
-  assert.equal(updateQualityFeedback(seed,'author',item.id,request),seed)
-  assert.equal(updateQualityFeedback(seed,'member',item.id,{status:'tracking'}),seed)
-  assert.equal(updateQualityFeedback(seed,'admin',item.id,{status:'tracking'}),seed)
-  assert.equal(updateQualityFeedback(seed,'author',seed.feedback[1].id,{status:'tracking'}),seed)
-  const tracking=updateQualityFeedback(seed,'author',item.id,{status:'tracking'})
-  assert.equal(tracking.feedback[0].status,'tracking')
-  assert.equal(updateQualityFeedback(tracking,'author',item.id,{...request,fixedVersion:item.version}),tracking)
-  assert.equal(updateQualityFeedback(tracking,'author',item.id,{...request,explanation:' '}),tracking)
-  const withdrawn={...tracking,works:[{...work,versions:[{...work.versions[0],state:'withdrawn' as const},work.versions[1]]},...tracking.works.slice(1)]}
-  assert.equal(updateQualityFeedback(withdrawn,'author',item.id,request),withdrawn)
-  const done=updateQualityFeedback(tracking,'author',item.id,request)
-  assert.deepEqual(done.feedback[0].result,{explanation:'已用场景样例复查。',fixedVersion:'v1.2.0'})
-  assert.equal(done.feedback[0].status,'resolved')
-  assert.equal(done.works,tracking.works)
 })
 
 test('a Fork copies only the requested public version into an independent private work', () => {

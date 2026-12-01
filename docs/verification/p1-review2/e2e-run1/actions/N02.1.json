@@ -1,0 +1,10 @@
+{
+  "id": "N02.1",
+  "label": "defaultVersionId/latestVersion 字段",
+  "result": "PASS",
+  "reason": "",
+  "note": "defaultVersionId/latestVersion 字段已存在",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/works/wk_470v87repdtfvgbtq5a0"
+}

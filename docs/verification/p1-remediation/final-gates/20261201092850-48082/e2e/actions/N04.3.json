@@ -1,0 +1,10 @@
+{
+  "id": "N04.3",
+  "label": "默认路径不产生首次公开审批",
+  "result": "FAIL",
+  "reason": "审批队列 HTTP 409",
+  "note": "",
+  "httpStatus": "409",
+  "method": "GET",
+  "path": "/api/approvals?status=pending"
+}

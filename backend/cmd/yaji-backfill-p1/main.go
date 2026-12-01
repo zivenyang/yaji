@@ -1,7 +1,11 @@
-// yaji-backfill-p1 执行 P1-02 存量回填（docs/publish-model-redesign.md §4.12 / §7.2）：
+// yaji-backfill-p1 [LEGACY 一次性工具] 执行 P1-02 存量回填（docs/publish-model-redesign.md §4.12 / §7.2）。
 // prerelease、kind/docSubtype、slug、旧对象存储迁移到 blobs、default/latest 指针。
 //
-// 默认 dry-run（只输出回填计划；注意命令仍会先执行 0008/0009 schema 迁移，回填数据/对象零写入）；
+// 仅用于 pre-P1 存量实例的一次性离线升级；P1 正常运行时不需要也不得自动调用
+// （不进入 yajid 启动流程、make up/seed/run/verify）。本工具负责旧布局读取/迁移/清理，
+// 与运行时无兼容回退。
+//
+// 默认 dry-run（只输出回填计划；注意命令仍会先执行 schema 迁移，回填数据/对象零写入）；
 // 确认后加 -dry-run=false 执行。非 dry-run 且无失败项、无剩余未迁移版本时才会把 works.slug
 // 收紧为 not null（0009 在仍有空 slug 时会跳过该收紧）。report.Failures 非空或 -limit 截断后
 // 仍有剩余（未显式 -allow-partial）时命令以非零退出（R-01/P1-07）。
@@ -26,7 +30,7 @@ func main() {
 	dryRun := flag.Bool("dry-run", true, "只输出回填计划（仍会先执行 0008/0009 迁移；回填数据/对象零写入）；执行时传 -dry-run=false")
 	skipStorage := flag.Bool("skip-storage", false, "只回填元数据：不连接对象存储，也不迁移旧对象（未迁移版本不可发布）")
 	allowPartial := flag.Bool("allow-partial", false, "显式允许 -limit 截断后仍有剩余版本时以 0 退出（报告标记 partial，不得签发布完成）")
-	cleanupOnly := flag.Bool("cleanup-only", false, "只重试旧对象清理：对已有 dist 的版本回读校验后删除残留旧对象（幂等）")
+	cleanupOnly := flag.Bool("cleanup-only", false, "LEGACY：只重试旧 versions/<verId>/... 对象清理（回读校验+删除残留，幂等；仅一次性升级窗口使用）")
 	limit := flag.Int("limit", 500, "单次存储迁移最多处理的版本数（1–5000）")
 	reportPath := flag.String("report", "", "把回填摘要 JSON 写到指定路径（默认只打印 stdout）")
 	flag.Parse()
@@ -65,12 +69,13 @@ func run(logger *slog.Logger, dryRun, skipStorage, allowPartial, cleanupOnly boo
 		if err := s3.EnsureBucket(ctx); err != nil {
 			return err
 		}
-		blob = s3
+		// R-03 CLI 负控：仅当显式设置 YAJI_BACKFILL_FAULT 时包装故障注入。
+		blob = wrapBackfillFaults(s3)
 	} else {
 		fmt.Println("WARN -skip-storage：未连接对象存储；仍有未迁移版本时 Registry/下载不可用，不得签发布完成")
 	}
 
-	runner := migrate.New(store, blob, cfg, migrate.Options{DryRun: dryRun, SkipStorage: skipStorage, AllowPartial: allowPartial, Limit: limit})
+	runner := migrate.New(store, blob, cfg, migrate.Options{DryRun: dryRun, SkipStorage: skipStorage, AllowPartial: allowPartial, CleanupOnly: cleanupOnly, Limit: limit})
 	runErr := runner.Run(ctx)
 	report := runner.Report()
 	if report != nil {
@@ -130,12 +135,16 @@ func printSummary(report *migrate.Report) {
 	if report.Storage.Skipped {
 		fmt.Printf("旧对象存储迁移：已跳过（-skip-storage）剩余未迁移=%d（Registry/下载不可用）\n", report.Storage.Remaining)
 	} else {
-		fmt.Printf("旧对象存储迁移：成功=%d 已校验=%d 删除旧对象=%d 失败=%d 剩余=%d\n",
+		fmt.Printf("旧对象存储迁移：成功=%d 已校验=%d 删除旧对象=%d 失败=%d 剩余=%d 旧对象残留=%d 扫描版本=%d 游标=%s\n",
 			report.Storage.Migrated, report.Storage.Verified, report.Storage.Deleted,
-			report.Storage.Failed, report.Storage.Remaining)
+			report.Storage.Failed, report.Storage.Remaining, report.Storage.Residual,
+			report.Storage.CleanupScanned, report.Storage.Cursor)
 	}
 	if len(report.LegacyArchivedPrivatized) > 0 {
 		fmt.Printf("P0-03 存量归档转 private：%d 个 -> %v\n", len(report.LegacyArchivedPrivatized), report.LegacyArchivedPrivatized)
+	}
+	if report.CleanupOnly {
+		fmt.Println("模式：cleanup-only（完成条件=回读字节校验+旧对象实际残留 0；残留不接受 -allow-partial）")
 	}
 	if report.AllowPartial && report.Storage.Remaining > 0 {
 		fmt.Println("报告标记：PARTIAL（allowPartial=true）")

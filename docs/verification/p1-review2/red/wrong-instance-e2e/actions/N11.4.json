@@ -1,0 +1,10 @@
+{
+  "id": "N11.4",
+  "label": "Fork 私有独立作品",
+  "result": "SKIP",
+  "reason": "前置未就绪：公开作品未就绪",
+  "note": "",
+  "httpStatus": "404",
+  "method": "POST",
+  "path": "/api/works"
+}

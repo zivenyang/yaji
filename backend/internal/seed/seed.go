@@ -545,13 +545,13 @@ func seedFeedback(ctx context.Context, store *db.Store, users map[string]model.U
 	}
 	workID := ids.Stable("wk", "weeklynotes")
 	versionID := seedVersionID(workID, "v1.2.0")
-	owner := users["linjian"].ID
-	_, err := store.Pool.Exec(ctx, `insert into feedback(id,work_id,version_id,kind,reporter_id,assignee_id,title,expected,actual,environment,status,created_at,updated_at)
-		values($1,$2,$3,'quality',$4,$5,$6,$7,$8,$9,'open',$10,$10)`,
-		id, workID, versionID, users["mingjing"].ID, owner,
-		"缺少负责人字段时会生成错误周报",
-		"周报应包含负责人和下周计划两节",
-		"当输入里没有负责人时，v1.2.0 会把「负责人」写成上一位成员，且下周计划为空。",
+	// 0012 后旧 quality 工作流已删除；seed 只保留 report 举报兜底样例。
+	_, err := store.Pool.Exec(ctx, `insert into feedback(id,work_id,version_id,kind,reporter_id,title,expected,actual,environment,status,created_at,updated_at)
+		values($1,$2,$3,'report',$4,$5,$6,$7,$8,'open',$9,$9)`,
+		id, workID, versionID, users["mingjing"].ID,
+		"样例举报：缺少负责人字段",
+		"举报说明",
+		"当输入里没有负责人时，v1.2.0 周报的「负责人」与下周计划可能不准确。",
 		"客户端 Claude Code / 内网；最小复现仅含 3 条工作记录",
 		now)
 	return err

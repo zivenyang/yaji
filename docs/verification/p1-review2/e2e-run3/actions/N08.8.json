@@ -1,0 +1,10 @@
+{
+  "id": "N08.8",
+  "label": "Agent MCP 上传→版本→发布→公开",
+  "result": "PASS",
+  "reason": "",
+  "note": "Agent 未打开 Web：create_work→upload→create_version→publish→public 全通过",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/works/wk_771sc6o704cp8onkc5o0"
+}

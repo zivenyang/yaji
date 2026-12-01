@@ -1,0 +1,10 @@
+{
+  "id": "N11.1",
+  "label": "固定链接（ID/semver）",
+  "result": "PASS",
+  "reason": "",
+  "note": "",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/works/wk_2s7ndim02qqja82815o0?version=ver_8t7kqev1hamtshsm5un0"
+}

@@ -1,0 +1,11 @@
+runId=final-20261201092850-48082
+isolation=1
+project=yaji-it-84b9b2a7
+network=yaji-it-84b9b2a7-net
+dbName=yaji_it_84b9b2a7
+bucket=yaji-it-84b9b2a7
+anonVolumes=f78448f2ed5fe6eab194d85e8c0335f0eed046e6f52b4aabcf4a4b3f452579d0 e03d48b191d3f2c24568d89da91e4c9e5a28ff173f92f2319546aba2359c7ac9
+pgPort=53877
+rustfsPort=53878
+testExit=0
+cleanupFailures=0

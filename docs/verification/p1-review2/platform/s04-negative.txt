@@ -1,0 +1,34 @@
+=== S-04 参数与哨兵负控（2026-12-01T09:21:16Z）===
+[1] make p1-backfill APPLY=2
+APPLY 只能取 0 或 1（当前 '2'）；0=只读 dry-run，1=执行
+make: *** [p1-backfill] Error 2
+exit=2
+[2] make p1-gc EXECUTE=2
+EXECUTE 只能取 0 或 1（当前 '2'）；0=dry-run，1=真正删除
+make: *** [p1-gc] Error 2
+exit=2
+[3] make p1-gc LIMIT=abc
+LIMIT 必须是正整数（当前 'abc'）
+make: *** [p1-gc] Error 2
+exit=2
+[4] make p1-backfill SKIP_STORAGE=2
+SKIP_STORAGE 只能取 0 或 1（当前 '2'）
+make: *** [p1-backfill] Error 2
+exit=2
+[5] make restore PROJECT=yaji
+PROJECT 非法（当前 'yaji'）：必须是新项目名（不能是 yaji，不能含路径/空格）
+make: *** [restore] Error 2
+exit=2
+[6] backup --project 与 env 不一致
+拒绝：--project 'wrong-project' 与 env 中 YAJI_COMPOSE_PROJECT='yaji-p1-r2' 不一致
+exit=1
+[7] restore override 挂 external 旧卷
+拒绝：postgres 挂载 external 卷 old_yaji-postgres（可能是旧实例数据卷）
+exit=1
+[8] restore 目标已有卷
+备份摘要校验通过
+拒绝：目标项目 yaji-p1-r2-sentinel 已有数据卷；恢复只允许空实例。请使用新的 --project 名称。
+exit=1
+[9] make -n p1-backfill APPLY=0 SKIP_STORAGE=1 LIMIT=2（参数传递）
+cd backend && go run ./cmd/yaji-backfill-p1 $( [ "0" = 1 ] && echo -dry-run=false || echo -dry-run ) \
+	  $( [ "0" = 1 ] && echo -allow-partial ) $( [ "1" = 1 ] && echo -skip-storage ) -limit 2

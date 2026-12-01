@@ -1,0 +1,10 @@
+{
+  "id": "N08.2",
+  "label": "OAuth PKCE 获取管理员 Bearer",
+  "result": "PASS",
+  "reason": "",
+  "note": "",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/works/wk_q8es0508eh1glsmldqa0/versions/ver_dg1utpaf2u8uqhuigukg/publish"
+}

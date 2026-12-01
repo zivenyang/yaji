@@ -89,6 +89,10 @@ func (s *S3) Put(ctx context.Context, key string, data []byte, contentType strin
 	return nil
 }
 
+// MaxObjectReadBytes 是单对象读取上限。S-01 裁决允许最大 100 MiB 制品；
+// 预留少量包结构/元数据开销，避免 32 MiB 旧截断导致大包读取失败。
+const MaxObjectReadBytes = 128 << 20
+
 func (s *S3) Get(ctx context.Context, key string) ([]byte, error) {
 	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{
 		Bucket: aws.String(s.bucket), Key: aws.String(key),
@@ -102,7 +106,7 @@ func (s *S3) Get(ctx context.Context, key string) ([]byte, error) {
 		return nil, fmt.Errorf("读取对象存储失败: %w", err)
 	}
 	defer out.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(out.Body, 32<<20))
+	data, err := io.ReadAll(io.LimitReader(out.Body, MaxObjectReadBytes))
 	if err != nil {
 		return nil, fmt.Errorf("读取对象存储内容失败: %w", err)
 	}

@@ -34,6 +34,7 @@ func (r *sqlRepository) PublishedVersions(ctx context.Context, workID string) ([
 	versions, err := db.All[model.WorkVersion](ctx, r.q, `
 		select id, work_id, semver, notes, status, prerelease, digest,
 		       license, license_source, copyright, legal_detection,
+		       scan_state, scan_findings, scanned_at,
 		       dist_sha256, dist_size, dist_format, created_at, published_at, withdrawn_at
 		  from work_versions
 		 where work_id = $1 and status = 'published'`, workID)

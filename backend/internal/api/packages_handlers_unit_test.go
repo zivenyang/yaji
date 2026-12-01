@@ -409,8 +409,9 @@ func TestPackageResolvePrivate(t *testing.T) {
 	}
 	rec = httptest.NewRecorder()
 	s.writePackageResolve(rec, packageRequest("/api/packages/linjian/weekly-notes/latest", "linjian", "weekly-notes", "latest", packageActor()), svc)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("所有者应可解析私有作品：%d %s", rec.Code, rec.Body.String())
+	// 包 API 是公开面：私有作品即使 owner 也 404（owner 管理读走 works）。
+	if rec.Code != http.StatusNotFound || packageErrorCode(t, rec) != packages.CodeVersionNotFound {
+		t.Fatalf("私有作品 owner 解析应 404 version_not_found：%d %s", rec.Code, rec.Body.String())
 	}
 }
 
@@ -840,7 +841,8 @@ func TestPackageMetadataResolveCacheHeaders(t *testing.T) {
 	repo.works[0].Visibility = "private"
 	rec = httptest.NewRecorder()
 	s.writePackageResolve(rec, packageRequest("/api/packages/linjian/weekly-notes/latest", "linjian", "weekly-notes", "latest", packageActor()), svc)
-	if rec.Code != 200 || rec.Header().Get("Cache-Control") != "private, no-store" {
+	// 包 API 是公开面：私有作品即使 owner 也 404（治理读走 works，不走包 API）。
+	if rec.Code != http.StatusNotFound || rec.Header().Get("Cache-Control") != "private, no-store" {
 		t.Fatalf("私有 owner resolve status=%d cache=%q", rec.Code, rec.Header().Get("Cache-Control"))
 	}
 }

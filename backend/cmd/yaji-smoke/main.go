@@ -820,12 +820,16 @@ func run() error {
 			"yaji_admin_takedown_work", "yaji_admin_restore_work",
 			"yaji_list_appeals", "yaji_decide_appeal", "yaji_admin_takedown_version", "yaji_admin_restore_version",
 			"yaji_get_admin_moderation", "yaji_get_admin_overview",
+			"yaji_submit_report", "yaji_list_my_reports", "yaji_get_feedback", "yaji_list_reports", "yaji_dismiss_report",
 		} {
 			if !names[want] {
 				return fmt.Errorf("tools/list 缺少 P1 工具 %s", want)
 			}
 		}
-		for _, gone := range []string{"yaji_bookmark_version"} {
+		for _, gone := range []string{
+			"yaji_bookmark_version", "yaji_list_feedback_todo", "yaji_track_feedback",
+			"yaji_resolve_feedback", "yaji_submit_feedback", "yaji_list_my_feedback",
+		} {
 			if names[gone] {
 				return fmt.Errorf("tools/list 仍暴露已删除工具 %s", gone)
 			}
@@ -893,10 +897,10 @@ func run() error {
 	if st.workID == "" {
 		return nil
 	}
-	check("PATCH recommendedVersionId → 400 field_removed", func() error {
-		status, out, _, _ := owner.json(http.MethodPatch, "/api/works/"+st.workID, map[string]any{"recommendedVersionId": nil}, nil)
-		if status != http.StatusBadRequest || str(out, "error", "code") != "field_removed" {
-			return fmt.Errorf("期望 400 field_removed，实际 %d/%s", status, str(out, "error", "code"))
+	check("PATCH 未知字段 → 400 unknown_field（旧字段不再兼容）", func() error {
+		status, out, _, _ := owner.json(http.MethodPatch, "/api/works/"+st.workID, map[string]any{"unknownField": true}, nil)
+		if status != http.StatusBadRequest || str(out, "error", "code") != "unknown_field" {
+			return fmt.Errorf("期望 400 unknown_field，实际 %d/%s", status, str(out, "error", "code"))
 		}
 		return nil
 	})

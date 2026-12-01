@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "slug_locked",
+    "message": "首次发布后不能修改 slug",
+    "details": {},
+    "operationId": "op_cojif7e3om1v4u81q0j0"
+  }
+}

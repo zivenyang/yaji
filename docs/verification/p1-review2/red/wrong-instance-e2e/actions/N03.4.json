@@ -1,0 +1,10 @@
+{
+  "id": "N03.4",
+  "label": "归档后预览/下载/Fork/收藏可用",
+  "result": "SKIP",
+  "reason": "前置未就绪：N01.1 作品未创建",
+  "note": "",
+  "httpStatus": "404",
+  "method": "POST",
+  "path": "/api/works"
+}

@@ -1,0 +1,6 @@
+{
+  "url": "http://localhost:18080/api/transfers/downloads/<redacted>",
+  "sha256": "sha256:eb49f040ab3c930536c1d00035e42502321396a9b7b752977d60b4eb00a6533e",
+  "size": 686,
+  "expiresAt": "2026-12-01T11:22:43.455592049Z"
+}

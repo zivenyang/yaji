@@ -1,0 +1,10 @@
+{
+  "id": "N08.3",
+  "label": "MCP initialize",
+  "result": "PASS",
+  "reason": "",
+  "note": "",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/works/wk_vv0cm5t9dtq9lauhpf70/versions/ver_ros9noe6dg8qeppaifg0/publish"
+}

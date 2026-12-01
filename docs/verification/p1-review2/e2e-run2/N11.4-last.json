@@ -1,0 +1,82 @@
+{
+  "operationId": "op_5uucdmfrv6pm6jck9nvg",
+  "work": {
+    "id": "wk_7v6qe3p65gqq5en3hf00",
+    "packageName": "@linjian/p1-e2e-fa-bu-20261201090938-19527-2",
+    "title": "P1 E2E 发布 20261201090938-19527",
+    "kind": "doc",
+    "kindStatus": "resolved",
+    "kindSource": "auto",
+    "kindConfidence": "high",
+    "docSubtype": "single",
+    "summary": "P1 E2E 自动创建，运行后清理。",
+    "owner": {
+      "id": "usr_seedlinjian",
+      "displayName": "林见"
+    },
+    "visibility": "private",
+    "state": "active",
+    "allowFork": false,
+    "allowDownload": true,
+    "showInstallCount": true,
+    "featured": false,
+    "defaultVersionId": "ver_fsl4ih197mcr8pg6psr0",
+    "latestVersion": {
+      "id": "ver_fsl4ih197mcr8pg6psr0",
+      "semver": "1.0.0",
+      "prerelease": false
+    },
+    "issues": {
+      "enabled": true,
+      "visibility": "internal",
+      "openCount": 0
+    },
+    "license": {
+      "kind": "unspecified"
+    },
+    "copyright": {
+      "years": "",
+      "holder": "",
+      "notice": ""
+    },
+    "licenseConflict": false,
+    "licenseSource": "default",
+    "tags": [
+      "p1-e2e"
+    ],
+    "cover": "notes",
+    "environment": "client",
+    "network": "本地工作区",
+    "publishedAt": "2026-12-01T09:09:55.933050708Z",
+    "archived": false,
+    "archivedAt": null,
+    "moderation": {
+      "state": "clear"
+    },
+    "likes": 0,
+    "liked": false,
+    "bookmarked": false,
+    "stats": {
+      "views": 0,
+      "installs": 0,
+      "likes": 0,
+      "bookmarks": 0,
+      "forks": 0
+    },
+    "previewAvailable": true,
+    "forkedFrom": {
+      "workId": "wk_3p1il2spuor49nfmhib0",
+      "versionId": "ver_vmkbm78uuhkn3jp9if00",
+      "title": "P1 E2E 发布 20261201090938-19527",
+      "author": "林见"
+    },
+    "capabilities": {
+      "canFork": false,
+      "canEdit": true,
+      "canPublish": true,
+      "canArchive": true,
+      "canManageIssues": true,
+      "canAppeal": false
+    }
+  }
+}

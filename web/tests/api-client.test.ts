@@ -332,3 +332,15 @@ test('updateWork sends legalDefaults as part of the documented work patch', asyn
     assert.deepEqual(JSON.parse(String(call.init.body)), { legalDefaults: defaults })
   } finally { restore() }
 })
+
+
+test('updateWork rejects unknown legacy fields locally and never sends a compatibility PATCH', async () => {
+  const { calls, restore } = installFetch(async () => jsonResponse(card))
+  try {
+    await assert.rejects(
+      api.updateWork('wk_1', { summary: 'x', obsoletePointer: 'ver_old' } as never),
+      (error: unknown) => error instanceof Error && 'code' in error && (error as { code: string }).code === 'unknown_field',
+    )
+    assert.equal(calls.length, 0, 'strict decoding must fail before the network request')
+  } finally { restore() }
+})

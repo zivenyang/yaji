@@ -3,6 +3,7 @@ package api_test
 import (
 	"bytes"
 	"context"
+	cryptorand "crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -57,6 +58,9 @@ type testEnv struct {
 
 func getEnv(t *testing.T) *testEnv {
 	t.Helper()
+	if os.Getenv("YAJI_DISABLE_INTEGRATION") == "1" {
+		t.Skip("verify 门禁禁止集成测试（YAJI_DISABLE_INTEGRATION=1；集成请用 scripts/test-integration.sh 隔离栈）")
+	}
 	dbURL := strings.TrimSpace(os.Getenv("YAJI_TEST_DATABASE_URL"))
 	s3Endpoint := strings.TrimSpace(os.Getenv("YAJI_TEST_S3_ENDPOINT"))
 	if dbURL == "" || s3Endpoint == "" {
@@ -445,7 +449,7 @@ func TestFixedVersionImmutabilityAndWithdraw(t *testing.T) {
 	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+workID+"/versions/"+v2["id"].(string)+"/withdraw", map[string]any{"reason": "重复撤回"})
 }
 
-// TestDefaultPublishImmediateAndFieldRemoved 验证默认放行与旧字段 field_removed（§10.1/§10.11）。
+// TestDefaultPublishImmediateAndUnknownField 验证默认放行与严格 JSON 未知字段（§10.1）。
 func TestDefaultPublishImmediateAndFieldRemoved(t *testing.T) {
 	e := getEnv(t)
 	owner := e.register(t, "默认放行作者")
@@ -471,14 +475,14 @@ func TestDefaultPublishImmediateAndFieldRemoved(t *testing.T) {
 	if !found {
 		t.Fatalf("公开作品应立即进入发现流: %+v", list["items"])
 	}
-	// 旧字段同批删除：400 field_removed。
+	// 严架构清理：旧字段不再特殊识别，按严格 JSON 返回 400 unknown_field。
 	for _, field := range []string{"recommendedVersionId", "visibleVersionId"} {
 		status, body, _ := owner.json(http.MethodPatch, "/api/works/"+workID, map[string]any{field: "ver_x"}, nil)
 		if status != http.StatusBadRequest {
 			t.Fatalf("旧字段 %s 期望 400，实际 %d %+v", field, status, body)
 		}
-		if code := body["error"].(map[string]any)["code"]; code != "field_removed" {
-			t.Fatalf("旧字段 %s 期望 field_removed，实际 %v", field, code)
+		if code := body["error"].(map[string]any)["code"]; code != "unknown_field" {
+			t.Fatalf("旧字段 %s 期望 unknown_field，实际 %v", field, code)
 		}
 	}
 }
@@ -632,44 +636,19 @@ func TestApprovalOneTimeExpiryAndFeedback(t *testing.T) {
 	if code, _ := expiredOut["error"].(map[string]any)["code"].(string); code != "approval_expired" {
 		t.Fatalf("错误码期望 approval_expired，实际 %v", code)
 	}
-	// 反馈闭环：提交→跟进→修复版必须更晚发布→解决→提交者可见说明。
-	reporter.mustStatus(http.StatusCreated, http.MethodPost, "/api/works/"+workID+"/feedback", map[string]any{
-		"versionId": v1["id"], "kind": "quality", "title": "集成测试反馈",
-		"expected": "返回空列表", "actual": "返回错误", "environment": "test",
+	// 架构清理：feedback 只保留 report 举报兜底；quality 工作流已删除。
+	reporter.mustStatus(http.StatusBadRequest, http.MethodPost, "/api/works/"+workID+"/feedback", map[string]any{
+		"versionId": v1["id"], "kind": "quality", "title": "旧质量反馈",
 	})
-	// 找到反馈 ID（通过提交者列表）。
-	var feedbackID string
-	list := reporter.mustStatus(http.StatusOK, http.MethodGet, "/api/me/feedback", nil)
-	for _, item := range list["items"].([]any) {
-		if m, ok := item.(map[string]any); ok && m["title"] == "集成测试反馈" {
-			feedbackID, _ = m["id"].(string)
+	report := reporter.mustStatus(http.StatusCreated, http.MethodPost, "/api/works/"+workID+"/feedback", map[string]any{
+		"versionId": v1["id"], "kind": "report", "title": "举报兜底保留", "actual": "违规内容",
+	})
+	reportID := report["feedback"].(map[string]any)["id"].(string)
+	// 作者/管理员均不能再走旧 quality track/resolve 路由（路由已删除）。
+	for _, path := range []string{"/api/feedback/" + reportID + "/track", "/api/feedback/" + reportID + "/resolve"} {
+		if status, _, _ := owner.json(http.MethodPost, path, map[string]any{}, nil); status != http.StatusNotFound {
+			t.Fatalf("旧 quality 路由 %s 期望 404，实际 %d", path, status)
 		}
-	}
-	if feedbackID == "" {
-		t.Fatalf("缺少反馈 ID: %+v", list)
-	}
-	// 未 track 不能直接 resolve。
-	owner.mustStatus(http.StatusConflict, http.MethodPost, "/api/feedback/"+feedbackID+"/resolve", map[string]any{"explanation": "未跟进", "fixedVersionId": v1["id"]})
-	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/feedback/"+feedbackID+"/track", map[string]any{})
-	// 同一版本不能作为修复版。
-	owner.mustStatus(http.StatusConflict, http.MethodPost, "/api/feedback/"+feedbackID+"/resolve", map[string]any{
-		"explanation": "同版修复", "fixedVersionId": v1["id"],
-	})
-	v2 := owner.createVersion(workID, "v1.1.0", "index.html", htmlDoc("审批 v2"))
-	owner.publish(workID, v2["id"].(string))
-	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/feedback/"+feedbackID+"/resolve", map[string]any{
-		"explanation": "v1.1.0 已修复", "fixedVersionId": v2["id"],
-	})
-	status, fbOut, _ := reporter.json(http.MethodGet, "/api/feedback/"+feedbackID, nil, nil)
-	if status != http.StatusOK || fbOut["status"] != "resolved" {
-		t.Fatalf("提交者读取状态失败: %d %+v", status, fbOut)
-	}
-	if fbOut["internalReason"] != nil {
-		t.Fatalf("提交者不应看到内部理由: %+v", fbOut)
-	}
-	res, _ := fbOut["resolution"].(map[string]any)
-	if res == nil || res["fixedVersion"] == nil {
-		t.Fatalf("解决说明缺少修复版: %+v", fbOut)
 	}
 }
 
@@ -728,8 +707,12 @@ func TestPermissionsForkAndTickets(t *testing.T) {
 	if resp.StatusCode != 200 || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "sandbox allow-scripts") {
 		t.Fatalf("预览响应不合规: %d headers=%v body=%s", resp.StatusCode, resp.Header, pvBody)
 	}
-	if resp.Header.Get("Cache-Control") != "no-store" || resp.Header.Get("Access-Control-Allow-Origin") != "*" {
+	// 预览是 capability：policy 结论为 private,no-store + Vary（不再是裸 no-store）。
+	if resp.Header.Get("Cache-Control") != "private, no-store" || resp.Header.Get("Access-Control-Allow-Origin") != "*" {
 		t.Fatalf("预览缓存/CORS 头不合规: %v", resp.Header)
+	}
+	if vary := resp.Header.Get("Vary"); !strings.Contains(vary, "Cookie") || !strings.Contains(vary, "Authorization") {
+		t.Fatalf("预览响应 Vary 不合规: %q", vary)
 	}
 	hasDist := versionHasDist(t, anon, workID, v1["id"].(string))
 	var downloadURL string
@@ -1267,7 +1250,7 @@ func TestFeedbackStopsWhenArchived(t *testing.T) {
 	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
 	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+workID+"/archive", map[string]any{})
 	status, body, _ := reporter.json(http.MethodPost, "/api/works/"+workID+"/feedback", map[string]any{
-		"versionId": v["id"], "kind": "quality", "title": "归档后反馈",
+		"versionId": v["id"], "kind": "report", "title": "归档后反馈",
 		"expected": "x", "actual": "y",
 	}, nil)
 	if status != http.StatusConflict || body["error"].(map[string]any)["code"] != "work_archived" {
@@ -2160,36 +2143,38 @@ func TestBookmarkPlaceholderP1_13(t *testing.T) {
 	}
 }
 
-// TestQualityQueueReadOnlyP1_14 quality 管理队列 P1 只读；管理员不能处置 quality。
-func TestQualityQueueReadOnlyP1_14(t *testing.T) {
+// TestQualityWorkflowRemoved 覆盖架构清理：旧 quality 写入/处置/管理路由全部删除，
+// 只保留 report 举报兜底（提交/读取/管理员驳回）。
+func TestQualityWorkflowRemoved(t *testing.T) {
 	e := getEnv(t)
-	owner := e.register(t, "Quality 只读作者")
-	admin := e.register(t, "Quality 只读管理员")
-	reporter := e.register(t, "Quality 只读提交者")
+	owner := e.register(t, "Quality 清理作者")
+	admin := e.register(t, "Quality 清理管理员")
+	reporter := e.register(t, "Quality 清理提交者")
 	e.promoteAdmin(t, admin)
-	workID := owner.createWork("Quality 只读作品", "site")
-	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("quality readonly"))
+	workID := owner.createWork("Quality 清理作品", "site")
+	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("quality removed"))
 	vID := v["id"].(string)
 	e.publishPublic(t, owner, admin, workID, vID)
-	fb := reporter.mustStatus(http.StatusCreated, http.MethodPost, "/api/works/"+workID+"/feedback", map[string]any{
-		"versionId": vID, "kind": "quality", "title": "只读质量反馈", "expected": "x", "actual": "y",
+	// quality 提交被拒绝。
+	if status, body, _ := reporter.json(http.MethodPost, "/api/works/"+workID+"/feedback", map[string]any{
+		"versionId": vID, "kind": "quality", "title": "旧质量反馈", "expected": "x", "actual": "y",
+	}, nil); status != http.StatusBadRequest {
+		t.Fatalf("quality 提交期望 400，实际 %d %+v", status, body)
+	}
+	// 旧 quality 管理/工作流路由不存在。
+	for _, path := range []string{"/api/admin/quality", "/api/me/feedback/todo", "/api/feedback/fb_x/track", "/api/feedback/fb_x/resolve", "/api/feedback/fb_x/dismiss"} {
+		if status, _, _ := admin.json(http.MethodGet, path, nil, nil); status != http.StatusNotFound && status != http.StatusMethodNotAllowed {
+			t.Fatalf("旧 quality 路由 %s 期望 404，实际 %d", path, status)
+		}
+	}
+	// report 兜底仍可用：提交→管理员驳回。
+	report := reporter.mustStatus(http.StatusCreated, http.MethodPost, "/api/works/"+workID+"/feedback", map[string]any{
+		"versionId": vID, "kind": "report", "title": "举报兜底保留", "actual": "违规内容",
 	})
-	fbID := fb["feedback"].(map[string]any)["id"].(string)
-	// 管理员只读队列可读。
-	queue := admin.mustStatus(http.StatusOK, http.MethodGet, "/api/admin/quality", nil)
-	if _, ok := queue["items"]; !ok {
-		t.Fatalf("admin quality 队列应为只读列表: %+v", queue)
-	}
-	// 管理员不能 track/resolve quality（P2 迁移，仅作品所有者可处置）。
-	if status, _, _ := admin.json(http.MethodPost, "/api/feedback/"+fbID+"/track", map[string]any{}, nil); status == http.StatusOK {
-		t.Fatalf("管理员不应能处置 quality 反馈（track）")
-	}
-	if status, _, _ := admin.json(http.MethodPost, "/api/feedback/"+fbID+"/resolve", map[string]any{"explanation": "越权解决"}, nil); status == http.StatusOK {
-		t.Fatalf("管理员不应能处置 quality 反馈（resolve）")
-	}
-	// 所有者仍可处置（既有语义保留）。
-	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/feedback/"+fbID+"/track", map[string]any{})
-	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/feedback/"+fbID+"/resolve", map[string]any{"explanation": "所有者解决"})
+	reportID := report["feedback"].(map[string]any)["id"].(string)
+	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/feedback/"+reportID+"/dismiss", map[string]any{
+		"internalReason": "架构清理后 report 兜底驳回",
+	})
 }
 
 // TestManualApprovalLegalStaleP1_01 manual 审批执行前法务状态变化：审批必须失效 409，不得公开。
@@ -2239,5 +2224,382 @@ func TestManualApprovalLegalStaleP1_01(t *testing.T) {
 	}
 	if approvalStatus == "approved" || workVisibility == "public" {
 		t.Fatalf("法务冲突时审批不得批准、作品不得公开: approval=%s visibility=%s", approvalStatus, workVisibility)
+	}
+}
+
+// insertLegacyPublished 直插一个“已发布但法务未确认/扫描阻断”的历史版本，模拟 R-01 旧固定版。
+func insertLegacyPublished(t *testing.T, e *testEnv, sourceVersionID, newID, semver string, conflict bool, scanBlocked bool) {
+	t.Helper()
+	legal := `{"license":{"confidence":"high","conflict":false},"needsConfirmation":false}`
+	if conflict {
+		legal = `{"license":{"confidence":"high","conflict":true},"needsConfirmation":true}`
+	}
+	scanState, scanFindings := "passed", `[]`
+	if scanBlocked {
+		scanState = "blocked"
+		scanFindings = `[{"code":"private_key","severity":"block","path":"index.html","line":1}]`
+	}
+	_, err := e.store.Pool.Exec(context.Background(), `insert into work_versions(id,work_id,semver,status,prerelease,files,license,copyright,
+		license_source,legal_detection,scan_state,scan_findings,digest,manifest_sha256,dist_sha256,dist_size,dist_format,preview_entry,created_at,published_at)
+		select $1, work_id, $2, 'published', false, files, license, copyright, 'detected', $3::jsonb, $4, $5::jsonb,
+			digest, manifest_sha256, dist_sha256, dist_size, dist_format, preview_entry, now(), now()
+		from work_versions where id=$6`, newID, semver, legal, scanState, scanFindings, sourceVersionID)
+	if err != nil {
+		t.Fatalf("插入历史未确认已发布版本失败: %v", err)
+	}
+}
+
+// TestR01LegacyUnconfirmedVersionHidden 覆盖 R-01：公开作品中历史未确认版本在 works 详情/固定版/
+// 版本列表/票据/默认解析全部隐藏；owner 治理读仍可见；公开切换校验所有已发布版本。
+func TestR01LegacyUnconfirmedVersionHidden(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "R01 旧版作者")
+	admin := e.register(t, "R01 旧版管理员")
+	e.promoteAdmin(t, admin)
+	anon := e.newClient()
+	anon.t = t
+	workID := owner.createWork("R01 旧版作品", "site")
+	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("r01 clean"))
+	vID := v["id"].(string)
+	e.publishPublic(t, owner, nil, workID, vID)
+	legacyID, legacySemver := "ver_r01_legacy", "2.0.0"
+	insertLegacyPublished(t, e, vID, legacyID, legacySemver, true, false)
+
+	// 匿名固定版（ID 与 SemVer）都 404 version_not_found。
+	for _, sel := range []string{url.QueryEscape(legacyID), url.QueryEscape(legacySemver)} {
+		status, body, hdr := anon.json(http.MethodGet, "/api/works/"+workID+"?version="+sel, nil, nil)
+		if status != http.StatusNotFound || body["error"].(map[string]any)["code"] != "version_not_found" {
+			t.Fatalf("未确认旧版 %s 匿名详情期望 404 version_not_found，实际 %d %+v", sel, status, body)
+		}
+		if cc := hdr.Get("Cache-Control"); cc != "private, no-store" {
+			t.Fatalf("未确认旧版 404 缓存应为 private,no-store，实际 %q", cc)
+		}
+	}
+	// 版本列表不包含；默认版本仍指向已确认正式版。
+	list := anon.mustStatus(http.StatusOK, http.MethodGet, "/api/works/"+workID+"/versions", nil)
+	for _, item := range list["items"].([]any) {
+		if item.(map[string]any)["id"] == legacyID {
+			t.Fatalf("未确认旧版不得出现在匿名版本列表: %+v", item)
+		}
+	}
+	detail := anon.mustStatus(http.StatusOK, http.MethodGet, "/api/works/"+workID, nil)
+	if ver := detail["version"].(map[string]any); ver["id"] != vID {
+		t.Fatalf("默认版本应回退到已确认版 %s，实际 %+v", vID, ver["id"])
+	}
+	// 票据（下载/预览）均不可签发。
+	for _, kind := range []string{"download-ticket", "preview-ticket"} {
+		status, body, _ := anon.json(http.MethodPost, "/api/works/"+workID+"/versions/"+legacyID+"/"+kind, map[string]any{}, nil)
+		if status != http.StatusNotFound || body["error"].(map[string]any)["code"] != "version_not_found" {
+			t.Fatalf("未确认旧版 %s 期望 404 version_not_found，实际 %d %+v", kind, status, body)
+		}
+	}
+	// owner 治理读可见固定版（含 legalDetection），但缓存 private,no-store。
+	status, ownerDetail, hdr := owner.json(http.MethodGet, "/api/works/"+workID+"?version="+url.QueryEscape(legacyID), nil, nil)
+	if status != http.StatusOK {
+		t.Fatalf("owner 治理读未确认旧版应 200，实际 %d", status)
+	}
+	if cc := hdr.Get("Cache-Control"); cc != "private, no-store" {
+		t.Fatalf("owner 响应缓存应 private,no-store，实际 %q", cc)
+	}
+	if ownerDetail["version"].(map[string]any)["legalDetection"] == nil {
+		t.Fatalf("owner 应看到 legalDetection 证据用于修复")
+	}
+	// 公开切换校验所有已发布版本：私有作品直插未确认 published 后切换公开必须 409。
+	privateWork := owner.createWork("R01 切换作品", "site")
+	pv := owner.createVersion(privateWork, "v1.0.0", "index.html", htmlDoc("switch clean"))
+	pvID := pv["id"].(string)
+	owner.publish(privateWork, pvID)
+	insertLegacyPublished(t, e, pvID, "ver_r01_switch_legacy", "2.0.0", true, false)
+	status, body, _ := owner.json(http.MethodPatch, "/api/works/"+privateWork, map[string]any{"visibility": "public"}, nil)
+	if status != http.StatusConflict {
+		t.Fatalf("含未确认已发布版本的公开切换期望 409，实际 %d %+v", status, body)
+	}
+	code := body["error"].(map[string]any)["code"]
+	if code != "license_conflict" && code != "legal_confirmation_required" {
+		t.Fatalf("公开切换错误码期望 license_conflict/legal_confirmation_required，实际 %v", code)
+	}
+}
+
+// TestR02CacheByViewer 覆盖 R-02：只有匿名公开表示公共缓存；owner/登录/特权/拒绝响应 private,no-store，
+// 且匿名↔owner 顺序请求不得泄漏 legalDetection 或污染缓存头。
+func TestR02CacheByViewer(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "R02 缓存作者")
+	stranger := e.register(t, "R02 缓存路人")
+	anon := e.newClient()
+	anon.t = t
+	workID := owner.createWork("R02 缓存作品", "site")
+	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("r02 cache"))
+	vID := v["id"].(string)
+	e.publishPublic(t, owner, nil, workID, vID)
+	insertLegacyPublished(t, e, vID, "ver_r02_legacy", "2.0.0", true, false)
+
+	check := func(client *testClient, path, wantCC string, wantLegal bool) {
+		t.Helper()
+		status, body, hdr := client.json(http.MethodGet, path, nil, nil)
+		if status != http.StatusOK {
+			t.Fatalf("%s 期望 200，实际 %d %+v", path, status, body)
+		}
+		if cc := hdr.Get("Cache-Control"); cc != wantCC {
+			t.Fatalf("%s Cache-Control=%q，期望 %q", path, cc, wantCC)
+		}
+		vary := strings.Join(hdr.Values("Vary"), ",")
+		if wantCC != "public, max-age=30, must-revalidate" {
+			if !strings.Contains(vary, "Cookie") || !strings.Contains(vary, "Authorization") {
+				t.Fatalf("%s 缺少 Vary Cookie/Authorization: %q", path, vary)
+			}
+		}
+		if wantLegal {
+			if body["version"].(map[string]any)["legalDetection"] == nil {
+				t.Fatalf("%s 应包含 legalDetection", path)
+			}
+		} else if body["version"] != nil && body["version"].(map[string]any)["legalDetection"] != nil {
+			t.Fatalf("%s 匿名响应不得包含 legalDetection", path)
+		}
+	}
+	// 顺序 1：匿名 → owner（固定未确认旧版）→ 匿名；缓存头与正文互不污染。
+	check(anon, "/api/works/"+workID, "public, max-age=30, must-revalidate", false)
+	check(owner, "/api/works/"+workID+"?version="+url.QueryEscape("ver_r02_legacy"), "private, no-store", true)
+	check(anon, "/api/works/"+workID, "public, max-age=30, must-revalidate", false)
+	// 登录普通用户一律 private,no-store。
+	check(stranger, "/api/works/"+workID, "private, no-store", false)
+	// 列表按 viewer 分流。
+	checkList := func(client *testClient, want string) {
+		t.Helper()
+		status, _, hdr := client.json(http.MethodGet, "/api/works?limit=5", nil, nil)
+		if status != http.StatusOK || hdr.Get("Cache-Control") != want {
+			t.Fatalf("列表缓存期望 %q，实际 status=%d cc=%q", want, status, hdr.Get("Cache-Control"))
+		}
+	}
+	checkList(anon, "public, max-age=30, must-revalidate")
+	checkList(owner, "private, no-store")
+	// 拒绝响应（私有作品匿名 404）也 private,no-store。
+	privateID := owner.createWork("R02 私有作品", "site")
+	pv := owner.createVersion(privateID, "v1.0.0", "index.html", htmlDoc("private cache"))
+	owner.publish(privateID, pv["id"].(string))
+	status, _, hdr := anon.json(http.MethodGet, "/api/works/"+privateID, nil, nil)
+	if status != http.StatusNotFound || hdr.Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("私有 404 期望 private,no-store，实际 %d %q", status, hdr.Get("Cache-Control"))
+	}
+}
+
+// TestA01SameValueVisibilityGuard 同值可见性请求必须先鉴权/状态再幂等。
+func TestA01SameValueVisibilityGuard(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "A01 作者")
+	stranger := e.register(t, "A01 路人")
+	workID := owner.createWork("A01 同值作品", "site")
+	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("a01"))
+	vID := v["id"].(string)
+	e.publishPublic(t, owner, nil, workID, vID)
+	// 非作者对已公开作品同值 PATCH 必须在幂等短路前被拒绝，不能拿到卡片。
+	status, body, _ := stranger.json(http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"}, nil)
+	if status == http.StatusOK {
+		t.Fatalf("非作者同值可见性请求不应 200: %+v", body)
+	}
+	// 作者同值仍幂等 200。
+	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
+	// 归档后同值 public 必须先返回 409 work_archived，而不是幂等 200。
+	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+workID+"/archive", map[string]any{})
+	status, body, _ = owner.json(http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"}, nil)
+	if status != http.StatusConflict || body["error"].(map[string]any)["code"] != "work_archived" {
+		t.Fatalf("归档后同值公开期望 409 work_archived，实际 %d %+v", status, body)
+	}
+}
+
+// TestA02ModerationSummarySplit 作者摘要与管理员治理分流；私有从未公开目标对管理员 404。
+func TestA02ModerationSummarySplit(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "A02 作者")
+	admin := e.register(t, "A02 管理员")
+	stranger := e.register(t, "A02 路人")
+	e.promoteAdmin(t, admin)
+	privateID := owner.createWork("A02 私有作品", "site")
+	pv := owner.createVersion(privateID, "v1.0.0", "index.html", htmlDoc("a02 private"))
+	owner.publish(privateID, pv["id"].(string))
+	// 管理员不能读从未公开私有作品的治理摘要（无 break-glass）。
+	if status, _, _ := admin.json(http.MethodGet, "/api/works/"+privateID+"/moderation", nil, nil); status != http.StatusNotFound {
+		t.Fatalf("管理员读私有作品治理摘要期望 404，实际 %d", status)
+	}
+	// 非作者普通用户 404。
+	if status, _, _ := stranger.json(http.MethodGet, "/api/works/"+privateID+"/moderation", nil, nil); status != http.StatusNotFound {
+		t.Fatalf("路人读治理摘要期望 404，实际 %d", status)
+	}
+	// 作者摘要成功且不含 reasonInternal。
+	ownerResp := owner.mustStatus(http.StatusOK, http.MethodGet, "/api/works/"+privateID+"/moderation", nil)
+	if _, has := ownerResp["reasonInternal"]; has {
+		t.Fatalf("作者摘要不得包含内部理由: %+v", ownerResp)
+	}
+}
+
+// TestA03WithdrawRevokesPreview 私有 owner 撤回后旧预览 URL 失效且新预览票据 404。
+func TestA03WithdrawRevokesPreview(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "A03 作者")
+	workID := owner.createWork("A03 撤回作品", "site")
+	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("a03 preview"))
+	vID := v["id"].(string)
+	owner.publish(workID, vID)
+	// 架构清理：预览是字节能力，私有作品任何角色都不得签发预览票。
+	if status, body, _ := owner.json(http.MethodPost, "/api/works/"+workID+"/versions/"+vID+"/preview-ticket", map[string]any{}, nil); status == http.StatusOK {
+		t.Fatalf("私有作品不应签发预览票: %d %+v", status, body)
+	}
+	// 公开后预览票可兑；撤回后旧 URL 必须失效、新票 404。
+	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
+	ticket := owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+workID+"/versions/"+vID+"/preview-ticket", nil)
+	urlOld := ticket["url"].(string)
+	if status, _, body := fetchURL(t, urlOld); status != http.StatusOK || !strings.Contains(string(body), "a03 preview") {
+		t.Fatalf("撤回前预览票应可兑换: %d %s", status, body)
+	}
+	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+workID+"/versions/"+vID+"/withdraw", map[string]any{"reason": "A03 撤回"})
+	if status, _, _ := fetchURL(t, urlOld); status == http.StatusOK {
+		t.Fatalf("撤回后旧预览 URL 必须失效")
+	}
+	status, body, _ := owner.json(http.MethodPost, "/api/works/"+workID+"/versions/"+vID+"/preview-ticket", map[string]any{}, nil)
+	if status != http.StatusNotFound {
+		t.Fatalf("撤回版本新预览票据期望 404，实际 %d %+v", status, body)
+	}
+}
+
+// TestA04AppealRejectAudit 驳回申诉也必须返回真实 aud_ 且审计落库。
+func TestA04AppealRejectAudit(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "A04 作者")
+	admin := e.register(t, "A04 管理员")
+	e.promoteAdmin(t, admin)
+	workID := owner.createWork("A04 申诉作品", "site")
+	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("a04 appeal"))
+	vID := v["id"].(string)
+	e.publishPublic(t, owner, nil, workID, vID)
+	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workID+"/takedown", map[string]any{
+		"category": "other", "internalReason": "A04 下架理由说明不少于十个字符",
+	})
+	appeal := owner.mustStatus(http.StatusCreated, http.MethodPost, "/api/works/"+workID+"/appeals", map[string]any{
+		"message": "A04 申诉说明不少于十个字符",
+	})
+	appealID := appeal["id"].(string)
+	decide := admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/appeals/"+appealID+"/decide", map[string]any{
+		"decision": "rejected", "reason": "A04 驳回理由",
+	})
+	auditID, _ := decide["auditId"].(string)
+	if !strings.HasPrefix(auditID, "aud_") {
+		t.Fatalf("驳回申诉必须返回真实 aud_ auditId: %+v", decide)
+	}
+	var count int
+	if err := e.store.Pool.QueryRow(context.Background(), `select count(*) from audit where id=$1 and action='appeal.decide' and result='success'`, auditID).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("驳回申诉审计应落库: count=%d err=%v", count, err)
+	}
+}
+
+// TestA06AutoPendingApprovalDisabled auto 模式遗留 pending 审批不可执行、审批列表不可用。
+func TestA06AutoPendingApprovalDisabled(t *testing.T) {
+	e := getEnv(t) // 默认 auto
+	owner := e.register(t, "A06 作者")
+	admin := e.register(t, "A06 管理员")
+	e.promoteAdmin(t, admin)
+	workID := owner.createWork("A06 遗留审批作品", "site")
+	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("a06"))
+	owner.publish(workID, v["id"].(string))
+	approvalID := "apr_a06_legacy"
+	var revision int
+	if err := e.store.Pool.QueryRow(context.Background(), `select revision from works where id=$1`, workID).Scan(&revision); err != nil {
+		t.Fatal(err)
+	}
+	payload := fmt.Sprintf(`{"visibility":"public","revision":%d,"title":"A06 遗留审批作品"}`, revision)
+	if _, err := e.store.Pool.Exec(context.Background(), `insert into approvals(id,action,requester_id,target_type,target_id,payload,status,reason,expires_at,created_at)
+		values($1,'work.publish',$2,'work',$3,$4::jsonb,'pending','首次公开',$5,now())`,
+		approvalID, owner.userID, workID, payload, time.Now().UTC().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	status, body, _ := admin.json(http.MethodPost, "/api/approvals/"+approvalID+"/approve", map[string]any{"reason": "尝试批准"}, nil)
+	if status != http.StatusConflict || body["error"].(map[string]any)["code"] != "manual_mode_disabled" {
+		t.Fatalf("auto 模式遗留审批期望 409 manual_mode_disabled，实际 %d %+v", status, body)
+	}
+	if status, body, _ := admin.json(http.MethodGet, "/api/approvals", nil, nil); status != http.StatusConflict || body["error"].(map[string]any)["code"] != "manual_mode_disabled" {
+		t.Fatalf("auto 模式审批列表期望 409 manual_mode_disabled，实际 %d %+v", status, body)
+	}
+	var approvalStatus, visibility string
+	_ = e.store.Pool.QueryRow(context.Background(), `select status from approvals where id=$1`, approvalID).Scan(&approvalStatus)
+	_ = e.store.Pool.QueryRow(context.Background(), `select visibility from works where id=$1`, workID).Scan(&visibility)
+	if approvalStatus == "approved" || visibility == "public" {
+		t.Fatalf("auto 模式不得执行遗留审批: approval=%s visibility=%s", approvalStatus, visibility)
+	}
+}
+
+// TestA05SlugTombstoneClaim 删除后墓碑期不可复用 slug；改名命中墓碑 409 + suggestions；
+// 同 title 重建得到新 packageName（旧固定包引用不被换包）。
+func TestA05SlugTombstoneClaim(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "A05 墓碑作者")
+	workID := owner.createWork("A05 墓碑作品", "site")
+	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("a05 tombstone"))
+	vID := v["id"].(string)
+	e.publishPublic(t, owner, nil, workID, vID)
+	var oldSlug, oldPackage string
+	if err := e.store.Pool.QueryRow(context.Background(), `select slug from works where id=$1`, workID).Scan(&oldSlug); err != nil || oldSlug == "" {
+		t.Fatalf("读取旧 slug 失败: %q %v", oldSlug, err)
+	}
+	oldPackage = "@" + owner.username + "/" + oldSlug
+	owner.mustStatus(http.StatusOK, http.MethodDelete, "/api/works/"+workID, nil)
+	// 同 title 重建：墓碑占用旧 slug，新作品必须得到不同 packageName。
+	recreatedID := owner.createWork("A05 墓碑作品", "site")
+	var newSlug string
+	if err := e.store.Pool.QueryRow(context.Background(), `select slug from works where id=$1`, recreatedID).Scan(&newSlug); err != nil {
+		t.Fatalf("读取新 slug 失败: %v", err)
+	}
+	newPackage := "@" + owner.username + "/" + newSlug
+	if newSlug == "" || newPackage == oldPackage {
+		t.Fatalf("墓碑期同 title 重建不得复用旧 packageName: old=%s new=%s", oldPackage, newPackage)
+	}
+	// 旧固定包引用必须 404（作品已删除），不得被新作品接管。
+	if status, _, _ := owner.json(http.MethodGet, "/api/packages/"+owner.username+"/"+oldSlug, nil, nil); status != http.StatusNotFound {
+		t.Fatalf("旧固定包引用期望 404，实际 %d", status)
+	}
+	// 改名显式命中墓碑 slug → 409 slug_taken + suggestions。
+	renameID := recreatedID
+	status, body, _ := owner.json(http.MethodPatch, "/api/works/"+renameID, map[string]any{"slug": oldSlug}, nil)
+	if status != http.StatusConflict || body["error"].(map[string]any)["code"] != "slug_taken" {
+		t.Fatalf("改名到墓碑 slug 期望 409 slug_taken，实际 %d %+v", status, body)
+	}
+	details, _ := body["error"].(map[string]any)["details"].(map[string]any)
+	suggestions, _ := details["suggestions"].([]any)
+	if len(suggestions) == 0 {
+		t.Fatalf("墓碑冲突应返回 suggestions: %+v", body)
+	}
+}
+
+// TestS01MergedPackageUpTo100MiB S-01：合并后 12.5MiB 包可建版（单文件仍 ≤10MiB），
+// 不再出现“上传成功、建版 400”的旧 10MiB 上限；小文件读取成功。
+func TestS01MergedPackageUpTo100MiB(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "S01 大包作者")
+	workID := owner.createWork("S01 大包作品", "skill")
+	big := make([]byte, 6<<20) // ~6MiB 随机字节，单文件 <10MiB，避免 zip 高压缩比
+	if _, err := cryptorand.Read(big); err != nil {
+		t.Fatal(err)
+	}
+	zipData := mustZip(t, map[string][]byte{
+		"SKILL.md":        []byte("---\nname: s01-big\ndescription: S01 大包夹具\n---\n# S01\n"),
+		"assets/big1.bin": big,
+		"assets/big2.bin": big,
+		"index.html":      htmlDoc("s01 big package"),
+	})
+	if int64(len(zipData)) <= 10<<20 {
+		t.Fatalf("夹具应 >10MiB 且 ≤100MiB，实际 %d", len(zipData))
+	}
+	v := owner.createVersion(workID, "v1.0.0", "bundle.zip", zipData)
+	vID := v["id"].(string)
+	// 文件正文是分发字节：S-01 读取验证放在作品公开（可分发）之后。
+	owner.confirmVersionLegal(workID, vID)
+	owner.publish(workID, vID)
+	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
+	// 小文件读取成功；大包不再被 10MiB 旧上限拒绝。
+	file := owner.mustStatus(http.StatusOK, http.MethodGet, "/api/works/"+workID+"/versions/"+vID+"/file?path=SKILL.md", nil)
+	if text, _ := file["text"].(string); !strings.Contains(text, "S01") {
+		t.Fatalf("SKILL.md 读取内容不符: %+v", file)
+	}
+	files := owner.mustStatus(http.StatusOK, http.MethodGet, "/api/works/"+workID+"/versions/"+vID+"/files", nil)
+	if len(files["items"].([]any)) < 3 {
+		t.Fatalf("大包文件清单不完整: %+v", files)
 	}
 }

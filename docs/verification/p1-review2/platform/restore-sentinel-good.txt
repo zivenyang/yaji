@@ -1,0 +1,13 @@
+卷校验通过： postgres->yaji-p1-r2-sentinel_yaji-postgres,rustfs->yaji-p1-r2-sentinel_yaji-rustfs
+备份摘要校验通过
+启动空 PostgreSQL…
+ Network yaji-p1-r2-sentinel_default Creating 
+ Volume yaji-p1-r2-sentinel_yaji-postgres Creating 
+ Volume yaji-p1-r2-sentinel_yaji-postgres Created 
+ Network yaji-p1-r2-sentinel_default Created 
+ Container yaji-p1-r2-sentinel-postgres-1 Creating 
+ Container yaji-p1-r2-sentinel-postgres-1 Created 
+ Container yaji-p1-r2-sentinel-postgres-1 Starting 
+ Container yaji-p1-r2-sentinel-postgres-1 Started 
+恢复 PostgreSQL…
+pg_restore: error: input file does not appear to be a valid archive (too short?)

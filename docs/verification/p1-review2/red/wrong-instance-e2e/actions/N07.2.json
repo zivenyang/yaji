@@ -1,0 +1,10 @@
+{
+  "id": "N07.2",
+  "label": "根 index.html → site",
+  "result": "FAIL",
+  "reason": "创建类型夹具作品失败（HTTP 404）",
+  "note": "",
+  "httpStatus": "404",
+  "method": "POST",
+  "path": "/api/works"
+}

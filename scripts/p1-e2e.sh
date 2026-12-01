@@ -44,6 +44,7 @@
 # 证据写入失败/动作未执行/清理失败均非零退出。
 # =============================================================================
 set -uo pipefail
+umask 022
 if [[ "${YAJI_E2E_DEBUG:-0}" == "1" ]]; then set -x; fi
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -121,14 +122,16 @@ ADMIN_COOKIES="$TMP/admin-cookies.txt"
 
 cleanup() {
   local rc=$?
-  if [[ "$KEEP" != "1" ]]; then
-    if ! cleanup_works >"$TMP/cleanup.log" 2>&1; then
-      CLEANUP_FAIL=$((CLEANUP_FAIL + 1))
+  if [[ "${CLEANUP_DONE:-0}" != "1" ]]; then
+    if [[ "$KEEP" != "1" ]]; then
+      if ! cleanup_works >"$TMP/cleanup.log" 2>&1; then
+        CLEANUP_FAIL=$((CLEANUP_FAIL + 1))
+      fi
     fi
-  fi
-  if [[ -d "$OUT" ]]; then
-    if ! cp -f "$TMP/cleanup.log" "$OUT/cleanup.log" 2>/dev/null; then
-      CLEANUP_FAIL=$((CLEANUP_FAIL + 1))
+    if [[ -d "$OUT" ]]; then
+      if ! cp -f "$TMP/cleanup.log" "$OUT/cleanup.log" 2>/dev/null; then
+        CLEANUP_FAIL=$((CLEANUP_FAIL + 1))
+      fi
     fi
   fi
   rm -rf -- "$TMP"
@@ -502,6 +505,88 @@ preflight_isolation() {
   done
   if [[ "$ok" != "1" ]]; then
     printf 'FAIL  allowlist 拒绝：目标 %s 不在 YAJI_E2E_ALLOWED_ORIGINS=%s（P1-06）\n' "$origin" "$ALLOWED_ORIGINS" >&2
+    exit 2
+  fi
+
+  # R-05：在第一条带凭据/写请求前校验目标 URL 解析与会话实例 ID；
+  # 失败立即停止（服务端不得出现登录/创建/上传）。
+  local canonical
+  canonical="$(python3 - "$BASE_URL" "$ALLOWED_ORIGINS" <<'PY'
+import sys, urllib.parse
+base, allowed = sys.argv[1], sys.argv[2]
+def canon(raw):
+    u = urllib.parse.urlsplit(raw)
+    if u.scheme not in ("http", "https") or not u.hostname:
+        raise SystemExit(1)
+    if u.username or u.password:
+        raise SystemExit(2)
+    if u.path not in ("", "/") or u.query or u.fragment:
+        raise SystemExit(3)
+    port = u.port
+    host = u.hostname.lower()
+    if ":" in host:  # IPv6
+        host = "[" + host + "]"
+    default = 443 if u.scheme == "https" else 80
+    return f"{u.scheme}://{host}" + ("" if (port in (None, default)) else f":{port}")
+try:
+    b = canon(base)
+except SystemExit as e:
+    raise SystemExit(10 + e.code)
+oks=[]
+for item in allowed.split(","):
+    item=item.strip().rstrip("/")
+    if not item: continue
+    try: oks.append(canon(item))
+    except SystemExit: pass
+if b not in oks:
+    raise SystemExit(21)
+print(b)
+PY
+)" || {
+    rc=$?
+    printf 'FAIL  TARGET_PARSE_REJECTED：BASE_URL=%s 非法或解析后目标不在 allowlist（rc=%s，R-05）\n' "$BASE_URL" "$rc" >&2
+    exit 2
+  }
+  local session_json="$OUT/.session-preflight.json"
+  local meta
+  meta="$(curl -sS --max-redirs 0 -o "$session_json" -w '%{http_code} %{url_effective}' --max-time 10 "$BASE_URL/api/auth/session" 2>/dev/null || true)"
+  local code="${meta%% *}" effective="${meta#* }"
+  if [[ "$code" != "200" ]]; then
+    printf 'FAIL  SESSION_UNREADABLE：预检会话失败 HTTP=%s（R-05；未发送任何登录/写请求）\n' "$code" >&2
+    exit 2
+  fi
+  local eff_origin
+  eff_origin="$(python3 - "$effective" <<'PY'
+import sys, urllib.parse
+u=urllib.parse.urlsplit(sys.argv[1])
+port=u.port
+default=443 if u.scheme=="https" else 80
+host=u.hostname.lower()
+if ":" in host: host="["+host+"]"
+print(f"{u.scheme}://{host}"+("" if port in (None,default) else f":{port}"))
+PY
+)"
+  if [[ "$eff_origin" != "$canonical" ]]; then
+    printf 'FAIL  TARGET_REDIRECTED：预检最终目标 %s != 期望 %s（R-05）\n' "$eff_origin" "$canonical" >&2
+    exit 2
+  fi
+  local actual_inst
+  actual_inst="$(python3 - "$session_json" <<'PY'
+import json, sys
+try:
+    d=json.load(open(sys.argv[1],encoding="utf-8"))
+    print((d.get("instance") or {}).get("id") or "")
+except Exception:
+    print("")
+PY
+)"
+  rm -f "$session_json"
+  if [[ -z "$actual_inst" ]]; then
+    printf 'FAIL  INSTANCE_SESSION_INVALID：预检会话缺少 instance.id（R-05；未发送任何登录/写请求）\n' >&2
+    exit 2
+  fi
+  if [[ "$actual_inst" != "$EXPECT_INSTANCE_ID" ]]; then
+    printf 'FAIL  ISOLATION_INSTANCE_MISMATCH：实际实例 %s，期望 %s（R-05；预检阶段立即停止，未登录/未写）\n' "$actual_inst" "$EXPECT_INSTANCE_ID" >&2
     exit 2
   fi
 }
@@ -1134,7 +1219,11 @@ check_n04_no_default_approval() {
     CHECK_NOTE="审批队列接口不存在，默认路径不产生审批"
     return 0
   fi
-  [[ "$HTTP_CODE" == "200" ]] || { CHECK_REASON="审批队列 HTTP $HTTP_CODE"; return 1; }
+  if [[ "$HTTP_CODE" == "409" ]] && [[ "$(json_get error.code 2>/dev/null || true)" == "manual_mode_disabled" ]]; then
+    CHECK_NOTE="auto 模式审批队列已禁用（409 manual_mode_disabled）；默认路径不产生首次公开审批"
+    return 0
+  fi
+  [[ "$HTTP_CODE" == "200" ]] || { CHECK_REASON="审批队列 HTTP ${HTTP_CODE}"; return 1; }
   local pending_for_work
   pending_for_work="$(python3 - "$TMP/last-body" "$WORK_ID" <<'PY'
 import json,sys
@@ -1907,16 +1996,25 @@ print("\n".join(t.get("name","") for t in tools if isinstance(t,dict)))
 PY
 )"
   [[ -n "$names" ]] || { CHECK_REASON="tools/list 没有工具"; return 1; }
-  local required=(yaji_create_work yaji_create_upload yaji_create_version yaji_publish_version yaji_archive_work yaji_unarchive_work yaji_bookmark_work yaji_get_work yaji_get_package yaji_resolve_package yaji_set_version_legal yaji_get_work_stats yaji_admin_takedown_work yaji_admin_restore_work)
+  local required=(yaji_create_work yaji_create_upload yaji_create_version yaji_publish_version yaji_archive_work yaji_unarchive_work yaji_bookmark_work yaji_get_work yaji_get_package yaji_resolve_package yaji_set_version_legal yaji_get_work_stats yaji_admin_takedown_work yaji_admin_restore_work yaji_submit_report yaji_list_my_reports yaji_get_feedback yaji_list_reports yaji_dismiss_report)
   local missing=() t
   for t in "${required[@]}"; do
     if ! grep -qx "$t" <<<"$names"; then missing+=("$t"); fi
   done
+  local gone=(yaji_list_feedback_todo yaji_track_feedback yaji_resolve_feedback yaji_submit_feedback yaji_list_my_feedback yaji_bookmark_version yaji_admin_withdraw_version)
+  local present=() t
+  for t in "${gone[@]}"; do
+    if grep -qx "$t" <<<"$names"; then present+=("$t"); fi
+  done
+  if ((${#present[@]} > 0)); then
+    CHECK_REASON="旧 MCP 工具仍在 tools/list：${present[*]}（不再兼容）"
+    return 1
+  fi
   if ((${#missing[@]} > 0)); then
     CHECK_REASON="P1 工具未全部提供，缺少：${missing[*]}"
     return 4
   fi
-  CHECK_NOTE="P1 必需工具齐全（$(wc -l <<<"$names") 个工具）"
+  CHECK_NOTE="P1 必需工具齐全，且旧工具已删除（$(wc -l <<<"$names") 个工具）"
   return 0
 }
 
@@ -2473,27 +2571,38 @@ check_n11_ticket_revocation() {
     CHECK_REASON="下载票据 TTL 非法或已过期"
     return 1
   fi
+  # Q-02：先证明"本票 + 同授权"在撤回前确实可兑，避免把 403/404 当作撤销生效。
+  local code
+  code="$(curl -sS -b "$COOKIES" -o "$TMP/pre-preview.html" -w '%{http_code}' --max-time 30 "$preview_url" 2>>"$TMP/curl.err")" || code="000"
+  if [[ "$code" != "200" || ! -s "$TMP/pre-preview.html" ]]; then
+    CHECK_REASON="撤回前预览票据不可兑（HTTP ${code}；Q-02 要求先证明可兑）"
+    return 1
+  fi
+  code="$(curl -sS -b "$COOKIES" -o "$TMP/pre-download.tgz" -w '%{http_code}' --max-time 30 "$download_url" 2>>"$TMP/curl.err")" || code="000"
+  if [[ "$code" != "200" || ! -s "$TMP/pre-download.tgz" ]]; then
+    CHECK_REASON="撤回前下载票据不可兑（HTTP ${code}；Q-02 要求先证明可兑）"
+    return 1
+  fi
   http_req POST "/api/works/$TICKET_WORK_ID/versions/$vid/withdraw" '{"reason":"p1-e2e 票据回归撤回"}' user
   [[ "$HTTP_CODE" == "200" ]] || { CHECK_REASON="撤回 HTTP ${HTTP_CODE}"; return 1; }
-  local code
-  code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "$preview_url" 2>>"$TMP/curl.err")" || code="000"
+  code="$(curl -sS -b "$COOKIES" -o /dev/null -w '%{http_code}' --max-time 30 "$preview_url" 2>>"$TMP/curl.err")" || code="000"
   if [[ "$code" != "404" && "$code" != "403" ]]; then
     CHECK_REASON="撤回后旧预览票据期望 404/403，实际 ${code}"
     return 1
   fi
-  code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "$download_url" 2>>"$TMP/curl.err")" || code="000"
+  code="$(curl -sS -b "$COOKIES" -o /dev/null -w '%{http_code}' --max-time 30 "$download_url" 2>>"$TMP/curl.err")" || code="000"
   if [[ "$code" != "404" && "$code" != "403" ]]; then
     CHECK_REASON="撤回后旧下载票据期望 404/403，实际 ${code}"
     return 1
   fi
-  # 旧客户端字段：P1 应 400 field_removed；旧契约会接受，记录差异。
+  # 严格 JSON：旧字段不再特殊兼容，未知字段统一 400 unknown_field。
   http_req PATCH "/api/works/$TICKET_WORK_ID" '{"recommendedVersionId":null}' user
-  if [[ "$HTTP_CODE" == "400" ]] && [[ "$(json_get error.code 2>/dev/null || true)" == "field_removed" ]]; then
-    CHECK_NOTE="撤回后旧票据失效；recommendedVersionId 返回 400 field_removed"
+  if [[ "$HTTP_CODE" == "400" ]] && [[ "$(json_get error.code 2>/dev/null || true)" == "unknown_field" ]]; then
+    CHECK_NOTE="撤回后旧票据失效；未知/旧字段返回 400 unknown_field（严格 JSON）"
     return 0
   fi
-  CHECK_NOTE="撤回后旧票据失效；recommendedVersionId 仍被接受（P1 前契约，P1 应为 400 field_removed）"
-  return 4
+  CHECK_REASON="旧字段应返回 400 unknown_field，实际 ${HTTP_CODE}/$(json_get error.code 2>/dev/null || true)"
+  return 1
 }
 
 # ---------------------------------------------------------------------------
@@ -2640,7 +2749,70 @@ run_check "N11.1" "固定链接（ID/semver）" check_n11_fixed_link
 run_check "N11.2" "dist_sha256 可信" check_n11_dist_sha256
 run_check "N11.3" "预览票据 + CSP/no-store" check_n11_preview_ticket
 run_check "N11.4" "Fork 私有独立作品" check_n11_fork
-run_check "N11.5" "撤回后旧票据失效 + 旧字段 field_removed" check_n11_ticket_revocation
+run_check "N11.5" "撤回后旧票据失效 + 严格 JSON 未知字段" check_n11_ticket_revocation
+check_n11_bogus_ticket_always_rejected() {
+  local code
+  code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$PREVIEW_BASE_URL/pv/not-a-valid-ticket/hello.html" 2>>"$TMP/curl.err")" || code="000"
+  if [[ "$code" != "404" && "$code" != "403" ]]; then
+    CHECK_REASON="无效预览票据期望 404/403，实际 ${code}（Q-02 负控失败）"
+    return 1
+  fi
+  code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$BASE_URL/api/transfers/downloads/not-a-valid-ticket" 2>>"$TMP/curl.err")" || code="000"
+  if [[ "$code" != "404" && "$code" != "403" ]]; then
+    CHECK_REASON="无效下载票据期望 404/403，实际 ${code}（Q-02 负控失败）"
+    return 1
+  fi
+  CHECK_NOTE="无效/伪造票据始终拒绝（预览与下载均 404/403）"
+  return 0
+}
+
+# Q-02：清理判定前移到退出/严格汇总之前；清理失败必须计入严格门禁。
+CLEANUP_DONE=0
+scan_evidence_hygiene() {
+  # N-03：证据稳定脱敏 —— 票据路径 token/查询 token/敏感 key 值不得裸存。
+  python3 - "$OUT" <<'PY'
+import os, re, sys
+root=sys.argv[1]
+bad=[]
+pat=re.compile(r'(/pv/|/api/transfers/downloads/(?:by-id/)?)(?!<redacted>)[A-Za-z0-9_-]{12,}')
+q=re.compile(r'([?&](?:token|ticket|sig|signature|download_token)=)(?!<redacted>)[^&"\s]+')
+key=re.compile(r'"(csrfToken|access_token|refresh_token|password|authorization)"\s*:\s*"(?!<redacted>)[^"]+"')
+for dp,_,files in os.walk(root):
+    for fn in files:
+        p=os.path.join(dp,fn)
+        try: txt=open(p,encoding="utf-8",errors="replace").read()
+        except Exception: continue
+        if pat.search(txt) or q.search(txt) or key.search(txt):
+            bad.append(os.path.relpath(p,root))
+if bad:
+    print("未脱敏证据：" + ", ".join(bad))
+    raise SystemExit(1)
+PY
+}
+
+finalize_cleanup() {
+  [[ "$CLEANUP_DONE" == "1" ]] && return 0
+  CLEANUP_DONE=1
+  if [[ "$KEEP" != "1" ]]; then
+    if ! cleanup_works >"$TMP/cleanup.log" 2>&1; then
+      CLEANUP_FAIL=$((CLEANUP_FAIL + 1))
+    fi
+    if [[ -d "$OUT" ]] && ! cp -f "$TMP/cleanup.log" "$OUT/cleanup.log" 2>/dev/null; then
+      CLEANUP_FAIL=$((CLEANUP_FAIL + 1))
+    fi
+  fi
+  if ! scan_evidence_hygiene; then
+    EVIDENCE_FAIL=$((EVIDENCE_FAIL + 1))
+    printf 'FAIL  EVIDENCE_UNREDACTED：证据目录存在未脱敏 token（N-03）\n' >&2
+  fi
+  if [[ -d "$OUT" ]]; then
+    find "$OUT" -type f -exec chmod 0644 {} + 2>/dev/null || true
+    find "$OUT" -type d -exec chmod 0755 {} + 2>/dev/null || true
+  fi
+}
+
+run_check "N11.6" "无效/伪造票据始终拒绝（Q-02 负控）" check_n11_bogus_ticket_always_rejected
+finalize_cleanup
 
 # ---------------------------------------------------------------------------
 # 汇总

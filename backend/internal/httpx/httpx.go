@@ -20,8 +20,9 @@ import (
 const (
 	// MaxJSONBody 是普通 JSON 请求体上限。
 	MaxJSONBody int64 = 1 << 20
-	// MaxUploadBody 是制品上传（multipart/transfer）请求体上限，10 MiB + 包结构开销。
-	MaxUploadBody int64 = 12 << 20
+	// MaxUploadBody 是制品上传（multipart/transfer）请求体上限（S-01 裁决：合并后
+	// 版本包 ≤100 MiB；单文件 ≤10 MiB 由 upload/artifacts 层另行限制）。
+	MaxUploadBody int64 = 100 << 20
 )
 
 type ctxKey string
@@ -244,4 +245,15 @@ func SafePathPart(parts ...string) string {
 		}
 	}
 	return strings.Join(escaped, "/")
+}
+
+// SetCache 统一写入策略内核产生的缓存头（architecture/policy-kernel.md §1）：
+// Cache-Control 只允许由 internal/policy 决定，经本 helper 落到响应；Vary 为空时不写。
+func SetCache(w http.ResponseWriter, cache, vary string) {
+	if cache != "" {
+		w.Header().Set("Cache-Control", cache)
+	}
+	if vary != "" {
+		w.Header().Set("Vary", vary)
+	}
 }

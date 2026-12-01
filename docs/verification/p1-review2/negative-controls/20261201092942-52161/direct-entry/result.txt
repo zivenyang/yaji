@@ -1,0 +1,2 @@
+case=direct-entry
+result=PASS

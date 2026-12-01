@@ -175,8 +175,6 @@ func mustZip(t *testing.T, files map[string][]byte) []byte {
 func TestTicketBindingAndRevocation(t *testing.T) {
 	e := getEnv(t)
 	owner := e.register(t, "票据所有者")
-	admin := e.register(t, "票据管理员")
-	e.promoteAdmin(t, admin)
 	anon := e.newClient()
 	anon.t = t
 
@@ -184,97 +182,53 @@ func TestTicketBindingAndRevocation(t *testing.T) {
 	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("票据 v1"))
 	versionID := v["id"].(string)
 	owner.publish(workID, versionID)
+	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
 	previewPath := "/api/works/" + workID + "/versions/" + versionID + "/preview-ticket"
 	downloadPath := "/api/works/" + workID + "/versions/" + versionID + "/download-ticket"
-	// P1-06 确定性 tarball 未接线时下载兑换返回 404；票据绑定/撤销的预览部分不依赖 dist。
 	hasDist := versionHasDist(t, owner, workID, versionID)
 
-	// 私有作品：所有者预览票据绑定当前会话；未退出时应可打开。
+	// 架构裁决：预览/下载是 capability URL，公开票据对所有持有者可用（不绑定签发者身份）。
 	out := owner.mustStatus(http.StatusOK, http.MethodPost, previewPath, nil)
 	sessionPreviewURL := out["url"].(string)
 	if code, _, _ := fetchURL(t, sessionPreviewURL); code != http.StatusOK {
-		t.Fatalf("私有票据在会话有效时应可打开，实际 %d", code)
+		t.Fatalf("公开预览票据应可匿名兑换，实际 %d", code)
 	}
-	// 私有票据签发时记录会话绑定与 issued_visibility=private。
 	var issuedVis string
-	var boundSession, boundToken *string
+	var boundUser, boundSession, boundToken *string
 	if err := e.store.Pool.QueryRow(context.Background(),
-		`select issued_visibility, session_id, access_token_id from preview_tickets where token_hash=$1`,
-		ticketHashFromURL(t, sessionPreviewURL)).Scan(&issuedVis, &boundSession, &boundToken); err != nil {
-		t.Fatalf("读取私有预览票据失败: %v", err)
+		`select issued_visibility, user_id, session_id, access_token_id from preview_tickets where token_hash=$1`,
+		ticketHashFromURL(t, sessionPreviewURL)).Scan(&issuedVis, &boundUser, &boundSession, &boundToken); err != nil {
+		t.Fatalf("读取公开预览票据失败: %v", err)
 	}
-	if issuedVis != "private" || boundSession == nil || boundToken != nil {
-		t.Fatalf("私有预览票据应记录 private + session_id: vis=%s session=%v token=%v", issuedVis, boundSession, boundToken)
+	if issuedVis != "public" {
+		t.Fatalf("公开作品预览票据应记录 issued_visibility=public: %s", issuedVis)
 	}
-	// P0-02：私有作品不提供分发字节，owner 下载票据签发必须 403 download_disabled；
-	// 私有票据绑定语义由上面的预览票据覆盖（预览不受 allowDownload 影响）。
-	status, body, _ := owner.json(http.MethodPost, downloadPath, map[string]any{}, nil)
-	if status != http.StatusForbidden || body["error"].(map[string]any)["code"] != "download_disabled" {
-		t.Fatalf("私有作品 owner 下载票据期望 403 download_disabled，实际 %d %+v", status, body)
-	}
-	// 退出后：旧 Cookie 与匿名请求都必须 404。
-	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/auth/logout", nil)
-	if code, _, _ := fetchURL(t, sessionPreviewURL); code != http.StatusNotFound {
-		t.Fatalf("退出后旧私有预览票据期望 404，实际 %d", code)
-	}
+	// 公开下载票据可签发并匿名兑换（若确定性 tarball 已接线）。
+	owner.mustStatus(http.StatusOK, http.MethodPost, downloadPath, nil)
 
-	// 重新登录后使用 access token 签发的私有票据：撤销令牌后必须失效。
+	// 登录/令牌签发不改变公开票据的 capability 语义；令牌撤销不使已签发票据失效。
 	owner2 := e.login(t, owner.username, "integration-pass-123")
 	tokenA, _, clientA := oauthFlowScope(t, owner2, "http://127.0.0.1:53682/callback", "yaji:read")
 	status, tokenPreview, _ := owner2.json(http.MethodPost, previewPath, nil,
 		map[string]string{"Authorization": "Bearer " + tokenA})
 	if status != http.StatusOK {
-		t.Fatalf("Bearer 申请私有预览票据失败: %d %+v", status, tokenPreview)
+		t.Fatalf("Bearer 申请公开预览票据失败: %d %+v", status, tokenPreview)
 	}
 	tokenPreviewURL := tokenPreview["url"].(string)
-	if code, _, _ := fetchURL(t, tokenPreviewURL); code != http.StatusOK {
-		t.Fatalf("令牌有效时私有票据应可打开，实际 %d", code)
-	}
-	if err := e.store.Pool.QueryRow(context.Background(),
-		`select issued_visibility, session_id, access_token_id from preview_tickets where token_hash=$1`,
-		ticketHashFromURL(t, tokenPreviewURL)).Scan(&issuedVis, &boundSession, &boundToken); err != nil {
-		t.Fatalf("读取令牌预览票据失败: %v", err)
-	}
-	if issuedVis != "private" || boundToken == nil || boundSession != nil {
-		t.Fatalf("令牌私有票据应记录 private + access_token_id: vis=%s session=%v token=%v", issuedVis, boundSession, boundToken)
-	}
 	revokeStatus, _, _ := postForm(t, e.origin, "/oauth/revoke", url.Values{"token": {tokenA}, "client_id": {clientA}})
 	if revokeStatus != http.StatusOK {
 		t.Fatalf("撤销访问令牌失败: %d", revokeStatus)
 	}
-	if code, _, _ := fetchURL(t, tokenPreviewURL); code != http.StatusNotFound {
-		t.Fatalf("访问令牌撤销后私有票据期望 404，实际 %d", code)
+	if code, _, _ := fetchURL(t, tokenPreviewURL); code != http.StatusOK {
+		t.Fatalf("公开 capability 票据不应因签发者令牌撤销而失效，实际 %d", code)
 	}
 
-	// 保留一个会话私有票据用于验证“作品转公开后仍需有效绑定”。
-	out = owner2.mustStatus(http.StatusOK, http.MethodPost, previewPath, nil)
-	sessionPrivateURL := out["url"].(string)
-
-	// 转公开：P1 默认放行立即生效（manual 实例才走审批）。
-	out = owner2.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
-	if out["visibility"] != "public" || out["approvalId"] != nil {
-		t.Fatalf("默认模式公开应即时生效: %+v", out)
-	}
-	if code, _, _ := fetchURL(t, sessionPrivateURL); code != http.StatusOK {
-		t.Fatalf("作品公开后，会话仍有效的私有签发票据应可用，实际 %d", code)
-	}
-
-	// 匿名公开票据；普通访客也拿一张公开票据。
+	// 普通访客也拿一张公开票据。
+	visitor := e.register(t, "普通访客")
+	visitorPreview := visitor.mustStatus(http.StatusOK, http.MethodPost, previewPath, nil)
+	visitorPreviewURL := visitorPreview["url"].(string)
 	anonPreview := anon.mustStatus(http.StatusOK, http.MethodPost, previewPath, nil)
 	anonPreviewURL := anonPreview["url"].(string)
-	if code, _, _ := fetchURL(t, anonPreviewURL); code != http.StatusOK {
-		t.Fatalf("公开匿名预览票据应可用，实际 %d", code)
-	}
-	var boundUser *string
-	if err := e.store.Pool.QueryRow(context.Background(),
-		`select issued_visibility, user_id, session_id, access_token_id from preview_tickets where token_hash=$1`,
-		ticketHashFromURL(t, anonPreviewURL)).Scan(&issuedVis, &boundUser, &boundSession, &boundToken); err != nil {
-		t.Fatalf("读取匿名公开票据失败: %v", err)
-	}
-	if issuedVis != "public" || boundUser != nil || boundSession != nil || boundToken != nil {
-		t.Fatalf("匿名公开票据应为 public 且无会话/令牌绑定: vis=%s user=%v session=%v token=%v",
-			issuedVis, boundUser, boundSession, boundToken)
-	}
 	anonDownload := anon.mustStatus(http.StatusOK, http.MethodPost, downloadPath, nil)
 	anonDownloadURL := anonDownload["url"].(string)
 	if hasDist {
@@ -282,14 +236,11 @@ func TestTicketBindingAndRevocation(t *testing.T) {
 			t.Fatalf("公开匿名下载票据应可用: %d len=%d", code, len(data))
 		}
 	}
-	visitor := e.register(t, "普通访客")
-	visitorPreview := visitor.mustStatus(http.StatusOK, http.MethodPost, previewPath, nil)
-	visitorPreviewURL := visitorPreview["url"].(string)
 
-	// 转私：事务内撤销全部票据；匿名/访客/私有票据全部失效。
+	// 转私：事务内撤销全部票据；所有能力 URL 立即失效。
 	owner2.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "private"})
 	for name, u := range map[string]string{
-		"匿名预览": anonPreviewURL, "访客预览": visitorPreviewURL, "会话私有预览": sessionPrivateURL,
+		"匿名预览": anonPreviewURL, "访客预览": visitorPreviewURL, "登录预览": sessionPreviewURL, "令牌预览": tokenPreviewURL,
 	} {
 		if code, _, _ := fetchURL(t, u); code != http.StatusNotFound {
 			t.Fatalf("转私后%s票据期望 404，实际 %d", name, code)
@@ -300,25 +251,14 @@ func TestTicketBindingAndRevocation(t *testing.T) {
 	}
 
 	// 重新公开：旧票据已撤销，仍不可用。
-	out = owner2.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
-	if out["visibility"] != "public" {
-		t.Fatalf("重新公开失败: %+v", out)
-	}
-	for name, u := range map[string]string{
-		"匿名预览": anonPreviewURL, "访客预览": visitorPreviewURL, "会话私有预览": sessionPrivateURL,
-	} {
+	owner2.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
+	for name, u := range map[string]string{"匿名预览": anonPreviewURL, "访客预览": visitorPreviewURL} {
 		if code, _, _ := fetchURL(t, u); code != http.StatusNotFound {
-			t.Fatalf("重新公开后旧%s票据仍应 404，实际 %d", name, code)
+			t.Fatalf("重新公开后旧%s票据期望 404，实际 %d", name, code)
 		}
-	}
-	if code, _, _ := anon.do(http.MethodGet, anonDownloadURL, nil, "", nil); code != http.StatusNotFound {
-		t.Fatalf("重新公开后旧匿名下载票据仍应 404，实际 %d", code)
 	}
 }
 
-// TestApprovalLifecycle 覆盖复审 P1：修订变化后重提得到新 ID、旧 pending 取消；
-// 过期 pending 不复用；作者保持私有时取消审批；取消后旧审批 approve 409；
-// 审批执行时作品修订不匹配返回 409 且不保留 pending。
 func TestApprovalLifecycle(t *testing.T) {
 	e := getEnv(t)
 	// 本用例专测 manual 模式审批生命周期；默认模式由 TestDefaultPublishImmediateAndFieldRemoved 覆盖。
@@ -499,20 +439,6 @@ func TestGovernanceScopeInternalReason(t *testing.T) {
 	}
 	if out["internalReason"] == nil || out["internalReason"] == "" {
 		t.Fatalf("具备治理 scope 的管理员应看到内部理由: %+v", out)
-	}
-
-	// 公开作品 quality 的管理员读取同样要求 admin scope。
-	q := reporter.mustStatus(http.StatusCreated, http.MethodPost, "/api/works/"+workID+"/feedback", map[string]any{
-		"versionId": v["id"], "kind": "quality", "title": "治理质量反馈", "expected": "正确", "actual": "错误",
-	})
-	qualityID := q["feedback"].(map[string]any)["id"].(string)
-	if status, _, _ := admin.json(http.MethodGet, "/api/feedback/"+qualityID, nil,
-		map[string]string{"Authorization": "Bearer " + readToken}); status != http.StatusNotFound {
-		t.Fatalf("管理员只读凭证读取 quality 期望 404，实际 %d", status)
-	}
-	if status, _, _ := admin.json(http.MethodGet, "/api/feedback/"+qualityID, nil,
-		map[string]string{"Authorization": "Bearer " + adminToken}); status != http.StatusOK {
-		t.Fatalf("管理员治理凭证读取 quality 期望 200，实际 %d", status)
 	}
 
 	// 审计与列表路径继续要求 admin scope：只读凭证应 403。

@@ -7,18 +7,25 @@ WEB := web
 # ENV 可用 ENV=path 覆盖；找不到 .env 时仍要求显式 ENV。
 ENV_FILE := $(firstword $(wildcard .env backend/.env yaji.env))
 ENV ?= $(if $(ENV_FILE),$(ENV_FILE),.env)
-BACKUP_OUT ?= $(HOME)/yaji-backups/$(shell date -u +%Y%m%dT%H%M%SZ)
+OUT ?=
+APPLY ?= 0
+EXECUTE ?= 0
+ALLOW_PARTIAL ?= 0
+SKIP_STORAGE ?= 0
+BACKUP_OUT ?= $(if $(strip $(OUT)),$(OUT),$(HOME)/yaji-backups/$(shell date -u +%Y%m%dT%H%M%SZ))
+GC_LIMIT ?= $(if $(strip $(LIMIT)),$(LIMIT),200)
+OLDER_THAN ?= 24h
 BACKUP ?= $(shell ls -1dt $(HOME)/yaji-backups/*/ 2>/dev/null | head -1)
 
-.PHONY: help up down logs gitea migrate seed build-web dev-web dev run smoke test test-integration build verify docker-build docker-up docker-down docker-logs docker-seed docker-smoke ldap-test-up ldap-test-down ldap-acceptance release-build backup restore intranet-acceptance p1-e2e p1-backfill p1-gc p1-gc-reconcile
+.PHONY: help up down logs gitea migrate seed build-web dev-web dev run smoke test test-integration build verify verify-architecture docker-build docker-up docker-down docker-logs docker-seed docker-smoke ldap-test-up ldap-test-down ldap-acceptance release-build backup restore intranet-acceptance p1-e2e p1-backfill p1-gc p1-gc-reconcile
 
 help:
 	@echo "make up              启动 PostgreSQL + RustFS"
 	@echo "make gitea           启动本地 Gitea 测试源并推送样例 dist"
 	@echo "make seed            迁移并写入开发样例（需先 make up）"
 	@echo "make migrate         执行迁移并输出状态"
-	@echo "make p1-backfill     P1 存量回填（默认 dry-run；APPLY=1 执行；ALLOW_PARTIAL=1 允许 -limit 截断）"
-	@echo "make p1-gc           blob GC dry-run（EXECUTE=1 执行；OLDER_THAN=24h LIMIT=200）"
+	@echo "make p1-backfill     [LEGACY 一次性] 旧库回填；仅升级窗口使用，P1 运行时不调用（APPLY=0/1）"
+	@echo "make p1-gc           blob GC（EXECUTE=0 dry-run/1 执行；OLDER_THAN=24h LIMIT=200）"
 	@echo "make p1-gc-reconcile 引用计数对账 dry-run（EXECUTE=1 重算写入）"
 	@echo "make p1-e2e          P1 HTTP+MCP 全链路验收（YAJI_E2E_STRICT=1 严格）"
 	@echo "make dev             一键：up + seed + 构建 Web + 前台启动服务"
@@ -66,17 +73,28 @@ seed:
 migrate:
 	@cd $(BACKEND) && go run ./cmd/yaji-admin status
 
-# P1 回填：slug/default/latest/法务与旧对象迁移；默认 dry-run，确认后传 APPLY=1。
+# LEGACY 一次性工具：仅用于 pre-P1 旧库升级窗口；不进入 yajid 启动/make up/seed/run/verify。
+# 旧布局 versions/<verId>/... 只由本工具/registry.MigrateLegacyVersion 处理，运行时无回退。
 p1-backfill:
-	@cd $(BACKEND) && go run ./cmd/yaji-backfill-p1 $(if $(APPLY),-dry-run=false,-dry-run) $(if $(ALLOW_PARTIAL),-allow-partial)
+	@echo "LEGACY 一次性工具：pre-P1 存量回填，仅升级窗口使用（不进入正常运行）" >&2
+	@case "$(APPLY)" in 0|1) ;; *) echo "APPLY 只能取 0 或 1（当前 '$(APPLY)'）；0=只读 dry-run，1=执行" >&2; exit 2;; esac
+	@case "$(ALLOW_PARTIAL)" in 0|1) ;; *) echo "ALLOW_PARTIAL 只能取 0 或 1（当前 '$(ALLOW_PARTIAL)'）" >&2; exit 2;; esac
+	@case "$(SKIP_STORAGE)" in 0|1) ;; *) echo "SKIP_STORAGE 只能取 0 或 1（当前 '$(SKIP_STORAGE)'）" >&2; exit 2;; esac
+	@if [ -n "$(LIMIT)" ]; then case "$(LIMIT)" in *[!0-9]*|0) echo "LIMIT 必须是正整数（当前 '$(LIMIT)'）" >&2; exit 2;; esac; fi
+	@cd $(BACKEND) && go run ./cmd/yaji-backfill-p1 $$( [ "$(APPLY)" = 1 ] && echo -dry-run=false || echo -dry-run ) \
+	  $(if $(ALLOW_PARTIAL),$$( [ "$(ALLOW_PARTIAL)" = 1 ] && echo -allow-partial ),) $(if $(SKIP_STORAGE),$$( [ "$(SKIP_STORAGE)" = 1 ] && echo -skip-storage ),) $(if $(LIMIT),-limit $(LIMIT))
 
 # P1-08 可执行 GC / 引用计数对账：默认 dry-run，确认后 EXECUTE=1。
 p1-gc:
-	@cd $(BACKEND) && go run ./cmd/yaji-gc-blobs -mode gc $(if $(EXECUTE),-execute) \
-	  -older-than "$${OLDER_THAN:-24h}" -limit "$${LIMIT:-200}"
+	@case "$(EXECUTE)" in 0|1) ;; *) echo "EXECUTE 只能取 0 或 1（当前 '$(EXECUTE)'）；0=dry-run，1=真正删除" >&2; exit 2;; esac
+	@case "$(GC_LIMIT)" in *[!0-9]*|0) echo "LIMIT 必须是正整数（当前 '$(GC_LIMIT)'）" >&2; exit 2;; esac
+	@case "$(OLDER_THAN)" in *[!0-9smhd]*) echo "OLDER_THAN 非法（当前 '$(OLDER_THAN)'，示例 24h/90m）" >&2; exit 2;; esac
+	@cd $(BACKEND) && go run ./cmd/yaji-gc-blobs -mode gc $$( [ "$(EXECUTE)" = 1 ] && echo -execute ) \
+	  -older-than "$(OLDER_THAN)" -limit "$(GC_LIMIT)"
 
 p1-gc-reconcile:
-	@cd $(BACKEND) && go run ./cmd/yaji-gc-blobs -mode reconcile $(if $(EXECUTE),-execute)
+	@case "$(EXECUTE)" in 0|1) ;; *) echo "EXECUTE 只能取 0 或 1（当前 '$(EXECUTE)'）" >&2; exit 2;; esac
+	@cd $(BACKEND) && go run ./cmd/yaji-gc-blobs -mode reconcile $$( [ "$(EXECUTE)" = 1 ] && echo -execute )
 
 # P1 全链路 e2e（HTTP+MCP）；需先 make up/migrate/seed 并运行实例。
 p1-e2e:
@@ -130,6 +148,11 @@ docker-smoke:
 test-integration:
 	bash scripts/test-integration.sh
 
+# P1 架构收敛门禁（task-47）：静态守卫 + 自测负控；YAJI_ARCH_MATRIX=1 时跑隔离入口矩阵。
+verify-architecture:
+	cd $(BACKEND) && YAJI_ARCH_STRICT_ROUTES=1 go test ./internal/architecture -count=1
+	@if [ "$$YAJI_ARCH_MATRIX" = "1" ]; then bash scripts/p1-arch-matrix.sh; fi
+
 smoke:
 	cd $(BACKEND) && go run ./cmd/yaji-smoke
 
@@ -161,8 +184,10 @@ intranet-acceptance:
 # 需要覆盖时：make backup ENV=yaji.env OUT=/srv/yaji-backup/2026-11-30 [OVERLAY=...]
 backup:
 	@test -n "$(ENV)" -a -f "$(ENV)" || (echo "找不到 env 文件：请 ENV=<yaji.env>（当前 ENV='$(ENV)'）" >&2; exit 1)
+	@case "$(PROJECT)" in *[!A-Za-z0-9_.-]*) echo "PROJECT 非法（当前 '$(PROJECT)'）" >&2; exit 2;; esac
+	@test -n "$(BACKUP_OUT)" || (echo "OUT 不能为空" >&2; exit 2)
 	@mkdir -p "$(dir $(BACKUP_OUT))" 2>/dev/null || true
-	bash scripts/backup.sh --env "$(ENV)" --out "$(BACKUP_OUT)" --compose "$(CURDIR)/docker-compose.yml" $(if $(OVERLAY),--overlay "$(OVERLAY)")
+	bash scripts/backup.sh --env "$(ENV)" --out "$(BACKUP_OUT)" --compose "$(CURDIR)/docker-compose.yml" $(if $(PROJECT),--project "$(PROJECT)") $(if $(OVERLAY),--overlay "$(OVERLAY)")
 	@echo "备份目录：$(BACKUP_OUT)"
 
 # 默认恢复到 ~/yaji-backups/ 下最新备份：make restore ENV=yaji-restore.env PROJECT=yaji-restore
@@ -171,12 +196,16 @@ restore:
 	@test -n "$(ENV)" -a -f "$(ENV)" || (echo "找不到 env 文件：请 ENV=<env>（当前 ENV='$(ENV)'）" >&2; exit 1)
 	@test -n "$(BACKUP)" -a -d "$(BACKUP)" || (echo "找不到备份目录：请 BACKUP=<目录>（默认取 ~/yaji-backups/ 最新；当前 BACKUP='$(BACKUP)'）" >&2; exit 1)
 	@test -n "$(PROJECT)" || (echo "需要 PROJECT=<新项目名>" >&2; exit 1)
+	@case "$(PROJECT)" in yaji|*[!A-Za-z0-9_.-]*) echo "PROJECT 非法（当前 '$(PROJECT)'）：必须是新项目名（不能是 yaji，不能含路径/空格）" >&2; exit 2;; esac
 	bash scripts/restore.sh --env "$(ENV)" --backup "$(BACKUP)" --project "$(PROJECT)" --compose "$(CURDIR)/docker-compose.yml" $(if $(OVERLAY),--overlay "$(OVERLAY)")
 
 verify:
 	@cd $(BACKEND) && out=$$(gofmt -l . | grep -v '^vendor/' || true); test -z "$$out" || (echo "gofmt 未通过：\n$$out"; exit 1)
 	cd $(BACKEND) && go vet ./... && go build ./...
-	cd $(BACKEND) && go test ./... -count=1
+	cd $(BACKEND) && env -u YAJI_TEST_DATABASE_URL -u YAJI_TEST_S3_ENDPOINT -u YAJI_TEST_S3_BUCKET \
+		-u YAJI_TEST_S3_ACCESS_KEY -u YAJI_TEST_S3_SECRET_KEY -u YAJI_TEST_ISOLATION -u YAJI_TEST_ISOLATED_RUN_ID \
+		YAJI_DISABLE_INTEGRATION=1 go test ./... -count=1 -short
+	cd $(BACKEND) && YAJI_ARCH_STRICT_ROUTES=1 go test ./internal/architecture -count=1
 	cd $(WEB) && pnpm typecheck
 	cd $(WEB) && pnpm test
 	cd $(WEB) && pnpm build

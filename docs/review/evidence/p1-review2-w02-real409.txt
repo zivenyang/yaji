@@ -1,0 +1,16 @@
+W-02 真后端 409 链路复评证据（agent-1，2026-12-01）
+环境：最终栈 project=yaji-p1，镜像 yaji-app:local 55b8fbae74ba / yaji-frontend:local 5f5a2751320d，
+      http://localhost:18080（instance=yaji-docker），真实 PostgreSQL/RustFS。
+前置：临时在 wk_seedlegalconflict 下插入两个 ready 版本（仅测试夹具，复评后已删除）：
+  ver_w02conflicta 3.0.0 license_source=detected legal_detection.license.conflict=true
+  ver_w02cleanb    4.0.0 license_source=detected legal_detection.license.conflict=false
+操作：以 linjian 登录，打开 /studio/works/wk_seedlegalconflict；页面初始 LegalCard 指向 4.0.0/ver_w02cleanb；
+      点击 3.0.0/ver_w02conflicta 行上的“发布”按钮。
+结果：真实后端返回 POST /api/works/wk_seedlegalconflict/versions/ver_w02conflicta/publish → 409
+      （app 日志 requestId=req_42upo3144ruveoektfd0，time=2026-12-01T09:37:05Z，status=409）；
+      LegalCard 在 409 后绑定到“版本 3.0.0 · ver_w02conflicta”，显示
+      “结构化协议与包内协议文件冲突，公开前需要作者确认”，不是初始的 4.0.0/B；
+      没有使用 mock/请求拦截。
+清理：删除两个临时 work_versions 夹具；未改生产代码。
+补充独立复跑：make verify exit 0（Web 131/131）；go test ./internal/api -count=1 exit 0（ok 47.611s）；
+      strict e2e 65/0/0/2 exit 0；scripts/p1-review2-negative-controls.sh 6/6 PASS。

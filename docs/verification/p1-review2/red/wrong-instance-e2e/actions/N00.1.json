@@ -1,0 +1,10 @@
+{
+  "id": "N00.1",
+  "label": "实例可达 + 夹具存在",
+  "result": "FAIL",
+  "reason": "实例 ID 不匹配：实际 sentinel-A，期望 sentinel-WRONG（ISOLATION_INSTANCE_MISMATCH）",
+  "note": "",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/auth/session"
+}

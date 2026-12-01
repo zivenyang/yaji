@@ -1,0 +1,16 @@
+bash scripts/backup.sh --env "/tmp/r2-drill/env" --out "/tmp/r2-drill/out-evidence" --compose "/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p1-review2/docker-compose.yml"  
+暂停写入（停止 app/frontend）…
+ Container yaji-p1-r2-frontend-1 Stopping 
+ Container yaji-p1-r2-frontend-1 Stopped 
+ Container yaji-p1-r2-app-1 Stopping 
+ Container yaji-p1-r2-app-1 Stopped 
+导出 PostgreSQL…
+快照 RustFS 数据卷（短暂停止 rustfs）…
+ Container yaji-p1-r2-rustfs-1 Stopping 
+ Container yaji-p1-r2-rustfs-1 Stopped 
+恢复服务…
+备份完成：/tmp/r2-drill/out-evidence
+  postgres.dump       sha256:88788c4c3645c35db5474f21738ef06f1b6e03ddcb8b5449034a676b40567e51
+  rustfs-data.tar.gz  sha256:8f035d4cb4226d1a5ca4c6afd505e6268ea063e54b655c3abf7abdab3e292022
+  备份含私有数据，请按运维策略加密/离机保存；密钥不在备份中。
+备份目录：/tmp/r2-drill/out-evidence

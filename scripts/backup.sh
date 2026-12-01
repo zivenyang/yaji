@@ -9,7 +9,7 @@
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
 ENV_FILE="$DIR/yaji.env"
-COMPOSE_FILE="$DIR/docker-compose.yml"
+COMPOSE_FILE="$DIR/../docker-compose.yml"
 OUT=""
 PROJECT=""
 APP_IMAGE=""
@@ -42,6 +42,13 @@ chmod 700 "$OUT" 2>/dev/null || true
 
 PROJECT="${PROJECT:-$(sed -n 's/^YAJI_COMPOSE_PROJECT=//p' "$ENV_FILE" | tail -1)}"
 PROJECT="${PROJECT:-yaji}"
+if [[ ! "$PROJECT" =~ ^[A-Za-z0-9_.-]+$ ]]; then
+  echo "拒绝：project 只能包含字母/数字/._-（当前 '$PROJECT'）" >&2; exit 1
+fi
+ENV_PROJECT="$(sed -n 's/^YAJI_COMPOSE_PROJECT=//p' "$ENV_FILE" | tail -1)"
+if [[ -n "$ENV_PROJECT" && "$PROJECT" != "$ENV_PROJECT" ]]; then
+  echo "拒绝：--project '$PROJECT' 与 env 中 YAJI_COMPOSE_PROJECT='$ENV_PROJECT' 不一致" >&2; exit 1
+fi
 VERSION="$(sed -n 's/^YAJI_RELEASE_VERSION=//p' "$ENV_FILE" | tail -1)"
 APP_IMAGE="${APP_IMAGE:-yaji-app:${VERSION}}"
 RUSTFS_VOLUME="${YAJI_RUSTFS_VOLUME:-${PROJECT}_yaji-rustfs}"

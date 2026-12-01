@@ -1,0 +1,10 @@
+{
+  "id": "N00.4",
+  "label": "会话与实例信息",
+  "result": "PASS",
+  "reason": "",
+  "note": "instance=yaji-docker mode=intranet",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/auth/session"
+}

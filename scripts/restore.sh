@@ -9,7 +9,7 @@
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
 ENV_FILE="$DIR/yaji.env"
-COMPOSE_FILE="$DIR/docker-compose.yml"
+COMPOSE_FILE="$DIR/../docker-compose.yml"
 BACKUP=""
 PROJECT=""
 APP_IMAGE=""
@@ -47,8 +47,64 @@ if [[ -n "$OVERLAY" ]]; then
   [[ -f "$OVERLAY" ]] || { echo "overlay 不存在：$OVERLAY" >&2; exit 1; }
   COMPOSE+=(-f "$OVERLAY")
 fi
+if [[ ! "$PROJECT" =~ ^[A-Za-z0-9_.-]+$ ]]; then
+  echo "拒绝：--project 只能包含字母/数字/._-（当前 '$PROJECT'）" >&2; exit 1
+fi
 PG_VOLUME="${PROJECT}_yaji-postgres"
 RUSTFS_VOLUME="${PROJECT}_yaji-rustfs"
+
+# S-04 哨兵：在第一次破坏性操作（compose up / pg_restore / 卷写入）前，
+# 用渲染后的 compose 配置核对实际挂载卷，防止 override/external 把旧卷挂进恢复实例。
+RENDERED="$(mktemp)"
+cleanup_rendered() { rm -f "$RENDERED"; }
+trap cleanup_rendered EXIT
+if ! "${COMPOSE[@]}" config --format json >"$RENDERED" 2>/dev/null; then
+  echo "拒绝：无法渲染 compose 配置（检查 --compose/--overlay/--env）" >&2; exit 1
+fi
+if ! python3 - "$RENDERED" "$PROJECT" "$PG_VOLUME" "$RUSTFS_VOLUME" <<'PY'
+import json, sys
+path, project, want_pg, want_rustfs = sys.argv[1:5]
+cfg = json.load(open(path))
+services = cfg.get("services", {})
+expected = {"postgres": want_pg, "rustfs": want_rustfs}
+for name, want in expected.items():
+    svc = services.get(name, {})
+    volumes = svc.get("volumes") or []
+    sources = []
+    actual = []
+    for vol in volumes:
+        if not isinstance(vol, dict):
+            continue
+        if vol.get("type") == "bind":
+            print(f"拒绝：{name} 存在 bind mount {vol.get('source')}，恢复只允许项目专属命名卷", file=sys.stderr)
+            sys.exit(1)
+        if vol.get("type") != "volume":
+            continue
+        src = vol.get("source")
+        decl = (cfg.get("volumes") or {}).get(src) or {}
+        if decl.get("external"):
+            print(f"拒绝：{name} 挂载 external 卷 {src}（可能是旧实例数据卷）", file=sys.stderr)
+            sys.exit(1)
+        # compose 未写 name 时运行期卷名为 "<project>_<source>"；写了 name 则以其为准。
+        runtime_name = decl.get("name") or f"{project}_{src}"
+        actual.append(runtime_name)
+    if actual != [want]:
+        print(f"拒绝：{name} 渲染后实际卷={actual}，期望项目专属卷 {want}", file=sys.stderr)
+        sys.exit(1)
+print("卷校验通过：", ",".join(f"{k}->{v}" for k, v in expected.items()))
+PY
+then
+  exit 1
+fi
+SOURCE_PROJECT="$(sed -n 's/.*"project": *"\([^"]*\)".*/\1/p' "$BACKUP/metadata.json" | head -1)"
+if [[ -n "$SOURCE_PROJECT" && "$SOURCE_PROJECT" == "$PROJECT" ]]; then
+  echo "拒绝：恢复目标 project 与备份来源相同（$PROJECT）；恢复必须使用新项目名。" >&2
+  exit 1
+fi
+if docker ps -a --filter "label=com.docker.compose.project=${PROJECT}" --format '{{.Names}}' | grep -q .; then
+  echo "拒绝：目标项目 $PROJECT 已存在容器；恢复只允许空实例，请先清理或换项目名。" >&2
+  exit 1
+fi
 
 # 校验备份摘要，避免把损坏/被替换的备份恢复进空实例。
 sha_of() {

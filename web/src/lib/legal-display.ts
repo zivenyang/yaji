@@ -1,4 +1,5 @@
 import type { CopyrightDeclaration, LegalDetection } from './api-types.ts'
+import type { MessageKey, Translate } from './i18n.ts'
 
 /**
  * Apache 2.0 正文里包含 "copyright owner" 等说明性句子；它们不是版权人。
@@ -42,4 +43,25 @@ export function chooseLegalDetection(
 ): LegalDetection | null {
   if (detailDetection && (detailDetection.license || detailDetection.copyright || detailDetection.warnings.length)) return detailDetection
   return uploadDetection ?? detailDetection ?? null
+}
+
+
+const LEGAL_WARNING_RULES: { match: RegExp; key: MessageKey }[] = [
+  { match: /发现多个版权持有人/, key: 'legal.warning.multipleCopyright' },
+  { match: /结构化协议声明与包内协议文件不一致/, key: 'legal.warning.licenseConflict' },
+  { match: /包内多个协议文件不一致/, key: 'legal.warning.multipleLicenseFiles' },
+  { match: /协议文件文本指纹存在歧义/, key: 'legal.warning.fingerprintAmbiguous' },
+  { match: /多个文件声明的 SPDX-License-Identifier 不一致/, key: 'legal.warning.spdxIdentifiersDiffer' },
+  { match: /SPDX 头包含复杂表达式或未收录协议/, key: 'legal.warning.spdxExpression' },
+  { match: /SPDX 头声明的协议与当前建议不一致/, key: 'legal.warning.spdxMismatch' },
+  { match: /版权预填内容超过长度上限/, key: 'legal.warning.copyrightTruncated' },
+  { match: /结构化版权声明与包内版权行不一致/, key: 'legal.warning.copyrightConflict' },
+  { match: /协议文件未提供原始内容/, key: 'legal.warning.licenseWithoutContent' },
+  { match: /发现非包根协议文件/, key: 'legal.warning.nestedLicense' },
+]
+
+/** 服务端法务 warning 是中文；英文 UI 映射为等价提示，未知 warning 保留原文。 */
+export function localizeLegalWarning(t: Translate, warning: string): string {
+  const rule = LEGAL_WARNING_RULES.find(candidate => candidate.match.test(warning))
+  return rule ? t(rule.key) : warning
 }

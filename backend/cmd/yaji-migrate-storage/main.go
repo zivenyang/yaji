@@ -1,7 +1,10 @@
-// yaji-migrate-storage 把旧 versions/<verId>/... 对象迁移为内容寻址 blobs。
+// yaji-migrate-storage [LEGACY 一次性工具] 把旧 versions/<verId>/... 对象迁移为内容寻址 blobs。
 //
-// 这是 P1-06/P1-02 的存储迁移原语命令：读取旧文件对象 → 生成确定性 tarball + manifest
-// → 写 blobs 并回填 work_versions.dist_*/manifest_sha256 → 删除旧对象前缀。
+// 仅用于 pre-P1 存量实例的一次性离线升级；P1 正常运行时不读取旧布局、不调用本命令。
+// 不得进入 yajid 启动流程、make up/seed/run/verify 或任何自动迁移；升级窗口结束即可不再使用。
+//
+// 行为：读取旧文件对象 → 生成确定性 tarball + manifest → 写 blobs 并回填
+// work_versions.dist_*/manifest_sha256 → 删除旧对象前缀。
 // 默认 dry-run（只打印计划，不写库、不写/删对象）；确认后加 -dry-run=false 执行。
 //
 // 完整存量回填（slug/拼音、default/latest 指针、kind/docSubtype、法务快照）由

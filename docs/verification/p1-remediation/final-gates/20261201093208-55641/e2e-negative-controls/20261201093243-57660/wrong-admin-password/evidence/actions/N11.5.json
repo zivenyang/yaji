@@ -1,0 +1,10 @@
+{
+  "id": "N11.5",
+  "label": "撤回后旧票据失效 + 旧字段 field_removed",
+  "result": "PASS",
+  "reason": "",
+  "note": "撤回后旧票据失效；recommendedVersionId 返回 400 field_removed",
+  "httpStatus": "400",
+  "method": "PATCH",
+  "path": "/api/works/wk_gg6u774nnkeavos5bobg"
+}

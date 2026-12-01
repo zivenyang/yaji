@@ -1,0 +1,10 @@
+{
+  "id": "N02.2",
+  "label": "默认版本指针正确",
+  "result": "PASS",
+  "reason": "",
+  "note": "default=ver_vsnput97gg7o62lc7gl0 latest=1.0.0",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/works/wk_9dhhg7hpt0cvsa1lat1g"
+}

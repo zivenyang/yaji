@@ -29,6 +29,11 @@ func testVersion(id, semver string, prerelease bool, status string, published *t
 
 func at(d time.Duration) *time.Time { t := time.Now().UTC().Add(d); return &t }
 
+// testPublicWork 是 selectVersion/publishedVersions 的策略事实输入（Registry 匿名公开面）。
+func testPublicWork() *model.Work {
+	return &model.Work{ID: "wk_1", Visibility: "public"}
+}
+
 func TestPackageName(t *testing.T) {
 	slug := "weekly-notes"
 	if name, err := PackageName("linjian", &slug); err != nil || name != "@linjian/weekly-notes" {
@@ -137,7 +142,7 @@ func TestSelectVersion(t *testing.T) {
 		{"9.9.9", "", "version_not_found"}, // 精确版不存在
 	}
 	for _, tc := range cases {
-		got, ae := svc.selectVersion(versions, tc.selector)
+		got, ae := svc.selectVersion(testPublicWork(), versions, tc.selector)
 		if tc.wantCode != "" {
 			if ae == nil || ae.Code != tc.wantCode || ae.HTTPStatus != http.StatusNotFound {
 				t.Errorf("selectVersion(%q) 期望 %s/404，实际 %+v", tc.selector, tc.wantCode, ae)
@@ -155,11 +160,11 @@ func TestSelectVersion(t *testing.T) {
 
 	// 只有预发布时 latest 命中 no_stable_version。
 	onlyPre := []model.WorkVersion{testVersion("ver_200", "2.0.0-rc.1", true, "published", at(-time.Hour))}
-	if _, ae := svc.selectVersion(onlyPre, "latest"); ae == nil || ae.Code != "no_stable_version" {
+	if _, ae := svc.selectVersion(testPublicWork(), onlyPre, "latest"); ae == nil || ae.Code != "no_stable_version" {
 		t.Fatalf("只有预发布时 latest 应返回 no_stable_version，实际 %+v", ae)
 	}
 	// 没有预发布时 next 命中 no_prerelease。
-	if _, ae := svc.selectVersion([]model.WorkVersion{v100}, "next"); ae == nil || ae.Code != "no_prerelease" {
+	if _, ae := svc.selectVersion(testPublicWork(), []model.WorkVersion{v100}, "next"); ae == nil || ae.Code != "no_prerelease" {
 		t.Fatalf("无预发布时 next 应返回 no_prerelease，实际 %+v", ae)
 	}
 }
@@ -171,7 +176,7 @@ func TestPublishedVersionsSortAndFilter(t *testing.T) {
 		testVersion("v_c", "1.10.0-rc.1", true, "published", at(-3*time.Hour)),
 		testVersion("v_d", "2.0.0", false, "ready", nil),
 	}
-	got := publishedVersions(versions)
+	got := publishedVersions(testPublicWork(), versions)
 	if len(got) != 3 {
 		t.Fatalf("应只保留 3 个已发布且产物就绪版本，实际 %d", len(got))
 	}
@@ -223,7 +228,7 @@ func TestWriteBytesConditional(t *testing.T) {
 	svc := &Service{}
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	rec := httptest.NewRecorder()
-	svc.writeBytes(rec, req, []byte("hello"), "text/plain", `"etag1"`, "public, max-age=60")
+	svc.writeBytes(rec, req, []byte("hello"), "text/plain", `"etag1"`, "public, max-age=60", "")
 	if rec.Code != http.StatusOK || rec.Body.String() != "hello" {
 		t.Fatalf("普通响应不正确: %d %q", rec.Code, rec.Body.String())
 	}
@@ -234,7 +239,7 @@ func TestWriteBytesConditional(t *testing.T) {
 	req2 := httptest.NewRequest(http.MethodGet, "/", nil)
 	req2.Header.Set("If-None-Match", `"etag1"`)
 	rec2 := httptest.NewRecorder()
-	svc.writeBytes(rec2, req2, []byte("hello"), "text/plain", `"etag1"`, "public, max-age=60")
+	svc.writeBytes(rec2, req2, []byte("hello"), "text/plain", `"etag1"`, "public, max-age=60", "")
 	if rec2.Code != http.StatusNotModified || rec2.Body.Len() != 0 {
 		t.Fatalf("条件请求应返回 304 且无 body，实际 %d %q", rec2.Code, rec2.Body.String())
 	}

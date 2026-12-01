@@ -1,0 +1,10 @@
+{
+  "id": "N11.2",
+  "label": "dist_sha256 可信",
+  "result": "PASS",
+  "reason": "",
+  "note": "票据与 tarball 字节均匹配 dist.sha256=sha256:eb49f040ab3c930536c1d00035e42502321396a9b7b752977d60b4eb00a6533e",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/works/wk_i54j10rqg6kviakm69bg/versions/ver_rta0brbai276bb8ajan0/download-ticket"
+}

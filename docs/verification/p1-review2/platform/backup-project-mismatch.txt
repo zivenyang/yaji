@@ -1,0 +1,1 @@
+拒绝：--project 'wrong-project' 与 env 中 YAJI_COMPOSE_PROJECT='yaji-p1-r2' 不一致

@@ -1,0 +1,10 @@
+{
+  "id": "N01.7",
+  "label": "分片/续传上传（mode=multipart）",
+  "result": "SKIP",
+  "reason": "前置未就绪：N01.1 作品未创建",
+  "note": "",
+  "httpStatus": "404",
+  "method": "POST",
+  "path": "/api/works"
+}

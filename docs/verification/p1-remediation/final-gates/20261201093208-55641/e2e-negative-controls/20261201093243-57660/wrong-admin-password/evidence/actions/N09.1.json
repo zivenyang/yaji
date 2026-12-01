@@ -1,0 +1,10 @@
+{
+  "id": "N09.1",
+  "label": "公开详情无需登录",
+  "result": "PASS",
+  "reason": "",
+  "note": "",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/works/wk_v8a54hsjo4aqph16qa8g"
+}

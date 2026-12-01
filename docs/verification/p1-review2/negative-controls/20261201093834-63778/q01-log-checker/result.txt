@@ -1,0 +1,2 @@
+case=q01-log-checker
+result=PASS

@@ -14,6 +14,7 @@ import (
 	"yaji/internal/db"
 	"yaji/internal/httpx"
 	"yaji/internal/model"
+	"yaji/internal/policy"
 	"yaji/internal/semver"
 	"yaji/internal/storage"
 	"yaji/internal/workstate"
@@ -147,13 +148,16 @@ func (s *Service) takedownStatus() int {
 // ensureReadable 实现 Registry 的公开可见性：私有/不存在统一 404，下架按配置 410/404；
 // 归档仍可读（归档只读，不隐藏分发）。
 func (s *Service) ensureReadable(work *model.Work) *httpx.APIError {
-	if work == nil || work.Visibility != workstate.VisibilityPublic {
-		return registryNotFound()
+	// 架构收敛：Registry 匿名公开可见性统一由 policy 判定（不再本地比较 visibility/moderation）。
+	decision := policy.EvaluateWork(policy.GuestViewer(), registryWorkFacts(work), policy.ActionReadMetadata)
+	if decision.Allowed {
+		return nil
 	}
-	if work.ModerationState == workstate.ModerationTakenDown {
-		return httpx.Err(s.takedownStatus(), workstate.CodeWorkTakenDown, "作品已下架")
+	status := decision.HTTPStatus
+	if decision.ErrorCode == workstate.CodeWorkTakenDown {
+		status = s.takedownStatus()
 	}
-	return nil
+	return httpx.Err(status, decision.ErrorCode, decision.Message)
 }
 
 // PackageName 返回 canonical 包名。
@@ -171,11 +175,14 @@ func artifactReady(v *model.WorkVersion) bool {
 		v.DistSHA256 != nil && v.DistSize != nil && v.ManifestSHA256 != nil
 }
 
-// publishedVersions 过滤已发布且分发产物就绪的版本，并按 SemVer 优先级降序排列。
-func publishedVersions(versions []model.WorkVersion) []model.WorkVersion {
+// publishedVersions 过滤“已发布 + 分发产物就绪 + 可公开暴露（法务/扫描，R-01）”
+// 的版本，并按 SemVer 优先级降序排列。Registry 是匿名公开面，未确认/被阻断版本
+// 不得出现在 packument/manifest/dist/files/tag 解析中的任何一处。
+// 暴露结论只由 policy.ExposeVersion 给出（唯一事实源），不再直接调用 versionpipe。
+func publishedVersions(work *model.Work, versions []model.WorkVersion) []model.WorkVersion {
 	out := make([]model.WorkVersion, 0, len(versions))
 	for _, v := range versions {
-		if artifactReady(&v) {
+		if artifactReady(&v) && policy.ExposeVersion(registryWorkFacts(work), registryVersionFacts(&v)) {
 			out = append(out, v)
 		}
 	}
@@ -191,8 +198,8 @@ func versionRef(v *model.WorkVersion) semver.Ref {
 
 // selectVersion 解析 versionOrTag：精确 SemVer、latest（默认正式版）、next（最高预发布）。
 // 只返回已发布且分发产物就绪的版本；不存在/已撤回/隔离一律 404，绝不回退。
-func (s *Service) selectVersion(versions []model.WorkVersion, selector string) (*model.WorkVersion, *httpx.APIError) {
-	ready := publishedVersions(versions)
+func (s *Service) selectVersion(work *model.Work, versions []model.WorkVersion, selector string) (*model.WorkVersion, *httpx.APIError) {
+	ready := publishedVersions(work, versions)
 	selector = strings.TrimSpace(selector)
 	tag := strings.ToLower(strings.TrimPrefix(selector, "@"))
 	if tag == "latest" || tag == "next" {
@@ -266,7 +273,7 @@ func (s *Service) buildPackument(work *model.Work, owner *model.User, versions [
 	if ae != nil {
 		return nil, ae
 	}
-	ready := publishedVersions(versions)
+	ready := publishedVersions(work, versions)
 	if len(ready) == 0 {
 		return nil, httpx.Err(http.StatusNotFound, workstate.CodeNotFound, "包尚无可用分发包")
 	}

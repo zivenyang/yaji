@@ -1,4 +1,6 @@
-# P1 整改终版复评（task-37）
+# P1 整改终版复评（task-37，已被二轮外审推翻）
+
+> **⚠️ 2026-12-01 二轮外审 REJECT（候选 6093923d）：本文件的 P1 PASS 仅对上一轮 `8c55235` 有效，已被对合并后 `main` 的独立交付评审推翻。** 新问题（R-01~R-05、A/S/W/Q 系列）与整改见 [p1-review2-remediation.md](p1-review2-remediation.md)；本文件保持历史记录，不得作为合并/发布/升级依据。
 
 **评审人：** agent-1（reviewer，只读评审）
 **日期：** 2026-12-01（Asia/Shanghai）

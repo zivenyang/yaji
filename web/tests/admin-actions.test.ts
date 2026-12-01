@@ -65,8 +65,8 @@ test('disabling a member affects demo sign-in, while recovery accounts cannot be
 test('resolving a report does not withdraw content or expose the audit reason as a reply',()=>{
   const {data,outcome}=applyAdminCommand(seed,'admin',{type:'report',feedbackId:'feedback-102',result:'resolved'},audit)
   assert.equal(outcome.status,'applied')
-  assert.equal(data.feedback[1].status,'resolved')
-  assert.equal(data.feedback[1].result,undefined)
+  assert.equal(data.feedback.find(item=>item.id==='feedback-102')?.status,'resolved')
+  assert.equal(data.feedback.find(item=>item.id==='feedback-102')?.result,undefined)
   assert.equal(data.works,seed.works)
   assert.equal(applyAdminCommand(seed,'admin',{type:'report',feedbackId:'feedback-101',result:'resolved'},audit).data,seed)
 })

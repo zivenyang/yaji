@@ -17,9 +17,9 @@ import (
 	"yaji/internal/db"
 	"yaji/internal/httpx"
 	"yaji/internal/model"
+	"yaji/internal/policy"
 	"yaji/internal/registry"
 	"yaji/internal/storage"
-	"yaji/internal/workstate"
 )
 
 type Server struct {
@@ -56,7 +56,7 @@ func (s *Server) notFound(w http.ResponseWriter) {
 
 // failPreview 输出统一的预览失败响应；下架公开面可按实例配置返回 410。
 func (s *Server) failPreview(w http.ResponseWriter, status int) {
-	w.Header().Set("Cache-Control", "no-store")
+	httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(status)
@@ -69,6 +69,7 @@ func (s *Server) handleOptions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.setHeaders(w)
+	httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -90,7 +91,6 @@ func (s *Server) setHeaders(w http.ResponseWriter) {
 	h.Set("Content-Security-Policy", csp)
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
-	h.Set("Cache-Control", "no-store")
 	h.Set("Cross-Origin-Resource-Policy", "cross-origin")
 	h.Set("Access-Control-Allow-Origin", "*")
 	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
@@ -123,13 +123,21 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w)
 		return
 	}
-	// P1 治理：每次兑换都重新校验作品当前状态，不能只信票据。
-	// 下架优先于票据撤销/过期判断：旧票据兑换也必须得到 work_taken_down（410/404），
-	// 不能退化成无法区分的 404；归档作品不撤票据，仍可兑换。
-	if work.ModerationState == "taken_down" {
-		// 公开面默认 410，实例配置 404 时改为不泄露存在性。
-		status := http.StatusGone
-		if work.Visibility != "public" || s.Cfg.TakedownPublicStatus == "404" {
+	// 架构收敛：预览可见性/版本状态统一由 policy 判定，preview 只做票据/绑定/文件读取。
+	// 下架优先于票据撤销/过期：旧票据兑换也必须得到 work_taken_down（实例可配置 404）。
+	pvViewer := policy.GuestViewer()
+	if ticket.UserID != nil {
+		pvViewer = policy.UserViewer(*ticket.UserID, nil)
+	}
+	decision := policy.EvaluatePreview(pvViewer,
+		policy.WorkFactsFrom(work.ID, work.OwnerID, work.Visibility, work.ModerationState,
+			work.ArchivedAt != nil, work.AllowDownload, work.AllowFork),
+		policy.VersionFactsFrom(version.ID, version.Status, version.LicenseSource,
+			version.LegalDetection, version.ScanFindings, version.ScanState, version.DistSHA256 != nil))
+	if !decision.Allowed {
+		status := decision.HTTPStatus
+		// 实例可配置下架公开面 404；私有/从未公开的拒绝已由 policy 返回 not_found。
+		if decision.ErrorCode == "work_taken_down" && s.Cfg.TakedownPublicStatus == "404" {
 			status = http.StatusNotFound
 		}
 		s.failPreview(w, status)
@@ -139,42 +147,12 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w)
 		return
 	}
-	// P0-02：预览不受 allowDownload 影响，只受可见性/治理/版本状态约束（lead 裁决）。
-	previewWork := workstate.Work{
-		ID: work.ID, OwnerID: work.OwnerID, Visibility: work.Visibility,
-		Archived: work.ArchivedAt != nil, ModerationState: work.ModerationState,
-	}
-	previewVersion := workstate.VersionRef{
-		ID: version.ID, WorkID: version.WorkID, Semver: version.Semver,
-		Status: version.Status, Prerelease: version.Prerelease, PublishedAt: version.PublishedAt,
-	}
-	previewViewer := workstate.GuestViewer()
-	if ticket.UserID != nil {
-		previewViewer = workstate.UserViewer(*ticket.UserID)
-	}
-	if err := workstate.CanPreview(previewWork, previewVersion, previewViewer); err != nil {
-		// 下架已在前面按 410/404 处理；这里统一按预览不可用处理，不回退其他版本。
+	// 私有作品签发的票据即使作品后来公开，也要求会话/令牌仍有效：退出、撤销或过期后立即失效。
+	if ticket.IssuedVisibility == "private" && !s.ticketBindingValid(ctx, ticket) {
 		s.notFound(w)
 		return
 	}
-	if work.Visibility != "public" {
-		// 私有作品只允许所有者本人、且票据必须是私有签发并绑定仍有效的会话/访问令牌。
-		if ticket.IssuedVisibility != "private" || ticket.UserID == nil || *ticket.UserID != work.OwnerID {
-			s.notFound(w)
-			return
-		}
-		if !s.ticketBindingValid(ctx, ticket) {
-			s.notFound(w)
-			return
-		}
-	} else if ticket.IssuedVisibility == "private" {
-		// 私有作品签发的票据即使作品后来公开，也要求会话/令牌仍有效：
-		// 退出、撤销或过期后立即失效。
-		if !s.ticketBindingValid(ctx, ticket) {
-			s.notFound(w)
-			return
-		}
-	}
+	httpx.SetCache(w, string(decision.Cache), policy.VaryHeader(decision))
 	if ticket.UserID != nil {
 		user, err := db.One[struct {
 			ID     string `db:"id"`

@@ -45,8 +45,15 @@ export function isPublicPublished(work: WorkCard, version: VersionView): boolean
 }
 
 /** 读取版本内文本：公开已发布优先 Registry，404 时回退 works 路由。 */
+/** 详情响应里已授权的只读正文：不再触发文件/下载请求。 */
+export function embeddedFileText(version: Pick<VersionView, 'files'>, path: string): string | undefined {
+  return version.files.find(file => file.path === path)?.text
+}
+
 export async function readVersionFileText(work: WorkCard, version: VersionView, path: string): Promise<string> {
   if (!path) throw new Error('该版本没有可读取的预览入口。')
+  const embedded = embeddedFileText(version, path)
+  if (embedded !== undefined) return embedded
   if (isPublicPublished(work, version) && work.packageName) {
     try {
       return await api.registryFile(work.packageName, version.semver, path)

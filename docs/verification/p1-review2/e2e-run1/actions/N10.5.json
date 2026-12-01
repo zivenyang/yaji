@@ -1,0 +1,10 @@
+{
+  "id": "N10.5",
+  "label": "旧 versions/<id>/... 物理对象清理（迁移审计）",
+  "result": "SKIP",
+  "reason": "旧 versions/<verId>/... 物理对象是否删除需数据库/ RustFS 审计（P1-65 迁移演练），HTTP e2e 不检查",
+  "note": "",
+  "httpStatus": "404",
+  "method": "GET",
+  "path": "/api/packages/linjian/p1-e2e-si-you-bao-tou-20261201090849-17098"
+}

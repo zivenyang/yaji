@@ -52,7 +52,14 @@ func CanDistribute(w Work, ver VersionRef, viewer Viewer, allowDownload bool) *E
 	if !allowDownload {
 		return &Error{Code: CodeDownloadDisabled, HTTPStatus: statusForbidden, Message: "作品已关闭下载"}
 	}
-	// 4) 版本必须已发布且在分发时仍有效。
+	// 4) R-01：未确认法务/扫描阻断/非发布状态一律不可分发（owner/admin 也不出字节）。
+	if !Exposable(w, ver) {
+		if ver.Status == VersionQuarantined && (viewer.IsOwner(w) || viewer.IsAdmin()) {
+			return errQuarantined()
+		}
+		return errVersionNotFound()
+	}
+	// 5) 版本必须已发布且在分发时仍有效。
 	switch ver.Status {
 	case VersionPublished:
 		return nil
@@ -96,24 +103,19 @@ func CacheControlForMetadata(w Work, viewer Viewer) string {
 // 私有作品仅所有者可预览；下架作品一律拒绝（治理只读不预览）；仅 published 版本可预览。
 func CanPreview(w Work, ver VersionRef, viewer Viewer) *Error {
 	state := EffectiveState(w)
-	if !state.IsPublic() {
-		if viewer.IsOwner(w) {
-			return nil
+	// 预览是字节能力（capability URL）：私有/下架作品任何角色都不出字节。
+	if !state.IsPublicVisible() {
+		if state.IsTakenDown() {
+			return errTakenDown()
 		}
 		return errNotFound()
 	}
-	if state.IsTakenDown() {
-		return errTakenDown()
-	}
-	switch ver.Status {
-	case VersionPublished:
-		return nil
-	case VersionQuarantined:
-		if viewer.IsOwner(w) || viewer.IsAdmin() {
-			return errQuarantined()
-		}
-		return errVersionNotFound()
-	default:
+	// 公开面预览要求版本 published 且法务/扫描合格；owner/admin 也不能预览非法版本字节。
+	if ver.Status == VersionQuarantined {
 		return errVersionNotFound()
 	}
+	if ver.Status != VersionPublished || !Exposable(w, ver) {
+		return errVersionNotFound()
+	}
+	return nil
 }

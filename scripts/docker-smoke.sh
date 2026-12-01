@@ -40,9 +40,53 @@ fi
 for origin in "$BASE_URL" "$PREVIEW_BASE_URL"; do
   case "$origin" in
     http://127.0.0.1:*|http://localhost:*) ;;
-    *) printf 'FAIL  非本机目标拒绝：%s（docker-smoke 仅限一次性本机隔离栈）\n' "$origin" >&2; exit 2 ;;
+    *) printf 'FAIL  TARGET_REJECTED：非本机目标 %s（docker-smoke 仅限一次性本机隔离栈）\n' "$origin" >&2; exit 2 ;;
   esac
 done
+# R-05：在第一条带凭据/写请求前校验 project↔目标端口↔会话实例 ID。
+DOCKER_EXPECT_INSTANCE="${YAJI_DOCKER_SMOKE_EXPECT_INSTANCE_ID:-}"
+if [[ -z "$DOCKER_EXPECT_INSTANCE" ]]; then
+  printf 'FAIL  ISOLATION_REQUIRED：必须显式 YAJI_DOCKER_SMOKE_EXPECT_INSTANCE_ID（R-05 外层实例校验）\n' >&2
+  exit 2
+fi
+frontend_port="$(docker port "${DOCKER_SMOKE_PROJECT}-frontend-1" 80/tcp 2>/dev/null | awk -F: 'NF>1{print $NF; exit}')"
+app_port="$(docker port "${DOCKER_SMOKE_PROJECT}-app-1" 8089/tcp 2>/dev/null | awk -F: 'NF>1{print $NF; exit}')"
+if [[ -z "$frontend_port" || -z "$app_port" ]]; then
+  printf 'FAIL  PROJECT_PORT_UNRESOLVED：project %s 缺少 80/8089 published port（R-05）\n' "$DOCKER_SMOKE_PROJECT" >&2
+  exit 2
+fi
+python3 - "$BASE_URL" "$PREVIEW_BASE_URL" "$frontend_port" "$app_port" <<'PY'
+import sys, urllib.parse
+base, preview, fport, aport = sys.argv[1:5]
+def port_of(raw):
+    u=urllib.parse.urlsplit(raw)
+    return u.port or (443 if u.scheme=="https" else 80)
+if port_of(base) != int(fport):
+    print(f"FAIL  PROJECT_TARGET_MISMATCH：BASE_URL 端口 {port_of(base)} != project frontend 映射 {fport}（R-05）", file=sys.stderr)
+    raise SystemExit(2)
+if port_of(preview) != int(aport):
+    print(f"FAIL  PROJECT_TARGET_MISMATCH：PREVIEW URL 端口 {port_of(preview)} != project app 映射 {aport}（R-05）", file=sys.stderr)
+    raise SystemExit(2)
+PY
+if [[ $? -ne 0 ]]; then exit 2; fi
+session_json="$(mktemp)"
+code="$(curl -sS --max-redirs 0 -o "$session_json" -w '%{http_code}' --max-time 10 "$BASE_URL/api/auth/session" 2>/dev/null || true)"
+actual_inst="$(python3 - "$session_json" <<'PY'
+import json,sys
+try:
+    d=json.load(open(sys.argv[1],encoding="utf-8")); print((d.get("instance") or {}).get("id") or "")
+except Exception: print("")
+PY
+)"
+if [[ "$code" != "200" || -z "$actual_inst" ]]; then
+  printf 'FAIL  SESSION_UNREADABLE：外层实例预检失败 HTTP=%s（R-05；未登录/未写）\n' "$code" >&2
+  exit 2
+fi
+if [[ "$actual_inst" != "$DOCKER_EXPECT_INSTANCE" ]]; then
+  printf 'FAIL  ISOLATION_INSTANCE_MISMATCH：project %s 实际实例 %s，期望 %s（R-05；未登录/未写）\n' "$DOCKER_SMOKE_PROJECT" "$actual_inst" "$DOCKER_EXPECT_INSTANCE" >&2
+  exit 2
+fi
+rm -f "$session_json"
 DEV_PASSWORD="${YAJI_DEV_PASSWORD:-yaji-dev-only}"
 SMOKE_ALLOWED="${YAJI_SMOKE_ALLOWED_ORIGINS:-}"
 SMOKE_INSTANCE="${YAJI_SMOKE_EXPECT_INSTANCE_ID:-}"
@@ -552,8 +596,14 @@ run_full=0
 case "$FULL_SMOKE" in
   0) skip "完整 yaji-smoke" "按 YAJI_SMOKE_FULL=0 跳过（不算通过）" ;;
   1) run_full=1 ;;
-  auto) command -v go >/dev/null 2>&1 && run_full=1 || skip "完整 yaji-smoke" "未找到 go（不算通过）" ;;
-  *) skip "完整 yaji-smoke" "未知 YAJI_SMOKE_FULL=$FULL_SMOKE（不算通过）" ;;
+  auto)
+    if command -v go >/dev/null 2>&1; then
+      run_full=1
+    else
+      bad "完整 yaji-smoke" "正式门禁必须有 Go 才能跑完整 smoke；YAJI_SMOKE_FULL=auto 不允许以 SKIP 冒充通过"
+    fi
+    ;;
+  *) bad "完整 yaji-smoke" "未知 YAJI_SMOKE_FULL=${FULL_SMOKE}（正式门禁不允许跳过）" ;;
 esac
 
 if [[ "$run_full" == "1" ]]; then

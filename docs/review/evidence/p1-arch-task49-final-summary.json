@@ -1,0 +1,60 @@
+{
+  "generatedAt": "2026-12-01T10:56:58.131810+00:00",
+  "head": "aa15857 + uncommitted Web architecture cleanup (task-49)",
+  "worktree": "p1-arch",
+  "verification": {
+    "typecheck": "pass",
+    "tests": "133 pass / 0 fail",
+    "build": "pass",
+    "git_diff_check": "pass",
+    "any": 0
+  },
+  "removed": {
+    "qualityUI": "Studio quality tab, QualityTodoCard, submitted quality rendering removed; Studio stats no todo count; report-only Submitted history retained",
+    "qualityAPI": "meFeedbackTodo / meFeedback / trackFeedback / resolveFeedback / dismissFeedback / ResolveFeedbackInput removed; myReports + dismissReport are report-boundary methods",
+    "qualityTypes": "FeedbackKind is report-only; quality demo feedback/domain handlers removed; admin quality queue absent",
+    "oldFields": "recommendedVersionId / visibleVersionId / packageSha256 / field_removed references are 0 in web/src and web/tests",
+    "oldCopy": "studio.quality/admin quality/detail feedback quality i18n keys removed; old recommended-version copy removed/updated",
+    "demoArchitecture": "sample-data quality row and quality feedback domain helpers removed"
+  },
+  "strictPatch": {
+    "decoder": "lib/work-patch.ts allowlists current P1 WorkPatch fields; unknown field throws ApiError(400, unknown_field) before network",
+    "tests": [
+      "work-patch.test.ts accepts current fields",
+      "work-patch.test.ts rejects obsolete/legacy fields",
+      "api-client.test.ts updateWork old field => unknown_field, zero fetch"
+    ],
+    "uiError": {
+      "code": "unknown_field",
+      "en": "This request contains a field that is no longer supported. Refresh the page and retry with the current form.",
+      "zh": "请求包含不再支持的字段，请刷新页面后使用当前表单重试。",
+      "browserVerified": true
+    }
+  },
+  "browser": {
+    "studio": {
+      "1440zhLight": true,
+      "1440enDark": true,
+      "390enDark": true,
+      "320zhLight": true,
+      "320enDark": true,
+      "qualityTabsOrCopy": false,
+      "qualityTodoRequests": 0
+    },
+    "reportEntry": {
+      "workDetail": "web detail ... → Report this version",
+      "browserVisible": true
+    },
+    "strictErrorScreenshot": "arch-390-en-dark-unknown-field.png"
+  },
+  "screenshots": [
+    "arch-1440-en-dark-studio.png",
+    "arch-1440-zh-light-studio.png",
+    "arch-320-en-dark-studio.png",
+    "arch-320-zh-light-studio.png",
+    "arch-390-en-dark-report-entry.png",
+    "arch-390-en-dark-studio.png",
+    "arch-390-en-dark-unknown-field.png",
+    "arch-report.json"
+  ]
+}

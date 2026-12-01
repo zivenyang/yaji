@@ -1,0 +1,10 @@
+{
+  "id": "N03.2",
+  "label": "归档后详情 200 + 徽标",
+  "result": "PASS",
+  "reason": "",
+  "note": "",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/works/wk_edl9mab6tkaqlhq8r7mg"
+}

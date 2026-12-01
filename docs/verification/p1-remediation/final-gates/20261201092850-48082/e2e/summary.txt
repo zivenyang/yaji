@@ -1,0 +1,79 @@
+P1 E2E 汇总
+时间：2026-12-01T09:29:25Z
+实例：http://localhost:18080
+HEAD：dd17c9a323f053881c8065a9e6836369172dce5a
+模式：严格验收
+PASS=64 FAIL=1 PEND=0 SKIP=2 TOTAL=67
+
+PASS  当前实例已满足的 P1 断言
+FAIL  契约不符/回归（必须修复）
+PEND  P1 待实现；严格模式下计失败
+SKIP  不在脚本覆盖范围/环境不具备
+
+N00.1	实例可达 + 夹具存在	PASS		
+N00.2	普通用户登录（linjian）	PASS		
+N00.3	管理员登录（admin）	PASS		
+N00.4	会话与实例信息	PASS		instance=yaji-docker mode=intranet
+N00.5	公开发现流	PASS		
+N01.1	创建作品（不传 kind）	PASS		work=wk_2s7ndim02qqja82815o0（不传 kind）
+N01.2	单文件上传会话 + PUT 字节	PASS		upload=up_rah0bg21ctt4ms38fg4g
+N01.3	创建版本	PASS		version=ver_8t7kqev1hamtshsm5un0 semver=1.0.0
+N01.4	发布版本	PASS		status=published
+N01.5	首次公开即时生效（无 202）	PASS		首次公开返回 200，立即生效
+N01.6	公开后访客可见	PASS		
+N01.7	分片/续传上传（mode=multipart）	PASS		multipart 会话（partCount=1）→ 授权分片 PUT → complete → versions ready
+N02.1	defaultVersionId/latestVersion 字段	PASS		defaultVersionId/latestVersion 字段已存在
+N02.2	默认版本指针正确	PASS		default=ver_8t7kqev1hamtshsm5un0 latest=1.0.0
+N02.3	预发布不改变 @latest，@next 指向预发布	PASS		default 自动切换/回退，@latest/@next 正确，固定链接不回退
+N03.1	归档成功	PASS		
+N03.2	归档后详情 200 + 徽标	PASS		
+N03.3	发现流默认包含归档 + state 过滤	PASS		默认发现流含归档并带徽标；state=active 排除
+N03.4	归档后预览/下载/Fork/收藏可用	PASS		
+N03.5	归档后发版/编辑 409（删除/解档仍允许）	PASS		
+N03.6	解档恢复	PASS		
+N04.1	后台总览	PASS		
+N04.2	后台作品列表	PASS		
+N04.3	默认路径不产生首次公开审批	FAIL	审批队列 HTTP 409	
+N04.4	管理员直接下架 → 410/404 → 恢复	PASS		直接下架/恢复、公开面 410/404、固定版工作级优先、owner 无票据均符合
+N04.5	申诉队列	PASS		
+N04.6	内容治理/隔离队列	PASS		
+N04.7	审计可查	PASS		
+N05.1	收藏接口可用（作品级探测）	PASS		作品级收藏接受空请求体
+N05.2	显式 versionId → 400 invalid	PASS		
+N05.3	作品级收藏 + 收藏列表	PASS		
+N05.4	收藏随作品保留（发版/撤回/转私）	PASS		收藏=作品级；发版/撤回/转私再公开后仍保留
+N06.1	包解析/可用性 API	PASS		
+N06.2	作品 slug/packageName 字段	PASS		packageName=@linjian/p1-e2e-fa-bu-20261201092909-48804 kindStatus=resolved
+N06.3	包解析/重名/别名	PASS		精确版/@latest 解析、availability、拼音 slug、重名 -2 均正确
+N06.4	首次发布后改 slug 409	PASS		
+N07.1	多文档无主文件 → doc/collection	PASS		多文档 ZIP 可发布；识别 kind=doc docSubtype=collection
+N07.2	根 index.html → site	PASS		kind=site docSubtype=null confidence=high
+N07.3	混合包 → bundle	PASS		kind=bundle docSubtype=null confidence=low
+N07.4	LICENSE 自动发现	PASS		license=MIT source=manifest，原始 LICENSE 保留
+N07.5	自定义协议 → custom（不冒充 SPDX）	PASS		自定义协议 kind=custom，原始 LICENSE 保留（不冒充 MIT/Apache）
+N07.6	协议冲突手动优先 + 原始文件保留	PASS		冲突候选可见；手动选择 MIT 生效且源 LICENSE 保留
+N08.1	OAuth PKCE 获取用户 Bearer	PASS		OAuth PKCE 动态注册 + 授权码换取 Bearer 成功
+N08.2	OAuth PKCE 获取管理员 Bearer	PASS		
+N08.3	MCP initialize	PASS		
+N08.4	MCP tools/list 含 P1 工具	PASS		P1 必需工具齐全（      65 个工具）
+N08.5	Agent MCP 全流程（上传→tarball→发布→公开→归档→收藏→统计）	PASS		P1 MCP 工具齐全，按 N08.7–N08.9 分步执行 Agent-only 全流程
+N08.6	失败返回 nextSteps	PASS		错误返回 nextSteps 数量：1
+N08.7	Agent MCP 创建作品（无 Web）	PASS		
+N08.8	Agent MCP 上传→版本→发布→公开	PASS		Agent 未打开 Web：create_work→upload→create_version→publish→public 全通过
+N08.9	Agent MCP 归档→收藏→统计	PASS		Agent archive/unarchive/bookmark/stats 全通过；作品已清理
+N09.1	公开详情无需登录	PASS		
+N09.2	分享链接锁固定版 + 不存在的版本不回退	PASS		
+N09.3	固定版/摘要/协议/格式/归档/下架状态分开	PASS		固定版/摘要/协议/格式/精选/归档/下架状态字段已分开
+N09.4	点赞（社交入口）	PASS		点赞切换正常（liked=true → 取反）
+N09.5	Issues/浏览器视觉走查（P2/人工）	SKIP	Issues/举报/通知属 P2（P1 不做）；Web 视觉走查（1440/390/320、明暗、中英）需人工/前端测试	
+N10.1	只读 Registry .well-known	PASS		
+N10.2	确定性 tarball（同文件 SHA-256 一致）	PASS		两版本 dist.sha256 一致（sha256:eb49f040ab3c930536c1d00035e42502321396a9b7b752977d60b4eb00a6533e）
+N10.3	Registry packument/manifest/dist 可拉取	PASS		packument latest=1.1.0；manifest/dist 摘要一致
+N10.4	private/takedown 404/410	PASS		
+N10.5	旧 versions/<id>/... 物理对象清理（迁移审计）	SKIP	旧 versions/<verId>/... 物理对象是否删除需数据库/ RustFS 审计（P1-65 迁移演练），HTTP e2e 不检查	
+N11.1	固定链接（ID/semver）	PASS		
+N11.2	dist_sha256 可信	PASS		票据与 tarball 字节均匹配 dist.sha256=sha256:eb49f040ab3c930536c1d00035e42502321396a9b7b752977d60b4eb00a6533e
+N11.3	预览票据 + CSP/no-store	PASS		预览票据有效，CSP/no-store 符合契约
+N11.4	Fork 私有独立作品	PASS		fork=wk_3lq2p6biisn4bj45lmvg（私有独立作品）
+N11.5	撤回后旧票据失效 + 旧字段 field_removed	PASS		撤回后旧票据失效；recommendedVersionId 返回 400 field_removed
+N11.6	无效/伪造票据始终拒绝（Q-02 负控）	PASS		无效/伪造票据始终拒绝（预览与下载均 404/403）

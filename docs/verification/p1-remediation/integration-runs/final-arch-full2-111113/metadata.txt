@@ -1,0 +1,11 @@
+runId=final-arch-full2-111113
+isolation=1
+project=yaji-it-a827eb21
+network=yaji-it-a827eb21-net
+dbName=yaji_it_a827eb21
+bucket=yaji-it-a827eb21
+anonVolumes=43ef6b2c8e0c9139e4db307140c3c03cb58efa703242c1d2c638d54bb73c17fa b54119b03be03e9969e3026d7b23b9c10946e3d38a6be4ae7427b3204bf6d542
+pgPort=60744
+rustfsPort=60745
+testExit=1
+cleanupFailures=0

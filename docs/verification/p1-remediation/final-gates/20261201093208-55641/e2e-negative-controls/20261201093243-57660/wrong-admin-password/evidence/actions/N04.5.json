@@ -1,0 +1,10 @@
+{
+  "id": "N04.5",
+  "label": "申诉队列",
+  "result": "SKIP",
+  "reason": "前置未就绪：管理员不可用",
+  "note": "",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/works/wk_v8a54hsjo4aqph16qa8g"
+}

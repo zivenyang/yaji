@@ -193,23 +193,19 @@ func (v *WorkVersion) Decode() {
 }
 
 type Feedback struct {
-	ID             string     `db:"id"`
-	WorkID         string     `db:"work_id"`
-	VersionID      string     `db:"version_id"`
-	Kind           string     `db:"kind"`
-	ReporterID     string     `db:"reporter_id"`
-	AssigneeID     *string    `db:"assignee_id"`
-	Title          string     `db:"title"`
-	Expected       string     `db:"expected"`
-	Actual         string     `db:"actual"`
-	Environment    string     `db:"environment"`
-	Status         string     `db:"status"`
-	InternalReason *string    `db:"internal_reason"`
-	ResolutionExpl *string    `db:"resolution_explanation"`
-	FixedVersionID *string    `db:"fixed_version_id"`
-	ResolvedAt     *time.Time `db:"resolved_at"`
-	CreatedAt      time.Time  `db:"created_at"`
-	UpdatedAt      time.Time  `db:"updated_at"`
+	ID             string    `db:"id"`
+	WorkID         string    `db:"work_id"`
+	VersionID      string    `db:"version_id"`
+	Kind           string    `db:"kind"`
+	ReporterID     string    `db:"reporter_id"`
+	Title          string    `db:"title"`
+	Expected       string    `db:"expected"`
+	Actual         string    `db:"actual"`
+	Environment    string    `db:"environment"`
+	Status         string    `db:"status"`
+	InternalReason *string   `db:"internal_reason"`
+	CreatedAt      time.Time `db:"created_at"`
+	UpdatedAt      time.Time `db:"updated_at"`
 }
 
 type Approval struct {
@@ -643,36 +639,27 @@ type WorkDetail struct {
 	Version *VersionView `json:"version"`
 }
 
-type FeedbackResolutionView struct {
-	Explanation    string     `json:"explanation"`
-	FixedVersionID *string    `json:"fixedVersionId,omitempty"`
-	FixedVersion   *string    `json:"fixedVersion,omitempty"`
-	At             *time.Time `json:"at,omitempty"`
-}
-
 type FeedbackWorkRef struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
 }
 
 type FeedbackView struct {
-	ID             string                  `json:"id"`
-	Kind           string                  `json:"kind"`
-	Work           FeedbackWorkRef         `json:"work"`
-	VersionID      string                  `json:"versionId"`
-	Reporter       UserRef                 `json:"reporter"`
-	Assignee       *UserRef                `json:"assignee"`
-	Title          string                  `json:"title"`
-	Expected       string                  `json:"expected"`
-	Actual         string                  `json:"actual"`
-	Environment    string                  `json:"environment,omitempty"`
-	Status         string                  `json:"status"`
-	Resolution     *FeedbackResolutionView `json:"resolution,omitempty"`
-	CreatedAt      time.Time               `json:"createdAt"`
-	UpdatedAt      time.Time               `json:"updatedAt"`
-	CanReply       bool                    `json:"canReply"`
-	InternalReason *string                 `json:"internalReason,omitempty"`
-	OperationID    string                  `json:"operationId,omitempty"`
+	ID             string          `json:"id"`
+	Kind           string          `json:"kind"`
+	Work           FeedbackWorkRef `json:"work"`
+	VersionID      string          `json:"versionId"`
+	Reporter       UserRef         `json:"reporter"`
+	Title          string          `json:"title"`
+	Expected       string          `json:"expected"`
+	Actual         string          `json:"actual"`
+	Environment    string          `json:"environment,omitempty"`
+	Status         string          `json:"status"`
+	CreatedAt      time.Time       `json:"createdAt"`
+	UpdatedAt      time.Time       `json:"updatedAt"`
+	CanReply       bool            `json:"canReply"`
+	InternalReason *string         `json:"internalReason,omitempty"`
+	OperationID    string          `json:"operationId,omitempty"`
 }
 
 type ApprovalView struct {

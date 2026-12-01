@@ -1,0 +1,10 @@
+{
+  "id": "N11.6",
+  "label": "无效/伪造票据始终拒绝（Q-02 负控）",
+  "result": "PASS",
+  "reason": "",
+  "note": "无效/伪造票据始终拒绝（预览与下载均 404/403）",
+  "httpStatus": "400",
+  "method": "PATCH",
+  "path": "/api/works/wk_itq6nef37bckus6nhv0g"
+}

@@ -1,0 +1,45 @@
+=== task-48 DB 校验（2026-12-01T10:58:57Z）===
+--- 新库 yaji_arch_new（0001→0012 + seed）---
+ schema 
+--------
+     12
+(1 row)
+
+  kind  | count 
+--------+-------
+ report |     3
+(1 row)
+
+   column_name   
+-----------------
+ id
+ work_id
+ version_id
+ kind
+ reporter_id
+ title
+ expected
+ actual
+ environment
+ status
+ internal_reason
+ created_at
+ updated_at
+(13 rows)
+
+--- 0007 夹具升级库 yaji ---
+ schema 
+--------
+     12
+(1 row)
+
+  kind  | count 
+--------+-------
+ report |     1
+(1 row)
+
+ quality_cols 
+--------------
+            0
+(1 row)
+

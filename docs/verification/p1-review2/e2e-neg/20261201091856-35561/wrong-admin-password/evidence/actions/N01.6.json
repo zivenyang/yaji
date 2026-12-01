@@ -1,0 +1,10 @@
+{
+  "id": "N01.6",
+  "label": "公开后访客可见",
+  "result": "PASS",
+  "reason": "",
+  "note": "",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/works/wk_atjbvrupfcmdnqa3ahe0"
+}

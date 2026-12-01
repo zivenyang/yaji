@@ -1,0 +1,10 @@
+{
+  "id": "N08.7",
+  "label": "Agent MCP 创建作品（无 Web）",
+  "result": "PASS",
+  "reason": "",
+  "note": "",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/works/wk_liu2sb8itvb8dqcv1c20/versions/ver_o54jiob2hqekqge01tfg/publish"
+}

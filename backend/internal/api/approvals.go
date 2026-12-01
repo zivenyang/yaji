@@ -37,10 +37,24 @@ func (s *Server) expireStaleApprovals(ctx context.Context, id string) {
 	_, _ = s.Store.Exec(ctx, `update approvals set status='expired' where status='pending' and expires_at < now()`)
 }
 
+// manualApprovalsEnabled 报告首次公开审批是否启用；A-06 要求 auto 下遗留审批
+// 不可执行、审批列表不可用，服务端/MCP/Web 共用同一开关。
+func (s *Server) manualApprovalsEnabled() bool { return s.Cfg.PublishReview == "manual" }
+
+// errManualModeDisabled 是 auto 模式下遗留 pending 审批的统一错误（409）。
+func errManualModeDisabled() error {
+	return httpx.Err(http.StatusConflict, "manual_mode_disabled", "当前为自动发布模式，遗留审批不可用")
+}
+
 func (s *Server) handleListApprovals(w http.ResponseWriter, r *http.Request) {
 	actor, err := s.requireUser(r)
 	if err != nil {
 		httpx.WriteError(w, r, err)
+		return
+	}
+	// A-06：auto 模式审批列表不可用，避免遗留 pending 被前端当作可操作。
+	if !s.manualApprovalsEnabled() {
+		httpx.WriteError(w, r, errManualModeDisabled())
 		return
 	}
 	s.expireStaleApprovals(r.Context(), "")
@@ -171,6 +185,11 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
+	// A-06：manual 切换到 auto 后，遗留 pending 审批 approve/deny 一律 409。
+	if !s.manualApprovalsEnabled() {
+		httpx.WriteError(w, r, errManualModeDisabled())
+		return
+	}
 	var req approvalDecisionRequest
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		httpx.WriteError(w, r, err)
@@ -278,6 +297,11 @@ func (s *Server) handleDeny(w http.ResponseWriter, r *http.Request) {
 	a, actor, err := s.loadApprovalForDecision(r)
 	if err != nil {
 		httpx.WriteError(w, r, err)
+		return
+	}
+	// A-06：manual 切换到 auto 后，遗留 pending 审批 approve/deny 一律 409。
+	if !s.manualApprovalsEnabled() {
+		httpx.WriteError(w, r, errManualModeDisabled())
 		return
 	}
 	var req approvalDecisionRequest

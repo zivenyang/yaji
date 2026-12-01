@@ -226,11 +226,12 @@ type LegacyMigrationReport struct {
 	Warnings      []string
 }
 
-// MigrateLegacyVersion 把一个旧版本从 versions/<verId>/... 迁移为内容寻址 blobs：
+// MigrateLegacyVersion [LEGACY 一次性工具] 把一个旧版本从 versions/<verId>/... 迁移为内容寻址 blobs：
 // 读取旧文件对象 → 生成确定性 tarball + manifest → 事务内写 blobs 并回填 dist 字段 →
 // 成功后删除旧对象。dryRun 只计算计划，不写数据库、不写/删对象。
 //
-// 这是 P1-02 存量回填的可复用原语；完整回填命令（slug/指针/kind 回填）由 task-13 组装。
+// 仅供离线 legacy 迁移工具（cmd/yaji-migrate-storage、cmd/yaji-backfill-p1）调用；
+// P1 运行时（HTTP/Registry/预览/下载/上传）不读取旧布局，也没有 fallback 双读。
 func (s *Service) MigrateLegacyVersion(ctx context.Context, versionID string, dryRun bool) (*LegacyMigrationReport, error) {
 	report := &LegacyMigrationReport{VersionID: versionID, DryRun: dryRun}
 	if strings.TrimSpace(versionID) == "" {
@@ -371,7 +372,18 @@ func (s *Service) removeLegacyObjects(ctx context.Context, report *LegacyMigrati
 	removed := 0
 	failures := make([]string, 0)
 	for _, key := range report.LegacyKeys {
-		if err := s.Blobs.store.Delete(ctx, key); err != nil && !errors.Is(err, storage.ErrNotFound) {
+		// “实际删除数”只统计确实存在并删除成功的 key；S3 Delete 对不存在对象是
+		// 幂等成功，不能据此虚增删除计数（R-03 完成判定/报告要求）。
+		if _, gerr := s.Blobs.store.Get(ctx, key); gerr != nil {
+			if errors.Is(gerr, storage.ErrNotFound) {
+				continue
+			}
+			msg := fmt.Sprintf("检查旧对象 %s 失败: %v", key, gerr)
+			report.Warnings = append(report.Warnings, msg)
+			failures = append(failures, msg)
+			continue
+		}
+		if err := s.Blobs.store.Delete(ctx, key); err != nil {
 			msg := fmt.Sprintf("删除旧对象 %s 失败: %v", key, err)
 			report.Warnings = append(report.Warnings, msg)
 			failures = append(failures, msg)

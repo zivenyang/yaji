@@ -1,0 +1,1 @@
+拒绝：postgres 挂载 external 卷 old_yaji-postgres（可能是旧实例数据卷）

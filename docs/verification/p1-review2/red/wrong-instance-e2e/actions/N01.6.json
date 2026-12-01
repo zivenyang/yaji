@@ -1,0 +1,10 @@
+{
+  "id": "N01.6",
+  "label": "公开后访客可见",
+  "result": "SKIP",
+  "reason": "前置未就绪：作品未公开（见 N01.5）",
+  "note": "",
+  "httpStatus": "404",
+  "method": "POST",
+  "path": "/api/works"
+}

@@ -1,0 +1,9 @@
+make-verify	0	PASS
+e2e-strict	1	FAIL
+e2e-negative-controls	0	PASS
+review2-negative-controls	0	PASS
+isolation-negative-controls	0	PASS
+make-smoke	0	PASS
+q01-injected-product-error	1	PASS(非零符合预期)
+test-integration-isolated	0	PASS
+docker-smoke	0	PASS

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { canAccessAdmin, canEditWorkTags, canForkVersion, canPublishVersion, canWithdrawVersion, describeVersionTime, hasPrereleaseAhead, isVersionDefault, isVersionLatest, mapAdminAppeal, mapAdminModeration, mapAdminOverview, mapAppealDecision, mapAppealSubmission, mapApproval, mapAudit, mapBookmarkView, mapFeedback, mapJob, mapLegalDetection, mapLicenseOptions, mapMyAppeal, mapPackageAvailability, mapPackageMetadata, mapPackageResolution, mapPublishVersionResult, mapRegistryCatalogEntry, mapRegistryDiscovery, mapRegistryHealth, mapRegistryManifest, mapRegistryPackument, mapSession, mapUploadedVersion, mapUserProfile, mapVersionSummary, mapVersionView, mapWorkCard, mapWorkModerationDetail, mapWorkStatsResponse, mapWorkView, parseApprovalOutcome, parseErrorBody, selectFixedVersion, toPage, versionStatusLabel, workVersionChannel } from '../src/lib/api-mapping.ts'
+import { canAccessAdmin, canEditWorkTags, canForkVersion, canPublishVersion, canWithdrawVersion, describeVersionTime, hasPrereleaseAhead, isVersionDefault, isVersionLatest, mapAdminAppeal, mapAdminModeration, mapAdminOverview, mapAppealDecision, mapAppealSubmission, mapApproval, mapAudit, mapBookmarkView, mapFeedback, mapJob, mapLegalDetection, mapLatestVersion, mapLicenseOptions, mapMyAppeal, mapPackageAvailability, mapPackageMetadata, mapPackageResolution, mapPublishVersionResult, mapRegistryCatalogEntry, mapRegistryDiscovery, mapRegistryHealth, mapRegistryManifest, mapRegistryPackument, mapSession, mapUploadedVersion, mapUserProfile, mapVersionSummary, mapVersionView, mapWorkCard, mapWorkModerationDetail, mapWorkStatsResponse, mapWorkView, parseApprovalOutcome, parseErrorBody, selectFixedVersion, toPage, versionStatusLabel, workVersionChannel } from '../src/lib/api-mapping.ts'
 
 const user = { id: 'usr_member', username: 'mingjing', displayName: '明镜', role: 'member' as const, status: 'active' as const, createdAt: '2026-11-29T10:00:00Z' }
 const admin = { ...user, id: 'usr_admin', username: 'admin', displayName: '管理员', role: 'admin' as const }
@@ -79,7 +79,6 @@ test('P1 work cards map package name, three states, default/latest pointers, leg
   assert.equal(mapped.allowDownload, true)
   assert.equal(mapped.showInstallCount, true)
   assert.deepEqual(mapped.issues, { enabled: true, visibility: 'internal', openCount: 0 })
-  assert.equal('recommendedVersionId' in mapped, false, 'recommendedVersionId is removed in P1')
   assert.equal(mapped.licenseSource === 'user' ? canEditWorkTags(mapped, user) : null, false, 'archived works stop tag editing')
 })
 
@@ -118,7 +117,7 @@ test('version mapping keeps prerelease/dist/license/copyright and the collection
   assert.equal(versionStatusLabel(mapped.status), '已发布')
   assert.match(describeVersionTime(mapped), /发布于/)
   const prerelease = mapVersionView({ ...version, prerelease: false, semver: 'v1.3.0-rc.1' })
-  assert.equal(prerelease.prerelease, true, 'a SemVer suffix defaults to prerelease')
+  assert.equal(prerelease.prerelease, false, 'explicit false wins even when the semver has a pre-release suffix (W-03)')
   const quarantined = mapVersionSummary({ ...version, status: 'quarantined', isDefault: true, isLatest: false })
   assert.equal(quarantined.status, 'quarantined')
   assert.equal(quarantined.isDefault, true)
@@ -337,7 +336,7 @@ test('registry health maps the frozen read-only summary', () => {
 
 test('feedback, audit, job and approval mapping keep their existing fields', () => {
   const mapped = mapFeedback({
-    id: 'fb_1', kind: 'quality', work: { id: 'wk_1', title: '周报速写' }, versionId: 'ver_1',
+    id: 'fb_1', kind: 'report', work: { id: 'wk_1', title: '周报速写' }, versionId: 'ver_1',
     reporter: { id: 'usr_member', displayName: '明镜' }, assignee: { id: 'usr_author', displayName: '林见' },
     title: '负责人被补造', expected: '标注待确认', actual: '补了人名', environment: 'Claude Code', status: 'resolved',
     resolution: { explanation: '已修复', fixedVersionId: 'ver_2', fixedVersion: 'v1.2.0', at: '2026-11-29T12:00:00Z' },
@@ -396,4 +395,44 @@ test('legal detection keeps reloaded candidates, suggested values and warnings',
   assert.equal(detection.copyright?.suggested?.holder, 'notice that is included in or attached to the work')
   assert.equal(detection.copyright?.candidates[0].file, 'LICENSE')
   assert.deepEqual(detection.warnings, ['发现多个版权持有人，全部并列展示，请作者选择或合并后再发布'])
+})
+
+
+test('prerelease mapping honors explicit flags, v prefix and build metadata', () => {
+  const stable = mapVersionSummary({
+    id: 'ver_build', workId: 'wk_1', semver: 'v1.0.0+first.1', notes: '', status: 'ready', prerelease: false,
+    digest: 'sha256:x', dist: { sha256: 'sha256:x', size: 1, format: 'tgz-v1' },
+  })
+  assert.equal(stable.prerelease, false, 'explicit false wins over a suffix-like form')
+  const explicitTrue = mapVersionSummary({ ...{
+    id: 'ver_true', workId: 'wk_1', semver: '1.0.0', notes: '', status: 'ready', prerelease: true,
+    digest: 'sha256:x', dist: { sha256: 'sha256:x', size: 1, format: 'tgz-v1' },
+  } })
+  assert.equal(explicitTrue.prerelease, true, 'explicit true wins for a stable-looking semver')
+  const inferred = mapVersionSummary({ ...{
+    id: 'ver_rc', workId: 'wk_1', semver: '1.0.0-rc.1+build.7', notes: '', status: 'ready',
+    digest: 'sha256:x', dist: { sha256: 'sha256:x', size: 1, format: 'tgz-v1' },
+  } })
+  assert.equal(inferred.prerelease, true, 'missing flag infers from a real pre-release suffix')
+  assert.equal(mapLatestVersion({ id: 'ver_rc', semver: 'v1.0.0-rc.1+build.7', prerelease: false })?.prerelease, false)
+  assert.equal(mapPackageResolution({ package: '@a/b', version: '1.0.0-rc.1+build.7', prerelease: false })?.prerelease, false)
+})
+
+test('fixed version matching accepts only a complete normalized SemVer, including build metadata', () => {
+  const version = mapVersionView({
+    id: 'ver_1', workId: 'wk_1', semver: '1.0.0+first.1', status: 'published',
+    files: [], preview: null,
+  })
+  const view = { work: mapWorkCard({ id: 'wk_1', title: 'x' }), version }
+  assert.equal(selectFixedVersion(view, 'v1.0.0+first.1').version?.id, 'ver_1', 'leading v is accepted')
+  assert.equal(selectFixedVersion(view, '1.0.0+second.1').missing, true, 'different build metadata never matches')
+  assert.equal(selectFixedVersion(view, '1.0.0').missing, true, 'build metadata is preserved, not dropped')
+})
+
+
+test('latest/default pointer comparison normalizes the allowed v prefix', () => {
+  const work = mapWorkCard({ id: 'wk_1', title: 'x', defaultVersionId: 'ver_1', latestVersion: { id: 'ver_2', semver: 'v1.2.0+first.1', prerelease: false } })
+  const version = mapVersionView({ id: 'ver_2', workId: 'wk_1', semver: '1.2.0+first.1', status: 'published', files: [], preview: null })
+  assert.equal(isVersionLatest(work, version), true)
+  assert.equal(isVersionLatest(work, { ...version, id: 'ver_other', semver: '1.2.0+second.1' }), false)
 })

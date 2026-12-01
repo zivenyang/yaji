@@ -36,7 +36,7 @@ export type Draft = {
   notes: string; dependencies: string; tags: string[]; allowFork?: boolean; state: 'draft' | 'checked' | 'published'; errors: string[];
 }
 export type Feedback = {
-  id: string; workId: string; version: string; kind: 'quality' | 'report'; reporter: string; assignedTo: string;
+  id: string; workId: string; version: string; kind: 'report'; reporter: string; assignedTo: string;
   title: string; expected: string; actual: string; optionalEnvironment: string;
   status: 'open' | 'tracking' | 'resolved' | 'dismissed';
   result?: { explanation: string; fixedVersion?: string }; date: string;
@@ -150,31 +150,7 @@ export function ownsFeedbackSubmission(item:Feedback,role:DemoRole) {
 }
 
 export function canReadFeedback(item:Feedback,work:Work|undefined,role:DemoRole) {
-  return ownsFeedbackSubmission(item,role)||canManageQualityFeedback(item,work,role)||(role==='admin'&&(item.kind==='report'||work?.visibility==='public'))
-}
-
-export function canManageQualityFeedback(item:Feedback,work:Work|undefined,role:DemoRole) {
-  return role!==null&&item.kind==='quality'&&!!work&&item.assignedTo===work.maintainer&&work.maintainer===demonstration[role].name
-}
-
-export function availableFixVersions(work:Work,reportedVersion:string) {
-  const index=work.versions.findIndex(version=>version.id===reportedVersion)
-  // Demo versions are ordered by publication (newest first), not by version text.
-  return index<0?[]:work.versions.slice(0,index).filter(version=>version.state==='published')
-}
-
-export function updateQualityFeedback(data:Data,role:DemoRole,id:string,transition:{status:'tracking'}|{status:'resolved';explanation:string;fixedVersion?:string}): Data {
-  const item=data.feedback.find(entry=>entry.id===id)
-  const work=item&&data.works.find(entry=>entry.id===item.workId)
-  if (!role||!isDemoRoleActive(data.members,role)||!item||!work||!canManageQualityFeedback(item,work,role)) return data
-  if (transition.status==='tracking') {
-    if (item.status!=='open') return data
-    return {...data,feedback:data.feedback.map(entry=>entry===item?{...entry,status:'tracking'}:entry)}
-  }
-  const explanation=transition.explanation.trim()
-  const {fixedVersion}=transition
-  if (item.status!=='tracking'||!explanation||explanation.length>400||fixedVersion&&!availableFixVersions(work,item.version).some(version=>version.id===fixedVersion)) return data
-  return {...data,feedback:data.feedback.map(entry=>entry===item?{...entry,status:'resolved',result:{explanation,fixedVersion}}:entry)}
+  return ownsFeedbackSubmission(item,role)||(role==='admin'&&!!work&&work.visibility==='public')
 }
 
 export function canRecordEvidence(work: Work, role: DemoRole) {

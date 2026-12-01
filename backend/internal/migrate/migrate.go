@@ -1,4 +1,7 @@
-// Package migrate 落地 P1-02 存量回填（docs/publish-model-redesign.md §4.12 / §7.2）。
+// Package migrate [LEGACY 一次性工具] 落地 pre-P1 存量回填（docs/publish-model-redesign.md §4.12 / §7.2）。
+//
+// 仅由离线 CLI（cmd/yaji-backfill-p1）在升级窗口调用；P1 正常运行时/启动流程不调用本包。
+// 旧布局 versions/<verId>/... 只在此处与 registry.MigrateLegacyVersion 中处理，运行时无回退。
 //
 // 回填内容：
 //  1. work_versions.prerelease：按 SemVer 预发布后缀补齐；
@@ -54,9 +57,17 @@ func CheckComplete(report *Report) error {
 	if len(report.Failures) > 0 {
 		return fmt.Errorf("%w: %d 项失败（详见回填摘要与日志）", ErrIncomplete, len(report.Failures))
 	}
-	if !report.DryRun && !report.AllowPartial && report.Storage.Remaining > 0 {
-		return fmt.Errorf("%w: 仍有 %d 个版本未完成旧对象迁移（可重跑或显式 -allow-partial；未完成不得签发布）",
-			ErrIncomplete, report.Storage.Remaining)
+	if !report.DryRun && report.Storage.Remaining > 0 {
+		// R-03：cleanup-only 的残留/校验失败不允许用 -allow-partial 豁免；
+		// 只有普通分批回填可显式接受“本批未完成、稍后续跑”。
+		if report.CleanupOnly || !report.AllowPartial {
+			hint := "可重跑或显式 -allow-partial"
+			if report.CleanupOnly {
+				hint = "cleanup-only 不接受部分完成，请修复后重跑"
+			}
+			return fmt.Errorf("%w: 仍有 %d 个版本/旧对象未完成校验或清理（%s；未完成不得签发布）",
+				ErrIncomplete, report.Storage.Remaining, hint)
+		}
 	}
 	return nil
 }
@@ -84,6 +95,7 @@ type Options struct {
 type Report struct {
 	DryRun       bool           `json:"dryRun"`
 	AllowPartial bool           `json:"allowPartial,omitempty"`
+	CleanupOnly  bool           `json:"cleanupOnly,omitempty"`
 	GeneratedAt  time.Time      `json:"generatedAt"`
 	Metadata     MetadataReport `json:"metadata"`
 	Storage      StorageReport  `json:"storage"`
@@ -145,13 +157,16 @@ type PointerChange struct {
 
 // StorageReport 是旧对象存储迁移结果。
 type StorageReport struct {
-	Skipped   bool          `json:"skipped"`
-	Migrated  int           `json:"migrated"`
-	Verified  int           `json:"verified"`
-	Deleted   int           `json:"deletedLegacyObjects"`
-	Failed    int           `json:"failed"`
-	Remaining int64         `json:"remaining"`
-	Items     []StorageItem `json:"items,omitempty"`
+	Skipped        bool          `json:"skipped"`
+	Migrated       int           `json:"migrated"`
+	Verified       int           `json:"verified"`
+	Deleted        int           `json:"deletedLegacyObjects"`
+	Failed         int           `json:"failed"`
+	Remaining      int64         `json:"remaining"`
+	CleanupScanned int           `json:"cleanupScanned"`
+	Residual       int           `json:"residualLegacyObjects"`
+	Cursor         string        `json:"cursor,omitempty"`
+	Items          []StorageItem `json:"items,omitempty"`
 }
 
 // StorageItem 是单个版本的存储迁移结果。
@@ -168,12 +183,14 @@ type StorageItem struct {
 
 // Runner 执行一次回填。
 type Runner struct {
-	store    *db.Store
-	blob     storage.Store
-	registry *registry.Service
-	opts     Options
-	report   *Report
-	apply    bool // 当前阶段是否写数据库（dry-run 事务内也为 true，但最终回滚）
+	store          *db.Store
+	blob           storage.Store
+	registry       *registry.Service
+	opts           Options
+	report         *Report
+	apply          bool // 当前阶段是否写数据库（dry-run 事务内也为 true，但最终回滚）
+	stateChecked   bool
+	stateAvailable bool
 }
 
 // New 构造回填执行器。
@@ -196,7 +213,7 @@ func (r *Runner) Report() *Report { return r.report }
 
 // Run 执行回填。dry-run 使用“单事务 + 末尾回滚”，保证元数据零写入、对象存储零写入。
 func (r *Runner) Run(ctx context.Context) error {
-	r.report = &Report{DryRun: r.opts.DryRun, GeneratedAt: time.Now().UTC()}
+	r.report = &Report{DryRun: r.opts.DryRun, CleanupOnly: r.opts.CleanupOnly, GeneratedAt: time.Now().UTC()}
 	if r.opts.DryRun {
 		r.apply = true
 		err := r.store.InTransaction(ctx, func(txCtx context.Context) error {
@@ -659,6 +676,227 @@ func (r *Runner) backfillPointers(ctx context.Context) error {
 
 // ---------- 旧对象存储迁移 ----------
 
+// ---------- 旧对象存储迁移 ----------
+
+// storageSelection 是存储阶段本批选择的版本 ID。
+type storageSelection struct {
+	ID string `db:"id"`
+}
+
+// hasMigrationStateTable 检测 0011 状态表是否已部署；老库/部分迁移库降级为
+// “按 dist 空 + 旧 key 实际存在”判定，保证命令仍可运行但不谎报完成。
+func (r *Runner) hasMigrationStateTable(ctx context.Context) bool {
+	if r.stateChecked {
+		return r.stateAvailable
+	}
+	r.stateChecked = true
+	var exists bool
+	if err := r.store.QueryRow(ctx, `select to_regclass('p1_legacy_migration_state') is not null`).Scan(&exists); err == nil {
+		r.stateAvailable = exists
+	}
+	return r.stateAvailable
+}
+
+// upsertMigrationState 持久化单个版本的回填状态（R-03）。
+func (r *Runner) upsertMigrationState(ctx context.Context, versionID, status, lastError, distSHA, manifestSHA, cursor string, legacyTotal, legacyRemaining int, verified, cleaned bool) error {
+	if !r.hasMigrationStateTable(ctx) {
+		return nil
+	}
+	_, err := r.store.Exec(ctx, `insert into p1_legacy_migration_state
+		(version_id,status,attempts,last_error,dist_sha256,manifest_sha256,legacy_keys_total,legacy_keys_remaining,cursor,verified_at,cleaned_at)
+		values($1,$2,1,nullif($3,'')::text,nullif($4,'')::text,nullif($5,'')::text,$6,$7,nullif($8,'')::text,
+		       case when $9 then now() else null end, case when $10 then now() else null end)
+		on conflict (version_id) do update set
+			status=excluded.status,
+			attempts=p1_legacy_migration_state.attempts+1,
+			last_error=excluded.last_error,
+			dist_sha256=coalesce(excluded.dist_sha256,p1_legacy_migration_state.dist_sha256),
+			manifest_sha256=coalesce(excluded.manifest_sha256,p1_legacy_migration_state.manifest_sha256),
+			legacy_keys_total=greatest(p1_legacy_migration_state.legacy_keys_total,excluded.legacy_keys_total),
+			legacy_keys_remaining=excluded.legacy_keys_remaining,
+			cursor=excluded.cursor,
+			verified_at=coalesce(excluded.verified_at,p1_legacy_migration_state.verified_at),
+			cleaned_at=coalesce(excluded.cleaned_at,p1_legacy_migration_state.cleaned_at),
+			updated_at=now()`,
+		versionID, status, lastError, distSHA, manifestSHA, legacyTotal, legacyRemaining, cursor, verified, cleaned)
+	if err != nil {
+		return fmt.Errorf("写入回填状态失败（version=%s status=%s）: %w", versionID, status, err)
+	}
+	return nil
+}
+
+// legacyKeysForVersion 返回迁移前旧对象的 key 列表（package + 每个文件）。
+func legacyKeysForVersion(version *model.WorkVersion) []string {
+	keys := make([]string, 0, len(version.Files)+1)
+	keys = append(keys, storage.PackageKey(version.ID))
+	for _, f := range version.Files {
+		keys = append(keys, storage.FileKey(version.ID, f.Path))
+	}
+	return keys
+}
+
+// existingLegacyKeys 实际回读对象存储，返回仍存在的旧 key 及数量（R-03 完成条件）。
+func (r *Runner) existingLegacyKeys(ctx context.Context, keys []string) (int, []string, error) {
+	if r.blob == nil {
+		return len(keys), keys, nil
+	}
+	existing := make([]string, 0)
+	for _, key := range keys {
+		// storage.Store 没有 Head/Exists；用 Get 区分存在/不存在（迁移对象都很小，
+		// 且完成判定需要实际回读字节，Get 结果同时可用于后续校验）。
+		_, err := r.blob.Get(ctx, key)
+		if err == nil {
+			existing = append(existing, key)
+			continue
+		}
+		if errors.Is(err, storage.ErrNotFound) {
+			continue
+		}
+		return 0, nil, fmt.Errorf("检查旧对象 %s 失败: %w", key, err)
+	}
+	return len(existing), existing, nil
+}
+
+// verifyVersionObjects 回读 dist/manifest/文件字节并校验 sha256/size（R-03 完成条件）。
+func (r *Runner) verifyVersionObjects(ctx context.Context, version *model.WorkVersion) error {
+	if r.blob == nil {
+		return errors.New("对象存储不可用，无法回读校验")
+	}
+	if version.DistSHA256 == nil || version.DistSize == nil || version.ManifestSHA256 == nil {
+		return fmt.Errorf("版本 %s 分发包字段不完整", version.ID)
+	}
+	distKey, ok := storage.BlobKey(*version.DistSHA256)
+	if !ok {
+		return fmt.Errorf("版本 %s dist 摘要非法", version.ID)
+	}
+	data, err := r.blob.Get(ctx, distKey)
+	if err != nil {
+		return fmt.Errorf("回读 tarball %s 失败: %w", *version.DistSHA256, err)
+	}
+	if int64(len(data)) != *version.DistSize {
+		return fmt.Errorf("tarball 大小 %d 与元数据 %d 不一致", len(data), *version.DistSize)
+	}
+	if bare, ok := storage.BareSHA256(*version.DistSHA256); !ok || storage.SHA256Hex(data) != bare {
+		return fmt.Errorf("tarball 字节 SHA-256 与元数据不一致")
+	}
+	manifestKey, ok := storage.ManifestKey(*version.ManifestSHA256)
+	if !ok {
+		return fmt.Errorf("版本 %s manifest 摘要非法", version.ID)
+	}
+	mdata, err := r.blob.Get(ctx, manifestKey)
+	if err != nil {
+		return fmt.Errorf("回读 manifest %s 失败: %w", *version.ManifestSHA256, err)
+	}
+	if bare, ok := storage.BareSHA256(*version.ManifestSHA256); !ok || storage.SHA256Hex(mdata) != bare {
+		return fmt.Errorf("manifest 字节 SHA-256 与元数据不一致")
+	}
+	for _, meta := range version.Files {
+		key, ok := storage.BlobKey(meta.SHA256)
+		if !ok {
+			return fmt.Errorf("文件 %s 摘要非法", meta.Path)
+		}
+		fdata, err := r.blob.Get(ctx, key)
+		if err != nil {
+			return fmt.Errorf("回读文件 %s 失败: %w", meta.Path, err)
+		}
+		if int64(len(fdata)) != meta.Size {
+			return fmt.Errorf("文件 %s 大小 %d 与元数据 %d 不一致", meta.Path, len(fdata), meta.Size)
+		}
+		if bare, ok := storage.BareSHA256(meta.SHA256); !ok || storage.SHA256Hex(fdata) != bare {
+			return fmt.Errorf("文件 %s 字节 SHA-256 与元数据不一致", meta.Path)
+		}
+	}
+	return nil
+}
+
+// storageCompletion 计算真正的完成条件：无未迁移版本、状态机全部 done、
+// 所有旧 key 实际不存在、已迁移版本字节可回读且摘要一致。
+func (r *Runner) storageCompletion(ctx context.Context) (int64, []string, error) {
+	var problems []string
+	counted := map[string]bool{}
+	remaining := int64(0)
+	countVersion := func(id, reason string) {
+		if counted[id] {
+			return
+		}
+		counted[id] = true
+		remaining++
+		problems = append(problems, reason)
+	}
+	pendingNoState := int64(0)
+	if r.hasMigrationStateTable(ctx) {
+		if err := r.store.QueryRow(ctx, `select count(*) from work_versions v
+			where (v.dist_sha256 is null or v.manifest_sha256 is null)
+			  and not exists (select 1 from p1_legacy_migration_state s where s.version_id=v.id)`).Scan(&pendingNoState); err != nil {
+			return 0, nil, err
+		}
+	} else {
+		var err error
+		pendingNoState, err = r.pendingStorageVersions(ctx)
+		if err != nil {
+			return 0, nil, err
+		}
+	}
+	if pendingNoState > 0 {
+		problems = append(problems, fmt.Sprintf("%d 个版本仍缺 dist/manifest", pendingNoState))
+	}
+	remaining += pendingNoState
+	stateDone := map[string]bool{}
+	if r.hasMigrationStateTable(ctx) {
+		rows, err := db.All[struct {
+			VersionID string `db:"version_id"`
+			Status    string `db:"status"`
+			LastError string `db:"last_error"`
+		}](ctx, r.store, `select version_id,status,coalesce(last_error,'') as last_error from p1_legacy_migration_state where status <> 'done' order by version_id`)
+		if err != nil {
+			return 0, nil, err
+		}
+		for _, row := range rows {
+			countVersion(row.VersionID, fmt.Sprintf("版本 %s 回填状态=%s %s", row.VersionID, row.Status, row.LastError))
+		}
+		doneRows, err := db.All[struct {
+			VersionID string `db:"version_id"`
+		}](ctx, r.store, `select version_id from p1_legacy_migration_state where status='done'`)
+		if err != nil {
+			return 0, nil, err
+		}
+		for _, row := range doneRows {
+			stateDone[row.VersionID] = true
+		}
+	}
+	// 扫描所有已有 dist 的版本：旧 key 必须实际为 0；已登记 done 的版本还要求回读字节一致。
+	versions, err := db.All[model.WorkVersion](ctx, r.store, `select * from work_versions where dist_sha256 is not null order by created_at, id`)
+	if err != nil {
+		return 0, nil, err
+	}
+	var residualTotal int
+	for i := range versions {
+		v := &versions[i]
+		v.Decode()
+		keys := legacyKeysForVersion(v)
+		residual, existing, err := r.existingLegacyKeys(ctx, keys)
+		if err != nil {
+			remaining++
+			problems = append(problems, fmt.Sprintf("版本 %s 旧对象检查失败: %v", v.ID, err))
+			continue
+		}
+		residualTotal += residual
+		if residual > 0 {
+			countVersion(v.ID, fmt.Sprintf("版本 %s 旧对象残留 %d 个: %s", v.ID, residual, strings.Join(existing, ", ")))
+		}
+		if stateDone[v.ID] {
+			if err := r.verifyVersionObjects(ctx, v); err != nil {
+				countVersion(v.ID, fmt.Sprintf("版本 %s 回读校验失败: %v", v.ID, err))
+			}
+		}
+	}
+	r.report.Storage.CleanupScanned = len(versions)
+	r.report.Storage.Residual = residualTotal
+	return remaining, problems, nil
+}
+
+// backfillStorage 执行旧对象迁移；R-03：完成判定不再只看 dist 是否为空，
+// 而是“状态机 done + 旧 key 实际 0 + 回读字节校验通过”，失败一定非零。
 func (r *Runner) backfillStorage(ctx context.Context, dryRun bool) error {
 	pending, err := r.pendingStorageVersions(ctx)
 	if err != nil {
@@ -672,66 +910,145 @@ func (r *Runner) backfillStorage(ctx context.Context, dryRun bool) error {
 		}
 		return nil
 	}
-	if r.registry == nil {
+	if r.registry == nil || r.blob == nil {
 		return fmt.Errorf("存储迁移需要对象存储（当前未初始化）")
 	}
-	query := `select id from work_versions
-		where dist_sha256 is null or manifest_sha256 is null
-		order by created_at asc, id asc limit $1`
+	var rows []storageSelection
 	if r.opts.CleanupOnly {
-		// 只重试清理：dist 已存在分支会回读校验并删除上次删除失败的旧对象。
-		query = `select id from work_versions
-			where dist_sha256 is not null
-			order by created_at asc, id asc limit $1`
+		// cleanup-only 需扫描所有已有 dist 的版本（包括历史上没有状态行、只剩残留旧 key 的版本），
+		// 不能只看 dist 为空，否则“提交后中断”的残留会被误判完成。
+		rows, err = db.All[storageSelection](ctx, r.store, `select id from work_versions
+			where dist_sha256 is not null and manifest_sha256 is not null
+			order by created_at, id`)
+	} else if r.hasMigrationStateTable(ctx) {
+		rows, err = db.All[storageSelection](ctx, r.store, `select id from work_versions
+			where dist_sha256 is null or manifest_sha256 is null
+			   or exists (select 1 from p1_legacy_migration_state s where s.version_id=work_versions.id and s.status <> 'done')
+			order by created_at, id limit $1`, r.opts.Limit)
+	} else {
+		rows, err = db.All[storageSelection](ctx, r.store, `select id from work_versions
+			where dist_sha256 is null or manifest_sha256 is null
+			order by created_at, id limit $1`, r.opts.Limit)
 	}
-	ids, err := db.All[struct {
-		ID string `db:"id"`
-	}](ctx, r.store, query, r.opts.Limit)
 	if err != nil {
 		return fmt.Errorf("查询待迁移版本失败: %w", err)
 	}
 	var failures []string
-	for _, row := range ids {
-		report, err := r.registry.MigrateLegacyVersion(ctx, row.ID, dryRun)
-		if err != nil {
+	lastCursor := ""
+	for _, row := range rows {
+		version, verr := db.One[model.WorkVersion](ctx, r.store, `select * from work_versions where id=$1`, row.ID)
+		if verr != nil {
 			r.report.Storage.Failed++
-			failures = append(failures, fmt.Sprintf("版本 %s 存储迁移失败: %v", row.ID, err))
+			failures = append(failures, fmt.Sprintf("版本 %s 读取失败: %v", row.ID, verr))
+			continue
+		}
+		version.Decode()
+		keys := legacyKeysForVersion(version)
+		if dryRun {
+			plan, perr := r.registry.MigrateLegacyVersion(ctx, row.ID, true)
+			if perr != nil {
+				r.report.Storage.Failed++
+				failures = append(failures, fmt.Sprintf("版本 %s 存储迁移计划失败: %v", row.ID, perr))
+				continue
+			}
+			r.report.Storage.Migrated++
+			r.report.Storage.Verified += boolInt(plan.Verified)
+			r.report.Storage.Deleted += plan.RemovedLegacy
+			lastCursor = row.ID
+			continue
+		}
+		if err := r.upsertMigrationState(ctx, row.ID, "pending", "", "", "", row.ID, len(keys), len(keys), false, false); err != nil {
+			failures = append(failures, err.Error())
+			r.report.Storage.Failed++
+			continue
+		}
+		plan, perr := r.registry.MigrateLegacyVersion(ctx, row.ID, false)
+		residual, existing, rerr := r.existingLegacyKeys(ctx, keys)
+		if rerr != nil {
+			r.report.Storage.Failed++
+			failures = append(failures, fmt.Sprintf("版本 %s 旧对象检查失败: %v", row.ID, rerr))
+			_ = r.upsertMigrationState(ctx, row.ID, "failed", rerr.Error(), "", "", row.ID, len(keys), len(keys), false, false)
+			continue
+		}
+		if perr != nil {
+			r.report.Storage.Failed++
+			failures = append(failures, fmt.Sprintf("版本 %s 存储迁移失败: %v", row.ID, perr))
+			_ = r.upsertMigrationState(ctx, row.ID, "failed", perr.Error(), "", "", row.ID, len(keys), residual, false, false)
+			continue
+		}
+		if !plan.Verified {
+			r.report.Storage.Failed++
+			failures = append(failures, fmt.Sprintf("版本 %s 未完成回读字节校验（不得判完成）", row.ID))
+			_ = r.upsertMigrationState(ctx, row.ID, "cleanup_pending", "未完成回读字节校验", "", "", row.ID, len(keys), residual, false, false)
+			continue
+		}
+		if residual > 0 {
+			r.report.Storage.Failed++
+			failures = append(failures, fmt.Sprintf("版本 %s 旧对象仍残留 %d 个，已删除 %d 个: %s",
+				row.ID, residual, plan.RemovedLegacy, strings.Join(existing, ", ")))
+			_ = r.upsertMigrationState(ctx, row.ID, "cleanup_pending",
+				fmt.Sprintf("旧对象残留 %d 个", residual), plan.DistSHA256, plan.ManifestSHA256, row.ID, len(keys), residual, true, false)
 			continue
 		}
 		r.report.Storage.Migrated++
 		r.report.Storage.Verified++
-		r.report.Storage.Deleted += report.RemovedLegacy
+		r.report.Storage.Deleted += plan.RemovedLegacy
 		r.report.Storage.Items = append(r.report.Storage.Items, StorageItem{
-			VersionID: report.VersionID, WorkID: report.WorkID,
-			DistSHA256: report.DistSHA256, DistSize: report.DistSize, ManifestSHA256: report.ManifestSHA256,
-			Verified: report.Verified, RemovedLegacy: report.RemovedLegacy, Warnings: report.Warnings,
+			VersionID: plan.VersionID, WorkID: plan.WorkID,
+			DistSHA256: plan.DistSHA256, DistSize: plan.DistSize, ManifestSHA256: plan.ManifestSHA256,
+			Verified: plan.Verified, RemovedLegacy: plan.RemovedLegacy, Warnings: plan.Warnings,
 		})
+		if uerr := r.upsertMigrationState(ctx, row.ID, "done", "", plan.DistSHA256, plan.ManifestSHA256, row.ID, len(keys), 0, true, true); uerr != nil {
+			failures = append(failures, uerr.Error())
+			r.report.Storage.Failed++
+		}
+		lastCursor = row.ID
 	}
-	if r.opts.CleanupOnly {
-		// 清理模式不改变“待迁移”剩余口径，只统计本轮清理成功/失败。
-		r.report.Storage.Remaining = 0
-	} else if dryRun {
-		remaining := pending - int64(len(ids))
+	r.report.Storage.Cursor = lastCursor
+	if !dryRun && lastCursor != "" && r.hasMigrationStateTable(ctx) {
+		if _, err := r.store.Exec(ctx, `update p1_migration_progress set cursor=$1, run_id=$2, updated_at=now() where name='legacy_storage'`,
+			lastCursor, r.report.GeneratedAt.Format(time.RFC3339)); err != nil {
+			failures = append(failures, fmt.Sprintf("更新回填游标失败: %v", err))
+		}
+	}
+	if dryRun {
+		remaining := pending - int64(len(rows))
 		if remaining < 0 {
 			remaining = 0
 		}
 		r.report.Storage.Remaining = remaining
 	} else {
-		remaining, err := r.pendingStorageVersions(ctx)
-		if err != nil {
-			return fmt.Errorf("统计剩余待迁移版本失败: %w", err)
+		remaining, problems, cerr := r.storageCompletion(ctx)
+		if cerr != nil {
+			return fmt.Errorf("回填完成判定失败（不能签完成）: %w", cerr)
 		}
 		r.report.Storage.Remaining = remaining
-	}
-	if r.report.Storage.Remaining > 0 && !r.opts.AllowPartial {
-		r.report.Warnings = append(r.report.Warnings,
-			fmt.Sprintf("仍有 %d 个版本未完成旧对象迁移（本批上限 %d）", r.report.Storage.Remaining, r.opts.Limit))
+		if len(problems) > 0 {
+			r.report.Warnings = append(r.report.Warnings, problems...)
+		}
 	}
 	if len(failures) > 0 {
 		r.report.Failures = append(r.report.Failures, failures...)
-		return fmt.Errorf("有 %d 个版本的旧对象存储迁移失败", len(failures))
+		return fmt.Errorf("有 %d 个版本未完成旧对象迁移/校验/清理（exit 非零，schema 不应收紧）", len(failures))
 	}
+	r.report.Storage.Failed += 0
 	return nil
+}
+
+func boolInt(v bool) int {
+	if v {
+		return 1
+	}
+	return 0
+}
+
+func containsString(items []string, want string) bool {
+	for _, item := range items {
+		if item == want {
+			return true
+		}
+	}
+	return false
 }
 
 // pendingStorageVersions 返回仍缺 dist/manifest 的版本数（剩余/未完成判定）。

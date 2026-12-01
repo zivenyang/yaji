@@ -37,7 +37,7 @@ func TestAgentEntryPointsAndEvidence(t *testing.T) {
 		name, _ := m["name"].(string)
 		toolMap[name] = m
 	}
-	for _, name := range []string{"yaji_list_feedback_todo", "yaji_get_approval", "yaji_admin_takedown_version", "yaji_record_version_evidence"} {
+	for _, name := range []string{"yaji_get_approval", "yaji_admin_takedown_version", "yaji_record_version_evidence"} {
 		tool := toolMap[name]
 		if tool == nil {
 			t.Fatalf("tools/list 缺少工具 %s", name)
@@ -58,21 +58,25 @@ func TestAgentEntryPointsAndEvidence(t *testing.T) {
 		}
 	}
 
-	// 维护者待办：公开作品上的 quality 反馈。
+	// 架构收敛：旧 quality 工作流工具已删除；report 举报兜底保留。
+	for _, removed := range []string{"yaji_list_feedback_todo", "yaji_track_feedback", "yaji_resolve_feedback", "yaji_submit_feedback", "yaji_list_my_feedback"} {
+		if toolMap[removed] != nil {
+			t.Fatalf("tools/list 不得再暴露旧 quality 工作流工具 %s", removed)
+		}
+	}
 	workID := owner.createWork("Agent 公开作品", "site")
 	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("agent v1"))
 	e.publishPublic(t, owner, admin, workID, v["id"].(string))
-	reporter.mustStatus(http.StatusCreated, http.MethodPost, "/api/works/"+workID+"/feedback", map[string]any{
-		"versionId": v["id"], "kind": "quality", "title": "待办反馈", "expected": "正确", "actual": "错误",
-	})
-	isErr, res := mcpCallTool(t, e.origin, ownerToken, "yaji_list_feedback_todo", map[string]any{}, "")
+	// 架构收敛：旧 quality 工具已删除；report 通过新工具/HTTP 兜底。
+	isErr, res := mcpCallTool(t, e.origin, ownerToken, "yaji_submit_report", map[string]any{
+		"workId": workID, "versionId": v["id"], "title": "举报兜底",
+	}, "")
 	if isErr {
-		t.Fatalf("维护者待办工具失败: %+v", res)
+		t.Fatalf("yaji_submit_report 失败: %+v", res)
 	}
-	items, _ := res["object"].(map[string]any)["items"].([]any)
-	if len(items) == 0 {
-		t.Fatalf("维护者待办应包含 quality 反馈: %+v", res)
-	}
+	reporter.mustStatus(http.StatusCreated, http.MethodPost, "/api/works/"+workID+"/feedback", map[string]any{
+		"versionId": v["id"], "kind": "report", "title": "举报兜底保留",
+	})
 
 	// 按 ID 查审批（manual 模式专属，默认模式不产生审批）。
 	e.cfg.PublishReview = "manual"

@@ -1,0 +1,15 @@
+{
+  "uploadId": "up_f9sta2jsvbsg2vcfqlog",
+  "filename": "hello.html",
+  "mode": "single",
+  "partSize": null,
+  "partCount": 1,
+  "parts": [],
+  "url": "http://localhost:18080/api/transfers/uploads/up_f9sta2jsvbsg2vcfqlog?token=<redacted>",
+  "method": "PUT",
+  "headers": {
+    "Content-Type": "application/octet-stream"
+  },
+  "expiresAt": "2026-12-01T10:32:29.11143746Z",
+  "operationId": "op_cf2krellt5gjq98ahcq0"
+}

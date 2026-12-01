@@ -23,6 +23,7 @@ import (
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
 	"yaji/internal/model"
+	"yaji/internal/policy"
 	"yaji/internal/storage"
 	"yaji/internal/workstate"
 )
@@ -183,7 +184,10 @@ func (s *Server) handleCreateUpload(w http.ResponseWriter, r *http.Request) {
 	switch mode {
 	case uploadModeSingle:
 		if req.Size < 1 || req.Size > maxSingleUploadBytes {
-			httpx.WriteError(w, r, s.invalid("单文件上传大小必须为 1 字节–10 MiB；更大内容请使用分片模式"))
+			// S-01：超限在创建会话即拒绝（413），不能上传成功后才在消费/读取阶段失败。
+			httpx.WriteError(w, r, httpx.ErrDetails(http.StatusRequestEntityTooLarge, "upload_too_large",
+				fmt.Sprintf("单文件上传不能超过 %d MiB；更大内容请使用分片模式", maxSingleUploadBytes>>20),
+				map[string]any{"maxBytes": maxSingleUploadBytes, "mode": mode}))
 			return
 		}
 		partCount = 1
@@ -278,9 +282,10 @@ func (s *Server) checkUploadQuota(ctx context.Context, ownerID string) error {
 	return nil
 }
 
-// cleanupExpiredUploadObjects 清理过期上传留下的临时对象（单文件对象 + 分片对象）。
-// 只删对象、不删 uploads 行：过期会话随后续请求仍应得到 409 upload_expired，
-// 行与分片的删除留给独立清理任务（设计 §4.10「由清理任务删除」）。幂等、失败只记日志。
+// cleanupExpiredUploadObjects 清理过期上传留下的临时对象（单文件对象 + 分片对象），
+// 并在外层事务提交后删除 uploads 行作为“已清理”进度标记（S-02）：否则按最早 20 条
+// 的查询会反复命中同一批行、游标永不推进。删除对象幂等；行删除失败保留等待下次重试。
+// 未触发清理的过期会话仍返回 409 upload_expired；清理完成后变为 404。
 func (s *Server) cleanupExpiredUploadObjects(ctx context.Context, limit int) {
 	if limit <= 0 {
 		return
@@ -293,6 +298,18 @@ func (s *Server) cleanupExpiredUploadObjects(ctx context.Context, limit int) {
 	}
 	for i := range uploads {
 		s.deleteUploadObjects(ctx, &uploads[i])
+		id := uploads[i].ID
+		// S-02：对象删除成功后删除行作为“已清理”进度标记，避免按最早 20 条的查询反复命中
+		// 同一批已清理行而永不推进；事务回滚时行恢复，下次 sweep 幂等重试（对象 NotFound 忽略）。
+		removeRow := func() {
+			if _, err := s.Store.Exec(context.Background(),
+				`delete from uploads where id=$1 and status <> 'used'`, id); err != nil {
+				s.logger.Warn("删除已清理过期上传行失败，等待重试", "uploadId", id, "error", err)
+			}
+		}
+		if !addPostCommitAction(ctx, removeRow) {
+			removeRow()
+		}
 	}
 }
 
@@ -325,8 +342,22 @@ func (s *Server) deleteUploadObjects(ctx context.Context, upload *model.Upload) 
 type uploadCleanupHooksKey struct{}
 
 type uploadCleanupHooks struct {
-	mu  sync.Mutex
-	ids []string
+	mu      sync.Mutex
+	ids     []string
+	actions []func()
+}
+
+// addPostCommitAction 登记“事务提交成功后才执行”的副作用（S-02：分片删除、过期行回收等）。
+// 无 hooks 上下文（例如直接调用 handler 的单测）返回 false，由调用方立即执行。
+func addPostCommitAction(ctx context.Context, fn func()) bool {
+	hooks, _ := ctx.Value(uploadCleanupHooksKey{}).(*uploadCleanupHooks)
+	if hooks == nil || fn == nil {
+		return false
+	}
+	hooks.mu.Lock()
+	hooks.actions = append(hooks.actions, fn)
+	hooks.mu.Unlock()
+	return true
 }
 
 // withUploadCleanupHooks 把回收任务收集器挂到 ctx；middleware/MCP 入口使用。
@@ -360,12 +391,18 @@ func (s *Server) runUploadCleanupHooks(hooks *uploadCleanupHooks) {
 	}
 	hooks.mu.Lock()
 	ids := append([]string(nil), hooks.ids...)
+	actions := append([]func(){}, hooks.actions...)
 	hooks.ids = nil
+	hooks.actions = nil
 	hooks.mu.Unlock()
 	for _, id := range ids {
 		if err := s.cleanupConsumedUploadNow(context.Background(), id); err != nil {
 			s.logger.Warn("回收已消费上传失败，保留行等待重试", "uploadId", id, "error", err)
 		}
+	}
+	// S-02：提交后才删除分片/过期行等副作用；失败只告警，后续 sweeper 兜底。
+	for _, action := range actions {
+		action()
 	}
 }
 
@@ -794,8 +831,11 @@ func (s *Server) handleCompleteUpload(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, s.conflict("upload_incomplete", "上传任务状态已变化"))
 		return
 	}
-	// 原始分片不再长期保留：合并成功后尽力删除；失败不影响上传结果（由清理任务兜底）。
-	s.deletePartObjects(r.Context(), parts)
+	// S-02：原始分片在“外层事务确认提交后”删除。handler 可能运行在幂等事务内，
+	// 在事务内直接删 S3 分片会在回滚后造成“complete 重试缺片”；无 hooks 时立即删。
+	if !addPostCommitAction(r.Context(), func() { s.deletePartObjects(context.Background(), parts) }) {
+		s.deletePartObjects(r.Context(), parts)
+	}
 	s.audit(r, "transfer.upload_complete", "upload", upload.ID, "success", "",
 		map[string]any{"sha256": actual, "size": len(assembled), "mode": upload.Mode, "partCount": partCount})
 	setOperationResult(r, map[string]any{"uploadId": upload.ID, "status": "uploaded", "sha256": actual})
@@ -986,18 +1026,7 @@ func (s *Server) canUseAgentTransfer(ctx context.Context, actor *auth.Actor, own
 func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 	ticket, err := db.One[model.Ticket](r.Context(), s.Store,
 		`select * from download_tickets where token_hash=$1`, auth.HashToken(r.PathValue("token")))
-	s.serveDownload(w, r, ticket, err, false)
-}
-
-func (s *Server) handleAgentDownload(w http.ResponseWriter, r *http.Request) {
-	actor := s.actor(r)
-	if actor == nil || actor.AccessTokenID == "" || !actor.HasScope(auth.ScopeRead) {
-		httpx.WriteError(w, r, s.notFound())
-		return
-	}
-	ticket, err := db.One[model.Ticket](r.Context(), s.Store,
-		`select * from download_tickets where id=$1 and user_id=$2`, r.PathValue("downloadId"), actor.User.ID)
-	s.serveDownload(w, r, ticket, err, true)
+	s.serveDownload(w, r, ticket, err)
 }
 
 // serveDownload 兑换下载票据：P1 起下载确定性 tarball（dist_sha256），并在每次
@@ -1007,7 +1036,7 @@ func (s *Server) handleAgentDownload(w http.ResponseWriter, r *http.Request) {
 //   - 私有作品：仅所有者且票据为私有签发、绑定凭证仍有效；否则 404；
 //   - 版本撤回/隔离/未发布：404 version_not_found，绝不回退到其他版本；
 //   - 归档作品：正常放行（归档不撤销票据，也不禁止后续兑换）。
-func (s *Server) serveDownload(w http.ResponseWriter, r *http.Request, ticket *model.Ticket, err error, bound bool) {
+func (s *Server) serveDownload(w http.ResponseWriter, r *http.Request, ticket *model.Ticket, err error) {
 	if err != nil || ticket == nil {
 		httpx.WriteError(w, r, s.notFound())
 		return
@@ -1022,47 +1051,32 @@ func (s *Server) serveDownload(w http.ResponseWriter, r *http.Request, ticket *m
 		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, workstate.CodeVersionNotFound, "指定版本不可见"))
 		return
 	}
-	// P0-02 统一分发策略：票据兑换与包/Registry dist 共用 CanDistribute。
-	// 下架 410/404、私有/撤回/隔离不出字节、allowDownload=false 403；admin/owner 治理读不能绕过。
+	// 架构收敛：票据字节授权/缓存统一由 policy 判定（capability URL 恒 private,no-store）。
 	actor := s.actor(r)
-	if derr := workstate.CanDistribute(workProjection(work), versionProjection(version),
-		workstateViewer(actor), work.AllowDownload); derr != nil {
-		status := derr.HTTPStatus
-		if derr.Code == workstate.CodeWorkTakenDown && s.Cfg.TakedownPublicStatus == "404" {
+	decision := policy.EvaluateBytesTicket(policyViewerForActor(actor),
+		policy.WorkFactsFrom(work.ID, work.OwnerID, work.Visibility, work.ModerationState,
+			work.ArchivedAt != nil, work.AllowDownload, work.AllowFork),
+		policy.VersionFactsFrom(version.ID, version.Status, version.LicenseSource,
+			version.LegalDetection, version.ScanFindings, version.ScanState, version.DistSHA256 != nil))
+	if !decision.Allowed {
+		status := decision.HTTPStatus
+		if decision.ErrorCode == "work_taken_down" && s.Cfg.TakedownPublicStatus == "404" {
 			status = http.StatusNotFound
 		}
-		httpx.WriteError(w, r, httpx.Err(status, derr.Code, derr.Message))
+		httpx.WriteError(w, r, httpx.Err(status, decision.ErrorCode, decision.Message))
 		return
 	}
 	if ticket.RevokedAt != nil || !time.Now().Before(ticket.ExpiresAt) {
 		httpx.WriteError(w, r, s.notFound())
 		return
 	}
-	if bound && (ticket.UserID == nil || !s.canUseAgentTransfer(r.Context(), actor, *ticket.UserID, ticket.AccessTokenID, auth.ScopeRead)) {
+	sameUser := ticket.UserID != nil && actor != nil && actor.User.ID == *ticket.UserID
+	bindingOK := sameUser && ticketBindingMatchesActor(actor, ticket)
+	// 票据绑定（字节/预览授权已由 policy 判定；这里只处理 capability 的持有者绑定）。
+	// 登录签发的票据（含公开票据）必须由同一用户且同一会话/访问令牌兑换：token URL 是 capability。
+	if ticket.UserID != nil && (!sameUser || !bindingOK) {
 		httpx.WriteError(w, r, s.notFound())
 		return
-	}
-	sameUser := ticket.UserID != nil && actor != nil && actor.User.ID == *ticket.UserID
-	bindingOK := sameUser && (bound || ticketBindingMatchesActor(actor, ticket))
-	switch {
-	case work.Visibility != "public":
-		// 私有作品：只允许所有者本人、私有签发且当前请求凭证正是票据绑定凭证。
-		if ticket.IssuedVisibility != "private" || ticket.UserID == nil || *ticket.UserID != work.OwnerID || !bindingOK {
-			httpx.WriteError(w, r, s.notFound())
-			return
-		}
-	case ticket.IssuedVisibility == "private":
-		// 私有签发票据在作品后来公开时仍要求绑定凭证仍有效（退出/撤销即失效）。
-		if !bindingOK {
-			httpx.WriteError(w, r, s.notFound())
-			return
-		}
-	default:
-		// 公开票据：作品仍公开时可用；匿名票据不要求登录，登录绑定的票据仍要求同一用户。
-		if ticket.UserID != nil && !sameUser {
-			httpx.WriteError(w, r, s.notFound())
-			return
-		}
 	}
 	// P1 分发内容为确定性 tarball；缺失 dist 说明版本未完成生成，不做旧原始包回退。
 	distSHA := ""
@@ -1089,8 +1103,8 @@ func (s *Server) serveDownload(w http.ResponseWriter, r *http.Request, ticket *m
 	w.Header().Set("Content-Type", "application/gzip")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
-	// 票据兑换是按凭证的私有响应：禁止共享缓存，且每次请求都重新校验分发策略。
-	w.Header().Set("Cache-Control", workstate.CacheControlPrivateNoStore)
+	// 票据兑换按凭证的私有响应：缓存结论来自 policy（capability URL 恒 private,no-store）。
+	httpx.SetCache(w, string(decision.Cache), policy.VaryHeader(decision))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("ETag", `"`+bare+`"`)
 	w.WriteHeader(http.StatusOK)

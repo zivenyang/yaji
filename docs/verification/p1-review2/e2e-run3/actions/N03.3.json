@@ -1,0 +1,10 @@
+{
+  "id": "N03.3",
+  "label": "发现流默认包含归档 + state 过滤",
+  "result": "PASS",
+  "reason": "",
+  "note": "默认发现流含归档并带徽标；state=active 排除",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/works?limit=50&state=active"
+}

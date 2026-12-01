@@ -1,0 +1,11 @@
+runId=final-20261201093208-55641
+isolation=1
+project=yaji-it-c8387f19
+network=yaji-it-c8387f19-net
+dbName=yaji_it_c8387f19
+bucket=yaji-it-c8387f19
+anonVolumes=6ca82b05e94b7fa19fc163b4f44a5e44fdbf8f84ad740752276920331fcef892 6f99b28fc0863924d13a42f2383daa1d77accfb23ded6a3efd4120501e38caed
+pgPort=55719
+rustfsPort=55720
+testExit=0
+cleanupFailures=0

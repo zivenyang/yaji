@@ -24,6 +24,7 @@ import { useAuth } from '@/lib/auth'
 import { toggleWorkTag, workEnvironments, workKinds, workTagKey } from '@/lib/domain'
 import { feedSnapshotKey, patchFeedScroll, readFeedSnapshot, shouldWriteFeedSnapshot, writeFeedSnapshot, type FeedSnapshot } from '@/lib/feed-snapshot'
 import { useI18n } from '@/lib/i18n-context'
+import { cn } from '@/lib/utils'
 import { useApiQuery } from '@/lib/use-api'
 import { workEnvironmentLabel, workKindLabel } from '@/lib/labels'
 import { discoveryFeedItems, feedCardVersionSearch, filterSavedFeedItems, savedFeedItems, savedUnavailableMessageKey, type FeedItem } from '@/lib/saved-feed'
@@ -174,7 +175,7 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
           ? <ErrorBlock error={feed.error} title={t('browse.loadFailed')} onRetry={feed.reload} />
           : feed.items.length
           ? <>
-            <ul className="grid grid-cols-1 items-stretch gap-3 [&>li]:min-w-0 min-[20rem]:grid-cols-2 sm:gap-3.5 lg:gap-4 md:grid-cols-3 min-[80rem]:grid-cols-4 min-[90rem]:grid-cols-5 min-[105rem]:grid-cols-6">
+            <ul className={cn("grid grid-cols-1 items-stretch gap-3 [&>li]:min-w-0 sm:gap-3.5 lg:gap-4 md:grid-cols-3 min-[80rem]:grid-cols-4 min-[90rem]:grid-cols-5 min-[105rem]:grid-cols-6", isSaved ? "min-[24rem]:grid-cols-2" : "min-[20rem]:grid-cols-2")}>
               {feed.items.map((item, index) => <li key={item.work.id}>
                 <FeedCard item={item} eager={index < 4} onOpen={feed.rememberPosition} />
               </li>)}
@@ -733,8 +734,10 @@ export function FeedCard({ item, eager, onOpen }: { item: FeedItem; eager: boole
     <div className="pointer-events-none relative z-0 flex h-full min-w-0 flex-col">
       <div className="relative">
         <WorkCover kind={work.kind} cover={work.cover} sampleText={work.kind === 'prompt' ? work.summary : undefined} eager={eager} />
-        {statusBadge ? <Badge variant={statusBadge.variant} className="absolute top-2 left-2 shadow-sm" aria-hidden="true">{statusBadge.label}</Badge> : null}
-        {channelBadge ? <Badge variant={channelBadge.variant} className="absolute top-2 right-2 bg-background/90 shadow-sm" aria-hidden="true">{channelBadge.label}</Badge> : null}
+        {statusBadge || channelBadge ? <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex flex-wrap items-start justify-between gap-1">
+          {statusBadge ? <Badge variant={statusBadge.variant} className="max-w-full truncate shadow-sm" aria-hidden="true">{statusBadge.label}</Badge> : null}
+          {channelBadge ? <Badge variant={channelBadge.variant} className="max-w-full truncate bg-background/90 shadow-sm" aria-hidden="true">{channelBadge.label}</Badge> : null}
+        </div> : null}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-2 sm:gap-2 sm:p-3">
         <h2 title={work.title} className="line-clamp-2 text-[15px] leading-5 font-semibold tracking-tight wrap-break-word">{work.title}</h2>

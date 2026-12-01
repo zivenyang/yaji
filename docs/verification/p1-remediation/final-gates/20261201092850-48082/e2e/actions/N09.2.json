@@ -1,0 +1,10 @@
+{
+  "id": "N09.2",
+  "label": "分享链接锁固定版 + 不存在的版本不回退",
+  "result": "PASS",
+  "reason": "",
+  "note": "",
+  "httpStatus": "404",
+  "method": "GET",
+  "path": "/api/works/wk_2s7ndim02qqja82815o0?version=9.9.9"
+}

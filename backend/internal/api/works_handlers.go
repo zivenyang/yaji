@@ -23,6 +23,8 @@ import (
 	"yaji/internal/legaldoc"
 	"yaji/internal/model"
 	"yaji/internal/packageid"
+	"yaji/internal/packages"
+	"yaji/internal/policy"
 	"yaji/internal/registry"
 	"yaji/internal/semver"
 	"yaji/internal/storage"
@@ -32,6 +34,7 @@ import (
 
 func (s *Server) handleListWorks(w http.ResponseWriter, r *http.Request) {
 	actor := s.actor(r)
+	setListCacheHeaders(w, actor)
 	q := r.URL.Query()
 	view := q.Get("view")
 	if view != "" && view != "public" && view != "saved" && view != "following" {
@@ -190,8 +193,8 @@ func (s *Server) handleGetWork(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	// P0-02 缓存分层：公开元数据短缓存；私有/下架/治理只读响应禁止缓存（含 403/404）。
-	w.Header().Set("Cache-Control", workstate.CacheControlForMetadata(workProjection(work), workstateViewer(actor)))
+	// R-02 缓存分层：仅匿名公开表示可短缓存；owner/admin/凭证/特权响应 private, no-store。
+	setMetadataCacheHeaders(w, work, actor)
 	// 读权限：公开未下架（含归档）200；下架按实例配置 410/404；私有对无权读者 404。
 	if !s.requireReadableWork(w, r, actor, work) {
 		return
@@ -201,18 +204,20 @@ func (s *Server) handleGetWork(w http.ResponseWriter, r *http.Request) {
 	var version *model.WorkVersion
 	if !query.Has("version") {
 		// 未指定版本时跟随默认版本指针；无正式版返回 null，不自动选预发布（§3.3.5）。
-		version, err = s.visibleVersion(r.Context(), work)
+		version, err = s.visibleVersion(r.Context(), work, actor)
 		if err != nil {
 			httpx.WriteError(w, r, err)
 			return
 		}
 	} else if selector == "" || !(isVersionID(selector) || isSemverSelector(selector)) {
 		// 显式 version 只接受版本 ID 或 SemVer；@latest/@next 仅用于包解析入口（裁决 c）。
+		httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
 		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "version_not_found", "指定版本不存在"))
 		return
 	} else if isVersionID(selector) {
 		version, err = s.getVersionInWork(r.Context(), work.ID, selector)
 		if err != nil {
+			httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
 			httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "version_not_found", "指定版本不存在"))
 			return
 		}
@@ -222,6 +227,7 @@ func (s *Server) handleGetWork(w http.ResponseWriter, r *http.Request) {
 		version, err = s.findVersionByExactSemver(r.Context(), work.ID, selector)
 		if err != nil {
 			if err == db.ErrNotFound {
+				httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
 				httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "version_not_found", "指定版本不存在"))
 			} else {
 				httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取版本失败"))
@@ -229,9 +235,12 @@ func (s *Server) handleGetWork(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// 固定版本链接不回退：撤回/隔离版本对非所有者一律 404 version_not_found。
-	if version != nil && !s.requireReadableVersion(w, r, actor, work, version) {
-		return
+	// 固定版本链接不回退：撤回/隔离/未确认旧版对非所有者一律 404。
+	// 缓存头由 requireReadableVersion 的 policy 决策统一写入（拒绝 private,no-store）。
+	if version != nil {
+		if !s.requireReadableVersion(w, r, actor, work, version) {
+			return
+		}
 	}
 	cards, err := s.buildCards(r.Context(), actor, []model.Work{*work})
 	if err != nil {
@@ -261,6 +270,18 @@ type createWorkRequest struct {
 	Summary   string   `json:"summary"`
 	Tags      []string `json:"tags"`
 	AllowFork bool     `json:"allowFork"`
+}
+
+// setMetadataCacheHeaders 缓存结论只由 policy 产生（handler 不再自行判断身份）。
+func setMetadataCacheHeaders(w http.ResponseWriter, work *model.Work, actor *auth.Actor) {
+	d := policy.Evaluate(policyViewer(actor), policyWork(work), nil, policy.ActionReadMetadata)
+	httpx.SetCache(w, string(d.Cache), d.Vary)
+}
+
+// setListCacheHeaders 列表响应缓存策略（匿名公开短缓存，登录 private,no-store）。
+func setListCacheHeaders(w http.ResponseWriter, actor *auth.Actor) {
+	d := policy.CacheForList(policyViewer(actor))
+	httpx.SetCache(w, string(d.Cache), d.Vary)
 }
 
 func (s *Server) handleCreateWork(w http.ResponseWriter, r *http.Request) {
@@ -322,15 +343,51 @@ func (s *Server) handleCreateWork(w http.ResponseWriter, r *http.Request) {
 		ModerationState: "clear", IssuesEnabled: true, IssuesVisibility: "internal",
 		AllowDownload: true, ShowInstallCount: true,
 	}
-	_, err = s.Store.Exec(r.Context(), `insert into works(id,owner_id,title,kind,summary,visibility,allow_fork,featured,
-			tags,cover,environment,network,revision,ever_public,created_at,updated_at,slug,kind_source,kind_confidence,
-			moderation_state,issues_enabled,issues_visibility,allow_download,show_install_count)
-		values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)`,
-		work.ID, work.OwnerID, work.Title, work.Kind, work.Summary, work.Visibility, work.AllowFork, work.Featured,
-		work.Tags, work.Cover, work.Environment, work.Network, work.Revision, work.EverPublic,
-		work.CreatedAt, work.UpdatedAt, work.Slug, work.KindSource, work.KindConfidence,
-		work.ModerationState, work.IssuesEnabled, work.IssuesVisibility, work.AllowDownload, work.ShowInstallCount)
+	// A-05：创建作品与占名检查同事务；先锁 (owner,slug) 再查墓碑/别名/作品占名，
+	// 避免并发创建拿到同一 slug。自动选名已把未过期墓碑计入 taken，正常情况下不会冲突。
+	insertWork := func(tx pgx.Tx) error {
+		_, ierr := tx.Exec(r.Context(), `insert into works(id,owner_id,title,kind,summary,visibility,allow_fork,featured,
+				tags,cover,environment,network,revision,ever_public,created_at,updated_at,slug,kind_source,kind_confidence,
+				moderation_state,issues_enabled,issues_visibility,allow_download,show_install_count)
+			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)`,
+			work.ID, work.OwnerID, work.Title, work.Kind, work.Summary, work.Visibility, work.AllowFork, work.Featured,
+			work.Tags, work.Cover, work.Environment, work.Network, work.Revision, work.EverPublic,
+			work.CreatedAt, work.UpdatedAt, work.Slug, work.KindSource, work.KindConfidence,
+			work.ModerationState, work.IssuesEnabled, work.IssuesVisibility, work.AllowDownload, work.ShowInstallCount)
+		return ierr
+	}
+	err = s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
+		for attempt := 0; attempt < 5; attempt++ {
+			if lerr := packages.LockNameClaimTx(r.Context(), tx, work.OwnerID, slug); lerr != nil {
+				return lerr
+			}
+			claim, cerr := packages.CheckNameClaimTx(r.Context(), tx, work.OwnerID, slug, now)
+			if cerr != nil {
+				return cerr
+			}
+			if claim != nil && claim.Taken {
+				if len(claim.Suggestions) > 0 {
+					slug = claim.Suggestions[0]
+					work.Slug = &slug
+					continue
+				}
+				return httpx.ErrDetails(http.StatusConflict, "slug_taken", "该 slug 已被占用",
+					map[string]any{"suggestions": claim.Suggestions, "reason": claim.Reason})
+			}
+			work.Slug = &slug
+			return insertWork(tx)
+		}
+		return httpx.Err(http.StatusConflict, "slug_taken", "无法分配可用 slug，请重试")
+	})
 	if err != nil {
+		if ae, ok := err.(*httpx.APIError); ok {
+			httpx.WriteError(w, r, ae)
+			return
+		}
+		if db.IsUniqueViolation(err) {
+			httpx.WriteError(w, r, s.conflict("slug_taken", "该 slug 已被占用"))
+			return
+		}
 		s.audit(r, "work.create", "work", "", "failed", "db_error", nil)
 		s.logger.Error("创建作品失败", "error", err)
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "创建作品失败"))
@@ -344,6 +401,21 @@ func (s *Server) handleCreateWork(w http.ResponseWriter, r *http.Request) {
 	s.audit(r, "work.create", "work", work.ID, "success", "", map[string]any{"kind": kindValue(work.Kind), "slug": slug})
 	setOperationResult(r, map[string]any{"workId": work.ID, "status": "private"})
 	httpx.WriteJSON(w, http.StatusCreated, cards[0])
+}
+
+// rejectUnknownFields 执行严格 JSON：PATCH 只接受显式 allowlist 字段，否则
+// 400 unknown_field（旧字段不再特殊识别/兼容）。
+func rejectUnknownFields(raw map[string]json.RawMessage, allowed ...string) error {
+	known := make(map[string]bool, len(allowed))
+	for _, f := range allowed {
+		known[f] = true
+	}
+	for field := range raw {
+		if !known[field] {
+			return httpx.ErrDetails(http.StatusBadRequest, "unknown_field", "未知字段："+field, map[string]any{"field": field})
+		}
+	}
+	return nil
 }
 
 // handlePatchWork 处理作品元数据与可见性；P1 默认放行（auto 模式 200），manual 保留 202 审批。
@@ -367,12 +439,12 @@ func (s *Server) handlePatchWork(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, s.invalid("没有可更新的字段"))
 		return
 	}
-	// 旧客户端字段同批删除：显式发送已移除字段返回 field_removed（§5.4、§10.11）。
-	for _, removed := range []string{"recommendedVersionId", "visibleVersionId"} {
-		if _, ok := raw[removed]; ok {
-			httpx.WriteError(w, r, httpx.Err(http.StatusBadRequest, "field_removed", "字段 "+removed+" 已移除，默认版本由服务端按 SemVer 自动维护"))
-			return
-		}
+	// 严格 JSON：未知字段（含已删除的旧字段）一律 400 unknown_field，不保留旧错误码兼容。
+	if err := rejectUnknownFields(raw, "visibility", "issuesVisibility", "confirm", "summary", "tags",
+		"allowFork", "allowDownload", "showInstallCount", "issuesEnabled", "kind", "docSubtype",
+		"slug", "legalDefaults"); err != nil {
+		httpx.WriteError(w, r, err)
+		return
 	}
 	if visRaw, ok := raw["visibility"]; ok {
 		// 可见性可单独提交，也可与 issuesVisibility 同批提交：后者用于首次公开时显式保留 internal。
@@ -555,6 +627,20 @@ func (s *Server) handlePatchWork(w http.ResponseWriter, r *http.Request) {
 	var updated *model.Work
 	if newSlug != nil && work.Slug != nil && *work.Slug != *newSlug {
 		err = s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
+			// A-05：改名先对 (owner, slug) 取事务级 advisory lock 并复查占用
+			//（works/未过期别名/未过期墓碑），避免先查后写的并发复用。
+			if lerr := packages.LockNameClaimTx(r.Context(), tx, work.OwnerID, *newSlug); lerr != nil {
+				return lerr
+			}
+			claim, cerr := packages.CheckNameClaimTx(r.Context(), tx, work.OwnerID, *newSlug, time.Now().UTC())
+			if cerr != nil {
+				return cerr
+			}
+			if claim != nil && claim.Taken {
+				return httpx.ErrDetails(http.StatusConflict, "slug_taken", "该 slug 已被占用", map[string]any{
+					"suggestions": claim.Suggestions, "reason": claim.Reason, "releasableAt": claim.ReleasableAt,
+				})
+			}
 			if _, aerr := tx.Exec(r.Context(), `insert into work_slug_aliases(owner_id,old_slug,work_id,created_at,expires_at)
 				values($1,$2,$3,now(),now()+interval '90 days') on conflict do nothing`, work.OwnerID, *work.Slug, work.ID); aerr != nil {
 				return aerr
@@ -567,6 +653,10 @@ func (s *Server) handlePatchWork(w http.ResponseWriter, r *http.Request) {
 		updated, err = db.One[model.Work](r.Context(), s.Store, updateSQL, args...)
 	}
 	if err != nil {
+		if ae, ok := err.(*httpx.APIError); ok {
+			httpx.WriteError(w, r, ae)
+			return
+		}
 		if db.IsUniqueViolation(err) {
 			httpx.WriteError(w, r, s.conflict("slug_taken", "该 slug 已被占用"))
 			return
@@ -590,12 +680,14 @@ func (s *Server) handlePatchVisibility(w http.ResponseWriter, r *http.Request, a
 	}
 	switch vis {
 	case "public":
+		// A-01：先鉴权/状态守卫，再判断同值幂等；非作者不能通过同值请求拿到卡片，
+		// 归档/下架也必须返回 409/410 而不是 200。
+		if !s.guardWorkWrite(w, r, actor, work, workstate.ActionChangeVisibility) {
+			return
+		}
 		if work.Visibility == "public" {
 			// 幂等：已公开直接返回当前卡片，不产生审批。
 			s.writeWorkCard(w, r, actor, work)
-			return
-		}
-		if !s.guardWorkWrite(w, r, actor, work, workstate.ActionChangeVisibility) {
 			return
 		}
 		if work.Kind == nil {
@@ -878,7 +970,17 @@ func (s *Server) guardPublicRelease(w http.ResponseWriter, r *http.Request, vers
 		needs, conflict, details = legalStatusForVersion(target)
 		message = "公开发布前需要确认版权协议检测结果"
 	} else {
-		needs, conflict, details = legalPublishStatus(versions)
+		// R-01：公开切换必须校验**所有将公开的已发布版本**，不能只看 default/latest；
+		// 否则“旧未确认 published + 新已确认”的作品会整体公开后仍暴露未确认旧版。
+		for i := range versions {
+			if versions[i].Status != workstate.VersionPublished {
+				continue
+			}
+			needs, conflict, details = legalStatusForVersion(&versions[i])
+			if needs {
+				break
+			}
+		}
 	}
 	if needs {
 		code := "legal_confirmation_required"
@@ -957,6 +1059,16 @@ func (s *Server) takenSlugs(ctx context.Context, ownerID string) (map[string]boo
 	for _, row := range aliases {
 		taken[strings.ToLower(row.OldSlug)] = true
 	}
+	// A-05：未过期墓碑（默认 90 天）同样占名，自动 dedupe/建议候选不得给出墓碑 slug。
+	tombstones, err := db.All[struct {
+		Slug string `db:"slug"`
+	}](ctx, s.Store, `select slug from work_slug_tombstones where owner_id=$1 and expires_at > now()`, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range tombstones {
+		taken[strings.ToLower(row.Slug)] = true
+	}
 	return taken, nil
 }
 
@@ -1009,7 +1121,7 @@ func (s *Server) handleListVersions(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	w.Header().Set("Cache-Control", workstate.CacheControlForMetadata(workProjection(work), workstateViewer(actor)))
+	setMetadataCacheHeaders(w, work, actor)
 	if !s.requireReadableWork(w, r, actor, work) {
 		return
 	}
@@ -1020,8 +1132,8 @@ func (s *Server) handleListVersions(w http.ResponseWriter, r *http.Request) {
 	}
 	// SemVer 倒序（同优先级 published_at/id 兜底），而不是上传/发布时间（§3.3.5）。
 	sortVersionsSemverDesc(rows)
-	// 以服务端实时选择结果标记 isDefault/isLatest（与指针重算同源，避免读侧漂移）。
-	sel := workstate.SelectVersions(versionRefs(rows))
+	// R-01：default/latest 在公开表示中只解析可公开暴露版本（授权结论由 policy 给出）。
+	sel := exposableSelection(work, rows)
 	// 非所有者只看已发布版本；所有者可看全部状态（Studio 需要）。
 	visible := make([]model.WorkVersion, 0, len(rows))
 	for i := range rows {
@@ -1085,7 +1197,7 @@ func (s *Server) handleCreateVersion(w http.ResponseWriter, r *http.Request) {
 		s.audit(r, "version.create", "work", work.ID, "failed", "multipart_invalid", nil)
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			httpx.WriteError(w, r, httpx.Err(http.StatusRequestEntityTooLarge, "invalid", "请求体超过 12 MiB 上限"))
+			httpx.WriteError(w, r, httpx.Err(http.StatusRequestEntityTooLarge, "invalid", fmt.Sprintf("请求体超过 %d MiB 上限", httpx.MaxUploadBody>>20)))
 		} else {
 			httpx.WriteError(w, r, s.invalid("multipart 请求格式不正确"))
 		}
@@ -1148,8 +1260,11 @@ func (s *Server) handleCreateVersion(w http.ResponseWriter, r *http.Request) {
 			httpx.WriteError(w, r, s.invalid("读取上传文件失败"))
 			return
 		}
-		if int64(len(data)) > 10<<20 {
-			httpx.WriteError(w, r, httpx.Err(http.StatusRequestEntityTooLarge, "invalid", "制品超过 10 MiB 上限"))
+		// S-01：合并后版本包上限与 artifacts/传输一致（100 MiB）；单文件 ≤10 MiB 由
+		// artifacts 校验与上传会话限制，不能在这里用过期的 10 MiB 硬编码误拒。
+		if int64(len(data)) > artifacts.DefaultLimits.MaxPackageBytes {
+			httpx.WriteError(w, r, httpx.Err(http.StatusRequestEntityTooLarge, "invalid",
+				fmt.Sprintf("制品超过 %d MiB 上限", artifacts.DefaultLimits.MaxPackageBytes>>20)))
 			return
 		}
 		packageBytes = data
@@ -1458,6 +1573,10 @@ func (s *Server) handleWithdrawVersion(w http.ResponseWriter, r *http.Request) {
 		if tag.RowsAffected() != 1 {
 			return errors.New("version state changed")
 		}
+		// A-03：撤回立即撤销该版本的预览/下载票据，旧凭证 URL 不得继续兑换字节。
+		if rerr := revokeVersionTickets(r.Context(), tx, version.ID); rerr != nil {
+			return rerr
+		}
 		defaultID, latestID, uerr = recomputeVersionPointers(r.Context(), tx, work.ID)
 		return uerr
 	})
@@ -1507,6 +1626,10 @@ func (s *Server) handlePatchVersion(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(raw) == 0 {
 		httpx.WriteError(w, r, s.invalid("没有可更新的字段"))
+		return
+	}
+	if err := rejectUnknownFields(raw, "prerelease", "license", "copyright"); err != nil {
+		httpx.WriteError(w, r, err)
 		return
 	}
 	args := []any{}
@@ -1702,6 +1825,20 @@ func (s *Server) handleForkVersion(w http.ResponseWriter, r *http.Request) {
 		}
 		if vis != workstate.VisibilityPublic || !allow || moderation == workstate.ModerationTakenDown || status != workstate.VersionPublished {
 			return errForkUnavailable
+		}
+		// A-05：Fork 生成的新 slug 同样先锁 (owner,slug) 并复查墓碑/别名/作品占名，
+		// 墓碑期内不得复用旧包名；冲突返回 409 + suggestions。
+		if lerr := packages.LockNameClaimTx(r.Context(), tx, actor.User.ID, slug); lerr != nil {
+			return lerr
+		}
+		claim, cerr := packages.CheckNameClaimTx(r.Context(), tx, actor.User.ID, slug, now)
+		if cerr != nil {
+			return cerr
+		}
+		if claim != nil && claim.Taken {
+			return httpx.ErrDetails(http.StatusConflict, "slug_taken", "该 slug 已被占用", map[string]any{
+				"suggestions": claim.Suggestions, "reason": claim.Reason, "releasableAt": claim.ReleasableAt,
+			})
 		}
 		tagsJSON, _ := json.Marshal(newWork.Tags)
 		_, err = tx.Exec(r.Context(), `insert into works(id,owner_id,title,kind,summary,visibility,allow_fork,featured,

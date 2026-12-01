@@ -1,0 +1,10 @@
+{
+  "id": "N10.1",
+  "label": "只读 Registry .well-known",
+  "result": "FAIL",
+  "reason": "Registry .well-known HTTP 404",
+  "note": "",
+  "httpStatus": "404",
+  "method": "GET",
+  "path": "/api/registry/.well-known"
+}

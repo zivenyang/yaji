@@ -1,0 +1,10 @@
+{
+  "id": "N06.4",
+  "label": "首次发布后改 slug 409",
+  "result": "PASS",
+  "reason": "",
+  "note": "",
+  "httpStatus": "409",
+  "method": "PATCH",
+  "path": "/api/works/wk_3p1il2spuor49nfmhib0"
+}
