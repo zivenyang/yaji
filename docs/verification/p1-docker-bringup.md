@@ -279,3 +279,82 @@ seed 幂等复跑：0 新增 / 跳过 19
 
 最终栈保持运行（未再 down/重建），供 lead 重跑 `make test-integration` 与 qa 执行 `scripts/docker-smoke.sh` 正式证据：
 `YAJI_SMOKE_BASE_URL=http://localhost:18080 YAJI_PREVIEW_BASE_URL=http://127.0.0.1:18081 bash scripts/docker-smoke.sh`。
+
+---
+
+## 8. 独立评审 REJECT 整改后最终重建（2026-12-01，整改复评环境）
+
+> §7 的镜像（`ae7831d2`/`f207845`）与数据早于独立评审 REJECT 后的整改，**不得再作为正式验收证据**；本节为整改后按 lead 授权窗口重建的最终栈。
+
+**代码基线：** lead 冻结 `7ce580d`（整改 + 最终门禁证据）；实际构建 HEAD=`7c7fd17`（`7ce580d..7c7fd17` 仅改 `scripts/docker-smoke.sh` 显式透传内层 smoke 的 allowlist/期望实例，无 Go/Web 业务代码差异）。
+**镜像：** `yaji-app:local 453076ee13eb`、`yaji-frontend:local 5a7d767b2b63`（构建于 2026-12-01T05:41–05:42Z）。
+
+### 8.1 操作
+
+```sh
+cd /Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p1-publish-model
+# 删除整改前的临时栈与其中间卷（不碰旧 yaji 卷；旧 project 已在 §7 停止）
+COMPOSE_PROJECT_NAME=yaji-p1 docker compose --profile stack down -v
+# 标准端口 + 无 override + 全新卷重建并启动（seed 一次性容器随 up 执行）
+COMPOSE_PROJECT_NAME=yaji-p1 docker compose --profile stack up -d --build
+```
+
+容器（`docker compose --profile stack ps`）：
+
+```text
+yaji-p1-app-1        Up (healthy)  127.0.0.1:18088->8088/tcp, 127.0.0.1:18081->8089/tcp
+yaji-p1-frontend-1   Up (healthy)  127.0.0.1:18080->80/tcp
+yaji-p1-postgres-1   Up (healthy)  127.0.0.1:55432->5432/tcp
+yaji-p1-rustfs-1     Up           127.0.0.1:59000->9000/tcp, 127.0.0.1:59001->9001/tcp
+yaji-p1-seed-1       Exited (0)
+```
+
+### 8.2 最终数据（标准端口、无 override、新卷）
+
+```text
+schema_migrations：1..10（含 0010_p1_legacy_archived_privatize.sql）
+works=16；versions=19；null_slug=0；works.slug is_nullable=NO；versions_without_dist=0
+seed 首次：用户新增 3 / 作品新增 16 / 版本新增 19
+session.instance = {id:"yaji-docker", mode:"intranet", publishReview:"auto", previewEnabled:true, registrationEnabled:true}
+```
+
+### 8.3 内层 smoke（`cmd/yaji-smoke`，真实 HTTP+OAuth+MCP 全链路）
+
+```sh
+cd backend
+YAJI_SMOKE_BASE_URL=http://localhost:18080 \
+YAJI_PREVIEW_BASE_URL=http://127.0.0.1:18081 \
+YAJI_DEV_PASSWORD=yaji-dev-only \
+YAJI_SMOKE_ALLOWED_ORIGINS=http://localhost:18080 \
+YAJI_SMOKE_EXPECT_INSTANCE_ID=yaji-docker \
+go run ./cmd/yaji-smoke
+```
+
+结果：**PASS 52 / FAIL 0（exit 0）**；日志 `/tmp/p1-remediation-smoke.log`。
+
+### 8.4 HTTP / OAuth+MCP / 预览复验
+
+| 项 | 结果 | 日志 |
+|---|---|---|
+| HTTP（frontend/healthz/session/works/公开详情/packument/resolve/dist/Registry/llms/OAuth 发现/MCP 401） | **23/23 PASS** | `/tmp/p1-remediation-http.log` |
+| OAuth PKCE + MCP（initialize/tools/list=**63**/P1 工具齐全且旧名不存在/whoami/get_package/get_work(packageRef)） | **12/12 PASS** | `/tmp/p1-remediation-mcp.log` |
+| 预览票据（@mingjing/ridge 匿名→18081 200+CSP sandbox+no-store+正文） | **8/8 PASS** | `/tmp/p1-remediation-preview.log` |
+
+### 8.5 正式 docker-smoke 调用（供 lead/qa）
+
+`scripts/docker-smoke.sh` 在 HEAD `7c7fd17` 已显式透传内层 smoke 的 `YAJI_SMOKE_ALLOWED_ORIGINS` / `YAJI_SMOKE_EXPECT_INSTANCE_ID`；正式证据命令：
+
+```sh
+YAJI_DOCKER_SMOKE_PROJECT=yaji-p1 \
+YAJI_SMOKE_BASE_URL=http://localhost:18080 \
+YAJI_PREVIEW_BASE_URL=http://127.0.0.1:18081 \
+YAJI_SMOKE_ALLOWED_ORIGINS=http://localhost:18080 \
+YAJI_SMOKE_EXPECT_INSTANCE_ID=yaji-docker \
+bash scripts/docker-smoke.sh
+```
+
+### 8.6 状态与限制
+
+- 本栈**保持运行、不再 down/重建**，供 lead 跑 `make docker-smoke` 与 reviewer 复评取证。
+- 构建期本机无法访问 docker.io；Dockerfile 已按 §3 移除外部 `# syntax` frontend 依赖，使用本地缓存基础镜像离线构建成功。
+- 本节镜像为整改后最终候选镜像；若冻结代码再变更，需重新执行 8.1–8.4 并更新本节。

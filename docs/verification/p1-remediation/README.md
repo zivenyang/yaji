@@ -28,7 +28,7 @@
   - 建桶、容器创建、清理任一失败均非零；输出目录唯一 `integration-runs/<runId>/`（run.log/metadata/result）。
 - `cmd/yaji-smoke`：新增 `YAJI_SMOKE_ALLOWED_ORIGINS` + `YAJI_SMOKE_EXPECT_INSTANCE_ID` preflight；清理失败计 FAIL；只停用 `smoke-*` 临时账号，绝不触碰共享 seed 账号（admin/linjian/mingjing），实测 smoke 52/0 后 admin 仍可登录。
 - `scripts/p1-isolation-negative-controls.sh`：6/6 通过（test-integration 默认拒绝、external 缺 allowlist、smoke 缺 allowlist/错 allowlist/错实例 ID、e2e 输出目录复用）；证据 `isolation-negative-controls/`。
-- 隔离集成测试实测：临时 project/网络/随机端口/自建 bucket 成功；当前 7 个非 QA 用例因 P0-02/回填 WIP 中间态红，属 owner 修复范围（修复完成后重跑对照）。
+- 隔离集成测试实测：临时 project/网络/随机端口/自建 bucket 成功。整改后的最终串行全量（独立库 `yaji_it_final`/桶 `yaji-it-final`）为 **22 包 ok、0 FAIL、exit 0**（见 `lead-final/integration.log`）。
 
 ## P1-12 事件维度与留存
 
@@ -56,3 +56,17 @@
 | cleanup 运行 | `YAJI_TEST_ISOLATION=1 bash scripts/p1-analytics-cleanup-check.sh` | PASS |
 
 原始日志均在对应 `<runId>/` 或 `/tmp/p1qa/` 中同步保留；不得以旧 PASS 复用。
+
+## 最终门禁（lead，整改冻结后）
+
+冻结 commit：`7c7fd17`（代码）+ 最终证据提交。全部命令在新库/新桶/新栈执行，旧 PASS 不复用。
+
+| 门禁 | 结果 | 证据 |
+|---|---|---|
+| `make verify` | **exit 0**（Go 全包；Web 122/122、typecheck、build） | `lead-final/verify-final.log` |
+| 全量集成（独立 `yaji_it_final`/`yaji-it-final`，无并发测试） | **exit 0，22 包 ok** | `lead-final/integration.log` |
+| `make smoke`（8098 新实例/新库/新桶） | **PASS 52 / FAIL 0，exit 0** | `lead-final/smoke.log` |
+| `YAJI_E2E_STRICT=1`（allowlist+实例 ID+新证据目录） | **PASS 64 / FAIL 0 / PEND 0 / SKIP 2，exit 0**（仅白名单 N09.5/N10.5） | `lead-final/e2e-summary.txt` |
+| `p1-e2e-negative-controls.sh`（错误 admin 等 5 例） | **5/5 均按预期非零**（含 `ADMIN_CREDENTIALS_MISSING`） | `lead-final/negative-controls.log` |
+| `docker-smoke`（整改后重建镜像 `453076ee13eb`/`5a7d767b2b63`，project `yaji-p1`） | **PASS 36 / FAIL 0**（内含 yaji-smoke 52/0），exit 0 | `lead-final/docker-smoke.log`；`p1-docker-bringup.md §8` |
+| 隔离负控（test-integration/smoke/e2e） | **6/6 通过** | `isolation-negative-controls/` |
