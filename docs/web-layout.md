@@ -67,5 +67,19 @@ P1 起 Web 必须把「固定版本 / 默认版本 / 预发布 / 归档 / 下架
 - **Studio：** 创建页无类型下拉，上传后显示「已识别为：文档集 · N 个文件」与修改入口；版权协议卡展示候选/证据/冲突，作者选择即最终（含「未声明」）；首次发布前可改 `@owner/slug`，发布后只读；版本列表区分正式/预发布、默认安装与最新版本，不提供「设为推荐版本」；归档作品维护页整体只读，仅保留解档/删除。
 - **后台：** 默认没有「首次公开审批」队列（`instance.publishReview=manual` 才显示）；内容治理列公开 + 已下架作品；申诉/隔离队列与 Registry 健康只读可见；总览计数为举报、申诉、隔离、失败作业、活跃成员，不默认统计审批。
 - **收藏：** 作品级收藏；卡片展示作品当前状态（正常/已归档/已下架/不可读），不再出现「收藏版本已撤回」。
-- **P1 路由：** `/`、`/works/$workId`、`/users/$userId`、`/studio`、`/studio/works/$workId`、`/admin`、`/admin/content`、`/admin/moderation`、`/admin/members`、`/admin/audit`、`/connect`；Issues/运营看板路由 P2/P3 再加。
+- **P1 路由：** `/`、`/works/$workId`、`/users/$userId`、`/studio`、`/studio/works/$workId`、`/admin`、`/admin/content`、`/admin/moderation`、`/admin/members`、`/admin/audit`、`/connect`；运营看板路由 P3 再加。
 - **用词：** 用户侧「作品 / 作品包 / 版本制品」；「制品」不作主名词；错误文案给可执行下一步（如「slug 已被占用，可用：x-2」）。
+
+## P2 页面与路由（2026-12-01）
+
+P2 新增 Issues、举报、通知与只读镜像健康；旧 `feedback` UI（Studio 质量反馈、后台 quality 队列、`/api/me/feedback` 类型）**同批删除**，不保留兼容入口。
+
+- **Issue 列表 `/works/$workId/issues`：** open/closed 计数与筛选（状态/标签/作者）；匿名可读公开 Issue；内部 Issue 对非参与者 404（显示「讨论不可见」空态，不泄露存在性）；登录后显示「新建 Issue」，未登录显示登录引导。作品归档时显示只读提示，新建/评论按钮禁用并说明「先解档」；下架对非 owner 显示 410 页面。
+- **Issue 详情 `/works/$workId/issues/$number`：** 正文、标签、指派人、版本上下文、评论与时间线；所有者操作（关闭/重开、锁定、标签、指派、隐藏、删除、fixedVersion）；`capabilities` 决定按钮可见性，错误码映射 `issue_locked / work_archived / work_taken_down / issues_disabled / report_not_open`；无假成功，失败显示真实错误与下一步。
+- **举报：** 作品页与 Issue 页「举报」对话框（分类 + 详情 + 可选版本）；提交后只显示自己的状态与公开处置结果，不出现 `internalReason`/举报人信息；举报永不进入 Issue 列表。
+- **通知中心 `/notifications`：** 导航未读徽标 + 列表 + 标记已读/全部已读；类型文案覆盖 issue/评论/关闭/takedown/restore/appeal/quarantine；不展示举报人身份或私有来源。
+- **Studio：** 「Issues 待办」页签（`/api/me/issues?role=owner`）与「我提交的」（`role=author` + `/api/me/reports`）；替代原质量反馈页签。
+- **后台：** `/admin/reports` 接新私密举报队列（内部理由、reviewing/resolved/dismissed 处置、不自动下架）；`/admin/content` 增加 Issue 违规处置（hide/unhide、删除违规评论，不替作者做产品决策）；`/admin` 总览计数改为 open reports/open issues/unread notifications/open appeals/quarantined；`/admin/registry` 增加镜像健康（`/api/admin/mirror`）与 stale/purge 状态。
+- **响应式与主题：** 1440/390/320 三档；明暗主题；中英文案；列表/详情/对话框键盘可达，窄屏单列、主操作常驻底部。
+- **P2 路由：** `/works/$workId/issues`、`/works/$workId/issues/$number`、`/notifications`、`/admin/reports`；Studio 复用 `/studio` 页签；运营看板仍在 P3。
+

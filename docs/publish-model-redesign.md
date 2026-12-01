@@ -1190,7 +1190,7 @@ create table upload_parts (
 
 ### 4.11 通知
 
-> P2 迁移 `0009` 创建，与 `issues` 同批；P1 不建此表，避免跨迁移外键依赖。
+> P2 迁移 `0013` 创建（P1 已用 `0008–0012`；设计稿早期编号 0009 已废弃），与 `issues` 同批；P1 不建此表，避免跨迁移外键依赖。
 
 ```sql
 create table notifications (
@@ -1215,7 +1215,7 @@ create index notifications_user_idx on notifications (user_id, created_at desc);
 2. 回填 `prerelease`、`kind_source`、`doc_subtype`、`license/copyright`、`slug`（拼音 + 去重）；把现有版本文件生成确定性 tarball + manifest，写入 `blobs`。
 3. 计算并写入 `default_version_id` / `latest_version_id`；**同批删除** `recommended_version_id`、旧审批路径与旧包字段。
 4. 将 `works.slug` 置 `not null`，加唯一索引与外键。
-5. **P2 / 0009：** 创建 `issues`、`reports`、`notifications`；旧 `feedback` 在同一批替换并删除，不保留兼容端点。
+5. **P2 / 0013：** 创建 `issues`、`reports`、`notifications`；旧 `feedback` 在同一批迁移 report 后删除，不保留兼容端点。
 6. **P3 / 0010：** 创建日聚合表（`work_stats_daily` / `work_version_stats_daily`）；原始事件已在 0008 采集，统计从上线日开始，不回填历史。
 7. 迁移旧 `versions/<verId>/...` 对象到 blobs 后删除旧前缀；不做双写/双读。
 
@@ -1682,7 +1682,7 @@ from ranked;
 |---|---|---|---|
 | **P0 决策冻结（已完成）** | 24 项决策已全部确认 | 设计定稿、API/MCP 契约、迁移方案 | 2026-12-01 已确认，无需再次签字 |
 | **P1 发布与治理** | 移除首次公开审批、默认版本自动/预发布、包名与解析、类型/版权协议、内容寻址存储与确定性 tarball、只读 Registry、作品级下架/恢复、归档只读、作品级收藏、统计事件采集 | 迁移 0008、blobs/manifest、后端状态机、Web/MCP、审计 | 公开即时生效；默认版本/预发布正确；tarball 可复现；Registry 只读可用；类型/协议可识别；下架/归档/收藏/事件入库 |
-| **P2 Issues 与镜像** | Issues/举报/通知替换旧 feedback；只读镜像 proxy/sync、catalog 增量、takedown purge | 迁移 0009、镜像服务、通知 | 公开/内部边界；举报不公开；镜像只读公开包；下架能失效 |
+| **P2 Issues 与镜像** | Issues/举报/通知替换旧 feedback；只读镜像 proxy/sync、catalog 增量、takedown purge | 迁移 0013、镜像服务、通知 | 公开/内部边界；举报不公开；镜像只读公开包；下架能失效 |
 | **P3 运营看板** | 日聚合、浏览量/安装量、来源、版本分布、账户/作品看板 | 聚合 worker、API/Web、导出（可选） | 去重正确；owner 可见；无 PII；公开安装量正确 |
 | **P4 GA 收口** | 兼容性基线冻结、文档/容量/备份/恢复、旧代码清理、发布硬化 | 迁移基线、验收、运维文档 | 全量测试通过；无旧字段/旧路由；可恢复 |
 
