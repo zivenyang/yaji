@@ -147,7 +147,8 @@ func setupIntegration(dbURL, s3Endpoint string) (*testEnv, error) {
 func (e *testEnv) reset(t *testing.T) {
 	t.Helper()
 	_, err := e.store.Pool.Exec(context.Background(), `truncate table identities, sessions, oauth_codes, oauth_tokens, oauth_clients,
-		feedback, likes, bookmarks, user_follows, approvals, audit, operations, idempotency_keys, uploads,
+		notifications, issue_events, issue_label_links, issue_assignees, issue_comments, issue_labels, issues,
+		reports, likes, bookmarks, user_follows, approvals, audit, operations, idempotency_keys, uploads,
 		download_tickets, preview_tickets, jobs, version_evidence, work_versions, works, users restart identity cascade`)
 	if err != nil {
 		t.Fatalf("清空测试库失败: %v", err)
@@ -568,7 +569,7 @@ func (c *testClient) createVersionRaw(workID, semver, filename string, content [
 	return status, out
 }
 
-// TestApprovalOneTimeExpiryAndFeedback 覆盖 manual 模式审批生命周期与 P1 仍保留的反馈闭环。
+// TestApprovalOneTimeExpiryAndFeedback 覆盖 manual 模式审批生命周期与 P2 举报闭环。
 func TestApprovalOneTimeExpiryAndFeedback(t *testing.T) {
 	e := getEnv(t)
 	e.setPublishReview(t, "manual")
@@ -636,15 +637,30 @@ func TestApprovalOneTimeExpiryAndFeedback(t *testing.T) {
 	if code, _ := expiredOut["error"].(map[string]any)["code"].(string); code != "approval_expired" {
 		t.Fatalf("错误码期望 approval_expired，实际 %v", code)
 	}
-	// 架构清理：feedback 只保留 report 举报兜底；quality 工作流已删除。
-	reporter.mustStatus(http.StatusBadRequest, http.MethodPost, "/api/works/"+workID+"/feedback", map[string]any{
-		"versionId": v1["id"], "kind": "quality", "title": "旧质量反馈",
+	// P2：旧 feedback 举报兜底路由整体删除；举报改走 /api/works/{workId}/reports。
+	for _, tc := range []struct{ method, path string }{
+		{http.MethodPost, "/api/works/" + workID + "/feedback"},
+		{http.MethodGet, "/api/me/feedback"},
+		{http.MethodPost, "/api/feedback/fb_missing/dismiss"},
+	} {
+		if status, _, _ := reporter.json(tc.method, tc.path, map[string]any{}, nil); status != http.StatusNotFound {
+			t.Fatalf("旧 feedback 路由 %s %s 期望 404，实际 %d", tc.method, tc.path, status)
+		}
+	}
+	report := reporter.mustStatus(http.StatusCreated, http.MethodPost, "/api/works/"+workID+"/reports", map[string]any{
+		"versionId": v1["id"], "category": "other", "detail": "举报兜底保留：违规内容描述",
 	})
-	report := reporter.mustStatus(http.StatusCreated, http.MethodPost, "/api/works/"+workID+"/feedback", map[string]any{
-		"versionId": v1["id"], "kind": "report", "title": "举报兜底保留", "actual": "违规内容",
+	reportID := report["report"].(map[string]any)["id"].(string)
+	// 提交者只能看到自己的举报状态，且响应不含 internalReason/reporter。
+	myReports := reporter.mustStatus(http.StatusOK, http.MethodGet, "/api/me/reports", nil)
+	if items := myReports["items"].([]any); len(items) != 1 {
+		t.Fatalf("我提交的举报应 1 条: %+v", myReports)
+	}
+	// 管理员处置（dismissed 必须给 internalReason + resolution）。
+	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/reports/"+reportID+"/decide", map[string]any{
+		"decision": "dismissed", "internalReason": "举报不成立", "resolution": "内容符合社区规范",
 	})
-	reportID := report["feedback"].(map[string]any)["id"].(string)
-	// 作者/管理员均不能再走旧 quality track/resolve 路由（路由已删除）。
+	// 旧 quality track/resolve 路由仍不存在（负控）。
 	for _, path := range []string{"/api/feedback/" + reportID + "/track", "/api/feedback/" + reportID + "/resolve"} {
 		if status, _, _ := owner.json(http.MethodPost, path, map[string]any{}, nil); status != http.StatusNotFound {
 			t.Fatalf("旧 quality 路由 %s 期望 404，实际 %d", path, status)
@@ -1239,22 +1255,30 @@ func TestVersionQuarantineAndRestore(t *testing.T) {
 	}
 }
 
-// TestFeedbackStopsWhenArchived 验证归档后新反馈 409 work_archived（§3.4）。
-func TestFeedbackStopsWhenArchived(t *testing.T) {
+// TestReportsAllowedWhenArchivedAndIssueWritesBlocked 验证 P2 归档语义：
+// 归档作品只读——新建 Issue 等写操作 409 work_archived，但举报仍允许（§2.1/§2.2）。
+func TestReportsAllowedWhenArchivedAndIssueWritesBlocked(t *testing.T) {
 	e := getEnv(t)
-	owner := e.register(t, "反馈归档作者")
-	reporter := e.register(t, "反馈归档提交者")
-	workID := owner.createWork("反馈归档作品", "site")
-	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("fb archive"))
+	owner := e.register(t, "归档语义作者")
+	reporter := e.register(t, "归档语义提交者")
+	workID := owner.createWork("归档语义作品", "site")
+	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("report archive"))
 	owner.publish(workID, v["id"].(string))
 	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
 	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+workID+"/archive", map[string]any{})
-	status, body, _ := reporter.json(http.MethodPost, "/api/works/"+workID+"/feedback", map[string]any{
-		"versionId": v["id"], "kind": "report", "title": "归档后反馈",
-		"expected": "x", "actual": "y",
+	// 归档后新建 Issue 必须 409 work_archived。
+	status, body, _ := reporter.json(http.MethodPost, "/api/works/"+workID+"/issues", map[string]any{
+		"title": "归档后 Issue", "body": "不应创建",
 	}, nil)
 	if status != http.StatusConflict || body["error"].(map[string]any)["code"] != "work_archived" {
-		t.Fatalf("归档后新反馈期望 409 work_archived，实际 %d %+v", status, body)
+		t.Fatalf("归档后新建 Issue 期望 409 work_archived，实际 %d %+v", status, body)
+	}
+	// 归档作品仍允许举报（治理通道不因归档关闭）。
+	report := reporter.mustStatus(http.StatusCreated, http.MethodPost, "/api/works/"+workID+"/reports", map[string]any{
+		"versionId": v["id"], "category": "other", "detail": "归档作品仍允许举报的说明",
+	})
+	if report["report"].(map[string]any)["status"] != "open" {
+		t.Fatalf("归档作品举报应创建为 open: %+v", report)
 	}
 }
 
@@ -2143,38 +2167,42 @@ func TestBookmarkPlaceholderP1_13(t *testing.T) {
 	}
 }
 
-// TestQualityWorkflowRemoved 覆盖架构清理：旧 quality 写入/处置/管理路由全部删除，
-// 只保留 report 举报兜底（提交/读取/管理员驳回）。
-func TestQualityWorkflowRemoved(t *testing.T) {
+// TestLegacyFeedbackWorkflowRemoved 覆盖 P2 清理：旧 quality 与旧 feedback 举报兜底
+// 路由全部删除；举报改走 /api/works/{workId}/reports + /api/admin/reports/{id}/decide。
+func TestLegacyFeedbackWorkflowRemoved(t *testing.T) {
 	e := getEnv(t)
-	owner := e.register(t, "Quality 清理作者")
-	admin := e.register(t, "Quality 清理管理员")
-	reporter := e.register(t, "Quality 清理提交者")
+	owner := e.register(t, "反馈清理作者")
+	admin := e.register(t, "反馈清理管理员")
+	reporter := e.register(t, "反馈清理提交者")
 	e.promoteAdmin(t, admin)
-	workID := owner.createWork("Quality 清理作品", "site")
-	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("quality removed"))
+	workID := owner.createWork("反馈清理作品", "site")
+	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("feedback removed"))
 	vID := v["id"].(string)
 	e.publishPublic(t, owner, admin, workID, vID)
-	// quality 提交被拒绝。
-	if status, body, _ := reporter.json(http.MethodPost, "/api/works/"+workID+"/feedback", map[string]any{
-		"versionId": vID, "kind": "quality", "title": "旧质量反馈", "expected": "x", "actual": "y",
-	}, nil); status != http.StatusBadRequest {
-		t.Fatalf("quality 提交期望 400，实际 %d %+v", status, body)
-	}
-	// 旧 quality 管理/工作流路由不存在。
-	for _, path := range []string{"/api/admin/quality", "/api/me/feedback/todo", "/api/feedback/fb_x/track", "/api/feedback/fb_x/resolve", "/api/feedback/fb_x/dismiss"} {
+	// 旧 quality 管理/工作流路由不存在（含旧 feedback 提交/查询/我的/驳回）。
+	for _, path := range []string{
+		"/api/admin/quality", "/api/me/feedback/todo", "/api/feedback/fb_x/track", "/api/feedback/fb_x/resolve",
+		"/api/works/" + workID + "/feedback", "/api/feedback/fb_x", "/api/me/feedback", "/api/feedback/fb_x/dismiss",
+	} {
 		if status, _, _ := admin.json(http.MethodGet, path, nil, nil); status != http.StatusNotFound && status != http.StatusMethodNotAllowed {
-			t.Fatalf("旧 quality 路由 %s 期望 404，实际 %d", path, status)
+			t.Fatalf("旧 feedback/quality 路由 %s 期望 404，实际 %d", path, status)
 		}
 	}
-	// report 兜底仍可用：提交→管理员驳回。
-	report := reporter.mustStatus(http.StatusCreated, http.MethodPost, "/api/works/"+workID+"/feedback", map[string]any{
-		"versionId": vID, "kind": "report", "title": "举报兜底保留", "actual": "违规内容",
+	// P2 举报提交→管理员处置。
+	report := reporter.mustStatus(http.StatusCreated, http.MethodPost, "/api/works/"+workID+"/reports", map[string]any{
+		"versionId": vID, "category": "other", "detail": "举报兜底保留：违规内容描述",
 	})
-	reportID := report["feedback"].(map[string]any)["id"].(string)
-	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/feedback/"+reportID+"/dismiss", map[string]any{
-		"internalReason": "架构清理后 report 兜底驳回",
+	reportID := report["report"].(map[string]any)["id"].(string)
+	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/reports/"+reportID+"/decide", map[string]any{
+		"decision": "dismissed", "internalReason": "清理后统一走 P2 处置", "resolution": "内容符合规范",
 	})
+	// 终态再次处置必须 409 report_not_open。
+	status, body, _ := admin.json(http.MethodPost, "/api/admin/reports/"+reportID+"/decide", map[string]any{
+		"decision": "resolved", "internalReason": "重复处置", "resolution": "重复",
+	}, nil)
+	if status != http.StatusConflict || body["error"].(map[string]any)["code"] != "report_not_open" {
+		t.Fatalf("终态重复处置期望 409 report_not_open，实际 %d %+v", status, body)
+	}
 }
 
 // TestManualApprovalLegalStaleP1_01 manual 审批执行前法务状态变化：审批必须失效 409，不得公开。

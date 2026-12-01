@@ -201,24 +201,30 @@ func (s *Server) replayGuard(r *http.Request) error {
 	}
 
 	workID, versionID, admin := replayTarget(path)
+	action := replayAction(r.Method, path)
+	if admin {
+		// P2 管理入口（reports decide / issues moderate 等）没有 workId 也必须校验 admin。
+		if err := requireAdminReplay(actor); err != nil {
+			return err
+		}
+	}
 	if workID == "" {
 		if actor == nil {
 			return httpx.Err(http.StatusUnauthorized, "unauthorized", "重放写请求需要有效身份")
 		}
+		if !admin {
+			if scopes := replayScopes(path); len(scopes) > 0 && !actorHasAnyScope(actor, scopes) {
+				return httpx.Err(http.StatusForbidden, "forbidden", "当前账号缺少重放该操作所需 scope："+strings.Join(scopes, "/"))
+			}
+		}
 		return nil
 	}
-	action := replayAction(r.Method, path)
-	if admin {
-		if err := requireAdminReplay(actor); err != nil {
-			return err
-		}
-	} else {
+	if !admin {
 		if actor == nil {
 			return httpx.Err(http.StatusUnauthorized, "unauthorized", "重放写请求需要有效身份")
 		}
-		scope := replayScope(path)
-		if !actor.HasScope(scope) {
-			return httpx.Err(http.StatusForbidden, "forbidden", "当前账号缺少重放该操作所需 scope："+scope)
+		if scopes := replayScopes(path); len(scopes) > 0 && !actorHasAnyScope(actor, scopes) {
+			return httpx.Err(http.StatusForbidden, "forbidden", "当前账号缺少重放该操作所需 scope："+strings.Join(scopes, "/"))
 		}
 	}
 	work, err := s.getWork(r.Context(), workID)
@@ -302,6 +308,10 @@ func replayTarget(path string) (workID, versionID string, admin bool) {
 	switch {
 	case strings.HasPrefix(path, "/api/admin/works/"):
 		rest, admin = strings.TrimPrefix(path, "/api/admin/works/"), true
+	case strings.HasPrefix(path, "/api/admin/"):
+		// P2 管理入口（reports decide、issues moderate/delete comment 等）无 workId：
+		// 只要求 admin 重放校验，不猜作品作用域。
+		return "", "", true
 	case strings.HasPrefix(path, "/api/works/"):
 		rest = strings.TrimPrefix(path, "/api/works/")
 	default:
@@ -345,23 +355,39 @@ func replayAction(method, path string) string {
 		return "bookmark"
 	case strings.HasSuffix(path, "/likes"):
 		return "like"
-	case strings.HasPrefix(path, "/api/works/") && strings.HasSuffix(path, "/feedback"):
+	case strings.Contains(path, "/issues"), strings.Contains(path, "/comments"), strings.Contains(path, "/reports"):
+		// P2 反馈类写动作（建 Issue/评论/作者编辑关闭/举报）：非 owner-only，
+		// 重放只要求作品仍可读；所有者管理字段的重放同样先过可读性，再由 policy 兜底。
 		return "feedback"
 	default:
 		return "write"
 	}
 }
 
-// replayScope 按路径判断非管理员写操作所需 scope。
-func replayScope(path string) string {
+// replayScopes 按路径判断非管理员写操作可接受的 scope 集合（满足任一即可）。
+// 授权本身仍由 policy 判定，这里只做与入口一致的 scope 粗校验。
+func replayScopes(path string) []string {
 	switch {
 	case strings.Contains(path, "/bookmark"), strings.Contains(path, "/likes"), strings.Contains(path, "/follow"):
-		return auth.ScopeSocial
-	case strings.Contains(path, "/feedback"):
-		return auth.ScopeFeedback
+		return []string{auth.ScopeSocial}
+	case strings.Contains(path, "/notifications"):
+		return []string{auth.ScopeRead}
+	case strings.Contains(path, "/issues"), strings.Contains(path, "/comments"), strings.Contains(path, "/reports"):
+		// 作者编辑/评论/举报需 feedback；所有者管理 Issue/标签需 publish；两者都接受。
+		return []string{auth.ScopeFeedback, auth.ScopePublish}
 	default:
-		return auth.ScopePublish
+		return []string{auth.ScopePublish}
 	}
+}
+
+// actorHasAnyScope 报告 actor 是否具备任一 scope。
+func actorHasAnyScope(actor *auth.Actor, scopes []string) bool {
+	for _, scope := range scopes {
+		if actor.HasScope(scope) {
+			return true
+		}
+	}
+	return false
 }
 
 // policyViewerForActor 把 API actor 映射为 policy.Viewer（供重放守卫等跨入口统一策略使用）。

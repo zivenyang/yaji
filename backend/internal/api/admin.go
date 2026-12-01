@@ -64,30 +64,36 @@ func setAuditHeader(w http.ResponseWriter, auditID string) {
 	}
 }
 
-// handleAdminOverview 管理总览：默认不含首次公开审批；manual 模式才返回 pendingApprovals（契约 §10.6）。
+// handleAdminOverview 管理总览（docs/api-contract.md §6.4）：
+// {openReports,openIssues,unreadNotifications,openAppeals,quarantinedVersions,failedJobs,activeMembers}；
+// 默认不含首次公开审批，manual 模式才返回 pendingApprovals。旧 quality 计数已删除。
 func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 	if _, err := s.requireAdmin(r); err != nil {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	// A-06 裁决：旧 quality 管理队列已移除（路由/UI/契约计数），历史表只读、report 队列保留。
-	var reports, appeals, quarantined, failedJobs, activeMembers, pendingApprovals int64
+	var openReports, openIssues, unreadNotifications, openAppeals, quarantinedVersions, failedJobs, activeMembers, pendingApprovals int64
 	err := s.Store.QueryRow(r.Context(), `select
-		 (select count(*) from feedback f join works w on w.id=f.work_id
-		    where f.kind='report' and f.status in ('open','tracking') and w.visibility='public'),
+		 (select count(*) from reports r join works w on w.id=r.work_id
+		    where r.status in ('open','reviewing')
+		      and (w.visibility='public' or (w.moderation_state='taken_down' and w.ever_public))),
+		 (select count(*) from issues i join works w on w.id=i.work_id
+		    where i.state='open' and i.deleted_at is null and w.visibility='public' and i.visibility='public'),
+		 (select count(*) from notifications where read_at is null),
 		 (select count(*) from work_appeals where status='open'),
 		 (select count(*) from work_versions where status='quarantined'),
 		 (select count(*) from jobs where status='failed'),
 		 (select count(*) from users where status='active'),
 		 (select count(*) from approvals where action='work.publish' and status='pending')`).
-		Scan(&reports, &appeals, &quarantined, &failedJobs, &activeMembers, &pendingApprovals)
+		Scan(&openReports, &openIssues, &unreadNotifications, &openAppeals, &quarantinedVersions, &failedJobs, &activeMembers, &pendingApprovals)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取总览失败"))
 		return
 	}
 	resp := map[string]any{
-		"reports": reports, "appeals": appeals,
-		"quarantined": quarantined, "failedJobs": failedJobs, "activeMembers": activeMembers,
+		"openReports": openReports, "openIssues": openIssues, "unreadNotifications": unreadNotifications,
+		"openAppeals": openAppeals, "quarantinedVersions": quarantinedVersions,
+		"failedJobs": failedJobs, "activeMembers": activeMembers,
 	}
 	// 默认 auto 模式不暴露审批计数；manual 实例才需要审批队列。
 	if s.Cfg.PublishReview == "manual" {

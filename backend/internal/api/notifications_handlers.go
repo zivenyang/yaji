@@ -1,0 +1,119 @@
+package api
+
+// P2 通知 HTTP 入口（docs/api-contract.md §6.3）：
+//   GET  /api/me/notifications?unreadOnly=1&limit=&cursor=  → {items,nextCursor,unreadCount}
+//   POST /api/me/notifications/read {ids?,all?}             → {updated,unreadCount}
+//
+// 授权/HTTP 状态/Cache/Vary 全部由 policy.EvaluateNotification 产生；handler 只做
+// 参数解析、服务调用与响应映射。通知恒 private,no-store + Vary: Cookie, Authorization，
+// 且只能读/标记自己的通知（policy 对非本人统一 404，不泄露存在性）。
+
+import (
+	"errors"
+	"net/http"
+
+	"yaji/internal/httpx"
+	"yaji/internal/notifications"
+	"yaji/internal/policy"
+)
+
+// handleListNotifications 列出当前用户通知。
+func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request) {
+	actor, err := s.requireUser(r)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	d := policy.EvaluateNotification(policyViewer(actor), actor.User.ID, policy.ActionReadNotification)
+	if !d.Allowed {
+		s.writePolicyError(w, r, d)
+		return
+	}
+	limit, err := httpx.QueryInt(r, "limit", 20, 1, 100)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	unreadOnly := r.URL.Query().Get("unreadOnly") == "1"
+	page, err := notifications.List(r.Context(), s.Store, actor.User.ID, unreadOnly, limit, r.URL.Query().Get("cursor"))
+	if err != nil {
+		s.writeNotificationError(w, r, err)
+		return
+	}
+	httpx.SetCache(w, string(d.Cache), d.Vary)
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"items":       page.Items,
+		"nextCursor":  page.NextCursor,
+		"unreadCount": page.UnreadCount,
+	})
+}
+
+type markNotificationsReadRequest struct {
+	IDs []string `json:"ids"`
+	All bool     `json:"all"`
+}
+
+// maxNotificationIDs 限制单次标记数量，避免一次请求携带超大数组。
+const maxNotificationIDs = 200
+
+// handleMarkNotificationsRead 标记通知已读（只能标记自己的）。
+func (s *Server) handleMarkNotificationsRead(w http.ResponseWriter, r *http.Request) {
+	actor, err := s.requireUser(r)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	d := policy.EvaluateNotification(policyViewer(actor), actor.User.ID, policy.ActionReadNotification)
+	if !d.Allowed {
+		s.writePolicyError(w, r, d)
+		return
+	}
+	var req markNotificationsReadRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	if !req.All && len(req.IDs) == 0 {
+		httpx.WriteError(w, r, s.invalid("必须提供 ids 或 all=true"))
+		return
+	}
+	if req.All && len(req.IDs) > 0 {
+		httpx.WriteError(w, r, s.invalid("ids 与 all 不能同时提供"))
+		return
+	}
+	if len(req.IDs) > maxNotificationIDs {
+		httpx.WriteError(w, r, s.invalid("单次最多标记 200 条通知"))
+		return
+	}
+	updated, err := notifications.MarkRead(r.Context(), s.Store, actor.User.ID, req.IDs, req.All)
+	if err != nil {
+		s.writeNotificationError(w, r, err)
+		return
+	}
+	unread, err := notifications.UnreadCount(r.Context(), s.Store, actor.User.ID)
+	if err != nil {
+		s.writeNotificationError(w, r, err)
+		return
+	}
+	httpx.SetCache(w, string(d.Cache), d.Vary)
+	setOperationResult(r, map[string]any{"updated": updated, "unreadCount": unread})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"updated":     updated,
+		"unreadCount": unread,
+		"operationId": httpx.OperationID(r.Context()),
+	})
+}
+
+// writeNotificationError 映射通知服务错误：参数错误 400，游标错误透传，其余 500 不泄露内部细节。
+func (s *Server) writeNotificationError(w http.ResponseWriter, r *http.Request, err error) {
+	var apiErr *httpx.APIError
+	switch {
+	case errors.Is(err, notifications.ErrMissingSelection):
+		httpx.WriteError(w, r, s.invalid("必须提供 ids 或 all=true"))
+	case errors.As(err, &apiErr):
+		httpx.WriteError(w, r, apiErr)
+	default:
+		s.logger.Error("通知服务错误", "error", err, "requestId", httpx.RequestID(r.Context()))
+		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "通知操作失败"))
+	}
+}

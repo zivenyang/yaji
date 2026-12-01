@@ -104,13 +104,32 @@ func applyMigrationsUpTo(t *testing.T, store *db.Store, maxVersion int64) {
 		}
 	}
 	sort.Strings(names)
+	// 已应用版本跳过：允许同一隔离库分阶段调用（如先 11、插夹具、再 12、再 13），
+	// 与真实迁移器语义一致，避免重复执行历史迁移。
+	applied := map[int64]bool{}
+	rows, err := conn.Query(ctx, `select version from schema_migrations`)
+	if err != nil {
+		t.Fatalf("读取已应用迁移失败: %v", err)
+	}
+	for rows.Next() {
+		var v int64
+		if err := rows.Scan(&v); err != nil {
+			rows.Close()
+			t.Fatalf("扫描已应用迁移失败: %v", err)
+		}
+		applied[v] = true
+	}
+	rows.Close()
+	if rows.Err() != nil {
+		t.Fatalf("遍历已应用迁移失败: %v", rows.Err())
+	}
 	for _, name := range names {
 		idx := strings.IndexByte(name, '_')
 		version, err := strconv.ParseInt(name[:idx], 10, 64)
 		if err != nil {
 			t.Fatalf("迁移文件名非法: %s", name)
 		}
-		if version > maxVersion {
+		if version > maxVersion || applied[version] {
 			continue
 		}
 		body, err := fs.ReadFile(migrations.FS, name)
@@ -132,6 +151,7 @@ func applyMigrationsUpTo(t *testing.T, store *db.Store, maxVersion int64) {
 		if err := tx.Commit(ctx); err != nil {
 			t.Fatalf("提交迁移 %s 失败: %v", name, err)
 		}
+		applied[version] = true
 	}
 }
 

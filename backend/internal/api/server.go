@@ -147,14 +147,35 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/transfers/uploads/{uploadId}", s.handleUploadStatus)
 	m.HandleFunc("GET /api/transfers/downloads/{token}", s.handleDownload)
 
-	// 反馈与治理
-	m.HandleFunc("POST /api/works/{workId}/feedback", s.handleSubmitFeedback)
-	m.HandleFunc("GET /api/feedback/{id}", s.handleGetFeedback)
-	m.HandleFunc("GET /api/me/feedback", s.handleMyFeedback)
-	m.HandleFunc("POST /api/feedback/{id}/dismiss", s.handleDismissFeedback) // report 兜底：管理员处置举报
+	// P2 Issues（docs/api-contract.md §6.1）：公开匿名只读、内部 404、写走 policy。
+	m.HandleFunc("GET /api/works/{workId}/issues", s.handleListIssues)
+	m.HandleFunc("POST /api/works/{workId}/issues", s.handleCreateIssue)
+	m.HandleFunc("GET /api/works/{workId}/issues/{number}", s.handleGetIssue)
+	m.HandleFunc("PATCH /api/works/{workId}/issues/{number}", s.handlePatchIssue)
+	m.HandleFunc("DELETE /api/works/{workId}/issues/{number}", s.handleDeleteIssue)
+	m.HandleFunc("GET /api/issues/{issueId}", s.handleGetIssueByID)
+	m.HandleFunc("POST /api/issues/{issueId}/comments", s.handleCreateIssueComment)
+	m.HandleFunc("PATCH /api/issues/{issueId}/comments/{commentId}", s.handlePatchIssueComment)
+	m.HandleFunc("DELETE /api/issues/{issueId}/comments/{commentId}", s.handleDeleteIssueComment)
+	m.HandleFunc("GET /api/works/{workId}/labels", s.handleListIssueLabels)
+	m.HandleFunc("POST /api/works/{workId}/labels", s.handleCreateIssueLabel)
+	m.HandleFunc("PATCH /api/works/{workId}/labels/{labelId}", s.handlePatchIssueLabel)
+	m.HandleFunc("DELETE /api/works/{workId}/labels/{labelId}", s.handleDeleteIssueLabel)
+	m.HandleFunc("GET /api/me/issues", s.handleMyIssues)
+
+	// P2 举报与治理（docs/api-contract.md §6.2/§6.4）：举报永远私密，不自动下架内容。
+	m.HandleFunc("POST /api/works/{workId}/reports", s.handleSubmitReport)
+	m.HandleFunc("GET /api/me/reports", s.handleMyReports)
 	m.HandleFunc("GET /api/admin/reports", s.handleAdminReports)
-	// A-06（lead 裁决）：旧 quality 管理队列整体删除（路由/UI/契约计数移除）；
-	// feedback 历史表保留只读，旧 report 举报治理队列按 P1 兜底保留。
+	m.HandleFunc("POST /api/admin/reports/{reportId}/decide", s.handleAdminDecideReport)
+	m.HandleFunc("POST /api/admin/issues/{issueId}/moderate", s.handleAdminModerateIssue)
+	m.HandleFunc("DELETE /api/admin/issues/{issueId}/comments/{commentId}", s.handleAdminDeleteIssueComment)
+
+	// P2 通知（docs/api-contract.md §6.3）：只能读/标记自己的通知。
+	m.HandleFunc("GET /api/me/notifications", s.handleListNotifications)
+	m.HandleFunc("POST /api/me/notifications/read", s.handleMarkNotificationsRead)
+	// P2 只读镜像健康摘要（docs/api-contract.md §4.1）：admin only，未配置 configured=false。
+	m.HandleFunc("GET /api/admin/mirror", s.handleAdminMirror)
 
 	// 审批
 	m.HandleFunc("GET /api/approvals", s.handleListApprovals)

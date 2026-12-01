@@ -18,6 +18,7 @@ import (
 func TestMigration0012DropsQualityFeedback(t *testing.T) {
 	store := newIsolatedStore(t, "migrate_it_0012")
 	ctx := context.Background()
+	var maxVersion int64
 	applyMigrationsUpTo(t, store, 11)
 	now := time.Now().UTC()
 	owner, reporter := "usr_0012", "usr_0012r"
@@ -42,10 +43,8 @@ func TestMigration0012DropsQualityFeedback(t *testing.T) {
 		reporter, owner, now, now); err != nil {
 		t.Fatalf("插入 feedback 夹具失败: %v", err)
 	}
-	// 应用 0012。
-	if err := db.Migrate(ctx, store); err != nil {
-		t.Fatalf("应用 0012 失败: %v", err)
-	}
+	// 只应用 0012（存量 P1 库状态）；0013 的迁移链在下方单独验证。
+	applyMigrationsUpTo(t, store, 12)
 	var quality, report int
 	if err := store.QueryRow(ctx, `select count(*) filter (where kind='quality'), count(*) filter (where kind='report') from feedback`).Scan(&quality, &report); err != nil {
 		t.Fatalf("读取 feedback 失败: %v", err)
@@ -101,15 +100,41 @@ func TestMigration0012DropsQualityFeedback(t *testing.T) {
 	if err := store.QueryRow(ctx, `select count(*) from feedback`).Scan(&report); err != nil || report != 1 {
 		t.Fatalf("复跑后 report 行数不应变化: err=%v count=%d", err, report)
 	}
+
+	// P2：0012→0013 升级必须把 feedback report 迁移到 reports 并删除旧表。
+	if err := db.Migrate(ctx, store); err != nil {
+		t.Fatalf("0012 库升级 0013 失败: %v", err)
+	}
+	if err := store.QueryRow(ctx, `select max(version) from schema_migrations`).Scan(&maxVersion); err != nil || maxVersion != 13 {
+		t.Fatalf("schema_migrations 应到 0013: err=%v max=%d", err, maxVersion)
+	}
+	var feedbackExists bool
+	if err := store.QueryRow(ctx, `select exists(select 1 from information_schema.tables where table_schema=current_schema() and table_name='feedback')`).Scan(&feedbackExists); err != nil || feedbackExists {
+		t.Fatalf("0013 后 feedback 表必须不存在: err=%v exists=%v", err, feedbackExists)
+	}
+	var migrated int
+	if err := store.QueryRow(ctx, `select count(*) from reports`).Scan(&migrated); err != nil || migrated != 1 {
+		t.Fatalf("旧 report 应迁移为 1 行 reports: err=%v count=%d", err, migrated)
+	}
+	var category, status, detail, internalReason string
+	if err := store.QueryRow(ctx, `select category,status,detail,coalesce(internal_reason,'') from reports`).
+		Scan(&category, &status, &detail, &internalReason); err != nil {
+		t.Fatalf("读取迁移后的 report 失败: %v", err)
+	}
+	if category != "other" || status != "open" || internalReason != "举报内部理由" {
+		t.Fatalf("迁移映射不正确: category=%q status=%q internalReason=%q", category, status, internalReason)
+	}
+	if !strings.Contains(detail, "举报标题") || !strings.Contains(detail, "预期保留") {
+		t.Fatalf("旧 report detail 应拼接标题/预期/实际/环境: %q", detail)
+	}
 }
 
-// 空库 0001→0012 一次通过，且 feedback 已是 report-only 结构。
+// 空库 0001→0012 一次通过，且 feedback 已是 report-only 结构（0013 后表被删除，
+// 由 integration_0013_test.go 覆盖；本测试固定在 0012 校验历史结构）。
 func TestMigration0012EmptyDatabase(t *testing.T) {
 	store := newIsolatedStore(t, "migrate_it_0012_empty")
 	ctx := context.Background()
-	if err := db.Migrate(ctx, store); err != nil {
-		t.Fatalf("空库 0001→0012 迁移失败: %v", err)
-	}
+	applyMigrationsUpTo(t, store, 12)
 	var maxVersion int64
 	if err := store.QueryRow(ctx, `select max(version) from schema_migrations`).Scan(&maxVersion); err != nil || maxVersion != 12 {
 		t.Fatalf("schema_migrations 应到 0012: err=%v max=%d", err, maxVersion)

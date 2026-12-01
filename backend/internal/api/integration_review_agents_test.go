@@ -59,24 +59,35 @@ func TestAgentEntryPointsAndEvidence(t *testing.T) {
 	}
 
 	// 架构收敛：旧 quality 工作流工具已删除；report 举报兜底保留。
-	for _, removed := range []string{"yaji_list_feedback_todo", "yaji_track_feedback", "yaji_resolve_feedback", "yaji_submit_feedback", "yaji_list_my_feedback"} {
+	for _, removed := range []string{"yaji_list_feedback_todo", "yaji_track_feedback", "yaji_resolve_feedback",
+		"yaji_submit_feedback", "yaji_list_my_feedback", "yaji_get_feedback", "yaji_dismiss_report"} {
 		if toolMap[removed] != nil {
-			t.Fatalf("tools/list 不得再暴露旧 quality 工作流工具 %s", removed)
+			t.Fatalf("tools/list 不得再暴露旧反馈工具 %s", removed)
 		}
 	}
 	workID := owner.createWork("Agent 公开作品", "site")
 	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("agent v1"))
 	e.publishPublic(t, owner, admin, workID, v["id"].(string))
-	// 架构收敛：旧 quality 工具已删除；report 通过新工具/HTTP 兜底。
+	// P2：旧 feedback 工具已删除；举报走新参数（category/detail）+ HTTP /reports。
 	isErr, res := mcpCallTool(t, e.origin, ownerToken, "yaji_submit_report", map[string]any{
-		"workId": workID, "versionId": v["id"], "title": "举报兜底",
+		"workId": workID, "versionId": v["id"], "category": "other", "detail": "MCP 举报：违规内容描述",
 	}, "")
 	if isErr {
 		t.Fatalf("yaji_submit_report 失败: %+v", res)
 	}
-	reporter.mustStatus(http.StatusCreated, http.MethodPost, "/api/works/"+workID+"/feedback", map[string]any{
-		"versionId": v["id"], "kind": "report", "title": "举报兜底保留",
+	reportObj, _ := res["object"].(map[string]any)
+	if nested, ok := reportObj["report"].(map[string]any); ok {
+		reportObj = nested
+	}
+	if reportObj["status"] != "open" {
+		t.Fatalf("举报工具应返回 open 举报: %+v", res)
+	}
+	report := reporter.mustStatus(http.StatusCreated, http.MethodPost, "/api/works/"+workID+"/reports", map[string]any{
+		"versionId": v["id"], "category": "spam", "detail": "HTTP 举报：垃圾内容描述",
 	})
+	if report["report"].(map[string]any)["category"] != "spam" {
+		t.Fatalf("举报分类应保留: %+v", report)
+	}
 
 	// 按 ID 查审批（manual 模式专属，默认模式不产生审批）。
 	e.cfg.PublishReview = "manual"

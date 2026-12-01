@@ -86,7 +86,7 @@ func TestAgentAtomicRecovery(t *testing.T) {
 	})
 
 	for _, protocol := range []string{"HTTP", "MCP"} {
-		for _, action := range []string{"work.create", "feedback.submit", "version.create", "version.publish"} {
+		for _, action := range []string{"work.create", "report.submit", "version.create", "version.publish"} {
 			t.Run(protocol+"/"+action, func(t *testing.T) {
 				key := "atomic-fault-" + protocol + "-" + action
 				method, path, tool, bearer := "POST", "/api/works", "yaji_create_work", ownerToken
@@ -97,14 +97,14 @@ func TestAgentAtomicRecovery(t *testing.T) {
 				switch action {
 				case "work.create":
 					stateSQL, stateArg = `select id from works where title=$1`, title
-				case "feedback.submit":
+				case "report.submit":
 					bearer = reporterToken
-					path, tool = "/api/works/"+fixedWork+"/feedback", "yaji_submit_report"
-					args = map[string]any{"versionId": versionID, "kind": "report", "title": title}
+					path, tool = "/api/works/"+fixedWork+"/reports", "yaji_submit_report"
+					args = map[string]any{"versionId": versionID, "category": "other", "detail": title}
 					if protocol == "MCP" {
 						args["workId"] = fixedWork
 					}
-					stateSQL, stateArg = `select id from feedback where title=$1`, title
+					stateSQL, stateArg = `select id from reports where detail=$1`, title
 				case "version.create":
 					w := owner.createWork(title, "site")
 					data := htmlDoc(title)
@@ -210,7 +210,7 @@ func TestAgentAtomicRecovery(t *testing.T) {
 				if protocol == "HTTP" {
 					status, out, h := httpCall()
 					obj := out
-					for _, k := range []string{"version", "feedback"} {
+					for _, k := range []string{"version", "report"} {
 						if nested, ok := out[k].(map[string]any); ok {
 							obj = nested
 						}
