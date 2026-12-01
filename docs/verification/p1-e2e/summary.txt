@@ -1,0 +1,74 @@
+P1 E2E 汇总
+时间：2026-12-01T02:13:26Z
+实例：http://127.0.0.1:18088
+HEAD：a67673c57ef2959c66f659bdaa1731a03bef4d9a
+模式：开发
+PASS=24 FAIL=0 PEND=36 SKIP=2 TOTAL=62
+
+PASS  当前实例已满足的 P1 断言
+FAIL  契约不符/回归（必须修复）
+PEND  P1 待实现；严格模式下计失败
+SKIP  不在脚本覆盖范围/环境不具备
+
+N00.1	实例可达 + 夹具存在	PASS		
+N00.2	普通用户登录（linjian）	PASS		
+N00.3	管理员登录（admin）	PASS		
+N00.4	会话与实例信息	PASS		instance.mode=intranet
+N00.5	公开发现流	PASS		
+N01.1	创建作品（不传 kind）	PEND	创建仍强制 kind（P1 前契约）；已用 kind=site 继续后续节点	
+N01.2	单文件上传会话 + PUT 字节	PASS		upload=up_ggglardtvodhp7o4io9g
+N01.3	创建版本	PASS		version=ver_t8e2mrljhub5gmh9ft6g semver=1.0.0
+N01.4	发布版本	PASS		status=published
+N01.5	首次公开即时生效（无 202）	PEND	首次公开返回 202 需审批（P1 前契约）；已借管理员批准让后续节点继续	
+N01.6	公开后访客可见	PASS		
+N01.7	分片/续传上传（mode=multipart）	PEND	上传会话请求 schema 无 mode 字段（P1 分片上传待实现）	
+N02.1	defaultVersionId/latestVersion 字段	PEND	作品详情缺少 defaultVersionId/latestVersion（P1 待实现）	
+N02.2	默认版本指针正确	PEND	defaultVersionId 不存在（P1 待实现）	
+N02.3	预发布不改变 @latest，@next 指向预发布	PEND	预发布/默认版本指针接口未就绪（P1 待实现）	
+N03.1	归档成功	PASS		
+N03.2	归档后详情 200 + 徽标	PEND	归档后公开详情仍 404/隐藏（P1 前契约，P1 应为 200+徽标）	
+N03.3	发现流默认包含归档 + state 过滤	PEND	归档作品未出现在默认发现流（P1 前契约；设计 §6.1 默认应包含并带 archived 徽标）	
+N03.4	归档后预览/下载/Fork/收藏可用	PEND	归档作品公开面不可读，无法验证预览/下载/Fork/收藏（P1 前契约）	
+N03.5	归档后发版/编辑 409（删除/解档仍允许）	PEND	归档作品公开面不可读，P1 前无法验证 409 写保护	
+N03.6	解档恢复	PASS		
+N04.1	后台总览	PASS		
+N04.2	后台作品列表	PASS		
+N04.3	默认路径不产生首次公开审批	PEND	首次公开仍走 202 审批（P1 前契约；P1 默认应为 200 直接生效）	
+N04.4	管理员直接下架 → 410/404 → 恢复	PEND	管理员直接下架接口不存在（P1 待实现）	
+N04.5	申诉队列	PEND	申诉队列接口不存在（P1 待实现）	
+N04.6	内容治理/隔离队列	PEND	内容治理/隔离队列接口不存在（P1 待实现）	
+N04.7	审计可查	PASS		
+N05.1	收藏接口可用（作品级探测）	PEND	收藏仍要求 versionId（P1 前契约）；旧接口可用，旧响应：versionId 不能为空	
+N05.2	显式 versionId → 400 invalid	PEND	显式 versionId 仍被接受（P1 前契约；P1 应为 400 invalid，不做忽略/兼容）	
+N05.3	作品级收藏 + 收藏列表	PEND	作品级收藏仍不可用（P1 待实现）	
+N05.4	收藏随作品保留（发版/撤回/转私）	PEND	作品级收藏不可用（P1 待实现）	
+N06.1	包解析/可用性 API	PEND	包标识/解析 API 未实现（P1 待实现）	
+N06.2	作品 slug/packageName 字段	PEND	作品详情缺少 packageName/slug（P1 待实现）	
+N06.3	包解析/重名/别名	PEND	包解析 API 未实现（P1 待实现）	
+N06.4	首次发布后改 slug 409	PEND	包 API 未实现（P1 待实现）	
+N07.1	多文档无主文件 → doc/collection	PEND	多文档 ZIP 可建版本，但响应无 kindStatus/docSubtype（P1 类型识别待实现）	
+N07.2	根 index.html → site	PEND	类型识别字段未实现（P1 待实现）	
+N07.3	混合包 → bundle	PEND	类型识别字段未实现（P1 待实现）	
+N07.4	LICENSE 自动发现	PEND	协议自动发现字段（license/licenseSource）未实现（P1 待实现）	
+N07.5	协议冲突手动优先 + 原始文件保留	PEND	协议/冲突接口未实现（P1 待实现）	
+N08.1	OAuth PKCE 获取用户 Bearer	PASS		OAuth PKCE 动态注册 + 授权码换取 Bearer 成功
+N08.2	OAuth PKCE 获取管理员 Bearer	PASS		
+N08.3	MCP initialize	PASS		
+N08.4	MCP tools/list 含 P1 工具	PEND	P1 工具未全部提供，缺少：yaji_archive_work yaji_unarchive_work yaji_bookmark_work yaji_get_package yaji_resolve_package yaji_set_version_legal yaji_get_work_stats yaji_admin_takedown_work yaji_admin_restore_work	
+N08.5	Agent MCP 全流程（上传→tarball→发布→公开→归档→收藏→统计）	PEND	Agent 全流程依赖的 P1 MCP 工具未实现（archive=no bookmark=no stats=no）	
+N08.6	失败返回 nextSteps	PASS		错误返回 nextSteps 数量：1
+N09.1	公开详情无需登录	PASS		
+N09.2	分享链接锁固定版 + 不存在的版本不回退	PASS		
+N09.3	固定版/摘要/协议/格式/归档/下架状态分开	PEND	详情缺少 P1 状态字段：state defaultVersionId latestVersion kindStatus license moderation（P1 待实现）	
+N09.4	点赞（社交入口）	PASS		点赞切换正常（liked=true → 取反）
+N09.5	Issues/浏览器视觉走查（P2/人工）	SKIP	Issues/举报/通知属 P2（P1 不做）；Web 视觉走查（1440/390/320、明暗、中英）需人工/前端测试	
+N10.1	只读 Registry .well-known	PEND	只读 Registry API 未实现（P1 待实现）	
+N10.2	确定性 tarball（同文件 SHA-256 一致）	PEND	确定性 tarball/Registry 未实现（P1 待实现）	
+N10.3	Registry packument/manifest/dist 可拉取	PEND	Registry 公开拉取接口未实现（P1 待实现）	
+N10.4	private/takedown 404/410	PEND	Registry private/takedown 边界未实现（P1 待实现）	
+N10.5	旧 versions/<id>/... 物理对象清理（迁移审计）	SKIP	旧 versions/<verId>/... 物理对象是否删除需数据库/ RustFS 审计（P1-65 迁移演练），HTTP e2e 不检查	
+N11.1	固定链接（ID/semver）	PASS		
+N11.2	dist_sha256 可信	PEND	dist_sha256 字段未实现（P1 待实现）	
+N11.3	预览票据 + CSP/no-store	PASS		预览票据有效，CSP/no-store 符合契约
+N11.4	Fork 私有独立作品	PASS		fork=wk_n1np65k657cs89ulsnf0（私有独立作品）
+N11.5	撤回后旧票据失效 + 旧字段 field_removed	PEND		撤回后旧票据失效；recommendedVersionId 仍被接受（P1 前契约，P1 应为 400 field_removed）

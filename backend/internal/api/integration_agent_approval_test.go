@@ -10,6 +10,8 @@ import (
 // NOT evidence that a human or an organization approval channel was present.
 func TestAgentFirstPublicApproval(t *testing.T) {
 	e := getEnv(t)
+	// P1 默认 auto 放行；本用例专门验证 manual 模式审批身份/scope/状态机。
+	e.setPublishReview(t, "manual")
 	owner := e.register(t, "首次公开发起人")
 	e.promoteAdmin(t, owner) // self-approval must fail even with admin scope
 	approver := e.register(t, "独立审批者")

@@ -1,6 +1,6 @@
 # 雅集首版 · 服务端契约（第一批交付）
 
-**状态：** 实施契约，随代码演进。**修订：** 2026-11-29。
+**状态：** 实施契约，随代码演进。**修订：** 2026-12-01（P1 发布治理模型落地；§10 为 P1 规范性增量，与旧章节冲突以 §10 为准）。
 本文件是 Web、MCP 与传输适配器共同遵守的最小契约。服务端实现是唯一业务事实来源；Web 按钮、MCP 工具与传输端点必须调用同一 Go 业务动作。未列出的演示能力不得假装成功。
 
 ## 0. 运行拓扑与配置
@@ -12,7 +12,7 @@
 | PostgreSQL | `127.0.0.1:55432/yaji` | 不用 Redis |
 | RustFS S3 | `http://127.0.0.1:59000` | bucket `yaji`；私有桶，浏览器不直连 |
 
-环境变量（`YAJI_` 前缀）：`ADDR`、`PREVIEW_ADDR`、`PREVIEW_BASE_URL`、`PUBLIC_ORIGIN`、`DATABASE_URL`、`S3_ENDPOINT`、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、`S3_BUCKET`、`S3_REGION`、`SESSION_SECRET`、`COOKIE_SECURE`、`INSTANCE_ID`、`MODE`（`intranet|public`）、`REGISTRATION_ENABLED`、`GIT_ALLOWED_HOSTS`（逗号分隔 host[:port]）、`GIT_ALLOW_FILE`（仅测试）、`LDAP_ENABLED`、`LDAP_URL`、`LDAP_CA_FILE`、`LDAP_BIND_DN`、`LDAP_BIND_PASSWORD`、`LDAP_BASE_DN`、`LDAP_USER_FILTER`、`LDAP_STABLE_ID_ATTR`、`LDAP_GROUP_BASE_DN`、`LDAP_GROUP_FILTER`、`LDAP_INSTANCE_ID`、`PREVIEW_ENABLED`、`WEB_DIST`、`DEV_SEED`。所有秘密只从环境或本地 `.env`（不提交）读取。
+环境变量（`YAJI_` 前缀）：`ADDR`、`PREVIEW_ADDR`、`PREVIEW_BASE_URL`、`PUBLIC_ORIGIN`、`DATABASE_URL`、`S3_ENDPOINT`、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、`S3_BUCKET`、`S3_REGION`、`SESSION_SECRET`、`COOKIE_SECURE`、`INSTANCE_ID`、`MODE`（`intranet|public`）、`REGISTRATION_ENABLED`、`GIT_ALLOWED_HOSTS`（逗号分隔 host[:port]）、`GIT_ALLOW_FILE`（仅测试）、`LDAP_ENABLED`、`LDAP_URL`、`LDAP_CA_FILE`、`LDAP_BIND_DN`、`LDAP_BIND_PASSWORD`、`LDAP_BASE_DN`、`LDAP_USER_FILTER`、`LDAP_STABLE_ID_ATTR`、`LDAP_GROUP_BASE_DN`、`LDAP_GROUP_FILTER`、`LDAP_INSTANCE_ID`、`PREVIEW_ENABLED`、`WEB_DIST`、`DEV_SEED`、`PUBLISH_REVIEW`（`auto|manual`）、`ADMIN_TAKEDOWN_APPROVAL`（`off|on`）、`TAKEDOWN_PUBLIC_STATUS`（`410|404`）。所有秘密只从环境或本地 `.env`（不提交）读取。
 
 首次启动自动执行迁移；`cmd/yaji-seed` 幂等写入开发样例（仅 `DEV_SEED=true` 或显式调用）。生产不自动写样例账号。
 
@@ -56,6 +56,8 @@
 ## 3. 作品、版本与发现
 
 ### 3.1 对象
+
+> **P1 变更：** 下列 WorkCard/VersionView 为第一批旧契约，P1 起由 §10.2/§10.3 取代；`recommendedVersionId`/`visibleVersionId` 已删除。
 
 `WorkCard`（发现流；不执行脚本，不返回文件正文/私有来源）：
 
@@ -238,12 +240,283 @@ Feedback 对象：
 
 - `cmd/yaji-seed` 幂等写入（可用 `YAJI_DEV_PASSWORD`，默认仅开发 `yaji-dev-only`）：
   - `linjian`（维护者，member）、`mingjing`（member）、`admin`（admin，应急管理员）。
-  - 公开作品：`weekly-notes`（Skill，v1.1.0/v1.2.0，allowFork）、`ridge`（单 HTML，v1.2.0/v1.3.0，allowFork）、`trail-spa`（打包 SPA，v1.0.0，allowFork）、`city-index`（文档）、`title-helper`（提示词）、`knowledge`（MCP 描述）、`palette-lab`（插件）。
-  - 私有作品 `linjian/private-notes` 用于拒绝访问测试；一条 mingjing 对 weekly-notes v1.2.0 的 open quality 反馈。
-  - 每个版本的真实字节、摘要、文件清单、SKILL.md 校验结果。单 HTML 与 SPA 均只用包内资源。
+  - 16 个作品覆盖 P1 状态：`weekly-notes`（Skill；v1.1.0/v1.2.0 正式 + v1.3.0-rc.1 预发布；MIT LICENSE 自动发现）、`ridge`（单 HTML，v1.2.0/v1.3.0）、`trail-spa`（简单静态站）、`city-index`（doc/collection 多文档无单一主文件）、`title-helper`（prompt）、`knowledge`（MCP 描述）、`palette-lab`（插件）、`mixed-files`（bundle 文件包）、`cheng-shi-man-bu`（中文标题拼音 slug 样例）、`legal-mit`（MIT 自动发现）、`legal-conflict`（清单 MIT 与 LICENSE Apache-2.0 冲突，作者手动选择 Apache-2.0）、`archived-sample`（归档只读）、`takedown-sample`（下架+申诉）、`beta-only`（仅预发布，default 为空）、`no-version`（全部撤回，暂无可用版本）、`private-notes`（私有，拒绝访问测试）。
+  - 作品级收藏、点赞、关注与一条 mingjing 对 weekly-notes v1.2.0 的 open quality 反馈。
+  - 每个版本都有真实确定性 tarball、manifest、`dist_sha256`/`manifest_sha256` 与 content-addressed blobs；单 HTML 与静态站均只用包内资源。
 - `go test ./...` 覆盖摘要、ZIP 安全、格式校验、权限/幂等/撤回/Fork/预览票据单元与集成测试。集成测试需 `YAJI_TEST_DATABASE_URL`/`YAJI_TEST_S3_ENDPOINT`，无环境时单列跳过，不冒充通过。
 - `scripts/smoke.sh`（或 Go smoke 命令）对运行中的真实实例走 HTTP + MCP：注册/登录 → 发现 → 固定版摘要 → 反馈 → 本地上传修复 → 发布 → 关联修复 → 查询结果 → 旧版仍可取 → Fork → 撤回 → 预览拒绝 → 幂等/权限拒绝。输出逐项 PASS/FAIL，失败退出非零。
 
-## 10. 明确未纳入第一批（不得假成功）
+## 10. P1 增量契约（发布治理模型 v1.5，2026-12-01）
+
+> **规范性：** 本节是 P1 落地的契约事实源。与 §3–§6 冲突处，以本节为准；P1 不提供旧客户端兼容，旧字段/旧语义同批删除。设计依据 [publish-model-redesign.md](publish-model-redesign.md) v1.5、[publish-model-p1-plan.md](publish-model-p1-plan.md)、[artifact-registry.md](artifact-registry.md)、[registry-storage-mirror.md](registry-storage-mirror.md)。
+
+### 10.1 通用约定增量
+
+- **首次公开默认 200**：`auto` 模式（默认）下 `PATCH visibility=public` 立即生效并返回更新后的 WorkCard，不创建审批、不返回 `202`。仅实例配置 `YAJI_PUBLISH_REVIEW=manual` 时保留 `202 approval_required`。
+- **管理员下架默认直接生效**，不返回 `202`；P1 不实现双人审批（`YAJI_ADMIN_TAKEDOWN_APPROVAL` 留 P2 可选合规配置），默认为直接处置。
+- **错误码扩充**（HTTP 状态）：
+
+| code | 状态 | 含义 |
+|---|---|---|
+| `slug_taken` | 409 | 同 owner 下 slug 占用；`details.suggestions` 给可用候选 |
+| `slug_locked` | 409 | 首次发布后改 slug |
+| `kind_mismatch` | 409 | 版本类型与作品类型强冲突；`details.detected` 给检测结果 |
+| `kind_pending` | 409 | 类型未解析，不能公开 |
+| `legal_confirmation_required` | 409 | 协议/版权冲突或低置信度，公开前未确认 |
+| `license_conflict` | 409 | 结构化协议与包内文件不一致且未确认 |
+| `invalid_license` | 400 | SPDX ID/自定义协议字段非法 |
+| `no_stable_version` | 404 | `@latest` 无正式版 |
+| `no_prerelease` | 404 | `@next` 无预发布 |
+| `version_not_found` | 404 | 固定版本不存在/已撤回/隔离；绝不回退 |
+| `work_archived` | 409 | 归档作品上的写操作 |
+| `work_taken_down` | 410/404 | 作品已下架（`YAJI_TAKEDOWN_PUBLIC_STATUS` 配置 410 或 404） |
+| `work_quarantined` | 409 | 版本被隔离，不能预览/下载/发布 |
+| `field_removed` | 400 | 旧客户端发送 `recommendedVersionId`/`visibleVersionId` 等已移除字段 |
+| `upload_incomplete` | 409 | 分片未齐或 complete 前状态不对 |
+| `upload_part_mismatch` | 400 | 分片大小/摘要不匹配 |
+| `upload_expired` | 409 | 上传会话过期 |
+
+- 错误响应保持 `{"error":{"code","message","details","operationId"}}`；`details` 可含 `suggestions`、`candidates`、`evidenceFiles`、`detected`、`nextSteps`。
+- 写请求沿用 `Idempotency-Key`；发布、撤回、下架、恢复、归档、申诉、收藏、上传 complete 必须可重放；同键不同请求体 `409 idempotency_conflict`。
+- **统计标记**：Web 详情请求带 `X-Yaji-Surface: web`（同时校验同源 `Origin/Referer`）才计浏览；MCP/Agent HTTP、`HEAD`、预取不计。该标记只影响统计，不作为鉴权依据。
+- 管理员边界：`/api/admin/works` 只含公开 + 已下架作品；从未公开的私有作品不进入管理列表，只能通过举报/申诉/法务 break-glass 只读调查（P1 先落审计与限时接口，不提供全量搜索）。
+
+### 10.2 WorkCard（发现流/列表/详情共用）
+
+```json
+{
+  "id": "wk_...",
+  "packageName": "@linjian/weekly-notes",
+  "title": "周报速写",
+  "summary": "...",
+  "kind": "doc",
+  "kindStatus": "resolved",
+  "kindSource": "auto",
+  "kindConfidence": "high",
+  "docSubtype": "collection",
+  "owner": {"id": "usr_...", "displayName": "林见"},
+  "visibility": "public",
+  "state": "active",
+  "archived": false,
+  "archivedAt": null,
+  "moderation": {"state": "clear"},
+  "defaultVersionId": "ver_...",
+  "latestVersion": {"id": "ver_...", "semver": "v1.13.0-rc.1", "prerelease": true},
+  "issues": {"enabled": true, "visibility": "public"},
+  "allowFork": true,
+  "allowDownload": true,
+  "showInstallCount": true,
+  "featured": false,
+  "license": {"kind": "spdx", "id": "MIT", "name": "MIT License", "file": "LICENSE"},
+  "copyright": {"holder": "林见", "years": "2020-2026", "notice": "© 2020-2026 林见"},
+  "licenseConflict": false,
+  "licenseSource": "user",
+  "stats": {"installs": 87, "likes": 32, "bookmarks": 18, "forks": 4, "views": null},
+  "tags": ["工作效率"],
+  "cover": "notes",
+  "environment": "client",
+  "network": "本地工作区",
+  "publishedAt": "2026-12-01T02:00:00Z",
+  "forkedFrom": null,
+  "capabilities": {
+    "canFork": true, "canEdit": false, "canPublish": false,
+    "canArchive": false, "canManageIssues": false, "canAppeal": false
+  }
+}
+```
+
+- `state` 是派生展示枚举：`active | archived | taken_down`；下架优先覆盖归档。三轴事实仍是 `visibility`、`archivedAt`、`moderation.state`。
+- `kindStatus=pending` 时 `kind` 为 `null`；首个版本分析后写入 `kind/kindSource/kindConfidence/docSubtype`。
+- `license`/`copyright` 取默认版本快照；`legalDetection` 只出现在版本详情且仅 owner/Agent 可见。
+- `stats.views` 仅 owner/管理员可见，其他返回 `null`；`stats.installs` 在 `showInstallCount=false` 且非 owner 时返回 `null`。不返回访客标识。
+- `defaultVersionId=null` 表示无正式版（仅预发布或暂无可用版本）；作品仍可公开被发现在。固定版本链接/下载/预览始终锁定所选版本。
+- 无任何已发布版本的作品仍可出现在发现流（公开且未下架），`latestVersion` 与 `defaultVersionId` 为 `null`，卡片显示「暂无可用版本」。
+
+### 10.3 版本视图
+
+`VersionSummary` 新增字段：
+
+```json
+{
+  "id": "ver_...", "workId": "wk_...", "semver": "v1.13.0-rc.1", "notes": "...",
+  "status": "published", "prerelease": true, "isDefault": false, "isLatest": true,
+  "digest": "sha256:...", "dist": {"sha256": "sha256:...", "size": 4567, "format": "tgz-v1"},
+  "license": {"kind": "spdx", "id": "MIT", "name": "MIT License", "file": "LICENSE"},
+  "copyright": {"holder": "林见", "years": "2020-2026"},
+  "licenseSource": "detected", "licenseConflict": false,
+  "createdAt": "...", "publishedAt": "...", "withdrawnAt": null
+}
+```
+
+`VersionView` 在 `VersionSummary` 基础上增加 `source`、`preview{kind:"web|document|collection|file",entryPath,url?}`、`files[]`、`requirements`、`dependencies`、`yajiManifest`、`evidence`、`taskSpec`、`legalDetection`（owner/Agent 可见）。
+
+- `status`: `draft|validating|ready|published|withdrawn|quarantined`。
+- `prerelease` 是发布元数据，owner 可改（写审计、重算 default/latest）；`license/copyright/license_source` 在 `published` 后不可改（`409 work_published_immutable` 或 `409 invariant`，具体以 handler 为准，但不得静默忽略）。
+- 隔离/撤回的版本对外不可见、不可预览/下载；固定版本链接返回 `version_not_found`，不回退。
+- 旧 `packageSha256`/`packageFilename`/`packageContentType`/`storagePrefix`/`recommendedVersionId`/`visibleVersionId` 同批删除。
+
+### 10.4 作品与版本端点
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/works` | 公开、未下架的**全部**作品（含仅预发布、无可用版本）。参数：`q,kind,tags,environment,sort=latest\|popular\|featured,cursor,limit,view=public\|saved\|following,state=active\|archived\|taken_down,includeArchived`。默认含归档并降权；`state=taken_down` 仅管理员。返回 `{items:[WorkCard],nextCursor?}`。 |
+| GET | `/api/works/{workId}?version=` | 返回 `{work:WorkCard, version:VersionView\|null}`。未传 `version` 用 `defaultVersionId`；无正式版时 `version=null`（不自动选预发布）。显式 `version` 只能是 ID 或 SemVer；不存在/不可读一律 `404 version_not_found`，绝不回退。下架对非 owner `410/404`；归档仍 `200`。 |
+| POST | `/api/works` | 登录：`{title,summary?,tags?,kind?,allowFork?}`。默认私有、禁止 Fork、`kind` 可省略（pending）；自动生成 `slug`/`packageName`。 |
+| PATCH | `/api/works/{workId}` | owner：`summary,tags,allowFork,allowDownload,showInstallCount,issuesEnabled,issuesVisibility,visibility,slug,kind,docSubtype,legalDefaults`。`visibility` 即时生效；`manual` 模式首次公开返回 `202 approval_required`+`approvalId`。公开要求至少一个 `published` 版本（`409 no_published_version`）。`recommendedVersionId`/`visibleVersionId` → `400 field_removed`。首次发布后改 `slug` → `409 slug_locked`；发布后改 `kind/docSubtype` 需 `confirm:true` 并写审计。转私同事务把 `issuesVisibility=internal`。 |
+| GET | `/api/works/{workId}/versions` | 按可见性；SemVer 倒序，返回 `VersionSummary[]`（含 `prerelease/isDefault/isLatest/dist/license/copyright`）。 |
+| POST | `/api/works/{workId}/versions` | owner/发布委托：multipart `semver,notes,artifact\|uploadId,prerelease?,license?,copyright?,previewEntry?`。省略 `prerelease` 时按 semver 后缀推导；省略法务时自动发现。返回版本 + `kind/kindStatus/kindSource/kindConfidence/docSubtype/license/licenseSource/copyright/licenseConflict/legalDetection/dist`。 |
+| PATCH | `/api/works/{workId}/versions/{versionId}` | owner：`prerelease,license,copyright`。发布前可确认/覆盖检测结果；发布后仅 `prerelease` 可改。 |
+| POST | `/api/works/{workId}/versions/{versionId}/publish` | owner：`ready→published`，重算 default/latest；返回 `{version,defaultVersionId,latestVersionId}`。 |
+| POST | `/api/works/{workId}/versions/{versionId}/withdraw` | owner：`{reason}` 2–400；重算指针；固定版不回退；重复调用返回原结果。 |
+| POST | `/api/works/{workId}/versions/{versionId}/publish`（manual） | 仅首次公开审批，不影响版本发布。 |
+| POST | `/api/works/{workId}/archive` | owner：返回 WorkCard；**不撤销票据**；之后作品写操作 `409 work_archived`（解档/删除除外）。 |
+| POST | `/api/works/{workId}/unarchive` | owner：返回 WorkCard。 |
+| DELETE | `/api/works/{workId}` | owner：级联清理；下架/申诉/审计记录按设计保留。 |
+| POST | `/api/works/{workId}/versions/{versionId}/fork` | 登录：公开+`allowFork`+published 未撤回；新作品默认私有，复制该版文件/说明/协议/版权/来源。 |
+| POST | `/api/works/{workId}/likes` | 登录：切换，返回 `{liked,count}`。 |
+| PUT | `/api/works/{workId}/bookmark` | 登录：请求体可省略；显式 `versionId` 返回 `400 invalid`（不做忽略/兼容映射）；返回 `{bookmarked:true}`。 |
+| DELETE | `/api/works/{workId}/bookmark` | 登录：返回 `{bookmarked:false}`。 |
+| GET | `/api/me/bookmarks` | `{items:[{work:WorkCard,bookmarkedAt,readable,unavailableReason?}],nextCursor?}`；不含版本撤回语义。 |
+| GET | `/api/works/{workId}/versions/{versionId}/files` | 按可见性：文件清单。 |
+| GET | `/api/works/{workId}/versions/{versionId}/file?path=` | 按可见性：只读文本（≤256KiB），二进制 `415`。 |
+| POST | `/api/works/{workId}/versions/{versionId}/download-ticket` | 按可见性：`{url,sha256,size,expiresAt}`；下载**确定性 tarball**，`sha256` 为 `dist_sha256`；转私/撤回/下架后旧票据立即失效；归档不失效。 |
+| POST | `/api/works/{workId}/versions/{versionId}/preview-ticket` | 按可见性：`{url,expiresAt}`；绑定版本与可见性，转私/撤回/下架失效。 |
+| GET | `/api/works/{workId}/stats` | 公开聚合：`{likes,bookmarks,forks,installs,views,installCountVisible}`；`views` 非 owner 为 `null`；不返回访客明细。 |
+
+### 10.5 包解析与只读 Registry
+
+**包元数据** `GET /api/packages/{owner}/{slug}`：
+
+```json
+{
+  "package": "@linjian/weekly-notes",
+  "owner": {"id": "usr_...", "username": "linjian", "displayName": "林见"},
+  "visibility": "public", "archived": false, "moderation": {"state": "clear"},
+  "distTags": {"latest": "1.2.0", "next": "1.3.0-rc.1"},
+  "defaultVersionId": "ver_...",
+  "latestVersion": {"id": "ver_...", "semver": "v1.13.0-rc.1", "prerelease": true},
+  "versions": [VersionSummary],
+  "license": {"kind": "spdx", "id": "MIT"},
+  "copyright": {"holder": "林见", "years": "2020-2026"},
+  "origin": {"instanceId": "yaji-local", "package": "@linjian/weekly-notes"}
+}
+```
+
+**解析** `GET /api/packages/{owner}/{slug}/{versionOrTag}`：`versionOrTag` 接受 SemVer、`latest`、`next`。返回：
+
+```json
+{
+  "package": "@linjian/weekly-notes", "version": "1.2.0", "versionId": "ver_...",
+  "prerelease": false, "digest": "sha256:...", "integrity": "sha256-...",
+  "dist": {"sha256": "sha256:...", "size": 4567, "format": "tgz-v1"},
+  "tarballUrl": "/api/packages/linjian/weekly-notes/1.2.0/dist",
+  "license": {"kind": "spdx", "id": "MIT"}, "licenseSource": "user",
+  "copyright": {"holder": "林见"}, "licenseConflict": false
+}
+```
+
+- 无作用域/大写修正：owner/slug 大小写不敏感，响应给 canonical `package`。
+- `@latest` 无正式版 → `404 no_stable_version`；`@next` 无预发布 → `404 no_prerelease`；精确版不存在/已撤回/隔离 → `404 version_not_found`。
+- 旧 slug 命中别名 → `308` 且 `Location` 指向 canonical 包解析；JSON 场景返回 `redirectedTo`。墓碑期名称不可被他人复用。
+- `GET /api/packages/availability?slug=`（登录）：`{available:boolean,slug,normalized,suggestions:[],reason?}`；保留名/墓碑/重名给建议。
+- **Registry 只读公开**（无 Cookie 依赖，不泄露存在性）：
+
+```text
+GET /api/registry/.well-known
+GET /api/registry/catalog?cursor=&since=
+GET /api/registry/packages/{owner}/{slug}
+GET /api/registry/packages/{owner}/{slug}/{versionOrTag}
+GET /api/registry/packages/{owner}/{slug}/{version}/dist
+GET /api/registry/packages/{owner}/{slug}/{version}/files/{path}
+```
+
+- packument 含 `dist-tags`、versions、visibility、archived、takedown、license、origin；manifest 由服务端生成（`yaji/package-manifest/v1`），`dist` 为确定性 tarball。
+- 仅公开、未下架、已发布版本可读；private → `404`，takedown → `410`（按实例配置），不暴露存在性；不提供公共 `/blobs/{hash}` 入口。
+- 响应头：`ETag`/`If-None-Match`；packument `Cache-Control: max-age=30, must-revalidate`；manifest `immutable`；dist/files 短 TTL 且每次校验可见性。`X-Yaji-Protocol: 1`。
+
+### 10.6 治理、下架与申诉
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/admin/works/{workId}/takedown` | 管理员：`{category,internalReason(≥10),publicNotice?}`；直接生效，写 `audit`+`work_moderation_actions`，撤销票据；返回 `{actionId,state:"taken_down",takenDownAt,operationId}`。 |
+| POST | `/api/admin/works/{workId}/restore` | 管理员：`{actionId,internalReason}`；回到下架前 `visibility+archived`；返回 WorkCard+`operationId`。 |
+| POST | `/api/admin/works/{workId}/versions/{versionId}/takedown` | 管理员：单版隔离/撤回；`{category,internalReason}`；返回版本与 `actionId`。 |
+| POST | `/api/admin/works/{workId}/versions/{versionId}/restore` | 管理员：恢复隔离/下架版本。 |
+| POST | `/api/works/{workId}/appeals` | owner：`{message(10..4000)}`；仅下架且 30 天内；返回申诉对象；不自动恢复。 |
+| GET | `/api/me/appeals` | owner：`{items:[{id,workId,workTitle,status,message,createdAt,decidedAt?,decisionReason?}],nextCursor?}` |
+| POST | `/api/admin/appeals/{appealId}/decide` | 管理员：`{decision:"accepted\|rejected",reason}`；accepted 恢复作品；返回 `{id,status,decidedAt,restored}`。 |
+| GET | `/api/admin/appeals?status=open` | 管理员：`{items:[{...申诉,work:{id,title,packageName,owner}}],nextCursor?}` |
+| GET | `/api/works/{workId}/moderation` | owner/admin：`{state,takenDownAt?,action?:{id,scope,category,reasonPublic,reasonInternal,createdAt},appeal?:{...},canAppeal}` |
+| GET | `/api/admin/moderation` | 管理员：`{counts:{pendingAppeals,quarantinedVersions,takenDownWorks},works:[{id,title,owner,state,archived,takenDownAt,latestAction?}],quarantined:[{workId,workTitle,versionId,semver,scanState,findingsCount,actionId,category,reasonPublic,quarantinedAt}]}`；`actionId` 用于恢复单版，不得为空 |
+| GET | `/api/admin/registry` | 管理员：`{available,distCount,missingDist,pendingPurges,checkedAt}`（P1 只读健康） |
+| GET | `/api/admin/overview` | 计数改为 `{reports,quality,appeals,quarantined,failedJobs,activeMembers}`；**默认不含首次公开审批**；manual 模式才多 `pendingApprovals`。 |
+| GET | `/api/admin/works` | 范围 = 公开 + 已下架；不含从未公开的私有作品。 |
+
+- 下架分类：`illegal|malware|security|privacy|harassment|hate|spam|copyright|impersonation|other`。
+- 下架后公开面：详情 `410/404`、发现/用户空间/关注流/收藏列表移除或标「已下架」、预览/下载/Fork 拒绝。owner 仍可读详情、文件清单、理由摘要与申诉入口，不能发版/编辑/转私/归档。
+- 恢复回到下架前状态（不擅自公开/解档）；`takedown_action_id` 置空，`work_moderation_actions` 历史与审计保留；申诉处理期间下架持续。
+- 所有治理动作必须带理由、操作者、目标、结果、`operationId`、`auditId`；管理员不能改作者内容/可见性/默认版/类型/协议/所有权。
+
+### 10.7 上传（单文件/分片/MCP 同一套）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/transfers/uploads` | `{filename,size,sha256,mode?:"single\|multipart",partSize?}`。响应：`{uploadId,mode,partSize?,partCount?,url,method:"PUT",headers,expiresAt}`；multipart 另给已收 `parts`。 |
+| PUT | `/api/transfers/uploads/{uploadId}?token=` | 单文件原始字节（≤10MiB）；同一主体/令牌；校验大小与摘要；过期/已用/不符拒绝。 |
+| PUT | `/api/transfers/uploads/{uploadId}/parts/{partNo}` | 分片原始字节 + `X-Part-Sha256: <64位hex>`；同主体授权；返回 `{partNo,size,sha256,receivedParts}`。 |
+| POST | `/api/transfers/uploads/{uploadId}/complete` | `{sha256,size}`；校验分片连续性、总大小、总摘要；成功后 `uploaded`，供创建版本使用。 |
+| GET | `/api/transfers/uploads/{uploadId}` | `{status,mode,partSize,partCount,receivedParts,missingParts,sha256,size,expiresAt}`；ID 本身不授权。 |
+
+- 分片 5–10 MiB；断点续传；失败/取消可重试；临时对象过期清理。
+- 上传完成→服务端生成确定性 tarball+manifest 写 blobs→创建版本；原始上传不长期保留；生成失败不创建版本。
+- Web 文件夹上传由前端打包 ZIP 后走单文件/分片；浏览器不直连对象存储。
+- MCP：`yaji_create_upload` / `yaji_upload_part` / `yaji_complete_upload`，与 HTTP 同一票据、幂等与授权语义。
+
+### 10.8 原始事件与统计（P1 只采集，不做日聚合）
+
+- 事件类型：`work.view` / `version.preview` / `version.install` / `work.fork`；`analytics_events` 保存 `work_id,version_id,visitor_key,actor_id,source,occurred_at`，**不存原始 IP/UA/Cookie/Bearer**。
+- 去重：浏览 30 分钟窗口（visitor+work，`analytics_seen.bucket_key` 取 30 分钟槽）；预览/安装按 visitor+work+version+自然日（bucket_key 取日期）；`bucket_date` 只用于按天清理；owner/管理员不计入；`HEAD`/预取/bot 过滤；MCP/Agent 不计浏览。
+- 失败不阻断主流程（浏览/下载/预览/Fork 成功与否不依赖事件写入）；采集失败只记日志。
+- P1 不提供日聚合/看板 API；`GET /api/works/{workId}/stats` 只给累计计数，`views` 仅 owner；安装量口径「成功下载完成」。
+- 公开面不展示浏览量；安装量按 `showInstallCount` 控制。
+
+### 10.9 MCP 工具清单（P1）
+
+> 所有写工具返回 `{id,state,nextSteps,operationId,auditId?}`；失败 `isError:true` + `{code,message,details,nextSteps}`；不返回令牌/Cookie/带票据 URL/私有来源。每个工具接受可选 `idempotency_key`。Web/MCP/HTTP 共用同一业务动作。
+
+| scope | 工具 |
+|---|---|
+| `yaji:read` | `yaji_whoami`、`yaji_search_works`、`yaji_get_work`（接受 `packageRef`）、`yaji_get_version`、`yaji_list_versions`、`yaji_get_package`、`yaji_resolve_package`、`yaji_list_licenses`、`yaji_get_work_stats`、`yaji_get_operation`、`yaji_list_my_works`、`yaji_list_my_appeals` |
+| `yaji:social` | `yaji_like_work`、`yaji_bookmark_work`（旧名 `yaji_bookmark_version` 删除，不保留别名）、`yaji_fork_version`、`yaji_create_download_ticket` |
+| `yaji:publish` | `yaji_create_work`、`yaji_set_work_settings`、`yaji_set_work_tags`、`yaji_set_work_visibility`（不再返回 202）、`yaji_set_work_kind`、`yaji_set_work_legal_defaults`、`yaji_create_upload`、`yaji_upload_part`、`yaji_complete_upload`、`yaji_create_version`、`yaji_set_version_legal`、`yaji_set_version_prerelease`、`yaji_publish_version`（返回 `defaultVersionId/latestVersionId`）、`yaji_withdraw_version`、`yaji_archive_work`、`yaji_unarchive_work`、`yaji_import_git_version`、`yaji_record_version_evidence` |
+| `yaji:admin` | `yaji_admin_takedown_work`、`yaji_admin_restore_work`、`yaji_admin_takedown_version`、`yaji_admin_restore_version`、`yaji_list_appeals`、`yaji_decide_appeal`、`yaji_search_audit`、`yaji_get_admin_moderation`、`yaji_get_admin_overview` |
+| `manual` 专用 | `yaji_list_pending_approvals`、`yaji_approve_action`、`yaji_deny_action`（默认 `nextSteps` 不引导审批） |
+
+- P1 不新增 Issues/举报/通知/日聚合工具；旧 `yaji_submit_feedback` 等 feedback 工具保持到 P2 替换。
+- 读工具返回 `packageName/defaultVersionId/latestVersion/prerelease/kindStatus/kindSource/docSubtype/license/copyright/licenseConflict/licenseSource/dist`；`legalDetection` 仅 owner/Agent。
+- 下架工具必须要求 `category`+`reason`，返回 `auditId`；管理员工具需 `yaji:admin` scope 且不能绕过 break-glass 审计。
+
+### 10.10 Web 契约要点
+
+- `/api/auth/session` 的 `instance` 增加 `publishReview:"auto|manual"`；Web 仅 `manual` 显示首次公开审批队列，默认不显示、不发 202 处理。
+- 路由：`/`、`/works/$workId`、`/users/$userId`、`/studio`、`/studio/works/$workId`、`/admin`、`/admin/content`、`/admin/moderation`、`/admin/reports`（P2）、`/admin/members`、`/admin/audit`、`/connect`；P1 不新增 Issues/运营看板路由。
+- 详情首屏：默认版本体验/预览；固定版本、`dist_sha256`、协议、格式检查、场景验证、精选、归档、下架/隔离状态分开显示；分享链接始终带固定版本。
+- 归档=徽标+只读提示，主操作保留；下架非 owner=410 页面，owner=通知+理由摘要+申诉；仅预发布/无可用版本给明确空状态；创建页无类型下拉；作品级收藏文案。
+- 用户可见文案禁用「制品」作主名词；错误文案可执行（如「slug 已被占用，可用：x-2」）。
+
+### 10.11 迁移与兼容（P1 同批删除）
+
+- 删除：`recommendedVersionId`、`visibleVersionId`、`packageSha256`、`packageFilename`、`packageContentType`、`storagePrefix`、`bookmarks.version_id`、默认首次公开审批、旧 `versions/<verId>/...` 对象路径。
+- 旧请求：发送已移除字段 `400 field_removed`；收藏旧 `versionId` 请求体 `400 invalid`（不映射）；旧下载票/路由指向确定性 tarball；旧客户端失效属接受范围。
+- 迁移 0008 幂等、可 dry-run、空库/开发夹具可执行；开发库可重建；不双写。
+
+### 10.12 新增环境变量
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `YAJI_PUBLISH_REVIEW` | `auto` | `auto` 首次公开默认放行；`manual` 保留审批 |
+| `YAJI_TAKEDOWN_PUBLIC_STATUS` | `410` | 下架公开面返回 410 或 404 |
+
+## 11. 明确未纳入第一批（不得假成功）
 
 OAuth2/OIDC 身份绑定、公网 GitHub/GitLab 适配、真实组织 LDAP/AD 联调、生产级可信审批通道、Redis、独立 worker、作业重试执行、全文搜索服务、PDF.js、Office 转换。LDAP 已在 Mock LDAP 上通过真实 LDAPS 协议验收，组织目录仍待现场；对应界面必须区分「已配置」「Mock 验收」与「组织目录已联调」，不得用演示身份切换或仅前端状态冒充。

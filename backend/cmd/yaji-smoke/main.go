@@ -1,11 +1,24 @@
-// yaji-smoke 对运行中的雅集实例走 HTTP + MCP 全链路，逐项输出 PASS/FAIL。
-// MCP 使用确定性 OAuth 公共客户端 + PKCE 流程获取 Bearer；不使用长期令牌。
+// yaji-smoke 对运行中的雅集实例走 HTTP + MCP 全链路，按 P1 契约逐项输出 PASS/FAIL。
 //
-// 依赖：已运行 yajid，并已执行 yaji-seed（需要 mingjing/admin 两个样例账号）。
+// 契约事实源：docs/api-contract.md §10（P1 增量契约）与 docs/publish-model-redesign.md v1.5。
+// 本冒烟默认实例为 auto 发布模式：首次公开 200 即时生效、无审批；manual 审批属可选合规配置，
+// 不在默认冒烟的必过项内（仅在输出中提示）。
+//
+// MCP 使用确定性 OAuth 公共客户端 + PKCE 流程获取 Bearer；不使用长期令牌，不落盘凭据。
+//
+// 依赖：已运行 yajid，并已执行 yaji-seed（需要 linjian/mingjing/admin 开发样例账号）。
 // 环境变量：YAJI_SMOKE_BASE_URL、YAJI_PREVIEW_BASE_URL、YAJI_DEV_PASSWORD。
+//
+// P1 覆盖：创建（不选类型）→ 单文件/分片上传 → 版本 ready/publish → 默认/最新/预发布 →
+// 首次公开 200 → 包解析 @owner/slug@latest/@next/精确版 → 归档只读 → 作品级收藏 →
+// 类型/法务自动识别与冲突手选 → 确定性 tarball/dist_sha256 → 只读 Registry →
+// 治理（直接下架/申诉/恢复/单版隔离）→ 事件与统计（owner 排除/去重）→ 权限与审计。
+//
+// 输出：每项 PASS/FAIL；失败退出非零。不输出 Cookie/Bearer/票据/密码。
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
@@ -21,8 +34,11 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
+
+	"yaji/internal/legaldoc"
 )
 
 var (
@@ -68,6 +84,100 @@ func check(name string, fn func() error) bool {
 	return true
 }
 
+func truncate(s string) string {
+	if len(s) > 300 {
+		return s[:300] + "…"
+	}
+	return s
+}
+
+func apiErr(m map[string]any) string {
+	if e, ok := m["error"].(map[string]any); ok {
+		return fmt.Sprintf("%v: %v", e["code"], e["message"])
+	}
+	b, _ := json.Marshal(m)
+	return truncate(string(b))
+}
+
+// ---------- 取值小工具 ----------
+
+func dig(v any, path ...string) any {
+	cur := v
+	for _, p := range path {
+		m, ok := cur.(map[string]any)
+		if !ok {
+			return nil
+		}
+		cur, ok = m[p]
+		if !ok {
+			return nil
+		}
+	}
+	return cur
+}
+
+func digOK(v any, path ...string) bool {
+	cur := v
+	for _, p := range path {
+		m, ok := cur.(map[string]any)
+		if !ok {
+			return false
+		}
+		cur, ok = m[p]
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func str(v any, path ...string) string {
+	s, _ := dig(v, path...).(string)
+	return s
+}
+
+func num(v any, path ...string) (float64, bool) {
+	f, ok := dig(v, path...).(float64)
+	return f, ok
+}
+
+func m(v any, path ...string) map[string]any {
+	mm, _ := dig(v, path...).(map[string]any)
+	return mm
+}
+
+func list(v any, path ...string) []any {
+	aa, _ := dig(v, path...).([]any)
+	return aa
+}
+
+// workCard 兼容 {work:{...}} 详情包与直接 WorkCard（发现流/创建响应）。
+func workCard(out map[string]any) map[string]any {
+	if w := m(out, "work"); w != nil {
+		return w
+	}
+	return out
+}
+
+func versionView(out map[string]any) map[string]any {
+	return m(out, "version")
+}
+
+func normVer(s string) string { return strings.TrimPrefix(strings.TrimSpace(s), "v") }
+
+func shaHex(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+func shaPrefixed(b []byte) string { return "sha256:" + shaHex(b) }
+
+func randomURL(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
 // ---------- HTTP 客户端 ----------
 
 type client struct {
@@ -77,9 +187,9 @@ type client struct {
 	user map[string]any
 }
 
-func newClient(base string) *client {
+func newClient() *client {
 	jar, _ := cookiejar.New(nil)
-	return &client{base: base, hc: &http.Client{Jar: jar, Timeout: 30 * time.Second,
+	return &client{base: baseURL, hc: &http.Client{Jar: jar, Timeout: 90 * time.Second,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
@@ -105,7 +215,7 @@ func (c *client) request(method, path string, body []byte, contentType string, h
 		return 0, nil, nil, err
 	}
 	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
 		return resp.StatusCode, resp.Header, nil, err
 	}
@@ -147,44 +257,229 @@ func (c *client) login(username, password string) error {
 	return nil
 }
 
-func apiErr(m map[string]any) string {
-	if e, ok := m["error"].(map[string]any); ok {
-		return fmt.Sprintf("%v: %v", e["code"], e["message"])
+func (c *client) mustStatus(want int, method, path string, payload any) (map[string]any, error) {
+	status, out, _, err := c.json(method, path, payload, nil)
+	if err != nil {
+		return nil, err
 	}
-	b, _ := json.Marshal(m)
-	return truncate(string(b))
-}
-
-func truncate(s string) string {
-	if len(s) > 300 {
-		return s[:300] + "…"
+	if status != want {
+		return out, fmt.Errorf("%s %s 期望 %d，实际 %d %s", method, path, want, status, apiErr(out))
 	}
-	return s
+	return out, nil
 }
 
-// ---------- OAuth PKCE ----------
-
-func randomURL(n int) string {
-	b := make([]byte, n)
-	_, _ = rand.Read(b)
-	return base64.RawURLEncoding.EncodeToString(b)
+func (c *client) putRaw(u string, data []byte, bearer string) (int, []byte, error) {
+	req, err := http.NewRequest(http.MethodPut, u, bytes.NewReader(data))
+	if err != nil {
+		return 0, nil, err
+	}
+	req.Header.Set("Content-Type", "application/octet-stream")
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	hc := &http.Client{Timeout: 120 * time.Second}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	return resp.StatusCode, body, nil
 }
 
-var stateTokenRe = regexp.MustCompile(`name="state_token" value="([^"]+)"`)
+func (c *client) fetch(u string) (int, http.Header, []byte, error) {
+	req, err := http.NewRequest(http.MethodGet, u, nil)
+	if err != nil {
+		return 0, nil, nil, err
+	}
+	hc := &http.Client{Timeout: 120 * time.Second}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return 0, nil, nil, err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	return resp.StatusCode, resp.Header, body, nil
+}
 
-func oauthAccessToken(c *client, redirectURI string) (string, error) {
-	status, out, _, err := c.json(http.MethodPost, "/oauth/register", map[string]any{
-		"client_name": "yaji-smoke", "redirect_uris": []string{redirectURI},
-		"token_endpoint_auth_method": "none",
-		"scope":                      "yaji:read yaji:social yaji:feedback yaji:publish yaji:admin",
+// createSingleUpload 完成单文件上传（HTTP 会话）：创建任务 → PUT 字节，返回 uploadId。
+func (c *client) createSingleUpload(filename string, data []byte) (string, error) {
+	status, out, _, err := c.json(http.MethodPost, "/api/transfers/uploads", map[string]any{
+		"filename": filename, "size": len(data), "sha256": shaPrefixed(data),
 	}, nil)
 	if err != nil {
 		return "", err
 	}
-	if status != http.StatusCreated {
+	if status != http.StatusCreated && status != http.StatusOK {
+		return "", fmt.Errorf("创建上传任务 HTTP %d %s", status, apiErr(out))
+	}
+	uploadID := str(out, "uploadId")
+	putURL := str(out, "url")
+	if uploadID == "" || putURL == "" {
+		return "", fmt.Errorf("上传响应缺少 uploadId/url：%+v", out)
+	}
+	code, body, err := c.putRaw(putURL, data, "")
+	if err != nil || code != http.StatusOK {
+		return "", fmt.Errorf("上传 PUT HTTP %d %v %s", code, err, truncate(string(body)))
+	}
+	return uploadID, nil
+}
+
+// createVersionFromUpload 用已上传的 uploadId 创建版本（multipart）。
+func (c *client) createVersionFromUpload(workID, semver, uploadID string, extra map[string]string) (int, map[string]any, error) {
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	_ = mw.WriteField("semver", semver)
+	_ = mw.WriteField("notes", "smoke "+semver)
+	_ = mw.WriteField("uploadId", uploadID)
+	for k, v := range extra {
+		_ = mw.WriteField(k, v)
+	}
+	_ = mw.Close()
+	status, _, data, err := c.request(http.MethodPost, "/api/works/"+workID+"/versions", buf.Bytes(), mw.FormDataContentType(), nil)
+	if err != nil {
+		return status, nil, err
+	}
+	var out map[string]any
+	if len(data) > 0 {
+		if err := json.Unmarshal(data, &out); err != nil {
+			return status, nil, fmt.Errorf("创建版本响应不是 JSON（%d）：%s", status, truncate(string(data)))
+		}
+	}
+	return status, out, nil
+}
+
+// createVersionArtifact 用 multipart artifact 文件创建版本（用于夹具 ZIP）。
+func (c *client) createVersionArtifact(workID, semver, filename string, data []byte, extra map[string]string) (int, map[string]any, error) {
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	_ = mw.WriteField("semver", semver)
+	_ = mw.WriteField("notes", "smoke 夹具 "+semver)
+	for k, v := range extra {
+		_ = mw.WriteField(k, v)
+	}
+	fw, err := mw.CreateFormFile("artifact", filename)
+	if err != nil {
+		return 0, nil, err
+	}
+	if _, err := fw.Write(data); err != nil {
+		return 0, nil, err
+	}
+	_ = mw.Close()
+	status, _, resp, err := c.request(http.MethodPost, "/api/works/"+workID+"/versions", buf.Bytes(), mw.FormDataContentType(), nil)
+	if err != nil {
+		return status, nil, err
+	}
+	var out map[string]any
+	if len(resp) > 0 {
+		if err := json.Unmarshal(resp, &out); err != nil {
+			return status, nil, fmt.Errorf("创建版本响应不是 JSON（%d）：%s", status, truncate(string(resp)))
+		}
+	}
+	return status, out, nil
+}
+
+// ---------- 夹具（内置生成，保证 smoke 自包含） ----------
+
+func zipFiles(files map[string][]byte) []byte {
+	names := make([]string, 0, len(files))
+	for name := range files {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	fixed := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, name := range names {
+		hdr := &zip.FileHeader{Name: name, Method: zip.Deflate, Modified: fixed}
+		hdr.SetMode(0644)
+		w, err := zw.CreateHeader(hdr)
+		if err != nil {
+			continue
+		}
+		_, _ = w.Write(files[name])
+	}
+	_ = zw.Close()
+	return buf.Bytes()
+}
+
+func htmlDoc(title string) []byte {
+	return []byte("<!doctype html><html><head><meta charset=\"utf-8\"><title>" + title +
+		"</title></head><body><h1>" + title + "</h1></body></html>")
+}
+
+func docCollectionZip() []byte {
+	return zipFiles(map[string][]byte{
+		"docs/guide/01-introduction.md": []byte("# 简介\n\n多文档文档集没有 README/index 主文件，应识别为 doc/collection。\n"),
+		"docs/guide/02-install.md":      []byte("# 安装\n\n1. 下载 tarball\n2. 核对 dist_sha256\n"),
+		"docs/reference/api.md":         []byte("# API\n\n- GET /api/works/{workId}\n"),
+	})
+}
+
+func siteRootIndexZip() []byte {
+	return zipFiles(map[string][]byte{
+		"index.html":      []byte("<!doctype html><html><head><meta charset=\"utf-8\"><title>根目录网页</title></head><body><h1>根 index</h1></body></html>"),
+		"assets/site.css": []byte("body{font-family:system-ui,sans-serif}\n"),
+	})
+}
+
+func mixedBundleZip() []byte {
+	bin := make([]byte, 512)
+	for i := range bin {
+		bin[i] = byte(i % 256)
+	}
+	return zipFiles(map[string][]byte{
+		"bin/convert.sh":  []byte("#!/usr/bin/env bash\necho convert\n"),
+		"data/sample.bin": bin,
+		"config/app.toml": []byte("[app]\nmode = \"offline\"\n"),
+	})
+}
+
+func licenseBytes(id string) []byte {
+	text, ok := legaldoc.LicenseText(id)
+	if !ok {
+		return []byte(id + " license text unavailable\n")
+	}
+	return []byte(text)
+}
+
+func mitLicenseZip() []byte {
+	return zipFiles(map[string][]byte{
+		"LICENSE":      licenseBytes("MIT"),
+		"package.json": []byte("{\"name\":\"smoke-mit\",\"version\":\"1.0.0\",\"license\":\"MIT\"}\n"),
+		"guide.md":     []byte("# MIT 夹具\n\nLICENSE 与 package.json 均声明 MIT。\n"),
+	})
+}
+
+func licenseConflictZip() []byte {
+	apache := append(licenseBytes("Apache-2.0"), []byte("\n\nCopyright 2026 Smoke QA\n")...)
+	return zipFiles(map[string][]byte{
+		"LICENSE":      apache,
+		"package.json": []byte("{\"name\":\"smoke-conflict\",\"version\":\"1.0.0\",\"license\":\"MIT\"}\n"),
+		"guide.md":     []byte("# 协议冲突夹具\n\n清单声明 MIT，LICENSE 为 Apache-2.0。\n"),
+	})
+}
+
+// ---------- OAuth PKCE ----------
+
+var stateTokenRe = regexp.MustCompile(`name="state_token" value="([^"]+)"`)
+
+func oauthAccessToken(c *client, redirectURI, scope string) (string, error) {
+	status, out, _, err := c.json(http.MethodPost, "/oauth/register", map[string]any{
+		"client_name": "yaji-smoke", "redirect_uris": []string{redirectURI},
+		"token_endpoint_auth_method": "none",
+		"scope":                      scope,
+	}, nil)
+	if err != nil {
+		return "", err
+	}
+	if status != http.StatusCreated && status != http.StatusOK {
 		return "", fmt.Errorf("动态注册失败：HTTP %d %s", status, apiErr(out))
 	}
 	clientID, _ := out["client_id"].(string)
+	if clientID == "" {
+		return "", fmt.Errorf("动态注册缺少 client_id")
+	}
 	verifier := randomURL(32)
 	sum := sha256.Sum256([]byte(verifier))
 	challenge := base64.RawURLEncoding.EncodeToString(sum[:])
@@ -192,19 +487,17 @@ func oauthAccessToken(c *client, redirectURI string) (string, error) {
 	authURL := "/oauth/authorize?" + url.Values{
 		"response_type": {"code"}, "client_id": {clientID}, "redirect_uri": {redirectURI},
 		"state": {state}, "code_challenge": {challenge}, "code_challenge_method": {"S256"},
-		"scope": {"yaji:read yaji:social yaji:feedback yaji:publish yaji:admin"},
+		"scope": {scope},
 	}.Encode()
 	status, _, body, err := c.request(http.MethodGet, authURL, nil, "", nil)
 	if err != nil || status != http.StatusOK {
 		return "", fmt.Errorf("授权页加载失败：HTTP %d %v", status, err)
 	}
-	m := stateTokenRe.FindSubmatch(body)
-	if m == nil {
+	match := stateTokenRe.FindSubmatch(body)
+	if match == nil {
 		return "", fmt.Errorf("授权页缺少 state_token")
 	}
-	form := url.Values{
-		"state_token": {string(m[1])}, "decision": {"approve"},
-	}
+	form := url.Values{"state_token": {string(match[1])}, "decision": {"approve"}}
 	status, header, body, err := c.request(http.MethodPost, "/oauth/authorize", []byte(form.Encode()), "application/x-www-form-urlencoded", nil)
 	if err != nil {
 		return "", err
@@ -218,24 +511,31 @@ func oauthAccessToken(c *client, redirectURI string) (string, error) {
 	}
 	code := loc.Query().Get("code")
 	if code == "" {
-		return "", fmt.Errorf("回调缺少 code：%s", truncate(header.Get("Location")))
+		return "", fmt.Errorf("回调缺少 code")
 	}
 	tokenForm := url.Values{
 		"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {redirectURI},
 		"client_id": {clientID}, "code_verifier": {verifier},
 	}
-	status, _, body, err = c.request(http.MethodPost, "/oauth/token", []byte(tokenForm.Encode()), "application/x-www-form-urlencoded", nil)
+	req, err := http.NewRequest(http.MethodPost, baseURL+"/oauth/token", strings.NewReader(tokenForm.Encode()))
 	if err != nil {
 		return "", err
 	}
-	var tok map[string]any
-	if err := json.Unmarshal(body, &tok); err != nil {
-		return "", fmt.Errorf("token 响应不是 JSON：%s", truncate(string(body)))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
+	if err != nil {
+		return "", err
 	}
-	if status != http.StatusOK {
-		return "", fmt.Errorf("token 交换失败：HTTP %d %s", status, apiErr(tok))
+	defer resp.Body.Close()
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	var tokOut map[string]any
+	if err := json.Unmarshal(data, &tokOut); err != nil {
+		return "", fmt.Errorf("token 响应不是 JSON：%s", truncate(string(data)))
 	}
-	access, _ := tok["access_token"].(string)
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("token 交换失败：HTTP %d %s", resp.StatusCode, apiErr(tokOut))
+	}
+	access, _ := tokOut["access_token"].(string)
 	if access == "" {
 		return "", fmt.Errorf("token 响应缺少 access_token")
 	}
@@ -255,25 +555,25 @@ func newMCP(token string) *mcpClient {
 	return &mcpClient{base: baseURL, token: token, hc: &http.Client{Timeout: 60 * time.Second}}
 }
 
-func (m *mcpClient) roundTrip(method string, params any) (int, http.Header, map[string]any, error) {
-	m.id++
-	payload := map[string]any{"jsonrpc": "2.0", "id": m.id, "method": method}
+func (mc *mcpClient) roundTrip(method string, params any) (int, http.Header, map[string]any, error) {
+	mc.id++
+	payload := map[string]any{"jsonrpc": "2.0", "id": mc.id, "method": method}
 	if params != nil {
 		payload["params"] = params
 	}
 	body, _ := json.Marshal(payload)
-	req, _ := http.NewRequest(http.MethodPost, m.base+"/mcp", bytes.NewReader(body))
+	req, _ := http.NewRequest(http.MethodPost, mc.base+"/mcp", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
-	if m.token != "" {
-		req.Header.Set("Authorization", "Bearer "+m.token)
+	if mc.token != "" {
+		req.Header.Set("Authorization", "Bearer "+mc.token)
 	}
-	resp, err := m.hc.Do(req)
+	resp, err := mc.hc.Do(req)
 	if err != nil {
 		return 0, nil, nil, err
 	}
 	defer resp.Body.Close()
-	data, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	var out map[string]any
 	if len(data) > 0 {
 		_ = json.Unmarshal(data, &out)
@@ -281,12 +581,12 @@ func (m *mcpClient) roundTrip(method string, params any) (int, http.Header, map[
 	return resp.StatusCode, resp.Header, out, nil
 }
 
-func (m *mcpClient) tool(name string, args map[string]any, idem string) (map[string]any, bool, error) {
+func (mc *mcpClient) tool(name string, args map[string]any, idem string) (map[string]any, bool, error) {
 	params := map[string]any{"name": name, "arguments": args}
 	if idem != "" {
 		params["_meta"] = map[string]any{"idempotency_key": idem}
 	}
-	status, _, out, err := m.roundTrip("tools/call", params)
+	status, _, out, err := mc.roundTrip("tools/call", params)
 	if err != nil {
 		return nil, false, err
 	}
@@ -305,31 +605,58 @@ func (m *mcpClient) tool(name string, args map[string]any, idem string) (map[str
 	return structured, isErr, nil
 }
 
+func (mc *mcpClient) mustTool(name string, args map[string]any) (map[string]any, error) {
+	obj, isErr, err := mc.tool(name, args, "smoke-"+name+"-"+randomURL(4))
+	if err != nil {
+		return nil, err
+	}
+	if isErr {
+		return obj, fmt.Errorf("%s 返回错误：%+v", name, obj)
+	}
+	if obj == nil {
+		return nil, fmt.Errorf("%s 缺少结构化结果", name)
+	}
+	return obj, nil
+}
+
+func mcpObject(obj map[string]any) map[string]any {
+	if o := m(obj, "object"); o != nil {
+		return o
+	}
+	return obj
+}
+
 // ---------- 主流程 ----------
 
 type smokeState struct {
-	workID      string
-	version1    string
-	version2    string
-	feedbackID  string
-	reportID    string
-	approvalID  string
-	forkWorkID  string
-	previewURL  string
-	downloadURL string
+	username string
+	workID   string
+	slug     string
+	pkg      string
+	v1       string // 1.0.0
+	v2       string // 1.1.0
+	vBeta    string // 1.2.0-beta.1
+	v3       string // 1.2.0
+	v4       string // 1.4.0（收藏回归）
+	private  string
+	fork     string
+	archive  string // 归档后删除用
+	works    []string
 }
 
 func run() error {
 	st := &smokeState{}
-	owner := newClient(baseURL)
-	admin := newClient(baseURL)
-	other := newClient(baseURL)
-	anon := newClient(baseURL)
+	owner := newClient()
+	admin := newClient()
+	other := newClient()
+	anon := newClient()
 	unique := fmt.Sprintf("smoke-%d-%s", time.Now().Unix(), randomURL(4))
 	smokePassword := "smoke-" + randomURL(9)
-	htmlV1 := []byte("<!doctype html><html><head><meta charset=\"utf-8\"><title>Smoke v1</title></head><body><h1>Smoke 工件 v1</h1></body></html>")
-	htmlV2 := []byte("<!doctype html><html><head><meta charset=\"utf-8\"><title>Smoke v2</title></head><body><h1>Smoke 工件 v2</h1><p>修复版</p></body></html>")
+	st.username = unique
+	htmlV1 := htmlDoc("Smoke v1 单页")
+	htmlV2 := htmlDoc("Smoke v2 单页")
 
+	// ---------- 1. 会话与身份 ----------
 	check("实例会话可读", func() error {
 		status, out, _, err := anon.json(http.MethodGet, "/api/auth/session", nil, nil)
 		if err != nil {
@@ -338,9 +665,8 @@ func run() error {
 		if status != http.StatusOK {
 			return fmt.Errorf("HTTP %d", status)
 		}
-		inst, _ := out["instance"].(map[string]any)
-		if inst == nil || inst["id"] == "" {
-			return fmt.Errorf("缺少 instance")
+		if str(out, "instance", "id") == "" {
+			return fmt.Errorf("缺少 instance.id")
 		}
 		return nil
 	})
@@ -361,7 +687,7 @@ func run() error {
 	if !registered {
 		return nil
 	}
-	defer cleanupSmoke(st, owner, admin)
+	defer cleanupSmoke(st, owner, other, admin)
 	check("样例账号 mingjing 登录", func() error { return other.login("mingjing", devPass) })
 	check("样例账号 admin 登录", func() error { return admin.login("admin", devPass) })
 
@@ -382,7 +708,7 @@ func run() error {
 		return nil
 	})
 	check("OAuth 动态注册 + PKCE + token（owner）", func() error {
-		tok, err := oauthAccessToken(owner, redirectURI)
+		tok, err := oauthAccessToken(owner, redirectURI, "yaji:read yaji:social yaji:feedback yaji:publish")
 		if err != nil {
 			return err
 		}
@@ -413,23 +739,37 @@ func run() error {
 		}
 		status, _, _, err = mcpOwner.roundTrip("notifications/initialized", nil)
 		if err != nil || status != http.StatusAccepted {
-			return fmt.Errorf("initialized 期望 202，实际 %d %v", status, err)
+			return fmt.Errorf("initialized 期望 202（MCP 协议通知，非审批），实际 %d %v", status, err)
 		}
 		status, _, out, err = mcpOwner.roundTrip("tools/list", nil)
 		if err != nil || status != http.StatusOK {
 			return fmt.Errorf("tools/list HTTP %d %v", status, err)
 		}
-		res, _ := out["result"].(map[string]any)
-		tools, _ := res["tools"].([]any)
 		names := map[string]bool{}
-		for _, t := range tools {
+		for _, t := range list(out, "result", "tools") {
 			if tm, ok := t.(map[string]any); ok {
 				names[fmt.Sprint(tm["name"])] = true
 			}
 		}
-		for _, want := range []string{"yaji_whoami", "yaji_create_work", "yaji_create_download_ticket", "yaji_create_upload", "yaji_create_version", "yaji_publish_version", "yaji_withdraw_version", "yaji_search_audit", "yaji_approve_action", "yaji_import_git_version", "yaji_list_feedback_todo", "yaji_get_approval", "yaji_admin_withdraw_version", "yaji_record_version_evidence"} {
+		for _, want := range []string{
+			"yaji_whoami", "yaji_get_work", "yaji_get_version", "yaji_list_versions",
+			"yaji_create_work", "yaji_create_upload", "yaji_upload_part", "yaji_complete_upload",
+			"yaji_create_version", "yaji_publish_version", "yaji_withdraw_version",
+			"yaji_archive_work", "yaji_unarchive_work", "yaji_bookmark_work",
+			"yaji_get_package", "yaji_resolve_package", "yaji_list_licenses",
+			"yaji_set_work_settings", "yaji_set_work_kind", "yaji_set_version_legal",
+			"yaji_set_version_prerelease", "yaji_get_work_stats", "yaji_search_audit",
+			"yaji_admin_takedown_work", "yaji_admin_restore_work",
+			"yaji_list_appeals", "yaji_decide_appeal", "yaji_admin_takedown_version", "yaji_admin_restore_version",
+			"yaji_get_admin_moderation", "yaji_get_admin_overview",
+		} {
 			if !names[want] {
-				return fmt.Errorf("tools/list 缺少 %s", want)
+				return fmt.Errorf("tools/list 缺少 P1 工具 %s", want)
+			}
+		}
+		for _, gone := range []string{"yaji_bookmark_version"} {
+			if names[gone] {
+				return fmt.Errorf("tools/list 仍暴露已删除工具 %s", gone)
 			}
 		}
 		if names["yaji_create_preview_ticket"] {
@@ -438,470 +778,1001 @@ func run() error {
 		return nil
 	})
 	check("MCP whoami 与 HTTP 身份一致", func() error {
-		obj, isErr, err := mcpOwner.tool("yaji_whoami", map[string]any{}, "")
-		if err != nil || isErr {
-			return fmt.Errorf("%v %v", err, obj)
+		obj, err := mcpOwner.mustTool("yaji_whoami", map[string]any{})
+		if err != nil {
+			return err
 		}
-		object, _ := obj["object"].(map[string]any)
-		u, _ := object["user"].(map[string]any)
-		if u["username"] != unique {
-			return fmt.Errorf("whoami 用户不符：%v", u["username"])
+		object := mcpObject(obj)
+		if got := str(object, "user", "username"); got != unique {
+			return fmt.Errorf("whoami 用户名不符：%q", got)
 		}
 		return nil
 	})
 
-	// 幂等创建作品
+	// ---------- 2. 创建作品 / 幂等 ----------
 	idemKey := "smoke-create-" + randomURL(6)
-	body := map[string]any{"title": "Smoke 作品 " + unique[6:], "kind": "site", "summary": "端到端冒烟测试作品"}
-	check("幂等：同 key 同体重放、不同体 409", func() error {
-		status, first, header, err := owner.json(http.MethodPost, "/api/works", body, map[string]string{"Idempotency-Key": idemKey})
+	createBody := map[string]any{"title": "Smoke 作品 " + unique[6:], "summary": "P1 冒烟测试作品"}
+	check("创建作品（不传 kind）+ 幂等重放/不同体 409", func() error {
+		status, first, header, err := owner.json(http.MethodPost, "/api/works", createBody, map[string]string{"Idempotency-Key": idemKey})
 		if err != nil || status != http.StatusCreated {
-			return fmt.Errorf("首次 HTTP %d %s %v", status, apiErr(first), err)
+			return fmt.Errorf("首次创建 HTTP %d %s %v", status, apiErr(first), err)
 		}
-		firstID, _ := first["id"].(string)
+		firstID := str(first, "id")
 		if firstID == "" {
-			return fmt.Errorf("首次缺少 work id")
+			return fmt.Errorf("首次创建缺少 work id")
 		}
 		st.workID = firstID
-		status, replay, header2, err := owner.json(http.MethodPost, "/api/works", body, map[string]string{"Idempotency-Key": idemKey})
+		st.works = append(st.works, firstID)
+		status, replay, replayHeader, err := owner.json(http.MethodPost, "/api/works", createBody, map[string]string{"Idempotency-Key": idemKey})
 		if err != nil || status != http.StatusCreated {
 			return fmt.Errorf("重放 HTTP %d %v", status, err)
 		}
-		replayID, _ := replay["id"].(string)
-		if replayID != firstID || header2.Get("Idempotent-Replayed") != "true" {
-			return fmt.Errorf("重放未返回首次结果（id=%s replay=%s header=%s）", firstID, replayID, header2.Get("Idempotent-Replayed"))
+		if str(replay, "id") != firstID || replayHeader.Get("Idempotent-Replayed") != "true" {
+			return fmt.Errorf("重放未返回首次结果（header=%q）", replayHeader.Get("Idempotent-Replayed"))
 		}
 		_ = header
-		diff := map[string]any{"title": "Smoke 作品 DIFFERENT", "kind": "site", "summary": "不同体"}
-		status, conflict, _, _ := owner.json(http.MethodPost, "/api/works", diff, map[string]string{"Idempotency-Key": idemKey})
+		status, conflict, _, _ := owner.json(http.MethodPost, "/api/works", map[string]any{"title": "Smoke 不同体", "summary": "不同"}, map[string]string{"Idempotency-Key": idemKey})
 		if status != http.StatusConflict {
 			return fmt.Errorf("不同体期望 409，实际 %d %s", status, apiErr(conflict))
 		}
+		if str(first, "packageName") == "" || str(first, "kindStatus") != "pending" {
+			return fmt.Errorf("创建响应应含 packageName 且 kindStatus=pending：%s", truncate(string(mustJSON(first))))
+		}
+		if digOK(first, "recommendedVersionId") || digOK(first, "visibleVersionId") {
+			return fmt.Errorf("创建响应仍含旧字段 recommendedVersionId/visibleVersionId")
+		}
+		st.pkg = str(first, "packageName")
+		if st.pkg == "" {
+			return fmt.Errorf("缺少 packageName")
+		}
+		parts := strings.SplitN(strings.TrimPrefix(st.pkg, "@"), "/", 2)
+		if len(parts) != 2 || parts[1] == "" {
+			return fmt.Errorf("packageName 格式错误：%q", st.pkg)
+		}
+		st.slug = parts[1]
 		return nil
 	})
 	if st.workID == "" {
 		return nil
 	}
+	check("PATCH recommendedVersionId → 400 field_removed", func() error {
+		status, out, _, _ := owner.json(http.MethodPatch, "/api/works/"+st.workID, map[string]any{"recommendedVersionId": nil}, nil)
+		if status != http.StatusBadRequest || str(out, "error", "code") != "field_removed" {
+			return fmt.Errorf("期望 400 field_removed，实际 %d/%s", status, str(out, "error", "code"))
+		}
+		return nil
+	})
 
-	sum := sha256.Sum256(htmlV1)
-	shaV1 := "sha256:" + hex.EncodeToString(sum[:])
-	check("MCP create_upload + HTTP PUT 原始字节", func() error {
-		obj, isErr, err := mcpOwner.tool("yaji_create_upload", map[string]any{
-			"filename": "index.html", "size": len(htmlV1), "sha256": shaV1,
-		}, "smoke-upload-"+randomURL(6))
-		if err != nil || isErr {
-			return fmt.Errorf("%v %v", err, obj)
-		}
-		object, _ := obj["object"].(map[string]any)
-		uploadID, _ := object["uploadId"].(string)
-		uploadURL, _ := object["url"].(string)
-		if uploadID == "" || uploadURL == "" {
-			return fmt.Errorf("缺少 uploadId/url")
-		}
-		raw := newClient(baseURL)
-		status, _, resp, err := raw.request(http.MethodPut, uploadURL, htmlV1, "application/octet-stream", map[string]string{"Authorization": "Bearer " + mcpOwner.token})
-		if err != nil || status != http.StatusOK {
-			return fmt.Errorf("PUT HTTP %d %v %s", status, err, truncate(string(resp)))
-		}
-		// 用一个临时变量把 uploadId 传给下一步：直接放进 map。
-		st.version1 = uploadID // 暂存 uploadId，下一步覆盖为 versionId
-		return nil
-	})
-	check("MCP create_version（ready，不自动发布）", func() error {
-		obj, isErr, err := mcpOwner.tool("yaji_create_version", map[string]any{
-			"workId": st.workID, "semver": "v1.0.0", "notes": "v1 冒烟", "uploadId": st.version1,
-		}, "smoke-version-"+randomURL(6))
-		if err != nil || isErr {
-			return fmt.Errorf("%v %v", err, obj)
-		}
-		version, _ := obj["object"].(map[string]any)
-		v, _ := version["version"].(map[string]any)
-		if v["status"] != "ready" {
-			return fmt.Errorf("期望 ready，实际 %v", v["status"])
-		}
-		id, _ := v["id"].(string)
-		st.version1 = id
-		digest, _ := v["digest"].(string)
-		if !strings.HasPrefix(digest, "sha256:") {
-			return fmt.Errorf("digest 格式错误：%s", digest)
-		}
-		return nil
-	})
-	check("MCP publish_version v1", func() error {
-		obj, isErr, err := mcpOwner.tool("yaji_publish_version", map[string]any{"workId": st.workID, "versionId": st.version1}, "")
-		if err != nil || isErr {
-			return fmt.Errorf("%v %v", err, obj)
-		}
-		object, _ := obj["object"].(map[string]any)
-		v, _ := object["version"].(map[string]any)
-		if v["status"] != "published" {
-			return fmt.Errorf("期望 published，实际 %v", v["status"])
-		}
-		return nil
-	})
-	check("首次公开：202 审批 + 管理员批准 + 一次性消费", func() error {
-		status, out, _, err := owner.json(http.MethodPatch, "/api/works/"+st.workID, map[string]any{"visibility": "public"}, nil)
+	// ---------- 3. MCP 上传 → 创建版本 → 发布 ----------
+	check("MCP create_upload + HTTP PUT 原始字节（单文件）", func() error {
+		obj, err := mcpOwner.mustTool("yaji_create_upload", map[string]any{
+			"filename": "index.html", "size": len(htmlV1), "sha256": shaPrefixed(htmlV1),
+		})
 		if err != nil {
 			return err
 		}
-		if status != http.StatusAccepted {
-			return fmt.Errorf("首次公开期望 202，实际 %d %s", status, apiErr(out))
+		object := mcpObject(obj)
+		uploadID := str(object, "uploadId")
+		putURL := str(object, "url")
+		if uploadID == "" || putURL == "" {
+			return fmt.Errorf("create_upload 缺少 uploadId/url：%+v", object)
 		}
-		st.approvalID, _ = out["approvalId"].(string)
-		if st.approvalID == "" {
-			return fmt.Errorf("缺少 approvalId")
+		code, body, err := owner.putRaw(putURL, htmlV1, ownerToken)
+		if err != nil || code != http.StatusOK {
+			return fmt.Errorf("PUT 期望 200，实际 %d %v %s", code, err, truncate(string(body)))
 		}
-		approvalObj, approvalErr, err := mcpOwner.tool("yaji_get_approval", map[string]any{"approvalId": st.approvalID}, "")
-		if err != nil || approvalErr {
-			return fmt.Errorf("MCP 查询审批失败：%v %v", err, approvalObj)
+		if next := list(object, "nextSteps"); next == nil {
+			return fmt.Errorf("create_upload 缺少 nextSteps")
 		}
-		approvalBody, _ := approvalObj["object"].(map[string]any)
-		if approvalBody["status"] != "pending" {
-			return fmt.Errorf("MCP 审批状态期望 pending，实际 %v", approvalBody["status"])
+		// 用 uploadId 立即创建版本，避免跨断言传值。
+		obj, err = mcpOwner.mustTool("yaji_create_version", map[string]any{
+			"workId": st.workID, "semver": "1.0.0", "notes": "smoke v1", "uploadId": uploadID,
+		})
+		if err != nil {
+			return err
 		}
-		status, approve, _, err := admin.json(http.MethodPost, "/api/approvals/"+st.approvalID+"/approve", map[string]any{"reason": "smoke 首次公开审批"}, nil)
-		if err != nil || status != http.StatusOK {
-			return fmt.Errorf("批准 HTTP %d %s %v", status, apiErr(approve), err)
+		version := mcpObject(obj)
+		v := m(version, "version")
+		if v == nil {
+			v = version
 		}
-		status, detail, _, _ := anon.json(http.MethodGet, "/api/works/"+st.workID, nil, nil)
-		if status != http.StatusOK {
-			return fmt.Errorf("公开后匿名读取 HTTP %d", status)
+		if str(v, "status") != "ready" {
+			return fmt.Errorf("版本期望 ready（创建不等于发布），实际 %v", str(v, "status"))
 		}
-		work, _ := detail["work"].(map[string]any)
-		if work["visibility"] != "public" {
-			return fmt.Errorf("审批后未公开：%v", work["visibility"])
+		if str(v, "prerelease") == "true" {
+			return fmt.Errorf("1.0.0 不应是预发布")
 		}
-		status, second, _, _ := admin.json(http.MethodPost, "/api/approvals/"+st.approvalID+"/approve", map[string]any{"reason": "重复批准"}, nil)
-		if status != http.StatusConflict {
-			return fmt.Errorf("重复批准期望 409，实际 %d %s", status, apiErr(second))
+		distSHA := str(v, "dist", "sha256")
+		if !strings.HasPrefix(distSHA, "sha256:") {
+			return fmt.Errorf("版本缺少 dist.sha256：%s", truncate(string(mustJSON(v))))
 		}
-		status, _, _, _ = owner.json(http.MethodPatch, "/api/works/"+st.workID, map[string]any{"allowFork": true}, nil)
-		if status != http.StatusOK {
-			return fmt.Errorf("公开后设置 allowFork 期望 200，实际 %d", status)
+		st.v1 = str(v, "id")
+		if st.v1 == "" {
+			return fmt.Errorf("版本缺少 id")
 		}
 		return nil
 	})
-	check("发现流与固定版语义（非法 version 404 不回退）", func() error {
-		status, list, _, err := anon.json(http.MethodGet, "/api/works?q="+url.QueryEscape("Smoke 作品"), nil, nil)
-		if err != nil || status != http.StatusOK {
-			return fmt.Errorf("列表 HTTP %d %v", status, err)
+	check("MCP publish_version → default/latest 指针", func() error {
+		obj, err := mcpOwner.mustTool("yaji_publish_version", map[string]any{"workId": st.workID, "versionId": st.v1})
+		if err != nil {
+			return err
 		}
-		items, _ := list["items"].([]any)
+		if def := str(obj, "defaultVersionId"); def != st.v1 {
+			return fmt.Errorf("首次发布 defaultVersionId=%q，期望 %q", def, st.v1)
+		}
+		if latest := str(obj, "latestVersionId"); latest != st.v1 {
+			return fmt.Errorf("首次发布 latestVersionId=%q，期望 %q", latest, st.v1)
+		}
+		return nil
+	})
+	check("首次公开默认 200 即时生效（无 202/审批）", func() error {
+		status, out, _, err := owner.json(http.MethodPatch, "/api/works/"+st.workID, map[string]any{"visibility": "public"}, nil)
+		if err != nil || status != http.StatusOK {
+			return fmt.Errorf("首次公开期望 200，实际 %d %s %v", status, apiErr(out), err)
+		}
+		if str(out, "visibility") != "public" {
+			return fmt.Errorf("公开后 visibility=%q", str(out, "visibility"))
+		}
+		if digOK(out, "approvalId") || digOK(out, "approval") {
+			return fmt.Errorf("默认路径不应返回审批信息：%s", truncate(string(mustJSON(out))))
+		}
+		if state := str(out, "state"); state != "" && state != "active" {
+			return fmt.Errorf("公开后 state=%q", state)
+		}
+		return nil
+	})
+	check("公开后匿名可见 + 固定版不回退", func() error {
+		status, out, _, err := anon.json(http.MethodGet, "/api/works/"+st.workID, nil, nil)
+		if err != nil || status != http.StatusOK {
+			return fmt.Errorf("匿名详情 HTTP %d %v", status, err)
+		}
+		work := workCard(out)
+		if str(work, "visibility") != "public" {
+			return fmt.Errorf("visibility=%q", str(work, "visibility"))
+		}
+		if def := str(work, "defaultVersionId"); def != st.v1 {
+			return fmt.Errorf("defaultVersionId=%q，期望 %q", def, st.v1)
+		}
+		// 分享链接锁固定版本：不存在/已撤回版本 404，不回退。
+		status, fixed, _, _ := anon.json(http.MethodGet, "/api/works/"+st.workID+"?version=1.0.0", nil, nil)
+		if status != http.StatusOK || str(fixed, "version", "id") != st.v1 {
+			return fmt.Errorf("固定版读取失败：HTTP %d version=%q", status, str(fixed, "version", "id"))
+		}
+		status, missing, _, _ := anon.json(http.MethodGet, "/api/works/"+st.workID+"?version=9.9.9", nil, nil)
+		if status != http.StatusNotFound || str(missing, "error", "code") != "version_not_found" {
+			return fmt.Errorf("不存在固定版期望 404 version_not_found，实际 %d/%s", status, str(missing, "error", "code"))
+		}
+		// 允许 Fork（归档后 Fork 也要求 allowFork）。
+		status, _, _, _ = owner.json(http.MethodPatch, "/api/works/"+st.workID, map[string]any{"allowFork": true}, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("开启 allowFork HTTP %d", status)
+		}
+		return nil
+	})
+
+	// ---------- 4. 包标识与解析 ----------
+	check("包元数据：packageName/slug/latest 与 availability", func() error {
+		status, out, _, err := anon.json(http.MethodGet, "/api/packages/"+strings.TrimPrefix(st.pkg, "@"), nil, nil)
+		if err != nil || status != http.StatusOK {
+			return fmt.Errorf("包元数据 HTTP %d %s %v", status, apiErr(out), err)
+		}
+		if str(out, "package") != st.pkg {
+			return fmt.Errorf("package=%q，期望 %q", str(out, "package"), st.pkg)
+		}
+		if tag := distTag(out, "latest"); tag != "1.0.0" {
+			return fmt.Errorf("dist-tags.latest=%q，期望 1.0.0", tag)
+		}
+		query := url.Values{"slug": {"smoke-avail-" + randomURL(4)}}
+		status, avail, _, _ := owner.json(http.MethodGet, "/api/packages/availability?"+query.Encode(), nil, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("availability HTTP %d %s", status, apiErr(avail))
+		}
+		if _, ok := avail["available"]; !ok {
+			return fmt.Errorf("availability 缺少 available：%s", truncate(string(mustJSON(avail))))
+		}
+		return nil
+	})
+	check("包解析：@latest/精确版/未知版", func() error {
+		base := "/api/packages/" + strings.TrimPrefix(st.pkg, "@")
+		status, latest, _, _ := anon.json(http.MethodGet, base+"/latest", nil, nil)
+		if status != http.StatusOK || str(latest, "versionId") != st.v1 {
+			return fmt.Errorf("@latest HTTP %d versionId=%q", status, str(latest, "versionId"))
+		}
+		status, exact, _, _ := anon.json(http.MethodGet, base+"/1.0.0", nil, nil)
+		if status != http.StatusOK || str(exact, "versionId") != st.v1 {
+			return fmt.Errorf("精确版 HTTP %d versionId=%q", status, str(exact, "versionId"))
+		}
+		if str(exact, "dist", "sha256") == "" {
+			return fmt.Errorf("解析结果缺少 dist.sha256")
+		}
+		status, _, _, _ = anon.json(http.MethodGet, base+"/9.9.9", nil, nil)
+		if status != http.StatusNotFound {
+			return fmt.Errorf("未知版本期望 404，实际 %d", status)
+		}
+		status, _, _, _ = anon.json(http.MethodGet, base+"/next", nil, nil)
+		if status != http.StatusNotFound {
+			return fmt.Errorf("无预发布时 @next 期望 404 no_prerelease，实际 %d", status)
+		}
+		return nil
+	})
+	check("首次发布后 slug 锁定 409", func() error {
+		status, out, _, _ := owner.json(http.MethodPatch, "/api/works/"+st.workID, map[string]any{"slug": "smoke-renamed"}, nil)
+		if status != http.StatusConflict || str(out, "error", "code") != "slug_locked" {
+			return fmt.Errorf("期望 409 slug_locked，实际 %d/%s", status, str(out, "error", "code"))
+		}
+		return nil
+	})
+
+	// ---------- 5. 默认/最新/预发布 ----------
+	check("发布 v1.1.0 正式版 → 默认版本切换", func() error {
+		uploadID, err := owner.createSingleUpload("v11.html", htmlV2)
+		if err != nil {
+			return err
+		}
+		status, out, err := owner.createVersionFromUpload(st.workID, "1.1.0", uploadID, nil)
+		if err != nil || (status != http.StatusCreated && status != http.StatusOK) {
+			return fmt.Errorf("创建 v1.1.0 HTTP %d %v %s", status, err, truncate(string(mustJSON(out))))
+		}
+		st.v2 = str(out, "version", "id")
+		if st.v2 == "" {
+			return fmt.Errorf("创建 v1.1.0 缺少版本 id")
+		}
+		owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+st.workID+"/versions/"+st.v2+"/publish", map[string]any{})
+		status, detail, _, _ := owner.json(http.MethodGet, "/api/works/"+st.workID, nil, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("详情 HTTP %d", status)
+		}
+		if def := str(workCard(detail), "defaultVersionId"); def != st.v2 {
+			return fmt.Errorf("发布 1.1.0 后 defaultVersionId=%q，期望 %q", def, st.v2)
+		}
+		return nil
+	})
+	check("预发布 v1.2.0-beta.1 不改变 @latest、@next 指向 beta", func() error {
+		uploadID, err := owner.createSingleUpload("v12beta.html", append(htmlV1, []byte("<!-- beta -->\n")...))
+		if err != nil {
+			return err
+		}
+		status, out, err := owner.createVersionFromUpload(st.workID, "1.2.0-beta.1", uploadID, map[string]string{"prerelease": "true"})
+		if err != nil || (status != http.StatusCreated && status != http.StatusOK) {
+			return fmt.Errorf("创建 beta HTTP %d %v", status, err)
+		}
+		st.vBeta = str(out, "version", "id")
+		if st.vBeta == "" {
+			return fmt.Errorf("缺少 beta 版本 id")
+		}
+		if dig(out, "version", "prerelease") != true {
+			return fmt.Errorf("beta 版本 prerelease 应为 true：%s", truncate(string(mustJSON(out))))
+		}
+		owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+st.workID+"/versions/"+st.vBeta+"/publish", map[string]any{})
+		status, detail, _, _ := owner.json(http.MethodGet, "/api/works/"+st.workID, nil, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("详情 HTTP %d", status)
+		}
+		work := workCard(detail)
+		if def := str(work, "defaultVersionId"); def != st.v2 {
+			return fmt.Errorf("beta 发布后 defaultVersionId=%q，应仍为 v1.1.0 %q", def, st.v2)
+		}
+		if latest := str(work, "latestVersion", "semver"); normVer(latest) != "1.2.0-beta.1" {
+			return fmt.Errorf("latestVersion=%q，期望 1.2.0-beta.1", latest)
+		}
+		base := "/api/packages/" + strings.TrimPrefix(st.pkg, "@")
+		status, latestPkg, _, _ := anon.json(http.MethodGet, base+"/latest", nil, nil)
+		if status != http.StatusOK || normVer(str(latestPkg, "version")) != "1.1.0" {
+			return fmt.Errorf("@latest 应仍为 1.1.0，实际 %d/%q", status, str(latestPkg, "version"))
+		}
+		status, nextPkg, _, _ := anon.json(http.MethodGet, base+"/next", nil, nil)
+		if status != http.StatusOK || normVer(str(nextPkg, "version")) != "1.2.0-beta.1" {
+			return fmt.Errorf("@next 期望 1.2.0-beta.1，实际 %d/%q", status, str(nextPkg, "version"))
+		}
+		return nil
+	})
+	check("发布 v1.2.0 正式版 → @latest 自动切换、@next 仍 beta", func() error {
+		uploadID, err := owner.createSingleUpload("v12.html", append(htmlDoc("Smoke v1.2.0"), []byte("<!-- stable -->\n")...))
+		if err != nil {
+			return err
+		}
+		status, out, err := owner.createVersionFromUpload(st.workID, "1.2.0", uploadID, nil)
+		if err != nil || (status != http.StatusCreated && status != http.StatusOK) {
+			return fmt.Errorf("创建 v1.2.0 HTTP %d %v", status, err)
+		}
+		st.v3 = str(out, "version", "id")
+		owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+st.workID+"/versions/"+st.v3+"/publish", map[string]any{})
+		status, detail, _, _ := owner.json(http.MethodGet, "/api/works/"+st.workID, nil, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("详情 HTTP %d", status)
+		}
+		if def := str(workCard(detail), "defaultVersionId"); def != st.v3 {
+			return fmt.Errorf("发布 1.2.0 后 defaultVersionId=%q，期望 %q", def, st.v3)
+		}
+		base := "/api/packages/" + strings.TrimPrefix(st.pkg, "@")
+		status, latestPkg, _, _ := anon.json(http.MethodGet, base+"/latest", nil, nil)
+		if status != http.StatusOK || normVer(str(latestPkg, "version")) != "1.2.0" {
+			return fmt.Errorf("@latest 期望 1.2.0，实际 %d/%q", status, str(latestPkg, "version"))
+		}
+		status, nextPkg, _, _ := anon.json(http.MethodGet, base+"/next", nil, nil)
+		if status != http.StatusOK || normVer(str(nextPkg, "version")) != "1.2.0-beta.1" {
+			return fmt.Errorf("@next 期望 1.2.0-beta.1，实际 %d/%q", status, str(nextPkg, "version"))
+		}
+		return nil
+	})
+	check("SemVer 后缀推导预发布（1.3.0-rc.1，不发布）", func() error {
+		uploadID, err := owner.createSingleUpload("v13rc.html", append(htmlDoc("Smoke v1.3.0-rc.1"), []byte("<!-- rc -->\n")...))
+		if err != nil {
+			return err
+		}
+		status, out, err := owner.createVersionFromUpload(st.workID, "1.3.0-rc.1", uploadID, nil)
+		if err != nil || (status != http.StatusCreated && status != http.StatusOK) {
+			return fmt.Errorf("创建 rc HTTP %d %v", status, err)
+		}
+		if dig(out, "version", "prerelease") != true {
+			return fmt.Errorf("1.3.0-rc.1 应自动推导 prerelease=true：%s", truncate(string(mustJSON(out))))
+		}
+		return nil
+	})
+
+	// ---------- 6. 归档只读 ----------
+	check("归档成功且响应带 archived/state", func() error {
+		status, out, _, err := owner.json(http.MethodPost, "/api/works/"+st.workID+"/archive", map[string]any{}, nil)
+		if err != nil || status != http.StatusOK {
+			return fmt.Errorf("归档 HTTP %d %s %v", status, apiErr(out), err)
+		}
+		if dig(out, "archived") != true || str(out, "state") != "archived" {
+			return fmt.Errorf("归档响应缺少 archived=true/state=archived：%s", truncate(string(mustJSON(out))))
+		}
+		return nil
+	})
+	check("归档后公开详情 200 + 徽标；写操作 409", func() error {
+		status, out, _, err := anon.json(http.MethodGet, "/api/works/"+st.workID, nil, nil)
+		if err != nil || status != http.StatusOK {
+			return fmt.Errorf("归档后公开详情期望 200，实际 %d %v", status, err)
+		}
+		if dig(workCard(out), "archived") != true {
+			return fmt.Errorf("归档徽标缺失")
+		}
+		status, edit, _, _ := owner.json(http.MethodPatch, "/api/works/"+st.workID, map[string]any{"summary": "归档后编辑"}, nil)
+		if status != http.StatusConflict || str(edit, "error", "code") != "work_archived" {
+			return fmt.Errorf("归档后编辑期望 409 work_archived，实际 %d/%s", status, str(edit, "error", "code"))
+		}
+		uploadID, err := owner.createSingleUpload("archived.html", htmlDoc("归档后新版本"))
+		if err != nil {
+			return err
+		}
+		status, ver, err := owner.createVersionFromUpload(st.workID, "1.9.0", uploadID, nil)
+		if err != nil || status != http.StatusConflict || str(ver, "error", "code") != "work_archived" {
+			return fmt.Errorf("归档后发版期望 409 work_archived，实际 %d/%s", status, str(ver, "error", "code"))
+		}
+		return nil
+	})
+	check("归档后预览/下载/Fork/收藏仍可用", func() error {
+		status, pv, _, _ := anon.json(http.MethodPost, "/api/works/"+st.workID+"/versions/"+st.v3+"/preview-ticket", map[string]any{}, nil)
+		if status != http.StatusOK || str(pv, "url") == "" {
+			return fmt.Errorf("归档后预览票据 HTTP %d %s", status, apiErr(pv))
+		}
+		status, dl, _, _ := anon.json(http.MethodPost, "/api/works/"+st.workID+"/versions/"+st.v3+"/download-ticket", map[string]any{}, nil)
+		if status != http.StatusOK || str(dl, "url") == "" {
+			return fmt.Errorf("归档后下载票据 HTTP %d %s", status, apiErr(dl))
+		}
+		status, bm, _, _ := other.json(http.MethodPut, "/api/works/"+st.workID+"/bookmark", map[string]any{}, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("归档后收藏 HTTP %d %s", status, apiErr(bm))
+		}
+		other.mustStatus(http.StatusOK, http.MethodDelete, "/api/works/"+st.workID+"/bookmark", nil)
+		status, fork, _, _ := other.json(http.MethodPost, "/api/works/"+st.workID+"/versions/"+st.v3+"/fork", map[string]any{}, nil)
+		if status != http.StatusCreated && status != http.StatusOK {
+			return fmt.Errorf("归档后 Fork HTTP %d %s", status, apiErr(fork))
+		}
+		st.fork = str(fork, "work", "id")
+		if st.fork == "" {
+			st.fork = str(fork, "id")
+		}
+		if st.fork != "" {
+			st.works = append(st.works, st.fork)
+		}
+		return nil
+	})
+	check("发现流默认包含归档，state=active 排除", func() error {
+		q := url.Values{"q": {st.slug}, "limit": {"50"}}
+		status, out, _, _ := anon.json(http.MethodGet, "/api/works?"+q.Encode(), nil, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("默认发现流 HTTP %d", status)
+		}
+		found, archived := findCard(list(out, "items"), st.workID)
+		if !found {
+			return fmt.Errorf("默认发现流应包含归档作品（设计 §6.1）")
+		}
+		if !archived {
+			return fmt.Errorf("发现流归档作品缺少 archived=true 徽标")
+		}
+		q.Set("state", "active")
+		status, active, _, _ := anon.json(http.MethodGet, "/api/works?"+q.Encode(), nil, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("state=active HTTP %d", status)
+		}
+		if found, _ := findCard(list(active, "items"), st.workID); found {
+			return fmt.Errorf("state=active 不应包含归档作品")
+		}
+		return nil
+	})
+	check("解档恢复可写", func() error {
+		owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+st.workID+"/unarchive", map[string]any{})
+		status, out, _, _ := anon.json(http.MethodGet, "/api/works/"+st.workID, nil, nil)
+		if status != http.StatusOK || dig(workCard(out), "archived") == true {
+			return fmt.Errorf("解档后详情 HTTP %d archived=%v", status, dig(workCard(out), "archived"))
+		}
+		status, edit, _, _ := owner.json(http.MethodPatch, "/api/works/"+st.workID, map[string]any{"summary": "解档后可写"}, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("解档后编辑 HTTP %d %s", status, apiErr(edit))
+		}
+		return nil
+	})
+
+	// ---------- 7. 作品级收藏 ----------
+	check("作品级收藏空体成功 + 列表可见 + 显式 versionId 400 invalid", func() error {
+		status, out, _, _ := other.json(http.MethodPut, "/api/works/"+st.workID+"/bookmark", map[string]any{}, nil)
+		if status != http.StatusOK || dig(out, "bookmarked") != true {
+			return fmt.Errorf("作品级收藏 HTTP %d %s", status, apiErr(out))
+		}
+		status, marks, _, _ := other.json(http.MethodGet, "/api/me/bookmarks", nil, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("收藏列表 HTTP %d", status)
+		}
+		if !containsID(list(marks, "items"), st.workID) {
+			return fmt.Errorf("收藏列表不含作品 %s", st.workID)
+		}
+		status, explicit, _, _ := other.json(http.MethodPut, "/api/works/"+st.workID+"/bookmark", map[string]any{"versionId": st.v1}, nil)
+		if status != http.StatusBadRequest || str(explicit, "error", "code") != "invalid" {
+			return fmt.Errorf("显式 versionId 期望 400 invalid，实际 %d/%s", status, str(explicit, "error", "code"))
+		}
+		return nil
+	})
+	check("收藏随作品保留（发版/撤回/转私再公开）", func() error {
+		// 发新版。
+		uploadID, err := owner.createSingleUpload("v14.html", append(htmlDoc("Smoke v1.4.0"), []byte("<!-- v14 -->\n")...))
+		if err != nil {
+			return err
+		}
+		status, out, err := owner.createVersionFromUpload(st.workID, "1.4.0", uploadID, nil)
+		if err != nil || (status != http.StatusCreated && status != http.StatusOK) {
+			return fmt.Errorf("创建 v1.4.0 HTTP %d %v", status, err)
+		}
+		st.v4 = str(out, "version", "id")
+		owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+st.workID+"/versions/"+st.v4+"/publish", map[string]any{})
+		if ok, err := bookmarkContains(other, st.workID); err != nil || !ok {
+			return fmt.Errorf("发新版后收藏丢失：%v", err)
+		}
+		// 转私再公开。
+		owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+st.workID, map[string]any{"visibility": "private"})
+		if ok, err := bookmarkContains(other, st.workID); err != nil || !ok {
+			return fmt.Errorf("转私后收藏丢失：%v", err)
+		}
+		status, pub, _, _ := owner.json(http.MethodPatch, "/api/works/"+st.workID, map[string]any{"visibility": "public"}, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("重新公开 HTTP %d %s", status, apiErr(pub))
+		}
+		if ok, err := bookmarkContains(other, st.workID); err != nil || !ok {
+			return fmt.Errorf("重新公开后收藏丢失：%v", err)
+		}
+		// 撤回新版本，收藏仍在。
+		owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+st.workID+"/versions/"+st.v4+"/withdraw", map[string]any{"reason": "smoke 收藏回归撤回"})
+		if ok, err := bookmarkContains(other, st.workID); err != nil || !ok {
+			return fmt.Errorf("撤回版本后收藏丢失：%v", err)
+		}
+		return nil
+	})
+
+	// ---------- 8. 类型自动识别 ----------
+	typeFixture := func(name, title string, files map[string][]byte, wantKind, wantSubtype string) error {
+		status, created, _, err := owner.json(http.MethodPost, "/api/works", map[string]any{"title": title}, nil)
+		if err != nil || status != http.StatusCreated {
+			return fmt.Errorf("创建 %s 作品 HTTP %d %v", name, status, err)
+		}
+		workID := str(created, "id")
+		if workID == "" {
+			return fmt.Errorf("创建 %s 作品缺少 id", name)
+		}
+		st.works = append(st.works, workID)
+		status, ver, err := owner.createVersionArtifact(workID, "1.0.0", name+".zip", zipFiles(files), nil)
+		if err != nil || status != http.StatusCreated {
+			return fmt.Errorf("%s 创建版本 HTTP %d %v %s", name, status, err, truncate(string(mustJSON(ver))))
+		}
+		version := m(ver, "version")
+		kind := str(ver, "kind")
+		if kind == "" {
+			kind = str(version, "kind")
+		}
+		subtype := str(ver, "docSubtype")
+		if subtype == "" {
+			subtype = str(version, "docSubtype")
+		}
+		if kind != wantKind {
+			return fmt.Errorf("%s 期望 kind=%s，实际 %q（响应：%s）", name, wantKind, kind, truncate(string(mustJSON(ver))))
+		}
+		if wantSubtype != "" && subtype != wantSubtype {
+			return fmt.Errorf("%s 期望 docSubtype=%s，实际 %q", name, wantSubtype, subtype)
+		}
+		if _, ok := num(ver, "kindConfidence"); !ok {
+			return fmt.Errorf("%s 缺少 kindConfidence", name)
+		}
+		return nil
+	}
+	check("类型识别：多文档无主文件 → doc/collection", func() error {
+		return typeFixture("doc-collection", "Smoke 文档集 "+randomURL(3), map[string][]byte{
+			"docs/guide/01-introduction.md": []byte("# 简介\n\n无主文件多文档。\n"),
+			"docs/guide/02-install.md":      []byte("# 安装\n\n按步骤安装。\n"),
+			"docs/reference/api.md":         []byte("# API\n\n接口说明。\n"),
+		}, "doc", "collection")
+	})
+	check("类型识别：根 index.html → site", func() error {
+		return typeFixture("site-root", "Smoke 网页 "+randomURL(3), map[string][]byte{
+			"index.html":       []byte("<!doctype html><html><head><meta charset=\"utf-8\"><title>站点</title></head><body><h1>站点</h1></body></html>"),
+			"assets/style.css": []byte("body{font-family:system-ui}\n"),
+		}, "site", "")
+	})
+	check("类型识别：混合包 → bundle", func() error {
+		var bin []byte
+		for i := 0; i < 256; i++ {
+			bin = append(bin, byte(i))
+		}
+		return typeFixture("mixed-bundle", "Smoke 混合包 "+randomURL(3), map[string][]byte{
+			"bin/convert.sh":  []byte("#!/usr/bin/env bash\necho convert\n"),
+			"data/sample.bin": bin,
+			"config/app.toml": []byte("[app]\nmode=\"offline\"\n"),
+		}, "bundle", "")
+	})
+
+	// ---------- 9. 法务 ----------
+	check("LICENSE 自动发现（MIT）", func() error {
+		status, created, _, err := owner.json(http.MethodPost, "/api/works", map[string]any{"title": "Smoke MIT 协议 " + randomURL(3)}, nil)
+		if err != nil || status != http.StatusCreated {
+			return fmt.Errorf("创建作品 HTTP %d %v", status, err)
+		}
+		workID := str(created, "id")
+		st.works = append(st.works, workID)
+		status, ver, err := owner.createVersionArtifact(workID, "1.0.0", "mit.zip", mitLicenseZip(), nil)
+		if err != nil || status != http.StatusCreated {
+			return fmt.Errorf("创建 MIT 版本 HTTP %d %v", status, err)
+		}
+		v := m(ver, "version")
+		if id := str(v, "license", "id"); id != "MIT" {
+			return fmt.Errorf("license.id 期望 MIT，实际 %q（响应：%s）", id, truncate(string(mustJSON(v))))
+		}
+		if src := str(v, "licenseSource"); src == "" || src == "unspecified" {
+			return fmt.Errorf("licenseSource=%q", src)
+		}
+		if !versionHasFile(v, "LICENSE") {
+			return fmt.Errorf("版本文件清单缺少原始 LICENSE")
+		}
+		return nil
+	})
+	check("协议冲突：清单 MIT vs LICENSE Apache-2.0 → 手选优先且原文保留", func() error {
+		status, created, _, err := owner.json(http.MethodPost, "/api/works", map[string]any{"title": "Smoke 协议冲突 " + randomURL(3)}, nil)
+		if err != nil || status != http.StatusCreated {
+			return fmt.Errorf("创建作品 HTTP %d %v", status, err)
+		}
+		workID := str(created, "id")
+		st.works = append(st.works, workID)
+		status, ver, err := owner.createVersionArtifact(workID, "1.0.0", "conflict.zip", licenseConflictZip(), nil)
+		if err != nil || status != http.StatusCreated {
+			return fmt.Errorf("创建冲突版本 HTTP %d %v", status, err)
+		}
+		v := m(ver, "version")
+		vid := str(v, "id")
+		if dig(v, "licenseConflict") != true {
+			return fmt.Errorf("licenseConflict 期望 true：%s", truncate(string(mustJSON(v))))
+		}
+		if !versionHasFile(v, "LICENSE") {
+			return fmt.Errorf("冲突版本缺少原始 LICENSE 文件")
+		}
+		// 作者手动选择 MIT：以用户选择为准。
+		status, patched, _, _ := owner.json(http.MethodPatch, "/api/works/"+workID+"/versions/"+vid, map[string]any{
+			"license": map[string]any{"kind": "spdx", "id": "MIT"},
+		}, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("手动确认协议 HTTP %d %s", status, apiErr(patched))
+		}
+		if src := str(patched, "version", "licenseSource"); src != "user" {
+			return fmt.Errorf("手动选择后 licenseSource 期望 user，实际 %q", src)
+		}
+		// 发布私有版本，确认不阻断且保留选择。
+		status, pub, _, _ := owner.json(http.MethodPost, "/api/works/"+workID+"/versions/"+vid+"/publish", map[string]any{}, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("发布冲突版本 HTTP %d %s", status, apiErr(pub))
+		}
+		if id := str(pub, "version", "license", "id"); id != "MIT" {
+			return fmt.Errorf("发布后 license.id=%q，期望 MIT", id)
+		}
+		return nil
+	})
+
+	// ---------- 10. 分片上传 ----------
+	check("分片上传（2 片，续传状态，complete）→ 创建版本", func() error {
+		status, created, _, err := owner.json(http.MethodPost, "/api/works", map[string]any{"title": "Smoke 分片上传 " + randomURL(3)}, nil)
+		if err != nil || status != http.StatusCreated {
+			return fmt.Errorf("创建作品 HTTP %d %v", status, err)
+		}
+		workID := str(created, "id")
+		st.works = append(st.works, workID)
+		var builder bytes.Buffer
+		builder.WriteString("<!doctype html><html><head><meta charset=\"utf-8\"><title>大页面</title></head><body>")
+		for builder.Len() < 6<<20 {
+			builder.WriteString("<p>padding-for-multipart-smoke</p>\n")
+		}
+		builder.WriteString("</body></html>")
+		data := builder.Bytes()
+		partSize := 5 << 20
+		status, up, _, err := owner.json(http.MethodPost, "/api/transfers/uploads", map[string]any{
+			"filename": "big.html", "size": len(data), "sha256": shaPrefixed(data),
+			"mode": "multipart", "partSize": partSize,
+		}, nil)
+		if err != nil || (status != http.StatusCreated && status != http.StatusOK) {
+			return fmt.Errorf("创建分片上传 HTTP %d %s %v", status, apiErr(up), err)
+		}
+		uploadID := str(up, "uploadId")
+		if uploadID == "" {
+			return fmt.Errorf("分片上传缺少 uploadId")
+		}
+		parts := splitParts(data, partSize)
+		for i, chunk := range parts {
+			putURL := baseURL + "/api/transfers/uploads/" + uploadID + "/parts/" + fmt.Sprint(i+1)
+			code, body, err := owner.putRawWithHeaders(putURL, chunk, map[string]string{"X-Part-Sha256": shaHex(chunk)})
+			if err != nil || code != http.StatusOK {
+				return fmt.Errorf("上传第 %d 片 HTTP %d %v %s", i+1, code, err, truncate(string(body)))
+			}
+		}
+		status, stOut, _, _ := owner.json(http.MethodGet, "/api/transfers/uploads/"+uploadID, nil, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("上传状态 HTTP %d", status)
+		}
+		if got := len(list(stOut, "receivedParts")); got != len(parts) {
+			return fmt.Errorf("receivedParts=%d，期望 %d", got, len(parts))
+		}
+		status, complete, _, _ := owner.json(http.MethodPost, "/api/transfers/uploads/"+uploadID+"/complete", map[string]any{
+			"sha256": shaPrefixed(data), "size": len(data),
+		}, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("complete HTTP %d %s", status, apiErr(complete))
+		}
+		status, ver, err := owner.createVersionFromUpload(workID, "1.0.0", uploadID, nil)
+		if err != nil || status != http.StatusCreated {
+			return fmt.Errorf("分片上传创建版本 HTTP %d %v", status, err)
+		}
+		if str(ver, "version", "status") != "ready" {
+			return fmt.Errorf("版本期望 ready，实际 %q", str(ver, "version", "status"))
+		}
+		return nil
+	})
+
+	// ---------- 11. 确定性 tarball 与下载摘要 ----------
+	check("确定性 tarball：同文件两个版本 dist.sha256 一致", func() error {
+		status, created, _, err := owner.json(http.MethodPost, "/api/works", map[string]any{"title": "Smoke 确定性 " + randomURL(3)}, nil)
+		if err != nil || status != http.StatusCreated {
+			return fmt.Errorf("创建作品 HTTP %d %v", status, err)
+		}
+		workID := str(created, "id")
+		st.works = append(st.works, workID)
+		same := htmlDoc("确定性 tarball")
+		upload1, err := owner.createSingleUpload("same.html", same)
+		if err != nil {
+			return err
+		}
+		status, ver1, err := owner.createVersionFromUpload(workID, "1.0.0", upload1, nil)
+		if err != nil || status != http.StatusCreated {
+			return fmt.Errorf("创建版本 1 HTTP %d %v", status, err)
+		}
+		upload2, err := owner.createSingleUpload("same.html", same)
+		if err != nil {
+			return err
+		}
+		status, ver2, err := owner.createVersionFromUpload(workID, "1.1.0", upload2, nil)
+		if err != nil || status != http.StatusCreated {
+			return fmt.Errorf("创建版本 2 HTTP %d %v", status, err)
+		}
+		d1 := str(ver1, "version", "dist", "sha256")
+		d2 := str(ver2, "version", "dist", "sha256")
+		if d1 == "" || d2 == "" {
+			return fmt.Errorf("版本缺少 dist.sha256（%q/%q）", d1, d2)
+		}
+		if d1 != d2 {
+			return fmt.Errorf("同文件两次生成 tarball 摘要不一致：%s vs %s", d1, d2)
+		}
+		return nil
+	})
+	check("下载票据返回确定性 tarball，sha256=dist_sha256", func() error {
+		status, ticket, _, _ := anon.json(http.MethodPost, "/api/works/"+st.workID+"/versions/"+st.v3+"/download-ticket", map[string]any{}, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("下载票据 HTTP %d %s", status, apiErr(ticket))
+		}
+		ticketSHA := str(ticket, "sha256")
+		ticketURL := str(ticket, "url")
+		if ticketSHA == "" || ticketURL == "" {
+			return fmt.Errorf("下载票据缺少 sha256/url")
+		}
+		versionSHA := ""
+		if _, detail, _, _ := owner.json(http.MethodGet, "/api/works/"+st.workID+"?version=1.2.0", nil, nil); detail != nil {
+			versionSHA = str(detail, "version", "dist", "sha256")
+		}
+		if versionSHA == "" {
+			return fmt.Errorf("版本详情缺少 dist.sha256")
+		}
+		if ticketSHA != versionSHA {
+			return fmt.Errorf("票据 sha256=%q 与 dist.sha256=%q 不一致", ticketSHA, versionSHA)
+		}
+		code, header, data, err := anon.fetch(ticketURL)
+		if err != nil || code != http.StatusOK || len(data) == 0 {
+			return fmt.Errorf("tarball 下载 HTTP %d len=%d %v", code, len(data), err)
+		}
+		if got := shaPrefixed(data); got != versionSHA {
+			return fmt.Errorf("tarball 字节 sha256=%q，期望 %q", got, versionSHA)
+		}
+		if ct := header.Get("Content-Type"); !strings.Contains(ct, "gzip") && !strings.Contains(ct, "octet-stream") {
+			return fmt.Errorf("tarball Content-Type=%q", ct)
+		}
+		disp := header.Get("Content-Disposition")
+		if !strings.Contains(disp, ".tgz") {
+			return fmt.Errorf("tarball 文件名应含 .tgz，实际 %q", disp)
+		}
+		return nil
+	})
+
+	// ---------- 12. 只读 Registry ----------
+	check("Registry .well-known / catalog / packument / manifest / dist", func() error {
+		status, well, _, err := anon.json(http.MethodGet, "/api/registry/.well-known", nil, nil)
+		if err != nil || status != http.StatusOK {
+			return fmt.Errorf("well-known HTTP %d %v", status, err)
+		}
+		if str(well, "protocol") == "" && str(well, "registry") == "" {
+			return fmt.Errorf("well-known 缺少 protocol/registry")
+		}
+		status, catalog, _, _ := anon.json(http.MethodGet, "/api/registry/catalog?limit=50", nil, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("catalog HTTP %d", status)
+		}
+		if list(catalog, "items") == nil && list(catalog, "packages") == nil {
+			return fmt.Errorf("catalog 响应缺少 items/packages：%s", truncate(string(mustJSON(catalog))))
+		}
+		ownerSeg := strings.TrimPrefix(strings.SplitN(st.pkg, "/", 2)[0], "@")
+		regBase := "/api/registry/packages/" + ownerSeg + "/" + st.slug
+		status, pack, header, _ := anon.json(http.MethodGet, regBase, nil, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("packument HTTP %d %s", status, apiErr(pack))
+		}
+		if tag := distTag(pack, "latest"); tag != "1.2.0" {
+			return fmt.Errorf("packument dist-tags.latest=%q，期望 1.2.0", tag)
+		}
+		if header.Get("ETag") == "" {
+			return fmt.Errorf("packument 缺少 ETag")
+		}
+		status, manifest, manifestHeader, _ := anon.json(http.MethodGet, regBase+"/1.2.0", nil, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("manifest HTTP %d %s", status, apiErr(manifest))
+		}
+		distSHA := str(manifest, "dist", "sha256")
+		if distSHA == "" {
+			return fmt.Errorf("manifest 缺少 dist.sha256")
+		}
+		if manifestHeader.Get("ETag") == "" {
+			return fmt.Errorf("manifest 缺少 ETag")
+		}
+		code, _, data, err := anon.fetch(baseURL + regBase + "/1.2.0/dist")
+		if err != nil || code != http.StatusOK || len(data) == 0 {
+			return fmt.Errorf("Registry dist HTTP %d len=%d %v", code, len(data), err)
+		}
+		if got := shaPrefixed(data); got != distSHA {
+			return fmt.Errorf("Registry dist sha256=%q，期望 %q", got, distSHA)
+		}
+		return nil
+	})
+	check("Registry/包解析 private → 404（不泄露存在性）", func() error {
+		status, created, _, err := owner.json(http.MethodPost, "/api/works", map[string]any{"title": "Smoke 私有包 " + randomURL(3)}, nil)
+		if err != nil || status != http.StatusCreated {
+			return fmt.Errorf("创建私有作品 HTTP %d %v", status, err)
+		}
+		st.private = str(created, "id")
+		st.works = append(st.works, st.private)
+		uploadID, err := owner.createSingleUpload("private.html", htmlDoc("私有包"))
+		if err != nil {
+			return err
+		}
+		status, ver, err := owner.createVersionFromUpload(st.private, "1.0.0", uploadID, nil)
+		if err != nil || status != http.StatusCreated {
+			return fmt.Errorf("创建私有版本 HTTP %d %v", status, err)
+		}
+		vid := str(ver, "version", "id")
+		owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+st.private+"/versions/"+vid+"/publish", map[string]any{})
+		status, _, _, _ = anon.json(http.MethodGet, "/api/packages/"+strings.TrimPrefix(st.pkg, "@"), nil, nil)
+		_ = status
+		// 用私有作品自己的 packageName 解析。
+		status, detail, _, _ := owner.json(http.MethodGet, "/api/works/"+st.private, nil, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("私有作品详情 HTTP %d", status)
+		}
+		privatePkg := str(workCard(detail), "packageName")
+		if privatePkg == "" {
+			return fmt.Errorf("私有作品缺少 packageName")
+		}
+		status, _, _, _ = anon.json(http.MethodGet, "/api/packages/"+strings.TrimPrefix(privatePkg, "@"), nil, nil)
+		if status != http.StatusNotFound {
+			return fmt.Errorf("私有包解析期望 404，实际 %d", status)
+		}
+		status, _, _, _ = anon.json(http.MethodGet, "/api/registry/packages/"+strings.TrimPrefix(privatePkg, "@"), nil, nil)
+		if status != http.StatusNotFound {
+			return fmt.Errorf("私有包 Registry 期望 404，实际 %d", status)
+		}
+		return nil
+	})
+
+	// ---------- 13. 治理：下架/申诉/恢复/审计 ----------
+	check("后台总览默认不含首次公开审批", func() error {
+		status, out, _, err := admin.json(http.MethodGet, "/api/admin/overview", nil, nil)
+		if err != nil || status != http.StatusOK {
+			return fmt.Errorf("overview HTTP %d %v", status, err)
+		}
+		counts := m(out, "counts")
+		if counts == nil {
+			counts = out
+		}
+		if v, ok := counts["pendingApprovals"]; ok {
+			if f, isNum := v.(float64); !isNum || f != 0 {
+				return fmt.Errorf("默认 auto 实例不应有待审批：%v", v)
+			}
+		}
+		return nil
+	})
+	check("管理员直接下架 → 410/404 + 固定版 version_not_found + owner 边界", func() error {
+		status, out, _, err := admin.json(http.MethodPost, "/api/admin/works/"+st.workID+"/takedown", map[string]any{
+			"category": "test", "internalReason": "smoke 下架测试理由（不少于十个字）",
+		}, nil)
+		if err != nil || status != http.StatusOK {
+			return fmt.Errorf("下架 HTTP %d %s %v", status, apiErr(out), err)
+		}
+		actionID := str(out, "actionId")
+		if actionID == "" {
+			return fmt.Errorf("下架缺少 actionId")
+		}
+		status, _, _, _ = anon.json(http.MethodGet, "/api/works/"+st.workID, nil, nil)
+		if status != http.StatusGone && status != http.StatusNotFound {
+			return fmt.Errorf("下架后公开详情期望 410/404，实际 %d", status)
+		}
+		var fixed map[string]any
+		status, fixed, _, _ = anon.json(http.MethodGet, "/api/works/"+st.workID+"?version=1.2.0", nil, nil)
+		if status != http.StatusNotFound || str(fixed, "error", "code") != "version_not_found" {
+			return fmt.Errorf("下架后公开固定版期望 404 version_not_found，实际 %d/%s", status, str(fixed, "error", "code"))
+		}
+		// owner 可读文件清单，但不签发下载/预览票据。
+		status, files, _, _ := owner.json(http.MethodGet, "/api/works/"+st.workID+"/versions/"+st.v3+"/files", nil, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("owner 文件清单期望 200，实际 %d %s", status, apiErr(files))
+		}
+		status, _, _, _ = owner.json(http.MethodPost, "/api/works/"+st.workID+"/versions/"+st.v3+"/download-ticket", map[string]any{}, nil)
+		if status >= 200 && status < 300 {
+			return fmt.Errorf("下架后 owner 仍可签发下载票据（不应签发）")
+		}
+		status, moderation, _, _ := owner.json(http.MethodGet, "/api/works/"+st.workID+"/moderation", nil, nil)
+		if status != http.StatusOK || str(moderation, "state") != "taken_down" {
+			return fmt.Errorf("owner 下架状态 HTTP %d state=%q", status, str(moderation, "state"))
+		}
+		return nil
+	})
+	check("owner 申诉 → 管理员受理 → 恢复原状态", func() error {
+		status, out, _, err := owner.json(http.MethodPost, "/api/works/"+st.workID+"/appeals", map[string]any{
+			"message": "smoke 申诉：作品为测试样例，请复核下架原因并恢复。",
+		}, nil)
+		if err != nil || (status != http.StatusCreated && status != http.StatusOK) {
+			return fmt.Errorf("申诉 HTTP %d %s %v", status, apiErr(out), err)
+		}
+		appealID := str(out, "id")
+		if appealID == "" {
+			return fmt.Errorf("申诉缺少 id")
+		}
+		status, queue, _, _ := admin.json(http.MethodGet, "/api/admin/appeals?status=open", nil, nil)
+		if status != http.StatusOK || !containsID(list(queue, "items"), appealID) {
+			return fmt.Errorf("申诉队列 HTTP %d 或不含申诉 %s", status, appealID)
+		}
+		status, decided, _, _ := admin.json(http.MethodPost, "/api/admin/appeals/"+appealID+"/decide", map[string]any{
+			"decision": "accepted", "reason": "smoke 复核通过，恢复",
+		}, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("受理申诉 HTTP %d %s", status, apiErr(decided))
+		}
+		status, detail, _, _ := anon.json(http.MethodGet, "/api/works/"+st.workID, nil, nil)
+		if status != http.StatusOK || str(workCard(detail), "visibility") != "public" {
+			return fmt.Errorf("恢复后公开详情 HTTP %d visibility=%q", status, str(workCard(detail), "visibility"))
+		}
+		return nil
+	})
+	check("单版隔离 → version_not_found → 恢复", func() error {
+		status, out, _, _ := admin.json(http.MethodPost, "/api/admin/works/"+st.workID+"/versions/"+st.v3+"/takedown", map[string]any{
+			"category": "test", "internalReason": "smoke 单版隔离测试理由（不少于十个字）",
+		}, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("单版隔离 HTTP %d %s", status, apiErr(out))
+		}
+		status, fixed, _, _ := anon.json(http.MethodGet, "/api/works/"+st.workID+"?version=1.2.0", nil, nil)
+		if status != http.StatusNotFound || str(fixed, "error", "code") != "version_not_found" {
+			return fmt.Errorf("隔离版公开读取期望 404 version_not_found，实际 %d/%s", status, str(fixed, "error", "code"))
+		}
+		status, restored, _, _ := admin.json(http.MethodPost, "/api/admin/works/"+st.workID+"/versions/"+st.v3+"/restore", map[string]any{
+			"reason": "smoke 复核恢复",
+		}, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("恢复隔离版 HTTP %d %s", status, apiErr(restored))
+		}
+		status, _, _, _ = anon.json(http.MethodGet, "/api/works/"+st.workID+"?version=1.2.0", nil, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("恢复后固定版 HTTP %d", status)
+		}
+		return nil
+	})
+	check("治理审计可查（下架/恢复）", func() error {
+		status, out, _, _ := admin.json(http.MethodGet, "/api/audit?q=takedown&limit=50", nil, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("审计 HTTP %d", status)
+		}
 		found := false
-		for _, it := range items {
-			if m, ok := it.(map[string]any); ok && m["id"] == st.workID {
+		for _, it := range list(out, "items") {
+			item, _ := it.(map[string]any)
+			if str(item, "targetId") == st.workID && str(item, "result") == "success" {
 				found = true
 			}
 		}
 		if !found {
-			return fmt.Errorf("公开作品未出现在发现流")
-		}
-		status, detail, _, _ := anon.json(http.MethodGet, "/api/works/"+st.workID+"?version=v1.0.0", nil, nil)
-		if status != http.StatusOK {
-			return fmt.Errorf("固定版 HTTP %d", status)
-		}
-		version, _ := detail["version"].(map[string]any)
-		if !strings.HasPrefix(fmt.Sprint(version["digest"]), "sha256:") || version["packageSha256"] == nil {
-			return fmt.Errorf("固定版缺少摘要")
-		}
-		status, bad, _, _ := anon.json(http.MethodGet, "/api/works/"+st.workID+"?version=v9.9.9", nil, nil)
-		if status != http.StatusNotFound {
-			return fmt.Errorf("不存在版本期望 404，实际 %d", status)
-		}
-		if e, _ := bad["error"].(map[string]any); e["code"] != "version_not_found" {
-			return fmt.Errorf("错误码期望 version_not_found，实际 %v", e["code"])
+			return fmt.Errorf("审计中缺少作品 %s 的成功治理解记录", st.workID)
 		}
 		return nil
 	})
-	check("提交 quality 反馈（mingjing）", func() error {
-		status, out, _, err := other.json(http.MethodPost, "/api/works/"+st.workID+"/feedback", map[string]any{
-			"versionId": st.version1, "kind": "quality", "title": "冒烟反馈",
-			"expected": "标题显示 v1", "actual": "期望修复", "environment": "smoke",
-		}, nil)
+	check("归档后删除作品仍允许（写矩阵例外）", func() error {
+		status, created, _, err := owner.json(http.MethodPost, "/api/works", map[string]any{"title": "Smoke 归档删除 " + randomURL(3)}, nil)
 		if err != nil || status != http.StatusCreated {
-			return fmt.Errorf("HTTP %d %s %v", status, apiErr(out), err)
+			return fmt.Errorf("创建作品 HTTP %d %v", status, err)
 		}
-		fb, _ := out["feedback"].(map[string]any)
-		st.feedbackID, _ = fb["id"].(string)
-		if st.feedbackID == "" {
-			return fmt.Errorf("缺少 feedback id")
-		}
-		return nil
-	})
-	check("维护者待办包含反馈", func() error {
-		status, out, _, err := owner.json(http.MethodGet, "/api/me/feedback/todo", nil, nil)
-		if err != nil || status != http.StatusOK {
-			return fmt.Errorf("HTTP %d %v", status, err)
-		}
-		items, _ := out["items"].([]any)
-		for _, it := range items {
-			if m, ok := it.(map[string]any); ok && m["id"] == st.feedbackID {
-				return nil
-			}
-		}
-		return fmt.Errorf("待办中缺少反馈")
-	})
-	check("MCP 维护者待办可接手", func() error {
-		obj, isErr, err := mcpOwner.tool("yaji_list_feedback_todo", map[string]any{}, "")
-		if err != nil || isErr {
-			return fmt.Errorf("%v %v", err, obj)
-		}
-		object, _ := obj["object"].(map[string]any)
-		items, _ := object["items"].([]any)
-		for _, it := range items {
-			if m, ok := it.(map[string]any); ok && m["id"] == st.feedbackID {
-				return nil
-			}
-		}
-		return fmt.Errorf("MCP 待办中缺少反馈")
-	})
-	check("multipart 创建 v1.1.0（与 uploadId 共用校验）", func() error {
-		var buf bytes.Buffer
-		mw := multipart.NewWriter(&buf)
-		_ = mw.WriteField("semver", "v1.1.0")
-		_ = mw.WriteField("notes", "v1.1 修复版")
-		fw, _ := mw.CreateFormFile("artifact", "index.html")
-		_, _ = fw.Write(htmlV2)
-		_ = mw.Close()
-		status, header, data, err := owner.request(http.MethodPost, "/api/works/"+st.workID+"/versions", buf.Bytes(), mw.FormDataContentType(), nil)
+		workID := str(created, "id")
+		st.archive = workID
+		st.works = append(st.works, workID)
+		uploadID, err := owner.createSingleUpload("index.html", htmlDoc("归档删除样例"))
 		if err != nil {
 			return err
 		}
-		if status != http.StatusCreated {
-			return fmt.Errorf("HTTP %d %s（header=%v）", status, truncate(string(data)), header)
-		}
-		var out map[string]any
-		_ = json.Unmarshal(data, &out)
-		version, _ := out["version"].(map[string]any)
-		st.version2, _ = version["id"].(string)
-		if st.version2 == "" {
-			return fmt.Errorf("缺少 version id")
-		}
-		return nil
-	})
-	check("发布 v1.1.0 后旧固定版仍可取", func() error {
-		status, out, _, err := owner.json(http.MethodPost, "/api/works/"+st.workID+"/versions/"+st.version2+"/publish", map[string]any{}, nil)
-		if err != nil || status != http.StatusOK {
-			return fmt.Errorf("HTTP %d %s %v", status, apiErr(out), err)
-		}
-		status, _, _, _ = anon.json(http.MethodGet, "/api/works/"+st.workID+"?version=v1.0.0", nil, nil)
-		if status != http.StatusOK {
-			return fmt.Errorf("旧版 v1.0.0 HTTP %d", status)
-		}
-		return nil
-	})
-	check("MCP 记录版本验证结果", func() error {
-		obj, isErr, err := mcpOwner.tool("yaji_record_version_evidence", map[string]any{
-			"workId": st.workID, "versionId": st.version2, "harness": "yaji-smoke",
-			"harnessVersion": "0.1.0", "environment": "docker/local", "task": "fixed version preview smoke",
-			"outcome": "passed", "method": "automated",
-		}, "")
-		if err != nil || isErr {
-			return fmt.Errorf("%v %v", err, obj)
-		}
-		obj, isErr, err = mcpOwner.tool("yaji_get_version", map[string]any{"workId": st.workID, "versionId": st.version2}, "")
-		if err != nil || isErr {
-			return fmt.Errorf("读取证据失败：%v %v", err, obj)
-		}
-		object, _ := obj["object"].(map[string]any)
-		version, _ := object["version"].(map[string]any)
-		evidence, _ := version["evidence"].([]any)
-		if len(evidence) == 0 {
-			return fmt.Errorf("版本详情缺少验证证据")
-		}
-		first, _ := evidence[0].(map[string]any)
-		if first["outcome"] != "passed" || first["harness"] != "yaji-smoke" {
-			return fmt.Errorf("证据内容不符：%v", first)
-		}
-		return nil
-	})
-	check("反馈 tracking → resolved 并关联更晚修复版", func() error {
-		status, out, _, err := owner.json(http.MethodPost, "/api/feedback/"+st.feedbackID+"/track", map[string]any{}, nil)
-		if err != nil || status != http.StatusOK {
-			return fmt.Errorf("track HTTP %d %s %v", status, apiErr(out), err)
-		}
-		status, out, _, err = owner.json(http.MethodPost, "/api/feedback/"+st.feedbackID+"/resolve", map[string]any{
-			"explanation": "v1.1.0 已修复，请升级后验证", "fixedVersionId": st.version2,
-		}, nil)
-		if err != nil || status != http.StatusOK {
-			return fmt.Errorf("resolve HTTP %d %s %v", status, apiErr(out), err)
-		}
-		fb, _ := out["feedback"].(map[string]any)
-		if fb["status"] != "resolved" {
-			return fmt.Errorf("期望 resolved，实际 %v", fb["status"])
-		}
-		return nil
-	})
-	check("提交者查询解决说明（不含内部理由）", func() error {
-		status, out, _, err := other.json(http.MethodGet, "/api/feedback/"+st.feedbackID, nil, nil)
-		if err != nil || status != http.StatusOK {
-			return fmt.Errorf("HTTP %d %v", status, err)
-		}
-		if out["status"] != "resolved" {
-			return fmt.Errorf("状态不符：%v", out["status"])
-		}
-		res, _ := out["resolution"].(map[string]any)
-		if res == nil || res["fixedVersion"] == nil {
-			return fmt.Errorf("缺少修复版信息")
-		}
-		if out["internalReason"] != nil {
-			return fmt.Errorf("提交者不应看到内部理由")
-		}
-		return nil
-	})
-	check("举报提交与管理员处置（内部理由不公开、不自动撤回）", func() error {
-		status, out, _, err := other.json(http.MethodPost, "/api/works/"+st.workID+"/feedback", map[string]any{
-			"versionId": st.version1, "kind": "report", "title": "冒烟举报",
-			"actual": "举报说明只用于治理核对", "environment": "smoke",
-		}, nil)
+		status, ver, err := owner.createVersionFromUpload(workID, "1.0.0", uploadID, nil)
 		if err != nil || status != http.StatusCreated {
-			return fmt.Errorf("提交举报 HTTP %d %s %v", status, apiErr(out), err)
+			return fmt.Errorf("创建版本 HTTP %d %v", status, err)
 		}
-		fb, _ := out["feedback"].(map[string]any)
-		st.reportID, _ = fb["id"].(string)
-		if st.reportID == "" {
-			return fmt.Errorf("缺少 report id")
-		}
-		status, out, _, err = admin.json(http.MethodGet, "/api/feedback/"+st.reportID, nil, nil)
-		if err != nil || status != http.StatusOK {
-			return fmt.Errorf("管理员读取举报 HTTP %d %v", status, err)
-		}
-		if out["internalReason"] != nil {
-			return fmt.Errorf("处置前不应有内部理由")
-		}
-		status, out, _, err = admin.json(http.MethodPost, "/api/feedback/"+st.reportID+"/dismiss", map[string]any{
-			"internalReason": "冒烟：治理核对后不撤回内容",
-		}, nil)
-		if err != nil || status != http.StatusOK {
-			return fmt.Errorf("处置举报 HTTP %d %s %v", status, apiErr(out), err)
-		}
-		fb, _ = out["feedback"].(map[string]any)
-		if fb["status"] != "dismissed" {
-			return fmt.Errorf("期望 dismissed，实际 %v", fb["status"])
-		}
-		status, out, _, err = other.json(http.MethodGet, "/api/feedback/"+st.reportID, nil, nil)
-		if err != nil || status != http.StatusOK {
-			return fmt.Errorf("提交者读取举报 HTTP %d %v", status, err)
-		}
-		if out["status"] != "dismissed" {
-			return fmt.Errorf("提交者状态不符：%v", out["status"])
-		}
-		if out["internalReason"] != nil {
-			return fmt.Errorf("提交者不应看到内部处置理由")
-		}
-		status, _, _, err = anon.json(http.MethodGet, "/api/works/"+st.workID+"?version=v1.0.0", nil, nil)
-		if err != nil || status != http.StatusOK {
-			return fmt.Errorf("处置举报不应撤回内容，固定版 HTTP %d %v", status, err)
-		}
-		return nil
-	})
-	check("创建预览/下载票据", func() error {
-		status, out, _, err := owner.json(http.MethodPost, "/api/works/"+st.workID+"/versions/"+st.version1+"/preview-ticket", map[string]any{}, nil)
-		if err != nil || status != http.StatusOK {
-			return fmt.Errorf("preview-ticket HTTP %d %s %v", status, apiErr(out), err)
-		}
-		st.previewURL, _ = out["url"].(string)
-		status, out, _, err = owner.json(http.MethodPost, "/api/works/"+st.workID+"/versions/"+st.version1+"/download-ticket", map[string]any{}, nil)
-		if err != nil || status != http.StatusOK {
-			return fmt.Errorf("download-ticket HTTP %d %s %v", status, apiErr(out), err)
-		}
-		st.downloadURL, _ = out["url"].(string)
-		if st.previewURL == "" || st.downloadURL == "" {
-			return fmt.Errorf("缺少票据 URL")
-		}
-		status, header, body, err := anon.request(http.MethodGet, st.previewURL, nil, "", nil)
-		if err != nil || status != http.StatusOK {
-			return fmt.Errorf("预览访问 HTTP %d %v", status, err)
-		}
-		if !strings.Contains(header.Get("Content-Security-Policy"), "sandbox allow-scripts") {
-			return fmt.Errorf("预览缺少 CSP sandbox")
-		}
-		if header.Get("Cache-Control") != "no-store" {
-			return fmt.Errorf("预览缺少 no-store")
-		}
-		_ = body
-		return nil
-	})
-	check("Fork v1.1.0 为独立私有作品", func() error {
-		status, out, _, err := other.json(http.MethodPost, "/api/works/"+st.workID+"/versions/"+st.version2+"/fork", map[string]any{}, nil)
-		if err != nil || status != http.StatusCreated {
-			return fmt.Errorf("Fork HTTP %d %s %v", status, apiErr(out), err)
-		}
-		work, _ := out["work"].(map[string]any)
-		st.forkWorkID, _ = work["id"].(string)
-		if work["visibility"] != "private" {
-			return fmt.Errorf("Fork 期望 private，实际 %v", work["visibility"])
-		}
-		if work["forkedFrom"] == nil {
-			return fmt.Errorf("Fork 缺少来源声明")
-		}
-		status, _, _, _ = anon.json(http.MethodGet, "/api/works/"+st.forkWorkID, nil, nil)
-		if status != http.StatusNotFound {
-			return fmt.Errorf("匿名读取私有 Fork 期望 404，实际 %d", status)
-		}
-		status, _, _, _ = other.json(http.MethodGet, "/api/works/"+st.forkWorkID, nil, nil)
+		owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+workID+"/versions/"+str(ver, "version", "id")+"/publish", map[string]any{})
+		owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
+		owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+workID+"/archive", map[string]any{})
+		status, del, _, _ := owner.json(http.MethodDelete, "/api/works/"+workID, nil, nil)
 		if status != http.StatusOK {
-			return fmt.Errorf("所有者读取私有 Fork 期望 200，实际 %d", status)
+			return fmt.Errorf("归档后删除 HTTP %d %s", status, apiErr(del))
 		}
+		st.archive = ""
 		return nil
 	})
-	check("撤回推荐版 v1.0.0：不回退、旧票据失效、v1.1.0 仍可取", func() error {
-		status, out, _, err := owner.json(http.MethodPost, "/api/works/"+st.workID+"/versions/"+st.version1+"/withdraw", map[string]any{"reason": "smoke 撤回测试"}, nil)
-		if err != nil || status != http.StatusOK {
-			return fmt.Errorf("撤回 HTTP %d %s %v", status, apiErr(out), err)
-		}
-		status, _, _, _ = anon.request(http.MethodGet, st.previewURL, nil, "", nil)
-		if status != http.StatusNotFound {
-			return fmt.Errorf("撤回后旧预览票据期望 404，实际 %d", status)
-		}
-		status, _, _, _ = owner.request(http.MethodGet, st.downloadURL, nil, "", nil)
-		if status != http.StatusNotFound {
-			return fmt.Errorf("撤回后旧下载票据期望 404，实际 %d", status)
-		}
-		status, detail, _, _ := owner.json(http.MethodGet, "/api/works/"+st.workID, nil, nil)
-		if status != http.StatusOK {
-			return fmt.Errorf("作品详情 HTTP %d", status)
-		}
-		if detail["version"] != nil {
-			return fmt.Errorf("推荐版撤回后应置空不回退，实际 %v", detail["version"])
-		}
-		status, _, _, _ = anon.json(http.MethodGet, "/api/works/"+st.workID+"?version=v1.1.0", nil, nil)
-		if status != http.StatusOK {
-			return fmt.Errorf("v1.1.0 固定版仍应可取，实际 %d", status)
-		}
-		status, _, _, _ = anon.json(http.MethodGet, "/api/works/"+st.workID+"?version=v1.0.0", nil, nil)
-		if status != http.StatusNotFound {
-			return fmt.Errorf("已撤回固定版对匿名期望 404，实际 %d", status)
-		}
-		return nil
-	})
-	check("权限拒绝：成员访问管理接口为 403 且审计记 denied", func() error {
+
+	// ---------- 14. 权限 / MCP scope / 审计 ----------
+	check("权限拒绝：成员访问管理接口 403 且审计 denied", func() error {
 		status, out, _, _ := owner.json(http.MethodGet, "/api/audit", nil, nil)
 		if status != http.StatusForbidden {
 			return fmt.Errorf("成员访问审计期望 403，实际 %d %s", status, apiErr(out))
 		}
-		status, out, _, _ = owner.json(http.MethodPost, "/api/admin/works/"+st.workID+"/feature", map[string]any{"featured": true, "reason": "越权尝试"}, nil)
+		status, out, _, _ = owner.json(http.MethodPost, "/api/admin/works/"+st.workID+"/takedown", map[string]any{
+			"category": "test", "internalReason": "越权尝试（smoke）",
+		}, nil)
 		if status != http.StatusForbidden {
-			return fmt.Errorf("成员精选期望 403，实际 %d", status)
+			return fmt.Errorf("成员下架期望 403，实际 %d %s", status, apiErr(out))
 		}
-		status, audit, _, err := admin.json(http.MethodGet, "/api/audit?q=work.feature", nil, nil)
-		if err != nil || status != http.StatusOK {
-			return fmt.Errorf("管理员审计 HTTP %d %v", status, err)
+		status, audit, _, _ := admin.json(http.MethodGet, "/api/audit?q=takedown&limit=100", nil, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("审计 HTTP %d", status)
 		}
-		items, _ := audit["items"].([]any)
-		denied := false
-		for _, it := range items {
-			if m, ok := it.(map[string]any); ok && m["result"] == "denied" && m["targetId"] == st.workID {
-				denied = true
+		for _, it := range list(audit, "items") {
+			item, _ := it.(map[string]any)
+			if str(item, "targetId") == st.workID && str(item, "result") == "denied" {
+				return nil
 			}
 		}
-		if !denied {
-			return fmt.Errorf("审计中缺少 work.feature denied")
-		}
-		return nil
+		return fmt.Errorf("审计中缺少 denied 记录")
 	})
 	check("MCP scope 不足返回 403 + insufficient_scope", func() error {
-		status, header, out, err := mcpOwner.roundTrip("tools/call", map[string]any{"name": "yaji_search_audit", "arguments": map[string]any{"q": "x"}})
+		status, header, out, err := mcpOwner.roundTrip("tools/call", map[string]any{"name": "yaji_get_admin_overview", "arguments": map[string]any{}})
 		if err != nil {
 			return err
 		}
@@ -913,83 +1784,270 @@ func run() error {
 		}
 		return nil
 	})
-	adminToken := ""
-	check("管理员 OAuth + MCP 治理工具", func() error {
-		tok, err := oauthAccessToken(admin, redirectURI)
+
+	// ---------- 15. 事件与统计 ----------
+	check("公开统计不泄露 views；owner 不计浏览；匿名浏览 30 分钟去重", func() error {
+		ownerStats, err := getStats(owner, st.workID)
 		if err != nil {
 			return err
 		}
-		adminToken = tok
-		m := newMCP(adminToken)
-		for _, tc := range []struct {
-			name string
-			args map[string]any
-		}{
-			{"yaji_list_pending_approvals", map[string]any{}},
-			{"yaji_list_reports", map[string]any{}},
-			{"yaji_search_audit", map[string]any{"q": "work.feature", "limit": 20}},
-		} {
-			obj, isErr, err := m.tool(tc.name, tc.args, "")
-			if err != nil || isErr {
-				return fmt.Errorf("%s 失败：%v %v", tc.name, err, obj)
-			}
-			if obj["objectId"] == nil && obj["object"] == nil {
-				return fmt.Errorf("%s 缺少结构化结果", tc.name)
-			}
-			if next, _ := obj["nextSteps"].([]any); next == nil {
-				return fmt.Errorf("%s 缺少 nextSteps", tc.name)
-			}
+		ownerViewsBefore, _ := num(ownerStats, "views")
+
+		// owner 浏览不计入。
+		surface := map[string]string{
+			"X-Yaji-Surface": "web",
+			"Origin":         baseURL,
+			"Referer":        baseURL + "/works/" + st.workID,
+		}
+		status, _, _, _ := owner.json(http.MethodGet, "/api/works/"+st.workID, nil, surface)
+		if status != http.StatusOK {
+			return fmt.Errorf("owner 详情 HTTP %d", status)
+		}
+		ownerStats, err = getStats(owner, st.workID)
+		if err != nil {
+			return err
+		}
+		if ownerViewsAfter, _ := num(ownerStats, "views"); ownerViewsAfter != ownerViewsBefore {
+			return fmt.Errorf("owner 浏览被计数：%v → %v", ownerViewsBefore, ownerViewsAfter)
+		}
+
+		// 匿名公开 stats：views 必须为 null/缺省。
+		status, publicStats, _, _ := anon.json(http.MethodGet, "/api/works/"+st.workID+"/stats", nil, nil)
+		if status != http.StatusOK {
+			return fmt.Errorf("公开 stats HTTP %d %s", status, apiErr(publicStats))
+		}
+		publicStatsView := publicStats
+		if nested := m(publicStats, "stats"); nested != nil {
+			publicStatsView = nested
+		}
+		if v, ok := publicStatsView["views"]; ok && v != nil {
+			return fmt.Errorf("公开 stats.views 应为 null，实际 %v", v)
+		}
+
+		// 同一访客 30 分钟内两次浏览只计 1 次。
+		status, _, _, _ = anon.json(http.MethodGet, "/api/works/"+st.workID, nil, surface)
+		if status != http.StatusOK {
+			return fmt.Errorf("匿名详情 HTTP %d", status)
+		}
+		afterFirst, err := getStats(owner, st.workID)
+		if err != nil {
+			return err
+		}
+		firstViews, _ := num(afterFirst, "views")
+		status, _, _, _ = anon.json(http.MethodGet, "/api/works/"+st.workID, nil, surface)
+		if status != http.StatusOK {
+			return fmt.Errorf("匿名详情第二次 HTTP %d", status)
+		}
+		afterSecond, err := getStats(owner, st.workID)
+		if err != nil {
+			return err
+		}
+		secondViews, _ := num(afterSecond, "views")
+		if secondViews != firstViews {
+			return fmt.Errorf("30 分钟内重复浏览被重复计数：%v → %v", firstViews, secondViews)
 		}
 		return nil
 	})
-	check("审批成功审计可查（不重复记成功）", func() error {
-		status, out, _, err := admin.json(http.MethodGet, "/api/audit?q=approval.approve", nil, nil)
-		if err != nil || status != http.StatusOK {
-			return fmt.Errorf("HTTP %d %v", status, err)
+	check("安装事件去重（同日同一访客两次下载只计 1）", func() error {
+		before, err := getStats(owner, st.workID)
+		if err != nil {
+			return err
 		}
-		items, _ := out["items"].([]any)
-		success := 0
-		for _, it := range items {
-			if m, ok := it.(map[string]any); ok && m["targetId"] == st.approvalID && m["result"] == "success" {
-				success++
+		installBefore, _ := num(before, "installs")
+		for i := 0; i < 2; i++ {
+			status, ticket, _, _ := anon.json(http.MethodPost, "/api/works/"+st.workID+"/versions/"+st.v3+"/download-ticket", map[string]any{}, nil)
+			if status != http.StatusOK {
+				return fmt.Errorf("下载票据 HTTP %d %s", status, apiErr(ticket))
+			}
+			code, _, data, err := anon.fetch(str(ticket, "url"))
+			if err != nil || code != http.StatusOK || len(data) == 0 {
+				return fmt.Errorf("下载 HTTP %d %v", code, err)
 			}
 		}
-		if success != 1 {
-			return fmt.Errorf("审批成功审计期望 1 条，实际 %d", success)
+		after, err := getStats(owner, st.workID)
+		if err != nil {
+			return err
+		}
+		installAfter, _ := num(after, "installs")
+		if installAfter != installBefore+1 {
+			return fmt.Errorf("两次下载安装计数期望 +1，实际 %v → %v", installBefore, installAfter)
+		}
+		return nil
+	})
+
+	// ---------- 16. 管理员 MCP 治理工具 ----------
+	check("管理员 OAuth + MCP 治理工具（overview/appeals/audit）", func() error {
+		tok, err := oauthAccessToken(admin, redirectURI, "yaji:read yaji:admin")
+		if err != nil {
+			return err
+		}
+		adminMCP := newMCP(tok)
+		status, _, out, err := adminMCP.roundTrip("initialize", map[string]any{"protocolVersion": "2026-07-28", "clientInfo": map[string]any{"name": "yaji-smoke-admin"}})
+		if err != nil || status != http.StatusOK || out["result"] == nil {
+			return fmt.Errorf("admin initialize HTTP %d %v", status, err)
+		}
+		for _, name := range []string{"yaji_get_admin_overview", "yaji_list_appeals", "yaji_search_audit"} {
+			var args map[string]any
+			if name == "yaji_search_audit" {
+				args = map[string]any{"q": "takedown", "limit": 20}
+			} else {
+				args = map[string]any{}
+			}
+			obj, err := adminMCP.mustTool(name, args)
+			if err != nil {
+				return fmt.Errorf("%s: %v", name, err)
+			}
+			if list(obj, "nextSteps") == nil {
+				return fmt.Errorf("%s 缺少 nextSteps", name)
+			}
+			if mcpObject(obj) == nil {
+				return fmt.Errorf("%s 缺少 object", name)
+			}
 		}
 		return nil
 	})
 	check("保护最后一名应急管理员", func() error {
-		if c, ok := admin.user["id"].(string); ok && c != "" {
-			status, out, _, _ := admin.json(http.MethodPost, "/api/admin/members/"+c+"/disable", map[string]any{"reason": "smoke 最后管理员保护"}, nil)
-			if status != http.StatusConflict {
-				return fmt.Errorf("停用最后管理员期望 409，实际 %d %s", status, apiErr(out))
-			}
-			return nil
+		adminID := str(admin.user, "id")
+		if adminID == "" {
+			return fmt.Errorf("admin 用户 ID 缺失")
 		}
-		return fmt.Errorf("admin 用户 ID 缺失")
+		status, out, _, _ := admin.json(http.MethodPost, "/api/admin/members/"+adminID+"/disable", map[string]any{"reason": "smoke 最后管理员保护"}, nil)
+		if status != http.StatusConflict {
+			return fmt.Errorf("停用最后管理员期望 409，实际 %d %s", status, apiErr(out))
+		}
+		return nil
 	})
+	_ = previewURL
 	return nil
 }
 
-// cleanupSmoke 尽力让 smoke 数据不出现在演示流中：撤回已发布版本、把作品转私、停用临时用户。
-// API 不提供删除作品/账号能力，因此数据库保留必要审计记录；seed 本身不写任何 smoke 数据。
-func cleanupSmoke(st *smokeState, owner, admin *client) {
+// ---------- 辅助 ----------
+
+func mustJSON(v any) []byte {
+	b, _ := json.Marshal(v)
+	return b
+}
+
+// putRawWithHeaders 带自定义头发送 PUT（分片上传）。
+func (c *client) putRawWithHeaders(u string, data []byte, headers map[string]string) (int, []byte, error) {
+	req, err := http.NewRequest(http.MethodPut, u, bytes.NewReader(data))
+	if err != nil {
+		return 0, nil, err
+	}
+	req.Header.Set("Content-Type", "application/octet-stream")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	resp, err := (&http.Client{Timeout: 120 * time.Second}).Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	return resp.StatusCode, body, nil
+}
+
+func findCard(items []any, workID string) (found, archived bool) {
+	for _, it := range items {
+		card, _ := it.(map[string]any)
+		if str(card, "id") == workID {
+			return true, dig(card, "archived") == true
+		}
+	}
+	return false, false
+}
+
+func containsID(items []any, id string) bool {
+	for _, it := range items {
+		item, _ := it.(map[string]any)
+		if str(item, "id") == id || str(item, "work", "id") == id {
+			return true
+		}
+	}
+	return false
+}
+
+func bookmarkContains(c *client, workID string) (bool, error) {
+	status, out, _, err := c.json(http.MethodGet, "/api/me/bookmarks", nil, nil)
+	if err != nil {
+		return false, err
+	}
+	if status != http.StatusOK {
+		return false, fmt.Errorf("收藏列表 HTTP %d %s", status, apiErr(out))
+	}
+	return containsID(list(out, "items"), workID), nil
+}
+
+func getStats(c *client, workID string) (map[string]any, error) {
+	status, out, _, err := c.json(http.MethodGet, "/api/works/"+workID+"/stats", nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	if status != http.StatusOK {
+		return nil, fmt.Errorf("stats HTTP %d %s", status, apiErr(out))
+	}
+	if s := m(out, "stats"); s != nil {
+		return s, nil
+	}
+	return out, nil
+}
+
+func distTag(pack map[string]any, name string) string {
+	if v := str(pack, "dist-tags", name); v != "" {
+		return normVer(v)
+	}
+	if v := str(pack, "distTags", name); v != "" {
+		return normVer(v)
+	}
+	if v := str(pack, "versions", "dist-tags", name); v != "" {
+		return normVer(v)
+	}
+	return ""
+}
+
+func versionHasFile(v map[string]any, name string) bool {
+	files, _ := dig(v, "files").([]any)
+	for _, f := range files {
+		item, _ := f.(map[string]any)
+		if str(item, "path") == name {
+			return true
+		}
+	}
+	return false
+}
+
+func splitParts(data []byte, partSize int) [][]byte {
+	var parts [][]byte
+	for len(data) > partSize {
+		parts = append(parts, data[:partSize])
+		data = data[partSize:]
+	}
+	if len(data) > 0 {
+		parts = append(parts, data)
+	}
+	return parts
+}
+
+// cleanupSmoke 删除本次创建的作品（P1 允许所有者删除），并停用临时账号。
+// Fork 作品归属 mingjing（other），需用其会话删除。
+func cleanupSmoke(st *smokeState, owner, other, admin *client) {
 	if keepData {
 		fmt.Println("INFO 保留 smoke 测试数据（-keep）")
 		return
 	}
-	if st.workID != "" {
-		for _, vid := range []string{st.version1, st.version2} {
-			if vid == "" {
-				continue
-			}
-			_, _, _, _ = owner.json(http.MethodPost, "/api/works/"+st.workID+"/versions/"+vid+"/withdraw",
-				map[string]any{"reason": "smoke 清理"}, nil)
+	for _, id := range st.works {
+		if id == "" {
+			continue
 		}
-		_, _, _, _ = owner.json(http.MethodPatch, "/api/works/"+st.workID, map[string]any{"visibility": "private"}, nil)
+		c := owner
+		if id == st.fork {
+			c = other
+		}
+		// 解档后删除；忽略错误（记录保留，不阻塞清理）。
+		_, _, _, _ = c.json(http.MethodPost, "/api/works/"+id+"/unarchive", map[string]any{}, nil)
+		_, _, _, _ = c.json(http.MethodDelete, "/api/works/"+id, nil, nil)
 	}
-	uid, _ := owner.user["id"].(string)
+	uid := str(owner.user, "id")
 	if uid != "" {
 		if admin.user == nil {
 			_ = admin.login("admin", devPass)
@@ -999,5 +2057,5 @@ func cleanupSmoke(st *smokeState, owner, admin *client) {
 				map[string]any{"reason": "smoke 测试账号清理"}, nil)
 		}
 	}
-	fmt.Println("INFO 清理：smoke 作品已转为私有并撤回已发布版本；临时账号已停用（审计记录保留，可用 -keep 保留现场）")
+	fmt.Println("INFO 清理：smoke 作品已删除、临时账号已停用（审计记录保留，可用 -keep 保留现场）")
 }

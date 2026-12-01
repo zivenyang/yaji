@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>P1 单 HTML 夹具</title>
+  <style>
+    body{font-family:system-ui,sans-serif;margin:2rem;line-height:1.6}
+    .card{border:1px solid #ddd;border-radius:8px;padding:1rem;max-width:40rem}
+    button{cursor:pointer}
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>P1 单 HTML 夹具</h1>
+    <p>该页面自包含：CSS/JS 内联，仅使用包内资源，无外部请求。</p>
+    <p id="hits">点击次数：0</p>
+    <button id="hit" type="button">点我</button>
+  </main>
+  <script>
+    (function () {
+      var n = 0;
+      document.getElementById('hit').addEventListener('click', function () {
+        n += 1;
+        document.getElementById('hits').textContent = '点击次数：' + n;
+      });
+    })();
+  </script>
+</body>
+</html>

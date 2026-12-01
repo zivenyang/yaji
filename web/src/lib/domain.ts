@@ -1,7 +1,9 @@
 export const workKinds = {
-  skill: 'Skill', site: '静态网页', doc: '文档', prompt: '提示词', mcp: 'MCP', plugin: '插件',
+  skill: 'Skill', site: '静态网页', doc: '文档', prompt: '提示词', mcp: 'MCP', plugin: '插件', bundle: '文件',
 } as const
 export type WorkKind = keyof typeof workKinds
+/** 创建页不再出现类型下拉；bundle 只作为自动兜底类型出现在发现流筛选中。 */
+export const creatableWorkKinds = ['skill', 'site', 'doc', 'prompt', 'mcp', 'plugin'] as const
 export type Harness = 'Claude Code' | 'Codex CLI'
 export type Visibility = 'public' | 'owner'
 export type Role = 'member' | 'author' | 'admin'

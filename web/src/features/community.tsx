@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { ArrowUpDown, ChevronDown, Heart, Loader2, LockKeyhole, SlidersHorizontal, Tags, X } from 'lucide-react'
+import { Archive, ArrowUpDown, Bookmark, ChevronDown, Download, Heart, Loader2, LockKeyhole, SlidersHorizontal, Tags, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ErrorBlock, LoadingBlock } from '@/components/async-state'
 import { NoResults } from '@/components/review-ui'
@@ -17,6 +17,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { WorkCover } from '@/components/work-cover'
 import { WorkTagBadges } from '@/components/work-tags'
 import { api, toApiError, type ApiError } from '@/lib/api'
+import { hasPrereleaseAhead, workVersionChannel } from '@/lib/api-mapping'
 import { localizeApiErrorMessage } from '@/lib/api-errors'
 import type { WorkEnvironment, WorkKind } from '@/lib/api-types'
 import { useAuth } from '@/lib/auth'
@@ -35,6 +36,8 @@ export type BrowseSearch = {
   sort?: 'latest' | 'popular' | 'featured'
   env?: WorkEnvironment
   tags?: string[]
+  /** false = 「隐藏已归档」；undefined = 默认包含归档作品。 */
+  includeArchived?: boolean
 }
 
 type FeedSort = NonNullable<BrowseSearch['sort']>
@@ -105,7 +108,8 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
   }, [search.kind, language])
 
   const heading = isSaved ? t('browse.heading.saved') : isFollowing ? t('browse.heading.following') : search.q ? t('browse.heading.search') : t('browse.heading.discover')
-  const hasFilters = !!search.q || !!search.kind || !!search.env || !!search.sort || !!tags?.length
+  const hasFilters = !!search.q || !!search.kind || !!search.env || !!search.sort || !!tags?.length || search.includeArchived === false
+  const hideArchived = search.includeArchived === false
   const narrowFilterCount = (tags?.length ?? 0) + (search.env ? 1 : 0)
   const statusText = feedStatusText(feed, isSaved, isFollowing, user, t)
   const updateSearch = useCallback((next: BrowseSearch) => {
@@ -128,17 +132,18 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
       ? <FeedLoginGate title={isSaved ? t('browse.savedLoginTitle') : t('browse.followingLoginTitle')} detail={isSaved ? t('browse.savedLoginDetail') : t('browse.followingLoginDetail')} onLogin={openLogin} goDiscover={<Button variant="outline" asChild><Link to="/" search={{}}>{t('browse.goDiscover')}</Link></Button>} />
       : <>
         <div role="group" aria-label={t('browse.filterLabel')} className="flex min-w-0 flex-col gap-2 border-b py-1.5">
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <div className="relative min-w-0 flex-1 xl:flex-none">
               <div ref={kindScrollRef} className="overflow-x-auto overscroll-x-contain px-0.5 py-0.5 pr-6 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 <KindFilter value={search.kind} onChange={kind => updateSearch({ ...search, kind })} />
               </div>
               <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-background to-transparent xl:hidden" />
             </div>
-            <div className="ml-auto flex shrink-0 items-center gap-2">
+            <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
               <div className="hidden items-center gap-2 xl:flex">
                 <TagFilterMenu options={tagOptions} selected={tags} onChange={value => updateSearch({ ...search, tags: value })} />
                 <EnvironmentFilter value={search.env} onChange={env => updateSearch({ ...search, env })} />
+                <HideArchivedToggle hide={hideArchived} onChange={hide => updateSearch({ ...search, includeArchived: hide ? false : undefined })} />
                 <SortFilter value={search.sort} isSaved={isSaved} onChange={sort => updateSearch({ ...search, sort })} />
               </div>
               <MobileFilters
@@ -249,6 +254,13 @@ function EnvironmentFilter({ value, onChange }: { value?: WorkEnvironment; onCha
   </Select>
 }
 
+function HideArchivedToggle({ hide, onChange }: { hide: boolean; onChange: (hide: boolean) => void }) {
+  const { t } = useI18n()
+  return <Button type="button" size="sm" variant={hide ? 'secondary' : 'outline'} aria-pressed={hide} title={t('browse.hideArchivedHint')} onClick={() => onChange(!hide)}>
+    <Archive data-icon="inline-start" aria-hidden="true" />{t('browse.hideArchived')}
+  </Button>
+}
+
 function SortFilter({ value, isSaved, onChange, fullWidth = false }: { value?: FeedSort; isSaved: boolean; onChange: (sort?: FeedSort) => void; fullWidth?: boolean }) {
   const { t } = useI18n()
   return <Select value={value ?? 'default'} onValueChange={next => onChange(next === 'latest' || next === 'popular' || next === 'featured' ? next : undefined)}>
@@ -326,6 +338,14 @@ function MobileFilters({ open, onOpenChange, search, isSaved, options, count, ha
           </ToggleGroup>
         </section>
         <Separator />
+        <section className="grid gap-2 px-4 py-4" aria-labelledby="mobile-archived-filter-heading">
+          <h3 id="mobile-archived-filter-heading" className="text-sm font-medium">{t('browse.archivedBadge')}</h3>
+          <Button type="button" variant="outline" size="sm" className="w-full justify-start" aria-pressed={search.includeArchived === false} onClick={() => onChange({ ...search, includeArchived: search.includeArchived === false ? undefined : false })}>
+            <Archive data-icon="inline-start" aria-hidden="true" />{t('browse.hideArchived')}
+          </Button>
+          <p className="text-xs text-muted-foreground">{t('browse.hideArchivedHint')}</p>
+        </section>
+        <Separator />
         <section className="grid gap-2 px-4 py-4" aria-labelledby="mobile-sort-filter-heading">
           <h3 id="mobile-sort-filter-heading" className="text-sm font-medium">{t('browse.sortLabel')}</h3>
           <SortFilter value={search.sort} isSaved={isSaved} onChange={sort => onChange({ ...search, sort })} fullWidth />
@@ -364,6 +384,14 @@ function ActiveFilters({ search, tagOptions, isSaved, onChange, onClear }: { sea
       label,
       remove: t('browse.removeEnv', { env: label }),
       onRemove: () => onChange({ ...search, env: undefined }),
+    })
+  }
+  if (search.includeArchived === false) {
+    chips.push({
+      key: 'archived',
+      label: t('browse.hideArchived'),
+      remove: t('browse.clearFilters'),
+      onRemove: () => onChange({ ...search, includeArchived: undefined }),
     })
   }
   if (search.sort) {
@@ -459,6 +487,7 @@ async function fetchDiscoveryFeed(search: BrowseSearch, tagLabels: string[] | un
       environment: search.env,
       sort: search.sort,
       view,
+      includeArchived: search.includeArchived,
       cursor,
       limit: Math.min(50, Math.max(1, remaining)),
     })
@@ -478,8 +507,8 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
   const saved = search.view === 'saved'
   const following = search.view === 'following'
   const blocked = (saved || following) && !signedIn
-  const cacheKey = feedSnapshotKey([search.q, search.kind, search.sort, search.env, search.tags, search.view, userId])
-  const requestKey = JSON.stringify([search.q, search.kind, search.sort, search.env, search.tags, tagLabels, search.view, userId])
+  const cacheKey = feedSnapshotKey([search.q, search.kind, search.sort, search.env, search.tags, search.view, search.includeArchived, userId])
+  const requestKey = JSON.stringify([search.q, search.kind, search.sort, search.env, search.tags, tagLabels, search.view, search.includeArchived, userId])
   const initialRef = useRef<{ key: string; snapshot: FeedSnapshot | null } | null>(null)
   if (initialRef.current === null) {
     initialRef.current = { key: cacheKey, snapshot: blocked ? null : readFeedSnapshot(cacheKey) }
@@ -536,7 +565,7 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
     const targetCount = fromSnapshot ? Math.max(items.length, batchSize) : batchSize
     const request = saved
       ? api.meBookmarks().then(page => ({
-        items: filterSavedFeedItems(savedFeedItems(page.items), { q: search.q, kind: search.kind, env: search.env, tags: search.tags, sort: search.sort }),
+        items: filterSavedFeedItems(savedFeedItems(page.items), { q: search.q, kind: search.kind, env: search.env, tags: search.tags, sort: search.sort, includeArchived: search.includeArchived }),
         nextCursor: null,
       }))
       : fetchDiscoveryFeed(search, tagLabels, targetCount, following ? 'following' : 'public')
@@ -606,7 +635,7 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
     try {
       const page = await api.listWorks({
         q: search.q, kind: search.kind, tags: tagLabels, environment: search.env,
-        sort: search.sort, view: following ? 'following' : 'public',
+        sort: search.sort, view: following ? 'following' : 'public', includeArchived: search.includeArchived,
         cursor: nextCursor, limit: batchSize,
       })
       if (generation.current !== current) return
@@ -621,7 +650,7 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
     } finally {
       if (generation.current === current) setLoadingMore(false)
     }
-  }, [nextCursor, loadingMore, search.q, search.kind, tagLabels, search.env, search.sort, following])
+  }, [nextCursor, loadingMore, search.q, search.kind, tagLabels, search.env, search.sort, search.includeArchived, following])
 
   const rememberPosition = useCallback(() => {
     if (!blocked) patchFeedScroll(cacheKeyRef.current, window.scrollY)
@@ -669,8 +698,19 @@ function FollowingRailSkeleton() {
 export function FeedCard({ item, eager, onOpen }: { item: FeedItem; eager: boolean; onOpen: () => void }) {
   const { t } = useI18n()
   const { work, bookmark } = item
-  const versionSearch = feedCardVersionSearch(item)
+  const versionSearch = feedCardVersionSearch()
   const unavailableKey = bookmark && !bookmark.readable ? savedUnavailableMessageKey(bookmark) : null
+  const channel = workVersionChannel(work)
+  const channelBadge = channel === 'prerelease-only'
+    ? { label: t('common.prereleaseOnly'), variant: 'secondary' as const }
+    : channel === 'none'
+      ? { label: t('common.noAvailableVersion'), variant: 'outline' as const }
+      : hasPrereleaseAhead(work) ? { label: t('common.hasPrerelease'), variant: 'outline' as const } : null
+  const statusBadge = work.state === 'taken_down'
+    ? { label: t('common.takenDown'), variant: 'destructive' as const }
+    : work.state === 'archived'
+      ? { label: t('common.archived'), variant: 'outline' as const }
+      : bookmark?.readable ? { label: t('browse.saved.workLevel'), variant: 'secondary' as const } : null
   const authorContent = <>
     <Avatar className="hidden size-4 shrink-0 min-[22.5rem]:inline-flex"><AvatarFallback className="text-[9px]">{work.owner.displayName.slice(0, 1)}</AvatarFallback></Avatar>
     <span className="truncate" title={work.owner.displayName}>{work.owner.displayName}</span>
@@ -683,20 +723,23 @@ export function FeedCard({ item, eager, onOpen }: { item: FeedItem; eager: boole
       search={versionSearch}
       state={state => ({ ...state, yajiFromFeed: true })}
       onClick={onOpen}
-      aria-label={bookmark
-        ? t(bookmark.readable ? 'browse.saved.viewFixed' : 'browse.saved.viewUnavailable', { title: work.title, version: bookmark.versionId })
-        : t('browse.viewWork', { title: work.title })}
+      aria-label={bookmark && !bookmark.readable
+        ? t('browse.viewWorkUnavailable', { title: work.title, reason: t(unavailableKey ?? 'browse.saved.unavailable.generic') })
+        : bookmark
+          ? t('browse.saved.viewWork', { title: work.title })
+          : t('browse.viewWork', { title: work.title })}
       className="absolute inset-0 z-0 rounded-[inherit] outline-none"
     />
     <div className="pointer-events-none relative z-0 flex h-full min-w-0 flex-col">
       <div className="relative">
         <WorkCover kind={work.kind} cover={work.cover} sampleText={work.kind === 'prompt' ? work.summary : undefined} eager={eager} />
-        {bookmark ? <Badge variant={bookmark.readable ? 'secondary' : 'destructive'} className="absolute top-2 left-2 shadow-sm" title={bookmark.versionId} aria-hidden="true">{bookmark.readable ? t('browse.saved.fixedVersion') : t('browse.saved.unavailable.badge')}</Badge> : null}
+        {statusBadge ? <Badge variant={statusBadge.variant} className="absolute top-2 left-2 shadow-sm" aria-hidden="true">{statusBadge.label}</Badge> : null}
+        {channelBadge ? <Badge variant={channelBadge.variant} className="absolute top-2 right-2 bg-background/90 shadow-sm" aria-hidden="true">{channelBadge.label}</Badge> : null}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-2 sm:gap-2 sm:p-3">
         <h2 title={work.title} className="line-clamp-2 text-[15px] leading-5 font-semibold tracking-tight wrap-break-word">{work.title}</h2>
         {work.tags.length ? <WorkTagBadges tags={work.tags} limit={2} variant="secondary" compact /> : null}
-        {bookmark && !bookmark.readable ? <p title={t(unavailableKey ?? 'browse.saved.unavailable.generic', { version: bookmark.versionId })} className="line-clamp-3 text-xs leading-4 text-destructive wrap-break-word">{t(unavailableKey ?? 'browse.saved.unavailable.generic', { version: bookmark.versionId })}</p> : null}
+        {bookmark && !bookmark.readable ? <p className="line-clamp-3 text-xs leading-4 text-destructive wrap-break-word">{t(unavailableKey ?? 'browse.saved.unavailable.generic')}</p> : null}
         <div className="mt-auto flex min-w-0 items-center justify-between gap-2 text-xs text-muted-foreground">
           <span className="flex min-w-0 items-center gap-1">
             <span className="shrink-0 font-medium text-foreground/80">{workKindLabel(t, work.kind)}</span>
@@ -705,8 +748,10 @@ export function FeedCard({ item, eager, onOpen }: { item: FeedItem; eager: boole
               ? <Link to="/users/$userId" params={{ userId: work.owner.id }} aria-label={t('user.viewProfile', { name: work.owner.displayName })} className="pointer-events-auto relative z-10 inline-flex min-w-0 items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-ring">{authorContent}</Link>
               : <span className="inline-flex min-w-0 items-center gap-1">{authorContent}</span>}
           </span>
-          <span className="inline-flex shrink-0 items-center gap-1 tabular-nums" aria-label={t('browse.likes', { count: work.likes })}>
-            <Heart className="size-3.5" aria-hidden="true" />{work.likes}
+          <span className="inline-flex shrink-0 items-center gap-2 tabular-nums">
+            <span className="inline-flex items-center gap-1" aria-label={t('browse.likes', { count: work.likes })}><Heart className="size-3.5" aria-hidden="true" />{work.likes}</span>
+            <span className="inline-flex items-center gap-1" aria-label={t('browse.bookmarksStat', { count: work.stats.bookmarks })}><Bookmark className="size-3.5" aria-hidden="true" />{work.stats.bookmarks}</span>
+            {work.stats.installs !== null ? <span className="inline-flex items-center gap-1" aria-label={t('browse.installsStat', { count: work.stats.installs })}><Download className="size-3.5" aria-hidden="true" />{work.stats.installs}</span> : null}
           </span>
         </div>
       </div>

@@ -81,11 +81,11 @@ func AgentAcceptance(ctx context.Context, cfg *config.Config, client string) err
 			return err
 		}
 		versionID := seedVersionID(workID, sv.Semver)
-		v, err := db.One[model.Version](ctx, store, `select * from work_versions where id=$1`, versionID)
+		v, err := db.One[model.WorkVersion](ctx, store, `select * from work_versions where id=$1`, versionID)
 		if err != nil {
 			return err
 		}
-		fmt.Printf("fixture=%s work=%s version=%s digest=%s packageSha256=%s\n", fixture.slug, workID, versionID, v.Digest, v.PackageSHA256)
+		fmt.Printf("fixture=%s work=%s version=%s digest=%s distSha256=%v\n", fixture.slug, workID, versionID, v.Digest, v.DistSHA256)
 	}
 	return nil
 }

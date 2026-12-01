@@ -12,7 +12,7 @@ import type { PreviewTicket, VersionView, WorkCard } from '@/lib/api-types'
 import { useAuth } from '@/lib/auth'
 import type { Language, Translate } from '@/lib/i18n'
 import { useI18n } from '@/lib/i18n-context'
-import { versionStatusText, workKindLabel } from '@/lib/labels'
+import { versionStatusText, workTypeLabel } from '@/lib/labels'
 import { useApiQuery } from '@/lib/use-api'
 import { cn } from '@/lib/utils'
 
@@ -113,7 +113,7 @@ function PreviewToolbar({ work, version }: { work: WorkCard; version: VersionVie
   const { t } = useI18n()
   return <div className="flex min-w-0 items-center justify-between gap-3 border-b bg-muted/25 px-3 py-2">
     <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-      <span className="font-medium text-foreground">{workKindLabel(t, work.kind)}</span>
+      <span className="font-medium text-foreground">{workTypeLabel(t, work.kind, work.docSubtype)}</span>
       <span aria-hidden="true">·</span>
       <span className="truncate">{version.semver}</span>
     </div>
@@ -170,6 +170,13 @@ export function WorkPreview({ work, version }: { work: WorkCard; version: Versio
       <div className="aspect-[4/5] w-full max-w-lg overflow-y-auto rounded-lg border bg-background p-5 shadow-sm sm:p-6">
         <DocumentPreview work={work} version={version} />
       </div>
+    </div>
+  </PreviewFrame>
+  if (version.preview?.kind === 'collection') return <PreviewFrame work={work} version={version}>
+    <div className="bg-muted/30 p-3 sm:p-4">
+      {version.preview.entryPath
+        ? <div className="mx-auto max-h-[60vh] w-full max-w-2xl overflow-y-auto rounded-lg border bg-background p-5 shadow-sm sm:p-6"><DocumentPreview work={work} version={version} /></div>
+        : <p className="py-6 text-center text-sm text-muted-foreground">{t('detail.collection.generated')}</p>}
     </div>
   </PreviewFrame>
   if (version.preview?.kind === 'file') {

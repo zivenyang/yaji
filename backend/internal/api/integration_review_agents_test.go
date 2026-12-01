@@ -68,7 +68,8 @@ func TestAgentEntryPointsAndEvidence(t *testing.T) {
 		t.Fatalf("维护者待办应包含 quality 反馈: %+v", res)
 	}
 
-	// 按 ID 查审批。
+	// 按 ID 查审批（manual 模式专属，默认模式不产生审批）。
+	e.cfg.PublishReview = "manual"
 	work2 := owner.createWork("Agent 审批作品", "site")
 	v2 := owner.createVersion(work2, "v1.0.0", "index.html", htmlDoc("agent apr"))
 	owner.publish(work2, v2["id"].(string))
@@ -81,6 +82,8 @@ func TestAgentEntryPointsAndEvidence(t *testing.T) {
 	if got, _ := res["object"].(map[string]any)["status"].(string); got != "pending" {
 		t.Fatalf("审批状态期望 pending，实际 %q", got)
 	}
+	// 默认模式恢复：后续用例按默认放行执行。
+	e.cfg.PublishReview = "auto"
 
 	// 治理撤回：成员令牌因 scope 不足被 MCP 拒绝。
 	status, out, _ = mcpPost(t, e.origin, ownerToken, map[string]any{
@@ -93,33 +96,37 @@ func TestAgentEntryPointsAndEvidence(t *testing.T) {
 		t.Fatalf("成员调用治理撤回期望 403，实际 %d %+v", status, out)
 	}
 
-	// 管理员撤回非推荐版本 → 直接生效；撤回推荐版 → 需要另一名管理员审批。
+	// 管理员单版处置 = quarantined，直接生效、不走审批（§3.5.2、lead 裁决 3/4）。
 	work3 := owner.createWork("Agent 撤回作品", "site")
 	v31 := owner.createVersion(work3, "v1.0.0", "index.html", htmlDoc("wd v1"))
 	e.publishPublic(t, owner, admin, work3, v31["id"].(string))
 	v32 := owner.createVersion(work3, "v1.1.0", "index.html", htmlDoc("wd v2"))
 	owner.publish(work3, v32["id"].(string))
 	isErr, res = mcpCallTool(t, e.origin, adminToken, "yaji_admin_withdraw_version", map[string]any{
-		"workId": work3, "versionId": v32["id"], "reason": "治理撤回非推荐版",
+		"workId": work3, "versionId": v32["id"], "reason": "治理隔离默认版",
 	}, "")
 	if isErr {
-		t.Fatalf("治理撤回失败: %+v", res)
+		t.Fatalf("治理隔离失败: %+v", res)
 	}
-	withdrawn := res["object"].(map[string]any)["version"].(map[string]any)
-	if withdrawn["status"] != "withdrawn" {
-		t.Fatalf("治理撤回后状态应为 withdrawn: %+v", withdrawn)
+	quarantined := res["object"].(map[string]any)["version"].(map[string]any)
+	if quarantined["status"] != "quarantined" {
+		t.Fatalf("管理员单版处置后状态应为 quarantined: %+v", quarantined)
+	}
+	// 隔离默认版后指针自动回退到 v31。
+	if got := res["object"].(map[string]any)["defaultVersionId"]; got != v31["id"] {
+		t.Fatalf("隔离默认版后指针应回退到 v1.0.0: %v", got)
 	}
 	isErr, res = mcpCallTool(t, e.origin, adminToken, "yaji_admin_withdraw_version", map[string]any{
-		"workId": work3, "versionId": v31["id"], "reason": "治理撤回推荐版",
+		"workId": work3, "versionId": v31["id"], "reason": "治理隔离旧版",
 	}, "")
 	if isErr {
-		t.Fatalf("治理撤回推荐版应创建审批: %+v", res)
+		t.Fatalf("治理隔离旧版失败: %+v", res)
 	}
-	if res["object"].(map[string]any)["approvalId"] == nil {
-		t.Fatalf("撤回推荐版应返回 approvalId: %+v", res)
+	if res["object"].(map[string]any)["approvalId"] != nil {
+		t.Fatalf("P1 管理员处置不应创建审批: %+v", res)
 	}
-	if res["status"] != "pending_approval" {
-		t.Fatalf("撤回推荐版状态期望 pending_approval，实际 %v", res["status"])
+	if res["status"] == "pending_approval" {
+		t.Fatalf("管理员处置不应 pending_approval: %+v", res)
 	}
 
 	// 版本验证证据：MCP 写入口 + VersionView.evidence 读取。

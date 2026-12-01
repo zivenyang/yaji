@@ -1,0 +1,87 @@
+{
+  "work": {
+    "id": "wk_7epn5tb4561ne11pnaog",
+    "title": "P1 E2E 发布 20261201021258-24966",
+    "kind": "site",
+    "summary": "P1 E2E 自动创建，运行后清理。",
+    "owner": {
+      "id": "usr_seedlinjian",
+      "displayName": "林见"
+    },
+    "visibility": "public",
+    "allowFork": false,
+    "featured": false,
+    "recommendedVersionId": "ver_t8e2mrljhub5gmh9ft6g",
+    "visibleVersionId": "ver_t8e2mrljhub5gmh9ft6g",
+    "tags": [
+      "p1-e2e"
+    ],
+    "cover": "ridge",
+    "environment": "offline",
+    "network": "本地静态资源",
+    "publishedAt": "2026-12-01T02:13:05.042484Z",
+    "likes": 0,
+    "liked": false,
+    "bookmarked": false,
+    "archived": false,
+    "previewAvailable": true,
+    "forkedFrom": null,
+    "capabilities": {
+      "canFork": false,
+      "canEdit": false,
+      "canPublish": false
+    }
+  },
+  "version": {
+    "id": "ver_t8e2mrljhub5gmh9ft6g",
+    "workId": "wk_7epn5tb4561ne11pnaog",
+    "semver": "1.0.0",
+    "notes": "p1-e2e 自动创建",
+    "status": "published",
+    "digest": "sha256:92c14e94513437097f37336ef572f066a3cc5d8a55868a9de9bb45f651b8aa39",
+    "packageSha256": "sha256:d85742d6c1736ab35e07d4df2b42cc6ea932719b10ad9dd2f3c676b2db327d8c",
+    "formatCheck": "passed",
+    "createdAt": "2026-12-01T02:13:04.107641Z",
+    "publishedAt": "2026-12-01T02:13:05.042484Z",
+    "source": {
+      "type": "upload",
+      "label": "本地上传",
+      "commit": null
+    },
+    "preview": {
+      "kind": "web",
+      "entryPath": "hello.html"
+    },
+    "files": [
+      {
+        "path": "hello.html",
+        "size": 898,
+        "sha256": "sha256:d85742d6c1736ab35e07d4df2b42cc6ea932719b10ad9dd2f3c676b2db327d8c",
+        "contentType": "text/html; charset=utf-8",
+        "text": "<!doctype html>\n<html lang=\"zh-CN\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>P1 单 HTML 夹具</title>\n  <style>\n    body{font-family:system-ui,sans-serif;margin:2rem;line-height:1.6}\n    .card{border:1px solid #ddd;border-radius:8px;padding:1rem;max-width:40rem}\n    button{cursor:pointer}\n  </style>\n</head>\n<body>\n  <main class=\"card\">\n    <h1>P1 单 HTML 夹具</h1>\n    <p>该页面自包含：CSS/JS 内联，仅使用包内资源，无外部请求。</p>\n    <p id=\"hits\">点击次数：0</p>\n    <button id=\"hit\" type=\"button\">点我</button>\n  </main>\n  <script>\n    (function () {\n      var n = 0;\n      document.getElementById('hit').addEventListener('click', function () {\n        n += 1;\n        document.getElementById('hits').textContent = '点击次数：' + n;\n      });\n    })();\n  </script>\n</body>\n</html>\n"
+      }
+    ],
+    "requirements": [],
+    "dependencies": [],
+    "yajiManifest": {
+      "detector": "yaji-artifacts/1",
+      "entry": "hello.html",
+      "files": [
+        {
+          "path": "hello.html",
+          "sha256": "sha256:d85742d6c1736ab35e07d4df2b42cc6ea932719b10ad9dd2f3c676b2db327d8c",
+          "size": 898
+        }
+      ],
+      "formatCheck": "passed",
+      "kind": "site",
+      "schema": "yaji.dev/artifact/v1",
+      "web": {
+        "entry": "hello.html",
+        "subtype": "single-html"
+      }
+    },
+    "taskSpec": null,
+    "evidence": []
+  }
+}

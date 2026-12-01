@@ -23,6 +23,7 @@ import (
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
 	"yaji/internal/ldap"
+	"yaji/internal/registry"
 	"yaji/internal/storage"
 )
 
@@ -109,7 +110,11 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/works/{workId}/versions", s.handleListVersions)
 	m.HandleFunc("POST /api/works/{workId}/versions", s.handleCreateVersion)
 	m.HandleFunc("POST /api/works/{workId}/versions/{versionId}/publish", s.handlePublishVersion)
+	m.HandleFunc("PATCH /api/works/{workId}/versions/{versionId}", s.handlePatchVersion)
 	m.HandleFunc("POST /api/works/{workId}/versions/{versionId}/withdraw", s.handleWithdrawVersion)
+	m.HandleFunc("POST /api/works/{workId}/appeals", s.handleCreateAppeal)
+	m.HandleFunc("GET /api/me/appeals", s.handleMyAppeals)
+	m.HandleFunc("GET /api/works/{workId}/moderation", s.handleWorkModeration)
 	m.HandleFunc("POST /api/works/{workId}/versions/{versionId}/evidence", s.handleRecordEvidence)
 	m.HandleFunc("POST /api/works/{workId}/versions/{versionId}/fork", s.handleForkVersion)
 	m.HandleFunc("POST /api/works/{workId}/likes", s.handleToggleLike)
@@ -130,9 +135,12 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/users/{userId}/follow", s.handleFollowUser)
 	m.HandleFunc("DELETE /api/users/{userId}/follow", s.handleFollowUser)
 
-	// 传输
+	// 传输：单文件 + 分片/续传 + complete（契约 §10.7）。
+	// 上传 ID/URL 本身不授权，每个字节请求都重新校验同主体授权与摘要。
 	m.HandleFunc("POST /api/transfers/uploads", s.handleCreateUpload)
 	m.HandleFunc("PUT /api/transfers/uploads/{uploadId}", s.handlePutUpload)
+	m.HandleFunc("PUT /api/transfers/uploads/{uploadId}/parts/{partNo}", s.handlePutUploadPart)
+	m.HandleFunc("POST /api/transfers/uploads/{uploadId}/complete", s.handleCompleteUpload)
 	m.HandleFunc("GET /api/transfers/uploads/{uploadId}", s.handleUploadStatus)
 	m.HandleFunc("GET /api/transfers/downloads/{token}", s.handleDownload)
 	m.HandleFunc("GET /api/transfers/downloads/by-id/{downloadId}", s.handleAgentDownload)
@@ -158,13 +166,27 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/admin/overview", s.handleAdminOverview)
 	m.HandleFunc("GET /api/admin/works", s.handleAdminWorks)
 	m.HandleFunc("POST /api/admin/works/{workId}/feature", s.handleFeatureWork)
-	m.HandleFunc("POST /api/admin/works/{workId}/versions/{versionId}/withdraw", s.handleAdminWithdraw)
+	// P1 治理：管理员直接下架/恢复（不返回 202、不再走 approvals 撤回审批）。
+	m.HandleFunc("POST /api/admin/works/{workId}/takedown", s.handleAdminTakedownWork)
+	m.HandleFunc("POST /api/admin/works/{workId}/restore", s.handleAdminRestoreWork)
+	m.HandleFunc("POST /api/admin/works/{workId}/versions/{versionId}/takedown", s.handleAdminTakedownVersion)
+	m.HandleFunc("POST /api/admin/works/{workId}/versions/{versionId}/restore", s.handleAdminRestoreVersion)
+	m.HandleFunc("GET /api/admin/appeals", s.handleAdminAppeals)
+	m.HandleFunc("POST /api/admin/appeals/{appealId}/decide", s.handleAdminDecideAppeal)
+	m.HandleFunc("GET /api/admin/moderation", s.handleAdminModeration)
 	m.HandleFunc("GET /api/admin/members", s.handleAdminMembers)
 	m.HandleFunc("POST /api/admin/members/{userId}/disable", s.handleDisableMember)
 	m.HandleFunc("POST /api/admin/members/{userId}/enable", s.handleEnableMember)
 	m.HandleFunc("GET /api/audit", s.handleAudit)
 	m.HandleFunc("GET /api/operations/{id}", s.handleOperation)
 	m.HandleFunc("GET /api/jobs", s.handleJobs)
+
+	// 只读 Registry：公开可读，不依赖 Cookie 会话；
+	// 不提供公共 /blobs/{hash} 入口，分发一律按版本作用域（Registry/dist/files）。
+	// /api/packages/* 归 backend/internal/api/packages_handlers.go（task-14 注册）；
+	// 本处只保留 Registry 路由，避免与 task-14 的 pattern 重复注册 panic。
+	pkgAPI := registry.New(s.Cfg, s.Store, s.Blob)
+	pkgAPI.Register(m)
 
 	// 未知 API 路径返回 JSON 404；其余交给 SPA。
 	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {

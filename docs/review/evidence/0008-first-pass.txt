@@ -1,0 +1,145 @@
+0008 迁移第一遍复审证据（agent-1，2026-12-01 10:12 Asia/Shanghai）
+对象快照：backend/migrations/0008_p1_publish_model.sql
+  sha256 c071f6e91413dd654d57f6d688abf24cdc0805009e99aa1db0bffa08cbc84dd2
+  453 行，mtime 10:06
+说明：全部在独立 scratch 库执行，未触碰共享 yaji / yaji_test。
+     终审需在 lead 通知的「0008 frozen」哈希上复跑本文件中的命令。
+
+================================================================
+E1. 真实迁移器空库 + 重复启动（db.Migrate 路径）
+================================================================
+$ docker exec yaji-postgres-1 psql -U yaji -d postgres -c "create database yaji_review_runner"
+$ cd backend && YAJI_DATABASE_URL='postgres://yaji:***@127.0.0.1:55432/yaji_review_runner?sslmode=disable' \
+    YAJI_SESSION_SECRET=*** YAJI_S3_ACCESS_KEY=*** YAJI_S3_SECRET_KEY=*** \
+    YAJI_S3_ENDPOINT='http://127.0.0.1:59000' go run ./cmd/yaji-admin status
+run1_exit=0
+run2_exit=0
+$ psql ... -c "select version,name from schema_migrations order by version"
+ version |                name
+       1 | 0001_init.sql
+       2 | 0002_review_security_fixes.sql
+       3 | 0003_backfill_package_metadata.sql
+       4 | 0004_agent_upload_binding.sql
+       5 | 0005_ldap_identity.sql
+       6 | 0006_user_follows.sql
+       7 | 0007_work_archive.sql
+       8 | 0008_p1_publish_model.sql
+(8 rows)
+→ 空库 PASS；版本记录 PASS；重复启动不重跑 PASS。
+
+================================================================
+E2. 存量夹具迁移（0001-0007 + 数据 → 0008）
+================================================================
+库：yaji_review_0008_fixture
+夹具：3 works（public/private/archived）、4 versions（published v1.0.0、published v1.1.0-rc.1、
+      ready v2.0.0、published v3.0.0）、2 bookmarks、3 pending approvals（work.publish/
+      version.withdraw/other.action）、1 feedback。
+应用：psql -v ON_ERROR_STOP=1 -1 -f 0008 快照 → exit 0。
+
+works:
+ wk_arch public  site  legacy clear public   view_count=0 install_count=0 allow_download=t
+ wk_priv private skill legacy clear internal
+ wk_pub  public  doc   legacy clear public
+versions:
+ ver_rc   published prerelease=t
+ ver_pub  published prerelease=f license_kind=unspecified license_source=legacy dist_format=tgz-v1 scan_state=passed dist_null=t
+ ver_priv ready     prerelease=f ...
+ ver_arch published prerelease=f ...
+old columns query → 0 rows（recommended_version_id / package_sha256 / package_filename /
+  package_content_type / storage_prefix / bookmarks.version_id 全部不存在）
+bookmarks → 2 rows（version_id 列已删，行保留）
+approvals → apr_keep(other.action) 保留；apr_pub/apr_wd 已删除
+feedback → 1 row 保留
+关键索引：
+ works_owner_slug_key       UNIQUE (owner_id, lower(slug))
+ works_discovery_idx        (moderation_state, visibility, archived_at, published_at DESC)
+ work_versions_default_idx  (work_id, status, prerelease, published_at DESC)
+ bookmarks_user_created_idx (user_id, created_at DESC)
+ analytics_seen_pkey        (visitor_key, work_id, event_type, version_id, bucket_key)
+FK confdeltype：works_default_version_fk=n、works_latest_version_fk=n、
+  works_takedown_action_fk=n（SET NULL）；work_versions.work_id=c
+kind nullable=YES、slug nullable=YES、prerelease NOT NULL default false、
+  issues_visibility NOT NULL default 'internal'
+
+================================================================
+E3. 0008 重复执行 2 次 + manual 审批保留
+================================================================
+迁移完成后插入 apr_manual_after（pending work.publish），连续执行 0008 两次：
+repeat run 1 exit=0
+repeat run 2 exit=0
+approvals:
+ apr_keep         other.action   pending
+ apr_manual_after work.publish   pending
+计数：works=3, versions=4, bookmarks=2, moderation_actions=0（无重复数据）
+→ 幂等 PASS；B4 修复 PASS。
+
+================================================================
+E4. 失败回滚
+================================================================
+库：yaji_review_rollback（0001-0007）；0008 快照追加 select 1/0：
+bad_migration_exit=3
+事后查询：
+ prerelease_col=0
+ recommended_col=1
+ slug_index=0
+ blobs_table=0
+→ 整文件回滚 PASS。
+
+================================================================
+E5. 版本状态机 / 不可变触发器（库 yaji_review_runner）
+================================================================
+published→quarantined           UPDATE 1
+quarantined→published           UPDATE 1
+published→ready                 ERROR: published version cannot return to an earlier state
+published→withdrawn             UPDATE 1
+withdrawn→published             ERROR: withdrawn version cannot be revived
+published change license        ERROR: version legal fields are immutable after publish
+ready change license            UPDATE 1
+published change prerelease     UPDATE 1
+published change digest         ERROR: version content is immutable
+published change scan_state     UPDATE 1
+quarantined→withdrawn           UPDATE 1
+dist 一次性回填：
+ 第一次 update dist_sha256（old null）→ UPDATE 1
+ 第二次再改 dist_sha256 → ERROR: version dist is immutable after generated
+
+================================================================
+E6. 约束负向测试（库 yaji_review_0008_fixture）
+================================================================
+scope=work + version_id 非空            ERROR work_moderation_actions_scope_action_check
+scope=version + version_id 空           ERROR work_moderation_actions_scope_action_check
+缺 reason_internal                       ERROR work_moderation_actions_reason_check
+合法 version quarantine / work takedown  INSERT 0 1
+public→private 不同时改 issues_visibility ERROR works_issues_visibility_check
+同 owner slug 大小写冲突                 ERROR works_owner_slug_key
+analytics_seen 同 bucket_key 重复        ERROR analytics_seen_pkey
+analytics_seen 不同 bucket_key           INSERT 0 1
+
+================================================================
+E7. 外键 SET NULL
+================================================================
+works.default_version_id/latest_version_id 指向版本后删除版本 → 两指针变 NULL
+works.takedown_action_id 指向治理动作后删除动作 → 指针变 NULL；
+  但 works.moderation_state 仍为 taken_down（N3：应用需同事务改回 clear）
+
+================================================================
+E8. model / 编译
+================================================================
+$ cd backend && go build ./...                 → exit 0
+$ go test ./internal/model ./internal/db -count=1
+ok   yaji/internal/model  0.5s
+?    yaji/internal/db     [no test files]
+grep 旧 DB 字段（backend --include='*.go'，排除 vendor/_test）：
+  package_sha256/package_filename/package_content_type/storage_prefix → 0 处
+  recommended_version_id → 7 处（API SQL，task-3 在途，阻塞部署 N1）：
+    backend/internal/api/approvals.go:374
+    backend/internal/api/works_handlers.go:87,92,427
+    backend/internal/api/admin.go:49
+    backend/internal/api/users_handlers.go:43,87
+→ go build 绿但 SQL 字符串引用旧列，迁移后这些接口运行时会 500（假绿）。
+
+================================================================
+E9. 快照随后是否变化（终审需重取）
+================================================================
+10:06 后至本证据写入时：sha256 保持 c071f6e...，mtime 10:06。
+若 lead 通知 frozen 时哈希变化，需在冻结哈希上复跑 E1-E7。

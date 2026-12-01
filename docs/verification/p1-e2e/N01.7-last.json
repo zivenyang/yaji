@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "invalid",
+    "message": "请求 JSON 格式不正确：json: unknown field \"mode\"",
+    "details": {},
+    "operationId": "op_9v5djj8pk9dr1c3bopsg"
+  }
+}

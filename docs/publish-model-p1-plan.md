@@ -184,3 +184,23 @@ P1-30/31/33/34/35 → P1-50..54 → P1-62
 
 - Vue/React 构建产物的专用 SPA 预览：独立预览 origin、SPA fallback、localStorage 隔离、wildcard DNS/TLS、构建产物校验。
 - 触发条件：底座文档稳定、预览基础设施可支持独立 origin 后单独立项；不阻塞 P1。
+
+## 10. P1 实施裁决（2026-12-01，lead 记录）
+
+> 以下为评审中发现的设计空白/矛盾的具体裁决；设计事实源仍是 `publish-model-redesign.md` v1.5，本节只补实施口径。
+
+| 编号 | 问题 | 裁决 |
+|---|---|---|
+| D-01 | 收藏旧 `versionId` | 显式发送 `versionId` 返回 `400 invalid`，不忽略、不映射；请求体可省略 |
+| D-02 | 管理员单版下架语义 | 单版下架 = `quarantined`（可恢复）；`withdrawn` 只属于所有者撤回，不可复活 |
+| D-03 | 治理/申诉 FK 级联 | 按设计 §4.6 保留 `on delete cascade`；作品/用户存在期间不得删除治理记录；`audit` 以 target_id 留痕 |
+| D-04 | P1 举报渠道 | 沿用现有 `feedback.kind=report` 管理队列；下架通知/申诉走 `/api/works/{id}/moderation`；P2 由 Issues/Reports/通知同批替换并标注 |
+| D-05 | 浏览 30 分钟去重 | `analytics_seen` 增加 `bucket_key`：浏览=30 分钟槽，预览/安装=日期；`bucket_date` 只用于按天清理 |
+| D-06 | 异步扫描/隔离 | P1 只交付 `quarantined` 状态、管理员隔离/恢复 API、对外不可见与队列计数；异步扫描器、通知 P2 补，验收用模拟命中 |
+| D-07 | `takedown_action_id` 恢复 | 恢复时置空；历史动作只通过 `work_moderation_actions` 查询 |
+| D-08 | 迁移 dry-run 与 slug not null | `0008` 只做 schema（slug nullable、旧字段删除、约束）；`P1-02` 回填命令提供 `-dry-run` 并重复执行；回填完成后由 `0009` 收紧 `slug not null` 与唯一索引（列入 P1-02 交付，不改变 0008 编号承诺） |
+
+**确定性 tarball：** 由 lead 交付 `backend/internal/dist`（golden hash + 中文路径测试）；存储/Registry 直接复用，不重复实现。
+
+**风险保留：** 设计 §3.3.4 要求默认放行前举报/通知同批可用，与 P1 范围（举报/通知 P2）存在张力；P1 以旧 feedback 举报队列 + 下架/申诉兜底，并在验收记录标注该差异，不把它当成已满足。
+

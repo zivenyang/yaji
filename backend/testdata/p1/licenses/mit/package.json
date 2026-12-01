@@ -1,0 +1,6 @@
+{
+  "name": "mit-license-fixture",
+  "version": "1.0.0",
+  "license": "MIT",
+  "description": "P1 协议自动发现夹具：LICENSE 与 package.json 均为 MIT。"
+}

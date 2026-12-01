@@ -3,12 +3,15 @@ COMPOSE := docker compose
 BACKEND := backend
 WEB := web
 
-.PHONY: help up down logs gitea migrate seed build-web dev-web dev run smoke test test-integration build verify docker-build docker-up docker-down docker-logs docker-seed docker-smoke ldap-test-up ldap-test-down ldap-acceptance release-build backup restore intranet-acceptance
+.PHONY: help up down logs gitea migrate seed build-web dev-web dev run smoke test test-integration build verify docker-build docker-up docker-down docker-logs docker-seed docker-smoke ldap-test-up ldap-test-down ldap-acceptance release-build backup restore intranet-acceptance p1-e2e p1-backfill
 
 help:
 	@echo "make up              启动 PostgreSQL + RustFS"
 	@echo "make gitea           启动本地 Gitea 测试源并推送样例 dist"
 	@echo "make seed            迁移并写入开发样例（需先 make up）"
+	@echo "make migrate         执行迁移并输出状态"
+	@echo "make p1-backfill     P1 存量回填（默认 dry-run；APPLY=1 执行）"
+	@echo "make p1-e2e          P1 HTTP+MCP 全链路验收（YAJI_E2E_STRICT=1 严格）"
 	@echo "make dev             一键：up + seed + 构建 Web + 前台启动服务"
 	@echo "make run             启动雅集主站 + 独立预览站（需先 up/seed/构建）"
 	@echo "make dev-web         仅启动 Vite 开发服务器（代理到 8088）"
@@ -50,6 +53,17 @@ logs:
 
 seed:
 	cd $(BACKEND) && go run ./cmd/yaji-seed
+
+migrate:
+	@cd $(BACKEND) && go run ./cmd/yaji-admin status
+
+# P1 回填：slug/default/latest/法务与旧对象迁移；默认 dry-run，确认后传 APPLY=1。
+p1-backfill:
+	@cd $(BACKEND) && go run ./cmd/yaji-backfill-p1 $(if $(APPLY),-apply,-dry-run)
+
+# P1 全链路 e2e（HTTP+MCP）；需先 make up/migrate/seed 并运行实例。
+p1-e2e:
+	YAJI_E2E_STRICT=$${YAJI_E2E_STRICT:-0} bash scripts/p1-e2e.sh
 
 build-web:
 	cd $(WEB) && pnpm build

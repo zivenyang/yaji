@@ -1,0 +1,10 @@
+{
+  "expiresAt": "2026-12-01T03:13:02.81452817Z",
+  "headers": {
+    "Content-Type": "application/octet-stream"
+  },
+  "method": "PUT",
+  "operationId": "op_bpamt35snkf92up2t2dg",
+  "uploadId": "up_ggglardtvodhp7o4io9g",
+  "url": "http://localhost:18080/api/transfers/uploads/up_ggglardtvodhp7o4io9g?token=<redacted>"
+}

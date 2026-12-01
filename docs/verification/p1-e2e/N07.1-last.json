@@ -1,0 +1,86 @@
+{
+  "operationId": "op_ns9j318biec7gnp0b2o0",
+  "version": {
+    "id": "ver_dgg6dc56qv3jkbqrm9lg",
+    "workId": "wk_8nan32cngm7uge004ibg",
+    "semver": "1.0.0",
+    "notes": "p1-e2e 自动创建",
+    "status": "ready",
+    "digest": "sha256:8c87a644de4535138ed8caebcb819907c4193aad8d4b4a7e337fce21f90a944e",
+    "packageSha256": "sha256:7687cb83cb0b36816370b8b1ee6af5c56e1af78d64742e2a7277067258710b92",
+    "formatCheck": "passed",
+    "createdAt": "2026-12-01T02:13:16.070554926Z",
+    "publishedAt": null,
+    "source": {
+      "type": "upload",
+      "label": "本地上传",
+      "commit": null
+    },
+    "preview": {
+      "kind": "document",
+      "entryPath": "docs/guide/01-introduction.md"
+    },
+    "files": [
+      {
+        "path": "docs/guide/01-introduction.md",
+        "size": 174,
+        "sha256": "sha256:2c5fa6d8eff4bff7834b0b7b31486c24a6231fca520549a7cefa410fdbe12c06",
+        "contentType": "text/markdown; charset=utf-8"
+      },
+      {
+        "path": "docs/guide/02-install.md",
+        "size": 89,
+        "sha256": "sha256:e0b200e69f1402badcc55fdab5e27d7906a86374eeec36a69d2f5afbc3c5ec1c",
+        "contentType": "text/markdown; charset=utf-8"
+      },
+      {
+        "path": "docs/reference/api.md",
+        "size": 125,
+        "sha256": "sha256:7c52322aef26c6961fa287d13fe51a2be7b0efd077dec7294a6e2849f211f96e",
+        "contentType": "text/markdown; charset=utf-8"
+      },
+      {
+        "path": "notes/meeting-notes.md",
+        "size": 100,
+        "sha256": "sha256:3fd2cd4ea5708f56cddaaa3ff640de1182bcf034a00b63df7fe85317140395f5",
+        "contentType": "text/markdown; charset=utf-8"
+      }
+    ],
+    "requirements": [],
+    "dependencies": [],
+    "yajiManifest": {
+      "detector": "yaji-artifacts/1",
+      "document": {
+        "mainFile": "docs/guide/01-introduction.md"
+      },
+      "entry": "docs/guide/01-introduction.md",
+      "files": [
+        {
+          "path": "docs/guide/01-introduction.md",
+          "sha256": "sha256:2c5fa6d8eff4bff7834b0b7b31486c24a6231fca520549a7cefa410fdbe12c06",
+          "size": 174
+        },
+        {
+          "path": "docs/guide/02-install.md",
+          "sha256": "sha256:e0b200e69f1402badcc55fdab5e27d7906a86374eeec36a69d2f5afbc3c5ec1c",
+          "size": 89
+        },
+        {
+          "path": "docs/reference/api.md",
+          "sha256": "sha256:7c52322aef26c6961fa287d13fe51a2be7b0efd077dec7294a6e2849f211f96e",
+          "size": 125
+        },
+        {
+          "path": "notes/meeting-notes.md",
+          "sha256": "sha256:3fd2cd4ea5708f56cddaaa3ff640de1182bcf034a00b63df7fe85317140395f5",
+          "size": 100
+        }
+      ],
+      "formatCheck": "passed",
+      "kind": "doc",
+      "schema": "yaji.dev/artifact/v1"
+    },
+    "taskSpec": null,
+    "evidence": []
+  }
+}

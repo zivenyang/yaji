@@ -80,28 +80,58 @@ type OAuthCode struct {
 	CreatedAt           time.Time  `db:"created_at"`
 }
 
+// Work 是 works 表的实体。
+//
+// 作品状态由三条正交轴表达：visibility（private/public）、archived_at（归档）、
+// moderation_state（clear/taken_down）；默认/最新版本由 default_version_id /
+// latest_version_id 两个只读指针表达，均由服务端维护，没有手动设置入口。
 type Work struct {
-	ID                   string     `db:"id"`
-	OwnerID              string     `db:"owner_id"`
-	Title                string     `db:"title"`
-	Kind                 string     `db:"kind"`
-	Summary              string     `db:"summary"`
-	Visibility           string     `db:"visibility"`
-	AllowFork            bool       `db:"allow_fork"`
-	Featured             bool       `db:"featured"`
-	RecommendedVersionID *string    `db:"recommended_version_id"`
-	Tags                 []string   `db:"tags"`
-	Cover                string     `db:"cover"`
-	Environment          string     `db:"environment"`
-	Network              string     `db:"network"`
-	ForkedFromWorkID     *string    `db:"forked_from_work_id"`
-	ForkedFromVersionID  *string    `db:"forked_from_version_id"`
-	Revision             int64      `db:"revision"`
-	EverPublic           bool       `db:"ever_public"`
-	PublishedAt          *time.Time `db:"published_at"`
-	ArchivedAt           *time.Time `db:"archived_at"`
-	CreatedAt            time.Time  `db:"created_at"`
-	UpdatedAt            time.Time  `db:"updated_at"`
+	ID                  string     `db:"id"`
+	OwnerID             string     `db:"owner_id"`
+	Title               string     `db:"title"`
+	Kind                *string    `db:"kind"` // 首个版本识别前为 null（kindStatus=pending）
+	Summary             string     `db:"summary"`
+	Visibility          string     `db:"visibility"`
+	AllowFork           bool       `db:"allow_fork"`
+	Featured            bool       `db:"featured"`
+	Tags                []string   `db:"tags"`
+	Cover               string     `db:"cover"`
+	Environment         string     `db:"environment"`
+	Network             string     `db:"network"`
+	ForkedFromWorkID    *string    `db:"forked_from_work_id"`
+	ForkedFromVersionID *string    `db:"forked_from_version_id"`
+	Revision            int64      `db:"revision"`
+	EverPublic          bool       `db:"ever_public"`
+	PublishedAt         *time.Time `db:"published_at"`
+	ArchivedAt          *time.Time `db:"archived_at"`
+	// P1 发布治理与包标识字段。
+	KindSource       string          `db:"kind_source"`
+	KindConfidence   string          `db:"kind_confidence"`
+	DocSubtype       *string         `db:"doc_subtype"`
+	LegalDefaults    json.RawMessage `db:"legal_defaults"`
+	ModerationState  string          `db:"moderation_state"`
+	TakenDownAt      *time.Time      `db:"taken_down_at"`
+	TakedownActionID *string         `db:"takedown_action_id"`
+	IssuesEnabled    bool            `db:"issues_enabled"`
+	IssuesVisibility string          `db:"issues_visibility"`
+	AllowDownload    bool            `db:"allow_download"`
+	ShowInstallCount bool            `db:"show_install_count"`
+	Slug             *string         `db:"slug"`
+	SlugLockedAt     *time.Time      `db:"slug_locked_at"`
+	DefaultVersionID *string         `db:"default_version_id"`
+	LatestVersionID  *string         `db:"latest_version_id"`
+	ViewCount        int64           `db:"view_count"`
+	InstallCount     int64           `db:"install_count"`
+	CreatedAt        time.Time       `db:"created_at"`
+	UpdatedAt        time.Time       `db:"updated_at"`
+}
+
+// KindStatus 返回对外类型状态：kind 尚未解析为 pending，否则 resolved（§4.9）。
+func (w Work) KindStatus() string {
+	if w.Kind == nil || *w.Kind == "" {
+		return "pending"
+	}
+	return "resolved"
 }
 
 type FileMeta struct {
@@ -111,39 +141,49 @@ type FileMeta struct {
 	ContentType string `json:"contentType"`
 }
 
-type Version struct {
-	ID            string  `db:"id"`
-	WorkID        string  `db:"work_id"`
-	Semver        string  `db:"semver"`
-	Notes         string  `db:"notes"`
-	Status        string  `db:"status"`
-	Digest        string  `db:"digest"`
-	PackageSHA256 string  `db:"package_sha256"`
-	FormatCheck   string  `db:"format_check"`
-	SourceType    string  `db:"source_type"`
-	SourceLabel   string  `db:"source_label"`
-	SourceURL     *string `db:"source_url"`
-	SourceCommit  *string `db:"source_commit"`
-	SourcePrivate bool    `db:"source_private"`
-	PreviewEntry  *string `db:"preview_entry"`
-	// PackageFilename/PackageContentType 保存上传时的原始包文件名与内容类型；
-	// 旧版本为空时下载接口回退到 Title-Semver.zip 与 application/octet-stream。
-	PackageFilename    *string    `db:"package_filename"`
-	PackageContentType *string    `db:"package_content_type"`
-	Files              []FileMeta `db:"-"`
-	FilesJSON          []byte     `db:"files"`
-	Requirements       []byte     `db:"requirements"`
-	Dependencies       []byte     `db:"dependencies"`
-	Manifest           []byte     `db:"yaji_manifest"`
-	TaskSpec           []byte     `db:"task_spec"`
-	StoragePrefix      string     `db:"storage_prefix"`
-	CreatedAt          time.Time  `db:"created_at"`
-	PublishedAt        *time.Time `db:"published_at"`
-	WithdrawnAt        *time.Time `db:"withdrawn_at"`
-	OperationID        string     `db:"-"`
+// WorkVersion 是 work_versions 表的实体。
+//
+// 对外分发使用确定性 tarball（dist_sha256/dist_size/dist_format）与版本清单
+// （manifest_sha256）；digest 仍是文件清单摘要。原始上传包字段已随 0008 删除。
+type WorkVersion struct {
+	ID             string          `db:"id"`
+	WorkID         string          `db:"work_id"`
+	Semver         string          `db:"semver"`
+	Notes          string          `db:"notes"`
+	Status         string          `db:"status"`
+	Digest         string          `db:"digest"`
+	FormatCheck    string          `db:"format_check"`
+	Prerelease     bool            `db:"prerelease"`
+	License        json.RawMessage `db:"license"`
+	LicenseSource  string          `db:"license_source"`
+	Copyright      json.RawMessage `db:"copyright"`
+	LegalDetection json.RawMessage `db:"legal_detection"`
+	DistSHA256     *string         `db:"dist_sha256"`
+	DistSize       *int64          `db:"dist_size"`
+	ManifestSHA256 *string         `db:"manifest_sha256"`
+	DistFormat     string          `db:"dist_format"`
+	ScanState      string          `db:"scan_state"`
+	ScanFindings   json.RawMessage `db:"scan_findings"`
+	ScannedAt      *time.Time      `db:"scanned_at"`
+	SourceType     string          `db:"source_type"`
+	SourceLabel    string          `db:"source_label"`
+	SourceURL      *string         `db:"source_url"`
+	SourceCommit   *string         `db:"source_commit"`
+	SourcePrivate  bool            `db:"source_private"`
+	PreviewEntry   *string         `db:"preview_entry"`
+	Files          []FileMeta      `db:"-"`
+	FilesJSON      []byte          `db:"files"`
+	Requirements   []byte          `db:"requirements"`
+	Dependencies   []byte          `db:"dependencies"`
+	Manifest       []byte          `db:"yaji_manifest"`
+	TaskSpec       []byte          `db:"task_spec"`
+	CreatedAt      time.Time       `db:"created_at"`
+	PublishedAt    *time.Time      `db:"published_at"`
+	WithdrawnAt    *time.Time      `db:"withdrawn_at"`
+	OperationID    string          `db:"-"`
 }
 
-func (v *Version) Decode() {
+func (v *WorkVersion) Decode() {
 	if len(v.FilesJSON) > 0 {
 		_ = json.Unmarshal(v.FilesJSON, &v.Files)
 	}
@@ -218,21 +258,106 @@ type Operation struct {
 }
 
 type Upload struct {
+	ID             string  `db:"id"`
+	OwnerID        string  `db:"owner_id"`
+	Filename       string  `db:"filename"`
+	ExpectedSize   int64   `db:"expected_size"`
+	ExpectedSHA256 string  `db:"expected_sha256"`
+	Status         string  `db:"status"`
+	TokenHash      string  `db:"token_hash"`
+	AccessTokenID  *string `db:"access_token_id"`
+	StorageKey     string  `db:"storage_key"`
+	ActualSHA256   *string `db:"actual_sha256"`
+	ActualSize     *int64  `db:"actual_size"`
+	// P1 上传模式：single（单文件 PUT）或 multipart（分片/续传）。
+	Mode       string     `db:"mode"`
+	PartSize   *int64     `db:"part_size"`
+	PartCount  *int64     `db:"part_count"`
+	ExpiresAt  time.Time  `db:"expires_at"`
+	UploadedAt *time.Time `db:"uploaded_at"`
+	UsedAt     *time.Time `db:"used_at"`
+	CreatedAt  time.Time  `db:"created_at"`
+}
+
+// UploadPart 是 upload_parts 表中的已收分片；complete 时校验连续性与摘要。
+type UploadPart struct {
+	UploadID   string    `db:"upload_id"`
+	PartNo     int64     `db:"part_no"`
+	Size       int64     `db:"size"`
+	SHA256     string    `db:"sha256"`
+	StorageKey string    `db:"storage_key"`
+	UploadedAt time.Time `db:"uploaded_at"`
+}
+
+// Blob 是内容寻址对象元数据（blobs 表）。
+// 物理 key 为 blobs/sha256/<aa>/<bb>/<sha256>；只做去重、引用计数与清理，不存业务可见性。
+type Blob struct {
+	SHA256      string    `db:"sha256"`
+	Size        int64     `db:"size"`
+	ContentType string    `db:"content_type"`
+	RefCount    int64     `db:"ref_count"`
+	CreatedAt   time.Time `db:"created_at"`
+}
+
+// WorkSlugAlias 是旧包名到作品的临时重定向记录（迁移/安全改名使用）。
+type WorkSlugAlias struct {
+	OwnerID   string    `db:"owner_id"`
+	OldSlug   string    `db:"old_slug"`
+	WorkID    string    `db:"work_id"`
+	CreatedAt time.Time `db:"created_at"`
+	ExpiresAt time.Time `db:"expires_at"`
+}
+
+// WorkModerationAction 是下架/恢复/隔离的审计事实。
+// works.takedown_action_id 指向当前生效的作品级下架动作；恢复后置空或保留历史，以记录状态为准。
+type WorkModerationAction struct {
 	ID             string     `db:"id"`
-	OwnerID        string     `db:"owner_id"`
-	Filename       string     `db:"filename"`
-	ExpectedSize   int64      `db:"expected_size"`
-	ExpectedSHA256 string     `db:"expected_sha256"`
-	Status         string     `db:"status"`
-	TokenHash      string     `db:"token_hash"`
-	AccessTokenID  *string    `db:"access_token_id"`
-	StorageKey     string     `db:"storage_key"`
-	ActualSHA256   *string    `db:"actual_sha256"`
-	ActualSize     *int64     `db:"actual_size"`
-	ExpiresAt      time.Time  `db:"expires_at"`
-	UploadedAt     *time.Time `db:"uploaded_at"`
-	UsedAt         *time.Time `db:"used_at"`
+	WorkID         string     `db:"work_id"`
+	VersionID      *string    `db:"version_id"`
+	Scope          string     `db:"scope"`
+	Action         string     `db:"action"`
+	Category       string     `db:"category"`
+	ReasonInternal string     `db:"reason_internal"`
+	ReasonPublic   string     `db:"reason_public"`
+	ActorID        string     `db:"actor_id"`
 	CreatedAt      time.Time  `db:"created_at"`
+	RevokedAt      *time.Time `db:"revoked_at"`
+	RevokedBy      *string    `db:"revoked_by"`
+}
+
+// WorkAppeal 是所有者对下架/隔离提出的申诉。
+type WorkAppeal struct {
+	ID             string     `db:"id"`
+	WorkID         string     `db:"work_id"`
+	ActionID       string     `db:"action_id"`
+	OwnerID        string     `db:"owner_id"`
+	Message        string     `db:"message"`
+	Status         string     `db:"status"`
+	DecisionReason *string    `db:"decision_reason"`
+	DecidedBy      *string    `db:"decided_by"`
+	DecidedAt      *time.Time `db:"decided_at"`
+	CreatedAt      time.Time  `db:"created_at"`
+}
+
+// AnalyticsEvent 是原始统计事件（保留 30 天），不含原始 IP/UA/Cookie 等访客身份。
+type AnalyticsEvent struct {
+	ID         string    `db:"id"`
+	WorkID     string    `db:"work_id"`
+	VersionID  *string   `db:"version_id"`
+	EventType  string    `db:"event_type"`
+	VisitorKey string    `db:"visitor_key"`
+	ActorID    *string   `db:"actor_id"`
+	Source     string    `db:"source"`
+	OccurredAt time.Time `db:"occurred_at"`
+}
+
+// AnalyticsSeen 是事件去重表：insert ... on conflict do nothing，按 bucket_date 清理。
+type AnalyticsSeen struct {
+	VisitorKey string    `db:"visitor_key"`
+	WorkID     string    `db:"work_id"`
+	EventType  string    `db:"event_type"`
+	VersionID  string    `db:"version_id"`
+	BucketDate time.Time `db:"bucket_date"`
 }
 
 // Ticket 同时用于下载票据与预览票据。
@@ -328,6 +453,8 @@ type InstanceView struct {
 	LDAPEnabled         bool   `json:"ldapEnabled"`
 	OIDCEnabled         bool   `json:"oidcEnabled"`
 	PreviewEnabled      bool   `json:"previewEnabled"`
+	// PublishReview 是实例首次公开审核模式：auto（默认放行）/ manual（保留审批）。
+	PublishReview string `json:"publishReview"`
 }
 
 type ForkedFromView struct {
@@ -338,35 +465,91 @@ type ForkedFromView struct {
 }
 
 type Capabilities struct {
-	CanFork    bool `json:"canFork"`
-	CanEdit    bool `json:"canEdit"`
-	CanPublish bool `json:"canPublish"`
+	CanFork         bool `json:"canFork"`
+	CanEdit         bool `json:"canEdit"`
+	CanPublish      bool `json:"canPublish"`
+	CanArchive      bool `json:"canArchive"`
+	CanManageIssues bool `json:"canManageIssues"`
+	CanAppeal       bool `json:"canAppeal"`
+}
+
+// DistView 是版本确定性 tarball 的对外摘要；format 当前只有 tgz-v1。
+type DistView struct {
+	SHA256 string `json:"sha256"`
+	Size   int64  `json:"size"`
+	Format string `json:"format"`
+}
+
+// WorkModerationView 是作品卡上的治理摘要。
+type WorkModerationView struct {
+	State string `json:"state"`
+}
+
+// WorkIssuesView 是作品卡上的 Issues 设置摘要。
+// P1 不建 Issues 表（P2 迁移 0009），openCount 暂为 0。
+type WorkIssuesView struct {
+	Enabled    bool   `json:"enabled"`
+	Visibility string `json:"visibility"`
+	OpenCount  int64  `json:"openCount"`
+}
+
+// LatestVersionView 是作品卡上的最新版本摘要，可能指向预发布版本；
+// 它只用于展示与版本选择器提示，@latest 解析使用的是 defaultVersionId。
+type LatestVersionView struct {
+	ID         string `json:"id"`
+	Semver     string `json:"semver"`
+	Prerelease bool   `json:"prerelease"`
+}
+
+// WorkStatsView 是作品卡统计。views 仅所有者/管理员可见，公开接口省略该字段。
+type WorkStatsView struct {
+	Views     *int64 `json:"views,omitempty"`
+	Installs  int64  `json:"installs"`
+	Likes     int64  `json:"likes"`
+	Bookmarks int64  `json:"bookmarks"`
+	Forks     int64  `json:"forks"`
 }
 
 type WorkCard struct {
-	ID                   string          `json:"id"`
-	Title                string          `json:"title"`
-	Kind                 string          `json:"kind"`
-	Summary              string          `json:"summary"`
-	Owner                UserRef         `json:"owner"`
-	Visibility           string          `json:"visibility"`
-	AllowFork            bool            `json:"allowFork"`
-	Featured             bool            `json:"featured"`
-	RecommendedVersionID *string         `json:"recommendedVersionId"`
-	VisibleVersionID     *string         `json:"visibleVersionId"`
-	Tags                 []string        `json:"tags"`
-	Cover                string          `json:"cover"`
-	Environment          string          `json:"environment"`
-	Network              string          `json:"network"`
-	PublishedAt          *time.Time      `json:"publishedAt"`
-	Likes                int64           `json:"likes"`
-	Liked                bool            `json:"liked"`
-	Bookmarked           bool            `json:"bookmarked"`
-	Archived             bool            `json:"archived"`
-	PreviewAvailable     bool            `json:"previewAvailable"`
-	ForkedFrom           *ForkedFromView `json:"forkedFrom"`
-	Capabilities         Capabilities    `json:"capabilities"`
-	OperationID          string          `json:"operationId,omitempty"`
+	ID               string             `json:"id"`
+	PackageName      string             `json:"packageName"`
+	Title            string             `json:"title"`
+	Kind             *string            `json:"kind"`
+	KindStatus       string             `json:"kindStatus"`
+	KindSource       string             `json:"kindSource"`
+	KindConfidence   string             `json:"kindConfidence"`
+	DocSubtype       *string            `json:"docSubtype"`
+	Summary          string             `json:"summary"`
+	Owner            UserRef            `json:"owner"`
+	Visibility       string             `json:"visibility"`
+	State            string             `json:"state"`
+	AllowFork        bool               `json:"allowFork"`
+	AllowDownload    bool               `json:"allowDownload"`
+	ShowInstallCount bool               `json:"showInstallCount"`
+	Featured         bool               `json:"featured"`
+	DefaultVersionID *string            `json:"defaultVersionId"`
+	LatestVersion    *LatestVersionView `json:"latestVersion"`
+	Issues           WorkIssuesView     `json:"issues"`
+	License          json.RawMessage    `json:"license,omitempty"`
+	Copyright        json.RawMessage    `json:"copyright,omitempty"`
+	LicenseConflict  bool               `json:"licenseConflict"`
+	LicenseSource    string             `json:"licenseSource"`
+	Tags             []string           `json:"tags"`
+	Cover            string             `json:"cover"`
+	Environment      string             `json:"environment"`
+	Network          string             `json:"network"`
+	PublishedAt      *time.Time         `json:"publishedAt"`
+	Archived         bool               `json:"archived"`
+	ArchivedAt       *time.Time         `json:"archivedAt,omitempty"`
+	Moderation       WorkModerationView `json:"moderation"`
+	Likes            int64              `json:"likes"`
+	Liked            bool               `json:"liked"`
+	Bookmarked       bool               `json:"bookmarked"`
+	Stats            WorkStatsView      `json:"stats"`
+	PreviewAvailable bool               `json:"previewAvailable"`
+	ForkedFrom       *ForkedFromView    `json:"forkedFrom"`
+	Capabilities     Capabilities       `json:"capabilities"`
+	OperationID      string             `json:"operationId,omitempty"`
 }
 
 type VersionSourceView struct {
@@ -405,39 +588,54 @@ type EvidenceView struct {
 }
 
 type VersionView struct {
-	ID            string             `json:"id"`
-	WorkID        string             `json:"workId"`
-	Semver        string             `json:"semver"`
-	Notes         string             `json:"notes"`
-	Status        string             `json:"status"`
-	Digest        string             `json:"digest"`
-	PackageSHA256 string             `json:"packageSha256"`
-	FormatCheck   string             `json:"formatCheck"`
-	CreatedAt     time.Time          `json:"createdAt"`
-	PublishedAt   *time.Time         `json:"publishedAt"`
-	WithdrawnAt   *time.Time         `json:"withdrawnAt,omitempty"`
-	Source        VersionSourceView  `json:"source"`
-	Preview       VersionPreviewView `json:"preview"`
-	Files         []FileView         `json:"files"`
-	Requirements  any                `json:"requirements"`
-	Dependencies  any                `json:"dependencies"`
-	YajiManifest  any                `json:"yajiManifest"`
-	TaskSpec      any                `json:"taskSpec"`
-	Evidence      []EvidenceView     `json:"evidence"`
-	OperationID   string             `json:"operationId,omitempty"`
+	ID              string          `json:"id"`
+	WorkID          string          `json:"workId"`
+	Semver          string          `json:"semver"`
+	Notes           string          `json:"notes"`
+	Status          string          `json:"status"`
+	Prerelease      bool            `json:"prerelease"`
+	Digest          string          `json:"digest"`
+	Dist            *DistView       `json:"dist,omitempty"`
+	FormatCheck     string          `json:"formatCheck"`
+	License         json.RawMessage `json:"license"`
+	LicenseSource   string          `json:"licenseSource"`
+	Copyright       json.RawMessage `json:"copyright"`
+	LicenseConflict bool            `json:"licenseConflict"`
+	// LegalDetection 自动发现证据只对所有者/Agent 返回，非所有者视图保持为空。
+	LegalDetection json.RawMessage    `json:"legalDetection,omitempty"`
+	CreatedAt      time.Time          `json:"createdAt"`
+	PublishedAt    *time.Time         `json:"publishedAt"`
+	WithdrawnAt    *time.Time         `json:"withdrawnAt,omitempty"`
+	Source         VersionSourceView  `json:"source"`
+	Preview        VersionPreviewView `json:"preview"`
+	Files          []FileView         `json:"files"`
+	Requirements   any                `json:"requirements"`
+	Dependencies   any                `json:"dependencies"`
+	YajiManifest   any                `json:"yajiManifest"`
+	TaskSpec       any                `json:"taskSpec"`
+	Evidence       []EvidenceView     `json:"evidence"`
+	OperationID    string             `json:"operationId,omitempty"`
 }
 
 type VersionSummary struct {
-	ID            string     `json:"id"`
-	WorkID        string     `json:"workId"`
-	Semver        string     `json:"semver"`
-	Notes         string     `json:"notes"`
-	Status        string     `json:"status"`
-	Digest        string     `json:"digest"`
-	PackageSHA256 string     `json:"packageSha256"`
-	CreatedAt     time.Time  `json:"createdAt"`
-	PublishedAt   *time.Time `json:"publishedAt"`
-	WithdrawnAt   *time.Time `json:"withdrawnAt,omitempty"`
+	ID              string          `json:"id"`
+	WorkID          string          `json:"workId"`
+	Semver          string          `json:"semver"`
+	Notes           string          `json:"notes"`
+	Status          string          `json:"status"`
+	Prerelease      bool            `json:"prerelease"`
+	Digest          string          `json:"digest"`
+	Dist            *DistView       `json:"dist,omitempty"`
+	License         json.RawMessage `json:"license"`
+	LicenseSource   string          `json:"licenseSource"`
+	Copyright       json.RawMessage `json:"copyright"`
+	LicenseConflict bool            `json:"licenseConflict"`
+	// IsDefault / IsLatest 由服务端按 SemVer 优先级计算，仅版本列表返回。
+	IsDefault   bool       `json:"isDefault"`
+	IsLatest    bool       `json:"isLatest"`
+	CreatedAt   time.Time  `json:"createdAt"`
+	PublishedAt *time.Time `json:"publishedAt"`
+	WithdrawnAt *time.Time `json:"withdrawnAt,omitempty"`
 }
 
 type WorkDetail struct {
@@ -548,12 +746,13 @@ type PreviewTicketView struct {
 	ExpiresAt time.Time `json:"expiresAt"`
 }
 
+// BookmarkView 是作品级收藏项：收藏跟随作品，不锁定版本；
+// readable/unavailableReason 描述作品当前是否仍可读。
 type BookmarkView struct {
-	Work              WorkCard `json:"work"`
-	VersionID         string   `json:"versionId"`
-	VersionStatus     *string  `json:"versionStatus"`
-	Readable          bool     `json:"readable"`
-	UnavailableReason *string  `json:"unavailableReason,omitempty"`
+	Work              WorkCard  `json:"work"`
+	BookmarkedAt      time.Time `json:"bookmarkedAt"`
+	Readable          bool      `json:"readable"`
+	UnavailableReason *string   `json:"unavailableReason,omitempty"`
 }
 
 type MemberView struct {

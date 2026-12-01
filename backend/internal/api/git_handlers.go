@@ -3,7 +3,6 @@ package api
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -102,7 +101,7 @@ func (s *Server) handleGitImport(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, httpx.ErrDetails(http.StatusBadRequest, code, gerr.Error(), map[string]any{"jobId": jobID}))
 		return
 	}
-	analysis, aerr := artifacts.Analyze(work.Kind, "", res.Package, req.PreviewEntry, artifacts.DefaultLimits)
+	analysis, aerr := artifacts.Analyze(kindValue(work.Kind), "", res.Package, req.PreviewEntry, artifacts.DefaultLimits)
 	if aerr != nil {
 		var fe *artifacts.FormatError
 		details := map[string]any{"jobId": jobID}
@@ -126,16 +125,17 @@ func (s *Server) handleGitImport(w http.ResponseWriter, r *http.Request) {
 	manifestJSON, _ := json.Marshal(analysis.Manifest)
 	sourceURL := req.URL
 	commit := res.Commit
-	pkgFilename := normalizeMultipartFilename(fmt.Sprintf("%s-%s.zip", work.Title, req.Semver))
-	pkgContentType := "application/zip"
-	version := model.Version{
+	// TODO(p1): 版本创建需在同一批生成确定性 tarball + manifest 并写 blobs
+	// （dist_sha256/dist_size/manifest_sha256，P1-06/P1-19）；当前只保留分析结果，
+	// 旧 raw package 对象待 P1-02 存储迁移清理，不再作为下载来源。
+	version := model.WorkVersion{
 		ID: versionID, WorkID: work.ID, Semver: req.Semver, Notes: req.Notes, Status: "ready",
-		Digest: analysis.Digest, PackageSHA256: analysis.PackageSHA256, FormatCheck: analysis.FormatCheck,
+		Digest: analysis.Digest, FormatCheck: analysis.FormatCheck,
 		SourceType: "git", SourceLabel: res.Label, SourceURL: &sourceURL, SourceCommit: &commit, SourcePrivate: true,
-		PreviewEntry: analysis.PreviewEntry, PackageFilename: &pkgFilename, PackageContentType: &pkgContentType,
-		Files: analysis.Files, FilesJSON: filesJSON,
+		PreviewEntry: analysis.PreviewEntry,
+		Files:        analysis.Files, FilesJSON: filesJSON,
 		Requirements: []byte("[]"), Dependencies: []byte("[]"), Manifest: manifestJSON,
-		StoragePrefix: "versions/" + versionID, CreatedAt: now,
+		CreatedAt: now,
 	}
 	if err := s.Blob.Put(r.Context(), storage.PackageKey(versionID), analysis.Package, "application/octet-stream"); err != nil {
 		finishJob("failed", commit, "保存制品失败")
@@ -151,14 +151,13 @@ func (s *Server) handleGitImport(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	err = s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
-		_, err := tx.Exec(r.Context(), `insert into work_versions(id,work_id,semver,notes,status,digest,package_sha256,format_check,
-			source_type,source_label,source_url,source_commit,source_private,preview_entry,package_filename,package_content_type,files,requirements,dependencies,yaji_manifest,storage_prefix,created_at)
-			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
+		_, err := tx.Exec(r.Context(), `insert into work_versions(id,work_id,semver,notes,status,digest,format_check,
+			source_type,source_label,source_url,source_commit,source_private,preview_entry,files,requirements,dependencies,yaji_manifest,created_at)
+			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
 			version.ID, version.WorkID, version.Semver, version.Notes, version.Status, version.Digest,
-			version.PackageSHA256, version.FormatCheck, version.SourceType, version.SourceLabel,
+			version.FormatCheck, version.SourceType, version.SourceLabel,
 			version.SourceURL, version.SourceCommit, version.SourcePrivate, version.PreviewEntry,
-			version.PackageFilename, version.PackageContentType,
-			filesJSON, []byte("[]"), []byte("[]"), manifestJSON, version.StoragePrefix, version.CreatedAt)
+			filesJSON, []byte("[]"), []byte("[]"), manifestJSON, version.CreatedAt)
 		return err
 	})
 	if err != nil {

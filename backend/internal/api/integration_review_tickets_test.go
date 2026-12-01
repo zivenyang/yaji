@@ -254,9 +254,11 @@ func TestTicketBindingAndRevocation(t *testing.T) {
 	out = owner2.mustStatus(http.StatusOK, http.MethodPost, previewPath, nil)
 	sessionPrivateURL := out["url"].(string)
 
-	// 转公开：所有者申请，管理员批准。
-	out = owner2.mustStatus(http.StatusAccepted, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
-	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/approvals/"+out["approvalId"].(string)+"/approve", map[string]any{"reason": "批准公开"})
+	// 转公开：P1 默认放行立即生效（manual 实例才走审批）。
+	out = owner2.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
+	if out["visibility"] != "public" || out["approvalId"] != nil {
+		t.Fatalf("默认模式公开应即时生效: %+v", out)
+	}
 	if code, _, _ := fetchURL(t, sessionPrivateURL); code != http.StatusOK {
 		t.Fatalf("作品公开后，会话仍有效的私有签发票据应可用，实际 %d", code)
 	}
@@ -300,8 +302,10 @@ func TestTicketBindingAndRevocation(t *testing.T) {
 	}
 
 	// 重新公开：旧票据已撤销，仍不可用。
-	out = owner2.mustStatus(http.StatusAccepted, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
-	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/approvals/"+out["approvalId"].(string)+"/approve", map[string]any{"reason": "重新批准公开"})
+	out = owner2.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
+	if out["visibility"] != "public" {
+		t.Fatalf("重新公开失败: %+v", out)
+	}
 	for name, u := range map[string]string{
 		"匿名预览": anonPreviewURL, "访客预览": visitorPreviewURL, "会话私有预览": sessionPrivateURL,
 	} {
@@ -319,6 +323,8 @@ func TestTicketBindingAndRevocation(t *testing.T) {
 // 审批执行时作品修订不匹配返回 409 且不保留 pending。
 func TestApprovalLifecycle(t *testing.T) {
 	e := getEnv(t)
+	// 本用例专测 manual 模式审批生命周期；默认模式由 TestDefaultPublishImmediateAndFieldRemoved 覆盖。
+	e.setPublishReview(t, "manual")
 	owner := e.register(t, "审批生命周期所有者")
 	admin := e.register(t, "审批生命周期管理员")
 	e.promoteAdmin(t, admin)

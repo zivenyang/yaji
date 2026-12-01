@@ -99,10 +99,22 @@ func (s *Server) Tools() []mcp.Tool {
 			"workId": strSchema("作品 ID"), "visibility": map[string]any{"type": "string", "enum": []string{"public", "private"}},
 			"idempotency_key": idemProp(),
 		}, "workId", "visibility")),
-		t("yaji_create_upload", "创建制品上传任务，返回非凭据 uploadId；用已认证的传输端 PUT 原始字节。", auth.ScopePublish, objSchema(map[string]any{
-			"filename": strSchema("文件名"), "size": map[string]any{"type": "integer", "minimum": 1, "maximum": 10485760},
-			"sha256": strSchema("原始字节 SHA-256"), "idempotency_key": idemProp(),
+		t("yaji_create_upload", "创建作品包上传任务（单文件或分片），返回非凭据 uploadId 与传输地址；用同一 OAuth Bearer 经已认证传输端 PUT 原始字节。", auth.ScopePublish, objSchema(map[string]any{
+			"filename": strSchema("文件名"), "size": map[string]any{"type": "integer", "minimum": 1, "maximum": 104857600},
+			"sha256":          strSchema("原始字节 SHA-256（64 位十六进制，可带 sha256: 前缀）"),
+			"mode":            map[string]any{"type": "string", "enum": []string{"single", "multipart"}, "description": "single（≤10MiB，默认）或 multipart（分片/断点续传）"},
+			"partSize":        map[string]any{"type": "integer", "minimum": 5242880, "maximum": 10485760, "description": "仅 multipart：分片大小 5–10 MiB，缺省 5 MiB"},
+			"idempotency_key": idemProp(),
 		}, "filename", "size", "sha256")),
+		t("yaji_upload_part", "分片模式：获取第 N 片的传输指令（partUrl 与 X-Part-Sha256 头）。原始字节由传输端用同一 OAuth Bearer PUT；ID/URL 本身不授权。", auth.ScopePublish, objSchema(map[string]any{
+			"uploadId": strSchema("分片上传任务 ID"), "partNo": map[string]any{"type": "integer", "minimum": 1},
+			"sha256":          strSchema("该片原始字节 SHA-256（64 位十六进制，可带 sha256: 前缀）"),
+			"idempotency_key": idemProp(),
+		}, "uploadId", "partNo", "sha256")),
+		t("yaji_complete_upload", "分片模式：校验分片连续性、总大小与总摘要，合并为已完成上传；随后用 uploadId 创建版本。重复调用按首次结果重放。", auth.ScopePublish, objSchema(map[string]any{
+			"uploadId": strSchema("分片上传任务 ID"), "sha256": strSchema("整包原始字节 SHA-256"),
+			"size": map[string]any{"type": "integer", "minimum": 1}, "idempotency_key": idemProp(),
+		}, "uploadId", "sha256", "size")),
 		t("yaji_create_version", "用 uploadId 创建 ready 版本并做格式校验；不自动发布。", auth.ScopePublish, objSchema(map[string]any{
 			"workId": strSchema("作品 ID"), "semver": strSchema("语义化版本，如 v1.2.0"), "notes": strSchema("版本说明"),
 			"uploadId": strSchema("上传任务 ID"), "previewEntry": strSchema("可选预览入口路径"),
@@ -346,8 +358,12 @@ func errorNextSteps(code string) []string {
 		return []string{"用 originalOperationId 查原操作及审计；未核对前不要换键或重新提交"}
 	case "processing":
 		return []string{"相同幂等键正在处理中，稍后重试；不要更换参数或 key"}
-	case "upload_not_ready", "upload_expired", "upload_not_pending":
-		return []string{"重新创建上传任务并完成 PUT 后再创建版本"}
+	case "upload_incomplete":
+		return []string{"查询上传状态的 receivedParts/missingParts，补齐缺片后重新 complete", "缺片或状态不对的上传不能用于创建版本"}
+	case "upload_part_mismatch":
+		return []string{"核对分片大小（非末片=partSize，末片=剩余大小）与 X-Part-Sha256 后重传该片", "整包摘要必须与创建上传任务时声明一致"}
+	case "upload_expired", "upload_not_ready", "upload_not_pending":
+		return []string{"重新创建上传任务并完成 PUT 后再创建版本；过期会话不能被唤醒"}
 	case "git_host_not_allowed", "insecure_git_url", "forbidden_git_scheme":
 		return []string{"管理员在 YAJI_GIT_ALLOWED_HOSTS / 安全策略中放行来源；不要改用未授权来源"}
 	default:
@@ -555,7 +571,71 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 		if err := json.Unmarshal(a["size"], &size); err != nil {
 			return 0, nil, badToolArgs("size 必须是整数")
 		}
-		return do("POST", "/api/transfers/uploads", map[string]any{"filename": get("filename"), "size": size, "sha256": get("sha256")}, "")
+		body := map[string]any{"filename": get("filename"), "size": size, "sha256": get("sha256")}
+		if v := get("mode"); v != "" {
+			body["mode"] = v
+		}
+		if raw, ok := a["partSize"]; ok && len(raw) > 0 && string(raw) != "null" {
+			var partSize int64
+			if err := json.Unmarshal(raw, &partSize); err != nil {
+				return 0, nil, badToolArgs("partSize 必须是整数")
+			}
+			body["partSize"] = partSize
+		}
+		return do("POST", "/api/transfers/uploads", body, "")
+	case "yaji_upload_part":
+		if err := required("uploadId", "sha256"); err != nil {
+			return 0, nil, err
+		}
+		var partNo int64
+		if err := json.Unmarshal(a["partNo"], &partNo); err != nil || partNo < 1 {
+			return 0, nil, badToolArgs("partNo 必须是从 1 开始的正整数")
+		}
+		checksum, ok := normalizeSHA256(get("sha256"))
+		if !ok {
+			return 0, nil, badToolArgs("sha256 必须是 64 位十六进制或 sha256:<hex>")
+		}
+		bare := strings.TrimPrefix(checksum, "sha256:")
+		uploadID := get("uploadId")
+		// 先经 HTTP 状态端点重新校验主体、模式与有效期；ID 本身不授权。
+		status, st, te := do("GET", "/api/transfers/uploads/"+url.PathEscape(uploadID), nil, "")
+		if te != nil {
+			return status, st, te
+		}
+		if status >= 400 {
+			return status, st, nil
+		}
+		if mode, _ := st["mode"].(string); mode != "multipart" {
+			return 0, nil, toolErr("invalid_params", "该上传不是分片模式", []string{"用 yaji_create_upload(mode=multipart) 重新创建分片上传任务"})
+		}
+		partCount := int64(0)
+		if v, ok := st["partCount"].(float64); ok {
+			partCount = int64(v)
+		}
+		if partCount > 0 && partNo > partCount {
+			return 0, nil, badToolArgs(fmt.Sprintf("partNo 超出范围：该上传共 %d 片", partCount))
+		}
+		partURL := strings.TrimRight(s.Cfg.PublicOrigin, "/") + "/api/transfers/uploads/" + url.PathEscape(uploadID) + "/parts/" + fmt.Sprint(partNo)
+		return 200, map[string]any{
+			"uploadId": uploadID, "partNo": partNo, "method": "PUT", "url": partURL,
+			"sha256": checksum, "partCount": partCount, "receivedParts": st["receivedParts"],
+			"headers":       map[string]string{"Content-Type": "application/octet-stream", "X-Part-Sha256": bare},
+			"transportAuth": "oauth_bearer",
+			"nextSteps": []string{
+				"由传输端用同一 OAuth Bearer PUT 原始字节到 url，并带 headers 中的 X-Part-Sha256；ID/URL 本身不授权",
+				"全部分片完成后调用 yaji_complete_upload",
+			},
+		}, nil
+	case "yaji_complete_upload":
+		if err := required("uploadId", "sha256"); err != nil {
+			return 0, nil, err
+		}
+		var size int64
+		if err := json.Unmarshal(a["size"], &size); err != nil || size < 1 {
+			return 0, nil, badToolArgs("size 必须是正整数")
+		}
+		return do("POST", "/api/transfers/uploads/"+url.PathEscape(get("uploadId"))+"/complete",
+			map[string]any{"sha256": get("sha256"), "size": size}, "")
 	case "yaji_create_version":
 		if err := required("workId", "semver", "uploadId"); err != nil {
 			return 0, nil, err
@@ -712,6 +792,8 @@ func toolStatus(name string, body map[string]any) string {
 	switch name {
 	case "yaji_create_upload":
 		return "awaiting_upload"
+	case "yaji_upload_part":
+		return "part_ready"
 	case "yaji_create_work":
 		return "private"
 	case "yaji_fork_version":
@@ -756,7 +838,14 @@ func toolStatus(name string, body map[string]any) string {
 func toolNextSteps(name, status string) []string {
 	switch name {
 	case "yaji_create_upload":
+		if status == "uploading" || status == "awaiting_upload" {
+			return []string{"用 uploadId 和同一账号仍有效的 OAuth 授权经认证传输端 PUT 原始字节；不要把凭据放入工具参数或输出", "multipart 模式：逐片调用 yaji_upload_part 获取 partUrl 并 PUT，全部完成后 yaji_complete_upload", "上传成功后调用 yaji_create_version（传 uploadId），再显式 yaji_publish_version"}
+		}
 		return []string{"用 uploadId 和同一账号仍有效的 OAuth 授权经认证传输端 PUT 原始字节；不要把凭据放入工具参数或输出", "上传成功后调用 yaji_create_version（传 uploadId），再显式 yaji_publish_version"}
+	case "yaji_upload_part":
+		return []string{"由传输端用同一 OAuth Bearer PUT 原始字节到返回的 partUrl，并带 X-Part-Sha256", "需要断点续传时先查上传状态（GET /api/transfers/uploads/{uploadId}）补齐 missingParts", "全部分片完成后调用 yaji_complete_upload"}
+	case "yaji_complete_upload":
+		return []string{"调用 yaji_create_version（传 uploadId）创建 ready 版本；上传完成不等于已发布", "创建版本后再显式 yaji_publish_version"}
 	case "yaji_create_work":
 		return []string{"创建上传任务 yaji_create_upload，校验通过后 yaji_publish_version", "发布不自动公开；首次公开需 yaji_set_work_visibility=public 并等待管理员审批"}
 	case "yaji_create_version":

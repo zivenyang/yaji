@@ -1,0 +1,3 @@
+[app]
+name = "mixed-bundle-fixture"
+mode = "offline"

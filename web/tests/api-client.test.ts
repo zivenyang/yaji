@@ -30,6 +30,19 @@ function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 }
 
+const card = {
+  id: 'wk_1', title: '周报速写', packageName: '@linjian/weekly-notes', kind: 'skill', kindStatus: 'resolved', kindSource: 'auto',
+  docSubtype: null, summary: '整理周报。', owner: { id: 'usr_author', displayName: '林见' },
+  visibility: 'public', state: 'active', archived: false, archivedAt: null, moderation: { state: 'clear' },
+  allowFork: true, featured: false, defaultVersionId: 'ver_1', latestVersion: { id: 'ver_1', semver: 'v1.0.0', prerelease: false },
+  tags: [], likes: 0, liked: false, bookmarked: true, previewAvailable: false,
+  license: { kind: 'spdx', id: 'MIT', name: 'MIT License', url: null, file: 'LICENSE', text: null },
+  copyright: { holder: '林见', years: '2026', notice: '© 2026 林见', files: [] },
+  licenseConflict: false, licenseSource: 'user',
+  stats: { views: null, installs: 5, likes: 0, bookmarks: 1, forks: 0 }, forkedFrom: null,
+  capabilities: { canFork: true, canEdit: false, canPublish: false, canArchive: false, canManageIssues: false },
+}
+
 test('writes send cookies and the readable CSRF cookie as X-CSRF-Token', async () => {
   const stub = installFetch(async () => jsonResponse({
     user: { id: 'usr_1', username: 'linjian', displayName: '林见', role: 'member', status: 'active', createdAt: '2026-11-29T10:00:00Z' },
@@ -52,86 +65,182 @@ test('writes send cookies and the readable CSRF cookie as X-CSRF-Token', async (
   }
 })
 
-test('saved bookmarks come from /api/me/bookmarks and keep the fixed version and readability', async () => {
-  const stub = installFetch(async () => jsonResponse({
-    items: [{
-      work: {
-        id: 'wk_1', title: '周报速写', kind: 'skill', summary: '整理周报。',
-        owner: { id: 'usr_author', displayName: '林见' }, visibility: 'public', allowFork: true, featured: false,
-        recommendedVersionId: 'ver_recommended', visibleVersionId: 'ver_recommended', tags: ['工作效率'],
-        likes: 3, liked: false, bookmarked: true, previewAvailable: false,
-        capabilities: { canFork: true, canEdit: false, canPublish: false },
-      },
-      versionId: 'ver_saved',
-      versionStatus: 'withdrawn',
-      readable: false,
-      unavailableReason: '收藏版本已撤回或不可用',
-    }],
-  }))
+test('work detail requests carry the web analytics surface header', async () => {
+  const stub = installFetch(async () => jsonResponse({ work: card, version: null }))
   try {
-    const page = await api.meBookmarks()
-    assert.equal(stub.calls[0].url, '/api/me/bookmarks', 'the saved feed must not reuse the discovery endpoint')
-    assert.equal(page.items[0].versionId, 'ver_saved')
-    assert.equal(page.items[0].versionStatus, 'withdrawn')
-    assert.equal(page.items[0].readable, false)
-    assert.equal(page.items[0].unavailableReason, '收藏版本已撤回或不可用')
-    assert.equal(page.nextCursor, null)
+    const view = await api.getWork('wk_1', 'ver_1')
+    assert.equal(view.work.id, 'wk_1')
+    assert.equal(stub.calls[0].url, '/api/works/wk_1?version=ver_1')
+    const headers = new Headers(stub.calls[0].init.headers)
+    assert.equal(headers.get('X-Yaji-Surface'), 'web')
   } finally {
     stub.restore()
   }
 })
 
-test('user space, following feed and follow writes use the social endpoints', async () => {
-  const profile = {
-    id: 'usr_author', username: 'linjian', displayName: '林见', role: 'member', status: 'active',
-    createdAt: '2026-11-29T10:00:00Z', followers: 1, following: 0, publicWorks: 1, followedByMe: true, isSelf: false,
-  }
-  const card = {
-    id: 'wk_social', title: '关注流作品', kind: 'site', summary: '社交作品',
-    owner: { id: 'usr_author', displayName: '林见' }, visibility: 'public', allowFork: false, featured: false,
-    recommendedVersionId: 'ver_1', visibleVersionId: 'ver_1', tags: [], likes: 0, liked: false, bookmarked: false,
-    previewAvailable: false, capabilities: { canFork: false, canEdit: false, canPublish: false },
-  }
+test('bookmarks are work-level: PUT without versionId and DELETE, saved feed keeps work status', async () => {
   const stub = installFetch(async call => {
-    if (call.url.startsWith('/api/users/usr_author/works')) return jsonResponse({ items: [card], nextCursor: 'next' })
-    if (call.url.endsWith('/users/usr_author/follow')) return jsonResponse({ followed: (call.init.method ?? 'GET') === 'POST', followers: (call.init.method ?? 'GET') === 'POST' ? 2 : 1 })
-    if (call.url.endsWith('/users/usr_author')) return jsonResponse(profile)
-    if (call.url.endsWith('/api/me/following')) return jsonResponse({ items: [{ id: 'usr_author', username: 'linjian', displayName: '林见', role: 'member', followedAt: '2026-11-30T08:00:00Z' }] })
-    if (call.url.includes('/api/works')) return jsonResponse({ items: [card], nextCursor: null })
+    if (call.url === '/api/me/bookmarks') return jsonResponse({ items: [{ work: card, bookmarkedAt: '2026-12-01T10:00:00Z', readable: true }] })
+    if (call.url === '/api/works/wk_1/bookmark') return jsonResponse({ bookmarked: (call.init.method ?? 'GET') === 'PUT' })
     return jsonResponse({})
   })
   try {
-    const following = await api.listWorks({ view: 'following' })
-    assert.equal(following.items[0].id, 'wk_social')
-    assert.match(stub.calls[0].url, /view=following/)
-    const space = await api.getUserProfile('usr_author')
-    assert.equal(space.followers, 1)
-    assert.equal(space.followedByMe, true)
-    const works = await api.listUserWorks('usr_author', { limit: 24 })
-    assert.equal(works.items[0].title, '关注流作品')
-    assert.equal(works.nextCursor, 'next')
-    const followingUsers = await api.myFollowing()
-    assert.equal(followingUsers.items[0].username, 'linjian')
-    assert.deepEqual(await api.followUser('usr_author'), { followed: true, followers: 2 })
-    assert.deepEqual(await api.unfollowUser('usr_author'), { followed: false, followers: 1 })
+    const page = await api.meBookmarks()
+    assert.equal(page.items[0].work.id, 'wk_1')
+    assert.equal(page.items[0].bookmarkedAt, '2026-12-01T10:00:00Z')
+    assert.equal(page.items[0].readable, true)
+    assert.equal('versionId' in page.items[0], false)
+    assert.deepEqual(await api.bookmark('wk_1'), { bookmarked: true })
+    const putCall = stub.calls[1]
+    assert.equal(putCall.url, '/api/works/wk_1/bookmark')
+    assert.equal(putCall.init.method, 'PUT')
+    assert.equal(putCall.init.body, undefined, 'the bookmark body may be omitted')
+    assert.deepEqual(await api.unbookmark('wk_1'), { bookmarked: false })
+    assert.equal(stub.calls[2].init.method, 'DELETE')
   } finally {
     stub.restore()
   }
 })
 
-test('archive, restore and permanent delete use the work lifecycle endpoints', async () => {
+test('archive, restore and permanent delete use the work lifecycle endpoints and return the WorkCard', async () => {
   const stub = installFetch(async call => {
-    if (call.url.endsWith('/api/works/wk_1/archive')) return jsonResponse({ archived: true })
-    if (call.url.endsWith('/api/works/wk_1/unarchive')) return jsonResponse({ archived: false })
+    if (call.url.endsWith('/api/works/wk_1/archive')) return jsonResponse({ ...card, state: 'archived', archived: true, archivedAt: '2026-12-01T10:00:00Z' })
+    if (call.url.endsWith('/api/works/wk_1/unarchive')) return jsonResponse(card)
     if (call.url.endsWith('/api/works/wk_1') && call.init.method === 'DELETE') return jsonResponse({ deleted: true })
     return jsonResponse({})
   })
   try {
-    assert.deepEqual(await api.archiveWork('wk_1'), { archived: true })
-    assert.deepEqual(await api.unarchiveWork('wk_1'), { archived: false })
+    const archived = await api.archiveWork('wk_1')
+    assert.equal(archived.state, 'archived')
+    assert.equal(archived.archived, true)
+    const restored = await api.unarchiveWork('wk_1')
+    assert.equal(restored.state, 'active')
     assert.deepEqual(await api.deleteWork('wk_1'), { deleted: true })
     assert.equal(stub.calls[0].init.method, 'POST')
     assert.equal(stub.calls[2].init.method, 'DELETE')
+  } finally {
+    stub.restore()
+  }
+})
+
+test('package resolution and availability use the /api/packages routes', async () => {
+  const stub = installFetch(async call => {
+    if (call.url === '/api/packages/linjian/weekly-notes') return jsonResponse({
+      package: '@linjian/weekly-notes', owner: { id: 'usr_author', username: 'linjian', displayName: '林见' },
+      visibility: 'public', archived: false, moderation: { state: 'clear' },
+      distTags: { latest: '1.0.0', next: null }, defaultVersionId: 'ver_1',
+      latestVersion: { id: 'ver_1', semver: '1.0.0', prerelease: false }, versions: [], license: null, copyright: null,
+      origin: { instanceId: 'yaji-local', package: '@linjian/weekly-notes' },
+    })
+    if (call.url === '/api/packages/linjian/weekly-notes/1.0.0') return jsonResponse({
+      package: '@linjian/weekly-notes', version: '1.0.0', versionId: 'ver_1', prerelease: false, digest: 'sha256:aaa',
+      integrity: 'sha512-x', dist: { sha256: 'sha256:dist', size: 10, format: 'tgz-v1' }, tarballUrl: 'https://example.invalid/d',
+      license: null, licenseSource: 'user', copyright: null, licenseConflict: false,
+    })
+    if (call.url.startsWith('/api/packages/availability')) return jsonResponse({ slug: 'weekly-notes', available: false, suggestions: ['weekly-notes-2'], reason: 'taken' })
+    if (call.url === '/api/packages/linjian/weekly-notes/1.0.0/dist') return jsonResponse({ url: 'https://example.invalid/ticket', sha256: 'sha256:dist', size: 10, expiresAt: '2026-12-01T11:00:00Z' })
+    return jsonResponse({})
+  })
+  try {
+    const metadata = await api.getPackage('linjian', 'weekly-notes')
+    assert.equal(metadata.distTags.latest, '1.0.0')
+    const resolved = await api.resolvePackage('linjian', 'weekly-notes', '1.0.0')
+    assert.equal(resolved.versionId, 'ver_1')
+    assert.equal(resolved.dist?.format, 'tgz-v1')
+    const availability = await api.checkPackageAvailability('weekly-notes')
+    assert.equal(availability.available, false)
+    assert.deepEqual(availability.suggestions, ['weekly-notes-2'])
+    const ticket = await api.packageDist('@linjian/weekly-notes', '1.0.0')
+    assert.equal(ticket.url, 'https://example.invalid/ticket')
+    assert.equal(stub.calls[3].url, '/api/packages/linjian/weekly-notes/1.0.0/dist')
+    assert.equal(stub.calls[3].init.method, 'POST')
+  } finally {
+    stub.restore()
+  }
+})
+
+test('owner and admin governance endpoints use the P1 takedown/appeal routes', async () => {
+  const stub = installFetch(async call => {
+    if (call.url === '/api/works/wk_1/moderation') return jsonResponse({ state: 'taken_down', canAppeal: true, action: { id: 'mod_1', scope: 'work', category: 'copyright', reasonPublic: '', reasonInternal: '证明', createdAt: null }, appeal: null })
+    if (call.url === '/api/works/wk_1/appeals') return jsonResponse({ id: 'apl_1', workId: 'wk_1', actionId: 'mod_1', status: 'open', message: '已获授权', createdAt: null })
+    if (call.url === '/api/me/appeals') return jsonResponse({ items: [{ id: 'apl_1', workId: 'wk_1', workTitle: '周报速写', status: 'rejected', message: '已获授权', createdAt: null, decidedAt: null, decisionReason: '证据不足' }] })
+    if (call.url.startsWith('/api/admin/appeals?status=open')) return jsonResponse({ items: [{ id: 'apl_1', workId: 'wk_1', workTitle: '周报速写', status: 'open', message: '已获授权', createdAt: null, decidedAt: null, decisionReason: null, work: { id: 'wk_1', title: '周报速写', packageName: '@linjian/weekly-notes', owner: { id: 'usr_author', displayName: '林见' } } }] })
+    if (call.url === '/api/admin/appeals/apl_1/decide') return jsonResponse({ id: 'apl_1', status: 'accepted', decidedAt: '2026-12-02T10:00:00Z', restored: true })
+    if (call.url === '/api/admin/works/wk_1/takedown') return jsonResponse({ moderationActionId: 'mod_1' })
+    if (call.url === '/api/admin/works/wk_1/restore') return jsonResponse({ moderationActionId: 'mod_2' })
+    if (call.url === '/api/admin/works/wk_1/versions/ver_1/takedown') return jsonResponse({ moderationActionId: 'mod_3' })
+    if (call.url === '/api/admin/works/wk_1/versions/ver_1/restore') return jsonResponse({ moderationActionId: 'mod_4' })
+    if (call.url === '/api/admin/moderation') return jsonResponse({ counts: { pendingAppeals: 1, quarantinedVersions: 0, takenDownWorks: 1 }, works: [], quarantined: [] })
+    if (call.url === '/api/admin/registry') return jsonResponse({ available: true, distCount: 1, missingDist: 0, pendingPurges: 0, checkedAt: null })
+    return jsonResponse({})
+  })
+  try {
+    const detail = await api.workModeration('wk_1')
+    assert.equal(detail.state, 'taken_down')
+    const submission = await api.submitAppeal('wk_1', { message: '已获授权' })
+    assert.equal(submission.status, 'open')
+    const mine = await api.myAppeals()
+    assert.equal(mine.items[0].decisionReason, '证据不足')
+    const admin = await api.adminAppeals('open')
+    assert.equal(admin.items[0].work.packageName, '@linjian/weekly-notes')
+    const decision = await api.decideAppeal('apl_1', { decision: 'accepted', reason: '授权有效' })
+    assert.equal(decision.restored, true)
+    await api.adminTakedownWork('wk_1', { category: 'copyright', internalReason: '权利人证明' })
+    await api.adminRestoreWork('wk_1', { actionId: 'mod_1', internalReason: '申诉通过' })
+    await api.adminTakedownVersion('wk_1', 'ver_1', { category: 'malware', internalReason: '扫描命中' })
+    await api.adminRestoreVersion('wk_1', 'ver_1', { actionId: 'mod_3', internalReason: '误报' })
+    const moderation = await api.adminModeration()
+    assert.equal(moderation.counts.takenDownWorks, 1)
+    const health = await api.adminRegistry()
+    assert.equal(health.available, true)
+    assert.equal(stub.calls[4].init.method, 'POST')
+    assert.match(String(stub.calls[4].init.body), /"decision":"accepted"/)
+  } finally {
+    stub.restore()
+  }
+})
+
+test('multipart upload skeleton sends the part digest header and completes with the total digest', async () => {
+  const stub = installFetch(async call => {
+    if (call.url === '/api/transfers/uploads') return jsonResponse({ uploadId: 'up_1', mode: 'multipart', partSize: 1024, partCount: 2, parts: [], expiresAt: '2026-12-01T11:00:00Z' })
+    if (call.url === '/api/transfers/uploads/up_1/parts/1') return jsonResponse({ partNo: 1, size: 4, sha256: 'b'.repeat(64), receivedParts: [1] })
+    if (call.url === '/api/transfers/uploads/up_1/complete') return jsonResponse({ uploadId: 'up_1', status: 'uploaded', sha256: 'a'.repeat(64), size: 2048 })
+    if (call.url === '/api/transfers/uploads/up_1') return jsonResponse({ mode: 'multipart', partSize: 1024, partCount: 2, receivedParts: [1], missingParts: [2], sha256: null, size: 2048, status: 'uploading', expiresAt: null })
+    return jsonResponse({})
+  })
+  try {
+    const session = await api.createUpload({ filename: 'work.zip', size: 2048, sha256: 'a'.repeat(64), mode: 'multipart', partSize: 1024 })
+    assert.equal(session.uploadId, 'up_1')
+    assert.equal(session.partSize, 1024)
+    const part = await api.uploadPart('up_1', 1, new Blob(['abcd']), 'b'.repeat(64))
+    assert.equal(part.partNo, 1)
+    assert.deepEqual(part.receivedParts, [1])
+    const partCall = stub.calls[1]
+    const headers = new Headers(partCall.init.headers)
+    assert.equal(partCall.init.method, 'PUT')
+    assert.equal(headers.get('X-Part-Sha256'), 'b'.repeat(64))
+    assert.equal(headers.get('Content-Type'), 'application/octet-stream')
+    const complete = await api.completeUpload('up_1', { sha256: 'a'.repeat(64), size: 2048 })
+    assert.equal(complete.status, 'uploaded')
+    const status = await api.uploadStatus('up_1')
+    assert.deepEqual(status.receivedParts, [1])
+    assert.deepEqual(status.missingParts, [2])
+  } finally {
+    stub.restore()
+  }
+})
+
+test('createVersion sends either artifact bytes or a completed uploadId', async () => {
+  const stub = installFetch(async () => jsonResponse({ version: { id: 'ver_9', workId: 'wk_1', semver: 'v1.0.0', status: 'ready' } }))
+  try {
+    const version = await api.createVersion('wk_1', { semver: 'v1.0.0', notes: '首个版本', uploadId: 'up_1', prerelease: true })
+    assert.equal(version.id, 'ver_9')
+    const body = stub.calls[0].init.body
+    assert.ok(body instanceof FormData)
+    assert.equal(body.get('uploadId'), 'up_1')
+    assert.equal(body.get('artifact'), null)
+    assert.equal(body.get('prerelease'), 'true')
+    await assert.rejects(api.createVersion('wk_1', { semver: 'v1.0.0', notes: 'x' }), ApiError)
   } finally {
     stub.restore()
   }

@@ -1,0 +1,54 @@
+{
+  "operationId": "op_l4drd5r7elnee7v7m8bg",
+  "version": {
+    "id": "ver_t8e2mrljhub5gmh9ft6g",
+    "workId": "wk_7epn5tb4561ne11pnaog",
+    "semver": "1.0.0",
+    "notes": "p1-e2e 自动创建",
+    "status": "ready",
+    "digest": "sha256:92c14e94513437097f37336ef572f066a3cc5d8a55868a9de9bb45f651b8aa39",
+    "packageSha256": "sha256:d85742d6c1736ab35e07d4df2b42cc6ea932719b10ad9dd2f3c676b2db327d8c",
+    "formatCheck": "passed",
+    "createdAt": "2026-12-01T02:13:04.107641045Z",
+    "publishedAt": null,
+    "source": {
+      "type": "upload",
+      "label": "本地上传",
+      "commit": null
+    },
+    "preview": {
+      "kind": "web",
+      "entryPath": "hello.html"
+    },
+    "files": [
+      {
+        "path": "hello.html",
+        "size": 898,
+        "sha256": "sha256:d85742d6c1736ab35e07d4df2b42cc6ea932719b10ad9dd2f3c676b2db327d8c",
+        "contentType": "text/html; charset=utf-8"
+      }
+    ],
+    "requirements": [],
+    "dependencies": [],
+    "yajiManifest": {
+      "detector": "yaji-artifacts/1",
+      "entry": "hello.html",
+      "files": [
+        {
+          "path": "hello.html",
+          "sha256": "sha256:d85742d6c1736ab35e07d4df2b42cc6ea932719b10ad9dd2f3c676b2db327d8c",
+          "size": 898
+        }
+      ],
+      "formatCheck": "passed",
+      "kind": "site",
+      "schema": "yaji.dev/artifact/v1",
+      "web": {
+        "entry": "hello.html",
+        "subtype": "single-html"
+      }
+    },
+    "taskSpec": null,
+    "evidence": []
+  }
+}

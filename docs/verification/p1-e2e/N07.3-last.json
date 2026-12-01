@@ -1,0 +1,34 @@
+{
+  "work": {
+    "id": "wk_8nan32cngm7uge004ibg",
+    "title": "P1 E2E 类型 20261201021258-24966",
+    "kind": "doc",
+    "summary": "P1 E2E 类型识别探测",
+    "owner": {
+      "id": "usr_seedlinjian",
+      "displayName": "林见"
+    },
+    "visibility": "private",
+    "allowFork": false,
+    "featured": false,
+    "recommendedVersionId": null,
+    "visibleVersionId": null,
+    "tags": [],
+    "cover": "atlas",
+    "environment": "offline",
+    "network": "只读",
+    "publishedAt": null,
+    "likes": 0,
+    "liked": false,
+    "bookmarked": false,
+    "archived": false,
+    "previewAvailable": false,
+    "forkedFrom": null,
+    "capabilities": {
+      "canFork": false,
+      "canEdit": true,
+      "canPublish": true
+    }
+  },
+  "version": null
+}

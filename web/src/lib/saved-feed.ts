@@ -1,9 +1,9 @@
 // Pure feed logic for the saved-works view (and for FeedCard's link target).
 //
-// The saved feed is built from `GET /api/me/bookmarks`, which returns the fixed
-// version saved by the user plus the server's readability verdict. Nothing in
-// this module performs I/O: pages and the Node test runner can exercise the
-// fixed-version and unavailable-item rules directly.
+// P1 收藏是作品级：`GET /api/me/bookmarks` 返回作品当前状态，不再保存固定版本，
+// 所以收藏卡片链接到作品默认版本；归档/下架/转私/不可读都作为作品状态展示。
+// Nothing in this module performs I/O: pages and the Node test runner can
+// exercise the status rules directly.
 import type { BookmarkView, WorkCard, WorkEnvironment, WorkKind } from './api-types.ts'
 import { workTagKey } from './domain.ts'
 import type { MessageKey } from './i18n.ts'
@@ -12,7 +12,7 @@ export type FeedSort = 'latest' | 'popular' | 'featured'
 
 /**
  * One card in a feed. Discovery cards have `bookmark: null`; saved cards keep
- * the full BookmarkView so the fixed version and readability survive rendering.
+ * the full BookmarkView so the work status and readability survive rendering.
  */
 export type FeedItem = {
   work: WorkCard
@@ -25,16 +25,16 @@ export type SavedFeedFilter = {
   env?: WorkEnvironment
   tags?: readonly string[]
   sort?: FeedSort
+  includeArchived?: boolean
 }
 
-export type SavedUnavailableKind = 'withdrawn' | 'unpublished' | 'missing' | 'permission' | 'unknown'
+export type SavedUnavailableKind = 'archived' | 'takenDown' | 'private' | 'unreadable'
 
 const unavailableMessageKeys: Record<SavedUnavailableKind, MessageKey> = {
-  withdrawn: 'browse.saved.unavailable.withdrawn',
-  unpublished: 'browse.saved.unavailable.unpublished',
-  missing: 'browse.saved.unavailable.missing',
-  permission: 'browse.saved.unavailable.permission',
-  unknown: 'browse.saved.unavailable.generic',
+  archived: 'browse.saved.unavailable.archived',
+  takenDown: 'browse.saved.unavailable.takenDown',
+  private: 'browse.saved.unavailable.private',
+  unreadable: 'browse.saved.unavailable.generic',
 }
 
 export function discoveryFeedItems(works: readonly WorkCard[]): FeedItem[] {
@@ -46,9 +46,9 @@ export function savedFeedItems(bookmarks: readonly BookmarkView[]): FeedItem[] {
 }
 
 /**
- * Client-side filtering for the saved feed. Invalid/unreadable bookmarks are
- * never dropped here: only the user's own q/kind/env/tags choices filter the
- * list, so a withdrawn version stays visible with its status.
+ * Client-side filtering for the saved feed. Unreadable bookmarks are never
+ * dropped here: only the user's own q/kind/env/tags choices filter the list,
+ * so a taken-down work stays visible with its status.
  */
 export function filterSavedFeedItems(items: readonly FeedItem[], filter: SavedFeedFilter): FeedItem[] {
   const query = filter.q?.trim().toLowerCase() ?? ''
@@ -60,6 +60,7 @@ export function filterSavedFeedItems(items: readonly FeedItem[], filter: SavedFe
       if (!haystack.includes(query)) return false
     }
     if (filter.kind && work.kind !== filter.kind) return false
+    if (filter.includeArchived === false && (work.state === 'archived' || work.archived)) return false
     if (filter.env && work.environment !== filter.env) return false
     if (tagKeys.length && !work.tags.some(tag => tagKeys.includes(workTagKey(tag)))) return false
     return true
@@ -90,35 +91,24 @@ export function isSavedItemUnavailable(item: FeedItem): boolean {
 }
 
 /**
- * The version parameter for a FeedCard link. A saved card ALWAYS links to its
- * fixed version, readable or not; it never falls back to the recommended
- * version. Discovery cards keep the default (recommended) link.
+ * 收藏卡片链接到作品当前默认版本；P1 不再保存固定版本，因此不再生成
+ * `?version=` 参数。归档/下架/转私由作品状态徽标表达。
  */
-export function feedCardVersionSearch(item: FeedItem): { version: string } | undefined {
-  if (!item.bookmark) return undefined
-  // 收藏条目一律使用服务端返回的固定版参数；即使 versionId 缺失也返回显式
-  // 空参数，让详情页报“固定版无效”，绝不回退到当前推荐版。
-  return { version: item.bookmark.versionId ?? '' }
+export function feedCardVersionSearch(): undefined {
+  return undefined
 }
 
 /**
- * Classify why a saved bookmark is unreadable. The server only guarantees a
- * boolean plus a free-form reason, so withdrawn/unpublished/missing are read
- * from the version status and an explicit permission reason wins when present.
+ * Classify why a saved work is unreadable. Takedown wins over archive; a
+ * private work is only shown as such when the server says it is unreadable.
  */
 export function savedUnavailableKind(bookmark: BookmarkView): SavedUnavailableKind | null {
   if (bookmark.readable) return null
-  const reason = bookmark.unavailableReason?.toLowerCase() ?? ''
-  if (reason.includes('权限') || reason.includes('permission') || reason.includes('forbidden')) return 'permission'
-  if (!bookmark.versionId || bookmark.versionStatus === null) return 'missing'
-  switch (bookmark.versionStatus) {
-    case 'withdrawn': return 'withdrawn'
-    case 'draft':
-    case 'validating':
-    case 'ready': return 'unpublished'
-    case 'published': return 'permission'
-    default: return 'unknown'
-  }
+  const work = bookmark.work
+  if (work.state === 'taken_down' || work.moderation.state === 'taken_down') return 'takenDown'
+  if (work.visibility === 'private') return 'private'
+  if (work.state === 'archived') return 'archived'
+  return 'unreadable'
 }
 
 export function savedUnavailableMessageKey(bookmark: BookmarkView): MessageKey | null {

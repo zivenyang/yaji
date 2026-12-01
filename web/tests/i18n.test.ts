@@ -7,7 +7,8 @@ import {
 import { enUS, zhCN } from '../src/lib/i18n-messages.ts'
 import { localizeApiErrorMessage } from '../src/lib/api-errors.ts'
 import {
-  approvalStatusText, formatCheckText, validateWorkTagsText, versionStatusText, workKindLabel,
+  appealStatusText, approvalStatusText, confidenceText, copyrightSummary, formatCheckText, licenseSourceText,
+  licenseSummary, moderationCategoryText, validateWorkTagsText, versionStatusText, workKindLabel, workTypeLabel,
 } from '../src/lib/labels.ts'
 
 const en: Translate = (key, params) => translate('en-US', key, params)
@@ -69,12 +70,35 @@ test('Intl date and time formatting follows the active locale and is pure', () =
 
 test('backend error codes get English messages while unknown codes keep the server message', () => {
   assert.equal(localizeApiErrorMessage({ code: 'unauthorized', message: '请登录后再操作。' }, 'en-US'), 'Please sign in to continue.')
-  assert.equal(localizeApiErrorMessage({ code: 'version_not_found', message: '找不到该版本' }, 'en-US'), 'The requested version does not exist, is malformed, or was removed. Fixed links do not fall back.')
+  assert.equal(localizeApiErrorMessage({ code: 'version_not_found', message: '找不到该版本' }, 'en-US'), 'The requested version does not exist, is malformed, was withdrawn or quarantined. Fixed links never fall back.')
   assert.equal(localizeApiErrorMessage({ code: 'new_backend_code', message: '未知的新错误' }, 'en-US'), '未知的新错误')
   assert.equal(localizeApiErrorMessage({ code: 'forbidden', message: '当前账号没有权限。' }, 'zh-CN'), '当前账号没有权限。')
   assert.equal(localizeApiErrorMessage(new Error('boom'), 'en-US'), 'boom')
   assert.equal(localizeApiErrorMessage(null, 'en-US'), 'The operation did not complete. Please try again.')
   assert.equal(localizeApiErrorMessage({}, 'zh-CN'), '操作未完成，请稍后重试。')
+})
+
+test('P1 publish and governance error codes are mapped in both locales', () => {
+  const codes = ['slug_taken', 'slug_locked', 'kind_mismatch', 'kind_pending', 'legal_confirmation_required', 'license_conflict', 'invalid_license', 'no_stable_version', 'no_prerelease', 'work_archived', 'work_taken_down', 'work_quarantined', 'field_removed', 'upload_incomplete', 'upload_part_mismatch', 'upload_expired']
+  for (const code of codes) {
+    const english = localizeApiErrorMessage({ code, message: '' }, 'en-US')
+    const chinese = localizeApiErrorMessage({ code, message: '' }, 'zh-CN')
+    assert.notEqual(english, code, `${code} needs an English message`)
+    assert.notEqual(chinese, '操作未完成，请稍后重试。', `${code} needs a Chinese fallback`)
+    assert.notEqual(english, 'The operation did not complete. Please try again.')
+  }
+  assert.match(localizeApiErrorMessage({ code: 'slug_locked', message: '' }, 'zh-CN'), /首次发布/)
+  assert.match(localizeApiErrorMessage({ code: 'legal_confirmation_required', message: '' }, 'en-US'), /license/i)
+})
+
+test('user-facing Chinese copy never uses 制品 as the main noun', () => {
+  for (const [key, value] of Object.entries(zhCN)) {
+    // 「版本制品」是允许的精确说法；裸用「制品」作为主名词不允许（§6.7）。
+    const stripped = value.replaceAll('版本制品', '')
+    assert.equal(stripped.includes('制品'), false, `${key} leaks 制品 as a main noun: ${value}`)
+  }
+  assert.match(translate('zh-CN', 'studio.upload.fileLabel'), /作品包/)
+  assert.doesNotMatch(translate('zh-CN', 'studio.upload.fileLabel'), /制品/)
 })
 
 test('shared label helpers translate stable server enums', () => {
@@ -88,4 +112,17 @@ test('shared label helpers translate stable server enums', () => {
   assert.equal(validateWorkTagsText(en, ['a', 'b', 'c', 'd', 'e', 'f']), 'A work can have at most 5 tags.')
   assert.equal(validateWorkTagsText(en, ['x'.repeat(25)]), 'Each tag can be at most 24 characters.')
   assert.equal(validateWorkTagsText(en, ['fine']), undefined)
+  assert.equal(workKindLabel(en, null), 'Unrecognized')
+  assert.equal(workTypeLabel(en, 'doc', 'collection'), 'Document collection')
+  assert.equal(workTypeLabel(en, 'doc', null), 'Document')
+  assert.equal(workKindLabel(en, 'bundle'), 'File bundle')
+  assert.equal(versionStatusText(en, 'quarantined'), 'Quarantined')
+  assert.equal(appealStatusText(en, 'accepted'), 'Accepted')
+  assert.equal(confidenceText(en, 'low'), 'Low')
+  assert.equal(moderationCategoryText(en, 'copyright'), 'Copyright')
+  assert.equal(licenseSummary(en, null), 'Not declared · all rights reserved by default')
+  assert.equal(licenseSummary(en, { kind: 'spdx', id: 'MIT', name: 'MIT License', url: null, file: null, text: null }), 'MIT')
+  assert.equal(licenseSummary(en, { kind: 'all-rights-reserved', id: null, name: '', url: null, file: null, text: null }), 'All rights reserved')
+  assert.equal(licenseSourceText(en, 'user'), 'Author confirmed')
+  assert.equal(copyrightSummary(en, { holder: '林见', years: '2020-2026', notice: '© 2020-2026 林见' }), '© 2020-2026 林见')
 })

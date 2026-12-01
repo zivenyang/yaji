@@ -285,15 +285,26 @@ func (c *testClient) publish(workID, versionID string) map[string]any {
 	return v
 }
 
+// publishPublic 默认 auto 模式首次公开：立即 200 返回 WorkCard，不产生审批（契约 §10.1）。
 func (e *testEnv) publishPublic(t *testing.T, owner *testClient, admin *testClient, workID, versionID string) {
 	t.Helper()
+	_ = admin
 	owner.publish(workID, versionID)
-	out := owner.mustStatus(http.StatusAccepted, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
-	approvalID, _ := out["approvalId"].(string)
-	if approvalID == "" {
-		t.Fatalf("缺少 approvalId: %+v", out)
+	out := owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
+	if out["visibility"] != "public" {
+		t.Fatalf("首次公开应立即生效: %+v", out)
 	}
-	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/approvals/"+approvalID+"/approve", map[string]any{"reason": "集成测试批准"})
+	if out["approvalId"] != nil {
+		t.Fatalf("默认模式不应返回 approvalId: %+v", out)
+	}
+}
+
+// setPublishReview 临时切换实例首次公开模式，用于 manual 审批用例。
+func (e *testEnv) setPublishReview(t *testing.T, mode string) {
+	t.Helper()
+	old := e.cfg.PublishReview
+	e.cfg.PublishReview = mode
+	t.Cleanup(func() { e.cfg.PublishReview = old })
 }
 
 func (c *testClient) getWork(workID, version string) (int, map[string]any) {
@@ -334,19 +345,22 @@ func TestFixedVersionImmutabilityAndWithdraw(t *testing.T) {
 	v1 := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("v1"))
 	e.publishPublic(t, owner, admin, workID, v1["id"].(string))
 
-	// 固定版可取，摘要格式正确。
+	// 固定版可取，摘要格式正确；旧 packageSha256 字段已删除。
 	status, detail := anon.getWork(workID, "v1.0.0")
 	if status != http.StatusOK {
 		t.Fatalf("固定版读取失败: %d", status)
 	}
 	version := detail["version"].(map[string]any)
 	digest, _ := version["digest"].(string)
-	if !strings.HasPrefix(digest, "sha256:") || version["packageSha256"] == nil {
+	if !strings.HasPrefix(digest, "sha256:") {
 		t.Fatalf("固定版摘要缺失: %+v", version)
 	}
-	// 显式空 version 不得回退。
-	if status, _ := anon.getWork(workID, ""); status != http.StatusOK { // 正常推荐版
-		t.Fatalf("无 version 参数应返回推荐版: %d", status)
+	if _, ok := version["packageSha256"]; ok {
+		t.Fatalf("旧 packageSha256 字段应已删除: %+v", version)
+	}
+	// 无 version 跟随默认版本；显式空 version 不得回退。
+	if status, _ := anon.getWork(workID, ""); status != http.StatusOK {
+		t.Fatalf("无 version 参数应返回默认版: %d", status)
 	}
 	status, _, _ = anon.json(http.MethodGet, "/api/works/"+workID+"?version=", nil, nil)
 	if status != http.StatusNotFound {
@@ -365,30 +379,138 @@ func TestFixedVersionImmutabilityAndWithdraw(t *testing.T) {
 	if !strings.Contains(err.Error(), "immutable") {
 		t.Fatalf("期望不可变触发器错误，实际: %v", err)
 	}
-	// 发布 v1.1.0，推荐版保持 v1（发布不自动改推荐）。
+	// 发布 v1.1.0：SemVer 更高，自动成为默认/最新版本（默认放行，无人工推荐指针）。
 	v2 := owner.createVersion(workID, "v1.1.0", "index.html", htmlDoc("v2"))
-	owner.publish(workID, v2["id"].(string))
+	pub := owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+workID+"/versions/"+v2["id"].(string)+"/publish", map[string]any{})
+	if pub["defaultVersionId"] != v2["id"] || pub["latestVersionId"] != v2["id"] {
+		t.Fatalf("发布新正式版后指针应指向它: %+v", pub)
+	}
 	_, detail = anon.getWork(workID, "")
-	if detail["version"].(map[string]any)["id"] != v1["id"] {
-		t.Fatalf("推荐版不应被自动改写: %+v", detail["version"])
+	if detail["version"].(map[string]any)["id"] != v2["id"] {
+		t.Fatalf("默认版本应为更高 SemVer: %+v", detail["version"])
 	}
 	if status, _ := anon.getWork(workID, "v1.0.0"); status != http.StatusOK {
 		t.Fatalf("旧固定版在发布新版后仍应可取: %d", status)
 	}
-	// 撤回推荐版：推荐置空，不回退；其他版本仍可取。
+	// 撤回旧版 v1.0.0：不是默认版，指针保持 v1.1.0。
 	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+workID+"/versions/"+v1["id"].(string)+"/withdraw", map[string]any{"reason": "集成测试撤回"})
 	_, detail = anon.getWork(workID, "")
+	if detail["version"].(map[string]any)["id"] != v2["id"] {
+		t.Fatalf("撤回非默认版不应改变默认指针: %+v", detail["version"])
+	}
+	if status, _ := anon.getWork(workID, "v1.0.0"); status != http.StatusNotFound {
+		t.Fatalf("已撤回版对匿名应 404（不回退），实际 %d", status)
+	}
+	// 撤回默认版 v1.1.0：没有其他正式版，default 置空；固定链接仍 404。
+	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+workID+"/versions/"+v2["id"].(string)+"/withdraw", map[string]any{"reason": "撤回默认版"})
+	_, detail = anon.getWork(workID, "")
 	if detail["version"] != nil {
-		t.Fatalf("撤回推荐版后应返回空版本，不回退: %+v", detail["version"])
+		t.Fatalf("撤回默认版后应返回空版本，不回退: %+v", detail["version"])
 	}
-	if status, _ := anon.getWork(workID, "v1.1.0"); status != http.StatusOK {
-		t.Fatalf("未撤回版本应仍可取: %d", status)
-	}
-	if status, out := anon.getWork(workID, "v1.0.0"); status != http.StatusNotFound {
-		t.Fatalf("已撤回版对匿名应 404，实际 %d %+v", status, out)
+	if d := detail["work"].(map[string]any)["defaultVersionId"]; d != nil {
+		t.Fatalf("没有正式版时 defaultVersionId 应为 null: %v", d)
 	}
 	// 重复撤回原状态、不报错。
-	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+workID+"/versions/"+v1["id"].(string)+"/withdraw", map[string]any{"reason": "重复撤回"})
+	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+workID+"/versions/"+v2["id"].(string)+"/withdraw", map[string]any{"reason": "重复撤回"})
+}
+
+// TestDefaultPublishImmediateAndFieldRemoved 验证默认放行与旧字段 field_removed（§10.1/§10.11）。
+func TestDefaultPublishImmediateAndFieldRemoved(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "默认放行作者")
+	workID := owner.createWork("默认放行作品", "site")
+	v1 := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("p1"))
+	owner.publish(workID, v1["id"].(string))
+	out := owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
+	if out["visibility"] != "public" || out["approvalId"] != nil {
+		t.Fatalf("默认公开应即时生效且无审批: %+v", out)
+	}
+	// 公开后立即出现在发现流。
+	list := owner.mustStatus(http.StatusOK, http.MethodGet, "/api/works?limit=50", nil)
+	found := false
+	for _, item := range list["items"].([]any) {
+		if item.(map[string]any)["id"] == workID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("公开作品应立即进入发现流: %+v", list["items"])
+	}
+	// 旧字段同批删除：400 field_removed。
+	for _, field := range []string{"recommendedVersionId", "visibleVersionId"} {
+		status, body, _ := owner.json(http.MethodPatch, "/api/works/"+workID, map[string]any{field: "ver_x"}, nil)
+		if status != http.StatusBadRequest {
+			t.Fatalf("旧字段 %s 期望 400，实际 %d %+v", field, status, body)
+		}
+		if code := body["error"].(map[string]any)["code"]; code != "field_removed" {
+			t.Fatalf("旧字段 %s 期望 field_removed，实际 %v", field, code)
+		}
+	}
+}
+
+// TestArchiveReadOnlyAndBookmark 验证归档只读、归档仍在发现流、作品级收藏（§3.4/§3.6）。
+func TestArchiveReadOnlyAndBookmark(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "归档作者")
+	viewer := e.register(t, "归档访客")
+	workID := owner.createWork("归档只读作品", "site")
+	v1 := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("arch v1"))
+	owner.publish(workID, v1["id"].(string))
+	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
+
+	// 归档成功返回 WorkCard，带 archived/state。
+	archived := owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+workID+"/archive", map[string]any{})
+	if archived["archived"] != true || archived["state"] != "archived" {
+		t.Fatalf("归档响应错误: %+v", archived)
+	}
+	// 归档后公开读仍 200。
+	if status, detail := viewer.getWork(workID, ""); status != http.StatusOK || detail["work"].(map[string]any)["archived"] != true {
+		t.Fatalf("归档作品公开读应 200 + archived: %d %+v", status, detail)
+	}
+	// 默认发现流包含归档作品；state=active 排除。
+	list := viewer.mustStatus(http.StatusOK, http.MethodGet, "/api/works?limit=50", nil)
+	found := false
+	for _, item := range list["items"].([]any) {
+		if item.(map[string]any)["id"] == workID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("默认发现流应包含归档作品（降权展示）")
+	}
+	activeList := viewer.mustStatus(http.StatusOK, http.MethodGet, "/api/works?state=active&limit=50", nil)
+	for _, item := range activeList["items"].([]any) {
+		if item.(map[string]any)["id"] == workID {
+			t.Fatalf("state=active 不应包含归档作品")
+		}
+	}
+	// 归档后写操作 409 work_archived。
+	status, body, _ := owner.json(http.MethodPatch, "/api/works/"+workID, map[string]any{"summary": "改简介"}, nil)
+	if status != http.StatusConflict || body["error"].(map[string]any)["code"] != "work_archived" {
+		t.Fatalf("归档后编辑期望 409 work_archived，实际 %d %+v", status, body)
+	}
+	status, body, _ = owner.json(http.MethodPost, "/api/works/"+workID+"/versions/"+v1["id"].(string)+"/publish", map[string]any{}, nil)
+	if status != http.StatusConflict || body["error"].(map[string]any)["code"] != "work_archived" {
+		t.Fatalf("归档后发布期望 409 work_archived，实际 %d %+v", status, body)
+	}
+	// 归档不撤票据：已发布版本的下载/预览票据仍可签发。
+	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+workID+"/versions/"+v1["id"].(string)+"/download-ticket", nil)
+	// 作品级收藏：PUT 可省略 body；显式 versionId 返回 400 invalid。
+	viewer.mustStatus(http.StatusOK, http.MethodPut, "/api/works/"+workID+"/bookmark", nil)
+	status, body, _ = viewer.json(http.MethodPut, "/api/works/"+workID+"/bookmark", map[string]any{"versionId": v1["id"]}, nil)
+	if status != http.StatusBadRequest || body["error"].(map[string]any)["code"] != "invalid" {
+		t.Fatalf("显式 versionId 期望 400 invalid，实际 %d %+v", status, body)
+	}
+	bookmarks := viewer.mustStatus(http.StatusOK, http.MethodGet, "/api/me/bookmarks", nil)
+	if len(bookmarks["items"].([]any)) != 1 {
+		t.Fatalf("收藏列表应包含作品: %+v", bookmarks)
+	}
+	// 解档后恢复写操作。
+	unarchived := owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+workID+"/unarchive", map[string]any{})
+	if unarchived["archived"] != false || unarchived["state"] != "active" {
+		t.Fatalf("解档响应错误: %+v", unarchived)
+	}
+	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"summary": "解档后可以改简介"})
 }
 
 // createVersionRaw 允许预期失败时调用。
@@ -407,8 +529,10 @@ func (c *testClient) createVersionRaw(workID, semver, filename string, content [
 	return status, out
 }
 
+// TestApprovalOneTimeExpiryAndFeedback 覆盖 manual 模式审批生命周期与 P1 仍保留的反馈闭环。
 func TestApprovalOneTimeExpiryAndFeedback(t *testing.T) {
 	e := getEnv(t)
+	e.setPublishReview(t, "manual")
 	owner := e.register(t, "审批发起人")
 	admin := e.register(t, "审批管理员")
 	e.promoteAdmin(t, owner) // 发起人也是管理员，用于验证禁止自批
@@ -840,3 +964,371 @@ func mustJSONBody(t *testing.T, s string) map[string]any {
 var _ = context.Background
 var _ = mustJSONBody
 var _ = db.ErrNotFound
+
+// TestPublicRequiresPublishedVersion 验证公开完整性检查：没有已发布版本 → 409 no_published_version。
+func TestPublicRequiresPublishedVersion(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "无版本作者")
+	workID := owner.createWork("无版本作品", "site")
+	status, body, _ := owner.json(http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"}, nil)
+	if status != http.StatusConflict {
+		t.Fatalf("无已发布版本公开期望 409，实际 %d %+v", status, body)
+	}
+	if code := body["error"].(map[string]any)["code"]; code != "no_published_version" {
+		t.Fatalf("错误码期望 no_published_version，实际 %v", code)
+	}
+	// 只有 ready 版本仍不满足。
+	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("ready only"))
+	status, body, _ = owner.json(http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"}, nil)
+	if status != http.StatusConflict || body["error"].(map[string]any)["code"] != "no_published_version" {
+		t.Fatalf("只有 ready 版本公开期望 no_published_version，实际 %d %+v", status, body)
+	}
+	_ = v
+}
+
+// TestManualPublishReturns202 验证 manual 模式仍返回 202 + approvalId（默认模式已由其它用例覆盖 200）。
+func TestManualPublishReturns202(t *testing.T) {
+	e := getEnv(t)
+	e.setPublishReview(t, "manual")
+	owner := e.register(t, "Manual 作者")
+	admin := e.register(t, "Manual 管理员")
+	e.promoteAdmin(t, admin)
+	workID := owner.createWork("Manual 作品", "site")
+	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("manual"))
+	owner.publish(workID, v["id"].(string))
+	out := owner.mustStatus(http.StatusAccepted, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
+	approval, _ := out["approval"].(map[string]any)
+	if out["approvalId"] == nil || approval == nil || approval["status"] != "pending" {
+		t.Fatalf("manual 模式首次公开应 202 + pending approvalId: %+v", out)
+	}
+	if status, _ := owner.getWork(workID, ""); status != http.StatusOK {
+		t.Fatalf("待审批作品作者仍应可读: %d", status)
+	}
+	aprID := out["approvalId"].(string)
+	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/approvals/"+aprID+"/approve", map[string]any{"reason": "集成测试批准 manual"})
+	anon := e.newClient()
+	anon.t = t
+	if status, _ := anon.getWork(workID, ""); status != http.StatusOK {
+		t.Fatalf("批准后公开读取失败: %d", status)
+	}
+}
+
+// TestGovernanceTakedownRestoreAppeal 验证作品级下架/恢复/申诉主链路（§3.5、§10.6）。
+func TestGovernanceTakedownRestoreAppeal(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "治理链路作者")
+	admin := e.register(t, "治理链路管理员")
+	e.promoteAdmin(t, admin)
+	anon := e.newClient()
+	anon.t = t
+
+	workID := owner.createWork("治理链路作品", "site")
+	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("governance"))
+	vID := v["id"].(string)
+	e.publishPublic(t, owner, admin, workID, vID)
+
+	// 下架：管理员直接生效，返回 actionId。
+	takedown := admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workID+"/takedown", map[string]any{
+		"category": "security", "internalReason": "集成测试安全下架理由不少于十个字", "publicNotice": "因安全原因下架",
+	})
+	actionID, _ := takedown["actionId"].(string)
+	if actionID == "" || takedown["state"] != "taken_down" {
+		t.Fatalf("下架响应缺少 actionId/state: %+v", takedown)
+	}
+	// 公开面 410（默认配置）；发现流移除；owner 仍可读；票据签发拒绝。
+	if status, body, _ := anon.json(http.MethodGet, "/api/works/"+workID, nil, nil); status != http.StatusGone {
+		t.Fatalf("下架作品匿名读期望 410，实际 %d %+v", status, body)
+	}
+	list := anon.mustStatus(http.StatusOK, http.MethodGet, "/api/works?limit=50", nil)
+	for _, item := range list["items"].([]any) {
+		if item.(map[string]any)["id"] == workID {
+			t.Fatalf("下架作品不应出现在发现流")
+		}
+	}
+	ownerDetail := owner.mustStatus(http.StatusOK, http.MethodGet, "/api/works/"+workID, nil)
+	if ownerDetail["work"].(map[string]any)["state"] != "taken_down" {
+		t.Fatalf("owner 应能看到下架状态: %+v", ownerDetail["work"])
+	}
+	for _, actor := range []*testClient{anon, owner} {
+		status, body, _ := actor.json(http.MethodPost, "/api/works/"+workID+"/versions/"+vID+"/download-ticket", map[string]any{}, nil)
+		if status != http.StatusGone || body["error"].(map[string]any)["code"] != "work_taken_down" {
+			t.Fatalf("下架作品票据签发期望 410 work_taken_down，实际 %d %+v", status, body)
+		}
+	}
+	// 申诉：30 天内、仅 owner；不自动恢复。
+	owner.mustStatus(http.StatusCreated, http.MethodPost, "/api/works/"+workID+"/appeals", map[string]any{
+		"message": "集成测试申诉说明不少于十个字符",
+	})
+	appeals := owner.mustStatus(http.StatusOK, http.MethodGet, "/api/me/appeals", nil)
+	if len(appeals["items"].([]any)) != 1 {
+		t.Fatalf("我的申诉应有 1 条: %+v", appeals)
+	}
+	mod := owner.mustStatus(http.StatusOK, http.MethodGet, "/api/works/"+workID+"/moderation", nil)
+	if mod["state"] != "taken_down" || mod["canAppeal"] != false {
+		t.Fatalf("治理摘要状态或 canAppeal 错误: %+v", mod)
+	}
+	if status, _, _ := anon.json(http.MethodGet, "/api/works/"+workID+"/moderation", nil, nil); status != http.StatusNotFound {
+		t.Fatalf("匿名读治理摘要期望 404，实际 %d", status)
+	}
+	// 管理员恢复：回到原 visible + archived 状态（此处原为公开未归档）。
+	restored := admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workID+"/restore", map[string]any{
+		"actionId": actionID, "internalReason": "集成测试恢复理由",
+	})
+	if restored["state"] != "active" || restored["visibility"] != "public" {
+		t.Fatalf("恢复后应回到原公开活跃状态: %+v", restored)
+	}
+	if status, _ := anon.getWork(workID, ""); status != http.StatusOK {
+		t.Fatalf("恢复后匿名读应 200，实际 %d", status)
+	}
+	// 下架 404 配置变体。
+	e.cfg.TakedownPublicStatus = "404"
+	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workID+"/takedown", map[string]any{
+		"category": "privacy", "internalReason": "集成测试隐私下架理由不少于十个字",
+	})
+	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workID+"/restore", map[string]any{
+		"internalReason": "集成测试恢复理由",
+	})
+	if status, _, _ := anon.json(http.MethodGet, "/api/works/"+workID, nil, nil); status != http.StatusOK {
+		t.Fatalf("恢复后匿名读应 200，实际 %d", status)
+	}
+	e.cfg.TakedownPublicStatus = ""
+	// 非管理员不能下架。
+	owner.mustStatus(http.StatusForbidden, http.MethodPost, "/api/admin/works/"+workID+"/takedown", map[string]any{
+		"category": "other", "internalReason": "越权下架理由不少于十个字",
+	})
+}
+
+// TestVersionQuarantineAndRestore 验证单版隔离/恢复：只允许 published、恢复回 published、指针重算、票据拒绝。
+func TestVersionQuarantineAndRestore(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "隔离作者")
+	admin := e.register(t, "隔离管理员")
+	e.promoteAdmin(t, admin)
+	anon := e.newClient()
+	anon.t = t
+
+	workID := owner.createWork("隔离作品", "site")
+	v1 := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("q v1"))
+	e.publishPublic(t, owner, admin, workID, v1["id"].(string))
+	v2 := owner.createVersion(workID, "v2.0.0", "index.html", htmlDoc("q v2"))
+	owner.publish(workID, v2["id"].(string))
+	v2ID := v2["id"].(string)
+
+	quarantined := admin.mustStatus(http.StatusOK, http.MethodPost,
+		"/api/admin/works/"+workID+"/versions/"+v2ID+"/takedown", map[string]any{
+			"category": "malware", "internalReason": "集成测试恶意软件隔离理由",
+		})
+	if quarantined["status"] != "quarantined" {
+		t.Fatalf("单版隔离状态错误: %+v", quarantined)
+	}
+	actionID, _ := quarantined["actionId"].(string)
+	if actionID == "" {
+		t.Fatalf("隔离响应缺少 actionId: %+v", quarantined)
+	}
+	// 隔离默认版后指针回退到 v1.0.0。
+	if quarantined["defaultVersionId"] != v1["id"] {
+		t.Fatalf("隔离默认版后指针应回退: %+v", quarantined)
+	}
+	// 公开固定链接 404；owner 可读文件清单；owner 票据 409 work_quarantined。
+	if status, _ := anon.getWork(workID, "v2.0.0"); status != http.StatusNotFound {
+		t.Fatalf("隔离版本固定链接期望 404，实际 %d", status)
+	}
+	owner.mustStatus(http.StatusOK, http.MethodGet, "/api/works/"+workID+"/versions/"+v2ID+"/files", nil)
+	status, body, _ := owner.json(http.MethodPost, "/api/works/"+workID+"/versions/"+v2ID+"/download-ticket", map[string]any{}, nil)
+	if status != http.StatusConflict || body["error"].(map[string]any)["code"] != "work_quarantined" {
+		t.Fatalf("隔离版本票据期望 409 work_quarantined，实际 %d %+v", status, body)
+	}
+	// 管理端治理列表包含 actionId。
+	mod := admin.mustStatus(http.StatusOK, http.MethodGet, "/api/admin/moderation", nil)
+	found := false
+	for _, raw := range mod["quarantined"].([]any) {
+		item := raw.(map[string]any)
+		if item["versionId"] == v2ID {
+			found = item["actionId"] == actionID && item["category"] == "malware"
+		}
+	}
+	if !found {
+		t.Fatalf("admin moderation 隔离条目缺少 actionId/category: %+v", mod["quarantined"])
+	}
+	// 恢复：quarantined→published 并重算指针。
+	restored := admin.mustStatus(http.StatusOK, http.MethodPost,
+		"/api/admin/works/"+workID+"/versions/"+v2ID+"/restore", map[string]any{
+			"actionId": actionID, "internalReason": "集成测试恢复版本理由",
+		})
+	if restored["status"] != "published" || restored["defaultVersionId"] != v2ID {
+		t.Fatalf("恢复隔离版本后应 published 并成为默认版: %+v", restored)
+	}
+	if status, _ := anon.getWork(workID, "v2.0.0"); status != http.StatusOK {
+		t.Fatalf("恢复后固定版本应可读，实际 %d", status)
+	}
+	// withdrawn 版本不可恢复（D-02）。
+	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+workID+"/versions/"+v1["id"].(string)+"/withdraw", map[string]any{"reason": "撤回旧版"})
+	status, body, _ = admin.json(http.MethodPost, "/api/admin/works/"+workID+"/versions/"+v1["id"].(string)+"/restore", map[string]any{
+		"internalReason": "尝试恢复撤回版本",
+	}, nil)
+	if status != http.StatusConflict {
+		t.Fatalf("恢复 withdrawn 版本期望 409，实际 %d %+v", status, body)
+	}
+}
+
+// TestFeedbackStopsWhenArchived 验证归档后新反馈 409 work_archived（§3.4）。
+func TestFeedbackStopsWhenArchived(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "反馈归档作者")
+	reporter := e.register(t, "反馈归档提交者")
+	workID := owner.createWork("反馈归档作品", "site")
+	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("fb archive"))
+	owner.publish(workID, v["id"].(string))
+	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
+	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+workID+"/archive", map[string]any{})
+	status, body, _ := reporter.json(http.MethodPost, "/api/works/"+workID+"/feedback", map[string]any{
+		"versionId": v["id"], "kind": "quality", "title": "归档后反馈",
+		"expected": "x", "actual": "y",
+	}, nil)
+	if status != http.StatusConflict || body["error"].(map[string]any)["code"] != "work_archived" {
+		t.Fatalf("归档后新反馈期望 409 work_archived，实际 %d %+v", status, body)
+	}
+}
+
+// TestGovernanceNegativeGuards 覆盖 reviewer 要求的负向断言与数据一致性（D-02、D-07）。
+func TestGovernanceNegativeGuards(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "负向断言作者")
+	admin := e.register(t, "负向断言管理员")
+	e.promoteAdmin(t, admin)
+	stranger := e.register(t, "负向断言路人")
+	anon := e.newClient()
+	anon.t = t
+
+	// (1) withdrawn 版本不可恢复（D-02）：withdraw 后 restore 期望 409。
+	workA := owner.createWork("不可复活作品", "site")
+	vA1 := owner.createVersion(workA, "v1.0.0", "index.html", htmlDoc("nw v1"))
+	e.publishPublic(t, owner, admin, workA, vA1["id"].(string))
+	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+workA+"/versions/"+vA1["id"].(string)+"/withdraw",
+		map[string]any{"reason": "负向断言撤回"})
+	status, body, _ := admin.json(http.MethodPost, "/api/admin/works/"+workA+"/versions/"+vA1["id"].(string)+"/restore",
+		map[string]any{"internalReason": "尝试恢复撤回版本"}, nil)
+	if status != http.StatusConflict {
+		t.Fatalf("withdrawn restore 期望 409，实际 %d %+v", status, body)
+	}
+
+	// (2) ready 版本不允许隔离：单版处置只允许 published。
+	workB := owner.createWork("ready 隔离作品", "site")
+	vB := owner.createVersion(workB, "v1.0.0", "index.html", htmlDoc("ready only"))
+	status, body, _ = admin.json(http.MethodPost, "/api/admin/works/"+workB+"/versions/"+vB["id"].(string)+"/takedown",
+		map[string]any{"category": "malware", "internalReason": "负向断言隔离 ready 版本"}, nil)
+	if status != http.StatusConflict {
+		t.Fatalf("ready quarantine 期望 409，实际 %d %+v", status, body)
+	}
+
+	// (3) restore 传错 actionId：指向其他作品的治理动作必须被拒绝。
+	workC := owner.createWork("错 actionId 作品", "site")
+	vC := owner.createVersion(workC, "v1.0.0", "index.html", htmlDoc("action id"))
+	e.publishPublic(t, owner, admin, workC, vC["id"].(string))
+	takedownC := admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workC+"/takedown", map[string]any{
+		"category": "other", "internalReason": "负向断言下架动作归属",
+	})
+	actionC, _ := takedownC["actionId"].(string)
+	workD := owner.createWork("恢复目标作品", "site")
+	vD := owner.createVersion(workD, "v1.0.0", "index.html", htmlDoc("target"))
+	e.publishPublic(t, owner, admin, workD, vD["id"].(string))
+	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workD+"/takedown", map[string]any{
+		"category": "other", "internalReason": "负向断言目标作品下架",
+	})
+	status, body, _ = admin.json(http.MethodPost, "/api/admin/works/"+workD+"/restore",
+		map[string]any{"actionId": actionC, "internalReason": "错误 actionId 恢复"}, nil)
+	if status != http.StatusConflict {
+		t.Fatalf("错归属 actionId restore 期望 409，实际 %d %+v", status, body)
+	}
+	// 恢复目标作品自己的 action 后，再用同 actionId 恢复一次应 409（已 revoked）。
+	restoredD := admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workD+"/restore",
+		map[string]any{"internalReason": "正确恢复目标作品"})
+	_ = restoredD
+	status, body, _ = admin.json(http.MethodPost, "/api/admin/works/"+workD+"/restore",
+		map[string]any{"actionId": actionC, "internalReason": "重复使用已撤销动作"}, nil)
+	if status != http.StatusConflict {
+		t.Fatalf("已撤销 actionId 恢复期望 409，实际 %d %+v", status, body)
+	}
+	// 恢复 workC 并做 DB 断言：moderation_state/taken_down_at/takedown_action_id 三字段清零（D-07）。
+	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workC+"/restore", map[string]any{
+		"internalReason": "负向断言恢复作品 C",
+	})
+	var moderationState string
+	var takenDownAt *time.Time
+	var takedownActionID *string
+	if err := e.store.Pool.QueryRow(context.Background(),
+		`select moderation_state, taken_down_at, takedown_action_id from works where id=$1`, workC).
+		Scan(&moderationState, &takenDownAt, &takedownActionID); err != nil {
+		t.Fatalf("读取 works 治理字段失败: %v", err)
+	}
+	if moderationState != "clear" || takenDownAt != nil || takedownActionID != nil {
+		t.Fatalf("恢复后 works 治理字段未清零: state=%q takenDownAt=%v actionId=%v", moderationState, takenDownAt, takedownActionID)
+	}
+
+	// (4) 私有作品 issuesVisibility=public → 400 invalid（不能靠 DB check 500）。
+	workP := owner.createWork("私有 issues 作品", "site")
+	status, body, _ = owner.json(http.MethodPatch, "/api/works/"+workP, map[string]any{"issuesVisibility": "public"}, nil)
+	if status != http.StatusBadRequest {
+		t.Fatalf("私有作品 issuesVisibility=public 期望 400，实际 %d %+v", status, body)
+	}
+	if code := body["error"].(map[string]any)["code"]; code != "invalid" {
+		t.Fatalf("错误码期望 invalid，实际 %v", code)
+	}
+
+	// (5) 下架后旧票据兑换拒绝；归档不撤票据、旧票据仍可兑换。
+	workT := owner.createWork("票据治理作品", "site")
+	vT := owner.createVersion(workT, "v1.0.0", "index.html", htmlDoc("ticket governance"))
+	vTID := vT["id"].(string)
+	e.publishPublic(t, owner, admin, workT, vTID)
+	downloadTicket := owner.mustStatus(http.StatusOK, http.MethodPost,
+		"/api/works/"+workT+"/versions/"+vTID+"/download-ticket", nil)
+	previewTicket := owner.mustStatus(http.StatusOK, http.MethodPost,
+		"/api/works/"+workT+"/versions/"+vTID+"/preview-ticket", nil)
+	downloadURL, _ := downloadTicket["url"].(string)
+	previewURL, _ := previewTicket["url"].(string)
+	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workT+"/takedown", map[string]any{
+		"category": "security", "internalReason": "负向断言票据下架",
+	})
+	if status, _, _ := anon.do(http.MethodGet, previewURL, nil, "", nil); status != http.StatusGone {
+		t.Fatalf("下架后旧预览票据期望 410，实际 %d", status)
+	}
+	if status, _, _ := anon.do(http.MethodGet, downloadURL, nil, "", nil); status != http.StatusGone {
+		t.Fatalf("下架后旧下载票据期望 410，实际 %d", status)
+	}
+	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workT+"/restore", map[string]any{
+		"internalReason": "负向断言恢复票据作品",
+	})
+	// 归档：旧票据仍可兑换，归档不撤票据。
+	e.publishPublic(t, owner, admin, workT, vTID)
+	archiveTicket := owner.mustStatus(http.StatusOK, http.MethodPost,
+		"/api/works/"+workT+"/versions/"+vTID+"/preview-ticket", nil)
+	archiveURL, _ := archiveTicket["url"].(string)
+	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+workT+"/archive", map[string]any{})
+	if status, _, _ := anon.do(http.MethodGet, archiveURL, nil, "", nil); status != http.StatusOK {
+		t.Fatalf("归档后旧预览票据应仍可兑换，实际 %d", status)
+	}
+	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+workT+"/unarchive", map[string]any{})
+
+	// (6) 非 owner 读下架作品 410/404；owner 200 且含治理/申诉信息。
+	workO := owner.createWork("读边界作品", "site")
+	vO := owner.createVersion(workO, "v1.0.0", "index.html", htmlDoc("read boundary"))
+	vOID := vO["id"].(string)
+	e.publishPublic(t, owner, admin, workO, vOID)
+	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workO+"/takedown", map[string]any{
+		"category": "harassment", "internalReason": "负向断言读边界下架",
+	})
+	if status, _, _ := stranger.json(http.MethodGet, "/api/works/"+workO, nil, nil); status != http.StatusGone {
+		t.Fatalf("非 owner 读下架作品期望 410，实际 %d", status)
+	}
+	ownerDetail := owner.mustStatus(http.StatusOK, http.MethodGet, "/api/works/"+workO, nil)
+	if ownerDetail["work"].(map[string]any)["moderation"].(map[string]any)["state"] != "taken_down" {
+		t.Fatalf("owner 读取下架作品应含 moderation 信息: %+v", ownerDetail["work"])
+	}
+	owner.mustStatus(http.StatusCreated, http.MethodPost, "/api/works/"+workO+"/appeals", map[string]any{
+		"message": "负向断言申诉说明不少于十个字符",
+	})
+	mod := owner.mustStatus(http.StatusOK, http.MethodGet, "/api/works/"+workO+"/moderation", nil)
+	if mod["action"] == nil || mod["appeal"] == nil || mod["canAppeal"] != false {
+		t.Fatalf("owner 治理摘要应含 action/appeal 且已有申诉不可再申诉: %+v", mod)
+	}
+}

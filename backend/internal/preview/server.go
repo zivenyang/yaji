@@ -47,10 +47,15 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) notFound(w http.ResponseWriter) {
+	s.failPreview(w, http.StatusNotFound)
+}
+
+// failPreview 输出统一的预览失败响应；下架公开面可按实例配置返回 410。
+func (s *Server) failPreview(w http.ResponseWriter, status int) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.WriteHeader(http.StatusNotFound)
+	w.WriteHeader(status)
 	_, _ = w.Write([]byte("预览不可用"))
 }
 
@@ -112,6 +117,17 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 	work, err := db.One[model.Work](ctx, s.Store.Pool, `select * from works where id=$1`, ticket.WorkID)
 	if err != nil {
 		s.notFound(w)
+		return
+	}
+	// P1 治理：每次兑换都重新校验作品当前状态，不能只信票据。
+	// 已下架作品一律拒绝（公开面按实例配置 410 或 404）；归档作品不撤票据，仍可兑换。
+	if work.ModerationState == "taken_down" {
+		// 公开面默认 410，实例配置 404 时改为不泄露存在性。
+		status := http.StatusGone
+		if work.Visibility != "public" || s.Cfg.TakedownPublicStatus == "404" {
+			status = http.StatusNotFound
+		}
+		s.failPreview(w, status)
 		return
 	}
 	if work.Visibility != "public" {
@@ -214,8 +230,8 @@ func (s *Server) ticketBindingValid(ctx context.Context, ticket *model.Ticket) b
 	}
 }
 
-func (s *Server) loadVersion(ctx context.Context, id string) (*model.Version, error) {
-	v, err := db.One[model.Version](ctx, s.Store.Pool, `select * from work_versions where id=$1`, id)
+func (s *Server) loadVersion(ctx context.Context, id string) (*model.WorkVersion, error) {
+	v, err := db.One[model.WorkVersion](ctx, s.Store.Pool, `select * from work_versions where id=$1`, id)
 	if err != nil {
 		return nil, err
 	}

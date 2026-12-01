@@ -1,0 +1,29 @@
+{
+  "approval": {
+    "id": "apr_3go0jlrr6cv5u8p3eqd0",
+    "action": "work.publish",
+    "requester": {
+      "id": "usr_seedlinjian",
+      "displayName": "林见"
+    },
+    "targetId": "wk_7epn5tb4561ne11pnaog",
+    "targetType": "work",
+    "payload": {
+      "title": "P1 E2E 发布 20261201021258-24966",
+      "revision": 2,
+      "visibility": "public"
+    },
+    "status": "consumed",
+    "reason": "作品首次公开",
+    "expiresAt": "2026-12-02T02:13:05.473429Z",
+    "createdAt": "2026-12-01T02:13:05.473429Z",
+    "decidedAt": "2026-12-01T02:13:05.739313Z",
+    "consumedAt": "2026-12-01T02:13:05.739313Z"
+  },
+  "approvalId": "apr_3go0jlrr6cv5u8p3eqd0",
+  "operationId": "op_bru48li4tj4c4olvatkg",
+  "result": {
+    "visibility": "public",
+    "workId": "wk_7epn5tb4561ne11pnaog"
+  }
+}

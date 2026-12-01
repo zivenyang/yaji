@@ -31,7 +31,7 @@ const exhibits: Exhibit[] = [
   ['retro-helper','项目复盘助手','skill','整理关键决策、结果以及下次想尝试的做法。','林见',['工作效率','文档模板']],
   ['arrival-guide','入组第一天','doc','从来访路线到初始配置的团队指引。','禾页',['内网','文档模板']],
 ]
-const previewKind: Record<Work['kind'], Work['preview']> = { site:'map', skill:'skill', mcp:'mcp', doc:'report', prompt:'prompt', plugin:'plugin' }
+const previewKind: Record<Work['kind'], Work['preview']> = { site:'map', skill:'skill', mcp:'mcp', doc:'report', prompt:'prompt', plugin:'plugin', bundle:'report' }
 
 const exhibitionWorks: Work[] = exhibits.map(([id,title,kind,summary,maintainer,tags,cover], index) => {
   const sampleText = kind==='prompt' ? `${summary}\n只使用输入内容，将不确定的项目标注为待确认。` : undefined

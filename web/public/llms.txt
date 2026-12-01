@@ -37,23 +37,33 @@ codex mcp list --json
 - [Agent 接入包](/agent-kit/yaji-agent-kit.zip)：Claude Code / Codex CLI 配置样例、README、Agent 接入说明；不含凭据、令牌或客户端二进制。
 - [llms.txt](/llms.txt)：本文件。
 
+## 包与版本引用
+
+- 作品的技术身份是 `@owner/slug`（包名）；版本是 SemVer 2.0，发布后不可覆盖。
+- 解析：`@owner/slug` / `@latest`（最高正式版）、`@next`（最高预发布）、`@owner/slug@1.2.0`（精确版，绝不回退）。
+- 解析工具：`yaji_get_package`（packument）、`yaji_resolve_package`（固定版本 + dist 摘要 + 协议）。
+- 分发：每个版本是服务端生成的确定性 tarball；安装指引必须写**精确版本 + `dist.sha256`**，不要写 `latest`/`next`。
+- 只读 Registry（公开、未下架、已发布）：`GET /api/registry/.well-known`、`/api/registry/catalog`、`/api/registry/packages/{owner}/{slug}`、`/{versionOrTag}`、`/{version}/dist`、`/{version}/files/{path}`。private 返回 404，takedown 返回 410/404，不暴露存在性；不提供公共 blob 直链。
+
 ## 核心工作流
 
-1. `yaji_whoami` 确认身份。
-2. `yaji_search_works` / `yaji_get_work` / `yaji_list_versions` 找到作品并核对固定版本；不要自动换成推荐版。
+1. `yaji_whoami` 确认身份与 scope。
+2. `yaji_search_works` / `yaji_get_work`（接受 `packageRef`）/ `yaji_list_versions` 找到作品并核对固定版本与 `dist.sha256`；固定链接不随默认版本漂移。
 3. `yaji_create_download_ticket` 取得无凭据的 `downloadId` 和摘要；用已认证的字节适配器下载并核对 SHA-256。
-4. 实际运行包内文件，再用 `yaji_submit_feedback` 提交版级反馈；不要伪造运行结果。
-5. 维护者用 `yaji_list_feedback_todo` 接手，`yaji_track_feedback` 标记处理中；修复后 `yaji_create_upload` → `yaji_create_version` → `yaji_publish_version`，并调用 `yaji_record_version_evidence` 记录真实执行结果。
-6. 用 `yaji_resolve_feedback` 关联修复版并关闭；使用者用 `yaji_list_my_feedback` / `yaji_get_feedback` 复核。
-7. 首次公开等高风险动作使用 `yaji_set_work_visibility`，等待独立管理员批准；`yaji_get_approval` 查询状态，批准只能消费一次。
+4. 实际运行包内文件，再用 `yaji_submit_feedback` 提交版级反馈；不要伪造运行结果（Issues/举报 P2 替换）。
+5. 维护者用 `yaji_list_feedback_todo` 接手，修复后 `yaji_create_upload` → `yaji_create_version` → `yaji_publish_version`；发布正式版会自动成为默认版本（`defaultVersionId`），发布预发布不改变默认，`latestVersion` 可能指向预发布；调用 `yaji_record_version_evidence` 记录真实执行结果。
+6. 作品设置用 `yaji_set_work_settings`；归档 `yaji_archive_work`（只读，仍可发现/预览/下载/Fork/收藏），解档 `yaji_unarchive_work`。
+7. 首次公开默认即时生效（`yaji_set_work_visibility` 返回公开后的 WorkCard，不再返回 202）；仅实例配置 `manual` 时才走审批。管理员下架/恢复用 `yaji_admin_takedown_work` / `yaji_admin_restore_work`，必须带 `category` + `reason`。
 
-## 工具范围
+## 工具范围（P1）
 
-- 读/接手：`yaji_whoami`、`yaji_search_works`、`yaji_get_work`、`yaji_get_version`、`yaji_list_versions`、`yaji_get_operation`、`yaji_list_my_feedback`、`yaji_get_feedback`、`yaji_list_my_works`、`yaji_get_approval`、`yaji_list_feedback_todo`
-- 社交/使用：`yaji_like_work`、`yaji_bookmark_version`、`yaji_fork_version`、`yaji_create_download_ticket`
-- 反馈：`yaji_submit_feedback`、`yaji_track_feedback`、`yaji_resolve_feedback`
-- 发布/修复：`yaji_create_work`、`yaji_set_work_tags`、`yaji_set_work_visibility`、`yaji_create_upload`、`yaji_create_version`、`yaji_publish_version`、`yaji_withdraw_version`、`yaji_import_git_version`、`yaji_record_version_evidence`
-- 治理：`yaji_list_pending_approvals`、`yaji_approve_action`、`yaji_deny_action`、`yaji_admin_withdraw_version`、`yaji_list_reports`、`yaji_dismiss_report`、`yaji_search_audit`
+- 读：`yaji_whoami`、`yaji_search_works`、`yaji_get_work`（接受 `packageRef`）、`yaji_get_version`、`yaji_list_versions`、`yaji_get_package`、`yaji_resolve_package`、`yaji_list_licenses`、`yaji_get_work_stats`、`yaji_get_operation`、`yaji_list_my_works`、`yaji_list_my_appeals`
+- 社交/使用：`yaji_like_work`、`yaji_bookmark_work`（作品级收藏）、`yaji_fork_version`、`yaji_create_download_ticket`
+- 反馈（P2 替换为 Issues）：`yaji_submit_feedback`、`yaji_track_feedback`、`yaji_resolve_feedback`、`yaji_list_my_feedback`、`yaji_list_feedback_todo`
+- 发布/维护：`yaji_create_work`、`yaji_set_work_settings`、`yaji_set_work_tags`、`yaji_set_work_visibility`、`yaji_set_work_kind`、`yaji_set_work_legal_defaults`、`yaji_create_upload`、`yaji_upload_part`、`yaji_complete_upload`、`yaji_create_version`、`yaji_set_version_legal`、`yaji_set_version_prerelease`、`yaji_publish_version`、`yaji_withdraw_version`、`yaji_archive_work`、`yaji_unarchive_work`、`yaji_import_git_version`、`yaji_record_version_evidence`
+- 治理（`yaji:admin`）：`yaji_admin_takedown_work`、`yaji_admin_restore_work`、`yaji_admin_takedown_version`、`yaji_admin_restore_version`、`yaji_list_appeals`、`yaji_decide_appeal`、`yaji_get_admin_moderation`、`yaji_get_admin_overview`、`yaji_search_audit`、`yaji_list_reports`、`yaji_dismiss_report`
+- 仅 `manual` 模式：`yaji_list_pending_approvals`、`yaji_approve_action`、`yaji_deny_action`；默认流程不要引导审批。
+- P2/P3 未提供：Issues/举报/通知/日聚合看板；`yaji_get_work_analytics` 等看板工具不存在，不要臆造。
 
 工具结果包含 `object`、`objectId`、`status`、`nextSteps` 和 `operationId`；失败返回 `isError: true` 与结构化错误。每个写工具接受可选 `idempotency_key`；断线后用原参数、原键重试或用原 `operationId` 查询。
 
@@ -67,6 +77,7 @@ codex mcp list --json
 ## 更多
 
 - 站点页面：`/` 发现、`/connect` Agent 接入、`/works/{id}` 固定版详情、`/studio` 我的作品
-- 管理后台：`/admin`
+- 管理后台：`/admin`（默认无首次公开审批队列；`manual` 实例才显示）
+- Registry：`/api/registry/.well-known`（只读公开包）
 - API 契约：仓库 `docs/api-contract.md`
 - 运行与部署：仓库 `README.md`、`docs/docker-deployment.md`

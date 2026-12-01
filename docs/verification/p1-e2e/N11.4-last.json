@@ -1,0 +1,41 @@
+{
+  "operationId": "op_httn2k770768ru94t0k0",
+  "work": {
+    "id": "wk_n1np65k657cs89ulsnf0",
+    "title": "P1 E2E 发布 20261201021258-24966",
+    "kind": "site",
+    "summary": "P1 E2E 自动创建，运行后清理。",
+    "owner": {
+      "id": "usr_seedlinjian",
+      "displayName": "林见"
+    },
+    "visibility": "private",
+    "allowFork": false,
+    "featured": false,
+    "recommendedVersionId": null,
+    "visibleVersionId": null,
+    "tags": [
+      "p1-e2e"
+    ],
+    "cover": "ridge",
+    "environment": "offline",
+    "network": "本地静态资源",
+    "publishedAt": "2026-12-01T02:13:24.48053718Z",
+    "likes": 0,
+    "liked": false,
+    "bookmarked": false,
+    "archived": false,
+    "previewAvailable": false,
+    "forkedFrom": {
+      "workId": "wk_7epn5tb4561ne11pnaog",
+      "versionId": "ver_t8e2mrljhub5gmh9ft6g",
+      "title": "P1 E2E 发布 20261201021258-24966",
+      "author": "林见"
+    },
+    "capabilities": {
+      "canFork": false,
+      "canEdit": true,
+      "canPublish": true
+    }
+  }
+}

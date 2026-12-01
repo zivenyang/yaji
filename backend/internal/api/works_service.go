@@ -8,6 +8,7 @@ import (
 	"path"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,7 +17,10 @@ import (
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
 	"yaji/internal/model"
+	"yaji/internal/semver"
 	"yaji/internal/storage"
+	"yaji/internal/typedetect"
+	"yaji/internal/workstate"
 )
 
 var semverRe = regexp.MustCompile(`^v?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$`)
@@ -34,8 +38,8 @@ func (s *Server) getWork(ctx context.Context, id string) (*model.Work, error) {
 }
 
 // getVersion 读取版本并解析文件清单。
-func (s *Server) getVersion(ctx context.Context, id string) (*model.Version, error) {
-	v, err := db.One[model.Version](ctx, s.Store, `select * from work_versions where id=$1`, id)
+func (s *Server) getVersion(ctx context.Context, id string) (*model.WorkVersion, error) {
+	v, err := db.One[model.WorkVersion](ctx, s.Store, `select * from work_versions where id=$1`, id)
 	if err != nil {
 		if err == db.ErrNotFound {
 			return nil, httpx.Err(http.StatusNotFound, "not_found", "版本不存在")
@@ -46,8 +50,8 @@ func (s *Server) getVersion(ctx context.Context, id string) (*model.Version, err
 	return v, nil
 }
 
-func (s *Server) getVersionInWork(ctx context.Context, workID, versionID string) (*model.Version, error) {
-	v, err := db.One[model.Version](ctx, s.Store, `select * from work_versions where id=$1 and work_id=$2`, versionID, workID)
+func (s *Server) getVersionInWork(ctx context.Context, workID, versionID string) (*model.WorkVersion, error) {
+	v, err := db.One[model.WorkVersion](ctx, s.Store, `select * from work_versions where id=$1 and work_id=$2`, versionID, workID)
 	if err != nil {
 		if err == db.ErrNotFound {
 			return nil, httpx.Err(http.StatusNotFound, "version_not_found", "版本不存在")
@@ -58,70 +62,304 @@ func (s *Server) getVersionInWork(ctx context.Context, workID, versionID string)
 	return v, nil
 }
 
-// canReadWork：公开作品所有人可读；私有作品仅所有者。管理员不能借管理身份读私有作品。
-func canReadWork(actor *auth.Actor, w *model.Work) bool {
+// ---------- P1 发布治理：workstate 适配与写守卫 ----------
+
+// workstateViewer 把请求身份映射为 workstate 读者视角。
+// 匿名、登录用户、所有者（由 UserID 与作品 OwnerID 比较得出）与管理员分别对应；
+// 管理员日常读取不借管理身份越权（break-glass 见设计 §3.5.4，不在本函数建模）。
+func workstateViewer(actor *auth.Actor) workstate.Viewer {
+	if actor == nil {
+		return workstate.GuestViewer()
+	}
+	if actor.IsAdmin() {
+		return workstate.AdminViewer(actor.User.ID)
+	}
+	return workstate.UserViewer(actor.User.ID)
+}
+
+// workProjection 把 model.Work 投影为 workstate.Work：三轴事实为
+// visibility、archived_at != nil、moderation_state，其余字段不参与治理判定。
+func workProjection(w *model.Work) workstate.Work {
 	if w == nil {
-		return false
+		return workstate.Work{}
 	}
-	if w.ArchivedAt != nil {
-		return actor != nil && actor.User.ID == w.OwnerID
+	return workstate.Work{
+		ID:              w.ID,
+		OwnerID:         w.OwnerID,
+		Visibility:      w.Visibility,
+		Archived:        w.ArchivedAt != nil,
+		ModerationState: w.ModerationState,
 	}
-	if w.Visibility == "public" {
-		return true
-	}
-	return actor != nil && actor.User.ID == w.OwnerID
 }
 
-// canReadVersion：所有者可读自己作品的任意状态；其他人只能读公开作品已发布版本。
-// 已撤回版本不对其他用户提供（即使旧链接），避免把撤回当回退。
-func canReadVersion(actor *auth.Actor, w *model.Work, v *model.Version) bool {
-	if w == nil || v == nil {
-		return false
+// versionProjection 把 model.WorkVersion 投影为 workstate.VersionRef。
+func versionProjection(v *model.WorkVersion) workstate.VersionRef {
+	if v == nil {
+		return workstate.VersionRef{}
 	}
-	if actor != nil && actor.User.ID == w.OwnerID {
-		return true
+	return workstate.VersionRef{
+		ID: v.ID, WorkID: v.WorkID, Semver: v.Semver, Status: v.Status,
+		Prerelease: v.Prerelease, PublishedAt: v.PublishedAt,
 	}
-	if w.ArchivedAt != nil {
-		return false
-	}
-	return w.Visibility == "public" && v.Status == "published"
 }
 
+// canReadWork：公开且未下架作品（含归档）所有人可读；私有/下架作品仅所有者可读。
+// 有效状态矩阵统一由 workstate 维护，避免多处实现漂移（§3.2、§3.4、§3.5）。
+func canReadWork(actor *auth.Actor, w *model.Work) bool {
+	return workstate.CanReadWork(workProjection(w), workstateViewer(actor))
+}
+
+// canReadVersion：所有者可读自己作品的任意版本；其他读者仅公开未下架作品（含归档）
+// 的 published 版本。已撤回/隔离版本对非所有者不可见，固定链接不回退（§3.3.5）。
+func canReadVersion(actor *auth.Actor, w *model.Work, v *model.WorkVersion) bool {
+	return workstate.CanReadVersion(workProjection(w), versionProjection(v), workstateViewer(actor))
+}
+
+// writeWorkstateError 输出 workstate 守卫错误。
+// 下架作品公开面按实例配置 YAJI_TAKEDOWN_PUBLIC_STATUS 返回 410（默认）或 404。
+func (s *Server) writeWorkstateError(w http.ResponseWriter, r *http.Request, err *workstate.Error) {
+	if err == nil {
+		httpx.WriteError(w, r, s.notFound())
+		return
+	}
+	status := err.HTTPStatus
+	if err.Code == workstate.CodeWorkTakenDown && s.Cfg.TakedownPublicStatus == "404" {
+		status = http.StatusNotFound
+	}
+	httpx.WriteError(w, r, httpx.Err(status, err.Code, err.Message))
+}
+
+// requireReadableWork 校验作品读权限；失败时已写响应，调用方直接 return。
+func (s *Server) requireReadableWork(w http.ResponseWriter, r *http.Request, actor *auth.Actor, work *model.Work) bool {
+	err := workstate.ReadError(workProjection(work), workstateViewer(actor))
+	if err == nil {
+		return true
+	}
+	s.writeWorkstateError(w, r, err)
+	return false
+}
+
+// requireReadableVersion 校验版本读权限；失败时已写响应。
+func (s *Server) requireReadableVersion(w http.ResponseWriter, r *http.Request, actor *auth.Actor, work *model.Work, version *model.WorkVersion) bool {
+	err := workstate.VersionReadError(workProjection(work), versionProjection(version), workstateViewer(actor))
+	if err == nil {
+		return true
+	}
+	s.writeWorkstateError(w, r, err)
+	return false
+}
+
+// guardWorkWrite 校验作品级写操作（角色 + 归档/下架生命周期）；失败时已写响应。
+func (s *Server) guardWorkWrite(w http.ResponseWriter, r *http.Request, actor *auth.Actor, work *model.Work, action workstate.Action) bool {
+	err := workstate.GuardWorkAction(workProjection(work), action, workstateViewer(actor))
+	if err == nil {
+		return true
+	}
+	s.writeWorkstateError(w, r, err)
+	return false
+}
+
+// guardVersionWrite 校验版本级写操作（角色 + 作品生命周期 + 版本状态机）；失败时已写响应。
+func (s *Server) guardVersionWrite(w http.ResponseWriter, r *http.Request, actor *auth.Actor, work *model.Work, version *model.WorkVersion, action workstate.Action) bool {
+	err := workstate.GuardVersionAction(workProjection(work), versionProjection(version), action, workstateViewer(actor))
+	if err == nil {
+		return true
+	}
+	s.writeWorkstateError(w, r, err)
+	return false
+}
+
+// requireWorkVisible 保留旧调用点语义：不可读统一 404，不泄露私有作品。
 func (s *Server) requireWorkVisible(r *http.Request, w *model.Work) error {
-	if !canReadWork(s.actor(r), w) {
+	err := workstate.ReadError(workProjection(w), workstateViewer(s.actor(r)))
+	if err == nil {
+		return nil
+	}
+	if err.Code == workstate.CodeWorkTakenDown {
 		return httpx.Err(http.StatusNotFound, "not_found", "作品不存在")
 	}
-	return nil
+	return httpx.Err(http.StatusNotFound, "not_found", "作品不存在")
 }
 
-// visibleVersion 返回对外可见（已发布）的版本指针；推荐指针无效时返回 nil，不回退。
-func (s *Server) visibleVersion(ctx context.Context, w *model.Work) (*model.Version, error) {
-	if w.RecommendedVersionID == nil {
+// visibleVersion 返回作品的默认版本：已发布正式版中 SemVer 最高者，由服务端维护。
+// 指针无效或指向非正式版时返回 nil，不回退到预发布/旧推荐字段（§3.3.5）。
+func (s *Server) visibleVersion(ctx context.Context, w *model.Work) (*model.WorkVersion, error) {
+	if w.DefaultVersionID == nil {
 		return nil, nil
 	}
-	v, err := s.getVersion(ctx, *w.RecommendedVersionID)
+	v, err := s.getVersion(ctx, *w.DefaultVersionID)
 	if err != nil {
 		if ae, ok := err.(*httpx.APIError); ok && ae.HTTPStatus == http.StatusNotFound {
 			return nil, nil
 		}
 		return nil, err
 	}
-	if v.WorkID != w.ID || v.Status != "published" {
+	if v.WorkID != w.ID || v.Status != "published" || v.Prerelease {
 		return nil, nil
 	}
 	return v, nil
 }
 
+// recomputeVersionPointers 在调用方事务内按 SemVer 全量重算 default/latest 指针（§3.3.5）。
+//
+// 必须先锁定作品行再读取版本，保证发布/撤回/隔离/改预发布标记并发时不会基于旧指针
+// 增量更新（lead 裁决 d）；default 只考虑 prerelease=false 的已发布版本，
+// latest 考虑全部已发布版本，二者都由 workstate.SelectVersions 一次性算出。
+// 返回重算后的指针，供响应体带出 defaultVersionId/latestVersionId。
+func recomputeVersionPointers(ctx context.Context, q db.Queryer, workID string) (defaultID, latestID *string, err error) {
+	var locked string
+	if err = q.QueryRow(ctx, `select id from works where id=$1 for update`, workID).Scan(&locked); err != nil {
+		return nil, nil, err
+	}
+	rows, err := db.All[model.WorkVersion](ctx, q,
+		`select id,work_id,semver,status,prerelease,published_at from work_versions where work_id=$1`, workID)
+	if err != nil {
+		return nil, nil, err
+	}
+	refs := make([]workstate.VersionRef, 0, len(rows))
+	for i := range rows {
+		refs = append(refs, versionProjection(&rows[i]))
+	}
+	sel := workstate.SelectVersions(refs)
+	var defaultArg, latestArg any
+	if sel.Default != nil {
+		id := sel.Default.ID
+		defaultID = &id
+		defaultArg = id
+	}
+	if sel.Latest != nil {
+		id := sel.Latest.ID
+		latestID = &id
+		latestArg = id
+	}
+	if _, err = q.Exec(ctx, `update works set default_version_id=$2, latest_version_id=$3,
+		revision=revision+1, updated_at=now() where id=$1`, workID, defaultArg, latestArg); err != nil {
+		return nil, nil, err
+	}
+	return defaultID, latestID, nil
+}
+
+// versionRefs 批量投影版本为 workstate.VersionRef，供指针选择与版本列表复用。
+func versionRefs(versions []model.WorkVersion) []workstate.VersionRef {
+	refs := make([]workstate.VersionRef, 0, len(versions))
+	for i := range versions {
+		refs = append(refs, versionProjection(&versions[i]))
+	}
+	return refs
+}
+
+// ptrValue 返回字符串指针的值；nil 返回空串，仅用于审计/日志元数据。
+func ptrValue(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+// validateLegalJSONObject 校验版本级 license/copyright 的 JSON 对象形状（深度校验由 legaldoc 接线）。
+func validateLegalJSONObject(raw json.RawMessage, field string, maxBytes int) (json.RawMessage, error) {
+	if len(raw) > maxBytes {
+		return nil, httpx.Err(http.StatusBadRequest, "invalid", field+" 字段过大")
+	}
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		return nil, httpx.Err(http.StatusBadRequest, "invalid", field+" 必须是 JSON 对象")
+	}
+	return raw, nil
+}
+
+// parsePrereleaseFlag 解析预发布标记：省略时按 SemVer 后缀推导，显式传值时以作者为准（§3.3.5）。
+func parsePrereleaseFlag(raw, normalizedSemver string) (bool, error) {
+	derived := false
+	if v, err := semver.Parse(normalizedSemver); err == nil {
+		derived = v.IsPrerelease()
+	}
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return derived, nil
+	}
+	return strconv.ParseBool(raw)
+}
+
+// parseLegalObjectForm 校验 multipart 中传入的 JSON 对象字段（license/copyright）。
+func parseLegalObjectForm(raw, field string, maxBytes int) (json.RawMessage, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || raw == "null" {
+		return nil, nil
+	}
+	if len(raw) > maxBytes {
+		return nil, httpx.Err(http.StatusBadRequest, "invalid", field+" 字段过大")
+	}
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(raw), &obj); err != nil {
+		return nil, httpx.Err(http.StatusBadRequest, "invalid", field+" 必须是 JSON 对象")
+	}
+	return json.RawMessage(raw), nil
+}
+
+// versionLegalInput 取得新版本的协议声明：作者显式传入优先，否则继承作品级 legalDefaults。
+// 结构化协议/版权的深度校验由 legaldoc 包接线（lead 裁决 5），这里只保证形状合法。
+func (s *Server) versionLegalInput(r *http.Request, work *model.Work, field string) (json.RawMessage, string, error) {
+	raw, err := parseLegalObjectForm(r.FormValue(field), field, 16<<10)
+	if err != nil {
+		return nil, "", err
+	}
+	if raw != nil {
+		return raw, "user", nil
+	}
+	if len(work.LegalDefaults) > 0 {
+		var defs struct {
+			License   json.RawMessage `json:"license"`
+			Copyright json.RawMessage `json:"copyright"`
+		}
+		if err := json.Unmarshal(work.LegalDefaults, &defs); err == nil {
+			if field == "license" && len(defs.License) > 0 {
+				return defs.License, "default", nil
+			}
+			if field == "copyright" && len(defs.Copyright) > 0 {
+				return defs.Copyright, "default", nil
+			}
+		}
+	}
+	if field == "license" {
+		return json.RawMessage(`{"kind":"unspecified"}`), "legacy", nil
+	}
+	return json.RawMessage("{}"), "legacy", nil
+}
+
+// sortVersionsSemverDesc 按 SemVer 优先级降序排列版本，同优先级按 published_at/id 兜底（§3.3.5）。
+func sortVersionsSemverDesc(versions []model.WorkVersion) {
+	keys := make([]semver.Ref, len(versions))
+	order := make([]int, len(versions))
+	for i := range versions {
+		keys[i] = semver.Ref{Version: versions[i].Semver, PublishedAt: versions[i].PublishedAt, ID: versions[i].ID}
+		order[i] = i
+	}
+	sort.SliceStable(order, func(a, b int) bool { return semver.LessRef(keys[order[a]], keys[order[b]]) })
+	sorted := make([]model.WorkVersion, len(versions))
+	for i, idx := range order {
+		sorted[i] = versions[idx]
+	}
+	copy(versions, sorted)
+}
+
 type cardOwner struct {
 	ID          string `db:"id"`
+	Username    string `db:"username"`
 	DisplayName string `db:"display_name"`
 }
 
 type cardVersion struct {
-	ID           string  `db:"id"`
-	WorkID       string  `db:"work_id"`
-	Status       string  `db:"status"`
-	PreviewEntry *string `db:"preview_entry"`
+	ID             string          `db:"id"`
+	WorkID         string          `db:"work_id"`
+	Status         string          `db:"status"`
+	Semver         string          `db:"semver"`
+	Prerelease     bool            `db:"prerelease"`
+	PreviewEntry   *string         `db:"preview_entry"`
+	License        json.RawMessage `db:"license"`
+	Copyright      json.RawMessage `db:"copyright"`
+	LicenseSource  string          `db:"license_source"`
+	LegalDetection json.RawMessage `db:"legal_detection"`
 }
 
 type cardForkSrc struct {
@@ -136,38 +374,44 @@ type likeCountRow struct {
 }
 
 // buildCards 批量补全 WorkCard 所需关联数据，避免发现流对每个作品逐条查询。
+//
+// TODO(p1): 作品卡仍保留 likes/liked/bookmarked 旧字段以兼容现有 Web；
+// P1-15 改为作品级收藏并统一到 stats 后由 backend-publish 清理。
 func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []model.Work) ([]model.WorkCard, error) {
 	out := make([]model.WorkCard, 0, len(works))
 	if len(works) == 0 {
 		return out, nil
 	}
 	ownerIDs := make([]string, 0, len(works))
-	recIDs := make([]string, 0, len(works))
+	versionIDs := make([]string, 0, len(works)*2)
 	workIDs := make([]string, 0, len(works))
 	forkIDs := make([]string, 0, len(works))
-	recSet := map[string]bool{}
+	versionSet := map[string]bool{}
 	for _, w := range works {
 		ownerIDs = append(ownerIDs, w.OwnerID)
 		workIDs = append(workIDs, w.ID)
-		if w.RecommendedVersionID != nil && !recSet[*w.RecommendedVersionID] {
-			recIDs = append(recIDs, *w.RecommendedVersionID)
-			recSet[*w.RecommendedVersionID] = true
+		for _, id := range []*string{w.DefaultVersionID, w.LatestVersionID} {
+			if id != nil && !versionSet[*id] {
+				versionIDs = append(versionIDs, *id)
+				versionSet[*id] = true
+			}
 		}
 		if w.ForkedFromWorkID != nil {
 			forkIDs = append(forkIDs, *w.ForkedFromWorkID)
 		}
 	}
-	owners := map[string]string{}
-	if rows, err := db.All[cardOwner](ctx, s.Store, `select id,display_name from users where id = any($1)`, uniq(ownerIDs)); err == nil {
+	owners := map[string]cardOwner{}
+	if rows, err := db.All[cardOwner](ctx, s.Store, `select id,username,display_name from users where id = any($1)`, uniq(ownerIDs)); err == nil {
 		for _, r := range rows {
-			owners[r.ID] = r.DisplayName
+			owners[r.ID] = r
 		}
 	}
-	recs := map[string]cardVersion{}
-	if len(recIDs) > 0 {
-		if rows, err := db.All[cardVersion](ctx, s.Store, `select id,work_id,status,preview_entry from work_versions where id = any($1)`, recIDs); err == nil {
+	versions := map[string]cardVersion{}
+	if len(versionIDs) > 0 {
+		if rows, err := db.All[cardVersion](ctx, s.Store, `select id,work_id,status,semver,prerelease,preview_entry,
+			license,copyright,license_source,legal_detection from work_versions where id = any($1)`, versionIDs); err == nil {
 			for _, r := range rows {
-				recs[r.ID] = r
+				versions[r.ID] = r
 			}
 		}
 	}
@@ -175,6 +419,31 @@ func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []mode
 	if rows, err := db.All[likeCountRow](ctx, s.Store, `select work_id, count(*) as count from likes where work_id = any($1) group by work_id`, workIDs); err == nil {
 		for _, r := range rows {
 			likes[r.WorkID] = r.Count
+		}
+	}
+	bookmarkCounts := map[string]int64{}
+	if rows, err := db.All[likeCountRow](ctx, s.Store, `select work_id, count(*) as count from bookmarks where work_id = any($1) group by work_id`, workIDs); err == nil {
+		for _, r := range rows {
+			bookmarkCounts[r.WorkID] = r.Count
+		}
+	}
+	forkCounts := map[string]int64{}
+	if len(workIDs) > 0 {
+		if rows, err := db.All[likeCountRow](ctx, s.Store, `select forked_from_work_id as work_id, count(*) as count
+			from works where forked_from_work_id = any($1) group by forked_from_work_id`, workIDs); err == nil {
+			for _, r := range rows {
+				forkCounts[r.WorkID] = r.Count
+			}
+		}
+	}
+	openAppeals := map[string]bool{}
+	if len(workIDs) > 0 {
+		if rows, err := db.All[struct {
+			WorkID string `db:"work_id"`
+		}](ctx, s.Store, `select distinct work_id from work_appeals where work_id = any($1) and status='open'`, workIDs); err == nil {
+			for _, r := range rows {
+				openAppeals[r.WorkID] = true
+			}
 		}
 	}
 	liked := map[string]bool{}
@@ -204,48 +473,136 @@ func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []mode
 				forkOwnerIDs = append(forkOwnerIDs, r.OwnerID)
 			}
 			if len(forkOwnerIDs) > 0 {
-				if orows, err := db.All[cardOwner](ctx, s.Store, `select id,display_name from users where id = any($1)`, uniq(forkOwnerIDs)); err == nil {
+				if orows, err := db.All[cardOwner](ctx, s.Store, `select id,username,display_name from users where id = any($1)`, uniq(forkOwnerIDs)); err == nil {
 					for _, or := range orows {
-						owners[or.ID] = or.DisplayName
+						owners[or.ID] = or
 					}
 				}
 			}
 		}
 	}
 	for _, w := range works {
+		owner := owners[w.OwnerID]
 		card := model.WorkCard{
-			ID: w.ID, Title: w.Title, Kind: w.Kind, Summary: w.Summary,
-			Owner:      model.UserRef{ID: w.OwnerID, DisplayName: owners[w.OwnerID]},
-			Visibility: w.Visibility, AllowFork: w.AllowFork, Featured: w.Featured,
-			Tags: w.Tags, Cover: w.Cover, Environment: w.Environment, Network: w.Network,
-			PublishedAt: w.PublishedAt, Archived: w.ArchivedAt != nil, Likes: likes[w.ID], Liked: liked[w.ID], Bookmarked: bookmarked[w.ID],
+			ID: w.ID, PackageName: packageName(owner.Username, w.Slug), Title: w.Title,
+			Kind: w.Kind, KindStatus: w.KindStatus(), KindSource: w.KindSource,
+			KindConfidence: w.KindConfidence, DocSubtype: w.DocSubtype,
+			Summary:    w.Summary,
+			Owner:      model.UserRef{ID: w.OwnerID, DisplayName: owner.DisplayName},
+			Visibility: w.Visibility, State: workState(&w), AllowFork: w.AllowFork, Featured: w.Featured,
+			DefaultVersionID: w.DefaultVersionID,
+			Issues:           model.WorkIssuesView{Enabled: w.IssuesEnabled, Visibility: w.IssuesVisibility},
+			Tags:             w.Tags, Cover: w.Cover, Environment: w.Environment, Network: w.Network,
+			PublishedAt: w.PublishedAt, Archived: w.ArchivedAt != nil, ArchivedAt: w.ArchivedAt,
+			Moderation:    model.WorkModerationView{State: w.ModerationState},
+			AllowDownload: w.AllowDownload, ShowInstallCount: w.ShowInstallCount,
+			Likes: likes[w.ID], Liked: liked[w.ID], Bookmarked: bookmarked[w.ID],
+			Stats: model.WorkStatsView{
+				Installs: w.InstallCount, Likes: likes[w.ID],
+				Bookmarks: bookmarkCounts[w.ID], Forks: forkCounts[w.ID],
+			},
+		}
+		// 安装量按作品设置对非作者/管理员隐藏（契约 §10.2：统计可关闭）。
+		if !w.ShowInstallCount && (actor == nil || (actor.User.ID != w.OwnerID && !actor.IsAdmin())) {
+			card.Stats.Installs = 0
 		}
 		if card.Tags == nil {
 			card.Tags = []string{}
 		}
-		if w.RecommendedVersionID != nil {
-			if rv, ok := recs[*w.RecommendedVersionID]; ok && rv.Status == "published" && rv.WorkID == w.ID {
-				rid := rv.ID
-				card.RecommendedVersionID = &rid
-				card.VisibleVersionID = &rid
-				card.PreviewAvailable = rv.PreviewEntry != nil && *rv.PreviewEntry != ""
+		if actor != nil && (actor.User.ID == w.OwnerID || actor.IsAdmin()) {
+			views := w.ViewCount
+			card.Stats.Views = &views
+		}
+		// TODO(p1): 收藏数/Fork 数聚合与 30 分钟浏览去重由 P1-05 统计服务接线，当前保持 0。
+		if w.DefaultVersionID != nil {
+			if dv, ok := versions[*w.DefaultVersionID]; ok && dv.WorkID == w.ID && dv.Status == "published" {
+				card.License = dv.License
+				card.Copyright = dv.Copyright
+				card.LicenseSource = dv.LicenseSource
+				if card.LicenseSource == "" {
+					card.LicenseSource = "legacy"
+				}
+				card.LicenseConflict = legalDetectionConflict(dv.LegalDetection)
+				card.PreviewAvailable = dv.PreviewEntry != nil && *dv.PreviewEntry != ""
+			} else {
+				// 指针失效（历史数据/并发）时不暴露悬空 defaultVersionId，读取侧不猜版本。
+				card.DefaultVersionID = nil
+			}
+		}
+		if w.LatestVersionID != nil {
+			if lv, ok := versions[*w.LatestVersionID]; ok && lv.WorkID == w.ID && lv.Status == "published" {
+				card.LatestVersion = &model.LatestVersionView{ID: lv.ID, Semver: lv.Semver, Prerelease: lv.Prerelease}
 			}
 		}
 		if w.ForkedFromWorkID != nil && w.ForkedFromVersionID != nil {
 			if src, ok := forked[*w.ForkedFromWorkID]; ok {
 				card.ForkedFrom = &model.ForkedFromView{
-					WorkID: src.ID, VersionID: *w.ForkedFromVersionID, Title: src.Title, Author: owners[src.OwnerID],
+					WorkID: src.ID, VersionID: *w.ForkedFromVersionID, Title: src.Title, Author: owners[src.OwnerID].DisplayName,
 				}
 			}
 		}
 		isOwner := actor != nil && actor.User.ID == w.OwnerID
+		state := workstate.EffectiveState(workProjection(&w))
+		writable := isOwner && !state.IsReadOnly()
+		canFork := actor != nil && w.Visibility == workstate.VisibilityPublic && w.AllowFork &&
+			!state.IsTakenDown() && card.DefaultVersionID != nil
 		card.Capabilities = model.Capabilities{
-			CanFork: actor != nil && card.VisibleVersionID != nil && w.Visibility == "public" && w.AllowFork,
-			CanEdit: isOwner, CanPublish: isOwner,
+			CanFork:         canFork,
+			CanEdit:         writable,
+			CanPublish:      writable,
+			CanArchive:      writable,
+			CanManageIssues: writable,
+			// 申诉入口：所有者 + 已下架 + 尚无待处理申诉（批量查询避免 N+1）。
+			CanAppeal: isOwner && state.IsTakenDown() && !openAppeals[w.ID],
 		}
 		out = append(out, card)
 	}
 	return out, nil
+}
+
+// packageName 由 owner username + 作品 slug 组成对外包名（§5.1）；slug 回填完成前可能为空。
+func packageName(username string, slug *string) string {
+	if slug == nil || *slug == "" || username == "" {
+		return ""
+	}
+	return "@" + username + "/" + *slug
+}
+
+// workState 返回 WorkCard.state 派生展示枚举：active|archived|taken_down（契约 §10.2）。
+// 下架优先覆盖归档；三轴事实仍是 visibility、archivedAt、moderation.state。
+func workState(w *model.Work) string {
+	switch workstate.EffectiveState(workProjection(w)) {
+	case workstate.StatePublicTakenDown, workstate.StatePrivateTakenDown:
+		return "taken_down"
+	case workstate.StatePublicArchived, workstate.StatePrivateArchived:
+		return "archived"
+	default:
+		return "active"
+	}
+}
+
+// kindValue 返回作品类型；pending 时返回空串，调用方按“未知类型”处理。
+func kindValue(kind *string) string {
+	if kind == nil {
+		return ""
+	}
+	return *kind
+}
+
+// legalDetectionConflict 读取自动发现结果中的协议冲突标记。
+func legalDetectionConflict(raw json.RawMessage) bool {
+	if len(raw) == 0 {
+		return false
+	}
+	var det struct {
+		License struct {
+			Conflict bool `json:"conflict"`
+		} `json:"license"`
+	}
+	if err := json.Unmarshal(raw, &det); err != nil {
+		return false
+	}
+	return det.License.Conflict
 }
 
 func uniq(in []string) []string {
@@ -261,7 +618,7 @@ func uniq(in []string) []string {
 }
 
 // buildVersionView 构造详情视图。includeText 为 true 时按上限读取文本文件内容。
-func (s *Server) buildVersionView(ctx context.Context, actor *auth.Actor, w *model.Work, v *model.Version, includeText bool) (model.VersionView, error) {
+func (s *Server) buildVersionView(ctx context.Context, actor *auth.Actor, w *model.Work, v *model.WorkVersion, includeText bool) (model.VersionView, error) {
 	var req, deps, manifest, task any
 	if len(v.Requirements) > 0 {
 		_ = json.Unmarshal(v.Requirements, &req)
@@ -301,17 +658,36 @@ func (s *Server) buildVersionView(ctx context.Context, actor *auth.Actor, w *mod
 	if !agent && v.SourceURL != nil && actor != nil && (actor.User.ID == w.OwnerID || actor.IsAdmin()) {
 		src.URLVisibleToOwner = v.SourceURL
 	}
-	preview := model.VersionPreviewView{Kind: artifactsPreviewKind(w.Kind), EntryPath: v.PreviewEntry}
+	preview := model.VersionPreviewView{Kind: typedetect.PreviewKind(kindValue(w.Kind), ptrValue(w.DocSubtype)), EntryPath: v.PreviewEntry}
 	if includeText {
 		// 详情视图不直接发预览票据；Web 按需调用 preview-ticket。
 	}
-	return model.VersionView{
+	view := model.VersionView{
 		ID: v.ID, WorkID: v.WorkID, Semver: v.Semver, Notes: v.Notes, Status: v.Status,
-		Digest: v.Digest, PackageSHA256: v.PackageSHA256, FormatCheck: v.FormatCheck,
-		CreatedAt: v.CreatedAt, PublishedAt: v.PublishedAt, WithdrawnAt: v.WithdrawnAt,
+		Prerelease: v.Prerelease, Digest: v.Digest, Dist: distView(v), FormatCheck: v.FormatCheck,
+		License: v.License, LicenseSource: v.LicenseSource, Copyright: v.Copyright,
+		LicenseConflict: legalDetectionConflict(v.LegalDetection),
+		CreatedAt:       v.CreatedAt, PublishedAt: v.PublishedAt, WithdrawnAt: v.WithdrawnAt,
 		Source: src, Preview: preview, Files: files, Requirements: req, Dependencies: deps,
 		YajiManifest: manifest, TaskSpec: task, Evidence: s.loadEvidence(ctx, v.ID),
-	}, nil
+	}
+	// legalDetection 只对所有者/Agent 返回；管理员预览不计入统计，但仍可按治理需要查看证据。
+	if agent || (actor != nil && (actor.User.ID == w.OwnerID || actor.IsAdmin())) {
+		view.LegalDetection = v.LegalDetection
+	}
+	return view, nil
+}
+
+// distView 把版本 tarball 摘要转成对外视图；尚未生成确定性 tarball 时为 nil。
+func distView(v *model.WorkVersion) *model.DistView {
+	if v == nil || v.DistSHA256 == nil || *v.DistSHA256 == "" {
+		return nil
+	}
+	size := int64(0)
+	if v.DistSize != nil {
+		size = *v.DistSize
+	}
+	return &model.DistView{SHA256: *v.DistSHA256, Size: size, Format: v.DistFormat}
 }
 
 // artifactsPreviewKind 避免 api 包直接重复字符串映射。
@@ -368,12 +744,16 @@ func defaultWorkDesign(kind string) (cover, environment, network string) {
 	}
 }
 
-// toVersionSummary 转换版本摘要。
-func toVersionSummary(v *model.Version) model.VersionSummary {
+// toVersionSummary 转换版本摘要；isDefault/isLatest 由作品指针判定（§5.1）。
+func toVersionSummary(w *model.Work, v *model.WorkVersion) model.VersionSummary {
 	return model.VersionSummary{
 		ID: v.ID, WorkID: v.WorkID, Semver: v.Semver, Notes: v.Notes, Status: v.Status,
-		Digest: v.Digest, PackageSHA256: v.PackageSHA256, CreatedAt: v.CreatedAt,
-		PublishedAt: v.PublishedAt, WithdrawnAt: v.WithdrawnAt,
+		Prerelease: v.Prerelease, Digest: v.Digest, Dist: distView(v),
+		License: v.License, LicenseSource: v.LicenseSource, Copyright: v.Copyright,
+		LicenseConflict: legalDetectionConflict(v.LegalDetection),
+		IsDefault:       w != nil && w.DefaultVersionID != nil && *w.DefaultVersionID == v.ID,
+		IsLatest:        w != nil && w.LatestVersionID != nil && *w.LatestVersionID == v.ID,
+		CreatedAt:       v.CreatedAt, PublishedAt: v.PublishedAt, WithdrawnAt: v.WithdrawnAt,
 	}
 }
 

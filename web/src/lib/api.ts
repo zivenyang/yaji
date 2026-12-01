@@ -1,20 +1,31 @@
-// Typed client for docs/api-contract.md.
+// Typed client for the P1 publish/governance contract
+// (docs/publish-model-redesign.md §5.1/§5.4/§5.5).
 //
 // All requests are same-origin, send cookies (`credentials: "include"`) and
 // attach the readable `yaji_csrf` cookie as `X-CSRF-Token` on writes. Any 401
 // response notifies the AuthProvider so the in-memory session is cleared
 // instead of continuing to render stale identity.
 import {
-  isRecord, mapAdminOverview, mapApproval, mapAudit, mapAuthResult, mapBookmarkView, mapDownloadTicket,
-  mapFeedback, mapFollowingUser, mapFollowResult, mapIdentities, mapJob, mapLikeResult, mapMember, mapPreviewTicket, mapSession, mapUploadedVersion,
-  mapUserProfile, mapVersionSummary, mapWorkCard, mapWorkView, parseApprovalOutcome, parseErrorBody,
+  isRecord, mapAdminAppeal, mapAdminModeration, mapAdminOverview, mapAppealDecision, mapAppealSubmission,
+  mapApproval, mapAudit, mapAuthResult, mapBookmarkView, mapDownloadTicket, mapFeedback, mapFollowingUser,
+  mapFollowResult, mapIdentities, mapJob, mapLikeResult, mapMember, mapMyAppeal,
+  mapPackageAvailability, mapPackageMetadata, mapPackageResolution, mapPreviewTicket, mapPublishVersionResult,
+  mapRegistryCatalogEntry, mapRegistryDiscovery, mapRegistryHealth, mapRegistryManifest, mapRegistryPackument,
+  mapSession, mapUploadComplete, mapUploadedVersion, mapUploadPartResult, mapUploadSession, mapUploadStatus, mapUserProfile,
+  mapVersionSummary, mapWorkCard, mapWorkModerationDetail, mapWorkView, parseApprovalOutcome, parseErrorBody,
   selectFixedVersion, toPage,
 } from './api-mapping.ts'
 import type {
-  AdminOverview, Approval, ApprovalOutcome, AuditRecord, BookmarkView, CreateVersionInput, CreateWorkInput,
-  DownloadTicket, Feedback, FollowingUser, FollowResult, Identity, JobRecord, LikeResult, MemberSummary, Page, PreviewTicket, ResolveFeedbackInput,
-  SessionResponse, SubmitFeedbackInput, User, UserProfile, VersionSummary, VersionView, WorkCard, WorkPatch, WorksQuery, WorkView,
+  AdminAppeal, AdminModerationOverview, AdminOverview, AppealDecision, AppealSubmission, Approval, ApprovalOutcome,
+  AuditRecord, BookmarkView, CreateUploadInput, CreateVersionInput, CreateWorkInput, DecideAppealInput,
+  DownloadTicket, Feedback, FollowingUser, FollowResult, Identity, JobRecord, LikeResult, MemberSummary, MyAppeal,
+  Page, PackageAvailability, PackageMetadata, PackageResolution, PreviewTicket, PublishVersionResult, RegistryCatalogEntry,
+  RegistryDiscovery, RegistryHealth, RegistryManifest, RegistryPackument, ResolveFeedbackInput, RestoreInput,
+  SessionResponse, SubmitAppealInput, SubmitFeedbackInput, TakedownInput, UploadComplete, UploadPartResult, UploadSession, UploadStatus,
+  User, UserProfile, VersionLegalPatch, VersionSummary, VersionView, WorkCard, WorkModerationDetail, WorkPatch,
+  WorksQuery, WorkView,
 } from './api-types.ts'
+import { packageApiPath, parsePackageName, registryApiPath } from './package-ref.ts'
 
 export class ApiError extends Error {
   readonly status: number
@@ -46,7 +57,7 @@ export function isAbortError(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'name' in error && (error as { name?: string }).name === 'AbortError'
 }
 
-function buildQuery(params: Record<string, string | number | undefined>): string {
+function buildQuery(params: Record<string, string | number | boolean | undefined>): string {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
     if (value === undefined || value === '') continue
@@ -60,6 +71,10 @@ function unwrapWork(payload: unknown): WorkCard {
   if (isRecord(payload) && isRecord(payload.work)) return mapWorkCard(payload.work)
   if (isRecord(payload) && isRecord(payload.data) && isRecord(payload.data.work)) return mapWorkCard(payload.data.work)
   return mapWorkCard(payload)
+}
+
+function unwrapData(payload: unknown): unknown {
+  return isRecord(payload) && isRecord(payload.data) ? payload.data : payload
 }
 
 class ApiClient {
@@ -96,7 +111,8 @@ class ApiClient {
     headers.set('Accept', 'application/json')
     const method = (init.method ?? 'GET').toUpperCase()
     const body = init.body
-    if (body !== undefined && body !== null && !(body instanceof FormData) && !headers.has('Content-Type')) {
+    // 只有字符串 JSON 请求体才自动补 Content-Type；Blob/分片上传自带类型。
+    if (typeof body === 'string' && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json')
     }
     if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
@@ -200,6 +216,8 @@ class ApiClient {
       cursor: query.cursor,
       limit: query.limit,
       view: query.view,
+      includeArchived: query.includeArchived,
+      state: query.state,
     })}`)
     return toPage(payload, mapWorkCard, ['works', 'items'])
   }
@@ -221,14 +239,13 @@ class ApiClient {
     return toPage(payload, mapFollowingUser, ['items', 'following'])
   }
 
-  async archiveWork(workId: string): Promise<{ archived: boolean }> {
-    const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/archive`, { method: 'POST' })
-    return { archived: isRecord(payload) ? payload.archived === true : true }
+  /** 归档返回更新后的 WorkCard（§5.1），不再返回裸 archived 布尔。 */
+  async archiveWork(workId: string): Promise<WorkCard> {
+    return unwrapWork(await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/archive`, { method: 'POST' }))
   }
 
-  async unarchiveWork(workId: string): Promise<{ archived: boolean }> {
-    const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/unarchive`, { method: 'POST' })
-    return { archived: isRecord(payload) ? payload.archived === true : false }
+  async unarchiveWork(workId: string): Promise<WorkCard> {
+    return unwrapWork(await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/unarchive`, { method: 'POST' }))
   }
 
   async deleteWork(workId: string): Promise<{ deleted: boolean }> {
@@ -244,8 +261,11 @@ class ApiClient {
     return mapFollowResult(await this.request<unknown>(`/api/users/${encodeURIComponent(userId)}/follow`, { method: 'DELETE' }))
   }
 
+  /** 详情请求带 `X-Yaji-Surface: web`，供浏览统计区分人类入口（§5.4）。 */
   async getWork(workId: string, version?: string): Promise<WorkView> {
-    const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}${buildQuery({ version })}`)
+    const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}${buildQuery({ version })}`, {
+      headers: { 'X-Yaji-Surface': 'web' },
+    })
     return mapWorkView(payload)
   }
 
@@ -267,6 +287,10 @@ class ApiClient {
     }))
   }
 
+  /**
+   * 公开写入：auto 模式直接 200 WorkCard；manual 模式首次公开仍可能 202。
+   * 页面按 approvalRequired 分支，不伪造「已公开」。
+   */
   async setVisibility(workId: string, visibility: 'public' | 'private'): Promise<ApprovalOutcome> {
     const result = await this.requestWithStatus<unknown>(`/api/works/${encodeURIComponent(workId)}`, {
       method: 'PATCH',
@@ -280,11 +304,16 @@ class ApiClient {
     return toPage(payload, mapVersionSummary, ['versions', 'items'])
   }
 
-  async createVersion(workId: string, input: CreateVersionInput): Promise<VersionView> {
+  async createVersion(workId: string, input: CreateVersionInput): Promise<ReturnType<typeof mapUploadedVersion>> {
     const form = new FormData()
     form.set('semver', input.semver)
     form.set('notes', input.notes)
-    form.set('artifact', input.artifact)
+    if (input.uploadId) form.set('uploadId', input.uploadId)
+    else if (input.artifact) form.set('artifact', input.artifact)
+    else throw new ApiError(400, 'invalid', '缺少作品包文件或已完成的上传会话。')
+    if (input.prerelease !== undefined) form.set('prerelease', String(input.prerelease))
+    if (input.license !== undefined && input.license !== null) form.set('license', JSON.stringify(input.license))
+    if (input.copyright !== undefined && input.copyright !== null) form.set('copyright', JSON.stringify(input.copyright))
     if (input.previewEntry) form.set('previewEntry', input.previewEntry)
     if (input.dependencies !== undefined) form.set('dependencies', JSON.stringify(input.dependencies))
     if (input.requirements !== undefined) form.set('requirements', JSON.stringify(input.requirements))
@@ -295,15 +324,26 @@ class ApiClient {
     }))
   }
 
-  async publishVersion(workId: string, versionId: string): Promise<unknown> {
-    return (await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/publish`, { method: 'POST' })) ?? {}
+  /** 发布前确认/覆盖自动发现结果；发布后法务字段不可改（§5.1 PATCH）。 */
+  async updateVersionLegal(workId: string, versionId: string, patch: VersionLegalPatch): Promise<VersionView> {
+    return mapUploadedVersion(await this.request<unknown>(
+      `/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}`,
+      { method: 'PATCH', body: JSON.stringify(patch) },
+    ))
   }
 
-  async withdrawVersion(workId: string, versionId: string, reason: string): Promise<unknown> {
-    return (await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/withdraw`, {
+  async publishVersion(workId: string, versionId: string): Promise<PublishVersionResult> {
+    return mapPublishVersionResult(await this.request<unknown>(
+      `/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/publish`,
+      { method: 'POST' },
+    ))
+  }
+
+  async withdrawVersion(workId: string, versionId: string, reason: string): Promise<PublishVersionResult> {
+    return mapPublishVersionResult(await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/withdraw`, {
       method: 'POST',
       body: JSON.stringify({ reason }),
-    })) ?? {}
+    }))
   }
 
   async forkVersion(workId: string, versionId: string): Promise<WorkCard> {
@@ -314,11 +354,9 @@ class ApiClient {
     return mapLikeResult(await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/likes`, { method: 'POST' }))
   }
 
-  async bookmark(workId: string, versionId: string): Promise<{ bookmarked: boolean }> {
-    const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/bookmark`, {
-      method: 'PUT',
-      body: JSON.stringify({ versionId }),
-    })
+  /** 作品级收藏：请求体可省略，忽略旧 versionId（§5.1）。 */
+  async bookmark(workId: string): Promise<{ bookmarked: boolean }> {
+    const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/bookmark`, { method: 'PUT' })
     return { bookmarked: isRecord(payload) && typeof payload.bookmarked === 'boolean' ? payload.bookmarked : true }
   }
 
@@ -339,13 +377,6 @@ class ApiClient {
     return ''
   }
 
-  async downloadTicket(workId: string, versionId: string): Promise<DownloadTicket> {
-    return mapDownloadTicket(await this.request<unknown>(
-      `/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/download-ticket`,
-      { method: 'POST' },
-    ))
-  }
-
   async previewTicket(workId: string, versionId: string): Promise<PreviewTicket> {
     const ticket = mapPreviewTicket(await this.request<unknown>(
       `/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/preview-ticket`,
@@ -357,17 +388,86 @@ class ApiClient {
     return ticket
   }
 
+  // ---- packages / registry -------------------------------------------------
+
+  async getPackage(owner: string, slug: string): Promise<PackageMetadata> {
+    return mapPackageMetadata(await this.request<unknown>(packageApiPath(owner, slug)))
+  }
+
+  async resolvePackage(owner: string, slug: string, versionOrTag: string): Promise<PackageResolution> {
+    return mapPackageResolution(await this.request<unknown>(
+      `${packageApiPath(owner, slug)}/${encodeURIComponent(versionOrTag)}`,
+    ))
+  }
+
+  async checkPackageAvailability(slug: string): Promise<PackageAvailability> {
+    return mapPackageAvailability(await this.request<unknown>(`/api/packages/availability${buildQuery({ slug })}`))
+  }
+
+  /** 确定性 tarball 下载票据；锁定精确版本，不使用 latest/next。 */
+  async packageDist(packageName: string, version: string): Promise<DownloadTicket> {
+    const parsed = parsePackageName(packageName)
+    if (!parsed) throw new ApiError(400, 'invalid_package_name', '包名格式无效，无法获取版本制品。')
+    return mapDownloadTicket(await this.request<unknown>(
+      `${packageApiPath(parsed.owner, parsed.slug)}/${encodeURIComponent(version)}/dist`,
+      { method: 'POST' },
+    ))
+  }
+
+  async registryDiscovery(): Promise<RegistryDiscovery> {
+    return mapRegistryDiscovery(await this.request<unknown>('/api/registry/.well-known'))
+  }
+
+  async registryCatalog(options: { cursor?: string; since?: string } = {}): Promise<Page<RegistryCatalogEntry>> {
+    return toPage(await this.request<unknown>(`/api/registry/catalog${buildQuery({ cursor: options.cursor, since: options.since })}`), mapRegistryCatalogEntry)
+  }
+
+  async registryPackument(owner: string, slug: string): Promise<RegistryPackument> {
+    return mapRegistryPackument(await this.request<unknown>(registryApiPath(owner, slug)))
+  }
+
+  async registryManifest(owner: string, slug: string, versionOrTag: string): Promise<RegistryManifest> {
+    return mapRegistryManifest(await this.request<unknown>(
+      `${registryApiPath(owner, slug)}/${encodeURIComponent(versionOrTag)}`,
+    ))
+  }
+
+  // ---- uploads（P1 分片骨架；页面暂只走单文件 createVersion） ---------------
+
+  async createUpload(input: CreateUploadInput): Promise<UploadSession> {
+    return mapUploadSession(await this.request<unknown>('/api/transfers/uploads', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }))
+  }
+
+  /** 分片原始字节上传；服务端用 `X-Part-Sha256`（64 位 hex）校验。 */
+  async uploadPart(uploadId: string, partNo: number, data: Blob, sha256Hex: string): Promise<UploadPartResult> {
+    return mapUploadPartResult(await this.request<unknown>(`/api/transfers/uploads/${encodeURIComponent(uploadId)}/parts/${partNo}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/octet-stream', 'X-Part-Sha256': sha256Hex },
+      body: data,
+    }))
+  }
+
+  async completeUpload(uploadId: string, input: { sha256: string; size: number }): Promise<UploadComplete> {
+    return mapUploadComplete(await this.request<unknown>(`/api/transfers/uploads/${encodeURIComponent(uploadId)}/complete`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }))
+  }
+
+  async uploadStatus(uploadId: string): Promise<UploadStatus> {
+    return mapUploadStatus(await this.request<unknown>(`/api/transfers/uploads/${encodeURIComponent(uploadId)}`))
+  }
+
   // ---- me / feedback -------------------------------------------------------
 
   async meWorks(): Promise<Page<WorkCard>> {
     return toPage(await this.request<unknown>('/api/me/works'), mapWorkCard, ['works', 'items'])
   }
 
-  /**
-   * Saved feed source. The server returns the fixed version saved by the user
-   * plus its current readability; this endpoint has no pagination cursor (the
-   * contract caps it at 100), so the feed renders one complete snapshot.
-   */
+  /** 作品级收藏快照；服务端最多返回 100 条，无分页游标语义。 */
   async meBookmarks(): Promise<Page<BookmarkView>> {
     const payload = await this.request<unknown>('/api/me/bookmarks')
     return toPage(payload, mapBookmarkView, ['bookmarks', 'items'])
@@ -407,6 +507,25 @@ class ApiClient {
     })) ?? {}
   }
 
+  // ---- governance: owner ---------------------------------------------------
+
+  /** 所有者/管理员查看下架状态与理由摘要（§5.1）。 */
+  async workModeration(workId: string): Promise<WorkModerationDetail> {
+    return mapWorkModerationDetail(await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/moderation`))
+  }
+
+  /** 所有者申诉：不自动恢复，处理期间下架持续（§3.5.5）。 */
+  async submitAppeal(workId: string, input: SubmitAppealInput): Promise<AppealSubmission> {
+    return mapAppealSubmission(await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/appeals`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }))
+  }
+
+  async myAppeals(): Promise<Page<MyAppeal>> {
+    return toPage(await this.request<unknown>('/api/me/appeals'), mapMyAppeal, ['appeals', 'items'])
+  }
+
   // ---- admin ---------------------------------------------------------------
 
   async adminOverview(): Promise<AdminOverview> {
@@ -424,13 +543,55 @@ class ApiClient {
     })) ?? {}
   }
 
-  /** Admin withdrawal can answer 202 when the recommended public version needs a second admin. */
-  async adminWithdrawVersion(workId: string, versionId: string, reason: string): Promise<ApprovalOutcome> {
-    const result = await this.requestWithStatus<unknown>(
-      `/api/admin/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/withdraw`,
-      { method: 'POST', body: JSON.stringify({ reason }) },
-    )
-    return parseApprovalOutcome(result.status, result.data)
+  /** 管理员直接下架作品；立即生效（§3.5.2）。 */
+  async adminTakedownWork(workId: string, input: TakedownInput): Promise<unknown> {
+    return (await this.request<unknown>(`/api/admin/works/${encodeURIComponent(workId)}/takedown`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })) ?? {}
+  }
+
+  /** 恢复作品：回到下架前的 visibility + archived_at。 */
+  async adminRestoreWork(workId: string, input: RestoreInput): Promise<unknown> {
+    return (await this.request<unknown>(`/api/admin/works/${encodeURIComponent(workId)}/restore`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })) ?? {}
+  }
+
+  /** 单版隔离/撤回；其他版本不受影响。 */
+  async adminTakedownVersion(workId: string, versionId: string, input: TakedownInput): Promise<unknown> {
+    return (await this.request<unknown>(
+      `/api/admin/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/takedown`,
+      { method: 'POST', body: JSON.stringify(input) },
+    )) ?? {}
+  }
+
+  async adminRestoreVersion(workId: string, versionId: string, input: RestoreInput): Promise<unknown> {
+    return (await this.request<unknown>(
+      `/api/admin/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/restore`,
+      { method: 'POST', body: JSON.stringify(input) },
+    )) ?? {}
+  }
+
+  async adminAppeals(status: 'open' | 'accepted' | 'rejected' = 'open'): Promise<Page<AdminAppeal>> {
+    return toPage(await this.request<unknown>(`/api/admin/appeals${buildQuery({ status })}`), mapAdminAppeal, ['appeals', 'items'])
+  }
+
+  async decideAppeal(appealId: string, input: DecideAppealInput): Promise<AppealDecision> {
+    return mapAppealDecision(await this.request<unknown>(`/api/admin/appeals/${encodeURIComponent(appealId)}/decide`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }))
+  }
+
+  async adminModeration(): Promise<AdminModerationOverview> {
+    return mapAdminModeration(await this.request<unknown>('/api/admin/moderation'))
+  }
+
+  /** 只读 Registry/dist 健康；purge 动作在 P2。 */
+  async adminRegistry(): Promise<RegistryHealth> {
+    return mapRegistryHealth(await this.request<unknown>('/api/admin/registry'))
   }
 
   async adminReports(): Promise<Page<Feedback>> {
@@ -459,6 +620,7 @@ class ApiClient {
     })) ?? {}
   }
 
+  /** manual 模式保留；auto 模式后台不显示审批入口（§5.1 / §6.4）。 */
   async approvals(status: 'pending' = 'pending'): Promise<Page<Approval>> {
     return toPage(await this.request<unknown>(`/api/approvals${buildQuery({ status })}`), mapApproval, ['approvals', 'items'])
   }

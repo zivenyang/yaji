@@ -1,0 +1,242 @@
+{
+  "items": [
+    {
+      "id": "wk_jqb4b1vmesm3lopqg0e0",
+      "title": "山脊 Gitea 快照",
+      "kind": "site",
+      "summary": "从内部 Gitea 固定提交导入的静态站点样例。",
+      "owner": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "visibility": "public",
+      "allowFork": false,
+      "featured": false,
+      "recommendedVersionId": "ver_duo5rlgigm1drj2dopk0",
+      "visibleVersionId": "ver_duo5rlgigm1drj2dopk0",
+      "tags": [
+        "地图",
+        "Gitea"
+      ],
+      "cover": "ridge",
+      "environment": "offline",
+      "network": "本地静态资源",
+      "publishedAt": "2026-11-29T11:47:13.564727Z",
+      "likes": 1,
+      "liked": false,
+      "bookmarked": false,
+      "archived": false,
+      "previewAvailable": true,
+      "forkedFrom": null,
+      "capabilities": {
+        "canFork": false,
+        "canEdit": false,
+        "canPublish": false
+      }
+    },
+    {
+      "id": "wk_seedweeklynotes",
+      "title": "周报速写",
+      "kind": "skill",
+      "summary": "把零散工作记录整理成结构化周报，适合内网与离线环境。",
+      "owner": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "visibility": "public",
+      "allowFork": true,
+      "featured": true,
+      "recommendedVersionId": "ver_seedweeklynotesv120",
+      "visibleVersionId": "ver_seedweeklynotesv120",
+      "tags": [
+        "工作效率",
+        "周报"
+      ],
+      "cover": "notes",
+      "environment": "client",
+      "network": "本地工作区",
+      "publishedAt": "2026-11-29T11:39:09.246061Z",
+      "likes": 1,
+      "liked": false,
+      "bookmarked": false,
+      "archived": false,
+      "previewAvailable": true,
+      "forkedFrom": null,
+      "capabilities": {
+        "canFork": false,
+        "canEdit": false,
+        "canPublish": false
+      }
+    },
+    {
+      "id": "wk_seedpalettelab",
+      "title": "配色实验室",
+      "kind": "plugin",
+      "summary": "插件分发结构样例；未在真实客户端验收，不自动安装。",
+      "owner": {
+        "id": "usr_seedmingjing",
+        "displayName": "明镜"
+      },
+      "visibility": "public",
+      "allowFork": false,
+      "featured": false,
+      "recommendedVersionId": "ver_seedpalettelabv010",
+      "visibleVersionId": "ver_seedpalettelabv010",
+      "tags": [
+        "插件",
+        "配色"
+      ],
+      "cover": "spectrum",
+      "environment": "client",
+      "network": "按声明安装",
+      "publishedAt": "2026-11-29T10:00:00Z",
+      "likes": 0,
+      "liked": false,
+      "bookmarked": false,
+      "archived": false,
+      "previewAvailable": true,
+      "forkedFrom": null,
+      "capabilities": {
+        "canFork": false,
+        "canEdit": false,
+        "canPublish": false
+      }
+    },
+    {
+      "id": "wk_seedknowledge",
+      "title": "内网知识库连接",
+      "kind": "mcp",
+      "summary": "MCP 连接描述样例：只登记描述与风险，不托管远程服务。",
+      "owner": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "visibility": "public",
+      "allowFork": false,
+      "featured": false,
+      "recommendedVersionId": "ver_seedknowledgev100",
+      "visibleVersionId": "ver_seedknowledgev100",
+      "tags": [
+        "MCP",
+        "内网"
+      ],
+      "cover": "connector",
+      "environment": "intranet",
+      "network": "受控内网端点",
+      "publishedAt": "2026-11-27T10:00:00Z",
+      "likes": 0,
+      "liked": false,
+      "bookmarked": false,
+      "archived": false,
+      "previewAvailable": true,
+      "forkedFrom": null,
+      "capabilities": {
+        "canFork": false,
+        "canEdit": false,
+        "canPublish": false
+      }
+    },
+    {
+      "id": "wk_seedtitlehelper",
+      "title": "标题助手",
+      "kind": "prompt",
+      "summary": "给工作记录起一个克制、具体的标题。",
+      "owner": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "visibility": "public",
+      "allowFork": false,
+      "featured": false,
+      "recommendedVersionId": "ver_seedtitlehelperv100",
+      "visibleVersionId": "ver_seedtitlehelperv100",
+      "tags": [
+        "写作",
+        "提示词"
+      ],
+      "cover": "letters",
+      "environment": "client",
+      "network": "本地工作区",
+      "publishedAt": "2026-11-26T10:00:00Z",
+      "likes": 0,
+      "liked": false,
+      "bookmarked": false,
+      "archived": false,
+      "previewAvailable": true,
+      "forkedFrom": null,
+      "capabilities": {
+        "canFork": false,
+        "canEdit": false,
+        "canPublish": false
+      }
+    },
+    {
+      "id": "wk_seedcityindex",
+      "title": "城市索引",
+      "kind": "doc",
+      "summary": "按步行时间组织城市观察的文档。",
+      "owner": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "visibility": "public",
+      "allowFork": false,
+      "featured": false,
+      "recommendedVersionId": "ver_seedcityindexv100",
+      "visibleVersionId": "ver_seedcityindexv100",
+      "tags": [
+        "阅读",
+        "城市"
+      ],
+      "cover": "city",
+      "environment": "offline",
+      "network": "只读",
+      "publishedAt": "2026-11-24T10:00:00Z",
+      "likes": 1,
+      "liked": false,
+      "bookmarked": false,
+      "archived": false,
+      "previewAvailable": true,
+      "forkedFrom": null,
+      "capabilities": {
+        "canFork": false,
+        "canEdit": false,
+        "canPublish": false
+      }
+    },
+    {
+      "id": "wk_seedtrailspa",
+      "title": "步道 SPA",
+      "kind": "site",
+      "summary": "打包 SPA 样例，入口与资源均来自包内。",
+      "owner": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "visibility": "public",
+      "allowFork": true,
+      "featured": false,
+      "recommendedVersionId": "ver_seedtrailspav100",
+      "visibleVersionId": "ver_seedtrailspav100",
+      "tags": [
+        "可视化",
+        "地图"
+      ],
+      "cover": "mapkit",
+      "environment": "offline",
+      "network": "本地静态资源",
+      "publishedAt": "2026-11-23T10:00:00Z",
+      "likes": 1,
+      "liked": false,
+      "bookmarked": false,
+      "archived": false,
+      "previewAvailable": true,
+      "forkedFrom": null,
+      "capabilities": {
+        "canFork": false,
+        "canEdit": false,
+        "canPublish": false
+      }
+    }
+  ]
+}

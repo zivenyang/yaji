@@ -43,3 +43,54 @@ func TestParseFrameAncestorsRejectsInjectionAndPaths(t *testing.T) {
 		}
 	}
 }
+
+// p1TestGetter 用固定键值模拟环境变量读取；用于验证 P1 配置默认值与非法值拒绝。
+func p1TestGetter(overrides map[string]string) func(string) string {
+	base := map[string]string{
+		"YAJI_DATABASE_URL":   "postgres://yaji@127.0.0.1:5432/yaji",
+		"YAJI_SESSION_SECRET": "0123456789abcdef0123456789abcdef",
+		"YAJI_S3_ACCESS_KEY":  "test-access-key",
+		"YAJI_S3_SECRET_KEY":  "test-secret-key",
+	}
+	for k, v := range overrides {
+		base[k] = v
+	}
+	return func(key string) string { return base[key] }
+}
+
+func TestP1PublishConfigDefaults(t *testing.T) {
+	cfg, err := fromGetter(p1TestGetter(nil))
+	if err != nil {
+		t.Fatalf("默认配置应可加载: %v", err)
+	}
+	if cfg.TakedownPublicStatus != "410" {
+		t.Fatalf("YAJI_TAKEDOWN_PUBLIC_STATUS 默认=410，实际 %q", cfg.TakedownPublicStatus)
+	}
+	if cfg.PublishReview != "auto" {
+		t.Fatalf("YAJI_PUBLISH_REVIEW 默认=auto，实际 %q", cfg.PublishReview)
+	}
+}
+
+func TestP1PublishConfigOverrides(t *testing.T) {
+	cfg, err := fromGetter(p1TestGetter(map[string]string{
+		"YAJI_TAKEDOWN_PUBLIC_STATUS": "404",
+		"YAJI_PUBLISH_REVIEW":         "manual",
+	}))
+	if err != nil {
+		t.Fatalf("合法覆盖配置应可加载: %v", err)
+	}
+	if cfg.TakedownPublicStatus != "404" || cfg.PublishReview != "manual" {
+		t.Fatalf("覆盖配置未生效: takedown=%q publishReview=%q", cfg.TakedownPublicStatus, cfg.PublishReview)
+	}
+}
+
+func TestP1PublishConfigRejectsInvalid(t *testing.T) {
+	for key, value := range map[string]string{
+		"YAJI_TAKEDOWN_PUBLIC_STATUS": "403",
+		"YAJI_PUBLISH_REVIEW":         "always",
+	} {
+		if _, err := fromGetter(p1TestGetter(map[string]string{key: value})); err == nil {
+			t.Errorf("%s=%q 应被拒绝", key, value)
+		}
+	}
+}

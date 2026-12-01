@@ -12,6 +12,8 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,6 +23,7 @@ import (
 	"yaji/internal/ids"
 	"yaji/internal/model"
 	"yaji/internal/storage"
+	"yaji/internal/workstate"
 )
 
 var sha256Re = regexp.MustCompile(`^(?:sha256:)?([0-9a-fA-F]{64})$`)
@@ -33,10 +36,110 @@ func normalizeSHA256(v string) (string, bool) {
 	return "sha256:" + strings.ToLower(m[1]), true
 }
 
+// Upload 传输层常量（docs/api-contract.md §10.7、设计 §5.5）。
+//
+// 单文件模式沿用 ≤10MiB 的旧上限；分片模式每片 5–10MiB，合计有内存合并的安全上限。
+// 这些是传输层限制，不是作品包业务校验（版本创建仍由 artifacts/dist 校验包结构）。
+const (
+	maxSingleUploadBytes   int64 = 10 << 20
+	minMultipartPartSize   int64 = 5 << 20
+	maxMultipartPartSize   int64 = 10 << 20
+	maxMultipartTotalBytes int64 = 100 << 20
+	// maxActiveUploadsPerOwner 是机会式上传配额：TODO(p1) 后续按实例配置/账号等级分层，
+	// 并接入限速中间件；当前先用固定上限阻止无限期占用临时对象。
+	maxActiveUploadsPerOwner = 50
+	// uploadCleanupBatch 是每次创建上传时顺带清理的过期上传条数（不做同步全表扫描）。
+	uploadCleanupBatch = 20
+)
+
+const (
+	uploadModeSingle    = "single"
+	uploadModeMultipart = "multipart"
+)
+
 type createUploadRequest struct {
 	Filename string `json:"filename"`
 	Size     int64  `json:"size"`
 	SHA256   string `json:"sha256"`
+	Mode     string `json:"mode"`
+	PartSize int64  `json:"partSize"`
+}
+
+// uploadSessionView 是 POST /api/transfers/uploads 的响应。
+// 契约 §10.7 的公共字段 + 分片模式的已收分片与（仅 Web 票据模式）分片地址模板。
+type uploadSessionView struct {
+	UploadID         string            `json:"uploadId"`
+	Filename         string            `json:"filename"`
+	Mode             string            `json:"mode"`
+	PartSize         *int64            `json:"partSize"`
+	PartCount        int64             `json:"partCount"`
+	Parts            []uploadPartClaim `json:"parts"`
+	URL              string            `json:"url"`
+	Method           string            `json:"method"`
+	Headers          map[string]string `json:"headers"`
+	ExpiresAt        time.Time         `json:"expiresAt"`
+	TransportAuth    string            `json:"transportAuth,omitempty"`
+	PartsURLTemplate string            `json:"partsUrlTemplate,omitempty"`
+	OperationID      string            `json:"operationId,omitempty"`
+}
+
+type uploadPartClaim struct {
+	PartNo int64  `json:"partNo"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
+}
+
+type uploadStatusView struct {
+	UploadID      string    `json:"uploadId"`
+	Filename      string    `json:"filename"`
+	Status        string    `json:"status"`
+	Mode          string    `json:"mode"`
+	PartSize      *int64    `json:"partSize"`
+	PartCount     int64     `json:"partCount"`
+	ReceivedParts []int64   `json:"receivedParts"`
+	MissingParts  []int64   `json:"missingParts"`
+	SHA256        string    `json:"sha256"`
+	Size          int64     `json:"size"`
+	ExpiresAt     time.Time `json:"expiresAt"`
+}
+
+type completeUploadRequest struct {
+	SHA256 string `json:"sha256"`
+	Size   int64  `json:"size"`
+}
+
+// normalizeUploadMode 把空值视为 single；只接受 single|multipart。
+func normalizeUploadMode(raw string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", uploadModeSingle:
+		return uploadModeSingle, true
+	case uploadModeMultipart:
+		return uploadModeMultipart, true
+	default:
+		return "", false
+	}
+}
+
+// uploadPartLayout 计算分片布局：partSize 缺省取 5MiB，显式值必须落在 5–10MiB。
+func uploadPartLayout(size, partSize int64) (int64, int64, *httpx.APIError) {
+	if size < 1 {
+		return 0, 0, httpx.Err(http.StatusBadRequest, "invalid", "上传大小必须为正整数")
+	}
+	if size > maxMultipartTotalBytes {
+		return 0, 0, httpx.ErrDetails(http.StatusBadRequest, "invalid",
+			fmt.Sprintf("分片上传合计不能超过 %d MiB", maxMultipartTotalBytes>>20),
+			map[string]any{"maxBytes": maxMultipartTotalBytes})
+	}
+	if partSize == 0 {
+		partSize = minMultipartPartSize
+	}
+	if partSize < minMultipartPartSize || partSize > maxMultipartPartSize {
+		return 0, 0, httpx.ErrDetails(http.StatusBadRequest, "invalid",
+			fmt.Sprintf("分片大小必须为 %d–%d MiB", minMultipartPartSize>>20, maxMultipartPartSize>>20),
+			map[string]any{"minBytes": minMultipartPartSize, "maxBytes": maxMultipartPartSize})
+	}
+	partCount := (size + partSize - 1) / partSize
+	return partSize, partCount, nil
 }
 
 func (s *Server) handleCreateUpload(w http.ResponseWriter, r *http.Request) {
@@ -60,83 +163,216 @@ func (s *Server) handleCreateUpload(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, s.invalid("filename 不能为空"))
 		return
 	}
-	if req.Size < 1 || req.Size > 10<<20 {
-		httpx.WriteError(w, r, s.invalid("上传大小必须为 1 字节–10 MiB"))
+	mode, ok := normalizeUploadMode(req.Mode)
+	if !ok {
+		httpx.WriteError(w, r, s.invalid("mode 只能是 single 或 multipart"))
 		return
 	}
 	sha, ok := normalizeSHA256(req.SHA256)
 	if !ok {
-		httpx.WriteError(w, r, s.invalid("sha256 必须是 64 位十六进制或 sha256:<hex>"))
+		httpx.WriteError(w, r, httpx.ErrDetails(http.StatusBadRequest, "invalid", "sha256 必须是 64 位十六进制或 sha256:<hex>", map[string]any{"field": "sha256"}))
 		return
 	}
+	var partSize, partCount int64
+	switch mode {
+	case uploadModeSingle:
+		if req.Size < 1 || req.Size > maxSingleUploadBytes {
+			httpx.WriteError(w, r, s.invalid("单文件上传大小必须为 1 字节–10 MiB；更大内容请使用分片模式"))
+			return
+		}
+		partCount = 1
+	default:
+		var apiErr *httpx.APIError
+		partSize, partCount, apiErr = uploadPartLayout(req.Size, req.PartSize)
+		if apiErr != nil {
+			httpx.WriteError(w, r, apiErr)
+			return
+		}
+	}
+	// 配额与过期清理：都在创建新会话时机会式执行，避免无限期占用临时对象。
+	if err := s.checkUploadQuota(r.Context(), actor.User.ID); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	s.cleanupExpiredUploadObjects(r.Context(), uploadCleanupBatch)
+
 	now := time.Now().UTC()
 	upload := model.Upload{
 		ID: ids.New("up"), OwnerID: actor.User.ID, Filename: req.Filename,
-		ExpectedSize: req.Size, ExpectedSHA256: sha, Status: "pending",
+		ExpectedSize: req.Size, ExpectedSHA256: sha, Status: "pending", Mode: mode,
 		ExpiresAt: now.Add(s.Cfg.UploadTTL), CreatedAt: now,
+	}
+	if mode == uploadModeMultipart {
+		upload.PartSize = &partSize
+		upload.PartCount = &partCount
 	}
 	token := ids.Token(32)
 	upload.TokenHash = auth.HashToken(token)
 	if agent {
 		upload.AccessTokenID = &actor.AccessTokenID
 	}
-	upload.StorageKey = uploadStorageKey(upload.ID)
-	_, err = s.Store.Exec(r.Context(), `insert into uploads(id,owner_id,filename,expected_size,expected_sha256,status,token_hash,storage_key,expires_at,created_at,access_token_id)
-		values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+	// 临时对象统一放在 tmp/uploads/<uploadId>/ 下（storage 包内容寻址布局）；
+	// 完成的分片在这里合并为单个临时对象，供 create_version 消费，原始分片随后删除。
+	upload.StorageKey = storage.TmpUploadKey(upload.ID, "package")
+	_, err = s.Store.Exec(r.Context(), `insert into uploads(id,owner_id,filename,expected_size,expected_sha256,status,token_hash,storage_key,expires_at,created_at,access_token_id,mode,part_size,part_count)
+		values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
 		upload.ID, upload.OwnerID, upload.Filename, upload.ExpectedSize, upload.ExpectedSHA256, upload.Status,
-		upload.TokenHash, upload.StorageKey, upload.ExpiresAt, upload.CreatedAt, upload.AccessTokenID)
+		upload.TokenHash, upload.StorageKey, upload.ExpiresAt, upload.CreatedAt, upload.AccessTokenID, upload.Mode, upload.PartSize, upload.PartCount)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "创建上传任务失败"))
 		return
 	}
-	s.audit(r, "transfer.upload_create", "upload", upload.ID, "success", "", map[string]any{"filename": upload.Filename, "size": upload.ExpectedSize})
-	setOperationResult(r, map[string]any{"uploadId": upload.ID, "status": "pending"})
-	result := map[string]any{
-		"uploadId":    upload.ID,
-		"url":         strings.TrimRight(s.Cfg.PublicOrigin, "/") + "/api/transfers/uploads/" + upload.ID,
-		"method":      "PUT",
-		"headers":     map[string]string{"Content-Type": "application/octet-stream"},
-		"expiresAt":   upload.ExpiresAt,
-		"operationId": httpx.OperationID(r.Context()),
+	s.audit(r, "transfer.upload_create", "upload", upload.ID, "success", "",
+		map[string]any{"filename": upload.Filename, "size": upload.ExpectedSize, "mode": upload.Mode,
+			"partCount": partCount, "partSize": partSize})
+
+	origin := strings.TrimRight(s.Cfg.PublicOrigin, "/")
+	sessionURL := origin + "/api/transfers/uploads/" + upload.ID
+	partsTemplate := sessionURL + "/parts/{partNo}"
+	view := uploadSessionView{
+		UploadID: upload.ID, Filename: upload.Filename, Mode: upload.Mode,
+		PartCount: partCount, Parts: []uploadPartClaim{},
+		URL: sessionURL, Method: http.MethodPut,
+		Headers:   map[string]string{"Content-Type": "application/octet-stream"},
+		ExpiresAt: upload.ExpiresAt,
+	}
+	if mode == uploadModeMultipart {
+		view.PartSize = &partSize
 	}
 	if agent {
-		result["transportAuth"] = "oauth_bearer"
+		view.TransportAuth = "oauth_bearer"
 	} else {
-		result["url"] = result["url"].(string) + "?token=" + url.QueryEscape(token)
+		view.URL = sessionURL + "?token=" + url.QueryEscape(token)
+		// 分片路径携带同一 token；multipart 客户端据此逐片直传，ID 本身不授权。
+		partsTemplate = sessionURL + "/parts/{partNo}?token=" + url.QueryEscape(token)
 	}
-	httpx.WriteJSON(w, http.StatusCreated, result)
+	if mode == uploadModeMultipart {
+		view.PartsURLTemplate = partsTemplate
+	}
+	setOperationResult(r, map[string]any{"uploadId": upload.ID, "status": "pending", "mode": upload.Mode})
+	view.OperationID = httpx.OperationID(r.Context())
+	httpx.WriteJSON(w, http.StatusCreated, view)
+}
+
+// checkUploadQuota 是上传配额/限速的最小实现：同一账号的有效上传会话过多时返回 429。
+// TODO(p1): 接入实例级配额、账号等级与按时间窗限速；错误码沿用通用 rate_limited。
+func (s *Server) checkUploadQuota(ctx context.Context, ownerID string) error {
+	var active int
+	err := s.Store.QueryRow(ctx, `select count(*) from uploads
+		where owner_id=$1 and expires_at>now() and status in ('pending','uploaded')`, ownerID).Scan(&active)
+	if err != nil {
+		return httpx.Err(http.StatusInternalServerError, "internal", "检查上传配额失败")
+	}
+	if active >= maxActiveUploadsPerOwner {
+		return httpx.ErrDetails(http.StatusTooManyRequests, "rate_limited", "有效上传会话过多，请先完成或等待过期后再试",
+			map[string]any{"limit": maxActiveUploadsPerOwner, "active": active,
+				"nextSteps": []string{"完成已创建的上传任务或等待其过期后再创建新任务"}})
+	}
+	return nil
+}
+
+// cleanupExpiredUploadObjects 清理过期上传留下的临时对象（单文件对象 + 分片对象）。
+// 只删对象、不删 uploads 行：过期会话随后续请求仍应得到 409 upload_expired，
+// 行与分片的删除留给独立清理任务（设计 §4.10「由清理任务删除」）。幂等、失败只记日志。
+func (s *Server) cleanupExpiredUploadObjects(ctx context.Context, limit int) {
+	if limit <= 0 {
+		return
+	}
+	uploads, err := db.All[model.Upload](ctx, s.Store,
+		`select * from uploads where expires_at < now() and status <> 'used' order by expires_at limit $1`, limit)
+	if err != nil {
+		s.logger.Warn("扫描过期上传失败", "error", err)
+		return
+	}
+	for i := range uploads {
+		s.deleteUploadObjects(ctx, &uploads[i])
+	}
+}
+
+// deleteUploadObjects 删除上传的临时对象与分片对象（不删数据库行）。幂等。
+func (s *Server) deleteUploadObjects(ctx context.Context, upload *model.Upload) {
+	if upload == nil {
+		return
+	}
+	if upload.StorageKey != "" {
+		if err := s.Blob.Delete(ctx, upload.StorageKey); err != nil && !errors.Is(err, storage.ErrNotFound) {
+			s.logger.Warn("删除上传临时对象失败", "uploadId", upload.ID, "error", err)
+		}
+	}
+	parts, err := db.All[model.UploadPart](ctx, s.Store, `select * from upload_parts where upload_id=$1`, upload.ID)
+	if err != nil {
+		s.logger.Warn("读取上传分片失败", "uploadId", upload.ID, "error", err)
+		return
+	}
+	for i := range parts {
+		if err := s.Blob.Delete(ctx, parts[i].StorageKey); err != nil && !errors.Is(err, storage.ErrNotFound) {
+			s.logger.Warn("删除上传分片失败", "uploadId", upload.ID, "partNo", parts[i].PartNo, "error", err)
+		}
+	}
+}
+
+// authorizeUploadRequest 重新校验上传会话的请求主体：ID 本身不授权。
+//
+//   - Agent 签发（access_token_id 非空）：必须是同一账号、仍有效、带 yaji:publish 的 Bearer；
+//   - Web/票据：同一账号 Cookie 会话（CSRF 已由认证层强制），或匹配的上传 token；
+//   - 其他主体统一 403/404，不泄露上传任务内容。
+func (s *Server) authorizeUploadRequest(r *http.Request, upload *model.Upload, scope string) error {
+	actor := s.actor(r)
+	if upload.AccessTokenID != nil {
+		if !s.canUseAgentTransfer(r.Context(), actor, upload.OwnerID, upload.AccessTokenID, scope) {
+			return s.notFound()
+		}
+		return nil
+	}
+	if token := r.URL.Query().Get("token"); token != "" {
+		if subtle.ConstantTimeCompare([]byte(auth.HashToken(token)), []byte(upload.TokenHash)) != 1 {
+			return httpx.Err(http.StatusForbidden, "forbidden", "上传令牌无效")
+		}
+		if actor != nil && actor.User.ID != upload.OwnerID {
+			return httpx.Err(http.StatusForbidden, "forbidden", "上传令牌与当前账号不匹配")
+		}
+		return nil
+	}
+	if actor == nil || actor.User.ID != upload.OwnerID {
+		return httpx.Err(http.StatusForbidden, "forbidden", "需要同一账号会话或上传令牌")
+	}
+	return nil
+}
+
+// loadUploadOr404 读取上传任务；不存在的 ID 统一 404（不区分是否属于他人）。
+func (s *Server) loadUploadOr404(ctx context.Context, uploadID string) (*model.Upload, error) {
+	upload, err := db.One[model.Upload](ctx, s.Store, `select * from uploads where id=$1`, uploadID)
+	if err != nil {
+		return nil, httpx.Err(http.StatusNotFound, "upload_not_found", "上传任务不存在")
+	}
+	return upload, nil
 }
 
 func (s *Server) handlePutUpload(w http.ResponseWriter, r *http.Request) {
-	uploadID := r.PathValue("uploadId")
-	upload, err := db.One[model.Upload](r.Context(), s.Store, `select * from uploads where id=$1`, uploadID)
+	upload, err := s.loadUploadOr404(r.Context(), r.PathValue("uploadId"))
 	if err != nil {
-		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "upload_not_found", "上传任务不存在"))
+		httpx.WriteError(w, r, err)
 		return
 	}
-	actor := s.actor(r)
-	if upload.AccessTokenID != nil {
-		if !s.canUseAgentTransfer(r.Context(), actor, upload.OwnerID, upload.AccessTokenID, auth.ScopePublish) {
-			httpx.WriteError(w, r, s.notFound())
-			return
-		}
-	} else {
-		token := r.URL.Query().Get("token")
-		if token == "" || subtle.ConstantTimeCompare([]byte(auth.HashToken(token)), []byte(upload.TokenHash)) != 1 ||
-			(actor != nil && actor.User.ID != upload.OwnerID) {
-			httpx.WriteError(w, r, httpx.Err(http.StatusForbidden, "forbidden", "上传令牌无效"))
-			return
-		}
+	if err := s.authorizeUploadRequest(r, upload, auth.ScopePublish); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	if upload.Mode == uploadModeMultipart {
+		httpx.WriteError(w, r, httpx.ErrDetails(http.StatusBadRequest, "invalid",
+			"该上传为分片模式，请使用 PUT /api/transfers/uploads/{uploadId}/parts/{partNo}",
+			map[string]any{"mode": upload.Mode, "partsUrlTemplate": "/api/transfers/uploads/" + upload.ID + "/parts/{partNo}"}))
+		return
 	}
 	if upload.Status != "pending" && !(upload.AccessTokenID != nil && upload.Status == "uploaded") {
-		httpx.WriteError(w, r, s.conflict("upload_not_pending", "上传任务已上传或已被使用"))
+		httpx.WriteError(w, r, s.conflict("upload_incomplete", "上传任务已上传或已被使用"))
 		return
 	}
 	if time.Now().UTC().After(upload.ExpiresAt) {
 		httpx.WriteError(w, r, s.conflict("upload_expired", "上传任务已过期"))
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
+	r.Body = http.MaxBytesReader(w, r.Body, maxSingleUploadBytes)
 	data, err := io.ReadAll(r.Body)
 	if err != nil {
 		var tooLarge *http.MaxBytesError
@@ -160,7 +396,7 @@ func (s *Server) handlePutUpload(w http.ResponseWriter, r *http.Request) {
 	if upload.Status == "uploaded" {
 		// Safe transfer recovery after a lost PUT response: same grant and bytes,
 		// no blob write and no duplicate transfer.upload_complete audit.
-		httpx.WriteJSON(w, http.StatusOK, map[string]any{"uploadId": upload.ID, "status": "uploaded", "sha256": actual, "size": len(data)})
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"uploadId": upload.ID, "status": "uploaded", "sha256": actual, "size": len(data), "mode": upload.Mode})
 		return
 	}
 	if err := s.Blob.Put(r.Context(), upload.StorageKey, data, "application/octet-stream"); err != nil {
@@ -170,44 +406,424 @@ func (s *Server) handlePutUpload(w http.ResponseWriter, r *http.Request) {
 	tag, err := s.Store.Exec(r.Context(), `update uploads set status='uploaded', actual_sha256=$2, actual_size=$3, uploaded_at=now()
 		where id=$1 and status='pending'`, upload.ID, actual, int64(len(data)))
 	if err != nil || tag.RowsAffected() != 1 {
-		httpx.WriteError(w, r, s.conflict("upload_not_pending", "上传任务状态已变化"))
+		httpx.WriteError(w, r, s.conflict("upload_incomplete", "上传任务状态已变化"))
 		return
 	}
-	s.audit(r, "transfer.upload_complete", "upload", upload.ID, "success", "", map[string]any{"sha256": actual, "size": len(data)})
+	s.audit(r, "transfer.upload_complete", "upload", upload.ID, "success", "", map[string]any{"sha256": actual, "size": len(data), "mode": upload.Mode})
 	setOperationResult(r, map[string]any{"uploadId": upload.ID, "status": "uploaded", "sha256": actual})
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
-		"uploadId": upload.ID, "status": "uploaded", "sha256": actual, "size": len(data),
+		"uploadId": upload.ID, "status": "uploaded", "sha256": actual, "size": len(data), "mode": upload.Mode,
 		"operationId": httpx.OperationID(r.Context()),
 	})
 }
 
-func (s *Server) handleUploadStatus(w http.ResponseWriter, r *http.Request) {
-	upload, err := db.One[model.Upload](r.Context(), s.Store, `select * from uploads where id=$1`, r.PathValue("uploadId"))
+// handlePutUploadPart 接收分片原始字节：校验同主体授权、片号、精确大小与 X-Part-Sha256。
+// 同一片重传是幂等覆盖，不写成功审计（审计在 complete 记录整次上传）。
+func (s *Server) handlePutUploadPart(w http.ResponseWriter, r *http.Request) {
+	upload, err := s.loadUploadOr404(r.Context(), r.PathValue("uploadId"))
 	if err != nil {
-		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "upload_not_found", "上传任务不存在"))
+		httpx.WriteError(w, r, err)
 		return
 	}
-	allowed := s.canUseAgentTransfer(r.Context(), s.actor(r), upload.OwnerID, upload.AccessTokenID, auth.ScopePublish) && time.Now().Before(upload.ExpiresAt)
-	if upload.AccessTokenID == nil {
-		allowed = s.actor(r) != nil && s.actor(r).User.ID == upload.OwnerID
-		if token := r.URL.Query().Get("token"); token != "" &&
-			subtle.ConstantTimeCompare([]byte(auth.HashToken(token)), []byte(upload.TokenHash)) == 1 {
-			allowed = true
+	if err := s.authorizeUploadRequest(r, upload, auth.ScopePublish); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	if upload.Mode != uploadModeMultipart {
+		httpx.WriteError(w, r, httpx.ErrDetails(http.StatusBadRequest, "invalid",
+			"该上传不是分片模式", map[string]any{"mode": upload.Mode}))
+		return
+	}
+	if time.Now().UTC().After(upload.ExpiresAt) {
+		httpx.WriteError(w, r, s.conflict("upload_expired", "上传任务已过期"))
+		return
+	}
+	if upload.Status != "pending" {
+		httpx.WriteError(w, r, s.conflict("upload_incomplete", "上传任务不在可接收分片的状态"))
+		return
+	}
+	partNo, perr := strconv.ParseInt(r.PathValue("partNo"), 10, 64)
+	if perr != nil || upload.PartCount == nil || partNo < 1 || partNo > *upload.PartCount {
+		httpx.WriteError(w, r, httpx.ErrDetails(http.StatusBadRequest, "invalid", "分片序号超出范围",
+			map[string]any{"partNo": r.PathValue("partNo"), "partCount": partCountValue(upload)}))
+		return
+	}
+	expectedSize, ok := expectedPartSize(upload, partNo)
+	if !ok || expectedSize <= 0 {
+		httpx.WriteError(w, r, s.invalid("分片大小与上传会话不一致"))
+		return
+	}
+	declared, ok := normalizeSHA256(r.Header.Get("X-Part-Sha256"))
+	if !ok {
+		httpx.WriteError(w, r, httpx.ErrDetails(http.StatusBadRequest, "upload_part_mismatch",
+			"缺少或非法的 X-Part-Sha256（需 64 位十六进制）", map[string]any{"partNo": partNo}))
+		return
+	}
+	limit := *upload.PartSize
+	if limit < expectedSize {
+		limit = expectedSize
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
+	data, rerr := io.ReadAll(r.Body)
+	if rerr != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(rerr, &tooLarge) {
+			httpx.WriteError(w, r, httpx.ErrDetails(http.StatusBadRequest, "upload_part_mismatch",
+				"分片大小超过 partSize 上限", map[string]any{"partNo": partNo, "partSize": *upload.PartSize}))
+			return
 		}
-	}
-	if !allowed {
-		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "upload_not_found", "上传任务不存在"))
+		httpx.WriteError(w, r, s.invalid("读取分片内容失败"))
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, model.UploadStatus{
-		UploadID: upload.ID, Filename: upload.Filename, Status: upload.Status,
-		SHA256: upload.ActualSHA256, Size: upload.ActualSize, ExpiresAt: upload.ExpiresAt,
+	if int64(len(data)) != expectedSize {
+		httpx.WriteError(w, r, httpx.ErrDetails(http.StatusBadRequest, "upload_part_mismatch",
+			"分片大小与声明不一致", map[string]any{"partNo": partNo, "expectedSize": expectedSize, "actualSize": len(data)}))
+		return
+	}
+	sum := sha256.Sum256(data)
+	actual := "sha256:" + hex.EncodeToString(sum[:])
+	if actual != declared {
+		httpx.WriteError(w, r, httpx.ErrDetails(http.StatusBadRequest, "upload_part_mismatch",
+			"分片摘要与 X-Part-Sha256 不一致", map[string]any{"partNo": partNo, "expectedSha256": declared, "actualSha256": actual}))
+		return
+	}
+	storageKey := storage.TmpUploadKey(upload.ID, fmt.Sprintf("part-%06d", partNo))
+	if err := s.Blob.Put(r.Context(), storageKey, data, "application/octet-stream"); err != nil {
+		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "保存分片失败"))
+		return
+	}
+	_, err = s.Store.Exec(r.Context(), `insert into upload_parts(upload_id,part_no,size,sha256,storage_key,uploaded_at)
+		values($1,$2,$3,$4,$5,now())
+		on conflict (upload_id,part_no) do update set size=excluded.size, sha256=excluded.sha256,
+			storage_key=excluded.storage_key, uploaded_at=excluded.uploaded_at`,
+		upload.ID, partNo, int64(len(data)), actual, storageKey)
+	if err != nil {
+		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "记录分片失败"))
+		return
+	}
+	received, _ := s.uploadProgress(r.Context(), upload)
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"uploadId": upload.ID, "partNo": partNo, "size": len(data), "sha256": actual,
+		"receivedParts": received, "operationId": httpx.OperationID(r.Context()),
 	})
 }
 
-// The local byte carrier can authenticate separately from the MCP client.
-// Both authorizations must still be live; possession of the locator alone
-// (or of a different user's token) grants nothing.
+// handleCompleteUpload 校验分片连续性、总大小与总摘要，合并为单个临时对象并置为 uploaded。
+// 成功后供 create_version 消费；重复 complete 返回首次结果，不重复写审计。
+func (s *Server) handleCompleteUpload(w http.ResponseWriter, r *http.Request) {
+	upload, err := s.loadUploadOr404(r.Context(), r.PathValue("uploadId"))
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	if err := s.authorizeUploadRequest(r, upload, auth.ScopePublish); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	if time.Now().UTC().After(upload.ExpiresAt) {
+		httpx.WriteError(w, r, s.conflict("upload_expired", "上传任务已过期"))
+		return
+	}
+	var req completeUploadRequest
+	if derr := httpx.DecodeJSON(r, &req); derr != nil {
+		if upload.Status == "uploaded" {
+			s.writeCompletedUploadReplay(w, r, upload)
+			return
+		}
+		httpx.WriteError(w, r, derr)
+		return
+	}
+	if upload.Status == "uploaded" {
+		if err := s.verifyCompletedUploadRequest(upload, &req); err != nil {
+			httpx.WriteError(w, r, err)
+			return
+		}
+		s.writeCompletedUploadReplay(w, r, upload)
+		return
+	}
+	if upload.Status != "pending" {
+		httpx.WriteError(w, r, s.conflict("upload_incomplete", "上传任务已被使用或状态不可完成"))
+		return
+	}
+	if upload.Mode != uploadModeMultipart {
+		httpx.WriteError(w, r, s.conflict("upload_incomplete", "单文件上传尚未完成 PUT"))
+		return
+	}
+	declaredSHA, ok := normalizeSHA256(req.SHA256)
+	if !ok {
+		httpx.WriteError(w, r, s.invalid("sha256 必须是 64 位十六进制或 sha256:<hex>"))
+		return
+	}
+	if req.Size < 1 {
+		httpx.WriteError(w, r, s.invalid("size 必须为正整数"))
+		return
+	}
+	parts, err := db.All[model.UploadPart](r.Context(), s.Store,
+		`select * from upload_parts where upload_id=$1 order by part_no`, upload.ID)
+	if err != nil {
+		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取分片失败"))
+		return
+	}
+	partCount := partCountValue(upload)
+	if partCount <= 0 {
+		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "上传会话分片信息损坏"))
+		return
+	}
+	byNo := make(map[int64]model.UploadPart, len(parts))
+	for _, p := range parts {
+		byNo[p.PartNo] = p
+	}
+	missing := make([]int64, 0)
+	for n := int64(1); n <= partCount; n++ {
+		if _, ok := byNo[n]; !ok {
+			missing = append(missing, n)
+		}
+	}
+	if len(missing) > 0 {
+		httpx.WriteError(w, r, httpx.ErrDetails(http.StatusConflict, "upload_incomplete", "分片未齐，不能完成上传",
+			map[string]any{"receivedParts": partNoSlice(parts), "missingParts": missing}))
+		return
+	}
+	assembled := make([]byte, 0, upload.ExpectedSize)
+	partsBroken := make([]int64, 0)
+	for n := int64(1); n <= partCount; n++ {
+		p := byNo[n]
+		wantSize, ok := expectedPartSize(upload, n)
+		if !ok || p.Size != wantSize {
+			httpx.WriteError(w, r, httpx.ErrDetails(http.StatusBadRequest, "upload_part_mismatch",
+				"已收分片大小与会话声明不一致", map[string]any{"partNo": n, "expectedSize": wantSize, "actualSize": p.Size}))
+			return
+		}
+		data, gerr := s.Blob.Get(r.Context(), p.StorageKey)
+		if gerr != nil {
+			partsBroken = append(partsBroken, n)
+			continue
+		}
+		sum := sha256.Sum256(data)
+		actual := "sha256:" + hex.EncodeToString(sum[:])
+		if actual != p.SHA256 || int64(len(data)) != p.Size {
+			partsBroken = append(partsBroken, n)
+			continue
+		}
+		assembled = append(assembled, data...)
+	}
+	if len(partsBroken) > 0 {
+		httpx.WriteError(w, r, httpx.ErrDetails(http.StatusConflict, "upload_incomplete", "部分分片内容缺失或损坏，请重传",
+			map[string]any{"missingParts": partsBroken}))
+		return
+	}
+	if int64(len(assembled)) != upload.ExpectedSize || req.Size != upload.ExpectedSize {
+		httpx.WriteError(w, r, httpx.ErrDetails(http.StatusBadRequest, "upload_part_mismatch", "分片合计大小与会话声明不一致",
+			map[string]any{"expectedSize": upload.ExpectedSize, "actualSize": len(assembled), "declaredSize": req.Size}))
+		return
+	}
+	if declaredSHA != upload.ExpectedSHA256 {
+		httpx.WriteError(w, r, httpx.ErrDetails(http.StatusBadRequest, "upload_part_mismatch", "complete 声明的摘要与创建上传时不一致",
+			map[string]any{"expectedSha256": upload.ExpectedSHA256, "declaredSha256": declaredSHA}))
+		return
+	}
+	sum := sha256.Sum256(assembled)
+	actual := "sha256:" + hex.EncodeToString(sum[:])
+	if actual != upload.ExpectedSHA256 {
+		httpx.WriteError(w, r, httpx.ErrDetails(http.StatusBadRequest, "upload_part_mismatch", "合并后的总摘要与声明不一致",
+			map[string]any{"expectedSha256": upload.ExpectedSHA256, "actualSha256": actual}))
+		return
+	}
+	if err := s.Blob.Put(r.Context(), upload.StorageKey, assembled, "application/octet-stream"); err != nil {
+		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "合并分片失败"))
+		return
+	}
+	tag, uerr := s.Store.Exec(r.Context(), `update uploads set status='uploaded', actual_sha256=$2, actual_size=$3, uploaded_at=now()
+		where id=$1 and status='pending'`, upload.ID, actual, int64(len(assembled)))
+	if uerr != nil || tag.RowsAffected() != 1 {
+		// 并发 complete：以数据库中最终状态为准；已 uploaded 则按重放返回，避免双写审计。
+		latest, lerr := s.loadUploadOr404(r.Context(), upload.ID)
+		if lerr == nil && latest.Status == "uploaded" {
+			s.writeCompletedUploadReplay(w, r, latest)
+			return
+		}
+		httpx.WriteError(w, r, s.conflict("upload_incomplete", "上传任务状态已变化"))
+		return
+	}
+	// 原始分片不再长期保留：合并成功后尽力删除；失败不影响上传结果（由清理任务兜底）。
+	s.deletePartObjects(r.Context(), parts)
+	s.audit(r, "transfer.upload_complete", "upload", upload.ID, "success", "",
+		map[string]any{"sha256": actual, "size": len(assembled), "mode": upload.Mode, "partCount": partCount})
+	setOperationResult(r, map[string]any{"uploadId": upload.ID, "status": "uploaded", "sha256": actual})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"uploadId": upload.ID, "status": "uploaded", "sha256": actual, "size": len(assembled),
+		"mode": upload.Mode, "partCount": partCount, "operationId": httpx.OperationID(r.Context()),
+	})
+}
+
+func (s *Server) deletePartObjects(ctx context.Context, parts []model.UploadPart) {
+	for i := range parts {
+		if err := s.Blob.Delete(ctx, parts[i].StorageKey); err != nil && !errors.Is(err, storage.ErrNotFound) {
+			s.logger.Warn("删除分片临时对象失败", "uploadId", parts[i].UploadID, "partNo", parts[i].PartNo, "error", err)
+		}
+	}
+}
+
+// verifyCompletedUploadRequest 校验重复 complete 的参数与首次结果一致；不一致拒绝，避免误解。
+func (s *Server) verifyCompletedUploadRequest(upload *model.Upload, req *completeUploadRequest) error {
+	sha, ok := normalizeSHA256(req.SHA256)
+	if !ok || sha != upload.ExpectedSHA256 {
+		return httpx.ErrDetails(http.StatusBadRequest, "upload_part_mismatch", "重复 complete 的摘要与首次不一致",
+			map[string]any{"expectedSha256": upload.ExpectedSHA256})
+	}
+	if req.Size != upload.ExpectedSize {
+		return httpx.ErrDetails(http.StatusBadRequest, "upload_part_mismatch", "重复 complete 的大小与首次不一致",
+			map[string]any{"expectedSize": upload.ExpectedSize})
+	}
+	return nil
+}
+
+func (s *Server) writeCompletedUploadReplay(w http.ResponseWriter, r *http.Request, upload *model.Upload) {
+	sha, size := uploadSummary(upload)
+	setOperationResult(r, map[string]any{"uploadId": upload.ID, "status": "uploaded", "sha256": sha})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"uploadId": upload.ID, "status": "uploaded", "sha256": sha, "size": size,
+		"mode": upload.Mode, "operationId": httpx.OperationID(r.Context()),
+	})
+}
+
+func (s *Server) handleUploadStatus(w http.ResponseWriter, r *http.Request) {
+	upload, err := s.loadUploadOr404(r.Context(), r.PathValue("uploadId"))
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	if err := s.authorizeUploadRequest(r, upload, auth.ScopePublish); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	if time.Now().UTC().After(upload.ExpiresAt) {
+		httpx.WriteError(w, r, s.conflict("upload_expired", "上传任务已过期"))
+		return
+	}
+	received, missing := s.uploadProgress(r.Context(), upload)
+	sha, size := uploadSummary(upload)
+	view := uploadStatusView{
+		UploadID: upload.ID, Filename: upload.Filename, Status: upload.Status, Mode: upload.Mode,
+		PartSize: upload.PartSize, PartCount: partCountValue(upload),
+		ReceivedParts: received, MissingParts: missing,
+		SHA256: sha, Size: size, ExpiresAt: upload.ExpiresAt,
+	}
+	httpx.WriteJSON(w, http.StatusOK, view)
+}
+
+// uploadProgress 返回已收片号与缺失片号（升序）；single 模式两者都为空。
+func (s *Server) uploadProgress(ctx context.Context, upload *model.Upload) ([]int64, []int64) {
+	received := []int64{}
+	if upload.Mode != uploadModeMultipart {
+		return received, []int64{}
+	}
+	parts, err := db.All[model.UploadPart](ctx, s.Store, `select * from upload_parts where upload_id=$1 order by part_no`, upload.ID)
+	if err != nil {
+		return received, []int64{}
+	}
+	have := make(map[int64]bool, len(parts))
+	for i := range parts {
+		received = append(received, parts[i].PartNo)
+		have[parts[i].PartNo] = true
+	}
+	sort.Slice(received, func(i, j int) bool { return received[i] < received[j] })
+	missing := []int64{}
+	for n := int64(1); n <= partCountValue(upload); n++ {
+		if !have[n] {
+			missing = append(missing, n)
+		}
+	}
+	return received, missing
+}
+
+func partNoSlice(parts []model.UploadPart) []int64 {
+	out := make([]int64, 0, len(parts))
+	for i := range parts {
+		out = append(out, parts[i].PartNo)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out
+}
+
+func partCountValue(upload *model.Upload) int64 {
+	if upload == nil || upload.PartCount == nil {
+		return 1
+	}
+	return *upload.PartCount
+}
+
+// expectedPartSize 计算指定分片的精确字节数：非末片等于 partSize，末片为剩余大小。
+func expectedPartSize(upload *model.Upload, partNo int64) (int64, bool) {
+	if upload == nil || upload.PartSize == nil || upload.PartCount == nil || *upload.PartCount < 1 {
+		return 0, false
+	}
+	count, size := *upload.PartCount, *upload.PartSize
+	if partNo < 1 || partNo > count {
+		return 0, false
+	}
+	if partNo == count {
+		return upload.ExpectedSize - (count-1)*size, true
+	}
+	return size, true
+}
+
+func uploadSummary(upload *model.Upload) (string, int64) {
+	if upload == nil {
+		return "", 0
+	}
+	sha := upload.ExpectedSHA256
+	if upload.ActualSHA256 != nil && *upload.ActualSHA256 != "" {
+		sha = *upload.ActualSHA256
+	}
+	size := upload.ExpectedSize
+	if upload.ActualSize != nil {
+		size = *upload.ActualSize
+	}
+	return sha, size
+}
+
+// LoadCompletedUpload 供 create_version 消费已完成的上传任务。
+//
+// 参数与权限语义与 HTTP 传输端点一致：ID 本身不授权，必须由同一账号（Agent 还要
+// 求同一有效 OAuth 令牌）重新校验；只接受 uploaded 状态且未过期，返回行与完整字节。
+// 调用方负责在创建版本的事务中把 uploads.status 置为 used（同事务消费，避免复用）。
+func (s *Server) LoadCompletedUpload(ctx context.Context, actor *auth.Actor, uploadID string) (*model.Upload, []byte, error) {
+	upload, err := s.loadUploadOr404(ctx, uploadID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if actor == nil || actor.User.ID != upload.OwnerID {
+		return nil, nil, s.notFound()
+	}
+	if upload.AccessTokenID != nil {
+		if !s.canUseAgentTransfer(ctx, actor, upload.OwnerID, upload.AccessTokenID, auth.ScopePublish) {
+			return nil, nil, s.notFound()
+		}
+	}
+	if time.Now().UTC().After(upload.ExpiresAt) {
+		return nil, nil, s.conflict("upload_expired", "上传任务已过期")
+	}
+	if upload.Status != "uploaded" {
+		return nil, nil, s.conflict("upload_incomplete", "上传任务未完成或已被使用")
+	}
+	data, err := s.Blob.Get(ctx, upload.StorageKey)
+	if err != nil {
+		return nil, nil, httpx.Err(http.StatusConflict, "upload_incomplete", "上传内容已清理，请重新上传")
+	}
+	sum := sha256.Sum256(data)
+	actual := "sha256:" + hex.EncodeToString(sum[:])
+	if int64(len(data)) != upload.ExpectedSize || actual != upload.ExpectedSHA256 {
+		return nil, nil, httpx.Err(http.StatusConflict, "upload_incomplete", "上传内容摘要与声明不一致，请重新上传")
+	}
+	if upload.ActualSHA256 != nil && *upload.ActualSHA256 != actual {
+		return nil, nil, httpx.Err(http.StatusConflict, "upload_incomplete", "上传内容与完成记录不一致，请重新上传")
+	}
+	return upload, data, nil
+}
+
+// canUseAgentTransfer 校验 Agent 传输的两端授权：Bearer 主体与签发主体为同一账号，
+// 且签发用的 OAuth 访问令牌仍有效并有对应 scope。ID/URL 本身不授权。
 func (s *Server) canUseAgentTransfer(ctx context.Context, actor *auth.Actor, owner string, issuer *string, scope string) bool {
 	if issuer == nil || actor == nil || actor.AccessTokenID == "" || actor.User.ID != owner || !actor.HasScope(scope) {
 		return false
@@ -235,27 +851,49 @@ func (s *Server) handleAgentDownload(w http.ResponseWriter, r *http.Request) {
 	s.serveDownload(w, r, ticket, err, true)
 }
 
+// serveDownload 兑换下载票据：P1 起下载确定性 tarball（dist_sha256），并在每次
+// 兑换时重新校验作品/版本状态，不信任票据签发时的快照（契约 §10.4、§10.6）。
+//
+//   - 作品下架：按实例配置返回 410/404 work_taken_down，不返回文件字节；
+//   - 私有作品：仅所有者且票据为私有签发、绑定凭证仍有效；否则 404；
+//   - 版本撤回/隔离/未发布：404 version_not_found，绝不回退到其他版本；
+//   - 归档作品：正常放行（归档不撤销票据，也不禁止后续兑换）。
 func (s *Server) serveDownload(w http.ResponseWriter, r *http.Request, ticket *model.Ticket, err error, bound bool) {
+	if err != nil || ticket == nil {
+		httpx.WriteError(w, r, s.notFound())
+		return
+	}
+	work, werr := s.getWork(r.Context(), ticket.WorkID)
+	if werr != nil {
+		httpx.WriteError(w, r, s.notFound())
+		return
+	}
+	// 下架优先于票据状态判断：旧票据兑换也必须得到 work_taken_down（410/404），
+	// 不因票据已被撤销而退化成无法区分的 404。
+	if work.ModerationState == workstate.ModerationTakenDown {
+		status := http.StatusGone
+		if s.Cfg.TakedownPublicStatus == "404" {
+			status = http.StatusNotFound
+		}
+		httpx.WriteError(w, r, httpx.Err(status, workstate.CodeWorkTakenDown, "作品已下架，下载不可用"))
+		return
+	}
+	version, verr := s.getVersionInWork(r.Context(), work.ID, ticket.VersionID)
+	if verr != nil {
+		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, workstate.CodeVersionNotFound, "指定版本不可见"))
+		return
+	}
+	if version.Status != workstate.VersionPublished {
+		// 撤回、隔离、未发布版本对外一律 version_not_found；不回退、不泄露内部状态。
+		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, workstate.CodeVersionNotFound, "指定版本不可见"))
+		return
+	}
 	actor := s.actor(r)
-	if err != nil || ticket.RevokedAt != nil || !time.Now().Before(ticket.ExpiresAt) {
+	if ticket.RevokedAt != nil || !time.Now().Before(ticket.ExpiresAt) {
 		httpx.WriteError(w, r, s.notFound())
 		return
 	}
 	if bound && (ticket.UserID == nil || !s.canUseAgentTransfer(r.Context(), actor, *ticket.UserID, ticket.AccessTokenID, auth.ScopeRead)) {
-		httpx.WriteError(w, r, s.notFound())
-		return
-	}
-	work, err := s.getWork(r.Context(), ticket.WorkID)
-	if err != nil {
-		httpx.WriteError(w, r, s.notFound())
-		return
-	}
-	version, err := s.getVersionInWork(r.Context(), work.ID, ticket.VersionID)
-	if err != nil {
-		httpx.WriteError(w, r, s.notFound())
-		return
-	}
-	if version.Status != "published" {
 		httpx.WriteError(w, r, s.notFound())
 		return
 	}
@@ -281,31 +919,72 @@ func (s *Server) serveDownload(w http.ResponseWriter, r *http.Request, ticket *m
 			return
 		}
 	}
-	data, err := s.Blob.Get(r.Context(), storage.PackageKey(version.ID))
-	if err != nil {
+	// P1 分发内容为确定性 tarball；缺失 dist 说明版本未完成生成，不做旧原始包回退。
+	distSHA := ""
+	if version.DistSHA256 != nil {
+		distSHA = *version.DistSHA256
+	}
+	key, ok := storage.BlobKey(distSHA)
+	if distSHA == "" || !ok {
 		httpx.WriteError(w, r, s.notFound())
 		return
 	}
-	// 优先使用版本保存的原始包文件名与内容类型；旧版本为空时回退既有命名。
-	name := fmt.Sprintf("%s-%s.zip", work.Title, version.Semver)
-	if version.PackageFilename != nil && strings.TrimSpace(*version.PackageFilename) != "" {
-		name = normalizeMultipartFilename(*version.PackageFilename)
+	data, gerr := s.Blob.Get(r.Context(), key)
+	if gerr != nil {
+		httpx.WriteError(w, r, s.notFound())
+		return
 	}
-	contentType := "application/octet-stream"
-	if version.PackageContentType != nil && strings.TrimSpace(*version.PackageContentType) != "" {
-		contentType = strings.TrimSpace(*version.PackageContentType)
+	bare, _ := storage.BareSHA256(distSHA)
+	if storage.SHA256Hex(data) != bare {
+		s.logger.Error("下载内容摘要与 dist_sha256 不一致", "versionId", version.ID, "distSha256", distSHA)
+		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "分发内容校验失败"))
+		return
 	}
-	disp := mime.FormatMediaType("attachment", map[string]string{"filename": name})
-	if disp == "" {
-		disp = `attachment; filename="artifact.zip"`
-	}
-	w.Header().Set("Content-Type", contentType)
-	w.Header().Set("Content-Disposition", disp)
-	w.Header().Set("Content-Length", fmt.Sprintf("%d", len(data)))
+	name := s.downloadFilename(r.Context(), work, version)
+	w.Header().Set("Content-Type", "application/gzip")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("ETag", `"`+bare+`"`)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
+}
+
+// downloadFilename 构造确定性 tarball 的下载名：<owner>-<slug>-<semver>.tgz。
+// owner 取 username、slug 取作品包标识（未回填时退回标题），并过滤路径分隔符等非法字符。
+func (s *Server) downloadFilename(ctx context.Context, work *model.Work, version *model.WorkVersion) string {
+	owner, slug := "", ""
+	if work != nil {
+		_ = s.Store.QueryRow(ctx, `select username from users where id=$1`, work.OwnerID).Scan(&owner)
+		if work.Slug != nil && *work.Slug != "" {
+			slug = *work.Slug
+		} else if work.Title != "" {
+			slug = work.Title
+		} else {
+			slug = work.ID
+		}
+	}
+	semver := "0.0.0"
+	if version != nil {
+		if version.Semver != "" {
+			semver = strings.TrimPrefix(version.Semver, "v")
+		} else {
+			semver = version.ID
+		}
+	}
+	name := strings.Trim(strings.Join([]string{owner, slug, semver}, "-"), "-")
+	name = strings.Map(func(r rune) rune {
+		switch r {
+		case '/', '\\', '"', '\r', '\n', 0:
+			return '-'
+		}
+		return r
+	}, name)
+	if runes := []rune(name); len(runes) > 120 {
+		name = string(runes[:120])
+	}
+	return name + ".tgz"
 }
 
 // ticketBindingMatchesActor 校验当前请求凭证是否正是票据签发时绑定的会话或访问令牌。
