@@ -371,8 +371,18 @@ PY
     sleep 1
   done
   [[ -n "$DB_PORT" ]] || { say "FAIL  隔离 PostgreSQL 端口未就绪"; docker logs "$PG_CONTAINER" >>"$RUN_LOG" 2>&1; exit 2; }
-  if ! docker exec "$PG_CONTAINER" pg_isready -U "$DB_USER" -d "$MAIN_DB" >/dev/null 2>&1; then
-    say "FAIL  隔离 PostgreSQL 未就绪"
+  # postgres 镜像 init 阶段会先起临时 server（pg_isready 可能通过但 POSTGRES_DB 尚未创建），
+  # 必须等到能在目标库执行 select 1 才视为就绪。
+  local db_ready=0
+  for _ in $(seq 1 240); do
+    if docker exec "$PG_CONTAINER" psql -U "$DB_USER" -d "$MAIN_DB" -tAc 'select 1' >/dev/null 2>&1; then
+      db_ready=1
+      break
+    fi
+    sleep 1
+  done
+  if [[ "$db_ready" != "1" ]]; then
+    say "FAIL  隔离 PostgreSQL 未就绪（目标库 ${MAIN_DB} 不可连接）"
     docker logs "$PG_CONTAINER" >>"$RUN_LOG" 2>&1
     exit 2
   fi

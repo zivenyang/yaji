@@ -175,6 +175,7 @@ AGENT_ISSUE_ID=""
 AGENT_ISSUE_NUM=""
 MCP_TOKEN=""
 MCP_ADMIN_TOKEN=""
+DEFAULT_OAUTH_SCOPE="yaji:read yaji:social yaji:feedback yaji:publish yaji:admin"
 CHECK_REASON=""
 CHECK_NOTE=""
 
@@ -1200,6 +1201,51 @@ m03_create_internal_issue() {
   return 0
 }
 
+m03_cursor_no_internal_id() {
+  need "$I2_ID" "内部 Issue 未创建" || return 2
+  need "$WORK_PUB" "公开作品未创建" || return 2
+  # 再造一个公开 Issue，保证 limit=1 时一定有下一页游标。
+  http_req POST "/api/works/$WORK_PUB/issues" "{\"title\":\"P2 E2E 游标分页 ${RUN_TITLE: -6}\",\"body\":\"cursor 泄漏检查\",\"visibility\":\"public\"}" user
+  [[ "$LAST_CODE" == "201" ]] || { CHECK_REASON="创建游标测试 Issue HTTP ${LAST_CODE}"; return 1; }
+  local cid; cid="$(jget issue.id)"
+  http_req GET "/api/works/$WORK_PUB/issues?limit=1" "" anon
+  [[ "$LAST_CODE" == "200" ]] || { CHECK_REASON="匿名 limit=1 列表 HTTP ${LAST_CODE}"; return 1; }
+  local cursor; cursor="$(jget nextCursor 2>/dev/null || true)"
+  if [[ -z "$cursor" || "$cursor" == "null" ]]; then
+    CHECK_REASON="公开 Issue ≥2 条时 limit=1 未返回 nextCursor（无法验证游标泄漏）"
+    return 1
+  fi
+  local leak; leak="$(python3 - "$cursor" "$I2_ID" <<'PY'
+import base64, json, sys, urllib.parse
+cur, internal = sys.argv[1], sys.argv[2]
+raw = urllib.parse.unquote(cur)
+hay = [raw]
+for variant in (raw, raw + "=" * ((4 - len(raw) % 4) % 4)):
+    for fn in (base64.urlsafe_b64decode, base64.b64decode):
+        try:
+            hay.append(fn(variant.encode()).decode("utf-8", "replace"))
+        except Exception:
+            pass
+print("LEAK" if any(internal in h for h in hay) else "ok")
+PY
+)"
+  [[ "$leak" == "ok" ]] || { CHECK_REASON="匿名列表 nextCursor 泄漏内部 Issue ID"; return 1; }
+  # 游标可用且下一页不出现内部 Issue。
+  local enc; enc="$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$cursor")"
+  http_req GET "/api/works/$WORK_PUB/issues?limit=1&cursor=$enc" "" anon
+  [[ "$LAST_CODE" == "200" ]] || { CHECK_REASON="使用 nextCursor 翻页 HTTP ${LAST_CODE}"; return 1; }
+  local bad; bad="$(python3 - "$BODY" "$I2_ID" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+items = d.get("items") or []
+print(1 if any(it.get("id") == sys.argv[2] for it in items) else 0)
+PY
+)"
+  [[ "$bad" == "0" ]] || { CHECK_REASON="匿名翻页结果出现内部 Issue"; return 1; }
+  [[ "$cid" != "" ]] || true
+  return 0
+}
+
 m03_internal_not_in_open_count() {
   need "$I2_ID" "内部 Issue 未创建" || return 2
   need "$PUBLIC_OPEN_COUNT" "公开 Issue openCount 未采集" || return 2
@@ -2077,10 +2123,10 @@ PY
 
 mcp_obj() { json_path "$BODY" "result.structuredContent.object.${1:-}" 2>/dev/null || true; }
 
-oauth_pkce_token() { # oauth_pkce_token <user|admin> → stdout token
-  local which="$1" redirect="http://127.0.0.1:53682/p2-e2e-callback"
+oauth_pkce_token() { # oauth_pkce_token <user|admin> [scope] → stdout token
+  local which="$1" redirect="http://127.0.0.1:53682/p2-e2e-callback" scope_arg="${2:-$DEFAULT_OAUTH_SCOPE}"
   local body
-  body="$(python3 -c 'import json,sys;print(json.dumps({"client_name":"p2-e2e","redirect_uris":[sys.argv[1]],"token_endpoint_auth_method":"none","grant_types":["authorization_code","refresh_token"],"response_types":["code"],"scope":"yaji:read yaji:social yaji:feedback yaji:publish yaji:admin"}))' "$redirect")"
+  body="$(python3 -c 'import json,sys;print(json.dumps({"client_name":"p2-e2e","redirect_uris":[sys.argv[1]],"token_endpoint_auth_method":"none","grant_types":["authorization_code","refresh_token"],"response_types":["code"],"scope":sys.argv[2]}))' "$redirect" "$scope_arg")"
   http_req POST /oauth/register "$body" anon
   [[ "$LAST_CODE" == "201" || "$LAST_CODE" == "200" ]] || return 1
   local client_id; client_id="$(jget client_id)"
@@ -2097,7 +2143,7 @@ PY
   verifier="$(awk '{print $1}' <<<"$pkce")"
   challenge="$(awk '{print $2}' <<<"$pkce")"
   state="$(awk '{print $3}' <<<"$pkce")"
-  local scope='yaji:read yaji:social yaji:feedback yaji:publish yaji:admin'
+  local scope="$scope_arg"
   local query
   query="$(python3 -c 'import urllib.parse,sys;print(urllib.parse.urlencode({"response_type":"code","client_id":sys.argv[1],"redirect_uri":sys.argv[2],"state":sys.argv[3],"code_challenge":sys.argv[4],"code_challenge_method":"S256","scope":sys.argv[5]}))' "$client_id" "$redirect" "$state" "$challenge" "$scope")"
   http_req GET "/oauth/authorize?$query" "" "$which"
@@ -2132,6 +2178,38 @@ m09_oauth() {
   if [[ -n "$token" && "$token" != "null" ]]; then MCP_TOKEN="$token"; CHECK_NOTE="OAuth PKCE 动态注册+授权码换取成功"; return 0; fi
   CHECK_REASON="OAuth PKCE 获取用户 Bearer 失败"
   return 1
+}
+
+m09_owner_manage_requires_publish_scope() {
+  need "$I1_ID" "公开 Issue 未创建" || return 2
+  # 只读+feedback scope 的 Bearer 不得执行 owner 管理动作（yaji:publish）。
+  local scoped; scoped="$(oauth_pkce_token user "yaji:read yaji:feedback" || true)"
+  if [[ -z "$scoped" || "$scoped" == "null" ]]; then
+    CHECK_REASON="无法获取只读+feedback scope 的 Bearer"
+    return 1
+  fi
+  mcp_tool "$scoped" yaji_manage_issue "{\"workId\":\"$WORK_PUB\",\"number\":\"$I1_NUM\",\"locked\":true}"
+  local code; code="$(python3 - "$BODY" <<'PY'
+import json, sys
+try:
+    d = json.load(open(sys.argv[1], encoding="utf-8"))
+except Exception:
+    print(""); raise SystemExit
+err = d.get("error") or {}
+data = err.get("data") if isinstance(err.get("data"), dict) else {}
+print(data.get("code") or err.get("code") or "")
+PY
+)"
+  if [[ "$MCP_CODE" != "403" && "$code" != "insufficient_scope" ]]; then
+    CHECK_REASON="缺 publish scope 的 Bearer 仍可执行 owner 管理（HTTP ${MCP_CODE} code=${code:-<无>}）"
+    return 1
+  fi
+  # 管理动作必须未被部分执行：Issue 仍为未锁定。
+  http_req GET "/api/issues/$I1_ID" "" user
+  [[ "$LAST_CODE" == "200" ]] || { CHECK_REASON="复核 Issue HTTP ${LAST_CODE}"; return 1; }
+  [[ "$(jget issue.locked)" == "false" ]] || { CHECK_REASON="缺 scope 的管理请求仍改变了 locked 状态"; return 1; }
+  CHECK_NOTE="scope=read+feedback 被拒（insufficient_scope），状态未变"
+  return 0
 }
 
 m09_initialize() {
@@ -2412,13 +2490,13 @@ LIVE_CHECK_IDS=(
   S05_public_work S06_public_work2 S07_private_work
   M01.1 M01.2 M01.3 M01.4 M01.5 M01.6 M01.7
   M02.1 M02.2 M02.3 M02.4 M02.5 M02.6
-  M03.1 M03.2 M03.3 M03.4 M03.5 M03.6 M03.7 M03.8 M03.9 M03.10
+  M03.1 M03.2 M03.3 M03.4 M03.5 M03.6 M03.7 M03.8 M03.9 M03.10 M03.11
   M04.0 M04.1 M04.2 M04.3 M04.4 M04.5 M04.6 M04.7 M04.8 M04.9 M04.10 M04.11 M04.13 M04.15 M04.16
   M05.1 M05.2 M05.3 M05.4 M05.5 M05.6 M05.7
   M06.1 M06.2 M06.3 M06.4 M06.5 M06.6 M06.7 M06.8 M06.9 M06.10
   M07.1 M07.2 M07.3 M07.4
   M08.1 M08.2 M08.3 M08.4 M08.5 M08.6 M08.7 M08.8
-  M09.1 M09.2 M09.3 M09.4 M09.5 M09.6 M09.7 M09.8 M09.9 M09.10
+  M09.1 M09.2 M09.3 M09.11 M09.4 M09.5 M09.6 M09.7 M09.8 M09.9 M09.10
   M10.1 M10.2 M10.3 M10.4 M10.5 M10.6 M10.7 M10.8
 )
 
@@ -2645,6 +2723,7 @@ run_check M02.6 "所有者软删他人评论" m02_owner_delete_comment
 section "M03 内部 Issue / 私有作品 / 转私"
 run_check M03.1 "创建内部 Issue" m03_create_internal_issue
 run_check M03.10 "内部 Issue 不泄漏到匿名 openCount" m03_internal_not_in_open_count
+run_check M03.11 "匿名列表 cursor 不泄漏内部 Issue ID" m03_cursor_no_internal_id
 run_check M03.2 "匿名读内部 Issue 404" m03_anon_internal_404
 run_check M03.3 "非参与者 404" m03_nonparticipant_404
 run_check M03.4 "指派后参与者可读" m03_participant_readable
@@ -2712,6 +2791,7 @@ section "M09 Agent-only MCP 全流程"
 run_check M09.1 "OAuth PKCE 获取用户 Bearer" m09_oauth
 run_check M09.2 "MCP initialize" m09_initialize
 run_check M09.3 "tools/list：16 个 P2 工具、旧工具删除" m09_tools_list
+run_check M09.11 "owner 管理需 yaji:publish scope（缺 scope 403 且无副作用）" m09_owner_manage_requires_publish_scope
 run_check M09.4 "MCP 创建工作" m09_create_work
 run_check M09.5 "MCP 创建内部 Issue" m09_create_issue
 run_check M09.6 "MCP 评论 Issue" m09_comment
