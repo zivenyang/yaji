@@ -143,7 +143,7 @@ func (s *Server) idempotencyMiddleware(next http.Handler) http.Handler {
 		if replay != nil {
 			// P1-13：重放前重新校验当前 actor 权限与目标作品/版本状态，禁止直接返回旧成功结果
 			// 绕过下架/转私/撤回/隔离/归档等后续状态变化。
-			if gerr := s.replayGuard(r); gerr != nil {
+			if gerr := s.replayGuard(r, *replay.Body); gerr != nil {
 				httpx.WriteError(w, r, gerr)
 				return
 			}
@@ -178,7 +178,7 @@ func (s *Server) idempotencyMiddleware(next http.Handler) http.Handler {
 //   - 若之后发生独立越权变化（actor 失权/不再是作者、目标删除/转移、scope 被撤销、
 //     票据撤销），按当前权限返回 403/404/410，且不回放敏感载荷；
 //   - 不同请求体由 idempotency request hash 在进入本函数前返回 409。
-func (s *Server) replayGuard(r *http.Request) error {
+func (s *Server) replayGuard(r *http.Request, replayBody string) error {
 	actor := s.actor(r)
 	path := r.URL.Path
 	// 管理员申诉处置：重放时申诉自身终态（accepted/rejected）是首次成功结果的一部分，
@@ -215,6 +215,13 @@ func (s *Server) replayGuard(r *http.Request) error {
 		if !admin {
 			if scopes := replayScopes(path); len(scopes) > 0 && !actorHasAnyScope(actor, scopes) {
 				return httpx.Err(http.StatusForbidden, "forbidden", "当前账号缺少重放该操作所需 scope："+strings.Join(scopes, "/"))
+			}
+			// /api/issues/{id}/... has no work id in the path; resolve and
+			// re-authorize against the Issue's current state.
+			if strings.HasPrefix(path, "/api/issues/") {
+				if gerr := s.replayIssueHTTPGuard(r.Context(), r, nil, replayBody); gerr != nil {
+					return gerr
+				}
 			}
 		}
 		return nil
@@ -263,6 +270,11 @@ func (s *Server) replayGuard(r *http.Request) error {
 				}
 				return httpx.Err(status, d.ErrorCode, d.Message)
 			}
+		}
+	}
+	if !admin {
+		if gerr := s.replayIssueHTTPGuard(r.Context(), r, work, replayBody); gerr != nil {
+			return gerr
 		}
 	}
 	if versionID != "" {

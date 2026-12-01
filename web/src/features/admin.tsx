@@ -457,7 +457,7 @@ export function AdminReportsPage() {
   const [category, setCategory] = useState<ReportCategory | 'all'>('all')
   const reports = useApiQuery(
     ['admin-reports', status, category],
-    () => api.adminReports({ status: status === 'all' ? undefined : status, category: category === 'all' ? undefined : category }),
+    () => api.allAdminReports({ status: status === 'all' ? undefined : status, category: category === 'all' ? undefined : category }),
   )
   const [decide, setDecide] = useState<{ report: AdminReport; decision: DecideReportInput['decision'] } | null>(null)
   const items = reports.data?.items ?? []

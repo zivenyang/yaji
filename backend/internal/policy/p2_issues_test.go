@@ -418,3 +418,26 @@ func TestEvaluateIssueUnknownAction(t *testing.T) {
 		t.Fatalf("未知举报动作应 400: %+v", d)
 	}
 }
+
+func TestReportPrivateTargetDeniedForAdminAndSubmit(t *testing.T) {
+	admin := Viewer{UserID: "usr_admin", Role: "admin", Scopes: []string{"yaji:admin", "yaji:feedback"}}
+	member := Viewer{UserID: "usr_member", Scopes: []string{"yaji:feedback"}}
+	private := ReportFacts{ID: "rep_1", WorkID: "wk_1", ReporterID: "usr_reporter", Status: "open", WorkVisibility: "private"}
+	if d := EvaluateReport(admin, private, ActionReadReport); d.Allowed || d.ErrorCode != "report_not_found" {
+		t.Fatalf("管理员不能读私有作品举报: %+v", d)
+	}
+	if d := EvaluateReport(admin, private, ActionAdminReport); d.Allowed || d.ErrorCode != "report_not_found" {
+		t.Fatalf("管理员不能处置私有作品举报: %+v", d)
+	}
+	if d := EvaluateReport(member, private, ActionWriteReport); d.Allowed || d.ErrorCode != "report_not_found" {
+		t.Fatalf("私有作品不能提交举报: %+v", d)
+	}
+	public := private
+	public.WorkVisibility = "public"
+	if d := EvaluateReport(member, public, ActionWriteReport); !d.Allowed {
+		t.Fatalf("公开作品应允许提交举报: %+v", d)
+	}
+	if d := EvaluateReport(admin, public, ActionAdminReport); !d.Allowed {
+		t.Fatalf("管理员应能处置公开作品举报: %+v", d)
+	}
+}

@@ -35,6 +35,9 @@ type Server struct {
 	state     syncState
 	statePath string
 
+	purgeMu     sync.Mutex
+	purgeEpochs map[string]uint64
+
 	syncMu sync.Mutex
 }
 
@@ -61,15 +64,16 @@ func NewServer(cfg Config, logger *slog.Logger) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{
-		cfg:       cfg,
-		baseURL:   base,
-		origin:    newOriginClient(base, cfg.HTTPTimeout, cfg.MaxBytes),
-		cache:     cache,
-		logger:    logger,
-		now:       time.Now,
-		flights:   newFlightGroup(),
-		state:     state,
-		statePath: statePath,
+		cfg:         cfg,
+		baseURL:     base,
+		origin:      newOriginClient(base, cfg.HTTPTimeout, cfg.MaxBytes),
+		cache:       cache,
+		logger:      logger,
+		now:         time.Now,
+		flights:     newFlightGroup(),
+		state:       state,
+		statePath:   statePath,
+		purgeEpochs: map[string]uint64{},
 	}
 	// 测试可替换 s.now；缓存时间戳跟随服务时钟。
 	s.cache.now = func() time.Time { return s.now() }
@@ -86,6 +90,32 @@ func (s *Server) Addr() string { return s.cfg.Addr }
 func (s *Server) Close() error { return nil }
 
 // originHeader 返回响应头 X-Yaji-Origin 的值（配置的单一 origin，不含凭据）。
+// purgeEpochFor / bumpPurgeEpoch 使 purge 与在途回源写入互斥：回源开始后若发生
+// purge，旧代次响应不得再写回缓存（否则 purge 成功后旧 packument 会复活）。
+func (s *Server) purgeEpochFor(pkg string) uint64 {
+	s.purgeMu.Lock()
+	defer s.purgeMu.Unlock()
+	return s.purgeEpochs[pkg]
+}
+
+func (s *Server) bumpPurgeEpoch(pkg string) uint64 {
+	s.purgeMu.Lock()
+	defer s.purgeMu.Unlock()
+	s.purgeEpochs[pkg]++
+	return s.purgeEpochs[pkg]
+}
+
+// withPurgeEpoch 在同一把锁内校验代次并执行写入，确保 purge 返回后旧响应
+// 不可能再写入缓存。只用于短小的缓存提交，不包裹 origin 网络请求。
+func (s *Server) withPurgeEpoch(pkg string, epoch uint64, fn func() error) error {
+	s.purgeMu.Lock()
+	defer s.purgeMu.Unlock()
+	if s.purgeEpochs[pkg] != epoch {
+		return errPurgeRace
+	}
+	return fn()
+}
+
 func (s *Server) originHeader() string {
 	return strings.TrimRight(strings.TrimSpace(s.cfg.Origin), "/")
 }
@@ -274,6 +304,7 @@ func (s *Server) handlePurge(w http.ResponseWriter, r *http.Request) {
 		s.writeMirrorError(w, r, errInvalidRequest())
 		return
 	}
+	s.bumpPurgeEpoch(pkg)
 	var purged int
 	var err error
 	if version == "" {

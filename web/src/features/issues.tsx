@@ -74,12 +74,8 @@ function IssueListPage({ workId, search, onSearch }: {
     ['work-labels', workId, issuesQuery.data ? 'read' : 'idle'],
     async () => issuesQuery.data ? api.workLabels(workId) : [],
   )
-  // 契约列表只返回 items/nextCursor；筛选时另取一次未筛选列表计算 open/closed 计数。
-  const countsNeeded = Boolean(search.state || search.label || search.author)
-  const countsQuery = useApiQuery(
-    ['work-issue-counts', workId, viewer, countsNeeded ? 'on' : 'off'],
-    async () => countsNeeded ? api.listWorkIssues(workId, { limit: 100 }) : null,
-  )
+  // 列表响应直接带完整 openCount/closedCount（服务端按查看者可见性聚合），
+  // 不再用 limit=100 的当前页 items 推导总数。
   const [createOpen, setCreateOpen] = useState(false)
   const [extra, setExtra] = useState<Issue[]>([])
   const [cursor, setCursor] = useState<string | null>(null)
@@ -95,9 +91,8 @@ function IssueListPage({ workId, search, onSearch }: {
   useEffect(() => { setAuthorDraft(search.author ?? '') }, [search.author])
 
   const issues = [...(issuesQuery.data?.items ?? []), ...extra]
-  const countsSource = countsNeeded ? countsQuery.data : issuesQuery.data
-  const counts = countsSource
-    ? { open: countsSource.openCount, closed: countsSource.closedCount }
+  const counts = issuesQuery.data
+    ? { open: issuesQuery.data.openCount, closed: issuesQuery.data.closedCount }
     : { open: work?.issues.openCount ?? 0, closed: 0 }
   const createBlock = work ? issueWriteBlockCode(work, null, user, 'create') : null
 

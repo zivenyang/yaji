@@ -206,7 +206,7 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, name string, args 
 	s.runUploadCleanupHooks(uploadHooks)
 	if replay != nil {
 		// P1-13：MCP 幂等重放同样先按当前角色/作品/版本状态重新授权。
-		if gerr := s.mcpReplayGuard(r, actor, name, canonical); gerr != nil {
+		if gerr := s.mcpReplayGuard(r, actor, name, canonical, *replay.Body); gerr != nil {
 			return nil, gerr
 		}
 		if err := json.Unmarshal([]byte(*replay.Body), &result); err != nil {
@@ -226,7 +226,7 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, name string, args 
 // 同 actor/key/body 首次成功后的重放：动作自身终态（已归档/已下架/已撤回/已隔离/
 // 已处理申诉）允许回放首次结果；只有独立越权变化（失权/转移/删除/scope 撤销/票据撤销）
 // 才按当前权限拒绝，且不回放敏感载荷。不同请求体已由 request hash 返回 409。
-func (s *Server) mcpReplayGuard(r *http.Request, actor *auth.Actor, name string, canonical []byte) *mcp.ToolError {
+func (s *Server) mcpReplayGuard(r *http.Request, actor *auth.Actor, name string, canonical []byte, replayBody string) *mcp.ToolError {
 	var args map[string]any
 	_ = json.Unmarshal(canonical, &args)
 	workID, _ := args["workId"].(string)
@@ -269,6 +269,10 @@ func (s *Server) mcpReplayGuard(r *http.Request, actor *auth.Actor, name string,
 		return toolErr("forbidden", "当前授权缺少重放该操作所需 scope："+scope, errorNextSteps("forbidden"))
 	}
 	if workID == "" {
+		if name == "yaji_create_issue" || name == "yaji_comment_issue" || name == "yaji_update_issue" ||
+			name == "yaji_manage_issue" || name == "yaji_manage_issue_labels" {
+			return s.replayIssueMCPTarget(r.Context(), r, actor, name, args, replayBody)
+		}
 		return nil
 	}
 	work, err := s.getWork(r.Context(), workID)
@@ -294,6 +298,12 @@ func (s *Server) mcpReplayGuard(r *http.Request, actor *auth.Actor, name string,
 		d := policy.EvaluateWork(pv, wf, policy.ActionReadMetadata)
 		if !d.Allowed {
 			return toolErr(d.ErrorCode, d.Message, errorNextSteps(d.ErrorCode))
+		}
+	}
+	if name == "yaji_create_issue" || name == "yaji_comment_issue" || name == "yaji_update_issue" ||
+		name == "yaji_manage_issue" || name == "yaji_manage_issue_labels" {
+		if gerr := s.replayIssueMCPTarget(r.Context(), r, actor, name, args, replayBody); gerr != nil {
+			return gerr
 		}
 	}
 	if versionID == "" {

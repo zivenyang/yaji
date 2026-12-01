@@ -16,6 +16,9 @@ type originStatusResult struct {
 	resp *originResponse
 }
 
+// errPurgeRace 表示回源期间发生了 purge；旧代次响应必须丢弃并重试。
+var errPurgeRace = errors.New("mirror purge raced cache fill")
+
 func (e *originStatusResult) Error() string {
 	return fmt.Sprintf("origin status %d", e.resp.Status)
 }
@@ -53,47 +56,64 @@ func originFilePath(owner, slug, version, filePath string) string {
 func (s *Server) refreshPackument(ctx context.Context, owner, slug string) (*packumentResult, error) {
 	key := packumentKey(owner, slug)
 	pkg := packageKey(owner, slug)
-	cached, hasCached := s.cache.Get(key)
-	inm := ""
-	if hasCached {
-		inm = cached.ETag
-	}
-	resp, err := s.origin.get(ctx, originPackumentPath(owner, slug), nil, inm)
-	if err != nil {
-		return nil, err
-	}
-	if resp.Status == 304 {
+	for attempt := 0; attempt < 2; attempt++ {
+		epoch := s.purgeEpochFor(pkg)
+		cached, hasCached := s.cache.Get(key)
+		inm := ""
 		if hasCached {
-			if err := s.cache.Touch(key, s.now()); err != nil {
-				s.logger.Warn("更新 packument 校验时间失败", "package", pkg, "error", err)
-			}
-			doc, derr := s.packumentDocFromEntry(cached)
-			if derr != nil {
-				return nil, derr
-			}
-			return &packumentResult{entry: cached, doc: doc}, nil
+			inm = cached.ETag
 		}
-		// 没有本地表示却收到 304（异常 origin）：退回无条件请求，再按状态处理。
-		resp, err = s.origin.get(ctx, originPackumentPath(owner, slug), nil, "")
+		resp, err := s.origin.get(ctx, originPackumentPath(owner, slug), nil, inm)
 		if err != nil {
 			return nil, err
 		}
 		if resp.Status == 304 {
-			return nil, fmt.Errorf("%w: 无条件请求仍返回 304", errUpstreamPayload)
+			if hasCached {
+				// 304 + purge 竞态：不能把旧表示重新 Touch 成新代次。
+				if s.purgeEpochFor(pkg) != epoch {
+					continue
+				}
+				if err := s.withPurgeEpoch(pkg, epoch, func() error {
+					return s.cache.Touch(key, s.now())
+				}); err != nil {
+					if errors.Is(err, errPurgeRace) {
+						continue
+					}
+					return nil, err
+				}
+				doc, derr := s.packumentDocFromEntry(cached)
+				if derr != nil {
+					return nil, derr
+				}
+				return &packumentResult{entry: cached, doc: doc}, nil
+			}
+			// 没有本地表示却收到 304（异常 origin）：退回无条件请求，再按状态处理。
+			resp, err = s.origin.get(ctx, originPackumentPath(owner, slug), nil, "")
+			if err != nil {
+				return nil, err
+			}
+			if resp.Status == 304 {
+				return nil, fmt.Errorf("%w: 无条件请求仍返回 304", errUpstreamPayload)
+			}
+		}
+		switch resp.Status {
+		case 200:
+			pr, serr := s.storePackument(key, pkg, epoch, resp)
+			if errors.Is(serr, errPurgeRace) {
+				continue
+			}
+			return pr, serr
+		case 404, 410:
+			s.purgePackageQuiet(pkg)
+			return nil, &originStatusResult{resp: resp}
+		default:
+			return nil, errOriginUnavailable()
 		}
 	}
-	switch resp.Status {
-	case 200:
-		return s.storePackument(key, pkg, resp)
-	case 404, 410:
-		s.purgePackageQuiet(pkg)
-		return nil, &originStatusResult{resp: resp}
-	default:
-		return nil, errOriginUnavailable()
-	}
+	return nil, errPurgeRace
 }
 
-func (s *Server) storePackument(key, pkg string, resp *originResponse) (*packumentResult, error) {
+func (s *Server) storePackument(key, pkg string, epoch uint64, resp *originResponse) (*packumentResult, error) {
 	doc, err := parsePackument(resp.Body)
 	if err != nil {
 		return nil, err
@@ -106,7 +126,9 @@ func (s *Server) storePackument(key, pkg string, resp *originResponse) (*packume
 		ETag:        resp.ETag,
 		Header:      resp.Header,
 	}
-	if err := s.cache.Put(entry, resp.Body); err != nil {
+	if err := s.withPurgeEpoch(pkg, epoch, func() error {
+		return s.cache.Put(entry, resp.Body)
+	}); err != nil {
 		return nil, err
 	}
 	stored, _ := s.cache.Get(key)

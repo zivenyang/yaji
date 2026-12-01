@@ -1,0 +1,213 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"yaji/internal/auth"
+	"yaji/internal/httpx"
+	"yaji/internal/issues"
+	"yaji/internal/mcp"
+	"yaji/internal/model"
+	"yaji/internal/policy"
+)
+
+// replayIssueIDs extracts the current Issue/comment target from an HTTP write
+// path. For a create response there is no target in the path yet, so the
+// stored success body is used to find the created Issue/comment.
+func replayIssueIDs(path, body string) (issueID, commentID string) {
+	path = strings.Trim(path, "/")
+	parts := strings.Split(path, "/")
+	for i, part := range parts {
+		switch part {
+		case "issues":
+			if i+1 < len(parts) {
+				issueID = parts[i+1]
+				if issueID == "comments" || issueID == "" {
+					issueID = ""
+				}
+				if i+2 < len(parts) && parts[i+2] == "comments" && i+3 < len(parts) {
+					commentID = parts[i+3]
+				}
+			}
+		case "comments":
+			if issueID != "" && i+1 < len(parts) {
+				commentID = parts[i+1]
+			}
+		}
+	}
+	// POST /api/works/{workId}/issues has no Issue id in the path.
+	if issueID == "" && body != "" {
+		issueID = issueIDFromReplayBody(body)
+	}
+	// POST /api/issues/{id}/comments has no comment id in the path.
+	if commentID == "" && body != "" && strings.HasSuffix(path, "/comments") {
+		commentID = commentIDFromReplayBody(body)
+	}
+	return issueID, commentID
+}
+
+func issueIDFromReplayBody(body string) string {
+	var v struct {
+		Issue struct {
+			ID string `json:"id"`
+		} `json:"issue"`
+		IssueID string `json:"issueId"`
+	}
+	if json.Unmarshal([]byte(body), &v) == nil {
+		if v.Issue.ID != "" {
+			return v.Issue.ID
+		}
+		return v.IssueID
+	}
+	return ""
+}
+
+func commentIDFromReplayBody(body string) string {
+	var v struct {
+		Comment struct {
+			ID string `json:"id"`
+		} `json:"comment"`
+		CommentID string `json:"commentId"`
+	}
+	if json.Unmarshal([]byte(body), &v) == nil {
+		if v.Comment.ID != "" {
+			return v.Comment.ID
+		}
+		return v.CommentID
+	}
+	return ""
+}
+
+// replayIssueTarget re-checks the *current* read policy of the Issue/comment
+// before a stored success response is replayed. Without this a cached 201 can
+// keep exposing a body after an administrator hides the Issue or soft-deletes
+// a comment.
+func (s *Server) replayIssueTarget(ctx context.Context, r *http.Request, work *model.Work, issueID, commentID string) error {
+	issueID = strings.TrimSpace(issueID)
+	if issueID == "" {
+		return nil
+	}
+	actor := s.actor(r)
+	viewerID := ""
+	if actor != nil {
+		viewerID = actor.User.ID
+	}
+	svc := s.issueService()
+
+	var issue *issues.Issue
+	var err error
+	if work == nil {
+		// /api/issues/{id}/... has no work id in the path. Only an iss_ id can
+		// be resolved without a work scope; numeric ids need a work context.
+		if !strings.HasPrefix(issueID, "iss_") {
+			return httpx.Err(http.StatusNotFound, "issue_not_found", "Issue 不存在")
+		}
+		issue, err = svc.GetByID(ctx, issueID, viewerID)
+		if err != nil {
+			return httpx.Err(http.StatusNotFound, "issue_not_found", "Issue 不存在")
+		}
+		work, err = s.getWork(ctx, issue.WorkID)
+		if err != nil {
+			return httpx.Err(http.StatusNotFound, "issue_not_found", "Issue 不存在")
+		}
+	} else if strings.HasPrefix(issueID, "iss_") {
+		issue, err = svc.GetByID(ctx, issueID, viewerID)
+		if err == nil && issue.WorkID != work.ID {
+			return httpx.Err(http.StatusNotFound, "issue_not_found", "Issue 不存在")
+		}
+	} else {
+		number, nerr := strconv.Atoi(issueID)
+		if nerr != nil || number < 1 {
+			return httpx.Err(http.StatusNotFound, "issue_not_found", "Issue 不存在")
+		}
+		issue, err = svc.GetByNumber(ctx, work.ID, number, viewerID)
+	}
+	if err != nil {
+		return httpx.Err(http.StatusNotFound, "issue_not_found", "Issue 不存在")
+	}
+
+	d := policy.EvaluateIssue(policyViewerForActor(actor), s.issueWorkFacts(work), issuePolicyFacts(issue), policy.ActionReadIssue)
+	if !d.Allowed {
+		status := d.HTTPStatus
+		if d.ErrorCode == "work_taken_down" && s.Cfg.TakedownPublicStatus == "404" {
+			status = http.StatusNotFound
+		}
+		msg := d.Message
+		if msg == "" {
+			msg = "Issue 不存在"
+		}
+		return httpx.Err(status, d.ErrorCode, msg)
+	}
+
+	if commentID != "" {
+		comment, cerr := svc.GetComment(ctx, issue.ID, commentID)
+		if cerr != nil || comment.DeletedAt != nil {
+			return issues.ErrCommentNotFound()
+		}
+	}
+	return nil
+}
+
+// replayIssueMCPTarget applies the same current-read check for MCP replays.
+func (s *Server) replayIssueMCPTarget(ctx context.Context, r *http.Request, actor *auth.Actor, name string, args map[string]any, body string) *mcp.ToolError {
+	if actor == nil {
+		return toolErr("unauthorized", "重放写请求需要有效身份", errorNextSteps("unauthorized"))
+	}
+	workID, _ := args["workId"].(string)
+	issueID, _ := args["issueId"].(string)
+	commentID, _ := args["commentId"].(string)
+	// A create response has no id in arguments; use the stored result.
+	if issueID == "" && (name == "yaji_create_issue" || name == "yaji_comment_issue") {
+		issueID, commentID = replayIssueIDs("", body)
+	}
+	if name == "yaji_comment_issue" && commentID == "" {
+		commentID = commentIDFromReplayBody(body)
+	}
+	if issueID == "" && name == "yaji_update_issue" {
+		if number, ok := args["number"].(float64); ok {
+			issueID = strconv.Itoa(int(number))
+		}
+	}
+	if issueID == "" {
+		return nil
+	}
+	var work *model.Work
+	if workID != "" {
+		var err error
+		work, err = s.getWork(ctx, workID)
+		if err != nil {
+			return toolErr("not_found", "作品不存在（目标已删除）", errorNextSteps("not_found"))
+		}
+	}
+	if err := s.replayIssueTarget(ctx, r, work, issueID, commentID); err != nil {
+		var ae *httpx.APIError
+		if errors.As(err, &ae) {
+			return toolErr(ae.Code, ae.Message, errorNextSteps(ae.Code))
+		}
+		if de := issues.AsError(err); de != nil {
+			return toolErr(de.Code, de.Message, errorNextSteps(de.Code))
+		}
+		return toolErr("internal", "重放校验失败", nil)
+	}
+	return nil
+}
+
+// replayIssueHTTPGuard is called after the generic work/version replay guard
+// for non-admin HTTP writes.
+func (s *Server) replayIssueHTTPGuard(ctx context.Context, r *http.Request, work *model.Work, body string) error {
+	switch r.Method {
+	case http.MethodPost, http.MethodPatch, http.MethodDelete, http.MethodPut:
+	default:
+		return nil
+	}
+	issueID, commentID := replayIssueIDs(r.URL.Path, body)
+	if issueID == "" {
+		return nil
+	}
+	return s.replayIssueTarget(ctx, r, work, issueID, commentID)
+}

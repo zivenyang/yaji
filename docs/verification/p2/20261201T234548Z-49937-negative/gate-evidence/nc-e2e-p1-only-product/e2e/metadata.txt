@@ -1,0 +1,17 @@
+script=p2-e2e.sh
+runId=nc-e2e-p1-only-product
+tag=e2e
+mode=live
+strict=1
+startedAt=2026-12-01T23:45:58Z
+gitCommit=5294b62f2da04869945819f51aa71d9f9da7497a
+gitBranch=p2-remediation
+baseUrl=http://127.0.0.1:50477
+expectInstanceId=yaji-p2-negative-stub
+evidenceDir=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-remediation/docs/verification/p2/20261201T234548Z-49937-negative/gate-evidence/nc-e2e-p1-only-product/e2e
+user=linjian other=mingjing admin=admin
+curl=/Users/yangziwen/anaconda3/bin/curl
+python=/Users/yangziwen/anaconda3/bin/python3
+finishedAt=2026-12-01T23:45:59Z
+pass=4 fail=3 skip=0 blocked=0 checks=7
+result=FAIL

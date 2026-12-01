@@ -1,0 +1,14 @@
+{
+  "id": "M09.9",
+  "label": "MCP 列表/标签/镜像状态",
+  "method": "GET",
+  "path": "/api/issues/iss_gsdhad72imqug8j6ck3g",
+  "httpStatus": "200",
+  "bytes": 596,
+  "sha256": "ffca7f92cea112f627eb6038fa3c3a52df11fb94652020bfb8457d16a703693a",
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "256"
+  }
+}

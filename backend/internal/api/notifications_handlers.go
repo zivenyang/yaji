@@ -13,6 +13,7 @@ import (
 	"errors"
 	"net/http"
 
+	"yaji/internal/auth"
 	"yaji/internal/httpx"
 	"yaji/internal/notifications"
 	"yaji/internal/policy"
@@ -41,12 +42,40 @@ func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request)
 		s.writeNotificationError(w, r, err)
 		return
 	}
+	page.Items = s.filterReadableIssueNotifications(r, actor, page.Items)
 	httpx.SetCache(w, string(d.Cache), d.Vary)
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"items":       page.Items,
 		"nextCursor":  page.NextCursor,
 		"unreadCount": page.UnreadCount,
 	})
+}
+
+// filterReadableIssueNotifications 在通知读取时重新授权 Issue 资源：
+// hide/转私/下架后，历史通知不能再暴露已失去读取权限的 issueId/title/正文定位信息。
+// 通知本身不属于 Issue 读取授权的一部分；不可读的 Issue 通知整条丢弃。
+func (s *Server) filterReadableIssueNotifications(r *http.Request, actor *auth.Actor, items []notifications.View) []notifications.View {
+	out := make([]notifications.View, 0, len(items))
+	for _, item := range items {
+		if item.IssueID == nil || *item.IssueID == "" {
+			out = append(out, item)
+			continue
+		}
+		issue, err := s.issueService().GetByID(r.Context(), *item.IssueID, actor.User.ID)
+		if err != nil {
+			continue
+		}
+		work, err := s.getWork(r.Context(), issue.WorkID)
+		if err != nil {
+			continue
+		}
+		d := policy.EvaluateIssue(policyViewer(actor), s.issueWorkFacts(work), issuePolicyFacts(issue), policy.ActionReadIssue)
+		if !d.Allowed {
+			continue
+		}
+		out = append(out, item)
+	}
+	return out
 }
 
 type markNotificationsReadRequest struct {

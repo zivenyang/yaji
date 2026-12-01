@@ -79,7 +79,10 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 		    where r.status in ('open','reviewing')
 		      and (w.visibility='public' or (w.moderation_state='taken_down' and w.ever_public))),
 		 (select count(*) from issues i join works w on w.id=i.work_id
-		    where i.state='open' and i.deleted_at is null and w.visibility='public' and i.visibility='public'),
+		    where i.state='open' and i.deleted_at is null and i.hidden_at is null
+		      and i.visibility='public' and w.visibility='public'
+		      and w.issues_enabled and w.issues_visibility='public'
+		      and w.moderation_state <> 'taken_down'),
 		 (select count(*) from notifications where read_at is null),
 		 (select count(*) from work_appeals where status='open'),
 		 (select count(*) from work_versions where status='quarantined'),

@@ -496,7 +496,9 @@ func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []mode
 	// owner 额外计本作品的内部 open Issue（owner 视角恒 private,no-store）。
 	openByWork := map[string]openIssueCount{}
 	if rows, err := db.All[openIssueCount](ctx, s.Store, `select i.work_id,
-			count(*) filter (where i.visibility='public' and w.visibility='public' and w.issues_visibility='public') as public_open,
+			count(*) filter (where i.visibility='public' and w.visibility='public'
+				and w.issues_enabled and w.issues_visibility='public'
+				and w.moderation_state <> 'taken_down') as public_open,
 			count(*) as owner_open
 		from issues i join works w on w.id=i.work_id
 		where i.work_id = any($1) and i.state='open' and i.deleted_at is null and i.hidden_at is null

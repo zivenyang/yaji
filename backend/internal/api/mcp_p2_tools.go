@@ -184,6 +184,31 @@ func (s *Server) DispatchP2Tool(r *http.Request, actor *auth.Actor, name string,
 		}
 		return ""
 	}
+	getText := func(k string) string {
+		raw, ok := a[k]
+		if !ok {
+			return ""
+		}
+		var text string
+		if err := json.Unmarshal(raw, &text); err != nil {
+			return ""
+		}
+		return text
+	}
+	getNullableText := func(k string) (any, bool) {
+		raw, ok := a[k]
+		if !ok {
+			return nil, false
+		}
+		if string(raw) == "null" {
+			return nil, true
+		}
+		var text string
+		if err := json.Unmarshal(raw, &text); err != nil {
+			return nil, false
+		}
+		return text, true
+	}
 	has := func(k string) bool { _, ok := a[k]; return ok }
 	getBool := func(k string) (bool, bool, *mcp.ToolError) {
 		raw, ok := a[k]
@@ -245,9 +270,34 @@ func (s *Server) DispatchP2Tool(r *http.Request, actor *auth.Actor, name string,
 			return 0, nil, err, true
 		}
 		q := url.Values{}
-		for _, k := range []string{"state", "label", "author", "limit", "cursor"} {
+		for _, k := range []string{"state", "author", "limit", "cursor"} {
 			if v := get(k); v != "" {
 				q.Set(k, v)
+			}
+		}
+		if label := get("label"); label != "" {
+			// Schema 接受标签名或 labelId；HTTP 只按 label_id 过滤。
+			if strings.HasPrefix(label, "lbl_") {
+				q.Set("label", label)
+			} else {
+				lstatus, lbody, lterr := do("GET", "/api/works/"+esc(get("workId"))+"/labels", nil)
+				if lterr != nil {
+					return lstatus, nil, lterr, true
+				}
+				found := ""
+				if items, ok := lbody["items"].([]any); ok {
+					for _, raw := range items {
+						item, _ := raw.(map[string]any)
+						if name, _ := item["name"].(string); strings.EqualFold(name, label) {
+							found, _ = item["id"].(string)
+							break
+						}
+					}
+				}
+				if found == "" {
+					return 0, nil, badToolArgs("标签不存在：" + label), true
+				}
+				q.Set("label", found)
 			}
 		}
 		path := "/api/works/" + esc(get("workId")) + "/issues"
@@ -322,9 +372,9 @@ func (s *Server) DispatchP2Tool(r *http.Request, actor *auth.Actor, name string,
 		if err := required("workId", "title"); err != nil {
 			return 0, nil, err, true
 		}
-		payload := map[string]any{"title": get("title")}
-		if v := get("body"); v != "" {
-			payload["body"] = v
+		payload := map[string]any{"title": getText("title")}
+		if has("body") {
+			payload["body"] = getText("body")
 		}
 		if v := get("visibility"); v != "" {
 			payload["visibility"] = v
@@ -337,17 +387,20 @@ func (s *Server) DispatchP2Tool(r *http.Request, actor *auth.Actor, name string,
 		if err := required("issueId", "body"); err != nil {
 			return 0, nil, err, true
 		}
-		status, body, terr = do("POST", "/api/issues/"+esc(get("issueId"))+"/comments", map[string]any{"body": get("body")})
+		status, body, terr = do("POST", "/api/issues/"+esc(get("issueId"))+"/comments", map[string]any{"body": getText("body")})
 	case "yaji_update_issue":
 		path, perr := issuePath()
 		if perr != nil {
 			return 0, nil, perr, true
 		}
 		payload := map[string]any{}
-		for _, k := range []string{"title", "body", "state"} {
-			if v := get(k); v != "" {
-				payload[k] = v
+		for _, k := range []string{"title", "body"} {
+			if has(k) {
+				payload[k] = getText(k)
 			}
+		}
+		if v := get("state"); v != "" {
+			payload["state"] = v
 		}
 		if v := get("stateReason"); v != "" {
 			payload["stateReason"] = v
@@ -383,10 +436,11 @@ func (s *Server) DispatchP2Tool(r *http.Request, actor *auth.Actor, name string,
 		} else if ok {
 			payload["deleted"] = deleted
 		}
-		for _, k := range []string{"visibility", "fixedVersionId"} {
-			if v := get(k); v != "" {
-				payload[k] = v
-			}
+		if v := get("visibility"); v != "" {
+			payload["visibility"] = v
+		}
+		if v, ok := getNullableText("fixedVersionId"); ok {
+			payload["fixedVersionId"] = v
 		}
 		if labels, ok, serr := getStrings("labels"); serr != nil {
 			return 0, nil, serr, true
@@ -520,8 +574,16 @@ func P2ToolStatus(name string, body map[string]any) string {
 			}
 		}
 		return "decided"
+	case "yaji_get_mirror_status":
+		if configured, ok := body["configured"].(bool); ok && !configured {
+			return "unconfigured"
+		}
+		if healthy, ok := body["healthy"].(bool); ok && !healthy {
+			return "unhealthy"
+		}
+		return "ok"
 	case "yaji_list_issues", "yaji_get_issue", "yaji_list_issue_labels", "yaji_list_notifications",
-		"yaji_list_my_reports", "yaji_list_reports", "yaji_get_mirror_status":
+		"yaji_list_my_reports", "yaji_list_reports":
 		return "ok"
 	default:
 		return ""
@@ -578,7 +640,9 @@ func P2ErrorNextSteps(code string) []string {
 		return []string{"先调用 yaji_whoami 确认身份", "需要新授权时重新 OAuth 授权（不要复用过期令牌）"}
 	case "insufficient_scope", "forbidden":
 		return []string{"检查所需 scope：issue/举报写操作需 yaji:feedback，所有者管理需 yaji:publish，治理需 yaji:admin", "确认当前账号角色与资源所有权"}
-	case "issue_not_found", "comment_not_found", "report_not_found", "not_found":
+	case "report_not_found":
+		return []string{"用 yaji_list_my_reports 查自己的举报；管理员用 yaji_list_reports 复核", "私有/已删除举报对无权者不暴露存在性"}
+	case "issue_not_found", "comment_not_found", "not_found":
 		return []string{"用 yaji_list_issues 或 yaji_get_work 核对对象 ID 与可见性", "私有/内部/已删除资源对无权者不暴露存在性"}
 	case "issue_locked":
 		return []string{"Issue 已锁定：仅作品所有者/管理员可评论", "所有者用 yaji_manage_issue 解锁后重试"}

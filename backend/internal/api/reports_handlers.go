@@ -66,6 +66,14 @@ func adminReportViewFrom(rp *reports.Report) adminReportView {
 }
 
 // reportWorkFacts 用举报行投影的作品列构造策略事实（管理员队列作品可读性判定）。
+func reportPolicyFacts(rp *reports.Report) policy.ReportFacts {
+	return policy.ReportFacts{
+		ID: rp.ID, WorkID: rp.WorkID, ReporterID: rp.ReporterID, Status: rp.Status,
+		WorkVisibility: rp.WorkVisibility, WorkModerationState: rp.WorkModerationState,
+		WorkArchived: rp.WorkArchivedAt != nil,
+	}
+}
+
 func reportWorkFacts(rp *reports.Report) policy.WorkFacts {
 	return policy.WorkFactsFrom(rp.WorkID, rp.WorkOwnerID, rp.WorkVisibility, rp.WorkModerationState,
 		rp.WorkArchivedAt != nil, false, false)
@@ -120,7 +128,10 @@ func (s *Server) handleSubmitReport(w http.ResponseWriter, r *http.Request) {
 		s.writePolicyError(w, r, workDecision)
 		return
 	}
-	writeDecision := policy.EvaluateReport(policyViewer(actor), policy.ReportFacts{WorkID: work.ID}, policy.ActionWriteReport)
+	writeDecision := policy.EvaluateReport(policyViewer(actor), policy.ReportFacts{
+		WorkID: work.ID, WorkVisibility: work.Visibility,
+		WorkModerationState: work.ModerationState, WorkArchived: work.ArchivedAt != nil,
+	}, policy.ActionWriteReport)
 	if !writeDecision.Allowed {
 		s.writePolicyError(w, r, writeDecision)
 		return
@@ -171,17 +182,21 @@ func (s *Server) handleMyReports(w http.ResponseWriter, r *http.Request) {
 	items := make([]reportView, 0, len(page.Items))
 	for i := range page.Items {
 		rp := &page.Items[i]
-		d := policy.EvaluateReport(viewer, policy.ReportFacts{
-			ID: rp.ID, WorkID: rp.WorkID, ReporterID: rp.ReporterID, Status: rp.Status,
-		}, policy.ActionReadReport)
+		d := policy.EvaluateReport(viewer, reportPolicyFacts(rp), policy.ActionReadReport)
 		if !d.Allowed {
 			continue
 		}
 		items = append(items, reportViewFrom(rp))
 	}
 	resp := reportListResponse{Items: items}
-	if page.HasMore && len(page.Items) > 0 {
-		resp.NextCursor = encodeReportCursor(&page.Items[len(page.Items)-1])
+	var lastVisible *reports.Report
+	for i := range page.Items {
+		if policy.EvaluateReport(viewer, reportPolicyFacts(&page.Items[i]), policy.ActionReadReport).Allowed {
+			lastVisible = &page.Items[i]
+		}
+	}
+	if page.HasMore && lastVisible != nil {
+		resp.NextCursor = encodeReportCursor(lastVisible)
 	}
 	cacheDecision := policy.CacheForList(viewer)
 	httpx.SetCache(w, policy.MetadataCacheControl(cacheDecision), policy.VaryHeader(cacheDecision))
@@ -232,11 +247,10 @@ func (s *Server) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 	}
 	viewer := policyViewer(s.actor(r))
 	items := make([]adminReportView, 0, len(page.Items))
+	var lastVisible *reports.Report
 	for i := range page.Items {
 		rp := &page.Items[i]
-		reportDecision := policy.EvaluateReport(viewer, policy.ReportFacts{
-			ID: rp.ID, WorkID: rp.WorkID, ReporterID: rp.ReporterID, Status: rp.Status,
-		}, policy.ActionReadReport)
+		reportDecision := policy.EvaluateReport(viewer, reportPolicyFacts(rp), policy.ActionReadReport)
 		if !reportDecision.Allowed {
 			continue
 		}
@@ -246,10 +260,11 @@ func (s *Server) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		items = append(items, adminReportViewFrom(rp))
+		lastVisible = rp
 	}
 	resp := adminReportListResponse{Items: items}
-	if page.HasMore && len(page.Items) > 0 {
-		resp.NextCursor = encodeReportCursor(&page.Items[len(page.Items)-1])
+	if page.HasMore && lastVisible != nil {
+		resp.NextCursor = encodeReportCursor(lastVisible)
 	}
 	httpx.SetCache(w, policy.MetadataCacheControl(gate), policy.VaryHeader(gate))
 	httpx.WriteJSON(w, http.StatusOK, resp)
@@ -283,9 +298,7 @@ func (s *Server) handleAdminDecideReport(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	// 终态再次处置由 policy 统一产出 409 report_not_open。
-	decideGate := policy.EvaluateReport(policyViewer(actor), policy.ReportFacts{
-		ID: rp.ID, WorkID: rp.WorkID, ReporterID: rp.ReporterID, Status: rp.Status,
-	}, policy.ActionAdminReport)
+	decideGate := policy.EvaluateReport(policyViewer(actor), reportPolicyFacts(rp), policy.ActionAdminReport)
 	if !decideGate.Allowed {
 		s.writePolicyError(w, r, decideGate)
 		return

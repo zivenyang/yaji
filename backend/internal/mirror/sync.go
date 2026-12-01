@@ -142,17 +142,19 @@ func (s *Server) SyncNow(ctx context.Context) (SyncSummary, error) {
 	snapshot := s.loadCatalogSnapshot()
 	catalogPackages := map[string]bool{}
 
-	// 1. catalog 增量（since + cursor 分页）。
-	nextSince := since
+	// 1. catalog 增量（固定本轮 since + cursor 分页）。
+	// 分页期间绝不能推进 since：同一 UpdatedAt 可能跨页，源站以
+	// updated_at > since 过滤，推进会永久漏掉同时间戳的下一页条目。
 	cursor := ""
+	var highWater *time.Time
 	for page := 0; ; page++ {
 		if page > 10000 {
 			recordErr("catalog", errors.New("分页超过上限"))
 			break
 		}
 		query := url.Values{}
-		if nextSince != nil {
-			query.Set("since", nextSince.UTC().Format(time.RFC3339Nano))
+		if since != nil {
+			query.Set("since", since.UTC().Format(time.RFC3339Nano))
 		}
 		if cursor != "" {
 			query.Set("cursor", cursor)
@@ -198,16 +200,24 @@ func (s *Server) SyncNow(ctx context.Context) (SyncSummary, error) {
 			if item.UpdatedAt.IsZero() {
 				continue
 			}
-			if nextSince == nil || item.UpdatedAt.After(*nextSince) {
+			if highWater == nil || item.UpdatedAt.After(*highWater) {
 				t := item.UpdatedAt.UTC()
-				nextSince = &t
+				highWater = &t
 			}
 		}
-		s.commitCatalogProgress(nextSince)
 		if cp.NextCursor == "" {
 			break
 		}
 		cursor = cp.NextCursor
+	}
+	// 只有整轮 catalog/包/制品都成功后才推进高水位。任何暂时失败都会让下一轮
+	// 从原 since 重试，避免“失败包被跳过且永不回补”；404/410 tombstone 是成功清理。
+	if summary.Errors == 0 {
+		if cerr := s.commitCatalogProgress(highWater); cerr != nil {
+			recordErr("state", cerr)
+		}
+	} else if highWater != nil {
+		s.logger.Warn("catalog 存在失败项，保留旧 since 以便重试", "since", since, "highWater", highWater)
 	}
 
 	// 2. 每轮重验所有已缓存 packument（不依赖 catalog tombstone；私有/下架包会 404/410）。
@@ -254,14 +264,11 @@ func (s *Server) SyncNow(ctx context.Context) (SyncSummary, error) {
 	// 4. 持久化 catalog 快照（过滤掉已无 packument 的包）。
 	s.storeCatalogSnapshot(snapshot)
 
-	// 5. 状态：任何单项失败都不更新 lastSyncAt，但保留已取得的 catalog 进度。
+	// 5. 状态：catalog 高水位已由 commitCatalogProgress 在完整成功时推进；
+	// 这里只记录本轮结果。任何单项失败都不更新 lastSyncAt。
 	now := s.now()
 	s.stateMu.Lock()
 	s.state.LastAttemptAt = &now
-	if nextSince != nil {
-		copied := *nextSince
-		s.state.CatalogSince = &copied
-	}
 	if len(errs) == 0 {
 		s.state.LastSyncAt = &now
 		s.state.LastError = ""
@@ -272,7 +279,16 @@ func (s *Server) SyncNow(ctx context.Context) (SyncSummary, error) {
 	lastError := s.state.LastError
 	s.stateMu.Unlock()
 	if stateErr != nil {
+		// 状态文件无法持久化本身也必须反映到内存健康；否则 Status() 会
+		// 继续报告 healthy=true，尽管本轮 SyncNow 已失败。
+		stateMsg := truncateMessage("state: "+stateErr.Error(), 800)
+		s.stateMu.Lock()
+		s.state.LastError = stateMsg
+		s.stateMu.Unlock()
 		recordErr("state", stateErr)
+		if lastError == "" {
+			lastError = stateMsg
+		}
 	}
 	if len(errs) > 0 {
 		return summary, errors.New(lastError)
@@ -280,10 +296,10 @@ func (s *Server) SyncNow(ctx context.Context) (SyncSummary, error) {
 	return summary, nil
 }
 
-// commitCatalogProgress 每处理完一页 catalog 就持久化游标，网络中断后可续传。
-func (s *Server) commitCatalogProgress(since *time.Time) {
+// commitCatalogProgress 只在一轮 catalog 完整成功（含包/制品）后推进高水位。
+func (s *Server) commitCatalogProgress(since *time.Time) error {
 	if since == nil {
-		return
+		return nil
 	}
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
@@ -293,7 +309,9 @@ func (s *Server) commitCatalogProgress(since *time.Time) {
 	s.state.LastAttemptAt = &now
 	if err := saveSyncState(s.statePath, s.state); err != nil {
 		s.logger.Error("持久化同步游标失败", "error", err)
+		return fmt.Errorf("持久化同步游标失败: %w", err)
 	}
+	return nil
 }
 
 // ensureArtifacts 为某个已刷新 packument 补齐 manifest/dist/files 并清理已撤回版本。

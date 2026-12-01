@@ -1,0 +1,123 @@
+{
+  "issue": {
+    "id": "iss_gsdhad72imqug8j6ck3g",
+    "workId": "wk_jofc4a0sj0q5gfh8be5g",
+    "number": 1,
+    "title": "P2 E2E 作者 feedback scope 编辑",
+    "body": "匿名可读的公开 Issue",
+    "author": {
+      "id": "usr_seedlinjian",
+      "displayName": "林见"
+    },
+    "state": "open",
+    "stateReason": null,
+    "visibility": "public",
+    "locked": false,
+    "versionContextId": null,
+    "fixedVersionId": null,
+    "labels": [],
+    "assignees": [],
+    "commentCount": 1,
+    "hidden": false,
+    "createdAt": "2026-12-01T23:43:35.578879Z",
+    "updatedAt": "2026-12-01T23:43:41.568779Z",
+    "editedAt": "2026-12-01T23:43:40.353679Z",
+    "closedAt": null,
+    "closedBy": null,
+    "capabilities": {
+      "canEdit": true,
+      "canComment": true,
+      "canClose": true,
+      "canReopen": false,
+      "canLock": true,
+      "canManage": true,
+      "canDelete": true,
+      "canSetVisibility": true
+    }
+  },
+  "comments": [
+    {
+      "id": "cmt_grvbif295c7ql6h5t100",
+      "issueId": "iss_gsdhad72imqug8j6ck3g",
+      "author": {
+        "id": "usr_seedmingjing",
+        "displayName": "明镜"
+      },
+      "body": "其他用户编辑后的评论",
+      "createdAt": "2026-12-01T23:43:36.388539Z",
+      "editedAt": "2026-12-01T23:43:36.584098Z"
+    }
+  ],
+  "timeline": [
+    {
+      "id": "evt_611enijtnau57gtrge50",
+      "type": "opened",
+      "actor": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "payload": {
+        "number": 1,
+        "visibility": "public"
+      },
+      "createdAt": "2026-12-01T23:43:35.578879Z"
+    },
+    {
+      "id": "evt_0t95mhd51jr6acv6nt6g",
+      "type": "edited",
+      "actor": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "payload": {
+        "to": {
+          "title": "P2 E2E 作者 feedback scope 编辑"
+        },
+        "from": {
+          "title": "P2 E2E 公开 Issue P2 E2E 20261201T234327Z 45519"
+        }
+      },
+      "createdAt": "2026-12-01T23:43:40.353679Z"
+    },
+    {
+      "id": "evt_7a5ralri3st3k7rhlg7g",
+      "type": "hidden",
+      "actor": {
+        "id": "usr_seedadmin",
+        "displayName": "应急管理员"
+      },
+      "payload": {},
+      "createdAt": "2026-12-01T23:43:40.512251Z"
+    },
+    {
+      "id": "evt_80to3dro9jqqa5c5nsv0",
+      "type": "unhidden",
+      "actor": {
+        "id": "usr_seedadmin",
+        "displayName": "应急管理员"
+      },
+      "payload": {},
+      "createdAt": "2026-12-01T23:43:40.652771Z"
+    },
+    {
+      "id": "evt_4oeg79c265dlhij8eb0g",
+      "type": "hidden",
+      "actor": {
+        "id": "usr_seedadmin",
+        "displayName": "应急管理员"
+      },
+      "payload": {},
+      "createdAt": "2026-12-01T23:43:41.304506Z"
+    },
+    {
+      "id": "evt_3fbp72ht5nrlg7jejhj0",
+      "type": "unhidden",
+      "actor": {
+        "id": "usr_seedadmin",
+        "displayName": "应急管理员"
+      },
+      "payload": {},
+      "createdAt": "2026-12-01T23:43:41.568779Z"
+    }
+  ]
+}

@@ -283,6 +283,11 @@ finish() {
   FINISHED=1
   cleanup
   if [[ "$rc" -eq 0 && "$MODE" == "live" ]]; then
+    local minimum_checks=$(( ${#LIVE_CHECK_IDS[@]} + 2 )) # 业务清单 + inventory/evidence 两项
+    if [[ "$CHECK_TOTAL" -lt "$minimum_checks" || "$PASS" -eq 0 ]]; then
+      say "FAIL  门禁未执行完整：checks=${CHECK_TOTAL} pass=${PASS}，最少 ${minimum_checks}"
+      rc=1
+    fi
     if [[ "$FAIL" -gt 0 || ( "$STRICT" == "1" && ( "$SKIP" -gt 0 || "$BLOCKED" -gt 0 ) ) || "$EVIDENCE_FAIL" -gt 0 || "$CLEANUP_FAIL" -gt 0 ]]; then
       rc=1
     fi
@@ -1098,6 +1103,27 @@ m01_get_by_id() {
   http_req GET "/api/issues/$I1_ID" "" anon
   [[ "$LAST_CODE" == "200" ]] || { CHECK_REASON="按 ID 读 HTTP ${LAST_CODE}"; return 1; }
   [[ "$(jget issue.id)" == "$I1_ID" ]] || { CHECK_REASON="按 ID 读返回的 id 不符"; return 1; }
+  return 0
+}
+
+m01_replay_hidden_issue() {
+  need "$WORK_PUB" "公开作品未创建" || return 2
+  local key="p2e2e-replay-${RUN_LABEL}-issue"
+  local body title secret jar="$JAR_OTHER" csrf="$CSRF_OTHER"
+  title="P2 E2E 幂等隐藏重放 ${RUN_TITLE}"
+  secret="Sensitive body must not replay ${RUN_TITLE}"
+  body="$(python3 -c 'import json,sys;print(json.dumps({"title":sys.argv[1],"body":sys.argv[2],"visibility":"public"}))' "$title" "$secret")"
+  local code
+  code="$(curl -sS -o "$BODY" -D "$HDRS" -w '%{http_code}' --max-time 60 -X POST     -b "$jar" -c "$jar" -H "X-CSRF-Token: $csrf"     -H 'Content-Type: application/json' -H "Idempotency-Key: $key"     --data "$body" "$BASE_URL/api/works/$WORK_PUB/issues" 2>>"$TMP/curl.err")" || code="000"
+  [[ "$code" == "201" ]] || { CHECK_REASON="幂等创建 Issue HTTP ${code}"; return 1; }
+  local iid; iid="$(jget issue.id 2>/dev/null || true)"
+  [[ -n "$iid" && "$iid" != "null" ]] || { CHECK_REASON="幂等创建响应缺 issue.id"; return 1; }
+  http_req POST "/api/admin/issues/$iid/moderate" '{"action":"hide","reason":"e2e 幂等重放回归"}' admin
+  [[ "$LAST_CODE" == "200" ]] || { CHECK_REASON="隐藏幂等 Issue HTTP ${LAST_CODE}"; return 1; }
+  code="$(curl -sS -o "$BODY" -D "$HDRS" -w '%{http_code}' --max-time 60 -X POST     -b "$jar" -c "$jar" -H "X-CSRF-Token: $csrf"     -H 'Content-Type: application/json' -H "Idempotency-Key: $key"     --data "$body" "$BASE_URL/api/works/$WORK_PUB/issues" 2>>"$TMP/curl.err")" || code="000"
+  [[ "$code" == "404" ]] || { CHECK_REASON="隐藏后同键重放应 404，实际 ${code}"; return 1; }
+  if grep -q "$secret" "$BODY" 2>/dev/null; then CHECK_REASON="隐藏后重放泄漏旧正文"; return 1; fi
+  CHECK_NOTE="issue=${iid}"
   return 0
 }
 
@@ -2695,7 +2721,7 @@ m10_work_card_fields() {
 LIVE_CHECK_IDS=(
   S01_instance S02_login_owner S03_login_other S04_login_admin
   S05_public_work S06_public_work2 S07_private_work
-  M01.1 M01.2 M01.3 M01.4 M01.5 M01.6 M01.7
+  M01.1 M01.2 M01.3 M01.4 M01.5 M01.6 M01.7 M01.8
   M02.1 M02.2 M02.3 M02.4 M02.5 M02.6
   M03.1 M03.2 M03.3 M03.4 M03.5 M03.6 M03.7 M03.8 M03.9 M03.10 M03.11
   M04.0 M04.1 M04.2 M04.3 M04.4 M04.5 M04.6 M04.7 M04.8 M04.9 M04.10 M04.11 M04.13 M04.15 M04.16 M04.17
@@ -2881,10 +2907,7 @@ case "$MODE" in
 esac
 
 if [[ "$ISOLATED" == "1" ]]; then
-  if ! start_isolated_stack; then
-    rc=$?
-    exit "$rc"
-  fi
+  start_isolated_stack || exit $?
 fi
 preflight_target || exit 2
 if ! verify_instance; then
@@ -2918,6 +2941,7 @@ run_check M01.4 "匿名创建 401 unauthorized" m01_anon_create_401
 run_check M01.5 "按 issueId 读取（匿名）" m01_get_by_id
 run_check M01.6 "列表 state 筛选" m01_list_filter
 run_check M01.7 "匿名 WorkCard issues.openCount ≥1" m01_work_open_count
+run_check M01.8 "隐藏后同键重放返回 404 且不泄漏正文" m01_replay_hidden_issue
 
 section "M02 评论：登录评论/编辑/越权/软删"
 run_check M02.1 "其他用户登录评论 201" m02_comment_login

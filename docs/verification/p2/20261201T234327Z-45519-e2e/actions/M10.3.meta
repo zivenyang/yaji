@@ -1,0 +1,14 @@
+{
+  "id": "M10.3",
+  "label": "分页 limit + 非法游标 400 invalid_cursor",
+  "method": "GET",
+  "path": "/api/works/wk_jofc4a0sj0q5gfh8be5g/issues?limit=1&cursor=not-a-valid-cursor",
+  "httpStatus": "400",
+  "bytes": 83,
+  "sha256": "d61ad2b191fee56008b5c1ccb7210b00cd71952326649ef8635c6f4d95a70c9c",
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "83"
+  }
+}

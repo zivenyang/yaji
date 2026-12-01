@@ -1,0 +1,14 @@
+{
+  "id": "M09.10",
+  "label": "失败返回 nextSteps + 旧工具不可用",
+  "method": "GET",
+  "path": "/api/issues/iss_gsdhad72imqug8j6ck3g",
+  "httpStatus": "200",
+  "bytes": 102,
+  "sha256": "016bf03fb85535bc3479cf0176111e0baf2611c223d3b2d200625ca30d2dba91",
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "256"
+  }
+}

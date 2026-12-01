@@ -2,6 +2,7 @@ package mirror
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -305,5 +306,59 @@ func TestSyncStatusCounts(t *testing.T) {
 	}
 	if status2.Packuments != 1 {
 		t.Fatalf("重启后 packument 计数 = %d", status2.Packuments)
+	}
+}
+
+// TestSyncSameTimestampAcrossPages 回归 P1-3：同一 UpdatedAt 跨页不能因推进 since 漏包。
+func TestSyncSameTimestampAcrossPages(t *testing.T) {
+	f := newFakeOrigin(t)
+	f.pageSize = 2
+	same := f.baseTime.Add(10 * time.Minute)
+	var names []string
+	for _, slug := range []string{"alpha", "beta", "gamma"} {
+		pkg := f.addPackage("linjian", slug)
+		pkg.UpdatedAt = same
+		f.addVersion(pkg, "1.0.0", map[string][]byte{"SKILL.md": []byte("# " + slug + "\n")})
+		names = append(names, slug)
+	}
+	srv, ts := newTestMirror(t, ModeSync, f.URL(), nil)
+	summary := mustSync(t, srv)
+	if summary.Packages != 3 {
+		t.Fatalf("同时间戳三个包应全部同步，实际 %+v", summary)
+	}
+	f.setDown(true)
+	for _, slug := range names {
+		resp := doGET(t, pkgBaseURL(ts.URL, "linjian", slug), nil)
+		requireStatus(t, resp, http.StatusOK)
+	}
+}
+
+// TestPurgeEpochRejectsInFlightWrite 证明 purge 后旧代次回源响应不能写入缓存。
+func TestPurgeEpochRejectsInFlightWrite(t *testing.T) {
+	f := newFakeOrigin(t)
+	srv, _ := newTestMirror(t, ModeProxy, f.URL(), nil)
+	pkg := packageKey("linjian", "alpha")
+	oldEpoch := srv.purgeEpochFor(pkg)
+	srv.bumpPurgeEpoch(pkg)
+	called := false
+	err := srv.withPurgeEpoch(pkg, oldEpoch, func() error { called = true; return nil })
+	if !errors.Is(err, errPurgeRace) || called {
+		t.Fatalf("旧代次写入应被拒绝，err=%v called=%v", err, called)
+	}
+}
+
+// TestSyncStateSaveFailureUnhealthy 回归 P2-9：状态文件写失败不能报告 healthy=true。
+func TestSyncStateSaveFailureUnhealthy(t *testing.T) {
+	f := newFakeOrigin(t)
+	pkg := f.addPackage("linjian", "alpha")
+	f.addVersion(pkg, "1.0.0", map[string][]byte{"SKILL.md": []byte("# alpha\n")})
+	srv, _ := newTestMirror(t, ModeSync, f.URL(), nil)
+	srv.statePath = t.TempDir() // 目录不能作为文件原子替换目标
+	if _, err := srv.SyncNow(context.Background()); err == nil {
+		t.Fatal("状态文件不可写时 SyncNow 应返回错误")
+	}
+	st := srv.Status()
+	if st.Healthy || st.LastError == "" {
+		t.Fatalf("状态持久化失败后应 unhealthy 且有错误，实际 %+v", st)
 	}
 }

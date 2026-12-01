@@ -1,0 +1,18 @@
+script=p2-migration-drill.sh
+runId=20261201T234534Z-48969
+tag=migration
+mode=live
+startedAt=2026-12-01T23:45:34Z
+gitCommit=5294b62f2da04869945819f51aa71d9f9da7497a
+gitBranch=p2-remediation
+pgImage=postgres:16-alpine
+migrationsDir=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-remediation/backend/migrations
+evidenceDir=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-remediation/docs/verification/p2/20261201T234534Z-48969-migration
+psql=/opt/homebrew/opt/libpq/bin/psql
+pgDump=/opt/homebrew/opt/libpq/bin/pg_dump
+docker=/usr/local/bin/docker
+go=/opt/homebrew/bin/go
+bootstrap=2026-12-01T23:45:34Z
+finishedAt=2026-12-01T23:45:46Z
+pass=60 fail=0 skip=0 blocked=0 checks=60
+result=PASS

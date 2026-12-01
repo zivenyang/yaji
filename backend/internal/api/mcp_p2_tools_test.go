@@ -155,3 +155,16 @@ func TestDispatchP2ToolHandledContract(t *testing.T) {
 		t.Fatalf("缺参应 invalid_params: handled=%v terr=%+v", handled, terr)
 	}
 }
+
+func TestP2ToolStatusMirrorUnconfigured(t *testing.T) {
+	if got := P2ToolStatus("yaji_get_mirror_status", map[string]any{"configured": false}); got != "unconfigured" {
+		t.Fatalf("未配置镜像状态 = %q，期望 unconfigured", got)
+	}
+	if got := P2ToolStatus("yaji_get_mirror_status", map[string]any{"configured": true, "healthy": false}); got != "unhealthy" {
+		t.Fatalf("不健康镜像状态 = %q，期望 unhealthy", got)
+	}
+	steps := P2ToolNextSteps("yaji_get_mirror_status", "unconfigured")
+	if len(steps) == 0 || !strings.Contains(steps[0], "YAJI_MIRROR_STATUS_URL") {
+		t.Fatalf("未配置镜像 nextSteps 不可执行: %v", steps)
+	}
+}

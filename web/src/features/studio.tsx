@@ -68,9 +68,9 @@ function StudioContent({ user }: { user: User }) {
   useEffect(() => { if (search.create === '1') setCreateOpen(true) }, [search.create])
   const worksQuery = useApiQuery(['me-works', user.id], () => api.meWorks())
   // 待办 = 我维护作品上的 Issues（role=owner）；我提交的 = 我创建的 Issues + 举报。
-  const todoQuery = useApiQuery(['my-issues-owner', user.id], () => api.myIssues('owner'))
-  const authoredQuery = useApiQuery(['my-issues-author', user.id], () => api.myIssues('author'))
-  const reportsQuery = useApiQuery(['my-reports', user.id], () => api.myReports())
+  const todoQuery = useApiQuery(['my-issues-owner', user.id], () => api.allMyIssues('owner'))
+  const authoredQuery = useApiQuery(['my-issues-author', user.id], () => api.allMyIssues('author'))
+  const reportsQuery = useApiQuery(['my-reports', user.id], () => api.allMyReports())
 
   function closeCreate() {
     setCreateOpen(false)

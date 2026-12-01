@@ -290,7 +290,12 @@ func (s *Server) handleListIssues(w http.ResponseWriter, r *http.Request) {
 		items = append(items, s.buildIssueView(r, work, issue))
 		lastVisible = issue
 	}
-	resp := issueListResponse{Items: items}
+	openCount, closedCount, cerr := s.issueCountsForList(r, work)
+	if cerr != nil {
+		s.writeIssueError(w, r, cerr)
+		return
+	}
+	resp := issueListResponse{Items: items, OpenCount: openCount, ClosedCount: closedCount}
 	// 游标只从“实际返回的可见 Issue”编码：被过滤掉的 internal/hidden Issue
 	// 不得通过 nextCursor 泄露 id/updatedAt；整页被过滤时 fail closed 不返回游标。
 	if page.HasMore && lastVisible != nil {
@@ -298,6 +303,21 @@ func (s *Server) handleListIssues(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.SetCache(w, policy.MetadataCacheControl(listDecision), policy.VaryHeader(listDecision))
 	httpx.WriteJSON(w, http.StatusOK, resp)
+}
+
+// issueCountsForList 返回当前查看者可见的 Issue 总数（不分页/不按筛选），
+// 与 WorkCard/策略口径一致：owner 含内部/hidden；其他仅 effective public。
+func (s *Server) issueCountsForList(r *http.Request, work *model.Work) (int64, int64, error) {
+	actor := s.actor(r)
+	owner := actor != nil && actor.User.ID == work.OwnerID
+	var open, closed int64
+	err := s.Store.QueryRow(r.Context(), `select
+			count(*) filter (where state='open'),
+			count(*) filter (where state='closed')
+		from issues
+		where work_id=$1 and deleted_at is null
+		  and ($2::boolean or (visibility='public' and hidden_at is null))`, work.ID, owner).Scan(&open, &closed)
+	return open, closed, err
 }
 
 // handleCreateIssue 是 POST /api/works/{workId}/issues。

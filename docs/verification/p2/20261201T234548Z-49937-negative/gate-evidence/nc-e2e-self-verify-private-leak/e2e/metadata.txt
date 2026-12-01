@@ -1,0 +1,17 @@
+script=p2-e2e.sh
+runId=nc-e2e-self-verify-private-leak
+tag=e2e
+mode=self-verify
+strict=1
+startedAt=2026-12-01T23:45:49Z
+gitCommit=5294b62f2da04869945819f51aa71d9f9da7497a
+gitBranch=p2-remediation
+baseUrl=<未设置>
+expectInstanceId=<未设置>
+evidenceDir=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-remediation/docs/verification/p2/20261201T234548Z-49937-negative/gate-evidence/nc-e2e-self-verify-private-leak/e2e
+user=linjian other=mingjing admin=admin
+curl=/Users/yangziwen/anaconda3/bin/curl
+python=/Users/yangziwen/anaconda3/bin/python3
+finishedAt=2026-12-01T23:45:49Z
+pass=11 fail=0 skip=0 blocked=0 checks=11
+result=SELF-VERIFY-PASS

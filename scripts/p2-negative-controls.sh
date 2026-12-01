@@ -391,17 +391,25 @@ if result.get("result") != "PASS":
     print("拒收：result 不是 PASS（%s）" % result.get("result"))
     raise SystemExit(2)
 try:
-    fail = int(result.get("fail", "0"))
-    skip = int(result.get("skip", "0"))
+    fail = int(result.get("fail", "-1"))
+    skip = int(result.get("skip", "-1"))
     checks = int(result.get("checks", "0"))
+    passed = int(result.get("pass", "-1"))
+    exit_code = int(result.get("exitCode", "-1"))
 except Exception:
     print("拒收：计数缺失/非法")
     raise SystemExit(1)
 if fail != 0 or skip != 0:
     print("拒收：PASS 但 fail=%d skip=%d（SKIP/FAIL 不得算 PASS）" % (fail, skip))
     raise SystemExit(1)
-if checks <= 0:
-    print("拒收：PASS 但 checks=0（无真实断言）")
+if exit_code != 0:
+    print("拒收：PASS 但 exitCode=%d" % exit_code)
+    raise SystemExit(1)
+if checks <= 0 or passed <= 0:
+    print("拒收：PASS 但 checks=%d pass=%d（无真实断言）" % (checks, passed))
+    raise SystemExit(1)
+if passed != checks:
+    print("拒收：PASS 但 pass=%d != checks=%d" % (passed, checks))
     raise SystemExit(1)
 try:
     log = open(path + "/run.log", encoding="utf-8", errors="replace").read()
@@ -416,8 +424,17 @@ if "未通过" in log or "B禁" in log:
     print("拒收：PASS 但 run.log 记录未通过")
     raise SystemExit(1)
 ids = [ln.strip() for ln in checks_file.splitlines() if ln.strip()]
-if len(ids) < checks:
-    print("拒收：checks.txt 条目 %d < 声明 checks %d" % (len(ids), checks))
+if len(ids) != checks or len(set(ids)) != len(ids):
+    print("拒收：checks.txt 条目=%d 唯一=%d，声明 checks=%d" % (len(ids), len(set(ids)), checks))
+    raise SystemExit(1)
+log_ids = re.findall(r"^PASS\s+(\S+)\s", log, re.M)
+if len(log_ids) != passed or len(set(log_ids)) != len(log_ids):
+    print("拒收：run.log PASS 行=%d 唯一=%d，声明 pass=%d" % (len(log_ids), len(set(log_ids)), passed))
+    raise SystemExit(1)
+if set(log_ids) != set(ids):
+    missing = sorted(set(ids) - set(log_ids))
+    extra = sorted(set(log_ids) - set(ids))
+    print("拒收：checks/run.log 不一致 missing=%s extra=%s" % (missing[:5], extra[:5]))
     raise SystemExit(1)
 print("接受：证据与计数一致")
 raise SystemExit(0)
@@ -496,11 +513,11 @@ case_fake_pass_auditor() {
   local dir="$OUT/cases/fake-pass-auditor"
   mkdir -p "$dir/forged" "$dir/clean"
   # 伪造：result=PASS 但 run.log 含 FAIL、且 pass/skip 计数被篡改。
-  printf 'script=fake\nresult=PASS\npass=3\nfail=0\nskip=0\nchecks=3\n' >"$dir/forged/result.txt"
+  printf 'script=fake\nresult=PASS\npass=3\nfail=0\nskip=0\nchecks=3\nexitCode=0\n' >"$dir/forged/result.txt"
   printf 'PASS M01.1 ok\nFAIL M01.2 契约不符\nPASS M01.3 ok\n' >"$dir/forged/run.log"
   printf 'M01.1\nM01.2\nM01.3\n' >"$dir/forged/checks.txt"
   # 干净证据：必须被接受。
-  printf 'script=fake\nresult=PASS\npass=2\nfail=0\nskip=0\nchecks=2\n' >"$dir/clean/result.txt"
+  printf 'script=fake\nresult=PASS\npass=2\nfail=0\nskip=0\nchecks=2\nexitCode=0\n' >"$dir/clean/result.txt"
   printf 'PASS M01.1 ok\nPASS M01.2 ok\n' >"$dir/clean/run.log"
   printf 'M01.1\nM01.2\n' >"$dir/clean/checks.txt"
   local rc=0
@@ -590,11 +607,13 @@ say "证据目录：$OUT"
 
 case "$MODE" in
   self-check)
-    self_check
+    if ! self_check; then
+      say "自检失败。"
+      exit 1
+    fi
     say ""
-    [[ "$?" -eq 0 ]] && { say "自检完成：用例脚本语法/依赖满足。"; exit 0; }
-    say "自检失败。"
-    exit 1
+    say "自检完成：用例脚本语法/依赖满足。"
+    exit 0
     ;;
   self-test)
     nc_self_test_mode

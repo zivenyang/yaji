@@ -85,8 +85,10 @@ type issueDetailResponse struct {
 
 // issueListResponse 是 Issue 列表响应。
 type issueListResponse struct {
-	Items      []issueView `json:"items"`
-	NextCursor string      `json:"nextCursor,omitempty"`
+	Items       []issueView `json:"items"`
+	NextCursor  string      `json:"nextCursor,omitempty"`
+	OpenCount   int64       `json:"openCount"`
+	ClosedCount int64       `json:"closedCount"`
 }
 
 // issueMutationResponse 是写动作响应（额外 operationId 便于续办/审计定位）。

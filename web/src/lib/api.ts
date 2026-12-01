@@ -597,8 +597,25 @@ class ApiClient {
   }
 
   /** role=author 我提交的；role=owner 我维护作品的待办。 */
-  async myIssues(role: 'author' | 'owner' = 'author'): Promise<IssueListResponse> {
-    return mapIssueList(await this.request<unknown>(`/api/me/issues${buildQuery({ role })}`))
+  async myIssues(role: 'author' | 'owner' = 'author', cursor?: string, limit = 100): Promise<IssueListResponse> {
+    return mapIssueList(await this.request<unknown>(`/api/me/issues${buildQuery({ role, cursor, limit })}`))
+  }
+
+  /** 拉全量“我提交/我维护”的 Issues，避免 UI 只展示第一页。 */
+  async allMyIssues(role: 'author' | 'owner' = 'author'): Promise<IssueListResponse> {
+    const items: Issue[] = []
+    const seen = new Set<string>()
+    let cursor: string | null = null
+    let first: IssueListResponse | null = null
+    do {
+      const page: IssueListResponse = await this.myIssues(role, cursor ?? undefined)
+      first ??= page
+      items.push(...page.items)
+      cursor = page.nextCursor
+      if (cursor && seen.has(cursor)) break
+      if (cursor) seen.add(cursor)
+    } while (cursor)
+    return { ...(first ?? { items: [], nextCursor: null, openCount: 0, closedCount: 0 }), items, nextCursor: null }
   }
 
   // ---- reports（P2 §3.1；替代旧 feedback report） -------------------------
@@ -612,8 +629,23 @@ class ApiClient {
   }
 
   /** 我提交的举报状态；响应不含 internalReason。 */
-  async myReports(): Promise<Page<Report>> {
-    return toPage(await this.request<unknown>('/api/me/reports'), mapReport, ['reports', 'items'])
+  async myReports(cursor?: string, limit = 100): Promise<Page<Report>> {
+    return toPage(await this.request<unknown>(`/api/me/reports${buildQuery({ cursor, limit })}`), mapReport, ['reports', 'items'])
+  }
+
+  /** 拉全量“我提交的举报”，避免 Studio 只显示第一页。 */
+  async allMyReports(): Promise<Page<Report>> {
+    const items: Report[] = []
+    const seen = new Set<string>()
+    let cursor: string | null = null
+    do {
+      const page = await this.myReports(cursor ?? undefined)
+      items.push(...page.items)
+      cursor = page.nextCursor
+      if (cursor && seen.has(cursor)) break
+      if (cursor) seen.add(cursor)
+    } while (cursor)
+    return { items, nextCursor: null }
   }
 
 
@@ -718,6 +750,21 @@ class ApiClient {
       limit: query.limit,
       cursor: query.cursor,
     })}`))
+  }
+
+  /** 管理端举报队列全量分页；筛选条件变化时从空 cursor 重新拉取。 */
+  async allAdminReports(query: Omit<AdminReportQuery, 'cursor'> = {}): Promise<Page<AdminReport>> {
+    const items: AdminReport[] = []
+    const seen = new Set<string>()
+    let cursor: string | null = null
+    do {
+      const page = await this.adminReports({ ...query, cursor: cursor ?? undefined })
+      items.push(...page.items)
+      cursor = page.nextCursor
+      if (cursor && seen.has(cursor)) break
+      if (cursor) seen.add(cursor)
+    } while (cursor)
+    return { items, nextCursor: null }
   }
 
   /** 举报处置：reviewing/resolved/dismissed；处置不自动下架内容。 */

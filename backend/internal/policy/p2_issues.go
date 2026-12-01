@@ -90,10 +90,13 @@ type IssueFacts struct {
 // ReportFacts 是举报策略事实；作品可读性由调用方在 f 之外先按现有 workstate.ReadError 校验。
 // Status 为空表示“新建/列表”等无单条状态的场景。
 type ReportFacts struct {
-	ID         string
-	WorkID     string
-	ReporterID string
-	Status     string
+	ID                  string
+	WorkID              string
+	ReporterID          string
+	Status              string
+	WorkVisibility      string
+	WorkModerationState string
+	WorkArchived        bool
 }
 
 // WorkFactsForIssues 用作品真实 Issues 设置覆盖 WorkFacts 的安全缺省。
@@ -330,6 +333,11 @@ func EvaluateReport(v Viewer, f ReportFacts, action Action) Decision {
 			return allowed(true, false, false) // 提交者本人；恒 private,no-store
 		}
 		if v.IsAdmin() && v.HasScope("yaji:admin") {
+			// P2 举报边界：管理员只能治理公开/已下架作品上的举报；
+			// private 作品无 break-glass，不能因 admin 同时是 owner 而放宽。
+			if f.WorkVisibility != "" && f.WorkVisibility != "public" {
+				return deny(codeReportNotFound, 404, "举报不存在")
+			}
 			return allowed(true, false, false) // 管理员治理读
 		}
 		// 404 不泄露举报存在性；举报永不出现在公开/提交者以外响应。
@@ -341,10 +349,22 @@ func EvaluateReport(v Viewer, f ReportFacts, action Action) Decision {
 		if !v.HasScope("yaji:feedback") {
 			return deny(codeInsufficientScope, 403, "当前授权缺少作用域 yaji:feedback")
 		}
+		if f.WorkVisibility != "" {
+			if f.WorkVisibility != "public" {
+				// 私有作品举报不存在；不能因为 owner 能读私有作品而走通用读守卫。
+				return deny(codeReportNotFound, 404, "举报不存在")
+			}
+			if f.WorkModerationState == "taken_down" {
+				return deny(workstate.CodeWorkTakenDown, 410, "作品已下架")
+			}
+		}
 		return allowed(true, false, false) // 举报恒 private,no-store
 	case ActionAdminReport:
 		if !v.IsAdmin() || !v.HasScope("yaji:admin") {
 			return deny(codeForbidden, 403, "需要管理员权限")
+		}
+		if f.WorkVisibility != "" && f.WorkVisibility != "public" {
+			return deny(codeReportNotFound, 404, "举报不存在")
 		}
 		// 终态不可再次处置（plan §2.2）；状态机细节由 reports 领域包再校验。
 		if f.Status == ReportStatusResolved || f.Status == ReportStatusDismissed {
@@ -380,7 +400,7 @@ func EvaluateAdminMirror(v Viewer) Decision {
 
 // issueEffectivePublic 计算 Issue 的 effective public（plan §4 决策表定义）。
 func issueEffectivePublic(w WorkFacts, f IssueFacts) bool {
-	if w.Visibility != "public" || w.IssuesVisibility != IssuesVisibilityPublic {
+	if !w.IssuesEnabled || w.Visibility != "public" || w.IssuesVisibility != IssuesVisibilityPublic {
 		return false
 	}
 	if f.Visibility != IssuesVisibilityPublic || f.Hidden || f.Deleted {

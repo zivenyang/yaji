@@ -698,6 +698,18 @@ scenario_backup_restore() {
   section "S5 备份恢复（pg_dump → pg_restore 到独立库）"
   local src="$MAIN_DB" dst="${MAIN_DB}_restore"
   local dump="$OUT/sql/postgres.dump"
+  # S5 不只验证表存在：写入 Issue/评论/通知/软删与 fixedVersion 状态后，
+  # 恢复库必须逐项保留，避免“备份可执行但 P2 核心数据未验证”。
+  psql_db "$src" -q -c "insert into issues(id,work_id,number,author_id,title,body,state,visibility,fixed_version_id,created_at,updated_at)
+    values ('iss_p2_backup','wk_p2_pub',99,'usr_p2_owner','备份 Issue','正文','open','public','ver_p2_pub',now(),now())
+    on conflict (id) do nothing;
+    insert into issue_comments(id,issue_id,author_id,body,created_at,deleted_at)
+    values ('cmt_p2_backup','iss_p2_backup','usr_p2_reporter','备份评论',now(),now())
+    on conflict (id) do nothing;
+    insert into notifications(id,user_id,type,work_id,issue_id,payload,dedupe_key,created_at)
+    values ('ntf_p2_backup','usr_p2_owner','issue_opened','wk_p2_pub','iss_p2_backup','{\"title\":\"备份 Issue\"}','s5-backup',now())
+    on conflict (id) do nothing;" >>"$OUT/sql/psql.log" 2>&1 || { fail_check "s5_fixture_write" "写入备份夹具失败"; return; }
+
   if pg_dump_cmd "$src" "$dump"; then
     pass_check "s5_dump" "pg_dump -Fc 备份成功" "$(wc -c <"$dump" | tr -d ' ') bytes"
   else
@@ -725,6 +737,12 @@ scenario_backup_restore() {
   fi
   v="$(sql_scalar "$dst" "select count(*) from users where username in ('p2owner','p2reporter')")"
   check_eq "s5_users_readable" "恢复库用户数据可读" "2" "$v"
+  v="$(sql_scalar "$dst" "select count(*) from issues where id='iss_p2_backup' and fixed_version_id='ver_p2_pub' and visibility='public'")"
+  check_eq "s5_issue_restored" "恢复后 Issue/fixedVersion 保留" "1" "$v"
+  v="$(sql_scalar "$dst" "select count(*) from issue_comments where id='cmt_p2_backup' and deleted_at is not null")"
+  check_eq "s5_comment_restored" "恢复后软删评论保留" "1" "$v"
+  v="$(sql_scalar "$dst" "select count(*) from notifications where id='ntf_p2_backup' and issue_id='iss_p2_backup' and payload->>'title'='备份 Issue'")"
+  check_eq "s5_notification_restored" "恢复后通知 payload 保留" "1" "$v"
 }
 
 # 备份/恢复优先使用隔离容器内的 pg_dump/pg_restore（与服务端同版本，避免
