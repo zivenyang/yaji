@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -13,11 +14,13 @@ import (
 	"yaji/internal/artifacts"
 	"yaji/internal/auth"
 	"yaji/internal/db"
+	"yaji/internal/dist"
 	"yaji/internal/gitimport"
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
 	"yaji/internal/model"
-	"yaji/internal/storage"
+	"yaji/internal/registry"
+	"yaji/internal/semver"
 )
 
 type gitImportRequest struct {
@@ -125,43 +128,56 @@ func (s *Server) handleGitImport(w http.ResponseWriter, r *http.Request) {
 	manifestJSON, _ := json.Marshal(analysis.Manifest)
 	sourceURL := req.URL
 	commit := res.Commit
-	// TODO(p1): 版本创建需在同一批生成确定性 tarball + manifest 并写 blobs
-	// （dist_sha256/dist_size/manifest_sha256，P1-06/P1-19）；当前只保留分析结果，
-	// 旧 raw package 对象待 P1-02 存储迁移清理，不再作为下载来源。
+	// 预发布标记按 SemVer 后缀推导（契约 §10.4；作者可在发布前通过 PATCH 版本修改）。
+	prerelease := false
+	if parsed, perr := semver.Parse(req.Semver); perr == nil {
+		prerelease = parsed.IsPrerelease()
+	}
+	// TODO(p1): 待 task-17 版本管线 helper 接入类型/法务发现（backend-publish 计划签名，同包可直接调用）：
+	//   func (s *Server) ResolveWorkKindAndLegal(ctx context.Context, tx pgx.Tx, work *model.Work,
+	//       version *model.WorkVersion, analysis *artifacts.Analysis, userKind string,
+	//       explicitLicense, explicitCopyright json.RawMessage) (typedetect.Detection, legaldoc.Detection, error)
+	//   func (s *Server) PersistVersionDist(ctx context.Context, tx pgx.Tx, work *model.Work,
+	//       version *model.WorkVersion, analysis *artifacts.Analysis) (*registry.VersionArtifacts, error)
+	// 替换点：① insert 版本前调用 ResolveWorkKindAndLegal 填 kind/docSubtype/license/copyright/legal_detection；
+	//        ② 下面 `distByService.PersistVersionArtifacts(...)` 一行替换为 `s.PersistVersionDist(...)`。
+	// 在其落地前，Git 导入沿用作品已解析 kind 与 DB 默认 license={"kind":"unspecified"}、
+	// license_source=legacy；不伪造检测结果、不硬编码 MIT。
+	// 确定性分发：该版本不写旧 raw package/versions/<id>/... 对象，只写 content-addressed
+	// blobs；tarball/manifest 生成失败则整个事务回滚，不创建版本（契约 §10.7）。
 	version := model.WorkVersion{
 		ID: versionID, WorkID: work.ID, Semver: req.Semver, Notes: req.Notes, Status: "ready",
-		Digest: analysis.Digest, FormatCheck: analysis.FormatCheck,
+		Prerelease: prerelease,
+		Digest:     analysis.Digest, FormatCheck: analysis.FormatCheck,
 		SourceType: "git", SourceLabel: res.Label, SourceURL: &sourceURL, SourceCommit: &commit, SourcePrivate: true,
 		PreviewEntry: analysis.PreviewEntry,
 		Files:        analysis.Files, FilesJSON: filesJSON,
 		Requirements: []byte("[]"), Dependencies: []byte("[]"), Manifest: manifestJSON,
 		CreatedAt: now,
 	}
-	if err := s.Blob.Put(r.Context(), storage.PackageKey(versionID), analysis.Package, "application/octet-stream"); err != nil {
-		finishJob("failed", commit, "保存制品失败")
-		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "保存制品失败"))
-		return
+	distFiles := make([]dist.File, 0, len(analysis.Raw))
+	for _, f := range analysis.Raw {
+		distFiles = append(distFiles, dist.File{Path: f.Path, Data: f.Data})
 	}
-	for i, f := range analysis.Files {
-		if err := s.Blob.Put(r.Context(), storage.FileKey(versionID, f.Path), analysis.Raw[i].Data, f.ContentType); err != nil {
-			s.cleanupVersionObjects(r.Context(), analysis.Files, versionID)
-			finishJob("failed", commit, "保存文件失败")
-			httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "保存文件预览对象失败"))
-			return
-		}
-	}
+	// TODO(p1/task-17)：insert 之后改为调用 `s.PersistVersionDist(ctx, tx, work, &version, analysis)`；
+	// 当前直接复用 task-8 的 registry.PersistVersionArtifacts（同一事务、同一幂等语义）。
+	distByService := registry.New(s.Cfg, s.Store, s.Blob)
 	err = s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
-		_, err := tx.Exec(r.Context(), `insert into work_versions(id,work_id,semver,notes,status,digest,format_check,
-			source_type,source_label,source_url,source_commit,source_private,preview_entry,files,requirements,dependencies,yaji_manifest,created_at)
-			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+		if _, err := tx.Exec(r.Context(), `insert into work_versions(id,work_id,semver,notes,status,digest,format_check,
+			prerelease,source_type,source_label,source_url,source_commit,source_private,preview_entry,files,requirements,dependencies,yaji_manifest,created_at)
+			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
 			version.ID, version.WorkID, version.Semver, version.Notes, version.Status, version.Digest,
-			version.FormatCheck, version.SourceType, version.SourceLabel,
+			version.FormatCheck, version.Prerelease, version.SourceType, version.SourceLabel,
 			version.SourceURL, version.SourceCommit, version.SourcePrivate, version.PreviewEntry,
-			filesJSON, []byte("[]"), []byte("[]"), manifestJSON, version.CreatedAt)
-		return err
+			filesJSON, []byte("[]"), []byte("[]"), manifestJSON, version.CreatedAt); err != nil {
+			return err
+		}
+		if _, err := distByService.PersistVersionArtifacts(r.Context(), tx, work, &version, distFiles); err != nil {
+			return fmt.Errorf("生成确定性分发包失败: %w", err)
+		}
+		return nil
 	})
 	if err != nil {
-		s.cleanupVersionObjects(r.Context(), analysis.Files, versionID)
 		msg := "创建 Git 导入版本失败"
 		if db.IsUniqueViolation(err) {
 			msg = "同一作品下该版本号已存在"

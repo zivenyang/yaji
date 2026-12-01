@@ -534,54 +534,6 @@ func (s *Server) restoreVersionTx(ctx context.Context, actorID, workID, versionI
 	return actionID, defaultID, latestID, err
 }
 
-// handleAdminWithdraw 旧路由兼容入口：P1 管理员单版处置统一为 quarantined（可恢复），
-// 不再走双人审批；新客户端请使用 /versions/{versionId}/takedown（server.go 路由由 platform 注册）。
-func (s *Server) handleAdminWithdraw(w http.ResponseWriter, r *http.Request) {
-	actor, err := s.requireAdmin(r)
-	if err != nil {
-		httpx.WriteError(w, r, err)
-		return
-	}
-	var req reasonRequest
-	if err := httpx.DecodeJSON(r, &req); err != nil {
-		httpx.WriteError(w, r, err)
-		return
-	}
-	req.Reason = strings.TrimSpace(req.Reason)
-	if err := validateReason(req.Reason, 2); err != nil {
-		httpx.WriteError(w, r, err)
-		return
-	}
-	work, err := s.getWork(r.Context(), r.PathValue("workId"))
-	if err != nil {
-		httpx.WriteError(w, r, err)
-		return
-	}
-	version, err := s.getVersionInWork(r.Context(), work.ID, r.PathValue("versionId"))
-	if err != nil {
-		httpx.WriteError(w, r, err)
-		return
-	}
-	if !s.guardVersionWrite(w, r, actor, work, version, workstate.ActionAdminQuarantineVersion) {
-		return
-	}
-	actionID, defaultID, latestID, err := s.quarantineVersionTx(r.Context(), actor.User.ID, work.ID, version.ID, "other", req.Reason)
-	if err != nil {
-		s.logger.Error("管理员撤回/隔离版本失败", "error", err)
-		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "隔离版本失败"))
-		return
-	}
-	updated, _ := s.getVersionInWork(r.Context(), work.ID, version.ID)
-	vv, _ := s.buildVersionView(r.Context(), actor, work, updated, false)
-	s.audit(r, "version.quarantine", "version", version.ID, "success", req.Reason, map[string]any{"workId": work.ID, "actionId": actionID, "legacyRoute": true})
-	setOperationResult(r, map[string]any{"versionId": version.ID, "actionId": actionID, "status": "quarantined"})
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{
-		"version": vv, "actionId": actionID, "status": "quarantined",
-		"defaultVersionId": defaultID, "latestVersionId": latestID,
-		"operationId": httpx.OperationID(r.Context()),
-	})
-}
-
 // ---------- 申诉 ----------
 
 type appealCreateRequest struct {

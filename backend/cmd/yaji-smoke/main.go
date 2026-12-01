@@ -1344,6 +1344,30 @@ func run() error {
 		}
 		return nil
 	})
+	check("自定义 LICENSE → kind=custom（不冒充 SPDX）", func() error {
+		status, created, _, err := owner.json(http.MethodPost, "/api/works", map[string]any{"title": "Smoke 自定义协议 " + randomURL(3)}, nil)
+		if err != nil || status != http.StatusCreated {
+			return fmt.Errorf("创建作品 HTTP %d %v", status, err)
+		}
+		workID := str(created, "id")
+		st.works = append(st.works, workID)
+		customZip := zipFiles(map[string][]byte{
+			"LICENSE":  []byte("Smoke Internal License v1.0\n\nCopyright (c) 2026 Smoke QA\n\n1. 仅限内部测试使用。\n2. 不得对外分发。\n3. 本许可不属于 OSI/SPDX 标准协议。\n"),
+			"guide.md": []byte("# 自定义协议夹具\n\n无法匹配 SPDX。\n"),
+		})
+		status, ver, err := owner.createVersionArtifact(workID, "1.0.0", "custom-license.zip", customZip, nil)
+		if err != nil || status != http.StatusCreated {
+			return fmt.Errorf("创建自定义协议版本 HTTP %d %v", status, err)
+		}
+		v := m(ver, "version")
+		if kind := str(v, "license", "kind"); kind != "custom" {
+			return fmt.Errorf("license.kind 期望 custom，实际 %q（%s）", kind, truncate(string(mustJSON(v))))
+		}
+		if !versionHasFile(v, "LICENSE") {
+			return fmt.Errorf("自定义协议版本缺少原始 LICENSE")
+		}
+		return nil
+	})
 	check("协议冲突：清单 MIT vs LICENSE Apache-2.0 → 手选优先且原文保留", func() error {
 		status, created, _, err := owner.json(http.MethodPost, "/api/works", map[string]any{"title": "Smoke 协议冲突 " + randomURL(3)}, nil)
 		if err != nil || status != http.StatusCreated {
@@ -1874,8 +1898,9 @@ func run() error {
 			return err
 		}
 		installBefore, _ := num(before, "installs")
+		// 用尚未下载过的 v1.1.0 验证“首次 +1、同日重复不加”。
 		for i := 0; i < 2; i++ {
-			status, ticket, _, _ := anon.json(http.MethodPost, "/api/works/"+st.workID+"/versions/"+st.v3+"/download-ticket", map[string]any{}, nil)
+			status, ticket, _, _ := anon.json(http.MethodPost, "/api/works/"+st.workID+"/versions/"+st.v2+"/download-ticket", map[string]any{}, nil)
 			if status != http.StatusOK {
 				return fmt.Errorf("下载票据 HTTP %d %s", status, apiErr(ticket))
 			}

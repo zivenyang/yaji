@@ -1,0 +1,135 @@
+P1 存储/Registry/回填与 0009 复审证据（agent-1，2026-12-01 10:45 Asia/Shanghai）
+对象快照：
+  0009 sha256 34e7ec8be65ed1807dc125933c93ff187003c43b70a2839cc52b656cee2a83ab（53 行）
+  internal/registry/{artifacts,blobs,handlers,service,packages}.go、internal/migrate/migrate.go 当前工作区（详见报告哈希表）
+环境：真实 PostgreSQL 16 + RustFS；独立库/桶（未用共享 yaji/yaji_seedtest）：
+  yaji_review_registry（测试）、yaji_review_backfill（回填夹具）、yaji_review_0009_empty、yaji_review_0009_bad
+  bucket yaji-p1-review（回填夹具）、yaji-review-registry（registry 测试）
+
+================================================================
+E1. 真实 PG+RustFS 测试
+================================================================
+$ cd backend
+$ YAJI_TEST_DATABASE_URL=postgres://yaji:***@127.0.0.1:55432/yaji_review_registry?sslmode=disable \
+  YAJI_TEST_S3_ENDPOINT=http://127.0.0.1:59000 YAJI_TEST_S3_BUCKET=yaji-review-registry ... \
+  go test ./internal/registry ./internal/migrate ./internal/dist ./internal/pkgmanifest ./internal/storage ./internal/packages -count=1 -v
+tests_exit=0
+PASS: TestPackageName / TestBuildArtifactsDeterministic / TestBuildArtifactsRejectsInvalidInput /
+      TestSelectVersion / TestPublishedVersionsSortAndFilter / TestCanonicalSemverAndIntegrity /
+      TestVersionFileName / TestMatchesETag / TestWriteBytesConditional
+PASS: TestRegistryIntegrationPackumentManifestDistFiles
+PASS: TestRegistryIntegrationVisibilityAndAlias
+PASS: TestRegistryPersistIdempotentAndBlobRefCount
+PASS: TestRegistryLegacyMigrationDryRunAndApply
+PASS: TestRegistryGarbageCollectDryRun
+PASS: TestBackfillDryRunApplyIdempotent / TestBackfillEmptyDatabase
+PASS: TestPlanPrerelease / TestPlanDocSubtype / TestPlanSlugsGenerateDedupeAndLock /
+      TestPlanSlugsInvalidExistingWarns / TestPlanPointers
+PASS: dist golden hash / manifest deterministic / pkgmanifest validation / storage keys / packages
+（完整日志 /tmp/p1review/registry-tests-final.log）
+
+================================================================
+E2. 0009：空库/幂等/失败回滚/not null
+================================================================
+empty DB（0001-0008 后）：
+  psql -1 -f 0009 ×2 → exit 0 / 0
+  attnotnull(works.slug)=t
+  works 三约束存在=3；work_versions.dist_consistency=1
+fixture DB（0001-0008 + null slug works）：
+  psql -1 -f 0009 → exit 0（NOTICE: works.slug 仍有空值，跳过 set not null）
+  attnotnull=f；constraints 已建
+  backfill apply 后：attnotnull=t；0009 再执行 ×2 → exit 0 / 0
+invalid legacy slug（'AI-Weekly' at 0008）：
+  psql -1 -f 0009 → exit 3
+  ERROR: check constraint "works_slug_format_check" is violated by some row
+  attnotnull=f；works_slug_format_check=0；works_moderation_timestamp_check=0 → 整文件回滚
+
+================================================================
+E3. 回填 dry-run：零数据库/对象写入
+================================================================
+fixture：wk_zh/slug null、2 published（v1.0.0 / v1.1.0-rc.1）、wk_zh2 ready；
+        S3 旧对象 4 个（versions/<id>/files/OLD.md ×3 + versions/ver_old_zh/package）
+DB before: 2|null_slugs, 0 dist_ready, 0 prerelease, 0 blobs,
+           wdig=56dac9bc503a47b47ece29081701d1e1, vdig=a701048421a49b959b0f696658855548
+$ go run ./cmd/yaji-backfill-p1 -dry-run=true -report ...
+dryrun_exit=0
+报告：prerelease 变更=1；slug 赋值=2（生成=2）；指针更新=1；存储迁移成功=3/失败=0
+DB after : 2|null_slugs, 0 dist_ready, 0 prerelease, 0 blobs,
+           wdig=56dac9bc503a47b47ece29081701d1e1, vdig=a701048421a49b959b0f696658855548
+S3 keys before=4, after=4（无新增/删除）
+→ dry-run 零数据库/对象写入 PASS（注意：命令先执行 db.Migrate，若 DB 尚未到 0009 会先做 DDL；见报告 R-06）
+
+================================================================
+E4. 回填 apply：slug/锁时间/指针/prerelease/旧对象删除/not null
+================================================================
+$ go run ./cmd/yaji-backfill-p1 -dry-run=false -report ...
+apply_exit=0
+prerelease 变更=1；slug 赋值=2（生成=2 锁时间=1）；指针更新=1；存储迁移成功=3
+schema 已收紧：works.slug NOT NULL
+
+works:
+ wk_zh : slug=zhou-bao-su-xie   slug_locked_at=2026-11-20 00:00:00Z default=ver_old_zh latest=ver_old_rc
+ wk_zh2: slug=zhou-bao-su-xie-2 slug_locked_at=NULL default=NULL latest=NULL
+versions:
+ ver_old_rc prerelease=t dist_sha256/manifest set size=125
+ ver_old_zh prerelease=f dist set
+ ver_ready  prerelease=f dist set
+attnotnull(works.slug)=t
+blobs ref_count：tarball 125B=3、file 35B=3、manifest 每个=1
+S3 after: 只剩 blobs/sha256/... 与 manifests/sha256/...；旧 versions/<id>/... 全部删除
+second apply：prerelease=0 kind=0 docSubtype=0 slug=0 pointers=0 storage=0；attnotnull=t
+→ apply/幂等/旧对象删除/not null PASS
+（日志 /tmp/p1review/backfill-apply.log、/tmp/p1review/backfill-apply2.log）
+
+================================================================
+E5. 回填 storage 失败：命令退出码错误（FAIL）
+================================================================
+fixture 增加 ver_missing：dist null、files 指向不存在的 OLD 对象；
+$ go run ./cmd/yaji-backfill-p1 -dry-run=false
+fail_apply_exit=0
+输出：旧对象存储迁移：成功=0 失败=1
+      FAIL 版本 ver_missing 存储迁移失败: ... 缺少文件对象 MISSING.md
+report.failures=[...]
+但命令仍执行 TightenSchema 并 exit 0（runErr=nil）
+→ 回填失败被静默吞掉，CI/运维会误认为成功；报告 R-01（高）
+
+================================================================
+E6. blobs 引用计数生命周期（FAIL/已知限制）
+================================================================
+applied fixture 删除 wk_zh（级联删除其 2 个版本）：
+  remaining_versions=0
+  blobs ref_count：tarball 125B 仍=3、file 35B 仍=3、manifest 仍=1（不变）
+代码 grep：仅有 ref_count+1（blobs.go:100 / seed.go:407），全仓无 ref_count-1 或版本删除释放
+→ 删除作品后 bytes 永不被 GC；GC 只能清理人工插入的 ref_count<=0 行；报告 R-02（高）
+
+================================================================
+E7. 旧对象内容与文件清单摘要不一致仍被接受（FAIL）
+================================================================
+fixture：version.Files 记录 CORRUPT.md meta sha256=831bd0…（expected），
+         S3 旧对象实际字节 sha256=b6795c…（actual，内容不同）
+$ go run ./cmd/yaji-migrate-storage -dry-run=false -version ver_corrupt
+corrupt_migrate_exit=0
+OK version=ver_corrupt ... dist=sha256:c71084… manifest=sha256:67f82c…；旧对象已删除
+blobs：expected digest 行=0，actual digest 行=1；work_versions.dist 已回填
+→ 迁移未校验旧 bytes 与 version.Files meta SHA256/size，Registry files 路由按 meta digest 读取会 500；
+  报告 R-04（高）
+
+================================================================
+E8. Registry HTTP 覆盖（真实 PG+RustFS，测试通过）
+================================================================
+TestRegistryIntegrationPackumentManifestDistFiles：
+  .well-known 200；packument 200 + X-Yaji-Protocol=1 + distTags.latest=1.0.0；
+  manifest 200 且 sha256(body)=manifest_sha256；ETag/If-None-Match→304；
+  dist 200，sha256(body)=dist_sha256、len=dist_size、application/gzip；
+  files/SKILL.md 200 + Content-Type markdown；
+  /api/packages 元数据/解析 200，integrity/tarballUrl 正确。
+TestRegistryIntegrationVisibilityAndAlias：
+  private packument=404；takedown packument/dist=410；恢复后 200；旧 slug=308 Location 正确。
+TestRegistryPersistIdempotentAndBlobRefCount：
+  已落库重复 Persist=幂等、ref_count 不增；第二版本同 tarball ref_count=2。
+TestRegistryLegacyMigrationDryRunAndApply：
+  dry-run 不写 DB/不删旧对象；apply 回填 dist/manifest、旧对象删除；二次迁移幂等。
+TestRegistryGarbageCollectDryRun：
+  ref_count=0 孤儿 dry-run 列出且不删除；GC(false) 执行返回 removed>0。
+未覆盖（报告 §5）：archived 200、packument/dist/files ETag、Cache-Control、private/takedown 的 manifest/files、
+  路径穿越/无公共 blob 路由、takedown 后旧 ETag 缓存绕过、摘要篡改、refcount 回收、GC 对象删除错误。

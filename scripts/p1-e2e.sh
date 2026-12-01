@@ -548,27 +548,58 @@ check_n01_multipart_upload() {
     CHECK_REASON="分片上传会话 HTTP ${HTTP_CODE}"
     return 1
   fi
-  local mode; mode="$(json_get mode 2>/dev/null || true)"
-  if [[ -z "$mode" && ! -n "$(json_get parts 2>/dev/null || true)" && ! -n "$(json_get partSize 2>/dev/null || true)" ]]; then
-    CHECK_REASON="响应无 mode/parts/partSize 字段，未提供分片能力（P1 待实现）"
+  local upload_id mode part_count template parts_received
+  upload_id="$(json_get uploadId 2>/dev/null || true)"
+  mode="$(json_get mode 2>/dev/null || true)"
+  part_count="$(json_get partCount 2>/dev/null || true)"
+  template="$(json_get partsUrlTemplate 2>/dev/null || true)"
+  parts_received="$(json_get parts 2>/dev/null || true)"
+  if [[ -z "$mode" && -z "$template" && -z "$parts_received" ]]; then
+    CHECK_REASON="响应无 mode/parts/partsUrlTemplate 字段，未提供分片能力（P1 待实现）"
     return 4
   fi
-  # 接口存在：先上传分片，再 complete；P1 实现后在此补全。
-  local upload_id; upload_id="$(json_get uploadId 2>/dev/null || true)"
-  local url; url="$(json_get url 2>/dev/null || true)"
-  if [[ -n "$upload_id" && -n "$url" ]]; then
-    local code
-    code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 60 -X PUT \
-      -H 'Content-Type: application/octet-stream' --data-binary @"$tmpzip" "$url" 2>>"$TMP/curl.err")" || code="000"
-    if [[ "$code" == "200" ]]; then
-      CHECK_NOTE="分片接口已存在，单分片 PUT 成功；complete/续传断言待 P1 接口冻结后补全"
-      return 0
-    fi
-    CHECK_REASON="分片 PUT HTTP $code"
+  if [[ -z "$upload_id" || "$upload_id" == "null" ]]; then
+    CHECK_REASON="分片上传响应缺少 uploadId"
     return 1
   fi
-  CHECK_REASON="分片上传响应缺少 uploadId/url，无法继续"
-  return 1
+  # 单分片（夹具 < partSize）：partsUrlTemplate 里 {partNo} 替换为 1；无模板则用同源 parts 路径。
+  local part_url
+  if [[ -n "$template" && "$template" != "null" ]]; then
+    part_url="$(python3 -c 'import sys;print(sys.argv[1].replace("{partNo}","1"))' "$template")"
+    [[ "$part_url" == http* ]] || part_url="$BASE_URL$part_url"
+  else
+    part_url="$BASE_URL/api/transfers/uploads/$upload_id/parts/1"
+  fi
+  local code
+  code="$(curl -sS -o "$TMP/part-body" -w '%{http_code}' --max-time 60 -X PUT \
+    -b "$COOKIES" -c "$COOKIES" -H "X-CSRF-Token: $CSRF" \
+    -H 'Content-Type: application/octet-stream' -H "X-Part-Sha256: $sha" \
+    --data-binary @"$tmpzip" "$part_url" 2>>"$TMP/curl.err")" || code="000"
+  if [[ "$code" != "200" ]]; then
+    CHECK_REASON="分片 PUT 期望 200（同一主体授权），实际 $code"
+    return 1
+  fi
+  # complete：{sha256,size}；单分片应该成功。
+  http_req POST "/api/transfers/uploads/$upload_id/complete" "{\"sha256\":\"sha256:$sha\",\"size\":$size}" user
+  if [[ "$HTTP_CODE" != "200" ]]; then
+    CHECK_REASON="分片 complete 期望 200，实际 ${HTTP_CODE}（$(json_get error.code 2>/dev/null || true)）"
+    return 1
+  fi
+  # 用 uploadId 创建版本（与单文件同一套校验与 tarball 生成）。
+  form_req "/api/works/$WORK_ID/versions" user \
+    -F "semver=2.0.0" -F "notes=p1-e2e 分片上传" -F "uploadId=$upload_id"
+  if [[ "$HTTP_CODE" != "201" && "$HTTP_CODE" != "200" ]]; then
+    CHECK_REASON="分片上传创建版本 HTTP ${HTTP_CODE}"
+    return 1
+  fi
+  local status
+  status="$(version_field status)"
+  if [[ "$status" != "ready" ]]; then
+    CHECK_REASON="分片上传版本期望 ready，实际 ${status:-<空>}"
+    return 1
+  fi
+  CHECK_NOTE="multipart 会话（partCount=${part_count:-?}）→ 授权分片 PUT → complete → versions ready"
+  return 0
 }
 
 # 读取 MCP tools/list 并判断 P1 必需工具是否齐全；成功时设置 N08_TOOLS=1。
@@ -1307,6 +1338,36 @@ check_n07_license_auto() {
   fi
   CHECK_REASON="LICENSE 自动发现断言待补全（P1 法务实现后）"
   return 4
+}
+
+check_n07_license_custom() {
+  http_req GET "/api/licenses" "" anon
+  if route_missing; then
+    CHECK_REASON="P1 协议发现未实现（P1 待实现）"
+    return 4
+  fi
+  if ! create_work_title "P1 E2E 自定义协议 ${RUN_ID}"; then
+    CHECK_REASON="创建自定义协议作品失败（HTTP ${HTTP_CODE}）"
+    return 1
+  fi
+  local work="$CREATED_WORK_ID"
+  EXTRA_WORKS+=("$work")
+  if ! create_artifact_version "$work" "1.0.0" "$FIXTURE_ZIPS/license-custom.zip"; then
+    CHECK_REASON="创建自定义协议版本失败（HTTP ${HTTP_CODE}）"
+    return 1
+  fi
+  local kind
+  kind="$(version_field license.kind)"
+  if [[ "$kind" != "custom" ]]; then
+    CHECK_REASON="license.kind 期望 custom，实际 ${kind:-<空>}"
+    return 1
+  fi
+  if ! version_files_contains "$work" "$VERSION_ID" "LICENSE"; then
+    CHECK_REASON="自定义协议版本缺少原始 LICENSE"
+    return 1
+  fi
+  CHECK_NOTE="自定义协议 kind=custom，原始 LICENSE 保留（不冒充 MIT/Apache）"
+  return 0
 }
 
 check_n07_license_conflict() {
@@ -2125,7 +2186,8 @@ run_check "N07.1" "多文档无主文件 → doc/collection" check_n07_type_prob
 run_check "N07.2" "根 index.html → site" check_n07_site_root_index
 run_check "N07.3" "混合包 → bundle" check_n07_bundle
 run_check "N07.4" "LICENSE 自动发现" check_n07_license_auto
-run_check "N07.5" "协议冲突手动优先 + 原始文件保留" check_n07_license_conflict
+run_check "N07.5" "自定义协议 → custom（不冒充 SPDX）" check_n07_license_custom
+run_check "N07.6" "协议冲突手动优先 + 原始文件保留" check_n07_license_conflict
 
 section "N08 Agent-only：OAuth + MCP 全流程"
 run_check "N08.1" "OAuth PKCE 获取用户 Bearer" check_n08_oauth

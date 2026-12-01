@@ -103,7 +103,7 @@ func TestAgentEntryPointsAndEvidence(t *testing.T) {
 	v32 := owner.createVersion(work3, "v1.1.0", "index.html", htmlDoc("wd v2"))
 	owner.publish(work3, v32["id"].(string))
 	isErr, res = mcpCallTool(t, e.origin, adminToken, "yaji_admin_takedown_version", map[string]any{
-		"workId": work3, "versionId": v32["id"], "category": "other", "internalReason": "治理隔离默认版理由",
+		"workId": work3, "versionId": v32["id"], "category": "other", "internalReason": "治理隔离默认版本理由",
 	}, "")
 	if isErr {
 		t.Fatalf("治理隔离失败: %+v", res)
@@ -117,7 +117,7 @@ func TestAgentEntryPointsAndEvidence(t *testing.T) {
 		t.Fatalf("隔离默认版后指针应回退到 v1.0.0: %v", got)
 	}
 	isErr, res = mcpCallTool(t, e.origin, adminToken, "yaji_admin_takedown_version", map[string]any{
-		"workId": work3, "versionId": v31["id"], "category": "other", "internalReason": "治理隔离旧版理由",
+		"workId": work3, "versionId": v31["id"], "category": "other", "internalReason": "治理隔离旧版本的理由",
 	}, "")
 	if isErr {
 		t.Fatalf("治理隔离旧版失败: %+v", res)

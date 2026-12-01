@@ -176,6 +176,8 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/admin/appeals", s.handleAdminAppeals)
 	m.HandleFunc("POST /api/admin/appeals/{appealId}/decide", s.handleAdminDecideAppeal)
 	m.HandleFunc("GET /api/admin/moderation", s.handleAdminModeration)
+	// P1 只读 Registry 健康（task-22）：管理员 401/403，只返回聚合计数，不返回对象 key。
+	m.HandleFunc("GET /api/admin/registry", s.handleAdminRegistry)
 	m.HandleFunc("GET /api/admin/members", s.handleAdminMembers)
 	m.HandleFunc("POST /api/admin/members/{userId}/disable", s.handleDisableMember)
 	m.HandleFunc("POST /api/admin/members/{userId}/enable", s.handleEnableMember)
@@ -183,18 +185,54 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/operations/{id}", s.handleOperation)
 	m.HandleFunc("GET /api/jobs", s.handleJobs)
 
+	// 包解析与协议（契约 §10.5）：公开只读，handler 在 packages_handlers.go/licenses_handlers.go。
+	// 字面量 /api/packages/availability 优先于 /{owner}/{slug}（Go 1.22 ServeMux 精确匹配优先）。
+	// 这些 handler 内部复用 workstate 守卫：private→404、takedown→410/404，不泄露存在性。
+	m.HandleFunc("GET /api/packages/availability", s.handlePackageAvailability)
+	m.HandleFunc("GET /api/packages/{owner}/{slug}", s.handlePackageMetadata)
+	m.HandleFunc("GET /api/packages/{owner}/{slug}/{versionOrTag}", s.handlePackageResolve)
+	m.HandleFunc("GET /api/packages/{owner}/{slug}/{version}/dist", s.handlePackageDist)
+	m.HandleFunc("GET /api/licenses", s.handleListLicenses)
+
 	// 只读 Registry：公开可读，不依赖 Cookie 会话；
 	// 不提供公共 /blobs/{hash} 入口，分发一律按版本作用域（Registry/dist/files）。
-	// /api/packages/* 归 backend/internal/api/packages_handlers.go（task-14 注册）；
-	// 本处只保留 Registry 路由，避免与 task-14 的 pattern 重复注册 panic。
+	// /api/registry/* 由 registry 包注册；/api/packages/* 归 api 包 handler（上面），二者不重复。
 	pkgAPI := registry.New(s.Cfg, s.Store, s.Blob)
 	pkgAPI.Register(m)
 
-	// 未知 API 路径返回 JSON 404；其余交给 SPA。
-	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
-		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "not_found", "接口不存在"))
-	})
+	// 未知 API 路径返回 JSON 404；同路径存在其他方法的路由时返回 405（不被兜底吞成 404）。
+	m.HandleFunc(apiFallbackPattern, s.handleAPINotFound)
 	m.Handle("/", s.spaHandler())
+}
+
+// apiFallbackPattern 是 /api/ 的兜底 pattern（只匹配未命中的 API 路径）。
+const apiFallbackPattern = "/api/"
+
+// handleAPINotFound 处理未命中的 API 路径。
+//
+// 因为 /api/ 兜底本身匹配所有方法，Go ServeMux 不会自动产出 405；这里用
+// mux.Handler 探测同一路径在其他 HTTP 方法下是否有真实路由（pattern 不是兜底），
+// 有则返回 405 + Allow，否则统一 JSON 404。兜底不得吞掉已注册路由。
+func (s *Server) handleAPINotFound(w http.ResponseWriter, r *http.Request) {
+	methods := []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}
+	allowed := make([]string, 0, len(methods))
+	for _, method := range methods {
+		if method == r.Method {
+			continue
+		}
+		probe := r.Clone(r.Context())
+		probe.Method = method
+		if _, pattern := s.mux.Handler(probe); pattern != "" && pattern != apiFallbackPattern {
+			allowed = append(allowed, method)
+		}
+	}
+	if len(allowed) > 0 {
+		w.Header().Set("Allow", strings.Join(allowed, ", "))
+		httpx.WriteError(w, r, httpx.Err(http.StatusMethodNotAllowed, "method_not_allowed",
+			"该接口不支持 "+r.Method+" 方法"))
+		return
+	}
+	httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "not_found", "接口不存在"))
 }
 
 // ---------- 中间件 ----------

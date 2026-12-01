@@ -533,15 +533,6 @@ func (s *Server) handleMyBookmarks(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, resp)
 }
 
-func mustWork(card model.WorkCard, works []model.Work) *model.Work {
-	for i := range works {
-		if works[i].ID == card.ID {
-			return &works[i]
-		}
-	}
-	return nil
-}
-
 // ---------- JSON 字段校验 ----------
 
 func parseRequirementsJSON(raw string) ([]byte, error) {

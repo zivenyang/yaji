@@ -690,18 +690,6 @@ func distView(v *model.WorkVersion) *model.DistView {
 	return &model.DistView{SHA256: *v.DistSHA256, Size: size, Format: v.DistFormat}
 }
 
-// artifactsPreviewKind 避免 api 包直接重复字符串映射。
-func artifactsPreviewKind(kind string) string {
-	switch kind {
-	case "site":
-		return "web"
-	case "doc":
-		return "document"
-	default:
-		return "file"
-	}
-}
-
 // summarizeTags 校验并规范化标签。
 func validateTags(tags []string) ([]string, error) {
 	if len(tags) > 5 {
