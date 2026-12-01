@@ -1,0 +1,13 @@
+runId=20261201125526-93678
+isolation=1
+gitCommit=428cb77feae57b2ca684b0cdc47d8b85e6d1b049
+gitBranch=p2-issues-mirror
+project=yaji-it-be1e086f
+network=yaji-it-be1e086f-net
+dbName=yaji_it_be1e086f
+bucket=yaji-it-be1e086f
+anonVolumes=6486c34395cbd19faae348fa1cd53a8ed05e6277f986e6bd22f5248927ff323c 7f1457b2670f5e1ca177973f24355235f220bdbd2d45db0f0a2c70bc58d79d03
+pgPort=63659
+rustfsPort=63660
+testExit=0
+cleanupFailures=0
