@@ -16,6 +16,35 @@
 
 ---
 
+## 0.1 2026-12-01 11:15 task-27 修复复核更新（本节覆盖下方旧结论）
+
+**结论更新：存储/Registry/回填核心 PASS；R-01/R-04/R-08 已修复并独立复验；R-02/R-11 已修复；R-03 失败事务孤儿对象为已文档化的 P1/P2 已知限制；R-05/R-06/R-07 已落实到注释/runbook。**
+
+| 项 | 复核结果 | 独立证据 |
+|---|---|---|
+| **R-01 回填失败非零退出** | **PASS（已修）** | `migrate.ErrIncomplete/CheckComplete`（`migrate.go:42-53`）；cmd 打印摘要后 `CheckComplete`，失败不再 `TightenSchema`（`cmd/yaji-backfill-p1/main.go:81-90`）。我用缺旧对象版本复跑：`失败=1` + FAIL 行 + `migrate: 回填未全部完成` → **exit=1**，无“schema 已收紧”，失败版本 dist 仍空；`TestBackfillStorageFailureRequiresIncomplete` PASS。 |
+| **R-04 旧字节 sha256/size 校验** | **PASS（已修）** | `registry.verifyLegacyFile`（`artifacts.go:16-32`，兼容 `sha256:`/裸 hex）；`MigrateLegacyVersion` 每文件校验后才构建（`:275`）。我新造 `ver_corrupt2`（meta 期望 20B、S3 实际 23B 不同字节）复跑 `yaji-migrate-storage -version ver_corrupt2`：**exit=1**、dist 保持空、旧对象保留、FAIL 行明确 size mismatch；`TestVerifyLegacyFile`、`TestRegistryLegacyMigrationRejectsMetaMismatch` PASS。已知 R-13（dist 已存在时只清旧对象不重验）P1 不扩展，已在 note 记录。 |
+| **R-08 admin registry 语义** | **PASS（已修）** | 两处改为 `w.moderation_state = 'clear'`（`internal/api/registry_admin_handlers.go:49/67`）；`pendingPurges` 改用 `registry.DefaultGCGrace=24h` + `Blobs.PendingPurgeCount`，与 GC 同口径（`:54-57`）；`TestRegistryPendingPurgeCount` PASS。 |
+| **R-02 引用释放** | **PASS（已修）** | `Blobs.Release` 事务内 `ref_count-1 where ref_count>0`（`blobs.go:185-198`）；删除作品在删行前释放 dist/manifest/每文件（`work_lifecycle.go:130-165`）；`TestDeleteWorkReleasesBlobs` PASS（删除后 ref 归零 + GC dry-run 可列出）。 |
+| **R-11 GC 删除失败保留行** | **PASS（已修）** | `GC` 删除对象失败时保留 `blobs` 行并返回聚合错误（`blobs.go:235-260`）；`TestGCRetainsRowOnDeleteFailure` PASS。 |
+| **R-03 失败事务孤儿对象** | **已知限制（P1/P2，已文档化）** | `Blobs.Put` 先写 S3 后登记，事务回滚/登记失败仍可能留下无 `blobs` 行的孤儿；GC 只按 `blobs` 表清理，不实现桶级列举（`blobs.go:180-184`、`:200-204`；agent-4 note 已记）。**建议 lead 明确接受 P1 限制，P2 做 bucket orphan scan**。 |
+| **R-05/R-06/R-07 运维口径** | **PASS（已文档化）** | 0009 头注释写明非法存量 slug 会使整文件回滚需先修、NOTICE 跳过后仍记 applied 必须验收 `attnotnull`；`Options/cmd` 注释写明 dry-run 会先 `db.Migrate`、回填阶段才零写入。非代码修复，已作为 runbook 前置条件接受。 |
+
+**独立复跑命令/结果：**
+```bash
+# 独立 scratch 库/桶（未用共享库）
+YAJI_TEST_DATABASE_URL=.../yaji_review_t27 YAJI_TEST_S3_BUCKET=yaji-review-t27 \
+go test ./internal/migrate ./internal/registry -run \
+ 'TestBackfillStorageFailureRequiresIncomplete|TestVerifyLegacyFile|TestRegistryLegacyMigrationRejectsMetaMismatch|TestRegistryPendingPurgeCount' -count=1 -v
+# PASS ×4（ok migrate 0.802s / ok registry 1.810s）
+go test ./internal/migrate ./internal/registry -count=1  # 全量 PASS
+```
+另用 `yaji_review_backfill` 复跑 R-01/R-04 命令场景（见 §1.3/§2 及 `/tmp/p1review/t27-r01-repro.log`、`t27-r04-repro.log`）。
+
+**门禁更新：** R-01/R-04/R-08/R-02/R-11 **解除**；R-03 需 lead 接受 P1 限制（或 P2 实现桶级孤儿扫描）；R-05/06/07 已文档化接受。下方旧表保留为首次评审记录，最终以本 §0.1 为准。
+
+---
+
 ## 0. 结论（PASS/FAIL + 合并门禁）
 
 ### 核心 PASS
@@ -68,11 +97,11 @@
 | `PersistVersionArtifacts` 幂等/摘要不可变 | PASS | 集成测试 `TestRegistryPersistIdempotentAndBlobRefCount` PASS；同版本重复不增 ref |
 | `MigrateLegacyVersion` dry-run/apply/旧对象删除/幂等 | PASS（摘要校验 R-04 除外） | `TestRegistryLegacyMigrationDryRunAndApply` PASS；本项目独立实测 S3 旧 key 0、新 blobs/manifests 存在 |
 
-### 1.2 blobs 引用计数与 GC（FAIL 生命周期）
+### 1.2 blobs 引用计数与 GC（task-27 复核后：Release/GC 已修，仅 R-03 已知限制）
 
 - **写入/计数 +1 正确、幂等重试不重复计数：PASS**（`blobs.go:91-106`；`TestRegistryPersistIdempotentAndBlobRefCount`：首版 ref=1，重复 Persist 仍=1，第二版同 tarball ref=2）。
-- **释放/GC：FAIL**：全仓无 `ref_count` 减一；删除作品/版本不释放；实测删除 `wk_zh` 后 tarball/file ref 仍 3/3；`GC` 只清理 `ref_count<=0` 的行；`pendingPurges` 恒 0。R-02。
-- **孤儿对象：FAIL**：`Put` 先写 S3 再登记；事务回滚不删对象；GC 无 list 能力 → R-03。
+- **释放/GC：已修复（2026-12-01 11:15，见 §0.1）**：`Blobs.Release` 在事务内递减；删除作品 `work_lifecycle.go:130-165` 释放 dist/manifest/文件；`TestDeleteWorkReleasesBlobs` PASS；`GC` 删除失败保留 `blobs` 行（R-11，`TestGCRetainsRowOnDeleteFailure` PASS）。
+- **孤儿对象：已知 P1/P2 限制**：`Put` 先写 S3 再登记，事务回滚不删对象，GC 无 bucket list 能力 → R-03；已文档化，需 lead 接受 P1 限制/P2 实现。
 - **GC 删除顺序：WARN**：先删对象后删 DB 行，忽略对象删除错误 → R-11。
 
 ### 1.3 回填命令 + 0009（PASS，R-01/R-05/R-06/R-07 例外）
@@ -126,11 +155,12 @@ go test ./internal/registry ./internal/migrate ./internal/dist ./internal/pkgman
 - [x] 真实 PG+RustFS 上 Registry/确定性 tarball/迁移核心测试全绿。
 - [x] dry-run 零 DB/对象写入；apply 幂等；slug/锁时间/指针/旧对象删除/not null 实测通过。
 - [x] 0009 空库/幂等/失败回滚/回填后 not null 实测通过。
-- [ ] **R-01** 回填命令 storage 失败必须非零退出（阻断）。
-- [ ] **R-02/R-03/R-11** refcount 释放/孤儿 GC 修复，或 lead 明确接受 P1「只保留不回收」并修正 GC/健康视图语义（阻断/需裁决）。
-- [ ] **R-04** 旧对象字节与 meta SHA/size 校验（高）。
-- [ ] R-05/R-06/R-07 runbook/验收口径（运维）；R-08 admin registry 拼写；R-09/R-10 Registry 一致性；R-12/R-13 幂等对象校验。
-- [ ] 补测试（§2 未覆盖）；task-17/15 收口后全仓 build/vet/test-integration 绿，再跑 smoke/e2e。
+- [x] **R-01** 回填命令 storage 失败非零退出（已修：ErrIncomplete/CheckComplete，独立复验 exit=1）。
+- [x] **R-04** 旧对象字节与 meta SHA/size 校验（已修：verifyLegacyFile，独立复验 mismatch exit=1）。
+- [x] **R-08** admin registry 语义（已修：`= 'clear'` + PendingPurgeCount/DefaultGCGrace）。
+- [x] **R-02/R-11** refcount 释放 + GC 删除失败保留行（已修：Release/GC，独立测试 PASS）。
+- [x] **R-05/R-06/R-07** runbook/验收口径（已文档化；R-03 孤儿对象为 lead 需接受的 P1/P2 已知限制）。
+- [ ] 可选补测（§2 未覆盖）；R-09/R-10 Registry 一致性；R-12/R-13 幂等对象校验为后续改进，不阻断 P1。
 
 **注：** 当前工作区全仓 build 受 task-17/15 并行在途影响，未用于本报告结论；本报告所有 Registry/回填结论基于对应包独立 `go test` + 独立 scratch 库/桶。
 
@@ -146,4 +176,4 @@ go test ./internal/registry ./internal/migrate ./internal/dist ./internal/pkgman
 - 0009：`migrations/0009_p1_schema_tighten.sql:15-22`（not-null 跳过）、`:25-27`（slug 格式）、`:31-36`（治理时间戳）、`:40-45`（dist 三字段一致）、`:48-53`（指针非空）。
 - admin registry：`internal/api/registry_admin_handlers.go:43-72`（`'takedown'` 拼写、pendingPurges）。
 
-**签署：** 存储/Registry 核心 PASS；0009 PASS（运维 caveat）；**回填命令 R-01、GC 生命周期 R-02/R-03、迁移摘要 R-04 列为合并门禁**。
+**签署：** 存储/Registry 核心 PASS；0009 PASS（运维 caveat）；**R-01/R-04/R-08/R-02/R-11 已修复并经独立复验解除门禁**；R-03 失败事务孤儿对象为已文档化的 P1/P2 已知限制（需 lead 明示接受）；R-05/R-06/R-07 已文档化。最终以 §0.1 为准。

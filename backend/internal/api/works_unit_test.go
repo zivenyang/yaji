@@ -325,3 +325,20 @@ func TestLegalPublishStatusUnspecifiedNotBlocking(t *testing.T) {
 		})
 	}
 }
+
+// TestWorkCardNullShape 锁定契约 §10.2 的空值语义：WorkCard 的可选字段必须存在且为 null，
+// 不能因 omitempty 整体缺失（Agent/第三方客户端依赖稳定形状）。
+func TestWorkCardNullShape(t *testing.T) {
+	card := model.WorkCard{
+		ID: "wk_1", PackageName: "@linjian/x", Title: "x", Visibility: "public", State: "active",
+	}
+	raw, err := json.Marshal(card)
+	if err != nil {
+		t.Fatalf("序列化 WorkCard 失败: %v", err)
+	}
+	for _, field := range []string{`"archivedAt":null`, `"license":null`, `"copyright":null`, `"stats":{"views":null`} {
+		if !strings.Contains(string(raw), field) {
+			t.Fatalf("WorkCard 缺少契约要求的空值字段 %s：%s", field, raw)
+		}
+	}
+}

@@ -19,11 +19,11 @@
 | 结论 | 数量 |
 |---|---|
 | 定向检查 PASS | 54 |
-| 定向检查 DIFF（非阻断） | 1（同一根因：WorkCard 空值字段被 `omitempty` 省略） |
+| 定向检查 DIFF（非阻断） | 0（原 D-1 已修复） |
 | 定向检查 FAIL（阻断） | 0 |
 | 严格 e2e | PASS 64 / FAIL 0 / PEND 0 / SKIP 2 |
 
-**没有发现阻断差异。** 唯一差异是 §10.2 WorkCard 的若干 **null 字段被省略而非显式 `null`**（`archivedAt`、非 owner 的 `stats.views`、无版本作品的 `license`/`copyright`），Web mapping 对缺失字段按 null 处理，因此不阻断；建议 owner 在收口时统一空值语义并补形状测试（见 §2）。
+**没有发现阻断差异。** 原唯一差异 D-1（§10.2 WorkCard 空值字段被 `omitempty` 省略而非显式 `null`）已于 2026-12-01 由 lead 修复：`archivedAt/stats.views/license/copyright` 去掉 `omitempty` 并补后端形状测试；本报告 §2 的 D-1 行保留历史记录并标记已修复。
 
 ## 1. §10 逐项审计
 
@@ -141,7 +141,7 @@
 
 | # | 严重度 | 契约 | 实际 | 影响 | 建议 owner |
 |---|---|---|---|---|---|
-| D-1 | 低（非阻断） | §10.2 WorkCard 的空值字段应显式 `null`：`archivedAt`、`stats.views`、`license`、`copyright` | `omitempty` 导致 nil/empty 时字段整体缺失（`archivedAt`、非 owner `stats.views`、无版本作品 license/copyright） | Web 映射兼容；严格 Agent/第三方客户端需额外兼容“缺失=null” | backend-publish/backend-platform：去掉对应 `omitempty` 或显式输出 null；加 WorkCard 形状断言 |
+| D-1（已修复 2026-12-01） | 低（非阻断） | §10.2 WorkCard 的空值字段应显式 `null`：`archivedAt`、`stats.views`、`license`、`copyright` | `omitempty` 导致 nil/empty 时字段整体缺失（`archivedAt`、非 owner `stats.views`、无版本作品 license/copyright） | Web 映射兼容；严格 Agent/第三方客户端需额外兼容“缺失=null” | backend-publish/backend-platform：去掉对应 `omitempty` 或显式输出 null；加 WorkCard 形状断言 |
 | I-1 | INFO | §10.2 未列出 `likes/liked/bookmarked/previewAvailable` | 响应保留这些旧 Web 兼容字段 | 向前兼容冗余，无破坏 | P2 清理时评估 |
 | I-2 | INFO | §10.9 scope 表 | `tools/list` 不输出 scope（协议限制），实际在 tools/call 强制校验 | 无（已用真实 token 验证） | 无需改动；文档可注明 |
 

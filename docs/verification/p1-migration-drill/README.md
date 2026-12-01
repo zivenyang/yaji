@@ -79,6 +79,15 @@
 - 结果：`schema_version=9`、`works.slug is_nullable=NO`、`works=16 / slug_null=0 / kind_pending=0`、`versions=19 / 缺 dist=0`、`blobs=61 / ref_total=74`。seed 输出「用户/作品/版本」创建成功（见日志）。
 - 证据：[11-empty-db.txt](11-empty-db.txt)。
 
+### 2.8 `make p1-backfill` 命令目标验证（reviewer M-1）— PASS
+
+- 背景：final review 发现旧 `Makefile` 的 `p1-backfill` 在 `APPLY=1` 时传 `-apply`，而 cmd 未定义该 flag（`flag provided but not defined: -apply`），会让 runbook 的 APPLY 指引直接失败。
+- 现状：`Makefile` 已在 commit `7232c80` 修正为 `$(if $(APPLY),-dry-run=false,-dry-run)`；本演练在独立 drill 实例（PG 55442/RustFS 59100，空库 `yaji_p1_m1_verify` + bucket `yaji-p1-m1`）实测：
+  - `make p1-backfill APPLY=1` → exit=0，输出 APPLY 摘要并收紧 `works.slug NOT NULL`，`schema_migrations=9`、`is_nullable=NO`；
+  - `make p1-backfill`（默认） → exit=0，输出 DRY-RUN 摘要；
+  - 旧错误用法 `go run ./cmd/yaji-backfill-p1 -apply` 仍如 reviewer 所述报 `flag provided but not defined: -apply`，证明 Makefile 修正生效且无需 cmd 增加兼容别名。
+- 证据：[13-m1-makefile-verify.txt](13-m1-makefile-verify.txt)。
+
 ## 3. 关键结论
 
 | # | 结论 | 证据 |
@@ -118,6 +127,7 @@
 | [10-restore-read.txt](10-restore-read.txt) | 恢复实例详情/Registry/预览可读 |
 | [11-empty-db.txt](11-empty-db.txt) | 空库 0001→0009 + seed |
 | [12-r01-fix-reverify.txt](12-r01-fix-reverify.txt) / [12-r01-fix-report.json](12-r01-fix-report.json) | R-01 修复后失败场景复验（exit=1、无半状态） |
+| [13-m1-makefile-verify.txt](13-m1-makefile-verify.txt) | `make p1-backfill APPLY=1` / dry-run 命令目标验证（M-1） |
 
 ## 6. 复现与清理
 

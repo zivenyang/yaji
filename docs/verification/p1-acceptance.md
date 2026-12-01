@@ -35,13 +35,13 @@
 
 | 门禁 | 状态 | 证据 |
 |---|---|---|
-| `make verify`（gofmt/vet/build/Go 单测/Web typecheck/test/build） | PASS（最终重跑见 §4） | 多轮 `make verify` exit 0；Web 103 tests/typecheck/build 绿。最终批次重跑结果见 §4。 |
-| `make test-integration`（真实 PG+RustFS） | PEND | 基线旧库可跑；P1 场景由 task-18 补 |
-| `make smoke`（新契约 HTTP+MCP） | PEND | task-18 |
-| `make docker-smoke` | PEND | task-18 |
-| `scripts/p1-e2e.sh` 严格模式（HTTP+MCP 11 节点） | PEND | task-18；基线 24 PASS/36 PEND |
+| `make verify`（gofmt/vet/build/Go 单测/Web typecheck/test/build） | PASS | 最终重跑 exit 0（`/tmp/p1-final-verify2.log`）；Web 103 tests/typecheck/build 绿。 |
+| `make test-integration`（真实 PG+RustFS） | PASS | 最终串行 exit 0（21 包 ok，`/tmp/p1-final-integration2.log`）；`internal/api` 全量 P1/MCP/治理/上传/Registry 场景通过。 |
+| `make smoke`（新契约 HTTP+MCP） | PASS | 最终实例 8088：PASS 52 / FAIL 0 / exit 0（`/tmp/p1-final-smoke.log`）；qa 独立实例同 52/0。 |
+| `make docker-smoke` | PASS | 最终栈 18080/18081：PASS 36 / FAIL 0（内含 yaji-smoke 52/0），exit 0（`/tmp/p1qa/final-docker-smoke.log`）。 |
+| `scripts/p1-e2e.sh` 严格模式（HTTP+MCP 11 节点） | PASS | 最终实例：PASS 64 / FAIL 0 / PEND 0 / SKIP 2，exit 0（`/tmp/p1-final-e2e.log`，证据 `docs/verification/p1-e2e/`）。 |
 | 浏览器走查 1440/390/320、明暗、中英 | PARTIAL | 样例数据/mock API 走查 PASS（见节点 9 证据）；真实 API 实例走查待 task-14 完成后补跑。 |
-| 迁移演练：空库/开发夹具/旧对象清理/备份恢复 | PARTIAL | 0008 空库+幂等+回填约束已 PASS；0009/旧对象/备份恢复待 task-13 |
+| 迁移演练：空库/开发夹具/旧对象清理/备份恢复 | PASS | `docs/verification/p1-migration-drill/` 7/7 步 PASS（0007→0009+回填、dry-run/幂等/失败回滚、backup→restore、空库 seed、R-01 复验）。 |
 
 ## 3. 已知风险与 P1 例外（必须随最终交付说明）
 
@@ -51,6 +51,8 @@
 4. 治理/申诉记录随作品/用户删除 cascade（设计 §4.6 原样）；`audit` 以 target_id 留痕，P2 再评估保留策略（D-03）。
 5. Vue/React 专用 SPA 预览后置；P1 只验证单 HTML 与简单相对路径静态站，复杂 SPA 标「后续支持」并提供下载（不伪造可运行预览）。
 6. 镜像 proxy/sync 在 P2；P1 只做只读 Registry。
+7. **R-03（lead 明示接受）**：事务回滚后已写入 S3、但未登记 `blobs` 的孤儿对象不在 GC 视野；P1 不做桶级列举清理（P2 补）。`blobs.ref_count` 归零对象由 `Blobs.GC` 回收（删除失败保留行重试）。
+8. **已知低风险**：admin moderation 的 `quarantinedAt` 在无 active action 的脏数据下为 null（已改 `*time.Time` 防御）；Registry 对 published-but-missing-dist 版本静默不出现在可解析列表（P1 数据路径保证不出现）。
 
 ## 4. 最终验收运行记录
 
@@ -70,7 +72,7 @@
 | `make smoke`（最终实例 8088，新库 `yaji_p1_final`/新桶 `yaji-p1-final`） | **PASS 52 / FAIL 0（exit 0）** | `/tmp/p1-final-smoke.log`；覆盖默认公开/默认与最新/预发布/包解析/类型/法务/分片上传/tarball/Registry/治理/收藏/事件/MCP 治理 |
 | `YAJI_E2E_STRICT=1 scripts/p1-e2e.sh`（同最终实例） | **PASS 64 / FAIL 0 / PEND 0 / SKIP 2（exit 0）** | `/tmp/p1-final-e2e.log`；证据 `docs/verification/p1-e2e/`；2 SKIP 为 Issues/人工视觉（P2）与旧对象物理审计（由迁移演练覆盖） |
 | `make test-integration`（真实 PG+RustFS，串行、无并发 agent） | **PASS（exit 0，21 包 ok）** | `/tmp/p1-final-integration2.log`；`internal/api` 全量 P1/MCP/治理/上传/Registry 集成通过 |
-| `make docker-smoke`（最终栈 18080/18081） | 见 §4.2 | 由 qa 在最终栈运行后补 |
+| `make docker-smoke`（最终栈 18080/18081，project yaji-p1、镜像 ae7831d2/f207845） | **PASS 36 / FAIL 0（exit 0；内含 yaji-smoke 52/0）** | `/tmp/p1qa/final-docker-smoke.log`；覆盖 SPA/缓存、llms/agent-kit、session.publishReview、WorkCard 新字段/旧字段消失、固定版 404、@latest、归档默认可见、tarball sha256=dist_sha256、预览 CSP/no-store、Registry/private/takedown、MCP 401+resource_metadata、nginx 票据日志脱敏 |
 | 浏览器走查（真实 API） | **PASS** | `docs/verification/p1-web-real/`（57 张截图+报告）；Web 103 tests |
 | 迁移/备份恢复演练 | **PASS** | `docs/verification/p1-migration-drill/`（7/7 步，R-01 修复后复验） |
 | Docker 部署栈（最终重建） | **PASS** | `docs/verification/p1-docker-bringup.md` §7：标准端口、新卷、seed 16/19、HTTP 23/23、MCP 12/12、预览 8/8、全量 api 集成 0 FAIL |

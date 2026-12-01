@@ -894,16 +894,16 @@ func (s *Server) handleAdminModeration(w http.ResponseWriter, r *http.Request) {
 
 	// 隔离版本条目：必须包含非空 actionId，供前端恢复单版时回传校验目标。
 	type quarantinedRow struct {
-		VersionID     string    `db:"version_id"`
-		WorkID        string    `db:"work_id"`
-		WorkTitle     string    `db:"work_title"`
-		Semver        string    `db:"semver"`
-		ScanState     string    `db:"scan_state"`
-		ScanFindings  []byte    `db:"scan_findings"`
-		ActionID      *string   `db:"action_id"`
-		Category      *string   `db:"category"`
-		ReasonPublic  *string   `db:"reason_public"`
-		QuarantinedAt time.Time `db:"quarantined_at"`
+		VersionID     string     `db:"version_id"`
+		WorkID        string     `db:"work_id"`
+		WorkTitle     string     `db:"work_title"`
+		Semver        string     `db:"semver"`
+		ScanState     string     `db:"scan_state"`
+		ScanFindings  []byte     `db:"scan_findings"`
+		ActionID      *string    `db:"action_id"`
+		Category      *string    `db:"category"`
+		ReasonPublic  *string    `db:"reason_public"`
+		QuarantinedAt *time.Time `db:"quarantined_at"`
 	}
 	versionRows, err := db.All[quarantinedRow](r.Context(), s.Store, `select v.id as version_id, v.work_id, w.title as work_title,
 			v.semver, v.scan_state, v.scan_findings,
@@ -930,7 +930,7 @@ func (s *Server) handleAdminModeration(w http.ResponseWriter, r *http.Request) {
 		item := map[string]any{
 			"workId": row.WorkID, "workTitle": row.WorkTitle, "versionId": row.VersionID,
 			"semver": row.Semver, "scanState": row.ScanState, "findingsCount": findingsCount,
-			"quarantinedAt": row.QuarantinedAt,
+			"quarantinedAt": row.QuarantinedAt, // 无 active action 的脏数据为 null，不 panic
 		}
 		// actionId 必须非空：隔离动作写入与状态更新在同一事务完成，异常脏数据显式暴露。
 		if row.ActionID != nil {
