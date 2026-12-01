@@ -464,7 +464,7 @@ func EvaluateIssueList(v Viewer, w WorkFacts) Decision      // 列表级读：�
 
 ## 11. 实施结果与证据（2026-12-01）
 
-**状态：** P2 已实施，迁移编号 **0013**（取代设计稿早期 0009）。代码冻结候选 `aff5672`；最终签署以 QA 在冻结 SHA 上重新生成的 runId 与独立 review 报告为准。
+**状态：** P2 已实施并通过最终门禁（2026-12-01）。迁移编号 **0013**（取代设计稿早期 0009）；runtime 冻结提交 `834ef75`，最终 QA 证据提交 `e7a4527`/`abec3bb`，runId `20261201T1535-final`；独立评审报告见 `docs/review/p2-final-review*.md` 与 `docs/review/p2-review-pre-*.md`。
 
 ### 11.1 交付
 
@@ -487,9 +487,10 @@ func EvaluateIssueList(v Viewer, w WorkFacts) Decision      // 列表级读：�
 | 隔离集成 | `YAJI_TEST_ISOLATION=1 bash scripts/test-integration.sh` | PASS（跨包 DB 测试串行执行，避免共享测试库 TRUNCATE 死锁） |
 | 本地 smoke | `go run ./cmd/yaji-smoke`（隔离 allowlist） | PASS 52 / FAIL 0 |
 | 容器栈 smoke | `docker-smoke`（一次性 project + rebuild） | PASS 容器断言 36 / FAIL 0，含完整 smoke 52/0 |
-| 严格 e2e | `scripts/p2-e2e.sh`（隔离栈） | PASS 92 / FAIL 0 / SKIP 0（10 类场景） |
-| 镜像 e2e | `scripts/p2-mirror-e2e.sh` | PASS 40 / FAIL 0 / SKIP 0 |
-| 迁移演练 | `scripts/p2-migration-drill.sh` | PASS 57 / FAIL 0 / SKIP 0（P1 库→0013/空库/备份恢复/负控） |
+| 严格 e2e | `scripts/p2-e2e.sh`（隔离栈） | PASS 101 / FAIL 0 / SKIP 0（10 类场景 + owner scope/cursor/effective-internal/private decide/openCount 回归）；证据 `docs/verification/p2/20261201T1535-final/e2e` |
+| 镜像 e2e | `scripts/p2-mirror-e2e.sh` | PASS 40 / FAIL 0 / SKIP 0；证据 `.../1535-final/mirror` |
+| 迁移演练 | `scripts/p2-migration-drill.sh` | PASS 57 / FAIL 0 / SKIP 0（P1 库→0013/空库/备份恢复/失败回滚）；证据 `.../1535-final/migration` |
+| 负控/自检 | `scripts/p2-negative-controls.sh` + 四脚本 `--self-verify`/`--dry-run` | 负控 13/13 按预期；e2e self-verify 11/11、mirror 10/10、migration 9/9；`.../1535-final/negative`、`.../1535-selfcheck`、`.../1535-selfverify` |
 | 浏览器走查 | headless Chrome CDP（1440/390/320、明暗、中英） | `docs/verification/p2-web/` 20 张截图 + walkthrough JSON；Runtime.exceptionThrown=0 |
 
 **迁移说明：** 只在 P1 `0008–0012` 之后追加 `0013`，未修改历史迁移；`feedback` 在 report 行迁移后删除。回滚：事务回滚 + 备份恢复（`make restore`），不做 down migration、不保留旧 feedback 兼容路径。
