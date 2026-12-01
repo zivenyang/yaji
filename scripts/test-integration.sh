@@ -89,6 +89,10 @@ trap cleanup EXIT INT TERM
 say() { printf '%s\n' "$*" | tee -a "$TEST_LOG"; }
 
 printf 'runId=%s\nisolation=%s\n' "$RUN_ID" "$ISOLATION" >"$META"
+# 记录证据对应 SHA，避免“旧 PASS 复用”无法追溯。
+if git -C "$ROOT" rev-parse --short HEAD >/dev/null 2>&1; then
+  printf 'gitCommit=%s\ngitBranch=%s\n' "$(git -C "$ROOT" rev-parse HEAD)" "$(git -C "$ROOT" rev-parse --abbrev-ref HEAD)" >>"$META"
+fi
 
 random_secret() { python3 -c 'import secrets; print(secrets.token_urlsafe(24))'; }
 
