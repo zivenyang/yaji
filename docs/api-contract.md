@@ -292,10 +292,11 @@ Feedback 对象：
 | `method_not_allowed` | 405 | 路径存在但不支持该方法（含 `Allow` 头） |
 | `invalid_cursor` | 400 | 分页游标非法 |
 | `insufficient_scope` | 403 | MCP/OAuth scope 不足 |
+| `download_disabled` | 403 | 作品关闭下载（`allowDownload=false`），票据/包 dist/Registry dist 一致拒绝 |
 
 - 写请求沿用 `Idempotency-Key`；发布、撤回、下架、恢复、归档、申诉、收藏、上传 complete 必须可重放；同键不同请求体 `409 idempotency_conflict`。
 - **统计标记**：Web 详情请求带 `X-Yaji-Surface: web`（同时校验同源 `Origin/Referer`）才计浏览；MCP/Agent HTTP、`HEAD`、预取不计。该标记只影响统计，不作为鉴权依据。
-- 管理员边界：`/api/admin/works` 只含公开 + 已下架作品；从未公开的私有作品不进入管理列表，只能通过举报/申诉/法务 break-glass 只读调查（P1 先落审计与限时接口，不提供全量搜索）。
+- 管理员边界：`/api/admin/works` 只含公开 + 已下架作品；从未公开的私有作品不进入管理列表，也不能日常浏览。**P1 不实现 break-glass**（P2 补齐）；管理员治理读仅限公开/已下架作品，作者 `moderation` 只返回摘要。
 
 ### 10.2 WorkCard（发现流/列表/详情共用）
 
@@ -449,6 +450,8 @@ GET /api/registry/packages/{owner}/{slug}/{version}/files/{path}
 
 - packument 含 `dist-tags`、versions、visibility、archived、takedown、license、origin；manifest 由服务端生成（`yaji/package-manifest/v1`），`dist` 为确定性 tarball。
 - 仅公开、未下架、已发布版本可读；private → `404`，takedown → `410`（按实例配置），不暴露存在性；不提供公共 `/blobs/{hash}` 入口。
+- **分发授权（P1 整改）**：只有 `visibility=public`、`moderation_state=clear`、版本 `published` 且作品 `allowDownload=true` 时才可返回 tarball/files；`allowDownload=false` 一律 `403 download_disabled`。管理员治理读不得分发下架/隔离/私有字节。任何按凭证/owner/admin 响应必须 `Cache-Control: private, no-store`；公开元数据可短缓存（30s，必须重验）。
+- **Registry files 安全**：`/files/{path}` 一律 `Content-Disposition: attachment`；HTML/SVG/XML/JS/CSS 等活动类型降级为 `text/plain; charset=utf-8` 或 `application/octet-stream`，并带 `X-Content-Type-Options: nosniff`、`Content-Security-Policy: sandbox; frame-ancestors 'none'`；关闭独立预览不影响该限制。
 - 响应头：`ETag`/`If-None-Match`；packument `Cache-Control: max-age=30, must-revalidate`；manifest `immutable`；dist/files 短 TTL 且每次校验可见性。`X-Yaji-Protocol: 1`。
 
 ### 10.6 治理、下架与申诉
@@ -492,7 +495,7 @@ GET /api/registry/packages/{owner}/{slug}/{version}/files/{path}
 ### 10.8 原始事件与统计（P1 只采集，不做日聚合）
 
 - 事件类型：`work.view` / `version.preview` / `version.install` / `work.fork`；`analytics_events` 保存 `work_id,version_id,visitor_key,actor_id,source,occurred_at`，**不存原始 IP/UA/Cookie/Bearer**。
-- 去重：浏览 30 分钟窗口（visitor+work，`analytics_seen.bucket_key` 取 30 分钟槽）；预览/安装按 visitor+work+version+自然日（bucket_key 取日期）；`bucket_date` 只用于按天清理；owner/管理员不计入；`HEAD`/预取/bot 过滤；MCP/Agent 不计浏览。
+- 去重：浏览固定按 **visitor+work** 的 30 分钟窗口（不因默认版本变化；`bucket_key` 取 30 分钟槽）；预览/安装按 visitor+work+version+自然日；`bucket_date` 只用于按天清理；登录用户访客键只用 `userId+UTC 日期`（未登录用 IP+UA+日期哈希）；owner/管理员不计入；`HEAD`/预取/bot 过滤；MCP/Agent 不计浏览；安装事件覆盖票据兑换、包直出与 Registry dist 成功。
 - 失败不阻断主流程（浏览/下载/预览/Fork 成功与否不依赖事件写入）；采集失败只记日志。
 - P1 不提供日聚合/看板 API；`GET /api/works/{workId}/stats` 只给累计计数，`views` 仅 owner；安装量口径「成功下载完成」。
 - 公开面不展示浏览量；安装量按 `showInstallCount` 控制。
