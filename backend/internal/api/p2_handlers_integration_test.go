@@ -14,12 +14,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -603,4 +605,78 @@ func TestP2IntegrationReportsHTTP(t *testing.T) {
 
 	// 终止性检查：管理员对非法 classification 400。
 	_ = issue
+}
+
+var p2VersionSeq int64
+
+func p2SeedVersion(t *testing.T, store *db.Store, workID string) string {
+	t.Helper()
+	id := ids.New("ver")
+	semver := fmt.Sprintf("2.0.%d", atomic.AddInt64(&p2VersionSeq, 1))
+	now := time.Now().UTC()
+	if _, err := store.Exec(context.Background(), `insert into work_versions(id,work_id,semver,status,digest,created_at,published_at)
+		values($1,$2,$3,'published','sha256:p2-http-integration',$4,$4)`, id, workID, semver, now); err != nil {
+		t.Fatalf("插入测试版本失败: %v", err)
+	}
+	return id
+}
+
+// TestP2IntegrationCloseWithFixedVersionAtomicity 复现 QA 原子性缺陷：
+// PATCH 同时关闭 completed + 非法 fixedVersionId 时，必须 404 且 Issue 保持 open；
+// 合法 fixedVersionId 时在同一事务内写 closed + fixed_version_id。
+func TestP2IntegrationCloseWithFixedVersionAtomicity(t *testing.T) {
+	s := p2HTTPTestServer(t)
+	owner := p2SeedUser(t, s.Store, "P2 原子关闭所有者", "member")
+	workID := p2SeedWork(t, s.Store, owner.ID, "public", "public", true)
+	issue := p2CreateIssue(t, s, owner, workID, "原子关闭 Issue")
+	number := fmt.Sprintf("%d", issue.Number)
+	pathValues := map[string]string{"workId": workID, "number": number}
+
+	// 1) 非法 fixedVersion：404 version_not_found，状态不得先变成 closed。
+	rec := httptest.NewRecorder()
+	s.handlePatchIssue(rec, p2ActorRequest(t, http.MethodPatch, "/api/works/"+workID+"/issues/"+number, &owner,
+		map[string]any{"state": "closed", "stateReason": "completed", "fixedVersionId": "ver_does_not_exist"},
+		pathValues))
+	if rec.Code != http.StatusNotFound || p2ErrorCode(t, rec) != "version_not_found" {
+		t.Fatalf("非法 fixedVersion 关闭应 404 version_not_found，实际 %d %s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	s.handleGetIssue(rec, p2ActorRequest(t, http.MethodGet, "/api/works/"+workID+"/issues/"+number, &owner, nil, pathValues))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("失败后读取详情应 200，实际 %d: %s", rec.Code, rec.Body.String())
+	}
+	var afterFail issueDetailResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &afterFail); err != nil {
+		t.Fatalf("解析详情失败: %v", err)
+	}
+	if afterFail.Issue.State != "open" || afterFail.Issue.StateReason != nil ||
+		afterFail.Issue.FixedVersionID != nil || afterFail.Issue.ClosedAt != nil {
+		t.Fatalf("fixedVersion 校验失败后 Issue 必须保持 open，实际 %+v", afterFail.Issue)
+	}
+
+	// 2) 合法 fixedVersion：同一事务写 closed + fixed_version_id。
+	validVersion := p2SeedVersion(t, s.Store, workID)
+	rec = httptest.NewRecorder()
+	s.handlePatchIssue(rec, p2ActorRequest(t, http.MethodPatch, "/api/works/"+workID+"/issues/"+number, &owner,
+		map[string]any{"state": "closed", "stateReason": "completed", "fixedVersionId": validVersion},
+		pathValues))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("合法 fixedVersion 关闭应 200，实际 %d: %s", rec.Code, rec.Body.String())
+	}
+	var closed issueMutationResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &closed); err != nil {
+		t.Fatalf("解析关闭响应失败: %v", err)
+	}
+	if closed.Issue.State != "closed" || closed.Issue.StateReason == nil || *closed.Issue.StateReason != "completed" ||
+		closed.Issue.FixedVersionID == nil || *closed.Issue.FixedVersionID != validVersion || closed.Issue.ClosedAt == nil {
+		t.Fatalf("合法关闭结果不符合契约: %+v", closed.Issue)
+	}
+	rec = httptest.NewRecorder()
+	s.handleGetIssue(rec, p2ActorRequest(t, http.MethodGet, "/api/works/"+workID+"/issues/"+number, &owner, nil, pathValues))
+	var closedDetail issueDetailResponse
+	_ = json.Unmarshal(rec.Body.Bytes(), &closedDetail)
+	if closedDetail.Issue.State != "closed" || closedDetail.Issue.FixedVersionID == nil ||
+		*closedDetail.Issue.FixedVersionID != validVersion {
+		t.Fatalf("关闭后详情应含 fixedVersionId: %+v", closedDetail.Issue)
+	}
 }

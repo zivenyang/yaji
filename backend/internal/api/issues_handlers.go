@@ -451,6 +451,49 @@ func (s *Server) handlePatchIssue(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UTC()
 	current := issue
 
+	// fixedVersion 是产品校验：必须在任何写入前完成，失败时整个请求不落任何变更。
+	fixedID := ""
+	if req.FixedVersionID.Set && req.FixedVersionID.Value != nil {
+		fixedID = strings.TrimSpace(*req.FixedVersionID.Value)
+	}
+	targetClose := req.State != nil && *req.State == issues.StateClosed
+	closeCompleted := targetClose && req.StateReason != nil && *req.StateReason == issues.ReasonCompleted
+	if fixedID != "" {
+		if req.State != nil && *req.State == issues.StateOpen {
+			s.writeIssueError(w, r, issues.ErrInvalidState("重开 Issue 不能同时关联修复版本"))
+			return
+		}
+		if targetClose && !closeCompleted {
+			s.writeIssueError(w, r, issues.ErrInvalidState("只有关闭原因为 completed 的 Issue 才能关联修复版本"))
+			return
+		}
+		if err := svc.CheckFixedVersion(ctx, issue.ID, fixedID, closeCompleted); err != nil {
+			s.writeIssueError(w, r, err)
+			return
+		}
+	}
+	// 关闭 completed + fixedVersionId 必须在同一个事务内完成，保证校验失败时状态不变。
+	combinedClose := closeCompleted && fixedID != ""
+	stateApplied := false
+	fixedApplied := false
+	if combinedClose {
+		updated, err := svc.CloseWithFixedVersion(ctx, issues.CloseWithFixedVersionInput{
+			IssueID: issue.ID, ActorID: actor.User.ID, ActorDisplayName: actor.User.DisplayName,
+			IsOwner: isOwner, Reason: *req.StateReason, FixedVersionID: fixedID, Now: now,
+		})
+		if err != nil {
+			s.writeIssueError(w, r, err)
+			return
+		}
+		current = updated
+		stateApplied = true
+		fixedApplied = true
+		s.audit(r, "issue.close", "issue", issue.ID, "success", "", map[string]any{
+			"workId": work.ID, "number": issue.Number, "stateReason": issues.ReasonCompleted,
+			"fixedVersionId": fixedID,
+		})
+	}
+
 	if req.Title != nil || req.Body != nil {
 		updated, err := svc.EditContent(ctx, issues.EditContentInput{
 			IssueID: issue.ID, ActorID: actor.User.ID, IsOwner: isOwner,
@@ -464,7 +507,7 @@ func (s *Server) handlePatchIssue(w http.ResponseWriter, r *http.Request) {
 		s.audit(r, "issue.edit", "issue", issue.ID, "success", "", map[string]any{"workId": work.ID, "number": issue.Number})
 	}
 
-	if req.State != nil {
+	if !stateApplied && req.State != nil {
 		updated, err := svc.ChangeState(ctx, issues.StateChangeInput{
 			IssueID: issue.ID, ActorID: actor.User.ID, ActorDisplayName: actor.User.DisplayName,
 			IsOwner: isOwner, Target: *req.State, Reason: req.StateReason, Now: now,
@@ -505,19 +548,19 @@ func (s *Server) handlePatchIssue(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	if req.FixedVersionID.Set {
-		fixedID := ""
+	if !fixedApplied && req.FixedVersionID.Set {
+		fixedValue := ""
 		if req.FixedVersionID.Value != nil {
-			fixedID = strings.TrimSpace(*req.FixedVersionID.Value)
+			fixedValue = strings.TrimSpace(*req.FixedVersionID.Value)
 		}
-		updated, err := svc.SetFixedVersion(ctx, issue.ID, actor.User.ID, fixedID, now)
+		updated, err := svc.SetFixedVersion(ctx, issue.ID, actor.User.ID, fixedValue, now)
 		if err != nil {
 			s.writeIssueError(w, r, err)
 			return
 		}
 		current = updated
 		s.audit(r, "issue.fixed_version", "issue", issue.ID, "success", "", map[string]any{
-			"workId": work.ID, "fixedVersionId": fixedID,
+			"workId": work.ID, "fixedVersionId": fixedValue,
 		})
 	}
 

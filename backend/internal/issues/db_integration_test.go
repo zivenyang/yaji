@@ -18,6 +18,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -89,10 +90,12 @@ func seedWork(t *testing.T, store *db.Store, ownerID, visibility, issuesVisibili
 	return id
 }
 
+var issueVersionSeq int64
+
 func seedVersion(t *testing.T, store *db.Store, workID string, publishedAt *time.Time) string {
 	t.Helper()
 	id := ids.New("ver")
-	semver := fmt.Sprintf("1.0.%d", time.Now().UnixNano()%1_000_000)
+	semver := fmt.Sprintf("1.0.%d", atomic.AddInt64(&issueVersionSeq, 1))
 	if _, err := store.Exec(context.Background(), `insert into work_versions(id,work_id,semver,status,digest,created_at,published_at)
 		values($1,$2,$3,'published','sha256:integration',$4,$5)`,
 		id, workID, semver, time.Now().UTC(), publishedAt); err != nil {
@@ -696,5 +699,105 @@ func TestIntegrationIssueNotifications(t *testing.T) {
 	}
 	if got := notificationsFor(t, store, author, "issue_closed"); len(got) != 0 {
 		t.Fatalf("关闭操作者不应收到 issue_closed: %+v", got)
+	}
+}
+
+// TestIntegrationCloseWithFixedVersionAtomic 验证「关闭 completed + 关联修复版本」的原子性：
+// fixedVersion 校验失败时 Issue 必须保持 open，不得先关闭再报错。
+func TestIntegrationCloseWithFixedVersionAtomic(t *testing.T) {
+	store := issuesStore(t)
+	owner := seedUser(t, store, "member")
+	author := seedUser(t, store, "member")
+	workID := seedWork(t, store, owner, "public", "public", true)
+	base := time.Now().UTC().Add(-72 * time.Hour)
+	contextVersion := seedVersion(t, store, workID, &base)
+	earlyVersion := seedVersion(t, store, workID, &base) // 与上下文同时间，不"晚于"
+	validVersion := seedVersion(t, store, workID, func() *time.Time { v := base.Add(48 * time.Hour); return &v }())
+	otherWork := seedWork(t, store, owner, "public", "public", true)
+	foreignVersion := seedVersion(t, store, otherWork, func() *time.Time { v := base.Add(48 * time.Hour); return &v }())
+	svc := issues.New(store)
+	ctx := context.Background()
+
+	issue, err := svc.Create(ctx, issues.CreateInput{
+		WorkID: workID, ActorID: author, Title: "原子关闭测试", VersionContextID: contextVersion,
+		Now: time.Now().UTC(),
+	})
+	if err != nil {
+		t.Fatalf("创建 Issue 失败: %v", err)
+	}
+
+	// 1) 不存在的 fixedVersion → 404 version_not_found，Issue 保持 open。
+	if _, err := svc.CloseWithFixedVersion(ctx, issues.CloseWithFixedVersionInput{
+		IssueID: issue.ID, ActorID: owner, IsOwner: true, Reason: "completed",
+		FixedVersionID: "ver_does_not_exist", Now: time.Now().UTC(),
+	}); codeOf(err) != "version_not_found" {
+		t.Fatalf("不存在版本应 version_not_found，实际 %v", err)
+	}
+	assertOpen(t, svc, issue.ID, "不存在版本失败后")
+
+	// 2) 早于/等于上下文版本 → 409 invalid_state，Issue 仍 open。
+	if _, err := svc.CloseWithFixedVersion(ctx, issues.CloseWithFixedVersionInput{
+		IssueID: issue.ID, ActorID: owner, IsOwner: true, Reason: "completed",
+		FixedVersionID: earlyVersion, Now: time.Now().UTC(),
+	}); codeOf(err) != "invalid_state" {
+		t.Fatalf("早于上下文版本应 invalid_state，实际 %v", err)
+	}
+	assertOpen(t, svc, issue.ID, "非法顺序失败后")
+
+	// 3) 跨作品版本 → 404 version_not_found，Issue 仍 open。
+	if _, err := svc.CloseWithFixedVersion(ctx, issues.CloseWithFixedVersionInput{
+		IssueID: issue.ID, ActorID: owner, IsOwner: true, Reason: "completed",
+		FixedVersionID: foreignVersion, Now: time.Now().UTC(),
+	}); codeOf(err) != "version_not_found" {
+		t.Fatalf("跨作品版本应 version_not_found，实际 %v", err)
+	}
+	assertOpen(t, svc, issue.ID, "跨作品版本失败后")
+
+	// 4) 合法关闭：同一事务写 closed + fixed_version_id，作者收到 issue_closed 通知。
+	closed, err := svc.CloseWithFixedVersion(ctx, issues.CloseWithFixedVersionInput{
+		IssueID: issue.ID, ActorID: owner, ActorDisplayName: "所有者", IsOwner: true,
+		Reason: "completed", FixedVersionID: validVersion, Now: time.Now().UTC(),
+	})
+	if err != nil {
+		t.Fatalf("合法原子关闭失败: %v", err)
+	}
+	if closed.State != issues.StateClosed || closed.StateReason == nil || *closed.StateReason != "completed" ||
+		closed.FixedVersionID == nil || *closed.FixedVersionID != validVersion || closed.ClosedAt == nil {
+		t.Fatalf("原子关闭结果不符合契约: %+v", closed)
+	}
+	if got := notificationsFor(t, store, author, "issue_closed"); len(got) != 1 {
+		t.Fatalf("作者应收到 issue_closed 通知: %+v", got)
+	}
+	events, err := svc.ListEvents(ctx, issue.ID)
+	if err != nil {
+		t.Fatalf("读取时间线失败: %v", err)
+	}
+	found := false
+	for _, e := range events {
+		if e.Type == "closed" && strings.Contains(string(e.Payload), validVersion) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("closed 事件 payload 应包含 fixedVersionId: %+v", events)
+	}
+
+	// 5) 终态重复关闭 → 409 invalid_state，状态不变。
+	if _, err := svc.CloseWithFixedVersion(ctx, issues.CloseWithFixedVersionInput{
+		IssueID: issue.ID, ActorID: owner, IsOwner: true, Reason: "completed",
+		FixedVersionID: validVersion, Now: time.Now().UTC(),
+	}); codeOf(err) != "invalid_state" {
+		t.Fatalf("重复关闭应 invalid_state，实际 %v", err)
+	}
+}
+
+func assertOpen(t *testing.T, svc *issues.Service, issueID, when string) {
+	t.Helper()
+	got, err := svc.GetByID(context.Background(), issueID, "")
+	if err != nil {
+		t.Fatalf("%s读取 Issue 失败: %v", when, err)
+	}
+	if got.State != issues.StateOpen || got.FixedVersionID != nil || got.ClosedAt != nil || got.StateReason != nil {
+		t.Fatalf("%s Issue 应保持 open 且未写关闭字段: %+v", when, got)
 	}
 }
