@@ -46,7 +46,7 @@
   - `state=archived` / 下架 owner 可读、匿名 410——符合 §10.2/§10.6；
   - `defaultVersionId=null`、`latestVersion=null`、`beta-only.latestVersion.prerelease=true`——符合 §10.2；
   - `licenseConflict=true`（legal-conflict 样例）、`licenseSource=user`——符合 §10.3/§10.8。
-- **DIFF-1（低）：null 字段被省略而非输出 `null`**
+- **DIFF-1（低，已于 2026-12-01 修复）：原 WorkCard 空值字段被省略而非输出 `null`；lead 已去掉 archivedAt/views/license/copyright 的 omitempty，前端与 Agent 解析一致。**
   - 现象：`WorkCard.archivedAt`（nil）缺失；非 owner 的 `WorkCard.stats.views` 缺失；无版本作品 `no-version` 的 `WorkCard.license` / `copyright` 缺失。
   - 契约：§10.2 JSON 明确展示 `"archivedAt": null`、`"views": null`、license/copyright（对象或 null）。
   - 证据：`/tmp/p1-audit-a3/B1.card.json`、`B2`、`/tmp/p1-audit-a3/N1.null-semantics.json`；`works` 列表对比 `@linjian/weekly-notes`（skills）与 `@linjian/no-version`。

@@ -59,7 +59,7 @@ migrate:
 
 # P1 回填：slug/default/latest/法务与旧对象迁移；默认 dry-run，确认后传 APPLY=1。
 p1-backfill:
-	@cd $(BACKEND) && go run ./cmd/yaji-backfill-p1 $(if $(APPLY),-apply,-dry-run)
+	@cd $(BACKEND) && go run ./cmd/yaji-backfill-p1 $(if $(APPLY),-dry-run=false,-dry-run)
 
 # P1 全链路 e2e（HTTP+MCP）；需先 make up/migrate/seed 并运行实例。
 p1-e2e:

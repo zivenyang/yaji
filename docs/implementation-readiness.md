@@ -1,5 +1,7 @@
 # 雅集 · 全面评审与落地检查表
 
+> **P1 实施进度（2026-12-01）：** P1「发布与治理模型」已按 `publish-model-redesign.md` v1.5 落地并通过验收：首次公开默认放行（manual 保留）、默认/最新/预发布、归档只读、作品级下架/恢复/申诉、作品级收藏、`@owner/slug` 拼音包标识、类型自动识别、版权协议快照与自动发现、内容寻址 blobs + 确定性 tarball + 只读 Registry、单文件/分片/MCP 上传、原始事件采集、MCP 55 工具、Web 人类入口与迁移 0008/0009。证据：`docs/verification/p1-acceptance.md`（11 节点/质量门禁）、`docs/contract-audit-p1.md`、`docs/review/p1-api-review.md`、`docs/review/p1-registry-review.md`、`docs/verification/p1-migration-drill/`、`docs/verification/p1-docker-bringup.md`、`docs/verification/p1-web-real/`。**仍是原型**：Issues/举报/通知、镜像 proxy/sync、日聚合看板、SPA 专用预览、OIDC 与组织 LDAP/AD 现场、生产 TLS/容量/多架构未完成，不能据此称 GA 完成。
+
 > **实施进度（2026-11-30）：** 第一批真实链路已在本地实现并复跑：Go + PostgreSQL + RustFS、不可变版本/摘要、反馈修复闭环、OAuth/MCP、Fork、独立预览与撤回、Web 接通。Claude Code 2.1.318 与 Codex CLI 0.171.0-alpha.13.2 **已使用本机自定义模型参数**完成两条独立跨客户端链路（Claude 使用者→Codex 维护者→Claude 复核；Codex 使用者→Claude 维护者→Codex 复核），未使用 Claude/OpenAI 官方账号登录；证据见[双 Agent 端到端验收](agent-e2e-acceptance.md)。仍**未**做私有传输/断线/首次公开审批的模型实测；OIDC、组织 LDAP/AD 现场、可信外部审批、`linux/amd64`、生产 TLS/容量仍未验收。本批已完成 Mock LDAP（真实 LDAPS、45/45）、HTTPS Gitea + 内网 CA（含证书不受信失败）、离线发行包断网冷启动、官方 MCP 边界（确定性客户端）与 PostgreSQL+RustFS 备份恢复；证据见[内网首版验收记录](intranet-release-acceptance.md)。前后端 Docker、Web 中英/黑白主题与复审 P1/P2 修复证据见[Docker 与主题验收记录](docker-i18n-verification.md)和[复审修复验收记录](review-fix-verification.md)。本文第 3 节两条切片的全部现场门槛仍未满足，不能据此称首版完成。
 
 
