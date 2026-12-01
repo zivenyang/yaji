@@ -19,8 +19,8 @@
 |---|---|---|---|
 | 1 | 发布：创建（不选类型）→分片上传多文档 ZIP→自动识别 doc/collection→LICENSE 自动发现→预发布/正式版→公开即时生效 | PEND | task-17/task-9/task-14 完成后跑 `scripts/p1-e2e.sh` |
 | 2 | 默认版本：v1.2.0 → v1.3.0-beta.1（@latest 仍 v1.2.0/@next=beta）→ v1.3.0（@latest 切换） | PEND | e2e + integration |
-| 3 | 归档：详情 200+徽标；预览/下载/Fork/收藏可用；发版/编辑/评论 409；解档恢复 | PEND | task-3 / e2e |
-| 4 | 治理：总览/内容治理/申诉/隔离可用；默认无审批队列、manual 才显示；管理员直接下架→公开面 410/404、预览/下载/Fork 拒绝；owner 可见理由/申诉；恢复原状态；审计存在 | PEND | task-3/task-14 |
+| 3 | 归档：详情 200+徽标；预览/下载/Fork/收藏可用；发版/编辑/评论 409；解档恢复 | PARTIAL | lead 手工（seed 库实例 18090，2026-12-01）：归档 weekly-notes → 200 `state=archived`；匿名详情仍 200 且 `archived=true`、默认版 v1.2.0；归档后 publish → 409 `work_archived`；unarchive → 200。归档后的预览/下载/Fork/收藏成功路径待 task-14/task-17 接线后 e2e 补证。 |
+| 4 | 治理：总览/内容治理/申诉/隔离可用；默认无审批队列、manual 才显示；管理员直接下架→公开面 410/404、预览/下载/Fork 拒绝；owner 可见理由/申诉；恢复原状态；审计存在 | PARTIAL | lead 手工（实例 18090）：admin 直接下架 ridge → 200 `actionId`；匿名详情 410 `work_taken_down`、Registry 410、发现流移除（16→13 件，含 2 件下架/1 件私有）；owner moderation 200 含 category/reasonPublic/reasonInternal 摘要且 `canAppeal=true`；owner 提交申诉 201；admin appeals 200 含 packageName；restore 200 后详情/Registry 恢复 200；appeal decide accepted → `restored:true`；audit 含 work.takedown / work.restore / work.appeal / appeal.decide success。预览/下载/Fork 拒绝与 manual 实例待 e2e/负向测试补证。 |
 | 5 | 收藏：收藏作品后发新版、撤回旧版、转私再公开，收藏仍在 | PEND | task-3 |
 | 6 | 包标识：中文标题拼音 slug、重名后缀、`@owner/slug@1.0.0`、改名后旧 slug 308/redirectedTo、首次发布后改 slug 409 | PEND | task-16/task-17 |
 | 7 | 类型/法务：多文档无主文件可发布；根 index.html=site；混合包=bundle；清单与 LICENSE 冲突手动优先、原始文件保留 | PEND | task-17 |
