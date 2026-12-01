@@ -459,3 +459,45 @@ func EvaluateIssueList(v Viewer, w WorkFacts) Decision      // 列表级读：�
 | 旧 feedback 残留 | 路由/工具/UI/字段 grep=0 + 架构守卫 |
 
 **回滚：** 应用镜像回退 + 备份恢复；不保留旧 feedback 双轨。**P3 遗留：** 日聚合/看板、来源与版本分布、Issue 全文搜索、break-glass 私有调查、邮件/Webhook 通知、镜像完整 Web/SPA 预览。
+
+---
+
+## 11. 实施结果与证据（2026-12-01）
+
+**状态：** P2 已实施，迁移编号 **0013**（取代设计稿早期 0009）。代码冻结候选 `aff5672`；最终签署以 QA 在冻结 SHA 上重新生成的 runId 与独立 review 报告为准。
+
+### 11.1 交付
+
+| 层 | 交付 |
+|---|---|
+| 迁移 | `backend/migrations/0013_p2_issues_reports_notifications.sql`：issues/issue_comments/issue_labels/issue_label_links/issue_assignees/issue_events/reports/notifications；旧 `feedback.kind='report'` → reports（状态映射/category=other/internal_reason/时间戳/detail 拼接）；随后 `drop table feedback`；works/issues 可见性触发器；notifications dedupe 唯一索引；幂等复跑 |
+| 领域 | `backend/internal/issues`（编号/可见性/状态机/锁定/软删/hidden/标签/指派/评论/时间线/限流/fixedVersion 原子关闭/通知）、`backend/internal/reports`（私密治理/状态机/不自动下架）、`backend/internal/notifications`（emit/list/mark-read/去重） |
+| policy | `p2_issues.go`：IssueFacts/ReportFacts、read_issue/write_issue/write_comment/moderate_issue/admin_moderate_issue/read_report/write_report/admin_report/read_notification、IssueList/AdminMirror；缓存/Vary/错误码统一 |
+| HTTP | §3.1 全部 P2 路由；旧 feedback 路由删除；`/api/me` 破坏性计数；admin overview 新计数；严格 JSON `unknown_field`；WorkCard `issues{enabled,visibility,openCount}` 真实计数 |
+| MCP | 16 个 P2 工具（Issues/举报/通知/镜像健康）经 internalCall 与 HTTP 同语义；旧 feedback 工具删除 |
+| Web | Issue 列表/详情/评论/标签/指派/锁定/关闭/软删；举报对话框；通知中心；Studio 待办/我提交的；后台举报队列/Issue 违规处置/镜像健康；旧 feedback UI/类型删除 |
+| 镜像 | `cmd/yaji-mirror` + `internal/mirror`：proxy/sync、catalog 增量、packument/manifest/dist/files、ETag/304、stale、takedown/private purge、只读 405、不转发 Cookie/Bearer、完整性校验、健康/状态、purge token；`docker-compose.yml` mirror profile + `deploy/mirror/` |
+
+### 11.2 门禁证据（最终 SHA 以实际运行记录为准）
+
+| 门禁 | 命令 | 结果 |
+|---|---|---|
+| 全量静态/单测/Web 构建 | `make verify` | PASS（gofmt/vet/build/Go 单测/Web typecheck+test+build） |
+| 架构静态守卫 | `YAJI_ARCH_STRICT_ROUTES=1 go test ./internal/architecture -count=1` | PASS（P2 入口 policy 检查、旧 feedback needle、路由差集、P2 policy 矩阵） |
+| 隔离集成 | `YAJI_TEST_ISOLATION=1 bash scripts/test-integration.sh` | PASS（跨包 DB 测试串行执行，避免共享测试库 TRUNCATE 死锁） |
+| 本地 smoke | `go run ./cmd/yaji-smoke`（隔离 allowlist） | PASS 52 / FAIL 0 |
+| 容器栈 smoke | `docker-smoke`（一次性 project + rebuild） | PASS 容器断言 36 / FAIL 0，含完整 smoke 52/0 |
+| 严格 e2e | `scripts/p2-e2e.sh`（隔离栈） | PASS 92 / FAIL 0 / SKIP 0（10 类场景） |
+| 镜像 e2e | `scripts/p2-mirror-e2e.sh` | PASS 40 / FAIL 0 / SKIP 0 |
+| 迁移演练 | `scripts/p2-migration-drill.sh` | PASS 57 / FAIL 0 / SKIP 0（P1 库→0013/空库/备份恢复/负控） |
+| 浏览器走查 | headless Chrome CDP（1440/390/320、明暗、中英） | `docs/verification/p2-web/` 20 张截图 + walkthrough JSON；Runtime.exceptionThrown=0 |
+
+**迁移说明：** 只在 P1 `0008–0012` 之后追加 `0013`，未修改历史迁移；`feedback` 在 report 行迁移后删除。回滚：事务回滚 + 备份恢复（`make restore`），不做 down migration、不保留旧 feedback 兼容路径。
+
+**镜像部署：** `docker compose --profile mirror up -d --build mirror`（默认 origin `http://app:8088`，宿主端口 `YAJI_MIRROR_PORT` 默认 18090）；独立二进制配置见 `deploy/mirror/README.md` 与 `env.example`；生产秘密（`YAJI_MIRROR_ADMIN_TOKEN`）由受控渠道注入，不入库。
+
+### 11.3 已知限制与 P3 遗留
+
+- 镜像 proxy 的 packument/manifest/dist TTL 为 30/60s，下架传播在该窗口内完成；需要零窗口时使用 `POST /api/mirror/purge`（运维 token）。sync 模式传播受同步间隔（默认 5m）限制。
+- 未做（P3/P4 或明确非目标）：日聚合/看板、Issue 全文搜索、break-glass 私有内容调查、邮件/Webhook 通知、完整 Web 镜像、SPA 专用预览、异步恶意扫描、协作者/所有权转让、Redis。
+- 镜像 P2 仍为只读包 Registry；完整 Web/Issue 只读镜像不在本阶段。
