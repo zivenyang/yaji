@@ -1,0 +1,9 @@
+self_bash_n
+self_bash_n_p2-mirror-e2e.sh
+self_bash_n_p2-migration-drill.sh
+self_bash_n_p2-negative-controls.sh
+self_shellcheck
+self_curl
+self_python3
+self_fixture
+self_inventory_declared

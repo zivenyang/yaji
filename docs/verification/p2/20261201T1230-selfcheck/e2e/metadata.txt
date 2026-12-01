@@ -1,0 +1,16 @@
+script=p2-e2e.sh
+tag=e2e
+mode=self-check
+strict=1
+startedAt=2026-12-01T12:29:25Z
+gitCommit=da3ce5c34347f1a227f2b87a9a60eb5ecee99efd
+gitBranch=p2-issues-mirror
+baseUrl=<未设置>
+expectInstanceId=<未设置>
+evidenceDir=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-issues-mirror/docs/verification/p2/20261201T1230-selfcheck/e2e
+user=linjian other=mingjing admin=admin
+curl=/Users/yangziwen/anaconda3/bin/curl
+python=/Users/yangziwen/anaconda3/bin/python3
+finishedAt=2026-12-01T12:29:26Z
+pass=8 fail=0 skip=1 blocked=0 checks=9
+result=SELF-CHECK-PASS
