@@ -14,6 +14,7 @@ import (
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
 	"yaji/internal/model"
+	"yaji/internal/notifications"
 	"yaji/internal/policy"
 	"yaji/internal/workstate"
 )
@@ -289,6 +290,15 @@ func (s *Server) handleAdminTakedownWork(w http.ResponseWriter, r *http.Request)
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "下架作品失败"))
 		return
 	}
+	// 通知作品所有者（旁路；去重键 takedown:<actionId>:<userId>，自操作不通知自己）。
+	if work.OwnerID != actor.User.ID {
+		s.emitNotification(r.Context(), notifications.Event{
+			UserID: work.OwnerID, Type: notifications.TypeTakedown,
+			WorkID: &work.ID, ActorID: &actor.User.ID,
+			Payload:   map[string]any{"workId": work.ID, "title": work.Title, "actionId": actionID, "status": "taken_down", "actorDisplayName": actor.User.DisplayName},
+			DedupeKey: "takedown:" + actionID + ":" + work.OwnerID,
+		})
+	}
 	setAuditHeader(w, takedownAuditID)
 	setOperationResult(r, map[string]any{"workId": work.ID, "actionId": actionID, "state": "taken_down"})
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
@@ -350,6 +360,15 @@ func (s *Server) handleAdminRestoreWork(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
+	}
+	// 通知作品所有者（旁路；去重键 restored:<actionId>:<userId>，自操作不通知自己）。
+	if updated.OwnerID != actor.User.ID {
+		s.emitNotification(r.Context(), notifications.Event{
+			UserID: updated.OwnerID, Type: notifications.TypeRestored,
+			WorkID: &updated.ID, ActorID: &actor.User.ID,
+			Payload:   map[string]any{"workId": updated.ID, "title": updated.Title, "actionId": restoreActionID, "status": "clear", "actorDisplayName": actor.User.DisplayName},
+			DedupeKey: "restored:" + restoreActionID + ":" + updated.OwnerID,
+		})
 	}
 	setAuditHeader(w, restoreAuditID)
 	setOperationResult(r, map[string]any{"workId": work.ID, "actionId": restoreActionID, "auditId": restoreAuditID, "state": workState(updated)})
@@ -446,6 +465,15 @@ func (s *Server) handleAdminTakedownVersion(w http.ResponseWriter, r *http.Reque
 	}
 	updated, _ := s.getVersionInWork(r.Context(), work.ID, version.ID)
 	vv, _ := s.buildVersionView(r.Context(), actor, work, updated, false)
+	// 通知作品所有者（旁路；去重键 quarantined:<versionId>:<userId>，自操作不通知自己）。
+	if work.OwnerID != actor.User.ID {
+		s.emitNotification(r.Context(), notifications.Event{
+			UserID: work.OwnerID, Type: notifications.TypeQuarantined,
+			WorkID: &work.ID, ActorID: &actor.User.ID,
+			Payload:   map[string]any{"workId": work.ID, "versionId": version.ID, "title": work.Title, "actionId": actionID, "status": "quarantined", "actorDisplayName": actor.User.DisplayName},
+			DedupeKey: "quarantined:" + version.ID + ":" + work.OwnerID,
+		})
+	}
 	setAuditHeader(w, auditID)
 	setOperationResult(r, map[string]any{"versionId": version.ID, "actionId": actionID, "auditId": auditID, "status": "quarantined"})
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
@@ -531,6 +559,15 @@ func (s *Server) handleAdminRestoreVersion(w http.ResponseWriter, r *http.Reques
 	}
 	updated, _ := s.getVersionInWork(r.Context(), work.ID, version.ID)
 	vv, _ := s.buildVersionView(r.Context(), actor, work, updated, false)
+	// 通知作品所有者（旁路；去重键 restored:<actionId>:<userId>，自操作不通知自己）。
+	if work.OwnerID != actor.User.ID {
+		s.emitNotification(r.Context(), notifications.Event{
+			UserID: work.OwnerID, Type: notifications.TypeRestored,
+			WorkID: &work.ID, ActorID: &actor.User.ID,
+			Payload:   map[string]any{"workId": work.ID, "versionId": version.ID, "title": work.Title, "actionId": actionID, "status": "published", "actorDisplayName": actor.User.DisplayName},
+			DedupeKey: "restored:" + actionID + ":" + work.OwnerID,
+		})
+	}
 	setAuditHeader(w, auditID)
 	setOperationResult(r, map[string]any{"versionId": version.ID, "actionId": actionID, "auditId": auditID, "status": "published"})
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
@@ -900,6 +937,15 @@ func (s *Server) handleAdminDecideAppeal(w http.ResponseWriter, r *http.Request)
 		s.logger.Error("处理申诉失败", "error", err)
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "处理申诉失败"))
 		return
+	}
+	// 通知申诉人（旁路；去重键 appeal_decided:<appealId>:<userId>，自操作不通知自己）。
+	if appeal.OwnerID != "" && appeal.OwnerID != actor.User.ID {
+		s.emitNotification(r.Context(), notifications.Event{
+			UserID: appeal.OwnerID, Type: notifications.TypeAppealDecided,
+			WorkID: &appeal.WorkID, ActorID: &actor.User.ID,
+			Payload:   map[string]any{"workId": appeal.WorkID, "actionId": appeal.ActionID, "appealId": appeal.ID, "status": req.Decision, "actorDisplayName": actor.User.DisplayName},
+			DedupeKey: "appeal_decided:" + appeal.ID + ":" + appeal.OwnerID,
+		})
 	}
 	setAuditHeader(w, decideAuditID)
 	setOperationResult(r, map[string]any{"appealId": appeal.ID, "auditId": decideAuditID, "status": req.Decision, "restored": restored})

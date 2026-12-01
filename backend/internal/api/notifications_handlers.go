@@ -105,16 +105,21 @@ func (s *Server) handleMarkNotificationsRead(w http.ResponseWriter, r *http.Requ
 	})
 }
 
-// emitIssueNotification 是 Issue 领域触发通知的统一入口：Emit 失败只记日志、不阻断主业务
-// （plan §2.3：通知是旁路；去重/自操作过滤由调用方按收件人逐一决定）。
-func (s *Server) emitIssueNotification(ctx context.Context, e notifications.Event) {
+// emitNotification 是通知旁路投递的统一入口：Emit 失败只记日志、不阻断主业务
+// （plan §2.3：通知是旁路；收件人/自操作过滤与 dedupe_key 由调用方决定）。
+func (s *Server) emitNotification(ctx context.Context, e notifications.Event) {
 	if s == nil || s.Store == nil || s.logger == nil {
 		return
 	}
 	if err := notifications.Emit(ctx, s.Store, e); err != nil {
-		s.logger.Error("发送 Issue 通知失败", "type", e.Type, "user", e.UserID,
+		s.logger.Error("发送通知失败", "type", e.Type, "user", e.UserID,
 			"dedupeKey", e.DedupeKey, "error", err)
 	}
+}
+
+// emitIssueNotification 是 Issue 领域触发通知的统一入口（Emit 失败只记日志、不阻断主业务）。
+func (s *Server) emitIssueNotification(ctx context.Context, e notifications.Event) {
+	s.emitNotification(ctx, e)
 }
 
 // writeNotificationError 映射通知服务错误：参数错误 400，游标错误透传，其余 500 不泄露内部细节。

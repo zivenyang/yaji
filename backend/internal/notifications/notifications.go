@@ -49,6 +49,8 @@ var allowedPayloadKeys = map[string]bool{
 	"workId": true, "issueId": true, "issueNumber": true, "commentId": true,
 	"actionId": true, "versionId": true, "stateReason": true, "title": true,
 	"actorDisplayName": true,
+	// lead 裁决（P2 治理通知 addendum）：公开事件定位 appealId 与对象公开状态 status。
+	"appealId": true, "status": true,
 }
 
 // 错误：调用方参数非法（不写库）；DB 错误原样返回。
