@@ -75,7 +75,7 @@
 
 ## 3. 结果登记方式
 
-- 每个门禁在 `docs/verification/p3/<UTC 时间戳>/` 下保存：`command.txt`、`exit-code.txt`、`stdout.log`、`stderr.log`；浏览器走查另存 `walkthrough.json`（视口/主题/语言/页面/异常列表）。
+- 最终门禁日志在 `docs/verification/p3/gates-20261202T050000Z/`（`make-verify.log`、`test-integration.log`、`make-smoke.log`、`docker-smoke.log`），e2e 证据在 `docs/verification/p3-e2e/final4-20261202T045518Z/`；均为真实标准输出/退出码，敏感值已脱敏。
 - 不得把 token、Cookie、密码、下载/上传票据、`visitor_key`、个体访客字段写入日志或截图；统计接口的响应样本只保留聚合字段。
 - 只有命令实际执行且退出码符合预期才可在本文件或 PR 描述中写「通过」；未执行项保持「待跑」，跳过项单独标「跳过」并说明原因。
 - 最终门禁跑完后，由 lead 更新本文件与 [implementation-readiness.md](../../implementation-readiness.md) 的进度块；独立评审按 [publish-model-p3-plan.md](../../publish-model-p3-plan.md) §9 复验。

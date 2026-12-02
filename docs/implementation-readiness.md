@@ -99,7 +99,7 @@
 | 5 | Docker 冒烟 | `bash scripts/docker-smoke.sh` | 容器内迁移 0014、`yajid` 启动、`/healthz` 统计摘要、基础 HTTP/MCP | **PASS 40/0（含 P3 端点/CSV/healthz）+ 完整 smoke 53/0** |
 | 6 | P3 严格 e2e | `bash scripts/p3-e2e.sh` | 造事件 → worker/CLI 聚合 → HTTP/MCP 校验 → 幂等/迟到事件/owner 排除/范围零填充/`showInstallCount` 开关/CSV/清理 dry-run；失败必须非零 | **PASS 178/0，SKIP 0**（final4-20261202T045518Z） |
 | 7 | 浏览器走查 | 按 [docs/verification/p3/README.md](verification/p3/README.md) 执行 | 账户/作品看板 1440/390/320、明暗、中英、空状态、公开安装量隐藏、CSV 入口 | **14 张截图已核对；320/390 非全交叉，见 §1.5 缺口** |
-| 8 | 数据/隐私审计 | DB/API/日志/CSV/MCP 全量检索 | 无 IP/UA/`visitor_key`/`actor_id`/原始来源 URL/事件行；统计响应恒 `private,no-store` + `Vary` | **PASS（API/CSV/MCP/日志/P3 聚合表）；P1 原始事件按 0008 存 HMAC visitor_key/actor_id** |
+| 8 | 数据/隐私审计 | DB/API/日志/CSV/MCP 全量检索 | 无 IP/UA/`visitor_key`/`actor_id`/原始来源 URL/事件行；统计响应恒 `private,no-store` + `Vary` | **PASS（API/CSV/MCP/日志/P3 聚合表）；P1 原始事件按 0008 存 HMAC visitor_key 与 actor_id（raw user FK）** |
 
 > 禁止把跳过、未执行、假 PASS 或只跑单测记为门禁通过；测试日志与退出码存 `docs/verification/p3/<UTC 时间>/`，不得写入 token/Cookie/密码。最终状态以 `docs/verification/p3/README.md` 为准。
 
