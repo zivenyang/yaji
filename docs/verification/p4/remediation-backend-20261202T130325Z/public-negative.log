@@ -1,0 +1,1 @@
+time=2026-12-02T13:06:12.165Z level=ERROR msg=启动失败 error="YAJI_MODE=public 时数据库必须显式启用 TLS：YAJI_DB_SSLMODE 或 YAJI_DATABASE_URL 的 sslmode 必须为 require/verify-ca/verify-full（推荐 verify-full + YAJI_DB_SSLROOTCERT；当前 \"disable\"）；仅隔离验收可设置 YAJI_ALLOW_INSECURE_PUBLIC_HTTP=true"

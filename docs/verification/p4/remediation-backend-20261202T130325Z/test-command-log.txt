@@ -1,0 +1,12 @@
+# 复评整改 backend 证据命令日志（时间 UTC；所有命令在 worktree 根/ backend 下执行）
+2026-12-02T13:06:00Z  cd backend && go build ./...                                        exit=0
+2026-12-02T13:06:00Z  cd backend && go vet ./...                                          exit=0
+2026-12-02T13:06:14Z  cd backend && go test ./internal/config ./internal/api ./internal/httpx ./internal/architecture ./internal/contracttest ./internal/auth ./internal/oauth ./internal/mcp ./internal/gitimport ./internal/storage -count=1   exit=0
+2026-12-02T13:06:20Z  cd backend && YAJI_ARCH_STRICT_ROUTES=1 go test ./internal/architecture -count=1   exit=0
+2026-12-02T13:06:25Z  cd backend && gofmt -l . | grep -v '^vendor/'                       exit=0 (无输出)
+2026-12-02T13:10:00Z  env -u YAJI_TEST_* YAJI_DISABLE_INTEGRATION=1 go test ./... -count=1 -short   exit=0（make verify 同款后端环境；见 full-short-tests.log）
+2026-12-02T13:03:25Z  bash docs/verification/p4/remediation-backend-20261202T130325Z/run-public-tls-startup.sh  exit=0（public TLS 启动 PASS + sslmode=disable 负控 exit 1；见 public-startup.log/public-negative.log）
+VERIFY_INSTALL_SELFTEST_EXIT=0
+2026-12-02T13:20:00Z  cd backend && go build ./...                                        exit=0（final）
+2026-12-02T13:20:00Z  cd backend && go test ./internal/config ./internal/api ./internal/httpx ./internal/architecture ./internal/contracttest ./internal/auth ./internal/oauth ./internal/mcp ./internal/gitimport ./internal/storage -count=1  exit=0（final）
+2026-12-02T13:20:00Z  bash deploy/release/verify-install.sh --self-test                     exit=0（PASS 12 / FAIL 0；release-ops 脚本对新 healthz schema 的负控）

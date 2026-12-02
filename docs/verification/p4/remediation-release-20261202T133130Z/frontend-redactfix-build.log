@@ -1,0 +1,162 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 2.41kB done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/node:24-alpine
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/nginx:alpine
+#3 DONE 0.0s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 208B done
+#4 DONE 0.0s
+
+#5 [runtime 1/4] FROM docker.io/library/nginx:alpine
+#5 CACHED
+
+#6 [build 1/8] FROM docker.io/library/node:24-alpine
+#6 DONE 0.0s
+
+#7 [internal] load build context
+#7 transferring context: 1.56MB 0.0s done
+#7 DONE 0.1s
+
+#8 [build 2/8] WORKDIR /app
+#8 DONE 0.0s
+
+#9 [runtime 2/4] COPY nginx.conf /etc/nginx/templates/default.conf.template
+#9 DONE 0.0s
+
+#10 [build 3/8] RUN if [ -n "" ]; then npm config set registry ""; fi
+#10 DONE 0.1s
+
+#11 [build 4/8] RUN npm install --global pnpm@10.12.4
+#11 12.03 
+#11 12.03 added 1 package in 12s
+#11 12.03 
+#11 12.03 1 package is looking for funding
+#11 12.03   run `npm fund` for details
+#11 12.03 npm notice
+#11 12.03 npm notice New major version of npm available! 11.19.1 -> 12.2.3
+#11 12.03 npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+#11 12.03 npm notice To update run: npm install -g npm@12.2.3
+#11 12.03 npm notice
+#11 DONE 12.1s
+
+#12 [build 5/8] COPY package.json pnpm-lock.yaml ./
+#12 DONE 0.0s
+
+#13 [build 6/8] RUN pnpm install --frozen-lockfile
+#13 0.345 Lockfile is up to date, resolution step is skipped
+#13 0.361 Progress: resolved 1, reused 0, downloaded 0, added 0
+#13 0.396 Packages: +130
+#13 0.396 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+#13 1.362 Progress: resolved 130, reused 0, downloaded 1, added 1
+#13 2.362 Progress: resolved 130, reused 0, downloaded 22, added 22
+#13 2.864 
+#13 2.864    ╭──────────────────────────────────────────╮
+#13 2.864    │                                          │
+#13 2.864    │   Update available! 10.12.4 → 12.25.1.   │
+#13 2.864    │   Changelog: https://pnpm.io/v/12.25.1   │
+#13 2.864    │     To update, run: pnpm add -g pnpm     │
+#13 2.864    │                                          │
+#13 2.864    ╰──────────────────────────────────────────╯
+#13 2.864 
+#13 3.363 Progress: resolved 130, reused 0, downloaded 49, added 49
+#13 4.364 Progress: resolved 130, reused 0, downloaded 75, added 75
+#13 5.364 Progress: resolved 130, reused 0, downloaded 94, added 94
+#13 6.365 Progress: resolved 130, reused 0, downloaded 105, added 105
+#13 7.365 Progress: resolved 130, reused 0, downloaded 116, added 115
+#13 8.365 Progress: resolved 130, reused 0, downloaded 123, added 123
+#13 9.568 Progress: resolved 130, reused 0, downloaded 124, added 123
+#13 10.57 Progress: resolved 130, reused 0, downloaded 126, added 126
+#13 11.57 Progress: resolved 130, reused 0, downloaded 127, added 127
+#13 27.62 Progress: resolved 130, reused 0, downloaded 128, added 127
+#13 28.63 Progress: resolved 130, reused 0, downloaded 128, added 128
+#13 29.64 Progress: resolved 130, reused 0, downloaded 129, added 129
+#13 45.04 Progress: resolved 130, reused 0, downloaded 130, added 129
+#13 45.06 Progress: resolved 130, reused 0, downloaded 130, added 130, done
+#13 45.16 
+#13 45.16 dependencies:
+#13 45.16 + @tanstack/react-router 1.170.46
+#13 45.16 + class-variance-authority 0.7.1
+#13 45.16 + clsx 2.1.1
+#13 45.16 + lucide-react 0.577.0
+#13 45.16 + radix-ui 1.8.1
+#13 45.16 + react 19.3.1
+#13 45.16 + react-dom 19.3.1
+#13 45.16 + tailwind-merge 3.7.1
+#13 45.16 + tw-animate-css 1.4.0
+#13 45.16 
+#13 45.16 devDependencies:
+#13 45.16 + @tailwindcss/vite 4.3.5
+#13 45.16 + @types/node 24.19.4
+#13 45.16 + @types/react 19.3.3
+#13 45.16 + @types/react-dom 19.3.0
+#13 45.16 + @vitejs/plugin-react 6.3.0
+#13 45.16 + tailwindcss 4.3.5
+#13 45.16 + typescript 5.9.3
+#13 45.16 + vite 8.4.0
+#13 45.16 
+#13 45.20 Done in 45s using pnpm v10.12.4
+#13 DONE 45.4s
+
+#14 [build 7/8] COPY . .
+#14 DONE 0.1s
+
+#15 [build 8/8] RUN pnpm build
+#15 0.338 
+#15 0.338 > yaji-web@0.1.0 build /app
+#15 0.338 > tsc --noEmit && vite build
+#15 0.338 
+#15 6.841 vite v8.4.0 building client environment for production...
+#15 6.853 transforming...
+#15 7.474 ✓ 2004 modules transformed.
+#15 7.808 rendering chunks...
+#15 8.152 computing gzip size...
+#15 8.160 dist/index.html                                 1.82 kB │ gzip:   0.86 kB
+#15 8.160 dist/assets/index-DRhoKDvy.css                 86.93 kB │ gzip:  14.54 kB
+#15 8.160 dist/assets/terminal-CuVDeLYT.js                0.15 kB │ gzip:   0.15 kB
+#15 8.160 dist/assets/arrow-left-DMT8TCoH.js              0.15 kB │ gzip:   0.15 kB
+#15 8.160 dist/assets/chart-no-axes-column-DFgqCLU_.js    0.19 kB │ gzip:   0.16 kB
+#15 8.160 dist/assets/ellipsis-CnBMmBqg.js                0.21 kB │ gzip:   0.15 kB
+#15 8.160 dist/assets/copy-DOkoMaak.js                    0.22 kB │ gzip:   0.20 kB
+#15 8.160 dist/assets/external-link-C9oOAeZ7.js           0.24 kB │ gzip:   0.19 kB
+#15 8.160 dist/assets/table-DyyeBIAO.js                   1.41 kB │ gzip:   0.52 kB
+#15 8.160 dist/assets/report-dialog-CFlW0csi.js           3.77 kB │ gzip:   1.63 kB
+#15 8.160 dist/assets/notifications-nBizCUmm.js           5.53 kB │ gzip:   2.02 kB
+#15 8.160 dist/assets/agent-connect-CKFOHXYI.js           6.83 kB │ gzip:   1.68 kB
+#15 8.160 dist/assets/user-space-CGSpZJLw.js              8.09 kB │ gzip:   2.87 kB
+#15 8.160 dist/assets/preview-sample-RU_EHtL6.js         13.00 kB │ gzip:   3.44 kB
+#15 8.160 dist/assets/analytics-Dq-Mdlpc.js              22.30 kB │ gzip:   5.28 kB
+#15 8.160 dist/assets/issues-c6WeJPwP.js                 44.81 kB │ gzip:   9.91 kB
+#15 8.160 dist/assets/admin-DLI1S2bI.js                  45.29 kB │ gzip:   8.86 kB
+#15 8.160 dist/assets/work-detail-DWGlcCAq.js            45.76 kB │ gzip:  11.04 kB
+#15 8.160 dist/assets/studio-emEiGwRs.js                 65.22 kB │ gzip:  16.25 kB
+#15 8.160 dist/assets/index-CEt2QaAb.js                 830.22 kB │ gzip: 247.93 kB
+#15 8.160 
+#15 8.161 [plugin builtin:vite-reporter] 
+#15 8.161 (!) Some chunks are larger than 500 kB after minification. Consider:
+#15 8.161 - Using dynamic import() to code-split the application
+#15 8.161 - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+#15 8.161 - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+#15 8.166 ✓ built in 1.32s
+#15 DONE 8.3s
+
+#16 [runtime 3/4] COPY --from=build /app/dist /usr/share/nginx/html
+#16 DONE 0.0s
+
+#17 [runtime 4/4] RUN chmod -R a+rX /usr/share/nginx/html
+#17 DONE 0.2s
+
+#18 exporting to image
+#18 exporting layers
+#18 exporting layers 0.2s done
+#18 writing image sha256:42a4023c6784a712623b7d70d10f411fd2c97a87f036b4280957e43e6c81b0e7 done
+#18 naming to docker.io/library/yaji-frontend:p4-redactfix done
+#18 DONE 0.2s
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/q3o5yt16bb3fxglzyz071a50y

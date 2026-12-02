@@ -1,0 +1,16 @@
+{
+  "id": "M09.6",
+  "label": "MCP 评论 Issue",
+  "method": "GET",
+  "path": "/api/issues/iss_1rjmhud7f35324lslb60",
+  "httpStatus": "200",
+  "bytes": 1132,
+  "sha256": "d106b7d02daafb937925963f3218cc831cfa2bcdfe7b0d5a5665fcedf53c45a4",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization"
+  },
+  "storedBytes": 1375,
+  "storedSha256": "8e7471c64d27f53e84cac4b1164f9dd678903fd26ee1f7e0d71c840839f5858a"
+}

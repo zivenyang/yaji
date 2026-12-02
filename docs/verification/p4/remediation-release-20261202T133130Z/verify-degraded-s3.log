@@ -1,0 +1,77 @@
+雅集安装后校验：project=yaji-p4fix-fresh-db8c3c，入口 http://127.0.0.1:28280，期望实例 yaji-p4fix-fresh-db8c3c，模式 strict
+PASS  compose config 可渲染
+PASS  liveness 容器 yaji-p4fix-fresh-db8c3c-postgres-1 运行中
+PASS  liveness 容器 yaji-p4fix-fresh-db8c3c-postgres-1 健康状态 healthy
+FAIL  liveness 容器 yaji-p4fix-fresh-db8c3c-rustfs-1 未运行（false）
+PASS  liveness 容器 yaji-p4fix-fresh-db8c3c-app-1 运行中
+PASS  liveness 容器 yaji-p4fix-fresh-db8c3c-app-1 健康状态 healthy
+PASS  liveness 容器 yaji-p4fix-fresh-db8c3c-frontend-1 运行中
+PASS  liveness 容器 yaji-p4fix-fresh-db8c3c-frontend-1 健康状态 healthy
+等待 /healthz?mode=ready readiness（最多 120s）…
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL /healthz 顶层 status=degraded（200+degraded 不得判 PASS；依赖：database=1 objectStorage=0 analytics=1(ok) mirror=1(configured=0) migrations=1）
+FAIL  readiness GET http://127.0.0.1:28280/healthz?mode=ready 未通过（最后 HTTP 200；degraded/依赖异常/结构 malformed 均不得 PASS）
+PASS  liveness GET /healthz?mode=live 200
+PASS  GET / 200 且包含 SPA 挂载点
+PASS  GET /api/auth/session 200 且 instance=yaji-p4fix-fresh-db8c3c
+PASS  独立预览站 /healthz status=ok（127.0.0.1:28281）
+PASS  默认开发样例账号不存在/不可登录（HTTP 401）
+结果：PASS 12 / FAIL 2
+提示：docker compose --env-file yaji.env -p yaji-p4fix-fresh-db8c3c -f /Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/dist/yaji-release-0.2.0-p4fix-arm64/docker-compose.yml logs --tail=120

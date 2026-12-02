@@ -1,0 +1,17 @@
+{
+  "id": "M04.1",
+  "label": "作者编辑标题/正文 + editedAt",
+  "method": "PATCH",
+  "path": "/api/works/wk_cjnispamji5f4gb57av0/issues/5",
+  "httpStatus": "200",
+  "bytes": 761,
+  "sha256": "78676e9c5467509b8f0934791a3a26f39ee4b02f8f45e56778e4736c2c27dd4a",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "761"
+  },
+  "storedBytes": 995,
+  "storedSha256": "be1b6f0df537dc3d75be7ccf7ea46223ea54abac83e110e537cb89dbc9751683"
+}

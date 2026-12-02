@@ -16,7 +16,8 @@
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
 ENV_FILE="$DIR/yaji.env"
-COMPOSE_FILE="$DIR/../docker-compose.yml"
+# 发行包/运维目录中 compose 与脚本同目录；源码树中在上一级。默认两者自动识别。
+if [[ -f "$DIR/docker-compose.yml" ]]; then COMPOSE_FILE="$DIR/docker-compose.yml"; else COMPOSE_FILE="$DIR/../docker-compose.yml"; fi
 OUT=""
 PROJECT=""
 APP_IMAGE=""

@@ -1,0 +1,113 @@
+rustfs-1    | Initializing data directories: /data
+rustfs-1    | Initializing log directory: /logs
+rustfs-1    | Starting: /usr/bin/rustfs  /data
+postgres-1  | The files belonging to this database system will be owned by user "postgres".
+app-1       | time=2026-12-02T13:27:03.043Z level=INFO msg=预览站已启动 addr=0.0.0.0:8089 baseUrl=http://127.0.0.1:49930 enabled=true
+postgres-1  | This user must also own the server process.
+postgres-1  | 
+app-1       | time=2026-12-02T13:27:03.043Z level=INFO msg=雅集主站已启动 addr=0.0.0.0:8088 instance=yaji-p4-redact-94a48855 mode=intranet previewEnabled=true webDist=""
+frontend-1  | /docker-entrypoint.sh: /docker-entrypoint.d/ is not empty, will attempt to perform configuration
+frontend-1  | /docker-entrypoint.sh: Looking for shell scripts in /docker-entrypoint.d/
+frontend-1  | /docker-entrypoint.sh: Launching /docker-entrypoint.d/10-listen-on-ipv6-by-default.sh
+frontend-1  | 10-listen-on-ipv6-by-default.sh: info: /etc/nginx/conf.d/default.conf is not a file or does not exist
+frontend-1  | /docker-entrypoint.sh: Sourcing /docker-entrypoint.d/15-local-resolvers.envsh
+frontend-1  | /docker-entrypoint.sh: Launching /docker-entrypoint.d/20-envsubst-on-templates.sh
+frontend-1  | 20-envsubst-on-templates.sh: Running envsubst on /etc/nginx/templates/default.conf.template to /etc/nginx/conf.d/default.conf
+frontend-1  | /docker-entrypoint.sh: Launching /docker-entrypoint.d/30-tune-worker-processes.sh
+frontend-1  | /docker-entrypoint.sh: Configuration complete; ready for start up
+app-1       | time=2026-12-02T13:27:03.043Z level=INFO msg="统计聚合 worker 启动" interval=5m0s cleanupInterval=24h0m0s lookbackDays=7 eventRetentionDays=30 aggregateRetentionMonths=24
+frontend-1  | 2026/12/02 13:27:08 [notice] 1#1: using the "epoll" event method
+app-1       | time=2026-12-02T13:27:03.068Z level=INFO msg=统计日聚合完成 startDay=2026-11-03 endDay=2026-12-02 workRows=0 versionRows=0 referrerRows=0 reconciled=0 reconcileSkipped=0
+app-1       | time=2026-12-02T13:27:07.793Z level=INFO msg=http method=GET pattern=/ status=200 ms=4 requestId=req_an22ab3kpueaccmuhtqg operationId=""
+app-1       | time=2026-12-02T13:27:12.812Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_m2msfapuggaintcc1ubg operationId=""
+app-1       | time=2026-12-02T13:27:13.382Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_a8coqni1bitab3d2e9p0 operationId=""
+app-1       | time=2026-12-02T13:27:13.430Z level=INFO msg=http method=GET pattern=/ status=200 ms=2 requestId=req_5h8sb8s2lojf3td5juf0 operationId=""
+app-1       | time=2026-12-02T13:27:13.464Z level=INFO msg=http method=GET pattern=/ status=404 ms=1 requestId=req_abqso5a2pggcvvrcjf40 operationId=""
+app-1       | time=2026-12-02T13:27:13.488Z level=INFO msg=http method=GET pattern=/ status=404 ms=0 requestId=req_tb2942gajq6dti0qet00 operationId=""
+app-1       | time=2026-12-02T13:27:13.511Z level=INFO msg=http method=GET pattern=/ status=401 ms=0 requestId=req_niaphr38pj81j5r4m1mg operationId=""
+app-1       | time=2026-12-02T13:27:13.858Z level=INFO msg=收到退出信号，准备关闭
+app-1       | time=2026-12-02T13:27:13.858Z level=INFO msg="统计聚合 worker 退出"
+frontend-1  | 2026/12/02 13:27:08 [notice] 1#1: nginx/1.31.8
+frontend-1  | 2026/12/02 13:27:08 [notice] 1#1: built by gcc 15.2.0 (Alpine 15.2.0) 
+frontend-1  | 2026/12/02 13:27:08 [notice] 1#1: OS: Linux 7.0.14-linuxkit
+postgres-1  | The database cluster will be initialized with locale "en_US.utf8".
+postgres-1  | The default database encoding has accordingly been set to "UTF8".
+postgres-1  | The default text search configuration will be set to "english".
+postgres-1  | 
+postgres-1  | Data page checksums are disabled.
+postgres-1  | 
+frontend-1  | 2026/12/02 13:27:08 [notice] 1#1: getrlimit(RLIMIT_NOFILE): 1048576:1048576
+frontend-1  | 2026/12/02 13:27:08 [notice] 1#1: start worker processes
+frontend-1  | 2026/12/02 13:27:08 [notice] 1#1: start worker process 26
+frontend-1  | 2026/12/02 13:27:08 [notice] 1#1: start worker process 27
+frontend-1  | 2026/12/02 13:27:08 [notice] 1#1: start worker process 28
+frontend-1  | 2026/12/02 13:27:08 [notice] 1#1: start worker process 29
+frontend-1  | 2026/12/02 13:27:08 [notice] 1#1: start worker process 30
+postgres-1  | fixing permissions on existing directory /var/lib/postgresql/data ... ok
+postgres-1  | creating subdirectories ... ok
+postgres-1  | selecting dynamic shared memory implementation ... posix
+postgres-1  | selecting default max_connections ... 100
+postgres-1  | selecting default shared_buffers ... 128MB
+frontend-1  | 2026/12/02 13:27:08 [notice] 1#1: start worker process 31
+frontend-1  | 2026/12/02 13:27:08 [notice] 1#1: start worker process 32
+frontend-1  | 2026/12/02 13:27:08 [notice] 1#1: start worker process 33
+frontend-1  | 2026/12/02 13:27:08 [notice] 1#1: start worker process 34
+postgres-1  | selecting default time zone ... UTC
+postgres-1  | creating configuration files ... ok
+postgres-1  | running bootstrap script ... ok
+postgres-1  | sh: locale: not found
+frontend-1  | 2026/12/02 13:27:08 [notice] 1#1: start worker process 35
+frontend-1  | GET /index.html HTTP/1.1 200 1823 request_time=0.000 request_id=1e04c41b3f0707610e1592e509131ca4
+frontend-1  | GET /healthz HTTP/1.1 200 466 request_time=0.002 request_id=bc800c44006527341b06f61eb6b88d50
+postgres-1  | 2026-12-02 13:26:57.615 UTC [35] WARNING:  no usable system locales were found
+postgres-1  | performing post-bootstrap initialization ... ok
+postgres-1  | initdb: warning: enabling "trust" authentication for local connections
+frontend-1  | GET /index.html HTTP/1.1 200 1823 request_time=0.000 request_id=c925d078b7a60df7332c4a849c7a1f88
+frontend-1  | GET /api/works HTTP/1.1 200 13 request_time=0.004 request_id=38843277033978d13d90e1ab2c500648
+frontend-1  | GET /oauth/[redacted] HTTP/1.1 400 84 request_time=0.000 request_id=4e99aa169ef93a28a3ef8341df5f8e56
+frontend-1  | GET /index.html HTTP/1.1 200 1823 request_time=0.000 request_id=718d849818ec538c9f846af744b1f286
+frontend-1  | GET /api/transfers/downloads/[redacted] HTTP/1.1 404 72 request_time=0.001 request_id=62a3b8ea8232011445a4dc00268c42c6
+frontend-1  | GET /api/transfers/uploads/[redacted] HTTP/1.1 404 85 request_time=0.001 request_id=79459ec146e68dc257d55bfedf56d649
+frontend-1  | GET /index.html HTTP/1.1 200 1823 request_time=0.000 request_id=2bac2eb51bf9a16bcef92a4c292a65c2
+frontend-1  | GET /api/me HTTP/1.1 401 112 request_time=0.002 request_id=1ebac15b99e73cb84d0ee85d9c61273e
+frontend-1  | POST /mcp HTTP/1.1 401 99 request_time=0.001 request_id=fefcad3636ce1eb9485d2718fd3c6ed0
+frontend-1  | GET /index.html HTTP/1.1 200 1823 request_time=0.000 request_id=2802448df6ebc98a978ea85046d148fd
+frontend-1  | GET /index.html HTTP/1.1 200 1823 request_time=0.000 request_id=6d6e9a7be85a06f7062815513f18ccfd
+postgres-1  | initdb: hint: You can change this by editing pg_hba.conf or using the option -A, or --auth-local and --auth-host, the next time you run initdb.
+postgres-1  | syncing data to disk ... ok
+postgres-1  | 
+postgres-1  | 
+postgres-1  | Success. You can now start the database server using:
+postgres-1  | 
+postgres-1  |     pg_ctl -D /var/lib/postgresql/data -l logfile start
+postgres-1  | 
+frontend-1  | GET /api/works HTTP/1.1 499 0 request_time=10.012 request_id=d3ff6e169cd100ef0e500e2be1a32280
+postgres-1  | waiting for server to start....2026-12-02 13:26:58.104 UTC [41] LOG:  starting PostgreSQL 16.15 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit
+postgres-1  | 2026-12-02 13:26:58.105 UTC [41] LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"
+postgres-1  | 2026-12-02 13:26:58.107 UTC [44] LOG:  database system was shut down at 2026-12-02 13:26:57 UTC
+postgres-1  | 2026-12-02 13:26:58.108 UTC [41] LOG:  database system is ready to accept connections
+postgres-1  |  done
+postgres-1  | server started
+postgres-1  | CREATE DATABASE
+postgres-1  | 
+postgres-1  | 
+postgres-1  | /usr/local/bin/docker-entrypoint.sh: ignoring /docker-entrypoint-initdb.d/*
+postgres-1  | 
+postgres-1  | waiting for server to shut down....2026-12-02 13:26:58.225 UTC [41] LOG:  received fast shutdown request
+postgres-1  | 2026-12-02 13:26:58.227 UTC [41] LOG:  aborting any active transactions
+postgres-1  | 2026-12-02 13:26:58.228 UTC [41] LOG:  background worker "logical replication launcher" (PID 47) exited with exit code 1
+postgres-1  | 2026-12-02 13:26:58.229 UTC [42] LOG:  shutting down
+postgres-1  | 2026-12-02 13:26:58.229 UTC [42] LOG:  checkpoint starting: shutdown immediate
+postgres-1  | 2026-12-02 13:26:58.267 UTC [42] LOG:  checkpoint complete: wrote 926 buffers (5.7%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.012 s, sync=0.024 s, total=0.039 s; sync files=301, longest=0.018 s, average=0.001 s; distance=4283 kB, estimate=4283 kB; lsn=0/1925D10, redo lsn=0/1925D10
+postgres-1  | 2026-12-02 13:26:58.270 UTC [41] LOG:  database system is shut down
+postgres-1  |  done
+postgres-1  | server stopped
+postgres-1  | 
+postgres-1  | PostgreSQL init process complete; ready for start up.
+postgres-1  | 
+postgres-1  | 2026-12-02 13:26:58.349 UTC [1] LOG:  starting PostgreSQL 16.15 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit
+postgres-1  | 2026-12-02 13:26:58.349 UTC [1] LOG:  listening on IPv4 address "0.0.0.0", port 5432
+postgres-1  | 2026-12-02 13:26:58.349 UTC [1] LOG:  listening on IPv6 address "::", port 5432
+postgres-1  | 2026-12-02 13:26:58.350 UTC [1] LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"
+postgres-1  | 2026-12-02 13:26:58.352 UTC [57] LOG:  database system was shut down at 2026-12-02 13:26:58 UTC
+postgres-1  | 2026-12-02 13:26:58.354 UTC [1] LOG:  database system is ready to accept connections

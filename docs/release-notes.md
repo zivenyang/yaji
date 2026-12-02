@@ -74,3 +74,11 @@ bash verify-install.sh --env yaji.env
 | 升级/回滚演练 | `upgrade.sh` / `rollback.sh` | **未执行**（时间盒；脚本/文档初稿已交付，需在隔离项目补演） |
 
 > 不得把上表未执行的项写成 PASS。完整 GA 门禁以 QA `docs/verification/p4/<UTC>/` 为准。
+
+## P1 复评整改补充（2026-12-02，未提交）
+
+- **P1-01**：upgrade/rollback 支持基线 4 列清单与无 verify-install 的旧包；备份/回滚锚点使用实际运行镜像与实际卷；迁移预检 fail-closed；镜像绑定在启动后复核。实测旧格式包升级→严格 smoke→回滚闭环（证据 `docs/verification/p4/remediation-release-20261202T133130Z/`）。
+- **P1-02（verify-install）**：按 `/healthz?mode=ready` 顶层 status + dependencies 判定，200+degraded 一律 FAIL；容器 liveness/健康与 readiness 分离；`--legacy` 仅回滚旧镜像；`--self-test` 12 项负控。
+- **P1-06**：`release-build.sh` 增加 build labels、`images.sbom.json`（镜像/layer/labels + OS 包 inventory，非 SPDX 全量 SBOM）、`dist/*.summary.json`（包 SHA/镜像 ID/构建标签）；layout-only 明确标注非正式包。默认 Alpine `images.tar.gz` 本轮 **BLOCKED**。
+- **P1-07**：发行 compose/env 透传 `YAJI_RATE_LIMIT_*`、`YAJI_MIRROR_STATUS_URL`、`YAJI_PUBLISH_REVIEW`、`YAJI_TAKEDOWN_PUBLIC_STATUS`；支持 `YAJI_DATABASE_URL`/`YAJI_DB_SSLMODE`/`YAJI_DB_SSLROOTCERT` 覆盖并把 CA 只读挂载进 app；public 模板给出 require/verify-full 示例，intranet 默认 disable。
+- **P1-09（nginx 部分）**：access log 字段白名单（去掉 IP/Referer/UA/query；transfers、`/pv/`、`/oauth/` redact；只保留 method/path/协议/status/bytes/request_time/request_id），error_log 降到 crit；QA `ga-log-redaction` 复跑 + 浏览器矩阵仍待最终 SHA。

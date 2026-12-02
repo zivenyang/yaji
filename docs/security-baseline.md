@@ -8,7 +8,7 @@
 
 | 规则 | intranet / 本地 | public（生产） | 测试 |
 |---|---|---|---|
-| 数据库 URL | 必须 `postgres://`/`postgresql://` | 同左 + 禁止 `sslmode=disable`（除非危险开关） | `TestPublicModeRejectsWeakSecurity` |
+| 数据库 TLS | `postgres://`/`postgresql://`；`sslmode=disable` 允许（本地 compose） | 必须显式 `sslmode=require/verify-ca/verify-full`（URL 或 `YAJI_DB_SSLMODE`）；verify 模式需 CA（`YAJI_DB_SSLROOTCERT` 或 URL `sslrootcert`）；空/prefer/allow/disable 拒绝 | `TestPublicDatabaseTLS` |
 | Session secret | ≥32 字符；dev 占位只告警 | ≥32、高熵、拒绝已知弱默认/占位 | 同上 + `TestIntranetDevSecretsWarnOnly` |
 | S3 凭据 | 允许 dev 占位（警告） | 拒绝 `yajiadmin`/`yaji-dev-secret-change-me` 等 | 同上 |
 | Cookie Secure | 可 false（http 本地栈） | 必须 true | 同上 |
@@ -20,6 +20,7 @@
 - **唯一危险开关**：`YAJI_ALLOW_INSECURE_PUBLIC_HTTP=true` **默认 false，仅限隔离验收**，不得用于生产。它只放宽 http Origin / CookieSecure=false / DB sslmode=disable，**不放宽秘密强度**。隔离验收脚本公开模式必须显式设置并在结束后关闭。
 - **占位拒绝**：`CHANGE_ME*`、`change_me`、`changeme`、`replace_me`、`placeholder` 等未填写值在任何模式都拒绝启动。
 - 启动失败只输出字段名/原因，不打印秘密值。
+- **DB TLS（P0-02 整改）**：`YAJI_DATABASE_URL` 优先；`YAJI_DB_SSLMODE` 覆盖 URL 的 sslmode；`YAJI_DB_SSLROOTCERT` 追加 `sslrootcert` 并校验 CA 文件存在（普通可读文件）。public 不接受驱动可回退模式（未写 sslmode 默认 `prefer` 也拒绝），推荐 `verify-full` + 实例 CA。发行 compose 默认 intranet `?sslmode=${YAJI_DB_SSLMODE:-disable}`；public 必须显式设置 `YAJI_DB_SSLMODE=require|verify-full` 并提供 CA（`YAJI_DB_SSLROOTCERT` 容器路径 + `YAJI_DB_SSLROOTCERT_HOST_FILE` 宿主文件挂载），release compose/template 已透传（release-ops）。
 
 ## 2. 会话、Cookie 与 CSRF
 
@@ -67,6 +68,7 @@
 | 上传创建 | `POST /api/transfers/uploads` | 240/min/IP | `YAJI_RATE_LIMIT_UPLOAD_PER_MIN` |
 | MCP 传输层 | `POST /mcp`（认证前） | 600/min/IP | `YAJI_RATE_LIMIT_MCP_PER_MIN` |
 | MCP tools/call | 认证后按账号 | 600/min/账号 | 同上（yajid 注入） |
+| OAuth 入口 | `POST /oauth/register`、`POST /oauth/authorize`、`POST /oauth/token` | 60/min/IP | `YAJI_RATE_LIMIT_OAUTH_PER_MIN` |
 | Registry/统计查询 | `/api/registry/*`、`/api/packages/*`、`/api/licenses`、`* /stats`、`* /analytics*` | 6000/min/IP | `YAJI_RATE_LIMIT_READ_PER_MIN` |
 | 总开关 | — | 开启 | `YAJI_RATE_LIMIT_ENABLED` |
 
@@ -85,13 +87,16 @@
 ## 7. OAuth / MCP / admin 边界
 
 - OAuth 2.1 PKCE；token 只存 SHA-256；`/oauth/revoke` 撤销 access/refresh；refresh 复用检测会撤销整个 family；撤销/过期/账号禁用后 Bearer 与 MCP 立即 401。
-- MCP `tools/call` 每次校验工具 scope（`yaji:read|social|feedback|publish|admin`）；scope 不足 `403 insufficient_scope`（JSON-RPC `-32003`）；工具错误不回显秘密。
+- **MCP 只接受 Bearer**：MCP 传输层用 `auth.ResolveBearer`（`api.MCPAuthenticator`），Web Cookie 会话/角色不得用于 MCP；工具 scope 只来自 `oauth_tokens.scope`。admin 工具要求「token 含 `yaji:admin`」且「账号 role=admin」双条件。
+- **OAuth grant 交集**：授权页/同意只接受浏览器 Cookie 会话（Bearer 不能代表用户批准）；grant = 请求 scope ∩ 客户端注册 scope ∩ 会话可授予 scope（admin 还需管理员角色）；`/oauth/token` 与 refresh 再次与客户端注册 scope 取交集，防止历史授权/事后收窄越权。
+- **OAuth 入口限流**：动态注册、授权登录/同意、token 兑换按客户端 IP 限流（`YAJI_RATE_LIMIT_OAUTH_PER_MIN`，默认 60/min），超限 429 `rate_limited` + `Retry-After`；授权页 GET 不计入。
+- MCP `tools/call` 每次校验工具 scope（`yaji:read|social|feedback|publish|admin`）；scope 不足 `403 insufficient_scope`（JSON-RPC `-32003`）；admin 角色不满足 `403 forbidden`；工具错误不回显秘密。
 - **admin break-glass：不实现**。契约明确不提供 break-glass/impersonate/提权后门；未知管理路径 404、未认证管理接口 401、普通用户 403。测试：`internal/api/admin_boundary_test.go TestNoBreakGlassAdminRoutes`。
 - 管理员不能编辑作者内容/可见性/默认版/协议/所有权；治理动作全部写审计（who/what/why/result）。
 
 ## 8. SSRF / 上传 / 路径 / 日志
 
-- Git 导入：单一 host 白名单（`YAJI_GIT_ALLOWED_HOSTS`，带端口精确匹配；无端口仅 http/https 默认端口）、`AllowInsecure=false` 默认、`file://` 默认拒绝；重定向与子模块受同一白名单约束；测试 `internal/gitimport/gitimport_test.go`。
+- Git 导入：单一 host 白名单（`YAJI_GIT_ALLOWED_HOSTS`，带端口精确匹配；无端口仅 http/https 默认端口）、`AllowInsecure=false` 默认、`file://` 默认拒绝；重定向与子模块受同一白名单约束；**subdir 用 EvalSymlinks 校验真实路径必须在仓库根内**，拒绝“仓库内符号链接指向仓库外/中间分量越界”的根逃逸（`symlink_unsupported`/`invalid_subdir`），不读取仓库外文件；测试 `TestImportSubdirSymlinkEscape`（合成文件）+ `internal/gitimport/gitimport_test.go`。
 - 只读镜像：单一 origin 白名单；不跟随非白名单重定向（`TestProxyRedirectWhitelist`）；不转发访客 Cookie/Authorization；响应大小上限。
 - 上传/zip：单包 ≤100 MiB、单文件 ≤10 MiB、解压总大小/文件数/路径穿越/重复路径/符号链接均有上限（`internal/artifacts/limits_s01_test.go`、`artifacts_test.go`）。
 - 路径穿越：制品路径规范化 + 内容寻址 key；Registry/files、SPA 静态回退均有越界检查与回归测试。

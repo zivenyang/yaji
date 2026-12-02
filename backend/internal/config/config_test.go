@@ -2,6 +2,8 @@ package config
 
 import (
 	"net"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -372,5 +374,82 @@ func TestTrustedProxyClientIP(t *testing.T) {
 	}
 	if !one.IsTrustedProxy(net.ParseIP("10.9.8.7")) || one.IsTrustedProxy(net.ParseIP("10.9.8.8")) {
 		t.Fatal("单 IP 可信代理应仅信任该地址")
+	}
+}
+
+// TestPublicDatabaseTLS 是 P0-02 整改：public 模式必须能显式启用 TLS DB，
+// 且只接受 require/verify-ca/verify-full；不允许驱动回退/明文。
+func TestPublicDatabaseTLS(t *testing.T) {
+	// 正向：URL 带 sslmode=require 即可启动。
+	if cfg, err := fromGetter(publicTestGetter(nil)); err != nil || cfg.DatabaseSSLMode != "require" {
+		t.Fatalf("public + sslmode=require 应可启动: mode=%q err=%v", cfg.DatabaseSSLMode, err)
+	}
+	// 正向：YAJI_DB_SSLMODE 覆盖 URL 中的 disable（发行模板形状）。
+	cfg, err := fromGetter(publicTestGetter(map[string]string{
+		"YAJI_DATABASE_URL": "postgres://yaji:strong@db.example.com:5432/yaji?sslmode=disable",
+		"YAJI_DB_SSLMODE":   "require",
+	}))
+	if err != nil {
+		t.Fatalf("YAJI_DB_SSLMODE=require 覆盖 disable 应可启动: %v", err)
+	}
+	if cfg.DatabaseSSLMode != "require" || !strings.Contains(cfg.DatabaseURL, "sslmode=require") {
+		t.Fatalf("DB SSL 模式未生效: mode=%q url=%q", cfg.DatabaseSSLMode, cfg.DatabaseURL)
+	}
+	// 正向：verify-full + CA 文件。
+	caFile := filepath.Join(t.TempDir(), "db-ca.pem")
+	if err := os.WriteFile(caFile, []byte("-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = fromGetter(publicTestGetter(map[string]string{
+		"YAJI_DATABASE_URL":   "postgres://yaji:strong@db.example.com:5432/yaji",
+		"YAJI_DB_SSLMODE":     "verify-full",
+		"YAJI_DB_SSLROOTCERT": caFile,
+	}))
+	if err != nil {
+		t.Fatalf("verify-full + CA 应可启动: %v", err)
+	}
+	if cfg.DatabaseSSLMode != "verify-full" || !strings.Contains(cfg.DatabaseURL, "sslrootcert=") {
+		t.Fatalf("verify-full/CA 未合并进 DSN: mode=%q url=%q", cfg.DatabaseSSLMode, cfg.DatabaseURL)
+	}
+	// 负向分项：缺省/可回退模式、verify 无 CA、CA 不存在、非法值。
+	cases := []struct {
+		name      string
+		overrides map[string]string
+	}{
+		{"public 缺省 sslmode（驱动可回退）", map[string]string{"YAJI_DATABASE_URL": "postgres://yaji:strong@db.example.com:5432/yaji"}},
+		{"public prefer", map[string]string{"YAJI_DB_SSLMODE": "prefer"}},
+		{"public allow", map[string]string{"YAJI_DB_SSLMODE": "allow"}},
+		{"verify-full 无 CA", map[string]string{"YAJI_DB_SSLMODE": "verify-full"}},
+		{"verify-ca 无 CA", map[string]string{"YAJI_DB_SSLMODE": "verify-ca"}},
+		{"CA 文件不存在", map[string]string{
+			"YAJI_DB_SSLMODE": "verify-full", "YAJI_DB_SSLROOTCERT": filepath.Join(t.TempDir(), "missing.pem"),
+		}},
+		{"非法 sslmode", map[string]string{"YAJI_DB_SSLMODE": "tls-required"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := fromGetter(publicTestGetter(tc.overrides)); err == nil {
+				t.Fatalf("%s 必须启动失败", tc.name)
+			}
+		})
+	}
+	// intranet 保持 sslmode=disable 可启动（本地 compose）。
+	if _, err := fromGetter(p1TestGetter(map[string]string{
+		"YAJI_DATABASE_URL": "postgres://yaji:pw@127.0.0.1:55432/yaji?sslmode=disable",
+	})); err != nil {
+		t.Fatalf("intranet sslmode=disable 必须保持可启动: %v", err)
+	}
+}
+
+func TestRateLimitOAuthConfig(t *testing.T) {
+	cfg, err := fromGetter(p1TestGetter(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.RateLimitOAuthPerMin != 60 {
+		t.Fatalf("OAuth 限流默认值应为 60，实际 %d", cfg.RateLimitOAuthPerMin)
+	}
+	if _, err := fromGetter(p1TestGetter(map[string]string{"YAJI_RATE_LIMIT_OAUTH_PER_MIN": "-1"})); err == nil {
+		t.Fatal("负 OAuth 限流值应被拒绝")
 	}
 }

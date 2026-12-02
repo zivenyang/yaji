@@ -1,0 +1,16 @@
+{
+  "id": "M10.5",
+  "label": "登录 Issue 列表 private/no-store + Vary",
+  "method": "GET",
+  "path": "/api/works/wk_cjnispamji5f4gb57av0/issues",
+  "httpStatus": "200",
+  "bytes": 3632,
+  "sha256": "f8ba3d8090fb173d6c0abd36ad6eb8bf19378083e64064ed2f9213ae2f32d3c5",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization"
+  },
+  "storedBytes": 5246,
+  "storedSha256": "c39462672a7e0d3044b6fe5e2c3a4abb58465acdb0d9fabc9a09335a66049d3d"
+}

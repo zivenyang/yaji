@@ -146,3 +146,12 @@ bash verify-install.sh --env yaji-restore.env --project yaji-restore-<UTC>
   的实测**仍需在 QA 浏览器矩阵补做（含预览 iframe、Studio 内联样式）。升级旧包时注意：frontend
   镜像必须随新包重建（nginx 配置为模板），旧 frontend 镜像不能直接配新 compose。
 - 数据回滚依赖 data-ops 的 `verify-restore.sh` 与恢复核对；本文件不替代其恢复演练证据。
+
+## P1-01 复评整改记录（2026-12-02）
+
+- `upgrade.sh` 兼容基线 **4 列** `images.manifest.tsv`（4 列 RepoDigest 形式明确标记“不可验证”，app/frontend 必须为 sha256 image ID 才继续）与**旧包无 verify-install.sh**。
+- 备份锚点改为**实际运行容器镜像 + 实际数据卷**（app/frontend image ID、postgres/rustfs 真实卷），用旧 compose+旧镜像调用 backup.sh，并在备份后校验旧栈恢复/镜像未变。
+- 迁移预检（新镜像 `migrate-status/migrate-plan`）**失败即停止**；旧库 `unrecordedChecksums` 按“旧库预期、启动迁移自动回填”处理（否则 P2/P3 老库无法升级）；checksum/name mismatch、unknownApplied、migration lock 继续阻断。
+- 切换前锁定 env 哈希与新旧 image ID；启动后核对实际运行 Image ID；任一失败自动回退 env+旧镜像，并用旧 verifier 或内置 legacy smoke 验证回退；回退失败明确要求按备份恢复。
+- 实测：基线格式包（head 15）→ 候选（head 16）升级 exit 0、严格 smoke PASS 15/0；回滚 exit 0、旧 Image ID 绑定 PASS、healthz 200/ok。证据 `docs/verification/p4/remediation-release-20261202T133130Z/`。
+- 未完成：自动回滚失败演练、完整 `images.tar.gz`、隔离 TLS PostgreSQL public smoke（见同目录 README 的 BLOCKED 与复现步骤）。

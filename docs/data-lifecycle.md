@@ -43,6 +43,23 @@ go run ./cmd/yaji-gc-blobs -mode orphans -execute -limit 200
   7. 发现完整性缺口时命令非零退出，不把“有孤儿”当静默成功。
 - 退出码：0=按策略完成；1=执行/完整性失败；2=用法错误。
 
+### 2.1.1 P1-05 整改：dry-run 零写、真实归零时间、异常暂停
+
+- **dry-run 绝不建桶**：`yaji-gc-blobs` 所有模式都不调用 `EnsureBucket/CreateBucket`；
+  `orphans` dry-run 在桶不存在时如实失败（连续两次运行仍失败、桶仍不存在，可作零写负控）。
+- **真实归零时间**：`Blobs.Release` 在 `ref_count` 从 1 降到 0 时把 `blobs.created_at`
+  更新为释放时刻；GC 宽限期从“最后一次被引用结束”起算，而不是对象创建时刻。
+  因此长期存在、刚被删除/撤回的 blob 不会在下一次 GC 立即被删。
+- **execute 前置对账**：GC 执行前比较 `blobs.ref_count` 与 `work_versions` 实际引用次数；
+  存在漂移/缺行时在删除任何对象前返回 `ErrGCUnsafe` 并暂停（提示先 `-mode reconcile` + 人工核对）。
+- **锁内双复核**：一次持有全部候选摘要锁，在同一锁窗口内复核 `ref_count`、真实版本引用
+  （dist/manifest/files）与归零时间；全部通过后才开始删除；对象删除失败保留 blobs 行重试。
+- **orphans execute 同样暂停**：存在 `RefCountDrift`/`RefCountMissing` 时不做任何对象删除；
+  仍被版本引用的孤儿只报告 `SKIP_REFERENCED`，永不自动删。
+- 负控证据见 `docs/verification/p4/remediation-data-*/gc/`：
+  漂移时 execute 非零退出且对象经授权 GET 仍存在；缺桶 dry-run 连续两次非零且桶未创建；
+  API 删除作品后 1h 宽限内 GC 不列为候选、1s 后才列为候选。
+
 ### 2.2 保留清理（`yaji-admin cleanup`）
 
 ```sh
@@ -96,4 +113,6 @@ P1 旧命令 `yaji-analytics-cleanup` 在 P3 schema 上已拒绝运行；生产�
 
 - 迁移/0016/EXPLAIN：`docs/verification/p4/data-ops-live2/migration/`（71/71 PASS）。
 - 保留清理与孤儿安全边界集成测试：`docs/verification/p4/data-ops-live2/integration/`。
+- P1-05 整改负控：`docs/verification/p4/remediation-data-*/gc/`（dry-run 零写/漂移暂停/真实归零时间/RustFS 隔离）。
+- 全量对象清单：`docs/verification/p4/remediation-data-*/verify-storage/`（全量版本/无清单/预算耗尽/缺 manifest）。
 - 关键测试：`TestRetentionCleanup`（dry-run 零写/execute 精确删除/未读保护/审计默认关闭/job 状态/幂等）、`TestScanOrphansNeverDeletesReferencedObjects`（引用对象永不删除）。

@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"yaji/internal/api"
-	"yaji/internal/auth"
 	"yaji/internal/config"
 	"yaji/internal/db"
 	"yaji/internal/httpx"
@@ -89,6 +88,10 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 	}
 	analyticsWorker.Start(ctx)
 	oauthSrv := oauth.New(cfg, store)
+	if cfg.RateLimitEnabled {
+		// OAuth 动态注册/授权登录/token 兑换的实例级入口预算（单实例进程内）。
+		oauthSrv.SetRateLimiter(httpx.NewRateLimiter(cfg.RateLimitOAuthPerMin))
+	}
 	if apiSrv.LDAP != nil {
 		// 授权页提供目录账号登录；与主站登录共用同一套开户/禁用规则。
 		oauthSrv.SetDirectoryLogin(apiSrv.DirectoryLogin)
@@ -98,20 +101,11 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 		mcpLimiter = httpx.NewRateLimiter(cfg.RateLimitMCPPerMin)
 	}
 	mcpHandler := &mcp.Handler{
-		Backend:     apiSrv,
-		Origin:      cfg.PublicOrigin,
-		Logger:      logger,
-		RateLimiter: mcpLimiter,
-		Authenticate: func(r *http.Request) (*auth.Actor, *httpx.APIError) {
-			actor, ae := apiSrv.Auth.Resolve(r)
-			if ae != nil {
-				return nil, ae
-			}
-			if actor == nil {
-				return nil, httpx.Err(http.StatusUnauthorized, "invalid_token", "缺少或无法验证的 Bearer 访问令牌")
-			}
-			return actor, nil
-		},
+		Backend:      apiSrv,
+		Origin:       cfg.PublicOrigin,
+		Logger:       logger,
+		RateLimiter:  mcpLimiter,
+		Authenticate: api.MCPAuthenticator(apiSrv.Auth),
 	}
 	root := http.NewServeMux()
 	root.Handle("/mcp", api.MCPRequestRateLimit(cfg, mcpHandler))

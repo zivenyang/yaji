@@ -1,0 +1,36 @@
+/docker-entrypoint.sh: /docker-entrypoint.d/ is not empty, will attempt to perform configuration
+/docker-entrypoint.sh: Looking for shell scripts in /docker-entrypoint.d/
+/docker-entrypoint.sh: Launching /docker-entrypoint.d/10-listen-on-ipv6-by-default.sh
+10-listen-on-ipv6-by-default.sh: info: /etc/nginx/conf.d/default.conf is not a file or does not exist
+/docker-entrypoint.sh: Sourcing /docker-entrypoint.d/15-local-resolvers.envsh
+/docker-entrypoint.sh: Launching /docker-entrypoint.d/20-envsubst-on-templates.sh
+20-envsubst-on-templates.sh: Running envsubst on /etc/nginx/templates/default.conf.template to /etc/nginx/conf.d/default.conf
+/docker-entrypoint.sh: Launching /docker-entrypoint.d/30-tune-worker-processes.sh
+/docker-entrypoint.sh: Configuration complete; ready for start up
+2026/12/02 13:27:08 [notice] 1#1: using the "epoll" event method
+2026/12/02 13:27:08 [notice] 1#1: nginx/1.31.8
+2026/12/02 13:27:08 [notice] 1#1: built by gcc 15.2.0 (Alpine 15.2.0) 
+2026/12/02 13:27:08 [notice] 1#1: OS: Linux 7.0.14-linuxkit
+2026/12/02 13:27:08 [notice] 1#1: getrlimit(RLIMIT_NOFILE): 1048576:1048576
+2026/12/02 13:27:08 [notice] 1#1: start worker processes
+2026/12/02 13:27:08 [notice] 1#1: start worker process 26
+2026/12/02 13:27:08 [notice] 1#1: start worker process 27
+2026/12/02 13:27:08 [notice] 1#1: start worker process 28
+2026/12/02 13:27:08 [notice] 1#1: start worker process 29
+2026/12/02 13:27:08 [notice] 1#1: start worker process 30
+2026/12/02 13:27:08 [notice] 1#1: start worker process 31
+2026/12/02 13:27:08 [notice] 1#1: start worker process 32
+2026/12/02 13:27:08 [notice] 1#1: start worker process 33
+2026/12/02 13:27:08 [notice] 1#1: start worker process 34
+2026/12/02 13:27:08 [notice] 1#1: start worker process 35
+GET /index.html HTTP/1.1 200 1823 request_time=0.000 request_id=1e04c41b3f0707610e1592e509131ca4
+GET /healthz HTTP/1.1 200 466 request_time=0.002 request_id=bc800c44006527341b06f61eb6b88d50
+GET /index.html HTTP/1.1 200 1823 request_time=0.000 request_id=c925d078b7a60df7332c4a849c7a1f88
+GET /api/works HTTP/1.1 200 13 request_time=0.004 request_id=38843277033978d13d90e1ab2c500648
+GET /oauth/[redacted] HTTP/1.1 400 84 request_time=0.000 request_id=4e99aa169ef93a28a3ef8341df5f8e56
+GET /index.html HTTP/1.1 200 1823 request_time=0.000 request_id=718d849818ec538c9f846af744b1f286
+GET /api/transfers/downloads/[redacted] HTTP/1.1 404 72 request_time=0.001 request_id=62a3b8ea8232011445a4dc00268c42c6
+GET /api/transfers/uploads/[redacted] HTTP/1.1 404 85 request_time=0.001 request_id=79459ec146e68dc257d55bfedf56d649
+GET /index.html HTTP/1.1 200 1823 request_time=0.000 request_id=2bac2eb51bf9a16bcef92a4c292a65c2
+GET /api/me HTTP/1.1 401 112 request_time=0.002 request_id=1ebac15b99e73cb84d0ee85d9c61273e
+POST /mcp HTTP/1.1 401 99 request_time=0.001 request_id=fefcad3636ce1eb9485d2718fd3c6ed0

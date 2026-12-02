@@ -1,0 +1,16 @@
+{
+  "id": "M09.8",
+  "label": "MCP 举报 + 我的举报 + 通知已读",
+  "method": "GET",
+  "path": "/api/issues/iss_ck6nbaee9qrc3uiqlod0",
+  "httpStatus": "200",
+  "bytes": 664,
+  "sha256": "4ff8f6b2b3b7880843566afb4012bb68b7c420d048a11ee46072c35a4f3c9d8a",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization"
+  },
+  "storedBytes": 809,
+  "storedSha256": "9a604e5af963e02ea2b717c29824463834c47739ff197fc403f34ef125a0f6c5"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "M10.4",
+  "label": "公开 IssueView 字段完整且无私有字段",
+  "method": "GET",
+  "path": "/api/works/wk_cjnispamji5f4gb57av0/issues?limit=100",
+  "httpStatus": "200",
+  "bytes": 2194,
+  "sha256": "46e37817ebd48348595958a3f96ad7293175f38bf40cc754ac0f2b5016a84445",
+  "headers": {
+    "cache-control": "public, max-age=30, must-revalidate",
+    "content-type": "application/json; charset=utf-8"
+  },
+  "storedBytes": 3159,
+  "storedSha256": "7fe521fd85111cecac7f9f466dfdb3c2c549e3bef6a556a8e76bb3985fc331d4"
+}

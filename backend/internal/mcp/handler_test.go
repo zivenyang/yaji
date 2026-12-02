@@ -146,3 +146,54 @@ func TestMCPToolCallRateLimit(t *testing.T) {
 		t.Fatalf("JSON-RPC error data.code 应为 rate_limited: %v", out)
 	}
 }
+
+type adminProbeBackend struct{}
+
+func (adminProbeBackend) Tools() []Tool {
+	return []Tool{
+		{Name: "yaji_admin_probe", Description: "admin only", Scope: auth.ScopeAdmin, InputSchema: map[string]any{"type": "object"}},
+	}
+}
+
+func (adminProbeBackend) CallTool(r *http.Request, actor *auth.Actor, name string, args json.RawMessage, idem string) (map[string]any, *ToolError) {
+	return map[string]any{"status": "ok"}, nil
+}
+
+// TestMCPAdminToolRequiresRoleAndScope 验证 admin 工具双条件：
+// token 有 yaji:admin scope 但账号不是 admin → 403；两者都满足 → 允许。
+func TestMCPAdminToolRequiresRoleAndScope(t *testing.T) {
+	makeHandler := func(role string) *Handler {
+		return &Handler{
+			Backend: adminProbeBackend{},
+			Origin:  "http://127.0.0.1:8088",
+			Authenticate: func(r *http.Request) (*auth.Actor, *httpx.APIError) {
+				return &auth.Actor{
+					User:     model.User{ID: "usr_probe", Username: "probe", Role: role, Status: "active"},
+					AuthType: auth.AuthBearer,
+					Scopes:   map[string]bool{auth.ScopeAdmin: true},
+				}, nil
+			},
+		}
+	}
+	post := func(h *Handler) (*http.Response, map[string]any) {
+		ts := httptest.NewServer(h)
+		defer ts.Close()
+		req, _ := http.NewRequest(http.MethodPost, ts.URL,
+			strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"yaji_admin_probe","arguments":{}}}`))
+		req.Header.Set("Authorization", "Bearer probe")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out map[string]any
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		resp.Body.Close()
+		return resp, out
+	}
+	if resp, out := post(makeHandler("member")); resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("member + admin scope 必须 403，实际 %d %v", resp.StatusCode, out)
+	}
+	if resp, out := post(makeHandler("admin")); resp.StatusCode != http.StatusOK || out["result"] == nil {
+		t.Fatalf("admin + admin scope 应允许，实际 %d %v", resp.StatusCode, out)
+	}
+}

@@ -5,12 +5,12 @@
 # 用仓库 docker-compose.yml（stack profile）起一次性 compose project：
 #   - project/实例/端口/DB/S3/会话密码全部随机，独立卷与网络；不触碰 project yaji；
 #   - 复用已构建的 yaji-app:local / yaji-frontend:local 镜像（--no-build），
-#     镜像对应代码 SHA 记录在 metadata；如需重建请显式 GA_DOCKER_SMOKE_BUILD=1；
+#     镜像对应代码 SHA 记录在 metadata；本 gate 不做构建，缺镜像即 BLOCKED；
 #   - 起 postgres/rustfs/app/frontend → 跑 seed → 对真实 frontend 端口执行
 #     scripts/docker-smoke.sh（必须显式 project/instance/allowlist，禁止共享栈）；
 #   - 结束 down -v 并校验 container/volume/network 零残留。
 #
-# 用法：bash scripts/ga-docker-smoke.sh [--run-id ID] [--build]
+# 用法：bash scripts/ga-docker-smoke.sh [--run-id ID]
 # 退出码：0 PASS；1 FAIL；2 前置/隔离拒绝；3 BLOCKED（镜像/构建缺失）。
 # =============================================================================
 set -uo pipefail
@@ -21,17 +21,24 @@ cd "$ROOT"
 source "$ROOT/scripts/ga-lib.sh"
 
 ROLE="smoke"
-BUILD=0
+NEG_FULL0="${GA_DOCKER_SMOKE_NEG_FULL0:-0}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --run-id) GA_RUN_ID="$2"; GA_OUT="$ROOT/docs/verification/p4/$GA_RUN_ID"; shift 2 ;;
-    --build) BUILD=1; shift ;;
     -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) printf '未知参数：%s\n' "$1" >&2; exit 4 ;;
   esac
 done
 
 ga_gate_init "docker-smoke" "ga-docker-smoke.sh"
+ga_require DOCKER-SMOKE-UP
+ga_require DOCKER-SMOKE-HEALTHZ
+ga_require DOCKER-SMOKE-INSTANCE
+ga_require DOCKER-SMOKE-SEED
+ga_require DOCKER-SMOKE-RUN
+ga_require DOCKER-SMOKE-INNER
+ga_require DOCKER-SMOKE-CLEANUP
+ga_require_min_checks 8
 
 FINALIZED=0
 FINAL_STATUS=""
@@ -121,24 +128,33 @@ chmod 600 "$ENV_FILE"
   echo "appDebugPort=$APP_DEBUG_PORT"
   echo "pgPort=$PG_PORT"
   echo "s3Port=$S3_PORT"
-  echo "images=app:$(docker image inspect yaji-app:local --format '{{.Id}}' 2>/dev/null | cut -c8-19) frontend:$(docker image inspect yaji-frontend:local --format '{{.Id}}' 2>/dev/null | cut -c8-19)"
-  echo "imageNote=镜像为当前工作树代码构建（bac6966..da865c6 无 backend/deploy 变更）；如需重建 --build"
+  echo "commit=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
+  echo "worktreeDirty=$(git -C "$ROOT" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
+  echo "appImage=${GA_DOCKER_SMOKE_APP_IMAGE:-yaji-app:local} $(docker image inspect "${GA_DOCKER_SMOKE_APP_IMAGE:-yaji-app:local}" --format '{{.Id}}' 2>/dev/null || echo missing)"
+  echo "frontendImage=${GA_DOCKER_SMOKE_FRONTEND_IMAGE:-yaji-frontend:local} $(docker image inspect "${GA_DOCKER_SMOKE_FRONTEND_IMAGE:-yaji-frontend:local}" --format '{{.Id}}' 2>/dev/null || echo missing)"
+  echo "appImageRevision=$(docker image inspect "${GA_DOCKER_SMOKE_APP_IMAGE:-yaji-app:local}" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' 2>/dev/null || echo none)"
+  echo "frontendImageRevision=$(docker image inspect "${GA_DOCKER_SMOKE_FRONTEND_IMAGE:-yaji-frontend:local}" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' 2>/dev/null || echo none)"
+  echo "runnerSha256=$(shasum -a 256 "$ROOT/scripts/ga-docker-smoke.sh" | awk '{print $1}')"
+  echo "innerRunnerSha256=$(shasum -a 256 "$ROOT/scripts/docker-smoke.sh" | awk '{print $1}')"
 } >>"$GA_GATE_DIR/metadata.txt"
 
-compose() { docker compose --env-file "$ENV_FILE" -p "$PROJECT" -f "$ROOT/docker-compose.yml" "$@"; }
+FRONTEND_IMAGE="${GA_DOCKER_SMOKE_FRONTEND_IMAGE:-yaji-frontend:local}"
+APP_IMAGE="${GA_DOCKER_SMOKE_APP_IMAGE:-yaji-app:local}"
+OVERRIDE="$STACK_DIR/override.yml"
+{
+  echo "services:"
+  echo "  app:"
+  echo "    image: ${APP_IMAGE}"
+  echo "  frontend:"
+  echo "    image: ${FRONTEND_IMAGE}"
+} >"$OVERRIDE"
+compose() { docker compose --env-file "$ENV_FILE" -p "$PROJECT" -f "$ROOT/docker-compose.yml" -f "$OVERRIDE" "$@"; }
 
-# 构建（可选；默认复用本机镜像，避免外网依赖）。
-if [[ "$BUILD" == "1" ]]; then
-  ga_run_logged "compose-build" "$GA_GATE_DIR/logs/compose-build.log" \
-    bash -c "docker compose --env-file '$ENV_FILE' -p '$PROJECT' -f '$ROOT/docker-compose.yml' --profile stack build" || true
-  if [[ ! -f "$GA_GATE_DIR/logs/compose-build.log" ]] || ! grep -qE "Successfully|naming to|DONE" "$GA_GATE_DIR/logs/compose-build.log"; then
-    ga_check_fail "DOCKER-SMOKE-BUILD" "compose build 失败/不可用（见 logs/compose-build.log）"
-  fi
-fi
-for img in yaji-app:local yaji-frontend:local; do
+for img in "$APP_IMAGE" "$FRONTEND_IMAGE"; do
   if ! docker image inspect "$img" >/dev/null 2>&1; then
-    ga_check_fail "DOCKER-SMOKE-IMAGE" "缺少镜像 ${img}（BLOCKED）"
-    ga_gate_finish 3 "BLOCKED"
+    ga_check_fail "DOCKER-SMOKE-IMAGE" "缺少镜像 ${img}（BLOCKED：不提供构建选项，禁止构建失败被吞）"
+    GA_BLOCKED=1
+    GA_ABORT_STATUS="BLOCKED"
     exit 3
   fi
 done
@@ -177,7 +193,6 @@ up_rc=$?
 if [[ "$up_rc" -ne 0 ]]; then
   tail -40 "$GA_GATE_DIR/logs/compose-up.log" >>"$GA_GATE_DIR/run.log"
   ga_check_fail "DOCKER-SMOKE-UP" "compose stack 启动失败（exit=${up_rc}）"
-  ga_gate_finish 1 "FAIL"
   exit 1
 fi
 ga_check_pass "DOCKER-SMOKE-UP" "compose stack app/frontend 健康（frontend 127.0.0.1:${WEB_PORT}）"
@@ -201,7 +216,7 @@ else
   ga_check_fail "DOCKER-SMOKE-SEED" "隔离栈 seed 失败（见 logs/seed.log）"
 fi
 
-# 正式 docker-smoke（必须显式 project/instance/allowlist；含完整 yaji-smoke）。
+# 正式 docker-smoke（必须显式 project/instance/allowlist；完整 smoke 必须真实执行）。
 export YAJI_DOCKER_SMOKE_PROJECT="$PROJECT"
 export YAJI_DOCKER_SMOKE_EXPECT_INSTANCE_ID="$INSTANCE"
 export YAJI_SMOKE_BASE_URL="$BASE"
@@ -209,17 +224,58 @@ export YAJI_PREVIEW_BASE_URL="$PREVIEW"
 export YAJI_DEV_PASSWORD="$DEV_PASSWORD"
 export YAJI_SMOKE_ALLOWED_ORIGINS="$BASE"
 export YAJI_SMOKE_EXPECT_INSTANCE_ID="$INSTANCE"
-export YAJI_SMOKE_FULL="${YAJI_SMOKE_FULL:-auto}"
-if ga_run_logged "docker-smoke" "$GA_GATE_DIR/logs/docker-smoke.log" bash scripts/docker-smoke.sh; then
-  ga_check_pass "DOCKER-SMOKE-RUN" "scripts/docker-smoke.sh 严格通过（PASS 计数见 logs/docker-smoke.log）"
+if [[ "$NEG_FULL0" == "1" ]]; then
+  # 负控：YAJI_SMOKE_FULL=0 时内层会跳过完整 smoke；本 gate 的校验必须判失败。
+  export YAJI_SMOKE_FULL=0
 else
-  rc=$?
-  ga_check_fail "DOCKER-SMOKE-RUN" "scripts/docker-smoke.sh 失败（exit=${rc}，见 logs/docker-smoke.log）"
+  export YAJI_SMOKE_FULL=1
 fi
-pass_n="$(grep -cE '^PASS|PASS ' "$GA_GATE_DIR/logs/docker-smoke.log" 2>/dev/null | head -1 || true)"
-fail_n="$(grep -cE '^FAIL|FAIL ' "$GA_GATE_DIR/logs/docker-smoke.log" 2>/dev/null | head -1 || true)"
-echo "smokePassLines=${pass_n:-0} smokeFailLines=${fail_n:-0}" >>"$GA_GATE_DIR/metadata.txt"
 
+ga_run_logged "docker-smoke" "$GA_GATE_DIR/logs/docker-smoke.log" bash scripts/docker-smoke.sh
+smoke_rc=$?
+
+# 严格校验内层输出（实现集中在 ga-lib，供 selfcheck 复用）。
+ga_validate_docker_smoke_log "$GA_GATE_DIR/logs/docker-smoke.log" >"$GA_GATE_DIR/logs/inner-validation.log" 2>&1
+inner_ok=$?
+cat "$GA_GATE_DIR/logs/inner-validation.log" >>"$GA_GATE_DIR/run.log"
+if [[ "$NEG_FULL0" == "1" ]]; then
+  if [[ "$inner_ok" -ne 0 ]]; then
+    ga_check_pass "DOCKER-SMOKE-NEG-FULL0" "负控正确：YAJI_SMOKE_FULL=0 的 SKIP 输出被严格校验判失败"
+    ga_check_pass "DOCKER-SMOKE-RUN" "负控运行完成（内层 SKIP 被检出）"
+    ga_check_pass "DOCKER-SMOKE-INNER" "负控模式：以严格校验成功检出 SKIP 为通过"
+  else
+    ga_check_fail "DOCKER-SMOKE-NEG-FULL0" "负控失败：YAJI_SMOKE_FULL=0 的 SKIP 输出被当成 PASS（假 PASS 未修复）"
+    ga_check_fail "DOCKER-SMOKE-RUN" "负控未检出 SKIP"
+  fi
+else
+  if [[ "$smoke_rc" -ne 0 ]]; then
+    ga_check_fail "DOCKER-SMOKE-RUN" "docker-smoke.sh 真实退出码非零" "rc=$smoke_rc"
+  elif [[ "$inner_ok" -ne 0 ]]; then
+    ga_check_fail "DOCKER-SMOKE-RUN" "docker-smoke 输出不满足严格通过（40/0 + 53/0 + 完整 smoke）" "rc=$smoke_rc"
+  else
+    ga_check_pass "DOCKER-SMOKE-RUN" "docker-smoke.sh 严格通过（真实 rc=0 + 40/0 + 完整 smoke 53/0）"
+  fi
+fi
+if [[ "$NEG_FULL0" != "1" ]]; then
+  if [[ "$smoke_rc" -eq 0 && "$inner_ok" -eq 0 ]]; then
+    ga_check_pass "DOCKER-SMOKE-INNER" "内层 docker-smoke/full-smoke 计数与完整执行校验通过"
+  else
+    ga_check_fail "DOCKER-SMOKE-INNER" "内层计数/完整执行校验失败" "rc=$smoke_rc"
+  fi
+fi
+pass_n="$(grep -cE '^PASS' "$GA_GATE_DIR/logs/docker-smoke.log" 2>/dev/null || true)"
+fail_n="$(grep -cE '^FAIL' "$GA_GATE_DIR/logs/docker-smoke.log" 2>/dev/null || true)"
+{
+  echo "smokePassLines=${pass_n:-0}"
+  echo "smokeFailLines=${fail_n:-0}"
+  echo "smokeFull=${YAJI_SMOKE_FULL}"
+  echo "negativeFull0=${NEG_FULL0}"
+} >>"$GA_GATE_DIR/metadata.txt"
+
+# 结束由 EXIT trap 统一 cleanup + finish（先清理再原子落结果）。
+if [[ "$NEG_FULL0" == "1" ]]; then
+  if [[ "$inner_ok" -ne 0 ]]; then exit 0; else exit 1; fi
+fi
 if [[ "$GA_FAIL" -gt 0 ]]; then
   exit 1
 fi

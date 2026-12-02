@@ -1,0 +1,13 @@
+gate=browser
+result=PASS
+exitCode=0
+pass=484
+fail=0
+skip=0
+checksLines=484
+leakPre=0
+leakPost=0
+requiredChecks=6
+minChecks=300
+finished=2026-12-02T13:13:44Z
+evidence=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/docs/verification/p4/20261202T125700Z-remediation/browser

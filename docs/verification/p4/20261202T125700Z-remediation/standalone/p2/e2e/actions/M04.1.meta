@@ -1,0 +1,17 @@
+{
+  "id": "M04.1",
+  "label": "作者编辑标题/正文 + editedAt",
+  "method": "PATCH",
+  "path": "/api/works/wk_o3i59a75m02qagf948j0/issues/5",
+  "httpStatus": "200",
+  "bytes": 761,
+  "sha256": "a8f7b021be5a12372dfcd7d69ac357705a4a601d92001d1ac445c453238d08e0",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "761"
+  },
+  "storedBytes": 995,
+  "storedSha256": "1e9fa6db6f8ef02247512c18540d45103335736d3c11bb672a1fee996c18d69b"
+}

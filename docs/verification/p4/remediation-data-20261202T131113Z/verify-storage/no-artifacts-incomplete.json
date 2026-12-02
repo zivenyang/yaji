@@ -1,0 +1,44 @@
+{
+  "dryRun": true,
+  "generatedAt": "2026-12-02T13:09:21.797558Z",
+  "verdict": "FAIL",
+  "versionFilter": "all",
+  "objectLimit": 500,
+  "totalVersions": 19,
+  "versionsWithArtifacts": 18,
+  "versionsWithoutArtifacts": 1,
+  "objectsChecked": 71,
+  "budgetExhausted": false,
+  "unverifiedVersions": 2,
+  "noArtifactsVersions": [
+    {
+      "versionId": "ver_p4rem_legacy",
+      "workId": "wk_p4rem_legacy",
+      "workSlug": "p4rem-legacy",
+      "visibility": "private",
+      "status": "draft",
+      "semver": "0.0.1",
+      "published": false
+    }
+  ],
+  "missingManifest": [
+    {
+      "versionId": "ver_seedweeklynotesv110",
+      "workId": "wk_seedweeklynotes",
+      "kind": "manifest",
+      "digest": "sha256:55ba38843e46ec71daad13b9330f69da4e663b411faf1783715ffd5dea4b90da",
+      "reason": "对象缺失或不可读"
+    }
+  ],
+  "publicImpact": {
+    "versions": 1,
+    "works": [
+      "wk_seedweeklynotes"
+    ]
+  },
+  "failureCount": 1,
+  "failures": [
+    "对象/引用完整性失败 1 项（missingDist=0 missingManifest=1 missingFiles=0 shaMismatch=0 readError=0 missingBlobRows=0 refDrift=0）"
+  ],
+  "versionsChecked": 19
+}

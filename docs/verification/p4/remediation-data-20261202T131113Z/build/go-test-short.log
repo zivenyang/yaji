@@ -1,0 +1,4 @@
+ok  	yaji/internal/registry	0.474s
+ok  	yaji/internal/db	0.247s
+ok  	yaji/internal/stats	0.666s
+go_test_exit=0

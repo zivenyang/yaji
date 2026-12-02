@@ -1,0 +1,4 @@
+备份摘要校验通过（postgres/rustfs/metadata）
+渲染校验通过：postgres/rustfs 均使用本项目新建 local 命名卷与预期挂载目标
+目标隔离预检通过：project=yaji-p4-guard-baseline-131313-59524 无容器/无卷/无残留
+PREFLIGHT PASS（--preflight-only，未创建任何容器/卷/数据）

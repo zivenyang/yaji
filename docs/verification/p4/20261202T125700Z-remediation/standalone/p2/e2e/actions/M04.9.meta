@@ -1,0 +1,17 @@
+{
+  "id": "M04.9",
+  "label": "创建标签并挂载",
+  "method": "PATCH",
+  "path": "/api/works/wk_o3i59a75m02qagf948j0/issues/5",
+  "httpStatus": "200",
+  "bytes": 850,
+  "sha256": "bc5acf9af8818b08ef16510b38e6799155f0d3517c9d8996b66377c4fbf9888c",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "850"
+  },
+  "storedBytes": 1143,
+  "storedSha256": "651e5ee3e30611bc13da4762bf0f82d6554e28941e3b02934b08169079b9374a"
+}

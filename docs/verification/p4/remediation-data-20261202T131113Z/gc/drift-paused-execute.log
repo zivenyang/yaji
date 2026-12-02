@@ -1,0 +1,6 @@
+=== blob GC（EXECUTE，older-than=1h0m0s，limit=200）===
+候选=0 已删除=0 失败=0 暂停漂移=1 缺引用行=0
+宽限口径：blobs.created_at：ref_count>0 时为对象创建时间；归零时由 Release 更新为真实归零时间
+DRIFT sha256:15664f719c0eddaefceb8d276a36ead8262a4e867a6e200d821f944e752456d6 before=0 after=2
+time=2026-12-02T13:04:09.218Z level=ERROR msg="blob GC/对账/孤儿扫描失败" error="registry: 引用计数与真实版本引用不一致，GC 执行已暂停：ref_count 漂移=1 缺行=0；请先运行 -mode reconcile 并人工核对"
+exit status 1

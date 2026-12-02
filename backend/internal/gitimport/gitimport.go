@@ -281,11 +281,26 @@ func Import(ctx context.Context, rawURL, ref, subdir string, opt Options) (*Resu
 		if relErr != nil || strings.HasPrefix(rel, "..") || filepath.IsAbs(rel) {
 			return nil, importErr("invalid_subdir", "子目录越出仓库范围")
 		}
-		st, statErr := os.Stat(candidate)
+		// P4 复评整改：词法检查不够——subdir 的中间分量可能是符号链接，os.Stat/WalkDir
+		// 会跟随到仓库外。这里对仓库根与子目录都做 EvalSymlinks，并要求真实子目录仍在
+		// 真实仓库根内；否则拒绝导入（不读取/不返回仓库外任何文件）。
+		realRepo, err := filepath.EvalSymlinks(repoDir)
+		if err != nil {
+			return nil, importErr("git_import_failed", "无法解析仓库根路径")
+		}
+		realRoot, err := filepath.EvalSymlinks(candidate)
+		if err != nil {
+			return nil, importErr("subdir_not_found", "指定的子目录不存在")
+		}
+		realRel, relErr := filepath.Rel(realRepo, realRoot)
+		if relErr != nil || realRel == ".." || strings.HasPrefix(realRel, ".."+string(filepath.Separator)) || filepath.IsAbs(realRel) {
+			return nil, importErr("invalid_subdir", "子目录通过符号链接越出仓库范围，拒绝导入")
+		}
+		st, statErr := os.Stat(realRoot)
 		if statErr != nil || !st.IsDir() {
 			return nil, importErr("subdir_not_found", "指定的子目录不存在")
 		}
-		root = candidate
+		root = realRoot
 	}
 	var files []artifacts.SourceFile
 	err = filepath.WalkDir(root, func(p string, d os.DirEntry, walkErr error) error {

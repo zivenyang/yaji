@@ -1,0 +1,2 @@
+备份摘要校验通过（postgres/rustfs/metadata）
+拒绝：postgres 卷 name 覆盖为 'p4-guard-decoy-volume'，期望项目专属运行期名 'yaji-p4-guard-name_override-131313-59524_yaji-postgres'

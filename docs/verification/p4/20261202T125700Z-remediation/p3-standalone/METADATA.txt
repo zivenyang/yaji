@@ -1,0 +1,9 @@
+gate=p3-standalone
+script=scripts/p3-e2e.sh
+mode=strict (YAJI_E2E_STRICT=1)
+command=BASE_URL=<isolated> YAJI_DATABASE_URL=<isolated> YAJI_DEV_PASSWORD=<redacted> YAJI_E2E_OUT=<run>/p3-standalone bash scripts/p3-e2e.sh
+exitCode=0
+result=PASS=179 FAIL=0 SKIP=0
+fixes=OAuth 收紧后按实际请求 scope 注册客户端（grant ⊆ registered scope），preflight 不再 invalid_scope
+evidence=p3-standalone/{summary.txt,run.log,responses/}
+attempt1=p3-standalone-attempt1（修复前 invalid_scope 失败，保留审计，不计 PASS）

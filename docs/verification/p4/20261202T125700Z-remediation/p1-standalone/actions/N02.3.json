@@ -1,0 +1,10 @@
+{
+  "id": "N02.3",
+  "label": "预发布不改变 @latest，@next 指向预发布",
+  "result": "PASS",
+  "reason": "",
+  "note": "default 自动切换/回退，@latest/@next 正确，固定链接不回退",
+  "httpStatus": "404",
+  "method": "GET",
+  "path": "/api/works/wk_uovtd0tsobnui147kv40?version=1.3.0"
+}

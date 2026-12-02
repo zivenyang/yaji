@@ -1,0 +1,16 @@
+{
+  "id": "M06.2",
+  "label": "提交举报 201（不泄漏 reporter/internalReason）",
+  "method": "POST",
+  "path": "/api/works/wk_cjnispamji5f4gb57av0/reports",
+  "httpStatus": "201",
+  "bytes": 429,
+  "sha256": "68843eb73900eaef1d3e6fabe3ec5b1c736fc7593068d9f23269be72d6a53fed",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "429"
+  },
+  "storedBytes": 522,
+  "storedSha256": "d6d8fb080ee7b3a6eeebe1ddbdc1d3ab8bd414180740168334637bfd3cdef981"
+}

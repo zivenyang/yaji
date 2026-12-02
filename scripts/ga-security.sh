@@ -35,6 +35,28 @@ done
 
 ga_gate_init "security" "ga-security.sh"
 ga_setup_trap
+ga_require SEC-MIGRATIONS-FROZEN
+ga_require SEC-DEPSCAN-GO
+ga_require SEC-DEPSCAN-PNPM
+ga_require SEC-CONFIG-NO-DB
+ga_require SEC-CONFIG-SHORT-SESSION
+ga_require SEC-CONFIG-PUBLIC-INSECURE
+ga_require SEC-HTTP-EXIT
+ga_require SEC-HTTP-COUNT
+ga_require SEC-CSRF-MISSING
+ga_require SEC-PRIVATE-ANON
+ga_require SEC-TAKEDOWN-ANON
+ga_require SEC-TAKEDOWN-REGISTRY
+ga_require SEC-QUARANTINE-ADMIN
+ga_require SEC-PREVIEW-TICKET
+ga_require SEC-DOWNLOAD-TICKET
+ga_require SEC-MCP-SCOPE
+ga_require SEC-MCP-OLD-TOOLS
+ga_require SEC-RATE-LOGIN
+ga_require SEC-S3-PRIVATE
+ga_require SEC-LOG-REDACTION
+ga_require ISO-STACK-CLEANUP
+ga_require_min_checks 95
 
 # ---------------------------------------------------------------------------
 # 1) 静态检查（不依赖栈）
@@ -161,8 +183,17 @@ if [[ "${http_fail:-0}" -gt 0 ]]; then
   grep '^CHECK|FAIL|' "$GA_GATE_DIR/logs/security-http.log" | awk -F'|' '{printf "FAIL  %s  %s（%s）\n", $3, $4, $5}' >>"$GA_CHECKS"
   GA_FAIL=$((GA_FAIL + http_fail))
 fi
-if [[ "$http_rc" -eq 2 ]]; then
-  ga_check_fail "SEC-HTTP-PRECONDITION" "HTTP 安全负控前置不满足（exit 2，见 logs/security-http.log）"
+if [[ ! -s "$GA_GATE_DIR/logs/security-http.log" ]]; then
+  ga_check_fail "SEC-HTTP-EXIT" "HTTP 安全负控日志为空（未真实执行）"
+elif [[ "$http_rc" -eq 0 ]]; then
+  ga_check_pass "SEC-HTTP-EXIT" "HTTP 安全负控子进程真实退出码 0"
+else
+  ga_check_fail "SEC-HTTP-EXIT" "HTTP 安全负控子进程真实退出码非零" "rc=$http_rc"
+fi
+if [[ "${http_pass:-0}" -ge 70 && "${http_fail:-0}" -eq 0 ]]; then
+  ga_check_pass "SEC-HTTP-COUNT" "HTTP 安全负控 PASS=${http_pass} FAIL=0（>=70）"
+else
+  ga_check_fail "SEC-HTTP-COUNT" "HTTP 安全负控计数不足或存在失败" "pass=${http_pass:-0} fail=${http_fail:-0}"
 fi
 
 # ---------------------------------------------------------------------------
@@ -247,11 +278,11 @@ if [[ -f "$yajid_log" ]]; then
 else
   ga_check_fail "SEC-LOG-REDACTION" "缺少 yajid 日志，无法审计"
 fi
-ga_secret_leak_audit
 
 # ---------------------------------------------------------------------------
-# 6) 结果
+# 6) 清理必须先于结果落盘（cleanup 的断言参与最终计数）
 # ---------------------------------------------------------------------------
+ga_stack_down || true
 if [[ "$GA_FAIL" -gt 0 ]]; then
   ga_gate_finish 1 "FAIL"
   exit 1

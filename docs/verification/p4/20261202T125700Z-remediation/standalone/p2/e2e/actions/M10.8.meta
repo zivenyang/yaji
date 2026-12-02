@@ -1,0 +1,15 @@
+{
+  "id": "M10.8",
+  "label": "WorkCard issuesEnabled/issuesVisibility",
+  "method": "GET",
+  "path": "/api/works/wk_o3i59a75m02qagf948j0",
+  "httpStatus": "200",
+  "bytes": 3739,
+  "sha256": "439aa4300869eb92d2cf04b75e1be124c1147537f608a012ead66f810deb6bc1",
+  "headers": {
+    "cache-control": "public, max-age=30, must-revalidate",
+    "content-type": "application/json; charset=utf-8"
+  },
+  "storedBytes": 4793,
+  "storedSha256": "f3fab6e7126c0357538717c98a7050d3eb684fc7686ffb1d090a4acced1c7a50"
+}

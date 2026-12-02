@@ -1,0 +1,17 @@
+{
+  "id": "M04.3",
+  "label": "关闭 completed + closedAt",
+  "method": "PATCH",
+  "path": "/api/works/wk_cjnispamji5f4gb57av0/issues/5",
+  "httpStatus": "200",
+  "bytes": 809,
+  "sha256": "b0fb699c8812cc12492967a5c96141de915e2da12c6dc11d092e080a583bef98",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "809"
+  },
+  "storedBytes": 1043,
+  "storedSha256": "f3485c3d19768dcf7046624eed19db404177422b965ce2eb50b9bf74e35e503f"
+}

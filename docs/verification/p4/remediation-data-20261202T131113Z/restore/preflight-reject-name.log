@@ -1,0 +1,2 @@
+备份摘要校验通过（postgres/rustfs/metadata）
+拒绝：postgres 卷 name 覆盖为 'p4rem-decoy-volume'，期望项目专属运行期名 'yaji-p4rem-pf-name-247d39_yaji-postgres'

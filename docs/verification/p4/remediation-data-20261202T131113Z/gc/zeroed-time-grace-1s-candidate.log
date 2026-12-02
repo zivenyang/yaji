@@ -1,0 +1,5 @@
+=== blob GC（DRY-RUN，older-than=1s，limit=200）===
+候选=2 已删除=0 失败=0 暂停漂移=0 缺引用行=0
+宽限口径：blobs.created_at：ref_count>0 时为对象创建时间；归零时由 Release 更新为真实归零时间
+CANDIDATE sha256:36907a2674012912b966bbcb8b9ae8214796859e13685d3f3e92ce5f491b2ba7
+CANDIDATE sha256:e3ca1bed031fee90cebb389782d7006d1572c4e334ddac9711e3be7663433629

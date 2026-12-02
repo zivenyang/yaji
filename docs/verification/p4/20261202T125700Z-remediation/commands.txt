@@ -1,0 +1,22 @@
+yaji-smoke | ga_with_stack_env /var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-fresh-712558b0/bin/yaji-smoke | exit=0
+p2-e2e | ga_with_stack_env bash scripts/p2-e2e.sh | exit=0
+p3-e2e | ga_with_stack_env bash scripts/p3-e2e.sh | exit=0
+p2-mirror-e2e | ga_with_stack_env bash scripts/p2-mirror-e2e.sh | exit=0
+yaji-smoke | ga_with_stack_env /var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-fresh-af52c47c/bin/yaji-smoke | exit=0
+p2-e2e | ga_with_stack_env bash scripts/p2-e2e.sh | exit=0
+p3-e2e | ga_with_stack_env bash scripts/p3-e2e.sh | exit=0
+p2-mirror-e2e | ga_with_stack_env bash scripts/p2-mirror-e2e.sh | exit=0
+yaji-smoke | ga_with_stack_env /var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-fresh-eb4359da/bin/yaji-smoke | exit=0
+p2-e2e | ga_with_stack_env bash scripts/p2-e2e.sh | exit=0
+p3-e2e | ga_with_stack_env bash scripts/p3-e2e.sh | exit=0
+p2-mirror-e2e | ga_with_stack_env bash scripts/p2-mirror-e2e.sh | exit=0
+govulncheck | bash -c cd backend && PATH='/tmp/go1.27.4/bin':$PATH '/tmp/p4-bin/govulncheck' ./... | exit=3
+pnpm-audit | bash -c cd web && pnpm audit --prod | exit=0
+zip-boundary-tests | bash -c cd backend && go test ./internal/artifacts -run "TestZipSecurity|TestAnalyze12Point5MiBZip|TestBuildZipDeterministic|TestAnalyzeLimits" -count=1 -v | exit=0
+govulncheck | bash -c cd backend && PATH='/tmp/go1.27.4/bin':$PATH '/tmp/p4-bin/govulncheck' ./... | exit=0
+pnpm-audit | bash -c cd web && pnpm audit --prod | exit=0
+zip-boundary-tests | bash -c cd backend && go test ./internal/artifacts -run "TestZipSecurity|TestAnalyze12Point5MiBZip|TestBuildZipDeterministic|TestAnalyzeLimits" -count=1 -v | exit=0
+compose-seed | compose --profile stack run --rm --no-deps seed | exit=0
+docker-smoke | bash scripts/docker-smoke.sh | exit=0
+compose-seed | compose --profile stack run --rm --no-deps seed | exit=0
+docker-smoke | bash scripts/docker-smoke.sh | exit=0

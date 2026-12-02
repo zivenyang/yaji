@@ -61,15 +61,20 @@ bash scripts/backup.sh --env <env> --out <backup-dir> --project <project>
 
 ```sh
 # 恢复到全新 compose 项目（不得复用 yaji 项目或已有卷）
-bash scripts/restore.sh --env <restore.env> --backup <backup-dir> --project yaji-restore-<ts>
-# restore.sh 会自动调用 verify-restore.sh 核对 head/表计数/对象 SHA-256/私有权限
+bash scripts/restore.sh --env <restore.env> --backup <backup-dir> --project yaji-restore-<ts> \
+  --owner-cookie-file <file>
+# restore.sh 会先做隔离预检（实际卷/PGDATA/空库），再 --single-transaction 导入（无 --clean），
+# 最后自动调用 verify-restore.sh（fail-closed：FAIL=1、INCOMPLETE=3，均不算通过）
 ```
 
 恢复后：
 - 确认 `migrate-status` 的 `appliedHead` == 备份 metadata `migrationHead.version`；
+- 确认 verify 的全量对象清单无 `missing*/refCountDrift/noArtifacts/budgetExhausted`；
+  历史缺口必须按 §3.1 离线比对后受控修复，不得当 PASS；
 - 跑 smoke/关键链路；
 - 切换反向代理/入口到恢复实例，旧实例保留只读现场，确认无问题后再清理（清理前再次备份）。
-- 密钥不在备份中：恢复时由运维重新注入（session secret 更换会使旧会话失效）。
+- 密钥不在备份中：恢复时由运维重新注入（session secret 更换会使旧会话失效）；
+  私有作品授权路径需要 owner cookie（恢复实例可用备份内会话，前提是 session secret 未更换）。
 
 ### 4.3 迁移失败但需要回滚到旧版本
 
@@ -83,11 +88,16 @@ bash scripts/restore.sh --env <restore.env> --backup <backup-dir> --project yaji
 ```sh
 bash scripts/migration-drill.sh --dry-run   # 自检（不连库）
 bash scripts/migration-drill.sh             # 一次性隔离 PG：空库/P2P3 存量/dry-run 零写/失败回滚/幂等/EXPLAIN
+bash scripts/migration-drill.sh --restore-guards  # 离线恢复隔离预检负控：bind/external/name/target/已有卷全部写入前拒绝
 ```
 
 覆盖场景：空库 0001→head；0001→0015 + P2/P3 fixture → head；`migrate-plan` 零写；预置冲突对象使 0016 失败→`schema_migrations` 不前进→修复后重试成功；迁移器重跑/0016 SQL 复跑幂等；0016 索引 EXPLAIN。
 
-最近证据：`docs/verification/p4/data-ops-live2/migration/result.txt`（PASS=71 FAIL=0 SKIP=0 BLOCKED=0，exit 0）。
+最近证据：
+- 迁移：`docs/verification/p4/data-ops-live2/migration/result.txt`（PASS=71 FAIL=0 SKIP=0 BLOCKED=0，exit 0）。
+- 恢复隔离/恢复范围：`docs/verification/p4/remediation-data-*/restore/` 与 `verify-storage/`
+  （正常恢复自动核对 exit 0；bind/external/name/target/已有卷/损坏 dump/degraded/缺 cookie 负控均非零；
+  损坏 dump 单事务回滚后目标库仍为空、源备份 SHA 不变）。
 
 ## 6. 已知限制
 

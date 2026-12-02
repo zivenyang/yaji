@@ -20,6 +20,7 @@
 #   bash scripts/migration-drill.sh                 # live：自建一次性隔离 PG 并演练
 #   bash scripts/migration-drill.sh --dry-run       # 自检：依赖/迁移文件/脚本语法（不连库）
 #   bash scripts/migration-drill.sh --self-check    # 同 --dry-run
+#   bash scripts/migration-drill.sh --restore-guards # 离线恢复隔离预检负控（不连库；需 docker）
 #   bash scripts/migration-drill.sh --help
 #
 # 环境变量：
@@ -44,7 +45,6 @@ cd "$ROOT"
 SCRIPT_NAME="migration-drill.sh"
 EVIDENCE_ROOT="${YAJI_P4_EVIDENCE_ROOT:-$ROOT/docs/verification/p4}"
 RUN_LABEL="${YAJI_P4_RUN_ID:-data-ops-$(date -u +%Y%m%dT%H%M%SZ)}"
-OUT="$EVIDENCE_ROOT/$RUN_LABEL/migration"
 MIGRATIONS_DIR="$ROOT/backend/migrations"
 PG_IMAGE="${YAJI_DRILL_PG_IMAGE:-postgres:16-alpine}"
 KEEP="${YAJI_DRILL_KEEP:-0}"
@@ -53,6 +53,7 @@ MODE="live"
 for arg in "$@"; do
   case "$arg" in
     --dry-run|--self-check) MODE="self-check" ;;
+    --restore-guards) MODE="restore-guards" ;;
     --live) MODE="live" ;;
     -h|--help)
       sed -n '2,45p' "$0" | sed 's/^# \{0,1\}//'
@@ -65,6 +66,9 @@ for arg in "$@"; do
   esac
 done
 
+TAG="migration"
+[[ "$MODE" == "restore-guards" ]] && TAG="restore-guards"
+OUT="$EVIDENCE_ROOT/$RUN_LABEL/$TAG"
 if [[ -e "$OUT" ]]; then
   printf 'FAIL  证据目录已存在，拒绝复用：%s\n' "$OUT" >&2
   exit 2
@@ -651,7 +655,7 @@ scenario_explain_indexes() {
     if [[ "$result" == *"$index"* ]]; then
       pass_check "$id" "$label" "使用 $index"
     else
-      fail_check "$id" "$label" "EXPLAIN 未出现 $index（见 explain/$1.txt）"
+      fail_check "$id" "$label" "EXPLAIN 未出现 ${index}（见 explain/$1.txt）"
     fi
   }
   explain_check "s6_uploads_expiry" "过期上传扫描走 uploads_expiry_idx" "uploads_expiry_idx" \
@@ -666,6 +670,98 @@ scenario_explain_indexes() {
     "select id from notifications where created_at < now() - interval '180 days' and read_at is not null order by created_at limit 200"
   explain_check "s6_audit" "审计保留清理复用既有 audit_created_idx" "audit_created_idx" \
     "select id from audit where created_at < now() - interval '400 days' order by created_at limit 200"
+}
+
+# ---------------------------------------------------------------------------
+# restore-guards：离线恢复隔离预检负控（不创建容器/卷/数据）
+# ---------------------------------------------------------------------------
+restore_guards() {
+  section "恢复隔离预检负控（restore.sh --preflight-only，零资源创建）"
+  require_cmd docker >/dev/null 2>&1 || { fail_check "rg_docker" "缺少 docker"; return 1; }
+  command -v python3 >/dev/null 2>&1 || { fail_check "rg_python3" "缺少 python3"; return 1; }
+  local assets="$OUT/assets" fake="$OUT/fake-backup"
+  mkdir -p "$assets" "$fake" || { fail_check "rg_assets" "无法创建证据目录"; return 1; }
+  printf 'not-a-real-dump\n' >"$fake/postgres.dump"
+  printf 'not-a-real-tar\n' >"$fake/rustfs-data.tar.gz"
+  local pg_sha rustfs_sha
+  pg_sha="$(sha_of_file "$fake/postgres.dump")"
+  rustfs_sha="$(sha_of_file "$fake/rustfs-data.tar.gz")"
+  cat >"$fake/metadata.json" <<EOF
+{"formatVersion":2,"project":"p4-guard-fake-src","postgresDumpSha256":"$pg_sha","rustfsDataSha256":"$rustfs_sha"}
+EOF
+  cat >"$assets/preflight.env" <<'EOF'
+YAJI_DB_PASSWORD=guard-fake-password
+YAJI_S3_ACCESS_KEY=guard-fake-key
+YAJI_S3_SECRET_KEY=guard-fake-secret
+YAJI_SESSION_SECRET=guard-fake-session-secret-32bytes-long
+YAJI_INSTANCE_ID=yaji-p4-guard
+YAJI_PUBLIC_ORIGIN=http://127.0.0.1:19999
+YAJI_DOCKER_PUBLIC_ORIGIN=http://127.0.0.1:19999
+YAJI_DOCKER_PREVIEW_BASE_URL=http://127.0.0.1:19998
+YAJI_APP_IMAGE=yaji-app:local
+YAJI_COMPOSE_PROJECT=yaji-p4-guard
+EOF
+  cat >"$assets/bind.yml" <<'EOF'
+services:
+  postgres:
+    volumes:
+      - type: bind
+        source: /tmp
+        target: /var/lib/postgresql/data
+EOF
+  cat >"$assets/external.yml" <<'EOF'
+volumes:
+  yaji-postgres:
+    external: true
+    name: p4-guard-decoy-volume
+EOF
+  cat >"$assets/name.yml" <<'EOF'
+volumes:
+  yaji-postgres:
+    name: p4-guard-decoy-volume
+EOF
+  cat >"$assets/target.yml" <<'EOF'
+services:
+  postgres:
+    volumes: !override
+      - type: volume
+        source: yaji-postgres
+        target: /var/lib/postgresql
+EOF
+  local marker="$(date -u +%H%M%S)-$$"
+  run_guard_case() { # <id> <expect:pass|fail> <overlay|->
+    local id="$1" expect="$2" overlay="$3"
+    local proj="yaji-p4-guard-${id}-${marker}"
+    local log="$OUT/${id}.log"
+    local args=(--env "$assets/preflight.env" --backup "$fake" --project "$proj" --compose "$ROOT/docker-compose.yml" --app-image yaji-app:local --preflight-only)
+    [[ "$overlay" != "-" ]] && args+=(--overlay "$assets/$overlay")
+    if bash "$ROOT/scripts/restore.sh" "${args[@]}" >"$log" 2>&1; then rc=0; else rc=$?; fi
+    local c v
+    c="$(docker ps -a --filter "label=com.docker.compose.project=$proj" --format '{{.Names}}' | wc -l | tr -d ' ')"
+    v="$(docker volume ls --filter "label=com.docker.compose.project=$proj" --format '{{.Name}}' | wc -l | tr -d ' ')"
+    if [[ "$expect" == "pass" && "$rc" -eq 0 ]]; then pass_check "rg_${id}" "${id}：预检通过（exit 0）"; elif [[ "$expect" == "fail" && "$rc" -ne 0 ]]; then pass_check "rg_${id}" "${id}：写入前拒绝（exit ${rc}）"; else fail_check "rg_${id}" "${id}：期望 ${expect}，实际 exit=${rc}（见 ${id}.log）"; fi
+    if [[ "$c" != "0" || "$v" != "0" ]]; then fail_check "rg_${id}_no_resources" "${id}：拒绝后仍创建了资源 containers=$c volumes=$v"; else pass_check "rg_${id}_no_resources" "${id}：零容器/零卷"; fi
+  }
+  run_guard_case baseline pass -
+  run_guard_case bind fail bind.yml
+  run_guard_case external fail external.yml
+  run_guard_case name_override fail name.yml
+  run_guard_case wrong_target fail target.yml
+  # 已存在同名项目卷 → 拒绝
+  local volproj="yaji-p4-guard-vol-${marker}"
+  local vol="${volproj}_yaji-postgres"
+  docker volume create "$vol" >/dev/null
+  if bash "$ROOT/scripts/restore.sh" --env "$assets/preflight.env" --backup "$fake" --project "$volproj" --compose "$ROOT/docker-compose.yml" --app-image yaji-app:local --preflight-only >"$OUT/existing_volume.log" 2>&1; then
+    fail_check "rg_existing_volume" "已存在同名项目卷未被拒绝"
+  else
+    pass_check "rg_existing_volume" "已存在同名项目卷时写入前拒绝"
+  fi
+  docker volume rm "$vol" >/dev/null 2>&1 || true
+  return 0
+}
+
+sha_of_file() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}'; else shasum -a 256 "$1" | awk '{print $1}'; fi
 }
 
 # ---------------------------------------------------------------------------
@@ -721,6 +817,14 @@ case "$MODE" in
     ;;
 esac
 
+if [[ "$MODE" == "restore-guards" ]]; then
+  restore_guards
+  section "汇总"
+  say "PASS=$PASS FAIL=$FAIL SKIP=$SKIP"
+  [[ "$FAIL" -eq 0 ]] || exit 1
+  say "恢复隔离预检负控通过：正常预检 0、bind/external/name/target/已有卷全部写入前拒绝且零资源。"
+  exit 0
+fi
 start_isolated_pg
 scenario_empty_db
 scenario_legacy_upgrade

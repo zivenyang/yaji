@@ -1,0 +1,17 @@
+== 复用已存在镜像（--skip-build）：yaji-app:0.2.0-p4fix / yaji-frontend:0.2.0-p4fix ==
+== 生成发行包目录 dist/yaji-release-0.2.0-p4fix-arm64 ==
+== 生成 images.sbom.json（镜像 ID/layer/labels + 容器内 OS 包清单） ==
+SBOM 写入 dist/yaji-release-0.2.0-p4fix-arm64/images.sbom.json：images=4 packages=820
+== --layout-only：不写入 images.tar.gz（验证/布局用途，正式分发禁止） ==
+== 生成包内 SHA256SUMS ==
+== 自校验发行包 ==
+校验 SHA256SUMS…
+校验白名单（拒绝未预期文件/私钥/令牌）…
+校验镜像清单…
+校验 compose 渲染…
+PASS 发行包校验通过：version=0.2.0-p4fix arch=linux/arm64 images=4
+== 生成外层归档 ==
+发行包：dist/yaji-release-0.2.0-p4fix-arm64.tar.gz
+b8b4588e16e50b5fa23eec71f733b4fe80f5f6d2410cb1306c702d74c84605ad
+包摘要：dist/yaji-release-0.2.0-p4fix-arm64.summary.json
+目录：dist/yaji-release-0.2.0-p4fix-arm64（layout-only：不含预载镜像（非正式包））

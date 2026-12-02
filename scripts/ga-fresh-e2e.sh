@@ -41,11 +41,30 @@ done
 
 ga_gate_init "fresh-e2e" "ga-fresh-e2e.sh"
 ga_setup_trap
+FRESH_TMP="$(ga_mktemp_dir)" || ga_die "无法创建隔离临时目录"
+ga_require ISO-STACK-UP
+ga_require ISO-STACK-EMPTY-DB
+ga_require ISO-STACK-INSTANCE
+ga_require ISO-STACK-SEED
+ga_require ISO-STACK-CLEANUP
+ga_require FRESH-MIGRATION-HEAD
+ga_require FRESH-TABLE-works
+ga_require FRESH-LOGIN-linjian
+ga_require FRESH-HEALTHZ-INSTANCE
+ga_require SUITE-yaji-smoke
+ga_require SUITE-p2-e2e
+ga_require SUITE-p3-e2e
+ga_require SUITE-p2-mirror-e2e
+ga_require MIRROR-LIVE-UP
+ga_require MIRROR-LIVE-PACKUMENT
+ga_require MIRROR-LIVE-DIST
+ga_require MIRROR-LIVE-PURGE-200
+ga_require_min_checks 45
 
 # ---------------------------------------------------------------------------
 # 1) 隔离栈 + fresh 安装断言
 # ---------------------------------------------------------------------------
-ga_stack_up "$ROLE" || { rc=$?; ga_gate_finish "$rc" "BLOCKED"; exit "$rc"; }
+ga_stack_up "$ROLE" || { rc=$?; ga_abort "$rc" "BLOCKED"; }
 
 head_expected="$(ls backend/migrations/*.sql 2>/dev/null | sed 's|.*/||' | sort | tail -1)"
 head_version="$(printf '%s' "$head_expected" | sed 's/^0*//; s/_.*//')"
@@ -72,16 +91,29 @@ works="$(sed -n 's/^GA_SEED_WORKS=//p' "$GA_STACK_STATE")"
 [[ "${users:-0}" -ge 3 ]] && ga_check_pass "FRESH-SEED-USERS" "seed 用户数 >= 3（${users}）" || ga_check_fail "FRESH-SEED-USERS" "seed 用户数不足（${users}）"
 [[ "${works:-0}" -ge 1 ]] && ga_check_pass "FRESH-SEED-WORKS" "seed 作品数 >= 1（${works}）" || ga_check_fail "FRESH-SEED-WORKS" "seed 作品数不足（${works}）"
 
-# seed 账号登录（密码只经 stdin，不落 argv/日志）。
+# seed 账号登录：cookie jar 与响应只写权限隔离临时目录（700），结束删除，绝不进证据。
 login_check() {
   local user="$1" jar="$2" json code
   json="$(printf '{"username":"%s","password":"%s"}' "$user" "$(sed -n 's/^GA_DEV_PASSWORD=//p' "$GA_STACK_STATE")")"
-  code="$(printf '%s' "$json" | curl -sS -c "$jar" -o "$GA_GATE_DIR/artifacts/login-$user.json" \
+  code="$(printf '%s' "$json" | curl -sS -c "$jar" -o "$FRESH_TMP/login-$user.json" \
     -w '%{http_code}' --max-time 10 -H 'Content-Type: application/json' --data-binary @- \
     "$(sed -n 's/^GA_BASE_URL=//p' "$GA_STACK_STATE")/api/auth/login" 2>/dev/null || true)"
   ga_check_eq "FRESH-LOGIN-$user" "seed 账号可登录：$user" "200" "$code"
+  # 仅把用户的非敏感标识写入证据；cookie/csrf/会话值留在 tmp（随后删除）。
+  if [[ -s "$FRESH_TMP/login-$user.json" ]]; then
+    python3 - "$FRESH_TMP/login-$user.json" "$GA_GATE_DIR/artifacts/login-${user}-summary.json" <<'PY'
+import json,sys
+try:
+    d=json.load(open(sys.argv[1],encoding='utf-8'))
+    u=d.get("user") or {}
+    safe={"username":u.get("username"),"id":u.get("id")}
+    json.dump(safe,open(sys.argv[2],"w",encoding='utf-8'),ensure_ascii=False)
+except Exception:
+    pass
+PY
+  fi
 }
-for u in linjian mingjing admin; do login_check "$u" "$GA_GATE_DIR/artifacts/cookies.$u"; done
+for u in linjian mingjing admin; do login_check "$u" "$FRESH_TMP/cookies.$u"; done
 
 base_url="$(sed -n 's/^GA_BASE_URL=//p' "$GA_STACK_STATE")"
 inst="$(sed -n 's/^GA_INSTANCE_ID=//p' "$GA_STACK_STATE")"
@@ -105,24 +137,74 @@ ga_check_not_contains "FRESH-HEALTHZ-NO-SECRET" "/healthz 不含密码/secret �
 SUBS="$GA_GATE_DIR/sub-suites"
 mkdir -p "$SUBS"
 suite_rc=0
-run_suite() {
-  local name="$1"; shift
+
+# 校验子套件证据文件：exitCode=0 / fail=0 / skip=0 / pass>=min，格式兼容 key=value 与 “PASS n / FAIL 0”。
+validate_suite_evidence() {
+  local id="$1" file="$2" min_pass="$3"
+  if [[ ! -s "$file" ]]; then
+    ga_check_fail "${id}-EVIDENCE" "子套件证据缺失/为空" "file=$file"
+    return 1
+  fi
+  local summary rc
+  summary="$(python3 - "$file" "$min_pass" <<'PY'
+import re,sys
+text=open(sys.argv[1],encoding="utf-8",errors="replace").read()
+minp=int(sys.argv[2])
+kv={}
+for m in re.finditer(r'(?m)^([A-Za-z_]+)=([^\s]+)$', text):
+    kv[m.group(1).lower()]=m.group(2)
+def ints(pat):
+    return [int(x) for x in re.findall(pat, text)]
+passes=[int(x) for x in re.findall(r'(?i)pass[ =:]+(\d+)', text)]
+fails=[int(x) for x in re.findall(r'(?i)fail[ =:]+(\d+)', text)]
+skips=[int(x) for x in re.findall(r'(?i)skip[ =:]+(\d+)', text)]
+p=kv.get("pass")
+if p is None and passes: p=passes[-1]
+f=kv.get("fail")
+if f is None and fails: f=fails[-1]
+sk=kv.get("skip")
+if sk is None and skips: sk=skips[-1]
+p=int(p) if p is not None and str(p).isdigit() else (max(passes) if passes else -1)
+f=int(f) if f is not None and str(f).isdigit() else (max(fails) if fails else -1)
+sk=int(sk) if sk is not None and str(sk).isdigit() else (max(skips) if skips else 0)
+if "result=FAIL" in text or "result=BLOCKED" in text:
+    print(f"result_fail pass={p} fail={f} skip={sk}"); raise SystemExit
+if p < minp or f != 0 or sk != 0:
+    print(f"count_mismatch pass={p} fail={f} skip={sk} min={minp}"); raise SystemExit
+print(f"ok pass={p} fail={f} skip={sk}")
+PY
+)"
+  rc=$?
+  if [[ "$rc" -ne 0 ]]; then
+    ga_check_fail "${id}-EVIDENCE" "子套件证据不满足严格通过（rc=${rc}）" "${summary}"
+    return 1
+  fi
+  ga_check_pass "${id}-EVIDENCE" "子套件证据严格通过（${summary}）"
+  return 0
+}
+
+run_suite() { # run_suite <name> <evidence-file> <min-pass> <cmd...>
+  local name="$1" evidence="$2" min_pass="$3"; shift 3
   local log="$GA_GATE_DIR/logs/$name.log"
   ga_run_logged "$name" "$log" "$@"
   local rc=$?
-  if [[ $rc -eq 0 ]]; then
-    ga_check_pass "SUITE-$name" "子套件 $name 严格通过（exit 0）"
-  else
-    ga_check_fail "SUITE-$name" "子套件 $name 失败（exit ${rc}）" "log=$log"
+  if [[ "$rc" -ne 0 ]]; then
+    ga_check_fail "SUITE-$name" "子套件 $name 真实退出码非零（exit ${rc}）" "log=$log"
     suite_rc=1
+    return 0
   fi
+  if ! validate_suite_evidence "SUITE-$name" "$evidence" "$min_pass"; then
+    suite_rc=1
+    return 0
+  fi
+  ga_check_pass "SUITE-$name" "子套件 $name 严格通过（exit 0 + 证据计数校验）"
   return 0
 }
 
 # smoke：HTTP+MCP 全链路（publish/public/download/archive/takedown/appeal/issue/registry/preview）。
 if [[ -x "$(sed -n 's/^GA_BIN_DIR=//p' "$GA_STACK_STATE")/yaji-smoke" ]]; then
   smoke_bin="$(sed -n 's/^GA_BIN_DIR=//p' "$GA_STACK_STATE")/yaji-smoke"
-  run_suite yaji-smoke ga_with_stack_env "$smoke_bin"
+  run_suite yaji-smoke "$GA_GATE_DIR/logs/yaji-smoke.log" 53 ga_with_stack_env "$smoke_bin"
 else
   ga_check_fail "SUITE-yaji-smoke" "隔离栈缺少 yaji-smoke 二进制"
   suite_rc=1
@@ -131,18 +213,18 @@ fi
 # P2 严格 e2e（Issue/举报/通知/治理/归档/下架/申诉/MCP/Registry/镜像端点等）。
 export YAJI_P2_EVIDENCE_ROOT="$SUBS/p2"
 export YAJI_P2_RUN_ID=fresh
-run_suite p2-e2e ga_with_stack_env bash scripts/p2-e2e.sh
+run_suite p2-e2e "$SUBS/p2/fresh/e2e/result.txt" 100 ga_with_stack_env bash scripts/p2-e2e.sh
 unset YAJI_P2_EVIDENCE_ROOT YAJI_P2_RUN_ID
 
 # P3 严格 e2e（运营统计口径/权限/CSV/清理/MCP 统计）。
 export YAJI_E2E_OUT="$SUBS/p3-e2e"
-run_suite p3-e2e ga_with_stack_env bash scripts/p3-e2e.sh
+run_suite p3-e2e "$SUBS/p3-e2e/summary.txt" 179 ga_with_stack_env bash scripts/p3-e2e.sh
 unset YAJI_E2E_OUT
 
 # 镜像严格 e2e（受控 origin：proxy/sync/安全/下架/完整性）。
 export YAJI_P2_EVIDENCE_ROOT="$SUBS/mirror"
 export YAJI_P2_RUN_ID=fresh
-run_suite p2-mirror-e2e ga_with_stack_env bash scripts/p2-mirror-e2e.sh
+run_suite p2-mirror-e2e "$SUBS/mirror/fresh/mirror/result.txt" 40 ga_with_stack_env bash scripts/p2-mirror-e2e.sh
 unset YAJI_P2_EVIDENCE_ROOT YAJI_P2_RUN_ID
 
 # ---------------------------------------------------------------------------
@@ -252,6 +334,10 @@ live_mirror || suite_rc=1
 # ---------------------------------------------------------------------------
 # 4) 结果
 # ---------------------------------------------------------------------------
+# 清理必须先于最终落盘：cleanup 的 PASS/FAIL 也参与计数与状态。
+ga_stack_down || suite_rc=1
+rm -rf "$FRESH_TMP"
+
 if [[ "$GA_FAIL" -gt 0 || "$suite_rc" -ne 0 ]]; then
   ga_gate_finish 1 "FAIL"
   exit 1

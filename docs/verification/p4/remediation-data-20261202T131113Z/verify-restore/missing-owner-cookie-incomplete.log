@@ -1,0 +1,31 @@
+== 恢复实例核对：project=yaji-p4rem-rst-247d39 backup=/tmp/p4rem/backup ==
+PASS  container_postgres  服务 postgres running 且 project=yaji-p4rem-rst-247d39
+PASS  container_rustfs  服务 rustfs running 且 project=yaji-p4rem-rst-247d39
+PASS  container_app  服务 app running 且 project=yaji-p4rem-rst-247d39
+PASS  container_frontend  服务 frontend running 且 project=yaji-p4rem-rst-247d39
+PASS  volume_postgres  卷 yaji-p4rem-rst-247d39_yaji-postgres driver=local options={} labels=project mount=/var/lib/postgresql/data
+PASS  volume_rustfs  卷 yaji-p4rem-rst-247d39_yaji-rustfs driver=local options={} labels=project mount=/data
+PASS  healthz  GET /healthz=200 status=ok
+PASS  instance  healthz.instance=yaji-p4rem-rst-247d39 与渲染配置一致
+WARN  instance_metadata  healthz.instance=yaji-p4rem-rst-247d39 备份 instanceId=yaji-p4rem-src-247d39（恢复可显式更换实例 ID，记录差异）
+PASS  healthz_dependencies  database/objectStorage/migrations 依赖均 ok
+PASS  migration_head  appliedHead=16 pending=0 upToDate=true checksum=ok
+PASS  object_sha256  全量版本=18 对象=71：SHA-256/大小/引用/无清单全部通过
+PASS  object_version_scope  全量清单版本与备份一致（18）
+PASS  count_works  作品行数一致 restored=15
+PASS  count_versions  版本行数一致 restored=18
+PASS  count_issues  P2 issues 行数一致 restored=1
+PASS  count_reports  P2 reports 行数一致 restored=2
+PASS  count_notifications  P2 notifications 行数一致 restored=1
+PASS  count_audit  审计行数一致 restored=3
+PASS  count_blobs  blobs 行数一致 restored=61
+PASS  count_uploads  uploads 行数一致 restored=0
+PASS  count_baseline  P3 计数基线行数一致 restored=0
+PASS  count_events  P3 原始事件不少于备份 restored=1 >= 备份=1
+PASS  count_stats_daily  P3 日聚合不少于备份 restored=5 >= 备份=0
+PASS  p3_job_state  analytics_job_state aggregate/cleanup 可读
+INCOMPLETE  private_owner_200  存在私有作品但未提供 owner cookie（--owner-cookie-file / YAJI_VERIFY_OWNER_COOKIE）；fail-closed 不得 PASS
+PASS  bucket_private_object  对象匿名 GET 被拒（403/404）
+PASS  bucket_private_list  匿名 LIST 被拒（401/403）
+== 汇总：failures=0 incomplete=1 ==
+恢复核对 INCOMPLETE：存在 SKIP/不确定项，不得视为 PASS（退出码 3）。

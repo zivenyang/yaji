@@ -1,0 +1,14 @@
+run=remediation-data-20261202T131113Z
+date=2026-12-02T13:11:23Z
+gitCommit=785d18c93362bde2973ce7001cdc29424a4c13cb
+gitBranch=p4-ga
+isolation=独立 docker compose 项目（yaji-p4rem-src-247d39 / yaji-p4rem-rst-247d39 / yaji-p4rem-neg-*），随机端口/独立卷/独立库/独立桶
+yajiProjectTouched=false
+image=yaji-app:p4rem-natead（本工作树新代码；基于本地 yaji-app:local 分层，避免外网构建）
+data=synthetic seed（16 works/19 versions，后删除 1 work 制造真实 Release 归零）+ P2/P3 fixture；无真实用户数据
+backupSourcesSha256Unchanged=true（损坏 dump 负控前后备份目录整体摘要一致：9203b305e2fec1ef395c13b33d0967b497f75f4b970ffd68ff0fe6ffdb3cda9e）
+guardModeEvidence=docs/verification/p4/remediation-data-guards-20261202T131313Z/restore-guards/（migration-drill.sh --restore-guards，PASS=11 FAIL=0 SKIP=0）
+buildEvidence=docs/verification/p4/remediation-data-20261202T131113Z/build/
+note=任务开始前发现工作树已有其他 agent 未提交改动（api/config/deploy 等），本任务只改 task-9 写边界内文件；共享工作树并发，未执行 git commit。
+realBackupEvidence=verify-storage/real-preupgrade-v2-*.json（read-only restore of ~/yaji-backups/p4-preupgrade-v2-20261202T085831Z，head15→16，隔离 project，已清理）
+realBackupResult=verify-storage exit 1：totalVersions=102、versionsWithArtifacts=10、versionsWithoutArtifacts=92、missingBlobRows=22、refCountDrift=6、objectsChecked=37、publicImpact=11 versions/8 public works；核心表计数与备份 metadata 完全一致（73/102/2/22/2/274）

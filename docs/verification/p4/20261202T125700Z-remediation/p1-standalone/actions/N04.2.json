@@ -1,0 +1,10 @@
+{
+  "id": "N04.2",
+  "label": "后台作品列表",
+  "result": "PASS",
+  "reason": "",
+  "note": "",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/admin/works"
+}

@@ -104,9 +104,8 @@ func run(logger *slog.Logger, mode string, execute bool, olderThan time.Duration
 		if err != nil {
 			return err
 		}
-		if err := s3store.EnsureBucket(ctx); err != nil {
-			return err
-		}
+		// P1-05：命令绝不 EnsureBucket/CreateBucket——dry-run 必须零写；
+		// execute 也不创建桶，桶不存在时如实失败，避免“扫描顺带建桶”。
 		blobStore = s3store
 	}
 	if mode == "orphans" {
@@ -120,11 +119,13 @@ func run(logger *slog.Logger, mode string, execute bool, olderThan time.Duration
 	switch mode {
 	case "gc":
 		result, err := blobs.GCRun(ctx, !execute, olderThan, limit)
-		if err != nil {
+		if result == nil {
 			return err
 		}
 		fmt.Printf("=== blob GC（%s，older-than=%s，limit=%d）===\n", modeLabel(execute), olderThan, limit)
-		fmt.Printf("候选=%d 已删除=%d 失败=%d\n", len(result.Candidates), len(result.Removed), len(result.Failed))
+		fmt.Printf("候选=%d 已删除=%d 失败=%d 暂停漂移=%d 缺引用行=%d\n",
+			len(result.Candidates), len(result.Removed), len(result.Failed), len(result.DriftPaused), len(result.MissingRefRows))
+		fmt.Printf("宽限口径：%s\n", result.ZeroedAt)
 		for _, digest := range result.Candidates {
 			fmt.Printf("CANDIDATE %s\n", digest)
 		}
@@ -134,10 +135,19 @@ func run(logger *slog.Logger, mode string, execute bool, olderThan time.Duration
 		for _, digest := range result.Failed {
 			fmt.Printf("FAIL %s（对象删除失败，blobs 行已保留待重试）\n", digest)
 		}
+		for _, diff := range result.DriftPaused {
+			fmt.Printf("DRIFT %s before=%d after=%d\n", diff.SHA256, diff.Before, diff.After)
+		}
+		for _, digest := range result.MissingRefRows {
+			fmt.Printf("MISSING_REF_ROW %s（被版本引用但 blobs 缺行）\n", digest)
+		}
 		if reportPath != "" {
-			if err := writeReport(reportPath, result); err != nil {
-				return err
+			if werr := writeReport(reportPath, result); werr != nil {
+				return werr
 			}
+		}
+		if err != nil {
+			return err
 		}
 		if len(result.Failed) > 0 {
 			return fmt.Errorf("%d 个对象删除失败，已保留 blobs 行待重试", len(result.Failed))
@@ -173,14 +183,17 @@ func run(logger *slog.Logger, mode string, execute bool, olderThan time.Duration
 			DeleteLimit:        limit,
 			ManifestCheckLimit: manifestLimit,
 		})
-		if err != nil {
+		if result == nil {
 			return err
 		}
 		printOrphanResult(result, execute)
 		if reportPath != "" {
-			if err := writeReport(reportPath, result); err != nil {
-				return err
+			if werr := writeReport(reportPath, result); werr != nil {
+				return werr
 			}
+		}
+		if err != nil {
+			return err
 		}
 		// R-03：完整性缺口必须显式非零，不能静默当成成功。
 		var problems []string

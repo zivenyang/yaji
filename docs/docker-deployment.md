@@ -352,3 +352,9 @@ make p4-gates            # make verify + p4-release-verify（隔离部署/e2e/�
 - 未在本机验证 `make docker-smoke`（会重建镜像；时间盒内只做了发行包隔离部署+只读 smoke）。
 - nginx CSP 只做了 `nginx -t` 与响应头实测；浏览器 console 无 CSP violation 待 QA 矩阵补做。
 - 升级/回滚脚本本轮未在隔离项目演练（脚本+文档已交付，见 `docs/upgrade-deploy.md`）。
+
+### P1 复评整改（2026-12-02）
+
+- nginx access log 改为字段白名单：`$request_method $yaji_logged_uri $server_protocol $status $body_bytes_sent request_time=$request_time request_id=$request_id`；不记录对端 IP/Referer/UA/查询串，transfers/`/pv/`/`/oauth/` 固定 redact；`error_log stderr crit`。日志合成标记负控由 QA `ga-log-redaction.sh` 在最终 SHA 复跑。
+- verify-install 使用 `/healthz?mode=ready`（最终后端 degraded→503）+ 顶层 status/dependencies 严格判定；容器 liveness 单独判定；`--self-test` 覆盖 degraded/malformed/503/缺依赖负控。
+- 发行 compose 新增 DB TLS 覆盖（`YAJI_DATABASE_URL`/`YAJI_DB_SSLMODE`/`YAJI_DB_SSLROOTCERT` + CA 只读挂载）、`YAJI_RATE_LIMIT_*`、`YAJI_MIRROR_STATUS_URL`、`YAJI_PUBLISH_REVIEW`、`YAJI_TAKEDOWN_PUBLIC_STATUS` 透传。

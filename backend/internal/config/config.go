@@ -28,6 +28,10 @@ type Config struct {
 	PreviewFrameAncestors []string
 
 	DatabaseURL string
+	// 数据库 TLS：YAJI_DB_SSLMODE 覆盖/追加 sslmode，YAJI_DB_SSLROOTCERT 追加 CA 路径。
+	// 生产（public）必须显式 require/verify-ca/verify-full，不允许驱动回退到明文。
+	DatabaseSSLMode     string
+	DatabaseSSLROOTCERT string
 
 	S3Endpoint  string
 	S3AccessKey string
@@ -86,6 +90,12 @@ type Config struct {
 	RateLimitUploadPerMin   int
 	RateLimitMCPPerMin      int
 	RateLimitReadPerMin     int
+	RateLimitOAuthPerMin    int
+
+	// /healthz 的 analytics worker 健康阈值：启用后超过首次 grace 仍无成功水位，
+	// 或最近成功早于 stale 阈值，判定 stale（degraded），不再无限期把 idle 当 ok。
+	HealthAnalyticsFirstRunGrace time.Duration
+	HealthAnalyticsStaleAfter    time.Duration
 
 	// 结构化日志：LogFormat=text|json（public 默认 json，intranet 默认 text）；
 	// LogLevel=debug|info|warn|error（默认 info）。
@@ -177,6 +187,8 @@ func fromGetter(get func(string) string) (*Config, error) {
 		PreviewBaseURL:                   env(get, "YAJI_PREVIEW_BASE_URL", "http://localhost:8089"),
 		PublicOrigin:                     env(get, "YAJI_PUBLIC_ORIGIN", "http://127.0.0.1:8088"),
 		DatabaseURL:                      strings.TrimSpace(get("YAJI_DATABASE_URL")),
+		DatabaseSSLMode:                  strings.TrimSpace(get("YAJI_DB_SSLMODE")),
+		DatabaseSSLROOTCERT:              strings.TrimSpace(get("YAJI_DB_SSLROOTCERT")),
 		S3Endpoint:                       env(get, "YAJI_S3_ENDPOINT", "http://127.0.0.1:59000"),
 		S3AccessKey:                      strings.TrimSpace(get("YAJI_S3_ACCESS_KEY")),
 		S3SecretKey:                      strings.TrimSpace(get("YAJI_S3_SECRET_KEY")),
@@ -219,6 +231,7 @@ func fromGetter(get func(string) string) (*Config, error) {
 		RateLimitUploadPerMin:            envInt(get, "YAJI_RATE_LIMIT_UPLOAD_PER_MIN", 240),
 		RateLimitMCPPerMin:               envInt(get, "YAJI_RATE_LIMIT_MCP_PER_MIN", 600),
 		RateLimitReadPerMin:              envInt(get, "YAJI_RATE_LIMIT_READ_PER_MIN", 6000),
+		RateLimitOAuthPerMin:             envInt(get, "YAJI_RATE_LIMIT_OAUTH_PER_MIN", 60),
 		StrictSecrets:                    envBool(get, "YAJI_STRICT_SECRETS", false),
 		TrustedProxyCIDRs:                splitCSV(get("YAJI_TRUSTED_PROXY_CIDRS")),
 		AnalyticsEnabled:                 envBool(get, "YAJI_ANALYTICS_ENABLED", true),
@@ -227,6 +240,8 @@ func fromGetter(get func(string) string) (*Config, error) {
 		AnalyticsEventRetentionDays:      envInt(get, "YAJI_ANALYTICS_EVENT_RETENTION_DAYS", 30),
 		AnalyticsAggregateRetentionMonth: envInt(get, "YAJI_ANALYTICS_AGGREGATE_RETENTION_MONTHS", 24),
 		AnalyticsCleanupInterval:         envDuration(get, "YAJI_ANALYTICS_CLEANUP_INTERVAL", 24*time.Hour),
+		HealthAnalyticsFirstRunGrace:     envDuration(get, "YAJI_HEALTH_ANALYTICS_FIRST_RUN_GRACE", 10*time.Minute),
+		HealthAnalyticsStaleAfter:        envDuration(get, "YAJI_HEALTH_ANALYTICS_STALE_AFTER", 30*time.Minute),
 		SessionTTL:                       30 * 24 * time.Hour,
 		TicketTTL:                        10 * time.Minute,
 		UploadTTL:                        time.Hour,
@@ -284,6 +299,18 @@ func fromGetter(get func(string) string) (*Config, error) {
 	}
 	if cfg.AnalyticsCleanupInterval < time.Minute {
 		cfg.AnalyticsCleanupInterval = time.Minute
+	}
+	if cfg.HealthAnalyticsFirstRunGrace < time.Minute {
+		cfg.HealthAnalyticsFirstRunGrace = time.Minute
+	}
+	if cfg.HealthAnalyticsFirstRunGrace > 24*time.Hour {
+		cfg.HealthAnalyticsFirstRunGrace = 24 * time.Hour
+	}
+	if cfg.HealthAnalyticsStaleAfter < time.Minute {
+		cfg.HealthAnalyticsStaleAfter = time.Minute
+	}
+	if cfg.HealthAnalyticsStaleAfter > 7*24*time.Hour {
+		cfg.HealthAnalyticsStaleAfter = 7 * 24 * time.Hour
 	}
 	if cfg.AnalyticsLookbackDays < 1 {
 		cfg.AnalyticsLookbackDays = 1
@@ -350,6 +377,9 @@ func fromGetter(get func(string) string) (*Config, error) {
 	}
 	cfg.TrustedProxyCIDRs = trusted.raw
 	cfg.trustedProxyNets = trusted.nets
+	if err := cfg.applyDatabaseTLS(); err != nil {
+		return nil, err
+	}
 	if err := cfg.validateSecurity(); err != nil {
 		return nil, err
 	}
@@ -535,6 +565,56 @@ const (
 	publicSessionSecretMinDist = 10
 )
 
+// applyDatabaseTLS 把 YAJI_DB_SSLMODE / YAJI_DB_SSLROOTCERT 合并进 DatabaseURL：
+//   - YAJI_DB_SSLMODE 非空时覆盖 URL 中的 sslmode；否则沿用 URL 值；
+//   - YAJI_DB_SSLROOTCERT 非空时追加 sslrootcert，并校验文件存在且为普通文件；
+//   - 只接受 libpq 认可的 sslmode；非法值启动失败。
+func (c *Config) applyDatabaseTLS() error {
+	mode := strings.ToLower(strings.TrimSpace(c.DatabaseSSLMode))
+	ca := strings.TrimSpace(c.DatabaseSSLROOTCERT)
+	u, err := url.Parse(c.DatabaseURL)
+	if err != nil || u.Host == "" || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
+		// 交给 validateSecurity 给出统一的 URL 错误；这里不提前误报。
+		return nil
+	}
+	q := u.Query()
+	envMode := mode
+	if mode == "" {
+		mode = strings.ToLower(strings.TrimSpace(q.Get("sslmode")))
+	} else {
+		q.Set("sslmode", mode)
+	}
+	if err := validateSSLMode(mode); err != nil {
+		return err
+	}
+	if ca != "" {
+		st, statErr := os.Stat(ca)
+		if statErr != nil || st.IsDir() {
+			return fmt.Errorf("YAJI_DB_SSLROOTCERT 文件不可用（%s）：必须是可读 PEM 文件", ca)
+		}
+		q.Set("sslrootcert", ca)
+	}
+	if envMode != "" || ca != "" {
+		u.RawQuery = q.Encode()
+		c.DatabaseURL = u.String()
+	}
+	c.DatabaseSSLMode = mode
+	if recorded := strings.TrimSpace(q.Get("sslrootcert")); recorded != "" {
+		c.DatabaseSSLROOTCERT = recorded
+	}
+	return nil
+}
+
+// validateSSLMode 校验 libpq sslmode 取值（含空=驱动默认，仅内网允许）。
+func validateSSLMode(mode string) error {
+	switch mode {
+	case "", "disable", "allow", "prefer", "require", "verify-ca", "verify-full":
+		return nil
+	default:
+		return fmt.Errorf("YAJI_DB_SSLMODE 非法：%q（可选 disable|allow|prefer|require|verify-ca|verify-full）", mode)
+	}
+}
+
 // validateSecurity 是 P4 启动安全基线：非 public 模式保持既有本地/测试兼容，
 // public 模式要求 HTTPS 对外地址、Secure Cookie 与强秘密；明显占位值在所有模式拒绝。
 func (c *Config) validateSecurity() error {
@@ -581,8 +661,16 @@ func (c *Config) validateSecurity() error {
 		if c.CookieSecure != true {
 			return fmt.Errorf("YAJI_MODE=public 时 YAJI_COOKIE_SECURE 必须为 true（仅隔离验收可设置 YAJI_ALLOW_INSECURE_PUBLIC_HTTP=true）")
 		}
-		if dbURL.Query().Get("sslmode") == "disable" {
-			return fmt.Errorf("YAJI_MODE=public 时 YAJI_DATABASE_URL 不能使用 sslmode=disable（仅隔离验收可设置 YAJI_ALLOW_INSECURE_PUBLIC_HTTP=true）")
+		switch c.DatabaseSSLMode {
+		case "require", "verify-ca", "verify-full":
+		default:
+			return fmt.Errorf("YAJI_MODE=public 时数据库必须显式启用 TLS：YAJI_DB_SSLMODE 或 YAJI_DATABASE_URL 的 sslmode 必须为 require/verify-ca/verify-full（推荐 verify-full + YAJI_DB_SSLROOTCERT；当前 %q）；仅隔离验收可设置 YAJI_ALLOW_INSECURE_PUBLIC_HTTP=true", c.DatabaseSSLMode)
+		}
+		if (c.DatabaseSSLMode == "verify-ca" || c.DatabaseSSLMode == "verify-full") && c.DatabaseSSLROOTCERT == "" {
+			dbURL, _ := url.Parse(c.DatabaseURL)
+			if dbURL.Query().Get("sslrootcert") == "" {
+				return fmt.Errorf("YAJI_MODE=public 且 sslmode=%s 时必须提供 YAJI_DB_SSLROOTCERT（或 YAJI_DATABASE_URL 中的 sslrootcert），避免使用不校验服务端证书的 TLS", c.DatabaseSSLMode)
+			}
 		}
 	}
 	publicOrigin, err := url.Parse(c.PublicOrigin)
@@ -632,6 +720,7 @@ func (c *Config) rateLimitSettings() []rateLimitSetting {
 		{"YAJI_RATE_LIMIT_UPLOAD_PER_MIN", c.RateLimitUploadPerMin},
 		{"YAJI_RATE_LIMIT_MCP_PER_MIN", c.RateLimitMCPPerMin},
 		{"YAJI_RATE_LIMIT_READ_PER_MIN", c.RateLimitReadPerMin},
+		{"YAJI_RATE_LIMIT_OAUTH_PER_MIN", c.RateLimitOAuthPerMin},
 	}
 }
 

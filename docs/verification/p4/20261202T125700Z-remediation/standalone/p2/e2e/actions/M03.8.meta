@@ -1,0 +1,17 @@
+{
+  "id": "M03.8",
+  "label": "私有作品匿名列表 404",
+  "method": "GET",
+  "path": "/api/works/wk_h87lbm4lqtf9l4kb75ng/issues",
+  "httpStatus": "404",
+  "bytes": 72,
+  "sha256": "1e22522397b95973c20bcc57bec5ee98c93fa1728218b4d18bc08517b767d321",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "72"
+  },
+  "storedBytes": 98,
+  "storedSha256": "1152e31f9e7bc1be4b57dea0628f50e6f8a37fd6d238f18ecff2eba82af1f056"
+}

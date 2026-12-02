@@ -1,0 +1,11 @@
+cleanup started 2026-12-02T13:11:59Z
+ Volume yaji-p4rem-src-247d39_yaji-postgres Removed 
+ Volume yaji-p4rem-src-247d39_yaji-rustfs Removed 
+ Network yaji-p4rem-src-247d39_default Removed 
+ Volume yaji-p4rem-rst-247d39_yaji-rustfs Removed 
+ Volume yaji-p4rem-rst-247d39_yaji-postgres Removed 
+ Network yaji-p4rem-rst-247d39_default Removed 
+remaining containers: 0
+remaining volumes: 0
+remaining networks: 0
+yaji project containers: 7

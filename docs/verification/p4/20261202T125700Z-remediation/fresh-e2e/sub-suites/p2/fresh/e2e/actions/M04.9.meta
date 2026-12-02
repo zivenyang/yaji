@@ -1,0 +1,17 @@
+{
+  "id": "M04.9",
+  "label": "创建标签并挂载",
+  "method": "PATCH",
+  "path": "/api/works/wk_cjnispamji5f4gb57av0/issues/5",
+  "httpStatus": "200",
+  "bytes": 850,
+  "sha256": "dabdf09eb2665f50d87ab1c54182a5855cebea504f1b4e226e3208b3a48a852b",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "850"
+  },
+  "storedBytes": 1143,
+  "storedSha256": "54c8762cf5977a19a880675511fb90f13984d5690971eb013a6a3b51b2f5a601"
+}

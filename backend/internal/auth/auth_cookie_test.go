@@ -85,3 +85,31 @@ func TestCSRFRequirementMatrix(t *testing.T) {
 		}
 	}
 }
+
+// TestResolveBearerIgnoresCookie：MCP/Agent 入口只接受 Authorization: Bearer，
+// 即使请求带有效形态的 Web Cookie 也不得推导身份/scope。
+func TestResolveBearerIgnoresCookie(t *testing.T) {
+	svc := New(nil, &config.Config{})
+	req := httptest.NewRequest(http.MethodPost, "/mcp", nil)
+	req.AddCookie(&http.Cookie{Name: CookieSession, Value: "cookie-session-token"})
+	actor, ae := svc.ResolveBearer(req)
+	if actor != nil || ae != nil {
+		t.Fatalf("只有 Cookie 时 ResolveBearer 必须返回 (nil,nil)，实际 actor=%v err=%v", actor, ae)
+	}
+	req.Header.Set("Authorization", "Basic dXNlcjpwYXNz")
+	if _, ae := svc.ResolveBearer(req); ae == nil || ae.Code != "unauthorized" {
+		t.Fatalf("非 Bearer Authorization 必须 401 unauthorized，实际 %+v", ae)
+	}
+}
+
+// TestResolveCookieSessionIgnoresBearer：OAuth 授权页/同意只接受浏览器 Cookie 会话，
+// 不得用受限 Bearer 代表用户完成委托。
+func TestResolveCookieSessionIgnoresBearer(t *testing.T) {
+	svc := New(nil, &config.Config{})
+	req := httptest.NewRequest(http.MethodGet, "/oauth/authorize", nil)
+	req.Header.Set("Authorization", "Bearer some-token")
+	actor, ae := svc.ResolveCookieSession(req)
+	if actor != nil || ae != nil {
+		t.Fatalf("只有 Bearer 时 ResolveCookieSession 必须返回 (nil,nil)，实际 actor=%v err=%v", actor, ae)
+	}
+}

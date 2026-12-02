@@ -36,8 +36,8 @@
 | T5 | 预览站 XSS 影响主站 | 独立 origin + `CSP sandbox allow-scripts` + `frame-ancestors` 白名单 + `no-referrer`；票据短时、绑定查看者/版本、每次重校验 | 浏览器 sandbox 兼容差异 |
 | T6 | 凭据/票据泄漏 | Bearer/票据只存哈希；日志不记 query/Cookie/Authorization；nginx 日志脱敏票据；错误不回显秘密 | 宿主/备份介质泄露 |
 | T7 | 暴力破解/爬取/滥用 | 登录/注册/上传/MCP/Registry 实例级限流（429+Retry-After）；Issue/评论领域配额；审计失败登录 | 单实例限流可被分布式来源稀释；无账号锁定/验证码 |
-| T8 | OAuth token 滥用/重放 | PKCE、token 哈希、refresh 复用撤销 family、revoke、账号禁用全撤销、MCP 每工具 scope 校验 | 无 DPoP/mTLS |
-| T9 | SSRF（Git 导入/镜像/状态探测） | 单 host/origin 白名单、重定向白名单、禁止 userinfo、超时/大小上限、不转发访客凭据 | 白名单配置过宽由运维负责 |
+| T8 | OAuth token 滥用/重放/委托越权 | PKCE、token 哈希、refresh 复用撤销 family、revoke、账号禁用全撤销；MCP 仅 Bearer（Cookie 拒绝）；grant 与客户端注册 scope/会话 scope 交集；注册/授权登录/token 入口限流 | 无 DPoP/mTLS；单实例入口限流可被分布式来源稀释 |
+| T9 | SSRF/路径逃逸（Git 导入/镜像/状态探测） | 单 host/origin 白名单、重定向白名单、禁止 userinfo、超时/大小上限、不转发访客凭据；Git subdir EvalSymlinks 封闭符号链接根逃逸（合成文件负控） | 白名单配置过宽由运维负责；启用 Git 导入的部署仍需按来源可信度评估 |
 | T10 | 恶意包（zip bomb/路径穿越/超大文件） | 100 MiB 包/10 MiB 单文件/解压总量/文件数上限、路径规范化、重复文件拒绝、符号链接拒绝、内容寻址存储 | 不解码/不执行内容；无杀毒扫描 |
 | T11 | SQL 注入/存储注入 | 全部参数化 SQL；对象 key 由服务端生成 | — |
 | T12 | 管理越权/审计缺失 | admin+scope 双条件；治理动作写审计；无 break-glass；管理员不能改作者内容 | 管理员角色被攻陷 |
@@ -56,10 +56,11 @@
 
 ## 5. Top 风险与接受建议
 
-1. **单实例无 HA/无分布式限流**：GA 口径接受；容量与告警见 `docs/observability.md`/`docs/capacity.md`。
+1. **单实例无 HA/无分布式限流**：GA 口径接受；OAuth/MCP/API 入口限流均为进程内，重启清零、不跨实例；容量与告警见 `docs/observability.md`/`docs/capacity.md`。
 2. **CSP `'unsafe-inline'` 与无 WAF**：接受为 P4 残余，P5 可加 nonce/哈希与边缘防护。
 3. **无恶意内容扫描**：上传按不可信隔离（sandbox 预览、不执行），接受并在 UI/文档提示。
 4. **intranet dev 默认秘密**：靠启动 warning + 发行 install.sh 拒绝 CHANGE_ME + public 强制拒绝；部署评审必须确认。
 5. **审计/通知无外部 SIEM 外送**：单实例自持，备份与保留策略见 data-ops 文档。
+6. **public 模式依赖 DB TLS/CA 的正确部署**：后端只接受显式 require/verify-ca/verify-full 并强制 CA（verify 模式）；证书轮换/CA 分发由部署方负责，错误配置会启动失败（fail-closed）。
 
 > 结论：P4 无已知未缓解的 P0 安全缺陷；上述残余风险需 lead/评审在 GA 签署时明确接受。

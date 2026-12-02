@@ -32,6 +32,11 @@ done
 
 ga_gate_init "load" "ga-load.sh"
 ga_setup_trap
+for _sc in health discovery detail registry tarball analytics issues mcp publish upload issue-create; do ga_require "LOAD-$_sc"; done
+ga_require LOAD-OVERALL
+ga_require LOAD-SUMMARY
+ga_require ISO-STACK-CLEANUP
+ga_require_min_checks 15
 
 # 硬件信息（evidence 里注明阈值只对该 hardware 有意义）。
 {
@@ -80,10 +85,23 @@ for sc in "${required[@]}"; do
   fi
 done
 
+summary_line="$(grep -E '^SUMMARY pass=[0-9]+ fail=[0-9]+' "$GA_GATE_DIR/logs/load.log" | tail -1 || true)"
+row_count="$(grep -cE '^LOAD\|' "$GA_GATE_DIR/logs/load.log" || true)"
+summary_ok=0
+if [[ -n "$summary_line" ]] && printf '%s' "$summary_line" | grep -qE 'pass=11 fail=0' && [[ "$row_count" -eq 11 ]]; then
+  summary_ok=1
+fi
+if [[ "$summary_ok" == "1" ]]; then
+  ga_check_pass "LOAD-SUMMARY" "11 场景结果齐全且 SUMMARY pass=11 fail=0（rows=${row_count}）"
+else
+  ga_check_fail "LOAD-SUMMARY" "场景计数/SKIP/SUMMARY 不满足严格通过" "rows=${row_count} summary=${summary_line:-none}"
+fi
 if [[ "$load_rc" -ne 0 ]]; then
   ga_check_fail "LOAD-OVERALL" "压测总体未通过（exit=${load_rc}，见 logs/load.log）"
+elif [[ "$summary_ok" != "1" ]]; then
+  ga_check_fail "LOAD-OVERALL" "压测总体计数校验失败（exit=0 但 SUMMARY 不符）"
 else
-  ga_check_pass "LOAD-OVERALL" "压测全部场景通过（exit=0）"
+  ga_check_pass "LOAD-OVERALL" "压测全部场景通过（exit=0 + SUMMARY 校验）"
 fi
 
 ga_stack_down || true

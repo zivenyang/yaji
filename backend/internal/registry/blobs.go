@@ -287,8 +287,15 @@ func (b *Blobs) Release(ctx context.Context, q db.Queryer, digest string) (bool,
 }
 
 // releaseLocked 在已持有摘要锁的前提下递减引用计数。
+//
+// P1-05 整改：ref_count 降到 0 时把 created_at 更新为释放时刻（真实归零时间），
+// GC 的宽限期必须从“最后一次被引用结束”起算，而不是从对象创建时刻起算；
+// 否则长期存在、刚被释放的 blob 会在下一次 GC 立即被删除。
+// 该字段对 ref_count>0 的行仍表示创建时间；对已归零行表示归零时间。
 func (b *Blobs) releaseLocked(ctx context.Context, q db.Queryer, digest string) (bool, error) {
-	tag, err := q.Exec(ctx, `update blobs set ref_count = ref_count - 1
+	tag, err := q.Exec(ctx, `update blobs
+		set ref_count = ref_count - 1,
+		    created_at = case when ref_count = 1 then now() else created_at end
 		where sha256 = $1 and ref_count > 0`, digest)
 	if err != nil {
 		return false, fmt.Errorf("registry: 释放 blob 引用失败: %w", err)
@@ -297,7 +304,7 @@ func (b *Blobs) releaseLocked(ctx context.Context, q db.Queryer, digest string) 
 }
 
 // PendingPurgeCount 返回按 GC 语义当前可清理的 blob 数：
-// ref_count<=0 且 created_at 早于 grace（与 GC 的筛选条件一致）。
+// ref_count<=0 且 created_at（已归零行为真实归零时间）早于 grace，与 GC 筛选一致。
 //
 // P1 限制：只统计 blobs 表内对象。失败事务中“先写 S3、登记时事务回滚”的孤儿对象
 // 没有 blobs 行，GC 不可见（需人工/后续按前缀列举清理，P2）。
@@ -347,6 +354,14 @@ func (b *Blobs) GC(ctx context.Context, dryRun bool, olderThan time.Duration, li
 	removed := make([]string, 0, len(digests))
 	var failures []string
 	for _, digest := range digests {
+		// P1-05：即使 ref_count<=0，也必须在删除前核对真实版本引用（防计数漂移误删）。
+		referenced, rerr := referencedByVersions(ctx, b.db, digest)
+		if rerr != nil {
+			return removed, fmt.Errorf("registry: 复核 %s 的真实版本引用失败: %w", digest, rerr)
+		}
+		if referenced {
+			continue
+		}
 		var delErr error
 		if key, ok := storage.BlobKey(digest); ok {
 			delErr = b.store.Delete(ctx, key) // S3 Delete 对不存在对象幂等。
@@ -423,6 +438,36 @@ func (b *Blobs) ReleaseVersionReferences(ctx context.Context, q db.Queryer, vers
 // ErrGCBusy 表示已有另一个 GC 进程持有全局 advisory lock；调用方应稍后重试。
 var ErrGCBusy = errors.New("registry: 另一个 blob GC 正在运行")
 
+// ErrGCUnsafe 表示引用计数/真实引用存在异常，GC execute 已暂停（未删除任何对象）。
+// 运维应先运行 -mode reconcile 并人工核对，不得用删除“修复”数据。
+var ErrGCUnsafe = errors.New("registry: 引用计数与真实版本引用不一致，GC 执行已暂停")
+
+// referenceDrift 比较 blobs.ref_count 与 work_versions 实际引用次数，并返回缺行摘要。
+// 只读；调用方在 GC/孤儿执行前用它实现“异常暂停”。
+func referenceDrift(ctx context.Context, q db.Queryer) (changed []RefCountDiff, missing []string, err error) {
+	refs, err := queryReferenceCounts(ctx, q)
+	if err != nil {
+		return nil, nil, err
+	}
+	existing, err := queryBlobCounts(ctx, q)
+	if err != nil {
+		return nil, nil, err
+	}
+	for digest, count := range refs {
+		before, ok := existing[digest]
+		if !ok {
+			missing = append(missing, digest)
+			continue
+		}
+		if before != count {
+			changed = append(changed, RefCountDiff{SHA256: digest, Before: before, After: count})
+		}
+	}
+	sort.Strings(missing)
+	sort.Slice(changed, func(i, j int) bool { return changed[i].SHA256 < changed[j].SHA256 })
+	return changed, missing, nil
+}
+
 // gcAdvisoryLockKey 是 GC/对账共用的 advisory lock key（跨进程串行化，避免两个 GC 同时删同一对象）。
 const gcAdvisoryLockKey int64 = 0x59414A4947432026
 
@@ -434,6 +479,14 @@ type GCResult struct {
 	Candidates []string `json:"candidates,omitempty"`
 	Removed    []string `json:"removed,omitempty"`
 	Failed     []string `json:"failed,omitempty"`
+	// SkippedReferenced 是锁内复核发现“仍被版本引用”的候选：不删除。
+	SkippedReferenced []string `json:"skippedReferenced,omitempty"`
+	// DriftPaused 非空表示检测到引用计数漂移，execute 在删除任何对象前暂停。
+	DriftPaused []RefCountDiff `json:"driftPaused,omitempty"`
+	// MissingRefRows 是被版本引用但 blobs 缺行的摘要；存在时 execute 暂停。
+	MissingRefRows []string `json:"missingRefRows,omitempty"`
+	// ZeroedAt 说明宽限期口径（created_at 在归零时更新为真实归零时间）。
+	ZeroedAt string `json:"zeroedAt"`
 }
 
 // GCRun 是可执行版 GC：持有全局 advisory lock，在事务内按 created_at 顺序锁定候选行
@@ -450,7 +503,12 @@ func (b *Blobs) GCRun(ctx context.Context, dryRun bool, olderThan time.Duration,
 	if olderThan < 0 {
 		olderThan = 0
 	}
-	result := &GCResult{DryRun: dryRun, OlderThan: olderThan.String(), Limit: limit}
+	result := &GCResult{
+		DryRun:    dryRun,
+		OlderThan: olderThan.String(),
+		Limit:     limit,
+		ZeroedAt:  "blobs.created_at：ref_count>0 时为对象创建时间；归零时由 Release 更新为真实归零时间",
+	}
 	cutoff := time.Now().UTC().Add(-olderThan)
 	conn, err := b.db.Pool.Acquire(ctx)
 	if err != nil {
@@ -465,6 +523,17 @@ func (b *Blobs) GCRun(ctx context.Context, dryRun bool, olderThan time.Duration,
 		return nil, ErrGCBusy
 	}
 	defer func() { _, _ = conn.Exec(context.Background(), `select pg_advisory_unlock($1)`, gcAdvisoryLockKey) }()
+
+	// P1-05：execute 前先对账真实引用与 ref_count；任何漂移/缺行都暂停执行（零删除）。
+	drift, missing, err := referenceDrift(ctx, conn)
+	if err != nil {
+		return nil, fmt.Errorf("registry: GC 前引用对账失败: %w", err)
+	}
+	result.DriftPaused = drift
+	result.MissingRefRows = missing
+	if !dryRun && (len(drift) > 0 || len(missing) > 0) {
+		return result, fmt.Errorf("%w：ref_count 漂移=%d 缺行=%d；请先运行 -mode reconcile 并人工核对", ErrGCUnsafe, len(drift), len(missing))
+	}
 
 	if dryRun {
 		rows, err := conn.Query(ctx, `select sha256 from blobs
@@ -509,20 +578,41 @@ func (b *Blobs) GCRun(ctx context.Context, dryRun bool, olderThan time.Duration,
 		return nil, err
 	}
 	rows.Close()
-	for _, digest := range result.Candidates {
-		// R-04：对每个候选摘要持锁后重新读取 ref_count；Put/Release 持同一把锁，
-		// 因此“GC 选中后有人复用该摘要”会被这里看到并跳过，不会删掉即将被引用的字节。
-		if err := b.withDigestLocks(ctx, tx, []string{digest}, func() error {
+	if len(result.Candidates) == 0 {
+		if err := tx.Commit(ctx); err != nil {
+			return nil, fmt.Errorf("registry: 提交 GC 事务失败: %w", err)
+		}
+		return result, nil
+	}
+	// 一次持有全部候选摘要锁（排序加锁、事务级），在同一锁保护窗口内完成
+	// “二次核对 ref_count/真实版本引用/归零时间”与删除；任何异常在删除任何对象前暂停。
+	err = b.withDigestLocks(ctx, tx, result.Candidates, func() error {
+		for _, digest := range result.Candidates {
 			var ref int64
-			if err := tx.QueryRow(ctx, `select ref_count from blobs where sha256=$1`, digest).Scan(&ref); err != nil {
-				if errors.Is(err, pgx.ErrNoRows) {
-					return nil
-				}
-				return fmt.Errorf("registry: 重新读取 GC 候选引用失败: %w", err)
+			var zeroedAt time.Time
+			err := tx.QueryRow(ctx, `select ref_count, created_at from blobs where sha256=$1`, digest).Scan(&ref, &zeroedAt)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("%w：候选 %s 的 blobs 行已消失", ErrGCUnsafe, digest)
+			}
+			if err != nil {
+				return fmt.Errorf("registry: 复核 GC 候选 %s 失败: %w", digest, err)
 			}
 			if ref > 0 {
-				return nil
+				return fmt.Errorf("%w：候选 %s 在锁内复核时 ref_count=%d", ErrGCUnsafe, digest, ref)
 			}
+			referenced, err := referencedByVersions(ctx, tx, digest)
+			if err != nil {
+				return fmt.Errorf("registry: 复核候选 %s 真实版本引用失败: %w", digest, err)
+			}
+			if referenced {
+				return fmt.Errorf("%w：候选 %s 仍被 work_versions 引用", ErrGCUnsafe, digest)
+			}
+			if !zeroedAt.Before(cutoff) {
+				return fmt.Errorf("%w：候选 %s 归零时间 %s 未超过宽限 %s", ErrGCUnsafe, digest, zeroedAt.UTC().Format(time.RFC3339), olderThan)
+			}
+		}
+		// 全部候选复核通过后才开始删除；对象删除失败保留 blobs 行待下次重试（R-11）。
+		for _, digest := range result.Candidates {
 			deleteObject := func() error {
 				if key, ok := storage.BlobKey(digest); ok {
 					if err := b.store.Delete(ctx, key); err != nil { // S3 删除不存在对象幂等
@@ -538,7 +628,7 @@ func (b *Blobs) GCRun(ctx context.Context, dryRun bool, olderThan time.Duration,
 			}
 			if err := deleteObject(); err != nil {
 				result.Failed = append(result.Failed, digest)
-				return nil
+				continue
 			}
 			tag, err := tx.Exec(ctx, `delete from blobs where sha256=$1 and ref_count <= 0`, digest)
 			if err != nil {
@@ -547,10 +637,11 @@ func (b *Blobs) GCRun(ctx context.Context, dryRun bool, olderThan time.Duration,
 			if tag.RowsAffected() == 1 {
 				result.Removed = append(result.Removed, digest)
 			}
-			return nil
-		}); err != nil {
-			return nil, err
 		}
+		return nil
+	})
+	if err != nil {
+		return result, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("registry: 提交 GC 事务失败: %w", err)
@@ -1001,6 +1092,12 @@ func (b *Blobs) ScanOrphans(ctx context.Context, list ObjectLister, opts OrphanS
 	}
 	if b.store == nil {
 		return nil, errors.New("registry: 执行孤儿回收需要对象存储")
+	}
+	// P1-05：存在引用计数漂移或“被版本引用但 blobs 缺行”时，孤儿 execute 整体暂停；
+	// 这些缺口必须人工/对账修复，不能靠删除对象“变干净”。
+	if len(result.RefCountDrift) > 0 || len(result.RefCountMissing) > 0 {
+		return result, fmt.Errorf("%w：孤儿回收暂停（ref_count 漂移=%d 缺行=%d）", ErrGCUnsafe,
+			len(result.RefCountDrift), len(result.RefCountMissing))
 	}
 	for _, orphan := range result.Orphans {
 		if !orphan.Deletable {

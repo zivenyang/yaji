@@ -155,3 +155,16 @@ compose 渲染失败；同版本重复执行幂等；检测到不同版本运行
 - 完整 `images.tar.gz` 打包路径需在发布构建机实跑并归档 SHA256SUMS（本轮受构建机磁盘/时间限制未跑）。
 - 包内 SHA256SUMS 防误传/损坏，不防恶意替换；镜像/GPG 签名不在首版范围。
 - 跨架构只验证 arm64；amd64 需在 amd64 构建机重新构建并复验。
+
+## P1-06 复评整改记录（2026-12-02，未 commit）
+
+- `release-build.sh` 现在为 app/frontend 记录 build labels（revision/version/builtAt/mode），生成
+  `images.sbom.json`（镜像 ID/layer/labels + 容器内 OS 包 inventory；**不是** SPDX/CycloneDX 全量 SBOM，
+  应用依赖仍以 vendor/go.sum/pnpm-lock 为准）与 `dist/<archive>.summary.json`（包 SHA/镜像 ID/构建标签）。
+- `--layout-only` 包在 VERSION 中 build_mode=layout-only，install 默认拒绝；**不得当作完整发行包 PASS**。
+- **本轮默认 Alpine `images.tar.gz` 完整包：BLOCKED（未构建）**：时间盒内只验证 layout-only 布局/脚本与
+  预载镜像安装路径；默认 runtime 构建、空镜像库断网 load/save、目标 Linux 权限未验证。候选 app/frontend
+  镜像复用 review 构建（revision e04a594）与基线镜像（a674d48）；最终候选必须从 clean SHA 重建并归档
+  Image ID/digest/SBOM/包摘要。
+- 隔离 TLS PostgreSQL public 启动 smoke 未执行（BLOCKED）；复现步骤见
+  `docs/verification/p4/remediation-release-20261202T133130Z/README.md`。

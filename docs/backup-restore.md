@@ -32,41 +32,101 @@ bash scripts/backup.sh --env yaji.env --out /srv/yaji-backup/2026-12-02 --projec
 
 **写窗口：** 备份期间 app/frontend 停止，新写入失败，客户端需重试；RPO=备份点，RTO 取决于数据量（见 §6）。失败时脚本也会尝试重启服务。
 
-## 3. 恢复
-
-> **P4 实测注意：** `verify-restore.sh` 首次在迁移 head 处因 `${applied}` 变量后接中文括号触发 unbound variable（脚本 bug，非数据问题）；已在 `a8cf1db` 修复。恢复后自动核对失败时先保留现场，修复脚本后可对同一恢复实例重跑只读核对，不需要重新恢复。
+## 3. 恢复（P0-01 整改后）
 
 ```sh
-bash scripts/restore.sh --env yaji-restore.env --backup /srv/yaji-backup/2026-12-02 --project yaji-restore-<ts>
-# 选项：--skip-verify（不建议）、--verify-limit N（默认 50 个版本）
+bash scripts/restore.sh --env yaji-restore.env --backup /srv/yaji-backup/2026-12-02 \
+  --project yaji-restore-<ts> --owner-cookie-file /run/secrets/yaji-owner-cookie
+# 选项：--preflight-only（只做隔离预检，零写入）、--skip-verify（不建议）、
+#       --keep-on-failure（保留失败现场）、--app-image、--overlay、--verify-object-limit
 ```
 
-恢复脚本会：
+恢复脚本的隔离与安全顺序（**首次破坏性写入前全部完成**）：
 
-1. 核对 `metadata.json` 两项摘要（v1/v2 兼容），不匹配即拒绝；
-2. 拒绝 `--project yaji`、与备份来源同名、已有容器/卷、bind mount/external 卷的目标（只允许空实例）；
-3. 启动空 postgres → `pg_restore --clean --if-exists --no-owner --no-acl`；
-4. 创建 RustFS 卷并解包对象快照；
-5. 启动 rustfs/app/frontend，等待健康；
-6. formatVersion>=2 的备份自动运行 `scripts/verify-restore.sh`：健康、migration head、表计数、P2/P3 数据、固定版本对象 SHA-256、私有权限；失败则 restore 非零退出并保留现场。
+1. 校验备份三项摘要（postgres.dump / rustfs-data.tar.gz / metadata.json），并记录快照；
+2. 拒绝 `--project yaji`、与备份来源同名、已有容器/带本项目标签卷、已有同名数据卷；
+3. 渲染 compose 并只接受：`postgres`/`rustfs` 各恰好一个 **volume** 挂载、target 分别为
+   `/var/lib/postgresql/data` 与 `/data`、卷为**本项目新建 local 命名卷**、无 external、
+   无 bind、无 driver/driver_opts、无 name 覆盖、postgres `PGDATA`/`POSTGRES_DB` 为预期值；
+   任一不满足立即退出，不创建任何容器/卷（`--preflight-only` 可离线跑完整预检）；
+4. 启动空 postgres 后**对实际 docker 对象**复核：`docker volume inspect` 的
+   Driver=local / Options={} / 本项目 label / Mountpoint 在 DockerRootDir 下；
+   `docker inspect` 容器实际挂载 Destination 与卷名；只允许 1 个数据卷；
+5. 校验实际 `show data_directory=/var/lib/postgresql/data`、`current_database()=yaji`、
+   `pg_database` 仅 yaji、`public` 业务表=0、`schema_migrations` 不存在；
+6. `pg_restore --single-transaction --no-owner --no-acl`（**不使用 `--clean/--if-exists`**）；
+   失败时单事务整体回滚，目标库仍为空，源备份 SHA 不变；
+7. 启动空 RustFS → 实际卷/挂载复核 → **停止 rustfs 再解包**对象快照 → 重启并等待健康
+   （避免运行中改写数据目录导致 RustFS 503）；启动 app/frontend 并等待健康；
+8. formatVersion>=2 备份自动运行 `verify-restore.sh`（见下表）；失败保留现场并非零退出。
 
-### 恢复后核对矩阵（verify-restore.sh）
+### 恢复后核对矩阵（verify-restore.sh，fail-closed）
 
-| 检查 | 方式 | 失败处理 |
+| 检查 | 方式 | 失败/不确定处理 |
 |---|---|---|
-| 实例健康 | `GET <base>/healthz` = 200 | 查容器日志/依赖 |
-| migration head | 容器内 `yaji-admin migrate-status -json`：`appliedHead==metadata.migrationHead`、`pending=0`、无 checksum 异常 | 默认失败；升级恢复可显式 `YAJI_RESTORE_ALLOW_MIGRATION_HEAD_DRIFT=1` |
-| 固定版本对象 SHA-256 | 容器内 `yaji-admin verify-storage -json`：回读 dist/manifest/files，校验 SHA-256/大小/blobs 引用行 | 从备份重恢复/修复对象，不得改库掩盖 |
-| P2 表计数 | works/versions/issues/reports/notifications/audit/blobs/uploads 精确等于 metadata | 数据不完整，重恢复 |
-| P3 数据 | baseline 行数精确；原始事件/日聚合 >= 备份；analytics_job_state aggregate/cleanup 存在 | 检查 worker/迁移 |
-| 私有权限 | 私有作品匿名 `GET /api/works/<id>` = 404；RustFS 对象匿名 GET 非 200 | 立即检查 bucket/权限配置 |
+| 目标 project | 每个容器 `Project` label == `--project` | FAIL |
+| 目标卷/挂载 | 实际卷 driver/options/label/mountpoint + 容器 Destination | FAIL |
+| 实例健康 | `GET /healthz` = 200 且**顶层 `status=ok`**；`instance` 与渲染配置一致；database/objectStorage/migrations 依赖 ok | degraded/unhealthy 一律 FAIL（200+degraded 不得 PASS） |
+| migration head | 容器内 `yaji-admin migrate-status -json`：`appliedHead==metadata.migrationHead`、`pending=0`、无 checksum 异常 | FAIL；升级恢复可显式 `YAJI_RESTORE_ALLOW_MIGRATION_HEAD_DRIFT=1` |
+| 全量版本对象 | 容器内 `yaji-admin verify-storage -json`：全部 work_versions（含无 dist/manifest 的遗留版本），分列 missingDist/Manifest/Files、无清单、预算耗尽、SHA/大小、引用漂移；`totalVersions==metadata.workVersions` | FAIL（完整性）/INCOMPLETE（预算/无清单）；均非零 |
+| P2 表计数 | works/versions/issues/reports/notifications/audit/blobs/uploads 精确等于 metadata | FAIL |
+| P3 数据 | baseline 精确；原始事件/日聚合 >= 备份；analytics_job_state aggregate/cleanup 存在 | FAIL |
+| 私有双路径 | owner cookie 访问私有作品=200 **且**匿名=404；缺少 owner cookie 判 INCOMPLETE（退出码 3） | FAIL/INCOMPLETE |
+| 对象私有权限 | 授权读取由 verify-storage 验 SHA；RustFS 匿名对象 GET 与匿名 LIST 均必须 403/401 | FAIL |
 
 `verify-restore.sh` 可独立重跑（只读）：
 
 ```sh
 bash scripts/verify-restore.sh --env yaji-restore.env --backup <dir> --project <new-project> \
-  --compose <pkg>/docker-compose.yml [--json] [--report /tmp/verify.json]
+  --compose <pkg>/docker-compose.yml --owner-cookie-file <file> [--json] [--report /tmp/verify.json]
 ```
+
+退出码：`0=PASS`、`1=FAIL`、`3=INCOMPLETE`（SKIP/不确定，不得视为通过）、`2=用法/前置错误`。
+**GA 验收必须提供 owner cookie 完成私有授权路径；缺 cookie 时 verify 不会 exit 0。**
+
+### 恢复隔离负控（remediation-data-* 证据）
+
+| 场景 | 期望 | 实测 |
+|---|---|---|
+| 正常渲染（基线） | preflight exit 0，零资源 | PASS |
+| postgres bind mount | 首次写入前拒绝，无容器/卷 | PASS |
+| external 卷 / `name` 覆盖 / driver_opts | 拒绝 | PASS |
+| 挂载 target 错误 | 拒绝 | PASS |
+| 目标已有同名数据卷 | 拒绝 | PASS |
+| 损坏 dump（截断） | restore 非零；单事务回滚后 public 表=0、无 schema_migrations；源备份 SHA 不变 | PASS |
+| 停 S3 / healthz degraded | verify 非零（不得 200+degraded PASS） | PASS |
+| 缺 owner cookie | verify exit 3 INCOMPLETE | PASS |
+| 无清单遗留版本 / 预算耗尽 | verify-storage INCOMPLETE、非零 | PASS |
+
+可复跑离线负控：`bash scripts/migration-drill.sh --restore-guards`（正常预检 0；bind/external/name/target/已有卷均写入前拒绝且零容器/零卷）。
+
+## 3.1 已知历史数据缺口（不得当 PASS）
+
+历史 0016 之前的备份可能存在 `blobs` 行缺失/引用漂移或“无 dist/manifest 的遗留版本”。
+`verify-storage` 现按**全量版本**清单报告（不再只筛选 10/102 个有 dist+manifest 的版本），
+遇到以下情况返回 FAIL/INCOMPLETE 并列出受影响版本/公开作品：
+
+- `missingBlobRows` / `refCountDrift`（含低计数共享对象）；
+- `missingDist` / `missingManifest` / `missingFiles`（对象缺失或 SHA/大小不符）；
+- `noArtifactsVersions`（无清单的遗留版本）；
+- `budgetExhausted` / `unverifiedVersions`（覆盖不完整）。
+
+实测（只读恢复到隔离项目重跑本工具，`~/yaji-backups/p4-preupgrade-v2-20261202T085831Z`，
+migration head 15→16，隔离 project 已清理，核心表计数 73/102/2/22/2/274 与备份一致）：
+
+| 指标 | 实测 |
+|---|---|
+| totalVersions | **102**（全量，非仅 10 个有 dist+manifest 的版本） |
+| versionsWithArtifacts / WithoutArtifacts | 10 / **92**（无 dist/manifest 的历史遗留版本） |
+| objectsChecked | 37（有制品版本的 dist+manifest+files） |
+| missingBlobRows / refCountDrift | **22 / 6** |
+| publicImpact（公开且已发布且缺清单，按本工具口径） | 11 个版本 / 8 个公开作品 |
+| 退出码 | **1（FAIL）**，不得当 PASS |
+
+独立评审记录的“22 个缺行摘要 / 6 个公开作品”与本工具全量清单一致；`noArtifacts` 92 包含无
+dist/manifest 的 draft/历史版本，`publicImpact` 按“公开且已发布且缺清单”统计（含多版本作品）。
+处理顺序：先离机比对备份与原始 SHA，确认缺失范围；按受控重传/迁移修复对象与 blobs 行，
+**不得靠删除对象或伪造计数变绿**。历史公开版本缺口须单独评估公开可访问性并记录接受人。
 
 ## 4. 密钥与配置的独立保管（恢复时重新注入）
 
@@ -98,4 +158,4 @@ bash scripts/verify-restore.sh --env yaji-restore.env --backup <dir> --project <
 - 文件级卷快照绑定 Docker 卷；非 Docker 存储需改用对象存储级复制并重新验收。
 - 不保证与外部 Gitea/LDAP 状态一致；不包含源 Gitea 仓库历史。
 - 恢复后旧下载/预览票据在过期前可能仍有效（票据行随备份恢复）；需要时吊销会话并等待 TTL，或用 `yaji-admin cleanup` 清理过期票据。
-- `verify-storage` 抽样受 `--limit/--object-limit` 限制；GA 验收可调大并记录覆盖范围。
+- `verify-storage` 默认不限制版本数（全量清单）；`--object-limit` 仅限制对象读取预算并显式报告预算耗尽；GA 验收建议 0（不限）或记录覆盖范围。

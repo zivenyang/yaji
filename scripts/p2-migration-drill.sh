@@ -47,6 +47,15 @@ if [[ "${YAJI_DRILL_DEBUG:-0}" == "1" ]]; then set -x; fi
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
+# 动态迁移头：P2 时代脚本曾硬编码 0013；P4 head 已是 0016。
+# 以 backend/migrations 的实际编号为准（迁移器会应用全部迁移），避免再次随 head 漂移失效。
+CURRENT_HEAD="${CURRENT_HEAD:-$(ls backend/migrations/[0-9][0-9][0-9][0-9]_*.sql 2>/dev/null | sed 's|.*/||; s|_.*||; s|^0*||' | sort -n | tail -1)}"
+MIGRATION_COUNT="${MIGRATION_COUNT:-$(ls backend/migrations/[0-9][0-9][0-9][0-9]_*.sql 2>/dev/null | wc -l | tr -d ' ')}"
+if [[ -z "$CURRENT_HEAD" ]]; then
+  printf 'FAIL  无法从 backend/migrations 计算当前迁移头\n' >&2
+  exit 2
+fi
+
 TAG="migration"
 SCRIPT_NAME="p2-migration-drill.sh"
 EVIDENCE_ROOT="${YAJI_P2_EVIDENCE_ROOT:-$ROOT/docs/verification/p2}"
@@ -533,8 +542,8 @@ verify_post_migration() {
 
   v="$(sql_scalar "$db" "select count(*) from schema_migrations where version=13")"
   check_eq "schema_migrations_13" "schema_migrations 记录 0013 且仅一条" "1" "$v"
-  v="$(sql_scalar "$db" "select count(*) from schema_migrations where version>13")"
-  check_eq "schema_migrations_no_future" "schema_migrations 无 >0013 版本" "0" "$v"
+  v="$(sql_scalar "$db" "select count(*) from schema_migrations where version>${CURRENT_HEAD}")"
+  check_eq "schema_migrations_no_future" "schema_migrations 无 >${CURRENT_HEAD} 版本" "0" "$v"
   v="$(sql_scalar "$db" "select to_regclass('public.feedback') is null")"
   check_eq "feedback_dropped" "旧 feedback 表已删除" "t" "$v"
   v="$(sql_scalar "$db" "select to_regclass('public.reports') is not null")"
@@ -679,23 +688,23 @@ scenario_base_p1_db() {
 }
 
 scenario_empty_db() {
-  section "S4 空库 0001→0013（真实迁移器一次跑完）"
+  section "S4 空库 0001→${CURRENT_HEAD}（真实迁移器一次跑完）"
   local db="${MAIN_DB}_empty" miglog="$OUT/sql/migrate-empty.log"
   create_database "$db" || { fail_check "s4_create_db" "创建空库失败" "$db"; return; }
   local tables_before
   tables_before="$(sql_scalar "$db" "select count(*) from information_schema.tables where table_schema='public'")"
   check_eq "s4_really_empty" "空库初始无业务表" "0" "$tables_before"
   if run_migrator "$db" "$miglog"; then
-    pass_check "s4_migrator_all" "空库 0001→0013 迁移成功"
+    pass_check "s4_migrator_all" "空库 0001→${CURRENT_HEAD} 迁移成功"
   else
-    fail_check "s4_migrator_all" "空库 0001→0013 迁移失败" "见 sql/migrate-empty.log"
+    fail_check "s4_migrator_all" "空库 0001→${CURRENT_HEAD} 迁移失败" "见 sql/migrate-empty.log"
     return
   fi
   local v
   v="$(sql_scalar "$db" "select count(*) from schema_migrations")"
-  check_eq "s4_migration_count" "空库迁移到 0013（13 个版本）" "13" "$v"
+  check_eq "s4_migration_count" "空库迁移到 ${CURRENT_HEAD}（${MIGRATION_COUNT} 个版本）" "${MIGRATION_COUNT}" "$v"
   v="$(sql_scalar "$db" "select max(version) from schema_migrations")"
-  check_eq "s4_max_version" "最高迁移版本为 13" "13" "$v"
+  check_eq "s4_max_version" "最高迁移版本为 ${CURRENT_HEAD}" "${CURRENT_HEAD}" "$v"
   v="$(sql_scalar "$db" "select to_regclass('public.feedback') is null")"
   check_eq "s4_feedback_absent" "空库无 feedback 表" "t" "$v"
   v="$(sql_scalar "$db" "select count(*) from information_schema.tables where table_schema='public' and table_name in ('issues','issue_comments','issue_labels','issue_label_links','issue_assignees','issue_events','reports','notifications')")"

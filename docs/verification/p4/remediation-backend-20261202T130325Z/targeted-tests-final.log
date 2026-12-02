@@ -1,0 +1,10 @@
+ok  	yaji/internal/config	0.400s
+ok  	yaji/internal/api	1.193s
+ok  	yaji/internal/httpx	0.496s
+ok  	yaji/internal/architecture	0.406s
+ok  	yaji/internal/contracttest	0.313s
+ok  	yaji/internal/auth	2.316s
+ok  	yaji/internal/oauth	1.580s
+ok  	yaji/internal/mcp	2.550s
+ok  	yaji/internal/gitimport	1.128s
+ok  	yaji/internal/storage	1.729s

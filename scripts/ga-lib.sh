@@ -29,6 +29,14 @@ GA_SKIP=0
 GA_CHECKS=""
 GA_ENV_FILE=""
 GA_STACK_STATE=""
+GA_REQUIRED_CHECKS=()
+GA_MIN_CHECKS=0
+GA_LEAK_PRE=0
+GA_LEAK_POST=0
+GA_VALIDATION_FAIL=0
+GA_BLOCKED=0
+GA_ABORT_STATUS=""
+GA_TMP_DIRS=()
 
 # 共享 project 保护：出现即拒绝。
 GA_FORBIDDEN_PROJECTS=(yaji)
@@ -36,9 +44,26 @@ GA_FORBIDDEN_PORTS=(18080 18081 18088 18090 55432 59000 59001 13000)
 
 ga_die() { printf 'FAIL  %s\n' "$*" >&2; exit 2; }
 
+# 提前中止：设置期望状态后退出，由 trap 先 cleanup 再 finish（禁止先写 PASS 再清理）。
+ga_abort() {
+  local rc="${1:-2}" status="${2:-FAIL}"
+  GA_ABORT_STATUS="$status"
+  if [[ "$status" == "BLOCKED" ]]; then GA_BLOCKED=1; fi
+  exit "$rc"
+}
+
 ga_now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
 ga_random_hex() { python3 -c 'import secrets;print(secrets.token_hex(4))'; }
+
+# 权限隔离的临时目录（cookie jar/未脱敏响应只放这里，trap 必清理，不进证据）。
+ga_mktemp_dir() {
+  local d
+  d="$(mktemp -d "${TMPDIR:-/tmp}/yaji-ga-run.XXXXXX")" || return 1
+  chmod 700 "$d"
+  GA_TMP_DIRS+=("$d")
+  printf '%s' "$d"
+}
 ga_random_secret() { python3 -c 'import secrets;print(secrets.token_urlsafe(24))'; }
 ga_free_port() {
   python3 - <<'PY'
@@ -196,16 +221,212 @@ ga_check_rc() {
   ga_check_eq "$id" "$desc" "$expected" "$actual"
 }
 
+
+# 断言必跑项：finish 时校验 checks.txt 中存在对应 PASS 行。
+ga_require() { GA_REQUIRED_CHECKS+=("$1"); }
+
+# 要求最少 PASS 数（防止空 checks/提前退出被写成 PASS）。
+ga_require_min_checks() { GA_MIN_CHECKS="${1:-1}"; }
+
+# 扫描证据目录中的“原始凭据”模式；返回命中数（不修改文件）。
+# 合成测试/自检可通过 GA_AUDIT_ALLOW_SYNTHETIC=1 关闭，但正式 gate 必须开启。
+ga_audit_secrets() {
+  [[ -d "$GA_GATE_DIR" ]] || { printf '0'; return 0; }
+  local allow_syn="${GA_AUDIT_ALLOW_SYNTHETIC:-0}"
+  GA_SECRETS_FILE="${GA_SECRETS_FILE:-}" python3 - "$GA_GATE_DIR" "$allow_syn" <<'PY'
+import os, re, sys
+root, allow = sys.argv[1], sys.argv[2] == "1"
+patterns = [
+    re.compile(rb'(?i)(authorization:\s*bearer\s+)(?!<redacted>)[A-Za-z0-9._~+/=-]{12,}'),
+    re.compile(rb'(?i)(x-csrf-token:\s*)(?!<redacted>)[A-Za-z0-9._~+/=-]{8,}'),
+    re.compile(rb'(?i)(set-cookie:[^\r\n]*?(?:yaji_session|yaji_csrf)=)(?!<redacted>)[^;\r\n]+'),
+    re.compile(rb'(yaji_session=)(?!<redacted>)[^;,\s"\\]+'),
+    re.compile(rb'(yaji_csrf=)(?!<redacted>)[^;,\s"\\]+'),
+    re.compile(rb'(?i)([?&](?:token|ticket|sig|signature|download_token|access_token|refresh_token|id_token|code|code_verifier|state|csrf|password)=)(?!<redacted>)[^&\s"\\]+'),
+    re.compile(rb'("(?:password|secret|accessKey|secretKey|sessionSecret|csrfToken|access_token|refresh_token|id_token|code_verifier|token)"\s*:\s*")(?!<redacted>)[^"]+(")'),
+    re.compile(rb'(postgres://[^:/@\s]+:)(?!<redacted>)[^@\s]+(@)'),
+    re.compile(rb'(?i)(RUSTFS_SECRET_KEY=|YAJI_S3_SECRET_KEY=|YAJI_SESSION_SECRET=|YAJI_DB_PASSWORD=|YAJI_DEV_PASSWORD=)(?!<redacted>)[^\s]+'),
+    # Netscape cookie jar 行：domain \t flag \t path \t secure \t expiry \t name \t value
+    re.compile(rb'(?m)^((?:#HttpOnly_)?[^\t#][^\t]*|#HttpOnly_[^\t]*)(?:\t[^\t]*){4}\t(yaji_(?:session|csrf))\t(?!<redacted>)[^\r\n]+'),
+    re.compile(rb'(/api/transfers/downloads/)[A-Za-z0-9_-]{16,}'),
+    re.compile(rb'(/pv/)[A-Za-z0-9_-]{16,}'),
+    re.compile(rb'(/api/transfers/uploads/[^/\s"?]+\?token=)(?!<redacted>)[^\s"&]+'),
+]
+hits = 0
+for dirpath, _dirs, files in os.walk(root):
+    for name in files:
+        if name.endswith(('.png', '.jpg', '.jpeg', '.gif', '.zip', '.gz', '.tgz', '.bin')):
+            continue
+        path = os.path.join(dirpath, name)
+        try:
+            data = open(path, 'rb').read()
+        except OSError:
+            continue
+        for pat in patterns:
+            hits += len(pat.findall(data))
+# 已知运行期 secret 原文
+sf = os.environ.get("GA_SECRETS_FILE", "")
+if sf and os.path.exists(sf):
+    known = [line.strip() for line in open(sf, encoding='utf-8', errors='replace') if len(line.strip()) >= 8]
+    for dirpath, _dirs, files in os.walk(root):
+        for name in files:
+            if name.endswith(('.png', '.jpg', '.jpeg', '.gif', '.zip', '.gz', '.tgz', '.bin')):
+                continue
+            path = os.path.join(dirpath, name)
+            try:
+                data = open(path, 'rb').read()
+            except OSError:
+                continue
+            for v in known:
+                hits += data.count(v.encode())
+print(hits)
+PY
+}
+
+# 校验 checks.txt 完整性与必跑项；返回失败数（同时写 FAIL 行，计数一致）。
+ga_validate_checks() {
+  local pass_lines fail_lines skip_lines
+  if [[ ! -s "$GA_CHECKS" ]]; then
+    GA_FAIL=$((GA_FAIL + 1))
+    printf 'FAIL  GATE-EMPTY-CHECKS  证据 checks.txt 为空（未执行任何断言即结束）\n' | tee -a "$GA_CHECKS" >>"$GA_GATE_DIR/run.log"
+  fi
+  # 先核对内部计数与文件行数；不一致说明有伪造/漏记，必须失败。
+  pass_lines="$(grep -c '^PASS  ' "$GA_CHECKS" 2>/dev/null || true)"
+  fail_lines="$(grep -c '^FAIL  ' "$GA_CHECKS" 2>/dev/null || true)"
+  if [[ "${pass_lines:-0}" -ne "$GA_PASS" || "${fail_lines:-0}" -ne "$GA_FAIL" ]]; then
+    GA_FAIL=$((GA_FAIL + 1))
+    printf 'FAIL  GATE-COUNT-MISMATCH  断言行数与内部计数不一致（passLines=%s pass=%s failLines=%s fail=%s）\n' \
+      "${pass_lines:-0}" "$GA_PASS" "${fail_lines:-0}" "$GA_FAIL" | tee -a "$GA_CHECKS" >>"$GA_GATE_DIR/run.log"
+  fi
+  skip_lines="$(grep -cE '\[SKIP=FAIL\]|^SKIP  ' "$GA_CHECKS" 2>/dev/null || true)"
+  if [[ "${skip_lines:-0}" -gt 0 ]]; then
+    GA_FAIL=$((GA_FAIL + 1))
+    printf 'FAIL  GATE-SKIP  checks 出现 SKIP（SKIP=FAIL）\n' | tee -a "$GA_CHECKS" >>"$GA_GATE_DIR/run.log"
+  fi
+  if [[ "$GA_PASS" -lt "$GA_MIN_CHECKS" ]]; then
+    GA_FAIL=$((GA_FAIL + 1))
+    printf 'FAIL  GATE-MIN-CHECKS  PASS=%s < 要求 %s（疑似提前退出/空跑）\n' "$GA_PASS" "$GA_MIN_CHECKS" | tee -a "$GA_CHECKS" >>"$GA_GATE_DIR/run.log"
+  fi
+  local id
+  for id in "${GA_REQUIRED_CHECKS[@]:-}"; do
+    [[ -n "$id" ]] || continue
+    if ! grep -qE "^PASS  ${id}  " "$GA_CHECKS" 2>/dev/null; then
+      GA_FAIL=$((GA_FAIL + 1))
+      printf 'FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：%s\n' "$id" | tee -a "$GA_CHECKS" >>"$GA_GATE_DIR/run.log"
+    fi
+  done
+  # 以 checks 文件为唯一事实源重算计数，保证 result 的 pass/fail 与 checks 行数一致。
+  GA_PASS="$(grep -c '^PASS  ' "$GA_CHECKS" 2>/dev/null || true)"; GA_PASS="${GA_PASS:-0}"
+  GA_FAIL="$(grep -c '^FAIL  ' "$GA_CHECKS" 2>/dev/null || true)"; GA_FAIL="${GA_FAIL:-0}"
+  return 0
+}
+
+# 校验 docker-smoke 内层日志：必须真实出现 40/0（容器栈）+ 53/0（完整 smoke）
+# + “完整 yaji-smoke 通过”，且不得出现 SKIP/跳过。返回 0=严格通过。
+ga_validate_docker_smoke_log() {
+  python3 - "$1" <<'PY'
+import re,sys
+text=open(sys.argv[1],encoding="utf-8",errors="replace").read() if sys.argv[1] else ""
+pairs=[(int(a),int(b)) for a,b in re.findall(r'结果：PASS\s*(\d+)\s*/\s*FAIL\s*(\d+)', text)]
+if (40,0) not in pairs:
+    print("missing 40/0 container result"); raise SystemExit(1)
+if (53,0) not in pairs:
+    print("missing 53/0 full smoke result（完整 yaji-smoke 未执行）"); raise SystemExit(1)
+if '完整 yaji-smoke 通过' not in text:
+    print("missing 完整 yaji-smoke 通过"); raise SystemExit(1)
+if re.search(r'(?m)^SKIP|跳过|SKIP\s+完整', text):
+    print("SKIP present"); raise SystemExit(1)
+print("ok")
+PY
+}
+
+# 执行子命令并做“严格通过”校验：真实 rc=0 + 日志非空 + summary 正则 + 禁止 SKIP。
+# ga_run_strict <label> <logfile> <pass-regex> <min-pass-count> <cmd...>
+ga_run_strict() {
+  local label="$1" logfile="$2" pass_re="$3" min_pass="$4"; shift 4
+  local rc
+  ga_run_logged "$label" "$logfile" "$@"; rc=$?
+  if [[ "$rc" -ne 0 ]]; then
+    ga_check_fail "${label}-EXIT" "${label} 子命令真实退出码必须为 0" "rc=$rc"
+    return 1
+  fi
+  if [[ ! -s "$logfile" ]]; then
+    ga_check_fail "${label}-LOG" "${label} 日志为空" "log=$logfile"
+    return 1
+  fi
+  if grep -qE 'SKIP|skip=' "$logfile" && ! grep -qE 'SKIP=0|skip=0|FAIL 0 / SKIP 0' "$logfile"; then
+    ga_check_fail "${label}-SKIP" "${label} 日志出现 SKIP（SKIP 不算通过）"
+    return 1
+  fi
+  local n
+  n="$(grep -cE "$pass_re" "$logfile" || true)"
+  if [[ "${n:-0}" -lt "$min_pass" ]]; then
+    ga_check_fail "${label}-COUNT" "${label} 通过计数不足" "matched=$n expected>=$min_pass"
+    return 1
+  fi
+  ga_check_pass "${label}-STRICT" "${label} 严格通过（rc=0，匹配 ${n} 行）"
+  return 0
+}
+
 ga_gate_finish() {
   local rc="${1:-0}" status="${2:-}"
   [[ "$GA_GATE_DONE" == "1" ]] && return 0
   GA_GATE_DONE=1
-  if [[ -z "$status" ]]; then
-    if [[ "$rc" -ne 0 || "$GA_FAIL" -gt 0 ]]; then status="FAIL"; else status="PASS"; fi
-  fi
-  # SKIP 计数必须为 0，否则 FAIL。
-  if [[ "$status" == "PASS" && "$GA_FAIL" -gt 0 ]]; then status="FAIL"; fi
+
+  local pre_checks
+  pre_checks="$(wc -l <"$GA_CHECKS" 2>/dev/null | tr -d ' ' || echo 0)"
+
+  # 1) 脱敏前审计：原始凭据写入证据 = FAIL（先记录，再脱敏）。
+  # secrets 临时文件必须放在证据目录之外，否则自身会被泄漏审计命中。
+  local sf; sf="$(mktemp "${TMPDIR:-/tmp}/ga-secrets.XXXXXX")"
+  chmod 600 "$sf" 2>/dev/null || true
+  ga_secret_values >"$sf" 2>/dev/null || true
+  GA_SECRETS_FILE="$sf" ga_audit_secrets >"$GA_GATE_DIR/.leak-pre.$$" 2>/dev/null || true
+  GA_LEAK_PRE="$(tr -dc '0-9' <"$GA_GATE_DIR/.leak-pre.$$" 2>/dev/null)"; GA_LEAK_PRE="${GA_LEAK_PRE:-0}"
+  rm -f "$GA_GATE_DIR/.leak-pre.$$"
+
+  # 2) 脱敏所有证据文件（含 cookie jar/netscape 格式、header、query、JSON）。
   ga_redact_gate_dir
+
+  # 3) 脱敏后复核：仍有已知 secret/凭据模式 = FAIL。
+  GA_SECRETS_FILE="$sf" ga_audit_secrets >"$GA_GATE_DIR/.leak-post.$$" 2>/dev/null || true
+  GA_LEAK_POST="$(tr -dc '0-9' <"$GA_GATE_DIR/.leak-post.$$" 2>/dev/null)"; GA_LEAK_POST="${GA_LEAK_POST:-0}"
+  rm -f "$GA_GATE_DIR/.leak-post.$$" "$sf"
+
+  if [[ "${GA_LEAK_POST:-0}" -gt 0 ]]; then
+    GA_FAIL=$((GA_FAIL + 1))
+    printf 'FAIL  SEC-EVIDENCE-LEAK  脱敏后证据仍含原始凭据模式（%s 处）\n' "$GA_LEAK_POST" | tee -a "$GA_CHECKS" >>"$GA_GATE_DIR/run.log"
+  elif [[ "${GA_LEAK_PRE:-0}" -gt 0 ]]; then
+    GA_FAIL=$((GA_FAIL + 1))
+    printf 'FAIL  SEC-EVIDENCE-RAW-CREDENTIAL  脱敏前证据含原始凭据模式（%s 处，已脱敏；禁止把原始 cookie/token 写入证据）\n' "$GA_LEAK_PRE" | tee -a "$GA_CHECKS" >>"$GA_GATE_DIR/run.log"
+  else
+    GA_PASS=$((GA_PASS + 1))
+    printf 'PASS  SEC-EVIDENCE-REDACTION  证据脱敏后无原始凭据模式\n' | tee -a "$GA_CHECKS" >>"$GA_GATE_DIR/run.log"
+  fi
+
+  # 4) 空 checks 硬失败：未执行任何断言就结束，不允许 PASS。
+  if [[ "${pre_checks:-0}" -eq 0 ]]; then
+    GA_FAIL=$((GA_FAIL + 1))
+    printf 'FAIL  GATE-EMPTY-CHECKS  结束前未执行任何断言（空 checks）\n' | tee -a "$GA_CHECKS" >>"$GA_GATE_DIR/run.log"
+  fi
+
+  # 5) 校验 checks 完整性/必跑项/计数一致（追加的 FAIL 也纳入计数）。
+  ga_validate_checks
+
+  # 5) 状态以 rc + 内部失败 + 校验失败综合；BLOCKED 优先。
+  if [[ -z "$status" ]]; then
+    if [[ "$GA_BLOCKED" == "1" ]]; then
+      status="BLOCKED"
+    elif [[ "$rc" -ne 0 || "$GA_FAIL" -gt 0 ]]; then
+      status="FAIL"
+    else
+      status="PASS"
+    fi
+  fi
+  if [[ "$status" == "PASS" && ( "$rc" -ne 0 || "$GA_FAIL" -gt 0 ) ]]; then status="FAIL"; fi
+
+  # 6) 原子落结果：临时文件 + mv；任何中途失败不会留下“半 PASS”。
+  local tmp="$GA_GATE_DIR/.result.$$"
   {
     echo "gate=$GA_GATE"
     echo "result=$status"
@@ -213,12 +434,30 @@ ga_gate_finish() {
     echo "pass=$GA_PASS"
     echo "fail=$GA_FAIL"
     echo "skip=$GA_SKIP"
+    echo "checksLines=$(wc -l <"$GA_CHECKS" 2>/dev/null | tr -d ' ')"
+    echo "leakPre=$GA_LEAK_PRE"
+    echo "leakPost=$GA_LEAK_POST"
+    echo "requiredChecks=${#GA_REQUIRED_CHECKS[@]}"
+    echo "minChecks=$GA_MIN_CHECKS"
     echo "finished=$(ga_now)"
     echo "evidence=$GA_GATE_DIR"
-  } >"$GA_GATE_DIR/result.txt"
+  } >"$tmp" && mv -f "$tmp" "$GA_GATE_DIR/result.txt" || { rm -f "$tmp"; printf 'FAIL 结果落盘失败\n' >&2; }
+  {
+    echo "gate=$GA_GATE"
+    echo "status=$status"
+    echo "exitCode=$rc"
+    echo "pass=$GA_PASS"
+    echo "fail=$GA_FAIL"
+    echo "skip=$GA_SKIP"
+    echo "checksLines=$(wc -l <"$GA_CHECKS" 2>/dev/null | tr -d ' ')"
+    echo "leakPre=$GA_LEAK_PRE"
+    echo "leakPost=$GA_LEAK_POST"
+    echo "finished=$(ga_now)"
+  } >>"$GA_GATE_DIR/metadata.txt"
   printf '| %s | %s | %s | %s | %s |\n' "$GA_GATE" "$status" "$rc" \
     "$(sed -n 's/^runId=//p' "$GA_GATE_DIR/command.txt" 2>/dev/null)" "$GA_GATE_DIR" >>"$GA_OUT/summary.md" 2>/dev/null || true
-  ga_say "== RESULT $GA_GATE: $status (exit=$rc pass=$GA_PASS fail=$GA_FAIL skip=$GA_SKIP) =="
+  printf '| %s | %s | %s | pass=%s fail=%s | %s |\n' "$GA_GATE" "$status" "$rc" "$GA_PASS" "$GA_FAIL" "$GA_GATE_DIR" >>"$GA_OUT/gate-index.md" 2>/dev/null || true
+  ga_say "== RESULT $GA_GATE: $status (exit=$rc pass=$GA_PASS fail=$GA_FAIL skip=$GA_SKIP checks=$(wc -l <"$GA_CHECKS" | tr -d ' ') leak pre/post=$GA_LEAK_PRE/$GA_LEAK_POST) =="
 }
 
 # ---------------------------------------------------------------------------
@@ -243,6 +482,8 @@ ga_redact_file() {
   GA_SECRETS_FILE="${GA_SECRETS_FILE:-}" python3 - "$file" <<'PY'
 import os, re, sys
 p = sys.argv[1]
+if p.endswith(('.png', '.jpg', '.jpeg', '.gif', '.zip', '.gz', '.tgz', '.bin')):
+    raise SystemExit(0)
 try:
     data = open(p, "r", encoding="utf-8", errors="replace").read()
 except FileNotFoundError:
@@ -258,13 +499,22 @@ if sf and os.path.exists(sf):
 secrets += [v for v in os.environ.get("GA_REDACT_VALUES", "").split("\n") if len(v) >= 8]
 for s in secrets:
     data = data.replace(s, "<redacted>")
-data = re.sub(r'(?i)(bearer\s+)[A-Za-z0-9._~+/=-]{8,}', r'\1<redacted>', data)
+# Netscape cookie jar：仅保留 name，redact value（含 #HttpOnly_ 前缀行）。
+def _cookie(m):
+    return "\t".join(m.group(1).split("\t")[:6]) + "\t<redacted>"
+data = re.sub(r'(?m)^((?:#HttpOnly_)?[^\t\r\n]*(?:\t[^\t\r\n]*){4}\t(?:yaji_(?:session|csrf)))\t[^\r\n]+', _cookie, data)
+data = re.sub(r'(?i)(authorization:\s*bearer\s+)[A-Za-z0-9._~+/=-]{8,}', r'\1<redacted>', data)
+data = re.sub(r'(?i)(x-csrf-token:\s*)[A-Za-z0-9._~+/=-]{8,}', r'\1<redacted>', data)
+data = re.sub(r'(?i)(set-cookie:[^\r\n]*?(?:yaji_session|yaji_csrf)=)[^;\r\n]+', r'\1<redacted>', data)
 data = re.sub(r'(yaji_session=)[^;,\s"\\]+', r'\1<redacted>', data)
 data = re.sub(r'(yaji_csrf=)[^;,\s"\\]+', r'\1<redacted>', data)
 data = re.sub(r'(postgres://[^:/@\s]+:)[^@\s]+(@)', r'\1<redacted>\2', data)
-data = re.sub(r'([?&](?:token|ticket|sig|signature|download_token|access_token|refresh_token|code_verifier)=)[^&\s"]+', r'\1<redacted>', data)
-data = re.sub(r'("(?:password|secret|accessKey|secretKey|sessionSecret|csrfToken|access_token|refresh_token)"\s*:\s*")[^"]*(")', r'\1<redacted>\2', data)
+data = re.sub(r'(?i)([?&](?:token|ticket|sig|signature|download_token|access_token|refresh_token|id_token|code|code_verifier|state|csrf|password)=)[^&\s"\\]+', r'\1<redacted>', data)
+data = re.sub(r'("(?:password|secret|accessKey|secretKey|sessionSecret|csrfToken|access_token|refresh_token|id_token|code_verifier|token)"\s*:\s*")[^"]+(")', r'\1<redacted>\2', data)
 data = re.sub(r'(RUSTFS_SECRET_KEY=|YAJI_S3_SECRET_KEY=|YAJI_SESSION_SECRET=|YAJI_DB_PASSWORD=|YAJI_DEV_PASSWORD=)[^\s]+', r'\1<redacted>', data)
+data = re.sub(r'(/api/transfers/downloads/)[A-Za-z0-9_-]{16,}', r'\1<redacted>', data)
+data = re.sub(r'(/pv/)[A-Za-z0-9_-]{16,}', r'\1<redacted>', data)
+data = re.sub(r'(/api/transfers/uploads/[^/\s"?]+\?token=)[^\s"&]+', r'\1<redacted>', data)
 if data != orig:
     open(p, "w", encoding="utf-8").write(data)
 PY
@@ -272,12 +522,14 @@ PY
 
 ga_redact_gate_dir() {
   [[ -d "$GA_GATE_DIR" ]] || return 0
-  local sf="$GA_GATE_DIR/.ga-secrets.$$"
+  # secrets 临时文件必须放在证据目录之外，否则自身会被泄漏审计命中。
+  local sf; sf="$(mktemp "${TMPDIR:-/tmp}/ga-secrets.XXXXXX")"
+  chmod 600 "$sf" 2>/dev/null || true
   ga_secret_values >"$sf" 2>/dev/null || true
   local f
   while IFS= read -r -d "" f; do
     GA_SECRETS_FILE="$sf" ga_redact_file "$f"
-  done < <(find "$GA_GATE_DIR" -type f \( -name "*.log" -o -name "*.txt" -o -name "*.md" -o -name "*.json" -o -name "*.html" \) -print0 2>/dev/null)
+  done < <(find "$GA_GATE_DIR" -type f ! -name "*.png" ! -name "*.jpg" ! -name "*.jpeg" ! -name "*.gif" ! -name "*.zip" ! -name "*.gz" ! -name "*.tgz" ! -name "*.bin" -print0 2>/dev/null)
   rm -f "$sf"
 }
 
@@ -666,8 +918,10 @@ ga_on_exit() {
   if [[ "$GA_STACK_RUNNING" == "1" ]]; then
     ga_stack_down || true
   fi
+  local d
+  for d in "${GA_TMP_DIRS[@]:-}"; do [[ -n "$d" ]] && rm -rf "$d"; done
   if [[ "$GA_GATE_DONE" != "1" ]]; then
-    ga_gate_finish "$rc" ""
+    ga_gate_finish "$rc" "${GA_ABORT_STATUS:-}"
   fi
   exit "$rc"
 }

@@ -1,0 +1,94 @@
+{
+  "issue": {
+    "id": "iss_1rjmhud7f35324lslb60",
+    "workId": "wk_cjnispamji5f4gb57av0",
+    "number": 1,
+    "title": "P2 E2E 作者 feedback scope 编辑",
+    "body": "匿名可读的公开 Issue",
+    "author": {
+      "id": "usr_seedlinjian",
+      "displayName": "林见"
+    },
+    "state": "open",
+    "stateReason": null,
+    "visibility": "public",
+    "locked": false,
+    "versionContextId": null,
+    "fixedVersionId": null,
+    "labels": [],
+    "assignees": [],
+    "commentCount": 1,
+    "hidden": true,
+    "hiddenReason": "e2e 违规内容处置",
+    "createdAt": "2026-12-02T13:20:09.899327Z",
+    "updatedAt": "2026-12-02T13:20:13.38192Z",
+    "editedAt": "2026-12-02T13:20:13.266088Z",
+    "closedAt": null,
+    "closedBy": null,
+    "capabilities": {
+      "canEdit": false,
+      "canComment": false,
+      "canClose": false,
+      "canReopen": false,
+      "canLock": false,
+      "canManage": false,
+      "canDelete": false,
+      "canSetVisibility": false
+    }
+  },
+  "comments": [
+    {
+      "id": "cmt_4iflkqliv2gg3e1nu0t0",
+      "issueId": "iss_1rjmhud7f35324lslb60",
+      "author": {
+        "id": "usr_seedmingjing",
+        "displayName": "明镜"
+      },
+      "body": "其他用户编辑后的评论",
+      "createdAt": "2026-12-02T13:20:10.470962Z",
+      "editedAt": "2026-12-02T13:20:10.616697Z"
+    }
+  ],
+  "timeline": [
+    {
+      "id": "evt_905b5he37fb5kgfaf7jg",
+      "type": "opened",
+      "actor": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "payload": {
+        "number": 1,
+        "visibility": "public"
+      },
+      "createdAt": "2026-12-02T13:20:09.899327Z"
+    },
+    {
+      "id": "evt_f2edth0hn1htiklbmpc0",
+      "type": "edited",
+      "actor": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "payload": {
+        "to": {
+          "title": "P2 E2E 作者 feedback scope 编辑"
+        },
+        "from": {
+          "title": "P2 E2E 公开 Issue P2 E2E 20261202T132008Z 74551"
+        }
+      },
+      "createdAt": "2026-12-02T13:20:13.266088Z"
+    },
+    {
+      "id": "evt_4du54hgi6pdu5h97fshg",
+      "type": "hidden",
+      "actor": {
+        "id": "usr_seedadmin",
+        "displayName": "应急管理员"
+      },
+      "payload": {},
+      "createdAt": "2026-12-02T13:20:13.38192Z"
+    }
+  ]
+}

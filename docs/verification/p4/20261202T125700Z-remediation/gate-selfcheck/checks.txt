@@ -1,0 +1,24 @@
+PASS  SELF-empty-checks  负控 empty-checks 结果符合预期（FAIL）
+PASS  SELF-early-exit  负控 early-exit 结果符合预期（FAIL）
+PASS  SELF-required-missing  负控 required-missing 结果符合预期（FAIL）
+PASS  SELF-skip-fails  负控 skip-fails 结果符合预期（FAIL）
+PASS  SELF-count-mismatch  负控 count-mismatch 结果符合预期（FAIL）
+PASS  SELF-cleanup-fail  负控 cleanup-fail 结果符合预期（FAIL）
+PASS  SELF-raw-credentials  负控 raw-credentials 结果符合预期（FAIL）
+PASS  SELF-clean-evidence  负控 clean-evidence 结果符合预期（PASS）
+PASS  SELF-subprocess-fake-pass  负控 subprocess-fake-pass 结果符合预期（FAIL）
+PASS  SELF-smoke-parser  负控 smoke-parser 结果符合预期（PASS）
+PASS  SELF-redaction-post  脱敏后证据目录无原始合成凭据（cookie/CSRF/Bearer/jar）
+PASS  SELF-atomic-count  result.checksLines 与 checks 行数一致（2）
+PASS  SELF-atomic-temp  无残留半成品 result 临时文件
+PASS  SELF-clean-redaction  干净证据含 SEC-EVIDENCE-REDACTION PASS
+PASS  SELF-no-build-option  ga-docker-smoke.sh 已无 --build 选项
+PASS  SELF-no-done-match  ga-docker-smoke.sh 不再以 DONE 匹配成功
+PASS  SELF-full-explicit  ga-docker-smoke.sh 显式固定完整 smoke 执行
+PASS  SELF-fresh-no-cookie-artifact  ga-fresh-e2e.sh cookie jar 只写权限隔离临时目录
+PASS  SELF-cleanup-order-ga-fresh-e2e  ga-fresh-e2e 在最终 PASS 落盘前执行 stack_down
+PASS  SELF-cleanup-order-ga-security  ga-security 在最终 PASS 落盘前执行 stack_down
+PASS  SELF-cleanup-order-ga-load  ga-load 在最终 PASS 落盘前执行 stack_down
+PASS  SELF-cleanup-order-ga-browser  ga-browser 在最终 PASS 落盘前执行 stack_down
+PASS  SELF-dynamic-full0  动态负控：YAJI_SMOKE_FULL=0 被严格校验判失败（NEG-FULL0 PASS）
+PASS  SEC-EVIDENCE-REDACTION  证据脱敏后无原始凭据模式

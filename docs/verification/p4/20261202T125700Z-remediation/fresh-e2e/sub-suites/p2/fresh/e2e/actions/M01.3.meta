@@ -1,0 +1,16 @@
+{
+  "id": "M01.3",
+  "label": "匿名详情 {issue,comments,timeline} + 缓存",
+  "method": "GET",
+  "path": "/api/works/wk_cjnispamji5f4gb57av0/issues/1",
+  "httpStatus": "200",
+  "bytes": 936,
+  "sha256": "80539200749a60e4e3ef37d4f2415916e84f896c29fbe6b024020c4c3d5d8fda",
+  "headers": {
+    "cache-control": "public, max-age=30, must-revalidate",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "936"
+  },
+  "storedBytes": 1281,
+  "storedSha256": "3b00bb333fbc068addf319fe9dec3e9d789eb782ab213de77cf5d236573fcd9d"
+}

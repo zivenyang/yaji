@@ -1,0 +1,2 @@
+time=2026-12-02T13:06:22.816Z level=ERROR msg=执行迁移失败 error="执行迁移 0013_p2_issues_reports_notifications.sql 失败（该文件事务已回滚，schema_migrations 未前进；修复后重试）: ERROR: column \"status\" does not exist (SQLSTATE 42703)"
+exit status 1

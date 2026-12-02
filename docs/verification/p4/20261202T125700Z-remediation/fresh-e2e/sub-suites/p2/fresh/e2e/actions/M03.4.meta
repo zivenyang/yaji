@@ -1,0 +1,17 @@
+{
+  "id": "M03.4",
+  "label": "指派后参与者可读",
+  "method": "GET",
+  "path": "/api/works/wk_cjnispamji5f4gb57av0/issues/3",
+  "httpStatus": "200",
+  "bytes": 1150,
+  "sha256": "4b83613cc724a10933a6f2f2aa5e52a9d71a0bbfe2507ae75ff4106534c8b743",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "1150"
+  },
+  "storedBytes": 1628,
+  "storedSha256": "c13b2fdd0b203716296b898c415b5887b44afae7e3f0fc654ffbe24dabb00a16"
+}

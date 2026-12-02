@@ -1,0 +1,16 @@
+{
+  "id": "M03.5",
+  "label": "参与者可评论",
+  "method": "POST",
+  "path": "/api/issues/iss_2jor4m5tv9r4foidfkv0/comments",
+  "httpStatus": "201",
+  "bytes": 285,
+  "sha256": "50ea39892a85af931f64f4819317206103bc55d88a53ef37504d02c87e1add6b",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "285"
+  },
+  "storedBytes": 354,
+  "storedSha256": "e72b6a43ba06a747fc238177792536b1a845b7dfc106bd3692445da90de16356"
+}

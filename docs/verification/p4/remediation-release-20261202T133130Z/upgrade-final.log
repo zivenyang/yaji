@@ -1,0 +1,76 @@
+==> 1/9 校验新包 0.2.0-p4fix（linux/arm64）
+==> 2/9 校验旧包 0.1.0-oldbase 与运行中镜像/数据卷锚点
+==> 3/9 迁移预检（新镜像只读 migrate-status/migrate-plan；失败即停止）
+迁移预检通过：head=16 appliedHead=16 pending=0 upToDate=True
+==> 4/9 预升级备份（旧 compose + 实际运行镜像/卷）→ /tmp/yaji-p4fix-backups/pre-upgrade-final
+暂停写入（停止 app/frontend）…
+ Container yaji-p4fix-upg-b67850-frontend-1 Stopping 
+ Container yaji-p4fix-upg-b67850-frontend-1 Stopped 
+ Container yaji-p4fix-upg-b67850-app-1 Stopping 
+ Container yaji-p4fix-upg-b67850-app-1 Stopped 
+导出 PostgreSQL…
+快照 RustFS 数据卷（短暂停止 rustfs）…
+ Container yaji-p4fix-upg-b67850-rustfs-1 Stopping 
+ Container yaji-p4fix-upg-b67850-rustfs-1 Stopped 
+恢复服务…
+写入 metadata.json…
+备份完成：/tmp/yaji-p4fix-backups/pre-upgrade-final
+  postgres.dump       sha256:64656d8476bf36d7af949e4b6121ef72ed618e1dc48e3ea32373253abc55bd47
+  rustfs-data.tar.gz  sha256:78cb7f5ed93dd838d61b01ee46f3be9c78f45cf53b5487034ead918481dd7e3f
+  migrationHead       16 0016_p4_retention.sql
+  表计数              works=0 versions=0 issues=0 reports=0 notifications=0
+  备份含私有数据，请按运维策略加密/离机保存；密钥不在备份中。
+==> 5/9 锁定 env/镜像（切换前二次核对）
+==> 6/9 切换 env 版本：0.1.0-oldbase → 0.2.0-p4fix
+==> 启动新版本（不拉取、不构建；yajid 启动时执行只增迁移）
+ Container yaji-p4fix-upg-b67850-rustfs-1 Recreate 
+ Container yaji-p4fix-upg-b67850-postgres-1 Recreate 
+ Container yaji-p4fix-upg-b67850-rustfs-1 Recreated 
+ Container yaji-p4fix-upg-b67850-postgres-1 Recreated 
+ Container yaji-p4fix-upg-b67850-app-1 Recreate 
+ Container yaji-p4fix-upg-b67850-app-1 Recreated 
+ Container yaji-p4fix-upg-b67850-frontend-1 Recreate 
+ Container yaji-p4fix-upg-b67850-frontend-1 Recreated 
+ Container yaji-p4fix-upg-b67850-postgres-1 Starting 
+ Container yaji-p4fix-upg-b67850-rustfs-1 Starting 
+ Container yaji-p4fix-upg-b67850-postgres-1 Started 
+ Container yaji-p4fix-upg-b67850-postgres-1 Waiting 
+ Container yaji-p4fix-upg-b67850-rustfs-1 Started 
+ Container yaji-p4fix-upg-b67850-rustfs-1 Waiting 
+ Container yaji-p4fix-upg-b67850-postgres-1 Healthy 
+ Container yaji-p4fix-upg-b67850-rustfs-1 Healthy 
+ Container yaji-p4fix-upg-b67850-app-1 Starting 
+ Container yaji-p4fix-upg-b67850-app-1 Started 
+ Container yaji-p4fix-upg-b67850-app-1 Waiting 
+ Container yaji-p4fix-upg-b67850-app-1 Healthy 
+ Container yaji-p4fix-upg-b67850-frontend-1 Starting 
+ Container yaji-p4fix-upg-b67850-frontend-1 Started 
+==> 7/9 等待健康并绑定运行镜像
+PASS 运行镜像绑定 yaji-p4fix-upg-b67850-app-1 image_id=3a31a3c0858e124aa0188bfeb36b7c9fdccc379f9ad7fde7abbf7929fb73b7e0
+PASS 运行镜像绑定 yaji-p4fix-upg-b67850-frontend-1 image_id=33f31816ff3e24dd138cc2c0690bc0929cdf96cb410fddf6f39615029a16ca12
+PASS 运行镜像绑定 yaji-p4fix-upg-b67850-postgres-1 image_id=c54a696c68013b2f8f42f479e00a2b6ad24c5ef10ee31cdfb8972cec3dad7eb7
+PASS 运行镜像绑定 yaji-p4fix-upg-b67850-rustfs-1 image_id=76e467ade73b068c8ff814d870c37e6e4d704c95f9b40e7edca4d0ef06d458c1
+==> 8/9 安装后严格 smoke（200+degraded 不得 PASS）
+雅集安装后校验：project=yaji-p4fix-upg-b67850，入口 http://127.0.0.1:28380，期望实例 yaji-p4fix-upg-b67850，模式 strict
+PASS  compose config 可渲染
+PASS  liveness 容器 yaji-p4fix-upg-b67850-postgres-1 运行中
+PASS  liveness 容器 yaji-p4fix-upg-b67850-postgres-1 健康状态 healthy
+PASS  liveness 容器 yaji-p4fix-upg-b67850-rustfs-1 运行中
+PASS  liveness 容器 yaji-p4fix-upg-b67850-rustfs-1 健康状态 healthy
+PASS  liveness 容器 yaji-p4fix-upg-b67850-app-1 运行中
+PASS  liveness 容器 yaji-p4fix-upg-b67850-app-1 健康状态 healthy
+PASS  liveness 容器 yaji-p4fix-upg-b67850-frontend-1 运行中
+PASS  liveness 容器 yaji-p4fix-upg-b67850-frontend-1 健康状态 healthy
+等待 /healthz?mode=ready readiness（最多 120s）…
+PASS  readiness GET /healthz 200 且顶层 status=ok（依赖 database/objectStorage/analytics/mirror/migrations 全部 ok)
+PASS  liveness GET /healthz?mode=live 200
+PASS  GET / 200 且包含 SPA 挂载点
+PASS  GET /api/auth/session 200 且 instance=yaji-p4fix-upg-b67850
+PASS  独立预览站 /healthz status=ok（127.0.0.1:28381）
+PASS  默认开发样例账号不存在/不可登录（HTTP 401）
+结果：PASS 15 / FAIL 0
+
+升级完成：0.1.0-oldbase → 0.2.0-p4fix（project=yaji-p4fix-upg-b67850）
+  预升级备份：/tmp/yaji-p4fix-backups/pre-upgrade-final（含 upgrade-evidence/）
+  回滚镜像：bash /Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/dist/yaji-release-0.2.0-p4fix-arm64/rollback.sh --env "/tmp/yaji-p4fix-upg.env" --from-release-dir "/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/dist/yaji-release-0.1.0-oldbase-arm64" --project yaji-p4fix-upg-b67850
+  旧包目录：/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/dist/yaji-release-0.1.0-oldbase-arm64（回滚前不要删除）

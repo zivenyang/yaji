@@ -1,0 +1,3 @@
+backup=~/yaji-backups/p4-preupgrade-v2-20261202T085831Z (read-only)
+restoredProject='yaji-p4rem-real-22841e'
+works=73 versions=102 issues=2 reports=22 notifications=2 blobs=274

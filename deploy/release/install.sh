@@ -60,6 +60,7 @@ done
 # ---------- 基础工具/文件 ----------
 command -v docker >/dev/null 2>&1 || die "缺少 docker"
 docker compose version >/dev/null 2>&1 || die "缺少 Docker Compose v2"
+command -v python3 >/dev/null 2>&1 || die "缺少 python3：install.sh 需要结构化校验 compose 渲染/overlay（拒绝用 grep 猜配置）"
 [[ -f "$DIR/docker-compose.yml" ]] || die "发行包不完整：缺少 docker-compose.yml"
 [[ -f "$DIR/VERSION" ]] || die "发行包不完整：缺少 VERSION"
 [[ -f "$DIR/SHA256SUMS" ]] || die "发行包不完整：缺少 SHA256SUMS"
@@ -88,6 +89,17 @@ if [[ "$PKG_BUILD_MODE" == "layout-only" ]]; then
 elif [[ ! -f "$DIR/images.tar.gz" ]]; then
   die "发行包不完整：缺少 images.tar.gz（正式包必须包含预载镜像）"
 fi
+
+# 损坏/不完整介质：必需文件缺失或 SHA256SUMS 未覆盖即拒绝（layout-only 会单独提示）。
+REQUIRED_FILES=(docker-compose.yml yaji.env.example install.sh admin-init.sh verify-install.sh upgrade.sh rollback.sh backup.sh restore.sh README.md VERSION SHA256SUMS images.manifest.tsv ca/empty-ca.pem)
+for f in "${REQUIRED_FILES[@]}"; do
+  [[ -f "$DIR/$f" ]] || die "发行包不完整/损坏：缺少 $f"
+done
+for f in "${REQUIRED_FILES[@]}"; do
+  [[ "$f" == "SHA256SUMS" ]] && continue
+  awk -v f="./$f" '$2==f{found=1} END{exit !found}' "$DIR/SHA256SUMS" \
+    || die "SHA256SUMS 未覆盖 ${f}；介质可能被裁剪/损坏"
+done
 
 # ---------- 配置文件与项目名 ----------
 if grep -q 'CHANGE_ME' "$ENV_FILE"; then
@@ -164,18 +176,28 @@ if [[ "$HOST_ARCH" != "$PKG_ARCH" ]]; then
   fi
 fi
 
-# ---------- 预载镜像清单核对（image ID + 架构） ----------
+# ---------- 预载镜像清单核对（格式/image ID/架构/角色唯一） ----------
 echo "检查预载镜像清单（不联网、不构建）…"
-first_field="$(head -n 1 "$DIR/images.manifest.tsv")"
-case "$first_field" in
-  '# image'*) : ;;
-  *) die "images.manifest.tsv 格式过旧/损坏；请用当前 release-build.sh 重新打包" ;;
-esac
+TMP_DIR="$(mktemp -d)"
+cleanup_tmp() { rm -rf "$TMP_DIR"; }
+trap cleanup_tmp EXIT
+MANIFEST_FMT="$(awk -F'\t' 'NR==1{if ($0 ~ /^# image\timage_id\t/) print 5; else print 4; exit}' "$DIR/images.manifest.tsv")"
+[[ "$MANIFEST_FMT" == "5" ]] || die "images.manifest.tsv 不是当前 5 列格式（安装包必须由当前 release-build.sh 生成）；拒绝旧格式安装"
+manifest_expected_id() { awk -F'\t' -v role="$1" '/^#/ {next} $5==role {print $2; exit}' "$DIR/images.manifest.tsv"; }
+manifest_image_ref() { awk -F'\t' -v role="$1" '/^#/ {next} $5==role {print $1; exit}' "$DIR/images.manifest.tsv"; }
 missing=0
 image_count=0
+seen_roles=" "
 while IFS=$'\t' read -r image image_id repo_digest arch role; do
   [[ -z "$image" || "$image" == \#* ]] && continue
-  [[ -n "$image_id" && -n "$arch" ]] || die "images.manifest.tsv 行字段不足：${image}"
+  [[ -n "$image_id" && -n "$arch" && -n "$role" ]] || die "images.manifest.tsv 行字段不足：${image}"
+  [[ "$image_id" == sha256:* ]] || die "images.manifest.tsv 缺少 sha256 image ID：${image}（拒绝无法绑定实际镜像的清单）"
+  case "$role" in
+    yaji-app|yaji-frontend|runtime-db|runtime-object-store) : ;;
+    *) die "images.manifest.tsv 未知角色：${role}" ;;
+  esac
+  case "$seen_roles" in *" $role "*) die "images.manifest.tsv 角色重复：${role}" ;; esac
+  seen_roles="${seen_roles}${role} "
   image_count=$((image_count + 1))
   if ! docker image inspect "$image" >/dev/null 2>&1; then
     printf '  缺少镜像：%s（先 docker load -i images.tar.gz）\n' "$image" >&2
@@ -184,13 +206,13 @@ while IFS=$'\t' read -r image image_id repo_digest arch role; do
   fi
   actual_id="$(docker image inspect "$image" --format '{{.Id}}')"
   if [[ "$(norm_sha "$actual_id")" != "$(norm_sha "$image_id")" ]]; then
-    die "镜像 ${image} 与清单不一致（清单 $(norm_sha "$image_id")，实际 $(norm_sha "$actual_id")）；请重新 docker load 或更换介质"
+    die "镜像 ${image} 与清单不一致（同 tag 不同 image ID：清单 $(norm_sha "$image_id")，实际 $(norm_sha "$actual_id")）；拒绝启动，请重新 docker load 或更换介质"
   fi
   actual_arch="$(docker image inspect "$image" --format '{{.Os}}/{{.Architecture}}')"
   [[ "$actual_arch" == "$arch" ]] || die "镜像 ${image} 架构 ${actual_arch} 与清单 ${arch} 不一致"
 done <"$DIR/images.manifest.tsv"
 [[ "$missing" -eq 0 ]] || die "预载镜像不完整：先 docker load -i images.tar.gz 后重试"
-[[ "$image_count" -ge 4 ]] || die "images.manifest.tsv 至少应包含 app/frontend/postgres/rustfs 四个镜像（当前 ${image_count}）"
+[[ "$image_count" -eq 4 ]] || die "images.manifest.tsv 必须且只能包含 4 个运行时镜像（当前 ${image_count}）"
 
 # ---------- compose 渲染校验 ----------
 COMPOSE=(docker compose --env-file "$ENV_FILE" -p "$PROJECT" -f "$DIR/docker-compose.yml")
@@ -198,15 +220,89 @@ if [[ -n "$OVERLAY" ]]; then
   [[ -f "$OVERLAY" ]] || die "overlay 不存在：$OVERLAY"
   COMPOSE+=(-f "$OVERLAY")
 fi
-echo "校验 compose 配置（project=${PROJECT}）…"
+echo "校验渲染后的 compose（基础 compose + 可选 overlay；project=${PROJECT}）…"
 if ! "${COMPOSE[@]}" config --quiet >/dev/null; then
   die "docker compose config 校验失败；请检查 ${ENV_FILE} 与 compose 文件"
 fi
+if ! "${COMPOSE[@]}" config --format json >"$TMP_DIR/rendered.json" 2>"$TMP_DIR/config.err"; then
+  cat "$TMP_DIR/config.err" >&2 || true
+  die "docker compose config 渲染失败；请检查 ${ENV_FILE} 与 compose 文件"
+fi
+EXPECTED_APP_IMAGE="yaji-app:${PKG_VERSION}"
+EXPECTED_FRONTEND_IMAGE="yaji-frontend:${PKG_VERSION}"
+EXPECTED_POSTGRES_IMAGE="$(manifest_image_ref runtime-db)"
+EXPECTED_RUSTFS_IMAGE="$(manifest_image_ref runtime-object-store)"
+if ! EXPECTED_APP_IMAGE="$EXPECTED_APP_IMAGE" EXPECTED_FRONTEND_IMAGE="$EXPECTED_FRONTEND_IMAGE" \
+     EXPECTED_POSTGRES_IMAGE="$EXPECTED_POSTGRES_IMAGE" EXPECTED_RUSTFS_IMAGE="$EXPECTED_RUSTFS_IMAGE" \
+     python3 - "$TMP_DIR/rendered.json" "$PROJECT" <<'PYCFG'
+import json, os, sys
+path, project = sys.argv[1], sys.argv[2]
+cfg = json.load(open(path, encoding="utf-8"))
+services = cfg.get("services") or {}
+allowed = {"postgres", "rustfs", "app", "frontend", "admin-init"}
+expected = {
+    "postgres": os.environ["EXPECTED_POSTGRES_IMAGE"],
+    "rustfs": os.environ["EXPECTED_RUSTFS_IMAGE"],
+    "app": os.environ["EXPECTED_APP_IMAGE"],
+    "frontend": os.environ["EXPECTED_FRONTEND_IMAGE"],
+}
+errors = []
+for name, svc in services.items():
+    if name not in allowed:
+        errors.append(f"overlay/配置新增未知服务：{name}")
+        continue
+    if "build" in svc:
+        errors.append(f"{name} 含 build：发行部署禁止构建")
+    want = expected.get(name)
+    got = svc.get("image")
+    if want and got != want:
+        errors.append(f"{name} image={got!r} 与清单期望 {want!r} 不一致（overlay 不得替换镜像）")
+for name in ("postgres", "rustfs"):
+    svc = services.get(name) or {}
+    vols = svc.get("volumes") or []
+    if len(vols) != 1 or not isinstance(vols[0], dict):
+        errors.append(f"{name} 必须恰好挂载一个项目本地命名卷（实际 {vols!r}）")
+        continue
+    v = vols[0]
+    if v.get("type") != "volume":
+        errors.append(f"{name} 只允许命名卷，拒绝 bind/tmpfs（实际 {v.get('type')!r}）")
+        continue
+    src = v.get("source")
+    decl = (cfg.get("volumes") or {}).get(src) or {}
+    if decl.get("external"):
+        errors.append(f"{name} 卷 {src} 是 external（可能复用旧实例数据卷）")
+    expected_volume = f"{project}_yaji-{'postgres' if name == 'postgres' else 'rustfs'}"
+    if decl.get("name") and decl.get("name") != expected_volume:
+        errors.append(f"{name} 卷 {src} 实际名 {decl.get('name')!r} != {expected_volume}（拒绝自定义卷名/复用旧卷）")
+    if decl.get("driver_opts"):
+        errors.append(f"{name} 卷 {src} 含 driver_opts（拒绝自定义挂载）")
+for v in (services.get("app") or {}).get("volumes") or []:
+    if isinstance(v, dict) and v.get("type") == "bind":
+        tgt = str(v.get("target") or "")
+        if not tgt.startswith("/etc/yaji/") or v.get("read_only") is not True:
+            errors.append(f"app 存在非只读 CA 绑定挂载：{v!r}")
+for name, svc in services.items():
+    for p in svc.get("ports") or []:
+        if isinstance(p, dict):
+            host_ip = p.get("host_ip")
+            if host_ip not in ("127.0.0.1", "::1"):
+                errors.append(f"{name} 端口 {p.get('published')} host_ip={host_ip!r} 不是 loopback")
+if errors:
+    print("CONFIG_REJECT: " + "; ".join(errors), file=sys.stderr)
+    sys.exit(1)
+print("CONFIG_OK")
+PYCFG
+then
+  die "渲染后的 compose 未通过防篡改/overlay 校验（拒绝替换镜像、复用旧卷、非回环端口、额外服务）"
+fi
 
-# ---------- 已运行版本检测（升级必须走 upgrade.sh） ----------
-existing_app_image="$(docker inspect -f '{{.Config.Image}}' "${PROJECT}-app-1" 2>/dev/null || true)"
-if [[ -n "$existing_app_image" && "$existing_app_image" != "yaji-app:${PKG_VERSION}" ]]; then
-  die "项目 ${PROJECT} 正在运行镜像 ${existing_app_image}，目标版本为 yaji-app:${PKG_VERSION}；升级请用 upgrade.sh（会先备份），回滚请用 rollback.sh"
+# ---------- 已运行版本/镜像检测（升级必须走 upgrade.sh；同 tag 不同 ID 拒绝） ----------
+existing_id="$(docker inspect -f '{{.Image}}' "${PROJECT}-app-1" 2>/dev/null || true)"
+if [[ -n "$existing_id" ]]; then
+  expected_id="$(manifest_expected_id yaji-app)"
+  if [[ "$(norm_sha "$existing_id")" != "$(norm_sha "$expected_id")" ]]; then
+    die "项目 ${PROJECT} 运行中的 app 镜像 ID($(norm_sha "$existing_id")) 与本包清单($(norm_sha "$expected_id")) 不一致（同 tag 不同镜像或版本不同）；升级请用 upgrade.sh（会先备份），回滚请用 rollback.sh"
+  fi
 fi
 
 if [[ "$CHECK_ONLY" -eq 1 ]]; then
@@ -257,6 +353,28 @@ if command -v curl >/dev/null 2>&1; then
   curl -fsS -o /dev/null --max-time 5 "http://127.0.0.1:${WEB_PORT}/healthz" \
     || fail_health "经 frontend 访问 http://127.0.0.1:${WEB_PORT}/healthz 失败"
 fi
+
+# 启动后绑定校验：实际运行容器 Image ID 必须与包内清单一致（防止渲染后同 tag 被替换）。
+verify_runtime_images() {
+  local role svc cid expected actual
+  for pair in "yaji-app:app" "yaji-frontend:frontend" "runtime-db:postgres" "runtime-object-store:rustfs"; do
+    role="${pair%%:*}"; svc="${pair##*:}"
+    cid="${PROJECT}-${svc}-1"
+    expected="$(manifest_expected_id "$role")"
+    [[ -n "$expected" ]] || { printf 'FAIL 清单缺少角色 %s，无法校验运行镜像\n' "$role" >&2; return 1; }
+    actual="$(docker inspect -f '{{.Image}}' "$cid" 2>/dev/null || true)"
+    if [[ -z "$actual" || "$(norm_sha "$actual")" != "$(norm_sha "$expected")" ]]; then
+      printf 'FAIL 运行容器 %s 的 Image ID(%s) 与包内清单(%s) 不一致\n' "$cid" "$(norm_sha "${actual:-missing}")" "$(norm_sha "$expected")" >&2
+      return 1
+    fi
+    printf 'PASS 运行镜像绑定 %s image_id=%s\n' "$cid" "$(norm_sha "$expected")"
+  done
+  return 0
+}
+if ! verify_runtime_images; then
+  fail_health "运行容器 Image ID 与发行包清单不一致（可能同 tag 被替换）；拒绝把该栈当作安装成功"
+fi
+printf 'RESULT runtime_image_binding=PASS\n'
 
 echo "雅集已启动：版本 ${PKG_VERSION}，project=${PROJECT}"
 echo "  Web 入口（经反向代理/TLS 暴露）：请按 YAJI_PUBLIC_ORIGIN 访问"

@@ -1,14 +1,22 @@
 package api
 
-// /healthz 依赖健康摘要（P4 GA 可观测性）。
+// /healthz 依赖健康摘要（P4 GA 可观测性 / 复评整改 P1-02）。
 //
-// 200/503 规则（docs/observability.md）：
-//   - HTTP 503 仅当数据库 ping 失败（主站无法提供核心 API）；
-//   - S3/worker/mirror/migration 状态单独上报：异常只把顶层 status 置为 "degraded"，
-//     仍返回 200，避免容器 healthcheck 因外部依赖抖动反复重启；
+// 三种探测模式（docs/observability.md）：
+//   - 默认 /healthz：兼容旧门禁，DB 失败 → 503；其他依赖异常 → 200 + status=degraded；
+//   - /healthz?mode=live（liveness）：进程可响应即 200，不探测依赖/DB，供容器重启判定；
+//   - /healthz?mode=ready（readiness）：只有 status=ok 才 200；任一依赖/worker 陈旧/迁移
+//     未到 head → 503，供 verify-install/升级/流量接入门禁使用（不得把 degraded 当 PASS）。
+//
+// 200/503 规则：
+//   - 默认模式 HTTP 503 仅当数据库 ping 失败（主站无法提供核心 API）；
+//   - S3/worker/mirror/migration 异常只把顶层 status 置为 "degraded"，默认 200；
+//   - worker：启用后首轮超过 grace 无成功水位、或最近成功超过 stale 阈值 → status=stale
+//     （视为 degraded，不是无限期 ok）；disabled 为 disabled；
+//   - S3 区分 bucket 级（HeadBucket 只读探测）与 key 级（不存在 key 的 Get 探针）：
+//     bucket 缺失/无权限与 key 探测失败分别上报，不混同；
 //   - 响应只含聚合状态/延迟/布尔值，绝不回显错误详情、连接串、凭据、对象 key 或个体数据；
-//   - analytics 顶层字段保持 P3 契约兼容（enabled/status/lastAggregatedDay/lastRunAt），
-//     smoke/e2e 依赖该字段。
+//   - analytics 顶层字段保持 P3 契约兼容（enabled/status/lastAggregatedDay/lastRunAt）。
 //
 // 依赖探测可被测试通过 healthOverrides 注入（真实实现使用 DB/S3 与可选镜像状态 URL）。
 
@@ -43,7 +51,7 @@ const (
 // healthOverrides 仅测试注入；生产使用真实依赖。
 type healthOverrides struct {
 	db         func(context.Context) (bool, int64)
-	s3         func(context.Context) (bool, int64)
+	storage    func(context.Context) map[string]any
 	analytics  func(context.Context) map[string]any
 	mirror     func(context.Context) map[string]any
 	migrations func(context.Context) map[string]any
@@ -54,18 +62,48 @@ type healthCheck struct {
 	latencyMs int64
 }
 
+// healthMode 是 /healthz 的探测模式：默认兼容、liveness、readiness。
+type healthMode string
+
+const (
+	healthModeDefault   healthMode = ""
+	healthModeLiveness  healthMode = "live"
+	healthModeReadiness healthMode = "ready"
+)
+
+// healthModeFromQuery 归一化 ?mode= 参数；未知值按默认模式处理（不报错，保持兼容）。
+func healthModeFromQuery(raw string) healthMode {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "live", "liveness":
+		return healthModeLiveness
+	case "ready", "readiness":
+		return healthModeReadiness
+	default:
+		return healthModeDefault
+	}
+}
+
 func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UTC()
+	mode := healthModeFromQuery(r.URL.Query().Get("mode"))
+	if mode == healthModeLiveness {
+		// liveness 不探测依赖：进程能处理请求即存活，避免外部依赖抖动导致容器重启。
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{
+			"status": "ok", "mode": s.mode(), "probe": "liveness",
+			"instance": s.instanceID(), "checkedAt": now.Format(time.RFC3339),
+		})
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), healthProbeTimeout+500*time.Millisecond)
 	defer cancel()
 
 	var (
-		wg        sync.WaitGroup
-		dbCheck   healthCheck
-		s3Check   healthCheck
-		analytics map[string]any
-		mirrorDep map[string]any
-		migDep    map[string]any
+		wg         sync.WaitGroup
+		dbCheck    healthCheck
+		storageDep map[string]any
+		analytics  map[string]any
+		mirrorDep  map[string]any
+		migDep     map[string]any
 	)
 	wg.Add(5)
 	go func() {
@@ -74,7 +112,7 @@ func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
 	}()
 	go func() {
 		defer wg.Done()
-		s3Check = s.healthS3(ctx)
+		storageDep = s.healthStorage(ctx)
 	}()
 	go func() {
 		defer wg.Done()
@@ -90,11 +128,14 @@ func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
 	}()
 	wg.Wait()
 
-	analyticsDep := map[string]any{"ok": true, "enabled": analytics["enabled"], "status": analytics["status"]}
+	storageOK, _ := storageDep["ok"].(bool)
+	analyticsDep := map[string]any{
+		"ok": true, "enabled": analytics["enabled"], "status": analytics["status"],
+	}
 	if enabled, _ := analytics["enabled"].(bool); enabled {
 		switch analytics["status"] {
-		case "ok", "idle", "running":
-		default:
+		case "ok", "idle", "running", "starting":
+		default: // stale / unknown / error / 其他未知状态一律降级
 			analyticsDep["ok"] = false
 		}
 	}
@@ -107,19 +148,28 @@ func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
 	case !dbCheck.ok:
 		status = "unhealthy"
 		httpStatus = http.StatusServiceUnavailable
-	case !s3Check.ok || !analyticsDep["ok"].(bool) || !mirrorOK || !migOK:
+	case !storageOK || !analyticsDep["ok"].(bool) || !mirrorOK || !migOK:
 		status = "degraded"
+	}
+	probe := "default"
+	if mode == healthModeReadiness {
+		// readiness：degraded 不是就绪，必须 503（verify-install/升级/接流量门禁用）。
+		probe = "readiness"
+		if status != "ok" {
+			httpStatus = http.StatusServiceUnavailable
+		}
 	}
 
 	resp := map[string]any{
 		"status":    status,
 		"instance":  s.instanceID(),
 		"mode":      s.mode(),
+		"probe":     probe,
 		"checkedAt": now.Format(time.RFC3339),
 		"analytics": analytics,
 		"dependencies": map[string]any{
 			"database":      map[string]any{"ok": dbCheck.ok, "latencyMs": dbCheck.latencyMs},
-			"objectStorage": map[string]any{"ok": s3Check.ok, "latencyMs": s3Check.latencyMs},
+			"objectStorage": storageDep,
 			"analytics":     analyticsDep,
 			"mirror":        mirrorDep,
 			"migrations":    migDep,
@@ -164,24 +214,49 @@ func (s *Server) healthDB(ctx context.Context) healthCheck {
 	})
 }
 
-func (s *Server) healthS3(ctx context.Context) healthCheck {
-	if s.health.s3 != nil {
-		ok, latency := s.health.s3(ctx)
-		return healthCheck{ok: ok, latencyMs: latency}
+// healthStorage 区分 S3 bucket 级与 key 级失败：
+//   - bucket：BucketHealth（HeadBucket 只读，不创建桶）；
+//   - probeKey：对不存在 key 的 Get；ErrNotFound 表示对象读路径正常（key 不存在是预期）；
+//   - ok = bucket.ok && probeKey.ok；两者分别上报，缺桶不会被误报成缺 key。
+func (s *Server) healthStorage(ctx context.Context) map[string]any {
+	if s.health.storage != nil {
+		return s.health.storage(ctx)
 	}
 	if s.Blob == nil {
-		return healthCheck{ok: false}
+		return map[string]any{"ok": false, "bucket": map[string]any{"ok": false}, "probeKey": map[string]any{"ok": false}}
 	}
-	return measure(func() error {
+	bucket := measure(func() error {
+		probeCtx, cancel := context.WithTimeout(ctx, healthProbeTimeout)
+		defer cancel()
+		return s.Blob.BucketHealth(probeCtx)
+	})
+	keyProbe := measure(func() error {
 		probeCtx, cancel := context.WithTimeout(ctx, healthProbeTimeout)
 		defer cancel()
 		_, err := s.Blob.Get(probeCtx, healthS3ProbeKey)
-		// 探针对象本来就不存在：ErrNotFound 证明桶可达/可读。
 		if err == nil || errors.Is(err, storage.ErrNotFound) {
 			return nil
 		}
 		return err
 	})
+	bucketOK, keyOK := bucket.ok, keyProbe.ok
+	reason := ""
+	switch {
+	case !bucketOK:
+		reason = "bucket_unavailable" // 缺桶/无权限/网络，与缺 key 区分
+	case !keyOK:
+		reason = "key_probe_failed"
+	}
+	out := map[string]any{
+		"ok":        bucketOK && keyOK,
+		"latencyMs": bucket.latencyMs + keyProbe.latencyMs,
+		"bucket":    map[string]any{"ok": bucketOK, "latencyMs": bucket.latencyMs},
+		"probeKey":  map[string]any{"ok": keyOK, "latencyMs": keyProbe.latencyMs},
+	}
+	if reason != "" {
+		out["reason"] = reason
+	}
+	return out
 }
 
 // healthAnalytics 返回 P3 兼容的 analytics 摘要；读取失败降级为 unknown（status=degraded）。
@@ -215,7 +290,36 @@ func (s *Server) healthAnalytics(ctx context.Context) map[string]any {
 	if runAt != nil {
 		a["lastRunAt"] = runAt.UTC().Format(time.RFC3339)
 	}
+	effective, _ := analyticsHealthStatus(st.Aggregate.Status, runAt, s.startedAt, time.Now().UTC(),
+		s.Cfg.HealthAnalyticsFirstRunGrace, s.Cfg.HealthAnalyticsStaleAfter)
+	a["status"] = effective
 	return a
+}
+
+// analyticsHealthStatus 计算 worker 的有效健康状态：
+//   - error → error；
+//   - 有最近运行/成功水位：超过 staleAfter → stale；否则保留原状态；
+//   - 无任何水位：启动未超过 firstRunGrace → starting（允许首轮窗口）；超过 → stale。
+//
+// idle/running 不会无限期视为 ok；返回 (有效状态, 是否健康)。
+func analyticsHealthStatus(status string, lastRunAt *time.Time, startedAt, now time.Time, firstRunGrace, staleAfter time.Duration) (string, bool) {
+	status = strings.TrimSpace(status)
+	if status == "error" {
+		return "error", false
+	}
+	if lastRunAt != nil {
+		if staleAfter > 0 && now.Sub(*lastRunAt) > staleAfter {
+			return "stale", false
+		}
+		return status, true
+	}
+	if startedAt.IsZero() {
+		return "stale", false
+	}
+	if firstRunGrace > 0 && now.Sub(startedAt) <= firstRunGrace {
+		return "starting", true
+	}
+	return "stale", false
 }
 
 // healthMirror 返回镜像依赖摘要（不泄漏 URL/凭据/错误详情）。

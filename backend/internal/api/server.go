@@ -49,15 +49,16 @@ type Server struct {
 	logger  *slog.Logger
 	webRoot string
 
-	limiters apiRateLimiters
-	health   healthOverrides
+	limiters  apiRateLimiters
+	health    healthOverrides
+	startedAt time.Time
 }
 
 // New 构造 Server。调用方需先完成迁移与 bucket 初始化。
 func New(cfg *config.Config, store *db.Store, blob storage.Store) *Server {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	s := &Server{Cfg: cfg, Store: store, Blob: blob, Auth: auth.New(store, cfg), mux: http.NewServeMux(), logger: logger,
-		webRoot: resolveWebRoot(cfg.WebDist)}
+		webRoot: resolveWebRoot(cfg.WebDist), startedAt: time.Now().UTC()}
 	if cfg.LDAPEnabled {
 		svc, err := ldap.New(ldap.Settings{
 			URL: cfg.LDAPURL, CAFile: cfg.LDAPCAFile,

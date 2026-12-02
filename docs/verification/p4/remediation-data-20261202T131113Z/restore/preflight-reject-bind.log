@@ -1,0 +1,2 @@
+备份摘要校验通过（postgres/rustfs/metadata）
+拒绝：postgres 数据挂载必须是 volume（bind/tmpfs 等一律拒绝）：{'type': 'bind', 'source': '/tmp/p4rem/neg/binddir', 'target': '/var/lib/postgresql/data'}

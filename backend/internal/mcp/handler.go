@@ -200,6 +200,15 @@ func (h *Handler) handleToolCall(w http.ResponseWriter, r *http.Request, actor *
 		}})
 		return
 	}
+	// admin 工具要求“token 具备 yaji:admin scope”且“账号角色为 admin”双条件；
+	// 角色本身不推导 scope，也不得用 Web Cookie 会话替代 Bearer 授权。
+	if tool.Scope == auth.ScopeAdmin && !actor.IsAdmin() {
+		h.writeRPCStatus(w, http.StatusForbidden, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{
+			Code: -32003, Message: "需要管理员角色与 yaji:admin 授权",
+			Data: map[string]any{"code": "forbidden", "requiredScope": tool.Scope, "nextSteps": []string{"使用管理员账号重新完成 OAuth 授权（scope 含 yaji:admin）"}},
+		}})
+		return
+	}
 	args := params.Arguments
 	if len(args) == 0 {
 		args = json.RawMessage("{}")

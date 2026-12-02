@@ -1,0 +1,47 @@
+?   	yaji/cmd/yaji-admin	[no test files]
+?   	yaji/cmd/yaji-analytics	[no test files]
+?   	yaji/cmd/yaji-analytics-cleanup	[no test files]
+?   	yaji/cmd/yaji-backfill-p1	[no test files]
+?   	yaji/cmd/yaji-gc-blobs	[no test files]
+?   	yaji/cmd/yaji-migrate-storage	[no test files]
+ok  	yaji/cmd/yaji-mirror	0.497s
+?   	yaji/cmd/yaji-seed	[no test files]
+?   	yaji/cmd/yaji-smoke	[no test files]
+?   	yaji/cmd/yajid	[no test files]
+ok  	yaji/internal/analytics	0.719s
+ok  	yaji/internal/api	0.356s
+ok  	yaji/internal/architecture	0.992s
+ok  	yaji/internal/artifacts	1.132s
+ok  	yaji/internal/auth	1.341s
+ok  	yaji/internal/config	1.201s
+ok  	yaji/internal/contracttest	1.486s
+ok  	yaji/internal/db	1.797s
+ok  	yaji/internal/dist	2.151s
+ok  	yaji/internal/gitimport	2.565s
+ok  	yaji/internal/httpx	2.440s
+?   	yaji/internal/ids	[no test files]
+ok  	yaji/internal/issues	2.620s
+ok  	yaji/internal/ldap	2.430s
+ok  	yaji/internal/legaldoc	2.668s
+ok  	yaji/internal/mcp	2.773s
+ok  	yaji/internal/migrate	3.082s
+ok  	yaji/internal/mirror	5.004s
+ok  	yaji/internal/model	3.399s
+ok  	yaji/internal/notifications	3.476s
+ok  	yaji/internal/oauth	3.325s
+ok  	yaji/internal/packageid	3.599s
+ok  	yaji/internal/packages	3.694s
+ok  	yaji/internal/pkgmanifest	3.626s
+ok  	yaji/internal/policy	3.625s
+?   	yaji/internal/preview	[no test files]
+ok  	yaji/internal/registry	3.402s
+ok  	yaji/internal/reports	3.645s
+ok  	yaji/internal/secretscan	3.284s
+?   	yaji/internal/seed	[no test files]
+ok  	yaji/internal/semver	3.185s
+ok  	yaji/internal/stats	3.225s
+ok  	yaji/internal/storage	3.253s
+ok  	yaji/internal/typedetect	3.383s
+ok  	yaji/internal/versionpipe	3.780s
+ok  	yaji/internal/workstate	3.678s
+?   	yaji/migrations	[no test files]

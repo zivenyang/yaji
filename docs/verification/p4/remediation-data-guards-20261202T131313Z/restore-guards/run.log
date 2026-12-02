@@ -1,0 +1,19 @@
+雅集 P4 迁移演练（mode=restore-guards）
+证据目录：/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/docs/verification/p4/remediation-data-guards-20261202T131313Z/restore-guards
+
+== 恢复隔离预检负控（restore.sh --preflight-only，零资源创建） ==
+PASS  rg_baseline  baseline：预检通过（exit 0）
+PASS  rg_baseline_no_resources  baseline：零容器/零卷
+PASS  rg_bind  bind：写入前拒绝（exit 1）
+PASS  rg_bind_no_resources  bind：零容器/零卷
+PASS  rg_external  external：写入前拒绝（exit 1）
+PASS  rg_external_no_resources  external：零容器/零卷
+PASS  rg_name_override  name_override：写入前拒绝（exit 1）
+PASS  rg_name_override_no_resources  name_override：零容器/零卷
+PASS  rg_wrong_target  wrong_target：写入前拒绝（exit 1）
+PASS  rg_wrong_target_no_resources  wrong_target：零容器/零卷
+PASS  rg_existing_volume  已存在同名项目卷时写入前拒绝
+
+== 汇总 ==
+PASS=11 FAIL=0 SKIP=0
+恢复隔离预检负控通过：正常预检 0、bind/external/name/target/已有卷全部写入前拒绝且零资源。

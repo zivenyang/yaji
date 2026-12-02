@@ -1,0 +1,11 @@
+== P4 GA gate: isolated-stack-p1（run=20261202T125700Z-remediation）==
+commit=785d18c dirtyFiles=49
+启动隔离 compose project=yaji-p4-p1-e30ce8eb（PG/RustFS 随机端口）
+构建当前工作树命令（yajid/analytics/admin/smoke/mirror）…
+启动隔离 yajid（app=127.0.0.1:60725 preview=127.0.0.1:60726 instance=yaji-p4-p1-e30ce8eb）
+PASS  ISO-STACK-UP  独立 compose project 就绪（yaji-p4-p1-e30ce8eb，PG:60712 S3:60710 app:60725）
+PASS  ISO-STACK-EMPTY-DB  安装前空库（public tables=0）
+PASS  ISO-STACK-INSTANCE  实例 ID 校验通过（yaji-p4-p1-e30ce8eb）
+PASS  ISO-STACK-SEED  启动迁移+seed 完成（head=16 users=3 works=16）
+FAIL  SEC-EVIDENCE-RAW-CREDENTIAL  脱敏前证据含原始凭据模式（4 处，已脱敏；禁止把原始 cookie/token 写入证据）
+== RESULT isolated-stack-p1: FAIL (exit=0 pass=4 fail=1 skip=0 checks=5 leak pre/post=4/0) ==

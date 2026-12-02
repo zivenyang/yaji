@@ -1,0 +1,1 @@
+time=2026-12-02T13:25:18.339Z level=ERROR msg=启动失败 error="YAJI_MODE=public 时 YAJI_COOKIE_SECURE 必须为 true（仅隔离验收可设置 YAJI_ALLOW_INSECURE_PUBLIC_HTTP=true）"

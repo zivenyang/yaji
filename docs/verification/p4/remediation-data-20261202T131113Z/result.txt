@@ -1,0 +1,28 @@
+script=remediation-data-drill
+mode=isolated-live
+result=PASS
+positiveRestoreExit=0
+positiveRestoreAutoVerify=PASS
+preflightBaselineExit=0
+preflightBindExit=1
+preflightExternalExit=1
+preflightNameOverrideExit=1
+preflightWrongTargetExit=1
+realBindExit=1 (no containers/volumes created)
+existingVolumeExit=1
+corruptDumpRestoreExit=1 (target public tables=0, schema_migrations absent, source backup SHA unchanged)
+verifyMissingOwnerCookieExit=3 (INCOMPLETE, fail-closed)
+verifyDegradedHealthzExit=1
+verifyStorageNoArtifactsExit=1 (INCOMPLETE/FAIL, full inventory total=19, noArtifacts=1)
+verifyStorageBudgetExit=1 (INCOMPLETE, budgetExhausted=true)
+verifyStorageMissingManifestExit=1 (FAIL, missingManifest=1)
+gcDriftPauseExit=1 (0 deleted before pause; object still present via authorized mc stat)
+gcMissingBucketDryRun1Exit=1
+gcMissingBucketDryRun2Exit=1 (bucket still absent)
+gcZeroedTime1hCandidates=none
+gcZeroedTime1sCandidates=2
+realBackupFullInventoryExit=1 (totalVersions=102, withArtifacts=10, noArtifacts=92, missingBlobRows=22, refCountDrift=6, publicImpact=11 versions/8 works; 核心表计数与备份一致 73/102/2/22/2/274)
+realBackupRestoreIsolated=true (head 15→16 迁移成功；结束后 project/卷/网络零残留)
+skips=0
+restoreGuardsMode=PASS=11 FAIL=0 SKIP=0 (docs/verification/p4/remediation-data-guards-20261202T131313Z)
+notes=所有动态测试仅使用独立 project/随机端口/独立卷；结束后已清理，不含 secret/Cookie。

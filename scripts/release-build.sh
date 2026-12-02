@@ -47,6 +47,8 @@ case "$ARCH" in
   x86_64|amd64) ARCH=amd64; PLATFORM=linux/amd64 ;;
   *) echo "不支持的架构：$ARCH" >&2; exit 1 ;;
 esac
+# SBOM/清单生成依赖 python3（目标端安装脚本同样依赖 python3 解析健康/配置）。
+[[ -n "$VERIFY_PKG" ]] || command -v python3 >/dev/null 2>&1 || { echo "缺少 python3：发行包需要生成 images.sbom.json" >&2; exit 1; }
 # 本机 Docker 实际可运行架构（用于 --skip-build 的预检）。
 DOCKER_ARCH="$(docker info --format '{{.Architecture}}' 2>/dev/null || true)"
 case "$DOCKER_ARCH" in
@@ -89,7 +91,7 @@ have_gnu_tar() { tar --version 2>/dev/null | grep -q 'GNU tar'; }
 verify_package() {
   local dir="$1" key value pkg_version pkg_arch pkg_compose_sha
   dir="$(cd "$dir" && pwd)"
-  for f in VERSION SHA256SUMS images.manifest.tsv docker-compose.yml yaji.env.example install.sh admin-init.sh verify-install.sh upgrade.sh rollback.sh backup.sh restore.sh README.md ca/empty-ca.pem; do
+  for f in VERSION SHA256SUMS images.manifest.tsv images.manifest.md images.sbom.json docker-compose.yml yaji.env.example install.sh admin-init.sh verify-install.sh upgrade.sh rollback.sh backup.sh restore.sh README.md ca/empty-ca.pem; do
     [[ -f "$dir/$f" ]] || { echo "FAIL 发行包缺少 $f" >&2; return 1; }
   done
   pkg_version="$(sed -n 's/^version=//p' "$dir/VERSION" | tail -1)"
@@ -104,9 +106,15 @@ verify_package() {
     || { echo "FAIL docker-compose.yml 与 VERSION.compose_sha256 不一致" >&2; return 1; }
 
   echo "校验白名单（拒绝未预期文件/私钥/令牌）…"
-  local allowed actual f
-  allowed="README.md VERSION SHA256SUMS images.manifest.tsv images.manifest.md docker-compose.yml yaji.env.example install.sh admin-init.sh verify-install.sh upgrade.sh rollback.sh backup.sh restore.sh verify-restore.sh ca/empty-ca.pem"
+  local allowed actual f pkg_build_mode
+  pkg_build_mode="$(sed -n 's/^build_mode=//p' "$dir/VERSION" | tail -1)"
+  allowed="README.md VERSION SHA256SUMS images.manifest.tsv images.manifest.md images.sbom.json docker-compose.yml yaji.env.example install.sh admin-init.sh verify-install.sh upgrade.sh rollback.sh backup.sh restore.sh verify-restore.sh ca/empty-ca.pem"
   if [[ -f "$dir/images.tar.gz" ]]; then allowed="$allowed images.tar.gz"; fi
+  if [[ "$pkg_build_mode" == "layout-only" ]]; then
+    [[ ! -f "$dir/images.tar.gz" ]] || { echo "FAIL layout-only 包不得包含 images.tar.gz" >&2; return 1; }
+  else
+    [[ -f "$dir/images.tar.gz" ]] || { echo "FAIL 正式包缺少 images.tar.gz（build_mode=${pkg_build_mode}）" >&2; return 1; }
+  fi
   actual="$(cd "$dir" && find . -type f ! -name SHA256SUMS | sed 's|^\./||' | LC_ALL=C sort)"
   while IFS= read -r f; do
     [[ -z "$f" ]] && continue
@@ -172,6 +180,24 @@ if [[ -n "$VERIFY_PKG" ]]; then
 fi
 
 # ---------- 构建/复用镜像 ----------
+GIT_COMMIT="$(git rev-parse HEAD 2>/dev/null || echo nogit)"
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1 && [[ -n "$(git status --porcelain 2>/dev/null | head -1)" ]]; then
+  GIT_DIRTY=1
+else
+  GIT_DIRTY=0
+fi
+if [[ -n "${SOURCE_DATE_EPOCH:-}" ]]; then
+  if date -u -r "$SOURCE_DATE_EPOCH" +%Y-%m-%dT%H:%M:%SZ >/dev/null 2>&1; then
+    BUILT_AT="$(date -u -r "$SOURCE_DATE_EPOCH" +%Y-%m-%dT%H:%M:%SZ)"
+  else
+    BUILT_AT="$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y-%m-%dT%H:%M:%SZ)"
+  fi
+else
+  BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+fi
+if [[ "$LAYOUT_ONLY" -eq 1 ]]; then BUILD_MODE=layout-only; elif [[ "$SKIP_BUILD" -eq 1 ]]; then BUILD_MODE=reuse; else BUILD_MODE=build; fi
+IMAGE_LABELS=(--label "org.opencontainers.image.version=$VERSION" --label "org.opencontainers.image.revision=$GIT_COMMIT" --label "org.opencontainers.image.created=$BUILT_AT" --label "org.opencontainers.image.title=yaji" --label "yaji.build.mode=$BUILD_MODE")
+
 if [[ "$SKIP_BUILD" -eq 1 ]]; then
   echo "== 复用已存在镜像（--skip-build）：yaji-app:${VERSION} / yaji-frontend:${VERSION} =="
   for img in "yaji-app:${VERSION}" "yaji-frontend:${VERSION}"; do
@@ -183,11 +209,13 @@ else
   docker build --platform "$PLATFORM" \
     --build-arg GO_IMAGE="$GO_IMAGE" \
     --build-arg RUNTIME_IMAGE="$RUNTIME_IMAGE" \
+    "${IMAGE_LABELS[@]}" \
     -t "yaji-app:$VERSION" backend
   echo "== 构建前端镜像 yaji-frontend:${VERSION}（${PLATFORM}） =="
   docker build --platform "$PLATFORM" \
     --build-arg NODE_IMAGE="$NODE_IMAGE" \
     --build-arg NGINX_IMAGE="$NGINX_IMAGE" \
+    "${IMAGE_LABELS[@]}" \
     -t "yaji-frontend:$VERSION" web
 fi
 
@@ -230,22 +258,6 @@ chmod 644 "$PKG/README.md" "$PKG/docker-compose.yml" "$PKG/yaji.env.example" "$P
 if [[ -f "$PKG/verify-restore.sh" ]]; then chmod +x "$PKG/verify-restore.sh"; fi
 
 COMPOSE_SHA="$(sha256_file "$PKG/docker-compose.yml")"
-GIT_COMMIT="$(git rev-parse HEAD 2>/dev/null || echo nogit)"
-if git rev-parse --is-inside-work-tree >/dev/null 2>&1 && [[ -n "$(git status --porcelain 2>/dev/null | head -1)" ]]; then
-  GIT_DIRTY=1
-else
-  GIT_DIRTY=0
-fi
-if [[ -n "${SOURCE_DATE_EPOCH:-}" ]]; then
-  if date -u -r "$SOURCE_DATE_EPOCH" +%Y-%m-%dT%H:%M:%SZ >/dev/null 2>&1; then
-    BUILT_AT="$(date -u -r "$SOURCE_DATE_EPOCH" +%Y-%m-%dT%H:%M:%SZ)"
-  else
-    BUILT_AT="$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y-%m-%dT%H:%M:%SZ)"
-  fi
-else
-  BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-fi
-if [[ "$LAYOUT_ONLY" -eq 1 ]]; then BUILD_MODE=layout-only; elif [[ "$SKIP_BUILD" -eq 1 ]]; then BUILD_MODE=reuse; else BUILD_MODE=build; fi
 
 # 镜像清单（image ID 在 docker save/load 后保持不变，安装端据此核对）。
 {
@@ -275,6 +287,81 @@ EOF
 printf 'version=%s\narch=%s\nbuild_mode=%s\ngit_commit=%s\ngit_dirty=%s\nbuilt_at=%s\ncompose_sha256=%s\n' \
   "$VERSION" "$PLATFORM" "$BUILD_MODE" "$GIT_COMMIT" "$GIT_DIRTY" "$BUILT_AT" "$COMPOSE_SHA" >"$PKG/VERSION"
 chmod 644 "$PKG/VERSION" "$PKG/images.manifest.tsv" "$PKG/images.manifest.md"
+
+# ---------- 镜像 inventory / OS 包 SBOM（可追溯产物；不是 SPDX/CycloneDX 全量 SBOM） ----------
+echo "== 生成 images.sbom.json（镜像 ID/layer/labels + 容器内 OS 包清单） =="
+SBOM_TMP="$(mktemp -d)"
+cleanup_sbom() { rm -rf "$SBOM_TMP"; }
+trap cleanup_sbom EXIT
+# 不运行容器进程（避免 apk/dpkg 在受限环境挂起）：create 后只 cp 包数据库文件。
+sbom_pkglist() {
+  local image="$1" cid=""
+  cid="$(docker create "$image" 2>/dev/null || true)"
+  [[ -n "$cid" ]] || return 0
+  docker cp "$cid:/lib/apk/db/installed" - 2>/dev/null | tar -xO 2>/dev/null | \
+    awk '/^P:/{name=substr($0,3)} /^V:/{ver=substr($0,3); if(name!=""){print name "\t" ver; name=""}}' || true
+  docker cp "$cid:/var/lib/dpkg/status" - 2>/dev/null | tar -xO 2>/dev/null | \
+    awk '/^Package:/{name=$2} /^Version:/{ver=$2; if(name!=""){print name "\t" ver; name=""}}' || true
+  docker rm -f "$cid" >/dev/null 2>&1 || true
+}
+for pair in "yaji-app:yaji-app:${VERSION}" "yaji-frontend:yaji-frontend:${VERSION}" "runtime-db:${POSTGRES_IMAGE}" "runtime-object-store:${RUSTFS_IMAGE}"; do
+  role="${pair%%:*}"; image="${pair#*:}"
+  docker image inspect "$image" >"$SBOM_TMP/${role}.inspect.json"
+  sbom_pkglist "$image" >"$SBOM_TMP/${role}.packages.txt"
+done
+python3 - "$PKG/images.sbom.json" "$SBOM_TMP" "$VERSION" "$BUILD_MODE" "$GIT_COMMIT" "$GIT_DIRTY" "$BUILT_AT" "$PLATFORM" <<'PYSBOM'
+import json, sys, os
+out, tmp, version, mode, commit, dirty, built, platform = sys.argv[1:9]
+roles = [("yaji-app", "yaji-app"), ("yaji-frontend", "yaji-frontend"),
+         ("runtime-db", "runtime-db"), ("runtime-object-store", "runtime-object-store")]
+images = []
+for role, _ in roles:
+    inspect = json.load(open(os.path.join(tmp, role + ".inspect.json")))
+    info = inspect[0] if isinstance(inspect, list) and inspect else {}
+    cfg = info.get("Config") or {}
+    labels = cfg.get("Labels") or {}
+    raw_pkgs = [ln.strip() for ln in open(os.path.join(tmp, role + ".packages.txt"), encoding="utf-8", errors="replace") if ln.strip()]
+    packages = []
+    for ln in raw_pkgs:
+        if "	" in ln:
+            name, ver = ln.split("	", 1)
+        else:
+            # apk: name-version-release，取第一个数字前的最后一段作为 name 的粗略切分
+            cut = ln.rfind("-")
+            cut2 = ln[:cut].rfind("-") if cut > 0 else -1
+            if cut2 > 0:
+                name, ver = ln[:cut2], ln[cut2+1:]
+            else:
+                name, ver = ln, ""
+        packages.append({"name": name, "version": ver})
+    images.append({
+        "role": role,
+        "image": (info.get("RepoTags") or [""])[0],
+        "imageId": info.get("Id"),
+        "repoDigests": info.get("RepoDigests") or [],
+        "os": info.get("Os"),
+        "architecture": info.get("Architecture"),
+        "labels": labels,
+        "layers": (info.get("RootFS") or {}).get("Layers") or [],
+        "osPackages": packages,
+    })
+doc = {
+    "schema": "yaji-image-inventory/v1",
+    "note": "镜像 ID/layer/labels 与容器内 OS 包清单；不是 SPDX/CycloneDX 全量 SBOM。应用依赖见 backend/vendor、go.sum、web/pnpm-lock.yaml。",
+    "version": version,
+    "buildMode": mode,
+    "gitCommit": commit,
+    "gitDirty": dirty == "1",
+    "builtAt": built,
+    "platform": platform,
+    "images": images,
+}
+json.dump(doc, open(out, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+print(f"SBOM 写入 {out}：images={len(images)} packages={sum(len(i['osPackages']) for i in images)}")
+PYSBOM
+chmod 644 "$PKG/images.sbom.json"
+trap - EXIT
+cleanup_sbom
 
 # ---------- 预载镜像（正式包） ----------
 if [[ "$LAYOUT_ONLY" -eq 1 ]]; then
@@ -317,6 +404,38 @@ fi
   sha256_file "yaji-release-$VERSION-$ARCH.tar.gz" >"yaji-release-$VERSION-$ARCH.tar.gz.sha256"
 )
 
+# ---------- 包摘要（build labels / SBOM / 包 SHA / 实际镜像 ID） ----------
+ARCHIVE_SHA="$(sha256_file "$DIST/yaji-release-$VERSION-$ARCH.tar.gz")"
+PACKAGE_SUMS_SHA="$(sha256_file "$PKG/SHA256SUMS")"
+SBOM_SHA="$(sha256_file "$PKG/images.sbom.json")"
+python3 - "$DIST/yaji-release-$VERSION-$ARCH.summary.json" <<PYSUMMARY
+import json
+doc = {
+    "schema": "yaji-release-summary/v1",
+    "version": "${VERSION}",
+    "arch": "${PLATFORM}",
+    "buildMode": "${BUILD_MODE}",
+    "gitCommit": "${GIT_COMMIT}",
+    "gitDirty": ${GIT_DIRTY},
+    "builtAt": "${BUILT_AT}",
+    "composeSha256": "${COMPOSE_SHA}",
+    "archiveFile": "yaji-release-${VERSION}-${ARCH}.tar.gz",
+    "archiveSha256": "${ARCHIVE_SHA}",
+    "packageSha256SumsSha256": "${PACKAGE_SUMS_SHA}",
+    "imagesSbomSha256": "${SBOM_SHA}",
+    "images": [
+        {"role": "yaji-app", "image": "yaji-app:${VERSION}", "imageId": "$(image_id "yaji-app:${VERSION}")"},
+        {"role": "yaji-frontend", "image": "yaji-frontend:${VERSION}", "imageId": "$(image_id "yaji-frontend:${VERSION}")"},
+        {"role": "runtime-db", "image": "${POSTGRES_IMAGE}", "imageId": "$(image_id "$POSTGRES_IMAGE")"},
+        {"role": "runtime-object-store", "image": "${RUSTFS_IMAGE}", "imageId": "$(image_id "$RUSTFS_IMAGE")"},
+    ],
+    "layoutOnly": ${LAYOUT_ONLY},
+    "hasImagesTarGz": $( [[ "$LAYOUT_ONLY" -eq 1 ]] && echo False || echo True ),
+}
+json.dump(doc, open("$DIST/yaji-release-${VERSION}-${ARCH}.summary.json", "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+PYSUMMARY
+
 echo "发行包：$DIST/yaji-release-$VERSION-$ARCH.tar.gz"
 cat "$DIST/yaji-release-$VERSION-$ARCH.tar.gz.sha256"
-echo "目录：${PKG}（$( [[ "$LAYOUT_ONLY" -eq 1 ]] && echo 'layout-only：不含预载镜像' || echo '含预载镜像 images.tar.gz' )）"
+echo "包摘要：$DIST/yaji-release-$VERSION-$ARCH.summary.json"
+echo "目录：${PKG}（$( [[ "$LAYOUT_ONLY" -eq 1 ]] && echo 'layout-only：不含预载镜像（非正式包）' || echo '含预载镜像 images.tar.gz' )）"

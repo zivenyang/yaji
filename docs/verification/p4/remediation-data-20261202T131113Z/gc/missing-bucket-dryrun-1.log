@@ -1,0 +1,2 @@
+time=2026-12-02T13:04:09.917Z level=ERROR msg="blob GC/对账/孤儿扫描失败" error="registry: 列举 blob 对象失败: operation error S3: ListObjectsV2, https response error StatusCode: 404, RequestID: 385d2a32-b60b-40a4-9c7e-6a8007fc548f, HostID: , NoSuchBucket: The specified bucket does not exist"
+exit status 1

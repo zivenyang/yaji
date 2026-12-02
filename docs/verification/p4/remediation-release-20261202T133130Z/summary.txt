@@ -1,0 +1,6 @@
+result=success
+from_version=0.1.0-oldbase
+to_version=0.2.0-p4fix
+finished_at=2026-12-02T13:31:02Z
+backup=/tmp/yaji-p4fix-backups/pre-upgrade-final
+backup_result=ok

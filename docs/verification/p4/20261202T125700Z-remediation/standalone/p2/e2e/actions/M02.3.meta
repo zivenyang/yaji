@@ -1,0 +1,16 @@
+{
+  "id": "M02.3",
+  "label": "详情 commentCount/comments 更新",
+  "method": "GET",
+  "path": "/api/works/wk_o3i59a75m02qagf948j0/issues/1",
+  "httpStatus": "200",
+  "bytes": 1159,
+  "sha256": "eef6e60631f7900f5bf3207fa8f5abd15b95914154e2c53ae85a3fbb0f2346d7",
+  "headers": {
+    "cache-control": "public, max-age=30, must-revalidate",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "1159"
+  },
+  "storedBytes": 1592,
+  "storedSha256": "bb05174db86fa851f74babe1cf4ba6b1a04e295e62e7c3401fa0de9b5a0369e3"
+}

@@ -41,7 +41,13 @@ type Server struct {
 	mux   *http.ServeMux
 
 	directoryLogin DirectoryLoginFunc
+	// limiter 是 OAuth 入口限流（动态注册 / 授权登录 / token 兑换），单实例进程内。
+	// 授权页 GET 不计入；POST approve/deny 与密码登录计入，防暴力破解与注册滥用。
+	limiter *httpx.RateLimiter
 }
+
+// SetRateLimiter 注入实例级 OAuth 入口限流器（nil=禁用）。
+func (s *Server) SetRateLimiter(l *httpx.RateLimiter) { s.limiter = l }
 
 // SetDirectoryLogin 启用授权页上的目录账号登录入口。未设置时只显示本地账号
 // 登录，LDAP 用户仍可先在主站登录后再打开授权页。
@@ -67,7 +73,40 @@ func New(cfg *config.Config, store *db.Store) *Server {
 	return s
 }
 
-func (s *Server) Handler() http.Handler { return s.mux }
+func (s *Server) Handler() http.Handler { return s.withRateLimit(s.mux) }
+
+// oauthRateLimitedPaths 是需要限流的 OAuth 写入口：动态注册、授权同意/登录、token 兑换。
+var oauthRateLimitedPaths = map[string]bool{
+	"/oauth/register":  true,
+	"/oauth/authorize": true,
+	"/oauth/token":     true,
+}
+
+// withRateLimit 对 OAuth 写入口按真实客户端 IP 做实例级限流；
+// 超限 429 + error=rate_limited + Retry-After（单实例进程内，重启清零）。
+func (s *Server) withRateLimit(next http.Handler) http.Handler {
+	if s.limiter == nil || !s.limiter.Enabled() {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && oauthRateLimitedPaths[r.URL.Path] {
+			ip := s.Cfg.ClientIP(r.RemoteAddr, r.Header.Get("X-Forwarded-For"))
+			if ok, retryAfter := s.limiter.Allow("ip:" + ip); !ok {
+				seconds := int((retryAfter + time.Second - 1) / time.Second)
+				if seconds < 1 {
+					seconds = 1
+				}
+				w.Header().Set("Retry-After", fmt.Sprintf("%d", seconds))
+				w.Header().Set("Cache-Control", "no-store")
+				httpx.WriteJSON(w, http.StatusTooManyRequests, map[string]any{
+					"error": "rate_limited", "error_description": "请求过于频繁，请稍后重试",
+				})
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
 
 func (s *Server) handleAuthServerMetadata(w http.ResponseWriter, r *http.Request) {
 	origin := strings.TrimRight(s.Cfg.PublicOrigin, "/")
@@ -335,12 +374,22 @@ func (s *Server) handleAuthorizePage(w http.ResponseWriter, r *http.Request) {
 	if len(scopes) == 0 {
 		scopes = append([]string{}, DefaultScopes...)
 	}
+	// 请求 scope 必须 ⊆ 客户端注册 scope；授权页只展示交集，不把注册范围扩大。
+	clientSet := absoluteScopeSet(client.Scope)
+	for _, sc := range scopes {
+		if !clientSet[sc] {
+			writeOAuthError(w, http.StatusBadRequest, "invalid_scope", "请求 scope 超出该客户端注册范围: "+sc)
+			return
+		}
+	}
+	scopes = intersectScopeList(scopes, clientSet)
 	signed := s.signState(&authorizeState{
 		ClientID: client.ID, RedirectURI: redirectURI, State: state, Scopes: scopes,
 		Challenge: challenge, ExpiresUnix: time.Now().Add(10 * time.Minute).Unix(),
 	})
 	s.setConsentCookie(w, signed)
-	actor, _ := s.Auth.Resolve(r)
+	// 委托决定只能来自浏览器 Cookie 会话；Bearer 不得出现在授权页。
+	actor, _ := s.Auth.ResolveCookieSession(r)
 	data := authorizePageData{ClientName: client.ClientName, Scopes: scopes, SignedState: signed, LDAPEnabled: s.directoryLogin != nil}
 	if actor != nil {
 		data.LoggedIn = true
@@ -382,7 +431,8 @@ func (s *Server) handleAuthorizeSubmit(w http.ResponseWriter, r *http.Request) {
 		writeOAuthError(w, http.StatusBadRequest, "invalid_request", "decision 必须为 approve 或 deny")
 		return
 	}
-	actor, _ := s.Auth.Resolve(r)
+	// 只接受浏览器会话（Cookie）；Bearer/Web API 凭证不能代表用户完成委托。
+	actor, _ := s.Auth.ResolveCookieSession(r)
 	if actor == nil {
 		username := strings.TrimSpace(r.FormValue("username"))
 		password := r.FormValue("password")
@@ -399,12 +449,12 @@ func (s *Server) handleAuthorizeSubmit(w http.ResponseWriter, r *http.Request) {
 		s.Auth.SetCookies(w, token, csrf)
 		actor = &auth.Actor{User: *u, AuthType: auth.AuthCookie}
 	}
-	granted := make([]string, 0, len(st.Scopes))
-	for _, sc := range st.Scopes {
-		if sc == auth.ScopeAdmin && !actor.IsAdmin() {
-			continue
-		}
-		granted = append(granted, sc)
+	// grant = 请求 scope ∩ 客户端注册 scope ∩ 当前浏览器会话可授予 scope；
+	// 管理员 scope 需账号角色 admin（token 只存交集结果，不用角色推导代表 grant）。
+	granted, registeredOK := intersectRequestedScopes(st.Scopes, client.Scope, actor)
+	if !registeredOK {
+		s.renderAuthorizeError(w, client, st, "请求作用域超出客户端注册范围")
+		return
 	}
 	if len(granted) == 0 {
 		s.renderAuthorizeError(w, client, st, "当前账号没有可授予的请求作用域")
@@ -524,8 +574,13 @@ func (s *Server) tokenAuthorizationCode(w http.ResponseWriter, r *http.Request, 
 		if err != nil || tag.RowsAffected() != 1 {
 			return fmt.Errorf("invalid_grant")
 		}
-		access, refresh, expiresIn, err = s.issueTokens(r.Context(), tx, client.ID, oc.UserID, oc.Scope, "")
-		scope = oc.Scope
+		// 兑换时再次与客户端注册 scope 取交集（防御客户端 scope 事后收窄/历史码）。
+		granted := intersectScopeList(strings.Fields(oc.Scope), absoluteScopeSet(client.Scope))
+		if len(granted) == 0 {
+			return fmt.Errorf("invalid_grant")
+		}
+		access, refresh, expiresIn, err = s.issueTokens(r.Context(), tx, client.ID, oc.UserID, strings.Join(granted, " "), "")
+		scope = strings.Join(granted, " ")
 		return err
 	})
 	if err != nil {
@@ -563,8 +618,12 @@ func (s *Server) tokenRefresh(w http.ResponseWriter, r *http.Request, client *mo
 		if _, err := tx.Exec(r.Context(), `update oauth_tokens set revoked_at=now() where id=$1`, tok.ID); err != nil {
 			return err
 		}
-		access, refresh, expiresIn, err = s.issueTokens(r.Context(), tx, client.ID, tok.UserID, tok.Scope, tok.FamilyID)
-		scope = tok.Scope
+		granted := intersectScopeList(strings.Fields(tok.Scope), absoluteScopeSet(client.Scope))
+		if len(granted) == 0 {
+			return fmt.Errorf("invalid_grant")
+		}
+		access, refresh, expiresIn, err = s.issueTokens(r.Context(), tx, client.ID, tok.UserID, strings.Join(granted, " "), tok.FamilyID)
+		scope = strings.Join(granted, " ")
 		return err
 	})
 	if err != nil {
@@ -673,6 +732,58 @@ func parseScopes(raw string) ([]string, bool) {
 		}
 	}
 	return out, true
+}
+
+// absoluteScopeSet 把空格分隔的 scope 串转为集合。
+func absoluteScopeSet(raw string) map[string]bool {
+	set := map[string]bool{}
+	for _, sc := range strings.Fields(raw) {
+		set[sc] = true
+	}
+	return set
+}
+
+// intersectScopeList 按 requested 顺序保留同时出现在所有 allowed 集合中的 scope。
+func intersectScopeList(requested []string, allowed ...map[string]bool) []string {
+	out := make([]string, 0, len(requested))
+	for _, sc := range requested {
+		ok := true
+		for _, set := range allowed {
+			if !set[sc] {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			out = append(out, sc)
+		}
+	}
+	return out
+}
+
+// sessionGrantedScopeSet 是 Web Cookie 会话可授予的 scope：前四项隐含，
+// admin 只在账号角色为 admin 时授予（角色不替代 OAuth grant，token 仍只存交集中的 scope）。
+func sessionGrantedScopeSet(actor *auth.Actor) map[string]bool {
+	set := map[string]bool{
+		auth.ScopeRead: true, auth.ScopeSocial: true, auth.ScopeFeedback: true, auth.ScopePublish: true,
+	}
+	if actor != nil && actor.IsAdmin() {
+		set[auth.ScopeAdmin] = true
+	}
+	return set
+}
+
+// intersectRequestedScopes 校验请求 scope 必须 ⊆ 客户端注册 scope，
+// 并与浏览器会话可授予 scope 取交集；返回交集（保持请求顺序）与是否全部被注册允许。
+func intersectRequestedScopes(requested []string, clientScope string, actor *auth.Actor) ([]string, bool) {
+	clientSet := absoluteScopeSet(clientScope)
+	for _, sc := range requested {
+		if !clientSet[sc] {
+			return nil, false
+		}
+	}
+	granted := intersectScopeList(requested, clientSet, sessionGrantedScopeSet(actor))
+	return granted, true
 }
 
 func normalizeScopeString(raw string, def []string) string {

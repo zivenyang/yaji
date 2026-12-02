@@ -24,6 +24,9 @@ var ErrNotFound = errors.New("object not found")
 // Store 是制品对象的最小接口。所有读取结果都在内存中（首版单包上限 10MiB）。
 type Store interface {
 	EnsureBucket(ctx context.Context) error
+	// BucketHealth 是只读存活探测：确认 bucket 存在/可访问，不创建、不写入。
+	// 与 Get 的 404 归一不同：bucket 缺失/无权限必须返回错误，供 /healthz 区分“缺桶”与“缺 key”。
+	BucketHealth(ctx context.Context) error
 	Put(ctx context.Context, key string, data []byte, contentType string) error
 	Get(ctx context.Context, key string) ([]byte, error)
 	Delete(ctx context.Context, key string) error
@@ -53,6 +56,14 @@ func NewS3(ctx context.Context, endpoint, accessKey, secretKey, bucket, region s
 		o.UsePathStyle = true
 	})
 	return &S3{client: client, bucket: bucket}, nil
+}
+
+// BucketHealth 只做 HeadBucket 只读探测（不创建桶），供健康检查区分桶级/对象级失败。
+func (s *S3) BucketHealth(ctx context.Context) error {
+	if _, err := s.client.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(s.bucket)}); err != nil {
+		return fmt.Errorf("bucket 健康探测失败: %w", err)
+	}
+	return nil
 }
 
 // EnsureBucket 自动创建私有 bucket（HeadBucket -> CreateBucket）。RustFS 默认私有。
@@ -144,6 +155,9 @@ type memoryObject struct {
 func NewMemory() *Memory { return &Memory{objects: map[string]memoryObject{}} }
 
 func (m *Memory) EnsureBucket(context.Context) error { return nil }
+
+// BucketHealth 内存实现恒可用。
+func (m *Memory) BucketHealth(context.Context) error { return nil }
 
 func (m *Memory) Put(_ context.Context, key string, data []byte, contentType string) error {
 	m.mu.Lock()

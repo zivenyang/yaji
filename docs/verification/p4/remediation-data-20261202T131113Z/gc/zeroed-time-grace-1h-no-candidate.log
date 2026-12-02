@@ -1,0 +1,3 @@
+=== blob GC（DRY-RUN，older-than=1h0m0s，limit=200）===
+候选=0 已删除=0 失败=0 暂停漂移=0 缺引用行=0
+宽限口径：blobs.created_at：ref_count>0 时为对象创建时间；归零时由 Release 更新为真实归零时间

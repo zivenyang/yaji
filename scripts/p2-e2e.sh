@@ -447,7 +447,20 @@ for line in hdrs:
     lk = k.strip().lower()
     if lk in keep:
         selected[lk] = v.strip()
-meta = {"id": cid, "label": label, "method": method, "path": path,
+def scrub_path(p):
+    if "?" not in p:
+        return p
+    base, q = p.split("?", 1)
+    masked = []
+    for kv in q.split("&"):
+        k, sep, v = kv.partition("=")
+        if k.lower() in {"state", "code", "token", "ticket", "access_token", "refresh_token",
+                         "id_token", "code_verifier", "csrf", "sig", "signature", "password"}:
+            masked.append(k + ("=<redacted>" if sep else ""))
+        else:
+            masked.append(kv)
+    return base + "?" + "&".join(masked)
+meta = {"id": cid, "label": label, "method": method, "path": scrub_path(path),
         "httpStatus": code, "bytes": len(raw),
         "sha256": hashlib.sha256(raw).hexdigest(), "headers": selected}
 try:

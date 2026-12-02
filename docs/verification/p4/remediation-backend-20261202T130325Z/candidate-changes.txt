@@ -1,0 +1,17 @@
+ M backend/internal/api/health.go
+ M backend/internal/api/health_test.go
+ M backend/internal/api/server.go
+ M backend/internal/auth/auth.go
+ M backend/internal/auth/auth_cookie_test.go
+ M backend/internal/config/config.go
+ M backend/internal/config/config_test.go
+ M backend/internal/gitimport/gitimport.go
+ M backend/internal/gitimport/gitimport_test.go
+ M backend/internal/mcp/handler.go
+ M backend/internal/mcp/handler_test.go
+ M backend/internal/oauth/oauth.go
+ M backend/internal/storage/storage.go
+?? backend/internal/api/mcp_auth.go
+?? backend/internal/api/mcp_auth_test.go
+?? backend/internal/oauth/scope_test.go
+?? backend/internal/storage/bucket_health_test.go

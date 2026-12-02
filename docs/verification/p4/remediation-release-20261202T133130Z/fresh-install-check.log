@@ -1,0 +1,11 @@
+警告：layout-only 验证包：不包含预载镜像，依赖目标机已有镜像；不得作为正式分发包
+校验发行包文件摘要…
+检查预载镜像清单（不联网、不构建）…
+校验渲染后的 compose（基础 compose + 可选 overlay；project=yaji-p4fix-fresh-db8c3c）…
+CONFIG_OK
+预检通过：
+  发行版本：0.2.0-p4fix（linux/arm64）
+  compose 项目：yaji-p4fix-fresh-db8c3c
+  预载镜像：4 个（ID/架构均与清单一致）
+  配置文件：yaji.env
+  未启动任何容器（--check）

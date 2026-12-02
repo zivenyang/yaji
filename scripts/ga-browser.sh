@@ -33,6 +33,14 @@ command -v node >/dev/null 2>&1 || { echo "BLOCKED 缺少 node" >&2; exit 3; }
 
 ga_gate_init "browser" "ga-browser.sh"
 ga_setup_trap
+ga_require BROWSER-WEB-BUILD
+ga_require BROWSER-EXIT
+ga_require BROWSER-MATRIX
+ga_require BROWSER-SUMMARY-VALID
+ga_require BROWSER-SHOTS
+ga_require ISO-STACK-CLEANUP
+ga_require_min_checks 300
+BROWSER_MIN_SHOTS="${BROWSER_MIN_SHOTS:-48}"
 {
   echo "chromeBin=$CHROME_BIN"
   echo "chromeVersion=$("$CHROME_BIN" --version 2>/dev/null || echo unknown)"
@@ -82,13 +90,24 @@ shots="$(grep -oE 'screenshots=[0-9]+' "$GA_GATE_DIR/logs/browser.log" | tail -1
 csp="$(grep -oE 'cspViolations=[0-9]+' "$GA_GATE_DIR/logs/browser.log" | tail -1 | cut -d= -f2 || true)"
 [[ -n "$csp" ]] && echo "cspViolations=$csp" >>"$GA_GATE_DIR/metadata.txt"
 
-if [[ "$browser_rc" -ne 0 && "${bfail:-0}" -eq 0 ]]; then
+if [[ "$browser_rc" -eq 0 ]]; then
+  ga_check_pass "BROWSER-EXIT" "浏览器脚本真实退出码 0"
+else
   ga_check_fail "BROWSER-EXIT" "浏览器脚本异常退出（exit=${browser_rc}，见 logs/browser.log）"
 fi
 if [[ "${bfail:-0}" -gt 0 ]]; then
   ga_check_fail "BROWSER-MATRIX" "浏览器矩阵存在失败项（${bfail}）"
+else
+  ga_check_pass "BROWSER-MATRIX" "浏览器矩阵 0 失败项"
 fi
-[[ -n "$shots" && "${shots:-0}" -ge 36 ]] && ga_check_pass "BROWSER-SHOTS" "截图数量达标（${shots}）" || ga_check_fail "BROWSER-SHOTS" "截图数量不足（${shots:-0}）"
+[[ -n "$shots" && "${shots:-0}" -ge "$BROWSER_MIN_SHOTS" ]] && ga_check_pass "BROWSER-SHOTS" "截图数量达标（${shots} >= ${BROWSER_MIN_SHOTS}）" || ga_check_fail "BROWSER-SHOTS" "截图数量不足（${shots:-0} < ${BROWSER_MIN_SHOTS}）"
+summary="$(grep -E '^BROWSER-SUMMARY ' "$GA_GATE_DIR/logs/browser.log" | tail -1 || true)"
+console_err="$(grep -oE 'consoleErrors=[0-9]+' "$GA_GATE_DIR/logs/browser.log" | tail -1 | cut -d= -f2 || true)"
+if [[ -n "$summary" ]] && printf '%s' "$summary" | grep -qE 'fail=0' && printf '%s' "$summary" | grep -qE 'cspViolations=0' && [[ "${console_err:-1}" == "0" ]] && printf '%s' "$summary" | grep -qE "pass=([3-9][0-9]{2,})"; then
+  ga_check_pass "BROWSER-SUMMARY-VALID" "浏览器汇总严格通过（fail=0 cspViolations=0 consoleErrors=0 pass>=294）"
+else
+  ga_check_fail "BROWSER-SUMMARY-VALID" "浏览器汇总不满足严格通过" "summary=${summary:-none} consoleErrors=${console_err:-?}"
+fi
 
 ga_stack_down || true
 

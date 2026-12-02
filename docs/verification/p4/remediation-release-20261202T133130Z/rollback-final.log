@@ -1,0 +1,38 @@
+==> 1/6 校验旧包 0.1.0-oldbase（SHA256SUMS/清单/镜像绑定）
+警告：旧清单角色 runtime-db 为 RepoDigest 形式，无法在 docker load 后复核 image ID；仅校验镜像存在/架构
+警告：旧清单角色 runtime-object-store 为 RepoDigest 形式，无法在 docker load 后复核 image ID；仅校验镜像存在/架构
+==> 2/6 校验旧 compose 渲染与备份引用
+==>    预升级备份存在：/tmp/yaji-p4fix-backups/pre-upgrade-final（数据回滚步骤见 docs/upgrade-deploy.md）
+==> 3/6 切换 env 版本：0.2.0-p4fix → 0.1.0-oldbase
+==> 4/6 启动旧版本（旧 compose，不拉取、不构建）
+ Container yaji-p4fix-upg-b67850-rustfs-1 Recreate 
+ Container yaji-p4fix-upg-b67850-postgres-1 Recreate 
+ Container yaji-p4fix-upg-b67850-rustfs-1 Recreated 
+ Container yaji-p4fix-upg-b67850-postgres-1 Recreated 
+ Container yaji-p4fix-upg-b67850-app-1 Recreate 
+ Container yaji-p4fix-upg-b67850-app-1 Recreated 
+ Container yaji-p4fix-upg-b67850-frontend-1 Recreate 
+ Container yaji-p4fix-upg-b67850-frontend-1 Recreated 
+ Container yaji-p4fix-upg-b67850-postgres-1 Starting 
+ Container yaji-p4fix-upg-b67850-rustfs-1 Starting 
+ Container yaji-p4fix-upg-b67850-postgres-1 Started 
+ Container yaji-p4fix-upg-b67850-postgres-1 Waiting 
+ Container yaji-p4fix-upg-b67850-rustfs-1 Started 
+ Container yaji-p4fix-upg-b67850-postgres-1 Healthy 
+ Container yaji-p4fix-upg-b67850-app-1 Starting 
+ Container yaji-p4fix-upg-b67850-app-1 Started 
+ Container yaji-p4fix-upg-b67850-app-1 Waiting 
+ Container yaji-p4fix-upg-b67850-app-1 Healthy 
+ Container yaji-p4fix-upg-b67850-frontend-1 Starting 
+ Container yaji-p4fix-upg-b67850-frontend-1 Started 
+==> 5/6 等待健康并核对实际运行镜像 ID
+PASS 运行镜像绑定 yaji-p4fix-upg-b67850-app-1 image_id=84d20fd17da54b558b805eeaf9c26c6acb9bc53df8dc7c6920cf5208ef530d78
+PASS 运行镜像绑定 yaji-p4fix-upg-b67850-frontend-1 image_id=1d0ab359e6afa052a1674dab1a3c110b03d15a919944e892e3e82021ed29f4e3
+WARN 旧清单角色 runtime-db 无法复核 image ID；已校验 image ref=postgres:16-alpine
+WARN 旧清单角色 runtime-object-store 无法复核 image ID；已校验 image ref=rustfs/rustfs:1.0.7
+==> 6/6 回滚后 smoke
+
+回滚完成：0.2.0-p4fix → 0.1.0-oldbase（project=yaji-p4fix-upg-b67850）
+  当前包目录：/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/dist/yaji-release-0.1.0-oldbase-arm64
+  env 备份：/tmp/yaji-p4fix-upg.env.bak-pre-rollback-20261202T133102Z
+  数据回滚（如需）：按 docs/upgrade-deploy.md 用 /tmp/yaji-p4fix-backups/pre-upgrade-final 恢复到全新项目；不要覆盖当前现场卷。

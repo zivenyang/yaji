@@ -1,0 +1,16 @@
+{
+  "id": "S02_login_owner",
+  "label": "所有者登录（linjian）",
+  "method": "POST",
+  "path": "/api/auth/login",
+  "httpStatus": "200",
+  "bytes": 252,
+  "sha256": "687892cbad9e8d9f18d9394b7876cf571df2343f523ff4982b98f8268ef95c0c",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "252"
+  },
+  "storedBytes": 271,
+  "storedSha256": "28f654f4431752eb09940c1a8ddbbcf1890165b8ffe0b18801fc68afab5b17ba"
+}
