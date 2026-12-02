@@ -71,7 +71,7 @@
 | RustFS 卷级快照绑定 Docker | 迁移存储需另案 | 恢复演练、对象 SHA 核对、文档 | 待签 | OPEN |
 | OIDC/真实 LDAP/外部审批未现场验收 | 部署需现场配置 | 默认关闭、真实错误、部署前检查表 | 待签 | OPEN |
 | 浏览器矩阵覆盖不完全交叉 | 个别组合未验 | 记录缺口、后续补测 | 待签 | OPEN |
-| 当前开发栈存在 22 个被私有历史测试作品引用的 blobs 行缺失（pre-P4 备份同样存在） | 这些私有测试版本的文件下载可能 404；不影响公开可分发版本对象 | `verify-storage`/reconcile 显式报告；不自动删/补；生产升级必须跑 verify-storage，缺失时按备份或重传处理 | lead（待用户确认） | OPEN-ACCEPTED |
+| 真实 0015 备份存在 22 个被版本引用的缺 blob 行、92 个无 dist/manifest 遗留版本（publicImpact=11 版本/8 个公开作品，含 seed 测试作品；4 个已发布公开版本缺少归档 CAS 预览入口） | 这些版本的文件下载/预览可能 404；不能写成“仅私有、不影响公开” | `yaji-admin verify-storage` 已 fail-closed 全量列出（`remediation-data-*`）；不得自动删除/补行；生产升级前必须由数据所有者修复/重传/下架，或具名接受；`verify-restore` 对历史备份会 FAIL/INCOMPLETE | 用户/数据所有者（待签） | OPEN |
 | 完整 `images.tar.gz` 未在本机生成（Docker Hub/Alpine CDN 不可达、磁盘不足） | 发行包只做了 layout-only + 预载镜像安装/升级/回滚演练 | release-build 脚本已硬化；发布构建机必须实跑一次完整包并归档 SHA256SUMS | lead（待用户确认） | OPEN-ACCEPTED |
 | 本机 app 验证镜像使用 user-env 运行时（默认 alpine 包下载被网络阻断） | 与发行包默认 alpine 运行时不同，但二进制/vendor/Go1.27.4 相同 | 发行构建机用默认 Alpine runtime 重建并跑 docker-smoke；Dockerfile 已做依赖探测 | lead（待用户确认） | OPEN-ACCEPTED |
 
