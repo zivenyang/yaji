@@ -1,0 +1,16 @@
+runId=ga-20261202-local
+date=2026-12-02
+mainCommit=f2c648e
+gaCodeCommit=9ee2f24
+productCode=1c9ca41
+migrationHead=0016
+mode=fresh
+composeProject=yaji-ga
+instanceId=yaji-ga
+web=http://localhost:18080
+preview=http://127.0.0.1:18081
+mirror=http://127.0.0.1:18090
+postgres=127.0.0.1:55432
+rustfs=127.0.0.1:59000
+dataMigration=none
+oldProject=yaji (stopped; volumes retained, not used by GA)

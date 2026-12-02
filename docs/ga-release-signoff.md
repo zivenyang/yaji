@@ -75,4 +75,4 @@ YAJI_SMOKE_FULL=1 bash scripts/docker-smoke.sh
 - `docs/ga-checklist.md` G22
 - `docs/ga-evidence.md` clean 批次
 - `docs/review/p4-remediation-review-7d972c4.md`
-- 本次全新环境：`docker compose -p yaji-ga ps`、`curl http://localhost:18080/healthz`、`/tmp/yaji-ga-smoke.log`（若保留）
+- 本次全新环境：`docs/verification/ga-20261202-local/`（project/instance/端口/head/结果）、`docker compose -p yaji-ga ps`、`curl http://localhost:18080/healthz`、`/tmp/yaji-ga-smoke.log`

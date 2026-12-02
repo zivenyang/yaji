@@ -1,0 +1,10 @@
+result=PASS
+dockerSmokePass=40
+dockerSmokeFail=0
+fullSmokePass=53
+fullSmokeFail=0
+healthz=200
+migrationHead=0016
+seed=ok
+mirrorHealth=ok
+notes=全新 yaji-ga 项目；未迁移 pre-GA 历史数据；旧 yaji 项目停止并保留卷
