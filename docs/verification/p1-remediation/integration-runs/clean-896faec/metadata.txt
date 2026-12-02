@@ -1,0 +1,13 @@
+runId=clean-896faec
+isolation=1
+gitCommit=ae86304f920c16534e7fd11c5fde4bde0263e0fe
+gitBranch=p4-ga
+project=yaji-it-33d2dbd7
+network=yaji-it-33d2dbd7-net
+dbName=yaji_it_33d2dbd7
+bucket=yaji-it-33d2dbd7
+anonVolumes=f2dcf4a8de65b03b6947dfa28e0f416d5b81f5d3f9e8c8d78ed4f94f6c70471d 8cbe542a528af1660b59bb02485c40b5c733ac47562745c7ac47a92c0621a077
+pgPort=53570
+rustfsPort=53572
+testExit=0
+cleanupFailures=0

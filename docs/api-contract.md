@@ -1,6 +1,6 @@
-# 雅集 API 契约（P3 当前版本，current-only）
+# 雅集 API 契约（P4 GA 冻结基线，current-only）
 
-**状态：** P3（运营统计）当前契约；P1/P2 契约继续有效。**不兼容 pre-P1/pre-P2**：旧字段、旧路由、quality 工作流、by-id 下载、旧审批语义、P1 `feedback` 举报兜底均已删除；发送未知字段按严格 JSON `400 unknown_field`。历史契约见 [legacy/api-contract-first-slice.md](legacy/api-contract-first-slice.md)（无效，仅追溯）。
+**状态：** P4 GA 收口冻结稿（2026-12-02）；P1/P2/P3 契约继续有效。GA 后破坏性变更必须升协议版本 + 迁移 + 独立评审，见 [compatibility-policy.md](compatibility-policy.md)。**不兼容 pre-P1/pre-P2**：旧字段、旧路由、quality 工作流、by-id 下载、旧审批语义、P1 `feedback` 举报兜底均已删除；发送未知字段按严格 JSON `400 unknown_field`。历史契约见 [legacy/api-contract-first-slice.md](legacy/api-contract-first-slice.md)（无效，仅追溯）。
 **实现事实源：** `backend/internal/api/server.go`、`backend/internal/registry`、`backend/internal/issues`、`backend/internal/reports`、`backend/internal/notifications`、`backend/internal/mcp`、`backend/internal/preview`、`backend/cmd/yaji-mirror`；冲突时以代码+本契约为准，任何新路由必须同步本文件与静态守卫。
 
 ## 0. 运行拓扑与配置
@@ -13,7 +13,7 @@
 
 - 响应 JSON；错误统一 `{"error":{"code","message","details","operationId"}}`。`details` 可含 `suggestions/candidates/evidenceFiles/nextSteps/field/findings`；不得回显秘密、Cookie、Bearer、原始 IP/UA。
 - 认证：Web 用 `yaji_session` Cookie + CSRF（写请求 `X-CSRF-Token`）；Agent/CLI 用 OAuth 2.1 Bearer（PKCE）；scope `yaji:read|social|feedback|publish|admin`。MCP `tools/call` 每次校验 scope。
-- 分页：`limit`（1–100，默认 20）+ `cursor`；响应 `{items,nextCursor?}`；游标非法 `400 invalid_cursor`。
+- 分页：通用 `limit`（1–100，默认 20）+ `cursor`；响应 `{items,nextCursor?}`；游标非法 `400 invalid_cursor`。端点可声明更严格上限/默认值，以该端点说明为准：发现流 `/api/works` 与用户作品列表默认 24、最大 50（与卡片流一致）；Issue/通知/举报等列表最大 100。
 - **严格 JSON：** `PATCH`/`POST` 只接受本契约列出的字段；未知字段一律 `400 unknown_field`，不做旧客户端兼容/自动转换。
 - **缓存（唯一策略由 `internal/policy` 产生）：**
   - 完全匿名、无特权字段的公开元数据 / 公开 Issue 列表与详情：`Cache-Control: public, max-age=30, must-revalidate`；
@@ -49,7 +49,7 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/works` | 公开发现（归档默认带徽标可见；`includeArchived=false` 可排除；下架由实例配置 410/404） |
+| GET | `/api/works` | 公开发现（归档默认带徽标可见；`includeArchived=false` 可排除；下架由实例配置 410/404）；`limit` 默认 24、最大 50 |
 | POST | `/api/works` | 创建（无 kind；`title/summary/tags/...`），返回作品 |
 | GET | `/api/works/{workId}` | 详情；`?version=<id|semver>` 固定版，必须完整匹配，不存在/歧义/撤回/隔离/未确认法务 `404 version_not_found`，不回退 |
 | PATCH | `/api/works/{workId}` | owner；字段：`summary,tags,allowFork,allowDownload,showInstallCount,issuesEnabled,issuesVisibility,visibility,slug,kind,docSubtype,legalDefaults`；严格 JSON；`visibility=public` 校验至少一个 published + **所有将公开版本**法务/扫描资格；manual 首次公开返回 `202 approval_required`；**转私同时强制 `issuesVisibility=internal`** |
@@ -257,7 +257,7 @@ P3 新增（scope `yaji:read`）：`yaji_get_account_analytics`（range 可选�
 
 ## 8. 独立预览站
 
-- `GET /pv/{ticket}`（独立 origin）：票据单次/短时兑换；校验作品可见/治理/版本状态/暴露资格；`private,no-store`、CSP sandbox、nosniff、`Referrer-Policy:no-referrer`、`Cross-Origin-Resource-Policy:cross-origin`；不携带 Cookie。
+- `GET /pv/{ticket}/{path...}`（独立 origin）：短时票据按路径读取该版本资源（不承诺单次兑换/一次性消费）；每次请求重验作品可见/治理/版本状态/暴露资格；`private,no-store`、CSP sandbox、nosniff、`Referrer-Policy:no-referrer`、`Cross-Origin-Resource-Policy:cross-origin`；不携带 Cookie。
 - 撤回/下架/转私/隔离立即撤销旧票；归档不撤票。
 
 ## 9. Git 导入
@@ -269,4 +269,4 @@ P3 新增（scope `yaji:read`）：`yaji_get_account_analytics`（range 可选�
 - 字段：`recommendedVersionId`、`visibleVersionId`、`packageSha256`、`packageFilename`、`packageContentType`、`storagePrefix`、收藏 `versionId`、`feedbackSubmitted`、旧 approval `202` 首次公开语义。
 - 路由/协议：`/api/transfers/downloads/by-id/{id}`、quality 反馈工作流、旧 feedback 举报兜底（提交/查询/我的/驳回）、旧 `feedback` 表、`/api/admin/quality`、旧 MCP 工具/别名、旧 `versions/<verId>/...` 运行时读取/回退。
 - 数据：quality feedback 行与 quality 专用列由迁移 `0012` 删除；P2 迁移 `0013` 把旧 report 行迁移为 `reports` 后删除 `feedback` 表；不双写、不兼容。
-- 未纳入当前版本：P4 GA、第三方统计 SDK、跨实例遥测、用户画像/广告归因、实时大屏、公开浏览量、本地时区、Redis/OLAP、break-glass、异步恶意扫描、邮件/短信/Webhook 通知、完整 Web/SPA 镜像、OIDC/LDAP 现场、生产 TLS/容量/多架构。
+- 未纳入当前版本：第三方统计 SDK、跨实例遥测、用户画像/广告归因、实时大屏、公开浏览量、本地时区、Redis/OLAP、break-glass、异步恶意扫描、邮件/短信/Webhook 通知、完整 Web/SPA 镜像、OIDC/LDAP 现场、生产 TLS/容量/多架构。P4 GA 收口范围与残余风险见 `docs/compatibility-policy.md`、`docs/ga-checklist.md`。

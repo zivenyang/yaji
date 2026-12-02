@@ -1,0 +1,13 @@
+runId=round2b
+isolation=1
+gitCommit=3b2c6361de6e69f8e6b8c0123495875c5da0c4fc
+gitBranch=p4-ga
+project=yaji-it-c40296b9
+network=yaji-it-c40296b9-net
+dbName=yaji_it_c40296b9
+bucket=yaji-it-c40296b9
+anonVolumes=de9ce4328bf8e73b5804294fac2e1c5ed0cf4686b12d0c1cb5ef12b3f644b87d 01f0742c9401b32637ea92e5c1579e618f3e2ee24fa135e793ff627d833e01eb
+pgPort=61460
+rustfsPort=61461
+testExit=0
+cleanupFailures=0

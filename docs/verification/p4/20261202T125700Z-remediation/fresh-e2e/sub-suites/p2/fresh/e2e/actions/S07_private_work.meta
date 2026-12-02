@@ -1,0 +1,16 @@
+{
+  "id": "S07_private_work",
+  "label": "创建私有作品",
+  "method": "POST",
+  "path": "/api/works",
+  "httpStatus": "201",
+  "bytes": 1084,
+  "sha256": "cd9cbf170324d8cc0c3ea5b119ba28b6f88624f55b53343489f0f880e1ae03bf",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "1084"
+  },
+  "storedBytes": 1354,
+  "storedSha256": "7934d49a7a20f31046943b2b25042d108d204e7c915f34a33976fa59b0840888"
+}

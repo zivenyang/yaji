@@ -1,0 +1,16 @@
+{
+  "id": "S06_public_work2",
+  "label": "创建公开作品2（归档/下架/隔离）",
+  "method": "PATCH",
+  "path": "/api/works/wk_168fp7rk7at8gs47u4b0",
+  "httpStatus": "200",
+  "bytes": 1365,
+  "sha256": "b962461653f213f975bdcd0d36d0739ecb0bcfd15e173bfaf2e9c0c65fdce758",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "1365"
+  },
+  "storedBytes": 1698,
+  "storedSha256": "252f2d42d30dcd046c0814b28382369b2ecc8e42d47e55645eb65d7a8ea9dbc7"
+}

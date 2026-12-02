@@ -1,0 +1,6 @@
+services:
+  postgres:
+    volumes:
+      - type: bind
+        source: /tmp
+        target: /var/lib/postgresql/data

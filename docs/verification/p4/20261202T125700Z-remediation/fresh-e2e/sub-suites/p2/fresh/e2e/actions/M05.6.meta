@@ -1,0 +1,17 @@
+{
+  "id": "M05.6",
+  "label": "管理员不能改 Issue 可见性",
+  "method": "PATCH",
+  "path": "/api/works/wk_cjnispamji5f4gb57av0/issues/1",
+  "httpStatus": "403",
+  "bytes": 145,
+  "sha256": "d8174fe114beabd698c6da88a6362f4a4d1322240c0c74da4a473689a0faa5dc",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "145"
+  },
+  "storedBytes": 177,
+  "storedSha256": "cf38c7fc757ad67298853bc745bbea6541e0acdef20a9cabd04a7f40cdbe1ce3"
+}

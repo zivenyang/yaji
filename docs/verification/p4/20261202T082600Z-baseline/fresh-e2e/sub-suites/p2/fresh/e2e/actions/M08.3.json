@@ -1,0 +1,39 @@
+{
+  "issue": {
+    "id": "iss_0q0v1kd6aqsf4u5fpjmg",
+    "workId": "wk_9notcjubm9c3e05s6hlg",
+    "number": 2,
+    "title": "解档后新建 Issue",
+    "body": "恢复可写",
+    "author": {
+      "id": "usr_seedlinjian",
+      "displayName": "林见"
+    },
+    "state": "open",
+    "stateReason": null,
+    "visibility": "internal",
+    "locked": false,
+    "versionContextId": null,
+    "fixedVersionId": null,
+    "labels": [],
+    "assignees": [],
+    "commentCount": 0,
+    "hidden": false,
+    "createdAt": "2026-12-02T08:39:04.543461Z",
+    "updatedAt": "2026-12-02T08:39:04.543461Z",
+    "editedAt": null,
+    "closedAt": null,
+    "closedBy": null,
+    "capabilities": {
+      "canEdit": true,
+      "canComment": true,
+      "canClose": true,
+      "canReopen": false,
+      "canLock": true,
+      "canManage": true,
+      "canDelete": true,
+      "canSetVisibility": true
+    }
+  },
+  "operationId": "op_qbchks2ihegebvk851ig"
+}

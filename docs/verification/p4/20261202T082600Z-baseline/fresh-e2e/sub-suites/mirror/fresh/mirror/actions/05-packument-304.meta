@@ -1,0 +1,14 @@
+{
+  "id": "05-packument-304",
+  "label": "If-None-Match → 304",
+  "httpStatus": "304",
+  "bodyBytes": 701,
+  "bodySha256": "5a3ef90be79933b13cde1a96044fc52d6151007618b270a6f36814c62dd59d66",
+  "headers": {
+    "cache-control": "public, max-age=30, must-revalidate",
+    "etag": "\"pkg-p2-mirror-demo\"",
+    "x-yaji-mirror": "proxy",
+    "x-yaji-origin": "http://127.0.0.1:56721",
+    "x-yaji-protocol": "1"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "id": "M05.9",
+  "label": "管理员不能治理 effective-internal Issue（404 且未隐藏）",
+  "method": "GET",
+  "path": "/api/works/wk_cjnispamji5f4gb57av0/issues/3",
+  "httpStatus": "200",
+  "bytes": 1374,
+  "sha256": "9a8137d127cc4cf963c8b81db7bc16873b30504b2953dcab04e04bab896086b9",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "1374"
+  },
+  "storedBytes": 1940,
+  "storedSha256": "bed27f739455f283e704d8bfce18b802526fb50a180a6a3cdb6b7ebd9311a775"
+}

@@ -1,0 +1,66 @@
+{
+  "issue": {
+    "id": "iss_q0t3kk6ikqocc9puipd0",
+    "workId": "wk_9kf327f1koaudvdcebrg",
+    "number": 1,
+    "title": "P2 E2E 公开 Issue P2 E2E 20261202T084232Z 13803",
+    "body": "匿名可读的公开 Issue",
+    "author": {
+      "id": "usr_seedlinjian",
+      "displayName": "林见"
+    },
+    "state": "open",
+    "stateReason": null,
+    "visibility": "public",
+    "locked": false,
+    "versionContextId": null,
+    "fixedVersionId": null,
+    "labels": [],
+    "assignees": [],
+    "commentCount": 1,
+    "hidden": false,
+    "createdAt": "2026-12-02T08:42:34.174402Z",
+    "updatedAt": "2026-12-02T08:42:35.800129Z",
+    "editedAt": null,
+    "closedAt": null,
+    "closedBy": null,
+    "capabilities": {
+      "canEdit": false,
+      "canComment": false,
+      "canClose": false,
+      "canReopen": false,
+      "canLock": false,
+      "canManage": false,
+      "canDelete": false,
+      "canSetVisibility": false
+    }
+  },
+  "comments": [
+    {
+      "id": "cmt_0bu0b7l4pno0bnqsufkg",
+      "issueId": "iss_q0t3kk6ikqocc9puipd0",
+      "author": {
+        "id": "usr_seedmingjing",
+        "displayName": "明镜"
+      },
+      "body": "其他用户编辑后的评论",
+      "createdAt": "2026-12-02T08:42:35.027772Z",
+      "editedAt": "2026-12-02T08:42:35.268091Z"
+    }
+  ],
+  "timeline": [
+    {
+      "id": "evt_29o3b86v0dv7u2vutqug",
+      "type": "opened",
+      "actor": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "payload": {
+        "number": 1,
+        "visibility": "public"
+      },
+      "createdAt": "2026-12-02T08:42:34.174402Z"
+    }
+  ]
+}

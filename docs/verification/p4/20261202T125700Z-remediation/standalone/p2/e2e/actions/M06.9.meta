@@ -1,0 +1,17 @@
+{
+  "id": "M06.9",
+  "label": "私有作品举报 404",
+  "method": "POST",
+  "path": "/api/works/wk_h87lbm4lqtf9l4kb75ng/reports",
+  "httpStatus": "404",
+  "bytes": 112,
+  "sha256": "8ffd01853ecc5ad9081a32533e1fc1c527ec7cc1c712875425c6df610f189434",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "112"
+  },
+  "storedBytes": 144,
+  "storedSha256": "dc47b4f11dd6dcb3b9918851c6fa5158dd72d8a08117df85fcd7d51dab419bf1"
+}

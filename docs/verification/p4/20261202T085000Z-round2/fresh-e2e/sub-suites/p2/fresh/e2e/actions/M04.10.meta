@@ -1,0 +1,16 @@
+{
+  "id": "M04.10",
+  "label": "编辑/删除标签并解除挂载",
+  "method": "GET",
+  "path": "/api/works/wk_pq3f7os641s2rov5ks7g/issues/5",
+  "httpStatus": "200",
+  "bytes": 2624,
+  "sha256": "4da5693861574079176766869616b8165efd2be4d32b209b1182ea347b6c64f9",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization"
+  },
+  "storedBytes": 3775,
+  "storedSha256": "290479af64ac63db291ac019ac6f71258dbb7f778bb8d2e512a56691ddeb0fb0"
+}

@@ -1,0 +1,17 @@
+{
+  "id": "M04.3",
+  "label": "关闭 completed + closedAt",
+  "method": "PATCH",
+  "path": "/api/works/wk_o3i59a75m02qagf948j0/issues/5",
+  "httpStatus": "200",
+  "bytes": 809,
+  "sha256": "0f7519744e8eb2fba965a6ce0d7eec7add8e417db5dc302d6350f4d4c17d86f8",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "809"
+  },
+  "storedBytes": 1043,
+  "storedSha256": "bf1df1efb096c4901fff84fd43c55e1e87cd3e0f9aa55695819935c8904ecff7"
+}

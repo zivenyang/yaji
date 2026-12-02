@@ -1,0 +1,14 @@
+gate=isolated-stack-qa
+script=ga-isolated-stack.sh
+started=2026-12-02T08:31:49Z
+commit=c2b918dd05b44cfca18bb598d9ded4a40fac651b
+branch=p4-ga
+worktreeDirtyFiles=24
+host=Darwin 25.6.0 arm64
+cpus=10
+go=go1.27.1
+node=v24.19.0
+pnpm=10.12.4
+docker=29.9.3
+compose=5.7.1
+chrome=158.0.8127.38 

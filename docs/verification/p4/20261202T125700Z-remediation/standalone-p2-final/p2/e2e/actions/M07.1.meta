@@ -1,0 +1,17 @@
+{
+  "id": "M07.1",
+  "label": "issue_commented/assigned/closed 通知（其他用户）",
+  "method": "GET",
+  "path": "/api/me/notifications?limit=100",
+  "httpStatus": "200",
+  "bytes": 1854,
+  "sha256": "ec2056238a4a4eea2a4d73ac3c394c8c905cd7794dad40253ccd89d32d0f42ef",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "1854"
+  },
+  "storedBytes": 2490,
+  "storedSha256": "169c1b76e6d91e03806ab992e09e39b862e7770450d1fb1d4ae61dabcd672201"
+}

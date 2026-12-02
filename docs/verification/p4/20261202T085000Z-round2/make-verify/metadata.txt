@@ -1,0 +1,6 @@
+cmd: make verify
+started=2026-12-02T08:56:07Z
+commit=3b2c6361de6e69f8e6b8c0123495875c5da0c4fc
+go=go version go1.27.4 darwin/arm64
+exitCode=0
+finished=2026-12-02T08:56:39Z

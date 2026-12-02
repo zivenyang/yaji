@@ -1,0 +1,16 @@
+{
+  "id": "S01_instance",
+  "label": "实例可达 + 实例 ID 匹配",
+  "method": "GET",
+  "path": "/api/auth/session",
+  "httpStatus": "200",
+  "bytes": 204,
+  "sha256": "de8c189280b973d31cd04be9141e2125c4d37bf1ba076f1e1a58dda8b5a59a24",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "204"
+  },
+  "storedBytes": 270,
+  "storedSha256": "63c41456e3df3c8dcd24ac0769ad2e18eb07ee571eb654349c5c0a8d31c8b841"
+}

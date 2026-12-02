@@ -1,0 +1,16 @@
+{
+  "id": "M03.11",
+  "label": "匿名列表 cursor 不泄漏内部 Issue ID",
+  "method": "GET",
+  "path": "/api/works/wk_a7dnj9aelvjme6aclj50/issues?limit=1&cursor=eyJpZCI6Imlzc19tb2pjdHNjZjk5dXJybWZvNGQ3MCIsInUiOiIyMDI2LTEyLTAyVDEzOjI3OjA1LjM1NzUxOFoifQ",
+  "httpStatus": "200",
+  "bytes": 43,
+  "sha256": "75f015e24fafbb9d684dd818d23b6ca24f99f315fc591316171cbed03f24008c",
+  "headers": {
+    "cache-control": "public, max-age=30, must-revalidate",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "43"
+  },
+  "storedBytes": 56,
+  "storedSha256": "b9778d2a383421dc12818258ddcf2e5b7c8cc76902d5b6c7f263e875d0593376"
+}

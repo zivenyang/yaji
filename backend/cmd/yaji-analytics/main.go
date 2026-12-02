@@ -128,7 +128,10 @@ func runAggregate(ctx context.Context, store *db.Store, now time.Time, opts stat
 func runCleanup(ctx context.Context, store *db.Store, now time.Time, opts stats.Options, dryRun bool, logger *slog.Logger) error {
 	res, err := stats.Cleanup(ctx, store, now, opts, dryRun)
 	if err != nil {
-		stats.RecordError(ctx, store, "cleanup", err)
+		// dry-run 是只读演练：失败只返回错误，不写 job 错误状态。
+		if !dryRun {
+			stats.RecordError(ctx, store, "cleanup", err)
+		}
 		return err
 	}
 	printJSON("cleanup", res)

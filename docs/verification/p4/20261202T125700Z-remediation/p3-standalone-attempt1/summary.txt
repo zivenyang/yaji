@@ -1,0 +1,8 @@
+PASS  [preflight] 实例可达且统计启用（instance=yaji-p4-p1b-3c6308b7）
+PASS  [preflight] 数据库可达（host=127.0.0.1）
+PASS  [preflight] cmd/yaji-analytics 构建成功
+PASS  [preflight] 提升测试账号为 admin
+PASS  [preflight] 登录/注册 owner/admin/其他用户（owner=p3e2e_owner_13054141054 admin=p3e2e_admin_13054141054 other=p3e2e_other_13054141054）
+FAIL  [preflight] OAuth PKCE 获取 social-scope Bearer 失败
+
+TOTAL pass=5 fail=1 skip=0 cleanupFail=0

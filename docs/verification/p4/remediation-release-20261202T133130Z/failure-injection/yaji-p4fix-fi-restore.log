@@ -1,0 +1,25 @@
+备份摘要校验通过（postgres/rustfs/metadata）
+渲染校验通过：postgres/rustfs 均使用本项目新建 local 命名卷与预期挂载目标
+目标隔离预检通过：project=yaji-p4fix-rb-b734fa 无容器/无卷/无残留
+启动空 PostgreSQL…
+ Network yaji-p4fix-rb-b734fa_default Creating 
+ Volume yaji-p4fix-rb-b734fa_yaji-postgres Creating 
+ Volume yaji-p4fix-rb-b734fa_yaji-postgres Created 
+ Network yaji-p4fix-rb-b734fa_default Created 
+ Container yaji-p4fix-rb-b734fa-postgres-1 Creating 
+ Container yaji-p4fix-rb-b734fa-postgres-1 Created 
+ Container yaji-p4fix-rb-b734fa-postgres-1 Starting 
+ Container yaji-p4fix-rb-b734fa-postgres-1 Started 
+PASS  实际卷/挂载校验：postgres -> yaji-p4fix-rb-b734fa_yaji-postgres (/var/lib/postgresql/data, driver=local, labels=project)
+PASS  空库校验：PGDATA=/var/lib/postgresql/data public 表=0 schema_migrations 不存在
+恢复 PostgreSQL（--single-transaction，空库，无 --clean）…
+PASS  PostgreSQL 导入完成（单事务，migration head=15）
+启动空 RustFS…
+ Volume yaji-p4fix-rb-b734fa_yaji-rustfs Creating 
+ Volume yaji-p4fix-rb-b734fa_yaji-rustfs Created 
+ Container yaji-p4fix-rb-b734fa-rustfs-1 Creating 
+ Container yaji-p4fix-rb-b734fa-rustfs-1 Created 
+ Container yaji-p4fix-rb-b734fa-rustfs-1 Starting 
+ Container yaji-p4fix-rb-b734fa-rustfs-1 Started 
+RustFS 未健康，无法恢复
+清理失败目标项目 yaji-p4fix-rb-b734fa 的容器与卷（仅本项目；--keep-on-failure 可保留现场）…

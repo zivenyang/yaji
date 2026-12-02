@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "manual_mode_disabled",
+    "message": "当前为自动发布模式，遗留审批不可用",
+    "details": {}
+  }
+}

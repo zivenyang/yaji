@@ -14,3 +14,7 @@
 
 # 离线发行包与验收运行产物
 /dist/
+# 验收证据禁止提交会话/CSRF/票据/cookie jar（由 QA 脚本脱敏；P4 复核发现并清理）
+docs/verification/**/cookies.*
+docs/verification/**/login-*.json
+docs/verification/**/state.json

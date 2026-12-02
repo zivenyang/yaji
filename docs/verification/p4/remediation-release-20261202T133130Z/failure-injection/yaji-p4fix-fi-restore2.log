@@ -1,0 +1,54 @@
+备份摘要校验通过（postgres/rustfs/metadata）
+渲染校验通过：postgres/rustfs 均使用本项目新建 local 命名卷与预期挂载目标
+目标隔离预检通过：project=yaji-p4fix-rb-b9b141 无容器/无卷/无残留
+启动空 PostgreSQL…
+ Volume yaji-p4fix-rb-b9b141_yaji-postgres Creating 
+ Network yaji-p4fix-rb-b9b141_default Creating 
+ Volume yaji-p4fix-rb-b9b141_yaji-postgres Created 
+ Network yaji-p4fix-rb-b9b141_default Created 
+ Container yaji-p4fix-rb-b9b141-postgres-1 Creating 
+ Container yaji-p4fix-rb-b9b141-postgres-1 Created 
+ Container yaji-p4fix-rb-b9b141-postgres-1 Starting 
+ Container yaji-p4fix-rb-b9b141-postgres-1 Started 
+PASS  实际卷/挂载校验：postgres -> yaji-p4fix-rb-b9b141_yaji-postgres (/var/lib/postgresql/data, driver=local, labels=project)
+PASS  空库校验：PGDATA=/var/lib/postgresql/data public 表=0 schema_migrations 不存在
+恢复 PostgreSQL（--single-transaction，空库，无 --clean）…
+PASS  PostgreSQL 导入完成（单事务，migration head=15）
+启动空 RustFS…
+ Volume yaji-p4fix-rb-b9b141_yaji-rustfs Creating 
+ Volume yaji-p4fix-rb-b9b141_yaji-rustfs Created 
+ Container yaji-p4fix-rb-b9b141-rustfs-1 Creating 
+ Container yaji-p4fix-rb-b9b141-rustfs-1 Created 
+ Container yaji-p4fix-rb-b9b141-rustfs-1 Starting 
+ Container yaji-p4fix-rb-b9b141-rustfs-1 Started 
+PASS  实际卷/挂载校验：rustfs -> yaji-p4fix-rb-b9b141_yaji-rustfs (/data, driver=local, labels=project)
+停止 RustFS，准备解包对象快照…
+ Container yaji-p4fix-rb-b9b141-rustfs-1 Stopping 
+ Container yaji-p4fix-rb-b9b141-rustfs-1 Stopped 
+PASS  实际卷/挂载校验：rustfs -> yaji-p4fix-rb-b9b141_yaji-rustfs (/data, driver=local, labels=project)
+解包 RustFS 对象快照到项目卷…
+重新启动 RustFS…
+ Container yaji-p4fix-rb-b9b141-rustfs-1 Starting 
+ Container yaji-p4fix-rb-b9b141-rustfs-1 Started 
+启动恢复实例…
+ Container yaji-p4fix-rb-b9b141-rustfs-1 Running 
+ Container yaji-p4fix-rb-b9b141-postgres-1 Running 
+ Container yaji-p4fix-rb-b9b141-app-1 Creating 
+ Container yaji-p4fix-rb-b9b141-app-1 Created 
+ Container yaji-p4fix-rb-b9b141-frontend-1 Creating 
+ Container yaji-p4fix-rb-b9b141-frontend-1 Created 
+ Container yaji-p4fix-rb-b9b141-postgres-1 Waiting 
+ Container yaji-p4fix-rb-b9b141-postgres-1 Healthy 
+ Container yaji-p4fix-rb-b9b141-app-1 Starting 
+ Container yaji-p4fix-rb-b9b141-app-1 Started 
+ Container yaji-p4fix-rb-b9b141-app-1 Waiting 
+ Container yaji-p4fix-rb-b9b141-app-1 Healthy 
+ Container yaji-p4fix-rb-b9b141-frontend-1 Starting 
+ Container yaji-p4fix-rb-b9b141-frontend-1 Started 
+恢复完成：project=yaji-p4fix-rb-b9b141
+已按 --skip-verify 跳过恢复后自动核对（GA 验收不得跳过）。
+下一步（验收必须）：
+  1) 确认公网与源 Gitea 不可达；
+  2) 用备份前的账号与固定版本 ID 查询作品/版本（verify-restore.sh 已核对全量对象 SHA-256 与私有双路径）；
+  3) 在浏览器打开同一固定版本的独立预览。
+注意：目录/LDAP/CA/会话密钥不在备份中，恢复后由运维重新注入；owner cookie 需通过 --owner-cookie-file 提供以完成私有授权路径。

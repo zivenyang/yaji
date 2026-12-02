@@ -1,0 +1,11 @@
+audit.action
+audit.actor_id
+audit.actor_type
+audit.created_at
+audit.id
+audit.meta
+audit.operation_id
+audit.reason
+audit.result
+audit.target_id
+audit.target_type

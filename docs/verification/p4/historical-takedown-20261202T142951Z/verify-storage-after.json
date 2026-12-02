@@ -1,0 +1,825 @@
+{
+  "dryRun": true,
+  "generatedAt": "2026-12-02T14:29:51.53582876Z",
+  "verdict": "FAIL",
+  "versionFilter": "all",
+  "objectLimit": 5000,
+  "totalVersions": 102,
+  "versionsWithArtifacts": 10,
+  "versionsWithoutArtifacts": 92,
+  "objectsChecked": 37,
+  "budgetExhausted": false,
+  "unverifiedVersions": 92,
+  "noArtifactsVersions": [
+    {
+      "versionId": "ver_seedweeklynotesv110",
+      "workId": "wk_seedweeklynotes",
+      "visibility": "public",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_seedridgev120",
+      "workId": "wk_seedridge",
+      "visibility": "public",
+      "status": "published",
+      "semver": "v1.2.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_seedtrailspav100",
+      "workId": "wk_seedtrailspa",
+      "visibility": "public",
+      "status": "published",
+      "semver": "v1.0.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_seedcityindexv100",
+      "workId": "wk_seedcityindex",
+      "visibility": "public",
+      "status": "published",
+      "semver": "v1.0.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_seedweeklynotesv120",
+      "workId": "wk_seedweeklynotes",
+      "visibility": "public",
+      "status": "published",
+      "semver": "v1.2.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_seedtitlehelperv100",
+      "workId": "wk_seedtitlehelper",
+      "visibility": "public",
+      "status": "published",
+      "semver": "v1.0.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_seedknowledgev100",
+      "workId": "wk_seedknowledge",
+      "visibility": "public",
+      "status": "published",
+      "semver": "v1.0.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_seedridgev130",
+      "workId": "wk_seedridge",
+      "visibility": "public",
+      "status": "withdrawn",
+      "semver": "v1.3.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_seedpalettelabv010",
+      "workId": "wk_seedpalettelab",
+      "visibility": "public",
+      "status": "published",
+      "semver": "v0.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_n6lqknjks1ag4089hnm0",
+      "workId": "wk_3vm22bfbi82lr0r5n7dg",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_et2rs59q418r4qm3rt70",
+      "workId": "wk_a1hdrdmbvihm61lsva50",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_nthkdnt3mcq8c2o46nqg",
+      "workId": "wk_h6mfc83kr15nbaufp3q0",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_duo5rlgigm1drj2dopk0",
+      "workId": "wk_jqb4b1vmesm3lopqg0e0",
+      "visibility": "public",
+      "status": "published",
+      "semver": "v1.0.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_qp09cnhntg3rc4lb8pig",
+      "workId": "wk_62e4a7032f6b6a0jk170",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_ceaslbnsq21ulja109t0",
+      "workId": "wk_odlsl3pbem5rrkkk2ku0",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_4aq1qagtrmor0un4jde0",
+      "workId": "wk_jaj82b4h6dnsf20388sg",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.0.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_7p6a9d7215hskcruii30",
+      "workId": "wk_jaj82b4h6dnsf20388sg",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.1.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_4732m7citubp3u0d3240",
+      "workId": "wk_hlu3m0jfpnil8r665vlg",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_rbtab65blp2aqbhb4ql0",
+      "workId": "wk_seedweeklynotes",
+      "visibility": "public",
+      "status": "published",
+      "semver": "v1.2.1",
+      "published": true
+    },
+    {
+      "versionId": "ver_7dg3a6qnvrfdnjg3bo0g",
+      "workId": "wk_egqvmnbuh2ocr4192ip0",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.2.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_9s429o6c0bq3ffiggqng",
+      "workId": "wk_2vpv7nlf5ssbgc6ohl50",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.0.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_tnfptfs9g5sbsk5uium0",
+      "workId": "wk_9nbco18k6thbrok0ijp0",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.0.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_c09ek6g5h3681h0jji0g",
+      "workId": "wk_9nbco18k6thbrok0ijp0",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.1.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_qnu2b20kovdsn7kg6o20",
+      "workId": "wk_9pmg97fq1gp43aa9qm2g",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_3avav11so5h6vo0cijbg",
+      "workId": "wk_s4dvhd8lklb0t0fo6s30",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.0.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_rtpe3f6v14sganiiq960",
+      "workId": "wk_s4dvhd8lklb0t0fo6s30",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.1.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_hhul4is4jrk9ouik1hg0",
+      "workId": "wk_9loguf2shtf3bj1hib80",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_d0vjq3srcmcka63l6pfg",
+      "workId": "wk_jqb4b1vmesm3lopqg0e0",
+      "visibility": "public",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_dsm7c5podvut48sdmlv0",
+      "workId": "wk_rvq948ts20a4qlr5ob3g",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.0.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_c3gcpsjonlolueekmpt0",
+      "workId": "wk_rvq948ts20a4qlr5ob3g",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.0.1",
+      "published": true
+    },
+    {
+      "versionId": "ver_6l5gfqk76uij2gjrdtr0",
+      "workId": "wk_rvq948ts20a4qlr5ob3g",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.0.2",
+      "published": true
+    },
+    {
+      "versionId": "ver_rj4e1spllbjtvckj947g",
+      "workId": "wk_6t98sb9kt3rcfrahfas0",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.0.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_6qurt321feoos26ajoh0",
+      "workId": "wk_6t98sb9kt3rcfrahfas0",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.1.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_eaq1eqvtvgr0jih0lg3g",
+      "workId": "wk_bk68onst83q7il3m6460",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_2nsrhrl9l6bqokrig8c0",
+      "workId": "wk_mtfpa5fe1a9nui431ap0",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.0.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_ieq4g41b90ijiurrvuo0",
+      "workId": "wk_mtfpa5fe1a9nui431ap0",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.1.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_d83mv1dd89rt6hjfkb4g",
+      "workId": "wk_i8bfqf4n8q1hkg0ail60",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_v9mg0dfn59ih5j3h2660",
+      "workId": "wk_6885oopgmv973k6v9690",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.0.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_gvbees41thgtedcu4qd0",
+      "workId": "wk_6885oopgmv973k6v9690",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.1.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_rksrqlargmeebuei1j8g",
+      "workId": "wk_u1df4osfpppco600fveg",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_gc2d56b2lu4dfmo429jg",
+      "workId": "wk_8h4ji9diq897s2jsln3g",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.0.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_q0sm980bhrfei3p7o2lg",
+      "workId": "wk_8h4ji9diq897s2jsln3g",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.1.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_n2jj353gsvjt5c00mpo0",
+      "workId": "wk_gloka6pquol62as3pacg",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_q2oglantnsr5b1qf8er0",
+      "workId": "wk_arlm38kb9p6iho4skq3g",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.0.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_4bgo00ariebekn7g51g0",
+      "workId": "wk_arlm38kb9p6iho4skq3g",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.1.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_vnnvouc5d8f1req0svf0",
+      "workId": "wk_q76g17g3aa53eerocpig",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_qdav5mund9i7i3uo507g",
+      "workId": "wk_evl7nnbo1uor6cg6cof0",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.0.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_rmjjbepvqa1k9kiol5p0",
+      "workId": "wk_evl7nnbo1uor6cg6cof0",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.1.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_0csr59598fe1bvmn5140",
+      "workId": "wk_ee0mo4nd1t0lcmpjupt0",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_v46irujtogtciq7udvt0",
+      "workId": "wk_tbqumcu18oplbh57qj5g",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.0.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_jgdhvhaf5d2igj1tq7f0",
+      "workId": "wk_tbqumcu18oplbh57qj5g",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.1.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_ln1t2gvfgji3e2dghjb0",
+      "workId": "wk_sg90jpsu5jbh5nfkr9qg",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_e3djs02cij1ojjm2qa7g",
+      "workId": "wk_i8v1uj0ecdr9rq09micg",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.0.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_om0o66ph7u0ljjgf2hag",
+      "workId": "wk_i8v1uj0ecdr9rq09micg",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.1.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_p9jpp70h9b77a0ss08og",
+      "workId": "wk_uecstdlq3vq7e1tphp5g",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_1i1r3ra32rfj1d4ebp5g",
+      "workId": "wk_3gccavht6pog7515iqcg",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.0.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_ohm1dvttdcp63dnunpa0",
+      "workId": "wk_3gccavht6pog7515iqcg",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.1.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_43fu6joqqq0cbqgdpso0",
+      "workId": "wk_dkojuag3pcpmn3h0g3d0",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_sm3237dmshijqinlpq10",
+      "workId": "wk_krrk3g24qbhco4vpqst0",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.0.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_143ota7mnkb6qbmh2ieg",
+      "workId": "wk_p05fsqhum0g8an5k26rg",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.0.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_n1a3r8l5ujlctl9h5150",
+      "workId": "wk_p05fsqhum0g8an5k26rg",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.1.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_6olabtahhj5qv43jops0",
+      "workId": "wk_pod9r680v38ajr8rkb50",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_iqe4o9kt1rehu3d12pv0",
+      "workId": "wk_3rm10sd1rra2oi6cq2a0",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.0.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_apagccg8na0sqsqfmgo0",
+      "workId": "wk_a3usbdm6fdvg2dtgnisg",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.0.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_q4nnmqkgjfubkjugsk10",
+      "workId": "wk_a3usbdm6fdvg2dtgnisg",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.1.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_1jds1ktr867nsihlp3d0",
+      "workId": "wk_0h95ga22cugt1esb2ta0",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_t6prlgbblckg3rgfoe20",
+      "workId": "wk_g5p0me4o9djfvm06eekg",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.0.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_2qiisr910vfrmf49b900",
+      "workId": "wk_g5p0me4o9djfvm06eekg",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.1.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_ede4d5l4e36md66o5m10",
+      "workId": "wk_1v0i1eq74u0sqdqa2n50",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_7dhlb6aderd923v7t980",
+      "workId": "wk_a2cg683d49ba2qfej0i0",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.0.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_gahnf7d1gis4sjab3l0g",
+      "workId": "wk_a2cg683d49ba2qfej0i0",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.1.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_miinajhffbrso2qbevd0",
+      "workId": "wk_d5hgiu1fd3dn23klukh0",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_1dh95qqes015noco6neg",
+      "workId": "wk_o9d9e3crtgqasq6kk6tg",
+      "visibility": "private",
+      "status": "ready",
+      "semver": "v1.0.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_lb8975tefs1cgo6g4kbg",
+      "workId": "wk_kbn0mloc5ninh2difeag",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.0.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_8eigtnoc1npdofvtdm6g",
+      "workId": "wk_kbn0mloc5ninh2difeag",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.1.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_alse6o8vsbqki4fvh800",
+      "workId": "wk_t6c71l9fts62nsac122g",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_o86poatrhk2h98dl38bg",
+      "workId": "wk_lkndul61l3hj9tq9299g",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.0.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_lsplbgihult8fv5rn78g",
+      "workId": "wk_lkndul61l3hj9tq9299g",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.1.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_touseddmtslpuvkum5t0",
+      "workId": "wk_brk8alkgckqn8m2o4ko0",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_t67tj4tfnffati8db9pg",
+      "workId": "wk_fdjdm7gpn69j6jq048fg",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.0.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_arco3kt2gav00reov3ag",
+      "workId": "wk_fdjdm7gpn69j6jq048fg",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.1.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_omd2k72s6shjrv785jn0",
+      "workId": "wk_5dooe55q0ggk1tmip85g",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_30bu5scq0qjv3bq3qrq0",
+      "workId": "wk_cd6f188983h2vtfh526g",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.0.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_70qhs5ldnpv37pass9ng",
+      "workId": "wk_cd6f188983h2vtfh526g",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.1.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_o54khl8ulg3npks89o70",
+      "workId": "wk_i0bvkbk98t5g9bq4mhpg",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_q7le25h1264dviig16o0",
+      "workId": "wk_v704thjbi0iutqj6fmpg",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.0.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_t43d58l7skg92cmep480",
+      "workId": "wk_v704thjbi0iutqj6fmpg",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.1.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_v4q60a4rp9n3u5mhrvjg",
+      "workId": "wk_l8l7df00cmcr0l0p1ekg",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_3ikv07e3f1ueghngsqeg",
+      "workId": "wk_rn1v9nq4ovflaaevg3r0",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.0.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_02ooruun4p2hqm1i1ad0",
+      "workId": "wk_rn1v9nq4ovflaaevg3r0",
+      "visibility": "private",
+      "status": "withdrawn",
+      "semver": "v1.1.0",
+      "published": false
+    },
+    {
+      "versionId": "ver_e596deaith7q65j63v8g",
+      "workId": "wk_e1208s7grh9au2710l40",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.1.0",
+      "published": true
+    },
+    {
+      "versionId": "ver_seedprivatenotesv100",
+      "workId": "wk_seedprivatenotes",
+      "visibility": "private",
+      "status": "published",
+      "semver": "v1.0.0",
+      "published": true
+    }
+  ],
+  "missingBlobRows": [
+    "sha256:0cb7f29c4834a3653627aebcb69ce2c5bf737a2c0029e04577d63c42d5303d68",
+    "sha256:11121c69b0065e0688ab5542c9f5a9a4b1bb79eb5c276a495e5d61f2c87a9378",
+    "sha256:54867f66d8707a7bab81c49e3d8845467d44496d99e502ae60d533062776be14",
+    "sha256:74fdce5e8429a902e88062ae8cb0f3281e205024591ebe8491437e207d096b60",
+    "sha256:7cb25136d6bdbb95956ec37121b5b14d2b797636b0a78bde29425a1b9dfaea1a",
+    "sha256:81bbf59ede0b0826152ad9bef8fbc665ddf48f385fbca433cf2e3968af62cf40",
+    "sha256:8ad9872cc6544a3423584d18f8fac37bb481c1a621670e91b5115bef56b87adf",
+    "sha256:8c3d24ecf05f50b7788345eb77235cb5a334e2782ee253a63a091840e7c37219",
+    "sha256:9368deb378d5bf78967855ea7b48be4510d5d4dc07a9c3bb45c7d3eab9e28dba",
+    "sha256:9d818cd17afe1b75b5e1012258291fff59f942212a1c9e9f42f10e017aaacc60",
+    "sha256:a645f328dad865ad8f4437fb78c1ddc3fc00fdcad20fcdba3eec05cf5ec92bd8",
+    "sha256:b2814eb623e7b7f34d7a5ff790c51cb26d58051802d37807b32be31ec3e7d705",
+    "sha256:b2cab6529977b4d5fd91a1423ec82e7b8f529653146c52eb62a9f11afbdc3a5b",
+    "sha256:b334696260b466b319f7cbd5ecbd1bd9e57b0c4e7317592a46f0d288a7ea369c",
+    "sha256:b95f8aae04147bf3bbe1e826213350fe8631597e1df0580d26ad57f706ae173f",
+    "sha256:bd582052c8f15cdaa47a3aa4aa5a38485a74bfa767090c568b14149d0ee3eec4",
+    "sha256:d29f472876afdc3e43c01ff8ba92c945319ea6fb803592009838783d0bcfd4d3",
+    "sha256:d3f1908165f761fcdcc46bd676afb060dfed809da20956d4705739b497671d5d",
+    "sha256:d3fc74a601141a4a190bd0b97bc31d03e0b10bcfdb78c4f30837c873afdbf655",
+    "sha256:e5feb561dbfc9bd9bc08adb05cceb203504671a5bb0ad4ae627ca993cdcc413a",
+    "sha256:feea4354357be0ffec5a809b2b025fa63d36c5f440fdc688427d21d622b60fb2",
+    "sha256:fefb4ed8b42da5e737b0820748540a39bfce3e6f3017f0fda5cfab16eeb69a91"
+  ],
+  "refCountDrift": [
+    {
+      "sha256": "sha256:15664f719c0eddaefceb8d276a36ead8262a4e867a6e200d821f944e752456d6",
+      "before": 2,
+      "after": 3
+    },
+    {
+      "sha256": "sha256:74ec914c45e5ac208b702057a74d092859863f95ff0577e2dcbe0cfff04cfd35",
+      "before": 1,
+      "after": 2
+    },
+    {
+      "sha256": "sha256:7ca65f3c6a5cec912510eaa57d1a3feceac4f9ee970108030f75e34124f62ae2",
+      "before": 1,
+      "after": 4
+    },
+    {
+      "sha256": "sha256:8c237412c51e8e4c69bf3dfdf0b8fbfff5d29a1a4c828a9c0b5071c74cd814ae",
+      "before": 1,
+      "after": 2
+    },
+    {
+      "sha256": "sha256:9bc4aa48f6f45512bf4c6578134e3d577f570a53851bf9735eb76302eca3e4de",
+      "before": 1,
+      "after": 3
+    },
+    {
+      "sha256": "sha256:dafadd29c37d44190ddc57e36d4bf27853edc7dbc1f38e515ae40ab5b0dbc8d8",
+      "before": 1,
+      "after": 2
+    }
+  ],
+  "publicImpact": {
+    "versions": 11,
+    "works": [
+      "wk_jqb4b1vmesm3lopqg0e0",
+      "wk_seedcityindex",
+      "wk_seedknowledge",
+      "wk_seedpalettelab",
+      "wk_seedridge",
+      "wk_seedtitlehelper",
+      "wk_seedtrailspa",
+      "wk_seedweeklynotes"
+    ]
+  },
+  "failureCount": 28,
+  "failures": [
+    "对象/引用完整性失败 28 项（missingDist=0 missingManifest=0 missingFiles=0 shaMismatch=0 readError=0 missingBlobRows=22 refDrift=6）"
+  ],
+  "versionsChecked": 102
+}

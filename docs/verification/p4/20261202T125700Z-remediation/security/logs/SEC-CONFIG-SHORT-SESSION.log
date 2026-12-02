@@ -1,0 +1,1 @@
+time=2026-12-02T13:25:18.055Z level=ERROR msg=启动失败 error="YAJI_SESSION_SECRET 至少需要 32 个字符"

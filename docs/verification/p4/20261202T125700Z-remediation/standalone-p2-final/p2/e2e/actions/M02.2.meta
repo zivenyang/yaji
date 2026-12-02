@@ -1,0 +1,17 @@
+{
+  "id": "M02.2",
+  "label": "匿名评论 401",
+  "method": "POST",
+  "path": "/api/issues/iss_ck6nbaee9qrc3uiqlod0/comments",
+  "httpStatus": "401",
+  "bytes": 121,
+  "sha256": "b981ef0b04a5c64742f7fa381abbdb7412f32c1675a2a1dfbb037bbcb6363af6",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "121"
+  },
+  "storedBytes": 153,
+  "storedSha256": "c42c092a027ee092a42405adbdc40ee3e3c016a91ace3789c94ad57167020ea3"
+}

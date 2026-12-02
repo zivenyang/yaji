@@ -43,12 +43,19 @@ RUN CGO_ENABLED=0 GOOS=linux \
 
 # ---------- 运行阶段 ----------
 FROM ${RUNTIME_IMAGE} AS runtime
+# 某些本地/受控运行时基础镜像默认非 root；构建期显式切回 root 完成依赖与用户创建，
+# 运行期仍由 USER yaji 降权。
+USER root
 
 # 运行镜像已带齐依赖时不做任何安装；缺失时按 apk/apt 补齐。
 # git：受限 Git 导入需要；ca-certificates/tzdata：HTTPS 与时间。
 RUN set -eux; \
     if command -v apk >/dev/null 2>&1; then \
-      apk add --no-cache ca-certificates git tzdata; \
+      missing=""; \
+      command -v git >/dev/null 2>&1 || missing="$missing git"; \
+      [ -f /etc/ssl/certs/ca-certificates.crt ] || missing="$missing ca-certificates"; \
+      [ -d /usr/share/zoneinfo ] || missing="$missing tzdata"; \
+      if [ -n "$missing" ]; then apk add --no-cache $missing; fi; \
     elif command -v apt-get >/dev/null 2>&1; then \
       missing=""; \
       command -v git >/dev/null 2>&1 || missing="$missing git"; \

@@ -1,0 +1,78 @@
+{
+  "items": [
+    {
+      "id": "iss_n871dcfbug13f4uclf90",
+      "workId": "wk_i1nmlcccon02i7l26u8g",
+      "number": 4,
+      "title": "P2 E2E 游标分页  55135",
+      "body": "cursor 泄漏检查",
+      "author": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "state": "open",
+      "stateReason": null,
+      "visibility": "public",
+      "locked": false,
+      "versionContextId": null,
+      "fixedVersionId": null,
+      "labels": [],
+      "assignees": [],
+      "commentCount": 0,
+      "hidden": false,
+      "createdAt": "2026-12-02T09:12:24.715096Z",
+      "updatedAt": "2026-12-02T09:12:24.715096Z",
+      "editedAt": null,
+      "closedAt": null,
+      "closedBy": null,
+      "capabilities": {
+        "canEdit": false,
+        "canComment": false,
+        "canClose": false,
+        "canReopen": false,
+        "canLock": false,
+        "canManage": false,
+        "canDelete": false,
+        "canSetVisibility": false
+      }
+    },
+    {
+      "id": "iss_m6fau9ik8mcipri1pr00",
+      "workId": "wk_i1nmlcccon02i7l26u8g",
+      "number": 1,
+      "title": "P2 E2E 公开 Issue P2 E2E 20261202T091221Z 55135",
+      "body": "匿名可读的公开 Issue",
+      "author": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "state": "open",
+      "stateReason": null,
+      "visibility": "public",
+      "locked": false,
+      "versionContextId": null,
+      "fixedVersionId": null,
+      "labels": [],
+      "assignees": [],
+      "commentCount": 1,
+      "hidden": false,
+      "createdAt": "2026-12-02T09:12:23.283517Z",
+      "updatedAt": "2026-12-02T09:12:24.427126Z",
+      "editedAt": null,
+      "closedAt": null,
+      "closedBy": null,
+      "capabilities": {
+        "canEdit": false,
+        "canComment": false,
+        "canClose": false,
+        "canReopen": false,
+        "canLock": false,
+        "canManage": false,
+        "canDelete": false,
+        "canSetVisibility": false
+      }
+    }
+  ],
+  "openCount": 2,
+  "closedCount": 0
+}

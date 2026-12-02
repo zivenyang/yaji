@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "invalid",
+    "message": "私有作品不能创建公开 Issue",
+    "details": {},
+    "operationId": "op_6kad0ji3l9ni9gu3hlrg"
+  }
+}

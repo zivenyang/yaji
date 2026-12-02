@@ -1,0 +1,343 @@
+package db_test
+
+// P4 迁移器集成测试：需要 YAJI_TEST_DATABASE_URL；每个测试使用独立 schema 隔离。
+//
+// 覆盖：
+//   - 空库 0001→head 一次成功，Plan/Status 只读零写；
+//   - 已迁移到 0015 的存量库升级到 0016，校验和自动回填、重复执行幂等；
+//   - 0016 失败注入：单文件事务整体回滚，schema_migrations 不前进，修复后可重试；
+//   - 已应用迁移文件被改写（校验和不符）时拒绝继续，不静默接受历史被重写。
+
+import (
+	"context"
+	"io/fs"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"yaji/internal/db"
+	migrations "yaji/migrations"
+)
+
+func newMigrateTestStore(t *testing.T, schema string) *db.Store {
+	t.Helper()
+	dbURL := strings.TrimSpace(os.Getenv("YAJI_TEST_DATABASE_URL"))
+	if dbURL == "" {
+		t.Skip("未设置 YAJI_TEST_DATABASE_URL；迁移器集成测试跳过")
+	}
+	ctx := context.Background()
+	adminCfg, err := pgxpool.ParseConfig(dbURL)
+	if err != nil {
+		t.Fatalf("解析测试数据库 DSN 失败: %v", err)
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, adminCfg)
+	if err != nil {
+		t.Fatalf("连接测试数据库失败: %v", err)
+	}
+	defer pool.Close()
+	for _, stmt := range []string{
+		`drop schema if exists ` + schema + ` cascade`,
+		`create schema ` + schema,
+	} {
+		if _, err := pool.Exec(ctx, stmt); err != nil {
+			t.Fatalf("准备隔离 schema 失败: %v", err)
+		}
+	}
+	cfg, err := pgxpool.ParseConfig(dbURL)
+	if err != nil {
+		t.Fatalf("解析测试数据库 DSN 失败: %v", err)
+	}
+	cfg.ConnConfig.RuntimeParams["search_path"] = schema
+	isolated, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatalf("连接隔离 schema 失败: %v", err)
+	}
+	store := &db.Store{Pool: isolated}
+	t.Cleanup(func() {
+		isolated.Close()
+		cleanupCfg, err := pgxpool.ParseConfig(dbURL)
+		if err != nil {
+			return
+		}
+		cleanup, err := pgxpool.NewWithConfig(context.Background(), cleanupCfg)
+		if err != nil {
+			return
+		}
+		defer cleanup.Close()
+		_, _ = cleanup.Exec(context.Background(), `drop schema if exists `+schema+` cascade`)
+	})
+	return store
+}
+
+type embeddedMigration struct {
+	version int64
+	name    string
+	body    []byte
+}
+
+func embeddedMigrations(t *testing.T) []embeddedMigration {
+	t.Helper()
+	entries, err := fs.ReadDir(migrations.FS, ".")
+	if err != nil {
+		t.Fatalf("读取内嵌迁移失败: %v", err)
+	}
+	var out []embeddedMigration
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".sql") {
+			continue
+		}
+		prefix := strings.SplitN(entry.Name(), "_", 2)[0]
+		version, err := strconv.ParseInt(prefix, 10, 64)
+		if err != nil {
+			t.Fatalf("迁移文件名版本号非法: %s", entry.Name())
+		}
+		body, err := fs.ReadFile(migrations.FS, entry.Name())
+		if err != nil {
+			t.Fatalf("读取迁移 %s 失败: %v", entry.Name(), err)
+		}
+		out = append(out, embeddedMigration{version: version, name: entry.Name(), body: body})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].version < out[j].version })
+	return out
+}
+
+// applyMigrationsUpTo 模拟旧版迁移器：逐文件事务应用，schema_migrations 不记录 checksum。
+func applyMigrationsUpTo(t *testing.T, ctx context.Context, store *db.Store, maxVersion int64) {
+	t.Helper()
+	if _, err := store.Exec(ctx, `create table schema_migrations (
+		version bigint primary key,
+		name text not null,
+		applied_at timestamptz not null default now()
+	)`); err != nil {
+		t.Fatalf("创建旧版 schema_migrations 失败: %v", err)
+	}
+	for _, m := range embeddedMigrations(t) {
+		if m.version > maxVersion {
+			continue
+		}
+		err := store.WithTx(ctx, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, string(m.body), pgx.QueryExecModeSimpleProtocol); err != nil {
+				return err
+			}
+			_, err := tx.Exec(ctx, `insert into schema_migrations(version,name) values($1,$2)`, m.version, m.name)
+			return err
+		})
+		if err != nil {
+			t.Fatalf("应用旧迁移 %s 失败: %v", m.name, err)
+		}
+	}
+}
+
+func scalarInt(t *testing.T, ctx context.Context, store *db.Store, sql string, args ...any) int64 {
+	t.Helper()
+	var v int64
+	if err := store.QueryRow(ctx, sql, args...).Scan(&v); err != nil {
+		t.Fatalf("查询 %q 失败: %v", sql, err)
+	}
+	return v
+}
+
+func scalarBool(t *testing.T, ctx context.Context, store *db.Store, sql string, args ...any) bool {
+	t.Helper()
+	var v bool
+	if err := store.QueryRow(ctx, sql, args...).Scan(&v); err != nil {
+		t.Fatalf("查询 %q 失败: %v", sql, err)
+	}
+	return v
+}
+
+func scalarText(t *testing.T, ctx context.Context, store *db.Store, sql string, args ...any) string {
+	t.Helper()
+	var v string
+	if err := store.QueryRow(ctx, sql, args...).Scan(&v); err != nil {
+		t.Fatalf("查询 %q 失败: %v", sql, err)
+	}
+	return v
+}
+
+func TestMigrateEmptyAndPlanReadOnly(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	store := newMigrateTestStore(t, "db_migrate_empty_it")
+
+	planBefore, err := db.PlanMigrations(ctx, store)
+	if err != nil {
+		t.Fatalf("空库 PlanMigrations 失败: %v", err)
+	}
+	if planBefore.SchemaMigrationsExists {
+		t.Fatal("空库计划不应已存在 schema_migrations")
+	}
+	if planBefore.AppliedHead != 0 || len(planBefore.Pending) == 0 {
+		t.Fatalf("空库计划异常: appliedHead=%d pending=%d", planBefore.AppliedHead, len(planBefore.Pending))
+	}
+	if scalarBool(t, ctx, store, `select to_regclass('schema_migrations') is not null`) {
+		t.Fatal("只读 PlanMigrations 创建了 schema_migrations（dry-run 必须零写）")
+	}
+
+	if err := db.MigrateWithOptions(ctx, store, db.MigrateOptions{Timeout: 2 * time.Minute}); err != nil {
+		t.Fatalf("空库迁移失败: %v", err)
+	}
+	plan, err := db.PlanMigrations(ctx, store)
+	if err != nil {
+		t.Fatalf("迁移后 PlanMigrations 失败: %v", err)
+	}
+	if !plan.UpToDate || len(plan.Pending) != 0 {
+		t.Fatalf("迁移后仍有待应用: pending=%d warnings=%v", len(plan.Pending), plan.Warnings)
+	}
+	if plan.AppliedHead != plan.Head || plan.Head != 16 {
+		t.Fatalf("head 不符：appliedHead=%d head=%d，期望均=16", plan.AppliedHead, plan.Head)
+	}
+	if len(plan.Applied) != 16 {
+		t.Fatalf("已应用文件数=%d，期望 16", len(plan.Applied))
+	}
+	for _, f := range plan.Applied {
+		if f.ChecksumMatches == nil || !*f.ChecksumMatches {
+			t.Fatalf("迁移 %s 校验和未记录/不匹配", f.Name)
+		}
+		if f.Statements <= 0 || f.SHA256 == "" {
+			t.Fatalf("迁移 %s 计划缺少语句数/校验和", f.Name)
+		}
+	}
+	status, err := db.ReadMigrationStatus(ctx, store)
+	if err != nil {
+		t.Fatalf("ReadMigrationStatus 失败: %v", err)
+	}
+	if !status.Healthy() {
+		t.Fatalf("空库迁移后状态不健康: %+v", status)
+	}
+
+	// 幂等重跑：不新增记录、不报错。
+	before := scalarInt(t, ctx, store, `select count(*) from schema_migrations`)
+	if err := db.Migrate(ctx, store); err != nil {
+		t.Fatalf("迁移器幂等重跑失败: %v", err)
+	}
+	after := scalarInt(t, ctx, store, `select count(*) from schema_migrations`)
+	if before != after {
+		t.Fatalf("幂等重跑新增了迁移记录：%d → %d", before, after)
+	}
+}
+
+func TestMigrateFrom0015AndFailureRollback(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	store := newMigrateTestStore(t, "db_migrate_upgrade_it")
+	applyMigrationsUpTo(t, ctx, store, 15)
+
+	// 0015 存量库：待应用 0016，旧记录没有校验和，0016 新表尚未创建。
+	plan, err := db.PlanMigrations(ctx, store)
+	if err != nil {
+		t.Fatalf("0015 库 PlanMigrations 失败: %v", err)
+	}
+	if plan.AppliedHead != 15 || len(plan.Pending) != 1 || plan.Pending[0].Version != 16 {
+		t.Fatalf("0015 库计划异常: appliedHead=%d pending=%+v", plan.AppliedHead, plan.Pending)
+	}
+	if len(plan.UnrecordedChecksums) != 15 {
+		t.Fatalf("旧库应有 15 个未记录校验和，实际 %d", len(plan.UnrecordedChecksums))
+	}
+	if scalarBool(t, ctx, store, `select to_regclass('retention_job_state') is not null`) {
+		t.Fatal("dry-run 计划不应创建 0016 新表（必须零写）")
+	}
+
+	// 失败注入：预置同名但缺列的 retention_job_state，使 0016 的 comment/insert 失败。
+	if _, err := store.Exec(ctx, `create table retention_job_state (job text primary key)`); err != nil {
+		t.Fatalf("注入冲突表失败: %v", err)
+	}
+	err = db.MigrateWithOptions(ctx, store, db.MigrateOptions{Timeout: time.Minute})
+	if err == nil || !strings.Contains(err.Error(), "0016_p4_retention.sql") {
+		t.Fatalf("0016 应失败并指出文件名，实际 err=%v", err)
+	}
+	if got := scalarInt(t, ctx, store, `select coalesce(max(version),0) from schema_migrations`); got != 15 {
+		t.Fatalf("失败后 schema_migrations 前进了：max(version)=%d，期望 15", got)
+	}
+	if !scalarBool(t, ctx, store, `select to_regclass('retention_job_state') is not null`) {
+		t.Fatal("注入表不应被删除（验证失败未半删）")
+	}
+
+	// 修复后可重试：删掉冲突表，0016 成功应用，历史校验和回填。
+	if _, err := store.Exec(ctx, `drop table retention_job_state`); err != nil {
+		t.Fatalf("清理冲突表失败: %v", err)
+	}
+	if err := db.Migrate(ctx, store); err != nil {
+		t.Fatalf("修复后重试迁移失败（应可重试）: %v", err)
+	}
+	if got := scalarInt(t, ctx, store, `select coalesce(max(version),0) from schema_migrations`); got != 16 {
+		t.Fatalf("重试后 head=%d，期望 16", got)
+	}
+	if got := scalarInt(t, ctx, store, `select count(*) from schema_migrations where checksum is null or checksum=''`); got != 0 {
+		t.Fatalf("重试后仍有 %d 条记录未回填校验和", got)
+	}
+	if !scalarBool(t, ctx, store, `select to_regclass('retention_job_state') is not null`) {
+		t.Fatal("0016 重试后 retention_job_state 未创建")
+	}
+	if got := scalarInt(t, ctx, store, `select count(*) from retention_job_state`); got != 4 {
+		t.Fatalf("retention_job_state 种子行=%d，期望 4", got)
+	}
+
+	// 0016 可重复执行（幂等）：手工复跑 SQL 不报错、不重复种子。
+	var body string
+	for _, m := range embeddedMigrations(t) {
+		if m.version == 16 {
+			body = string(m.body)
+		}
+	}
+	if body == "" {
+		t.Fatal("未找到 0016 迁移文件")
+	}
+	err = store.WithTx(ctx, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, body, pgx.QueryExecModeSimpleProtocol)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("0016 手工复跑失败（应幂等）: %v", err)
+	}
+	if got := scalarInt(t, ctx, store, `select count(*) from retention_job_state`); got != 4 {
+		t.Fatalf("0016 复跑后种子行=%d，期望 4", got)
+	}
+
+	// 状态可读且健康。
+	status, err := db.ReadMigrationStatus(ctx, store)
+	if err != nil {
+		t.Fatalf("ReadMigrationStatus 失败: %v", err)
+	}
+	if !status.Healthy() || status.AppliedHead != 16 {
+		t.Fatalf("升级后状态异常: %+v", status)
+	}
+}
+
+func TestMigrateRejectsRewrittenHistory(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	store := newMigrateTestStore(t, "db_migrate_checksum_it")
+	if err := db.Migrate(ctx, store); err != nil {
+		t.Fatalf("迁移失败: %v", err)
+	}
+	// 模拟已应用文件被改写：篡改记录的 checksum。
+	tampered := "deadbeef"
+	if _, err := store.Exec(ctx, `update schema_migrations set checksum=$1 where version=15`, tampered); err != nil {
+		t.Fatalf("篡改 checksum 失败: %v", err)
+	}
+	plan, err := db.PlanMigrations(ctx, store)
+	if err != nil {
+		t.Fatalf("PlanMigrations 失败: %v", err)
+	}
+	if len(plan.ChecksumMismatches) != 1 || plan.ChecksumMismatches[0] != 15 {
+		t.Fatalf("未检出 0015 校验和不匹配: %+v", plan.ChecksumMismatches)
+	}
+	err = db.Migrate(ctx, store)
+	if err == nil || !strings.Contains(err.Error(), "在应用后被修改") {
+		t.Fatalf("改写历史应被拒绝，实际 err=%v", err)
+	}
+	status, err := db.ReadMigrationStatus(ctx, store)
+	if err != nil {
+		t.Fatalf("ReadMigrationStatus 失败: %v", err)
+	}
+	if status.Healthy() {
+		t.Fatal("校验和不匹配时 status 不应判健康")
+	}
+}

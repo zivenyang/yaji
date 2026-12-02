@@ -1,0 +1,17 @@
+{
+  "id": "M04.8",
+  "label": "默认标签懒初始化",
+  "method": "GET",
+  "path": "/api/works/wk_a7dnj9aelvjme6aclj50/labels",
+  "httpStatus": "200",
+  "bytes": 334,
+  "sha256": "5e4193d9d2b09ff56677b89b450b74c341b1d365c3d142b1aeda949fa7e780f6",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "334"
+  },
+  "storedBytes": 468,
+  "storedSha256": "acd459563033bf8b5619efbe8376dea857371c1eeee50bfe1ccd9c8f227aa257"
+}

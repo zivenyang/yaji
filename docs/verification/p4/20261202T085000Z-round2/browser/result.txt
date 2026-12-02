@@ -1,0 +1,8 @@
+gate=browser
+result=PASS
+exitCode=0
+pass=301
+fail=0
+skip=0
+finished=2026-12-02T08:56:02Z
+evidence=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/docs/verification/p4/20261202T085000Z-round2/browser

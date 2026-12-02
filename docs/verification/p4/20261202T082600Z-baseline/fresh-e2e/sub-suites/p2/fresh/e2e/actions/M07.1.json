@@ -1,0 +1,80 @@
+{
+  "items": [
+    {
+      "id": "ntf_3b5brk85mhpjvormp7d0",
+      "type": "issue_closed",
+      "work": {
+        "id": "wk_ig0s4sq7phpf0080nr80",
+        "title": "P2 E2E 20261202T083855Z 5443 公开作品"
+      },
+      "issueId": "iss_sc070ahlqfve3hcnvpg0",
+      "payload": {
+        "actorDisplayName": "林见",
+        "issueId": "iss_sc070ahlqfve3hcnvpg0",
+        "issueNumber": 7,
+        "stateReason": "completed",
+        "title": "P2 E2E 通知 Issue 55Z 5443",
+        "workId": "wk_ig0s4sq7phpf0080nr80"
+      },
+      "readAt": null,
+      "createdAt": "2026-12-02T08:39:05.75817Z"
+    },
+    {
+      "id": "ntf_vc4jc6456r6ilhlmudjg",
+      "type": "issue_assigned",
+      "work": {
+        "id": "wk_ig0s4sq7phpf0080nr80",
+        "title": "P2 E2E 20261202T083855Z 5443 公开作品"
+      },
+      "issueId": "iss_sc070ahlqfve3hcnvpg0",
+      "payload": {
+        "actorDisplayName": "林见",
+        "issueId": "iss_sc070ahlqfve3hcnvpg0",
+        "issueNumber": 7,
+        "title": "P2 E2E 通知 Issue 55Z 5443",
+        "workId": "wk_ig0s4sq7phpf0080nr80"
+      },
+      "readAt": null,
+      "createdAt": "2026-12-02T08:39:05.726914Z"
+    },
+    {
+      "id": "ntf_u3nvpfb05pvn1v131jm0",
+      "type": "issue_commented",
+      "work": {
+        "id": "wk_ig0s4sq7phpf0080nr80",
+        "title": "P2 E2E 20261202T083855Z 5443 公开作品"
+      },
+      "issueId": "iss_sc070ahlqfve3hcnvpg0",
+      "payload": {
+        "actorDisplayName": "林见",
+        "commentId": "cmt_0p79col9d61tqigsdsag",
+        "issueId": "iss_sc070ahlqfve3hcnvpg0",
+        "issueNumber": 7,
+        "title": "P2 E2E 通知 Issue 55Z 5443",
+        "workId": "wk_ig0s4sq7phpf0080nr80"
+      },
+      "readAt": null,
+      "createdAt": "2026-12-02T08:39:05.698265Z"
+    },
+    {
+      "id": "ntf_1m2ikre0o5hq1mttvg20",
+      "type": "issue_assigned",
+      "work": {
+        "id": "wk_ig0s4sq7phpf0080nr80",
+        "title": "P2 E2E 20261202T083855Z 5443 公开作品"
+      },
+      "issueId": "iss_cuogqs13si6taumg8e20",
+      "payload": {
+        "actorDisplayName": "林见",
+        "issueId": "iss_cuogqs13si6taumg8e20",
+        "issueNumber": 3,
+        "title": "P2 E2E 内部 Issue 3855Z 5443",
+        "workId": "wk_ig0s4sq7phpf0080nr80"
+      },
+      "readAt": null,
+      "createdAt": "2026-12-02T08:38:58.987377Z"
+    }
+  ],
+  "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTEyLTAyVDA4OjM4OjU4Ljk4NzM3N1oiLCJpZCI6Im50Zl8xbTJpa3JlMG81aHExbXR0dmcyMCJ9",
+  "unreadCount": 4
+}

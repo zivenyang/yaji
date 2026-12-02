@@ -1,0 +1,32 @@
+== 恢复实例核对：project=yaji-p4rem-rst-247d39 backup=/tmp/p4rem/backup ==
+PASS  container_postgres  服务 postgres running 且 project=yaji-p4rem-rst-247d39
+FAIL  container_rustfs  服务 rustfs state=missing project=missing（期望 running/yaji-p4rem-rst-247d39）
+PASS  container_app  服务 app running 且 project=yaji-p4rem-rst-247d39
+PASS  container_frontend  服务 frontend running 且 project=yaji-p4rem-rst-247d39
+PASS  volume_postgres  卷 yaji-p4rem-rst-247d39_yaji-postgres driver=local options={} labels=project mount=/var/lib/postgresql/data
+FAIL  volume_rustfs  卷校验失败 runtime=yaji-p4rem-rst-247d39_yaji-rustfs driver=local options={} labelsProject=1 mountpoint=/var/lib/docker/volumes/yaji-p4rem-rst-247d39_yaji-rustfs/_data containerMount=none
+FAIL  healthz  GET /healthz=200 status=degraded（degraded/unhealthy 不得 PASS）
+PASS  instance  healthz.instance=yaji-p4rem-rst-247d39 与渲染配置一致
+WARN  instance_metadata  healthz.instance=yaji-p4rem-rst-247d39 备份 instanceId=yaji-p4rem-src-247d39（恢复可显式更换实例 ID，记录差异）
+FAIL  healthz_dependencies  关键依赖异常：BAD:objectStorage
+PASS  migration_head  appliedHead=16 pending=0 upToDate=true checksum=ok
+FAIL  object_sha256  verdict=FAIL total=18 objects=71 failureCount=71 noArtifacts=0 budgetExhausted=0 missingBlobRows=0 refDrift=0 unverified=18
+PASS  object_version_scope  全量清单版本与备份一致（18）
+PASS  count_works  作品行数一致 restored=15
+PASS  count_versions  版本行数一致 restored=18
+PASS  count_issues  P2 issues 行数一致 restored=1
+PASS  count_reports  P2 reports 行数一致 restored=2
+PASS  count_notifications  P2 notifications 行数一致 restored=1
+PASS  count_audit  审计行数一致 restored=3
+PASS  count_blobs  blobs 行数一致 restored=61
+PASS  count_uploads  uploads 行数一致 restored=0
+PASS  count_baseline  P3 计数基线行数一致 restored=0
+PASS  count_events  P3 原始事件不少于备份 restored=1 >= 备份=1
+PASS  count_stats_daily  P3 日聚合不少于备份 restored=5 >= 备份=0
+PASS  p3_job_state  analytics_job_state aggregate/cleanup 可读
+PASS  private_owner_200  owner 授权访问私有作品=200
+PASS  private_work_404  匿名访问私有作品=404
+FAIL  bucket_private_object  无法判定匿名 GET 结果
+FAIL  bucket_private_list  匿名 LIST 未被拒绝（匿名桶权限过宽）
+== 汇总：failures=1 incomplete=0 ==
+恢复核对 FAIL：请保留恢复实例现场并按 FAIL 项修复或重新恢复。

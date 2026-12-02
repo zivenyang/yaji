@@ -6,17 +6,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
-	"sort"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"yaji/migrations"
 )
 
 // ErrNotFound 是数据库行不存在的统一哨兵错误。
@@ -176,97 +171,4 @@ func IsImmutableTrigger(err error) bool {
 func IsForeignKeyViolation(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "23503"
-}
-
-// Migrate 在咨询锁保护下执行内嵌迁移。每个文件一个版本号，按前缀排序。
-func Migrate(ctx context.Context, store *Store) error {
-	conn, err := store.Pool.Acquire(ctx)
-	if err != nil {
-		return fmt.Errorf("获取迁移连接失败: %w", err)
-	}
-	defer conn.Release()
-	// 固定 key 的会话级咨询锁，避免多实例同时迁移。
-	if _, err := conn.Exec(ctx, `select pg_advisory_lock(77802131)`); err != nil {
-		return fmt.Errorf("获取迁移锁失败: %w", err)
-	}
-	defer func() {
-		_, _ = conn.Exec(context.Background(), `select pg_advisory_unlock(77802131)`)
-	}()
-	if _, err := conn.Exec(ctx, `create table if not exists schema_migrations (
-		version bigint primary key,
-		name text not null,
-		applied_at timestamptz not null default now()
-	)`); err != nil {
-		return fmt.Errorf("创建 schema_migrations 失败: %w", err)
-	}
-	applied := map[int64]bool{}
-	rows, err := conn.Query(ctx, `select version from schema_migrations`)
-	if err != nil {
-		return fmt.Errorf("读取迁移记录失败: %w", err)
-	}
-	for rows.Next() {
-		var v int64
-		if err := rows.Scan(&v); err != nil {
-			rows.Close()
-			return err
-		}
-		applied[v] = true
-	}
-	rows.Close()
-	if rows.Err() != nil {
-		return rows.Err()
-	}
-	entries, err := fs.ReadDir(migrations.FS, ".")
-	if err != nil {
-		return fmt.Errorf("读取内嵌迁移失败: %w", err)
-	}
-	var files []string
-	for _, e := range entries {
-		if !e.IsDir() && strings.HasSuffix(e.Name(), ".sql") {
-			files = append(files, e.Name())
-		}
-	}
-	sort.Strings(files)
-	for _, name := range files {
-		version, err := migrationVersion(name)
-		if err != nil {
-			return err
-		}
-		if applied[version] {
-			continue
-		}
-		body, err := fs.ReadFile(migrations.FS, name)
-		if err != nil {
-			return fmt.Errorf("读取迁移 %s 失败: %w", name, err)
-		}
-		tx, err := conn.Begin(ctx)
-		if err != nil {
-			return err
-		}
-		// 迁移文件包含多个语句，必须使用简单查询协议。
-		if _, err := tx.Exec(ctx, string(body), pgx.QueryExecModeSimpleProtocol); err != nil {
-			_ = tx.Rollback(ctx)
-			return fmt.Errorf("执行迁移 %s 失败: %w", name, err)
-		}
-		if _, err := tx.Exec(ctx, `insert into schema_migrations(version, name) values($1,$2)`, version, name); err != nil {
-			_ = tx.Rollback(ctx)
-			return err
-		}
-		if err := tx.Commit(ctx); err != nil {
-			return fmt.Errorf("提交迁移 %s 失败: %w", name, err)
-		}
-	}
-	return nil
-}
-
-func migrationVersion(name string) (int64, error) {
-	i := strings.IndexByte(name, '_')
-	if i <= 0 {
-		return 0, fmt.Errorf("迁移文件名 %s 必须以数字前缀开头", name)
-	}
-	v, err := strconv.ParseInt(name[:i], 10, 64)
-	if err != nil {
-		return 0, fmt.Errorf("迁移文件名 %s 版本号无效", name)
-	}
-	return v, nil
 }

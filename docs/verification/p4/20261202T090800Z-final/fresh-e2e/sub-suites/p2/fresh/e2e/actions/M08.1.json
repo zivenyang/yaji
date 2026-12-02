@@ -1,0 +1,42 @@
+{
+  "items": [
+    {
+      "id": "iss_tq4qu6tsi9rkvl9ef1pg",
+      "workId": "wk_ujfjkmd106na6q0ht3ng",
+      "number": 1,
+      "title": "P2 E2E 转私前公开 Issue 1Z 55135",
+      "body": "转私后应失效",
+      "author": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "state": "open",
+      "stateReason": null,
+      "visibility": "public",
+      "locked": false,
+      "versionContextId": null,
+      "fixedVersionId": null,
+      "labels": [],
+      "assignees": [],
+      "commentCount": 0,
+      "hidden": false,
+      "createdAt": "2026-12-02T09:12:25.439815Z",
+      "updatedAt": "2026-12-02T09:12:25.439815Z",
+      "editedAt": null,
+      "closedAt": null,
+      "closedBy": null,
+      "capabilities": {
+        "canEdit": false,
+        "canComment": false,
+        "canClose": false,
+        "canReopen": false,
+        "canLock": false,
+        "canManage": false,
+        "canDelete": false,
+        "canSetVisibility": false
+      }
+    }
+  ],
+  "openCount": 1,
+  "closedCount": 0
+}

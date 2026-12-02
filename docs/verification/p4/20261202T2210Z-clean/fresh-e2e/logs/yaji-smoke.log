@@ -1,0 +1,56 @@
+PASS  实例会话可读
+PASS  注册临时用户
+PASS  样例账号 mingjing 登录
+PASS  样例账号 admin 登录
+PASS  OAuth 发现元数据
+PASS  OAuth 动态注册 + PKCE + token（owner）
+PASS  MCP 无令牌 401 + resource_metadata
+PASS  MCP initialize / notifications/initialized / tools/list
+PASS  MCP whoami 与 HTTP 身份一致
+PASS  创建作品（不传 kind）+ 幂等重放/不同体 409
+PASS  PATCH 未知字段 → 400 unknown_field（旧字段不再兼容）
+PASS  MCP create_upload + HTTP PUT 原始字节（单文件）
+PASS  MCP publish_version → default/latest 指针
+PASS  首次公开默认 200 即时生效（无 202/审批）
+PASS  公开后匿名可见 + 固定版不回退
+PASS  包元数据：packageName/slug/latest 与 availability
+PASS  包解析：@latest/精确版/未知版
+PASS  首次发布后 slug 锁定 409
+PASS  发布 v1.1.0 正式版 → 默认版本切换
+PASS  预发布 v1.2.0-beta.1 不改变 @latest、@next 指向 beta
+PASS  发布 v1.2.0 正式版 → @latest 自动切换、@next 仍 beta
+PASS  SemVer 后缀推导预发布（1.3.0-rc.1，不发布）
+PASS  归档成功且响应带 archived/state
+PASS  归档后公开详情 200 + 徽标；写操作 409
+PASS  归档后预览/下载/Fork/收藏仍可用
+PASS  发现流默认包含归档，state=active 排除
+PASS  解档恢复可写
+PASS  作品级收藏空体成功 + 列表可见 + 显式 versionId 400 invalid
+PASS  收藏随作品保留（发版/撤回/转私再公开）
+PASS  类型识别：多文档无主文件 → doc/collection
+PASS  类型识别：根 index.html → site
+PASS  类型识别：混合包 → bundle
+PASS  LICENSE 自动发现（MIT）
+PASS  自定义 LICENSE → kind=custom（不冒充 SPDX）
+PASS  协议冲突：清单 MIT vs LICENSE Apache-2.0 → 手选优先且原文保留
+PASS  分片上传（2 片，续传状态，complete）→ 创建版本
+PASS  确定性 tarball：同文件两个版本 dist.sha256 一致
+PASS  下载票据返回确定性 tarball，sha256=dist_sha256
+PASS  Registry .well-known / catalog / packument / manifest / dist
+PASS  Registry/包解析 private → 404（不泄露存在性）
+PASS  后台总览默认不含首次公开审批
+PASS  管理员直接下架 → 410/404 + 固定版工作级错误 + owner 边界
+PASS  owner 申诉 → 管理员受理 → 恢复原状态
+PASS  单版隔离 → version_not_found → 恢复
+PASS  治理审计可查（下架/恢复）
+PASS  归档后删除作品仍允许（写矩阵例外）
+PASS  权限拒绝：成员访问管理接口 403 且审计 denied
+PASS  MCP scope 不足返回 403 + insufficient_scope
+PASS  公开统计不泄露 views；owner 不计浏览；匿名浏览 30 分钟去重
+PASS  安装事件去重（同日同一访客两次下载只计 1）
+PASS  P3 运营统计契约：账户/作品/CSV/健康摘要
+PASS  管理员 OAuth + MCP 治理工具（overview/appeals/audit）
+PASS  保护最后一名应急管理员
+INFO 清理：smoke 作品已删除、临时账号已停用（审计记录保留，可用 -keep 保留现场）
+
+结果：PASS 53 / FAIL 0

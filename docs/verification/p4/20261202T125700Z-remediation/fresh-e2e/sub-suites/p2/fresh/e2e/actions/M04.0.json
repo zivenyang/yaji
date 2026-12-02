@@ -1,0 +1,39 @@
+{
+  "issue": {
+    "id": "iss_dc0jb0re6bnps63vsffg",
+    "workId": "wk_cjnispamji5f4gb57av0",
+    "number": 5,
+    "title": "P2 E2E 生命周期 Issue 8Z 74551",
+    "body": "生命周期",
+    "author": {
+      "id": "usr_seedmingjing",
+      "displayName": "明镜"
+    },
+    "state": "open",
+    "stateReason": null,
+    "visibility": "public",
+    "locked": false,
+    "versionContextId": null,
+    "fixedVersionId": null,
+    "labels": [],
+    "assignees": [],
+    "commentCount": 0,
+    "hidden": false,
+    "createdAt": "2026-12-02T13:20:11.689782Z",
+    "updatedAt": "2026-12-02T13:20:11.689782Z",
+    "editedAt": null,
+    "closedAt": null,
+    "closedBy": null,
+    "capabilities": {
+      "canEdit": true,
+      "canComment": true,
+      "canClose": true,
+      "canReopen": false,
+      "canLock": false,
+      "canManage": false,
+      "canDelete": false,
+      "canSetVisibility": false
+    }
+  },
+  "operationId": "op_pokm98tfoi66a8j50in0"
+}

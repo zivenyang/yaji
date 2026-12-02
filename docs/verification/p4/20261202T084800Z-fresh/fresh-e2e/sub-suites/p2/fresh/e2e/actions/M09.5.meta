@@ -1,0 +1,16 @@
+{
+  "id": "M09.5",
+  "label": "MCP 创建内部 Issue",
+  "method": "GET",
+  "path": "/api/issues/iss_q0t3kk6ikqocc9puipd0",
+  "httpStatus": "200",
+  "bytes": 2256,
+  "sha256": "b8db1a7b506de3912fd0e89c57e1997f97e72f6305249dcede106f007fc70cd7",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization"
+  },
+  "storedBytes": 2775,
+  "storedSha256": "fd5ef7f61f36ec36ccd53afa422dcb4bce442fdeb0d0b3be7098d84749e9ea00"
+}

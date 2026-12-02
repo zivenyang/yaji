@@ -302,32 +302,58 @@ func (s *Service) lookupBearer(ctx context.Context, token string) (*Actor, error
 	return &Actor{User: u, AuthType: AuthBearer, Scopes: scopes, AccessTokenID: tokenID, ClientID: clientID}, nil
 }
 
-// Resolve 从请求解析调用者。无凭据返回 (nil,nil)；Bearer 无效返回 401；
-// Cookie 认证的写请求会校验 CSRF（Header 与 Cookie 与数据库会话三方一致）。
+// Resolve 从请求解析调用者（Web/API 通用入口）。
+// Bearer 优先；否则 Cookie 会话；Cookie 认证的写请求会校验 CSRF。
 func (s *Service) Resolve(r *http.Request) (*Actor, *httpx.APIError) {
-	ctx := r.Context()
 	if h := strings.TrimSpace(r.Header.Get("Authorization")); h != "" {
-		if !strings.HasPrefix(strings.ToLower(h), "bearer ") {
-			return nil, httpx.Err(http.StatusUnauthorized, "unauthorized", "Authorization 必须是 Bearer 令牌")
-		}
-		token := strings.TrimSpace(h[len("Bearer "):])
-		if token == "" {
-			return nil, httpx.Err(http.StatusUnauthorized, "invalid_token", "Bearer 令牌为空")
-		}
-		actor, err := s.lookupBearer(ctx, token)
-		if err != nil {
-			if errors.Is(err, db.ErrNotFound) {
-				return nil, httpx.Err(http.StatusUnauthorized, "invalid_token", "访问令牌无效、已过期或账号已被禁用")
-			}
-			return nil, httpx.Err(http.StatusInternalServerError, "internal", "校验访问令牌失败")
-		}
-		return actor, nil
+		return s.resolveBearerToken(r.Context(), h)
 	}
+	return s.resolveCookieSession(r, true)
+}
+
+// ResolveBearer 只接受 Authorization: Bearer；绝不从 Cookie/角色推导身份或 scope。
+// 用于 MCP 等 Agent 入口：Web Cookie 会话不得进入，匿名/无效返回 401。
+func (s *Service) ResolveBearer(r *http.Request) (*Actor, *httpx.APIError) {
+	h := strings.TrimSpace(r.Header.Get("Authorization"))
+	if h == "" {
+		return nil, nil
+	}
+	return s.resolveBearerToken(r.Context(), h)
+}
+
+// ResolveCookieSession 只接受 yaji_session Cookie（忽略 Authorization: Bearer）。
+// 用于 OAuth 授权页/同意：委托决定必须来自浏览器会话，不能由受限 Bearer 代替。
+// CSRF 仍按 cookie 会话规则校验（/oauth/* 在 csrfExempt 中由 HMAC consent token 保护）。
+func (s *Service) ResolveCookieSession(r *http.Request) (*Actor, *httpx.APIError) {
+	return s.resolveCookieSession(r, true)
+}
+
+// resolveBearerToken 校验 Bearer access token；scope 只来自 token 的 oauth_tokens.scope。
+func (s *Service) resolveBearerToken(ctx context.Context, header string) (*Actor, *httpx.APIError) {
+	if !strings.HasPrefix(strings.ToLower(header), "bearer ") {
+		return nil, httpx.Err(http.StatusUnauthorized, "unauthorized", "Authorization 必须是 Bearer 令牌")
+	}
+	token := strings.TrimSpace(header[len("Bearer "):])
+	if token == "" {
+		return nil, httpx.Err(http.StatusUnauthorized, "invalid_token", "Bearer 令牌为空")
+	}
+	actor, err := s.lookupBearer(ctx, token)
+	if err != nil {
+		if errors.Is(err, db.ErrNotFound) {
+			return nil, httpx.Err(http.StatusUnauthorized, "invalid_token", "访问令牌无效、已过期或账号已被禁用")
+		}
+		return nil, httpx.Err(http.StatusInternalServerError, "internal", "校验访问令牌失败")
+	}
+	return actor, nil
+}
+
+// resolveCookieSession 校验 Cookie 会话（可选 CSRF）。
+func (s *Service) resolveCookieSession(r *http.Request, checkCSRF bool) (*Actor, *httpx.APIError) {
 	c, err := r.Cookie(CookieSession)
 	if err != nil || c.Value == "" {
 		return nil, nil
 	}
-	sr, err := s.lookupSession(ctx, c.Value)
+	sr, err := s.lookupSession(r.Context(), c.Value)
 	if err != nil {
 		if errors.Is(err, db.ErrNotFound) {
 			return nil, nil
@@ -348,7 +374,7 @@ func (s *Service) Resolve(r *http.Request) (*Actor, *httpx.APIError) {
 		SessionToken: c.Value,
 		CSRFToken:    sr.CSRFToken,
 	}
-	if isUnsafeMethod(r.Method) && !csrfExempt(r.URL.Path) {
+	if checkCSRF && isUnsafeMethod(r.Method) && !csrfExempt(r.URL.Path) {
 		header := r.Header.Get(csrfHeader)
 		cookie, _ := r.Cookie(CookieCSRF)
 		if header == "" || cookie == nil || subtle.ConstantTimeCompare([]byte(header), []byte(sr.CSRFToken)) != 1 ||

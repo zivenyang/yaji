@@ -1,0 +1,17 @@
+# 最终执行命令与退出码（runId=20261202T090800Z-final，HEAD da865c6）
+
+G01 make-verify | PATH=/tmp/go1.27.4/bin:$PATH make verify | exit=0 | evidence=make-verify/（09:08:22→09:08:50）
+G02 contract-limit | docs/api-contract.md §1（发现流默认 24/最大 50）+ 实测 limit=100→400 一致 | exit=— | evidence=docs/api-contract.md
+G03 architecture | 包含于 G01（YAJI_ARCH_STRICT_ROUTES=1 go test ./internal/architecture） | exit=0 | evidence=make-verify/run.log
+G04 integration | PATH=/tmp/go1.27.4/bin:$PATH YAJI_TEST_ISOLATION=1 YAJI_TEST_RUN_ID=final-da865c6 bash scripts/test-integration.sh | exit=0 | evidence=integration/（637 PASS/0 FAIL；规范证据 docs/verification/p1-remediation/integration-runs/final-da865c6/）
+G05 fresh-e2e | GA_RUN_ID=20261202T090800Z-final bash scripts/ga-fresh-e2e.sh | exit=0 | evidence=fresh-e2e/（43/43）
+G06 security | GA_RUN_ID=20261202T090800Z-final bash scripts/ga-security.sh | exit=0 | evidence=security/（99/99）
+G07 migration-drill | PATH=/tmp/go1.27.4/bin:$PATH YAJI_P4_EVIDENCE_ROOT=<run> YAJI_P4_RUN_ID=migration-drill bash scripts/migration-drill.sh | exit=0 | evidence=migration-drill/migration/（71/71）
+G08 load | GA_RUN_ID=20261202T090800Z-final bash scripts/ga-load.sh | exit=0 | evidence=load/（11 场景 17 断言）；首轮失败尝试保留 load-attempt1-duplicate-title/
+G09 browser | GA_RUN_ID=20261202T090800Z-final bash scripts/ga-browser.sh | exit=0 | evidence=browser/（301 断言；36 截图；0 CSP/console）
+G12 docker-smoke | GA_RUN_ID=20261202T090800Z-final bash scripts/ga-docker-smoke.sh | exit=0 | evidence=docker-smoke/（6 断言 PASS；docker-smoke 40/0 + full smoke 53/0；cleanup 零残留）
+G14 govulncheck | cd backend && PATH=/tmp/go1.27.4/bin:$PATH /tmp/p4-bin/govulncheck ./... | exit=0 | evidence=govulncheck/（No vulnerabilities found；代码可达 0）
+G14 pnpm-audit | cd web && pnpm audit --prod | exit=0 | evidence=pnpm-audit/（No known vulnerabilities found）
+
+lead 证据（只读引用，非 qa-e2e 执行）：G10 restore/、G11 upgrade-current+rollback+reupgrade/、G12 docker-smoke/、G15 browser-current/（docs/verification/p4/lead-integration-20261202T085019Z/）。
+NOT RUN：G13 P2/P3 单独入口（已由 G05 子套件覆盖 PASS）。

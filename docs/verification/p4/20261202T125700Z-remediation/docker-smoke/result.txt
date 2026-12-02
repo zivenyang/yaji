@@ -1,0 +1,13 @@
+gate=docker-smoke
+result=PASS
+exitCode=0
+pass=8
+fail=0
+skip=0
+checksLines=8
+leakPre=0
+leakPost=0
+requiredChecks=7
+minChecks=8
+finished=2026-12-02T13:26:39Z
+evidence=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/docs/verification/p4/20261202T125700Z-remediation/docker-smoke

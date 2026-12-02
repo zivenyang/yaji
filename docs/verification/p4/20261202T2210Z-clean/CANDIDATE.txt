@@ -1,0 +1,50 @@
+# P4 GA 证据候选元数据
+runId=20261202T2210Z-clean
+generatedAt=2026-12-02T14:13:20Z
+gitHead=ae86304f920c16534e7fd11c5fde4bde0263e0fe
+productSha=1c9ca41
+gitBranch=p4-ga
+gitDirtyFiles=7
+gitSourceDirtyFiles=0
+gitStatus=clean
+gitStatusBegin
+ M docs/ga-evidence.md
+ M docs/verification/p4/remediation-release-20261202T133130Z/README.md
+ M scripts/ga-evidence-bundle.sh
+?? docs/verification/p1-remediation/integration-runs/clean-896faec/
+?? docs/verification/p2/clean-896faec-migration/
+?? docs/verification/p4/20261202T2210Z-clean/
+?? docs/verification/p4/remediation-release-20261202T133130Z/failure-injection/
+gitStatusEnd
+go=go version go1.27.4 darwin/arm64
+node=v24.19.0
+pnpm=10.12.4
+docker=29.9.3
+compose=5.7.1
+chrome=Google Chrome 158.0.8127.107 
+runnerSha256Begin
+5e63afdacf0078b93431a2e36299b213fa12fa217256406ec65cf077a7f03dca  scripts/ga-browser.sh
+839d64e567b2268dbe3e7263c594dd8959cb3444ed3924dbdadfb48ae48f14fe  scripts/ga-docker-smoke.sh
+030849c73b746ee94697b6c0a5a93faf489eb1952475ee1c92027e66bc330a24  scripts/ga-evidence-bundle.sh
+97a538b2de0a3fc3b52a9d4d8bd9e29e1016ffe7ab54d4fa3021b5f99b09b88b  scripts/ga-fresh-e2e.sh
+1576d08a2ea9ac45dc4af3e1f5cdf134e923ffb934d29280f590e355eeb22c88  scripts/ga-gate-selfcheck.sh
+0200ff08cba6cd351340ba541c28671191d5466fe8363845ecbba562d6c0cfd8  scripts/ga-isolated-stack.sh
+d418c29aedb86c6cad60bcb2d078323bd81895a8fa3ba5700fe18e8b9db28cfd  scripts/ga-lib.sh
+3845bc6f66ae6be9f9eb5c60d619c15bce3308156faaf044a04ad0856321b4a1  scripts/ga-load.sh
+98ec47ac2dde403f4e666509eb6c96af0cf1adf5c4e95eb3fd8584bc1ec098f2  scripts/ga-log-redaction.sh
+8354cee7a98d9067e7e966c48433e994a1f3d77ef1214bb887280efd58240909  scripts/ga-security.sh
+6351eb93a1c121e058e2c03a50cd3fee4fe18d43f9ea82f33b753515e4c9795a  scripts/ga-load.py
+3273608153b852296f321aecc4c1126527dc692e77d4b2351c4bf4a4746bdc81  scripts/ga-security-checks.py
+b46cbf6da19f556393266b97d8b2fd5638e826a6ed73b225181df7d9849cf2ba  scripts/ga-browser-cdp.mjs
+db88addbcca1cce28a73b64bcf05287c76c404271184e2dce0d6e33a97520de1  scripts/docker-smoke.sh
+8b9ada06eafd1832aebc065a2c710c4ea1f9fa98f0f43f4b10adba77adc44f20  scripts/p1-e2e.sh
+d91cce068178a7b521406ae6ab456a6a064d9d7b1975248f93c41a05e3a1ae48  scripts/p2-e2e.sh
+af6608a65586e45e4396dfc09df4b14ed7172ab329590369cd8cf9725f269405  scripts/p3-e2e.sh
+runnerSha256End
+imagesBegin
+yaji-app:local  id=sha256:696f1ebe26d95029b7b79adc59d4463cef02489bf0b814b7e7cc9b3c1f5178ff  revision=
+yaji-frontend:local  id=sha256:c2836410b991ddacb1ed05ee0a1e1a3449642b2611d795248ebb315a9572263a  revision=
+yaji-frontend:p4-redactfix  id=sha256:42a4023c6784a712623b7d70d10f411fd2c97a87f036b4280957e43e6c81b0e7  revision=785d18c93362bde2973ce7001cdc29424a4c13cb
+yaji-app:p4-ga  id=sha256:64102ea9fe3e52ece1d88ce869f101eaf33e5ddf30172d3bf036bd5eb3300afe  revision=
+yaji-frontend:p4-ga  id=sha256:4c11ea05177e32c05ea15df624c684ad9d53f161da42b71b5e4f5b0ebed53776  revision=
+imagesEnd

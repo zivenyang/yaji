@@ -1,0 +1,146 @@
+== P4 GA gate: security（run=20261202T2210Z-clean）==
+commit=ae86304 dirtyFiles=3
+== 静态安全基线 ==
+PASS  SEC-MIGRATIONS-FROZEN  0001–0015 迁移未被修改/删除（新迁移只增）
+PASS  SEC-MIGRATION-NEW-FROM-0016  新增迁移版本号 >= 0016（）
+PASS  SEC-RELEASE-NO-WEAK-DEFAULT  release compose 无弱默认值（必需值 fail-closed）
+PASS  SEC-RELEASE-REQUIRED-SECRETS  release compose 对 DB/S3/SESSION 秘密使用 :? 强校验
+PASS  SEC-RELEASE-ENV-PLACEHOLDER  release env 模板秘密均为 CHANGE_ME 占位
+PASS  SEC-RELEASE-INSTALL-REJECTS-CHANGE_ME  install.sh 拒绝 CHANGE_ME 占位
+PASS  SEC-REPO-SECRET-SCAN  仓库无匹配的私钥/云凭据模式
+-- [govulncheck] bash -c cd backend && PATH='/tmp/go1.27.4/bin':$PATH '/tmp/p4-bin/govulncheck' ./...
+=== Symbol Results ===
+
+No vulnerabilities found.
+
+Your code is affected by 0 vulnerabilities.
+This scan also found 1 vulnerability in packages you import and 19
+vulnerabilities in modules you require, but your code doesn't appear to call
+these vulnerabilities.
+Use '-show verbose' for more details.
+-- [govulncheck] exit=0
+PASS  SEC-DEPSCAN-GO  govulncheck：代码可达漏洞 0（Your code is affected by 0 vulnerabilities.）
+-- [pnpm-audit] bash -c cd web && pnpm audit --prod
+No known vulnerabilities found
+-- [pnpm-audit] exit=0
+PASS  SEC-DEPSCAN-PNPM  pnpm audit --prod：0 已知漏洞
+-- [zip-boundary-tests] bash -c cd backend && go test ./internal/artifacts -run "TestZipSecurity|TestAnalyze12Point5MiBZip|TestBuildZipDeterministic|TestAnalyzeLimits" -count=1 -v
+=== RUN   TestBuildZipDeterministic
+--- PASS: TestBuildZipDeterministic (0.00s)
+=== RUN   TestZipSecurity
+=== RUN   TestZipSecurity/路径穿越
+=== RUN   TestZipSecurity/绝对路径
+=== RUN   TestZipSecurity/反斜杠
+=== RUN   TestZipSecurity/未规范化
+=== RUN   TestZipSecurity/空_ZIP
+=== RUN   TestZipSecurity/符号链接
+--- PASS: TestZipSecurity (0.00s)
+    --- PASS: TestZipSecurity/路径穿越 (0.00s)
+    --- PASS: TestZipSecurity/绝对路径 (0.00s)
+    --- PASS: TestZipSecurity/反斜杠 (0.00s)
+    --- PASS: TestZipSecurity/未规范化 (0.00s)
+    --- PASS: TestZipSecurity/空_ZIP (0.00s)
+    --- PASS: TestZipSecurity/符号链接 (0.00s)
+=== RUN   TestAnalyze12Point5MiBZip
+--- PASS: TestAnalyze12Point5MiBZip (0.03s)
+PASS
+ok  	yaji/internal/artifacts	0.237s
+-- [zip-boundary-tests] exit=0
+PASS  SEC-ZIP-BOUNDARY  ZIP 路径穿越/超限/12.5MiB zip bomb 单测通过
+启动隔离 compose project=yaji-p4-security-dc96879a（PG/RustFS 随机端口）
+构建当前工作树命令（yajid/analytics/admin/smoke/mirror）…
+启动隔离 yajid（app=127.0.0.1:55342 preview=127.0.0.1:55343 instance=yaji-p4-security-dc96879a）
+PASS  ISO-STACK-UP  独立 compose project 就绪（yaji-p4-security-dc96879a，PG:55338 S3:55337 app:55342）
+PASS  ISO-STACK-EMPTY-DB  安装前空库（public tables=0）
+PASS  ISO-STACK-INSTANCE  实例 ID 校验通过（yaji-p4-security-dc96879a）
+PASS  ISO-STACK-SEED  启动迁移+seed 完成（head=16 users=3 works=16）
+CHECK|PASS|SEC-ANON-ME|匿名 /api/me 必须 401
+CHECK|PASS|SEC-ANON-ANALYTICS|匿名 /api/me/analytics 必须 401
+CHECK|PASS|SEC-ANON-NOTIFICATIONS|匿名 /api/me/notifications 必须 401
+CHECK|PASS|SEC-ANON-WORKS-POST|匿名创建作品必须 401
+CHECK|PASS|SEC-ANON-ADMIN-overview|匿名 /api/admin/overview 必须 401/403
+CHECK|PASS|SEC-ANON-ADMIN-reports|匿名 /api/admin/reports 必须 401/403
+CHECK|PASS|SEC-ANON-ADMIN-analytics|匿名 /api/admin/analytics 必须 401/403
+CHECK|PASS|SEC-ANON-ADMIN-audit|匿名 /api/audit 必须 401/403
+CHECK|PASS|SEC-ANON-ADMIN-moderation|匿名 /api/admin/moderation 必须 401/403
+CHECK|PASS|SEC-SESSION-INSTANCE|会话返回实例 ID 与本栈一致
+CHECK|PASS|SEC-COOKIE-HTTPONLY|登录 Cookie 带 HttpOnly
+CHECK|PASS|SEC-COOKIE-SAMESITE|登录 Cookie 带 SameSite
+CHECK|PASS|SEC-CSRF-MISSING|写请求缺 CSRF 必须 403
+CHECK|PASS|SEC-CSRF-WRONG|写请求错误 CSRF 必须 403
+CHECK|PASS|SEC-WORK-CREATE|登录用户创建私有作品 201
+CHECK|PASS|SEC-PRIVATE-ANON|私有作品匿名读取 404
+CHECK|PASS|SEC-PRIVATE-OTHER|私有作品其他用户读取 404
+CHECK|PASS|SEC-PRIVATE-ADMIN|从未公开私有作品管理员读取 404
+CHECK|PASS|SEC-UNKNOWN-FIELD|未知字段必须 400 unknown_field
+CHECK|PASS|SEC-UNKNOWN-FIELD-CODE|未知字段错误码为 unknown_field
+CHECK|PASS|SEC-SEED-WORK|选中可分发公开 seed 作品并取得版本
+CHECK|PASS|SEC-ARCHIVE-OWNER|owner 归档作品 200
+CHECK|PASS|SEC-ARCHIVE-ANON-VISIBLE|归档作品匿名仍可见且 archived=true
+CHECK|PASS|SEC-ARCHIVE-WRITE-BLOCKED|归档作品写操作 409 work_archived
+CHECK|PASS|SEC-ARCHIVE-REGISTRY|归档作品 Registry 仍可读 200
+CHECK|PASS|SEC-UNARCHIVE|owner 解档 200
+CHECK|PASS|SEC-TAKEDOWN-ADMIN|管理员下架作品 200
+CHECK|PASS|SEC-TAKEDOWN-ANON|下架作品匿名详情 410/404
+CHECK|PASS|SEC-TAKEDOWN-REGISTRY|下架作品 Registry 410/404
+CHECK|PASS|SEC-TAKEDOWN-OWNER-READ|下架作品 owner 仍可读 200
+CHECK|PASS|SEC-TAKEDOWN-WRITE-BLOCKED|下架作品 owner 写操作被拒 410/409
+CHECK|PASS|SEC-APPEAL-CREATE|owner 下架后提交申诉 201
+CHECK|PASS|SEC-APPEAL-ADMIN-LIST|管理员申诉队列 200
+CHECK|PASS|SEC-APPEAL-LISTED|申诉出现在管理员队列
+CHECK|PASS|SEC-APPEAL-DECIDE|管理员接受申诉 200
+CHECK|PASS|SEC-APPEAL-RESTORED|申诉接受后匿名详情恢复 200
+CHECK|PASS|SEC-QUARANTINE-ADMIN|管理员隔离版本 200
+CHECK|PASS|SEC-QUARANTINE-REGISTRY|隔离版本 Registry manifest 404/409/410
+CHECK|PASS|SEC-QUARANTINE-RESTORE|管理员恢复版本 200
+CHECK|PASS|SEC-DOWNLOAD-TICKET|匿名公开版本可签发下载票据 200
+CHECK|PASS|SEC-DOWNLOAD-TICKET-REDEEM|下载票据可兑换字节
+CHECK|PASS|SEC-TICKET-REVOKED-TAKEDOWN|下架后旧下载票据失效 410/404
+CHECK|PASS|SEC-PREVIEW-TICKET|owner 签发票据 200
+CHECK|PASS|SEC-PREVIEW-REDEEM|预览票据可兑换 200
+CHECK|PASS|SEC-PREVIEW-TAMPER|篡改预览票据 404/410
+CHECK|PASS|SEC-OLD-ROUTE-_api_transfers_downloads_by-id_abc|旧路由 GET /api/transfers/downloads/by-id/abc 不存在 404/405
+CHECK|PASS|SEC-OLD-ROUTE-_api_admin_quality|旧路由 GET /api/admin/quality 不存在 404/405
+CHECK|PASS|SEC-OLD-ROUTE-_api_me_feedback|旧路由 GET /api/me/feedback 不存在 404/405
+CHECK|PASS|SEC-OLD-ROUTE-_api_works_wk_seedcityindex_feedback|旧路由 POST /api/works/wk_seedcityindex/feedback 不存在 404/405
+CHECK|PASS|SEC-OLD-ROUTE-_api_works_wk_seedcityindex_quality|旧路由 GET /api/works/wk_seedcityindex/quality 不存在 404/405
+CHECK|PASS|SEC-OLD-FIELD-recommendedVersionId|作品详情不再出现旧字段 recommendedVersionId
+CHECK|PASS|SEC-OLD-FIELD-visibleVersionId|作品详情不再出现旧字段 visibleVersionId
+CHECK|PASS|SEC-OLD-FIELD-packageSha256|作品详情不再出现旧字段 packageSha256
+CHECK|PASS|SEC-OLD-FIELD-packageFilename|作品详情不再出现旧字段 packageFilename
+CHECK|PASS|SEC-OLD-FIELD-packageContentType|作品详情不再出现旧字段 packageContentType
+CHECK|PASS|SEC-OLD-FIELD-storagePrefix|作品详情不再出现旧字段 storagePrefix
+CHECK|PASS|SEC-OLD-FIELD-feedbackSubmitted|作品详情不再出现旧字段 feedbackSubmitted
+CHECK|PASS|SEC-ISSUES-NESTED|WorkCard issues 为嵌套对象且无旧顶层字段
+CHECK|PASS|SEC-ME-NO-OLD-FIELDS|/api/me 不返回反馈/质量旧字段
+CHECK|PASS|SEC-REGISTRY-PACKUMENT|公开 Registry packument 200
+CHECK|PASS|SEC-REGISTRY-CACHE|Registry 公开缓存 30s 且禁止 immutable
+CHECK|PASS|SEC-REGISTRY-DIST|公开 Registry dist 200
+CHECK|PASS|SEC-REGISTRY-DIST-CACHE|Registry dist 缓存 30s 且禁止 immutable
+CHECK|PASS|SEC-REGISTRY-DIST-SHA|Registry dist 与作品详情 dist.sha256 一致
+CHECK|PASS|SEC-UPLOAD-TOO-LARGE|单文件超过 10MiB 必须 413 upload_too_large
+CHECK|PASS|SEC-UPLOAD-BAD-PART|非法分片 partSize 必须 400
+CHECK|PASS|SEC-SSRF-METADATA|git-import 拒绝云元数据地址（4xx，不 hang/不 5xx）
+CHECK|PASS|SEC-SSRF-FILE|git-import 拒绝 file:// 协议（4xx）
+CHECK|PASS|SEC-ADMIN-CANNOT-EDIT|管理员不能修改作者作品可见性 4xx
+CHECK|PASS|SEC-S3-PRIVATE|对象存储 bucket 匿名 list 必须 403
+CHECK|PASS|SEC-MCP-OAUTH|OAuth PKCE 获取 Bearer 成功
+CHECK|PASS|SEC-MCP-INITIALIZE|MCP initialize 200
+CHECK|PASS|SEC-MCP-OLD-TOOLS|MCP tools/list 不含旧 feedback 工具
+CHECK|PASS|SEC-MCP-NEW-TOOL|MCP tools/list 含 P2 新工具 yaji_list_issues
+CHECK|PASS|SEC-MCP-SCOPE|缺 feedback scope 的 MCP 调用被拒（insufficient_scope）
+CHECK|PASS|SEC-RATE-LOGIN|登录暴力尝试触发 429 rate_limited
+SUMMARY pass=76 fail=0
+PASS  SEC-HTTP-EXIT  HTTP 安全负控子进程真实退出码 0
+PASS  SEC-HTTP-COUNT  HTTP 安全负控 PASS=76 FAIL=0（>=70）
+PASS  SEC-CONFIG-NO-DB  缺少 YAJI_DATABASE_URL 必须拒绝启动（exit=1）
+PASS  SEC-CONFIG-SHORT-SESSION  session secret < 32 字符必须拒绝启动（exit=1）
+PASS  SEC-CONFIG-PUBLIC-INSECURE  public 模式 + HTTP origin + 非 Secure Cookie 必须拒绝（exit=1）
+PASS  SEC-CSP  主站响应带 Content-Security-Policy
+PASS  SEC-NOSNIFF  主站响应带 X-Content-Type-Options: nosniff
+PASS  SEC-REFERRER-POLICY  主站响应带 Referrer-Policy
+PASS  SEC-MAIN-NO-SECRET-HEADER  主站响应头不泄漏 secret/token
+PASS  SEC-LOG-REDACTION  yajid 日志未出现运行时 secret
+PASS  ISO-STACK-CLEANUP  隔离栈清理完成（container/volume/network 无残留）
+PASS  SEC-EVIDENCE-REDACTION  证据脱敏后无原始凭据模式
+== RESULT security: PASS (exit=0 pass=102 fail=0 skip=0 checks=102 leak pre/post=0/0) ==

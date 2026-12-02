@@ -1,0 +1,552 @@
+== P4 GA gate: fresh-e2e（run=20261202T2210Z-clean）==
+commit=ae86304 dirtyFiles=2
+启动隔离 compose project=yaji-p4-fresh-d447aa9c（PG/RustFS 随机端口）
+构建当前工作树命令（yajid/analytics/admin/smoke/mirror）…
+启动隔离 yajid（app=127.0.0.1:53583 preview=127.0.0.1:53584 instance=yaji-p4-fresh-d447aa9c）
+PASS  ISO-STACK-UP  独立 compose project 就绪（yaji-p4-fresh-d447aa9c，PG:53576 S3:53575 app:53583）
+PASS  ISO-STACK-EMPTY-DB  安装前空库（public tables=0）
+PASS  ISO-STACK-INSTANCE  实例 ID 校验通过（yaji-p4-fresh-d447aa9c）
+PASS  ISO-STACK-SEED  启动迁移+seed 完成（head=16 users=3 works=16）
+PASS  FRESH-MIGRATION-HEAD  迁移 head 与仓库最新迁移文件一致
+PASS  FRESH-MIGRATION-NAME  迁移 head 文件名一致
+PASS  FRESH-MIGRATION-COUNT  schema_migrations 行数=迁移文件数
+PASS  FRESH-TABLE-users  P1/P2/P3 核心表存在：users
+PASS  FRESH-TABLE-works  P1/P2/P3 核心表存在：works
+PASS  FRESH-TABLE-work_versions  P1/P2/P3 核心表存在：work_versions
+PASS  FRESH-TABLE-blobs  P1/P2/P3 核心表存在：blobs
+PASS  FRESH-TABLE-issues  P1/P2/P3 核心表存在：issues
+PASS  FRESH-TABLE-issue_comments  P1/P2/P3 核心表存在：issue_comments
+PASS  FRESH-TABLE-reports  P1/P2/P3 核心表存在：reports
+PASS  FRESH-TABLE-notifications  P1/P2/P3 核心表存在：notifications
+PASS  FRESH-TABLE-analytics_events  P1/P2/P3 核心表存在：analytics_events
+PASS  FRESH-TABLE-analytics_job_state  P1/P2/P3 核心表存在：analytics_job_state
+PASS  FRESH-TABLE-work_stats_daily  P1/P2/P3 核心表存在：work_stats_daily
+PASS  FRESH-TABLE-work_version_stats_daily  P1/P2/P3 核心表存在：work_version_stats_daily
+PASS  FRESH-TABLE-work_stats_daily_referrers  P1/P2/P3 核心表存在：work_stats_daily_referrers
+PASS  FRESH-TABLE-schema_migrations  P1/P2/P3 核心表存在：schema_migrations
+PASS  FRESH-TABLE-retention_job_state  P4 0016 保留清理状态表存在：retention_job_state
+PASS  FRESH-SEED-USERS  seed 用户数 >= 3（3）
+PASS  FRESH-SEED-WORKS  seed 作品数 >= 1（16）
+PASS  FRESH-LOGIN-linjian  seed 账号可登录：linjian
+PASS  FRESH-LOGIN-mingjing  seed 账号可登录：mingjing
+PASS  FRESH-LOGIN-admin  seed 账号可登录：admin
+PASS  FRESH-HEALTHZ  /healthz 返回 200
+PASS  FRESH-HEALTHZ-INSTANCE  /healthz 实例 ID 与本栈一致
+PASS  FRESH-HEALTHZ-NO-SECRET  /healthz 不含密码/secret 字段
+-- [yaji-smoke] ga_with_stack_env /var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-fresh-d447aa9c/bin/yaji-smoke
+PASS  实例会话可读
+PASS  注册临时用户
+PASS  样例账号 mingjing 登录
+PASS  样例账号 admin 登录
+PASS  OAuth 发现元数据
+PASS  OAuth 动态注册 + PKCE + token（owner）
+PASS  MCP 无令牌 401 + resource_metadata
+PASS  MCP initialize / notifications/initialized / tools/list
+PASS  MCP whoami 与 HTTP 身份一致
+PASS  创建作品（不传 kind）+ 幂等重放/不同体 409
+PASS  PATCH 未知字段 → 400 unknown_field（旧字段不再兼容）
+PASS  MCP create_upload + HTTP PUT 原始字节（单文件）
+PASS  MCP publish_version → default/latest 指针
+PASS  首次公开默认 200 即时生效（无 202/审批）
+PASS  公开后匿名可见 + 固定版不回退
+PASS  包元数据：packageName/slug/latest 与 availability
+PASS  包解析：@latest/精确版/未知版
+PASS  首次发布后 slug 锁定 409
+PASS  发布 v1.1.0 正式版 → 默认版本切换
+PASS  预发布 v1.2.0-beta.1 不改变 @latest、@next 指向 beta
+PASS  发布 v1.2.0 正式版 → @latest 自动切换、@next 仍 beta
+PASS  SemVer 后缀推导预发布（1.3.0-rc.1，不发布）
+PASS  归档成功且响应带 archived/state
+PASS  归档后公开详情 200 + 徽标；写操作 409
+PASS  归档后预览/下载/Fork/收藏仍可用
+PASS  发现流默认包含归档，state=active 排除
+PASS  解档恢复可写
+PASS  作品级收藏空体成功 + 列表可见 + 显式 versionId 400 invalid
+PASS  收藏随作品保留（发版/撤回/转私再公开）
+PASS  类型识别：多文档无主文件 → doc/collection
+PASS  类型识别：根 index.html → site
+PASS  类型识别：混合包 → bundle
+PASS  LICENSE 自动发现（MIT）
+PASS  自定义 LICENSE → kind=custom（不冒充 SPDX）
+PASS  协议冲突：清单 MIT vs LICENSE Apache-2.0 → 手选优先且原文保留
+PASS  分片上传（2 片，续传状态，complete）→ 创建版本
+PASS  确定性 tarball：同文件两个版本 dist.sha256 一致
+PASS  下载票据返回确定性 tarball，sha256=dist_sha256
+PASS  Registry .well-known / catalog / packument / manifest / dist
+PASS  Registry/包解析 private → 404（不泄露存在性）
+PASS  后台总览默认不含首次公开审批
+PASS  管理员直接下架 → 410/404 + 固定版工作级错误 + owner 边界
+PASS  owner 申诉 → 管理员受理 → 恢复原状态
+PASS  单版隔离 → version_not_found → 恢复
+PASS  治理审计可查（下架/恢复）
+PASS  归档后删除作品仍允许（写矩阵例外）
+PASS  权限拒绝：成员访问管理接口 403 且审计 denied
+PASS  MCP scope 不足返回 403 + insufficient_scope
+PASS  公开统计不泄露 views；owner 不计浏览；匿名浏览 30 分钟去重
+PASS  安装事件去重（同日同一访客两次下载只计 1）
+PASS  P3 运营统计契约：账户/作品/CSV/健康摘要
+PASS  管理员 OAuth + MCP 治理工具（overview/appeals/audit）
+PASS  保护最后一名应急管理员
+INFO 清理：smoke 作品已删除、临时账号已停用（审计记录保留，可用 -keep 保留现场）
+
+结果：PASS 53 / FAIL 0
+-- [yaji-smoke] exit=0
+PASS  SUITE-yaji-smoke-EVIDENCE  子套件证据严格通过（ok pass=53 fail=0 skip=0）
+PASS  SUITE-yaji-smoke  子套件 yaji-smoke 严格通过（exit 0 + 证据计数校验）
+-- [p2-e2e] ga_with_stack_env bash scripts/p2-e2e.sh
+雅集 P2 e2e（mode=live strict=1）
+证据目录：/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/docs/verification/p4/20261202T2210Z-clean/fresh-e2e/sub-suites/p2/fresh/e2e
+目标实例校验通过：instance=yaji-p4-fresh-d447aa9c origin=http://127.0.0.1:53583
+
+== Setup：登录与夹具 ==
+PASS  S01_instance  实例可达 + 实例 ID 匹配（instance=yaji-p4-fresh-d447aa9c）
+PASS  S02_login_owner  所有者登录（linjian）（userId=usr_seedlinjian）
+PASS  S03_login_other  参与者登录（mingjing）（userId=usr_seedmingjing）
+PASS  S04_login_admin  管理员登录（admin）（userId=usr_seedadmin）
+PASS  S05_public_work  创建公开作品（上传→版本→发布→公开+公开 Issues）（work=wk_3i0d23oijoudq3a38pt0 version=ver_nkq5k6ht94274mndi6d0）
+PASS  S06_public_work2  创建公开作品2（归档/下架/隔离）（work=wk_288hbb27cdthhbdq74h0 version=ver_317ob46is6do0eva9ppg）
+PASS  S07_private_work  创建私有作品（work=wk_g2bb0dplii7g2rouj89g）
+
+== M01 公开 Issue：匿名读/登录写/401 ==
+PASS  M01.1  所有者创建公开 Issue（201、编号从 1）（issue=iss_dbu8qrnkv2pvgc2bengg number=1）
+PASS  M01.2  匿名列表可见 + public 30s 缓存（items=1 Cache-Control=public, max-age=30, must-revalidate）
+PASS  M01.3  匿名详情 {issue,comments,timeline} + 缓存（Cache-Control=public, max-age=30, must-revalidate）
+PASS  M01.4  匿名创建 401 unauthorized
+PASS  M01.5  按 issueId 读取（匿名）
+PASS  M01.6  列表 state 筛选
+PASS  M01.7  匿名 WorkCard issues.openCount ≥1（匿名 issues.openCount=1）
+PASS  M01.8  隐藏后同键重放返回 404 且不泄漏正文（issue=iss_7d3ch8d4cneq8ksqc8bg）
+
+== M02 评论：登录评论/编辑/越权/软删 ==
+PASS  M02.1  其他用户登录评论 201
+PASS  M02.2  匿名评论 401
+PASS  M02.3  详情 commentCount/comments 更新
+PASS  M02.4  作者编辑自己的评论 + editedAt
+PASS  M02.5  越权编辑他人评论被拒
+PASS  M02.6  所有者软删他人评论
+
+== M03 内部 Issue / 私有作品 / 转私 ==
+PASS  M03.1  创建内部 Issue
+PASS  M03.10  内部 Issue 不泄漏到匿名 openCount（匿名=1（未泄漏内部），owner=2）
+PASS  M03.11  匿名列表 cursor 不泄漏内部 Issue ID
+PASS  M03.2  匿名读内部 Issue 404
+PASS  M03.3  非参与者 404
+PASS  M03.4  指派后参与者可读
+PASS  M03.5  参与者可评论
+PASS  M03.6  内部 Issue 不入匿名列表
+PASS  M03.7  私有作品不能建 public Issue（400）
+PASS  M03.8  私有作品匿名列表 404
+PASS  M03.9  转私后旧 Issue URL 失效 + issuesVisibility 强制 internal
+
+== M04 所有者生命周期：编辑/关闭/重开/锁定/标签/指派/软删/时间线 ==
+PASS  M04.0  创建生命周期 Issue（作者=其他用户）
+PASS  M04.1  作者编辑标题/正文 + editedAt
+PASS  M04.2  关闭缺 reason 400
+PASS  M04.3  关闭 completed + closedAt
+PASS  M04.4  重开清空 reason
+PASS  M04.5  锁定后普通用户评论 409 issue_locked（匿名 401、普通用户 409 issue_locked）
+PASS  M04.6  锁定后所有者可评论
+PASS  M04.7  解锁后恢复评论
+PASS  M04.8  默认标签懒初始化（labels=bug,enhancement,question）
+PASS  M04.9  创建标签并挂载
+PASS  M04.10  编辑/删除标签并解除挂载
+PASS  M04.11  多人指派 + 重复幂等
+PASS  M04.13  时间线事件完整（timeline=assigned,closed,edited,labeled,locked,opened,reopened,unassigned,unlocked）
+PASS  M04.15  fixedVersionId：不存在 404 version_not_found、合格版本回填
+PASS  M04.16  所有者软删 Issue（204→404/列表消失）
+PASS  M04.17  HTTP owner 管理 scope 边界（feedback-only 403 无副作用；publish 成功）（HTTP：feedback-only 管理动作均 403 且无副作用；publish 200/201/204；作者本人 feedback 可编辑）
+
+== M05 管理员治理边界 ==
+PASS  M05.1  隐藏公开 Issue（匿名/参与者 404，owner/admin 可见）
+PASS  M05.2  解除隐藏恢复公开
+PASS  M05.3  管理员删除违规评论
+PASS  M05.4  管理员不能关闭/重开 Issue
+PASS  M05.5  管理员不能加标签
+PASS  M05.6  管理员不能改 Issue 可见性
+PASS  M05.7  管理员不能治理私有作品 Issue（404）
+PASS  M05.9  管理员不能治理 effective-internal Issue（404 且未隐藏）
+PASS  M05.10  work issues_visibility=internal 时管理员治理 404
+PASS  M05.11  role=admin+仅 yaji:read 读 hidden Issue 404（无 hiddenReason）
+
+== M06 举报（私密治理）与旧 feedback 路由 ==
+PASS  M06.1  举报 detail 过短 400
+PASS  M06.2  提交举报 201（不泄漏 reporter/internalReason）
+PASS  M06.3  提交者只看自己 + 不含 internalReason + no-store
+PASS  M06.4  他人看不到我的举报
+PASS  M06.5  管理员队列含 reporter/internalReason + no-store
+PASS  M06.6  处置 reviewing（提交者可见状态/结论）
+PASS  M06.7  处置 resolved 不自动下架/关闭 + 提交者见结论
+PASS  M06.8  终态再处置 409 report_not_open
+PASS  M06.9  私有作品举报 404
+PASS  M06.10  旧 feedback 路由 404/405（含 /api/admin/quality）（旧路由全部 404/405）
+PASS  M06.13  private 作品举报 decide 404 且不误处置（decide 404、举报仍 open、无 internalReason、队列不含该举报）
+
+== M08 归档/下架/隔离/申诉（在通知断言前制造事件） ==
+PASS  M08.1  归档作品
+PASS  M08.2  归档后新建/评论/管理 409 work_archived（新建/评论/管理均 409 work_archived）
+PASS  M08.3  解档恢复可写
+PASS  M08.4  管理员下架：公开面 410/404，owner 可读
+PASS  M08.5  下架后写操作全部拒绝
+PASS  M08.6  管理员恢复下架
+PASS  M08.7  版本隔离/恢复（quarantined）
+PASS  M08.8  下架→申诉→管理员通过→恢复
+
+== M07 通知：issue 事件 + 治理事件 + 未读/已读 + 无举报人身份 ==
+PASS  M07.1  issue_commented/assigned/closed 通知（其他用户）（types=issue_assigned,issue_closed,issue_commented unread=4）
+PASS  M07.2  issue_opened/takedown/restored/quarantined/appeal_decided（所有者）（types=appeal_decided,issue_commented,issue_opened,quarantined,restored,takedown）
+PASS  M07.3  标记已读/全部已读 + unreadOnly 过滤
+PASS  M07.4  不能标记他人通知
+
+== M09 Agent-only MCP 全流程 ==
+PASS  M09.1  OAuth PKCE 获取用户 Bearer（OAuth PKCE 动态注册+授权码换取成功）
+PASS  M09.2  MCP initialize
+PASS  M09.3  tools/list：16 个 P2 工具、旧工具删除（16 个 P2 工具齐全，旧工具已删除）
+PASS  M09.11  owner 管理需 yaji:publish scope（缺 scope 403 且无副作用）（scope=read+feedback 被拒（insufficient_scope），状态未变）
+PASS  M09.4  MCP 创建工作
+PASS  M09.5  MCP 创建内部 Issue
+PASS  M09.6  MCP 评论 Issue
+PASS  M09.7  MCP 关闭并查询 Issue
+PASS  M09.8  MCP 举报 + 我的举报 + 通知已读
+PASS  M09.9  MCP 列表/标签/镜像状态（普通 token 调 admin 工具被拒（insufficient_scope，符合预期））
+PASS  M09.10  失败返回 nextSteps + 旧工具不可用（nextSteps=1）
+
+== M10 破坏性计数 / Web 语义 ==
+PASS  M10.1  /api/me stats：issuesSubmitted/reportsSubmitted、无 feedbackSubmitted（issuesSubmitted=7 reportsSubmitted=1）
+PASS  M10.2  admin overview 新计数、无 quality
+PASS  M10.3  分页 limit + 非法游标 400 invalid_cursor
+PASS  M10.4  公开 IssueView 字段完整且无私有字段
+PASS  M10.5  登录 Issue 列表 private/no-store + Vary
+PASS  M10.6  严格 JSON 未知字段 400 unknown_field
+PASS  M10.7  admin mirror 端点（configured 字段/无凭据/no-store）
+PASS  M10.8  WorkCard issuesEnabled/issuesVisibility（issues.enabled=true visibility=public openCount=2）
+
+== 检查清单完整性 ==
+PASS  inventory_complete  声明的 100 项检查全部执行
+
+== 证据与清理 ==
+PASS  evidence_complete  动作证据 100 条 ≥ 场景检查 100 项
+
+== 汇总 ==
+PASS=102 FAIL=0 SKIP=0（检查 102 项）
+严格 e2e 通过：10 类场景全部真实断言通过（SKIP=0）。
+-- [p2-e2e] exit=0
+PASS  SUITE-p2-e2e-EVIDENCE  子套件证据严格通过（ok pass=102 fail=0 skip=0）
+PASS  SUITE-p2-e2e  子套件 p2-e2e 严格通过（exit 0 + 证据计数校验）
+-- [p3-e2e] ga_with_stack_env bash scripts/p3-e2e.sh
+     证据目录：/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/docs/verification/p4/20261202T2210Z-clean/fresh-e2e/sub-suites/p3-e2e
+PASS  [preflight] 实例可达且统计启用（instance=yaji-p4-fresh-d447aa9c）
+PASS  [preflight] 数据库可达（host=127.0.0.1）
+PASS  [preflight] cmd/yaji-analytics 构建成功
+PASS  [preflight] 提升测试账号为 admin
+PASS  [preflight] 登录/注册 owner/admin/其他用户（owner=p3e2e_owner_14072241044 admin=p3e2e_admin_14072241044 other=p3e2e_other_14072241044）
+PASS  [preflight] OAuth PKCE 获取 owner/other/受限 scope Bearer
+
+== S01 创建公开作品 + 固定版本 ==
+PASS  [S01 创建公开作品 + 固定版本] 创建公开测试作品（work=wk_noemjrkndrethc5ke6eg）
+PASS  [S01 创建公开作品 + 固定版本] 上传固定版本（version=ver_6cl58v8i6ooaeqen2tmg）
+PASS  [S01 创建公开作品 + 固定版本] 发布固定版本
+PASS  [S01 创建公开作品 + 固定版本] 作品公开即时生效
+PASS  [S01 创建公开作品 + 固定版本] 匿名可读公开作品
+PASS  [S01 创建公开作品 + 固定版本] 匿名详情 visibility=public
+PASS  [S01 创建公开作品 + 固定版本] 创建从未公开的私有测试作品（work=wk_j335g4gc33cgqgr3bt80）
+
+== S02 采集：Web 浏览/去重/owner 排除/Agent 排除 ==
+PASS  [S02 采集：Web 浏览/去重/owner 排除/Agent 排除] 匿名 Web 浏览 A（feed）
+PASS  [S02 采集：Web 浏览/去重/owner 排除/Agent 排除] 匿名 Web 浏览 A 重复（search）
+PASS  [S02 采集：Web 浏览/去重/owner 排除/Agent 排除] 匿名 Web 浏览 B（search）
+PASS  [S02 采集：Web 浏览/去重/owner 排除/Agent 排除] 匿名 Web 浏览 C（Referrer-Source 提示）
+PASS  [S02 采集：Web 浏览/去重/owner 排除/Agent 排除] 30 分钟重复只计 1（3 位访客 3 条 view）
+PASS  [S02 采集：Web 浏览/去重/owner 排除/Agent 排除] viewers 去重（distinct visitor_key=3）
+PASS  [S02 采集：Web 浏览/去重/owner 排除/Agent 排除] 来源分类 feed/search/user 各 1 条
+PASS  [S02 采集：Web 浏览/去重/owner 排除/Agent 排除] owner 自己打开详情
+PASS  [S02 采集：Web 浏览/去重/owner 排除/Agent 排除] owner 浏览不计 view
+PASS  [S02 采集：Web 浏览/去重/owner 排除/Agent 排除] Agent surface 读取详情
+PASS  [S02 采集：Web 浏览/去重/owner 排除/Agent 排除] MCP/Agent 详情不计 view
+
+== S03 采集：下载安装/同日去重/owner 排除 ==
+PASS  [S03 采集：下载安装/同日去重/owner 排除] 首次下载固定版本（安装事件）
+PASS  [S03 采集：下载安装/同日去重/owner 排除] 同日重复下载成功（应去重）
+PASS  [S03 采集：下载安装/同日去重/owner 排除] 同日重复下载只计 1 条 install
+PASS  [S03 采集：下载安装/同日去重/owner 排除] installer 去重（distinct visitor_key=1）
+PASS  [S03 采集：下载安装/同日去重/owner 排除] owner 自己下载成功
+PASS  [S03 采集：下载安装/同日去重/owner 排除] owner 下载不计 install
+
+== S04 采集：预览 + 关系数据（Fork/Issue/评论/点赞/收藏） ==
+PASS  [S04 采集：预览 + 关系数据（Fork/Issue/评论/点赞/收藏）] 签发预览票据
+PASS  [S04 采集：预览 + 关系数据（Fork/Issue/评论/点赞/收藏）] 预览兑换只计 1 条 version.preview
+PASS  [S04 采集：预览 + 关系数据（Fork/Issue/评论/点赞/收藏）] 预览票据首次兑换产生 preview 事件
+PASS  [S04 采集：预览 + 关系数据（Fork/Issue/评论/点赞/收藏）] Fork 生成独立作品（fork=wk_pde4spbitbj2k86endg0）
+PASS  [S04 采集：预览 + 关系数据（Fork/Issue/评论/点赞/收藏）] 点赞关系写入
+PASS  [S04 采集：预览 + 关系数据（Fork/Issue/评论/点赞/收藏）] 作品级收藏写入
+PASS  [S04 采集：预览 + 关系数据（Fork/Issue/评论/点赞/收藏）] 创建 Issue（issue=iss_t8bhe93gueth42tqo840）
+PASS  [S04 采集：预览 + 关系数据（Fork/Issue/评论/点赞/收藏）] 创建 Issue 评论
+
+== S05 聚合（真实 CLI） ==
+PASS  [S05 聚合（真实 CLI）] 首次聚合成功（Skipped=false）
+PASS  [S05 聚合（真实 CLI）] 聚合作业状态 ok + 最后聚合日
+PASS  [S05 聚合（真实 CLI）] 作品日聚合十项指标
+PASS  [S05 聚合（真实 CLI）] 版本日聚合 views/installs/installers
+PASS  [S05 聚合（真实 CLI）] 来源日聚合 Top（feed/search/user）
+PASS  [S05 聚合（真实 CLI）] works 累计计数对账（views/installs）
+PASS  [S05 聚合（真实 CLI）] 幂等重跑后日聚合不变
+PASS  [S05 聚合（真实 CLI）] 幂等重跑后 works 计数不变
+PASS  [S05 聚合（真实 CLI）] 聚合幂等重跑（第二次结果一致）
+
+== S06 账户统计 API：7/30/90 范围、零填充、dataThrough ==
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] 账户统计 7d 200
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] range=7d
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] timezone=UTC
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] dataThrough=UTC 今日
+OK
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] 7d series 长度/连续/零填充/totals 一致
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] totals.views=3
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] totals.viewers=3
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] totals.previews=1
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] totals.installs=1
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] totals.installers=1
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] totals.forks=1
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] totals.likes=1
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] totals.bookmarks=1
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] totals.issuesOpened=1
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] totals.comments=1
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] conversion.installsPerView=1/3
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] conversion.installersPerViewer=1/3
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] 账户统计缓存头 private,no-store + Vary
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] works 含 owner 全部作品（公开+私有）
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] 账户统计 30d 200
+OK
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] 30d series 长度/连续/零填充/totals 一致
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] 账户统计 90d 200
+OK
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] 90d series 长度/连续/零填充/totals 一致
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] 非法 range 400
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] 非法 range 错误码 invalid_range
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] 匿名账户统计 401
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] 匿名账户统计错误码 unauthorized
+
+== S07 作品统计 API：版本/来源/最近 30 天 ==
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] 植入 10 天前版本/来源数据（range=7d 回归）
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] 作品统计 7d 200
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] work.id 正确
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] 作品统计 range=7d
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] timezone=UTC
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] 作品统计 dataThrough=UTC 今日
+OK
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] 作品统计 7d series 零填充/totals 一致
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] 作品 totals.views=3
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] 作品 totals.installs=1
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] versions 含全部版本
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] versions[0].versionId 正确
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] 版本 views=3（不含 10 天前范围外数据）
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] 版本 installs=1
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] referrers Top 10 内
+OK
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] range=7d 版本/来源不含 10 天前数据
+OK
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] referrers 枚举合法且按 views desc/source asc
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] recent 固定 30 行
+OK
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] recent 固定 30 行且连续到 UTC 今日
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] 作品统计 30d 200
+OK
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] 作品统计 30d series 长度/连续/零填充/totals 一致
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] 作品统计 90d 200
+OK
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] 作品统计 90d series 长度/连续/零填充/totals 一致
+
+== S08 迟到事件：旧日期事件回算 + works 计数对账 ==
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 迟到事件 recorded_at 晚于 occurred_at
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 直接 SQL 插入迟到事件（3 天前发生、现在写入）
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 迟到事件回算：作品日聚合 views=4
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 迟到事件回算：今日视图不变
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 迟到事件后 works.view_count 对账=4
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 迟到事件后账户统计 200
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 迟到事件后 totals.views=4
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 迟到事件后 totals.viewers=4
+OK
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 迟到事件后 7d series/totals 一致
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 迟到事件后作品统计 200
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 作品 totals.views=4
+OK
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 迟到事件后 referrers 仍为合法来源枚举
+OK
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 迟到事件来源 external:<domain> 聚合正确（不含原始 URL）
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 迟到回算后幂等重跑不变
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 迟到回算后幂等重跑结果一致
+
+== S09 公开安装量开关（showInstallCount） ==
+PASS  [S09 公开安装量开关（showInstallCount）] 关闭前匿名 /stats 200
+PASS  [S09 公开安装量开关（showInstallCount）] 关闭 showInstallCount
+PASS  [S09 公开安装量开关（showInstallCount）] owner 关闭公开安装量
+PASS  [S09 公开安装量开关（showInstallCount）] 关闭后匿名 /stats 200
+PASS  [S09 公开安装量开关（showInstallCount）] 关闭后匿名 installs=null
+PASS  [S09 公开安装量开关（showInstallCount）] 关闭后匿名 views=null（浏览量不公开）
+PASS  [S09 公开安装量开关（showInstallCount）] 关闭后匿名 installCountVisible=false
+PASS  [S09 公开安装量开关（showInstallCount）] owner /stats 200
+PASS  [S09 公开安装量开关（showInstallCount）] owner 仍可见 installs=1
+PASS  [S09 公开安装量开关（showInstallCount）] owner 仍可见 views=4
+PASS  [S09 公开安装量开关（showInstallCount）] owner installCountVisible=true
+PASS  [S09 公开安装量开关（showInstallCount）] 关闭后匿名详情 200
+PASS  [S09 公开安装量开关（showInstallCount）] 匿名详情 showInstallCount=false
+PASS  [S09 公开安装量开关（showInstallCount）] 公开详情不显示安装量
+PASS  [S09 公开安装量开关（showInstallCount）] owner 详情 200
+PASS  [S09 公开安装量开关（showInstallCount）] owner 详情仍可见 installs=1
+PASS  [S09 公开安装量开关（showInstallCount）] owner 详情仍显示安装量
+PASS  [S09 公开安装量开关（showInstallCount）] 恢复 showInstallCount
+
+== S10 权限矩阵：owner/admin/其他/匿名 + private ==
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] admin 读公开作品统计 200
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] admin 读从未公开 private 统计 404
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] owner 读自己的 private 统计 200
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] 其他用户读公开作品统计 403
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] 其他用户公开作品错误码 forbidden
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] 其他用户读 private 统计 404（不泄露存在性）
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] 匿名作品统计 401
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] admin /api/admin/analytics 200
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] admin analytics enabled=true
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] admin analytics aggregate.status=ok
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] 非管理员被拒绝 admin analytics
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] healthz 200
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] healthz analytics.status=ok
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] healthz analytics.lastAggregatedDay=今日
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] healthz 只含聚合摘要（无错误详情）
+
+== S11 CSV 导出：列/行数/权限/排序 ==
+PASS  [S11 CSV 导出：列/行数/权限/排序] 账户 CSV 7d 200
+PASS  [S11 CSV 导出：列/行数/权限/排序] 账户 CSV Content-Type text/csv
+PASS  [S11 CSV 导出：列/行数/权限/排序] 账户 CSV Content-Disposition 文件名正确
+OK
+PASS  [S11 CSV 导出：列/行数/权限/排序] 账户 CSV 列/行数/排序/无敏感字段
+PASS  [S11 CSV 导出：列/行数/权限/排序] 作品 CSV 7d 200
+OK
+PASS  [S11 CSV 导出：列/行数/权限/排序] 作品 CSV 列/行数/排序/无敏感字段
+PASS  [S11 CSV 导出：列/行数/权限/排序] 其他用户作品 CSV 403
+PASS  [S11 CSV 导出：列/行数/权限/排序] 匿名作品 CSV 401
+PASS  [S11 CSV 导出：列/行数/权限/排序] CSV 权限与 JSON 一致
+
+== S12 MCP 统计工具：owner/越权/scope ==
+OK
+PASS  [S12 MCP 统计工具：owner/越权/scope] MCP tools/list 含两个 P3 统计工具（只读）
+PASS  [S12 MCP 统计工具：owner/越权/scope] MCP 账户统计与 HTTP 同数字/同 UTC 口径
+PASS  [S12 MCP 统计工具：owner/越权/scope] MCP 作品统计 owner 成功且与 HTTP 一致
+OK
+PASS  [S12 MCP 统计工具：owner/越权/scope] MCP 越权返回 forbidden + nextSteps
+OK
+PASS  [S12 MCP 统计工具：owner/越权/scope] MCP 非法 range 返回 invalid_range + nextSteps
+OK
+PASS  [S12 MCP 统计工具：owner/越权/scope] MCP 缺少 yaji:read 返回 insufficient_scope + nextSteps
+
+== S13 cleanup dry-run 与 30 天/24 个月边界 ==
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] 植入 40 天事件/去重行与 25 个月日表边界数据
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] dry-run 不删除 40 天前事件
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] dry-run 不删除 25 个月前日表
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] dry-run 不写 baseline
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] cleanup dry-run 只统计不删除
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] cleanup 真实执行成功
+OK
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] cleanup CLI 报告 seenDeleted>=1
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] 30 天前原始事件已删除（已有日聚合）
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] 30 天前去重行已删除
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] 40 天日聚合保留（未超 24 个月）
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] 25 个月前日表已删除
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] 删除日表前并入 baseline（views=6）
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] cleanup 不改变 works 累计计数（private work 0）
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] cleanup 不改变公开作品累计计数（4/1）
+
+== S14 隐私审计：响应/CSV/日志/DB 无个体访客字段 ==
+OK（18 个响应/CSV 文件）
+PASS  [S14 隐私审计：响应/CSV/日志/DB 无个体访客字段] API/MCP 响应与 CSV 无 visitor_key/actor_id/UA/IP/原始 URL
+OK
+PASS  [S14 隐私审计：响应/CSV/日志/DB 无个体访客字段] 聚合/清理日志无 individual 访客/凭据/IP/UA
+PASS  [S14 隐私审计：响应/CSV/日志/DB 无个体访客字段] analytics 表无 IP/UA/Referer/URL 列
+PASS  [S14 隐私审计：响应/CSV/日志/DB 无个体访客字段] 数据库 analytics 表不保存 IP/UA/Referer/原始 URL
+OK
+PASS  [S14 隐私审计：响应/CSV/日志/DB 无个体访客字段] referrers 只含冻结枚举/external:<domain>（无路径/query）
+
+== S15 完成 ==
+PASS  [S15 完成] P3 严格 e2e 全部检查通过（178 项）
+
+P3 E2E PASS（证据：/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/docs/verification/p4/20261202T2210Z-clean/fresh-e2e/sub-suites/p3-e2e）
+
+P3 E2E：PASS=179 FAIL=0 SKIP=0 证据=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/docs/verification/p4/20261202T2210Z-clean/fresh-e2e/sub-suites/p3-e2e
+-- [p3-e2e] exit=0
+PASS  SUITE-p3-e2e-EVIDENCE  子套件证据严格通过（ok pass=179 fail=0 skip=0）
+PASS  SUITE-p3-e2e  子套件 p3-e2e 严格通过（exit 0 + 证据计数校验）
+-- [p2-mirror-e2e] ga_with_stack_env bash scripts/p2-mirror-e2e.sh
+雅集 P2 镜像 e2e（mode=live）
+证据目录：/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/docs/verification/p4/20261202T2210Z-clean/fresh-e2e/sub-suites/mirror/fresh/mirror
+受控 origin：http://127.0.0.1:54091
+构建 yaji-mirror（cmd/yaji-mirror）…
+
+== proxy 模式：冷/热缓存、ETag、凭据、写拒绝、purge ==
+PASS  mirror_health  /healthz 200 + 协议头
+PASS  mirror_health_headers  X-Yaji-Origin/Mirror/Protocol 头正确
+PASS  mirror_status  status 字段齐全且不含凭据（mode=proxy）
+PASS  mirror_status_no_store  status 为 no-store
+PASS  proxy_cold_packument  冷启动 packument 200（@qa/p2-mirror-demo）
+PASS  proxy_etag_present  packument 返回 ETag
+PASS  proxy_origin_fetched  冷缓存触发回源（packument 回源次数=1）
+PASS  proxy_hot_cache  TTL 内热缓存命中（回源次数仍为 1）
+PASS  proxy_packument_cache_control  packument 30s revalidate、非 immutable
+PASS  proxy_manifest_cold  manifest 200（version=1.1.0）
+PASS  proxy_manifest_hot  manifest 热缓存命中（回源次数=1）
+PASS  proxy_etag_304  If-None-Match 命中 304（ETag="pkg-p2-mirror-demo"）
+PASS  proxy_dist_cold  dist 200 且 SHA-256 与 origin 一致
+PASS  no_forward_credentials  回源请求不含 Cookie/Authorization/X-Forwarded-For（泄漏请求数=0）
+PASS  no_set_cookie  镜像响应不含 Set-Cookie
+PASS  write_post_405  POST 写请求 405 + Allow GET, HEAD
+PASS  write_put_405  PUT 写请求 405 + Allow GET, HEAD
+PASS  write_get_405  GET 读取不受影响（200）
+PASS  write_not_forwarded  写请求未转发给 origin
+PASS  purge_bad_token_401  purge 错误 token → 401 invalid_mirror_token
+PASS  purge_ok  purge 正确 token 成功（purged=3）
+
+== private/takedown purge、stale、完整性、外域重定向 ==
+等待 packument TTL（32s）后重验转私…
+PASS  private_denied  转私后 packument 404/410（HTTP 404）
+PASS  private_purged  转私后本地缓存已 purge（packuments 1→0）
+PASS  private_restore_refetch  恢复公开后可重新回源分发
+等待 packument TTL（32s）后重验下架…
+PASS  takedown_denied  下架后 dist 404/410（HTTP 410）
+PASS  takedown_purged  下架后版本作用域缓存已 purge（dists=0）
+等待 packument TTL（32s）后验证 origin 不可达 stale…
+PASS  stale_packument  origin 不可达时已缓存 packument 200 + stale 头
+PASS  stale_headers  X-Yaji-Stale=1 + Warning: 110
+PASS  unknown_pkg_502  未知包 origin 不可达 → 502 origin_unavailable
+PASS  corrupt_dist_502  dist 摘要不符 → 502 mirror_integrity_error
+PASS  corrupt_recover  清缓存后恢复分发成功（坏字节未返回）
+PASS  redirect_external_502  非白名单重定向被拒（502，未跟随外域）
+
+== sync 模式：catalog 增量、离线可读、tombstone ==
+PASS  sync_health  sync 模式 /healthz 正常（X-Yaji-Mirror: sync）
+PASS  sync_initial_readable  sync 完成首个包同步，可读 packument
+PASS  sync_status_lastSync  status.lastSyncAt 已记录
+PASS  sync_offline_readable  断网（origin 503）时 sync 镜像仍可读
+PASS  sync_incremental  新 catalog 包被增量同步（demo2 可读）
+PASS  sync_catalog_incremental_query  catalog 请求带 snapshot=1（单语句一致性对账，1 次）
+PASS  sync_tombstone  tombstone/404 后 sync 镜像停止分发
+
+== 证据卫生 ==
+PASS  evidence_no_admin_token  证据目录不含镜像管理 token 原值
+
+== 检查清单完整性 ==
+
+== 汇总 ==
+PASS=40 FAIL=0 SKIP=0 BLOCKED=0（检查 40 项）
+镜像 e2e 通过：proxy/sync、缓存/ETag/stale、下架 purge、凭据不转发、完整性全部真实断言。
+-- [p2-mirror-e2e] exit=0
+PASS  SUITE-p2-mirror-e2e-EVIDENCE  子套件证据严格通过（ok pass=40 fail=0 skip=0）
+PASS  SUITE-p2-mirror-e2e  子套件 p2-mirror-e2e 严格通过（exit 0 + 证据计数校验）
+-- 真实镜像 proxy 链路（origin=http://127.0.0.1:53583）
+PASS  MIRROR-LIVE-CATALOG  源站 catalog 有公开包（@linjian/archived-sample）
+PASS  MIRROR-LIVE-UP  yaji-mirror proxy 就绪（127.0.0.1:54578）
+PASS  MIRROR-LIVE-PACKUMENT  镜像 packument 与源站同构（版本集合一致）
+PASS  MIRROR-LIVE-PROTOCOL  镜像响应带 X-Yaji-Protocol: 1
+PASS  MIRROR-LIVE-NO-COOKIE  镜像不向访客下发 Set-Cookie
+PASS  MIRROR-LIVE-NO-TOKEN  镜像响应不泄漏管理 token
+PASS  MIRROR-LIVE-DIST  镜像 dist 与源站字节一致（sha256=3ce2df74850f…，size=160）
+PASS  MIRROR-LIVE-PURGE-401  镜像 purge 错误 token 返回 401
+PASS  MIRROR-LIVE-PURGE-200  镜像 purge 正确 token 返回 200
+PASS  ISO-STACK-CLEANUP  隔离栈清理完成（container/volume/network 无残留）
+PASS  SEC-EVIDENCE-REDACTION  证据脱敏后无原始凭据模式
+== RESULT fresh-e2e: PASS (exit=0 pass=49 fail=0 skip=0 checks=49 leak pre/post=0/0) ==

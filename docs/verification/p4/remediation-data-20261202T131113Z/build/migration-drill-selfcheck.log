@@ -1,0 +1,16 @@
+雅集 P4 迁移演练（mode=self-check）
+证据目录：/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/docs/verification/p4/data-ops-20261202T131532Z/migration
+
+== 自检（不连接实例/数据库） ==
+PASS  self_bash_n  本脚本 bash -n 语法检查
+PASS  self_docker  docker 可用
+PASS  self_go  go 可用
+PASS  self_python3  python3 可用
+PASS  self_head  migration head>=16（latest=16）
+PASS  self_migrations  迁移文件齐全（16 个）
+PASS  self_immutable  0001–0015 未被修改
+PASS  self_admin_buildable  cmd/yaji-admin 可构建
+PASS  self_0016  0016 迁移文件存在
+
+自检完成：PASS=9 FAIL=0 SKIP=0
+migration_drill_selfcheck_exit=0

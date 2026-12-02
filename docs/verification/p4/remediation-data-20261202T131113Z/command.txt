@@ -1,0 +1,22 @@
+# 环境：独立 project、随机端口；备份来源为本工作树隔离 source 栈；不触碰 project yaji。
+# 1) 正流程（真实备份 → 全新项目恢复 → 自动 verify-restore，exit 0）
+bash scripts/backup.sh --env <isolated-src.env> --out <external-dir> --project <src-project> --overlay <overlay> --app-image yaji-app:p4rem-natead
+bash scripts/restore.sh --env <isolated-rst.env> --backup <external-dir> --project <new-project> --compose <repo>/docker-compose.yml --overlay <overlay> --app-image yaji-app:p4rem-natead --owner-cookie-file <cookie>
+# 2) 离线 preflight 负控（--preflight-only；不创建资源）
+bash scripts/restore.sh ... --overlay <bind|external|name|target>.yml --preflight-only   # 期望 exit 1
+# 3) 真实 bind / 已有卷负控
+bash scripts/restore.sh ... --overlay <bind>.yml --project <fresh>                       # 期望 exit 1，无资源
+docker volume create <proj>_yaji-postgres; bash scripts/restore.sh ... --project <proj> --preflight-only  # 期望 exit 1
+# 4) 损坏 dump：截断 postgres.dump 尾部并更新 metadata SHA，restore --keep-on-failure
+bash scripts/restore.sh ... --backup <corrupt-copy> --project <fresh> --keep-on-failure   # 期望 exit 1
+# 5) verify-restore fail-closed
+bash scripts/verify-restore.sh ...（无 owner cookie）                                      # 期望 exit 3
+docker compose ... stop rustfs; bash scripts/verify-restore.sh ...                         # 期望 exit 1（200+degraded）
+# 6) verify-storage 全量/缺口
+go run ./cmd/yaji-admin verify-storage -json                                               # 全量清单；无清单/缺 manifest → 非零
+go run ./cmd/yaji-admin verify-storage -json -object-limit 5                               # 预算耗尽 INCOMPLETE
+# 7) GC dry-run 零写/漂移暂停/真实归零时间
+go run ./cmd/yaji-gc-blobs -mode orphans                      # 缺桶：连续两次 exit 1，桶仍不存在
+go run ./cmd/yaji-gc-blobs -mode gc -execute -older-than 1h -force   # ref_count 漂移：exit 1，对象仍在
+go run ./cmd/yaji-gc-blobs -mode gc -older-than 1h             # 刚 Release 的 blob 不在候选
+go run ./cmd/yaji-gc-blobs -mode gc -older-than 1s             # 同一 blob 在 1s 宽限后进入候选

@@ -1,0 +1,20 @@
+=== RUN   TestBuildZipDeterministic
+--- PASS: TestBuildZipDeterministic (0.00s)
+=== RUN   TestZipSecurity
+=== RUN   TestZipSecurity/路径穿越
+=== RUN   TestZipSecurity/绝对路径
+=== RUN   TestZipSecurity/反斜杠
+=== RUN   TestZipSecurity/未规范化
+=== RUN   TestZipSecurity/空_ZIP
+=== RUN   TestZipSecurity/符号链接
+--- PASS: TestZipSecurity (0.00s)
+    --- PASS: TestZipSecurity/路径穿越 (0.00s)
+    --- PASS: TestZipSecurity/绝对路径 (0.00s)
+    --- PASS: TestZipSecurity/反斜杠 (0.00s)
+    --- PASS: TestZipSecurity/未规范化 (0.00s)
+    --- PASS: TestZipSecurity/空_ZIP (0.00s)
+    --- PASS: TestZipSecurity/符号链接 (0.00s)
+=== RUN   TestAnalyze12Point5MiBZip
+--- PASS: TestAnalyze12Point5MiBZip (0.03s)
+PASS
+ok  	yaji/internal/artifacts	0.436s

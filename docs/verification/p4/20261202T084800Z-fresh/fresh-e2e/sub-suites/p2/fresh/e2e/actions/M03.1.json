@@ -1,0 +1,39 @@
+{
+  "issue": {
+    "id": "iss_ipsk8oiket0jbdkcijgg",
+    "workId": "wk_9kf327f1koaudvdcebrg",
+    "number": 3,
+    "title": "P2 E2E 内部 Issue 232Z 13803",
+    "body": "内部 Issue 正文",
+    "author": {
+      "id": "usr_seedlinjian",
+      "displayName": "林见"
+    },
+    "state": "open",
+    "stateReason": null,
+    "visibility": "internal",
+    "locked": false,
+    "versionContextId": null,
+    "fixedVersionId": null,
+    "labels": [],
+    "assignees": [],
+    "commentCount": 0,
+    "hidden": false,
+    "createdAt": "2026-12-02T08:42:35.942308Z",
+    "updatedAt": "2026-12-02T08:42:35.942308Z",
+    "editedAt": null,
+    "closedAt": null,
+    "closedBy": null,
+    "capabilities": {
+      "canEdit": true,
+      "canComment": true,
+      "canClose": true,
+      "canReopen": false,
+      "canLock": true,
+      "canManage": true,
+      "canDelete": true,
+      "canSetVisibility": true
+    }
+  },
+  "operationId": "op_tod8iqc3h5je9c4khpsg"
+}

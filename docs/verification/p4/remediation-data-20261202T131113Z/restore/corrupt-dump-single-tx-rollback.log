@@ -1,0 +1,17 @@
+备份摘要校验通过（postgres/rustfs/metadata）
+渲染校验通过：postgres/rustfs 均使用本项目新建 local 命名卷与预期挂载目标
+目标隔离预检通过：project=yaji-p4rem-negcorrupt-247d39 无容器/无卷/无残留
+启动空 PostgreSQL…
+ Network yaji-p4rem-negcorrupt-247d39_default Creating 
+ Volume yaji-p4rem-negcorrupt-247d39_yaji-postgres Creating 
+ Volume yaji-p4rem-negcorrupt-247d39_yaji-postgres Created 
+ Network yaji-p4rem-negcorrupt-247d39_default Created 
+ Container yaji-p4rem-negcorrupt-247d39-postgres-1 Creating 
+ Container yaji-p4rem-negcorrupt-247d39-postgres-1 Created 
+ Container yaji-p4rem-negcorrupt-247d39-postgres-1 Starting 
+ Container yaji-p4rem-negcorrupt-247d39-postgres-1 Started 
+PASS  实际卷/挂载校验：postgres -> yaji-p4rem-negcorrupt-247d39_yaji-postgres (/var/lib/postgresql/data, driver=local, labels=project)
+PASS  空库校验：PGDATA=/var/lib/postgresql/data public 表=0 schema_migrations 不存在
+恢复 PostgreSQL（--single-transaction，空库，无 --clean）…
+pg_restore: error: could not read from input file: end of file
+FAIL  pg_restore 失败（exit 1）；单事务回滚后 public 表=0（期望 0）

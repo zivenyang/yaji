@@ -1,0 +1,16 @@
+{
+  "id": "M02.5",
+  "label": "越权编辑他人评论被拒",
+  "method": "PATCH",
+  "path": "/api/issues/iss_5kioe267r7uul1hnd7i0/comments/cmt_0et1tdhf3vvh6c80mq70",
+  "httpStatus": "403",
+  "bytes": 133,
+  "sha256": "bf32390ac8393ced7f032170ec61a69ab4cb176bd7b5291cb1e215d65ae649aa",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "133"
+  },
+  "storedBytes": 165,
+  "storedSha256": "7657aaacc77b31486cc4e0834cb2d741cdf2179ea3bf7ad3004900f0976a9dd7"
+}

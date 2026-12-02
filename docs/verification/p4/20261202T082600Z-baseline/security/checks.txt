@@ -1,0 +1,98 @@
+PASS  SEC-MIGRATIONS-FROZEN  0001–0015 迁移未被修改/删除（新迁移只增）
+PASS  SEC-MIGRATION-NEW-FROM-0016  新增迁移版本号 >= 0016（backend/migrations/0016_p4_retention.sql）
+PASS  SEC-RELEASE-NO-WEAK-DEFAULT  release compose 无弱默认值（必需值 fail-closed）
+PASS  SEC-RELEASE-REQUIRED-SECRETS  release compose 对 DB/S3/SESSION 秘密使用 :? 强校验
+PASS  SEC-RELEASE-ENV-PLACEHOLDER  release env 模板秘密均为 CHANGE_ME 占位
+PASS  SEC-RELEASE-INSTALL-REJECTS-CHANGE_ME  install.sh 拒绝 CHANGE_ME 占位
+PASS  SEC-REPO-SECRET-SCAN  仓库无匹配的私钥/云凭据模式
+FAIL  SEC-DEPSCAN-TOOL  govulncheck/trivy/gitleaks 均未安装，依赖漏洞扫描 BLOCKED（环境限制，非产品结论）
+PASS  SEC-ZIP-BOUNDARY  ZIP 路径穿越/超限/12.5MiB zip bomb 单测通过
+PASS  ISO-STACK-UP  独立 compose project 就绪（yaji-p4-security-27dda26d，PG:56063 S3:56062 app:56074）
+PASS  ISO-STACK-EMPTY-DB  安装前空库（public tables=0）
+PASS  ISO-STACK-INSTANCE  实例 ID 校验通过（yaji-p4-security-27dda26d）
+PASS  ISO-STACK-SEED  启动迁移+seed 完成（head=16 users=3 works=16）
+PASS  SEC-ANON-ME  匿名 /api/me 必须 401
+PASS  SEC-ANON-ANALYTICS  匿名 /api/me/analytics 必须 401
+PASS  SEC-ANON-NOTIFICATIONS  匿名 /api/me/notifications 必须 401
+PASS  SEC-ANON-WORKS-POST  匿名创建作品必须 401
+PASS  SEC-ANON-ADMIN-overview  匿名 /api/admin/overview 必须 401/403
+PASS  SEC-ANON-ADMIN-reports  匿名 /api/admin/reports 必须 401/403
+PASS  SEC-ANON-ADMIN-analytics  匿名 /api/admin/analytics 必须 401/403
+PASS  SEC-ANON-ADMIN-audit  匿名 /api/audit 必须 401/403
+PASS  SEC-ANON-ADMIN-moderation  匿名 /api/admin/moderation 必须 401/403
+PASS  SEC-SESSION-INSTANCE  会话返回实例 ID 与本栈一致
+PASS  SEC-COOKIE-HTTPONLY  登录 Cookie 带 HttpOnly
+PASS  SEC-COOKIE-SAMESITE  登录 Cookie 带 SameSite
+PASS  SEC-CSRF-MISSING  写请求缺 CSRF 必须 403
+PASS  SEC-CSRF-WRONG  写请求错误 CSRF 必须 403
+PASS  SEC-WORK-CREATE  登录用户创建私有作品 201
+PASS  SEC-PRIVATE-ANON  私有作品匿名读取 404
+PASS  SEC-PRIVATE-OTHER  私有作品其他用户读取 404
+PASS  SEC-PRIVATE-ADMIN  从未公开私有作品管理员读取 404
+PASS  SEC-UNKNOWN-FIELD  未知字段必须 400 unknown_field
+PASS  SEC-UNKNOWN-FIELD-CODE  未知字段错误码为 unknown_field
+PASS  SEC-SEED-WORK  选中可分发公开 seed 作品并取得版本
+PASS  SEC-ARCHIVE-OWNER  owner 归档作品 200
+PASS  SEC-ARCHIVE-ANON-VISIBLE  归档作品匿名仍可见且 archived=true
+PASS  SEC-ARCHIVE-WRITE-BLOCKED  归档作品写操作 409 work_archived
+PASS  SEC-ARCHIVE-REGISTRY  归档作品 Registry 仍可读 200
+PASS  SEC-UNARCHIVE  owner 解档 200
+PASS  SEC-TAKEDOWN-ADMIN  管理员下架作品 200
+PASS  SEC-TAKEDOWN-ANON  下架作品匿名详情 410/404
+PASS  SEC-TAKEDOWN-REGISTRY  下架作品 Registry 410/404
+PASS  SEC-TAKEDOWN-OWNER-READ  下架作品 owner 仍可读 200
+PASS  SEC-TAKEDOWN-WRITE-BLOCKED  下架作品 owner 写操作被拒 410/409
+PASS  SEC-APPEAL-CREATE  owner 下架后提交申诉 201
+PASS  SEC-APPEAL-ADMIN-LIST  管理员申诉队列 200
+PASS  SEC-APPEAL-LISTED  申诉出现在管理员队列
+PASS  SEC-APPEAL-DECIDE  管理员接受申诉 200
+PASS  SEC-APPEAL-RESTORED  申诉接受后匿名详情恢复 200
+PASS  SEC-QUARANTINE-ADMIN  管理员隔离版本 200
+PASS  SEC-QUARANTINE-REGISTRY  隔离版本 Registry manifest 404/409/410
+PASS  SEC-QUARANTINE-RESTORE  管理员恢复版本 200
+PASS  SEC-DOWNLOAD-TICKET  匿名公开版本可签发下载票据 200
+PASS  SEC-DOWNLOAD-TICKET-REDEEM  下载票据可兑换字节
+PASS  SEC-TICKET-REVOKED-TAKEDOWN  下架后旧下载票据失效 410/404
+PASS  SEC-OLD-ROUTE-_api_transfers_downloads_by-id_abc  旧路由 GET /api/transfers/downloads/by-id/abc 不存在 404/405
+PASS  SEC-OLD-ROUTE-_api_admin_quality  旧路由 GET /api/admin/quality 不存在 404/405
+PASS  SEC-OLD-ROUTE-_api_me_feedback  旧路由 GET /api/me/feedback 不存在 404/405
+PASS  SEC-OLD-ROUTE-_api_works_wk_seedcityindex_feedback  旧路由 POST /api/works/wk_seedcityindex/feedback 不存在 404/405
+PASS  SEC-OLD-ROUTE-_api_works_wk_seedcityindex_quality  旧路由 GET /api/works/wk_seedcityindex/quality 不存在 404/405
+PASS  SEC-OLD-FIELD-recommendedVersionId  作品详情不再出现旧字段 recommendedVersionId
+PASS  SEC-OLD-FIELD-visibleVersionId  作品详情不再出现旧字段 visibleVersionId
+PASS  SEC-OLD-FIELD-packageSha256  作品详情不再出现旧字段 packageSha256
+PASS  SEC-OLD-FIELD-packageFilename  作品详情不再出现旧字段 packageFilename
+PASS  SEC-OLD-FIELD-packageContentType  作品详情不再出现旧字段 packageContentType
+PASS  SEC-OLD-FIELD-storagePrefix  作品详情不再出现旧字段 storagePrefix
+PASS  SEC-OLD-FIELD-feedbackSubmitted  作品详情不再出现旧字段 feedbackSubmitted
+PASS  SEC-ISSUES-NESTED  WorkCard issues 为嵌套对象且无旧顶层字段
+PASS  SEC-ME-NO-OLD-FIELDS  /api/me 不返回反馈/质量旧字段
+PASS  SEC-UPLOAD-TOO-LARGE  单文件超过 10MiB 必须 413 upload_too_large
+PASS  SEC-UPLOAD-BAD-PART  非法分片 partSize 必须 400
+PASS  SEC-SSRF-METADATA  git-import 拒绝云元数据地址（4xx，不 hang/不 5xx）
+PASS  SEC-SSRF-FILE  git-import 拒绝 file:// 协议（4xx）
+PASS  SEC-ADMIN-CANNOT-EDIT  管理员不能修改作者作品可见性 4xx
+PASS  SEC-S3-PRIVATE  对象存储 bucket 匿名 list 必须 403
+PASS  True  SEC-MCP-OAUTH
+PASS  SEC-MCP-INITIALIZE  MCP initialize 200
+PASS  SEC-MCP-OLD-TOOLS  MCP tools/list 不含旧 feedback 工具
+PASS  SEC-MCP-NEW-TOOL  MCP tools/list 含 P2 新工具 yaji_list_issues
+PASS  SEC-MCP-SCOPE  缺 feedback scope 的 MCP 调用被拒（insufficient_scope）
+PASS  SEC-RATE-LOGIN  登录暴力尝试触发 429 rate_limited
+FAIL  SEC-PREVIEW-TICKET  owner 签发票据 200（expected=[200] actual=410 body={"error":{"code":"work_taken_down","message":"作品已下架","details":{},"operationId":"op_bheanpdmjdbek835djj0"}}）
+FAIL  SEC-REGISTRY-PACKUMENT  公开 Registry packument 200（expected=[200] actual=410 body={"error":{"code":"work_taken_down","message":"作品已下架","details":{}}}）
+FAIL  SEC-REGISTRY-CACHE  Registry 公开缓存 30s 且禁止 immutable（cache=private, no-store）
+FAIL  SEC-REGISTRY-DIST  公开 Registry dist 200（expected=[200] actual=410 body={"error":{"code":"work_taken_down","message":"作品已下架","details":{}}}）
+FAIL  SEC-REGISTRY-DIST-CACHE  Registry dist 缓存 60s 且禁止 immutable（cache=private, no-store）
+FAIL  SEC-REGISTRY-DIST-SHA  Registry dist 与作品详情 dist.sha256 一致（expected=sha256:6f30587bec2cc1562f9770a8423abcb3753213f71c0d13267197ed618c55d120 got=sha256:28a28804dcfa86cdf9209a038db385f8235aaef000aafe259c134ca80cd58443）
+FAIL  SEC-HTTP-SUMMARY  HTTP 安全负控存在失败项（exit=1，见 logs/security-http.log）
+PASS  SEC-CONFIG-NO-DB  缺少 YAJI_DATABASE_URL 必须拒绝启动（exit=1）
+PASS  SEC-CONFIG-SHORT-SESSION  session secret < 32 字符必须拒绝启动（exit=1）
+PASS  SEC-CONFIG-PUBLIC-INSECURE  public 模式 + HTTP origin + 非 Secure Cookie 必须拒绝（exit=1）
+PASS  SEC-CSP  主站响应带 Content-Security-Policy
+PASS  SEC-NOSNIFF  主站响应带 X-Content-Type-Options: nosniff
+PASS  SEC-REFERRER-POLICY  主站响应带 Referrer-Policy
+PASS  SEC-MAIN-NO-SECRET-HEADER  主站响应头不泄漏 secret/token
+PASS  SEC-LOG-REDACTION  yajid 日志未出现运行时 secret
+PASS  SEC-LEAK  证据目录无运行时 secret 泄漏
+PASS  ISO-STACK-CLEANUP  隔离栈清理完成（container/volume/network 无残留）

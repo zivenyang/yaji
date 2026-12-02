@@ -1,0 +1,1 @@
+time=2026-12-02T13:25:17.747Z level=ERROR msg=启动失败 error="缺少 YAJI_DATABASE_URL；可参考仓库根目录 .env.example"

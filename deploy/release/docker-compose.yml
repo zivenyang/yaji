@@ -1,14 +1,26 @@
-# 雅集离线发行包（内网首版）Compose。
+# 雅集离线发行包（GA）Compose。
 #
 # 目标端只允许使用预载镜像：所有服务 pull_policy: never，不构建、不拉取、不安装依赖。
 # 配置来自 --env-file（安装脚本默认 yaji.env，应由运维持有，权限 600）。
 # 本文件不提供默认秘密、不自动 seed、不带测试私钥。
-
+#
+# P4 硬化：
+# - 镜像 tag 由 YAJI_RELEASE_VERSION 固定；实际 image ID/digest、架构由
+#   images.manifest.tsv 记录，install.sh 启动前逐个核对（docker load 后 ID 不变）。
+# - 运行期最小权限：app/frontend/admin-init 只读根 + tmpfs + cap_drop ALL；
+#   PostgreSQL/RustFS 只保留启动必需能力。no-new-privileges 全服务开启。
+# - RustFS 增加 /health 健康检查，app 依赖 service_healthy，避免 S3 未就绪即启动。
+# - json-file 日志有上限，避免长期运行撑满磁盘。
+# - 秘密全部由 yaji.env 注入；模板只有 CHANGE_ME 占位。
 
 x-yaji-env: &yaji-env
   YAJI_ADDR: 0.0.0.0:8088
   YAJI_PREVIEW_ADDR: 0.0.0.0:8089
-  YAJI_DATABASE_URL: postgres://yaji:${YAJI_DB_PASSWORD:?缺少 YAJI_DB_PASSWORD}@postgres:5432/yaji?sslmode=disable
+  # P4/public：DSN 可由 YAJI_DATABASE_URL 整体覆盖（含 sslmode/CA/参数），默认仍内网 disable。
+  # public 发行必须 YAJI_DB_SSLMODE=require|verify-full，并配合 YAJI_DB_SSLROOTCERT_* 注入 CA。
+  YAJI_DATABASE_URL: ${YAJI_DATABASE_URL:-postgres://yaji:${YAJI_DB_PASSWORD:?缺少 YAJI_DB_PASSWORD}@postgres:5432/yaji?sslmode=${YAJI_DB_SSLMODE:-disable}}
+  YAJI_DB_SSLMODE: ${YAJI_DB_SSLMODE:-disable}
+  YAJI_DB_SSLROOTCERT: ${YAJI_DB_SSLROOTCERT:-}
   YAJI_S3_ENDPOINT: http://rustfs:9000
   YAJI_S3_ACCESS_KEY: ${YAJI_S3_ACCESS_KEY:?缺少 YAJI_S3_ACCESS_KEY}
   YAJI_S3_SECRET_KEY: ${YAJI_S3_SECRET_KEY:?缺少 YAJI_S3_SECRET_KEY}
@@ -22,6 +34,8 @@ x-yaji-env: &yaji-env
   YAJI_REGISTRATION_ENABLED: ${YAJI_REGISTRATION_ENABLED:-true}
   YAJI_PREVIEW_ENABLED: ${YAJI_PREVIEW_ENABLED:-true}
   YAJI_COOKIE_SECURE: ${YAJI_COOKIE_SECURE:-true}
+  # 仅隔离验收/public 调试时显式打开；生产禁止，默认 false 不写入 yaji.env.example 的有效值。
+  YAJI_ALLOW_INSECURE_PUBLIC_HTTP: ${YAJI_ALLOW_INSECURE_PUBLIC_HTTP:-false}
   YAJI_PREVIEW_FRAME_ANCESTORS: ${YAJI_PREVIEW_FRAME_ANCESTORS:-}
   YAJI_WEB_DIST: ""
   YAJI_DEV_SEED: "false"
@@ -45,10 +59,37 @@ x-yaji-env: &yaji-env
   YAJI_LDAP_INSTANCE_ID: ${YAJI_LDAP_INSTANCE_ID:-}
   YAJI_LDAP_ALLOW_INSECURE: ${YAJI_LDAP_ALLOW_INSECURE:-false}
   YAJI_LDAP_TIMEOUT_SECONDS: ${YAJI_LDAP_TIMEOUT_SECONDS:-10}
+  # 反向代理信任网段/结构化日志（P4 安全基线；生产按真实反代网段收紧）。
+  YAJI_TRUSTED_PROXY_CIDRS: ${YAJI_TRUSTED_PROXY_CIDRS:-127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+  YAJI_LOG_FORMAT: ${YAJI_LOG_FORMAT:-json}
+  YAJI_LOG_LEVEL: ${YAJI_LOG_LEVEL:-info}
+  # P1-07：发行 env 必须透传的发布治理/限流/镜像状态配置。
+  YAJI_PUBLISH_REVIEW: ${YAJI_PUBLISH_REVIEW:-auto}
+  YAJI_TAKEDOWN_PUBLIC_STATUS: ${YAJI_TAKEDOWN_PUBLIC_STATUS:-410}
+  YAJI_RATE_LIMIT_ENABLED: ${YAJI_RATE_LIMIT_ENABLED:-true}
+  YAJI_RATE_LIMIT_LOGIN_PER_MIN: ${YAJI_RATE_LIMIT_LOGIN_PER_MIN:-60}
+  YAJI_RATE_LIMIT_REGISTER_PER_MIN: ${YAJI_RATE_LIMIT_REGISTER_PER_MIN:-20}
+  YAJI_RATE_LIMIT_UPLOAD_PER_MIN: ${YAJI_RATE_LIMIT_UPLOAD_PER_MIN:-240}
+  YAJI_RATE_LIMIT_MCP_PER_MIN: ${YAJI_RATE_LIMIT_MCP_PER_MIN:-600}
+  YAJI_RATE_LIMIT_READ_PER_MIN: ${YAJI_RATE_LIMIT_READ_PER_MIN:-6000}
+  YAJI_RATE_LIMIT_OAUTH_PER_MIN: ${YAJI_RATE_LIMIT_OAUTH_PER_MIN:-60}
+  YAJI_MIRROR_STATUS_URL: ${YAJI_MIRROR_STATUS_URL:-}
+  YAJI_ANALYTICS_ENABLED: ${YAJI_ANALYTICS_ENABLED:-true}
+  YAJI_ANALYTICS_EVENT_RETENTION_DAYS: ${YAJI_ANALYTICS_EVENT_RETENTION_DAYS:-30}
+  YAJI_ANALYTICS_AGGREGATE_RETENTION_MONTHS: ${YAJI_ANALYTICS_AGGREGATE_RETENTION_MONTHS:-24}
+
+x-yaji-hardening: &yaji-hardening
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:f4610795587492cd4fb887c2dc3de301b813278bb6f616992061141b5f15ac36
     pull_policy: never
     environment:
       POSTGRES_USER: yaji
@@ -61,10 +102,20 @@ services:
       interval: 5s
       timeout: 3s
       retries: 30
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    stop_grace_period: 60s
     restart: unless-stopped
+    <<: *yaji-hardening
 
   rustfs:
-    image: rustfs/rustfs:1.0.7
+    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
     pull_policy: never
     environment:
       RUSTFS_ACCESS_KEY: ${YAJI_S3_ACCESS_KEY:?缺少 YAJI_S3_ACCESS_KEY}
@@ -74,7 +125,17 @@ services:
       RUSTFS_CONSOLE_ENABLE: "false"
     volumes:
       - yaji-rustfs:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9000/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+    cap_drop:
+      - ALL
+    stop_grace_period: 30s
     restart: unless-stopped
+    <<: *yaji-hardening
 
   app:
     image: yaji-app:${YAJI_RELEASE_VERSION:?缺少 YAJI_RELEASE_VERSION}
@@ -83,12 +144,17 @@ services:
       postgres:
         condition: service_healthy
       rustfs:
-        condition: service_started
+        condition: service_healthy
     environment: *yaji-env
     ports:
       - "127.0.0.1:${YAJI_APP_DEBUG_PORT:-18088}:8088"
       - "127.0.0.1:${YAJI_PREVIEW_PORT:-18081}:8089"
     volumes:
+      # 数据库 CA（public TLS 时 YAJI_DB_SSLROOTCERT 指向容器内此路径；未用时挂空占位）。
+      - type: bind
+        source: ${YAJI_DB_SSLROOTCERT_HOST_FILE:-./ca/empty-ca.pem}
+        target: ${YAJI_DB_SSLROOTCERT:-/etc/yaji/db-ca.pem}
+        read_only: true
       - type: bind
         source: ${YAJI_GIT_CA_HOST_FILE:-./ca/empty-ca.pem}
         target: /etc/yaji/git-ca.pem
@@ -97,29 +163,54 @@ services:
         source: ${YAJI_LDAP_CA_HOST_FILE:-./ca/empty-ca.pem}
         target: /etc/yaji/ldap-ca.pem
         read_only: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8088/healthz || exit 1"]
       interval: 5s
       timeout: 3s
       retries: 24
       start_period: 20s
+    stop_grace_period: 30s
     restart: unless-stopped
+    <<: *yaji-hardening
 
   frontend:
     image: yaji-frontend:${YAJI_RELEASE_VERSION:?缺少 YAJI_RELEASE_VERSION}
     pull_policy: never
+    environment:
+      # nginx.conf 是 envsubst 模板：CSP frame-src 精确使用 YAJI_PREVIEW_BASE_URL。
+      YAJI_PREVIEW_ORIGIN: ${YAJI_PREVIEW_BASE_URL:?缺少 YAJI_PREVIEW_BASE_URL}
     depends_on:
       app:
         condition: service_healthy
     ports:
       - "127.0.0.1:${YAJI_WEB_PORT:-18080}:80"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+      - /var/run:size=8m,mode=755
+      - /var/cache/nginx:size=64m,mode=755
+      - /etc/nginx/conf.d:size=1m,mode=755
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - NET_BIND_SERVICE
+      - SETGID
+      - SETUID
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
       interval: 5s
       timeout: 3s
       retries: 12
       start_period: 5s
+    stop_grace_period: 15s
     restart: unless-stopped
+    <<: *yaji-hardening
 
   # 受控首次管理员初始化：只在显式 `docker compose --profile init run --rm admin-init`
   # 时执行；不自动运行，不提供默认密码，不写开发样例。
@@ -132,7 +223,13 @@ services:
         condition: service_healthy
     entrypoint: ["/app/yaji-admin", "bootstrap"]
     environment: *yaji-env
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop:
+      - ALL
     restart: "no"
+    <<: *yaji-hardening
 
 volumes:
   yaji-postgres:

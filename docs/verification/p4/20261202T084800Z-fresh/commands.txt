@@ -1,0 +1,13 @@
+# 实际执行命令与退出码（runId=20261202T084800Z-fresh）
+
+gate=fresh-e2e | command=GA_RUN_ID=20261202T084800Z-fresh bash scripts/ga-fresh-e2e.sh | exit=0 | evidence=fresh-e2e/
+  yaji-smoke | command=ga_with_stack_env yaji-smoke | exit=0
+  p2-e2e | command=ga_with_stack_env bash scripts/p2-e2e.sh | exit=0
+  p3-e2e | command=ga_with_stack_env bash scripts/p3-e2e.sh | exit=0
+  p2-mirror-e2e | command=ga_with_stack_env bash scripts/p2-mirror-e2e.sh | exit=0
+  live-mirror-proxy | command=内嵌 bash+yaji-mirror（catalog/packument/dist/协议头/purge） | exit=0
+
+gate=security | command=GA_RUN_ID=20261202T084800Z-fresh bash scripts/ga-security.sh | exit=1 | evidence=security/
+  zip-boundary-tests | command=cd backend && go test ./internal/artifacts -run "TestZipSecurity|TestAnalyze12Point5MiBZip|TestBuildZipDeterministic|TestAnalyzeLimits" -count=1 -v | exit=0
+  http-mcp-negative-controls | command=python3 scripts/ga-security-checks.py（隔离栈内 97 项） | exit=1（唯一 FAIL=SEC-DEPSCAN-TOOL 环境缺工具）
+  config-startup-negative-controls | command=yajid 启动负控（缺 DB/弱 session/public+HTTP 非 Secure） | exit=0

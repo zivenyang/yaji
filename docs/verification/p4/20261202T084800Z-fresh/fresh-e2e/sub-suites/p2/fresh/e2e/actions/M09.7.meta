@@ -1,0 +1,16 @@
+{
+  "id": "M09.7",
+  "label": "MCP 关闭并查询 Issue",
+  "method": "GET",
+  "path": "/api/issues/iss_q0t3kk6ikqocc9puipd0",
+  "httpStatus": "200",
+  "bytes": 3623,
+  "sha256": "cbedd8851ee904eef56d73d16de9ab05ce43ac8f40947db8444fc69255f1216f",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization"
+  },
+  "storedBytes": 4624,
+  "storedSha256": "07112ff327f50f9367361ef9dde96fc1c586fa1dcfe24e3d92ee92456f1e2e32"
+}

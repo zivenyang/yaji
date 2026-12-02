@@ -1,0 +1,5 @@
+cmd: PATH=/tmp/go1.27.4/bin:$PATH YAJI_TEST_ISOLATION=1 YAJI_TEST_RUN_ID=clean-896faec bash scripts/test-integration.sh
+started=2026-12-02T14:06:42Z
+gitHead=ae86304f920c16534e7fd11c5fde4bde0263e0fe
+exitCode=0
+finished=2026-12-02T14:09:28Z

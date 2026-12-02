@@ -1,0 +1,61 @@
+{
+  "jsonrpc": "2.0",
+  "id": 91,
+  "result": {
+    "content": [
+      {
+        "text": "{\"nextSteps\":[\"用 yaji_get_issue 读取新 Issue；匿名可见性取决于作品与 Issue visibility\",\"内部 Issue 需要参与者身份才能被读取\"],\"object\":{\"issue\":{\"assignees\":[],\"author\":{\"displayName\":\"林见\",\"id\":\"usr_seedlinjian\"},\"body\":\"MCP 全流程\",\"capabilities\":{\"canClose\":true,\"canComment\":true,\"canDelete\":true,\"canEdit\":true,\"canLock\":true,\"canManage\":true,\"canReopen\":false,\"canSetVisibility\":true},\"closedAt\":null,\"closedBy\":null,\"commentCount\":0,\"createdAt\":\"2026-12-02T13:20:17.11911Z\",\"editedAt\":null,\"fixedVersionId\":null,\"hidden\":false,\"id\":\"iss_ec13b11er2c2v4h6rm00\",\"labels\":[],\"locked\":false,\"number\":1,\"state\":\"open\",\"stateReason\":null,\"title\":\"Agent 创建的内部 Issue\",\"updatedAt\":\"2026-12-02T13:20:17.11911Z\",\"versionContextId\":null,\"visibility\":\"internal\",\"workId\":\"wk_6ir36qa83sfr5jgr18dg\"},\"operationId\":\"op_e4fsnn0872a8opshr9u0\"},\"objectId\":\"op_e4fsnn0872a8opshr9u0\",\"operationId\":\"op_e4fsnn0872a8opshr9u0\",\"status\":\"open\"}",
+        "type": "text"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "nextSteps": [
+        "用 yaji_get_issue 读取新 Issue；匿名可见性取决于作品与 Issue visibility",
+        "内部 Issue 需要参与者身份才能被读取"
+      ],
+      "object": {
+        "issue": {
+          "assignees": [],
+          "author": {
+            "displayName": "林见",
+            "id": "usr_seedlinjian"
+          },
+          "body": "MCP 全流程",
+          "capabilities": {
+            "canClose": true,
+            "canComment": true,
+            "canDelete": true,
+            "canEdit": true,
+            "canLock": true,
+            "canManage": true,
+            "canReopen": false,
+            "canSetVisibility": true
+          },
+          "closedAt": null,
+          "closedBy": null,
+          "commentCount": 0,
+          "createdAt": "2026-12-02T13:20:17.11911Z",
+          "editedAt": null,
+          "fixedVersionId": null,
+          "hidden": false,
+          "id": "iss_ec13b11er2c2v4h6rm00",
+          "labels": [],
+          "locked": false,
+          "number": 1,
+          "state": "open",
+          "stateReason": null,
+          "title": "Agent 创建的内部 Issue",
+          "updatedAt": "2026-12-02T13:20:17.11911Z",
+          "versionContextId": null,
+          "visibility": "internal",
+          "workId": "wk_6ir36qa83sfr5jgr18dg"
+        },
+        "operationId": "op_e4fsnn0872a8opshr9u0"
+      },
+      "objectId": "op_e4fsnn0872a8opshr9u0",
+      "operationId": "op_e4fsnn0872a8opshr9u0",
+      "status": "open"
+    }
+  }
+}

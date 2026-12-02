@@ -1,0 +1,4 @@
+rollback_reason=verify-install 严格 smoke 失败
+rollback_ok=1
+rollback_at=2026-12-02T14:07:52Z
+backup=/tmp/yaji-p4fix-fi-backups/pre-upgrade-smokefail

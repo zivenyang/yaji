@@ -1,0 +1,572 @@
+rustfs-1    | Initializing data directories: /data
+rustfs-1    | Initializing log directory: /logs
+rustfs-1    | Starting: /usr/bin/rustfs  /data
+frontend-1  | /docker-entrypoint.sh: /docker-entrypoint.d/ is not empty, will attempt to perform configuration
+frontend-1  | /docker-entrypoint.sh: Looking for shell scripts in /docker-entrypoint.d/
+frontend-1  | /docker-entrypoint.sh: Launching /docker-entrypoint.d/10-listen-on-ipv6-by-default.sh
+frontend-1  | 10-listen-on-ipv6-by-default.sh: info: /etc/nginx/conf.d/default.conf is not a file or does not exist
+frontend-1  | /docker-entrypoint.sh: Sourcing /docker-entrypoint.d/15-local-resolvers.envsh
+frontend-1  | /docker-entrypoint.sh: Launching /docker-entrypoint.d/20-envsubst-on-templates.sh
+frontend-1  | 20-envsubst-on-templates.sh: Running envsubst on /etc/nginx/templates/default.conf.template to /etc/nginx/conf.d/default.conf
+frontend-1  | /docker-entrypoint.sh: Launching /docker-entrypoint.d/30-tune-worker-processes.sh
+frontend-1  | /docker-entrypoint.sh: Configuration complete; ready for start up
+frontend-1  | 2026/12/02 13:26:27 [notice] 1#1: using the "epoll" event method
+frontend-1  | 2026/12/02 13:26:27 [notice] 1#1: nginx/1.31.8
+frontend-1  | 2026/12/02 13:26:27 [notice] 1#1: built by gcc 15.2.0 (Alpine 15.2.0) 
+frontend-1  | 2026/12/02 13:26:27 [notice] 1#1: OS: Linux 7.0.14-linuxkit
+frontend-1  | 2026/12/02 13:26:27 [notice] 1#1: getrlimit(RLIMIT_NOFILE): 1048576:1048576
+frontend-1  | 2026/12/02 13:26:27 [notice] 1#1: start worker processes
+frontend-1  | 2026/12/02 13:26:27 [notice] 1#1: start worker process 26
+frontend-1  | 2026/12/02 13:26:27 [notice] 1#1: start worker process 27
+frontend-1  | 2026/12/02 13:26:27 [notice] 1#1: start worker process 28
+frontend-1  | 2026/12/02 13:26:27 [notice] 1#1: start worker process 29
+frontend-1  | 2026/12/02 13:26:27 [notice] 1#1: start worker process 30
+frontend-1  | 2026/12/02 13:26:27 [notice] 1#1: start worker process 31
+frontend-1  | 2026/12/02 13:26:27 [notice] 1#1: start worker process 32
+frontend-1  | 2026/12/02 13:26:27 [notice] 1#1: start worker process 33
+frontend-1  | 2026/12/02 13:26:27 [notice] 1#1: start worker process 34
+frontend-1  | 2026/12/02 13:26:27 [notice] 1#1: start worker process 35
+frontend-1  | GET /index.html HTTP/1.1 200 1823 request_time=0.000 request_id=04e9fef96a226bf66ce296376a668de0
+frontend-1  | GET /healthz HTTP/1.1 200 465 request_time=0.003 request_id=7f4ffd47328931cbd90aed8d803ff8c9
+frontend-1  | GET /api/auth/session HTTP/1.1 200 204 request_time=0.001 request_id=7e24347e04c50d6ea2dd6d6fdf4c0a8c
+frontend-1  | GET /api/auth/session HTTP/1.1 200 204 request_time=0.001 request_id=ec46cf5d17eba1621db1532c8c7e4a8f
+frontend-1  | GET /index.html HTTP/1.1 200 1823 request_time=0.000 request_id=16d835d6dfb8779d96c66d31c982ce57
+frontend-1  | GET /index.html HTTP/1.1 200 1823 request_time=0.000 request_id=8ac5cb2e268dd49bc7cdce6b2c285f0e
+frontend-1  | GET /covers/ridge.svg HTTP/1.1 200 70709 request_time=0.000 request_id=25d452d9c06b10bd16d9a411305e0d46
+frontend-1  | GET /assets/index-CEt2QaAb.js HTTP/1.1 200 830226 request_time=0.001 request_id=84267505e52b888524b78b745a1f7d6c
+frontend-1  | GET /index.html HTTP/1.1 200 1823 request_time=0.000 request_id=37f3894de8b45a6bcb00851fb988480d
+frontend-1  | GET /llms.txt HTTP/1.1 200 13411 request_time=0.000 request_id=2436ae6d98181d70c514e943042ade6f
+frontend-1  | GET /agent-kit/yaji-agent-kit.zip HTTP/1.1 200 9632 request_time=0.000 request_id=4114c710d9d324e4a165d76ed6b44b64
+frontend-1  | GET /llm.txt HTTP/1.1 404 146 request_time=0.000 request_id=12fbfd9b4554265b6578d6edbeeaa58b
+frontend-1  | GET /api/auth/session HTTP/1.1 200 204 request_time=0.000 request_id=41a11995ecacc662ec6cc5e343b0ad3c
+frontend-1  | POST /api/auth/login HTTP/1.1 200 252 request_time=0.063 request_id=641784cd054932300c73cf2746a10eea
+frontend-1  | GET /api/me HTTP/1.1 200 271 request_time=0.004 request_id=6b53009b928f8d89509364b087f99d79
+frontend-1  | GET /api/me/works HTTP/1.1 200 14938 request_time=0.004 request_id=cba9614566770f3114213601f419f8cf
+frontend-1  | GET /healthz HTTP/1.1 200 465 request_time=0.001 request_id=0f907232ca380367f17218dfb4f9dfb9
+frontend-1  | GET /api/works HTTP/1.1 200 17406 request_time=0.004 request_id=e3817c598034a9ee81e64985e690ff8b
+frontend-1  | GET /api/works/wk_seedlegalconflict HTTP/1.1 200 3341 request_time=0.005 request_id=9bd42eda5cbdd7651c8b60cd9fc594d6
+frontend-1  | GET /api/works/wk_seedlegalconflict HTTP/1.1 404 86 request_time=0.001 request_id=f934a4501e92dc71cf7d983073773114
+frontend-1  | GET /api/packages/linjian/legal-conflict HTTP/1.1 200 1506 request_time=0.001 request_id=7d9255250356476d24b4d758c5d58045
+frontend-1  | GET /api/packages/linjian/legal-conflict/latest HTTP/1.1 200 736 request_time=0.001 request_id=735e3f48ec7501683f007b3e3ebe555c
+frontend-1  | GET /api/works/wk_seedarchivedsample HTTP/1.1 200 2273 request_time=0.002 request_id=963302ee07b2023b23e372495134edaa
+frontend-1  | POST /api/works/wk_seedlegalconflict/versions/ver_seedlegalconflictv100/download-ticket HTTP/1.1 200 240 request_time=0.004 request_id=0a0aad51895dbde15ecb9840dc95ce21
+frontend-1  | GET /api/transfers/downloads/[redacted] HTTP/1.1 200 462 request_time=0.002 request_id=9c6aa884c692cf5b62eb01ca23cc7d20
+frontend-1  | GET /api/transfers/downloads/[redacted] HTTP/1.1 200 462 request_time=0.002 request_id=dc6ed8c49a005f18c1421a2fad022ba2
+frontend-1  | POST /api/works/wk_seedcitywalk/versions/ver_seedcitywalkv100/preview-ticket HTTP/1.1 200 135 request_time=0.007 request_id=717e1184cb822600c84ff6fa24fc102f
+frontend-1  | GET /api/registry/.well-known HTTP/1.1 200 435 request_time=0.000 request_id=8e933fc1500855fa20e6120d8cb8d001
+frontend-1  | GET /api/registry/packages/linjian/legal-conflict HTTP/1.1 200 1493 request_time=0.001 request_id=3ec9cb20468a3ce506c8dfa875cbf6ae
+app-1       | time=2026-12-02T13:26:21.840Z level=INFO msg=预览站已启动 addr=0.0.0.0:8089 baseUrl=http://127.0.0.1:49854 enabled=true
+app-1       | time=2026-12-02T13:26:21.840Z level=INFO msg="统计聚合 worker 启动" interval=5m0s cleanupInterval=24h0m0s lookbackDays=7 eventRetentionDays=30 aggregateRetentionMonths=24
+frontend-1  | GET /api/registry/packages/linjian/legal-conflict/1.0.0 HTTP/1.1 200 878 request_time=0.002 request_id=d660ed6530837f14ed5c951d685c2f9d
+frontend-1  | POST /api/auth/login HTTP/1.1 200 256 request_time=0.095 request_id=ad41944914689b592451bb7b45e55fa5
+frontend-1  | GET /api/admin/works HTTP/1.1 200 18601 request_time=0.002 request_id=f44f7839558bdaf74dd90cd0126831eb
+app-1       | time=2026-12-02T13:26:21.840Z level=INFO msg=雅集主站已启动 addr=0.0.0.0:8088 instance=yaji-p4-smoke-ef317f2a mode=intranet previewEnabled=true webDist=""
+app-1       | time=2026-12-02T13:26:21.865Z level=INFO msg=统计日聚合完成 startDay=2026-11-03 endDay=2026-12-02 workRows=0 versionRows=0 referrerRows=0 reconciled=0 reconcileSkipped=0
+app-1       | time=2026-12-02T13:26:26.649Z level=INFO msg=http method=GET pattern=/ status=200 ms=4 requestId=req_h64h0nh99sidan09i9k0 operationId=""
+app-1       | time=2026-12-02T13:26:31.687Z level=INFO msg=http method=GET pattern=/ status=200 ms=3 requestId=req_oal4u9nqmn4qo5a31hf0 operationId=""
+app-1       | time=2026-12-02T13:26:32.387Z level=INFO msg=http method=GET pattern=/ status=200 ms=2 requestId=req_lhivm38gghdifdu2ocq0 operationId=""
+app-1       | time=2026-12-02T13:26:32.407Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_kemp0537b3va5ar34mt0 operationId=""
+app-1       | time=2026-12-02T13:26:33.276Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_kmauqgeodkvjujegcscg operationId=""
+app-1       | time=2026-12-02T13:26:33.427Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_7gagik4gai6ql4fmj0pg operationId=""
+app-1       | time=2026-12-02T13:26:33.559Z level=INFO msg=http method=POST pattern=/ status=200 ms=62 requestId=req_greos4c9ibqs9cp3h0o0 operationId=""
+frontend-1  | GET /api/registry/packages/linjian/takedown-sample HTTP/1.1 410 78 request_time=0.000 request_id=f96b0ef1094b305a3414ee21b00671d3
+frontend-1  | GET /api/packages/linjian/takedown-sample HTTP/1.1 410 78 request_time=0.001 request_id=eb2cc7305be46791cffebcbaf85f4d91
+frontend-1  | POST /mcp HTTP/1.1 401 92 request_time=0.000 request_id=e2f265ea827812e6f3908c5f26256715
+frontend-1  | GET /api/auth/session HTTP/1.1 200 204 request_time=0.000 request_id=d99d4e7e8250e37e498b5e261b89218c
+frontend-1  | GET /api/auth/session HTTP/1.1 200 204 request_time=0.000 request_id=29d1b50c49e2e675ef1b8f0633493f85
+frontend-1  | POST /api/auth/register HTTP/1.1 201 290 request_time=0.057 request_id=e46aec8b17a2865bf45def4eee824aa0
+frontend-1  | POST /api/auth/login HTTP/1.1 200 253 request_time=0.058 request_id=1f34f1fd5502d3417377d5df3bc8221c
+frontend-1  | POST /api/auth/login HTTP/1.1 200 256 request_time=0.096 request_id=9a3b4b56123ccb98b763457d41542d2f
+frontend-1  | GET /.well-known/oauth-authorization-server HTTP/1.1 200 563 request_time=0.001 request_id=bdb7887a3412c99476cd0cc1a897ae42
+frontend-1  | GET /.well-known/oauth-protected-resource HTTP/1.1 200 289 request_time=0.000 request_id=3af0876173fdcfe4d2d96f7e950673ce
+app-1       | time=2026-12-02T13:26:33.592Z level=INFO msg=http method=GET pattern=/ status=200 ms=3 requestId=req_v3mibe19efcqjcvqiui0 operationId=""
+app-1       | time=2026-12-02T13:26:33.622Z level=INFO msg=http method=GET pattern=/ status=200 ms=3 requestId=req_kckmsbjlr79g7n4efqog operationId=""
+app-1       | time=2026-12-02T13:26:33.654Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_duqrbi02h24co9h9tkk0 operationId=""
+app-1       | time=2026-12-02T13:26:33.715Z level=INFO msg=http method=GET pattern=/ status=200 ms=2 requestId=req_slsp78sbsk9t0992uts0 operationId=""
+app-1       | time=2026-12-02T13:26:33.745Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_98drugqagt648q8jnik0 operationId=""
+app-1       | time=2026-12-02T13:26:33.763Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_phpc8i2dvnng235h36pg operationId=""
+app-1       | time=2026-12-02T13:26:33.796Z level=INFO msg=http method=GET pattern=/ status=200 ms=4 requestId=req_1etmd0g2bgsv59el6d00 operationId=""
+app-1       | time=2026-12-02T13:26:33.979Z level=INFO msg=http method=GET pattern=/ status=200 ms=4 requestId=req_geav3ug96rf25qnghpkg operationId=""
+app-1       | time=2026-12-02T13:26:34.005Z level=INFO msg=http method=GET pattern=/ status=404 ms=0 requestId=req_6ke2mlsbobenlvlglk80 operationId=""
+app-1       | time=2026-12-02T13:26:34.032Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_ajuu7c5dhbl9fkokj1tg operationId=""
+frontend-1  | POST /oauth/[redacted] HTTP/1.1 201 330 request_time=0.000 request_id=4f9acdfd9658f320dd66aedb9e881570
+frontend-1  | GET /oauth/[redacted] HTTP/1.1 200 1399 request_time=0.001 request_id=4c416f096fdd10fee97c059586e5c1f1
+app-1       | time=2026-12-02T13:26:34.072Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_mnjvrlpba06vm8lfmemg operationId=""
+app-1       | time=2026-12-02T13:26:34.147Z level=INFO msg=http method=GET pattern=/ status=200 ms=2 requestId=req_1m2t87vdcuic6j4u8t10 operationId=""
+app-1       | time=2026-12-02T13:26:34.177Z level=INFO msg=http method=POST pattern=/ status=200 ms=3 requestId=req_b5hisfj4bstm3vltclcg operationId=""
+app-1       | time=2026-12-02T13:26:34.233Z level=INFO msg=http method=GET pattern=/ status=200 ms=2 requestId=req_jqgl9hgg2okbttkslahg operationId=""
+app-1       | time=2026-12-02T13:26:34.259Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_cqonpnq06udbm60n0iq0 operationId=""
+app-1       | time=2026-12-02T13:26:34.931Z level=INFO msg=http method=POST pattern=/ status=200 ms=6 requestId=req_fnnveva8sps2jbrdm3j0 operationId=""
+app-1       | time=2026-12-02T13:26:34.985Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_ijejt2nrhnrq2qh06jig operationId=""
+app-1       | time=2026-12-02T13:26:35.011Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_4nnpr3a3bdmo7vf64c2g operationId=""
+frontend-1  | POST /oauth/[redacted] HTTP/1.1 302 0 request_time=0.001 request_id=e3c0def7c2852d3a9495ade2af606405
+frontend-1  | POST /oauth/[redacted] HTTP/1.1 200 245 request_time=0.001 request_id=d5eb83d00bffb1b61df789dc267ca5ef
+frontend-1  | POST /mcp HTTP/1.1 401 92 request_time=0.000 request_id=e5479f2a71b23bd2cd5fd29a2d1a6d38
+frontend-1  | POST /mcp HTTP/1.1 200 394 request_time=0.000 request_id=001e6a8cbc60018e2cc1ae8833b95627
+frontend-1  | POST /mcp HTTP/1.1 202 0 request_time=0.000 request_id=9178848dd1cc46a28740f87700a70100
+frontend-1  | POST /mcp HTTP/1.1 200 10184 request_time=0.001 request_id=ec5d7dbb987a7ebff839928e7339cacb
+frontend-1  | POST /mcp HTTP/1.1 200 1009 request_time=0.002 request_id=a1f91eaba7b1367852deca4924364e1f
+frontend-1  | POST /api/works HTTP/1.1 201 1104 request_time=0.003 request_id=9471d84ff5f2ac9f2320718e0c33f60e
+frontend-1  | POST /api/works HTTP/1.1 201 1104 request_time=0.000 request_id=1a731b43696d0dde5a2e094cd80cc2e4
+frontend-1  | POST /api/works HTTP/1.1 409 104 request_time=0.001 request_id=500ae43ce10621307dd316c3598b90c8
+frontend-1  | PATCH /api/works/wk_jvcrgncdf6v4keft6gjg HTTP/1.1 400 150 request_time=0.000 request_id=c6ce0e7491d0275156a3a18c06f32881
+frontend-1  | POST /mcp HTTP/1.1 200 868 request_time=0.002 request_id=368123c4e03c68f0791be90befc88ce6
+frontend-1  | PUT /api/transfers/uploads/[redacted] HTTP/1.1 200 209 request_time=0.004 request_id=1f70497941f479ed94d900183da7cdcd
+frontend-1  | POST /mcp HTTP/1.1 200 1710 request_time=0.017 request_id=389fa5097d15c1a9e3e5a79904605451
+frontend-1  | POST /mcp HTTP/1.1 200 1688 request_time=0.003 request_id=778529321dbf26c9e4c8fa1afb19e61a
+frontend-1  | PATCH /api/works/wk_jvcrgncdf6v4keft6gjg HTTP/1.1 200 764 request_time=0.002 request_id=33da33be28dc3632b3087f37aa02d648
+frontend-1  | GET /api/works/wk_jvcrgncdf6v4keft6gjg HTTP/1.1 200 1366 request_time=0.001 request_id=2670c7961cc1f34afe462f56473572bf
+frontend-1  | GET /api/works/wk_jvcrgncdf6v4keft6gjg HTTP/1.1 200 1366 request_time=0.001 request_id=d68bb8ac08aa30fec68bf10ec72d2680
+frontend-1  | GET /api/works/wk_jvcrgncdf6v4keft6gjg HTTP/1.1 404 86 request_time=0.001 request_id=105abbe6363279352328bdae0adbe3bf
+app-1       | time=2026-12-02T13:26:35.067Z level=INFO msg=http method=GET pattern=/ status=200 ms=2 requestId=req_qj8gdlo78nj6001oi880 operationId=""
+app-1       | time=2026-12-02T13:26:35.201Z level=INFO msg=http method=POST pattern=/ status=200 ms=94 requestId=req_eb629oni02ri516e0nig operationId=""
+app-1       | time=2026-12-02T13:26:35.216Z level=INFO msg=http method=GET pattern=/ status=200 ms=2 requestId=req_5g1ctt0dhe77gbmdpjig operationId=""
+app-1       | time=2026-12-02T13:26:35.271Z level=INFO msg=http method=GET pattern=/ status=410 ms=0 requestId=req_g3mo8pv3gqbminfubfa0 operationId=""
+app-1       | time=2026-12-02T13:26:35.334Z level=INFO msg=http method=GET pattern=/ status=410 ms=0 requestId=req_dogrhpkdj626qugn5cdg operationId=""
+app-1       | time=2026-12-02T13:26:35.981Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_q84f41cllbm045mq4utg operationId=""
+app-1       | time=2026-12-02T13:26:35.982Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_aebnk4cp8vlkg3fi1r6g operationId=""
+app-1       | time=2026-12-02T13:26:36.039Z level=INFO msg=http method=POST pattern=/ status=201 ms=56 requestId=req_b4q08csh4ll856t5dgu0 operationId=""
+app-1       | time=2026-12-02T13:26:36.097Z level=INFO msg=http method=POST pattern=/ status=200 ms=57 requestId=req_b1s4ccnised8i8qcv2cg operationId=""
+app-1       | time=2026-12-02T13:26:36.193Z level=INFO msg=http method=POST pattern=/ status=200 ms=95 requestId=req_dl5k5621khkol26hglk0 operationId=""
+app-1       | time=2026-12-02T13:26:36.200Z level=INFO msg="MCP initialize" transport=streamable-http protocolVersion=2026-07-28 userId=usr_0ehjibnhu05rb5to6f50
+app-1       | time=2026-12-02T13:26:36.209Z level=INFO msg=http method=POST pattern=/ status=201 ms=3 requestId=req_8ot18fkmbv3532i0hll0 operationId=""
+app-1       | time=2026-12-02T13:26:36.210Z level=INFO msg=http method=POST pattern=/ status=201 ms=0 requestId=req_f8bjkamqlk7drf2hkq2g operationId=""
+app-1       | time=2026-12-02T13:26:36.211Z level=INFO msg=http method=POST pattern=/ status=409 ms=0 requestId=req_no4pkpqgp5lrgfgfc290 operationId=""
+app-1       | time=2026-12-02T13:26:36.211Z level=INFO msg=http method=PATCH pattern=/ status=400 ms=0 requestId=req_setjfsn5lcab99o1vtdg operationId=""
+app-1       | time=2026-12-02T13:26:36.218Z level=INFO msg=http method=PUT pattern=/ status=200 ms=4 requestId=req_vv04inc25b37f6ik8sg0 operationId=""
+app-1       | time=2026-12-02T13:26:36.236Z level=INFO msg=已回收已消费上传的原始对象 uploadId=up_dppl32frl0dth2ffmao0 ownerId=usr_0ehjibnhu05rb5to6f50
+app-1       | time=2026-12-02T13:26:36.241Z level=INFO msg=http method=PATCH pattern=/ status=200 ms=1 requestId=req_p09hgbmsv68mnjgejfk0 operationId=""
+app-1       | time=2026-12-02T13:26:36.243Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_uuejh3ckf75sos1i1v8g operationId=""
+app-1       | time=2026-12-02T13:26:36.245Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_t5asec8r8vh3k959bkhg operationId=""
+app-1       | time=2026-12-02T13:26:36.246Z level=INFO msg=http method=GET pattern=/ status=404 ms=0 requestId=req_lp486o8habp3emtrff60 operationId=""
+app-1       | time=2026-12-02T13:26:36.248Z level=INFO msg=http method=PATCH pattern=/ status=200 ms=1 requestId=req_ghv6r386bc9v8kul3sdg operationId=""
+app-1       | time=2026-12-02T13:26:36.248Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_2s06k7q5gk7ot7agjfi0 operationId=""
+app-1       | time=2026-12-02T13:26:36.249Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_6d5u20v5af4its59u1ng operationId=""
+app-1       | time=2026-12-02T13:26:36.250Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_uear1q29g7lupdbm2sq0 operationId=""
+frontend-1  | PATCH /api/works/wk_jvcrgncdf6v4keft6gjg HTTP/1.1 200 739 request_time=0.002 request_id=414704de7cda66d16bd815a1c8c1baac
+frontend-1  | GET /api/packages/smoke-1796217995-c0ac1ad14a/smoke-zuo-pin-1796217995-c0ac1ad14a HTTP/1.1 200 674 request_time=0.000 request_id=12063042b0556fe9adaa573f14210abe
+frontend-1  | GET /api/packages/availability HTTP/1.1 200 205 request_time=0.000 request_id=155dd42b522775c39886ad3c1de6397b
+frontend-1  | GET /api/packages/smoke-1796217995-c0ac1ad14a/smoke-zuo-pin-1796217995-c0ac1ad14a/latest HTTP/1.1 200 661 request_time=0.000 request_id=6dc0f099a6d00056a531cbff3afe3db6
+frontend-1  | GET /api/packages/smoke-1796217995-c0ac1ad14a/smoke-zuo-pin-1796217995-c0ac1ad14a/1.0.0 HTTP/1.1 200 661 request_time=0.001 request_id=8ce52ba5dcbd6b52fb11b5b3b834ef32
+frontend-1  | GET /api/packages/smoke-1796217995-c0ac1ad14a/smoke-zuo-pin-1796217995-c0ac1ad14a/9.9.9 HTTP/1.1 404 86 request_time=0.000 request_id=8c49aba9bf207e430a6a21b63e322d21
+frontend-1  | GET /api/packages/smoke-1796217995-c0ac1ad14a/smoke-zuo-pin-1796217995-c0ac1ad14a/next HTTP/1.1 404 85 request_time=0.000 request_id=3e74d03d135c569c867461b189d6e354
+frontend-1  | PATCH /api/works/wk_jvcrgncdf6v4keft6gjg HTTP/1.1 409 131 request_time=0.000 request_id=f3c59c1a9f5d7fb8891ced84806a0c9c
+frontend-1  | POST /api/transfers/uploads/[redacted] HTTP/1.1 201 400 request_time=0.001 request_id=938787d6966ff46fa42651098041046c
+frontend-1  | PUT /api/transfers/uploads/[redacted] HTTP/1.1 200 209 request_time=0.003 request_id=8162b9a5d6066cb0d69f2fb500c15b70
+frontend-1  | POST /api/works/wk_jvcrgncdf6v4keft6gjg/versions HTTP/1.1 201 2414 request_time=0.012 request_id=d783314896fca4341e97020402892c7d
+frontend-1  | POST /api/works/wk_jvcrgncdf6v4keft6gjg/versions/ver_cupfe2c79f839s45b120/publish HTTP/1.1 200 917 request_time=0.002 request_id=14771e1ff4229b40e3c912bd99648ac1
+frontend-1  | GET /api/works/wk_jvcrgncdf6v4keft6gjg HTTP/1.1 200 1444 request_time=0.002 request_id=e1459bd850b462108d958589c07c840f
+frontend-1  | POST /api/transfers/uploads/[redacted] HTTP/1.1 201 401 request_time=0.001 request_id=21f37652c4531ffae9381873ec5cf3b8
+frontend-1  | PUT /api/transfers/uploads/[redacted] HTTP/1.1 200 209 request_time=0.002 request_id=5251b438b9d62066961f817bcbac50a8
+frontend-1  | POST /api/works/wk_jvcrgncdf6v4keft6gjg/versions HTTP/1.1 201 2434 request_time=0.013 request_id=a01206ec61b0bdd89a0a897c87d5b63b
+frontend-1  | POST /api/works/wk_jvcrgncdf6v4keft6gjg/versions/ver_mj2cari79n58b21kerig/publish HTTP/1.1 200 938 request_time=0.002 request_id=8de7309538dddf26c97c8364871d6cc0
+frontend-1  | GET /api/works/wk_jvcrgncdf6v4keft6gjg HTTP/1.1 200 1473 request_time=0.002 request_id=401e2b0309ac40be846a64f9eadc7169
+frontend-1  | GET /api/packages/smoke-1796217995-c0ac1ad14a/smoke-zuo-pin-1796217995-c0ac1ad14a/latest HTTP/1.1 200 661 request_time=0.000 request_id=0cca6877d14d401f6857f17d46210464
+frontend-1  | GET /api/packages/smoke-1796217995-c0ac1ad14a/smoke-zuo-pin-1796217995-c0ac1ad14a/next HTTP/1.1 200 674 request_time=0.000 request_id=7554ed1064f2502106b013dcb5311001
+frontend-1  | POST /api/transfers/uploads/[redacted] HTTP/1.1 201 400 request_time=0.001 request_id=91501681fd79a1d24ec5a068af4a0b25
+frontend-1  | PUT /api/transfers/uploads/[redacted] HTTP/1.1 200 209 request_time=0.003 request_id=54e77515db6ec7db3e3b0ae7f8e04bfc
+frontend-1  | POST /api/works/wk_jvcrgncdf6v4keft6gjg/versions HTTP/1.1 201 2414 request_time=0.012 request_id=3e92f3afe756444dcbb54f26cfe95aa4
+app-1       | time=2026-12-02T13:26:36.251Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_qhe6674j2qd5co0bnug0 operationId=""
+app-1       | time=2026-12-02T13:26:36.251Z level=INFO msg=http method=GET pattern=/ status=404 ms=0 requestId=req_blr5rokambpllui718hg operationId=""
+app-1       | time=2026-12-02T13:26:36.251Z level=INFO msg=http method=GET pattern=/ status=404 ms=0 requestId=req_o5svsddf4j0585v62g80 operationId=""
+app-1       | time=2026-12-02T13:26:36.252Z level=INFO msg=http method=PATCH pattern=/ status=409 ms=0 requestId=req_lc1rj7v2v1bb07cpvk30 operationId=""
+app-1       | time=2026-12-02T13:26:36.254Z level=INFO msg=http method=POST pattern=/ status=201 ms=0 requestId=req_7nr4l1patqelf7vlga20 operationId=""
+app-1       | time=2026-12-02T13:26:36.257Z level=INFO msg=http method=PUT pattern=/ status=200 ms=2 requestId=req_a8quibiiva83np5hljb0 operationId=""
+app-1       | time=2026-12-02T13:26:36.269Z level=INFO msg=已回收已消费上传的原始对象 uploadId=up_6rr9tf1r0f5p6i86kov0 ownerId=usr_0ehjibnhu05rb5to6f50
+frontend-1  | POST /api/works/wk_jvcrgncdf6v4keft6gjg/versions/ver_mo6mrvmf9hhqc7s2lk20/publish HTTP/1.1 200 921 request_time=0.002 request_id=c70b7ea12defc61714ee69b6bf6cc397
+frontend-1  | GET /api/works/wk_jvcrgncdf6v4keft6gjg HTTP/1.1 200 1452 request_time=0.001 request_id=2b5de6bc57eadd173b1668973c4c6b79
+frontend-1  | GET /api/packages/smoke-1796217995-c0ac1ad14a/smoke-zuo-pin-1796217995-c0ac1ad14a/latest HTTP/1.1 200 661 request_time=0.000 request_id=aa4fbb5af1379a773e7e197cc7df6cc4
+frontend-1  | GET /api/packages/smoke-1796217995-c0ac1ad14a/smoke-zuo-pin-1796217995-c0ac1ad14a/next HTTP/1.1 200 674 request_time=0.000 request_id=7ec76e576d1c47c69ebc7d84cb6a8875
+frontend-1  | POST /api/transfers/uploads/[redacted] HTTP/1.1 201 400 request_time=0.001 request_id=7b5d4182f44649ba8a8504328062af9b
+frontend-1  | PUT /api/transfers/uploads/[redacted] HTTP/1.1 200 209 request_time=0.003 request_id=7cdf590bd9644f17b6e6696dbea17a05
+app-1       | time=2026-12-02T13:26:36.269Z level=INFO msg=http method=POST pattern=/ status=201 ms=11 requestId=req_ka1ikade5ravpm0ctttg operationId=""
+app-1       | time=2026-12-02T13:26:36.271Z level=INFO msg=http method=POST pattern=/ status=200 ms=1 requestId=req_udq5vduapahqt23go5d0 operationId=""
+app-1       | time=2026-12-02T13:26:36.273Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_kroh9ft94510ho45mnu0 operationId=""
+app-1       | time=2026-12-02T13:26:36.274Z level=INFO msg=http method=POST pattern=/ status=201 ms=0 requestId=req_dhqklll98nvjfk0eoslg operationId=""
+frontend-1  | POST /api/works/wk_jvcrgncdf6v4keft6gjg/versions HTTP/1.1 201 2428 request_time=0.012 request_id=9b631fb22aefb8063b68efeddf51a68d
+frontend-1  | POST /api/works/wk_jvcrgncdf6v4keft6gjg/archive HTTP/1.1 200 775 request_time=0.002 request_id=59277cdf4818fd6e40e3661c5f500b93
+frontend-1  | GET /api/works/wk_jvcrgncdf6v4keft6gjg HTTP/1.1 200 1383 request_time=0.001 request_id=688b524b0c988f7a45cad00ce3b9745e
+frontend-1  | PATCH /api/works/wk_jvcrgncdf6v4keft6gjg HTTP/1.1 409 158 request_time=0.000 request_id=0ba6de89b8b169f36a99d5cc13a876d5
+frontend-1  | POST /api/transfers/uploads/[redacted] HTTP/1.1 201 403 request_time=0.001 request_id=cc88b5a492c79ecdab1ec1a27899b7e2
+frontend-1  | PUT /api/transfers/uploads/[redacted] HTTP/1.1 200 209 request_time=0.003 request_id=f983c5355a4cc17805fd298d62367468
+frontend-1  | POST /api/works/wk_jvcrgncdf6v4keft6gjg/versions HTTP/1.1 409 158 request_time=0.001 request_id=4adebe0fb66f71890f7405783e95bbec
+frontend-1  | POST /api/works/wk_jvcrgncdf6v4keft6gjg/versions/ver_mo6mrvmf9hhqc7s2lk20/preview-ticket HTTP/1.1 200 135 request_time=0.001 request_id=9839c8b9a9d1e4b808c1d8266c61536b
+app-1       | time=2026-12-02T13:26:36.277Z level=INFO msg=http method=PUT pattern=/ status=200 ms=2 requestId=req_jqt09g5l9cjdvck302j0 operationId=""
+app-1       | time=2026-12-02T13:26:36.291Z level=INFO msg=已回收已消费上传的原始对象 uploadId=up_pffrh3uvfk38eb3832hg ownerId=usr_0ehjibnhu05rb5to6f50
+app-1       | time=2026-12-02T13:26:36.291Z level=INFO msg=http method=POST pattern=/ status=201 ms=12 requestId=req_dqh6et41u7ehge46gvg0 operationId=""
+app-1       | time=2026-12-02T13:26:36.293Z level=INFO msg=http method=POST pattern=/ status=200 ms=1 requestId=req_hoptbje57ff6uqfhd09g operationId=""
+app-1       | time=2026-12-02T13:26:36.295Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_icl1lc4npc26b0omnr1g operationId=""
+app-1       | time=2026-12-02T13:26:36.295Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_jl0sstiu665ralb6haeg operationId=""
+app-1       | time=2026-12-02T13:26:36.296Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_82gcje5i4dkj7iqbg42g operationId=""
+app-1       | time=2026-12-02T13:26:36.297Z level=INFO msg=http method=POST pattern=/ status=201 ms=0 requestId=req_da9mo4ctub498n7jqr5g operationId=""
+app-1       | time=2026-12-02T13:26:36.300Z level=INFO msg=http method=PUT pattern=/ status=200 ms=2 requestId=req_2umpbiftmg71lkoq1lb0 operationId=""
+app-1       | time=2026-12-02T13:26:36.313Z level=INFO msg=已回收已消费上传的原始对象 uploadId=up_a1s9f6jbmns596c6b3i0 ownerId=usr_0ehjibnhu05rb5to6f50
+app-1       | time=2026-12-02T13:26:36.313Z level=INFO msg=http method=POST pattern=/ status=201 ms=11 requestId=req_9rogpmkhfjfno4286vg0 operationId=""
+app-1       | time=2026-12-02T13:26:36.315Z level=INFO msg=http method=POST pattern=/ status=200 ms=1 requestId=req_ejicrqhmpvt5o52ilrgg operationId=""
+app-1       | time=2026-12-02T13:26:36.317Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_4lbkkhq6fqf74ceqjsmg operationId=""
+app-1       | time=2026-12-02T13:26:36.318Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_n51b293lk6dq1vvfa4vg operationId=""
+app-1       | time=2026-12-02T13:26:36.318Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_jeiilmh9bi667p67c0sg operationId=""
+app-1       | time=2026-12-02T13:26:36.320Z level=INFO msg=http method=POST pattern=/ status=201 ms=1 requestId=req_djuvnihgufgqqrccr75g operationId=""
+app-1       | time=2026-12-02T13:26:36.323Z level=INFO msg=http method=PUT pattern=/ status=200 ms=2 requestId=req_qacjl7oqtv73243e76tg operationId=""
+app-1       | time=2026-12-02T13:26:36.335Z level=INFO msg=已回收已消费上传的原始对象 uploadId=up_euhsstgt209kjaek5rpg ownerId=usr_0ehjibnhu05rb5to6f50
+app-1       | time=2026-12-02T13:26:36.335Z level=INFO msg=http method=POST pattern=/ status=201 ms=11 requestId=req_c0me82akjonnj3f5ihig operationId=""
+app-1       | time=2026-12-02T13:26:36.337Z level=INFO msg=http method=POST pattern=/ status=200 ms=1 requestId=req_3t454g69m5sog75j7ef0 operationId=""
+app-1       | time=2026-12-02T13:26:36.338Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_jj0kdn4i7l9cguf46i2g operationId=""
+app-1       | time=2026-12-02T13:26:36.339Z level=INFO msg=http method=PATCH pattern=/ status=409 ms=0 requestId=req_93akqu7g1fep5s64k4b0 operationId=""
+app-1       | time=2026-12-02T13:26:36.341Z level=INFO msg=http method=POST pattern=/ status=201 ms=0 requestId=req_4ur83e7tjqtr5gcfqdk0 operationId=""
+app-1       | time=2026-12-02T13:26:36.344Z level=INFO msg=http method=PUT pattern=/ status=200 ms=2 requestId=req_rkv2m48s1nfanmmvpv2g operationId=""
+app-1       | time=2026-12-02T13:26:36.344Z level=INFO msg=http method=POST pattern=/ status=409 ms=0 requestId=req_19jnmnaosk83dlo04qh0 operationId=""
+app-1       | time=2026-12-02T13:26:36.346Z level=INFO msg=http method=POST pattern=/ status=200 ms=0 requestId=req_s8bsuuicrdftgrqrhvs0 operationId=""
+frontend-1  | POST /api/works/wk_jvcrgncdf6v4keft6gjg/versions/ver_mo6mrvmf9hhqc7s2lk20/download-ticket HTTP/1.1 200 240 request_time=0.001 request_id=b23daee38808e84f4a540569e54be86f
+frontend-1  | PUT /api/works/wk_jvcrgncdf6v4keft6gjg/bookmark HTTP/1.1 200 60 request_time=0.001 request_id=494366793aeb8a4e1969c492da816379
+frontend-1  | DELETE /api/works/wk_jvcrgncdf6v4keft6gjg/bookmark HTTP/1.1 200 61 request_time=0.001 request_id=63a0e759cb5b6f1b33622a57ff0aaff2
+frontend-1  | POST /api/works/wk_jvcrgncdf6v4keft6gjg/versions/ver_mo6mrvmf9hhqc7s2lk20/fork HTTP/1.1 201 1435 request_time=0.011 request_id=78e1c4e50c93e271df9fc974492866af
+frontend-1  | GET /api/works HTTP/1.1 200 3111 request_time=0.002 request_id=970b97b16293cc245e3ad82bd1164d3c
+frontend-1  | GET /api/works HTTP/1.1 200 2745 request_time=0.001 request_id=5e51243fd09e8b316395e75a9829730e
+frontend-1  | POST /api/works/wk_jvcrgncdf6v4keft6gjg/unarchive HTTP/1.1 200 763 request_time=0.001 request_id=8b5f8121397bb8a8fff462ea17448941
+frontend-1  | GET /api/works/wk_jvcrgncdf6v4keft6gjg HTTP/1.1 200 1378 request_time=0.001 request_id=b11e29aa891c6e188b2f84af79cae221
+frontend-1  | PATCH /api/works/wk_jvcrgncdf6v4keft6gjg HTTP/1.1 200 737 request_time=0.001 request_id=a0dec824614fbb60bd9c8bfb7016db4f
+frontend-1  | PUT /api/works/wk_jvcrgncdf6v4keft6gjg/bookmark HTTP/1.1 200 60 request_time=0.000 request_id=ee148465eccd164fed4ade4fcb7f1065
+app-1       | time=2026-12-02T13:26:36.347Z level=INFO msg=http method=POST pattern=/ status=200 ms=0 requestId=req_il71si942r7m8cjfv10g operationId=""
+app-1       | time=2026-12-02T13:26:36.348Z level=INFO msg=http method=PUT pattern=/ status=200 ms=0 requestId=req_k6s941b4193t9sf8qisg operationId=""
+app-1       | time=2026-12-02T13:26:36.349Z level=INFO msg=http method=DELETE pattern=/ status=200 ms=0 requestId=req_nv6ke8pu89tgnj3kccb0 operationId=""
+app-1       | time=2026-12-02T13:26:36.360Z level=INFO msg=http method=POST pattern=/ status=201 ms=11 requestId=req_seu5uj0g080u83e1q7k0 operationId=""
+app-1       | time=2026-12-02T13:26:36.361Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_vess50q8760mcpem1o90 operationId=""
+app-1       | time=2026-12-02T13:26:36.364Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_g44aamg6fau9cafiva6g operationId=""
+app-1       | time=2026-12-02T13:26:36.366Z level=INFO msg=http method=POST pattern=/ status=200 ms=1 requestId=req_9il9f6j5dbpcmj2bg3g0 operationId=""
+frontend-1  | GET /api/me/bookmarks HTTP/1.1 200 1439 request_time=0.000 request_id=9c09d6b17b88e623b0f30e21552b8224
+frontend-1  | PUT /api/works/wk_jvcrgncdf6v4keft6gjg/bookmark HTTP/1.1 400 144 request_time=0.000 request_id=bbb73323c04de79e41da98c69d700deb
+frontend-1  | POST /api/transfers/uploads/[redacted] HTTP/1.1 201 401 request_time=0.001 request_id=fa6e4a17e3c7738e0fff846925359417
+frontend-1  | PUT /api/transfers/uploads/[redacted] HTTP/1.1 200 209 request_time=0.002 request_id=b25c66619bb31bd900a31dde1469ce54
+frontend-1  | POST /api/works/wk_jvcrgncdf6v4keft6gjg/versions HTTP/1.1 201 2414 request_time=0.012 request_id=73a245d38bfd2896e967956552978928
+app-1       | time=2026-12-02T13:26:36.368Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_3qat6tqeo2vdj121llng operationId=""
+app-1       | time=2026-12-02T13:26:36.370Z level=INFO msg=http method=PATCH pattern=/ status=200 ms=1 requestId=req_mir2ejf9q52s1ev3c71g operationId=""
+app-1       | time=2026-12-02T13:26:36.371Z level=INFO msg=http method=PUT pattern=/ status=200 ms=0 requestId=req_945us1815s4286g50tfg operationId=""
+app-1       | time=2026-12-02T13:26:36.372Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_jg24kp55o14b800ne3n0 operationId=""
+app-1       | time=2026-12-02T13:26:36.373Z level=INFO msg=http method=PUT pattern=/ status=400 ms=0 requestId=req_qgcm4lp1sf27gbcb7ri0 operationId=""
+app-1       | time=2026-12-02T13:26:36.375Z level=INFO msg=http method=POST pattern=/ status=201 ms=0 requestId=req_kfh5huh3l84a36i7jft0 operationId=""
+app-1       | time=2026-12-02T13:26:36.377Z level=INFO msg=http method=PUT pattern=/ status=200 ms=2 requestId=req_6f2q5oi0m3a17ruospp0 operationId=""
+app-1       | time=2026-12-02T13:26:36.390Z level=INFO msg=已回收已消费上传的原始对象 uploadId=up_0q752s3neho649e3gsmg ownerId=usr_0ehjibnhu05rb5to6f50
+app-1       | time=2026-12-02T13:26:36.390Z level=INFO msg=http method=POST pattern=/ status=201 ms=12 requestId=req_vvgh87kou0r0fq6rfir0 operationId=""
+app-1       | time=2026-12-02T13:26:36.392Z level=INFO msg=http method=POST pattern=/ status=200 ms=1 requestId=req_pig2joahu89cvbq11mbg operationId=""
+app-1       | time=2026-12-02T13:26:36.394Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_vluao7it1u66dkskteu0 operationId=""
+app-1       | time=2026-12-02T13:26:36.396Z level=INFO msg=http method=PATCH pattern=/ status=200 ms=1 requestId=req_m60is4bl2srqnlmm94eg operationId=""
+postgres-1  | The files belonging to this database system will be owned by user "postgres".
+postgres-1  | This user must also own the server process.
+postgres-1  | 
+postgres-1  | The database cluster will be initialized with locale "en_US.utf8".
+postgres-1  | The default database encoding has accordingly been set to "UTF8".
+postgres-1  | The default text search configuration will be set to "english".
+postgres-1  | 
+postgres-1  | Data page checksums are disabled.
+postgres-1  | 
+postgres-1  | fixing permissions on existing directory /var/lib/postgresql/data ... ok
+app-1       | time=2026-12-02T13:26:36.398Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_nc09vgaeh7or36o6q3c0 operationId=""
+app-1       | time=2026-12-02T13:26:36.401Z level=INFO msg=http method=PATCH pattern=/ status=200 ms=2 requestId=req_uj0gq21un8o0kkr8piv0 operationId=""
+app-1       | time=2026-12-02T13:26:36.402Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_cs0cjahonhbilm4o51jg operationId=""
+app-1       | time=2026-12-02T13:26:36.404Z level=INFO msg=http method=POST pattern=/ status=200 ms=1 requestId=req_6f27ksls8j11kgkk2np0 operationId=""
+app-1       | time=2026-12-02T13:26:36.405Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_lpfjmb4c7s3dosgcsq0g operationId=""
+app-1       | time=2026-12-02T13:26:36.407Z level=INFO msg=http method=POST pattern=/ status=201 ms=1 requestId=req_v3hluljip4gedl2vd810 operationId=""
+app-1       | time=2026-12-02T13:26:36.419Z level=INFO msg=http method=POST pattern=/ status=201 ms=10 requestId=req_rvj22g9ih6ol12aun70g operationId=""
+app-1       | time=2026-12-02T13:26:36.421Z level=INFO msg=http method=POST pattern=/ status=201 ms=1 requestId=req_d7mdc9rasuee1j1vgr9g operationId=""
+app-1       | time=2026-12-02T13:26:36.430Z level=INFO msg=http method=POST pattern=/ status=201 ms=9 requestId=req_jj1s07bk730q78ec3mm0 operationId=""
+app-1       | time=2026-12-02T13:26:36.433Z level=INFO msg=http method=POST pattern=/ status=201 ms=1 requestId=req_kngf0bi6ujbvj7sha1cg operationId=""
+postgres-1  | creating subdirectories ... ok
+postgres-1  | selecting dynamic shared memory implementation ... posix
+postgres-1  | selecting default max_connections ... 100
+postgres-1  | selecting default shared_buffers ... 128MB
+postgres-1  | selecting default time zone ... UTC
+postgres-1  | creating configuration files ... ok
+postgres-1  | running bootstrap script ... ok
+postgres-1  | sh: locale: not found
+postgres-1  | 2026-12-02 13:26:16.145 UTC [35] WARNING:  no usable system locales were found
+postgres-1  | performing post-bootstrap initialization ... ok
+app-1       | time=2026-12-02T13:26:36.444Z level=INFO msg=http method=POST pattern=/ status=201 ms=10 requestId=req_g8216ple1mruq3pa9d10 operationId=""
+app-1       | time=2026-12-02T13:26:36.446Z level=INFO msg=http method=POST pattern=/ status=201 ms=1 requestId=req_khi0kf0vo0s3chu4k1g0 operationId=""
+app-1       | time=2026-12-02T13:26:36.466Z level=INFO msg=http method=POST pattern=/ status=201 ms=19 requestId=req_l9tf54me7onkogv17e0g operationId=""
+app-1       | time=2026-12-02T13:26:36.473Z level=INFO msg=http method=POST pattern=/ status=201 ms=5 requestId=req_edvfcl8pnqu8mppg0hf0 operationId=""
+frontend-1  | POST /api/works/wk_jvcrgncdf6v4keft6gjg/versions/ver_m7nsgdhctkhda661kt20/publish HTTP/1.1 200 918 request_time=0.001 request_id=f5cda7f4c02d0669ce1738946e005c92
+frontend-1  | GET /api/me/bookmarks HTTP/1.1 200 1438 request_time=0.001 request_id=518978ca72c84ce55a99d87cfb8473b2
+frontend-1  | PATCH /api/works/wk_jvcrgncdf6v4keft6gjg HTTP/1.1 200 768 request_time=0.002 request_id=72626fc118f1ef11badd614d307ef628
+frontend-1  | GET /api/me/bookmarks HTTP/1.1 200 1431 request_time=0.001 request_id=1b53e3c7ed394be5d4404d0be89b39de
+frontend-1  | PATCH /api/works/wk_jvcrgncdf6v4keft6gjg HTTP/1.1 200 768 request_time=0.003 request_id=b8dfb5eb7551e96957067290779d457d
+frontend-1  | GET /api/me/bookmarks HTTP/1.1 200 1444 request_time=0.001 request_id=b647edbac759da915080509f35182233
+frontend-1  | POST /api/works/wk_jvcrgncdf6v4keft6gjg/versions/ver_m7nsgdhctkhda661kt20/withdraw HTTP/1.1 200 947 request_time=0.002 request_id=3a5fc794dcc9fc9601a860afb378cee0
+postgres-1  | syncing data to disk ... ok
+postgres-1  | 
+postgres-1  | 
+postgres-1  | Success. You can now start the database server using:
+postgres-1  | 
+frontend-1  | GET /api/me/bookmarks HTTP/1.1 200 1445 request_time=0.001 request_id=526992ddd210fc71e6f70b13daa30d89
+frontend-1  | POST /api/works HTTP/1.1 201 1056 request_time=0.001 request_id=6ed8d4c1daadde77e0acf1869f0cad40
+frontend-1  | POST /api/works/wk_0sm3n1hj5pie8bjho180/versions HTTP/1.1 201 3053 request_time=0.011 request_id=7f4e933ce38edeb2f7b8228940cc52b9
+app-1       | time=2026-12-02T13:26:36.484Z level=INFO msg=http method=POST pattern=/ status=201 ms=9 requestId=req_b5rrfaj262dl4tdf0rk0 operationId=""
+app-1       | time=2026-12-02T13:26:36.486Z level=INFO msg=http method=POST pattern=/ status=201 ms=1 requestId=req_mrk293q41cde623fbld0 operationId=""
+app-1       | time=2026-12-02T13:26:36.501Z level=INFO msg=http method=POST pattern=/ status=201 ms=14 requestId=req_i3brk6jf3qea49r7jamg operationId=""
+app-1       | time=2026-12-02T13:26:36.502Z level=INFO msg=http method=PATCH pattern=/ status=200 ms=1 requestId=req_4592k1mj4fevrmmtems0 operationId=""
+app-1       | time=2026-12-02T13:26:36.504Z level=INFO msg=http method=POST pattern=/ status=200 ms=1 requestId=req_kp1udejh4e6p81j6ivhg operationId=""
+app-1       | time=2026-12-02T13:26:36.507Z level=INFO msg=http method=POST pattern=/ status=201 ms=1 requestId=req_qiptaovvmrnbk8i85s2g operationId=""
+app-1       | time=2026-12-02T13:26:36.521Z level=INFO msg=http method=POST pattern=/ status=201 ms=0 requestId=req_o20eunu26o02i8s52c50 operationId=""
+frontend-1  | POST /api/works HTTP/1.1 201 1049 request_time=0.002 request_id=10073a49c5ca3362661ef17f449d752d
+frontend-1  | POST /api/works/wk_sna6mgo6cuoave3juopg/versions HTTP/1.1 201 2686 request_time=0.009 request_id=118c5340a8fac7ae49dcbf53e67fc11f
+frontend-1  | POST /api/works HTTP/1.1 201 1055 request_time=0.002 request_id=105ded715504865825299576cadd909b
+frontend-1  | POST /api/works/wk_7l1qj6opb7dlubl1vurg/versions HTTP/1.1 201 2973 request_time=0.011 request_id=0ea7060aa58a84ccf005ab8e6d8d524e
+frontend-1  | POST /api/works HTTP/1.1 201 1056 request_time=0.002 request_id=95110c90c580a5d80a2eb49838d41d56
+frontend-1  | POST /api/works/wk_oj9h7mk6vhle616gbq6g/versions HTTP/1.1 201 3686 request_time=0.019 request_id=d7bf8403462837ccf7491a8aaaa995cc
+frontend-1  | POST /api/works HTTP/1.1 201 1068 request_time=0.006 request_id=19cd454ef00aee3ed3c67866a7f6c300
+frontend-1  | POST /api/works/wk_drpdksc2e35nk28qpel0/versions HTTP/1.1 201 3886 request_time=0.010 request_id=04c9e0c27d875a4a7cf4dda096693ce3
+frontend-1  | POST /api/works HTTP/1.1 201 1062 request_time=0.002 request_id=976611a2a27d707b86587dd77c5863c8
+frontend-1  | POST /api/works/wk_avmjotmae33jmfu5dl7g/versions HTTP/1.1 201 8579 request_time=0.015 request_id=d7382a741c9ccaade312391b3870b990
+postgres-1  |     pg_ctl -D /var/lib/postgresql/data -l logfile start
+postgres-1  | 
+postgres-1  | initdb: warning: enabling "trust" authentication for local connections
+postgres-1  | initdb: hint: You can change this by editing pg_hba.conf or using the option -A, or --auth-local and --auth-host, the next time you run initdb.
+postgres-1  | waiting for server to start....2026-12-02 13:26:16.453 UTC [41] LOG:  starting PostgreSQL 16.15 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit
+postgres-1  | 2026-12-02 13:26:16.453 UTC [41] LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"
+postgres-1  | 2026-12-02 13:26:16.455 UTC [44] LOG:  database system was shut down at 2026-12-02 13:26:16 UTC
+postgres-1  | 2026-12-02 13:26:16.457 UTC [41] LOG:  database system is ready to accept connections
+postgres-1  |  done
+postgres-1  | server started
+frontend-1  | PATCH /api/works/wk_avmjotmae33jmfu5dl7g/versions/ver_m9si08i0i1vsedfo72q0 HTTP/1.1 200 1758 request_time=0.001 request_id=b4b82be88d435913c981c33bee41d189
+frontend-1  | POST /api/works/wk_avmjotmae33jmfu5dl7g/versions/ver_m9si08i0i1vsedfo72q0/publish HTTP/1.1 200 1767 request_time=0.001 request_id=8435e18d84fbbe65f8abcbc181a16c3f
+frontend-1  | POST /api/works HTTP/1.1 201 1068 request_time=0.002 request_id=0e986bd629d343d55d86c1f40ccfc967
+frontend-1  | POST /api/transfers/uploads/[redacted] HTTP/1.1 201 560 request_time=0.001 request_id=952280f375392dbf4c3e3107063d0ebe
+frontend-1  | PUT /api/transfers/uploads/[redacted] HTTP/1.1 200 208 request_time=0.079 request_id=e859848e88a19b470a78057aa3d33682
+frontend-1  | POST /api/transfers/uploads/[redacted] HTTP/1.1 409 176 request_time=0.001 request_id=9374807c8522bb72a3966a339e7911a0
+frontend-1  | PUT /api/transfers/uploads/[redacted] HTTP/1.1 200 210 request_time=0.018 request_id=b73a8be4d2778a3617f8e725b049cee7
+postgres-1  | CREATE DATABASE
+postgres-1  | 
+postgres-1  | 
+postgres-1  | /usr/local/bin/docker-entrypoint.sh: ignoring /docker-entrypoint-initdb.d/*
+postgres-1  | 
+postgres-1  | waiting for server to shut down....2026-12-02 13:26:16.577 UTC [41] LOG:  received fast shutdown request
+postgres-1  | 2026-12-02 13:26:16.578 UTC [41] LOG:  aborting any active transactions
+postgres-1  | 2026-12-02 13:26:16.579 UTC [41] LOG:  background worker "logical replication launcher" (PID 47) exited with exit code 1
+postgres-1  | 2026-12-02 13:26:16.579 UTC [42] LOG:  shutting down
+app-1       | time=2026-12-02T13:26:36.604Z level=INFO msg=http method=PUT pattern=/ status=200 ms=60 requestId=req_t9o71aje2ufuohr03mkg operationId=""
+app-1       | time=2026-12-02T13:26:36.609Z level=INFO msg=http method=POST pattern=/ status=409 ms=0 requestId=req_fp4gngv00i6aua1snr70 operationId=""
+app-1       | time=2026-12-02T13:26:36.628Z level=INFO msg=http method=PUT pattern=/ status=200 ms=15 requestId=req_t8ceot7j4fb88t68l4cg operationId=""
+app-1       | time=2026-12-02T13:26:36.629Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_vhd6vk96loie90sn1ftg operationId=""
+app-1       | time=2026-12-02T13:26:36.706Z level=INFO msg=http method=GET pattern=/ status=200 ms=2 requestId=req_3toe1qgj3bt5fgkfcn2g operationId=""
+app-1       | time=2026-12-02T13:26:36.715Z level=INFO msg=http method=POST pattern=/ status=200 ms=82 requestId=req_bpejusn2vh5712i10920 operationId=""
+postgres-1  | 2026-12-02 13:26:16.579 UTC [42] LOG:  checkpoint starting: shutdown immediate
+postgres-1  | 2026-12-02 13:26:16.623 UTC [42] LOG:  checkpoint complete: wrote 926 buffers (5.7%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.009 s, sync=0.034 s, total=0.044 s; sync files=301, longest=0.025 s, average=0.001 s; distance=4283 kB, estimate=4283 kB; lsn=0/1925D10, redo lsn=0/1925D10
+postgres-1  | 2026-12-02 13:26:16.626 UTC [41] LOG:  database system is shut down
+frontend-1  | GET /api/transfers/uploads/[redacted] HTTP/1.1 200 312 request_time=0.000 request_id=edfed86fa7f21fd622a8e97e54babdfc
+frontend-1  | POST /api/transfers/uploads/[redacted] HTTP/1.1 200 230 request_time=0.082 request_id=509e08053de1fd43c0ad844e7388a9fc
+frontend-1  | POST /api/works/wk_81k60kneo1urdj3r9h10/versions HTTP/1.1 201 3018 request_time=0.185 request_id=aa5680d55e23497035de5aafe569aa10
+app-1       | time=2026-12-02T13:26:36.900Z level=INFO msg=已回收已消费上传的原始对象 uploadId=up_9j80auhldgt0us55l06g ownerId=usr_0ehjibnhu05rb5to6f50
+app-1       | time=2026-12-02T13:26:36.900Z level=INFO msg=http method=POST pattern=/ status=201 ms=184 requestId=req_iguph6oqfp1arpjieotg operationId=""
+app-1       | time=2026-12-02T13:26:36.905Z level=INFO msg=http method=POST pattern=/ status=201 ms=4 requestId=req_eq3fbg65cfgf8kg712v0 operationId=""
+app-1       | time=2026-12-02T13:26:36.907Z level=INFO msg=http method=POST pattern=/ status=201 ms=1 requestId=req_0qme2r2q5e2g3uu798u0 operationId=""
+frontend-1  | POST /api/works HTTP/1.1 201 1058 request_time=0.005 request_id=718f7ffe1eedb06e1ce1acef5ac2e102
+frontend-1  | POST /api/transfers/uploads/[redacted] HTTP/1.1 201 400 request_time=0.002 request_id=89000174caaf7e7452b9911548993775
+frontend-1  | PUT /api/transfers/uploads/[redacted] HTTP/1.1 200 209 request_time=0.003 request_id=8e1adf9b8a401e5ca7cca8c96165cf8e
+frontend-1  | POST /api/works/wk_n057gb01mut35ag5cgm0/versions HTTP/1.1 201 2407 request_time=0.012 request_id=6775b9b53e4e247c6e30850d1eda51fc
+frontend-1  | POST /api/transfers/uploads/[redacted] HTTP/1.1 201 400 request_time=0.001 request_id=d3fb15f501bd1f024a698efbc45f373d
+app-1       | time=2026-12-02T13:26:36.910Z level=INFO msg=http method=PUT pattern=/ status=200 ms=2 requestId=req_0u2obmql515ukau6ku4g operationId=""
+app-1       | time=2026-12-02T13:26:36.922Z level=INFO msg=已回收已消费上传的原始对象 uploadId=up_17uc57vsn9fdjb9622g0 ownerId=usr_0ehjibnhu05rb5to6f50
+app-1       | time=2026-12-02T13:26:36.922Z level=INFO msg=http method=POST pattern=/ status=201 ms=12 requestId=req_7nosf8ab1pg0hj8u9ghg operationId=""
+postgres-1  |  done
+postgres-1  | server stopped
+postgres-1  | 
+app-1       | time=2026-12-02T13:26:36.924Z level=INFO msg=http method=POST pattern=/ status=201 ms=1 requestId=req_3t2vhbes7smoh0hkr2d0 operationId=""
+frontend-1  | PUT /api/transfers/uploads/[redacted] HTTP/1.1 200 209 request_time=0.004 request_id=5c9f2b3b1bf3cf5161fbe6dff3bca063
+postgres-1  | PostgreSQL init process complete; ready for start up.
+postgres-1  | 
+postgres-1  | 2026-12-02 13:26:16.698 UTC [1] LOG:  starting PostgreSQL 16.15 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit
+postgres-1  | 2026-12-02 13:26:16.698 UTC [1] LOG:  listening on IPv4 address "0.0.0.0", port 5432
+postgres-1  | 2026-12-02 13:26:16.698 UTC [1] LOG:  listening on IPv6 address "::", port 5432
+postgres-1  | 2026-12-02 13:26:16.699 UTC [1] LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"
+postgres-1  | 2026-12-02 13:26:16.700 UTC [57] LOG:  database system was shut down at 2026-12-02 13:26:16 UTC
+postgres-1  | 2026-12-02 13:26:16.702 UTC [1] LOG:  database system is ready to accept connections
+app-1       | time=2026-12-02T13:26:36.928Z level=INFO msg=http method=PUT pattern=/ status=200 ms=3 requestId=req_0o53sq8hlmll26h8nkng operationId=""
+frontend-1  | POST /api/works/wk_n057gb01mut35ag5cgm0/versions HTTP/1.1 201 2407 request_time=0.013 request_id=ca3e361a98a42fa3c56ba86d20b9c1a6
+frontend-1  | POST /api/works/wk_jvcrgncdf6v4keft6gjg/versions/ver_mo6mrvmf9hhqc7s2lk20/download-ticket HTTP/1.1 200 240 request_time=0.001 request_id=91028e600b6359b046bdc4da1f2752f0
+frontend-1  | GET /api/works/wk_jvcrgncdf6v4keft6gjg HTTP/1.1 200 1465 request_time=0.002 request_id=176bb80a7c62bfdb3a9d274a73b34f6b
+frontend-1  | GET /api/transfers/downloads/[redacted] HTTP/1.1 200 188 request_time=0.002 request_id=b02d6bd4926663f13c0334a6333be10e
+frontend-1  | GET /api/registry/.well-known HTTP/1.1 200 435 request_time=0.000 request_id=d8580c7521ffc740ecc2b63c16e94a41
+frontend-1  | GET /api/registry/catalog HTTP/1.1 200 596 request_time=0.001 request_id=baea7ed462c4b699116a68fce5b9a192
+frontend-1  | GET /api/registry/packages/smoke-1796217995-c0ac1ad14a/smoke-zuo-pin-1796217995-c0ac1ad14a HTTP/1.1 200 1102 request_time=0.001 request_id=a65b08d5e1d836041954e1c4aef46b2b
+frontend-1  | GET /api/registry/packages/smoke-1796217995-c0ac1ad14a/smoke-zuo-pin-1796217995-c0ac1ad14a/1.2.0 HTTP/1.1 200 529 request_time=0.001 request_id=d4de8ed794a4fd3fcd882dc1df93724e
+frontend-1  | GET /api/registry/packages/smoke-1796217995-c0ac1ad14a/smoke-zuo-pin-1796217995-c0ac1ad14a/1.2.0/dist HTTP/1.1 200 188 request_time=0.000 request_id=216f0652693e8fa72c9fb87c38649544
+frontend-1  | POST /api/works HTTP/1.1 201 1055 request_time=0.002 request_id=03ef8df8867bd73278d0ced25ed29234
+frontend-1  | POST /api/transfers/uploads/[redacted] HTTP/1.1 201 403 request_time=0.001 request_id=fbda7e803594410e9eca0262c782b13f
+frontend-1  | PUT /api/transfers/uploads/[redacted] HTTP/1.1 200 209 request_time=0.003 request_id=3dca7ec25659be90998ba9a864803366
+frontend-1  | POST /api/works/wk_bqeh64j3ckldp8ucno8g/versions HTTP/1.1 201 2413 request_time=0.014 request_id=1c1dfa1370420655f638d3bb5eeb67aa
+frontend-1  | POST /api/works/wk_bqeh64j3ckldp8ucno8g/versions/ver_gbjgidc68d551pshmhpg/publish HTTP/1.1 200 922 request_time=0.002 request_id=1389d519e0087d61b1c8c86a456bdb14
+frontend-1  | GET /api/packages/smoke-1796217995-c0ac1ad14a/smoke-zuo-pin-1796217995-c0ac1ad14a HTTP/1.1 200 1103 request_time=0.001 request_id=1f103a648d878a2606417116e1d61b74
+frontend-1  | GET /api/works/wk_bqeh64j3ckldp8ucno8g HTTP/1.1 200 1425 request_time=0.002 request_id=e6ff706091e4c9786a43711746e41f1b
+frontend-1  | GET /api/packages/smoke-1796217995-c0ac1ad14a/smoke-si-you-bao-vcct HTTP/1.1 404 72 request_time=0.000 request_id=d8eb92d355f2efde4bf7bed8cca9f71e
+frontend-1  | GET /api/registry/packages/smoke-1796217995-c0ac1ad14a/smoke-si-you-bao-vcct HTTP/1.1 404 72 request_time=0.000 request_id=ae7130252861b2e63d8d8c28fdb0c783
+frontend-1  | GET /api/admin/overview HTTP/1.1 200 206 request_time=0.002 request_id=ac946fe906a2763111a39c56455f9d86
+app-1       | time=2026-12-02T13:26:36.941Z level=INFO msg=已回收已消费上传的原始对象 uploadId=up_3g0mi4128gdtlg408rig ownerId=usr_0ehjibnhu05rb5to6f50
+app-1       | time=2026-12-02T13:26:36.941Z level=INFO msg=http method=POST pattern=/ status=201 ms=12 requestId=req_n2eog3fchltvnrnm2u3g operationId=""
+app-1       | time=2026-12-02T13:26:36.943Z level=INFO msg=http method=POST pattern=/ status=200 ms=1 requestId=req_kf5v089uf5tgp0496vu0 operationId=""
+app-1       | time=2026-12-02T13:26:36.945Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_ois48i7kh5tdl7oer3b0 operationId=""
+app-1       | time=2026-12-02T13:26:36.948Z level=INFO msg=http method=GET pattern=/ status=200 ms=2 requestId=req_7kj4j44otkmcumdfudmg operationId=""
+app-1       | time=2026-12-02T13:26:36.948Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_m135el6ettn8co5p5k40 operationId=""
+frontend-1  | POST /api/admin/works/wk_jvcrgncdf6v4keft6gjg/takedown HTTP/1.1 200 220 request_time=0.003 request_id=a0954204742d04b78825b0e588bfb43e
+frontend-1  | GET /api/works/wk_jvcrgncdf6v4keft6gjg HTTP/1.1 410 78 request_time=0.000 request_id=c329db978834065160d27007a6e8537e
+frontend-1  | GET /api/works/wk_jvcrgncdf6v4keft6gjg HTTP/1.1 410 78 request_time=0.000 request_id=902b706c147b0a462c98007c9d2078c5
+frontend-1  | GET /api/works/wk_jvcrgncdf6v4keft6gjg/versions/ver_mo6mrvmf9hhqc7s2lk20/files HTTP/1.1 200 267 request_time=0.000 request_id=e23820e76dbf404aee301713bc557cc4
+frontend-1  | POST /api/works/wk_jvcrgncdf6v4keft6gjg/versions/ver_mo6mrvmf9hhqc7s2lk20/download-ticket HTTP/1.1 410 118 request_time=0.001 request_id=aa317e7ba3a646fc17d564c7d22ee6d7
+frontend-1  | GET /api/works/wk_jvcrgncdf6v4keft6gjg/moderation HTTP/1.1 200 221 request_time=0.000 request_id=db8682f7222dc50615e62bdd7a31e820
+app-1       | time=2026-12-02T13:26:36.949Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_l0goqv5m7vrgtaq9nlig operationId=""
+app-1       | time=2026-12-02T13:26:36.950Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_99j6cihj0on23fv8rll0 operationId=""
+app-1       | time=2026-12-02T13:26:36.951Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_59lt8sdfcjg9q948vrjg operationId=""
+app-1       | time=2026-12-02T13:26:36.952Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_9ikijqgmdnhphal8o3fg operationId=""
+app-1       | time=2026-12-02T13:26:36.955Z level=INFO msg=http method=POST pattern=/ status=201 ms=2 requestId=req_e6ttadf2t0ihgd5b0teg operationId=""
+app-1       | time=2026-12-02T13:26:36.956Z level=INFO msg=http method=POST pattern=/ status=201 ms=0 requestId=req_bjdq5du2ht9dvfb8u5a0 operationId=""
+frontend-1  | POST /api/works/wk_jvcrgncdf6v4keft6gjg/appeals HTTP/1.1 201 340 request_time=0.001 request_id=04fed7fcf9e57a9deb2e806971296e58
+frontend-1  | GET /api/admin/appeals HTTP/1.1 200 1011 request_time=0.000 request_id=4080331a6baf769bbcdfb59a028a69a2
+app-1       | time=2026-12-02T13:26:36.959Z level=INFO msg=http method=PUT pattern=/ status=200 ms=2 requestId=req_n7glj39qjubogjlj7s40 operationId=""
+app-1       | time=2026-12-02T13:26:36.973Z level=INFO msg=已回收已消费上传的原始对象 uploadId=up_uqnto1jifmkh166c9sfg ownerId=usr_0ehjibnhu05rb5to6f50
+app-1       | time=2026-12-02T13:26:36.973Z level=INFO msg=http method=POST pattern=/ status=201 ms=13 requestId=req_p78ffi2aqds1ei0eomg0 operationId=""
+app-1       | time=2026-12-02T13:26:36.976Z level=INFO msg=http method=POST pattern=/ status=200 ms=2 requestId=req_1nbdp92576anafvrvd0g operationId=""
+app-1       | time=2026-12-02T13:26:36.977Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_dbm10bcnicvasnhp23l0 operationId=""
+app-1       | time=2026-12-02T13:26:36.979Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_kapn8jl9ulkcvgj930cg operationId=""
+app-1       | time=2026-12-02T13:26:36.980Z level=INFO msg=http method=GET pattern=/ status=404 ms=0 requestId=req_mvk9udvb11roug9b0b60 operationId=""
+app-1       | time=2026-12-02T13:26:36.980Z level=INFO msg=http method=GET pattern=/ status=404 ms=0 requestId=req_jlo7vngmg51jrfij609g operationId=""
+app-1       | time=2026-12-02T13:26:36.983Z level=INFO msg=http method=GET pattern=/ status=200 ms=2 requestId=req_s3eeqf1khtugvboaehig operationId=""
+app-1       | time=2026-12-02T13:26:36.986Z level=INFO msg=http method=POST pattern=/ status=200 ms=2 requestId=req_pgps9kea3p0nuvcc8qm0 operationId=""
+app-1       | time=2026-12-02T13:26:36.986Z level=INFO msg=http method=GET pattern=/ status=410 ms=0 requestId=req_5d12oo5reb7ccvefnip0 operationId=""
+app-1       | time=2026-12-02T13:26:36.986Z level=INFO msg=http method=GET pattern=/ status=410 ms=0 requestId=req_92iqvs9uog0ken12ov30 operationId=""
+app-1       | time=2026-12-02T13:26:36.987Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_buc6fpf0bpnd61inbg9g operationId=""
+app-1       | time=2026-12-02T13:26:36.988Z level=INFO msg=http method=POST pattern=/ status=410 ms=0 requestId=req_djftkf2k21p9m8o5g8t0 operationId=""
+app-1       | time=2026-12-02T13:26:36.988Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_uo6dj41r0kvihcpkh5h0 operationId=""
+app-1       | time=2026-12-02T13:26:36.990Z level=INFO msg=http method=POST pattern=/ status=201 ms=0 requestId=req_p4rt6i2n7rj19f8uvdgg operationId=""
+app-1       | time=2026-12-02T13:26:36.990Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_2dgtq0qr2a5v6dkpfo7g operationId=""
+app-1       | time=2026-12-02T13:26:36.993Z level=INFO msg=http method=POST pattern=/ status=200 ms=1 requestId=req_hjjp3kc7ngg71mfql1cg operationId=""
+app-1       | time=2026-12-02T13:26:36.994Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_pkaofa4o67i6jlktv27g operationId=""
+frontend-1  | POST /api/admin/appeals/apl_be2cha64df4kj553dehg/decide HTTP/1.1 200 192 request_time=0.002 request_id=9c30a406e4a7c020559d72201b5e34e3
+frontend-1  | GET /api/works/wk_jvcrgncdf6v4keft6gjg HTTP/1.1 200 1385 request_time=0.001 request_id=7047445204d6a005d381fb8376e8a584
+frontend-1  | POST /api/admin/works/wk_jvcrgncdf6v4keft6gjg/versions/ver_mo6mrvmf9hhqc7s2lk20/takedown HTTP/1.1 200 997 request_time=0.002 request_id=6dd9844a4b9679546490d7ebc21e6f8a
+frontend-1  | GET /api/works/wk_jvcrgncdf6v4keft6gjg HTTP/1.1 404 86 request_time=0.000 request_id=55ebaa5af2d1e4ddb831c43cf1a7f99e
+frontend-1  | POST /api/admin/works/wk_jvcrgncdf6v4keft6gjg/versions/ver_mo6mrvmf9hhqc7s2lk20/restore HTTP/1.1 200 964 request_time=0.002 request_id=f196c32ef0775dedfdbf097d53abf2c4
+frontend-1  | GET /api/works/wk_jvcrgncdf6v4keft6gjg HTTP/1.1 200 1385 request_time=0.002 request_id=aaa5ef0dc9775ac0d2fe80eec40e684d
+frontend-1  | GET /api/audit HTTP/1.1 200 436 request_time=0.001 request_id=8fec9cfc2815e8e61c18187b6b25d5a3
+frontend-1  | POST /api/works HTTP/1.1 201 1065 request_time=0.002 request_id=246ea44085587782894b6c8914f90cbb
+frontend-1  | POST /api/transfers/uploads/[redacted] HTTP/1.1 201 401 request_time=0.001 request_id=012ec7fd5571261a8023c34b0852433d
+frontend-1  | PUT /api/transfers/uploads/[redacted] HTTP/1.1 200 209 request_time=0.003 request_id=92f30d0c6b03b0867b90123bdaca4f85
+frontend-1  | POST /api/works/wk_omkqqra1060ei5shcfag/versions HTTP/1.1 201 2407 request_time=0.011 request_id=e7b1d043b21af77f12fae744d92b22ea
+frontend-1  | POST /api/works/wk_omkqqra1060ei5shcfag/versions/ver_sbe8pmp03bmgg1nbg51g/publish HTTP/1.1 200 925 request_time=0.002 request_id=7b3b4ddd6c831119251d028bf2dc7895
+frontend-1  | PATCH /api/works/wk_omkqqra1060ei5shcfag HTTP/1.1 200 760 request_time=0.002 request_id=1db7d1685c2e97d966273969d4cb580c
+frontend-1  | POST /api/works/wk_omkqqra1060ei5shcfag/archive HTTP/1.1 200 771 request_time=0.001 request_id=2aa9ef80455f8c1fdeb451286ed27823
+frontend-1  | DELETE /api/works/wk_omkqqra1060ei5shcfag HTTP/1.1 200 57 request_time=0.005 request_id=fb284d50905ab5982dfe215e99a20ca2
+app-1       | time=2026-12-02T13:26:36.997Z level=INFO msg=http method=POST pattern=/ status=200 ms=2 requestId=req_2un9smc5kimsngngqa4g operationId=""
+app-1       | time=2026-12-02T13:26:36.998Z level=INFO msg=http method=GET pattern=/ status=404 ms=0 requestId=req_se6bkhpnlrhmg04ki41g operationId=""
+app-1       | time=2026-12-02T13:26:37.000Z level=INFO msg=http method=POST pattern=/ status=200 ms=1 requestId=req_0ok461ufgg4csfj57640 operationId=""
+app-1       | time=2026-12-02T13:26:37.002Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_et35qmpa8jsp69iu3fr0 operationId=""
+app-1       | time=2026-12-02T13:26:37.003Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_92r6rrq2docgqrjjm0g0 operationId=""
+app-1       | time=2026-12-02T13:26:37.005Z level=INFO msg=http method=POST pattern=/ status=201 ms=1 requestId=req_rfdamk8g2lf8fj7cjd20 operationId=""
+app-1       | time=2026-12-02T13:26:37.006Z level=INFO msg=http method=POST pattern=/ status=201 ms=1 requestId=req_v0opfd4amfmb5d215m90 operationId=""
+app-1       | time=2026-12-02T13:26:37.010Z level=INFO msg=http method=PUT pattern=/ status=200 ms=3 requestId=req_pa3qa7siq6hp4jmqsra0 operationId=""
+app-1       | time=2026-12-02T13:26:37.021Z level=INFO msg=已回收已消费上传的原始对象 uploadId=up_4ihftqcnttp6os6n36lg ownerId=usr_0ehjibnhu05rb5to6f50
+app-1       | time=2026-12-02T13:26:37.021Z level=INFO msg=http method=POST pattern=/ status=201 ms=11 requestId=req_tc61agh0ea2qm4ditnr0 operationId=""
+frontend-1  | GET /api/audit HTTP/1.1 403 104 request_time=0.000 request_id=34cfe9f1d3b043c3b58038d5f529b92a
+frontend-1  | POST /api/admin/works/wk_jvcrgncdf6v4keft6gjg/takedown HTTP/1.1 403 144 request_time=0.000 request_id=2ccfccdf21d8b4e4e021817e8af2ba3b
+frontend-1  | GET /api/audit HTTP/1.1 200 754 request_time=0.000 request_id=5d3b0b54983e89678a8d09376e93e953
+frontend-1  | POST /mcp HTTP/1.1 403 247 request_time=0.001 request_id=f5bfb1f7bc5f6aba786e905f4629f6ad
+frontend-1  | GET /api/works/wk_jvcrgncdf6v4keft6gjg/stats HTTP/1.1 200 86 request_time=0.001 request_id=17033b67bc91bfdb18a1d847f200bd80
+frontend-1  | GET /api/works/wk_jvcrgncdf6v4keft6gjg HTTP/1.1 200 1461 request_time=0.001 request_id=ed4598f686e1ff298b1bf3b59d17b201
+frontend-1  | GET /api/works/wk_jvcrgncdf6v4keft6gjg/stats HTTP/1.1 200 86 request_time=0.001 request_id=4a1da194b2898d9913287776c0a1747a
+frontend-1  | GET /api/works/wk_jvcrgncdf6v4keft6gjg/stats HTTP/1.1 200 89 request_time=0.000 request_id=a3b1d84380edd37121ebb8088bd65bd3
+frontend-1  | GET /api/works/wk_jvcrgncdf6v4keft6gjg HTTP/1.1 200 1385 request_time=0.002 request_id=269ba75f9e53c4ebbbc3baf28b2d5717
+frontend-1  | GET /api/works/wk_jvcrgncdf6v4keft6gjg/stats HTTP/1.1 200 86 request_time=0.001 request_id=a563b5d1e5442a801c9ea6cb78815034
+app-1       | time=2026-12-02T13:26:37.024Z level=INFO msg=http method=POST pattern=/ status=200 ms=1 requestId=req_5tp758eu061okmj2795g operationId=""
+app-1       | time=2026-12-02T13:26:37.026Z level=INFO msg=http method=PATCH pattern=/ status=200 ms=1 requestId=req_892or46laaajjni4p1lg operationId=""
+app-1       | time=2026-12-02T13:26:37.028Z level=INFO msg=http method=POST pattern=/ status=200 ms=1 requestId=req_d0k7o9djapfi42bevni0 operationId=""
+app-1       | time=2026-12-02T13:26:37.034Z level=INFO msg=http method=DELETE pattern=/ status=200 ms=5 requestId=req_0r1ekbou2bfeflcfvs90 operationId=""
+app-1       | time=2026-12-02T13:26:37.034Z level=INFO msg=http method=GET pattern=/ status=403 ms=0 requestId=req_pdmunpvs97esifggcv2g operationId=""
+app-1       | time=2026-12-02T13:26:37.035Z level=INFO msg=http method=POST pattern=/ status=403 ms=0 requestId=req_rerda33hecfgrlh8018g operationId=""
+frontend-1  | GET /api/works/wk_jvcrgncdf6v4keft6gjg HTTP/1.1 200 1385 request_time=0.001 request_id=80adad131288cddfd21369597c8b70cf
+frontend-1  | GET /api/works/wk_jvcrgncdf6v4keft6gjg/stats HTTP/1.1 200 86 request_time=0.001 request_id=541717070179f39099c59b9fdb3e29a6
+app-1       | time=2026-12-02T13:26:37.036Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_id3hcb0q7ng5daaboca0 operationId=""
+app-1       | time=2026-12-02T13:26:37.037Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_u8ao0bt9e3749bamtjpg operationId=""
+app-1       | time=2026-12-02T13:26:37.039Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_7g2nofv7u2dgq75geqp0 operationId=""
+frontend-1  | GET /api/works/wk_jvcrgncdf6v4keft6gjg/stats HTTP/1.1 200 86 request_time=0.000 request_id=1e3f1b1fd03a4050efc01090f0de2183
+frontend-1  | POST /api/works/wk_jvcrgncdf6v4keft6gjg/versions/ver_cupfe2c79f839s45b120/download-ticket HTTP/1.1 200 239 request_time=0.000 request_id=d2eab312a441a3f9eed2eb7555244b8c
+frontend-1  | GET /api/transfers/downloads/[redacted] HTTP/1.1 200 185 request_time=0.001 request_id=17ce982cd97287321ec632da1b8f441e
+frontend-1  | POST /api/works/wk_jvcrgncdf6v4keft6gjg/versions/ver_cupfe2c79f839s45b120/download-ticket HTTP/1.1 200 240 request_time=0.001 request_id=b186e0028abbc3076627a9fa257750bf
+frontend-1  | GET /api/transfers/downloads/[redacted] HTTP/1.1 200 185 request_time=0.001 request_id=2e67bf848b72e911006540ef28a17502
+frontend-1  | GET /api/works/wk_jvcrgncdf6v4keft6gjg/stats HTTP/1.1 200 86 request_time=0.000 request_id=5da35f963f943be8853f29baf12636a1
+frontend-1  | GET /healthz HTTP/1.1 200 465 request_time=0.001 request_id=e5cf9a1d3f9cbd5ad25c459743cb8d72
+frontend-1  | POST /oauth/[redacted] HTTP/1.1 201 302 request_time=0.000 request_id=1f4d911c935ce848ff098c9833ff3068
+frontend-1  | GET /oauth/[redacted] HTTP/1.1 200 1368 request_time=0.000 request_id=f69436d421893a94446cb7cdf8b1f878
+frontend-1  | POST /oauth/[redacted] HTTP/1.1 302 0 request_time=0.001 request_id=0bde517d2115e47403910ed02dc782b6
+frontend-1  | POST /oauth/[redacted] HTTP/1.1 200 217 request_time=0.001 request_id=d59f0b384e81b81fa117820bc9610755
+frontend-1  | POST /mcp HTTP/1.1 200 394 request_time=0.000 request_id=f1d4ba8c8343159c2c4da6e743624ddf
+frontend-1  | POST /mcp HTTP/1.1 200 897 request_time=0.002 request_id=1b3f8f32fe306d17dfa6de2e0dd1a2d5
+frontend-1  | POST /mcp HTTP/1.1 200 1021 request_time=0.001 request_id=7b8664646e6c4d7534d17502304cc0ae
+frontend-1  | POST /mcp HTTP/1.1 200 962 request_time=0.001 request_id=ac6eae3458901a104020ab7d3ee36daf
+frontend-1  | POST /api/admin/members/usr_seedadmin/disable HTTP/1.1 409 137 request_time=0.001 request_id=63b9cebf45eb06a556ec94df88f8b741
+frontend-1  | POST /api/works/wk_jvcrgncdf6v4keft6gjg/unarchive HTTP/1.1 200 771 request_time=0.001 request_id=ac389080534e6e890dbe2cb545916c38
+app-1       | time=2026-12-02T13:26:37.040Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_n0f06p684lkq05gapb20 operationId=""
+app-1       | time=2026-12-02T13:26:37.040Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_i7171ehberm5par3ifvg operationId=""
+app-1       | time=2026-12-02T13:26:37.042Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_pcjcu3r5k2550ekeev9g operationId=""
+app-1       | time=2026-12-02T13:26:37.043Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_3hn1d5gtul8jjd9iq230 operationId=""
+frontend-1  | DELETE /api/works/wk_jvcrgncdf6v4keft6gjg HTTP/1.1 200 57 request_time=0.011 request_id=93a7ccb5f9fbc3e39722464e34f53d42
+frontend-1  | POST /api/works/wk_0t7b3jlbm677p9mvic8g/unarchive HTTP/1.1 200 761 request_time=0.001 request_id=005022ce2f01e9a8d27b83a7f19e0293
+frontend-1  | DELETE /api/works/wk_0t7b3jlbm677p9mvic8g HTTP/1.1 200 57 request_time=0.002 request_id=4a1bcd99736fcc4a4969dafc8690a469
+frontend-1  | POST /api/works/wk_0sm3n1hj5pie8bjho180/unarchive HTTP/1.1 200 662 request_time=0.001 request_id=9e23179ad28e7caf30cee4c4322fd42e
+frontend-1  | DELETE /api/works/wk_0sm3n1hj5pie8bjho180 HTTP/1.1 200 57 request_time=0.003 request_id=76c4d86ec4a6975facc3d89f75e6d182
+frontend-1  | POST /api/works/wk_sna6mgo6cuoave3juopg/unarchive HTTP/1.1 200 647 request_time=0.001 request_id=6610b303e4401607cc606e5986d6f630
+frontend-1  | DELETE /api/works/wk_sna6mgo6cuoave3juopg HTTP/1.1 200 57 request_time=0.003 request_id=15af83e66a12cbec3b30828a1b237ca6
+frontend-1  | POST /api/works/wk_7l1qj6opb7dlubl1vurg/unarchive HTTP/1.1 200 652 request_time=0.001 request_id=c18a81c2897ad3fdd5ef3752ddecb633
+frontend-1  | DELETE /api/works/wk_7l1qj6opb7dlubl1vurg HTTP/1.1 200 57 request_time=0.003 request_id=367b35798d2b01a4bffd9f7e2868e120
+frontend-1  | POST /api/works/wk_oj9h7mk6vhle616gbq6g/unarchive HTTP/1.1 200 660 request_time=0.000 request_id=87d07acb3e7eafb05855d80d6444aa60
+frontend-1  | DELETE /api/works/wk_oj9h7mk6vhle616gbq6g HTTP/1.1 200 57 request_time=0.003 request_id=9a3dd96fdc1d4816bc5011756efc6ecd
+frontend-1  | POST /api/works/wk_drpdksc2e35nk28qpel0/unarchive HTTP/1.1 200 671 request_time=0.001 request_id=8723740f3860ec4d60ebbc69ed214155
+frontend-1  | DELETE /api/works/wk_drpdksc2e35nk28qpel0 HTTP/1.1 200 57 request_time=0.005 request_id=b26e18e5519ff13598a54a66df48edc1
+frontend-1  | POST /api/works/wk_avmjotmae33jmfu5dl7g/unarchive HTTP/1.1 200 981 request_time=0.002 request_id=926f81ed112b88f29dbf082836e39b50
+frontend-1  | DELETE /api/works/wk_avmjotmae33jmfu5dl7g HTTP/1.1 200 57 request_time=0.004 request_id=05c02265fb1f4dad9bc085266d30d859
+frontend-1  | POST /api/works/wk_81k60kneo1urdj3r9h10/unarchive HTTP/1.1 200 664 request_time=0.002 request_id=7d371597a6f88b48687c854e973813c6
+frontend-1  | DELETE /api/works/wk_81k60kneo1urdj3r9h10 HTTP/1.1 200 57 request_time=0.005 request_id=3308663c72f688e43cf98861ff32f175
+app-1       | time=2026-12-02T13:26:37.044Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_ml0i2pb0jjih03agik3g operationId=""
+app-1       | time=2026-12-02T13:26:37.045Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_tmpi1mh808pluk8qoiu0 operationId=""
+app-1       | time=2026-12-02T13:26:37.045Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_plgsaa4cbppeorahimfg operationId=""
+app-1       | time=2026-12-02T13:26:37.046Z level=INFO msg=http method=POST pattern=/ status=200 ms=0 requestId=req_a5l3dn19ll7h0lhqmos0 operationId=""
+app-1       | time=2026-12-02T13:26:37.048Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_m9bgq2c9o9tbrve47dlg operationId=""
+app-1       | time=2026-12-02T13:26:37.049Z level=INFO msg=http method=POST pattern=/ status=200 ms=0 requestId=req_r1pjncqkidatkodcs270 operationId=""
+app-1       | time=2026-12-02T13:26:37.050Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_uv9915epudqupncu6kd0 operationId=""
+app-1       | time=2026-12-02T13:26:37.050Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_sc5qjlfsb2011fsat8h0 operationId=""
+app-1       | time=2026-12-02T13:26:37.051Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_buebplogftaog12sluvg operationId=""
+app-1       | time=2026-12-02T13:26:37.052Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_9qo038mmuvant76on6h0 operationId=""
+app-1       | time=2026-12-02T13:26:37.053Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_n2kdh15pd0uk37cqdei0 operationId=""
+app-1       | time=2026-12-02T13:26:37.054Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_cv6e1qc6dbu70gm5k13g operationId=""
+app-1       | time=2026-12-02T13:26:37.057Z level=INFO msg="MCP initialize" transport=streamable-http protocolVersion=2026-07-28 userId=usr_seedadmin
+app-1       | time=2026-12-02T13:26:37.064Z level=INFO msg=http method=POST pattern=/ status=409 ms=0 requestId=req_ll9rbpppsag0r9rn6720 operationId=""
+app-1       | time=2026-12-02T13:26:37.065Z level=INFO msg=http method=POST pattern=/ status=200 ms=0 requestId=req_s0lbuvgsfuvrltnafqt0 operationId=""
+frontend-1  | POST /api/works/wk_n057gb01mut35ag5cgm0/unarchive HTTP/1.1 200 660 request_time=0.001 request_id=f3255ea2c2b72a2d754f2a5753cfc2c8
+frontend-1  | DELETE /api/works/wk_n057gb01mut35ag5cgm0 HTTP/1.1 200 57 request_time=0.003 request_id=e8cbff527b1420d60dc14fda5cdf0d38
+frontend-1  | POST /api/works/wk_bqeh64j3ckldp8ucno8g/unarchive HTTP/1.1 200 759 request_time=0.001 request_id=fb51e7a738e04eff28bd5773eac73b24
+frontend-1  | DELETE /api/works/wk_bqeh64j3ckldp8ucno8g HTTP/1.1 200 57 request_time=0.002 request_id=a94b654e3b470f2818cd53eb99229ca2
+frontend-1  | POST /api/works/wk_omkqqra1060ei5shcfag/unarchive HTTP/1.1 404 112 request_time=0.001 request_id=d48968fbb4e856419ec00bba1b79dbd8
+frontend-1  | DELETE /api/works/wk_omkqqra1060ei5shcfag HTTP/1.1 404 112 request_time=0.000 request_id=881f54daed206278ffad19183b793b88
+frontend-1  | POST /api/admin/members/usr_0ehjibnhu05rb5to6f50/disable HTTP/1.1 200 231 request_time=0.001 request_id=937604e6709c8c200a0cf575f13cb193
+frontend-1  | GET /index.html HTTP/1.1 200 1823 request_time=0.000 request_id=681f0fb60d98978d05da61e124ab63bc
+app-1       | time=2026-12-02T13:26:37.076Z level=INFO msg=http method=DELETE pattern=/ status=200 ms=10 requestId=req_3ako9fct8t8n376bqnt0 operationId=""
+app-1       | time=2026-12-02T13:26:37.077Z level=INFO msg=http method=POST pattern=/ status=200 ms=0 requestId=req_53fmj1775i723t7i41kg operationId=""
+app-1       | time=2026-12-02T13:26:37.080Z level=INFO msg=http method=DELETE pattern=/ status=200 ms=2 requestId=req_id39ce2i01lvasot5oog operationId=""
+app-1       | time=2026-12-02T13:26:37.081Z level=INFO msg=http method=POST pattern=/ status=200 ms=0 requestId=req_lvrj8917dtjrvp2o2bk0 operationId=""
+app-1       | time=2026-12-02T13:26:37.085Z level=INFO msg=http method=DELETE pattern=/ status=200 ms=3 requestId=req_vnlsacn65jmkkk6g48rg operationId=""
+app-1       | time=2026-12-02T13:26:37.086Z level=INFO msg=http method=POST pattern=/ status=200 ms=0 requestId=req_t2qpoohv0v2c6ehaf2k0 operationId=""
+app-1       | time=2026-12-02T13:26:37.090Z level=INFO msg=http method=DELETE pattern=/ status=200 ms=2 requestId=req_atmfjmf8d1mnh1qrh670 operationId=""
+app-1       | time=2026-12-02T13:26:37.091Z level=INFO msg=http method=POST pattern=/ status=200 ms=0 requestId=req_61po8m996dup52vtc4s0 operationId=""
+app-1       | time=2026-12-02T13:26:37.094Z level=INFO msg=http method=DELETE pattern=/ status=200 ms=3 requestId=req_tb3fuok494kgse35dlfg operationId=""
+app-1       | time=2026-12-02T13:26:37.095Z level=INFO msg=http method=POST pattern=/ status=200 ms=0 requestId=req_gd2c0la7603tm94ng9m0 operationId=""
+app-1       | time=2026-12-02T13:26:37.099Z level=INFO msg=http method=DELETE pattern=/ status=200 ms=3 requestId=req_6d2g3tjcec24p8oc5040 operationId=""
+app-1       | time=2026-12-02T13:26:37.100Z level=INFO msg=http method=POST pattern=/ status=200 ms=0 requestId=req_t8ifanhko1kjqj2g4290 operationId=""
+app-1       | time=2026-12-02T13:26:37.104Z level=INFO msg=http method=DELETE pattern=/ status=200 ms=3 requestId=req_77l830j06liaqm8uk900 operationId=""
+app-1       | time=2026-12-02T13:26:37.107Z level=INFO msg=http method=POST pattern=/ status=200 ms=2 requestId=req_ukiktjflj1qs8ccstk10 operationId=""
+app-1       | time=2026-12-02T13:26:37.112Z level=INFO msg=http method=DELETE pattern=/ status=200 ms=3 requestId=req_5hivklok39u1chramkm0 operationId=""
+app-1       | time=2026-12-02T13:26:37.114Z level=INFO msg=http method=POST pattern=/ status=200 ms=1 requestId=req_oihr6r4mjh978mb0s8ig operationId=""
+app-1       | time=2026-12-02T13:26:37.119Z level=INFO msg=http method=DELETE pattern=/ status=200 ms=4 requestId=req_g9ucqirjtf436lbko7hg operationId=""
+app-1       | time=2026-12-02T13:26:37.120Z level=INFO msg=http method=POST pattern=/ status=200 ms=0 requestId=req_c48m1lcon9oc7qdafvig operationId=""
+app-1       | time=2026-12-02T13:26:37.124Z level=INFO msg=http method=DELETE pattern=/ status=200 ms=3 requestId=req_4e7fna56qg1pv00la61g operationId=""
+app-1       | time=2026-12-02T13:26:37.125Z level=INFO msg=http method=POST pattern=/ status=200 ms=0 requestId=req_4vm2ek7elhimg38k3e90 operationId=""
+app-1       | time=2026-12-02T13:26:37.128Z level=INFO msg=http method=DELETE pattern=/ status=200 ms=2 requestId=req_8ejm9r7bglf7bfc0pd70 operationId=""
+app-1       | time=2026-12-02T13:26:37.129Z level=INFO msg=http method=POST pattern=/ status=404 ms=0 requestId=req_0co23rum4inv15v682pg operationId=""
+app-1       | time=2026-12-02T13:26:37.129Z level=INFO msg=http method=DELETE pattern=/ status=404 ms=0 requestId=req_dr4j9jlf4h5de3ioeoh0 operationId=""
+app-1       | time=2026-12-02T13:26:37.131Z level=INFO msg=http method=POST pattern=/ status=200 ms=1 requestId=req_cap8unot2tp15dhh5380 operationId=""

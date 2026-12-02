@@ -1,0 +1,16 @@
+{
+  "id": "M06.1",
+  "label": "举报 detail 过短 400",
+  "method": "POST",
+  "path": "/api/works/wk_cjnispamji5f4gb57av0/reports",
+  "httpStatus": "400",
+  "bytes": 136,
+  "sha256": "acce0c268a589a4bce8e02a8e98e974e14a4342ea8f34d286942356d68507755",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "136"
+  },
+  "storedBytes": 168,
+  "storedSha256": "f40299c69c67eb6f4cd9c7f6ac8cd77c263aa3965bdf621b70af572e0b66f952"
+}

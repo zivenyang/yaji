@@ -1,0 +1,17 @@
+{
+  "id": "M05.1",
+  "label": "隐藏公开 Issue（匿名/参与者 404，owner/admin 可见）",
+  "method": "GET",
+  "path": "/api/works/wk_ig0s4sq7phpf0080nr80/issues/1",
+  "httpStatus": "200",
+  "bytes": 1686,
+  "sha256": "ce89f00a22f84763c3466bf79c5a958785646dcb722429977153fdedfd482ea5",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "1686"
+  },
+  "storedBytes": 2348,
+  "storedSha256": "1b87fba02e0900dd8dc4858b12c8bdec1ed4bc04559c7fbf1774c78c41469728"
+}

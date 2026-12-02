@@ -1,0 +1,17 @@
+{
+  "id": "M03.2",
+  "label": "匿名读内部 Issue 404",
+  "method": "GET",
+  "path": "/api/works/wk_i1nmlcccon02i7l26u8g/issues/3",
+  "httpStatus": "404",
+  "bytes": 78,
+  "sha256": "46d70e3a835b0a468f9ae8fcdd989a75546d949d6e8bccccc85a80a49b999d51",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "78"
+  },
+  "storedBytes": 104,
+  "storedSha256": "feae50f3deb7793ea3f83a97ae60c1042b3453faaaf3decced9ad7055a1a9acd"
+}

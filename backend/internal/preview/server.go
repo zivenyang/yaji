@@ -7,6 +7,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"net/url"
 	"path"
 	"strings"
 	"time"
@@ -93,6 +94,12 @@ func (s *Server) setHeaders(w http.ResponseWriter) {
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Cross-Origin-Resource-Policy", "cross-origin")
 	h.Set("Access-Control-Allow-Origin", "*")
+	// HSTS 只在 public + HTTPS 主站下发；预览站通常独立 origin，规则与主站一致。
+	if s.Cfg.Mode == "public" {
+		if u, err := url.Parse(strings.TrimRight(s.Cfg.PublicOrigin, "/")); err == nil && u.Scheme == "https" {
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
+	}
 	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 }
 

@@ -1,0 +1,13 @@
+gate=fresh-e2e
+result=PASS
+exitCode=0
+pass=49
+fail=0
+skip=0
+checksLines=49
+leakPre=0
+leakPost=0
+requiredChecks=17
+minChecks=45
+finished=2026-12-02T14:09:34Z
+evidence=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/docs/verification/p4/20261202T2210Z-clean/fresh-e2e

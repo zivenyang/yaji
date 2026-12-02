@@ -1,0 +1,5 @@
+==> 1/6 校验旧包 0.1.0-oldbase（SHA256SUMS/清单/镜像绑定）
+警告：旧清单角色 runtime-db 为 RepoDigest 形式，无法在 docker load 后复核 image ID；仅校验镜像存在/架构
+警告：旧清单角色 runtime-object-store 为 RepoDigest 形式，无法在 docker load 后复核 image ID；仅校验镜像存在/架构
+==> 2/6 校验旧 compose 渲染与备份引用
+rollback.sh: line 237: BACKUP�: unbound variable

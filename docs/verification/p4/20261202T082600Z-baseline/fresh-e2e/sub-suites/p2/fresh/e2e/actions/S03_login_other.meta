@@ -1,0 +1,16 @@
+{
+  "id": "S03_login_other",
+  "label": "参与者登录（mingjing）",
+  "method": "POST",
+  "path": "/api/auth/login",
+  "httpStatus": "200",
+  "bytes": 254,
+  "sha256": "f253d0c5d7e660785ee8c94b283a886d8798911a9d2c9e696c37af6effb7c531",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "254"
+  },
+  "storedBytes": 273,
+  "storedSha256": "ff7db7e48fb9a7e49c2d4c9652ecbc5b92813697fc038766f574ebea1e9fd0a7"
+}

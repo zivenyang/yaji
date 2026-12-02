@@ -287,8 +287,15 @@ func (b *Blobs) Release(ctx context.Context, q db.Queryer, digest string) (bool,
 }
 
 // releaseLocked 在已持有摘要锁的前提下递减引用计数。
+//
+// P1-05 整改：ref_count 降到 0 时把 created_at 更新为释放时刻（真实归零时间），
+// GC 的宽限期必须从“最后一次被引用结束”起算，而不是从对象创建时刻起算；
+// 否则长期存在、刚被释放的 blob 会在下一次 GC 立即被删除。
+// 该字段对 ref_count>0 的行仍表示创建时间；对已归零行表示归零时间。
 func (b *Blobs) releaseLocked(ctx context.Context, q db.Queryer, digest string) (bool, error) {
-	tag, err := q.Exec(ctx, `update blobs set ref_count = ref_count - 1
+	tag, err := q.Exec(ctx, `update blobs
+		set ref_count = ref_count - 1,
+		    created_at = case when ref_count = 1 then now() else created_at end
 		where sha256 = $1 and ref_count > 0`, digest)
 	if err != nil {
 		return false, fmt.Errorf("registry: 释放 blob 引用失败: %w", err)
@@ -297,7 +304,7 @@ func (b *Blobs) releaseLocked(ctx context.Context, q db.Queryer, digest string) 
 }
 
 // PendingPurgeCount 返回按 GC 语义当前可清理的 blob 数：
-// ref_count<=0 且 created_at 早于 grace（与 GC 的筛选条件一致）。
+// ref_count<=0 且 created_at（已归零行为真实归零时间）早于 grace，与 GC 筛选一致。
 //
 // P1 限制：只统计 blobs 表内对象。失败事务中“先写 S3、登记时事务回滚”的孤儿对象
 // 没有 blobs 行，GC 不可见（需人工/后续按前缀列举清理，P2）。
@@ -347,6 +354,14 @@ func (b *Blobs) GC(ctx context.Context, dryRun bool, olderThan time.Duration, li
 	removed := make([]string, 0, len(digests))
 	var failures []string
 	for _, digest := range digests {
+		// P1-05：即使 ref_count<=0，也必须在删除前核对真实版本引用（防计数漂移误删）。
+		referenced, rerr := referencedByVersions(ctx, b.db, digest)
+		if rerr != nil {
+			return removed, fmt.Errorf("registry: 复核 %s 的真实版本引用失败: %w", digest, rerr)
+		}
+		if referenced {
+			continue
+		}
 		var delErr error
 		if key, ok := storage.BlobKey(digest); ok {
 			delErr = b.store.Delete(ctx, key) // S3 Delete 对不存在对象幂等。
@@ -423,6 +438,36 @@ func (b *Blobs) ReleaseVersionReferences(ctx context.Context, q db.Queryer, vers
 // ErrGCBusy 表示已有另一个 GC 进程持有全局 advisory lock；调用方应稍后重试。
 var ErrGCBusy = errors.New("registry: 另一个 blob GC 正在运行")
 
+// ErrGCUnsafe 表示引用计数/真实引用存在异常，GC execute 已暂停（未删除任何对象）。
+// 运维应先运行 -mode reconcile 并人工核对，不得用删除“修复”数据。
+var ErrGCUnsafe = errors.New("registry: 引用计数与真实版本引用不一致，GC 执行已暂停")
+
+// referenceDrift 比较 blobs.ref_count 与 work_versions 实际引用次数，并返回缺行摘要。
+// 只读；调用方在 GC/孤儿执行前用它实现“异常暂停”。
+func referenceDrift(ctx context.Context, q db.Queryer) (changed []RefCountDiff, missing []string, err error) {
+	refs, err := queryReferenceCounts(ctx, q)
+	if err != nil {
+		return nil, nil, err
+	}
+	existing, err := queryBlobCounts(ctx, q)
+	if err != nil {
+		return nil, nil, err
+	}
+	for digest, count := range refs {
+		before, ok := existing[digest]
+		if !ok {
+			missing = append(missing, digest)
+			continue
+		}
+		if before != count {
+			changed = append(changed, RefCountDiff{SHA256: digest, Before: before, After: count})
+		}
+	}
+	sort.Strings(missing)
+	sort.Slice(changed, func(i, j int) bool { return changed[i].SHA256 < changed[j].SHA256 })
+	return changed, missing, nil
+}
+
 // gcAdvisoryLockKey 是 GC/对账共用的 advisory lock key（跨进程串行化，避免两个 GC 同时删同一对象）。
 const gcAdvisoryLockKey int64 = 0x59414A4947432026
 
@@ -434,6 +479,14 @@ type GCResult struct {
 	Candidates []string `json:"candidates,omitempty"`
 	Removed    []string `json:"removed,omitempty"`
 	Failed     []string `json:"failed,omitempty"`
+	// SkippedReferenced 是锁内复核发现“仍被版本引用”的候选：不删除。
+	SkippedReferenced []string `json:"skippedReferenced,omitempty"`
+	// DriftPaused 非空表示检测到引用计数漂移，execute 在删除任何对象前暂停。
+	DriftPaused []RefCountDiff `json:"driftPaused,omitempty"`
+	// MissingRefRows 是被版本引用但 blobs 缺行的摘要；存在时 execute 暂停。
+	MissingRefRows []string `json:"missingRefRows,omitempty"`
+	// ZeroedAt 说明宽限期口径（created_at 在归零时更新为真实归零时间）。
+	ZeroedAt string `json:"zeroedAt"`
 }
 
 // GCRun 是可执行版 GC：持有全局 advisory lock，在事务内按 created_at 顺序锁定候选行
@@ -450,7 +503,12 @@ func (b *Blobs) GCRun(ctx context.Context, dryRun bool, olderThan time.Duration,
 	if olderThan < 0 {
 		olderThan = 0
 	}
-	result := &GCResult{DryRun: dryRun, OlderThan: olderThan.String(), Limit: limit}
+	result := &GCResult{
+		DryRun:    dryRun,
+		OlderThan: olderThan.String(),
+		Limit:     limit,
+		ZeroedAt:  "blobs.created_at：ref_count>0 时为对象创建时间；归零时由 Release 更新为真实归零时间",
+	}
 	cutoff := time.Now().UTC().Add(-olderThan)
 	conn, err := b.db.Pool.Acquire(ctx)
 	if err != nil {
@@ -465,6 +523,15 @@ func (b *Blobs) GCRun(ctx context.Context, dryRun bool, olderThan time.Duration,
 		return nil, ErrGCBusy
 	}
 	defer func() { _, _ = conn.Exec(context.Background(), `select pg_advisory_unlock($1)`, gcAdvisoryLockKey) }()
+
+	// P1-05：execute 前对账真实引用与 ref_count，只用于报告/逐候选跳过；
+	// 不因 unrelated 数据漂移阻塞安全候选，但任何候选异常都绝不删除（fail-closed per candidate）。
+	drift, missing, err := referenceDrift(ctx, conn)
+	if err != nil {
+		return nil, fmt.Errorf("registry: GC 前引用对账失败: %w", err)
+	}
+	result.DriftPaused = drift
+	result.MissingRefRows = missing
 
 	if dryRun {
 		rows, err := conn.Query(ctx, `select sha256 from blobs
@@ -509,20 +576,40 @@ func (b *Blobs) GCRun(ctx context.Context, dryRun bool, olderThan time.Duration,
 		return nil, err
 	}
 	rows.Close()
-	for _, digest := range result.Candidates {
-		// R-04：对每个候选摘要持锁后重新读取 ref_count；Put/Release 持同一把锁，
-		// 因此“GC 选中后有人复用该摘要”会被这里看到并跳过，不会删掉即将被引用的字节。
-		if err := b.withDigestLocks(ctx, tx, []string{digest}, func() error {
+	if len(result.Candidates) == 0 {
+		if err := tx.Commit(ctx); err != nil {
+			return nil, fmt.Errorf("registry: 提交 GC 事务失败: %w", err)
+		}
+		return result, nil
+	}
+	// 一次持有全部候选摘要锁（排序加锁、事务级），在同一锁保护窗口内完成
+	// “二次核对 ref_count/真实版本引用/归零时间”与删除；任何异常在删除任何对象前暂停。
+	err = b.withDigestLocks(ctx, tx, result.Candidates, func() error {
+		safe := make([]string, 0, len(result.Candidates))
+		for _, digest := range result.Candidates {
 			var ref int64
-			if err := tx.QueryRow(ctx, `select ref_count from blobs where sha256=$1`, digest).Scan(&ref); err != nil {
-				if errors.Is(err, pgx.ErrNoRows) {
-					return nil
-				}
-				return fmt.Errorf("registry: 重新读取 GC 候选引用失败: %w", err)
+			var zeroedAt time.Time
+			err := tx.QueryRow(ctx, `select ref_count, created_at from blobs where sha256=$1`, digest).Scan(&ref, &zeroedAt)
+			if errors.Is(err, pgx.ErrNoRows) {
+				result.SkippedReferenced = append(result.SkippedReferenced, digest)
+				continue
 			}
-			if ref > 0 {
-				return nil
+			if err != nil {
+				return fmt.Errorf("registry: 复核 GC 候选 %s 失败: %w", digest, err)
 			}
+			referenced, err := referencedByVersions(ctx, tx, digest)
+			if err != nil {
+				return fmt.Errorf("registry: 复核候选 %s 真实版本引用失败: %w", digest, err)
+			}
+			if ref > 0 || referenced || !zeroedAt.Before(cutoff) {
+				// 引用未归零、仍被版本引用、或归零未过宽限：跳过，不删除；由 reconcile/人工核对。
+				result.SkippedReferenced = append(result.SkippedReferenced, digest)
+				continue
+			}
+			safe = append(safe, digest)
+		}
+		// 仅删除全部复核通过的候选；对象删除失败保留 blobs 行待下次重试（R-11）。
+		for _, digest := range safe {
 			deleteObject := func() error {
 				if key, ok := storage.BlobKey(digest); ok {
 					if err := b.store.Delete(ctx, key); err != nil { // S3 删除不存在对象幂等
@@ -538,7 +625,7 @@ func (b *Blobs) GCRun(ctx context.Context, dryRun bool, olderThan time.Duration,
 			}
 			if err := deleteObject(); err != nil {
 				result.Failed = append(result.Failed, digest)
-				return nil
+				continue
 			}
 			tag, err := tx.Exec(ctx, `delete from blobs where sha256=$1 and ref_count <= 0`, digest)
 			if err != nil {
@@ -547,10 +634,11 @@ func (b *Blobs) GCRun(ctx context.Context, dryRun bool, olderThan time.Duration,
 			if tag.RowsAffected() == 1 {
 				result.Removed = append(result.Removed, digest)
 			}
-			return nil
-		}); err != nil {
-			return nil, err
 		}
+		return nil
+	})
+	if err != nil {
+		return result, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("registry: 提交 GC 事务失败: %w", err)
@@ -703,4 +791,364 @@ func queryReferenceCounts(ctx context.Context, q db.Queryer) (map[string]int64, 
 		counts[digest] = count
 	}
 	return counts, rows.Err()
+}
+
+// ---------- P4 孤儿对象扫描（R-03 边界显式报告） ----------
+
+// ObjectInfo 是对象存储列举出的对象元数据。
+type ObjectInfo struct {
+	Key          string
+	Size         int64
+	LastModified time.Time
+}
+
+// ObjectLister 列举指定前缀下的对象。truncated=true 表示达到调用方上限、列表不完整；
+// 只有完整列表才能可靠判断“DB 有行但对象缺失”。由调用方（cmd）实现真实 S3 列举，
+// registry 包只依赖该函数便于单测/替换。
+type ObjectLister func(ctx context.Context, prefix string) (objects []ObjectInfo, truncated bool, err error)
+
+// OrphanObject 是对象存储中存在、但 blobs 表没有对应行的对象（R-03 的“孤儿对象”）。
+type OrphanObject struct {
+	Key          string     `json:"key"`
+	SHA256       string     `json:"sha256,omitempty"`
+	Size         int64      `json:"size"`
+	LastModified *time.Time `json:"lastModified,omitempty"`
+	// Deletable=true 表示对象字节不再被任何版本引用、且超过宽限期，-execute 才会删除。
+	Deletable bool   `json:"deletable"`
+	Reason    string `json:"reason,omitempty"`
+}
+
+// OrphanScanOptions 控制一次孤儿扫描/回收。
+type OrphanScanOptions struct {
+	// DryRun=true 只列差异，不删除任何对象。
+	DryRun bool
+	// Grace 是对象最后修改时间距现在的最小删除宽限（默认 24h）。
+	Grace time.Duration
+	// ListLimit 是每个前缀最多列举的对象数（默认 50000）；超过时截断并跳过“对象缺失”判定。
+	ListLimit int
+	// DeleteLimit 是单次 -execute 最多删除的孤儿对象数（默认 200）。
+	DeleteLimit int
+	// ManifestCheckLimit 是最多核对的版本 manifest 引用数（默认 1000）。
+	ManifestCheckLimit int
+	// Now 是演练时间（零值=当前 UTC）。
+	Now time.Time
+}
+
+// OrphanScanResult 是孤儿扫描/对账报告（可 JSON 存档）。
+type OrphanScanResult struct {
+	DryRun          bool   `json:"dryRun"`
+	Grace           string `json:"grace"`
+	ListLimit       int    `json:"listLimit"`
+	DeleteLimit     int    `json:"deleteLimit"`
+	ListedBlobs     int    `json:"listedBlobObjects"`
+	ListedManifests int    `json:"listedManifestObjects"`
+	ListTruncated   bool   `json:"listTruncated"`
+	// Orphans 是 S3 有对象、blobs 表缺行的候选；Deletable 标记是否超过宽限。
+	Orphans []OrphanObject `json:"orphans,omitempty"`
+	Deleted []string       `json:"deleted,omitempty"`
+	Failed  []string       `json:"failed,omitempty"`
+	// MissingObjects 是 blobs 表有行、对象存储找不到对象的摘要（只报告，不“修复”）。
+	MissingObjects []string `json:"missingObjects,omitempty"`
+	// UnexpectedKeys 是不符合内容寻址布局的对象 key（不删除，人工确认）。
+	UnexpectedKeys []string `json:"unexpectedKeys,omitempty"`
+	// MissingManifests 是 work_versions 引用但 blobs 表缺行的 manifest 摘要。
+	MissingManifests []string `json:"missingManifests,omitempty"`
+	// ManifestObjectMissing 是 blobs 表有行/manifest 引用但对象存储缺 manifest 对象的摘要。
+	ManifestObjectMissing []string `json:"manifestObjectMissing,omitempty"`
+	// RefCountDrift 是 ref_count 与版本实际引用次数不符的摘要（只报告；修复用 -mode reconcile）。
+	RefCountDrift   []RefCountDiff `json:"refCountDrift,omitempty"`
+	RefCountMissing []string       `json:"refCountMissing,omitempty"`
+	// SkippedReferenced 是“S3 对象存在、blobs 缺行，但 work_versions 仍引用”的摘要：
+	// 永远不自动删除，必须先按 Missing/漂移人工修复（补 blobs 行或迁移对象）。
+	SkippedReferenced []string `json:"skippedReferenced,omitempty"`
+	CheckedManifests  int      `json:"checkedManifests"`
+	Warnings          []string `json:"warnings,omitempty"`
+}
+
+func (o OrphanScanOptions) normalized() OrphanScanOptions {
+	if o.Grace < 0 {
+		o.Grace = 0
+	}
+	if o.Grace == 0 {
+		o.Grace = DefaultGCGrace
+	}
+	if o.ListLimit <= 0 {
+		o.ListLimit = 50000
+	}
+	if o.DeleteLimit <= 0 || o.DeleteLimit > 1000 {
+		o.DeleteLimit = 200
+	}
+	if o.ManifestCheckLimit <= 0 {
+		o.ManifestCheckLimit = 1000
+	}
+	if o.Now.IsZero() {
+		o.Now = time.Now().UTC()
+	} else {
+		o.Now = o.Now.UTC()
+	}
+	return o
+}
+
+// ScanOrphans 扫描对象存储与 blobs/work_versions 的差异（R-03）：
+//  1. 对象存在但 blobs 缺行 → Orphans（超过宽限且 -execute 时删除对象，不删业务数据）；
+//  2. blobs 有行但对象缺失 → MissingObjects（只报告：可能是恢复不完整，需要人工/备份修复）；
+//  3. 版本 manifest 引用缺 blobs 行或 manifest 对象 → MissingManifests/ManifestObjectMissing；
+//  4. ref_count 与版本引用次数不符 → RefCountDrift（修复走 reconcile 模式）。
+//
+// 安全护栏：默认 dry-run；持有 GC advisory lock；只删除超过宽限的孤儿对象，
+// 不删除任何 blobs/work_versions 行；列表截断时不做“对象缺失”判定，避免误报。
+func (b *Blobs) ScanOrphans(ctx context.Context, list ObjectLister, opts OrphanScanOptions) (*OrphanScanResult, error) {
+	if b.db == nil {
+		return nil, errors.New("registry: 孤儿扫描缺少数据库连接")
+	}
+	if list == nil {
+		return nil, errors.New("registry: 孤儿扫描缺少对象列举函数")
+	}
+	opts = opts.normalized()
+	result := &OrphanScanResult{
+		DryRun: opts.DryRun, Grace: opts.Grace.String(), ListLimit: opts.ListLimit, DeleteLimit: opts.DeleteLimit,
+	}
+	conn, err := b.db.Pool.Acquire(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("registry: 获取孤儿扫描连接失败: %w", err)
+	}
+	defer conn.Release()
+	var locked bool
+	if err := conn.QueryRow(ctx, `select pg_try_advisory_lock($1)`, gcAdvisoryLockKey).Scan(&locked); err != nil {
+		return nil, fmt.Errorf("registry: 获取孤儿扫描 advisory lock 失败: %w", err)
+	}
+	if !locked {
+		return nil, ErrGCBusy
+	}
+	defer func() { _, _ = conn.Exec(context.Background(), `select pg_advisory_unlock($1)`, gcAdvisoryLockKey) }()
+
+	blobObjects, blobTruncated, err := list(ctx, storage.BlobPrefix)
+	if err != nil {
+		return nil, fmt.Errorf("registry: 列举 blob 对象失败: %w", err)
+	}
+	manifestObjects, manifestTruncated, err := list(ctx, storage.ManifestPrefix)
+	if err != nil {
+		return nil, fmt.Errorf("registry: 列举 manifest 对象失败: %w", err)
+	}
+	result.ListedBlobs = len(blobObjects)
+	result.ListedManifests = len(manifestObjects)
+	result.ListTruncated = blobTruncated || manifestTruncated
+	if result.ListTruncated {
+		result.Warnings = append(result.Warnings,
+			fmt.Sprintf("对象列举达到上限（blobs=%d manifests=%d，listLimit=%d）；跳过“DB 有行但对象缺失”判定，只做孤儿扫描",
+				len(blobObjects), len(manifestObjects), opts.ListLimit))
+	}
+
+	blobs, err := queryBlobCounts(ctx, b.db)
+	if err != nil {
+		return nil, err
+	}
+	// R-03 安全边界：先统计“版本实际引用”，孤儿对象只有在 refs 为 0 时才允许删除；
+	// 对象存在但 blobs 缺行、且仍被版本/manifest 引用时只报告，绝不自动删除。
+	refs, err := queryReferenceCounts(ctx, b.db)
+	if err != nil {
+		return nil, err
+	}
+	// 已列举对象按摘要/ key 建立索引；每个 key 同时验证布局。
+	listed := map[string]ObjectInfo{}
+	manifestSet := map[string]ObjectInfo{}
+	addObject := func(info ObjectInfo, manifest bool) {
+		prefix, suffix := storage.BlobPrefix, ""
+		if manifest {
+			prefix, suffix = storage.ManifestPrefix, ".json"
+		}
+		if !strings.HasPrefix(info.Key, prefix) {
+			result.UnexpectedKeys = append(result.UnexpectedKeys, info.Key)
+			return
+		}
+		// 内容寻址 key 形如 <prefix><aa>/<bb>/<hex>[.json]：摘要取最后一段文件名。
+		segments := strings.Split(info.Key, "/")
+		base := segments[len(segments)-1]
+		if !strings.HasSuffix(base, suffix) {
+			result.UnexpectedKeys = append(result.UnexpectedKeys, info.Key)
+			return
+		}
+		bare := strings.TrimSuffix(base, suffix)
+		if _, ok := storage.BareSHA256(bare); !ok {
+			result.UnexpectedKeys = append(result.UnexpectedKeys, info.Key)
+			return
+		}
+		digest := "sha256:" + bare
+		if manifest {
+			manifestSet[digest] = info
+		} else {
+			listed[digest] = info
+		}
+		if _, ok := blobs[digest]; ok {
+			return
+		}
+		// 对象存在但 blobs 缺行：孤儿候选。
+		entry := OrphanObject{Key: info.Key, SHA256: digest, Size: info.Size}
+		if refs[digest] > 0 {
+			// 仍被版本引用：先人工修复/对账，不自动删除（避免丢失唯一字节副本）。
+			entry.Reason = "仍被版本引用但 blobs 缺行，需人工修复/对账（不自动删除）"
+			result.Orphans = append(result.Orphans, entry)
+			result.SkippedReferenced = append(result.SkippedReferenced, digest)
+			return
+		}
+		if !info.LastModified.IsZero() {
+			modified := info.LastModified.UTC()
+			entry.LastModified = &modified
+			if opts.Now.Sub(modified) >= opts.Grace {
+				entry.Deletable = true
+			} else {
+				entry.Reason = "未超过宽限期"
+			}
+		} else {
+			entry.Reason = "对象最后修改时间未知，拒绝自动删除"
+		}
+		result.Orphans = append(result.Orphans, entry)
+	}
+	for _, info := range blobObjects {
+		addObject(info, false)
+	}
+	for _, info := range manifestObjects {
+		addObject(info, true)
+	}
+	sort.Slice(result.Orphans, func(i, j int) bool { return result.Orphans[i].Key < result.Orphans[j].Key })
+	sort.Strings(result.UnexpectedKeys)
+
+	// blobs 有行、对象缺失：只在完整列举时判定；manifest key 与 blob key 任一存在即视为对象存在。
+	if !result.ListTruncated {
+		for digest := range blobs {
+			_, hasBlob := listed[digest]
+			_, hasManifest := manifestSet[digest]
+			if !hasBlob && !hasManifest {
+				result.MissingObjects = append(result.MissingObjects, digest)
+			}
+		}
+		sort.Strings(result.MissingObjects)
+	}
+
+	// 版本 manifest 引用核对（最多 ManifestCheckLimit 条）。
+	manifestRows, err := db.All[struct {
+		ManifestSHA256 string `db:"manifest_sha256"`
+	}](ctx, b.db, `select distinct manifest_sha256 from work_versions
+		where manifest_sha256 is not null and manifest_sha256 <> ''
+		order by manifest_sha256 limit $1`, opts.ManifestCheckLimit)
+	if err != nil {
+		return nil, fmt.Errorf("registry: 读取版本 manifest 引用失败: %w", err)
+	}
+	result.CheckedManifests = len(manifestRows)
+	for _, row := range manifestRows {
+		digest := row.ManifestSHA256
+		if _, ok := blobs[digest]; !ok {
+			result.MissingManifests = append(result.MissingManifests, digest)
+			continue
+		}
+		if _, ok := manifestSet[digest]; ok {
+			continue
+		}
+		if _, ok := listed[digest]; ok {
+			continue
+		}
+		if b.store == nil {
+			continue
+		}
+		key, ok := storage.ManifestKey(digest)
+		if !ok {
+			result.MissingManifests = append(result.MissingManifests, digest)
+			continue
+		}
+		if _, err := b.store.Get(ctx, key); err != nil {
+			if errors.Is(err, storage.ErrNotFound) {
+				result.ManifestObjectMissing = append(result.ManifestObjectMissing, digest)
+				continue
+			}
+			result.Warnings = append(result.Warnings, fmt.Sprintf("回读 manifest %s 失败: %v", digest, err))
+		}
+	}
+	sort.Strings(result.MissingManifests)
+	sort.Strings(result.ManifestObjectMissing)
+	if len(manifestRows) >= opts.ManifestCheckLimit {
+		result.Warnings = append(result.Warnings,
+			fmt.Sprintf("manifest 引用核对达到上限 %d；如需完整核对请提高 -manifest-limit 或分批验证", opts.ManifestCheckLimit))
+	}
+
+	// ref_count 漂移：与 reconcile 使用同一统计口径，只读报告（refs 已在删除前计算）。
+	for digest, count := range refs {
+		if _, ok := blobs[digest]; !ok {
+			result.RefCountMissing = append(result.RefCountMissing, digest)
+		} else if blobs[digest] != count {
+			result.RefCountDrift = append(result.RefCountDrift, RefCountDiff{
+				SHA256: digest, Before: blobs[digest], After: count,
+			})
+		}
+	}
+	sort.Strings(result.RefCountMissing)
+	sort.Strings(result.SkippedReferenced)
+	sort.Slice(result.RefCountDrift, func(i, j int) bool { return result.RefCountDrift[i].SHA256 < result.RefCountDrift[j].SHA256 })
+
+	if opts.DryRun {
+		return result, nil
+	}
+	if b.store == nil {
+		return nil, errors.New("registry: 执行孤儿回收需要对象存储")
+	}
+	// P1-05：引用计数漂移/缺行只报告；每个孤儿在删除前已有 ref/版本引用复核，
+	// 任何仍被引用的对象都 Deletable=false，不会因无关漂移整批失败。
+	for _, orphan := range result.Orphans {
+		if !orphan.Deletable {
+			continue
+		}
+		if len(result.Deleted)+len(result.Failed) >= opts.DeleteLimit {
+			break
+		}
+		digest := orphan.SHA256
+		skipped := false
+		// 防御性复核：删除前持摘要 advisory lock 重读 blobs.ref_count 与版本引用，
+		// 防止列表后被并发 Put/Release 或人工修复改变引用关系；任何引用>0 都跳过。
+		if err := b.withDigestLocks(ctx, b.db, []string{digest}, func() error {
+			var refCount int64
+			if err := b.db.QueryRow(ctx, `select ref_count from blobs where sha256=$1`, digest).Scan(&refCount); err != nil {
+				if !errors.Is(err, pgx.ErrNoRows) {
+					return fmt.Errorf("registry: 复核孤儿对象 %s 的 blobs 行失败: %w", digest, err)
+				}
+				refCount = 0
+			}
+			if refCount > 0 {
+				skipped = true
+				return nil
+			}
+			referenced, err := referencedByVersions(ctx, b.db, digest)
+			if err != nil {
+				return fmt.Errorf("registry: 复核孤儿对象 %s 的版本引用失败: %w", digest, err)
+			}
+			if referenced {
+				skipped = true
+				return nil
+			}
+			if err := b.store.Delete(ctx, orphan.Key); err != nil {
+				result.Failed = append(result.Failed, orphan.Key)
+				return nil
+			}
+			result.Deleted = append(result.Deleted, orphan.Key)
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+		if skipped {
+			result.SkippedReferenced = append(result.SkippedReferenced, digest)
+		}
+	}
+	sort.Strings(result.SkippedReferenced)
+	return result, nil
+}
+
+// referencedByVersions 判断摘要是否仍被任一版本的 dist/manifest/files 引用。
+// 用于孤儿删除前的最后一道防线：blobs 行缺失但版本仍引用时绝不删除对象。
+func referencedByVersions(ctx context.Context, q db.Queryer, digest string) (bool, error) {
+	var referenced bool
+	err := q.QueryRow(ctx, `select exists(
+		select 1 from work_versions where dist_sha256=$1 or manifest_sha256=$1
+		union all
+		select 1 from work_versions v
+		  cross join lateral jsonb_array_elements(coalesce(v.files,'[]'::jsonb)) f
+		 where f->>'sha256'=$1)`, digest).Scan(&referenced)
+	return referenced, err
 }

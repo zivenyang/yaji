@@ -1,0 +1,39 @@
+== P0-02 public TLS 启动证据 ==
+generated_at_utc=2026-12-02T13:06:05Z
+project=yaji-p4-be-e2f6b0b1 isolation=random_ports_volumes
+docker_before=yaji-p4rem-rst-247d39-frontend-1 yaji-p4rem-rst-247d39-app-1 yaji-p4rem-rst-247d39-rustfs-1 yaji-p4rem-rst-247d39-postgres-1 yaji-p4-p1b-3c6308b7-rustfs-1 yaji-p4-p1b-3c6308b7-postgres-1 unruffled_nobel yaji-p4-p1-e30ce8eb-rustfs-1 yaji-p4-p1-e30ce8eb-postgres-1 yaji-p4rem-src-247d39-app-1 yaji-p4rem-src-247d39-frontend-1 yaji-p4rem-src-247d39-rustfs-1 yaji-p4rem-src-247d39-postgres-1 cloud-dev-backend cloud-dev-frontend yaji-frontend-1 yaji-app-1 yaji-postgres-1 yaji-rustfs-1 yaji-mirror-1 cloud-dev-onlyoffice cloud-dev-onlyoffice-rabbitmq cloud-dev-minio cloud-dev-db 
+ports: pg=61559 s3=61560 app=61561 preview=61562 (all 127.0.0.1, random)
+...+.+......+........+......+.+..+..................+...+.+......+...+..+.......+..+......+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++*......+..+......+.+.....+.+.....+.......+........+...............+...+.......+..+.......+.........+......+.....+.+.....+....+...+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++*...............+...+..+.+...+..+.......+.....+.+..+.......+......+......+......+........+.+.........+......+......+..+.......+.....+.+.....+.........+.+........+..........+.........+........+...+.+.......................+......+.+.....+...+...+............+..................+...+.......+.........+...+...............+............+.....+...............+.+..+.+.........+...+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+..+........+..........+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++*..+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++*.........+.+.........+.....+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+-----
+...+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++*....+......+....+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++*........+..+.+.........+......+...+..+..........+...+..............................+...........+.........+.+........+..........+..+...+......+...............+......+...+...+............+.+......+.........+..+...+.+.....+...............+....+......+...+.....+.....................+.......+.....+....+...+.....+.+.....+.+...+.....+................+.................+.........+.........+.+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+..+...............+..+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++*..+....+...+........+...+......+....+.....+.......+.....+...+....+..+...+...+...+.+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++*.+.......+.....+.+........+.........+..........+..+...+.+.....+....+......+..+...+......+...+.+......+......+..+.+..............+..................+...+.........................+......+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+-----
+Certificate request self-signature ok
+subject=CN = 127.0.0.1
+tls_certs_generated=ca.crt/server.crt(SAN=IP:127.0.0.1) mode=(0600 key)
+yaji-p4-be-e2f6b0b1-pgcert
+1af274482e006e9389f4a5654c50bb71da3d775a4ebaf7014d698e7fae2699d0
+yaji-p4-be-pg-e2f6b0b1
+postgres_container=started tls=on (ssl_cert_file=/certs/server.crt, isolated volume)
+bcb34907dc64a4c7f4c8d756cf01513bd954ef5a583649211575f75945f40e92
+rustfs_container=started (isolated bucket yaji on random port)
+yajid_build_exit=0
+candidate_sha=785d18c93362bde2973ce7001cdc29424a4c13cb
+{"time":"2026-12-02T13:06:11.851424Z","level":"INFO","msg":"统计聚合 worker 启动","interval":300000000000,"cleanupInterval":86400000000000,"lookbackDays":7,"eventRetentionDays":30,"aggregateRetentionMonths":24}
+{"time":"2026-12-02T13:06:11.851517Z","level":"INFO","msg":"预览站已启动","addr":"127.0.0.1:61562","baseUrl":"https://preview.example.test","enabled":true}
+{"time":"2026-12-02T13:06:11.85152Z","level":"INFO","msg":"雅集主站已启动","addr":"127.0.0.1:61561","instance":"yaji-p4-public-tls-test","mode":"public","previewEnabled":true,"webDist":""}
+{"time":"2026-12-02T13:06:12.044387Z","level":"INFO","msg":"统计日聚合完成","startDay":"2026-11-03","endDay":"2026-12-02","workRows":0,"versionRows":0,"referrerRows":0,"reconciled":0,"reconcileSkipped":0}
+time=2026-12-02T13:06:12.096Z level=INFO msg=http method=GET pattern=/ status=200 ms=12 requestId=req_sds0juktb8uesv86macg operationId=""
+healthz_default=ok True True
+time=2026-12-02T13:06:12.131Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_vqg7rh4uk7unskn7marg operationId=""
+time=2026-12-02T13:06:12.141Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_2ujfst673agftk2vcuig operationId=""
+healthz_ready_http=200 healthz_live_http=200
+PUBLIC_TLS_STARTUP=PASS (yajid public + TLS DB started, /healthz reachable)
+{"time":"2026-12-02T13:06:12.147013Z","level":"INFO","msg":"统计聚合 worker 退出"}
+{"time":"2026-12-02T13:06:12.147013Z","level":"INFO","msg":"收到退出信号，准备关闭"}
+public_sslmode_disable_exit=1 (expect 1)
+PUBLIC_NEGATIVE=PASS (exit 1, TLS-required error, 未启动)
+docker_after=yaji-p2-drill-d3e92090-pg yaji-p4-be-rust-e2f6b0b1 yaji-p4-be-pg-e2f6b0b1 yaji-p4rem-rst-247d39-frontend-1 yaji-p4rem-rst-247d39-app-1 yaji-p4rem-rst-247d39-rustfs-1 yaji-p4rem-rst-247d39-postgres-1 yaji-p4-p1b-3c6308b7-rustfs-1 yaji-p4-p1b-3c6308b7-postgres-1 unruffled_nobel yaji-p4-p1-e30ce8eb-rustfs-1 yaji-p4-p1-e30ce8eb-postgres-1 yaji-p4rem-src-247d39-app-1 yaji-p4rem-src-247d39-frontend-1 yaji-p4rem-src-247d39-rustfs-1 yaji-p4rem-src-247d39-postgres-1 cloud-dev-backend cloud-dev-frontend yaji-frontend-1 yaji-app-1 yaji-postgres-1 yaji-rustfs-1 yaji-mirror-1 cloud-dev-onlyoffice cloud-dev-onlyoffice-rabbitmq cloud-dev-minio cloud-dev-db 
+isolation_check: project yaji containers/volumes untouched (only yaji-p4-be-e2f6b0b1 resources created/removed)
+ALL=PASS

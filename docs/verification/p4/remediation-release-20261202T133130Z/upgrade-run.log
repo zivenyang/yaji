@@ -1,0 +1,4 @@
+==> 1/9 校验新包 0.2.0-p4fix（linux/linux/arm64）
+==> 2/9 校验旧包 0.1.0-oldbase 与运行中镜像/数据卷锚点
+==> 3/9 迁移预检（新镜像只读 migrate-status/migrate-plan；失败即停止）
+迁移预检拒绝：unrecordedChecksums=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]（迁移历史异常）

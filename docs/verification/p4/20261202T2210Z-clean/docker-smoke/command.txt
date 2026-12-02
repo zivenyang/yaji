@@ -1,0 +1,4 @@
+runId=20261202T2210Z-clean
+out=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/docs/verification/p4/20261202T2210Z-clean
+compose-seed | compose --profile stack run --rm --no-deps seed | exit=0 | at=2026-12-02T14:11:03Z
+docker-smoke | bash scripts/docker-smoke.sh | exit=0 | at=2026-12-02T14:11:13Z

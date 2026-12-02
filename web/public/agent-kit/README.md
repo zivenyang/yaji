@@ -38,7 +38,7 @@ codex mcp list --json
 
 统计查询走 MCP 只读工具，scope 仍是 `yaji:read`；不需要 Web 会话。
 
-1. `yaji_whoami` 确认身份。
+1. `yaji_whoami` 确认身份；下载票据用 `yaji_create_download_ticket`，返回值是绑定当前授权的 `url` + `sha256`，不是 `downloadId`；不要转发 token。
 2. `yaji_get_account_analytics {"range":"30d"}`：返回 `dataThrough`、`lastAggregatedAt`、`totals`、`series`、`works`；账户只含当前用户拥有的作品。
 3. 取 `works[].workId` 调 `yaji_get_work_analytics {"workId":"wk_...","range":"7d"}`：趋势、版本分布、来源 Top10、最近 30 天明细。
 4. 换窗口只传 `range=7d|30d|90d`；缺失日由服务端补零；换范围后重新读取，不要自己补日期或把聚合值当实时。
@@ -51,14 +51,21 @@ codex mcp list --json
 - 公开安装量受 `showInstallCount` 控制，含义是「客户端成功取走固定版本包」（文案「安装量（下载完成）」），不是真实使用量；浏览量绝不公开。
 - CSV 导出只在 Web owner 会话：`/api/me/analytics/export.csv`、`/api/works/{workId}/analytics/export.csv`；MCP 不提供 CSV。
 
-## 6. 安全
+## 6. GA 契约与限流
+
+- GA 后 HTTP 错误码、MCP 工具名/scope、Registry schema 与包标识冻结；旧工具/旧字段不会保留兼容层。以 `tools/list` 和实例 `/llms.txt` 为准。
+- 单实例有登录/注册、上传、MCP、Registry/统计查询限流；超限返回 `429 rate_limited`，按 `Retry-After` 退避。容量测试不能用默认阈值冒充生产上限。
+- 固定版本必须写精确 SemVer + `dist.sha256`；不要用 `latest`/`next` 作为可复现安装依据。
+- `/healthz` 只用于运维探活，不代表业务权限或某个作品可读。
+
+## 7. 安全
 
 - 不把 Bearer、Cookie、下载/上传票据或模型密钥写进对话、配置样例或作品内容。
 - 私有作品和传输任务仍按当前授权复核；退出、撤销、转私或禁用后旧票据失效。
 - 统计只返回聚合：不要要求或推断个体访客、IP、原始来源，也不要把导出的 CSV 当作可公开分发的数据。
 - 需要管理员 scope 的动作只给独立审批者；发起人不能自批。
 
-## 7. 文件
+## 8. 文件
 
 - `llms.txt`：供 Agent 读取的站点指南。
 - `claude-code.mcp.json`：Claude Code 项目 MCP 样例。

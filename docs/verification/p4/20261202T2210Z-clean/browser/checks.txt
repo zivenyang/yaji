@@ -1,0 +1,484 @@
+PASS  BROWSER-WEB-BUILD  web 构建通过（pnpm build）
+PASS  ISO-STACK-UP  独立 compose project 就绪（yaji-p4-browser-7057077b，PG:55739 S3:55738 app:55850）
+PASS  ISO-STACK-EMPTY-DB  安装前空库（public tables=0）
+PASS  ISO-STACK-INSTANCE  实例 ID 校验通过（yaji-p4-browser-7057077b）
+PASS  ISO-STACK-SEED  启动迁移+seed 完成（head=16 users=3 works=16）
+PASS  BROWSER-ISSUE-FIXTURE  创建带正文/评论的 Issue 详情夹具
+PASS  BROWSER-ADMIN-API  管理员会话可读 /api/admin/overview（200）
+PASS  discovery-render  discovery-1440-light-zh 页面渲染
+PASS  discovery-lang  discovery-1440-light-zh 语言=zh-CN
+PASS  discovery-theme  discovery-1440-light-zh 主题=light
+PASS  discovery-overflow  discovery-1440-light-zh 无横向溢出（sw=1440, iw=1440）
+PASS  discovery-path  discovery-1440-light-zh 路由保持 /
+PASS  discovery-console  discovery-1440-light-zh 无 console/uncaught 错误
+PASS  discovery-csp  discovery-1440-light-zh 无 CSP violation
+PASS  discovery-api  discovery-1440-light-zh 页面 API 无 4xx/5xx
+PASS  detail-render  detail-1440-light-zh 页面渲染
+PASS  detail-lang  detail-1440-light-zh 语言=zh-CN
+PASS  detail-theme  detail-1440-light-zh 主题=light
+PASS  detail-overflow  detail-1440-light-zh 无横向溢出（sw=1440, iw=1440）
+PASS  detail-path  detail-1440-light-zh 路由保持 /works/wk_seedtrailspa
+PASS  detail-console  detail-1440-light-zh 无 console/uncaught 错误
+PASS  detail-csp  detail-1440-light-zh 无 CSP violation
+PASS  detail-api  detail-1440-light-zh 页面 API 无 4xx/5xx
+PASS  discovery-render  discovery-1440-light-en 页面渲染
+PASS  discovery-lang  discovery-1440-light-en 语言=en-US
+PASS  discovery-theme  discovery-1440-light-en 主题=light
+PASS  discovery-overflow  discovery-1440-light-en 无横向溢出（sw=1440, iw=1440）
+PASS  discovery-path  discovery-1440-light-en 路由保持 /
+PASS  discovery-console  discovery-1440-light-en 无 console/uncaught 错误
+PASS  discovery-csp  discovery-1440-light-en 无 CSP violation
+PASS  discovery-api  discovery-1440-light-en 页面 API 无 4xx/5xx
+PASS  detail-render  detail-1440-light-en 页面渲染
+PASS  detail-lang  detail-1440-light-en 语言=en-US
+PASS  detail-theme  detail-1440-light-en 主题=light
+PASS  detail-overflow  detail-1440-light-en 无横向溢出（sw=1440, iw=1440）
+PASS  detail-path  detail-1440-light-en 路由保持 /works/wk_seedtrailspa
+PASS  detail-console  detail-1440-light-en 无 console/uncaught 错误
+PASS  detail-csp  detail-1440-light-en 无 CSP violation
+PASS  detail-api  detail-1440-light-en 页面 API 无 4xx/5xx
+PASS  discovery-render  discovery-1440-dark-zh 页面渲染
+PASS  discovery-lang  discovery-1440-dark-zh 语言=zh-CN
+PASS  discovery-theme  discovery-1440-dark-zh 主题=dark
+PASS  discovery-overflow  discovery-1440-dark-zh 无横向溢出（sw=1440, iw=1440）
+PASS  discovery-path  discovery-1440-dark-zh 路由保持 /
+PASS  discovery-console  discovery-1440-dark-zh 无 console/uncaught 错误
+PASS  discovery-csp  discovery-1440-dark-zh 无 CSP violation
+PASS  discovery-api  discovery-1440-dark-zh 页面 API 无 4xx/5xx
+PASS  detail-render  detail-1440-dark-zh 页面渲染
+PASS  detail-lang  detail-1440-dark-zh 语言=zh-CN
+PASS  detail-theme  detail-1440-dark-zh 主题=dark
+PASS  detail-overflow  detail-1440-dark-zh 无横向溢出（sw=1440, iw=1440）
+PASS  detail-path  detail-1440-dark-zh 路由保持 /works/wk_seedtrailspa
+PASS  detail-console  detail-1440-dark-zh 无 console/uncaught 错误
+PASS  detail-csp  detail-1440-dark-zh 无 CSP violation
+PASS  detail-api  detail-1440-dark-zh 页面 API 无 4xx/5xx
+PASS  discovery-render  discovery-1440-dark-en 页面渲染
+PASS  discovery-lang  discovery-1440-dark-en 语言=en-US
+PASS  discovery-theme  discovery-1440-dark-en 主题=dark
+PASS  discovery-overflow  discovery-1440-dark-en 无横向溢出（sw=1440, iw=1440）
+PASS  discovery-path  discovery-1440-dark-en 路由保持 /
+PASS  discovery-console  discovery-1440-dark-en 无 console/uncaught 错误
+PASS  discovery-csp  discovery-1440-dark-en 无 CSP violation
+PASS  discovery-api  discovery-1440-dark-en 页面 API 无 4xx/5xx
+PASS  detail-render  detail-1440-dark-en 页面渲染
+PASS  detail-lang  detail-1440-dark-en 语言=en-US
+PASS  detail-theme  detail-1440-dark-en 主题=dark
+PASS  detail-overflow  detail-1440-dark-en 无横向溢出（sw=1440, iw=1440）
+PASS  detail-path  detail-1440-dark-en 路由保持 /works/wk_seedtrailspa
+PASS  detail-console  detail-1440-dark-en 无 console/uncaught 错误
+PASS  detail-csp  detail-1440-dark-en 无 CSP violation
+PASS  detail-api  detail-1440-dark-en 页面 API 无 4xx/5xx
+PASS  discovery-render  discovery-390-light-zh 页面渲染
+PASS  discovery-lang  discovery-390-light-zh 语言=zh-CN
+PASS  discovery-theme  discovery-390-light-zh 主题=light
+PASS  discovery-overflow  discovery-390-light-zh 无横向溢出（sw=390, iw=390）
+PASS  discovery-path  discovery-390-light-zh 路由保持 /
+PASS  discovery-console  discovery-390-light-zh 无 console/uncaught 错误
+PASS  discovery-csp  discovery-390-light-zh 无 CSP violation
+PASS  discovery-api  discovery-390-light-zh 页面 API 无 4xx/5xx
+PASS  detail-render  detail-390-light-zh 页面渲染
+PASS  detail-lang  detail-390-light-zh 语言=zh-CN
+PASS  detail-theme  detail-390-light-zh 主题=light
+PASS  detail-overflow  detail-390-light-zh 无横向溢出（sw=390, iw=390）
+PASS  detail-path  detail-390-light-zh 路由保持 /works/wk_seedtrailspa
+PASS  detail-console  detail-390-light-zh 无 console/uncaught 错误
+PASS  detail-csp  detail-390-light-zh 无 CSP violation
+PASS  detail-api  detail-390-light-zh 页面 API 无 4xx/5xx
+PASS  discovery-render  discovery-390-light-en 页面渲染
+PASS  discovery-lang  discovery-390-light-en 语言=en-US
+PASS  discovery-theme  discovery-390-light-en 主题=light
+PASS  discovery-overflow  discovery-390-light-en 无横向溢出（sw=390, iw=390）
+PASS  discovery-path  discovery-390-light-en 路由保持 /
+PASS  discovery-console  discovery-390-light-en 无 console/uncaught 错误
+PASS  discovery-csp  discovery-390-light-en 无 CSP violation
+PASS  discovery-api  discovery-390-light-en 页面 API 无 4xx/5xx
+PASS  detail-render  detail-390-light-en 页面渲染
+PASS  detail-lang  detail-390-light-en 语言=en-US
+PASS  detail-theme  detail-390-light-en 主题=light
+PASS  detail-overflow  detail-390-light-en 无横向溢出（sw=390, iw=390）
+PASS  detail-path  detail-390-light-en 路由保持 /works/wk_seedtrailspa
+PASS  detail-console  detail-390-light-en 无 console/uncaught 错误
+PASS  detail-csp  detail-390-light-en 无 CSP violation
+PASS  detail-api  detail-390-light-en 页面 API 无 4xx/5xx
+PASS  discovery-render  discovery-390-dark-zh 页面渲染
+PASS  discovery-lang  discovery-390-dark-zh 语言=zh-CN
+PASS  discovery-theme  discovery-390-dark-zh 主题=dark
+PASS  discovery-overflow  discovery-390-dark-zh 无横向溢出（sw=390, iw=390）
+PASS  discovery-path  discovery-390-dark-zh 路由保持 /
+PASS  discovery-console  discovery-390-dark-zh 无 console/uncaught 错误
+PASS  discovery-csp  discovery-390-dark-zh 无 CSP violation
+PASS  discovery-api  discovery-390-dark-zh 页面 API 无 4xx/5xx
+PASS  detail-render  detail-390-dark-zh 页面渲染
+PASS  detail-lang  detail-390-dark-zh 语言=zh-CN
+PASS  detail-theme  detail-390-dark-zh 主题=dark
+PASS  detail-overflow  detail-390-dark-zh 无横向溢出（sw=390, iw=390）
+PASS  detail-path  detail-390-dark-zh 路由保持 /works/wk_seedtrailspa
+PASS  detail-console  detail-390-dark-zh 无 console/uncaught 错误
+PASS  detail-csp  detail-390-dark-zh 无 CSP violation
+PASS  detail-api  detail-390-dark-zh 页面 API 无 4xx/5xx
+PASS  discovery-render  discovery-390-dark-en 页面渲染
+PASS  discovery-lang  discovery-390-dark-en 语言=en-US
+PASS  discovery-theme  discovery-390-dark-en 主题=dark
+PASS  discovery-overflow  discovery-390-dark-en 无横向溢出（sw=390, iw=390）
+PASS  discovery-path  discovery-390-dark-en 路由保持 /
+PASS  discovery-console  discovery-390-dark-en 无 console/uncaught 错误
+PASS  discovery-csp  discovery-390-dark-en 无 CSP violation
+PASS  discovery-api  discovery-390-dark-en 页面 API 无 4xx/5xx
+PASS  detail-render  detail-390-dark-en 页面渲染
+PASS  detail-lang  detail-390-dark-en 语言=en-US
+PASS  detail-theme  detail-390-dark-en 主题=dark
+PASS  detail-overflow  detail-390-dark-en 无横向溢出（sw=390, iw=390）
+PASS  detail-path  detail-390-dark-en 路由保持 /works/wk_seedtrailspa
+PASS  detail-console  detail-390-dark-en 无 console/uncaught 错误
+PASS  detail-csp  detail-390-dark-en 无 CSP violation
+PASS  detail-api  detail-390-dark-en 页面 API 无 4xx/5xx
+PASS  discovery-render  discovery-320-light-zh 页面渲染
+PASS  discovery-lang  discovery-320-light-zh 语言=zh-CN
+PASS  discovery-theme  discovery-320-light-zh 主题=light
+PASS  discovery-overflow  discovery-320-light-zh 无横向溢出（sw=320, iw=320）
+PASS  discovery-path  discovery-320-light-zh 路由保持 /
+PASS  discovery-console  discovery-320-light-zh 无 console/uncaught 错误
+PASS  discovery-csp  discovery-320-light-zh 无 CSP violation
+PASS  discovery-api  discovery-320-light-zh 页面 API 无 4xx/5xx
+PASS  detail-render  detail-320-light-zh 页面渲染
+PASS  detail-lang  detail-320-light-zh 语言=zh-CN
+PASS  detail-theme  detail-320-light-zh 主题=light
+PASS  detail-overflow  detail-320-light-zh 无横向溢出（sw=320, iw=320）
+PASS  detail-path  detail-320-light-zh 路由保持 /works/wk_seedtrailspa
+PASS  detail-console  detail-320-light-zh 无 console/uncaught 错误
+PASS  detail-csp  detail-320-light-zh 无 CSP violation
+PASS  detail-api  detail-320-light-zh 页面 API 无 4xx/5xx
+PASS  discovery-render  discovery-320-light-en 页面渲染
+PASS  discovery-lang  discovery-320-light-en 语言=en-US
+PASS  discovery-theme  discovery-320-light-en 主题=light
+PASS  discovery-overflow  discovery-320-light-en 无横向溢出（sw=320, iw=320）
+PASS  discovery-path  discovery-320-light-en 路由保持 /
+PASS  discovery-console  discovery-320-light-en 无 console/uncaught 错误
+PASS  discovery-csp  discovery-320-light-en 无 CSP violation
+PASS  discovery-api  discovery-320-light-en 页面 API 无 4xx/5xx
+PASS  detail-render  detail-320-light-en 页面渲染
+PASS  detail-lang  detail-320-light-en 语言=en-US
+PASS  detail-theme  detail-320-light-en 主题=light
+PASS  detail-overflow  detail-320-light-en 无横向溢出（sw=320, iw=320）
+PASS  detail-path  detail-320-light-en 路由保持 /works/wk_seedtrailspa
+PASS  detail-console  detail-320-light-en 无 console/uncaught 错误
+PASS  detail-csp  detail-320-light-en 无 CSP violation
+PASS  detail-api  detail-320-light-en 页面 API 无 4xx/5xx
+PASS  discovery-render  discovery-320-dark-zh 页面渲染
+PASS  discovery-lang  discovery-320-dark-zh 语言=zh-CN
+PASS  discovery-theme  discovery-320-dark-zh 主题=dark
+PASS  discovery-overflow  discovery-320-dark-zh 无横向溢出（sw=320, iw=320）
+PASS  discovery-path  discovery-320-dark-zh 路由保持 /
+PASS  discovery-console  discovery-320-dark-zh 无 console/uncaught 错误
+PASS  discovery-csp  discovery-320-dark-zh 无 CSP violation
+PASS  discovery-api  discovery-320-dark-zh 页面 API 无 4xx/5xx
+PASS  detail-render  detail-320-dark-zh 页面渲染
+PASS  detail-lang  detail-320-dark-zh 语言=zh-CN
+PASS  detail-theme  detail-320-dark-zh 主题=dark
+PASS  detail-overflow  detail-320-dark-zh 无横向溢出（sw=320, iw=320）
+PASS  detail-path  detail-320-dark-zh 路由保持 /works/wk_seedtrailspa
+PASS  detail-console  detail-320-dark-zh 无 console/uncaught 错误
+PASS  detail-csp  detail-320-dark-zh 无 CSP violation
+PASS  detail-api  detail-320-dark-zh 页面 API 无 4xx/5xx
+PASS  discovery-render  discovery-320-dark-en 页面渲染
+PASS  discovery-lang  discovery-320-dark-en 语言=en-US
+PASS  discovery-theme  discovery-320-dark-en 主题=dark
+PASS  discovery-overflow  discovery-320-dark-en 无横向溢出（sw=320, iw=320）
+PASS  discovery-path  discovery-320-dark-en 路由保持 /
+PASS  discovery-console  discovery-320-dark-en 无 console/uncaught 错误
+PASS  discovery-csp  discovery-320-dark-en 无 CSP violation
+PASS  discovery-api  discovery-320-dark-en 页面 API 无 4xx/5xx
+PASS  detail-render  detail-320-dark-en 页面渲染
+PASS  detail-lang  detail-320-dark-en 语言=en-US
+PASS  detail-theme  detail-320-dark-en 主题=dark
+PASS  detail-overflow  detail-320-dark-en 无横向溢出（sw=320, iw=320）
+PASS  detail-path  detail-320-dark-en 路由保持 /works/wk_seedtrailspa
+PASS  detail-console  detail-320-dark-en 无 console/uncaught 错误
+PASS  detail-csp  detail-320-dark-en 无 CSP violation
+PASS  detail-api  detail-320-dark-en 页面 API 无 4xx/5xx
+PASS  studio-render  studio-1440-light-zh 页面渲染
+PASS  studio-lang  studio-1440-light-zh 语言=zh-CN
+PASS  studio-theme  studio-1440-light-zh 主题=light
+PASS  studio-overflow  studio-1440-light-zh 无横向溢出（sw=1440, iw=1440）
+PASS  studio-path  studio-1440-light-zh 路由保持 /studio
+PASS  studio-console  studio-1440-light-zh 无 console/uncaught 错误
+PASS  studio-csp  studio-1440-light-zh 无 CSP violation
+PASS  studio-api  studio-1440-light-zh 页面 API 无 4xx/5xx
+PASS  analytics-render  analytics-1440-light-zh 页面渲染
+PASS  analytics-lang  analytics-1440-light-zh 语言=zh-CN
+PASS  analytics-theme  analytics-1440-light-zh 主题=light
+PASS  analytics-overflow  analytics-1440-light-zh 无横向溢出（sw=1440, iw=1440）
+PASS  analytics-path  analytics-1440-light-zh 路由保持 /studio/analytics
+PASS  analytics-console  analytics-1440-light-zh 无 console/uncaught 错误
+PASS  analytics-csp  analytics-1440-light-zh 无 CSP violation
+PASS  analytics-api  analytics-1440-light-zh 页面 API 无 4xx/5xx
+PASS  admin-render  admin-1440-light-zh 页面渲染
+PASS  admin-lang  admin-1440-light-zh 语言=zh-CN
+PASS  admin-theme  admin-1440-light-zh 主题=light
+PASS  admin-overflow  admin-1440-light-zh 无横向溢出（sw=1440, iw=1440）
+PASS  admin-path  admin-1440-light-zh 路由保持 /admin
+PASS  admin-console  admin-1440-light-zh 无 console/uncaught 错误
+PASS  admin-csp  admin-1440-light-zh 无 CSP violation
+PASS  admin-api  admin-1440-light-zh 页面 API 无 4xx/5xx
+PASS  moderation-render  moderation-1440-light-zh 页面渲染
+PASS  moderation-lang  moderation-1440-light-zh 语言=zh-CN
+PASS  moderation-theme  moderation-1440-light-zh 主题=light
+PASS  moderation-overflow  moderation-1440-light-zh 无横向溢出（sw=1440, iw=1440）
+PASS  moderation-path  moderation-1440-light-zh 路由保持 /admin/moderation
+PASS  moderation-console  moderation-1440-light-zh 无 console/uncaught 错误
+PASS  moderation-csp  moderation-1440-light-zh 无 CSP violation
+PASS  moderation-api  moderation-1440-light-zh 页面 API 无 4xx/5xx
+PASS  issues-render  issues-1440-light-zh 页面渲染
+PASS  issues-lang  issues-1440-light-zh 语言=zh-CN
+PASS  issues-theme  issues-1440-light-zh 主题=light
+PASS  issues-overflow  issues-1440-light-zh 无横向溢出（sw=1440, iw=1440）
+PASS  issues-path  issues-1440-light-zh 路由保持 /works/wk_seedtrailspa/issues
+PASS  issues-console  issues-1440-light-zh 无 console/uncaught 错误
+PASS  issues-csp  issues-1440-light-zh 无 CSP violation
+PASS  issues-api  issues-1440-light-zh 页面 API 无 4xx/5xx
+PASS  issue-detail-render  issue-detail-1440-light-zh 页面渲染
+PASS  issue-detail-lang  issue-detail-1440-light-zh 语言=zh-CN
+PASS  issue-detail-theme  issue-detail-1440-light-zh 主题=light
+PASS  issue-detail-overflow  issue-detail-1440-light-zh 无横向溢出（sw=1440, iw=1440）
+PASS  issue-detail-path  issue-detail-1440-light-zh 路由保持 /works/wk_seedtrailspa/issues/1
+PASS  issue-detail-console  issue-detail-1440-light-zh 无 console/uncaught 错误
+PASS  issue-detail-csp  issue-detail-1440-light-zh 无 CSP violation
+PASS  issue-detail-api  issue-detail-1440-light-zh 页面 API 无 4xx/5xx
+PASS  issue-detail-issue-body  Issue 详情包含已知正文
+PASS  issue-detail-issue-comment  Issue 详情包含已知评论
+PASS  preview-render  preview-1440-light-zh 页面渲染
+PASS  preview-lang  preview-1440-light-zh 语言=zh-CN
+PASS  preview-theme  preview-1440-light-zh 主题=light
+PASS  preview-overflow  preview-1440-light-zh 无横向溢出（sw=1440, iw=1440）
+PASS  preview-path  preview-1440-light-zh 路由保持 /preview/wk_seedtrailspa?version=ver_seedtrailspav100
+PASS  preview-console  preview-1440-light-zh 无 console/uncaught 错误
+PASS  preview-csp  preview-1440-light-zh 无 CSP violation
+PASS  preview-api  preview-1440-light-zh 页面 API 无 4xx/5xx
+PASS  preview-iframe-present  预览页存在真实 iframe 元素
+PASS  preview-iframe-src  iframe src 为 /pv/ 预览票据 URL
+PASS  preview-iframe-loaded  iframe 真实加载 /pv/ 预览资源（frame/OOPIF/像素差分）
+PASS  preview-iframe-pixels  iframe 区域在隐藏前后截图不同（真实渲染而非空占位）
+PASS  preview-iframe-content  iframe 内部 DOM 真实渲染（跨 origin 限制：像素差分+直接渲染证据）
+PASS  preview-real-render  浏览器直接渲染预览 ticket 内容非空（真实响应）
+PASS  studio-render  studio-390-dark-en 页面渲染
+PASS  studio-lang  studio-390-dark-en 语言=en-US
+PASS  studio-theme  studio-390-dark-en 主题=dark
+PASS  studio-overflow  studio-390-dark-en 无横向溢出（sw=390, iw=390）
+PASS  studio-path  studio-390-dark-en 路由保持 /studio
+PASS  studio-console  studio-390-dark-en 无 console/uncaught 错误
+PASS  studio-csp  studio-390-dark-en 无 CSP violation
+PASS  studio-api  studio-390-dark-en 页面 API 无 4xx/5xx
+PASS  analytics-render  analytics-390-dark-en 页面渲染
+PASS  analytics-lang  analytics-390-dark-en 语言=en-US
+PASS  analytics-theme  analytics-390-dark-en 主题=dark
+PASS  analytics-overflow  analytics-390-dark-en 无横向溢出（sw=390, iw=390）
+PASS  analytics-path  analytics-390-dark-en 路由保持 /studio/analytics
+PASS  analytics-console  analytics-390-dark-en 无 console/uncaught 错误
+PASS  analytics-csp  analytics-390-dark-en 无 CSP violation
+PASS  analytics-api  analytics-390-dark-en 页面 API 无 4xx/5xx
+PASS  admin-render  admin-390-dark-en 页面渲染
+PASS  admin-lang  admin-390-dark-en 语言=en-US
+PASS  admin-theme  admin-390-dark-en 主题=dark
+PASS  admin-overflow  admin-390-dark-en 无横向溢出（sw=390, iw=390）
+PASS  admin-path  admin-390-dark-en 路由保持 /admin
+PASS  admin-console  admin-390-dark-en 无 console/uncaught 错误
+PASS  admin-csp  admin-390-dark-en 无 CSP violation
+PASS  admin-api  admin-390-dark-en 页面 API 无 4xx/5xx
+PASS  moderation-render  moderation-390-dark-en 页面渲染
+PASS  moderation-lang  moderation-390-dark-en 语言=en-US
+PASS  moderation-theme  moderation-390-dark-en 主题=dark
+PASS  moderation-overflow  moderation-390-dark-en 无横向溢出（sw=469, iw=469）
+PASS  moderation-path  moderation-390-dark-en 路由保持 /admin/moderation
+PASS  moderation-console  moderation-390-dark-en 无 console/uncaught 错误
+PASS  moderation-csp  moderation-390-dark-en 无 CSP violation
+PASS  moderation-api  moderation-390-dark-en 页面 API 无 4xx/5xx
+PASS  issues-render  issues-390-dark-en 页面渲染
+PASS  issues-lang  issues-390-dark-en 语言=en-US
+PASS  issues-theme  issues-390-dark-en 主题=dark
+PASS  issues-overflow  issues-390-dark-en 无横向溢出（sw=390, iw=390）
+PASS  issues-path  issues-390-dark-en 路由保持 /works/wk_seedtrailspa/issues
+PASS  issues-console  issues-390-dark-en 无 console/uncaught 错误
+PASS  issues-csp  issues-390-dark-en 无 CSP violation
+PASS  issues-api  issues-390-dark-en 页面 API 无 4xx/5xx
+PASS  issue-detail-render  issue-detail-390-dark-en 页面渲染
+PASS  issue-detail-lang  issue-detail-390-dark-en 语言=en-US
+PASS  issue-detail-theme  issue-detail-390-dark-en 主题=dark
+PASS  issue-detail-overflow  issue-detail-390-dark-en 无横向溢出（sw=390, iw=390）
+PASS  issue-detail-path  issue-detail-390-dark-en 路由保持 /works/wk_seedtrailspa/issues/1
+PASS  issue-detail-console  issue-detail-390-dark-en 无 console/uncaught 错误
+PASS  issue-detail-csp  issue-detail-390-dark-en 无 CSP violation
+PASS  issue-detail-api  issue-detail-390-dark-en 页面 API 无 4xx/5xx
+PASS  issue-detail-issue-body  Issue 详情包含已知正文
+PASS  issue-detail-issue-comment  Issue 详情包含已知评论
+PASS  preview-render  preview-390-dark-en 页面渲染
+PASS  preview-lang  preview-390-dark-en 语言=en-US
+PASS  preview-theme  preview-390-dark-en 主题=dark
+PASS  preview-overflow  preview-390-dark-en 无横向溢出（sw=390, iw=390）
+PASS  preview-path  preview-390-dark-en 路由保持 /preview/wk_seedtrailspa?version=ver_seedtrailspav100
+PASS  preview-console  preview-390-dark-en 无 console/uncaught 错误
+PASS  preview-csp  preview-390-dark-en 无 CSP violation
+PASS  preview-api  preview-390-dark-en 页面 API 无 4xx/5xx
+PASS  preview-iframe-present  预览页存在真实 iframe 元素
+PASS  preview-iframe-src  iframe src 为 /pv/ 预览票据 URL
+PASS  preview-iframe-loaded  iframe 真实加载 /pv/ 预览资源（frame/OOPIF/像素差分）
+PASS  preview-iframe-pixels  iframe 区域在隐藏前后截图不同（真实渲染而非空占位）
+PASS  preview-iframe-content  iframe 内部 DOM 真实渲染（跨 origin 限制：像素差分+直接渲染证据）
+PASS  preview-real-render  浏览器直接渲染预览 ticket 内容非空（真实响应）
+PASS  studio-render  studio-320-light-zh 页面渲染
+PASS  studio-lang  studio-320-light-zh 语言=zh-CN
+PASS  studio-theme  studio-320-light-zh 主题=light
+PASS  studio-overflow  studio-320-light-zh 无横向溢出（sw=320, iw=320）
+PASS  studio-path  studio-320-light-zh 路由保持 /studio
+PASS  studio-console  studio-320-light-zh 无 console/uncaught 错误
+PASS  studio-csp  studio-320-light-zh 无 CSP violation
+PASS  studio-api  studio-320-light-zh 页面 API 无 4xx/5xx
+PASS  analytics-render  analytics-320-light-zh 页面渲染
+PASS  analytics-lang  analytics-320-light-zh 语言=zh-CN
+PASS  analytics-theme  analytics-320-light-zh 主题=light
+PASS  analytics-overflow  analytics-320-light-zh 无横向溢出（sw=320, iw=320）
+PASS  analytics-path  analytics-320-light-zh 路由保持 /studio/analytics
+PASS  analytics-console  analytics-320-light-zh 无 console/uncaught 错误
+PASS  analytics-csp  analytics-320-light-zh 无 CSP violation
+PASS  analytics-api  analytics-320-light-zh 页面 API 无 4xx/5xx
+PASS  admin-render  admin-320-light-zh 页面渲染
+PASS  admin-lang  admin-320-light-zh 语言=zh-CN
+PASS  admin-theme  admin-320-light-zh 主题=light
+PASS  admin-overflow  admin-320-light-zh 无横向溢出（sw=320, iw=320）
+PASS  admin-path  admin-320-light-zh 路由保持 /admin
+PASS  admin-console  admin-320-light-zh 无 console/uncaught 错误
+PASS  admin-csp  admin-320-light-zh 无 CSP violation
+PASS  admin-api  admin-320-light-zh 页面 API 无 4xx/5xx
+PASS  moderation-render  moderation-320-light-zh 页面渲染
+PASS  moderation-lang  moderation-320-light-zh 语言=zh-CN
+PASS  moderation-theme  moderation-320-light-zh 主题=light
+PASS  moderation-overflow  moderation-320-light-zh 无横向溢出（sw=362, iw=362）
+PASS  moderation-path  moderation-320-light-zh 路由保持 /admin/moderation
+PASS  moderation-console  moderation-320-light-zh 无 console/uncaught 错误
+PASS  moderation-csp  moderation-320-light-zh 无 CSP violation
+PASS  moderation-api  moderation-320-light-zh 页面 API 无 4xx/5xx
+PASS  issues-render  issues-320-light-zh 页面渲染
+PASS  issues-lang  issues-320-light-zh 语言=zh-CN
+PASS  issues-theme  issues-320-light-zh 主题=light
+PASS  issues-overflow  issues-320-light-zh 无横向溢出（sw=320, iw=320）
+PASS  issues-path  issues-320-light-zh 路由保持 /works/wk_seedtrailspa/issues
+PASS  issues-console  issues-320-light-zh 无 console/uncaught 错误
+PASS  issues-csp  issues-320-light-zh 无 CSP violation
+PASS  issues-api  issues-320-light-zh 页面 API 无 4xx/5xx
+PASS  issue-detail-render  issue-detail-320-light-zh 页面渲染
+PASS  issue-detail-lang  issue-detail-320-light-zh 语言=zh-CN
+PASS  issue-detail-theme  issue-detail-320-light-zh 主题=light
+PASS  issue-detail-overflow  issue-detail-320-light-zh 无横向溢出（sw=320, iw=320）
+PASS  issue-detail-path  issue-detail-320-light-zh 路由保持 /works/wk_seedtrailspa/issues/1
+PASS  issue-detail-console  issue-detail-320-light-zh 无 console/uncaught 错误
+PASS  issue-detail-csp  issue-detail-320-light-zh 无 CSP violation
+PASS  issue-detail-api  issue-detail-320-light-zh 页面 API 无 4xx/5xx
+PASS  issue-detail-issue-body  Issue 详情包含已知正文
+PASS  issue-detail-issue-comment  Issue 详情包含已知评论
+PASS  preview-render  preview-320-light-zh 页面渲染
+PASS  preview-lang  preview-320-light-zh 语言=zh-CN
+PASS  preview-theme  preview-320-light-zh 主题=light
+PASS  preview-overflow  preview-320-light-zh 无横向溢出（sw=320, iw=320）
+PASS  preview-path  preview-320-light-zh 路由保持 /preview/wk_seedtrailspa?version=ver_seedtrailspav100
+PASS  preview-console  preview-320-light-zh 无 console/uncaught 错误
+PASS  preview-csp  preview-320-light-zh 无 CSP violation
+PASS  preview-api  preview-320-light-zh 页面 API 无 4xx/5xx
+PASS  preview-iframe-present  预览页存在真实 iframe 元素
+PASS  preview-iframe-src  iframe src 为 /pv/ 预览票据 URL
+PASS  preview-iframe-loaded  iframe 真实加载 /pv/ 预览资源（frame/OOPIF/像素差分）
+PASS  preview-iframe-pixels  iframe 区域在隐藏前后截图不同（真实渲染而非空占位）
+PASS  preview-iframe-content  iframe 内部 DOM 真实渲染（跨 origin 限制：像素差分+直接渲染证据）
+PASS  preview-real-render  浏览器直接渲染预览 ticket 内容非空（真实响应）
+PASS  studio-render  studio-320-dark-en 页面渲染
+PASS  studio-lang  studio-320-dark-en 语言=en-US
+PASS  studio-theme  studio-320-dark-en 主题=dark
+PASS  studio-overflow  studio-320-dark-en 无横向溢出（sw=320, iw=320）
+PASS  studio-path  studio-320-dark-en 路由保持 /studio
+PASS  studio-console  studio-320-dark-en 无 console/uncaught 错误
+PASS  studio-csp  studio-320-dark-en 无 CSP violation
+PASS  studio-api  studio-320-dark-en 页面 API 无 4xx/5xx
+PASS  analytics-render  analytics-320-dark-en 页面渲染
+PASS  analytics-lang  analytics-320-dark-en 语言=en-US
+PASS  analytics-theme  analytics-320-dark-en 主题=dark
+PASS  analytics-overflow  analytics-320-dark-en 无横向溢出（sw=320, iw=320）
+PASS  analytics-path  analytics-320-dark-en 路由保持 /studio/analytics
+PASS  analytics-console  analytics-320-dark-en 无 console/uncaught 错误
+PASS  analytics-csp  analytics-320-dark-en 无 CSP violation
+PASS  analytics-api  analytics-320-dark-en 页面 API 无 4xx/5xx
+PASS  admin-render  admin-320-dark-en 页面渲染
+PASS  admin-lang  admin-320-dark-en 语言=en-US
+PASS  admin-theme  admin-320-dark-en 主题=dark
+PASS  admin-overflow  admin-320-dark-en 无横向溢出（sw=320, iw=320）
+PASS  admin-path  admin-320-dark-en 路由保持 /admin
+PASS  admin-console  admin-320-dark-en 无 console/uncaught 错误
+PASS  admin-csp  admin-320-dark-en 无 CSP violation
+PASS  admin-api  admin-320-dark-en 页面 API 无 4xx/5xx
+PASS  moderation-render  moderation-320-dark-en 页面渲染
+PASS  moderation-lang  moderation-320-dark-en 语言=en-US
+PASS  moderation-theme  moderation-320-dark-en 主题=dark
+PASS  moderation-overflow  moderation-320-dark-en 无横向溢出（sw=468, iw=468）
+PASS  moderation-path  moderation-320-dark-en 路由保持 /admin/moderation
+PASS  moderation-console  moderation-320-dark-en 无 console/uncaught 错误
+PASS  moderation-csp  moderation-320-dark-en 无 CSP violation
+PASS  moderation-api  moderation-320-dark-en 页面 API 无 4xx/5xx
+PASS  issues-render  issues-320-dark-en 页面渲染
+PASS  issues-lang  issues-320-dark-en 语言=en-US
+PASS  issues-theme  issues-320-dark-en 主题=dark
+PASS  issues-overflow  issues-320-dark-en 无横向溢出（sw=320, iw=320）
+PASS  issues-path  issues-320-dark-en 路由保持 /works/wk_seedtrailspa/issues
+PASS  issues-console  issues-320-dark-en 无 console/uncaught 错误
+PASS  issues-csp  issues-320-dark-en 无 CSP violation
+PASS  issues-api  issues-320-dark-en 页面 API 无 4xx/5xx
+PASS  issue-detail-render  issue-detail-320-dark-en 页面渲染
+PASS  issue-detail-lang  issue-detail-320-dark-en 语言=en-US
+PASS  issue-detail-theme  issue-detail-320-dark-en 主题=dark
+PASS  issue-detail-overflow  issue-detail-320-dark-en 无横向溢出（sw=320, iw=320）
+PASS  issue-detail-path  issue-detail-320-dark-en 路由保持 /works/wk_seedtrailspa/issues/1
+PASS  issue-detail-console  issue-detail-320-dark-en 无 console/uncaught 错误
+PASS  issue-detail-csp  issue-detail-320-dark-en 无 CSP violation
+PASS  issue-detail-api  issue-detail-320-dark-en 页面 API 无 4xx/5xx
+PASS  issue-detail-issue-body  Issue 详情包含已知正文
+PASS  issue-detail-issue-comment  Issue 详情包含已知评论
+PASS  preview-render  preview-320-dark-en 页面渲染
+PASS  preview-lang  preview-320-dark-en 语言=en-US
+PASS  preview-theme  preview-320-dark-en 主题=dark
+PASS  preview-overflow  preview-320-dark-en 无横向溢出（sw=320, iw=320）
+PASS  preview-path  preview-320-dark-en 路由保持 /preview/wk_seedtrailspa?version=ver_seedtrailspav100
+PASS  preview-console  preview-320-dark-en 无 console/uncaught 错误
+PASS  preview-csp  preview-320-dark-en 无 CSP violation
+PASS  preview-api  preview-320-dark-en 页面 API 无 4xx/5xx
+PASS  preview-iframe-present  预览页存在真实 iframe 元素
+PASS  preview-iframe-src  iframe src 为 /pv/ 预览票据 URL
+PASS  preview-iframe-loaded  iframe 真实加载 /pv/ 预览资源（frame/OOPIF/像素差分）
+PASS  preview-iframe-pixels  iframe 区域在隐藏前后截图不同（真实渲染而非空占位）
+PASS  preview-iframe-content  iframe 内部 DOM 真实渲染（跨 origin 限制：像素差分+直接渲染证据）
+PASS  preview-real-render  浏览器直接渲染预览 ticket 内容非空（真实响应）
+PASS  studio-create-render  studio-create-320-light-zh 页面渲染
+PASS  studio-create-lang  studio-create-320-light-zh 语言=zh-CN
+PASS  studio-create-theme  studio-create-320-light-zh 主题=light
+PASS  studio-create-overflow  studio-create-320-light-zh 无横向溢出（sw=320, iw=320）
+PASS  studio-create-path  studio-create-320-light-zh 路由保持 /studio?create=1
+PASS  studio-create-console  studio-create-320-light-zh 无 console/uncaught 错误
+PASS  studio-create-csp  studio-create-320-light-zh 无 CSP violation
+PASS  studio-create-api  studio-create-320-light-zh 页面 API 无 4xx/5xx
+PASS  studio-create-render  studio-create-320-dark-en 页面渲染
+PASS  studio-create-lang  studio-create-320-dark-en 语言=en-US
+PASS  studio-create-theme  studio-create-320-dark-en 主题=dark
+PASS  studio-create-overflow  studio-create-320-dark-en 无横向溢出（sw=320, iw=320）
+PASS  studio-create-path  studio-create-320-dark-en 路由保持 /studio?create=1
+PASS  studio-create-console  studio-create-320-dark-en 无 console/uncaught 错误
+PASS  studio-create-csp  studio-create-320-dark-en 无 CSP violation
+PASS  studio-create-api  studio-create-320-dark-en 页面 API 无 4xx/5xx
+PASS  BROWSER-PREVIEW-TICKET-ISSUE  owner 可签发预览票据（200）
+PASS  BROWSER-PREVIEW-TICKET-200  独立预览站票据可兑换（200）
+PASS  BROWSER-PREVIEW-CSP  预览响应 CSP 含 sandbox
+PASS  BROWSER-PREVIEW-NOSNIFF  预览响应带 nosniff
+PASS  BROWSER-PREVIEW-CONTENT  预览票据响应体非空（真实内容）
+PASS  BROWSER-SCREENSHOT-COUNT  截图数量 >= 48（实际 58）
+PASS  BROWSER-ISSUE-CLEANUP  清理 Issue 详情夹具
+PASS  BROWSER-EXIT  浏览器脚本真实退出码 0
+PASS  BROWSER-MATRIX  浏览器矩阵 0 失败项
+PASS  BROWSER-SHOTS  截图数量达标（58 >= 48）
+PASS  BROWSER-SUMMARY-VALID  浏览器汇总严格通过（fail=0 cspViolations=0 consoleErrors=0 pass>=294）
+PASS  ISO-STACK-CLEANUP  隔离栈清理完成（container/volume/network 无残留）
+PASS  SEC-EVIDENCE-REDACTION  证据脱敏后无原始凭据模式

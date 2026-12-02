@@ -1,0 +1,37 @@
+== P4 GA gate: load（run=20261202T2210Z-clean）==
+commit=ae86304 dirtyFiles=3
+启动隔离 compose project=yaji-p4-load-bac2d54a（PG/RustFS 随机端口）
+构建当前工作树命令（yajid/analytics/admin/smoke/mirror）…
+启动隔离 yajid（app=127.0.0.1:54631 preview=127.0.0.1:54632 instance=yaji-p4-load-bac2d54a）
+PASS  ISO-STACK-UP  独立 compose project 就绪（yaji-p4-load-bac2d54a，PG:54625 S3:54624 app:54631）
+PASS  ISO-STACK-EMPTY-DB  安装前空库（public tables=0）
+PASS  ISO-STACK-INSTANCE  实例 ID 校验通过（yaji-p4-load-bac2d54a）
+PASS  ISO-STACK-SEED  启动迁移+seed 完成（head=16 users=3 works=16）
+LOAD|health|n=56|errors=0|errRate=0.0000|p50=8.6ms|p95=24.4ms|p99=26.3ms|rps=493.0|maxP95=500ms|maxErrRate=0.01|PASS
+LOAD|discovery|n=56|errors=0|errRate=0.0000|p50=12.1ms|p95=589.7ms|p99=603.1ms|rps=81.7|maxP95=800ms|maxErrRate=0.01|PASS
+LOAD|detail|n=56|errors=0|errRate=0.0000|p50=10.0ms|p95=18.6ms|p99=19.1ms|rps=708.9|maxP95=800ms|maxErrRate=0.01|PASS
+LOAD|registry|n=56|errors=0|errRate=0.0000|p50=4.2ms|p95=7.9ms|p99=9.3ms|rps=1701.2|maxP95=800ms|maxErrRate=0.01|PASS
+LOAD|tarball|n=56|errors=0|errRate=0.0000|p50=8.3ms|p95=19.0ms|p99=19.1ms|rps=717.1|maxP95=2000ms|maxErrRate=0.01|PASS
+LOAD|analytics|n=56|errors=0|errRate=0.0000|p50=8.5ms|p95=13.3ms|p99=17.9ms|rps=798.8|maxP95=1000ms|maxErrRate=0.01|PASS
+LOAD|issues|n=56|errors=0|errRate=0.0000|p50=5.8ms|p95=10.8ms|p99=12.5ms|rps=1184.7|maxP95=1000ms|maxErrRate=0.01|PASS
+LOAD|mcp|n=24|errors=0|errRate=0.0000|p50=9.5ms|p95=17.0ms|p99=17.9ms|rps=681.4|maxP95=1500ms|maxErrRate=0.01|PASS
+LOAD|publish|n=56|errors=0|errRate=0.0000|p50=28.2ms|p95=60.3ms|p99=63.3ms|rps=250.8|maxP95=1500ms|maxErrRate=0.01|PASS
+LOAD|upload|n=56|errors=0|errRate=0.0000|p50=32.7ms|p95=67.7ms|p99=68.9ms|rps=228.7|maxP95=2000ms|maxErrRate=0.01|PASS
+LOAD|issue-create|n=8|errors=0|errRate=0.0000|p50=150.9ms|p95=217.3ms|p99=217.3ms|rps=36.2|maxP95=1500ms|maxErrRate=0.01|PASS
+SUMMARY pass=11 fail=0
+PASS  LOAD-health  场景 health P95=24.4ms errRate=0.0000 rps=493.0
+PASS  LOAD-discovery  场景 discovery P95=589.7ms errRate=0.0000 rps=81.7
+PASS  LOAD-detail  场景 detail P95=18.6ms errRate=0.0000 rps=708.9
+PASS  LOAD-registry  场景 registry P95=7.9ms errRate=0.0000 rps=1701.2
+PASS  LOAD-tarball  场景 tarball P95=19.0ms errRate=0.0000 rps=717.1
+PASS  LOAD-analytics  场景 analytics P95=13.3ms errRate=0.0000 rps=798.8
+PASS  LOAD-issues  场景 issues P95=10.8ms errRate=0.0000 rps=1184.7
+PASS  LOAD-mcp  场景 mcp P95=17.0ms errRate=0.0000 rps=681.4
+PASS  LOAD-publish  场景 publish P95=60.3ms errRate=0.0000 rps=250.8
+PASS  LOAD-upload  场景 upload P95=67.7ms errRate=0.0000 rps=228.7
+PASS  LOAD-issue-create  场景 issue-create P95=217.3ms errRate=0.0000 rps=36.2
+PASS  LOAD-SUMMARY  11 场景结果齐全且 SUMMARY pass=11 fail=0（rows=11）
+PASS  LOAD-OVERALL  压测全部场景通过（exit=0 + SUMMARY 校验）
+PASS  ISO-STACK-CLEANUP  隔离栈清理完成（container/volume/network 无残留）
+PASS  SEC-EVIDENCE-REDACTION  证据脱敏后无原始凭据模式
+== RESULT load: PASS (exit=0 pass=19 fail=0 skip=0 checks=19 leak pre/post=0/0) ==

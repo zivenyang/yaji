@@ -1,0 +1,8 @@
+== P4 GA gate: docker-smoke（run=20261202T125700Z-remediation-neg-full0）==
+commit=785d18c dirtyFiles=207
+启动隔离 compose stack（project=yaji-p4-smoke-4c1aa835 web=50248 preview=50249）
+-- [compose-seed] compose --profile stack run --rm --no-deps seed
+-- [compose-seed] exit=0
+-- [docker-smoke] bash scripts/docker-smoke.sh
+-- [docker-smoke] exit=0
+== RESULT docker-smoke: PASS (exit=0 pass=9 fail=0 skip=0 checks=9 leak pre/post=0/0) ==

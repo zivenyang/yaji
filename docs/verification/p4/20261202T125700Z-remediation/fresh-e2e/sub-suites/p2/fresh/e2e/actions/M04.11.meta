@@ -1,0 +1,17 @@
+{
+  "id": "M04.11",
+  "label": "多人指派 + 重复幂等",
+  "method": "PATCH",
+  "path": "/api/works/wk_cjnispamji5f4gb57av0/issues/5",
+  "httpStatus": "200",
+  "bytes": 804,
+  "sha256": "11c5cd781a734aafa068bc6caa44ff906356b15eeecdf3531a6724ef6f22e33b",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "804"
+  },
+  "storedBytes": 1077,
+  "storedSha256": "8a5954e28465d710f9db6e86e41dda5920f63573b1b7a2031ed787d760ce72e2"
+}

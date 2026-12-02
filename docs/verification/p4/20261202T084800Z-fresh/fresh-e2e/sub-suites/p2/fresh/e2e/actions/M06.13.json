@@ -1,0 +1,75 @@
+{
+  "id": "wk_i9n4mlct0hcbunmaptu0",
+  "packageName": "@linjian/p2-e2e-20261202t084232z-13803-gong-kai-zuo-pin-2-gui-dang-zhi-li",
+  "title": "P2 E2E 20261202T084232Z 13803 公开作品2（归档/治理）",
+  "kind": "doc",
+  "kindStatus": "resolved",
+  "kindSource": "auto",
+  "kindConfidence": "high",
+  "docSubtype": "single",
+  "summary": "P2 e2e 自动创建，运行后清理。",
+  "owner": {
+    "id": "usr_seedlinjian",
+    "displayName": "林见"
+  },
+  "visibility": "public",
+  "state": "active",
+  "allowFork": false,
+  "allowDownload": true,
+  "showInstallCount": true,
+  "featured": false,
+  "defaultVersionId": "ver_idprll2a97lo7ki4e8rg",
+  "latestVersion": {
+    "id": "ver_idprll2a97lo7ki4e8rg",
+    "semver": "1.0.0",
+    "prerelease": false
+  },
+  "issues": {
+    "enabled": true,
+    "visibility": "internal",
+    "openCount": 1
+  },
+  "license": {
+    "kind": "unspecified"
+  },
+  "copyright": {
+    "years": "",
+    "holder": "",
+    "notice": ""
+  },
+  "licenseConflict": false,
+  "licenseSource": "default",
+  "tags": [
+    "p2-e2e"
+  ],
+  "cover": "notes",
+  "environment": "client",
+  "network": "本地工作区",
+  "publishedAt": "2026-12-02T08:42:33.983943Z",
+  "archived": false,
+  "archivedAt": null,
+  "moderation": {
+    "state": "clear"
+  },
+  "likes": 0,
+  "liked": false,
+  "bookmarked": false,
+  "stats": {
+    "views": 0,
+    "installs": 0,
+    "likes": 0,
+    "bookmarks": 0,
+    "forks": 0
+  },
+  "previewAvailable": true,
+  "forkedFrom": null,
+  "capabilities": {
+    "canFork": false,
+    "canEdit": true,
+    "canPublish": true,
+    "canArchive": true,
+    "canManageIssues": true,
+    "canAppeal": false
+  },
+  "operationId": "op_25ebu37t3gaccjh4ebh0"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "M05.11",
+  "label": "role=admin+仅 yaji:read 读 hidden Issue 404（无 hiddenReason）",
+  "method": "GET",
+  "path": "/api/works/wk_a7dnj9aelvjme6aclj50/issues/1",
+  "httpStatus": "200",
+  "bytes": 2156,
+  "sha256": "6ae3bb47e6d486f1cc482d54b67a1998739085852d92e102c7bb52cb93818140",
+  "headers": {
+    "cache-control": "public, max-age=30, must-revalidate",
+    "content-type": "application/json; charset=utf-8"
+  },
+  "storedBytes": 3043,
+  "storedSha256": "53e57a84c9f8b955fd30d148f9d38db92da96735eba3471ca952bc1bdef41682"
+}

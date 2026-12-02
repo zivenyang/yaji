@@ -1,0 +1,3 @@
+Limit  (cost=0.13..8.15 rows=1 width=40)
+  ->  Index Scan using download_tickets_expiry_idx on download_tickets  (cost=0.13..8.15 rows=1 width=40)
+        Index Cond: (expires_at < (now() - '1 day'::interval))

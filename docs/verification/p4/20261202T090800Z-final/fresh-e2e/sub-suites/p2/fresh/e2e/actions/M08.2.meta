@@ -1,0 +1,17 @@
+{
+  "id": "M08.2",
+  "label": "归档后新建/评论/管理 409 work_archived",
+  "method": "PATCH",
+  "path": "/api/works/wk_ujfjkmd106na6q0ht3ng/issues/1",
+  "httpStatus": "409",
+  "bytes": 158,
+  "sha256": "95a1a2b3f4b692b74220d82df2adeaf64e7054e6d0ebde613cbd683d66e077d4",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "158"
+  },
+  "storedBytes": 190,
+  "storedSha256": "47d9379202fce77647eec8b82d658b8831b80f967cf434ab8547f5ffe4938d1f"
+}

@@ -1,0 +1,16 @@
+{
+  "id": "08-write-post",
+  "label": "写请求 405（POST）",
+  "httpStatus": "405",
+  "bodyBytes": 128,
+  "bodySha256": "89b9f30819c4f55a3d973036ab6fdb4daddedd124711412b9df01ec68fd782ba",
+  "headers": {
+    "allow": "GET, HEAD",
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    "x-yaji-mirror": "proxy",
+    "x-yaji-origin": "http://127.0.0.1:64056",
+    "x-yaji-protocol": "1",
+    "content-length": "128"
+  }
+}

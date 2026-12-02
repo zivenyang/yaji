@@ -1,0 +1,16 @@
+{
+  "id": "M08.3",
+  "label": "解档恢复可写",
+  "method": "POST",
+  "path": "/api/works/wk_9notcjubm9c3e05s6hlg/issues",
+  "httpStatus": "201",
+  "bytes": 708,
+  "sha256": "0be37300e05e8bac31de794d56ad7ffff6471692bf74ed6791d0082f799896a5",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "708"
+  },
+  "storedBytes": 942,
+  "storedSha256": "75708378e229e06553aa826c58638e4e13c81275b9c36ed63d8b4c1bd97fe883"
+}

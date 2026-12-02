@@ -1,0 +1,50 @@
+警告：layout-only 验证包：不包含预载镜像，依赖目标机已有镜像；不得作为正式分发包
+校验发行包文件摘要…
+检查预载镜像清单（不联网、不构建）…
+校验渲染后的 compose（基础 compose + 可选 overlay；project=yaji-p4fix-fresh-db8c3c）…
+CONFIG_OK
+启动雅集（project=yaji-p4fix-fresh-db8c3c，不拉取、不构建）…
+ Volume yaji-p4fix-fresh-db8c3c_yaji-postgres Creating 
+ Volume yaji-p4fix-fresh-db8c3c_yaji-rustfs Creating 
+ Network yaji-p4fix-fresh-db8c3c_default Creating 
+ Volume yaji-p4fix-fresh-db8c3c_yaji-rustfs Created 
+ Volume yaji-p4fix-fresh-db8c3c_yaji-postgres Created 
+ Network yaji-p4fix-fresh-db8c3c_default Created 
+ Container yaji-p4fix-fresh-db8c3c-postgres-1 Creating 
+ Container yaji-p4fix-fresh-db8c3c-rustfs-1 Creating 
+ Container yaji-p4fix-fresh-db8c3c-rustfs-1 Created 
+ Container yaji-p4fix-fresh-db8c3c-postgres-1 Created 
+ Container yaji-p4fix-fresh-db8c3c-app-1 Creating 
+ Container yaji-p4fix-fresh-db8c3c-app-1 Created 
+ Container yaji-p4fix-fresh-db8c3c-frontend-1 Creating 
+ Container yaji-p4fix-fresh-db8c3c-frontend-1 Created 
+ Container yaji-p4fix-fresh-db8c3c-postgres-1 Starting 
+ Container yaji-p4fix-fresh-db8c3c-rustfs-1 Starting 
+ Container yaji-p4fix-fresh-db8c3c-postgres-1 Started 
+ Container yaji-p4fix-fresh-db8c3c-postgres-1 Waiting 
+ Container yaji-p4fix-fresh-db8c3c-rustfs-1 Started 
+ Container yaji-p4fix-fresh-db8c3c-rustfs-1 Waiting 
+ Container yaji-p4fix-fresh-db8c3c-postgres-1 Healthy 
+ Container yaji-p4fix-fresh-db8c3c-rustfs-1 Healthy 
+ Container yaji-p4fix-fresh-db8c3c-app-1 Starting 
+ Container yaji-p4fix-fresh-db8c3c-app-1 Started 
+ Container yaji-p4fix-fresh-db8c3c-app-1 Waiting 
+ Container yaji-p4fix-fresh-db8c3c-app-1 Healthy 
+ Container yaji-p4fix-fresh-db8c3c-frontend-1 Starting 
+ Container yaji-p4fix-fresh-db8c3c-frontend-1 Started 
+等待 postgres 健康…
+等待 rustfs 健康…
+等待 app 健康…
+等待 frontend 健康…
+PASS 运行镜像绑定 yaji-p4fix-fresh-db8c3c-app-1 image_id=3a31a3c0858e124aa0188bfeb36b7c9fdccc379f9ad7fde7abbf7929fb73b7e0
+PASS 运行镜像绑定 yaji-p4fix-fresh-db8c3c-frontend-1 image_id=33f31816ff3e24dd138cc2c0690bc0929cdf96cb410fddf6f39615029a16ca12
+PASS 运行镜像绑定 yaji-p4fix-fresh-db8c3c-postgres-1 image_id=c54a696c68013b2f8f42f479e00a2b6ad24c5ef10ee31cdfb8972cec3dad7eb7
+PASS 运行镜像绑定 yaji-p4fix-fresh-db8c3c-rustfs-1 image_id=76e467ade73b068c8ff814d870c37e6e4d704c95f9b40e7edca4d0ef06d458c1
+RESULT runtime_image_binding=PASS
+雅集已启动：版本 0.2.0-p4fix，project=yaji-p4fix-fresh-db8c3c
+  Web 入口（经反向代理/TLS 暴露）：请按 YAJI_PUBLIC_ORIGIN 访问
+  本机直连：http://127.0.0.1:28280
+  安装后校验：bash /Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/dist/yaji-release-0.2.0-p4fix-arm64/verify-install.sh --env "yaji.env" --project yaji-p4fix-fresh-db8c3c
+  首次管理员：bash admin-init.sh --env "yaji.env" --password-file /受控路径/admin-password
+  未自动写入开发样例，也不会自动创建账号；本地注册按 YAJI_REGISTRATION_ENABLED 生效。
+  升级前必须先备份：bash backup.sh --env "yaji.env" --out <备份目录>

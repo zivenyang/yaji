@@ -1,0 +1,17 @@
+PASS  ISO-STACK-UP  独立 compose project 就绪（yaji-p4-load-0a81019f，PG:64435 S3:64433 app:64440）
+PASS  ISO-STACK-EMPTY-DB  安装前空库（public tables=0）
+PASS  ISO-STACK-INSTANCE  实例 ID 校验通过（yaji-p4-load-0a81019f）
+PASS  ISO-STACK-SEED  启动迁移+seed 完成（head=16 users=3 works=16）
+PASS  LOAD-health  场景 health P95=15.2ms errRate=0.0000 rps=1106.5
+PASS  LOAD-discovery  场景 discovery P95=20.5ms errRate=0.0000 rps=850.8
+PASS  LOAD-detail  场景 detail P95=9.5ms errRate=0.0000 rps=1056.9
+PASS  LOAD-registry  场景 registry P95=5.4ms errRate=0.0000 rps=2380.3
+PASS  LOAD-tarball  场景 tarball P95=10.1ms errRate=0.0000 rps=1221.6
+PASS  LOAD-analytics  场景 analytics P95=9.7ms errRate=0.0000 rps=1309.0
+PASS  LOAD-issues  场景 issues P95=9.9ms errRate=0.0000 rps=1427.7
+PASS  LOAD-mcp  场景 mcp P95=10.8ms errRate=0.0000 rps=1065.1
+FAIL  LOAD-publish  场景 publish 超过阈值 P95=33.1ms errRate=0.0179 rps=410.4
+PASS  LOAD-upload  场景 upload P95=34.8ms errRate=0.0000 rps=365.7
+PASS  LOAD-issue-create  场景 issue-create P95=61.8ms errRate=0.0000 rps=125.6
+FAIL  LOAD-OVERALL  压测总体未通过（exit=1，见 logs/load.log）
+PASS  ISO-STACK-CLEANUP  隔离栈清理完成（container/volume/network 无残留）

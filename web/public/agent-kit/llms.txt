@@ -37,6 +37,14 @@ codex mcp list --json
 - [Agent 接入包](/agent-kit/yaji-agent-kit.zip)：Claude Code / Codex CLI 配置样例、README、Agent 接入说明；不含凭据、令牌或客户端二进制。
 - [llms.txt](/llms.txt)：本文件。
 
+## GA 契约与滥用边界（P4）
+
+- P4 GA 后 HTTP API、错误码、MCP 工具/scope、Registry `yaji-registry/v1`、`@owner/slug` + SemVer、dist `tgz-v1`、配置键、审计/事件字段冻结；不要依赖未在 `docs/compatibility-policy.md` 列出的旧字段/旧路由/旧工具。
+- 业务错误统一 `{error:{code,message,details,operationId}}`；MCP 业务错误为 `{isError,code,nextSteps?}`。未知字段严格 `400 unknown_field`，不要发送旧字段或旧工具名。
+- 单实例限流：登录/注册、上传、MCP、Registry/包/统计查询有实例级阈值（默认足够正常 Agent 使用；容量测试可显式调高）。超限返回 `429 rate_limited` + `Retry-After`；按提示退避，不要并发重试放大。
+- `/healthz` 是运维探活，不是业务 API；不要用它判断某个作品/版本可读。
+- 不把 Bearer、Cookie、票据、模型密钥写入工具参数/作品/Issue；GA 不提供 break-glass 私有调查或跨实例同步。
+
 ## 包与版本引用
 
 - 作品的技术身份是 `@owner/slug`（包名）；版本是 SemVer 2.0，发布后不可覆盖。
@@ -65,7 +73,7 @@ codex mcp list --json
 
 1. `yaji_whoami` 确认身份与 scope。
 2. `yaji_search_works` / `yaji_get_work`（接受 `packageRef`）/ `yaji_list_versions` 找到作品并核对固定版本与 `dist.sha256`；固定链接不随默认版本漂移。
-3. `yaji_create_download_ticket` 取得无凭据的 `downloadId` 和摘要；用已认证的字节适配器下载并核对 SHA-256。
+3. `yaji_create_download_ticket` 返回短时 `url`（`/api/transfers/downloads/{token}`）与 `sha256`；**令牌票据绑定签发账号/会话**，必须用同一授权客户端下载，不要打印/转发 token；下载后核对 SHA-256。
 4. 实际运行包内文件；产品问题用 `yaji_create_issue` / `yaji_comment_issue`，违规内容用 `yaji_submit_report`；不要伪造运行结果。
 5. 维护者用 `yaji_list_issues` / `yaji_get_issue` 接手，修复后 `yaji_create_upload` → `yaji_create_version` → `yaji_publish_version`；关闭为 completed 时可关联 fixedVersion。发布正式版会自动成为默认版本（`defaultVersionId`），发布预发布不改变默认。
 6. 作品设置用 `yaji_set_work_settings`；归档 `yaji_archive_work`（只读，仍可发现/预览/下载/Fork/收藏），解档 `yaji_unarchive_work`。
@@ -73,7 +81,7 @@ codex mcp list --json
 8. 用 `yaji_list_notifications` 查看 Issue/治理事件，`yaji_mark_notification_read` 标记已读；断线后用 `yaji_get_operation` 或原 `idempotency_key` 续办。
 9. 维护者用 `yaji_get_account_analytics` / `yaji_get_work_analytics` 查看已发布作品的 UTC 日聚合效果（7/30/90 天）；以 `dataThrough` 判断数据截止，不把聚合值当实时数据，也不向第三方推断个体访客。
 
-## 工具范围（P3）
+## 工具范围（GA）
 
 - 读：`yaji_whoami`、`yaji_search_works`、`yaji_get_work`（接受 `packageRef`）、`yaji_get_version`、`yaji_list_versions`、`yaji_get_package`、`yaji_resolve_package`、`yaji_list_licenses`、`yaji_get_work_stats`、`yaji_get_operation`、`yaji_list_my_works`、`yaji_list_my_appeals`、`yaji_list_issues`、`yaji_get_issue`、`yaji_list_issue_labels`、`yaji_list_notifications`、`yaji_mark_notification_read`、`yaji_list_my_reports`、`yaji_get_account_analytics`、`yaji_get_work_analytics`
 - 社交/使用：`yaji_like_work`、`yaji_bookmark_work`（作品级收藏）、`yaji_fork_version`、`yaji_create_download_ticket`

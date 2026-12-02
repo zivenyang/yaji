@@ -1,0 +1,12 @@
+== P4 GA gate: log-redaction（run=20261202T2210Z-clean）==
+commit=ae86304 dirtyFiles=4
+PASS  LOG-REDACTION-UP  frontend /healthz 200（真实 nginx 路径）
+PASS  LOG-REDACTION-SENT  已发送 9 个带合成秘密标记的真实请求
+PASS  LOG-REDACTION-SELFTEST  旧格式脏日志被扫描器检出（负控有效）
+PASS  LOG-REDACTION-ACCESS-CLEAN  nginx access/error 日志无合成秘密标记且字段白名单
+PASS  LOG-REDACTION-APP-CLEAN  app/preview/oauth 日志无合成秘密标记
+PASS  LOG-REDACTION-WHITELIST  采集到 11 条白名单 access 行（日志真实生效）
+PASS  LOG-REDACTION-ERROR-PATH  app 502 错误路径的 nginx 日志不含请求内容/合成标记
+PASS  LOG-REDACTION-CLEANUP  隔离 compose project 已清理（零残留）
+PASS  SEC-EVIDENCE-REDACTION  证据脱敏后无原始凭据模式
+== RESULT log-redaction: PASS (exit=0 pass=9 fail=0 skip=0 checks=9 leak pre/post=0/0) ==

@@ -1,0 +1,16 @@
+{
+  "id": "M03.9",
+  "label": "转私后旧 Issue URL 失效 + issuesVisibility 强制 internal",
+  "method": "PATCH",
+  "path": "/api/works/wk_288hbb27cdthhbdq74h0",
+  "httpStatus": "200",
+  "bytes": 1367,
+  "sha256": "b34b18262e48c07be0784f913454166b84049595e506ded14f289b27baf90ed7",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "1367"
+  },
+  "storedBytes": 1700,
+  "storedSha256": "6eda91fd295b0d7ec58751e6c5ea6210aa6135740e4c5bd6743a13b571dac025"
+}

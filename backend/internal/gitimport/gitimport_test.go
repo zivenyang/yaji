@@ -2,6 +2,7 @@ package gitimport
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -108,6 +109,65 @@ func TestImportLocalRepo(t *testing.T) {
 	}
 	if !strings.Contains(res.Label, "Git") {
 		t.Fatalf("来源标签错误: %s", res.Label)
+	}
+}
+
+// TestImportSubdirSymlinkEscape 是 P4 复评条件性 P0 的负控：
+// 仓库内 subdir 分量是指向仓库外的符号链接时，必须拒绝导入，且不读取仓库外文件。
+// 仅使用 t.TempDir() 合成文件，不触碰任何真实敏感路径。
+func TestImportSubdirSymlinkEscape(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("需要 git 命令，跳过 Git 导入集成测试")
+	}
+	repo := t.TempDir()
+	outside := t.TempDir()
+	marker := "P4-SYMLINK-ESCAPE-MARKER"
+	if err := os.WriteFile(filepath.Join(outside, "secret-marker.txt"), []byte(marker), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(repo, "escape")); err != nil {
+		t.Skipf("当前文件系统不支持符号链接: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(repo, "pkg"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "pkg", "index.html"), []byte("<html></html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run := func(args ...string) {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = repo
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com",
+			"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	run("init", "-q", "-b", "main")
+	run("add", "-A")
+	run("commit", "-q", "-m", "init")
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	raw := "file://" + filepath.ToSlash(repo)
+	// 1) subdir=escape（仓库内符号链接指向仓库外目录）：必须拒绝。
+	res, err := Import(ctx, raw, "main", "escape", Options{AllowFile: true, Timeout: 30 * time.Second})
+	if err == nil {
+		t.Fatalf("符号链接根逃逸必须拒绝导入，实际成功 files=%d package=%d", len(res.Files), len(res.Package))
+	}
+	var ie *Error
+	if !errors.As(err, &ie) || (ie.Code != "invalid_subdir" && ie.Code != "symlink_unsupported") {
+		t.Fatalf("错误码应为 invalid_subdir/symlink_unsupported，实际 %v", err)
+	}
+	if strings.Contains(err.Error(), marker) {
+		t.Fatalf("错误信息不得包含仓库外文件内容: %v", err)
+	}
+	// 2) subdir=escape/child（中间符号链接分量）：同样必须拒绝，不能读到 secret-marker。
+	if _, err := Import(ctx, raw, "main", "escape/child", Options{AllowFile: true, Timeout: 30 * time.Second}); err == nil {
+		t.Fatal("subdir 中间符号链接分量越界必须拒绝")
+	}
+	// 3) 正常 subdir 仍可导入（正控）。
+	if res, err := Import(ctx, raw, "main", "pkg", Options{AllowFile: true, Timeout: 30 * time.Second}); err != nil || len(res.Files) != 1 {
+		t.Fatalf("正常子目录应可导入: files=%d err=%v", len(res.Files), err)
 	}
 }
 

@@ -1,0 +1,18 @@
+雅集安装后校验：project=yaji-p4-pkg-afd534，入口 http://127.0.0.1:29280，期望实例 yaji-p4-pkg-afd534，模式 strict
+PASS  compose config 可渲染
+PASS  liveness 容器 yaji-p4-pkg-afd534-postgres-1 运行中
+PASS  liveness 容器 yaji-p4-pkg-afd534-postgres-1 健康状态 healthy
+PASS  liveness 容器 yaji-p4-pkg-afd534-rustfs-1 运行中
+PASS  liveness 容器 yaji-p4-pkg-afd534-rustfs-1 健康状态 healthy
+PASS  liveness 容器 yaji-p4-pkg-afd534-app-1 运行中
+PASS  liveness 容器 yaji-p4-pkg-afd534-app-1 健康状态 healthy
+PASS  liveness 容器 yaji-p4-pkg-afd534-frontend-1 运行中
+PASS  liveness 容器 yaji-p4-pkg-afd534-frontend-1 健康状态 healthy
+等待 /healthz?mode=ready readiness（最多 120s）…
+PASS  readiness GET /healthz 200 且顶层 status=ok（依赖 database/objectStorage/analytics/mirror/migrations 全部 ok)
+PASS  liveness GET /healthz?mode=live 200
+PASS  GET / 200 且包含 SPA 挂载点
+PASS  GET /api/auth/session 200 且 instance=yaji-p4-pkg-afd534
+PASS  独立预览站 /healthz status=ok（127.0.0.1:29281）
+PASS  默认开发样例账号不存在/不可登录（HTTP 401）
+结果：PASS 15 / FAIL 0

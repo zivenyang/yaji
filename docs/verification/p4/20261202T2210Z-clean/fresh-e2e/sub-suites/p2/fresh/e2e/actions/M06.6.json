@@ -1,0 +1,34 @@
+{
+  "items": [
+    {
+      "id": "rpt_04kqobidt7hrsr553hkg",
+      "work": {
+        "id": "wk_3i0d23oijoudq3a38pt0",
+        "title": "P2 E2E 20261202T140700Z 38877 公开作品"
+      },
+      "versionId": null,
+      "category": "copyright",
+      "detail": "P2 e2e 举报详情：疑似版权问题，至少十个字符。",
+      "status": "reviewing",
+      "resolution": null,
+      "createdAt": "2026-12-02T14:07:09.983452Z",
+      "updatedAt": "2026-12-02T14:07:10.526222Z",
+      "handledAt": "2026-12-02T14:07:10.526222Z"
+    },
+    {
+      "id": "rpt_seedweeklynotes",
+      "work": {
+        "id": "wk_seedweeklynotes",
+        "title": "周报速写"
+      },
+      "versionId": "ver_seedweeklynotesv120",
+      "category": "other",
+      "detail": "当输入里没有负责人时，v1.2.0 周报的「负责人」与下周计划可能不准确。样例举报用于后台举报队列演示。",
+      "status": "open",
+      "resolution": null,
+      "createdAt": "2026-12-02T14:06:52.314007Z",
+      "updatedAt": "2026-12-02T14:06:52.314007Z",
+      "handledAt": null
+    }
+  ]
+}

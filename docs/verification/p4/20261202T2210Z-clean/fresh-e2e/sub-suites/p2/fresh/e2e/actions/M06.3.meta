@@ -1,0 +1,17 @@
+{
+  "id": "M06.3",
+  "label": "提交者只看自己 + 不含 internalReason + no-store",
+  "method": "GET",
+  "path": "/api/me/reports",
+  "httpStatus": "200",
+  "bytes": 823,
+  "sha256": "a8a1418b8f9566169872b9711ae497e0f1f2a2cca9e4a4bdd87d4269a7f5bd7c",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "823"
+  },
+  "storedBytes": 1065,
+  "storedSha256": "97e6da73c880561afadbd41c1826643531ab940d25a8772669019d883302b99c"
+}

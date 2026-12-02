@@ -1,0 +1,17 @@
+{
+  "id": "M06.8",
+  "label": "终态再处置 409 report_not_open",
+  "method": "POST",
+  "path": "/api/admin/reports/rpt_u0c87udldvd0om6bb81g/decide",
+  "httpStatus": "409",
+  "bytes": 139,
+  "sha256": "120ea42bccc993a7b6477cd3ad3363d0ab7222821a4aece6d80f84d552de4158",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "139"
+  },
+  "storedBytes": 171,
+  "storedSha256": "87d6355fe863d9c05159ba68536be8edefcd15a7737d86724008883ae1c3bcf7"
+}

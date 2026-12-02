@@ -1,0 +1,8 @@
+gate=p1-standalone
+script=scripts/p1-e2e.sh
+mode=strict (YAJI_E2E_STRICT=1)
+command=YAJI_BASE_URL=<isolated> YAJI_PREVIEW_BASE_URL=<isolated> YAJI_DEV_PASSWORD=<redacted> YAJI_E2E_ALLOWED_ORIGINS=<isolated> YAJI_E2E_EXPECT_INSTANCE_ID=<isolated> YAJI_E2E_OUT=<run>/p1-standalone bash scripts/p1-e2e.sh
+exitCode=0
+result=PASS 65 / FAIL 0 / PEND 0 / SKIP 2（白名单 N09.5/N10.5；SKIP 不计 PASS）
+fixes=N08.4 旧工具清单改为当前工具+旧工具必须不存在；N11.5 撤回票据 TTL/撤销回归已跑通
+isolation=independent compose project（yaji-p4-p1b-*）随机端口/独立库桶，结束 down -v 零残留

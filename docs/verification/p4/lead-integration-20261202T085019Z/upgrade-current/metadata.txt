@@ -1,0 +1,10 @@
+cmd=docker compose --profile stack up -d --no-build
+project=yaji
+newAppImage=sha256:64102ea9fe3e52ece1d88ce869f101eaf33e5ddf30172d3bf036bd5eb3300afe
+newFrontendImage=sha256:4c11ea05177e32c05ea15df624c684ad9d53f161da42b71b5e4f5b0ebed53776
+rollbackAppImage=sha256:df69a4695e26f078c85b0bb5c5a32f183c01c54d736ef95c1cab2dc043fd9096
+rollbackFrontendImage=sha256:50d7db4c67d3463885f296b433bfc2f24b6aedbc0d277169c79b5ab447655953
+migrationHead=16 0016_p4_retention.sql
+healthzStatus=ok
+startedUtc=2026-12-02T09:03:00Z
+exitCode=0

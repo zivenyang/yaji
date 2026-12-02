@@ -1,0 +1,6 @@
+cmd=make verify
+started=2026-12-02T08:27:32Z
+commit=a674d48215554c0228923722499e235560f9759f
+branch=p4-ga
+exitCode=0
+finished=2026-12-02T08:28:46Z

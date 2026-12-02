@@ -1,0 +1,16 @@
+{
+  "id": "M01.2",
+  "label": "匿名列表可见 + public 30s 缓存",
+  "method": "GET",
+  "path": "/api/works/wk_o3i59a75m02qagf948j0/issues",
+  "httpStatus": "200",
+  "bytes": 748,
+  "sha256": "354817cc14826b6b9b0d94703de7d60c4c9d253c036d3cd85a9524c6fb103d93",
+  "headers": {
+    "cache-control": "public, max-age=30, must-revalidate",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "748"
+  },
+  "storedBytes": 1064,
+  "storedSha256": "f4c6981c0a955d9afa3e72844b32e8ab91ea79d44c991086a3e5a08761bb884c"
+}

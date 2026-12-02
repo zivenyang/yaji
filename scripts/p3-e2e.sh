@@ -676,9 +676,10 @@ print("true" if res.get("isError") is True else "false")
 PY
 }
 
-mcp_register_client() { # mcp_register_client <redirect> → client_id
-  local redirect="$1" body
-  body="$(python3 -c 'import json,sys;print(json.dumps({"client_name":"p3-e2e","redirect_uris":[sys.argv[1]],"token_endpoint_auth_method":"none","grant_types":["authorization_code"],"response_types":["code"],"scope":"yaji:read"}))' "$redirect")"
+mcp_register_client() { # mcp_register_client <redirect> [scope] → client_id
+  # OAuth 授权收紧后：grant scope 必须 ⊆ 客户端注册 scope，因此按实际请求 scope 注册。
+  local redirect="$1" scope="${2:-yaji:read}" body
+  body="$(python3 -c 'import json,sys;print(json.dumps({"client_name":"p3-e2e","redirect_uris":[sys.argv[1]],"token_endpoint_auth_method":"none","grant_types":["authorization_code"],"response_types":["code"],"scope":sys.argv[2]}))' "$redirect" "$scope")"
   http_req POST "/oauth/register" "$body" anon
   [[ "$HTTP_CODE" == "201" || "$HTTP_CODE" == "200" ]] || return 1
   jlast client_id
@@ -686,7 +687,7 @@ mcp_register_client() { # mcp_register_client <redirect> → client_id
 
 oauth_token() { # oauth_token <auth:owner|admin|other> <scope> <redirect> → access_token
   local who="$1" scope="$2" redirect="$3" client_id pkce verifier challenge state query state_token location code tokendata
-  client_id="$(mcp_register_client "$redirect")" || return 1
+  client_id="$(mcp_register_client "$redirect" "$scope")" || return 1
   [[ -n "$client_id" && "$client_id" != "null" ]] || return 1
   pkce="$(python3 - <<'PY'
 import base64, hashlib, secrets

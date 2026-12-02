@@ -1,0 +1,8 @@
+runId=20261202T082600Z-baseline
+out=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/docs/verification/p4/20261202T082600Z-baseline
+yaji-smoke | 0 ga_with_stack_env /var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-fresh-cd0213eb/bin/yaji-smoke | exit=ga_with_stack_env /var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-fresh-cd0213eb/bin/yaji-smoke | at=2026-12-02T08:38:55Z
+p2-e2e | 0 ga_with_stack_env bash scripts/p2-e2e.sh | exit=ga_with_stack_env bash scripts/p2-e2e.sh | at=2026-12-02T08:39:10Z
+p3-e2e | 0 ga_with_stack_env bash scripts/p3-e2e.sh | exit=ga_with_stack_env bash scripts/p3-e2e.sh | at=2026-12-02T08:39:21Z
+p2-mirror-e2e | 0 ga_with_stack_env bash scripts/p2-mirror-e2e.sh | exit=ga_with_stack_env bash scripts/p2-mirror-e2e.sh | at=2026-12-02T08:41:04Z
+p3-e2e | 0 ga_with_stack_env bash scripts/p3-e2e.sh | exit=ga_with_stack_env bash scripts/p3-e2e.sh | at=2026-12-02T08:41:14Z
+p2-mirror-e2e | 2 ga_with_stack_env bash scripts/p2-mirror-e2e.sh | exit=ga_with_stack_env bash scripts/p2-mirror-e2e.sh | at=2026-12-02T08:41:14Z

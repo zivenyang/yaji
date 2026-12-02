@@ -1,0 +1,17 @@
+{
+  "id": "M01.4",
+  "label": "匿名创建 401 unauthorized",
+  "method": "POST",
+  "path": "/api/works/wk_i1nmlcccon02i7l26u8g/issues",
+  "httpStatus": "401",
+  "bytes": 121,
+  "sha256": "34fd92dae5557e986877104a8e14ab9af8921ab8dfa5a9bf4dbd32e16e8fd18e",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "121"
+  },
+  "storedBytes": 153,
+  "storedSha256": "79235b3373c29eba20857b5b811644158ac2b7ae3164e92ea5f72f3997156b48"
+}

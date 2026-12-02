@@ -1,0 +1,6 @@
+GET /api/mirror/status
+GET /api/registry/.well-known
+GET /api/registry/catalog
+GET /api/registry/packages/{owner}/{slug}[/{versionOrTag}|/{version}/dist|/{version}/files/{path...}]
+GET /healthz
+POST /api/mirror/purge

@@ -1,0 +1,25 @@
+gate=docker-smoke
+script=ga-docker-smoke.sh
+started=2026-12-02T09:11:22Z
+commit=da865c664306fa593a6cef300a9492fa485730a0
+branch=p4-ga
+worktreeDirtyFiles=15
+host=Darwin 25.6.0 arm64
+cpus=10
+go=go1.27.1
+node=v24.19.0
+pnpm=10.12.4
+docker=29.9.3
+compose=5.7.1
+chrome=158.0.8127.38 
+isolation=independent-compose-project
+project=yaji-p4-smoke-3f2bae75
+instanceId=yaji-p4-smoke-9a8d48d7
+webPort=63377
+previewPort=63378
+appDebugPort=63379
+pgPort=63380
+s3Port=63381
+images=app:64102ea9fe3e frontend:4c11ea05177e
+imageNote=镜像为当前工作树代码构建（bac6966..da865c6 无 backend/deploy 变更）；如需重建 --build
+smokePassLines=95 smokeFailLines=2

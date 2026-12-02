@@ -1,0 +1,30 @@
+{
+  "dryRun": true,
+  "generatedAt": "2026-12-02T13:10:03.061528Z",
+  "verdict": "INCOMPLETE",
+  "versionFilter": "all",
+  "objectLimit": 500,
+  "totalVersions": 19,
+  "versionsWithArtifacts": 18,
+  "versionsWithoutArtifacts": 1,
+  "objectsChecked": 71,
+  "budgetExhausted": false,
+  "unverifiedVersions": 1,
+  "noArtifactsVersions": [
+    {
+      "versionId": "ver_p4rem_legacy",
+      "workId": "wk_p4rem_legacy",
+      "workSlug": "p4rem-legacy",
+      "visibility": "private",
+      "status": "draft",
+      "semver": "0.0.1",
+      "published": false
+    }
+  ],
+  "publicImpact": {
+    "versions": 0,
+    "works": null
+  },
+  "failureCount": 0,
+  "versionsChecked": 19
+}

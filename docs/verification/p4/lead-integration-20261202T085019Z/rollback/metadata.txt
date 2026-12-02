@@ -1,0 +1,7 @@
+cmd=docker compose -f /tmp/yaji-pre-p4-compose.yml up -d --no-build app frontend
+rolledBackApp=sha256:df69a4695e26f078c85b0bb5c5a32f183c01c54d736ef95c1cab2dc043fd9096
+rolledBackFrontend=sha256:50d7db4c67d3463885f296b433bfc2f24b6aedbc0d277169c79b5ab447655953
+migrationHeadAfterRollback=16 (old code ignores 0016 additive table/indexes)
+healthz=200 analytics.status=ok
+smoke=PASS 53 / FAIL 0
+exitCode=0

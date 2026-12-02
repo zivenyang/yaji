@@ -277,3 +277,84 @@ docker compose --profile stack down -v   # 删除 yaji-postgres / yaji-rustfs �
 - P1 不提供 `YAJI_ADMIN_TAKEDOWN_APPROVAL` 双人审批（留 P2）；管理员下架直接生效并写审计。
 - 新库：容器启动会执行 0001→0013；`make docker-seed` 写入 16 个 P1 样例（含确定性 tarball/归档/下架/仅预发布）。存量库升级必须按 [P1 迁移 Runbook](p1-migration-runbook.md) 先回填，再启动新镜像。
 - Registry 只读公开包：`GET /api/registry/.well-known`；镜像 proxy/sync 在 P2。
+
+## P4 发布硬化（2026-12-02）
+
+### 容器最小权限
+
+- 全部服务 `security_opt: no-new-privileges`，json-file 日志 `max-size=10m,max-file=3`。
+- `app`/`seed`/`mirror`：只读根文件系统 + `cap_drop ALL` + tmpfs `/tmp`；`frontend`：
+  只读根 + tmpfs `/tmp,/var/run,/var/cache/nginx`，仅保留 `CHOWN/NET_BIND_SERVICE/SETGID/SETUID`
+  （nginx master 以 root 启动后 chown 缓存目录并切到 nginx worker）。
+- `postgres`：`cap_drop ALL`，仅补 `CHOWN/DAC_OVERRIDE/FOWNER/SETGID/SETUID` 供官方入口
+  chown 数据卷并切到 postgres 用户；`rustfs`：`cap_drop ALL`（镜像本身以非 root uid 运行）。
+- `rustfs` 新增 `GET /health` 健康检查；`app` 依赖 `postgres/rustfs` 均 `service_healthy`。
+
+### 镜像固定与可追溯
+
+- 开发栈与发行包均固定 PostgreSQL/`rustfs` tag+digest；构建基础镜像默认也带 digest
+  （`YAJI_GO_IMAGE/RUNTIME_IMAGE/NODE_IMAGE/NGINX_IMAGE` 可覆盖）。
+- 发行包含 `images.manifest.tsv`（image ID/RepoDigest/架构/角色），`install.sh` 启动前核对。
+
+### 隔离验收栈（不改动现有 `yaji` 项目）
+
+P4 起以下变量可覆盖，用于随机 project/端口/卷的隔离栈（配合 `COMPOSE_PROJECT_NAME` 或 `-p`）：
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `YAJI_INSTANCE_ID` | `yaji-docker` | 隔离栈必须独立；`docker-smoke` 校验 |
+| `YAJI_WEB_PORT` / `YAJI_PREVIEW_PORT` / `YAJI_APP_DEBUG_PORT` | 18080/18081/18088 | 只绑定 127.0.0.1 |
+| `YAJI_POSTGRES_PORT` / `YAJI_RUSTFS_PORT` / `YAJI_RUSTFS_CONSOLE_PORT` | 55432/59000/59001 | 避免与现有栈端口冲突 |
+| `YAJI_GITEA_PORT` | 13000 | 可选 gitea profile |
+
+示例（项目名/端口随机；结束必须 `down -v` 清理卷）：
+
+```sh
+export COMPOSE_PROJECT_NAME=yaji-p4-dev-$(openssl rand -hex 3)
+export YAJI_INSTANCE_ID=$COMPOSE_PROJECT_NAME
+export YAJI_WEB_PORT=28080 YAJI_PREVIEW_PORT=28081 YAJI_APP_DEBUG_PORT=28088
+export YAJI_POSTGRES_PORT=25532 YAJI_RUSTFS_PORT=29000 YAJI_RUSTFS_CONSOLE_PORT=29001
+export YAJI_DOCKER_PUBLIC_ORIGIN=http://localhost:28080
+export YAJI_DOCKER_PREVIEW_BASE_URL=http://127.0.0.1:28081
+docker compose --profile stack up -d --build
+# 冒烟
+YAJI_SMOKE_BASE_URL=http://localhost:28080 YAJI_PREVIEW_BASE_URL=http://127.0.0.1:28081 \
+YAJI_DOCKER_SMOKE_PROJECT=$COMPOSE_PROJECT_NAME \
+YAJI_DOCKER_SMOKE_EXPECT_INSTANCE_ID=$YAJI_INSTANCE_ID bash scripts/docker-smoke.sh
+docker compose --profile stack down -v
+```
+
+### 主站安全头（nginx）
+
+`web/nginx.conf` 现在下发：CSP、`X-Content-Type-Options: nosniff`、
+`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy`（camera/mic/geo/payment/usb）、
+以及仅在 TLS 终止（`X-Forwarded-Proto=https`）时的 HSTS。SPA/静态 location 完整下发；
+反向代理 location 不覆盖 app 自己下发的 CSP（避免 OAuth 授权页等二次 CSP 交集）。
+`web/nginx.conf` 同时是官方 nginx 镜像的 **envsubst 模板**：镜像内放在
+`/etc/nginx/templates/default.conf.template`，容器启动时由 entrypoint 生成
+`/etc/nginx/conf.d/default.conf`（只读根 + `tmpfs /etc/nginx/conf.d`）。CSP 的
+`frame-src` 由 `YAJI_PREVIEW_ORIGIN` 精确注入：dev compose 取
+`YAJI_DOCKER_PREVIEW_BASE_URL`，发行包 compose 取 `YAJI_PREVIEW_BASE_URL`（必填）。
+因此 **升级/部署必须重建 frontend 镜像**（旧镜像没有模板目录，配新 compose 会因
+`/etc/nginx/conf.d` 为空而无法提供站点）；预览站自身的 CSP/frame-ancestors 仍由 Go 下发，nginx 不覆盖。
+实测：`YAJI_PREVIEW_ORIGIN=https://preview.example.test` 时响应头为
+`frame-src 'self' https://preview.example.test`（不再放行任意 https）。
+
+### 静态门禁
+
+```sh
+make p4-release-verify   # 两个 compose 渲染 + 脚本语法 + release-build 帮助
+make p4-gates            # make verify + p4-release-verify（隔离部署/e2e/浏览器另由 QA 执行）
+```
+
+### 残余风险（P4 GA）
+
+- 未在本机验证 `make docker-smoke`（会重建镜像；时间盒内只做了发行包隔离部署+只读 smoke）。
+- nginx CSP 只做了 `nginx -t` 与响应头实测；浏览器 console 无 CSP violation 待 QA 矩阵补做。
+- 升级/回滚脚本本轮未在隔离项目演练（脚本+文档已交付，见 `docs/upgrade-deploy.md`）。
+
+### P1 复评整改（2026-12-02）
+
+- nginx access log 改为字段白名单：`$request_method $yaji_logged_uri $server_protocol $status $body_bytes_sent request_time=$request_time request_id=$request_id`；不记录对端 IP/Referer/UA/查询串，transfers/`/pv/`/`/oauth/` 固定 redact；`error_log stderr crit`。日志合成标记负控由 QA `ga-log-redaction.sh` 在最终 SHA 复跑。
+- verify-install 使用 `/healthz?mode=ready`（最终后端 degraded→503）+ 顶层 status/dependencies 严格判定；容器 liveness 单独判定；`--self-test` 覆盖 degraded/malformed/503/缺依赖负控。
+- 发行 compose 新增 DB TLS 覆盖（`YAJI_DATABASE_URL`/`YAJI_DB_SSLMODE`/`YAJI_DB_SSLROOTCERT` + CA 只读挂载）、`YAJI_RATE_LIMIT_*`、`YAJI_MIRROR_STATUS_URL`、`YAJI_PUBLISH_REVIEW`、`YAJI_TAKEDOWN_PUBLIC_STATUS` 透传。

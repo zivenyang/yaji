@@ -103,6 +103,13 @@ func Cleanup(ctx context.Context, store *db.Store, now time.Time, opts Options, 
 	}
 
 	lastStart := lastAggregateStart(ctx, tx)
+	// 复评 P1：聚合快照开始前已开始、但提交晚于快照的写入事务，其 recorded_at
+	// 可能早于 lastStart 却未被本次聚合看到。清理前额外留 5 分钟安全窗口，
+	// 宁可多留 raw，也不能删除未被聚合覆盖的事件；该窗口只影响保留期边界。
+	const cleanupRecordedSafety = 5 * time.Minute
+	if !lastStart.IsZero() {
+		lastStart = lastStart.Add(-cleanupRecordedSafety)
+	}
 	eventCond := `occurred_at < $1 and recorded_at < $2
 		and exists (select 1 from work_stats_daily d
 		             where d.work_id = analytics_events.work_id

@@ -1,0 +1,17 @@
+{
+  "id": "M10.7",
+  "label": "admin mirror 端点（configured 字段/无凭据/no-store）",
+  "method": "GET",
+  "path": "/api/admin/mirror",
+  "httpStatus": "200",
+  "bytes": 56,
+  "sha256": "dd2e47afd899a511ae8260edf241fbe967458e7a1c4ef28195c1ec18372ecf45",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "56"
+  },
+  "storedBytes": 65,
+  "storedSha256": "c60dab6f109f39a9c75fb1a3aa9f63e0152ceb5b2a52df06d4229b05b7232845"
+}

@@ -1,0 +1,240 @@
+# P4 GA 证据候选元数据
+runId=20261202T125700Z-remediation
+generatedAt=2026-12-02T13:29:39Z
+gitHead=785d18c93362bde2973ce7001cdc29424a4c13cb
+gitBranch=p4-ga
+gitDirtyFiles=209
+gitStatusBegin
+ M backend/cmd/yaji-admin/verify_storage.go
+ M backend/cmd/yaji-gc-blobs/main.go
+ M backend/cmd/yajid/main.go
+ M backend/internal/api/health.go
+ M backend/internal/api/health_test.go
+ M backend/internal/api/server.go
+ M backend/internal/auth/auth.go
+ M backend/internal/auth/auth_cookie_test.go
+ M backend/internal/config/config.go
+ M backend/internal/config/config_test.go
+ M backend/internal/contracttest/testdata/config_keys.golden
+ M backend/internal/gitimport/gitimport.go
+ M backend/internal/gitimport/gitimport_test.go
+ M backend/internal/mcp/handler.go
+ M backend/internal/mcp/handler_test.go
+ M backend/internal/oauth/oauth.go
+ M backend/internal/registry/blobs.go
+ M backend/internal/storage/storage.go
+ M deploy/release/docker-compose.yml
+ M deploy/release/install.sh
+ M deploy/release/rollback.sh
+ M deploy/release/upgrade.sh
+ M deploy/release/verify-install.sh
+ M deploy/release/yaji.env.example
+ M docker-compose.yml
+ M docs/backup-restore.md
+ M docs/data-lifecycle.md
+ M docs/ga-evidence.md
+ M docs/observability.md
+ M docs/p4-contract-inventory.md
+ M docs/security-baseline.md
+ M docs/threat-model.md
+ M docs/upgrade-rollback.md
+ M scripts/backup.sh
+ M scripts/ga-browser-cdp.mjs
+ M scripts/ga-browser.sh
+ M scripts/ga-docker-smoke.sh
+ M scripts/ga-fresh-e2e.sh
+ M scripts/ga-lib.sh
+ M scripts/ga-load.sh
+ M scripts/ga-security.sh
+ M scripts/migration-drill.sh
+ M scripts/p1-e2e.sh
+ M scripts/p2-e2e.sh
+ M scripts/p2-migration-drill.sh
+ M scripts/p3-e2e.sh
+ M scripts/release-build.sh
+ M scripts/restore.sh
+ M scripts/verify-restore.sh
+ M web/nginx.conf
+?? backend/internal/api/mcp_auth.go
+?? backend/internal/api/mcp_auth_test.go
+?? backend/internal/oauth/scope_test.go
+?? backend/internal/storage/bucket_health_test.go
+?? docs/verification/p2/20261202T130610Z-43090-migration/
+?? docs/verification/p4/.gitignore
+?? docs/verification/p4/20261202T082600Z-baseline/fresh-e2e/logs/
+?? docs/verification/p4/20261202T082600Z-baseline/fresh-e2e/run.log
+?? docs/verification/p4/20261202T082600Z-baseline/fresh-e2e/sub-suites/mirror/fresh/mirror/run.log
+?? docs/verification/p4/20261202T082600Z-baseline/fresh-e2e/sub-suites/p2/fresh/e2e/cleanup.log
+?? docs/verification/p4/20261202T082600Z-baseline/fresh-e2e/sub-suites/p2/fresh/e2e/run.log
+?? docs/verification/p4/20261202T082600Z-baseline/fresh-e2e/sub-suites/p3-e2e/aggregate-idempotent.log
+?? docs/verification/p4/20261202T082600Z-baseline/fresh-e2e/sub-suites/p3-e2e/aggregate-late-idempotent.log
+?? docs/verification/p4/20261202T082600Z-baseline/fresh-e2e/sub-suites/p3-e2e/aggregate-late.log
+?? docs/verification/p4/20261202T082600Z-baseline/fresh-e2e/sub-suites/p3-e2e/aggregate.log
+?? docs/verification/p4/20261202T082600Z-baseline/fresh-e2e/sub-suites/p3-e2e/build-cli.log
+?? docs/verification/p4/20261202T082600Z-baseline/fresh-e2e/sub-suites/p3-e2e/cleanup-dry-run.log
+?? docs/verification/p4/20261202T082600Z-baseline/fresh-e2e/sub-suites/p3-e2e/cleanup.log
+?? docs/verification/p4/20261202T082600Z-baseline/isolated-stack-debug/run.log
+?? docs/verification/p4/20261202T082600Z-baseline/isolated-stack-down/
+?? docs/verification/p4/20261202T082600Z-baseline/isolated-stack-qa/logs/
+?? docs/verification/p4/20261202T082600Z-baseline/isolated-stack-qa/run.log
+?? docs/verification/p4/20261202T082600Z-baseline/make-verify/run.log
+?? docs/verification/p4/20261202T082600Z-baseline/security/logs/
+?? docs/verification/p4/20261202T082600Z-baseline/security/run.log
+?? docs/verification/p4/20261202T084800Z-fresh/fresh-e2e/logs/
+?? docs/verification/p4/20261202T084800Z-fresh/fresh-e2e/run.log
+?? docs/verification/p4/20261202T084800Z-fresh/fresh-e2e/sub-suites/mirror/fresh/mirror/run.log
+?? docs/verification/p4/20261202T084800Z-fresh/fresh-e2e/sub-suites/p2/fresh/e2e/cleanup.log
+?? docs/verification/p4/20261202T084800Z-fresh/fresh-e2e/sub-suites/p2/fresh/e2e/run.log
+?? docs/verification/p4/20261202T084800Z-fresh/fresh-e2e/sub-suites/p3-e2e/aggregate-idempotent.log
+?? docs/verification/p4/20261202T084800Z-fresh/fresh-e2e/sub-suites/p3-e2e/aggregate-late-idempotent.log
+?? docs/verification/p4/20261202T084800Z-fresh/fresh-e2e/sub-suites/p3-e2e/aggregate-late.log
+?? docs/verification/p4/20261202T084800Z-fresh/fresh-e2e/sub-suites/p3-e2e/aggregate.log
+?? docs/verification/p4/20261202T084800Z-fresh/fresh-e2e/sub-suites/p3-e2e/build-cli.log
+?? docs/verification/p4/20261202T084800Z-fresh/fresh-e2e/sub-suites/p3-e2e/cleanup-dry-run.log
+?? docs/verification/p4/20261202T084800Z-fresh/fresh-e2e/sub-suites/p3-e2e/cleanup.log
+?? docs/verification/p4/20261202T084800Z-fresh/security/logs/
+?? docs/verification/p4/20261202T084800Z-fresh/security/run.log
+?? docs/verification/p4/20261202T085000Z-round2/browser/logs/
+?? docs/verification/p4/20261202T085000Z-round2/browser/run.log
+?? docs/verification/p4/20261202T085000Z-round2/fresh-e2e/logs/
+?? docs/verification/p4/20261202T085000Z-round2/fresh-e2e/run.log
+?? docs/verification/p4/20261202T085000Z-round2/fresh-e2e/sub-suites/mirror/fresh/mirror/run.log
+?? docs/verification/p4/20261202T085000Z-round2/fresh-e2e/sub-suites/p2/fresh/e2e/cleanup.log
+?? docs/verification/p4/20261202T085000Z-round2/fresh-e2e/sub-suites/p2/fresh/e2e/run.log
+?? docs/verification/p4/20261202T085000Z-round2/fresh-e2e/sub-suites/p3-e2e/aggregate-idempotent.log
+?? docs/verification/p4/20261202T085000Z-round2/fresh-e2e/sub-suites/p3-e2e/aggregate-late-idempotent.log
+?? docs/verification/p4/20261202T085000Z-round2/fresh-e2e/sub-suites/p3-e2e/aggregate-late.log
+?? docs/verification/p4/20261202T085000Z-round2/fresh-e2e/sub-suites/p3-e2e/aggregate.log
+?? docs/verification/p4/20261202T085000Z-round2/fresh-e2e/sub-suites/p3-e2e/build-cli.log
+?? docs/verification/p4/20261202T085000Z-round2/fresh-e2e/sub-suites/p3-e2e/cleanup-dry-run.log
+?? docs/verification/p4/20261202T085000Z-round2/fresh-e2e/sub-suites/p3-e2e/cleanup.log
+?? docs/verification/p4/20261202T085000Z-round2/govulncheck/run.log
+?? docs/verification/p4/20261202T085000Z-round2/integration-round2b/run.log
+?? docs/verification/p4/20261202T085000Z-round2/integration-run.log
+?? docs/verification/p4/20261202T085000Z-round2/integration/run.log
+?? docs/verification/p4/20261202T085000Z-round2/load/logs/
+?? docs/verification/p4/20261202T085000Z-round2/load/run.log
+?? docs/verification/p4/20261202T085000Z-round2/make-verify/run.log
+?? docs/verification/p4/20261202T085000Z-round2/migration-drill/migration/run.log
+?? docs/verification/p4/20261202T085000Z-round2/migration-drill/migration/sql/fixtures.log
+?? docs/verification/p4/20261202T085000Z-round2/migration-drill/migration/sql/migrate-base.log
+?? docs/verification/p4/20261202T085000Z-round2/migration-drill/migration/sql/migrate-empty.log
+?? docs/verification/p4/20261202T085000Z-round2/migration-drill/migration/sql/migrate-fail.log
+?? docs/verification/p4/20261202T085000Z-round2/migration-drill/migration/sql/migrate-legacy.log
+?? docs/verification/p4/20261202T085000Z-round2/migration-drill/migration/sql/migrate-plan.log
+?? docs/verification/p4/20261202T085000Z-round2/migration-drill/migration/sql/migrate-rerun.log
+?? docs/verification/p4/20261202T085000Z-round2/migration-drill/migration/sql/migrate-retry.log
+?? docs/verification/p4/20261202T085000Z-round2/migration-drill/migration/sql/reapply-0016.log
+?? docs/verification/p4/20261202T085000Z-round2/pnpm-audit/run.log
+?? docs/verification/p4/20261202T085000Z-round2/security/logs/
+?? docs/verification/p4/20261202T085000Z-round2/security/run.log
+?? docs/verification/p4/20261202T090800Z-final/browser/logs/
+?? docs/verification/p4/20261202T090800Z-final/browser/run.log
+?? docs/verification/p4/20261202T090800Z-final/docker-smoke/logs/
+?? docs/verification/p4/20261202T090800Z-final/docker-smoke/run.log
+?? docs/verification/p4/20261202T090800Z-final/fresh-e2e/logs/
+?? docs/verification/p4/20261202T090800Z-final/fresh-e2e/run.log
+?? docs/verification/p4/20261202T090800Z-final/fresh-e2e/sub-suites/mirror/fresh/mirror/run.log
+?? docs/verification/p4/20261202T090800Z-final/fresh-e2e/sub-suites/p2/fresh/e2e/cleanup.log
+?? docs/verification/p4/20261202T090800Z-final/fresh-e2e/sub-suites/p2/fresh/e2e/run.log
+?? docs/verification/p4/20261202T090800Z-final/fresh-e2e/sub-suites/p3-e2e/aggregate-idempotent.log
+?? docs/verification/p4/20261202T090800Z-final/fresh-e2e/sub-suites/p3-e2e/aggregate-late-idempotent.log
+?? docs/verification/p4/20261202T090800Z-final/fresh-e2e/sub-suites/p3-e2e/aggregate-late.log
+?? docs/verification/p4/20261202T090800Z-final/fresh-e2e/sub-suites/p3-e2e/aggregate.log
+?? docs/verification/p4/20261202T090800Z-final/fresh-e2e/sub-suites/p3-e2e/build-cli.log
+?? docs/verification/p4/20261202T090800Z-final/fresh-e2e/sub-suites/p3-e2e/cleanup-dry-run.log
+?? docs/verification/p4/20261202T090800Z-final/fresh-e2e/sub-suites/p3-e2e/cleanup.log
+?? docs/verification/p4/20261202T090800Z-final/govulncheck/run.log
+?? docs/verification/p4/20261202T090800Z-final/integration/run.log
+?? docs/verification/p4/20261202T090800Z-final/load-attempt1-duplicate-title/logs/
+?? docs/verification/p4/20261202T090800Z-final/load-attempt1-duplicate-title/run.log
+?? docs/verification/p4/20261202T090800Z-final/load/logs/
+?? docs/verification/p4/20261202T090800Z-final/load/run.log
+?? docs/verification/p4/20261202T090800Z-final/make-verify/run.log
+?? docs/verification/p4/20261202T090800Z-final/migration-drill/migration/run.log
+?? docs/verification/p4/20261202T090800Z-final/migration-drill/migration/sql/fixtures.log
+?? docs/verification/p4/20261202T090800Z-final/migration-drill/migration/sql/migrate-base.log
+?? docs/verification/p4/20261202T090800Z-final/migration-drill/migration/sql/migrate-empty.log
+?? docs/verification/p4/20261202T090800Z-final/migration-drill/migration/sql/migrate-fail.log
+?? docs/verification/p4/20261202T090800Z-final/migration-drill/migration/sql/migrate-legacy.log
+?? docs/verification/p4/20261202T090800Z-final/migration-drill/migration/sql/migrate-plan.log
+?? docs/verification/p4/20261202T090800Z-final/migration-drill/migration/sql/migrate-rerun.log
+?? docs/verification/p4/20261202T090800Z-final/migration-drill/migration/sql/migrate-retry.log
+?? docs/verification/p4/20261202T090800Z-final/migration-drill/migration/sql/reapply-0016.log
+?? docs/verification/p4/20261202T090800Z-final/pnpm-audit/run.log
+?? docs/verification/p4/20261202T090800Z-final/security/logs/
+?? docs/verification/p4/20261202T090800Z-final/security/run.log
+?? docs/verification/p4/20261202T125700Z-remediation-neg-full0/
+?? docs/verification/p4/20261202T125700Z-remediation/
+?? docs/verification/p4/data-ops-20261202T083521Z/migration/run.log
+?? docs/verification/p4/data-ops-20261202T131150Z/
+?? docs/verification/p4/data-ops-20261202T131302Z/
+?? docs/verification/p4/data-ops-20261202T131532Z/
+?? docs/verification/p4/data-ops-live1/migration/run.log
+?? docs/verification/p4/data-ops-live1/migration/sql/fixtures.log
+?? docs/verification/p4/data-ops-live1/migration/sql/migrate-base.log
+?? docs/verification/p4/data-ops-live1/migration/sql/migrate-empty.log
+?? docs/verification/p4/data-ops-live1/migration/sql/migrate-fail.log
+?? docs/verification/p4/data-ops-live1/migration/sql/migrate-legacy.log
+?? docs/verification/p4/data-ops-live1/migration/sql/migrate-plan.log
+?? docs/verification/p4/data-ops-live1/migration/sql/migrate-rerun.log
+?? docs/verification/p4/data-ops-live1/migration/sql/migrate-retry.log
+?? docs/verification/p4/data-ops-live1/migration/sql/reapply-0016.log
+?? docs/verification/p4/data-ops-live2/integration/go-test-db-migrate.log
+?? docs/verification/p4/data-ops-live2/integration/go-test-registry-orphan.log
+?? docs/verification/p4/data-ops-live2/integration/go-test-stats-retention.log
+?? docs/verification/p4/data-ops-live2/migration/run.log
+?? docs/verification/p4/data-ops-live2/migration/sql/fixtures.log
+?? docs/verification/p4/data-ops-live2/migration/sql/migrate-base.log
+?? docs/verification/p4/data-ops-live2/migration/sql/migrate-empty.log
+?? docs/verification/p4/data-ops-live2/migration/sql/migrate-fail.log
+?? docs/verification/p4/data-ops-live2/migration/sql/migrate-legacy.log
+?? docs/verification/p4/data-ops-live2/migration/sql/migrate-plan.log
+?? docs/verification/p4/data-ops-live2/migration/sql/migrate-rerun.log
+?? docs/verification/p4/data-ops-live2/migration/sql/migrate-retry.log
+?? docs/verification/p4/data-ops-live2/migration/sql/reapply-0016.log
+?? docs/verification/p4/lead-integration-20261202T085019Z/browser-current/run.log
+?? docs/verification/p4/lead-integration-20261202T085019Z/docker-smoke/run.log
+?? docs/verification/p4/lead-integration-20261202T085019Z/lifecycle/gc-dry-run.log
+?? docs/verification/p4/lead-integration-20261202T085019Z/lifecycle/orphans-dry-run.log
+?? docs/verification/p4/lead-integration-20261202T085019Z/lifecycle/reconcile-dry-run.log
+?? docs/verification/p4/lead-integration-20261202T085019Z/make-verify/run.log
+?? docs/verification/p4/lead-integration-20261202T085019Z/restore/restore.log
+?? docs/verification/p4/lead-integration-20261202T085019Z/restore/smoke.log
+?? docs/verification/p4/lead-integration-20261202T085019Z/restore/verify-restore-after-smoke.log
+?? docs/verification/p4/lead-integration-20261202T085019Z/restore/verify-restore.log
+?? docs/verification/p4/lead-integration-20261202T085019Z/reupgrade/run.log
+?? docs/verification/p4/lead-integration-20261202T085019Z/rollback/run.log
+gitStatusEnd
+go=go version go1.27.4 darwin/arm64
+node=v24.19.0
+pnpm=10.12.4
+docker=29.9.3
+compose=5.7.1
+chrome=Google Chrome 158.0.8127.107 
+runnerSha256Begin
+5e63afdacf0078b93431a2e36299b213fa12fa217256406ec65cf077a7f03dca  scripts/ga-browser.sh
+839d64e567b2268dbe3e7263c594dd8959cb3444ed3924dbdadfb48ae48f14fe  scripts/ga-docker-smoke.sh
+c20822874694fcef89f9087b21f4ebaf76ceb4da27bc6a3d8a0f96ef51d6e215  scripts/ga-evidence-bundle.sh
+97a538b2de0a3fc3b52a9d4d8bd9e29e1016ffe7ab54d4fa3021b5f99b09b88b  scripts/ga-fresh-e2e.sh
+1576d08a2ea9ac45dc4af3e1f5cdf134e923ffb934d29280f590e355eeb22c88  scripts/ga-gate-selfcheck.sh
+0200ff08cba6cd351340ba541c28671191d5466fe8363845ecbba562d6c0cfd8  scripts/ga-isolated-stack.sh
+d418c29aedb86c6cad60bcb2d078323bd81895a8fa3ba5700fe18e8b9db28cfd  scripts/ga-lib.sh
+3845bc6f66ae6be9f9eb5c60d619c15bce3308156faaf044a04ad0856321b4a1  scripts/ga-load.sh
+98ec47ac2dde403f4e666509eb6c96af0cf1adf5c4e95eb3fd8584bc1ec098f2  scripts/ga-log-redaction.sh
+8354cee7a98d9067e7e966c48433e994a1f3d77ef1214bb887280efd58240909  scripts/ga-security.sh
+6351eb93a1c121e058e2c03a50cd3fee4fe18d43f9ea82f33b753515e4c9795a  scripts/ga-load.py
+3273608153b852296f321aecc4c1126527dc692e77d4b2351c4bf4a4746bdc81  scripts/ga-security-checks.py
+b46cbf6da19f556393266b97d8b2fd5638e826a6ed73b225181df7d9849cf2ba  scripts/ga-browser-cdp.mjs
+db88addbcca1cce28a73b64bcf05287c76c404271184e2dce0d6e33a97520de1  scripts/docker-smoke.sh
+8b9ada06eafd1832aebc065a2c710c4ea1f9fa98f0f43f4b10adba77adc44f20  scripts/p1-e2e.sh
+d91cce068178a7b521406ae6ab456a6a064d9d7b1975248f93c41a05e3a1ae48  scripts/p2-e2e.sh
+af6608a65586e45e4396dfc09df4b14ed7172ab329590369cd8cf9725f269405  scripts/p3-e2e.sh
+runnerSha256End
+imagesBegin
+yaji-app:local  id=sha256:64102ea9fe3e52ece1d88ce869f101eaf33e5ddf30172d3bf036bd5eb3300afe  revision=
+yaji-frontend:local  id=sha256:4c11ea05177e32c05ea15df624c684ad9d53f161da42b71b5e4f5b0ebed53776  revision=
+yaji-frontend:p4-redactfix  id=sha256:42a4023c6784a712623b7d70d10f411fd2c97a87f036b4280957e43e6c81b0e7  revision=785d18c93362bde2973ce7001cdc29424a4c13cb
+yaji-app:p4-ga  id=sha256:64102ea9fe3e52ece1d88ce869f101eaf33e5ddf30172d3bf036bd5eb3300afe  revision=
+yaji-frontend:p4-ga  id=sha256:4c11ea05177e32c05ea15df624c684ad9d53f161da42b71b5e4f5b0ebed53776  revision=
+imagesEnd

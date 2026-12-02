@@ -1,0 +1,5 @@
+runId=20261202T090800Z-final
+out=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/docs/verification/p4/20261202T090800Z-final
+govulncheck | bash -c cd backend && PATH='/tmp/go1.27.4/bin':$PATH '/tmp/p4-bin/govulncheck' ./... | exit=0 | at=2026-12-02T09:14:58Z
+pnpm-audit | bash -c cd web && pnpm audit --prod | exit=0 | at=2026-12-02T09:15:00Z
+zip-boundary-tests | bash -c cd backend && go test ./internal/artifacts -run "TestZipSecurity|TestAnalyze12Point5MiBZip|TestBuildZipDeterministic|TestAnalyzeLimits" -count=1 -v | exit=0 | at=2026-12-02T09:15:01Z

@@ -1,0 +1,17 @@
+{
+  "id": "M05.7",
+  "label": "管理员不能治理私有作品 Issue（404）",
+  "method": "POST",
+  "path": "/api/admin/issues/iss_mtnhcaff3q14bfbpefj0/moderate",
+  "httpStatus": "404",
+  "bytes": 112,
+  "sha256": "c6bfdf22874d421c85a9f1d770d96e79d06fa2628fbd0b9c4531ceb2c5a53661",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "112"
+  },
+  "storedBytes": 144,
+  "storedSha256": "91b361e96f304792ceaaabc11c303cd0ece02b62b5e4d0261e7dd3fa424b849d"
+}

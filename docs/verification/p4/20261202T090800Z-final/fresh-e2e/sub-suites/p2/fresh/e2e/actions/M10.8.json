@@ -1,0 +1,153 @@
+{
+  "work": {
+    "id": "wk_i1nmlcccon02i7l26u8g",
+    "packageName": "@linjian/p2-e2e-20261202t091221z-55135-gong-kai-zuo-pin",
+    "title": "P2 E2E 20261202T091221Z 55135 公开作品",
+    "kind": "doc",
+    "kindStatus": "resolved",
+    "kindSource": "auto",
+    "kindConfidence": "high",
+    "docSubtype": "single",
+    "summary": "P2 e2e 自动创建，运行后清理。",
+    "owner": {
+      "id": "usr_seedlinjian",
+      "displayName": "林见"
+    },
+    "visibility": "public",
+    "state": "active",
+    "allowFork": false,
+    "allowDownload": true,
+    "showInstallCount": true,
+    "featured": false,
+    "defaultVersionId": "ver_mh95ig3rv87dt9cngkp0",
+    "latestVersion": {
+      "id": "ver_mh95ig3rv87dt9cngkp0",
+      "semver": "1.0.0",
+      "prerelease": false
+    },
+    "issues": {
+      "enabled": true,
+      "visibility": "public",
+      "openCount": 2
+    },
+    "license": {
+      "kind": "unspecified"
+    },
+    "copyright": {
+      "years": "",
+      "holder": "",
+      "notice": ""
+    },
+    "licenseConflict": false,
+    "licenseSource": "default",
+    "tags": [
+      "p2-e2e"
+    ],
+    "cover": "notes",
+    "environment": "client",
+    "network": "本地工作区",
+    "publishedAt": "2026-12-02T09:12:22.809669Z",
+    "archived": false,
+    "archivedAt": null,
+    "moderation": {
+      "state": "clear"
+    },
+    "likes": 0,
+    "liked": false,
+    "bookmarked": false,
+    "stats": {
+      "views": null,
+      "installs": 0,
+      "likes": 0,
+      "bookmarks": 0,
+      "forks": 0
+    },
+    "previewAvailable": true,
+    "forkedFrom": null,
+    "capabilities": {
+      "canFork": false,
+      "canEdit": false,
+      "canPublish": false,
+      "canArchive": false,
+      "canManageIssues": false,
+      "canAppeal": false
+    }
+  },
+  "version": {
+    "id": "ver_mh95ig3rv87dt9cngkp0",
+    "workId": "wk_i1nmlcccon02i7l26u8g",
+    "semver": "1.0.0",
+    "notes": "p2-e2e",
+    "status": "published",
+    "prerelease": false,
+    "digest": "sha256:92c14e94513437097f37336ef572f066a3cc5d8a55868a9de9bb45f651b8aa39",
+    "dist": {
+      "sha256": "sha256:eb49f040ab3c930536c1d00035e42502321396a9b7b752977d60b4eb00a6533e",
+      "size": 686,
+      "format": "tgz-v1"
+    },
+    "formatCheck": "passed",
+    "license": {
+      "kind": "unspecified"
+    },
+    "licenseSource": "default",
+    "copyright": {
+      "years": "",
+      "holder": "",
+      "notice": ""
+    },
+    "licenseConflict": false,
+    "createdAt": "2026-12-02T09:12:22.750475Z",
+    "publishedAt": "2026-12-02T09:12:22.809669Z",
+    "source": {
+      "type": "upload",
+      "label": "本地上传",
+      "commit": null
+    },
+    "preview": {
+      "kind": "document",
+      "entryPath": "hello.html"
+    },
+    "files": [
+      {
+        "path": "hello.html",
+        "size": 898,
+        "sha256": "sha256:d85742d6c1736ab35e07d4df2b42cc6ea932719b10ad9dd2f3c676b2db327d8c",
+        "contentType": "text/html; charset=utf-8",
+        "text": "<!doctype html>\n<html lang=\"zh-CN\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>P1 单 HTML 夹具</title>\n  <style>\n    body{font-family:system-ui,sans-serif;margin:2rem;line-height:1.6}\n    .card{border:1px solid #ddd;border-radius:8px;padding:1rem;max-width:40rem}\n    button{cursor:pointer}\n  </style>\n</head>\n<body>\n  <main class=\"card\">\n    <h1>P1 单 HTML 夹具</h1>\n    <p>该页面自包含：CSS/JS 内联，仅使用包内资源，无外部请求。</p>\n    <p id=\"hits\">点击次数：0</p>\n    <button id=\"hit\" type=\"button\">点我</button>\n  </main>\n  <script>\n    (function () {\n      var n = 0;\n      document.getElementById('hit').addEventListener('click', function () {\n        n += 1;\n        document.getElementById('hits').textContent = '点击次数：' + n;\n      });\n    })();\n  </script>\n</body>\n</html>\n"
+      }
+    ],
+    "requirements": [],
+    "dependencies": [],
+    "yajiManifest": {
+      "copyright": {
+        "holder": "",
+        "notice": "",
+        "years": ""
+      },
+      "dist": {
+        "contentType": "application/gzip",
+        "format": "tgz-v1",
+        "sha256": "sha256:eb49f040ab3c930536c1d00035e42502321396a9b7b752977d60b4eb00a6533e",
+        "size": 686
+      },
+      "files": [
+        {
+          "path": "hello.html",
+          "sha256": "sha256:d85742d6c1736ab35e07d4df2b42cc6ea932719b10ad9dd2f3c676b2db327d8c",
+          "size": 898
+        }
+      ],
+      "kind": "doc",
+      "license": {
+        "kind": "unspecified"
+      },
+      "package": "@linjian/p2-e2e-20261202t091221z-55135-gong-kai-zuo-pin",
+      "schema": "yaji/package-manifest/v1",
+      "tool": "yaji-dist/1",
+      "version": "1.0.0"
+    },
+    "taskSpec": null,
+    "evidence": []
+  }
+}

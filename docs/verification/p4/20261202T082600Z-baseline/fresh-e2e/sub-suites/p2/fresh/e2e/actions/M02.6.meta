@@ -1,0 +1,16 @@
+{
+  "id": "M02.6",
+  "label": "所有者软删他人评论",
+  "method": "GET",
+  "path": "/api/works/wk_ig0s4sq7phpf0080nr80/issues/1",
+  "httpStatus": "200",
+  "bytes": 1186,
+  "sha256": "cfa12a9047e5623a9942f70543f0a700375ce3e5066fa57df45af956079cc904",
+  "headers": {
+    "cache-control": "public, max-age=30, must-revalidate",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "1186"
+  },
+  "storedBytes": 1619,
+  "storedSha256": "61d79df3e868fdf3dbda49181322eb79d2388756d8fc379fba09344a5b0f6f6d"
+}

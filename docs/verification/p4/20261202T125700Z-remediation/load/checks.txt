@@ -1,0 +1,19 @@
+PASS  ISO-STACK-UP  独立 compose project 就绪（yaji-p4-load-b1eda311，PG:65447 S3:65445 app:65453）
+PASS  ISO-STACK-EMPTY-DB  安装前空库（public tables=0）
+PASS  ISO-STACK-INSTANCE  实例 ID 校验通过（yaji-p4-load-b1eda311）
+PASS  ISO-STACK-SEED  启动迁移+seed 完成（head=16 users=3 works=16）
+PASS  LOAD-health  场景 health P95=10.9ms errRate=0.0000 rps=1485.2
+PASS  LOAD-discovery  场景 discovery P95=14.7ms errRate=0.0000 rps=1160.8
+PASS  LOAD-detail  场景 detail P95=8.8ms errRate=0.0000 rps=1324.2
+PASS  LOAD-registry  场景 registry P95=3.4ms errRate=0.0000 rps=3645.7
+PASS  LOAD-tarball  场景 tarball P95=7.4ms errRate=0.0000 rps=1815.0
+PASS  LOAD-analytics  场景 analytics P95=8.4ms errRate=0.0000 rps=1660.9
+PASS  LOAD-issues  场景 issues P95=5.6ms errRate=0.0000 rps=2460.5
+PASS  LOAD-mcp  场景 mcp P95=8.0ms errRate=0.0000 rps=1293.3
+PASS  LOAD-publish  场景 publish P95=19.9ms errRate=0.0000 rps=524.0
+PASS  LOAD-upload  场景 upload P95=25.4ms errRate=0.0000 rps=501.3
+PASS  LOAD-issue-create  场景 issue-create P95=35.0ms errRate=0.0000 rps=224.0
+PASS  LOAD-SUMMARY  11 场景结果齐全且 SUMMARY pass=11 fail=0（rows=11）
+PASS  LOAD-OVERALL  压测全部场景通过（exit=0 + SUMMARY 校验）
+PASS  ISO-STACK-CLEANUP  隔离栈清理完成（container/volume/network 无残留）
+PASS  SEC-EVIDENCE-REDACTION  证据脱敏后无原始凭据模式

@@ -1,0 +1,8 @@
+gate=p2-standalone
+script=scripts/p2-e2e.sh
+mode=strict (YAJI_E2E_STRICT=1)
+command=YAJI_E2E_BASE_URL=<isolated> YAJI_E2E_EXPECT_INSTANCE_ID=<isolated> YAJI_E2E_ALLOWED_ORIGINS=<isolated> YAJI_P2_EVIDENCE_ROOT=<run>/standalone-p2-final YAJI_P2_RUN_ID=p2 bash scripts/p2-e2e.sh
+exitCode=0
+result=PASS=102 FAIL=0 SKIP=0
+fixes=证据 actions/*.meta 的 OAuth state 查询参数改为落盘前脱敏（P1-09）
+evidence=standalone-p2-final/p2/e2e/{result.txt,run.log,checks...}

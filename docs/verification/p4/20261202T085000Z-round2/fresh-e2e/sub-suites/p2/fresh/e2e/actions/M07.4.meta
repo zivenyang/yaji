@@ -1,0 +1,16 @@
+{
+  "id": "M07.4",
+  "label": "不能标记他人通知",
+  "method": "GET",
+  "path": "/api/me/notifications?limit=100",
+  "httpStatus": "200",
+  "bytes": 5518,
+  "sha256": "eccf76bd78824ccc9ee66df189b97b05562fc9ec908a0ca17ada8df207ca6719",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization"
+  },
+  "storedBytes": 7346,
+  "storedSha256": "026389399166f304aac427123f541f4ce696141e7668c30114fb9da61cd1fbab"
+}

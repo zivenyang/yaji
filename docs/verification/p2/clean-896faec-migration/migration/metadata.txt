@@ -1,0 +1,18 @@
+script=p2-migration-drill.sh
+runId=clean-896faec-migration
+tag=migration
+mode=live
+startedAt=2026-12-02T14:10:39Z
+gitCommit=ae86304f920c16534e7fd11c5fde4bde0263e0fe
+gitBranch=p4-ga
+pgImage=postgres:16-alpine
+migrationsDir=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/backend/migrations
+evidenceDir=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/docs/verification/p2/clean-896faec-migration/migration
+psql=/opt/homebrew/opt/libpq/bin/psql
+pgDump=/opt/homebrew/opt/libpq/bin/pg_dump
+docker=/usr/local/bin/docker
+go=/tmp/go1.27.4/bin/go
+bootstrap=2026-12-02T14:10:39Z
+finishedAt=2026-12-02T14:11:00Z
+pass=60 fail=0 skip=0 blocked=0 checks=60
+result=PASS

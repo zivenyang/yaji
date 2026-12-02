@@ -8,6 +8,8 @@
 
 > **实施进度（2026-11-30）：** 第一批真实链路已在本地实现并复跑：Go + PostgreSQL + RustFS、不可变版本/摘要、反馈修复闭环、OAuth/MCP、Fork、独立预览与撤回、Web 接通。Claude Code 2.1.318 与 Codex CLI 0.171.0-alpha.13.2 **已使用本机自定义模型参数**完成两条独立跨客户端链路（Claude 使用者→Codex 维护者→Claude 复核；Codex 使用者→Claude 维护者→Codex 复核），未使用 Claude/OpenAI 官方账号登录；证据见[双 Agent 端到端验收](agent-e2e-acceptance.md)。仍**未**做私有传输/断线/首次公开审批的模型实测；OIDC、组织 LDAP/AD 现场、可信外部审批、`linux/amd64`、生产 TLS/容量仍未验收。本批已完成 Mock LDAP（真实 LDAPS、45/45）、HTTPS Gitea + 内网 CA（含证书不受信失败）、离线发行包断网冷启动、官方 MCP 边界（确定性客户端）与 PostgreSQL+RustFS 备份恢复；证据见[内网首版验收记录](intranet-release-acceptance.md)。前后端 Docker、Web 中英/黑白主题与复审 P1/P2 修复证据见[Docker 与主题验收记录](docker-i18n-verification.md)和[复审修复验收记录](review-fix-verification.md)。本文第 3 节两条切片的全部现场门槛仍未满足，不能据此称首版完成。
 
+> **P4 GA 收口进度（2026-12-02）：** P4 本地门禁与阶段评审曾通过，但 **2026-12-02 独立复评 REJECT**，当前处于整改中，不得称 GA 完成：兼容性基线冻结（`docs/compatibility-policy.md`、`docs/ga-checklist.md`、contract golden）、迁移 head 0016（0016 只增/幂等，0001–0015 未改写）、迁移 dry-run/失败回滚/空库+存量升级、数据保留清理与孤儿扫描、安全基线（弱默认校验/安全头/CSRF/scope/限流/日志脱敏/依赖扫描）、`/healthz` 依赖摘要、备份→全新实例恢复（P2/P3 表/对象 SHA/私有权限/smoke）、单实例容量压测、发布硬化（compose/离线包/升级/回滚/全新部署）与浏览器 1440/390/320 明暗中英。证据索引：`docs/ga-evidence.md`、`docs/verification/p4/`（fresh/round2/final/lead-integration/data-ops）、`docs/verification/p1-remediation/integration-runs/final-da865c6/`。**复评阻断**：恢复目标隔离、public 安全配置、正式旧包升级/回滚、readiness、门禁假 PASS、恢复验证范围、dry-run 写、镜像绑定、发行 env、OAuth/MCP、日志脱敏、契约/Agent/证据等，见 `docs/review/p4-independent-review-2026-12-02.md` 与 GA checklist；整改后必须在新 SHA 重新独立复评。
+
 
 **评审日期：** 2026 年 11 月 29 日。**范围：** 产品方案、Agent 产品契约、制品规范、Web 骨架与后台。现有项目只有 React 演示与方案文档；本轮没有接入真实身份服务、Git、对象存储、官方 MCP 或生产预览服务。
 

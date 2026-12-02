@@ -1,0 +1,4 @@
+scripts/restore.sh bash_n=0
+scripts/verify-restore.sh bash_n=0
+scripts/backup.sh bash_n=0
+scripts/migration-drill.sh bash_n=0

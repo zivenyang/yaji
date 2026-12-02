@@ -1,0 +1,6 @@
+cmd: PATH=/tmp/go1.27.4/bin:$PATH make verify
+started=2026-12-02T09:08:22Z
+commit=da865c664306fa593a6cef300a9492fa485730a0
+go=go version go1.27.4 darwin/arm64
+exitCode=0
+finished=2026-12-02T09:08:50Z

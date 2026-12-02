@@ -1,0 +1,11 @@
+time=2026-12-02T14:10:50.238Z level=INFO msg="统计聚合 worker 启动" interval=5m0s cleanupInterval=24h0m0s lookbackDays=7 eventRetentionDays=30 aggregateRetentionMonths=24
+time=2026-12-02T14:10:50.238Z level=INFO msg=预览站已启动 addr=0.0.0.0:8089 baseUrl=http://127.0.0.1:55676 enabled=true
+time=2026-12-02T14:10:50.239Z level=INFO msg=雅集主站已启动 addr=0.0.0.0:8088 instance=yaji-p4-redact-ea0a1b6c mode=intranet previewEnabled=true webDist=""
+time=2026-12-02T14:10:50.340Z level=INFO msg=统计日聚合完成 startDay=2026-11-03 endDay=2026-12-02 workRows=0 versionRows=0 referrerRows=0 reconciled=0 reconcileSkipped=0
+time=2026-12-02T14:10:53.290Z level=INFO msg=http method=GET pattern=/ status=200 ms=10 requestId=req_rrsro62mtu5p42rbcjs0 operationId=""
+time=2026-12-02T14:10:58.365Z level=INFO msg=http method=GET pattern=/ status=200 ms=28 requestId=req_g8hfo5ma52vakallnnc0 operationId=""
+time=2026-12-02T14:10:59.263Z level=INFO msg=http method=GET pattern=/ status=200 ms=4 requestId=req_npsmm95lqceik78t9po0 operationId=""
+time=2026-12-02T14:10:59.373Z level=INFO msg=http method=GET pattern=/ status=200 ms=33 requestId=req_jp4dp878u9e99ju6mpcg operationId=""
+time=2026-12-02T14:10:59.457Z level=INFO msg=http method=GET pattern=/ status=404 ms=5 requestId=req_8nmb2blq1svqjfbj8de0 operationId=""
+time=2026-12-02T14:10:59.493Z level=INFO msg=http method=GET pattern=/ status=404 ms=4 requestId=req_vut9rajp22egf7clj39g operationId=""
+time=2026-12-02T14:10:59.595Z level=INFO msg=http method=GET pattern=/ status=401 ms=9 requestId=req_afrrj1462mcbi4fffdv0 operationId=""

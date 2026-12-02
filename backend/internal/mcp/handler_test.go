@@ -104,3 +104,96 @@ func TestMCPLifecycle(t *testing.T) {
 
 // 避免未使用导入。
 var _ = auth.ScopeRead
+
+// TestMCPToolCallRateLimit 验证 tools/call 的实例级限流：超限返回 HTTP 429 +
+// JSON-RPC error code=rate_limited + Retry-After；tools/list 不受影响。
+func TestMCPToolCallRateLimit(t *testing.T) {
+	h := testHandler()
+	h.RateLimiter = httpx.NewRateLimiter(1)
+	ts := httptest.NewServer(h)
+	defer ts.Close()
+
+	post := func(body string) (*http.Response, map[string]any) {
+		req, _ := http.NewRequest(http.MethodPost, ts.URL, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer good")
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out map[string]any
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		resp.Body.Close()
+		return resp, out
+	}
+	// tools/list 不计入 tools/call 限流。
+	if resp, _ := post(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`); resp.StatusCode != 200 {
+		t.Fatalf("tools/list 应 200，实际 %d", resp.StatusCode)
+	}
+	if resp, out := post(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"yaji_whoami","arguments":{}}}`); resp.StatusCode != 200 || out["result"] == nil {
+		t.Fatalf("首次 tools/call 应成功，实际 %d %v", resp.StatusCode, out)
+	}
+	resp, out := post(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"yaji_whoami","arguments":{}}}`)
+	if resp.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("超限 tools/call 应 429，实际 %d", resp.StatusCode)
+	}
+	if resp.Header.Get("Retry-After") == "" {
+		t.Fatal("429 必须带 Retry-After")
+	}
+	errObj, _ := out["error"].(map[string]any)
+	data, _ := errObj["data"].(map[string]any)
+	if data["code"] != "rate_limited" {
+		t.Fatalf("JSON-RPC error data.code 应为 rate_limited: %v", out)
+	}
+}
+
+type adminProbeBackend struct{}
+
+func (adminProbeBackend) Tools() []Tool {
+	return []Tool{
+		{Name: "yaji_admin_probe", Description: "admin only", Scope: auth.ScopeAdmin, InputSchema: map[string]any{"type": "object"}},
+	}
+}
+
+func (adminProbeBackend) CallTool(r *http.Request, actor *auth.Actor, name string, args json.RawMessage, idem string) (map[string]any, *ToolError) {
+	return map[string]any{"status": "ok"}, nil
+}
+
+// TestMCPAdminToolRequiresRoleAndScope 验证 admin 工具双条件：
+// token 有 yaji:admin scope 但账号不是 admin → 403；两者都满足 → 允许。
+func TestMCPAdminToolRequiresRoleAndScope(t *testing.T) {
+	makeHandler := func(role string) *Handler {
+		return &Handler{
+			Backend: adminProbeBackend{},
+			Origin:  "http://127.0.0.1:8088",
+			Authenticate: func(r *http.Request) (*auth.Actor, *httpx.APIError) {
+				return &auth.Actor{
+					User:     model.User{ID: "usr_probe", Username: "probe", Role: role, Status: "active"},
+					AuthType: auth.AuthBearer,
+					Scopes:   map[string]bool{auth.ScopeAdmin: true},
+				}, nil
+			},
+		}
+	}
+	post := func(h *Handler) (*http.Response, map[string]any) {
+		ts := httptest.NewServer(h)
+		defer ts.Close()
+		req, _ := http.NewRequest(http.MethodPost, ts.URL,
+			strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"yaji_admin_probe","arguments":{}}}`))
+		req.Header.Set("Authorization", "Bearer probe")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out map[string]any
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		resp.Body.Close()
+		return resp, out
+	}
+	if resp, out := post(makeHandler("member")); resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("member + admin scope 必须 403，实际 %d %v", resp.StatusCode, out)
+	}
+	if resp, out := post(makeHandler("admin")); resp.StatusCode != http.StatusOK || out["result"] == nil {
+		t.Fatalf("admin + admin scope 应允许，实际 %d %v", resp.StatusCode, out)
+	}
+}

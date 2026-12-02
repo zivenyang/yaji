@@ -1,0 +1,6 @@
+== compose 渲染：开发栈（全部 profile，不启动） ==
+docker compose --profile stack --profile gitea --profile ldap-test --profile mirror config --quiet
+== compose 渲染：发行包（临时无秘密 env，不启动） ==
+== 发行脚本 shell 语法 ==
+== release-build 帮助/参数入口 ==
+p4-release-verify: PASS（静态；隔离部署/升级回滚见 docs/upgrade-deploy.md）

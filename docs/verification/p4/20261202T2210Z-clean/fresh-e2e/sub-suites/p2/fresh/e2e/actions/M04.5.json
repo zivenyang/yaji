@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "issue_locked",
+    "message": "Issue 已锁定，仅作品所有者或管理员可以评论",
+    "details": {},
+    "operationId": "op_e81u4ifnsaq7v36uo5e0"
+  }
+}

@@ -115,7 +115,7 @@ func (s *Server) idempotencyMiddleware(next http.Handler) http.Handler {
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		r.ContentLength = int64(len(body))
 		hash := sha256.Sum256(body)
-		principal := "anon:" + shortHash(clientIP(r))
+		principal := "anon:" + shortHash(s.realClientIP(r))
 		if a := s.actor(r); a != nil {
 			principal = "user:" + a.User.ID
 		}

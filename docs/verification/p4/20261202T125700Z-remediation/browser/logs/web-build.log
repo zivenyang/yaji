@@ -1,0 +1,36 @@
+
+> yaji-web@0.1.0 build /Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/web
+> tsc --noEmit && vite build
+
+vite v8.4.0 building client environment for production...
+transforming...
+✓ 2004 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                 1.82 kB │ gzip:   0.86 kB
+dist/assets/index-DRhoKDvy.css                 86.93 kB │ gzip:  14.54 kB
+dist/assets/terminal-CuVDeLYT.js                0.15 kB │ gzip:   0.15 kB
+dist/assets/arrow-left-DMT8TCoH.js              0.15 kB │ gzip:   0.15 kB
+dist/assets/chart-no-axes-column-DFgqCLU_.js    0.19 kB │ gzip:   0.16 kB
+dist/assets/ellipsis-CnBMmBqg.js                0.21 kB │ gzip:   0.15 kB
+dist/assets/copy-DOkoMaak.js                    0.22 kB │ gzip:   0.20 kB
+dist/assets/external-link-C9oOAeZ7.js           0.24 kB │ gzip:   0.19 kB
+dist/assets/table-DyyeBIAO.js                   1.41 kB │ gzip:   0.52 kB
+dist/assets/report-dialog-CFlW0csi.js           3.77 kB │ gzip:   1.63 kB
+dist/assets/notifications-nBizCUmm.js           5.53 kB │ gzip:   2.02 kB
+dist/assets/agent-connect-CKFOHXYI.js           6.83 kB │ gzip:   1.68 kB
+dist/assets/user-space-CGSpZJLw.js              8.09 kB │ gzip:   2.87 kB
+dist/assets/preview-sample-RU_EHtL6.js         13.00 kB │ gzip:   3.44 kB
+dist/assets/analytics-Dq-Mdlpc.js              22.30 kB │ gzip:   5.28 kB
+dist/assets/issues-c6WeJPwP.js                 44.81 kB │ gzip:   9.91 kB
+dist/assets/admin-DLI1S2bI.js                  45.29 kB │ gzip:   8.86 kB
+dist/assets/work-detail-DWGlcCAq.js            45.76 kB │ gzip:  11.04 kB
+dist/assets/studio-emEiGwRs.js                 65.22 kB │ gzip:  16.25 kB
+dist/assets/index-CEt2QaAb.js                 830.22 kB │ gzip: 247.93 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 299ms

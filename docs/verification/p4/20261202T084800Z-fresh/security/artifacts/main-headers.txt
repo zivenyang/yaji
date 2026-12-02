@@ -1,0 +1,12 @@
+HTTP/1.1 200 OK
+Accept-Ranges: bytes
+Content-Length: 1823
+Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:57894; form-action 'self'; manifest-src 'self'
+Content-Type: text/html; charset=utf-8
+Last-Modified: Wed, 02 Dec 2026 08:28:46 GMT
+Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+Referrer-Policy: strict-origin-when-cross-origin
+X-Content-Type-Options: nosniff
+X-Request-Id: req_9d6283to0gjd0as7odsg
+Date: Wed, 02 Dec 2026 08:45:41 GMT
+

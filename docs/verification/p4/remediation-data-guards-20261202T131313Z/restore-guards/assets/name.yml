@@ -1,0 +1,3 @@
+volumes:
+  yaji-postgres:
+    name: p4-guard-decoy-volume

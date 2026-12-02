@@ -1,0 +1,263 @@
+cd backend && go vet ./... && go build ./...
+cd backend && env -u YAJI_TEST_DATABASE_URL -u YAJI_TEST_S3_ENDPOINT -u YAJI_TEST_S3_BUCKET \
+		-u YAJI_TEST_S3_ACCESS_KEY -u YAJI_TEST_S3_SECRET_KEY -u YAJI_TEST_ISOLATION -u YAJI_TEST_ISOLATED_RUN_ID \
+		YAJI_DISABLE_INTEGRATION=1 go test ./... -count=1 -short
+?   	yaji/cmd/yaji-admin	[no test files]
+?   	yaji/cmd/yaji-analytics	[no test files]
+?   	yaji/cmd/yaji-analytics-cleanup	[no test files]
+?   	yaji/cmd/yaji-backfill-p1	[no test files]
+?   	yaji/cmd/yaji-gc-blobs	[no test files]
+?   	yaji/cmd/yaji-migrate-storage	[no test files]
+ok  	yaji/cmd/yaji-mirror	0.483s
+?   	yaji/cmd/yaji-seed	[no test files]
+?   	yaji/cmd/yaji-smoke	[no test files]
+?   	yaji/cmd/yajid	[no test files]
+ok  	yaji/internal/analytics	0.654s
+ok  	yaji/internal/api	0.467s
+ok  	yaji/internal/architecture	0.677s
+ok  	yaji/internal/artifacts	1.268s
+ok  	yaji/internal/auth	1.186s
+ok  	yaji/internal/config	1.069s
+ok  	yaji/internal/contracttest	1.396s
+ok  	yaji/internal/db	1.318s
+ok  	yaji/internal/dist	1.468s
+ok  	yaji/internal/gitimport	1.784s
+ok  	yaji/internal/httpx	1.636s
+?   	yaji/internal/ids	[no test files]
+ok  	yaji/internal/issues	1.854s
+ok  	yaji/internal/ldap	1.831s
+ok  	yaji/internal/legaldoc	1.558s
+ok  	yaji/internal/mcp	1.614s
+ok  	yaji/internal/migrate	1.787s
+ok  	yaji/internal/mirror	3.409s
+ok  	yaji/internal/model	1.944s
+ok  	yaji/internal/notifications	1.939s
+ok  	yaji/internal/oauth	1.849s
+ok  	yaji/internal/packageid	1.898s
+ok  	yaji/internal/packages	2.024s
+ok  	yaji/internal/pkgmanifest	2.062s
+ok  	yaji/internal/policy	2.062s
+?   	yaji/internal/preview	[no test files]
+ok  	yaji/internal/registry	2.219s
+ok  	yaji/internal/reports	2.218s
+ok  	yaji/internal/secretscan	2.076s
+?   	yaji/internal/seed	[no test files]
+ok  	yaji/internal/semver	2.053s
+ok  	yaji/internal/stats	2.138s
+ok  	yaji/internal/storage	2.137s
+ok  	yaji/internal/typedetect	2.062s
+ok  	yaji/internal/versionpipe	1.918s
+ok  	yaji/internal/workstate	1.596s
+?   	yaji/migrations	[no test files]
+cd backend && YAJI_ARCH_STRICT_ROUTES=1 go test ./internal/architecture -count=1
+ok  	yaji/internal/architecture	0.287s
+cd web && pnpm typecheck
+
+> yaji-web@0.1.0 typecheck /Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/web
+> tsc --noEmit
+
+cd web && pnpm test
+
+> yaji-web@0.1.0 test /Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/web
+> node --experimental-strip-types --test tests/*.test.ts
+
+✔ malformed or missing targets never select a different work or version for moderation (3.611833ms)
+✔ admin command denies wrong actor and incomplete confirmation without success audit (2.485042ms)
+✔ retry applies once, and neither duplicate nor stale command adds an audit entry (0.294875ms)
+✔ withdrawal suppresses only the chosen public version and does not retarget fixed links (0.945666ms)
+✔ disabling a member affects demo sign-in, while recovery accounts cannot be disabled (0.134083ms)
+✔ strategy edit validates Git host, preserves deployment mode, and refuses stale input (1.782291ms)
+✔ connection helpers use the current origin and do not embed credentials (2.734917ms)
+✔ llms.txt guides agents to the MCP endpoint and connection kit (7.954125ms)
+✔ range helpers accept only the three frozen contract ranges (2.919875ms)
+✔ percent renders null/NaN as an em dash and never as 0% (61.320417ms)
+✔ conversion rate is null when the denominator is zero (0.450709ms)
+✔ day labels always interpret YYYY-MM-DD as UTC, not the host time zone (10.607083ms)
+✔ traffic empty-state only when all ten metrics are zero (0.38375ms)
+✔ recent 30-day rows are sorted descending by UTC day, server order is not mutated (1.40925ms)
+✔ referrer labels localize frozen sources and external:<host> shows only the host (0.297458ms)
+✔ number formatting is locale aware and fails closed for non-finite values (0.470542ms)
+✔ writes send cookies and the readable CSRF cookie as X-CSRF-Token (35.320708ms)
+✔ only detail view requests carry analytics headers; other metadata reads do not (0.757292ms)
+✔ bookmarks are work-level: PUT without versionId and DELETE, saved feed keeps work status (0.830083ms)
+✔ archive, restore and permanent delete use the work lifecycle endpoints and return the WorkCard (0.429416ms)
+✔ package resolution and availability use the /api/packages routes (1.120916ms)
+✔ owner and admin governance endpoints use the P1 takedown/appeal routes (4.003459ms)
+✔ multipart upload skeleton sends the part digest header and completes with the total digest (1.622542ms)
+✔ createVersion sends either artifact bytes or a completed uploadId (1.400125ms)
+✔ licenses, work stats and registry file text use the real read-only routes (1.490042ms)
+✔ a 401 notifies the session provider and keeps the unified error fields (0.927667ms)
+✔ a failed login does not clear the current session (2.152875ms)
+✔ network failures are surfaced as a retryable API error (0.713166ms)
+✔ updateWork sends legalDefaults as part of the documented work patch (0.648ms)
+✔ updateWork rejects unknown legacy fields locally and never sends a compatibility PATCH (0.28725ms)
+✔ session mapping keeps the real user/role/instance and reads publishReview with auto fallback (1.276958ms)
+✔ list responses accept both {items,nextCursor} and a bare array (1.606542ms)
+✔ P1 work cards map package name, three states, default/latest pointers, legal snapshot, stats and capabilities (0.417666ms)
+✔ takedown overrides archive; a pending kind stays null instead of being invented (0.626334ms)
+✔ version mapping keeps prerelease/dist/license/copyright and the collection preview (0.645417ms)
+✔ upload results add detection/legal fields without pretending they were confirmed (0.488583ms)
+✔ publish results expose only the recomputed default/latest pointers (0.209125ms)
+✔ work-level bookmarks no longer carry a fixed version or version status (0.24525ms)
+✔ WorkView mapping accepts {work,version} and flattened card+version envelopes (0.391708ms)
+✔ fixed-version selection never falls back to the default version (0.412084ms)
+✔ version channel helpers distinguish stable, prerelease-only and no version (0.21825ms)
+✔ capability helpers honor the P1 state matrix (0.249459ms)
+✔ a 202 manual-mode response exposes approvalId and does not claim the work changed (0.2445ms)
+✔ moderation detail, appeals and admin moderation map the frozen P1 shapes (0.670083ms)
+✔ real API package/registry/license/stats shapes map without inventing fields (3.989458ms)
+✔ admin appeals with only owner id fall back to the id instead of a placeholder (0.392708ms)
+✔ admin overview maps the governance counters and tolerates documented aliases (3.141542ms)
+✔ package metadata and resolution follow artifact-registry fields (2.810833ms)
+✔ registry health maps the frozen read-only summary (0.205084ms)
+✔ audit, job and approval mapping keep their existing fields (0.285875ms)
+✔ error parsing keeps operation ids and recognizes work_taken_down (0.219834ms)
+✔ user profile mapping keeps social counts (0.233333ms)
+✔ legal detection keeps reloaded candidates, suggested values and warnings (0.325375ms)
+✔ prerelease mapping honors explicit flags, v prefix and build metadata (0.333875ms)
+✔ fixed version matching accepts only a complete normalized SemVer, including build metadata (0.434041ms)
+✔ latest/default pointer comparison normalizes the allowed v prefix (0.406542ms)
+✔ manual approval UI shows only for publishReview=manual (auto is the default path) (1.370375ms)
+✔ own pending approvals filter by requester and never include someone else (0.447375ms)
+✔ draft gates distinguish missing fields from the format/check engine (4.738375ms)
+✔ withdrawing recommended does not silently switch to an older version (0.124375ms)
+✔ private works follow separate read boundaries (0.075959ms)
+✔ only an absent version query follows the recommendation (0.38525ms)
+✔ a Fork copies only the requested public version into an independent private work (0.89775ms)
+✔ feed and detail share the same aggregate likes, without changing seed counts (0.221291ms)
+✔ only failed jobs within attempt budget can be queued again (0.119541ms)
+✔ work tags are optional, deduplicated and limited to five in drafts and existing works (0.744ms)
+✔ public tag choices exclude private and unavailable works; multi-select matches any tag (14.213791ms)
+✔ interactive and document previews use the same file text as the selected version (0.751667ms)
+✔ bundled Skill and MCP examples show original manifests without claiming validation (0.59575ms)
+✔ manual evidence is attached only to the selected published Skill version by its maintainer (0.166209ms)
+✔ download authorization is separate from read-only text access (1.421709ms)
+✔ mobile bar shows download only when the package is available (0.148167ms)
+✔ feed snapshot keys are stable and include the browse state (2.04125ms)
+✔ feed snapshots keep cards, cursor and reading position, then expire (2.785042ms)
+✔ feed snapshots keep only the eight most recently used filter states (0.270375ms)
+✔ patching scroll for an unknown or evicted filter state is a no-op (0.127916ms)
+✔ snapshot writes belong only to the resolved request key and a newer response (0.559791ms)
+✔ English catalog covers every Chinese key and missing keys fall back to Chinese (3.657458ms)
+✔ translate returns the selected locale and supports {name} interpolation (0.418375ms)
+✔ language resolution prefers stored, then the browser, then zh-CN (0.598875ms)
+✔ Intl date and time formatting follows the active locale and is pure (44.447209ms)
+✔ backend error codes get English messages while unknown codes keep the server message (2.799417ms)
+✔ P1 publish and governance error codes are mapped in both locales (6.906125ms)
+✔ user-facing Chinese copy never uses 制品 as the main noun (18.218875ms)
+✔ shared label helpers translate stable server enums (1.03825ms)
+✔ Apache license prose is not rendered as the copyright holder (3.127042ms)
+✔ saved and fixed-version copy is work-level and uses default-version terminology (0.959792ms)
+✔ legal warning copy is localized and obsolete recommended-version wording is gone (2.681333ms)
+✔ legal defaults build a PATCH payload that only pre-fills new versions (0.456167ms)
+✔ an empty legal-defaults form is explicit rather than silently inventing a license (0.062ms)
+✔ an empty SPDX id does not produce an invalid spdx defaults payload (0.054292ms)
+✔ the settings form seeds from the current work snapshot but does not touch historical versions (1.15825ms)
+✔ Apache license prose must not be shown as a copyright holder (2.389583ms)
+✔ reloaded version details take precedence over stale upload-time detection (0.248709ms)
+✔ upload plan keeps ≤10MiB single files on the artifact path and everything else multipart (2.238833ms)
+✔ sha256Hex matches the known vector and part digests are 64 hex characters (9.516875ms)
+✔ multipart upload hashes the whole ZIP, slices parts, reports progress and clears the session (10.436292ms)
+✔ a stored session resumes with GET status and only uploads missing parts (0.756125ms)
+✔ a part failure is retried up to three attempts before succeeding (3.411208ms)
+✔ expired sessions are recreated instead of resuming (0.380875ms)
+✔ an already-completed stored session returns without re-uploading (0.128208ms)
+✔ localStorage store tolerates missing storage and round-trips sessions (0.746708ms)
+✔ issue mapping keeps public shape, labels, assignees and capabilities (3.169416ms)
+✔ issue list keeps open/closed counts from the server and falls back to the page (3.19875ms)
+✔ issue detail maps comments/timeline and write responses unwrap {issue} (0.274292ms)
+✔ visibility/write helper blocks anonymous, archived, taken-down, disabled, hidden and locked writes (12.689041ms)
+✔ report mapping keeps the reporter-facing shape and the admin shape separate (0.212625ms)
+✔ notification payload whitelist drops reporter/private fields and unreadCount stays authoritative (1.45875ms)
+✔ mirror health never invents values when the mirror is not configured (4.355125ms)
+✔ me stats (P2) read issuesSubmitted/reportsSubmitted and ignore legacy feedbackSubmitted (5.999291ms)
+✔ P2 error codes are localized in both languages (0.8765ms)
+✔ timeline/report labels render only whitelisted payload fields (0.943666ms)
+✔ package names are scoped @owner/slug and never guessed (2.072ms)
+✔ semver helpers default prerelease from the suffix and normalise refs without a leading v (0.655792ms)
+✔ API paths encode owner and slug segments and never build a raw @ path (0.258625ms)
+✔ download/file URLs use the real GET routes and lock the exact version (0.393542ms)
+✔ publishing a lower stable must not claim it became the default version (0.558083ms)
+✔ a stable version that actually becomes default uses the API defaultVersionId (0.063667ms)
+✔ pre-release publishes keep pointing at the existing stable and never invent a default (0.056542ms)
+✔ a missing default pointer is reported honestly instead of claiming a default (0.047917ms)
+✔ saved cards link to the work default version, never a fixed version (2.009166ms)
+✔ unreadable bookmarks are classified by work state, not by version withdrawal (2.955958ms)
+✔ saved-feed filters apply only the requested q/kind/env/tags and keep unusable matching entries (0.783ms)
+✔ hiding archived works also filters the saved feed client-side (0.420583ms)
+✔ saved order is the default and client-side sorting keeps the same items (0.591583ms)
+✔ discovery items never carry bookmark state (0.108042ms)
+✔ legal target stays on the requested ready version instead of always taking the first ready (0.768458ms)
+✔ temporary upload legal data never backfills another ready version (0.945291ms)
+✔ stored theme wins, otherwise the system preference decides (0.989792ms)
+✔ toggle flips between the two supported themes (0.272833ms)
+✔ applyTheme toggles the dark class and color-scheme on the root (0.245125ms)
+✔ system preference reader tolerates missing or throwing matchMedia (0.158291ms)
+✔ document entry falls back from a null server entry to README/SKILL/prompt candidates (1.112833ms)
+✔ file entry prefers prompt files and otherwise the first markdown file (0.200834ms)
+✔ public published versions are eligible for the registry file fallback (0.26975ms)
+✔ an explicit collection main document is labelled even when another README exists (0.081583ms)
+✔ only a web preview with a concrete entry can open the ticket-backed immersive route (0.074333ms)
+✔ detail file text is used as a read-only fallback without a download request (0.069083ms)
+✔ classifyViewPath returns only the frozen referrer categories (0.415458ms)
+✔ classifyViewUrl keeps only external domain, never path/query (0.234916ms)
+✔ internal link clicks inherit the current page category, not the destination (0.122375ms)
+✔ classifyViewUrl treats same host over another scheme as external domain (0.044083ms)
+✔ report entry follows P2 visibility: archived works stay reportable, private/taken-down works do not (0.360375ms)
+✔ issues entry is shown only when the work enables issues (0.117125ms)
+✔ only a prerelease-only default page exposes the work-level bookmark action (0.056833ms)
+✔ pre-release packages require an explicit second confirmation before download (0.048459ms)
+✔ the P1 work PATCH decoder accepts only current fields (0.703417ms)
+✔ unknown PATCH fields fail with unknown_field and are never migrated (0.229ms)
+✔ crc32 matches the standard check vector and empty input (0.425333ms)
+✔ store ZIP is deterministic, uncompressed, UTF-8 and permission-normalised (0.892167ms)
+✔ empty directories are preserved and parent directories are generated (0.180875ms)
+✔ case variants are distinct paths while exact duplicates are rejected (0.279834ms)
+✔ path safety rejects absolute paths, traversal, NUL and symlinks (0.135625ms)
+✔ filesToZipEntries strips the selected root folder and keeps nested paths (0.255208ms)
+✔ createStoreZip returns an application/zip Blob with the same bytes (0.189333ms)
+ℹ tests 155
+ℹ suites 0
+ℹ pass 155
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 589.076291
+cd web && pnpm build
+
+> yaji-web@0.1.0 build /Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/web
+> tsc --noEmit && vite build
+
+vite v8.4.0 building client environment for production...
+transforming...
+✓ 2004 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                 1.82 kB │ gzip:   0.86 kB
+dist/assets/index-DRhoKDvy.css                 86.93 kB │ gzip:  14.54 kB
+dist/assets/terminal-CuVDeLYT.js                0.15 kB │ gzip:   0.15 kB
+dist/assets/arrow-left-DMT8TCoH.js              0.15 kB │ gzip:   0.15 kB
+dist/assets/chart-no-axes-column-DFgqCLU_.js    0.19 kB │ gzip:   0.16 kB
+dist/assets/ellipsis-CnBMmBqg.js                0.21 kB │ gzip:   0.15 kB
+dist/assets/copy-DOkoMaak.js                    0.22 kB │ gzip:   0.20 kB
+dist/assets/external-link-C9oOAeZ7.js           0.24 kB │ gzip:   0.19 kB
+dist/assets/table-DyyeBIAO.js                   1.41 kB │ gzip:   0.52 kB
+dist/assets/report-dialog-CFlW0csi.js           3.77 kB │ gzip:   1.63 kB
+dist/assets/notifications-nBizCUmm.js           5.53 kB │ gzip:   2.02 kB
+dist/assets/agent-connect-CKFOHXYI.js           6.83 kB │ gzip:   1.68 kB
+dist/assets/user-space-CGSpZJLw.js              8.09 kB │ gzip:   2.87 kB
+dist/assets/preview-sample-RU_EHtL6.js         13.00 kB │ gzip:   3.44 kB
+dist/assets/analytics-Dq-Mdlpc.js              22.30 kB │ gzip:   5.28 kB
+dist/assets/issues-c6WeJPwP.js                 44.81 kB │ gzip:   9.91 kB
+dist/assets/admin-DLI1S2bI.js                  45.29 kB │ gzip:   8.86 kB
+dist/assets/work-detail-DWGlcCAq.js            45.76 kB │ gzip:  11.04 kB
+dist/assets/studio-emEiGwRs.js                 65.22 kB │ gzip:  16.25 kB
+dist/assets/index-CEt2QaAb.js                 830.22 kB │ gzip: 247.93 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 353ms

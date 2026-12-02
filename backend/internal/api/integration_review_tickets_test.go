@@ -44,6 +44,8 @@ func oauthFlowScope(t *testing.T, c *testClient, redirect, scope string) (access
 	t.Helper()
 	status, regOut, _ := c.json(http.MethodPost, "/oauth/register", map[string]any{
 		"client_name": "integration-review", "redirect_uris": []string{redirect}, "token_endpoint_auth_method": "none",
+		// P4 复评：授权只授予“请求 ∩ 客户端注册 ∩ 会话”的交集；测试客户端必须显式注册请求 scope。
+		"scope": scope,
 	}, nil)
 	if status != http.StatusCreated {
 		t.Fatalf("OAuth 注册失败: %d %+v", status, regOut)

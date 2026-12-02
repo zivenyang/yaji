@@ -1,0 +1,106 @@
+雅集 P4 迁移演练（mode=live）
+证据目录：/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/docs/verification/p4/20261202T2210Z-clean/migration-drill/migration
+9c3bd7076aa1f84fa190a3954140ed2d49b5246d56d7363d9386a729959b9a9a
+84c9b3760e2d52d62ea38e6bb6f732fac4c7d7d916038a2e5439b261f4c3131f
+一次性隔离 PG：container=yaji-p4-drill-0b0c9caf-pg db=yaji_p4_drill_0b0c9caf port=55729 psql=local
+
+== S1 空库 0001→head（真实迁移器一次跑完） ==
+PASS  s1_really_empty  空库初始无业务表（=0）
+PASS  s1_migrator_all  空库 0001→head 迁移成功
+PASS  s1_migration_count  空库迁移记录 16 个版本（=16）
+PASS  s1_head  空库 head=16（=16）
+PASS  s1_checksums  空库所有迁移记录都有 checksum（=0）
+PASS  s1_retention_table  空库创建 retention_job_state（=1）
+PASS  s1_retention_seed  retention_job_state 种子 4 行（=4）
+PASS  s1_p4_indexes  空库 0016 索引 5/5（=5）
+
+== S2 P2/P3 存量库（0001→0015 + fixture）→ head ==
+PASS  s2_base_migrations  0001→0015 在隔离库应用成功
+PASS  s2_base_head  存量库升级前 head=15（=15）
+PASS  s2_before_0016  升级前无 0016 表（确认不是空跑）（=t）
+PASS  s2_migrator_upgrade  存量库升级到 head 成功
+PASS  upgrade_migration_count  存量库迁移后记录 16 个版本（=16）
+PASS  upgrade_head  迁移 head=16（=16）
+PASS  upgrade_checksums  所有迁移记录都有 checksum（旧历史自动回填）（=0）
+PASS  upgrade_retention_table  0016 retention_job_state 已创建（=t）
+PASS  upgrade_retention_seed  retention_job_state 种子 4 行（=4）
+PASS  upgrade_p2_issue  P2 Issue/fixedVersion/状态保留（=1）
+PASS  upgrade_p2_comment  P2 Issue 评论保留（=1）
+PASS  upgrade_p2_report  P2 举报内部理由保留（=1）
+PASS  upgrade_p2_notification  P2 通知 payload 保留（=1）
+PASS  upgrade_audit  审计记录保留（=1）
+PASS  upgrade_tickets  下载/预览票据保留（=2）
+PASS  upgrade_upload  上传会话与临时 key 保留（=1）
+PASS  upgrade_p3_events  P3 原始事件保留（=2）
+PASS  upgrade_p3_daily  P3 作品日聚合保留（=1）
+PASS  upgrade_p3_version_daily  P3 版本日聚合保留（=1）
+PASS  upgrade_p3_baseline  P3 计数基线保留（=1）
+PASS  upgrade_p3_job_state  P3 analytics job 状态保留（=2）
+PASS  upgrade_p4_indexes  0016 过期扫描索引 5/5 存在（=5）
+tableCounts.works=2
+tableCounts.workVersions=2
+tableCounts.issues=1
+tableCounts.reports=1
+tableCounts.notifications=1
+tableCounts.workStatsDaily=1
+
+== S3 dry-run 零写（migrate-plan 只读） ==
+PASS  s3_plan_exit  migrate-plan 退出码 0（只读成功）
+PASS  s3_no_new_migration  dry-run 后 schema_migrations 不前进（count）（=15）
+PASS  s3_head_unchanged  dry-run 后 head 仍为 15（=15）
+PASS  s3_no_0016_table  dry-run 后 0016 表仍未创建（零写）（=t）
+PASS  s3_plan_json  计划输出 pending 0016 + 校验和 + 预计语句数（pending=1 version=16 statements=14 sha256=1e79b16b3927c73e2d80d88be52b920ba36e04abb763ccd5aded8bf9a8130ea7）
+PASS  s3_plan_unrecorded  计划报告旧库 15 个未记录校验和（将回填）
+
+== S4 0016 失败整体回滚 + 修复后可重试 ==
+PASS  s4_failure_nonzero  0016 失败时迁移器非零退出（rc=1）
+PASS  s4_no_partial_0016  失败后 schema_migrations 未前进（head=15）（=15）
+PASS  s4_p2p3_intact  失败后 P2/P3 fixture 未丢失（=3）
+PASS  s4_conflict_untouched  失败未半建/半改冲突表（仍缺 status 列）（=0）
+PASS  s4_retry  修复后重试迁移成功（库可重试，不需要重建）
+PASS  s4_retry_head  重试后 head=16（=16）
+PASS  upgrade_migration_count  存量库迁移后记录 16 个版本（=16）
+PASS  upgrade_head  迁移 head=16（=16）
+PASS  upgrade_checksums  所有迁移记录都有 checksum（旧历史自动回填）（=0）
+PASS  upgrade_retention_table  0016 retention_job_state 已创建（=t）
+PASS  upgrade_retention_seed  retention_job_state 种子 4 行（=4）
+PASS  upgrade_p2_issue  P2 Issue/fixedVersion/状态保留（=1）
+PASS  upgrade_p2_comment  P2 Issue 评论保留（=1）
+PASS  upgrade_p2_report  P2 举报内部理由保留（=1）
+PASS  upgrade_p2_notification  P2 通知 payload 保留（=1）
+PASS  upgrade_audit  审计记录保留（=1）
+PASS  upgrade_tickets  下载/预览票据保留（=2）
+PASS  upgrade_upload  上传会话与临时 key 保留（=1）
+PASS  upgrade_p3_events  P3 原始事件保留（=2）
+PASS  upgrade_p3_daily  P3 作品日聚合保留（=1）
+PASS  upgrade_p3_version_daily  P3 版本日聚合保留（=1）
+PASS  upgrade_p3_baseline  P3 计数基线保留（=1）
+PASS  upgrade_p3_job_state  P3 analytics job 状态保留（=2）
+PASS  upgrade_p4_indexes  0016 过期扫描索引 5/5 存在（=5）
+tableCounts.works=2
+tableCounts.workVersions=2
+tableCounts.issues=1
+tableCounts.reports=1
+tableCounts.notifications=1
+tableCounts.workStatsDaily=1
+
+== S5 幂等：迁移器重跑 + 0016 SQL 手工复跑 ==
+PASS  s5_rerun  迁移器在 head 库重跑成功
+PASS  s5_rerun_no_new  重跑不新增迁移记录（=16）
+PASS  s5_0016_reapply  0016 SQL 手工复跑幂等（create/insert if not exists）
+PASS  s5_seed_no_dup  复跑后 job 种子仍为 4 行（=4）
+PASS  s5_indexes_stable  复跑后 5 个索引仍存在（=5）
+
+== S6 EXPLAIN：0016 索引可被实际清理 SQL 使用 ==
+PASS  s6_uploads_expiry  过期上传扫描走 uploads_expiry_idx（使用 uploads_expiry_idx）
+PASS  s6_uploads_used  已消费上传回收走 uploads_used_cleanup_idx（使用 uploads_used_cleanup_idx）
+PASS  s6_download_tickets  过期下载票据清理走 download_tickets_expiry_idx（使用 download_tickets_expiry_idx）
+PASS  s6_preview_tickets  过期预览票据清理走 preview_tickets_expiry_idx（使用 preview_tickets_expiry_idx）
+PASS  s6_notifications  通知保留清理走 notifications_created_idx（使用 notifications_created_idx）
+PASS  s6_audit  审计保留清理复用既有 audit_created_idx（使用 audit_created_idx）
+
+== 汇总 ==
+PASS=71 FAIL=0 SKIP=0 BLOCKED=0
+迁移演练通过：空库/存量升级/dry-run 零写/失败回滚/幂等/索引 EXPLAIN 全部真实断言通过。
+yaji-p4-drill-0b0c9caf-pg
+yaji-p4-drill-0b0c9caf-net

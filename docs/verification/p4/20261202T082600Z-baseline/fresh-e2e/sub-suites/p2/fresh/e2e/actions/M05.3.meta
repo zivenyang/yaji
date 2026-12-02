@@ -1,0 +1,17 @@
+{
+  "id": "M05.3",
+  "label": "管理员删除违规评论",
+  "method": "GET",
+  "path": "/api/works/wk_ig0s4sq7phpf0080nr80/issues/1",
+  "httpStatus": "200",
+  "bytes": 1810,
+  "sha256": "8981a5b3feb2aa3a0870a337c8d11954eef38ecd9c23098e31df4b68473a4d4b",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "1810"
+  },
+  "storedBytes": 2543,
+  "storedSha256": "da9395d49def71950bb152ef1f314708298cde188181d2c6e6a4ffaa54392c6c"
+}

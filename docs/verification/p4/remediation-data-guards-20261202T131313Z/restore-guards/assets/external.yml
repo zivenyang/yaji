@@ -1,0 +1,4 @@
+volumes:
+  yaji-postgres:
+    external: true
+    name: p4-guard-decoy-volume

@@ -1,0 +1,6 @@
+restore_readonly_check:
+  restored_project=yaji-p4fix-rb-b9b141
+  restored_head=15
+  restored_health_http=200
+  tableCounts=all_zero (matches v2 metadata tableCounts)
+  p4_verify_storage=not_required_by_lead; restore.sh --skip-verify used, head/counts/health checked manually

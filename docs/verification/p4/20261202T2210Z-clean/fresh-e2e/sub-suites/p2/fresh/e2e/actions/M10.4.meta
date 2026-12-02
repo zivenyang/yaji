@@ -1,0 +1,15 @@
+{
+  "id": "M10.4",
+  "label": "公开 IssueView 字段完整且无私有字段",
+  "method": "GET",
+  "path": "/api/works/wk_3i0d23oijoudq3a38pt0/issues?limit=100",
+  "httpStatus": "200",
+  "bytes": 2192,
+  "sha256": "4bff683d5c16aa107624db63e3bf16603a6f2fc4b0c6baa9cc7164ddc2f677e1",
+  "headers": {
+    "cache-control": "public, max-age=30, must-revalidate",
+    "content-type": "application/json; charset=utf-8"
+  },
+  "storedBytes": 3157,
+  "storedSha256": "23140ec3e0916050b86fd64e3d6a3a58c9f029b61adcc6ba19183664781083e8"
+}

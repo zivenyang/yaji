@@ -1,0 +1,11 @@
+backup=/Users/yangziwen/yaji-backups/p4-preupgrade-v2-20261202T085831Z
+backupMigrationHead=15
+restoreProject=yaji-p4-restore-c912be
+restoredAppImage=yaji-app:local sha256:64102ea9fe3e52ece1d88ce869f101eaf33e5ddf30172d3bf036bd5eb3300afe
+postRestoreMigrationHead=16
+verify=first verify-restore PASS (health/head drift allowed/object SHA-256 10 dist versions 37 objects/P2/P3/private/bucket)
+smoke=PASS 53 / FAIL 0
+note=verify-restore after smoke has higher audit/blob/upload counts because smoke created data; first run is authoritative for restore integrity.
+exitCode=0
+finishedUtc=2026-12-02T09:07:18Z
+autoVerifyNote=first automatic verify-restore failed at migration_head due an unquoted ${applied} bash bug; fixed in a8cf1db, then manual verify-restore PASS (same evidence log)

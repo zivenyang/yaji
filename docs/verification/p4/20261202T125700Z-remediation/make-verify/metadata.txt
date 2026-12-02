@@ -1,0 +1,6 @@
+cmd: PATH=/tmp/go1.27.4/bin:$PATH make verify
+started=2026-12-02T13:28:12Z
+commit=785d18c93362bde2973ce7001cdc29424a4c13cb
+dirty=208
+exitCode=0
+finished=2026-12-02T13:28:40Z

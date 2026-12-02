@@ -1,0 +1,13 @@
+PASS  self-test ok（预期 PASS，实际 PASS）
+PASS  self-test ok-mirror-configured（预期 PASS，实际 PASS）
+PASS  self-test degraded-s3（预期 FAIL，实际 FAIL）
+PASS  self-test degraded-worker-error（预期 FAIL，实际 FAIL）
+PASS  self-test degraded-mirror-configured（预期 FAIL，实际 FAIL）
+PASS  self-test degraded-migrations（预期 FAIL，实际 FAIL）
+PASS  self-test missing-dependencies（预期 FAIL，实际 FAIL）
+PASS  self-test malformed-json（预期 FAIL，实际 FAIL）
+PASS  self-test http-503（预期 FAIL，实际 FAIL）
+PASS  self-test legacy-ok-strict（预期 FAIL，实际 FAIL）
+PASS  self-test legacy-ok-legacy（预期 PASS，实际 PASS）
+PASS  self-test instance-mismatch（预期 FAIL，实际 FAIL）
+self-test 结果：PASS 12 / FAIL 0

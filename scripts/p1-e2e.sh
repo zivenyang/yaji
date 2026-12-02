@@ -1996,7 +1996,7 @@ print("\n".join(t.get("name","") for t in tools if isinstance(t,dict)))
 PY
 )"
   [[ -n "$names" ]] || { CHECK_REASON="tools/list 没有工具"; return 1; }
-  local required=(yaji_create_work yaji_create_upload yaji_create_version yaji_publish_version yaji_archive_work yaji_unarchive_work yaji_bookmark_work yaji_get_work yaji_get_package yaji_resolve_package yaji_set_version_legal yaji_get_work_stats yaji_admin_takedown_work yaji_admin_restore_work yaji_submit_report yaji_list_my_reports yaji_get_feedback yaji_list_reports yaji_dismiss_report)
+  local required=(yaji_create_work yaji_create_upload yaji_create_version yaji_publish_version yaji_archive_work yaji_unarchive_work yaji_bookmark_work yaji_get_work yaji_get_package yaji_resolve_package yaji_set_version_legal yaji_get_work_stats yaji_admin_takedown_work yaji_admin_restore_work yaji_submit_report yaji_list_my_reports yaji_list_reports yaji_admin_decide_report)
   local missing=() t
   for t in "${required[@]}"; do
     if ! grep -qx "$t" <<<"$names"; then missing+=("$t"); fi

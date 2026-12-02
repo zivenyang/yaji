@@ -1,0 +1,13 @@
+runId=remediation-final
+isolation=1
+gitCommit=8989e9613635c7ab75dfd42fe180f0dd15406e3d
+gitBranch=p4-ga
+project=yaji-it-4ad44e72
+network=yaji-it-4ad44e72-net
+dbName=yaji_it_4ad44e72
+bucket=yaji-it-4ad44e72
+anonVolumes=e8786c6118e5dbe0c651a793cb6ae6de560126375226dbf70b9e34f0a5383b3e f9ef24e252ec327886f80a8707f6c3bc51f2cbc963681ee35b342ceb073bb80a
+pgPort=51864
+rustfsPort=51865
+testExit=0
+cleanupFailures=0

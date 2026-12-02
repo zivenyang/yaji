@@ -1,0 +1,100 @@
+{
+  "jsonrpc": "2.0",
+  "id": 91,
+  "result": {
+    "content": [
+      {
+        "text": "{\"nextSteps\":[\"用 yaji_comment_issue 参与讨论；作者用 yaji_update_issue 编辑/关闭/重开\",\"锁定 Issue 仅所有者/管理员可评论\"],\"object\":{\"comments\":[{\"author\":{\"displayName\":\"林见\",\"id\":\"usr_seedlinjian\"},\"body\":\"Agent 评论\",\"createdAt\":\"2026-12-02T13:20:17.224042Z\",\"editedAt\":null,\"id\":\"cmt_eg5llsjcr4gl70k506n0\",\"issueId\":\"iss_ec13b11er2c2v4h6rm00\"}],\"issue\":{\"assignees\":[],\"author\":{\"displayName\":\"林见\",\"id\":\"usr_seedlinjian\"},\"body\":\"MCP 全流程\",\"capabilities\":{\"canClose\":false,\"canComment\":true,\"canDelete\":true,\"canEdit\":true,\"canLock\":true,\"canManage\":true,\"canReopen\":true,\"canSetVisibility\":true},\"closedAt\":\"2026-12-02T13:20:17.300815Z\",\"closedBy\":\"usr_seedlinjian\",\"commentCount\":1,\"createdAt\":\"2026-12-02T13:20:17.11911Z\",\"editedAt\":null,\"fixedVersionId\":null,\"hidden\":false,\"id\":\"iss_ec13b11er2c2v4h6rm00\",\"labels\":[],\"locked\":false,\"number\":1,\"state\":\"closed\",\"stateReason\":\"completed\",\"title\":\"Agent 创建的内部 Issue\",\"updatedAt\":\"2026-12-02T13:20:17.300815Z\",\"versionContextId\":null,\"visibility\":\"internal\",\"workId\":\"wk_6ir36qa83sfr5jgr18dg\"},\"timeline\":[{\"actor\":{\"displayName\":\"林见\",\"id\":\"usr_seedlinjian\"},\"createdAt\":\"2026-12-02T13:20:17.11911Z\",\"id\":\"evt_i1as8ovcurjcv7nbv7q0\",\"payload\":{\"number\":1,\"visibility\":\"internal\"},\"type\":\"opened\"},{\"actor\":{\"displayName\":\"林见\",\"id\":\"usr_seedlinjian\"},\"createdAt\":\"2026-12-02T13:20:17.300815Z\",\"id\":\"evt_bvkat723th6ae3v0h8a0\",\"payload\":{\"stateReason\":\"completed\"},\"type\":\"closed\"}]},\"objectId\":\"wk_6ir36qa83sfr5jgr18dg\",\"operationId\":\"op_v933tfhijpl44euu2ibg\",\"status\":\"ok\"}",
+        "type": "text"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "nextSteps": [
+        "用 yaji_comment_issue 参与讨论；作者用 yaji_update_issue 编辑/关闭/重开",
+        "锁定 Issue 仅所有者/管理员可评论"
+      ],
+      "object": {
+        "comments": [
+          {
+            "author": {
+              "displayName": "林见",
+              "id": "usr_seedlinjian"
+            },
+            "body": "Agent 评论",
+            "createdAt": "2026-12-02T13:20:17.224042Z",
+            "editedAt": null,
+            "id": "cmt_eg5llsjcr4gl70k506n0",
+            "issueId": "iss_ec13b11er2c2v4h6rm00"
+          }
+        ],
+        "issue": {
+          "assignees": [],
+          "author": {
+            "displayName": "林见",
+            "id": "usr_seedlinjian"
+          },
+          "body": "MCP 全流程",
+          "capabilities": {
+            "canClose": false,
+            "canComment": true,
+            "canDelete": true,
+            "canEdit": true,
+            "canLock": true,
+            "canManage": true,
+            "canReopen": true,
+            "canSetVisibility": true
+          },
+          "closedAt": "2026-12-02T13:20:17.300815Z",
+          "closedBy": "usr_seedlinjian",
+          "commentCount": 1,
+          "createdAt": "2026-12-02T13:20:17.11911Z",
+          "editedAt": null,
+          "fixedVersionId": null,
+          "hidden": false,
+          "id": "iss_ec13b11er2c2v4h6rm00",
+          "labels": [],
+          "locked": false,
+          "number": 1,
+          "state": "closed",
+          "stateReason": "completed",
+          "title": "Agent 创建的内部 Issue",
+          "updatedAt": "2026-12-02T13:20:17.300815Z",
+          "versionContextId": null,
+          "visibility": "internal",
+          "workId": "wk_6ir36qa83sfr5jgr18dg"
+        },
+        "timeline": [
+          {
+            "actor": {
+              "displayName": "林见",
+              "id": "usr_seedlinjian"
+            },
+            "createdAt": "2026-12-02T13:20:17.11911Z",
+            "id": "evt_i1as8ovcurjcv7nbv7q0",
+            "payload": {
+              "number": 1,
+              "visibility": "internal"
+            },
+            "type": "opened"
+          },
+          {
+            "actor": {
+              "displayName": "林见",
+              "id": "usr_seedlinjian"
+            },
+            "createdAt": "2026-12-02T13:20:17.300815Z",
+            "id": "evt_bvkat723th6ae3v0h8a0",
+            "payload": {
+              "stateReason": "completed"
+            },
+            "type": "closed"
+          }
+        ]
+      },
+      "objectId": "wk_6ir36qa83sfr5jgr18dg",
+      "operationId": "op_v933tfhijpl44euu2ibg",
+      "status": "ok"
+    }
+  }
+}

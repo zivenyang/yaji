@@ -1,0 +1,6 @@
+services:
+  postgres:
+    volumes: !override
+      - type: volume
+        source: yaji-postgres
+        target: /var/lib/postgresql

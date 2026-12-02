@@ -1,0 +1,8 @@
+gate=security
+result=PASS
+exitCode=0
+pass=99
+fail=0
+skip=0
+finished=2026-12-02T09:15:15Z
+evidence=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/docs/verification/p4/20261202T090800Z-final/security

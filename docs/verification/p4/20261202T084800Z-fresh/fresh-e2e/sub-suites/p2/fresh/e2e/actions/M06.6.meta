@@ -1,0 +1,17 @@
+{
+  "id": "M06.6",
+  "label": "处置 reviewing（提交者可见状态/结论）",
+  "method": "GET",
+  "path": "/api/me/reports",
+  "httpStatus": "200",
+  "bytes": 851,
+  "sha256": "99ec715c04c9b98d84aaaefa813ee1b8b90df40a902d9655dbb9fdae302aeb22",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "851"
+  },
+  "storedBytes": 1093,
+  "storedSha256": "da27f94af52dcfa9bfa5f1ab2e3ca871b57b76c1f42fd2bd226d553b1914babb"
+}

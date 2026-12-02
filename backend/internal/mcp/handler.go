@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"yaji/internal/auth"
@@ -47,6 +48,9 @@ type Handler struct {
 	Origin       string
 	Authenticate func(*http.Request) (*auth.Actor, *httpx.APIError)
 	Logger       *slog.Logger
+	// RateLimiter 是 tools/call 的实例级滥用边界（可 nil=禁用）。
+	// 由进程入口按 YAJI_RATE_LIMIT_MCP_PER_MIN 构造；key 为账号 ID。
+	RateLimiter *httpx.RateLimiter
 }
 
 type rpcRequest struct {
@@ -150,6 +154,21 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleToolCall(w http.ResponseWriter, r *http.Request, actor *auth.Actor, req rpcRequest) {
+	if h.RateLimiter != nil && h.RateLimiter.Enabled() {
+		if ok, retryAfter := h.RateLimiter.Allow("mcp:" + actor.User.ID); !ok {
+			seconds := int(retryAfter.Seconds())
+			if seconds < 1 {
+				seconds = 1
+			}
+			w.Header().Set("Retry-After", strconv.Itoa(seconds))
+			h.writeRPCStatus(w, http.StatusTooManyRequests, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{
+				Code: -32029, Message: "请求过于频繁，请稍后重试",
+				Data: map[string]any{"code": "rate_limited", "retryAfterSeconds": seconds,
+					"nextSteps": []string{"等待 Retry-After 秒后重试；批量调用请降低并发"}},
+			}})
+			return
+		}
+	}
 	var params struct {
 		Name      string          `json:"name"`
 		Arguments json.RawMessage `json:"arguments"`
@@ -178,6 +197,15 @@ func (h *Handler) handleToolCall(w http.ResponseWriter, r *http.Request, actor *
 		h.writeRPCStatus(w, http.StatusForbidden, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{
 			Code: -32003, Message: "授权作用域不足，需要 " + tool.Scope,
 			Data: map[string]any{"code": "insufficient_scope", "requiredScope": tool.Scope, "nextSteps": []string{"重新完成 OAuth 授权并请求 scope " + tool.Scope + " 后重试"}},
+		}})
+		return
+	}
+	// admin 工具要求“token 具备 yaji:admin scope”且“账号角色为 admin”双条件；
+	// 角色本身不推导 scope，也不得用 Web Cookie 会话替代 Bearer 授权。
+	if tool.Scope == auth.ScopeAdmin && !actor.IsAdmin() {
+		h.writeRPCStatus(w, http.StatusForbidden, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{
+			Code: -32003, Message: "需要管理员角色与 yaji:admin 授权",
+			Data: map[string]any{"code": "forbidden", "requiredScope": tool.Scope, "nextSteps": []string{"使用管理员账号重新完成 OAuth 授权（scope 含 yaji:admin）"}},
 		}})
 		return
 	}

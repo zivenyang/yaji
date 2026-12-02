@@ -1,0 +1,15 @@
+{
+  "id": "02-status",
+  "label": "镜像 /api/mirror/status",
+  "httpStatus": "200",
+  "bodyBytes": 242,
+  "bodySha256": "7f39fe0abf758886090e2c9f43df5d59b9a2c86d64c046e8e1ed56e2f992ba9c",
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    "x-yaji-mirror": "proxy",
+    "x-yaji-origin": "http://127.0.0.1:64056",
+    "x-yaji-protocol": "1",
+    "content-length": "242"
+  }
+}

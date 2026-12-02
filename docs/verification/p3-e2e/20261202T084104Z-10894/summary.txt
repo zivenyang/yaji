@@ -1,0 +1,181 @@
+PASS  [preflight] 实例可达且统计启用（instance=yaji-p4-fresh-cd0213eb）
+PASS  [preflight] 数据库可达（host=127.0.0.1）
+PASS  [preflight] cmd/yaji-analytics 构建成功
+PASS  [preflight] 提升测试账号为 admin
+PASS  [preflight] 登录/注册 owner/admin/其他用户（owner=p3e2e_owner_08410610894 admin=p3e2e_admin_08410610894 other=p3e2e_other_08410610894）
+PASS  [preflight] OAuth PKCE 获取 owner/other/受限 scope Bearer
+PASS  [S01 创建公开作品 + 固定版本] 创建公开测试作品（work=wk_s1m88r7crfhhc6fi5ng0）
+PASS  [S01 创建公开作品 + 固定版本] 上传固定版本（version=ver_gnfo2j5fmt160msms330）
+PASS  [S01 创建公开作品 + 固定版本] 发布固定版本
+PASS  [S01 创建公开作品 + 固定版本] 作品公开即时生效
+PASS  [S01 创建公开作品 + 固定版本] 匿名可读公开作品
+PASS  [S01 创建公开作品 + 固定版本] 匿名详情 visibility=public
+PASS  [S01 创建公开作品 + 固定版本] 创建从未公开的私有测试作品（work=wk_7c4d022ocaf5ugviqpk0）
+PASS  [S02 采集：Web 浏览/去重/owner 排除/Agent 排除] 匿名 Web 浏览 A（feed）
+PASS  [S02 采集：Web 浏览/去重/owner 排除/Agent 排除] 匿名 Web 浏览 A 重复（search）
+PASS  [S02 采集：Web 浏览/去重/owner 排除/Agent 排除] 匿名 Web 浏览 B（search）
+PASS  [S02 采集：Web 浏览/去重/owner 排除/Agent 排除] 匿名 Web 浏览 C（Referrer-Source 提示）
+PASS  [S02 采集：Web 浏览/去重/owner 排除/Agent 排除] 30 分钟重复只计 1（3 位访客 3 条 view）
+PASS  [S02 采集：Web 浏览/去重/owner 排除/Agent 排除] viewers 去重（distinct visitor_key=3）
+PASS  [S02 采集：Web 浏览/去重/owner 排除/Agent 排除] 来源分类 feed/search/user 各 1 条
+PASS  [S02 采集：Web 浏览/去重/owner 排除/Agent 排除] owner 自己打开详情
+PASS  [S02 采集：Web 浏览/去重/owner 排除/Agent 排除] owner 浏览不计 view
+PASS  [S02 采集：Web 浏览/去重/owner 排除/Agent 排除] Agent surface 读取详情
+PASS  [S02 采集：Web 浏览/去重/owner 排除/Agent 排除] MCP/Agent 详情不计 view
+PASS  [S03 采集：下载安装/同日去重/owner 排除] 首次下载固定版本（安装事件）
+PASS  [S03 采集：下载安装/同日去重/owner 排除] 同日重复下载成功（应去重）
+PASS  [S03 采集：下载安装/同日去重/owner 排除] 同日重复下载只计 1 条 install
+PASS  [S03 采集：下载安装/同日去重/owner 排除] installer 去重（distinct visitor_key=1）
+PASS  [S03 采集：下载安装/同日去重/owner 排除] owner 自己下载成功
+PASS  [S03 采集：下载安装/同日去重/owner 排除] owner 下载不计 install
+PASS  [S04 采集：预览 + 关系数据（Fork/Issue/评论/点赞/收藏）] 签发预览票据
+PASS  [S04 采集：预览 + 关系数据（Fork/Issue/评论/点赞/收藏）] 预览兑换只计 1 条 version.preview
+PASS  [S04 采集：预览 + 关系数据（Fork/Issue/评论/点赞/收藏）] 预览票据首次兑换产生 preview 事件
+PASS  [S04 采集：预览 + 关系数据（Fork/Issue/评论/点赞/收藏）] Fork 生成独立作品（fork=wk_eg6p75r5mqn422s3upog）
+PASS  [S04 采集：预览 + 关系数据（Fork/Issue/评论/点赞/收藏）] 点赞关系写入
+PASS  [S04 采集：预览 + 关系数据（Fork/Issue/评论/点赞/收藏）] 作品级收藏写入
+PASS  [S04 采集：预览 + 关系数据（Fork/Issue/评论/点赞/收藏）] 创建 Issue（issue=iss_n99458vea0utj504m1e0）
+PASS  [S04 采集：预览 + 关系数据（Fork/Issue/评论/点赞/收藏）] 创建 Issue 评论
+PASS  [S05 聚合（真实 CLI）] 首次聚合成功（Skipped=false）
+PASS  [S05 聚合（真实 CLI）] 聚合作业状态 ok + 最后聚合日
+PASS  [S05 聚合（真实 CLI）] 作品日聚合十项指标
+PASS  [S05 聚合（真实 CLI）] 版本日聚合 views/installs/installers
+PASS  [S05 聚合（真实 CLI）] 来源日聚合 Top（feed/search/user）
+PASS  [S05 聚合（真实 CLI）] works 累计计数对账（views/installs）
+PASS  [S05 聚合（真实 CLI）] 幂等重跑后日聚合不变
+PASS  [S05 聚合（真实 CLI）] 幂等重跑后 works 计数不变
+PASS  [S05 聚合（真实 CLI）] 聚合幂等重跑（第二次结果一致）
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] 账户统计 7d 200
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] range=7d
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] timezone=UTC
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] dataThrough=UTC 今日
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] 7d series 长度/连续/零填充/totals 一致
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] totals.views=3
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] totals.viewers=3
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] totals.previews=1
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] totals.installs=1
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] totals.installers=1
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] totals.forks=1
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] totals.likes=1
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] totals.bookmarks=1
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] totals.issuesOpened=1
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] totals.comments=1
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] conversion.installsPerView=1/3
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] conversion.installersPerViewer=1/3
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] 账户统计缓存头 private,no-store + Vary
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] works 含 owner 全部作品（公开+私有）
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] 账户统计 30d 200
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] 30d series 长度/连续/零填充/totals 一致
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] 账户统计 90d 200
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] 90d series 长度/连续/零填充/totals 一致
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] 非法 range 400
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] 非法 range 错误码 invalid_range
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] 匿名账户统计 401
+PASS  [S06 账户统计 API：7/30/90 范围、零填充、dataThrough] 匿名账户统计错误码 unauthorized
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] 植入 10 天前版本/来源数据（range=7d 回归）
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] 作品统计 7d 200
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] work.id 正确
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] 作品统计 range=7d
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] timezone=UTC
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] 作品统计 dataThrough=UTC 今日
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] 作品统计 7d series 零填充/totals 一致
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] 作品 totals.views=3
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] 作品 totals.installs=1
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] versions 含全部版本
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] versions[0].versionId 正确
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] 版本 views=3（不含 10 天前范围外数据）
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] 版本 installs=1
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] referrers Top 10 内
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] range=7d 版本/来源不含 10 天前数据
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] referrers 枚举合法且按 views desc/source asc
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] recent 固定 30 行
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] recent 固定 30 行且连续到 UTC 今日
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] 作品统计 30d 200
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] 作品统计 30d series 长度/连续/零填充/totals 一致
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] 作品统计 90d 200
+PASS  [S07 作品统计 API：版本/来源/最近 30 天] 作品统计 90d series 长度/连续/零填充/totals 一致
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 迟到事件 recorded_at 晚于 occurred_at
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 直接 SQL 插入迟到事件（3 天前发生、现在写入）
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 迟到事件回算：作品日聚合 views=4
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 迟到事件回算：今日视图不变
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 迟到事件后 works.view_count 对账=4
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 迟到事件后账户统计 200
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 迟到事件后 totals.views=4
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 迟到事件后 totals.viewers=4
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 迟到事件后 7d series/totals 一致
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 迟到事件后作品统计 200
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 作品 totals.views=4
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 迟到事件后 referrers 仍为合法来源枚举
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 迟到事件来源 external:<domain> 聚合正确（不含原始 URL）
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 迟到回算后幂等重跑不变
+PASS  [S08 迟到事件：旧日期事件回算 + works 计数对账] 迟到回算后幂等重跑结果一致
+PASS  [S09 公开安装量开关（showInstallCount）] 关闭前匿名 /stats 200
+PASS  [S09 公开安装量开关（showInstallCount）] 关闭 showInstallCount
+PASS  [S09 公开安装量开关（showInstallCount）] owner 关闭公开安装量
+PASS  [S09 公开安装量开关（showInstallCount）] 关闭后匿名 /stats 200
+PASS  [S09 公开安装量开关（showInstallCount）] 关闭后匿名 installs=null
+PASS  [S09 公开安装量开关（showInstallCount）] 关闭后匿名 views=null（浏览量不公开）
+PASS  [S09 公开安装量开关（showInstallCount）] 关闭后匿名 installCountVisible=false
+PASS  [S09 公开安装量开关（showInstallCount）] owner /stats 200
+PASS  [S09 公开安装量开关（showInstallCount）] owner 仍可见 installs=1
+PASS  [S09 公开安装量开关（showInstallCount）] owner 仍可见 views=4
+PASS  [S09 公开安装量开关（showInstallCount）] owner installCountVisible=true
+PASS  [S09 公开安装量开关（showInstallCount）] 关闭后匿名详情 200
+PASS  [S09 公开安装量开关（showInstallCount）] 匿名详情 showInstallCount=false
+PASS  [S09 公开安装量开关（showInstallCount）] 公开详情不显示安装量
+PASS  [S09 公开安装量开关（showInstallCount）] owner 详情 200
+PASS  [S09 公开安装量开关（showInstallCount）] owner 详情仍可见 installs=1
+PASS  [S09 公开安装量开关（showInstallCount）] owner 详情仍显示安装量
+PASS  [S09 公开安装量开关（showInstallCount）] 恢复 showInstallCount
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] admin 读公开作品统计 200
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] admin 读从未公开 private 统计 404
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] owner 读自己的 private 统计 200
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] 其他用户读公开作品统计 403
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] 其他用户公开作品错误码 forbidden
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] 其他用户读 private 统计 404（不泄露存在性）
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] 匿名作品统计 401
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] admin /api/admin/analytics 200
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] admin analytics enabled=true
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] admin analytics aggregate.status=ok
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] 非管理员被拒绝 admin analytics
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] healthz 200
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] healthz analytics.status=ok
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] healthz analytics.lastAggregatedDay=今日
+PASS  [S10 权限矩阵：owner/admin/其他/匿名 + private] healthz 只含聚合摘要（无错误详情）
+PASS  [S11 CSV 导出：列/行数/权限/排序] 账户 CSV 7d 200
+PASS  [S11 CSV 导出：列/行数/权限/排序] 账户 CSV Content-Type text/csv
+PASS  [S11 CSV 导出：列/行数/权限/排序] 账户 CSV Content-Disposition 文件名正确
+PASS  [S11 CSV 导出：列/行数/权限/排序] 账户 CSV 列/行数/排序/无敏感字段
+PASS  [S11 CSV 导出：列/行数/权限/排序] 作品 CSV 7d 200
+PASS  [S11 CSV 导出：列/行数/权限/排序] 作品 CSV 列/行数/排序/无敏感字段
+PASS  [S11 CSV 导出：列/行数/权限/排序] 其他用户作品 CSV 403
+PASS  [S11 CSV 导出：列/行数/权限/排序] 匿名作品 CSV 401
+PASS  [S11 CSV 导出：列/行数/权限/排序] CSV 权限与 JSON 一致
+PASS  [S12 MCP 统计工具：owner/越权/scope] MCP tools/list 含两个 P3 统计工具（只读）
+PASS  [S12 MCP 统计工具：owner/越权/scope] MCP 账户统计与 HTTP 同数字/同 UTC 口径
+PASS  [S12 MCP 统计工具：owner/越权/scope] MCP 作品统计 owner 成功且与 HTTP 一致
+PASS  [S12 MCP 统计工具：owner/越权/scope] MCP 越权返回 forbidden + nextSteps
+PASS  [S12 MCP 统计工具：owner/越权/scope] MCP 非法 range 返回 invalid_range + nextSteps
+PASS  [S12 MCP 统计工具：owner/越权/scope] MCP 缺少 yaji:read 返回 insufficient_scope + nextSteps
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] 植入 40 天事件/去重行与 25 个月日表边界数据
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] dry-run 不删除 40 天前事件
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] dry-run 不删除 25 个月前日表
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] dry-run 不写 baseline
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] cleanup dry-run 只统计不删除
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] cleanup 真实执行成功
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] cleanup CLI 报告 seenDeleted>=1
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] 30 天前原始事件已删除（已有日聚合）
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] 30 天前去重行已删除
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] 40 天日聚合保留（未超 24 个月）
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] 25 个月前日表已删除
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] 删除日表前并入 baseline（views=6）
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] cleanup 不改变 works 累计计数（private work 0）
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] cleanup 不改变公开作品累计计数（4/1）
+PASS  [S14 隐私审计：响应/CSV/日志/DB 无个体访客字段] API/MCP 响应与 CSV 无 visitor_key/actor_id/UA/IP/原始 URL
+PASS  [S14 隐私审计：响应/CSV/日志/DB 无个体访客字段] 聚合/清理日志无 individual 访客/凭据/IP/UA
+PASS  [S14 隐私审计：响应/CSV/日志/DB 无个体访客字段] analytics 表无 IP/UA/Referer/URL 列
+PASS  [S14 隐私审计：响应/CSV/日志/DB 无个体访客字段] 数据库 analytics 表不保存 IP/UA/Referer/原始 URL
+PASS  [S14 隐私审计：响应/CSV/日志/DB 无个体访客字段] referrers 只含冻结枚举/external:<domain>（无路径/query）
+PASS  [S15 完成] P3 严格 e2e 全部检查通过（178 项）
+
+TOTAL pass=179 fail=0 skip=0 cleanupFail=0

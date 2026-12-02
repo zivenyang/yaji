@@ -1,0 +1,16 @@
+{
+  "id": "M09.2",
+  "label": "MCP initialize",
+  "method": "GET",
+  "path": "/api/me/notifications?limit=100",
+  "httpStatus": "200",
+  "bytes": 412,
+  "sha256": "85725968c962cbc536f660116b1840a5c49b1c2368d38816351eaf6ea20344e5",
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "245"
+  },
+  "storedBytes": 493,
+  "storedSha256": "40d3256df2bfa9079c5f054db226bb37bb21ae97ef1f6ed6b0ba00470c36ea30"
+}

@@ -1,0 +1,16 @@
+{
+  "id": "M05.2",
+  "label": "解除隐藏恢复公开",
+  "method": "GET",
+  "path": "/api/works/wk_cjnispamji5f4gb57av0/issues/1",
+  "httpStatus": "200",
+  "bytes": 1817,
+  "sha256": "e5092b0632d38fe349d1322121a86cbcaba40bf3d0712c09d22b6461b1a183da",
+  "headers": {
+    "cache-control": "public, max-age=30, must-revalidate",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "1817"
+  },
+  "storedBytes": 2550,
+  "storedSha256": "60ef2e3bbf6bb807615621e8fc7c37f5d76a94d3e4421d7436b8560a451071d0"
+}

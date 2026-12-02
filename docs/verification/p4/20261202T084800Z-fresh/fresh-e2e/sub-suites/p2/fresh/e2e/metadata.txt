@@ -1,0 +1,17 @@
+script=p2-e2e.sh
+runId=fresh
+tag=e2e
+mode=live
+strict=1
+startedAt=2026-12-02T08:42:32Z
+gitCommit=c2b918dd05b44cfca18bb598d9ded4a40fac651b
+gitBranch=p4-ga
+baseUrl=http://127.0.0.1:57099
+expectInstanceId=yaji-p4-fresh-c7ae599b
+evidenceDir=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/docs/verification/p4/20261202T084800Z-fresh/fresh-e2e/sub-suites/p2/fresh/e2e
+user=linjian other=mingjing admin=admin
+curl=/Users/yangziwen/anaconda3/bin/curl
+python=/Users/yangziwen/anaconda3/bin/python3
+finishedAt=2026-12-02T08:42:48Z
+pass=102 fail=0 skip=0 blocked=0 checks=102
+result=PASS

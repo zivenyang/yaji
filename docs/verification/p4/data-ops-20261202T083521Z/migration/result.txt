@@ -1,0 +1,11 @@
+script=migration-drill.sh
+mode=self-check
+result=SELF-CHECK-PASS
+exitCode=0
+pass=9
+fail=0
+skip=0
+blocked=0
+checks=9
+failedIds=
+finishedAt=2026-12-02T08:35:22Z
