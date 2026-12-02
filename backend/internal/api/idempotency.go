@@ -183,6 +183,14 @@ func (s *Server) replayGuard(r *http.Request, replayBody string) error {
 	path := r.URL.Path
 	// 管理员申诉处置：重放时申诉自身终态（accepted/rejected）是首次成功结果的一部分，
 	// 允许回放；只有申诉被删除/转移等独立变化才拒绝。
+	if strings.HasPrefix(path, "/api/admin/reports/") {
+		if err := requireAdminReplay(actor); err != nil {
+			return err
+		}
+		rest := strings.TrimPrefix(path, "/api/admin/reports/")
+		reportID := strings.Split(rest, "/")[0]
+		return s.replayReportGuardHTTP(r.Context(), r, reportID)
+	}
 	if strings.HasPrefix(path, "/api/admin/appeals/") {
 		if err := requireAdminReplay(actor); err != nil {
 			return err

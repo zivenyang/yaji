@@ -103,6 +103,7 @@ PASS_IDS=()
 FAIL_IDS=()
 BLOCK_ITEMS=()
 FINISHED=0
+CLEANUP_FAIL=0
 
 say() { printf '%s\n' "$*" | tee -a "$RUN_LOG"; }
 section() { say ""; say "== $* =="; }
@@ -135,7 +136,10 @@ finish() {
   set +e
   if [[ "$FINISHED" == "1" ]]; then return; fi
   FINISHED=1
-  cleanup_resources
+  if ! cleanup_resources; then
+    CLEANUP_FAIL=$((CLEANUP_FAIL + 1))
+  fi
+  [[ "$CLEANUP_FAIL" -eq 0 ]] || rc=1
   local status
   case "$MODE" in
     self-check)
@@ -244,13 +248,14 @@ PSQL_MODE="" # local|docker
 
 cleanup_resources() {
   [[ "$KEEP" == "1" ]] && { say "保留隔离资源（YAJI_DRILL_KEEP=1）：container=${PG_CONTAINER:-无}"; return 0; }
-  if [[ -n "$PG_CONTAINER" ]]; then
-    docker rm -fv "$PG_CONTAINER" >>"$RUN_LOG" 2>&1 || say "WARN 清理容器失败：$PG_CONTAINER"
+  local failed=0
+  if [[ -n "$PG_CONTAINER" ]] && docker inspect "$PG_CONTAINER" >/dev/null 2>&1; then
+    docker rm -fv "$PG_CONTAINER" >>"$RUN_LOG" 2>&1 || { say "WARN 清理容器失败：$PG_CONTAINER"; failed=$((failed + 1)); }
   fi
-  if [[ -n "$NETWORK" ]]; then
-    docker network rm "$NETWORK" >>"$RUN_LOG" 2>&1 || say "WARN 清理网络失败：$NETWORK"
+  if [[ -n "$NETWORK" ]] && docker network inspect "$NETWORK" >/dev/null 2>&1; then
+    docker network rm "$NETWORK" >>"$RUN_LOG" 2>&1 || { say "WARN 清理网络失败：$NETWORK"; failed=$((failed + 1)); }
   fi
-  return 0
+  return "$failed"
 }
 
 db_url() { printf 'postgres://%s:%s@%s:%s/%s?sslmode=disable' "$DB_USER" "$DB_PASS" "$DB_HOST" "$DB_PORT" "$1"; }
@@ -284,6 +289,11 @@ create_database() {
   for attempt in 1 2 3 4 5; do
     exists="$(psql_admin -tAq -c "select 1 from pg_database where datname='$name'" 2>>"$OUT/sql/psql.err" || true)"
     if [[ "$exists" == "1" ]]; then
+      # external 模式只允许使用本轮尚未存在的库；预存库不得 DROP。
+      if [[ -n "$EXTERNAL_DB_URL" ]]; then
+        say "FAIL  外部隔离库已存在，拒绝 DROP：${name}；请使用全新的 yaji_p2_drill_* 库名"
+        return 1
+      fi
       psql_admin -q -c "drop database \"$name\"" >>"$OUT/sql/psql.err" 2>&1 || { sleep 1; continue; }
     fi
     if psql_admin -q -c "create database \"$name\"" >>"$OUT/sql/psql.err" 2>&1; then
@@ -700,8 +710,8 @@ scenario_backup_restore() {
   local dump="$OUT/sql/postgres.dump"
   # S5 不只验证表存在：写入 Issue/评论/通知/软删与 fixedVersion 状态后，
   # 恢复库必须逐项保留，避免“备份可执行但 P2 核心数据未验证”。
-  psql_db "$src" -q -c "insert into issues(id,work_id,number,author_id,title,body,state,visibility,fixed_version_id,created_at,updated_at)
-    values ('iss_p2_backup','wk_p2_pub',99,'usr_p2_owner','备份 Issue','正文','open','public','ver_p2_pub',now(),now())
+  psql_db "$src" -q -c "insert into issues(id,work_id,number,author_id,title,body,state,state_reason,visibility,fixed_version_id,closed_at,created_at,updated_at)
+    values ('iss_p2_backup','wk_p2_pub',99,'usr_p2_owner','备份 Issue','正文','closed','completed','public','ver_p2_pub',now(),now(),now())
     on conflict (id) do nothing;
     insert into issue_comments(id,issue_id,author_id,body,created_at,deleted_at)
     values ('cmt_p2_backup','iss_p2_backup','usr_p2_reporter','备份评论',now(),now())
@@ -737,8 +747,8 @@ scenario_backup_restore() {
   fi
   v="$(sql_scalar "$dst" "select count(*) from users where username in ('p2owner','p2reporter')")"
   check_eq "s5_users_readable" "恢复库用户数据可读" "2" "$v"
-  v="$(sql_scalar "$dst" "select count(*) from issues where id='iss_p2_backup' and fixed_version_id='ver_p2_pub' and visibility='public'")"
-  check_eq "s5_issue_restored" "恢复后 Issue/fixedVersion 保留" "1" "$v"
+  v="$(sql_scalar "$dst" "select count(*) from issues where id='iss_p2_backup' and work_id='wk_p2_pub' and number=99 and author_id='usr_p2_owner' and state='closed' and state_reason='completed' and fixed_version_id='ver_p2_pub' and visibility='public' and closed_at is not null")"
+  check_eq "s5_issue_restored" "恢复后合法闭环 Issue/fixedVersion 状态保留" "1" "$v"
   v="$(sql_scalar "$dst" "select count(*) from issue_comments where id='cmt_p2_backup' and deleted_at is not null")"
   check_eq "s5_comment_restored" "恢复后软删评论保留" "1" "$v"
   v="$(sql_scalar "$dst" "select count(*) from notifications where id='ntf_p2_backup' and issue_id='iss_p2_backup' and payload->>'title'='备份 Issue'")"

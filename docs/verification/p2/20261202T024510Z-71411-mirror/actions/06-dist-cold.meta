@@ -1,0 +1,16 @@
+{
+  "id": "06-dist-cold",
+  "label": "proxy dist",
+  "httpStatus": "200",
+  "bodyBytes": 131,
+  "bodySha256": "d3a4853ac2128a812f38681481f27ee93810e191aaee2fb121e5c9652a195ed1",
+  "headers": {
+    "cache-control": "public, max-age=60, must-revalidate",
+    "content-length": "131",
+    "content-type": "application/gzip",
+    "etag": "\"dist-p2-mirror-demo-1.1.0-d3a4853ac2128a81\"",
+    "x-yaji-mirror": "proxy",
+    "x-yaji-origin": "http://127.0.0.1:60197",
+    "x-yaji-protocol": "1"
+  }
+}

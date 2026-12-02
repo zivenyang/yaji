@@ -95,10 +95,10 @@ function StudioContent({ user }: { user: User }) {
     </header>
 
     <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-      <StudioStat label={t('studio.stats.works')} value={works.length} />
-      <StudioStat label={t('studio.stats.public')} value={publicCount} />
-      <StudioStat label={t('studio.stats.private')} value={activeWorks.length - publicCount} />
-      <StudioStat label={t('studio.stats.todo')} value={todoItems.length} />
+      <StudioStat label={t('studio.stats.works')} value={worksQuery.loading || worksQuery.error ? null : works.length} />
+      <StudioStat label={t('studio.stats.public')} value={worksQuery.loading || worksQuery.error ? null : publicCount} />
+      <StudioStat label={t('studio.stats.private')} value={worksQuery.loading || worksQuery.error ? null : activeWorks.length - publicCount} />
+      <StudioStat label={t('studio.stats.todo')} value={todoQuery.loading || todoQuery.error ? null : todoItems.length} />
     </dl>
 
     {showsApprovalQueue(instance.publishReview) ? <OwnPendingApprovals userId={user.id} /> : null}
@@ -169,10 +169,10 @@ function OwnPendingApprovals({ userId }: { userId: string }) {
   </Card>
 }
 
-function StudioStat({ label, value }: { label: string; value: number }) {
+function StudioStat({ label, value }: { label: string; value: number | null }) {
   return <div className="rounded-lg border bg-card px-3 py-2">
     <dt className="text-xs text-muted-foreground">{label}</dt>
-    <dd className="mt-0.5 text-lg font-semibold tabular-nums">{value}</dd>
+    <dd className="mt-0.5 text-lg font-semibold tabular-nums">{value === null ? '—' : value}</dd>
   </div>
 }
 

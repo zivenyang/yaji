@@ -1,0 +1,16 @@
+{
+  "id": "M02.4",
+  "label": "作者编辑自己的评论 + editedAt",
+  "method": "PATCH",
+  "path": "/api/issues/iss_9l2v45j4654tmjcmp3pg/comments/cmt_dao6mio3f2nikl1fd4sg",
+  "httpStatus": "200",
+  "bytes": 304,
+  "sha256": "d1ea2d40773cbc1214ef33e57f98e299d6f569c2e2269d0685ed5a05d0ca4541",
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "304"
+  },
+  "storedBytes": 373,
+  "storedSha256": "665f0bf6da68fde6e55d0bf110863a4bb108d035e0ca6b5b55db2f820e5db6f8"
+}

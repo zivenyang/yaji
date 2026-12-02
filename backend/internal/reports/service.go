@@ -215,6 +215,18 @@ func (s *Service) Decide(ctx context.Context, in DecideInput) (*Report, error) {
 		if err != nil {
 			return err
 		}
+		// 在同一事务内锁定作品并复核当前可见性：防止 handler 检查 public 后、
+		// 事务提交前作品被转私，仍处置 private 作品举报。
+		var workVisibility string
+		if err := s.Store.QueryRow(txCtx, `select visibility from works where id=$1 for update`, current.WorkID).Scan(&workVisibility); err != nil {
+			if errors.Is(err, db.ErrNotFound) {
+				return ErrReportNotFound()
+			}
+			return err
+		}
+		if workVisibility != "public" {
+			return ErrReportNotFound()
+		}
 		newStatus, err := Transition(current.Status, in.Decision)
 		if err != nil {
 			return err

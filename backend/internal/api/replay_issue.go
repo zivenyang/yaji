@@ -144,10 +144,56 @@ func (s *Server) replayIssueTarget(ctx context.Context, r *http.Request, work *m
 		return httpx.Err(status, d.ErrorCode, msg)
 	}
 
+	if err := s.replayIssueScopeError(r, work, issue); err != nil {
+		return err
+	}
 	if commentID != "" {
 		comment, cerr := svc.GetComment(ctx, issue.ID, commentID)
 		if cerr != nil || comment.DeletedAt != nil {
 			return issues.ErrCommentNotFound()
+		}
+	}
+	return nil
+}
+
+// replayIssueScopeError 重新校验重放动作当前所需的写 scope，而不是用
+// feedback/publish 的并集放过 owner 管理动作。
+func (s *Server) replayIssueScopeError(r *http.Request, work *model.Work, issue *issues.Issue) error {
+	actor := s.actor(r)
+	if actor == nil {
+		return httpx.Err(http.StatusUnauthorized, "unauthorized", "重放写请求需要有效身份")
+	}
+	path := r.URL.Path
+	if !strings.Contains(path, "issues") {
+		return nil
+	}
+	if strings.Contains(path, "/comments") {
+		if r.Method == http.MethodDelete && actor.User.ID == work.OwnerID && actor.User.ID != issue.AuthorID {
+			if !actor.HasScope(auth.ScopePublish) {
+				return httpx.Err(http.StatusForbidden, "insufficient_scope", "当前授权缺少作用域 yaji:publish")
+			}
+			return nil
+		}
+		if !actor.HasScope(auth.ScopeFeedback) {
+			return httpx.Err(http.StatusForbidden, "insufficient_scope", "当前授权缺少作用域 yaji:feedback")
+		}
+		return nil
+	}
+	if r.Method == http.MethodPost && strings.HasSuffix(path, "/issues") {
+		if !actor.HasScope(auth.ScopeFeedback) {
+			return httpx.Err(http.StatusForbidden, "insufficient_scope", "当前授权缺少作用域 yaji:feedback")
+		}
+		return nil
+	}
+	if r.Method == http.MethodPatch || r.Method == http.MethodDelete {
+		if actor.User.ID == work.OwnerID {
+			if !actor.HasScope(auth.ScopePublish) {
+				return httpx.Err(http.StatusForbidden, "insufficient_scope", "当前授权缺少作用域 yaji:publish")
+			}
+			return nil
+		}
+		if !actor.HasScope(auth.ScopeFeedback) {
+			return httpx.Err(http.StatusForbidden, "insufficient_scope", "当前授权缺少作用域 yaji:feedback")
 		}
 	}
 	return nil
@@ -168,7 +214,7 @@ func (s *Server) replayIssueMCPTarget(ctx context.Context, r *http.Request, acto
 	if name == "yaji_comment_issue" && commentID == "" {
 		commentID = commentIDFromReplayBody(body)
 	}
-	if issueID == "" && name == "yaji_update_issue" {
+	if issueID == "" && (name == "yaji_update_issue" || name == "yaji_manage_issue") {
 		if number, ok := args["number"].(float64); ok {
 			issueID = strconv.Itoa(int(number))
 		}

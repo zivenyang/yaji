@@ -112,7 +112,7 @@ func (s *Server) P2Tools() []mcp.Tool {
 			"labels":          strArray("可选：标签 ID 全量列表"),
 			"assignees":       strArray("可选：指派人 userId 全量列表"),
 			"visibility":      issueVisibility,
-			"fixedVersionId":  strSchema("可选：关闭为 completed 时关联的已发布版本 ID"),
+			"fixedVersionId":  map[string]any{"type": []string{"string", "null"}, "description": "可选：关闭为 completed 时关联的已发布版本 ID；显式 null 清空"},
 			"deleted":         map[string]any{"type": "boolean", "description": "可选：软删除（true）"},
 			"idempotency_key": idemProp(),
 		}, "workId", "number")),

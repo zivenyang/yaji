@@ -33,6 +33,9 @@ type fakeOrigin struct {
 	evilHits  int
 	failDist  map[string]bool // key pkg@version：dist 返回被篡改字节
 	baseTime  time.Time
+	// 可选的 packument 阻塞点，用于 purge/回源竞态测试；默认 nil 不阻塞。
+	packumentStarted chan struct{}
+	packumentGate    chan struct{}
 }
 
 type fakeOriginRequest struct {
@@ -325,6 +328,18 @@ func (f *fakeOrigin) handlePackument(w http.ResponseWriter, r *http.Request, own
 		writeFakeError(w, http.StatusNotFound, "not_found")
 		return
 	}
+	f.mu.Lock()
+	started, gate := f.packumentStarted, f.packumentGate
+	f.mu.Unlock()
+	if started != nil {
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+	}
+	if gate != nil {
+		<-gate
+	}
 	packumentVersions := make([]map[string]any, 0, len(versions))
 	for _, v := range versions {
 		dist := map[string]any{"sha256": "sha256:" + sha256Hex(v.Dist), "size": len(v.Dist), "format": "tgz-v1"}
@@ -462,6 +477,7 @@ func (f *fakeOrigin) handleFile(w http.ResponseWriter, r *http.Request, owner, s
 }
 
 func (f *fakeOrigin) handleCatalog(w http.ResponseWriter, r *http.Request) {
+	snapshot := r.URL.Query().Get("snapshot") == "1"
 	sinceRaw := strings.TrimSpace(r.URL.Query().Get("since"))
 	var since time.Time
 	if sinceRaw != "" {
@@ -489,6 +505,9 @@ func (f *fakeOrigin) handleCatalog(w http.ResponseWriter, r *http.Request) {
 		all = append(all, pkg)
 	}
 	pageSize := f.pageSize
+	if snapshot {
+		pageSize = len(all) + 1
+	}
 	f.mu.Unlock()
 	sort.Slice(all, func(i, j int) bool {
 		if all[i].UpdatedAt.Equal(all[j].UpdatedAt) {
@@ -512,10 +531,10 @@ func (f *fakeOrigin) handleCatalog(w http.ResponseWriter, r *http.Request) {
 		if removed || visibility != "public" {
 			continue
 		}
-		if !since.IsZero() && !pkg.UpdatedAt.After(since) {
+		if !snapshot && !since.IsZero() && !pkg.UpdatedAt.After(since) {
 			continue
 		}
-		if !cursorT.IsZero() {
+		if !snapshot && !cursorT.IsZero() {
 			if pkg.UpdatedAt.Before(cursorT) || (pkg.UpdatedAt.Equal(cursorT) && pkg.WorkID <= cursorID) {
 				continue
 			}

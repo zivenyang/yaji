@@ -28,6 +28,7 @@ var activeContentExt = map[string]bool{
 // 绝不缓存或返回坏字节。
 func (s *Server) ensureFilesFromDist(_ context.Context, owner, slug, canonical string, info *manifestInfo, distEntry Entry) (int, error) {
 	pkg := packageKey(owner, slug)
+	epoch := s.beginFetch(pkg)
 	missing := 0
 	for name := range info.Files {
 		if !s.cache.Has(fileKey(pkg, canonical, name)) {
@@ -90,7 +91,7 @@ func (s *Server) ensureFilesFromDist(_ context.Context, owner, slug, canonical s
 			ContentType: fileContentType(name),
 			Header:      fileSecurityHeaders(name),
 		}
-		if err := s.cache.Put(entry, data); err != nil {
+		if err := s.withPurgeEpoch(pkg, epoch, func() error { return s.cache.Put(entry, data) }); err != nil {
 			return added, err
 		}
 		added++

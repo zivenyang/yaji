@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"yaji/internal/auth"
 	"yaji/internal/httpx"
@@ -42,7 +43,23 @@ func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request)
 		s.writeNotificationError(w, r, err)
 		return
 	}
-	page.Items = s.filterReadableIssueNotifications(r, actor, page.Items)
+	original := len(page.Items)
+	filtered, _ := s.filterReadableIssueNotifications(r, actor, page.Items)
+	page.Items = filtered
+	// unreadCount 必须按“可见通知全集”计算，不能沿用过滤前分页的计数。
+	if visibleUnread, uerr := s.visibleUnreadNotifications(r, actor); uerr == nil {
+		page.UnreadCount = visibleUnread
+	}
+	// 被过滤的 Issue 不得成为 nextCursor 的来源；有过滤时只从实际可见行重编码。
+	if len(page.Items) == 0 {
+		page.NextCursor = ""
+	} else if len(page.Items) < original {
+		last := page.Items[len(page.Items)-1]
+		page.NextCursor = httpx.EncodeCursor(httpx.Cursor{
+			"createdAt": last.CreatedAt.UTC().Format(time.RFC3339Nano),
+			"id":        last.ID,
+		})
+	}
 	httpx.SetCache(w, string(d.Cache), d.Vary)
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"items":       page.Items,
@@ -54,8 +71,27 @@ func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request)
 // filterReadableIssueNotifications 在通知读取时重新授权 Issue 资源：
 // hide/转私/下架后，历史通知不能再暴露已失去读取权限的 issueId/title/正文定位信息。
 // 通知本身不属于 Issue 读取授权的一部分；不可读的 Issue 通知整条丢弃。
-func (s *Server) filterReadableIssueNotifications(r *http.Request, actor *auth.Actor, items []notifications.View) []notifications.View {
+func (s *Server) visibleUnreadNotifications(r *http.Request, actor *auth.Actor) (int64, error) {
+	var total int64
+	cursor := ""
+	for pageNo := 0; pageNo < 1000; pageNo++ {
+		page, err := notifications.List(r.Context(), s.Store, actor.User.ID, true, 100, cursor)
+		if err != nil {
+			return 0, err
+		}
+		visible, _ := s.filterReadableIssueNotifications(r, actor, page.Items)
+		total += int64(len(visible))
+		if page.NextCursor == "" {
+			return total, nil
+		}
+		cursor = page.NextCursor
+	}
+	return total, nil
+}
+
+func (s *Server) filterReadableIssueNotifications(r *http.Request, actor *auth.Actor, items []notifications.View) ([]notifications.View, int64) {
 	out := make([]notifications.View, 0, len(items))
+	var filteredUnread int64
 	for _, item := range items {
 		if item.IssueID == nil || *item.IssueID == "" {
 			out = append(out, item)
@@ -63,19 +99,28 @@ func (s *Server) filterReadableIssueNotifications(r *http.Request, actor *auth.A
 		}
 		issue, err := s.issueService().GetByID(r.Context(), *item.IssueID, actor.User.ID)
 		if err != nil {
+			if item.ReadAt == nil {
+				filteredUnread++
+			}
 			continue
 		}
 		work, err := s.getWork(r.Context(), issue.WorkID)
 		if err != nil {
+			if item.ReadAt == nil {
+				filteredUnread++
+			}
 			continue
 		}
 		d := policy.EvaluateIssue(policyViewer(actor), s.issueWorkFacts(work), issuePolicyFacts(issue), policy.ActionReadIssue)
 		if !d.Allowed {
+			if item.ReadAt == nil {
+				filteredUnread++
+			}
 			continue
 		}
 		out = append(out, item)
 	}
-	return out
+	return out, filteredUnread
 }
 
 type markNotificationsReadRequest struct {
@@ -120,7 +165,7 @@ func (s *Server) handleMarkNotificationsRead(w http.ResponseWriter, r *http.Requ
 		s.writeNotificationError(w, r, err)
 		return
 	}
-	unread, err := notifications.UnreadCount(r.Context(), s.Store, actor.User.ID)
+	unread, err := s.visibleUnreadNotifications(r, actor)
 	if err != nil {
 		s.writeNotificationError(w, r, err)
 		return

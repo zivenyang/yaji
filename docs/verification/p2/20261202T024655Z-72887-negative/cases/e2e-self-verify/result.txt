@@ -1,0 +1,4 @@
+case=e2e-self-verify
+expect=zero
+actualExit=0
+result=AS_EXPECTED

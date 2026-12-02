@@ -1,0 +1,16 @@
+script=p2-mirror-e2e.sh
+runId=nc-mirror-bad-implementation
+tag=mirror
+mode=live
+startedAt=2026-12-02T02:47:05Z
+gitCommit=317b71bbec4da3c03229eaa9d4721b0e1a6d067c
+gitBranch=p2-remediation
+evidenceDir=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-remediation/docs/verification/p2/20261202T024655Z-72887-negative/gate-evidence/nc-mirror-bad-implementation/mirror
+syncTimeout=3s
+python=/Users/yangziwen/anaconda3/bin/python3
+curl=/Users/yangziwen/anaconda3/bin/curl
+go=/opt/homebrew/bin/go
+docker=/usr/local/bin/docker
+finishedAt=2026-12-02T02:47:19Z
+pass=13 fail=27 skip=0 blocked=0 checks=40
+result=FAIL

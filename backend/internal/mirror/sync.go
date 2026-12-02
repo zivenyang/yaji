@@ -128,10 +128,6 @@ func (s *Server) SyncNow(ctx context.Context) (SyncSummary, error) {
 	s.syncMu.Lock()
 	defer s.syncMu.Unlock()
 
-	s.stateMu.Lock()
-	since := s.state.CatalogSince
-	s.stateMu.Unlock()
-
 	var errs []string
 	recordErr := func(scope string, err error) {
 		summary.Errors++
@@ -142,82 +138,53 @@ func (s *Server) SyncNow(ctx context.Context) (SyncSummary, error) {
 	snapshot := s.loadCatalogSnapshot()
 	catalogPackages := map[string]bool{}
 
-	// 1. catalog 增量（固定本轮 since + cursor 分页）。
-	// 分页期间绝不能推进 since：同一 UpdatedAt 可能跨页，源站以
-	// updated_at > since 过滤，推进会永久漏掉同时间戳的下一页条目。
-	cursor := ""
+	// 1. catalog 使用单次一致性快照，而不是跨页 since/cursor。
+	// 分页查询不是同一快照：并发提交的旧 UpdatedAt 行可能被 cursor 越过，之后再被
+	// highWater 永久排除。源站 snapshot=1 在一条 SQL 的语句快照中返回全部公开包，
+	// 镜像据此做全量对账；高水位只作状态展示，不再作为增量正确性依据。
 	var highWater *time.Time
-	for page := 0; ; page++ {
-		if page > 10000 {
-			recordErr("catalog", errors.New("分页超过上限"))
-			break
-		}
-		query := url.Values{}
-		if since != nil {
-			query.Set("since", since.UTC().Format(time.RFC3339Nano))
-		}
-		if cursor != "" {
-			query.Set("cursor", cursor)
-		}
-		resp, err := s.origin.get(ctx, "/api/registry/catalog", query, "")
-		if err != nil {
-			recordErr("catalog", err)
-			break
-		}
-		if resp.Status != http.StatusOK {
-			recordErr("catalog", fmt.Errorf("origin 状态 %d", resp.Status))
-			break
-		}
+	resp, err := s.origin.get(ctx, "/api/registry/catalog", url.Values{"snapshot": {"1"}}, "")
+	if err != nil {
+		recordErr("catalog", err)
+	} else if resp.Status != http.StatusOK {
+		recordErr("catalog", fmt.Errorf("origin 状态 %d", resp.Status))
+	} else {
 		var cp catalogPage
-		if err := json.Unmarshal(resp.Body, &cp); err != nil {
-			recordErr("catalog", fmt.Errorf("%w: catalog JSON 解析失败: %v", errUpstreamPayload, err))
-			break
-		}
-		for _, item := range cp.Items {
-			owner, slug, ok := splitPackageName(item.Package)
-			if !ok {
-				recordErr("catalog", fmt.Errorf("非法包名 %q", item.Package))
-				continue
-			}
-			pkg := packageKey(owner, slug)
-			catalogPackages[pkg] = true
-			pr, rerr := s.refreshPackument(ctx, owner, slug)
-			if rerr != nil {
-				var osr *originStatusResult
-				if errors.As(rerr, &osr) {
-					// 包已不可分发：refreshPackument 已清理缓存；快照移除该包。
-					delete(snapshot, pkg)
+		if jerr := json.Unmarshal(resp.Body, &cp); jerr != nil {
+			recordErr("catalog", fmt.Errorf("%w: catalog JSON 解析失败: %v", errUpstreamPayload, jerr))
+		} else {
+			for _, item := range cp.Items {
+				owner, slug, ok := splitPackageName(item.Package)
+				if !ok {
+					recordErr("catalog", fmt.Errorf("非法包名 %q", item.Package))
 					continue
 				}
-				recordErr("packument:"+pkg, rerr)
-				continue
+				pkg := packageKey(owner, slug)
+				catalogPackages[pkg] = true
+				pr, rerr := s.refreshPackument(ctx, owner, slug)
+				if rerr != nil {
+					var osr *originStatusResult
+					if errors.As(rerr, &osr) {
+						delete(snapshot, pkg)
+						continue
+					}
+					recordErr("packument:"+pkg, rerr)
+					continue
+				}
+				snapshot[pkg] = syncSnapshotItem(item)
+				summary.Packages++
+				s.ensureArtifacts(ctx, owner, slug, pr, &summary, recordErr)
+				if !item.UpdatedAt.IsZero() && (highWater == nil || item.UpdatedAt.After(*highWater)) {
+					t := item.UpdatedAt.UTC()
+					highWater = &t
+				}
 			}
-			snapshot[pkg] = syncSnapshotItem(item)
-			summary.Packages++
-			s.ensureArtifacts(ctx, owner, slug, pr, &summary, recordErr)
 		}
-		for _, item := range cp.Items {
-			if item.UpdatedAt.IsZero() {
-				continue
-			}
-			if highWater == nil || item.UpdatedAt.After(*highWater) {
-				t := item.UpdatedAt.UTC()
-				highWater = &t
-			}
-		}
-		if cp.NextCursor == "" {
-			break
-		}
-		cursor = cp.NextCursor
 	}
-	// 只有整轮 catalog/包/制品都成功后才推进高水位。任何暂时失败都会让下一轮
-	// 从原 since 重试，避免“失败包被跳过且永不回补”；404/410 tombstone 是成功清理。
 	if summary.Errors == 0 {
 		if cerr := s.commitCatalogProgress(highWater); cerr != nil {
 			recordErr("state", cerr)
 		}
-	} else if highWater != nil {
-		s.logger.Warn("catalog 存在失败项，保留旧 since 以便重试", "since", since, "highWater", highWater)
 	}
 
 	// 2. 每轮重验所有已缓存 packument（不依赖 catalog tombstone；私有/下架包会 404/410）。

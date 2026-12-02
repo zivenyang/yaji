@@ -1,0 +1,4 @@
+case=e2e-refuse-old-evidence-dir
+expect=two
+actualExit=2
+result=AS_EXPECTED

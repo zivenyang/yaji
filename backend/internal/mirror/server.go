@@ -37,6 +37,8 @@ type Server struct {
 
 	purgeMu     sync.Mutex
 	purgeEpochs map[string]uint64
+	purging     map[string]bool
+	purgeCond   *sync.Cond
 
 	syncMu sync.Mutex
 }
@@ -74,7 +76,9 @@ func NewServer(cfg Config, logger *slog.Logger) (*Server, error) {
 		state:       state,
 		statePath:   statePath,
 		purgeEpochs: map[string]uint64{},
+		purging:     map[string]bool{},
 	}
+	s.purgeCond = sync.NewCond(&s.purgeMu)
 	// 测试可替换 s.now；缓存时间戳跟随服务时钟。
 	s.cache.now = func() time.Time { return s.now() }
 	return s, nil
@@ -95,7 +99,32 @@ func (s *Server) Close() error { return nil }
 func (s *Server) purgeEpochFor(pkg string) uint64 {
 	s.purgeMu.Lock()
 	defer s.purgeMu.Unlock()
+	for s.purging[pkg] {
+		s.purgeCond.Wait()
+	}
 	return s.purgeEpochs[pkg]
+}
+
+// beginFetch 在 purge 进行时等待，确保新回源不会在“bump 后、删除前”拿到
+// 新代次再写入旧内容。返回值是该次回源应使用的代次。
+func (s *Server) beginFetch(pkg string) uint64 {
+	return s.purgeEpochFor(pkg)
+}
+
+// beginPurge/endPurge 线性化“失效代次 + 物理删除”：期间新回源等待，
+// 旧回源响应因代次不匹配被拒绝。
+func (s *Server) beginPurge(pkg string) {
+	s.purgeMu.Lock()
+	s.purgeEpochs[pkg]++
+	s.purging[pkg] = true
+	s.purgeMu.Unlock()
+}
+
+func (s *Server) endPurge(pkg string) {
+	s.purgeMu.Lock()
+	delete(s.purging, pkg)
+	s.purgeCond.Broadcast()
+	s.purgeMu.Unlock()
 }
 
 func (s *Server) bumpPurgeEpoch(pkg string) uint64 {
@@ -110,6 +139,9 @@ func (s *Server) bumpPurgeEpoch(pkg string) uint64 {
 func (s *Server) withPurgeEpoch(pkg string, epoch uint64, fn func() error) error {
 	s.purgeMu.Lock()
 	defer s.purgeMu.Unlock()
+	for s.purging[pkg] {
+		s.purgeCond.Wait()
+	}
 	if s.purgeEpochs[pkg] != epoch {
 		return errPurgeRace
 	}
@@ -304,7 +336,7 @@ func (s *Server) handlePurge(w http.ResponseWriter, r *http.Request) {
 		s.writeMirrorError(w, r, errInvalidRequest())
 		return
 	}
-	s.bumpPurgeEpoch(pkg)
+	s.beginPurge(pkg)
 	var purged int
 	var err error
 	if version == "" {
@@ -312,6 +344,7 @@ func (s *Server) handlePurge(w http.ResponseWriter, r *http.Request) {
 	} else {
 		purged, err = s.cache.PurgeVersion(pkg, version)
 	}
+	s.endPurge(pkg)
 	if err != nil {
 		s.logger.Error("镜像缓存清理失败", "package", pkg, "version", version, "error", err)
 		s.writeMirrorError(w, r, errIntegrityError())

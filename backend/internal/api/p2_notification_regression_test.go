@@ -46,6 +46,8 @@ func TestP2NotificationsHideAfterIssueLoss(t *testing.T) {
 			IssueID *string        `json:"issueId"`
 			Payload map[string]any `json:"payload"`
 		} `json:"items"`
+		NextCursor  string `json:"nextCursor"`
+		UnreadCount int64  `json:"unreadCount"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil {
 		t.Fatalf("解析通知失败: %v", err)
@@ -57,5 +59,35 @@ func TestP2NotificationsHideAfterIssueLoss(t *testing.T) {
 		if title, _ := item.Payload["title"].(string); title == issue.Title {
 			t.Fatalf("隐藏后通知仍返回 title: %s", rec.Body.String())
 		}
+	}
+	if page.UnreadCount != 0 || page.NextCursor != "" {
+		t.Fatalf("隐藏后通知元数据未过滤: unreadCount=%d nextCursor=%q", page.UnreadCount, page.NextCursor)
+	}
+}
+
+func TestP2IssueCountsIncludeParticipantInternal(t *testing.T) {
+	s := p2HTTPTestServer(t)
+	owner := p2SeedUser(t, s.Store, "计数所有者", "member")
+	author := p2SeedUser(t, s.Store, "计数参与者", "member")
+	workID := p2SeedWork(t, s.Store, owner.ID, "public", "public", true)
+	rec := httptest.NewRecorder()
+	s.handleCreateIssue(rec, p2ActorRequest(t, http.MethodPost, "/api/works/"+workID+"/issues", &author,
+		map[string]any{"title": "参与者内部计数", "body": "内部正文", "visibility": "internal"},
+		map[string]string{"workId": workID}))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("创建内部 Issue 失败: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	s.handleListIssues(rec, p2ActorRequest(t, http.MethodGet, "/api/works/"+workID+"/issues", &author, nil,
+		map[string]string{"workId": workID}))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("参与者列表失败: %d %s", rec.Code, rec.Body.String())
+	}
+	var page issueListResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil {
+		t.Fatalf("解析列表失败: %v", err)
+	}
+	if page.OpenCount != 1 {
+		t.Fatalf("参与者内部 open Issue 未计入 openCount=%d", page.OpenCount)
 	}
 }

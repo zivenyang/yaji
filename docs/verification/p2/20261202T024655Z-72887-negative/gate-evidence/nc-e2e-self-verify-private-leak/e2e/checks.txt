@@ -1,0 +1,11 @@
+sv_detects_reporter_leak
+sv_detects_internal_reason_leak
+sv_detects_legacy_me_field
+sv_detects_quality_count
+sv_detects_legacy_routes
+sv_detects_admin_override
+sv_detects_fake_pass
+sv_detects_missing_check
+sv_detects_cache_header_mixup
+sv_detects_issue_shape
+sv_detects_legacy_tools

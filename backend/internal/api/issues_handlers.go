@@ -310,13 +310,24 @@ func (s *Server) handleListIssues(w http.ResponseWriter, r *http.Request) {
 func (s *Server) issueCountsForList(r *http.Request, work *model.Work) (int64, int64, error) {
 	actor := s.actor(r)
 	owner := actor != nil && actor.User.ID == work.OwnerID
+	viewerID := ""
+	if actor != nil {
+		viewerID = actor.User.ID
+	}
 	var open, closed int64
 	err := s.Store.QueryRow(r.Context(), `select
 			count(*) filter (where state='open'),
 			count(*) filter (where state='closed')
-		from issues
-		where work_id=$1 and deleted_at is null
-		  and ($2::boolean or (visibility='public' and hidden_at is null))`, work.ID, owner).Scan(&open, &closed)
+		from issues i
+		where i.work_id=$1 and i.deleted_at is null
+		  and ($2::boolean or (i.hidden_at is null and (
+			i.visibility='public'
+			or (i.visibility='internal' and (
+				i.author_id=$3
+				or exists (select 1 from issue_assignees a where a.issue_id=i.id and a.user_id=$3)
+				or exists (select 1 from issue_comments c where c.issue_id=i.id and c.author_id=$3)
+			))
+		  )))`, work.ID, owner, viewerID).Scan(&open, &closed)
 	return open, closed, err
 }
 

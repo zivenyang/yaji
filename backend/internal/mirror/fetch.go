@@ -57,7 +57,7 @@ func (s *Server) refreshPackument(ctx context.Context, owner, slug string) (*pac
 	key := packumentKey(owner, slug)
 	pkg := packageKey(owner, slug)
 	for attempt := 0; attempt < 2; attempt++ {
-		epoch := s.purgeEpochFor(pkg)
+		epoch := s.beginFetch(pkg)
 		cached, hasCached := s.cache.Get(key)
 		inm := ""
 		if hasCached {
@@ -155,6 +155,7 @@ func (s *Server) packumentDocFromEntry(e Entry) (*packumentDoc, error) {
 // refreshManifest 回源重验某个精确版本的 manifest，并交叉校验 packument 的 dist 摘要。
 func (s *Server) refreshManifest(ctx context.Context, owner, slug, canonical string, expectedDist *distView) (Entry, error) {
 	pkg := packageKey(owner, slug)
+	epoch := s.beginFetch(pkg)
 	key := manifestKey(pkg, canonical)
 	cached, hasCached := s.cache.Get(key)
 	inm := ""
@@ -172,10 +173,13 @@ func (s *Server) refreshManifest(ctx context.Context, owner, slug, canonical str
 				return Entry{}, err
 			}
 			if resp.Status == 200 {
-				return s.storeManifest(key, pkg, canonical, expectedDist, resp)
+				return s.storeManifest(key, pkg, epoch, canonical, expectedDist, resp)
 			}
 		} else {
-			if err := s.cache.Touch(key, s.now()); err != nil {
+			if err := s.withPurgeEpoch(pkg, epoch, func() error { return s.cache.Touch(key, s.now()) }); err != nil {
+				if errors.Is(err, errPurgeRace) {
+					return Entry{}, err
+				}
 				s.logger.Warn("更新 manifest 校验时间失败", "package", pkg, "version", canonical, "error", err)
 			}
 			e, _ := s.cache.Get(key)
@@ -184,7 +188,7 @@ func (s *Server) refreshManifest(ctx context.Context, owner, slug, canonical str
 	}
 	switch resp.Status {
 	case 200:
-		return s.storeManifest(key, pkg, canonical, expectedDist, resp)
+		return s.storeManifest(key, pkg, epoch, canonical, expectedDist, resp)
 	case 404, 410:
 		s.purgeVersionQuiet(pkg, canonical)
 		return Entry{}, &originStatusResult{resp: resp}
@@ -193,7 +197,7 @@ func (s *Server) refreshManifest(ctx context.Context, owner, slug, canonical str
 	}
 }
 
-func (s *Server) storeManifest(key, pkg, canonical string, expectedDist *distView, resp *originResponse) (Entry, error) {
+func (s *Server) storeManifest(key, pkg string, epoch uint64, canonical string, expectedDist *distView, resp *originResponse) (Entry, error) {
 	info, err := parseManifest(resp.Body)
 	if err != nil {
 		return Entry{}, err
@@ -215,7 +219,7 @@ func (s *Server) storeManifest(key, pkg, canonical string, expectedDist *distVie
 		Header:      resp.Header,
 		Manifest:    info,
 	}
-	if err := s.cache.Put(entry, resp.Body); err != nil {
+	if err := s.withPurgeEpoch(pkg, epoch, func() error { return s.cache.Put(entry, resp.Body) }); err != nil {
 		return Entry{}, err
 	}
 	stored, _ := s.cache.Get(key)
@@ -249,6 +253,7 @@ func (s *Server) refreshVersionBlob(ctx context.Context, kind, owner, slug, cano
 		return Entry{}, fmt.Errorf("未知字节类型 %q", kind)
 	}
 
+	epoch := s.beginFetch(pkg)
 	cached, hasCached := s.cache.Get(key)
 	inm := ""
 	if hasCached && cached.SHA256 == expected.SHA256 {
@@ -260,7 +265,10 @@ func (s *Server) refreshVersionBlob(ctx context.Context, kind, owner, slug, cano
 	}
 	if resp.Status == 304 {
 		if hasCached && cached.SHA256 == expected.SHA256 {
-			if err := s.cache.Touch(key, s.now()); err != nil {
+			if err := s.withPurgeEpoch(pkg, epoch, func() error { return s.cache.Touch(key, s.now()) }); err != nil {
+				if errors.Is(err, errPurgeRace) {
+					return Entry{}, err
+				}
 				s.logger.Warn("更新字节缓存校验时间失败", "package", pkg, "version", canonical, "error", err)
 			}
 			e, _ := s.cache.Get(key)
@@ -273,7 +281,7 @@ func (s *Server) refreshVersionBlob(ctx context.Context, kind, owner, slug, cano
 	}
 	switch resp.Status {
 	case 200:
-		return s.storeVersionBlob(key, kind, pkg, canonical, filePath, expected, resp)
+		return s.storeVersionBlob(key, kind, pkg, epoch, canonical, filePath, expected, resp)
 	case 404, 410:
 		s.purgeVersionQuiet(pkg, canonical)
 		return Entry{}, &originStatusResult{resp: resp}
@@ -282,7 +290,7 @@ func (s *Server) refreshVersionBlob(ctx context.Context, kind, owner, slug, cano
 	}
 }
 
-func (s *Server) storeVersionBlob(key, kind, pkg, canonical, filePath string, expected manifestFile, resp *originResponse) (Entry, error) {
+func (s *Server) storeVersionBlob(key, kind, pkg string, epoch uint64, canonical, filePath string, expected manifestFile, resp *originResponse) (Entry, error) {
 	actual := sha256Hex(resp.Body)
 	if expected.SHA256 != "" && actual != expected.SHA256 {
 		_, _ = s.cache.Delete(key)
@@ -311,7 +319,7 @@ func (s *Server) storeVersionBlob(key, kind, pkg, canonical, filePath string, ex
 		Header:      resp.Header,
 		SHA256:      actual,
 	}
-	if err := s.cache.Put(entry, resp.Body); err != nil {
+	if err := s.withPurgeEpoch(pkg, epoch, func() error { return s.cache.Put(entry, resp.Body) }); err != nil {
 		return Entry{}, err
 	}
 	stored, _ := s.cache.Get(key)
@@ -373,7 +381,9 @@ func (s *Server) refreshRawEntry(ctx context.Context, key, kind, originPath stri
 // ---------- 缓存清理 ----------
 
 func (s *Server) purgePackageQuiet(pkg string) {
+	s.beginPurge(pkg)
 	n, err := s.cache.PurgePackage(pkg)
+	s.endPurge(pkg)
 	if err != nil {
 		s.logger.Error("清理包缓存失败", "package", pkg, "error", err)
 		return
@@ -384,7 +394,9 @@ func (s *Server) purgePackageQuiet(pkg string) {
 }
 
 func (s *Server) purgeVersionQuiet(pkg, version string) {
+	s.beginPurge(pkg)
 	n, err := s.cache.PurgeVersion(pkg, version)
+	s.endPurge(pkg)
 	if err != nil {
 		s.logger.Error("清理版本缓存失败", "package", pkg, "version", version, "error", err)
 		return
@@ -413,6 +425,8 @@ func (s *Server) purgeVersionsNotIn(pkg string, keep map[string]struct{}) {
 	if len(staleKeys) == 0 {
 		return
 	}
+	s.beginPurge(pkg)
+	defer s.endPurge(pkg)
 	if n, err := s.cache.Delete(staleKeys...); err != nil {
 		s.logger.Error("清理过期版本缓存失败", "package", pkg, "error", err)
 	} else if n > 0 {

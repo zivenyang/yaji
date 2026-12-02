@@ -15,7 +15,7 @@
 #     响应不出现 Set-Cookie/管理 token、外域重定向被拒（502）。
 #   - 下架/转私/损坏：private 404、takedown 410、立即 purge；dist 摘要不符
 #     502 mirror_integrity_error 且不返回坏字节。
-#   - sync：catalog 增量（since/cursor）、包可离线读、tombstone 后停止分发。
+#   - sync：catalog 一致性快照（snapshot=1）、包可离线读、tombstone 后停止分发。
 #   - health/status：/healthz 与 /api/mirror/status 字段/头/不含凭据。
 #
 # 用法：
@@ -1258,9 +1258,8 @@ check_sync() {
     sleep 0.5
   done
   if [[ "$got2" == "1" ]]; then pass_check "sync_incremental" "新 catalog 包被增量同步（demo2 可读）"; else fail_check "sync_incremental" "增量同步超时（demo2 不可读）" "timeout=${SYNC_TIMEOUT}s"; fi
-  local inc; inc="$(origin_count GET "/api/registry/catalog" "since=")"
-  local inc2; inc2="$(origin_count GET "/api/registry/catalog" "cursor=")"
-  if [[ "$inc" -ge 1 || "$inc2" -ge 1 ]]; then pass_check "sync_catalog_incremental_query" "catalog 增量请求带 since/cursor（since=${inc} cursor=${inc2}）"; else fail_check "sync_catalog_incremental_query" "catalog 请求未带 since/cursor（非增量）"; fi
+  local snap; snap="$(origin_count GET "/api/registry/catalog" "snapshot=1")"
+  if [[ "$snap" -ge 1 ]]; then pass_check "sync_catalog_incremental_query" "catalog 请求带 snapshot=1（单语句一致性对账，${snap} 次）"; else fail_check "sync_catalog_incremental_query" "catalog 请求未带 snapshot=1（无法证明无并发漏包）"; fi
   # tombstone：从 catalog 移除并让 packument 404；镜像须停止分发。
   origin_ctl '{"catalog":["@qa/p2-mirror-demo2"],"removed":["p2-mirror-demo"]}' >/dev/null
   local gone=0

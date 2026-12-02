@@ -1,0 +1,78 @@
+{
+  "items": [
+    {
+      "id": "iss_tkmdh81eq21j2j7ltkl0",
+      "workId": "wk_k6e8g0cdp0r0epr46pmg",
+      "number": 2,
+      "title": "解档后新建 Issue",
+      "body": "恢复可写",
+      "author": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "state": "open",
+      "stateReason": null,
+      "visibility": "internal",
+      "locked": false,
+      "versionContextId": null,
+      "fixedVersionId": null,
+      "labels": [],
+      "assignees": [],
+      "commentCount": 0,
+      "hidden": false,
+      "createdAt": "2026-12-02T02:44:59.746862Z",
+      "updatedAt": "2026-12-02T02:44:59.746862Z",
+      "editedAt": null,
+      "closedAt": null,
+      "closedBy": null,
+      "capabilities": {
+        "canEdit": false,
+        "canComment": false,
+        "canClose": false,
+        "canReopen": false,
+        "canLock": false,
+        "canManage": false,
+        "canDelete": false,
+        "canSetVisibility": false
+      }
+    },
+    {
+      "id": "iss_8hc8d0dqv6ea08dks5o0",
+      "workId": "wk_k6e8g0cdp0r0epr46pmg",
+      "number": 1,
+      "title": "P2 E2E 转私前公开 Issue 4Z 69381",
+      "body": "转私后应失效",
+      "author": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "state": "open",
+      "stateReason": null,
+      "visibility": "public",
+      "locked": false,
+      "versionContextId": null,
+      "fixedVersionId": null,
+      "labels": [],
+      "assignees": [],
+      "commentCount": 0,
+      "hidden": false,
+      "createdAt": "2026-12-02T02:44:54.9918Z",
+      "updatedAt": "2026-12-02T02:44:54.9918Z",
+      "editedAt": null,
+      "closedAt": null,
+      "closedBy": null,
+      "capabilities": {
+        "canEdit": false,
+        "canComment": false,
+        "canClose": false,
+        "canReopen": false,
+        "canLock": false,
+        "canManage": false,
+        "canDelete": false,
+        "canSetVisibility": false
+      }
+    }
+  ],
+  "openCount": 2,
+  "closedCount": 0
+}

@@ -612,7 +612,7 @@ class ApiClient {
       first ??= page
       items.push(...page.items)
       cursor = page.nextCursor
-      if (cursor && seen.has(cursor)) break
+      if (cursor && seen.has(cursor)) throw new Error('分页游标重复，拒绝把截断结果当成全量')
       if (cursor) seen.add(cursor)
     } while (cursor)
     return { ...(first ?? { items: [], nextCursor: null, openCount: 0, closedCount: 0 }), items, nextCursor: null }
@@ -642,7 +642,7 @@ class ApiClient {
       const page = await this.myReports(cursor ?? undefined)
       items.push(...page.items)
       cursor = page.nextCursor
-      if (cursor && seen.has(cursor)) break
+      if (cursor && seen.has(cursor)) throw new Error('分页游标重复，拒绝把截断结果当成全量')
       if (cursor) seen.add(cursor)
     } while (cursor)
     return { items, nextCursor: null }
@@ -761,7 +761,7 @@ class ApiClient {
       const page = await this.adminReports({ ...query, cursor: cursor ?? undefined })
       items.push(...page.items)
       cursor = page.nextCursor
-      if (cursor && seen.has(cursor)) break
+      if (cursor && seen.has(cursor)) throw new Error('分页游标重复，拒绝把截断结果当成全量')
       if (cursor) seen.add(cursor)
     } while (cursor)
     return { items, nextCursor: null }

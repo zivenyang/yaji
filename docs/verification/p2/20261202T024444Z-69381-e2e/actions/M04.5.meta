@@ -1,0 +1,17 @@
+{
+  "id": "M04.5",
+  "label": "锁定后普通用户评论 409 issue_locked",
+  "method": "POST",
+  "path": "/api/issues/iss_mn8pbe307sju2dehk130/comments",
+  "httpStatus": "409",
+  "bytes": 160,
+  "sha256": "e29dbc12cfd3b561743339cb9b50397820cf2a26c7fe9556d5e68a5a2277e987",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "160"
+  },
+  "storedBytes": 192,
+  "storedSha256": "ebe460c9dcd78970a07d2b2baff0569a30d6efdeaa1c9af5136438a3f3d7e421"
+}

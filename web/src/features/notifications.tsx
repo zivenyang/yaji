@@ -1,7 +1,7 @@
 // P2 通知中心：只展示服务端通知白名单 payload，不展示举报人/私有来源。
 import { Link } from '@tanstack/react-router'
 import { Bell, CheckCheck, MailOpen } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ActionStatus, ErrorBlock, LoadingBlock } from '@/components/async-state'
 import { LoginRequired } from '@/features/auth-dialog'
 import { NoResults, PageHeading } from '@/components/review-ui'
@@ -37,8 +37,32 @@ function NotificationList({ userId }: { userId: string }) {
   )
   const action = useAction()
   const badge = useNotificationBadge()
-  const items = query.data?.items ?? []
+  const [extra, setExtra] = useState<Notification[]>([])
+  const [cursor, setCursor] = useState<string | null>(null)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [moreError, setMoreError] = useState(false)
+  useEffect(() => {
+    setExtra([])
+    setCursor(query.data?.nextCursor ?? null)
+    setMoreError(false)
+  }, [query.data, filter])
+  const items = [...(query.data?.items ?? []), ...extra]
   const unreadCount = query.data?.unreadCount ?? 0
+
+  async function loadMore() {
+    if (!cursor || loadingMore) return
+    setLoadingMore(true)
+    setMoreError(false)
+    try {
+      const page = await api.myNotifications({ unreadOnly: filter === 'unread', limit: 50, cursor })
+      setExtra(current => [...current, ...page.items])
+      setCursor(page.nextCursor)
+    } catch {
+      setMoreError(true)
+    } finally {
+      setLoadingMore(false)
+    }
+  }
 
   async function refreshAfterRead() {
     query.reload()
@@ -82,7 +106,12 @@ function NotificationList({ userId }: { userId: string }) {
             : items.length ? items.map(item => <NotificationCard key={item.id} item={item} onMarkRead={() => void markOne(item)} pending={action.pending} />)
               : <NoResults title={t('notifications.emptyTitle')} detail={t('notifications.emptyDetail')} />}
         <ActionStatus message={action.message} error={action.error} />
-        {query.data?.nextCursor ? <p className="text-xs text-muted-foreground">{t('notifications.moreAvailable')}</p> : null}
+        {cursor ? <div className="grid gap-2">
+          <Button type="button" variant="outline" disabled={loadingMore} onClick={() => void loadMore()}>
+            {loadingMore ? t('common.loading') : t('notifications.loadMore')}
+          </Button>
+          {moreError ? <p className="text-xs text-destructive">{t('notifications.loadMoreFailed')}</p> : null}
+        </div> : null}
       </TabsContent>
     </Tabs>
   </div>

@@ -83,3 +83,42 @@ func TestP2ReplayDeletedCommentTargetDenied(t *testing.T) {
 		t.Fatal("软删评论后 replay 仍允许返回旧评论正文")
 	}
 }
+
+func TestP2ReplayMCPManageIssueNumberSoftDeleted(t *testing.T) {
+	s := p2HTTPTestServer(t)
+	owner := p2SeedUser(t, s.Store, "MCP Replay 所有者", "member")
+	author := p2SeedUser(t, s.Store, "MCP Replay 作者", "member")
+	workID := p2SeedWork(t, s.Store, owner.ID, "public", "public", true)
+	issue := p2CreateIssue(t, s, author, workID, "MCP manage 软删重放")
+	rec := httptest.NewRecorder()
+	s.handleDeleteIssue(rec, p2ActorRequest(t, http.MethodDelete, "/api/works/"+workID+"/issues/1", &owner, nil,
+		map[string]string{"workId": workID, "number": "1"}))
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("软删 Issue 失败: %d %s", rec.Code, rec.Body.String())
+	}
+	req := p2ActorRequest(t, http.MethodPatch, "/api/works/"+workID+"/issues/1", &owner, nil,
+		map[string]string{"workId": workID, "number": "1"})
+	terr := s.replayIssueMCPTarget(req.Context(), req, p2CookieActor(owner), "yaji_manage_issue",
+		map[string]any{"workId": workID, "number": float64(1)}, "")
+	if terr == nil {
+		t.Fatalf("MCP manage_issue 软删后重放未被拒绝（issue=%s）", issue.ID)
+	}
+}
+
+func TestP2ReplayOwnerActionRequiresPublishScope(t *testing.T) {
+	s := p2HTTPTestServer(t)
+	owner := p2SeedUser(t, s.Store, "Scope 所有者", "member")
+	author := p2SeedUser(t, s.Store, "Scope 作者", "member")
+	workID := p2SeedWork(t, s.Store, owner.ID, "public", "public", true)
+	p2CreateIssue(t, s, author, workID, "scope 重放")
+	work, err := s.getWork(context.Background(), workID)
+	if err != nil {
+		t.Fatalf("读取作品失败: %v", err)
+	}
+	req := p2ActorRequest(t, http.MethodPatch, "/api/works/"+workID+"/issues/1", &owner, nil,
+		map[string]string{"workId": workID, "number": "1"})
+	req = req.WithContext(context.WithValue(req.Context(), actorCtxKey{}, p2BearerActor(owner, "yaji:feedback")))
+	if err := s.replayIssueTarget(req.Context(), req, work, "1", ""); err == nil {
+		t.Fatal("owner 管理动作重放缺少 publish scope 仍被允许")
+	}
+}

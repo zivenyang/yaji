@@ -243,6 +243,10 @@ func (s *Server) mcpReplayGuard(r *http.Request, actor *auth.Actor, name string,
 		if actor == nil || !actor.IsAdmin() || !actor.HasScope(auth.ScopeAdmin) {
 			return toolErr("forbidden", "重放该管理员操作需要 yaji:admin 权限", errorNextSteps("forbidden"))
 		}
+		if name == "yaji_admin_decide_report" {
+			reportID, _ := args["reportId"].(string)
+			return s.replayReportGuardMCP(r.Context(), r, actor, reportID)
+		}
 		if name == "yaji_decide_appeal" {
 			if appealID, _ := args["appealId"].(string); appealID != "" {
 				var status string

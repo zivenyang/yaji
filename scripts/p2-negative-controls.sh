@@ -511,7 +511,7 @@ case_refusals() {
 
 case_fake_pass_auditor() {
   local dir="$OUT/cases/fake-pass-auditor"
-  mkdir -p "$dir/forged" "$dir/clean"
+  mkdir -p "$dir/forged" "$dir/clean" "$dir/forged-dup" "$dir/forged-count"
   # 伪造：result=PASS 但 run.log 含 FAIL、且 pass/skip 计数被篡改。
   printf 'script=fake\nresult=PASS\npass=3\nfail=0\nskip=0\nchecks=3\nexitCode=0\n' >"$dir/forged/result.txt"
   printf 'PASS M01.1 ok\nFAIL M01.2 契约不符\nPASS M01.3 ok\n' >"$dir/forged/run.log"
@@ -520,18 +520,28 @@ case_fake_pass_auditor() {
   printf 'script=fake\nresult=PASS\npass=2\nfail=0\nskip=0\nchecks=2\nexitCode=0\n' >"$dir/clean/result.txt"
   printf 'PASS M01.1 ok\nPASS M01.2 ok\n' >"$dir/clean/run.log"
   printf 'M01.1\nM01.2\n' >"$dir/clean/checks.txt"
+  # 新审计断言：重复 ID、pass/checks 不一致必须各自被拒。
+  printf 'script=fake\nresult=PASS\npass=3\nfail=0\nskip=0\nchecks=3\nexitCode=0\n' >"$dir/forged-dup/result.txt"
+  printf 'PASS M01.1 ok\nPASS M01.1 dup\nPASS M01.2 ok\n' >"$dir/forged-dup/run.log"
+  printf 'M01.1\nM01.1\nM01.2\n' >"$dir/forged-dup/checks.txt"
+  printf 'script=fake\nresult=PASS\npass=2\nfail=0\nskip=0\nchecks=3\nexitCode=0\n' >"$dir/forged-count/result.txt"
+  printf 'PASS M01.1 ok\nPASS M01.2 ok\nPASS M01.3 ok\n' >"$dir/forged-count/run.log"
+  printf 'M01.1\nM01.2\nM01.3\n' >"$dir/forged-count/checks.txt"
   local rc=0
   python3 "$TMP/audit-evidence.py" "$dir/forged" >"$dir/forged.audit.log" 2>&1 || rc=$?
   local rc2=0
   python3 "$TMP/audit-evidence.py" "$dir/clean" >"$dir/clean.audit.log" 2>&1 || rc2=$?
+  local rc3=0 rc4=0
+  python3 "$TMP/audit-evidence.py" "$dir/forged-dup" >"$dir/forged-dup.audit.log" 2>&1 || rc3=$?
+  python3 "$TMP/audit-evidence.py" "$dir/forged-count" >"$dir/forged-count.audit.log" 2>&1 || rc4=$?
   CASE_TOTAL=$((CASE_TOTAL + 1))
-  if [[ "$rc" -ne 0 && "$rc2" -eq 0 ]]; then
+  if [[ "$rc" -ne 0 && "$rc2" -eq 0 && "$rc3" -ne 0 && "$rc4" -ne 0 ]]; then
     CASE_OK=$((CASE_OK + 1))
-    printf 'case=fake-pass-auditor\nresult=AS_EXPECTED\nforgedExit=%s cleanExit=%s\n' "$rc" "$rc2" >"$dir/result.txt"
-    say "PASS  负控 fake-pass-auditor：伪造 PASS 被拒（exit ${rc}），干净证据被接受"
+    printf 'case=fake-pass-auditor\nresult=AS_EXPECTED\nforgedExit=%s cleanExit=%s dupExit=%s countExit=%s\n' "$rc" "$rc2" "$rc3" "$rc4" >"$dir/result.txt"
+    say "PASS  负控 fake-pass-auditor：伪造/重复 ID/计数不符均被拒（${rc}/${rc3}/${rc4}），干净证据被接受"
   else
     CASE_BAD=$((CASE_BAD + 1)); BAD_NAMES+=("fake-pass-auditor")
-    printf 'case=fake-pass-auditor\nresult=UNEXPECTED\nforgedExit=%s cleanExit=%s\n' "$rc" "$rc2" >"$dir/result.txt"
+    printf 'case=fake-pass-auditor\nresult=UNEXPECTED\nforgedExit=%s cleanExit=%s dupExit=%s countExit=%s\n' "$rc" "$rc2" "$rc3" "$rc4" >"$dir/result.txt"
     say "FAIL  负控 fake-pass-auditor：审计未能区分伪造/干净证据（forged=${rc} clean=${rc2}）"
   fi
 }

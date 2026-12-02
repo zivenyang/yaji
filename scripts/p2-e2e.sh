@@ -271,7 +271,9 @@ cleanup() {
     fi
     cp -f "$TMP/cleanup.log" "$OUT/cleanup.log" 2>/dev/null || true
   fi
-  cleanup_isolated_stack
+  if ! cleanup_isolated_stack; then
+    CLEANUP_FAIL=$((CLEANUP_FAIL + 1))
+  fi
   rm -rf -- "$TMP"
   return 0
 }
@@ -448,14 +450,14 @@ for line in hdrs:
 meta = {"id": cid, "label": label, "method": method, "path": path,
         "httpStatus": code, "bytes": len(raw),
         "sha256": hashlib.sha256(raw).hexdigest(), "headers": selected}
-with open(meta_out, "w", encoding="utf-8") as fh:
-    json.dump(meta, fh, ensure_ascii=False, indent=2)
-    fh.write("\n")
 try:
     data = json.loads(raw.decode("utf-8"))
 except Exception:
     data = None
 if data is None:
+    with open(meta_out, "w", encoding="utf-8") as fh:
+        json.dump(meta, fh, ensure_ascii=False, indent=2)
+        fh.write("\n")
     sys.exit(0)
 sensitive = {"csrf", "csrftoken", "token", "accesstoken", "refreshtoken", "idtoken",
              "password", "authorization", "cookie", "setcookie", "clientsecret", "sessionid"}
@@ -470,8 +472,13 @@ def scrub(v):
     if isinstance(v, str):
         return tok.sub(r'\1<redacted>', v)
     return v
+stored = json.dumps(scrub(data), ensure_ascii=False, indent=2) + "\n"
 with open(json_out, "w", encoding="utf-8") as fh:
-    json.dump(scrub(data), fh, ensure_ascii=False, indent=2)
+    fh.write(stored)
+meta["storedBytes"] = len(stored.encode())
+meta["storedSha256"] = hashlib.sha256(stored.encode()).hexdigest()
+with open(meta_out, "w", encoding="utf-8") as fh:
+    json.dump(meta, fh, ensure_ascii=False, indent=2)
     fh.write("\n")
 PY
   if [[ $? -ne 0 ]]; then
@@ -686,17 +693,24 @@ random_hex() { python3 -c 'import secrets;print(secrets.token_hex(4))'; }
 
 cleanup_isolated_stack() {
   set +e
+  local failed=0 c
   if [[ -n "$ISO_APP_PID" ]]; then
     kill "$ISO_APP_PID" >/dev/null 2>&1
     wait "$ISO_APP_PID" 2>/dev/null
     ISO_APP_PID=""
   fi
   if [[ "$KEEP" != "1" ]]; then
-    [[ -n "$ISO_PG" ]] && docker rm -fv "$ISO_PG" >/dev/null 2>&1
-    [[ -n "$ISO_RUSTFS" ]] && docker rm -fv "$ISO_RUSTFS" >/dev/null 2>&1
-    [[ -n "$ISO_NETWORK" ]] && docker network rm "$ISO_NETWORK" >/dev/null 2>&1
+    for c in "$ISO_PG" "$ISO_RUSTFS"; do
+      [[ -n "$c" ]] || continue
+      if docker inspect "$c" >/dev/null 2>&1; then
+        docker rm -fv "$c" >/dev/null 2>&1 || failed=$((failed + 1))
+      fi
+    done
+    if [[ -n "$ISO_NETWORK" ]] && docker network inspect "$ISO_NETWORK" >/dev/null 2>&1; then
+      docker network rm "$ISO_NETWORK" >/dev/null 2>&1 || failed=$((failed + 1))
+    fi
   fi
-  return 0
+  return "$failed"
 }
 
 start_isolated_stack() {
@@ -1123,6 +1137,10 @@ m01_replay_hidden_issue() {
   code="$(curl -sS -o "$BODY" -D "$HDRS" -w '%{http_code}' --max-time 60 -X POST     -b "$jar" -c "$jar" -H "X-CSRF-Token: $csrf"     -H 'Content-Type: application/json' -H "Idempotency-Key: $key"     --data "$body" "$BASE_URL/api/works/$WORK_PUB/issues" 2>>"$TMP/curl.err")" || code="000"
   [[ "$code" == "404" ]] || { CHECK_REASON="隐藏后同键重放应 404，实际 ${code}"; return 1; }
   if grep -q "$secret" "$BODY" 2>/dev/null; then CHECK_REASON="隐藏后重放泄漏旧正文"; return 1; fi
+  # 让 run_check 的 save_evidence 绑定到 replay 请求，而不是上一步 moderate。
+  LAST_METHOD="POST"
+  LAST_PATH="/api/works/$WORK_PUB/issues"
+  LAST_CODE="$code"
   CHECK_NOTE="issue=${iid}"
   return 0
 }

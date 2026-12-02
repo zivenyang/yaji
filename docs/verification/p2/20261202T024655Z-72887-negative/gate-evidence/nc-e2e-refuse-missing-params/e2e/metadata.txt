@@ -1,0 +1,17 @@
+script=p2-e2e.sh
+runId=nc-e2e-refuse-missing-params
+tag=e2e
+mode=live
+strict=1
+startedAt=2026-12-02T02:47:19Z
+gitCommit=317b71bbec4da3c03229eaa9d4721b0e1a6d067c
+gitBranch=p2-remediation
+baseUrl=<未设置>
+expectInstanceId=<未设置>
+evidenceDir=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-remediation/docs/verification/p2/20261202T024655Z-72887-negative/gate-evidence/nc-e2e-refuse-missing-params/e2e
+user=linjian other=mingjing admin=admin
+curl=/Users/yangziwen/anaconda3/bin/curl
+python=/Users/yangziwen/anaconda3/bin/python3
+finishedAt=2026-12-02T02:47:19Z
+pass=0 fail=0 skip=0 blocked=0 checks=0
+result=REFUSED

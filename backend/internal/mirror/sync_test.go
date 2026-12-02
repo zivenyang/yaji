@@ -85,7 +85,7 @@ func TestSyncInitialAndOfflineRead(t *testing.T) {
 	requireStatus(t, unknown, http.StatusNotFound)
 }
 
-// TestSyncIncrementalSince 验证 catalog 增量：第二轮带 since，只同步新增包。
+// TestSyncIncrementalSince 验证第二轮使用一致性 snapshot 全量对账（仍能同步新增包）。
 func TestSyncIncrementalSince(t *testing.T) {
 	f := newFakeOrigin(t)
 	firstPkg := f.addPackage("linjian", "alpha")
@@ -110,8 +110,8 @@ func TestSyncIncrementalSince(t *testing.T) {
 	secondPkg := f.addPackage("mingjing", "beta")
 	f.addVersion(secondPkg, "2.0.0", map[string][]byte{"SKILL.md": []byte("# beta\n")})
 	summary := mustSync(t, srv)
-	if summary.Packages != 1 {
-		t.Fatalf("增量同步包数 = %d，期望 1（仅新增包）", summary.Packages)
+	if summary.Packages != 2 {
+		t.Fatalf("snapshot 对账包数 = %d，期望 2（全量公开包）", summary.Packages)
 	}
 
 	var secondCatalogRaw string
@@ -124,8 +124,8 @@ func TestSyncIncrementalSince(t *testing.T) {
 			alphaRequests = append(alphaRequests, req)
 		}
 	}
-	if !strings.Contains(secondCatalogRaw, "since=") {
-		t.Fatalf("第二轮 catalog 应带 since：%q", secondCatalogRaw)
+	if !strings.Contains(secondCatalogRaw, "snapshot=1") {
+		t.Fatalf("第二轮 catalog 应请求一致性 snapshot：%q", secondCatalogRaw)
 	}
 	if len(alphaRequests) < 2 {
 		t.Fatalf("已缓存 packument 每轮应重验，实际请求 %d 次", len(alphaRequests))
@@ -360,5 +360,73 @@ func TestSyncStateSaveFailureUnhealthy(t *testing.T) {
 	st := srv.Status()
 	if st.Healthy || st.LastError == "" {
 		t.Fatalf("状态持久化失败后应 unhealthy 且有错误，实际 %+v", st)
+	}
+}
+
+// TestPurgeGateBlocksNewFetchUntilDelete 证明 purge 的 bump/delete 期间，新回源
+// 会等待；旧回源代次写入被拒绝。不能替代真实 origin 暂停测试，但覆盖门本身。
+func TestPurgeGateBlocksNewFetchUntilDelete(t *testing.T) {
+	f := newFakeOrigin(t)
+	srv, _ := newTestMirror(t, ModeProxy, f.URL(), nil)
+	pkg := packageKey("linjian", "alpha")
+	srv.beginPurge(pkg)
+	started := make(chan uint64, 1)
+	go func() { started <- srv.beginFetch(pkg) }()
+	select {
+	case <-started:
+		t.Fatal("purge 未结束前新回源不应拿到代次")
+	case <-time.After(20 * time.Millisecond):
+	}
+	srv.endPurge(pkg)
+	select {
+	case epoch := <-started:
+		if epoch == 0 {
+			t.Fatal("purge 后应拿到递增代次")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("purge 结束后新回源未继续")
+	}
+}
+
+// TestPurgeRacesInFlightPackument: 真实暂停 origin 响应 → purge → 放行，
+// 旧响应不得把下架前 packument 写回缓存。
+func TestPurgeRacesInFlightPackument(t *testing.T) {
+	f := newFakeOrigin(t)
+	newSamplePackage(t, f)
+	f.mu.Lock()
+	f.packumentStarted = make(chan struct{}, 1)
+	f.packumentGate = make(chan struct{})
+	started, gate := f.packumentStarted, f.packumentGate
+	f.mu.Unlock()
+	srv, _ := newTestMirror(t, ModeProxy, f.URL(), nil)
+	type result struct {
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		_, err := srv.refreshPackument(context.Background(), "linjian", "weekly-notes")
+		done <- result{err: err}
+	}()
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("回源未到达 packument 阻塞点")
+	}
+	pkg := packageKey("linjian", "weekly-notes")
+	srv.beginPurge(pkg)
+	_, _ = srv.cache.PurgePackage(pkg)
+	f.setRemoved(f.lookupPackage("linjian", "weekly-notes"), true) // 下架后重试应 404，而不是再缓存旧体
+	srv.endPurge(pkg)
+	close(gate)
+	select {
+	case r := <-done:
+		if r.err == nil {
+			t.Fatal("purge 后旧回源不应成功返回")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("回源未返回")
+	}
+	if srv.cache.Has(packumentKey("linjian", "weekly-notes")) {
+		t.Fatal("purge 后旧 packument 被写回")
 	}
 }
