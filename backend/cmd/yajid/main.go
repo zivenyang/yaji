@@ -21,6 +21,7 @@ import (
 	"yaji/internal/oauth"
 	"yaji/internal/preview"
 	"yaji/internal/seed"
+	"yaji/internal/stats"
 	"yaji/internal/storage"
 )
 
@@ -66,6 +67,21 @@ func run(logger *slog.Logger) error {
 	}
 
 	apiSrv := api.New(cfg, store, blob)
+	// P3 统计 worker：默认随主站启动；失败只写 analytics_job_state/日志，不阻断主业务。
+	analyticsWorker := &stats.Worker{
+		Store: store, Logger: logger,
+		Config: stats.WorkerConfig{
+			Enabled:         cfg.AnalyticsEnabled,
+			Interval:        cfg.AnalyticsInterval,
+			CleanupInterval: cfg.AnalyticsCleanupInterval,
+			Options: stats.Options{
+				LookbackDays:             cfg.AnalyticsLookbackDays,
+				EventRetentionDays:       cfg.AnalyticsEventRetentionDays,
+				AggregateRetentionMonths: cfg.AnalyticsAggregateRetentionMonth,
+			},
+		},
+	}
+	analyticsWorker.Start(ctx)
 	oauthSrv := oauth.New(cfg, store)
 	if apiSrv.LDAP != nil {
 		// 授权页提供目录账号登录；与主站登录共用同一套开户/禁用规则。

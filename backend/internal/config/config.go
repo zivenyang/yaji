@@ -72,6 +72,14 @@ type Config struct {
 	DevSeed          bool
 	DevPassword      string
 
+	// P3 运营统计 worker：默认随 yajid 启动；失败只记状态/日志，不阻断主业务。
+	AnalyticsEnabled                 bool
+	AnalyticsInterval                time.Duration
+	AnalyticsLookbackDays            int
+	AnalyticsEventRetentionDays      int
+	AnalyticsAggregateRetentionMonth int
+	AnalyticsCleanupInterval         time.Duration
+
 	SessionTTL  time.Duration
 	TicketTTL   time.Duration
 	UploadTTL   time.Duration
@@ -110,6 +118,18 @@ func envInt(get func(string) string, key string, def int) int {
 	return n
 }
 
+func envDuration(get func(string) string, key string, def time.Duration) time.Duration {
+	v := strings.TrimSpace(get(key))
+	if v == "" {
+		return def
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d <= 0 {
+		return def
+	}
+	return d
+}
+
 // Load 读取 .env（若存在）再读取进程环境变量。已存在的环境变量优先。
 func Load() (*Config, error) {
 	loadDotEnv()
@@ -118,51 +138,57 @@ func Load() (*Config, error) {
 
 func fromGetter(get func(string) string) (*Config, error) {
 	cfg := &Config{
-		Addr:                 env(get, "YAJI_ADDR", "127.0.0.1:8088"),
-		PreviewAddr:          env(get, "YAJI_PREVIEW_ADDR", "127.0.0.1:8089"),
-		PreviewBaseURL:       env(get, "YAJI_PREVIEW_BASE_URL", "http://localhost:8089"),
-		PublicOrigin:         env(get, "YAJI_PUBLIC_ORIGIN", "http://127.0.0.1:8088"),
-		DatabaseURL:          strings.TrimSpace(get("YAJI_DATABASE_URL")),
-		S3Endpoint:           env(get, "YAJI_S3_ENDPOINT", "http://127.0.0.1:59000"),
-		S3AccessKey:          strings.TrimSpace(get("YAJI_S3_ACCESS_KEY")),
-		S3SecretKey:          strings.TrimSpace(get("YAJI_S3_SECRET_KEY")),
-		S3Bucket:             env(get, "YAJI_S3_BUCKET", "yaji"),
-		S3Region:             env(get, "YAJI_S3_REGION", "us-east-1"),
-		SessionSecret:        strings.TrimSpace(get("YAJI_SESSION_SECRET")),
-		CookieSecure:         envBool(get, "YAJI_COOKIE_SECURE", false),
-		InstanceID:           env(get, "YAJI_INSTANCE_ID", "yaji-local"),
-		Mode:                 env(get, "YAJI_MODE", "intranet"),
-		RegistrationEnabled:  envBool(get, "YAJI_REGISTRATION_ENABLED", true),
-		TakedownPublicStatus: env(get, "YAJI_TAKEDOWN_PUBLIC_STATUS", "410"),
-		PublishReview:        env(get, "YAJI_PUBLISH_REVIEW", "auto"),
-		LDAPEnabled:          envBool(get, "YAJI_LDAP_ENABLED", false),
-		LDAPURL:              strings.TrimSpace(get("YAJI_LDAP_URL")),
-		LDAPCAFile:           strings.TrimSpace(get("YAJI_LDAP_CA_FILE")),
-		LDAPBindDN:           strings.TrimSpace(get("YAJI_LDAP_BIND_DN")),
-		LDAPBindPassword:     strings.TrimSpace(get("YAJI_LDAP_BIND_PASSWORD")),
-		LDAPBaseDN:           strings.TrimSpace(get("YAJI_LDAP_BASE_DN")),
-		LDAPUserFilter:       env(get, "YAJI_LDAP_USER_FILTER", "(uid={username})"),
-		LDAPUsernameAttr:     env(get, "YAJI_LDAP_USERNAME_ATTR", "uid"),
-		LDAPDisplayAttr:      env(get, "YAJI_LDAP_DISPLAY_NAME_ATTR", "cn"),
-		LDAPEmailAttr:        env(get, "YAJI_LDAP_EMAIL_ATTR", "mail"),
-		LDAPStableIDAttr:     env(get, "YAJI_LDAP_STABLE_ID_ATTR", "entryUUID"),
-		LDAPGroupBaseDN:      strings.TrimSpace(get("YAJI_LDAP_GROUP_BASE_DN")),
-		LDAPGroupFilter:      strings.TrimSpace(get("YAJI_LDAP_GROUP_FILTER")),
-		LDAPInstanceID:       strings.TrimSpace(get("YAJI_LDAP_INSTANCE_ID")),
-		LDAPAllowInsecure:    envBool(get, "YAJI_LDAP_ALLOW_INSECURE", false),
-		LDAPTimeout:          time.Duration(envInt(get, "YAJI_LDAP_TIMEOUT_SECONDS", 10)) * time.Second,
-		GitAllowFile:         envBool(get, "YAJI_GIT_ALLOW_FILE", false),
-		GitAllowInsecure:     envBool(get, "YAJI_GIT_ALLOW_INSECURE", false),
-		GitCAFile:            strings.TrimSpace(get("YAJI_GIT_CA_FILE")),
-		PreviewEnabled:       envBool(get, "YAJI_PREVIEW_ENABLED", true),
-		WebDist:              strings.TrimSpace(get("YAJI_WEB_DIST")),
-		DevSeed:              envBool(get, "YAJI_DEV_SEED", false),
-		DevPassword:          strings.TrimSpace(get("YAJI_DEV_PASSWORD")),
-		SessionTTL:           30 * 24 * time.Hour,
-		TicketTTL:            10 * time.Minute,
-		UploadTTL:            time.Hour,
-		ApprovalTTL:          24 * time.Hour,
-		GitTimeout:           90 * time.Second,
+		Addr:                             env(get, "YAJI_ADDR", "127.0.0.1:8088"),
+		PreviewAddr:                      env(get, "YAJI_PREVIEW_ADDR", "127.0.0.1:8089"),
+		PreviewBaseURL:                   env(get, "YAJI_PREVIEW_BASE_URL", "http://localhost:8089"),
+		PublicOrigin:                     env(get, "YAJI_PUBLIC_ORIGIN", "http://127.0.0.1:8088"),
+		DatabaseURL:                      strings.TrimSpace(get("YAJI_DATABASE_URL")),
+		S3Endpoint:                       env(get, "YAJI_S3_ENDPOINT", "http://127.0.0.1:59000"),
+		S3AccessKey:                      strings.TrimSpace(get("YAJI_S3_ACCESS_KEY")),
+		S3SecretKey:                      strings.TrimSpace(get("YAJI_S3_SECRET_KEY")),
+		S3Bucket:                         env(get, "YAJI_S3_BUCKET", "yaji"),
+		S3Region:                         env(get, "YAJI_S3_REGION", "us-east-1"),
+		SessionSecret:                    strings.TrimSpace(get("YAJI_SESSION_SECRET")),
+		CookieSecure:                     envBool(get, "YAJI_COOKIE_SECURE", false),
+		InstanceID:                       env(get, "YAJI_INSTANCE_ID", "yaji-local"),
+		Mode:                             env(get, "YAJI_MODE", "intranet"),
+		RegistrationEnabled:              envBool(get, "YAJI_REGISTRATION_ENABLED", true),
+		TakedownPublicStatus:             env(get, "YAJI_TAKEDOWN_PUBLIC_STATUS", "410"),
+		PublishReview:                    env(get, "YAJI_PUBLISH_REVIEW", "auto"),
+		LDAPEnabled:                      envBool(get, "YAJI_LDAP_ENABLED", false),
+		LDAPURL:                          strings.TrimSpace(get("YAJI_LDAP_URL")),
+		LDAPCAFile:                       strings.TrimSpace(get("YAJI_LDAP_CA_FILE")),
+		LDAPBindDN:                       strings.TrimSpace(get("YAJI_LDAP_BIND_DN")),
+		LDAPBindPassword:                 strings.TrimSpace(get("YAJI_LDAP_BIND_PASSWORD")),
+		LDAPBaseDN:                       strings.TrimSpace(get("YAJI_LDAP_BASE_DN")),
+		LDAPUserFilter:                   env(get, "YAJI_LDAP_USER_FILTER", "(uid={username})"),
+		LDAPUsernameAttr:                 env(get, "YAJI_LDAP_USERNAME_ATTR", "uid"),
+		LDAPDisplayAttr:                  env(get, "YAJI_LDAP_DISPLAY_NAME_ATTR", "cn"),
+		LDAPEmailAttr:                    env(get, "YAJI_LDAP_EMAIL_ATTR", "mail"),
+		LDAPStableIDAttr:                 env(get, "YAJI_LDAP_STABLE_ID_ATTR", "entryUUID"),
+		LDAPGroupBaseDN:                  strings.TrimSpace(get("YAJI_LDAP_GROUP_BASE_DN")),
+		LDAPGroupFilter:                  strings.TrimSpace(get("YAJI_LDAP_GROUP_FILTER")),
+		LDAPInstanceID:                   strings.TrimSpace(get("YAJI_LDAP_INSTANCE_ID")),
+		LDAPAllowInsecure:                envBool(get, "YAJI_LDAP_ALLOW_INSECURE", false),
+		LDAPTimeout:                      time.Duration(envInt(get, "YAJI_LDAP_TIMEOUT_SECONDS", 10)) * time.Second,
+		GitAllowFile:                     envBool(get, "YAJI_GIT_ALLOW_FILE", false),
+		GitAllowInsecure:                 envBool(get, "YAJI_GIT_ALLOW_INSECURE", false),
+		GitCAFile:                        strings.TrimSpace(get("YAJI_GIT_CA_FILE")),
+		PreviewEnabled:                   envBool(get, "YAJI_PREVIEW_ENABLED", true),
+		WebDist:                          strings.TrimSpace(get("YAJI_WEB_DIST")),
+		DevSeed:                          envBool(get, "YAJI_DEV_SEED", false),
+		DevPassword:                      strings.TrimSpace(get("YAJI_DEV_PASSWORD")),
+		AnalyticsEnabled:                 envBool(get, "YAJI_ANALYTICS_ENABLED", true),
+		AnalyticsInterval:                envDuration(get, "YAJI_ANALYTICS_INTERVAL", 5*time.Minute),
+		AnalyticsLookbackDays:            envInt(get, "YAJI_ANALYTICS_LOOKBACK_DAYS", 7),
+		AnalyticsEventRetentionDays:      envInt(get, "YAJI_ANALYTICS_EVENT_RETENTION_DAYS", 30),
+		AnalyticsAggregateRetentionMonth: envInt(get, "YAJI_ANALYTICS_AGGREGATE_RETENTION_MONTHS", 24),
+		AnalyticsCleanupInterval:         envDuration(get, "YAJI_ANALYTICS_CLEANUP_INTERVAL", 24*time.Hour),
+		SessionTTL:                       30 * 24 * time.Hour,
+		TicketTTL:                        10 * time.Minute,
+		UploadTTL:                        time.Hour,
+		ApprovalTTL:                      24 * time.Hour,
+		GitTimeout:                       90 * time.Second,
 	}
 	for _, h := range strings.Split(get("YAJI_GIT_ALLOWED_HOSTS"), ",") {
 		h = strings.TrimSpace(strings.ToLower(h))
@@ -187,6 +213,28 @@ func fromGetter(get func(string) string) (*Config, error) {
 	}
 	if cfg.PublishReview != "auto" && cfg.PublishReview != "manual" {
 		return nil, fmt.Errorf("YAJI_PUBLISH_REVIEW 只能是 auto 或 manual，当前为 %q", cfg.PublishReview)
+	}
+	// P3 统计 worker：数值型配置做下限/上限裁剪，避免 0 或异常值导致空转/过度重算。
+	if cfg.AnalyticsInterval < 10*time.Second {
+		cfg.AnalyticsInterval = 10 * time.Second
+	}
+	if cfg.AnalyticsCleanupInterval < time.Minute {
+		cfg.AnalyticsCleanupInterval = time.Minute
+	}
+	if cfg.AnalyticsLookbackDays < 1 {
+		cfg.AnalyticsLookbackDays = 1
+	}
+	if cfg.AnalyticsLookbackDays > 30 {
+		cfg.AnalyticsLookbackDays = 30
+	}
+	if cfg.AnalyticsEventRetentionDays < 1 {
+		cfg.AnalyticsEventRetentionDays = 1
+	}
+	if cfg.AnalyticsAggregateRetentionMonth < 1 {
+		cfg.AnalyticsAggregateRetentionMonth = 1
+	}
+	if cfg.AnalyticsAggregateRetentionMonth > 120 {
+		cfg.AnalyticsAggregateRetentionMonth = 120
 	}
 	if cfg.LDAPEnabled {
 		u, err := url.Parse(cfg.LDAPURL)

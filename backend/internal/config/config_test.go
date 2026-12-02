@@ -3,6 +3,7 @@ package config
 import (
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestParseFrameAncestors(t *testing.T) {
@@ -92,5 +93,38 @@ func TestP1PublishConfigRejectsInvalid(t *testing.T) {
 		if _, err := fromGetter(p1TestGetter(map[string]string{key: value})); err == nil {
 			t.Errorf("%s=%q 应被拒绝", key, value)
 		}
+	}
+}
+
+func TestP3AnalyticsConfigDefaults(t *testing.T) {
+	cfg, err := fromGetter(p1TestGetter(nil))
+	if err != nil {
+		t.Fatalf("默认配置应可加载: %v", err)
+	}
+	if !cfg.AnalyticsEnabled || cfg.AnalyticsInterval < 10*time.Second ||
+		cfg.AnalyticsLookbackDays != 7 || cfg.AnalyticsEventRetentionDays != 30 ||
+		cfg.AnalyticsAggregateRetentionMonth != 24 || cfg.AnalyticsCleanupInterval < time.Minute {
+		t.Fatalf("P3 统计默认配置错误: %+v", cfg)
+	}
+}
+
+func TestP3AnalyticsConfigClamps(t *testing.T) {
+	cfg, err := fromGetter(p1TestGetter(map[string]string{
+		"YAJI_ANALYTICS_INTERVAL":                   "1s",
+		"YAJI_ANALYTICS_CLEANUP_INTERVAL":           "1s",
+		"YAJI_ANALYTICS_LOOKBACK_DAYS":              "99",
+		"YAJI_ANALYTICS_EVENT_RETENTION_DAYS":       "0",
+		"YAJI_ANALYTICS_AGGREGATE_RETENTION_MONTHS": "999",
+	}))
+	if err != nil {
+		t.Fatalf("非法数值应按默认/边界裁剪而不是拒绝: %v", err)
+	}
+	if cfg.AnalyticsInterval != 10*time.Second || cfg.AnalyticsCleanupInterval != time.Minute {
+		t.Fatalf("周期下限未生效: interval=%v cleanup=%v", cfg.AnalyticsInterval, cfg.AnalyticsCleanupInterval)
+	}
+	if cfg.AnalyticsLookbackDays != 30 || cfg.AnalyticsEventRetentionDays != 1 ||
+		cfg.AnalyticsAggregateRetentionMonth != 120 {
+		t.Fatalf("数值边界未生效: lookback=%d eventRetention=%d aggRetention=%d",
+			cfg.AnalyticsLookbackDays, cfg.AnalyticsEventRetentionDays, cfg.AnalyticsAggregateRetentionMonth)
 	}
 }

@@ -30,7 +30,6 @@ const (
 // 默认值（与 docs/publish-model-p3-plan.md §4 一致）。
 const (
 	DefaultLookbackDays            = 7
-	DefaultBackfillDays            = 30
 	DefaultEventRetentionDays      = 30
 	DefaultAggregateRetentionMonth = 24
 )
@@ -38,7 +37,6 @@ const (
 // Options 是聚合/清理的保留与窗口参数；零值使用默认值。
 type Options struct {
 	LookbackDays             int // 每次重算最近 N 天（默认 7）
-	BackfillDays             int // 首轮回填窗口上限（默认 30，与原始事件保留期一致）
 	EventRetentionDays       int // 原始事件/去重表保留天数（默认 30）
 	AggregateRetentionMonths int // 日聚合保留月数（默认 24）
 }
@@ -46,9 +44,6 @@ type Options struct {
 func (o Options) normalized() Options {
 	if o.LookbackDays <= 0 {
 		o.LookbackDays = DefaultLookbackDays
-	}
-	if o.BackfillDays <= 0 {
-		o.BackfillDays = DefaultBackfillDays
 	}
 	if o.EventRetentionDays <= 0 {
 		o.EventRetentionDays = DefaultEventRetentionDays
@@ -79,34 +74,53 @@ type Result struct {
 //
 // 规则：
 //  1. 最近 LookbackDays 天（含今日）总是重算，吸收迟到事件；
-//  2. 原始事件里存在、但日表还没有任何行的日期，从最早缺失日开始回填（最多 BackfillDays 天），
-//     用于 P3 上线首轮把 0008 留下的 30 天事件纳入日聚合。
-func dayRange(ctx context.Context, q db.Queryer, now time.Time, opts Options) (time.Time, time.Time, error) {
+//  2. 原始事件里存在、但日表还没有任何行的日期，从最早缺失日开始回填（通常 ≤30 天）。
+//     首轮必须把现存全部事件日期纳入，才能与 0014 的 baseline 扣减口径一致。
+func dayRange(ctx context.Context, q db.Queryer, now time.Time, opts Options, previousStart time.Time) (time.Time, time.Time, error) {
 	today := utcDay(now)
 	recentStart := today.AddDate(0, 0, -(opts.LookbackDays - 1))
 	start := recentStart
 
-	var earliestMissing *time.Time
+	// 目标日期 = 日表缺失的日期 ∪ 上次聚合开始后仍有事件写入的日期。
+	// 对目标日期整日重算（先删后插），因此“上次开始后写入的迟到事件”会被吸收；
+	// previousStart 为零表示首轮，此时等价于全部现存事件日期。
+	var earliest *time.Time
 	err := q.QueryRow(ctx, `
-		select min(e.day)
+		select min(d.day)
 		  from (
 		        select distinct (occurred_at at time zone 'UTC')::date as day
+		          from analytics_events e
+		         where not exists (select 1 from work_stats_daily wd where wd.day = (e.occurred_at at time zone 'UTC')::date)
+		        union
+		        select distinct (occurred_at at time zone 'UTC')::date as day
 		          from analytics_events
-		         where occurred_at >= $1 and occurred_at < $2
-		       ) e
-		 where not exists (select 1 from work_stats_daily d where d.day = e.day)`,
-		today.AddDate(0, 0, -(opts.BackfillDays-1)), today.AddDate(0, 0, 1)).
-		Scan(&earliestMissing)
+		         where recorded_at >= $1
+		       ) d`, previousStart).
+		Scan(&earliest)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return time.Time{}, time.Time{}, fmt.Errorf("查询待回填日期失败: %w", err)
+		return time.Time{}, time.Time{}, fmt.Errorf("查询待重算日期失败: %w", err)
 	}
-	if earliestMissing != nil {
-		missing := utcDay(*earliestMissing)
+	if earliest != nil {
+		missing := utcDay(*earliest)
 		if missing.Before(start) {
 			start = missing
 		}
 	}
 	return start, today, nil
+}
+
+// previousAggregateStart 读取上次聚合开始时间（用于定位“上次之后写入的迟到事件”）。
+// 首次运行/状态缺失返回零值；读取失败不阻断聚合。
+func previousAggregateStart(ctx context.Context, q db.Queryer) time.Time {
+	var raw string
+	if err := q.QueryRow(ctx, `select coalesce(detail->>'startedAt', '') from analytics_job_state where job = 'aggregate'`).Scan(&raw); err != nil || raw == "" {
+		return time.Time{}
+	}
+	t, err := time.Parse(time.RFC3339Nano, raw)
+	if err != nil {
+		return time.Time{}
+	}
+	return t.UTC()
 }
 
 // utcDay 返回 t 所在 UTC 自然日的零时。
@@ -130,7 +144,9 @@ func Aggregate(ctx context.Context, store *db.Store, now time.Time, opts Options
 	}
 	opts = opts.normalized()
 	now = now.UTC()
-	res := Result{StartedAt: now}
+	runStartedAt := time.Now().UTC()
+	res := Result{StartedAt: runStartedAt}
+	previousStart := previousAggregateStart(ctx, store)
 
 	tx, err := store.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	if err != nil {
@@ -152,7 +168,7 @@ func Aggregate(ctx context.Context, store *db.Store, now time.Time, opts Options
 		return res, fmt.Errorf("读取聚合时间失败: %w", err)
 	}
 
-	startDay, endDay, err := dayRange(ctx, tx, now, opts)
+	startDay, endDay, err := dayRange(ctx, tx, now, opts, previousStart)
 	if err != nil {
 		return res, err
 	}
@@ -160,13 +176,13 @@ func Aggregate(ctx context.Context, store *db.Store, now time.Time, opts Options
 	startTS := startDay
 	endTS := endDay.AddDate(0, 0, 1)
 
-	if _, err := tx.Exec(ctx, `delete from work_stats_daily where day >= $1::date and day <= $2::date`, dayString(startDay), dayString(endDay)); err != nil {
+	if _, err := tx.Exec(ctx, `delete from work_stats_daily where day >= $1 and day <= $2`, startDay, endDay); err != nil {
 		return res, fmt.Errorf("清理作品日聚合窗口失败: %w", err)
 	}
-	if _, err := tx.Exec(ctx, `delete from work_version_stats_daily where day >= $1::date and day <= $2::date`, dayString(startDay), dayString(endDay)); err != nil {
+	if _, err := tx.Exec(ctx, `delete from work_version_stats_daily where day >= $1 and day <= $2`, startDay, endDay); err != nil {
 		return res, fmt.Errorf("清理版本日聚合窗口失败: %w", err)
 	}
-	if _, err := tx.Exec(ctx, `delete from work_stats_daily_referrers where day >= $1::date and day <= $2::date`, dayString(startDay), dayString(endDay)); err != nil {
+	if _, err := tx.Exec(ctx, `delete from work_stats_daily_referrers where day >= $1 and day <= $2`, startDay, endDay); err != nil {
 		return res, fmt.Errorf("清理来源日聚合窗口失败: %w", err)
 	}
 
@@ -434,17 +450,18 @@ func recordAggregateSuccess(ctx context.Context, store *db.Store, res Result, ag
 		"driftCandidates":  res.DriftCandidates,
 		"reconciledWorks":  res.ReconciledWorks,
 		"reconcileSkipped": res.ReconcileSkipped,
-		"aggStart":         aggStart.UTC().Format(time.RFC3339),
+		"aggStart":         aggStart.UTC().Format(time.RFC3339Nano),
+		"startedAt":        res.StartedAt.UTC().Format(time.RFC3339Nano),
 	})
 	_, err := store.Exec(ctx, `
 		insert into analytics_job_state
 		    (job, status, last_aggregated_day, last_run_at, last_success_at, last_error, detail, updated_at)
-		values ('aggregate', 'ok', $1::date, $2, $2, '', $3::jsonb, now())
+		values ('aggregate', 'ok', $1, $2, $2, '', $3::jsonb, now())
 		on conflict (job) do update set
 		    status = 'ok', last_aggregated_day = excluded.last_aggregated_day,
 		    last_run_at = excluded.last_run_at, last_success_at = excluded.last_success_at,
 		    last_error = '', detail = excluded.detail, updated_at = now()`,
-		dayString(res.EndDay), res.FinishedAt, string(detail))
+		utcDay(res.EndDay), res.FinishedAt, string(detail))
 	return err
 }
 

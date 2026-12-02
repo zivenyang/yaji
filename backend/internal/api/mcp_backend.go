@@ -148,7 +148,8 @@ func (s *Server) Tools() []mcp.Tool {
 	// P1 增量工具（mcp_p1_tools.go）与 P2 工具（mcp_p2_tools.go）：定义在此统一 append，
 	// dispatch/nextSteps/status 由各自 helper 接管；旧 feedback 工具已在 P2 删除。
 	tools = append(tools, s.P1Tools()...)
-	return append(tools, s.P2Tools()...)
+	tools = append(tools, s.P2Tools()...)
+	return append(tools, s.P3Tools()...)
 }
 
 // CallTool 是 MCP 后端入口：复用 HTTP handler 的权限、校验、审计与响应形状。
@@ -553,6 +554,9 @@ func errorNextSteps(code string) []string {
 	case "git_host_not_allowed", "insecure_git_url", "forbidden_git_scheme":
 		return []string{"管理员在 YAJI_GIT_ALLOWED_HOSTS / 安全策略中放行来源；不要改用未授权来源"}
 	}
+	if steps := P3ErrorNextSteps(code); len(steps) > 0 {
+		return steps
+	}
 	if steps := P2ErrorNextSteps(code); len(steps) > 0 {
 		return steps
 	}
@@ -596,7 +600,11 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 				"当前为自动发布模式，审批队列与审批动作不可用", errorNextSteps("manual_mode_disabled"))
 		}
 	}
-	// P2 工具（mcp_p2_tools.go）前置；handled=false 才落到 P1 与旧工具 switch。
+	// P3 工具（mcp_p3_tools.go）前置；handled=false 才落到 P2/P1 与旧工具 switch。
+	if status, body, terr, handled := s.DispatchP3Tool(r, actor, name, args); handled {
+		return status, body, terr
+	}
+	// P2 工具（mcp_p2_tools.go）其次；handled=false 才落到 P1 与旧工具 switch。
 	if status, body, terr, handled := s.DispatchP2Tool(r, actor, name, args); handled {
 		return status, body, terr
 	}
@@ -1055,6 +1063,9 @@ func toolStatus(name string, body map[string]any) string {
 	case "yaji_create_download_ticket":
 		return "ticket_ready"
 	}
+	if st := P3ToolStatus(name, body); st != "" {
+		return st
+	}
 	if st := P2ToolStatus(name, body); st != "" {
 		return st
 	}
@@ -1109,6 +1120,9 @@ func toolNextSteps(name, status string) []string {
 		return []string{"用 yaji_get_work_stats 查看点赞计数；点赞是幂等切换动作"}
 	case "yaji_import_git_version":
 		return []string{"导入只保存 subdir 快照、不保存 Git 历史；随后调用 yaji_publish_version 发布", "核对导入版本的 dist.sha256 与来源 commit"}
+	}
+	if steps := P3ToolNextSteps(name, status); len(steps) > 0 {
+		return steps
 	}
 	if steps := P2ToolNextSteps(name, status); len(steps) > 0 {
 		return steps

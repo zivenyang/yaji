@@ -1,13 +1,13 @@
-# 雅集 API 契约（P2 当前版本，current-only）
+# 雅集 API 契约（P3 当前版本，current-only）
 
-**状态：** P2（Issues / 举报 / 通知 / 只读镜像）当前契约。**不兼容 pre-P1/pre-P2**：旧字段、旧路由、quality 工作流、by-id 下载、旧审批语义、P1 `feedback` 举报兜底均已删除；发送未知字段按严格 JSON `400 unknown_field`。历史契约见 [legacy/api-contract-first-slice.md](legacy/api-contract-first-slice.md)（无效，仅追溯）。
+**状态：** P3（运营统计）当前契约；P1/P2 契约继续有效。**不兼容 pre-P1/pre-P2**：旧字段、旧路由、quality 工作流、by-id 下载、旧审批语义、P1 `feedback` 举报兜底均已删除；发送未知字段按严格 JSON `400 unknown_field`。历史契约见 [legacy/api-contract-first-slice.md](legacy/api-contract-first-slice.md)（无效，仅追溯）。
 **实现事实源：** `backend/internal/api/server.go`、`backend/internal/registry`、`backend/internal/issues`、`backend/internal/reports`、`backend/internal/notifications`、`backend/internal/mcp`、`backend/internal/preview`、`backend/cmd/yaji-mirror`；冲突时以代码+本契约为准，任何新路由必须同步本文件与静态守卫。
 
 ## 0. 运行拓扑与配置
 
 - Web/API 同源 `/api`；独立预览站 `YAJI_PREVIEW_BASE_URL`（不同 origin，ticket 能力 URL）；Registry 只读 `/api/registry`；独立只读镜像 `yaji-mirror`（`YAJI_MIRROR_MODE=proxy|sync`，见 §4.1）。
 - 关键配置：`YAJI_MODE=intranet|public`、`YAJI_PUBLISH_REVIEW=auto|manual`、`YAJI_TAKEDOWN_PUBLIC_STATUS=410|404`、`YAJI_PREVIEW_ENABLED`、`YAJI_PUBLIC_ORIGIN`、`YAJI_MIRROR_STATUS_URL`（源站后台镜像健康探测，可选）、S3/DB/session secret。
-- 实例信息：`GET /api/auth/session` 返回 `instance{id,mode,registrationEnabled,ldapEnabled,oidcEnabled,previewEnabled,publishReview}`；健康检查 `GET /healthz`。
+- 实例信息：`GET /api/auth/session` 返回 `instance{id,mode,registrationEnabled,ldapEnabled,oidcEnabled,previewEnabled,publishReview}`；健康检查 `GET /healthz` 额外返回 `analytics{enabled,status,lastAggregatedDay,lastRunAt}`（只含聚合摘要，不含个体数据/错误详情）。
 
 ## 1. 通用约定
 
@@ -19,13 +19,13 @@
   - 完全匿名、无特权字段的公开元数据 / 公开 Issue 列表与详情：`Cache-Control: public, max-age=30, must-revalidate`；
   - 包固定版 dist（匿名公开）：`public, max-age=60, must-revalidate`；
   - Registry packument/manifest/dist/files（匿名公开）：`public, max-age=30, must-revalidate`；**禁止 `immutable`**；
-  - 预览票据兑换、下载票据兑换、任何凭证/owner/admin/含 `legalDetection`/未发布版本/私有来源/内部 Issue/举报/通知/拒绝响应：`Cache-Control: private, no-store`，按身份裁剪时 `Vary: Cookie, Authorization`。
+  - 预览票据兑换、下载票据兑换、任何凭证/owner/admin/含 `legalDetection`/未发布版本/私有来源/内部 Issue/举报/通知/运营统计（含 CSV）/拒绝响应：`Cache-Control: private, no-store`，按身份裁剪时 `Vary: Cookie, Authorization`。
 - 分发授权：仅 `visibility=public`、`moderation_state=clear`、版本 `published`、作品 `allowDownload=true`、版本通过法务+扫描暴露资格时可出字节；下架 `410`（或配置 `404`）、私有 `404`、隔离 `409/404`、撤回/未发布 `404`、关闭下载 `403 download_disabled`。公开归档仍可读/可分发。
 - **Issue 可见性（effective）：** 公开 = 作品 `visibility=public` + `issues_visibility=public` + issue `visibility=public` + 未隐藏/未删除 + 作品未下架。内部 Issue 仅作品所有者、提交者、参与者（评论者/指派人）可读；匿名一律 404。私有作品禁止公开 Issue（服务端 400 + DB 约束兜底）。
 
 ### 1.1 错误码（当前）
 
-`invalid` 400、`unknown_field` 400、`invalid_slug` 400、`invalid_version` 400、`invalid_license` 400、`invalid_cursor` 400、`slug_taken` 409、`slug_locked` 409、`kind_pending` 409、`kind_mismatch` 409、`legal_confirmation_required` 409、`license_conflict` 409、`secret_detected` 409、`work_archived` 409、`work_taken_down` 410/404、`work_quarantined` 409、`issues_disabled` 409、`issue_locked` 409、`issue_not_found` 404、`report_not_open` 409、`report_not_found` 404、`comment_not_found` 404、`version_not_found` 404、`no_stable_version` 404、`no_prerelease` 404、`no_published_version` 409、`work_published_immutable` 409、`download_disabled` 403、`upload_incomplete` 409、`upload_part_mismatch` 400、`upload_expired` 409、`upload_too_large` 413、`upload_not_found` 404、`file_not_found` 404、`manual_mode_disabled` 409、`insufficient_scope` 403、`method_not_allowed` 405、`rate_limited` 429、`invalid_state` 409、`internal` 500。
+`invalid` 400、`unknown_field` 400、`invalid_slug` 400、`invalid_version` 400、`invalid_license` 400、`invalid_cursor` 400、`invalid_range` 400（统计 range 仅 7d/30d/90d）、`slug_taken` 409、`slug_locked` 409、`kind_pending` 409、`kind_mismatch` 409、`legal_confirmation_required` 409、`license_conflict` 409、`secret_detected` 409、`work_archived` 409、`work_taken_down` 410/404、`work_quarantined` 409、`issues_disabled` 409、`issue_locked` 409、`issue_not_found` 404、`report_not_open` 409、`report_not_found` 404、`comment_not_found` 404、`version_not_found` 404、`no_stable_version` 404、`no_prerelease` 404、`no_published_version` 409、`work_published_immutable` 409、`download_disabled` 403、`upload_incomplete` 409、`upload_part_mismatch` 400、`upload_expired` 409、`upload_too_large` 413、`upload_not_found` 404、`file_not_found` 404、`manual_mode_disabled` 409、`insufficient_scope` 403、`method_not_allowed` 405、`rate_limited` 429、`invalid_state` 409、`internal` 500。
 镜像侧：`origin_unavailable` 502、`mirror_integrity_error` 502、`method_not_allowed` 405、`invalid_mirror_token` 401。
 
 ## 2. 身份与会话
@@ -87,6 +87,50 @@
 | POST | `/api/works/{workId}/git-import` | Git 导入（sourceType=git）；同版本管线 |
 
 **VersionView：** `id,semver,prerelease,status,isDefault,isLatest,notes,publishedAt,withdrawnAt,digest,files,dist{sha256,size,format},license,copyright,licenseSource,legalDetection,sourceType,sourceLabel,previewEntry,requirements,dependencies,formatCheck`。
+
+### 3.3 运营统计（P3）
+
+> 口径、数据模型、worker 与 Web 见 [publish-model-p3-plan.md](publish-model-p3-plan.md)。自然日统一 **UTC**；范围以请求时 UTC 今日为终点向前 N 日（含今日），缺失日补零。所有响应恒 `private, no-store` + `Vary: Cookie, Authorization`；只返回聚合，不返回 `visitor_key/actor_id/IP/UA/原始来源 URL/事件行`。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/me/analytics` | 账户级统计（`range=7d/30d/90d`）：当前用户拥有的全部作品（含 private/归档/下架）；总览 + 趋势 + 按作品排序 |
+| GET | `/api/me/analytics/export.csv?range=` | 账户级 CSV；列见下 |
+| GET | `/api/works/{workId}/analytics?range=` | 作品级统计：owner；admin 仅公开/归档/已下架聚合（private 仅 owner）；趋势/版本/来源 Top10/最近 30 天 |
+| GET | `/api/works/{workId}/analytics/export.csv?range=` | 作品级 CSV；同列 |
+| GET | `/api/admin/analytics` | 管理员：worker 配置与最后聚合日/最近错误/清理摘要（不含个体数据） |
+
+**账户级响应：**
+```json
+{
+  "range":"30d","timezone":"UTC","generatedAt":"2026-12-02T11:30:00Z",
+  "dataThrough":"2026-12-02","lastAggregatedAt":"2026-12-02T11:25:00Z",
+  "totals":{"views":0,"viewers":0,"previews":0,"installs":0,"installers":0,"forks":0,"likes":0,"bookmarks":0,"issuesOpened":0,"comments":0},
+  "conversion":{"installsPerView":0.12,"installersPerViewer":0.5},
+  "series":[{"day":"2026-11-03","views":0,"viewers":0,"previews":0,"installs":0,"installers":0,"forks":0,"likes":0,"bookmarks":0,"issuesOpened":0,"comments":0}],
+  "works":[{"workId":"wk_x","title":"…","packageName":"@owner/slug","visibility":"public","archived":false,"moderation":"clear","showInstallCount":true,"views":0,"viewers":0,"previews":0,"installs":0,"installers":0,"forks":0,"likes":0,"bookmarks":0,"issuesOpened":0,"comments":0}]
+}
+```
+`conversion` 分母为 0 时为 `null`；`series` 长度等于 N；`works` 含 0 数据作品，按 `installs` desc、`views` desc、`title` asc。
+
+**作品级响应：** 在上述 `work/totals/series` 之外增加：
+```json
+{
+  "work":{"id":"wk_x","title":"…","packageName":"@owner/slug","visibility":"public","archived":false,"moderation":"clear","showInstallCount":true},
+  "versions":[{"versionId":"ver_x","semver":"1.0.0","prerelease":false,"status":"published","views":0,"installs":0,"installers":0}],
+  "referrers":[{"source":"feed","views":0,"viewers":0}],
+  "recent":[{"day":"2026-11-03","views":0,"viewers":0,"previews":0,"installs":0,"installers":0,"forks":0,"likes":0,"bookmarks":0,"issuesOpened":0,"comments":0}]
+}
+```
+`versions` 最多 100，含未发布/预发布（owner/admin 视图）；`referrers` Top 10（`feed/search/user/direct/external:<domain>`）；`recent` 固定 30 行，与 range 无关。
+
+**CSV 列（固定）：**
+`work_id,work_title,day,views,viewers,previews,installs,installers,forks,likes,bookmarks,issues_opened,comments`
+`Content-Type: text/csv; charset=utf-8`、`Content-Disposition: attachment; filename="yaji-analytics-<range>.csv"`；UTF-8 无 BOM；按 work_id、day 升序；全范围零填充；空数据仅表头。
+
+**公开安装量：** `GET /api/works/{workId}/stats` 的 `installs` 在 `showInstallCount=false` 且非 owner/admin 时为 `null`；WorkCard `stats.installs` 同步裁剪；浏览量绝不公开。安装量文案「安装量（下载完成）」。
+
+**错误：** 未登录 401 `unauthorized`；非 owner 对公开作品 403 `forbidden`；private/不存在 404 `not_found`；非法 range 400 `invalid_range`；管理员读取从未公开 private 作品 404。
 
 ## 4. 包与只读 Registry
 
@@ -168,7 +212,8 @@
 |---|---|---|
 | POST | `/api/admin/issues/{issueId}/moderate` | `{action:"hide"|"unhide",reason}`；仅公开作品的公开 Issue；不替作者做产品决策 |
 | DELETE | `/api/admin/issues/{issueId}/comments/{commentId}` | 管理员删除违规评论（body `{reason}`） |
-| GET | `/api/admin/overview` | `{openReports,openIssues,unreadNotifications,openAppeals,quarantinedVersions,failedJobs,activeMembers}`；manual 另含 `pendingApprovals` |
+| GET | `/api/admin/overview` | `{openReports,openIssues,unreadNotifications,openAppeals,quarantinedVersions,failedJobs,activeMembers,analytics{status,lastAggregatedDay,lastError}}`；manual 另含 `pendingApprovals` |
+| GET | `/api/admin/analytics` | 统计 worker 配置/聚合与清理状态（admin + `yaji:admin`，private,no-store） |
 | GET | `/api/admin/reports` | 见 §6.2 |
 | GET | `/api/admin/moderation` | 下架/隔离/申诉总览 |
 | GET | `/api/admin/mirror` | 镜像健康摘要（见 §4.1） |
@@ -201,6 +246,8 @@
 - publish：`yaji_manage_issue`、`yaji_manage_issue_labels`。
 - admin：`yaji_list_reports`、`yaji_admin_decide_report`、`yaji_admin_moderate_issue`、`yaji_get_mirror_status`。
 
+P3 新增（scope `yaji:read`）：`yaji_get_account_analytics`（range 可选）、`yaji_get_work_analytics`（workId + range 可选）。与 HTTP 同数字/日期范围/权限；失败给 `nextSteps`；不返回个体访客。
+
 **已删除：** 旧 feedback 工具（`yaji_get_feedback`、`yaji_dismiss_report` 等）、quality 工作流工具、`yaji_submit_feedback`、`yaji_list_my_feedback`、旧管理员版本 withdraw 别名、by-id 下载协议。工具错误 `{isError,code,nextSteps?}`；协议/参数错误用 JSON-RPC error，不混业务错误。
 
 ## 8. 独立预览站
@@ -217,4 +264,4 @@
 - 字段：`recommendedVersionId`、`visibleVersionId`、`packageSha256`、`packageFilename`、`packageContentType`、`storagePrefix`、收藏 `versionId`、`feedbackSubmitted`、旧 approval `202` 首次公开语义。
 - 路由/协议：`/api/transfers/downloads/by-id/{id}`、quality 反馈工作流、旧 feedback 举报兜底（提交/查询/我的/驳回）、旧 `feedback` 表、`/api/admin/quality`、旧 MCP 工具/别名、旧 `versions/<verId>/...` 运行时读取/回退。
 - 数据：quality feedback 行与 quality 专用列由迁移 `0012` 删除；P2 迁移 `0013` 把旧 report 行迁移为 `reports` 后删除 `feedback` 表；不双写、不兼容。
-- 未纳入 P2：P3 日聚合/看板、break-glass、异步恶意扫描、邮件/短信/Webhook 通知、完整 Web/SPA 镜像、OIDC/LDAP 现场、生产 TLS/容量/多架构。
+- 未纳入当前版本：P4 GA、第三方统计 SDK、跨实例遥测、用户画像/广告归因、实时大屏、公开浏览量、本地时区、Redis/OLAP、break-glass、异步恶意扫描、邮件/短信/Webhook 通知、完整 Web/SPA 镜像、OIDC/LDAP 现场、生产 TLS/容量/多架构。

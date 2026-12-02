@@ -234,6 +234,8 @@ func Evaluate(v Viewer, w WorkFacts, ver *VersionFacts, action Action) Decision 
 		return evaluatePreview(v, work, viewer, ver)
 	case ActionAdminRead:
 		return evaluateAdminRead(v, work, viewer, ver)
+	case ActionReadAnalytics:
+		return EvaluateWorkAnalytics(v, w)
 	case ActionWritePublish:
 		return evaluateWritePublish(v, work, viewer)
 	case ActionWriteGovernance:

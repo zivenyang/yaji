@@ -887,6 +887,11 @@ func sameOriginRequest(r *http.Request, publicOrigin string) bool {
 
 // analyticsEvent 构造一次统计事件；IP/UA 只在内存参与 visitor key 计算，不写库。
 func (s *Server) analyticsEvent(r *http.Request, eventType, workID, versionID, ownerID string, actor *auth.Actor, source string) analytics.Event {
+	// P3 来源：浏览事件只存分类/域名（feed/search/user/direct/external:<domain>），
+	// 不存 Referer 路径/query/完整 URL。下载/预览/Fork 保留各自短值。
+	if eventType == analytics.EventWorkView {
+		source = analytics.ClassifyReferrer(r.Referer(), s.Cfg.PublicOrigin)
+	}
 	ev := analytics.Event{
 		Type: eventType, WorkID: workID, VersionID: versionID, OwnerID: ownerID,
 		IP: clientIP(r), UserAgent: r.UserAgent(), Method: r.Method,

@@ -70,21 +70,21 @@ func Cleanup(ctx context.Context, store *db.Store, now time.Time, opts Options, 
 		if err := tx.QueryRow(ctx, `select count(*) from analytics_events where `+eventCond, res.EventCutoff).Scan(&res.EventsDeleted); err != nil {
 			return res, fmt.Errorf("统计待清理事件失败: %w", err)
 		}
-		if err := tx.QueryRow(ctx, `select count(*) from analytics_seen where bucket_date < $1::date`,
-			dayString(res.EventCutoff)).Scan(&res.SeenDeleted); err != nil {
+		if err := tx.QueryRow(ctx, `select count(*) from analytics_seen where bucket_date < $1`,
+			utcDay(res.EventCutoff)).Scan(&res.SeenDeleted); err != nil {
 			return res, fmt.Errorf("统计待清理去重行失败: %w", err)
 		}
 		if err := tx.QueryRow(ctx, `select count(*), coalesce(sum(views),0), coalesce(sum(installs),0), count(distinct work_id)
-			from work_stats_daily where day < $1::date`, dayString(res.AggregateCutoff)).
+			from work_stats_daily where day < $1`, res.AggregateCutoff).
 			Scan(&res.WorkDailyRows, &res.MovedViews, &res.MovedInstalls, &res.BaselineWorks); err != nil {
 			return res, fmt.Errorf("统计待清理日聚合失败: %w", err)
 		}
-		if err := tx.QueryRow(ctx, `select count(*) from work_version_stats_daily where day < $1::date`,
-			dayString(res.AggregateCutoff)).Scan(&res.VersionRows); err != nil {
+		if err := tx.QueryRow(ctx, `select count(*) from work_version_stats_daily where day < $1`,
+			res.AggregateCutoff).Scan(&res.VersionRows); err != nil {
 			return res, fmt.Errorf("统计待清理版本聚合失败: %w", err)
 		}
-		if err := tx.QueryRow(ctx, `select count(*) from work_stats_daily_referrers where day < $1::date`,
-			dayString(res.AggregateCutoff)).Scan(&res.ReferrerRows); err != nil {
+		if err := tx.QueryRow(ctx, `select count(*) from work_stats_daily_referrers where day < $1`,
+			res.AggregateCutoff).Scan(&res.ReferrerRows); err != nil {
 			return res, fmt.Errorf("统计待清理来源聚合失败: %w", err)
 		}
 		res.FinishedAt = time.Now().UTC()
@@ -96,34 +96,34 @@ func Cleanup(ctx context.Context, store *db.Store, now time.Time, opts Options, 
 		insert into work_stats_baseline (work_id, views, installs, captured_at, updated_at)
 		select work_id, sum(views), sum(installs), now(), now()
 		  from work_stats_daily
-		 where day < $1::date
+		 where day < $1
 		 group by work_id
 		on conflict (work_id) do update set
 		    views = work_stats_baseline.views + excluded.views,
 		    installs = work_stats_baseline.installs + excluded.installs,
 		    updated_at = now()`,
-		dayString(res.AggregateCutoff))
+		res.AggregateCutoff)
 	if err != nil {
 		return res, fmt.Errorf("并入计数基线失败: %w", err)
 	}
 	res.BaselineWorks = tag.RowsAffected()
 	if err := tx.QueryRow(ctx, `select count(*), coalesce(sum(views),0), coalesce(sum(installs),0)
-		from work_stats_daily where day < $1::date`, dayString(res.AggregateCutoff)).
+		from work_stats_daily where day < $1`, res.AggregateCutoff).
 		Scan(&res.WorkDailyRows, &res.MovedViews, &res.MovedInstalls); err != nil {
 		return res, fmt.Errorf("统计待清理日聚合失败: %w", err)
 	}
 
-	tag, err = tx.Exec(ctx, `delete from work_stats_daily where day < $1::date`, dayString(res.AggregateCutoff))
+	tag, err = tx.Exec(ctx, `delete from work_stats_daily where day < $1`, res.AggregateCutoff)
 	if err != nil {
 		return res, fmt.Errorf("删除过期作品日聚合失败: %w", err)
 	}
 	_ = tag
-	tag, err = tx.Exec(ctx, `delete from work_version_stats_daily where day < $1::date`, dayString(res.AggregateCutoff))
+	tag, err = tx.Exec(ctx, `delete from work_version_stats_daily where day < $1`, res.AggregateCutoff)
 	if err != nil {
 		return res, fmt.Errorf("删除过期版本日聚合失败: %w", err)
 	}
 	res.VersionRows = tag.RowsAffected()
-	tag, err = tx.Exec(ctx, `delete from work_stats_daily_referrers where day < $1::date`, dayString(res.AggregateCutoff))
+	tag, err = tx.Exec(ctx, `delete from work_stats_daily_referrers where day < $1`, res.AggregateCutoff)
 	if err != nil {
 		return res, fmt.Errorf("删除过期来源日聚合失败: %w", err)
 	}
@@ -135,7 +135,7 @@ func Cleanup(ctx context.Context, store *db.Store, now time.Time, opts Options, 
 	}
 	res.EventsDeleted = tag.RowsAffected()
 
-	tag, err = tx.Exec(ctx, `delete from analytics_seen where bucket_date < $1::date`, dayString(res.EventCutoff))
+	tag, err = tx.Exec(ctx, `delete from analytics_seen where bucket_date < $1`, utcDay(res.EventCutoff))
 	if err != nil {
 		return res, fmt.Errorf("删除过期去重行失败: %w", err)
 	}
