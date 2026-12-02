@@ -20,6 +20,8 @@
 
 ## 2. 命令与安全语义
 
+> **复评修正（2026-12-02）：** 统计清理的 `recorded_at` 水位在 `lastAggregateStart` 基础上额外保留 **5 分钟安全窗口**，避免“事务开始早于聚合快照、提交晚于快照”的事件被误删；`yaji-analytics -mode cleanup -dry-run` 失败不写 job 错误状态。清理宁可多留 raw，不能丢未聚合事件。
+
 ### 2.1 blobs GC / 对账 / 孤儿扫描（`yaji-gc-blobs`）
 
 ```sh
