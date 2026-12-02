@@ -67,7 +67,7 @@ P1 起 Web 必须把「固定版本 / 默认版本 / 预发布 / 归档 / 下架
 - **Studio：** 创建页无类型下拉，上传后显示「已识别为：文档集 · N 个文件」与修改入口；版权协议卡展示候选/证据/冲突，作者选择即最终（含「未声明」）；首次发布前可改 `@owner/slug`，发布后只读；版本列表区分正式/预发布、默认安装与最新版本，不提供「设为推荐版本」；归档作品维护页整体只读，仅保留解档/删除。
 - **后台：** 默认没有「首次公开审批」队列（`instance.publishReview=manual` 才显示）；内容治理列公开 + 已下架作品；申诉/隔离队列与 Registry 健康只读可见；总览计数为举报、申诉、隔离、失败作业、活跃成员，不默认统计审批。
 - **收藏：** 作品级收藏；卡片展示作品当前状态（正常/已归档/已下架/不可读），不再出现「收藏版本已撤回」。
-- **P1 路由：** `/`、`/works/$workId`、`/users/$userId`、`/studio`、`/studio/works/$workId`、`/admin`、`/admin/content`、`/admin/moderation`、`/admin/members`、`/admin/audit`、`/connect`；运营看板路由 P3 再加。
+- **P1 路由：** `/`、`/works/$workId`、`/users/$userId`、`/studio`、`/studio/works/$workId`、`/admin`、`/admin/content`、`/admin/moderation`、`/admin/members`、`/admin/audit`、`/connect`；运营看板路由已在 P3 增补（见下方「P3 页面与路由」）。
 - **用词：** 用户侧「作品 / 作品包 / 版本制品」；「制品」不作主名词；错误文案给可执行下一步（如「slug 已被占用，可用：x-2」）。
 
 ## P2 页面与路由（2026-12-01）
@@ -81,5 +81,22 @@ P2 新增 Issues、举报、通知与只读镜像健康；旧 `feedback` UI（St
 - **Studio：** 「Issues 待办」页签（`/api/me/issues?role=owner`）与「我提交的」（`role=author` + `/api/me/reports`）；替代原质量反馈页签。
 - **后台：** `/admin/reports` 接新私密举报队列（内部理由、reviewing/resolved/dismissed 处置、不自动下架）；`/admin/content` 增加 Issue 违规处置（hide/unhide、删除违规评论，不替作者做产品决策）；`/admin` 总览计数改为 open reports/open issues/unread notifications/open appeals/quarantined；`/admin/registry` 增加镜像健康（`/api/admin/mirror`）与 stale/purge 状态。
 - **响应式与主题：** 1440/390/320 三档；明暗主题；中英文案；列表/详情/对话框键盘可达，窄屏单列、主操作常驻底部。
-- **P2 路由：** `/works/$workId/issues`、`/works/$workId/issues/$number`、`/notifications`、`/admin/reports`；Studio 复用 `/studio` 页签；运营看板仍在 P3。
+- **P2 路由：** `/works/$workId/issues`、`/works/$workId/issues/$number`、`/notifications`、`/admin/reports`；Studio 复用 `/studio` 页签；运营看板已在 P3 增补（见下方「P3 页面与路由」）。
+
+## P3 页面与路由（2026-12-02）
+
+P3 运营统计只返回 UTC 日聚合值；页面与接口都不得出现个体访客字段（`visitor_key`/`actor_id`）、IP/UA、原始来源 URL 或事件行，也不得把聚合值伪装成实时数据。
+
+- **路由：**
+  - `/studio/analytics`：账户级看板；登录用户只能看自己拥有的作品（含 private/归档/下架；管理员也只看自己的账户）。
+  - `/studio/works/$workId/analytics`：作品级看板；owner 可看自己作品；`admin` + `yaji:admin` 仅限公开/归档/已下架（曾公开）作品，从未公开的 private 对管理员也返回 404；非 owner 对公开作品 403。
+  - 两个页面的 `range=7d|30d|90d` 写入 URL 查询参数（缺省 30d）；切换范围用 replace 导航并保留滚动位置。作品页提供「返回账户统计」「管理作品」「查看作品页」。
+- **账户统计：** 7/30/90 切换与「导出 CSV」；数据新鲜度条显示「数据截至 YYYY-MM-DD（UTC）」与「最后聚合 …（UTC）」；总览卡片为浏览量、安装量（下载完成）、安装转化率、独立访客（附下载者 ÷ 访客）、收藏、Fork、新建 Issue；内联 SVG 趋势图（浏览折线 + 安装柱形，缺失日按范围补零）；按作品表按安装量 desc、浏览量 desc、标题 asc 排序，含 0 数据作品与私有/归档/下架作品，并标注「公开面隐藏安装量」。
+- **作品统计：** 同范围切换与 CSV；作品头显示可见性徽标、归档/下架提示、安装量公开状态徽标；总览卡片增加独立下载者；内联 SVG 趋势；「版本分布」按版本用条形展示浏览/安装/独立下载者（含未发布版本，最多 100）；「来源 Top 10」仅统计详情页浏览来源（`feed/search/user/direct/external:<domain>`，外站只存域名，不存路径/query/完整 URL）；「最近 30 天明细」固定 30 个 UTC 自然日、与上方 range 无关、按日一行（日期/浏览/安装（下载完成）/独立下载者/独立访客/收藏/Fork/新建 Issue/Issue 评论/点赞/预览）。
+- **CSV：** 账户与作品两个导出入口沿用当前 range；列固定为 `work_id,work_title,day,views,viewers,previews,installs,installers,forks,likes,bookmarks,issues_opened,comments`；UTF-8 无 BOM、附件名 `yaji-analytics-<range>.csv`、全范围零填充、空数据仅表头。**MCP 不提供 CSV 导出**，导出走 Web owner 会话。
+- **空状态与截止：** 无作品显示「还没有可统计的作品」与创建工作入口；有作品但范围内无流量显示「所选范围暂无流量」，有 `dataThrough` 时写明「统计自 … 起」；尚未完成首轮聚合显示「尚未完成首次聚合（UTC）」。`dataThrough`/`lastAggregatedAt` 为空时不得渲染假日期或假时间。
+- **错误状态：** 未登录显示登录门；作品页区分 403 `forbidden`、404 `not_found`、`invalid_range`、`insufficient_scope`，各自给出下一步；无权限或不存在不得伪装成空数据。
+- **公开安装量与浏览量：** 详情页与作品卡仅在 `showInstallCount=true` 或 viewer 为 owner/admin 时显示安装量，文案统一「安装量（下载完成）」，tooltip 明确「仅表示客户端成功取走固定版本包，不代表真实使用量」；作者关闭开关后公开面（匿名与普通用户）隐藏安装量，owner/admin 仍可见真实值。浏览量绝不公开（`/api/works/{workId}/stats` 的 `views` 仅 owner/admin）。作品统计页用徽标显示「公开面显示安装量 / 公开面隐藏安装量」。
+- **响应式、主题、语言：** 覆盖 1440/390/320 三档；窄屏单列，操作与导出按钮换行；明暗主题；中英文案全部走 i18n（范围、指标、空状态、错误、导出提示与隐私说明）；趋势图为内联 SVG，不新增第三方图表库。
+- **证据：** 浏览器截图见 `docs/verification/p3-browser/`；门禁命令与「待跑」状态见 `docs/verification/p3/README.md`。未实际执行的命令不得在文档或评审中记为通过。
 

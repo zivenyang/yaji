@@ -34,6 +34,8 @@
 
 **安装量诚实命名：** 平台只能证明“客户端成功取走固定版本包”，UI 文案统一「安装量（下载完成）」并加 tooltip；不得表述为真实使用量。
 
+**去重口径（实现事实）：** `viewers` 是各 UTC 自然日对 `visitor_key` 去重后的**日次之和**，`installers` 是各 UTC 自然日对下载者去重后的**日次之和**；同一访客/下载者跨天会重复计入，因此 `totals.viewers/installers` **不是**「区间独立访客/独立下载者」，P3 不提供跨天去重人数。`views/installs/previews/forks/likes/bookmarks/issuesOpened/comments` 均为事件/关系行按日计数，可跨天直接相加。
+
 **自然日与时区：** 全部 UTC；API 返回 `timezone:"UTC"`。P3 不做本地时区换算。
 **数据截止：** worker 每个周期更新 `analytics_job_state`；API 返回 `dataThrough`（已聚合到的最新 UTC 日）与 `lastAggregatedAt`（最近一次成功聚合的 UTC 时间）；页面显示「数据截至 …（UTC）」，不伪造实时。
 
@@ -51,17 +53,17 @@
 
 ## 4. 聚合 worker（冻结）
 
-包：`backend/internal/stats`；命令：`backend/cmd/yaji-analytics`；`yajid` 启动后台 goroutine。
+包：`backend/internal/stats`；命令：`backend/cmd/yaji-analytics`；`yajid` 启动后台 goroutine。CLI 支持 `-mode aggregate|cleanup|all`、`-dry-run`、`-now <RFC3339>`，用于首轮/演练。
 
-- **窗口：** 每次重算「UTC 今天向前 7 天」∪「原始事件中尚无日表行的日期」（上线首轮回填，最多 30 天）；不全表重算。
+- **窗口：** 每次重算「UTC 今天向前 7 天」∪「`analytics_events` 中尚无日表行的日期」∪「上次聚合开始后新到事件（`recorded_at >= 上次聚合开始时间`）所在日期」，对目标日期整日先删后插。首轮自动覆盖 `analytics_events` 现存全部事件日期（没有 `YAJI_ANALYTICS_BACKFILL_DAYS` 配置；正常保留 30 天，故通常 ≤30 天），以与 0014 的 baseline 扣减口径一致；不全表重算。
 - **幂等：** 单事务内对目标 day 先删后插（日表 upsert 语义，只影响目标窗口）；重复运行结果一致。
-- **锁：** `pg_try_advisory_xact_lock(77802132)`；拿不到锁跳过本轮并记状态，不报错。
-- **一致性：** 聚合事务 `repeatable read`；以事务开始时刻 `aggStart` 为界。
-- **对账：** `expected = baseline + sum(work_stats_daily) + count(analytics_events where recorded_at >= aggStart)`；仅当行计数仍等于快照旧值时更新 `works.view_count/install_count`（乐观 CAS），避免覆盖并发实时自增；下一次运行自然收敛。
+- **锁：** `pg_try_advisory_xact_lock`；聚合 `77802132`、清理 `77802133`；拿不到锁跳过本轮并记状态，不报错。
+- **一致性：** 聚合事务 `repeatable read`；事务内用 `clock_timestamp()` 记录 `aggStart` 供状态/日志，日聚合与对账都以事务快照为准。
+- **对账：** 在聚合快照内比较 `works.view_count/install_count` 与 `baseline + sum(work_stats_daily)`；仅当 works 计数仍等于快照旧值时更新（乐观 CAS）。快照后发生的实时自增会让 CAS 失败并跳过，绝不覆盖实时计数；下一次运行自然收敛。
 - **失败隔离：** 任何聚合/清理失败只写 `analytics_job_state.last_error` 与日志，不阻断浏览/下载/API 主流程。
-- **留存（cleanup）：** 原始事件 `occurred_at < now−30d`、`analytics_seen.bucket_date < now−30d`、日表 `day < now−24 months`；删除日表前并入 baseline；版本/来源日表直接删。支持 dry-run（CLI `-dry-run` 与管理端触发只读演练）。
-- **配置：** `YAJI_ANALYTICS_ENABLED`（true）、`YAJI_ANALYTICS_INTERVAL`（5m）、`YAJI_ANALYTICS_LOOKBACK_DAYS`（7）、`YAJI_ANALYTICS_EVENT_RETENTION_DAYS`（30）、`YAJI_ANALYTICS_AGGREGATE_RETENTION_MONTHS`（24）、`YAJI_ANALYTICS_CLEANUP_INTERVAL`（24h）。
-- **状态：** `/healthz` 仅返回 `analytics{status,lastAggregatedDay,lastRunAt}`；`/api/admin/analytics` 返回完整状态/最近错误/清理摘要；不含个体数据。
+- **留存（cleanup）：** 原始事件默认 `occurred_at < now−30d` **且其 UTC 日期已有日聚合行**才删除（worker 停机导致日表缺失时保留原始事件，防止先删数据永久丢失）；`analytics_seen.bucket_date < now−30d`；日表 `day < now−24 months`；删除 `work_stats_daily` 前把 views/installs 并入 baseline；版本/来源日表直接删。支持 dry-run（`go run ./cmd/yaji-analytics -mode cleanup -dry-run`，只统计不写库）；管理端仅查看清理状态，不提供触发删除的入口。
+- **配置：** `YAJI_ANALYTICS_ENABLED`（true）、`YAJI_ANALYTICS_INTERVAL`（5m）、`YAJI_ANALYTICS_LOOKBACK_DAYS`（7）、`YAJI_ANALYTICS_EVENT_RETENTION_DAYS`（30）、`YAJI_ANALYTICS_AGGREGATE_RETENTION_MONTHS`（24）、`YAJI_ANALYTICS_CLEANUP_INTERVAL`（24h）。**没有** `YAJI_ANALYTICS_BACKFILL_DAYS`：首轮自动回填 `analytics_events` 现存全部事件日期以匹配 baseline。
+- **状态：** `/healthz` 返回 `analytics{enabled,status,lastAggregatedDay,lastRunAt}`（不含错误详情）；`/api/admin/analytics` 返回完整状态/最近错误/清理摘要；不含个体数据。
 
 ## 5. 来源分类（冻结）
 
@@ -99,7 +101,7 @@
 
 ### 6.2 `GET /api/works/{workId}/analytics?range=7d|30d|90d`
 
-owner 或 admin（admin 仅公开/已下架作品聚合；从未公开 private 仅 owner；非 owner 403/404 按 policy）。
+owner 或 admin（admin 仅公开/归档/已下架（曾公开）作品聚合；从未公开 private 仅 owner；非 owner 403/404 按 policy）。
 
 ```json
 {
@@ -134,7 +136,7 @@ owner 或 admin（admin 仅公开/已下架作品聚合；从未公开 private �
 
 - `GET /api/admin/analytics`（admin + `yaji:admin`，private,no-store）：`{enabled, intervalSeconds, lookbackDays, eventRetentionDays, aggregateRetentionMonths, aggregate:{status,lastAggregatedDay,lastRunAt,lastSuccessAt,lastError}, cleanup:{status,lastRunAt,lastSuccessAt,lastError,detail}, generatedAt}`。
 - `GET /api/admin/overview` 增加 `analytics:{lastAggregatedDay,status,lastError}`（admin only）。
-- `GET /healthz` 增加 `analytics:{status,lastAggregatedDay,lastRunAt}`；不返回错误详情。
+- `GET /healthz` 增加 `analytics{enabled,status,lastAggregatedDay,lastRunAt}`；不返回错误详情。
 
 ## 7. MCP（冻结）
 
@@ -146,6 +148,7 @@ owner 或 admin（admin 仅公开/已下架作品聚合；从未公开 private �
 
 - `/studio/analytics`：账户级看板；7/30/90 切换；总览卡片（浏览/安装/转化率/收藏/Fork/Issue）；SVG 趋势（views/installs 双线或柱）；按作品排序表；空状态「统计自 <dataThrough> 起」；「数据截至 …（UTC）」。
 - `/studio/works/$workId/analytics`：作品级趋势、版本分布（条形）、来源 Top 10、最近 30 天明细表、CSV 下载；空状态/截止时间同上。
+- 两个页面把 `?range=7d|30d|90d` 写入 URL（默认 30d），切换范围用 replace 导航；`dataThrough/lastAggregatedAt` 为空时显示「尚未完成首次聚合」，不得伪造日期。CSV 仅 Web/HTTP owner 会话提供，MCP 不导出 CSV。
 - 详情/作品卡：公开安装量（`showInstallCount` 开）文案「安装量（下载完成）」；浏览量仅 owner；关闭开关后公开面隐藏，owner 仍可见。
 - 不新增第三方图表库；使用现有 React/Tailwind/内联 SVG；1440/390/320、明暗、中英；所有新文案进 i18n。
 - 归档/下架/private：owner 看历史；公开面不泄露 views/个体数据。
@@ -160,8 +163,10 @@ owner 或 admin（admin 仅公开/已下架作品聚合；从未公开 private �
 6. 数据/隐私审计：DB/API/日志/CSV/MCP 无 IP/UA/visitor_key/actor_id/原始 URL。
 7. 聚合演练：空表、重复运行、迟到事件、owner 排除、30 天清理、24 个月边界、worker 故障。
 
+**证据诚实性：** 以上门禁必须实际执行，并在 `docs/verification/p3/README.md` 登记命令、时间与退出码；未跑、跳过或只部分执行不得写成通过。`scripts/p3-e2e.sh` 由 P3-05 交付，交付前该项按「待跑」处理；浏览器截图只证明界面呈现，不能替代 e2e/集成/隐私审计。
+
 ## 10. 交付物
 
 - 迁移 `0014`；`internal/stats`；`internal/analytics` 来源分类；policy `read_analytics`；HTTP/CSV/MCP；Web 两页 + 公开安装量；`cmd/yaji-analytics`；`scripts/p3-e2e.sh`。
 - 更新 `api-contract.md`、`web-layout.md`、`implementation-readiness.md`、`llms.txt`/Agent kit；本文保留为 P3 计划与冻结记录。
-- 部署：迁移随 `yajid` 启动执行；worker 默认随 `yajid` 启动；回滚只需停 worker/回滚应用，0014 为只增表，不删除历史数据。
+- 部署：迁移随 `yajid` 启动执行；worker 默认随 `yajid` 启动；回滚只需停 worker/回滚应用，0014 为只增表，不删除历史数据。**不要手工 drop P3 表**：会丢失日聚合与对账基线；若确认永久回退，先备份/导出并评审。停 worker 用 `YAJI_ANALYTICS_ENABLED=false` 重启，或回滚到不含 worker 的版本；已按 30 天清理的原始事件不会自动恢复。
