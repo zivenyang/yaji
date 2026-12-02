@@ -89,6 +89,12 @@ func (r analyticsDailyRow) metrics() DailyMetrics {
 	}
 }
 
+// setAnalyticsCache 在入口最前面写入统计响应的缓存策略：
+// 成功、401/403/404/400/500 等所有路径都必须 private,no-store + Vary。
+func setAnalyticsCache(w http.ResponseWriter) {
+	httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
+}
+
 // analyticsRange 解析并冻结 range 参数。
 func analyticsRange(r *http.Request) (string, int, *httpx.APIError) {
 	raw := strings.TrimSpace(r.URL.Query().Get("range"))
@@ -159,9 +165,6 @@ func (s *Server) analyticsSnapshot(ctx context.Context) (dataThrough *string, la
 	if st.Aggregate.LastSuccessAt != nil {
 		v := st.Aggregate.LastSuccessAt.UTC().Format(time.RFC3339)
 		lastAggregatedAt = &v
-	} else if st.Aggregate.LastRunAt != nil {
-		v := st.Aggregate.LastRunAt.UTC().Format(time.RFC3339)
-		lastAggregatedAt = &v
 	}
 	return dataThrough, lastAggregatedAt
 }
@@ -220,6 +223,7 @@ type accountAnalyticsResponse struct {
 
 // handleMyAnalytics 是 GET /api/me/analytics 的入口。
 func (s *Server) handleMyAnalytics(w http.ResponseWriter, r *http.Request) {
+	setAnalyticsCache(w)
 	actor, err := s.requireUser(r)
 	if err != nil {
 		httpx.WriteError(w, r, err)
@@ -338,6 +342,7 @@ type workAnalyticsResponse struct {
 
 // handleWorkAnalytics 是 GET /api/works/{workId}/analytics 的入口。
 func (s *Server) handleWorkAnalytics(w http.ResponseWriter, r *http.Request) {
+	setAnalyticsCache(w)
 	actor := s.actor(r)
 	work, err := s.getWork(r.Context(), r.PathValue("workId"))
 	if err != nil {
@@ -358,6 +363,7 @@ func (s *Server) handleWorkAnalytics(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now().UTC()
 	start, end, recentStart := analyticsWindows(days, now)
+	rangeStart := end.AddDate(0, 0, -(days - 1))
 	rows, err := s.loadDailyRows(r.Context(), []string{work.ID}, start, end)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取作品统计失败"))
@@ -370,7 +376,7 @@ func (s *Server) handleWorkAnalytics(w http.ResponseWriter, r *http.Request) {
 			seriesRows = append(seriesRows, row)
 		}
 	}
-	series, _, totals := seriesFromRows(seriesRows, end.AddDate(0, 0, -(days-1)), end)
+	series, _, totals := seriesFromRows(seriesRows, rangeStart, end)
 	_, recentByDay, _ := seriesFromRows(rows, recentStart, end)
 	recent := make([]analyticsPoint, 0, 30)
 	for d := recentStart; !d.After(end); d = d.AddDate(0, 0, 1) {
@@ -378,12 +384,12 @@ func (s *Server) handleWorkAnalytics(w http.ResponseWriter, r *http.Request) {
 		recent = append(recent, analyticsPoint{Day: key, DailyMetrics: recentByDay[key]})
 	}
 
-	versions, err := s.workVersionAnalytics(r.Context(), work, start, end)
+	versions, err := s.workVersionAnalytics(r.Context(), work, rangeStart, end)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取版本统计失败"))
 		return
 	}
-	referrers, err := s.workReferrerAnalytics(r.Context(), work.ID, start, end)
+	referrers, err := s.workReferrerAnalytics(r.Context(), work.ID, rangeStart, end)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取来源统计失败"))
 		return
@@ -416,7 +422,7 @@ func (s *Server) workVersionAnalytics(ctx context.Context, work *model.Work, sta
 	}
 	metas, err := db.All[versionMeta](ctx, s.Store, `
 		select id, semver, prerelease, status from work_versions
-		 where work_id=$1 order by created_at desc limit 200`, work.ID)
+		 where work_id=$1 order by created_at desc`, work.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -532,6 +538,7 @@ func writeAnalyticsCSV(w http.ResponseWriter, r *http.Request, rangeKey string, 
 
 // handleMyAnalyticsCSV 是 GET /api/me/analytics/export.csv 的入口。
 func (s *Server) handleMyAnalyticsCSV(w http.ResponseWriter, r *http.Request) {
+	setAnalyticsCache(w)
 	actor, err := s.requireUser(r)
 	if err != nil {
 		httpx.WriteError(w, r, err)
@@ -590,6 +597,7 @@ func (s *Server) handleMyAnalyticsCSV(w http.ResponseWriter, r *http.Request) {
 
 // handleWorkAnalyticsCSV 是 GET /api/works/{workId}/analytics/export.csv 的入口。
 func (s *Server) handleWorkAnalyticsCSV(w http.ResponseWriter, r *http.Request) {
+	setAnalyticsCache(w)
 	actor := s.actor(r)
 	work, err := s.getWork(r.Context(), r.PathValue("workId"))
 	if err != nil {
@@ -632,6 +640,7 @@ func (s *Server) handleWorkAnalyticsCSV(w http.ResponseWriter, r *http.Request) 
 
 // handleAdminAnalytics 是 GET /api/admin/analytics 的入口（admin only，private,no-store）。
 func (s *Server) handleAdminAnalytics(w http.ResponseWriter, r *http.Request) {
+	setAnalyticsCache(w)
 	if _, err := s.requireAdmin(r); err != nil {
 		httpx.WriteError(w, r, err)
 		return

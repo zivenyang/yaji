@@ -122,7 +122,7 @@ func TestP3AnalyticsConfigClamps(t *testing.T) {
 	if cfg.AnalyticsInterval != 10*time.Second || cfg.AnalyticsCleanupInterval != time.Minute {
 		t.Fatalf("周期下限未生效: interval=%v cleanup=%v", cfg.AnalyticsInterval, cfg.AnalyticsCleanupInterval)
 	}
-	if cfg.AnalyticsLookbackDays != 30 || cfg.AnalyticsEventRetentionDays != 1 ||
+	if cfg.AnalyticsLookbackDays != 30 || cfg.AnalyticsEventRetentionDays != 30 ||
 		cfg.AnalyticsAggregateRetentionMonth != 120 {
 		t.Fatalf("数值边界未生效: lookback=%d eventRetention=%d aggRetention=%d",
 			cfg.AnalyticsLookbackDays, cfg.AnalyticsEventRetentionDays, cfg.AnalyticsAggregateRetentionMonth)

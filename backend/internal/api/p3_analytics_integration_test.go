@@ -156,6 +156,21 @@ func TestP3AnalyticsHTTPAndMCP(t *testing.T) {
 	}
 	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+publicWork, map[string]any{"showInstallCount": true})
 
+	// 所有响应（含 401/404/400 提前返回）都必须 private,no-store + Vary。
+	for _, tc := range []struct{ name, path string }{
+		{"匿名 401", "/api/me/analytics"},
+		{"未知作品 404", "/api/works/wk_missing_" + fmt.Sprint(now.UnixNano()) + "/analytics"},
+		{"非法 range 400", "/api/me/analytics?range=bad"},
+		{"CSV 匿名 401", "/api/works/" + publicWork + "/analytics/export.csv"},
+	} {
+		_, h, _ := other.do(http.MethodGet, tc.path, nil, "", nil)
+		if got := h.Get("Cache-" + "Control"); got != "private, no-store" {
+			t.Fatalf("%s Cache-Control=%q", tc.name, got)
+		}
+		if !strings.Contains(h.Get("Vary"), "Cookie") || !strings.Contains(h.Get("Vary"), "Authorization") {
+			t.Fatalf("%s Vary=%q", tc.name, h.Get("Vary"))
+		}
+	}
 	// 作品级：版本/来源/最近 30 天；CSV 列与行数。
 	status, workBody, _ := owner.json(http.MethodGet, "/api/works/"+publicWork+"/analytics?range=7d", nil, nil)
 	if status != http.StatusOK {
@@ -187,6 +202,77 @@ func TestP3AnalyticsHTTPAndMCP(t *testing.T) {
 	if strings.Contains(string(csvBody), "visitor_key") || strings.Contains(string(csvBody), "actor_id") {
 		t.Fatalf("CSV 泄露个体字段")
 	}
+
+	// range 语义回归：10 天前的版本/来源日数据不得进入 range=7d，但必须进入 range=30d。
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	oldDay := today.AddDate(0, 0, -10)
+	if _, err := e.store.Exec(ctx, `insert into work_stats_daily (work_id, day, views, installs) values ($1,$2,99,99)`, publicWork, oldDay); err != nil {
+		t.Fatalf("插入 10 天前日聚合失败: %v", err)
+	}
+	if _, err := e.store.Exec(ctx, `insert into work_version_stats_daily (work_id, version_id, day, views, installs, installers) values ($1,$2,$3,99,99,99)`, publicWork, publicVersion, oldDay); err != nil {
+		t.Fatalf("插入 10 天前版本聚合失败: %v", err)
+	}
+	if _, err := e.store.Exec(ctx, `insert into work_stats_daily_referrers (work_id, day, source, views, viewers) values ($1,$2,'feed',99,99)`, publicWork, oldDay); err != nil {
+		t.Fatalf("插入 10 天前来源聚合失败: %v", err)
+	}
+	status, work7, _ := owner.json(http.MethodGet, "/api/works/"+publicWork+"/analytics?range=7d", nil, nil)
+	if status != http.StatusOK {
+		t.Fatalf("7d 作品统计失败: %d", status)
+	}
+	if total, _ := work7["totals"].(map[string]any); total["views"].(float64) != 2 {
+		t.Fatalf("range=7d totals.views 不应包含 10 天前数据: %v", total["views"])
+	}
+	for _, v := range work7["versions"].([]any) {
+		if int64(v.(map[string]any)["views"].(float64)) != 2 {
+			t.Fatalf("range=7d versions 不应包含 10 天前数据: %v", v)
+		}
+	}
+	for _, r := range work7["referrers"].([]any) {
+		if r.(map[string]any)["source"] == "feed" && int64(r.(map[string]any)["views"].(float64)) != 1 {
+			t.Fatalf("range=7d referrers 不应包含 10 天前数据: %v", r)
+		}
+	}
+	status, work30, _ := owner.json(http.MethodGet, "/api/works/"+publicWork+"/analytics?range=30d", nil, nil)
+	if status != http.StatusOK {
+		t.Fatalf("30d 作品统计失败: %d", status)
+	}
+	if total, _ := work30["totals"].(map[string]any); total["views"].(float64) != 101 {
+		t.Fatalf("range=30d totals.views 应包含 10 天前数据 101，实际 %v", total["views"])
+	}
+
+	// 真实采集路径：详情入口可带只含短分类的 X-Yaji-Referrer-Source；
+	// 非详情页（不带 X-Yaji-Surface）读取元数据不得增加浏览。
+	sourceWork, sourceVersion := p3SeedAnalyticsWork(t, e, owner.userID, "public", "P3 来源采集作品")
+	anon := e.newClient()
+	anon.t = t
+	status, _, _ = anon.json(http.MethodGet, "/api/works/"+sourceWork, nil, map[string]string{
+		"X-Yaji-Surface":         "web",
+		"X-Yaji-Referrer-Source": "search",
+		"Referer":                e.origin + "/works/" + sourceWork,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("详情采集请求失败: %d", status)
+	}
+	var source string
+	if err := e.store.QueryRow(ctx, `select source from analytics_events where work_id=$1 and event_type='work.view' order by occurred_at desc limit 1`, sourceWork).Scan(&source); err != nil || source != "search" {
+		t.Fatalf("Referrer-Source hint 未按白名单落库: source=%q err=%v", source, err)
+	}
+	var before int
+	if err := e.store.QueryRow(ctx, `select count(*) from analytics_events where work_id=$1 and event_type='work.view'`, sourceWork).Scan(&before); err != nil {
+		t.Fatalf("读取采集事件数失败: %v", err)
+	}
+	status, _, _ = anon.json(http.MethodGet, "/api/works/"+sourceWork, nil, nil)
+	if status != http.StatusOK {
+		t.Fatalf("非详情元数据读取失败: %d", status)
+	}
+	var after int
+	if err := e.store.QueryRow(ctx, `select count(*) from analytics_events where work_id=$1 and event_type='work.view'`, sourceWork).Scan(&after); err != nil {
+		t.Fatalf("读取采集事件数失败: %v", err)
+	}
+	if after != before {
+		t.Fatalf("非详情页读取不得增加浏览：%d → %d", before, after)
+	}
+	_ = sourceVersion
 
 	// MCP：owner 账户统计与 HTTP 同数字；非 owner 作品统计返回业务错误。
 	ownerToken, _, _ := oauthFlowScope(t, owner, "http://127.0.0.1/p3-mcp", "yaji:read")

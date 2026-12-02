@@ -276,3 +276,67 @@ func TestCleanupRetentionAndBaseline(t *testing.T) {
 		t.Fatalf("30 天前原始事件/去重行应清理: events=%d seen=%d", evtCount, seenCount)
 	}
 }
+
+func TestAggregateMultiDayBackfillAndLateWatermark(t *testing.T) {
+	store := testStore(t)
+	ctx := context.Background()
+	unique := fmt.Sprintf("%d", time.Now().UnixNano())
+	userID := "usr_p3w_" + unique
+	workID := "wk_p3w_" + unique
+	versionID := "ver_p3w_" + unique
+	now := time.Now().UTC()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	oldDay := today.AddDate(0, 0, -10)
+
+	mustExec(t, store, `delete from analytics_job_state`)
+	t.Cleanup(func() {
+		_, _ = store.Exec(context.Background(), `delete from works where id=$1`, workID)
+		_, _ = store.Exec(context.Background(), `delete from users where id=$1`, userID)
+		_, _ = store.Exec(context.Background(), `delete from analytics_job_state`)
+	})
+	mustExec(t, store, `insert into users (id, username, display_name, password_hash, role, status, created_at, updated_at)
+		values ($1,$2,'P3 回填测试','x','member','active',now(),now())`, userID, "p3w_"+unique)
+	mustExec(t, store, `insert into works (id, owner_id, title, visibility, slug, created_at, updated_at)
+		values ($1,$2,'P3 回填作品','public',$3,now(),now())`, workID, userID, "p3w-"+unique)
+	mustExec(t, store, `insert into work_versions (id, work_id, semver, status, digest, created_at)
+		values ($1,$2,'1.0.0','published','sha256:test',now())`, versionID, workID)
+
+	// 首轮：两个缺失日期（3 天前、5 天前）必须一次回填；10 天前作为 watermark 用例的既有日表。
+	for i, day := range []time.Time{today.AddDate(0, 0, -3), today.AddDate(0, 0, -5), oldDay} {
+		mustExec(t, store, `insert into analytics_events
+			(id, work_id, version_id, event_type, visitor_key, source, occurred_at, recorded_at)
+			values ($1,$2,$3,'work.view',$4,'feed',$5,$5)`,
+			fmt.Sprintf("evt_p3w_%d_%s", i, unique), workID, versionID, "k"+fmt.Sprint(i), day.Add(10*time.Hour))
+	}
+	opts := stats.Options{LookbackDays: 7, EventRetentionDays: 30, AggregateRetentionMonths: 24}
+	if _, err := stats.Aggregate(ctx, store, now, opts); err != nil {
+		t.Fatalf("首轮回填聚合失败: %v", err)
+	}
+	for _, day := range []time.Time{today.AddDate(0, 0, -3), today.AddDate(0, 0, -5), oldDay} {
+		var n int64
+		if err := store.QueryRow(ctx, `select views from work_stats_daily where work_id=$1 and day=$2`, workID, day).
+			Scan(&n); err != nil || n != 1 {
+			t.Fatalf("首轮应回填 %s: views=%d err=%v", day.Format("2006-01-02"), n, err)
+		}
+	}
+
+	// watermark-only：日表已有 oldDay 行，事件日期早于 lookback 且日期不再缺失；
+	// 只有 recorded_at 晚于上次聚合开始才会触发整日重算。
+	time.Sleep(5 * time.Millisecond)
+	mustExec(t, store, `insert into analytics_events
+		(id, work_id, version_id, event_type, visitor_key, source, occurred_at, recorded_at)
+		values ($1,$2,$3,'work.view','late-watermark','search',$4,now())`,
+		"evt_p3w_late_"+unique, workID, versionID, oldDay.Add(11*time.Hour))
+	if _, err := stats.Aggregate(ctx, store, now, opts); err != nil {
+		t.Fatalf("watermark 聚合失败: %v", err)
+	}
+	var views int64
+	if err := store.QueryRow(ctx, `select views from work_stats_daily where work_id=$1 and day=$2`, workID, oldDay).
+		Scan(&views); err != nil || views != 2 {
+		t.Fatalf("watermark-only 迟到事件应回算 oldDay 为 2: views=%d err=%v", views, err)
+	}
+	var wViews int64
+	if err := store.QueryRow(ctx, `select view_count from works where id=$1`, workID).Scan(&wViews); err != nil || wViews != 4 {
+		t.Fatalf("works 累计计数应校正为 4: views=%d err=%v", wViews, err)
+	}
+}

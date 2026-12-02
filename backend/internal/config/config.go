@@ -230,6 +230,10 @@ func fromGetter(get func(string) string) (*Config, error) {
 	if cfg.AnalyticsEventRetentionDays < 1 {
 		cfg.AnalyticsEventRetentionDays = 1
 	}
+	// 重算窗口必须小于等于原始事件保留期，否则整日 rebuild 会用已清理事件覆盖旧日聚合。
+	if cfg.AnalyticsEventRetentionDays < cfg.AnalyticsLookbackDays {
+		cfg.AnalyticsEventRetentionDays = cfg.AnalyticsLookbackDays
+	}
 	if cfg.AnalyticsAggregateRetentionMonth < 1 {
 		cfg.AnalyticsAggregateRetentionMonth = 1
 	}

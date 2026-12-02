@@ -2007,6 +2007,44 @@ func run() error {
 	})
 
 	// ---------- 16. 管理员 MCP 治理工具 ----------
+	check("P3 运营统计契约：账户/作品/CSV/健康摘要", func() error {
+		status, acct, header, err := owner.json(http.MethodGet, "/api/me/analytics?range=7d", nil, nil)
+		if err != nil || status != http.StatusOK {
+			return fmt.Errorf("账户统计 HTTP %d %v %s", status, err, apiErr(acct))
+		}
+		if cc := header.Get("Cache-" + "Control"); cc != "private, no-store" {
+			return fmt.Errorf("账户统计 Cache-%s=%q", "Control", cc)
+		}
+		if tz, _ := acct["timezone"].(string); tz != "UTC" {
+			return fmt.Errorf("账户统计 timezone=%v", acct["timezone"])
+		}
+		if series, _ := acct["series"].([]any); len(series) != 7 {
+			return fmt.Errorf("账户统计 series 期望 7 行，实际 %d", len(series))
+		}
+		status, workStats, _, err := owner.json(http.MethodGet, "/api/works/"+st.workID+"/analytics?range=7d", nil, nil)
+		if err != nil || status != http.StatusOK {
+			return fmt.Errorf("作品统计 HTTP %d %v %s", status, err, apiErr(workStats))
+		}
+		if recent, _ := workStats["recent"].([]any); len(recent) != 30 {
+			return fmt.Errorf("作品统计 recent 期望 30 行，实际 %d", len(recent))
+		}
+		if _, ok := workStats["referrers"]; !ok {
+			return fmt.Errorf("作品统计缺少 referrers")
+		}
+		status, _, body, err := owner.request(http.MethodGet, "/api/works/"+st.workID+"/analytics/export.csv?range=7d", nil, "", nil)
+		if err != nil || status != http.StatusOK {
+			return fmt.Errorf("作品 CSV HTTP %d %v", status, err)
+		}
+		if !strings.HasPrefix(string(body), "work_id,work_title,day,views,viewers,previews,installs") {
+			return fmt.Errorf("作品 CSV 表头不符: %q", truncate(string(body)))
+		}
+		if status, health, _, err := owner.json(http.MethodGet, "/healthz", nil, nil); err != nil || status != http.StatusOK {
+			return fmt.Errorf("healthz HTTP %d %v", status, err)
+		} else if analytics, _ := health["analytics"].(map[string]any); analytics == nil || analytics["enabled"] != true {
+			return fmt.Errorf("healthz 缺少 analytics.enabled=true: %v", health["analytics"])
+		}
+		return nil
+	})
 	check("管理员 OAuth + MCP 治理工具（overview/appeals/audit）", func() error {
 		tok, err := oauthAccessToken(admin, redirectURI, "yaji:read yaji:admin")
 		if err != nil {

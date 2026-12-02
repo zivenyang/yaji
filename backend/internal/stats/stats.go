@@ -51,6 +51,9 @@ func (o Options) normalized() Options {
 	if o.AggregateRetentionMonths <= 0 {
 		o.AggregateRetentionMonths = DefaultAggregateRetentionMonth
 	}
+	if o.EventRetentionDays < o.LookbackDays {
+		o.EventRetentionDays = o.LookbackDays
+	}
 	return o
 }
 
@@ -160,6 +163,8 @@ func Aggregate(ctx context.Context, store *db.Store, now time.Time, opts Options
 	}
 	if !locked {
 		res.Skipped = true
+		_ = tx.Rollback(context.Background())
+		_ = recordJobSkipped(ctx, store, "aggregate")
 		return res, nil
 	}
 	// 快照已在上一句建立；clock_timestamp 是快照之后的时间，用于日志/状态。
@@ -453,15 +458,39 @@ func recordAggregateSuccess(ctx context.Context, store *db.Store, res Result, ag
 		"aggStart":         aggStart.UTC().Format(time.RFC3339Nano),
 		"startedAt":        res.StartedAt.UTC().Format(time.RFC3339Nano),
 	})
+	// 日聚合成功但对账失败时状态必须为 error：不能把不完整对账伪装成 ok。
+	status, lastErr := "ok", ""
+	if res.ReconcileError != "" {
+		status, lastErr = "error", res.ReconcileError
+		if len(lastErr) > 2000 {
+			lastErr = lastErr[:2000]
+		}
+	}
 	_, err := store.Exec(ctx, `
 		insert into analytics_job_state
 		    (job, status, last_aggregated_day, last_run_at, last_success_at, last_error, detail, updated_at)
-		values ('aggregate', 'ok', $1, $2, $2, '', $3::jsonb, now())
+		values ('aggregate', $4, $1, $2, $2, $5, $3::jsonb, now())
 		on conflict (job) do update set
-		    status = 'ok', last_aggregated_day = excluded.last_aggregated_day,
-		    last_run_at = excluded.last_run_at, last_success_at = excluded.last_success_at,
-		    last_error = '', detail = excluded.detail, updated_at = now()`,
-		utcDay(res.EndDay), res.FinishedAt, string(detail))
+		    status = excluded.status, last_aggregated_day = excluded.last_aggregated_day,
+		    last_run_at = excluded.last_run_at,
+		    last_success_at = case when excluded.status = 'ok' then excluded.last_success_at else analytics_job_state.last_success_at end,
+		    last_error = excluded.last_error, detail = excluded.detail, updated_at = now()`,
+		utcDay(res.EndDay), res.FinishedAt, string(detail), status, lastErr)
+	return err
+}
+
+// recordJobSkipped 记录“advisory lock 被其他实例持有”的跳过事件；不改 last_success_at。
+func recordJobSkipped(ctx context.Context, store *db.Store, job string) error {
+	if store == nil {
+		return nil
+	}
+	_, err := store.Exec(ctx, `
+		insert into analytics_job_state (job, status, last_run_at, detail, updated_at)
+		values ($1, 'running', now(), jsonb_build_object('skipped', true, 'skippedAt', now()), now())
+		on conflict (job) do update set
+		    status = 'running', last_run_at = now(),
+		    detail = coalesce(analytics_job_state.detail, '{}'::jsonb) || jsonb_build_object('skipped', true, 'skippedAt', now()),
+		    updated_at = now()`, job)
 	return err
 }
 

@@ -38,6 +38,10 @@ func main() {
 		logger.Error("执行迁移失败", "error", err)
 		os.Exit(1)
 	}
+	// P3 起推荐 `yaji-analytics -mode cleanup`：它在 worker 聚合后清理，只删已聚合日期的
+	// 原始事件，并处理 24 个月日聚合/baseline；本命令保留为 P1 原始事件清理工具，
+	// 不要在 worker 长期停机的实例上单独运行，以免先删掉尚未聚合的事件。
+	logger.Warn("yaji-analytics-cleanup 仅清理原始事件/去重表；P3 生产请使用 yaji-analytics -mode cleanup（dry-run 可先演练）")
 	res, err := analytics.Cleanup(ctx, store.Pool, time.Now().UTC(), *retention)
 	if err != nil {
 		logger.Error("清理统计事件失败", "error", err)
