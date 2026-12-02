@@ -170,7 +170,9 @@ func Aggregate(ctx context.Context, store *db.Store, now time.Time, opts Options
 	if rerr != nil {
 		res.ReconcileError = rerr.Error()
 		_ = recordAggregateReconcileError(ctx, store, rerr)
-	} else if applied+skipped > 0 {
+		return res, fmt.Errorf("对账失败（数据已提交，状态已降级，下一轮重试）: %w", rerr)
+	}
+	if applied+skipped > 0 {
 		_ = updateAggregateReconcileDetail(ctx, store, res)
 	}
 	return res, nil

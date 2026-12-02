@@ -20,6 +20,27 @@ comment on column work_stats_daily.covered_through is
 create index if not exists work_stats_daily_partial_idx
     on work_stats_daily (day) where raw_retained = false;
 
+-- 升级安全：0014 旧候选可能已删除 raw；不能把现存的日表行当作“可整日重建”。
+-- 将升级前已存在的行标记为 partial，并把覆盖水位设为迁移时刻，后续只增量并入新事件。
+update work_stats_daily
+   set raw_retained = false, covered_through = now(), updated_at = now();
+
 -- S4：清掉旧候选把只读统计写入的幂等快照；新代码不再为这两个工具持久化结果。
 delete from idempotency_keys
  where route in ('mcp:yaji_get_account_analytics', 'mcp:yaji_get_work_analytics');
+
+-- S3：把旧候选可能写入日表的 IPv4 来源归并到 direct；先加后删，避免主键冲突。
+with bad as (
+    select work_id, day, sum(views) as views, sum(viewers) as viewers
+      from work_stats_daily_referrers
+     where source ~ '^external:[0-9.]+$'
+     group by work_id, day
+)
+insert into work_stats_daily_referrers (work_id, day, source, views, viewers, updated_at)
+select work_id, day, 'direct', views, viewers, now() from bad
+on conflict (work_id, day, source) do update set
+    views = work_stats_daily_referrers.views + excluded.views,
+    viewers = work_stats_daily_referrers.viewers + excluded.viewers,
+    updated_at = now();
+
+delete from work_stats_daily_referrers where source ~ '^external:[0-9.]+$';
