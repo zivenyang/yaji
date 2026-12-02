@@ -1456,6 +1456,18 @@ pass "cleanup dry-run 只统计不删除"
 run_cli -mode cleanup -now "$NOW" >"$OUT/cleanup.log" 2>&1 \
   || die "cleanup 执行失败：见 $OUT/cleanup.log"
 pass "cleanup 真实执行成功"
+python3 - "$OUT/cleanup.log" <<'PY' || die "cleanup CLI JSON seenDeleted 与实际清理不符"
+import json, re, sys
+text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+m = re.search(r'cleanup:\s*(\{.*\})', text)
+if not m:
+    raise SystemExit("cleanup 日志缺少 JSON 摘要")
+data = json.loads(m.group(1))
+if int(data.get("seenDeleted", 0)) < 1:
+    raise SystemExit(f"seenDeleted={data.get('seenDeleted')}，期望 >=1")
+print("OK")
+PY
+pass "cleanup CLI 报告 seenDeleted>=1"
 sql_eq "30 天前原始事件已删除（已有日聚合）" \
   "select count(*) from analytics_events where id='evt_p3e2e_old_$RUN_ID'" "0"
 sql_eq "30 天前去重行已删除" \

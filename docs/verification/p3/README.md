@@ -56,7 +56,7 @@
 | 5 | Docker 冒烟 | `bash scripts/docker-smoke.sh`（PROJECT=yaji） | **exit 0，容器检查 40/0（含 P3 端点/CSV/healthz）、完整 smoke 53/0**（`gates-20261202T051500Z/docker-smoke.log`） |
 | 6 | P3 严格 e2e | `BASE_URL=http://127.0.0.1:28091 YAJI_DATABASE_URL=... bash scripts/p3-e2e.sh` | **exit 0，PASS 178/FAIL 0/SKIP 0**（`../p3-e2e/final6-20261202T051206Z/summary.txt`） |
 | 7 | 浏览器走查签署 | 见 §1 | **lead 已核对 14 张截图**；覆盖缺口见 §1.5（不冒充全交叉） |
-| 8 | 隐私审计 | DB/API/日志/CSV/MCP 检索 | **PASS**：P3 聚合表无 IP/UA/Referer/URL 列；API/CSV/MCP/日志无个体访客字段；P1 `analytics_events` 仍按 0008 设计存 HMAC visitor_key/actor_id（不新增、不外泄） |
+| 8 | 隐私审计 | DB/API/日志/CSV/MCP 检索 | **PASS**：P3 聚合表无 IP/UA/Referer/URL 列；API/CSV/MCP/日志无个体访客字段；P1 `analytics_events` 仍按 0008 设计存 HMAC visitor_key 与 actor_id（raw user FK；不新增、不外泄） |
 
 ## 4. 评审整改复验（REJECT → 修复）
 

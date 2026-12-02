@@ -144,7 +144,6 @@ func Cleanup(ctx context.Context, store *db.Store, now time.Time, opts Options, 
 		return res, fmt.Errorf("删除过期来源日聚合失败: %w", err)
 	}
 	res.ReferrerRows = tag.RowsAffected()
-	res.SeenDeleted = tag.RowsAffected()
 	res.FinishedAt = time.Now().UTC()
 
 	if err := tx.Commit(ctx); err != nil {

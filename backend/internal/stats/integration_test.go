@@ -255,8 +255,8 @@ func TestCleanupRetentionAndBaseline(t *testing.T) {
 	if err != nil {
 		t.Fatalf("清理失败: %v", err)
 	}
-	if res.WorkDailyRows == 0 || res.EventsDeleted == 0 || res.SeenDeleted == 0 {
-		t.Fatalf("清理结果不合理: %+v", res)
+	if res.WorkDailyRows == 0 || res.EventsDeleted == 0 || res.SeenDeleted != 1 {
+		t.Fatalf("清理结果不合理（seenDeleted 必须为 1）: %+v", res)
 	}
 	if err := store.QueryRow(ctx, `select count(*) from work_stats_daily where work_id=$1 and day=$2`,
 		workID, oldDay).Scan(&still); err != nil || still != 0 {
