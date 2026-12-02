@@ -1,0 +1,13 @@
+runId=p3-lead2-20261202042346
+isolation=1
+gitCommit=1d8bc6d27ec52fdfc4cd3b232e5255ef533df25b
+gitBranch=p3-analytics
+project=yaji-it-6be0e34b
+network=yaji-it-6be0e34b-net
+dbName=yaji_it_6be0e34b
+bucket=yaji-it-6be0e34b
+anonVolumes=dac28c6824eb6892d473eaff51a30cc8b94862dea948f0923ab67ddc781a468e 7cdcc0be70531caf70a62446517d643fb7035aace43c399d2e044083c73056bc
+pgPort=51128
+rustfsPort=51129
+testExit=0
+cleanupFailures=0
