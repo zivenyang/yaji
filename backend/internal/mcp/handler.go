@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"yaji/internal/auth"
@@ -47,6 +48,9 @@ type Handler struct {
 	Origin       string
 	Authenticate func(*http.Request) (*auth.Actor, *httpx.APIError)
 	Logger       *slog.Logger
+	// RateLimiter 是 tools/call 的实例级滥用边界（可 nil=禁用）。
+	// 由进程入口按 YAJI_RATE_LIMIT_MCP_PER_MIN 构造；key 为账号 ID。
+	RateLimiter *httpx.RateLimiter
 }
 
 type rpcRequest struct {
@@ -150,6 +154,21 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleToolCall(w http.ResponseWriter, r *http.Request, actor *auth.Actor, req rpcRequest) {
+	if h.RateLimiter != nil && h.RateLimiter.Enabled() {
+		if ok, retryAfter := h.RateLimiter.Allow("mcp:" + actor.User.ID); !ok {
+			seconds := int(retryAfter.Seconds())
+			if seconds < 1 {
+				seconds = 1
+			}
+			w.Header().Set("Retry-After", strconv.Itoa(seconds))
+			h.writeRPCStatus(w, http.StatusTooManyRequests, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{
+				Code: -32029, Message: "请求过于频繁，请稍后重试",
+				Data: map[string]any{"code": "rate_limited", "retryAfterSeconds": seconds,
+					"nextSteps": []string{"等待 Retry-After 秒后重试；批量调用请降低并发"}},
+			}})
+			return
+		}
+	}
 	var params struct {
 		Name      string          `json:"name"`
 		Arguments json.RawMessage `json:"arguments"`

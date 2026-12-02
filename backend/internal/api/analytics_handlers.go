@@ -704,28 +704,3 @@ func (s *Server) handleAdminAnalytics(w http.ResponseWriter, r *http.Request) {
 		"generatedAt":              time.Now().UTC().Format(time.RFC3339),
 	})
 }
-
-// handleHealthz 是 GET /healthz 的入口：主服务健康 + 统计聚合摘要（不含错误详情/个体数据）。
-func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
-	resp := map[string]any{"status": "ok", "instance": s.Cfg.InstanceID, "mode": s.Cfg.Mode}
-	a := map[string]any{"enabled": s.Cfg.AnalyticsEnabled, "status": "disabled"}
-	if s.Cfg.AnalyticsEnabled && s.Store != nil {
-		if st, err := stats.LoadStatus(r.Context(), s.Store); err == nil {
-			a["status"] = st.Aggregate.Status
-			if st.Aggregate.LastAggregatedDay != nil {
-				a["lastAggregatedDay"] = *st.Aggregate.LastAggregatedDay
-			}
-			runAt := st.Aggregate.LastRunAt
-			if runAt == nil {
-				runAt = st.Aggregate.LastSuccessAt
-			}
-			if runAt != nil {
-				a["lastRunAt"] = runAt.UTC().Format(time.RFC3339)
-			}
-		} else {
-			a["status"] = "unknown"
-		}
-	}
-	resp["analytics"] = a
-	httpx.WriteJSON(w, http.StatusOK, resp)
-}

@@ -901,7 +901,7 @@ func (s *Server) analyticsEvent(r *http.Request, eventType, workID, versionID, o
 	}
 	ev := analytics.Event{
 		Type: eventType, WorkID: workID, VersionID: versionID, OwnerID: ownerID,
-		IP: clientIP(r), UserAgent: r.UserAgent(), Method: r.Method,
+		IP: s.realClientIP(r), UserAgent: r.UserAgent(), Method: r.Method,
 		Purpose: r.Header.Get("Sec-Purpose") + " " + r.Header.Get("Purpose"),
 		Surface: r.Header.Get("X-Yaji-Surface"), SameOrigin: sameOriginRequest(r, s.Cfg.PublicOrigin),
 		Source: source,

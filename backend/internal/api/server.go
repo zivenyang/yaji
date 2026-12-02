@@ -48,6 +48,9 @@ type Server struct {
 	handler http.Handler
 	logger  *slog.Logger
 	webRoot string
+
+	limiters apiRateLimiters
+	health   healthOverrides
 }
 
 // New 构造 Server。调用方需先完成迁移与 bucket 初始化。
@@ -73,6 +76,7 @@ func New(cfg *config.Config, store *db.Store, blob storage.Store) *Server {
 			logger.Info("LDAP 目录登录已配置", "directory", svc.InstanceID(), "trustedCA", svc.HasTrustedCA())
 		}
 	}
+	s.initRateLimiters()
 	s.routes()
 	s.handler = s.middleware(s.mux)
 	return s
@@ -297,9 +301,11 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 	h = s.idempotencyMiddleware(h)
 	h = s.uploadCleanupMiddleware(h)
 	h = s.authMiddleware(h)
+	h = s.rateLimitMiddleware(h)
 	h = s.accessLogMiddleware(h)
 	h = s.recoverMiddleware(h)
 	h = s.requestIDMiddleware(h)
+	h = s.securityHeadersMiddleware(h)
 	return h
 }
 
@@ -332,7 +338,8 @@ func (s *Server) recoverMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if rec := recover(); rec != nil {
-				s.logger.Error("request panic", "requestId", httpx.RequestID(r.Context()), "pattern", r.Pattern, "panic", fmt.Sprint(rec))
+				s.logger.Error("request panic", "requestId", httpx.RequestID(r.Context()),
+					"operationId", httpx.OperationID(r.Context()), "pattern", r.Pattern, "panic", fmt.Sprint(rec))
 				httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "服务器内部错误"))
 			}
 		}()
@@ -353,7 +360,8 @@ func (s *Server) accessLogMiddleware(next http.Handler) http.Handler {
 			p = "static"
 		}
 		s.logger.Info("http", "method", r.Method, "pattern", p, "status", sw.status,
-			"ms", time.Since(start).Milliseconds(), "requestId", httpx.RequestID(r.Context()))
+			"ms", time.Since(start).Milliseconds(), "requestId", httpx.RequestID(r.Context()),
+			"operationId", httpx.OperationID(r.Context()))
 	})
 }
 
@@ -583,6 +591,16 @@ func clientIP(r *http.Request) string {
 		return host
 	}
 	return r.RemoteAddr
+}
+
+// realClientIP 解析真实客户端 IP：仅当直连地址属于 YAJI_TRUSTED_PROXY_CIDRS 时
+// 才采信 X-Forwarded-For；否则忽略该头，防止外部伪造来源绕过限流/幂等/统计去重。
+// 该值只用于内存 key 与 visitor HMAC 输入，不写日志、不落库。
+func (s *Server) realClientIP(r *http.Request) string {
+	if s.Cfg == nil {
+		return clientIP(r)
+	}
+	return s.Cfg.ClientIP(r.RemoteAddr, r.Header.Get("X-Forwarded-For"))
 }
 
 func shortHash(s string) string {

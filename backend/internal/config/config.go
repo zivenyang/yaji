@@ -7,6 +7,8 @@ package config
 import (
 	"bufio"
 	"fmt"
+	"log/slog"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -71,6 +73,38 @@ type Config struct {
 	WebDist          string
 	DevSeed          bool
 	DevPassword      string
+
+	// AllowInsecurePublicHTTP 是 public 模式下的显式危险开关（仅隔离验收使用）：
+	// 允许 http PublicOrigin / CookieSecure=false / DB sslmode=disable，但绝不放宽
+	// 弱默认秘密校验。生产必须保持 false。
+	AllowInsecurePublicHTTP bool
+
+	// 实例级内存令牌桶（单实例、按进程生效）。0 表示禁用该桶。
+	RateLimitEnabled        bool
+	RateLimitLoginPerMin    int
+	RateLimitRegisterPerMin int
+	RateLimitUploadPerMin   int
+	RateLimitMCPPerMin      int
+	RateLimitReadPerMin     int
+
+	// 结构化日志：LogFormat=text|json（public 默认 json，intranet 默认 text）；
+	// LogLevel=debug|info|warn|error（默认 info）。
+	LogFormat string
+	LogLevel  string
+
+	// TrustedProxyCIDRs 是允许提供 X-Forwarded-For 的反向代理网段（逗号分隔 CIDR）。
+	// 默认信任本机与 RFC1918 私网（docker/nginx 同机部署开箱可用）；显式 "none" 关闭。
+	// 只有 RemoteAddr 命中这些网段时才解析 XFF，防止外部伪造来源 IP。
+	TrustedProxyCIDRs []string
+
+	// StrictSecrets=true 时 intranet 也拒绝 dev 占位秘密（CI/验收可开启）；
+	// 默认 false：本地/隔离 compose 栈继续用 dev 默认值启动，但会产生 Warnings。
+	StrictSecrets bool
+	// Warnings 是启动时收集的非致命安全提示（如 intranet 使用 dev 默认秘密），由入口打印。
+	Warnings []string
+
+	// trustedProxyNets 是 TrustedProxyCIDRs 解析结果（Load 时填充）。
+	trustedProxyNets []*net.IPNet
 
 	// P3 运营统计 worker：默认随 yajid 启动；失败只记状态/日志，不阻断主业务。
 	AnalyticsEnabled                 bool
@@ -178,6 +212,15 @@ func fromGetter(get func(string) string) (*Config, error) {
 		WebDist:                          strings.TrimSpace(get("YAJI_WEB_DIST")),
 		DevSeed:                          envBool(get, "YAJI_DEV_SEED", false),
 		DevPassword:                      strings.TrimSpace(get("YAJI_DEV_PASSWORD")),
+		AllowInsecurePublicHTTP:          envBool(get, "YAJI_ALLOW_INSECURE_PUBLIC_HTTP", false),
+		RateLimitEnabled:                 envBool(get, "YAJI_RATE_LIMIT_ENABLED", true),
+		RateLimitLoginPerMin:             envInt(get, "YAJI_RATE_LIMIT_LOGIN_PER_MIN", 60),
+		RateLimitRegisterPerMin:          envInt(get, "YAJI_RATE_LIMIT_REGISTER_PER_MIN", 20),
+		RateLimitUploadPerMin:            envInt(get, "YAJI_RATE_LIMIT_UPLOAD_PER_MIN", 240),
+		RateLimitMCPPerMin:               envInt(get, "YAJI_RATE_LIMIT_MCP_PER_MIN", 600),
+		RateLimitReadPerMin:              envInt(get, "YAJI_RATE_LIMIT_READ_PER_MIN", 6000),
+		StrictSecrets:                    envBool(get, "YAJI_STRICT_SECRETS", false),
+		TrustedProxyCIDRs:                splitCSV(get("YAJI_TRUSTED_PROXY_CIDRS")),
 		AnalyticsEnabled:                 envBool(get, "YAJI_ANALYTICS_ENABLED", true),
 		AnalyticsInterval:                envDuration(get, "YAJI_ANALYTICS_INTERVAL", 5*time.Minute),
 		AnalyticsLookbackDays:            envInt(get, "YAJI_ANALYTICS_LOOKBACK_DAYS", 7),
@@ -206,6 +249,27 @@ func fromGetter(get func(string) string) (*Config, error) {
 
 	if cfg.Mode != "intranet" && cfg.Mode != "public" {
 		return nil, fmt.Errorf("YAJI_MODE 只能是 intranet 或 public，当前为 %q", cfg.Mode)
+	}
+	// 结构化日志：生产（public）默认 JSON，开发/内网默认 text；显式值必须合法。
+	cfg.LogFormat = strings.ToLower(strings.TrimSpace(get("YAJI_LOG_FORMAT")))
+	if cfg.LogFormat == "" {
+		if cfg.Mode == "public" {
+			cfg.LogFormat = "json"
+		} else {
+			cfg.LogFormat = "text"
+		}
+	}
+	if cfg.LogFormat != "text" && cfg.LogFormat != "json" {
+		return nil, fmt.Errorf("YAJI_LOG_FORMAT 只能是 text 或 json，当前为 %q", cfg.LogFormat)
+	}
+	cfg.LogLevel = strings.ToLower(strings.TrimSpace(get("YAJI_LOG_LEVEL")))
+	if cfg.LogLevel == "" {
+		cfg.LogLevel = "info"
+	}
+	switch cfg.LogLevel {
+	case "debug", "info", "warn", "error":
+	default:
+		return nil, fmt.Errorf("YAJI_LOG_LEVEL 只能是 debug/info/warn/error，当前为 %q", cfg.LogLevel)
 	}
 	// 下架公开面状态与首次公开审核模式：只接受设计 §5.4/§3.3.3 约定的值，避免拼错时静默降级。
 	if cfg.TakedownPublicStatus != "410" && cfg.TakedownPublicStatus != "404" {
@@ -280,7 +344,377 @@ func fromGetter(get func(string) string) (*Config, error) {
 		// 仅开发 seed 使用；生产不要显式调用 seed。
 		cfg.DevPassword = "yaji-dev-only"
 	}
+	trusted, err := parseTrustedProxies(strings.TrimSpace(get("YAJI_TRUSTED_PROXY_CIDRS")))
+	if err != nil {
+		return nil, err
+	}
+	cfg.TrustedProxyCIDRs = trusted.raw
+	cfg.trustedProxyNets = trusted.nets
+	if err := cfg.validateSecurity(); err != nil {
+		return nil, err
+	}
 	return cfg, nil
+}
+
+// ---------- 可信代理与真实客户端 IP（限流/幂等/统计去重共用） ----------
+
+// defaultTrustedProxyCIDRs 是内网/容器默认反代网段：本机回环 + RFC1918 私网。
+// 生产应按实际反代网段收紧（例如只保留 nginx 所在 /32 或 docker 网段）。
+const defaultTrustedProxyCIDRs = "127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+
+type trustedProxyConfig struct {
+	raw  []string
+	nets []*net.IPNet
+}
+
+// parseTrustedProxies 解析逗号分隔 CIDR；值 "none"（大小写不敏感）表示不信任任何代理。
+// 未配置（空）时使用内网/容器默认网段；单个 IP 自动按 /32 或 /128 处理。
+func parseTrustedProxies(raw string) (trustedProxyConfig, error) {
+	raw = strings.TrimSpace(raw)
+	if strings.EqualFold(raw, "none") {
+		return trustedProxyConfig{}, nil
+	}
+	if raw == "" {
+		raw = defaultTrustedProxyCIDRs
+	}
+	var out trustedProxyConfig
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		cidr := part
+		if !strings.Contains(cidr, "/") {
+			if ip := net.ParseIP(cidr); ip != nil {
+				if ip.To4() != nil {
+					cidr = part + "/32"
+				} else {
+					cidr = part + "/128"
+				}
+			}
+		}
+		_, network, err := net.ParseCIDR(cidr)
+		if err != nil {
+			return trustedProxyConfig{}, fmt.Errorf("YAJI_TRUSTED_PROXY_CIDRS 含无效 CIDR %q", part)
+		}
+		out.raw = append(out.raw, network.String())
+		out.nets = append(out.nets, network)
+	}
+	return out, nil
+}
+
+func splitCSV(raw string) []string {
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
+}
+
+// IsTrustedProxy 报告 ip 是否来自已配置的反向代理网段。
+func (c *Config) IsTrustedProxy(ip net.IP) bool {
+	if c == nil || ip == nil {
+		return false
+	}
+	nets := c.trustedProxyNets
+	if nets == nil && len(c.TrustedProxyCIDRs) > 0 {
+		// 直接构造 Config（测试/嵌入）时按原始 CIDR 惰性解析；Load 路径已预解析。
+		if parsed, err := parseTrustedProxies(strings.Join(c.TrustedProxyCIDRs, ",")); err == nil {
+			nets = parsed.nets
+		}
+	}
+	for _, network := range nets {
+		if network.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// ClientIP 解析真实客户端 IP：
+//   - RemoteAddr 不可解析时原样返回（调用方只把它当内存 key/哈希输入，不写日志）；
+//   - RemoteAddr 不在可信代理网段时，忽略 X-Forwarded-For（防伪造）；
+//   - 可信代理链从右向左跳过可信代理，返回第一个不可信跳；全链可信时退回直连地址。
+func (c *Config) ClientIP(remoteAddr, forwardedFor string) string {
+	remote := hostFromAddr(remoteAddr)
+	if remote == "" {
+		return remoteAddr
+	}
+	remoteIP := net.ParseIP(remote)
+	if remoteIP == nil {
+		return remote
+	}
+	if c == nil || !c.IsTrustedProxy(remoteIP) {
+		return remoteIP.String()
+	}
+	hops := []string{}
+	for _, part := range strings.Split(forwardedFor, ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			hops = append(hops, part)
+		}
+	}
+	hops = append(hops, remote)
+	leftmost := remoteIP
+	for i := len(hops) - 1; i >= 0; i-- {
+		ip := parseIPWithOptionalPort(hops[i])
+		if ip == nil {
+			continue
+		}
+		if i == 0 {
+			leftmost = ip
+		}
+		// 从右向左跳过可信代理；第一个不可信跳就是真实客户端。
+		if !c.IsTrustedProxy(ip) {
+			return ip.String()
+		}
+	}
+	// 整条链都在可信网段（内网客户端经内网反代）：返回最左一跳。
+	return leftmost.String()
+}
+
+// hostFromAddr 去掉 host:port（兼容 IPv6 方括号）只保留 host。
+func hostFromAddr(addr string) string {
+	addr = strings.TrimSpace(addr)
+	if addr == "" {
+		return ""
+	}
+	if host, _, err := net.SplitHostPort(addr); err == nil {
+		return strings.Trim(host, "[]")
+	}
+	// 无端口：可能是裸 IPv4/IPv6。
+	return strings.Trim(addr, "[]")
+}
+
+// parseIPWithOptionalPort 解析 XFF/RemoteAddr 中的 IP（可带端口、IPv6 方括号）。
+func parseIPWithOptionalPort(raw string) net.IP {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || strings.EqualFold(raw, "unknown") {
+		return nil
+	}
+	if ip := net.ParseIP(strings.Trim(raw, "[]")); ip != nil {
+		return ip
+	}
+	if host, _, err := net.SplitHostPort(raw); err == nil {
+		return net.ParseIP(strings.Trim(host, "[]"))
+	}
+	return nil
+}
+
+// ---------- 安全启动校验（P4 GA） ----------
+
+// 已知弱占位值：public 模式下出现即拒绝启动（alpha/beta 时代 compose/.env.example 的默认值）。
+var knownWeakSecrets = []string{
+	"dev-only-session-secret-change-me-32bytes",
+	"dev-only-session-secret-change-me",
+	"dev-only-session-secret",
+	"yaji-dev-only",
+	"yaji-dev-secret-change-me",
+	"yaji-dev-secret",
+	"yajiadmin",
+	"minioadmin",
+	"test-secret-key",
+	"test-access-key",
+	"0123456789abcdef0123456789abcdef",
+}
+
+// 明显未填写占位片段：所有模式都拒绝（dev 默认值不含这些下划线/连写形式）。
+var placeholderSecretFragments = []string{
+	"change_me", "changeme", "replace_me", "replaceme", "placeholder",
+}
+
+// public 模式额外拒绝的弱值片段：dev 占位值只允许出现在 intranet/本地开发。
+var publicWeakSecretFragments = []string{
+	"dev-only", "yaji-dev", "change-me", "replace-me", "example-secret",
+}
+
+// public 模式下的秘密强度下限。
+const (
+	publicSessionSecretMinLen  = 32
+	publicSessionSecretMinDist = 10
+)
+
+// validateSecurity 是 P4 启动安全基线：非 public 模式保持既有本地/测试兼容，
+// public 模式要求 HTTPS 对外地址、Secure Cookie 与强秘密；明显占位值在所有模式拒绝。
+func (c *Config) validateSecurity() error {
+	for _, key := range c.rateLimitSettings() {
+		if key.value < 0 {
+			return fmt.Errorf("%s 不能为负数", key.name)
+		}
+		if key.value > 100000 {
+			return fmt.Errorf("%s 过大（上限 100000）", key.name)
+		}
+	}
+
+	// DB URL scheme 与可解析性（所有模式）。
+	dbURL, err := url.Parse(c.DatabaseURL)
+	if err != nil || dbURL.Host == "" || (dbURL.Scheme != "postgres" && dbURL.Scheme != "postgresql") {
+		return fmt.Errorf("YAJI_DATABASE_URL 必须是 postgres:// 或 postgresql:// 形式的有效地址")
+	}
+
+	if !c.IsProductionLike() {
+		// intranet/本地默认部署保留 dev 占位（docker compose stack 依赖）：
+		// 默认只告警不阻断；CI/验收可显式 YAJI_STRICT_SECRETS=true 收紧。
+		if weakFields := c.weakSecretFields(); len(weakFields) > 0 {
+			if c.StrictSecrets {
+				return fmt.Errorf("YAJI_STRICT_SECRETS=true 时禁止开发默认秘密：%s 仍是占位值", strings.Join(weakFields, "、"))
+			}
+			c.Warnings = append(c.Warnings, "检测到开发默认秘密（"+strings.Join(weakFields, "、")+"）：仅限本地/隔离验收，生产必须替换为强随机值")
+		}
+		return nil
+	}
+
+	// ---- public 模式 ----
+	for _, v := range []struct{ name, value string }{
+		{"YAJI_SESSION_SECRET", c.SessionSecret},
+		{"YAJI_S3_SECRET_KEY", c.S3SecretKey},
+		{"YAJI_S3_ACCESS_KEY", c.S3AccessKey},
+	} {
+		if fragment, ok := containsSecretPlaceholder(v.value); ok {
+			return fmt.Errorf("%s 含未替换的占位片段 %q，请填写真实秘密", v.name, fragment)
+		}
+	}
+	if c.AllowInsecurePublicHTTP {
+		// 显式危险开关：允许 http/CookieSecure=false/sslmode=disable；秘密强度仍必须达标。
+	} else {
+		if c.CookieSecure != true {
+			return fmt.Errorf("YAJI_MODE=public 时 YAJI_COOKIE_SECURE 必须为 true（仅隔离验收可设置 YAJI_ALLOW_INSECURE_PUBLIC_HTTP=true）")
+		}
+		if dbURL.Query().Get("sslmode") == "disable" {
+			return fmt.Errorf("YAJI_MODE=public 时 YAJI_DATABASE_URL 不能使用 sslmode=disable（仅隔离验收可设置 YAJI_ALLOW_INSECURE_PUBLIC_HTTP=true）")
+		}
+	}
+	publicOrigin, err := url.Parse(c.PublicOrigin)
+	if err != nil || publicOrigin.Host == "" || (publicOrigin.Scheme != "http" && publicOrigin.Scheme != "https") ||
+		publicOrigin.User != nil || publicOrigin.RawQuery != "" || publicOrigin.Fragment != "" {
+		return fmt.Errorf("YAJI_MODE=public 时 YAJI_PUBLIC_ORIGIN 必须是有效的 http(s) origin")
+	}
+	if publicOrigin.Scheme != "https" && !c.AllowInsecurePublicHTTP {
+		return fmt.Errorf("YAJI_MODE=public 时 YAJI_PUBLIC_ORIGIN 必须使用 https（仅隔离验收可设置 YAJI_ALLOW_INSECURE_PUBLIC_HTTP=true）")
+	}
+	if previewOrigin, err := url.Parse(c.PreviewBaseURL); err == nil && previewOrigin.Host != "" &&
+		previewOrigin.Scheme == "http" && !c.AllowInsecurePublicHTTP {
+		return fmt.Errorf("YAJI_MODE=public 时 YAJI_PREVIEW_BASE_URL 必须使用 https（仅隔离验收可设置 YAJI_ALLOW_INSECURE_PUBLIC_HTTP=true）")
+	}
+	if c.DevSeed {
+		return fmt.Errorf("YAJI_MODE=public 时禁止 YAJI_DEV_SEED=true（开发样例只能用于本地）")
+	}
+	if reason, weak := weakPublicSecret(c.SessionSecret); weak {
+		return fmt.Errorf("YAJI_MODE=public 时 YAJI_SESSION_SECRET 不安全：%s；请使用至少 %d 字符的高熵随机值（如 openssl rand -base64 48）",
+			reason, publicSessionSecretMinLen)
+	}
+	if c.SessionSecret == c.DevPassword || c.SessionSecret == c.S3SecretKey {
+		return fmt.Errorf("YAJI_MODE=public 时 YAJI_SESSION_SECRET 不能与其他秘密（DevPassword/S3）相同")
+	}
+	for _, v := range []struct{ name, value string }{
+		{"YAJI_S3_SECRET_KEY", c.S3SecretKey},
+		{"YAJI_S3_ACCESS_KEY", c.S3AccessKey},
+	} {
+		for _, weak := range knownWeakSecrets {
+			if strings.EqualFold(strings.TrimSpace(v.value), weak) {
+				return fmt.Errorf("YAJI_MODE=public 时 %s 仍是已知弱默认值，请替换为真实凭据", v.name)
+			}
+		}
+	}
+	return nil
+}
+
+type rateLimitSetting struct {
+	name  string
+	value int
+}
+
+func (c *Config) rateLimitSettings() []rateLimitSetting {
+	return []rateLimitSetting{
+		{"YAJI_RATE_LIMIT_LOGIN_PER_MIN", c.RateLimitLoginPerMin},
+		{"YAJI_RATE_LIMIT_REGISTER_PER_MIN", c.RateLimitRegisterPerMin},
+		{"YAJI_RATE_LIMIT_UPLOAD_PER_MIN", c.RateLimitUploadPerMin},
+		{"YAJI_RATE_LIMIT_MCP_PER_MIN", c.RateLimitMCPPerMin},
+		{"YAJI_RATE_LIMIT_READ_PER_MIN", c.RateLimitReadPerMin},
+	}
+}
+
+// weakSecretFields 返回仍使用已知 dev 弱默认值的字段名（不含秘密本身，可安全写日志）。
+func (c *Config) weakSecretFields() []string {
+	var out []string
+	for _, v := range []struct{ name, value string }{
+		{"YAJI_SESSION_SECRET", c.SessionSecret},
+		{"YAJI_S3_SECRET_KEY", c.S3SecretKey},
+		{"YAJI_S3_ACCESS_KEY", c.S3AccessKey},
+	} {
+		low := strings.ToLower(strings.TrimSpace(v.value))
+		if low == "" {
+			continue
+		}
+		for _, weak := range knownWeakSecrets {
+			if low == weak || strings.HasPrefix(low, weak) {
+				out = append(out, v.name)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// containsSecretPlaceholder 返回命中的占位片段（大小写不敏感）。
+func containsSecretPlaceholder(v string) (string, bool) {
+	low := strings.ToLower(strings.TrimSpace(v))
+	if low == "" {
+		return "", false
+	}
+	for _, fragment := range placeholderSecretFragments {
+		if strings.Contains(low, fragment) {
+			return fragment, true
+		}
+	}
+	return "", false
+}
+
+// weakPublicSecret 判定 public 模式的会话秘密是否过弱；返回原因供启动错误提示（不打印秘密本身）。
+func weakPublicSecret(secret string) (string, bool) {
+	secret = strings.TrimSpace(secret)
+	if len(secret) < publicSessionSecretMinLen {
+		return "长度不足", true
+	}
+	lowSecret := strings.ToLower(secret)
+	for _, weak := range knownWeakSecrets {
+		if strings.EqualFold(secret, weak) || strings.HasPrefix(lowSecret, weak) {
+			return "是已知弱默认值", true
+		}
+	}
+	for _, fragment := range publicWeakSecretFragments {
+		if strings.Contains(lowSecret, fragment) {
+			return "含弱默认值片段 " + fragment, true
+		}
+	}
+	distinct := map[rune]int{}
+	for _, r := range secret {
+		distinct[r]++
+	}
+	if len(distinct) < publicSessionSecretMinDist {
+		return "字符多样性不足（熵过低）", true
+	}
+	// 单一字符占比超过 50% 视为低熵。
+	maxCount := 0
+	for _, n := range distinct {
+		if n > maxCount {
+			maxCount = n
+		}
+	}
+	if maxCount*2 > len([]rune(secret)) {
+		return "单一字符占比过高（熵过低）", true
+	}
+	// 常见顺序字符串（键盘行/字母表/数字串）不算高熵。
+	sequences := []string{
+		"0123456789", "abcdefghijklmnopqrstuvwxyz", "qwertyuiop", "asdfghjkl", "zxcvbnm",
+	}
+	for _, seq := range sequences {
+		if strings.Contains(seq, strings.ToLower(secret)) {
+			return "是常见顺序字符串", true
+		}
+	}
+	return "", false
 }
 
 // loadDotEnv 从当前工作目录或上一级目录读取 .env。只补充未设置的环境变量。
@@ -319,6 +753,35 @@ func loadDotEnv() {
 
 // IsProductionLike 用于提示 demo 限制；首版没有单独生产模式。
 func (c *Config) IsProductionLike() bool { return c.Mode == "public" }
+
+// NewLogger 按配置构造进程日志器：text（开发默认）/ json（public 默认）。
+//
+// 安全基线：调用方只记录结构化字段（method/pattern/status/ms/requestId/operationId 等），
+// 禁止把 Cookie、Authorization、Bearer、完整票据或带 query 的 URL 写入日志。
+func (c *Config) NewLogger() *slog.Logger {
+	format, level := "text", slog.LevelInfo
+	if c != nil {
+		if c.LogFormat != "" {
+			format = c.LogFormat
+		}
+		switch c.LogLevel {
+		case "debug":
+			level = slog.LevelDebug
+		case "warn":
+			level = slog.LevelWarn
+		case "error":
+			level = slog.LevelError
+		}
+	}
+	opts := &slog.HandlerOptions{Level: level}
+	var handler slog.Handler
+	if format == "json" {
+		handler = slog.NewJSONHandler(os.Stderr, opts)
+	} else {
+		handler = slog.NewTextHandler(os.Stderr, opts)
+	}
+	return slog.New(handler)
+}
 
 // parseFrameAncestors 解析 CSP frame-ancestors 白名单。
 // 允许用空格或逗号分隔；只接受 http(s) origin，拒绝路径、查询串、凭据和片段，
