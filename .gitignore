@@ -18,3 +18,5 @@
 docs/verification/**/cookies.*
 docs/verification/**/login-*.json
 docs/verification/**/state.json
+# P4 复评：验收证据原始日志必须可追溯（仍需脱敏后提交）
+!docs/verification/**/*.log
