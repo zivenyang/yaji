@@ -90,7 +90,9 @@
 
 ### 3.3 运营统计（P3）
 
-> 口径、数据模型、worker 与 Web 见 [publish-model-p3-plan.md](publish-model-p3-plan.md)。自然日统一 **UTC**；范围以请求时 UTC 今日为终点向前 N 日（含今日），缺失日补零。所有响应恒 `private, no-store` + `Vary: Cookie, Authorization`；只返回聚合，不返回 `visitor_key/actor_id/IP/UA/原始来源 URL/事件行`。
+> 口径、数据模型、worker 与 Web 见 [publish-model-p3-plan.md](publish-model-p3-plan.md)。自然日统一 **UTC**；范围以请求时 UTC 今日为终点向前 N 日（含今日），缺失日补零。所有响应（含 400/401/403/404/500）恒 `private, no-store` + `Vary: Cookie, Authorization`；只返回聚合，不返回 `visitor_key/actor_id/IP/UA/原始来源 URL/事件行`。
+>
+> **浏览采集：** 只有 Web 详情页路由的 `GET /api/works/{workId}` 带 `X-Yaji-Surface: web`（同源 Origin/Referer）；Issue/预览/Studio/Agent/MCP 的元数据读取不带该头，不计浏览。SPA 详情请求的 Referer 可能是详情页自身，因此详情页可额外带 `X-Yaji-Referrer-Source: feed|search|user|direct|external:<domain>`（只含短分类/域名，服务端白名单复核；非法值回退 Referer 分类）。该头只影响统计，不作为权限依据，可伪造但只能刷自己的浏览数且仍受 30 分钟去重。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|

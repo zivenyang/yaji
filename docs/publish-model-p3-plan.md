@@ -62,7 +62,8 @@
 - **对账：** 在聚合快照内比较 `works.view_count/install_count` 与 `baseline + sum(work_stats_daily)`；仅当 works 计数仍等于快照旧值时更新（乐观 CAS）。快照后发生的实时自增会让 CAS 失败并跳过，绝不覆盖实时计数；下一次运行自然收敛。
 - **失败隔离：** 任何聚合/清理失败只写 `analytics_job_state.last_error` 与日志，不阻断浏览/下载/API 主流程。
 - **留存（cleanup）：** 原始事件默认 `occurred_at < now−30d` **且其 UTC 日期已有日聚合行**才删除（worker 停机导致日表缺失时保留原始事件，防止先删数据永久丢失）；`analytics_seen.bucket_date < now−30d`；日表 `day < now−24 months`；删除 `work_stats_daily` 前把 views/installs 并入 baseline；版本/来源日表直接删。支持 dry-run（`go run ./cmd/yaji-analytics -mode cleanup -dry-run`，只统计不写库）；管理端仅查看清理状态，不提供触发删除的入口。
-- **配置：** `YAJI_ANALYTICS_ENABLED`（true）、`YAJI_ANALYTICS_INTERVAL`（5m）、`YAJI_ANALYTICS_LOOKBACK_DAYS`（7）、`YAJI_ANALYTICS_EVENT_RETENTION_DAYS`（30）、`YAJI_ANALYTICS_AGGREGATE_RETENTION_MONTHS`（24）、`YAJI_ANALYTICS_CLEANUP_INTERVAL`（24h）。**没有** `YAJI_ANALYTICS_BACKFILL_DAYS`：首轮自动回填 `analytics_events` 现存全部事件日期以匹配 baseline。
+- **配置：** `YAJI_ANALYTICS_ENABLED`（true）、`YAJI_ANALYTICS_INTERVAL`（5m）、`YAJI_ANALYTICS_LOOKBACK_DAYS`（7）、`YAJI_ANALYTICS_EVENT_RETENTION_DAYS`（30）、`YAJI_ANALYTICS_AGGREGATE_RETENTION_MONTHS`（24）、`YAJI_ANALYTICS_CLEANUP_INTERVAL`（24h）。**约束：** 事件保留天数不得小于重算窗口；配置加载与 `stats.Options` 都会把 retention clamp 到 ≥ lookback，避免用已清理事件覆盖旧日聚合。
+- **旧命令：** `yaji-analytics-cleanup` 仅保留为 P1 原始事件清理工具并打印告警；P3 生产必须用 `yaji-analytics -mode cleanup`（只删已聚合日期的原始事件，并处理 24 个月 baseline）。**没有** `YAJI_ANALYTICS_BACKFILL_DAYS`：首轮自动回填 `analytics_events` 现存全部事件日期以匹配 baseline。
 - **状态：** `/healthz` 返回 `analytics{enabled,status,lastAggregatedDay,lastRunAt}`（不含错误详情）；`/api/admin/analytics` 返回完整状态/最近错误/清理摘要；不含个体数据。
 
 ## 5. 来源分类（冻结）
@@ -72,6 +73,8 @@
 - 同源 `/` 无 `q` → `feed`；同源 `/` 带 `q` 或 `/search` → `search`；同源 `/users/` → `user`；同源其他路径/无 Referer → `direct`；
 - 外站 → `external:<host>`（小写 host，去掉端口、userinfo、路径、query、fragment；非法/超长 → `direct`）；
 - 只用于 `work.view` 的 `analytics_events.source`；安装/预览/Fork 保留现有 `download/preview/fork` 短值，不进来源表。
+
+**SPA 真实来源：** 详情页路由在 fetch 前读取“上一次同 tab 点击/入口 document.referrer”，只向服务端发送 `X-Yaji-Referrer-Source` 短分类（`feed/search/user/direct/external:<domain>`）；服务端白名单复核，非法值回退 Referer。Issue/预览/Studio 的 `getWork` 不带 `X-Yaji-Surface`，因此不计浏览。已验证真实浏览器从 `/?q=...` 点击作品卡 → 事件 source=`search`，打开 Issue 页不增加 views。
 
 ## 6. HTTP API（冻结）
 

@@ -1,6 +1,6 @@
 # P3 运营统计：证据清单与门禁登记（2026-12-02）
 
-**状态：** 2026-12-02 lead 已完成门禁执行；P3 严格 e2e 176/176 PASS，make verify / architecture strict / test-integration / smoke / docker-smoke 均以退出码 0 通过。独立评审结论见最终回复；本文件只登记实际执行过的证据。
+**状态：** 2026-12-02 lead 已完成门禁执行；P3 严格 e2e 178/178 PASS，make verify / architecture strict / test-integration / smoke / docker-smoke 均以退出码 0 通过。独立评审判定 REJECT 的 4 个阻塞项已修复并复验（见 §4）。
 
 - 指标口径、数据模型与部署事实：见 [publish-model-p3-plan.md](../../publish-model-p3-plan.md) 与 [implementation-readiness.md](../../implementation-readiness.md) §6。
 - 浏览器截图目录：`docs/verification/p3-browser/`（14 张 PNG；截图时间 2026-12-02 12:05–12:08 +08:00）。
@@ -49,14 +49,29 @@
 
 | # | 门禁 | 命令 | 结果 |
 |---|---|---|---|
-| 1 | 基础质量 | `make verify` | **exit 0**（2026-12-02；见 `gates-20261202T043000Z/make-verify.log`） |
+| 1 | 基础质量 | `make verify` | **exit 0**（2026-12-02；见 `gates-20261202T050000Z/make-verify.log`） |
 | 2 | 架构严格路由 | `cd backend && YAJI_ARCH_STRICT_ROUTES=1 go test ./internal/architecture -count=1` | **exit 0**（含 P3 路由/契约双向与负控） |
 | 3 | 集成 | `YAJI_TEST_ISOLATION=1 bash scripts/test-integration.sh` | **exit 0**（隔离 PG/RustFS；完整日志 `docs/verification/p1-remediation/integration-runs/p3-lead2-20261202042346/`） |
-| 4 | 冒烟 | `make smoke`（seed 实例 28093） | **exit 0，PASS 52/FAIL 0**（`gates-20261202T043000Z/make-smoke.log`） |
-| 5 | Docker 冒烟 | `bash scripts/docker-smoke.sh`（PROJECT=yaji） | **exit 0，容器检查 36、完整 smoke 52**（`gates-20261202T043000Z/docker-smoke.log`） |
-| 6 | P3 严格 e2e | `BASE_URL=http://127.0.0.1:28091 YAJI_DATABASE_URL=... bash scripts/p3-e2e.sh` | **exit 0，PASS 176/FAIL 0/SKIP 0**（`../p3-e2e/final-20261202T041945Z/summary.txt`） |
+| 4 | 冒烟 | `make smoke`（seed 实例 28093） | **exit 0，PASS 53/FAIL 0（含 P3 账户/作品/CSV/healthz）**（`gates-20261202T050000Z/make-smoke.log`） |
+| 5 | Docker 冒烟 | `bash scripts/docker-smoke.sh`（PROJECT=yaji） | **exit 0，容器检查 40/0（含 P3 端点/CSV/healthz）、完整 smoke 53/0**（`gates-20261202T050000Z/docker-smoke.log`） |
+| 6 | P3 严格 e2e | `BASE_URL=http://127.0.0.1:28091 YAJI_DATABASE_URL=... bash scripts/p3-e2e.sh` | **exit 0，PASS 178/FAIL 0/SKIP 0**（`../p3-e2e/final4-20261202T045518Z/summary.txt`） |
 | 7 | 浏览器走查签署 | 见 §1 | **lead 已核对 14 张截图**；覆盖缺口见 §1.5（不冒充全交叉） |
 | 8 | 隐私审计 | DB/API/日志/CSV/MCP 检索 | **PASS**：P3 聚合表无 IP/UA/Referer/URL 列；API/CSV/MCP/日志无个体访客字段；P1 `analytics_events` 仍按 0008 设计存 HMAC visitor_key/actor_id（不新增、不外泄） |
+
+## 4. 评审整改复验（REJECT → 修复）
+
+| 阻塞项 | 修复 | 回归证据 |
+|---|---|---|
+| range=7d 的 versions/referrers 误用 30 天窗口 | handler 传 rangeStart；版本/来源按 range | `backend/internal/api/p3_analytics_integration_test.go` 植入 10 天前数据断言 7d 排除；e2e S07 同步 |
+| 真实 SPA Referer 恒为详情页，来源不可达 | 详情路由发送 `X-Yaji-Referrer-Source` 短分类，服务端白名单复核 | 真实 Chrome：`/?q=P3` → 详情事件 `work.view|search`；`docs/verification/p3-browser/source-tracking.md` |
+| Issue/预览复用 getWork 也计浏览 | 只有详情路由传 `trackView`；其它入口不带 `X-Yaji-Surface` | 真实 Chrome Issue 页 0 新增；API 集成回归 |
+| smoke/docker-smoke 声称 P3 覆盖但无断言 | 两者新增 P3 账户/作品/CSV/healthz 检查 | smoke PASS 53（含 P3）；docker-smoke PASS 40（含 P3） |
+
+同时修复：401/404/400/500 统计响应私有缓存头、`lastAggregatedAt` 只取成功时间、版本列表先去 200 条再排序、retention≥lookback 约束、24 个月外旧事件清理、对账失败/锁跳过状态、旧 cleanup 命令告警。
+
+## 5. 证据日志提交说明
+
+`*.log` 被仓库 `.gitignore` 忽略，但本目录 `gates-20261202T050000Z/` 与 `p3-e2e/final4-*` 的脱敏日志已用 `git add -f` 纳入提交，fresh clone 可核对；日志不含 Cookie/CSRF/Bearer/密码/个体访客字段。
 
 ## 3. 结果登记方式
 

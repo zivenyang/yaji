@@ -368,7 +368,7 @@ else
 fi
 code=$(http_get "$TMP/health.json" "$BASE_URL/healthz")
 health_analytics="$(json_val "$TMP/health.json" "analytics.enabled" 2>/dev/null || true)"
-if [[ "$health_analytics" == "true" ]]; then
+if [[ "$health_analytics" == "true" || "$health_analytics" == "True" ]]; then
   ok "P3 /healthz analytics.enabled=true（worker 已接线）"
 else
   bad "P3 /healthz analytics" "analytics.enabled=${health_analytics:-<空>}"
