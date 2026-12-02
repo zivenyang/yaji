@@ -2,7 +2,7 @@
 
 雅集是面向 Agent 与人的作品库：官方远程 MCP 是 Agent 的主入口，Web 负责发现、预览、交互和查看结果。同一套 Go 业务动作同时服务 Web、MCP 和经授权的 HTTP 传输；权限、版本、治理、审计与统计只在服务端实现。
 
-**当前状态：** P1（发布与治理）、P2（Issues/举报/通知/只读镜像）、P3（运营统计）已合入；P4 GA 收口在 `p4-ga` 分支执行，目标是**可安全运营、可升级、可恢复、契约冻结**，不新增业务功能。GA 契约与门禁见 [兼容性政策](docs/compatibility-policy.md)、[GA checklist](docs/ga-checklist.md)、[P4 实施计划](docs/publish-model-p4-plan.md)。
+**当前状态：** P1（发布与治理）、P2（Issues/举报/通知/只读镜像）、P3（运营统计）、P4 GA 收口已合入 main（`9ee2f24`）。2026-12-02 用户/项目负责人批准 GA；采用全新环境发布，不迁移 pre-GA 历史数据。GA 发布签字见 [GA release signoff](docs/ga-release-signoff.md)，门禁见 [GA checklist](docs/ga-checklist.md)、[兼容性政策](docs/compatibility-policy.md)。
 
 ## 能力边界
 

@@ -1,6 +1,8 @@
-# 雅集 P4 GA 验收证据（clean 候选）
+# 雅集 P4 GA 验收证据（GA ACCEPTED）
 
-> **签字候选：`ae86304`**（产品代码 `1c9ca41`；`896faec → ae86304` 仅 docs historical-data-remediation）；工作树源码 clean（QA 证据/脚本增量不计源码 dirty，见 `CANDIDATE.txt`：`gitHead=ae86304`、`productSha=1c9ca41`、`gitStatus=clean`）。
+> **GA 决定（2026-12-02）：** 用户/项目负责人批准 GA；全新环境发布，不迁移 pre-GA 历史数据。GA 代码 `main@9ee2f24`，产品运行时代码 `1c9ca41`，P4 主签字 `7d972c4`；详见 [ga-release-signoff.md](ga-release-signoff.md)。
+>
+> **clean 证据候选：`ae86304`**（产品代码 `1c9ca41`；`896faec → ae86304` 仅 docs historical-data-remediation）；工作树源码 clean（QA 证据/脚本增量不计源码 dirty，见 `CANDIDATE.txt`：`gitHead=ae86304`、`productSha=1c9ca41`、`gitStatus=clean`）。
 >
 > **Run：** `docs/verification/p4/20261202T2210Z-clean/`。归档：`CANDIDATE.txt`（Git/runner SHA256/镜像 ID）、`MANIFEST.sha256`（**442 文件**，`shasum -a 256 -c` **exit 0**，无 `.tmp`/缺失文件）、`EVIDENCE-INDEX.md`；原始 `.log`（76 个）已由 `docs/verification/p4/.gitignore` 反向包含、可直接入库。
 >
@@ -24,11 +26,11 @@
 | G19 | 浏览器矩阵 | **PASS** | 0 | **484/484**；58 截图；0 CSP violation/console error；1440/390/320 × 明暗 × 中英 + 登录后 Studio/统计/管理/治理/Issue 详情/真实 iframe 预览 + 320 认证组合 | `browser/` |
 | P1-09 | nginx/app/preview/oauth 日志脱敏 | **PASS** | 0 | **9/9**：合成 token/code/cookie/Bearer/Referer/UA/XFF 在真实 nginx+app 日志 0 命中；旧格式脏日志负控被检出；502 错误路径干净 | `log-redaction/` |
 | G20 | 文档/证据归档 | **PASS** | 0 | CANDIDATE clean + MANIFEST `shasum -c` exit 0（442 文件，无 `.tmp`/缺失）；原始 .log 入库规则生效 | `CANDIDATE.txt`、`MANIFEST.sha256`、`EVIDENCE-INDEX.md` |
-| G12 | 备份→新实例恢复 | **PASS（代码/脚本）** | 0 | `remediation-data-*` 隔离 source 备份→新 project restore→verify-restore PASS（全量 18 版本/71 对象、owner 200/匿名 404、bucket 私有）；历史 0015 备份缺口另列 BLOCKED | `remediation-data-20261202T131113Z/` |
+| G12 | 备份→新实例恢复 | **PASS（代码/脚本）** | 0 | `remediation-data-*` 隔离 source 备份→新 project restore→verify-restore PASS（全量 18 版本/71 对象、owner 200/匿名 404、bucket 私有）；历史 0015 备份不纳入全新 GA | `remediation-data-20261202T131113Z/` |
 | G16 | 正式离线发行/镜像绑定 | **PASS** | 0 | `dist/yaji-release-0.1.0-ga-arm64.tar.gz` 319MB（SHA `5457fe…`）；隔离 install + verify-install **15/0**；默认 Alpine 3.22.8、SBOM 183 packages、运行 Image ID 绑定 PASS | `remediation-1c9ca41/release-package/` |
 | G17 | 旧包升级/失败回退 | **PASS** | 1（预期失败） | 真实故障注入：新包 smoke 失败→自动回退旧镜像/env，`rollback_ok=1`、旧 Image ID、health 200、head16（只增）；旧 head15 备份恢复只读核对 PASS | `remediation-release-*/failure-injection/` |
 | G18 | 应用回滚/再升级 | **PASS** | 0 | 旧包→P4→旧→P4 成功路径与失败自动回退均有隔离证据，旧镜像绑定/health/legacy smoke PASS | 同 G17 + `remediation-release-*` |
-| G21/G22 | 独立评审/GA 签署 | **REJECT / BLOCKED** | — | 需新独立复评与项目/安全/运维具名接受；历史签字不得复用 | — |
+| G21/G22 | 独立评审/GA 签署 | **PASS / GA ACCEPTED** | — | 最终复评 APPROVE（P0/P1=0）；用户/项目负责人 2026-12-02 接受残余风险；全新环境不迁移历史数据 | `docs/review/p4-remediation-review-7d972c4.md`、`docs/ga-release-signoff.md` |
 
 ## 与整改批次的差异（可追溯）
 
@@ -37,26 +39,9 @@
 - P1-10：P1/P2/P3 独立 runner 已在整改 run 修复并 PASS（clean run 未重跑独立入口；G04 集成与 fresh 子套件覆盖）；浏览器真实 iframe/Issue 详情/320 组合在 clean run PASS。
 - P1-12：clean 候选元数据 + MANIFEST 自校验 + 原始 .log 入库规则闭环（G20）。
 
-## 剩余 blocker（不得写 PASS）
+## GA 决定后的关闭项
 
-1. **历史数据缺口**：真实 0015 备份仍有 22 个被引用缺 blob 行、92 个无 dist/manifest 版本（publicImpact=11 版本/8 个公开作品，含 seed/dev 夹具）；`verify-storage` fail-closed 已列出，需数据所有者修复/重传/下架/具名接受。`docs/historical-data-remediation.md`。
-2. **G21/G22**：新独立复评仍 REJECT，需在最终 candidate `ae86304`/产品 `1c9ca41` 上复审签字；旧 APPROVE 不可用。
-3. 集成证据目录名沿用 `clean-896faec`（实际 metadata gitHead=ae86304），仅为目录名，不是 SHA 不一致。
-
-## 复跑命令
-
-```bash
-export PATH=/tmp/go1.27.4/bin:$PATH
-GA_RUN_ID=$(date -u +%Y%m%dT%H%M%SZ)-clean
-make verify
-YAJI_TEST_ISOLATION=1 YAJI_TEST_RUN_ID=$(date -u +%Y%m%dT%H%M%SZ) bash scripts/test-integration.sh
-bash scripts/ga-fresh-e2e.sh
-bash scripts/ga-security.sh
-bash scripts/ga-load.sh
-bash scripts/ga-browser.sh
-bash scripts/ga-docker-smoke.sh
-bash scripts/ga-log-redaction.sh
-bash scripts/migration-drill.sh
-PRODUCT_SHA=1c9ca41 bash scripts/ga-evidence-bundle.sh "$GA_RUN_ID"
-cd docs/verification/p4/$GA_RUN_ID && shasum -a 256 -c MANIFEST.sha256
-```
+1. **历史数据缺口：** 用户确认没有 pre-GA 历史数据需要检索；全部全新环境。旧 `yaji` 开发卷保留但不参与 GA，0015 历史备份不迁移/不修复，`verify-storage` 历史 FAIL 不再是 GA 阻断。
+2. **G21/G22：** 最终复评 `7d972c4` 为 APPROVE（代码/运维 P0=0/P1=0）；用户/项目负责人于 2026-12-02 批准 GA 并接受 `docs/ga-checklist.md` §4 的 6 项 OPEN 风险。G22 为 **PASS — GA ACCEPTED**。
+3. 集成证据目录名沿用 `clean-896faec`（metadata gitHead=ae86304），仅为目录名，不是 SHA 不一致。
+4. GA 部署为全新 compose 项目 `yaji-ga`，head=0016；未迁移旧 `yaji` 数据。

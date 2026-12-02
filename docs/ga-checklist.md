@@ -1,6 +1,6 @@
 # 雅集 GA Checklist（P4 收口门禁）
 
-**状态：** 2026-12-02 **独立复评 REJECT，整改中**。此前 G01–G22 的 PASS/APPROVE 仅为阶段记录，不是 GA 签字；P0-01/P0-02 与 P1-01~P1-12 关闭并重新独立复评前不得标 GA ACCEPTED。所有门禁以修复后最终 SHA 的真实证据为准，未跑 = NOT RUN，SKIP 算失败。**证据根：** `docs/verification/p4/<UTC run>/`；汇总：`docs/ga-evidence.md`。
+**状态：** 2026-12-02 **GA ACCEPTED**。用户/项目负责人已确认全新环境发布，不检索、不迁移 pre-GA 历史数据；P0/P1=0，G01–G22 完成。全部证据以最终候选的真实执行为准，未跑=NOT RUN，SKIP 不算 PASS。**证据根：** `docs/verification/p4/<UTC run>/`；汇总：`docs/ga-evidence.md`；发布签字：[ga-release-signoff.md](ga-release-signoff.md)。
 **编号映射：** `docs/ga-evidence.md` 使用 QA 批次编号（G01 静态、G02 契约分页、G03 架构、G04 集成、G05 fresh、G06 安全、G07 迁移、G08 容量、G09 浏览器、G10 恢复、G11 升级回滚、G12 docker-smoke、G13 单独入口、G14 依赖、G15 smoke/CSP）；本表 G01=verify（含架构/契约）、G02=架构 strict、G03=契约 golden、G04=集成、G05=smoke、G06=docker-smoke、G07=P3 e2e、G08=P2/mirror、G09=空库迁移、G10=存量升级、G11=失败回滚/dry-run、G12=备份恢复、G13=安全、G14=依赖扫描、G15=容量、G16=全新部署、G17=升级、G18=回滚、G19=浏览器、G20=文档清理、G21=评审、G22=签字。两份文档按各自编号引用同一批证据，不重复跑门禁。
 
 ## 0. GA 门禁总表
@@ -18,7 +18,7 @@
 | G09 | 空库迁移 | 空库 0001→head（含 0016+） | 全迁移成功、head 正确、schema 校验；可重复执行 | `<run>/migration-empty/` | **PASS**（空库 0001→0016，migration-drill PASS=71） |
 | G10 | 存量升级 | P2/P3 存量 fixture→P4；P1→P2→P3 路径 | 数据/对象/统计/Issue/通知完整；迁移记录正确 | `<run>/migration-existing/` | **PASS**（P2/P3 存量 0015→0016、失败回滚、dry-run 零写；migration-drill） |
 | G11 | 迁移失败回滚/dry-run | 故障注入 + `-dry-run` | dry-run 零写；失败不推进 schema_migrations；可重试；备份可恢复 | `<run>/migration-failure/` | **PASS**（迁移失败回滚/重试由 migration-drill 覆盖） |
-| G12 | 备份→恢复→新实例 | `backup.sh` → `restore.sh` 新 project → 核对 | PG+RustFS+metadata 摘要一致；P2/P3 表/对象/统计/权限核对；新实例 smoke | `remediation-data-*` | **PASS（代码/脚本）**；历史 0015 数据缺口另列 G22 BLOCKED |
+| G12 | 备份→恢复→新实例 | `backup.sh` → `restore.sh` 新 project → 核对 | PG+RustFS+metadata 摘要一致；P2/P3 表/对象/统计/权限核对；新实例 smoke | `remediation-data-*` | **PASS（代码/脚本）**；历史 0015 数据不纳入全新 GA，见 G22 |
 | G13 | 安全基线 | 配置弱默认/头/Cookie/CSRF/scope/限流/SSRF/zip bomb/脱敏测试 | 回归测试全绿；弱默认值启动失败；无 P0/P1 | `20261202T2210Z-clean/security/` | **PASS**（security 102/102；日志脱敏 9/9；govulncheck/pnpm 0） |
 | G14 | 依赖/secret 扫描 | `govulncheck`/依赖审计 + secret grep/扫描器 | 无未接受的高危；无 secret 入库/入包 | `<run>/scan/` | **PASS**（govulncheck Go1.27.4 exit 0，0 code-reachable；pnpm audit --prod 0） |
 | G15 | 容量压测 | `scripts/ga-load.sh`（发布/上传、下载/tarball、Registry、Issue、MCP、统计） | p50/p95/错误率/吞吐达标；容量表有实测硬件与上限 | `<run>/load/` | **PASS**（ga-load 11 场景 17 断言，错误率 0，p95 11–70ms） |
@@ -28,7 +28,7 @@
 | G19 | 浏览器矩阵 | 1440/390/320、明/暗、中/英；发现/详情/Studio/统计/治理/Issue/预览 | 关键路径无假成功/无阻塞；截图+断言 | `20261202T2210Z-clean/browser/` | **PASS**（484 断言、58 截图、0 CSP/console；真实 iframe/Issue 详情） |
 | G20 | 文档/清理 | README/readiness/api-contract/web-layout/registry/P4 plan/llms/Agent kit；死代码 grep | 文档与最终契约一致；旧字段/路由/脚本零残留（legacy/迁移除外） | `<run>/docs-cleanup/` | **PASS**（README/api-contract/web-layout/registry/llms/Agent kit/cleanup audit 完成；旧二进制已删） |
 | G21 | 独立评审 | reviewer 在最终 SHA 复跑/抽样 | APPROVE，无 P0/P1；旧 PASS 不可替代 | `docs/review/p4-remediation-review-7d972c4.md` | **APPROVE（代码/运维 P0=0/P1=0）** |
-| G22 | 发布签字 | lead 汇总 | GA 完成项/门禁/迁移/恢复/容量/安全/部署/残余风险/接受人齐全 | `docs/ga-evidence.md` | **PARTIAL**（代码/运维复评 APPROVE；历史数据 B 已执行；剩余 6 项 OPEN 风险仍需用户/运维具名接受） |
+| G22 | 发布签字 | lead 汇总 | GA 完成项/门禁/迁移/恢复/容量/安全/部署/残余风险/接受人齐全 | `docs/ga-release-signoff.md` | **PASS — GA ACCEPTED**（用户/项目负责人 2026-12-02 批准；全新环境；6 项 OPEN 已接受；历史数据不迁移） |
 
 ## 1. 安全负控（必须能失败）
 
@@ -65,18 +65,19 @@
 
 | 风险 | 影响 | 缓解 | 接受人 | 状态 |
 |---|---|---|---|---|
-| 单实例，无 HA/多区域 | 实例故障即不可用 | 备份恢复 RTO、runbook、监控 | 待签 | OPEN |
-| 预览/下载票据 TTL 内可能仍有效 | 短窗口访问 | 短 TTL、状态重验、下架/转私立即停止新兑换 | 待签 | OPEN |
-| 统计 bot 过滤尽力而为 | 安装量可能被刷 | 去重、不用于唯一排序、公开口径说明 | 待签 | OPEN |
-| RustFS 卷级快照绑定 Docker | 迁移存储需另案 | 恢复演练、对象 SHA 核对、文档 | 待签 | OPEN |
-| OIDC/真实 LDAP/外部审批未现场验收 | 部署需现场配置 | 默认关闭、真实错误、部署前检查表 | 待签 | OPEN |
-| 浏览器矩阵覆盖不完全交叉 | 个别组合未验 | 记录缺口、后续补测 | 待签 | OPEN |
-| 真实 0015 备份存在 22 个被版本引用的缺 blob 行、92 个无 dist/manifest 遗留版本（均为 seed/dev 夹具） | 已按用户选择执行 **B 隔离下架**：8 个公开作品/11 个影响版本全部 taken_down，匿名 410，审计 8 条，下架后 smoke 53/0；数据未删除，`verify-storage` 仍 FAIL | 不得自动删/补；数据所有者后续选择修复重传/永久归档/接受；证据 `historical-takedown-*` | 用户已选择 B；数据所有者后续处置 | MITIGATED |
+| 单实例，无 HA/多区域 | 实例故障即不可用 | 备份恢复 RTO、runbook、监控 | 用户/项目负责人 | ACCEPTED（2026-12-02） |
+| 预览/下载票据 TTL 内可能仍有效 | 短窗口访问 | 短 TTL、状态重验、下架/转私立即停止新兑换 | 用户/项目负责人 | ACCEPTED（2026-12-02） |
+| 统计 bot 过滤尽力而为 | 安装量可能被刷 | 去重、不用于唯一排序、公开口径说明 | 用户/项目负责人 | ACCEPTED（2026-12-02） |
+| RustFS 卷级快照绑定 Docker | 迁移存储需另案 | 恢复演练、对象 SHA 核对、文档 | 用户/项目负责人 | ACCEPTED（2026-12-02） |
+| OIDC/真实 LDAP/外部审批未现场验收 | 部署需现场配置 | 默认关闭、真实错误、部署前检查表 | 用户/项目负责人 | ACCEPTED（2026-12-02） |
+| 浏览器矩阵覆盖不完全交叉 | 个别组合未验 | 记录缺口、后续补测 | 用户/项目负责人 | ACCEPTED（2026-12-02） |
+| 真实 0015 备份存在 22 个被版本引用的缺 blob 行、92 个无 dist/manifest 遗留版本（均为 seed/dev 夹具） | 已按用户选择执行 **B 隔离下架**：8 个公开作品/11 个影响版本全部 taken_down，匿名 410，审计 8 条，下架后 smoke 53/0；数据未删除，`verify-storage` 仍 FAIL | 不得自动删/补；数据所有者后续选择修复重传/永久归档/接受；证据 `historical-takedown-*` | 用户/项目负责人：全新环境不迁移历史数据 | CLOSED（不纳入 GA） |
 
 ## 5. 签字
 
 | 角色 | 姓名/agent | 结论 | 最终 SHA | 时间 |
 |---|---|---|---|---|
-| lead | agent（P4 总负责人） | **REJECT 接受整改**（撤回此前阶段签字） | `e04a594` | 2026-12-02T20:47+08:00 |
-| reviewer（复评） | Codex（独立只读） | **REJECT**（P0-01/P0-02、P1-01~P1-12） | `e04a594` | 2026-12-02T20:47+08:00 |
-| 安全/运维接受人 | 用户/项目负责人 | 待最终确认（残余风险 §4） | — | — |
+| lead | agent（P4 总负责人） | **GA ACCEPTED** | `9ee2f24` | 2026-12-02 |
+| reviewer（复评） | Codex（独立只读） | **APPROVE（代码/运维 P0=0/P1=0）** | `7d972c4` | 2026-12-02 |
+| 用户/项目负责人 | 用户 | **GA ACCEPTED；全新环境；接受残余风险** | `9ee2f24` | 2026-12-02 |
+| 安全/运维接受人 | 用户/项目负责人 | **ACCEPTED** | `9ee2f24` | 2026-12-02 |
