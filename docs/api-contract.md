@@ -1,6 +1,6 @@
-# 雅集 API 契约（P3 当前版本，current-only）
+# 雅集 API 契约（P4 GA 冻结基线，current-only）
 
-**状态：** P3（运营统计）当前契约；P1/P2 契约继续有效。**不兼容 pre-P1/pre-P2**：旧字段、旧路由、quality 工作流、by-id 下载、旧审批语义、P1 `feedback` 举报兜底均已删除；发送未知字段按严格 JSON `400 unknown_field`。历史契约见 [legacy/api-contract-first-slice.md](legacy/api-contract-first-slice.md)（无效，仅追溯）。
+**状态：** P4 GA 收口冻结稿（2026-12-02）；P1/P2/P3 契约继续有效。GA 后破坏性变更必须升协议版本 + 迁移 + 独立评审，见 [compatibility-policy.md](compatibility-policy.md)。**不兼容 pre-P1/pre-P2**：旧字段、旧路由、quality 工作流、by-id 下载、旧审批语义、P1 `feedback` 举报兜底均已删除；发送未知字段按严格 JSON `400 unknown_field`。历史契约见 [legacy/api-contract-first-slice.md](legacy/api-contract-first-slice.md)（无效，仅追溯）。
 **实现事实源：** `backend/internal/api/server.go`、`backend/internal/registry`、`backend/internal/issues`、`backend/internal/reports`、`backend/internal/notifications`、`backend/internal/mcp`、`backend/internal/preview`、`backend/cmd/yaji-mirror`；冲突时以代码+本契约为准，任何新路由必须同步本文件与静态守卫。
 
 ## 0. 运行拓扑与配置

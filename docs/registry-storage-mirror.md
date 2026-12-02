@@ -1,6 +1,6 @@
 # 雅集 · 存储布局与镜像代理设计
 
-**状态：** 设计确认（2026-12-01）；P1 已实现，P2 实施中（镜像服务 + Issues/举报/通知，迁移从 0013 起）。**决策：** 内容寻址对象存储 + 确定性 tarball + 只读 Registry API + 只读镜像；P1 先落存储/Registry，镜像服务随后。**P1 实现：** 确定性 tarball/manifest 生成器在 `backend/internal/dist`（排序/mtime/权限/uid-gid/gzip 头归一，中文与超长路径用 GNU 长名扩展且保持确定性；golden hash 测试），blob 布局与只读 Registry 由 backend-platform 落 `internal/storage`/`internal/registry`；镜像服务 P2。**原则：** 原型阶段以架构正确性优先，允许破坏性变更，不背兼容包袱。
+**状态：** P1/P2 已实现，P4 GA 收口（2026-12-02）冻结 `yaji-registry/v1`、`tgz-v1` 与镜像只读契约；迁移 head 为 0015，P4 新迁移从 0016 起。**决策：** 内容寻址对象存储 + 确定性 tarball + 只读 Registry API + 只读镜像；P1 先落存储/Registry，镜像服务随后。**P1 实现：** 确定性 tarball/manifest 生成器在 `backend/internal/dist`（排序/mtime/权限/uid-gid/gzip 头归一，中文与超长路径用 GNU 长名扩展且保持确定性；golden hash 测试），blob 布局与只读 Registry 由 backend-platform 落 `internal/storage`/`internal/registry`；镜像服务 P2。**原则：** 原型阶段以架构正确性优先，允许破坏性变更，不背兼容包袱。
 
 ## 1. 结论
 
@@ -134,3 +134,13 @@ P1 只做包 Registry 镜像。完整只读 Web（发现、预览、Issue 只读
 - P1：`blobs`/manifest 表、确定性 tarball、Registry API、旧对象一次性迁移、Web/MCP/测试更新。
 - P2：`yaji-mirror` proxy/sync、catalog 增量、takedown purge、镜像验收。
 - 后续：CDN、签名、完整 Web 镜像、npm 兼容 facade（非必须）。
+
+## 10. P4 GA 收口（2026-12-02）
+
+P4 不改变对象布局、确定性 tarball 或 Registry 端点，只冻结与硬化：
+
+- **契约冻结：** `yaji-registry/v1`、manifest `yaji/package-manifest/v1`、dist `tgz-v1`、`X-Yaji-Protocol: 1`、packument/manifest/dist/files 字段与 404/410 语义进入冻结基线，见 `docs/compatibility-policy.md`。GA 后变更必须升 schema/协议版本并写迁移/评审。
+- **生命周期：** `blobs.ref_count` 与版本引用的对账、GC 默认 dry-run、24h 宽限期、单次 limit、advisory lock 与“对象删除失败保留 blobs 行待重试”规则保留；P4 增加孤儿对象扫描（对象存在但 `blobs` 缺行、ref_count 不符、manifest 缺失必须显式报告，默认只报告不删除），详见 `docs/data-lifecycle.md`。
+- **镜像安全：** `YAJI_MIRROR_ADMIN_TOKEN` 未配置时 purge 返回 404，错误 token 401；镜像不转发 Cookie/Authorization，只复制公开 Registry 数据，dist 校验 SHA-256；`sync` 必须处理 takedown/tombstone。
+- **备份恢复：** 对象数据以 RustFS 卷快照 + PostgreSQL 元数据一致备份；恢复后必须核对固定版本 `dist_sha256`/对象字节与私有权限，见 `docs/backup-restore.md`。
+- **容量：** 单实例容量、S3 并发、上传包大小（单文件 10MiB、multipart 合并 100MiB）与镜像缓存上限见 `docs/capacity.md`；不做 CDN/多区域/跨实例同步。
