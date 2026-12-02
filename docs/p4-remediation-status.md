@@ -23,16 +23,14 @@
 
 ## 2. 仍 BLOCKED（不得写 PASS）
 
-1. **完整默认 Alpine `images.tar.gz`**：本机 Docker Hub/Alpine CDN 不可达，仍只有 layout-only + 预载镜像路径；释放构建机必须实跑并归档 SBOM/镜像 ID/包 SHA。
-2. **发行介质 public TLS 启动**：后端二进制+隔离 TLS PG 已过；release compose + TLS PostgreSQL overlay + 最终包尚未在最终 SHA 实跑。
-3. **manual 审批运行时**：发行 env 已透传，未做首次公开 pending→审批→公开端到端。
-4. **mirror healthy 正向**：unhealthy/不可达已验证为 degraded→verify FAIL；同网络健康镜像正向未跑。
-5. **历史数据缺口**：真实 0015 备份仍有 22 个被版本引用的缺 blob 行、92 个无 dist/manifest 的遗留版本（其中 11 个公开影响）；`verify-storage` 已 fail-closed 并列出，需数据所有者决定修复/重传/接受，不得自动删除。
-6. **最终独立复评**：候选 `1c9ca41` 尚未由新的独立 reviewer 对 P0/P1 关闭情况签字；G21/G22 仍 BLOCKED。
+1. **manual 审批运行时**：发行 env 已透传，未做首次公开 pending→审批→公开端到端。
+2. **mirror healthy 正向**：unhealthy/不可达已验证为 degraded→verify FAIL；同网络健康镜像正向未跑。
+3. **历史数据缺口**：真实 0015 备份仍有 22 个被版本引用的缺 blob 行、92 个无 dist/manifest 的遗留版本（其中 11 个公开影响）；`verify-storage` 已 fail-closed 并列出，需数据所有者决定修复/重传/接受，不得自动删除。
+4. **最终独立复评**：候选 `1c9ca41`（脚本/包装与证据后续提交）尚未由新的独立 reviewer 对 P0/P1 关闭情况签字；G21/G22 仍 BLOCKED。
 
 ## 3. 当前状态
 
-- 产品代码：`1c9ca41`；最终整改证据：`docs/verification/p4/remediation-1c9ca41/`（docker-smoke PASS 8/8，镜像 `yaji-app:local` 0b4014… / `yaji-frontend:local` c28364…）与 `docs/verification/p1-remediation/integration-runs/remediation-final/`（test-integration PASS）。历史 QA 大数据批 `20261202T125700Z-remediation/` 作为迭代证据保留。
+- 产品代码：`1c9ca41`（后续提交为脚本/文档/证据）；最终整改证据：`docs/verification/p4/remediation-1c9ca41/`（docker-smoke PASS 8/8；完整离线包 `dist/yaji-release-0.1.0-ga-arm64.tar.gz` 已构建并隔离安装 verify-install PASS 15/0；发行 compose + TLS PG public readiness PASS）；integration PASS 见 `docs/verification/p1-remediation/integration-runs/remediation-final/`。
 - 干净图纸重新冻结：当前 HEAD `0925f8f` 为 docs-only；产品代码 `1c9ca41`。最终独立复评需覆盖 `1c9ca41`/`0925f8f` 并在新 SHA 重跑受影响门禁。
 - `make verify` PASS、`test-integration` PASS；`ga-docker-smoke` 最终镜像待重跑。
 - 不允许把本文件或历史 APPROVE 当作 GA 签字；用户/运维具名接受残留风险后才可关闭 G22。
