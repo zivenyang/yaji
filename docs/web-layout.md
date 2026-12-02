@@ -87,18 +87,18 @@ P2 新增 Issues、举报、通知与只读镜像健康；旧 `feedback` UI（St
 
 P3 运营统计只返回 UTC 日聚合值；页面与接口都不得出现个体访客字段（`visitor_key`/`actor_id`）、IP/UA、原始来源 URL 或事件行，也不得把聚合值伪装成实时数据。
 
-**浏览采集入口：** 只有详情页路由 `/works/$workId` 的详情请求带 `X-Yaji-Surface: web`；Issue/预览/Studio 的元数据读取不带该头，不计浏览。SPA 详情请求的 Referer 常为详情页自身，因此详情页会额外发送只含短分类的 `X-Yaji-Referrer-Source`（`feed/search/user/direct/external:<domain>`），来源仍由服务端白名单复核；该头只影响统计，不作为权限依据。
+**浏览采集入口：** 只有详情页路由 `/works/$workId` 的详情请求带 `X-Yaji-Surface: web`，且该请求强制 `cache: no-store`，避免 Issue/Studio 元数据读取的 30s 公共缓存吞掉首个详情浏览；Issue/预览/Studio 的元数据读取不带该头，不计浏览。SPA 详情请求的 Referer 常为详情页自身，因此详情页会额外发送只含短分类的 `X-Yaji-Referrer-Source`（`feed/search/user/direct/external:<domain>`），来源仍由服务端白名单复核；该头只影响统计，不作为权限依据。来源待消费值只在点击的**目标是同 tab 详情路由**时写入；点 Studio/Issue/出站/新窗口/中键立即清空，直达详情回退 direct。
 
 - **路由：**
   - `/studio/analytics`：账户级看板；登录用户只能看自己拥有的作品（含 private/归档/下架；管理员也只看自己的账户）。
   - `/studio/works/$workId/analytics`：作品级看板；owner 可看自己作品；`admin` + `yaji:admin` 仅限公开/归档/已下架（曾公开）作品，从未公开的 private 对管理员也返回 404；非 owner 对公开作品 403。
   - 两个页面的 `range=7d|30d|90d` 写入 URL 查询参数（缺省 30d）；切换范围用 replace 导航并保留滚动位置。作品页提供「返回账户统计」「管理作品」「查看作品页」。
-- **账户统计：** 7/30/90 切换与「导出 CSV」；数据新鲜度条显示「数据截至 YYYY-MM-DD（UTC）」与「最后聚合 …（UTC）」；总览卡片为浏览量、安装量（下载完成）、安装转化率、独立访客（附下载者 ÷ 访客）、收藏、Fork、新建 Issue；内联 SVG 趋势图（浏览折线 + 安装柱形，缺失日按范围补零）；按作品表按安装量 desc、浏览量 desc、标题 asc 排序，含 0 数据作品与私有/归档/下架作品，并标注「公开面隐藏安装量」。
-- **作品统计：** 同范围切换与 CSV；作品头显示可见性徽标、归档/下架提示、安装量公开状态徽标；总览卡片增加独立下载者；内联 SVG 趋势；「版本分布」按版本用条形展示浏览/安装/独立下载者（含未发布版本，最多 100）；「来源 Top 10」仅统计详情页浏览来源（`feed/search/user/direct/external:<domain>`，外站只存域名，不存路径/query/完整 URL）；「最近 30 天明细」固定 30 个 UTC 自然日、与上方 range 无关、按日一行（日期/浏览/安装（下载完成）/独立下载者/独立访客/收藏/Fork/新建 Issue/Issue 评论/点赞/预览）。
+- **账户统计：** 7/30/90 切换与「导出 CSV」；数据新鲜度条显示「数据截至 YYYY-MM-DD（UTC）」与「最后聚合 …（UTC）」；总览卡片为浏览量、安装量（下载完成）、安装转化率、独立访客（按 UTC 日去重后求和；附下载者 ÷ 访客）、收藏、Fork、新建 Issue；内联 SVG 趋势图（浏览折线 + 安装柱形，缺失日按范围补零；图例峰值取真实最大值，不用最小缩放值 1 冒充峰值）；按作品表按安装量 desc、浏览量 desc、标题 asc 排序，含 0 数据作品与私有/归档/下架作品，并标注「公开面隐藏安装量」。
+- **作品统计：** 同范围切换与 CSV；作品头显示可见性徽标、归档/下架提示、安装量公开状态徽标；总览卡片增加独立下载者（按 UTC 日去重后求和）；内联 SVG 趋势；「版本分布」按版本用条形展示浏览/安装/独立下载者（含未发布版本，最多 100）；「来源 Top 10」仅统计详情页浏览来源（`feed/search/user/direct/external:<domain>`，外站只存域名，不存路径/query/完整 URL）；「最近 30 天明细」固定 30 个 UTC 自然日、与上方 range 无关、按日一行（日期/浏览/安装（下载完成）/独立下载者/独立访客/收藏/Fork/新建 Issue/Issue 评论/点赞/预览）。
 - **CSV：** 账户与作品两个导出入口沿用当前 range；列固定为 `work_id,work_title,day,views,viewers,previews,installs,installers,forks,likes,bookmarks,issues_opened,comments`；UTF-8 无 BOM、附件名 `yaji-analytics-<range>.csv`、全范围零填充、空数据仅表头。**MCP 不提供 CSV 导出**，导出走 Web owner 会话。
 - **空状态与截止：** 无作品显示「还没有可统计的作品」与创建工作入口；有作品但范围内无流量显示「所选范围暂无流量」，有 `dataThrough` 时写明「统计自 … 起」；尚未完成首轮聚合显示「尚未完成首次聚合（UTC）」。`dataThrough`/`lastAggregatedAt` 为空时不得渲染假日期或假时间。
 - **错误状态：** 未登录显示登录门；作品页区分 403 `forbidden`、404 `not_found`、`invalid_range`、`insufficient_scope`，各自给出下一步；无权限或不存在不得伪装成空数据。
-- **公开安装量与浏览量：** 详情页与作品卡仅在 `showInstallCount=true` 或 viewer 为 owner/admin 时显示安装量，文案统一「安装量（下载完成）」，tooltip 明确「仅表示客户端成功取走固定版本包，不代表真实使用量」；作者关闭开关后公开面（匿名与普通用户）隐藏安装量，owner/admin 仍可见真实值。浏览量绝不公开（`/api/works/{workId}/stats` 的 `views` 仅 owner/admin）。作品统计页用徽标显示「公开面显示安装量 / 公开面隐藏安装量」。
+- **公开安装量与浏览量：** 详情页与作品卡仅在 `showInstallCount=true` 或 viewer 为 owner/admin 时显示安装量，文案统一「安装量（下载完成）」，tooltip 明确「仅表示客户端成功取走固定版本包，不代表真实使用量」；作者在 Studio 作品设置中通过真实「公开安装量」控件关闭/开启；保存 PATCH `showInstallCount`，刷新后状态对齐。关闭后公开面（匿名与普通用户）隐藏安装量，owner/admin 仍可见真实值。浏览量绝不公开（`/api/works/{workId}/stats` 的 `views` 仅 owner/admin）。作品统计页用徽标显示「公开面显示安装量 / 公开面隐藏安装量」。
 - **响应式、主题、语言：** 覆盖 1440/390/320 三档；窄屏单列，操作与导出按钮换行；明暗主题；中英文案全部走 i18n（范围、指标、空状态、错误、导出提示与隐私说明）；趋势图为内联 SVG，不新增第三方图表库。
 - **证据：** 浏览器截图见 `docs/verification/p3-browser/`；门禁结果与证据见 `docs/verification/p3/README.md`、`docs/verification/p3/gates-20261202T051500Z/` 与 `docs/verification/p3-e2e.md`。
 

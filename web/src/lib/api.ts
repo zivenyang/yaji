@@ -296,7 +296,12 @@ class ApiClient {
       headers['X-Yaji-Surface'] = 'web'
       if (options.referrerSource) headers['X-Yaji-Referrer-Source'] = options.referrerSource
     }
-    const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}${buildQuery({ version })}`, { headers })
+    const init: RequestInit = { headers }
+    if (options?.trackView) {
+      // Issue/Studio 元数据读取曾把同一 URL 放入 30s 公共缓存；详情计数必须真正到服务端。
+      init.cache = 'no-store'
+    }
+    const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}${buildQuery({ version })}`, init)
     return mapWorkView(payload)
   }
 

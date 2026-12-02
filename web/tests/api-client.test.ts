@@ -72,8 +72,10 @@ test('only detail view requests carry analytics headers; other metadata reads do
     assert.equal(plain.work.id, 'wk_1')
     assert.equal(stub.calls[0].url, '/api/works/wk_1?version=ver_1')
     assert.equal(new Headers(stub.calls[0].init.headers).get('X-Yaji-Surface'), null)
+    assert.equal(stub.calls[0].init.cache, undefined)
 
     await api.getWork('wk_1', 'ver_1', { trackView: true, referrerSource: 'feed' })
+    assert.equal(stub.calls[1].init.cache, 'no-store', '计浏览的详情读取必须绕过 HTTP 缓存')
     const headers = new Headers(stub.calls[1].init.headers)
     assert.equal(headers.get('X-Yaji-Surface'), 'web')
     assert.equal(headers.get('X-Yaji-Referrer-Source'), 'feed')

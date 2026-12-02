@@ -128,3 +128,12 @@ func TestP3AnalyticsConfigClamps(t *testing.T) {
 			cfg.AnalyticsLookbackDays, cfg.AnalyticsEventRetentionDays, cfg.AnalyticsAggregateRetentionMonth)
 	}
 }
+
+func TestP3AnalyticsRejectsUnsafeRetention(t *testing.T) {
+	if _, err := fromGetter(p1TestGetter(map[string]string{
+		"YAJI_ANALYTICS_AGGREGATE_RETENTION_MONTHS": "1",
+		"YAJI_ANALYTICS_EVENT_RETENTION_DAYS":       "60",
+	})); err == nil {
+		t.Fatal("raw 60d + 日聚合 1 个月必须拒绝")
+	}
+}

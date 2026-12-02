@@ -92,6 +92,8 @@
 
 > 口径、数据模型、worker 与 Web 见 [publish-model-p3-plan.md](publish-model-p3-plan.md)。自然日统一 **UTC**；范围以请求时 UTC 今日为终点向前 N 日（含今日），缺失日补零。所有响应（含 400/401/403/404/500）恒 `private, no-store` + `Vary: Cookie, Authorization`；只返回聚合，不返回 `visitor_key/actor_id/IP/UA/原始来源 URL/事件行`。
 >
+> **读权限（2026-12-02 整改）：** Cookie 会话按 owner/admin 判定；Bearer/OAuth 必须显式具备 `yaji:read`，仅有 `yaji:social` 等 scope 时 JSON/CSV 均 `403 insufficient_scope`。匿名在读取作品之前先返回 401；登录非 owner 对存在 private 与不存在作品统一 `404 not_found` + 同一响应体，不区分存在性。
+>
 > **浏览采集：** 只有 Web 详情页路由的 `GET /api/works/{workId}` 带 `X-Yaji-Surface: web`（同源 Origin/Referer）；Issue/预览/Studio/Agent/MCP 的元数据读取不带该头，不计浏览。SPA 详情请求的 Referer 可能是详情页自身，因此详情页可额外带 `X-Yaji-Referrer-Source: feed|search|user|direct|external:<domain>`（只含短分类/域名，服务端白名单复核；非法值回退 Referer 分类）。该头只影响统计，不作为权限依据，可伪造但只能刷自己的浏览数且仍受 30 分钟去重。
 
 | 方法 | 路径 | 说明 |
@@ -128,11 +130,12 @@
 
 **CSV 列（固定）：**
 `work_id,work_title,day,views,viewers,previews,installs,installers,forks,likes,bookmarks,issues_opened,comments`
+作品标题若以 `= + - @`、制表符或回车开头，CSV 单元格前置 `'` 防止电子表格公式注入；其余列保持固定顺序。
 `Content-Type: text/csv; charset=utf-8`、`Content-Disposition: attachment; filename="yaji-analytics-<range>.csv"`；UTF-8 无 BOM；按 work_id、day 升序；全范围零填充；空数据仅表头。
 
 **公开安装量：** `GET /api/works/{workId}/stats` 的 `installs` 在 `showInstallCount=false` 且非 owner/admin 时为 `null`；WorkCard `stats.installs` 同步裁剪；浏览量绝不公开。安装量文案「安装量（下载完成）」。
 
-**错误：** 未登录 401 `unauthorized`；非 owner 对公开作品 403 `forbidden`；private/不存在 404 `not_found`；非法 range 400 `invalid_range`；管理员读取从未公开 private 作品 404。
+**错误：** 匿名 401 `unauthorized`（不先查作品，避免存在性差异）；Cookie 非 owner 对公开作品 403 `forbidden`，private/不存在均 404 `not_found`（同一 body）；Bearer 缺 `yaji:read` 403 `insufficient_scope`；invalid range 400 `invalid_range`；管理员读取从未公开 private 作品 404。
 
 ## 4. 包与只读 Registry
 

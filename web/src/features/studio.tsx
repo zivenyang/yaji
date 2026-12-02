@@ -974,13 +974,15 @@ function WorkSettingsCard({ work, versions, onChanged }: { work: WorkCard; versi
   const licenses = useApiQuery(['licenses'], () => api.licenses())
   const [summary, setSummary] = useState(work.summary)
   const [allowFork, setAllowFork] = useState(work.allowFork)
+  const [showInstallCount, setShowInstallCount] = useState(work.showInstallCount)
   const [legalForm, setLegalForm] = useState<LegalDefaultsForm>(() => legalDefaultsForm(work))
   const [legalDirty, setLegalDirty] = useState(false)
   const updateLegal = (patch: Partial<LegalDefaultsForm>) => { setLegalDirty(true); setLegalForm(current => ({ ...current, ...patch })) }
   useEffect(() => {
     setSummary(work.summary)
     setAllowFork(work.allowFork)
-  }, [work.summary, work.allowFork])
+    setShowInstallCount(work.showInstallCount)
+  }, [work.summary, work.allowFork, work.showInstallCount])
   // 只在切换作品时重置；保存后 work 查询刷新不应把用户刚填的默认值清空。
   useEffect(() => { setLegalForm(legalDefaultsForm(work)); setLegalDirty(false) }, [work.id])
 
@@ -989,6 +991,7 @@ function WorkSettingsCard({ work, versions, onChanged }: { work: WorkCard; versi
     const result = await action.run(() => api.updateWork(work.id, {
       summary: summary.trim(),
       ...(work.visibility === 'public' && allowFork !== work.allowFork ? { allowFork } : {}),
+      ...(showInstallCount !== work.showInstallCount ? { showInstallCount } : {}),
       ...(legalDirty ? { legalDefaults: buildLegalDefaults(legalForm) } : {}),
     }), t('studio.settings.saved'))
     if (result) { setLegalDirty(false); onChanged() }
@@ -1001,6 +1004,7 @@ function WorkSettingsCard({ work, versions, onChanged }: { work: WorkCard; versi
         <FieldGroup>
           <Field><FieldLabel htmlFor="work-summary">{t('studio.settings.summary')}</FieldLabel><Textarea id="work-summary" value={summary} maxLength={400} onChange={event => setSummary(event.target.value)} /></Field>
           <Field><FieldLabel htmlFor="work-fork">{t('studio.settings.allowFork')}</FieldLabel><Select value={allowFork ? 'yes' : 'no'} onValueChange={value => setAllowFork(value === 'yes')} disabled={work.visibility !== 'public'}><SelectTrigger id="work-fork" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem value="no">{t('studio.settings.allowForkNo')}</SelectItem><SelectItem value="yes">{t('studio.settings.allowForkYes')}</SelectItem></SelectGroup></SelectContent></Select></Field>
+          <Field><FieldLabel htmlFor="work-show-installs">{t('studio.settings.showInstallCount')}</FieldLabel><Select value={showInstallCount ? 'yes' : 'no'} onValueChange={value => setShowInstallCount(value === 'yes')}><SelectTrigger id="work-show-installs" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem value="no">{t('studio.settings.showInstallCountNo')}</SelectItem><SelectItem value="yes">{t('studio.settings.showInstallCountYes')}</SelectItem></SelectGroup></SelectContent></Select><FieldDescription>{t('studio.settings.showInstallCountHint')}</FieldDescription></Field>
           <div className="grid gap-1 text-xs text-muted-foreground">
             <p>{t('studio.settings.defaultVersion')}{t('common.colon')}{versions.find(version => version.id === work.defaultVersionId)?.semver ?? t('studio.settings.noStable')}</p>
             <p>{t('studio.settings.latestVersion')}{t('common.colon')}{work.latestVersion?.semver ?? t('common.notSet')}</p>

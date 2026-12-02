@@ -1593,8 +1593,16 @@ export function sortAccountAnalyticsWorks(works: readonly AccountAnalyticsWork[]
   return [...works].sort((a, b) => b.installs - a.installs || b.views - a.views || a.title.localeCompare(b.title))
 }
 
-export function mapAccountAnalytics(raw: unknown, fallbackRange: AnalyticsRange = '30d'): AccountAnalytics {
+function analyticsEnvelope(raw: unknown): Record<string, unknown> {
   const record = asRecord(isRecord(raw) && isRecord(raw.data) ? raw.data : raw)
+  if (!isRecord(record) || record.timezone !== 'UTC' || !isRecord(record.totals)) {
+    throw new Error('invalid analytics response envelope')
+  }
+  return record
+}
+
+export function mapAccountAnalytics(raw: unknown, fallbackRange: AnalyticsRange = '30d'): AccountAnalytics {
+  const record = analyticsEnvelope(raw)
   const conversion = asRecord(record.conversion)
   return {
     range: normalizeAnalyticsRange(record.range, fallbackRange),
@@ -1650,7 +1658,7 @@ function sortAnalyticsReferrers(referrers: readonly AnalyticsReferrer[]): Analyt
 }
 
 export function mapWorkAnalytics(raw: unknown, fallbackRange: AnalyticsRange = '30d'): WorkAnalytics {
-  const record = asRecord(isRecord(raw) && isRecord(raw.data) ? raw.data : raw)
+  const record = analyticsEnvelope(raw)
   const work = asRecord(record.work)
   return {
     range: normalizeAnalyticsRange(record.range, fallbackRange),
@@ -1669,8 +1677,8 @@ export function mapWorkAnalytics(raw: unknown, fallbackRange: AnalyticsRange = '
     },
     totals: mapAnalyticsTotals(record.totals),
     series: mapAnalyticsDays(record.series),
-    versions: sortWorkAnalyticsVersions(asArray(record.versions).map(mapWorkAnalyticsVersion)).slice(0, 100),
-    referrers: sortAnalyticsReferrers(asArray(record.referrers).map(mapAnalyticsReferrer).filter(entry => !!entry.source)),
+    versions: asArray(record.versions).map(mapWorkAnalyticsVersion).slice(0, 100),
+    referrers: asArray(record.referrers).map(mapAnalyticsReferrer).filter(entry => !!entry.source),
     recent: mapAnalyticsDays(record.recent).slice(-30),
   }
 }

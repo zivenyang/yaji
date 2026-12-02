@@ -29,50 +29,87 @@ type CleanupResult struct {
 	FinishedAt      time.Time `json:"finishedAt"`
 }
 
+// validateRetention 拒绝会让“已归档到 baseline 的事件仍在 raw 中反复入账”的组合。
+// 日聚合保留期必须明显长于 raw 保留期 + 重算窗口。
+func validateRetention(opts Options) error {
+	if opts.AggregateRetentionMonths*28 < opts.EventRetentionDays+opts.LookbackDays {
+		return fmt.Errorf("留存配置不安全：aggregateRetentionMonths=%d 太短（需覆盖 eventRetentionDays=%d + lookbackDays=%d）",
+			opts.AggregateRetentionMonths, opts.EventRetentionDays, opts.LookbackDays)
+	}
+	return nil
+}
+
+// lastAggregateStart 返回最近一次成功聚合的 run 开始时间；没有成功水位时返回零值，
+// 此时清理不允许删除任何 raw 事件（宁可不删，不可丢数）。
+func lastAggregateStart(ctx context.Context, q db.Queryer) time.Time {
+	var raw string
+	if err := q.QueryRow(ctx, `
+		select coalesce(detail->>'startedAt', '')
+		  from analytics_job_state
+		 where job='aggregate' and status='ok'`).Scan(&raw); err != nil || raw == "" {
+		return time.Time{}
+	}
+	t, err := time.Parse(time.RFC3339Nano, raw)
+	if err != nil {
+		return time.Time{}
+	}
+	return t.UTC()
+}
+
 // Cleanup 清理超过保留期的原始事件、去重表与日聚合。
 //
-//   - 原始事件 analytics_events / analytics_seen：默认 30 天；只删除“所在日期已有日聚合”的
-//     原始事件，避免 worker 长时间停机时先删原始数据导致永久丢失；
-//   - 日聚合：默认 24 个月；删除前把 views/installs 并入 work_stats_baseline，
-//     保证 works 累计计数对账（baseline + 日表）不会因保留期缩水；
-//   - 版本/来源日表：直接删除过期行（没有 lifetime 语义）。
-//
-// dryRun=true 返回将要删除/迁移的数量，不做任何写操作。
+// 安全规则（评审 A1/A3/A5/A7）：
+//   - 与 aggregate 共用同一把事务级 advisory lock，两个作业绝不交错；
+//   - 只删除「same work/day 有日表行」且 recorded_at 早于最近成功聚合开始时间的 raw 事件，
+//     避免把聚合开始后才提交的迟到事件先删掉；
+//   - 删除 raw 前把对应 work/day 的 raw_retained 置 false，后续 aggregate 不再整日 rebuild；
+//   - 日表移动 baseline 用 `delete ... returning` 同一批行入账，避免脱锁/重读造成 baseline 少加；
+//   - dry-run 使用只读事务、不迁移、不写 job 状态；
+//   - cleanup 状态与数据删除在同一事务提交；状态失败则回滚。
 func Cleanup(ctx context.Context, store *db.Store, now time.Time, opts Options, dryRun bool) (CleanupResult, error) {
 	if store == nil {
 		return CleanupResult{}, errors.New("stats: nil store")
 	}
 	opts = opts.normalized()
+	if err := validateRetention(opts); err != nil {
+		return CleanupResult{}, err
+	}
 	now = now.UTC()
 	res := CleanupResult{DryRun: dryRun}
 	res.EventCutoff = now.AddDate(0, 0, -opts.EventRetentionDays)
 	res.AggregateCutoff = utcDay(now).AddDate(0, -opts.AggregateRetentionMonths, 0)
 
-	tx, err := store.Pool.BeginTx(ctx, pgx.TxOptions{})
+	txOpts := pgx.TxOptions{}
+	if dryRun {
+		txOpts.AccessMode = pgx.ReadOnly
+	}
+	tx, err := store.Pool.BeginTx(ctx, txOpts)
 	if err != nil {
 		return res, fmt.Errorf("开启清理事务失败: %w", err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
 
 	var locked bool
-	if err := tx.QueryRow(ctx, `select pg_try_advisory_xact_lock($1)`, cleanupLockKey).Scan(&locked); err != nil {
+	if err := tx.QueryRow(ctx, `select pg_try_advisory_xact_lock($1)`, aggregateLockKey).Scan(&locked); err != nil {
 		return res, fmt.Errorf("获取清理锁失败: %w", err)
 	}
 	if !locked {
 		res.Skipped = true
 		_ = tx.Rollback(context.Background())
-		_ = recordJobSkipped(ctx, store, "cleanup")
+		if !dryRun {
+			_ = recordJobSkipped(ctx, store, "cleanup")
+		}
 		return res, nil
 	}
 
-	// 原始事件：只删“同 work/日已有日聚合行”的事件。删除必须发生在删除日表之前，
-	// 否则 24 个月外、从未聚合的事件会被误删且无法进入 baseline。
-	eventCond := `occurred_at < $1
+	lastStart := lastAggregateStart(ctx, tx)
+	eventCond := `occurred_at < $1 and recorded_at < $2
 		and exists (select 1 from work_stats_daily d
 		             where d.work_id = analytics_events.work_id
 		               and d.day = (analytics_events.occurred_at at time zone 'UTC')::date)`
 	if dryRun {
-		if err := tx.QueryRow(ctx, `select count(*) from analytics_events where `+eventCond, res.EventCutoff).Scan(&res.EventsDeleted); err != nil {
+		if err := tx.QueryRow(ctx, `select count(*) from analytics_events where `+eventCond,
+			res.EventCutoff, lastStart).Scan(&res.EventsDeleted); err != nil {
 			return res, fmt.Errorf("统计待清理事件失败: %w", err)
 		}
 		if err := tx.QueryRow(ctx, `select count(*) from analytics_seen where bucket_date < $1`,
@@ -96,44 +133,46 @@ func Cleanup(ctx context.Context, store *db.Store, now time.Time, opts Options, 
 		return res, nil
 	}
 
-	// 先把过期日聚合的作品累计值并入 baseline，再删除日表与原始事件。
-	tag, err := tx.Exec(ctx, `
-		insert into work_stats_baseline (work_id, views, installs, captured_at, updated_at)
-		select work_id, sum(views), sum(installs), now(), now()
-		  from work_stats_daily
-		 where day < $1
-		 group by work_id
-		on conflict (work_id) do update set
-		    views = work_stats_baseline.views + excluded.views,
-		    installs = work_stats_baseline.installs + excluded.installs,
-		    updated_at = now()`,
-		res.AggregateCutoff)
-	if err != nil {
-		return res, fmt.Errorf("并入计数基线失败: %w", err)
+	// 先标记 raw 将被清理的 work/day，再删事件；这样后续 aggregate 不会拿残缺 raw 整日重算。
+	if _, err := tx.Exec(ctx, `update work_stats_daily set raw_retained=false, updated_at=now() where day < $1`,
+		utcDay(res.EventCutoff)); err != nil {
+		return res, fmt.Errorf("标记 raw 覆盖状态失败: %w", err)
 	}
-	res.BaselineWorks = tag.RowsAffected()
-	if err := tx.QueryRow(ctx, `select count(*), coalesce(sum(views),0), coalesce(sum(installs),0)
-		from work_stats_daily where day < $1`, res.AggregateCutoff).
-		Scan(&res.WorkDailyRows, &res.MovedViews, &res.MovedInstalls); err != nil {
-		return res, fmt.Errorf("统计待清理日聚合失败: %w", err)
-	}
-
-	// 先删原始事件/去重行（此时日表行仍在，exists 条件可见），再删日表。
-	tag, err = tx.Exec(ctx, `delete from analytics_events where `+eventCond, res.EventCutoff)
+	tag, err := tx.Exec(ctx, `delete from analytics_events where `+eventCond, res.EventCutoff, lastStart)
 	if err != nil {
 		return res, fmt.Errorf("删除过期原始事件失败: %w", err)
 	}
 	res.EventsDeleted = tag.RowsAffected()
-
 	tag, err = tx.Exec(ctx, `delete from analytics_seen where bucket_date < $1`, utcDay(res.EventCutoff))
 	if err != nil {
 		return res, fmt.Errorf("删除过期去重行失败: %w", err)
 	}
 	res.SeenDeleted = tag.RowsAffected()
 
-	if _, err := tx.Exec(ctx, `delete from work_stats_daily where day < $1`, res.AggregateCutoff); err != nil {
-		return res, fmt.Errorf("删除过期作品日聚合失败: %w", err)
+	// 同一批被删除的日表行并入 baseline，避免“先读后删”在并发/重读下少加。
+	var movedRows, aggWorks int64
+	if err := tx.QueryRow(ctx, `
+		with moved as (
+		    delete from work_stats_daily where day < $1 returning work_id, views, installs
+		), agg as (
+		    select work_id, sum(views) as views, sum(installs) as installs from moved group by work_id
+		), up as (
+		    insert into work_stats_baseline (work_id, views, installs, captured_at, updated_at)
+		    select work_id, views, installs, now(), now() from agg
+		    on conflict (work_id) do update set
+		        views = work_stats_baseline.views + excluded.views,
+		        installs = work_stats_baseline.installs + excluded.installs,
+		        updated_at = now()
+		    returning work_id
+		)
+		select (select count(*) from moved), (select count(*) from agg),
+		       (select coalesce(sum(views),0) from moved), (select coalesce(sum(installs),0) from moved)`,
+		res.AggregateCutoff).Scan(&movedRows, &aggWorks, &res.MovedViews, &res.MovedInstalls); err != nil {
+		return res, fmt.Errorf("并入计数基线失败: %w", err)
 	}
+	res.WorkDailyRows = movedRows
+	res.BaselineWorks = aggWorks
+
 	tag, err = tx.Exec(ctx, `delete from work_version_stats_daily where day < $1`, res.AggregateCutoff)
 	if err != nil {
 		return res, fmt.Errorf("删除过期版本日聚合失败: %w", err)
@@ -146,15 +185,16 @@ func Cleanup(ctx context.Context, store *db.Store, now time.Time, opts Options, 
 	res.ReferrerRows = tag.RowsAffected()
 	res.FinishedAt = time.Now().UTC()
 
+	if err := recordCleanupSuccessTx(ctx, tx, res); err != nil {
+		return res, fmt.Errorf("写入清理作业状态失败（已回滚清理）: %w", err)
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return res, fmt.Errorf("提交清理事务失败: %w", err)
 	}
-	// 清理结果写入作业状态；失败不影响主流程，只保留日志。
-	_ = recordCleanupSuccess(ctx, store, res)
 	return res, nil
 }
 
-func recordCleanupSuccess(ctx context.Context, store *db.Store, res CleanupResult) error {
+func recordCleanupSuccessTx(ctx context.Context, q db.Queryer, res CleanupResult) error {
 	detail, _ := json.Marshal(map[string]any{
 		"eventCutoff":     res.EventCutoff.UTC().Format(time.RFC3339),
 		"aggregateCutoff": res.AggregateCutoff.UTC().Format("2006-01-02"),
@@ -167,7 +207,7 @@ func recordCleanupSuccess(ctx context.Context, store *db.Store, res CleanupResul
 		"movedViews":      res.MovedViews,
 		"movedInstalls":   res.MovedInstalls,
 	})
-	_, err := store.Exec(ctx, `
+	_, err := q.Exec(ctx, `
 		insert into analytics_job_state
 		    (job, status, last_run_at, last_success_at, last_error, detail, updated_at)
 		values ('cleanup', 'ok', $1, $1, '', $2::jsonb, now())

@@ -318,8 +318,10 @@ function AnalyticsTrendChart({ series, totals }: { series: AnalyticsDay[]; total
   const padding = { top: 16, right: 14, bottom: 22, left: 14 }
   const plotWidth = width - padding.left - padding.right
   const plotHeight = height - padding.top - padding.bottom
-  const viewMax = Math.max(1, ...series.map(point => point.views))
-  const installMax = Math.max(1, ...series.map(point => point.installs))
+  const viewPeak = Math.max(0, ...series.map(point => point.views))
+  const installPeak = Math.max(0, ...series.map(point => point.installs))
+  const viewScale = Math.max(1, viewPeak)
+  const installScale = Math.max(1, installPeak)
   const x = (index: number) => series.length <= 1
     ? padding.left + plotWidth / 2
     : padding.left + (index / (series.length - 1)) * plotWidth
@@ -333,8 +335,8 @@ function AnalyticsTrendChart({ series, totals }: { series: AnalyticsDay[]; total
   const middle = series[Math.floor((series.length - 1) / 2)]
   return <figure className="grid min-w-0 gap-2">
     <figcaption className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-      <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-0.5 w-4 rounded bg-foreground" />{t('analytics.chart.viewsMax', { max: formatAnalyticsNumber(language, viewMax) })}</span>
-      <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-2.5 rounded-sm bg-muted-foreground/40" />{t('analytics.chart.installsMax', { max: formatAnalyticsNumber(language, installMax) })}</span>
+      <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-0.5 w-4 rounded bg-foreground" />{t('analytics.chart.viewsMax', { max: formatAnalyticsNumber(language, viewPeak) })}</span>
+      <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-2.5 rounded-sm bg-muted-foreground/40" />{t('analytics.chart.installsMax', { max: formatAnalyticsNumber(language, installPeak) })}</span>
     </figcaption>
     <div className="min-w-0 rounded-md border bg-background p-2">
       <svg viewBox={`0 0 ${width} ${height}`} className="h-auto w-full" role="img" aria-label={t('analytics.trend.aria', {
@@ -346,14 +348,14 @@ function AnalyticsTrendChart({ series, totals }: { series: AnalyticsDay[]; total
         </g>
         <g className="text-muted-foreground/40" fill="currentColor">
           {series.map((point, index) => {
-            const top = y(point.installs, installMax)
+            const top = y(point.installs, installScale)
             return <rect key={point.day} x={x(index) - barWidth / 2} y={top} width={barWidth} height={Math.max(0, padding.top + plotHeight - top)} rx={1}>
               <title>{pointTitle(point)}</title>
             </rect>
           })}
         </g>
         <polyline
-          points={series.map((point, index) => `${x(index)},${y(point.views, viewMax)}`).join(' ')}
+          points={series.map((point, index) => `${x(index)},${y(point.views, viewScale)}`).join(' ')}
           fill="none"
           stroke="currentColor"
           strokeWidth={2}
@@ -362,7 +364,7 @@ function AnalyticsTrendChart({ series, totals }: { series: AnalyticsDay[]; total
           className="text-foreground"
         />
         <g className="text-foreground" fill="currentColor">
-          {series.map((point, index) => <circle key={point.day} cx={x(index)} cy={y(point.views, viewMax)} r={series.length > 45 ? 1.7 : 2.6}>
+          {series.map((point, index) => <circle key={point.day} cx={x(index)} cy={y(point.views, viewScale)} r={series.length > 45 ? 1.7 : 2.6}>
             <title>{pointTitle(point)}</title>
           </circle>)}
         </g>

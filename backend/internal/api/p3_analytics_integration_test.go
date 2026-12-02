@@ -44,6 +44,8 @@ func TestP3AnalyticsHTTPAndMCP(t *testing.T) {
 	other := e.register(t, "P3 其他用户")
 	admin := e.register(t, "P3 管理员")
 	e.promoteAdmin(t, admin)
+	anon := e.newClient()
+	anon.t = t
 
 	publicWork, publicVersion := p3SeedAnalyticsWork(t, e, owner.userID, "public", "P3 公开统计作品")
 	privateWork, _ := p3SeedAnalyticsWork(t, e, owner.userID, "private", "P3 私有统计作品")
@@ -107,6 +109,18 @@ func TestP3AnalyticsHTTPAndMCP(t *testing.T) {
 	if status, _, _ := other.json(http.MethodGet, "/api/works/"+privateWork+"/analytics?range=7d", nil, nil); status != http.StatusNotFound {
 		t.Fatalf("非 owner 私有作品期望 404，实际 %d", status)
 	}
+	// S2：私有存在与不存在对同一真实主体必须不可区分。
+	missingWork := "wk_missing_" + fmt.Sprint(now.UnixNano())
+	statusPrivate, bodyPrivate, _ := other.json(http.MethodGet, "/api/works/"+privateWork+"/analytics?range=7d", nil, nil)
+	statusMissing, bodyMissing, _ := other.json(http.MethodGet, "/api/works/"+missingWork+"/analytics?range=7d", nil, nil)
+	if statusPrivate != http.StatusNotFound || statusMissing != http.StatusNotFound || bodyPrivate["message"] != bodyMissing["message"] {
+		t.Fatalf("非 owner 私有/不存在响应不可区分失败：private=%d/%v missing=%d/%v", statusPrivate, bodyPrivate["message"], statusMissing, bodyMissing["message"])
+	}
+	for _, p := range []string{"/api/works/" + privateWork + "/analytics", "/api/works/" + missingWork + "/analytics"} {
+		if status, _, _ := anon.json(http.MethodGet, p, nil, nil); status != http.StatusUnauthorized {
+			t.Fatalf("匿名统计必须 401 且不泄露存在性: %s -> %d", p, status)
+		}
+	}
 	// 管理员：公开作品 200；从未公开 private 404；admin 状态端点 200。
 	if status, _, _ := admin.json(http.MethodGet, "/api/works/"+publicWork+"/analytics?range=7d", nil, nil); status != http.StatusOK {
 		t.Fatalf("管理员公开作品统计期望 200，实际 %d", status)
@@ -137,7 +151,7 @@ func TestP3AnalyticsHTTPAndMCP(t *testing.T) {
 
 	// 公开安装量开关：关闭后公开 stats installs=null、WorkCard installs=0；owner 仍见真实值。
 	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+publicWork, map[string]any{"showInstallCount": false})
-	status, hiddenStats, _ := other.json(http.MethodGet, "/api/works/"+publicWork+"/stats", nil, nil)
+	status, hiddenStats, _ := anon.json(http.MethodGet, "/api/works/"+publicWork+"/stats", nil, nil)
 	if status != http.StatusOK {
 		t.Fatalf("匿名 stats 失败: %d", status)
 	}
@@ -157,13 +171,17 @@ func TestP3AnalyticsHTTPAndMCP(t *testing.T) {
 	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+publicWork, map[string]any{"showInstallCount": true})
 
 	// 所有响应（含 401/404/400 提前返回）都必须 private,no-store + Vary。
-	for _, tc := range []struct{ name, path string }{
-		{"匿名 401", "/api/me/analytics"},
-		{"未知作品 404", "/api/works/wk_missing_" + fmt.Sprint(now.UnixNano()) + "/analytics"},
-		{"非法 range 400", "/api/me/analytics?range=bad"},
-		{"CSV 匿名 401", "/api/works/" + publicWork + "/analytics/export.csv"},
+	for _, tc := range []struct {
+		name   string
+		path   string
+		client *testClient
+	}{
+		{"匿名 401", "/api/me/analytics", anon},
+		{"未知作品 404", "/api/works/wk_missing_" + fmt.Sprint(now.UnixNano()) + "/analytics", owner},
+		{"非法 range 400", "/api/me/analytics?range=bad", owner},
+		{"CSV 匿名 401", "/api/works/" + publicWork + "/analytics/export.csv", anon},
 	} {
-		_, h, _ := other.do(http.MethodGet, tc.path, nil, "", nil)
+		_, h, _ := tc.client.do(http.MethodGet, tc.path, nil, "", nil)
 		if got := h.Get("Cache-" + "Control"); got != "private, no-store" {
 			t.Fatalf("%s Cache-Control=%q", tc.name, got)
 		}
@@ -243,8 +261,6 @@ func TestP3AnalyticsHTTPAndMCP(t *testing.T) {
 	// 真实采集路径：详情入口可带只含短分类的 X-Yaji-Referrer-Source；
 	// 非详情页（不带 X-Yaji-Surface）读取元数据不得增加浏览。
 	sourceWork, sourceVersion := p3SeedAnalyticsWork(t, e, owner.userID, "public", "P3 来源采集作品")
-	anon := e.newClient()
-	anon.t = t
 	status, _, _ = anon.json(http.MethodGet, "/api/works/"+sourceWork, nil, map[string]string{
 		"X-Yaji-Surface":         "web",
 		"X-Yaji-Referrer-Source": "search",
@@ -277,6 +293,18 @@ func TestP3AnalyticsHTTPAndMCP(t *testing.T) {
 	// MCP：owner 账户统计与 HTTP 同数字；非 owner 作品统计返回业务错误。
 	ownerToken, _, _ := oauthFlowScope(t, owner, "http://127.0.0.1/p3-mcp", "yaji:read")
 	otherToken, _, _ := oauthFlowScope(t, other, "http://127.0.0.1/p3-mcp-other", "yaji:read")
+	socialToken, _, _ := oauthFlowScope(t, owner, "http://127.0.0.1/p3-social", "yaji:social")
+	for _, p := range []string{"/api/me/analytics", "/api/works/" + publicWork + "/analytics", "/api/works/" + publicWork + "/analytics/export.csv"} {
+		status, _, _ := anon.do(http.MethodGet, p, nil, "", map[string]string{"Authorization": "Bearer " + socialToken})
+		if status != http.StatusForbidden {
+			t.Fatalf("social-only Bearer 读取统计必须 403: %s -> %d", p, status)
+		}
+	}
+	// 鉴权早退也必须 private,no-store + Vary，不能绕过统计缓存策略。
+	status, badHeader, _ := anon.do(http.MethodGet, "/api/me/analytics", nil, "", map[string]string{"Authorization": "Bearer invalid-token"})
+	if status != http.StatusUnauthorized || !strings.Contains(badHeader.Get("Cache-Control"), "no-store") || !strings.Contains(badHeader.Get("Vary"), "Authorization") {
+		t.Fatalf("无效 Bearer 缓存头不符：status=%d Cache-Control=%q Vary=%q", status, badHeader.Get("Cache-Control"), badHeader.Get("Vary"))
+	}
 	isErr, toolOut := mcpCallTool(t, e.origin, ownerToken, "yaji_get_account_analytics", map[string]any{"range": "7d"}, "")
 	if isErr {
 		t.Fatalf("MCP 账户统计返回错误: %+v", toolOut)
@@ -292,9 +320,26 @@ func TestP3AnalyticsHTTPAndMCP(t *testing.T) {
 	if isErr {
 		t.Fatalf("MCP 作品统计返回错误: %+v", toolOut)
 	}
+	isErr, toolOut = mcpCallTool(t, e.origin, ownerToken, "yaji_get_account_analytics", map[string]any{"range": 7}, "")
+	if !isErr || toolOut["code"] != "invalid_params" {
+		t.Fatalf("MCP 数字 range 必须 invalid_params，实际 isErr=%v out=%+v", isErr, toolOut)
+	}
 	isErr, toolOut = mcpCallTool(t, e.origin, otherToken, "yaji_get_work_analytics", map[string]any{"workId": publicWork}, "")
 	if !isErr || toolOut["code"] != "forbidden" {
 		t.Fatalf("MCP 非 owner 作品统计应 forbidden，实际 isErr=%v out=%+v", isErr, toolOut)
+	}
+	// S4：只读统计不进入写幂等；同键换参数必须是新结果，不能回放旧快照。
+	readKey := "p3-read-idem-" + fmt.Sprint(now.UnixNano())
+	isErr, toolOut = mcpCallTool(t, e.origin, ownerToken, "yaji_get_account_analytics", map[string]any{"range": "7d"}, readKey)
+	if isErr {
+		t.Fatalf("只读统计首次调用失败: %+v", toolOut)
+	}
+	isErr, toolOut = mcpCallTool(t, e.origin, ownerToken, "yaji_get_account_analytics", map[string]any{"range": "30d"}, readKey)
+	if isErr {
+		t.Fatalf("只读统计不应被幂等键持久化/冲突: %+v", toolOut)
+	}
+	if obj, _ := toolOut["object"].(map[string]any); obj == nil || obj["range"] != "30d" {
+		t.Fatalf("只读统计同键新参数应返回新结果(30d): %+v", toolOut)
 	}
 
 	// 健康检查只含聚合摘要。

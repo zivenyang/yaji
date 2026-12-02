@@ -24,6 +24,7 @@ import (
 	"yaji/internal/ids"
 	"yaji/internal/ldap"
 	"yaji/internal/model"
+	"yaji/internal/policy"
 	"yaji/internal/registry"
 	"yaji/internal/storage"
 )
@@ -366,6 +367,7 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 		}
 		actor, authErr := s.Auth.Resolve(r)
 		if authErr != nil {
+			httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
 			httpx.WriteError(w, r, authErr)
 			return
 		}

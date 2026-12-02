@@ -39,9 +39,9 @@
 **自然日与时区：** 全部 UTC；API 返回 `timezone:"UTC"`。P3 不做本地时区换算。
 **数据截止：** worker 每个周期更新 `analytics_job_state`；API 返回 `dataThrough`（已聚合到的最新 UTC 日）与 `lastAggregatedAt`（最近一次成功聚合的 UTC 时间）；页面显示「数据截至 …（UTC）」，不伪造实时。
 
-## 3. 迁移 0014（冻结）
+## 3. 迁移 0014 + 0015（冻结）
 
-文件：`backend/migrations/0014_p3_analytics.sql`，迁移器事务包裹。
+文件：`backend/migrations/0014_p3_analytics.sql` 与整改迁移 `0015_p3_remediation.sql`，迁移器事务包裹。
 
 - `analytics_events.recorded_at timestamptz not null default now()` + 索引；历史 `work.view.source` 的 `web/''` 归一为 `direct`。
 - `work_stats_daily(work_id,day,views,viewers,previews,installs,installers,forks,likes,bookmarks,issues_opened,comments,updated_at)` PK `(work_id,day)`，全量非负 check；`day` 索引。
@@ -49,21 +49,24 @@
 - `work_stats_daily_referrers(work_id,day,source,views,viewers,updated_at)` PK `(work_id,day,source)`；source check 只允许四个枚举或 `external:<domain>`（小写、≤120）。
 - `work_stats_baseline(work_id,views,installs,captured_at,updated_at)`：迁移时 `baseline = max(0, works 计数 − 现存事件数)`；删除 24 个月前的日表前把数值并入 baseline。
 - `analytics_job_state(job,status,last_aggregated_day,last_run_at,last_success_at,last_error,detail jsonb,updated_at)`，种子行 `aggregate`/`cleanup`。
-- 空库 `0001→0014`、P2 库 `0013→0014` 均通过；失败整体回滚。
+- 0015 只增列：`work_stats_daily.raw_retained`（该 work/day raw 是否仍完整）、`covered_through`（上次聚合覆盖到的 run 开始时间），并删除旧候选把只读统计写入的 MCP 幂等快照。
+- 空库 `0001→0015`、P2 库 `0013→0015` 均通过；失败整体回滚。
 
 ## 4. 聚合 worker（冻结）
 
 包：`backend/internal/stats`；命令：`backend/cmd/yaji-analytics`；`yajid` 启动后台 goroutine。CLI 支持 `-mode aggregate|cleanup|all`、`-dry-run`、`-now <RFC3339>`，用于首轮/演练。
 
-- **窗口：** 每次重算「UTC 今天向前 7 天」∪「`analytics_events` 中尚无日表行的日期」∪「上次聚合开始后新到事件（`recorded_at >= 上次聚合开始时间`）所在日期」，对目标日期整日先删后插。首轮自动覆盖 `analytics_events` 现存全部事件日期（没有 `YAJI_ANALYTICS_BACKFILL_DAYS` 配置；正常保留 30 天，故通常 ≤30 天），以与 0014 的 baseline 扣减口径一致；不全表重算。
+- **窗口（2026-12-02 整改）：** 每轮处理「UTC 今天向前 30 天」∪「`analytics_events` 仍存续的全部离散事件日期」，按**离散 day** 处理，绝不把 min..max 展开成连续区间。raw 完整（`raw_retained=true`）的 work/day 整日重建；raw 已清理（`raw_retained=false`）的 work/day 只并入 `covered_through` 之后的新事件，并刷新关系表计数。因此清理后迟到事件不会被丢，补算一天也不会用残缺 raw 覆盖中间日。
 - **幂等：** 单事务内对目标 day 先删后插（日表 upsert 语义，只影响目标窗口）；重复运行结果一致。
-- **锁：** `pg_try_advisory_xact_lock`；聚合 `77802132`、清理 `77802133`；拿不到锁跳过本轮并记状态，不报错。
-- **一致性：** 聚合事务 `repeatable read`；事务内用 `clock_timestamp()` 记录 `aggStart` 供状态/日志，日聚合与对账都以事务快照为准。
+- **锁：** `pg_try_advisory_xact_lock`；聚合与清理**共用** `77802132`（整改 A3），保证两个作业绝不交错；拿不到锁跳过本轮并记状态（dry-run 不写状态），不报错。
+- **一致性：** 聚合事务 `repeatable read`；事务内用 `clock_timestamp()` 记录 `aggStart` 供状态/日志；日聚合、版本/来源日表与成功水位在**同一事务**提交，状态写失败则整轮回滚（A7）。
 - **对账：** 在聚合快照内比较 `works.view_count/install_count` 与 `baseline + sum(work_stats_daily)`；仅当 works 计数仍等于快照旧值时更新（乐观 CAS）。快照后发生的实时自增会让 CAS 失败并跳过，绝不覆盖实时计数；下一次运行自然收敛。
 - **失败隔离：** 任何聚合/清理失败只写 `analytics_job_state.last_error` 与日志，不阻断浏览/下载/API 主流程。
-- **留存（cleanup）：** 原始事件默认 `occurred_at < now−30d` **且其 UTC 日期已有日聚合行**才删除（worker 停机导致日表缺失时保留原始事件，防止先删数据永久丢失）；`analytics_seen.bucket_date < now−30d`；日表 `day < now−24 months`；删除 `work_stats_daily` 前把 views/installs 并入 baseline；版本/来源日表直接删。支持 dry-run（`go run ./cmd/yaji-analytics -mode cleanup -dry-run`，只统计不写库）；管理端仅查看清理状态，不提供触发删除的入口。
+- **留存（cleanup，整改 A1/A3/A5/A7）：** 原始事件默认 `occurred_at < now−30d`、`recorded_at` 早于最近一次成功聚合的 run 开始时间、且其 work/UTC 日已有日表行才删除；删除前先把该日 `raw_retained=false`。`analytics_seen.bucket_date < now−30d`；日表 `day < now−24 months`；用 `delete ... returning` 的同一批日表行并入 baseline（不再先读后删）；版本/来源日表直接删。清理与数据/状态同一事务提交。
+- **dry-run：** 只读事务，不迁移、不写 job 状态；未迁移 schema 明确报错。`go run ./cmd/yaji-analytics -mode cleanup -dry-run`。
+- **旧命令：** `yaji-analytics-cleanup` 不再执行迁移；检测到 P3 schema（`analytics_job_state`）时退出 2，禁止在 P3 库删 raw。P3 生产只能用 `yaji-analytics`。
 - **配置：** `YAJI_ANALYTICS_ENABLED`（true）、`YAJI_ANALYTICS_INTERVAL`（5m）、`YAJI_ANALYTICS_LOOKBACK_DAYS`（7）、`YAJI_ANALYTICS_EVENT_RETENTION_DAYS`（30）、`YAJI_ANALYTICS_AGGREGATE_RETENTION_MONTHS`（24）、`YAJI_ANALYTICS_CLEANUP_INTERVAL`（24h）。**约束：** 事件保留天数不得小于重算窗口；配置加载与 `stats.Options` 都会把 retention clamp 到 ≥ lookback，避免用已清理事件覆盖旧日聚合。
-- **旧命令：** `yaji-analytics-cleanup` 仅保留为 P1 原始事件清理工具并打印告警；P3 生产必须用 `yaji-analytics -mode cleanup`（只删已聚合日期的原始事件，并处理 24 个月 baseline）。**没有** `YAJI_ANALYTICS_BACKFILL_DAYS`：首轮自动回填 `analytics_events` 现存全部事件日期以匹配 baseline。
+- **首轮回填：** **没有** `YAJI_ANALYTICS_BACKFILL_DAYS`：首轮处理现存 raw 事件日期与最近 30 天以匹配 baseline；旧命令不得在 P3 库运行。
 - **状态：** `/healthz` 返回 `analytics{enabled,status,lastAggregatedDay,lastRunAt}`（不含错误详情）；`/api/admin/analytics` 返回完整状态/最近错误/清理摘要；不含个体数据。
 
 ## 5. 来源分类（冻结）

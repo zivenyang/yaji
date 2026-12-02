@@ -73,59 +73,6 @@ type Result struct {
 	FinishedAt       time.Time
 }
 
-// dayRange 返回本次需要重算的 UTC 日窗口（闭区间）。
-//
-// 规则：
-//  1. 最近 LookbackDays 天（含今日）总是重算，吸收迟到事件；
-//  2. 原始事件里存在、但日表还没有任何行的日期，从最早缺失日开始回填（通常 ≤30 天）。
-//     首轮必须把现存全部事件日期纳入，才能与 0014 的 baseline 扣减口径一致。
-func dayRange(ctx context.Context, q db.Queryer, now time.Time, opts Options, previousStart time.Time) (time.Time, time.Time, error) {
-	today := utcDay(now)
-	recentStart := today.AddDate(0, 0, -(opts.LookbackDays - 1))
-	start := recentStart
-
-	// 目标日期 = 日表缺失的日期 ∪ 上次聚合开始后仍有事件写入的日期。
-	// 对目标日期整日重算（先删后插），因此“上次开始后写入的迟到事件”会被吸收；
-	// previousStart 为零表示首轮，此时等价于全部现存事件日期。
-	var earliest *time.Time
-	err := q.QueryRow(ctx, `
-		select min(d.day)
-		  from (
-		        select distinct (occurred_at at time zone 'UTC')::date as day
-		          from analytics_events e
-		         where not exists (select 1 from work_stats_daily wd where wd.day = (e.occurred_at at time zone 'UTC')::date)
-		        union
-		        select distinct (occurred_at at time zone 'UTC')::date as day
-		          from analytics_events
-		         where recorded_at >= $1
-		       ) d`, previousStart).
-		Scan(&earliest)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return time.Time{}, time.Time{}, fmt.Errorf("查询待重算日期失败: %w", err)
-	}
-	if earliest != nil {
-		missing := utcDay(*earliest)
-		if missing.Before(start) {
-			start = missing
-		}
-	}
-	return start, today, nil
-}
-
-// previousAggregateStart 读取上次聚合开始时间（用于定位“上次之后写入的迟到事件”）。
-// 首次运行/状态缺失返回零值；读取失败不阻断聚合。
-func previousAggregateStart(ctx context.Context, q db.Queryer) time.Time {
-	var raw string
-	if err := q.QueryRow(ctx, `select coalesce(detail->>'startedAt', '') from analytics_job_state where job = 'aggregate'`).Scan(&raw); err != nil || raw == "" {
-		return time.Time{}
-	}
-	t, err := time.Parse(time.RFC3339Nano, raw)
-	if err != nil {
-		return time.Time{}
-	}
-	return t.UTC()
-}
-
 // utcDay 返回 t 所在 UTC 自然日的零时。
 func utcDay(t time.Time) time.Time {
 	t = t.UTC()
@@ -135,21 +82,24 @@ func utcDay(t time.Time) time.Time {
 // dayString 返回 UTC 日期（YYYY-MM-DD）。
 func dayString(t time.Time) string { return utcDay(t).Format("2006-01-02") }
 
-// Aggregate 重算最近窗口的作品/版本/来源日聚合，并对账 works 累计计数。
+// Aggregate 重算活跃窗口与仍存续 raw 事件的离散 UTC 日期，并对账 works 累计计数。
 //
-// 幂等：事务内只删除并重建目标日期窗口（最近 7 天 + 首轮缺失日），重复执行结果一致。
-// 并发：事务级 advisory lock 保证同一时刻只有一个聚合器；拿不到锁返回 Skipped=true。
-// 一致性：聚合事务使用 repeatable read；对账以该快照的 works 计数为 CAS 旧值，
-// 任何并发事件自增都会使 CAS 失败并跳过（下一轮收敛），绝不覆盖实时计数。
+// 关键不变量：
+//   - 只处理 targetDays 的离散日期，绝不按 min..max 展开，避免用已清理 raw 覆盖中间日；
+//   - raw_retained=true 的 work/day 整日重建；false 的只并入 covered_through 后的新事件
+//     并刷新关系表计数（见 aggregate_days.go）；
+//   - 日表、版本/来源表与 job 成功水位在同一个事务提交；状态写失败则整体回滚。
 func Aggregate(ctx context.Context, store *db.Store, now time.Time, opts Options) (Result, error) {
 	if store == nil {
 		return Result{}, errors.New("stats: nil store")
 	}
 	opts = opts.normalized()
+	if err := validateRetention(opts); err != nil {
+		return Result{}, err
+	}
 	now = now.UTC()
 	runStartedAt := time.Now().UTC()
 	res := Result{StartedAt: runStartedAt}
-	previousStart := previousAggregateStart(ctx, store)
 
 	tx, err := store.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	if err != nil {
@@ -167,66 +117,62 @@ func Aggregate(ctx context.Context, store *db.Store, now time.Time, opts Options
 		_ = recordJobSkipped(ctx, store, "aggregate")
 		return res, nil
 	}
-	// 快照已在上一句建立；clock_timestamp 是快照之后的时间，用于日志/状态。
 	var aggStart time.Time
 	if err := tx.QueryRow(ctx, `select clock_timestamp()`).Scan(&aggStart); err != nil {
 		return res, fmt.Errorf("读取聚合时间失败: %w", err)
 	}
-
-	startDay, endDay, err := dayRange(ctx, tx, now, opts, previousStart)
+	targets, err := targetDays(ctx, tx, now, opts)
 	if err != nil {
 		return res, err
 	}
-	res.StartDay, res.EndDay = startDay, endDay
-	startTS := startDay
-	endTS := endDay.AddDate(0, 0, 1)
-
-	if _, err := tx.Exec(ctx, `delete from work_stats_daily where day >= $1 and day <= $2`, startDay, endDay); err != nil {
-		return res, fmt.Errorf("清理作品日聚合窗口失败: %w", err)
+	if len(targets) > 0 {
+		res.StartDay, res.EndDay = targets[0], targets[len(targets)-1]
+	} else {
+		today := utcDay(now)
+		res.StartDay, res.EndDay = today, today
 	}
-	if _, err := tx.Exec(ctx, `delete from work_version_stats_daily where day >= $1 and day <= $2`, startDay, endDay); err != nil {
-		return res, fmt.Errorf("清理版本日聚合窗口失败: %w", err)
+	for _, day := range targets {
+		partial, perr := dayHasPartial(ctx, tx, day)
+		if perr != nil {
+			return res, fmt.Errorf("读取日聚合覆盖状态失败: %w", perr)
+		}
+		var w, v, r int64
+		if partial {
+			w, v, r, err = rebuildPartialDay(ctx, tx, day, runStartedAt)
+		} else {
+			w, v, r, err = fullRebuildDay(ctx, tx, day, runStartedAt)
+		}
+		if err != nil {
+			return res, fmt.Errorf("重算 %s 失败: %w", dayString(day), err)
+		}
+		res.WorkRows += w
+		res.VersionRows += v
+		res.ReferrerRows += r
 	}
-	if _, err := tx.Exec(ctx, `delete from work_stats_daily_referrers where day >= $1 and day <= $2`, startDay, endDay); err != nil {
-		return res, fmt.Errorf("清理来源日聚合窗口失败: %w", err)
-	}
-
-	tag, err := tx.Exec(ctx, aggregateWorkDailySQL, startTS, endTS)
-	if err != nil {
-		return res, fmt.Errorf("写入作品日聚合失败: %w", err)
-	}
-	res.WorkRows = tag.RowsAffected()
-
-	tag, err = tx.Exec(ctx, aggregateVersionDailySQL, startTS, endTS)
-	if err != nil {
-		return res, fmt.Errorf("写入版本日聚合失败: %w", err)
-	}
-	res.VersionRows = tag.RowsAffected()
-
-	tag, err = tx.Exec(ctx, aggregateReferrerDailySQL, startTS, endTS)
-	if err != nil {
-		return res, fmt.Errorf("写入来源日聚合失败: %w", err)
-	}
-	res.ReferrerRows = tag.RowsAffected()
-
 	drift, err := collectDrift(ctx, tx)
 	if err != nil {
 		return res, fmt.Errorf("读取计数对账差异失败: %w", err)
 	}
 	res.DriftCandidates = int64(len(drift))
+	res.FinishedAt = time.Now().UTC()
 
+	// A7：日聚合与成功水位同事务提交；状态写失败则整轮回滚，不能出现“数据已发布但状态 idle”。
+	if err := recordAggregateSuccessTx(ctx, tx, res, aggStart); err != nil {
+		return res, fmt.Errorf("写入聚合作业状态失败（已回滚日聚合）: %w", err)
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return res, fmt.Errorf("提交聚合事务失败: %w", err)
 	}
-	res.FinishedAt = time.Now().UTC()
 
-	// 日聚合已提交；对账失败不回滚日表，只记录状态/日志。
+	// 对账是提交后的 works 精准 CAS；失败只把状态降级为 error，不回滚已发布日表。
 	applied, skipped, rerr := applyDrift(ctx, store, drift)
 	res.ReconciledWorks, res.ReconcileSkipped = applied, skipped
 	if rerr != nil {
 		res.ReconcileError = rerr.Error()
+		_ = recordAggregateReconcileError(ctx, store, rerr)
+	} else if applied+skipped > 0 {
+		_ = updateAggregateReconcileDetail(ctx, store, res)
 	}
-	_ = recordAggregateSuccess(ctx, store, res, aggStart)
 	return res, nil
 }
 
@@ -287,12 +233,12 @@ base as (
 )
 insert into work_stats_daily
     (work_id, day, views, viewers, previews, installs, installers,
-     forks, likes, bookmarks, issues_opened, comments, updated_at)
+     forks, likes, bookmarks, issues_opened, comments, raw_retained, covered_through, updated_at)
 select b.work_id, b.day,
        coalesce(ev.views, 0), coalesce(ev.viewers, 0), coalesce(ev.previews, 0),
        coalesce(ev.installs, 0), coalesce(ev.installers, 0),
        coalesce(fk.forks, 0), coalesce(lk.likes, 0), coalesce(bm.bookmarks, 0),
-       coalesce(iss.issues_opened, 0), coalesce(cm.comments, 0), now()
+       coalesce(iss.issues_opened, 0), coalesce(cm.comments, 0), true, $3, now()
   from base b
   left join ev on ev.work_id = b.work_id and ev.day = b.day
   left join fk on fk.work_id = b.work_id and fk.day = b.day
@@ -304,7 +250,8 @@ on conflict (work_id, day) do update set
     views = excluded.views, viewers = excluded.viewers, previews = excluded.previews,
     installs = excluded.installs, installers = excluded.installers,
     forks = excluded.forks, likes = excluded.likes, bookmarks = excluded.bookmarks,
-    issues_opened = excluded.issues_opened, comments = excluded.comments, updated_at = now()`
+    issues_opened = excluded.issues_opened, comments = excluded.comments,
+    raw_retained = true, covered_through = excluded.covered_through, updated_at = now()`
 
 // aggregateVersionDailySQL 版本级 views/installs/installers。
 const aggregateVersionDailySQL = `
@@ -329,7 +276,7 @@ select work_id,
        (occurred_at at time zone 'UTC')::date as day,
        case
          when source in ('feed', 'search', 'user', 'direct') then source
-         when source ~ '^external:[a-z0-9.-]{1,120}$' then source
+         when source ~ '^external:[a-z0-9.-]{1,120}$' and source !~ '^external:[0-9.]+$' then source
          else 'direct'
        end as source,
        count(*) as views,
@@ -445,8 +392,8 @@ func LoadState(ctx context.Context, q db.Queryer, job string) (AggregateState, e
 }
 
 // recordAggregateSuccess 写入聚合成功状态。失败只由调用方忽略/记日志，不影响主流程。
-func recordAggregateSuccess(ctx context.Context, store *db.Store, res Result, aggStart time.Time) error {
-	detail, _ := json.Marshal(map[string]any{
+func aggregateDetail(res Result, aggStart time.Time) map[string]any {
+	return map[string]any{
 		"lookbackStart":    dayString(res.StartDay),
 		"lookbackEnd":      dayString(res.EndDay),
 		"workRows":         res.WorkRows,
@@ -457,25 +404,51 @@ func recordAggregateSuccess(ctx context.Context, store *db.Store, res Result, ag
 		"reconcileSkipped": res.ReconcileSkipped,
 		"aggStart":         aggStart.UTC().Format(time.RFC3339Nano),
 		"startedAt":        res.StartedAt.UTC().Format(time.RFC3339Nano),
-	})
-	// 日聚合成功但对账失败时状态必须为 error：不能把不完整对账伪装成 ok。
-	status, lastErr := "ok", ""
-	if res.ReconcileError != "" {
-		status, lastErr = "error", res.ReconcileError
-		if len(lastErr) > 2000 {
-			lastErr = lastErr[:2000]
-		}
 	}
-	_, err := store.Exec(ctx, `
+}
+
+// recordAggregateSuccessTx 在聚合事务内写成功水位；失败必须回滚日表，避免数据已发布但状态 idle。
+func recordAggregateSuccessTx(ctx context.Context, q db.Queryer, res Result, aggStart time.Time) error {
+	detail, _ := json.Marshal(aggregateDetail(res, aggStart))
+	_, err := q.Exec(ctx, `
 		insert into analytics_job_state
 		    (job, status, last_aggregated_day, last_run_at, last_success_at, last_error, detail, updated_at)
-		values ('aggregate', $4, $1, $2, $2, $5, $3::jsonb, now())
+		values ('aggregate', 'ok', $1, $2, $2, '', $3::jsonb, now())
 		on conflict (job) do update set
-		    status = excluded.status, last_aggregated_day = excluded.last_aggregated_day,
-		    last_run_at = excluded.last_run_at,
-		    last_success_at = case when excluded.status = 'ok' then excluded.last_success_at else analytics_job_state.last_success_at end,
-		    last_error = excluded.last_error, detail = excluded.detail, updated_at = now()`,
-		utcDay(res.EndDay), res.FinishedAt, string(detail), status, lastErr)
+		    status = 'ok', last_aggregated_day = excluded.last_aggregated_day,
+		    last_run_at = excluded.last_run_at, last_success_at = excluded.last_success_at,
+		    last_error = '', detail = excluded.detail, updated_at = now()`,
+		utcDay(res.EndDay), res.FinishedAt, string(detail))
+	return err
+}
+
+// recordAggregateReconcileError 在对账失败时把作业状态降级；日表/成功水位已提交，不回滚。
+func recordAggregateReconcileError(ctx context.Context, store *db.Store, cause error) error {
+	msg := ""
+	if cause != nil {
+		msg = cause.Error()
+	}
+	if len(msg) > 2000 {
+		msg = msg[:2000]
+	}
+	_, err := store.Exec(ctx, `
+		update analytics_job_state set status='error', last_error=$1, updated_at=now()
+		 where job='aggregate'`, msg)
+	return err
+}
+
+// updateAggregateReconcileDetail 把对账结果并入状态 detail（不改变成功水位/状态）。
+func updateAggregateReconcileDetail(ctx context.Context, store *db.Store, res Result) error {
+	detail, _ := json.Marshal(map[string]any{
+		"reconciledWorks":  res.ReconciledWorks,
+		"reconcileSkipped": res.ReconcileSkipped,
+		"reconcileError":   res.ReconcileError,
+		"finishedAt":       res.FinishedAt.UTC().Format(time.RFC3339Nano),
+	})
+	_, err := store.Exec(ctx, `
+		update analytics_job_state
+		   set detail = coalesce(detail, '{}'::jsonb) || $1::jsonb, updated_at=now()
+		 where job='aggregate'`, string(detail))
 	return err
 }
 

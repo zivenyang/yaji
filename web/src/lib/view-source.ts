@@ -12,6 +12,11 @@ export const viewSourceHeader = 'X-Yaji-Referrer-Source'
 
 const externalHostRe = /^[a-z0-9](?:[a-z0-9.-]{0,118}[a-z0-9])?$/
 
+/** Only the work detail route itself (not issues/analytics/files) counts as a view entry. */
+export function isWorkDetailPath(pathname: string): boolean {
+  return /^\/works\/[^/]+\/?$/.test(pathname)
+}
+
 /** Classify a same-tab internal URL path (without raw URL persistence). */
 export function classifyViewPath(pathname: string, search = ''): string {
   const query = search.startsWith('?') ? search.slice(1) : search
@@ -48,8 +53,9 @@ function classifyExternalHost(hostname: string): string | undefined {
 export function classifyLinkClick(href: string, currentPath: string, currentSearch: string, origin: string): string | undefined {
   try {
     const target = new URL(href, origin)
-    if (target.origin === origin) return classifyViewPath(currentPath, currentSearch)
-    return classifyExternalHost(target.hostname)
+    if (target.origin !== origin) return classifyExternalHost(target.hostname)
+    if (!isWorkDetailPath(target.pathname)) return undefined
+    return classifyViewPath(currentPath, currentSearch)
   } catch {
     return undefined
   }
@@ -60,16 +66,28 @@ function saveSource(source: string | undefined): void {
   try { sessionStorage.setItem(viewSourceStorageKey, source) } catch { /* private mode */ }
 }
 
+function clearSource(): void {
+  try { sessionStorage.removeItem(viewSourceStorageKey) } catch { /* private mode */ }
+}
+
 /** Remember document.referrer and the last clicked in-app link (capture phase). */
 export function installViewSourceTracking(): void {
   if (typeof document === 'undefined' || typeof window === 'undefined') return
   try {
     saveSource(classifyViewUrl(document.referrer, window.location.origin))
     document.addEventListener('click', event => {
+      // 新标签/新窗口/中键不是同 tab 详情导航，不能把来源留给之后的详情页。
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        clearSource()
+        return
+      }
       const target = event.target
       const anchor = target instanceof Element ? target.closest('a[href]') : null
       if (!(anchor instanceof HTMLAnchorElement)) return
-      saveSource(classifyLinkClick(anchor.href, window.location.pathname, window.location.search, window.location.origin))
+      const source = classifyLinkClick(anchor.href, window.location.pathname, window.location.search, window.location.origin)
+      // 只有同 tab 站内详情导航才携带分类；出站/新窗口/其他站内页面一律清空待消费值。
+      if (source && !source.startsWith('external:')) saveSource(source)
+      else clearSource()
     }, true)
   } catch {
     // Tracking must never break navigation.

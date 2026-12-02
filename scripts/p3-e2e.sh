@@ -48,6 +48,10 @@ BASE_URL="${BASE_URL:-${YAJI_BASE_URL:-${YAJI_E2E_BASE_URL:-}}}"
 BASE_URL="${BASE_URL%/}"
 DB_URL="${YAJI_DATABASE_URL:-${DATABASE_URL:-}}"
 STRICT="${YAJI_E2E_STRICT:-1}"
+case "$STRICT" in
+  0|1) ;;
+  *) printf 'FAIL  YAJI_E2E_STRICT 只能是 0 或 1（当前 %q）\n' "$STRICT" >&2; exit 2 ;;
+esac
 EXPECT_INSTANCE_ID="${YAJI_E2E_EXPECT_INSTANCE_ID:-}"
 ALLOW_REMOTE_DB="${YAJI_E2E_ALLOW_REMOTE_DB:-0}"
 DEV_PASSWORD="${YAJI_DEV_PASSWORD:-yaji-dev-only}"
@@ -193,6 +197,10 @@ PY
       ;;
   esac
 
+  if [[ -e "$OUT" ]]; then
+    printf 'FAIL  证据目录已存在，拒绝复用：%s\n' "$OUT" >&2
+    exit 2
+  fi
   mkdir -p "$OUT" "$RESP_DIR" || die "无法创建证据目录 $OUT"
   : >"$OUT/summary.txt"
   cat >"$OUT/env.txt" <<EOF
@@ -1498,9 +1506,13 @@ patterns = [
     re.compile(r"mozilla/", re.I),
     re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b"),
     re.compile(r"https?://", re.I),
+    re.compile(r"\b(?:[0-9a-f]{1,4}:){2,7}[0-9a-f]{1,4}\b", re.I),
 ]
+files = [name for name in sorted(os.listdir(root)) if os.path.isfile(os.path.join(root, name))]
+if not files:
+    raise SystemExit("响应目录为空：拒绝把空审计当通过")
 bad = []
-for name in sorted(os.listdir(root)):
+for name in files:
     path = os.path.join(root, name)
     if not os.path.isfile(path):
         continue
@@ -1513,7 +1525,7 @@ for name in sorted(os.listdir(root)):
             bad.append(f"{name}: {rx.pattern}")
 if bad:
     raise SystemExit("发现敏感内容：\n  " + "\n  ".join(bad))
-print(f"OK（{len(os.listdir(root))} 个响应/CSV 文件）")
+print(f"OK（{len(files)} 个响应/CSV 文件）")
 PY
 pass "API/MCP 响应与 CSV 无 visitor_key/actor_id/UA/IP/原始 URL"
 

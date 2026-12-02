@@ -240,6 +240,12 @@ func fromGetter(get func(string) string) (*Config, error) {
 	if cfg.AnalyticsAggregateRetentionMonth > 120 {
 		cfg.AnalyticsAggregateRetentionMonth = 120
 	}
+	// 不安全组合：日聚合保留期短于 raw 保留期 + 重算窗口时，已归档到 baseline 的
+	// 事件仍留在 raw，下一轮可能被重新补算，造成 lifetime 重复入账。
+	if cfg.AnalyticsAggregateRetentionMonth*28 < cfg.AnalyticsEventRetentionDays+cfg.AnalyticsLookbackDays {
+		return nil, fmt.Errorf("YAJI_ANALYTICS_AGGREGATE_RETENTION_MONTHS=%d 太短：必须覆盖 EVENT_RETENTION_DAYS=%d + LOOKBACK_DAYS=%d",
+			cfg.AnalyticsAggregateRetentionMonth, cfg.AnalyticsEventRetentionDays, cfg.AnalyticsLookbackDays)
+	}
 	if cfg.LDAPEnabled {
 		u, err := url.Parse(cfg.LDAPURL)
 		if err != nil || u.Host == "" {

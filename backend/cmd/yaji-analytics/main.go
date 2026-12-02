@@ -51,6 +51,10 @@ func main() {
 		}
 		now = parsed.UTC()
 	}
+	if *dryRun && *mode != "cleanup" {
+		logger.Error("-dry-run 只允许 -mode cleanup（dry-run 不得执行迁移/聚合）")
+		os.Exit(2)
+	}
 	opts := stats.Options{
 		LookbackDays:             cfg.AnalyticsLookbackDays,
 		EventRetentionDays:       cfg.AnalyticsEventRetentionDays,
@@ -74,7 +78,14 @@ func main() {
 		os.Exit(1)
 	}
 	defer store.Close()
-	if err := db.Migrate(ctx, store); err != nil {
+	if *dryRun {
+		// 只读演练：不迁移、不写状态；schema 未就绪时明确失败。
+		var ok bool
+		if err := store.QueryRow(ctx, `select to_regclass('work_stats_daily') is not null`).Scan(&ok); err != nil || !ok {
+			logger.Error("dry-run 需要已迁移的 P3 schema（work_stats_daily 不存在）；先由 yajid 完成迁移", "error", err)
+			os.Exit(2)
+		}
+	} else if err := db.Migrate(ctx, store); err != nil {
 		logger.Error("执行迁移失败", "error", err)
 		os.Exit(1)
 	}

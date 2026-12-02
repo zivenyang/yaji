@@ -167,6 +167,10 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, name string, args 
 		argMap = map[string]json.RawMessage{}
 	}
 	delete(argMap, "idempotency_key")
+	if IsReadOnlyAnalyticsTool(name) {
+		// 只读统计不写幂等快照；否则作品删除/清理后仍可从旧快照重放。
+		idemKey = ""
+	}
 	canonical, _ := json.Marshal(argMap)
 	ctx := context.WithValue(r.Context(), agentToolContextKey{}, true)
 	if idemKey == "" {
@@ -443,6 +447,15 @@ func (s *Server) executeTool(r *http.Request, actor *auth.Actor, name string, ca
 		return statusCode, nil, te
 	}
 	objectID := extractObjectID(body)
+	if IsReadOnlyAnalyticsTool(name) {
+		// 统计响应里的 versions[].versionId 不能被递归扫描误当成对象主键。
+		objectID = ""
+		if name == "yaji_get_work_analytics" {
+			if work, _ := body["work"].(map[string]any); work != nil {
+				objectID, _ = work["id"].(string)
+			}
+		}
+	}
 	status := toolStatus(name, body)
 	next := toolNextSteps(name, status)
 	result := map[string]any{

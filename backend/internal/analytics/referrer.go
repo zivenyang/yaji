@@ -1,6 +1,7 @@
 package analytics
 
 import (
+	"net"
 	"net/url"
 	"regexp"
 	"strings"
@@ -49,7 +50,7 @@ func ClassifyReferrer(referer, publicOrigin string) string {
 		}
 	}
 	host := strings.ToLower(strings.TrimSuffix(ref.Hostname(), "."))
-	if host == "" || len(host) > 120 || !externalHostRe.MatchString(host) {
+	if host == "" || len(host) > 120 || !externalHostRe.MatchString(host) || net.ParseIP(host) != nil {
 		return "direct"
 	}
 	return "external:" + host
@@ -63,7 +64,7 @@ func IsValidReferrerSource(source string) bool {
 	}
 	if strings.HasPrefix(source, "external:") {
 		host := strings.TrimPrefix(source, "external:")
-		return len(host) <= 120 && externalHostRe.MatchString(host)
+		return len(host) <= 120 && externalHostRe.MatchString(host) && net.ParseIP(host) == nil
 	}
 	return false
 }

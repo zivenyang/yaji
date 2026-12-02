@@ -36,6 +36,17 @@ func (s *Server) P3Tools() []mcp.Tool {
 	}
 }
 
+// IsReadOnlyAnalyticsTool 标记只读 P3 统计工具：不进入写幂等/结果持久化，
+// 避免删除作品或留存清理后仍能重放旧聚合。
+func IsReadOnlyAnalyticsTool(name string) bool {
+	switch name {
+	case "yaji_get_account_analytics", "yaji_get_work_analytics":
+		return true
+	default:
+		return false
+	}
+}
+
 // DispatchP3Tool 把 P3 工具参数映射为 HTTP 内部调用。
 func (s *Server) DispatchP3Tool(r *http.Request, actor *auth.Actor, name string, args json.RawMessage) (status int, body map[string]any, terr *mcp.ToolError, handled bool) {
 	if actor == nil {
@@ -62,8 +73,14 @@ func (s *Server) DispatchP3Tool(r *http.Request, actor *auth.Actor, name string,
 		return v
 	}
 	rangeParam := url.Values{}
-	if v := get("range"); v != "" {
-		rangeParam.Set("range", v)
+	if raw, ok := a["range"]; ok {
+		var v string
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return 0, nil, badToolArgs("range 必须是字符串 7d/30d/90d"), true
+		}
+		if v != "" {
+			rangeParam.Set("range", v)
+		}
 	}
 	switch name {
 	case "yaji_get_account_analytics":

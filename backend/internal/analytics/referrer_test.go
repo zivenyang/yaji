@@ -19,6 +19,8 @@ func TestClassifyReferrer(t *testing.T) {
 		{"外站域名", "https://news.example.org/post/1?a=1", "external:news.example.org"},
 		{"外站带端口", "https://News.Example.org:8443/post", "external:news.example.org"},
 		{"外站非法域名", "https://bad host/path", "direct"},
+		{"外站 IPv4 不落域名", "https://203.0.113.9/a", "direct"},
+		{"外站 IPv6 不落域名", "https://[2001:db8::1]/a", "direct"},
 		{"外站无 host", "not a url", "direct"},
 		{"http 与 https 不同源", "http://yaji.example.com/", "external:yaji.example.com"},
 		{"同源子路径", origin + "/users/usr_1/works", "user"},
@@ -39,5 +41,16 @@ func TestClassifyReferrerNeverLeaksPathOrQuery(t *testing.T) {
 	got := ClassifyReferrer("https://external.example.com/a/b?token=secret#frag", "https://yaji.example.com")
 	if got != "external:external.example.com" {
 		t.Fatalf("外站来源只应保留域名，实际 %q", got)
+	}
+}
+
+func TestReferrerSourceRejectsIPLiterals(t *testing.T) {
+	for _, source := range []string{"external:203.0.113.9", "external:[2001:db8::1]", "external:2001:db8::1"} {
+		if IsValidReferrerSource(source) {
+			t.Fatalf("来源白名单不得接受 IP 字面量: %q", source)
+		}
+	}
+	if !IsValidReferrerSource("external:news.example.org") {
+		t.Fatal("合法外站域名应通过")
 	}
 }

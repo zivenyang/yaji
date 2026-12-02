@@ -28,6 +28,9 @@ test('internal link clicks inherit the current page category, not the destinatio
   assert.equal(classifyLinkClick('/works/wk_1', '/users/usr_1', '', origin), 'user')
   assert.equal(classifyLinkClick(`${origin}/works/wk_1`, '/works/wk_2', '', origin), 'direct')
   assert.equal(classifyLinkClick('https://news.example.org/a/b?x=1', '/works/wk_1', '', origin), 'external:news.example.org')
+  assert.equal(classifyLinkClick(`${origin}/studio`, '/', '?q=agent', origin), undefined)
+  assert.equal(classifyLinkClick(`${origin}/works/wk_2/issues`, '/', '?q=agent', origin), undefined)
+  assert.equal(classifyLinkClick(`${origin}/works/wk_2/analytics`, '/', '?q=agent', origin), undefined)
 })
 
 test('classifyViewUrl treats same host over another scheme as external domain', () => {

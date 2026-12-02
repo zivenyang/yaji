@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"yaji/internal/auth"
 	"yaji/internal/db"
 	"yaji/internal/httpx"
 	"yaji/internal/model"
@@ -93,6 +94,20 @@ func (r analyticsDailyRow) metrics() DailyMetrics {
 // 成功、401/403/404/400/500 等所有路径都必须 private,no-store + Vary。
 func setAnalyticsCache(w http.ResponseWriter) {
 	httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
+}
+
+// requireAnalyticsActor 统一统计读权限：Cookie 会话隐含 yaji:read；
+// Bearer/OAuth 必须显式具备 yaji:read。匿名必须在读取任何作品/计数之前 401，
+// 避免用 404 区分 private 作品是否存在。
+func (s *Server) requireAnalyticsActor(r *http.Request) (*auth.Actor, error) {
+	actor, err := s.requireUser(r)
+	if err != nil {
+		return nil, err
+	}
+	if !actor.HasScope(auth.ScopeRead) {
+		return nil, httpx.Err(http.StatusForbidden, "insufficient_scope", "当前授权缺少作用域 yaji:read")
+	}
+	return actor, nil
 }
 
 // analyticsRange 解析并冻结 range 参数。
@@ -224,7 +239,7 @@ type accountAnalyticsResponse struct {
 // handleMyAnalytics 是 GET /api/me/analytics 的入口。
 func (s *Server) handleMyAnalytics(w http.ResponseWriter, r *http.Request) {
 	setAnalyticsCache(w)
-	actor, err := s.requireUser(r)
+	actor, err := s.requireAnalyticsActor(r)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -343,9 +358,16 @@ type workAnalyticsResponse struct {
 // handleWorkAnalytics 是 GET /api/works/{workId}/analytics 的入口。
 func (s *Server) handleWorkAnalytics(w http.ResponseWriter, r *http.Request) {
 	setAnalyticsCache(w)
-	actor := s.actor(r)
+	actor, err := s.requireAnalyticsActor(r)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
 	work, err := s.getWork(r.Context(), r.PathValue("workId"))
 	if err != nil {
+		if ae, ok := err.(*httpx.APIError); ok && ae.HTTPStatus == http.StatusNotFound {
+			err = httpx.Err(http.StatusNotFound, "not_found", "资源不存在")
+		}
 		httpx.WriteError(w, r, err)
 		return
 	}
@@ -507,9 +529,22 @@ var analyticsCSVHeader = []string{
 	"installers", "forks", "likes", "bookmarks", "issues_opened", "comments",
 }
 
+// safeCSVText 防止电子表格公式注入；列保持不变，只把危险前缀文本化。
+func safeCSVText(value string) string {
+	if value == "" {
+		return value
+	}
+	switch value[0] {
+	case '=', '+', '-', '@', '\t', '\r':
+		return "'" + value
+	default:
+		return value
+	}
+}
+
 func analyticsCSVRow(workID, title, day string, m DailyMetrics) []string {
 	return []string{
-		workID, title, day, strconv.FormatInt(m.Views, 10), strconv.FormatInt(m.Viewers, 10),
+		workID, safeCSVText(title), day, strconv.FormatInt(m.Views, 10), strconv.FormatInt(m.Viewers, 10),
 		strconv.FormatInt(m.Previews, 10), strconv.FormatInt(m.Installs, 10),
 		strconv.FormatInt(m.Installers, 10), strconv.FormatInt(m.Forks, 10),
 		strconv.FormatInt(m.Likes, 10), strconv.FormatInt(m.Bookmarks, 10),
@@ -539,7 +574,7 @@ func writeAnalyticsCSV(w http.ResponseWriter, r *http.Request, rangeKey string, 
 // handleMyAnalyticsCSV 是 GET /api/me/analytics/export.csv 的入口。
 func (s *Server) handleMyAnalyticsCSV(w http.ResponseWriter, r *http.Request) {
 	setAnalyticsCache(w)
-	actor, err := s.requireUser(r)
+	actor, err := s.requireAnalyticsActor(r)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -598,9 +633,16 @@ func (s *Server) handleMyAnalyticsCSV(w http.ResponseWriter, r *http.Request) {
 // handleWorkAnalyticsCSV 是 GET /api/works/{workId}/analytics/export.csv 的入口。
 func (s *Server) handleWorkAnalyticsCSV(w http.ResponseWriter, r *http.Request) {
 	setAnalyticsCache(w)
-	actor := s.actor(r)
+	actor, err := s.requireAnalyticsActor(r)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
 	work, err := s.getWork(r.Context(), r.PathValue("workId"))
 	if err != nil {
+		if ae, ok := err.(*httpx.APIError); ok && ae.HTTPStatus == http.StatusNotFound {
+			err = httpx.Err(http.StatusNotFound, "not_found", "资源不存在")
+		}
 		httpx.WriteError(w, r, err)
 		return
 	}

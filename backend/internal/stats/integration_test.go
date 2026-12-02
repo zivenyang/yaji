@@ -225,6 +225,10 @@ func TestCleanupRetentionAndBaseline(t *testing.T) {
 	mustExec(t, store, `insert into analytics_events
 		(id, work_id, event_type, visitor_key, source, occurred_at, recorded_at)
 		values ($1,$2,'work.view','k','direct',$3,$3)`, "evt_p3c_"+unique, workID, oldEventDay)
+	mustExec(t, store, `insert into analytics_job_state (job, status, last_run_at, last_success_at, detail, updated_at)
+		values ('aggregate','ok',now(),now(), jsonb_build_object('startedAt', $1::text), now())
+		on conflict (job) do update set status='ok', last_success_at=now(), detail=excluded.detail`,
+		now.Add(time.Hour).UTC().Format(time.RFC3339Nano))
 	mustExec(t, store, `insert into analytics_seen (visitor_key, work_id, event_type, version_id, bucket_key, bucket_date)
 		values ('k',$1,'work.view','',$2,$3)`, workID,
 		oldEventDay.Format("2006-01-02")+"T00:00", oldEventDay)
@@ -352,5 +356,195 @@ func TestAggregateMultiDayBackfillAndLateWatermark(t *testing.T) {
 	var wViews int64
 	if err := store.QueryRow(ctx, `select view_count from works where id=$1`, workID).Scan(&wViews); err != nil || wViews != 4 {
 		t.Fatalf("works 累计计数应校正为 4: views=%d err=%v", wViews, err)
+	}
+}
+
+func TestRemediationLatePartialAndRelations(t *testing.T) {
+	store := testStore(t)
+	ctx := context.Background()
+	unique := fmt.Sprintf("%d", time.Now().UnixNano())
+	userID := "usr_p3r_" + unique
+	workID := "wk_p3r_" + unique
+	versionID := "ver_p3r_" + unique
+	now := time.Now().UTC()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	oldDay := today.AddDate(0, 0, -40)
+	midDay := today.AddDate(0, 0, -10)
+	relDay := today.AddDate(0, 0, -9)
+
+	mustExec(t, store, `delete from analytics_job_state`)
+	t.Cleanup(func() {
+		_, _ = store.Exec(context.Background(), `delete from works where id=$1`, workID)
+		_, _ = store.Exec(context.Background(), `delete from users where id=$1`, userID)
+		_, _ = store.Exec(context.Background(), `delete from analytics_job_state`)
+	})
+	mustExec(t, store, `insert into users (id, username, display_name, password_hash, role, status, created_at, updated_at)
+		values ($1,$2,'P3 整改测试','x','member','active',now(),now())`, userID, "p3r_"+unique)
+	mustExec(t, store, `insert into works (id, owner_id, title, visibility, slug, created_at, updated_at)
+		values ($1,$2,'P3 整改作品','public',$3,now(),now())`, workID, userID, "p3r-"+unique)
+	mustExec(t, store, `insert into work_versions (id, work_id, semver, status, digest, created_at)
+		values ($1,$2,'1.0.0','published','sha256:test',now())`, versionID, workID)
+	// 1) 40 天前的日表 raw 已清理（raw_retained=false），之后来了迟到事件：只能增量并入。
+	mustExec(t, store, `insert into work_stats_daily
+		(work_id,day,views,installs,raw_retained,covered_through,updated_at)
+		values ($1,$2,1,0,false,$3,now())`, workID, oldDay, now.Add(-time.Hour))
+	// 2) 30 天内、raw 已清理且没有新事件的日：不能被离散重算清零。
+	mustExec(t, store, `insert into work_stats_daily
+		(work_id,day,views,installs,raw_retained,covered_through,updated_at)
+		values ($1,$2,1,0,false,$3,now())`, workID, midDay, now.Add(-time.Hour))
+	mustExec(t, store, `insert into analytics_events
+		(id, work_id, version_id, event_type, visitor_key, source, occurred_at, recorded_at)
+		values ($1,$2,$3,'work.view','late-partial','search',$4,now())`,
+		"evt_p3r_late_"+unique, workID, versionID, oldDay.Add(10*time.Hour))
+	// 3) 10 天前有日表（raw_retained=true），事件 recorded_at 很晚：必须整日重算吸收。
+	mustExec(t, store, `insert into work_stats_daily
+		(work_id,day,views,installs,raw_retained,covered_through,updated_at)
+		values ($1,$2,1,0,true,'epoch',now())`, workID, midDay.AddDate(0, 0, 1))
+	mustExec(t, store, `insert into analytics_events
+		(id, work_id, version_id, event_type, visitor_key, source, occurred_at, recorded_at)
+		values ($1,$2,$3,'work.view','wm-old','direct',$4,$4)`,
+		"evt_p3r_wm_old_"+unique, workID, versionID, midDay.AddDate(0, 0, 1).Add(9*time.Hour))
+	mustExec(t, store, `insert into analytics_events
+		(id, work_id, version_id, event_type, visitor_key, source, occurred_at, recorded_at)
+		values ($1,$2,$3,'work.view','late-watermark', 'direct',$4,now())`,
+		"evt_p3r_wm_"+unique, workID, versionID, midDay.AddDate(0, 0, 1).Add(10*time.Hour))
+	// 4) P2 存量关系：10 天前 Issue/评论，没有 raw，也必须回填；隐藏/删除后收敛。
+	issueID := "iss_p3r_" + unique
+	mustExec(t, store, `insert into issues (id, work_id, number, author_id, title, body, visibility, created_at, updated_at)
+		values ($1,$2,1,$3,'旧 Issue','body','public',$4,$4)`, issueID, workID, userID, relDay.Add(10*time.Hour))
+	mustExec(t, store, `insert into issue_comments (id, issue_id, author_id, body, created_at)
+		values ($1,$2,$3,'旧评论',$4)`, "cmt_p3r_"+unique, issueID, userID, relDay.Add(11*time.Hour))
+
+	opts := stats.Options{LookbackDays: 7, EventRetentionDays: 30, AggregateRetentionMonths: 24}
+	if _, err := stats.Aggregate(ctx, store, now, opts); err != nil {
+		t.Fatalf("整改场景聚合失败: %v", err)
+	}
+	var oldViews, midViews, wmViews, issues, comments int64
+	for day, dst := range map[time.Time]*int64{oldDay: &oldViews, midDay: &midViews, midDay.AddDate(0, 0, 1): &wmViews} {
+		if err := store.QueryRow(ctx, `select views from work_stats_daily where work_id=$1 and day=$2`, workID, day).Scan(dst); err != nil {
+			t.Fatalf("读取 %s 日聚合失败: %v", day.Format("2006-01-02"), err)
+		}
+	}
+	if oldViews != 2 {
+		t.Fatalf("40 天前 raw 已清理日应增量并入迟到事件 views=2，实际 %d", oldViews)
+	}
+	if midViews != 1 {
+		t.Fatalf("30 天内 raw 已清理且无新事件的日不得被清零，views=%d", midViews)
+	}
+	if wmViews != 2 {
+		t.Fatalf("已有日表 + 晚到事件应整日重算 views=2，实际 %d", wmViews)
+	}
+	if err := store.QueryRow(ctx, `select issues_opened, comments from work_stats_daily where work_id=$1 and day=$2`, workID, relDay).
+		Scan(&issues, &comments); err != nil || issues != 1 || comments != 1 {
+		t.Fatalf("P2 存量关系应回填 1/1: issues=%d comments=%d err=%v", issues, comments, err)
+	}
+	mustExec(t, store, `update issues set hidden_at=now() where id=$1`, issueID)
+	mustExec(t, store, `update issue_comments set deleted_at=now() where issue_id=$1`, issueID)
+	if _, err := stats.Aggregate(ctx, store, now.Add(time.Minute), opts); err != nil {
+		t.Fatalf("关系收敛聚合失败: %v", err)
+	}
+	if err := store.QueryRow(ctx, `select issues_opened, comments from work_stats_daily where work_id=$1 and day=$2`, workID, relDay).
+		Scan(&issues, &comments); err != nil || issues != 0 || comments != 0 {
+		t.Fatalf("隐藏/删除后关系应收敛 0/0: issues=%d comments=%d err=%v", issues, comments, err)
+	}
+	var wViews int64
+	if err := store.QueryRow(ctx, `select view_count from works where id=$1`, workID).Scan(&wViews); err != nil || wViews != 5 {
+		t.Fatalf("works 累计浏览应为 5（1+1+1+1+1 迟到/重算），实际 %d err=%v", wViews, err)
+	}
+}
+
+func TestAggregateRollsBackDailyWhenStateWriteFails(t *testing.T) {
+	store := testStore(t)
+	ctx := context.Background()
+	unique := fmt.Sprintf("%d", time.Now().UnixNano())
+	userID := "usr_p3a_" + unique
+	workID := "wk_p3a_" + unique
+	versionID := "ver_p3a_" + unique
+	now := time.Now().UTC()
+	t.Cleanup(func() {
+		_, _ = store.Exec(context.Background(), `drop trigger if exists p3_fail_state on analytics_job_state`)
+		_, _ = store.Exec(context.Background(), `drop function if exists p3_fail_state_fn()`)
+		_, _ = store.Exec(context.Background(), `delete from works where id=$1`, workID)
+		_, _ = store.Exec(context.Background(), `delete from users where id=$1`, userID)
+		_, _ = store.Exec(context.Background(), `delete from analytics_job_state`)
+	})
+	mustExec(t, store, `insert into users (id, username, display_name, password_hash, role, status, created_at, updated_at)
+		values ($1,$2,'A7 测试','x','member','active',now(),now())`, userID, "p3a_"+unique)
+	mustExec(t, store, `insert into works (id, owner_id, title, visibility, slug, created_at, updated_at)
+		values ($1,$2,'A7 作品','public',$3,now(),now())`, workID, userID, "p3a-"+unique)
+	mustExec(t, store, `insert into work_versions (id, work_id, semver, status, digest, created_at)
+		values ($1,$2,'1.0.0','published','sha256:test',now())`, versionID, workID)
+	mustExec(t, store, `insert into analytics_events
+		(id, work_id, version_id, event_type, visitor_key, source, occurred_at, recorded_at)
+		values ($1,$2,$3,'work.view','a7','direct',now(),now())`, "evt_p3a_"+unique, workID, versionID)
+	mustExec(t, store, `create or replace function p3_fail_state_fn() returns trigger language plpgsql as $$
+		begin raise exception 'inject state write failure'; end $$`)
+	mustExec(t, store, `create trigger p3_fail_state before insert or update on analytics_job_state
+		for each row execute function p3_fail_state_fn()`)
+	if _, err := stats.Aggregate(ctx, store, now, stats.Options{}); err == nil {
+		t.Fatal("状态写失败时 Aggregate 必须返回错误")
+	}
+	var rows int
+	if err := store.QueryRow(ctx, `select count(*) from work_stats_daily where work_id=$1`, workID).Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("A7 状态失败回滚后日表必须为空，实际 rows=%d err=%v", rows, err)
+	}
+}
+
+func TestCleanupKeepsLateEventRecordedAfterLastAggregate(t *testing.T) {
+	store := testStore(t)
+	ctx := context.Background()
+	unique := fmt.Sprintf("%d", time.Now().UnixNano())
+	userID := "usr_p3c_" + unique
+	workID := "wk_p3c_" + unique
+	now := time.Now().UTC()
+	day := now.AddDate(0, 0, -40)
+	t.Cleanup(func() {
+		_, _ = store.Exec(context.Background(), `delete from works where id=$1`, workID)
+		_, _ = store.Exec(context.Background(), `delete from users where id=$1`, userID)
+		_, _ = store.Exec(context.Background(), `delete from analytics_job_state`)
+	})
+	mustExec(t, store, `insert into users (id, username, display_name, password_hash, role, status, created_at, updated_at)
+		values ($1,$2,'A1 清理测试','x','member','active',now(),now())`, userID, "p3c_"+unique)
+	mustExec(t, store, `insert into works (id, owner_id, title, visibility, slug, created_at, updated_at)
+		values ($1,$2,'A1 清理作品','private',$3,now(),now())`, workID, userID, "p3c-"+unique)
+	mustExec(t, store, `insert into work_stats_daily (work_id,day,views,raw_retained,covered_through,updated_at)
+		values ($1,$2,5,true,'epoch',now())`, workID, day)
+	mustExec(t, store, `insert into analytics_job_state (job,status,last_run_at,last_success_at,detail,updated_at)
+		values ('aggregate','ok',now(),now(),jsonb_build_object('startedAt',$1::text),now())`,
+		now.Add(-time.Hour).Format(time.RFC3339Nano))
+	mustExec(t, store, `insert into analytics_events
+		(id,work_id,event_type,visitor_key,source,occurred_at,recorded_at)
+		values ($1,$2,'work.view','late-cleanup','direct',$3,now())`, "evt_p3c_"+unique, workID, day.Add(10*time.Hour))
+	res, err := stats.Cleanup(ctx, store, now, stats.Options{}, false)
+	if err != nil {
+		t.Fatalf("清理失败: %v", err)
+	}
+	if res.EventsDeleted != 0 {
+		t.Fatalf("聚合开始后才记录的事件不得被清理，eventsDeleted=%d", res.EventsDeleted)
+	}
+	var n int
+	if err := store.QueryRow(ctx, `select count(*) from analytics_events where id=$1`, "evt_p3c_"+unique).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("迟到事件必须保留，count=%d err=%v", n, err)
+	}
+}
+
+func TestAggregateAndCleanupShareLock(t *testing.T) {
+	store := testStore(t)
+	ctx := context.Background()
+	tx, err := store.Pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(ctx, `select pg_advisory_xact_lock($1)`, int64(77802132)); err != nil {
+		t.Fatal(err)
+	}
+	a, err := stats.Aggregate(ctx, store, time.Now().UTC(), stats.Options{})
+	if err != nil || !a.Skipped {
+		t.Fatalf("持有聚合锁时 Aggregate 应 skipped: res=%+v err=%v", a, err)
+	}
+	c, err := stats.Cleanup(ctx, store, time.Now().UTC(), stats.Options{}, true)
+	if err != nil || !c.Skipped {
+		t.Fatalf("持有同一把锁时 Cleanup 应 skipped: res=%+v err=%v", c, err)
 	}
 }

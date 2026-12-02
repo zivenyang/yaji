@@ -209,3 +209,20 @@ func TestP3AnalyticsResponseShapesDoNotLeakVisitors(t *testing.T) {
 		t.Fatalf("DailyMetrics 字段与契约不符：got=%v want=%v", keys, want)
 	}
 }
+
+func TestSafeCSVTextFormulaInjection(t *testing.T) {
+	cases := map[string]string{
+		"正常作品":       "正常作品",
+		"=1+1":       "'=1+1",
+		"+cmd":       "'+cmd",
+		"-2":         "'-2",
+		"@SUM(A1)":   "'@SUM(A1)",
+		"\tlead tab": "'\tlead tab",
+		"中文=尾":       "中文=尾",
+	}
+	for in, want := range cases {
+		if got := safeCSVText(in); got != want {
+			t.Fatalf("safeCSVText(%q)=%q，期望 %q", in, got, want)
+		}
+	}
+}
