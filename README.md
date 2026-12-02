@@ -17,7 +17,7 @@
 
 ## 快速开始
 
-前置：Go 1.27+、Node 24 + pnpm 10、Docker Compose v2。
+前置：Go **1.27.4+**（含安全补丁）、Node 24 + pnpm 10、Docker Compose v2。
 
 ```sh
 cp .env.example .env

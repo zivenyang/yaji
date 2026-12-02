@@ -110,3 +110,23 @@
 7. 无跨实例审计日志外送；日志轮转/保留由部署负责。
 8. LDAP TLS 由部署方提供可信 CA；`YAJI_LDAP_ALLOW_INSECURE` 仅测试。
 9. **CSP 依赖 frontend 镜像重建 + `YAJI_PREVIEW_BASE_URL` 配置**：nginx 模板与镜像绑定，旧 frontend 镜像不能配新 compose（`/etc/nginx/conf.d` 为 tmpfs 且无模板时站点起不来）；`YAJI_PREVIEW_ORIGIN` 未设置/为空时预览 iframe 会被 CSP 拦截。浏览器 console 无 violation 的实测由 QA 在最终 SHA 完成。
+
+## 10. 依赖与工具链扫描（P4 GA）
+
+**Go 工具链：** 构建/测试使用 Go **1.27.4**（修复 GO-2026-6859/6809/6617/6613/6612/6611/6610/6609/6608/6607/6605/6603/6600/6599 等标准库漏洞）。`make verify` 的本地环境要求 1.27.4+；Docker 构建镜像 `golang:1.27-alpine@sha256:70bd7dde…` 实测为 Go 1.27.4（`docker run --rm --entrypoint go golang:1.27-alpine version`）。
+
+**Go 模块升级（2026-12-02）：**
+
+| 模块 | 旧 | 新 | 修复 |
+|---|---|---|---|
+| `github.com/jackc/pgx/v5` | 5.7.6 | 5.9.2 | GO-2026-5004（dollar-quoted placeholder SQL 注入） |
+| `golang.org/x/text` | 0.30.0 | 0.41.0 | GO-2026-6629/5970 |
+| `github.com/aws/aws-sdk-go-v2/service/s3` | 1.88.4 | 1.97.3 | GO-2026-5764（eventstream） |
+| `github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream` | 1.7.1 | 1.7.8 | GO-2026-5764 |
+
+- `go mod tidy && go mod vendor` 使用 Go 1.27.4 重新生成；`backend/vendor` 与 `go.sum` 必须一起提交。
+- **govulncheck：** `PATH=/tmp/go1.27.4/bin:$PATH govulncheck ./...` → exit 0，`No vulnerabilities found.`（扫描结果中仍有 1 个被导入包/19 个间接模块的 advisory，但调用图不可达；若升级依赖需重跑）。
+- **Node 生产依赖：** `pnpm audit --prod` → 0 vulnerabilities（96 个生产依赖）；开发依赖不进入运行镜像。
+- **Secret 扫描：** `scripts/ga-security.sh` 的 secret/证据审计 + 仓库私钥/云凭据模式扫描；发布包 `release-build.sh` 拒绝私钥/`.env`/符号链接。无 gitleaks 时以脚本模式扫描并在 GA 证据中如实标记工具缺口；不得把“无工具”写成“已扫描通过”。
+- **残余风险：** 依赖 advisory 的调用图判断依赖 govulncheck 版本与模块图；升级模块/工具链后必须重跑并归档输出。Node 审计只覆盖 lockfile 中的生产依赖，不覆盖操作系统包/基础镜像 CVE（基础镜像 digest 固定，发布时另行扫描）。
+

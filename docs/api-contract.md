@@ -13,7 +13,7 @@
 
 - 响应 JSON；错误统一 `{"error":{"code","message","details","operationId"}}`。`details` 可含 `suggestions/candidates/evidenceFiles/nextSteps/field/findings`；不得回显秘密、Cookie、Bearer、原始 IP/UA。
 - 认证：Web 用 `yaji_session` Cookie + CSRF（写请求 `X-CSRF-Token`）；Agent/CLI 用 OAuth 2.1 Bearer（PKCE）；scope `yaji:read|social|feedback|publish|admin`。MCP `tools/call` 每次校验 scope。
-- 分页：`limit`（1–100，默认 20）+ `cursor`；响应 `{items,nextCursor?}`；游标非法 `400 invalid_cursor`。
+- 分页：通用 `limit`（1–100，默认 20）+ `cursor`；响应 `{items,nextCursor?}`；游标非法 `400 invalid_cursor`。端点可声明更严格上限/默认值，以该端点说明为准：发现流 `/api/works` 与用户作品列表默认 24、最大 50（与卡片流一致）；Issue/通知/举报等列表最大 100。
 - **严格 JSON：** `PATCH`/`POST` 只接受本契约列出的字段；未知字段一律 `400 unknown_field`，不做旧客户端兼容/自动转换。
 - **缓存（唯一策略由 `internal/policy` 产生）：**
   - 完全匿名、无特权字段的公开元数据 / 公开 Issue 列表与详情：`Cache-Control: public, max-age=30, must-revalidate`；
@@ -49,7 +49,7 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/works` | 公开发现（归档默认带徽标可见；`includeArchived=false` 可排除；下架由实例配置 410/404） |
+| GET | `/api/works` | 公开发现（归档默认带徽标可见；`includeArchived=false` 可排除；下架由实例配置 410/404）；`limit` 默认 24、最大 50 |
 | POST | `/api/works` | 创建（无 kind；`title/summary/tags/...`），返回作品 |
 | GET | `/api/works/{workId}` | 详情；`?version=<id|semver>` 固定版，必须完整匹配，不存在/歧义/撤回/隔离/未确认法务 `404 version_not_found`，不回退 |
 | PATCH | `/api/works/{workId}` | owner；字段：`summary,tags,allowFork,allowDownload,showInstallCount,issuesEnabled,issuesVisibility,visibility,slug,kind,docSubtype,legalDefaults`；严格 JSON；`visibility=public` 校验至少一个 published + **所有将公开版本**法务/扫描资格；manual 首次公开返回 `202 approval_required`；**转私同时强制 `issuesVisibility=internal`** |
