@@ -32,6 +32,7 @@
 
 ## 3. 当前状态
 
-- 产品代码：`1c9ca41`；最终证据批次：`docs/verification/p4/20261202T125700Z-remediation/`（候选元数据仍为提交前 dirty SHA，最终 clean SHA 需重跑并替换）。
+- 产品代码：`1c9ca41`；最终整改证据：`docs/verification/p4/remediation-1c9ca41/`（docker-smoke PASS 8/8，镜像 `yaji-app:local` 0b4014… / `yaji-frontend:local` c28364…）与 `docs/verification/p1-remediation/integration-runs/remediation-final/`（test-integration PASS）。历史 QA 大数据批 `20261202T125700Z-remediation/` 作为迭代证据保留。
+- 干净图纸重新冻结：当前 HEAD `0925f8f` 为 docs-only；产品代码 `1c9ca41`。最终独立复评需覆盖 `1c9ca41`/`0925f8f` 并在新 SHA 重跑受影响门禁。
 - `make verify` PASS、`test-integration` PASS；`ga-docker-smoke` 最终镜像待重跑。
 - 不允许把本文件或历史 APPROVE 当作 GA 签字；用户/运维具名接受残留风险后才可关闭 G22。
