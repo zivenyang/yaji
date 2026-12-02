@@ -43,3 +43,13 @@
 3. 升级后用同一报告复核；恢复演练使用 `verify-restore.sh`（含 owner cookie）并接受历史缺口为 INCOMPLETE/FAIL，不得伪造 PASS。
 
 > 本文件的 8 个公开作品来自 **seed/dev 夹具**；生产实例必须用实际 `verify-storage` 输出替换本表，不可直接套用。
+
+
+## 4. 执行记录：B 方案（2026-12-02，用户选择 b）
+
+- **前置备份**：`$HOME/yaji-backups/p4-preb-takedown-20261202T142514Z`，PG SHA `d7931623…`、RustFS SHA `8c149272…`，head=16。
+- **范围**：8 个公开作品（11 个历史无制品/缺对象版本，均为 seed/dev 夹具）全部作品级下架；不删除任何数据/对象/审计。
+- **动作**：`POST /api/admin/works/{id}/takedown`，category=other，内部理由“P4 GA 复评 B 方案：历史制品缺失导致固定版本下载/预览不可用…”，publicNotice“因历史制品缺失，本作品暂停公开访问。”
+- **结果**：8/8 HTTP 200；每个都有 `actionId`/`auditId`/`operationId`；`moderation_state=taken_down`；匿名 `GET /api/works/{id}` 8/8 **410**；`audit` 8 条 success；下架后 `make smoke` **PASS 53/0**。
+- **证据**：`docs/verification/p4/historical-takedown-20261202T142951Z/`（work-states/audit-rows/anonymous-access/verify-storage-after/smoke）。
+- **剩余**：`verify-storage` 仍会因 22 缺 blob/92 无制品返回 FAIL；这些版本已不在公开面，数据所有者仍需决定修复重传/永久归档/接受；不得自动删/补。**

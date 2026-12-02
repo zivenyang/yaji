@@ -1,0 +1,8 @@
+action=B 隔离下架（用户 2026-12-02 选择 b）
+scope=8 个公开 works / 11 个历史无制品或缺失对象版本
+reason=category=other，内部理由见 audit-rows；publicNotice 已写
+backup=/Users/yangziwen/yaji-backups/p4-preb-takedown-20261202T142514Z
+backupPostgresSha256=d7931623cbe54d69f567e0821dc20591f40cc726b4d2cc1dbc7c577f6b1d5886
+backupRustfsSha256=8c149272960171c5378d1141d64ee2b4f267450018f874a4a880f68e8e9505ba
+finishedUtc=2026-12-02T14:29:51Z
+note=数据未删除；公开面已隔离；verify-storage 仍会因历史缺件非零，需数据所有者后续修复/重传或接受。

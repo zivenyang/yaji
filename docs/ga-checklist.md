@@ -28,7 +28,7 @@
 | G19 | 浏览器矩阵 | 1440/390/320、明/暗、中/英；发现/详情/Studio/统计/治理/Issue/预览 | 关键路径无假成功/无阻塞；截图+断言 | `20261202T2210Z-clean/browser/` | **PASS**（484 断言、58 截图、0 CSP/console；真实 iframe/Issue 详情） |
 | G20 | 文档/清理 | README/readiness/api-contract/web-layout/registry/P4 plan/llms/Agent kit；死代码 grep | 文档与最终契约一致；旧字段/路由/脚本零残留（legacy/迁移除外） | `<run>/docs-cleanup/` | **PASS**（README/api-contract/web-layout/registry/llms/Agent kit/cleanup audit 完成；旧二进制已删） |
 | G21 | 独立评审 | reviewer 在最终 SHA 复跑/抽样 | APPROVE，无 P0/P1；旧 PASS 不可替代 | `docs/review/p4-remediation-review-7d972c4.md` | **APPROVE（代码/运维 P0=0/P1=0）** |
-| G22 | 发布签字 | lead 汇总 | GA 完成项/门禁/迁移/恢复/容量/安全/部署/残余风险/接受人齐全 | `docs/ga-evidence.md` | **BLOCKED**（复评 REJECT；整改后新 SHA 重新签字，用户/运维具名接受残余风险） |
+| G22 | 发布签字 | lead 汇总 | GA 完成项/门禁/迁移/恢复/容量/安全/部署/残余风险/接受人齐全 | `docs/ga-evidence.md` | **PARTIAL**（代码/运维复评 APPROVE；历史数据 B 已执行；剩余 6 项 OPEN 风险仍需用户/运维具名接受） |
 
 ## 1. 安全负控（必须能失败）
 
@@ -71,7 +71,7 @@
 | RustFS 卷级快照绑定 Docker | 迁移存储需另案 | 恢复演练、对象 SHA 核对、文档 | 待签 | OPEN |
 | OIDC/真实 LDAP/外部审批未现场验收 | 部署需现场配置 | 默认关闭、真实错误、部署前检查表 | 待签 | OPEN |
 | 浏览器矩阵覆盖不完全交叉 | 个别组合未验 | 记录缺口、后续补测 | 待签 | OPEN |
-| 真实 0015 备份存在 22 个被版本引用的缺 blob 行、92 个无 dist/manifest 遗留版本（publicImpact=11 版本/8 个公开作品，含 seed 测试作品；4 个已发布公开版本缺少归档 CAS 预览入口） | 这些版本的文件下载/预览可能 404；不能写成“仅私有、不影响公开” | `yaji-admin verify-storage` 已 fail-closed 全量列出（`remediation-data-*`）；不得自动删除/补行；生产升级前必须由数据所有者修复/重传/下架，或具名接受；`verify-restore` 对历史备份会 FAIL/INCOMPLETE | 用户/数据所有者（待签） | OPEN |
+| 真实 0015 备份存在 22 个被版本引用的缺 blob 行、92 个无 dist/manifest 遗留版本（均为 seed/dev 夹具） | 已按用户选择执行 **B 隔离下架**：8 个公开作品/11 个影响版本全部 taken_down，匿名 410，审计 8 条，下架后 smoke 53/0；数据未删除，`verify-storage` 仍 FAIL | 不得自动删/补；数据所有者后续选择修复重传/永久归档/接受；证据 `historical-takedown-*` | 用户已选择 B；数据所有者后续处置 | MITIGATED |
 
 ## 5. 签字
 

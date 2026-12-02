@@ -25,7 +25,7 @@
 
 > **P1-07 覆盖说明：** manual 审批已由最终集成测试 `TestAgentFirstPublicApproval`（manual 模式）PASS 覆盖；mirror healthy 由 fresh e2e 的 `p2-mirror-e2e` 40/0 与真实 proxy 链覆盖；发行 compose/env 已透传 `YAJI_PUBLISH_REVIEW`/`YAJI_MIRROR_STATUS_URL`。剩余仅为“发行介质上的现场组合”未单独截图，不再列为 P1。
 
-1. **历史数据缺口**：真实 0015 备份仍有 22 个被版本引用的缺 blob 行、92 个无 dist/manifest 的遗留版本（publicImpact 11 版本/8 个公开作品，含 seed/dev 夹具）；`verify-storage` 已 fail-closed 并列出，需数据所有者按 `docs/historical-data-remediation.md` 修复/重传/下架/具名接受，不得自动删除。
+1. **历史数据缺口（已按用户选择 B 处置）**：8 个公开作品/11 个影响版本已 taken_down，匿名 410、审计 8 条、下架后 smoke 53/0（`historical-takedown-20261202T142951Z/`）；22 缺 blob/92 无制品数据仍在，不得自动删/补，数据所有者可后续修复重传或接受。
 2. **最终独立复评**：候选 `ae86304`（产品 `1c9ca41`）已具备 clean 证据、完整离线包、失败自动回退与 TLS public；G21/G22 仍需新的独立复评签字，旧 APPROVE/REJECT 不可复用。
 
 ## 3. 当前状态
