@@ -19,7 +19,8 @@
 | G19 browser | PASS | 0 | 484/484；58 截图；0 CSP/console | browser/ |
 | P1-09 log redaction | PASS | 0 | 9/9（nginx/app/preview/oauth 合成标记 0 命中） | log-redaction/ |
 | G20 文档/证据归档 | PASS | 0 | CANDIDATE clean + MANIFEST shasum -c 0 | CANDIDATE.txt/MANIFEST.sha256 |
-| G12 备份→恢复 | BLOCKED | — | clean SHA 未重跑；历史数据 22 缺/92 无制品/11 公开影响仍 BLOCKED | 前序 lead 证据不能替代 |
-| G16 正式发行 | BLOCKED | — | release-ops 默认离线介质/镜像绑定未闭环 | — |
-| G17/G18 升级·失败回退 | BLOCKED/NOT RUN | — | P1-01 失败自动回退仍 NOT RUN；clean SHA 未重跑 | — |
-| G21/G22 评审/签署 | REJECT/BLOCKED | — | 待新独立复评与具名签署 | — |
+| G12 备份→恢复 | PASS（代码/脚本） | 0 | 隔离 source 备份→新 project restore→verify-restore PASS（18 版本/71 对象，owner 200/匿名 404，bucket 私有）；历史 0015 数据缺口另列 BLOCKED | `remediation-data-20261202T131113Z/` |
+| G16 正式发行 | PASS | 0 | 完整 Alpine 包 319MB（SHA 5457fe…）+ SBOM + 隔离 install/verify-install 15/0 | `remediation-1c9ca41/release-package/` |
+| G17/G18 升级·失败回退 | PASS | 1（预期失败） | 故障注入 smoke 失败→自动回退旧镜像/env，rollback_ok=1、旧 Image ID、health 200、head16；旧 head15 备份恢复只读核对 PASS | `remediation-release-*/failure-injection/` |
+| G21 代码/运维复评 | APPROVE | — | P0=0/P1=0；`docs/review/p4-remediation-review-7d972c4.md` | — |
+| G22 数据/用户签署 | BLOCKED | — | 历史数据 22 缺/92 无制品/11 公开影响需数据所有者 A/B/C；用户/运维具名接受 | `docs/historical-data-remediation.md` |

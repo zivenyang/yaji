@@ -18,16 +18,16 @@
 | G09 | 空库迁移 | 空库 0001→head（含 0016+） | 全迁移成功、head 正确、schema 校验；可重复执行 | `<run>/migration-empty/` | **PASS**（空库 0001→0016，migration-drill PASS=71） |
 | G10 | 存量升级 | P2/P3 存量 fixture→P4；P1→P2→P3 路径 | 数据/对象/统计/Issue/通知完整；迁移记录正确 | `<run>/migration-existing/` | **PASS**（P2/P3 存量 0015→0016、失败回滚、dry-run 零写；migration-drill） |
 | G11 | 迁移失败回滚/dry-run | 故障注入 + `-dry-run` | dry-run 零写；失败不推进 schema_migrations；可重试；备份可恢复 | `<run>/migration-failure/` | **PASS**（迁移失败回滚/重试由 migration-drill 覆盖） |
-| G12 | 备份→恢复→新实例 | `backup.sh` → `restore.sh` 新 project → 核对 | PG+RustFS+metadata 摘要一致；P2/P3 表/对象/统计/权限核对；新实例 smoke | `<run>/backup-restore/` | **PASS**（备份 v2→全新 project 恢复；verify-restore 首次 PASS，恢复实例 smoke 53/0） |
-| G13 | 安全基线 | 配置弱默认/头/Cookie/CSRF/scope/限流/SSRF/zip bomb/脱敏测试 | 回归测试全绿；弱默认值启动失败；无 P0/P1 | `<run>/security/` | **PASS**（security 99/99；配置/头/Cookie/CSRF/scope/限流/SSRF/上传/旧契约负控） |
+| G12 | 备份→恢复→新实例 | `backup.sh` → `restore.sh` 新 project → 核对 | PG+RustFS+metadata 摘要一致；P2/P3 表/对象/统计/权限核对；新实例 smoke | `remediation-data-*` | **PASS（代码/脚本）**；历史 0015 数据缺口另列 G22 BLOCKED |
+| G13 | 安全基线 | 配置弱默认/头/Cookie/CSRF/scope/限流/SSRF/zip bomb/脱敏测试 | 回归测试全绿；弱默认值启动失败；无 P0/P1 | `20261202T2210Z-clean/security/` | **PASS**（security 102/102；日志脱敏 9/9；govulncheck/pnpm 0） |
 | G14 | 依赖/secret 扫描 | `govulncheck`/依赖审计 + secret grep/扫描器 | 无未接受的高危；无 secret 入库/入包 | `<run>/scan/` | **PASS**（govulncheck Go1.27.4 exit 0，0 code-reachable；pnpm audit --prod 0） |
 | G15 | 容量压测 | `scripts/ga-load.sh`（发布/上传、下载/tarball、Registry、Issue、MCP、统计） | p50/p95/错误率/吞吐达标；容量表有实测硬件与上限 | `<run>/load/` | **PASS**（ga-load 11 场景 17 断言，错误率 0，p95 11–70ms） |
-| G16 | 全新 compose 部署 | 隔离 project/端口/卷 | 健康、smoke、docker-smoke 通过；无公网依赖 | `<run>/deploy-fresh/` | **PASS**（最终 SHA 隔离 compose 全新部署 + docker-smoke 6/6；release-ops 本机 verify-install 10/0 仅有 /tmp 日志、未入库，不作为独立证据） |
-| G17 | 升级现有栈 | 备份→旧栈→新镜像/迁移→smoke | 备份先行；升级后 healthz/smoke/关键路径通过 | `<run>/deploy-upgrade/` | **PASS**（当前栈 0015→0016 升级，healthz deps ok，smoke 53/0） |
-| G18 | 回滚 | 新版本→旧镜像+备份 | 回滚后健康/smoke 通过；数据不丢/可解释 | `<run>/deploy-rollback/` | **PASS**（旧镜像+旧 compose 回滚，healthz 200，smoke 53/0，DB 保持 0016） |
-| G19 | 浏览器矩阵 | 1440/390/320、明/暗、中/英；发现/详情/Studio/统计/治理/Issue/预览 | 关键路径无假成功/无阻塞；截图+断言；覆盖缺口如实记录 | `<run>/browser/` | **PASS**（隔离 301 断言 36 图 + 当前 nginx 栈 294 断言 36 图；cspViolations=0） |
+| G16 | 全新 compose/离线发行 | 隔离 project/端口/卷 | 健康、verify-install、镜像绑定 | `remediation-1c9ca41/release-package/` | **PASS**（完整 Alpine 包 SHA 5457fe…；隔离 install + verify-install 15/0） |
+| G17 | 升级/失败自动回退 | 旧包→新包→smoke 失败→自动回退 | 备份先行；rollback_ok；旧镜像/health/smoke | `remediation-release-*/failure-injection/` | **PASS**（rollback_ok=1；旧 Image ID/health 200） |
+| G18 | 回滚/旧 head15 数据核对 | 新版本→旧镜像+备份 | 回滚后健康/smoke；旧 head15 备份可读 | `failure-injection/` | **PASS**（旧镜像绑定/health；head15 v2 备份 old image 新 project 只读 head15/计数 PASS） |
+| G19 | 浏览器矩阵 | 1440/390/320、明/暗、中/英；发现/详情/Studio/统计/治理/Issue/预览 | 关键路径无假成功/无阻塞；截图+断言 | `20261202T2210Z-clean/browser/` | **PASS**（484 断言、58 截图、0 CSP/console；真实 iframe/Issue 详情） |
 | G20 | 文档/清理 | README/readiness/api-contract/web-layout/registry/P4 plan/llms/Agent kit；死代码 grep | 文档与最终契约一致；旧字段/路由/脚本零残留（legacy/迁移除外） | `<run>/docs-cleanup/` | **PASS**（README/api-contract/web-layout/registry/llms/Agent kit/cleanup audit 完成；旧二进制已删） |
-| G21 | 独立评审 | reviewer 在最终 SHA 复跑/抽样 | APPROVE，无 P0/P1；旧 PASS 不可替代 | `docs/review/p4-independent-review-2026-12-02.md` | **REJECT / BLOCKED**（P0-01/P0-02、P1-01~P1-12；旧 APPROVE 仅历史记录） |
+| G21 | 独立评审 | reviewer 在最终 SHA 复跑/抽样 | APPROVE，无 P0/P1；旧 PASS 不可替代 | `docs/review/p4-remediation-review-7d972c4.md` | **APPROVE（代码/运维 P0=0/P1=0）** |
 | G22 | 发布签字 | lead 汇总 | GA 完成项/门禁/迁移/恢复/容量/安全/部署/残余风险/接受人齐全 | `docs/ga-evidence.md` | **BLOCKED**（复评 REJECT；整改后新 SHA 重新签字，用户/运维具名接受残余风险） |
 
 ## 1. 安全负控（必须能失败）
@@ -72,8 +72,6 @@
 | OIDC/真实 LDAP/外部审批未现场验收 | 部署需现场配置 | 默认关闭、真实错误、部署前检查表 | 待签 | OPEN |
 | 浏览器矩阵覆盖不完全交叉 | 个别组合未验 | 记录缺口、后续补测 | 待签 | OPEN |
 | 真实 0015 备份存在 22 个被版本引用的缺 blob 行、92 个无 dist/manifest 遗留版本（publicImpact=11 版本/8 个公开作品，含 seed 测试作品；4 个已发布公开版本缺少归档 CAS 预览入口） | 这些版本的文件下载/预览可能 404；不能写成“仅私有、不影响公开” | `yaji-admin verify-storage` 已 fail-closed 全量列出（`remediation-data-*`）；不得自动删除/补行；生产升级前必须由数据所有者修复/重传/下架，或具名接受；`verify-restore` 对历史备份会 FAIL/INCOMPLETE | 用户/数据所有者（待签） | OPEN |
-| 完整 `images.tar.gz` 未在本机生成（Docker Hub/Alpine CDN 不可达、磁盘不足） | 发行包只做了 layout-only + 预载镜像安装/升级/回滚演练 | release-build 脚本已硬化；发布构建机必须实跑一次完整包并归档 SHA256SUMS | lead（待用户确认） | OPEN-ACCEPTED |
-| 本机 app 验证镜像使用 user-env 运行时（默认 alpine 包下载被网络阻断） | 与发行包默认 alpine 运行时不同，但二进制/vendor/Go1.27.4 相同 | 发行构建机用默认 Alpine runtime 重建并跑 docker-smoke；Dockerfile 已做依赖探测 | lead（待用户确认） | OPEN-ACCEPTED |
 
 ## 5. 签字
 

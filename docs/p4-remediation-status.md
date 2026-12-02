@@ -31,6 +31,6 @@
 ## 3. 当前状态
 
 - 产品代码：`1c9ca41`（后续提交为脚本/文档/证据）；最终整改证据：`docs/verification/p4/remediation-1c9ca41/`（docker-smoke PASS 8/8；完整离线包 `dist/yaji-release-0.1.0-ga-arm64.tar.gz` 已构建并隔离安装 verify-install PASS 15/0；发行 compose + TLS PG public readiness PASS）；integration PASS 见 `docs/verification/p1-remediation/integration-runs/remediation-final/`。
-- 干净图纸重新冻结：当前 HEAD `0925f8f` 为 docs-only；产品代码 `1c9ca41`。最终独立复评需覆盖 `1c9ca41`/`0925f8f` 并在新 SHA 重跑受影响门禁。
+- 当前 HEAD `7d972c4` 为 docs/证据；产品代码 `1c9ca41`。独立复评 `docs/review/p4-remediation-review-7d972c4.md` 结论 **代码/运维 P0=0/P1=0 APPROVE**；G22 仍因历史数据所有者未签 BLOCKED。
 - `make verify` PASS、`test-integration` PASS；`ga-docker-smoke` 最终镜像待重跑。
 - 不允许把本文件或历史 APPROVE 当作 GA 签字；用户/运维具名接受残留风险后才可关闭 G22。

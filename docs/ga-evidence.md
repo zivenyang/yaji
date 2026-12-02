@@ -28,7 +28,6 @@
 | G16 | 正式离线发行/镜像绑定 | **PASS** | 0 | `dist/yaji-release-0.1.0-ga-arm64.tar.gz` 319MB（SHA `5457fe…`）；隔离 install + verify-install **15/0**；默认 Alpine 3.22.8、SBOM 183 packages、运行 Image ID 绑定 PASS | `remediation-1c9ca41/release-package/` |
 | G17 | 旧包升级/失败回退 | **PASS** | 1（预期失败） | 真实故障注入：新包 smoke 失败→自动回退旧镜像/env，`rollback_ok=1`、旧 Image ID、health 200、head16（只增）；旧 head15 备份恢复只读核对 PASS | `remediation-release-*/failure-injection/` |
 | G18 | 应用回滚/再升级 | **PASS** | 0 | 旧包→P4→旧→P4 成功路径与失败自动回退均有隔离证据，旧镜像绑定/health/legacy smoke PASS | 同 G17 + `remediation-release-*` |
-| G17/G18 | 正式升级/回滚/失败自动回退 | **BLOCKED / NOT RUN** | — | **P1-01 失败自动回退仍 NOT RUN**；手工路径前序证据不替代 clean SHA | — |
 | G21/G22 | 独立评审/GA 签署 | **REJECT / BLOCKED** | — | 需新独立复评与项目/安全/运维具名接受；历史签字不得复用 | — |
 
 ## 与整改批次的差异（可追溯）
