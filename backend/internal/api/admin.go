@@ -16,6 +16,7 @@ import (
 	"yaji/internal/model"
 	"yaji/internal/notifications"
 	"yaji/internal/policy"
+	"yaji/internal/stats"
 	"yaji/internal/workstate"
 )
 
@@ -103,6 +104,18 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 	if s.Cfg.PublishReview == "manual" {
 		resp["pendingApprovals"] = pendingApprovals
 	}
+	// P3 统计作业摘要：只暴露最后聚合日/状态/最近错误，不含个体数据。
+	analytics := map[string]any{"status": "disabled"}
+	if s.Cfg.AnalyticsEnabled {
+		if st, err := stats.LoadStatus(r.Context(), s.Store); err == nil {
+			analytics["status"] = st.Aggregate.Status
+			analytics["lastAggregatedDay"] = st.Aggregate.LastAggregatedDay
+			analytics["lastError"] = st.Aggregate.LastError
+		} else {
+			analytics["status"] = "unknown"
+		}
+	}
+	resp["analytics"] = analytics
 	httpx.WriteJSON(w, http.StatusOK, resp)
 }
 

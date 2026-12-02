@@ -149,7 +149,7 @@ func (e *testEnv) reset(t *testing.T) {
 	_, err := e.store.Pool.Exec(context.Background(), `truncate table identities, sessions, oauth_codes, oauth_tokens, oauth_clients,
 		notifications, issue_events, issue_label_links, issue_assignees, issue_comments, issue_labels, issues,
 		reports, likes, bookmarks, user_follows, approvals, audit, operations, idempotency_keys, uploads,
-		download_tickets, preview_tickets, jobs, version_evidence, work_versions, works, users restart identity cascade`)
+		download_tickets, preview_tickets, jobs, version_evidence, analytics_job_state, work_stats_daily, work_version_stats_daily, work_stats_daily_referrers, work_stats_baseline, analytics_events, analytics_seen, work_versions, works, users restart identity cascade`)
 	if err != nil {
 		t.Fatalf("清空测试库失败: %v", err)
 	}

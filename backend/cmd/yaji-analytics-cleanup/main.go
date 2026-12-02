@@ -34,10 +34,20 @@ func main() {
 		os.Exit(1)
 	}
 	defer store.Close()
-	if err := db.Migrate(ctx, store); err != nil {
-		logger.Error("执行迁移失败", "error", err)
+	// 旧命令禁止在已迁移到 P3 的库上运行：它只删 raw/seen，不维护 P3 baseline raw 覆盖/水位。
+	var p3 bool
+	if err := store.QueryRow(ctx, `select to_regclass('analytics_job_state') is not null`).Scan(&p3); err != nil {
+		logger.Error("检查 P3 schema 失败", "error", err)
 		os.Exit(1)
 	}
+	if p3 {
+		logger.Error("检测到 P3 schema：旧 yaji-analytics-cleanup 已禁用，请使用 yaji-analytics -mode cleanup（先 -dry-run）")
+		os.Exit(2)
+	}
+	// P3 起推荐 `yaji-analytics -mode cleanup`：它在 worker 聚合后清理，只删已聚合日期的
+	// 原始事件，并处理 24 个月日聚合/baseline；本命令保留为 P1 原始事件清理工具，
+	// 不要在 worker 长期停机的实例上单独运行，以免先删掉尚未聚合的事件。
+	logger.Warn("yaji-analytics-cleanup 仅清理原始事件/去重表；P3 生产请使用 yaji-analytics -mode cleanup（dry-run 可先演练）")
 	res, err := analytics.Cleanup(ctx, store.Pool, time.Now().UTC(), *retention)
 	if err != nil {
 		logger.Error("清理统计事件失败", "error", err)

@@ -19,7 +19,7 @@
 type Viewer struct { UserID, Role string; Scopes []string; Anonymous bool }
 type WorkFacts struct { Visibility, Moderation, Archived bool; OwnerID, AllowDownload, AllowFork bool }
 type VersionFacts struct { Status string; LicenseSource string; LegalConflict, LegalNeeds bool; LicenseConfidence string; ScanBlocked bool; HasDist bool }
-type Action string // read_metadata / read_bytes / preview / write_publish / write_governance / write_social ...
+type Action string // read_metadata / read_bytes / preview / read_analytics / write_publish / write_governance / write_social ...
 
 type Decision struct {
     Allowed bool

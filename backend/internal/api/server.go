@@ -24,6 +24,7 @@ import (
 	"yaji/internal/ids"
 	"yaji/internal/ldap"
 	"yaji/internal/model"
+	"yaji/internal/policy"
 	"yaji/internal/registry"
 	"yaji/internal/storage"
 )
@@ -82,9 +83,8 @@ func (s *Server) Handler() http.Handler { return s.handler }
 // Routes 注册路由。随着领域实现逐步增加。
 func (s *Server) routes() {
 	m := s.mux
-	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		httpx.WriteJSON(w, http.StatusOK, map[string]any{"status": "ok", "instance": s.Cfg.InstanceID, "mode": s.Cfg.Mode})
-	})
+	// 健康检查：主服务状态 + 统计聚合摘要；不含最近错误详情/个体数据。
+	m.HandleFunc("GET /healthz", s.handleHealthz)
 
 	// 身份与会话
 	m.HandleFunc("GET /api/auth/session", s.handleAuthSession)
@@ -106,6 +106,12 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/works/{workId}", s.handleGetWork)
 	// P1 统计：公开聚合计数，views 仅所有者/管理员（analytics 包负责采集）。
 	m.HandleFunc("GET /api/works/{workId}/stats", s.handleWorkStats)
+	// P3 运营统计：owner/admin 聚合；CSV 导出；账户级看板。
+	m.HandleFunc("GET /api/me/analytics", s.handleMyAnalytics)
+	m.HandleFunc("GET /api/me/analytics/export.csv", s.handleMyAnalyticsCSV)
+	m.HandleFunc("GET /api/works/{workId}/analytics", s.handleWorkAnalytics)
+	m.HandleFunc("GET /api/works/{workId}/analytics/export.csv", s.handleWorkAnalyticsCSV)
+	m.HandleFunc("GET /api/admin/analytics", s.handleAdminAnalytics)
 	m.HandleFunc("PATCH /api/works/{workId}", s.handlePatchWork)
 	m.HandleFunc("POST /api/works/{workId}/archive", s.handleArchiveWork)
 	m.HandleFunc("POST /api/works/{workId}/unarchive", s.handleUnarchiveWork)
@@ -361,6 +367,7 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 		}
 		actor, authErr := s.Auth.Resolve(r)
 		if authErr != nil {
+			httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
 			httpx.WriteError(w, r, authErr)
 			return
 		}

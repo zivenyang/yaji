@@ -1,0 +1,17 @@
+# Real Chrome (CDP) evidence excerpt, 2026-12-02
+# Request headers to http://127.0.0.1:28091/api/works/wk_p3browser_1796186978
+x-yaji-surface: web
+x-yaji-referrer-source: search
+Referer: http://127.0.0.1:28091/works/wk_p3browser_1796186978
+status: 200
+
+# DB after click from /?q=P3 (search page)
+work.view|search|1
+
+# After opening /works/wk_p3browser_1796186978/issues
+work.view|search|1
+work.view|feed|1   # earlier curl validation only; issue page added 0
+
+# Responsive overflow measurement (document.documentElement.scrollWidth/clientWidth)
+390|390
+320|320

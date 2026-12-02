@@ -1,0 +1,13 @@
+{
+  "scenario": "Issue -> detail as non-owner",
+  "issue_path": "/works/wk_seedridge/issues",
+  "detail_path": "/works/wk_seedridge",
+  "before_views": 0,
+  "after_views": 1,
+  "detail_request_headers": {
+    "x-yaji-surface": "web",
+    "x-yaji-referrer-source": "direct"
+  },
+  "issue_requests_surface": false,
+  "note": "UA overridden to normal Chrome; HeadlessChrome filtered as bot"
+}

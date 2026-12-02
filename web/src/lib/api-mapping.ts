@@ -5,7 +5,8 @@
 // P1: 类型识别、协议版权、默认/最新版本指针、治理与申诉按冻结形状映射。
 // 版本指针、治理与申诉都按 docs/publish-model-redesign.md §5.1 的冻结形状映射。
 import type {
-  AdminAppeal, AdminModerationOverview, AdminModerationWork, AdminOverview, AdminQuarantinedVersion, AdminReport,
+  AccountAnalytics, AccountAnalyticsWork, AdminAppeal, AdminModerationOverview, AdminModerationWork, AdminOverview, AdminQuarantinedVersion, AdminReport,
+  AnalyticsConversion, AnalyticsDay, AnalyticsRange, AnalyticsReferrer, AnalyticsTotals,
   ApiErrorPayload, AppealDecision, AppealStatus, AppealSubmission, Approval, ApprovalOutcome, ApprovalStatus,
   AuditRecord, BookmarkView, CopyrightDeclaration, DecideAppealInput, DocSubtype, FollowingUser, FollowResult,
   Identity, InstanceInfo, Issue, IssueCapabilities, IssueComment, IssueDetail, IssueLabel, IssueListResponse,
@@ -17,7 +18,7 @@ import type {
   PublishVersionResult, RegistryCatalogEntry, RegistryDiscovery, RegistryHealth, RegistryManifest,
   RegistryPackument, Report, ReportCategory, ReportStatus, RestoreInput, SessionResponse, TakedownInput, UploadComplete, UploadPartClaim, UploadPartResult, UploadSession,
   UploadStatus, User, UserProfile, UserRole, UserStatus, VersionDist, VersionStatus, VersionSummary, VersionView,
-  WorkAppealSummary, WorkCard, WorkEnvironment, WorkKind, WorkModeration, WorkModerationAction, WorkModerationDetail, WorkState, WorkStatsResponse,
+  WorkAnalytics, WorkAnalyticsVersion, WorkAppealSummary, WorkCard, WorkEnvironment, WorkKind, WorkModeration, WorkModerationAction, WorkModerationDetail, WorkState, WorkStatsResponse,
   WorkStats, WorkView,
 } from './api-types.ts'
 import { isPrereleaseSemver, normalizeSemver } from './package-ref.ts'
@@ -1265,7 +1266,7 @@ export function mapWorkStatsResponse(raw: unknown): WorkStatsResponse {
     likes: asNumber(record.likes),
     bookmarks: asNumber(record.bookmarks),
     forks: asNumber(record.forks),
-    installs: asNumber(record.installs),
+    installs: typeof record.installs === 'number' && Number.isFinite(record.installs) ? asNumber(record.installs) : null,
     views: typeof record.views === 'number' && Number.isFinite(record.views) ? asNumber(record.views) : null,
     installCountVisible: record.installCountVisible === undefined ? true : asBoolean(record.installCountVisible),
   }
@@ -1521,6 +1522,167 @@ export function normalizeDecideAppealInput(input: DecideAppealInput): DecideAppe
   return { decision: input.decision, reason: input.reason.trim() }
 }
 
+// ---- P3 analytics（docs/publish-model-p3-plan.md §6） -----------------------
+
+const ANALYTICS_RANGES: readonly AnalyticsRange[] = ['7d', '30d', '90d']
+
+/** 只接受 7d/30d/90d；无效值回退到调用方范围（页面默认 30d），不猜其他周期。 */
+export function normalizeAnalyticsRange(value: unknown, fallback: AnalyticsRange = '30d'): AnalyticsRange {
+  return typeof value === 'string' && (ANALYTICS_RANGES as readonly string[]).includes(value)
+    ? value as AnalyticsRange
+    : fallback
+}
+
+function nullableNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+/** 十项总量严格按契约映射；缺失/非数字一律 0，不发明指标。 */
+export function mapAnalyticsTotals(raw: unknown): AnalyticsTotals {
+  const record = asRecord(raw)
+  return {
+    views: asNumber(record.views),
+    viewers: asNumber(record.viewers),
+    previews: asNumber(record.previews),
+    installs: asNumber(record.installs),
+    installers: asNumber(record.installers),
+    forks: asNumber(record.forks),
+    likes: asNumber(record.likes),
+    bookmarks: asNumber(record.bookmarks),
+    issuesOpened: asNumber(record.issuesOpened),
+    comments: asNumber(record.comments),
+  }
+}
+
+function mapAnalyticsDay(raw: unknown): AnalyticsDay {
+  const record = asRecord(raw)
+  return { day: asString(record.day), ...mapAnalyticsTotals(record) }
+}
+
+/** series/recent 按 day 升序；服务端负责零填充，映射层只丢弃无效日期。 */
+function mapAnalyticsDays(raw: unknown): AnalyticsDay[] {
+  return asArray(raw)
+    .filter(isRecord)
+    .map(mapAnalyticsDay)
+    .filter(entry => /^\d{4}-\d{2}-\d{2}$/.test(entry.day))
+    .sort((a, b) => a.day.localeCompare(b.day))
+}
+
+/** 契约里 works[].moderation 是字符串；兼容旧对象形状时只读取 state。 */
+function mapAnalyticsModeration(raw: unknown): ModerationState {
+  const value = isRecord(raw) ? raw.state : raw
+  return value === 'taken_down' ? 'taken_down' : 'clear'
+}
+
+function mapAccountAnalyticsWork(raw: unknown): AccountAnalyticsWork {
+  const record = asRecord(raw)
+  return {
+    workId: asString(record.workId, asString(record.id)),
+    title: asString(record.title),
+    packageName: asNullableString(record.packageName),
+    visibility: record.visibility === 'public' ? 'public' : 'private',
+    archived: asBoolean(record.archived),
+    moderation: mapAnalyticsModeration(record.moderation),
+    showInstallCount: record.showInstallCount === undefined ? true : asBoolean(record.showInstallCount),
+    ...mapAnalyticsTotals(record),
+  }
+}
+
+/** 契约排序：installs desc、views desc、title asc。 */
+export function sortAccountAnalyticsWorks(works: readonly AccountAnalyticsWork[]): AccountAnalyticsWork[] {
+  return [...works].sort((a, b) => b.installs - a.installs || b.views - a.views || a.title.localeCompare(b.title))
+}
+
+function analyticsEnvelope(raw: unknown): Record<string, unknown> {
+  const record = asRecord(isRecord(raw) && isRecord(raw.data) ? raw.data : raw)
+  if (!isRecord(record) || record.timezone !== 'UTC' || !isRecord(record.totals)) {
+    throw new Error('invalid analytics response envelope')
+  }
+  return record
+}
+
+export function mapAccountAnalytics(raw: unknown, fallbackRange: AnalyticsRange = '30d'): AccountAnalytics {
+  const record = analyticsEnvelope(raw)
+  const conversion = asRecord(record.conversion)
+  return {
+    range: normalizeAnalyticsRange(record.range, fallbackRange),
+    timezone: 'UTC',
+    generatedAt: asString(record.generatedAt),
+    dataThrough: asNullableString(record.dataThrough),
+    lastAggregatedAt: asNullableString(record.lastAggregatedAt),
+    totals: mapAnalyticsTotals(record.totals),
+    conversion: {
+      installsPerView: nullableNumber(conversion.installsPerView),
+      installersPerViewer: nullableNumber(conversion.installersPerViewer),
+    },
+    series: mapAnalyticsDays(record.series),
+    works: sortAccountAnalyticsWorks(asArray(record.works).map(mapAccountAnalyticsWork)),
+  }
+}
+
+function mapWorkAnalyticsVersion(raw: unknown): WorkAnalyticsVersion {
+  const record = asRecord(raw)
+  const statusRaw = asString(record.status)
+  const semver = asString(record.semver)
+  return {
+    versionId: asString(record.versionId, asString(record.id)),
+    semver,
+    prerelease: mapPrereleaseFlag(record, semver),
+    status: isVersionStatus(statusRaw) ? statusRaw : 'draft',
+    views: asNumber(record.views),
+    installs: asNumber(record.installs),
+    installers: asNumber(record.installers),
+  }
+}
+
+function mapAnalyticsReferrer(raw: unknown): AnalyticsReferrer {
+  const record = asRecord(raw)
+  return {
+    source: asString(record.source),
+    views: asNumber(record.views),
+    viewers: asNumber(record.viewers),
+  }
+}
+
+/** 契约排序：installs desc、views desc、semver desc（numeric 比较）。 */
+function sortWorkAnalyticsVersions(versions: readonly WorkAnalyticsVersion[]): WorkAnalyticsVersion[] {
+  return [...versions].sort((a, b) =>
+    b.installs - a.installs ||
+    b.views - a.views ||
+    b.semver.localeCompare(a.semver, undefined, { numeric: true }))
+}
+
+/** 契约排序：views desc、source asc；Top 10。 */
+function sortAnalyticsReferrers(referrers: readonly AnalyticsReferrer[]): AnalyticsReferrer[] {
+  return [...referrers].sort((a, b) => b.views - a.views || a.source.localeCompare(b.source)).slice(0, 10)
+}
+
+export function mapWorkAnalytics(raw: unknown, fallbackRange: AnalyticsRange = '30d'): WorkAnalytics {
+  const record = analyticsEnvelope(raw)
+  const work = asRecord(record.work)
+  return {
+    range: normalizeAnalyticsRange(record.range, fallbackRange),
+    timezone: 'UTC',
+    generatedAt: asString(record.generatedAt),
+    dataThrough: asNullableString(record.dataThrough),
+    lastAggregatedAt: asNullableString(record.lastAggregatedAt),
+    work: {
+      id: asString(work.id, asString(record.workId)),
+      title: asString(work.title),
+      packageName: asNullableString(work.packageName),
+      visibility: work.visibility === 'public' ? 'public' : 'private',
+      archived: asBoolean(work.archived),
+      moderation: mapAnalyticsModeration(work.moderation),
+      showInstallCount: work.showInstallCount === undefined ? true : asBoolean(work.showInstallCount),
+    },
+    totals: mapAnalyticsTotals(record.totals),
+    series: mapAnalyticsDays(record.series),
+    versions: asArray(record.versions).map(mapWorkAnalyticsVersion).slice(0, 100),
+    referrers: asArray(record.referrers).map(mapAnalyticsReferrer).filter(entry => !!entry.source),
+    recent: mapAnalyticsDays(record.recent).slice(-30),
+  }
+}
+
 // ---- capabilities / derived state -----------------------------------------
 
 /**
@@ -1571,6 +1733,27 @@ export function canArchiveWork(work: WorkCard, user: User | null): boolean {
 
 export function isWorkOwner(work: WorkCard, user: User | null): boolean {
   return !!user && !!work.owner.id && work.owner.id === user.id
+}
+
+/**
+ * 公开安装量：showInstallCount=true 时对所有人可见；关闭后仅作品所有者/管理员
+ * 仍能看到真实值。隐藏时页面不渲染 0，也不把 null 当 0（§6.4 / §8）。
+ */
+export function canViewWorkInstalls(
+  work: Pick<WorkCard, 'showInstallCount' | 'owner'>,
+  user: Pick<User, 'id' | 'role'> | null,
+): boolean {
+  if (work.showInstallCount) return true
+  return !!user && (user.role === 'admin' || (!!work.owner.id && work.owner.id === user.id))
+}
+
+/** 浏览量只对作品所有者/管理员可见；服务端对其他人返回 null。 */
+export function canViewWorkViews(
+  work: Pick<WorkCard, 'stats' | 'owner'>,
+  user: Pick<User, 'id' | 'role'> | null,
+): boolean {
+  if (work.stats.views === null) return false
+  return !!user && (user.role === 'admin' || (!!work.owner.id && work.owner.id === user.id))
 }
 
 export function isVersionDefault(work: WorkCard, versionId: string): boolean {

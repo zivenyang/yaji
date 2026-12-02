@@ -6,7 +6,7 @@
 // response notifies the AuthProvider so the in-memory session is cleared
 // instead of continuing to render stale identity.
 import {
-  isRecord, mapAdminAppeal, mapAdminModeration, mapAdminOverview, mapAdminReportList, mapAppealDecision, mapAppealSubmission,
+  isRecord, mapAccountAnalytics, mapAdminAppeal, mapAdminModeration, mapAdminOverview, mapAdminReportList, mapAppealDecision, mapAppealSubmission,
   mapApproval, mapAudit, mapAuthResult, mapBookmarkView, mapFollowingUser,
   mapFollowResult, mapIdentities, mapIssue, mapIssueComment, mapIssueDetail, mapIssueLabelResponse, mapIssueLabels, mapIssueList, mapIssueResponse,
   mapJob, mapLikeResult, mapMeProfile, mapMember, mapMirrorHealth, mapMyAppeal, mapNotificationList,
@@ -14,19 +14,19 @@ import {
   mapLicenseOptions, mapPackageAvailability, mapPackageMetadata, mapPackageResolution, mapPreviewTicket, mapPublishVersionResult,
   mapRegistryCatalogEntry, mapRegistryDiscovery, mapRegistryHealth, mapRegistryManifest, mapRegistryPackument,
   mapSession, mapUploadComplete, mapUploadedVersion, mapUploadPartResult, mapUploadSession, mapUploadStatus, mapUserProfile,
-  mapVersionSummary, mapWorkCard, mapWorkModerationDetail, mapWorkStatsResponse, mapWorkView, parseApprovalOutcome, parseErrorBody,
+  mapVersionSummary, mapWorkAnalytics, mapWorkCard, mapWorkModerationDetail, mapWorkStatsResponse, mapWorkView, parseApprovalOutcome, parseErrorBody,
   selectFixedVersion, toPage,
 } from './api-mapping.ts'
 import { decodeWorkPatch } from './work-patch.ts'
 import type {
-  AdminAppeal, AdminModerationOverview, AdminOverview, AdminReport, AdminReportQuery, AppealDecision, AppealSubmission, Approval, ApprovalOutcome,
+  AccountAnalytics, AdminAppeal, AdminModerationOverview, AdminOverview, AdminReport, AdminReportQuery, AnalyticsRange, AppealDecision, AppealSubmission, Approval, ApprovalOutcome,
   AuditRecord, BookmarkView, CreateIssueInput, CreateLabelInput, CreateUploadInput, CreateVersionInput, CreateWorkInput, DecideAppealInput,
   DecideReportInput, FollowingUser, FollowResult, Identity, Issue, IssueComment, IssueDetail, IssueLabel, IssueListQuery,
   IssueListResponse, JobRecord, LicenseOption, LikeResult, MarkNotificationsReadInput, MarkNotificationsReadResult,
   MemberSummary, MirrorHealth, ModerateIssueInput, MyAppeal, MeProfile,
   NotificationListResponse, Page, PackageAvailability, PackageMetadata, PackageResolution, PreviewTicket, PublishVersionResult, RegistryCatalogEntry,
   RegistryDiscovery, RegistryHealth, RegistryManifest, RegistryPackument, Report, RestoreInput,
-  SessionResponse, SubmitAppealInput, SubmitReportInput, TakedownInput, UpdateIssueInput, UpdateLabelInput, UploadComplete, UploadPartResult, UploadSession, UploadStatus, WorkStatsResponse,
+  SessionResponse, SubmitAppealInput, SubmitReportInput, TakedownInput, UpdateIssueInput, UpdateLabelInput, UploadComplete, UploadPartResult, UploadSession, UploadStatus, WorkAnalytics, WorkStatsResponse,
   User, UserProfile, VersionLegalPatch, VersionSummary, VersionView, WorkCard, WorkModerationDetail, WorkPatch,
   WorksQuery, WorkView,
 } from './api-types.ts'
@@ -80,6 +80,18 @@ function unwrapWork(payload: unknown): WorkCard {
 
 function unwrapData(payload: unknown): unknown {
   return isRecord(payload) && isRecord(payload.data) ? payload.data : payload
+}
+
+/**
+ * 同源 CSV 下载地址（§6.3）。用 <a download> 而不是 fetch blob：浏览器会带上
+ * 当前会话 Cookie，服务端仍按 owner/admin + private,no-store 复核权限。
+ */
+export function accountAnalyticsExportUrl(range: AnalyticsRange = '30d'): string {
+  return `/api/me/analytics/export.csv${buildQuery({ range })}`
+}
+
+export function workAnalyticsExportUrl(workId: string, range: AnalyticsRange = '30d'): string {
+  return `/api/works/${encodeURIComponent(workId)}/analytics/export.csv${buildQuery({ range })}`
 }
 
 class ApiClient {
@@ -272,17 +284,30 @@ class ApiClient {
     return mapFollowResult(await this.request<unknown>(`/api/users/${encodeURIComponent(userId)}/follow`, { method: 'DELETE' }))
   }
 
-  /** 详情请求带 `X-Yaji-Surface: web`，供浏览统计区分人类入口（§5.4）。 */
-  async getWork(workId: string, version?: string): Promise<WorkView> {
-    const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}${buildQuery({ version })}`, {
-      headers: { 'X-Yaji-Surface': 'web' },
-    })
+  /**
+   * 作品详情读取。只有真正的 Web 详情路由传 `trackView: true`（带
+   * `X-Yaji-Surface: web` 供浏览统计）；Issue/预览/Studio 等元数据读取不计数。
+   * `referrerSource` 只含短分类（feed/search/user/direct/external:<domain>），
+   * 由服务端再次白名单校验，不携带原始 URL。
+   */
+  async getWork(workId: string, version?: string, options?: { trackView?: boolean; referrerSource?: string }): Promise<WorkView> {
+    const headers: Record<string, string> = {}
+    if (options?.trackView) {
+      headers['X-Yaji-Surface'] = 'web'
+      if (options.referrerSource) headers['X-Yaji-Referrer-Source'] = options.referrerSource
+    }
+    const init: RequestInit = { headers }
+    if (options?.trackView) {
+      // Issue/Studio 元数据读取曾把同一 URL 放入 30s 公共缓存；详情计数必须真正到服务端。
+      init.cache = 'no-store'
+    }
+    const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}${buildQuery({ version })}`, init)
     return mapWorkView(payload)
   }
 
   /** Fixed-version helper used by pages that receive a `?version=` query. */
-  async getFixedWork(workId: string, requested?: string | null): Promise<{ view: WorkView; version: VersionView | null; missing: boolean }> {
-    const view = await this.getWork(workId, requested ?? undefined)
+  async getFixedWork(workId: string, requested?: string | null, options?: { trackView?: boolean; referrerSource?: string }): Promise<{ view: WorkView; version: VersionView | null; missing: boolean }> {
+    const view = await this.getWork(workId, requested ?? undefined, options)
     const selected = selectFixedVersion(view, requested)
     return { view, version: selected.version, missing: selected.missing }
   }
@@ -455,6 +480,18 @@ class ApiClient {
   /** 公开聚合统计；views 仅 owner/管理员可见，installs 受 showInstallCount 控制。 */
   async workStats(workId: string): Promise<WorkStatsResponse> {
     return mapWorkStatsResponse(await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/stats`))
+  }
+
+  // ---- analytics（P3 §6；只返回聚合值，不含个体访客字段） -----------------
+
+  /** GET /api/me/analytics：当前用户拥有的全部作品（含私有/归档/下架）。 */
+  async accountAnalytics(range: AnalyticsRange = '30d'): Promise<AccountAnalytics> {
+    return mapAccountAnalytics(await this.request<unknown>(`/api/me/analytics${buildQuery({ range })}`), range)
+  }
+
+  /** GET /api/works/{workId}/analytics：owner 或 admin（admin 仅公开/已下架）。 */
+  async workAnalytics(workId: string, range: AnalyticsRange = '30d'): Promise<WorkAnalytics> {
+    return mapWorkAnalytics(await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/analytics${buildQuery({ range })}`), range)
   }
 
   // ---- uploads（P1 分片骨架；页面暂只走单文件 createVersion） ---------------

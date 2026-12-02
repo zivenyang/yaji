@@ -17,11 +17,12 @@ import { Separator } from '@/components/ui/separator'
 import { Textarea } from '@/components/ui/textarea'
 import { api, ApiError } from '@/lib/api'
 import { localizeApiErrorMessage } from '@/lib/api-errors'
-import { canEditWorkTags, canForkVersion, hasPrereleaseAhead, selectFixedVersion, workVersionChannel } from '@/lib/api-mapping'
+import { canEditWorkTags, canForkVersion, canViewWorkInstalls, canViewWorkViews, hasPrereleaseAhead, selectFixedVersion, workVersionChannel } from '@/lib/api-mapping'
 import { shouldOfferEmptyVersionBookmark, shouldOfferReport, showsIssuesEntry } from '@/lib/work-actions'
 import type { VersionSummary, VersionView, WorkCard } from '@/lib/api-types'
 import { useAuth } from '@/lib/auth'
 import { parseWorkTags } from '@/lib/domain'
+import { consumeViewReferrerSource } from '@/lib/view-source'
 import type { Translate } from '@/lib/i18n'
 import { useI18n } from '@/lib/i18n-context'
 import {
@@ -54,9 +55,11 @@ function WorkPage({ workId, requested, onVersion }: { workId: string; requested?
   const { user } = useAuth()
   const { t, language } = useI18n()
   const navigate = workRoute.useNavigate()
+  // 只在详情页入口消费一次导航来源；Issue/预览/Studio 的 getWork 不带统计头。
+  const [viewSource] = useState<string | undefined>(() => consumeViewReferrerSource())
   const query = useApiQuery(['work', workId, requested, user?.id ?? 'guest'], async () => {
     if (requested !== undefined && requested.trim() === '') throw new ApiError(400, 'invalid_version_query', t('detail.invalidVersionQuery'))
-    return api.getWork(workId, requested || undefined)
+    return api.getWork(workId, requested || undefined, { trackView: true, referrerSource: viewSource })
   })
   const versionsQuery = useApiQuery(['work-versions', workId, user?.id ?? 'guest'], () => api.listWorkVersions(workId))
   const view = query.data
@@ -359,6 +362,12 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
   const PrimaryIcon = handoff ? Terminal : Copy
   const collection = work.kind === 'doc' && work.docSubtype === 'collection'
   const bundle = work.kind === 'bundle'
+  // §6.4/§8：关闭公开安装量后仅 owner/admin 看到真实值；浏览量仅 owner/admin。
+  const installsVisible = canViewWorkInstalls(work, user)
+  const viewsVisible = canViewWorkViews(work, user)
+  const installsText = installsVisible && work.stats.installs !== null ? t('detail.stats.installs', { count: work.stats.installs }) : null
+  const viewsText = viewsVisible && work.stats.views !== null ? t('detail.stats.views', { count: work.stats.views }) : null
+  const statsText = [installsText, viewsText].filter(Boolean).join(' · ')
 
   function authenticated(run: () => void) {
     if (user) run()
@@ -467,7 +476,7 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
           {version.prerelease ? <Note title={t('common.prerelease')}>{t('detail.prereleaseWarning', { version: version.semver })}</Note> : null}
           {renderPrimary('hidden w-full lg:inline-flex')}
           {work.packageName ? <PackageDownloadButton work={work} version={version} className="w-full" /> : null}
-          <p className="text-xs text-muted-foreground">{work.stats.installs !== null ? t('detail.stats.installs', { count: work.stats.installs }) : ''}{work.stats.views !== null ? `${work.stats.installs !== null ? ' · ' : ''}${t('detail.stats.views', { count: work.stats.views })}` : ''}</p>
+          {statsText ? <p className="text-xs text-muted-foreground" title={installsText ? `${t('analytics.installsDownloaded')} · ${t('analytics.installsDownloadedHint')}` : undefined}>{statsText}</p> : null}
           <div className="grid grid-cols-2 gap-2">
             <Button type="button" size="sm" variant={work.liked ? 'secondary' : 'outline'} aria-pressed={work.liked} disabled={action.pending} onClick={() => void like()}><Heart aria-hidden="true" />{work.liked ? t('detail.action.liked') : t('detail.action.like')} {work.likes}</Button>
             <Button type="button" size="sm" variant={work.bookmarked ? 'secondary' : 'outline'} aria-pressed={work.bookmarked} disabled={action.pending} onClick={() => void bookmark()}><Bookmark aria-hidden="true" />{work.bookmarked ? t('detail.action.bookmarked') : t('detail.action.bookmark')}</Button>

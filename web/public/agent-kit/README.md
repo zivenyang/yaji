@@ -34,13 +34,31 @@ codex mcp list --json
 
 核心路径：发现固定版 → 认证下载 → 核对 SHA-256 → 实际运行 → 提交反馈 → 维护者接手修复 → 上传/发版/写证据 → 关联关闭 → 使用者复核。
 
-## 5. 安全
+## 5. 运营统计（P3 起）
+
+统计查询走 MCP 只读工具，scope 仍是 `yaji:read`；不需要 Web 会话。
+
+1. `yaji_whoami` 确认身份。
+2. `yaji_get_account_analytics {"range":"30d"}`：返回 `dataThrough`、`lastAggregatedAt`、`totals`、`series`、`works`；账户只含当前用户拥有的作品。
+3. 取 `works[].workId` 调 `yaji_get_work_analytics {"workId":"wk_...","range":"7d"}`：趋势、版本分布、来源 Top10、最近 30 天明细。
+4. 换窗口只传 `range=7d|30d|90d`；缺失日由服务端补零；换范围后重新读取，不要自己补日期或把聚合值当实时。
+
+隐私与口径：
+
+- 所有数字都是 **UTC 自然日聚合**；`dataThrough` 是已聚合到的最新日期，不是当前日期，`lastAggregatedAt` 是最近成功聚合时间。
+- 仅 owner 可读作品统计；`admin` + `yaji:admin` 仅公开/归档/已下架（曾公开）作品；从未公开的 private 对管理员也是 404；非 owner 对公开作品 403。
+- 不返回 `visitor_key`/`actor_id`/IP/UA/原始来源 URL/事件行；来源只到 `feed/search/user/direct/external:<domain>`。`viewers`/`installers` 是每日去重后的日次之和，跨天会重复，不是区间独立人数。
+- 公开安装量受 `showInstallCount` 控制，含义是「客户端成功取走固定版本包」（文案「安装量（下载完成）」），不是真实使用量；浏览量绝不公开。
+- CSV 导出只在 Web owner 会话：`/api/me/analytics/export.csv`、`/api/works/{workId}/analytics/export.csv`；MCP 不提供 CSV。
+
+## 6. 安全
 
 - 不把 Bearer、Cookie、下载/上传票据或模型密钥写进对话、配置样例或作品内容。
 - 私有作品和传输任务仍按当前授权复核；退出、撤销、转私或禁用后旧票据失效。
+- 统计只返回聚合：不要要求或推断个体访客、IP、原始来源，也不要把导出的 CSV 当作可公开分发的数据。
 - 需要管理员 scope 的动作只给独立审批者；发起人不能自批。
 
-## 6. 文件
+## 7. 文件
 
 - `llms.txt`：供 Agent 读取的站点指南。
 - `claude-code.mcp.json`：Claude Code 项目 MCP 样例。

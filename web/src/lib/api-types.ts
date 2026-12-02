@@ -204,12 +204,13 @@ export type WorkStats = {
   forks: number
 }
 
-/** GET /api/works/{workId}/stats 公开聚合。 */
+/** GET /api/works/{workId}/stats 公开聚合（§6.4）。 */
 export type WorkStatsResponse = {
   likes: number
   bookmarks: number
   forks: number
-  installs: number
+  /** showInstallCount=false 且非 owner/admin 时为 null；调用方不得把 null 显示成 0。 */
+  installs: number | null
   views: number | null
   installCountVisible: boolean
 }
@@ -1076,4 +1077,104 @@ export type AdminModerationOverview = {
   counts: { pendingAppeals: number; quarantinedVersions: number; takenDownWorks: number }
   works: AdminModerationWork[]
   quarantined: AdminQuarantinedVersion[]
+}
+
+// ---- P3 analytics（docs/publish-model-p3-plan.md §6 / §8） ------------------
+
+/** API 只接受 7d/30d/90d；其他值返回 400 invalid_range。 */
+export type AnalyticsRange = '7d' | '30d' | '90d'
+
+/** 冻结的十项日聚合指标；所有响应共用。 */
+export type AnalyticsTotals = {
+  views: number
+  viewers: number
+  previews: number
+  installs: number
+  installers: number
+  forks: number
+  likes: number
+  bookmarks: number
+  issuesOpened: number
+  comments: number
+}
+
+/** series/recent 的每日一行；日期为 UTC 自然日 YYYY-MM-DD。 */
+export type AnalyticsDay = AnalyticsTotals & { day: string }
+
+/** 分母为 0 时为 null；Web 不把 null 显示成 0。 */
+export type AnalyticsConversion = {
+  installsPerView: number | null
+  installersPerViewer: number | null
+}
+
+/** GET /api/me/analytics 的 works 行（含 0 数据作品）。 */
+export type AccountAnalyticsWork = AnalyticsTotals & {
+  workId: string
+  title: string
+  packageName: string | null
+  visibility: WorkVisibility
+  archived: boolean
+  moderation: ModerationState
+  showInstallCount: boolean
+}
+
+/** GET /api/me/analytics?range=7d|30d|90d（§6.1）。 */
+export type AccountAnalytics = {
+  range: AnalyticsRange
+  timezone: 'UTC'
+  generatedAt: string
+  /** 尚未完成首次聚合时为 null；页面不伪造实时。 */
+  dataThrough: string | null
+  lastAggregatedAt: string | null
+  totals: AnalyticsTotals
+  conversion: AnalyticsConversion
+  /** 长度 = 7/30/90，按 day 升序零填充。 */
+  series: AnalyticsDay[]
+  /** owner 全部作品，按 installs desc、views desc、title asc。 */
+  works: AccountAnalyticsWork[]
+}
+
+/** GET /api/works/{workId}/analytics 的 work 头（§6.2）。 */
+export type WorkAnalyticsWork = {
+  id: string
+  title: string
+  packageName: string | null
+  visibility: WorkVisibility
+  archived: boolean
+  moderation: ModerationState
+  showInstallCount: boolean
+}
+
+export type WorkAnalyticsVersion = {
+  versionId: string
+  semver: string
+  prerelease: boolean
+  status: VersionStatus
+  views: number
+  installs: number
+  installers: number
+}
+
+export type AnalyticsReferrer = {
+  source: string
+  views: number
+  viewers: number
+}
+
+/** GET /api/works/{workId}/analytics?range=7d|30d|90d（§6.2）。 */
+export type WorkAnalytics = {
+  range: AnalyticsRange
+  timezone: 'UTC'
+  generatedAt: string
+  dataThrough: string | null
+  lastAggregatedAt: string | null
+  work: WorkAnalyticsWork
+  totals: AnalyticsTotals
+  series: AnalyticsDay[]
+  /** 含未发布版本；最多 100，按 installs desc、views desc、semver desc。 */
+  versions: WorkAnalyticsVersion[]
+  /** Top 10，按 views desc、source asc。 */
+  referrers: AnalyticsReferrer[]
+  /** 固定 30 行，与 range 无关，零填充。 */
+  recent: AnalyticsDay[]
 }

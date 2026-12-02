@@ -7,8 +7,11 @@ import { NoResults } from '@/components/review-ui'
 import { BrowsePage, type BrowseSearch } from '@/features/community'
 import { AdminLayout } from '@/features/admin-layout'
 import { validateAdminContentSearch } from '@/lib/admin-actions'
+import { isAnalyticsRange } from '@/lib/analytics'
+import type { AnalyticsRange } from '@/lib/api-types'
 import { AuthProvider } from '@/lib/auth'
 import { I18nProvider, useI18n } from '@/lib/i18n-context'
+import { installViewSourceTracking } from '@/lib/view-source'
 import { ThemeProvider } from '@/lib/theme-context'
 import { normalizeTagSearch, validateVersionSearch, workEnvironments, workKinds, type WorkEnvironment, type WorkKind } from '@/lib/domain'
 import './index.css'
@@ -49,6 +52,12 @@ const previewRoute = createRoute({ getParentRoute: () => rootRoute, path: '/prev
 const userRoute = createRoute({ getParentRoute: () => rootRoute, path: '/users/$userId', component: lazyRouteComponent(() => import('@/features/user-space'), 'UserSpaceRoute') })
 const studioRoute = createRoute({ getParentRoute: () => rootRoute, path: '/studio', validateSearch: (search: Record<string, unknown>): { create?: '1' } => ({ create: search.create === '1' || search.create === 1 ? '1' : undefined }), component: lazyRouteComponent(() => import('@/features/studio'), 'StudioPage') })
 const studioWorkRoute = createRoute({ getParentRoute: () => rootRoute, path: '/studio/works/$workId', component: lazyRouteComponent(() => import('@/features/studio'), 'StudioWorkRoute') })
+// P3：账号级/作品级统计看板。range 只接受 7d/30d/90d，其他值从 URL 中丢弃。
+function validateAnalyticsSearch(search: Record<string, unknown>): { range?: AnalyticsRange } {
+  return { range: isAnalyticsRange(search.range) ? search.range : undefined }
+}
+const studioAnalyticsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/studio/analytics', validateSearch: validateAnalyticsSearch, component: lazyRouteComponent(() => import('@/features/analytics'), 'StudioAnalyticsPage') })
+const studioWorkAnalyticsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/studio/works/$workId/analytics', validateSearch: validateAnalyticsSearch, component: lazyRouteComponent(() => import('@/features/analytics'), 'StudioWorkAnalyticsPage') })
 const agentConnectRoute = createRoute({ getParentRoute: () => rootRoute, path: '/connect', component: lazyRouteComponent(() => import('@/features/agent-connect'), 'AgentConnectPage') })
 const adminRoute = createRoute({ getParentRoute: () => rootRoute, path: '/admin', component: AdminLayout })
 const adminOverviewRoute = createRoute({ getParentRoute: () => adminRoute, path: '/', component: lazyRouteComponent(() => import('@/features/admin'), 'AdminOverview') })
@@ -61,7 +70,9 @@ const adminJobsRoute = createRoute({ getParentRoute: () => adminRoute, path: 'jo
 const adminSettingsRoute = createRoute({ getParentRoute: () => adminRoute, path: 'settings', component: lazyRouteComponent(() => import('@/features/admin'), 'AdminSettingsPage') })
 const adminAuditRoute = createRoute({ getParentRoute: () => adminRoute, path: 'audit', component: lazyRouteComponent(() => import('@/features/admin'), 'AdminAuditPage') })
 
-const routeTree = rootRoute.addChildren([browseRoute, workRoute, issueListRoute, issueDetailRoute, notificationsRoute, userRoute, previewRoute, studioRoute, studioWorkRoute, agentConnectRoute, adminRoute.addChildren([adminOverviewRoute, adminContentRoute, adminModerationRoute, adminApprovalsRoute, adminReportsRoute, adminMembersRoute, adminJobsRoute, adminSettingsRoute, adminAuditRoute])])
+const routeTree = rootRoute.addChildren([browseRoute, workRoute, issueListRoute, issueDetailRoute, notificationsRoute, userRoute, previewRoute, studioRoute, studioAnalyticsRoute, studioWorkRoute, studioWorkAnalyticsRoute, agentConnectRoute, adminRoute.addChildren([adminOverviewRoute, adminContentRoute, adminModerationRoute, adminApprovalsRoute, adminReportsRoute, adminMembersRoute, adminJobsRoute, adminSettingsRoute, adminAuditRoute])])
+installViewSourceTracking()
+
 const router = createRouter({ routeTree, scrollRestoration: true, defaultPreload: 'intent' })
 
 declare module '@tanstack/react-router' { interface Register { router: typeof router } }

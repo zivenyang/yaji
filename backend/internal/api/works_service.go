@@ -887,6 +887,18 @@ func sameOriginRequest(r *http.Request, publicOrigin string) bool {
 
 // analyticsEvent 构造一次统计事件；IP/UA 只在内存参与 visitor key 计算，不写库。
 func (s *Server) analyticsEvent(r *http.Request, eventType, workID, versionID, ownerID string, actor *auth.Actor, source string) analytics.Event {
+	// P3 来源：浏览事件只存分类/域名（feed/search/user/direct/external:<domain>），
+	// 不存 Referer 路径/query/完整 URL。下载/预览/Fork 保留各自短值。
+	//
+	// SPA 详情页的 API 请求 Referer 可能是详情页自身（pushState 之后才渲染），
+	// 因此 Web 详情入口可传只含短分类的 X-Yaji-Referrer-Source；服务端仍做白名单
+	// 校验（该头只影响统计，不作为权限依据，可伪造但只能刷自己的浏览数）。
+	if eventType == analytics.EventWorkView {
+		source = analytics.ClassifyReferrer(r.Referer(), s.Cfg.PublicOrigin)
+		if hint := strings.ToLower(strings.TrimSpace(r.Header.Get("X-Yaji-Referrer-Source"))); hint != "" && analytics.IsValidReferrerSource(hint) {
+			source = hint
+		}
+	}
 	ev := analytics.Event{
 		Type: eventType, WorkID: workID, VersionID: versionID, OwnerID: ownerID,
 		IP: clientIP(r), UserAgent: r.UserAgent(), Method: r.Method,
