@@ -4,7 +4,7 @@
 
 - 独立评审对象：`704a318`（运行时冻结 `5910f23`）。
 - 独立评审结论：**REJECT**，列 A1–A7、S1–S4、V1–V4、T1/T2、C1、O1。
-- 本整改候选：`c884a4c`（代码/测试/文档；证据随后提交）。
+- 本整改候选：`5c1884a`（代码/测试/文档；证据随后提交）。
 - 本目录只记录**整改后自测门禁**；**不是**独立复评签署，合并前仍需由独立评审重放并重新签署。
 
 ## 逐项整改
@@ -31,13 +31,13 @@
 | C1 | 鉴权早退补 `private,no-store`+`Vary`；MCP range 只接受字符串；CSV 危险前缀前置 `'`；objectId 修正。 | 集成/单测；`TestSafeCSVTextFormulaInjection` |
 | O1 | 后端镜像构建并安装 `/app/yaji-analytics`；实测容器内可执行。 | `docker exec yaji-app-1 /app/yaji-analytics -h` |
 
-## 门禁（候选 `c884a4c`）
+## 门禁（候选 `5c1884a`）
 
 | 门禁 | 结果 | 证据 |
 |---|---|---|
-| `make verify` | exit 0；Go/严格路由/Web 155/155 | `gates-20261202T0747Z/make-verify.log` |
-| `YAJI_TEST_ISOLATION=1 make test-integration` | exit 0；隔离 PG/RustFS；清理 0 | `gates-.../test-integration.log`；`../p1-remediation/integration-runs/p3-remediation-final-20261202074444/`（gitCommit=c884a4c） |
-| `bash scripts/p3-e2e.sh` | exit 0；**PASS 179 / FAIL 0 / SKIP 0** | `../p3-e2e/remediation-final-20261202T074747Z/`（testedHead=c884a4c） |
+| `make verify` | exit 0；Go/严格路由/Web 155/155 | `gates-20261202T0754Z/make-verify.log` |
+| `YAJI_TEST_ISOLATION=1 make test-integration` | exit 0；隔离 PG/RustFS；清理 0 | `gates-.../test-integration.log`；`../p1-remediation/integration-runs/p3-remediation2-final-20261202075214/`（gitCommit=5c1884a） |
+| `bash scripts/p3-e2e.sh` | exit 0；**PASS 179 / FAIL 0 / SKIP 0** | `../p3-e2e/remediation2-final-20261202T075358Z/`（testedHead=5c1884a） |
 | `make smoke` | PASS 53/0 | `gates-.../make-smoke.log` |
 | `bash scripts/docker-smoke.sh` | 容器 40/0 + 完整 smoke 53/0 | `gates-.../docker-smoke.log` |
 | CLI dry-run / 旧命令 | dry-run exit 0 且只读；旧命令 P3 schema exit 2 | 本文件/CLI 实测 |

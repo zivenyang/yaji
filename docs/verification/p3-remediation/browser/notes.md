@@ -1,6 +1,6 @@
 # 真实 Chrome（CDP）整改抽查
 
-环境：Google Chrome 158 headless（`--headless=new`，CDP 9223），`http://localhost:18080`（Docker Compose `yaji` 栈，实例 `yaji-docker`）。非 owner 使用 seed 用户 `linjian`；owner 使用 `mingjing`。UA 覆盖为普通 Chrome（HeadlessChrome 会被 P1 bot 过滤）。
+环境：候选 `5c1884a`；Google Chrome 158 headless（`--headless=new`，CDP 9223），`http://localhost:18080`（Docker Compose `yaji` 栈，实例 `yaji-docker`）。非 owner 使用 seed 用户 `linjian`；owner 使用 `mingjing`。UA 覆盖为普通 Chrome（HeadlessChrome 会被 P1 bot 过滤）。
 
 ## V1 Issue → 详情不吞首个浏览
 
