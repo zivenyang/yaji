@@ -1,0 +1,7 @@
+cmd: PATH=/tmp/go1.27.4/bin:$PATH make verify
+started=2026-12-02T14:06:15Z
+gitHead=896faec505b7c11e85a4b348630b37f70c85632f
+gitStatus=1 dirty-files
+go=go version go1.27.4 darwin/arm64
+exitCode=0
+finished=2026-12-02T14:06:40Z

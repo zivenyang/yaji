@@ -1,0 +1,2 @@
+cleanup: {"dryRun":true,"skipped":false,"eventCutoff":"2026-11-02T14:07:19Z","aggregateCutoff":"2024-12-02T00:00:00Z","eventsDeleted":1,"seenDeleted":1,"workDailyRows":1,"versionRows":0,"referrerRows":0,"baselineWorks":1,"movedViews":6,"movedInstalls":0,"finishedAt":"2026-12-02T14:07:31.96087Z"}
+time=2026-12-02T22:07:31.962+08:00 level=INFO msg="清理 dry-run：未删除任何数据"

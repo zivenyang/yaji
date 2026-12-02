@@ -1,0 +1,7 @@
+version=0.2.1-smokefail
+arch=linux/arm64
+build_mode=layout-only
+git_commit=785d18c93362bde2973ce7001cdc29424a4c13cb
+git_dirty=1
+built_at=2026-12-02T13:30:20Z
+compose_sha256=6c111cfe5c208231a228ef5b8a66e1e202028fde92ad374a2060d2545759ed03

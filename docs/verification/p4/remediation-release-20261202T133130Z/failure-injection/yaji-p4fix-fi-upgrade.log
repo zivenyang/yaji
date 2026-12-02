@@ -1,0 +1,82 @@
+==> 1/9 校验新包 0.2.1-smokefail（linux/arm64）
+==> 2/9 校验旧包 0.1.0-oldbase 与运行中镜像/数据卷锚点
+==> 3/9 迁移预检（新镜像只读 migrate-status/migrate-plan；失败即停止）
+迁移预检提示：15 条历史迁移尚无 checksum（旧库预期，启动迁移时自动回填）
+迁移预检通过：head=16 appliedHead=15 pending=1 upToDate=False
+==> 4/9 预升级备份（旧 compose + 实际运行镜像/卷）→ /tmp/yaji-p4fix-fi-backups/pre-upgrade-smokefail
+暂停写入（停止 app/frontend）…
+ Container yaji-p4fix-fi-ea3d2e-frontend-1 Stopping 
+ Container yaji-p4fix-fi-ea3d2e-frontend-1 Stopped 
+ Container yaji-p4fix-fi-ea3d2e-app-1 Stopping 
+ Container yaji-p4fix-fi-ea3d2e-app-1 Stopped 
+导出 PostgreSQL…
+快照 RustFS 数据卷（短暂停止 rustfs）…
+ Container yaji-p4fix-fi-ea3d2e-rustfs-1 Stopping 
+ Container yaji-p4fix-fi-ea3d2e-rustfs-1 Stopped 
+恢复服务…
+写入 metadata.json…
+备份完成：/tmp/yaji-p4fix-fi-backups/pre-upgrade-smokefail
+  postgres.dump       sha256:e64fdb75f2ccf010654c116977552e223baf99de43515cf7f38f603294f14799
+  rustfs-data.tar.gz  sha256:6be69b4ddc01200b87a90c2f7aca364e6dc20f27a5705f0328a9418c00138439
+  migrationHead       15 0015_p3_remediation.sql
+  表计数              works=0 versions=0 issues=0 reports=0 notifications=0
+  备份含私有数据，请按运维策略加密/离机保存；密钥不在备份中。
+==> 5/9 锁定 env/镜像（切换前二次核对）
+==> 6/9 切换 env 版本：0.1.0-oldbase → 0.2.1-smokefail
+==> 启动新版本（不拉取、不构建；yajid 启动时执行只增迁移）
+ Container yaji-p4fix-fi-ea3d2e-postgres-1 Recreate 
+ Container yaji-p4fix-fi-ea3d2e-rustfs-1 Recreate 
+ Container yaji-p4fix-fi-ea3d2e-rustfs-1 Recreated 
+ Container yaji-p4fix-fi-ea3d2e-postgres-1 Recreated 
+ Container yaji-p4fix-fi-ea3d2e-app-1 Recreate 
+ Container yaji-p4fix-fi-ea3d2e-app-1 Recreated 
+ Container yaji-p4fix-fi-ea3d2e-frontend-1 Recreate 
+ Container yaji-p4fix-fi-ea3d2e-frontend-1 Recreated 
+ Container yaji-p4fix-fi-ea3d2e-postgres-1 Starting 
+ Container yaji-p4fix-fi-ea3d2e-rustfs-1 Starting 
+ Container yaji-p4fix-fi-ea3d2e-postgres-1 Started 
+ Container yaji-p4fix-fi-ea3d2e-postgres-1 Waiting 
+ Container yaji-p4fix-fi-ea3d2e-rustfs-1 Started 
+ Container yaji-p4fix-fi-ea3d2e-rustfs-1 Waiting 
+ Container yaji-p4fix-fi-ea3d2e-postgres-1 Healthy 
+ Container yaji-p4fix-fi-ea3d2e-rustfs-1 Healthy 
+ Container yaji-p4fix-fi-ea3d2e-app-1 Starting 
+ Container yaji-p4fix-fi-ea3d2e-app-1 Started 
+ Container yaji-p4fix-fi-ea3d2e-app-1 Waiting 
+ Container yaji-p4fix-fi-ea3d2e-app-1 Healthy 
+ Container yaji-p4fix-fi-ea3d2e-frontend-1 Starting 
+ Container yaji-p4fix-fi-ea3d2e-frontend-1 Started 
+==> 7/9 等待健康并绑定运行镜像
+PASS 运行镜像绑定 yaji-p4fix-fi-ea3d2e-app-1 image_id=3a31a3c0858e124aa0188bfeb36b7c9fdccc379f9ad7fde7abbf7929fb73b7e0
+PASS 运行镜像绑定 yaji-p4fix-fi-ea3d2e-frontend-1 image_id=33f31816ff3e24dd138cc2c0690bc0929cdf96cb410fddf6f39615029a16ca12
+PASS 运行镜像绑定 yaji-p4fix-fi-ea3d2e-postgres-1 image_id=c54a696c68013b2f8f42f479e00a2b6ad24c5ef10ee31cdfb8972cec3dad7eb7
+PASS 运行镜像绑定 yaji-p4fix-fi-ea3d2e-rustfs-1 image_id=76e467ade73b068c8ff814d870c37e6e4d704c95f9b40e7edca4d0ef06d458c1
+==> 8/9 安装后严格 smoke（200+degraded 不得 PASS）
+FAIL  INJECTED_SMOKE_FAILURE：故障注入，用于验证 upgrade.sh 自动回退
+警告：升级失败：verify-install 严格 smoke 失败
+警告：开始自动回退到 0.1.0-oldbase（镜像；数据库迁移按只增设计，必要时用预升级备份恢复）
+ Container yaji-p4fix-fi-ea3d2e-postgres-1 Recreate 
+ Container yaji-p4fix-fi-ea3d2e-rustfs-1 Recreate 
+ Container yaji-p4fix-fi-ea3d2e-rustfs-1 Recreated 
+ Container yaji-p4fix-fi-ea3d2e-postgres-1 Recreated 
+ Container yaji-p4fix-fi-ea3d2e-app-1 Recreate 
+ Container yaji-p4fix-fi-ea3d2e-app-1 Recreated 
+ Container yaji-p4fix-fi-ea3d2e-frontend-1 Recreate 
+ Container yaji-p4fix-fi-ea3d2e-frontend-1 Recreated 
+ Container yaji-p4fix-fi-ea3d2e-postgres-1 Starting 
+ Container yaji-p4fix-fi-ea3d2e-rustfs-1 Starting 
+ Container yaji-p4fix-fi-ea3d2e-postgres-1 Started 
+ Container yaji-p4fix-fi-ea3d2e-postgres-1 Waiting 
+ Container yaji-p4fix-fi-ea3d2e-rustfs-1 Started 
+ Container yaji-p4fix-fi-ea3d2e-postgres-1 Healthy 
+ Container yaji-p4fix-fi-ea3d2e-app-1 Starting 
+ Container yaji-p4fix-fi-ea3d2e-app-1 Started 
+ Container yaji-p4fix-fi-ea3d2e-app-1 Waiting 
+ Container yaji-p4fix-fi-ea3d2e-app-1 Healthy 
+ Container yaji-p4fix-fi-ea3d2e-frontend-1 Starting 
+ Container yaji-p4fix-fi-ea3d2e-frontend-1 Started 
+PASS 运行镜像绑定 yaji-p4fix-fi-ea3d2e-app-1 image_id=84d20fd17da54b558b805eeaf9c26c6acb9bc53df8dc7c6920cf5208ef530d78
+PASS 运行镜像绑定 yaji-p4fix-fi-ea3d2e-frontend-1 image_id=1d0ab359e6afa052a1674dab1a3c110b03d15a919944e892e3e82021ed29f4e3
+WARN 旧清单角色 runtime-db 为 RepoDigest 形式，docker load 后无法复核 image ID；已校验 image ref=postgres:16-alpine
+WARN 旧清单角色 runtime-object-store 为 RepoDigest 形式，docker load 后无法复核 image ID；已校验 image ref=rustfs/rustfs:1.0.7
+警告：已回退到 0.1.0-oldbase 并通过健康/镜像绑定/legacy smoke；预升级备份保留在 /tmp/yaji-p4fix-fi-backups/pre-upgrade-smokefail

@@ -30,3 +30,6 @@
 4. **manual 审批运行时行为测试：未执行**（模板/compose 已透传 `YAJI_PUBLISH_REVIEW=manual`，静态渲染已验证；端到端首次公开未发生需 QA/产品用例）。
 5. **镜像状态正常正向**：`YAJI_MIRROR_STATUS_URL` 已透传且 configured=true 已验证（unhealthy/不可达均 degraded→verify FAIL）；但 host.docker.internal 在容器内不可达，healthy 正向未取得，需同 compose 网络状态服务复测。
 6. 浏览器 console/CSP、完整镜像 SBOM/标签最终候选、docker-smoke 仍由 QA 最终 SHA 执行。
+
+## 追加：P1-01 失败自动回退故障注入（2026-12-02T22:07Z）
+见 `failure-injection/README.md`：注入 verify-install 受控失败后，`upgrade.sh` exit 1（预期）并自动回退旧镜像/env，`rollback_ok=1`、旧 Image ID 绑定 PASS、healthz 200/ok；head15 v2 备份成功恢复到新 project 只读核对 head=15/表计数一致（首次 restore 因旧 compose rustfs 无 healthcheck 失败，overlay 注入 healthcheck 后通过，均已留证）。

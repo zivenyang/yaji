@@ -1,0 +1,16 @@
+{
+  "id": "04-manifest-cold",
+  "label": "proxy manifest 冷缓存",
+  "httpStatus": "200",
+  "bodyBytes": 407,
+  "bodySha256": "106847ff05066df9045c3cbafa77a1e3fcfdf0fe1d234c228df6e9f4fa8285f0",
+  "headers": {
+    "cache-control": "public, max-age=60, must-revalidate",
+    "content-length": "407",
+    "content-type": "application/json; charset=utf-8",
+    "etag": "\"man-p2-mirror-demo-1.1.0\"",
+    "x-yaji-mirror": "proxy",
+    "x-yaji-origin": "http://127.0.0.1:54091",
+    "x-yaji-protocol": "1"
+  }
+}

@@ -1,0 +1,11 @@
+script=p2-mirror-e2e.sh
+mode=live
+result=PASS
+exitCode=0
+pass=40
+fail=0
+skip=0
+blocked=0
+checks=40
+failedIds=
+finishedAt=2026-12-02T14:09:21Z

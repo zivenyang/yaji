@@ -1,0 +1,17 @@
+{
+  "id": "M07.3",
+  "label": "标记已读/全部已读 + unreadOnly 过滤",
+  "method": "GET",
+  "path": "/api/me/notifications?unreadOnly=1",
+  "httpStatus": "200",
+  "bytes": 45,
+  "sha256": "116d075348942165266a5e2688c5c06debbcba11f965aaef6a6e92fdd86e8b87",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "45"
+  },
+  "storedBytes": 58,
+  "storedSha256": "7cd3dc511a76fcc41b6d98a0ec92a3685e0c5081f9e5ba5dd048820929bb44ba"
+}

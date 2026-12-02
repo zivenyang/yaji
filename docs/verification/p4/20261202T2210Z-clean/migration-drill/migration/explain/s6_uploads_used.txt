@@ -1,0 +1,4 @@
+Limit  (cost=8.15..8.15 rows=1 width=40)
+  ->  Sort  (cost=8.15..8.15 rows=1 width=40)
+        Sort Key: used_at DESC NULLS LAST, id DESC
+        ->  Index Scan using uploads_used_cleanup_idx on uploads  (cost=0.12..8.14 rows=1 width=40)

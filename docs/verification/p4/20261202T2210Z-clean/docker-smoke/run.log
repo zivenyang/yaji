@@ -1,0 +1,138 @@
+== P4 GA gate: docker-smoke（run=20261202T2210Z-clean）==
+commit=ae86304 dirtyFiles=4
+启动隔离 compose stack（project=yaji-p4-smoke-4e69a6d5 web=55677 preview=55679）
+PASS  DOCKER-SMOKE-UP  compose stack app/frontend 健康（frontend 127.0.0.1:55677）
+PASS  DOCKER-SMOKE-HEALTHZ  frontend /healthz 200
+PASS  DOCKER-SMOKE-INSTANCE  实例 ID 与本 project 一致
+-- [compose-seed] compose --profile stack run --rm --no-deps seed
+ Container yaji-p4-smoke-4e69a6d5-seed-run-3db373462284 Creating 
+ Container yaji-p4-smoke-4e69a6d5-seed-run-3db373462284 Created 
+开发样例写入完成：用户新增 3，作品新增 16，版本新增 19，跳过 0
+账号：linjian / mingjing / admin；密码来自 YAJI_DEV_PASSWORD（默认仅开发 yaji-dev-only，不在此打印）。
+注意：seed 使用真实字节上传 RustFS 并计算摘要；重复执行幂等，不会覆盖已存在版本。
+-- [compose-seed] exit=0
+PASS  DOCKER-SMOKE-SEED  隔离栈 seed 完成
+-- [docker-smoke] bash scripts/docker-smoke.sh
+雅集 P1 docker stack 验收：http://127.0.0.1:55677（预览 http://127.0.0.1:55679）
+
+== 前端静态 / SPA 回退 / 缓存 ==
+PASS  前端 / 返回 200 且包含 SPA 挂载点
+PASS  SPA try_files 回退到 index.html（/works/... 200）
+PASS  /covers 由前端静态提供（未代理到后端）
+PASS  hashed asset 长缓存（/assets/index-CEt2QaAb.js）
+
+== Agent 接入 / llms.txt / 接入包 ==
+PASS  Agent 接入页 /connect 由 SPA 提供
+PASS  llms.txt 返回 UTF-8 text/plain 且含 P1 工具与客户端接入指引
+PASS  Agent 接入包 ZIP 可下载
+PASS  非标准 /llm.txt 明确 404（不会回退成 index.html）
+
+== 会话 / 登录 / seed 数据 ==
+PASS  GET /api/auth/session 经代理返回 200（mode=intranet）
+PASS  会话暴露 P1 发布模式 publishReview=auto（默认放行）
+PASS  开发账号 linjian 登录成功（seed 已执行）
+PASS  登录返回 yaji_csrf Cookie
+PASS  GET /api/me 会话有效
+PASS  seed 数据可见：linjian 名下作品 12 件
+PASS  P3 账户统计 GET /api/me/analytics?range=7d（UTC、7 行零填充）
+PASS  P3 作品统计 /api/works/{id}/analytics?range=7d（recent 固定 30 行）
+PASS  P3 作品 CSV 列冻结
+PASS  P3 /healthz analytics.enabled=true（worker 已接线）
+PASS  公开发现流返回 14 件作品
+
+== P1 公开契约：卡片 / 包解析 / 默认版本 ==
+PASS  WorkCard 含 state/archived（公开作品 state=active）
+PASS  WorkCard 不再返回 recommendedVersionId/visibleVersionId
+PASS  WorkCard 含 moderation 状态
+PASS  作品详情固定版读取成功（work=wk_seedlegalconflict version=ver_seedlegalconflictv100）
+PASS  不存在的固定版返回 404 version_not_found（不回退）
+PASS  包元数据可读：@linjian/legal-conflict，latest=v1.0.0
+PASS  @latest 解析到 versionId（dist.sha256 存在）
+PASS  归档作品默认出现在发现流且详情 200 + 徽标
+
+== 确定性 tarball / 预览票据 / 传输日志脱敏 ==
+PASS  下载票据 sha256 等于版本 dist.sha256
+PASS  tarball 字节 sha256 与 dist_sha256 一致
+PASS  nginx 访问日志只记录脱敏后的传输路径
+PASS  创建预览票据成功（work=wk_seedcitywalk）
+PASS  票据 URL 可取回预览内容（CSP sandbox + no-store）
+PASS  独立预览站 http://127.0.0.1:55679/healthz 正常
+
+== 只读 Registry ==
+PASS  Registry .well-known 可读（protocol 字段存在）
+PASS  Registry packument 公开可读（latest=1.0.0）
+PASS  Registry manifest 公开可读（dist.sha256 存在）
+PASS  已下架作品的 Registry 返回 410/404（不泄露）
+PASS  已下架作品的包解析返回 410/404（不泄露）
+
+== MCP 代理 ==
+PASS  MCP 未授权 initialize 经 nginx 返回 401 + WWW-Authenticate resource_metadata
+
+== 完整 yaji-smoke（HTTP + OAuth + MCP P1 全链路） ==
+PASS  实例会话可读
+PASS  注册临时用户
+PASS  样例账号 mingjing 登录
+PASS  样例账号 admin 登录
+PASS  OAuth 发现元数据
+PASS  OAuth 动态注册 + PKCE + token（owner）
+PASS  MCP 无令牌 401 + resource_metadata
+PASS  MCP initialize / notifications/initialized / tools/list
+PASS  MCP whoami 与 HTTP 身份一致
+PASS  创建作品（不传 kind）+ 幂等重放/不同体 409
+PASS  PATCH 未知字段 → 400 unknown_field（旧字段不再兼容）
+PASS  MCP create_upload + HTTP PUT 原始字节（单文件）
+PASS  MCP publish_version → default/latest 指针
+PASS  首次公开默认 200 即时生效（无 202/审批）
+PASS  公开后匿名可见 + 固定版不回退
+PASS  包元数据：packageName/slug/latest 与 availability
+PASS  包解析：@latest/精确版/未知版
+PASS  首次发布后 slug 锁定 409
+PASS  发布 v1.1.0 正式版 → 默认版本切换
+PASS  预发布 v1.2.0-beta.1 不改变 @latest、@next 指向 beta
+PASS  发布 v1.2.0 正式版 → @latest 自动切换、@next 仍 beta
+PASS  SemVer 后缀推导预发布（1.3.0-rc.1，不发布）
+PASS  归档成功且响应带 archived/state
+PASS  归档后公开详情 200 + 徽标；写操作 409
+PASS  归档后预览/下载/Fork/收藏仍可用
+PASS  发现流默认包含归档，state=active 排除
+PASS  解档恢复可写
+PASS  作品级收藏空体成功 + 列表可见 + 显式 versionId 400 invalid
+PASS  收藏随作品保留（发版/撤回/转私再公开）
+PASS  类型识别：多文档无主文件 → doc/collection
+PASS  类型识别：根 index.html → site
+PASS  类型识别：混合包 → bundle
+PASS  LICENSE 自动发现（MIT）
+PASS  自定义 LICENSE → kind=custom（不冒充 SPDX）
+PASS  协议冲突：清单 MIT vs LICENSE Apache-2.0 → 手选优先且原文保留
+PASS  分片上传（2 片，续传状态，complete）→ 创建版本
+PASS  确定性 tarball：同文件两个版本 dist.sha256 一致
+PASS  下载票据返回确定性 tarball，sha256=dist_sha256
+PASS  Registry .well-known / catalog / packument / manifest / dist
+PASS  Registry/包解析 private → 404（不泄露存在性）
+PASS  后台总览默认不含首次公开审批
+PASS  管理员直接下架 → 410/404 + 固定版工作级错误 + owner 边界
+PASS  owner 申诉 → 管理员受理 → 恢复原状态
+PASS  单版隔离 → version_not_found → 恢复
+PASS  治理审计可查（下架/恢复）
+PASS  归档后删除作品仍允许（写矩阵例外）
+PASS  权限拒绝：成员访问管理接口 403 且审计 denied
+PASS  MCP scope 不足返回 403 + insufficient_scope
+PASS  公开统计不泄露 views；owner 不计浏览；匿名浏览 30 分钟去重
+PASS  安装事件去重（同日同一访客两次下载只计 1）
+PASS  P3 运营统计契约：账户/作品/CSV/健康摘要
+PASS  管理员 OAuth + MCP 治理工具（overview/appeals/audit）
+PASS  保护最后一名应急管理员
+INFO 清理：smoke 作品已删除、临时账号已停用（审计记录保留，可用 -keep 保留现场）
+
+结果：PASS 53 / FAIL 0
+PASS  完整 yaji-smoke 通过（HTTP + OAuth + MCP P1 全链路）
+
+结果：PASS 40 / FAIL 0
+容器栈验收通过：http://127.0.0.1:55677
+-- [docker-smoke] exit=0
+ok
+PASS  DOCKER-SMOKE-RUN  docker-smoke.sh 严格通过（真实 rc=0 + 40/0 + 完整 smoke 53/0）
+PASS  DOCKER-SMOKE-INNER  内层 docker-smoke/full-smoke 计数与完整执行校验通过
+PASS  DOCKER-SMOKE-CLEANUP  隔离 compose project 已清理（container/volume/network 零残留）
+PASS  SEC-EVIDENCE-REDACTION  证据脱敏后无原始凭据模式
+== RESULT docker-smoke: PASS (exit=0 pass=8 fail=0 skip=0 checks=8 leak pre/post=0/0) ==

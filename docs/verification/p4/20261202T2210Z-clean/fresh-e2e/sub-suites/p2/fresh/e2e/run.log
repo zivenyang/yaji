@@ -1,0 +1,135 @@
+雅集 P2 e2e（mode=live strict=1）
+证据目录：/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/docs/verification/p4/20261202T2210Z-clean/fresh-e2e/sub-suites/p2/fresh/e2e
+目标实例校验通过：instance=yaji-p4-fresh-d447aa9c origin=http://127.0.0.1:53583
+
+== Setup：登录与夹具 ==
+PASS  S01_instance  实例可达 + 实例 ID 匹配（instance=yaji-p4-fresh-d447aa9c）
+PASS  S02_login_owner  所有者登录（linjian）（userId=usr_seedlinjian）
+PASS  S03_login_other  参与者登录（mingjing）（userId=usr_seedmingjing）
+PASS  S04_login_admin  管理员登录（admin）（userId=usr_seedadmin）
+PASS  S05_public_work  创建公开作品（上传→版本→发布→公开+公开 Issues）（work=wk_3i0d23oijoudq3a38pt0 version=ver_nkq5k6ht94274mndi6d0）
+PASS  S06_public_work2  创建公开作品2（归档/下架/隔离）（work=wk_288hbb27cdthhbdq74h0 version=ver_317ob46is6do0eva9ppg）
+PASS  S07_private_work  创建私有作品（work=wk_g2bb0dplii7g2rouj89g）
+
+== M01 公开 Issue：匿名读/登录写/401 ==
+PASS  M01.1  所有者创建公开 Issue（201、编号从 1）（issue=iss_dbu8qrnkv2pvgc2bengg number=1）
+PASS  M01.2  匿名列表可见 + public 30s 缓存（items=1 Cache-Control=public, max-age=30, must-revalidate）
+PASS  M01.3  匿名详情 {issue,comments,timeline} + 缓存（Cache-Control=public, max-age=30, must-revalidate）
+PASS  M01.4  匿名创建 401 unauthorized
+PASS  M01.5  按 issueId 读取（匿名）
+PASS  M01.6  列表 state 筛选
+PASS  M01.7  匿名 WorkCard issues.openCount ≥1（匿名 issues.openCount=1）
+PASS  M01.8  隐藏后同键重放返回 404 且不泄漏正文（issue=iss_7d3ch8d4cneq8ksqc8bg）
+
+== M02 评论：登录评论/编辑/越权/软删 ==
+PASS  M02.1  其他用户登录评论 201
+PASS  M02.2  匿名评论 401
+PASS  M02.3  详情 commentCount/comments 更新
+PASS  M02.4  作者编辑自己的评论 + editedAt
+PASS  M02.5  越权编辑他人评论被拒
+PASS  M02.6  所有者软删他人评论
+
+== M03 内部 Issue / 私有作品 / 转私 ==
+PASS  M03.1  创建内部 Issue
+PASS  M03.10  内部 Issue 不泄漏到匿名 openCount（匿名=1（未泄漏内部），owner=2）
+PASS  M03.11  匿名列表 cursor 不泄漏内部 Issue ID
+PASS  M03.2  匿名读内部 Issue 404
+PASS  M03.3  非参与者 404
+PASS  M03.4  指派后参与者可读
+PASS  M03.5  参与者可评论
+PASS  M03.6  内部 Issue 不入匿名列表
+PASS  M03.7  私有作品不能建 public Issue（400）
+PASS  M03.8  私有作品匿名列表 404
+PASS  M03.9  转私后旧 Issue URL 失效 + issuesVisibility 强制 internal
+
+== M04 所有者生命周期：编辑/关闭/重开/锁定/标签/指派/软删/时间线 ==
+PASS  M04.0  创建生命周期 Issue（作者=其他用户）
+PASS  M04.1  作者编辑标题/正文 + editedAt
+PASS  M04.2  关闭缺 reason 400
+PASS  M04.3  关闭 completed + closedAt
+PASS  M04.4  重开清空 reason
+PASS  M04.5  锁定后普通用户评论 409 issue_locked（匿名 401、普通用户 409 issue_locked）
+PASS  M04.6  锁定后所有者可评论
+PASS  M04.7  解锁后恢复评论
+PASS  M04.8  默认标签懒初始化（labels=bug,enhancement,question）
+PASS  M04.9  创建标签并挂载
+PASS  M04.10  编辑/删除标签并解除挂载
+PASS  M04.11  多人指派 + 重复幂等
+PASS  M04.13  时间线事件完整（timeline=assigned,closed,edited,labeled,locked,opened,reopened,unassigned,unlocked）
+PASS  M04.15  fixedVersionId：不存在 404 version_not_found、合格版本回填
+PASS  M04.16  所有者软删 Issue（204→404/列表消失）
+PASS  M04.17  HTTP owner 管理 scope 边界（feedback-only 403 无副作用；publish 成功）（HTTP：feedback-only 管理动作均 403 且无副作用；publish 200/201/204；作者本人 feedback 可编辑）
+
+== M05 管理员治理边界 ==
+PASS  M05.1  隐藏公开 Issue（匿名/参与者 404，owner/admin 可见）
+PASS  M05.2  解除隐藏恢复公开
+PASS  M05.3  管理员删除违规评论
+PASS  M05.4  管理员不能关闭/重开 Issue
+PASS  M05.5  管理员不能加标签
+PASS  M05.6  管理员不能改 Issue 可见性
+PASS  M05.7  管理员不能治理私有作品 Issue（404）
+PASS  M05.9  管理员不能治理 effective-internal Issue（404 且未隐藏）
+PASS  M05.10  work issues_visibility=internal 时管理员治理 404
+PASS  M05.11  role=admin+仅 yaji:read 读 hidden Issue 404（无 hiddenReason）
+
+== M06 举报（私密治理）与旧 feedback 路由 ==
+PASS  M06.1  举报 detail 过短 400
+PASS  M06.2  提交举报 201（不泄漏 reporter/internalReason）
+PASS  M06.3  提交者只看自己 + 不含 internalReason + no-store
+PASS  M06.4  他人看不到我的举报
+PASS  M06.5  管理员队列含 reporter/internalReason + no-store
+PASS  M06.6  处置 reviewing（提交者可见状态/结论）
+PASS  M06.7  处置 resolved 不自动下架/关闭 + 提交者见结论
+PASS  M06.8  终态再处置 409 report_not_open
+PASS  M06.9  私有作品举报 404
+PASS  M06.10  旧 feedback 路由 404/405（含 /api/admin/quality）（旧路由全部 404/405）
+PASS  M06.13  private 作品举报 decide 404 且不误处置（decide 404、举报仍 open、无 internalReason、队列不含该举报）
+
+== M08 归档/下架/隔离/申诉（在通知断言前制造事件） ==
+PASS  M08.1  归档作品
+PASS  M08.2  归档后新建/评论/管理 409 work_archived（新建/评论/管理均 409 work_archived）
+PASS  M08.3  解档恢复可写
+PASS  M08.4  管理员下架：公开面 410/404，owner 可读
+PASS  M08.5  下架后写操作全部拒绝
+PASS  M08.6  管理员恢复下架
+PASS  M08.7  版本隔离/恢复（quarantined）
+PASS  M08.8  下架→申诉→管理员通过→恢复
+
+== M07 通知：issue 事件 + 治理事件 + 未读/已读 + 无举报人身份 ==
+PASS  M07.1  issue_commented/assigned/closed 通知（其他用户）（types=issue_assigned,issue_closed,issue_commented unread=4）
+PASS  M07.2  issue_opened/takedown/restored/quarantined/appeal_decided（所有者）（types=appeal_decided,issue_commented,issue_opened,quarantined,restored,takedown）
+PASS  M07.3  标记已读/全部已读 + unreadOnly 过滤
+PASS  M07.4  不能标记他人通知
+
+== M09 Agent-only MCP 全流程 ==
+PASS  M09.1  OAuth PKCE 获取用户 Bearer（OAuth PKCE 动态注册+授权码换取成功）
+PASS  M09.2  MCP initialize
+PASS  M09.3  tools/list：16 个 P2 工具、旧工具删除（16 个 P2 工具齐全，旧工具已删除）
+PASS  M09.11  owner 管理需 yaji:publish scope（缺 scope 403 且无副作用）（scope=read+feedback 被拒（insufficient_scope），状态未变）
+PASS  M09.4  MCP 创建工作
+PASS  M09.5  MCP 创建内部 Issue
+PASS  M09.6  MCP 评论 Issue
+PASS  M09.7  MCP 关闭并查询 Issue
+PASS  M09.8  MCP 举报 + 我的举报 + 通知已读
+PASS  M09.9  MCP 列表/标签/镜像状态（普通 token 调 admin 工具被拒（insufficient_scope，符合预期））
+PASS  M09.10  失败返回 nextSteps + 旧工具不可用（nextSteps=1）
+
+== M10 破坏性计数 / Web 语义 ==
+PASS  M10.1  /api/me stats：issuesSubmitted/reportsSubmitted、无 feedbackSubmitted（issuesSubmitted=7 reportsSubmitted=1）
+PASS  M10.2  admin overview 新计数、无 quality
+PASS  M10.3  分页 limit + 非法游标 400 invalid_cursor
+PASS  M10.4  公开 IssueView 字段完整且无私有字段
+PASS  M10.5  登录 Issue 列表 private/no-store + Vary
+PASS  M10.6  严格 JSON 未知字段 400 unknown_field
+PASS  M10.7  admin mirror 端点（configured 字段/无凭据/no-store）
+PASS  M10.8  WorkCard issuesEnabled/issuesVisibility（issues.enabled=true visibility=public openCount=2）
+
+== 检查清单完整性 ==
+PASS  inventory_complete  声明的 100 项检查全部执行
+
+== 证据与清理 ==
+PASS  evidence_complete  动作证据 100 条 ≥ 场景检查 100 项
+
+== 汇总 ==
+PASS=102 FAIL=0 SKIP=0（检查 102 项）
+严格 e2e 通过：10 类场景全部真实断言通过（SKIP=0）。

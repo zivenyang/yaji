@@ -1,0 +1,13 @@
+gate=load
+result=PASS
+exitCode=0
+pass=19
+fail=0
+skip=0
+checksLines=19
+leakPre=0
+leakPost=0
+requiredChecks=14
+minChecks=15
+finished=2026-12-02T14:09:58Z
+evidence=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/docs/verification/p4/20261202T2210Z-clean/load

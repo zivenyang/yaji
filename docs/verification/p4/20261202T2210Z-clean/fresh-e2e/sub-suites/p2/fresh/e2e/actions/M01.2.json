@@ -1,0 +1,42 @@
+{
+  "items": [
+    {
+      "id": "iss_dbu8qrnkv2pvgc2bengg",
+      "workId": "wk_3i0d23oijoudq3a38pt0",
+      "number": 1,
+      "title": "P2 E2E 公开 Issue P2 E2E 20261202T140700Z 38877",
+      "body": "匿名可读的公开 Issue",
+      "author": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "state": "open",
+      "stateReason": null,
+      "visibility": "public",
+      "locked": false,
+      "versionContextId": null,
+      "fixedVersionId": null,
+      "labels": [],
+      "assignees": [],
+      "commentCount": 0,
+      "hidden": false,
+      "createdAt": "2026-12-02T14:07:01.844381Z",
+      "updatedAt": "2026-12-02T14:07:01.844381Z",
+      "editedAt": null,
+      "closedAt": null,
+      "closedBy": null,
+      "capabilities": {
+        "canEdit": false,
+        "canComment": false,
+        "canClose": false,
+        "canReopen": false,
+        "canLock": false,
+        "canManage": false,
+        "canDelete": false,
+        "canSetVisibility": false
+      }
+    }
+  ],
+  "openCount": 1,
+  "closedCount": 0
+}

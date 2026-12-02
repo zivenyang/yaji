@@ -1,0 +1,155 @@
+{
+  "issue": {
+    "id": "iss_git2j5p3polpo0mljrlg",
+    "workId": "wk_3i0d23oijoudq3a38pt0",
+    "number": 5,
+    "title": "P2 E2E 生命周期 Issue（已编辑）",
+    "body": "编辑后的正文",
+    "author": {
+      "id": "usr_seedmingjing",
+      "displayName": "明镜"
+    },
+    "state": "open",
+    "stateReason": null,
+    "visibility": "public",
+    "locked": false,
+    "versionContextId": null,
+    "fixedVersionId": null,
+    "labels": [],
+    "assignees": [],
+    "commentCount": 2,
+    "hidden": false,
+    "createdAt": "2026-12-02T14:07:05.445712Z",
+    "updatedAt": "2026-12-02T14:07:06.319531Z",
+    "editedAt": "2026-12-02T14:07:05.544436Z",
+    "closedAt": null,
+    "closedBy": null,
+    "capabilities": {
+      "canEdit": true,
+      "canComment": true,
+      "canClose": true,
+      "canReopen": false,
+      "canLock": false,
+      "canManage": false,
+      "canDelete": false,
+      "canSetVisibility": false
+    }
+  },
+  "comments": [
+    {
+      "id": "cmt_6mvjod5bq5ru8vmudgu0",
+      "issueId": "iss_git2j5p3polpo0mljrlg",
+      "author": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "body": "锁定后所有者评论",
+      "createdAt": "2026-12-02T14:07:06.034256Z",
+      "editedAt": null
+    },
+    {
+      "id": "cmt_7duiu6425p366qva09v0",
+      "issueId": "iss_git2j5p3polpo0mljrlg",
+      "author": {
+        "id": "usr_seedmingjing",
+        "displayName": "明镜"
+      },
+      "body": "解锁后其他用户评论",
+      "createdAt": "2026-12-02T14:07:06.16548Z",
+      "editedAt": null
+    }
+  ],
+  "timeline": [
+    {
+      "id": "evt_ra9r886fm13tiua18t5g",
+      "type": "opened",
+      "actor": {
+        "id": "usr_seedmingjing",
+        "displayName": "明镜"
+      },
+      "payload": {
+        "number": 5,
+        "visibility": "public"
+      },
+      "createdAt": "2026-12-02T14:07:05.445712Z"
+    },
+    {
+      "id": "evt_bciamfgmjlbfmlllk1qg",
+      "type": "edited",
+      "actor": {
+        "id": "usr_seedmingjing",
+        "displayName": "明镜"
+      },
+      "payload": {
+        "to": {
+          "body": "编辑后的正文",
+          "title": "P2 E2E 生命周期 Issue（已编辑）"
+        },
+        "from": {
+          "body": "生命周期",
+          "title": "P2 E2E 生命周期 Issue 0Z 38877"
+        }
+      },
+      "createdAt": "2026-12-02T14:07:05.544436Z"
+    },
+    {
+      "id": "evt_ljjn6i51r2j08e28p0f0",
+      "type": "closed",
+      "actor": {
+        "id": "usr_seedmingjing",
+        "displayName": "明镜"
+      },
+      "payload": {
+        "stateReason": "completed"
+      },
+      "createdAt": "2026-12-02T14:07:05.663541Z"
+    },
+    {
+      "id": "evt_im57ik6u5cra43a4dglg",
+      "type": "reopened",
+      "actor": {
+        "id": "usr_seedmingjing",
+        "displayName": "明镜"
+      },
+      "payload": {},
+      "createdAt": "2026-12-02T14:07:05.770336Z"
+    },
+    {
+      "id": "evt_6prht8e9d3k9lsgb3g1g",
+      "type": "locked",
+      "actor": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "payload": {
+        "locked": true
+      },
+      "createdAt": "2026-12-02T14:07:05.88177Z"
+    },
+    {
+      "id": "evt_tpc198nk8jkk0a8dga8g",
+      "type": "unlocked",
+      "actor": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "payload": {
+        "locked": false
+      },
+      "createdAt": "2026-12-02T14:07:06.118372Z"
+    },
+    {
+      "id": "evt_a3omc4f2f34nfg5mkcsg",
+      "type": "labeled",
+      "actor": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "payload": {
+        "name": "p2-e2e",
+        "labelId": "lbl_mp5pjqnfdmqrp57pocrg"
+      },
+      "createdAt": "2026-12-02T14:07:06.319531Z"
+    }
+  ]
+}

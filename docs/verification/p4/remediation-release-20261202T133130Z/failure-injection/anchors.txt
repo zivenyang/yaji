@@ -1,0 +1,8 @@
+old_version=0.1.0-oldbase
+new_version=0.2.1-smokefail
+actual_app_image=yaji-app:0.1.0-oldbase
+actual_app_id=84d20fd17da54b558b805eeaf9c26c6acb9bc53df8dc7c6920cf5208ef530d78
+actual_frontend_image=yaji-frontend:0.1.0-oldbase
+actual_frontend_id=1d0ab359e6afa052a1674dab1a3c110b03d15a919944e892e3e82021ed29f4e3
+actual_pg_volume=yaji-p4fix-fi-ea3d2e_yaji-postgres
+actual_rustfs_volume=yaji-p4fix-fi-ea3d2e_yaji-rustfs

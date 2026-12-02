@@ -1,0 +1,78 @@
+{
+  "items": [
+    {
+      "id": "iss_s59mqupo3tb9k3ta6fr0",
+      "workId": "wk_288hbb27cdthhbdq74h0",
+      "number": 2,
+      "title": "解档后新建 Issue",
+      "body": "恢复可写",
+      "author": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "state": "open",
+      "stateReason": null,
+      "visibility": "internal",
+      "locked": false,
+      "versionContextId": null,
+      "fixedVersionId": null,
+      "labels": [],
+      "assignees": [],
+      "commentCount": 0,
+      "hidden": false,
+      "createdAt": "2026-12-02T14:07:12.37555Z",
+      "updatedAt": "2026-12-02T14:07:12.37555Z",
+      "editedAt": null,
+      "closedAt": null,
+      "closedBy": null,
+      "capabilities": {
+        "canEdit": false,
+        "canComment": false,
+        "canClose": false,
+        "canReopen": false,
+        "canLock": false,
+        "canManage": false,
+        "canDelete": false,
+        "canSetVisibility": false
+      }
+    },
+    {
+      "id": "iss_kvo1m9cgq30gi09sbu9g",
+      "workId": "wk_288hbb27cdthhbdq74h0",
+      "number": 1,
+      "title": "P2 E2E 转私前公开 Issue 0Z 38877",
+      "body": "转私后应失效",
+      "author": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "state": "open",
+      "stateReason": null,
+      "visibility": "public",
+      "locked": false,
+      "versionContextId": null,
+      "fixedVersionId": null,
+      "labels": [],
+      "assignees": [],
+      "commentCount": 0,
+      "hidden": false,
+      "createdAt": "2026-12-02T14:07:05.184036Z",
+      "updatedAt": "2026-12-02T14:07:05.184036Z",
+      "editedAt": null,
+      "closedAt": null,
+      "closedBy": null,
+      "capabilities": {
+        "canEdit": false,
+        "canComment": false,
+        "canClose": false,
+        "canReopen": false,
+        "canLock": false,
+        "canManage": false,
+        "canDelete": false,
+        "canSetVisibility": false
+      }
+    }
+  ],
+  "openCount": 2,
+  "closedCount": 0
+}

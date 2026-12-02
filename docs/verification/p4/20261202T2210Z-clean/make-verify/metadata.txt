@@ -1,0 +1,8 @@
+cmd: PATH=/tmp/go1.27.4/bin:$PATH make verify
+started=2026-12-02T14:10:06Z
+gitHead=ae86304f920c16534e7fd11c5fde4bde0263e0fe
+productSha=1c9ca41
+note=896faec→ae86304 仅 docs historical-data-remediation
+go=go version go1.27.4 darwin/arm64
+exitCode=0
+finished=2026-12-02T14:10:31Z

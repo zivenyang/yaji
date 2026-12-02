@@ -1,0 +1,2 @@
+time=2026-12-02T14:11:04.819Z level=ERROR msg=执行迁移失败 error="执行迁移 0016_p4_retention.sql 失败（该文件事务已回滚，schema_migrations 未前进；修复后重试）: ERROR: column \"detail\" of relation \"retention_job_state\" does not exist (SQLSTATE 42703)"
+exit status 1

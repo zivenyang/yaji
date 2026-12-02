@@ -1,0 +1,17 @@
+{
+  "id": "M05.6",
+  "label": "管理员不能改 Issue 可见性",
+  "method": "PATCH",
+  "path": "/api/works/wk_3i0d23oijoudq3a38pt0/issues/1",
+  "httpStatus": "403",
+  "bytes": 145,
+  "sha256": "2cc789a1dba35dd58027dc2a8737d674cc4e01c60898f6976ab667bcdf788a0c",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "145"
+  },
+  "storedBytes": 177,
+  "storedSha256": "1ef0d2c6caf8cad83ce24b507a448dcaef01e6788a28bc4fec6df406be768a83"
+}

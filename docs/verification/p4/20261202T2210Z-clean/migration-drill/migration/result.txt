@@ -1,0 +1,11 @@
+script=migration-drill.sh
+mode=live
+result=PASS
+exitCode=0
+pass=71
+fail=0
+skip=0
+blocked=0
+checks=71
+failedIds=
+finishedAt=2026-12-02T14:11:10Z

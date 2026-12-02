@@ -1,63 +1,63 @@
-# 雅集 P4 GA 复评整改证据（qa-e2e / task-12）
+# 雅集 P4 GA 验收证据（clean 候选）
 
-> 本文件只登记 **本轮复评整改在独立隔离栈上重新产生** 的证据；不复用旧 PASS。SKIP 不计 PASS；未执行写 NOT RUN；环境/实现缺失写 BLOCKED。
+> **签字候选：`ae86304`**（产品代码 `1c9ca41`；`896faec → ae86304` 仅 docs historical-data-remediation）；工作树源码 clean（QA 证据/脚本增量不计源码 dirty，见 `CANDIDATE.txt`：`gitHead=ae86304`、`productSha=1c9ca41`、`gitStatus=clean`）。
 >
-> **候选代码：** `785d18c`（工作树含各角色整改未提交改动，`git status` 208 项；**不是 clean 签字 SHA**，clean SHA 由 lead 提交后冻结）。全部运行使用独立 `yaji-p4-*` compose project 或一次性 PG/容器；未触碰 project `yaji`；运行结束零残留。
+> **Run：** `docs/verification/p4/20261202T2210Z-clean/`。归档：`CANDIDATE.txt`（Git/runner SHA256/镜像 ID）、`MANIFEST.sha256`（**442 文件**，`shasum -a 256 -c` **exit 0**，无 `.tmp`/缺失文件）、`EVIDENCE-INDEX.md`；原始 `.log`（76 个）已由 `docs/verification/p4/.gitignore` 反向包含、可直接入库。
 >
-> **Run：** `docs/verification/p4/20261202T125700Z-remediation/`；归档清单 `CANDIDATE.txt`（Git/runner SHA256/镜像 ID）、`MANIFEST.sha256`（1095 文件/89 个原始 .log，可用 `shasum -a 256 -c` 复核）、`EVIDENCE-INDEX.md`。负控 run：`20261202T125700Z-remediation-neg-full0/`。
+> **镜像：** app `sha256:696f1ebe26d95029b7b79adc59d4463cef02489bf0b814b7e7cc9b3c1f5178ff`；frontend `sha256:c2836410b991ddacb1ed05ee0a1e1a3449642b2611d795248ebb315a9572263a`（两镜像无 revision label，实际 ID 记录在 CANDIDATE）。全部运行只使用独立 `yaji-p4-*` compose project / 一次性容器；结束零残留，未触碰 project `yaji`。
+>
+> 本表只登记 **本轮 clean run** 的数字；不复用旧 PASS，SKIP 不计 PASS。
 
-## 门禁结果（本轮整改后重跑）
+## 门禁结果（clean 候选 ae86304）
 
-| 门禁 | 状态 | 退出码 | 命令 | 证据 |
-|---|---|---|---|---|
-| G01 `make verify` | **PASS** | 0 | `PATH=/tmp/go1.27.4/bin:$PATH make verify` | `make-verify/`（13:28:40 完成；Go 1.27.4） |
-| gate-selfcheck（P1-03 负控） | **PASS** | 0 | `bash scripts/ga-gate-selfcheck.sh --with-docker` | `gate-selfcheck/`（24/24：空 checks/提前退出/必跑缺失/SKIP/计数伪造/清理失败/原始凭据/子进程假 PASS/原子落盘/静态禁止吞失败 + **真实 docker 动态负控**） |
-| 动态负控 `YAJI_SMOKE_FULL=0` | **PASS（负控检出）** | 0 | `GA_DOCKER_SMOKE_NEG_FULL0=1 bash scripts/ga-docker-smoke.sh` | `20261202T125700Z-remediation-neg-full0/docker-smoke/`（`DOCKER-SMOKE-NEG-FULL0`/`DOCKER-SMOKE-INNER` PASS：FULL=0 的 SKIP 输出被严格校验判失败） |
-| fresh 全链路 | **PASS** | 0 | `GA_RUN_ID=… bash scripts/ga-fresh-e2e.sh` | `fresh-e2e/`（49/49；p2/p3/mirror 子套件按 result/summary 计数校验；head=0016；leak pre/post=0） |
-| 安全负控+依赖扫描 | **PASS** | 0 | `PATH=/tmp/go1.27.4/bin:$PATH bash scripts/ga-security.sh` | `security/`（102/102；govulncheck 0 可达、pnpm audit 0；HTTP 负控 76/0） |
-| 容量压测 | **PASS** | 0 | `bash scripts/ga-load.sh` | `load/`（19/19；11 场景 SUMMARY pass=11 fail=0 校验） |
-| docker-smoke | **PASS** | 0 | `GA_DOCKER_SMOKE_FRONTEND_IMAGE=yaji-frontend:p4-redactfix bash scripts/ga-docker-smoke.sh` | `docker-smoke/`（8/8；真实 rc=0 + 40/0 + 完整 smoke 53/0 + 无 SKIP；镜像 app=`yaji-app:local`、frontend=`yaji-frontend:p4-redactfix` id 42a4023c… revision 785d18c） |
-| 浏览器矩阵 | **PASS** | 0 | `bash scripts/ga-browser.sh` | `browser/`（484/484；58 截图；0 CSP/console；真实 iframe：frame/OOPIF/隐藏前后截图差分 + ticket 直接渲染；Issue 详情含已知正文/评论；1440/390/320 × 明暗 × 中英 + 320 认证页组合 + Studio 新建对话框） |
-| nginx/app 日志脱敏 | **PASS** | 0 | `GA_LOG_REDACT_FRONTEND_IMAGE=yaji-frontend:p4-redactfix bash scripts/ga-log-redaction.sh` | `log-redaction/`（9/9：合成 token/code/cookie/Bearer/Referer/UA/XFF 在 nginx access/error 与 app/preview/oauth 日志 0 命中；旧格式脏日志负控被检出；11 条白名单 access 行；502 错误路径无请求内容） |
-| P1 独立 runner | **PASS（SKIP=2 明示）** | 0 | `YAJI_E2E_STRICT=1 YAJI_E2E_OUT=… bash scripts/p1-e2e.sh` | `p1-standalone/`：PASS 65 / FAIL 0 / PEND 0 / **SKIP 2（白名单 N09.5/N10.5，不计 PASS）**；N08.4 旧工具要求已删除、N11.5 撤回后票据失效真实通过 |
-| P2 独立 runner | **PASS** | 0 | `YAJI_E2E_STRICT=1 … bash scripts/p2-e2e.sh` | `p2-standalone-final/`（PASS=102 FAIL=0 SKIP=0；证据 OAuth state 落盘前脱敏） |
-| P3 独立 runner | **PASS** | 0 | `YAJI_E2E_STRICT=1 … bash scripts/p3-e2e.sh` | `p3-standalone/`（PASS=179 FAIL=0 SKIP=0；OAuth 按实际 scope 注册客户端） |
-| P2 迁移 drill | **PASS** | 0 | `bash scripts/p2-migration-drill.sh` | `p2-migration-drill/migration/`（PASS=60 FAIL=0；硬编码 0013 head 改为从 migrations 动态计算） |
+| # | 门禁 | 状态 | 退出码 | 计数/说明 | 证据 |
+|---|---|---|---|---|---|
+| G01 | 静态全量门禁 | **PASS** | 0 | `PATH=/tmp/go1.27.4/bin:$PATH make verify`：gofmt/vet/build、`go test -short`、strict routes、Web typecheck/test/build | `make-verify/` |
+| G02/G03 | 契约 golden + 架构 strict routes | **PASS** | 0 | 包含在 G01 的 `go test ./... -short`（contracttest/architecture） | `make-verify/run.log` |
+| G04 | 隔离集成（真实 PG/RustFS） | **PASS** | 0 | `YAJI_TEST_ISOLATION=1 YAJI_TEST_RUN_ID=clean-896faec bash scripts/test-integration.sh`：**652 test PASS / 0 FAIL**，Q-01 必跑全通过 | `integration/`（规范脚本证据 `docs/verification/p1-remediation/integration-runs/clean-896faec/`） |
+| G05/G07/G08 | fresh 全链路 + smoke/P2/P3 | **PASS** | 0 | `ga-fresh-e2e` **49/49**；yaji-smoke **53/0**、p2-e2e **102/0/0**、p3-e2e **179/0/0**、mirror e2e **40/0/0**；head=0016；leak pre/post=0 | `fresh-e2e/` |
+| G06 | docker-smoke（真实 nginx 前端） | **PASS** | 0 | 8/8；内层 docker-smoke **40/0** + 完整 yaji-smoke **53/0** + 无 SKIP；真实 rc=0；cleanup 零残留 | `docker-smoke/` |
+| G09–G11 | 迁移（空库/存量/失败回滚/dry-run/幂等/索引） | **PASS** | 0 | data-ops `migration-drill.sh` **71/0/0/0**；P2 drill **60/0/0**（head 动态） | `migration-drill/migration/`、`p2-migration-drill/migration/` |
+| G13 | 安全负控 + 配置/权限/滥用边界 | **PASS** | 0 | `ga-security` **102/102**（HTTP 76/0；匿名/私有/下架/隔离/票据/MCP scope/限流/SSRF/上传/旧路由旧字段/CSP/CSRF/S3 私有/日志脱敏/配置启动负控/ZIP） | `security/` |
+| G14 | 依赖/secret 扫描 | **PASS** | 0 | govulncheck：代码可达漏洞 **0**；`pnpm audit --prod`：0 漏洞 | `security/logs/govulncheck.log`、`security/logs/pnpm-audit.log` |
+| G15 | 容量基线 | **PASS** | 0 | `ga-load` **19/19**；11 场景 SUMMARY pass=11 fail=0；错误率 0；p95 见 `load/artifacts/metrics.json` | `load/` |
+| G19 | 浏览器矩阵 | **PASS** | 0 | **484/484**；58 截图；0 CSP violation/console error；1440/390/320 × 明暗 × 中英 + 登录后 Studio/统计/管理/治理/Issue 详情/真实 iframe 预览 + 320 认证组合 | `browser/` |
+| P1-09 | nginx/app/preview/oauth 日志脱敏 | **PASS** | 0 | **9/9**：合成 token/code/cookie/Bearer/Referer/UA/XFF 在真实 nginx+app 日志 0 命中；旧格式脏日志负控被检出；502 错误路径干净 | `log-redaction/` |
+| G20 | 文档/证据归档 | **PASS** | 0 | CANDIDATE clean + MANIFEST `shasum -c` exit 0（442 文件，无 `.tmp`/缺失）；原始 .log 入库规则生效 | `CANDIDATE.txt`、`MANIFEST.sha256`、`EVIDENCE-INDEX.md` |
+| G12 | 备份→新实例恢复 | **BLOCKED** | — | clean SHA 未重跑；历史数据缺口（22 缺行/92 无制品/11 公开影响）仍 BLOCKED，前序 lead 恢复证据不能替代 clean 候选签署 | — |
+| G16 | 正式离线发行/镜像绑定 | **BLOCKED** | — | release-ops 默认离线介质、镜像 digest 与版本绑定未闭环（本轮使用本地实际镜像 ID 并记录） | — |
+| G17/G18 | 正式升级/回滚/失败自动回退 | **BLOCKED / NOT RUN** | — | **P1-01 失败自动回退仍 NOT RUN**；手工路径前序证据不替代 clean SHA | — |
+| G21/G22 | 独立评审/GA 签署 | **REJECT / BLOCKED** | — | 需新独立复评与项目/安全/运维具名接受；历史签字不得复用 | — |
 
-## P1-03 关闭要点（门禁不能再把未执行写成 PASS）
+## 与整改批次的差异（可追溯）
 
-- `ga-lib.sh`：`ga_gate_finish` 统一做 ①脱敏前审计（原始 cookie/token/CSRF/Bearer → FAIL）②全文件脱敏 ③脱敏后复核 ④空 checks 硬失败 ⑤checks 行数 vs 计数以文件为唯一事实源重算 ⑥必跑 ID/最少 PASS 校验 ⑦清理后 `result.txt` 临时文件+mv 原子落盘；`ga_stack_down` 的 cleanup PASS/FAIL 在最终落盘前计入。
-- `ga-docker-smoke.sh`：删除 `--build` 吞失败与 `DONE` 匹配；`YAJI_SMOKE_FULL` 固定为 1；内层日志必须真实出现 40/0 + 53/0 + “完整 yaji-smoke 通过”且无 SKIP；失败 rc 显式捕获；BLOCKED 不再被 trap 覆盖。
-- `ga-fresh-e2e.sh`/`ga-security.sh`/`ga-load.sh`/`ga-browser.sh`：子命令真实 rc + 证据文件计数（fail=0/skip=0/pass≥min）双重校验；最终 PASS 前先 cleanup；必需 ID/最少 checks。
-- `scripts/ga-gate-selfcheck.sh` 为上述行为的固定负控套件，并含真实 `YAJI_SMOKE_FULL=0` docker 动态负控。
+- P1-03（门禁假 PASS）修复保留：`ga-gate-selfcheck.sh` 负控套件（含真实 `YAJI_SMOKE_FULL=0` 动态负控）在整改 run PASS；clean run 中 `ga-docker-smoke` 仍执行严格 40/0+53/0+完整 smoke 校验、`ga-lib` 原子落盘/计数一致/必跑 ID/SKIP=FAIL。
+- P1-09（脱敏）修复保留：fresh cookie jar 仅写临时目录；后处理覆盖 cookie/CSRF/Bearer/query/JSON；clean run 的 fresh `leak pre/post=0`、log-redaction 9/0。
+- P1-10：P1/P2/P3 独立 runner 已在整改 run 修复并 PASS（clean run 未重跑独立入口；G04 集成与 fresh 子套件覆盖）；浏览器真实 iframe/Issue 详情/320 组合在 clean run PASS。
+- P1-12：clean 候选元数据 + MANIFEST 自校验 + 原始 .log 入库规则闭环（G20）。
 
-## P1-09 关闭要点（证据/日志脱敏）
+## 剩余 blocker（不得写 PASS）
 
-- fresh 的 cookie jar/登录响应只写 700 运行临时目录，gate 结束删除；证据只留非敏感 username/id 摘要。
-- 后处理覆盖 cookie jar（Netscape 格式）、`Set-Cookie`、`X-CSRF-Token`、`Authorization Bearer`、query token/ticket/code/state、JSON csrfToken/access_token 等，并排除已 `<redacted>` 占位。
-- 子 runner 证据源头脱敏：p2-e2e actions `path` 的 OAuth state/code 落盘前 `<redacted>`。
-- nginx 白名单测试真实跑通（release-ops `yaji-frontend:p4-redactfix`，revision 785d18c）；旧格式脏日志负控证明扫描器可失败。
-
-## BLOCKED / NOT RUN（不得写 PASS）
-
-| 项 | 状态 | 原因/处置 |
-|---|---|---|
-| clean 签字 SHA | **BLOCKED** | 候选 `785d18c` + 208 项未提交改动（其他角色整改）；需 lead 提交后冻结 clean SHA，并在该 SHA 复跑 make verify/integration/全门禁 |
-| 正式介质 frontend 镜像 | **BLOCKED（release-ops）** | `yaji-frontend:local` 仍是旧 nginx 模板（redaction/旧日志）；本轮用 `yaji-frontend:p4-redactfix`（id 42a4023c…）验证配置正确，最终介质需 release-ops 在 clean SHA 重新构建并给 digest |
-| 隔离集成（test-integration） | **NOT RUN（本轮）** | 时间盒内未重跑；da865c6 曾 PASS 637/0/3SKIP，整改后需在 clean SHA 复跑（重点：migrate 测试/新 OAuth 收紧） |
-| 其它 owner 的 P0/P1 | **BLOCKED（非 qa-e2e 范围）** | P0-01/P0-02/P1-01/P1-02/P1-04/P1-05/P1-06/P1-07/P1-08/P1-11 由 data-ops/release-ops/backend-platform 整改，需其证据与复评 |
+1. **G12 备份→恢复**：clean SHA 未重跑；历史数据 22 缺行/92 无制品/11 公开影响仍 BLOCKED。
+2. **G16 正式离线发行**：默认介质/镜像 digest 绑定待 release-ops。
+3. **G17/G18**：P1-01 失败自动回退仍 NOT RUN。
+4. **G21/G22**：REJECT/BLOCKED，需新独立复评与具名签署。
+5. 集成证据目录名沿用了 `clean-896faec`（编写时 HEAD 为 896faec，实际执行时 HEAD 已为 ae86304，见 integration/metadata.txt 与 CANDIDATE.txt 的说明）。
 
 ## 复跑命令
 
 ```bash
 export PATH=/tmp/go1.27.4/bin:$PATH
-GA_RUN_ID=$(date -u +%Y%m%dT%H%M%SZ)-qa
-bash scripts/ga-gate-selfcheck.sh --with-docker
+GA_RUN_ID=$(date -u +%Y%m%dT%H%M%SZ)-clean
+make verify
+YAJI_TEST_ISOLATION=1 YAJI_TEST_RUN_ID=$(date -u +%Y%m%dT%H%M%SZ) bash scripts/test-integration.sh
 bash scripts/ga-fresh-e2e.sh
 bash scripts/ga-security.sh
 bash scripts/ga-load.sh
-GA_DOCKER_SMOKE_FRONTEND_IMAGE=yaji-frontend:p4-redactfix bash scripts/ga-docker-smoke.sh
 bash scripts/ga-browser.sh
-GA_LOG_REDACT_FRONTEND_IMAGE=yaji-frontend:p4-redactfix bash scripts/ga-log-redaction.sh
-bash scripts/ga-evidence-bundle.sh "$GA_RUN_ID"
+bash scripts/ga-docker-smoke.sh
+bash scripts/ga-log-redaction.sh
+bash scripts/migration-drill.sh
+PRODUCT_SHA=1c9ca41 bash scripts/ga-evidence-bundle.sh "$GA_RUN_ID"
+cd docs/verification/p4/$GA_RUN_ID && shasum -a 256 -c MANIFEST.sha256
 ```

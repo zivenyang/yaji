@@ -1,0 +1,61 @@
+雅集 P2 镜像 e2e（mode=live）
+证据目录：/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/docs/verification/p4/20261202T2210Z-clean/fresh-e2e/sub-suites/mirror/fresh/mirror
+受控 origin：http://127.0.0.1:54091
+构建 yaji-mirror（cmd/yaji-mirror）…
+
+== proxy 模式：冷/热缓存、ETag、凭据、写拒绝、purge ==
+PASS  mirror_health  /healthz 200 + 协议头
+PASS  mirror_health_headers  X-Yaji-Origin/Mirror/Protocol 头正确
+PASS  mirror_status  status 字段齐全且不含凭据（mode=proxy）
+PASS  mirror_status_no_store  status 为 no-store
+PASS  proxy_cold_packument  冷启动 packument 200（@qa/p2-mirror-demo）
+PASS  proxy_etag_present  packument 返回 ETag
+PASS  proxy_origin_fetched  冷缓存触发回源（packument 回源次数=1）
+PASS  proxy_hot_cache  TTL 内热缓存命中（回源次数仍为 1）
+PASS  proxy_packument_cache_control  packument 30s revalidate、非 immutable
+PASS  proxy_manifest_cold  manifest 200（version=1.1.0）
+PASS  proxy_manifest_hot  manifest 热缓存命中（回源次数=1）
+PASS  proxy_etag_304  If-None-Match 命中 304（ETag="pkg-p2-mirror-demo"）
+PASS  proxy_dist_cold  dist 200 且 SHA-256 与 origin 一致
+PASS  no_forward_credentials  回源请求不含 Cookie/Authorization/X-Forwarded-For（泄漏请求数=0）
+PASS  no_set_cookie  镜像响应不含 Set-Cookie
+PASS  write_post_405  POST 写请求 405 + Allow GET, HEAD
+PASS  write_put_405  PUT 写请求 405 + Allow GET, HEAD
+PASS  write_get_405  GET 读取不受影响（200）
+PASS  write_not_forwarded  写请求未转发给 origin
+PASS  purge_bad_token_401  purge 错误 token → 401 invalid_mirror_token
+PASS  purge_ok  purge 正确 token 成功（purged=3）
+
+== private/takedown purge、stale、完整性、外域重定向 ==
+等待 packument TTL（32s）后重验转私…
+PASS  private_denied  转私后 packument 404/410（HTTP 404）
+PASS  private_purged  转私后本地缓存已 purge（packuments 1→0）
+PASS  private_restore_refetch  恢复公开后可重新回源分发
+等待 packument TTL（32s）后重验下架…
+PASS  takedown_denied  下架后 dist 404/410（HTTP 410）
+PASS  takedown_purged  下架后版本作用域缓存已 purge（dists=0）
+等待 packument TTL（32s）后验证 origin 不可达 stale…
+PASS  stale_packument  origin 不可达时已缓存 packument 200 + stale 头
+PASS  stale_headers  X-Yaji-Stale=1 + Warning: 110
+PASS  unknown_pkg_502  未知包 origin 不可达 → 502 origin_unavailable
+PASS  corrupt_dist_502  dist 摘要不符 → 502 mirror_integrity_error
+PASS  corrupt_recover  清缓存后恢复分发成功（坏字节未返回）
+PASS  redirect_external_502  非白名单重定向被拒（502，未跟随外域）
+
+== sync 模式：catalog 增量、离线可读、tombstone ==
+PASS  sync_health  sync 模式 /healthz 正常（X-Yaji-Mirror: sync）
+PASS  sync_initial_readable  sync 完成首个包同步，可读 packument
+PASS  sync_status_lastSync  status.lastSyncAt 已记录
+PASS  sync_offline_readable  断网（origin 503）时 sync 镜像仍可读
+PASS  sync_incremental  新 catalog 包被增量同步（demo2 可读）
+PASS  sync_catalog_incremental_query  catalog 请求带 snapshot=1（单语句一致性对账，1 次）
+PASS  sync_tombstone  tombstone/404 后 sync 镜像停止分发
+
+== 证据卫生 ==
+PASS  evidence_no_admin_token  证据目录不含镜像管理 token 原值
+
+== 检查清单完整性 ==
+
+== 汇总 ==
+PASS=40 FAIL=0 SKIP=0 BLOCKED=0（检查 40 项）
+镜像 e2e 通过：proxy/sync、缓存/ETag/stale、下架 purge、凭据不转发、完整性全部真实断言。

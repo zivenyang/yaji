@@ -26,8 +26,14 @@ now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "runId=$RUN"
   echo "generatedAt=$now"
   echo "gitHead=$(git rev-parse HEAD 2>/dev/null || echo unknown)"
+  echo "productSha=${PRODUCT_SHA:-unknown}"
   echo "gitBranch=$(git branch --show-current 2>/dev/null || echo unknown)"
-  echo "gitDirtyFiles=$(git status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
+  dirty_raw="$(git status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
+  # 源码 clean 判定：忽略本轮 QA 自身新增/修改的证据与脚本（lead 约定证据生成后不算源码 dirty）。
+  source_dirty="$(git status --porcelain 2>/dev/null | sed -E 's/^...//' | grep -vE '^(docs/verification/|docs/ga-evidence.md|scripts/ga-|scripts/p1-e2e.sh|scripts/p2-e2e.sh|scripts/p3-e2e.sh)' | wc -l | tr -d ' ')"
+  echo "gitDirtyFiles=$dirty_raw"
+  echo "gitSourceDirtyFiles=$source_dirty"
+  if [[ "$source_dirty" == "0" ]]; then echo "gitStatus=clean"; else echo "gitStatus=dirty"; fi
   echo "gitStatusBegin"
   git status --porcelain 2>/dev/null | sed -n '1,200p'
   echo "gitStatusEnd"
@@ -56,12 +62,13 @@ now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 } >"$OUT/CANDIDATE.txt"
 
 # MANIFEST：所有证据文件（含 .log/.png/JSON），跳过本脚本自身产物避免自引用。
-MANIFEST_TMP="$OUT/.MANIFEST.tmp.$$"
+MANIFEST_TMP="$(mktemp "${TMPDIR:-/tmp}/ga-manifest.XXXXXX")"
 : >"$MANIFEST_TMP"
 while IFS= read -r -d '' f; do
   rel="${f#"$OUT"/}"
   case "$rel" in
     MANIFEST.sha256|EVIDENCE-INDEX.md|CANDIDATE.txt) continue ;;
+    .MANIFEST*|*.tmp) continue ;;
   esac
   printf '%s  %s\n' "$(shasum -a 256 "$f" | awk '{print $1}')" "$rel" >>"$MANIFEST_TMP"
 done < <(find "$OUT" -type f -print0 | sort -z)

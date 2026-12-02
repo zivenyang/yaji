@@ -1,0 +1,5 @@
+gate=p2-migration-drill
+script=scripts/p2-migration-drill.sh
+exitCode=0
+result=PASS pass=60 fail=0 skip=0
+note=head 动态计算；clean run 实跑（ae86304）

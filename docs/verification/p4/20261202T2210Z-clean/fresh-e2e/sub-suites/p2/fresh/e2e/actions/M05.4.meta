@@ -1,0 +1,17 @@
+{
+  "id": "M05.4",
+  "label": "管理员不能关闭/重开 Issue",
+  "method": "PATCH",
+  "path": "/api/works/wk_3i0d23oijoudq3a38pt0/issues/1",
+  "httpStatus": "403",
+  "bytes": 149,
+  "sha256": "00bb7bb78679d992181e64168aa39171d250b3f6c56c4d192c567ba8cf856a35",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "149"
+  },
+  "storedBytes": 181,
+  "storedSha256": "a5eccb775790ca1e98bb8c41571e88244a3213c103e1cb7d80fa72cc834a3d46"
+}

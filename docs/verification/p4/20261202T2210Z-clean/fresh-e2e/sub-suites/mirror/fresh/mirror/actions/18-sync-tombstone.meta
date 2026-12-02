@@ -1,0 +1,15 @@
+{
+  "id": "18-sync-tombstone",
+  "label": "sync tombstone 停止分发",
+  "httpStatus": "404",
+  "bodyBytes": 72,
+  "bodySha256": "f56805d7a49a5d346608e2250e9e4f33c9231a89f27207ebc4184eb6241c7045",
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    "x-yaji-mirror": "sync",
+    "x-yaji-origin": "http://127.0.0.1:54091",
+    "x-yaji-protocol": "1",
+    "content-length": "72"
+  }
+}
