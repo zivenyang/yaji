@@ -17,7 +17,7 @@ GC_LIMIT ?= $(if $(strip $(LIMIT)),$(LIMIT),200)
 OLDER_THAN ?= 24h
 BACKUP ?= $(shell ls -1dt $(HOME)/yaji-backups/*/ 2>/dev/null | head -1)
 
-.PHONY: help up down logs gitea migrate seed build-web dev-web dev run smoke test test-integration build verify verify-architecture docker-build docker-up docker-down docker-logs docker-seed docker-smoke ldap-test-up ldap-test-down ldap-acceptance release-build backup restore intranet-acceptance p1-e2e p1-backfill p1-gc p1-gc-reconcile
+.PHONY: help up down logs gitea migrate seed build-web dev-web dev run smoke test test-integration build verify verify-architecture docker-build docker-up docker-down docker-logs docker-seed docker-smoke ldap-test-up ldap-test-down ldap-acceptance release-build release-verify p4-release-verify p4-gates backup restore intranet-acceptance p1-e2e p1-backfill p1-gc p1-gc-reconcile
 
 help:
 	@echo "make up              启动 PostgreSQL + RustFS"
@@ -43,7 +43,10 @@ help:
 	@echo "make ldap-test-up    启动独立 Mock LDAP 验收栈（yaji-ldaptest，端口 18180）"
 	@echo "make ldap-acceptance 对 Mock LDAP 栈跑登录/绑定/OAuth 验收（PASS/FAIL）"
 	@echo "make ldap-test-down  清理 Mock LDAP 验收栈（仅该项目容器与卷）"
-	@echo "make release-build   生成离线发行包（dist/，固定镜像+compose+校验和）"
+	@echo "make release-build   生成离线发行包（dist/，固定镜像 digest+compose+SHA256SUMS）"
+	@echo "make release-verify  复核已生成发行包：PACKAGE=dist/yaji-release-<version>-<arch>"
+	@echo "make p4-release-verify  GA 发布静态门禁：compose 渲染/脚本语法/发行包自检"
+	@echo "make p4-gates         GA 静态总门禁：make verify + p4-release-verify（不含隔离部署/浏览器）"
 	@echo "make intranet-acceptance 用发行包在隔离网络冷启动并跑内网全链路验收"
 	@echo "make backup         短暂停写备份 PostgreSQL+RustFS（默认 ENV=.env OUT=~/yaji-backups/<UTC 时间>）"
 	@echo "make restore        恢复到空实例（默认 ENV=.env BACKUP=~/yaji-backups/ 最新目录；需 PROJECT=...）"
@@ -176,6 +179,37 @@ ldap-acceptance:
 
 release-build:
 	bash scripts/release-build.sh
+
+# P4 GA：复核一个已生成/解包的发行包（SHA256SUMS/白名单/秘密扫描/镜像清单/compose 渲染）。
+# 用法：make release-verify PACKAGE=dist/yaji-release-0.2.0-arm64
+release-verify:
+	@test -n "$(PACKAGE)" || (echo "需要 PACKAGE=<发行包目录>" >&2; exit 2)
+	@test -d "$(PACKAGE)" || (echo "发行包目录不存在：$(PACKAGE)" >&2; exit 2)
+	bash scripts/release-build.sh --verify-package "$(PACKAGE)"
+
+# P4 GA 发布静态门禁：两个 compose 都可渲染、发行脚本语法正确、release-build 自身可运行。
+p4-release-verify:
+	@echo "== compose 渲染：开发栈（全部 profile，不启动） =="
+	$(COMPOSE) --profile stack --profile gitea --profile ldap-test --profile mirror config --quiet
+	@echo "== compose 渲染：发行包（临时无秘密 env，不启动） =="
+	@tmp=$$(mktemp); chmod 600 $$tmp; 	printf '%s\n' \
+	  'YAJI_DB_PASSWORD=p4-release-verify-db' \
+	  'YAJI_S3_ACCESS_KEY=p4-release-verify-access' \
+	  'YAJI_S3_SECRET_KEY=p4-release-verify-s3-secret' \
+	  'YAJI_SESSION_SECRET=p4-release-verify-session-secret-32bytes' \
+	  'YAJI_PUBLIC_ORIGIN=https://verify.invalid' \
+	  'YAJI_PREVIEW_BASE_URL=https://preview.verify.invalid' \
+	  'YAJI_RELEASE_VERSION=0.0.0-verify' > $$tmp; 	rc=0; $(COMPOSE) --env-file $$tmp -p yaji-release-verify -f deploy/release/docker-compose.yml config --quiet || rc=$$?; 	rm -f $$tmp; exit $$rc
+	@echo "== 发行脚本 shell 语法 =="
+	@for f in scripts/release-build.sh deploy/release/*.sh; do bash -n "$$f" || exit 1; done
+	@echo "== release-build 帮助/参数入口 =="
+	@bash scripts/release-build.sh --help >/dev/null
+	@echo "p4-release-verify: PASS（静态；隔离部署/升级回滚见 docs/upgrade-deploy.md）"
+
+# P4 GA 静态总门禁。隔离集成/e2e/浏览器/部署演练由 QA 独立执行，不能由本目标替代。
+p4-gates:
+	$(MAKE) verify
+	$(MAKE) p4-release-verify
 
 intranet-acceptance:
 	bash scripts/intranet-acceptance.sh

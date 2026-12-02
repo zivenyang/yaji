@@ -3,6 +3,10 @@ name: yaji
 # 容器化部署栈（profile: stack）共用的后端环境变量。
 # 全部值为本地开发占位/可覆盖默认值；生产必须通过 .env 或 shell 环境覆盖秘密，
 # 并按 docs/docker-deployment.md 配置 HTTPS、PUBLIC_ORIGIN / PREVIEW_BASE_URL 与 COOKIE_SECURE。
+#
+# P4 硬化：所有镜像 tag 固定并尽量固定 digest；容器默认 no-new-privileges；
+# app/frontend 只读根文件系统 + cap_drop ALL（仅保留 nginx 必需能力）；
+# 日志有上限，避免长期运行时 json-file 撑满磁盘。发行包见 deploy/release/docker-compose.yml。
 x-yaji-backend-env: &yaji-backend-env
   # 容器内监听 0.0.0.0，外部只经 nginx 或固定的 127.0.0.1 端口映射访问。
   YAJI_ADDR: 0.0.0.0:8088
@@ -18,7 +22,8 @@ x-yaji-backend-env: &yaji-backend-env
   # 浏览器从宿主机访问的 origin；必须是实际访问地址（HTTPS 部署时同步替换）。
   YAJI_PUBLIC_ORIGIN: ${YAJI_DOCKER_PUBLIC_ORIGIN:-http://localhost:18080}
   YAJI_PREVIEW_BASE_URL: ${YAJI_DOCKER_PREVIEW_BASE_URL:-http://127.0.0.1:18081}
-  YAJI_INSTANCE_ID: yaji-docker
+  # 实例标识可覆盖：隔离验收栈必须使用独立实例 ID（docker-smoke 会校验）。
+  YAJI_INSTANCE_ID: ${YAJI_INSTANCE_ID:-yaji-docker}
   YAJI_MODE: ${YAJI_MODE:-intranet}
   YAJI_REGISTRATION_ENABLED: ${YAJI_REGISTRATION_ENABLED:-true}
   YAJI_PREVIEW_ENABLED: ${YAJI_PREVIEW_ENABLED:-true}
@@ -58,16 +63,35 @@ x-yaji-backend-env: &yaji-backend-env
   YAJI_LDAP_INSTANCE_ID: ${YAJI_LDAP_INSTANCE_ID:-}
   YAJI_LDAP_ALLOW_INSECURE: ${YAJI_LDAP_ALLOW_INSECURE:-false}
   YAJI_LDAP_TIMEOUT_SECONDS: ${YAJI_LDAP_TIMEOUT_SECONDS:-10}
+  # P4 安全基线：反向代理信任网段/结构化日志（开发栈默认 text 便于排障）。
+  YAJI_TRUSTED_PROXY_CIDRS: ${YAJI_TRUSTED_PROXY_CIDRS:-127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+  YAJI_LOG_FORMAT: ${YAJI_LOG_FORMAT:-text}
+  YAJI_LOG_LEVEL: ${YAJI_LOG_LEVEL:-info}
+  # P3 统计 worker 保留/重算窗口（可选覆盖；默认与 backend/internal/config 一致）。
+  YAJI_ANALYTICS_ENABLED: ${YAJI_ANALYTICS_ENABLED:-true}
+  YAJI_ANALYTICS_EVENT_RETENTION_DAYS: ${YAJI_ANALYTICS_EVENT_RETENTION_DAYS:-30}
+  YAJI_ANALYTICS_AGGREGATE_RETENTION_MONTHS: ${YAJI_ANALYTICS_AGGREGATE_RETENTION_MONTHS:-24}
+
+# 生产/验收通用硬化：禁止提权、限制容器日志大小（避免磁盘被日志撑满）。
+x-yaji-hardening: &yaji-hardening
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
 
 services:
   postgres:
-    image: postgres:16-alpine
+    # P4：固定 tag + digest（多架构 manifest digest，amd64/arm64 均可解析）。
+    image: postgres:16-alpine@sha256:f4610795587492cd4fb887c2dc3de301b813278bb6f616992061141b5f15ac36
     environment:
       POSTGRES_USER: yaji
       POSTGRES_PASSWORD: ${YAJI_DB_PASSWORD:-yaji-dev-only}
       POSTGRES_DB: yaji
     ports:
-      - "127.0.0.1:55432:5432"
+      - "127.0.0.1:${YAJI_POSTGRES_PORT:-55432}:5432"
     volumes:
       - yaji-postgres:/var/lib/postgresql/data
     healthcheck:
@@ -75,9 +99,22 @@ services:
       interval: 3s
       timeout: 3s
       retries: 30
+    # 官方入口需要 chown/setuid/setgid 从 root 切换到 postgres；其余能力全部丢弃。
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    stop_grace_period: 60s
+    restart: unless-stopped
+    <<: *yaji-hardening
 
   rustfs:
-    image: rustfs/rustfs:latest
+    # P4：固定 tag + digest；容器内以非 root rustfs 用户运行。
+    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
     environment:
       RUSTFS_ACCESS_KEY: ${YAJI_S3_ACCESS_KEY:-yajiadmin}
       RUSTFS_SECRET_KEY: ${YAJI_S3_SECRET_KEY:-yaji-dev-secret-change-me}
@@ -86,10 +123,22 @@ services:
       RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
       RUSTFS_CONSOLE_ENABLE: "true"
     ports:
-      - "127.0.0.1:59000:9000"
-      - "127.0.0.1:59001:9001"
+      - "127.0.0.1:${YAJI_RUSTFS_PORT:-59000}:9000"
+      - "127.0.0.1:${YAJI_RUSTFS_CONSOLE_PORT:-59001}:9001"
     volumes:
       - yaji-rustfs:/data
+    healthcheck:
+      # RustFS 1.0.7 内置 wget；GET /health 匿名字典 200。
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9000/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+    cap_drop:
+      - ALL
+    stop_grace_period: 30s
+    restart: unless-stopped
+    <<: *yaji-hardening
 
   # Mock LDAP：仅本地/内网验收，合成账号 + 测试 CA + 只监听 LDAPS。
   # 不是组织目录，不进入正式发行包；默认不启动，--profile ldap-test 时启用。
@@ -118,10 +167,11 @@ services:
       retries: 20
       start_period: 5s
     restart: unless-stopped
+    <<: *yaji-hardening
 
   # 本地 Git 导入验收源；不是生产实例。默认不启动，make gitea 时启用。
   gitea:
-    image: gitea/gitea:1.24
+    image: gitea/gitea:1.24@sha256:918955f16b1e91732af6c449bb2db3a34271748dbed1ccfbae48f8a2fb5480b8
     profiles: ["gitea"]
     environment:
       GITEA__database__DB_TYPE: sqlite3
@@ -131,9 +181,11 @@ services:
       GITEA__security__INSTALL_LOCK: "true"
       GITEA__service__DISABLE_REGISTRATION: "true"
     ports:
-      - "127.0.0.1:13000:3000"
+      - "127.0.0.1:${YAJI_GITEA_PORT:-13000}:3000"
     volumes:
       - yaji-gitea:/data
+    restart: unless-stopped
+    <<: *yaji-hardening
 
   # ---------- 容器化部署栈（默认不启动；make docker-up 启用 profile） ----------
 
@@ -143,18 +195,19 @@ services:
     build:
       context: ./backend
       args:
-        GO_IMAGE: ${YAJI_GO_IMAGE:-golang:1.27-alpine}
-        RUNTIME_IMAGE: ${YAJI_RUNTIME_IMAGE:-alpine:3.22}
+        # P4：默认构建基础镜像也固定 digest（可用 YAJI_*_IMAGE 覆盖）。
+        GO_IMAGE: ${YAJI_GO_IMAGE:-golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280}
+        RUNTIME_IMAGE: ${YAJI_RUNTIME_IMAGE:-alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f}
         GO_PROXY: ${YAJI_GO_PROXY:-https://proxy.golang.org,direct}
     image: yaji-app:local
     depends_on:
       postgres:
         condition: service_healthy
       rustfs:
-        condition: service_started
+        condition: service_healthy
     environment: *yaji-backend-env
     ports:
-      - "127.0.0.1:18088:8088" # 调试直连（正常访问走 frontend）
+      - "127.0.0.1:${YAJI_APP_DEBUG_PORT:-18088}:8088" # 调试直连（正常访问走 frontend）
       - "127.0.0.1:${YAJI_PREVIEW_PORT:-18081}:8089" # 独立预览站
     volumes:
       # 可选 Git CA；未设置 YAJI_GIT_CA_HOST_FILE 时挂载空占位文件，不参与信任链。
@@ -167,13 +220,21 @@ services:
         source: ${YAJI_LDAP_CA_HOST_FILE:-./deploy/empty-ca.pem}
         target: /etc/yaji/ldap-ca.pem
         read_only: true
+    # 非 root 运行；根文件系统只读，仅 /tmp 可写（Git 导入等临时文件）。
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8088/healthz || exit 1"]
       interval: 5s
       timeout: 3s
       retries: 24
       start_period: 20s
+    stop_grace_period: 30s
     restart: unless-stopped
+    <<: *yaji-hardening
 
   # nginx：静态 SPA + 同源反向代理（/api、/oauth、/.well-known、/mcp、/healthz）。
   frontend:
@@ -181,22 +242,44 @@ services:
     build:
       context: ./web
       args:
-        NODE_IMAGE: ${YAJI_NODE_IMAGE:-node:24-alpine}
-        NGINX_IMAGE: ${YAJI_NGINX_IMAGE:-nginx:alpine}
+        NODE_IMAGE: ${YAJI_NODE_IMAGE:-node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5}
+        NGINX_IMAGE: ${YAJI_NGINX_IMAGE:-nginx:alpine@sha256:785835ea65db4bba6f021acc0f3be91b0fef76a53fe41f8588c6698d2aed0606}
         NPM_REGISTRY: ${YAJI_NPM_REGISTRY:-}
     image: yaji-frontend:local
+    environment:
+      # nginx.conf 是 envsubst 模板：CSP frame-src 精确使用部署方预览站 origin。
+      YAJI_PREVIEW_ORIGIN: ${YAJI_DOCKER_PREVIEW_BASE_URL:-http://127.0.0.1:18081}
     depends_on:
       app:
         condition: service_healthy
     ports:
       - "127.0.0.1:${YAJI_WEB_PORT:-18080}:80"
+    # 只读根 + tmpfs：nginx pid/缓存/临时文件可写，镜像本体不可改。
+    # conf.d 需 tmpfs：entrypoint 从 /etc/nginx/templates envsubst 生成站点配置。
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+      - /var/run:size=8m,mode=755
+      - /var/cache/nginx:size=64m,mode=755
+      - /etc/nginx/conf.d:size=1m,mode=755
+    cap_drop:
+      - ALL
+    cap_add:
+      # 监听容器内 80 端口；master 以 root 启动后 setuid/setgid 到 nginx worker；
+      # CHOWN 用于把 /var/cache/nginx 临时目录 chown 给 nginx worker。
+      - CHOWN
+      - NET_BIND_SERVICE
+      - SETGID
+      - SETUID
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
       interval: 5s
       timeout: 3s
       retries: 12
       start_period: 5s
+    stop_grace_period: 15s
     restart: unless-stopped
+    <<: *yaji-hardening
 
   # 一次性开发样例：复用 app 镜像显式执行 /app/yaji-seed；幂等，失败不自动重启。
   seed:
@@ -216,6 +299,12 @@ services:
         fi
         exec /app/yaji-seed
     restart: "no"
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    cap_drop:
+      - ALL
+    <<: *yaji-hardening
 
   # ---------- 只读 Registry 镜像（独立服务；默认不启动，--profile mirror 启用） ----------
   # 只复制公开包 Registry 数据（packument/manifest/dist/files）；不访问数据库、
@@ -229,8 +318,8 @@ services:
       context: ./backend
       dockerfile: ../deploy/mirror/Dockerfile
       args:
-        GO_IMAGE: ${YAJI_GO_IMAGE:-golang:1.27-alpine}
-        RUNTIME_IMAGE: ${YAJI_RUNTIME_IMAGE:-alpine:3.22}
+        GO_IMAGE: ${YAJI_GO_IMAGE:-golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280}
+        RUNTIME_IMAGE: ${YAJI_RUNTIME_IMAGE:-alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f}
         GO_PROXY: ${YAJI_GO_PROXY:-https://proxy.golang.org,direct}
     image: yaji-mirror:local
     environment:
@@ -248,13 +337,24 @@ services:
       - "127.0.0.1:${YAJI_MIRROR_PORT:-18090}:8089" # 仅本机映射，正常应由内网反向代理暴露
     volumes:
       - yaji-mirror:/var/lib/yaji-mirror
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    cap_drop:
+      - ALL
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8089/healthz || exit 1"]
       interval: 5s
       timeout: 3s
       retries: 12
       start_period: 10s
+    stop_grace_period: 15s
     restart: unless-stopped
+    <<: *yaji-hardening
+
+  # 隔离验收辅助：独立的临时 postgres/rustfs 端口由 YAJI_POSTGRES_PORT /
+  # YAJI_RUSTFS_PORT / YAJI_RUSTFS_CONSOLE_PORT / YAJI_INSTANCE_ID 覆盖，
+  # 见 docs/docker-deployment.md “隔离验收栈”。
 
 volumes:
   yaji-postgres:

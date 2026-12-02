@@ -92,3 +92,66 @@ rm -f /tmp/yaji-admin-password
 - 真实组织 GPG/镜像签名、镜像仓库私服、Kubernetes/Helm 未纳入首版。
 - 真实反向代理/TLS 证书轮换、容量与并发压测未做。
 - 真实组织 LDAP/AD 与可信审批渠道仍待现场验收。
+
+## 7. P4 GA 发行硬化（2026-12-02）
+
+本节覆盖首版之后的加固；与上文冲突时以本节为准。
+
+### 7.1 镜像清单与完整性
+
+- `images.manifest.tsv` 列变为：`image`、`image_id`（`docker save`/`load` 后不变的 image ID）、
+  `repo_digest`、`arch`（`linux/<arch>`）、`role`。`install.sh` 逐个核对 image ID 与架构，
+  不一致拒绝启动（防介质被替换/混入错误架构镜像）。
+- `VERSION` 新增：`build_mode`、`git_commit`、`git_dirty`、`built_at`、`compose_sha256`。
+  `install.sh` 校验 `compose_sha256` 与 `YAJI_RELEASE_VERSION == VERSION.version`。
+- `SHA256SUMS` 覆盖除自身外全部文件（字典序）；启动前强制校验。
+- `release-build.sh` 使用**文件白名单 + 秘密扫描**（私钥、AWS/GitHub/Slack token 特征、
+  `.env`、`*.key`、符号链接）拒绝发布。
+
+### 7.2 构建与复核命令
+
+```sh
+# 正式包（构建机需有足够磁盘；镜像先 docker load/构建）
+bash scripts/release-build.sh --version <version> --arch arm64
+
+# 不重新构建镜像、复用已有 tag（CI/发布构建机）
+bash scripts/release-build.sh --version <version> --skip-build
+
+# 只生成脚本/compose/清单/SHA256SUMS（不含 images.tar.gz；仅布局/校验/安装演练）
+bash scripts/release-build.sh --version <version> --skip-build --layout-only
+
+# 独立复核一个已生成/解包的包（SHA256SUMS/白名单/秘密/镜像清单/compose 渲染）
+bash scripts/release-build.sh --verify-package dist/yaji-release-<version>-<arch>
+# 或 make release-verify PACKAGE=dist/yaji-release-<version>-<arch>
+```
+
+- 基础镜像固定 tag+digest（Go/alpine/node/nginx/postgres/rustfs），见包内 `images.manifest.md`；
+  PostgreSQL/RustFS 也固定 digest，避免 `latest` 漂移。
+- `SOURCE_DATE_EPOCH` 可固定 gzip 时间戳与 `built_at`；外层 tar 在 GNU tar 下另加
+  `--sort=name --owner=0 --group=0`。macOS bsdtar 不支持这些选项，包字节不保证完全可复现；
+  “可复现校验”以固定基础镜像 digest + 内容 SHA256SUMS + git commit 记录为准（残余风险见下）。
+- `--layout-only` 仅用于验证/安装演练：`install.sh` 默认拒绝，需显式 `--allow-preloaded-images`；
+  **不得作为正式交付物**。
+
+### 7.3 安装前预检
+
+```sh
+bash install.sh --env yaji.env --check   # 不启动，校验全部前置条件
+bash install.sh --env yaji.env           # 启动并等待 4 容器健康
+bash verify-install.sh --env yaji.env    # 安装后只读 smoke（全项 PASS 才成功）
+```
+
+`install.sh` 拒绝：CHANGE_ME、已知 dev 弱默认秘密、session secret <32、镜像缺失/ID 不符/架构不符、
+compose 渲染失败；同版本重复执行幂等；检测到不同版本运行时拒绝，要求走 `upgrade.sh`/`rollback.sh`。
+
+### 7.4 升级与回滚
+
+见 [升级与回滚 Runbook](upgrade-deploy.md)：`upgrade.sh`（备份先行 → 只读 migration 记录 →
+切版本 → 健康/smoke，失败自动回滚镜像）、`rollback.sh`（旧镜像回滚 + 复核）。
+数据回滚用 `restore.sh` 恢复到全新项目，不在旧实例覆盖卷。
+
+### 7.5 残余风险
+
+- 完整 `images.tar.gz` 打包路径需在发布构建机实跑并归档 SHA256SUMS（本轮受构建机磁盘/时间限制未跑）。
+- 包内 SHA256SUMS 防误传/损坏，不防恶意替换；镜像/GPG 签名不在首版范围。
+- 跨架构只验证 arm64；amd64 需在 amd64 构建机重新构建并复验。

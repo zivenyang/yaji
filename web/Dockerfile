@@ -33,7 +33,11 @@ RUN pnpm build
 FROM ${NGINX_IMAGE} AS runtime
 
 # 替换官方默认站点：SPA + 反向代理配置见 web/nginx.conf。
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# P4：把配置放到官方 nginx 镜像的模板目录，由 docker-entrypoint 在启动时用
+# YAJI_PREVIEW_ORIGIN 等环境变量 envsubst 生成 /etc/nginx/conf.d/default.conf。
+# 这样 CSP 的 frame-src 能精确包含部署方真实的预览站 origin（运行期配置），
+# 而不是在静态文件里无从得知。容器根文件系统只读时，conf.d 挂 tmpfs 供生成。
+COPY nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 # nginx worker 以非 root 用户读取静态文件；避免构建上下文中的 0600 权限导致 /llms.txt 403。
 RUN chmod -R a+rX /usr/share/nginx/html
