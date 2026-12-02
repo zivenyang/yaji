@@ -339,6 +339,41 @@ else
   bad "seed 数据（/api/me/works）" "HTTP ${code}，作品数 ${my_count:-0}"
 fi
 
+# P3 运营统计主路径（容器内 0014 + worker + HTTP/CSV）。
+code=$(http_get "$TMP/account-analytics.json" "$BASE_URL/api/me/analytics?range=7d" -b "$COOKIES")
+tz="$(json_val "$TMP/account-analytics.json" "timezone" 2>/dev/null || true)"
+series_len="$(json_val "$TMP/account-analytics.json" "series" 2>/dev/null | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))' 2>/dev/null || echo 0)"
+if [[ "$code" == "200" ]] && [[ "$tz" == "UTC" ]] && [[ "${series_len:-0}" == "7" ]]; then
+  ok "P3 账户统计 GET /api/me/analytics?range=7d（UTC、7 行零填充）"
+else
+  bad "P3 账户统计" "HTTP ${code}，timezone=${tz:-<空>}，series=${series_len:-0}"
+fi
+p3_work_id="$(json_val "$TMP/my-works.json" "items.0.id" 2>/dev/null || true)"
+if [[ -n "$p3_work_id" ]]; then
+  code=$(http_get "$TMP/work-analytics.json" "$BASE_URL/api/works/${p3_work_id}/analytics?range=7d" -b "$COOKIES")
+  recent_len="$(json_val "$TMP/work-analytics.json" "recent" 2>/dev/null | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))' 2>/dev/null || echo 0)"
+  if [[ "$code" == "200" ]] && [[ "${recent_len:-0}" == "30" ]]; then
+    ok "P3 作品统计 /api/works/{id}/analytics?range=7d（recent 固定 30 行）"
+  else
+    bad "P3 作品统计" "HTTP ${code}，recent=${recent_len:-0}"
+  fi
+  code=$(http_get "$TMP/work-analytics.csv" "$BASE_URL/api/works/${p3_work_id}/analytics/export.csv?range=7d" -b "$COOKIES")
+  if [[ "$code" == "200" ]] && head -c 120 "$TMP/work-analytics.csv" | grep -q '^work_id,work_title,day,views,viewers,previews,installs'; then
+    ok "P3 作品 CSV 列冻结"
+  else
+    bad "P3 作品 CSV" "HTTP ${code} 或表头不符"
+  fi
+else
+  bad "P3 作品统计" "seed 中没有可用于统计的作品 ID"
+fi
+code=$(http_get "$TMP/health.json" "$BASE_URL/healthz")
+health_analytics="$(json_val "$TMP/health.json" "analytics.enabled" 2>/dev/null || true)"
+if [[ "$health_analytics" == "true" ]]; then
+  ok "P3 /healthz analytics.enabled=true（worker 已接线）"
+else
+  bad "P3 /healthz analytics" "analytics.enabled=${health_analytics:-<空>}"
+fi
+
 code=$(http_get "$TMP/works.json" "$BASE_URL/api/works?limit=50")
 discover_count="$(json_val "$TMP/works.json" "items" 2>/dev/null | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))' 2>/dev/null || echo 0)"
 if [[ "$code" == "200" ]] && [[ "${discover_count:-0}" -gt 0 ]]; then

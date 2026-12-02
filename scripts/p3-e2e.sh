@@ -946,7 +946,13 @@ UA_A="p3e2e-viewer-a/1.0"
 UA_B="p3e2e-viewer-b/1.0"
 UA_C="p3e2e-viewer-c/1.0"
 
-web_view() { # web_view <ua> <referer>
+web_view() { # web_view <ua> <referer> [source-hint]
+  if [[ -n "${3:-}" ]]; then
+    http_req GET "/api/works/$WORK_ID" "" anon \
+      -H "X-Yaji-Surface: web" -H "Origin: $BASE_URL" -H "Referer: $BASE_URL$2" -H "User-Agent: $1" \
+      -H "X-Yaji-Referrer-Source: $3"
+    return
+  fi
   http_req GET "/api/works/$WORK_ID" "" anon \
     -H "X-Yaji-Surface: web" -H "Origin: $BASE_URL" -H "Referer: $BASE_URL$2" -H "User-Agent: $1"
 }
@@ -957,8 +963,8 @@ web_view "$UA_A" "/search?q=p3" # A 第 2 次：同 30 分钟窗口，应被去�
 assert_http 200 "匿名 Web 浏览 A 重复（search）"
 web_view "$UA_B" "/search?q=p3" # B：search
 assert_http 200 "匿名 Web 浏览 B（search）"
-web_view "$UA_C" "/users/p3-user" # C：user
-assert_http 200 "匿名 Web 浏览 C（user）"
+web_view "$UA_C" "/works/$WORK_ID" "user" # C：SPA Referer 为详情页自身，靠短分类提示覆盖
+assert_http 200 "匿名 Web 浏览 C（Referrer-Source 提示）"
 
 sql_eq "30 分钟重复只计 1（3 位访客 3 条 view）" \
   "select count(*) from analytics_events where work_id='$WORK_ID' and event_type='work.view'" "3"
@@ -1133,6 +1139,12 @@ assert_http 401 "匿名账户统计 401"
 assert_json error.code unauthorized "匿名账户统计错误码 unauthorized"
 
 step "S07 作品统计 API：版本/来源/最近 30 天"
+OLD10="$(utc_day "$NOW" -10)"
+sql "insert into work_version_stats_daily (work_id, version_id, day, views, installs, installers)
+     values ('$WORK_ID','$VERSION_ID','$OLD10',99,99,99)" >/dev/null || die "植入 10 天前版本日聚合失败"
+sql "insert into work_stats_daily_referrers (work_id, day, source, views, viewers)
+     values ('$WORK_ID','$OLD10','feed',99,99)" >/dev/null || die "植入 10 天前来源日聚合失败"
+pass "植入 10 天前版本/来源数据（range=7d 回归）"
 http_req GET "/api/works/$WORK_ID/analytics?range=7d" "" owner
 assert_http 200 "作品统计 7d 200"
 save_response "work-analytics-7d"
@@ -1145,9 +1157,18 @@ assert_json_number totals.views 3 "作品 totals.views=3"
 assert_json_number totals.installs 1 "作品 totals.installs=1"
 assert_json_len "versions 含全部版本" "versions" 1
 assert_json versions.0.versionId "$VERSION_ID" "versions[0].versionId 正确"
-assert_json_number versions.0.views 3 "版本 views=3"
+assert_json_number versions.0.views 3 "版本 views=3（不含 10 天前范围外数据）"
 assert_json_number versions.0.installs 1 "版本 installs=1"
 assert_json_len "referrers Top 10 内" "referrers" 3
+python3 - "$TMP/body" <<'PY' || die "range=7d referrers 不得包含 10 天前数据"
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+for row in d.get("referrers") or []:
+    if int(row.get("views", 0)) > 3:
+        raise SystemExit(f"referrer {row.get('source')} views={row.get('views')} 超出 7d 范围")
+print("OK")
+PY
+pass "range=7d 版本/来源不含 10 天前数据"
 assert_referrers "referrers 枚举合法且按 views desc/source asc" "$TMP/body" "referrers"
 assert_json_len "recent 固定 30 行" "recent" 30
 python3 - "$TMP/body" <<'PY' || die "recent 30 行不是连续 UTC 自然日"
