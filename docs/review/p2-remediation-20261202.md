@@ -64,7 +64,7 @@
 |---|---|---|
 | `make verify` | exit 0；Go vet/build/短测试、Web typecheck、143/143 测试、build 全通过 | 本工作树 |
 | 架构守卫 + strict routes | PASS | 本工作树 |
-| 隔离集成 | PASS=1121 SKIP=3 FAIL=0；runId `20261202024751-76823` | `docs/verification/p1-remediation/integration-runs/20261202024751-76823/` |
+| 隔离集成 | PASS=1121 SKIP=3 FAIL=0；runId `20261202032744-97906` | `docs/verification/p1-remediation/integration-runs/20261202032744-97906/` |
 | 严格 E2E | PASS=102 FAIL=0 SKIP=0 | `docs/verification/p2/20261202T024444Z-69381-e2e/` |
 | 镜像 E2E | PASS=40 FAIL=0 SKIP=0 | `docs/verification/p2/20261202T024510Z-71411-mirror/` |
 | 迁移/备份恢复 | PASS=60 FAIL=0 SKIP=0 | `docs/verification/p2/20261202T024721Z-75437-migration/` |
