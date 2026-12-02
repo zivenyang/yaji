@@ -2,7 +2,7 @@
 
 > **口径：** 只有实际执行且通过才写 PASS；SKIP 一律算 FAIL；未执行写 NOT RUN；环境/实现缺失写 BLOCKED 并给原因。每行附命令、退出码、证据目录、对应 SHA。
 >
-> **最终签字 SHA：** `6d7bebf`（`test(p4): 最终 SHA 门禁证据、docker-smoke 假 PASS 修复与 GA 文档`）；产品运行时代码仍为 `da865c6`（`6d7bebf` 相对其仅 docs/evidence/QA 脚本/.gitignore 变更），独立 reviewer APPROVE 见 `docs/review/p4-final-review-6d7bebf.md`。QA 脚本、证据清理（cookie/token）已随该提交入库。
+> **状态：REJECT / 整改中（2026-12-02 独立复评）。** 此前 `6d7bebf` 的 APPROVE 是阶段记录，不是 GA 签字；复评 P0-01/P0-02、P1-01~P1-12 见 `docs/review/p4-independent-review-2026-12-02.md`。修复后必须在新 SHA 重跑受影响门禁并重新独立复评；不得沿用旧 PASS。
 >
 > **证据结构：** `docs/verification/p4/<UTC runId>/` 下每个 gate 一个目录：`command.txt`、`metadata.txt`（commit/dirty 数/工具版本/隔离资源）、`run.log`（脱敏）、`result.txt`、`checks.txt`、`logs/`、`artifacts/`；run 级有 `summary.md`、`env.txt`、`commands.txt`。lead 的部署/恢复/nginx 浏览器证据在 `docs/verification/p4/lead-integration-20261202T085019Z/`（本表只读引用）。
 >

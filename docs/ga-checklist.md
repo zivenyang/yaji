@@ -1,6 +1,6 @@
 # 雅集 GA Checklist（P4 收口门禁）
 
-**状态：** 2026-12-02 初始版；所有门禁以最终 SHA 的真实证据为准，未跑 = NOT RUN，SKIP 算失败。**签字规则：** 独立 reviewer 在最终 SHA APPROVE + lead 接受残余风险后，才能把本表状态改为 GA ACCEPTED。**证据根：** `docs/verification/p4/<UTC run>/`；汇总：`docs/ga-evidence.md`。
+**状态：** 2026-12-02 **独立复评 REJECT，整改中**。此前 G01–G22 的 PASS/APPROVE 仅为阶段记录，不是 GA 签字；P0-01/P0-02 与 P1-01~P1-12 关闭并重新独立复评前不得标 GA ACCEPTED。所有门禁以修复后最终 SHA 的真实证据为准，未跑 = NOT RUN，SKIP 算失败。**证据根：** `docs/verification/p4/<UTC run>/`；汇总：`docs/ga-evidence.md`。
 **编号映射：** `docs/ga-evidence.md` 使用 QA 批次编号（G01 静态、G02 契约分页、G03 架构、G04 集成、G05 fresh、G06 安全、G07 迁移、G08 容量、G09 浏览器、G10 恢复、G11 升级回滚、G12 docker-smoke、G13 单独入口、G14 依赖、G15 smoke/CSP）；本表 G01=verify（含架构/契约）、G02=架构 strict、G03=契约 golden、G04=集成、G05=smoke、G06=docker-smoke、G07=P3 e2e、G08=P2/mirror、G09=空库迁移、G10=存量升级、G11=失败回滚/dry-run、G12=备份恢复、G13=安全、G14=依赖扫描、G15=容量、G16=全新部署、G17=升级、G18=回滚、G19=浏览器、G20=文档清理、G21=评审、G22=签字。两份文档按各自编号引用同一批证据，不重复跑门禁。
 
 ## 0. GA 门禁总表
@@ -27,8 +27,8 @@
 | G18 | 回滚 | 新版本→旧镜像+备份 | 回滚后健康/smoke 通过；数据不丢/可解释 | `<run>/deploy-rollback/` | **PASS**（旧镜像+旧 compose 回滚，healthz 200，smoke 53/0，DB 保持 0016） |
 | G19 | 浏览器矩阵 | 1440/390/320、明/暗、中/英；发现/详情/Studio/统计/治理/Issue/预览 | 关键路径无假成功/无阻塞；截图+断言；覆盖缺口如实记录 | `<run>/browser/` | **PASS**（隔离 301 断言 36 图 + 当前 nginx 栈 294 断言 36 图；cspViolations=0） |
 | G20 | 文档/清理 | README/readiness/api-contract/web-layout/registry/P4 plan/llms/Agent kit；死代码 grep | 文档与最终契约一致；旧字段/路由/脚本零残留（legacy/迁移除外） | `<run>/docs-cleanup/` | **PASS**（README/api-contract/web-layout/registry/llms/Agent kit/cleanup audit 完成；旧二进制已删） |
-| G21 | 独立评审 | reviewer 在最终 SHA 复跑/抽样 | APPROVE，无 P0/P1；旧 PASS 不可替代 | `docs/review/p4-final-review-6d7bebf.md` | **PASS**（agent-6 APPROVE，P0=0/P1=0；6d7bebf） |
-| G22 | 发布签字 | lead 汇总 | GA 完成项/门禁/迁移/恢复/容量/安全/部署/残余风险/接受人齐全 | `docs/ga-evidence.md` | **PASS（lead 签字）**；用户对 §4 残余风险的最终接受仍待确认 |
+| G21 | 独立评审 | reviewer 在最终 SHA 复跑/抽样 | APPROVE，无 P0/P1；旧 PASS 不可替代 | `docs/review/p4-independent-review-2026-12-02.md` | **REJECT / BLOCKED**（P0-01/P0-02、P1-01~P1-12；旧 APPROVE 仅历史记录） |
+| G22 | 发布签字 | lead 汇总 | GA 完成项/门禁/迁移/恢复/容量/安全/部署/残余风险/接受人齐全 | `docs/ga-evidence.md` | **BLOCKED**（复评 REJECT；整改后新 SHA 重新签字，用户/运维具名接受残余风险） |
 
 ## 1. 安全负控（必须能失败）
 
@@ -79,6 +79,6 @@
 
 | 角色 | 姓名/agent | 结论 | 最终 SHA | 时间 |
 |---|---|---|---|---|
-| lead | agent（P4 总负责人） | APPROVE（残余风险提议接受，待用户最终确认） | `6d7bebf`（产品代码 `da865c6`；docs-only addendum 另签） | 2026-12-02T17:30+08:00 |
-| reviewer | agent-6（独立只读） | APPROVE（P0=0/P1=0；P2/P3 已列） | `6d7bebf` | 2026-12-02T17:22+08:00 |
+| lead | agent（P4 总负责人） | **REJECT 接受整改**（撤回此前阶段签字） | `e04a594` | 2026-12-02T20:47+08:00 |
+| reviewer（复评） | Codex（独立只读） | **REJECT**（P0-01/P0-02、P1-01~P1-12） | `e04a594` | 2026-12-02T20:47+08:00 |
 | 安全/运维接受人 | 用户/项目负责人 | 待最终确认（残余风险 §4） | — | — |
