@@ -1,0 +1,14 @@
+script=migration-drill.sh
+runId=data-ops-20261202T083521Z
+mode=self-check
+startedAt=2026-12-02T08:35:21Z
+gitCommit=c2b918dd05b44cfca18bb598d9ded4a40fac651b
+gitBranch=p4-ga
+pgImage=postgres:16-alpine
+migrationsDir=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/backend/migrations
+evidenceDir=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/docs/verification/p4/data-ops-20261202T083521Z/migration
+go=/opt/homebrew/bin/go
+docker=/usr/local/bin/docker
+finishedAt=2026-12-02T08:35:22Z
+pass=9 fail=0 skip=0 blocked=0 checks=9
+result=SELF-CHECK-PASS

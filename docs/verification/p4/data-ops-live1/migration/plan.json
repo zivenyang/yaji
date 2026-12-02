@@ -1,0 +1,194 @@
+{
+  "dryRun": true,
+  "timeout": "5m0s",
+  "generatedAt": "2026-12-02T08:35:36.295741Z",
+  "databaseTime": "2026-12-02T08:35:36.295269Z",
+  "head": 16,
+  "appliedHead": 15,
+  "upToDate": false,
+  "lastAppliedAt": "2026-12-02T08:35:36.038128Z",
+  "schemaMigrationsExists": true,
+  "migrationLockHeld": false,
+  "applied": [
+    {
+      "version": 1,
+      "name": "0001_init.sql",
+      "sizeBytes": 14583,
+      "sha256": "e216805c9b5002ad6c7e463fe70564e0808ea7067739df411510ef6f57eb4a03",
+      "statements": 49,
+      "applied": true,
+      "appliedAt": "2026-12-02T08:35:34.887867Z",
+      "recordedName": "0001_init.sql"
+    },
+    {
+      "version": 2,
+      "name": "0002_review_security_fixes.sql",
+      "sizeBytes": 5903,
+      "sha256": "8f6aebc653b1a1510b41bdbf89bad8c3cfc556818ba6f146af737bc3a2de0af7",
+      "statements": 28,
+      "applied": true,
+      "appliedAt": "2026-12-02T08:35:34.966032Z",
+      "recordedName": "0002_review_security_fixes.sql"
+    },
+    {
+      "version": 3,
+      "name": "0003_backfill_package_metadata.sql",
+      "sizeBytes": 1617,
+      "sha256": "12428a1bc463bad21a28de04be91bda7f0760c747708226a5afd111534e325be",
+      "statements": 3,
+      "applied": true,
+      "appliedAt": "2026-12-02T08:35:35.03166Z",
+      "recordedName": "0003_backfill_package_metadata.sql"
+    },
+    {
+      "version": 4,
+      "name": "0004_agent_upload_binding.sql",
+      "sizeBytes": 249,
+      "sha256": "c011d650437e6b05c9fb0d111afde1426e6e4462af4cf9a9baa5c748c1b33a53",
+      "statements": 1,
+      "applied": true,
+      "appliedAt": "2026-12-02T08:35:35.090145Z",
+      "recordedName": "0004_agent_upload_binding.sql"
+    },
+    {
+      "version": 5,
+      "name": "0005_ldap_identity.sql",
+      "sizeBytes": 835,
+      "sha256": "ec9eeb83d70a18a3245b2ed8aa1d55cdcdd320454d8e4b054d7078e0cd5497d4",
+      "statements": 6,
+      "applied": true,
+      "appliedAt": "2026-12-02T08:35:35.157629Z",
+      "recordedName": "0005_ldap_identity.sql"
+    },
+    {
+      "version": 6,
+      "name": "0006_user_follows.sql",
+      "sizeBytes": 672,
+      "sha256": "9b20f95e0ae466a50e8870319ba49f2b6b3d8accbeff732827d786632a4705f3",
+      "statements": 3,
+      "applied": true,
+      "appliedAt": "2026-12-02T08:35:35.225634Z",
+      "recordedName": "0006_user_follows.sql"
+    },
+    {
+      "version": 7,
+      "name": "0007_work_archive.sql",
+      "sizeBytes": 412,
+      "sha256": "da12b28fbed6525cc0c50de2c2237a0e24cf87c1e384eb523f57956abe07b08c",
+      "statements": 3,
+      "applied": true,
+      "appliedAt": "2026-12-02T08:35:35.296508Z",
+      "recordedName": "0007_work_archive.sql"
+    },
+    {
+      "version": 8,
+      "name": "0008_p1_publish_model.sql",
+      "sizeBytes": 27089,
+      "sha256": "c071f6e91413dd654d57f6d688abf24cdc0805009e99aa1db0bffa08cbc84dd2",
+      "statements": 142,
+      "applied": true,
+      "appliedAt": "2026-12-02T08:35:35.479045Z",
+      "recordedName": "0008_p1_publish_model.sql"
+    },
+    {
+      "version": 9,
+      "name": "0009_p1_schema_tighten.sql",
+      "sizeBytes": 3662,
+      "sha256": "af0c60a3ebd86a35765b5730ac7bbabba0f556e932b51909e6162c16ea2d0a3d",
+      "statements": 9,
+      "applied": true,
+      "appliedAt": "2026-12-02T08:35:35.542466Z",
+      "recordedName": "0009_p1_schema_tighten.sql"
+    },
+    {
+      "version": 10,
+      "name": "0010_p1_legacy_archived_privatize.sql",
+      "sizeBytes": 8238,
+      "sha256": "7a2a2927c9ee5e0b02503411b198a13d80f1e267e6c92c7179ef0fcc57e75d77",
+      "statements": 9,
+      "applied": true,
+      "appliedAt": "2026-12-02T08:35:35.621965Z",
+      "recordedName": "0010_p1_legacy_archived_privatize.sql"
+    },
+    {
+      "version": 11,
+      "name": "0011_p1_legacy_migration_state.sql",
+      "sizeBytes": 2415,
+      "sha256": "8134b60e559a235076b0a39649bde0beaa01677fa46c4d85d5e545b2e19aa3d5",
+      "statements": 6,
+      "applied": true,
+      "appliedAt": "2026-12-02T08:35:35.690666Z",
+      "recordedName": "0011_p1_legacy_migration_state.sql"
+    },
+    {
+      "version": 12,
+      "name": "0012_p1_drop_quality_feedback.sql",
+      "sizeBytes": 1686,
+      "sha256": "e54435e6267630dfad48caf9ee5016fe47068a8102a7c54dca3e5c052cd1c8a9",
+      "statements": 6,
+      "applied": true,
+      "appliedAt": "2026-12-02T08:35:35.755534Z",
+      "recordedName": "0012_p1_drop_quality_feedback.sql"
+    },
+    {
+      "version": 13,
+      "name": "0013_p2_issues_reports_notifications.sql",
+      "sizeBytes": 12999,
+      "sha256": "8e88d3903199fe571898ce670e8aabc7bad100730f08bdf7ad04c8fe8a792da2",
+      "statements": 37,
+      "applied": true,
+      "appliedAt": "2026-12-02T08:35:35.881242Z",
+      "recordedName": "0013_p2_issues_reports_notifications.sql"
+    },
+    {
+      "version": 14,
+      "name": "0014_p3_analytics.sql",
+      "sizeBytes": 8201,
+      "sha256": "b37b102085a278661c76e66c2b8b9e57ba9f43bcee2fb082da1af5bd84278db2",
+      "statements": 22,
+      "applied": true,
+      "appliedAt": "2026-12-02T08:35:35.9758Z",
+      "recordedName": "0014_p3_analytics.sql"
+    },
+    {
+      "version": 15,
+      "name": "0015_p3_remediation.sql",
+      "sizeBytes": 2617,
+      "sha256": "233059a22dba9152f93f8395bfb7248ae58fc970592c80a1898658b1c48c1d11",
+      "statements": 9,
+      "applied": true,
+      "appliedAt": "2026-12-02T08:35:36.038128Z",
+      "recordedName": "0015_p3_remediation.sql"
+    }
+  ],
+  "pending": [
+    {
+      "version": 16,
+      "name": "0016_p4_retention.sql",
+      "sizeBytes": 5051,
+      "sha256": "1e79b16b3927c73e2d80d88be52b920ba36e04abb763ccd5aded8bf9a8130ea7",
+      "statements": 14,
+      "applied": false
+    }
+  ],
+  "unrecordedChecksums": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15
+  ],
+  "warnings": [
+    "版本 [1 2 3 4 5 6 7 8 9 10 11 12 13 14 15] 应用时尚未记录校验和；下次执行迁移（含 yajid 启动）会自动回填"
+  ]
+}

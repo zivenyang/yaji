@@ -704,3 +704,361 @@ func queryReferenceCounts(ctx context.Context, q db.Queryer) (map[string]int64, 
 	}
 	return counts, rows.Err()
 }
+
+// ---------- P4 孤儿对象扫描（R-03 边界显式报告） ----------
+
+// ObjectInfo 是对象存储列举出的对象元数据。
+type ObjectInfo struct {
+	Key          string
+	Size         int64
+	LastModified time.Time
+}
+
+// ObjectLister 列举指定前缀下的对象。truncated=true 表示达到调用方上限、列表不完整；
+// 只有完整列表才能可靠判断“DB 有行但对象缺失”。由调用方（cmd）实现真实 S3 列举，
+// registry 包只依赖该函数便于单测/替换。
+type ObjectLister func(ctx context.Context, prefix string) (objects []ObjectInfo, truncated bool, err error)
+
+// OrphanObject 是对象存储中存在、但 blobs 表没有对应行的对象（R-03 的“孤儿对象”）。
+type OrphanObject struct {
+	Key          string     `json:"key"`
+	SHA256       string     `json:"sha256,omitempty"`
+	Size         int64      `json:"size"`
+	LastModified *time.Time `json:"lastModified,omitempty"`
+	// Deletable=true 表示对象字节不再被任何版本引用、且超过宽限期，-execute 才会删除。
+	Deletable bool   `json:"deletable"`
+	Reason    string `json:"reason,omitempty"`
+}
+
+// OrphanScanOptions 控制一次孤儿扫描/回收。
+type OrphanScanOptions struct {
+	// DryRun=true 只列差异，不删除任何对象。
+	DryRun bool
+	// Grace 是对象最后修改时间距现在的最小删除宽限（默认 24h）。
+	Grace time.Duration
+	// ListLimit 是每个前缀最多列举的对象数（默认 50000）；超过时截断并跳过“对象缺失”判定。
+	ListLimit int
+	// DeleteLimit 是单次 -execute 最多删除的孤儿对象数（默认 200）。
+	DeleteLimit int
+	// ManifestCheckLimit 是最多核对的版本 manifest 引用数（默认 1000）。
+	ManifestCheckLimit int
+	// Now 是演练时间（零值=当前 UTC）。
+	Now time.Time
+}
+
+// OrphanScanResult 是孤儿扫描/对账报告（可 JSON 存档）。
+type OrphanScanResult struct {
+	DryRun          bool   `json:"dryRun"`
+	Grace           string `json:"grace"`
+	ListLimit       int    `json:"listLimit"`
+	DeleteLimit     int    `json:"deleteLimit"`
+	ListedBlobs     int    `json:"listedBlobObjects"`
+	ListedManifests int    `json:"listedManifestObjects"`
+	ListTruncated   bool   `json:"listTruncated"`
+	// Orphans 是 S3 有对象、blobs 表缺行的候选；Deletable 标记是否超过宽限。
+	Orphans []OrphanObject `json:"orphans,omitempty"`
+	Deleted []string       `json:"deleted,omitempty"`
+	Failed  []string       `json:"failed,omitempty"`
+	// MissingObjects 是 blobs 表有行、对象存储找不到对象的摘要（只报告，不“修复”）。
+	MissingObjects []string `json:"missingObjects,omitempty"`
+	// UnexpectedKeys 是不符合内容寻址布局的对象 key（不删除，人工确认）。
+	UnexpectedKeys []string `json:"unexpectedKeys,omitempty"`
+	// MissingManifests 是 work_versions 引用但 blobs 表缺行的 manifest 摘要。
+	MissingManifests []string `json:"missingManifests,omitempty"`
+	// ManifestObjectMissing 是 blobs 表有行/manifest 引用但对象存储缺 manifest 对象的摘要。
+	ManifestObjectMissing []string `json:"manifestObjectMissing,omitempty"`
+	// RefCountDrift 是 ref_count 与版本实际引用次数不符的摘要（只报告；修复用 -mode reconcile）。
+	RefCountDrift   []RefCountDiff `json:"refCountDrift,omitempty"`
+	RefCountMissing []string       `json:"refCountMissing,omitempty"`
+	// SkippedReferenced 是“S3 对象存在、blobs 缺行，但 work_versions 仍引用”的摘要：
+	// 永远不自动删除，必须先按 Missing/漂移人工修复（补 blobs 行或迁移对象）。
+	SkippedReferenced []string `json:"skippedReferenced,omitempty"`
+	CheckedManifests  int      `json:"checkedManifests"`
+	Warnings          []string `json:"warnings,omitempty"`
+}
+
+func (o OrphanScanOptions) normalized() OrphanScanOptions {
+	if o.Grace < 0 {
+		o.Grace = 0
+	}
+	if o.Grace == 0 {
+		o.Grace = DefaultGCGrace
+	}
+	if o.ListLimit <= 0 {
+		o.ListLimit = 50000
+	}
+	if o.DeleteLimit <= 0 || o.DeleteLimit > 1000 {
+		o.DeleteLimit = 200
+	}
+	if o.ManifestCheckLimit <= 0 {
+		o.ManifestCheckLimit = 1000
+	}
+	if o.Now.IsZero() {
+		o.Now = time.Now().UTC()
+	} else {
+		o.Now = o.Now.UTC()
+	}
+	return o
+}
+
+// ScanOrphans 扫描对象存储与 blobs/work_versions 的差异（R-03）：
+//  1. 对象存在但 blobs 缺行 → Orphans（超过宽限且 -execute 时删除对象，不删业务数据）；
+//  2. blobs 有行但对象缺失 → MissingObjects（只报告：可能是恢复不完整，需要人工/备份修复）；
+//  3. 版本 manifest 引用缺 blobs 行或 manifest 对象 → MissingManifests/ManifestObjectMissing；
+//  4. ref_count 与版本引用次数不符 → RefCountDrift（修复走 reconcile 模式）。
+//
+// 安全护栏：默认 dry-run；持有 GC advisory lock；只删除超过宽限的孤儿对象，
+// 不删除任何 blobs/work_versions 行；列表截断时不做“对象缺失”判定，避免误报。
+func (b *Blobs) ScanOrphans(ctx context.Context, list ObjectLister, opts OrphanScanOptions) (*OrphanScanResult, error) {
+	if b.db == nil {
+		return nil, errors.New("registry: 孤儿扫描缺少数据库连接")
+	}
+	if list == nil {
+		return nil, errors.New("registry: 孤儿扫描缺少对象列举函数")
+	}
+	opts = opts.normalized()
+	result := &OrphanScanResult{
+		DryRun: opts.DryRun, Grace: opts.Grace.String(), ListLimit: opts.ListLimit, DeleteLimit: opts.DeleteLimit,
+	}
+	conn, err := b.db.Pool.Acquire(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("registry: 获取孤儿扫描连接失败: %w", err)
+	}
+	defer conn.Release()
+	var locked bool
+	if err := conn.QueryRow(ctx, `select pg_try_advisory_lock($1)`, gcAdvisoryLockKey).Scan(&locked); err != nil {
+		return nil, fmt.Errorf("registry: 获取孤儿扫描 advisory lock 失败: %w", err)
+	}
+	if !locked {
+		return nil, ErrGCBusy
+	}
+	defer func() { _, _ = conn.Exec(context.Background(), `select pg_advisory_unlock($1)`, gcAdvisoryLockKey) }()
+
+	blobObjects, blobTruncated, err := list(ctx, storage.BlobPrefix)
+	if err != nil {
+		return nil, fmt.Errorf("registry: 列举 blob 对象失败: %w", err)
+	}
+	manifestObjects, manifestTruncated, err := list(ctx, storage.ManifestPrefix)
+	if err != nil {
+		return nil, fmt.Errorf("registry: 列举 manifest 对象失败: %w", err)
+	}
+	result.ListedBlobs = len(blobObjects)
+	result.ListedManifests = len(manifestObjects)
+	result.ListTruncated = blobTruncated || manifestTruncated
+	if result.ListTruncated {
+		result.Warnings = append(result.Warnings,
+			fmt.Sprintf("对象列举达到上限（blobs=%d manifests=%d，listLimit=%d）；跳过“DB 有行但对象缺失”判定，只做孤儿扫描",
+				len(blobObjects), len(manifestObjects), opts.ListLimit))
+	}
+
+	blobs, err := queryBlobCounts(ctx, b.db)
+	if err != nil {
+		return nil, err
+	}
+	// R-03 安全边界：先统计“版本实际引用”，孤儿对象只有在 refs 为 0 时才允许删除；
+	// 对象存在但 blobs 缺行、且仍被版本/manifest 引用时只报告，绝不自动删除。
+	refs, err := queryReferenceCounts(ctx, b.db)
+	if err != nil {
+		return nil, err
+	}
+	// 已列举对象按摘要/ key 建立索引；每个 key 同时验证布局。
+	listed := map[string]ObjectInfo{}
+	manifestSet := map[string]ObjectInfo{}
+	addObject := func(info ObjectInfo, manifest bool) {
+		prefix, suffix := storage.BlobPrefix, ""
+		if manifest {
+			prefix, suffix = storage.ManifestPrefix, ".json"
+		}
+		if !strings.HasPrefix(info.Key, prefix) {
+			result.UnexpectedKeys = append(result.UnexpectedKeys, info.Key)
+			return
+		}
+		// 内容寻址 key 形如 <prefix><aa>/<bb>/<hex>[.json]：摘要取最后一段文件名。
+		segments := strings.Split(info.Key, "/")
+		base := segments[len(segments)-1]
+		if !strings.HasSuffix(base, suffix) {
+			result.UnexpectedKeys = append(result.UnexpectedKeys, info.Key)
+			return
+		}
+		bare := strings.TrimSuffix(base, suffix)
+		if _, ok := storage.BareSHA256(bare); !ok {
+			result.UnexpectedKeys = append(result.UnexpectedKeys, info.Key)
+			return
+		}
+		digest := "sha256:" + bare
+		if manifest {
+			manifestSet[digest] = info
+		} else {
+			listed[digest] = info
+		}
+		if _, ok := blobs[digest]; ok {
+			return
+		}
+		// 对象存在但 blobs 缺行：孤儿候选。
+		entry := OrphanObject{Key: info.Key, SHA256: digest, Size: info.Size}
+		if refs[digest] > 0 {
+			// 仍被版本引用：先人工修复/对账，不自动删除（避免丢失唯一字节副本）。
+			entry.Reason = "仍被版本引用但 blobs 缺行，需人工修复/对账（不自动删除）"
+			result.Orphans = append(result.Orphans, entry)
+			result.SkippedReferenced = append(result.SkippedReferenced, digest)
+			return
+		}
+		if !info.LastModified.IsZero() {
+			modified := info.LastModified.UTC()
+			entry.LastModified = &modified
+			if opts.Now.Sub(modified) >= opts.Grace {
+				entry.Deletable = true
+			} else {
+				entry.Reason = "未超过宽限期"
+			}
+		} else {
+			entry.Reason = "对象最后修改时间未知，拒绝自动删除"
+		}
+		result.Orphans = append(result.Orphans, entry)
+	}
+	for _, info := range blobObjects {
+		addObject(info, false)
+	}
+	for _, info := range manifestObjects {
+		addObject(info, true)
+	}
+	sort.Slice(result.Orphans, func(i, j int) bool { return result.Orphans[i].Key < result.Orphans[j].Key })
+	sort.Strings(result.UnexpectedKeys)
+
+	// blobs 有行、对象缺失：只在完整列举时判定；manifest key 与 blob key 任一存在即视为对象存在。
+	if !result.ListTruncated {
+		for digest := range blobs {
+			_, hasBlob := listed[digest]
+			_, hasManifest := manifestSet[digest]
+			if !hasBlob && !hasManifest {
+				result.MissingObjects = append(result.MissingObjects, digest)
+			}
+		}
+		sort.Strings(result.MissingObjects)
+	}
+
+	// 版本 manifest 引用核对（最多 ManifestCheckLimit 条）。
+	manifestRows, err := db.All[struct {
+		ManifestSHA256 string `db:"manifest_sha256"`
+	}](ctx, b.db, `select distinct manifest_sha256 from work_versions
+		where manifest_sha256 is not null and manifest_sha256 <> ''
+		order by manifest_sha256 limit $1`, opts.ManifestCheckLimit)
+	if err != nil {
+		return nil, fmt.Errorf("registry: 读取版本 manifest 引用失败: %w", err)
+	}
+	result.CheckedManifests = len(manifestRows)
+	for _, row := range manifestRows {
+		digest := row.ManifestSHA256
+		if _, ok := blobs[digest]; !ok {
+			result.MissingManifests = append(result.MissingManifests, digest)
+			continue
+		}
+		if _, ok := manifestSet[digest]; ok {
+			continue
+		}
+		if _, ok := listed[digest]; ok {
+			continue
+		}
+		if b.store == nil {
+			continue
+		}
+		key, ok := storage.ManifestKey(digest)
+		if !ok {
+			result.MissingManifests = append(result.MissingManifests, digest)
+			continue
+		}
+		if _, err := b.store.Get(ctx, key); err != nil {
+			if errors.Is(err, storage.ErrNotFound) {
+				result.ManifestObjectMissing = append(result.ManifestObjectMissing, digest)
+				continue
+			}
+			result.Warnings = append(result.Warnings, fmt.Sprintf("回读 manifest %s 失败: %v", digest, err))
+		}
+	}
+	sort.Strings(result.MissingManifests)
+	sort.Strings(result.ManifestObjectMissing)
+	if len(manifestRows) >= opts.ManifestCheckLimit {
+		result.Warnings = append(result.Warnings,
+			fmt.Sprintf("manifest 引用核对达到上限 %d；如需完整核对请提高 -manifest-limit 或分批验证", opts.ManifestCheckLimit))
+	}
+
+	// ref_count 漂移：与 reconcile 使用同一统计口径，只读报告（refs 已在删除前计算）。
+	for digest, count := range refs {
+		if _, ok := blobs[digest]; !ok {
+			result.RefCountMissing = append(result.RefCountMissing, digest)
+		} else if blobs[digest] != count {
+			result.RefCountDrift = append(result.RefCountDrift, RefCountDiff{
+				SHA256: digest, Before: blobs[digest], After: count,
+			})
+		}
+	}
+	sort.Strings(result.RefCountMissing)
+	sort.Strings(result.SkippedReferenced)
+	sort.Slice(result.RefCountDrift, func(i, j int) bool { return result.RefCountDrift[i].SHA256 < result.RefCountDrift[j].SHA256 })
+
+	if opts.DryRun {
+		return result, nil
+	}
+	if b.store == nil {
+		return nil, errors.New("registry: 执行孤儿回收需要对象存储")
+	}
+	for _, orphan := range result.Orphans {
+		if !orphan.Deletable {
+			continue
+		}
+		if len(result.Deleted)+len(result.Failed) >= opts.DeleteLimit {
+			break
+		}
+		digest := orphan.SHA256
+		skipped := false
+		// 防御性复核：删除前持摘要 advisory lock 重读 blobs.ref_count 与版本引用，
+		// 防止列表后被并发 Put/Release 或人工修复改变引用关系；任何引用>0 都跳过。
+		if err := b.withDigestLocks(ctx, b.db, []string{digest}, func() error {
+			var refCount int64
+			if err := b.db.QueryRow(ctx, `select ref_count from blobs where sha256=$1`, digest).Scan(&refCount); err != nil {
+				if !errors.Is(err, pgx.ErrNoRows) {
+					return fmt.Errorf("registry: 复核孤儿对象 %s 的 blobs 行失败: %w", digest, err)
+				}
+				refCount = 0
+			}
+			if refCount > 0 {
+				skipped = true
+				return nil
+			}
+			referenced, err := referencedByVersions(ctx, b.db, digest)
+			if err != nil {
+				return fmt.Errorf("registry: 复核孤儿对象 %s 的版本引用失败: %w", digest, err)
+			}
+			if referenced {
+				skipped = true
+				return nil
+			}
+			if err := b.store.Delete(ctx, orphan.Key); err != nil {
+				result.Failed = append(result.Failed, orphan.Key)
+				return nil
+			}
+			result.Deleted = append(result.Deleted, orphan.Key)
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+		if skipped {
+			result.SkippedReferenced = append(result.SkippedReferenced, digest)
+		}
+	}
+	sort.Strings(result.SkippedReferenced)
+	return result, nil
+}
+
+// referencedByVersions 判断摘要是否仍被任一版本的 dist/manifest/files 引用。
+// 用于孤儿删除前的最后一道防线：blobs 行缺失但版本仍引用时绝不删除对象。
+func referencedByVersions(ctx context.Context, q db.Queryer, digest string) (bool, error) {
+	var referenced bool
+	err := q.QueryRow(ctx, `select exists(
+		select 1 from work_versions where dist_sha256=$1 or manifest_sha256=$1
+		union all
+		select 1 from work_versions v
+		  cross join lateral jsonb_array_elements(coalesce(v.files,'[]'::jsonb)) f
+		 where f->>'sha256'=$1)`, digest).Scan(&referenced)
+	return referenced, err
+}

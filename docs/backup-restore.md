@@ -1,77 +1,99 @@
 # 雅集 · 备份与恢复
 
-**状态：** 2026-11-30 首版实现并在隔离恢复实例上演练。首版允许**短暂停写**以取得 PostgreSQL 与 RustFS 的一致备份；不承诺跨存储事务或零停机。
+**状态：** P4 GA（2026-12-02）。备份允许**短暂停写**以取得 PostgreSQL 与 RustFS 的一致快照；不承诺跨存储事务或零停机。恢复目标必须是**全新 compose 项目/空卷**；恢复后默认自动核对。
 
 ## 1. 备份内容与边界
 
 | 内容 | 方式 | 说明 |
 |---|---|---|
-| PostgreSQL | `pg_dump -Fc` | 账号哈希、作品、版本、审批、审计、会话等 |
-| RustFS 对象 | 停止 rustfs 后对数据卷做 `tar.gz` | 原始包、逐文件预览对象 |
-| 元数据 | `metadata.json` | 版本、镜像 ID、两项 SHA-256、停写说明 |
-| 配置/密钥 | **不在备份中** | `YAJI_SESSION_SECRET`、数据库/对象密码、LDAP 服务账号、CA 私钥、管理员密码由运维独立保管 |
+| PostgreSQL | `pg_dump -Fc` | 账号哈希、作品、版本、P2 Issues/举报/通知、P3 统计、审计等 |
+| RustFS 对象 | 停止 rustfs 后对数据卷做 `tar.gz` | dist tarball、manifest、逐文件对象 |
+| metadata.json | 脚本生成（formatVersion=2，兼容 v1） | migration head、P2/P3 表计数、对象统计、镜像/digest、两项 SHA-256、停写时间窗 |
+| 配置/密钥 | **不在备份中** | `YAJI_DB_PASSWORD`、S3 密钥、`YAJI_SESSION_SECRET`、LDAP 账号、CA 私钥、管理员密码由运维独立保管 |
 
-备份目录含私有数据，脚本拒绝写入 Git 工作区；默认权限 700/600。不要把备份、真实密钥、目录密码放进 Git 或普通发行包。
+备份目录含私有数据：脚本拒绝写入 Git 工作区，目录 700、文件 600。不要把备份、密钥、`.env` 放进 Git 或普通发行包。
 
 ## 2. 备份
 
 ```sh
-bash scripts/backup.sh --env yaji.env --out /srv/yaji-backup/2026-11-30
-# 或 make backup ENV=yaji.env OUT=/srv/yaji-backup/2026-11-30
+# app 镜像解析顺序：--app-image > env YAJI_RELEASE_VERSION > 运行中容器镜像 > YAJI_APP_IMAGE > yaji-app:local
+bash scripts/backup.sh --env yaji.env --out /srv/yaji-backup/2026-12-02 --project yaji
+# 或 make backup ENV=yaji.env OUT=/srv/yaji-backup/2026-12-02
 ```
 
 流程：
 
-1. `docker compose stop app frontend`（停写；等待收尾）；
+1. `docker compose stop app frontend`（停写），记录 `writePauseStartedAt`；
 2. `pg_dump -U yaji -Fc -d yaji` 导出数据库；
-3. `docker compose stop rustfs`；对 `${project}_yaji-rustfs` 卷做文件级 tar；
-4. 重启 rustfs、app、frontend，等待前端健康；
-5. 计算 `postgres.dump` 与 `rustfs-data.tar.gz` 的 SHA-256，写入 `metadata.json` 与 `README.txt`。
+3. 在 postgres 仍运行、应用已停写时采集：migration head/name/appliedCount、表计数（works/versions/issues/reports/notifications/audit/analytics/日表/基线/blobs/uploads）、对象统计（blobs 行/字节、dist 字节、manifest 版本数）；
+4. `docker compose stop rustfs`；对 `${project}_yaji-rustfs` 卷做文件级 tar；
+5. 重启 rustfs/app/frontend，等待健康，记录 `writePauseEndedAt`；
+6. 计算两项 SHA-256，记录 app/frontend/postgres/rustfs 镜像与 digest，写 `metadata.json` 与 `README.txt`。
 
-脚本失败时也会尝试重启服务。备份窗口内新写入会失败，恢复服务后客户端需重试；首版接受这一短暂停写。
+**写窗口：** 备份期间 app/frontend 停止，新写入失败，客户端需重试；RPO=备份点，RTO 取决于数据量（见 §6）。失败时脚本也会尝试重启服务。
 
 ## 3. 恢复
 
-恢复到**空实例**（独立数据库、RustFS 卷与 compose 项目）：
-
 ```sh
-bash scripts/restore.sh --env yaji-restore.env --backup /srv/yaji-backup/2026-11-30 --project yaji-restore
-# 或 make restore ENV=yaji-restore.env BACKUP=... PROJECT=yaji-restore
+bash scripts/restore.sh --env yaji-restore.env --backup /srv/yaji-backup/2026-12-02 --project yaji-restore-<ts>
+# 选项：--skip-verify（不建议）、--verify-limit N（默认 50 个版本）
 ```
 
 恢复脚本会：
 
-1. 重新计算并核对 `metadata.json` 中的两项摘要，不匹配即拒绝；
-2. 若目标项目已有 `*_yaji-postgres` / `*_yaji-rustfs` 卷则拒绝（只允许空实例），并要求项目名不是 `yaji`；
-3. 启动空 PostgreSQL，`pg_restore --clean --if-exists --no-owner --no-acl`；
+1. 核对 `metadata.json` 两项摘要（v1/v2 兼容），不匹配即拒绝；
+2. 拒绝 `--project yaji`、与备份来源同名、已有容器/卷、bind mount/external 卷的目标（只允许空实例）；
+3. 启动空 postgres → `pg_restore --clean --if-exists --no-owner --no-acl`；
 4. 创建 RustFS 卷并解包对象快照；
-5. 启动 rustfs/app/frontend，等待健康。
+5. 启动 rustfs/app/frontend，等待健康；
+6. formatVersion>=2 的备份自动运行 `scripts/verify-restore.sh`：健康、migration head、表计数、P2/P3 数据、固定版本对象 SHA-256、私有权限；失败则 restore 非零退出并保留现场。
 
-恢复后必须核对（脚本不代替验收）：
+### 恢复后核对矩阵（verify-restore.sh）
 
-- 原作品与固定版本 ID 仍可查；
-- 原件 SHA-256 与备份前一致（下载票据实际取字节计算）；
-- 私有作品匿名访问仍 404；
-- 在独立预览域用浏览器运行同一固定版本；
-- 恢复实例不可达公网与源 Gitea；Gitea 导入失败且不降级 HTTP。
+| 检查 | 方式 | 失败处理 |
+|---|---|---|
+| 实例健康 | `GET <base>/healthz` = 200 | 查容器日志/依赖 |
+| migration head | 容器内 `yaji-admin migrate-status -json`：`appliedHead==metadata.migrationHead`、`pending=0`、无 checksum 异常 | 默认失败；升级恢复可显式 `YAJI_RESTORE_ALLOW_MIGRATION_HEAD_DRIFT=1` |
+| 固定版本对象 SHA-256 | 容器内 `yaji-admin verify-storage -json`：回读 dist/manifest/files，校验 SHA-256/大小/blobs 引用行 | 从备份重恢复/修复对象，不得改库掩盖 |
+| P2 表计数 | works/versions/issues/reports/notifications/audit/blobs/uploads 精确等于 metadata | 数据不完整，重恢复 |
+| P3 数据 | baseline 行数精确；原始事件/日聚合 >= 备份；analytics_job_state aggregate/cleanup 存在 | 检查 worker/迁移 |
+| 私有权限 | 私有作品匿名 `GET /api/works/<id>` = 404；RustFS 对象匿名 GET 非 200 | 立即检查 bucket/权限配置 |
 
-本轮演练结果（独立 DB/对象卷、断公网、源 Gitea 不启动）：见 [内网首版验收记录](intranet-release-acceptance.md)。
+`verify-restore.sh` 可独立重跑（只读）：
 
-## 4. 密钥与配置的独立保管
+```sh
+bash scripts/verify-restore.sh --env yaji-restore.env --backup <dir> --project <new-project> \
+  --compose <pkg>/docker-compose.yml [--json] [--report /tmp/verify.json]
+```
 
-备份不包含也无法恢复以下内容，必须由运维在恢复时重新注入：
+## 4. 密钥与配置的独立保管（恢复时重新注入）
 
 - `YAJI_DB_PASSWORD`、`YAJI_S3_ACCESS_KEY`、`YAJI_S3_SECRET_KEY`；
-- `YAJI_SESSION_SECRET`（更换会让旧会话/OAuth state 失效）；
+- `YAJI_SESSION_SECRET`（更换会使旧会话/OAuth state 失效）；
 - LDAP 服务账号 DN/密码、Git 服务账号（如导入需要）；
 - 内网 CA 私钥与反向代理 TLS 证书私钥；
-- 首次管理员密码（仅初始化时使用，不进入备份/发行包）。
+- 首次管理员密码（仅初始化使用）。
 
-建议：配置与密钥放入组织秘密管理/加密介质，备份目录与应用配置分开授权；定期做一次恢复到空实例的演练并记录校验值。
+建议放入组织秘密管理/加密介质，备份目录与应用配置分开授权。
 
-## 5. 限制
+## 5. 失败处置
 
-- 文件级卷快照与 Docker 卷绑定；迁移到非 Docker 存储需改用对象存储级复制并重新验收。
-- 不保证与外部 Gitea 源、LDAP 目录的状态一致性；恢复后它们仍是外部依赖。
-- 不包含源 Gitea 仓库历史（首版导入只保存固定子目录快照）。
-- 恢复后旧下载/预览票据可能仍有效，直到过期或源数据状态变化；需要时由运维吊销会话（账号禁用/重新登录）并等待票据 TTL。
+1. **摘要不匹配/备份损坏**：不要恢复；从离机副本重取，核对 `metadata.json` 两项 SHA-256。
+2. **恢复中途失败**：目标项目保留现场；不得对已有卷重复 `restore`（脚本会拒绝）。用新项目名重试，或清理该**新项目**专用卷后重来（不得清理现有 yaji）。
+3. **verify-restore 失败**：保留实例与日志；按 FAIL 项处理（最常见：对象快照不完整、head 不一致、私有权限配置错误）。
+4. **恢复实例启动不健康**：检查 postgres/rustfs health、镜像版本与 env；确认公网/源 Gitea 不可达是验收要求。
+5. 恢复与升级不得同时进行；恢复前确认没有进行中的迁移/清理任务。
+
+## 6. RPO/RTO 与演练
+
+- **RPO**：0（相对备份时刻；备份后到故障前的数据不在备份中）。
+- **RTO**（参考，不含人工决策）：`pg_dump` + RustFS tar 时间 + `pg_restore` + 对象解包 + 启动/核对。实际以隔离演练实测为准。
+- 每次 GA/升级前必须做一次“真实备份 → 全新项目恢复 → verify-restore → smoke”；证据放 `docs/verification/p4/`。
+- 定期（至少每季度）演练恢复到全新项目，确认密钥可从独立保管注入。
+
+## 7. 限制
+
+- 文件级卷快照绑定 Docker 卷；非 Docker 存储需改用对象存储级复制并重新验收。
+- 不保证与外部 Gitea/LDAP 状态一致；不包含源 Gitea 仓库历史。
+- 恢复后旧下载/预览票据在过期前可能仍有效（票据行随备份恢复）；需要时吊销会话并等待 TTL，或用 `yaji-admin cleanup` 清理过期票据。
+- `verify-storage` 抽样受 `--limit/--object-limit` 限制；GA 验收可调大并记录覆盖范围。

@@ -1,0 +1,4 @@
+Limit  (cost=0.13..8.15 rows=1 width=40)
+  ->  Index Scan using notifications_created_idx on notifications  (cost=0.13..8.15 rows=1 width=40)
+        Index Cond: (created_at < (now() - '180 days'::interval))
+        Filter: (read_at IS NOT NULL)

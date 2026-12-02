@@ -1,0 +1,97 @@
+# 雅集 · 升级与回滚
+
+**状态：** P4 GA 初稿（2026-12-02）。迁移 head = **0016_p4_retention**；0001–0015 已冻结，只能新增更大版本号迁移。
+
+## 1. 兼容性与迁移基线
+
+- 迁移只追加：`backend/migrations/0001–0015` 不得改写/重命名；P4 新增从 **0016** 起。
+- `schema_migrations` 记录 `version/name/checksum`；已应用文件被改动时迁移器拒绝继续（防止静默重写历史）。
+- 迁移器使用固定 key 的 PostgreSQL advisory lock，多实例不会并发迁移；总超时默认 5 分钟，可用 `-timeout` 或 `YAJI_MIGRATION_TIMEOUT`（`time.ParseDuration`）覆盖。
+- **只允许前滚**：数据库已应用版本高于当前二进制时，迁移器拒绝运行（禁止旧镜像写新库）。
+
+## 2. 升级前检查（全部只读）
+
+```sh
+# 1) 迁移状态（读取 app 容器内二进制）
+docker compose -p <project> --env-file <env> -f <compose> \
+  run --rm --no-deps --entrypoint /app/yaji-admin app migrate-status -json
+
+# 2) 只读迁移计划：已应用/待应用/文件 SHA-256/预计语句数；不会迁移、不会建表
+docker compose -p <project> --env-file <env> -f <compose> \
+  run --rm --no-deps --entrypoint /app/yaji-admin app migrate-plan -json
+
+# 3) 升级预检（有待应用/历史异常时退出码 3）
+docker compose ... run --rm --no-deps --entrypoint /app/yaji-admin app migrate-status -require-current
+
+# 4) 备份（短停写；写窗口见 docs/backup-restore.md）
+bash scripts/backup.sh --env <env> --out <backup-dir> --project <project>
+```
+
+退出码：`migrate-status`/`migrate-plan` 0=查询成功、1=查询失败；`migrate-status -require-current` 额外返回 3=不是最新/历史异常。
+
+记录：当前 head、待应用清单、`postgres.dump`/`rustfs-data.tar.gz` SHA-256、app/frontend 镜像 digest、对象/表计数（metadata v2）。
+
+## 3. 升级步骤（单实例）
+
+1. 完成第 2 节检查与备份；确认备份目录不在 Git 工作区、权限 600/700。
+2. 停止写入：`docker compose stop app frontend`（或维护窗口内停止整个栈）。
+3. 部署新版本镜像（发行包 `install.sh`/`upgrade.sh` 或 `docker compose up -d --pull never --no-build`）；保持数据库/RustFS 卷不变。
+4. 启动 `app`：`yajid` 启动时由迁移器在 advisory lock + 超时下按版本顺序执行待应用迁移；每个文件一个事务。
+5. 等待健康：`/healthz` 200、frontend healthy；执行 `migrate-status -require-current` 确认 `pending=0/upToDate=true/checksum 无异常`。
+6. 跑 smoke 与关键链路：`make smoke` / `scripts/docker-smoke.sh` / `scripts/p3-e2e.sh`（按发布门禁）。
+7. 记录迁移日志、head、耗时与验证证据路径。
+
+### 失败语义（重要）
+
+- **按文件事务**：第 N 个文件失败时，该文件所有 DDL/DML 整体回滚，`schema_migrations` 不写第 N 版；0001–N-1 保持已应用。
+- 数据库可重试：修复失败原因（冲突对象/约束/权限/磁盘）后重跑迁移，会从失败文件继续，**不需要重建数据库**。
+- 迁移器在失败时非零退出并打印文件名与“修复后重试”；advisory lock 在退出/超时后释放（使用独立短超时解锁）。
+- 迁移超时/锁等待超时按失败处理；先确认没有其他实例在迁移，再重试。
+- 没有 down migration；回滚依赖“备份恢复 + 回退镜像”（见第 4 节）。
+
+## 4. 回滚
+
+### 4.1 应用回滚（未迁移成功/仅应用层问题）
+
+1. `docker compose stop app frontend`；保留数据卷现场，先做一次失败现场备份（`backup.sh`）。
+2. 部署旧版本镜像（同 major/minor 的上一发行包）；`yajid` 启动时若发现数据库 head 高于二进制支持的版本会拒绝运行（防旧代码写新 schema）。
+3. 若数据库已成功前滚，旧镜像不可直接使用；转 4.2 恢复到新实例。
+
+### 4.2 备份恢复回滚（数据库/schema 问题）
+
+```sh
+# 恢复到全新 compose 项目（不得复用 yaji 项目或已有卷）
+bash scripts/restore.sh --env <restore.env> --backup <backup-dir> --project yaji-restore-<ts>
+# restore.sh 会自动调用 verify-restore.sh 核对 head/表计数/对象 SHA-256/私有权限
+```
+
+恢复后：
+- 确认 `migrate-status` 的 `appliedHead` == 备份 metadata `migrationHead.version`；
+- 跑 smoke/关键链路；
+- 切换反向代理/入口到恢复实例，旧实例保留只读现场，确认无问题后再清理（清理前再次备份）。
+- 密钥不在备份中：恢复时由运维重新注入（session secret 更换会使旧会话失效）。
+
+### 4.3 迁移失败但需要回滚到旧版本
+
+1. 停止应用写入，保留失败现场（不要手工改 `schema_migrations`）。
+2. 用升级前备份恢复到新项目（4.2）。
+3. 旧镜像 + 恢复库启动；核对 head 与旧版本一致。
+4. 如失败文件已部分执行但事务已回滚，原库仍可重试前滚；由发布负责人决定“重试前滚”或“恢复回滚”。
+
+## 5. 迁移演练（可复跑证据）
+
+```sh
+bash scripts/migration-drill.sh --dry-run   # 自检（不连库）
+bash scripts/migration-drill.sh             # 一次性隔离 PG：空库/P2P3 存量/dry-run 零写/失败回滚/幂等/EXPLAIN
+```
+
+覆盖场景：空库 0001→head；0001→0015 + P2/P3 fixture → head；`migrate-plan` 零写；预置冲突对象使 0016 失败→`schema_migrations` 不前进→修复后重试成功；迁移器重跑/0016 SQL 复跑幂等；0016 索引 EXPLAIN。
+
+最近证据：`docs/verification/p4/data-ops-live2/migration/result.txt`（PASS=71 FAIL=0 SKIP=0 BLOCKED=0，exit 0）。
+
+## 6. 已知限制
+
+- 单实例、短暂停写；不做零停机双写/expand-contract。
+- 迁移超时是“总超时”，大库需按实际评估调大 `-timeout`；超时后按失败重试。
+- 不提供自动 down migration；不可用旧镜像直接跑新 schema。
+- 备份恢复为目标空实例；不支持就地覆盖恢复（脚本会拒绝已有卷/同名项目）。

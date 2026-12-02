@@ -1,0 +1,11 @@
+script=migration-drill.sh
+mode=live
+result=FAIL
+exitCode=1
+pass=68
+fail=3
+skip=0
+blocked=0
+checks=71
+failedIds=upgrade_tickets s4_p2p3_intact upgrade_tickets
+finishedAt=2026-12-02T08:35:43Z

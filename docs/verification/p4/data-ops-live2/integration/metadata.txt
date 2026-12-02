@@ -1,0 +1,7 @@
+run=isolated PG (postgres:16-alpine, random port, db yaji_it_*, container removed after run)
+dbMigrations=TestMigrateEmptyAndPlanReadOnly,TestMigrateFrom0015AndFailureRollback,TestMigrateRejectsRewrittenHistory
+stats=TestRetentionCleanup (dry-run zero-write, notifications/audit/tickets/uploads, job state, idempotent rerun)
+registry=TestScanOrphansNeverDeletesReferencedObjects (referenced orphans skipped; only unreferenced + aged deleted)
+exitCodes=db:0 stats:0 registry:0
+generatedAt=2026-12-02T08:39:25.551270
+Z

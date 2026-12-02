@@ -5,6 +5,9 @@
 # 恢复不依赖公网，也不访问源 Gitea；恢复后由验收脚本核对固定版 ID、SHA-256、
 # 私有权限并在浏览器运行同一版本。
 #
+# 恢复后默认自动运行 scripts/verify-restore.sh（formatVersion>=2 备份）：核对 migration head、
+# P2/P3 表计数、固定版本对象 SHA-256 与私有权限；--skip-verify 可跳过（不建议）。
+#
 # 用法：bash restore.sh --env yaji-restore.env --backup /srv/yaji-backup/2026-11-30 --project yaji-restore
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -14,6 +17,8 @@ BACKUP=""
 PROJECT=""
 APP_IMAGE=""
 OVERLAY=""
+SKIP_VERIFY=0
+VERIFY_LIMIT=50
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -23,7 +28,9 @@ while [[ $# -gt 0 ]]; do
     --compose) COMPOSE_FILE="$2"; shift 2 ;;
     --app-image) APP_IMAGE="$2"; shift 2 ;;
     --overlay) OVERLAY="$2"; shift 2 ;;
-    -h|--help) sed -n '1,16p' "$0"; exit 0 ;;
+    --skip-verify) SKIP_VERIFY=1; shift ;;
+    --verify-limit) VERIFY_LIMIT="$2"; shift 2 ;;
+    -h|--help) sed -n '1,20p' "$0"; exit 0 ;;
     *) echo "未知参数：$1" >&2; exit 2 ;;
   esac
 done
@@ -155,8 +162,22 @@ if [[ "$(docker inspect -f '{{.State.Health.Status}}' "${PROJECT}-frontend-1" 2>
   exit 1
 fi
 echo "恢复完成：project=${PROJECT}"
+META_FORMAT="$(sed -n 's/.*"formatVersion": *\([0-9]*\).*/\1/p' "$BACKUP/metadata.json" | head -1)"
+if [[ "$SKIP_VERIFY" == "1" ]]; then
+  echo "已按 --skip-verify 跳过恢复后自动核对（GA 验收不得跳过）。"
+elif [[ -n "$META_FORMAT" && "$META_FORMAT" -ge 2 ]]; then
+  echo "运行恢复后自动核对（verify-restore.sh）…"
+  VERIFY_ARGS=(--env "$ENV_FILE" --backup "$BACKUP" --project "$PROJECT" --compose "$COMPOSE_FILE" --limit "$VERIFY_LIMIT")
+  [[ -n "$OVERLAY" ]] && VERIFY_ARGS+=(--overlay "$OVERLAY")
+  if ! bash "$DIR/verify-restore.sh" "${VERIFY_ARGS[@]}"; then
+    echo "恢复后自动核对失败：恢复实例保留现场，请按上面 FAIL 项处理或重新恢复。" >&2
+    exit 1
+  fi
+else
+  echo "旧版备份（formatVersion=${META_FORMAT:-1}）无结构化 metadata：请手动运行 scripts/verify-restore.sh 或按文档核对。"
+fi
 echo "下一步（验收必须）："
 echo "  1) 确认公网与源 Gitea 不可达；"
-echo "  2) 用备份前的账号与固定版本 ID 查询作品/版本，核对对象 SHA-256 与私有权限；"
+echo "  2) 用备份前的账号与固定版本 ID 查询作品/版本（verify-restore.sh 已自动核对对象 SHA-256 与私有权限）；"
 echo "  3) 在浏览器打开同一固定版本的独立预览。"
 echo "注意：目录/LDAP/CA/会话密钥不在备份中，恢复后由运维重新注入。"
