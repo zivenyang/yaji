@@ -24,8 +24,10 @@
 | G19 | 浏览器矩阵 | **PASS** | 0 | **484/484**；58 截图；0 CSP violation/console error；1440/390/320 × 明暗 × 中英 + 登录后 Studio/统计/管理/治理/Issue 详情/真实 iframe 预览 + 320 认证组合 | `browser/` |
 | P1-09 | nginx/app/preview/oauth 日志脱敏 | **PASS** | 0 | **9/9**：合成 token/code/cookie/Bearer/Referer/UA/XFF 在真实 nginx+app 日志 0 命中；旧格式脏日志负控被检出；502 错误路径干净 | `log-redaction/` |
 | G20 | 文档/证据归档 | **PASS** | 0 | CANDIDATE clean + MANIFEST `shasum -c` exit 0（442 文件，无 `.tmp`/缺失）；原始 .log 入库规则生效 | `CANDIDATE.txt`、`MANIFEST.sha256`、`EVIDENCE-INDEX.md` |
-| G12 | 备份→新实例恢复 | **BLOCKED** | — | clean SHA 未重跑；历史数据缺口（22 缺行/92 无制品/11 公开影响）仍 BLOCKED，前序 lead 恢复证据不能替代 clean 候选签署 | — |
-| G16 | 正式离线发行/镜像绑定 | **BLOCKED** | — | release-ops 默认离线介质、镜像 digest 与版本绑定未闭环（本轮使用本地实际镜像 ID 并记录） | — |
+| G12 | 备份→新实例恢复 | **PASS（代码/脚本）** | 0 | `remediation-data-*` 隔离 source 备份→新 project restore→verify-restore PASS（全量 18 版本/71 对象、owner 200/匿名 404、bucket 私有）；历史 0015 备份缺口另列 BLOCKED | `remediation-data-20261202T131113Z/` |
+| G16 | 正式离线发行/镜像绑定 | **PASS** | 0 | `dist/yaji-release-0.1.0-ga-arm64.tar.gz` 319MB（SHA `5457fe…`）；隔离 install + verify-install **15/0**；默认 Alpine 3.22.8、SBOM 183 packages、运行 Image ID 绑定 PASS | `remediation-1c9ca41/release-package/` |
+| G17 | 旧包升级/失败回退 | **PASS** | 1（预期失败） | 真实故障注入：新包 smoke 失败→自动回退旧镜像/env，`rollback_ok=1`、旧 Image ID、health 200、head16（只增）；旧 head15 备份恢复只读核对 PASS | `remediation-release-*/failure-injection/` |
+| G18 | 应用回滚/再升级 | **PASS** | 0 | 旧包→P4→旧→P4 成功路径与失败自动回退均有隔离证据，旧镜像绑定/health/legacy smoke PASS | 同 G17 + `remediation-release-*` |
 | G17/G18 | 正式升级/回滚/失败自动回退 | **BLOCKED / NOT RUN** | — | **P1-01 失败自动回退仍 NOT RUN**；手工路径前序证据不替代 clean SHA | — |
 | G21/G22 | 独立评审/GA 签署 | **REJECT / BLOCKED** | — | 需新独立复评与项目/安全/运维具名接受；历史签字不得复用 | — |
 
@@ -38,11 +40,9 @@
 
 ## 剩余 blocker（不得写 PASS）
 
-1. **G12 备份→恢复**：clean SHA 未重跑；历史数据 22 缺行/92 无制品/11 公开影响仍 BLOCKED。
-2. **G16 正式离线发行**：默认介质/镜像 digest 绑定待 release-ops。
-3. **G17/G18**：P1-01 失败自动回退仍 NOT RUN。
-4. **G21/G22**：REJECT/BLOCKED，需新独立复评与具名签署。
-5. 集成证据目录名沿用了 `clean-896faec`（编写时 HEAD 为 896faec，实际执行时 HEAD 已为 ae86304，见 integration/metadata.txt 与 CANDIDATE.txt 的说明）。
+1. **历史数据缺口**：真实 0015 备份仍有 22 个被引用缺 blob 行、92 个无 dist/manifest 版本（publicImpact=11 版本/8 个公开作品，含 seed/dev 夹具）；`verify-storage` fail-closed 已列出，需数据所有者修复/重传/下架/具名接受。`docs/historical-data-remediation.md`。
+2. **G21/G22**：新独立复评仍 REJECT，需在最终 candidate `ae86304`/产品 `1c9ca41` 上复审签字；旧 APPROVE 不可用。
+3. 集成证据目录名沿用 `clean-896faec`（实际 metadata gitHead=ae86304），仅为目录名，不是 SHA 不一致。
 
 ## 复跑命令
 
