@@ -99,6 +99,11 @@ func TestBlobsReleaseByOccurrenceAndGC(t *testing.T) {
 		}
 	}
 
+	// P1-05：GC 删除前按 work_versions 真实引用复核；测试释放引用后必须同时删除版本行，
+	// 否则仍被版本行引用，GC 会 fail-closed 跳过（旧夹具不代表真实删除作品流程）。
+	if _, err := f.store.Exec(ctx, `delete from work_versions where id=$1 or id=$2`, f.version.ID, second.ID); err != nil {
+		t.Fatalf("删除版本行失败: %v", err)
+	}
 	// 归零对象需超过保留期才被 GC；这里把 created_at 提前以验证候选筛选。
 	if _, err := f.store.Exec(ctx, `update blobs set created_at=now()-interval '2 hours' where ref_count=0`); err != nil {
 		t.Fatalf("调整 blob 时间失败: %v", err)
