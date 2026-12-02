@@ -2,15 +2,15 @@ PASS  [preflight] 实例可达且统计启用（instance=yaji-local）
 PASS  [preflight] 数据库可达（host=127.0.0.1）
 PASS  [preflight] cmd/yaji-analytics 构建成功
 PASS  [preflight] 提升测试账号为 admin
-PASS  [preflight] 登录/注册 owner/admin/其他用户（owner=p3e2e_owner_05120810222 admin=p3e2e_admin_05120810222 other=p3e2e_other_05120810222）
+PASS  [preflight] 登录/注册 owner/admin/其他用户（owner=p3e2e_owner_05222223409 admin=p3e2e_admin_05222223409 other=p3e2e_other_05222223409）
 PASS  [preflight] OAuth PKCE 获取 owner/other/受限 scope Bearer
-PASS  [S01 创建公开作品 + 固定版本] 创建公开测试作品（work=wk_j6kmjmdllfrnhr8pns50）
-PASS  [S01 创建公开作品 + 固定版本] 上传固定版本（version=ver_dv5p64bqao2j2hh1saj0）
+PASS  [S01 创建公开作品 + 固定版本] 创建公开测试作品（work=wk_mub8q3e7s454p4roh6lg）
+PASS  [S01 创建公开作品 + 固定版本] 上传固定版本（version=ver_rt6aqcokegnbjgmn10qg）
 PASS  [S01 创建公开作品 + 固定版本] 发布固定版本
 PASS  [S01 创建公开作品 + 固定版本] 作品公开即时生效
 PASS  [S01 创建公开作品 + 固定版本] 匿名可读公开作品
 PASS  [S01 创建公开作品 + 固定版本] 匿名详情 visibility=public
-PASS  [S01 创建公开作品 + 固定版本] 创建从未公开的私有测试作品（work=wk_rqt0vbdl5t7nj6j2s4cg）
+PASS  [S01 创建公开作品 + 固定版本] 创建从未公开的私有测试作品（work=wk_kd1ek172417bj7v9it60）
 PASS  [S02 采集：Web 浏览/去重/owner 排除/Agent 排除] 匿名 Web 浏览 A（feed）
 PASS  [S02 采集：Web 浏览/去重/owner 排除/Agent 排除] 匿名 Web 浏览 A 重复（search）
 PASS  [S02 采集：Web 浏览/去重/owner 排除/Agent 排除] 匿名 Web 浏览 B（search）
@@ -31,10 +31,10 @@ PASS  [S03 采集：下载安装/同日去重/owner 排除] owner 下载不计 i
 PASS  [S04 采集：预览 + 关系数据（Fork/Issue/评论/点赞/收藏）] 签发预览票据
 PASS  [S04 采集：预览 + 关系数据（Fork/Issue/评论/点赞/收藏）] 预览兑换只计 1 条 version.preview
 PASS  [S04 采集：预览 + 关系数据（Fork/Issue/评论/点赞/收藏）] 预览票据首次兑换产生 preview 事件
-PASS  [S04 采集：预览 + 关系数据（Fork/Issue/评论/点赞/收藏）] Fork 生成独立作品（fork=wk_retk6df55p7bfmn4m4rg）
+PASS  [S04 采集：预览 + 关系数据（Fork/Issue/评论/点赞/收藏）] Fork 生成独立作品（fork=wk_smqqe025l0tmd7bpom50）
 PASS  [S04 采集：预览 + 关系数据（Fork/Issue/评论/点赞/收藏）] 点赞关系写入
 PASS  [S04 采集：预览 + 关系数据（Fork/Issue/评论/点赞/收藏）] 作品级收藏写入
-PASS  [S04 采集：预览 + 关系数据（Fork/Issue/评论/点赞/收藏）] 创建 Issue（issue=iss_f49kc4v7rv0bt56evt40）
+PASS  [S04 采集：预览 + 关系数据（Fork/Issue/评论/点赞/收藏）] 创建 Issue（issue=iss_93m4nr3ibhtd0mpj5chg）
 PASS  [S04 采集：预览 + 关系数据（Fork/Issue/评论/点赞/收藏）] 创建 Issue 评论
 PASS  [S05 聚合（真实 CLI）] 首次聚合成功（Skipped=false）
 PASS  [S05 聚合（真实 CLI）] 聚合作业状态 ok + 最后聚合日
@@ -163,6 +163,7 @@ PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] dry-run 不删除 25 个�
 PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] dry-run 不写 baseline
 PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] cleanup dry-run 只统计不删除
 PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] cleanup 真实执行成功
+PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] cleanup CLI 报告 seenDeleted>=1
 PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] 30 天前原始事件已删除（已有日聚合）
 PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] 30 天前去重行已删除
 PASS  [S13 cleanup dry-run 与 30 天/24 个月边界] 40 天日聚合保留（未超 24 个月）
@@ -175,6 +176,6 @@ PASS  [S14 隐私审计：响应/CSV/日志/DB 无个体访客字段] 聚合/清
 PASS  [S14 隐私审计：响应/CSV/日志/DB 无个体访客字段] analytics 表无 IP/UA/Referer/URL 列
 PASS  [S14 隐私审计：响应/CSV/日志/DB 无个体访客字段] 数据库 analytics 表不保存 IP/UA/Referer/原始 URL
 PASS  [S14 隐私审计：响应/CSV/日志/DB 无个体访客字段] referrers 只含冻结枚举/external:<domain>（无路径/query）
-PASS  [S15 完成] P3 严格 e2e 全部检查通过（177 项）
+PASS  [S15 完成] P3 严格 e2e 全部检查通过（178 项）
 
-TOTAL pass=178 fail=0 skip=0 cleanupFail=0
+TOTAL pass=179 fail=0 skip=0 cleanupFail=0
