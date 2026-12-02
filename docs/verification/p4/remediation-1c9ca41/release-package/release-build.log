@@ -1,0 +1,17 @@
+== 复用已存在镜像（--skip-build）：yaji-app:0.1.0-ga / yaji-frontend:0.1.0-ga ==
+== 生成发行包目录 dist/yaji-release-0.1.0-ga-arm64 ==
+== 生成 images.sbom.json（镜像 ID/layer/labels + 容器内 OS 包清单） ==
+SBOM 写入 dist/yaji-release-0.1.0-ga-arm64/images.sbom.json：images=4 packages=183
+== 打包预载镜像（docker save，四个运行时镜像） ==
+== 生成包内 SHA256SUMS ==
+== 自校验发行包 ==
+校验 SHA256SUMS…
+校验白名单（拒绝未预期文件/私钥/令牌）…
+校验镜像清单…
+校验 compose 渲染…
+PASS 发行包校验通过：version=0.1.0-ga arch=linux/arm64 images=4
+== 生成外层归档 ==
+发行包：dist/yaji-release-0.1.0-ga-arm64.tar.gz
+5457fe166e210faf7b0cc73b6b0455e963e8108c677bf1d24d01ce64c8586ad3
+包摘要：dist/yaji-release-0.1.0-ga-arm64.summary.json
+目录：dist/yaji-release-0.1.0-ga-arm64（含预载镜像 images.tar.gz）

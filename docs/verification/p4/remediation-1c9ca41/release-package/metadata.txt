@@ -1,0 +1,9 @@
+package=dist/yaji-release-0.1.0-ga-arm64
+archive=dist/yaji-release-0.1.0-ga-arm64.tar.gz
+archiveSha256=5457fe166e210faf7b0cc73b6b0455e963e8108c677bf1d24d01ce64c8586ad3
+projectInstalled=yaji-p4-pkg-afd534
+installExit=0
+verifyInstall=PASS 15/0
+publicTlsReleaseCompose=PASS (ready_code=200, mode=public, database/objectStorage/migrations ok)
+note=full images.tar.gz + SBOM built with default Alpine runtime (yaji-app 696f1ebe…), not layout-only
+finishedUtc=2026-12-02T13:56:33Z

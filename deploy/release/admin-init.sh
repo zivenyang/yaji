@@ -51,7 +51,7 @@ done
 command -v docker >/dev/null 2>&1 || die "缺少 docker"
 docker compose version >/dev/null 2>&1 || die "缺少 Docker Compose v2"
 [[ -f "$ENV_FILE" ]] || die "缺少配置：${ENV_FILE}"
-if grep -q 'CHANGE_ME' "$ENV_FILE"; then
+if grep -qE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*=.*CHANGE_ME' "$ENV_FILE"; then
   die "配置仍包含 CHANGE_ME 占位符：${ENV_FILE}（先完成 install.sh 的配置）"
 fi
 [[ -n "$PASSWORD_FILE" ]] || die "必须用 --password-file 提供初始管理员密码（10–200 字符）"

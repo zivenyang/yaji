@@ -1,0 +1,6 @@
+project=yaji-p4-pubtls-4b77a150 pgport=52939 web=52940 app=52942 s3=52943
+compose_up_exit=0
+ready_code=200
+{"analytics":{"enabled":true,"lastAggregatedDay":"2026-12-02","lastRunAt":"2026-12-02T13:56:21Z","status":"ok"},"checkedAt":"2026-12-02T13:56:22Z","dependencies":{"analytics":{"enabled":true,"ok":true,"status":"ok"},"database":{"latencyMs":1,"ok":true},"migrations":{"applied":16,"head":16,"ok":true,"pending":0},"mirror":{"configured":false,"ok":true},"objectStorage":{"bucket":{"latencyMs":2,"ok":true},"latencyMs":4,"ok":true,"probeKey":{"latencyMs":2,"ok":true}}},"instance":"yaji-p4-pubtls-4b77a150","mode":"public","probe":"readiness","status":"ok"}
+
+PASS public release compose + TLS PostgreSQL readiness

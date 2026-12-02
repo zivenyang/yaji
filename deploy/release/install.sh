@@ -102,7 +102,7 @@ for f in "${REQUIRED_FILES[@]}"; do
 done
 
 # ---------- 配置文件与项目名 ----------
-if grep -q 'CHANGE_ME' "$ENV_FILE"; then
+if grep -qE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*=.*CHANGE_ME' "$ENV_FILE"; then
   grep -n 'CHANGE_ME' "$ENV_FILE" | cut -d= -f1 | sed 's/^/  /' >&2
   die "配置仍包含 CHANGE_ME 占位符：${ENV_FILE}（上面是行号:键名，值未打印）"
 fi

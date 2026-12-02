@@ -76,7 +76,7 @@ VERSION_OF() { sed -n "s/^version=//p" "$1/VERSION" | tail -1; }
 ENV_VALUE() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -1; }
 OLD_VERSION="$(VERSION_OF "$OLD_DIR")"
 [[ -n "$OLD_VERSION" ]] || die "旧包 VERSION 缺少 version="
-if grep -q 'CHANGE_ME' "$ENV_FILE"; then die "配置仍包含 CHANGE_ME 占位符：${ENV_FILE}"; fi
+if grep -qE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*=.*CHANGE_ME' "$ENV_FILE"; then die "配置仍包含 CHANGE_ME 占位符：${ENV_FILE}"; fi
 if [[ -z "$PROJECT" ]]; then PROJECT="$(ENV_VALUE YAJI_COMPOSE_PROJECT)"; fi
 PROJECT="${PROJECT:-yaji}"
 [[ "$PROJECT" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "compose 项目名非法：'${PROJECT}'"

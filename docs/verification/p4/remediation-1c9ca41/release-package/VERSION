@@ -1,0 +1,7 @@
+version=0.1.0-ga
+arch=linux/arm64
+build_mode=reuse
+git_commit=0d129debae858fed79af466e0b54e54661f27946
+git_dirty=1
+built_at=2026-12-02T13:54:17Z
+compose_sha256=6c111cfe5c208231a228ef5b8a66e1e202028fde92ad374a2060d2545759ed03

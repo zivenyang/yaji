@@ -101,7 +101,7 @@ OLD_ARCH="$(ARCH_OF "$OLD_DIR")"
 [[ -n "$NEW_VERSION" && -n "$OLD_VERSION" ]] || die "无法读取包版本（VERSION 缺少 version=）"
 [[ "$NEW_ARCH" == "$OLD_ARCH" ]] || die "新旧包架构不一致（${OLD_ARCH} vs ${NEW_ARCH}）"
 [[ "$NEW_VERSION" != "$OLD_VERSION" ]] || die "新旧包版本相同（${NEW_VERSION}）；同一版本请直接 install.sh 幂等执行"
-if grep -q 'CHANGE_ME' "$ENV_FILE"; then die "配置仍包含 CHANGE_ME 占位符：${ENV_FILE}"; fi
+if grep -qE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*=.*CHANGE_ME' "$ENV_FILE"; then die "配置仍包含 CHANGE_ME 占位符：${ENV_FILE}"; fi
 CUR_VERSION="$(ENV_VALUE YAJI_RELEASE_VERSION)"
 [[ -n "$CUR_VERSION" ]] || die "yaji.env 缺少 YAJI_RELEASE_VERSION"
 [[ "$CUR_VERSION" == "$OLD_VERSION" ]] || die "yaji.env 当前版本 ${CUR_VERSION} 与旧包版本 ${OLD_VERSION} 不一致；请用 --from-release-dir 指向实际运行版本对应的包"

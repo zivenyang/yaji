@@ -1,0 +1,858 @@
+{
+  "schema": "yaji-image-inventory/v1",
+  "note": "镜像 ID/layer/labels 与容器内 OS 包清单；不是 SPDX/CycloneDX 全量 SBOM。应用依赖见 backend/vendor、go.sum、web/pnpm-lock.yaml。",
+  "version": "0.1.0-ga",
+  "buildMode": "reuse",
+  "gitCommit": "0d129debae858fed79af466e0b54e54661f27946",
+  "gitDirty": true,
+  "builtAt": "2026-12-02T13:54:17Z",
+  "platform": "linux/arm64",
+  "images": [
+    {
+      "role": "yaji-app",
+      "image": "yaji-app:0.1.0-ga",
+      "imageId": "sha256:696f1ebe26d95029b7b79adc59d4463cef02489bf0b814b7e7cc9b3c1f5178ff",
+      "repoDigests": [],
+      "os": "linux",
+      "architecture": "arm64",
+      "labels": {
+        "com.docker.compose.project": "yaji",
+        "com.docker.compose.service": "app",
+        "com.docker.compose.version": "5.7.1"
+      },
+      "layers": [
+        "sha256:d0af45c05d06b9fef7731c3ddeeb7141f22477266bb3895a68d3492af49d191b",
+        "sha256:cf92350d4bf9e587302ded738016dd57c1e865b613a84fd1de190853a1aa3691",
+        "sha256:86f1842bc1e95e7be25790699cf21610d68620a2a2da9c739ed9e9ccd6c99fb5",
+        "sha256:badc71a97e95b80744b8b1919394613ccee57dfa64b7229627147bc480db078b",
+        "sha256:23b7c21ead726fd53156b514d277aa4bc3d6c7f821bafbf5b89ad4aaa10af0f7"
+      ],
+      "osPackages": [
+        {
+          "name": "alpine-baselayout",
+          "version": "3.7.0-r0"
+        },
+        {
+          "name": "alpine-baselayout-data",
+          "version": "3.7.0-r0"
+        },
+        {
+          "name": "alpine-keys",
+          "version": "2.5-r0"
+        },
+        {
+          "name": "alpine-release",
+          "version": "3.22.8-r0"
+        },
+        {
+          "name": "apk-tools",
+          "version": "2.14.13-r0"
+        },
+        {
+          "name": "brotli-libs",
+          "version": "1.1.1-r0"
+        },
+        {
+          "name": "busybox",
+          "version": "1.37.0-r20"
+        },
+        {
+          "name": "busybox-binsh",
+          "version": "1.37.0-r20"
+        },
+        {
+          "name": "c-ares",
+          "version": "1.34.9-r0"
+        },
+        {
+          "name": "ca-certificates-bundle",
+          "version": "20261020-r0"
+        },
+        {
+          "name": "git",
+          "version": "2.49.1-r0"
+        },
+        {
+          "name": "git-init-template",
+          "version": "2.49.1-r0"
+        },
+        {
+          "name": "libapk2",
+          "version": "2.14.13-r0"
+        },
+        {
+          "name": "libcrypto3",
+          "version": "3.5.9-r0"
+        },
+        {
+          "name": "libcurl",
+          "version": "8.14.1-r4"
+        },
+        {
+          "name": "libexpat",
+          "version": "2.11.0-r0"
+        },
+        {
+          "name": "libidn2",
+          "version": "2.3.7-r0"
+        },
+        {
+          "name": "libpsl",
+          "version": "0.21.5-r3"
+        },
+        {
+          "name": "libssl3",
+          "version": "3.5.9-r0"
+        },
+        {
+          "name": "libunistring",
+          "version": "1.3-r0"
+        },
+        {
+          "name": "musl",
+          "version": "1.2.5-r13"
+        },
+        {
+          "name": "musl-utils",
+          "version": "1.2.5-r13"
+        },
+        {
+          "name": "nghttp2-libs",
+          "version": "1.69.0-r0"
+        },
+        {
+          "name": "pcre2",
+          "version": "10.46-r1"
+        },
+        {
+          "name": "scanelf",
+          "version": "1.3.8-r1"
+        },
+        {
+          "name": "ssl_client",
+          "version": "1.37.0-r20"
+        },
+        {
+          "name": "tzdata",
+          "version": "2026f-r0"
+        },
+        {
+          "name": "zlib",
+          "version": "1.3.2-r1"
+        },
+        {
+          "name": "zstd-libs",
+          "version": "1.6.0-r1"
+        }
+      ]
+    },
+    {
+      "role": "yaji-frontend",
+      "image": "yaji-frontend:0.1.0-ga",
+      "imageId": "sha256:c2836410b991ddacb1ed05ee0a1e1a3449642b2611d795248ebb315a9572263a",
+      "repoDigests": [],
+      "os": "linux",
+      "architecture": "arm64",
+      "labels": {
+        "com.docker.compose.project": "yaji",
+        "com.docker.compose.service": "frontend",
+        "com.docker.compose.version": "5.7.1",
+        "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>"
+      },
+      "layers": [
+        "sha256:a278e6f39431cd0ed74238a3d377893ad0d905d68b676bf9a65529080669756b",
+        "sha256:c55ed3947c0dd17f391ea0475474a9d785467ce92a8a76b99fd2951c86c05797",
+        "sha256:d1a7fc8a77f4d076878aa9fe69cae639603f8ac77652711833f9aeab7ef526a3",
+        "sha256:765a126e5d7d2159ae7e635b14ab2d044d76b0fa903fcb906919449145a47c13",
+        "sha256:24a67d2827ff65cad24b42aaf924713e13dc8a922cf46f0931196a77fdaad460",
+        "sha256:6bcd7020333643273c4cbb7a6d6ddc1e565dd5df26b38a694a563846161e35f1",
+        "sha256:1bb97dd90c8ab18238a91a5010009a930b43457a04702134815ce3c3700797f3",
+        "sha256:499ae474bbbc156a632ba4d1b3ce64f100b598b63e908f4eda1f7b818b149158",
+        "sha256:aa217d5cbc1145e830aee1e1d5a3d935ad22327f01666a2b1c847820bd264da1",
+        "sha256:b5642df81f2fd59d3193f751cf82fa9619c0b4a32dec056d9fe15d0b7fd29978",
+        "sha256:e3d7753cd5ad2fbf8f060e99c05f36eb346216d2772f1fc14a665ded0cc439b4"
+      ],
+      "osPackages": [
+        {
+          "name": "alpine-baselayout",
+          "version": "3.7.2-r1"
+        },
+        {
+          "name": "alpine-baselayout-data",
+          "version": "3.7.2-r1"
+        },
+        {
+          "name": "alpine-keys",
+          "version": "2.6-r0"
+        },
+        {
+          "name": "alpine-release",
+          "version": "3.24.3-r0"
+        },
+        {
+          "name": "aom-libs",
+          "version": "3.14.1-r0"
+        },
+        {
+          "name": "apk-tools",
+          "version": "3.0.8-r0"
+        },
+        {
+          "name": "brotli-libs",
+          "version": "1.2.0-r1"
+        },
+        {
+          "name": "busybox",
+          "version": "1.37.0-r31"
+        },
+        {
+          "name": "busybox-binsh",
+          "version": "1.37.0-r31"
+        },
+        {
+          "name": "c-ares",
+          "version": "1.34.9-r0"
+        },
+        {
+          "name": "ca-certificates",
+          "version": "20261020-r0"
+        },
+        {
+          "name": "ca-certificates-bundle",
+          "version": "20261020-r0"
+        },
+        {
+          "name": "curl",
+          "version": "8.22.0-r0"
+        },
+        {
+          "name": "fontconfig",
+          "version": "2.17.1-r1"
+        },
+        {
+          "name": "freetype",
+          "version": "2.14.3-r0"
+        },
+        {
+          "name": "geoip",
+          "version": "1.6.12-r6"
+        },
+        {
+          "name": "gettext-envsubst",
+          "version": "1.0-r0"
+        },
+        {
+          "name": "libapk",
+          "version": "3.0.8-r0"
+        },
+        {
+          "name": "libavif",
+          "version": "1.4.1-r0"
+        },
+        {
+          "name": "libbsd",
+          "version": "0.12.2-r0"
+        },
+        {
+          "name": "libbz2",
+          "version": "1.0.8-r6"
+        },
+        {
+          "name": "libcrypto3",
+          "version": "3.5.9-r0"
+        },
+        {
+          "name": "libcurl",
+          "version": "8.22.0-r0"
+        },
+        {
+          "name": "libdav1d",
+          "version": "1.5.3-r0"
+        },
+        {
+          "name": "libedit",
+          "version": "20260508.3.1-r1"
+        },
+        {
+          "name": "libexpat",
+          "version": "2.9.0-r0"
+        },
+        {
+          "name": "libgcc",
+          "version": "15.2.0-r5"
+        },
+        {
+          "name": "libgd",
+          "version": "2.3.3-r10"
+        },
+        {
+          "name": "libice",
+          "version": "1.1.2-r0"
+        },
+        {
+          "name": "libidn2",
+          "version": "2.3.8-r0"
+        },
+        {
+          "name": "libintl",
+          "version": "1.0-r0"
+        },
+        {
+          "name": "libjpeg-turbo",
+          "version": "3.1.3-r0"
+        },
+        {
+          "name": "libmaxminddb-libs",
+          "version": "1.13.3-r0"
+        },
+        {
+          "name": "libmd",
+          "version": "1.2.0-r0"
+        },
+        {
+          "name": "libncursesw",
+          "version": "6.6_p20260516-r0"
+        },
+        {
+          "name": "libpng",
+          "version": "1.6.59-r0"
+        },
+        {
+          "name": "libpsl",
+          "version": "0.21.5-r3"
+        },
+        {
+          "name": "libsharpyuv",
+          "version": "1.6.0-r0"
+        },
+        {
+          "name": "libsm",
+          "version": "1.2.6-r0"
+        },
+        {
+          "name": "libssl3",
+          "version": "3.5.9-r0"
+        },
+        {
+          "name": "libstdc++",
+          "version": "15.2.0-r5"
+        },
+        {
+          "name": "libunistring",
+          "version": "1.4.2-r0"
+        },
+        {
+          "name": "libuuid",
+          "version": "2.42.3-r1"
+        },
+        {
+          "name": "libwebp",
+          "version": "1.6.0-r0"
+        },
+        {
+          "name": "libx11",
+          "version": "1.8.14-r0"
+        },
+        {
+          "name": "libxau",
+          "version": "1.0.12-r0"
+        },
+        {
+          "name": "libxcb",
+          "version": "1.17.0-r2"
+        },
+        {
+          "name": "libxdmcp",
+          "version": "1.1.5-r1"
+        },
+        {
+          "name": "libxext",
+          "version": "1.3.7-r0"
+        },
+        {
+          "name": "libxml2",
+          "version": "2.13.9-r2"
+        },
+        {
+          "name": "libxpm",
+          "version": "3.5.20-r0"
+        },
+        {
+          "name": "libxslt",
+          "version": "1.1.43-r3"
+        },
+        {
+          "name": "libxt",
+          "version": "1.3.1-r0"
+        },
+        {
+          "name": "libyuv",
+          "version": "0.0.1928-r0"
+        },
+        {
+          "name": "musl",
+          "version": "1.2.6-r3"
+        },
+        {
+          "name": "musl-utils",
+          "version": "1.2.6-r3"
+        },
+        {
+          "name": "ncurses-terminfo-base",
+          "version": "6.6_p20260516-r0"
+        },
+        {
+          "name": "nghttp2-libs",
+          "version": "1.70.0-r0"
+        },
+        {
+          "name": "nginx",
+          "version": "1.31.8-r1"
+        },
+        {
+          "name": "nginx-module-acme",
+          "version": "1.31.8.0.4.1-r1"
+        },
+        {
+          "name": "nginx-module-geoip",
+          "version": "1.31.8-r1"
+        },
+        {
+          "name": "nginx-module-image-filter",
+          "version": "1.31.8-r1"
+        },
+        {
+          "name": "nginx-module-njs",
+          "version": "1.31.8.1.0.2-r1"
+        },
+        {
+          "name": "nginx-module-xslt",
+          "version": "1.31.8-r1"
+        },
+        {
+          "name": "pcre2",
+          "version": "10.49-r0"
+        },
+        {
+          "name": "scanelf",
+          "version": "1.3.9-r1"
+        },
+        {
+          "name": "ssl_client",
+          "version": "1.37.0-r31"
+        },
+        {
+          "name": "tiff",
+          "version": "4.7.2-r0"
+        },
+        {
+          "name": "tzdata",
+          "version": "2026e-r0"
+        },
+        {
+          "name": "xz-libs",
+          "version": "5.8.4-r0"
+        },
+        {
+          "name": "zlib",
+          "version": "1.3.2-r1"
+        },
+        {
+          "name": "zstd-libs",
+          "version": "1.5.7-r2"
+        }
+      ]
+    },
+    {
+      "role": "runtime-db",
+      "image": "postgres:16-alpine",
+      "imageId": "sha256:c54a696c68013b2f8f42f479e00a2b6ad24c5ef10ee31cdfb8972cec3dad7eb7",
+      "repoDigests": [
+        "postgres@sha256:f4610795587492cd4fb887c2dc3de301b813278bb6f616992061141b5f15ac36"
+      ],
+      "os": "linux",
+      "architecture": "arm64",
+      "labels": {},
+      "layers": [
+        "sha256:a278e6f39431cd0ed74238a3d377893ad0d905d68b676bf9a65529080669756b",
+        "sha256:25b35b60e822dc07db5d94c66aad3cf6e744dffe52ef8e96fe0ab7508ca13cef",
+        "sha256:178939e6df3b2eaa3f3f01f2b065c9f4920da570bb5f86931b284ba14989cfc3",
+        "sha256:3008a8b1b42bd43ca75b2ad6dc9445c3fc5ee804607b19c6a0e5772de2174779",
+        "sha256:b9ab9319124b78f2eab3e708e0f2bca3bbdd74a43e6079dcc24994e1bfad827b",
+        "sha256:fe66a4308294aa7a316259db6edd8b4ca689561673a81ffcd8909bb0c9270083",
+        "sha256:c69654a286a965d6f50adbbd3cc3b365ff2107b36d465fa328ba6067c4153efc",
+        "sha256:a9937bfca4f569bc0880f4363d38466de4ff96d6d8c0a4fc01ea5a275b44cd3b",
+        "sha256:56c3932189be40d90dd8bc6814f7156ad1612351eb4a30a96e271b9c5e5f7350",
+        "sha256:9b0b3a6d972bc0a40a19e4a5c9e22e3eab1ef27161a3082c15d32a8a50965230",
+        "sha256:8461b6ba2dc08f48b6a17482a968b3a74e09a2cc83ff37c0fee57f40ccbf1caa"
+      ],
+      "osPackages": [
+        {
+          "name": ".postgresql-rundeps",
+          "version": "20261021.231917"
+        },
+        {
+          "name": "alpine-baselayout",
+          "version": "3.7.2-r1"
+        },
+        {
+          "name": "alpine-baselayout-data",
+          "version": "3.7.2-r1"
+        },
+        {
+          "name": "alpine-keys",
+          "version": "2.6-r0"
+        },
+        {
+          "name": "alpine-release",
+          "version": "3.24.3-r0"
+        },
+        {
+          "name": "apk-tools",
+          "version": "3.0.8-r0"
+        },
+        {
+          "name": "bash",
+          "version": "5.3.9-r1"
+        },
+        {
+          "name": "busybox",
+          "version": "1.37.0-r31"
+        },
+        {
+          "name": "busybox-binsh",
+          "version": "1.37.0-r31"
+        },
+        {
+          "name": "ca-certificates-bundle",
+          "version": "20261020-r0"
+        },
+        {
+          "name": "gdbm",
+          "version": "1.26-r0"
+        },
+        {
+          "name": "icu-data-full",
+          "version": "78.1-r0"
+        },
+        {
+          "name": "icu-libs",
+          "version": "78.1-r0"
+        },
+        {
+          "name": "keyutils-libs",
+          "version": "1.6.3-r4"
+        },
+        {
+          "name": "krb5-conf",
+          "version": "1.0-r2"
+        },
+        {
+          "name": "krb5-libs",
+          "version": "1.22.2-r1"
+        },
+        {
+          "name": "libapk",
+          "version": "3.0.8-r0"
+        },
+        {
+          "name": "libcom_err",
+          "version": "1.47.4-r0"
+        },
+        {
+          "name": "libcrypto3",
+          "version": "3.5.9-r0"
+        },
+        {
+          "name": "libedit",
+          "version": "20260508.3.1-r1"
+        },
+        {
+          "name": "libffi",
+          "version": "3.5.2-r1"
+        },
+        {
+          "name": "libgcc",
+          "version": "15.2.0-r5"
+        },
+        {
+          "name": "libldap",
+          "version": "2.6.15-r0"
+        },
+        {
+          "name": "libncursesw",
+          "version": "6.6_p20260516-r0"
+        },
+        {
+          "name": "libsasl",
+          "version": "2.1.28-r9"
+        },
+        {
+          "name": "libssl3",
+          "version": "3.5.9-r0"
+        },
+        {
+          "name": "libstdc++",
+          "version": "15.2.0-r5"
+        },
+        {
+          "name": "libuuid",
+          "version": "2.42.3-r1"
+        },
+        {
+          "name": "libverto",
+          "version": "0.3.2-r2"
+        },
+        {
+          "name": "libxml2",
+          "version": "2.13.9-r2"
+        },
+        {
+          "name": "libxslt",
+          "version": "1.1.43-r3"
+        },
+        {
+          "name": "llvm21-libs",
+          "version": "21.1.8-r1"
+        },
+        {
+          "name": "lz4-libs",
+          "version": "1.10.0-r1"
+        },
+        {
+          "name": "musl",
+          "version": "1.2.6-r3"
+        },
+        {
+          "name": "musl-utils",
+          "version": "1.2.6-r3"
+        },
+        {
+          "name": "ncurses-terminfo-base",
+          "version": "6.6_p20260516-r0"
+        },
+        {
+          "name": "nss_wrapper",
+          "version": "1.1.12-r1"
+        },
+        {
+          "name": "readline",
+          "version": "8.3.3-r1"
+        },
+        {
+          "name": "scanelf",
+          "version": "1.3.9-r1"
+        },
+        {
+          "name": "ssl_client",
+          "version": "1.37.0-r31"
+        },
+        {
+          "name": "tzdata",
+          "version": "2026e-r0"
+        },
+        {
+          "name": "xz-libs",
+          "version": "5.8.4-r0"
+        },
+        {
+          "name": "zlib",
+          "version": "1.3.2-r1"
+        },
+        {
+          "name": "zstd",
+          "version": "1.5.7-r2"
+        },
+        {
+          "name": "zstd-libs",
+          "version": "1.5.7-r2"
+        }
+      ]
+    },
+    {
+      "role": "runtime-object-store",
+      "image": "rustfs/rustfs:1.0.7",
+      "imageId": "sha256:76e467ade73b068c8ff814d870c37e6e4d704c95f9b40e7edca4d0ef06d458c1",
+      "repoDigests": [
+        "rustfs/rustfs@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c"
+      ],
+      "os": "linux",
+      "architecture": "arm64",
+      "labels": {
+        "build-date": "",
+        "description": "RustFS is a distributed object storage system written in Rust, supporting erasure coding, multi-tenant management, and observability.",
+        "license": "Apache-2.0",
+        "maintainer": "RustFS Team <dev@rustfs.com>",
+        "name": "RustFS",
+        "org.opencontainers.image.title": "RustFS,org.opencontainers.image.description=RustFS distributed object storage system,org.opencontainers.image.version=1.0.7,org.opencontainers.image.revision=03c8a1733d57a6ffc3095f63f765d396f5d04a3a,org.opencontainers.image.source=https://github.com/rustfs/rustfs,org.opencontainers.image.created=2026-11-26T11:58:29Z,org.opencontainers.image.build-type=release",
+        "release": "1.0.7",
+        "summary": "High-performance distributed object storage system compatible with S3 API",
+        "url": "https://rustfs.com",
+        "vcs-ref": "",
+        "vendor": "RustFS Team",
+        "version": "v1.0.7"
+      },
+      "layers": [
+        "sha256:1b349a3334531b575b01d409540dd8aca14ef29abddacd50f36643d7c949db4b",
+        "sha256:c45f22f848ab44f82601dd9c2fcce43f99e91cdab0150b46cba63b8c073a5168",
+        "sha256:702eabdf0cd965be58a27a2cbb9586de71e219560733a050e5f77f4fbb3f5107",
+        "sha256:02e69e2a68615c25fe0379263ba3b4ce9ce45c1907be5bb8bde58da0a490cdfd",
+        "sha256:bfd27ba884d6548a2a5cccf39efa077464aaff16310f455468adf866f2f9b8b7",
+        "sha256:3b886bc6d2b7f82c31dee29d243112ae17ec6b86c2969669f0a44991e0321c0e",
+        "sha256:a4683d74f7771588a9da3a86801843d6769489df6fa1a7787b85d98ac883145c",
+        "sha256:020a82a2790e7b0d25ac0ab703e1ad7fb7a16fb02fb71514fc6e3d8aad33bb9d",
+        "sha256:5c0cb9323a8362c9170df924edbd2dd28d08c152ee501dca7044216507cefbdf"
+      ],
+      "osPackages": [
+        {
+          "name": "acl-libs",
+          "version": "2.3.2-r1"
+        },
+        {
+          "name": "alpine-baselayout",
+          "version": "3.7.2-r1"
+        },
+        {
+          "name": "alpine-baselayout-data",
+          "version": "3.7.2-r1"
+        },
+        {
+          "name": "alpine-keys",
+          "version": "2.6-r0"
+        },
+        {
+          "name": "alpine-release",
+          "version": "3.24.4-r0"
+        },
+        {
+          "name": "apk-tools",
+          "version": "3.0.9-r0"
+        },
+        {
+          "name": "brotli-libs",
+          "version": "1.2.1-r0"
+        },
+        {
+          "name": "busybox",
+          "version": "1.37.0-r31"
+        },
+        {
+          "name": "busybox-binsh",
+          "version": "1.37.0-r31"
+        },
+        {
+          "name": "c-ares",
+          "version": "1.34.9-r0"
+        },
+        {
+          "name": "ca-certificates",
+          "version": "20261020-r0"
+        },
+        {
+          "name": "ca-certificates-bundle",
+          "version": "20261020-r0"
+        },
+        {
+          "name": "coreutils",
+          "version": "9.11-r0"
+        },
+        {
+          "name": "coreutils-env",
+          "version": "9.11-r0"
+        },
+        {
+          "name": "coreutils-fmt",
+          "version": "9.11-r0"
+        },
+        {
+          "name": "coreutils-sha512sum",
+          "version": "9.11-r0"
+        },
+        {
+          "name": "curl",
+          "version": "8.23.0-r0"
+        },
+        {
+          "name": "jq",
+          "version": "1.8.2-r0"
+        },
+        {
+          "name": "libapk",
+          "version": "3.0.9-r0"
+        },
+        {
+          "name": "libattr",
+          "version": "2.5.2-r2"
+        },
+        {
+          "name": "libcrypto3",
+          "version": "3.5.9-r1"
+        },
+        {
+          "name": "libcurl",
+          "version": "8.23.0-r0"
+        },
+        {
+          "name": "libidn2",
+          "version": "2.3.8-r0"
+        },
+        {
+          "name": "libpsl",
+          "version": "0.21.5-r3"
+        },
+        {
+          "name": "libssl3",
+          "version": "3.5.9-r1"
+        },
+        {
+          "name": "libunistring",
+          "version": "1.4.2-r0"
+        },
+        {
+          "name": "musl",
+          "version": "1.2.6-r3"
+        },
+        {
+          "name": "musl-utils",
+          "version": "1.2.6-r3"
+        },
+        {
+          "name": "nghttp2-libs",
+          "version": "1.70.0-r0"
+        },
+        {
+          "name": "oniguruma",
+          "version": "6.9.10-r0"
+        },
+        {
+          "name": "scanelf",
+          "version": "1.3.9-r1"
+        },
+        {
+          "name": "skalibs-libs",
+          "version": "2.15.0.0-r0"
+        },
+        {
+          "name": "ssl_client",
+          "version": "1.37.0-r31"
+        },
+        {
+          "name": "tzdata",
+          "version": "2026f-r0"
+        },
+        {
+          "name": "utmps-libs",
+          "version": "0.1.3.3-r0"
+        },
+        {
+          "name": "zlib",
+          "version": "1.4-r0"
+        },
+        {
+          "name": "zstd-libs",
+          "version": "1.6.0-r1"
+        }
+      ]
+    }
+  ]
+}
