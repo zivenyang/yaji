@@ -22,6 +22,7 @@ import { shouldOfferEmptyVersionBookmark, shouldOfferReport, showsIssuesEntry } 
 import type { VersionSummary, VersionView, WorkCard } from '@/lib/api-types'
 import { useAuth } from '@/lib/auth'
 import { parseWorkTags } from '@/lib/domain'
+import { consumeViewReferrerSource } from '@/lib/view-source'
 import type { Translate } from '@/lib/i18n'
 import { useI18n } from '@/lib/i18n-context'
 import {
@@ -54,9 +55,11 @@ function WorkPage({ workId, requested, onVersion }: { workId: string; requested?
   const { user } = useAuth()
   const { t, language } = useI18n()
   const navigate = workRoute.useNavigate()
+  // 只在详情页入口消费一次导航来源；Issue/预览/Studio 的 getWork 不带统计头。
+  const [viewSource] = useState<string | undefined>(() => consumeViewReferrerSource())
   const query = useApiQuery(['work', workId, requested, user?.id ?? 'guest'], async () => {
     if (requested !== undefined && requested.trim() === '') throw new ApiError(400, 'invalid_version_query', t('detail.invalidVersionQuery'))
-    return api.getWork(workId, requested || undefined)
+    return api.getWork(workId, requested || undefined, { trackView: true, referrerSource: viewSource })
   })
   const versionsQuery = useApiQuery(['work-versions', workId, user?.id ?? 'guest'], () => api.listWorkVersions(workId))
   const view = query.data

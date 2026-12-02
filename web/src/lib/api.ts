@@ -284,17 +284,25 @@ class ApiClient {
     return mapFollowResult(await this.request<unknown>(`/api/users/${encodeURIComponent(userId)}/follow`, { method: 'DELETE' }))
   }
 
-  /** 详情请求带 `X-Yaji-Surface: web`，供浏览统计区分人类入口（§5.4）。 */
-  async getWork(workId: string, version?: string): Promise<WorkView> {
-    const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}${buildQuery({ version })}`, {
-      headers: { 'X-Yaji-Surface': 'web' },
-    })
+  /**
+   * 作品详情读取。只有真正的 Web 详情路由传 `trackView: true`（带
+   * `X-Yaji-Surface: web` 供浏览统计）；Issue/预览/Studio 等元数据读取不计数。
+   * `referrerSource` 只含短分类（feed/search/user/direct/external:<domain>），
+   * 由服务端再次白名单校验，不携带原始 URL。
+   */
+  async getWork(workId: string, version?: string, options?: { trackView?: boolean; referrerSource?: string }): Promise<WorkView> {
+    const headers: Record<string, string> = {}
+    if (options?.trackView) {
+      headers['X-Yaji-Surface'] = 'web'
+      if (options.referrerSource) headers['X-Yaji-Referrer-Source'] = options.referrerSource
+    }
+    const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}${buildQuery({ version })}`, { headers })
     return mapWorkView(payload)
   }
 
   /** Fixed-version helper used by pages that receive a `?version=` query. */
-  async getFixedWork(workId: string, requested?: string | null): Promise<{ view: WorkView; version: VersionView | null; missing: boolean }> {
-    const view = await this.getWork(workId, requested ?? undefined)
+  async getFixedWork(workId: string, requested?: string | null, options?: { trackView?: boolean; referrerSource?: string }): Promise<{ view: WorkView; version: VersionView | null; missing: boolean }> {
+    const view = await this.getWork(workId, requested ?? undefined, options)
     const selected = selectFixedVersion(view, requested)
     return { view, version: selected.version, missing: selected.missing }
   }

@@ -11,6 +11,7 @@ import { isAnalyticsRange } from '@/lib/analytics'
 import type { AnalyticsRange } from '@/lib/api-types'
 import { AuthProvider } from '@/lib/auth'
 import { I18nProvider, useI18n } from '@/lib/i18n-context'
+import { installViewSourceTracking } from '@/lib/view-source'
 import { ThemeProvider } from '@/lib/theme-context'
 import { normalizeTagSearch, validateVersionSearch, workEnvironments, workKinds, type WorkEnvironment, type WorkKind } from '@/lib/domain'
 import './index.css'
@@ -70,6 +71,8 @@ const adminSettingsRoute = createRoute({ getParentRoute: () => adminRoute, path:
 const adminAuditRoute = createRoute({ getParentRoute: () => adminRoute, path: 'audit', component: lazyRouteComponent(() => import('@/features/admin'), 'AdminAuditPage') })
 
 const routeTree = rootRoute.addChildren([browseRoute, workRoute, issueListRoute, issueDetailRoute, notificationsRoute, userRoute, previewRoute, studioRoute, studioAnalyticsRoute, studioWorkRoute, studioWorkAnalyticsRoute, agentConnectRoute, adminRoute.addChildren([adminOverviewRoute, adminContentRoute, adminModerationRoute, adminApprovalsRoute, adminReportsRoute, adminMembersRoute, adminJobsRoute, adminSettingsRoute, adminAuditRoute])])
+installViewSourceTracking()
+
 const router = createRouter({ routeTree, scrollRestoration: true, defaultPreload: 'intent' })
 
 declare module '@tanstack/react-router' { interface Register { router: typeof router } }

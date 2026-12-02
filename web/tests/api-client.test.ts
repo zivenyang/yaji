@@ -65,14 +65,18 @@ test('writes send cookies and the readable CSRF cookie as X-CSRF-Token', async (
   }
 })
 
-test('work detail requests carry the web analytics surface header', async () => {
+test('only detail view requests carry analytics headers; other metadata reads do not', async () => {
   const stub = installFetch(async () => jsonResponse({ work: card, version: null }))
   try {
-    const view = await api.getWork('wk_1', 'ver_1')
-    assert.equal(view.work.id, 'wk_1')
+    const plain = await api.getWork('wk_1', 'ver_1')
+    assert.equal(plain.work.id, 'wk_1')
     assert.equal(stub.calls[0].url, '/api/works/wk_1?version=ver_1')
-    const headers = new Headers(stub.calls[0].init.headers)
+    assert.equal(new Headers(stub.calls[0].init.headers).get('X-Yaji-Surface'), null)
+
+    await api.getWork('wk_1', 'ver_1', { trackView: true, referrerSource: 'feed' })
+    const headers = new Headers(stub.calls[1].init.headers)
     assert.equal(headers.get('X-Yaji-Surface'), 'web')
+    assert.equal(headers.get('X-Yaji-Referrer-Source'), 'feed')
   } finally {
     stub.restore()
   }
