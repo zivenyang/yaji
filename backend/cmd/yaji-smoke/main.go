@@ -816,7 +816,7 @@ func run() error {
 			"yaji_archive_work", "yaji_unarchive_work", "yaji_bookmark_work",
 			"yaji_get_package", "yaji_resolve_package", "yaji_list_licenses",
 			"yaji_set_work_settings", "yaji_set_work_kind", "yaji_set_work_visibility", "yaji_set_version_legal",
-			"yaji_set_version_prerelease", "yaji_get_work_stats", "yaji_search_audit",
+			"yaji_set_version_prerelease", "yaji_get_work_stats", "yaji_get_account_analytics", "yaji_get_work_analytics", "yaji_search_audit",
 			"yaji_admin_takedown_work", "yaji_admin_restore_work",
 			"yaji_list_appeals", "yaji_decide_appeal", "yaji_admin_takedown_version", "yaji_admin_restore_version",
 			"yaji_get_admin_moderation", "yaji_get_admin_overview",

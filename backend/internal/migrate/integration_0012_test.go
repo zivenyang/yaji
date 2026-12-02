@@ -109,8 +109,8 @@ func TestMigration0012DropsQualityFeedback(t *testing.T) {
 	if err := db.Migrate(ctx, store); err != nil {
 		t.Fatalf("0012 库升级 0013 失败: %v", err)
 	}
-	if err := store.QueryRow(ctx, `select max(version) from schema_migrations`).Scan(&maxVersion); err != nil || maxVersion != 13 {
-		t.Fatalf("schema_migrations 应到 0013: err=%v max=%d", err, maxVersion)
+	if err := store.QueryRow(ctx, `select max(version) from schema_migrations`).Scan(&maxVersion); err != nil || maxVersion != 14 {
+		t.Fatalf("schema_migrations 应到当前迁移头 0014: err=%v max=%d", err, maxVersion)
 	}
 	var feedbackExists bool
 	if err := store.QueryRow(ctx, `select exists(select 1 from information_schema.tables where table_schema=current_schema() and table_name='feedback')`).Scan(&feedbackExists); err != nil || feedbackExists {

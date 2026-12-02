@@ -115,6 +115,13 @@ func analyticsUTCDay(t time.Time) time.Time {
 
 func analyticsDayString(t time.Time) string { return analyticsUTCDay(t).Format("2006-01-02") }
 
+// analyticsRangeWindow 返回 range 序列窗口（以 UTC 今日为终点向前 N 天）。
+func analyticsRangeWindow(days int, now time.Time) (start, end time.Time) {
+	end = analyticsUTCDay(now)
+	start = end.AddDate(0, 0, -(days - 1))
+	return start, end
+}
+
 // analyticsWindows 返回查询窗口：range 序列与固定 30 天 recent 的并集。
 func analyticsWindows(days int, now time.Time) (start, end, recentStart time.Time) {
 	end = analyticsUTCDay(now)
@@ -231,7 +238,7 @@ func (s *Server) handleMyAnalytics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now().UTC()
-	start, end, _ := analyticsWindows(days, now)
+	start, end := analyticsRangeWindow(days, now)
 	works, err := db.All[model.Work](r.Context(), s.Store,
 		`select * from works where owner_id=$1 order by title asc, id asc`, actor.User.ID)
 	if err != nil {
@@ -247,7 +254,7 @@ func (s *Server) handleMyAnalytics(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取作品统计失败"))
 		return
 	}
-	series, byDay, totals := seriesFromRows(rows, start, end)
+	series, _, totals := seriesFromRows(rows, start, end)
 	byWork := map[string]DailyMetrics{}
 	for _, row := range rows {
 		m := byWork[row.WorkID]
@@ -275,7 +282,6 @@ func (s *Server) handleMyAnalytics(w http.ResponseWriter, r *http.Request) {
 		return items[i].Title < items[j].Title
 	})
 	dataThrough, lastAt := s.analyticsSnapshot(r.Context())
-	_ = byDay
 	httpx.WriteJSON(w, http.StatusOK, accountAnalyticsResponse{
 		Range: rangeKey, Timezone: "UTC", GeneratedAt: now.Format(time.RFC3339),
 		DataThrough: dataThrough, LastAggregatedAt: lastAt,
@@ -543,7 +549,7 @@ func (s *Server) handleMyAnalyticsCSV(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now().UTC()
-	start, end, _ := analyticsWindows(days, now)
+	start, end := analyticsRangeWindow(days, now)
 	works, err := db.All[model.Work](r.Context(), s.Store,
 		`select * from works where owner_id=$1 order by id asc`, actor.User.ID)
 	if err != nil {
@@ -602,7 +608,7 @@ func (s *Server) handleWorkAnalyticsCSV(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	now := time.Now().UTC()
-	start, end, _ := analyticsWindows(days, now)
+	start, end := analyticsRangeWindow(days, now)
 	rows, err := s.loadDailyRows(r.Context(), []string{work.ID}, start, end)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取作品统计失败"))
@@ -658,8 +664,12 @@ func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
 			if st.Aggregate.LastAggregatedDay != nil {
 				a["lastAggregatedDay"] = *st.Aggregate.LastAggregatedDay
 			}
-			if st.Aggregate.LastSuccessAt != nil {
-				a["lastRunAt"] = st.Aggregate.LastSuccessAt.UTC().Format(time.RFC3339)
+			runAt := st.Aggregate.LastRunAt
+			if runAt == nil {
+				runAt = st.Aggregate.LastSuccessAt
+			}
+			if runAt != nil {
+				a["lastRunAt"] = runAt.UTC().Format(time.RFC3339)
 			}
 		} else {
 			a["status"] = "unknown"

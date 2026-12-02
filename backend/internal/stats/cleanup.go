@@ -65,7 +65,9 @@ func Cleanup(ctx context.Context, store *db.Store, now time.Time, opts Options, 
 
 	// 原始事件：只删已聚合日期的事件；同日多事件时按 exists 判断。
 	eventCond := `occurred_at < $1
-		and exists (select 1 from work_stats_daily d where d.day = (analytics_events.occurred_at at time zone 'UTC')::date)`
+		and exists (select 1 from work_stats_daily d
+		             where d.work_id = analytics_events.work_id
+		               and d.day = (analytics_events.occurred_at at time zone 'UTC')::date)`
 	if dryRun {
 		if err := tx.QueryRow(ctx, `select count(*) from analytics_events where `+eventCond, res.EventCutoff).Scan(&res.EventsDeleted); err != nil {
 			return res, fmt.Errorf("统计待清理事件失败: %w", err)

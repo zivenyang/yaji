@@ -116,13 +116,8 @@ func P3ErrorNextSteps(code string) []string {
 	switch code {
 	case "invalid_range":
 		return []string{"range 只接受 7d、30d、90d；省略时默认 30d"}
-	case "forbidden":
-		return []string{"作品统计仅作品所有者（或具备 yaji:admin 的管理员查公开/已下架作品）可读", "确认 OAuth 身份是该作品 owner，而不是仅具备 yaji:read"}
-	case "not_found":
-		return []string{"作品不存在、从未公开的 private 作品对管理员也不可见；先确认 workId 与所有权"}
-	case "unauthorized":
-		return []string{"先完成 OAuth 授权/登录；统计接口不向匿名返回数据"}
 	default:
+		// forbidden/not_found/unauthorized 由通用 nextSteps 处理，避免影响非统计工具。
 		return nil
 	}
 }

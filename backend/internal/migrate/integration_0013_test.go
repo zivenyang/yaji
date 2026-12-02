@@ -23,8 +23,8 @@ func TestMigration0013EmptyDatabase(t *testing.T) {
 		t.Fatalf("空库 0001→0013 迁移失败: %v", err)
 	}
 	var maxVersion int64
-	if err := store.QueryRow(ctx, `select max(version) from schema_migrations`).Scan(&maxVersion); err != nil || maxVersion != 13 {
-		t.Fatalf("schema_migrations 应到 0013: err=%v max=%d", err, maxVersion)
+	if err := store.QueryRow(ctx, `select max(version) from schema_migrations`).Scan(&maxVersion); err != nil || maxVersion != 14 {
+		t.Fatalf("schema_migrations 应到当前迁移头 0014: err=%v max=%d", err, maxVersion)
 	}
 	for _, table := range []string{"issues", "issue_comments", "issue_labels", "issue_label_links",
 		"issue_assignees", "issue_events", "reports", "notifications"} {
@@ -100,8 +100,8 @@ func TestMigration0013MigratesLegacyReports(t *testing.T) {
 		t.Fatalf("P1 库 0012→0013 迁移失败: %v", err)
 	}
 	var maxVersion int64
-	if err := store.QueryRow(ctx, `select max(version) from schema_migrations`).Scan(&maxVersion); err != nil || maxVersion != 13 {
-		t.Fatalf("schema_migrations 应到 0013: err=%v max=%d", err, maxVersion)
+	if err := store.QueryRow(ctx, `select max(version) from schema_migrations`).Scan(&maxVersion); err != nil || maxVersion != 14 {
+		t.Fatalf("schema_migrations 应到当前迁移头 0014: err=%v max=%d", err, maxVersion)
 	}
 	var feedbackExists bool
 	if err := store.QueryRow(ctx, `select exists(select 1 from information_schema.tables where table_schema=current_schema() and table_name='feedback')`).Scan(&feedbackExists); err != nil || feedbackExists {
