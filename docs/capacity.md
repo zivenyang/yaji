@@ -79,3 +79,23 @@
 - [ ] 清理任务在接近生产体量（百万级事件/十万级版本）下的耗时与锁等待。
 - [ ] 备份/恢复 RTO 实测（停写窗口 + pg_dump + RustFS tar + 恢复 + 核对）。
 - 本文数字若与实测冲突，以实测证据目录 `docs/verification/p4/` 为准。
+## 8. 实测压测基线（2026-12-02，最终 SHA）
+
+**环境：** macOS arm64 10 CPU / 16GiB，单实例本地 compose；并发 8、每场景 60 请求（issue-create 8、MCP 24）。**不是生产容量承诺**；生产需按同等脚本在目标硬件复测。
+
+| 场景 | p50 | p95 | 错误率 | 吞吐 |
+|---|---:|---:|---:|---:|
+| health | 3.9ms | 14.0ms | 0 | 1360 rps |
+| discovery | 7.7ms | 21.0ms | 0 | 755 rps |
+| detail | 9.2ms | 10.8ms | 0 | 869 rps |
+| registry | 2.7ms | 6.5ms | 0 | 2261 rps |
+| tarball | 6.0ms | 10.3ms | 0 | 1215 rps |
+| analytics | 5.2ms | 9.0ms | 0 | 1377 rps |
+| issues | 4.1ms | 6.3ms | 0 | 1839 rps |
+| MCP tools/call | 8.0ms | 11.3ms | 0 | 828 rps |
+| publish | 15.3ms | 27.8ms | 0 | 464 rps |
+| upload（会话+PUT） | 19.3ms | 37.1ms | 0 | 369 rps |
+| issue-create | 38.4ms | 56.5ms | 0 | 139 rps |
+
+**结论：** 在单实例、小规模合成数据下错误率 0、p95 ≤ 57ms；默认限流 READ 桶 6000/min 对正常 e2e/浏览器无影响。**未测**长稳、峰值、连接池耗尽、S3 慢盘/多客户端并发、百万级日事件；超过本节基线需按容量模型扩容/分区，不作为 GA 承诺。
+

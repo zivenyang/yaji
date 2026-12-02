@@ -2,7 +2,7 @@
 
 > **口径：** 只有实际执行且通过才写 PASS；SKIP 一律算 FAIL；未执行写 NOT RUN；环境/实现缺失写 BLOCKED 并给原因。每行附命令、退出码、证据目录、对应 SHA。
 >
-> **最终代码 SHA：** `da865c6`（`feat(p4): GA 验收脚本与 Agent 指南更新`；含依赖升级/Go 1.27.4、migration head 动态化、Dockerfile 离线依赖探测、verify-restore 修复、QA 脚本、Agent kit）。**最终签字前 lead 必须提交 qa-e2e 本轮 QAA 脚本增量**（见文末「未提交 QA 脚本」），产品代码不受影响。
+> **最终签字 SHA：** `6d7bebf`（`test(p4): 最终 SHA 门禁证据、docker-smoke 假 PASS 修复与 GA 文档`）；产品运行时代码仍为 `da865c6`（`6d7bebf` 相对其仅 docs/evidence/QA 脚本/.gitignore 变更），独立 reviewer APPROVE 见 `docs/review/p4-final-review-6d7bebf.md`。QA 脚本、证据清理（cookie/token）已随该提交入库。
 >
 > **证据结构：** `docs/verification/p4/<UTC runId>/` 下每个 gate 一个目录：`command.txt`、`metadata.txt`（commit/dirty 数/工具版本/隔离资源）、`run.log`（脱敏）、`result.txt`、`checks.txt`、`logs/`、`artifacts/`；run 级有 `summary.md`、`env.txt`、`commands.txt`。lead 的部署/恢复/nginx 浏览器证据在 `docs/verification/p4/lead-integration-20261202T085019Z/`（本表只读引用）。
 >
@@ -11,7 +11,7 @@
 ## 权威批次（最终代码）
 
 - **Run id：** `20261202T090800Z-final`（`docs/verification/p4/20261202T090800Z-final/`）
-- **代码：** `HEAD=da865c6`；产品运行时代码与集成测试修复自 `a8cf1db` 后无变更（`git diff a8cf1db..da865c6 -- backend` 为空；`da865c6` 仅 Dockerfile/测试/脚本/文档/agent-kit）。
+- **代码：** 签字 `HEAD=6d7bebf`；产品运行时代码为 `da865c6`（`6d7bebf` 仅 docs/evidence/QA 脚本/.gitignore）。`da865c6` 相对 `a8cf1db` 仅 Dockerfile/测试/脚本/文档/agent-kit；`backend` 产品运行时代码自 `a8cf1db` 后无变更。
 - **镜像：** `yaji-app:local sha256:64102ea9fe3e…`、`yaji-frontend:local sha256:4c11ea05177e…`（lead 于 08:58Z 从当前工作树构建；backend 运行时代码与最终 SHA 一致）。
 - **主机：** macOS arm64（10 CPU / 16GiB）、Docker 29.9.3 / Compose 5.7.1、Go 1.27.4（`/tmp/go1.27.4/bin`）、Node 24.19.0、pnpm 10.12.4、Chrome 158.0.8127.38。
 - **迁移 head：** `0016_p4_retention.sql`（空库 0001→0016）。
@@ -69,13 +69,8 @@
 
 | 级别 | 项 | 说明 | 处置 |
 |---|---|---|---|
-| P1（流程） | qa-e2e 本轮脚本增量未提交（`scripts/ga-docker-smoke.sh` 新增；`ga-lib.sh` rc→FAIL 修复；`ga-load.py` 标题唯一性；`ga-security.sh` 实跑依赖扫描；`ga-browser*`/`ga-fresh*` 小修；`docs/ga-evidence.md` 更新） | 产品代码不受影响；最终证据由这些脚本产出 | lead 统一提交后再冻结签字 SHA（或单独提交 QA 工具增量） |
 | P2（覆盖） | 压测为小规模本机基线，不含长稳/峰值/连接池耗尽 | G08 | GA 后按 docs/capacity.md 制定生产容量验证计划 |
 | P3（方法） | 浏览器认证页为 Cookie 注入（非 UI 点击登录）；登录协议本身由集成/e2e 覆盖 | G09 | 下一轮可补 UI 登录对话框点击路径（非阻塞） |
-
-## 未提交 QA 脚本（请 lead 提交）
-
-`scripts/ga-docker-smoke.sh`、`scripts/ga-lib.sh`、`scripts/ga-load.py`、`scripts/ga-security.sh`、`scripts/ga-security-checks.py`、`scripts/ga-browser-cdp.mjs`、`scripts/ga-browser.sh`、`scripts/ga-fresh-e2e.sh`、`scripts/ga-isolated-stack.sh`、`scripts/ga-load.sh`、`docs/ga-evidence.md`（其余为本 run 未跟踪证据目录）。
 
 ## 复跑命令
 

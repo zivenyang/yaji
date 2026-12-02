@@ -7,7 +7,7 @@
 - 迁移只追加：`backend/migrations/0001–0015` 不得改写/重命名；P4 新增从 **0016** 起。
 - `schema_migrations` 记录 `version/name/checksum`；已应用文件被改动时迁移器拒绝继续（防止静默重写历史）。
 - 迁移器使用固定 key 的 PostgreSQL advisory lock，多实例不会并发迁移；总超时默认 5 分钟，可用 `-timeout` 或 `YAJI_MIGRATION_TIMEOUT`（`time.ParseDuration`）覆盖。
-- **只允许前滚**：数据库已应用版本高于当前二进制时，迁移器拒绝运行（禁止旧镜像写新库）。
+- **前滚与旧镜像边界：** P4 迁移器会拒绝“数据库已应用版本高于二进制、且二进制没有对应文件”的降级场景（防止用新库跑旧代码写 schema）。**pre-P4 legacy 二进制没有这个守卫**：由于 0016 只有新增表/索引，P3 旧二进制可启动并忽略 0016（本批实测回滚 smoke PASS），但它不会应用新迁移、不能执行 P4 清理/校验命令；回滚后必须跑 smoke 验证，不得让旧二进制承担新 schema 写入。
 
 ## 2. 升级前检查（全部只读）
 
@@ -54,8 +54,8 @@ bash scripts/backup.sh --env <env> --out <backup-dir> --project <project>
 ### 4.1 应用回滚（未迁移成功/仅应用层问题）
 
 1. `docker compose stop app frontend`；保留数据卷现场，先做一次失败现场备份（`backup.sh`）。
-2. 部署旧版本镜像（同 major/minor 的上一发行包）；`yajid` 启动时若发现数据库 head 高于二进制支持的版本会拒绝运行（防旧代码写新 schema）。
-3. 若数据库已成功前滚，旧镜像不可直接使用；转 4.2 恢复到新实例。
+2. 部署上一发行包镜像（P4 已带 head/unknown 守卫，会拒绝不兼容降级；pre-P4 镜像没有该守卫，只能用于“只增迁移”紧急回滚，且必须 smoke 验证）。
+3. 若数据库已成功前滚且旧镜像无法安全启动，不要手工 drop schema；转 4.2 恢复到新实例，或前滚到修复版本。
 
 ### 4.2 备份恢复回滚（数据库/schema 问题）
 

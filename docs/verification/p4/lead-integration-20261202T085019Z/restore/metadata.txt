@@ -8,3 +8,4 @@ smoke=PASS 53 / FAIL 0
 note=verify-restore after smoke has higher audit/blob/upload counts because smoke created data; first run is authoritative for restore integrity.
 exitCode=0
 finishedUtc=2026-12-02T09:07:18Z
+autoVerifyNote=first automatic verify-restore failed at migration_head due an unquoted ${applied} bash bug; fixed in a8cf1db, then manual verify-restore PASS (same evidence log)

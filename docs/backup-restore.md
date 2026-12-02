@@ -34,6 +34,8 @@ bash scripts/backup.sh --env yaji.env --out /srv/yaji-backup/2026-12-02 --projec
 
 ## 3. 恢复
 
+> **P4 实测注意：** `verify-restore.sh` 首次在迁移 head 处因 `${applied}` 变量后接中文括号触发 unbound variable（脚本 bug，非数据问题）；已在 `a8cf1db` 修复。恢复后自动核对失败时先保留现场，修复脚本后可对同一恢复实例重跑只读核对，不需要重新恢复。
+
 ```sh
 bash scripts/restore.sh --env yaji-restore.env --backup /srv/yaji-backup/2026-12-02 --project yaji-restore-<ts>
 # 选项：--skip-verify（不建议）、--verify-limit N（默认 50 个版本）
