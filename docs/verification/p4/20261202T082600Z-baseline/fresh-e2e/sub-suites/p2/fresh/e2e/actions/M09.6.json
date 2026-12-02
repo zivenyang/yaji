@@ -1,0 +1,35 @@
+{
+  "jsonrpc": "2.0",
+  "id": 91,
+  "result": {
+    "content": [
+      {
+        "text": "{\"nextSteps\":[\"用 yaji_get_issue 查看时间线；锁定后只有所有者/管理员可评论\"],\"object\":{\"comment\":{\"author\":{\"displayName\":\"林见\",\"id\":\"usr_seedlinjian\"},\"body\":\"Agent 评论\",\"createdAt\":\"2026-12-02T08:39:07.781002Z\",\"editedAt\":null,\"id\":\"cmt_98q78rfjpj0ncc6i0bpg\",\"issueId\":\"iss_nmj4dev85p3e9i0r7id0\"},\"operationId\":\"op_pvbrl0te77bt66bqm3tg\"},\"objectId\":\"op_pvbrl0te77bt66bqm3tg\",\"operationId\":\"op_pvbrl0te77bt66bqm3tg\",\"status\":\"commented\"}",
+        "type": "text"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "nextSteps": [
+        "用 yaji_get_issue 查看时间线；锁定后只有所有者/管理员可评论"
+      ],
+      "object": {
+        "comment": {
+          "author": {
+            "displayName": "林见",
+            "id": "usr_seedlinjian"
+          },
+          "body": "Agent 评论",
+          "createdAt": "2026-12-02T08:39:07.781002Z",
+          "editedAt": null,
+          "id": "cmt_98q78rfjpj0ncc6i0bpg",
+          "issueId": "iss_nmj4dev85p3e9i0r7id0"
+        },
+        "operationId": "op_pvbrl0te77bt66bqm3tg"
+      },
+      "objectId": "op_pvbrl0te77bt66bqm3tg",
+      "operationId": "op_pvbrl0te77bt66bqm3tg",
+      "status": "commented"
+    }
+  }
+}

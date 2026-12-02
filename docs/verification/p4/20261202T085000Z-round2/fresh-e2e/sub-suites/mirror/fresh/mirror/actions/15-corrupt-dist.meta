@@ -1,0 +1,15 @@
+{
+  "id": "15-corrupt-dist",
+  "label": "损坏 dist 拒绝",
+  "httpStatus": "502",
+  "bodyBytes": 124,
+  "bodySha256": "e9dc117c7932877f0ce3769651dc58b7406736b14e69021d564c53a001ecd1f5",
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    "x-yaji-mirror": "proxy",
+    "x-yaji-origin": "http://127.0.0.1:61259",
+    "x-yaji-protocol": "1",
+    "content-length": "124"
+  }
+}

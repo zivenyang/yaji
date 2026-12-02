@@ -1,0 +1,16 @@
+{
+  "id": "M10.1",
+  "label": "/api/me stats：issuesSubmitted/reportsSubmitted、无 feedbackSubmitted",
+  "method": "GET",
+  "path": "/api/me",
+  "httpStatus": "200",
+  "bytes": 271,
+  "sha256": "e91d59a00097cc4db892f61a2c8efc3fd46a8b4de490da76db603572f7c94798",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "271"
+  },
+  "storedBytes": 358,
+  "storedSha256": "acab3478dbe875e0c619eccade1ee9f3aafbf7bb204a4a6ec1ae278ba0597e65"
+}

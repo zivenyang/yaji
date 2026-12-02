@@ -1,0 +1,4 @@
+cmd: cd backend && PATH=/tmp/go1.27.4/bin:$PATH /tmp/p4-bin/govulncheck ./...
+started=2026-12-02T09:12:15Z
+commit=da865c664306fa593a6cef300a9492fa485730a0
+exitCode=0

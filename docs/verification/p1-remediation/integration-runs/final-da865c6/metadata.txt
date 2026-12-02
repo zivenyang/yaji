@@ -1,0 +1,13 @@
+runId=final-da865c6
+isolation=1
+gitCommit=da865c664306fa593a6cef300a9492fa485730a0
+gitBranch=p4-ga
+project=yaji-it-60a34fcc
+network=yaji-it-60a34fcc-net
+dbName=yaji_it_60a34fcc
+bucket=yaji-it-60a34fcc
+anonVolumes=031c1a6996765a9ff37bf3ad468cc3f15e436a49d6c4ee54729138bb7121212e dfe58ee552116b335e16f62fd241fef61c423b83f6f7984e0a74b490bc966c45
+pgPort=62862
+rustfsPort=62863
+testExit=0
+cleanupFailures=0

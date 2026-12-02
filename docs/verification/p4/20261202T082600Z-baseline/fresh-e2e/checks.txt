@@ -1,0 +1,43 @@
+PASS  ISO-STACK-UP  独立 compose project 就绪（yaji-p4-fresh-cd0213eb，PG:56257 S3:56255 app:56267）
+PASS  ISO-STACK-EMPTY-DB  安装前空库（public tables=0）
+PASS  ISO-STACK-INSTANCE  实例 ID 校验通过（yaji-p4-fresh-cd0213eb）
+PASS  ISO-STACK-SEED  启动迁移+seed 完成（head=16 users=3 works=16）
+PASS  FRESH-MIGRATION-HEAD  迁移 head 与仓库最新迁移文件一致
+PASS  FRESH-MIGRATION-NAME  迁移 head 文件名一致
+PASS  FRESH-MIGRATION-COUNT  schema_migrations 行数=迁移文件数
+PASS  FRESH-TABLE-users  P1/P2/P3 核心表存在：users
+PASS  FRESH-TABLE-works  P1/P2/P3 核心表存在：works
+PASS  FRESH-TABLE-work_versions  P1/P2/P3 核心表存在：work_versions
+PASS  FRESH-TABLE-blobs  P1/P2/P3 核心表存在：blobs
+PASS  FRESH-TABLE-issues  P1/P2/P3 核心表存在：issues
+PASS  FRESH-TABLE-issue_comments  P1/P2/P3 核心表存在：issue_comments
+PASS  FRESH-TABLE-reports  P1/P2/P3 核心表存在：reports
+PASS  FRESH-TABLE-notifications  P1/P2/P3 核心表存在：notifications
+PASS  FRESH-TABLE-analytics_events  P1/P2/P3 核心表存在：analytics_events
+FAIL  FRESH-TABLE-analytics_daily  P1/P2/P3 核心表存在：analytics_daily（expected=t actual=f）
+PASS  FRESH-TABLE-analytics_job_state  P1/P2/P3 核心表存在：analytics_job_state
+PASS  FRESH-TABLE-schema_migrations  P1/P2/P3 核心表存在：schema_migrations
+PASS  FRESH-SEED-USERS  seed 用户数 >= 3（3）
+PASS  FRESH-SEED-WORKS  seed 作品数 >= 1（16）
+PASS  FRESH-LOGIN-linjian  seed 账号可登录：linjian
+PASS  FRESH-LOGIN-mingjing  seed 账号可登录：mingjing
+PASS  FRESH-LOGIN-admin  seed 账号可登录：admin
+PASS  FRESH-HEALTHZ  /healthz 返回 200
+FAIL  FRESH-HEALTHZ-INSTANCE  /healthz 实例 ID 不一致
+PASS  FRESH-HEALTHZ-NO-SECRET  /healthz 不含密码/secret 字段
+PASS  SUITE-yaji-smoke  子套件 yaji-smoke 严格通过（exit 0）
+PASS  SUITE-p2-e2e  子套件 p2-e2e 严格通过（exit 0）
+PASS  SUITE-p3-e2e  子套件 p3-e2e 严格通过（exit 0）
+PASS  SUITE-p2-mirror-e2e  子套件 p2-mirror-e2e 严格通过（exit 0）
+PASS  SUITE-p3-e2e  子套件 p3-e2e 严格通过（exit 0）
+FAIL  SUITE-p2-mirror-e2e  子套件 p2-mirror-e2e 失败（exit 2）（log=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/docs/verification/p4/20261202T082600Z-baseline/fresh-e2e/logs/p2-mirror-e2e.log）
+PASS  MIRROR-LIVE-CATALOG  源站 catalog 有公开包（@linjian/archived-sample）
+PASS  MIRROR-LIVE-UP  yaji-mirror proxy 就绪（127.0.0.1:57032）
+PASS  MIRROR-LIVE-PACKUMENT  镜像 packument 与源站同构（版本集合一致）
+PASS  MIRROR-LIVE-PROTOCOL  镜像响应带 X-Yaji-Protocol: 1
+PASS  MIRROR-LIVE-NO-COOKIE  镜像不向访客下发 Set-Cookie
+PASS  MIRROR-LIVE-NO-TOKEN  镜像响应不泄漏管理 token
+PASS  MIRROR-LIVE-DIST  镜像 dist 与源站字节一致（sha256=3ce2df74850f…，size=160）
+PASS  MIRROR-LIVE-PURGE-401  镜像 purge 错误 token 返回 401
+FAIL  MIRROR-LIVE-PURGE-200  镜像 purge 正确 token 返回 200（expected=200 actual=400）
+PASS  ISO-STACK-CLEANUP  隔离栈清理完成（container/volume/network 无残留）

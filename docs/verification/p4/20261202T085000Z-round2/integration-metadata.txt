@@ -1,0 +1,6 @@
+cmd: YAJI_TEST_ISOLATION=1 YAJI_TEST_RUN_ID=round2 bash scripts/test-integration.sh
+started=2026-12-02T08:50:47Z
+commit=3b2c6361de6e69f8e6b8c0123495875c5da0c4fc
+go=go version go1.27.4 darwin/arm64
+exitCode=1
+finished=2026-12-02T08:52:19Z

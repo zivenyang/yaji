@@ -1,0 +1,26 @@
+script=migration-drill.sh
+runId=migration-drill
+mode=live
+startedAt=2026-12-02T09:16:11Z
+gitCommit=da865c664306fa593a6cef300a9492fa485730a0
+gitBranch=p4-ga
+pgImage=postgres:16-alpine
+migrationsDir=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/backend/migrations
+evidenceDir=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/docs/verification/p4/20261202T090800Z-final/migration-drill/migration
+go=/tmp/go1.27.4/bin/go
+docker=/usr/local/bin/docker
+tableCounts.works=2
+tableCounts.workVersions=2
+tableCounts.issues=1
+tableCounts.reports=1
+tableCounts.notifications=1
+tableCounts.workStatsDaily=1
+tableCounts.works=2
+tableCounts.workVersions=2
+tableCounts.issues=1
+tableCounts.reports=1
+tableCounts.notifications=1
+tableCounts.workStatsDaily=1
+finishedAt=2026-12-02T09:16:22Z
+pass=71 fail=0 skip=0 blocked=0 checks=71
+result=PASS

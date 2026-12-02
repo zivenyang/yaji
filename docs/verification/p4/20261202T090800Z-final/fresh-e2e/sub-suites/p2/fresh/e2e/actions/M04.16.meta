@@ -1,0 +1,16 @@
+{
+  "id": "M04.16",
+  "label": "所有者软删 Issue（204→404/列表消失）",
+  "method": "GET",
+  "path": "/api/works/wk_i1nmlcccon02i7l26u8g/issues?limit=100",
+  "httpStatus": "200",
+  "bytes": 1423,
+  "sha256": "96d0565339ab4ca59d0d5b450da751f189455c15e646fa402f912c5c3f46f427",
+  "headers": {
+    "cache-control": "public, max-age=30, must-revalidate",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "1423"
+  },
+  "storedBytes": 2039,
+  "storedSha256": "002f43be4888eb528dc973c9d4c936bf6b9ec24eef25ccf637111ebdeac5e129"
+}

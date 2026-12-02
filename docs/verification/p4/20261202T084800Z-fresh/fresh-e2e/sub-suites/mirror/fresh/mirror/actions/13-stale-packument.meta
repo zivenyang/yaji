@@ -1,0 +1,18 @@
+{
+  "id": "13-stale-packument",
+  "label": "origin 不可达 stale",
+  "httpStatus": "200",
+  "bodyBytes": 701,
+  "bodySha256": "f16fe1433583833ede19f9e7442450daaf01f078b69b9b669da8cbc607414256",
+  "headers": {
+    "cache-control": "public, max-age=0, must-revalidate",
+    "content-length": "701",
+    "content-type": "application/json; charset=utf-8",
+    "etag": "\"pkg-p2-mirror-demo\"",
+    "warning": "110 - \"Response is Stale\"",
+    "x-yaji-mirror": "proxy",
+    "x-yaji-origin": "http://127.0.0.1:57555",
+    "x-yaji-protocol": "1",
+    "x-yaji-stale": "1"
+  }
+}

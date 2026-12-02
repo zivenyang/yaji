@@ -1,0 +1,5 @@
+cmd=docker exec yaji-app-1 /app/yaji-admin cleanup -json (default dry-run)
+cmd=docker exec yaji-app-1 /app/yaji-gc-blobs -mode gc|orphans|reconcile (default dry-run)
+result=retention candidates notifications=0/audit disabled/tickets=243/uploads=0; gc candidates etc.
+known_dev_integrity=orphans dry-run reports 22 missing blob rows referenced by 2 private pre-P4 test works; pre-existed in backup v2; no auto-delete.
+exitCode=0

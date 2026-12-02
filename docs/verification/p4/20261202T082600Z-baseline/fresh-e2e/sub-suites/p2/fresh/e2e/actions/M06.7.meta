@@ -1,0 +1,15 @@
+{
+  "id": "M06.7",
+  "label": "处置 resolved 不自动下架/关闭 + 提交者见结论",
+  "method": "GET",
+  "path": "/api/works/wk_ig0s4sq7phpf0080nr80/issues/1",
+  "httpStatus": "200",
+  "bytes": 2155,
+  "sha256": "d4ee6d75a29693defcc79626bd5ae56b74ca8b177b450a5a2a06ad6440d5f534",
+  "headers": {
+    "cache-control": "public, max-age=30, must-revalidate",
+    "content-type": "application/json; charset=utf-8"
+  },
+  "storedBytes": 3042,
+  "storedSha256": "c85b2ad5696daaee10b6549ec6a9466d09616502b2879973edcbb8ba00046902"
+}

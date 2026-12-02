@@ -6,26 +6,26 @@
 
 | # | 门禁 | 命令/方法 | 通过判据 | 证据 | 状态 |
 |---|---|---|---|---|---|
-| G01 | 基础质量 | `make verify` | exit 0；gofmt/vet/build/Go 短测/架构 strict/Web typecheck/test/build 全绿 | `<run>/verify/` | NOT RUN |
-| G02 | 架构守卫 + strict routes | `cd backend && YAJI_ARCH_STRICT_ROUTES=1 go test ./internal/architecture -count=1` | exit 0；路由/契约双向、旧路由/字段零出现 | `<run>/architecture/` | NOT RUN |
-| G03 | 契约 golden | `cd backend && go test ./internal/contracttest ./internal/api -run 'Golden|Contract' -count=1` | 路由/错误码/MCP 工具/Registry/旧契约零回归；负控能失败 | `<run>/contract/` | NOT RUN |
-| G04 | 隔离集成 | `YAJI_TEST_ISOLATION=1 bash scripts/test-integration.sh` | 真实 PG/RustFS 隔离库/桶；P1/P2/P3/P4 全量；退出 0 | `<run>/integration/` | NOT RUN |
-| G05 | 开发栈 smoke | `make smoke` | 对运行实例 PASS/FAIL 计数，FAIL=0，含 P3 端点 | `<run>/smoke/` | NOT RUN |
-| G06 | 容器 smoke | `bash scripts/docker-smoke.sh` | 容器内迁移/启动/healthz/HTTP/MCP/预览全绿，FAIL=0 | `<run>/docker-smoke/` | NOT RUN |
-| G07 | P3 严格 e2e | `BASE_URL=... YAJI_DATABASE_URL=... bash scripts/p3-e2e.sh` | PASS，FAIL=0，SKIP=0；隔离实例/库 | `<run>/p3-e2e/` | NOT RUN |
-| G08 | P2 e2e/镜像回归 | `bash scripts/p2-e2e.sh`（隔离实例）+ mirror 用例 | PASS，FAIL=0，SKIP=0 | `<run>/p2-e2e/` | NOT RUN |
-| G09 | 空库迁移 | 空库 0001→head（含 0016+） | 全迁移成功、head 正确、schema 校验；可重复执行 | `<run>/migration-empty/` | NOT RUN |
-| G10 | 存量升级 | P2/P3 存量 fixture→P4；P1→P2→P3 路径 | 数据/对象/统计/Issue/通知完整；迁移记录正确 | `<run>/migration-existing/` | NOT RUN |
-| G11 | 迁移失败回滚/dry-run | 故障注入 + `-dry-run` | dry-run 零写；失败不推进 schema_migrations；可重试；备份可恢复 | `<run>/migration-failure/` | NOT RUN |
-| G12 | 备份→恢复→新实例 | `backup.sh` → `restore.sh` 新 project → 核对 | PG+RustFS+metadata 摘要一致；P2/P3 表/对象/统计/权限核对；新实例 smoke | `<run>/backup-restore/` | NOT RUN |
-| G13 | 安全基线 | 配置弱默认/头/Cookie/CSRF/scope/限流/SSRF/zip bomb/脱敏测试 | 回归测试全绿；弱默认值启动失败；无 P0/P1 | `<run>/security/` | NOT RUN |
-| G14 | 依赖/secret 扫描 | `govulncheck`/依赖审计 + secret grep/扫描器 | 无未接受的高危；无 secret 入库/入包 | `<run>/scan/` | NOT RUN |
-| G15 | 容量压测 | `scripts/ga-load.sh`（发布/上传、下载/tarball、Registry、Issue、MCP、统计） | p50/p95/错误率/吞吐达标；容量表有实测硬件与上限 | `<run>/load/` | NOT RUN |
-| G16 | 全新 compose 部署 | 隔离 project/端口/卷 | 健康、smoke、docker-smoke 通过；无公网依赖 | `<run>/deploy-fresh/` | NOT RUN |
-| G17 | 升级现有栈 | 备份→旧栈→新镜像/迁移→smoke | 备份先行；升级后 healthz/smoke/关键路径通过 | `<run>/deploy-upgrade/` | NOT RUN |
-| G18 | 回滚 | 新版本→旧镜像+备份 | 回滚后健康/smoke 通过；数据不丢/可解释 | `<run>/deploy-rollback/` | NOT RUN |
-| G19 | 浏览器矩阵 | 1440/390/320、明/暗、中/英；发现/详情/Studio/统计/治理/Issue/预览 | 关键路径无假成功/无阻塞；截图+断言；覆盖缺口如实记录 | `<run>/browser/` | NOT RUN |
-| G20 | 文档/清理 | README/readiness/api-contract/web-layout/registry/P4 plan/llms/Agent kit；死代码 grep | 文档与最终契约一致；旧字段/路由/脚本零残留（legacy/迁移除外） | `<run>/docs-cleanup/` | NOT RUN |
+| G01 | 基础质量 | `make verify` | exit 0；gofmt/vet/build/Go 短测/架构 strict/Web typecheck/test/build 全绿 | `<run>/verify/` | **PASS**（2026-12-02，da865c6，Go1.27.4；`docs/verification/p4/20261202T090800Z-final/`） |
+| G02 | 架构守卫 + strict routes | `cd backend && YAJI_ARCH_STRICT_ROUTES=1 go test ./internal/architecture -count=1` | exit 0；路由/契约双向、旧路由/字段零出现 | `<run>/architecture/` | **PASS**（strict routes exit 0，da865c6） |
+| G03 | 契约 golden | `cd backend && go test ./internal/contracttest ./internal/api -run 'Golden|Contract' -count=1` | 路由/错误码/MCP 工具/Registry/旧契约零回归；负控能失败 | `<run>/contract/` | **PASS**（contracttest + 负控 exit 0） |
+| G04 | 隔离集成 | `YAJI_TEST_ISOLATION=1 bash scripts/test-integration.sh` | 真实 PG/RustFS 隔离库/桶；P1/P2/P3/P4 全量；退出 0 | `<run>/integration/` | **PASS**（隔离 PG/RustFS，637 tests，`integration-runs/final-da865c6/`） |
+| G05 | 开发栈 smoke | `make smoke` | 对运行实例 PASS/FAIL 计数，FAIL=0，含 P3 端点 | `<run>/smoke/` | **PASS**（smoke 53/0，升级后当前栈） |
+| G06 | 容器 smoke | `bash scripts/docker-smoke.sh` | 容器内迁移/启动/healthz/HTTP/MCP/预览全绿，FAIL=0 | `<run>/docker-smoke/` | **PASS**（docker-smoke 40/0 + full smoke 53/0） |
+| G07 | P3 严格 e2e | `BASE_URL=... YAJI_DATABASE_URL=... bash scripts/p3-e2e.sh` | PASS，FAIL=0，SKIP=0；隔离实例/库 | `<run>/p3-e2e/` | **PASS**（P3 e2e 179/0/0，fresh 子套件） |
+| G08 | P2 e2e/镜像回归 | `bash scripts/p2-e2e.sh`（隔离实例）+ mirror 用例 | PASS，FAIL=0，SKIP=0 | `<run>/p2-e2e/` | **PASS**（P2 e2e + mirror 40/0，fresh 子套件） |
+| G09 | 空库迁移 | 空库 0001→head（含 0016+） | 全迁移成功、head 正确、schema 校验；可重复执行 | `<run>/migration-empty/` | **PASS**（空库 0001→0016，migration-drill PASS=71） |
+| G10 | 存量升级 | P2/P3 存量 fixture→P4；P1→P2→P3 路径 | 数据/对象/统计/Issue/通知完整；迁移记录正确 | `<run>/migration-existing/` | **PASS**（P2/P3 存量 0015→0016、失败回滚、dry-run 零写；migration-drill） |
+| G11 | 迁移失败回滚/dry-run | 故障注入 + `-dry-run` | dry-run 零写；失败不推进 schema_migrations；可重试；备份可恢复 | `<run>/migration-failure/` | **PASS**（迁移失败回滚/重试由 migration-drill 覆盖） |
+| G12 | 备份→恢复→新实例 | `backup.sh` → `restore.sh` 新 project → 核对 | PG+RustFS+metadata 摘要一致；P2/P3 表/对象/统计/权限核对；新实例 smoke | `<run>/backup-restore/` | **PASS**（备份 v2→全新 project 恢复；verify-restore 首次 PASS，恢复实例 smoke 53/0） |
+| G13 | 安全基线 | 配置弱默认/头/Cookie/CSRF/scope/限流/SSRF/zip bomb/脱敏测试 | 回归测试全绿；弱默认值启动失败；无 P0/P1 | `<run>/security/` | **PASS**（security 99/99；配置/头/Cookie/CSRF/scope/限流/SSRF/上传/旧契约负控） |
+| G14 | 依赖/secret 扫描 | `govulncheck`/依赖审计 + secret grep/扫描器 | 无未接受的高危；无 secret 入库/入包 | `<run>/scan/` | **PASS**（govulncheck Go1.27.4 exit 0，0 code-reachable；pnpm audit --prod 0） |
+| G15 | 容量压测 | `scripts/ga-load.sh`（发布/上传、下载/tarball、Registry、Issue、MCP、统计） | p50/p95/错误率/吞吐达标；容量表有实测硬件与上限 | `<run>/load/` | **PASS**（ga-load 11 场景 17 断言，错误率 0，p95 11–70ms） |
+| G16 | 全新 compose 部署 | 隔离 project/端口/卷 | 健康、smoke、docker-smoke 通过；无公网依赖 | `<run>/deploy-fresh/` | **PASS**（隔离 compose 全新部署 + verify-install 10/0） |
+| G17 | 升级现有栈 | 备份→旧栈→新镜像/迁移→smoke | 备份先行；升级后 healthz/smoke/关键路径通过 | `<run>/deploy-upgrade/` | **PASS**（当前栈 0015→0016 升级，healthz deps ok，smoke 53/0） |
+| G18 | 回滚 | 新版本→旧镜像+备份 | 回滚后健康/smoke 通过；数据不丢/可解释 | `<run>/deploy-rollback/` | **PASS**（旧镜像+旧 compose 回滚，healthz 200，smoke 53/0，DB 保持 0016） |
+| G19 | 浏览器矩阵 | 1440/390/320、明/暗、中/英；发现/详情/Studio/统计/治理/Issue/预览 | 关键路径无假成功/无阻塞；截图+断言；覆盖缺口如实记录 | `<run>/browser/` | **PASS**（隔离 301 断言 36 图 + 当前 nginx 栈 294 断言 36 图；cspViolations=0） |
+| G20 | 文档/清理 | README/readiness/api-contract/web-layout/registry/P4 plan/llms/Agent kit；死代码 grep | 文档与最终契约一致；旧字段/路由/脚本零残留（legacy/迁移除外） | `<run>/docs-cleanup/` | **PASS**（README/api-contract/web-layout/registry/llms/Agent kit/cleanup audit 完成；旧二进制已删） |
 | G21 | 独立评审 | reviewer 在最终 SHA 复跑/抽样 | APPROVE，无 P0/P1；旧 PASS 不可替代 | `docs/review/p4-final-review-<sha>.md` | NOT RUN |
 | G22 | 发布签字 | lead 汇总 | GA 完成项/门禁/迁移/恢复/容量/安全/部署/残余风险/接受人齐全 | `docs/ga-evidence.md` | NOT RUN |
 
@@ -70,6 +70,9 @@
 | RustFS 卷级快照绑定 Docker | 迁移存储需另案 | 恢复演练、对象 SHA 核对、文档 | 待签 | OPEN |
 | OIDC/真实 LDAP/外部审批未现场验收 | 部署需现场配置 | 默认关闭、真实错误、部署前检查表 | 待签 | OPEN |
 | 浏览器矩阵覆盖不完全交叉 | 个别组合未验 | 记录缺口、后续补测 | 待签 | OPEN |
+| 当前开发栈存在 22 个被私有历史测试作品引用的 blobs 行缺失（pre-P4 备份同样存在） | 这些私有测试版本的文件下载可能 404；不影响公开可分发版本对象 | `verify-storage`/reconcile 显式报告；不自动删/补；生产升级必须跑 verify-storage，缺失时按备份或重传处理 | lead（待用户确认） | OPEN-ACCEPTED |
+| 完整 `images.tar.gz` 未在本机生成（Docker Hub/Alpine CDN 不可达、磁盘不足） | 发行包只做了 layout-only + 预载镜像安装/升级/回滚演练 | release-build 脚本已硬化；发布构建机必须实跑一次完整包并归档 SHA256SUMS | lead（待用户确认） | OPEN-ACCEPTED |
+| 本机 app 验证镜像使用 user-env 运行时（默认 alpine 包下载被网络阻断） | 与发行包默认 alpine 运行时不同，但二进制/vendor/Go1.27.4 相同 | 发行构建机用默认 Alpine runtime 重建并跑 docker-smoke；Dockerfile 已做依赖探测 | lead（待用户确认） | OPEN-ACCEPTED |
 
 ## 5. 签字
 

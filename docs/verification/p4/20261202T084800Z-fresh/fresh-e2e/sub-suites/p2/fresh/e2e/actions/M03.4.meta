@@ -1,0 +1,17 @@
+{
+  "id": "M03.4",
+  "label": "指派后参与者可读",
+  "method": "GET",
+  "path": "/api/works/wk_9kf327f1koaudvdcebrg/issues/3",
+  "httpStatus": "200",
+  "bytes": 1150,
+  "sha256": "e45ba87264a77e73ef80234c19239e4233e26b1b29e6211df4b9d39e40a67539",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "1150"
+  },
+  "storedBytes": 1628,
+  "storedSha256": "851648e58c828312a80dfc977de4a6064978f1adf7c14d8e14249d6a93c26a05"
+}

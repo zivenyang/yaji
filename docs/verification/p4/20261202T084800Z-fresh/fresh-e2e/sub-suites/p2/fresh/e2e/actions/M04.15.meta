@@ -1,0 +1,17 @@
+{
+  "id": "M04.15",
+  "label": "fixedVersionId：不存在 404 version_not_found、合格版本回填",
+  "method": "PATCH",
+  "path": "/api/works/wk_9kf327f1koaudvdcebrg/issues/5",
+  "httpStatus": "200",
+  "bytes": 826,
+  "sha256": "244c99f7a56e1fc8659571e39a6ae6450e4056fe26904e9e8947674ce2440b34",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "826"
+  },
+  "storedBytes": 1099,
+  "storedSha256": "872feca1389ada62cb2ef0983b634eee300447d01d0967a2dc5f1f60db0a428b"
+}

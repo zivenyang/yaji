@@ -1,0 +1,15 @@
+{
+  "id": "M01.7",
+  "label": "匿名 WorkCard issues.openCount ≥1",
+  "method": "GET",
+  "path": "/api/works/wk_pq3f7os641s2rov5ks7g",
+  "httpStatus": "200",
+  "bytes": 3742,
+  "sha256": "1ee18de2aaf59e3469ad169064226c5c0c0eaf082457b5362851ecbd6ad59f4b",
+  "headers": {
+    "cache-control": "public, max-age=30, must-revalidate",
+    "content-type": "application/json; charset=utf-8"
+  },
+  "storedBytes": 4796,
+  "storedSha256": "b1cc91c504dae12d4694490a78ae2ef58a6c75750095d95c0194e345951fabe5"
+}

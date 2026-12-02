@@ -1,0 +1,8 @@
+gate=fresh-e2e
+result=FAIL
+exitCode=1
+pass=38
+fail=4
+skip=0
+finished=2026-12-02T08:41:18Z
+evidence=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/docs/verification/p4/20261202T082600Z-baseline/fresh-e2e

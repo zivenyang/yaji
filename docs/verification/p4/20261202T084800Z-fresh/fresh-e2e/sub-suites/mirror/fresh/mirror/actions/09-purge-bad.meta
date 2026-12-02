@@ -1,0 +1,15 @@
+{
+  "id": "09-purge-bad",
+  "label": "purge 错误 token",
+  "httpStatus": "401",
+  "bodyBytes": 92,
+  "bodySha256": "dff4bb40c3172871349dfe2f2159d2bf751f54708d02bd86561bf70b4c3da612",
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    "x-yaji-mirror": "proxy",
+    "x-yaji-origin": "http://127.0.0.1:57555",
+    "x-yaji-protocol": "1",
+    "content-length": "92"
+  }
+}

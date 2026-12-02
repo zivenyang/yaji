@@ -1,0 +1,46 @@
+{
+  "dryRun": true,
+  "startedAt": "2026-12-02T09:08:58.299507634Z",
+  "finishedAt": "2026-12-02T09:08:58.308278259Z",
+  "notifications": {
+    "job": "notifications",
+    "enabled": true,
+    "cutoff": "2026-06-05T09:08:58.299507634Z",
+    "candidates": 0,
+    "selected": 0,
+    "deleted": 0,
+    "failed": 0,
+    "remaining": 0
+  },
+  "audit": {
+    "job": "audit",
+    "enabled": false,
+    "cutoff": "0001-01-01T00:00:00Z",
+    "candidates": 0,
+    "selected": 0,
+    "deleted": 0,
+    "failed": 0,
+    "remaining": 0,
+    "skipped": true
+  },
+  "tickets": {
+    "job": "tickets",
+    "enabled": true,
+    "cutoff": "2026-12-01T09:08:58.299507634Z",
+    "candidates": 243,
+    "selected": 0,
+    "deleted": 0,
+    "failed": 0,
+    "remaining": 0
+  },
+  "uploads": {
+    "job": "uploads",
+    "enabled": true,
+    "cutoff": "2026-12-01T09:08:58.299507634Z",
+    "candidates": 0,
+    "selected": 0,
+    "deleted": 0,
+    "failed": 0,
+    "remaining": 0
+  }
+}

@@ -1,0 +1,6 @@
+PASS  DOCKER-SMOKE-UP  compose stack app/frontend 健康（frontend 127.0.0.1:63377）
+PASS  DOCKER-SMOKE-HEALTHZ  frontend /healthz 200
+PASS  DOCKER-SMOKE-INSTANCE  实例 ID 与本 project 一致
+PASS  DOCKER-SMOKE-SEED  隔离栈 seed 完成
+PASS  DOCKER-SMOKE-RUN  scripts/docker-smoke.sh 严格通过（PASS 计数见 logs/docker-smoke.log）
+PASS  DOCKER-SMOKE-CLEANUP  隔离 compose project 已清理（container/volume/network 零残留）

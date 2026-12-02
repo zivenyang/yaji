@@ -1,0 +1,16 @@
+{
+  "id": "M08.7",
+  "label": "版本隔离/恢复（quarantined）",
+  "method": "POST",
+  "path": "/api/admin/works/wk_ujfjkmd106na6q0ht3ng/versions/ver_k2u6lp8dg8qj9ne120s0/restore",
+  "httpStatus": "200",
+  "bytes": 2001,
+  "sha256": "46baa3bd14ae7df4a755a38ab9beeed38ac3b4f943af46d742e8d6ff4583df87",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "2001"
+  },
+  "storedBytes": 2785,
+  "storedSha256": "020ad6a93a3481951a3cb406d9628712502dc10c953d7428a86a06dd84000ccc"
+}

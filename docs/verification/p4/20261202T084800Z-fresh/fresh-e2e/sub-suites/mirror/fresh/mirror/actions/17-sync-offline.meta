@@ -1,0 +1,16 @@
+{
+  "id": "17-sync-offline",
+  "label": "sync 断网可读",
+  "httpStatus": "200",
+  "bodyBytes": 701,
+  "bodySha256": "f16fe1433583833ede19f9e7442450daaf01f078b69b9b669da8cbc607414256",
+  "headers": {
+    "cache-control": "public, max-age=30, must-revalidate",
+    "content-length": "701",
+    "content-type": "application/json; charset=utf-8",
+    "etag": "\"pkg-p2-mirror-demo\"",
+    "x-yaji-mirror": "sync",
+    "x-yaji-origin": "http://127.0.0.1:57555",
+    "x-yaji-protocol": "1"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "id": "M10.2",
+  "label": "admin overview 新计数、无 quality",
+  "method": "GET",
+  "path": "/api/admin/overview",
+  "httpStatus": "200",
+  "bytes": 206,
+  "sha256": "e0d4707fddf7fdedc1983ac4896e7e743457600deb97c7ea3148d4aa3998d8c3",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "206"
+  },
+  "storedBytes": 260,
+  "storedSha256": "3d27b3d2309c68f47f0a8ef5fabcb35af922e46544754a00e6405cf355639fe7"
+}

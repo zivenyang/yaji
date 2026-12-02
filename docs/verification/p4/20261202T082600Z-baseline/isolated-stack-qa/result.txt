@@ -1,0 +1,8 @@
+gate=isolated-stack-qa
+result=BLOCKED
+exitCode=3
+pass=0
+fail=1
+skip=0
+finished=2026-12-02T08:32:03Z
+evidence=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/docs/verification/p4/20261202T082600Z-baseline/isolated-stack-qa

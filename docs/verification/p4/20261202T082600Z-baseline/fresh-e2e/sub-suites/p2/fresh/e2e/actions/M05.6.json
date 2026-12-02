@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "forbidden",
+    "message": "只有作品所有者可以执行该管理操作",
+    "details": {},
+    "operationId": "op_3152t3f8tjli0m21r99g"
+  }
+}

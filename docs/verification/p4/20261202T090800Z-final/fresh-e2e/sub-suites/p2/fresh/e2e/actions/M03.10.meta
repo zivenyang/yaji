@@ -1,0 +1,16 @@
+{
+  "id": "M03.10",
+  "label": "内部 Issue 不泄漏到匿名 openCount",
+  "method": "GET",
+  "path": "/api/works/wk_i1nmlcccon02i7l26u8g",
+  "httpStatus": "200",
+  "bytes": 4004,
+  "sha256": "c4302d8a8a7b989e8fb91e031ac7dfdd3b1bab8feabd661366876a4e02a6d057",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization"
+  },
+  "storedBytes": 5253,
+  "storedSha256": "23fde808eb77c2a9975b15f772f584d42d871a2269b7ccc393b937148b8e6416"
+}

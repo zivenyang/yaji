@@ -1,0 +1,16 @@
+{
+  "id": "M05.10",
+  "label": "work issues_visibility=internal 时管理员治理 404",
+  "method": "PATCH",
+  "path": "/api/works/wk_i1nmlcccon02i7l26u8g",
+  "httpStatus": "200",
+  "bytes": 1287,
+  "sha256": "a1c58ad9f48226cc78d59a62c92fa5f9b62238d404e9e74c29fe7a5ae4526af5",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "1287"
+  },
+  "storedBytes": 1616,
+  "storedSha256": "de5cd4fb02f49b299841b18cf6474340d2f4638fd38732aacff28fb2614e00c7"
+}

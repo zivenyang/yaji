@@ -1,0 +1,13 @@
+# 实际执行命令与退出码（runId=20261202T085000Z-round2，HEAD 3b2c636 + migrate 测试修复）
+
+make-verify | PATH=/tmp/go1.27.4/bin:$PATH make verify | exit=0 | evidence=make-verify/
+fresh-e2e | GA_RUN_ID=20261202T085000Z-round2 bash scripts/ga-fresh-e2e.sh | exit=0 | evidence=fresh-e2e/（43/43）
+security | GA_RUN_ID=20261202T085000Z-round2 bash scripts/ga-security.sh | exit=0 | evidence=security/（99/99）
+integration | PATH=/tmp/go1.27.4/bin:$PATH YAJI_TEST_ISOLATION=1 YAJI_TEST_RUN_ID=round2b bash scripts/test-integration.sh | exit=0 | evidence=integration-round2b/（637 PASS / 0 FAIL；规范脚本证据 docs/verification/p1-remediation/integration-runs/round2b/）
+migration-drill | PATH=/tmp/go1.27.4/bin:$PATH YAJI_P4_EVIDENCE_ROOT=<run> YAJI_P4_RUN_ID=migration-drill bash scripts/migration-drill.sh | exit=0 | evidence=migration-drill/migration/（PASS 71 FAIL 0）
+load | GA_RUN_ID=20261202T085000Z-round2 bash scripts/ga-load.sh | exit=0 | evidence=load/（11 场景全 PASS；metrics.json）
+browser | GA_RUN_ID=20261202T085000Z-round2 bash scripts/ga-browser.sh | exit=0 | evidence=browser/（301 断言；36 截图；0 CSP/console 错误）
+govulncheck | cd backend && PATH=/tmp/go1.27.4/bin:$PATH /tmp/p4-bin/govulncheck ./... | exit=0 | evidence=govulncheck/（No vulnerabilities found；代码可达 0）
+pnpm-audit | cd web && pnpm audit --prod | exit=0 | evidence=pnpm-audit/（No known vulnerabilities found）
+
+NOT RUN: backup/restore（待 lead 升级后由 data-ops 执行）；compose 部署/升级/回滚、docker-smoke（release-ops 门禁，Alpine CDN 不可达改本地 runtime image）。

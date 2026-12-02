@@ -1,0 +1,16 @@
+{
+  "id": "S04_login_admin",
+  "label": "管理员登录（admin）",
+  "method": "POST",
+  "path": "/api/auth/login",
+  "httpStatus": "200",
+  "bytes": 256,
+  "sha256": "37582b8736c320a78c0b4dc588aeadb4d36ec3372007a65693fa038b91a939c1",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "256"
+  },
+  "storedBytes": 275,
+  "storedSha256": "b644a95fca2b2cf16b1e20699ec3b8679dc3b5b6c1250b4583af94477e666943"
+}

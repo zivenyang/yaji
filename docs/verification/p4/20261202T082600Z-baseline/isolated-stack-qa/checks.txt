@@ -1,0 +1,2 @@
+FAIL  ISO-STACK-BUILD  当前工作树 go build 失败（rc=1）（log=/var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-qa-b56c2bb5/build.log）
+PASS  ISO-STACK-CLEANUP  隔离栈清理完成（container/volume/network 无残留）

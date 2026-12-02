@@ -1,0 +1,16 @@
+{
+  "id": "M09.11",
+  "label": "owner 管理需 yaji:publish scope（缺 scope 403 且无副作用）",
+  "method": "GET",
+  "path": "/api/issues/iss_fm7dvh33tu1hd9165cs0",
+  "httpStatus": "200",
+  "bytes": 2148,
+  "sha256": "6396b099909ee5636a36d1cb17bff4323501ac08956b60fac9ce63c6b527e7e2",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization"
+  },
+  "storedBytes": 3035,
+  "storedSha256": "db2588f2d4f80694f298fde4859155643765067b9443f8103470aa10fbf0f2f7"
+}

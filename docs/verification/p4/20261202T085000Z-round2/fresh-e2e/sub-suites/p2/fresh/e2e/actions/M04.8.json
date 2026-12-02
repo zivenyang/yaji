@@ -1,0 +1,22 @@
+{
+  "items": [
+    {
+      "id": "lbl_2i39t2tanvura3epuh00",
+      "name": "bug",
+      "color": "d73a4a",
+      "description": "功能异常或缺陷"
+    },
+    {
+      "id": "lbl_pv0m36hcrtc16sojgbfg",
+      "name": "enhancement",
+      "color": "a2eeef",
+      "description": "新功能或改进建议"
+    },
+    {
+      "id": "lbl_pup104mn9rp75apqa7dg",
+      "name": "question",
+      "color": "d876e3",
+      "description": "使用问题或疑问"
+    }
+  ]
+}

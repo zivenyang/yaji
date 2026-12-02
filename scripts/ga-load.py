@@ -273,10 +273,14 @@ def main():
 
     created = []
     created_lock = threading.Lock()
+    publish_seq = [0]
 
     def sc_publish():
+        with created_lock:
+            publish_seq[0] += 1
+            seq = publish_seq[0]
         st, body = user.request("POST", "/api/works",
-                                {"title": f"P4 压测发布 {int(time.time()*1000)}", "summary": "load"},
+                                {"title": f"P4 压测发布 {int(time.time())}-{seq}-{os.urandom(4).hex()}", "summary": "load"},
                                 headers={"X-CSRF-Token": csrf})
         if st in (200, 201):
             wid = jget(body, "id") or jget(body, "work", "id")

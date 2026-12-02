@@ -1,0 +1,16 @@
+{
+  "id": "M04.13",
+  "label": "时间线事件完整",
+  "method": "GET",
+  "path": "/api/works/wk_9kf327f1koaudvdcebrg/issues/5",
+  "httpStatus": "200",
+  "bytes": 3231,
+  "sha256": "6ac9fce8fb770ca2754f1a8ba6b94921803db5e71ce3abedb155724f03aa6a56",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization"
+  },
+  "storedBytes": 4703,
+  "storedSha256": "ca957a1ebedb08da8bb58f62e2aa40b9d08988eea12731f17feaf18ad92e9af5"
+}

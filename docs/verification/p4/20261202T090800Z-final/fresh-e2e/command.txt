@@ -1,0 +1,6 @@
+runId=20261202T090800Z-final
+out=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p4-ga/docs/verification/p4/20261202T090800Z-final
+yaji-smoke | ga_with_stack_env /var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-fresh-d4465547/bin/yaji-smoke | exit=0 | at=2026-12-02T09:12:21Z
+p2-e2e | ga_with_stack_env bash scripts/p2-e2e.sh | exit=0 | at=2026-12-02T09:12:36Z
+p3-e2e | ga_with_stack_env bash scripts/p3-e2e.sh | exit=0 | at=2026-12-02T09:12:46Z
+p2-mirror-e2e | ga_with_stack_env bash scripts/p2-mirror-e2e.sh | exit=0 | at=2026-12-02T09:14:29Z

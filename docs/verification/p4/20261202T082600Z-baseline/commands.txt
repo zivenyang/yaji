@@ -1,0 +1,9 @@
+zip-boundary-tests | 0 bash -c cd backend && go test ./internal/artifacts -run "TestZipSecurity|TestAnalyze12Point5MiBZip|TestBuildZipDeterministic|TestAnalyzeLimits" -count=1 -v | exit=bash -c cd backend && go test ./internal/artifacts -run "TestZipSecurity|TestAnalyze12Point5MiBZip|TestBuildZipDeterministic|TestAnalyzeLimits" -count=1 -v
+zip-boundary-tests | 0 bash -c cd backend && go test ./internal/artifacts -run "TestZipSecurity|TestAnalyze12Point5MiBZip|TestBuildZipDeterministic|TestAnalyzeLimits" -count=1 -v | exit=bash -c cd backend && go test ./internal/artifacts -run "TestZipSecurity|TestAnalyze12Point5MiBZip|TestBuildZipDeterministic|TestAnalyzeLimits" -count=1 -v
+zip-boundary-tests | 0 bash -c cd backend && go test ./internal/artifacts -run "TestZipSecurity|TestAnalyze12Point5MiBZip|TestBuildZipDeterministic|TestAnalyzeLimits" -count=1 -v | exit=bash -c cd backend && go test ./internal/artifacts -run "TestZipSecurity|TestAnalyze12Point5MiBZip|TestBuildZipDeterministic|TestAnalyzeLimits" -count=1 -v
+yaji-smoke | 0 ga_with_stack_env /var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-fresh-cd0213eb/bin/yaji-smoke | exit=ga_with_stack_env /var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-fresh-cd0213eb/bin/yaji-smoke
+p2-e2e | 0 ga_with_stack_env bash scripts/p2-e2e.sh | exit=ga_with_stack_env bash scripts/p2-e2e.sh
+p3-e2e | 0 ga_with_stack_env bash scripts/p3-e2e.sh | exit=ga_with_stack_env bash scripts/p3-e2e.sh
+p2-mirror-e2e | 0 ga_with_stack_env bash scripts/p2-mirror-e2e.sh | exit=ga_with_stack_env bash scripts/p2-mirror-e2e.sh
+p3-e2e | 0 ga_with_stack_env bash scripts/p3-e2e.sh | exit=ga_with_stack_env bash scripts/p3-e2e.sh
+p2-mirror-e2e | 2 ga_with_stack_env bash scripts/p2-mirror-e2e.sh | exit=ga_with_stack_env bash scripts/p2-mirror-e2e.sh

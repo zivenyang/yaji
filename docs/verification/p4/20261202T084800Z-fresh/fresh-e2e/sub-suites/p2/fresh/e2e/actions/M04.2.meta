@@ -1,0 +1,17 @@
+{
+  "id": "M04.2",
+  "label": "关闭缺 reason 400",
+  "method": "PATCH",
+  "path": "/api/works/wk_9kf327f1koaudvdcebrg/issues/5",
+  "httpStatus": "400",
+  "bytes": 132,
+  "sha256": "5c131418a837b4f1d40dba7953f2eeb9690d628b00300284ebeb28ae8c6f5cd4",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "132"
+  },
+  "storedBytes": 164,
+  "storedSha256": "9410eacdbc283b3a6206f4316c90772e5e9cc5dae093a8a08999ed12a46a105c"
+}

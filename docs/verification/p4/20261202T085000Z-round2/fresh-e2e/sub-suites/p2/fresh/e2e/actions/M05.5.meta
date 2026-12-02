@@ -1,0 +1,17 @@
+{
+  "id": "M05.5",
+  "label": "管理员不能加标签",
+  "method": "PATCH",
+  "path": "/api/works/wk_pq3f7os641s2rov5ks7g/issues/1",
+  "httpStatus": "403",
+  "bytes": 145,
+  "sha256": "61c9bb951c54868934257b5e7c9f4b759e40cf5a7f9e9431588077916c5f1a0a",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "145"
+  },
+  "storedBytes": 177,
+  "storedSha256": "626d32cb595cea851b2c9c906dbde4fffb42135f8cd6dbadede419a10ccd0326"
+}

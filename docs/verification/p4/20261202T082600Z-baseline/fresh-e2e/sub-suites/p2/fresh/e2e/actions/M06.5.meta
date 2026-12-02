@@ -1,0 +1,17 @@
+{
+  "id": "M06.5",
+  "label": "管理员队列含 reporter/internalReason + no-store",
+  "method": "GET",
+  "path": "/api/admin/reports?status=open&limit=100",
+  "httpStatus": "200",
+  "bytes": 1020,
+  "sha256": "7c7c07ebba09a58df580817781bb732a7e940e4a7bebef61a26dbec4873fcd4e",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "1020"
+  },
+  "storedBytes": 1364,
+  "storedSha256": "8a8423f05409b228f7b064f09cfae89c3be8531d4939541f89909109c4b6aa6c"
+}

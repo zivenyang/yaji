@@ -1,0 +1,71 @@
+{
+  "issue": {
+    "id": "iss_4oaj9tkgi7gfor18ca50",
+    "workId": "wk_i1nmlcccon02i7l26u8g",
+    "number": 3,
+    "title": "P2 E2E 内部 Issue 221Z 55135",
+    "body": "内部 Issue 正文",
+    "author": {
+      "id": "usr_seedlinjian",
+      "displayName": "林见"
+    },
+    "state": "open",
+    "stateReason": null,
+    "visibility": "internal",
+    "locked": false,
+    "versionContextId": null,
+    "fixedVersionId": null,
+    "labels": [],
+    "assignees": [
+      {
+        "id": "usr_seedmingjing",
+        "displayName": "明镜"
+      }
+    ],
+    "commentCount": 0,
+    "hidden": false,
+    "createdAt": "2026-12-02T09:12:24.510146Z",
+    "updatedAt": "2026-12-02T09:12:25.158415Z",
+    "editedAt": null,
+    "closedAt": null,
+    "closedBy": null,
+    "capabilities": {
+      "canEdit": false,
+      "canComment": true,
+      "canClose": false,
+      "canReopen": false,
+      "canLock": false,
+      "canManage": false,
+      "canDelete": false,
+      "canSetVisibility": false
+    }
+  },
+  "comments": [],
+  "timeline": [
+    {
+      "id": "evt_otlh16p079oq2pg3f700",
+      "type": "opened",
+      "actor": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "payload": {
+        "number": 3,
+        "visibility": "internal"
+      },
+      "createdAt": "2026-12-02T09:12:24.510146Z"
+    },
+    {
+      "id": "evt_lvdiggdcfbtaapsuegr0",
+      "type": "assigned",
+      "actor": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "payload": {
+        "userId": "usr_seedmingjing"
+      },
+      "createdAt": "2026-12-02T09:12:25.158415Z"
+    }
+  ]
+}

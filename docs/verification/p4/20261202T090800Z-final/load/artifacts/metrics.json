@@ -1,0 +1,142 @@
+{
+  "scenarios": {
+    "health": {
+      "n": 56,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50ms": 3.9,
+      "p95ms": 14.0,
+      "p99ms": 14.8,
+      "rps": 1360.3,
+      "maxP95ms": 500,
+      "maxErrRate": 0.01,
+      "result": "PASS"
+    },
+    "discovery": {
+      "n": 56,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50ms": 7.7,
+      "p95ms": 21.0,
+      "p99ms": 24.0,
+      "rps": 754.5,
+      "maxP95ms": 800,
+      "maxErrRate": 0.01,
+      "result": "PASS"
+    },
+    "detail": {
+      "n": 56,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50ms": 9.2,
+      "p95ms": 10.8,
+      "p99ms": 11.1,
+      "rps": 868.7,
+      "maxP95ms": 800,
+      "maxErrRate": 0.01,
+      "result": "PASS"
+    },
+    "registry": {
+      "n": 56,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50ms": 2.7,
+      "p95ms": 6.5,
+      "p99ms": 7.0,
+      "rps": 2261.4,
+      "maxP95ms": 800,
+      "maxErrRate": 0.01,
+      "result": "PASS"
+    },
+    "tarball": {
+      "n": 56,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50ms": 6.0,
+      "p95ms": 10.3,
+      "p99ms": 10.6,
+      "rps": 1214.6,
+      "maxP95ms": 2000,
+      "maxErrRate": 0.01,
+      "result": "PASS"
+    },
+    "analytics": {
+      "n": 56,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50ms": 5.2,
+      "p95ms": 9.0,
+      "p99ms": 9.1,
+      "rps": 1376.9,
+      "maxP95ms": 1000,
+      "maxErrRate": 0.01,
+      "result": "PASS"
+    },
+    "issues": {
+      "n": 56,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50ms": 4.1,
+      "p95ms": 6.3,
+      "p99ms": 7.1,
+      "rps": 1839.3,
+      "maxP95ms": 1000,
+      "maxErrRate": 0.01,
+      "result": "PASS"
+    },
+    "mcp": {
+      "n": 24,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50ms": 8.0,
+      "p95ms": 11.3,
+      "p99ms": 11.6,
+      "rps": 828.2,
+      "maxP95ms": 1500,
+      "maxErrRate": 0.01,
+      "result": "PASS"
+    },
+    "publish": {
+      "n": 56,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50ms": 15.3,
+      "p95ms": 27.8,
+      "p99ms": 29.1,
+      "rps": 464.1,
+      "maxP95ms": 1500,
+      "maxErrRate": 0.01,
+      "result": "PASS"
+    },
+    "upload": {
+      "n": 56,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50ms": 19.3,
+      "p95ms": 37.1,
+      "p99ms": 37.6,
+      "rps": 369.2,
+      "maxP95ms": 2000,
+      "maxErrRate": 0.01,
+      "result": "PASS"
+    },
+    "issue-create": {
+      "n": 8,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50ms": 38.4,
+      "p95ms": 56.5,
+      "p99ms": 56.5,
+      "rps": 139.4,
+      "maxP95ms": 1500,
+      "maxErrRate": 0.01,
+      "result": "PASS"
+    }
+  },
+  "cleanupDeletedWorks": 57,
+  "requestsPerScenario": 60,
+  "concurrency": 8,
+  "distSha256": "sha256:2f02adbf1ab5854678f5d25d9a321b1d86c82028850c026c15290cbf2bef571f",
+  "package": "@mingjing/beta-only",
+  "overall": "PASS"
+}

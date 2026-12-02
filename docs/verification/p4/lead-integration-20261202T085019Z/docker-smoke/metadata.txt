@@ -1,0 +1,6 @@
+cmd=YAJI_DOCKER_SMOKE_PROJECT=yaji ... bash scripts/docker-smoke.sh
+base=http://localhost:18080
+instance=yaji-local
+result=PASS 40 / FAIL 0 (frontend/static/session/seed/tarball/registry/MCP/preview + full smoke 53/0)
+exitCode=0
+finishedUtc=2026-12-02T09:04:00Z

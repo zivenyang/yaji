@@ -201,7 +201,7 @@ ga_gate_finish() {
   [[ "$GA_GATE_DONE" == "1" ]] && return 0
   GA_GATE_DONE=1
   if [[ -z "$status" ]]; then
-    if [[ "$GA_FAIL" -gt 0 ]]; then status="FAIL"; else status="PASS"; fi
+    if [[ "$rc" -ne 0 || "$GA_FAIL" -gt 0 ]]; then status="FAIL"; else status="PASS"; fi
   fi
   # SKIP 计数必须为 0，否则 FAIL。
   if [[ "$status" == "PASS" && "$GA_FAIL" -gt 0 ]]; then status="FAIL"; fi

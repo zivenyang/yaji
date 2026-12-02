@@ -1,0 +1,16 @@
+{
+  "id": "M06.13",
+  "label": "private 作品举报 decide 404 且不误处置",
+  "method": "PATCH",
+  "path": "/api/works/wk_ujfjkmd106na6q0ht3ng",
+  "httpStatus": "200",
+  "bytes": 1367,
+  "sha256": "251ff61b8f1160c80e72977264288979701c6f470064f7e09fb500d4493fd512",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "1367"
+  },
+  "storedBytes": 1700,
+  "storedSha256": "38a7df74199a3d1dace048d1e04a875a053a6ec91bedeb3f9dca72464f74bc91"
+}

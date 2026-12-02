@@ -1,0 +1,16 @@
+{
+  "id": "S05_public_work",
+  "label": "创建公开作品（上传→版本→发布→公开+公开 Issues）",
+  "method": "PATCH",
+  "path": "/api/works/wk_i1nmlcccon02i7l26u8g",
+  "httpStatus": "200",
+  "bytes": 1327,
+  "sha256": "ac3d217d0044c3a51ba2d642f107f80ac4954c48ae4fec9d6e245c42ebd5ddcc",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "1327"
+  },
+  "storedBytes": 1660,
+  "storedSha256": "585add2bd209d97e981ec5a3062324d6662b71bd00779071dbfa13e5b5a47395"
+}

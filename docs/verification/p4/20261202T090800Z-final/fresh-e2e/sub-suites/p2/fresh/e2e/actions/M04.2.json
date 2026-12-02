@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "invalid",
+    "message": "关闭 Issue 必须提供 stateReason",
+    "details": {},
+    "operationId": "op_j72i3ln80iputjh0e1tg"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "jsonrpc": "2.0",
+  "id": 91,
+  "result": {
+    "content": [
+      {
+        "text": "{\"nextSteps\":[\"配置 YAJI_MIRROR_STATUS_URL 后才能探测镜像健康\"],\"object\":{\"checkedAt\":\"2026-12-02T08:57:23Z\",\"configured\":false},\"objectId\":\"\",\"operationId\":\"op_7slg46v6lq2ciknqc0j0\",\"status\":\"unconfigured\"}",
+        "type": "text"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "nextSteps": [
+        "配置 YAJI_MIRROR_STATUS_URL 后才能探测镜像健康"
+      ],
+      "object": {
+        "checkedAt": "2026-12-02T08:57:23Z",
+        "configured": false
+      },
+      "objectId": "",
+      "operationId": "op_7slg46v6lq2ciknqc0j0",
+      "status": "unconfigured"
+    }
+  }
+}
