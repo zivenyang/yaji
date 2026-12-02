@@ -49,12 +49,12 @@
 
 | # | 门禁 | 命令 | 结果 |
 |---|---|---|---|
-| 1 | 基础质量 | `make verify` | **exit 0**（2026-12-02；见 `gates-20261202T050000Z/make-verify.log`） |
+| 1 | 基础质量 | `make verify` | **exit 0**（2026-12-02；见 `gates-20261202T051500Z/make-verify.log`） |
 | 2 | 架构严格路由 | `cd backend && YAJI_ARCH_STRICT_ROUTES=1 go test ./internal/architecture -count=1` | **exit 0**（含 P3 路由/契约双向与负控） |
-| 3 | 集成 | `YAJI_TEST_ISOLATION=1 bash scripts/test-integration.sh` | **exit 0**（隔离 PG/RustFS；完整日志 `docs/verification/p1-remediation/integration-runs/p3-final-20261202045334/`（gitCommit=440e6a5）） |
-| 4 | 冒烟 | `make smoke`（seed 实例 28093） | **exit 0，PASS 53/FAIL 0（含 P3 账户/作品/CSV/healthz）**（`gates-20261202T050000Z/make-smoke.log`） |
-| 5 | Docker 冒烟 | `bash scripts/docker-smoke.sh`（PROJECT=yaji） | **exit 0，容器检查 40/0（含 P3 端点/CSV/healthz）、完整 smoke 53/0**（`gates-20261202T050000Z/docker-smoke.log`） |
-| 6 | P3 严格 e2e | `BASE_URL=http://127.0.0.1:28091 YAJI_DATABASE_URL=... bash scripts/p3-e2e.sh` | **exit 0，PASS 178/FAIL 0/SKIP 0**（`../p3-e2e/final4-20261202T045518Z/summary.txt`） |
+| 3 | 集成 | `YAJI_TEST_ISOLATION=1 bash scripts/test-integration.sh` | **exit 0**（隔离 PG/RustFS；完整日志 `docs/verification/p1-remediation/integration-runs/p3-final3-20261202051000/`（gitCommit=5f39aa4）） |
+| 4 | 冒烟 | `make smoke`（seed 实例 28093） | **exit 0，PASS 53/FAIL 0（含 P3 账户/作品/CSV/healthz）**（`gates-20261202T051500Z/make-smoke.log`） |
+| 5 | Docker 冒烟 | `bash scripts/docker-smoke.sh`（PROJECT=yaji） | **exit 0，容器检查 40/0（含 P3 端点/CSV/healthz）、完整 smoke 53/0**（`gates-20261202T051500Z/docker-smoke.log`） |
+| 6 | P3 严格 e2e | `BASE_URL=http://127.0.0.1:28091 YAJI_DATABASE_URL=... bash scripts/p3-e2e.sh` | **exit 0，PASS 178/FAIL 0/SKIP 0**（`../p3-e2e/final6-20261202T051206Z/summary.txt`） |
 | 7 | 浏览器走查签署 | 见 §1 | **lead 已核对 14 张截图**；覆盖缺口见 §1.5（不冒充全交叉） |
 | 8 | 隐私审计 | DB/API/日志/CSV/MCP 检索 | **PASS**：P3 聚合表无 IP/UA/Referer/URL 列；API/CSV/MCP/日志无个体访客字段；P1 `analytics_events` 仍按 0008 设计存 HMAC visitor_key/actor_id（不新增、不外泄） |
 
@@ -71,11 +71,11 @@
 
 ## 5. 证据日志提交说明
 
-`*.log` 被仓库 `.gitignore` 忽略，但本目录 `gates-20261202T050000Z/` 与 `p3-e2e/final4-*` 的脱敏日志已用 `git add -f` 纳入提交，fresh clone 可核对；日志不含 Cookie/CSRF/Bearer/密码/个体访客字段。
+`*.log` 被仓库 `.gitignore` 忽略，但本目录 `gates-20261202T051500Z/` 与 `p3-e2e/final6-*` 的脱敏日志已用 `git add -f` 纳入提交，fresh clone 可核对；日志不含 Cookie/CSRF/Bearer/密码/个体访客字段。
 
 ## 3. 结果登记方式
 
-- 最终门禁日志在 `docs/verification/p3/gates-20261202T050000Z/`（`make-verify.log`、`test-integration.log`、`make-smoke.log`、`docker-smoke.log`），e2e 证据在 `docs/verification/p3-e2e/final4-20261202T045518Z/`；均为真实标准输出/退出码，敏感值已脱敏。
+- 最终门禁日志在 `docs/verification/p3/gates-20261202T051500Z/`（`make-verify.log`、`test-integration.log`、`make-smoke.log`、`docker-smoke.log`），e2e 证据在 `docs/verification/p3-e2e/final6-20261202T051206Z/`；均为真实标准输出/退出码，敏感值已脱敏。
 - 不得把 token、Cookie、密码、下载/上传票据、`visitor_key`、个体访客字段写入日志或截图；统计接口的响应样本只保留聚合字段。
 - 只有命令实际执行且退出码符合预期才可在本文件或 PR 描述中写「通过」；未执行项保持「待跑」，跳过项单独标「跳过」并说明原因。
 - 最终门禁跑完后，由 lead 更新本文件与 [implementation-readiness.md](../../implementation-readiness.md) 的进度块；独立评审按 [publish-model-p3-plan.md](../../publish-model-p3-plan.md) §9 复验。

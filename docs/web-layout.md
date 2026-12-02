@@ -100,5 +100,5 @@ P3 运营统计只返回 UTC 日聚合值；页面与接口都不得出现个体
 - **错误状态：** 未登录显示登录门；作品页区分 403 `forbidden`、404 `not_found`、`invalid_range`、`insufficient_scope`，各自给出下一步；无权限或不存在不得伪装成空数据。
 - **公开安装量与浏览量：** 详情页与作品卡仅在 `showInstallCount=true` 或 viewer 为 owner/admin 时显示安装量，文案统一「安装量（下载完成）」，tooltip 明确「仅表示客户端成功取走固定版本包，不代表真实使用量」；作者关闭开关后公开面（匿名与普通用户）隐藏安装量，owner/admin 仍可见真实值。浏览量绝不公开（`/api/works/{workId}/stats` 的 `views` 仅 owner/admin）。作品统计页用徽标显示「公开面显示安装量 / 公开面隐藏安装量」。
 - **响应式、主题、语言：** 覆盖 1440/390/320 三档；窄屏单列，操作与导出按钮换行；明暗主题；中英文案全部走 i18n（范围、指标、空状态、错误、导出提示与隐私说明）；趋势图为内联 SVG，不新增第三方图表库。
-- **证据：** 浏览器截图见 `docs/verification/p3-browser/`；门禁结果与证据见 `docs/verification/p3/README.md`、`docs/verification/p3/gates-20261202T050000Z/` 与 `docs/verification/p3-e2e.md`。
+- **证据：** 浏览器截图见 `docs/verification/p3-browser/`；门禁结果与证据见 `docs/verification/p3/README.md`、`docs/verification/p3/gates-20261202T051500Z/` 与 `docs/verification/p3-e2e.md`。
 

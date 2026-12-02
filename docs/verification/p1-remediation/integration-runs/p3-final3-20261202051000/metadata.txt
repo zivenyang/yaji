@@ -1,0 +1,13 @@
+runId=p3-final3-20261202051000
+isolation=1
+gitCommit=5f39aa4ba94681d27f33ba9739d1fc2c599216fd
+gitBranch=p3-analytics
+project=yaji-it-6b7c4411
+network=yaji-it-6b7c4411-net
+dbName=yaji_it_6b7c4411
+bucket=yaji-it-6b7c4411
+anonVolumes=6e7a5edb4ecf033c54d7a67c4112aabf1ef616830eb3f398dc533dddbbf7996c 40802f29dc02688c925d83aaeedba8b3df6b433188ae6dbb05f7a9dcc90a8bb6
+pgPort=55906
+rustfsPort=55907
+testExit=0
+cleanupFailures=0

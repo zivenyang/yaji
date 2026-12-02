@@ -94,10 +94,10 @@
 |---|---|---|---|---|
 | 1 | 基础质量 | `make verify` | gofmt/vet/build、Go 短测、`YAJI_ARCH_STRICT_ROUTES=1` 架构守卫、Web typecheck/test/build | **PASS exit 0**（2026-12-02） |
 | 2 | 架构严格路由 | `cd backend && YAJI_ARCH_STRICT_ROUTES=1 go test ./internal/architecture -count=1` | 新增统计路由/CSV/policy 动作与静态守卫；不得用宽泛豁免放行 | **PASS exit 0** |
-| 3 | 集成 | `YAJI_TEST_ISOLATION=1 bash scripts/test-integration.sh` | 真实 PostgreSQL + RustFS、隔离库/桶；迁移 0014、聚合/清理/对账、HTTP/MCP/CSV 权限 | **PASS exit 0**（p3-final-20261202045334，gitCommit=440e6a5） |
+| 3 | 集成 | `YAJI_TEST_ISOLATION=1 bash scripts/test-integration.sh` | 真实 PostgreSQL + RustFS、隔离库/桶；迁移 0014、聚合/清理/对账、HTTP/MCP/CSV 权限 | **PASS exit 0**（p3-final3-20261202051000，gitCommit=5f39aa4） |
 | 4 | 冒烟 | `make smoke` | P3 统计契约主路径；P1/P2 既有契约不回归 | **PASS 53/0（含 P3 账户/作品/CSV/healthz）**（seed 实例 28093） |
 | 5 | Docker 冒烟 | `bash scripts/docker-smoke.sh` | 容器内迁移 0014、`yajid` 启动、`/healthz` 统计摘要、基础 HTTP/MCP | **PASS 40/0（含 P3 端点/CSV/healthz）+ 完整 smoke 53/0** |
-| 6 | P3 严格 e2e | `bash scripts/p3-e2e.sh` | 造事件 → worker/CLI 聚合 → HTTP/MCP 校验 → 幂等/迟到事件/owner 排除/范围零填充/`showInstallCount` 开关/CSV/清理 dry-run；失败必须非零 | **PASS 178/0，SKIP 0**（final4-20261202T045518Z） |
+| 6 | P3 严格 e2e | `bash scripts/p3-e2e.sh` | 造事件 → worker/CLI 聚合 → HTTP/MCP 校验 → 幂等/迟到事件/owner 排除/范围零填充/`showInstallCount` 开关/CSV/清理 dry-run；失败必须非零 | **PASS 178/0，SKIP 0**（final6-20261202T051206Z） |
 | 7 | 浏览器走查 | 按 [docs/verification/p3/README.md](verification/p3/README.md) 执行 | 账户/作品看板 1440/390/320、明暗、中英、空状态、公开安装量隐藏、CSV 入口 | **14 张截图已核对；320/390 非全交叉，见 §1.5 缺口** |
 | 8 | 数据/隐私审计 | DB/API/日志/CSV/MCP 全量检索 | 无 IP/UA/`visitor_key`/`actor_id`/原始来源 URL/事件行；统计响应恒 `private,no-store` + `Vary` | **PASS（API/CSV/MCP/日志/P3 聚合表）；P1 原始事件按 0008 存 HMAC visitor_key 与 actor_id（raw user FK）** |
 
