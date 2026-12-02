@@ -17,6 +17,7 @@ package contracttest
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"go/parser"
 	"go/token"
@@ -315,6 +316,32 @@ func TestGoldenMCPTools(t *testing.T) {
 			t.Fatalf("MCP 工具 %s 使用未冻结 scope %q", tool.Name, tool.Scope)
 		}
 	}
+}
+
+func TestGoldenMCPToolSchemas(t *testing.T) {
+	root := repoRoot(t)
+	tools := (&api.Server{}).Tools()
+	lines := make([]string, 0, len(tools))
+	for _, tool := range tools {
+		if strings.TrimSpace(tool.Description) == "" {
+			t.Fatalf("MCP 工具 %s 缺少描述（冻结 Schema/描述的一部分）", tool.Name)
+		}
+		if tool.InputSchema["type"] != "object" {
+			t.Fatalf("MCP 工具 %s 的 inputSchema 必须是 object，实际 %#v", tool.Name, tool.InputSchema["type"])
+		}
+		schemaJSON, err := json.Marshal(tool.InputSchema)
+		if err != nil {
+			t.Fatalf("MCP 工具 %s schema 无法序列化: %v", tool.Name, err)
+		}
+		descHash := sha256.Sum256([]byte(tool.Description))
+		schemaHash := sha256.Sum256(schemaJSON)
+		readonly := strings.HasPrefix(tool.Name, "yaji_get") || strings.HasPrefix(tool.Name, "yaji_list") ||
+			strings.HasPrefix(tool.Name, "yaji_search") || strings.HasPrefix(tool.Name, "yaji_resolve") ||
+			tool.Name == "yaji_whoami"
+		lines = append(lines, fmt.Sprintf("%s scope=%s readonly=%t desc=%s schema=%s",
+			tool.Name, tool.Scope, readonly, hex.EncodeToString(descHash[:8]), hex.EncodeToString(schemaHash[:8])))
+	}
+	compareGolden(t, root, "mcp_schemas", lines)
 }
 
 // ---------- 配置项 ----------

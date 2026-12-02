@@ -38,7 +38,7 @@ codex mcp list --json
 
 统计查询走 MCP 只读工具，scope 仍是 `yaji:read`；不需要 Web 会话。
 
-1. `yaji_whoami` 确认身份。
+1. `yaji_whoami` 确认身份；下载票据用 `yaji_create_download_ticket`，返回值是绑定当前授权的 `url` + `sha256`，不是 `downloadId`；不要转发 token。
 2. `yaji_get_account_analytics {"range":"30d"}`：返回 `dataThrough`、`lastAggregatedAt`、`totals`、`series`、`works`；账户只含当前用户拥有的作品。
 3. 取 `works[].workId` 调 `yaji_get_work_analytics {"workId":"wk_...","range":"7d"}`：趋势、版本分布、来源 Top10、最近 30 天明细。
 4. 换窗口只传 `range=7d|30d|90d`；缺失日由服务端补零；换范围后重新读取，不要自己补日期或把聚合值当实时。

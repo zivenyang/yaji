@@ -1,6 +1,6 @@
 # 雅集 · 存储布局与镜像代理设计
 
-**状态：** P1/P2 已实现，P4 GA 收口（2026-12-02）冻结 `yaji-registry/v1`、`tgz-v1` 与镜像只读契约；迁移 head 为 0015，P4 新迁移从 0016 起。**决策：** 内容寻址对象存储 + 确定性 tarball + 只读 Registry API + 只读镜像；P1 先落存储/Registry，镜像服务随后。**P1 实现：** 确定性 tarball/manifest 生成器在 `backend/internal/dist`（排序/mtime/权限/uid-gid/gzip 头归一，中文与超长路径用 GNU 长名扩展且保持确定性；golden hash 测试），blob 布局与只读 Registry 由 backend-platform 落 `internal/storage`/`internal/registry`；镜像服务 P2。**原则：** 原型阶段以架构正确性优先，允许破坏性变更，不背兼容包袱。
+**状态：** P1/P2 已实现，P4 GA 收口（2026-12-02）冻结 `yaji-registry/v1`、`tgz-v1` 与镜像只读契约；迁移 head 为 0016（P4 只新增 0016；0001–0015 未改写）。**决策：** 内容寻址对象存储 + 确定性 tarball + 只读 Registry API + 只读镜像；P1 先落存储/Registry，镜像服务随后。**P1 实现：** 确定性 tarball/manifest 生成器在 `backend/internal/dist`（排序/mtime/权限/uid-gid/gzip 头归一，中文与超长路径用 GNU 长名扩展且保持确定性；golden hash 测试），blob 布局与只读 Registry 由 backend-platform 落 `internal/storage`/`internal/registry`；镜像服务 P2。**原则：** 原型阶段以架构正确性优先，允许破坏性变更，不背兼容包袱。
 
 ## 1. 结论
 
@@ -92,7 +92,7 @@ GET /api/registry/packages/{owner}/{slug}/{version}/files/{path}
 
 - 镜像只读：写操作 405/403；不转发 Cookie/Bearer；不镜像私有内容、用户、社交、统计、审计。
 - 建议独立 `yaji-mirror` 容器，复用 Registry 客户端/校验逻辑；本地对象缓存 + 轻量索引（SQLite 或 Postgres）。
-- 配置：`YAJI_MIRROR_MODE=proxy|sync`、`YAJI_MIRROR_ORIGIN`、`YAJI_MIRROR_CACHE`。
+- 配置：`YAJI_MIRROR_MODE=proxy|sync`、`YAJI_MIRROR_ORIGIN`、`YAJI_MIRROR_CACHE_DIR`、`YAJI_MIRROR_ADMIN_TOKEN`（未配置 purge 404）。
 - 响应头：`X-Yaji-Origin`、`X-Yaji-Mirror`、`X-Yaji-Protocol: 1`；packument 含 canonical `origin`。
 - 源站不可达：已缓存公开包可标记 stale 继续提供；未知包失败；不回源到其他实例。
 
@@ -101,8 +101,8 @@ GET /api/registry/packages/{owner}/{slug}/{version}/files/{path}
 | 内容 | 缓存 |
 |---|---|
 | packument | 30–60 秒，必须 revalidate |
-| manifest | 长缓存（不可变） |
-| dist/files（版本作用域） | 短 TTL/本地 allowlist 校验，不用长期 immutable |
+| manifest | 60s revalidate，禁止 immutable（下架可撤销） |
+| dist/files（版本作用域） | 60s revalidate/本地 allowlist 校验，不用长期 immutable |
 | 通用 blob | 不对外；仅镜像内部去重 |
 
 - 下架/转私/撤回：origin packument 变 410/404；镜像停止新请求、失效本地 packument、purge 版本作用域 dist/files。

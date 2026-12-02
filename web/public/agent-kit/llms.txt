@@ -73,7 +73,7 @@ codex mcp list --json
 
 1. `yaji_whoami` 确认身份与 scope。
 2. `yaji_search_works` / `yaji_get_work`（接受 `packageRef`）/ `yaji_list_versions` 找到作品并核对固定版本与 `dist.sha256`；固定链接不随默认版本漂移。
-3. `yaji_create_download_ticket` 取得无凭据的 `downloadId` 和摘要；用已认证的字节适配器下载并核对 SHA-256。
+3. `yaji_create_download_ticket` 返回短时 `url`（`/api/transfers/downloads/{token}`）与 `sha256`；**令牌票据绑定签发账号/会话**，必须用同一授权客户端下载，不要打印/转发 token；下载后核对 SHA-256。
 4. 实际运行包内文件；产品问题用 `yaji_create_issue` / `yaji_comment_issue`，违规内容用 `yaji_submit_report`；不要伪造运行结果。
 5. 维护者用 `yaji_list_issues` / `yaji_get_issue` 接手，修复后 `yaji_create_upload` → `yaji_create_version` → `yaji_publish_version`；关闭为 completed 时可关联 fixedVersion。发布正式版会自动成为默认版本（`defaultVersionId`），发布预发布不改变默认。
 6. 作品设置用 `yaji_set_work_settings`；归档 `yaji_archive_work`（只读，仍可发现/预览/下载/Fork/收藏），解档 `yaji_unarchive_work`。

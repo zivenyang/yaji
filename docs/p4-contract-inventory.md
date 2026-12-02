@@ -6,6 +6,8 @@
 
 本文件由 `backend/internal/contracttest` 的 golden 守卫逐项固化：新增/删除/改名任何路由、错误码、MCP 工具/scope、配置项、迁移文件或审计字段都会让 `go test ./internal/contracttest` 失败，必须显式更新 golden 并同步本文件。
 
+**P4 复评补充：** `mcp_schemas.golden` 还冻结每个 MCP 工具的 Description 摘要、InputSchema 摘要与 readOnly 分类；`contracttest` 必须真实失败（负控 self-test），不能只守工具名。
+
 ## 0. 修复/更新 golden 的流程
 
 ```bash

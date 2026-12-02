@@ -257,7 +257,7 @@ P3 新增（scope `yaji:read`）：`yaji_get_account_analytics`（range 可选�
 
 ## 8. 独立预览站
 
-- `GET /pv/{ticket}`（独立 origin）：票据单次/短时兑换；校验作品可见/治理/版本状态/暴露资格；`private,no-store`、CSP sandbox、nosniff、`Referrer-Policy:no-referrer`、`Cross-Origin-Resource-Policy:cross-origin`；不携带 Cookie。
+- `GET /pv/{ticket}/{path...}`（独立 origin）：短时票据按路径读取该版本资源（不承诺单次兑换/一次性消费）；每次请求重验作品可见/治理/版本状态/暴露资格；`private,no-store`、CSP sandbox、nosniff、`Referrer-Policy:no-referrer`、`Cross-Origin-Resource-Policy:cross-origin`；不携带 Cookie。
 - 撤回/下架/转私/隔离立即撤销旧票；归档不撤票。
 
 ## 9. Git 导入
@@ -269,4 +269,4 @@ P3 新增（scope `yaji:read`）：`yaji_get_account_analytics`（range 可选�
 - 字段：`recommendedVersionId`、`visibleVersionId`、`packageSha256`、`packageFilename`、`packageContentType`、`storagePrefix`、收藏 `versionId`、`feedbackSubmitted`、旧 approval `202` 首次公开语义。
 - 路由/协议：`/api/transfers/downloads/by-id/{id}`、quality 反馈工作流、旧 feedback 举报兜底（提交/查询/我的/驳回）、旧 `feedback` 表、`/api/admin/quality`、旧 MCP 工具/别名、旧 `versions/<verId>/...` 运行时读取/回退。
 - 数据：quality feedback 行与 quality 专用列由迁移 `0012` 删除；P2 迁移 `0013` 把旧 report 行迁移为 `reports` 后删除 `feedback` 表；不双写、不兼容。
-- 未纳入当前版本：P4 GA、第三方统计 SDK、跨实例遥测、用户画像/广告归因、实时大屏、公开浏览量、本地时区、Redis/OLAP、break-glass、异步恶意扫描、邮件/短信/Webhook 通知、完整 Web/SPA 镜像、OIDC/LDAP 现场、生产 TLS/容量/多架构。
+- 未纳入当前版本：第三方统计 SDK、跨实例遥测、用户画像/广告归因、实时大屏、公开浏览量、本地时区、Redis/OLAP、break-glass、异步恶意扫描、邮件/短信/Webhook 通知、完整 Web/SPA 镜像、OIDC/LDAP 现场、生产 TLS/容量/多架构。P4 GA 收口范围与残余风险见 `docs/compatibility-policy.md`、`docs/ga-checklist.md`。

@@ -107,7 +107,7 @@ P3 运营统计只返回 UTC 日聚合值；页面与接口都不得出现个体
 P4 不新增业务页面，也不改变 P1–P3 的页面信息架构；只做安全/运维可视化与契约冻结。Web 仍需在 1440/390/320、明暗、中英三档下通过关键路径走查。
 
 - **安全头与静态资源：** 主站由 nginx 统一发送 CSP、`X-Content-Type-Options: nosniff`、`Referrer-Policy`、`Permissions-Policy`；HTTPS 部署发送 HSTS。CSP 必须允许当前 Vite 静态资源、内联样式与预览 iframe 的既定规则，不得用 `unsafe-eval` 掩盖构建问题。浏览器控制台 CSP violation 视为失败。
-- **健康与运维状态：** `/healthz` 返回实例与依赖摘要（DB/S3/统计 worker/镜像；不含错误详情/secret），供脚本与反向代理探活；管理员运维状态（备份/迁移/清理/失败作业）经只读 API 暴露，不新增面向普通用户的页面。
+- **健康与运维状态：** `/healthz` 返回实例与依赖摘要（DB/S3/统计 worker/镜像；不含错误详情/secret），供脚本与反向代理探活；备份/迁移/清理/失败作业由 `yaji-admin`/健康端点/运维脚本只读采集，现有管理 API 仅 analytics/registry/mirror 状态，不新增面向普通用户的页面。
 - **错误与限流：** 429 `rate_limited` 必须显示可执行下一步（稍后重试），不得伪装成功；健康检查/依赖故障不得在 UI 显示假成功。
 - **备份/恢复/升级：** 运维动作不进入 SPA；由脚本/文档执行，Web 只读展示必要的实例状态。升级顺序与回滚见 `docs/upgrade-deploy.md`、`docs/backup-restore.md`。
 - **契约冻结：** 页面字段/路由/文案与 `docs/compatibility-policy.md` 一致；GA 后破坏性变更必须升协议版本并同步本文。
