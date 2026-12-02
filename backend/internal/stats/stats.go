@@ -488,7 +488,7 @@ func recordJobSkipped(ctx context.Context, store *db.Store, job string) error {
 		insert into analytics_job_state (job, status, last_run_at, detail, updated_at)
 		values ($1, 'running', now(), jsonb_build_object('skipped', true, 'skippedAt', now()), now())
 		on conflict (job) do update set
-		    status = 'running', last_run_at = now(),
+		    last_run_at = now(),
 		    detail = coalesce(analytics_job_state.detail, '{}'::jsonb) || jsonb_build_object('skipped', true, 'skippedAt', now()),
 		    updated_at = now()`, job)
 	return err

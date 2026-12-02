@@ -228,6 +228,14 @@ func TestCleanupRetentionAndBaseline(t *testing.T) {
 	mustExec(t, store, `insert into analytics_seen (visitor_key, work_id, event_type, version_id, bucket_key, bucket_date)
 		values ('k',$1,'work.view','',$2,$3)`, workID,
 		oldEventDay.Format("2006-01-02")+"T00:00", oldEventDay)
+	// >24 个月：有日表行的事件可删；没有日表行、从未聚合的事件必须保留。
+	mustExec(t, store, `insert into analytics_events
+		(id, work_id, event_type, visitor_key, source, occurred_at, recorded_at)
+		values ($1,$2,'work.view','old-aggregated','direct',$3,$3)`, "evt_p3c_old_"+unique, workID, oldDay)
+	orphanDay := now.AddDate(-2, 0, -3)
+	mustExec(t, store, `insert into analytics_events
+		(id, work_id, event_type, visitor_key, source, occurred_at, recorded_at)
+		values ($1,$2,'work.view','orphan','direct',$3,$3)`, "evt_p3c_orphan_"+unique, workID, orphanDay)
 
 	opts := stats.Options{LookbackDays: 7, EventRetentionDays: 30, AggregateRetentionMonths: 24}
 	dry, err := stats.Cleanup(ctx, store, now, opts, true)
@@ -265,15 +273,21 @@ func TestCleanupRetentionAndBaseline(t *testing.T) {
 	if err := store.QueryRow(ctx, `select view_count from works where id=$1`, workID).Scan(&wViews); err != nil || wViews != 7 {
 		t.Fatalf("清理不应改变 works 累计计数: views=%d err=%v", wViews, err)
 	}
-	var evtCount, seenCount int
+	var evtCount, seenCount, orphanCount, oldAggregatedCount int
 	if err := store.QueryRow(ctx, `select count(*) from analytics_events where work_id=$1`, workID).Scan(&evtCount); err != nil {
 		t.Fatalf("读取事件数失败: %v", err)
 	}
 	if err := store.QueryRow(ctx, `select count(*) from analytics_seen where work_id=$1`, workID).Scan(&seenCount); err != nil {
 		t.Fatalf("读取去重数失败: %v", err)
 	}
-	if evtCount != 0 || seenCount != 0 {
-		t.Fatalf("30 天前原始事件/去重行应清理: events=%d seen=%d", evtCount, seenCount)
+	if err := store.QueryRow(ctx, `select count(*) from analytics_events where id=$1`, "evt_p3c_orphan_"+unique).Scan(&orphanCount); err != nil {
+		t.Fatalf("读取孤儿事件失败: %v", err)
+	}
+	if err := store.QueryRow(ctx, `select count(*) from analytics_events where id=$1`, "evt_p3c_old_"+unique).Scan(&oldAggregatedCount); err != nil {
+		t.Fatalf("读取已聚合旧事件失败: %v", err)
+	}
+	if evtCount != 1 || seenCount != 0 || orphanCount != 1 || oldAggregatedCount != 0 {
+		t.Fatalf("清理边界错误: events=%d seen=%d orphan=%d oldAggregated=%d", evtCount, seenCount, orphanCount, oldAggregatedCount)
 	}
 }
 

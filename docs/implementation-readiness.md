@@ -125,7 +125,7 @@
 | `YAJI_ANALYTICS_AGGREGATE_RETENTION_MONTHS` | `24` | 日聚合保留月数；删除前并入 `work_stats_baseline` |
 | `YAJI_ANALYTICS_CLEANUP_INTERVAL` | `24h` | 清理周期 |
 
-改配置后需重启 `yajid`；没有独立的回填天数开关，也没有 `YAJI_ANALYTICS_BACKFILL_DAYS`。
+改配置后需重启 `yajid`；没有独立的回填天数开关，也没有 `YAJI_ANALYTICS_BACKFILL_DAYS`。**约束：** 事件保留天数不得小于重算窗口；配置加载与 `stats.Options` 都会把 retention clamp 到 ≥ lookback，避免用已清理事件覆盖旧日聚合。
 
 ### 6.4 留存与清理
 
