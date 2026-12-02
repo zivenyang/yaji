@@ -1,0 +1,13 @@
+runId=p3-remediation-final-20261202074444
+isolation=1
+gitCommit=c884a4c09e04c1274fce59b57cd0e96df68014d3
+gitBranch=p3-analytics
+project=yaji-it-64480980
+network=yaji-it-64480980-net
+dbName=yaji_it_64480980
+bucket=yaji-it-64480980
+anonVolumes=7164f94c0917582600fbdff99758d339f65c1f152bb72b0578e5024eb13e27a7 e4cee90d9c1662ff432c66e576d96bfb35c55942808f5b7aa1fdc61ec5388e10
+pgPort=51141
+rustfsPort=51142
+testExit=0
+cleanupFailures=0

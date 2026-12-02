@@ -4,7 +4,7 @@
 
 > **P2 实施进度（2026-12-01）：** Issues / 独立举报 / 站内通知 + 只读镜像 `yaji-mirror` 已按 v1.5 落地：迁移 `0013`（旧 report 迁移后删除 feedback 表）、policy 扩展与静态守卫、HTTP/MCP/Web 同批、旧 feedback 路由/工具/UI 删除。证据见 [publish-model-p2-plan.md](publish-model-p2-plan.md) §11、`docs/verification/p2/20261201T1535-final/`（e2e 101/0/0、镜像 40/0/0、迁移 57/0/0、负控 13/13；runtime 冻结 `834ef75`）、`docs/verification/p2-web/`（1440/390/320、明暗、中英浏览器走查）与 `docs/review/p2-final-review*.md`（独立评审签署）。**仍未完成、不能据此称 GA：** P3 日聚合/看板、P4 GA 收口、完整 Web 镜像、break-glass 私有调查、邮件/Webhook 通知、SPA 专用预览、异步恶意扫描。
 
-> **P3 实施进度（2026-12-02）：** P3「运营统计」已按 2026-12-02 独立评审整改（迁移 `0014` + `0015`）（`analytics_events.recorded_at`、作品/版本/来源日聚合、计数基线、作业状态）、`backend/internal/stats` 聚合/清理 worker 与 `backend/cmd/yaji-analytics`、policy `read_analytics`、账户/作品 HTTP + CSV、MCP 两个读工具、Studio 两个看板与公开安装量门控。**门禁结果：** `make verify` exit 0；architecture strict exit 0；`YAJI_TEST_ISOLATION=1 bash scripts/test-integration.sh` exit 0；`make smoke` PASS 53/0（含 P3 端点）；`bash scripts/docker-smoke.sh` PASS 40/0（含 P3 端点/CSV/healthz）+ 完整 smoke 53/0；`scripts/p3-e2e.sh` PASS 179/0/0；真实 Chrome 来源链路与 14 张 1440/390/320 明暗中英截图见 `docs/verification/p3/` 与 `docs/verification/p3-browser/`。独立评审 REJECT 的 A1–A7/S1–S4/V1–V4/T1/C1/O1 阻塞项已整改；新的独立复评尚未进行（见 `docs/verification/p3/README.md` §4）。**仍未做：** P4 GA 收口、公开浏览量、实时大屏、第三方 SDK、跨实例遥测。
+> **P3 实施进度（2026-12-02）：** P3「运营统计」已按 2026-12-02 独立评审整改（迁移 `0014` + `0015`）（`analytics_events.recorded_at`、作品/版本/来源日聚合、计数基线、作业状态）、`backend/internal/stats` 聚合/清理 worker 与 `backend/cmd/yaji-analytics`、policy `read_analytics`、账户/作品 HTTP + CSV、MCP 两个读工具、Studio 两个看板与公开安装量门控。**整改后自测门禁（候选 `c884a4c`）：** `make verify` exit 0；architecture strict exit 0；`YAJI_TEST_ISOLATION=1 bash scripts/test-integration.sh` exit 0；`make smoke` PASS 53/0（含 P3 端点）；`bash scripts/docker-smoke.sh` PASS 40/0（含 P3 端点/CSV/healthz）+ 完整 smoke 53/0；`scripts/p3-e2e.sh` PASS 179/0/0；真实 Chrome V1/V2 抽查见 `docs/verification/p3-remediation/`。独立评审 REJECT 的 A1–A7/S1–S4/V1–V4/T1/C1/O1 阻塞项已整改；新的独立复评尚未进行（见 `docs/verification/p3/README.md` §4）。**仍未做：** P4 GA 收口、公开浏览量、实时大屏、第三方 SDK、跨实例遥测。
 
 > **实施进度（2026-11-30）：** 第一批真实链路已在本地实现并复跑：Go + PostgreSQL + RustFS、不可变版本/摘要、反馈修复闭环、OAuth/MCP、Fork、独立预览与撤回、Web 接通。Claude Code 2.1.318 与 Codex CLI 0.171.0-alpha.13.2 **已使用本机自定义模型参数**完成两条独立跨客户端链路（Claude 使用者→Codex 维护者→Claude 复核；Codex 使用者→Claude 维护者→Codex 复核），未使用 Claude/OpenAI 官方账号登录；证据见[双 Agent 端到端验收](agent-e2e-acceptance.md)。仍**未**做私有传输/断线/首次公开审批的模型实测；OIDC、组织 LDAP/AD 现场、可信外部审批、`linux/amd64`、生产 TLS/容量仍未验收。本批已完成 Mock LDAP（真实 LDAPS、45/45）、HTTPS Gitea + 内网 CA（含证书不受信失败）、离线发行包断网冷启动、官方 MCP 边界（确定性客户端）与 PostgreSQL+RustFS 备份恢复；证据见[内网首版验收记录](intranet-release-acceptance.md)。前后端 Docker、Web 中英/黑白主题与复审 P1/P2 修复证据见[Docker 与主题验收记录](docker-i18n-verification.md)和[复审修复验收记录](review-fix-verification.md)。本文第 3 节两条切片的全部现场门槛仍未满足，不能据此称首版完成。
 
@@ -94,10 +94,10 @@
 |---|---|---|---|---|
 | 1 | 基础质量 | `make verify` | gofmt/vet/build、Go 短测、`YAJI_ARCH_STRICT_ROUTES=1` 架构守卫、Web typecheck/test/build | **PASS exit 0**（2026-12-02） |
 | 2 | 架构严格路由 | `cd backend && YAJI_ARCH_STRICT_ROUTES=1 go test ./internal/architecture -count=1` | 新增统计路由/CSV/policy 动作与静态守卫；不得用宽泛豁免放行 | **PASS exit 0** |
-| 3 | 集成 | `YAJI_TEST_ISOLATION=1 bash scripts/test-integration.sh` | 真实 PostgreSQL + RustFS、隔离库/桶；迁移 0014+0015、聚合/清理/对账、HTTP/MCP/CSV 权限 | **PASS exit 0**（p3-final4-20261202051707，gitCommit=5910f23） |
+| 3 | 集成 | `YAJI_TEST_ISOLATION=1 bash scripts/test-integration.sh` | 真实 PostgreSQL + RustFS、隔离库/桶；迁移 0014+0015、聚合/清理/对账、HTTP/MCP/CSV 权限 | **PASS exit 0**（p3-remediation-final-20261202074444，gitCommit=c884a4c） |
 | 4 | 冒烟 | `make smoke` | P3 统计契约主路径；P1/P2 既有契约不回归 | **PASS 53/0（含 P3 账户/作品/CSV/healthz）**（seed 实例 28093） |
 | 5 | Docker 冒烟 | `bash scripts/docker-smoke.sh` | 容器内迁移 0014、`yajid` 启动、`/healthz` 统计摘要、基础 HTTP/MCP | **PASS 40/0（含 P3 端点/CSV/healthz）+ 完整 smoke 53/0** |
-| 6 | P3 严格 e2e | `bash scripts/p3-e2e.sh` | 造事件 → worker/CLI 聚合 → HTTP/MCP 校验 → 幂等/迟到事件/owner 排除/范围零填充/`showInstallCount` 开关/CSV/清理 dry-run；失败必须非零 | **PASS 179/0，SKIP 0**（final7-20261202T052219Z） |
+| 6 | P3 严格 e2e | `bash scripts/p3-e2e.sh` | 造事件 → worker/CLI 聚合 → HTTP/MCP 校验 → 幂等/迟到事件/owner 排除/范围零填充/`showInstallCount` 开关/CSV/清理 dry-run；失败必须非零 | **PASS 179/0，SKIP 0**（remediation-final-20261202T074747Z，testedHead=c884a4c） |
 | 7 | 浏览器走查 | 按 [docs/verification/p3/README.md](verification/p3/README.md) 执行 | 账户/作品看板 1440/390/320、明暗、中英、空状态、公开安装量隐藏、CSV 入口 | **14 张截图已核对；320/390 非全交叉，见 §1.5 缺口** |
 | 8 | 数据/隐私审计 | DB/API/日志/CSV/MCP 全量检索 | 无 IP/UA/`visitor_key`/`actor_id`/原始来源 URL/事件行；统计响应恒 `private,no-store` + `Vary` | **PASS（API/CSV/MCP/日志/P3 聚合表）；P1 原始事件按 0008 存 HMAC visitor_key 与 actor_id（raw user FK）** |
 
@@ -120,7 +120,7 @@
 |---|---|---|
 | `YAJI_ANALYTICS_ENABLED` | `true` | `false` 时 worker 不启动，`/healthz` 报 `disabled`；已有日表/基线保留 |
 | `YAJI_ANALYTICS_INTERVAL` | `5m` | 聚合周期 |
-| `YAJI_ANALYTICS_LOOKBACK_DAYS` | `7` | 每次固定重算的最近自然日数（含今日），用于吸收迟到事件 |
+| `YAJI_ANALYTICS_LOOKBACK_DAYS` | `7` | 保留期下限/配置兼容；整改后活跃重算窗口至少 30 天（取 event retention 与 30 的较大值），覆盖关系回填与长事务迟到 |
 | `YAJI_ANALYTICS_EVENT_RETENTION_DAYS` | `30` | 原始事件保留天数（只删已聚合日期，见 §6.4）；`analytics_seen` 按同一时间窗的 `bucket_date` 清理 |
 | `YAJI_ANALYTICS_AGGREGATE_RETENTION_MONTHS` | `24` | 日聚合保留月数；删除前并入 `work_stats_baseline` |
 | `YAJI_ANALYTICS_CLEANUP_INTERVAL` | `24h` | 清理周期 |

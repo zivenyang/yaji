@@ -1,5 +1,7 @@
 # P3 运营统计：证据清单与门禁登记（2026-12-02）
 
+> **2026-12-02 独立评审结论：REJECT `704a318`。** 本目录的 PASS/ACCEPT 是旧候选的历史记录，不代表当前整改；A1–A7/S1–S4/V1–V4/T1/C1/O1 的整改与新的自测证据见 [p3-remediation/README.md](../p3-remediation/README.md)。独立复评前不得据此合并。
+
 **状态：** 2026-12-02 lead 已完成门禁执行；P3 严格 e2e 179/179 PASS，make verify / architecture strict / test-integration / smoke / docker-smoke 均以退出码 0 通过。独立评审判定 REJECT 的 4 个阻塞项已修复并复验（见 §4）。
 
 - 指标口径、数据模型与部署事实：见 [publish-model-p3-plan.md](../../publish-model-p3-plan.md) 与 [implementation-readiness.md](../../implementation-readiness.md) §6。

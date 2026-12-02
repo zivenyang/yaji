@@ -1,0 +1,1 @@
+aggregate: {"Skipped":false,"StartDay":"2026-11-03T00:00:00Z","EndDay":"2026-12-02T00:00:00Z","WorkRows":2,"VersionRows":2,"ReferrerRows":4,"DriftCandidates":1,"ReconciledWorks":1,"ReconcileSkipped":0,"ReconcileError":"","StartedAt":"2026-12-02T07:47:57.898823Z","FinishedAt":"2026-12-02T07:47:57.982064Z"}

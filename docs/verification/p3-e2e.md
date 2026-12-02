@@ -1,3 +1,5 @@
+> **2026-12-02 独立评审 REJECT `704a318`：** 本文记录旧候选 final7 历史证据，不能作为当前整改的合并依据；整改后门禁见 [p3-remediation/README.md](p3-remediation/README.md)。
+
 # P3 运营统计验证记录（2026-12-02 最终）
 
 **结论：** P3 严格 e2e 真实通过（**179 PASS / 0 FAIL / 0 SKIP，退出码 0**）；`make verify`、架构严格路由、`make test-integration`（隔离 PG/RustFS）、`make smoke`、`make docker-smoke` 均退出码 0。浏览器证据见 `docs/verification/p3-browser/`；门禁日志见 `docs/verification/p3/gates-20261202T051500Z/`。

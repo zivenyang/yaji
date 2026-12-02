@@ -1,0 +1,8 @@
+{
+  "scenario": "Studio showInstallCount toggle",
+  "workId": "wk_seedridge",
+  "saved": false,
+  "api_showInstallCount": false,
+  "restored": true,
+  "screenshot": "studio-show-install-count-1440.png"
+}
