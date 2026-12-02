@@ -165,7 +165,7 @@ print("OK|%s|%s|%s|%s" % (d.get("appliedHead",""), d.get("pending",""), d.get("u
       pass "migration_head" "appliedHead=$applied pending=0 upToDate=true checksum=ok"
     elif [[ "$ALLOW_HEAD_DRIFT" == "1" && "$pending" == "0" && -z "$mismatch" ]]; then
       printf 'WARN  migration_head  appliedHead=%s 与备份 %s 不同（显式允许 drift；请确认是升级恢复）\n' "$applied" "$meta_head"
-      pass "migration_head" "appliedHead=$applied（允许 drift）"
+      pass "migration_head" "appliedHead=${applied}（允许 drift）"
     else
       checkfail "migration_head" "appliedHead=$applied 备份=$meta_head pending=$pending upToDate=$uptodate checksumMismatch=[$mismatch]"
     fi

@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"strings"
 	"testing"
@@ -12,6 +13,36 @@ import (
 	"yaji/internal/db"
 	migrations "yaji/migrations"
 )
+
+// currentMigrationHead 从内嵌迁移 FS 计算当前 head，避免新增迁移后测试硬编码过期。
+func currentMigrationHead(t *testing.T) int64 {
+	t.Helper()
+	entries, err := fs.ReadDir(migrations.FS, ".")
+	if err != nil {
+		t.Fatalf("读取内嵌迁移失败: %v", err)
+	}
+	var head int64
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".sql") {
+			continue
+		}
+		prefix, _, ok := strings.Cut(e.Name(), "_")
+		if !ok {
+			continue
+		}
+		var v int64
+		if _, err := fmt.Sscanf(prefix, "%d", &v); err != nil {
+			continue
+		}
+		if v > head {
+			head = v
+		}
+	}
+	if head == 0 {
+		t.Fatal("未找到内嵌迁移")
+	}
+	return head
+}
 
 // M-0012：删除 quality feedback 行与 quality 专用列；report 兜底保留；重复执行幂等。
 func TestMigration0012DropsQualityFeedback(t *testing.T) {
@@ -109,8 +140,8 @@ func TestMigration0012DropsQualityFeedback(t *testing.T) {
 	if err := db.Migrate(ctx, store); err != nil {
 		t.Fatalf("0012 库升级 0013 失败: %v", err)
 	}
-	if err := store.QueryRow(ctx, `select max(version) from schema_migrations`).Scan(&maxVersion); err != nil || maxVersion != 15 {
-		t.Fatalf("schema_migrations 应到当前迁移头 0015: err=%v max=%d", err, maxVersion)
+	if err := store.QueryRow(ctx, `select max(version) from schema_migrations`).Scan(&maxVersion); err != nil || maxVersion != currentMigrationHead(t) {
+		t.Fatalf("schema_migrations 应到当前迁移头 %d: err=%v max=%d", currentMigrationHead(t), err, maxVersion)
 	}
 	var feedbackExists bool
 	if err := store.QueryRow(ctx, `select exists(select 1 from information_schema.tables where table_schema=current_schema() and table_name='feedback')`).Scan(&feedbackExists); err != nil || feedbackExists {
