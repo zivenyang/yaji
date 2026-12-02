@@ -1,0 +1,10 @@
+{
+  "error": {
+    "code": "unknown_field",
+    "message": "未知字段：bogusField",
+    "details": {
+      "field": "bogusField"
+    },
+    "operationId": "op_3dnpsiu1iurqsoffdtv0"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "id": "12-takedown-denied",
+  "label": "下架后镜像拒绝 dist",
+  "httpStatus": "410",
+  "bodyBytes": 95,
+  "bodySha256": "bbf2dfa71d557944ce842a3ac0781c210eb7e6fc2202d46bb779feecbdfe65e1",
+  "headers": {
+    "cache-control": "no-store",
+    "content-length": "95",
+    "content-type": "application/json; charset=utf-8",
+    "x-yaji-mirror": "proxy",
+    "x-yaji-origin": "http://127.0.0.1:63603",
+    "x-yaji-protocol": "1"
+  }
+}

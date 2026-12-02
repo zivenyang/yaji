@@ -1,0 +1,64 @@
+== S1 P1 库（0001→0012 + 旧 report fixture）→ 0013 ==
+PASS  s1_base_migrations  0001→0012 在隔离库应用成功
+PASS  s1_fixture_reports  旧 feedback(report) fixture 行数（=4）
+PASS  s1_fixture_write  P1 旧库 fixture 写入成功（4 条 report）
+PASS  s1_migrator_0013  真实迁移器应用 0013 成功
+PASS  schema_migrations_13  schema_migrations 记录 0013 且仅一条（=1）
+PASS  schema_migrations_no_future  schema_migrations 无 >0013 版本（=0）
+PASS  feedback_dropped  旧 feedback 表已删除（=t）
+PASS  reports_table  reports 表存在（=t）
+PASS  issues_table  issues 表存在（=t）
+PASS  p2_tables  0013 的 8 张表全部存在
+PASS  reports_migrated_count  report 行全部迁移（无丢失/无重复）（=4）
+PASS  report_row_fb_p2_open  旧 report fb_p2_open → rpt_4576038faf624a75bb52 分类/状态映射（=1）
+PASS  report_version_fb_p2_open  version_id 保留（fb_p2_open）（=1）
+PASS  report_internal_fb_p2_open  internal_reason 保留（fb_p2_open）（=1）
+PASS  report_row_fb_p2_tracking  旧 report fb_p2_tracking → rpt_cbdae60f51c698d53d9e 分类/状态映射（=1）
+PASS  report_version_fb_p2_tracking  version_id 保留（fb_p2_tracking）（=1）
+PASS  report_internal_fb_p2_tracking  internal_reason 保留（fb_p2_tracking）（=1）
+PASS  report_row_fb_p2_resolved  旧 report fb_p2_resolved → rpt_b896c5c89d375ecdf245 分类/状态映射（=1）
+PASS  report_version_fb_p2_resolved  version_id 保留（fb_p2_resolved）（=1）
+PASS  report_internal_fb_p2_resolved  internal_reason 保留（fb_p2_resolved）（=1）
+PASS  report_row_fb_p2_dismissed  旧 report fb_p2_dismissed → rpt_21584abeac6d4650bfea 分类/状态映射（=1）
+PASS  report_version_fb_p2_dismissed  version_id 保留（fb_p2_dismissed）（=1）
+PASS  report_internal_fb_p2_dismissed  internal_reason 保留（fb_p2_dismissed）（=1）
+PASS  report_category_other  迁移分类默认 other（=0）
+PASS  report_detail_concat  detail 合并 title/expected/actual/environment（=1）
+PASS  report_meta_preserved  reporter/work/createdAt/updatedAt 保留（=1）
+PASS  p2_indexes  关键索引存在（5/5）（=5）
+PASS  notification_dedupe_index  notifications 去重唯一索引存在（=1）
+PASS  works_visibility_constraint  works_issues_visibility_check 约束存在（=1）
+PASS  p2_triggers  works/issues 可见性触发器存在（2/2）（=2）
+PASS  private_public_issue_guard  私有作品公开 Issue 被 DB 触发器拒绝
+PASS  privatize_forces_internal  公开作品转私后 issues_visibility 强制 internal（=internal）
+PASS  issues_columns  issues 关键列存在（6/6）（=6）
+PASS  notifications_columns  notifications 关键列存在（7/7）（=7）
+PASS  reports_columns  reports 关键列存在（7/7）（=7）
+PASS  s1_idempotent_rerun  迁移器重复执行成功（幂等）
+PASS  s1_rerun_no_dup_reports  重跑不重复迁移 report（=4）
+PASS  s1_rerun_no_new_migration  重跑不新增 schema_migrations（=13）
+== S4 空库 0001→0013（真实迁移器一次跑完） ==
+PASS  s4_really_empty  空库初始无业务表（=0）
+PASS  s4_migrator_all  空库 0001→0013 迁移成功
+PASS  s4_migration_count  空库迁移到 0013（13 个版本）（=13）
+PASS  s4_max_version  最高迁移版本为 13（=13）
+PASS  s4_feedback_absent  空库无 feedback 表（=t）
+PASS  s4_p2_tables  空库 P2 表全部创建（=8）
+PASS  s4_no_legacy_rows  空库 reports 无历史行（=0）
+== S5 备份恢复（pg_dump → pg_restore 到独立库） ==
+PASS  s5_dump  pg_dump -Fc 备份成功（129075 bytes）
+PASS  s5_restore  pg_restore 到独立库成功
+PASS  s5_reports_count  恢复后 reports 行数一致（=4）
+PASS  s5_feedback_absent  恢复后无 feedback 表（=t）
+PASS  s5_migration13  恢复后 schema_migrations 含 0013（=1）
+PASS  s5_migrator_readable  恢复库可被真实迁移器读取（幂等无待执行）
+PASS  s5_users_readable  恢复库用户数据可读（=2）
+== S6 0013 失败整体回滚（预置冲突对象） ==
+PASS  s6_failure_nonzero  0013 失败时迁移器非零退出（rc=1）
+PASS  s6_no_partial_13  失败后 schema_migrations 无 0013（事务回滚）（=0）
+PASS  s6_feedback_retained  失败后旧 feedback 表仍存在（未半删）（=t）
+PASS  s6_no_partial_issues  失败后 issues 表未半建（=t）
+PASS  s6_fixture_intact  失败后 report fixture 未丢失（=4）
+== 汇总 ==
+PASS=57 FAIL=0 SKIP=0 BLOCKED=0
+迁移演练通过：P1→0013/空库/备份恢复/失败回滚全部真实断言通过。

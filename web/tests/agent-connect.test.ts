@@ -26,7 +26,7 @@ test('connection helpers use the current origin and do not embed credentials', (
 
 test('llms.txt guides agents to the MCP endpoint and connection kit', () => {
   const llms = publicFile('llms.txt')
-  for (const expected of ['# 雅集（Yaji）', '/mcp', 'claude mcp add --transport http', 'codex mcp add yaji', '/agent-kit/yaji-agent-kit.zip', '/.well-known/oauth-protected-resource', 'yaji_whoami', 'yaji_submit_feedback']) {
+  for (const expected of ['# 雅集（Yaji）', '/mcp', 'claude mcp add --transport http', 'codex mcp add yaji', '/agent-kit/yaji-agent-kit.zip', '/.well-known/oauth-protected-resource', 'yaji_whoami', 'yaji_create_issue', 'yaji_submit_report', 'yaji_list_notifications', 'yaji_manage_issue']) {
     assert.ok(llms.includes(expected), `llms.txt must mention ${expected}`)
   }
   const kit = readFileSync(new URL('../public/agent-kit/yaji-agent-kit.zip', import.meta.url))

@@ -140,6 +140,12 @@ func DecodeJSON(r *http.Request, dst any) error {
 		if errors.Is(err, io.EOF) {
 			return Err(http.StatusBadRequest, "invalid", "请求体不能为空")
 		}
+		// 严格 JSON：未知字段统一为 400 unknown_field（api-contract §1/§1.1），
+		// 与 works PATCH 的显式校验保持同一错误码；其他格式错误仍为 invalid。
+		if field, ok := unknownJSONField(err); ok {
+			return ErrDetails(http.StatusBadRequest, "unknown_field", "未知字段："+field,
+				map[string]any{"field": field})
+		}
 		return Err(http.StatusBadRequest, "invalid", "请求 JSON 格式不正确："+safeJSONErr(err))
 	}
 	var extra any
@@ -147,6 +153,23 @@ func DecodeJSON(r *http.Request, dst any) error {
 		return Err(http.StatusBadRequest, "invalid", "请求体只能包含一个 JSON 对象")
 	}
 	return nil
+}
+
+// unknownJSONField 从 encoding/json 的未知字段错误中提取字段名。
+// Go 的错误文本稳定为 `json: unknown field "name"`，这里不再向上层泄漏该文本。
+func unknownJSONField(err error) (string, bool) {
+	const marker = `unknown field "`
+	msg := err.Error()
+	i := strings.Index(msg, marker)
+	if i < 0 {
+		return "", false
+	}
+	rest := msg[i+len(marker):]
+	j := strings.IndexByte(rest, '"')
+	if j < 0 {
+		return "", false
+	}
+	return rest[:j], true
 }
 
 func safeJSONErr(err error) string {

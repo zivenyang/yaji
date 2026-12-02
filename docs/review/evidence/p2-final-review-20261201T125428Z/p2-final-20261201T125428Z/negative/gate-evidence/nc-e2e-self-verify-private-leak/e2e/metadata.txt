@@ -1,0 +1,17 @@
+script=p2-e2e.sh
+runId=nc-e2e-self-verify-private-leak
+tag=e2e
+mode=self-verify
+strict=1
+startedAt=2026-12-01T12:57:01Z
+gitCommit=428cb77feae57b2ca684b0cdc47d8b85e6d1b049
+gitBranch=p2-issues-mirror
+baseUrl=<未设置>
+expectInstanceId=<未设置>
+evidenceDir=docs/review/evidence/p2-final-review-20261201T125428Z/p2-final-20261201T125428Z/negative/gate-evidence/nc-e2e-self-verify-private-leak/e2e
+user=linjian other=mingjing admin=admin
+curl=/Users/yangziwen/anaconda3/bin/curl
+python=/Users/yangziwen/anaconda3/bin/python3
+finishedAt=2026-12-01T12:57:02Z
+pass=11 fail=0 skip=0 blocked=0 checks=11
+result=SELF-VERIFY-PASS

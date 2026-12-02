@@ -1,0 +1,16 @@
+{
+  "id": "07-no-forward",
+  "label": "访客凭据不得转发",
+  "httpStatus": "200",
+  "bodyBytes": 701,
+  "bodySha256": "ae6bb796ce0585718f0ebcccc04e2ef2bee31be3ec994e6fb25cbd97ad0d200b",
+  "headers": {
+    "cache-control": "public, max-age=30, must-revalidate",
+    "content-length": "701",
+    "content-type": "application/json; charset=utf-8",
+    "etag": "\"pkg-p2-mirror-demo\"",
+    "x-yaji-mirror": "proxy",
+    "x-yaji-origin": "http://127.0.0.1:60197",
+    "x-yaji-protocol": "1"
+  }
+}

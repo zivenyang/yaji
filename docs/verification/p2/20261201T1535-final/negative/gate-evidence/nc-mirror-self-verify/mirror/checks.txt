@@ -1,0 +1,10 @@
+sv_detects_forwarded_credentials
+sv_detects_set_cookie
+sv_detects_write_accepted
+sv_detects_etag_304
+sv_detects_missing_stale
+sv_detects_private_served
+sv_detects_integrity_error
+sv_detects_origin_unavailable
+sv_detects_health_header
+sv_meta

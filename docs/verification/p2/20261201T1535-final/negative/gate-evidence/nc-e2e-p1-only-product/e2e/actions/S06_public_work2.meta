@@ -1,0 +1,13 @@
+{
+  "id": "S06_public_work2",
+  "label": "创建公开作品2（归档/下架/隔离）",
+  "method": "POST",
+  "path": "/api/works",
+  "httpStatus": "404",
+  "bytes": 62,
+  "sha256": "cfde4de54842d71a366b5fd7731cc2d5e3cb18bd406e0e9665a47d541c678edb",
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "62"
+  }
+}

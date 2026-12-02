@@ -1,0 +1,18 @@
+script=p2-migration-drill.sh
+runId=p2-review-d73dd32
+tag=migration
+mode=live
+startedAt=2026-12-01T12:36:10Z
+gitCommit=d73dd32d16f9dc0ff1740c5463dd2875b488b7bf
+gitBranch=p2-issues-mirror
+pgImage=postgres:16-alpine
+migrationsDir=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-issues-mirror/backend/migrations
+evidenceDir=/tmp/p2-review-evidence/p2-review-d73dd32/migration
+psql=/opt/homebrew/opt/libpq/bin/psql
+pgDump=/opt/homebrew/opt/libpq/bin/pg_dump
+docker=/usr/local/bin/docker
+go=/opt/homebrew/bin/go
+bootstrap=2026-12-01T12:36:10Z
+finishedAt=2026-12-01T12:36:25Z
+pass=57 fail=0 skip=0 blocked=0 checks=57
+result=PASS

@@ -1,0 +1,4 @@
+case=migration-self-verify-missed-drop
+expect=zero
+actualExit=0
+result=AS_EXPECTED

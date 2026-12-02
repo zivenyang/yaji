@@ -1,0 +1,15 @@
+script=p2-negative-controls.sh
+runId=nc-nc-self-test
+tag=negative
+mode=self-test
+startedAt=2026-12-02T02:47:19Z
+gitCommit=317b71bbec4da3c03229eaa9d4721b0e1a6d067c
+gitBranch=p2-remediation
+evidenceDir=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-remediation/docs/verification/p2/20261202T024655Z-72887-negative/gate-evidence/nc-nc-self-test/negative
+python=/Users/yangziwen/anaconda3/bin/python3
+curl=/Users/yangziwen/anaconda3/bin/curl
+docker=/usr/local/bin/docker
+go=/opt/homebrew/bin/go
+finishedAt=2026-12-02T02:47:19Z
+cases=1 asExpected=0 unexpected=1 skipped=0
+result=SELF-TEST-EXPECTED-FAIL(1)

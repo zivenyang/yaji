@@ -14,6 +14,7 @@ import (
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
 	"yaji/internal/model"
+	"yaji/internal/notifications"
 	"yaji/internal/policy"
 	"yaji/internal/workstate"
 )
@@ -64,30 +65,39 @@ func setAuditHeader(w http.ResponseWriter, auditID string) {
 	}
 }
 
-// handleAdminOverview 管理总览：默认不含首次公开审批；manual 模式才返回 pendingApprovals（契约 §10.6）。
+// handleAdminOverview 管理总览（docs/api-contract.md §6.4）：
+// {openReports,openIssues,unreadNotifications,openAppeals,quarantinedVersions,failedJobs,activeMembers}；
+// 默认不含首次公开审批，manual 模式才返回 pendingApprovals。旧 quality 计数已删除。
 func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 	if _, err := s.requireAdmin(r); err != nil {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	// A-06 裁决：旧 quality 管理队列已移除（路由/UI/契约计数），历史表只读、report 队列保留。
-	var reports, appeals, quarantined, failedJobs, activeMembers, pendingApprovals int64
+	var openReports, openIssues, unreadNotifications, openAppeals, quarantinedVersions, failedJobs, activeMembers, pendingApprovals int64
 	err := s.Store.QueryRow(r.Context(), `select
-		 (select count(*) from feedback f join works w on w.id=f.work_id
-		    where f.kind='report' and f.status in ('open','tracking') and w.visibility='public'),
+		 (select count(*) from reports r join works w on w.id=r.work_id
+		    where r.status in ('open','reviewing')
+		      and (w.visibility='public' or (w.moderation_state='taken_down' and w.ever_public))),
+		 (select count(*) from issues i join works w on w.id=i.work_id
+		    where i.state='open' and i.deleted_at is null and i.hidden_at is null
+		      and i.visibility='public' and w.visibility='public'
+		      and w.issues_enabled and w.issues_visibility='public'
+		      and w.moderation_state <> 'taken_down'),
+		 (select count(*) from notifications where read_at is null),
 		 (select count(*) from work_appeals where status='open'),
 		 (select count(*) from work_versions where status='quarantined'),
 		 (select count(*) from jobs where status='failed'),
 		 (select count(*) from users where status='active'),
 		 (select count(*) from approvals where action='work.publish' and status='pending')`).
-		Scan(&reports, &appeals, &quarantined, &failedJobs, &activeMembers, &pendingApprovals)
+		Scan(&openReports, &openIssues, &unreadNotifications, &openAppeals, &quarantinedVersions, &failedJobs, &activeMembers, &pendingApprovals)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取总览失败"))
 		return
 	}
 	resp := map[string]any{
-		"reports": reports, "appeals": appeals,
-		"quarantined": quarantined, "failedJobs": failedJobs, "activeMembers": activeMembers,
+		"openReports": openReports, "openIssues": openIssues, "unreadNotifications": unreadNotifications,
+		"openAppeals": openAppeals, "quarantinedVersions": quarantinedVersions,
+		"failedJobs": failedJobs, "activeMembers": activeMembers,
 	}
 	// 默认 auto 模式不暴露审批计数；manual 实例才需要审批队列。
 	if s.Cfg.PublishReview == "manual" {
@@ -283,6 +293,15 @@ func (s *Server) handleAdminTakedownWork(w http.ResponseWriter, r *http.Request)
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "下架作品失败"))
 		return
 	}
+	// 通知作品所有者（旁路；去重键 takedown:<actionId>:<userId>，自操作不通知自己）。
+	if work.OwnerID != actor.User.ID {
+		s.emitNotification(r.Context(), notifications.Event{
+			UserID: work.OwnerID, Type: notifications.TypeTakedown,
+			WorkID: &work.ID, ActorID: &actor.User.ID,
+			Payload:   map[string]any{"workId": work.ID, "title": work.Title, "actionId": actionID, "status": "taken_down", "actorDisplayName": actor.User.DisplayName},
+			DedupeKey: "takedown:" + actionID + ":" + work.OwnerID,
+		})
+	}
 	setAuditHeader(w, takedownAuditID)
 	setOperationResult(r, map[string]any{"workId": work.ID, "actionId": actionID, "state": "taken_down"})
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
@@ -344,6 +363,15 @@ func (s *Server) handleAdminRestoreWork(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
+	}
+	// 通知作品所有者（旁路；去重键 restored:<actionId>:<userId>，自操作不通知自己）。
+	if updated.OwnerID != actor.User.ID {
+		s.emitNotification(r.Context(), notifications.Event{
+			UserID: updated.OwnerID, Type: notifications.TypeRestored,
+			WorkID: &updated.ID, ActorID: &actor.User.ID,
+			Payload:   map[string]any{"workId": updated.ID, "title": updated.Title, "actionId": restoreActionID, "status": "clear", "actorDisplayName": actor.User.DisplayName},
+			DedupeKey: "restored:" + restoreActionID + ":" + updated.OwnerID,
+		})
 	}
 	setAuditHeader(w, restoreAuditID)
 	setOperationResult(r, map[string]any{"workId": work.ID, "actionId": restoreActionID, "auditId": restoreAuditID, "state": workState(updated)})
@@ -440,6 +468,15 @@ func (s *Server) handleAdminTakedownVersion(w http.ResponseWriter, r *http.Reque
 	}
 	updated, _ := s.getVersionInWork(r.Context(), work.ID, version.ID)
 	vv, _ := s.buildVersionView(r.Context(), actor, work, updated, false)
+	// 通知作品所有者（旁路；去重键 quarantined:<versionId>:<userId>，自操作不通知自己）。
+	if work.OwnerID != actor.User.ID {
+		s.emitNotification(r.Context(), notifications.Event{
+			UserID: work.OwnerID, Type: notifications.TypeQuarantined,
+			WorkID: &work.ID, ActorID: &actor.User.ID,
+			Payload:   map[string]any{"workId": work.ID, "versionId": version.ID, "title": work.Title, "actionId": actionID, "status": "quarantined", "actorDisplayName": actor.User.DisplayName},
+			DedupeKey: "quarantined:" + version.ID + ":" + work.OwnerID,
+		})
+	}
 	setAuditHeader(w, auditID)
 	setOperationResult(r, map[string]any{"versionId": version.ID, "actionId": actionID, "auditId": auditID, "status": "quarantined"})
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
@@ -525,6 +562,15 @@ func (s *Server) handleAdminRestoreVersion(w http.ResponseWriter, r *http.Reques
 	}
 	updated, _ := s.getVersionInWork(r.Context(), work.ID, version.ID)
 	vv, _ := s.buildVersionView(r.Context(), actor, work, updated, false)
+	// 通知作品所有者（旁路；去重键 restored:<actionId>:<userId>，自操作不通知自己）。
+	if work.OwnerID != actor.User.ID {
+		s.emitNotification(r.Context(), notifications.Event{
+			UserID: work.OwnerID, Type: notifications.TypeRestored,
+			WorkID: &work.ID, ActorID: &actor.User.ID,
+			Payload:   map[string]any{"workId": work.ID, "versionId": version.ID, "title": work.Title, "actionId": actionID, "status": "published", "actorDisplayName": actor.User.DisplayName},
+			DedupeKey: "restored:" + actionID + ":" + work.OwnerID,
+		})
+	}
 	setAuditHeader(w, auditID)
 	setOperationResult(r, map[string]any{"versionId": version.ID, "actionId": actionID, "auditId": auditID, "status": "published"})
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
@@ -894,6 +940,15 @@ func (s *Server) handleAdminDecideAppeal(w http.ResponseWriter, r *http.Request)
 		s.logger.Error("处理申诉失败", "error", err)
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "处理申诉失败"))
 		return
+	}
+	// 通知申诉人（旁路；去重键 appeal_decided:<appealId>:<userId>，自操作不通知自己）。
+	if appeal.OwnerID != "" && appeal.OwnerID != actor.User.ID {
+		s.emitNotification(r.Context(), notifications.Event{
+			UserID: appeal.OwnerID, Type: notifications.TypeAppealDecided,
+			WorkID: &appeal.WorkID, ActorID: &actor.User.ID,
+			Payload:   map[string]any{"workId": appeal.WorkID, "actionId": appeal.ActionID, "appealId": appeal.ID, "status": req.Decision, "actorDisplayName": actor.User.DisplayName},
+			DedupeKey: "appeal_decided:" + appeal.ID + ":" + appeal.OwnerID,
+		})
 	}
 	setAuditHeader(w, decideAuditID)
 	setOperationResult(r, map[string]any{"appealId": appeal.ID, "auditId": decideAuditID, "status": req.Decision, "restored": restored})

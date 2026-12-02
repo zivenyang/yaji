@@ -1,6 +1,6 @@
 # 雅集（Yaji）
 
-> 雅集是 Agent 原生的作品库：发现固定版本的 Skill、静态网页、文档、提示词、MCP 描述和插件，读取真实包，提交反馈，并由维护者发布修复版。Web 用于发现、预览和人工操作；业务动作通过同一实例的远程 MCP 完成。
+> 雅集是 Agent 原生的作品库：发现固定版本的 Skill、静态网页、文档、提示词、MCP 描述和插件，读取真实包，提交 Issue 或举报，并由维护者发布修复版。Web 用于发现、预览和人工操作；业务动作通过同一实例的远程 MCP 完成。
 
 本文件供 Agent 读取。站点没有单独的雅集 CLI；Agent 使用自己已有的远程 MCP 客户端（Claude Code、Codex CLI 或其他兼容客户端）。
 
@@ -45,39 +45,55 @@ codex mcp list --json
 - 分发：每个版本是服务端生成的确定性 tarball；安装指引必须写**精确版本 + `dist.sha256`**，不要写 `latest`/`next`。
 - 只读 Registry（公开、未下架、已发布）：`GET /api/registry/.well-known`、`/api/registry/catalog`、`/api/registry/packages/{owner}/{slug}`、`/{versionOrTag}`、`/{version}/dist`、`/{version}/files/{path}`。private 返回 404，takedown 返回 410/404，不暴露存在性；不提供公共 blob 直链。
 
+## Issues / 举报 / 通知（P2 起）
+
+- **Issue 属于作品，不属于版本。** 公开作品可有 public/internal Issues；internal 仅所有者、提交者、参与者（评论者/指派人）可读，匿名一律 404；私有作品禁止公开 Issue；转私/下架后公开 URL 失效。归档后 Issue 只读，下架后冻结。
+- 产品问题、使用反馈、功能建议走 **Issue**：`yaji_create_issue` → `yaji_comment_issue`；作者可编辑/关闭自己的 Issue；作品所有者用 `yaji_manage_issue` 关闭/重开/锁定/标签/指派/隐藏，用 `yaji_manage_issue_labels` 管理标签。锁定后只有所有者/管理员可评论。
+- 违法、恶意、侵权、隐私、滥用走**举报**：`yaji_submit_report`（分类 + 详情 + 可选版本）。举报永远私密，提交者只能看自己的状态（`yaji_list_my_reports`）；`internalReason`/举报人只对管理员可见；处置不会自动下架或撤回内容。
+- 站内通知：`yaji_list_notifications` / `yaji_mark_notification_read`；类型覆盖 Issue 新建/评论/关闭/指派、takedown、restore、appeal、quarantine；通知不含举报人身份或私有来源。首版只有站内通知，没有邮件/短信/Webhook。
+
 ## 核心工作流
 
 1. `yaji_whoami` 确认身份与 scope。
 2. `yaji_search_works` / `yaji_get_work`（接受 `packageRef`）/ `yaji_list_versions` 找到作品并核对固定版本与 `dist.sha256`；固定链接不随默认版本漂移。
 3. `yaji_create_download_ticket` 取得无凭据的 `downloadId` 和摘要；用已认证的字节适配器下载并核对 SHA-256。
-4. 实际运行包内文件，再用 `yaji_submit_feedback` 提交版级反馈；不要伪造运行结果（Issues/举报 P2 替换）。
-5. 维护者用 `yaji_list_feedback_todo` 接手，修复后 `yaji_create_upload` → `yaji_create_version` → `yaji_publish_version`；发布正式版会自动成为默认版本（`defaultVersionId`），发布预发布不改变默认，`latestVersion` 可能指向预发布；调用 `yaji_record_version_evidence` 记录真实执行结果。
+4. 实际运行包内文件；产品问题用 `yaji_create_issue` / `yaji_comment_issue`，违规内容用 `yaji_submit_report`；不要伪造运行结果。
+5. 维护者用 `yaji_list_issues` / `yaji_get_issue` 接手，修复后 `yaji_create_upload` → `yaji_create_version` → `yaji_publish_version`；关闭为 completed 时可关联 fixedVersion。发布正式版会自动成为默认版本（`defaultVersionId`），发布预发布不改变默认。
 6. 作品设置用 `yaji_set_work_settings`；归档 `yaji_archive_work`（只读，仍可发现/预览/下载/Fork/收藏），解档 `yaji_unarchive_work`。
 7. 首次公开默认即时生效（`yaji_set_work_visibility` 返回公开后的 WorkCard，不再返回 202）；仅实例配置 `manual` 时才走审批。管理员下架/恢复用 `yaji_admin_takedown_work` / `yaji_admin_restore_work`，必须带 `category` + `reason`。
+8. 用 `yaji_list_notifications` 查看 Issue/治理事件，`yaji_mark_notification_read` 标记已读；断线后用 `yaji_get_operation` 或原 `idempotency_key` 续办。
 
-## 工具范围（P1）
+## 工具范围（P2）
 
-- 读：`yaji_whoami`、`yaji_search_works`、`yaji_get_work`（接受 `packageRef`）、`yaji_get_version`、`yaji_list_versions`、`yaji_get_package`、`yaji_resolve_package`、`yaji_list_licenses`、`yaji_get_work_stats`、`yaji_get_operation`、`yaji_list_my_works`、`yaji_list_my_appeals`
+- 读：`yaji_whoami`、`yaji_search_works`、`yaji_get_work`（接受 `packageRef`）、`yaji_get_version`、`yaji_list_versions`、`yaji_get_package`、`yaji_resolve_package`、`yaji_list_licenses`、`yaji_get_work_stats`、`yaji_get_operation`、`yaji_list_my_works`、`yaji_list_my_appeals`、`yaji_list_issues`、`yaji_get_issue`、`yaji_list_issue_labels`、`yaji_list_notifications`、`yaji_mark_notification_read`、`yaji_list_my_reports`
 - 社交/使用：`yaji_like_work`、`yaji_bookmark_work`（作品级收藏）、`yaji_fork_version`、`yaji_create_download_ticket`
-- 反馈（P2 替换为 Issues）：`yaji_submit_feedback`、`yaji_track_feedback`、`yaji_resolve_feedback`、`yaji_list_my_feedback`、`yaji_list_feedback_todo`
-- 发布/维护：`yaji_create_work`、`yaji_set_work_settings`、`yaji_set_work_tags`、`yaji_set_work_visibility`、`yaji_set_work_kind`、`yaji_set_work_legal_defaults`、`yaji_create_upload`、`yaji_upload_part`、`yaji_complete_upload`、`yaji_create_version`、`yaji_set_version_legal`、`yaji_set_version_prerelease`、`yaji_publish_version`、`yaji_withdraw_version`、`yaji_archive_work`、`yaji_unarchive_work`、`yaji_import_git_version`、`yaji_record_version_evidence`
-- 治理（`yaji:admin`）：`yaji_admin_takedown_work`、`yaji_admin_restore_work`、`yaji_admin_takedown_version`、`yaji_admin_restore_version`、`yaji_list_appeals`、`yaji_decide_appeal`、`yaji_get_admin_moderation`、`yaji_get_admin_overview`、`yaji_search_audit`、`yaji_list_reports`、`yaji_dismiss_report`
+- Issue/举报（`yaji:feedback`）：`yaji_create_issue`、`yaji_comment_issue`、`yaji_update_issue`（作者编辑/关闭/重开）、`yaji_submit_report`
+- 发布/维护：`yaji_create_work`、`yaji_set_work_settings`、`yaji_set_work_tags`、`yaji_set_work_visibility`、`yaji_set_work_kind`、`yaji_set_work_legal_defaults`、`yaji_manage_issue`、`yaji_manage_issue_labels`、`yaji_create_upload`、`yaji_upload_part`、`yaji_complete_upload`、`yaji_create_version`、`yaji_set_version_legal`、`yaji_set_version_prerelease`、`yaji_publish_version`、`yaji_withdraw_version`、`yaji_archive_work`、`yaji_unarchive_work`、`yaji_import_git_version`、`yaji_record_version_evidence`
+- 治理（`yaji:admin`）：`yaji_admin_takedown_work`、`yaji_admin_restore_work`、`yaji_admin_takedown_version`、`yaji_admin_restore_version`、`yaji_list_appeals`、`yaji_decide_appeal`、`yaji_get_admin_moderation`、`yaji_get_admin_overview`、`yaji_search_audit`、`yaji_list_reports`、`yaji_admin_decide_report`、`yaji_admin_moderate_issue`、`yaji_get_mirror_status`
 - 仅 `manual` 模式：`yaji_list_pending_approvals`、`yaji_approve_action`、`yaji_deny_action`；默认流程不要引导审批。
-- P2/P3 未提供：Issues/举报/通知/日聚合看板；`yaji_get_work_analytics` 等看板工具不存在，不要臆造。
+- P2 已删除：quality 工作流与旧 feedback 工具（`yaji_submit_feedback`、`yaji_track_feedback`、`yaji_resolve_feedback`、`yaji_list_feedback_todo`、`yaji_get_feedback`、`yaji_dismiss_report` 等），出现即视为旧客户端。
+- P3 未提供：日聚合/看板（`yaji_get_work_analytics` 等不存在）；完整 Web 镜像、break-glass、邮件/Webhook 通知也未提供。
 
-工具结果包含 `object`、`objectId`、`status`、`nextSteps` 和 `operationId`；失败返回 `isError: true` 与结构化错误。每个写工具接受可选 `idempotency_key`；断线后用原参数、原键重试或用原 `operationId` 查询。
+工具结果包含 `object`、`objectId`、`status`、`nextSteps` 和 `operationId`；失败返回 `isError: true` 与结构化错误。每个写工具接受可选 `idempotency_key`；断线后用原参数、原键重试或用原 `operationId` 查询。失败时按 `nextSteps` 继续，不要猜测成功。
+
+## 只读镜像（P2）
+
+- 独立服务 `yaji-mirror`，`YAJI_MIRROR_MODE=proxy|sync`；只复制公开包 Registry 数据，不复制数据库、用户、社交、统计、审计、私有内容。
+- 镜像端点与源站同构：`GET /healthz`、`GET /api/mirror/status`、`GET /api/registry/*`（`.well-known`/`catalog`/packument/manifest/dist/files）；其他方法返回 405，写请求一律拒绝。
+- 镜像不转发 Cookie/Authorization；响应带 `X-Yaji-Origin`、`X-Yaji-Mirror`、`X-Yaji-Protocol: 1`；支持 ETag/304；packument 30s、manifest/dist/files 60s，禁止 immutable。
+- private/takedown 立即停止分发并 purge；origin 不可达时已缓存公开包可 stale 提供，未知包返回 502 `origin_unavailable`；dist 会校验 sha256。
+- 镜像状态可由管理员用 `yaji_get_mirror_status` 查看；不要向镜像提交任何写操作或凭据。
 
 ## 安全边界
 
 - 不要把 Bearer、Cookie、上传/下载票据或客户端配置中的模型密钥写入工具参数、聊天或作品内容。
 - 私有作品、下载和上传仍按当前授权复核；作品转私、账号禁用、授权撤销后旧票据会失效。
+- 举报是私密治理通道：不要尝试读取他人举报/内部理由，也不要把举报内容公开到 Issue/评论。
 - 远程 MCP 不代理任意 Shell、SQL 或凭据；只调用服务端声明的业务工具。
 - 本实例的模型推理是否离线取决于客户端的自定义模型配置；雅集只保证内网实例在配置正确时可访问。
 
 ## 更多
 
-- 站点页面：`/` 发现、`/connect` Agent 接入、`/works/{id}` 固定版详情、`/studio` 我的作品
-- 管理后台：`/admin`（默认无首次公开审批队列；`manual` 实例才显示）
+- 站点页面：`/` 发现、`/connect` Agent 接入、`/works/{id}` 固定版详情、`/works/{id}/issues` Issue 列表、`/works/{id}/issues/{number}` Issue 详情、`/notifications` 通知中心、`/studio` 我的作品
+- 管理后台：`/admin`（默认无首次公开审批队列；`manual` 实例才显示）、`/admin/reports` 举报队列、`/admin/content` 内容治理
 - Registry：`/api/registry/.well-known`（只读公开包）
-- API 契约：仓库 `docs/api-contract.md`
-- 运行与部署：仓库 `README.md`、`docs/docker-deployment.md`

@@ -6,9 +6,11 @@
 // response notifies the AuthProvider so the in-memory session is cleared
 // instead of continuing to render stale identity.
 import {
-  isRecord, mapAdminAppeal, mapAdminModeration, mapAdminOverview, mapAppealDecision, mapAppealSubmission,
-  mapApproval, mapAudit, mapAuthResult, mapBookmarkView, mapFeedback, mapFollowingUser,
-  mapFollowResult, mapIdentities, mapJob, mapLikeResult, mapMember, mapMyAppeal,
+  isRecord, mapAdminAppeal, mapAdminModeration, mapAdminOverview, mapAdminReportList, mapAppealDecision, mapAppealSubmission,
+  mapApproval, mapAudit, mapAuthResult, mapBookmarkView, mapFollowingUser,
+  mapFollowResult, mapIdentities, mapIssue, mapIssueComment, mapIssueDetail, mapIssueLabelResponse, mapIssueLabels, mapIssueList, mapIssueResponse,
+  mapJob, mapLikeResult, mapMeProfile, mapMember, mapMirrorHealth, mapMyAppeal, mapNotificationList,
+  mapReport, mapAdminReport,
   mapLicenseOptions, mapPackageAvailability, mapPackageMetadata, mapPackageResolution, mapPreviewTicket, mapPublishVersionResult,
   mapRegistryCatalogEntry, mapRegistryDiscovery, mapRegistryHealth, mapRegistryManifest, mapRegistryPackument,
   mapSession, mapUploadComplete, mapUploadedVersion, mapUploadPartResult, mapUploadSession, mapUploadStatus, mapUserProfile,
@@ -17,12 +19,14 @@ import {
 } from './api-mapping.ts'
 import { decodeWorkPatch } from './work-patch.ts'
 import type {
-  AdminAppeal, AdminModerationOverview, AdminOverview, AppealDecision, AppealSubmission, Approval, ApprovalOutcome,
-  AuditRecord, BookmarkView, CreateUploadInput, CreateVersionInput, CreateWorkInput, DecideAppealInput,
-  Feedback, FollowingUser, FollowResult, Identity, JobRecord, LicenseOption, LikeResult, MemberSummary, MyAppeal,
-  Page, PackageAvailability, PackageMetadata, PackageResolution, PreviewTicket, PublishVersionResult, RegistryCatalogEntry,
-  RegistryDiscovery, RegistryHealth, RegistryManifest, RegistryPackument, RestoreInput,
-  SessionResponse, SubmitAppealInput, SubmitFeedbackInput, TakedownInput, UploadComplete, UploadPartResult, UploadSession, UploadStatus, WorkStatsResponse,
+  AdminAppeal, AdminModerationOverview, AdminOverview, AdminReport, AdminReportQuery, AppealDecision, AppealSubmission, Approval, ApprovalOutcome,
+  AuditRecord, BookmarkView, CreateIssueInput, CreateLabelInput, CreateUploadInput, CreateVersionInput, CreateWorkInput, DecideAppealInput,
+  DecideReportInput, FollowingUser, FollowResult, Identity, Issue, IssueComment, IssueDetail, IssueLabel, IssueListQuery,
+  IssueListResponse, JobRecord, LicenseOption, LikeResult, MarkNotificationsReadInput, MarkNotificationsReadResult,
+  MemberSummary, MirrorHealth, ModerateIssueInput, MyAppeal, MeProfile,
+  NotificationListResponse, Page, PackageAvailability, PackageMetadata, PackageResolution, PreviewTicket, PublishVersionResult, RegistryCatalogEntry,
+  RegistryDiscovery, RegistryHealth, RegistryManifest, RegistryPackument, Report, RestoreInput,
+  SessionResponse, SubmitAppealInput, SubmitReportInput, TakedownInput, UpdateIssueInput, UpdateLabelInput, UploadComplete, UploadPartResult, UploadSession, UploadStatus, WorkStatsResponse,
   User, UserProfile, VersionLegalPatch, VersionSummary, VersionView, WorkCard, WorkModerationDetail, WorkPatch,
   WorksQuery, WorkView,
 } from './api-types.ts'
@@ -199,10 +203,16 @@ class ApiClient {
     await this.request<unknown>('/api/auth/logout', { method: 'POST' })
   }
 
-  async me(): Promise<User> {
+  /** `/api/me`：P2 起 stats 为 issuesSubmitted/reportsSubmitted（旧 feedbackSubmitted 已删除）。 */
+  async me(): Promise<MeProfile> {
     const payload = await this.request<unknown>('/api/me')
     const record = isRecord(payload) ? payload : {}
-    return mapSession({ user: isRecord(record.user) ? record.user : payload }).user ?? mapAuthResult({ user: payload }).user
+    const profile = mapMeProfile(payload)
+    if (!profile.id) {
+      const fallback = mapSession({ user: isRecord(record.user) ? record.user : payload }).user
+      if (fallback) return { ...fallback, stats: profile.stats }
+    }
+    return profile
   }
 
   // ---- works / discovery ---------------------------------------------------
@@ -476,7 +486,7 @@ class ApiClient {
     return mapUploadStatus(await this.request<unknown>(`/api/transfers/uploads/${encodeURIComponent(uploadId)}`))
   }
 
-  // ---- me / feedback -------------------------------------------------------
+  // ---- me / reports --------------------------------------------------------
 
   async meWorks(): Promise<Page<WorkCard>> {
     return toPage(await this.request<unknown>('/api/me/works'), mapWorkCard, ['works', 'items'])
@@ -492,18 +502,150 @@ class ApiClient {
 
 
 
-  /** 举报历史兜底：只读取 report 行。 */
-  async myReports(): Promise<Page<Feedback>> {
-    const page = toPage(await this.request<unknown>('/api/me/feedback'), mapFeedback, ['feedback', 'items'])
-    return { ...page, items: page.items.filter(item => item.kind === 'report') }
+  // ---- issues（P2 §3.1） ---------------------------------------------------
+
+  async listWorkIssues(workId: string, query: IssueListQuery = {}): Promise<IssueListResponse> {
+    const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/issues${buildQuery({
+      state: query.state,
+      label: query.label,
+      author: query.author,
+      limit: query.limit,
+      cursor: query.cursor,
+    })}`)
+    return mapIssueList(payload)
   }
 
-  async submitFeedback(workId: string, input: SubmitFeedbackInput): Promise<Feedback> {
-    const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/feedback`, {
+  async createIssue(workId: string, input: CreateIssueInput): Promise<Issue> {
+    return mapIssueResponse(await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/issues`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }))
+  }
+
+  async getWorkIssue(workId: string, numberOrId: string | number): Promise<IssueDetail> {
+    return mapIssueDetail(await this.request<unknown>(
+      `/api/works/${encodeURIComponent(workId)}/issues/${encodeURIComponent(String(numberOrId))}`,
+    ))
+  }
+
+  async getIssue(issueId: string): Promise<IssueDetail> {
+    return mapIssueDetail(await this.request<unknown>(`/api/issues/${encodeURIComponent(issueId)}`))
+  }
+
+  async updateIssue(workId: string, numberOrId: string | number, patch: UpdateIssueInput): Promise<Issue> {
+    return mapIssueResponse(await this.request<unknown>(
+      `/api/works/${encodeURIComponent(workId)}/issues/${encodeURIComponent(String(numberOrId))}`,
+      { method: 'PATCH', body: JSON.stringify(patch) },
+    ))
+  }
+
+  async deleteIssue(workId: string, numberOrId: string | number): Promise<void> {
+    await this.request<unknown>(
+      `/api/works/${encodeURIComponent(workId)}/issues/${encodeURIComponent(String(numberOrId))}`,
+      { method: 'DELETE' },
+    )
+  }
+
+  async addIssueComment(issueId: string, body: string): Promise<IssueComment> {
+    const payload = await this.request<unknown>(`/api/issues/${encodeURIComponent(issueId)}/comments`, {
+      method: 'POST',
+      body: JSON.stringify({ body }),
+    })
+    const record = isRecord(payload) ? (isRecord(payload.comment) ? payload.comment : payload) : {}
+    return mapIssueComment(record)
+  }
+
+  async updateIssueComment(issueId: string, commentId: string, body: string): Promise<IssueComment> {
+    const payload = await this.request<unknown>(
+      `/api/issues/${encodeURIComponent(issueId)}/comments/${encodeURIComponent(commentId)}`,
+      { method: 'PATCH', body: JSON.stringify({ body }) },
+    )
+    const record = isRecord(payload) ? (isRecord(payload.comment) ? payload.comment : payload) : {}
+    return mapIssueComment(record)
+  }
+
+  async deleteIssueComment(issueId: string, commentId: string): Promise<void> {
+    await this.request<unknown>(
+      `/api/issues/${encodeURIComponent(issueId)}/comments/${encodeURIComponent(commentId)}`,
+      { method: 'DELETE' },
+    )
+  }
+
+  async workLabels(workId: string): Promise<IssueLabel[]> {
+    return mapIssueLabels(await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/labels`))
+  }
+
+  async createWorkLabel(workId: string, input: CreateLabelInput): Promise<IssueLabel> {
+    return mapIssueLabelResponse(await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/labels`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }))
+  }
+
+  async updateWorkLabel(workId: string, labelId: string, patch: UpdateLabelInput): Promise<IssueLabel> {
+    return mapIssueLabelResponse(await this.request<unknown>(
+      `/api/works/${encodeURIComponent(workId)}/labels/${encodeURIComponent(labelId)}`,
+      { method: 'PATCH', body: JSON.stringify(patch) },
+    ))
+  }
+
+  async deleteWorkLabel(workId: string, labelId: string): Promise<void> {
+    await this.request<unknown>(
+      `/api/works/${encodeURIComponent(workId)}/labels/${encodeURIComponent(labelId)}`,
+      { method: 'DELETE' },
+    )
+  }
+
+  /** role=author 我提交的；role=owner 我维护作品的待办。 */
+  async myIssues(role: 'author' | 'owner' = 'author', cursor?: string, limit = 100): Promise<IssueListResponse> {
+    return mapIssueList(await this.request<unknown>(`/api/me/issues${buildQuery({ role, cursor, limit })}`))
+  }
+
+  /** 拉全量“我提交/我维护”的 Issues，避免 UI 只展示第一页。 */
+  async allMyIssues(role: 'author' | 'owner' = 'author'): Promise<IssueListResponse> {
+    const items: Issue[] = []
+    const seen = new Set<string>()
+    let cursor: string | null = null
+    let first: IssueListResponse | null = null
+    do {
+      const page: IssueListResponse = await this.myIssues(role, cursor ?? undefined)
+      first ??= page
+      items.push(...page.items)
+      cursor = page.nextCursor
+      if (cursor && seen.has(cursor)) throw new Error('分页游标重复，拒绝把截断结果当成全量')
+      if (cursor) seen.add(cursor)
+    } while (cursor)
+    return { ...(first ?? { items: [], nextCursor: null, openCount: 0, closedCount: 0 }), items, nextCursor: null }
+  }
+
+  // ---- reports（P2 §3.1；替代旧 feedback report） -------------------------
+
+  async submitReport(workId: string, input: SubmitReportInput): Promise<Report> {
+    const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/reports`, {
       method: 'POST',
       body: JSON.stringify(input),
     })
-    return mapFeedback(isRecord(payload) && isRecord(payload.feedback) ? payload.feedback : payload)
+    return mapReport(isRecord(payload) && isRecord(payload.report) ? payload.report : payload)
+  }
+
+  /** 我提交的举报状态；响应不含 internalReason。 */
+  async myReports(cursor?: string, limit = 100): Promise<Page<Report>> {
+    return toPage(await this.request<unknown>(`/api/me/reports${buildQuery({ cursor, limit })}`), mapReport, ['reports', 'items'])
+  }
+
+  /** 拉全量“我提交的举报”，避免 Studio 只显示第一页。 */
+  async allMyReports(): Promise<Page<Report>> {
+    const items: Report[] = []
+    const seen = new Set<string>()
+    let cursor: string | null = null
+    do {
+      const page = await this.myReports(cursor ?? undefined)
+      items.push(...page.items)
+      cursor = page.nextCursor
+      if (cursor && seen.has(cursor)) throw new Error('分页游标重复，拒绝把截断结果当成全量')
+      if (cursor) seen.add(cursor)
+    } while (cursor)
+    return { items, nextCursor: null }
   }
 
 
@@ -599,16 +741,82 @@ class ApiClient {
     return mapRegistryHealth(await this.request<unknown>('/api/admin/registry'))
   }
 
-  /** 举报处置（P1 report 兜底）。 */
-  async dismissReport(feedbackId: string, internalReason: string): Promise<unknown> {
-    return (await this.request<unknown>(`/api/feedback/${encodeURIComponent(feedbackId)}/dismiss`, {
-      method: 'POST',
-      body: JSON.stringify({ internalReason }),
-    })) ?? {}
+  /** 管理端举报队列（仅公开/已下架作品），条目含内部理由。 */
+  async adminReports(query: AdminReportQuery = {}): Promise<Page<AdminReport>> {
+    return mapAdminReportList(await this.request<unknown>(`/api/admin/reports${buildQuery({
+      status: query.status,
+      category: query.category,
+      workId: query.workId,
+      limit: query.limit,
+      cursor: query.cursor,
+    })}`))
   }
 
-  async adminReports(): Promise<Page<Feedback>> {
-    return toPage(await this.request<unknown>('/api/admin/reports'), mapFeedback, ['reports', 'feedback', 'items'])
+  /** 管理端举报队列全量分页；筛选条件变化时从空 cursor 重新拉取。 */
+  async allAdminReports(query: Omit<AdminReportQuery, 'cursor'> = {}): Promise<Page<AdminReport>> {
+    const items: AdminReport[] = []
+    const seen = new Set<string>()
+    let cursor: string | null = null
+    do {
+      const page = await this.adminReports({ ...query, cursor: cursor ?? undefined })
+      items.push(...page.items)
+      cursor = page.nextCursor
+      if (cursor && seen.has(cursor)) throw new Error('分页游标重复，拒绝把截断结果当成全量')
+      if (cursor) seen.add(cursor)
+    } while (cursor)
+    return { items, nextCursor: null }
+  }
+
+  /** 举报处置：reviewing/resolved/dismissed；处置不自动下架内容。 */
+  async decideReport(reportId: string, input: DecideReportInput): Promise<AdminReport> {
+    const payload = await this.request<unknown>(`/api/admin/reports/${encodeURIComponent(reportId)}/decide`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+    return mapAdminReport(isRecord(payload) && isRecord(payload.report) ? payload.report : payload)
+  }
+
+  /** 管理员隐藏/恢复公开 Issue（治理动作，不替作者关闭或改产品决策）。 */
+  async adminModerateIssue(issueId: string, input: ModerateIssueInput): Promise<Issue> {
+    return mapIssueResponse(await this.request<unknown>(`/api/admin/issues/${encodeURIComponent(issueId)}/moderate`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }))
+  }
+
+  /** 管理员删除违规评论（body `{reason}`）。 */
+  async adminDeleteIssueComment(issueId: string, commentId: string, reason: string): Promise<void> {
+    await this.request<unknown>(`/api/admin/issues/${encodeURIComponent(issueId)}/comments/${encodeURIComponent(commentId)}`, {
+      method: 'DELETE',
+      body: JSON.stringify({ reason }),
+    })
+  }
+
+  // ---- notifications（P2 §2.3） -------------------------------------------
+
+  async myNotifications(options: { unreadOnly?: boolean; limit?: number; cursor?: string } = {}): Promise<NotificationListResponse> {
+    return mapNotificationList(await this.request<unknown>(`/api/me/notifications${buildQuery({
+      unreadOnly: options.unreadOnly ? 1 : undefined,
+      limit: options.limit,
+      cursor: options.cursor,
+    })}`))
+  }
+
+  async markNotificationsRead(input: MarkNotificationsReadInput): Promise<MarkNotificationsReadResult> {
+    const payload = await this.request<unknown>('/api/me/notifications/read', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+    const record = isRecord(payload) ? payload : {}
+    return {
+      updated: typeof record.updated === 'number' ? record.updated : 0,
+      unreadCount: typeof record.unreadCount === 'number' ? record.unreadCount : 0,
+    }
+  }
+
+  /** `GET /api/admin/mirror`：未配置时返回 `{configured:false}`，不伪造健康。 */
+  async adminMirror(): Promise<MirrorHealth> {
+    return mapMirrorHealth(await this.request<unknown>('/api/admin/mirror'))
   }
 
 

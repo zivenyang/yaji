@@ -275,5 +275,5 @@ docker compose --profile stack down -v   # 删除 yaji-postgres / yaji-rustfs �
 | `YAJI_TAKEDOWN_PUBLIC_STATUS` | `410` | 下架作品公开面返回 410（明确）或 404（不泄露存在性） |
 
 - P1 不提供 `YAJI_ADMIN_TAKEDOWN_APPROVAL` 双人审批（留 P2）；管理员下架直接生效并写审计。
-- 新库：容器启动会执行 0001→0009；`make docker-seed` 写入 16 个 P1 样例（含确定性 tarball/归档/下架/仅预发布）。存量库升级必须按 [P1 迁移 Runbook](p1-migration-runbook.md) 先回填，再启动新镜像。
+- 新库：容器启动会执行 0001→0013；`make docker-seed` 写入 16 个 P1 样例（含确定性 tarball/归档/下架/仅预发布）。存量库升级必须按 [P1 迁移 Runbook](p1-migration-runbook.md) 先回填，再启动新镜像。
 - Registry 只读公开包：`GET /api/registry/.well-known`；镜像 proxy/sync 在 P2。

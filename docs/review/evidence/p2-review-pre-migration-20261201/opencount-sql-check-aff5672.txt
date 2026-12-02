@@ -1,0 +1,24 @@
+# WorkCard issues.openCount SQL 语义独立验证（aff5672）
+# 隔离一次性 docker PG（postgres:16-alpine，随机端口；结束 docker rm -f），应用 backend/migrations/0001..0013 建真实 schema。
+# 夹具：w_pub（public + issues_visibility public）下有
+#   i_pub_open(open,public) / i_int_open(open,internal) / i_hidden_open(open,public,hidden)
+#   / i_closed(closed,public) / i_deleted(open,public,deleted)
+# 以及 w_priv（private）下 i_priv_int(open,internal)。
+# 执行 buildCards 中的原 SQL：
+select i.work_id,
+  count(*) filter (where i.visibility='public' and w.visibility='public' and w.issues_visibility='public') as public_open,
+  count(*) as owner_open
+ from issues i join works w on w.id=i.work_id
+ where i.work_id = any(array['w_pub','w_priv']) and i.state='open' and i.deleted_at is null and i.hidden_at is null
+ group by i.work_id order by i.work_id;
+
+实际输出：
+ work_id | public_open | owner_open
+---------+-------------+------------
+ w_priv  |           0 |          1
+ w_pub   |           1 |          2
+(2 rows)
+
+期望（lead 描述 + works_service.go:1047-1062 注释）：非 owner 只公开面计数 → w_pub public_open=1（internal/hidden/closed/deleted 不计）；
+owner 含内部 open → w_pub owner_open=2；私有作品 owner 计数 w_priv=1、非 owner=0。
+结论：SQL 语义与实现注释一致；契约未定义 openCount 的 viewer 语义，且没有测试断言该值（见报告 m1）。

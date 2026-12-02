@@ -239,6 +239,9 @@ type catalogItem struct {
 // 只做元数据同步；版本与分发包由 packument/manifest/dist 获取。
 func (s *Service) handleCatalog(w http.ResponseWriter, r *http.Request) {
 	const pageSize = 100
+	// snapshot=1：单条 SQL 的语句快照返回全部公开包，供镜像全量对账。
+	// 跨页 since/cursor 不是同一快照，不能作为并发写入下“绝不漏包”的增量依据。
+	snapshot := r.URL.Query().Get("snapshot") == "1"
 	sinceRaw := strings.TrimSpace(r.URL.Query().Get("since"))
 	var since *time.Time
 	if sinceRaw != "" {
@@ -263,10 +266,10 @@ func (s *Service) handleCatalog(w http.ResponseWriter, r *http.Request) {
 		args = append(args, v)
 		return fmt.Sprintf("$%d", len(args))
 	}
-	if since != nil {
+	if !snapshot && since != nil {
 		sql += ` and w.updated_at > ` + add(*since)
 	}
-	if cursor != nil {
+	if !snapshot && cursor != nil {
 		tsRaw, _ := cursor["t"].(string)
 		idRaw, _ := cursor["id"].(string)
 		if tsRaw != "" && idRaw != "" {
@@ -278,7 +281,11 @@ func (s *Service) handleCatalog(w http.ResponseWriter, r *http.Request) {
 			sql += ` and (w.updated_at, w.id) > (` + add(ts) + `, ` + add(idRaw) + `)`
 		}
 	}
-	sql += ` order by w.updated_at asc, w.id asc limit ` + add(pageSize+1)
+	if !snapshot {
+		sql += ` order by w.updated_at asc, w.id asc limit ` + add(pageSize+1)
+	} else {
+		sql += ` order by w.updated_at asc, w.id asc`
+	}
 	type catalogRow struct {
 		ID              string     `db:"id"`
 		OwnerID         string     `db:"owner_id"`
@@ -295,7 +302,7 @@ func (s *Service) handleCatalog(w http.ResponseWriter, r *http.Request) {
 		writeRegistryError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取目录失败"))
 		return
 	}
-	hasNext := len(rows) > pageSize
+	hasNext := !snapshot && len(rows) > pageSize
 	if hasNext {
 		rows = rows[:pageSize]
 	}

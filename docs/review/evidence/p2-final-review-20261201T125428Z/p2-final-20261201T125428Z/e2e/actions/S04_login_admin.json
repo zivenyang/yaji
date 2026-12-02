@@ -1,0 +1,12 @@
+{
+  "csrfToken": "<redacted>",
+  "operationId": "op_5g06h236gitt2s2i1pag",
+  "user": {
+    "id": "usr_seedadmin",
+    "username": "admin",
+    "displayName": "应急管理员",
+    "role": "admin",
+    "status": "active",
+    "createdAt": "2026-12-01T12:54:45.41872Z"
+  }
+}

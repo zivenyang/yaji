@@ -8,7 +8,7 @@ import (
 )
 
 // mcpContractScopes 是 docs/api-contract.md §10.9 规定的 P1 工具清单与 scope。
-// 旧的 feedback/report 工具在 P2 前保留，因此允许实现集合是契约集合的超集，
+// P1 契约测试允许实现集合是 P1 契约集合的超集（P2 已删除旧 feedback 工具），
 // 但契约要求的每个名字都必须存在、scope 必须一致，且已删除的旧名不得出现。
 func mcpContractScopes() map[string]string {
 	read := []string{

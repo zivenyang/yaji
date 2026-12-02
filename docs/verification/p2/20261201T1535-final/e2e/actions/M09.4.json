@@ -1,0 +1,84 @@
+{
+  "jsonrpc": "2.0",
+  "id": 91,
+  "result": {
+    "content": [
+      {
+        "text": "{\"nextSteps\":[\"创建上传任务 yaji_create_upload（单文件或分片），完成后 yaji_create_version\",\"默认私有；发布版本后按需 yaji_set_work_visibility=public（default auto 即时生效，manual 才需审批）\"],\"object\":{\"allowDownload\":true,\"allowFork\":false,\"archived\":false,\"archivedAt\":null,\"bookmarked\":false,\"capabilities\":{\"canAppeal\":false,\"canArchive\":true,\"canEdit\":true,\"canFork\":false,\"canManageIssues\":true,\"canPublish\":true},\"copyright\":null,\"cover\":\"notes\",\"defaultVersionId\":null,\"docSubtype\":null,\"environment\":\"client\",\"featured\":false,\"forkedFrom\":null,\"id\":\"wk_mno0ab5n3ptn02nd34d0\",\"issues\":{\"enabled\":true,\"openCount\":0,\"visibility\":\"internal\"},\"kind\":null,\"kindConfidence\":\"low\",\"kindSource\":\"auto\",\"kindStatus\":\"pending\",\"latestVersion\":null,\"license\":null,\"licenseConflict\":false,\"licenseSource\":\"\",\"liked\":false,\"likes\":0,\"moderation\":{\"state\":\"clear\"},\"network\":\"本地工作区\",\"owner\":{\"displayName\":\"林见\",\"id\":\"usr_seedlinjian\"},\"packageName\":\"@linjian/p2-e2e-agent-zuo-pin-6z-80662\",\"previewAvailable\":false,\"publishedAt\":null,\"showInstallCount\":true,\"state\":\"active\",\"stats\":{\"bookmarks\":0,\"forks\":0,\"installs\":0,\"likes\":0,\"views\":0},\"summary\":\"MCP 全流程\",\"tags\":[],\"title\":\"P2 E2E Agent 作品 6Z 80662\",\"visibility\":\"private\"},\"objectId\":\"wk_mno0ab5n3ptn02nd34d0\",\"operationId\":\"op_0p57oghluc3oe244u51g\",\"status\":\"private\"}",
+        "type": "text"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "nextSteps": [
+        "创建上传任务 yaji_create_upload（单文件或分片），完成后 yaji_create_version",
+        "默认私有；发布版本后按需 yaji_set_work_visibility=public（default auto 即时生效，manual 才需审批）"
+      ],
+      "object": {
+        "allowDownload": true,
+        "allowFork": false,
+        "archived": false,
+        "archivedAt": null,
+        "bookmarked": false,
+        "capabilities": {
+          "canAppeal": false,
+          "canArchive": true,
+          "canEdit": true,
+          "canFork": false,
+          "canManageIssues": true,
+          "canPublish": true
+        },
+        "copyright": null,
+        "cover": "notes",
+        "defaultVersionId": null,
+        "docSubtype": null,
+        "environment": "client",
+        "featured": false,
+        "forkedFrom": null,
+        "id": "wk_mno0ab5n3ptn02nd34d0",
+        "issues": {
+          "enabled": true,
+          "openCount": 0,
+          "visibility": "internal"
+        },
+        "kind": null,
+        "kindConfidence": "low",
+        "kindSource": "auto",
+        "kindStatus": "pending",
+        "latestVersion": null,
+        "license": null,
+        "licenseConflict": false,
+        "licenseSource": "",
+        "liked": false,
+        "likes": 0,
+        "moderation": {
+          "state": "clear"
+        },
+        "network": "本地工作区",
+        "owner": {
+          "displayName": "林见",
+          "id": "usr_seedlinjian"
+        },
+        "packageName": "@linjian/p2-e2e-agent-zuo-pin-6z-80662",
+        "previewAvailable": false,
+        "publishedAt": null,
+        "showInstallCount": true,
+        "state": "active",
+        "stats": {
+          "bookmarks": 0,
+          "forks": 0,
+          "installs": 0,
+          "likes": 0,
+          "views": 0
+        },
+        "summary": "MCP 全流程",
+        "tags": [],
+        "title": "P2 E2E Agent 作品 6Z 80662",
+        "visibility": "private"
+      },
+      "objectId": "wk_mno0ab5n3ptn02nd34d0",
+      "operationId": "op_0p57oghluc3oe244u51g",
+      "status": "private"
+    }
+  }
+}

@@ -1,0 +1,5 @@
+case=selftest-broken-gate
+expect=one
+actualExit=0
+result=UNEXPECTED
+reason=期望门禁失败 exit 1，实际 0（门禁未按预期失败）

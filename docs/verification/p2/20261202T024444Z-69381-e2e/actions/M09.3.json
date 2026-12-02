@@ -1,0 +1,2429 @@
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "result": {
+    "tools": [
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "返回当前授权账号、角色与可用作用域。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {},
+          "type": "object"
+        },
+        "name": "yaji_whoami"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "搜索公开作品；返回 WorkCard 列表与不透明游标。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "cursor": {
+              "description": "上一页返回的 nextCursor",
+              "type": "string"
+            },
+            "environment": {
+              "description": "offline|intranet|client",
+              "type": "string"
+            },
+            "kind": {
+              "description": "skill|site|doc|prompt|mcp|plugin",
+              "type": "string"
+            },
+            "limit": {
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "q": {
+              "description": "关键词",
+              "type": "string"
+            },
+            "sort": {
+              "description": "latest|popular|featured",
+              "type": "string"
+            },
+            "tags": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
+        "name": "yaji_search_works"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "读取作品与默认/指定版本详情：接受 workId 或 packageRef（@owner/slug[@versionOrTag]）；显式 version 不存在返回 version_not_found，不回退。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "packageRef": {
+              "description": "包引用 @owner/slug[@versionOrTag]（与 workId 二选一）",
+              "type": "string"
+            },
+            "version": {
+              "description": "可选：semver 或版本 ID",
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID（与 packageRef 二选一）",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "name": "yaji_get_work"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "读取固定版本详情与文件清单。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "versionId": {
+              "description": "版本 ID",
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID（可选，省略时按 versionId 反查）",
+              "type": "string"
+            }
+          },
+          "required": [
+            "versionId"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_get_version"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "列出作品版本摘要（含 prerelease/isDefault/isLatest/dist/license/copyright）。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_list_versions"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "按 operationId 查询写操作状态与结果。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "operationId": {
+              "description": "操作 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "operationId"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_get_operation"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "按 ID 读取单个审批状态（pending/cancelled/expired/consumed）；发起人或管理员可读。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "approvalId": {
+              "description": "审批 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "approvalId"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_get_approval"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "列出我维护的作品（含私有）。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {},
+          "type": "object"
+        },
+        "name": "yaji_list_my_works"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "切换点赞公开可读作品。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_like_work"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "将允许 Fork 的公开作品指定版复制为当前账号的独立私有作品。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "versionId": {
+              "description": "版本 ID",
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId",
+            "versionId"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_fork_version"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "为已发布固定版本创建短时下载票据，只返回 token URL `/api/transfers/downloads/{token}`、确定性 tarball 的 dist_sha256 与大小；旧 by-id 协议已删除。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "versionId": {
+              "description": "版本 ID",
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId",
+            "versionId"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_create_download_ticket"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "创建私有作品；kind 可省略（由首个版本自动识别，省略时 kindStatus=pending），服务端自动生成 slug/packageName。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "kind": {
+              "description": "可选；省略时由首个版本自动识别",
+              "enum": [
+                "skill",
+                "site",
+                "doc",
+                "prompt",
+                "mcp",
+                "plugin"
+              ],
+              "type": "string"
+            },
+            "summary": {
+              "description": "简介",
+              "type": "string"
+            },
+            "tags": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 5,
+              "type": "array"
+            },
+            "title": {
+              "description": "标题 1–80 字",
+              "type": "string"
+            }
+          },
+          "required": [
+            "title"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_create_work"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "修改作品标签（最多 5 个，不发新版本）。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "tags": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 5,
+              "type": "array"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId",
+            "tags"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_set_work_tags"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "设置作品可见性：默认 auto 模式首次公开立即 200（public 需至少一个 published 版本）；仅 manual 实例返回 202 approval_required。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "visibility": {
+              "enum": [
+                "public",
+                "private"
+              ],
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId",
+            "visibility"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_set_work_visibility"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "创建作品包上传任务（单文件或分片），返回非凭据 uploadId 与传输地址；用同一 OAuth Bearer 经已认证传输端 PUT 原始字节。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "filename": {
+              "description": "文件名",
+              "type": "string"
+            },
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "mode": {
+              "description": "single（≤10MiB，默认）或 multipart（分片/断点续传）",
+              "enum": [
+                "single",
+                "multipart"
+              ],
+              "type": "string"
+            },
+            "partSize": {
+              "description": "仅 multipart：分片大小 5–10 MiB，缺省 5 MiB",
+              "maximum": 10485760,
+              "minimum": 5242880,
+              "type": "integer"
+            },
+            "sha256": {
+              "description": "原始字节 SHA-256（64 位十六进制，可带 sha256: 前缀）",
+              "type": "string"
+            },
+            "size": {
+              "maximum": 104857600,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "filename",
+            "size",
+            "sha256"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_create_upload"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "分片模式：获取第 N 片的传输指令（partUrl 与 X-Part-Sha256 头）。原始字节由传输端用同一 OAuth Bearer <redacted>；ID/URL 本身不授权。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "partNo": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "sha256": {
+              "description": "该片原始字节 SHA-256（64 位十六进制，可带 sha256: 前缀）",
+              "type": "string"
+            },
+            "uploadId": {
+              "description": "分片上传任务 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "uploadId",
+            "partNo",
+            "sha256"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_upload_part"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "分片模式：校验分片连续性、总大小与总摘要，合并为已完成上传；随后用 uploadId 创建版本。重复调用按首次结果重放。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "sha256": {
+              "description": "整包原始字节 SHA-256",
+              "type": "string"
+            },
+            "size": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "uploadId": {
+              "description": "分片上传任务 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "uploadId",
+            "sha256",
+            "size"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_complete_upload"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "用 uploadId 创建 ready 版本：服务端自动识别类型/文档形态/协议并生成确定性 tarball（返回 dist/kind/legalDetection）；不自动发布。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "copyright": {
+              "description": "可选：手动版权声明",
+              "type": "object"
+            },
+            "dependencies": {
+              "items": {
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "license": {
+              "description": "可选：手动协议声明（否则自动发现）",
+              "type": "object"
+            },
+            "notes": {
+              "description": "版本说明",
+              "type": "string"
+            },
+            "prerelease": {
+              "description": "可选；省略时按 SemVer 后缀推导",
+              "type": "boolean"
+            },
+            "previewEntry": {
+              "description": "可选预览入口路径",
+              "type": "string"
+            },
+            "requirements": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "semver": {
+              "description": "语义化版本，如 v1.2.0",
+              "type": "string"
+            },
+            "taskSpec": {
+              "type": "object"
+            },
+            "uploadId": {
+              "description": "上传任务 ID",
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId",
+            "semver",
+            "uploadId"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_create_version"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "发布 ready 版本并按 SemVer 重算 default/latest 指针（返回 defaultVersionId/latestVersionId）。重复发布不重复写审计。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "versionId": {
+              "description": "版本 ID",
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId",
+            "versionId"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_publish_version"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "撤回指定已发布版本并重算 default/latest 指针；固定版不回退。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "reason": {
+              "description": "理由 2–400 字",
+              "type": "string"
+            },
+            "versionId": {
+              "description": "版本 ID",
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId",
+            "versionId",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_withdraw_version"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "记录一次真实执行结果（outcome=passed|failed）。仅作品所有者、版本已发布；记录成功不等于平台已验证。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "environment": {
+              "description": "环境说明（可选）",
+              "type": "string"
+            },
+            "harness": {
+              "description": "客户端/执行器名称",
+              "type": "string"
+            },
+            "harnessVersion": {
+              "description": "客户端版本（可选）",
+              "type": "string"
+            },
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "method": {
+              "description": "记录方法（可选，如 manual/automated）",
+              "type": "string"
+            },
+            "outcome": {
+              "enum": [
+                "passed",
+                "failed"
+              ],
+              "type": "string"
+            },
+            "task": {
+              "description": "执行的任务/用例",
+              "type": "string"
+            },
+            "versionId": {
+              "description": "版本 ID",
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId",
+            "versionId",
+            "harness",
+            "task",
+            "outcome"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_record_version_evidence"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "从受限 host 的 Git 仓库导入 subdir 快照为 ready 版本；不保存历史。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "notes": {
+              "description": "版本说明",
+              "type": "string"
+            },
+            "previewEntry": {
+              "description": "预览入口",
+              "type": "string"
+            },
+            "ref": {
+              "description": "分支/tag/commit",
+              "type": "string"
+            },
+            "semver": {
+              "description": "版本号",
+              "type": "string"
+            },
+            "subdir": {
+              "description": "仓库内子目录",
+              "type": "string"
+            },
+            "url": {
+              "description": "https Git 地址（测试可 file://）",
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId",
+            "url",
+            "semver"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_import_git_version"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "管理员：列出待审批动作。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "description": "默认 pending",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "name": "yaji_list_pending_approvals"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "管理员：批准并原子执行审批动作。发起人不能自批。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "approvalId": {
+              "description": "审批 ID",
+              "type": "string"
+            },
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "reason": {
+              "description": "说明",
+              "type": "string"
+            }
+          },
+          "required": [
+            "approvalId",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_approve_action"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "管理员：拒绝审批动作。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "approvalId": {
+              "description": "审批 ID",
+              "type": "string"
+            },
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "reason": {
+              "description": "拒绝说明",
+              "type": "string"
+            }
+          },
+          "required": [
+            "approvalId",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_deny_action"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "管理员：按操作/角色/动作/目标查询审计。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "limit": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "q": {
+              "description": "关键词",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "name": "yaji_search_audit"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "按 @owner/slug 读取 packument：owner/visibility/archived/moderation/distTags/defaultVersionId/latestVersion/versions/license/copyright；不泄露私有来源。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "owner": {
+              "description": "owner（username，大小写不敏感）",
+              "type": "string"
+            },
+            "slug": {
+              "description": "包 slug",
+              "type": "string"
+            }
+          },
+          "required": [
+            "owner",
+            "slug"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_get_package"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "解析包引用版本：versionOrTag 接受 latest/next/精确 SemVer；no_stable_version/no_prerelease/version_not_found 返回真实错误，不回退预发布。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "owner": {
+              "description": "owner（username）",
+              "type": "string"
+            },
+            "slug": {
+              "description": "包 slug",
+              "type": "string"
+            },
+            "versionOrTag": {
+              "description": "latest|next|精确 SemVer（可带 v 前缀）",
+              "type": "string"
+            }
+          },
+          "required": [
+            "owner",
+            "slug",
+            "versionOrTag"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_resolve_package"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "列出服务端内置的 SPDX/CC 协议（id/name/url/hasText），离线数据，不返回协议正文。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {},
+          "type": "object"
+        },
+        "name": "yaji_list_licenses"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "读取作品公开聚合统计：likes/bookmarks/forks/installs/views/installCountVisible；views 仅所有者/管理员，不返回访客明细。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_get_work_stats"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "列出我作为所有者提交的下架申诉及处理状态。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {},
+          "type": "object"
+        },
+        "name": "yaji_list_my_appeals"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "读取单作治理摘要与申诉入口（owner/admin）：state/takenDownAt/action/appeal/canAppeal；不返回举报人身份或私有来源。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_get_work_moderation"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "收藏/关注作品（作品级关系，无 versionId；旧 yaji_bookmark_version 已删除）。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_bookmark_work"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "归档作品：只读但保留可读快照，不撤销票据；之后发版/编辑返回 409 work_archived。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_archive_work"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "永久删除作品（不可逆）：释放包名占位进入墓碑期；需明确给出标题确认。仅作品所有者可用。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "confirmTitle": {
+              "description": "必须与作品标题完全一致，防止误删",
+              "type": "string"
+            },
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId",
+            "confirmTitle"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_delete_work"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "在首次发布前修改作品 slug（包名 @owner/slug 的最后一段）；发布后锁定需走迁移。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "slug": {
+              "description": "新 slug（小写字母/数字/点/下划线/连字符，≤64）",
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId",
+            "slug"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_set_work_slug"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "解除归档，恢复可编辑；不改可见性与治理状态。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_unarchive_work"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "修改作品设置：issuesEnabled/issuesVisibility/allowFork/allowDownload/showInstallCount/visibility。visibility 会单独提交（与其它字段同时给出时先改设置再切可见性）；公开需至少一个已发布版本。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "allowDownload": {
+              "description": "是否允许下载",
+              "type": "boolean"
+            },
+            "allowFork": {
+              "description": "是否允许 Fork",
+              "type": "boolean"
+            },
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "issuesEnabled": {
+              "description": "是否启用 Issues",
+              "type": "boolean"
+            },
+            "issuesVisibility": {
+              "description": "Issues 可见性（私有作品只能是 internal）",
+              "enum": [
+                "public",
+                "internal"
+              ],
+              "type": "string"
+            },
+            "showInstallCount": {
+              "description": "是否公开安装量",
+              "type": "boolean"
+            },
+            "visibility": {
+              "description": "作品可见性；manual 模式首次公开可能返回 approval_required",
+              "enum": [
+                "public",
+                "private"
+              ],
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_set_work_settings"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "修正自动识别的作品类型与文档集子形态；发布后修改需要 confirm:true 并写审计。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "confirm": {
+              "description": "发布后修改类型时必须为 true",
+              "type": "boolean"
+            },
+            "docSubtype": {
+              "description": "仅 doc：single/collection/null",
+              "enum": [
+                "single",
+                "collection",
+                "null"
+              ],
+              "type": "string"
+            },
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "kind": {
+              "description": "作品类型",
+              "enum": [
+                "skill",
+                "site",
+                "doc",
+                "prompt",
+                "mcp",
+                "plugin"
+              ],
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_set_work_kind"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "设置作品级版权协议默认值（仅用于预填新版本，不改变历史版本）；shape 由服务端按 legalDefaults 校验。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "copyright": {
+              "description": "版权声明对象（holder/years/notice/files）",
+              "type": "object"
+            },
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "license": {
+              "description": "SPDX/自定义协议声明对象（kind/id/name/url/file/text）",
+              "type": "object"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_set_work_legal_defaults"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "确认/覆盖某版本协议与版权（license/copyright），licenseSource 记为 user；发布后不可改（409 work_published_immutable）。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "copyright": {
+              "description": "版权声明对象（holder/years/notice/files）",
+              "type": "object"
+            },
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "license": {
+              "description": "SPDX/自定义协议声明对象（kind/id/name/url/file/text）",
+              "type": "object"
+            },
+            "versionId": {
+              "description": "版本 ID",
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId",
+            "versionId"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_set_version_legal"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "切换版本正式/预发布标记并重算 default/latest 指针；发布前后都可修改并写审计。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "prerelease": {
+              "description": "true=预发布，false=正式版",
+              "type": "boolean"
+            },
+            "versionId": {
+              "description": "版本 ID",
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId",
+            "versionId",
+            "prerelease"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_set_version_prerelease"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "作者对被下架作品提交申诉（10–4000 字；下架 30 天内且无待处理申诉）；不自动恢复，处理期间下架持续。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "message": {
+              "description": "申诉说明 10–4000 字",
+              "maxLength": 4000,
+              "minLength": 10,
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId",
+            "message"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_submit_appeal"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "管理员：下架作品（立即生效、撤销票据、直接恢复）。必须提供 category 与 reason；结果返回 actionId/auditId。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "category": {
+              "description": "下架分类",
+              "enum": [
+                "illegal",
+                "malware",
+                "security",
+                "privacy",
+                "harassment",
+                "hate",
+                "spam",
+                "copyright",
+                "impersonation",
+                "other"
+              ],
+              "type": "string"
+            },
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "publicNotice": {
+              "description": "可选的公开通知 ≤400 字",
+              "maxLength": 400,
+              "type": "string"
+            },
+            "reason": {
+              "description": "内部理由 10–4000 字（不进公开面）",
+              "maxLength": 4000,
+              "minLength": 10,
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId",
+            "category",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_admin_takedown_work"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "管理员：恢复已下架作品（回到下架前可见性/归档状态，不擅自公开）。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "actionId": {
+              "description": "可选：下架动作 ID，省略时取当前生效动作",
+              "type": "string"
+            },
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "reason": {
+              "description": "内部理由 2–400 字",
+              "maxLength": 400,
+              "minLength": 2,
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_admin_restore_work"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "管理员：单版隔离（=quarantined，可恢复），立即重算 default/latest 指针并失效票据。必须提供 category 与 reason。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "category": {
+              "description": "下架分类",
+              "enum": [
+                "illegal",
+                "malware",
+                "security",
+                "privacy",
+                "harassment",
+                "hate",
+                "spam",
+                "copyright",
+                "impersonation",
+                "other"
+              ],
+              "type": "string"
+            },
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "reason": {
+              "description": "内部理由 10–4000 字",
+              "maxLength": 4000,
+              "minLength": 10,
+              "type": "string"
+            },
+            "versionId": {
+              "description": "版本 ID",
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId",
+            "versionId",
+            "category",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_admin_takedown_version"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "管理员：恢复被隔离/下架的单版为 published 并重算指针。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "actionId": {
+              "description": "可选：隔离动作 ID",
+              "type": "string"
+            },
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "reason": {
+              "description": "内部理由 2–400 字",
+              "maxLength": 400,
+              "minLength": 2,
+              "type": "string"
+            },
+            "versionId": {
+              "description": "版本 ID",
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId",
+            "versionId",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_admin_restore_version"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "管理员：列出下架/隔离申诉队列（默认全部，可按 open/accepted/rejected 过滤）。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "description": "可选状态过滤",
+              "enum": [
+                "open",
+                "accepted",
+                "rejected"
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "name": "yaji_list_appeals"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "管理员：处理申诉；accepted 会恢复作品，rejected 维持下架。必须给出 decision 与 reason。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "appealId": {
+              "description": "申诉 ID",
+              "type": "string"
+            },
+            "decision": {
+              "description": "处理结论",
+              "enum": [
+                "accepted",
+                "rejected"
+              ],
+              "type": "string"
+            },
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "reason": {
+              "description": "理由 2–400 字",
+              "maxLength": 400,
+              "minLength": 2,
+              "type": "string"
+            }
+          },
+          "required": [
+            "appealId",
+            "decision",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_decide_appeal"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "管理员：后台作品列表（公开 + 已下架，不含从未公开的私有作品）。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "limit": {
+              "description": "默认 100",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "name": "yaji_list_admin_works"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "管理员：只读 Registry/分发对象健康度聚合（available/distCount/missingDist/pendingPurges/checkedAt）；不返回对象 key 或私有内容。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {},
+          "type": "object"
+        },
+        "name": "yaji_get_registry_health"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "管理员：设置/取消作品精选（仅公开且有默认正式版）；必须给出理由，结果返回真实 auditId。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "featured": {
+              "description": "true=设为精选，false=取消精选",
+              "type": "boolean"
+            },
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "reason": {
+              "description": "审计理由 1–400 字",
+              "maxLength": 400,
+              "minLength": 1,
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId",
+            "featured",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_feature_work"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "管理员：成员列表（id/username/displayName/role/status/sessions 摘要）。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {},
+          "type": "object"
+        },
+        "name": "yaji_list_members"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "管理员：停用成员并撤销其会话/令牌（不能停用最后一名应急管理员）；返回真实 auditId。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "reason": {
+              "description": "审计理由 1–400 字",
+              "maxLength": 400,
+              "minLength": 1,
+              "type": "string"
+            },
+            "userId": {
+              "description": "成员用户 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "userId",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_disable_member"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "管理员：启用成员；返回真实 auditId。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "reason": {
+              "description": "审计理由 1–400 字",
+              "maxLength": 400,
+              "minLength": 1,
+              "type": "string"
+            },
+            "userId": {
+              "description": "成员用户 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "userId",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_enable_member"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "管理员：治理总览（待处理申诉、隔离版本、下架作品与动作摘要；actionId 用于恢复）。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {},
+          "type": "object"
+        },
+        "name": "yaji_get_admin_moderation"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "管理员：后台总览计数（reports/appeals/quarantined/failedJobs/activeMembers；manual 模式含 pendingApprovals；旧 quality 管理队列已按 A-06 移除）。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {},
+          "type": "object"
+        },
+        "name": "yaji_get_admin_overview"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "列出作品 Issues：匿名仅 effective public；内部 Issue 仅参与者/所有者可见；返回 {items,nextCursor?}。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "author": {
+              "description": "可选作者 userId",
+              "type": "string"
+            },
+            "cursor": {
+              "description": "上一页返回的 nextCursor",
+              "type": "string"
+            },
+            "label": {
+              "description": "可选标签名或 labelId",
+              "type": "string"
+            },
+            "limit": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "state": {
+              "description": "可选状态筛选",
+              "enum": [
+                "open",
+                "closed"
+              ],
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_list_issues"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "读取 Issue 详情 {issue,comments,timeline}：给 workId+number 或 issueId；内部非参与者/private 返回 404，下架按 410/404。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "issueId": {
+              "description": "Issue ID（与 workId+number 二选一）",
+              "type": "string"
+            },
+            "number": {
+              "description": "作品内 Issue 编号（与 workId 搭配）",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "workId": {
+              "description": "作品 ID（与 number 搭配）",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "name": "yaji_get_issue"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "列出作品级 Issue 标签（首次读取懒初始化 bug/enhancement/question）。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_list_issue_labels"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "列出当前账号通知：unreadOnly/limit/cursor；返回 {items,nextCursor,unreadCount}。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "cursor": {
+              "description": "上一页返回的 nextCursor",
+              "type": "string"
+            },
+            "limit": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "unreadOnly": {
+              "description": "只看未读",
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "name": "yaji_list_notifications"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "把当前账号的通知标记已读：提供 ids 或 all=true；只能标记自己的通知。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "all": {
+              "description": "全部未读标记已读",
+              "type": "boolean"
+            },
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "ids": {
+              "description": "要标记的通知 ID 列表（最多 200）",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
+        "name": "yaji_mark_notification_read"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "列出我提交的举报及状态；不含 internalReason/举报人（保留旧工具名，契约已换新）。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "cursor": {
+              "description": "上一页返回的 nextCursor",
+              "type": "string"
+            },
+            "limit": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "name": "yaji_list_my_reports"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "在作品上创建 Issue：{title(2–120),body(≤8000),visibility?,versionContextId?}；private 作品不能创建 public Issue。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "body": {
+              "description": "正文 ≤8000 字",
+              "type": "string"
+            },
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "title": {
+              "description": "标题 2–120 字",
+              "type": "string"
+            },
+            "versionContextId": {
+              "description": "可选：同作品的上下文版本 ID",
+              "type": "string"
+            },
+            "visibility": {
+              "description": "Issue 可见性；private 作品不能创建 public Issue",
+              "enum": [
+                "public",
+                "internal"
+              ],
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId",
+            "title"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_create_issue"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "评论 Issue：{body ≤4000}；锁定后仅作品所有者/管理员可评论。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "body": {
+              "description": "评论正文 ≤4000 字",
+              "type": "string"
+            },
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "issueId": {
+              "description": "Issue ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "issueId",
+            "body"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_comment_issue"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "作者编辑/关闭/重开自己的 Issue：{title?,body?} 编辑；{state:\"closed\",stateReason} 关闭；{state:\"open\"} 重开。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "body": {
+              "description": "可选：新正文 ≤8000",
+              "type": "string"
+            },
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "number": {
+              "description": "作品内 Issue 编号",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "state": {
+              "description": "Issue 状态",
+              "enum": [
+                "open",
+                "closed"
+              ],
+              "type": "string"
+            },
+            "stateReason": {
+              "description": "关闭原因（state=closed 必填）",
+              "enum": [
+                "completed",
+                "not_planned",
+                "duplicate",
+                "invalid"
+              ],
+              "type": "string"
+            },
+            "title": {
+              "description": "可选：新标题 2–120",
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId",
+            "number"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_update_issue"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "举报作品/版本：{category,detail(10–4000),versionId?}；举报私密，不自动下架内容（保留旧工具名，参数已换新）。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "category": {
+              "description": "举报分类",
+              "enum": [
+                "illegal",
+                "malware",
+                "privacy",
+                "copyright",
+                "harassment",
+                "hate",
+                "spam",
+                "impersonation",
+                "other"
+              ],
+              "type": "string"
+            },
+            "detail": {
+              "description": "举报详情 10–4000 字",
+              "type": "string"
+            },
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "versionId": {
+              "description": "可选：目标版本 ID（必须属于该作品）",
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId",
+            "category",
+            "detail"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_submit_report"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "作品所有者管理 Issue：locked/labels/assignees/visibility/fixedVersionId/deleted（PATCH 所有者管理字段）。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "assignees": {
+              "description": "可选：指派人 userId 全量列表",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "deleted": {
+              "description": "可选：软删除（true）",
+              "type": "boolean"
+            },
+            "fixedVersionId": {
+              "description": "可选：关闭为 completed 时关联的已发布版本 ID；显式 null 清空",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "labels": {
+              "description": "可选：标签 ID 全量列表",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "locked": {
+              "description": "可选：锁定/解锁",
+              "type": "boolean"
+            },
+            "number": {
+              "description": "作品内 Issue 编号",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "visibility": {
+              "description": "Issue 可见性；private 作品不能创建 public Issue",
+              "enum": [
+                "public",
+                "internal"
+              ],
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId",
+            "number"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_manage_issue"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "作品所有者管理 Issue 标签：action=create/update/delete；create 需 name/color，update/delete 需 labelId。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "action": {
+              "description": "标签动作",
+              "enum": [
+                "create",
+                "update",
+                "delete"
+              ],
+              "type": "string"
+            },
+            "color": {
+              "description": "6 位十六进制颜色，如 d73a4a",
+              "type": "string"
+            },
+            "description": {
+              "description": "可选描述",
+              "type": "string"
+            },
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "labelId": {
+              "description": "update/delete 的标签 ID",
+              "type": "string"
+            },
+            "name": {
+              "description": "名称 1–30 字",
+              "type": "string"
+            },
+            "workId": {
+              "description": "作品 ID",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workId",
+            "action"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_manage_issue_labels"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "管理员：举报队列（仅公开/已下架作品），含 internalReason/reporter；支持 status/category/workId/limit/cursor。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "category": {
+              "description": "可选分类筛选",
+              "enum": [
+                "illegal",
+                "malware",
+                "privacy",
+                "copyright",
+                "harassment",
+                "hate",
+                "spam",
+                "impersonation",
+                "other"
+              ],
+              "type": "string"
+            },
+            "cursor": {
+              "description": "上一页返回的 nextCursor",
+              "type": "string"
+            },
+            "limit": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "status": {
+              "description": "可选状态筛选",
+              "enum": [
+                "open",
+                "reviewing",
+                "resolved",
+                "dismissed"
+              ],
+              "type": "string"
+            },
+            "workId": {
+              "description": "可选作品筛选",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "name": "yaji_list_reports"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "管理员处置举报：{decision:reviewing|resolved|dismissed,internalReason,resolution?}；终态再次处置 409 report_not_open；不自动下架内容。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "decision": {
+              "description": "处置决定",
+              "enum": [
+                "reviewing",
+                "resolved",
+                "dismissed"
+              ],
+              "type": "string"
+            },
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "internalReason": {
+              "description": "内部理由 1–400（不进入提交者可见回复）",
+              "type": "string"
+            },
+            "reportId": {
+              "description": "举报 ID",
+              "type": "string"
+            },
+            "resolution": {
+              "description": "提交者可见结论 1–400（resolved/dismissed 必填）",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reportId",
+            "decision",
+            "internalReason"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_admin_decide_report"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": false
+        },
+        "description": "管理员违规处置：action=hide/unhide（POST moderate），或 delete_comment 删除违规评论（需 commentId）。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "action": {
+              "description": "处置动作",
+              "enum": [
+                "hide",
+                "unhide",
+                "delete_comment"
+              ],
+              "type": "string"
+            },
+            "commentId": {
+              "description": "delete_comment 时的评论 ID",
+              "type": "string"
+            },
+            "idempotency_key": {
+              "description": "幂等键；相同参数重试返回首次结果",
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            "issueId": {
+              "description": "Issue ID",
+              "type": "string"
+            },
+            "reason": {
+              "description": "处置理由 1–400",
+              "type": "string"
+            }
+          },
+          "required": [
+            "issueId",
+            "action",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "name": "yaji_admin_moderate_issue"
+      },
+      {
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "description": "管理员：源站后台镜像健康摘要 {configured,url,healthy,mode,staleItems,lastSyncAt,lastError,checkedAt}；未配置 configured=false。",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {},
+          "type": "object"
+        },
+        "name": "yaji_get_mirror_status"
+      }
+    ]
+  }
+}

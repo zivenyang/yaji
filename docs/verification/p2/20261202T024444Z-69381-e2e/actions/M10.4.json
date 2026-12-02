@@ -1,0 +1,119 @@
+{
+  "items": [
+    {
+      "id": "iss_uuqnbth9isenqqj95lg0",
+      "workId": "wk_uhgpccrj5iuuk3hc77ng",
+      "number": 7,
+      "title": "P2 E2E 通知 Issue 4Z 69381",
+      "body": "通知",
+      "author": {
+        "id": "usr_seedmingjing",
+        "displayName": "明镜"
+      },
+      "state": "closed",
+      "stateReason": "completed",
+      "visibility": "public",
+      "locked": false,
+      "versionContextId": null,
+      "fixedVersionId": null,
+      "labels": [],
+      "assignees": [
+        {
+          "id": "usr_seedmingjing",
+          "displayName": "明镜"
+        }
+      ],
+      "commentCount": 1,
+      "hidden": false,
+      "createdAt": "2026-12-02T02:45:00.389063Z",
+      "updatedAt": "2026-12-02T02:45:00.498915Z",
+      "editedAt": null,
+      "closedAt": "2026-12-02T02:45:00.498915Z",
+      "closedBy": "usr_seedlinjian",
+      "capabilities": {
+        "canEdit": false,
+        "canComment": false,
+        "canClose": false,
+        "canReopen": false,
+        "canLock": false,
+        "canManage": false,
+        "canDelete": false,
+        "canSetVisibility": false
+      }
+    },
+    {
+      "id": "iss_9l2v45j4654tmjcmp3pg",
+      "workId": "wk_uhgpccrj5iuuk3hc77ng",
+      "number": 1,
+      "title": "P2 E2E 作者 feedback scope 编辑",
+      "body": "匿名可读的公开 Issue",
+      "author": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "state": "open",
+      "stateReason": null,
+      "visibility": "public",
+      "locked": false,
+      "versionContextId": null,
+      "fixedVersionId": null,
+      "labels": [],
+      "assignees": [],
+      "commentCount": 1,
+      "hidden": false,
+      "createdAt": "2026-12-02T02:44:52.88141Z",
+      "updatedAt": "2026-12-02T02:44:58.41389Z",
+      "editedAt": "2026-12-02T02:44:57.260136Z",
+      "closedAt": null,
+      "closedBy": null,
+      "capabilities": {
+        "canEdit": false,
+        "canComment": false,
+        "canClose": false,
+        "canReopen": false,
+        "canLock": false,
+        "canManage": false,
+        "canDelete": false,
+        "canSetVisibility": false
+      }
+    },
+    {
+      "id": "iss_4iasvff62gfhn0tic0f0",
+      "workId": "wk_uhgpccrj5iuuk3hc77ng",
+      "number": 4,
+      "title": "P2 E2E 游标分页  69381",
+      "body": "cursor 泄漏检查",
+      "author": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "state": "open",
+      "stateReason": null,
+      "visibility": "public",
+      "locked": false,
+      "versionContextId": null,
+      "fixedVersionId": null,
+      "labels": [],
+      "assignees": [],
+      "commentCount": 0,
+      "hidden": false,
+      "createdAt": "2026-12-02T02:44:54.292521Z",
+      "updatedAt": "2026-12-02T02:44:54.292521Z",
+      "editedAt": null,
+      "closedAt": null,
+      "closedBy": null,
+      "capabilities": {
+        "canEdit": false,
+        "canComment": false,
+        "canClose": false,
+        "canReopen": false,
+        "canLock": false,
+        "canManage": false,
+        "canDelete": false,
+        "canSetVisibility": false
+      }
+    }
+  ],
+  "openCount": 2,
+  "closedCount": 1
+}

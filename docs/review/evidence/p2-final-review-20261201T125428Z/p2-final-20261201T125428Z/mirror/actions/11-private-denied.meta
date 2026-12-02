@@ -1,0 +1,15 @@
+{
+  "id": "11-private-denied",
+  "label": "转私后镜像拒绝",
+  "httpStatus": "404",
+  "bodyBytes": 100,
+  "bodySha256": "fe28e7b689196f0b6dd29ed3a563268937bd2fe162e9ad9b70281251a16fa237",
+  "headers": {
+    "cache-control": "no-store",
+    "content-length": "100",
+    "content-type": "application/json; charset=utf-8",
+    "x-yaji-mirror": "proxy",
+    "x-yaji-origin": "http://127.0.0.1:63603",
+    "x-yaji-protocol": "1"
+  }
+}

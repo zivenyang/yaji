@@ -1,0 +1,14 @@
+{
+  "id": "M04.6",
+  "label": "锁定后所有者可评论",
+  "method": "POST",
+  "path": "/api/issues/iss_db9smpgtg10u4h7cvtp0/comments",
+  "httpStatus": "201",
+  "bytes": 272,
+  "sha256": "866e885c053bd5fce801fd7ca87ce86a987f21f180fc410b0fa73bc929bea3e5",
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "272"
+  }
+}

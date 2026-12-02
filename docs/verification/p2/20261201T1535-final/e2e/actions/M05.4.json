@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "forbidden",
+    "message": "只有 Issue 提交者或作品所有者可以修改",
+    "details": {},
+    "operationId": "op_dle8uvd9j5fd4ufv3u90"
+  }
+}

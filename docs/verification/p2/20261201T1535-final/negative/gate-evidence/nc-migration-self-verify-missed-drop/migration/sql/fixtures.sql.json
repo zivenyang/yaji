@@ -1,0 +1,49 @@
+{
+  "reports": [
+    {
+      "feedbackId": "fb_p2_open",
+      "reportId": "rpt_4576038faf624a75bb52",
+      "status": "open",
+      "title": "举报标题-待处理",
+      "detail": "举报标题-待处理\n\n预期A\n\n实际A\n\n环境A",
+      "internalReason": "内部理由-待处理",
+      "versionId": "ver_p2_pub",
+      "createdAt": "2026-11-20T08:00:00Z",
+      "updatedAt": "2026-11-21T09:30:00Z"
+    },
+    {
+      "feedbackId": "fb_p2_tracking",
+      "reportId": "rpt_cbdae60f51c698d53d9e",
+      "status": "reviewing",
+      "title": "举报标题-处理中",
+      "detail": "举报标题-处理中",
+      "internalReason": "内部理由-处理中",
+      "versionId": "ver_p2_pub",
+      "createdAt": "2026-11-20T08:00:00Z",
+      "updatedAt": "2026-11-21T09:30:00Z"
+    },
+    {
+      "feedbackId": "fb_p2_resolved",
+      "reportId": "rpt_b896c5c89d375ecdf245",
+      "status": "resolved",
+      "title": "举报标题-已解决",
+      "detail": "举报标题-已解决\n\n预期C\n\n实际C\n\n环境C",
+      "internalReason": "内部理由-已解决",
+      "versionId": "ver_p2_pub",
+      "createdAt": "2026-11-20T08:00:00Z",
+      "updatedAt": "2026-11-21T09:30:00Z"
+    },
+    {
+      "feedbackId": "fb_p2_dismissed",
+      "reportId": "rpt_21584abeac6d4650bfea",
+      "status": "dismissed",
+      "title": "举报标题-已驳回",
+      "detail": "举报标题-已驳回",
+      "internalReason": "内部理由-已驳回",
+      "versionId": "ver_p2_priv",
+      "createdAt": "2026-11-20T08:00:00Z",
+      "updatedAt": "2026-11-21T09:30:00Z"
+    }
+  ],
+  "count": 4
+}

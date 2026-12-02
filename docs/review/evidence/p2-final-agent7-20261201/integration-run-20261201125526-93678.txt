@@ -1,0 +1,6 @@
+# 最终集成 run
+result=PASS
+
+--- SKIP: TestMockLDAPRejectsHostnameMismatch (0.00s)
+日志检查：PASS=1106 SKIP=3 FAIL=0 required=31
+Q-01 门禁通过：必跑测试全部 PASS，无产品错误 SKIP。

@@ -4,7 +4,6 @@ export type AdminCommand =
   | { type:'feature'; workId:string; expected:boolean }
   | { type:'recommend'; workId:string; versionId:string; expected:string|null }
   | { type:'withdraw'; workId:string; versionId:string }
-  | { type:'report'; feedbackId:string; result:'dismissed'|'resolved' }
   | { type:'member'; memberId:string; expected:Member['status'] }
   | { type:'retry'; jobId:string; expectedAttempts:number }
   | { type:'settings'; expected:Settings; changes:Omit<Settings,'mode'> }
@@ -64,12 +63,6 @@ export function applyAdminCommand(data:Data,role:DemoRole,command:AdminCommand,r
       return applied(change({recommended:version.id}),'设为默认版本',target)
     }
     return applied(change({recommended:recommendedAfterWithdrawal(work,version.id),versions:work.versions.map(v=>v===version?{...v,state:'withdrawn'}:v)}),'撤回版本',target)
-  }
-  if (command.type==='report') {
-    const item=data.feedback.find(f=>f.id===command.feedbackId)
-    if (!item||item.kind!=='report'||item.status!=='open') return stop('stale')
-    const feedback=data.feedback.map(f=>f===item?{...f,status:command.result}:f)
-    return applied({...data,feedback},command.result==='dismissed'?'驳回举报':'记录已处置',item.id)
   }
   if (command.type==='member') {
     const member=data.members.find(m=>m.id===command.memberId)

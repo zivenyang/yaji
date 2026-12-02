@@ -396,9 +396,9 @@ func approvalStatus(t *testing.T, e *testEnv, id string) (string, string) {
 	return status, d
 }
 
-// TestGovernanceScopeInternalReason 覆盖复审 P1：管理员角色但 Bearer 只有
-// yaji:read 时看不到 internalReason，也不能按管理员路径读取举报；具备 yaji:admin
-// 的凭证才可读。HTTP 与 MCP 共用同一规则。
+// TestGovernanceScopeInternalReason 覆盖 P2 举报隐私：管理员角色但 Bearer 只有
+// yaji:read 时看不到 internalReason，也不能读举报队列；具备 yaji:admin 的凭证才可读。
+// 提交者视角永远不含 internalReason/reporter；HTTP 与 MCP 共用同一规则。
 func TestGovernanceScopeInternalReason(t *testing.T) {
 	e := getEnv(t)
 	owner := e.register(t, "治理作品所有者")
@@ -411,36 +411,70 @@ func TestGovernanceScopeInternalReason(t *testing.T) {
 	e.publishPublic(t, owner, admin, workID, v["id"].(string))
 
 	// 举报 + 管理员处置写入内部理由。
-	rep := reporter.mustStatus(http.StatusCreated, http.MethodPost, "/api/works/"+workID+"/feedback", map[string]any{
-		"versionId": v["id"], "kind": "report", "title": "治理举报", "expected": "", "actual": "违规内容",
+	rep := reporter.mustStatus(http.StatusCreated, http.MethodPost, "/api/works/"+workID+"/reports", map[string]any{
+		"versionId": v["id"], "category": "other", "detail": "治理举报：违规内容详细说明",
 	})
-	reportID := rep["feedback"].(map[string]any)["id"].(string)
-	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/feedback/"+reportID+"/dismiss", map[string]any{
-		"internalReason": "内部处置理由不公开",
+	reportID := rep["report"].(map[string]any)["id"].(string)
+	admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/reports/"+reportID+"/decide", map[string]any{
+		"decision": "dismissed", "internalReason": "内部处置理由不公开", "resolution": "内容符合规范",
 	})
+
+	// 提交者视角：不含 internalReason/reporter。
+	my := reporter.mustStatus(http.StatusOK, http.MethodGet, "/api/me/reports", nil)
+	items := my["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("提交者应只看到自己的 1 条举报: %+v", my)
+	}
+	item := items[0].(map[string]any)
+	for _, forbidden := range []string{"internalReason", "reporter", "handledBy"} {
+		if _, ok := item[forbidden]; ok {
+			t.Fatalf("提交者举报响应不得包含 %q: %+v", forbidden, item)
+		}
+	}
 
 	redirect := "http://127.0.0.1:53682/callback"
 	readToken, _, _ := oauthFlowScope(t, admin, redirect, "yaji:read")
-	status, out, _ := admin.json(http.MethodGet, "/api/feedback/"+reportID, nil,
-		map[string]string{"Authorization": "Bearer " + readToken})
-	if status != http.StatusNotFound {
-		t.Fatalf("管理员角色但只有 yaji:read 读取举报期望 404，实际 %d %+v", status, out)
+	// 管理员角色但只有 yaji:read：举报队列 403，MCP 同一规则。
+	if status, out, _ := admin.json(http.MethodGet, "/api/admin/reports", nil,
+		map[string]string{"Authorization": "Bearer " + readToken}); status != http.StatusForbidden {
+		t.Fatalf("只读凭证读取举报队列期望 403，实际 %d %+v", status, out)
 	}
-	isErr, structured := mcpCallTool(t, e.origin, readToken, "yaji_get_feedback", map[string]any{"feedbackId": reportID}, "")
-	if !isErr || structured["code"] != "not_found" {
-		t.Fatalf("MCP 读取举报应复用同一 404 规则: isError=%v %+v", isErr, structured)
+	// MCP 在工具层前置 scope 校验：返回 HTTP 403 + JSON-RPC error data.code=insufficient_scope。
+	mcpStatus, mcpOut, _ := mcpPost(t, e.origin, readToken, map[string]any{
+		"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+		"params": map[string]any{"name": "yaji_list_reports", "arguments": map[string]any{}},
+	})
+	if mcpStatus != http.StatusForbidden {
+		t.Fatalf("MCP 读取举报队列应复用同一 403 规则，实际 HTTP %d %+v", mcpStatus, mcpOut)
+	}
+	errObj, _ := mcpOut["error"].(map[string]any)
+	dataObj, _ := errObj["data"].(map[string]any)
+	if dataObj["code"] != "insufficient_scope" {
+		t.Fatalf("MCP 403 应带 insufficient_scope: %+v", mcpOut)
 	}
 
 	adminToken, _, _ := oauthFlowScope(t, admin, redirect, "yaji:read yaji:admin")
-	status, out, _ = admin.json(http.MethodGet, "/api/feedback/"+reportID, nil,
+	status, out, _ := admin.json(http.MethodGet, "/api/admin/reports", nil,
 		map[string]string{"Authorization": "Bearer " + adminToken})
 	if status != http.StatusOK {
-		t.Fatalf("具有 yaji:admin 的管理员读取举报期望 200，实际 %d %+v", status, out)
+		t.Fatalf("具有 yaji:admin 的管理员读取举报队列期望 200，实际 %d %+v", status, out)
 	}
-	if out["internalReason"] == nil || out["internalReason"] == "" {
-		t.Fatalf("具备治理 scope 的管理员应看到内部理由: %+v", out)
+	found := false
+	for _, raw := range out["items"].([]any) {
+		row, _ := raw.(map[string]any)
+		if row["id"] == reportID {
+			found = true
+			if row["internalReason"] == nil || row["internalReason"] == "" {
+				t.Fatalf("具备治理 scope 的管理员应看到内部理由: %+v", row)
+			}
+			if row["resolution"] == nil || row["resolution"] == "" {
+				t.Fatalf("管理员应看到提交者可见结论: %+v", row)
+			}
+		}
 	}
-
+	if !found {
+		t.Fatalf("举报队列应包含 %s: %+v", reportID, out)
+	}
 	// 审计与列表路径继续要求 admin scope：只读凭证应 403。
 	if status, _, _ := admin.json(http.MethodGet, "/api/admin/reports", nil,
 		map[string]string{"Authorization": "Bearer " + readToken}); status != http.StatusForbidden {

@@ -1,0 +1,3 @@
+case=fake-pass-auditor
+result=AS_EXPECTED
+forgedExit=1 cleanExit=0 dupExit=1 countExit=1

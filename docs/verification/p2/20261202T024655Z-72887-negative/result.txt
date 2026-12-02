@@ -1,0 +1,11 @@
+script=p2-negative-controls.sh
+mode=live
+result=PASS
+exitCode=0
+cases=13
+asExpected=13
+unexpected=0
+skipped=0
+unexpectedCases=
+skippedCases=
+finishedAt=2026-12-02T02:47:19Z

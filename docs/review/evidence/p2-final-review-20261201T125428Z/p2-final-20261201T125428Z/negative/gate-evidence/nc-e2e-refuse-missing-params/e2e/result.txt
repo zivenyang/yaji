@@ -1,0 +1,13 @@
+script=p2-e2e.sh
+mode=live
+strict=1
+result=REFUSED
+exitCode=2
+pass=0
+fail=0
+skip=0
+blocked=0
+checks=0
+failedIds=
+skippedIds=
+finishedAt=2026-12-01T12:57:26Z

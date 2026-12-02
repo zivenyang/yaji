@@ -1,0 +1,14 @@
+{
+  "id": "M05.2",
+  "label": "解除隐藏恢复公开",
+  "method": "GET",
+  "path": "/api/works/wk_ugu2bjsvmpa6pocbj840/issues/1",
+  "httpStatus": "200",
+  "bytes": 1818,
+  "sha256": "f4191a6ba136f47dd421b57ed7e60e4977c450fdb1b026ea4ef1d7c9c2ede425",
+  "headers": {
+    "cache-control": "public, max-age=30, must-revalidate",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "1818"
+  }
+}

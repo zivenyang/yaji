@@ -1,0 +1,4 @@
+case=mirror-self-verify-write
+expect=zero
+actualExit=0
+result=AS_EXPECTED

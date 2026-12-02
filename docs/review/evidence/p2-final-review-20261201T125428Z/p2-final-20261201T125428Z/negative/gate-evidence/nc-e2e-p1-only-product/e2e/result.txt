@@ -1,0 +1,13 @@
+script=p2-e2e.sh
+mode=live
+strict=1
+result=FAIL
+exitCode=1
+pass=4
+fail=3
+skip=0
+blocked=0
+checks=7
+failedIds=S05_public_work S06_public_work2 S07_private_work
+skippedIds=
+finishedAt=2026-12-01T12:57:12Z

@@ -1,0 +1,35 @@
+# 旧 feedback 契约残留 grep 审计（HEAD d73dd32；排除迁移 SQL/测试/legacy/QA 负控）
+
+## backend 运行时（非 _test.go、非 internal/legacy、非 migrations、非 cmd/yaji-smoke 负控）
+$ grep -rn -i "feedback" backend --include="*.go" | grep -v _test.go | grep -v /legacy/ | grep -v cmd/yaji-smoke | grep -v "yaji:feedback" | grep -v ScopeFeedback
+- internal/seed/agent_acceptance.go:27   注释 "no pre-recorded feedback/evidence"（P1 fixture 说明，非契约）
+- internal/seed/seed.go:541              注释 "0013 后旧 feedback 表已删除..."（迁移说明）
+- internal/api/mcp_backend.go:149        注释 "旧 feedback 工具已在 P2 删除"
+- internal/api/mcp_backend.go:281,356    "feedback" 为 **现行 scope/幂等分类**（yaji:feedback），非旧 API
+- internal/api/mcp_p1_tools.go:473       **陈旧注释**："历史 feedback 表只读保留"（实际 0013 已 DROP）；:476 delete(body,"quality") 为死代码
+- internal/api/auth_handlers.go:193,217  注释说明删除 feedbackSubmitted
+- internal/api/idempotency.go:242,361,376,403  "feedback" 为现行 scope/幂等分类
+- internal/policy/p2_issues.go:19,24      "feedback scope" 现行
+- internal/auth/auth.go:34               ScopeFeedback = "yaji:feedback" 现行 scope（契约 §1 保留）
+
+$ ls backend/internal/api/feedback.go → No such file（旧 handler 已删除；architecture guard test 也断言不存在）
+$ grep -n "feedback" backend/internal/api/server.go → none
+$ grep -rn "feedbackSubmitted\|FeedbackSubmitted" backend --include="*.go" | grep -v _test.go
+→ 仅 auth_handlers.go 注释两处；model.StatsView/FeedbackView/FeedbackWorkRef 已在 6c7da6b 删除
+$ grep -rn "yaji_submit_feedback|yaji_list_my_feedback|yaji_get_feedback|yaji_dismiss_report|yaji_track_feedback|yaji_resolve_feedback|yaji_list_feedback_todo" backend --include="*.go" | grep -v _test.go | grep -v /legacy/ | grep -v cmd/yaji-smoke
+→ 无（cmd/yaji-smoke 中仅作为"必须不存在"的负控名单）
+$ go test ./internal/architecture（YAJI_ARCH_STRICT_ROUTES=1）→ TestLegacyRoutesAndFieldsRemoved PASS
+
+## web/src、web/public
+$ grep -rn -E "feedbackSubmitted|submitFeedback|listFeedback|FeedbackDialog|/api/.*feedback|yaji_(get|submit|track|resolve|list_my|list_feedback|dismiss)_feedback|yaji_dismiss_report" web/src web/public web/tests
+→ 仅：api-mapping/api-types/api.ts 注释"旧 feedbackSubmitted 已删除"；llms.txt 第74行"P2 已删除"清单；p2-issues.test.ts 负控忽略 legacy feedbackSubmitted
+$ grep -rn -i "quality" web/src web/public web/tests
+→ 仅 i18n "No aggregate quality score"（admin 总览说明）、api-mapping 注释、llms 已删除清单、i18n.test.ts 断言 studio.quality.* 文案已移除
+
+## docs（排除 docs/legacy、docs/review、docs/verification、api-contract、p2-plan、p2-handoff）
+- docs/agent-e2e-acceptance.md:45,60,69,86,91,175,176   P1 历史验收记录仍写旧工具（历史证据，无 stale banner）
+- docs/contract-audit-p1.md:114,116                     P1 审计记录仍写旧工具（历史证据）
+- docs/review-fix-verification.md:15,47                 P1 修复验证记录仍写旧工具（历史证据）
+- docs/publish-model-redesign.md:1363                   "旧工具保留一个版本，按 kind 映射" 与 P2 plan/api-contract 的"不保留兼容"冲突（陈旧设计句）
+- docs/publish-model-redesign.md:683,1626               quality→issues 迁移映射已被 0012 删除 quality 行 + 0013 只迁 report 取代（陈旧设计段）
+- docs/publish-model-redesign.md:1193,1218 / registry-storage-mirror.md:3 / publish-model-p2-plan.md:5,20 / p2-handoff:5,20 → 迁移编号均已是 0013

@@ -1,0 +1,15 @@
+{
+  "id": "M04.3",
+  "label": "关闭 completed + closedAt",
+  "method": "PATCH",
+  "path": "/api/works/wk_jofc4a0sj0q5gfh8be5g/issues/5",
+  "httpStatus": "200",
+  "bytes": 809,
+  "sha256": "00fb17ee81fa118a80632258043123787d6b85cfefee36fc08e52a1679715738",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "809"
+  }
+}

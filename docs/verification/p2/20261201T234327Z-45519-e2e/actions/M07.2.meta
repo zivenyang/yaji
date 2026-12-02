@@ -1,0 +1,14 @@
+{
+  "id": "M07.2",
+  "label": "issue_opened/takedown/restored/quarantined/appeal_decided（所有者）",
+  "method": "GET",
+  "path": "/api/me/notifications?limit=100",
+  "httpStatus": "200",
+  "bytes": 5417,
+  "sha256": "171a69d6859cc6929f55d3eb9e89f49529930803631c587e050c70bd958968de",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization"
+  }
+}

@@ -1,0 +1,7 @@
+script=fake
+result=PASS
+pass=3
+fail=0
+skip=0
+checks=3
+exitCode=0

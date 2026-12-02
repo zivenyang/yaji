@@ -1,0 +1,16 @@
+script=p2-mirror-e2e.sh
+runId=20261201T1535-final
+tag=mirror
+mode=live
+startedAt=2026-12-01T12:50:56Z
+gitCommit=e7a4527911e54f78133f0b27cedb55477f913fce
+gitBranch=p2-issues-mirror
+evidenceDir=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-issues-mirror/docs/verification/p2/20261201T1535-final/mirror
+syncTimeout=30s
+python=/Users/yangziwen/anaconda3/bin/python3
+curl=/Users/yangziwen/anaconda3/bin/curl
+go=/opt/homebrew/bin/go
+docker=/usr/local/bin/docker
+finishedAt=2026-12-01T12:52:40Z
+pass=40 fail=0 skip=0 blocked=0 checks=40
+result=PASS

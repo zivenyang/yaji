@@ -63,6 +63,11 @@ type WorkFacts struct {
 	Archived      bool
 	AllowDownload bool
 	AllowFork     bool
+	// IssuesEnabled / IssuesVisibility 对应 works.issues_enabled / works.issues_visibility
+	//（P2 §4）。WorkFactsFrom 采用安全缺省：启用、internal（不公开），由 issue 入口用
+	// WorkFactsForIssues 覆盖为真实列值，避免漏传时把内部 Issue 误当公开。
+	IssuesEnabled    bool
+	IssuesVisibility string
 }
 
 // VersionFacts 是版本策略事实；暴露相关字段必须由 versionpipe.ExposureFactsFromVersion
@@ -79,9 +84,13 @@ type VersionFacts struct {
 }
 
 // WorkFactsFrom 是各入口的通用构造 helper（参数均为原始列值）。
+//
+// P2 §4：签名保持不变；IssuesEnabled 默认 true、IssuesVisibility 默认 internal
+// （安全默认）。issue 入口必须再用 WorkFactsForIssues 覆盖真实的作品设置。
 func WorkFactsFrom(id, ownerID, visibility, moderation string, archived, allowDownload, allowFork bool) WorkFacts {
 	return WorkFacts{ID: id, OwnerID: ownerID, Visibility: visibility, Moderation: moderation,
-		Archived: archived, AllowDownload: allowDownload, AllowFork: allowFork}
+		Archived: archived, AllowDownload: allowDownload, AllowFork: allowFork,
+		IssuesEnabled: true, IssuesVisibility: IssuesVisibilityInternal}
 }
 
 // VersionFactsFrom 用 versionpipe.ExposureFactsFromVersion 解析法务/扫描事实，
@@ -118,7 +127,9 @@ const (
 	CachePublicDist CachePolicy = "public, max-age=30, must-revalidate"
 	// CachePublicPackageDist 用于 /api/packages 固定版 dist（lead 裁决 60s）。
 	CachePublicPackageDist CachePolicy = "public, max-age=60, must-revalidate"
-	CachePrivateNoStore    CachePolicy = "private, no-store"
+	// CachePublicStale 用于只读镜像 origin 不可达时的 stale 表示：允许共享缓存但必须立即重验。
+	CachePublicStale    CachePolicy = "public, max-age=0, must-revalidate"
+	CachePrivateNoStore CachePolicy = "private, no-store"
 )
 
 // VaryIdentity 是所有按身份/凭证裁剪响应的 Vary 值。

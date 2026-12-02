@@ -1,0 +1,13 @@
+runId=20261202024751-76823
+isolation=1
+gitCommit=317b71bbec4da3c03229eaa9d4721b0e1a6d067c
+gitBranch=p2-remediation
+project=yaji-it-a788fb91
+network=yaji-it-a788fb91-net
+dbName=yaji_it_a788fb91
+bucket=yaji-it-a788fb91
+anonVolumes=89cc12df1965806b5d24e5d59fdda03edc271184d96f68ccebd797bedcb4b74b da2e2258d280da9eca8c991bb3f20358007a6db9c2cbf2727ef7c30221049571
+pgPort=60941
+rustfsPort=60942
+testExit=0
+cleanupFailures=0

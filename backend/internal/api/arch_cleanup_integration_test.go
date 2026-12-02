@@ -29,31 +29,36 @@ func TestArchMCPDownloadTicketTokenURLOnly(t *testing.T) {
 	}
 }
 
-// TestArchQualityRoutesRemoved 覆盖旧 quality workflow 路由删除：出现即 404，
-// 不再提供 todo/track/resolve；管理员 report dismiss 保留（contract §10.10）。
+// TestArchQualityRoutesRemoved 覆盖旧 quality workflow 与旧 feedback 举报兜底路由删除：
+// 出现即 404；举报改走 P2 /api/admin/reports/{id}/decide（非管理员 403）。
 func TestArchQualityRoutesRemoved(t *testing.T) {
 	e := getEnv(t)
 	owner := e.register(t, "Arch quality 路由所有者")
 	admin := e.register(t, "Arch quality 路由管理员")
 	e.promoteAdmin(t, admin)
+	workID := owner.createWork("Arch quality 路由作品", "site")
 	for _, tc := range []struct{ method, path string }{
 		{http.MethodGet, "/api/me/feedback/todo"},
 		{http.MethodPost, "/api/feedback/fb_missing/track"},
 		{http.MethodPost, "/api/feedback/fb_missing/resolve"},
+		// P2：旧 feedback 举报兜底路由全部删除。
+		{http.MethodPost, "/api/works/" + workID + "/feedback"},
+		{http.MethodGet, "/api/feedback/fb_missing"},
+		{http.MethodGet, "/api/me/feedback"},
+		{http.MethodPost, "/api/feedback/fb_missing/dismiss"},
 	} {
 		status, body, _ := owner.json(tc.method, tc.path, map[string]any{}, nil)
-		if status != http.StatusNotFound {
-			t.Fatalf("旧 quality 路由 %s %s 期望 404（旧协议不再兼容），实际 %d %+v", tc.method, tc.path, status, body)
+		if status != http.StatusNotFound && status != http.StatusMethodNotAllowed {
+			t.Fatalf("旧 feedback/quality 路由 %s %s 期望 404（旧协议不再兼容），实际 %d %+v", tc.method, tc.path, status, body)
 		}
 	}
-	// report 治理队列与管理员 dismiss 保留（quality 的 todo/track/resolve 才删除）。
-	if status, _, _ := owner.json(http.MethodPost, "/api/feedback/fb_missing/dismiss",
-		map[string]any{"internalReason": "非管理员不应能处置举报"}, nil); status != http.StatusForbidden {
-		t.Fatalf("非管理员 dismiss report 期望 403（路由保留），实际 %d", status)
+	// P2 举报处置路由保留：非管理员 403，管理员队列 200。
+	if status, _, _ := owner.json(http.MethodPost, "/api/admin/reports/rpt_missing/decide",
+		map[string]any{"decision": "dismissed", "internalReason": "非管理员不应能处置举报"}, nil); status != http.StatusForbidden {
+		t.Fatalf("非管理员处置举报期望 403（路由保留），实际 %d", status)
 	}
-	// report 治理队列保留。
 	if status, body, _ := admin.json(http.MethodGet, "/api/admin/reports", nil, nil); status != http.StatusOK {
-		t.Fatalf("report 管理队列必须保留，实际 %d %+v", status, body)
+		t.Fatalf("举报管理队列必须保留，实际 %d %+v", status, body)
 	}
 }
 

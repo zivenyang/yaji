@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { canReadFeedback, canReadWork, canRetry, editWorkTags, findWorkVersion, forkWork, getVersionPreview, matchesWorkTags, normalizeTagSearch, parseWorkTags, publicWorkTags, recordEvidence, recommendedAfterWithdrawal, toggleWorkTag, validateDraft, validateVersionSearch, validateWorkTags, workLikes } from '../src/lib/domain.ts'
+import { canReadWork, canRetry, editWorkTags, findWorkVersion, forkWork, getVersionPreview, matchesWorkTags, normalizeTagSearch, parseWorkTags, publicWorkTags, recordEvidence, recommendedAfterWithdrawal, toggleWorkTag, validateDraft, validateVersionSearch, validateWorkTags, workLikes } from '../src/lib/domain.ts'
 import { seed } from '../src/lib/sample-data.ts'
 
 test('draft gates distinguish missing fields from the format/check engine', () => {
@@ -18,18 +18,13 @@ test('withdrawing recommended does not silently switch to an older version', () 
   assert.equal(recommendedAfterWithdrawal(work,'v1.1.0'),'v1.2.0')
 })
 
-test('private works and reports follow separate read boundaries', () => {
+test('private works follow separate read boundaries', () => {
   const privateWork={...seed.works[0],visibility:'owner' as const}
   assert.equal(canReadWork(seed.works[0],null),true)
   assert.equal(canReadWork(privateWork,null),false)
   assert.equal(canReadWork(privateWork,'member'),false)
   assert.equal(canReadWork(privateWork,'author'),true)
   assert.equal(canReadWork(privateWork,'admin'),false)
-  const [report]=seed.feedback
-  const reportWork=seed.works.find(work=>work.id===report.workId)
-  assert.equal(canReadFeedback(report,reportWork,'author'),true)
-  assert.equal(canReadFeedback(report,reportWork,'member'),false)
-  assert.equal(canReadFeedback(report,reportWork,'admin'),true)
 })
 
 test('only an absent version query follows the recommendation', () => {

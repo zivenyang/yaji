@@ -1,0 +1,18 @@
+script=p2-migration-drill.sh
+runId=nc-migration-self-verify-missed-drop
+tag=migration
+mode=self-verify
+startedAt=2026-12-02T02:46:57Z
+gitCommit=317b71bbec4da3c03229eaa9d4721b0e1a6d067c
+gitBranch=p2-remediation
+pgImage=postgres:16-alpine
+migrationsDir=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-remediation/backend/migrations
+evidenceDir=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-remediation/docs/verification/p2/20261202T024655Z-72887-negative/gate-evidence/nc-migration-self-verify-missed-drop/migration
+psql=/opt/homebrew/opt/libpq/bin/psql
+pgDump=/opt/homebrew/opt/libpq/bin/pg_dump
+docker=/usr/local/bin/docker
+go=/opt/homebrew/bin/go
+bootstrap=2026-12-02T02:46:57Z
+finishedAt=2026-12-02T02:47:04Z
+pass=9 fail=0 skip=0 blocked=0 checks=9
+result=SELF-VERIFY-PASS

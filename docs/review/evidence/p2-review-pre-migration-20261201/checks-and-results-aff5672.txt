@@ -1,0 +1,70 @@
+# task-13 独立复核命令与原始结果（HEAD aff5672d16f9dc0ff1740c5463dd2875b488b7bf，2026-12-01 20:36-20:38 +08）
+# 所有命令在 worktree /Users/.../.agents/worktrees/p2-issues-mirror 执行；未修改任何生产代码/测试/配置；未提交 git。
+
+## 1) go vet（make verify 首段）
+$ cd backend && go vet ./...
+VET_EXIT=0
+
+## 2) architecture 静态守卫（含 strict 路由差集）
+$ cd backend && YAJI_ARCH_STRICT_ROUTES=1 go test ./internal/architecture -count=1
+ok  	yaji/internal/architecture	0.329s
+ARCH_FULL_EXIT=0
+$ YAJI_ARCH_STRICT_ROUTES=1 go test ./internal/architecture -count=1 -v -run 'TestServerRoutesMatchContract|TestLegacyRoutesAndFieldsRemoved|TestP2EntrypointsMustUsePolicy|TestCacheControlOnlyInPolicyOrHTTPX|TestHandlersMustNotAuthorizeByVisibilityOrModeration'
+--- PASS: TestCacheControlOnlyInPolicyOrHTTPX (0.01s)
+--- PASS: TestHandlersMustNotAuthorizeByVisibilityOrModeration (0.02s)
+--- PASS: TestServerRoutesMatchContract (0.00s)   # 未 SKIP：严格差集真实执行，server.go /api 路由与 docs/api-contract.md 差集 0
+--- PASS: TestP2EntrypointsMustUsePolicy (0.00s)
+--- PASS: TestLegacyRoutesAndFieldsRemoved (0.03s)
+PASS
+
+## 3) model WorkCard JSON 形状
+$ cd backend && go test ./internal/model -count=1 -run 'TestWorkCardJSONShape|TestVersionViewsJSONShape' -v
+--- PASS: TestWorkCardJSONShape (0.00s)
+--- PASS: TestVersionViewsJSONShape (0.00s)
+MODEL_EXIT=0
+
+## 4) 隔离一次性 PG（postgres:16-alpine，随机端口；结束 docker rm -f）跑迁移集成测试
+$ YAJI_TEST_DATABASE_URL=postgres://review:***@127.0.0.1:<port>/yaji_review?sslmode=disable \
+  go test ./internal/migrate -count=1 -v -run 'TestMigration0012|TestMigration0013'
+=== RUN   TestMigration0012DropsQualityFeedback
+--- PASS: TestMigration0012DropsQualityFeedback (1.12s)
+=== RUN   TestMigration0012EmptyDatabase
+--- PASS: TestMigration0012EmptyDatabase (0.98s)
+=== RUN   TestMigration0013EmptyDatabase
+--- PASS: TestMigration0013EmptyDatabase (0.83s)
+=== RUN   TestMigration0013MigratesLegacyReports
+--- PASS: TestMigration0013MigratesLegacyReports (1.06s)
+=== RUN   TestMigration0013VisibilityGuards
+--- PASS: TestMigration0013VisibilityGuards (1.01s)
+PASS
+ok  	yaji/internal/migrate	5.308s
+GO_TEST_EXIT=0；--- SKIP 数=0
+
+## 5) QA 迁移演练脚本（隔离自建 PG，脚本内清理）
+$ YAJI_P2_EVIDENCE_ROOT=/tmp/p2-review-evidence YAJI_P2_RUN_ID=p2-review-aff5672 bash scripts/p2-migration-drill.sh
+EXIT=0
+PASS=57 FAIL=0 SKIP=0 BLOCKED=0
+迁移演练通过：P1→0013/空库/备份恢复/失败回滚全部真实断言通过。
+result.txt: result=PASS exitCode=0 pass=57 fail=0 skip=0 blocked=0 checks=57
+metadata.txt: gitCommit=aff5672d16f9dc0ff1740c5463dd2875b488b7bf
+证据副本：migration-drill-result-aff5672.txt / migration-drill-metadata-aff5672.txt / migration-drill-checks-aff5672.txt
+
+## 6) WorkCard issues.openCount 实现复核（aff5672 修复后）
+- backend/internal/api/works_service.go:495-509：buildCards 单条批量 SQL，按 work_id group by 统计 public_open/owner_open；
+  where state='open' and deleted_at is null and hidden_at is null；public_open 额外要求 issue public + works.visibility='public' + works.issues_visibility='public'。
+- backend/internal/api/works_service.go:606-613 + 1047-1062：owner 返回 owner_open，其余返回 public_open。
+- 契约：docs/api-contract.md:69 只列 `issues{enabled,visibility,openCount}`，未定义语义；model.go 注释称 "viewer 可见 open 数"。
+- 直接 SQL 语义验证（隔离一次性 PG，0001→0013，夹具 6 条 issue；见 opencount-sql-check-aff5672.txt）：
+  w_pub  public_open=1 owner_open=2；w_priv public_open=0 owner_open=1 —— 与“非 owner 只公开面、owner 含内部、排除 hidden/closed/deleted”一致。
+- 缺口：无单测/集成测试断言该值（grep openCount *_test.go = 0 命中）；p2-e2e.sh M10.8（:2360-2374）只断言字段存在非 null，不断言值。
+
+## 7) 收口 SHA c450fcd 复跑（20:42；生产代码含 admin 治理/镜像缓存/policy 守卫修复）
+$ cd backend && go vet ./...                                  → VET_EXIT=0
+$ YAJI_ARCH_STRICT_ROUTES=1 go test ./internal/architecture -count=1
+ok  	yaji/internal/architecture	0.292s                          → ARCH_EXIT=0
+$ 隔离一次性 PG：go test ./internal/migrate -count=1 -v -run 'TestMigration0012|TestMigration0013'
+--- PASS x5（TestMigration0012DropsQualityFeedback/0012EmptyDatabase/0013EmptyDatabase/
+   0013MigratesLegacyReports/0013VisibilityGuards），ok ... 5.893s，SKIP=0  → GO_TEST_EXIT=0
+$ YAJI_P2_EVIDENCE_ROOT=/tmp/p2-review-evidence YAJI_P2_RUN_ID=p2-review-c450fcd bash scripts/p2-migration-drill.sh
+EXIT=0；PASS=57 FAIL=0 SKIP=0 BLOCKED=0；metadata gitCommit=c450fcdbb2f333b0eea8a5f7a5ec310769d51b0d
+证据：migration-drill-result-c450fcd.txt / -metadata-c450fcd.txt / -checks-c450fcd.txt / migrate-tests-c450fcd.log

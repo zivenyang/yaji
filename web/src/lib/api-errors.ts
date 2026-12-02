@@ -29,7 +29,6 @@ const englishApiErrors: Record<string, string> = {
   csrf_invalid: 'The session security check failed. Refresh the page or sign in again, then retry.',
   insufficient_scope: 'The access token lacks the required scope.',
   approval_required: 'This action requires another administrator’s approval.',
-  invalid_fixed_version: 'The selected fix version is not valid for this feedback.',
   idempotency_conflict: 'A different request was already recorded with the same idempotency key.',
   rate_limited: 'Too many attempts. Please wait and try again.',
   conflict: 'The object changed. Refresh and try again.',
@@ -52,7 +51,7 @@ const englishApiErrors: Record<string, string> = {
   no_stable_version: 'This work has no stable version. Choose a pre-release or an exact version.',
   no_prerelease: 'This work has no pre-release version.',
   work_archived: 'This work is archived and read-only. Restore it first.',
-  work_taken_down: 'This work was taken down and is no longer distributed.',
+  work_taken_down: 'This work is inaccessible or has been taken down.',
   work_quarantined: 'This version is suspended from distribution.',
   unknown_field: 'This request contains a field that is no longer supported. Refresh the page and retry with the current form.',
   upload_incomplete: 'The upload is incomplete. Upload the missing parts and retry.',
@@ -62,6 +61,18 @@ const englishApiErrors: Record<string, string> = {
   moderation_action_missing: 'The moderation action for this work is missing, so it cannot be restored. Refresh and retry.',
   sha256_unavailable: 'This browser cannot compute SHA-256, so the package cannot be verified or uploaded.',
   upload_mode_mismatch: 'The server did not return a multipart upload session. Retry or choose a single file under 10 MiB.',
+  // ---- P2 issues / reports / notifications / mirror ------------------------
+  issue_not_found: 'This issue does not exist or is not visible to you. Return to the work and reload the list.',
+  issue_locked: 'This issue is locked; only the work owner or an administrator can comment. You can still read it.',
+  issues_disabled: 'Issues are disabled for this work, so new issues and comments are closed.',
+  invalid_state: 'The requested state change is not allowed (for example, an archived work or an invalid fix version). Refresh and retry.',
+  report_not_open: 'This report was already decided; refresh the queue before handling it again.',
+  report_not_found: 'This report does not exist or is not visible to administrators.',
+  comment_not_found: 'This comment does not exist or was already deleted. Refresh the issue.',
+  origin_unavailable: 'The mirror origin is unreachable and the object is not cached. Check the mirror status and retry later.',
+  mirror_integrity_error: 'The mirror cache failed its integrity check and was discarded. Do not serve these bytes; re-sync from the origin.',
+  method_not_allowed: 'This mirror only allows read requests (GET/HEAD).',
+  invalid_mirror_token: 'The mirror admin token is invalid or missing.',
 }
 
 const chineseApiErrors: Record<string, string> = {
@@ -95,7 +106,7 @@ const chineseApiErrors: Record<string, string> = {
   no_stable_version: '该作品没有正式版，请选择预发布或精确版本。',
   no_prerelease: '该作品没有预发布版本。',
   work_archived: '作品已归档，仅只读；请先恢复作品。',
-  work_taken_down: '作品已下架，停止分发。',
+  work_taken_down: '该作品不可访问或已下架。',
   work_quarantined: '该版本已暂停分发。',
   unknown_field: '请求包含不再支持的字段，请刷新页面后使用当前表单重试。',
   upload_incomplete: '上传分片不完整，请补传后重试。',
@@ -105,6 +116,18 @@ const chineseApiErrors: Record<string, string> = {
   moderation_action_missing: '找不到该作品的治理动作，无法恢复；请刷新后重试。',
   sha256_unavailable: '当前浏览器不支持 SHA-256，无法校验或上传作品包。',
   upload_mode_mismatch: '服务端没有返回分片上传会话；请重试，或改用 10 MiB 以内的单文件。',
+  // ---- P2 issues / reports / notifications / mirror ------------------------
+  issue_not_found: '该 Issue 不存在或对你不可见；请返回作品页刷新列表。',
+  issue_locked: '该 Issue 已锁定，只有作品所有者或管理员可以评论；仍可只读查看。',
+  issues_disabled: '该作品已关闭 Issues，不能再新建或评论。',
+  invalid_state: '当前状态不允许该操作（例如作品已归档或修复版本不合法）；请刷新后重试。',
+  report_not_open: '该举报已处置过；请刷新队列后再操作。',
+  report_not_found: '该举报不存在或对管理员不可见。',
+  comment_not_found: '该评论不存在或已删除；请刷新 Issue。',
+  origin_unavailable: '镜像源站不可达且对象未缓存；请检查镜像状态后重试。',
+  mirror_integrity_error: '镜像缓存完整性校验失败并已丢弃；不得返回坏字节，请从源站重新同步。',
+  method_not_allowed: '镜像只允许只读请求（GET/HEAD）。',
+  invalid_mirror_token: '镜像管理令牌无效或缺失。',
 }
 
 export type ErrorLike = { code?: unknown; message?: unknown }

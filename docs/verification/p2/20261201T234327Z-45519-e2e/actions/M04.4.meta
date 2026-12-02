@@ -1,0 +1,15 @@
+{
+  "id": "M04.4",
+  "label": "重开清空 reason",
+  "method": "PATCH",
+  "path": "/api/works/wk_jofc4a0sj0q5gfh8be5g/issues/5",
+  "httpStatus": "200",
+  "bytes": 761,
+  "sha256": "6bccefc3811f093f2288997ec9c39d7d63c351d1b3f49ae3871fa0bb973522a5",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "761"
+  }
+}

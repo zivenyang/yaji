@@ -1,0 +1,14 @@
+{
+  "id": "M09.3",
+  "label": "tools/list：16 个 P2 工具、旧工具删除",
+  "method": "GET",
+  "path": "/api/me/notifications?limit=100",
+  "httpStatus": "200",
+  "bytes": 45461,
+  "sha256": "38a03c272b19304ddb8c24203b16bb67149808e1a10bebe22ebe9e9a2dca434b",
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "245"
+  }
+}

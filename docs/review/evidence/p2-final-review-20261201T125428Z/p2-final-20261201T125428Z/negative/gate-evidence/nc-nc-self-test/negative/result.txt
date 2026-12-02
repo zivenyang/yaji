@@ -1,0 +1,11 @@
+script=p2-negative-controls.sh
+mode=self-test
+result=SELF-TEST-EXPECTED-FAIL(1)
+exitCode=1
+cases=1
+asExpected=0
+unexpected=1
+skipped=0
+unexpectedCases=selftest-broken-gate
+skippedCases=
+finishedAt=2026-12-01T12:57:26Z

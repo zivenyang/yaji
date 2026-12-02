@@ -1,0 +1,21 @@
+# make verify（runtime 冻结树）
+ok  	yaji/internal/model	4.882s
+ok  	yaji/internal/notifications	4.570s
+ok  	yaji/internal/packageid	4.896s
+ok  	yaji/internal/packages	5.159s
+ok  	yaji/internal/pkgmanifest	5.001s
+ok  	yaji/internal/policy	5.079s
+ok  	yaji/internal/registry	5.227s
+ok  	yaji/internal/reports	5.198s
+ok  	yaji/internal/secretscan	4.937s
+ok  	yaji/internal/semver	4.171s
+ok  	yaji/internal/storage	3.983s
+ok  	yaji/internal/typedetect	4.054s
+ok  	yaji/internal/versionpipe	4.458s
+ok  	yaji/internal/workstate	4.268s
+ok  	yaji/internal/architecture	0.351s
+cd web && pnpm typecheck
+cd web && pnpm test
+cd web && pnpm build
+✓ built in 355ms
+MAKE_VERIFY_EXIT=0

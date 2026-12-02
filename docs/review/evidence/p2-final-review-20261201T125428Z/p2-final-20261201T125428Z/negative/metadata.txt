@@ -1,0 +1,15 @@
+script=p2-negative-controls.sh
+runId=p2-final-20261201T125428Z
+tag=negative
+mode=live
+startedAt=2026-12-01T12:57:00Z
+gitCommit=428cb77feae57b2ca684b0cdc47d8b85e6d1b049
+gitBranch=p2-issues-mirror
+evidenceDir=docs/review/evidence/p2-final-review-20261201T125428Z/p2-final-20261201T125428Z/negative
+python=/Users/yangziwen/anaconda3/bin/python3
+curl=/Users/yangziwen/anaconda3/bin/curl
+docker=/usr/local/bin/docker
+go=/opt/homebrew/bin/go
+finishedAt=2026-12-01T12:57:26Z
+cases=13 asExpected=13 unexpected=0 skipped=0
+result=PASS

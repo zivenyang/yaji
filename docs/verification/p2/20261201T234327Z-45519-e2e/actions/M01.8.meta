@@ -1,0 +1,14 @@
+{
+  "id": "M01.8",
+  "label": "隐藏后同键重放返回 404 且不泄漏正文",
+  "method": "POST",
+  "path": "/api/admin/issues/iss_l668219f0g5f52liqucg/moderate",
+  "httpStatus": "200",
+  "bytes": 78,
+  "sha256": "46d70e3a835b0a468f9ae8fcdd989a75546d949d6e8bccccc85a80a49b999d51",
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "78"
+  }
+}

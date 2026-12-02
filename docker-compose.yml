@@ -217,8 +217,48 @@ services:
         exec /app/yaji-seed
     restart: "no"
 
+  # ---------- 只读 Registry 镜像（独立服务；默认不启动，--profile mirror 启用） ----------
+  # 只复制公开包 Registry 数据（packument/manifest/dist/files）；不访问数据库、
+  # 不复制用户/社交/统计/审计/私有内容。源站无需改动。
+  # 使用：docker compose --profile mirror up -d mirror
+  # 默认 origin 指向同一 compose 网络的 app:8088（需 stack profile 的 app 已启动）；
+  # 对接外部源站时设置 YAJI_MIRROR_ORIGIN。
+  mirror:
+    profiles: ["mirror"]
+    build:
+      context: ./backend
+      dockerfile: ../deploy/mirror/Dockerfile
+      args:
+        GO_IMAGE: ${YAJI_GO_IMAGE:-golang:1.27-alpine}
+        RUNTIME_IMAGE: ${YAJI_RUNTIME_IMAGE:-alpine:3.22}
+        GO_PROXY: ${YAJI_GO_PROXY:-https://proxy.golang.org,direct}
+    image: yaji-mirror:local
+    environment:
+      YAJI_MIRROR_MODE: ${YAJI_MIRROR_MODE:-proxy}
+      YAJI_MIRROR_ORIGIN: ${YAJI_MIRROR_ORIGIN:-http://app:8088}
+      YAJI_MIRROR_ADDR: 0.0.0.0:8089
+      YAJI_MIRROR_CACHE_DIR: /var/lib/yaji-mirror
+      # 可选管理 token：留空时 POST /api/mirror/purge 返回 404；生产由 .env 注入。
+      YAJI_MIRROR_ADMIN_TOKEN: ${YAJI_MIRROR_ADMIN_TOKEN:-}
+      YAJI_MIRROR_SYNC_INTERVAL: ${YAJI_MIRROR_SYNC_INTERVAL:-5m}
+      YAJI_MIRROR_HTTP_TIMEOUT: ${YAJI_MIRROR_HTTP_TIMEOUT:-30s}
+      YAJI_MIRROR_MAX_BYTES: ${YAJI_MIRROR_MAX_BYTES:-104857600}
+      YAJI_MIRROR_STALE_MAX: ${YAJI_MIRROR_STALE_MAX:-24h}
+    ports:
+      - "127.0.0.1:${YAJI_MIRROR_PORT:-18090}:8089" # 仅本机映射，正常应由内网反向代理暴露
+    volumes:
+      - yaji-mirror:/var/lib/yaji-mirror
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8089/healthz || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+
 volumes:
   yaji-postgres:
   yaji-rustfs:
   yaji-gitea:
   yaji-mock-ldap:
+  yaji-mirror:

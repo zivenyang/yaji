@@ -1,0 +1,196 @@
+{
+  "items": [
+    {
+      "id": "iss_36u3vdj3f78gpjjn4p40",
+      "workId": "wk_jofc4a0sj0q5gfh8be5g",
+      "number": 7,
+      "title": "P2 E2E 通知 Issue 7Z 45519",
+      "body": "通知",
+      "author": {
+        "id": "usr_seedmingjing",
+        "displayName": "明镜"
+      },
+      "state": "closed",
+      "stateReason": "completed",
+      "visibility": "public",
+      "locked": false,
+      "versionContextId": null,
+      "fixedVersionId": null,
+      "labels": [],
+      "assignees": [
+        {
+          "id": "usr_seedmingjing",
+          "displayName": "明镜"
+        }
+      ],
+      "commentCount": 1,
+      "hidden": false,
+      "createdAt": "2026-12-01T23:43:43.706929Z",
+      "updatedAt": "2026-12-01T23:43:43.826822Z",
+      "editedAt": null,
+      "closedAt": "2026-12-01T23:43:43.826822Z",
+      "closedBy": "usr_seedlinjian",
+      "capabilities": {
+        "canEdit": true,
+        "canComment": true,
+        "canClose": false,
+        "canReopen": true,
+        "canLock": true,
+        "canManage": true,
+        "canDelete": true,
+        "canSetVisibility": true
+      }
+    },
+    {
+      "id": "iss_gsdhad72imqug8j6ck3g",
+      "workId": "wk_jofc4a0sj0q5gfh8be5g",
+      "number": 1,
+      "title": "P2 E2E 作者 feedback scope 编辑",
+      "body": "匿名可读的公开 Issue",
+      "author": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "state": "open",
+      "stateReason": null,
+      "visibility": "public",
+      "locked": false,
+      "versionContextId": null,
+      "fixedVersionId": null,
+      "labels": [],
+      "assignees": [],
+      "commentCount": 1,
+      "hidden": false,
+      "createdAt": "2026-12-01T23:43:35.578879Z",
+      "updatedAt": "2026-12-01T23:43:41.568779Z",
+      "editedAt": "2026-12-01T23:43:40.353679Z",
+      "closedAt": null,
+      "closedBy": null,
+      "capabilities": {
+        "canEdit": true,
+        "canComment": true,
+        "canClose": true,
+        "canReopen": false,
+        "canLock": true,
+        "canManage": true,
+        "canDelete": true,
+        "canSetVisibility": true
+      }
+    },
+    {
+      "id": "iss_b8c66sdf2tp7k9n9geo0",
+      "workId": "wk_jofc4a0sj0q5gfh8be5g",
+      "number": 3,
+      "title": "P2 E2E 内部 Issue 327Z 45519",
+      "body": "内部 Issue 正文",
+      "author": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "state": "open",
+      "stateReason": null,
+      "visibility": "internal",
+      "locked": false,
+      "versionContextId": null,
+      "fixedVersionId": null,
+      "labels": [],
+      "assignees": [
+        {
+          "id": "usr_seedmingjing",
+          "displayName": "明镜"
+        }
+      ],
+      "commentCount": 1,
+      "hidden": false,
+      "createdAt": "2026-12-01T23:43:36.856049Z",
+      "updatedAt": "2026-12-01T23:43:37.621332Z",
+      "editedAt": null,
+      "closedAt": null,
+      "closedBy": null,
+      "capabilities": {
+        "canEdit": true,
+        "canComment": true,
+        "canClose": true,
+        "canReopen": false,
+        "canLock": true,
+        "canManage": true,
+        "canDelete": true,
+        "canSetVisibility": true
+      }
+    },
+    {
+      "id": "iss_dvb5t4j068dmbscg43jg",
+      "workId": "wk_jofc4a0sj0q5gfh8be5g",
+      "number": 4,
+      "title": "P2 E2E 游标分页  45519",
+      "body": "cursor 泄漏检查",
+      "author": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "state": "open",
+      "stateReason": null,
+      "visibility": "public",
+      "locked": false,
+      "versionContextId": null,
+      "fixedVersionId": null,
+      "labels": [],
+      "assignees": [],
+      "commentCount": 0,
+      "hidden": false,
+      "createdAt": "2026-12-01T23:43:37.093321Z",
+      "updatedAt": "2026-12-01T23:43:37.093321Z",
+      "editedAt": null,
+      "closedAt": null,
+      "closedBy": null,
+      "capabilities": {
+        "canEdit": true,
+        "canComment": true,
+        "canClose": true,
+        "canReopen": false,
+        "canLock": true,
+        "canManage": true,
+        "canDelete": true,
+        "canSetVisibility": true
+      }
+    },
+    {
+      "id": "iss_l668219f0g5f52liqucg",
+      "workId": "wk_jofc4a0sj0q5gfh8be5g",
+      "number": 2,
+      "title": "P2 E2E 幂等隐藏重放 P2 E2E 20261201T234327Z 45519",
+      "body": "Sensitive body must not replay P2 E2E 20261201T234327Z 45519",
+      "author": {
+        "id": "usr_seedmingjing",
+        "displayName": "明镜"
+      },
+      "state": "open",
+      "stateReason": null,
+      "visibility": "public",
+      "locked": false,
+      "versionContextId": null,
+      "fixedVersionId": null,
+      "labels": [],
+      "assignees": [],
+      "commentCount": 0,
+      "hidden": true,
+      "createdAt": "2026-12-01T23:43:36.264095Z",
+      "updatedAt": "2026-12-01T23:43:36.314459Z",
+      "editedAt": null,
+      "closedAt": null,
+      "closedBy": null,
+      "capabilities": {
+        "canEdit": true,
+        "canComment": true,
+        "canClose": true,
+        "canReopen": false,
+        "canLock": true,
+        "canManage": true,
+        "canDelete": true,
+        "canSetVisibility": true
+      }
+    }
+  ],
+  "openCount": 4,
+  "closedCount": 1
+}

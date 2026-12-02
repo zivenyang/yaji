@@ -1,0 +1,39 @@
+{
+  "issue": {
+    "id": "iss_b8c66sdf2tp7k9n9geo0",
+    "workId": "wk_jofc4a0sj0q5gfh8be5g",
+    "number": 3,
+    "title": "P2 E2E 内部 Issue 327Z 45519",
+    "body": "内部 Issue 正文",
+    "author": {
+      "id": "usr_seedlinjian",
+      "displayName": "林见"
+    },
+    "state": "open",
+    "stateReason": null,
+    "visibility": "internal",
+    "locked": false,
+    "versionContextId": null,
+    "fixedVersionId": null,
+    "labels": [],
+    "assignees": [],
+    "commentCount": 0,
+    "hidden": false,
+    "createdAt": "2026-12-01T23:43:36.856049Z",
+    "updatedAt": "2026-12-01T23:43:36.856049Z",
+    "editedAt": null,
+    "closedAt": null,
+    "closedBy": null,
+    "capabilities": {
+      "canEdit": true,
+      "canComment": true,
+      "canClose": true,
+      "canReopen": false,
+      "canLock": true,
+      "canManage": true,
+      "canDelete": true,
+      "canSetVisibility": true
+    }
+  },
+  "operationId": "op_g4kj5v3s7lficgnoa32g"
+}

@@ -89,6 +89,10 @@ trap cleanup EXIT INT TERM
 say() { printf '%s\n' "$*" | tee -a "$TEST_LOG"; }
 
 printf 'runId=%s\nisolation=%s\n' "$RUN_ID" "$ISOLATION" >"$META"
+# 记录证据对应 SHA，避免“旧 PASS 复用”无法追溯。
+if git -C "$ROOT" rev-parse --short HEAD >/dev/null 2>&1; then
+  printf 'gitCommit=%s\ngitBranch=%s\n' "$(git -C "$ROOT" rev-parse HEAD)" "$(git -C "$ROOT" rev-parse --abbrev-ref HEAD)" >>"$META"
+fi
 
 random_secret() { python3 -c 'import secrets; print(secrets.token_urlsafe(24))'; }
 
@@ -200,7 +204,10 @@ export YAJI_TEST_ISOLATED_RUN_ID="$RUN_ID"
 say "开始集成测试（隔离资源：db=${DB_NAME} bucket=${S3_BUCKET}）"
 set +e
 export YAJI_ARCH_STRICT_ROUTES=1
-GO_TEST_ARGS=(./... -count=1 -v)
+# P2 起多个包（api/issues/reports/notifications）都有自己的真实 DB 集成测试，
+# 它们共享同一个隔离测试库并对业务表做 TRUNCATE。Go 默认并行跑不同包，
+# 会因 TRUNCATE 锁顺序不同产生死锁/跨包清库误伤；因此串行执行包（-p 1）。
+GO_TEST_ARGS=(./... -count=1 -v -p 1)
 if [[ -n "${YAJI_TEST_PATTERN:-}" ]]; then
   GO_TEST_ARGS=(-run "$YAJI_TEST_PATTERN" -count=1 -v ./internal/api)
 fi

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { canAccessAdmin, canEditWorkTags, canForkVersion, canPublishVersion, canWithdrawVersion, describeVersionTime, hasPrereleaseAhead, isVersionDefault, isVersionLatest, mapAdminAppeal, mapAdminModeration, mapAdminOverview, mapAppealDecision, mapAppealSubmission, mapApproval, mapAudit, mapBookmarkView, mapFeedback, mapJob, mapLegalDetection, mapLatestVersion, mapLicenseOptions, mapMyAppeal, mapPackageAvailability, mapPackageMetadata, mapPackageResolution, mapPublishVersionResult, mapRegistryCatalogEntry, mapRegistryDiscovery, mapRegistryHealth, mapRegistryManifest, mapRegistryPackument, mapSession, mapUploadedVersion, mapUserProfile, mapVersionSummary, mapVersionView, mapWorkCard, mapWorkModerationDetail, mapWorkStatsResponse, mapWorkView, parseApprovalOutcome, parseErrorBody, selectFixedVersion, toPage, versionStatusLabel, workVersionChannel } from '../src/lib/api-mapping.ts'
+import { canAccessAdmin, canEditWorkTags, canForkVersion, canPublishVersion, canWithdrawVersion, describeVersionTime, hasPrereleaseAhead, isVersionDefault, isVersionLatest, mapAdminAppeal, mapAdminModeration, mapAdminOverview, mapAppealDecision, mapAppealSubmission, mapApproval, mapAudit, mapBookmarkView, mapJob, mapLegalDetection, mapLatestVersion, mapLicenseOptions, mapMyAppeal, mapPackageAvailability, mapPackageMetadata, mapPackageResolution, mapPublishVersionResult, mapRegistryCatalogEntry, mapRegistryDiscovery, mapRegistryHealth, mapRegistryManifest, mapRegistryPackument, mapSession, mapUploadedVersion, mapUserProfile, mapVersionSummary, mapVersionView, mapWorkCard, mapWorkModerationDetail, mapWorkStatsResponse, mapWorkView, parseApprovalOutcome, parseErrorBody, selectFixedVersion, toPage, versionStatusLabel, workVersionChannel } from '../src/lib/api-mapping.ts'
 
 const user = { id: 'usr_member', username: 'mingjing', displayName: '明镜', role: 'member' as const, status: 'active' as const, createdAt: '2026-11-29T10:00:00Z' }
 const admin = { ...user, id: 'usr_admin', username: 'admin', displayName: '管理员', role: 'admin' as const }
@@ -297,9 +297,16 @@ test('admin appeals with only owner id fall back to the id instead of a placehol
 })
 
 test('admin overview maps the governance counters and tolerates documented aliases', () => {
-  assert.deepEqual(mapAdminOverview({ pendingReports: 2, pendingAppeals: 1, quarantinedVersions: 3, failedJobs: 0, activeMembers: 7 }), { pendingReports: 2, pendingAppeals: 1, quarantinedVersions: 3, failedJobs: 0, activeMembers: 7 })
-  assert.deepEqual(mapAdminOverview({ reportsPending: 3, appealsPending: 1, quarantineCount: 2, jobsFailed: 5, membersActive: 6 }), { pendingReports: 3, pendingAppeals: 1, quarantinedVersions: 2, failedJobs: 5, activeMembers: 6 })
-  assert.deepEqual(mapAdminOverview(null), { pendingReports: 0, pendingAppeals: 0, quarantinedVersions: 0, failedJobs: 0, activeMembers: 0 })
+  assert.deepEqual(
+    mapAdminOverview({ openReports: 2, openIssues: 4, unreadNotifications: 5, openAppeals: 1, quarantinedVersions: 3, failedJobs: 0, activeMembers: 7, pendingApprovals: 2 }),
+    { openReports: 2, openIssues: 4, unreadNotifications: 5, openAppeals: 1, quarantinedVersions: 3, failedJobs: 0, activeMembers: 7, pendingApprovals: 2 },
+  )
+  // 旧 feedback/quality 计数不再映射；缺省 pendingApprovals 为 null（auto 模式）。
+  assert.deepEqual(
+    mapAdminOverview({ pendingReports: 9, pendingAppeals: 9, quarantineCount: 2, jobsFailed: 5, membersActive: 6 }),
+    { openReports: 0, openIssues: 0, unreadNotifications: 0, openAppeals: 0, quarantinedVersions: 2, failedJobs: 5, activeMembers: 6, pendingApprovals: null },
+  )
+  assert.deepEqual(mapAdminOverview(null), { openReports: 0, openIssues: 0, unreadNotifications: 0, openAppeals: 0, quarantinedVersions: 0, failedJobs: 0, activeMembers: 0, pendingApprovals: null })
 })
 
 test('package metadata and resolution follow artifact-registry fields', () => {
@@ -334,16 +341,7 @@ test('registry health maps the frozen read-only summary', () => {
   assert.deepEqual(mapRegistryHealth(null), { available: false, distCount: 0, missingDist: 0, pendingPurges: 0, checkedAt: null })
 })
 
-test('feedback, audit, job and approval mapping keep their existing fields', () => {
-  const mapped = mapFeedback({
-    id: 'fb_1', kind: 'report', work: { id: 'wk_1', title: '周报速写' }, versionId: 'ver_1',
-    reporter: { id: 'usr_member', displayName: '明镜' }, assignee: { id: 'usr_author', displayName: '林见' },
-    title: '负责人被补造', expected: '标注待确认', actual: '补了人名', environment: 'Claude Code', status: 'resolved',
-    resolution: { explanation: '已修复', fixedVersionId: 'ver_2', fixedVersion: 'v1.2.0', at: '2026-11-29T12:00:00Z' },
-    createdAt: '2026-11-29T10:00:00Z', updatedAt: '2026-11-29T12:00:00Z', canReply: false,
-  })
-  assert.equal(mapped.resolution?.fixedVersionId, 'ver_2')
-  assert.equal(mapped.reporter.displayName, '明镜')
+test('audit, job and approval mapping keep their existing fields', () => {
   const audit = mapAudit({ id: 'aud_1', operationId: 'op_1', actor: { id: 'usr_admin', displayName: '管理员' }, action: 'work.takedown', targetType: 'work', targetId: 'wk_1', reason: '版权', createdAt: '2026-11-30T12:00:00Z' })
   assert.equal(audit.actor, '管理员')
   assert.equal(audit.target, 'work: wk_1')

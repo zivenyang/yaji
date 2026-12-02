@@ -12,6 +12,8 @@
 | `backend/internal/legacy/**`、`docs/legacy/**` | 旧字段/旧路由 | 标注 legacy 的一次性迁移工具/历史契约归档，不进入正常启动/默认命令 | 离线工具 |
 | `backend/internal/api/works_handlers.go` | visibility 比较 | 仅用于幂等重放/审计分支（判断动作前后可见性变化）；授权已由 guardWorkWrite 前置 policy 判定，不据此放行/拒绝 | 幂等/审计 |
 | `backend/internal/api/approvals.go` | visibility 比较 | 审批执行/过期状态分支；审批发起与执行授权已由 policy/审批服务判定，不据此绕过守卫 | 审批状态 |
+| `backend/internal/api/admin.go` | visibility 比较 | feature 作品要求公开且未下架，是管理员动作的前置拒绝条件（deny-only）；实际写授权由 policy/管理员校验，不据此授予权限 | 精选动作 |
+| `backend/internal/mirror/server.go` | —（P2 后不再例外） | 镜像缓存值已收口到 `policy.CachePublic*` 常量；TTL 由镜像契约固定、只分发公开包字节 | 只读镜像 |
 
 明确**不**在例外内（必须迁 policy/清理）：
 - `internal/api/**`、`internal/registry/**`、`internal/preview/**`、`internal/packages/**` 的

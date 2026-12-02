@@ -1,0 +1,14 @@
+{
+  "id": "M02.1",
+  "label": "其他用户登录评论 201",
+  "method": "POST",
+  "path": "/api/issues/iss_v1ksb2j5aaamq8e1rf30/comments",
+  "httpStatus": "201",
+  "bytes": 276,
+  "sha256": "76d2a797a2d71fa6d098c0f9fec1024263340748975228678348c4c09053da5c",
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "276"
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "issue": {
+    "id": "iss_9faatoetvcac1rcfa0jg",
+    "workId": "wk_3gua68upi05ke32l1o70",
+    "number": 2,
+    "title": "P2 E2E 内部 Issue 056Z 80662",
+    "body": "内部 Issue 正文",
+    "author": {
+      "id": "usr_seedlinjian",
+      "displayName": "林见"
+    },
+    "state": "open",
+    "stateReason": null,
+    "visibility": "internal",
+    "locked": false,
+    "versionContextId": null,
+    "fixedVersionId": null,
+    "labels": [],
+    "assignees": [
+      {
+        "id": "usr_seedmingjing",
+        "displayName": "明镜"
+      }
+    ],
+    "commentCount": 1,
+    "hidden": false,
+    "createdAt": "2026-12-01T12:51:09.744639Z",
+    "updatedAt": "2026-12-01T12:51:10.920196Z",
+    "editedAt": null,
+    "closedAt": null,
+    "closedBy": null,
+    "capabilities": {
+      "canEdit": true,
+      "canComment": true,
+      "canClose": true,
+      "canReopen": false,
+      "canLock": true,
+      "canManage": true,
+      "canDelete": true,
+      "canSetVisibility": true
+    }
+  },
+  "comments": [
+    {
+      "id": "cmt_sleqallt8rf4cnn0cv4g",
+      "issueId": "iss_9faatoetvcac1rcfa0jg",
+      "author": {
+        "id": "usr_seedmingjing",
+        "displayName": "明镜"
+      },
+      "body": "参与者（被指派人）的评论",
+      "createdAt": "2026-12-01T12:51:10.920196Z",
+      "editedAt": null
+    }
+  ],
+  "timeline": [
+    {
+      "id": "evt_ifb4ace5vvnc9bjdt6ng",
+      "type": "opened",
+      "actor": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "payload": {
+        "number": 2,
+        "visibility": "internal"
+      },
+      "createdAt": "2026-12-01T12:51:09.744639Z"
+    },
+    {
+      "id": "evt_t7ahgrreqp6tpgaamkbg",
+      "type": "assigned",
+      "actor": {
+        "id": "usr_seedlinjian",
+        "displayName": "林见"
+      },
+      "payload": {
+        "userId": "usr_seedmingjing"
+      },
+      "createdAt": "2026-12-01T12:51:10.841766Z"
+    }
+  ]
+}

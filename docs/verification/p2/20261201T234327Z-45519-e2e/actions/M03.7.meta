@@ -1,0 +1,15 @@
+{
+  "id": "M03.7",
+  "label": "私有作品不能建 public Issue（400）",
+  "method": "POST",
+  "path": "/api/works/wk_p55nqqmqc93a3tmcdq2g/issues",
+  "httpStatus": "400",
+  "bytes": 131,
+  "sha256": "ab04bc86057b883156f3312c8766612603ecda1e2e48b5e4a01c7cf2fc4a7c72",
+  "headers": {
+    "cache-control": "private, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "vary": "Cookie, Authorization",
+    "content-length": "131"
+  }
+}

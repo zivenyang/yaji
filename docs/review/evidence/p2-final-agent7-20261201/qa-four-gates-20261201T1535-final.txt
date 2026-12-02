@@ -1,0 +1,56 @@
+# 最终 QA 四门禁 result.txt 复制
+== docs/verification/p2/20261201T1535-final/e2e/result.txt
+script=p2-e2e.sh
+mode=live
+strict=1
+result=PASS
+exitCode=0
+pass=101
+fail=0
+skip=0
+blocked=0
+checks=101
+failedIds=
+skippedIds=
+finishedAt=2026-12-01T12:51:22Z
+
+== docs/verification/p2/20261201T1535-final/migration/result.txt
+script=p2-migration-drill.sh
+mode=live
+result=PASS
+exitCode=0
+pass=57
+fail=0
+skip=0
+blocked=0
+checks=57
+failedIds=
+blockers=
+finishedAt=2026-12-01T12:51:08Z
+
+== docs/verification/p2/20261201T1535-final/mirror/result.txt
+script=p2-mirror-e2e.sh
+mode=live
+result=PASS
+exitCode=0
+pass=40
+fail=0
+skip=0
+blocked=0
+checks=40
+failedIds=
+finishedAt=2026-12-01T12:52:40Z
+
+== docs/verification/p2/20261201T1535-final/negative/result.txt
+script=p2-negative-controls.sh
+mode=live
+result=PASS
+exitCode=0
+cases=13
+asExpected=13
+unexpected=0
+skipped=0
+unexpectedCases=
+skippedCases=
+finishedAt=2026-12-01T12:54:18Z
+

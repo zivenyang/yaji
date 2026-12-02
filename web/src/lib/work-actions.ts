@@ -1,8 +1,16 @@
 import type { WorkCard, VersionSummary } from './api-types.ts'
 
-/** 归档作品的旧反馈表单在提交时才 409；入口直接隐藏。 */
-export function shouldOfferFeedback(work: Pick<WorkCard, 'state'>): boolean {
-  return work.state !== 'archived'
+/**
+ * 举报入口（P2 §2.2）：目标作品必须公开可读；私有作品 404、禁止 break-glass，
+ * 下架作品 410/404。归档作品仍允许举报，因此归档不隐藏入口。
+ */
+export function shouldOfferReport(work: Pick<WorkCard, 'state' | 'visibility'>): boolean {
+  return work.visibility === 'public' && work.state !== 'taken_down'
+}
+
+/** Issues 入口：作品开启 Issues 且可在公开面展示（内部 Issues 对非参与者只会 404）。 */
+export function showsIssuesEntry(work: Pick<WorkCard, 'issues'>): boolean {
+  return work.issues.enabled
 }
 
 /** 仅预发布默认空版页也需要作品级收藏入口（不依赖选中版本）。 */

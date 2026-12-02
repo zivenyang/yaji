@@ -1,0 +1,4 @@
+case=nc-self-test
+expect=one
+actualExit=1
+result=AS_EXPECTED

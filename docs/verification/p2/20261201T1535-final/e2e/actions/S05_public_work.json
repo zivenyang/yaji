@@ -1,0 +1,75 @@
+{
+  "id": "wk_3gua68upi05ke32l1o70",
+  "packageName": "@linjian/p2-e2e-20261201t125056z-80662-gong-kai-zuo-pin",
+  "title": "P2 E2E 20261201T125056Z 80662 公开作品",
+  "kind": "doc",
+  "kindStatus": "resolved",
+  "kindSource": "auto",
+  "kindConfidence": "high",
+  "docSubtype": "single",
+  "summary": "P2 e2e 自动创建，运行后清理。",
+  "owner": {
+    "id": "usr_seedlinjian",
+    "displayName": "林见"
+  },
+  "visibility": "public",
+  "state": "active",
+  "allowFork": false,
+  "allowDownload": true,
+  "showInstallCount": true,
+  "featured": false,
+  "defaultVersionId": "ver_53k3kkndi84re7kshin0",
+  "latestVersion": {
+    "id": "ver_53k3kkndi84re7kshin0",
+    "semver": "1.0.0",
+    "prerelease": false
+  },
+  "issues": {
+    "enabled": true,
+    "visibility": "public",
+    "openCount": 0
+  },
+  "license": {
+    "kind": "unspecified"
+  },
+  "copyright": {
+    "years": "",
+    "holder": "",
+    "notice": ""
+  },
+  "licenseConflict": false,
+  "licenseSource": "default",
+  "tags": [
+    "p2-e2e"
+  ],
+  "cover": "notes",
+  "environment": "client",
+  "network": "本地工作区",
+  "publishedAt": "2026-12-01T12:51:07.16119Z",
+  "archived": false,
+  "archivedAt": null,
+  "moderation": {
+    "state": "clear"
+  },
+  "likes": 0,
+  "liked": false,
+  "bookmarked": false,
+  "stats": {
+    "views": 0,
+    "installs": 0,
+    "likes": 0,
+    "bookmarks": 0,
+    "forks": 0
+  },
+  "previewAvailable": true,
+  "forkedFrom": null,
+  "capabilities": {
+    "canFork": false,
+    "canEdit": true,
+    "canPublish": true,
+    "canArchive": true,
+    "canManageIssues": true,
+    "canAppeal": false
+  },
+  "operationId": "op_7j3pvsofpg0om81nfmbg"
+}

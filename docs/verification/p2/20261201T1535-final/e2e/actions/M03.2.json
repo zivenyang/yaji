@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "issue_not_found",
+    "message": "Issue 不存在",
+    "details": {}
+  }
+}

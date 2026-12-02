@@ -1,0 +1,15 @@
+script=p2-negative-controls.sh
+runId=20261201T1535-selfcheck
+tag=negative
+mode=self-check
+startedAt=2026-12-01T12:53:54Z
+gitCommit=e7a4527911e54f78133f0b27cedb55477f913fce
+gitBranch=p2-issues-mirror
+evidenceDir=/Users/yangziwen/workspace/git/zivenyang/yaji/.agents/worktrees/p2-issues-mirror/docs/verification/p2/20261201T1535-selfcheck/negative
+python=/Users/yangziwen/anaconda3/bin/python3
+curl=/Users/yangziwen/anaconda3/bin/curl
+docker=/usr/local/bin/docker
+go=/opt/homebrew/bin/go
+finishedAt=2026-12-01T12:53:54Z
+cases=0 asExpected=0 unexpected=0 skipped=0
+result=SELF-CHECK-PASS

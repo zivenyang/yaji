@@ -1,0 +1,36 @@
+# QA / 门禁证据审计快照（task-13，截至 2026-12-01 20:41 +08）
+# 目的：核对是否“旧 SHA PASS 复用 / SKIP 当 PASS / result.txt 与退出码不一致 / 缺门禁”。
+
+## P2 四个 QA 脚本证据目录（docs/verification/p2/）
+| runId | metadata gitCommit | e2e | migration | mirror | negative |
+|---|---|---|---|---|---|
+| 20261201T1230-final | 3d8ef08（e2e/migration/mirror）；da3ce5c（negative） | **FAIL**：92 项 pass=91 fail=1，failedIds=M04.15（合格 fixedVersionId 关闭 HTTP 409） | PASS 57/0/0 | PASS 40/0/0 | PASS 13/13 |
+| 20261201T1245-final | 662b9fd | PASS 92/0/0 | PASS 57/0/0 | PASS 40/0/0 | **缺目录** |
+| 20261201T1250-final | fa6e226 | PASS 92/0/0 | PASS 57/0/0 | PASS 40/0/0 | **缺目录** |
+| 20261201T1300-final | d73dd32（早于 aff5672） | PASS 92/0/0 | PASS 57/0/0 | PASS 40/0/0 | **缺目录** |
+| 20261201T1315-final | eb6c4bd（含 QA 脚本/openCount 断言提交） | PASS **94**/0/0（新增 openCount 值断言） | **REFUSED**（PG 初始化竞态，0 检查） | 无 result.txt（收口时仍在跑/中断） | **缺目录** |
+
+注：1230-final 同一 runId 内 e2e/migration/mirror 记录 gitCommit=3d8ef08，negative 记录 gitCommit=da3ce5c → 混合 SHA，不能整体复用。
+1245/1250/1300 均早于当前代码 SHA aff5672（aff5672 修 openCount/mcp 死代码；1300 之后才有 aff5672）→ 不能作为 aff5672 的签署证据。
+
+## make test-integration 证据
+- 目录 docs/verification/p1-remediation/integration-runs/20261201123602-46901/
+- result= PASS；run.log:4332 `日志检查：PASS=1103 SKIP=3 FAIL=0 required=31`；metadata testExit=0 cleanupFailures=0
+- 3 个 SKIP：TestMockLDAPProtocol / TestMockLDAPRejectsUntrustedCA / TestMockLDAPRejectsHostnameMismatch（环境型，非产品错误 SKIP；run.log:2866-2872）
+- 缺口：该 metadata **未记录 gitCommit**（只有 runId/isolation/db/bucket/ports/testExit）→ 无法从证据本身证明对应哪个 SHA；需在最终 run 补 SHA 或由 lead 记录。
+
+## 脚本可信度问题（当前 HEAD 已提交版）
+- `p2-e2e.sh` 提交版 finish()：`write_result "$rc" "$status"`(:290) 在严格失败覆盖(:292-294) 之前；若 finish 内 cleanup 失败导致 CLEANUP_FAIL>0，则 result.txt 会写 result=PASS/exitCode=0，而进程 exit 1。**工作区已有修正 diff（:278 提前覆盖、:295 write_result）但未提交**。
+- `p2-mirror-e2e.sh` 工作区未提交 diff：finish 中清理 `actions/.last-body` / `.last-headers`（当前证据目录已无这两个临时文件；不影响既有 result）。
+- `docs/verification/p2/README.md` 工作区未提交 diff：dry-run 清单数 89→90。
+- 以上 3 个文件在 1245/1250/1300 生成时均处于未提交修改状态（mtime 20:31，早于这些 run 启动），metadata 只记录 gitCommit → 证据不可从该 SHA 重现。
+- 所有 evidence 目录当前均为 git 未跟踪（?? docs/verification/p2/...、?? integration-runs/...），最终签署前需决定是否入库或记录可复现命令。
+
+## 收口时补充（20:42-20:43）
+- HEAD 演进：aff5672（代码）→ eb6c4bd（QA 脚本/finish 顺序/openCount e2e 断言）→ c450fcd（admin 治理/镜像缓存/policy 守卫生产修复）。
+- 我于 c450fcd 复跑：`go vet ./...` exit 0；`YAJI_ARCH_STRICT_ROUTES=1 go test ./internal/architecture` PASS；隔离 PG migrate 5/5 PASS 0 SKIP；`p2-migration-drill.sh` PASS=57 FAIL=0 SKIP=0（gitCommit=c450fcd，证据 migration-drill-*-c450fcd.txt）。
+- c450fcd 之后仍有 `backend/internal/api/issues_handlers.go`、`reports_handlers.go`、`p2_handlers_integration_test.go` 未提交修改（其他 agent 修复中）→ 最终 SHA 未定格。
+
+## 我自己的独立执行（不复用 QA 证据）
+- aff5672：go vet ./... exit 0；YAJI_ARCH_STRICT_ROUTES=1 architecture PASS；隔离 PG migrate 测试 5/5 PASS 0 SKIP；p2-migration-drill.sh live PASS=57 FAIL=0 SKIP=0（gitCommit=aff5672，证据见同目录 migration-drill-*-aff5672.txt）。
+- 复核过程中发现并已上报的 3 个问题（均已修）：6c7da6b 删除 model.Feedback 后 go vet 编译失败 → fa6e226；fa6e226 局部结构体 + select * 导致真实 PG 测试 FAIL → d73dd32；d73dd32 前 WorkCard issues.openCount 恒 0 → aff5672。

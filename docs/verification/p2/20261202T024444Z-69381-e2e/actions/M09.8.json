@@ -1,0 +1,26 @@
+{
+  "jsonrpc": "2.0",
+  "id": 91,
+  "result": {
+    "content": [
+      {
+        "text": "{\"nextSteps\":[\"用 yaji_list_notifications?unreadOnly=true 复核未读数\"],\"object\":{\"operationId\":\"op_qmbf76kprdp4vm56v3d0\",\"unreadCount\":0,\"updated\":15},\"objectId\":\"op_qmbf76kprdp4vm56v3d0\",\"operationId\":\"op_qmbf76kprdp4vm56v3d0\",\"status\":\"read\"}",
+        "type": "text"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "nextSteps": [
+        "用 yaji_list_notifications?unreadOnly=true 复核未读数"
+      ],
+      "object": {
+        "operationId": "op_qmbf76kprdp4vm56v3d0",
+        "unreadCount": 0,
+        "updated": 15
+      },
+      "objectId": "op_qmbf76kprdp4vm56v3d0",
+      "operationId": "op_qmbf76kprdp4vm56v3d0",
+      "status": "read"
+    }
+  }
+}

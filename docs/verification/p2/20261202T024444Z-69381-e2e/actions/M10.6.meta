@@ -1,0 +1,16 @@
+{
+  "id": "M10.6",
+  "label": "严格 JSON 未知字段 400 unknown_field",
+  "method": "POST",
+  "path": "/api/works/wk_uhgpccrj5iuuk3hc77ng/issues",
+  "httpStatus": "400",
+  "bytes": 146,
+  "sha256": "7a7f2624cf8f0126593ee8337fc6115e1cfda39ae1532f7a7a85ec044721c313",
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "146"
+  },
+  "storedBytes": 191,
+  "storedSha256": "72024f32843be8590ffeccf2a3e524c8731c7f88882ee71bbb67da2e71b7b900"
+}

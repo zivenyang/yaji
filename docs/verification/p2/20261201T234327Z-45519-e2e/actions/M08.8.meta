@@ -1,0 +1,13 @@
+{
+  "id": "M08.8",
+  "label": "下架→申诉→管理员通过→恢复",
+  "method": "GET",
+  "path": "/api/works/wk_u6g6fkf2jkbmrt7qskh0",
+  "httpStatus": "200",
+  "bytes": 3800,
+  "sha256": "dc3708aa79b5f85b7cfc3d5bf682ae4f5f9524334319d5c835670cb017bc7316",
+  "headers": {
+    "cache-control": "public, max-age=30, must-revalidate",
+    "content-type": "application/json; charset=utf-8"
+  }
+}

@@ -20,7 +20,7 @@ import { api, ApiError } from '@/lib/api'
 import { ownPendingApprovals, showsApprovalQueue } from '@/lib/approval-visibility'
 import { localizeApiErrorMessage } from '@/lib/api-errors'
 import type {
-  CopyrightDeclaration, DocSubtype, Feedback, LegalDetection, LicenseDeclaration, User, VersionSummary,
+  CopyrightDeclaration, DocSubtype, Issue, LegalDetection, LicenseDeclaration, Report, User, VersionSummary,
   VersionUploadResult, WorkCard, WorkKind,
 } from '@/lib/api-types'
 import { useAuth } from '@/lib/auth'
@@ -28,9 +28,9 @@ import { creatableWorkKinds, parseWorkTags, type WorkKind as DomainWorkKind } fr
 import type { Translate } from '@/lib/i18n'
 import { useI18n } from '@/lib/i18n-context'
 import {
-  approvalStatusText, confidenceText, copyrightSummary, describeVersionTimeText, displayDateTime, feedbackStatusText,
-  kindSourceText, kindStatusText, licenseSourceText, licenseSummary, validateWorkTagsText, versionStatusText,
-  workTypeLabel,
+  approvalStatusText, confidenceText, copyrightSummary, describeVersionTimeText, displayDateTime,
+  issueStateReasonText, issueStateText, kindSourceText, kindStatusText, licenseSourceText, licenseSummary,
+  reportCategoryText, reportStatusText, validateWorkTagsText, versionStatusText, workTypeLabel,
 } from '@/lib/labels'
 import { isWorkOwner } from '@/lib/api-mapping'
 import { buildLegalDefaults, legalDefaultsForm, type LegalDefaultsForm } from '@/lib/legal-defaults'
@@ -67,7 +67,10 @@ function StudioContent({ user }: { user: User }) {
   const [showArchived, setShowArchived] = useState(false)
   useEffect(() => { if (search.create === '1') setCreateOpen(true) }, [search.create])
   const worksQuery = useApiQuery(['me-works', user.id], () => api.meWorks())
-  const submittedQuery = useApiQuery(['my-reports', user.id], () => api.myReports())
+  // 待办 = 我维护作品上的 Issues（role=owner）；我提交的 = 我创建的 Issues + 举报。
+  const todoQuery = useApiQuery(['my-issues-owner', user.id], () => api.allMyIssues('owner'))
+  const authoredQuery = useApiQuery(['my-issues-author', user.id], () => api.allMyIssues('author'))
+  const reportsQuery = useApiQuery(['my-reports', user.id], () => api.allMyReports())
 
   function closeCreate() {
     setCreateOpen(false)
@@ -78,7 +81,10 @@ function StudioContent({ user }: { user: User }) {
   const activeWorks = works.filter(work => work.state !== 'archived')
   const archivedWorks = works.filter(work => work.state === 'archived')
   const displayedWorks = showArchived ? archivedWorks : activeWorks
-  const submittedCount = submittedQuery.data?.items.length ?? 0
+  const todoItems = (todoQuery.data?.items ?? []).filter(issue => issue.state === 'open')
+  const authoredItems = authoredQuery.data?.items ?? []
+  const reportItems = reportsQuery.data?.items ?? []
+  const submittedCount = authoredItems.length + reportItems.length
   const publicCount = activeWorks.filter(work => work.visibility === 'public').length
   useEffect(() => { if (showArchived && archivedWorks.length === 0) setShowArchived(false) }, [showArchived, archivedWorks.length])
 
@@ -88,10 +94,11 @@ function StudioContent({ user }: { user: User }) {
       <Button type="button" onClick={() => setCreateOpen(true)}><Plus data-icon="inline-start" aria-hidden="true" />{t('studio.newWork')}</Button>
     </header>
 
-    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-      <StudioStat label={t('studio.stats.works')} value={works.length} />
-      <StudioStat label={t('studio.stats.public')} value={publicCount} />
-      <StudioStat label={t('studio.stats.private')} value={activeWorks.length - publicCount} />
+    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <StudioStat label={t('studio.stats.works')} value={worksQuery.loading || worksQuery.error ? null : works.length} />
+      <StudioStat label={t('studio.stats.public')} value={worksQuery.loading || worksQuery.error ? null : publicCount} />
+      <StudioStat label={t('studio.stats.private')} value={worksQuery.loading || worksQuery.error ? null : activeWorks.length - publicCount} />
+      <StudioStat label={t('studio.stats.todo')} value={todoQuery.loading || todoQuery.error ? null : todoItems.length} />
     </dl>
 
     {showsApprovalQueue(instance.publishReview) ? <OwnPendingApprovals userId={user.id} /> : null}
@@ -99,6 +106,7 @@ function StudioContent({ user }: { user: User }) {
     <Tabs defaultValue="works">
       <TabsList aria-label={t('studio.tabsLabel')} className="h-auto max-w-full flex-wrap justify-start">
         <TabsTrigger value="works" className="gap-1.5">{t('studio.tab.works')}<span className="text-xs text-muted-foreground tabular-nums">{works.length}</span></TabsTrigger>
+        <TabsTrigger value="todo" className="gap-1.5">{t('studio.tab.todo')}<span className="text-xs text-muted-foreground tabular-nums">{todoItems.length}</span></TabsTrigger>
         <TabsTrigger value="submitted" className="gap-1.5">{t('studio.tab.submitted')}<span className="text-xs text-muted-foreground tabular-nums">{submittedCount}</span></TabsTrigger>
       </TabsList>
       <TabsContent value="works" className="grid gap-3">
@@ -113,11 +121,27 @@ function StudioContent({ user }: { user: User }) {
             </ul>
               : <NoResults title={showArchived ? t('studio.works.emptyArchivedTitle') : archivedWorks.length ? t('studio.works.emptyActiveTitle') : t('studio.works.emptyTitle')} detail={showArchived ? t('studio.works.emptyArchivedDetail') : archivedWorks.length ? t('studio.works.emptyActiveDetail') : t('studio.works.emptyDetail')} />}
       </TabsContent>
-      <TabsContent value="submitted" className="grid gap-3">
-        {submittedQuery.loading ? <LoadingBlock label={t('studio.submitted.loading')} />
-          : submittedQuery.error ? <ErrorBlock error={submittedQuery.error} title={t('studio.submitted.failed')} onRetry={submittedQuery.reload} />
-            : submittedCount ? submittedQuery.data!.items.map(item => <SubmissionCard key={item.id} item={item} />)
-              : <NoResults title={t('studio.submitted.emptyTitle')} detail={t('studio.submitted.emptyDetail')} />}
+      <TabsContent value="todo" className="grid gap-3">
+        {todoQuery.loading ? <LoadingBlock label={t('studio.todo.loading')} />
+          : todoQuery.error ? <ErrorBlock error={todoQuery.error} title={t('studio.todo.failed')} onRetry={todoQuery.reload} />
+            : todoItems.length ? <div className="grid gap-3"><p className="text-xs text-muted-foreground">{t('studio.todo.description')}</p>{todoItems.map(issue => <StudioIssueRow key={issue.id} issue={issue} mode="todo" />)}</div>
+              : <NoResults title={t('studio.todo.emptyTitle')} detail={t('studio.todo.emptyDetail')} />}
+      </TabsContent>
+      <TabsContent value="submitted" className="grid gap-4">
+        <section className="grid gap-2">
+          <h2 className="text-base font-semibold">{t('studio.submitted.issuesTitle')} <span className="text-sm font-normal text-muted-foreground tabular-nums">{authoredItems.length}</span></h2>
+          {authoredQuery.loading ? <LoadingBlock label={t('studio.submitted.issuesLoading')} />
+            : authoredQuery.error ? <ErrorBlock error={authoredQuery.error} title={t('studio.submitted.issuesFailed')} onRetry={authoredQuery.reload} />
+              : authoredItems.length ? authoredItems.map(issue => <StudioIssueRow key={issue.id} issue={issue} mode="submitted" />)
+                : <NoResults title={t('studio.submitted.issuesEmptyTitle')} detail={t('studio.submitted.issuesEmptyDetail')} />}
+        </section>
+        <section className="grid gap-2">
+          <h2 className="text-base font-semibold">{t('studio.submitted.reportsTitle')} <span className="text-sm font-normal text-muted-foreground tabular-nums">{reportItems.length}</span></h2>
+          {reportsQuery.loading ? <LoadingBlock label={t('studio.submitted.reportsLoading')} />
+            : reportsQuery.error ? <ErrorBlock error={reportsQuery.error} title={t('studio.submitted.reportsFailed')} onRetry={reportsQuery.reload} />
+              : reportItems.length ? reportItems.map(report => <SubmittedReportCard key={report.id} report={report} />)
+                : <NoResults title={t('studio.submitted.reportsEmptyTitle')} detail={t('studio.submitted.reportsEmptyDetail')} />}
+        </section>
       </TabsContent>
     </Tabs>
     <CreateWorkDialog open={createOpen} onClose={closeCreate} />
@@ -145,10 +169,10 @@ function OwnPendingApprovals({ userId }: { userId: string }) {
   </Card>
 }
 
-function StudioStat({ label, value }: { label: string; value: number }) {
+function StudioStat({ label, value }: { label: string; value: number | null }) {
   return <div className="rounded-lg border bg-card px-3 py-2">
     <dt className="text-xs text-muted-foreground">{label}</dt>
-    <dd className="mt-0.5 text-lg font-semibold tabular-nums">{value}</dd>
+    <dd className="mt-0.5 text-lg font-semibold tabular-nums">{value === null ? '—' : value}</dd>
   </div>
 }
 
@@ -1013,21 +1037,53 @@ function WorkSettingsCard({ work, versions, onChanged }: { work: WorkCard; versi
   </Card>
 }
 
-function SubmissionCard({ item }: { item: Feedback }) {
+function StudioIssueRow({ issue, mode }: { issue: Issue; mode: 'todo' | 'submitted' }) {
   const { t, language } = useI18n()
-  const fixed = item.resolution?.fixedVersionId
+  // /api/me/issues 只返回 Issue 本身；缺作品标题时按 workId 懒取一次，失败就显示 ID。
+  const knownTitle = issue.work?.title ?? null
+  const workTitleQuery = useApiQuery(
+    ['studio-issue-work', issue.workId, knownTitle ? 'known' : 'load'],
+    async () => knownTitle ?? (await api.getWork(issue.workId)).work.title,
+  )
+  const workTitle = knownTitle ?? workTitleQuery.data ?? issue.workId
   return <Card className="min-w-0 wrap-anywhere">
-    <CardHeader><CardTitle>{item.title}</CardTitle><CardDescription>{t('studio.submitted.meta', { work: item.work.title, version: item.versionId, createdAt: displayDateTime(t, language, item.createdAt) })}</CardDescription></CardHeader>
+    <CardHeader className="gap-1">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <Badge variant={issue.state === 'open' ? 'secondary' : 'outline'}>{issueStateText(t, issue.state)}</Badge>
+        <span>#{issue.number}</span>
+        {issue.stateReason ? <span>{issueStateReasonText(t, issue.stateReason)}</span> : null}
+        {issue.labels.map(label => <span key={label.id} className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5"><span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: `#${label.color}` }} />{label.name}</span>)}
+        <span className="ml-auto">{displayDateTime(t, language, issue.updatedAt)}</span>
+      </div>
+      <CardTitle className="text-base">{issue.title}</CardTitle>
+      <CardDescription>{t('studio.submitted.issueMeta', { work: workTitle, number: issue.number })}</CardDescription>
+    </CardHeader>
+    <CardFooter className="flex flex-wrap gap-2 pt-0">
+      <Button asChild size="sm" variant="outline"><Link to="/works/$workId/issues/$number" params={{ workId: issue.workId, number: String(issue.number) }}>{t('studio.submitted.viewIssue')}</Link></Button>
+      <Button asChild size="sm" variant="ghost"><Link to="/works/$workId" params={{ workId: issue.workId }}>{mode === 'todo' ? t('studio.todo.viewWork') : t('studio.submitted.viewWork')}</Link></Button>
+    </CardFooter>
+  </Card>
+}
+
+function SubmittedReportCard({ report }: { report: Report }) {
+  const { t, language } = useI18n()
+  return <Card className="min-w-0 wrap-anywhere">
+    <CardHeader className="gap-1">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <Badge variant={report.status === 'open' ? 'secondary' : 'outline'}>{reportStatusText(t, report.status)}</Badge>
+        <span>{reportCategoryText(t, report.category)}</span>
+        <span className="ml-auto">{displayDateTime(t, language, report.createdAt)}</span>
+      </div>
+      <CardTitle className="text-base">{report.work.title}</CardTitle>
+      <CardDescription>{report.versionId ? t('studio.submitted.reportWithVersion', { id: report.versionId }) : t('studio.submitted.reportWorkLevel')}</CardDescription>
+    </CardHeader>
     <CardContent className="grid gap-2 text-sm">
-      <div><Badge variant="outline">{feedbackStatusText(t, item.status)}</Badge></div>
-      <p>{item.actual}</p>
-      {item.resolution ? <p><strong>{t('studio.submitted.reply')}</strong>{item.resolution.explanation}</p> : null}
-      {item.resolution?.fixedVersion ? <p className="text-muted-foreground">{t('studio.submitted.fixedLink', { version: item.resolution.fixedVersion })}</p> : null}
-      <p className="text-xs text-muted-foreground">{t('studio.submitted.note')}</p>
+      <p className="text-muted-foreground">{report.detail}</p>
+      {report.resolution ? <p><strong>{t('studio.submitted.reportResolution')}{t('common.colon')}</strong>{report.resolution}</p> : null}
+      <p className="text-xs text-muted-foreground">{t('studio.submitted.reportNote')}</p>
     </CardContent>
     <CardFooter className="flex flex-wrap gap-2">
-      <Button asChild variant="outline" size="sm"><Link to="/works/$workId" params={{ workId: item.work.id }} search={{ version: item.versionId }}>{t('studio.submitted.viewVersion')}</Link></Button>
-      {fixed ? <Button asChild variant="outline" size="sm"><Link to="/works/$workId" params={{ workId: item.work.id }} search={{ version: fixed }}>{t('studio.submitted.viewFix')}</Link></Button> : null}
+      <Button asChild size="sm" variant="outline"><Link to="/works/$workId" params={{ workId: report.work.id }} search={report.versionId ? { version: report.versionId } : {}}>{t('studio.submitted.viewVersion')}</Link></Button>
     </CardFooter>
   </Card>
 }

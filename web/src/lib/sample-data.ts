@@ -87,9 +87,6 @@ export const seed: Data = {
   drafts: [
     { id:'draft-301', owner:'林见', title:'交互地图工坊', kind:'skill', goal:'根据本地路线、地标与配色生成单页地图。', expected:'一份可独立打开的 HTML 文件，包含路线长度和地标。', example:'有两条路线时分别生成切换按钮；没有坐标时列出待补信息。', method:'git', source:'https://gitea.example.invalid/design/map-kit.git', visibility:'owner', version:'v1.0.0', notes:'首次发布。', dependencies:'无在线地图服务。', tags:['地图','可视化'], state:'draft', errors:[] },
   ],
-  feedback: [
-    { id:'feedback-102', workId:'knowledge', version:'v1.0.0', kind:'report', reporter:'林见', assignedTo:'平台治理', title:'连接说明未列出认证服务位置', expected:'明确注明认证服务所在网络。', actual:'仅写了端点位置，作者说明不完整。', optionalEnvironment:'仅示例，未建立连接', status:'open', date },
-  ],
   members: [
     { id:'person-1', name:'林见', identity:'LDAP', role:'成员', status:'active' },
     { id:'person-2', name:'明镜', identity:'本地', role:'成员', status:'active' },

@@ -1,6 +1,6 @@
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
-import { Bookmark, Check, ChevronDown, Compass, FolderKanban, Languages, LayoutGrid, LogIn, LogOut, Menu, Moon, Plug, Plus, Search, ShieldCheck, Sun, Tags, Users } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { Bell, Bookmark, Check, ChevronDown, Compass, FolderKanban, Languages, LayoutGrid, LogIn, LogOut, Menu, Moon, Plug, Plus, Search, ShieldCheck, Sun, Tags, Users } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -18,6 +18,7 @@ import { languages, languageNames } from '@/lib/i18n'
 import { useI18n } from '@/lib/i18n-context'
 import { workKindLabel } from '@/lib/labels'
 import { useTheme } from '@/lib/theme-context'
+import { useNotificationBadge, NotificationBadgeProvider } from '@/lib/notification-badge'
 import { usePublicTagOptions } from '@/lib/use-tags'
 import { cn } from '@/lib/utils'
 
@@ -72,7 +73,7 @@ export function AppShell() {
     void navigate({ to: '/studio', search: { create: '1' } })
   }
 
-  return <div className="min-h-dvh">
+  return <NotificationBadgeProvider><div className="min-h-dvh">
     <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:p-3">{t('app.skipToContent')}</a>
     <header className="sticky top-0 z-30 border-b bg-background">
       <div className="mx-auto grid h-[var(--yaji-header-height)] max-w-[112rem] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 px-3 pt-1 pb-2 sm:px-5 md:gap-x-5 md:py-0">
@@ -124,7 +125,7 @@ export function AppShell() {
       </div>
     </div>
     <AuthDialog />
-  </div>
+  </div></NotificationBadgeProvider>
 }
 
 function GlobalSearch({ query, keepFilters }: { query: string; keepFilters: boolean }) {
@@ -150,6 +151,9 @@ function MainNavigation({ collapsed = false, categoriesOpen, onCategories, tagsO
   const { t } = useI18n()
   const navigate = useNavigate()
   const { pathname, search } = useRouterState({ select: state => state.location })
+  const { unreadCount, refresh } = useNotificationBadge()
+  useEffect(() => { if (user) void refresh() }, [pathname, user, refresh])
+  const onNotifications = pathname.startsWith('/notifications')
   const onSaved = pathname === '/' && search.view === 'saved'
   const onFollowing = pathname === '/' && search.view === 'following'
   const onBrowse = pathname === '/' && search.view !== 'saved' && search.view !== 'following'
@@ -170,6 +174,7 @@ function MainNavigation({ collapsed = false, categoriesOpen, onCategories, tagsO
     <Button asChild variant={onDiscover ? 'secondary' : 'ghost'} size={buttonSize} className={placement}><Link to="/" search={{}} activeOptions={{ exact: true, includeSearch: true }} title={collapsed ? t('nav.discover') : undefined} aria-current={onDiscover ? 'page' : undefined} onClick={onNavigate}><Compass aria-hidden="true" /><span className={labelClass}>{t('nav.discover')}</span></Link></Button>
     <Button asChild variant={onFollowing ? 'secondary' : 'ghost'} size={buttonSize} className={placement}><Link to="/" search={{ view: 'following' }} activeOptions={{ exact: true, includeSearch: true }} title={collapsed ? t('nav.following') : undefined} aria-current={onFollowing ? 'page' : undefined} onClick={onNavigate}><Users aria-hidden="true" /><span className={labelClass}>{t('nav.following')}</span></Link></Button>
     <Button asChild variant={onSaved ? 'secondary' : 'ghost'} size={buttonSize} className={placement}><Link to="/" search={{ view: 'saved' }} activeOptions={{ exact: true, includeSearch: true }} title={collapsed ? t('nav.saved') : undefined} aria-current={onSaved ? 'page' : undefined} onClick={onNavigate}><Bookmark aria-hidden="true" /><span className={labelClass}>{t('nav.saved')}</span></Link></Button>
+    <Button asChild variant={onNotifications ? 'secondary' : 'ghost'} size={buttonSize} className={placement}><Link to="/notifications" className="relative" title={unreadCount > 0 ? t('nav.unreadCount', { count: unreadCount }) : t('nav.notifications')} aria-current={onNotifications ? 'page' : undefined} aria-label={unreadCount > 0 ? t('nav.notificationsWithUnread', { count: unreadCount }) : t('nav.notifications')} onClick={onNavigate}><Bell aria-hidden="true" /><span className={labelClass}>{t('nav.notifications')}</span>{unreadCount > 0 ? <span aria-hidden="true" className={cn('grid place-items-center rounded-full bg-destructive text-[10px] leading-none font-semibold text-white', collapsed ? 'absolute -top-1 -right-1 size-4' : 'ml-auto h-5 min-w-5 px-1')}>{unreadCount > 99 ? '99+' : unreadCount}</span> : null}</Link></Button>
     <Button asChild variant={onStudio ? 'secondary' : 'ghost'} size={buttonSize} className={placement}><Link to="/studio" search={{}} title={collapsed ? t('nav.studio') : undefined} aria-current={onStudio ? 'page' : undefined} onClick={onNavigate}><FolderKanban aria-hidden="true" /><span className={labelClass}>{t('nav.studio')}</span></Link></Button>
     <Button asChild variant={onConnect ? 'secondary' : 'ghost'} size={buttonSize} className={placement}><Link to="/connect" title={collapsed ? t('nav.connect') : undefined} aria-current={onConnect ? 'page' : undefined} onClick={onNavigate}><Plug aria-hidden="true" /><span className={labelClass}>{t('nav.connect')}</span></Link></Button>
     <Separator className="my-2" />

@@ -1,0 +1,18 @@
+{
+  "report": {
+    "id": "rpt_3tis5t0j4koplmlitf8g",
+    "work": {
+      "id": "wk_3gua68upi05ke32l1o70",
+      "title": "P2 E2E 20261201T125056Z 80662 公开作品"
+    },
+    "versionId": null,
+    "category": "copyright",
+    "detail": "P2 e2e 举报详情：疑似版权问题，至少十个字符。",
+    "status": "open",
+    "resolution": null,
+    "createdAt": "2026-12-01T12:51:15.307088Z",
+    "updatedAt": "2026-12-01T12:51:15.307088Z",
+    "handledAt": null
+  },
+  "operationId": "op_umgia9v3t6ug36jvs4vg"
+}

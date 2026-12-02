@@ -1,0 +1,16 @@
+{
+  "id": "M04.7",
+  "label": "解锁后恢复评论",
+  "method": "POST",
+  "path": "/api/issues/iss_mn8pbe307sju2dehk130/comments",
+  "httpStatus": "201",
+  "bytes": 276,
+  "sha256": "752b7d42ab60e77c8a4ce7daefef383abb45130785011425d4b20036a47592fe",
+  "headers": {
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "276"
+  },
+  "storedBytes": 345,
+  "storedSha256": "1767a636b364d4018619b2494f93a7a3dfecbdefa9eee714a22df32a8fd297c3"
+}

@@ -66,8 +66,6 @@ func (s *Server) Tools() []mcp.Tool {
 		t("yaji_get_approval", "按 ID 读取单个审批状态（pending/cancelled/expired/consumed）；发起人或管理员可读。", auth.ScopeRead, objSchema(map[string]any{
 			"approvalId": strSchema("审批 ID"),
 		}, "approvalId")),
-		t("yaji_list_my_reports", "列出我提交的举报及状态（旧 quality 反馈已删除）。", auth.ScopeRead, objSchema(map[string]any{})),
-		t("yaji_get_feedback", "读取单条反馈；仅提交者、维护者或管理员可读。", auth.ScopeRead, objSchema(map[string]any{"feedbackId": strSchema("反馈 ID")}, "feedbackId")),
 		t("yaji_list_my_works", "列出我维护的作品（含私有）。", auth.ScopeRead, objSchema(map[string]any{})),
 		t("yaji_like_work", "切换点赞公开可读作品。", auth.ScopeSocial, objSchema(map[string]any{"workId": strSchema("作品 ID"), "idempotency_key": idemProp()}, "workId")),
 		t("yaji_fork_version", "将允许 Fork 的公开作品指定版复制为当前账号的独立私有作品。", auth.ScopeSocial, objSchema(map[string]any{
@@ -76,11 +74,6 @@ func (s *Server) Tools() []mcp.Tool {
 		t("yaji_create_download_ticket", "为已发布固定版本创建短时下载票据，只返回 token URL `/api/transfers/downloads/{token}`、确定性 tarball 的 dist_sha256 与大小；旧 by-id 协议已删除。", auth.ScopeSocial, objSchema(map[string]any{
 			"workId": strSchema("作品 ID"), "versionId": strSchema("版本 ID"), "idempotency_key": idemProp(),
 		}, "workId", "versionId")),
-		t("yaji_submit_report", "提交 report 举报（旧 quality 反馈工作流已删除；举报由管理员治理队列处理）。", auth.ScopeFeedback, objSchema(map[string]any{
-			"workId": strSchema("作品 ID"), "versionId": strSchema("版本 ID"),
-			"title": strSchema("标题"), "expected": strSchema("预期，可选"), "actual": strSchema("实际，可选"), "environment": strSchema("环境，可选"),
-			"idempotency_key": idemProp(),
-		}, "workId", "versionId", "title")),
 		t("yaji_create_work", "创建私有作品；kind 可省略（由首个版本自动识别，省略时 kindStatus=pending），服务端自动生成 slug/packageName。", auth.ScopePublish, objSchema(map[string]any{
 			"title": strSchema("标题 1–80 字"), "kind": map[string]any{"type": "string", "enum": []string{"skill", "site", "doc", "prompt", "mcp", "plugin"}, "description": "可选；省略时由首个版本自动识别"},
 			"summary": strSchema("简介"), "tags": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "maxItems": 5},
@@ -148,17 +141,14 @@ func (s *Server) Tools() []mcp.Tool {
 		t("yaji_deny_action", "管理员：拒绝审批动作。", auth.ScopeAdmin, objSchema(map[string]any{
 			"approvalId": strSchema("审批 ID"), "reason": strSchema("拒绝说明"), "idempotency_key": idemProp(),
 		}, "approvalId", "reason")),
-		t("yaji_list_reports", "管理员：举报队列（仅公开作品）。", auth.ScopeAdmin, objSchema(map[string]any{})),
-		t("yaji_dismiss_report", "管理员：处置举报；内部理由不进入提交者可见回复。", auth.ScopeAdmin, objSchema(map[string]any{
-			"feedbackId": strSchema("举报 ID"), "internalReason": strSchema("内部理由"), "idempotency_key": idemProp(),
-		}, "feedbackId", "internalReason")),
 		t("yaji_search_audit", "管理员：按操作/角色/动作/目标查询审计。", auth.ScopeAdmin, objSchema(map[string]any{
 			"q": strSchema("关键词"), "limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 200},
 		})),
 	}
-	// P1 增量工具（task-15 合并 agent-3 的 mcp_p1_tools.go）：契约 §10.9 的包解析/归档/设置/
-	// 法务/类型/治理/申诉/统计。P1 工具定义在此统一 append，dispatch/nextSteps 由其 helper 接管。
-	return append(tools, s.P1Tools()...)
+	// P1 增量工具（mcp_p1_tools.go）与 P2 工具（mcp_p2_tools.go）：定义在此统一 append，
+	// dispatch/nextSteps/status 由各自 helper 接管；旧 feedback 工具已在 P2 删除。
+	tools = append(tools, s.P1Tools()...)
+	return append(tools, s.P2Tools()...)
 }
 
 // CallTool 是 MCP 后端入口：复用 HTTP handler 的权限、校验、审计与响应形状。
@@ -216,7 +206,7 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, name string, args 
 	s.runUploadCleanupHooks(uploadHooks)
 	if replay != nil {
 		// P1-13：MCP 幂等重放同样先按当前角色/作品/版本状态重新授权。
-		if gerr := s.mcpReplayGuard(r, actor, name, canonical); gerr != nil {
+		if gerr := s.mcpReplayGuard(r, actor, name, canonical, *replay.Body); gerr != nil {
 			return nil, gerr
 		}
 		if err := json.Unmarshal([]byte(*replay.Body), &result); err != nil {
@@ -236,7 +226,7 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, name string, args 
 // 同 actor/key/body 首次成功后的重放：动作自身终态（已归档/已下架/已撤回/已隔离/
 // 已处理申诉）允许回放首次结果；只有独立越权变化（失权/转移/删除/scope 撤销/票据撤销）
 // 才按当前权限拒绝，且不回放敏感载荷。不同请求体已由 request hash 返回 409。
-func (s *Server) mcpReplayGuard(r *http.Request, actor *auth.Actor, name string, canonical []byte) *mcp.ToolError {
+func (s *Server) mcpReplayGuard(r *http.Request, actor *auth.Actor, name string, canonical []byte, replayBody string) *mcp.ToolError {
 	var args map[string]any
 	_ = json.Unmarshal(canonical, &args)
 	workID, _ := args["workId"].(string)
@@ -252,6 +242,10 @@ func (s *Server) mcpReplayGuard(r *http.Request, actor *auth.Actor, name string,
 	if scope == auth.ScopeAdmin {
 		if actor == nil || !actor.IsAdmin() || !actor.HasScope(auth.ScopeAdmin) {
 			return toolErr("forbidden", "重放该管理员操作需要 yaji:admin 权限", errorNextSteps("forbidden"))
+		}
+		if name == "yaji_admin_decide_report" {
+			reportID, _ := args["reportId"].(string)
+			return s.replayReportGuardMCP(r.Context(), r, actor, reportID)
 		}
 		if name == "yaji_decide_appeal" {
 			if appealID, _ := args["appealId"].(string); appealID != "" {
@@ -279,6 +273,10 @@ func (s *Server) mcpReplayGuard(r *http.Request, actor *auth.Actor, name string,
 		return toolErr("forbidden", "当前授权缺少重放该操作所需 scope："+scope, errorNextSteps("forbidden"))
 	}
 	if workID == "" {
+		if name == "yaji_create_issue" || name == "yaji_comment_issue" || name == "yaji_update_issue" ||
+			name == "yaji_manage_issue" || name == "yaji_manage_issue_labels" {
+			return s.replayIssueMCPTarget(r.Context(), r, actor, name, args, replayBody)
+		}
 		return nil
 	}
 	work, err := s.getWork(r.Context(), workID)
@@ -304,6 +302,12 @@ func (s *Server) mcpReplayGuard(r *http.Request, actor *auth.Actor, name string,
 		d := policy.EvaluateWork(pv, wf, policy.ActionReadMetadata)
 		if !d.Allowed {
 			return toolErr(d.ErrorCode, d.Message, errorNextSteps(d.ErrorCode))
+		}
+	}
+	if name == "yaji_create_issue" || name == "yaji_comment_issue" || name == "yaji_update_issue" ||
+		name == "yaji_manage_issue" || name == "yaji_manage_issue_labels" {
+		if gerr := s.replayIssueMCPTarget(r.Context(), r, actor, name, args, replayBody); gerr != nil {
+			return gerr
 		}
 	}
 	if versionID == "" {
@@ -361,7 +365,8 @@ func mcpReplayAction(name string) string {
 		return "like"
 	case "yaji_follow_user":
 		return "follow"
-	case "yaji_submit_report":
+	case "yaji_submit_report", "yaji_create_issue", "yaji_comment_issue", "yaji_update_issue":
+		// P2 反馈类写动作：非 owner-only，重放按作品可读性判定。
 		return "feedback"
 	default:
 		return "write"
@@ -548,6 +553,9 @@ func errorNextSteps(code string) []string {
 	case "git_host_not_allowed", "insecure_git_url", "forbidden_git_scheme":
 		return []string{"管理员在 YAJI_GIT_ALLOWED_HOSTS / 安全策略中放行来源；不要改用未授权来源"}
 	}
+	if steps := P2ErrorNextSteps(code); len(steps) > 0 {
+		return steps
+	}
 	if steps := P1ErrorNextSteps(code); len(steps) > 0 {
 		return steps
 	}
@@ -588,7 +596,11 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 				"当前为自动发布模式，审批队列与审批动作不可用", errorNextSteps("manual_mode_disabled"))
 		}
 	}
-	// P1 增量工具（mcp_p1_tools.go）优先；handled=false 才落到下面的旧工具 switch。
+	// P2 工具（mcp_p2_tools.go）前置；handled=false 才落到 P1 与旧工具 switch。
+	if status, body, terr, handled := s.DispatchP2Tool(r, actor, name, args); handled {
+		return status, body, terr
+	}
+	// P1 增量工具（mcp_p1_tools.go）其次；handled=false 才落到下面的旧工具 switch。
 	if status, body, terr, handled := s.DispatchP1Tool(r, actor, name, args); handled {
 		return status, body, terr
 	}
@@ -735,13 +747,6 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 			return 0, nil, err
 		}
 		return do("GET", "/api/approvals/"+url.PathEscape(get("approvalId")), nil, "")
-	case "yaji_list_my_reports":
-		return do("GET", "/api/me/feedback", nil, "")
-	case "yaji_get_feedback":
-		if err := required("feedbackId"); err != nil {
-			return 0, nil, err
-		}
-		return do("GET", "/api/feedback/"+url.PathEscape(get("feedbackId")), nil, "")
 	case "yaji_list_my_works":
 		return do("GET", "/api/me/works", nil, "")
 	case "yaji_like_work":
@@ -760,22 +765,6 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 		}
 		return do("POST", "/api/works/"+url.PathEscape(get("workId"))+"/versions/"+url.PathEscape(get("versionId"))+"/download-ticket", map[string]any{}, "")
 
-	case "yaji_submit_report":
-		// 架构收敛：旧 quality 工作流删除，只保留 report 举报兜底（工具名 report-only）。
-		if err := required("workId", "versionId", "title"); err != nil {
-			return 0, nil, err
-		}
-		body := map[string]any{"versionId": get("versionId"), "kind": "report", "title": get("title")}
-		if v := get("expected"); v != "" {
-			body["expected"] = v
-		}
-		if v := get("actual"); v != "" {
-			body["actual"] = v
-		}
-		if v := get("environment"); v != "" {
-			body["environment"] = v
-		}
-		return do("POST", "/api/works/"+url.PathEscape(get("workId"))+"/feedback", body, "")
 	case "yaji_create_work":
 		if err := required("title"); err != nil {
 			return 0, nil, err
@@ -966,13 +955,6 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 			return 0, nil, err
 		}
 		return do("POST", "/api/approvals/"+url.PathEscape(get("approvalId"))+"/deny", map[string]any{"reason": get("reason")}, "")
-	case "yaji_list_reports":
-		return do("GET", "/api/admin/reports", nil, "")
-	case "yaji_dismiss_report":
-		if err := required("feedbackId", "internalReason"); err != nil {
-			return 0, nil, err
-		}
-		return do("POST", "/api/feedback/"+url.PathEscape(get("feedbackId"))+"/dismiss", map[string]any{"internalReason": get("internalReason")}, "")
 	case "yaji_search_audit":
 		q := url.Values{}
 		if v := get("q"); v != "" {
@@ -1012,7 +994,7 @@ func (s *Server) internalCall(r *http.Request, method, path string, body []byte,
 }
 
 func extractObjectID(body map[string]any) string {
-	preferred := []string{"downloadId", "workId", "versionId", "feedbackId", "approvalId", "uploadId", "jobId", "operationId", "userId"}
+	preferred := []string{"downloadId", "issueId", "reportId", "commentId", "labelId", "workId", "versionId", "approvalId", "uploadId", "jobId", "operationId", "userId"}
 	for _, k := range preferred {
 		if v, ok := body[k].(string); ok && v != "" {
 			return v
@@ -1059,12 +1041,8 @@ func toolStatus(name string, body map[string]any) string {
 		return "published"
 	case "yaji_withdraw_version":
 		return "withdrawn"
-	case "yaji_submit_report":
-		return "open"
 	case "yaji_record_version_evidence":
 		return "evidence_recorded"
-	case "yaji_dismiss_report":
-		return "dismissed"
 	case "yaji_set_work_visibility":
 		if _, ok := body["approvalId"]; ok {
 			return "pending_approval"
@@ -1076,6 +1054,9 @@ func toolStatus(name string, body map[string]any) string {
 		return "denied"
 	case "yaji_create_download_ticket":
 		return "ticket_ready"
+	}
+	if st := P2ToolStatus(name, body); st != "" {
+		return st
 	}
 	if st := P1ToolStatus(name, body); st != "" {
 		return st
@@ -1102,8 +1083,6 @@ func toolNextSteps(name, status string) []string {
 		return []string{"返回的 defaultVersionId/latestVersionId 已按 SemVer 重算；如需公开调用 yaji_set_work_visibility=public", "使用固定版本链接与 dist.sha256，不要引用 latest/next 作为固定安装目标"}
 	case "yaji_withdraw_version":
 		return []string{"旧链接不会回退到其他版本；如需新内容请发布新版本", "检查是否存在下载/预览旧票据（服务端会立即失效）"}
-	case "yaji_submit_report":
-		return []string{"用 yaji_get_feedback 或 yaji_list_my_reports 查询 report 状态；quality 反馈工作流已删除"}
 	case "yaji_get_approval":
 		return []string{"pending：等待独立管理员经已验证渠道批准；consumed：查询目标确认结果后继续，无需再次批准", "不要复用已取消或过期的 approvalId"}
 	case "yaji_record_version_evidence":
@@ -1130,8 +1109,9 @@ func toolNextSteps(name, status string) []string {
 		return []string{"用 yaji_get_work_stats 查看点赞计数；点赞是幂等切换动作"}
 	case "yaji_import_git_version":
 		return []string{"导入只保存 subdir 快照、不保存 Git 历史；随后调用 yaji_publish_version 发布", "核对导入版本的 dist.sha256 与来源 commit"}
-	case "yaji_dismiss_report":
-		return []string{"举报处置已记录；内部理由不进入提交者可见回复", "如涉及违规内容，按 yaji_admin_takedown_work 治理流程处置并保留审计"}
+	}
+	if steps := P2ToolNextSteps(name, status); len(steps) > 0 {
+		return steps
 	}
 	if steps := P1ToolNextSteps(name, status); len(steps) > 0 {
 		return steps

@@ -128,7 +128,7 @@ func Run(ctx context.Context, cfg *config.Config, store *db.Store, blob storage.
 	if err := seedSocial(ctx, store, users); err != nil {
 		return nil, err
 	}
-	if err := seedFeedback(ctx, store, users, now); err != nil {
+	if err := seedReports(ctx, store, users, now); err != nil {
 		return nil, err
 	}
 	return sum, nil
@@ -534,25 +534,15 @@ func seedSocial(ctx context.Context, store *db.Store, users map[string]model.Use
 	return nil
 }
 
-func seedFeedback(ctx context.Context, store *db.Store, users map[string]model.User, now time.Time) error {
-	id := ids.Stable("fb", "weeklynotes")
-	var exists bool
-	if err := store.Pool.QueryRow(ctx, `select exists(select 1 from feedback where id=$1)`, id).Scan(&exists); err != nil {
-		return err
-	}
-	if exists {
-		return nil
-	}
+func seedReports(ctx context.Context, store *db.Store, users map[string]model.User, now time.Time) error {
+	id := ids.Stable("rpt", "weeklynotes")
 	workID := ids.Stable("wk", "weeklynotes")
 	versionID := seedVersionID(workID, "v1.2.0")
-	// 0012 后旧 quality 工作流已删除；seed 只保留 report 举报兜底样例。
-	_, err := store.Pool.Exec(ctx, `insert into feedback(id,work_id,version_id,kind,reporter_id,title,expected,actual,environment,status,created_at,updated_at)
-		values($1,$2,$3,'report',$4,$5,$6,$7,$8,'open',$9,$9)`,
+	// 0013 后旧 feedback 表已删除；seed 写入 P2 私密 reports（仅管理员可见内部理由）。
+	_, err := store.Pool.Exec(ctx, `insert into reports(id,work_id,version_id,reporter_id,category,detail,status,created_at,updated_at)
+		values($1,$2,$3,$4,'other',$5,'open',$6,$6) on conflict (id) do nothing`,
 		id, workID, versionID, users["mingjing"].ID,
-		"样例举报：缺少负责人字段",
-		"举报说明",
-		"当输入里没有负责人时，v1.2.0 周报的「负责人」与下周计划可能不准确。",
-		"客户端 Claude Code / 内网；最小复现仅含 3 条工作记录",
+		"当输入里没有负责人时，v1.2.0 周报的「负责人」与下周计划可能不准确。样例举报用于后台举报队列演示。",
 		now)
 	return err
 }

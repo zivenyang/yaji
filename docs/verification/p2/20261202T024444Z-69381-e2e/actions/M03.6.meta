@@ -1,0 +1,16 @@
+{
+  "id": "M03.6",
+  "label": "内部 Issue 不入匿名列表",
+  "method": "GET",
+  "path": "/api/works/wk_uhgpccrj5iuuk3hc77ng/issues?limit=100",
+  "httpStatus": "200",
+  "bytes": 1422,
+  "sha256": "a1319989fcf3669a896a6e2e9186655989fa144c06ab386cf79c7cf966084851",
+  "headers": {
+    "cache-control": "public, max-age=30, must-revalidate",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "1422"
+  },
+  "storedBytes": 2038,
+  "storedSha256": "b42e62a4742ee3c44f9c47da751b14b4448b4f589307c3adbe69435a1531bd20"
+}

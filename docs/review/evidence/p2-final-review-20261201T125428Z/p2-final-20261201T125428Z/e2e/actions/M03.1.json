@@ -1,0 +1,39 @@
+{
+  "issue": {
+    "id": "iss_k8g5jdgtp37c3ne263c0",
+    "workId": "wk_ugu2bjsvmpa6pocbj840",
+    "number": 2,
+    "title": "P2 E2E 内部 Issue 434Z 90263",
+    "body": "内部 Issue 正文",
+    "author": {
+      "id": "usr_seedlinjian",
+      "displayName": "林见"
+    },
+    "state": "open",
+    "stateReason": null,
+    "visibility": "internal",
+    "locked": false,
+    "versionContextId": null,
+    "fixedVersionId": null,
+    "labels": [],
+    "assignees": [],
+    "commentCount": 0,
+    "hidden": false,
+    "createdAt": "2026-12-01T12:54:49.230572Z",
+    "updatedAt": "2026-12-01T12:54:49.230572Z",
+    "editedAt": null,
+    "closedAt": null,
+    "closedBy": null,
+    "capabilities": {
+      "canEdit": true,
+      "canComment": true,
+      "canClose": true,
+      "canReopen": false,
+      "canLock": true,
+      "canManage": true,
+      "canDelete": true,
+      "canSetVisibility": true
+    }
+  },
+  "operationId": "op_2h51fuatbuuljqibngn0"
+}

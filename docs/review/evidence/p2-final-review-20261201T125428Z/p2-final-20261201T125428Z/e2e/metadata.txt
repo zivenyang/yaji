@@ -1,0 +1,23 @@
+script=p2-e2e.sh
+runId=p2-final-20261201T125428Z
+tag=e2e
+mode=live
+strict=1
+startedAt=2026-12-01T12:54:34Z
+gitCommit=e7a4527911e54f78133f0b27cedb55477f913fce
+gitBranch=p2-issues-mirror
+baseUrl=<未设置>
+expectInstanceId=<未设置>
+evidenceDir=docs/review/evidence/p2-final-review-20261201T125428Z/p2-final-20261201T125428Z/e2e
+user=linjian other=mingjing admin=admin
+curl=/Users/yangziwen/anaconda3/bin/curl
+python=/Users/yangziwen/anaconda3/bin/python3
+isolated=true
+isolatedNetwork=yaji-p2-e2e-255b885f-net
+isolatedPg=yaji-p2-e2e-255b885f-pg
+isolatedRustfs=yaji-p2-e2e-255b885f-rustfs
+appPort=63197
+previewPort=63198
+finishedAt=2026-12-01T12:55:05Z
+pass=101 fail=0 skip=0 blocked=0 checks=101
+result=PASS

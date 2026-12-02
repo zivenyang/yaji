@@ -1,0 +1,46 @@
+{
+  "issue": {
+    "id": "iss_iam1206ug42tsmdd1pt0",
+    "workId": "wk_jofc4a0sj0q5gfh8be5g",
+    "number": 5,
+    "title": "P2 E2E 生命周期 Issue（已编辑）",
+    "body": "编辑后的正文",
+    "author": {
+      "id": "usr_seedmingjing",
+      "displayName": "明镜"
+    },
+    "state": "open",
+    "stateReason": null,
+    "visibility": "public",
+    "locked": false,
+    "versionContextId": null,
+    "fixedVersionId": null,
+    "labels": [
+      {
+        "id": "lbl_vbi1ik4an7428grri3ng",
+        "name": "p2-e2e",
+        "color": "ff0000",
+        "description": "e2e 标签"
+      }
+    ],
+    "assignees": [],
+    "commentCount": 2,
+    "hidden": false,
+    "createdAt": "2026-12-01T23:43:38.088886Z",
+    "updatedAt": "2026-12-01T23:43:38.898532Z",
+    "editedAt": "2026-12-01T23:43:38.184341Z",
+    "closedAt": null,
+    "closedBy": null,
+    "capabilities": {
+      "canEdit": true,
+      "canComment": true,
+      "canClose": true,
+      "canReopen": false,
+      "canLock": true,
+      "canManage": true,
+      "canDelete": true,
+      "canSetVisibility": true
+    }
+  },
+  "operationId": "op_g4ehd1m7snc3hlfd4lr0"
+}

@@ -1,0 +1,11 @@
+{
+  "id": "02-status",
+  "label": "镜像 /api/mirror/status",
+  "httpStatus": "200",
+  "bodyBytes": 14,
+  "bodySha256": "41738c309cc9d1e8e48170f8b73e88ee957c85022d3b02c7d73438610a810f66",
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "14"
+  }
+}

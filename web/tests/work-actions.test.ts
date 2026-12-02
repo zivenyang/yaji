@@ -3,13 +3,20 @@ import test from 'node:test'
 import {
   requiresPrereleaseConfirmation,
   shouldOfferEmptyVersionBookmark,
-  shouldOfferFeedback,
+  shouldOfferReport,
+  showsIssuesEntry,
 } from '../src/lib/work-actions.ts'
 
-test('archived works hide the legacy feedback entry instead of returning 409 after submit', () => {
-  assert.equal(shouldOfferFeedback({ state: 'active' }), true)
-  assert.equal(shouldOfferFeedback({ state: 'archived' }), false)
-  assert.equal(shouldOfferFeedback({ state: 'taken_down' }), true)
+test('report entry follows P2 visibility: archived works stay reportable, private/taken-down works do not', () => {
+  assert.equal(shouldOfferReport({ state: 'active', visibility: 'public' }), true)
+  assert.equal(shouldOfferReport({ state: 'archived', visibility: 'public' }), true)
+  assert.equal(shouldOfferReport({ state: 'taken_down', visibility: 'public' }), false)
+  assert.equal(shouldOfferReport({ state: 'active', visibility: 'private' }), false)
+})
+
+test('issues entry is shown only when the work enables issues', () => {
+  assert.equal(showsIssuesEntry({ issues: { enabled: true, visibility: 'public', openCount: 0 } }), true)
+  assert.equal(showsIssuesEntry({ issues: { enabled: false, visibility: 'internal', openCount: 0 } }), false)
 })
 
 test('only a prerelease-only default page exposes the work-level bookmark action', () => {

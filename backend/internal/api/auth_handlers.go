@@ -190,12 +190,15 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
+	// P2 破坏性计数（docs/api-contract.md §3）：删除 feedbackSubmitted，
+	// 新增 issuesSubmitted/reportsSubmitted；数据分别来自 issues/reports 表。
 	stats := struct {
 		Works             int64 `db:"works"`
 		PublishedVersions int64 `db:"published_versions"`
 		LikesReceived     int64 `db:"likes_received"`
 		Bookmarks         int64 `db:"bookmarks"`
-		FeedbackSubmitted int64 `db:"feedback_submitted"`
+		IssuesSubmitted   int64 `db:"issues_submitted"`
+		ReportsSubmitted  int64 `db:"reports_submitted"`
 	}{}
 	err = s.Store.QueryRow(r.Context(), `
 		select
@@ -203,17 +206,24 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		 (select count(*) from work_versions v join works w on w.id=v.work_id where w.owner_id=$1 and v.status='published'),
 		 (select count(*) from likes l join works w on w.id=l.work_id where w.owner_id=$1),
 		 (select count(*) from bookmarks where user_id=$1),
-		 (select count(*) from feedback where reporter_id=$1)`, actor.User.ID).
-		Scan(&stats.Works, &stats.PublishedVersions, &stats.LikesReceived, &stats.Bookmarks, &stats.FeedbackSubmitted)
+		 (select count(*) from issues where author_id=$1 and deleted_at is null),
+		 (select count(*) from reports where reporter_id=$1)`, actor.User.ID).
+		Scan(&stats.Works, &stats.PublishedVersions, &stats.LikesReceived, &stats.Bookmarks,
+			&stats.IssuesSubmitted, &stats.ReportsSubmitted)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取个人统计失败"))
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, model.MeView{
-		User: actor.User.View(),
-		Stats: model.StatsView{
-			Works: stats.Works, PublishedVersions: stats.PublishedVersions, LikesReceived: stats.LikesReceived,
-			Bookmarks: stats.Bookmarks, FeedbackSubmitted: stats.FeedbackSubmitted,
+	// 直接用 map 输出（不改 model.go 共享类型）：字段与 P2 契约逐字一致，旧 feedbackSubmitted 不再出现。
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"user": actor.User.View(),
+		"stats": map[string]any{
+			"works":             stats.Works,
+			"publishedVersions": stats.PublishedVersions,
+			"likesReceived":     stats.LikesReceived,
+			"bookmarks":         stats.Bookmarks,
+			"issuesSubmitted":   stats.IssuesSubmitted,
+			"reportsSubmitted":  stats.ReportsSubmitted,
 		},
 	})
 }
