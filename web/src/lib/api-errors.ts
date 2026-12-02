@@ -28,6 +28,7 @@ const englishApiErrors: Record<string, string> = {
   invalid_artifact: 'The work package did not pass validation. Check the reported location and file contents.',
   csrf_invalid: 'The session security check failed. Refresh the page or sign in again, then retry.',
   insufficient_scope: 'The access token lacks the required scope.',
+  invalid_range: 'The statistics range must be one of 7d, 30d or 90d.',
   approval_required: 'This action requires another administrator’s approval.',
   idempotency_conflict: 'A different request was already recorded with the same idempotency key.',
   rate_limited: 'Too many attempts. Please wait and try again.',
@@ -95,6 +96,7 @@ const chineseApiErrors: Record<string, string> = {
   internal: '服务端处理失败。',
   network_error: '无法连接雅集服务，请确认服务已启动并检查网络。',
   preview_unavailable: '该版本没有返回可用的预览地址。',
+  invalid_range: '统计范围仅支持 7 天、30 天或 90 天。',
   // ---- P1 publish / governance / registry --------------------------------
   slug_taken: '包名已被占用，请换一个 slug；服务端会给出可用建议。',
   slug_locked: '首次发布后包名不可修改。',

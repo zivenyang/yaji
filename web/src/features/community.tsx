@@ -17,7 +17,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { WorkCover } from '@/components/work-cover'
 import { WorkTagBadges } from '@/components/work-tags'
 import { api, toApiError, type ApiError } from '@/lib/api'
-import { hasPrereleaseAhead, workVersionChannel } from '@/lib/api-mapping'
+import { canViewWorkInstalls, hasPrereleaseAhead, workVersionChannel } from '@/lib/api-mapping'
 import { localizeApiErrorMessage } from '@/lib/api-errors'
 import type { WorkEnvironment, WorkKind } from '@/lib/api-types'
 import { useAuth } from '@/lib/auth'
@@ -698,7 +698,10 @@ function FollowingRailSkeleton() {
 
 export function FeedCard({ item, eager, onOpen }: { item: FeedItem; eager: boolean; onOpen: () => void }) {
   const { t } = useI18n()
+  const { user } = useAuth()
   const { work, bookmark } = item
+  // showInstallCount=false 时公开面不显示安装量；owner/admin 仍看到真实值（不显示 0）。
+  const installsVisible = canViewWorkInstalls(work, user)
   const versionSearch = feedCardVersionSearch()
   const unavailableKey = bookmark && !bookmark.readable ? savedUnavailableMessageKey(bookmark) : null
   const channel = workVersionChannel(work)
@@ -754,7 +757,7 @@ export function FeedCard({ item, eager, onOpen }: { item: FeedItem; eager: boole
           <span className="inline-flex shrink-0 items-center gap-2 tabular-nums">
             <span className="inline-flex items-center gap-1" aria-label={t('browse.likes', { count: work.likes })}><Heart className="size-3.5" aria-hidden="true" />{work.likes}</span>
             <span className="inline-flex items-center gap-1" aria-label={t('browse.bookmarksStat', { count: work.stats.bookmarks })}><Bookmark className="size-3.5" aria-hidden="true" />{work.stats.bookmarks}</span>
-            {work.stats.installs !== null ? <span className="inline-flex items-center gap-1" aria-label={t('browse.installsStat', { count: work.stats.installs })}><Download className="size-3.5" aria-hidden="true" />{work.stats.installs}</span> : null}
+            {installsVisible && work.stats.installs !== null ? <span className="inline-flex items-center gap-1" title={`${t('analytics.installsDownloaded')} · ${t('analytics.installsDownloadedHint')}`} aria-label={t('browse.installsStat', { count: work.stats.installs })}><Download className="size-3.5" aria-hidden="true" />{work.stats.installs}</span> : null}
           </span>
         </div>
       </div>

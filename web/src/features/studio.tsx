@@ -1,5 +1,5 @@
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { ArrowLeft, ArrowUpRight, Check, Copy, Ellipsis, ExternalLink, Plus, Upload } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, ChartNoAxesColumn, Check, Copy, Ellipsis, ExternalLink, Plus, Upload } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { ActionStatus, ErrorBlock, ErrorDetails, FormError, LoadingBlock } from '@/components/async-state'
 import { LoginRequired } from '@/features/auth-dialog'
@@ -91,7 +91,10 @@ function StudioContent({ user }: { user: User }) {
   return <div className="grid gap-5">
     <header className="flex flex-wrap items-end justify-between gap-3">
       <h1 className="text-2xl font-semibold tracking-tight">{t('studio.title')}</h1>
-      <Button type="button" onClick={() => setCreateOpen(true)}><Plus data-icon="inline-start" aria-hidden="true" />{t('studio.newWork')}</Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button asChild variant="outline"><Link to="/studio/analytics" search={{}}><ChartNoAxesColumn data-icon="inline-start" aria-hidden="true" />{t('analytics.enter')}</Link></Button>
+        <Button type="button" onClick={() => setCreateOpen(true)}><Plus data-icon="inline-start" aria-hidden="true" />{t('studio.newWork')}</Button>
+      </div>
     </header>
 
     <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -527,7 +530,8 @@ function WorkStudioContent({ workId, user }: { workId: string; user: User }) {
   return <div className="grid gap-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <Button asChild variant="ghost" size="sm" className="justify-self-start"><Link to="/studio" search={{}}><ArrowLeft data-icon="inline-start" aria-hidden="true" />{t('studio.upload.back')}</Link></Button>
-      <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center gap-1">
+        <Button asChild variant="outline" size="sm"><Link to="/studio/works/$workId/analytics" params={{ workId: work.id }}><ChartNoAxesColumn data-icon="inline-start" aria-hidden="true" />{t('analytics.enterWork')}</Link></Button>
         <Button asChild variant="outline" size="sm"><Link to="/works/$workId" params={{ workId: work.id }}><ExternalLink data-icon="inline-start" aria-hidden="true" />{t('studio.viewWork')}</Link></Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild><Button type="button" size="icon" variant="ghost" aria-label={t('studio.lifecycle.more')}><Ellipsis aria-hidden="true" /></Button></DropdownMenuTrigger>
