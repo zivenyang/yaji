@@ -1,0 +1,2 @@
+compose-seed | compose --profile stack run --rm --no-deps seed | exit=0
+docker-smoke | bash scripts/docker-smoke.sh | exit=0

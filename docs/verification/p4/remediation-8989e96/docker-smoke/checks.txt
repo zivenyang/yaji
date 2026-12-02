@@ -1,0 +1,8 @@
+PASS  DOCKER-SMOKE-UP  compose stack app/frontend 健康（frontend 127.0.0.1:50946）
+PASS  DOCKER-SMOKE-HEALTHZ  frontend /healthz 200
+PASS  DOCKER-SMOKE-INSTANCE  实例 ID 与本 project 一致
+PASS  DOCKER-SMOKE-SEED  隔离栈 seed 完成
+PASS  DOCKER-SMOKE-RUN  docker-smoke.sh 严格通过（真实 rc=0 + 40/0 + 完整 smoke 53/0）
+PASS  DOCKER-SMOKE-INNER  内层 docker-smoke/full-smoke 计数与完整执行校验通过
+PASS  DOCKER-SMOKE-CLEANUP  隔离 compose project 已清理（container/volume/network 零残留）
+PASS  SEC-EVIDENCE-REDACTION  证据脱敏后无原始凭据模式
