@@ -1,0 +1,5 @@
+role=capfloor project=yaji-p4-capfloor-7d05b273 baseUrl=http://127.0.0.1:64782 instance=yaji-p4-capfloor-7d05b273
+pgContainer=yaji-p4-capfloor-7d05b273-postgres-1 s3Container=yaji-p4-capfloor-7d05b273-rustfs-1 appPort=64782 previewPort=64783
+migrationHead=17 users=3 works=16
+budgetEnv=YAJI_UPLOAD_MAX_ACTIVE_BYTES_PER_OWNER=1048576
+productTreeDiffSha=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

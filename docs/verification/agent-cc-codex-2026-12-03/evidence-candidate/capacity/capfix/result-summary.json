@@ -1,0 +1,312 @@
+{
+  "runId": "capfix",
+  "gitSha": "efe9d29afba20725fc3e81225f84e141c1782489",
+  "counts": {
+    "PASS": 20,
+    "NOTE": 11,
+    "FAIL": 0
+  },
+  "overall": "PASS（含 NOTE）",
+  "checks": [
+    {
+      "id": "SCAN-POST",
+      "status": "PASS",
+      "desc": "运行后证据/日志/栈门禁目录凭据扫描 0 命中（已知运行时 secret + 通用模式）",
+      "detail": ""
+    },
+    {
+      "id": "SCAN-PRE",
+      "status": "PASS",
+      "desc": "运行前已有 evidence-candidate 通用凭据模式扫描 0 命中",
+      "detail": ""
+    },
+    {
+      "id": "CLEANUP-RESIDUE",
+      "status": "PASS",
+      "desc": "3 个隔离栈 down 后 container/volume/network/宿主 yajid 全部 0 残留",
+      "detail": ""
+    },
+    {
+      "id": "BIND-SHA",
+      "status": "PASS",
+      "desc": "三次运行绑定同一 git SHA=efe9d29afba2",
+      "detail": ""
+    },
+    {
+      "id": "BIND-TREE",
+      "status": "PASS",
+      "desc": "三次运行绑定同一产品树 diff sha=e3b0c44298fc（HEAD + 未提交产品代码改动）",
+      "detail": ""
+    },
+    {
+      "id": "CAP-MIXED-MCP-READ",
+      "status": "PASS",
+      "desc": "MCP 读 whoami 并发负载 n=60 errRate=0 p95=46.0ms（阈值 2000ms）",
+      "detail": ""
+    },
+    {
+      "id": "CAP-MIXED-MCP-WRITE",
+      "status": "PASS",
+      "desc": "MCP 写 create_work 并发负载 n=16 errRate=0 p95=315.0ms（阈值 2000ms）",
+      "detail": ""
+    },
+    {
+      "id": "CAP-MIXED-UPLOAD",
+      "status": "PASS",
+      "desc": "混合并发上传生命周期 14 个全部成功（单包 8 + 4 片 6）",
+      "detail": ""
+    },
+    {
+      "id": "CAP-P95-SINGLE",
+      "status": "PASS",
+      "desc": "单包生命周期 p95=1164.7ms（本机保守阈值 15000ms）",
+      "detail": ""
+    },
+    {
+      "id": "CAP-P95-MULTI",
+      "status": "PASS",
+      "desc": "4 片生命周期 p95=3245.4ms（本机保守阈值 30000ms）",
+      "detail": ""
+    },
+    {
+      "id": "CAP-LOAD-429",
+      "status": "PASS",
+      "desc": "目标混合负载期间 429=0（未触发限流）",
+      "detail": ""
+    },
+    {
+      "id": "CAP-UPLOAD-BUDGET-256",
+      "status": "PASS",
+      "desc": "默认 256MiB 预算：6 个并发 100MiB 声明恰好 2 成功/4 个 429 upload_budget_exceeded，DB 声明合计=200MiB",
+      "detail": ""
+    },
+    {
+      "id": "CAP-LIMIT-413",
+      "status": "PASS",
+      "desc": "单包 >10MiB / 分片 >100MiB 拒绝 upload_too_large；ingress 超声明 413 upload_size_mismatch",
+      "detail": ""
+    },
+    {
+      "id": "CAP-SLOW-CLIENT",
+      "status": "PASS",
+      "desc": "慢客户端被服务端在 61.79s 关闭（应用 ReadTimeout=60s），未无限占用连接",
+      "detail": ""
+    },
+    {
+      "id": "CAP-EDGE-PROXY",
+      "status": "NOTE",
+      "desc": "边缘 nginx 的 413/429/慢客户端与请求缓冲未在本直连隔离栈复测；边界见 TLS 证据候选（本脚本只验证应用层）",
+      "detail": ""
+    },
+    {
+      "id": "CAP-CLEANUP-DRYRUN",
+      "status": "PASS",
+      "desc": "cleanup-uploads dry-run 候选=5 删除=0、行计数不变（零写）",
+      "detail": ""
+    },
+    {
+      "id": "CAP-SESSION-50",
+      "status": "PASS",
+      "desc": "50 个有效上传会话恰好可达；第 51 个 429 rate_limited，DB active=50",
+      "detail": ""
+    },
+    {
+      "id": "CAP-SESSION-DETAIL",
+      "status": "NOTE",
+      "desc": "MCP 工具错误包络未携带 details.limit/active（仅 code），上限由 DB active=50 + 429 反证",
+      "detail": ""
+    },
+    {
+      "id": "CAP-429",
+      "status": "PASS",
+      "desc": "传输层 429 生效：{'200': 556, '429': 144}，Retry-After=144，rps=1532.1",
+      "detail": ""
+    },
+    {
+      "id": "CAP-INFLIGHT-ORPHAN",
+      "status": "NOTE",
+      "desc": "本次未在 PUT 窗口内命中清退谓词（时序竞争，不写 PASS）",
+      "detail": "{\"created\": true, \"grant\": true, \"putStatus\": 200, \"cleanupPredicateSelectedDuringPut\": false, \"selectedAtMs\": 5057.7, \"triggerOk\": true, \"completeOk\": true, \"completeCode\": \"\", \"completeDetails\": \"null\"}"
+    },
+    {
+      "id": "CAP-RECYCLE-RACE",
+      "status": "NOTE",
+      "desc": "确定性回收并发探测未复现预期缺口（见 result.json recycleRace）",
+      "detail": "{\"slotCommitted\": true, \"ledgerInjected\": true, \"triggerOk\": true, \"completeOk\": true, \"completeCode\": \"\", \"retryOk\": true, \"retryCode\": \"\", \"orphanLedgerRowLeft\": 1, \"slotRowLeft\": 1}"
+    },
+    {
+      "id": "CAP-BUDGET-FLOOR",
+      "status": "PASS",
+      "desc": "env=1MiB 被钳到 100MiB 下限：60+40MiB 成功、第 100MiB+1B 429 upload_budget_exceeded，DB 合计=100MiB",
+      "detail": ""
+    },
+    {
+      "id": "CAP-BUDGET-CAP",
+      "status": "PASS",
+      "desc": "env=2GiB 被钳到 1GiB 上限：10×100MiB 成功、第 11 个 429 upload_budget_exceeded，DB 合计=1000MiB",
+      "detail": ""
+    },
+    {
+      "id": "CAP-RES-RSS",
+      "status": "PASS",
+      "desc": "yajid RSS 峰值 182.0MiB（本机保守阈值 2048MiB），样本 56",
+      "detail": ""
+    },
+    {
+      "id": "CAP-RES-PG",
+      "status": "NOTE",
+      "desc": "PG 连接峰值 18.0 高于 pgxpool MaxConns=12 账面值；样本含 pg_stat_activity 后台 worker/采样连接，且混合负载无连接耗尽错误。不写 PASS，建议 Linux 专项复核",
+      "detail": ""
+    },
+    {
+      "id": "CAP-RES-TMP",
+      "status": "NOTE",
+      "desc": "yajid 打开的 /tmp 或 /var/folders 文件峰值=3.0；put_grant 上传/complete 路径不做本机临时落盘（源码核对），该计数疑似运行时/系统文件，未识别为上传临时盘增长。不写 PASS",
+      "detail": ""
+    },
+    {
+      "id": "CAP-RES-GOROUTINES",
+      "status": "NOTE",
+      "desc": "进程未暴露 pprof/debug 端点，未直接采样 goroutine；threads/fds 仅作 OS 级近似，不写 PASS",
+      "detail": ""
+    },
+    {
+      "id": "CAP-OBJECT-IO",
+      "status": "NOTE",
+      "desc": "对象 I/O 以 RustFS 容器近似：netRx=334.0MB netTx=223.0MB blockRead=0.0MB blockWrite=334.0MB（docker stats 累计值，无对象级计数器）",
+      "detail": ""
+    },
+    {
+      "id": "CAP-LONG-SOAK",
+      "status": "NOTE",
+      "desc": "未执行长稳/峰值/多实例/连接池耗尽/百万级事件专项；本证据只覆盖短时混合负载与预算边界",
+      "detail": ""
+    },
+    {
+      "id": "CAP-S3-SLOW",
+      "status": "NOTE",
+      "desc": "未模拟 RustFS 慢盘/删失败/容量耗尽；对象 I/O 仅为路径内统计",
+      "detail": ""
+    },
+    {
+      "id": "CAP-APM",
+      "status": "NOTE",
+      "desc": "无 APM/快照；共享转录仅扫描本证据目录与栈日志，未扫描客户端/其他会话转录",
+      "detail": ""
+    }
+  ],
+  "metrics": {
+    "latency": {
+      "ingress_put_part": {
+        "n": 24,
+        "errors": 0,
+        "errRate": 0.0,
+        "p50": 131.4,
+        "p95": 485.4,
+        "p99": 496.0,
+        "max": 496.0,
+        "codes": {}
+      },
+      "ingress_put_single": {
+        "n": 8,
+        "errors": 0,
+        "errRate": 0.0,
+        "p50": 93.3,
+        "p95": 182.6,
+        "p99": 182.6,
+        "max": 182.6,
+        "codes": {}
+      },
+      "mcp_complete_upload": {
+        "n": 14,
+        "errors": 0,
+        "errRate": 0.0,
+        "p50": 107.5,
+        "p95": 990.8,
+        "p99": 992.1,
+        "max": 992.1,
+        "codes": {}
+      },
+      "mcp_create_upload": {
+        "n": 14,
+        "errors": 0,
+        "errRate": 0.0,
+        "p50": 36.7,
+        "p95": 94.8,
+        "p99": 115.0,
+        "max": 115.0,
+        "codes": {}
+      },
+      "mcp_create_version": {
+        "n": 14,
+        "errors": 0,
+        "errRate": 0.0,
+        "p50": 530.1,
+        "p95": 1005.0,
+        "p99": 1038.2,
+        "max": 1038.2,
+        "codes": {}
+      },
+      "mcp_issue_grant": {
+        "n": 32,
+        "errors": 0,
+        "errRate": 0.0,
+        "p50": 16.1,
+        "p95": 38.1,
+        "p99": 51.7,
+        "max": 51.7,
+        "codes": {}
+      },
+      "mcp_read": {
+        "n": 60,
+        "errors": 0,
+        "errRate": 0.0,
+        "p50": 21.3,
+        "p95": 46.0,
+        "p99": 60.0,
+        "max": 64.3,
+        "codes": {}
+      },
+      "mcp_write": {
+        "n": 16,
+        "errors": 0,
+        "errRate": 0.0,
+        "p50": 96.2,
+        "p95": 315.0,
+        "p99": 316.4,
+        "max": 316.4,
+        "codes": {}
+      },
+      "upload_multipart4_total": {
+        "n": 6,
+        "errors": 0,
+        "errRate": 0.0,
+        "p50": 1964.6,
+        "p95": 3245.4,
+        "p99": 3245.4,
+        "max": 3245.4,
+        "codes": {}
+      },
+      "upload_single_total": {
+        "n": 8,
+        "errors": 0,
+        "errRate": 0.0,
+        "p50": 631.6,
+        "p95": 1164.7,
+        "p99": 1164.7,
+        "max": 1164.7,
+        "codes": {}
+      }
+    },
+    "resources": {
+      "rssPeakMB": 182.0,
+      "cpuPeakPct": 63.4,
+      "pgConnsPeak": 18.0,
+      "threadsPeak": 15.0,
+      "fdsPeak": 29.0,
+      "tmpFilesPeak": 3.0,
+      "samples": 56,
+      "dockerSamples": 28
+    }
+  }
+}

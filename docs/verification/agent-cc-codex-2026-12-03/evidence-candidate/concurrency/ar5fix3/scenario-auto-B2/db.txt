@@ -1,0 +1,24 @@
+
+### read version-status-ver_e4jbjkab70jn3og44e9g rc=0 at=2026-12-03T08:18:29Z
+--sql--
+select status from work_versions where id='ver_e4jbjkab70jn3og44e9g'
+--out--
+published
+
+### read audit-success-0e9a24cd483a rc=0 at=2026-12-03T08:18:29Z
+--sql--
+select count(*) from audit where action='version.publish' and target_id='ver_e4jbjkab70jn3og44e9g' and result='success'
+--out--
+1
+
+### read audit-success-14fa78f64959 rc=0 at=2026-12-03T08:18:29Z
+--sql--
+select count(*) from audit where action='version.publish' and target_id='ver_e4jbjkab70jn3og44e9g' and result='success'
+--out--
+1
+
+### read audit-success-dd39aa861888 rc=0 at=2026-12-03T08:18:29Z
+--sql--
+select count(*) from audit where action='version.publish' and target_id='ver_e4jbjkab70jn3og44e9g' and result='success'
+--out--
+1

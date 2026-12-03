@@ -1,0 +1,32 @@
+
+### read issue-iss_j28skh1neia5q6dqt9p0 rc=0 at=2026-12-03T08:18:31Z
+--sql--
+select state, coalesce(state_reason,''), coalesce(fixed_version_id,'') from issues where id='iss_j28skh1neia5q6dqt9p0'
+--out--
+closed|completed|ver_e75n9qcsdtpiqdhq28lg
+
+### read audit-success-6a50c9febcce rc=0 at=2026-12-03T08:18:31Z
+--sql--
+select count(*) from audit where action='issue.close' and target_id='iss_j28skh1neia5q6dqt9p0' and result='success'
+--out--
+1
+
+### read audit-success-1754988b1f5b rc=0 at=2026-12-03T08:18:31Z
+--sql--
+select count(*) from audit where action='issue.close' and target_id='iss_j28skh1neia5q6dqt9p0' and result='success'
+--out--
+1
+
+### read outbox-iss_j28skh1neia5q6dqt9p0 rc=0 at=2026-12-03T08:18:31Z
+--sql--
+select user_id, status, attempts, dedupe_key from notification_outbox where issue_id='iss_j28skh1neia5q6dqt9p0' and type='issue_closed' order by user_id
+--out--
+usr_seedadmin|sent|0|issue_closed:iss_j28skh1neia5q6dqt9p0:1796285911143821000
+usr_seedmingjing|sent|0|issue_closed:iss_j28skh1neia5q6dqt9p0:1796285911143821000
+
+### read notifications-iss_j28skh1neia5q6dqt9p0 rc=0 at=2026-12-03T08:18:32Z
+--sql--
+select user_id, count(*) from notifications where issue_id='iss_j28skh1neia5q6dqt9p0' and type='issue_closed' group by user_id order by user_id
+--out--
+usr_seedadmin|1
+usr_seedmingjing|1

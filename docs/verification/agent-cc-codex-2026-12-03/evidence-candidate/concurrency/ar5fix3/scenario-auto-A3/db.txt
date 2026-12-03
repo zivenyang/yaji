@@ -1,0 +1,108 @@
+
+### read work-facts-wk_ublka5ljmicmqga541c0 rc=0 at=2026-12-03T08:18:13Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_ublka5ljmicmqga541c0'
+--out--
+public||taken_down|ver_gt88q9fldntt3asdsjlg|ver_gt88q9fldntt3asdsjlg|1
+
+### read version-status-ver_gt88q9fldntt3asdsjlg rc=0 at=2026-12-03T08:18:13Z
+--sql--
+select status from work_versions where id='ver_gt88q9fldntt3asdsjlg'
+--out--
+published
+
+### read audit-success-182356d1cc28 rc=0 at=2026-12-03T08:18:13Z
+--sql--
+select count(*) from audit where action='work.takedown' and target_id='wk_ublka5ljmicmqga541c0' and result='success'
+--out--
+1
+
+### read audit-success-c260aab0eb5e rc=0 at=2026-12-03T08:18:13Z
+--sql--
+select count(*) from audit where action='version.publish' and target_id='ver_gt88q9fldntt3asdsjlg' and result='success'
+--out--
+1
+
+### read audit-success-a56da565b37b rc=0 at=2026-12-03T08:18:13Z
+--sql--
+select count(*) from audit where action='work.takedown' and target_id='wk_ublka5ljmicmqga541c0' and result='success'
+--out--
+1
+
+### read audit-success-294da743148d rc=0 at=2026-12-03T08:18:14Z
+--sql--
+select count(*) from audit where action='version.publish' and target_id='ver_gt88q9fldntt3asdsjlg' and result='success'
+--out--
+1
+
+### read work-facts-wk_jbnhmvb2j79srr9bprdg rc=0 at=2026-12-03T08:18:14Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_jbnhmvb2j79srr9bprdg'
+--out--
+public||taken_down|ver_qee72hsictdqmu76vgkg|ver_qee72hsictdqmu76vgkg|1
+
+### read version-status-ver_lvsbhf347gpv2sb5i090 rc=0 at=2026-12-03T08:18:15Z
+--sql--
+select status from work_versions where id='ver_lvsbhf347gpv2sb5i090'
+--out--
+ready
+
+### read audit-success-90f3b7971cff rc=0 at=2026-12-03T08:18:15Z
+--sql--
+select count(*) from audit where action='work.takedown' and target_id='wk_jbnhmvb2j79srr9bprdg' and result='success'
+--out--
+1
+
+### read audit-success-8c91519ac24a rc=0 at=2026-12-03T08:18:15Z
+--sql--
+select count(*) from audit where action='version.publish' and target_id='ver_lvsbhf347gpv2sb5i090' and result='success'
+--out--
+0
+
+### read audit-success-a4e8a6343ef7 rc=0 at=2026-12-03T08:18:15Z
+--sql--
+select count(*) from audit where action='work.takedown' and target_id='wk_jbnhmvb2j79srr9bprdg' and result='success'
+--out--
+1
+
+### read audit-success-f61bc1b2dbde rc=0 at=2026-12-03T08:18:15Z
+--sql--
+select count(*) from audit where action='version.publish' and target_id='ver_lvsbhf347gpv2sb5i090' and result='success'
+--out--
+0
+
+### read work-facts-wk_trat9sf8m9b0fh7d8dn0 rc=0 at=2026-12-03T08:18:16Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_trat9sf8m9b0fh7d8dn0'
+--out--
+public||taken_down|ver_2tqeiqil5i0njnhhh9j0|ver_2tqeiqil5i0njnhhh9j0|1
+
+### read version-status-ver_2tqeiqil5i0njnhhh9j0 rc=0 at=2026-12-03T08:18:16Z
+--sql--
+select status from work_versions where id='ver_2tqeiqil5i0njnhhh9j0'
+--out--
+published
+
+### read audit-success-cb1bc99f0c66 rc=0 at=2026-12-03T08:18:16Z
+--sql--
+select count(*) from audit where action='work.takedown' and target_id='wk_trat9sf8m9b0fh7d8dn0' and result='success'
+--out--
+1
+
+### read audit-success-bb3b79641b10 rc=0 at=2026-12-03T08:18:16Z
+--sql--
+select count(*) from audit where action='version.publish' and target_id='ver_2tqeiqil5i0njnhhh9j0' and result='success'
+--out--
+1
+
+### read audit-success-2b2b601de35f rc=0 at=2026-12-03T08:18:16Z
+--sql--
+select count(*) from audit where action='work.takedown' and target_id='wk_trat9sf8m9b0fh7d8dn0' and result='success'
+--out--
+1
+
+### read audit-success-f97bb817a968 rc=0 at=2026-12-03T08:18:16Z
+--sql--
+select count(*) from audit where action='version.publish' and target_id='ver_2tqeiqil5i0njnhhh9j0' and result='success'
+--out--
+1
