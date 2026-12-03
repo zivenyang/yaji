@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T06:59:56Z",
+  "generatedAt": "2026-12-03T07:02:14Z",
   "transport": "isolated TLS edge (self-signed CA) → nginx frontend → isolated yajid",
   "evidenceRoot": "/Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-tls",
   "checksTotal": 13,

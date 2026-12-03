@@ -65,7 +65,7 @@
 | AR-4 公开分发与镜像 | **PASS** | MCP 固定版+匿名 SHA/大小；关下载无 URL/403；缓存头在对象校验后；真实 proxy/sync 部署 110/0 覆盖拒绝落盘、重启、清理失败、迟到回源、逐版恢复、sync 部分失败窗口 | 未把 works 文件/预览/Registry/票据多入口真实缓存矩阵作为候选证据重跑；源站 TTL 窗口内、镜像下一次权威检查前仍可能读到旧字节（已记录 NOTE，观察到 403 后无回退） |
 
 | AR-5 领域与审计 | **PARTIAL** | 原子 resolve + HTTP 混合 PATCH 回滚；类型化 outcome；幂等冲突 details/历史脱敏；通知 outbox 失败重试幂等；auto/manual 既有回归 | 未单独构造并发撤回/归档与审批撤销/消费竞态；通知投递仅注入单类失败 |
-| AR-6 发布与恢复 | **PARTIAL** | 0016→0017 迁移 50/50、部分失败后重试、旧二进制拒绝 17；备份恢复 28+15；恢复后撤销/正负控；下架/转私/停用重放不复活；`upgrade.sh`/`rollback.sh` 已加实际 head 兼容门禁并实测拒绝路径（DB head17 + 旧包 head16 → 不启动旧镜像，[`release-gate/`](evidence-candidate/upgrade-restore/release-gate/)）；新增同版 `restore-cutover.sh` 强制撤销+治理重放，实测 PASS 与失败回滚、缺证据拒绝 | 仍用 layout-only/retag 夹具，未用同一候选提交构建的完整新旧发行包 + 镜像 digest 绑定验证；审批撤销、角色降级恢复场景未在完整包演练；TLS 双客户端复跑与独立评审未完成 |
+| AR-6 发布与恢复 | **PARTIAL** | 0016→0017 迁移 50/50、部分失败后重试、旧二进制拒绝 17；备份恢复 28+15；恢复后撤销/正负控；下架/转私/停用重放不复活；`upgrade.sh`/`rollback.sh` 已加实际 head 兼容门禁；`restore-cutover.sh` 实测 PASS/失败回滚/缺证据拒绝；**干净候选包**（`gitCommit=09f16e8`、`gitDirty=0`、archive/cache digest 记录）在全新旧栈升级成功（head17，verify-install 15/0），并用**完整旧发行包**（含 images.tar.gz）验回滚拒绝；证据 [`release-gate/`](evidence-candidate/upgrade-restore/release-gate/) | 审批撤销、角色降级恢复场景未在恢复演练构造；独立评审尚未完成；迁移/备份证据部分仍指向旧快照运行，需要用最终包同 SHA 重跑一轮 D3 才能作为最终发行证据。 |
 | 双客户端 | **PASS** | 见 §2：CC 2.1.318 / Codex 0.173.0 各 13/13，正常 OAuth 资源绑定、put_grant 单包+分片、发布、匿名下载 SHA、Issue resolve；独立目录/独立栈；token 未复制 | 运行期间属隔离 loopback HTTP，不是 TLS+公网 origin；客户端版本固定为本次二进制 |
 
 ## 4. 未覆盖/受限项（不得写成 PASS）

@@ -1,6 +1,6 @@
 # A6-TLS 真实客户端经隔离 TLS 入口闭环 — 汇总
 
-- 生成时间：`2026-12-03T06:59:56Z`
+- 生成时间：`2026-12-03T07:02:14Z`
 - 总结果：**PASS**（每客户端 13 项独立校验全部 PASS 才记 PASS）
 - 传输边界：`client --https(自签CA)--> edge nginx --> frontend nginx --> 隔离 yajid`
 - CA 信任方式：cafile 经 `SSL_CERT_FILE`/`NODE_EXTRA_CA_CERTS`/`CODEX_CA_CERTIFICATE`/`CURL_CA_BUNDLE`/`REQUESTS_CA_BUNDLE` 注入；未关闭证书校验、未改系统信任、未改 `/etc/hosts`。

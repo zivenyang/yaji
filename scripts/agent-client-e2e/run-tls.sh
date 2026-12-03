@@ -494,6 +494,8 @@ PY
   say "[$client] 脱敏客户端转录"
   python3 "$ROOT/scripts/agent-client-e2e/sanitize.py" --client "$client" \
     --raw "$dir/work/raw.jsonl" --out-dir "$ev" >>"$dir/agent-run.log" 2>&1 || true
+  # 仓库 .gitignore 忽略 *.log；同时落一份 .txt 副本使命令证据可入库。
+  cp -f "$ev/commands.log" "$ev/commands.txt" 2>/dev/null || true
 
   if [[ -f "$dir/work/agent-result.json" ]]; then
     python3 - "$dir/work/agent-result.json" "$ev/agent-result.json" <<'PY'
@@ -509,6 +511,8 @@ PY
   say "[$client] 采集 TLS edge access log（证明流量确实经 TLS 入口）"
   capture_edge_log "$dir/edge-access.raw.log" "$ev/tls-stack/edge-access.log" \
     "$ev/tls-stack/edge-request-counts.json"
+  # 仓库 .gitignore 忽略 *.log；同时落一份 .txt 副本使 TLS 入口流量证据可入库。
+  cp -f "$ev/tls-stack/edge-access.log" "$ev/tls-stack/edge-access.txt" 2>/dev/null || true
 
   say "[$client] 独立校验（DB 只读 + 匿名 HTTPS 下载 SHA/大小）"
   local validate_rc=0

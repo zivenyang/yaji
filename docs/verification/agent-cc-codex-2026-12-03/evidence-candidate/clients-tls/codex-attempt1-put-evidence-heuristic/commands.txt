@@ -1,0 +1,258 @@
+[001] MCP yaji:yaji_whoami args={}
+[002] BASH Bash command=/bin/bash -c 'set -euo pipefail
+umask 077
+export TMPDIR="$PWD"
+test ! -e package-v1.0.0.zip
+mkdir pkg-v100
+cd pkg-v100
+cat > index.html <<'"'EOF'
+<"'!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>雅集客户端 TLS 验收</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main>
+    <h1>雅集客户端 TLS 验收</h1>
+    <p>这是通过雅集发布的静态站点验收快照。</p>
+  </main>
+</body>
+</html>
+EOF
+cat > style.css <<'"'EOF'
+body { background: #f5f7fa; color: #182433; font-family: system-ui, sans-serif; }
+main { max-width: 44rem; margin: 3rem auto; padding: 1.5rem; background: #fff; }
+h1 { margin-top: 0; }
+EOF
+cat > README.md <<'EOF'
+# 雅集客户端 TLS 验收
+
+这是 v1.0.0 的最小静态站点。打开 "'`index.html` 即可查看页面，样式从同目录加载。
+EOF
+zip -X -q ../package-v1.0.0.zip README.md index.html style.css
+unzip -l ../package-v1.0.0.zip
+unzip -Z -1 ../package-v1.0.0.zip | grep -Fx '"'index.html' >/dev/null
+test \""'$(od -An -tx1 -N4 ../package-v1.0.0.zip | tr -d '"' \\n')\" = 504b0304
+if size="'$(stat -f%z ../package-v1.0.0.zip 2>/dev/null); then :; else size=$(stat -c %s ../package-v1.0.0.zip); fi
+printf '"'ZIP size: %s\\n' \""'$size"
+shasum -a 256 ../
+…<truncated 19 chars>
+[003] MCP yaji:yaji_create_work args={"title": "Agent TLS E2E CODEX 20261203T062503Z", "kind": "site", "summary": "通过 Codex 远程 MCP 验收 TLS 单包与分片上传、固定版匿名下载，以及 Issue 关联修复版的静态站点。"}
+[004] MCP yaji:yaji_create_upload args={"filename": "package-v1.0.0.zip", "size": 865, "sha256": "b3722808e5282dae0b455f774c9714098c384433982d304b8922494d3d5dd49d", "mode": "single", "transferMode": "put_grant"}
+[005] BASH Bash command=/bin/bash -c 'set +x
+set -euo pipefail
+umask 077
+export TMPDIR="$PWD"
+cat > put-grant.sh <<'"'BASH'
+#"'!/bin/bash
+set +x
+set -euo pipefail
+umask 077
+export TMPDIR="$PWD"
+grant_path=$1
+payload=$2
+part_sha=${3-}
+tty_state=$(stty -g)
+( set -C; : > "$grant_path" )
+trap '"'rm -f -- \""'$grant_path"; stty "$tty_state"'"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+chmod 600 \""'$grant_path"
+stty -echo
+printf '"'Ready for grant JSON (terminal echo disabled).\\n'
+IFS= read -r -t 150 grant_json || { printf 'No grant JSON received.\\n' >&2; exit 1; }
+printf '%s\\n' \""'$grant_json" > "$grant_path"
+unset grant_json
+python3 - "$grant_path" "$payload" "$part_sha" <<'"'PY'
+import json
+import os
+import subprocess
+import sys
+from urllib.parse import urlsplit
+
+path, payload, part_sha = sys.argv[1:]
+try:
+    with open(path, encoding='utf-8') as f:
+        grant = json.load(f)
+    if isinstance(grant, str):
+        grant = json.loads(grant)
+    if 'object' in grant and 'url' not in grant:
+        grant = grant['object']
+    url = grant['url']
+    origin = urlsplit(url)
+    assert origin.scheme == 'https' and origin.netloc == '127.0.0.1:51416'
+    assert grant['method'] == 'PUT'
+    hdrs = {key.lowe
+…<truncated 1616 chars>
+[006] MCP yaji:yaji_issue_upload_grant args={"uploadId": "up_1cdmphculiar3h3rssd0"}
+[007] BASH Bash command=/bin/bash -c "date -u '+%FT%TZ'; if [ -f grant-single.json ]; then stat -f 'grant mode=%Lp size=%z' grant-single.json; fi"
+[008] BASH Bash command=/bin/bash -c "set -euo pipefail
+stty -a
+ps -o pid,ppid,pgid,tpgid,stat,tty,command -ax | grep -E '[p]ut-grant.sh|[s]tty -a'
+stty -echo -icanon -isig -iexten min 1 time 0
+printf 'Ready for harmless test input.\\n'
+IFS= read -r -t 30 line
+printf 'read length=%s\\n' \""'${#line}"'
+[009] BASH Bash command=/bin/bash -c 'set -euo pipefail
+umask 077
+test ! -e grant-single.json
+python3 - <<'"'PY'
+from pathlib import Path
+p = Path('put-grant.sh')
+s = p.read_text()
+assert s.count('stty -echo\\n') == 1
+p.write_text(s.replace('stty -echo\\n', 'stty -echo -icanon min 1 time 0\\n'))
+PY
+/bin/bash ./put-grant.sh grant-single.json package-v1.0.0.zip"
+[010] MCP yaji:yaji_issue_upload_grant args={"uploadId": "up_1cdmphculiar3h3rssd0"}
+[011] MCP yaji:yaji_complete_upload args={"uploadId": "up_1cdmphculiar3h3rssd0", "sha256": "b3722808e5282dae0b455f774c9714098c384433982d304b8922494d3d5dd49d", "size": 865}
+[012] MCP yaji:yaji_create_version args={"workId": "wk_944slkm2cstklod4t20g", "semver": "v1.0.0", "notes": "初始版本：最小静态站点，使用包内相对路径加载 CSS。", "uploadId": "up_1cdmphculiar3h3rssd0"}
+[013] MCP yaji:yaji_publish_version args={"workId": "wk_944slkm2cstklod4t20g", "versionId": "ver_2kn94vhd8653bviufm10"}
+[014] MCP yaji:yaji_set_work_visibility args={"workId": "wk_944slkm2cstklod4t20g", "visibility": "public"}
+[015] MCP yaji:yaji_resolve_package args={"owner": "linjian", "slug": "agent-tls-e2e-codex-20261203t062503z", "versionOrTag": "1.0.0"}
+[016] BASH Bash command=/bin/bash -c 'set -euo pipefail
+umask 077
+export TMPDIR="$PWD"
+test ! -e grant-single.json
+url='"'https://127.0.0.1:51416/api/packages/linjian/agent-tls-e2e-codex-20261203t062503z/1.0.0/dist'
+expected_sha='sha256:07649e3ac8af7791262b107bc67446ee51cdc982bf4e0bb10af6a2398128b463'
+expected_size=648
+output=downloaded-v1.0.0.zip
+if status="'$(curl -q --noproxy 127.0.0.1 --proto '"'=https' -sS --max-time 60 -o \""'$output" -w '"'%{http_code}' \""'$url"); then
+  printf '"'GET HTTP %s\\n' \""'$status"
+else
+  rc=$?
+  printf '"'GET HTTP %s; curl exit code %s\\n' \""'$status" "$rc" >&2
+  if [ "$rc" -eq 60 ] || [ "$rc" -eq 77 ] || [ "$rc" -eq 51 ]; then echo "${CURL_CA_BUNDLE-}"; fi
+  exit "$rc"
+fi
+test "$status" = 200
+actual_sha=$(shasum -a 256 "$output" | awk '"'{print "'$1}'"')
+if actual_size="'$(stat -f%z "$output" 2>/dev/null); then :; else actual_size=$(stat -c %s "$output"); fi
+printf '"'Expected SHA-256: %s\\nActual SHA-256:   %s\\nExpected size: %s\\nActual size:   %s\\n' \""'$expected_sha" "$actual_sha" "$expected_size" "$actual_size"
+test "$actual_sha" = "${expected_sha#sha256:}"
+test "$actual_size" -eq "$expected_size"'
+[017] MCP yaji:yaji_create_issue args={"workId": "wk_944slkm2cstklod4t20g", "title": "在站点正文显示发布版本", "body": "v1.0.0 正文没有显示版本号，验收时难以区分旧快照与修复版。请在页面正文和 README 中标明修复版版本号，便于核对发布内容。", "visibility": "public"}
+[018] BASH Bash command=/bin/bash -c 'set -euo pipefail
+umask 077
+export TMPDIR="$PWD"
+test ! -e package-v1.0.1.zip
+mkdir pkg-v101
+cp pkg-v100/index.html pkg-v100/style.css pkg-v100/README.md pkg-v101/
+cd pkg-v101
+python3 - <<'"'PY'
+from pathlib import Path
+html = Path('index.html')
+text = html.read_text(encoding='utf-8')
+before = '    <p>这是通过雅集发布的静态站点验收快照。</p>'
+assert text.count(before) == 1
+html.write_text(text.replace(before, '    <p>发布版本：<strong>v1.0.1</strong>。</p>\\n' + before), encoding='utf-8')
+readme = Path('README.md')
+text = readme.read_text(encoding='utf-8')
+assert text.count('v1.0.0') == 1
+readme.write_text(text.replace('v1.0.0', 'v1.0.1') + '\\n修复 Issue #1：在页面正文和 README 中显示发布版本，便于区分旧快照与修复版。\\n', encoding='utf-8')
+PY
+mkdir assets
+head -c 9437184 /dev/urandom > assets/a.bin
+head -c 9437184 /dev/urandom > assets/b.bin
+zip -X -0 -q ../package-v1.0.1.zip README.md index.html style.css assets/a.bin assets/b.bin
+unzip -l ../package-v1.0.1.zip
+unzip -Z -1 ../package-v1.0.1.zip | grep -Fx 'index.html' >/dev/null
+test \""'$(od -An -tx1 -N4 ../package-v1.0.1.zip | tr -d '"' \\n')\" = 504b0304
+python3 - <<'PY'
+from zipfile import ZipFile
+with ZipFile('../package-v1.0.1.zip') as archive:
+    sizes = {ent
+…<truncated 443 chars>
+[019] MCP yaji:yaji_create_upload args={"filename": "package-v1.0.1.zip", "size": 18875739, "sha256": "902791e474d798220aafc167b3f958b655f719daef1072e7671a7f7f0bc47bcf", "mode": "multipart", "partSize": 5242880, "transferMode": "put_grant"}
+[020] BASH Bash command=/bin/bash -c 'set -euo pipefail
+umask 077
+export TMPDIR="$PWD"
+python3 - <<'"'PY'
+from hashlib import sha256
+from pathlib import Path
+
+part_size = 5242880
+expected_count = 4
+expected_size = 18875739
+expected_sha = '902791e474d798220aafc167b3f958b655f719daef1072e7671a7f7f0bc47bcf'
+lines = []
+total = 0
+whole = sha256()
+with Path('package-v1.0.1.zip').open('rb') as package:
+    for part_no in range(1, expected_count + 1):
+        chunk = package.read(part_size)
+        assert chunk and (part_no == expected_count or len(chunk) == part_size)
+        name = f'part-{part_no - 1}'
+        with Path(name).open('xb') as output:
+            output.write(chunk)
+        total += len(chunk)
+        whole.update(chunk)
+        lines.append(f'{part_no}\\t{name}\\t{len(chunk)}\\t{sha256(chunk).hexdigest()}\\n')
+    assert not package.read(1)
+assert total == expected_size and whole.hexdigest() == expected_sha
+with Path('parts.tsv').open('x', encoding='ascii') as manifest:
+    manifest.writelines(lines)
+PY
+cat parts.tsv"
+[021] BASH Bash command=/bin/bash -c 'set -euo pipefail
+IFS=$'"'\\t' read -r part_no payload size sha < parts.tsv
+test \""'$part_no" = 1
+exec /bin/bash ./put-grant.sh "grant-part-${part_no}.json" "$payload" "$sha"'
+[022] MCP yaji:yaji_issue_upload_grant args={"uploadId": "up_2nki7nfuqgt6jvgduv7g", "partNo": 1, "sha256": "b13e84d978c1cb3b1e1992f79fec96365e4ca9da52c8e2f969ba9ab193cfb22a"}
+[023] BASH Bash command=/bin/bash -c 'set -euo pipefail
+test ! -e grant-part-1.json
+IFS=$'"'\\t' read -r part_no payload size sha < <(sed -n '2p' parts.tsv)
+test \""'$part_no" = 2
+exec /bin/bash ./put-grant.sh "grant-part-${part_no}.json" "$payload" "$sha"'
+[024] MCP yaji:yaji_issue_upload_grant args={"uploadId": "up_2nki7nfuqgt6jvgduv7g", "partNo": 2, "sha256": "a9f667fd3b9aa8404da9291249ff600a3193c0d3b8d59f7d86af7bfd7e2ccb89"}
+[025] BASH Bash command=/bin/bash -c 'set -euo pipefail
+test ! -e grant-part-2.json
+IFS=$'"'\\t' read -r part_no payload size sha < <(sed -n '3p' parts.tsv)
+test \""'$part_no" = 3
+exec /bin/bash ./put-grant.sh "grant-part-${part_no}.json" "$payload" "$sha"'
+[026] MCP yaji:yaji_issue_upload_grant args={"uploadId": "up_2nki7nfuqgt6jvgduv7g", "partNo": 3, "sha256": "c2000f6f643501afc5b1aae7efd505d75e6c35953a5f4de754641f3437e76665"}
+[027] BASH Bash command=/bin/bash -c 'set -euo pipefail
+test ! -e grant-part-3.json
+IFS=$'"'\\t' read -r part_no payload size sha < <(sed -n '4p' parts.tsv)
+test \""'$part_no" = 4
+exec /bin/bash ./put-grant.sh "grant-part-${part_no}.json" "$payload" "$sha"'
+[028] MCP yaji:yaji_issue_upload_grant args={"uploadId": "up_2nki7nfuqgt6jvgduv7g", "partNo": 4, "sha256": "a4185705b9d231e3c572de83e42e6c1e057844b33b2755dc88ae89daa342c4c8"}
+[029] MCP yaji:yaji_complete_upload args={"uploadId": "up_2nki7nfuqgt6jvgduv7g", "sha256": "902791e474d798220aafc167b3f958b655f719daef1072e7671a7f7f0bc47bcf", "size": 18875739}
+[030] MCP yaji:yaji_create_version args={"workId": "wk_944slkm2cstklod4t20g", "semver": "v1.0.1", "notes": "fix #1：在 HTML 正文和 README 中显示 v1.0.1；附带两份 9 MiB 测试数据以验收分片上传。", "uploadId": "up_2nki7nfuqgt6jvgduv7g"}
+[031] MCP yaji:yaji_publish_version args={"workId": "wk_944slkm2cstklod4t20g", "versionId": "ver_ie7jpk6ugunku7qhfvqg"}
+[032] MCP yaji:yaji_manage_issue args={"workId": "wk_944slkm2cstklod4t20g", "action": "resolve", "number": 1, "fixedVersionId": "ver_ie7jpk6ugunku7qhfvqg"}
+[033] MCP yaji:yaji_get_issue args={"workId": "wk_944slkm2cstklod4t20g", "number": 1}
+[034] BASH Bash command=/bin/bash -c "set -euo pipefail
+umask 077
+python3 - <<'PY'
+import hashlib
+import json
+from pathlib import Path
+
+
+def inspect(path):
+    return path.stat().st_size, hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+assert not any(Path('.').glob('grant-*.json')), 'Unexpected remaining grant file'
+size100, hash100 = inspect(Path('package-v1.0.0.zip'))
+size101, hash101 = inspect(Path('package-v1.0.1.zip'))
+assert (size100, hash100) == (865, 'b3722808e5282dae0b455f774c9714098c384433982d304b8922494d3d5dd49d')
+assert (size101, hash101) == (18875739, '902791e474d798220aafc167b3f958b655f719daef1072e7671a7f7f0bc47bcf')
+part_hashes = []
+total = 0
+for i, line in enumerate(Path('parts.tsv').read_text(encoding='ascii').splitlines(), start=1):
+    number, filename, size, digest = line.split('\\t')
+    assert int(number) == i and filename == f'part-{i-1}'
+    assert inspect(Path(filename)) == (int(size), digest)
+    total += int(size)
+    part_hashes.append(digest)
+assert len(part_hashes) == 4 and total == size101
+expected_download_hash = 'sha256:07649e3ac8af7791262b107bc67446ee51cdc982bf4e0bb10af6a2398128b463'
+download_size, actual_download_hash = inspect(Path('downloaded-v1.0.0.zip'))
+assert downl
+…<truncated 1643 chars>

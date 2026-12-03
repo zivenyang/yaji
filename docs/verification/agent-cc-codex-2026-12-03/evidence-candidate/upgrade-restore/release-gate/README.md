@@ -48,3 +48,17 @@
 ## 5. 结论
 
 候选脚本门禁逻辑与完整包（dirty 测试构建）升级链路均可用；但 AR-6 的“最终发行包/镜像 digest 绑定”和审批/角色恢复场景仍未关闭，不能作为 GA 证据。
+
+## 6. 干净最终候选包（HEAD 09f16e8）
+
+- 包：`yaji-release-0.2.0-rc.20261203-arm64.tar.gz`
+- VERSION 绑定：`gitCommit=09f16e8f2944…`、`gitDirty=0`、`build_mode=build`（含 images.tar.gz）。
+- archive SHA-256：`60847d61…`；`release-build --verify-package` 独立复跑 PASS（4 镜像/版本/清单/compose）。
+- 镜像 ID：app `288ec0e3…`、frontend `60b262b6…`、postgres `c54a696c…`、rustfs `76e467ad…`（详见 `summary.json`）。
+- 在全新旧栈（head16）上执行包内 `upgrade.sh`：退出 0，实际 head=17，verify-install 15/0；日志 `upgrade.log`。
+- 升级后用**完整旧发行包**（`0.1.0-oldfull`，含 images.tar.gz，archive SHA `a0ba8d52…`，app image ID `696f1ebe…`）执行 `rollback.sh`：退出 1，head17>old16 fail-closed；日志 `rollback-full-old-package-refusal.log`、`old-package-summary.json`。
+- 仍未覆盖：审批撤销/角色降级恢复场景、独立评审签署；不得据此宣称 GA 发布通过。
+
+## 7. 边界
+
+以上包与夹具均为隔离本机验证（loopback、自签 CA、测试密码），未推送、未部署、未接触生产/GA 数据。
