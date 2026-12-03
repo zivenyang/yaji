@@ -1,0 +1,140 @@
+{
+  "generatedAt": "2026-12-03T09:22:55Z",
+  "transport": "isolated TLS edge (self-signed CA) → nginx frontend → isolated yajid",
+  "evidenceRoot": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-tls-final",
+  "checksTotal": 13,
+  "caTrust": {
+    "mode": "cafile",
+    "clientEnvVars": [
+      "SSL_CERT_FILE",
+      "NODE_EXTRA_CA_CERTS",
+      "CODEX_CA_CERTIFICATE",
+      "CURL_CA_BUNDLE",
+      "REQUESTS_CA_BUNDLE"
+    ],
+    "systemTrustStoreModified": false,
+    "tlsVerificationDisabled": false,
+    "hostsFileModified": false
+  },
+  "clients": [
+    {
+      "client": "cc",
+      "harnessExit": 0,
+      "result": "PASS",
+      "clientVersion": "2.1.318 (Claude Code)",
+      "mcpProtocolVersion": "2025-11-25",
+      "instance": "yaji-p4-tls-3af8d50e",
+      "checksPassed": 13,
+      "checksFailed": 0,
+      "tls": {
+        "baseUrl": "https://127.0.0.1:52406",
+        "scheme": "https",
+        "caTrustMode": "cafile",
+        "caSha256": "a3938af34d178b2ebafb6650e112c40afc137c3b557b43ee909cf165c0467e37",
+        "systemTrustStoreModified": false,
+        "tlsVerificationDisabled": false,
+        "oauthResource": "https://127.0.0.1:52406/mcp",
+        "oauthAuthorizationEndpointScheme": "https",
+        "anonymousDownload": {
+          "urlScheme": "https",
+          "tlsVerified": true,
+          "tlsVersion": "TLSv1.3",
+          "status": 200
+        }
+      },
+      "baseUrl": "https://127.0.0.1:52406",
+      "caSha256": "a3938af34d178b2ebafb6650e112c40afc137c3b557b43ee909cf165c0467e37",
+      "tlsPreflightPass": true,
+      "tlsHandshake": {
+        "ok": true,
+        "tlsVersion": "TLSv1.3",
+        "cipher": "TLS_AES_256_GCM_SHA384",
+        "serverCertificateVerified": true,
+        "subjectAltName": [
+          "127.0.0.1",
+          "127.0.0.1"
+        ],
+        "notAfter": "Jan  2 09:02:40 2027 GMT"
+      },
+      "edgeTraffic": {
+        "rawBytes": 6904,
+        "lines": 76,
+        "redactionHits": 0,
+        "mcpRequests": 28,
+        "mcpRequests200": 22,
+        "ingressPuts": 5,
+        "ingressPuts200": 5,
+        "distAnonymousGets": 1,
+        "distAnonymousGets200": 1,
+        "oauthGets": 1
+      },
+      "cleanup": [
+        "composeDownRc=0",
+        "cleanupResult=CLEANUP_RESULT=PASS containers=0 networks=0 volumes=0 gaContainers=0 gaNetworks=0 gaVolumes=0 tlsPortReleased=1",
+        "tlsProject=yaji-mcp-tls-verify-03b051e7 containers=0 networks=0 volumes=0",
+        "gaProject=yaji-p4-tls-3af8d50e containers=0 networks=0 volumes=0"
+      ],
+      "evidence": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-tls-final/cc"
+    },
+    {
+      "client": "codex",
+      "harnessExit": 0,
+      "result": "PASS",
+      "clientVersion": "codex-cli 0.173.0",
+      "mcpProtocolVersion": "2025-06-18",
+      "instance": "yaji-p4-tls-63f16aab",
+      "checksPassed": 13,
+      "checksFailed": 0,
+      "tls": {
+        "baseUrl": "https://127.0.0.1:53228",
+        "scheme": "https",
+        "caTrustMode": "cafile",
+        "caSha256": "08d6a05932a36ebcf2f5e8c8a6a71e80d9d71f400ecba485650889f8fa56f94d",
+        "systemTrustStoreModified": false,
+        "tlsVerificationDisabled": false,
+        "oauthResource": "https://127.0.0.1:53228/mcp",
+        "oauthAuthorizationEndpointScheme": "https",
+        "anonymousDownload": {
+          "urlScheme": "https",
+          "tlsVerified": true,
+          "tlsVersion": "TLSv1.3",
+          "status": 200
+        }
+      },
+      "baseUrl": "https://127.0.0.1:53228",
+      "caSha256": "08d6a05932a36ebcf2f5e8c8a6a71e80d9d71f400ecba485650889f8fa56f94d",
+      "tlsPreflightPass": true,
+      "tlsHandshake": {
+        "ok": true,
+        "tlsVersion": "TLSv1.3",
+        "cipher": "TLS_AES_256_GCM_SHA384",
+        "serverCertificateVerified": true,
+        "subjectAltName": [
+          "127.0.0.1",
+          "127.0.0.1"
+        ],
+        "notAfter": "Jan  2 09:13:22 2027 GMT"
+      },
+      "edgeTraffic": {
+        "rawBytes": 6383,
+        "lines": 71,
+        "redactionHits": 0,
+        "mcpRequests": 23,
+        "mcpRequests200": 22,
+        "ingressPuts": 5,
+        "ingressPuts200": 5,
+        "distAnonymousGets": 1,
+        "distAnonymousGets200": 1,
+        "oauthGets": 1
+      },
+      "cleanup": [
+        "composeDownRc=0",
+        "cleanupResult=CLEANUP_RESULT=PASS containers=0 networks=0 volumes=0 gaContainers=0 gaNetworks=0 gaVolumes=0 tlsPortReleased=1",
+        "tlsProject=yaji-mcp-tls-verify-6eb1914a containers=0 networks=0 volumes=0",
+        "gaProject=yaji-p4-tls-63f16aab containers=0 networks=0 volumes=0"
+      ],
+      "evidence": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-tls-final/codex"
+    }
+  ],
+  "overall": "PASS"
+}

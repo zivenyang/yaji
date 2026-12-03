@@ -72,8 +72,10 @@ bash scripts/agent-client-e2e/run.sh --work-root /tmp/e2e --evidence-root /tmp/e
 | `agent-final.md` | 客户端最终回复（脱敏） |
 | `agent-result.json` | 客户端自述 ID/SHA（脱敏副本；缺失表示客户端未写结果） |
 | `result.json` | **独立校验**结果：OAuth/各步骤 PASS/FAIL、DB 事实、匿名下载 SHA、客户端自述与 DB 一致性 |
+| `build-facts.txt` | 本次隔离栈实际使用的 `yajid` 二进制 SHA-256/大小/`go version -m` 构建信息、栈 compose 镜像 |
 | `prompt.md`、`run.log`、`run-meta.json`、`setup.log`、`oauth-run.log` | 复跑与排障上下文 |
 | `<evidence-root>/summary.json` | 两款客户端汇总 |
+| `<evidence-root>/candidate-metadata.json`、`candidate-metadata.md` | 候选元数据：git HEAD/分支/工作树产品 diff、运行时镜像、候选发行包 SHA/commit、客户端结果/协议/清理残留 |
 
 脱敏规则见 `sanitize.py`：`Authorization: Bearer`、`access_token`/`refresh_token`/`id_token`、
 `Cookie`、`X-Yaji-Transfer-Token`、OAuth `code`/`state`/`code_verifier` 一律替换为 `<redacted>`。
@@ -95,6 +97,23 @@ bash scripts/agent-client-e2e/run.sh --work-root /tmp/e2e --evidence-root /tmp/e
 - **独立校验**：`validate.py` 只读查询隔离 PG（works/work_versions/uploads/issues），
   并对公开 dist 做一次匿名 HTTP 下载比对 SHA/大小；再与客户端自述 ID/SHA 交叉核对。
   PASS 不采信客户端自述。
+
+## 候选元数据（绑定 HEAD/产品 diff）
+
+每次运行会自动执行 `record_candidate_metadata.py`：
+
+- `--phase start`（启动任何隔离栈之前）：记录 `git rev-parse HEAD`、分支、HEAD 提交说明、
+  工作树完整脏文件清单，并单独计算 **产品路径**（`backend/ web/ deploy/ go.mod go.sum
+  Makefile docker-compose*` 等）的差异条目数与 diff SHA-256；同时记录运行时镜像
+  （`postgres:16-alpine`、`rustfs/rustfs:1.0.7`、`nginx:alpine` 的 image ID/digest）与
+  `dist/yaji-release-*.tar.gz` 发行包 SHA-256、`summary.json` 中的 gitCommit/gitDirty/version。
+- 每个客户端隔离栈启动后：`build-facts.txt` 记录栈内实际 `yajid` 二进制 SHA-256、大小、
+  `go version -m`（含 `vcs.revision`/`vcs.modified`）与 compose 镜像清单。
+- `--phase final`：汇总各客户端 `result.json`（结果/版本/MCP 协议/13 项检查）与清理残留，
+  写 `candidate-metadata.json` 和 `candidate-metadata.md`。
+
+`candidate-metadata.md` 明确区分「产品树 clean 与否」与「docs/scripts/证据等非产品脏文件」；
+证据发布前应核对产品 diff 为空且 HEAD 与候选一致。
 
 ## 清理
 
@@ -124,7 +143,8 @@ bash scripts/agent-client-e2e/run-tls.sh --client codex --keep
 - 证据默认写到 `docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-tls/`：
   除与明文基线相同的 `oauth.json`/`commands.log`/`transcript.sanitized.jsonl`/`result.json` 外，
   另有 `tls-stack/`（CA SHA-256、TLS 握手版本、两跳头、无 CA/明文负控、edge access log 与
-  POST `/mcp`、PUT ingress、匿名 GET dist 计数）及 `summary.json`/`summary.md`。
+  POST `/mcp`、PUT ingress、匿名 GET dist 计数）、`build-facts.txt` 及 `summary.json`/`summary.md`；
+  证据根下同样生成 `candidate-metadata.json`/`candidate-metadata.md`（含 TLS 预检/CA/入口流量）。
 - 每个客户端各用一套独立 TLS 夹具；结束时 `down` 两个 compose project（edge/frontend 与
   隔离 yajid/PG/RustFS），并在 `cleanup-verification.txt` 记录残留容器/网络/卷为 0。
 

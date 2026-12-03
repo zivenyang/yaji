@@ -1,0 +1,20 @@
+==> 1/5 校验恢复实例与迁移 head
+==>    project=yaji-ar6-rest-003917 head=17（>= 0017）
+==> 2/5 解析备份后变更单并生成事务 SQL
+cutoverId=2026-12-03T08:39:47.535442Z changes=5
+==>    撤销范围：sessions / oauth_tokens / oauth_codes / download_tickets / preview_tickets / uploads / upload_grants
+==>    治理重放变更数：5（每项必须命中恰好 1 行且在提交后复核）
+==> 3/5 DRY-RUN：不写库；将执行（节选）
+   begin;
+   
+   -- 1) 撤销全部旧 Web 会话与 OAuth 凭据（保留行/历史）
+   update sessions set revoked_at=now() where revoked_at is null;
+   update oauth_tokens set revoked_at=now() where revoked_at is null;
+   update oauth_codes set consumed_at=now() where consumed_at is null;
+   -- 2) 撤销下载/预览票据
+   update download_tickets set revoked_at=now() where revoked_at is null;
+   update preview_tickets set revoked_at=now() where revoked_at is null;
+   -- 3) 未完成上传过期；当前 PUT 授权撤销
+   update uploads set expires_at=least(expires_at, now()) where status in ('pending','uploaded');
+   update upload_grants set revoked_at=now() where revoked_at is null and consumed_at is null;
+==>    使用 --execute 才会执行；未执行前不得切流。

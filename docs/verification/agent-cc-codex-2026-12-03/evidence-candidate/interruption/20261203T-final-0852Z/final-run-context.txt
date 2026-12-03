@@ -1,0 +1,43 @@
+AR-2 最终候选重跑（task-16）上下文
+==================================
+
+HEAD
+- git HEAD: f5fccd106fefd7a36384658eecf3f9a8dc84b42b
+- headSubject: docs(verification): AR-2/AR-3/AR-5 gates pass; only AR-6 residual
+- branch: candidate/remote-mcp-20261203
+- 运行期工作树: backendDirtyFiles=0（干净）；未提交改动仅为本证据 run 与 scripts/interruption-ar2.sh 的 S1L grace 语义适配
+- 未执行 git commit / 未修改 backend 产品代码
+
+产品 diff（相对上一次 AR-2 证据绑定 cf2cb68）
+- cf2cb68..f5fccd1 -- backend：
+  backend/internal/api/admin.go                            | 17 ++++++
+  backend/internal/api/approvals.go                        |  9 +++
+  backend/internal/api/integration_upload_putgrant_test.go | 59 ++++++++++++++++++++
+  backend/internal/api/uploads_putgrant.go                 | 12 +++-
+  backend/internal/api/work_lifecycle.go                   |  3 +
+  backend/internal/api/work_lock.go                        | 26 +++++++++
+  backend/internal/api/works_handlers.go                  | 65 ++++++++++++++++------
+- 其中与 AR-2 直接相关：efe9d29（upload_orphan_objects 对在途暂存对象给 2 分钟 grace，真实删除路径立即到期）、1e33db0（作品/版本/审批变更串行化）、20489fc（上一轮 AR-2 claim 修复验收证据）。
+- 运行期 backend 未提交 diff: 空（backendDiffSha256=e3b0c442…，见 metadata.txt）。
+
+构建产物/包
+- 证据使用当前工作树 `go build` 生成的 yajid：yajidBinSha256=5d58f7466c8ba57e123522ebbf2b1b242d3192fcc647acfe1ca36386599b1632（37278850 bytes；见 metadata.txt）。
+- 候选发行包仅作绑定记录（未用于执行本证据）：
+  dist/yaji-release-0.2.0-rc.20261203-arm64.tar.gz
+  sha256=24f74415de23cdcba1f88ec4c278fead4e8b4288119315a3156e9239f2ac6917
+  summary.gitCommit=f5fccd106fefd7a36384658eecf3f9a8dc84b42b, gitDirty=0
+
+结果与清理
+- 总断言：PASS=68 / FAIL=0（原 57 项 0 回归；AR2-FIX S1C 10 项；新增 AR2-S1L-05B 1 项）。
+- 隔离 project：yaji-p4-ar2int-a7634f1b；composeDownRc=0，containers=0 volumes=0 network=0（cleanup.txt）。
+- 脱敏：sanitization.txt 通用凭据扫描 residualHits=0；knownSecretValues=19 无命中。
+
+语义变化说明（非产品回归）
+- 本候选 efe9d29 为在途暂存对象引入 2 分钟 orphan grace。首次在 f5fccd1 直接复跑旧 S1L 断言（“立即 cleanup 删除孤儿对象”）时 FAIL：
+  AR2-S1L-05 deleted=0/orphans=1/objects=2，AR2-S1L-06 objects=1。
+  该变化是 2 分钟 grace 的预期安全语义：upload_orphan_objects 责任行保留、立即清理不会误删在途对象。
+- 已更新 scripts/interruption-ar2.sh 的 S1L：
+  1) AR2-S1L-05 断言“即时清理不误删 grace 窗口内对象”（台账保留、上传会话不受影响、Grace 剩余约 60–180s，本次 111s）；
+  2) 新增 AR2-S1L-05B：测试时钟推进该台账 next_attempt_at=now() 后，cleanup-uploads -execute 复扫 deleted=1、orphans=0、对象仅剩最终 1 个；
+  3) AR2-S1L-06 消费仍断言唯一版本、upload 行/对象清理（objects=0）。
+- 该测试时钟推进仅作用于隔离栈内本场景台账行，属测试注入，不改变产品代码。

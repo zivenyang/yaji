@@ -73,6 +73,15 @@ GA_DB_NAME=""
 GA_BUCKET=""
 GA_YAJID_LOG=""
 GA_COMPOSE_FILE=""
+GA_BIN_DIR=""
+EXPECT_HEAD="${MCP_TLS_EXPECT_HEAD:-}"
+BUILD_HEAD=""
+BUILD_PRODUCT_CHANGED=""
+BUILD_PRODUCT_UNTRACKED=""
+BUILD_PRODUCT_DIFF_SHA=""
+BUILD_BINARY_SHA=""
+BUILD_BINARY_SIZE=""
+BUILD_BINARY_MTIME=""
 
 TMP_SMOKE=""
 SMOKE_TOTAL=0
@@ -292,6 +301,7 @@ write_state() {
     printf 'MCP_TLS_GA_BUCKET=%s\n' "$GA_BUCKET"
     printf 'MCP_TLS_GA_YAJID_LOG=%s\n' "$GA_YAJID_LOG"
     printf 'MCP_TLS_GA_COMPOSE_FILE=%s\n' "$GA_COMPOSE_FILE"
+    printf 'MCP_TLS_GA_BIN_DIR=%s\n' "$GA_BIN_DIR"
   } >"$tmp"
   chmod 600 "$tmp"
   mv -f "$tmp" "$STATE_FILE"
@@ -324,6 +334,7 @@ load_state() {
   GA_BUCKET="${MCP_TLS_GA_BUCKET:-}"
   GA_YAJID_LOG="${MCP_TLS_GA_YAJID_LOG:-}"
   GA_COMPOSE_FILE="${MCP_TLS_GA_COMPOSE_FILE:-}"
+  GA_BIN_DIR="${MCP_TLS_GA_BIN_DIR:-}"
 }
 
 resolve_state() {
@@ -344,6 +355,57 @@ ga_field() {
   sed -n "s/^$1=//p" "$GA_STATE_FILE" 2>/dev/null | head -1
 }
 
+# 在构建完成后固定当时的 HEAD/产品 diff 输入，避免证据写入前工作树又变化。
+compute_build_inputs() {
+  local bin="$1"
+  BUILD_HEAD="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
+  BUILD_PRODUCT_CHANGED="$(git -C "$ROOT" status --porcelain -- backend web deploy docker-compose.yml 2>/dev/null | wc -l | tr -d ' ')"
+  BUILD_PRODUCT_UNTRACKED="$(git -C "$ROOT" ls-files --others --exclude-standard -- backend web deploy docker-compose.yml 2>/dev/null | wc -l | tr -d ' ')"
+  BUILD_PRODUCT_DIFF_SHA="$(git -C "$ROOT" diff -- backend web deploy docker-compose.yml 2>/dev/null | shasum -a 256 | awk '{print $1}')"
+  if [[ -f "$bin" ]]; then
+    BUILD_BINARY_SHA="$(shasum -a 256 "$bin" | awk '{print $1}')"
+    BUILD_BINARY_SIZE="$(wc -c <"$bin" | tr -d ' ')"
+    BUILD_BINARY_MTIME="$(python3 - "$bin" <<'PY'
+import datetime, os, sys
+p = sys.argv[1]
+print(datetime.datetime.fromtimestamp(os.path.getmtime(p), datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+PY
+)"
+  fi
+}
+
+write_build_provenance() {
+  [[ -n "$GA_BIN_DIR" && -d "$GA_BIN_DIR" ]] || return 0
+  local bin="$GA_BIN_DIR/yajid"
+  if [[ -z "$BUILD_HEAD" ]]; then
+    compute_build_inputs "$bin"
+  fi
+  local product_state="clean"
+  [[ "${BUILD_PRODUCT_CHANGED:-0}" == "0" && "${BUILD_PRODUCT_UNTRACKED:-0}" == "0" ]] || product_state="dirty"
+  {
+    echo "candidateHeadExpected=${EXPECT_HEAD:-<not asserted>}"
+    echo "buildHead=${BUILD_HEAD:-unknown}"
+    echo "buildHeadShort=${BUILD_HEAD:0:7}"
+    echo "buildHeadMatchesExpected=$([[ -n "$EXPECT_HEAD" && "$BUILD_HEAD" == "$EXPECT_HEAD" ]] && echo 1 || echo 0)"
+    echo "buildSource=current-worktree (ga-isolated-stack.sh go build)"
+    echo "buildCompletedAt=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo "productPaths=backend,web,deploy,docker-compose.yml"
+    echo "productChangedEntries=${BUILD_PRODUCT_CHANGED:-0}"
+    echo "productUntrackedEntries=${BUILD_PRODUCT_UNTRACKED:-0}"
+    echo "productDiffState=$product_state"
+    echo "productDiffSha256=${BUILD_PRODUCT_DIFF_SHA:-}"
+    echo "yajidBinaryPath=$bin"
+    echo "yajidBinarySha256=${BUILD_BINARY_SHA:-}"
+    echo "yajidBinarySizeBytes=${BUILD_BINARY_SIZE:-}"
+    echo "yajidBinaryBuiltAt=${BUILD_BINARY_MTIME:-}"
+    echo "yajidRuntime=host-process"
+    echo "yajidImage=none (no app container; binary built from current worktree)"
+    echo "nginxImage=$NGINX_IMAGE"
+    echo "nginxImageDigest=$(docker image inspect "$NGINX_IMAGE" --format '{{index .RepoDigests 0}}' 2>/dev/null || echo unknown)"
+  } >"$EVID_DIR/build-provenance.txt"
+  chmod 600 "$EVID_DIR/build-provenance.txt"
+}
+
 write_env_evidence() {
   local digest commit branch dirty server compose_ver
   digest="$(docker image inspect "$NGINX_IMAGE" --format '{{index .RepoDigests 0}}' 2>/dev/null || true)"
@@ -359,6 +421,15 @@ write_env_evidence() {
     echo "commit=$commit"
     echo "branch=$branch"
     echo "worktreeDirtyFiles=$dirty"
+    echo "buildHead=${BUILD_HEAD:-$commit}"
+    echo "buildHeadMatchesExpected=$( [[ -n "$EXPECT_HEAD" && "${BUILD_HEAD:-$commit}" == "$EXPECT_HEAD" ]] && echo 1 || echo 0 )"
+    echo "productDiffState=$( [[ "${BUILD_PRODUCT_CHANGED:-0}" == "0" && "${BUILD_PRODUCT_UNTRACKED:-0}" == "0" ]] && echo clean || echo dirty )"
+    echo "productDiffChangedEntries=${BUILD_PRODUCT_CHANGED:-0}"
+    echo "productDiffUntrackedEntries=${BUILD_PRODUCT_UNTRACKED:-0}"
+    echo "productDiffSha256=${BUILD_PRODUCT_DIFF_SHA:-}"
+    echo "yajidBinarySha256=${BUILD_BINARY_SHA:-}"
+    echo "yajidBinarySizeBytes=${BUILD_BINARY_SIZE:-}"
+    echo "yajidImage=none (host process; current-worktree go build)"
     echo "host=$(uname -srm)"
     echo "dockerServer=$server"
     echo "dockerCompose=$compose_ver"
@@ -396,6 +467,7 @@ write_env_evidence() {
     echo "privateKeyCommitted=false"
   } >"$EVID_DIR/cert-metadata.txt"
   chmod 600 "$EVID_DIR/cert-metadata.txt"
+  write_build_provenance
 }
 
 write_blocked_result() {
@@ -522,11 +594,18 @@ cmd_up() {
   GA_BUCKET="$(ga_field GA_S3_BUCKET)"
   GA_YAJID_LOG="$(ga_field GA_YAJID_LOG)"
   GA_COMPOSE_FILE="$(ga_field GA_COMPOSE_FILE)"
+  GA_BIN_DIR="$(ga_field GA_BIN_DIR)"
   GA_DB_NAME="$(ga_field GA_DATABASE_URL | sed 's/.*\///; s/?.*//')"
   local ga_public_origin
   ga_public_origin="$(ga_field GA_PUBLIC_ORIGIN)"
   [[ -n "$GA_APP_PORT" && -n "$GA_PROJECT" && -n "$GA_INSTANCE" ]] \
     || up_blocked 3 "隔离栈 state 缺少关键字段"
+  [[ -n "$GA_BIN_DIR" && -x "$GA_BIN_DIR/yajid" ]] \
+    || up_blocked 3 "隔离栈未产出可执行 yajid 二进制（GA_BIN_DIR=${GA_BIN_DIR:-empty}）"
+  compute_build_inputs "$GA_BIN_DIR/yajid"
+  if [[ -n "$EXPECT_HEAD" && "$BUILD_HEAD" != "$EXPECT_HEAD" ]]; then
+    up_blocked 3 "实际构建 HEAD=${BUILD_HEAD} 与期望候选 HEAD=${EXPECT_HEAD} 不一致"
+  fi
   [[ "$ga_public_origin" == "$TLS_ORIGIN" ]] \
     || up_blocked 3 "隔离 yajid canonical origin 未指向 TLS 入口（got=${ga_public_origin}）"
   [[ "$GA_APP_PORT" != "$TLS_PORT" ]] \
@@ -1328,7 +1407,10 @@ with open(os.path.join(evid, "summary.md"), "w", encoding="utf-8") as f:
     f.write("- 结果: **%s**（退出码 %s）\n" % (overall, rc))
     f.write("- TLS canonical origin: `%s`\n" % sens.sub("[redacted]", origin))
     f.write("- 隔离 compose project: `%s`；yajid instance: `%s`\n" % (project, instance))
-    f.write("- 架构: 自签 TLS edge → 内层 frontend nginx（仅 allow edge IP）→ 隔离 yajid\n\n")
+    f.write("- 架构: 自签 TLS edge → 内层 frontend nginx（仅 allow edge IP）→ 隔离 yajid\n")
+    f.write("- 已认证 MCP 路径（合法 resource token 的 CLI ping、已认证通知无写入）由同候选 "
+            "`clients-tls-final` 证据覆盖；本 smoke 只验证 TLS 传输层与未认证/负例边界，"
+            "相关 SKIP 不写 PASS。\n\n")
     f.write("| 结果 | 检查 | 说明 |\n|---|---|---|\n")
     for c in checks:
         desc = c["description"].replace("|", "\\|")

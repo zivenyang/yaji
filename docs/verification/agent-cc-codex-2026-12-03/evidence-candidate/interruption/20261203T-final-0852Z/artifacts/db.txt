@@ -1,0 +1,16 @@
+
+### db-write drop-all-ar2-triggers rc=0 at=2026-12-03T08:46:06Z
+--sql--
+drop trigger if exists yaji_ar2_reject_consume on uploads;
+     drop trigger if exists yaji_ar2_sleep_used on uploads;
+     drop trigger if exists yaji_ar2_sleep_claim on uploads;
+     drop trigger if exists yaji_ar2_sleep_uploaded on uploads
+--out--
+DROP TRIGGER
+DROP TRIGGER
+DROP TRIGGER
+DROP TRIGGER
+NOTICE:  trigger "yaji_ar2_reject_consume" for relation "uploads" does not exist, skipping
+NOTICE:  trigger "yaji_ar2_sleep_used" for relation "uploads" does not exist, skipping
+NOTICE:  trigger "yaji_ar2_sleep_claim" for relation "uploads" does not exist, skipping
+NOTICE:  trigger "yaji_ar2_sleep_uploaded" for relation "uploads" does not exist, skipping

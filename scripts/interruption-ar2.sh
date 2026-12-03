@@ -149,6 +149,32 @@ silent
 show-error
 EOF
   chmod 600 "$CURL_CONFIG"
+  # 绑定本次实际构建产物与候选发行包（证据仍使用当前工作树 go build，不使用发行包执行）。
+  local pkg="" summary="" pkgsha="" pkgcommit="" pkgdirty=""
+  pkg="$(ls -t "$ROOT"/dist/yaji-release-*.tar.gz 2>/dev/null | head -1 || true)"
+  if [[ -n "$pkg" ]]; then
+    pkgsha="$(shasum -a 256 "$pkg" | awk '{print $1}')"
+    summary="${pkg%.tar.gz}.summary.json"
+    if [[ -f "$summary" ]]; then
+      pkgcommit="$(python3 -c 'import json,sys
+try: print(json.load(open(sys.argv[1])).get("gitCommit",""))
+except Exception: print("")' "$summary")"
+      pkgdirty="$(python3 -c 'import json,sys
+try: print(json.load(open(sys.argv[1])).get("gitDirty",""))
+except Exception: print("")' "$summary")"
+    fi
+    {
+      echo "candidateReleasePackage=${pkg#"$ROOT"/}"
+      echo "candidateReleasePackageSha256=$pkgsha"
+      echo "candidateReleaseGitCommit=$pkgcommit"
+      echo "candidateReleaseGitDirty=$pkgdirty"
+    } >>"$EVID/metadata.txt"
+  fi
+  {
+    echo "evidenceBuild=worktree go build from current HEAD（未执行发行包；发行包仅作候选绑定记录）"
+    echo "yajidBinSha256=$(shasum -a 256 "$GA_BIN_DIR/yajid" | awk '{print $1}')"
+    echo "yajidBinBytes=$(wc -c <"$GA_BIN_DIR/yajid" | tr -d ' ')"
+  } >>"$EVID/metadata.txt"
   say "隔离栈就绪 project=$PROJECT db=$DB_NAME app=$GA_BASE_URL bucket=$GA_S3_BUCKET instance=$GA_INSTANCE_ID"
 }
 
@@ -688,18 +714,36 @@ scenario_s1_legacy() {
     "$([[ "$retrystatus" == "uploaded" && "$upstatus" == uploaded\|* && "$orphans" == "1" && "$retry_sha" == "$bare" ]] && echo 1)" \
     "retryStatus=$retrystatus upload=$upstatus orphans=$orphans retrySha=$retry_sha"
 
-  local adminout adminrc
+  local adminout adminrc deleted orphans upstatus objs_after_cleanup orphan_due
+  orphan_due="$(fact "$dir" "orphan-grace-remaining" "select coalesce(round(extract(epoch from next_attempt_at-now()))::text,'<none>') from upload_orphan_objects where upload_id='$up' order by created_at limit 1")"
   adminout="$(run_admin "cleanup-uploads" "$dir/admin-cleanup.json" cleanup-uploads -execute -json)"; adminrc=$?
-  local deleted; deleted="$(printf '%s' "$adminout" | python3 -c 'import json,sys
+  deleted="$(printf '%s' "$adminout" | python3 -c 'import json,sys
 try:
     d=json.load(sys.stdin)
     print((d.get("orphanObjects") or {}).get("deleted",-1))
 except Exception:
     print(-1)')"
-  orphans="$(fact "$dir" "orphans-after-admin-cleanup" "select count(*) from upload_orphan_objects where upload_id='$up'")"
-  upstatus="$(fact "$dir" "status-after-admin-cleanup" "select status from uploads where id='$up'")"
-  local objs_after_cleanup; objs_after_cleanup="$(s3_list "$dir" "objects-after-admin-cleanup" "tmp/uploads/$up/" | grep -c . || true)"
-  chk_true "AR2-S1L-05" "运维清理器复扫孤儿对象成功（deleted=1），已上传会话不受影响" \
+  orphans="$(fact "$dir" "orphans-after-immediate-admin-cleanup" "select count(*) from upload_orphan_objects where upload_id='$up'")"
+  upstatus="$(fact "$dir" "status-after-immediate-admin-cleanup" "select status from uploads where id='$up'")"
+  objs_after_cleanup="$(s3_list "$dir" "objects-after-immediate-admin-cleanup" "tmp/uploads/$up/" | grep -c . || true)"
+  chk_true "AR2-S1L-05" "即时清理不误删 grace 窗口内的暂存对象（台账保留，上传会话不受影响）" \
+    "$([[ "$adminrc" == "0" && "$deleted" == "0" && "$orphans" == "1" && "$upstatus" == "uploaded" && "$objs_after_cleanup" == "2" && "$orphan_due" =~ ^[0-9]+$ && "$orphan_due" -ge 60 && "$orphan_due" -le 180 ]] && echo 1)" \
+    "adminRc=$adminrc deleted=$deleted orphans=$orphans status=$upstatus objects=$objs_after_cleanup orphanDueSeconds=$orphan_due"
+
+  # 测试时钟推进：只把本场景孤儿台账的 next_attempt_at 置为 now()，验证 grace 到期后的
+  # 有界复扫会删除该对象，不等待真实 2 分钟（属测试注入，不改变产品代码）。
+  sql_do "$dir" "expire-orphan-grace-for-test" "update upload_orphan_objects set next_attempt_at=now() where upload_id='$up'" >/dev/null
+  adminout="$(run_admin "cleanup-uploads-after-grace" "$dir/admin-cleanup-after-grace.json" cleanup-uploads -execute -json)"; adminrc=$?
+  deleted="$(printf '%s' "$adminout" | python3 -c 'import json,sys
+try:
+    d=json.load(sys.stdin)
+    print((d.get("orphanObjects") or {}).get("deleted",-1))
+except Exception:
+    print(-1)')"
+  orphans="$(fact "$dir" "orphans-after-grace-cleanup" "select count(*) from upload_orphan_objects where upload_id='$up'")"
+  upstatus="$(fact "$dir" "status-after-grace-cleanup" "select status from uploads where id='$up'")"
+  objs_after_cleanup="$(s3_list "$dir" "objects-after-grace-cleanup" "tmp/uploads/$up/" | grep -c . || true)"
+  chk_true "AR2-S1L-05B" "grace 到期后运维清理器复扫删除孤儿对象（deleted=1），已上传会话不受影响" \
     "$([[ "$adminrc" == "0" && "$deleted" == "1" && "$orphans" == "0" && "$upstatus" == "uploaded" && "$objs_after_cleanup" == "1" ]] && echo 1)" \
     "adminRc=$adminrc deleted=$deleted orphans=$orphans status=$upstatus objects=$objs_after_cleanup"
 

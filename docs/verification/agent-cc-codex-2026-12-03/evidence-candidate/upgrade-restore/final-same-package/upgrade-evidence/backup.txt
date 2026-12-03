@@ -1,0 +1,2 @@
+backup_result=ok
+backup_dir=/tmp/ar6/upgrade-backup

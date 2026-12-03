@@ -1,0 +1,12 @@
+初始化管理员（username=admin；密码只读挂载，不回显、不落盘到容器外）…
+ Container yaji-ar6-up-6f58a9-admin-init-run-522952a738a4 Creating 
+ Container yaji-ar6-up-6f58a9-admin-init-run-522952a738a4 Created 
+首次管理员已初始化：admin（usr_8tga2biaebse86e4dd6g）。密码未打印、未写入日志。
+请立即通过受控渠道交付凭据，并在首次登录后按部署策略轮换。
+复核管理员状态…
+ Container yaji-ar6-up-6f58a9-admin-init-run-a8cc41b131d8 Creating 
+ Container yaji-ar6-up-6f58a9-admin-init-run-a8cc41b131d8 Created 
+管理员 admin（雅集管理员）状态=active 创建于 2026-12-03T08:35:38Z
+完成：管理员初始化命令已幂等执行。
+  请立即通过受控渠道交付初始凭据，并在首次登录后按部署策略轮换。
+  密码文件由运维自行销毁（例如 shred -u / rm -f）；脚本不会改动机器上的原文件。

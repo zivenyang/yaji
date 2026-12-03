@@ -1,0 +1,126 @@
+{
+  "fixtureAt": "2026-12-03T08:38:06Z",
+  "base": "http://127.0.0.1:49194",
+  "member": "ar6fix4726fb",
+  "adminUserId": "usr_8tga2biaebse86e4dd6g",
+  "disabledUserId": "usr_gpglc6pdf6cok84ohuvg",
+  "works": {
+    "A": {
+      "workId": "wk_5kpgeier4rde982vq4t0",
+      "versionId": "ver_ujfi0u2laoa9fobokveg",
+      "approvalId": "apr_tlov86raveu19odp0c7g",
+      "uploadId": "up_n7k608q4jtp1u643fai0",
+      "approved": true
+    },
+    "B": {
+      "workId": "wk_ujijmff2sn48hfktjfgg",
+      "versionId": "ver_sgopnjg7pgvg723mrckg",
+      "approvalId": "apr_cs1k0d4fi1ra9k8tsog0",
+      "uploadId": "up_qmk0itbpte5dr66ump30",
+      "approved": false
+    },
+    "C": {
+      "workId": "wk_liibb9ej5qmmvnc5iutg",
+      "versionId": "ver_mcn8dpphbnq0qfcedl1g",
+      "approvalId": "apr_fsamae71mbjuub9b2khg",
+      "uploadId": "up_doqs4r2rg32if5ora7q0",
+      "approved": true
+    }
+  },
+  "tickets": {
+    "download": {
+      "http": 200,
+      "issued": true
+    },
+    "preview": {
+      "http": 200,
+      "issued": true
+    }
+  },
+  "pendingUpload": true,
+  "putGrantIssued": true,
+  "steps": [
+    {
+      "name": "member_register",
+      "result": "PASS",
+      "detail": "HTTP 201"
+    },
+    {
+      "name": "member_login",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "extra_user_register",
+      "result": "PASS",
+      "detail": "HTTP 201"
+    },
+    {
+      "name": "admin_login",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "admin_oauth_token",
+      "result": "PASS",
+      "detail": "scope=yaji:read yaji:admin yaji:publish"
+    },
+    {
+      "name": "work_A_approve_public",
+      "result": "PASS",
+      "detail": "work=wk_5kpgeier4rde982vq4t0 approval=apr_tlov86raveu19odp0c7g"
+    },
+    {
+      "name": "work_B_pending_approval",
+      "result": "PASS",
+      "detail": "work=wk_ujijmff2sn48hfktjfgg approval=apr_cs1k0d4fi1ra9k8tsog0"
+    },
+    {
+      "name": "work_C_approve_public",
+      "result": "PASS",
+      "detail": "work=wk_liibb9ej5qmmvnc5iutg approval=apr_fsamae71mbjuub9b2khg"
+    },
+    {
+      "name": "ticket_download",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "ticket_preview",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "pending_legacy_upload",
+      "result": "PASS",
+      "detail": "HTTP 201"
+    },
+    {
+      "name": "member_mcp_token",
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "member_instance_token",
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "unconsumed_code",
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "put_grant_session",
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "put_grant_issued",
+      "result": "PASS",
+      "detail": "no consumption"
+    }
+  ],
+  "pass": 16,
+  "fail": 0
+}

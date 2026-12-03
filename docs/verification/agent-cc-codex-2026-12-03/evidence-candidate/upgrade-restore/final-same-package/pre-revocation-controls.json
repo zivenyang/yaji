@@ -1,0 +1,37 @@
+{
+  "checkedAt": "2026-12-03T08:38:17.575566Z",
+  "checks": [
+    {
+      "id": "pre_member_bearer",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "pre_member_cookie_private",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "pre_admin_bearer_admin_api",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "pre_ticket_download",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "pre_ticket_preview",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "pre_work_A_public_anon",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    }
+  ],
+  "pass": 6,
+  "fail": 0
+}

@@ -64,6 +64,10 @@ STAMP="$(date +%Y%m%dT%H%M%S)"
 [[ -n "$WORK_ROOT" ]] || WORK_ROOT="/tmp/yaji-agent-client-e2e-${STAMP}"
 mkdir -p "$WORK_ROOT" "$EVIDENCE_ROOT"
 
+# 候选元数据（HEAD/产品 diff/镜像/发行包）在启动任何隔离栈之前捕获；失败不阻断。
+python3 "$ROOT/scripts/agent-client-e2e/record_candidate_metadata.py" --phase start \
+  --transport http --evidence-root "$EVIDENCE_ROOT" >"$EVIDENCE_ROOT/metadata-start.log" 2>&1 || true
+
 CURRENT_STATE=""
 CURRENT_WORKDIR=""
 CURRENT_CLIENT=""
@@ -141,6 +145,40 @@ open(sys.argv[2], "w", encoding="utf-8").write(tpl)
 PY
 }
 
+capture_build_facts() {
+  # 记录本次隔离栈实际使用的 yajid 二进制与 compose 镜像（仅本地事实）。
+  local client="$1" dir="$2" transport="${3:-http}"
+  {
+    echo "client=$client"
+    echo "transport=$transport"
+    echo "capturedAtUtc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo "commit=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
+    echo "branch=$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
+    echo "worktreeDirtyFiles=$(git -C "$ROOT" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
+    echo "gaBinDir=${GA_BIN_DIR:-}"
+    if [[ -n "${GA_BIN_DIR:-}" && -f "$GA_BIN_DIR/yajid" ]]; then
+      echo "yajidBinarySha256=$(shasum -a 256 "$GA_BIN_DIR/yajid" 2>/dev/null | awk '{print $1}')"
+      echo "yajidBinarySizeBytes=$(stat -f%z "$GA_BIN_DIR/yajid" 2>/dev/null || echo unknown)"
+      echo "yajidBuildInfoBegin"
+      go version -m "$GA_BIN_DIR/yajid" 2>/dev/null || true
+      echo "yajidBuildInfoEnd"
+    fi
+    if [[ -n "${GA_COMPOSE_FILE:-}" ]]; then
+      echo "composeImagesBegin"
+      docker compose --env-file "${GA_COMPOSE_ENV:-/dev/null}" -f "$GA_COMPOSE_FILE" config --images 2>/dev/null | sort -u || true
+      echo "composeImagesEnd"
+    fi
+    if [[ "$transport" == "tls" ]]; then
+      echo "tlsOrigin=${TLS_ORIGIN:-}"
+      echo "tlsProject=${MCP_TLS_PROJECT:-}"
+      echo "tlsHost=${TLS_HOST:-}"
+      if [[ -n "${MCP_TLS_CA_CERT:-}" && -f "${MCP_TLS_CA_CERT:-}" ]]; then
+        echo "caSha256=$(shasum -a 256 "$MCP_TLS_CA_CERT" 2>/dev/null | awk '{print $1}')"
+      fi
+    fi
+  } >"$dir/build-facts.txt"
+}
+
 prepare_codex_home() {
   local home="$1"
   mkdir -p "$home"
@@ -191,6 +229,7 @@ run_one_client() {
   source "$state"
   E2E_BASE_URL="$GA_BASE_URL"
   E2E_OWNER="linjian"
+  capture_build_facts "$client" "$dir"
 
   local started_at; started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   python3 - "$evidence/run-meta.json" "$client" "$GA_INSTANCE_ID" "$GA_BASE_URL" "$started_at" <<'PY'
@@ -264,6 +303,7 @@ PY
     echo "[$client] 证据凭据扫描失败（见 $evidence/scan-secrets.txt）" >&2
   fi
   cp -f "$dir/agent-run.log" "$evidence/run.log" 2>/dev/null || true
+  cp -f "$dir/build-facts.txt" "$evidence/build-facts.txt" 2>/dev/null || true
 
   cleanup_client_auth "$client" "$dir"
   if [[ "$KEEP" == "1" ]]; then
@@ -313,6 +353,10 @@ for item in items:
 json.dump(summary, open(os.path.join(root, "summary.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 print(json.dumps(summary, ensure_ascii=False, indent=2))
 PY
+
+python3 "$ROOT/scripts/agent-client-e2e/record_candidate_metadata.py" --phase final \
+  --transport http --evidence-root "$EVIDENCE_ROOT" --work-root "$WORK_ROOT" \
+  >"$EVIDENCE_ROOT/metadata-final.log" 2>&1 || true
 
 say "全部完成：overall=${overall}；workRoot=${WORK_ROOT}"
 exit "$overall"

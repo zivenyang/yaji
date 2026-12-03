@@ -1,0 +1,8 @@
+old_version=0.1.0-oldfull
+new_version=0.2.0-rc.20261203
+actual_app_image=yaji-app:0.1.0-oldfull
+actual_app_id=696f1ebe26d95029b7b79adc59d4463cef02489bf0b814b7e7cc9b3c1f5178ff
+actual_frontend_image=yaji-frontend:0.1.0-oldfull
+actual_frontend_id=c2836410b991ddacb1ed05ee0a1e1a3449642b2611d795248ebb315a9572263a
+actual_pg_volume=yaji-ar6-up-6f58a9_yaji-postgres
+actual_rustfs_volume=yaji-ar6-up-6f58a9_yaji-rustfs

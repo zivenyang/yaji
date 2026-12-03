@@ -1,0 +1,284 @@
+{
+  "schema": "yaji-candidate-metadata/v1",
+  "phase": "start",
+  "transport": "http",
+  "capturedAtUtc": "2026-12-03T08:44:28Z",
+  "repo": "/Users/yangziwen/workspace/git/zivenyang/yaji",
+  "evidenceRoot": "/Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-final",
+  "git": {
+    "head": "f5fccd106fefd7a36384658eecf3f9a8dc84b42b",
+    "headShort": "f5fccd1",
+    "branch": "candidate/remote-mcp-20261203",
+    "headSubject": "docs(verification): AR-2/AR-3/AR-5 gates pass; only AR-6 residual",
+    "worktreeDirty": true,
+    "worktreeDirtyCount": 17,
+    "productDirty": false,
+    "productDirtyEntries": [],
+    "productUntrackedEntries": [],
+    "productDiffStat": "",
+    "productDiffSha256": "",
+    "productClean": true,
+    "toolingDirtyEntries": [
+      {
+        "status": "M",
+        "path": "scripts/agent-client-e2e/README.md"
+      },
+      {
+        "status": "M",
+        "path": "scripts/agent-client-e2e/run-tls.sh"
+      },
+      {
+        "status": "M",
+        "path": "scripts/agent-client-e2e/run.sh"
+      },
+      {
+        "status": "M",
+        "path": "scripts/interruption-ar2.sh"
+      },
+      {
+        "status": "M",
+        "path": "scripts/mcp-tls-proxy.sh"
+      },
+      {
+        "status": "M",
+        "path": "scripts/mirror-live-verify.sh"
+      },
+      {
+        "status": "??",
+        "path": "scripts/agent-client-e2e/__pycache__/"
+      },
+      {
+        "status": "??",
+        "path": "scripts/agent-client-e2e/record_candidate_metadata.py"
+      },
+      {
+        "status": "??",
+        "path": "scripts/d3-final-fixture.sh"
+      }
+    ],
+    "docsDirtyEntries": [
+      {
+        "status": "M",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/CANDIDATE-VERIFICATION.md"
+      },
+      {
+        "status": "M",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/README.md"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/interruption/20261203T-final-0852Z/"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/mirror-live-final/"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/review/"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/final-f5fccd1/"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/final-same-package/"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/p1-remediation/integration-runs/candidate-final2-20261203082941/"
+      }
+    ],
+    "otherDirtyEntries": [],
+    "stagedDiffStat": "",
+    "allEntries": [
+      {
+        "status": "M",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/CANDIDATE-VERIFICATION.md"
+      },
+      {
+        "status": "M",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/README.md"
+      },
+      {
+        "status": "M",
+        "path": "scripts/agent-client-e2e/README.md"
+      },
+      {
+        "status": "M",
+        "path": "scripts/agent-client-e2e/run-tls.sh"
+      },
+      {
+        "status": "M",
+        "path": "scripts/agent-client-e2e/run.sh"
+      },
+      {
+        "status": "M",
+        "path": "scripts/interruption-ar2.sh"
+      },
+      {
+        "status": "M",
+        "path": "scripts/mcp-tls-proxy.sh"
+      },
+      {
+        "status": "M",
+        "path": "scripts/mirror-live-verify.sh"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/interruption/20261203T-final-0852Z/"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/mirror-live-final/"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/review/"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/final-f5fccd1/"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/final-same-package/"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/p1-remediation/integration-runs/candidate-final2-20261203082941/"
+      },
+      {
+        "status": "??",
+        "path": "scripts/agent-client-e2e/__pycache__/"
+      },
+      {
+        "status": "??",
+        "path": "scripts/agent-client-e2e/record_candidate_metadata.py"
+      },
+      {
+        "status": "??",
+        "path": "scripts/d3-final-fixture.sh"
+      }
+    ]
+  },
+  "runtimeImages": [
+    {
+      "image": "postgres:16-alpine",
+      "present": true,
+      "imageId": "sha256:c54a696c68013b2f8f42f479e00a2b6ad24c5ef10ee31cdfb8972cec3dad7eb7",
+      "repoDigests": [
+        "postgres@sha256:f4610795587492cd4fb887c2dc3de301b813278bb6f616992061141b5f15ac36"
+      ]
+    },
+    {
+      "image": "rustfs/rustfs:1.0.7",
+      "present": true,
+      "imageId": "sha256:76e467ade73b068c8ff814d870c37e6e4d704c95f9b40e7edca4d0ef06d458c1",
+      "repoDigests": [
+        "rustfs/rustfs@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c"
+      ]
+    },
+    {
+      "image": "nginx:alpine",
+      "present": true,
+      "imageId": "sha256:ef9a6e2b45c23a9693064eb858517632288d5da63bcb9f86c7cef4983290f41e",
+      "repoDigests": [
+        "nginx@sha256:785835ea65db4bba6f021acc0f3be91b0fef76a53fe41f8588c6698d2aed0606"
+      ]
+    }
+  ],
+  "candidateReleasePackage": {
+    "present": true,
+    "archive": "dist/yaji-release-0.2.0-rc.20261203-arm64.tar.gz",
+    "sizeBytes": 335007681,
+    "sha256": "24f74415de23cdcba1f88ec4c278fead4e8b4288119315a3156e9239f2ac6917",
+    "builtAt": "2026-12-03T08:34:22Z",
+    "sha256File": "24f74415de23cdcba1f88ec4c278fead4e8b4288119315a3156e9239f2ac6917",
+    "version": "0.2.0-rc.20261203",
+    "gitCommit": "f5fccd106fefd7a36384658eecf3f9a8dc84b42b",
+    "gitDirty": 0,
+    "archiveSha256FromSummary": "24f74415de23cdcba1f88ec4c278fead4e8b4288119315a3156e9239f2ac6917",
+    "images": [
+      {
+        "role": "yaji-app",
+        "image": "yaji-app:0.2.0-rc.20261203",
+        "imageId": "sha256:c7b117591fd786e7d03222cc5f09ccf669e100d558bb1ff3ae11a8c7b747478f"
+      },
+      {
+        "role": "yaji-frontend",
+        "image": "yaji-frontend:0.2.0-rc.20261203",
+        "imageId": "sha256:cea2468f14e48c99dbbc9f9232bc67e7d93c1e7f509cd979338dd498ac41e8c3"
+      },
+      {
+        "role": "runtime-db",
+        "image": "postgres:16-alpine@sha256:f4610795587492cd4fb887c2dc3de301b813278bb6f616992061141b5f15ac36",
+        "imageId": "sha256:c54a696c68013b2f8f42f479e00a2b6ad24c5ef10ee31cdfb8972cec3dad7eb7"
+      },
+      {
+        "role": "runtime-object-store",
+        "image": "rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c",
+        "imageId": "sha256:76e467ade73b068c8ff814d870c37e6e4d704c95f9b40e7edca4d0ef06d458c1"
+      }
+    ],
+    "summaryFile": "yaji-release-0.2.0-rc.20261203-arm64.summary.json"
+  },
+  "harnessScripts": [
+    {
+      "path": "scripts/agent-client-e2e/run.sh",
+      "sha256": "f936532269b6550bbf396f33a1c76c8ef916dcb89dcdb30f547a9977323c175b",
+      "sizeBytes": 15236
+    },
+    {
+      "path": "scripts/agent-client-e2e/run-tls.sh",
+      "sha256": "cc913155e2c014a840096e1430c0da10b04dafd512d74be343a2f62fb255c002",
+      "sizeBytes": 34522
+    },
+    {
+      "path": "scripts/agent-client-e2e/prompt.md",
+      "sha256": "680798cbe4e8e23d24b82112319fa957a804b5147793a80eb6592bde0a49a8d5",
+      "sizeBytes": 8173
+    },
+    {
+      "path": "scripts/agent-client-e2e/oauth_login.py",
+      "sha256": "51f30c9a187e36ccbd2186d4d484e1b67201d4f1fc030ac65d309b80967a9b51",
+      "sizeBytes": 12557
+    },
+    {
+      "path": "scripts/agent-client-e2e/validate.py",
+      "sha256": "fd78ec5951f2f6adaf81f44e24e8aa3e9033176f9fb20ca6e916aa776460313c",
+      "sizeBytes": 24490
+    },
+    {
+      "path": "scripts/agent-client-e2e/sanitize.py",
+      "sha256": "8766914b7b6aacf72f50f4454abba1495b8fc0aaf77fc8ee09fc8dca8e9a1786",
+      "sizeBytes": 12974
+    },
+    {
+      "path": "scripts/agent-client-e2e/scan_secrets.py",
+      "sha256": "84138b58957a0a863b0a4e50cbdcbee3a3870cb148e2eb18be950e04e9538d92",
+      "sizeBytes": 3220
+    },
+    {
+      "path": "scripts/agent-client-e2e/record_candidate_metadata.py",
+      "sha256": "dbc36abad7cb55c2a734cb6e1cd026d592b8bee6ce4d33d643d63d5420bac247",
+      "sizeBytes": 20299
+    },
+    {
+      "path": "scripts/ga-lib.sh",
+      "sha256": "f726ad3f2e3c2ee11874571a861996e0feef7681d7ad919ad0c52f32752ba38c",
+      "sizeBytes": 39927
+    },
+    {
+      "path": "scripts/ga-isolated-stack.sh",
+      "sha256": "0200ff08cba6cd351340ba541c28671191d5466fe8363845ecbba562d6c0cfd8",
+      "sizeBytes": 4561
+    },
+    {
+      "path": "scripts/mcp-tls-proxy.sh",
+      "sha256": "865d68f5e6df03be3d565a60ce334af389166f3b46b4bc211f0cb27941e1eba3",
+      "sizeBytes": 65976
+    }
+  ]
+}

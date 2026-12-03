@@ -1,0 +1,5 @@
+==> 1/6 校验旧包 0.1.0-oldfull（SHA256SUMS/清单/镜像绑定）
+==> 2/6 校验旧 compose 渲染与备份引用
+==>    预升级备份存在：/tmp/ar6/upgrade-backup（数据回滚步骤见 docs/upgrade-deploy.md）
+==> 2b/6 迁移 head 兼容性探测（旧镜像只读 migrate-status；fail-closed）
+错误：数据库实际 head=17 高于旧包可读 head=16；旧镜像不兼容新库，禁止回滚。用匹配旧包的备份恢复到新实例后再切流。

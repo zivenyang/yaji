@@ -1,0 +1,12 @@
+{
+  "cacheDir": "/var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T/yaji-mirror-live.EJjJOZ/caches/sync-main",
+  "dists": 16,
+  "healthy": false,
+  "lastError": "manifest:@linjian/weekly-notes@v1.1.0: origin degraded: origin 状态 500",
+  "lastSyncAt": "2026-12-03T16:44:36.607004+08:00",
+  "manifests": 16,
+  "mode": "sync",
+  "origin": "http://127.0.0.1:50258",
+  "packuments": 13,
+  "staleItems": 0
+}

@@ -1,0 +1,18 @@
+{
+  "id": "CHAIN-HEALTH",
+  "label": "TLS health through both nginx hops",
+  "method": "GET",
+  "path": "/healthz",
+  "status": 200,
+  "headers": {
+    "server": "nginx",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "553",
+    "cache-control": "no-store",
+    "x-request-id": "req_l9bk01kvt9t0psuuoilg",
+    "x-yaji-tls-frontend": "1",
+    "x-yaji-tls-edge": "1"
+  },
+  "body": "{\"analytics\":{\"enabled\":true,\"lastAggregatedDay\":\"2026-12-03\",\"lastRunAt\":\"2026-12-03T08:42:47Z\",\"status\":\"ok\"},\"checkedAt\":\"2026-12-03T08:42:58Z\",\"dependencies\":{\"analytics\":{\"enabled\":true,\"ok\":true,\"status\":\"ok\"},\"database\":{\"latencyMs\":0,\"ok\":true},\"migrations\":{\"applied\":17,\"head\":17,\"ok\":true,\"pending\":0},\"mirror\":{\"configured\":false,\"ok\":true},\"objectStorage\":{\"bucket\":{\"latencyMs\":1,\"ok\":true},\"latencyMs\":2,\"ok\":true,\"probeKey\":{\"latencyMs\":1,\"ok\":true}}},\"instance\":\"yaji-p4-tls-a91e0d79\",\"mode\":\"intranet\",\"probe\":\"default\",\"status\":\"ok\"}\n",
+  "bodyTruncated": false
+}

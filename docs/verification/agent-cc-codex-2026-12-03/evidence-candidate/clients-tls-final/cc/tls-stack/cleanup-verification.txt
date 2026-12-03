@@ -1,0 +1,4 @@
+composeDownRc=0
+cleanupResult=CLEANUP_RESULT=PASS containers=0 networks=0 volumes=0 gaContainers=0 gaNetworks=0 gaVolumes=0 tlsPortReleased=1
+tlsProject=yaji-mcp-tls-verify-03b051e7 containers=0 networks=0 volumes=0
+gaProject=yaji-p4-tls-3af8d50e containers=0 networks=0 volumes=0

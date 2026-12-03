@@ -1,0 +1,76 @@
+/docker-entrypoint.sh: /docker-entrypoint.d/ is not empty, will attempt to perform configuration
+/docker-entrypoint.sh: Looking for shell scripts in /docker-entrypoint.d/
+/docker-entrypoint.sh: Launching /docker-entrypoint.d/10-listen-on-ipv6-by-default.sh
+10-listen-on-ipv6-by-default.sh: info: can not modify /etc/nginx/conf.d/default.conf (read-only file system?)
+/docker-entrypoint.sh: Sourcing /docker-entrypoint.d/15-local-resolvers.envsh
+/docker-entrypoint.sh: Launching /docker-entrypoint.d/20-envsubst-on-templates.sh
+/docker-entrypoint.sh: Launching /docker-entrypoint.d/30-tune-worker-processes.sh
+/docker-entrypoint.sh: Configuration complete; ready for start up
+2026/12/03 09:02:53 [notice] 1#1: using the "epoll" event method
+2026/12/03 09:02:53 [notice] 1#1: nginx/1.31.8
+2026/12/03 09:02:53 [notice] 1#1: built by gcc 15.2.0 (Alpine 15.2.0) 
+2026/12/03 09:02:53 [notice] 1#1: OS: Linux 7.0.14-linuxkit
+2026/12/03 09:02:53 [notice] 1#1: getrlimit(RLIMIT_NOFILE): 1048576:1048576
+2026/12/03 09:02:53 [notice] 1#1: start worker processes
+2026/12/03 09:02:53 [notice] 1#1: start worker process 21
+2026/12/03 09:02:53 [notice] 1#1: start worker process 22
+2026/12/03 09:02:53 [notice] 1#1: start worker process 23
+2026/12/03 09:02:53 [notice] 1#1: start worker process 24
+2026/12/03 09:02:53 [notice] 1#1: start worker process 25
+2026/12/03 09:02:53 [notice] 1#1: start worker process 26
+2026/12/03 09:02:53 [notice] 1#1: start worker process 27
+2026/12/03 09:02:53 [notice] 1#1: start worker process 28
+2026/12/03 09:02:53 [notice] 1#1: start worker process 29
+2026/12/03 09:02:53 [notice] 1#1: start worker process 30
+GET /healthz HTTP/1.1 200 553 request_time=0.021 request_id=5d9b4cf8cbf82c86de0fb1e601677d20
+GET /healthz HTTP/1.1 200 553 request_time=0.008 request_id=170c9b77d63e37e54dd7259d5906bf35
+GET /healthz HTTP/1.1 400 248 request_time=0.000 request_id=f53faae519d8b47b1710794d4f8a94db
+GET /healthz HTTP/1.1 200 553 request_time=0.009 request_id=34e7b1c130e0ee496cc1d9a77f8da66c
+GET /.well-known/oauth-protected-resource HTTP/1.1 200 292 request_time=0.002 request_id=38d750ee3c0e4bdd4874ab8303667602
+POST /mcp HTTP/1.1 400 187 request_time=0.007 request_id=2658d307d3da67e464bb66f056b50548
+POST /mcp HTTP/1.1 401 158 request_time=0.002 request_id=6a66e5b59dae8683f392a0a3655d9652
+GET /.well-known/oauth-protected-resource/mcp HTTP/1.1 200 297 request_time=0.002 request_id=b4ca5a59eb16d742d17b61a5114983a1
+GET /.well-known/oauth-authorization-server HTTP/1.1 200 568 request_time=0.001 request_id=6bdc6ee64b1a2192c78653a13bfc2ecb
+POST /mcp HTTP/1.1 400 187 request_time=0.002 request_id=2f4b982a762d9738c20b25d9019dbbe4
+POST /mcp HTTP/1.1 401 158 request_time=0.001 request_id=c913e8e84fca643097d2a404c8b6e521
+GET /.well-known/oauth-authorization-server HTTP/1.1 200 568 request_time=0.000 request_id=919ee9d193c2d14d8088e00d31dbc606
+GET /.well-known/oauth-protected-resource/mcp HTTP/1.1 200 297 request_time=0.001 request_id=408dba7a8ea9d8093cceffad2497f5a7
+GET /.well-known/oauth-protected-resource/mcp HTTP/1.1 200 297 request_time=0.003 request_id=10d0f6c5340000ee54aedb38ea9c4c3a
+GET /.well-known/oauth-authorization-server HTTP/1.1 200 568 request_time=0.001 request_id=a361f05bba841f22207bd55bdd763fb5
+GET /.well-known/oauth-protected-resource/mcp HTTP/1.1 200 297 request_time=0.001 request_id=4bb85b6bcb630905ae022abb81fabb15
+GET /.well-known/oauth-authorization-server HTTP/1.1 200 568 request_time=0.001 request_id=82c2c1940ce71706dc05dd94b0e3c03e
+POST /oauth/[redacted] HTTP/1.1 201 349 request_time=0.006 request_id=2ae0a2e6926193dbf7b6a8c83a55b26f
+GET /oauth/[redacted] HTTP/1.1 200 2739 request_time=0.005 request_id=ae845f5f02526844e8b247279fe1da8c
+POST /oauth/[redacted] HTTP/1.1 302 0 request_time=0.121 request_id=8801fbe736e44017f2e691cf0d9bf0b9
+POST /oauth/[redacted] HTTP/1.1 200 245 request_time=0.008 request_id=01b9d6c8310ed5599974f84e76a5143a
+POST /mcp HTTP/1.1 400 187 request_time=0.004 request_id=1f30d0c8ca130457c3b387d006db70d6
+POST /mcp HTTP/1.1 200 515 request_time=0.008 request_id=a661d83f7d208475660c7505257277ec
+POST /mcp HTTP/1.1 202 0 request_time=0.002 request_id=77227e6fe70f43703778e62ed2930caa
+GET /mcp HTTP/1.1 405 40 request_time=0.002 request_id=be4cc9e31bdb18fb3ecdbee33b6b0b0b
+POST /mcp HTTP/1.1 200 37891 request_time=0.002 request_id=0b045d80b944a0f301a4a643346225d9
+POST /mcp HTTP/1.1 200 1381 request_time=0.026 request_id=b90de2e3d0ae75f0d742d66f3db57511
+POST /mcp HTTP/1.1 200 3317 request_time=0.042 request_id=959b5562ec6de5e3f4188fd4743306c0
+POST /mcp HTTP/1.1 200 2407 request_time=0.039 request_id=eadfb2206bdf328e921f381f01b036c9
+POST /mcp HTTP/1.1 200 2237 request_time=0.029 request_id=5d61db8d06fb744c37f56784e48873cf
+PUT /api/transfers/ingress/[redacted] HTTP/1.1 200 165 request_time=0.044 request_id=a983ab9965c8176d1309f1a5386c687a
+POST /mcp HTTP/1.1 200 1493 request_time=0.020 request_id=f09684032db2e80727c8559dc6ead3f9
+POST /mcp HTTP/1.1 200 7026 request_time=0.094 request_id=a54012048f42ff6ad319c04a6c17c4ca
+POST /mcp HTTP/1.1 200 6338 request_time=0.040 request_id=65ea05a4816bf1ff0510d55b740e9b45
+POST /mcp HTTP/1.1 200 3605 request_time=0.023 request_id=a3b4d4c6091b1959b6dc93d36317057e
+POST /mcp HTTP/1.1 200 3090 request_time=0.011 request_id=7e7c23fff41a91c3994913f61aaab3a3
+GET /api/packages/linjian/agent-tls-e2e-cc-20261203t090237z/1.0.0/dist HTTP/1.1 200 968 request_time=0.011 request_id=43558b90d10b565a7fde6337e81743b3
+POST /mcp HTTP/1.1 200 2838 request_time=0.039 request_id=2e87374f4e3674f05120d951e2ac1017
+POST /mcp HTTP/1.1 200 2462 request_time=0.023 request_id=3079d83b7c8358eb846bbfda30734534
+POST /mcp HTTP/1.1 200 2454 request_time=0.013 request_id=84a1dff59a3152d432f1ce634242623f
+PUT /api/transfers/ingress/[redacted] HTTP/1.1 200 193 request_time=0.348 request_id=7cb77071e7ce3d9d0a6ddcdc6174cb54
+POST /mcp HTTP/1.1 200 2454 request_time=0.017 request_id=90349cfad76753a9ac082f1c21c9e29d
+PUT /api/transfers/ingress/[redacted] HTTP/1.1 200 193 request_time=0.153 request_id=608e207c71c91641bfdbd7694dc561f8
+POST /mcp HTTP/1.1 200 2454 request_time=0.051 request_id=57e72deafde5fc326eacda25daa3293b
+PUT /api/transfers/ingress/[redacted] HTTP/1.1 200 193 request_time=0.174 request_id=706961743e2dbc3e56558d6f023908c7
+POST /mcp HTTP/1.1 200 2454 request_time=0.030 request_id=eabf1a7d38303e266068b09114687e2f
+PUT /api/transfers/ingress/[redacted] HTTP/1.1 200 193 request_time=0.112 request_id=b235e78abf3861bee6af8a4fdb95d51c
+POST /mcp HTTP/1.1 200 1508 request_time=0.574 request_id=373bf807ef730b15a8dbb9713102f6c8
+POST /mcp HTTP/1.1 200 8342 request_time=0.872 request_id=15bbdbf44643ed1e800c3d0219e64935
+POST /mcp HTTP/1.1 200 7643 request_time=0.019 request_id=f7b2f3a6bdafe8e0da5b99a6aef7d84f
+POST /mcp HTTP/1.1 200 3432 request_time=0.028 request_id=ab81f6b090d711e269467b832a293b83
+POST /mcp HTTP/1.1 200 3901 request_time=0.075 request_id=8033ca2c52490036981b6a4a37fee944

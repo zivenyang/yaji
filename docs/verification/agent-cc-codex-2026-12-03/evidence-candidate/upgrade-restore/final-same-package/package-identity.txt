@@ -1,0 +1,11 @@
+archiveSha256=24f74415de23cdcba1f88ec4c278fead4e8b4288119315a3156e9239f2ac6917
+packageVersion=0.2.0-rc.20261203
+gitCommit=f5fccd106fefd7a36384658eecf3f9a8dc84b42b
+gitDirty=0
+worktreeHead=f5fccd106fefd7a36384658eecf3f9a8dc84b42b
+appImageId=sha256:c7b117591fd786e7d03222cc5f09ccf669e100d558bb1ff3ae11a8c7b747478f
+frontendImageId=sha256:cea2468f14e48c99dbbc9f9232bc67e7d93c1e7f509cd979338dd498ac41e8c3
+oldPackageVersion=0.1.0-oldfull
+oldGitCommit=09f16e8f294428087d5b5b228e29f022be2259e4
+upgradedProject=yaji-ar6-up-6f58a9
+restoreProject=yaji-ar6-rest-003917

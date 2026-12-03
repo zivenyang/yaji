@@ -79,6 +79,12 @@ STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 [[ "$SUMMARIZE_ONLY" == "1" ]] || mkdir -p "$WORK_ROOT"
 mkdir -p "$EVIDENCE_ROOT"
 
+# 候选元数据（HEAD/产品 diff/镜像/发行包）在启动任何 TLS 夹具之前捕获；失败不阻断。
+if [[ "$SUMMARIZE_ONLY" != "1" ]]; then
+  python3 "$ROOT/scripts/agent-client-e2e/record_candidate_metadata.py" --phase start \
+    --transport tls --evidence-root "$EVIDENCE_ROOT" >"$EVIDENCE_ROOT/metadata-start.log" 2>&1 || true
+fi
+
 CURRENT_CLIENT=""
 CURRENT_DIR=""
 CURRENT_TLS_STATE=""
@@ -155,6 +161,38 @@ data = {
 }
 json.dump(data, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 PY
+}
+
+capture_build_facts() {
+  # 记录本次 TLS 夹具实际使用的 yajid 二进制与 compose 镜像（仅本地事实）。
+  local client="$1" dir="$2"
+  {
+    echo "client=$client"
+    echo "transport=tls"
+    echo "capturedAtUtc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo "commit=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
+    echo "branch=$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
+    echo "worktreeDirtyFiles=$(git -C "$ROOT" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
+    echo "gaBinDir=${GA_BIN_DIR:-}"
+    if [[ -n "${GA_BIN_DIR:-}" && -f "$GA_BIN_DIR/yajid" ]]; then
+      echo "yajidBinarySha256=$(shasum -a 256 "$GA_BIN_DIR/yajid" 2>/dev/null | awk '{print $1}')"
+      echo "yajidBinarySizeBytes=$(stat -f%z "$GA_BIN_DIR/yajid" 2>/dev/null || echo unknown)"
+      echo "yajidBuildInfoBegin"
+      go version -m "$GA_BIN_DIR/yajid" 2>/dev/null || true
+      echo "yajidBuildInfoEnd"
+    fi
+    if [[ -n "${GA_COMPOSE_FILE:-}" ]]; then
+      echo "composeImagesBegin"
+      docker compose --env-file "${GA_COMPOSE_ENV:-/dev/null}" -f "$GA_COMPOSE_FILE" config --images 2>/dev/null | sort -u || true
+      echo "composeImagesEnd"
+    fi
+    echo "tlsOrigin=${TLS_ORIGIN:-}"
+    echo "tlsProject=${MCP_TLS_PROJECT:-}"
+    echo "tlsHost=${TLS_HOST:-}"
+    if [[ -n "${MCP_TLS_CA_CERT:-}" && -f "${MCP_TLS_CA_CERT:-}" ]]; then
+      echo "caSha256=$(shasum -a 256 "$MCP_TLS_CA_CERT" 2>/dev/null | awk '{print $1}')"
+    fi
+  } >"$dir/build-facts.txt"
 }
 
 prepare_codex_home() {
@@ -427,6 +465,7 @@ run_one_client() {
   # CA 信任只经进程环境注入；不关闭校验、不改系统信任。
   export SSL_CERT_FILE="$ca" NODE_EXTRA_CA_CERTS="$ca" CODEX_CA_CERTIFICATE="$ca" \
     CURL_CA_BUNDLE="$ca" REQUESTS_CA_BUNDLE="$ca"
+  capture_build_facts "$client" "$dir"
 
   say "[$client] 记录 TLS 事实（握手/CA/两跳/负控/入口暴露）"
   capture_tls_preflight "$client" "$ev/tls-stack"
@@ -545,6 +584,7 @@ PY
   CURRENT_TLS_PROJECT=""
   CURRENT_GA_PROJECT=""
   cp -f "$dir/agent-run.log" "$ev/run.log" 2>/dev/null || true
+  cp -f "$dir/build-facts.txt" "$ev/build-facts.txt" 2>/dev/null || true
 
   local scan_rc=0
   python3 "$ROOT/scripts/agent-client-e2e/scan_secrets.py" --dir "$ev" >"$ev/scan-secrets.txt" 2>&1 || scan_rc=$?
@@ -694,6 +734,12 @@ lines.append("> 各客户端 `tls-stack/cleanup-verification.txt`。")
 open(os.path.join(root, "summary.md"), "w", encoding="utf-8").write("\n".join(lines) + "\n")
 print(json.dumps(summary, ensure_ascii=False, indent=2))
 PY
+
+if [[ "$SUMMARIZE_ONLY" != "1" ]]; then
+  python3 "$ROOT/scripts/agent-client-e2e/record_candidate_metadata.py" --phase final \
+    --transport tls --evidence-root "$EVIDENCE_ROOT" --work-root "$WORK_ROOT" \
+    >"$EVIDENCE_ROOT/metadata-final.log" 2>&1 || true
+fi
 
 say "全部完成：overall=${overall}；workRoot=${WORK_ROOT}；evidence=${EVIDENCE_ROOT}"
 exit "$overall"

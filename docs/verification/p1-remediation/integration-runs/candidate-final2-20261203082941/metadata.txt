@@ -1,0 +1,13 @@
+runId=candidate-final2-20261203082941
+isolation=1
+gitCommit=f5fccd106fefd7a36384658eecf3f9a8dc84b42b
+gitBranch=candidate/remote-mcp-20261203
+project=yaji-it-0416e36a
+network=yaji-it-0416e36a-net
+dbName=yaji_it_0416e36a
+bucket=yaji-it-0416e36a
+anonVolumes=348d35a0929048b3a2bfe6b9e97c2a6e25fe60def76defe21d33c4ee9d06f857 d67d89a5d9765ea8d7a1998d09c731b71fcfee5376e0a327be9f64b1c99171f7
+pgPort=64896
+rustfsPort=64897
+testExit=0
+cleanupFailures=0

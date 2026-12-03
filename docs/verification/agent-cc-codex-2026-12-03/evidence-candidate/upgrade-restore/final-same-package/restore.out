@@ -1,0 +1,83 @@
+备份摘要校验通过（postgres/rustfs/metadata）
+渲染校验通过：postgres/rustfs 均使用本项目新建 local 命名卷与预期挂载目标
+目标隔离预检通过：project=yaji-ar6-rest-003917 无容器/无卷/无残留
+启动空 PostgreSQL…
+ Network yaji-ar6-rest-003917_default Creating 
+ Volume yaji-ar6-rest-003917_yaji-postgres Creating 
+ Volume yaji-ar6-rest-003917_yaji-postgres Created 
+ Network yaji-ar6-rest-003917_default Created 
+ Container yaji-ar6-rest-003917-postgres-1 Creating 
+ Container yaji-ar6-rest-003917-postgres-1 Created 
+ Container yaji-ar6-rest-003917-postgres-1 Starting 
+ Container yaji-ar6-rest-003917-postgres-1 Started 
+PASS  实际卷/挂载校验：postgres -> yaji-ar6-rest-003917_yaji-postgres (/var/lib/postgresql/data, driver=local, labels=project)
+PASS  空库校验：PGDATA=/var/lib/postgresql/data public 表=0 schema_migrations 不存在
+恢复 PostgreSQL（--single-transaction，空库，无 --clean）…
+PASS  PostgreSQL 导入完成（单事务，migration head=17）
+启动空 RustFS…
+ Volume yaji-ar6-rest-003917_yaji-rustfs Creating 
+ Volume yaji-ar6-rest-003917_yaji-rustfs Created 
+ Container yaji-ar6-rest-003917-rustfs-1 Creating 
+ Container yaji-ar6-rest-003917-rustfs-1 Created 
+ Container yaji-ar6-rest-003917-rustfs-1 Starting 
+ Container yaji-ar6-rest-003917-rustfs-1 Started 
+PASS  实际卷/挂载校验：rustfs -> yaji-ar6-rest-003917_yaji-rustfs (/data, driver=local, labels=project)
+停止 RustFS，准备解包对象快照…
+ Container yaji-ar6-rest-003917-rustfs-1 Stopping 
+ Container yaji-ar6-rest-003917-rustfs-1 Stopped 
+PASS  实际卷/挂载校验：rustfs -> yaji-ar6-rest-003917_yaji-rustfs (/data, driver=local, labels=project)
+解包 RustFS 对象快照到项目卷…
+重新启动 RustFS…
+ Container yaji-ar6-rest-003917-rustfs-1 Starting 
+ Container yaji-ar6-rest-003917-rustfs-1 Started 
+启动恢复实例…
+ Container yaji-ar6-rest-003917-postgres-1 Running 
+ Container yaji-ar6-rest-003917-rustfs-1 Running 
+ Container yaji-ar6-rest-003917-app-1 Creating 
+ Container yaji-ar6-rest-003917-app-1 Created 
+ Container yaji-ar6-rest-003917-frontend-1 Creating 
+ Container yaji-ar6-rest-003917-frontend-1 Created 
+ Container yaji-ar6-rest-003917-rustfs-1 Waiting 
+ Container yaji-ar6-rest-003917-postgres-1 Waiting 
+ Container yaji-ar6-rest-003917-rustfs-1 Healthy 
+ Container yaji-ar6-rest-003917-postgres-1 Healthy 
+ Container yaji-ar6-rest-003917-app-1 Starting 
+ Container yaji-ar6-rest-003917-app-1 Started 
+ Container yaji-ar6-rest-003917-app-1 Waiting 
+ Container yaji-ar6-rest-003917-app-1 Healthy 
+ Container yaji-ar6-rest-003917-frontend-1 Starting 
+ Container yaji-ar6-rest-003917-frontend-1 Started 
+恢复完成：project=yaji-ar6-rest-003917
+运行恢复后自动核对（verify-restore.sh，fail-closed）…
+== 恢复实例核对：project=yaji-ar6-rest-003917 backup=/tmp/ar6/backup ==
+PASS  container_postgres  服务 postgres running 且 project=yaji-ar6-rest-003917
+PASS  container_rustfs  服务 rustfs running 且 project=yaji-ar6-rest-003917
+PASS  container_app  服务 app running 且 project=yaji-ar6-rest-003917
+PASS  container_frontend  服务 frontend running 且 project=yaji-ar6-rest-003917
+PASS  volume_postgres  卷 yaji-ar6-rest-003917_yaji-postgres driver=local options={} labels=project mount=/var/lib/postgresql/data
+PASS  volume_rustfs  卷 yaji-ar6-rest-003917_yaji-rustfs driver=local options={} labels=project mount=/data
+PASS  healthz  GET /healthz=200 status=ok
+PASS  instance  healthz.instance=yaji-ar6-rest-003917 与渲染配置一致
+WARN  instance_metadata  healthz.instance=yaji-ar6-rest-003917 备份 instanceId=yaji-ar6-up-6f58a9（恢复可显式更换实例 ID，记录差异）
+PASS  healthz_dependencies  database/objectStorage/migrations 依赖均 ok
+PASS  migration_head  appliedHead=17 pending=0 upToDate=true checksum=ok
+PASS  object_sha256  全量版本=5 对象=15：SHA-256/大小/引用/无清单全部通过
+PASS  object_version_scope  全量清单版本与备份一致（5）
+PASS  count_works  作品行数一致 restored=5
+PASS  count_versions  版本行数一致 restored=5
+PASS  count_issues  P2 issues 行数一致 restored=0
+PASS  count_reports  P2 reports 行数一致 restored=0
+PASS  count_notifications  P2 notifications 行数一致 restored=0
+PASS  count_audit  审计行数一致 restored=47
+PASS  count_blobs  blobs 行数一致 restored=15
+PASS  count_uploads  uploads 行数一致 restored=3
+PASS  count_baseline  P3 计数基线行数一致 restored=0
+PASS  count_events  P3 原始事件不少于备份 restored=0 >= 备份=0
+PASS  count_stats_daily  P3 日聚合不少于备份 restored=0 >= 备份=0
+PASS  p3_job_state  analytics_job_state aggregate/cleanup 可读
+FAIL  private_owner_200  cookie 用户 usr_8erl6mc18m9bj92nrosg 不是私有作品 wk_m3h3i98tf168n4o9usng 的 owner，无法证明授权路径
+PASS  bucket_private_object  对象匿名 GET 被拒（403/404）
+PASS  bucket_private_list  匿名 LIST 被拒（401/403）
+== 汇总：failures=1 incomplete=0 ==
+恢复核对 FAIL：请保留恢复实例现场并按 FAIL 项修复或重新恢复。
+恢复后自动核对失败：恢复实例保留现场，请按上面 FAIL/INCOMPLETE 项处理或重新恢复。

@@ -1,0 +1,9 @@
+HTTP 200
+Cache-Control: no-store
+Content-Length: 288
+Content-Type: application/json; charset=utf-8
+Date: Thu, 03 Dec 2026 08:44:45 GMT
+X-Content-Type-Options: nosniff
+X-Yaji-Mirror: sync
+X-Yaji-Origin: http://127.0.0.1:50258
+X-Yaji-Protocol: 1

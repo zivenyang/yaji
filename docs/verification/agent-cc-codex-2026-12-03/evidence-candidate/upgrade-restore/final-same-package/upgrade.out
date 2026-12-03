@@ -1,0 +1,70 @@
+==> 1/9 校验新包 0.2.0-rc.20261203（linux/arm64）
+==> 2/9 校验旧包 0.1.0-oldfull 与运行中镜像/数据卷锚点
+==> 3/9 迁移预检（新镜像只读 migrate-status/migrate-plan；失败即停止）
+迁移预检通过：head=17 appliedHead=16 pending=1 upToDate=False
+==> 4/9 预升级备份（旧 compose + 实际运行镜像/卷）→ /tmp/ar6/upgrade-backup
+暂停写入（停止 app/frontend）…
+ Container yaji-ar6-up-6f58a9-frontend-1 Stopping 
+ Container yaji-ar6-up-6f58a9-frontend-1 Stopped 
+ Container yaji-ar6-up-6f58a9-app-1 Stopping 
+ Container yaji-ar6-up-6f58a9-app-1 Stopped 
+导出 PostgreSQL…
+快照 RustFS 数据卷（短暂停止 rustfs）…
+ Container yaji-ar6-up-6f58a9-rustfs-1 Stopping 
+ Container yaji-ar6-up-6f58a9-rustfs-1 Stopped 
+恢复服务…
+写入 metadata.json…
+备份完成：/tmp/ar6/upgrade-backup
+  postgres.dump       sha256:8ced570c7b74ac1553a96a3474c638100312916509897203f30bca79a7cb3bc6
+  rustfs-data.tar.gz  sha256:304898ba5a199a6e9f94cb159ddace20f3bcfc755028b6b8038b4119c015d0db
+  migrationHead       16 0016_p4_retention.sql
+  表计数              works=0 versions=0 issues=0 reports=0 notifications=0
+  备份含私有数据，请按运维策略加密/离机保存；密钥不在备份中。
+==> 5/9 锁定 env/镜像（切换前二次核对）
+==> 6/9 切换 env 版本：0.1.0-oldfull → 0.2.0-rc.20261203
+==> 启动新版本（不拉取、不构建；yajid 启动时执行只增迁移）
+ Container yaji-ar6-up-6f58a9-postgres-1 Running 
+ Container yaji-ar6-up-6f58a9-rustfs-1 Running 
+ Container yaji-ar6-up-6f58a9-app-1 Recreate 
+ Container yaji-ar6-up-6f58a9-app-1 Recreated 
+ Container yaji-ar6-up-6f58a9-frontend-1 Recreate 
+ Container yaji-ar6-up-6f58a9-frontend-1 Recreated 
+ Container yaji-ar6-up-6f58a9-postgres-1 Waiting 
+ Container yaji-ar6-up-6f58a9-rustfs-1 Waiting 
+ Container yaji-ar6-up-6f58a9-postgres-1 Healthy 
+ Container yaji-ar6-up-6f58a9-rustfs-1 Healthy 
+ Container yaji-ar6-up-6f58a9-app-1 Starting 
+ Container yaji-ar6-up-6f58a9-app-1 Started 
+ Container yaji-ar6-up-6f58a9-app-1 Waiting 
+ Container yaji-ar6-up-6f58a9-app-1 Healthy 
+ Container yaji-ar6-up-6f58a9-frontend-1 Starting 
+ Container yaji-ar6-up-6f58a9-frontend-1 Started 
+==> 7/9 等待健康并绑定运行镜像
+PASS 运行镜像绑定 yaji-ar6-up-6f58a9-app-1 image_id=c7b117591fd786e7d03222cc5f09ccf669e100d558bb1ff3ae11a8c7b747478f
+PASS 运行镜像绑定 yaji-ar6-up-6f58a9-frontend-1 image_id=cea2468f14e48c99dbbc9f9232bc67e7d93c1e7f509cd979338dd498ac41e8c3
+PASS 运行镜像绑定 yaji-ar6-up-6f58a9-postgres-1 image_id=c54a696c68013b2f8f42f479e00a2b6ad24c5ef10ee31cdfb8972cec3dad7eb7
+PASS 运行镜像绑定 yaji-ar6-up-6f58a9-rustfs-1 image_id=76e467ade73b068c8ff814d870c37e6e4d704c95f9b40e7edca4d0ef06d458c1
+==> 8/9 安装后严格 smoke（200+degraded 不得 PASS）
+雅集安装后校验：project=yaji-ar6-up-6f58a9，入口 http://127.0.0.1:49194，期望实例 yaji-ar6-up-6f58a9，模式 strict
+PASS  compose config 可渲染
+PASS  liveness 容器 yaji-ar6-up-6f58a9-postgres-1 运行中
+PASS  liveness 容器 yaji-ar6-up-6f58a9-postgres-1 健康状态 healthy
+PASS  liveness 容器 yaji-ar6-up-6f58a9-rustfs-1 运行中
+PASS  liveness 容器 yaji-ar6-up-6f58a9-rustfs-1 健康状态 healthy
+PASS  liveness 容器 yaji-ar6-up-6f58a9-app-1 运行中
+PASS  liveness 容器 yaji-ar6-up-6f58a9-app-1 健康状态 healthy
+PASS  liveness 容器 yaji-ar6-up-6f58a9-frontend-1 运行中
+PASS  liveness 容器 yaji-ar6-up-6f58a9-frontend-1 健康状态 healthy
+等待 /healthz?mode=ready readiness（最多 120s）…
+PASS  readiness GET /healthz 200 且顶层 status=ok（依赖 database/objectStorage/analytics/mirror/migrations 全部 ok)
+PASS  liveness GET /healthz?mode=live 200
+PASS  GET / 200 且包含 SPA 挂载点
+PASS  GET /api/auth/session 200 且 instance=yaji-ar6-up-6f58a9
+PASS  独立预览站 /healthz status=ok（127.0.0.1:49195）
+PASS  默认开发样例账号不存在/不可登录（HTTP 401）
+结果：PASS 15 / FAIL 0
+
+升级完成：0.1.0-oldfull → 0.2.0-rc.20261203（project=yaji-ar6-up-6f58a9）
+  预升级备份：/tmp/ar6/upgrade-backup（含 upgrade-evidence/）
+  回滚镜像：bash /Users/yangziwen/workspace/git/zivenyang/yaji/dist/yaji-release-0.2.0-rc.20261203-arm64/rollback.sh --env "/tmp/ar6/yaji.env" --from-release-dir "/tmp/relh/oldfull" --project yaji-ar6-up-6f58a9
+  旧包目录：/tmp/relh/oldfull（回滚前不要删除）

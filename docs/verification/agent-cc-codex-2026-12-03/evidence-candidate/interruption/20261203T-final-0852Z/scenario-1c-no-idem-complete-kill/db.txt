@@ -1,0 +1,89 @@
+
+### db-write install-trigger-functions rc=0 at=2026-12-03T08:45:31Z
+--sql--
+create or replace function yaji_ar2_reject_consume() returns trigger language plpgsql as 'begin raise exception ''yaji_ar2 injected consume failure''; return new; end';
+     create or replace function yaji_ar2_sleep_used() returns trigger language plpgsql as 'begin perform pg_sleep(8); return new; end';
+     create or replace function yaji_ar2_sleep_claim() returns trigger language plpgsql as 'begin perform pg_sleep(4); return new; end';
+     create or replace function yaji_ar2_sleep_uploaded() returns trigger language plpgsql as 'begin perform pg_sleep(8); return new; end'
+--out--
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+
+### db-write install-sleep-uploaded-trigger rc=0 at=2026-12-03T08:45:32Z
+--sql--
+drop trigger if exists yaji_ar2_sleep_uploaded on uploads;
+     create trigger yaji_ar2_sleep_uploaded before update on uploads for each row
+     when (old.id = 'up_i4qr1n5l9e5hs8h5n0f0' and old.status = 'pending' and new.status = 'uploaded')
+     execute function yaji_ar2_sleep_uploaded()
+--out--
+NOTICE:  trigger "yaji_ar2_sleep_uploaded" for relation "uploads" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+
+### fact final-tx-blocked rc=0 at=2026-12-03T08:45:35Z
+--sql--
+select count(*) from pg_stat_activity where datname=current_database() and state='active' and wait_event='PgSleep' and query like '%set status=''uploaded''%' and pid<>pg_backend_pid()
+--rows--
+1
+
+### fact claim-before-kill rc=0 at=2026-12-03T08:45:35Z
+--sql--
+select status||'|'||coalesce(completion_id,'<none>')||'|'||coalesce(round(extract(epoch from completion_expires_at-now()))::text,'<none>') from uploads where id='up_i4qr1n5l9e5hs8h5n0f0'
+--rows--
+pending|ucm_76hlhmr6tc18b3n5khcg|117
+
+### fact stale-claim-after-kill rc=0 at=2026-12-03T08:45:38Z
+--sql--
+select status||'|'||coalesce(completion_id,'<none>')||'|'||case when completion_expires_at>now() then 'future' else 'expired' end from uploads where id='up_i4qr1n5l9e5hs8h5n0f0'
+--rows--
+pending|ucm_76hlhmr6tc18b3n5khcg|future
+
+### fact claim-after-restart rc=0 at=2026-12-03T08:45:41Z
+--sql--
+select status||'|'||coalesce(completion_id,'<none>') from uploads where id='up_i4qr1n5l9e5hs8h5n0f0'
+--rows--
+pending|<none>
+
+### db-write drop-sleep-uploaded-trigger rc=0 at=2026-12-03T08:45:41Z
+--sql--
+drop trigger if exists yaji_ar2_sleep_uploaded on uploads
+--out--
+DROP TRIGGER
+
+### fact upload-after-retry rc=0 at=2026-12-03T08:45:41Z
+--sql--
+select status||'|'||coalesce(completion_id,'<none>') from uploads where id='up_i4qr1n5l9e5hs8h5n0f0'
+--rows--
+uploaded|ucm_oh2hhf4qpe93tdoighu0
+
+### fact audit-complete-after-replay rc=0 at=2026-12-03T08:45:42Z
+--sql--
+select count(*) from audit where action='transfer.upload_complete' and target_id='up_i4qr1n5l9e5hs8h5n0f0' and result='success'
+--rows--
+1
+
+### fact versions-after-create rc=0 at=2026-12-03T08:45:43Z
+--sql--
+select count(*) from work_versions where work_id='wk_7b8oe71t7nihgk6oblb0'
+--rows--
+1
+
+### fact consumption-row rc=0 at=2026-12-03T08:45:43Z
+--sql--
+select status||'|'||coalesce(consumed_version_id,'') from uploads where id='up_i4qr1n5l9e5hs8h5n0f0'
+--rows--
+used|ver_k04krkfv6hsmr81p2m60
+
+### fact audit-complete-final rc=0 at=2026-12-03T08:45:44Z
+--sql--
+select count(*) from audit where action='transfer.upload_complete' and target_id='up_i4qr1n5l9e5hs8h5n0f0' and result='success'
+--rows--
+1
+
+### fact audit-version rc=0 at=2026-12-03T08:45:44Z
+--sql--
+select count(*) from audit where action='version.create' and target_id='ver_k04krkfv6hsmr81p2m60' and result='success'
+--rows--
+1

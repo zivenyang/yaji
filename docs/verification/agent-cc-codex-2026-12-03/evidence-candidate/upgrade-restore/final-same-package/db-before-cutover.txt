@@ -1,0 +1,12 @@
+head=17/17
+works=5
+versions=5
+approvals_pending=1
+approvals_consumed=3
+sessions_active=13
+oauth_active=10
+codes_unconsumed=2
+dl_tickets_active=1
+pv_tickets_active=1
+uploads_pending=3
+grants_active=2

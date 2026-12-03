@@ -50,15 +50,29 @@ log_cmd() { printf '[%s] %s\n' "$(ts)" "$*" >>"$CMDS"; }
 pre_check() { printf '%s %s :: %s\n' "$1" "$2" "$3" >>"$PRE"; }
 state_get() { sed -n "s/^$1=//p" "$STATE_FILE" 2>/dev/null | head -1; }
 
-# 证据目录只允许本脚本重建：旧目录整体移到运行目录留档，避免混入旧 PASS。
+# 证据目录默认不覆盖：保护既有证据（原 mirror-live 对照）。显式 REPLACE=1 才移动旧目录。
 if [[ -e "$EVID" ]]; then
+  if [[ "${MIRROR_LIVE_EVIDENCE_REPLACE:-0}" != "1" ]]; then
+    echo "FAIL 证据目录已存在，拒绝覆盖（保护既有证据）：$EVID" >&2
+    echo "如需同目录重跑：MIRROR_LIVE_EVIDENCE_REPLACE=1 MIRROR_LIVE_EVIDENCE=<dir> bash scripts/mirror-live-verify.sh" >&2
+    exit 2
+  fi
   mv "$EVID" "$RUNTIME/evidence-previous-$(date +%s)" 2>/dev/null || true
 fi
 mkdir -p "$EVID"
 : >"$CMDS"
 : >"$PRE"
+CODE_HEAD="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
+CODE_DIRTY="$(git -C "$ROOT" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
+CODE_BRANCH="$(git -C "$ROOT" branch --show-current 2>/dev/null || echo unknown)"
+EXPECT_HEAD="${MIRROR_LIVE_EXPECT_HEAD:-}"
 log_cmd "run-id=$RUN_ID script=scripts/mirror-live-verify.sh runtime=<tmp>"
-log_cmd "git HEAD=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown) branch=$(git -C "$ROOT" branch --show-current 2>/dev/null || echo unknown) dirtyFiles=$(git -C "$ROOT" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
+log_cmd "git HEAD=$CODE_HEAD branch=$CODE_BRANCH dirtyFiles=$CODE_DIRTY"
+if [[ -n "$EXPECT_HEAD" && "$CODE_HEAD" != "$EXPECT_HEAD" ]]; then
+  echo "FAIL 当前 HEAD=$CODE_HEAD 与期望 $EXPECT_HEAD 不一致（拒绝产生错绑证据）" >&2
+  exit 3
+fi
+log_cmd "baseline HEAD=$CODE_HEAD expectedHead=${EXPECT_HEAD:-未指定} branch=$CODE_BRANCH dirtyFiles=$CODE_DIRTY"
 
 # ---------------------------------------------------------------------------
 # 1) 隔离栈（PG + RustFS + 当前工作树 yajid + seed）
@@ -152,9 +166,10 @@ fi
   echo "# mirror-live environment（脱敏；凭据只存在 /tmp state/cache，不进证据）"
   echo "runId=$RUN_ID"
   echo "generatedAt=$(ts)"
-  echo "gitBranch=$(git -C "$ROOT" branch --show-current 2>/dev/null)"
-  echo "gitHead=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null)"
-  echo "gitDirtyFiles=$(git -C "$ROOT" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
+  echo "gitBranch=$CODE_BRANCH"
+  echo "gitHead=$CODE_HEAD"
+  echo "gitDirtyFiles=$CODE_DIRTY"
+  echo "expectedHead=${EXPECT_HEAD:-}"
   echo "goVersion=$GO_VERSION"
   echo "dockerVersion=$(docker version --format '{{.Server.Version}}' 2>/dev/null || echo missing)"
   echo "composeVersion=$(docker compose version --short 2>/dev/null || echo missing)"
@@ -464,10 +479,38 @@ class Blocked(Exception):
     pass
 
 
-def require(name, ok, expected, actual):
-    check(name, ok, expected, actual)
-    if not ok:
-        raise Blocked("%s: expected=%s actual=%s" % (name, expected, actual))
+def require(name, ok, expected, actual="", fail_detail=None):
+    """断言并记录 expected/actual。
+
+    语义（评审 P1-2 修正）：
+      - expected 是期望值；
+      - actual 是实测值（PASS 行只显示实测值，允许为空字符串，绝不写失败提示）；
+      - fail_detail 仅在失败/BLOCKED 时作为诊断信息使用。
+    """
+    if ok:
+        check(name, True, expected, actual)
+    else:
+        detail = fail_detail or actual or "不满足期望"
+        check(name, False, expected, detail)
+        raise Blocked("%s: expected=%s actual=%s" % (name, expected, detail))
+
+
+def require_mirror_start(name, m, marker="initial", expected="healthz=200"):
+    """镜像启动断言：PASS 记录 healthz=200 + pid；FAIL 才记录“未就绪”诊断。"""
+    ok = m.start(marker)
+    pid = m.proc.pid if (ok and getattr(m, "proc", None) is not None) else None
+    require(name, ok, expected, ("healthz=200 pid=%s" % pid) if ok else "",
+            fail_detail="healthz 未就绪")
+    return ok
+
+
+def require_mirror_health(name, m, expected):
+    """镜像重启后 healthz 断言：PASS 记录实测 healthz/pid，FAIL 才记录“未就绪”。"""
+    ok = bool(m.waited)
+    pid = m.proc.pid if (ok and getattr(m, "proc", None) is not None) else None
+    require(name, ok, expected, ("healthz=200 pid=%s" % pid) if ok else "",
+            fail_detail="healthz 未就绪")
+    return ok
 
 
 def case_dir(case):
@@ -1013,7 +1056,9 @@ def phase_pre():
     api = CTX["api"]
     gate = CTX["gate"]
 
-    require("API-LOGIN", api.login(), "linjian 登录成功", "登录失败（BLOCKED）")
+    login_ok = api.login()
+    require("API-LOGIN", login_ok, "linjian 登录成功", "HTTP 200/会话已建立" if login_ok else "",
+            fail_detail="登录失败（BLOCKED）")
     work = api.get_work()
     require("PRE-WORK-SEEDED",
             bool(work) and work.get("packageName") == PKG,
@@ -1052,7 +1097,7 @@ def phase_proxy_basic():
     api = CTX["api"]
     m = Mirror("proxy-basic", "proxy", "proxy-basic")
     CTX["mirrors"].append(m)
-    require("PROXY-START", m.start("initial"), "healthz=200", "healthz 未就绪")
+    require_mirror_start("PROXY-START", m, "initial")
 
     warm_pk = m.get(PREFIX, "packument")
     require("PROXY-WARM-PACKUMENT-200", warm_pk.status == 200, "HTTP 200", "HTTP %d" % warm_pk.status)
@@ -1132,7 +1177,7 @@ def phase_proxy_basic():
     status_snapshot(m, "proxy-basic", "status-before-restart")
     index_snapshot(m, "proxy-basic", "index-before-restart")
     m.restart()
-    require("PROXY-RESTART-HEALTHZ", m.waited, "重启后 healthz=200", "healthz 未就绪")
+    require_mirror_health("PROXY-RESTART-HEALTHZ", m, "重启后 healthz=200")
     restart_dist = m.get("%s/%s/dist" % (PREFIX, V1), "dist-after-restart")
     require("PROXY-RESTART-DIST-DENIED-403",
             restart_dist.status == 403 and restart_dist.error_code() == "download_disabled" and not restart_dist.header("X-Yaji-Stale"),
@@ -1222,7 +1267,7 @@ def phase_persist_fail():
             "http_status=%s allowDownload=%s" % (status, actual))
     m = Mirror("proxy-persist-fail", "proxy", "proxy-persist-fail")
     CTX["mirrors"].append(m)
-    require("PF-START", m.start("initial"), "healthz=200", "healthz 未就绪")
+    require_mirror_start("PF-START", m, "initial")
     for path, name in ((PREFIX, "packument"), ("%s/%s" % (PREFIX, V1), "manifest-v1"),
                        ("%s/%s/dist" % (PREFIX, V1), "dist-v1")):
         r = m.get(path, name)
@@ -1269,7 +1314,7 @@ def phase_persist_fail():
     if (m.cache / "distribution-decisions.json.preserved-before-fault").exists():
         (m.cache / "distribution-decisions.json.preserved-before-fault").rename(
             m.cache / "distribution-decisions.json.preserved-before-fault")
-    require("PF-RESTART", m.start("post-restart"), "重启后 healthz=200", "healthz 未就绪")
+    require_mirror_start("PF-RESTART", m, "post-restart", "重启后 healthz=200")
     after = m.get("%s/%s/dist" % (PREFIX, V1), "dist-after-restart")
     require("PF-RESTART-DIST-DENIED-403",
             after.status == 403 and after.error_code() == "download_disabled" and not after.header("X-Yaji-Stale"),
@@ -1298,7 +1343,7 @@ def phase_cleanup_fail():
             "http_status=%s allowDownload=%s" % (status, actual))
     m = Mirror("proxy-cleanup-fail", "proxy", "proxy-cleanup-fail")
     CTX["mirrors"].append(m)
-    require("CF-START", m.start("initial"), "healthz=200", "healthz 未就绪")
+    require_mirror_start("CF-START", m, "initial")
     for path, name in ((PREFIX, "packument"), ("%s/%s" % (PREFIX, V1), "manifest-v1"),
                        ("%s/%s/dist" % (PREFIX, V1), "dist-v1")):
         r = m.get(path, name)
@@ -1354,7 +1399,7 @@ def phase_cleanup_fail():
     require("CF-OLD-CACHE-RESTORED",
             "dist" in restored_kinds and "manifest" in restored_kinds,
             "重启前旧 index/objects 恢复（模拟清理失败后旧字节仍在）", "kinds=%s" % restored_kinds)
-    require("CF-RESTART", m.start("post-restart"), "重启后 healthz=200", "healthz 未就绪")
+    require_mirror_start("CF-RESTART", m, "post-restart", "重启后 healthz=200")
     after = m.get("%s/%s/dist" % (PREFIX, V1), "dist-after-restart")
     require("CF-RESTART-DIST-DENIED-403",
             after.status == 403 and after.error_code() == "download_disabled" and not after.header("X-Yaji-Stale"),
@@ -1376,7 +1421,7 @@ def phase_late_flight():
             "http_status=%s allowDownload=%s" % (status, actual))
     m = Mirror("proxy-late", "proxy", "proxy-late")
     CTX["mirrors"].append(m)
-    require("LF-START", m.start("initial"), "healthz=200", "healthz 未就绪")
+    require_mirror_start("LF-START", m, "initial")
     warm_pk = m.get(PREFIX, "packument")
     warm_mf = m.get("%s/%s" % (PREFIX, V1), "manifest-v1")
     warm_d = m.get("%s/%s/dist" % (PREFIX, V1), "dist-v1")
@@ -1461,7 +1506,7 @@ def phase_sync():
             "http_status=%s allowDownload=%s" % (status, actual))
     m = Mirror("sync-main", "sync", "sync-main", extra_env={"YAJI_MIRROR_SYNC_INTERVAL": "3s"})
     CTX["mirrors"].append(m)
-    require("SYNC-START", m.start("initial"), "healthz=200", "healthz 未就绪")
+    require_mirror_start("SYNC-START", m, "initial")
 
     ok, elapsed = wait_until(lambda: bool(m.status_obj().get("lastSyncAt")) and m.status_obj().get("healthy") is True, 180)
     st0 = status_snapshot(m, "sync-main", "status-initial")
@@ -1514,7 +1559,7 @@ def phase_sync():
     status_snapshot(m, "sync-main", "status-before-restart")
     index_snapshot(m, "sync-main", "index-before-restart")
     m.restart()
-    require("SYNC-RESTART-HEALTHZ", m.waited, "重启后 healthz=200", "healthz 未就绪")
+    require_mirror_health("SYNC-RESTART-HEALTHZ", m, "重启后 healthz=200")
     restart_d = m.get("%s/%s/dist" % (PREFIX, V1), "dist-after-restart")
     require("SYNC-RESTART-DIST-DENIED-403",
             restart_d.status == 403 and restart_d.error_code() == "download_disabled" and not restart_d.header("X-Yaji-Stale"),

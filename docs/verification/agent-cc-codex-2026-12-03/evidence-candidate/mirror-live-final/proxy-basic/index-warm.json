@@ -1,0 +1,125 @@
+{
+  "entries": {
+    "dist:@linjian/weekly-notes@v1.1.0": {
+      "bodyFile": "objects/10/10a478c8c25a2a03ff4160e634120e83687727a2e9596a9e6dc0b28a4cfaf46a",
+      "contentType": "application/gzip",
+      "etag": "\"10a478c8c25a2a03ff4160e634120e83687727a2e9596a9e6dc0b28a4cfaf46a\"",
+      "fetchedAt": "2026-12-03T16:43:05.127004+08:00",
+      "header": {
+        "Content-Disposition": "attachment; filename=\"linjian-weekly-notes-1.1.0.tgz\"",
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:50192; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "dist:@linjian/weekly-notes@v1.1.0",
+      "kind": "dist",
+      "package": "@linjian/weekly-notes",
+      "sha256": "10a478c8c25a2a03ff4160e634120e83687727a2e9596a9e6dc0b28a4cfaf46a",
+      "size": 395,
+      "validatedAt": "2026-12-03T16:43:05.127004+08:00",
+      "version": "v1.1.0"
+    },
+    "dist:@linjian/weekly-notes@v1.2.0": {
+      "bodyFile": "objects/dd/ddfed5d100d633a338c7dad983815733e69fe32dc4aeac3b611b6dbe5038bda7",
+      "contentType": "application/gzip",
+      "etag": "\"ddfed5d100d633a338c7dad983815733e69fe32dc4aeac3b611b6dbe5038bda7\"",
+      "fetchedAt": "2026-12-03T16:43:05.202095+08:00",
+      "header": {
+        "Content-Disposition": "attachment; filename=\"linjian-weekly-notes-1.2.0.tgz\"",
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:50192; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "dist:@linjian/weekly-notes@v1.2.0",
+      "kind": "dist",
+      "package": "@linjian/weekly-notes",
+      "sha256": "ddfed5d100d633a338c7dad983815733e69fe32dc4aeac3b611b6dbe5038bda7",
+      "size": 497,
+      "validatedAt": "2026-12-03T16:43:05.202095+08:00",
+      "version": "v1.2.0"
+    },
+    "manifest:@linjian/weekly-notes@v1.1.0": {
+      "bodyFile": "objects/55/55ba38843e46ec71daad13b9330f69da4e663b411faf1783715ffd5dea4b90da",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"55ba38843e46ec71daad13b9330f69da4e663b411faf1783715ffd5dea4b90da\"",
+      "fetchedAt": "2026-12-03T16:43:05.078453+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:50192; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "manifest:@linjian/weekly-notes@v1.1.0",
+      "kind": "manifest",
+      "manifest": {
+        "distSha256": "10a478c8c25a2a03ff4160e634120e83687727a2e9596a9e6dc0b28a4cfaf46a",
+        "distSize": 395,
+        "files": {
+          "SKILL.md": {
+            "sha256": "74fdce5e8429a902e88062ae8cb0f3281e205024591ebe8491437e207d096b60",
+            "size": 239
+          },
+          "references/format.md": {
+            "sha256": "7ca65f3c6a5cec912510eaa57d1a3feceac4f9ee970108030f75e34124f62ae2",
+            "size": 49
+          }
+        },
+        "version": "1.1.0"
+      },
+      "package": "@linjian/weekly-notes",
+      "sha256": "55ba38843e46ec71daad13b9330f69da4e663b411faf1783715ffd5dea4b90da",
+      "size": 749,
+      "validatedAt": "2026-12-03T16:43:05.078453+08:00",
+      "version": "v1.1.0"
+    },
+    "manifest:@linjian/weekly-notes@v1.2.0": {
+      "bodyFile": "objects/d4/d4248c02db1df9bcf176774b73d43ab655e041f32b418ac57d9adfca37292db5",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"d4248c02db1df9bcf176774b73d43ab655e041f32b418ac57d9adfca37292db5\"",
+      "fetchedAt": "2026-12-03T16:43:05.185005+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:50192; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "manifest:@linjian/weekly-notes@v1.2.0",
+      "kind": "manifest",
+      "manifest": {
+        "distSha256": "ddfed5d100d633a338c7dad983815733e69fe32dc4aeac3b611b6dbe5038bda7",
+        "distSize": 497,
+        "files": {
+          "SKILL.md": {
+            "sha256": "dafadd29c37d44190ddc57e36d4bf27853edc7dbc1f38e515ae40ab5b0dbc8d8",
+            "size": 290
+          },
+          "references/checklist.md": {
+            "sha256": "8c237412c51e8e4c69bf3dfdf0b8fbfff5d29a1a4c828a9c0b5071c74cd814ae",
+            "size": 55
+          },
+          "references/format.md": {
+            "sha256": "7ca65f3c6a5cec912510eaa57d1a3feceac4f9ee970108030f75e34124f62ae2",
+            "size": 49
+          }
+        },
+        "version": "1.2.0"
+      },
+      "package": "@linjian/weekly-notes",
+      "sha256": "d4248c02db1df9bcf176774b73d43ab655e041f32b418ac57d9adfca37292db5",
+      "size": 877,
+      "validatedAt": "2026-12-03T16:43:05.185005+08:00",
+      "version": "v1.2.0"
+    },
+    "packument:@linjian/weekly-notes": {
+      "bodyFile": "objects/6d/6d66805bd485076c66baf1b97e1e9e80d00cd1b828f0375804e374319585a32d",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"6d66805bd485076c66baf1b97e1e9e80d00cd1b828f0375804e374319585a32d\"",
+      "fetchedAt": "2026-12-03T16:43:05.025147+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:50192; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "packument:@linjian/weekly-notes",
+      "kind": "packument",
+      "package": "@linjian/weekly-notes",
+      "sha256": "6d66805bd485076c66baf1b97e1e9e80d00cd1b828f0375804e374319585a32d",
+      "size": 2995,
+      "validatedAt": "2026-12-03T16:43:05.025147+08:00"
+    }
+  },
+  "version": 1
+}

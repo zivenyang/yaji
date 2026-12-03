@@ -1,0 +1,12 @@
+HTTP 200
+Cache-Control: public, max-age=30, must-revalidate
+Content-Length: 749
+Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:50192; form-action 'self'; manifest-src 'self'
+Content-Type: application/json; charset=utf-8
+Date: Thu, 03 Dec 2026 08:43:03 GMT
+Etag: "55ba38843e46ec71daad13b9330f69da4e663b411faf1783715ffd5dea4b90da"
+Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+Referrer-Policy: strict-origin-when-cross-origin
+X-Content-Type-Options: nosniff
+X-Request-Id: req_ovdsnfso0b8bacnthdj0
+X-Yaji-Protocol: 1

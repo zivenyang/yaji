@@ -1,0 +1,953 @@
+{
+  "schema": "yaji-candidate-metadata/v1",
+  "phase": "final",
+  "transport": "tls",
+  "capturedAtUtc": "2026-12-03T09:02:37Z",
+  "repo": "/Users/yangziwen/workspace/git/zivenyang/yaji",
+  "evidenceRoot": "/Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-tls-final",
+  "git": {
+    "head": "f5fccd106fefd7a36384658eecf3f9a8dc84b42b",
+    "headShort": "f5fccd1",
+    "branch": "candidate/remote-mcp-20261203",
+    "headSubject": "docs(verification): AR-2/AR-3/AR-5 gates pass; only AR-6 residual",
+    "worktreeDirty": true,
+    "worktreeDirtyCount": 21,
+    "productDirty": false,
+    "productDirtyEntries": [],
+    "productUntrackedEntries": [],
+    "productDiffStat": "",
+    "productDiffSha256": "",
+    "productClean": true,
+    "toolingDirtyEntries": [
+      {
+        "status": "M",
+        "path": "scripts/agent-client-e2e/README.md"
+      },
+      {
+        "status": "M",
+        "path": "scripts/agent-client-e2e/run-tls.sh"
+      },
+      {
+        "status": "M",
+        "path": "scripts/agent-client-e2e/run.sh"
+      },
+      {
+        "status": "M",
+        "path": "scripts/interruption-ar2.sh"
+      },
+      {
+        "status": "M",
+        "path": "scripts/mcp-tls-proxy.sh"
+      },
+      {
+        "status": "M",
+        "path": "scripts/mirror-live-verify.sh"
+      },
+      {
+        "status": "??",
+        "path": "scripts/agent-client-e2e/record_candidate_metadata.py"
+      },
+      {
+        "status": "??",
+        "path": "scripts/d3-final-fixture.sh"
+      }
+    ],
+    "docsDirtyEntries": [
+      {
+        "status": "M",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/CANDIDATE-VERIFICATION.md"
+      },
+      {
+        "status": "M",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/interruption/README.md"
+      },
+      {
+        "status": "M",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/README.md"
+      },
+      {
+        "status": "M",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/release-gate/README.md"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-final/"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/interruption/20261203T-final-0852Z/"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/mirror-live-final/"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/review/"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/final-f5fccd1/"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/final-same-package/"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/p1-remediation/integration-runs/candidate-final2-20261203082941/"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/p4/20261203T084429Z-qa/"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/p4/20261203T085254Z-qa/"
+      }
+    ],
+    "otherDirtyEntries": [],
+    "stagedDiffStat": "",
+    "allEntries": [
+      {
+        "status": "M",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/CANDIDATE-VERIFICATION.md"
+      },
+      {
+        "status": "M",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/interruption/README.md"
+      },
+      {
+        "status": "M",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/README.md"
+      },
+      {
+        "status": "M",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/release-gate/README.md"
+      },
+      {
+        "status": "M",
+        "path": "scripts/agent-client-e2e/README.md"
+      },
+      {
+        "status": "M",
+        "path": "scripts/agent-client-e2e/run-tls.sh"
+      },
+      {
+        "status": "M",
+        "path": "scripts/agent-client-e2e/run.sh"
+      },
+      {
+        "status": "M",
+        "path": "scripts/interruption-ar2.sh"
+      },
+      {
+        "status": "M",
+        "path": "scripts/mcp-tls-proxy.sh"
+      },
+      {
+        "status": "M",
+        "path": "scripts/mirror-live-verify.sh"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-final/"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/interruption/20261203T-final-0852Z/"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/mirror-live-final/"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/review/"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/final-f5fccd1/"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/final-same-package/"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/p1-remediation/integration-runs/candidate-final2-20261203082941/"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/p4/20261203T084429Z-qa/"
+      },
+      {
+        "status": "??",
+        "path": "docs/verification/p4/20261203T085254Z-qa/"
+      },
+      {
+        "status": "??",
+        "path": "scripts/agent-client-e2e/record_candidate_metadata.py"
+      },
+      {
+        "status": "??",
+        "path": "scripts/d3-final-fixture.sh"
+      }
+    ]
+  },
+  "runtimeImages": [
+    {
+      "image": "postgres:16-alpine",
+      "present": true,
+      "imageId": "sha256:c54a696c68013b2f8f42f479e00a2b6ad24c5ef10ee31cdfb8972cec3dad7eb7",
+      "repoDigests": [
+        "postgres@sha256:f4610795587492cd4fb887c2dc3de301b813278bb6f616992061141b5f15ac36"
+      ]
+    },
+    {
+      "image": "rustfs/rustfs:1.0.7",
+      "present": true,
+      "imageId": "sha256:76e467ade73b068c8ff814d870c37e6e4d704c95f9b40e7edca4d0ef06d458c1",
+      "repoDigests": [
+        "rustfs/rustfs@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c"
+      ]
+    },
+    {
+      "image": "nginx:alpine",
+      "present": true,
+      "imageId": "sha256:ef9a6e2b45c23a9693064eb858517632288d5da63bcb9f86c7cef4983290f41e",
+      "repoDigests": [
+        "nginx@sha256:785835ea65db4bba6f021acc0f3be91b0fef76a53fe41f8588c6698d2aed0606"
+      ]
+    }
+  ],
+  "candidateReleasePackage": {
+    "present": true,
+    "archive": "dist/yaji-release-0.2.0-rc.20261203-arm64.tar.gz",
+    "sizeBytes": 335007681,
+    "sha256": "24f74415de23cdcba1f88ec4c278fead4e8b4288119315a3156e9239f2ac6917",
+    "builtAt": "2026-12-03T08:34:22Z",
+    "sha256File": "24f74415de23cdcba1f88ec4c278fead4e8b4288119315a3156e9239f2ac6917",
+    "version": "0.2.0-rc.20261203",
+    "gitCommit": "f5fccd106fefd7a36384658eecf3f9a8dc84b42b",
+    "gitDirty": 0,
+    "archiveSha256FromSummary": "24f74415de23cdcba1f88ec4c278fead4e8b4288119315a3156e9239f2ac6917",
+    "images": [
+      {
+        "role": "yaji-app",
+        "image": "yaji-app:0.2.0-rc.20261203",
+        "imageId": "sha256:c7b117591fd786e7d03222cc5f09ccf669e100d558bb1ff3ae11a8c7b747478f"
+      },
+      {
+        "role": "yaji-frontend",
+        "image": "yaji-frontend:0.2.0-rc.20261203",
+        "imageId": "sha256:cea2468f14e48c99dbbc9f9232bc67e7d93c1e7f509cd979338dd498ac41e8c3"
+      },
+      {
+        "role": "runtime-db",
+        "image": "postgres:16-alpine@sha256:f4610795587492cd4fb887c2dc3de301b813278bb6f616992061141b5f15ac36",
+        "imageId": "sha256:c54a696c68013b2f8f42f479e00a2b6ad24c5ef10ee31cdfb8972cec3dad7eb7"
+      },
+      {
+        "role": "runtime-object-store",
+        "image": "rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c",
+        "imageId": "sha256:76e467ade73b068c8ff814d870c37e6e4d704c95f9b40e7edca4d0ef06d458c1"
+      }
+    ],
+    "summaryFile": "yaji-release-0.2.0-rc.20261203-arm64.summary.json"
+  },
+  "harnessScripts": [
+    {
+      "path": "scripts/agent-client-e2e/run.sh",
+      "sha256": "f936532269b6550bbf396f33a1c76c8ef916dcb89dcdb30f547a9977323c175b",
+      "sizeBytes": 15236
+    },
+    {
+      "path": "scripts/agent-client-e2e/run-tls.sh",
+      "sha256": "cc913155e2c014a840096e1430c0da10b04dafd512d74be343a2f62fb255c002",
+      "sizeBytes": 34522
+    },
+    {
+      "path": "scripts/agent-client-e2e/prompt.md",
+      "sha256": "680798cbe4e8e23d24b82112319fa957a804b5147793a80eb6592bde0a49a8d5",
+      "sizeBytes": 8173
+    },
+    {
+      "path": "scripts/agent-client-e2e/oauth_login.py",
+      "sha256": "51f30c9a187e36ccbd2186d4d484e1b67201d4f1fc030ac65d309b80967a9b51",
+      "sizeBytes": 12557
+    },
+    {
+      "path": "scripts/agent-client-e2e/validate.py",
+      "sha256": "fd78ec5951f2f6adaf81f44e24e8aa3e9033176f9fb20ca6e916aa776460313c",
+      "sizeBytes": 24490
+    },
+    {
+      "path": "scripts/agent-client-e2e/sanitize.py",
+      "sha256": "8766914b7b6aacf72f50f4454abba1495b8fc0aaf77fc8ee09fc8dca8e9a1786",
+      "sizeBytes": 12974
+    },
+    {
+      "path": "scripts/agent-client-e2e/scan_secrets.py",
+      "sha256": "84138b58957a0a863b0a4e50cbdcbee3a3870cb148e2eb18be950e04e9538d92",
+      "sizeBytes": 3220
+    },
+    {
+      "path": "scripts/agent-client-e2e/record_candidate_metadata.py",
+      "sha256": "dbc36abad7cb55c2a734cb6e1cd026d592b8bee6ce4d33d643d63d5420bac247",
+      "sizeBytes": 20299
+    },
+    {
+      "path": "scripts/ga-lib.sh",
+      "sha256": "f726ad3f2e3c2ee11874571a861996e0feef7681d7ad919ad0c52f32752ba38c",
+      "sizeBytes": 39927
+    },
+    {
+      "path": "scripts/ga-isolated-stack.sh",
+      "sha256": "0200ff08cba6cd351340ba541c28671191d5466fe8363845ecbba562d6c0cfd8",
+      "sizeBytes": 4561
+    },
+    {
+      "path": "scripts/mcp-tls-proxy.sh",
+      "sha256": "865d68f5e6df03be3d565a60ce334af389166f3b46b4bc211f0cb27941e1eba3",
+      "sizeBytes": 65976
+    }
+  ],
+  "finishedAtUtc": "2026-12-03T09:22:55Z",
+  "results": {
+    "transport": "tls",
+    "clients": [
+      {
+        "client": "cc",
+        "evidence": "/Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-tls-final/cc",
+        "result": "PASS",
+        "clientVersion": "2.1.318 (Claude Code)",
+        "mcpProtocolVersion": "2025-11-25",
+        "instance": "yaji-p4-tls-3af8d50e",
+        "checksPassed": 13,
+        "checksFailed": 0,
+        "tlsEvidenceGate": null,
+        "checks": [
+          {
+            "id": "oauth-normal-consent",
+            "status": "PASS"
+          },
+          {
+            "id": "mcp-whoami",
+            "status": "PASS"
+          },
+          {
+            "id": "create-work-and-public",
+            "status": "PASS"
+          },
+          {
+            "id": "upload-single-put-grant",
+            "status": "PASS"
+          },
+          {
+            "id": "version-v100-published",
+            "status": "PASS"
+          },
+          {
+            "id": "resolve-and-anonymous-download-sha",
+            "status": "PASS"
+          },
+          {
+            "id": "issue-created",
+            "status": "PASS"
+          },
+          {
+            "id": "upload-multipart-put-grant",
+            "status": "PASS"
+          },
+          {
+            "id": "version-v101-published",
+            "status": "PASS"
+          },
+          {
+            "id": "issue-resolve-atomic",
+            "status": "PASS"
+          },
+          {
+            "id": "agent-claim-vs-db",
+            "status": "PASS"
+          },
+          {
+            "id": "no-legacy-upload",
+            "status": "PASS"
+          },
+          {
+            "id": "admin-tools-not-called",
+            "status": "PASS"
+          }
+        ],
+        "baseUrl": "https://127.0.0.1:52406",
+        "tls": {
+          "baseUrl": "https://127.0.0.1:52406",
+          "caSha256": "a3938af34d178b2ebafb6650e112c40afc137c3b557b43ee909cf165c0467e37",
+          "caTrustMode": "cafile",
+          "tlsVerificationDisabled": false,
+          "anonymousDownload": {
+            "urlScheme": "https",
+            "tlsVerified": true,
+            "tlsVersion": "TLSv1.3",
+            "status": 200
+          }
+        },
+        "oauth": {
+          "requestedScopes": [
+            "yaji:read",
+            "yaji:social",
+            "yaji:feedback",
+            "yaji:publish",
+            "yaji:admin"
+          ],
+          "resource": "https://127.0.0.1:52406/mcp",
+          "redirectHost": "localhost:56388",
+          "status": "PASS",
+          "exitCode": 0
+        },
+        "buildFacts": {
+          "path": "/tmp/yaji-agent-client-tls-e2e-20261203T090237Z/cc/build-facts.txt",
+          "present": true,
+          "raw": "client=cc\ntransport=tls\ncapturedAtUtc=2026-12-03T09:02:55Z\ncommit=f5fccd106fefd7a36384658eecf3f9a8dc84b42b\nbranch=candidate/remote-mcp-20261203\nworktreeDirtyFiles=23\ngaBinDir=/var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-tls-3af8d50e/bin\nyajidBinarySha256=5d58f7466c8ba57e123522ebbf2b1b242d3192fcc647acfe1ca36386599b1632\nyajidBinarySizeBytes=37278850\nyajidBuildInfoBegin\n/var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-tls-3af8d50e/bin/yajid: go1.27.1\n\tpath\tyaji/cmd/yajid\n\tmod\tyaji\t(devel)\t\n\tdep\tgithub.com/Azure/go-ntlmssp\tv0.0.0-20221128193559-754e69321358\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2\tv1.41.5\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/aws/protocol/eventstream\tv1.7.8\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/config\tv1.31.12\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/credentials\tv1.18.16\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/feature/ec2/imds\tv1.18.9\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/configsources\tv1.4.21\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/endpoints/v2\tv2.7.21\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/ini\tv1.8.3\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/v4a\tv1.4.22\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/accept-encoding\tv1.13.7\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/checksum\tv1.9.13\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/presigned-url\tv1.13.21\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/s3shared\tv1.19.21\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/s3\tv1.97.3\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/sso\tv1.29.6\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/ssooidc\tv1.35.1\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/sts\tv1.38.6\t\n\tdep\tgithub.com/aws/smithy-go\tv1.24.2\t\n\tdep\tgithub.com/go-asn1-ber/asn1-ber\tv1.5.7\t\n\tdep\tgithub.com/go-ldap/ldap/v3\tv3.4.10\t\n\tdep\tgithub.com/google/uuid\tv1.6.0\t\n\tdep\tgithub.com/jackc/pgpassfile\tv1.0.0\t\n\tdep\tgithub.com/jackc/pgservicefile\tv0.0.0-20240606120523-5a60cdf6a761\t\n\tdep\tgithub.com/jackc/pgx/v5\tv5.9.2\t\n\tdep\tgithub.com/jackc/puddle/v2\tv2.2.2\t\n\tdep\tgolang.org/x/crypto\tv0.43.0\t\n\tdep\tgolang.org/x/sync\tv0.22.0\t\n\tdep\tgolang.org/x/text\tv0.41.0\t\n\tbuild\t-buildmode=exe\n\tbuild\t-compiler=gc\n\tbuild\tCGO_ENABLED=1\n\tbuild\tCGO_CFLAGS=\n\tbuild\tCGO_CPPFLAGS=\n\tbuild\tCGO_CXXFLAGS=\n\tbuild\tCGO_LDFLAGS=\n\tbuild\tGOARCH=arm64\n\tbuild\tGOOS=darwin\n\tbuild\tGOARM64=v8.0\n\tbuild\tvcs=git\n\tbuild\tvcs.revision=f5fccd106fefd7a36384658eecf3f9a8dc84b42b\n\tbuild\tvcs.time=2026-12-03T08:29:33Z\n\tbuild\tvcs.modified=true\nyajidBuildInfoEnd\ncomposeImagesBegin\npostgres:16-alpine\nrustfs/rustfs:1.0.7\ncomposeImagesEnd\ntlsOrigin=https://127.0.0.1:52406\ntlsProject=yaji-mcp-tls-verify-03b051e7\ntlsHost=127.0.0.1\ncaSha256=865374c1092ccf7a0dedb8fbf64845181496d96565460d5cd43cece6bfaf15cc",
+          "client": "cc",
+          "transport": "tls",
+          "capturedAtUtc": "2026-12-03T09:02:55Z",
+          "commit": "f5fccd106fefd7a36384658eecf3f9a8dc84b42b",
+          "branch": "candidate/remote-mcp-20261203",
+          "worktreeDirtyFiles": "23",
+          "gaBinDir": "/var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-tls-3af8d50e/bin",
+          "yajidBinarySha256": "5d58f7466c8ba57e123522ebbf2b1b242d3192fcc647acfe1ca36386599b1632",
+          "yajidBinarySizeBytes": "37278850",
+          "tlsOrigin": "https://127.0.0.1:52406",
+          "tlsProject": "yaji-mcp-tls-verify-03b051e7",
+          "tlsHost": "127.0.0.1",
+          "caSha256": "865374c1092ccf7a0dedb8fbf64845181496d96565460d5cd43cece6bfaf15cc",
+          "yajidBuildInfo": [
+            "/var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-tls-3af8d50e/bin/yajid: go1.27.1",
+            "\tpath\tyaji/cmd/yajid",
+            "\tmod\tyaji\t(devel)\t",
+            "\tdep\tgithub.com/Azure/go-ntlmssp\tv0.0.0-20221128193559-754e69321358\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2\tv1.41.5\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/aws/protocol/eventstream\tv1.7.8\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/config\tv1.31.12\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/credentials\tv1.18.16\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/feature/ec2/imds\tv1.18.9\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/configsources\tv1.4.21\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/endpoints/v2\tv2.7.21\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/ini\tv1.8.3\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/v4a\tv1.4.22\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/accept-encoding\tv1.13.7\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/checksum\tv1.9.13\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/presigned-url\tv1.13.21\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/s3shared\tv1.19.21\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/s3\tv1.97.3\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/sso\tv1.29.6\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/ssooidc\tv1.35.1\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/sts\tv1.38.6\t",
+            "\tdep\tgithub.com/aws/smithy-go\tv1.24.2\t",
+            "\tdep\tgithub.com/go-asn1-ber/asn1-ber\tv1.5.7\t",
+            "\tdep\tgithub.com/go-ldap/ldap/v3\tv3.4.10\t",
+            "\tdep\tgithub.com/google/uuid\tv1.6.0\t",
+            "\tdep\tgithub.com/jackc/pgpassfile\tv1.0.0\t",
+            "\tdep\tgithub.com/jackc/pgservicefile\tv0.0.0-20240606120523-5a60cdf6a761\t",
+            "\tdep\tgithub.com/jackc/pgx/v5\tv5.9.2\t",
+            "\tdep\tgithub.com/jackc/puddle/v2\tv2.2.2\t",
+            "\tdep\tgolang.org/x/crypto\tv0.43.0\t",
+            "\tdep\tgolang.org/x/sync\tv0.22.0\t",
+            "\tdep\tgolang.org/x/text\tv0.41.0\t",
+            "\tbuild\t-buildmode=exe",
+            "\tbuild\t-compiler=gc",
+            "\tbuild\tCGO_ENABLED=1",
+            "\tbuild\tCGO_CFLAGS=",
+            "\tbuild\tCGO_CPPFLAGS=",
+            "\tbuild\tCGO_CXXFLAGS=",
+            "\tbuild\tCGO_LDFLAGS=",
+            "\tbuild\tGOARCH=arm64",
+            "\tbuild\tGOOS=darwin",
+            "\tbuild\tGOARM64=v8.0",
+            "\tbuild\tvcs=git",
+            "\tbuild\tvcs.revision=f5fccd106fefd7a36384658eecf3f9a8dc84b42b",
+            "\tbuild\tvcs.time=2026-12-03T08:29:33Z",
+            "\tbuild\tvcs.modified=true"
+          ],
+          "composeImages": [
+            "postgres:16-alpine",
+            "rustfs/rustfs:1.0.7"
+          ]
+        },
+        "tlsFacts": {
+          "preflightPass": true,
+          "handshake": {
+            "ok": true,
+            "tlsVersion": "TLSv1.3",
+            "cipher": "TLS_AES_256_GCM_SHA384",
+            "serverCertificateVerified": true,
+            "subjectAltName": [
+              "127.0.0.1",
+              "127.0.0.1"
+            ],
+            "notAfter": "Jan  2 09:02:40 2027 GMT"
+          },
+          "systemRootsVerification": {
+            "verified": false,
+            "expected": true,
+            "verifyMessage": "unable to get local issuer certificate"
+          },
+          "plaintextProbe": {
+            "attempted": true,
+            "plaintextStatus": 400,
+            "plaintextRejected": true
+          },
+          "caSha256": "a3938af34d178b2ebafb6650e112c40afc137c3b557b43ee909cf165c0467e37"
+        },
+        "edgeTraffic": {
+          "rawBytes": 6904,
+          "lines": 76,
+          "redactionHits": 0,
+          "mcpRequests": 28,
+          "mcpRequests200": 22,
+          "ingressPuts": 5,
+          "ingressPuts200": 5,
+          "distAnonymousGets": 1,
+          "distAnonymousGets200": 1,
+          "oauthGets": 1
+        },
+        "residual": {
+          "instance": "yaji-p4-tls-3af8d50e",
+          "containers": 0,
+          "networks": 0,
+          "volumes": 0
+        }
+      },
+      {
+        "client": "codex",
+        "evidence": "/Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-tls-final/codex",
+        "result": "PASS",
+        "clientVersion": "codex-cli 0.173.0",
+        "mcpProtocolVersion": "2025-06-18",
+        "instance": "yaji-p4-tls-63f16aab",
+        "checksPassed": 13,
+        "checksFailed": 0,
+        "tlsEvidenceGate": null,
+        "checks": [
+          {
+            "id": "oauth-normal-consent",
+            "status": "PASS"
+          },
+          {
+            "id": "mcp-whoami",
+            "status": "PASS"
+          },
+          {
+            "id": "create-work-and-public",
+            "status": "PASS"
+          },
+          {
+            "id": "upload-single-put-grant",
+            "status": "PASS"
+          },
+          {
+            "id": "version-v100-published",
+            "status": "PASS"
+          },
+          {
+            "id": "resolve-and-anonymous-download-sha",
+            "status": "PASS"
+          },
+          {
+            "id": "issue-created",
+            "status": "PASS"
+          },
+          {
+            "id": "upload-multipart-put-grant",
+            "status": "PASS"
+          },
+          {
+            "id": "version-v101-published",
+            "status": "PASS"
+          },
+          {
+            "id": "issue-resolve-atomic",
+            "status": "PASS"
+          },
+          {
+            "id": "agent-claim-vs-db",
+            "status": "PASS"
+          },
+          {
+            "id": "no-legacy-upload",
+            "status": "PASS"
+          },
+          {
+            "id": "admin-tools-not-called",
+            "status": "PASS"
+          }
+        ],
+        "baseUrl": "https://127.0.0.1:53228",
+        "tls": {
+          "baseUrl": "https://127.0.0.1:53228",
+          "caSha256": "08d6a05932a36ebcf2f5e8c8a6a71e80d9d71f400ecba485650889f8fa56f94d",
+          "caTrustMode": "cafile",
+          "tlsVerificationDisabled": false,
+          "anonymousDownload": {
+            "urlScheme": "https",
+            "tlsVerified": true,
+            "tlsVersion": "TLSv1.3",
+            "status": 200
+          }
+        },
+        "oauth": {
+          "requestedScopes": [
+            "yaji:read",
+            "yaji:social",
+            "yaji:feedback",
+            "yaji:publish"
+          ],
+          "resource": "https://127.0.0.1:53228/mcp",
+          "redirectHost": "127.0.0.1:53304",
+          "status": "PASS",
+          "exitCode": 0
+        },
+        "buildFacts": {
+          "path": "/tmp/yaji-agent-client-tls-e2e-20261203T090237Z/codex/build-facts.txt",
+          "present": true,
+          "raw": "client=codex\ntransport=tls\ncapturedAtUtc=2026-12-03T09:13:37Z\ncommit=f5fccd106fefd7a36384658eecf3f9a8dc84b42b\nbranch=candidate/remote-mcp-20261203\nworktreeDirtyFiles=25\ngaBinDir=/var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-tls-63f16aab/bin\nyajidBinarySha256=5d58f7466c8ba57e123522ebbf2b1b242d3192fcc647acfe1ca36386599b1632\nyajidBinarySizeBytes=37278850\nyajidBuildInfoBegin\n/var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-tls-63f16aab/bin/yajid: go1.27.1\n\tpath\tyaji/cmd/yajid\n\tmod\tyaji\t(devel)\t\n\tdep\tgithub.com/Azure/go-ntlmssp\tv0.0.0-20221128193559-754e69321358\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2\tv1.41.5\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/aws/protocol/eventstream\tv1.7.8\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/config\tv1.31.12\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/credentials\tv1.18.16\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/feature/ec2/imds\tv1.18.9\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/configsources\tv1.4.21\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/endpoints/v2\tv2.7.21\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/ini\tv1.8.3\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/v4a\tv1.4.22\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/accept-encoding\tv1.13.7\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/checksum\tv1.9.13\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/presigned-url\tv1.13.21\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/s3shared\tv1.19.21\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/s3\tv1.97.3\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/sso\tv1.29.6\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/ssooidc\tv1.35.1\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/sts\tv1.38.6\t\n\tdep\tgithub.com/aws/smithy-go\tv1.24.2\t\n\tdep\tgithub.com/go-asn1-ber/asn1-ber\tv1.5.7\t\n\tdep\tgithub.com/go-ldap/ldap/v3\tv3.4.10\t\n\tdep\tgithub.com/google/uuid\tv1.6.0\t\n\tdep\tgithub.com/jackc/pgpassfile\tv1.0.0\t\n\tdep\tgithub.com/jackc/pgservicefile\tv0.0.0-20240606120523-5a60cdf6a761\t\n\tdep\tgithub.com/jackc/pgx/v5\tv5.9.2\t\n\tdep\tgithub.com/jackc/puddle/v2\tv2.2.2\t\n\tdep\tgolang.org/x/crypto\tv0.43.0\t\n\tdep\tgolang.org/x/sync\tv0.22.0\t\n\tdep\tgolang.org/x/text\tv0.41.0\t\n\tbuild\t-buildmode=exe\n\tbuild\t-compiler=gc\n\tbuild\tCGO_ENABLED=1\n\tbuild\tCGO_CFLAGS=\n\tbuild\tCGO_CPPFLAGS=\n\tbuild\tCGO_CXXFLAGS=\n\tbuild\tCGO_LDFLAGS=\n\tbuild\tGOARCH=arm64\n\tbuild\tGOOS=darwin\n\tbuild\tGOARM64=v8.0\n\tbuild\tvcs=git\n\tbuild\tvcs.revision=f5fccd106fefd7a36384658eecf3f9a8dc84b42b\n\tbuild\tvcs.time=2026-12-03T08:29:33Z\n\tbuild\tvcs.modified=true\nyajidBuildInfoEnd\ncomposeImagesBegin\npostgres:16-alpine\nrustfs/rustfs:1.0.7\ncomposeImagesEnd\ntlsOrigin=https://127.0.0.1:53228\ntlsProject=yaji-mcp-tls-verify-6eb1914a\ntlsHost=127.0.0.1\ncaSha256=1b8c73c49b8f88743e4ea470e07f0ae362cb8c1126973ff82fa7c2aa8debd070",
+          "client": "codex",
+          "transport": "tls",
+          "capturedAtUtc": "2026-12-03T09:13:37Z",
+          "commit": "f5fccd106fefd7a36384658eecf3f9a8dc84b42b",
+          "branch": "candidate/remote-mcp-20261203",
+          "worktreeDirtyFiles": "25",
+          "gaBinDir": "/var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-tls-63f16aab/bin",
+          "yajidBinarySha256": "5d58f7466c8ba57e123522ebbf2b1b242d3192fcc647acfe1ca36386599b1632",
+          "yajidBinarySizeBytes": "37278850",
+          "tlsOrigin": "https://127.0.0.1:53228",
+          "tlsProject": "yaji-mcp-tls-verify-6eb1914a",
+          "tlsHost": "127.0.0.1",
+          "caSha256": "1b8c73c49b8f88743e4ea470e07f0ae362cb8c1126973ff82fa7c2aa8debd070",
+          "yajidBuildInfo": [
+            "/var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-tls-63f16aab/bin/yajid: go1.27.1",
+            "\tpath\tyaji/cmd/yajid",
+            "\tmod\tyaji\t(devel)\t",
+            "\tdep\tgithub.com/Azure/go-ntlmssp\tv0.0.0-20221128193559-754e69321358\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2\tv1.41.5\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/aws/protocol/eventstream\tv1.7.8\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/config\tv1.31.12\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/credentials\tv1.18.16\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/feature/ec2/imds\tv1.18.9\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/configsources\tv1.4.21\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/endpoints/v2\tv2.7.21\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/ini\tv1.8.3\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/v4a\tv1.4.22\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/accept-encoding\tv1.13.7\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/checksum\tv1.9.13\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/presigned-url\tv1.13.21\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/s3shared\tv1.19.21\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/s3\tv1.97.3\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/sso\tv1.29.6\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/ssooidc\tv1.35.1\t",
+            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/sts\tv1.38.6\t",
+            "\tdep\tgithub.com/aws/smithy-go\tv1.24.2\t",
+            "\tdep\tgithub.com/go-asn1-ber/asn1-ber\tv1.5.7\t",
+            "\tdep\tgithub.com/go-ldap/ldap/v3\tv3.4.10\t",
+            "\tdep\tgithub.com/google/uuid\tv1.6.0\t",
+            "\tdep\tgithub.com/jackc/pgpassfile\tv1.0.0\t",
+            "\tdep\tgithub.com/jackc/pgservicefile\tv0.0.0-20240606120523-5a60cdf6a761\t",
+            "\tdep\tgithub.com/jackc/pgx/v5\tv5.9.2\t",
+            "\tdep\tgithub.com/jackc/puddle/v2\tv2.2.2\t",
+            "\tdep\tgolang.org/x/crypto\tv0.43.0\t",
+            "\tdep\tgolang.org/x/sync\tv0.22.0\t",
+            "\tdep\tgolang.org/x/text\tv0.41.0\t",
+            "\tbuild\t-buildmode=exe",
+            "\tbuild\t-compiler=gc",
+            "\tbuild\tCGO_ENABLED=1",
+            "\tbuild\tCGO_CFLAGS=",
+            "\tbuild\tCGO_CPPFLAGS=",
+            "\tbuild\tCGO_CXXFLAGS=",
+            "\tbuild\tCGO_LDFLAGS=",
+            "\tbuild\tGOARCH=arm64",
+            "\tbuild\tGOOS=darwin",
+            "\tbuild\tGOARM64=v8.0",
+            "\tbuild\tvcs=git",
+            "\tbuild\tvcs.revision=f5fccd106fefd7a36384658eecf3f9a8dc84b42b",
+            "\tbuild\tvcs.time=2026-12-03T08:29:33Z",
+            "\tbuild\tvcs.modified=true"
+          ],
+          "composeImages": [
+            "postgres:16-alpine",
+            "rustfs/rustfs:1.0.7"
+          ]
+        },
+        "tlsFacts": {
+          "preflightPass": true,
+          "handshake": {
+            "ok": true,
+            "tlsVersion": "TLSv1.3",
+            "cipher": "TLS_AES_256_GCM_SHA384",
+            "serverCertificateVerified": true,
+            "subjectAltName": [
+              "127.0.0.1",
+              "127.0.0.1"
+            ],
+            "notAfter": "Jan  2 09:13:22 2027 GMT"
+          },
+          "systemRootsVerification": {
+            "verified": false,
+            "expected": true,
+            "verifyMessage": "unable to get local issuer certificate"
+          },
+          "plaintextProbe": {
+            "attempted": true,
+            "plaintextStatus": 400,
+            "plaintextRejected": true
+          },
+          "caSha256": "08d6a05932a36ebcf2f5e8c8a6a71e80d9d71f400ecba485650889f8fa56f94d"
+        },
+        "edgeTraffic": {
+          "rawBytes": 6383,
+          "lines": 71,
+          "redactionHits": 0,
+          "mcpRequests": 23,
+          "mcpRequests200": 22,
+          "ingressPuts": 5,
+          "ingressPuts200": 5,
+          "distAnonymousGets": 1,
+          "distAnonymousGets200": 1,
+          "oauthGets": 1
+        },
+        "residual": {
+          "instance": "yaji-p4-tls-63f16aab",
+          "containers": 0,
+          "networks": 0,
+          "volumes": 0
+        }
+      }
+    ],
+    "summaryJson": true,
+    "summaryMd": true,
+    "gitAtFinal": {
+      "head": "f5fccd106fefd7a36384658eecf3f9a8dc84b42b",
+      "headShort": "f5fccd1",
+      "branch": "candidate/remote-mcp-20261203",
+      "headSubject": "docs(verification): AR-2/AR-3/AR-5 gates pass; only AR-6 residual",
+      "worktreeDirty": true,
+      "worktreeDirtyCount": 25,
+      "productDirty": false,
+      "productDirtyEntries": [],
+      "productUntrackedEntries": [],
+      "productDiffStat": "",
+      "productDiffSha256": "",
+      "productClean": true,
+      "toolingDirtyEntries": [
+        {
+          "status": "M",
+          "path": "scripts/agent-client-e2e/README.md"
+        },
+        {
+          "status": "M",
+          "path": "scripts/agent-client-e2e/run-tls.sh"
+        },
+        {
+          "status": "M",
+          "path": "scripts/agent-client-e2e/run.sh"
+        },
+        {
+          "status": "M",
+          "path": "scripts/interruption-ar2.sh"
+        },
+        {
+          "status": "M",
+          "path": "scripts/mcp-tls-proxy.sh"
+        },
+        {
+          "status": "M",
+          "path": "scripts/mirror-live-verify.sh"
+        },
+        {
+          "status": "??",
+          "path": "scripts/agent-client-e2e/__pycache__/"
+        },
+        {
+          "status": "??",
+          "path": "scripts/agent-client-e2e/record_candidate_metadata.py"
+        },
+        {
+          "status": "??",
+          "path": "scripts/d3-final-fixture.sh"
+        }
+      ],
+      "docsDirtyEntries": [
+        {
+          "status": "M",
+          "path": "docs/verification/agent-cc-codex-2026-12-03/CANDIDATE-VERIFICATION.md"
+        },
+        {
+          "status": "M",
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/interruption/README.md"
+        },
+        {
+          "status": "M",
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/README.md"
+        },
+        {
+          "status": "M",
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/release-gate/README.md"
+        },
+        {
+          "status": "??",
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-final/"
+        },
+        {
+          "status": "??",
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-tls-final/"
+        },
+        {
+          "status": "??",
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/interruption/20261203T-final-0852Z/"
+        },
+        {
+          "status": "??",
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/mirror-live-final/"
+        },
+        {
+          "status": "??",
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/review/"
+        },
+        {
+          "status": "??",
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/a6tls-cc-20261203T090238Z/"
+        },
+        {
+          "status": "??",
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/a6tls-codex-20261203T091320Z/"
+        },
+        {
+          "status": "??",
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/final-f5fccd1/"
+        },
+        {
+          "status": "??",
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/final-same-package/"
+        },
+        {
+          "status": "??",
+          "path": "docs/verification/p1-remediation/integration-runs/candidate-final2-20261203082941/"
+        },
+        {
+          "status": "??",
+          "path": "docs/verification/p4/20261203T084429Z-qa/"
+        },
+        {
+          "status": "??",
+          "path": "docs/verification/p4/20261203T085254Z-qa/"
+        }
+      ],
+      "otherDirtyEntries": [],
+      "stagedDiffStat": "",
+      "allEntries": [
+        {
+          "status": "M",
+          "path": "docs/verification/agent-cc-codex-2026-12-03/CANDIDATE-VERIFICATION.md"
+        },
+        {
+          "status": "M",
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/interruption/README.md"
+        },
+        {
+          "status": "M",
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/README.md"
+        },
+        {
+          "status": "M",
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/release-gate/README.md"
+        },
+        {
+          "status": "M",
+          "path": "scripts/agent-client-e2e/README.md"
+        },
+        {
+          "status": "M",
+          "path": "scripts/agent-client-e2e/run-tls.sh"
+        },
+        {
+          "status": "M",
+          "path": "scripts/agent-client-e2e/run.sh"
+        },
+        {
+          "status": "M",
+          "path": "scripts/interruption-ar2.sh"
+        },
+        {
+          "status": "M",
+          "path": "scripts/mcp-tls-proxy.sh"
+        },
+        {
+          "status": "M",
+          "path": "scripts/mirror-live-verify.sh"
+        },
+        {
+          "status": "??",
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-final/"
+        },
+        {
+          "status": "??",
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-tls-final/"
+        },
+        {
+          "status": "??",
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/interruption/20261203T-final-0852Z/"
+        },
+        {
+          "status": "??",
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/mirror-live-final/"
+        },
+        {
+          "status": "??",
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/review/"
+        },
+        {
+          "status": "??",
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/a6tls-cc-20261203T090238Z/"
+        },
+        {
+          "status": "??",
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/a6tls-codex-20261203T091320Z/"
+        },
+        {
+          "status": "??",
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/final-f5fccd1/"
+        },
+        {
+          "status": "??",
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/final-same-package/"
+        },
+        {
+          "status": "??",
+          "path": "docs/verification/p1-remediation/integration-runs/candidate-final2-20261203082941/"
+        },
+        {
+          "status": "??",
+          "path": "docs/verification/p4/20261203T084429Z-qa/"
+        },
+        {
+          "status": "??",
+          "path": "docs/verification/p4/20261203T085254Z-qa/"
+        },
+        {
+          "status": "??",
+          "path": "scripts/agent-client-e2e/__pycache__/"
+        },
+        {
+          "status": "??",
+          "path": "scripts/agent-client-e2e/record_candidate_metadata.py"
+        },
+        {
+          "status": "??",
+          "path": "scripts/d3-final-fixture.sh"
+        }
+      ]
+    }
+  }
+}

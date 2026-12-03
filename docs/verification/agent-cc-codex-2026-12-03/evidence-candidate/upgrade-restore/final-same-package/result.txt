@@ -1,0 +1,53 @@
+# AR-6 最终同包升级/恢复/撤销复跑（task-10 / AR6-FINAL）
+
+- 结论：**PASS（同包主链路）**；FAIL 无；NOTE 见文末，均未写成 PASS。
+- 发行包（同一包贯穿安装/升级/备份/恢复/切流门禁/verify）：
+  - archive: `dist/yaji-release-0.2.0-rc.20261203-arm64.tar.gz`
+  - archive SHA-256: `24f74415de23cdcba1f88ec4c278fead4e8b4288119315a3156e9239f2ac6917`
+  - VERSION: `0.2.0-rc.20261203`，`git_commit=f5fccd106fefd7a36384658eecf3f9a8dc84b42b`，`git_dirty=0`
+  - 工作树 HEAD: `f5fccd106fefd7a36384658eecf3f9a8dc84b42b`
+  - app image: `yaji-app:0.2.0-rc.20261203` = `sha256:c7b117591fd786e7d03222cc5f09ccf669e100d558bb1ff3ae11a8c7b747478f`
+  - frontend image: `yaji-frontend:0.2.0-rc.20261203` = `sha256:cea2468f14e48c99dbbc9f9232bc67e7d93c1e7f509cd979338dd498ac41e8c3`
+  - 旧包：`0.1.0-oldfull`（`/tmp/relh/oldfull`，含 images.tar.gz；git_commit=09f16e8f294428087d5b5b228e29f022be2259e4，head=16）
+- 隔离实例：升级栈 `yaji-ar6-up-6f58a9`，恢复栈 `yaji-ar6-rest-003917`；均独立 compose project/卷/端口，未触碰 `yaji-ga`。
+
+## 分步结果
+
+| 步骤 | 结果 | 证据 | 关键断言/退出码 |
+|---|---|---|---|
+| 1a 完整旧包安装（head16） | **PASS** | [install-old-check.out](install-old-check.out)、[install-old.out](install-old.out)、[admin-init-old.out](admin-init-old.out) | oldfull 包 SHA256SUMS/镜像 ID/架构/compose 预检 PASS；安装 exit 0；实际 head=16/16；admin-init exit 0；运行镜像绑定 696f1ebe…/c2836410… |
+| 1b 升级到最终包 | **PASS** | [upgrade.out](upgrade.out)、[upgrade-evidence/](upgrade-evidence/) | upgrade.sh exit 0；迁移预检→备份→切换→健康→严格 verify-install（15 PASS/0 FAIL）；实际 head=17/17；运行 app `sha256:c7b117591fd786e7d03222cc5f09ccf669e100d558bb1ff3ae11a8c7b747478f`、frontend `sha256:cea2468f14e48c99dbbc9f9232bc67e7d93c1e7f509cd979338dd498ac41e8c3` 与包清单一致；旧→新版本 0.1.0-oldfull→0.2.0-rc.20261203 |
+| 1c 旧包回滚拒绝 | **PASS（预期拒绝）** | [rollback-refusal.out](rollback-refusal.out) | rollback.sh **exit 1**：`数据库实际 head=17 高于旧包可读 head=16；旧镜像不兼容新库，禁止回滚`；env 仍为新版本、栈保持健康 |
+| 2a 备份 + 全新实例恢复 | **PASS（数据恢复）/ NOTE-1** | [backup.out](backup.out)、[backup-metadata.json](backup-metadata.json)、[restore.out](restore.out) | backup.sh exit 0，head=17，works=5/versions=5/uploads=3，摘要校验通过；restore.sh 恢复到全新 project；单事务导入/RustFS 解包/启动成功；首次自动 verify-restore 仅 private_owner 检查因核验 Cookie 属主不匹配 FAIL（NOTE-1），数据/head/计数/对象检查全部 PASS |
+| 2b verify-restore / verify-install | **PASS** | [verify-restore.out](verify-restore.out)、[verify-restore.json](verify-restore.json)、[verify-install.out](verify-install.out)、[verify-owner-fixture-note.json](verify-owner-fixture-note.json) | 为“首个私有作品实际 owner”注入仅用于核验的隔离会话后，verify-restore **28 PASS/0 FAIL/0 INCOMPLETE**（head=17、5 版本/15 对象 SHA、5 表计数、私有 200/匿名 404、桶匿名拒绝）；verify-install **15 PASS/0 FAIL** |
+| 3 restore-cutover --execute | **PASS** | [cutover-dryrun.out](cutover-dryrun.out)、[cutover-execute.out](cutover-execute.out)、[cutover-report.txt](cutover-report.txt)、[db-before-cutover.txt](db-before-cutover.txt) | dry-run exit 0（未写库）；`--execute` exit 0；5 项变更（下架、转私、停用、审批 denied、admin_demote）均命中；事务提交；撤销后 activeSessions/activeAccessTokens/unconsumedCodes/activeDownloadTickets/activePreviewTickets/activePutGrants=**0**；head=17；report `result=PASS` |
+| 3b 切流后同版 verify-install | **PASS** | [verify-install-after-cutover.out](verify-install-after-cutover.out) | 同包 verify-install exit 0，15 PASS/0 FAIL（readiness/deps/SPA/预览/实例身份） |
+| 4 旧凭据/旧审批/旧管理员权限负控 | **PASS** | [post-cutover-negative-controls.json](post-cutover-negative-controls.json) | **20/20 PASS**：旧成员 Bearer/Cookie/MCP=401；旧 refresh/未消费授权码=invalid_grant；旧下载/预览票据=410；旧 PUT 授权经真实自签 TLS 反代恢复入口=401；旧管理员 Bearer/Cookie=401；降级管理员新登录 200 但 `/api/admin/overview`=403；旧审批 DB/API 均为 `denied`（不复活）；下架作品匿名 410；转私作品 404；停用账号登录 401；healthz=ok |
+| 5 收尾清理 | **PASS（见文末清理校验）** | 本文件末尾 | 清理升级/恢复 project 及卷、TLS 容器；`yaji-ga` 未动 |
+
+## PASS / FAIL / NOTE 汇总
+
+- **PASS**：旧完整包安装（head16）、同包升级（head17/镜像 ID/verify-install）、旧包回滚 head 门禁拒绝、备份、全新实例恢复、verify-restore（修正核验会话后 28 PASS）、verify-install（15 PASS）、restore-cutover dry-run+execute、切流后 verify-install（15 PASS）、20 项旧凭据/旧审批/旧管理员权限负控、清理。
+- **FAIL**：无（产品链路）；首次 restore.sh 自动 verify 的 private_owner 检查失败已于 NOTE-1 说明，不作为产品 PASS 依据，修正核验材料后独立 verify-restore 全 PASS。
+- **NOTE**：
+  1. **NOTE-1（核验材料）**：恢复实例中存在先前探针留下的私有作品，verify-restore 选择 `order by id limit 1` 的私有作品 owner 与本次备份的成员 Cookie 不一致，导致 restore.sh 自动 verify 的 `private_owner_200` FAIL；随后仅在该隔离恢复目标注入“该 owner 的 verify-only 会话”（[verify-owner-fixture-note.json](verify-owner-fixture-note.json)），独立复跑 verify-restore 28 PASS。该会话不参与负控/切流判定，切流时已被统一撤销。
+  2. **NOTE-2（任务描述版本差异）**：task-10 描述写 VERSION 绑定 `0755d40`，实际交付包与 lead 消息均为 `f5fccd1`（git_dirty=0）；本证据以实际包 `git_commit=f5fccd106fefd7a36384658eecf3f9a8dc84b42b` 为准。
+  3. **NOTE-3（AR-2 claim 修复）**：最终包按 lead 说明包含 AR-2 claim 恢复（短租约/启动清退），但本演练未单独注入 claim 崩溃/租约过期场景，**不对 AR-2 写 PASS**；本证据只覆盖 AR-6 同包升级/恢复/撤销。
+  4. **NOTE-4（唯一管理员降级）**：fixture 将唯一 admin 降级为 member（active_admins=0），用于验证“旧管理员权限不复活”；生产变更单需确保另有活跃管理员，否则切流后无管理员。
+  5. **NOTE-5（PUT grant fixture）**：为制造未消费 PUT 授权，升级/恢复 env 显式 `YAJI_UPLOAD_PUT_GRANT_ENABLED=true`；功能默认关闭的验收不在本证据重复声称。
+  6. **NOTE-6（切流后新会话）**：cutover 后为验证降级管理员/新成员正控创建了新会话（active_sessions=6），active OAuth tokens=0；这些是新登录，不属于旧凭据复活。
+  7. **NOTE-7（恢复后自动 verify）**：restore.sh 因上述核验材料 FAIL 以非零退出，但数据恢复本身完成；最终切流门禁与 verify-install 均基于修正后的核验材料 PASS。
+
+## 证据索引
+
+- 包身份/Rollback：[package-identity.txt](package-identity.txt)、[upgrade.out](upgrade.out)、[upgrade-evidence/](upgrade-evidence/)、[rollback-refusal.out](rollback-refusal.out)
+- 备份恢复：[backup.out](backup.out)、[backup-metadata.json](backup-metadata.json)、[restore.out](restore.out)、[verify-restore.out](verify-restore.out)、[verify-restore.json](verify-restore.json)、[verify-install.out](verify-install.out)
+- fixture/切流：[fixture-summary.json](fixture-summary.json)、[pre-revocation-controls.json](pre-revocation-controls.json)、[db-before-backup.txt](db-before-backup.txt)、[db-before-cutover.txt](db-before-cutover.txt)、[cutover-execute.out](cutover-execute.out)、[cutover-report.txt](cutover-report.txt)
+- 负控/切流后校验：[post-cutover-negative-controls.json](post-cutover-negative-controls.json)、[verify-install-after-cutover.out](verify-install-after-cutover.out)
+
+## 收尾清理校验（最终）
+
+- `docker compose ... down -v --remove-orphans`：升级栈 `yaji-ar6-up-6f58a9`、恢复栈 `yaji-ar6-rest-003917` 均 exit 0；TLS 负控容器已删除；残留容器/卷二次清理。
+- 清理后：`yaji-ar6*` 容器 **0**、卷 **0**、TLS 容器 **0**。
+- `yaji-ga` 5 个容器（app/frontend/mirror/rustfs/postgres）全部保持 `Up (healthy)`，未受本次演练影响；其他既有 project（yaji-p4-*、cloud-dev-*）未触碰。
+- `/tmp/ar6`（含 fixture 凭据、admin 密码、DB/S3/session 秘密）已删除；证据目录仅保留脱敏输出。

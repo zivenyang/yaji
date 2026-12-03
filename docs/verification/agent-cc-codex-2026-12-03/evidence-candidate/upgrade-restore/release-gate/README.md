@@ -1,3 +1,5 @@
+> **历史证据声明（2026-12-03 17:00）：** 本目录中“final-package/”“干净最终候选包（HEAD 09f16e8）”“完整候选包（HEAD 0755d40）”等记录绑定的是较早包（archive `a3ccfafa…`），已被最终包 `24f74415…`（gitCommit f5fccd1）覆盖；最终同包升级/回滚/恢复/切流证据以 [`../final-same-package/result.txt`](../final-same-package/result.txt) 为准。本目录保留作迭代对照，不得作为最终发布证据。
+
 # AR-6 发布脚本 head 门禁与恢复切流门禁（候选补证）
 
 - 时间：2026-12-03 14:0x–14:3x CST。
