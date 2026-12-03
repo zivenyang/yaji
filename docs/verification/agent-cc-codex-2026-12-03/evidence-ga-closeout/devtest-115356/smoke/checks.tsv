@@ -1,0 +1,11 @@
+TLS-HANDSHAKE	PASS	openssl s_client -brief
+TLS-VERSION	PASS	Protocol version: TLSv1.3
+HEALTHZ-200	PASS	status=200
+HEALTHZ-INSTANCE	PASS	instance=yaji-gapkg-61ad48b6
+MCP-401	PASS	status=401
+MCP-RESOURCE-METADATA	PASS	WWW-Authenticate resource_metadata
+MCP-EDGE-HEADER	PASS	request traversed edge
+OAUTH-RESOURCE-META	PASS	status=200
+OAUTH-RESOURCE-URL	PASS	resource=https://127.0.0.1:62612/mcp
+RUSTFS-NOT-PUBLISHED	PASS	no host port for rustfs
+ANON-PKG-DENIED	PASS	status=404

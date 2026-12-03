@@ -92,6 +92,7 @@ upload_incomplete
 upload_not_found
 upload_not_pending
 upload_not_ready
+upload_object_reclaimed
 upload_part_mismatch
 upload_size_mismatch
 upload_too_large

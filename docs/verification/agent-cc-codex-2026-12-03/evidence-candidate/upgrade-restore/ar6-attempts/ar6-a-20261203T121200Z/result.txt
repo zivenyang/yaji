@@ -1,0 +1,26 @@
+# AR-6 恢复/切流隔离演练结果（head16 / a-20261203T121200Z）
+
+- 结论：**FAIL/BLOCKED**（退出码 1；未完成部分不得写成 PASS）
+- 包：`/tmp/relh/oldfull`（VERSION=0.1.0-oldfull）
+- 隔离 project：source=`yaji-ar6a-src-bcbdd8` restore=`yaji-ar6a-rest-bac2ad`
+- 失败现场：compose project 已由 trap 清理；日志保留在 logs/。
+
+## 最近命令日志
+```
+[2026-12-03T12:12:00Z] run head16 project=yaji-ar6a-src-bcbdd8 restore=yaji-ar6a-rest-bac2ad newrest=yaji-ar6a-newrest-a23ec0
+[2026-12-03T12:12:00Z] bash /tmp/relh/oldfull/install.sh --env /tmp/ar6-drill-a-20261203T121200Z/source.env --project yaji-ar6a-src-bcbdd8 --check
+PASS  install-source-check（exit 0）
+[2026-12-03T12:12:02Z] bash /tmp/relh/oldfull/install.sh --env /tmp/ar6-drill-a-20261203T121200Z/source.env --project yaji-ar6a-src-bcbdd8
+PASS  install-source（exit 0）
+PASS  source 安装完成 head=16 appImage=sha256:696f1ebe26d95029b7b79adc59d4463cef02489bf0b814b7e7cc9b3c1f5178ff
+[2026-12-03T12:12:23Z] docker exec -e YAJI_DEV_PASSWORD=<redacted> yaji-ar6a-src-bcbdd8-app-1 /app/yaji-seed
+PASS  seed yaji-ar6a-src-bcbdd8
+[2026-12-03T12:12:25Z] python3 /Users/yangziwen/workspace/git/zivenyang/yaji/deploy/release/ar6-fixture.py bulk --env /tmp/ar6-drill-a-20261203T121200Z/source.env --state /tmp/ar6-drill-a-20261203T121200Z/state.json --evidence /Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-a-20261203T121200Z --works 200
+PASS  fixture-bulk（exit 0）
+[2026-12-03T12:13:36Z] compose yaji-ar6a-src-bcbdd8 /tmp/ar6-drill-a-20261203T121200Z/source.env /tmp/relh/oldfull up -d --force-recreate app frontend
+PASS  recreate-manual-yaji-ar6a-src-bcbdd8（exit 0）
+[2026-12-03T12:13:48Z] python3 /Users/yangziwen/workspace/git/zivenyang/yaji/deploy/release/ar6-fixture.py governance --env /tmp/ar6-drill-a-20261203T121200Z/source.env --state /tmp/ar6-drill-a-20261203T121200Z/state.json --evidence /Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-a-20261203T121200Z
+PASS  fixture-governance（exit 0）
+[2026-12-03T12:13:49Z] bash /tmp/relh/oldfull/backup.sh --env /tmp/ar6-drill-a-20261203T121200Z/source.env --out /tmp/ar6-drill-a-20261203T121200Z/backup --project yaji-ar6a-src-bcbdd8
+PASS  backup（exit 0）
+```

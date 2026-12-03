@@ -6,16 +6,29 @@ package notifications
 // notification_outbox；提交后由 Dispatch 幂等投递到 notifications。投递失败
 // 只更新 attempts/next_attempt_at，不改变业务终态；同一 dedupe_key 唯一，
 // 重投不会产生重复通知。不引入外部队列。
+//
+// 投递前可见性复核（AR-5）：
+//   - 带 issue_id 的通知在 Emit 前用读取侧同一策略（issuevis → policy.EvaluateIssue）
+//     复核接收者“当前”能否读该 Issue；
+//   - 依赖故障（读事实失败）→ 保持可重试（failed + 指数退避），不得投递；
+//   - 确定不可读（Issue/作品/账号不存在、账号非 active、策略拒绝）→ suppressed，
+//     不产生 notifications 行，因此正文/对象引用/未读计数都不会侧漏；
+//   - suppressed 是终态，历史事件不因之后恢复可见而批量重投（与 plan §2.5 一致）。
+//
+// 不带 issue_id 的通知（下架/恢复/申诉裁决等作品级通知）沿用既有投递语义，
+// 读取侧也未对其做 Issue 过滤；本文件的复核范围只覆盖 Issue 通知。
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"yaji/internal/db"
 	"yaji/internal/ids"
+	"yaji/internal/notifications/issuevis"
 )
 
 // OutboxRow 是待投递通知。
@@ -59,8 +72,51 @@ func Enqueue(ctx context.Context, store *db.Store, e Event) error {
 	return nil
 }
 
+// issueDeliverable 在投递前复核接收者当前能否读该 Issue。
+//
+// 返回 (suppress, reason, err)：
+//   - err != nil：事实读取依赖故障，调用方必须保留可重试，不得投递；
+//   - suppress=true：确定不可读，调用方标记 suppressed（终态），不得投递；
+//   - 其余：可投递。
+func issueDeliverable(ctx context.Context, store *db.Store, row *OutboxRow) (bool, string, error) {
+	issueID := ""
+	if row.IssueID != nil {
+		issueID = strings.TrimSpace(*row.IssueID)
+	}
+	if issueID == "" {
+		// 非 Issue 通知沿用既有投递语义（读取侧同样不做 Issue 过滤）。
+		return false, "", nil
+	}
+	viewer, active, err := issuevis.ViewerForUser(ctx, store, row.UserID)
+	if err != nil {
+		return false, "", fmt.Errorf("复核通知接收者账号失败: %w", err)
+	}
+	if !active {
+		// 账号不存在或非 active：确定不可读，抑制且不落通知。
+		return true, "recipient_inactive", nil
+	}
+	d, err := issuevis.Evaluate(ctx, store, viewer, issueID)
+	if errors.Is(err, issuevis.ErrNotFound) {
+		return true, "target_not_found", nil
+	}
+	if err != nil {
+		return false, "", fmt.Errorf("复核通知目标可见性失败: %w", err)
+	}
+	if !d.Allowed {
+		reason := "issue_not_readable"
+		if d.ErrorCode != "" {
+			reason += ":" + d.ErrorCode
+		}
+		return true, reason, nil
+	}
+	return false, "", nil
+}
+
 // Dispatch 投递到期通知并返回本次成功/失败数。单实例进程内调用；
 // notifications 的 dedupe_key 唯一索引保证重投幂等。
+//
+// Issue 通知在 Emit 前复核接收者当前可读性（见文件头）；确定不可读的登记
+// 置 suppressed（终态），依赖故障置 failed + 退避，二者都不会产生通知行。
 func Dispatch(ctx context.Context, store *db.Store, limit int) (sent, failed int, err error) {
 	if store == nil {
 		return 0, 0, fmt.Errorf("notifications.Dispatch: store 为空")
@@ -77,6 +133,22 @@ func Dispatch(ctx context.Context, store *db.Store, limit int) (sent, failed int
 	}
 	for i := range rows {
 		row := &rows[i]
+		suppress, reason, checkErr := issueDeliverable(ctx, store, row)
+		if checkErr != nil {
+			failed++
+			if uerr := markOutboxRetry(ctx, store, row.ID, checkErr.Error()); uerr != nil {
+				return sent, failed, fmt.Errorf("更新待投递通知失败状态失败: %w", uerr)
+			}
+			continue
+		}
+		if suppress {
+			if _, uerr := store.Exec(ctx, `update notification_outbox
+				set status='suppressed', suppressed_at=now(), last_error=$2
+				where id=$1`, row.ID, reason); uerr != nil {
+				return sent, failed, fmt.Errorf("标记通知抑制状态失败: %w", uerr)
+			}
+			continue
+		}
 		var payload map[string]any
 		_ = json.Unmarshal(row.Payload, &payload)
 		emitErr := Emit(ctx, store, Event{
@@ -85,12 +157,7 @@ func Dispatch(ctx context.Context, store *db.Store, limit int) (sent, failed int
 		})
 		if emitErr != nil {
 			failed++
-			_, uerr := store.Exec(ctx, `update notification_outbox
-				set status='failed', attempts=attempts+1,
-				    next_attempt_at=now() + make_interval(secs => least(3600, 15 * power(2, attempts))),
-				    last_error=$2
-				where id=$1`, row.ID, emitErr.Error())
-			if uerr != nil {
+			if uerr := markOutboxRetry(ctx, store, row.ID, emitErr.Error()); uerr != nil {
 				return sent, failed, fmt.Errorf("更新待投递通知失败状态失败: %w", uerr)
 			}
 			continue
@@ -101,6 +168,16 @@ func Dispatch(ctx context.Context, store *db.Store, limit int) (sent, failed int
 		sent++
 	}
 	return sent, failed, nil
+}
+
+// markOutboxRetry 把一条待投递通知记为可重试失败（指数退避，上限 1h）。
+func markOutboxRetry(ctx context.Context, store *db.Store, rowID, msg string) error {
+	_, err := store.Exec(ctx, `update notification_outbox
+		set status='failed', attempts=attempts+1,
+		    next_attempt_at=now() + make_interval(secs => least(3600, 15 * power(2, attempts))),
+		    last_error=$2
+		where id=$1`, rowID, msg)
+	return err
 }
 
 // DispatchEvery 在后台按 interval 投递，直到 ctx 取消；单实例串行。

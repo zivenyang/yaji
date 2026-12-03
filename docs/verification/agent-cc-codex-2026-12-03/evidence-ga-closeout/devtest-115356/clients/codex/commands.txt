@@ -1,0 +1,210 @@
+[001] MCP yaji:yaji_whoami args={}
+[002] BASH Bash command=/bin/bash -lc "set -euo pipefail
+pwd -P
+ls -A
+mkdir -p pkg-v100
+cat >pkg-v100/index.html <<'HTML'
+<"'!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>雅集发布验收</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main>
+    <h1>雅集发布验收</h1>
+    <p>此页面与样式一起打包，离线也能阅读。</p>
+  </main>
+</body>
+</html>
+HTML
+cat >pkg-v100/style.css <<'"'CSS'
+body { margin: 2rem; background: #faf8f3; color: #242527; font: 1rem/1.55 system-ui, sans-serif; }
+main { max-width: 42rem; margin: 0 auto; }
+CSS
+cat >pkg-v100/README.md <<'MD'
+# 雅集发布验收
+
+这是 v1.0.0 的离线站点。用浏览器打开根目录的 index.html 即可；样式来自同目录的 style.css。
+MD
+cd pkg-v100
+zip -X -q ../package-v1.0.0.zip README.md index.html style.css
+unzip -l ../package-v1.0.0.zip
+cd ..
+python3 - <<'PY'
+from pathlib import Path
+from zipfile import ZipFile
+p=Path('package-v1.0.0.zip')
+assert p.read_bytes()[:4] == b'PK\\x03\\x04'
+with ZipFile(p) as z:
+    assert z.namelist() == ['README.md','index.html','style.css'] and z.testzip() is None
+    html=z.read('index.html').decode()
+    assert 'href=\"./style.css\"' in html and 'http://' not in html and 'https://' not in html
+
+…<truncated 112 chars>
+[003] MCP yaji:yaji_create_work args={"title": "GA Closeout codex 20261203T195602", "kind": "site", "summary": "离线静态站点，用于验收 ZIP 整包与分片上传、固定版本匿名下载和 Issue 关联修复版关闭。", "idempotency_key": "codex-20261203T195602-create-site"}
+[004] MCP yaji:yaji_create_upload args={"filename": "package-v1.0.0.zip", "size": 855, "sha256": "ed0c5fa3ee122e78597ed0d5c95b942d4cc914f05660de60c8e5878710720967", "mode": "single", "transferMode": "put_grant", "idempotency_key": "codex-20261203T195602-upload-100"}
+[005] BASH Bash command=/bin/bash -lc "set -euo pipefail
+python3 - <<'PY'
+import json
+from pathlib import Path
+p=Path('raw.jsonl')
+print('Run output bytes:',p.stat().st_size)
+for line in p.open():
+    try: e=json.loads(line)
+    except ValueError: continue
+    i=e.get('item') or {}
+    if i.get('type')=='mcp_tool_call' and i.get('tool')=='yaji_create_upload' and i.get('result'):
+        r=i['result']; print('MCP response envelope:',list(r) if isinstance(r,dict) else type(r).__name__)
+        if isinstance(r,dict):
+            for x in r.get('content',[]): print('Content shape:',list(x),'type:',x.get('type'))
+        break
+PY"
+[006] BASH Bash command=/bin/bash -lc "set -euo pipefail
+python3 - <<'PY'
+import json
+for line in open('raw.jsonl'):
+    try: i=json.loads(line).get('item',{})
+    except ValueError: continue
+    if i.get('tool')=='yaji_create_upload' and i.get('result'):
+        print('Matched tool fields:',sorted(i)); print('Arguments shape:', type(i.get('arguments')).__name__); print('Text JSON keys:', sorted(json.loads(i['result']['content'][0]['text']))); break
+PY"
+[007] BASH Bash command=/bin/bash -lc "set -euo pipefail
+cat >put-from-grant.sh <<'BASH'
+#"'!/bin/bash
+set +x
+set -euo pipefail
+umask 077
+upload=$1; slot=$2
+if [[ $slot == single ]]; then
+  grant=grant-single.json; payload=package-v1.0.0.zip
+else
+  [[ $slot =~ ''^[1-9][0-9]*$ ]]
+  grant=grant-part-$slot.json; payload=part-$((slot-1))
+fi
+trap '"'rm -f -- \""'$grant"'"' EXIT
+trap 'exit 1' HUP INT TERM
+# Copy only this grant tool's original JSON text from the local MCP run output.
+python3 - \""'$upload" "$slot" "$grant" <<'"'PY'
+import json, os, sys, time
+u,s,path=sys.argv[1:]
+for _ in range(30):
+    text=None
+    with open('raw.jsonl',encoding='utf-8') as f:
+        for line in f:
+            try: i=json.loads(line).get('item') or {}
+            except ValueError: continue
+            if i.get('server')"'!='"'yaji' or i.get('tool')"'!='"'yaji_issue_upload_grant' or not i.get('result'): continue
+            args=i['arguments']; args=json.loads(args) if isinstance(args,str) else args
+            if args.get('uploadId')"'!=u or args.get('"'partNo')"'!=(None if s=='"'single' else int(s)): continue
+            text=next((x['text'] for x in i['result']['content'] if x.get('type')=='text'),None)
+    if text is not
+…<truncated 2144 chars>
+[008] MCP yaji:yaji_issue_upload_grant args={"uploadId": "up_jg2bkimknulnm56obo40"}
+[009] BASH Bash command=/bin/bash -lc 'bash ./put-from-grant.sh up_jg2bkimknulnm56obo40 single && test ! -e grant-single.json'
+[010] MCP yaji:yaji_complete_upload args={"uploadId": "up_jg2bkimknulnm56obo40", "sha256": "ed0c5fa3ee122e78597ed0d5c95b942d4cc914f05660de60c8e5878710720967", "size": 855, "idempotency_key": "codex-20261203T195602-complete-100"}
+[011] MCP yaji:yaji_create_version args={"workId": "wk_e3q9imsfqm8hgl3obqdg", "semver": "v1.0.0", "notes": "初版离线站点：HTML 入口、包内相对路径样式和阅读说明。", "uploadId": "up_jg2bkimknulnm56obo40", "idempotency_key": "codex-20261203T195602-version-100"}
+[012] MCP yaji:yaji_publish_version args={"workId": "wk_e3q9imsfqm8hgl3obqdg", "versionId": "ver_f513ee2rhp9188kv6350", "idempotency_key": "codex-20261203T195602-publish-100"}
+[013] MCP yaji:yaji_set_work_visibility args={"workId": "wk_e3q9imsfqm8hgl3obqdg", "visibility": "public", "idempotency_key": "codex-20261203T195602-public"}
+[014] MCP yaji:yaji_resolve_package args={"owner": "linjian", "slug": "ga-closeout-codex-20261203t195602", "versionOrTag": "1.0.0"}
+[015] BASH Bash command=/bin/bash -lc 'set -euo pipefail
+code=$(curl -q -sS --noproxy '"'*' --proto '=https' -o downloaded-v1.0.0.zip -w '%{http_code}' 'https://127.0.0.1:62612/api/packages/linjian/ga-closeout-codex-20261203t195602/1.0.0/dist')
+[[ "'$code == 200 ]]
+expected='"'sha256:288b54bcc0a6241fd1503a0b7295b24da2ee8be3bceae34f9270719af6c25ceb'
+actual="'$(shasum -a 256 downloaded-v1.0.0.zip | awk '"'{print "'$1}'"')
+bytes="'$(stat -f%z downloaded-v1.0.0.zip)
+printf '"'Anonymous GET: HTTP %s\\nExpected: %s (%d bytes)\\nActual:   %s (%d bytes)\\n' \""'$code" "$expected" 627 "$actual" "$bytes"
+[[ $actual == "${expected#sha256:}" && $bytes == 627 ]]
+printf '"'%s\\n' \""'$code" >download-get.status'
+[016] MCP yaji:yaji_create_issue args={"workId": "wk_e3q9imsfqm8hgl3obqdg", "title": "首页缺少可见的版本号，离线打开时无法区分版本", "body": "打开 v1.0.0 根目录的 index.html，首页只有站点说明，没有显示版本。请在修复版的首页显示版本号，并同步更新 README，使离线读者无需检查文件名即可辨认版本。", "visibility": "public", "versionContextId": "ver_f513ee2rhp9188kv6350", "idempotency_key": "codex-20261203T195602-issue"}
+[017] BASH Bash command=/bin/bash -lc "set -euo pipefail
+mkdir -p pkg-v101/assets
+cp pkg-v100/{README.md,index.html,style.css} pkg-v101/
+head -c 9437184 /dev/urandom >pkg-v101/assets/a.bin
+head -c 9437184 /dev/urandom >pkg-v101/assets/b.bin
+python3 - <<'PY'
+from pathlib import Path
+p=Path('pkg-v101/index.html')
+s=p.read_text(); h='<h1>雅集发布验收</h1>'; assert s.count(h)==1
+p.write_text(s.replace(h, h+'\\n    <p>当前版本：<strong>v1.0.1</strong></p>'))
+PY
+cat >pkg-v101/README.md <<'MD'
+# 雅集发布验收 v1.0.1
+
+修复 Issue #1：首页现在会显示当前版本号；离线打开 index.html 就能辨认版本，无需查阅文件名。
+样式仍来自同目录的 style.css。assets/ 中的两个二进制样本仅用于检验分片传输，不是页面运行所需的资源。
+MD
+cd pkg-v101
+zip -X -0 -q ../package-v1.0.1.zip README.md index.html style.css assets/a.bin assets/b.bin
+unzip -l ../package-v1.0.1.zip
+cd ..
+python3 - <<'PY'
+from pathlib import Path
+from zipfile import ZipFile, ZIP_STORED
+p=Path('package-v1.0.1.zip')
+with p.open('rb') as f: assert f.read(4)==b'PK\\x03\\x04'
+with ZipFile(p) as z:
+    assert z.namelist()==['README.md','index.html','style.css','assets/a.bin','assets/b.bin'] and z.testzip() is None
+    assert all(i.file_size<10*1024**2 and i.compress_type==ZIP_STORED for i in z.infolist())
+    assert sum(i.file_size for i in z.infolist())<100*1024**2
+ 
+…<truncated 413 chars>
+[018] MCP yaji:yaji_create_upload args={"filename": "package-v1.0.1.zip", "size": 18875732, "sha256": "c944751c69267a8edafe4483fcaf8040798d5160f6d6ca62565c353e5614dc75", "mode": "multipart", "partSize": 5242880, "transferMode": "put_grant", "idempotency_key": "codex-20261203T195602-upload-101"}
+[019] BASH Bash command=/bin/bash -lc "set -euo pipefail
+python3 - <<'PY'
+import hashlib
+from pathlib import Path
+p=Path('package-v1.0.1.zip'); total=0; joined=hashlib.sha256(); rows=[]
+with p.open('rb') as f:
+    for no,b in enumerate(iter(lambda: f.read(5242880),b''), 1):
+        name=f'part-{no-1}'
+        with open(name,'wb') as out: assert out.write(b)==len(b)
+        block=Path(name).read_bytes(); total+=len(block); joined.update(block)
+        rows.append(f'{no}\\t{name}\\t{len(block)}\\t{hashlib.sha256(block).hexdigest()}\\n')
+assert len(rows)==4 and total==p.stat().st_size==18875732
+assert joined.hexdigest()=='c944751c69267a8edafe4483fcaf8040798d5160f6d6ca62565c353e5614dc75'
+Path('parts.tsv').write_text(''.join(rows))
+PY
+cat parts.tsv"
+[020] MCP yaji:yaji_issue_upload_grant args={"uploadId": "up_9srcp0l11qbf8cp43ff0", "partNo": 1, "sha256": "550078d5c1c25d9fb715b0f5e94743cf7c16b0eb6db74d0062612ded884fc565"}
+[021] BASH Bash command=/bin/bash -lc 'bash ./put-from-grant.sh up_9srcp0l11qbf8cp43ff0 1 && test ! -e grant-part-1.json'
+[022] MCP yaji:yaji_issue_upload_grant args={"uploadId": "up_9srcp0l11qbf8cp43ff0", "partNo": 2, "sha256": "bd083868a66347a2f06f507c81e18f825fece1d584593c1b2d0425db786c4648"}
+[023] BASH Bash command=/bin/bash -lc 'bash ./put-from-grant.sh up_9srcp0l11qbf8cp43ff0 2 && test ! -e grant-part-2.json'
+[024] MCP yaji:yaji_issue_upload_grant args={"uploadId": "up_9srcp0l11qbf8cp43ff0", "partNo": 3, "sha256": "9660e7a726dba2e60c46fb5a712e95a856e2e0956fdc4764c72a259283d7d677"}
+[025] BASH Bash command=/bin/bash -lc 'bash ./put-from-grant.sh up_9srcp0l11qbf8cp43ff0 3 && test ! -e grant-part-3.json'
+[026] MCP yaji:yaji_issue_upload_grant args={"uploadId": "up_9srcp0l11qbf8cp43ff0", "partNo": 4, "sha256": "6e3fd63f866b90caafa41af3efb316cb36d1db507f65b49d8ce1350dbb0bfd2f"}
+[027] BASH Bash command=/bin/bash -lc 'bash ./put-from-grant.sh up_9srcp0l11qbf8cp43ff0 4 && test ! -e grant-part-4.json'
+[028] MCP yaji:yaji_complete_upload args={"uploadId": "up_9srcp0l11qbf8cp43ff0", "sha256": "c944751c69267a8edafe4483fcaf8040798d5160f6d6ca62565c353e5614dc75", "size": 18875732, "idempotency_key": "codex-20261203T195602-complete-101"}
+[029] MCP yaji:yaji_create_version args={"workId": "wk_e3q9imsfqm8hgl3obqdg", "semver": "v1.0.1", "notes": "fix #1：首页显示当前版本号 v1.0.1，README 同步说明；附两个 9 MiB 的离线分片传输样本。", "uploadId": "up_9srcp0l11qbf8cp43ff0", "idempotency_key": "codex-20261203T195602-version-101"}
+[030] MCP yaji:yaji_publish_version args={"workId": "wk_e3q9imsfqm8hgl3obqdg", "versionId": "ver_uhqaik5sc0q1h30nb740", "idempotency_key": "codex-20261203T195602-publish-101"}
+[031] MCP yaji:yaji_manage_issue args={"workId": "wk_e3q9imsfqm8hgl3obqdg", "action": "resolve", "number": 1, "fixedVersionId": "ver_uhqaik5sc0q1h30nb740", "idempotency_key": "codex-20261203T195602-resolve-1"}
+[032] MCP yaji:yaji_get_issue args={"workId": "wk_e3q9imsfqm8hgl3obqdg", "number": 1}
+[033] BASH Bash command=/bin/bash -lc "set -euo pipefail
+umask 077
+python3 - <<'PY'
+import hashlib, json, os
+from pathlib import Path
+from collections import defaultdict
+from zipfile import ZipFile
+
+names={'whoami','create_work','create_upload','complete_upload','create_version','publish_version','set_work_visibility','resolve_package','create_issue','manage_issue','get_issue'}
+events=defaultdict(list)
+with Path('raw.jsonl').open(encoding='utf-8') as feed:
+    for line in feed:
+        try: i=json.loads(line).get('item') or {}
+        except ValueError: continue
+        if i.get('server')"'!='"'yaji' or not i.get('result'): continue
+        name=i['tool'].removeprefix('yaji_')
+        if name not in names: continue
+        result=json.loads(next(x['text'] for x in i['result']['content'] if x.get('type')=='text'))
+        events[name].append(result['object'])
+
+def last(name): return events[name][-1]
+def sha(p): return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+
+auth=last('whoami'); user=auth['user']; scopes=auth['auth']['scopes']
+assert user['username']=='linjian' and user['role']=='member' and set(scopes)=={'yaji:read','yaji:social','yaji:feedback','yaji:publish'}
+w=last('create_work'); wid=w['id'];
+…<truncated 3869 chars>

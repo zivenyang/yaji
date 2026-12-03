@@ -20,6 +20,7 @@ import (
 
 	"yaji/internal/db"
 	"yaji/internal/storage"
+	"yaji/internal/uploadgc"
 )
 
 // retentionLockKey 是保留清理作业的 advisory lock key（与 analytics/GC 的 key 不同）。
@@ -102,6 +103,10 @@ type RetentionCategoryResult struct {
 	Remaining int64  `json:"remaining"`
 	Skipped   bool   `json:"skipped,omitempty"`
 	Error     string `json:"error,omitempty"`
+	// 上传类别额外记录暂存对象责任台账（与 API/CLI 共用 uploadgc 规则）。
+	OrphanCandidates int64 `json:"orphanCandidates,omitempty"`
+	OrphanDeleted    int64 `json:"orphanDeleted,omitempty"`
+	OrphanFailed     int64 `json:"orphanFailed,omitempty"`
 }
 
 // RetentionReport 是一次保留清理的完整报告（可 JSON 存档）。
@@ -360,8 +365,19 @@ type expiredUpload struct {
 func countExpiredUploads(ctx context.Context, store *db.Store, opts RetentionOptions, res *RetentionCategoryResult) error {
 	cutoff := opts.Now.Add(-opts.UploadGrace)
 	res.Cutoff = cutoff
-	return store.QueryRow(ctx,
-		`select count(*) from uploads where expires_at < $1 and status <> 'used'`, cutoff).Scan(&res.Candidates)
+	if err := store.QueryRow(ctx,
+		`select count(*) from uploads where expires_at < $1 and status <> 'used'`, cutoff).Scan(&res.Candidates); err != nil {
+		return err
+	}
+	// 暂存对象责任台账使用与执行阶段相同的可认领谓词；dry-run 只读计数。
+	orphans, err := (&uploadgc.Reclaimer{Store: store}).Run(ctx, uploadgc.Options{
+		DryRun: true, Limit: opts.Limit, Now: opts.Now,
+	})
+	if err != nil {
+		return fmt.Errorf("统计暂存对象台账失败: %w", err)
+	}
+	res.OrphanCandidates = orphans.Candidates
+	return nil
 }
 
 // cleanupUploads 先删上传临时对象/分片，再删数据库行；对象删除失败的会话保留待重试。
@@ -405,7 +421,21 @@ func cleanupUploads(ctx context.Context, store *db.Store, blob storage.Store, op
 	if err := store.QueryRow(ctx, `select count(*) from uploads where expires_at < $1 and status <> 'used'`, cutoff).Scan(&res.Remaining); err != nil {
 		return fmt.Errorf("统计剩余上传失败: %w", err)
 	}
+	// 暂存对象责任台账与 API 后台复扫/cleanup-uploads 共用同一认领/删除/复扫规则；
+	// 删除失败保留可重试记录，不计入会话行删除失败但仍使本次类别失败。
+	orphans, orphanErr := (&uploadgc.Reclaimer{Store: store, Blob: blob}).Run(ctx, uploadgc.Options{
+		Limit: opts.Limit, Now: opts.Now,
+	})
+	res.OrphanCandidates = orphans.Candidates
+	res.OrphanDeleted = orphans.Deleted
+	res.OrphanFailed = orphans.Failed
+	if orphanErr != nil {
+		res.Failed += orphans.Failed
+	}
 	if res.Failed > 0 {
+		if orphanErr != nil {
+			return fmt.Errorf("%d 个过期上传对象/暂存台账删除失败（责任已保留，下次重试）: %w", res.Failed, orphanErr)
+		}
 		return fmt.Errorf("%d 个过期上传对象删除失败（行已保留，下次重试）", res.Failed)
 	}
 	return nil
@@ -451,13 +481,16 @@ func deleteUploadObjects(ctx context.Context, store *db.Store, blob storage.Stor
 
 func retentionDetail(res *RetentionCategoryResult, opts RetentionOptions) string {
 	detail, _ := json.Marshal(map[string]any{
-		"dryRun":     opts.DryRun,
-		"cutoff":     res.Cutoff.UTC().Format(time.RFC3339),
-		"candidates": res.Candidates,
-		"deleted":    res.Deleted,
-		"failed":     res.Failed,
-		"remaining":  res.Remaining,
-		"limit":      opts.Limit,
+		"dryRun":           opts.DryRun,
+		"cutoff":           res.Cutoff.UTC().Format(time.RFC3339),
+		"candidates":       res.Candidates,
+		"deleted":          res.Deleted,
+		"failed":           res.Failed,
+		"remaining":        res.Remaining,
+		"limit":            opts.Limit,
+		"orphanCandidates": res.OrphanCandidates,
+		"orphanDeleted":    res.OrphanDeleted,
+		"orphanFailed":     res.OrphanFailed,
 	})
 	return string(detail)
 }

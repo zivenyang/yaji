@@ -91,6 +91,8 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 	go notifications.DispatchEvery(ctx, store, 5*time.Second)
 	// 清退超过短租约的上传完成冻结代次（进程未重启但完成处理者已消失）。
 	go application.API.ReleaseCompletionClaimsEvery(ctx, 30*time.Second)
+	// 无前台请求时也推进上传生命周期：暂存对象持久认领/复扫、过期授权与终态回执清理。
+	go application.API.RunUploadLifecycleEvery(ctx, 30*time.Second)
 
 	// 主站全局安全响应头覆盖 /api、/healthz、/mcp、/oauth 与 SPA；
 	// nginx 直接提供的 SPA HTML 需在 nginx 层重复配置（docs/security-baseline.md）。

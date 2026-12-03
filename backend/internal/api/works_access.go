@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -16,6 +17,7 @@ import (
 	"yaji/internal/ids"
 	"yaji/internal/model"
 	"yaji/internal/policy"
+	"yaji/internal/storage"
 )
 
 // ---------- 点赞 ----------
@@ -201,7 +203,14 @@ func (s *Server) handleVersionFile(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := s.readVersionFileBlob(r.Context(), *meta)
 	if err != nil {
-		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "file_not_found", "文件内容不存在"))
+		// AR-4：文件清单存在但对象缺失/损坏不是 404（path 不存在才是 404）。
+		// 对象不可用时返回 500，由 WriteError 强制 private,no-store，禁止共享缓存
+		// 缓存错误响应；恢复对象后下一请求即可正常取回（不留下公共错误缓存）。
+		if errors.Is(err, storage.ErrNotFound) {
+			httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "文件内容暂不可用"))
+			return
+		}
+		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "文件内容校验失败"))
 		return
 	}
 	if !utf8.Valid(data) {

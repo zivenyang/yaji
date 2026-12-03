@@ -1,0 +1,114 @@
+
+### read work-facts-wk_2nvh2e61kelntaec2ir0 rc=0 at=2026-12-03T12:07:57Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_2nvh2e61kelntaec2ir0'
+--out--
+private|2026-12-03 12:07:57.188915+00|clear|||0
+
+### read version-status-ver_h58b7g7rsot68mva5qv0 rc=0 at=2026-12-03T12:07:57Z
+--sql--
+select status from work_versions where id='ver_h58b7g7rsot68mva5qv0'
+--out--
+ready
+
+### read audit-success-33cfb82252cb rc=0 at=2026-12-03T12:07:57Z
+--sql--
+select count(*) from audit where action='version.publish' and target_id='ver_h58b7g7rsot68mva5qv0' and result='success'
+--out--
+0
+
+### read audit-success-a00db49d42d4 rc=0 at=2026-12-03T12:07:57Z
+--sql--
+select count(*) from audit where action='work.archive' and target_id='wk_2nvh2e61kelntaec2ir0' and result='success'
+--out--
+1
+
+### read work-facts-wk_kf025eq5ju8f7h15ug20 rc=0 at=2026-12-03T12:07:58Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_kf025eq5ju8f7h15ug20'
+--out--
+private|2026-12-03 12:07:57.956539+00|clear|||0
+
+### read version-status-ver_5n0ukgj7nn5imaed8ifg rc=0 at=2026-12-03T12:07:58Z
+--sql--
+select status from work_versions where id='ver_5n0ukgj7nn5imaed8ifg'
+--out--
+ready
+
+### read audit-success-87bfbe7c330b rc=0 at=2026-12-03T12:07:58Z
+--sql--
+select count(*) from audit where action='version.publish' and target_id='ver_5n0ukgj7nn5imaed8ifg' and result='success'
+--out--
+0
+
+### read audit-success-4c7a065eb200 rc=0 at=2026-12-03T12:07:58Z
+--sql--
+select count(*) from audit where action='work.archive' and target_id='wk_kf025eq5ju8f7h15ug20' and result='success'
+--out--
+1
+
+### read work-facts-wk_tuhjkpu69c8qfe3h6ir0 rc=0 at=2026-12-03T12:07:58Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_tuhjkpu69c8qfe3h6ir0'
+--out--
+private|2026-12-03 12:07:58.318644+00|clear|ver_uivj9ql2ca12dolp2bc0|ver_uivj9ql2ca12dolp2bc0|0
+
+### read version-status-ver_uivj9ql2ca12dolp2bc0 rc=0 at=2026-12-03T12:07:58Z
+--sql--
+select status from work_versions where id='ver_uivj9ql2ca12dolp2bc0'
+--out--
+published
+
+### read audit-success-81796c74a30f rc=0 at=2026-12-03T12:07:58Z
+--sql--
+select count(*) from audit where action='version.publish' and target_id='ver_uivj9ql2ca12dolp2bc0' and result='success'
+--out--
+1
+
+### read audit-success-5348ef307605 rc=0 at=2026-12-03T12:07:58Z
+--sql--
+select count(*) from audit where action='work.archive' and target_id='wk_tuhjkpu69c8qfe3h6ir0' and result='success'
+--out--
+1
+
+### read work-facts-wk_jsdvsmmbmn9umtbcld8g rc=0 at=2026-12-03T12:07:58Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_jsdvsmmbmn9umtbcld8g'
+--out--
+private|2026-12-03 12:07:58.666633+00|clear|||0
+
+### read version-status-ver_ir265o31i4fem5nnl1a0 rc=0 at=2026-12-03T12:07:58Z
+--sql--
+select status from work_versions where id='ver_ir265o31i4fem5nnl1a0'
+--out--
+ready
+
+### read audit-success-0e23c3afec12 rc=0 at=2026-12-03T12:07:58Z
+--sql--
+select count(*) from audit where action='version.publish' and target_id='ver_ir265o31i4fem5nnl1a0' and result='success'
+--out--
+0
+
+### read audit-success-647a73287cf1 rc=0 at=2026-12-03T12:07:59Z
+--sql--
+select count(*) from audit where action='work.archive' and target_id='wk_jsdvsmmbmn9umtbcld8g' and result='success'
+--out--
+1
+
+### read version-status-ver_3r9afvtbh06uc5qjkia0 rc=0 at=2026-12-03T12:07:59Z
+--sql--
+select status from work_versions where id='ver_3r9afvtbh06uc5qjkia0'
+--out--
+ready
+
+### read audit-success-2cada19adb14 rc=0 at=2026-12-03T12:07:59Z
+--sql--
+select count(*) from audit where action='version.publish' and target_id='ver_3r9afvtbh06uc5qjkia0' and result='success'
+--out--
+0
+
+### read audit-success-09e6afdcd0e6 rc=0 at=2026-12-03T12:07:59Z
+--sql--
+select count(*) from audit where action='version.publish' and target_id='ver_3r9afvtbh06uc5qjkia0' and result='success'
+--out--
+0

@@ -1,0 +1,13 @@
+PASS	PRE-TOOLS	docker compose/curl/openssl/python3(botocore)/go 可用
+PASS	PRE-BASELINE	git HEAD=dd3d6ae446f00fd187a9430edb84b82e4e328a2a branch=candidate/remote-mcp-20261203 dirtyFiles=65
+PASS	PRE-GOFMT	gofmt -l internal/registry internal/mirror 无输出
+PASS	PRE-GOVET	go vet ./internal/registry ./internal/mirror 通过
+PASS	PRE-GOBUILD	go build ./internal/registry ./internal/mirror 通过
+PASS	PRE-ISOLATION	独立 project=yaji-ar4-cache-8042e03a TLS=127.0.0.1:61146 subnet=10.207.35.0/24
+PASS	PRE-TLS-CERT	TLS 证书 SAN=yaji-ar4.test,preview.yaji-ar4.test,localhost,127.0.0.1 fp=53:01:9B:90:7A:5…
+PASS	PRE-STACK-UP	隔离 compose project=yaji-p4-ar4cache-e3f33831 app=61452 preview=61454
+PASS	PRE-STACK-ISOLATION	独立 project（非 yaji/yaji-ga）
+PASS	PRE-STACK-HEAD	迁移 head=19 count=19
+PASS	PRE-STACK-SEED	seed works=16 users=3
+PASS	PRE-BINARY	yajid source=worktree-build sha256=0c77a3d7d1645eae… size=37336114
+PASS	CLEANUP	隔离 project/卷/网络/端口已清理且无残留

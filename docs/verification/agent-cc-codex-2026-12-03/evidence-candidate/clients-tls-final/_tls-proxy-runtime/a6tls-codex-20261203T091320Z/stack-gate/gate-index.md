@@ -1,0 +1,1 @@
+| isolated-stack-tls | PASS | 0 | pass=5 fail=0 | /Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/a6tls-codex-20261203T091320Z/stack-gate/isolated-stack-tls |

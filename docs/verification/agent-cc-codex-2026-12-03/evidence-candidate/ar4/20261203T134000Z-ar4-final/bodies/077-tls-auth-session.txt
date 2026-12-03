@@ -1,0 +1,1 @@
+{"csrfToken":null,"instance":{"id":"yaji-p4-ar4cache-b525c583","mode":"intranet","registrationEnabled":true,"ldapEnabled":false,"oidcEnabled":false,"previewEnabled":true,"publishReview":"auto"},"user":null}

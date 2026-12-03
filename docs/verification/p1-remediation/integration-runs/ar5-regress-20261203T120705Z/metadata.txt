@@ -1,0 +1,13 @@
+runId=ar5-regress-20261203T120705Z
+isolation=1
+gitCommit=dd3d6ae446f00fd187a9430edb84b82e4e328a2a
+gitBranch=candidate/remote-mcp-20261203
+project=yaji-it-bf3582e1
+network=yaji-it-bf3582e1-net
+dbName=yaji_it_bf3582e1
+bucket=yaji-it-bf3582e1
+anonVolumes=0a88ab6f3d064868e14d1cf8c386906148455d824aff2f2b005859fd6c6d0773 378b62952fa30b8636e2a510a5f46c17805a2c40bb6733acce6e0d3dbbfff6d4
+pgPort=54557
+rustfsPort=54567
+testExit=1
+cleanupFailures=0

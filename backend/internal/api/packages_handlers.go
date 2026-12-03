@@ -643,9 +643,15 @@ func normalizePackagePath(r *http.Request) (owner, slug string, err error) {
 
 // writePackageRedirect 输出旧 slug 别名重定向：308 + Location，并带 JSON
 // redirectedTo 便于 API 客户端读取（api-contract §10.5）。
+//
+// AR-4：308 是导航重定向而不是公开字节/元数据成功表示；此前 requireReadableWork
+// 为匿名请求写入的 public, max-age=30 不能沿用到重定向上（否则共享缓存会缓存
+// 别名跳转）。重定向统一 private, no-store，与 Registry 别名行为一致；目标表示
+// 每次请求仍按当前策略重新判定。
 func writePackageRedirect(w http.ResponseWriter, redirect *packages.Redirect, suffix string) {
 	location := redirect.TargetPath() + suffix
 	w.Header().Set("Location", location)
+	httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
 	httpx.WriteJSON(w, http.StatusPermanentRedirect, map[string]any{
 		"redirectedTo": redirect.PackageName(),
 		"location":     location,

@@ -1,24 +1,36 @@
 #!/usr/bin/env bash
 # =============================================================================
-# 雅集恢复后自动核对（P4 GA / P0-01+P1-04 整改）：在全新 compose 项目上验证
-# 目标实例身份、健康、迁移 head、全量版本对象、P2/P3 数据与私有权限。
+# 雅集恢复后核对（AR-6 拆分：只读快照阶段 + 独立授权阶段）。
 #
-# P1-04 整改要点：
+# 阶段 1（默认，restore.sh 自动调用）：只读快照完整性
 #   - 目标 project/instance/healthz 顶层 status 必须匹配（status=ok，instance 与渲染配置一致）；
-#   - verify-storage 全量版本清单：任一 noArtifacts/缺件/引用漂移/预算耗尽 → 不得 PASS；
-#   - 私有授权路径 fail-closed：私有作品必须同时验证“owner 授权 200”与“匿名 404”；
-#     缺少 owner 凭据时判 INCOMPLETE（退出码 3），不得 exit 0；
-#   - 对象双路径：授权读取验 SHA（容器内 yaji-admin verify-storage）+ 匿名 GET/LIST 必须被拒；
-#   - 任何 SKIP/不确定都判 INCOMPLETE，不冒充 PASS。
+#   - migration head、全量表计数、verify-storage 全量版本对象 SHA-256/大小/引用；
+#   - RustFS 匿名对象 GET/LIST 必须被拒；
+#   - 不读取、不要求、不打印 owner Cookie，也不选择“任意第一条私有作品”；
+#     私有授权正负控明确 DEFERRED 到治理对账/撤销后的授权核对阶段（见阶段 2），
+#     不属于快照阶段 INCOMPLETE，但 Runbook 未完成阶段 2 不得切流。
+#
+# 阶段 2（显式 --auth-verify）：恢复目标正常登录后的授权正负控
+#   - 必须显式 --private-work-id、--owner-id、--login-user、--login-password-file；
+#   - 用恢复目标上的正常登录接口新签发短期 Cookie 会话（fixture 合成账号），
+#     不注入数据库会话、不使用生产 Cookie、不读取备份中旧会话；
+#   - 核对 /api/me 属主 == --owner-id；私有作品 owner 访问 200、匿名 404；
+#   - 演练后经正常 logout 撤销短期会话，并复核该 Cookie 已失效；
+#   - 凭据不写入证据/报告/标准输出。
 #
 # 用法：
+#   # 阶段 1：只读快照完整性（无 owner 凭据）
 #   bash verify-restore.sh --env <restore.env> --backup <dir> --project <new-project> \
 #        [--compose <compose.yml>] [--overlay <override.yml>] [--base-url http://127.0.0.1:PORT] \
-#        [--object-limit 0] [--owner-cookie-file <file> | --owner-cookie <cookie>] \
+#        [--object-limit 0] [--json] [--report <path>]
+#   # 阶段 2：授权正负控（治理对账/撤销之后执行）
+#   bash verify-restore.sh --env <restore.env> --backup <dir> --project <new-project> \
+#        --auth-verify --private-work-id wk_... --owner-id usr_... \
+#        --login-user <fixture-user> --login-password-file <0600-file> [--base-url ...] \
 #        [--json] [--report <path>]
 #
 # 退出码：0=全部 PASS；1=FAIL；3=INCOMPLETE（SKIP/不确定/覆盖不完整，不得视为通过）；2=用法/前置错误。
-# 只读：不写数据库、不写对象存储、不修改备份目录。
+# 只读：不写数据库、不写对象存储、不修改备份目录（auth 阶段仅正常登录/logout 与只读 GET）。
 # =============================================================================
 set -uo pipefail
 umask 022
@@ -33,11 +45,14 @@ BASE_URL=""
 OBJECT_LIMIT=0
 JSON_OUT=0
 REPORT=""
-OWNER_COOKIE="${YAJI_VERIFY_OWNER_COOKIE:-}"
-OWNER_COOKIE_FILE=""
+AUTH_VERIFY=0
+PRIVATE_WORK_ID=""
+OWNER_ID=""
+LOGIN_USER=""
+LOGIN_PASSWORD_FILE=""
 ALLOW_HEAD_DRIFT="${YAJI_RESTORE_ALLOW_MIGRATION_HEAD_DRIFT:-0}"
 
-usage() { sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,48p' "$0" | sed 's/^# \{0,1\}//'; }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -48,11 +63,17 @@ while [[ $# -gt 0 ]]; do
     --overlay) OVERLAY="$2"; shift 2 ;;
     --base-url) BASE_URL="$2"; shift 2 ;;
     --object-limit) OBJECT_LIMIT="$2"; shift 2 ;;
-    --owner-cookie) OWNER_COOKIE="$2"; shift 2 ;;
-    --owner-cookie-file) OWNER_COOKIE_FILE="$2"; shift 2 ;;
+    --auth-verify) AUTH_VERIFY=1; shift ;;
+    --private-work-id) PRIVATE_WORK_ID="$2"; shift 2 ;;
+    --owner-id) OWNER_ID="$2"; shift 2 ;;
+    --login-user) LOGIN_USER="$2"; shift 2 ;;
+    --login-password-file) LOGIN_PASSWORD_FILE="$2"; shift 2 ;;
     --report) REPORT="$2"; shift 2 ;;
     --json) JSON_OUT=1; shift ;;
     -h|--help) usage; exit 0 ;;
+    --owner-cookie|--owner-cookie-file)
+      echo "拒绝：--owner-cookie/--owner-cookie-file 已移除；私有授权正负控必须用 --auth-verify 在恢复目标正常登录取得短期会话，禁止复用旧/生产 Cookie。" >&2
+      exit 2 ;;
     *) echo "未知参数：$1（--help 查看用法）" >&2; exit 2 ;;
   esac
 done
@@ -68,9 +89,24 @@ need --project "$PROJECT"
 [[ -f "$BACKUP/metadata.json" ]] || fail "备份缺少 metadata.json"
 command -v python3 >/dev/null 2>&1 || fail "需要 python3 解析 metadata/JSON"
 command -v curl >/dev/null 2>&1 || fail "需要 curl 做健康/匿名权限检查"
-if [[ -n "$OWNER_COOKIE_FILE" ]]; then
-  [[ -f "$OWNER_COOKIE_FILE" ]] || fail "owner cookie 文件不存在：$OWNER_COOKIE_FILE"
-  OWNER_COOKIE="$(tr -d '\r\n' <"$OWNER_COOKIE_FILE")"
+if [[ "$AUTH_VERIFY" -eq 1 ]]; then
+  need --private-work-id "$PRIVATE_WORK_ID"
+  need --owner-id "$OWNER_ID"
+  need --login-user "$LOGIN_USER"
+  need --login-password-file "$LOGIN_PASSWORD_FILE"
+  [[ "$PRIVATE_WORK_ID" =~ ^wk_[A-Za-z0-9]+$ ]] || fail "--private-work-id 格式不合法：$PRIVATE_WORK_ID"
+  [[ "$OWNER_ID" =~ ^usr_[A-Za-z0-9]+$ ]] || fail "--owner-id 格式不合法：$OWNER_ID"
+  [[ -f "$LOGIN_PASSWORD_FILE" ]] || fail "登录密码文件不存在：$LOGIN_PASSWORD_FILE"
+  [[ ! -L "$LOGIN_PASSWORD_FILE" ]] || fail "登录密码文件不能是符号链接"
+  perm="$(stat -c '%a' "$LOGIN_PASSWORD_FILE" 2>/dev/null || stat -f '%Lp' "$LOGIN_PASSWORD_FILE" 2>/dev/null || echo '')"
+  [[ "$perm" == "600" || "$perm" == "400" ]] || fail "登录密码文件权限必须为 600/400（当前 ${perm:-unknown}）"
+  AUTH_TMP="$(mktemp -d)"
+  chmod 700 "$AUTH_TMP"
+  trap 'rm -rf "$AUTH_TMP"' EXIT
+else
+  if [[ -n "$PRIVATE_WORK_ID$OWNER_ID$LOGIN_USER$LOGIN_PASSWORD_FILE" ]]; then
+    fail "--private-work-id/--owner-id/--login-user/--login-password-file 只能与 --auth-verify 一起使用"
+  fi
 fi
 
 COMPOSE=(docker compose --profile stack --env-file "$ENV_FILE" -p "$PROJECT" -f "$COMPOSE_FILE")
@@ -80,10 +116,17 @@ if [[ -n "$OVERLAY" ]]; then
 fi
 had_fail=0
 uncertain=0
+deferred_count=0
 declare -a RESULTS=()
 pass() { RESULTS+=("PASS|$1|$2"); printf 'PASS  %s  %s\n' "$1" "$2"; }
 checkfail() { RESULTS+=("FAIL|$1|$2"); printf 'FAIL  %s  %s\n' "$1" "$2"; had_fail=1; }
 incomplete() { RESULTS+=("INCOMPLETE|$1|$2"); printf 'INCOMPLETE  %s  %s\n' "$1" "$2"; uncertain=1; }
+deferred() { RESULTS+=("DEFERRED|$1|$2"); printf 'DEFERRED  %s  %s\n' "$1" "$2"; deferred_count=$((deferred_count + 1)); }
+if [[ "$AUTH_VERIFY" -eq 1 ]]; then
+  echo "== 授权核对阶段（--auth-verify）：显式 workId/owner + 恢复目标正常登录短期会话 =="
+else
+  echo "== 快照核对阶段：只读完整性（不读取 owner Cookie；授权核对见 --auth-verify）=="
+fi
 
 meta_get() { python3 - "$BACKUP/metadata.json" "$1" <<'PY'
 import json, sys
@@ -327,8 +370,9 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 3. 全量版本对象清单（授权路径：容器内 verify-storage）
+# 3. 全量版本对象清单（授权路径：容器内 verify-storage；仅快照阶段）
 # ---------------------------------------------------------------------------
+if [[ "$AUTH_VERIFY" -eq 0 ]]; then
 if [[ "${meta_versions:-0}" != "0" ]]; then
   stor_json="$("${COMPOSE[@]}" exec -T app /app/yaji-admin verify-storage -json -object-limit "$OBJECT_LIMIT" 2>/dev/null || true)"
   stor_parsed="$(printf '%s' "$stor_json" | python3 -c '
@@ -389,41 +433,103 @@ check_count_atleast "count_events" "P3 原始事件不少于备份" "analytics_e
 check_count_atleast "count_stats_daily" "P3 日聚合不少于备份" "work_stats_daily" "$meta_stats_daily"
 job_rows="$(db_scalar "select count(*) from analytics_job_state where job in ('aggregate','cleanup')")"
 if [[ "${job_rows:-0}" -ge 2 ]]; then pass "p3_job_state" "analytics_job_state aggregate/cleanup 可读"; else checkfail "p3_job_state" "analytics_job_state 行数=$job_rows"; fi
+fi # AUTH_VERIFY=0：快照阶段的对象/计数核对
 
 # ---------------------------------------------------------------------------
-# 5. 私有权限双路径：owner 授权 200 + 匿名 404；对象匿名 GET/LIST 必须被拒
+# 5. 只读对象桶匿名拒绝（两阶段都执行）+ 私有授权正负控（仅 --auth-verify）
 # ---------------------------------------------------------------------------
-private_id="$(db_scalar "select id from works where visibility='private' order by id limit 1")"
-if [[ -n "$private_id" ]]; then
-  if [[ -z "$OWNER_COOKIE" ]]; then
-    incomplete "private_owner_200" "存在私有作品但未提供 owner cookie（--owner-cookie-file / YAJI_VERIFY_OWNER_COOKIE）；fail-closed 不得 PASS"
+if [[ "$AUTH_VERIFY" -eq 1 ]]; then
+  # ---- 显式 workId + 实际 owner：缺失/不匹配一律 fail-closed ----
+  db_private="$(db_scalar "select id||'|'||owner_id||'|'||visibility from works where id='$PRIVATE_WORK_ID'")"
+  if [[ -z "$db_private" ]]; then
+    checkfail "auth_private_work" "恢复实例不存在 --private-work-id=$PRIVATE_WORK_ID（fail-closed，不任选第一条）"
   else
-    me_body="$(curl -sS --max-time 10 -H "Cookie: $OWNER_COOKIE" "$BASE_URL/api/me" 2>/dev/null || true)"
-    me_id="$(printf '%s' "$me_body" | python3 -c '
-import json,sys
-try:
-    d=json.load(sys.stdin)
-    u=d.get("user") or d
-    print(u.get("id",""))
-except Exception:
-    print("")
-' 2>/dev/null)"
-    if [[ -z "$me_id" ]]; then
-      checkfail "private_owner_200" "owner cookie 无效（/api/me 未返回用户）"
+    IFS='|' read -r db_wid db_owner db_vis <<<"$db_private"
+    if [[ "$db_owner" == "$OWNER_ID" ]]; then
+      pass "auth_private_owner" "私有作品 $db_wid 的实际 owner == --owner-id（显式核对）"
     else
-      owned_private="$(db_scalar "select id from works where id='$private_id' and owner_id='$me_id'")"
-      if [[ -z "$owned_private" ]]; then
-        checkfail "private_owner_200" "cookie 用户 $me_id 不是私有作品 $private_id 的 owner，无法证明授权路径"
-      else
-        owner_code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "Cookie: $OWNER_COOKIE" "$BASE_URL/api/works/$private_id" 2>/dev/null || echo 000)"
-        anon_code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$BASE_URL/api/works/$private_id" 2>/dev/null || echo 000)"
-        if [[ "$owner_code" == "200" ]]; then pass "private_owner_200" "owner 授权访问私有作品=200"; else checkfail "private_owner_200" "owner 授权访问私有作品=$owner_code"; fi
-        if [[ "$anon_code" == "404" ]]; then pass "private_work_404" "匿名访问私有作品=404"; else checkfail "private_work_404" "匿名访问私有作品=${anon_code}（期望 404）"; fi
-      fi
+      checkfail "auth_private_owner" "私有作品 $db_wid 实际 owner=$db_owner 与 --owner-id=$OWNER_ID 不匹配（fail-closed）"
+    fi
+    if [[ "$db_vis" == "private" ]]; then
+      pass "auth_private_visibility" "作品 $db_wid visibility=private"
+    else
+      checkfail "auth_private_visibility" "作品 $db_wid visibility=$db_vis（期望 private；公开作品不能作为私有正例）"
     fi
   fi
+
+  # ---- 恢复目标正常登录：密码只经 0600 临时文件交给 curl，不打印 ----
+  COOKIE_JAR="$AUTH_TMP/cookies.txt"
+  LOGIN_REQ="$AUTH_TMP/login.json"
+  python3 - "$LOGIN_PASSWORD_FILE" "$LOGIN_USER" "$LOGIN_REQ" <<'PY'
+import json, sys
+pw_path, user, out = sys.argv[1:4]
+with open(pw_path, encoding="utf-8") as fh:
+    pw = fh.read().strip()
+json.dump({"username": user, "password": pw}, open(out, "w", encoding="utf-8"))
+PY
+  chmod 600 "$LOGIN_REQ" 2>/dev/null || true
+  LOGIN_CODE="$(curl -sS -o "$AUTH_TMP/login.out" -c "$COOKIE_JAR" -w '%{http_code}' --max-time 15 \
+    -H 'Content-Type: application/json' --data-binary @"$LOGIN_REQ" "$BASE_URL/api/auth/login" 2>/dev/null || echo 000)"
+  LOGGED_IN=0
+  if [[ "$LOGIN_CODE" == "200" ]]; then
+    LOGGED_IN=1
+    pass "auth_login" "恢复目标正常登录接口 POST /api/auth/login=200（新签发短期会话，未注入数据库会话）"
+  else
+    checkfail "auth_login" "恢复目标正常登录失败 HTTP=${LOGIN_CODE}（禁止改用注入会话/Cookie 兜底）"
+  fi
+  if [[ "$LOGGED_IN" -eq 1 ]]; then
+    me_code="$(curl -sS -o "$AUTH_TMP/me.out" -w '%{http_code}' --max-time 10 -b "$COOKIE_JAR" "$BASE_URL/api/me" 2>/dev/null || echo 000)"
+    me_id="$(python3 - "$AUTH_TMP/me.out" <<'PY' 2>/dev/null
+import json, sys
+try:
+    d = json.load(open(sys.argv[1], encoding="utf-8"))
+    u = d.get("user") or {}
+    print(u.get("id", ""))
+except Exception:
+    print("")
+PY
+)"
+    if [[ "$me_code" == "200" && "$me_id" == "$OWNER_ID" ]]; then
+      pass "auth_owner_identity" "新短期会话 /api/me=200 且服务端用户 == --owner-id"
+    else
+      checkfail "auth_owner_identity" "新会话 /api/me=${me_code} 用户=${me_id:-missing}，与 --owner-id=${OWNER_ID} 不符"
+    fi
+    owner_code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -b "$COOKIE_JAR" "$BASE_URL/api/works/$PRIVATE_WORK_ID" 2>/dev/null || echo 000)"
+    anon_code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$BASE_URL/api/works/$PRIVATE_WORK_ID" 2>/dev/null || echo 000)"
+    if [[ "$owner_code" == "200" ]]; then pass "private_owner_200" "owner 新会话访问私有作品=200"; else checkfail "private_owner_200" "owner 新会话访问私有作品=${owner_code}"; fi
+    if [[ "$anon_code" == "404" ]]; then pass "private_work_404" "匿名访问私有作品=404"; else checkfail "private_work_404" "匿名访问私有作品=${anon_code}（期望 404）"; fi
+
+    # ---- logout：撤销短期会话并复核 Cookie 不再可用 ----
+    csrf="$(awk -F'\t' '$6=="yaji_csrf"{print $7}' "$COOKIE_JAR" 2>/dev/null | tail -1)"
+    : >"$AUTH_TMP/csrf.cfg"
+    if [[ -n "$csrf" ]]; then
+      printf 'header = "X-CSRF-Token: %s"\n' "$csrf" >"$AUTH_TMP/csrf.cfg"
+    fi
+    chmod 600 "$AUTH_TMP/csrf.cfg" 2>/dev/null || true
+    logout_code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
+      -X POST --config "$AUTH_TMP/csrf.cfg" "$BASE_URL/api/auth/logout" 2>/dev/null || echo 000)"
+    if [[ "$logout_code" == "200" ]]; then
+      pass "auth_session_revoked" "演练后正常 logout=200（短期会话已撤销）"
+    else
+      checkfail "auth_session_revoked" "正常 logout=${logout_code}；短期会话未能撤销"
+    fi
+    after_code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -b "$COOKIE_JAR" "$BASE_URL/api/me" 2>/dev/null || echo 000)"
+    if [[ "$after_code" == "401" ]]; then
+      pass "auth_session_after_logout" "logout 后原 Cookie 访问 /api/me=401（会话不可复用）"
+    else
+      checkfail "auth_session_after_logout" "logout 后原 Cookie 访问 /api/me=${after_code}（期望 401）"
+    fi
+  fi
+  # 临时登录请求（含密码）立即清除；trap 还会兜底删除整个 AUTH_TMP。
+  rm -f "$LOGIN_REQ" "$AUTH_TMP/login.out" "$AUTH_TMP/me.out" 2>/dev/null || true
 else
-  incomplete "private_work_dual_path" "备份无私有作品，无法验证私有双路径"
+  # 快照阶段明确声明授权核对延后，不读取 owner Cookie，也不判 INCOMPLETE。
+  private_total="$(db_scalar "select count(*) from works where visibility='private'")"
+  if [[ "${private_total:-0}" -gt 0 ]]; then
+    deferred "auth_phase" "快照阶段不读取 owner Cookie；私有作品 ${private_total} 个的 owner 200/匿名 404 正负控由治理对账/撤销后的 --auth-verify 阶段执行（缺失阶段 2 不得切流）"
+  else
+    deferred "auth_phase" "快照无私有作品；授权核对阶段仍需以 fixture workId + owner 验证正负控"
+  fi
 fi
 
 blob_digest="$(db_scalar "select sha256 from blobs limit 1")"
@@ -452,32 +558,53 @@ fi
 # 汇总
 # ---------------------------------------------------------------------------
 json_files="$(printf '%s\n' "${RESULTS[@]}" | python3 -c '
-import json,sys
-rows=[]
+import json, sys
+rows = []
 for line in sys.stdin:
-    line=line.rstrip("\n")
-    if not line: continue
+    line = line.rstrip("\n")
+    if not line:
+        continue
     status, check, detail = line.split("|", 2)
     rows.append({"status": status, "check": check, "detail": detail})
+mode = "auth-verify" if sys.argv[1] == "1" else "snapshot"
 print(json.dumps({
+    "mode": mode,
     "checks": rows,
-    "failures": sum(1 for r in rows if r["status"]=="FAIL"),
-    "incomplete": sum(1 for r in rows if r["status"]=="INCOMPLETE"),
-    "passed": sum(1 for r in rows if r["status"]=="PASS"),
+    "failures": sum(1 for r in rows if r["status"] == "FAIL"),
+    "incomplete": sum(1 for r in rows if r["status"] == "INCOMPLETE"),
+    "passed": sum(1 for r in rows if r["status"] == "PASS"),
+    "deferred": sum(1 for r in rows if r["status"] == "DEFERRED"),
 }, ensure_ascii=False))
-' 2>/dev/null || echo '{}')"
+' "$AUTH_VERIFY" 2>/dev/null || echo '{}')"
 if [[ -n "$REPORT" ]]; then
   printf '%s\n' "$json_files" >"$REPORT" 2>/dev/null || fail "无法写报告：$REPORT"
 fi
 if [[ "$JSON_OUT" == "1" ]]; then printf '%s\n' "$json_files"; fi
-echo "== 汇总：failures=${had_fail} incomplete=${uncertain} =="
+if [[ "$AUTH_VERIFY" -eq 1 ]]; then
+  echo "== 授权核对汇总：failures=${had_fail} incomplete=${uncertain} =="
+  if [[ "$had_fail" -ne 0 ]]; then
+    echo "授权核对 FAIL：不得切流；请保留恢复实例现场并按 FAIL 项处理（禁止注入会话/Cookie 伪造 PASS）。"
+    exit 1
+  fi
+  if [[ "$uncertain" -ne 0 ]]; then
+    echo "授权核对 INCOMPLETE：存在 SKIP/不确定项，不得视为 PASS（退出码 3）。"
+    exit 3
+  fi
+  echo "授权核对通过：显式 workId/owner 匹配、正常登录新会话 200/匿名 404、短期会话已撤销。"
+  exit 0
+fi
+echo "== 快照核对汇总：failures=${had_fail} incomplete=${uncertain} deferred=${deferred_count} =="
 if [[ "$had_fail" -ne 0 ]]; then
-  echo "恢复核对 FAIL：请保留恢复实例现场并按 FAIL 项修复或重新恢复。"
+  echo "快照核对 FAIL：请保留恢复实例现场并按 FAIL 项修复或重新恢复。"
   exit 1
 fi
 if [[ "$uncertain" -ne 0 ]]; then
-  echo "恢复核对 INCOMPLETE：存在 SKIP/不确定项，不得视为 PASS（退出码 3）。"
+  echo "快照核对 INCOMPLETE：存在 SKIP/不确定项，不得视为 PASS（退出码 3）。"
   exit 3
 fi
-echo "恢复核对通过：目标身份/健康/迁移 head/全量对象 SHA-256/P2P3 计数/私有双路径全部 PASS。"
+if [[ "$deferred_count" -ne 0 ]]; then
+  echo "快照核对通过（授权核对 DEFERRED）：切流前必须再执行 --auth-verify 阶段；未完成阶段 2 不得切流。"
+  exit 0
+fi
+echo "快照核对通过：目标身份/健康/迁移 head/全量对象 SHA-256/表计数/桶匿名拒绝全部 PASS。"
 exit 0

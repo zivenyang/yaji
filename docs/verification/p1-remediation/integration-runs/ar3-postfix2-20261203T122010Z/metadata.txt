@@ -1,0 +1,13 @@
+runId=ar3-postfix2-20261203T122010Z
+isolation=1
+gitCommit=dd3d6ae446f00fd187a9430edb84b82e4e328a2a
+gitBranch=candidate/remote-mcp-20261203
+project=yaji-it-818f194a
+network=yaji-it-818f194a-net
+dbName=yaji_it_818f194a
+bucket=yaji-it-818f194a
+anonVolumes=d26b1ba1dabcdbfe926e4e87b6035f65b08f3849fca4ca67ed71ba8648c6ae87 aa64ff340a41bf3bf9325fda24627fac2b1cf1e7ddf563850320302d2cdc268a
+pgPort=51465
+rustfsPort=51472
+testExit=0
+cleanupFailures=0

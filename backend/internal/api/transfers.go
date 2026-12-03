@@ -25,6 +25,7 @@ import (
 	"yaji/internal/model"
 	"yaji/internal/policy"
 	"yaji/internal/storage"
+	"yaji/internal/uploadgc"
 	"yaji/internal/workstate"
 )
 
@@ -631,7 +632,8 @@ func (s *Server) handlePutUpload(w http.ResponseWriter, r *http.Request) {
 			storage_key=$4, uploaded_at=now() where id=$1 and status='pending'`, upload.ID, actual, int64(len(data)), stageKey); err != nil {
 			return err
 		}
-		if _, err := s.Store.Exec(txCtx, `delete from upload_orphan_objects where key=$1`, stageKey); err != nil {
+		// 与回收器同一协调点：回收已认领则本次登记必须回滚（不得成功登记缺字节）。
+		if err := uploadgc.ReleaseRegistration(txCtx, s.Store, stageKey); err != nil {
 			return err
 		}
 		if currentKey != "" && currentKey != stageKey {
@@ -640,6 +642,10 @@ func (s *Server) handlePutUpload(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
+		if errors.Is(err, uploadgc.ErrReclaimed) {
+			s.writeUploadObjectReclaimed(w, r, upload.ID, stageKey)
+			return
+		}
 		if errors.Is(err, errUploadAlreadyCompleted) {
 			s.deleteOrphanUploadObject(context.WithoutCancel(r.Context()), upload.ID, stageKey)
 			httpx.WriteJSON(w, http.StatusOK, map[string]any{"uploadId": upload.ID, "status": "uploaded", "sha256": actual, "size": len(data), "mode": upload.Mode})
@@ -764,10 +770,14 @@ func (s *Server) handlePutUploadPart(w http.ResponseWriter, r *http.Request) {
 			upload.ID, partNo, int64(len(data)), actual, storageKey); err != nil {
 			return err
 		}
-		_, err := s.Store.Exec(txCtx, `delete from upload_orphan_objects where key=$1`, storageKey)
-		return err
+		// 与回收器同一协调点：回收已认领则本次分片登记必须回滚。
+		return uploadgc.ReleaseRegistration(txCtx, s.Store, storageKey)
 	})
 	if err != nil {
+		if errors.Is(err, uploadgc.ErrReclaimed) {
+			s.writeUploadObjectReclaimed(w, r, upload.ID, storageKey)
+			return
+		}
 		s.deleteOrphanUploadObject(context.WithoutCancel(r.Context()), upload.ID, storageKey)
 		httpx.WriteError(w, r, httpx.AsAPIError(err))
 		return

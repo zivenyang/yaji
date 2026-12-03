@@ -1,0 +1,36 @@
+
+### FIXTURE-WRITE inject-expired-approval rc=0 at=2026-12-03T12:06:02Z
+--sql--
+update approvals set expires_at=now()-interval '1 second' where id='apr_q0blkqrhp9hasmu8hq0g' and status='pending'
+--out--
+UPDATE 1
+
+### read approval-apr_q0blkqrhp9hasmu8hq0g rc=0 at=2026-12-03T12:06:02Z
+--sql--
+select status, coalesce(decision_reason,'') from approvals where id='apr_q0blkqrhp9hasmu8hq0g'
+--out--
+expired|
+
+### read work-facts-wk_j231j541mjocbu33gpsg rc=0 at=2026-12-03T12:06:02Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_j231j541mjocbu33gpsg'
+--out--
+private||clear|ver_hi9oknk6oc2j7dq5rpqg|ver_hi9oknk6oc2j7dq5rpqg|0
+
+### read work-facts-wk_j231j541mjocbu33gpsg rc=0 at=2026-12-03T12:06:02Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_j231j541mjocbu33gpsg'
+--out--
+private||clear|ver_hi9oknk6oc2j7dq5rpqg|ver_hi9oknk6oc2j7dq5rpqg|0
+
+### read audit-success-e86961c726fe rc=0 at=2026-12-03T12:06:02Z
+--sql--
+select count(*) from audit where action='approval.approve' and target_id='apr_q0blkqrhp9hasmu8hq0g' and result='success'
+--out--
+0
+
+### read audit-success-506f88927104 rc=0 at=2026-12-03T12:06:02Z
+--sql--
+select count(*) from audit where action='approval.approve' and target_id='apr_q0blkqrhp9hasmu8hq0g' and result='success'
+--out--
+0

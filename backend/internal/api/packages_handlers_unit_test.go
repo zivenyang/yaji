@@ -435,6 +435,10 @@ func TestPackageAliasRedirect(t *testing.T) {
 	if body["redirectedTo"] != "@linjian/weekly-notes" {
 		t.Fatalf("redirectedTo = %v", body["redirectedTo"])
 	}
+	// AR-4：别名 308 不得沿用匿名元数据的 public,max-age（共享缓存不得缓存重定向）。
+	if cc := rec.Header().Get("Cache-Control"); cc != "private, no-store" {
+		t.Fatalf("别名 308 Cache-Control = %q，期望 private, no-store", cc)
+	}
 
 	// 带版本选择器的解析请求：Location 保留选择器。
 	rec = httptest.NewRecorder()

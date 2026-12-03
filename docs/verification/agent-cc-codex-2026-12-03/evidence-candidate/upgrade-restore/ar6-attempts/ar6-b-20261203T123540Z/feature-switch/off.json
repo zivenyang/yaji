@@ -1,0 +1,146 @@
+{
+  "mode": "off",
+  "checkedAt": "2026-12-03T12:37:14.209063Z",
+  "checks": [
+    {
+      "id": "OFF.0",
+      "desc": "旧 Web 登录可用",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "OFF.1",
+      "desc": "旧 Web 会话可读私有作品（owner）",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "OFF.2",
+      "desc": "匿名访问私有作品被拒",
+      "result": "PASS",
+      "detail": "HTTP 404"
+    },
+    {
+      "id": "OFF.3",
+      "desc": "正常 OAuth 同意取得 MCP resource token",
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "OFF.4",
+      "desc": "MCP initialize（resource Bearer）",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "OFF.5",
+      "desc": "开关关闭时 tools/list 隐藏 yaji_issue_upload_grant",
+      "result": "PASS",
+      "detail": "tools=54"
+    },
+    {
+      "id": "OFF.6",
+      "desc": "开关关闭时 yaji_create_upload 仍列出（旧模式）",
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "OFF.7",
+      "desc": "关闭时 put_grant 创建被拒绝",
+      "result": "PASS",
+      "detail": "code=put_grant_disabled"
+    },
+    {
+      "id": "OFF.8",
+      "desc": "关闭时 PUT 授权签发被拒绝",
+      "result": "PASS",
+      "detail": "code=forbidden"
+    },
+    {
+      "id": "OFF.9",
+      "desc": "关闭时 ingress 无凭据被拒",
+      "result": "PASS",
+      "detail": "HTTP 403"
+    },
+    {
+      "id": "OFF.10",
+      "desc": "关闭时 ingress 伪造 PUT 授权被拒",
+      "result": "PASS",
+      "detail": "HTTP 403"
+    },
+    {
+      "id": "OFF.11",
+      "desc": "ingress 不接受 OAuth Bearer 代替 PUT 授权",
+      "result": "PASS",
+      "detail": "HTTP 403"
+    },
+    {
+      "id": "OFF.12",
+      "desc": "旧 Agent 模式 MCP 创建上传会话可用",
+      "result": "PASS",
+      "detail": "uploadId=present"
+    },
+    {
+      "id": "OFF.12b",
+      "desc": "旧式实例 API OAuth 同意取得 Bearer",
+      "result": "PASS",
+      "detail": "error="
+    },
+    {
+      "id": "OFF.13",
+      "desc": "旧 Agent 实例 Bearer 创建上传会话",
+      "result": "PASS",
+      "detail": "HTTP 201"
+    },
+    {
+      "id": "OFF.14",
+      "desc": "旧 Agent 实例 Bearer PUT 字节可用",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "OFF.14b",
+      "desc": "旧 Agent 实例 Bearer complete 可用",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "OFF.15",
+      "desc": "旧 Web 模式创建上传会话可用",
+      "result": "PASS",
+      "detail": "HTTP 201"
+    },
+    {
+      "id": "OFF.16",
+      "desc": "下载票据可创建",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "OFF.17",
+      "desc": "预览票据可创建",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "OFF.18",
+      "desc": "备份前下载票据可兑换（同会话 Cookie）",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "OFF.19",
+      "desc": "备份前预览票据可兑换",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "OFF.20",
+      "desc": "未消费授权码可生成",
+      "result": "PASS",
+      "detail": "error="
+    }
+  ],
+  "pass": 23,
+  "fail": 0
+}

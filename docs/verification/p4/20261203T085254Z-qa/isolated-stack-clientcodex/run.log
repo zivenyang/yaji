@@ -1,0 +1,11 @@
+== P4 GA gate: isolated-stack-clientcodex（run=20261203T085254Z-qa）==
+commit=f5fccd1 dirtyFiles=22
+启动隔离 compose project=yaji-p4-clientcodex-18c1c7a7（PG/RustFS 随机端口）
+构建当前工作树命令（yajid/analytics/admin/smoke/mirror）…
+启动隔离 yajid（app=127.0.0.1:51872 preview=127.0.0.1:51873 publicOrigin=http://127.0.0.1:51872 instance=yaji-p4-clientcodex-18c1c7a7）
+PASS  ISO-STACK-UP  独立 compose project 就绪（yaji-p4-clientcodex-18c1c7a7，PG:51867 S3:51866 app:51872）
+PASS  ISO-STACK-EMPTY-DB  安装前空库（public tables=0）
+PASS  ISO-STACK-INSTANCE  实例 ID 校验通过（yaji-p4-clientcodex-18c1c7a7）
+PASS  ISO-STACK-SEED  启动迁移+seed 完成（head=17 users=3 works=16）
+PASS  SEC-EVIDENCE-REDACTION  证据脱敏后无原始凭据模式
+== RESULT isolated-stack-clientcodex: PASS (exit=0 pass=5 fail=0 skip=0 checks=5 leak pre/post=0/0) ==

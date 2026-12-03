@@ -1,0 +1,2 @@
+runId=a6tls-cc-20261203T090238Z
+out=/Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/a6tls-cc-20261203T090238Z/stack-gate

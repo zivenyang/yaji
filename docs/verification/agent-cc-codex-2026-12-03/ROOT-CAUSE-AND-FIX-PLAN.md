@@ -1,14 +1,14 @@
 # 远程 MCP：根因与修复方案
 
 - 基线：`main@d995a51`。真实客户端为 Claude Code 2.1.318（MCP `2025-11-25`）与 Codex CLI 0.173.0（MCP `2025-06-18`）。
-- 状态：**候选实施完成，隔离验收进行中（2026-12-03）**。产品代码、迁移 `0017_remote_mcp`、契约 golden、代理配置与运维脚本已落地；[REPORT.md](REPORT.md) 保留历史现场结果，[MCP-COMPLIANCE-REVIEW.md](MCP-COMPLIANCE-REVIEW.md) 说明协议依据；实施决策和退出标准仍以本文为准。候选证据与逐项状态见同目录 `CANDIDATE-VERIFICATION.md`。
+- 状态：**`f5fccd1` / `24f74415…` 已通过隔离试点验收，GA 仍不可发布（2026-12-03）**。[候选验证](CANDIDATE-VERIFICATION.md)记录已执行的证据和残余；[GA 收口实施方案](GA-CLOSEOUT-PLAN.md)定义下一轮工作。本文仍是实施决策和退出标准的依据；[REPORT.md](REPORT.md)保留历史现场结果，[MCP-COMPLIANCE-REVIEW.md](MCP-COMPLIANCE-REVIEW.md)说明协议依据。
 - 目标：完成正常 OAuth 登录/同意后，两款 Agent 能自行上传、发布并下载可公开分发的固定版本；不需要第二套 OAuth 凭据、操作员字节适配器或 Web 业务补做。私有制品导出、预览协议改造和统计口径变更不在本期范围内。
 
 ## 0. 整体架构复评
 
 **判定：保留单体架构；按下列约束实施，当前不具备上线条件。** 公开下载默认走固定版、上传控制权与字节写入权分开、领域授权留在服务端。各入口共享的是同一条领域规则，不是同一套凭据或响应投影。下列缺口已纳入设计；“代码确认”不表示候选版本已修复或通过验证。
 
-| 上线阻断项 | 代码确认的缺口 | 收敛位置 |
+| 上线阻断项 | 基线 `d995a51` 的代码缺口（历史） | 收敛位置 |
 |---|---|---|
 | AR-1 入口与身份 | [MCP 生产入口](../../../backend/cmd/yajid/main.go#L103)与[集成装配](../../../backend/internal/api/integration_test.go#L121)不同，后者把 Cookie 也交给通用认证；[MCP 内部调用](../../../backend/internal/api/mcp_backend.go#L993)绕过 HTTP 中间件。现有 OAuth 元数据有 `resource`，授权签名、签发和验票却没有成套的资源绑定机制。 | §0.1、§2.3、§2.8 |
 | AR-2 上传与消费 | [上传分片](../../../backend/internal/api/transfers.go#L676)原地覆盖，[建版事务](../../../backend/internal/api/works_handlers.go#L1324)将对象写入和 `uploaded → used` 混在一起。[通用幂等](../../../backend/internal/api/idempotency.go#L76)还会持久化 4xx，不能直接用于“缺片 → 补齐 → 原键完成”。 | §2.2、§2.9 |
@@ -25,7 +25,7 @@
   - `yaji_issue_upload_grant` 不属于通用幂等：每次签发新短时凭据，禁止幂等键与通用重放；上传会话绑定用户 + OAuth 客户端 + 授权族 + MCP 资源，PUT 授权额外绑定签发 access token、槽位、大小与 SHA。
   - 旧字节 PUT 仍要求实例 API Bearer，且现在每次尝试使用唯一暂存 key 并替换引用，不覆写可能正被读取的对象；旧单包 PUT 仍是“上传即完成”。
   - 通用幂等不再持久化 4xx：缺片/处理中/限流/暂时依赖故障可在前置条件恢复后同键续办；2xx 仍按原快照重放。
-- **已知残余/未在本期扩展：** complete 仍将整包合并进内存（峰值≈整包，容量文档已注明）；操作历史投影覆盖 work/version/issue/upload 引用，report/approval 等非内容对象只按操作所有权控制；真实客户端与 TLS 反代证据仍在采集中。这些不豁免写授权、回收或泄漏测试。
+- **已知残余/未在本期扩展：** complete 仍将整包合并进内存；操作历史投影覆盖 work/version/issue/upload 引用，report/approval 等非内容对象只按操作所有权控制。已有双客户端与隔离 TLS 证据；剩余项见[GA 收口实施方案](GA-CLOSEOUT-PLAN.md)，不豁免写授权、回收或泄漏测试。
 
 ### 0.1 服务边界与唯一事实源
 

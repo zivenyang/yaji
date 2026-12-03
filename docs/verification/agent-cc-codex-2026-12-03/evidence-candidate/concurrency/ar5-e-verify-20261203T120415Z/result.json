@@ -1,0 +1,475 @@
+{
+  "result": {
+    "runId": "ar5-e-verify-20261203T120415Z",
+    "status": "PASS",
+    "pass": 77,
+    "fail": 0,
+    "findings": [],
+    "checks": 77,
+    "abortReason": null,
+    "startedAt": "2026-12-03T12:04:15Z",
+    "finishedAt": "2026-12-03T12:04:40Z",
+    "gitHead": "dd3d6ae446f00fd187a9430edb84b82e4e328a2a",
+    "branch": "candidate/remote-mcp-20261203",
+    "evidenceDir": "/Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/concurrency/ar5-e-verify-20261203T120415Z",
+    "phaseAutoExit": "0",
+    "phaseManualExit": "0",
+    "yajidDeadlockLogHits": "0",
+    "postgresDeadlockLogHits": "0",
+    "scope": "subset:E1,E2,E3,E4,E5",
+    "notes": [
+      "NOTE  E3  E3 NOTE：MCP 操作结果摘要的 objectId 对部分工具取 operationId（无 work/version/issue 引用），冲突/操作查询只能按操作所有权控制；本 run 已断言不泄露目标引用与历史正文。",
+      "NOTE  共享工作区在 run 期间出现 2 条并发协作者变更（非本脚本写入；本脚本只写证据目录与 /tmp），详见 worktree-delta.txt",
+      "NOTE  子集运行 ONLY=E1,E2,E3,E4,E5：仅覆盖选中场景，未套用全量必跑清单/最小断言数；不得作为全量 PASS。"
+    ]
+  },
+  "groups": [
+    {
+      "group": "E1",
+      "desc": "E1 HTTP 混合 PATCH vs 归档/撤回（原子/类型化冲突）",
+      "pass": 15,
+      "fail": 0
+    },
+    {
+      "group": "E2",
+      "desc": "E2 MCP resolve vs 归档/撤回",
+      "pass": 10,
+      "fail": 0
+    },
+    {
+      "group": "E3",
+      "desc": "E3 MCP 同工具同键同参/异参 + 披露负控",
+      "pass": 7,
+      "fail": 0
+    },
+    {
+      "group": "E4",
+      "desc": "E4 失权后操作查询/重放/冲突负控",
+      "pass": 7,
+      "fail": 0
+    },
+    {
+      "group": "E5",
+      "desc": "E5 通知投递可见性复核与重试",
+      "pass": 9,
+      "fail": 0
+    },
+    {
+      "group": "PHASE",
+      "desc": "阶段生命周期证据",
+      "pass": 1,
+      "fail": 0
+    },
+    {
+      "group": "ISO-STACK",
+      "desc": "隔离栈启动/清理",
+      "pass": 5,
+      "fail": 0
+    },
+    {
+      "group": "CLEANUP",
+      "desc": "隔离 project 残留核对",
+      "pass": 1,
+      "fail": 0
+    },
+    {
+      "group": "SEC",
+      "desc": "证据脱敏/泄漏审计",
+      "pass": 2,
+      "fail": 0
+    },
+    {
+      "group": "WORKTREE",
+      "desc": "工作树/产品代码未改动",
+      "pass": 2,
+      "fail": 0
+    }
+  ],
+  "checks": [
+    {
+      "status": "PASS",
+      "id": "ISO-STACK-UP",
+      "desc": "独立 compose project 就绪（yaji-p4-ar5con-2ab6ca49，PG:49998 S3:49997 app:50109）"
+    },
+    {
+      "status": "PASS",
+      "id": "ISO-STACK-EMPTY-DB",
+      "desc": "安装前空库（public tables=0）"
+    },
+    {
+      "status": "PASS",
+      "id": "ISO-STACK-INSTANCE",
+      "desc": "实例 ID 校验通过（yaji-p4-ar5con-2ab6ca49）"
+    },
+    {
+      "status": "PASS",
+      "id": "ISO-STACK-SEED",
+      "desc": "启动迁移+seed 完成（head=19 users=3 works=16）"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-1-TERM",
+      "desc": "第1轮混合 PATCH vs 归档：终态与响应一致（归档先提交则 ISSUE 保持 open）"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-1-ATOMIC",
+      "desc": "第1轮：成功则关闭+修复版+指派+锁定全提交；失败则全部不落库（无半写）"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-1-AUDIT",
+      "desc": "第1轮：归档/关闭/指派/锁定 success 审计与提交结果一致"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-1-OUTBOX",
+      "desc": "第1轮：仅关闭成功时登记 2 个接收方 outbox（无重复/无半写）"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-2-TERM",
+      "desc": "第2轮混合 PATCH vs 归档：终态与响应一致（归档先提交则 ISSUE 保持 open）"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-2-ATOMIC",
+      "desc": "第2轮：成功则关闭+修复版+指派+锁定全提交；失败则全部不落库（无半写）"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-2-AUDIT",
+      "desc": "第2轮：归档/关闭/指派/锁定 success 审计与提交结果一致"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-2-OUTBOX",
+      "desc": "第2轮：仅关闭成功时登记 2 个接收方 outbox（无重复/无半写）"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-3-TERM",
+      "desc": "第3轮混合 PATCH vs 归档：终态与响应一致（归档先提交则 ISSUE 保持 open）"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-3-ATOMIC",
+      "desc": "第3轮：成功则关闭+修复版+指派+锁定全提交；失败则全部不落库（无半写）"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-3-AUDIT",
+      "desc": "第3轮：归档/关闭/指派/锁定 success 审计与提交结果一致"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-3-OUTBOX",
+      "desc": "第3轮：仅关闭成功时登记 2 个接收方 outbox（无重复/无半写）"
+    },
+    {
+      "status": "PASS",
+      "id": "E1W-1-TERM",
+      "desc": "第1轮混合 PATCH vs 撤回：撤回终态，关闭只允许原子成功或类型化 409"
+    },
+    {
+      "status": "PASS",
+      "id": "E1W-1-ATOMIC",
+      "desc": "第1轮：失败分支关闭/修复版/指派/锁定全部不落库"
+    },
+    {
+      "status": "PASS",
+      "id": "E1W-1-AUDIT",
+      "desc": "第1轮：撤回/关闭 success 审计与提交结果一致"
+    },
+    {
+      "status": "PASS",
+      "id": "E1W-1-OUTBOX",
+      "desc": "第1轮：仅关闭成功时登记 outbox"
+    },
+    {
+      "status": "PASS",
+      "id": "E1W-2-TERM",
+      "desc": "第2轮混合 PATCH vs 撤回：撤回终态，关闭只允许原子成功或类型化 409"
+    },
+    {
+      "status": "PASS",
+      "id": "E1W-2-ATOMIC",
+      "desc": "第2轮：失败分支关闭/修复版/指派/锁定全部不落库"
+    },
+    {
+      "status": "PASS",
+      "id": "E1W-2-AUDIT",
+      "desc": "第2轮：撤回/关闭 success 审计与提交结果一致"
+    },
+    {
+      "status": "PASS",
+      "id": "E1W-2-OUTBOX",
+      "desc": "第2轮：仅关闭成功时登记 outbox"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-DET-ARCHIVED",
+      "desc": "归档后混合 PATCH：409 work_archived，Issue 保持 open 且无部分写入"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-DET-APPLIED",
+      "desc": "混合 PATCH 先提交后归档：关闭/修复版/指派/锁定保留，归档成功"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-NO-500",
+      "desc": "E1 场景内无 HTTP 5xx（含 OAuth/MCP/API）"
+    },
+    {
+      "status": "PASS",
+      "id": "E2-1-TERM",
+      "desc": "第1轮 MCP resolve vs 归档：成功才关闭，失败类型化且无副作用"
+    },
+    {
+      "status": "PASS",
+      "id": "E2-1-AUDIT",
+      "desc": "第1轮：每成功动作恰一条审计（resolve 成功=issue.resolve×1）"
+    },
+    {
+      "status": "PASS",
+      "id": "E2-1-OUTBOX",
+      "desc": "第1轮：resolve 成功才登记 outbox（作者+指派人各一条）"
+    },
+    {
+      "status": "PASS",
+      "id": "E2-2-TERM",
+      "desc": "第2轮 MCP resolve vs 归档：成功才关闭，失败类型化且无副作用"
+    },
+    {
+      "status": "PASS",
+      "id": "E2-2-AUDIT",
+      "desc": "第2轮：每成功动作恰一条审计（resolve 成功=issue.resolve×1）"
+    },
+    {
+      "status": "PASS",
+      "id": "E2-2-OUTBOX",
+      "desc": "第2轮：resolve 成功才登记 outbox（作者+指派人各一条）"
+    },
+    {
+      "status": "PASS",
+      "id": "E2-3-TERM",
+      "desc": "第3轮 MCP resolve vs 归档：成功才关闭，失败类型化且无副作用"
+    },
+    {
+      "status": "PASS",
+      "id": "E2-3-AUDIT",
+      "desc": "第3轮：每成功动作恰一条审计（resolve 成功=issue.resolve×1）"
+    },
+    {
+      "status": "PASS",
+      "id": "E2-3-OUTBOX",
+      "desc": "第3轮：resolve 成功才登记 outbox（作者+指派人各一条）"
+    },
+    {
+      "status": "PASS",
+      "id": "E2W-1-TERM",
+      "desc": "第1轮 MCP resolve vs 撤回：撤回终态，关闭只允许原子成功或类型化失败"
+    },
+    {
+      "status": "PASS",
+      "id": "E2W-1-AUDIT",
+      "desc": "第1轮：撤回/成功 resolve 各恰一条审计"
+    },
+    {
+      "status": "PASS",
+      "id": "E2W-1-OUTBOX",
+      "desc": "第1轮：仅 resolve 成功时登记 outbox"
+    },
+    {
+      "status": "PASS",
+      "id": "E2W-2-TERM",
+      "desc": "第2轮 MCP resolve vs 撤回：撤回终态，关闭只允许原子成功或类型化失败"
+    },
+    {
+      "status": "PASS",
+      "id": "E2W-2-AUDIT",
+      "desc": "第2轮：撤回/成功 resolve 各恰一条审计"
+    },
+    {
+      "status": "PASS",
+      "id": "E2W-2-OUTBOX",
+      "desc": "第2轮：仅 resolve 成功时登记 outbox"
+    },
+    {
+      "status": "PASS",
+      "id": "E2-NO-500",
+      "desc": "E2 场景内无 HTTP 5xx（含 OAuth/MCP/API）"
+    },
+    {
+      "status": "PASS",
+      "id": "E3-FIRST",
+      "desc": "MCP manage_issue resolve 首次成功：outcome.kind=applied 且带 operationId"
+    },
+    {
+      "status": "PASS",
+      "id": "E3-REPLAY",
+      "desc": "同工具同键同参重放：返回原结果 + idempotentReplayed，不重复副作用"
+    },
+    {
+      "status": "PASS",
+      "id": "E3-CONFLICT",
+      "desc": "同键异参：idempotency_conflict/payload_mismatch，originalOperationId 只指向本调用者原操作"
+    },
+    {
+      "status": "PASS",
+      "id": "E3-NO-LEAK",
+      "desc": "冲突提示不回显幂等键/请求 hash/历史正文"
+    },
+    {
+      "status": "PASS",
+      "id": "E3-CONFLICT-AFTER-PRIVATE",
+      "desc": "目标转私后同键异参：仍只给安全冲突信息，不泄露目标引用/正文/他人操作"
+    },
+    {
+      "status": "PASS",
+      "id": "E3-CONFLICT-NOOP",
+      "desc": "冲突提示无副作用：目标作品 Issue 数不变"
+    },
+    {
+      "status": "PASS",
+      "id": "E3-NO-500",
+      "desc": "E3 场景内无 HTTP 5xx（含 OAuth/MCP/API）"
+    },
+    {
+      "status": "PASS",
+      "id": "E4-OP-VISIBLE",
+      "desc": "失权前 GET /api/operations/{id}：可按当前授权披露结果"
+    },
+    {
+      "status": "PASS",
+      "id": "E4-CONFLICT-VISIBLE",
+      "desc": "失权前同键异参：payload_mismatch + 可披露 originalOperationId"
+    },
+    {
+      "status": "PASS",
+      "id": "E4-REDACTED",
+      "desc": "失权后 GET /api/operations/{id}：redacted 且不返回旧正文/目标引用"
+    },
+    {
+      "status": "PASS",
+      "id": "E4-REPLAY-DENY",
+      "desc": "失权后同键同参重放：按当前授权拒绝，不泄露旧正文/目标引用"
+    },
+    {
+      "status": "PASS",
+      "id": "E4-CONFLICT-REDACTED",
+      "desc": "失权后同键异参：payload_mismatch 且不给 originalOperationId/目标引用"
+    },
+    {
+      "status": "PASS",
+      "id": "E4-CROSS-SUBJECT",
+      "desc": "跨主体按操作 ID 查询：不因作品所有权泄露他人操作"
+    },
+    {
+      "status": "PASS",
+      "id": "E4-NO-500",
+      "desc": "E4 场景内无 HTTP 5xx（含 OAuth/MCP/API）"
+    },
+    {
+      "status": "PASS",
+      "id": "E5-DELIVERED",
+      "desc": "Issue 关闭通知投递到作者+指派人各一条"
+    },
+    {
+      "status": "PASS",
+      "id": "E5-VISIBLE-BEFORE",
+      "desc": "失权前：作者与指派人通知列表均可看到该 Issue 通知"
+    },
+    {
+      "status": "PASS",
+      "id": "E5-VIS-UNREAD",
+      "desc": "投递后失权：读取侧不可见，未读数扣减该条且无正文/issueId/标题侧漏"
+    },
+    {
+      "status": "PASS",
+      "id": "E5-ADMIN-VISIBLE",
+      "desc": "管理员治理读正控：隐藏 Issue 通知仍可见且计入未读"
+    },
+    {
+      "status": "PASS",
+      "id": "E5-SUPPRESS",
+      "desc": "投递前失权：outbox suppressed（可审计）且无通知行/未读侧漏"
+    },
+    {
+      "status": "PASS",
+      "id": "E5-RETRY-PENDING",
+      "desc": "依赖故障：保留 failed+attempts 且不投递（不得 500）"
+    },
+    {
+      "status": "PASS",
+      "id": "E5-RETRY",
+      "desc": "恢复后合法投递且恰一份；重复 Dispatch 不重复"
+    },
+    {
+      "status": "PASS",
+      "id": "E5-RETRY-DEDUPE",
+      "desc": "同 dedupe_key 重复投递仍至多一份"
+    },
+    {
+      "status": "PASS",
+      "id": "E5-NO-500",
+      "desc": "E5 场景内无 HTTP 5xx（含 OAuth/MCP/API）"
+    },
+    {
+      "status": "PASS",
+      "id": "E-GLOBAL-NO-500",
+      "desc": "E 系列运行期间无 HTTP 5xx（全局）"
+    },
+    {
+      "status": "PASS",
+      "id": "PHASE-MANUAL-RESTART",
+      "desc": "manual 模式 yajid 重启就绪（实例 ID 匹配；会话仍有效由 D 组验证）"
+    },
+    {
+      "status": "PASS",
+      "id": "OBS-DEADLOCK",
+      "desc": "记录 yajid 应用侧 deadlock 日志命中数（0）"
+    },
+    {
+      "status": "PASS",
+      "id": "ISO-STACK-CLEANUP",
+      "desc": "隔离栈清理完成（container/volume/network 无残留）"
+    },
+    {
+      "status": "PASS",
+      "id": "OBS-PG-DEADLOCK",
+      "desc": "记录隔离 PostgreSQL deadlock 日志命中数（0）"
+    },
+    {
+      "status": "PASS",
+      "id": "E-GLOBAL-NO-DEADLOCK",
+      "desc": "E 场景运行后 yajid/PG deadlock 日志命中均为 0"
+    },
+    {
+      "status": "PASS",
+      "id": "CLEANUP",
+      "desc": "隔离 project 清理完成，container/volume/network 无残留（yaji-p4-ar5con-2ab6ca49）"
+    },
+    {
+      "status": "PASS",
+      "id": "WORKTREE-BACKEND",
+      "desc": "backend/** 工作树在 run 前后一致（dirtyLines=21）"
+    },
+    {
+      "status": "PASS",
+      "id": "WORKTREE-DELTA",
+      "desc": "本脚本写入范围仅证据目录；并发协作者变更已如实记录（2 条）"
+    },
+    {
+      "status": "PASS",
+      "id": "SEC-SCAN",
+      "desc": "证据目录凭据模式扫描/脱敏后无残留"
+    },
+    {
+      "status": "PASS",
+      "id": "SEC-LEAK",
+      "desc": "证据目录无运行时 secret 泄漏"
+    }
+  ]
+}

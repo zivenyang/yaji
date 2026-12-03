@@ -1,0 +1,84 @@
+
+### read pending-approvals-wk_0hf61onmq2eof77g8d20 rc=0 at=2026-12-03T12:08:45Z
+--sql--
+select count(*) from approvals where target_id='wk_0hf61onmq2eof77g8d20' and status='pending'
+--out--
+1
+
+### read approval-apr_589o37g32p7tjpik7sng rc=0 at=2026-12-03T12:08:45Z
+--sql--
+select status, coalesce(decision_reason,'') from approvals where id='apr_589o37g32p7tjpik7sng'
+--out--
+consumed|AR5 并发验证审批理由
+
+### read approval-apr_hes0ve99s5nbasusrsbg rc=0 at=2026-12-03T12:08:45Z
+--sql--
+select status, coalesce(decision_reason,'') from approvals where id='apr_hes0ve99s5nbasusrsbg'
+--out--
+cancelled|cancelled
+
+### read work-facts-wk_0hf61onmq2eof77g8d20 rc=0 at=2026-12-03T12:08:46Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_0hf61onmq2eof77g8d20'
+--out--
+public||clear|ver_5fr2bconho0fl6ghfqt0|ver_5fr2bconho0fl6ghfqt0|1
+
+### read audit-success-4803b5872078 rc=0 at=2026-12-03T12:08:46Z
+--sql--
+select count(*) from audit where action='approval.approve' and target_id='apr_589o37g32p7tjpik7sng' and result='success'
+--out--
+1
+
+### read audit-success-88df2fe3b993 rc=0 at=2026-12-03T12:08:46Z
+--sql--
+select count(*) from audit where action='approval.approve' and target_id='apr_hes0ve99s5nbasusrsbg' and result='success'
+--out--
+0
+
+### read pending-approvals-wk_0hf61onmq2eof77g8d20 rc=0 at=2026-12-03T12:08:46Z
+--sql--
+select count(*) from approvals where target_id='wk_0hf61onmq2eof77g8d20' and status='pending'
+--out--
+0
+
+### read pending-approvals-wk_r2muusf1401n4kd2v7pg rc=0 at=2026-12-03T12:08:46Z
+--sql--
+select count(*) from approvals where target_id='wk_r2muusf1401n4kd2v7pg' and status='pending'
+--out--
+1
+
+### read approval-apr_het477phftl8i3qi8qr0 rc=0 at=2026-12-03T12:08:46Z
+--sql--
+select status, coalesce(decision_reason,'') from approvals where id='apr_het477phftl8i3qi8qr0'
+--out--
+consumed|AR5 并发验证审批理由
+
+### read approval-apr_odubjt0dpc650u27klr0 rc=0 at=2026-12-03T12:08:46Z
+--sql--
+select status, coalesce(decision_reason,'') from approvals where id='apr_odubjt0dpc650u27klr0'
+--out--
+cancelled|cancelled
+
+### read work-facts-wk_r2muusf1401n4kd2v7pg rc=0 at=2026-12-03T12:08:46Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_r2muusf1401n4kd2v7pg'
+--out--
+public||clear|ver_p87t5icffklhq199duu0|ver_p87t5icffklhq199duu0|1
+
+### read audit-success-e1f4b741dab1 rc=0 at=2026-12-03T12:08:46Z
+--sql--
+select count(*) from audit where action='approval.approve' and target_id='apr_het477phftl8i3qi8qr0' and result='success'
+--out--
+1
+
+### read audit-success-1bb74af2d03a rc=0 at=2026-12-03T12:08:46Z
+--sql--
+select count(*) from audit where action='approval.approve' and target_id='apr_odubjt0dpc650u27klr0' and result='success'
+--out--
+0
+
+### read pending-approvals-wk_r2muusf1401n4kd2v7pg rc=0 at=2026-12-03T12:08:46Z
+--sql--
+select count(*) from approvals where target_id='wk_r2muusf1401n4kd2v7pg' and status='pending'
+--out--
+0

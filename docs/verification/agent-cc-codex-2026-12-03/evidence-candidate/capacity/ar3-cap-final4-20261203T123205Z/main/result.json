@@ -1,0 +1,362 @@
+{
+  "startedAt": "2026-12-03T12:32:21Z",
+  "mode": "main",
+  "checks": {},
+  "mixed": {
+    "durations": {
+      "read": 60,
+      "write": 16,
+      "single": 8,
+      "multi": 6
+    },
+    "multipartPayloadBytes": 15730242,
+    "singlePayloadBytes": 1048576,
+    "failures": [],
+    "failureForensics": []
+  },
+  "inflightOrphan": {
+    "created": true,
+    "grant": true,
+    "putStatus": 200,
+    "cleanupPredicateSelectedDuringPut": false,
+    "selectedAtMs": 5038.2,
+    "triggerOk": true,
+    "completeOk": true,
+    "completeCode": "",
+    "completeDetails": "null"
+  },
+  "recycleRace": {
+    "slotCommitted": true,
+    "ledgerInjected": true,
+    "triggerOk": true,
+    "completeOk": true,
+    "completeCode": "",
+    "retryOk": true,
+    "retryCode": "",
+    "orphanLedgerRowLeft": 1,
+    "slotRowLeft": 1,
+    "orphanClaimedAt": ""
+  },
+  "budgetBytes": {
+    "leftoversExpired": {
+      "why": "before byte-budget concurrency",
+      "expired": 4
+    },
+    "concurrent100MiB": {
+      "requested": 6,
+      "declaredBytesEach": 104857600,
+      "success": 2,
+      "rejected": 4,
+      "rejectCodes": {
+        "upload_budget_exceeded": 4
+      },
+      "stateAfter": {
+        "active": 2,
+        "bytes": 209715200
+      },
+      "elapsedMs": 418.3,
+      "dbSumExpectedBytes": 209715200
+    }
+  },
+  "limits": {
+    "singleTooLarge": {
+      "ok": false,
+      "httpStatus": 200,
+      "code": "upload_too_large",
+      "maxBytes": null
+    },
+    "multipartTooLarge": {
+      "ok": false,
+      "httpStatus": 200,
+      "code": "upload_too_large"
+    },
+    "ingressOverDeclared": {
+      "created": true,
+      "status": 413,
+      "code": "upload_size_mismatch"
+    }
+  },
+  "slowClient": {
+    "created": true,
+    "granted": true,
+    "outcome": "server_closed",
+    "elapsedSec": 61.63,
+    "sentBytes": 917504,
+    "declaredBytes": 2097152,
+    "clientError": "BrokenPipeError",
+    "capSec": 90
+  },
+  "cleanupDryRun": {
+    "created": true,
+    "exit": 0,
+    "dryRun": true,
+    "expiredCandidates": 5,
+    "expiredDeleted": 0,
+    "grantsCandidates": 0,
+    "grantsDeleted": 0,
+    "before": {
+      "uploads": 23,
+      "upload_slots": 37,
+      "upload_grants": 39,
+      "upload_orphan_objects": 29
+    },
+    "after": {
+      "uploads": 23,
+      "upload_slots": 37,
+      "upload_grants": 39,
+      "upload_orphan_objects": 29
+    },
+    "rowCountsUnchanged": true,
+    "stderrTail": ""
+  },
+  "reclaimOrders": {
+    "leftoversExpired": {
+      "why": "before reclaim order probes",
+      "expired": 4
+    },
+    "registrationFirst": {
+      "putStatus": 200,
+      "triggerOk": true,
+      "slotRows": 1,
+      "completeOk": true,
+      "completeCode": "",
+      "objectRowPresent": true,
+      "claimedAt": null
+    },
+    "reclaimFirst": {
+      "putStatus": 409,
+      "putCode": "upload_object_reclaimed",
+      "triggerOk": true,
+      "slotRows": 0,
+      "writerPinnedByLock": true,
+      "lateWriteRejected": true,
+      "ledgerAfterLateWrite": "[{\"key\" : \"tmp/uploads/up_2pk4nltupcqluri8pam0/slot-single-000000-obj_i4bmflif3q7uk3gssvlg\", \"attempts\" : 0, \"claimed_at\" : null, \"next_attempt_at\" : \"2026-12-03T12:33:47.11615+00:00\", \"last_error\" : \"late_write_reclaimed\"}]",
+      "backgroundCleared": true,
+      "backgroundWaitSec": 4.2,
+      "backgroundWaitBudgetSec": 75.0
+    }
+  },
+  "boundaryLegal": {
+    "leftoversExpired": {
+      "why": "before boundary legal package",
+      "expired": 4
+    },
+    "single10MiB": {
+      "ok": true,
+      "bytes": 10485760
+    },
+    "multipart4x5MiB": {
+      "ok": true,
+      "bytes": 15730244
+    }
+  },
+  "reclaimDeleteFailure": {
+    "leftoversExpired": {
+      "why": "before reclaim failure probe",
+      "expired": 0
+    },
+    "definiteFailure": {
+      "triggerOk": true,
+      "attempts": {
+        "emptyKey": {
+          "rowPresent": false,
+          "attempts": 0,
+          "claimedAt": null,
+          "lastError": "",
+          "nextAttemptAt": "2026-12-03T11:33:53.877267+00:00"
+        },
+        "overlongKey": {
+          "rowPresent": true,
+          "attempts": 1,
+          "claimedAt": null,
+          "lastError": "删除对象失败: operation error S3: DeleteObject, https response error StatusCode: 400, RequestID: 7986c362-8f6b-43c4-ae2b-dd97dd7b1300, HostID: , api error KeyTooLongError: Your key is too long.",
+          "nextAttemptAt": "2026-12-03T12:34:53.969908+00:00"
+        }
+      },
+      "queueProgressKeyLeft": 0,
+      "retainedResponsibility": true,
+      "queueProgressedPastFailure": true
+    },
+    "recovered": {
+      "triggerOk": true,
+      "repairedKeys": 2,
+      "ledgerRowsLeft": {
+        "emptyKey": 0,
+        "overlongKey": 0
+      },
+      "advancedAfterRepair": true
+    },
+    "unknownResult": {
+      "clientTimedOut": true,
+      "s3Available": true,
+      "rowPresent": false,
+      "attempts": null,
+      "claimedAt": null,
+      "lastError": "",
+      "ledgerRowsLeft": 0,
+      "forcedRescans": 1,
+      "leaseTakeoverRecovered": false,
+      "recovered": true
+    }
+  },
+  "soak": {
+    "configuredSeconds": 25,
+    "iterations": 24,
+    "lifecycleOk": 8,
+    "lifecycleFail": 0,
+    "readOk": 24,
+    "readFail": 0,
+    "orphanOldestSecMax": 0,
+    "pgWaitMax": 15
+  },
+  "sessionBudget": {
+    "prep": {
+      "why": "before 50-session boundary",
+      "expired": 0
+    },
+    "created": 50,
+    "activeAfter": 50,
+    "overflowOk": false,
+    "overflowHttp": 200,
+    "overflowCode": "rate_limited",
+    "limit": null,
+    "activeReported": null
+  },
+  "rateLimit429": {
+    "requests": 700,
+    "concurrency": 24,
+    "statusCounts": {
+      "200": 554,
+      "429": 146
+    },
+    "retryAfterCount": 146,
+    "elapsedSec": 0.3,
+    "rps": 2348.2,
+    "p95ms": 24.0
+  },
+  "focus": "reclaim",
+  "latency": {
+    "ingress_put_part": {
+      "n": 28,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50": 93.6,
+      "p95": 193.4,
+      "p99": 238.7,
+      "max": 238.7,
+      "codes": {}
+    },
+    "ingress_put_single": {
+      "n": 17,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50": 36.8,
+      "p95": 135.6,
+      "p99": 155.1,
+      "max": 155.1,
+      "codes": {}
+    },
+    "mcp_complete_upload": {
+      "n": 24,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50": 76.1,
+      "p95": 654.9,
+      "p99": 780.8,
+      "max": 780.8,
+      "codes": {}
+    },
+    "mcp_create_upload": {
+      "n": 24,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50": 10.8,
+      "p95": 48.9,
+      "p99": 51.2,
+      "max": 51.2,
+      "codes": {}
+    },
+    "mcp_create_version": {
+      "n": 24,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50": 276.1,
+      "p95": 807.5,
+      "p99": 972.1,
+      "max": 972.1,
+      "codes": {}
+    },
+    "mcp_issue_grant": {
+      "n": 45,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50": 6.1,
+      "p95": 32.1,
+      "p99": 85.2,
+      "max": 85.2,
+      "codes": {}
+    },
+    "mcp_read": {
+      "n": 60,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50": 13.0,
+      "p95": 56.9,
+      "p99": 69.7,
+      "max": 70.7,
+      "codes": {}
+    },
+    "mcp_write": {
+      "n": 16,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50": 67.5,
+      "p95": 106.8,
+      "p99": 131.1,
+      "max": 131.1,
+      "codes": {}
+    },
+    "soak_read": {
+      "n": 24,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50": 6.8,
+      "p95": 17.2,
+      "p99": 19.0,
+      "max": 19.0,
+      "codes": {}
+    },
+    "upload_multipart4_total": {
+      "n": 6,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50": 1736.3,
+      "p95": 2507.0,
+      "p99": 2507.0,
+      "max": 2507.0,
+      "codes": {}
+    },
+    "upload_single_total": {
+      "n": 8,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50": 509.0,
+      "p95": 585.2,
+      "p99": 585.2,
+      "max": 585.2,
+      "codes": {}
+    }
+  },
+  "gitSha": "dd3d6ae446f00fd187a9430edb84b82e4e328a2a",
+  "worktreeDiffSha": "844f88851f908464686416024b06fa0cdd4a4d23b1bca193242bc8dc0ecbbe5c",
+  "baseUrl": "http://127.0.0.1:64480",
+  "instanceId": "yaji-p4-capmain-77b62e03",
+  "samplingLimits": {
+    "yajid": "host process sampled via ps/lsof (not docker stats); RSS/CPU 1s，线程数/临时文件/FD 每 5s",
+    "goroutines": "进程未暴露 pprof，未直接采样 goroutine；threads 仅作 OS 线程近似，不作 PASS 依据",
+    "pg": "pg_stat_activity 计数（含采样 psql 自身），约每 1s",
+    "dockerStats": "PG/RustFS 容器每约 4s 一次 --no-stream 采样，CPU/内存为瞬时值",
+    "objectIO": "以 RustFS 容器 NetIO/BlockIO 增量近似对象 I/O，无对象级计数器",
+    "tmpDisk": "读取 yajid 打开的本机临时文件数与 /tmp 可用空间；put_grant 路径不落本机临时文件（代码事实）"
+  }
+}

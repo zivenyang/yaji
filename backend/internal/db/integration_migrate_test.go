@@ -190,11 +190,11 @@ func TestMigrateEmptyAndPlanReadOnly(t *testing.T) {
 	if !plan.UpToDate || len(plan.Pending) != 0 {
 		t.Fatalf("迁移后仍有待应用: pending=%d warnings=%v", len(plan.Pending), plan.Warnings)
 	}
-	if plan.AppliedHead != plan.Head || plan.Head != 17 {
-		t.Fatalf("head 不符：appliedHead=%d head=%d，期望均=17", plan.AppliedHead, plan.Head)
+	if plan.AppliedHead != plan.Head || plan.Head != 19 {
+		t.Fatalf("head 不符：appliedHead=%d head=%d，期望均=19", plan.AppliedHead, plan.Head)
 	}
-	if len(plan.Applied) != 17 {
-		t.Fatalf("已应用文件数=%d，期望 17", len(plan.Applied))
+	if len(plan.Applied) != 19 {
+		t.Fatalf("已应用文件数=%d，期望 19", len(plan.Applied))
 	}
 	for _, f := range plan.Applied {
 		if f.ChecksumMatches == nil || !*f.ChecksumMatches {
@@ -229,12 +229,13 @@ func TestMigrateFrom0015AndFailureRollback(t *testing.T) {
 	store := newMigrateTestStore(t, "db_migrate_upgrade_it")
 	applyMigrationsUpTo(t, ctx, store, 15)
 
-	// 0015 存量库：待应用 0016/0017，旧记录没有校验和，新表尚未创建。
+	// 0015 存量库：待应用 0016/0017/0018/0019，旧记录没有校验和，新表尚未创建。
 	plan, err := db.PlanMigrations(ctx, store)
 	if err != nil {
 		t.Fatalf("0015 库 PlanMigrations 失败: %v", err)
 	}
-	if plan.AppliedHead != 15 || len(plan.Pending) != 2 || plan.Pending[0].Version != 16 || plan.Pending[1].Version != 17 {
+	if plan.AppliedHead != 15 || len(plan.Pending) != 4 || plan.Pending[0].Version != 16 || plan.Pending[1].Version != 17 ||
+		plan.Pending[2].Version != 18 || plan.Pending[3].Version != 19 {
 		t.Fatalf("0015 库计划异常: appliedHead=%d pending=%+v", plan.AppliedHead, plan.Pending)
 	}
 	if len(plan.UnrecordedChecksums) != 15 {
@@ -259,15 +260,15 @@ func TestMigrateFrom0015AndFailureRollback(t *testing.T) {
 		t.Fatal("注入表不应被删除（验证失败未半删）")
 	}
 
-	// 修复后可重试：删掉冲突表，0016/0017 成功应用，历史校验和回填。
+	// 修复后可重试：删掉冲突表，0016–0019 成功应用，历史校验和回填。
 	if _, err := store.Exec(ctx, `drop table retention_job_state`); err != nil {
 		t.Fatalf("清理冲突表失败: %v", err)
 	}
 	if err := db.Migrate(ctx, store); err != nil {
 		t.Fatalf("修复后重试迁移失败（应可重试）: %v", err)
 	}
-	if got := scalarInt(t, ctx, store, `select coalesce(max(version),0) from schema_migrations`); got != 17 {
-		t.Fatalf("重试后 head=%d，期望 17", got)
+	if got := scalarInt(t, ctx, store, `select coalesce(max(version),0) from schema_migrations`); got != 19 {
+		t.Fatalf("重试后 head=%d，期望 19", got)
 	}
 	if got := scalarInt(t, ctx, store, `select count(*) from schema_migrations where checksum is null or checksum=''`); got != 0 {
 		t.Fatalf("重试后仍有 %d 条记录未回填校验和", got)
@@ -305,7 +306,7 @@ func TestMigrateFrom0015AndFailureRollback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadMigrationStatus 失败: %v", err)
 	}
-	if !status.Healthy() || status.AppliedHead != 17 {
+	if !status.Healthy() || status.AppliedHead != 19 {
 		t.Fatalf("升级后状态异常: %+v", status)
 	}
 }

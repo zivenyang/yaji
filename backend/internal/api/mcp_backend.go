@@ -366,6 +366,11 @@ func (s *Server) mcpReplayGuard(r *http.Request, actor *auth.Actor, name string,
 	if actor == nil {
 		return toolErr("unauthorized", "重放写请求需要有效身份", errorNextSteps("unauthorized"))
 	}
+	// /mcp 由 MCP handler 自行验票，actor 只显式传给 CallTool，不经过 authMiddleware
+	// 的 actorCtxKey 注入；重放守卫内的 issue 目标复核（replayIssueTarget /
+	// replayIssueScopeError）仍通过 s.actor(r) 读取身份。这里把已认证 actor 放回
+	// 请求上下文，否则 MCP 同键重放会被误判为匿名（unauthorized）。
+	r = r.WithContext(context.WithValue(r.Context(), actorCtxKey{}, actor))
 	if !actor.HasScope(scope) {
 		return toolErr("forbidden", "当前授权缺少重放该操作所需 scope："+scope, errorNextSteps("forbidden"))
 	}

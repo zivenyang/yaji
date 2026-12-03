@@ -1,0 +1,44 @@
+{
+  "mode": "off-again",
+  "checkedAt": "2026-12-03T12:42:30.297021Z",
+  "checks": [
+    {
+      "id": "OFF2.1",
+      "desc": "关闭后既有 put_grant 会话签发被拒绝",
+      "result": "PASS",
+      "detail": "code=forbidden"
+    },
+    {
+      "id": "OFF2.2",
+      "desc": "关闭后 put_grant complete 被拒绝",
+      "result": "PASS",
+      "detail": "code=put_grant_disabled"
+    },
+    {
+      "id": "OFF2.3",
+      "desc": "关闭后 put_grant 消费/建版被拒绝",
+      "result": "PASS",
+      "detail": "code=put_grant_disabled"
+    },
+    {
+      "id": "OFF2.4",
+      "desc": "关闭后既有 PUT 授权字节写入被拒绝",
+      "result": "PASS",
+      "detail": "HTTP 409"
+    },
+    {
+      "id": "OFF2.5",
+      "desc": "关闭只停写：put_grant 状态仍可读（回执/状态保留）",
+      "result": "PASS",
+      "detail": "code=ok"
+    },
+    {
+      "id": "OFF2.6",
+      "desc": "关闭期间旧 Agent 上传模式仍可用",
+      "result": "PASS",
+      "detail": "code=ok"
+    }
+  ],
+  "pass": 6,
+  "fail": 0
+}

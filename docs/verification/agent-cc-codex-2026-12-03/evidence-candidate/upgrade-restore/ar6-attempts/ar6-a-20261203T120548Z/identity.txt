@@ -1,0 +1,8 @@
+runId=a-20261203T120548Z
+mode=head16
+packageDir=/tmp/relh/oldfull
+packageVersion=0.1.0-oldfull
+packageSha256=n/a
+composeSha256=6c111cfe5c208231a228ef5b8a66e1e202028fde92ad374a2060d2545759ed03
+gitCommit=09f16e8f294428087d5b5b228e29f022be2259e4
+gitDirty=1

@@ -1,0 +1,8 @@
+psql facts | head=19/19 users=3 works=16
+psql-fixture-write drop-ar5-triggers | rc=0
+phase-auto | python3 /var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ar5/ar5-e-20261203T115936Z/run/harness.py --phase auto | exit=1
+restart-yajid manual | pid=86733 | healthz=200 | instanceMatch=1
+phase-manual | python3 /var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ar5/ar5-e-20261203T115936Z/run/harness.py --phase manual | exit=0
+psql-fixture-write drop-ar5-triggers | rc=0
+yajid log deadlock hits=0
+postgres log deadlock hits=0

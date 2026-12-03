@@ -16,10 +16,15 @@
 #   6) 运行前后凭据模式扫描（evidence/日志/环境变量名），证据整体脱敏。
 #
 # 用法：
-#   bash scripts/capacity-ar3.sh [--run-id ID] [--keep]
+#   bash scripts/capacity-ar3.sh [--run-id ID] [--keep] [--focus reclaim] [--soak-seconds N]
 #     --run-id ID  证据运行 ID（默认 UTC 时间戳）；输出到
 #                  docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/capacity/<ID>/
 #     --keep       保留隔离栈运行目录（默认 down 并确认 0 残留）
+#     --focus reclaim  只起 main 隔离栈并跑主驱动（含确定性回收顺序/删除失败/后台复扫/
+#                  临界合法包），跳过 floor/cap 预算钳位栈（聚焦证据，不替代完整运行）
+#     --soak-seconds N 长稳时长（默认 0=不跑，记 NOTE；CAP_SOAK_SECONDS 亦可）
+#   环境变量：CAP_BG_WAIT（后台复扫等待预算秒，默认 75）、CAP_RECLAIM_UNKNOWN
+#             （默认 1：用 docker pause 注入「删除结果不明」；0=关闭）。
 #
 # 退出码：0 无 FAIL（NOTE 允许）；1 存在 FAIL；2 前置/栈启动失败。
 # SKIP/NOTE/FAIL 一律不写 PASS。证据只含聚合/脱敏数据；PUT 授权、OAuth token、
@@ -32,14 +37,20 @@ cd "$ROOT"
 EVIDENCE_ROOT="$ROOT/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/capacity"
 STAMP=""
 KEEP="${CAP_KEEP:-0}"
+FOCUS="${CAP_FOCUS:-}"
+SOAK_SECONDS="${CAP_SOAK_SECONDS:-0}"
+BG_WAIT="${CAP_BG_WAIT:-75}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --run-id) STAMP="$2"; shift 2 ;;
     --keep) KEEP=1; shift ;;
+    --focus) FOCUS="$2"; shift 2 ;;
+    --soak-seconds) SOAK_SECONDS="$2"; shift 2 ;;
     -h|--help) sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) printf '未知参数：%s\n' "$1" >&2; exit 4 ;;
   esac
 done
+export CAP_FOCUS="$FOCUS" CAP_SOAK_SECONDS="$SOAK_SECONDS" CAP_BG_WAIT="$BG_WAIT"
 [[ -n "$STAMP" ]] || STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 OUT="$EVIDENCE_ROOT/$STAMP"
 if [[ -e "$OUT" ]]; then
@@ -587,15 +598,18 @@ def sampler_loop(stop, interval=1.0):
                "cpuPct": cpu if cpu is not None else "", "threads": yajid_threads() or "",
                "fds": yajid_fds() or "", "tmpFiles": yajid_tmp_files() if tick % 5 == 0 else "",
                "pgConns": conns if conns is not None else "",
-               "tmpFreeKB": tmp_free_kb() if tick % 5 == 0 else ""}
+               "tmpFreeKB": tmp_free_kb() if tick % 5 == 0 else "",
+               "pgWait": pg_wait_count() if tick % 5 == 0 else "",
+               "orphanOldestSec": orphan_oldest_age() if tick % 5 == 0 else ""}
         with RS_LOCK:
             new = not RS_HEADER_WRITTEN[0]
             with open(RS_CSV, "a", encoding="utf-8") as f:
                 if new:
-                    f.write("ts,phase,rssMB,cpuPct,threads,fds,tmpFiles,pgConns,tmpFreeKB\n")
+                    f.write("ts,phase,rssMB,cpuPct,threads,fds,tmpFiles,pgConns,tmpFreeKB,pgWait,orphanOldestSec\n")
                     RS_HEADER_WRITTEN[0] = True
                 f.write(",".join(str(row.get(k, "")) for k in
-                        ("ts", "phase", "rssMB", "cpuPct", "threads", "fds", "tmpFiles", "pgConns", "tmpFreeKB")) + "\n")
+                        ("ts", "phase", "rssMB", "cpuPct", "threads", "fds", "tmpFiles", "pgConns",
+                         "tmpFreeKB", "pgWait", "orphanOldestSec")) + "\n")
         tick += 1
         if tick % 4 == 0:
             docker_stats_once(containers, phase)
@@ -939,12 +953,416 @@ def phase_recycle_race(tok, results):
     try:
         key_left = int(psql(f"select count(*) from upload_orphan_objects where key='{key}'"))
         slot_left = int(psql(f"select count(*) from upload_slots where upload_id='{uid}'"))
+        claimed = psql(f"select coalesce(claimed_at::text,'') from upload_orphan_objects where key='{key}'")
     except Exception:
-        key_left, slot_left = None, None
+        key_left, slot_left, claimed = None, None, ""
     out.update({"triggerOk": trig.ok, "completeOk": comp.ok, "completeCode": comp.code,
                 "retryOk": comp2.ok, "retryCode": comp2.code,
-                "orphanLedgerRowLeft": key_left, "slotRowLeft": slot_left})
+                "orphanLedgerRowLeft": key_left, "slotRowLeft": slot_left,
+                "orphanClaimedAt": claimed})
     results["recycleRace"] = out
+    return out
+
+
+def psql_bg(sql, timeout=30):
+    """后台 psql：用于确定性持有行锁（begin; select ... for update; pg_sleep; commit）。"""
+    if not PG_CONTAINER or not DB_NAME:
+        raise RuntimeError("psql_bg unavailable")
+    return subprocess.Popen(["docker", "exec", PG_CONTAINER, "psql", "-U", "yaji", "-d", DB_NAME, "-tAc", sql],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def sqlstr(v):
+    return "'" + str(v).replace("'", "''") + "'"
+
+
+def ledger_json(uid):
+    try:
+        return psql("select coalesce(json_agg(json_build_object('key',key,'attempts',attempts,"
+                    "'claimed_at',claimed_at,'next_attempt_at',next_attempt_at,'last_error',last_error) "
+                    "order by created_at),'[]')::text from upload_orphan_objects where upload_id=" + sqlstr(uid))
+    except Exception:
+        return "[]"
+
+
+def latest_ledger_key(uid):
+    try:
+        return psql("select key from upload_orphan_objects where upload_id=" + sqlstr(uid) +
+                    " order by created_at desc limit 1")
+    except Exception:
+        return ""
+
+
+def slot_key(uid):
+    try:
+        return psql("select storage_key from upload_slots where upload_id=" + sqlstr(uid) + " and part_no=0")
+    except Exception:
+        return ""
+
+
+def slot_rows(uid):
+    try:
+        return int(psql("select count(*) from upload_slots where upload_id=" + sqlstr(uid)))
+    except Exception:
+        return None
+
+
+def ledger_row(key):
+    try:
+        raw = psql("select coalesce(row_to_json(o),'{}')::text from (select key,attempts,claimed_at,"
+                   "claim_token,next_attempt_at,last_error from upload_orphan_objects where key=" +
+                   sqlstr(key) + ") o")
+        return json.loads(raw or "{}")
+    except Exception:
+        return {}
+
+
+def ledger_count_for(uid):
+    try:
+        return int(psql("select count(*) from upload_orphan_objects where upload_id=" + sqlstr(uid)))
+    except Exception:
+        return -1
+
+
+def orphan_oldest_age():
+    """待清理（未被槽位/分片/主对象引用、未认领）责任行的最老年龄。"""
+    try:
+        return int(psql("select coalesce(extract(epoch from max(now()-o.created_at))::int,0) "
+                        "from upload_orphan_objects o where o.claimed_at is null "
+                        "and not exists (select 1 from upload_slots s where s.storage_key=o.key) "
+                        "and not exists (select 1 from upload_parts p where p.storage_key=o.key) "
+                        "and not exists (select 1 from uploads u where u.storage_key=o.key)"))
+    except Exception:
+        return None
+
+
+def pg_wait_count():
+    try:
+        return int(psql("select count(*) from pg_stat_activity where wait_event_type is not null "
+                        "and pid <> pg_backend_pid()"))
+    except Exception:
+        return None
+
+
+def wait_s3_up(timeout=90):
+    endpoint = os.environ.get("GA_S3_ENDPOINT", "")
+    if not endpoint:
+        return False
+    u = urllib.parse.urlsplit(endpoint)
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            conn = http.client.HTTPConnection(u.hostname, u.port, timeout=2)
+            conn.request("GET", "/")
+            conn.getresponse().read()
+            conn.close()
+            return True
+        except Exception:
+            time.sleep(1)
+    return False
+
+
+def _wait_writer_blocked(timeout=15):
+    """等待写入方登记事务在 PG 阻塞（固定在 Blob.Put 已完成、槽位登记未提交的窗口）。"""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            if int(psql("select count(*) from pg_locks where not granted")) > 0:
+                return True
+        except Exception:
+            pass
+        time.sleep(0.05)
+    return False
+
+
+def _late_write_stage(tok, data, label):
+    """确定性制造「回收先认领、Blob.Delete 未完成时迟到写入」：返回 (uid, putResp, triggerOk, lateKey)。"""
+    r = create_upload(tok, data, "single")
+    if not r.ok:
+        raise RuntimeError("create failed " + str(r.code))
+    uid = r.obj["uploadId"]
+    g = issue_grant(tok, uid, sha_pref(data))
+    if not g.ok:
+        raise RuntimeError("grant failed " + str(g.code))
+    holder = psql_bg("begin; select 1 from uploads where id=" + sqlstr(uid) +
+                     " for update; select pg_sleep(5); commit;")
+    time.sleep(0.4)
+    out = {}
+
+    def do_put():
+        out["r"] = ingress_put(g.obj, data)
+    th = threading.Thread(target=do_put)
+    th.start()
+    blocked = _wait_writer_blocked(15)
+    key = latest_ledger_key(uid)
+    if key:
+        psql("update upload_orphan_objects set next_attempt_at=now()-interval '1 minute' where key=" + sqlstr(key))
+    trig = create_upload(tok, html_payload(64, label + "-trigger"), "single")
+    holder.wait(timeout=40)
+    th.join(timeout=90)
+    return uid, out.get("r"), trig.ok, key, blocked
+
+
+def phase_reclaim_orders(tok, results):
+    """确定性回收顺序：A 登记先完成→对象不得被删；B 回收先认领→迟到写入 409 且由后台复扫删除。"""
+    set_phase("reclaim-order")
+    out = {"leftoversExpired": expire_active_sessions("before reclaim order probes")}
+    # A) 写入方先提交槽位登记：注入到期台账行 + 触发复扫后，对象必须仍在（complete 成功可反证）。
+    try:
+        tiny = html_payload(1024, "reclaim-order-a")
+        r = create_upload(tok, tiny, "single")
+        if not r.ok:
+            raise RuntimeError("create failed " + str(r.code))
+        uid = r.obj["uploadId"]
+        g = issue_grant(tok, uid, sha_pref(tiny))
+        if not g.ok:
+            raise RuntimeError("grant failed " + str(g.code))
+        p = ingress_put(g.obj, tiny)
+        key = slot_key(uid)
+        psql("insert into upload_orphan_objects(key,upload_id,created_at,next_attempt_at) values(" +
+             sqlstr(key) + "," + sqlstr(uid) + ",now()-interval '1 hour',now()-interval '1 hour') "
+             "on conflict (key) do update set next_attempt_at=now()-interval '1 hour'")
+        trig = create_upload(tok, html_payload(64, "reclaim-order-a-trigger"), "single")
+        row = ledger_row(key)
+        comp = complete_upload(tok, uid, tiny)
+        out["registrationFirst"] = {
+            "putStatus": getattr(p, "status", None), "triggerOk": trig.ok,
+            "slotRows": slot_rows(uid), "completeOk": comp.ok, "completeCode": comp.code,
+            "objectRowPresent": bool(row.get("key")), "claimedAt": row.get("claimed_at"),
+        }
+    except Exception as e:
+        out["registrationFirst"] = {"error": type(e).__name__}
+
+    # B) 回收先认领（Blob.Delete 尚未完成）→ 迟到写入必须 409；无前台请求时后台复扫删除迟到对象。
+    try:
+        data = html_payload(1 << 20, "reclaim-order-b")
+        uid, put_resp, trig_ok, key, blocked = _late_write_stage(tok, data, "reclaim-order-b")
+        body = {}
+        try:
+            body = json.loads(getattr(put_resp, "body", b"{}") or b"{}")
+        except Exception:
+            body = {}
+        status = getattr(put_resp, "status", None)
+        code = ((body.get("error") or {}).get("code") or "")
+        rec = {"putStatus": status, "putCode": code, "triggerOk": trig_ok,
+               "slotRows": slot_rows(uid), "writerPinnedByLock": blocked,
+               "lateWriteRejected": status == 409 and code == "upload_object_reclaimed",
+               "ledgerAfterLateWrite": ledger_json(uid)}
+        bg_wait = float(os.environ.get("CAP_BG_WAIT", "75"))
+        t0 = time.perf_counter()
+        cleared = False
+        while time.perf_counter() - t0 < bg_wait:
+            if ledger_count_for(uid) == 0:
+                cleared = True
+                break
+            time.sleep(2)
+        rec["backgroundCleared"] = cleared
+        rec["backgroundWaitSec"] = round(time.perf_counter() - t0, 1)
+        rec["backgroundWaitBudgetSec"] = bg_wait
+        out["reclaimFirst"] = rec
+    except Exception as e:
+        out["reclaimFirst"] = {"error": type(e).__name__}
+    results["reclaimOrders"] = out
+    return out
+
+
+def _insert_ledger(uid, key, attempts=0):
+    psql("insert into upload_orphan_objects(key,upload_id,created_at,next_attempt_at,attempts) values(" +
+         sqlstr(key) + "," + sqlstr(uid) + ",now()-interval '1 hour',now()-interval '1 hour'," + str(attempts) + ") "
+         "on conflict (key) do update set next_attempt_at=now()-interval '1 hour', "
+         "claimed_at=null, claim_token=null, last_error=null")
+
+
+def phase_reclaim_delete_failure(tok, results):
+    """对象删除明确失败/结果不明：责任保留并退避；失败不阻塞同批复扫，恢复后可继续推进。
+
+    明确失败用 S3 DeleteObject 必然拒绝的非法 key（空 key / 超长 key）触发，不破坏隔离栈；
+    结果不明用 docker pause 让对象 I/O 悬挂，客户端短超时取消请求后检查责任保留。
+    """
+    set_phase("reclaim-failure")
+    out = {"leftoversExpired": expire_active_sessions("before reclaim failure probe")}
+    probe = html_payload(1024, "reclaim-failure-probe")
+    r = create_upload(tok, probe, "single")
+    if not r.ok:
+        out["error"] = "create failed " + str(r.code)
+        results["reclaimDeleteFailure"] = out
+        return out
+    uid = r.obj["uploadId"]
+    if not S3_CONTAINER:
+        out["skipped"] = "GA_S3_CONTAINER 缺失，无法注入对象存储故障"
+        results["reclaimDeleteFailure"] = out
+        return out
+
+    # 1) 明确失败：非法 key 使 Delete 返回错误；同批另一个有效责任行必须继续被清退。
+    invalid_keys = {
+        "emptyKey": "",
+        "overlongKey": "tmp/uploads/" + uid + "/" + ("k" * 1500),
+    }
+    queue_key = "tmp/uploads/" + uid + "/synthetic-queue-progress"
+    for label, key in invalid_keys.items():
+        _insert_ledger(uid, key)
+    _insert_ledger(uid, queue_key)
+    trig = create_upload(tok, html_payload(64, "reclaim-failure-trigger"), "single")
+    failures = {}
+    for label, key in invalid_keys.items():
+        row = ledger_row(key)
+        failures[label] = {"rowPresent": bool(row.get("key")), "attempts": row.get("attempts"),
+                           "claimedAt": row.get("claimed_at"),
+                           "lastError": _sanitize_text(str(row.get("last_error") or "")),
+                           "nextAttemptAt": row.get("next_attempt_at")}
+    try:
+        queue_left = int(psql("select count(*) from upload_orphan_objects where key=" + sqlstr(queue_key)))
+    except Exception:
+        queue_left = -1
+    out["definiteFailure"] = {
+        "triggerOk": trig.ok,
+        "attempts": failures,
+        "queueProgressKeyLeft": queue_left,
+    }
+    retained = any((f.get("rowPresent") and (f.get("attempts") or 0) >= 1
+                    and f.get("claimedAt") is None and f.get("lastError")) for f in failures.values())
+    out["definiteFailure"]["retainedResponsibility"] = bool(retained)
+    out["definiteFailure"]["queueProgressedPastFailure"] = queue_left == 0
+
+    # 2) 运维修复不可删 key 后，同一批准复扫继续推进（替换为合法 key 后删账）。
+    repaired = 0
+    for i, (label, key) in enumerate(invalid_keys.items()):
+        fixed = "tmp/uploads/" + uid + "/synthetic-repaired-" + label
+        try:
+            psql("update upload_orphan_objects set key=" + sqlstr(fixed) +
+                 ", next_attempt_at=now()-interval '1 minute', attempts=0, last_error=null where key=" + sqlstr(key))
+            repaired += 1
+        except Exception:
+            pass
+    trig2 = create_upload(tok, html_payload(64, "reclaim-failure-recover"), "single")
+    left_after = {}
+    for label in invalid_keys:
+        fixed = "tmp/uploads/" + uid + "/synthetic-repaired-" + label
+        try:
+            left_after[label] = int(psql("select count(*) from upload_orphan_objects where key=" + sqlstr(fixed)))
+        except Exception:
+            left_after[label] = -1
+    out["recovered"] = {"triggerOk": trig2.ok, "repairedKeys": repaired, "ledgerRowsLeft": left_after}
+    out["recovered"]["advancedAfterRepair"] = all(v == 0 for v in left_after.values() if v is not None)
+
+    # 3) 结果不明（默认开启）：pause 使对象 I/O 悬挂，请求短超时取消；责任保留，unpause 后销账。
+    if os.environ.get("CAP_RECLAIM_UNKNOWN", "1") == "1":
+        key = "tmp/uploads/" + uid + "/synthetic-unknown-probe"
+        try:
+            _insert_ledger(uid, key, attempts=0)
+            sh(["docker", "pause", S3_CONTAINER], timeout=30)
+            time.sleep(0.5)
+            timed_out = False
+            try:
+                tool(tok, "yaji_create_upload",
+                     {"filename": "unknown.txt", "size": 1, "sha256": sha_pref(b"x"),
+                      "mode": "single", "transferMode": "put_grant"}, timeout=8)
+            except Exception:
+                timed_out = True
+            sh(["docker", "unpause", S3_CONTAINER], timeout=30)
+            row = ledger_row(key)
+            # 依赖恢复：等 S3 端口可用（pause 不改变端口映射），并等悬挂的删除/退避收尾。
+            up = wait_s3_up(60)
+            forced = 0
+            # 默认单对象删除 I/O 超时 30s：先等悬挂调用超时清认领，再强制复扫。
+            deadline = time.time() + 90
+            while time.time() < deadline:
+                row = ledger_row(key)
+                if not row.get("key"):
+                    break
+                if row.get("claimed_at"):
+                    time.sleep(2)
+                    continue
+                if forced < 3:
+                    forced += 1
+                    psql("update upload_orphan_objects set next_attempt_at=now()-interval '1 minute' where key=" + sqlstr(key))
+                    create_upload(tok, html_payload(64, "reclaim-unknown-recover-%d" % forced), "single")
+                time.sleep(2)
+            lease_takeover = False
+            if ledger_row(key).get("key"):
+                # 结果不明可能让对象 I/O 长期悬挂（真实进程崩溃同型）：按认领租约接管，
+                # 验证过期认领可被下一次复扫继续推进，而不是永久丢责任。
+                psql("update upload_orphan_objects set claimed_at=now()-interval '10 minutes', "
+                     "next_attempt_at=now()-interval '1 minute', claim_token=null where key=" + sqlstr(key))
+                create_upload(tok, html_payload(64, "reclaim-unknown-lease-takeover"), "single")
+                deadline = time.time() + 30
+                while time.time() < deadline and ledger_row(key).get("key"):
+                    time.sleep(2)
+                lease_takeover = not bool(ledger_row(key).get("key"))
+            left = int(psql("select count(*) from upload_orphan_objects where key=" + sqlstr(key)))
+            row = ledger_row(key)
+            out["unknownResult"] = {"clientTimedOut": timed_out, "s3Available": up,
+                                    "rowPresent": bool(row.get("key")), "attempts": row.get("attempts"),
+                                    "claimedAt": row.get("claimed_at"),
+                                    "lastError": _sanitize_text(str(row.get("last_error") or "")),
+                                    "ledgerRowsLeft": left, "forcedRescans": forced,
+                                    "leaseTakeoverRecovered": lease_takeover}
+            out["unknownResult"]["recovered"] = up and left == 0
+        except Exception as e:
+            try:
+                sh(["docker", "unpause", S3_CONTAINER], timeout=30)
+            except Exception:
+                pass
+            out["unknownResult"] = {"error": type(e).__name__}
+    else:
+        out["unknownResult"] = {"skipped": "CAP_RECLAIM_UNKNOWN=0"}
+    results["reclaimDeleteFailure"] = out
+    return out
+
+
+def phase_boundary_legal(tok, works, results):
+    """临界合法包：接近上限的合法单包（10MiB）与 4 片分片都完成真实生命周期。"""
+    set_phase("boundary")
+    out = {"leftoversExpired": expire_active_sessions("before boundary legal package")}
+    data = html_payload(10 << 20, "boundary legal single 10MiB")
+    ok = lifecycle_single(tok, works["single"][0], data, "v0.8.0")
+    out["single10MiB"] = {"ok": ok, "bytes": len(data)}
+    multi = zip_payload(3 * (5 << 20) + 1024, "boundary legal multipart")
+    ok2 = lifecycle_multipart(tok, works["multi"][0], multi, "v0.8.1", 5 << 20)
+    out["multipart4x5MiB"] = {"ok": ok2, "bytes": len(multi)}
+    results["boundaryLegal"] = out
+    return out
+
+
+def phase_soak(tok, works, results, seconds):
+    """长稳（时长可配）：持续读 + 小上传生命周期，记录 P95/失败与待清对象年龄。"""
+    set_phase("soak")
+    seconds = int(seconds)
+    out = {"configuredSeconds": seconds, "iterations": 0, "lifecycleOk": 0, "lifecycleFail": 0,
+           "readOk": 0, "readFail": 0, "orphanOldestSecMax": 0}
+    if seconds <= 0:
+        out["skipped"] = True
+        out["reason"] = "CAP_SOAK_SECONDS=0；长稳可由新 RC 用 CAP_SOAK_SECONDS=<秒> 复跑本脚本"
+        results["soak"] = out
+        return out
+    t_end = time.time() + seconds
+    i = 0
+    while time.time() < t_end:
+        i += 1
+        r = tool(tok, "yaji_whoami", {})
+        add_sample("soak_read", r.ms, r.ok, r.http_status, r.code)
+        if r.ok:
+            out["readOk"] += 1
+        else:
+            out["readFail"] += 1
+        if i % 3 == 0:
+            data = html_payload(256 << 10, f"soak {i}")
+            ok = lifecycle_single(tok, works["single"][i % len(works["single"])], data, f"v0.7.{i}")
+            if ok:
+                out["lifecycleOk"] += 1
+            else:
+                out["lifecycleFail"] += 1
+        if i % 20 == 0:
+            age = orphan_oldest_age()
+            if age is not None:
+                out["orphanOldestSecMax"] = max(out["orphanOldestSecMax"], age)
+            pg = pg_wait_count()
+            if pg is not None:
+                out["pgWaitMax"] = max(out.get("pgWaitMax") or 0, pg)
+            expire_active_sessions("soak 周期清理")
+        out["iterations"] = i
+        time.sleep(1)
+    results["soak"] = out
     return out
 
 
@@ -1267,8 +1685,15 @@ def main():
     phase_limits(tok, results)
     phase_slow(tok, results)
     phase_cleanup_dryrun(tok, results)
+    # AR-3 收口：确定性回收顺序、临界合法包、删除失败/结果不明与可配长稳。
+    # 放在 50 会话/429 压测之前，避免限流桶与会话预算耗尽干扰回收语义验证。
+    phase_reclaim_orders(tok, results)
+    phase_boundary_legal(tok, works, results)
+    phase_reclaim_delete_failure(tok, results)
+    phase_soak(tok, works, results, int(os.environ.get("CAP_SOAK_SECONDS", "0") or 0))
     phase_sessions50(tok, results)
     phase_429(tok, results)
+    results["focus"] = os.environ.get("CAP_FOCUS", "")
     set_phase("final")
     time.sleep(4)
     stop.set()
@@ -1425,6 +1850,7 @@ def post_secret_scan():
 
 
 def main():
+    QUICK = os.environ.get("CAP_FOCUS", "") == "reclaim"
     main_res = load_json(os.path.join(OUT, "main", "result.json"))
     floor_res = load_json(os.path.join(OUT, "floor", "result.json"))
     cap_res = load_json(os.path.join(OUT, "cap", "result.json"))
@@ -1478,8 +1904,11 @@ def main():
     for r in (main_res, floor_res, cap_res):
         if r and r.get("gitSha"):
             sha_seen.add(r["gitSha"])
+    run_stacks = sum(1 for r in (main_res, floor_res, cap_res) if r)
     if EXPECTED_SHA and sha_seen and sha_seen == {EXPECTED_SHA}:
-        add("PASS", "BIND-SHA", f"三次运行绑定同一 git SHA={EXPECTED_SHA[:12]}")
+        add("PASS", "BIND-SHA", f"{run_stacks} 个运行栈绑定同一 git SHA={EXPECTED_SHA[:12]}")
+        if len(sha_seen) != run_stacks:
+            add("FAIL", "BIND-SHA", f"运行栈数量与绑定 SHA 数量不一致 stacks={run_stacks} shas={sorted(sha_seen)}")
     elif EXPECTED_SHA and not sha_seen:
         add("FAIL", "BIND-SHA", "缺少运行绑定的 git SHA")
     else:
@@ -1489,7 +1918,7 @@ def main():
     tree_shas.discard("")
     if len(tree_shas) == 1:
         ts = next(iter(tree_shas))
-        add("PASS", "BIND-TREE", f"三次运行绑定同一产品树 diff sha={ts[:12]}（HEAD + 未提交产品代码改动）")
+        add("PASS", "BIND-TREE", f"{run_stacks} 个运行栈绑定同一产品树 diff sha={ts[:12]}（HEAD + 未提交产品代码改动）")
     else:
         add("FAIL", "BIND-TREE", f"产品树 diff sha 不一致/缺失（并行改动会改变构建）：{sorted(tree_shas)}")
 
@@ -1590,30 +2019,97 @@ def main():
                 f"本次触发后 complete={io.get('completeOk')} code={io.get('completeCode')}。"
                 "现有 guard 只核对已提交槽位/已上传 upload.storage_key，覆盖不到提交前窗口；需台账宽限或 in-flight 保护。")
         else:
-            add("NOTE", "CAP-INFLIGHT-ORPHAN", "本次未在 PUT 窗口内命中清退谓词（时序竞争，不写 PASS）", json.dumps(io, ensure_ascii=False)[:300])
+            add("NOTE", "CAP-INFLIGHT-ORPHAN", "本次未在 PUT 窗口内命中清退谓词；修复后 trackUploadObject 宽限仅用于调度，正确性由持久认领+登记 CAS 保证（不写 PASS）", json.dumps(io, ensure_ascii=False)[:300])
         rr = main_res.get("recycleRace") or {}
         if rr.get("completeOk") is False and rr.get("retryOk") is False and rr.get("slotRowLeft") == 1:
             add("NOTE", "CAP-RECYCLE-RACE",
                 "确定性探测：向 upload_orphan_objects 注入已提交槽位的到期台账行后，create_upload 触发的清退删除了该槽位对象；complete 与重试均 upload_incomplete。"
                 "清退器未核对 upload_slots 引用/在途状态；正常流程台账行应与槽位提交同事务删除，此为防御性缺口，需修复评审")
+        elif rr.get("completeOk") is True and rr.get("slotRowLeft") == 1:
+            add("PASS", "CAP-RECYCLE-RACE", "注入已提交槽位的到期台账行后，复扫按引用保护跳过（claimed_at 为空），complete/重试成功且槽位保持 1 条")
         else:
             add("NOTE", "CAP-RECYCLE-RACE", "确定性回收并发探测未复现预期缺口（见 result.json recycleRace）", json.dumps(rr, ensure_ascii=False)[:300])
 
-    # floor / cap 预算钳位
-    fb = (floor_res or {}).get("budgetBoundary") or {}
-    if (fb.get("create60MiB", {}).get("ok") is True and fb.get("create40MiB", {}).get("ok") is True
-            and fb.get("create1B", {}).get("code") == "upload_budget_exceeded"
-            and fb.get("create60MiBOver", {}).get("code") == "upload_budget_exceeded"
-            and (fb.get("state") or {}).get("bytes") == 100 << 20):
-        add("PASS", "CAP-BUDGET-FLOOR", "env=1MiB 被钳到 100MiB 下限：60+40MiB 成功、第 100MiB+1B 429 upload_budget_exceeded，DB 合计=100MiB")
+        # AR-3 收口：确定性回收顺序 / 删除失败与结果不明 / 临界合法包 / 可配长稳。
+        ro = main_res.get("reclaimOrders") or {}
+        reg = ro.get("registrationFirst") or {}
+        if (reg.get("completeOk") is True and reg.get("slotRows") == 1
+                and reg.get("claimedAt") is None and reg.get("objectRowPresent") is True):
+            add("PASS", "CAP-RECLAIM-REG-FIRST",
+                f"登记先完成：注入到期台账+触发复扫后对象未被删（complete 成功）、槽位=1、台账未被认领（put={reg.get('putStatus')}）")
+        else:
+            add("FAIL", "CAP-RECLAIM-REG-FIRST", "登记先完成时对象/槽位被误删或台账被认领",
+                json.dumps(reg, ensure_ascii=False)[:400])
+        late = ro.get("reclaimFirst") or {}
+        if (late.get("lateWriteRejected") is True and late.get("slotRows") == 0
+                and late.get("writerPinnedByLock") is True):
+            add("PASS", "CAP-RECLAIM-LATE-WRITE",
+                "回收先认领（Delete 未完成的确定性窗口）后迟到写入 409 upload_object_reclaimed、槽位=0，未产生成功登记缺字节")
+        else:
+            add("FAIL", "CAP-RECLAIM-LATE-WRITE", "回收先认领后迟到写入未被拒或槽位被登记",
+                json.dumps(late, ensure_ascii=False)[:500])
+        if late.get("backgroundCleared") is True:
+            add("PASS", "CAP-RECLAIM-BACKGROUND",
+                f"无前台请求时后台生命周期 ticker 清除迟到对象（{late.get('backgroundWaitSec')}s ≤ 预算 {late.get('backgroundWaitBudgetSec')}s）")
+        else:
+            add("FAIL", "CAP-RECLAIM-BACKGROUND", "迟到对象在预算内未被后台复扫清除（检查 RunUploadLifecycleEvery）",
+                json.dumps(late, ensure_ascii=False)[:400])
+        df = main_res.get("reclaimDeleteFailure") or {}
+        dfr = df.get("definiteFailure") or {}
+        rec = df.get("recovered") or {}
+        if df.get("skipped"):
+            add("NOTE", "CAP-RECLAIM-DELETE-FAILURE", "未注入对象存储故障：" + str(df.get("skipped")))
+        elif (dfr.get("retainedResponsibility") is True and dfr.get("queueProgressedPastFailure") is True
+                and rec.get("advancedAfterRepair") is True):
+            add("PASS", "CAP-RECLAIM-DELETE-FAILURE",
+                "对象存储明确失败：责任保留（attempts/backoff/last_error、claim 已清），失败不阻塞同批其它责任行，运维修复 key 后同一复扫继续推进")
+        else:
+            add("FAIL", "CAP-RECLAIM-DELETE-FAILURE", "删除明确失败后责任未保留、阻塞同批复扫或恢复后未推进",
+                json.dumps(df, ensure_ascii=False)[:600])
+        unk = df.get("unknownResult") or {}
+        if unk.get("skipped"):
+            add("NOTE", "CAP-RECLAIM-UNKNOWN", "结果不明路径未注入（CAP_RECLAIM_UNKNOWN=0）")
+        elif unk.get("error"):
+            add("NOTE", "CAP-RECLAIM-UNKNOWN", f"结果不明注入未完成：{unk.get('error')}（不写 PASS）")
+        elif unk.get("recovered") is True and unk.get("clientTimedOut") is True:
+            add("PASS", "CAP-RECLAIM-UNKNOWN", "结果不明（对象 I/O 悬挂、客户端短超时取消）后责任保留；依赖恢复/认领租约接管后同一复扫销账，未永久丢责任")
+        else:
+            add("FAIL", "CAP-RECLAIM-UNKNOWN", "结果不明路径责任丢失或未销账",
+                json.dumps(unk, ensure_ascii=False)[:400])
+        bl = main_res.get("boundaryLegal") or {}
+        b1 = bl.get("single10MiB") or {}
+        b2 = bl.get("multipart4x5MiB") or {}
+        if b1.get("ok") is True and b2.get("ok") is True:
+            add("PASS", "CAP-BOUNDARY-LEGAL",
+                f"临界合法包全生命周期通过：单包 {b1.get('bytes')}B + 4 片 {b2.get('bytes')}B")
+        else:
+            add("FAIL", "CAP-BOUNDARY-LEGAL", "临界合法包生命周期失败", json.dumps(bl, ensure_ascii=False)[:300])
+        soak = main_res.get("soak") or {}
+        if soak.get("skipped"):
+            add("NOTE", "CAP-SOAK", "长稳未执行（CAP_SOAK_SECONDS=0）；脚本支持 CAP_SOAK_SECONDS=<秒> 对新 RC 复跑")
+        elif (soak.get("lifecycleFail") or 0) == 0 and (soak.get("readFail") or 0) == 0:
+            add("PASS", "CAP-SOAK", f"长稳 {soak.get('configuredSeconds')}s：iterations={soak.get('iterations')} 失败=0，待清对象最老 {soak.get('orphanOldestSecMax')}s")
+        else:
+            add("FAIL", "CAP-SOAK", "长稳期间出现失败", json.dumps(soak, ensure_ascii=False)[:300])
+
+    # floor / cap 预算钳位（聚焦模式跳过，不把未跑项写成 PASS）
+    if QUICK:
+        add("NOTE", "CAP-BUDGET-SKIPPED", "聚焦模式（--focus reclaim）未起 floor/cap 预算钳位栈；完整运行去掉 --focus 复跑")
     else:
-        add("FAIL", "CAP-BUDGET-FLOOR", "100MiB 下限钳位不符合预期", json.dumps(fb, ensure_ascii=False)[:400])
-    cb = (cap_res or {}).get("budgetBoundary") or {}
-    if (cb.get("successCount") == 10 and (cb.get("eleventh") or {}).get("code") == "upload_budget_exceeded"
-            and (cb.get("state") or {}).get("bytes") == 1000 << 20):
-        add("PASS", "CAP-BUDGET-CAP", "env=2GiB 被钳到 1GiB 上限：10×100MiB 成功、第 11 个 429 upload_budget_exceeded，DB 合计=1000MiB")
-    else:
-        add("FAIL", "CAP-BUDGET-CAP", "1GiB 上限钳位不符合预期", json.dumps(cb, ensure_ascii=False)[:400])
+        fb = (floor_res or {}).get("budgetBoundary") or {}
+        if (fb.get("create60MiB", {}).get("ok") is True and fb.get("create40MiB", {}).get("ok") is True
+                and fb.get("create1B", {}).get("code") == "upload_budget_exceeded"
+                and fb.get("create60MiBOver", {}).get("code") == "upload_budget_exceeded"
+                and (fb.get("state") or {}).get("bytes") == 100 << 20):
+            add("PASS", "CAP-BUDGET-FLOOR", "env=1MiB 被钳到 100MiB 下限：60+40MiB 成功、第 100MiB+1B 429 upload_budget_exceeded，DB 合计=100MiB")
+        else:
+            add("FAIL", "CAP-BUDGET-FLOOR", "100MiB 下限钳位不符合预期", json.dumps(fb, ensure_ascii=False)[:400])
+        cb = (cap_res or {}).get("budgetBoundary") or {}
+        if (cb.get("successCount") == 10 and (cb.get("eleventh") or {}).get("code") == "upload_budget_exceeded"
+                and (cb.get("state") or {}).get("bytes") == 1000 << 20):
+            add("PASS", "CAP-BUDGET-CAP", "env=2GiB 被钳到 1GiB 上限：10×100MiB 成功、第 11 个 429 upload_budget_exceeded，DB 合计=1000MiB")
+        else:
+            add("FAIL", "CAP-BUDGET-CAP", "1GiB 上限钳位不符合预期", json.dumps(cb, ensure_ascii=False)[:400])
 
     # 资源
     def peak(col):
@@ -1623,10 +2119,15 @@ def main():
     rss_peak = peak("rssMB")
     cpu_peak = peak("cpuPct")
     pg_peak = peak("pgConns")
+    pg_wait_peak = peak("pgWait")
+    orphan_age_peak = peak("orphanOldestSec")
+    tmp_free_kb_min = min([num(r.get("tmpFreeKB")) for r in resource if num(r.get("tmpFreeKB")) is not None] or [None])
     thr_peak = peak("threads")
     fd_peak = peak("fds")
     tmp_peak = peak("tmpFiles")
     metrics["resources"] = {"rssPeakMB": rss_peak, "cpuPeakPct": cpu_peak, "pgConnsPeak": pg_peak,
+                            "pgWaitPeak": pg_wait_peak, "tmpFreeKBMin": tmp_free_kb_min,
+                            "orphanOldestSecPeak": orphan_age_peak,
                             "threadsPeak": thr_peak, "fdsPeak": fd_peak, "tmpFilesPeak": tmp_peak,
                             "samples": len(resource), "dockerSamples": len(docker)}
     if resource:
@@ -1638,6 +2139,12 @@ def main():
             add("PASS", "CAP-RES-PG", f"PG 连接峰值 {int(pg_peak)} ≤ 池 MaxConns=12，未观察到连接耗尽")
         else:
             add("NOTE", "CAP-RES-PG", f"PG 连接峰值 {pg_peak} 高于 pgxpool MaxConns=12 账面值；样本含 pg_stat_activity 后台 worker/采样连接，且混合负载无连接耗尽错误。不写 PASS，建议 Linux 专项复核")
+        if pg_wait_peak is not None:
+            add("NOTE", "CAP-RES-PG-WAIT", f"PG 等待会话峰值 {int(pg_wait_peak)}（pg_stat_activity wait_event_type 非空，含采样自身；不作为 PASS 依据）")
+        if orphan_age_peak is not None:
+            add("NOTE", "CAP-ORPHAN-AGE", f"待清对象最老年龄峰值 {int(orphan_age_peak)}s（采样口径；含探针注入的合成到期行，仅记录不作 PASS）")
+        if tmp_free_kb_min is not None:
+            add("NOTE", "CAP-TMP-DISK", f"/tmp 可用空间最小 {tmp_free_kb_min}KB（采样口径；put_grant 路径不落本机临时文件）")
         if tmp_peak is not None and tmp_peak == 0:
             add("PASS", "CAP-RES-TMP", "负载期间 yajid 未打开 /tmp 或 /var/folders 下临时文件（put_grant 路径不落本机临时盘）")
         else:
@@ -1653,8 +2160,14 @@ def main():
             f"blockRead={last.get('blockReadMB')}MB blockWrite={last.get('blockWriteMB')}MB（docker stats 累计值，无对象级计数器）")
     else:
         add("NOTE", "CAP-OBJECT-IO", "缺少 docker stats 采样；对象 I/O 未量化")
-    add("NOTE", "CAP-LONG-SOAK", "未执行长稳/峰值/多实例/连接池耗尽/百万级事件专项；本证据只覆盖短时混合负载与预算边界")
-    add("NOTE", "CAP-S3-SLOW", "未模拟 RustFS 慢盘/删失败/容量耗尽；对象 I/O 仅为路径内统计")
+    soak_info = (main_res or {}).get("soak") or {}
+    if soak_info.get("skipped") or not soak_info:
+        add("NOTE", "CAP-LONG-SOAK", "本 run 未执行长稳（CAP_SOAK_SECONDS=0）；脚本已支持 CAP_SOAK_SECONDS=<秒> 生成可复跑长稳证据，不把未跑写成 PASS")
+    else:
+        add("NOTE", "CAP-LONG-SOAK",
+            f"已执行 {soak_info.get('configuredSeconds')}s 短长稳（iterations={soak_info.get('iterations')}、失败={soak_info.get('lifecycleFail')}）；"
+            "完整长稳/多实例/连接池耗尽/百万级事件专项未覆盖，可用 CAP_SOAK_SECONDS 复跑")
+    add("NOTE", "CAP-S3-SLOW", "RustFS 删失败/恢复后推进由 CAP-RECLAIM-DELETE-FAILURE 覆盖；慢盘/容量耗尽/对象级 I/O 计数器仍未测")
     add("NOTE", "CAP-APM", "无 APM/快照；共享转录仅扫描本证据目录与栈日志，未扫描客户端/其他会话转录")
 
     # 延迟表
@@ -1689,6 +2202,8 @@ def main():
     L.append(f"- **宿主：** {os.environ.get('HOST_DESC', '')}，CPU={os.environ.get('CPU_COUNT', '')}，"
              f"内存={os.environ.get('MEM_BYTES', '')} bytes，docker={os.environ.get('DOCKER_VER', '')}，`{os.environ.get('PY_VER', '')}`")
     L.append(f"- **工作树：** dirtyFiles={os.environ.get('GIT_DIRTY', '')}；productTreeDiffSha={os.environ.get('TREE_DIFF_SHA', '')}（构建绑定 HEAD+未提交产品代码 diff，避免并行改动混淆）")
+    L.append(f"- **运行模式：** focus={os.environ.get('CAP_FOCUS', '') or 'full'}；soakSeconds={os.environ.get('CAP_SOAK_SECONDS', '0')}；"
+             f"reclaimUnknownInjection={os.environ.get('CAP_RECLAIM_UNKNOWN', '1')}；bgWaitSec={os.environ.get('CAP_BG_WAIT', '75')}")
     L.append("- **环境：** 每个变量各起一套独立 compose project（独立 PG/RustFS/卷/随机端口/独立库桶，put_grant=true）；"
              "yajid 为宿主进程（非容器），PG/RustFS 在容器。")
     L.append("")
@@ -1878,9 +2393,11 @@ run_driver() {
   local rc
   CAP_MODE="$mode" CAP_OUT="$OUT/$mode" CAP_GIT_SHA="$GIT_SHA" CAP_TREE_SHA="$CURRENT_TREE_SHA" \
   CAP_DB_NAME="$(dbname_of "${GA_DATABASE_URL:-}")" \
+  CAP_FOCUS="$FOCUS" CAP_SOAK_SECONDS="$SOAK_SECONDS" CAP_BG_WAIT="$BG_WAIT" \
+  CAP_RECLAIM_UNKNOWN="${CAP_RECLAIM_UNKNOWN:-1}" \
   GA_BASE_URL="$GA_BASE_URL" GA_DEV_PASSWORD="$GA_DEV_PASSWORD" GA_YAJID_PID="$GA_YAJID_PID" \
   GA_PG_CONTAINER="$GA_PG_CONTAINER" GA_S3_CONTAINER="$GA_S3_CONTAINER" GA_BIN_DIR="$GA_BIN_DIR" \
-  GA_INSTANCE_ID="$GA_INSTANCE_ID" GA_DATABASE_URL="$GA_DATABASE_URL" \
+  GA_INSTANCE_ID="$GA_INSTANCE_ID" GA_DATABASE_URL="$GA_DATABASE_URL" GA_S3_ENDPOINT="$GA_S3_ENDPOINT" \
   python3 "$WORK/driver.py" >"$OUT/logs/driver-$mode.log" 2>&1
   rc=$?
   record "driver-$mode" "$rc" "python3 <embedded capacity driver> mode=$mode"
@@ -1924,20 +2441,27 @@ else
   record "driver-main" 2 "skipped: main 隔离栈启动失败"
 fi
 FLOOR_RC=0
-if start_stack capfloor YAJI_UPLOAD_MAX_ACTIVE_BYTES_PER_OWNER=1048576; then
-  run_driver floor || FLOOR_RC=$?
-  stop_stack capfloor || true
-else
-  FLOOR_RC=2
-  record "driver-floor" 2 "skipped: floor 隔离栈启动失败"
-fi
 CAP_RC=0
-if start_stack capcap YAJI_UPLOAD_MAX_ACTIVE_BYTES_PER_OWNER=2147483648; then
-  run_driver cap || CAP_RC=$?
-  stop_stack capcap || true
+if [[ "$FOCUS" == "reclaim" ]]; then
+  say "聚焦模式（focus=reclaim）：跳过 floor/cap 预算钳位栈；只运行 main 栈（含回收顺序/失败/后台/长稳开关）"
+  record "driver-floor" 0 "skipped: --focus reclaim（预算钳位需完整运行复跑）"
+  record "driver-cap" 0 "skipped: --focus reclaim（预算钳位需完整运行复跑）"
+  printf 'focus=reclaim\nskipped=floor,cap\n' >"$OUT/logs/focus.meta"
 else
-  CAP_RC=2
-  record "driver-cap" 2 "skipped: cap 隔离栈启动失败"
+  if start_stack capfloor YAJI_UPLOAD_MAX_ACTIVE_BYTES_PER_OWNER=1048576; then
+    run_driver floor || FLOOR_RC=$?
+    stop_stack capfloor || true
+  else
+    FLOOR_RC=2
+    record "driver-floor" 2 "skipped: floor 隔离栈启动失败"
+  fi
+  if start_stack capcap YAJI_UPLOAD_MAX_ACTIVE_BYTES_PER_OWNER=2147483648; then
+    run_driver cap || CAP_RC=$?
+    stop_stack capcap || true
+  else
+    CAP_RC=2
+    record "driver-cap" 2 "skipped: cap 隔离栈启动失败"
+  fi
 fi
 
 say "证据脱敏（已知运行时 secret + 通用 token 模式）"

@@ -1,0 +1,57 @@
+{
+  "mode": "pre-cutover-rpo-gap",
+  "checkedAt": "2026-12-03T12:39:05Z",
+  "base": "http://127.0.0.1:50463",
+  "checks": [
+    {
+      "id": "RPO.gap",
+      "desc": "恢复快照确实早于备份后治理变更（RPO 缺口已实测，不写成安全 PASS）",
+      "result": "PASS",
+      "detail": "takedown=200 private=200 allowDownload=t v120=published v130=published disabledLogin=200 oldSession=200 oldTicket=200"
+    }
+  ],
+  "pass": 1,
+  "fail": 0,
+  "observations": [
+    {
+      "id": "RPO.1",
+      "desc": "下架作品在恢复快照中仍匿名可读（RPO 缺口）",
+      "http": 200
+    },
+    {
+      "id": "RPO.2",
+      "desc": "转私作品在恢复快照中仍匿名可读（RPO 缺口）",
+      "http": 200
+    },
+    {
+      "id": "RPO.3",
+      "desc": "关下载作品在恢复快照中 allow_download",
+      "value": "t"
+    },
+    {
+      "id": "RPO.4",
+      "desc": "撤回版本在恢复快照中状态",
+      "value": "published"
+    },
+    {
+      "id": "RPO.5",
+      "desc": "隔离版本在恢复快照中状态",
+      "value": "published"
+    },
+    {
+      "id": "RPO.6",
+      "desc": "停用账号在恢复快照中仍可登录",
+      "http": 200
+    },
+    {
+      "id": "RPO.7",
+      "desc": "备份前旧会话在撤销前仍有效",
+      "http": 200
+    },
+    {
+      "id": "RPO.8",
+      "desc": "备份前下载票据在撤销前仍可兑换",
+      "http": 200
+    }
+  ]
+}

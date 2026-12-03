@@ -1,0 +1,327 @@
+{
+  "startedAt": "2026-12-03T12:03:40Z",
+  "mode": "main",
+  "checks": {},
+  "mixed": {
+    "durations": {
+      "read": 60,
+      "write": 16,
+      "single": 8,
+      "multi": 6
+    },
+    "multipartPayloadBytes": 15730242,
+    "singlePayloadBytes": 1048576,
+    "failures": [],
+    "failureForensics": []
+  },
+  "inflightOrphan": {
+    "created": true,
+    "grant": true,
+    "putStatus": 200,
+    "cleanupPredicateSelectedDuringPut": false,
+    "selectedAtMs": 5006.1,
+    "triggerOk": true,
+    "completeOk": true,
+    "completeCode": "",
+    "completeDetails": "null"
+  },
+  "recycleRace": {
+    "slotCommitted": true,
+    "ledgerInjected": true,
+    "triggerOk": true,
+    "completeOk": true,
+    "completeCode": "",
+    "retryOk": true,
+    "retryCode": "",
+    "orphanLedgerRowLeft": 1,
+    "slotRowLeft": 1,
+    "orphanClaimedAt": ""
+  },
+  "budgetBytes": {
+    "leftoversExpired": {
+      "why": "before byte-budget concurrency",
+      "expired": 4
+    },
+    "concurrent100MiB": {
+      "requested": 6,
+      "declaredBytesEach": 104857600,
+      "success": 2,
+      "rejected": 4,
+      "rejectCodes": {
+        "upload_budget_exceeded": 4
+      },
+      "stateAfter": {
+        "active": 2,
+        "bytes": 209715200
+      },
+      "elapsedMs": 360.7,
+      "dbSumExpectedBytes": 209715200
+    }
+  },
+  "limits": {
+    "singleTooLarge": {
+      "ok": false,
+      "httpStatus": 200,
+      "code": "upload_too_large",
+      "maxBytes": null
+    },
+    "multipartTooLarge": {
+      "ok": false,
+      "httpStatus": 200,
+      "code": "upload_too_large"
+    },
+    "ingressOverDeclared": {
+      "created": true,
+      "status": 413,
+      "code": "upload_size_mismatch"
+    }
+  },
+  "slowClient": {
+    "created": true,
+    "granted": true,
+    "outcome": "server_closed",
+    "elapsedSec": 61.61,
+    "sentBytes": 917504,
+    "declaredBytes": 2097152,
+    "clientError": "BrokenPipeError",
+    "capSec": 90
+  },
+  "cleanupDryRun": {
+    "created": true,
+    "exit": 0,
+    "dryRun": true,
+    "expiredCandidates": 5,
+    "expiredDeleted": 0,
+    "grantsCandidates": 0,
+    "grantsDeleted": 0,
+    "before": {
+      "uploads": 23,
+      "upload_slots": 37,
+      "upload_grants": 39,
+      "upload_orphan_objects": 29
+    },
+    "after": {
+      "uploads": 23,
+      "upload_slots": 37,
+      "upload_grants": 39,
+      "upload_orphan_objects": 29
+    },
+    "rowCountsUnchanged": true,
+    "stderrTail": ""
+  },
+  "reclaimOrders": {
+    "leftoversExpired": {
+      "why": "before reclaim order probes",
+      "expired": 4
+    },
+    "registrationFirst": {
+      "putStatus": 200,
+      "triggerOk": true,
+      "slotRows": 1,
+      "completeOk": true,
+      "completeCode": "",
+      "objectRowPresent": true,
+      "claimedAt": null
+    },
+    "reclaimFirst": {
+      "putStatus": 409,
+      "putCode": "upload_object_reclaimed",
+      "triggerOk": true,
+      "slotRows": 0,
+      "writerPinnedByLock": true,
+      "lateWriteRejected": true,
+      "ledgerAfterLateWrite": "[{\"key\" : \"tmp/uploads/up_cbi15nfnra3qfbf26in0/slot-single-000000-obj_7tkcll7k1jcjgb2dbrgg\", \"attempts\" : 0, \"claimed_at\" : null, \"next_attempt_at\" : \"2026-12-03T12:05:04.27872+00:00\", \"last_error\" : \"late_write_reclaimed\"}]",
+      "backgroundCleared": true,
+      "backgroundWaitSec": 6.2,
+      "backgroundWaitBudgetSec": 75.0
+    }
+  },
+  "boundaryLegal": {
+    "leftoversExpired": {
+      "why": "before boundary legal package",
+      "expired": 4
+    },
+    "single10MiB": {
+      "ok": true,
+      "bytes": 10485760
+    },
+    "multipart4x5MiB": {
+      "ok": true,
+      "bytes": 15730244
+    }
+  },
+  "reclaimDeleteFailure": {
+    "leftoversExpired": {
+      "why": "before reclaim failure probe",
+      "expired": 0
+    },
+    "definiteFailure": {
+      "triggerOk": true,
+      "rowPresent": true,
+      "attempts": 1,
+      "claimedAt": null,
+      "lastError": "删除对象失败: operation error S3: DeleteObject, exceeded maximum number of attempts, 3, https response error StatusCode: 0, RequestID: , HostID: , request send failed, Delete \"http://127.0.0.1:49195/yaji-p4-capmain-c502fa2e/tmp/uploads/up_ab3tm44n6d66fqct1qmg/synthetic-failure-probe?x-id=DeleteObject\": dial tcp 127.0.0.1:49195: connect: connection refused",
+      "nextAttemptAt": "2026-12-03T12:06:15.582448+00:00",
+      "retainedResponsibility": false
+    },
+    "s3Restarted": false,
+    "recovered": {
+      "triggerOk": true,
+      "ledgerRowsLeft": 1
+    },
+    "unknownResult": {
+      "skipped": "CAP_RECLAIM_UNKNOWN=1 可开启结果不明注入（默认关闭，避免 pause 影响后续阶段）"
+    }
+  },
+  "soak": {
+    "configuredSeconds": 0,
+    "iterations": 0,
+    "lifecycleOk": 0,
+    "lifecycleFail": 0,
+    "readOk": 0,
+    "readFail": 0,
+    "orphanOldestSecMax": 0,
+    "skipped": true,
+    "reason": "CAP_SOAK_SECONDS=0；长稳可由新 RC 用 CAP_SOAK_SECONDS=<秒> 复跑本脚本"
+  },
+  "sessionBudget": {
+    "prep": {
+      "why": "before 50-session boundary",
+      "expired": 3
+    },
+    "created": 50,
+    "activeAfter": 50,
+    "overflowOk": false,
+    "overflowHttp": 200,
+    "overflowCode": "rate_limited",
+    "limit": null,
+    "activeReported": null
+  },
+  "rateLimit429": {
+    "requests": 700,
+    "concurrency": 24,
+    "statusCounts": {
+      "200": 559,
+      "429": 141
+    },
+    "retryAfterCount": 141,
+    "elapsedSec": 0.66,
+    "rps": 1067.1,
+    "p95ms": 46.6
+  },
+  "focus": "reclaim",
+  "latency": {
+    "ingress_put_part": {
+      "n": 28,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50": 83.5,
+      "p95": 205.2,
+      "p99": 213.0,
+      "max": 213.0,
+      "codes": {}
+    },
+    "ingress_put_single": {
+      "n": 9,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50": 48.1,
+      "p95": 382.8,
+      "p99": 382.8,
+      "max": 382.8,
+      "codes": {}
+    },
+    "mcp_complete_upload": {
+      "n": 16,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50": 83.9,
+      "p95": 523.3,
+      "p99": 532.5,
+      "max": 532.5,
+      "codes": {}
+    },
+    "mcp_create_upload": {
+      "n": 16,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50": 24.0,
+      "p95": 55.3,
+      "p99": 59.9,
+      "max": 59.9,
+      "codes": {}
+    },
+    "mcp_create_version": {
+      "n": 16,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50": 332.8,
+      "p95": 786.9,
+      "p99": 1055.2,
+      "max": 1055.2,
+      "codes": {}
+    },
+    "mcp_issue_grant": {
+      "n": 37,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50": 5.0,
+      "p95": 20.2,
+      "p99": 21.4,
+      "max": 21.4,
+      "codes": {}
+    },
+    "mcp_read": {
+      "n": 60,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50": 12.9,
+      "p95": 36.9,
+      "p99": 44.6,
+      "max": 45.5,
+      "codes": {}
+    },
+    "mcp_write": {
+      "n": 16,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50": 38.6,
+      "p95": 74.5,
+      "p99": 90.8,
+      "max": 90.8,
+      "codes": {}
+    },
+    "upload_multipart4_total": {
+      "n": 6,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50": 1082.7,
+      "p95": 1916.1,
+      "p99": 1916.1,
+      "max": 1916.1,
+      "codes": {}
+    },
+    "upload_single_total": {
+      "n": 8,
+      "errors": 0,
+      "errRate": 0.0,
+      "p50": 370.1,
+      "p95": 574.7,
+      "p99": 574.7,
+      "max": 574.7,
+      "codes": {}
+    }
+  },
+  "gitSha": "dd3d6ae446f00fd187a9430edb84b82e4e328a2a",
+  "worktreeDiffSha": "0e7aa2043a0fdb24208ed8783729ee15e1800f522a71f5f63282cadbf35087e6",
+  "baseUrl": "http://127.0.0.1:49223",
+  "instanceId": "yaji-p4-capmain-c502fa2e",
+  "samplingLimits": {
+    "yajid": "host process sampled via ps/lsof (not docker stats); RSS/CPU 1s，线程数/临时文件/FD 每 5s",
+    "goroutines": "进程未暴露 pprof，未直接采样 goroutine；threads 仅作 OS 线程近似，不作 PASS 依据",
+    "pg": "pg_stat_activity 计数（含采样 psql 自身），约每 1s",
+    "dockerStats": "PG/RustFS 容器每约 4s 一次 --no-stream 采样，CPU/内存为瞬时值",
+    "objectIO": "以 RustFS 容器 NetIO/BlockIO 增量近似对象 I/O，无对象级计数器",
+    "tmpDisk": "读取 yajid 打开的本机临时文件数与 /tmp 可用空间；put_grant 路径不落本机临时文件（代码事实）"
+  }
+}

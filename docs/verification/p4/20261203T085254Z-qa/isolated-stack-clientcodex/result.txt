@@ -1,0 +1,13 @@
+gate=isolated-stack-clientcodex
+result=PASS
+exitCode=0
+pass=5
+fail=0
+skip=0
+checksLines=5
+leakPre=0
+leakPost=0
+requiredChecks=0
+minChecks=0
+finished=2026-12-03T08:53:05Z
+evidence=/Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/p4/20261203T085254Z-qa/isolated-stack-clientcodex

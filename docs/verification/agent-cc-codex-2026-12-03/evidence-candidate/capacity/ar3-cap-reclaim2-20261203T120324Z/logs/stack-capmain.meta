@@ -1,0 +1,5 @@
+role=capmain project=yaji-p4-capmain-c502fa2e baseUrl=http://127.0.0.1:49223 instance=yaji-p4-capmain-c502fa2e
+pgContainer=yaji-p4-capmain-c502fa2e-postgres-1 s3Container=yaji-p4-capmain-c502fa2e-rustfs-1 appPort=49223 previewPort=49224
+migrationHead=19 users=3 works=16
+budgetEnv=default(256MiB)
+productTreeDiffSha=0e7aa2043a0fdb24208ed8783729ee15e1800f522a71f5f63282cadbf35087e6

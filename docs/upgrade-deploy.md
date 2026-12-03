@@ -93,21 +93,42 @@ bash rollback.sh --env yaji.env \
 
 恢复到全新项目，不覆盖原实例。将入口置于维护状态，按实际 project 停写；不要执行 `down -v`。新恢复项目使用独立卷、端口和实例 ID，并绑定与备份 head 匹配的发行包版本/compose；确认调试口、后台运维任务和公网入口不会写入或访问恢复目标。
 
-现行脚本的**隔离恢复核对**示例（变量由变更单指定；`RECOVERY_OWNER_COOKIE_FILE` 为隔离演练的受控核验材料，不使用生产用户 Cookie）：
+**分支判定：** 先用旧镜像/迁移器只读探测实际 DB head。实际 head 兼容旧包（如 head16 旧包 vs
+head16 库）才允许“同 head 镜像回退”；已迁移到 17/18/19 或无法确认兼容时，只能按升级前备份
+恢复到**新隔离实例**并绑定匹配旧包的发行物；未知更高 head 一律阻断。
+
+现行脚本的**两阶段恢复 + 切流门禁**示例（变量由变更单指定；全部在隔离 project/随机端口/
+独立卷执行，不覆盖原实例）：
 
 ```sh
+# 阶段 1：恢复到全新项目（自动跑只读快照核对；不读取 owner Cookie）
 bash "$RECOVERY_TOOLS/restore.sh" --env "$RESTORE_ENV" --backup "$BACKUP_DIR" \
-  --project "$RESTORE_PROJECT" --compose "$MATCHING_RELEASE/docker-compose.yml" \
-  --owner-cookie-file "$RECOVERY_OWNER_COOKIE_FILE" --keep-on-failure
-
-# restore.sh 会自动调用 verifier；需要独立复查时使用同一目标和参数。
+  --project "$RESTORE_PROJECT" --compose "$MATCHING_RELEASE/docker-compose.yml" --keep-on-failure
 bash "$RECOVERY_TOOLS/verify-restore.sh" --env "$RESTORE_ENV" --backup "$BACKUP_DIR" \
   --project "$RESTORE_PROJECT" --compose "$MATCHING_RELEASE/docker-compose.yml" \
-  --owner-cookie-file "$RECOVERY_OWNER_COOKIE_FILE"
+  --json --report /run/ar6/verify-snapshot.json
+
+# 独立变更/审计对账：生成 changes.json（backup 摘要/head、reconciliation、changes、
+# unresolvedOperations）。缺记录/缺证据保持隔离，不得当零变更。
+bash "$RECOVERY_TOOLS/restore-cutover.sh" --env "$RESTORE_ENV" --project "$RESTORE_PROJECT" \
+  --backup "$BACKUP_DIR" --schema head16|head17|head18|head19|auto \
+  --changes /run/ar6/changes.json --json-report /run/ar6/cutover-dryrun.json
+bash "$RECOVERY_TOOLS/restore-cutover.sh" ... --execute --json-report /run/ar6/cutover-report.json
+
+# 阶段 2：治理对账/撤销后，用恢复目标正常登录新签发的短期会话跑授权正负控
+bash "$RECOVERY_TOOLS/verify-restore.sh" --env "$RESTORE_ENV" --backup "$BACKUP_DIR" \
+  --project "$RESTORE_PROJECT" --compose "$MATCHING_RELEASE/docker-compose.yml" --auth-verify \
+  --private-work-id wk_... --owner-id usr_... --login-user <fixture> \
+  --login-password-file /run/secrets/ar6-fixture-password --json --report /run/ar6/verify-auth.json
 bash "$MATCHING_RELEASE/verify-install.sh" --env "$RESTORE_ENV" --project "$RESTORE_PROJECT"
 ```
 
-任一步 `FAIL` 或 `INCOMPLETE` 都不能继续切流；缺少核验材料保持隔离，不能跳过。密钥/CA 不在备份内，由运维受控注入，旧 `.env` 或 Cookie 不进共享目录。即使快照核对通过也不直接切流：目标的陈旧授权、备份后的下架/转私/降级等限制和对账事项必须处理，在计划切换的 HTTPS origin 做授权正、负控。具体见[远程 MCP 候选的恢复门槛](verification/agent-cc-codex-2026-12-03/ROOT-CAUSE-AND-FIX-PLAN.md#31-迁移停用回滚与恢复)；后者要求补齐脚本的分阶段校验和新核验身份流程，不能把当前快照核对当成该门槛已通过。
+任一步 `FAIL`/`INCOMPLETE` 都不能继续切流；缺少核验材料保持隔离，不能跳过，也不能用
+`--skip-verify`、注入数据库会话或生产 Cookie 兜底。密钥/CA 不在备份内，由运维受控注入；
+旧 `.env`/Cookie 不进共享目录。切流门禁默认 dry-run 零写，`--execute` 在单事务内撤销旧凭据
+并重放仍生效的治理限制；错目标/未知 head/摘要不符/缺变更单/缺记录一律在首次写入前拒绝。
+具体见[远程 MCP 候选的恢复门槛](verification/agent-cc-codex-2026-12-03/ROOT-CAUSE-AND-FIX-PLAN.md#31-迁移停用回滚与恢复)
+与 [backup-restore.md](backup-restore.md)。
 
 ## 5. 失败处置矩阵
 
@@ -148,13 +169,48 @@ bash "$MATCHING_RELEASE/verify-install.sh" --env "$RESTORE_ENV" --project "$REST
 - 实测：基线格式包（head 15）→ 候选（head 16）升级 exit 0、严格 smoke PASS 15/0；回滚 exit 0、旧 Image ID 绑定 PASS、healthz 200/ok。证据 `docs/verification/p4/remediation-release-20261202T133130Z/`。
 - 未完成：自动回滚失败演练、完整 `images.tar.gz`、隔离 TLS PostgreSQL public smoke（见同目录 README 的 BLOCKED 与复现步骤）。
 
-## 8. 远程 MCP 候选（0017）升级与启用门禁
+## 8. 远程 MCP 候选（0017/0018/0019）升级、恢复与启用门禁
 
-- **候选 head = `0017_remote_mcp`。** 只前滚；旧包（内置 head 16）连接 0017 库会被迁移器拒绝，不能仅凭“只增迁移”换回旧镜像。失败时按实际 head 前滚修复，或用升级前备份恢复到**新隔离实例**并绑定匹配旧包的发行物。
-- **新上传模式默认关闭（`YAJI_UPLOAD_PUT_GRANT_ENABLED=false`）。** 升级本身不开启试点；候选验收（§4）通过后由变更单显式开启。关闭只停新模式创建/签发/字节/完成/消费，读状态/回执与旧 Web/旧 Agent 模式保留。
-- **升级前预检：** 新镜像 `yaji-admin migrate-plan -json` 必须显示 head=17、pending 包含 0017、无 checksum/name/unknown 异常；预检失败即中止。备份必须包含 PG 与 RustFS，并覆盖 `uploads`/`upload_grants`/`upload_orphan_objects` 相关状态。
-- **代理与限额同发布：** 外层 TLS 终止、内层 nginx 必须随候选 frontend 镜像提供 ingress 专用 location（关闭 `proxy_request_buffering`，分片 10m/整包 100m，固定脱敏日志）；仅升级源站不构成分发修复完成。
-- **启用前演练：** 隔离实例分别跑功能关闭与开启两组：关闭时创建/签发/字节/完成/消费拒绝且旧模式可用；开启后单包+分片、撤销/停用、消费一次性、回收与清理命令 dry-run/execute 均符合契约。
-- **回滚决策（候选起强制 head 门禁）：** `upgrade.sh` 在自动回退前用旧镜像只读 `yaji-admin migrate-status -json` 探测实际 DB head；只有 `actual_head <= old_known_head` 才允许启动旧镜像。数据库 head 高于旧包或无法探测时 **fail-closed**，不启动旧镜像，保留现场并要求用匹配旧包的预升级备份恢复到新隔离实例；`rollback.sh` 同样在切换前执行该门禁。不得仅凭“只增迁移”假设旧镜像兼容。
-- **恢复切流门禁：** 恢复实例通过 verify-restore/verify-install 后仍不得直接切流。必须用同版 `restore-cutover.sh --changes <备份后变更单>` 强制撤销旧会话/OAuth/授权码/票据/未完成上传/当前 PUT 授权，并重放备份后的下架/转私/关下载/版本隔离/撤回/停用/审批撤销；dry-run 先审核，`--execute` 任一项未命中或终态未达成即整体回滚并非零退出。缺变更单/未知变更/无法对账时保持隔离，不切流。
-- **发行包绑定：** 最终演练/发布必须用同一候选提交构建的完整 `images.tar.gz` 发行包（VERSION/SHA256SUMS/image ID/RepoDigest/digest），不得用本地 layout-only 或宿主旧二进制替代；拒绝路径需用完整旧发行包验证。
+- **候选迁移 head 由包决定，当前候选范围为 17/18/19。** 0017（resource 绑定/上传新模式）、
+  0018（上传对象回收 claim 字段，只加列）、0019（通知抑制列/状态，只加列与约束）均只前滚；
+  旧包（内置 head 16）连接 17/18/19 库会被迁移器拒绝，不能仅凭“只增迁移”换回旧镜像。
+  失败时按实际 head 前滚修复，或用升级前备份恢复到**新隔离实例**并绑定匹配旧包的发行物。
+- **新上传模式默认关闭（`YAJI_UPLOAD_PUT_GRANT_ENABLED=false`）。** 升级本身不开启试点；
+  候选验收通过后由变更单显式开启。关闭只停新模式创建/签发/字节/完成/消费，读状态/回执与
+  旧 Web/旧 Agent 模式保留；开关不回退已创建版本、不改 head。
+- **升级前预检：** 新镜像 `yaji-admin migrate-plan -json` 的 `pending` 必须覆盖包内实际待应用
+  迁移（0017/0018/0019 按实际包），无 checksum/name/unknown 异常；预检失败即中止。升级前
+  备份必须包含 PG 与 RustFS，并覆盖 `uploads`/`upload_grants`/`upload_orphan_objects`
+  （含 0018 claim 列）/`notification_outbox`（含 0019 suppression 列）相关状态。
+- **代理与限额同发布：** 外层 TLS 终止、内层 nginx 必须随候选 frontend 镜像提供 ingress
+  专用 location（关闭 `proxy_request_buffering`，分片 10m/整包 100m，固定脱敏日志）；
+  仅升级源站不构成分发修复完成。
+- **启用前演练：** 隔离实例分别跑功能关闭 → 开启 → 有在途授权时再次关闭：关闭/再关闭时
+  创建/签发/字节/完成/消费拒绝，状态/回执可读，旧 Web/Agent 与已发布版本可用；开启后
+  单包+分片、撤销/停用、消费一次性、回收与清理命令 dry-run/execute 均符合契约。
+- **回滚决策（候选起强制 head 门禁）：** `upgrade.sh` 在自动回退前用旧镜像只读
+  `yaji-admin migrate-status -json` 探测实际 DB head；只有 `actual_head <= old_known_head`
+  才允许启动旧镜像。实际 head 高于旧包或无法探测时 **fail-closed**，不启动旧镜像，保留现场
+  并要求用匹配旧包的预升级备份恢复到新隔离实例；`rollback.sh` 同样在切换前执行该门禁。
+  任意更高/未知 head 都不得按“兼容”处理。
+- **恢复切流门禁（两阶段）：** 恢复实例通过快照核对后仍不得直接切流。必须提供
+  `restore-cutover.sh --backup <dir> --schema head16|head17|head18|head19|auto --changes <变更单>`
+  （默认 dry-run 零写，`--execute` 单事务撤销+治理重放）；head16 路径不要求 0017 新表，
+  head17/18/19 路径校验各自迁移标记列。变更单必须绑定备份摘要/head、包含独立对账记录；
+  缺变更单、`missingRecords=true`、空变更集未声明 `verifiedZeroChanges+evidenceRefs` 一律拒绝；
+  结果不明操作只登记不补做。执行后跑同版 `verify-install.sh` 与阶段 2 授权正负控
+  （显式 workId/owner、恢复目标正常登录新短期会话、logout 撤销），并由独立评审核对证据。
+- **RPO/RTO 与证据：** 记录停写点、最后确认写入、备份点、备份后丢失/待对账范围、恢复各阶段
+  耗时、完整 RTO 与停写时长；200 作品/200 版本等缩小规模必须标注“隔离基线，非目标容量承诺”。
+  证据使用新 run ID 目录、脱敏、不覆盖旧证据；资源清理可复核。
+- **发行包绑定：** 最终演练/发布必须用同一候选提交构建的完整 `images.tar.gz` 发行包
+  （VERSION/SHA256SUMS/image ID/RepoDigest/digest），不得用本地 layout-only 或宿主旧二进制
+  替代；拒绝路径需用完整旧发行包验证。新 RC 的 B 路径复跑命令：
+  `bash scripts/ar6-restore-drill.sh candidate --package <解包目录> --run-id <new-id>`；
+  脚本从实际迁移 head 自适应 `--schema head<实际>` 并断言旧镜像回滚拒绝。
+- **已跑证据（head17 调试包，非最终 head19）：**
+  [`ar6-b-20261203T124030Z/result.txt`](verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-b-20261203T124030Z/result.txt)
+  ——feature switch 23+6+6 PASS、候选 backup/restore、head17 cutover 负控+dry-run 零写+execute、
+  阶段 2 授权核对、旧 Cookie/OAuth/票据/PUT 授权负控、已迁移库拒绝旧镜像、清理 residual=0。
+  head16 路径证据见 [`ar6-a-20261203T122837Z`](verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-a-20261203T122837Z/result.txt)。
+  **最终结论以 head19 新 RC 复跑同一脚本为准。**

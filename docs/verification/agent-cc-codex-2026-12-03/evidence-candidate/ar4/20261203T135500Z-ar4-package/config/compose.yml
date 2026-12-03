@@ -1,0 +1,91 @@
+# 雅集 AR-4 多入口缓存矩阵：TLS 终止 + nginx 共享缓存 → 内层 nginx → 隔离 yajid/预览站。
+#
+# 拓扑（每次运行独立 compose project，随机 TLS 端口/私网/卷）：
+#   client --TLS--> edge(nginx, 127.0.0.1:${YAJI_CACHE_TLS_PORT}, proxy_cache)
+#                     |                         |
+#                     |                         +-- server_name preview.* --> host.docker.internal:${YAJI_CACHE_PREVIEW_PORT}
+#                     |                                                     （预览站独立 origin，缓存关闭）
+#                     +-- compose 私网（静态地址）--> frontend(nginx)
+#                                                       |
+#                                                       +--> host.docker.internal:${YAJI_CACHE_APP_PORT}
+#                                                            = 隔离 ga-isolated-stack 的 yajid
+#
+# 边界与隔离：
+#   - yajid/PG/RustFS 由 scripts/ga-isolated-stack.sh 提供（独立 project/卷/库/桶/端口）；
+#   - 本 compose 只发布 127.0.0.1:<随机 TLS 端口>，frontend 不发布宿主端口；
+#   - 共享缓存只写入本 project 的命名卷，down -v 时删除；不在宿主持久化；
+#   - 证书/私钥只在 /tmp 运行目录生成，不进入仓库与证据。
+services:
+  frontend:
+    image: "${YAJI_CACHE_NGINX_IMAGE:-nginx:alpine}"
+    restart: "no"
+    volumes:
+      - "${YAJI_CACHE_FRONTEND_CONF}:/etc/nginx/conf.d/default.conf:ro"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      cache:
+        ipv4_address: "${YAJI_CACHE_FRONTEND_IP}"
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx:size=32m,mode=755
+      - /var/run:size=8m,mode=755
+      - /tmp:size=16m,mode=1777
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - NET_BIND_SERVICE
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/__frontend_health || exit 1"]
+      interval: 2s
+      timeout: 2s
+      retries: 60
+      start_period: 3s
+
+  edge:
+    image: "${YAJI_CACHE_NGINX_IMAGE:-nginx:alpine}"
+    restart: "no"
+    depends_on:
+      frontend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${YAJI_CACHE_TLS_PORT}:8443"
+    volumes:
+      - "${YAJI_CACHE_EDGE_CONF}:/etc/nginx/conf.d/default.conf:ro"
+      - "${YAJI_CACHE_CERT_DIR}:/etc/nginx/tls:ro"
+      # 共享缓存仅在本次运行时存在；证据通过 docker exec 读取条目元数据（不含凭据）。
+      - cacheremain:/var/cache/nginx
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      cache:
+        ipv4_address: "${YAJI_CACHE_EDGE_IP}"
+    read_only: true
+    tmpfs:
+      - /var/run:size=8m,mode=755
+      - /tmp:size=16m,mode=1777
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - NET_BIND_SERVICE
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  cache:
+    # 每次运行随机私网；down 时由 compose 删除。
+    ipam:
+      config:
+        - subnet: "${YAJI_CACHE_SUBNET}"
+
+volumes:
+  # 命名卷由 compose project 前缀隔离；down -v 清理。
+  cacheremain:

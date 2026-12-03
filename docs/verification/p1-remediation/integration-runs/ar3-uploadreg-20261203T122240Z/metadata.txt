@@ -1,0 +1,13 @@
+runId=ar3-uploadreg-20261203T122240Z
+isolation=1
+gitCommit=dd3d6ae446f00fd187a9430edb84b82e4e328a2a
+gitBranch=candidate/remote-mcp-20261203
+project=yaji-it-e166830f
+network=yaji-it-e166830f-net
+dbName=yaji_it_e166830f
+bucket=yaji-it-e166830f
+anonVolumes=3b6e4d1145a92c417e6070c3fe765549f9f463c43d7f4f472bd7112467890b04 c0b6087941592dcb705a6d27f2a5050bf2ae9ea5f9d7d8dfa5a820473c2b9ee6
+pgPort=54607
+rustfsPort=54612
+testExit=0
+cleanupFailures=0

@@ -67,6 +67,9 @@ func (s *Service) redirectAlias(w http.ResponseWriter, r *http.Request, pkg reso
 		return
 	}
 	target := basePath + "/" + url.PathEscape(pkg.owner.Username) + "/" + url.PathEscape(*pkg.work.Slug) + suffix
+	// AR-4：别名重定向是导航响应，不是公开字节/元数据表示；统一 private,no-store，
+	// 避免共享缓存缓存 308（目标仍按当前策略重新判定）。
+	httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
 	if r.Header.Get("Accept") != "" && strings.Contains(r.Header.Get("Accept"), "application/json") {
 		httpx.WriteJSON(w, http.StatusPermanentRedirect, map[string]any{
 			"redirectedTo": target,
@@ -466,6 +469,13 @@ func (s *Service) handleFile(w http.ResponseWriter, r *http.Request) {
 		writeRegistryError(w, r, ae)
 		return
 	}
+	// AR-4：分发策略先于任何对象读取。拒绝（关下载/私有/下架/隔离/撤回）必须按当前
+	// 策略返回各自状态码，不能因对象缺失/损坏或文件未命中而泄露 500/404 细节，也不能
+	// 在拒绝前从对象存储取私有字节；与 manifest/dist 入口保持同一判定顺序。
+	if ae := s.distributionError(registryViewer(r), pkg.work, version); ae != nil {
+		writeRegistryError(w, r, ae)
+		return
+	}
 	var meta *model.FileMeta
 	for i := range version.Files {
 		if version.Files[i].Path == filePath {
@@ -488,10 +498,6 @@ func (s *Service) handleFile(w http.ResponseWriter, r *http.Request) {
 	}
 	if int64(len(data)) != meta.Size {
 		writeRegistryError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "文件对象大小不一致"))
-		return
-	}
-	if ae := s.distributionError(registryViewer(r), pkg.work, version); ae != nil {
-		writeRegistryError(w, r, ae)
 		return
 	}
 	// P0-01：Registry 文件一律附件下载；活动内容降级为纯文本/octet-stream，禁止内联执行；

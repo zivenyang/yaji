@@ -1,0 +1,56 @@
+{
+  "mode": "positive",
+  "checkedAt": "2026-12-03T12:39:17.263437Z",
+  "checks": [
+    {
+      "id": "POS.1",
+      "desc": "恢复实例新 Web 登录成功",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "POS.2",
+      "desc": "新 Web 会话 /api/me 成功",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "POS.3",
+      "desc": "新 Web 会话可读私有作品",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "POS.4",
+      "desc": "重新同意获得新 OAuth MCP resource token",
+      "result": "PASS",
+      "detail": "error="
+    },
+    {
+      "id": "POS.5",
+      "desc": "新 Bearer MCP initialize 成功",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "POS.6",
+      "desc": "新 Bearer MCP whoami 成功",
+      "result": "PASS",
+      "detail": "code=ok"
+    },
+    {
+      "id": "POS.7",
+      "desc": "新凭据可创建新的上传会话",
+      "result": "PASS",
+      "detail": "code=ok"
+    },
+    {
+      "id": "POS.8",
+      "desc": "恢复实例管理员重新登录成功",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    }
+  ],
+  "pass": 8,
+  "fail": 0
+}

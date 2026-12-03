@@ -18,6 +18,7 @@ import (
 
 	"yaji/internal/db"
 	"yaji/internal/storage"
+	"yaji/internal/uploadgc"
 )
 
 type uploadCleanupReport struct {
@@ -118,33 +119,15 @@ func runCleanupUploads(ctx context.Context, store *db.Store, blob storage.Store,
 		}
 	}
 
-	// 4) 暂存对象责任台账。
-	orphans, err := db.All[struct {
-		Key      string `db:"key"`
-		UploadID string `db:"upload_id"`
-	}](ctx, store, `select key, upload_id from upload_orphan_objects
-		where next_attempt_at <= $1 order by next_attempt_at limit $2`, now, limit)
-	if err != nil {
-		return fmt.Errorf("查询暂存对象台账失败: %w", err)
-	}
-	report.OrphanObjects = uploadCleanupCategory{Enabled: true, Candidates: int64(len(orphans))}
-	if execute {
-		for _, row := range orphans {
-			err := blob.Delete(ctx, row.Key)
-			if err != nil && err != storage.ErrNotFound {
-				report.OrphanObjects.Failed++
-				_, _ = store.Exec(ctx, `update upload_orphan_objects set attempts=attempts+1,
-					next_attempt_at=now() + interval '60 seconds', last_error=$2 where key=$1`, row.Key, err.Error())
-				report.Failures = append(report.Failures, "orphan "+row.Key+": "+err.Error())
-				continue
-			}
-			if _, err := store.Exec(ctx, `delete from upload_orphan_objects where key=$1`, row.Key); err != nil {
-				report.OrphanObjects.Failed++
-				report.Failures = append(report.Failures, "orphan ledger "+row.Key+": "+err.Error())
-				continue
-			}
-			report.OrphanObjects.Deleted++
-		}
+	// 4) 暂存对象责任台账：与 API 后台复扫、stats 保留清理共用同一认领/删除/复扫规则
+	//    （uploadgc）。dry-run 只读计数，不认领、不删对象、不销账。
+	orphanRes, orphanErr := (&uploadgc.Reclaimer{Store: store, Blob: blob}).Run(ctx, uploadgc.Options{
+		DryRun: !execute, Limit: limit, Now: now,
+	})
+	report.OrphanObjects = uploadCleanupCategory{Enabled: true, Candidates: orphanRes.Candidates,
+		Deleted: orphanRes.Deleted, Failed: orphanRes.Failed}
+	if orphanErr != nil {
+		report.Failures = append(report.Failures, "orphanObjects: "+orphanErr.Error())
 	}
 
 	if jsonOut {

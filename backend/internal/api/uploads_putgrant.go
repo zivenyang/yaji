@@ -32,6 +32,7 @@ import (
 	"yaji/internal/model"
 	"yaji/internal/policy"
 	"yaji/internal/storage"
+	"yaji/internal/uploadgc"
 )
 
 const (
@@ -374,7 +375,9 @@ func (s *Server) receiveIngressSlot(w http.ResponseWriter, r *http.Request, uplo
 		if _, err := s.Store.Exec(ctx, `update upload_grants set consumed_at=now() where id=$1 and consumed_at is null`, grant.ID); err != nil {
 			return err
 		}
-		if _, err := s.Store.Exec(ctx, `delete from upload_orphan_objects where key=$1`, stageKey); err != nil {
+		// 与回收器同一协调点：仅当台账行仍存在且未被持久认领时才删除/转正。
+		// 回收先认领则本次登记必须回滚，迟到写入不得成为可消费引用。
+		if err := uploadgc.ReleaseRegistration(ctx, s.Store, stageKey); err != nil {
 			return err
 		}
 		if existing != nil && existing.StorageKey != stageKey {
@@ -383,6 +386,11 @@ func (s *Server) receiveIngressSlot(w http.ResponseWriter, r *http.Request, uplo
 		return nil
 	})
 	if err != nil {
+		if errors.Is(err, uploadgc.ErrReclaimed) {
+			// 回收已持久认领该对象：登记事务已回滚，迟到对象责任交给有界复扫。
+			s.writeUploadObjectReclaimed(w, r, upload.ID, stageKey)
+			return
+		}
 		httpx.WriteError(w, r, httpx.AsAPIError(err))
 		return
 	}
@@ -975,10 +983,24 @@ func (s *Server) completePutGrantUpload(r *http.Request, actor *auth.Actor, uplo
 				uploaded_at=now(), completed_sha256=$2, completed_size=$3, storage_key=$4, completion_expires_at=now()
 			where id=$1 and status='pending' and completion_id=$5`, upload.ID, upload.ExpectedSHA256, upload.ExpectedSize, finalKey, completionID)
 		rowsAffected = t.RowsAffected()
-		return xerr
+		if xerr != nil {
+			return xerr
+		}
+		if rowsAffected == 1 && upload.Mode == uploadModeMultipart {
+			// 拼装对象与槽位登记共用同一协调点：回收已认领则终态事务回滚，
+			// 不得提交通用引用（否则 complete 成功但对象已被回收删除）。
+			if err := uploadgc.ReleaseRegistration(txCtx, s.Store, finalKey); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		releaseClaim()
+		if errors.Is(err, uploadgc.ErrReclaimed) {
+			return nil, httpx.ErrDetails(http.StatusConflict, "upload_object_reclaimed",
+				"完成对象已被回收认领，本次完成未提交；请重试 complete", map[string]any{"uploadId": upload.ID})
+		}
 		var ae *httpx.APIError
 		if errors.As(err, &ae) {
 			return nil, ae
@@ -1051,59 +1073,81 @@ func ptrInt64(v *int64) any {
 
 // ---------- 责任台账与回收 ----------
 
+// trackUploadObject 在对象写入前登记责任台账。宽限只用于调度：真正保证正确性的是
+// 登记事务中的 ReleaseRegistration 认领检查与回收器的持久认领协议。
 func (s *Server) trackUploadObject(ctx context.Context, uploadID, key string) error {
-	// 暂存对象先于槽位事务落盘；给台账 2 分钟宽限，避免并发请求触发的有界复扫
-	// 在槽位登记提交前删除在途对象（真实失败对象仍会被复扫回收）。
 	_, err := s.Store.Exec(ctx, `insert into upload_orphan_objects(key,upload_id,created_at,next_attempt_at)
 		values($1,$2,now(),now()+interval '2 minutes') on conflict (key) do nothing`, key, uploadID)
 	return err
 }
 
-// deleteOrphanUploadObject 删除暂存对象并销账；失败保留台账等待有界复扫。
+// writeUploadObjectReclaimed 在登记事务因回收已认领而回滚后，重建迟到对象责任并返回
+// 明确的领域冲突；迟到写入不得登记槽位/引用，对象最终由有界复扫删除。
+func (s *Server) writeUploadObjectReclaimed(w http.ResponseWriter, r *http.Request, uploadID, key string) {
+	if err := uploadgc.ReestablishLateObject(context.WithoutCancel(r.Context()), s.Store, uploadID, key); err != nil {
+		s.logger.Warn("重建迟到上传对象责任失败，等待运维核查", "uploadId", uploadID, "error", err)
+	}
+	httpx.WriteError(w, r, httpx.ErrDetails(http.StatusConflict, "upload_object_reclaimed",
+		"暂存对象已被回收认领，本次写入未登记；请重新签发上传授权并重试",
+		map[string]any{"uploadId": uploadID}))
+}
+
+// uploadReclaimer 构造使用当前对象存储的回收器。API 后台复扫、替换引用后的立即
+// 删除与迟到对象清理都经它，保证同一套认领/删除/退避规则；也便于测试注入 Blob。
+func (s *Server) uploadReclaimer() *uploadgc.Reclaimer {
+	return &uploadgc.Reclaimer{Store: s.Store, Blob: s.Blob, Logger: s.logger}
+}
+
+// deleteOrphanUploadObject 立即删除暂存对象；失败/结果不明保留责任等待有界复扫。
+// 与复扫共用 uploadgc 的认领/删除/退避规则，不直接裸删责任行。
 func (s *Server) deleteOrphanUploadObject(ctx context.Context, uploadID, key string) {
 	if key == "" {
 		return
 	}
-	if err := s.trackUploadObject(ctx, uploadID, key); err != nil {
-		s.logger.Warn("登记待删除上传对象失败", "uploadId", uploadID, "error", err)
+	if s.Store == nil || s.Blob == nil {
+		s.logger.Warn("上传存储未初始化，跳过立即删除并保留责任", "uploadId", uploadID)
 		return
 	}
-	_, _ = s.Store.Exec(ctx, `update upload_orphan_objects set next_attempt_at=now() where key=$1`, key)
-	if err := s.Blob.Delete(ctx, key); err != nil && !errors.Is(err, storage.ErrNotFound) {
+	if err := s.uploadReclaimer().DeleteObjectNow(ctx, uploadID, key); err != nil {
 		s.logger.Warn("删除上传暂存对象失败，等待复扫", "uploadId", uploadID, "error", err)
-		return
-	}
-	if _, err := s.Store.Exec(ctx, `delete from upload_orphan_objects where key=$1`, key); err != nil {
-		s.logger.Warn("清除上传对象台账失败，等待复扫", "key", key, "error", err)
 	}
 }
 
 // cleanupUploadOrphans 有界复扫暂存对象责任台账；删除结果不明不丢责任。
+// API 后台复扫、yaji-admin cleanup-uploads 与 stats 保留清理共用同一实现。
 func (s *Server) cleanupUploadOrphans(ctx context.Context, limit int) {
-	if limit <= 0 {
+	if limit <= 0 || s.Store == nil || s.Blob == nil {
 		return
 	}
-	rows, err := db.All[struct {
-		Key      string `db:"key"`
-		UploadID string `db:"upload_id"`
-	}](ctx, s.Store, `select o.key, o.upload_id from upload_orphan_objects o
-		where o.next_attempt_at <= now()
-		  and not exists (select 1 from upload_slots s where s.storage_key=o.key)
-		  and not exists (select 1 from uploads u where u.storage_key=o.key and u.status in ('uploaded','used'))
-		order by o.next_attempt_at limit $1`, limit)
+	res, err := s.uploadReclaimer().Run(ctx, uploadgc.Options{Limit: limit})
 	if err != nil {
-		s.logger.Warn("扫描上传对象台账失败", "error", err)
+		s.logger.Warn("复扫上传暂存对象未全部完成（责任已保留）", "error", err,
+			"claimed", res.Claimed, "deleted", res.Deleted, "failed", res.Failed)
 		return
 	}
-	for _, row := range rows {
-		err := s.Blob.Delete(ctx, row.Key)
-		if err != nil && !errors.Is(err, storage.ErrNotFound) {
-			_, _ = s.Store.Exec(ctx, `update upload_orphan_objects set attempts=attempts+1,
-				next_attempt_at=now() + ($2 || ' seconds')::interval, last_error=$3 where key=$1`,
-				row.Key, strconv.Itoa(60), err.Error())
-			continue
+	if res.Deleted > 0 || res.Failed > 0 {
+		s.logger.Info("复扫上传暂存对象", "claimed", res.Claimed, "deleted", res.Deleted,
+			"failed", res.Failed, "skipped", res.Skipped, "remaining", res.Remaining)
+	}
+}
+
+// RunUploadLifecycleEvery 在无前台请求时推进上传生命周期：暂存对象复扫、过期 PUT
+// 授权清退与终态回执清理。ctx 取消即停止；单实例部署下与启动清退配合。
+func (s *Server) RunUploadLifecycleEvery(ctx context.Context, every time.Duration) {
+	if every <= 0 {
+		every = 30 * time.Second
+	}
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			s.cleanupUploadOrphans(ctx, uploadCleanupBatch)
+			s.cleanupUploadGrants(ctx, uploadCleanupBatch)
+			s.cleanupUploadReceipts(ctx, uploadConsumedCleanupBatch)
 		}
-		_, _ = s.Store.Exec(ctx, `delete from upload_orphan_objects where key=$1`, row.Key)
 	}
 }
 

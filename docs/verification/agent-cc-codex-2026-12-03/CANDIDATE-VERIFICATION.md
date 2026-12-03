@@ -1,6 +1,6 @@
 # 远程 MCP 候选验证与状态（2026-12-03）
 
-- **基线：** `main@d995a51` + 本目录候选改动（未提交、未推送、未部署；生产/GA 数据未访问）。
+- **基线与候选：** 原基线 `main@d995a51`；试点候选源码 `f5fccd1` / 发行包 `24f74415…`，已有本地提交，未推送、未部署，生产/GA 数据未访问。后续收口按 [GA-CLOSEOUT-PLAN.md](GA-CLOSEOUT-PLAN.md) 执行。
 - **唯一实施依据：** [ROOT-CAUSE-AND-FIX-PLAN.md](ROOT-CAUSE-AND-FIX-PLAN.md)；证据门槛见其 §4。
 - **说明：** 本文件只记录**实际执行**的候选验证。未执行、被阻塞或只做了部分检查的项一律标 `PENDING`/`BLOCKED`，不写 PASS；历史 [REPORT.md](REPORT.md) 的基线结果不作为候选验收。
 
@@ -66,10 +66,9 @@
 | AR-2 跨存储与业务可重试 | **PASS** | 进程级证据 `evidence-candidate/interruption/20261203T-final-0852Z/`：**68 PASS/0 FAIL** @ f5fccd1——槽位后/旧 PUT 事务中 SIGKILL 后原 uploadId 续办、RustFS 对象 SHA、孤儿台账清理；消费事务注错/终止 DB 连接/消费中 SIGKILL/响应丢失同键重试始终 1 版本；撤销/停用竞态；缺片补齐；**无幂等键 complete 在终态事务中被 SIGKILL → 重启清退遗留 claim → 原 uploadId 261ms 内重试成功、唯一版本/审计**（短租约 2m、启动清退、30s 后台清退） | 30s 后台清退未单独等待触发（启动清退与同进程过期租约测试覆盖）；多实例部署不适用当前“单实例启动清退”假设 |
 | AR-3 运维回收与容量 | **PARTIAL** | `evidence-candidate/capacity/capfix/`：20 PASS/0 FAIL/11 NOTE，预算/会话/413/429/慢客户端/cleanup dry-run/RSS/CPU 与凭据扫描/清理通过，混合并发 14/14 成功 | 评审要求：S3/RustFS 删失败与慢盘未模拟、长稳/GC 并发未做、无 pprof；这些仍是 §4 未覆盖项，不能整体 PASS |
 | AR-4 公开分发与镜像 | **PARTIAL** | MCP 固定版/匿名 SHA/缓存头通过；真实 proxy/sync `mirror-live-final` 110 PASS/0 FAIL（脚本证据语义已修）覆盖拒绝落盘/重启/清理失败/迟到回源/逐版恢复/sync 部分窗口 | 评审要求：works/预览/Registry/票据多入口缓存矩阵未重跑；源站 TTL 窗口内仍可能读旧字节（NOTE）；不能整体 PASS |
-
 | AR-5 领域与审计 | **PARTIAL** | 原子 resolve/混合 PATCH、类型化 outcome、幂等冲突/历史脱敏、outbox 通过；`concurrency/ar5fix3` 128 PASS/0 FAIL，并发发布/归档/撤回/隔离/消费、审批撤销/过期/消费、锁序/重复 pending 已修 | 评审要求：HTTP 混合 PATCH 并发版本、MCP 工具级同键异参、通知可见性复核未覆盖；不能整体 PASS |
 | AR-6 发布与恢复 | **PASS** | 最终同包 `24f74415…`/`gitCommit=f5fccd1`/`gitDirty=0`：完整旧包安装 head16→升级 head17/verify-install 15/0→旧包回滚拒绝→备份/全新恢复/verify-restore 28/0→`restore-cutover` 5 项（下架/转私/停用/审批 denied/admin_demote）PASS→旧凭据/旧审批/旧管理员负控 20/20→切流后 verify 15/0；证据 [`final-same-package/`](evidence-candidate/upgrade-restore/final-same-package/) | NOTE：restore.sh 自动 verify 的私有 owner 核验用了注入 verify-only 会话；fixture 将唯一 admin 降级（生产需另有管理员）；未单独重跑 claim 崩溃场景（AR-2 已有专项）；feature-switch 默认关闭已由 final 包 23/23 覆盖；D3 旧证据仅作历史参考 |
-| 双客户端 | **PASS** | 见 §2：CC 2.1.318 / Codex 0.173.0 各 13/13，正常 OAuth 资源绑定、put_grant 单包+分片、发布、匿名下载 SHA、Issue resolve；独立目录/独立栈；token 未复制 | 运行期间属隔离 loopback HTTP，不是 TLS+公网 origin；客户端版本固定为本次二进制 |
+| 双客户端 | **PASS（隔离试点）** | 见 §2：CC 2.1.318 / Codex 0.173.0 在 HTTP 和隔离 TLS 各 13/13，使用正常 OAuth 和独立目录/栈，无凭据复制 | 隔离 TLS 以候选源码构建 `yajid`，不是正式解包镜像运行证明；尚无目标公网信任链证据。客户端版本固定为本次二进制。 |
 
 ## 4. 未覆盖/受限项（不得写成 PASS）
 

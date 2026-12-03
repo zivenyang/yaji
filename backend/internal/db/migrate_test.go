@@ -33,9 +33,11 @@ func TestCountSQLStatements(t *testing.T) {
 
 func TestMigrationVersion(t *testing.T) {
 	cases := map[string]int64{
-		"0001_init.sql":         1,
-		"0016_p4_retention.sql": 16,
-		"0017_remote_mcp.sql":   17,
+		"0001_init.sql":                     1,
+		"0016_p4_retention.sql":             16,
+		"0017_remote_mcp.sql":               17,
+		"0018_upload_object_claims.sql":     18,
+		"0019_notification_suppression.sql": 19,
 	}
 	for name, want := range cases {
 		got, err := migrationVersion(name)
@@ -58,8 +60,8 @@ func TestLoadMigrationFiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadMigrationFiles 失败: %v", err)
 	}
-	if len(files) < 17 {
-		t.Fatalf("迁移文件不足：got %d, 期望 >=17（候选 0017）", len(files))
+	if len(files) < 19 {
+		t.Fatalf("迁移文件不足：got %d, 期望 >=19（候选 0019）", len(files))
 	}
 	for i := 1; i < len(files); i++ {
 		if files[i-1].Version >= files[i].Version {
@@ -67,8 +69,8 @@ func TestLoadMigrationFiles(t *testing.T) {
 		}
 	}
 	head := files[len(files)-1]
-	if head.Version != 17 || head.Name != "0017_remote_mcp.sql" {
-		t.Fatalf("当前 migration head 期望 0017_remote_mcp.sql，实际 %d/%s", head.Version, head.Name)
+	if head.Version != 19 || head.Name != "0019_notification_suppression.sql" {
+		t.Fatalf("当前 migration head 期望 0019_notification_suppression.sql，实际 %d/%s", head.Version, head.Name)
 	}
 	for _, f := range files {
 		if len(f.SHA256) != 64 {

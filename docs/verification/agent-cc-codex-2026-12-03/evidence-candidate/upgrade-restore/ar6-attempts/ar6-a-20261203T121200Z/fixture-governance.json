@@ -1,0 +1,112 @@
+{
+  "mode": "fixture-governance",
+  "checkedAt": "2026-12-03T12:13:49Z",
+  "base": "http://127.0.0.1:59406",
+  "checks": [
+    {
+      "id": "GOV.1",
+      "desc": "linjian 登录",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "GOV.2",
+      "desc": "mingjing 登录",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "GOV.3",
+      "desc": "admin 登录",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "GOV.private.0",
+      "desc": "作品转私（owner linjian）",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "GOV.private.1",
+      "desc": "作品转私（owner linjian）",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "GOV.pending",
+      "desc": "manual 模式首次公开产生待审批",
+      "result": "PASS",
+      "detail": "publish=200 public=202 status= approval=apr_5vm6mj00f4jjip4vnblg"
+    },
+    {
+      "id": "GOV.ticket_download",
+      "desc": "创建download票据",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "GOV.ticket_preview",
+      "desc": "创建preview票据",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "GOV.pending_upload",
+      "desc": "未完成旧上传",
+      "result": "PASS",
+      "detail": "HTTP 201"
+    },
+    {
+      "id": "GOV.oauth_instance",
+      "desc": "实例 API OAuth token",
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "GOV.oauth_mcp",
+      "desc": "MCP resource OAuth token",
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "GOV.oauth_code",
+      "desc": "未消费授权码",
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "GOV.admin2",
+      "desc": "第二管理员注册并提升（fixture）",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "GOV.private_scope",
+      "desc": "私有作品全部属于同一 fixture owner",
+      "result": "PASS",
+      "detail": "privateWorks=4 owners=1"
+    }
+  ],
+  "pass": 14,
+  "fail": 0,
+  "privateWorkId": "wk_d31p3lik49886vhdlc90",
+  "privateOwnerId": "usr_seedlinjian",
+  "privateCount": 4,
+  "pendingApprovalId": "apr_5vm6mj00f4jjip4vnblg",
+  "tickets": {
+    "download": {
+      "http": 200,
+      "issued": true
+    },
+    "preview": {
+      "http": 200,
+      "issued": true
+    }
+  },
+  "pendingUpload": true,
+  "oauthIssued": true,
+  "unconsumedCode": true,
+  "putGrantIssued": false,
+  "secondAdmin": true
+}

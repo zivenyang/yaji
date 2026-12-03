@@ -1,0 +1,1 @@
+capmain project=yaji-p4-capmain-0e8d5449 downExit=0 containers=0 volumes=0 networks=0 yajidPidAlive=no

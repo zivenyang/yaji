@@ -1,0 +1,46 @@
+# AR-6 恢复/切流隔离演练结果（head16 / a-20261203T121931Z）
+
+- 结论：**FAIL/BLOCKED**（退出码 1；未完成部分不得写成 PASS）
+- 包：`/tmp/relh/oldfull`（VERSION=0.1.0-oldfull）
+- 隔离 project：source=`yaji-ar6a-src-a97e2b` restore=`yaji-ar6a-rest-5e330c`
+- 失败现场：compose project 已由 trap 清理；日志保留在 logs/。
+
+## 最近命令日志
+```
+[2026-12-03T12:19:32Z] run head16 project=yaji-ar6a-src-a97e2b restore=yaji-ar6a-rest-5e330c newrest=yaji-ar6a-newrest-de6e62
+[2026-12-03T12:19:32Z] bash /tmp/relh/oldfull/install.sh --env /tmp/ar6-drill-a-20261203T121931Z/source.env --project yaji-ar6a-src-a97e2b --check
+PASS  install-source-check（exit 0）
+[2026-12-03T12:19:34Z] bash /tmp/relh/oldfull/install.sh --env /tmp/ar6-drill-a-20261203T121931Z/source.env --project yaji-ar6a-src-a97e2b
+PASS  install-source（exit 0）
+PASS  source 安装完成 head=16 appImage=sha256:696f1ebe26d95029b7b79adc59d4463cef02489bf0b814b7e7cc9b3c1f5178ff
+[2026-12-03T12:19:53Z] docker exec -e YAJI_DEV_PASSWORD=<redacted> yaji-ar6a-src-a97e2b-app-1 /app/yaji-seed
+PASS  seed yaji-ar6a-src-a97e2b
+[2026-12-03T12:19:53Z] python3 /Users/yangziwen/workspace/git/zivenyang/yaji/deploy/release/ar6-fixture.py bulk --env /tmp/ar6-drill-a-20261203T121931Z/source.env --state /tmp/ar6-drill-a-20261203T121931Z/state.json --evidence /Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-a-20261203T121931Z --works 200
+PASS  fixture-bulk（exit 0）
+[2026-12-03T12:21:02Z] compose yaji-ar6a-src-a97e2b /tmp/ar6-drill-a-20261203T121931Z/source.env /tmp/relh/oldfull up -d --force-recreate app frontend
+PASS  recreate-manual-yaji-ar6a-src-a97e2b（exit 0）
+[2026-12-03T12:21:14Z] python3 /Users/yangziwen/workspace/git/zivenyang/yaji/deploy/release/ar6-fixture.py governance --env /tmp/ar6-drill-a-20261203T121931Z/source.env --state /tmp/ar6-drill-a-20261203T121931Z/state.json --evidence /Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-a-20261203T121931Z
+PASS  fixture-governance（exit 0）
+[2026-12-03T12:21:15Z] bash /tmp/relh/oldfull/backup.sh --env /tmp/ar6-drill-a-20261203T121931Z/source.env --out /tmp/ar6-drill-a-20261203T121931Z/backup --project yaji-ar6a-src-a97e2b
+PASS  backup（exit 0）
+PASS  备份完成；停写窗口内写入尝试=54 接受=0（应用重启后已接受写入另行记为 RPO 丢失项=14）
+PASS  备份后受控业务写入 HTTP=201 id=wk_ik9k04bdds4j68e6f54g（将作为 RPO 丢失项记录，不自动重做）
+[2026-12-03T12:21:36Z] python3 /Users/yangziwen/workspace/git/zivenyang/yaji/deploy/release/ar6-fixture.py changes --env /tmp/ar6-drill-a-20261203T121931Z/source.env --state /tmp/ar6-drill-a-20261203T121931Z/state.json --evidence /Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-a-20261203T121931Z --backup-meta /tmp/ar6-drill-a-20261203T121931Z/backup/metadata.json --changes-out /tmp/ar6-drill-a-20261203T121931Z/changes.json
+PASS  fixture-changes（exit 0）
+[2026-12-03T12:21:37Z] bash /tmp/relh/oldfull/restore.sh --env /tmp/ar6-drill-a-20261203T121931Z/restore.env --backup /tmp/ar6-drill-a-20261203T121931Z/backup --project yaji-ar6a-rest-5e330c --owner-cookie-file /tmp/ar6-drill-a-20261203T121931Z/owner-cookie.txt
+PASS  restore-old-package（exit 0）
+[2026-12-03T12:22:11Z] bash /tmp/relh/oldfull/verify-restore.sh --env /tmp/ar6-drill-a-20261203T121931Z/restore.env --backup /tmp/ar6-drill-a-20261203T121931Z/backup --project yaji-ar6a-rest-5e330c --compose /tmp/relh/oldfull/docker-compose.yml --owner-cookie-file /tmp/ar6-drill-a-20261203T121931Z/owner-cookie.txt --json --report /Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-a-20261203T121931Z/verify-restore-old.json
+PASS  verify-restore-old（exit 0）
+[2026-12-03T12:22:15Z] bash /Users/yangziwen/workspace/git/zivenyang/yaji/scripts/verify-restore.sh --env /tmp/ar6-drill-a-20261203T121931Z/restore.env --backup /tmp/ar6-drill-a-20261203T121931Z/backup --project yaji-ar6a-rest-5e330c --compose /tmp/relh/oldfull/docker-compose.yml --json --report /Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-a-20261203T121931Z/verify-snapshot.json
+PASS  verify-snapshot（exit 0）
+[2026-12-03T12:22:18Z] bash /tmp/relh/oldfull/verify-install.sh --env /tmp/ar6-drill-a-20261203T121931Z/restore.env --project yaji-ar6a-rest-5e330c
+PASS  verify-install-restored（exit 0）
+[2026-12-03T12:22:19Z] bash /Users/yangziwen/workspace/git/zivenyang/yaji/scripts/restore.sh --env /tmp/ar6-drill-a-20261203T121931Z/restore2.env --backup /tmp/ar6-drill-a-20261203T121931Z/backup --project yaji-ar6a-newrest-de6e62 --compose /tmp/relh/oldfull/docker-compose.yml
+PASS  restore-new-script（exit 0）
+[2026-12-03T12:22:56Z] bash /tmp/relh/oldfull/verify-install.sh --env /tmp/ar6-drill-a-20261203T121931Z/restore2.env --project yaji-ar6a-newrest-de6e62
+PASS  verify-install-newrest（exit 0）
+[2026-12-03T12:22:57Z] python3 /Users/yangziwen/workspace/git/zivenyang/yaji/deploy/release/ar6-fixture.py observe --env /tmp/ar6-drill-a-20261203T121931Z/restore.env --state /tmp/ar6-drill-a-20261203T121931Z/state.json --evidence /Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-a-20261203T121931Z
+PASS  fixture-observe（exit 0）
+[2026-12-03T12:22:58Z] bash /Users/yangziwen/workspace/git/zivenyang/yaji/deploy/release/restore-cutover.sh --env /tmp/ar6-drill-a-20261203T121931Z/restore.env --project yaji-ar6a-rest-5e330c --backup /tmp/ar6-drill-a-20261203T121931Z/bad-backup --schema head16 --changes /tmp/ar6-drill-a-20261203T121931Z/changes.json
+PASS  neg-unknown-head：按预期拒绝（非零退出）
+```

@@ -1,0 +1,27 @@
+{
+  "mode": "fixture-bulk",
+  "checkedAt": "2026-12-03T12:02:30Z",
+  "base": "http://127.0.0.1:64628",
+  "checks": [
+    {
+      "id": "BULK.1",
+      "desc": "linjian 登录",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "BULK.2",
+      "desc": "admin 登录",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "BULK.work.0000",
+      "desc": "创建作品/版本",
+      "result": "FAIL",
+      "detail": "put_http_403"
+    }
+  ],
+  "pass": 2,
+  "fail": 1
+}

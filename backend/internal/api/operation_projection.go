@@ -78,6 +78,12 @@ func (s *Server) canDiscloseOperation(ctx context.Context, actor *auth.Actor, op
 		return true
 	}
 	workID, versionID, issueID, uploadID := s.operationRefs(ctx, op)
+	if workID == "" && versionID == "" && issueID == "" && uploadID == "" {
+		// 结果摘要没有可复核的目标引用（部分 MCP 操作只存 operationId）：无法按
+		// 当前授权和目标事实确认调用者仍有权查看原对象，按 fail-closed 不披露旧
+		// 结果/目标引用，也不在幂等冲突中给出 originalOperationId。
+		return false
+	}
 	if versionID != "" && workID == "" {
 		_ = s.Store.QueryRow(ctx, `select work_id from work_versions where id=$1`, versionID).Scan(&workID)
 	}

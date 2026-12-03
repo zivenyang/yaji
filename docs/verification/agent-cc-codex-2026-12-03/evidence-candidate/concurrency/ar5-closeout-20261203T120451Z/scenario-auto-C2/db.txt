@@ -1,0 +1,94 @@
+
+### FIXTURE-WRITE inject-notify-failure rc=0 at=2026-12-03T12:05:14Z
+--sql--
+create or replace function yaji_ar5_reject_closed() returns trigger language plpgsql as $$ begin if new.dedupe_key like 'issue_closed:%' then raise exception 'injected notification failure'; end if; return new; end $$
+--out--
+CREATE FUNCTION
+
+### FIXTURE-WRITE create-notify-failure-trigger rc=0 at=2026-12-03T12:05:14Z
+--sql--
+create trigger yaji_ar5_reject_closed before insert on notifications for each row execute function yaji_ar5_reject_closed()
+--out--
+CREATE TRIGGER
+
+### read issue-iss_5fuajgjk5d6gg7s2fgk0 rc=0 at=2026-12-03T12:05:15Z
+--sql--
+select state, coalesce(state_reason,''), coalesce(fixed_version_id,'') from issues where id='iss_5fuajgjk5d6gg7s2fgk0'
+--out--
+closed|completed|ver_qgvtrqvthj9ath7eln4g
+
+### read c2-idem-row rc=0 at=2026-12-03T12:05:15Z
+--sql--
+select count(*) from idempotency_keys where principal like 'user:%' and key='ar5-c2-resolve-c2b1fc00464453'
+--out--
+1
+
+### read outbox-iss_5fuajgjk5d6gg7s2fgk0 rc=0 at=2026-12-03T12:05:15Z
+--sql--
+select user_id, status, attempts, dedupe_key from notification_outbox where issue_id='iss_5fuajgjk5d6gg7s2fgk0' and type='issue_closed' order by user_id
+--out--
+usr_seedadmin|failed|1|issue_closed:iss_5fuajgjk5d6gg7s2fgk0:1796299514916839000
+usr_seedmingjing|failed|1|issue_closed:iss_5fuajgjk5d6gg7s2fgk0:1796299514916839000
+
+### read c2-notif-before rc=0 at=2026-12-03T12:05:15Z
+--sql--
+select count(*) from notifications where issue_id='iss_5fuajgjk5d6gg7s2fgk0' and type='issue_closed'
+--out--
+0
+
+### read audit-success-1c0a715769c3 rc=0 at=2026-12-03T12:05:15Z
+--sql--
+select count(*) from audit where action='issue.close' and target_id='iss_5fuajgjk5d6gg7s2fgk0' and result='success'
+--out--
+1
+
+### read audit-success-3eca89f1fe87 rc=0 at=2026-12-03T12:05:16Z
+--sql--
+select count(*) from audit where action='issue.close' and target_id='iss_5fuajgjk5d6gg7s2fgk0' and result='success'
+--out--
+1
+
+### FIXTURE-WRITE drop-notify-failure-trigger rc=0 at=2026-12-03T12:05:16Z
+--sql--
+drop trigger if exists yaji_ar5_reject_closed on notifications
+--out--
+DROP TRIGGER
+
+### FIXTURE-WRITE drop-notify-failure-function rc=0 at=2026-12-03T12:05:16Z
+--sql--
+drop function if exists yaji_ar5_reject_closed()
+--out--
+DROP FUNCTION
+
+### read outbox-iss_5fuajgjk5d6gg7s2fgk0 rc=0 at=2026-12-03T12:05:34Z
+--sql--
+select user_id, status, attempts, dedupe_key from notification_outbox where issue_id='iss_5fuajgjk5d6gg7s2fgk0' and type='issue_closed' order by user_id
+--out--
+usr_seedadmin|sent|1|issue_closed:iss_5fuajgjk5d6gg7s2fgk0:1796299514916839000
+usr_seedmingjing|sent|1|issue_closed:iss_5fuajgjk5d6gg7s2fgk0:1796299514916839000
+
+### read notifications-iss_5fuajgjk5d6gg7s2fgk0 rc=0 at=2026-12-03T12:05:34Z
+--sql--
+select user_id, count(*) from notifications where issue_id='iss_5fuajgjk5d6gg7s2fgk0' and type='issue_closed' group by user_id order by user_id
+--out--
+usr_seedadmin|1
+usr_seedmingjing|1
+
+### read issue-iss_5fuajgjk5d6gg7s2fgk0 rc=0 at=2026-12-03T12:05:34Z
+--sql--
+select state, coalesce(state_reason,''), coalesce(fixed_version_id,'') from issues where id='iss_5fuajgjk5d6gg7s2fgk0'
+--out--
+closed|completed|ver_qgvtrqvthj9ath7eln4g
+
+### read c2-notif-after-replay rc=0 at=2026-12-03T12:05:35Z
+--sql--
+select count(*) from notifications where issue_id='iss_5fuajgjk5d6gg7s2fgk0' and type='issue_closed'
+--out--
+2
+
+### read outbox-iss_5fuajgjk5d6gg7s2fgk0 rc=0 at=2026-12-03T12:05:35Z
+--sql--
+select user_id, status, attempts, dedupe_key from notification_outbox where issue_id='iss_5fuajgjk5d6gg7s2fgk0' and type='issue_closed' order by user_id
+--out--
+usr_seedadmin|sent|1|issue_closed:iss_5fuajgjk5d6gg7s2fgk0:1796299514916839000
+usr_seedmingjing|sent|1|issue_closed:iss_5fuajgjk5d6gg7s2fgk0:1796299514916839000

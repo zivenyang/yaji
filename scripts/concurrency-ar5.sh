@@ -22,11 +22,24 @@
 #   D6 过期审批批准                 —— 拒绝且不复活（过期时刻由隔离栈注入）
 #   D7 MCP 类型化 outcome           —— /mcp 的 manual 首次公开与审批消费
 #
+#   E 系列（AR-5 收口，确定性顺序 + 失权负控；2026-12-03 新增）：
+#   E1 HTTP 混合 PATCH vs 归档/撤回 —— 关闭+fixedVersionId+assignees/locked 同事务；
+#                                      只允许原子提交或类型化 409，无半写/500/deadlock
+#   E2 MCP manage_issue resolve 并发 —— 与归档/撤回交错；成功才关闭+审计+outbox，
+#                                      失败无副作用，每成功动作恰一条审计
+#   E3 MCP 同工具同键同参/异参       —— 重放=原结果；异参=idempotency_conflict/
+#                                      payload_mismatch，无键/hash/历史正文泄漏；
+#                                      无可披露原操作时不给 originalOperationId
+#   E4 失权后操作查询/重放/冲突负控  —— GET /api/operations/{id} 按当前授权投影，
+#                                      不返回旧正文/目标引用；重放拒绝、冲突不披露
+#   E5 通知投递可见性复核            —— 投递前失权→suppressed 且无通知行/未读侧漏；
+#                                      投递后失权→读取侧不可见；依赖故障可重试且至多一份
+#
 # 隔离保证：复用 scripts/ga-lib.sh 的一次性 compose project（yaji-p4-<role>-<hex>），
 # 随机端口/独立卷/独立库/独立桶；绝不接触 yaji-ga/生产数据；不修改 backend/**；
 # 不 git commit。HTTP 会话 Cookie/CSRF 只存在于运行进程内存，证据目录不写凭据。
-# 所有状态断言均为只读 SELECT；仅两处“故障注入”写 SQL（审批 expires_at 置为过去、
-# 通知投递触发器），均在证据中显式标注 FIXTURE-WRITE，并在收尾恢复。
+# 所有状态断言均为只读 SELECT；故障注入写 SQL（审批 expires_at 置为过去、通知投递触发器、
+# E5 的待投递登记/临时重命名 issues 表）均在证据中显式标注 FIXTURE-WRITE，并在收尾恢复。
 #
 # 用法：bash scripts/concurrency-ar5.sh [--run-id ID] [--keep] [--only A1,C1] [--evid-root DIR]
 # 退出码：0 全部断言 PASS；1 存在 FAIL / 发现项；2 前置拒绝；3 栈/BLOCKED。
@@ -425,6 +438,11 @@ groups = [
     ("D5-", "D5 并发批准 vs 转私撤销"),
     ("D6-", "D6 过期审批拒绝且不复活"),
     ("D7-", "D7 MCP 类型化 outcome"),
+    ("E1-", "E1 HTTP 混合 PATCH vs 归档/撤回（原子/类型化冲突）"),
+    ("E2-", "E2 MCP resolve vs 归档/撤回"),
+    ("E3-", "E3 MCP 同工具同键同参/异参 + 披露负控"),
+    ("E4-", "E4 失权后操作查询/重放/冲突负控"),
+    ("E5-", "E5 通知投递可见性复核与重试"),
     ("PHASE-", "阶段生命周期证据"),
     ("ISO-STACK", "隔离栈启动/清理"),
     ("CLEANUP", "隔离 project 残留核对"),
@@ -443,11 +461,16 @@ for prefix, desc in groups:
 
 branch = ""
 head = ""
+only_scope = ""
 meta = os.path.join(evid, "metadata.txt")
 if os.path.exists(meta):
     for line in open(meta, encoding="utf-8", errors="replace"):
         if line.startswith("branch="):
             branch = line.strip().split("=", 1)[1]
+        elif line.startswith("only="):
+            only_scope = line.strip().split("=", 1)[1]
+if only_scope.strip() in ("", "<all>"):
+    only_scope = ""
 if os.path.exists(os.path.join(evid, "git-head.txt")):
     head = open(os.path.join(evid, "git-head.txt"), encoding="utf-8").read().strip()
 
@@ -461,6 +484,7 @@ result = {
     "phaseAutoExit": auto_rc or None, "phaseManualExit": manual_rc or None,
     "yajidDeadlockLogHits": deadlocks or None,
     "postgresDeadlockLogHits": pg_deadlocks or None,
+    "scope": ("subset:" + only_scope) if only_scope else "full",
     "notes": notes,
 }
 with open(os.path.join(evid, "result.json"), "w", encoding="utf-8") as fh:
@@ -483,6 +507,10 @@ lines.append("# AR-5 并发治理 / 审批 / 通知补证")
 lines.append("")
 lines.append("- runId：`%s`" % run_id)
 lines.append("- 结论：**%s**（PASS=%d FAIL=%d，共 %d 项断言）" % (status, passed, failed, len(checks)))
+if only_scope:
+    lines.append("- 范围：**子集运行 ONLY=%s**（未运行场景不计 PASS；本结论不构成全量 AR-5 PASS）" % only_scope)
+else:
+    lines.append("- 范围：全量场景 A1–A6/B1–B3/C1–C2/D1–D7/E1–E5")
 lines.append("- git HEAD：`%s`（分支 `%s`；运行期 HEAD + 工作树，详见 metadata.txt / git-status-before.txt / git-status-after.txt）" % (head or "unknown", branch or "unknown"))
 lines.append("- 时间：%s → %s" % (started, ended))
 lines.append("- 隔离：独立 docker compose project（`yaji-p4-ar5con-*`，随机端口/卷/库/桶），不接触 yaji-ga/生产数据")
@@ -532,16 +560,16 @@ lines.append("## 参考实现（只读审阅，未修改）")
 lines.append("")
 lines.append("- `backend/internal/issues/close_fixed.go` / `notifier.go`：ResolveIssue 事务内关闭+修复版+事件+outbox 登记，提交后投递。")
 lines.append("- `backend/internal/api/approvals.go`：approve 事务 `select ... for update`、执行动作、consumed、stale→cancelled。")
-lines.append("- `backend/internal/notifications/outbox.go`：Enqueue 与业务同事务；Dispatch 失败只更新 attempts/next_attempt_at；notifications.dedupe 唯一索引保幂等。")
+lines.append("- `backend/internal/notifications/outbox.go` + `notifications/issuevis`：Enqueue 与业务同事务；Dispatch 投递前用读取侧同一 Issue 策略复核接收者，确定不可读→suppressed（0019 迁移），依赖故障→failed+退避；notifications.dedupe 唯一索引保幂等。")
 lines.append("- `backend/internal/api/integration_remote_mcp_test.go::TestIssueResolveNotificationOutboxRetry`、`integration_agent_approval_test.go`：通知重投与 manual 审批基线。")
 lines.append("- `backend/internal/api/server.go` 幂等中间件 + `idempotency.go`：同键并发/冲突/重放语义。")
 lines.append("")
 lines.append("## 未覆盖 / 范围外（NOT PASS）")
 lines.append("")
-lines.append("- HTTP 混合 PATCH（resolve + 其他字段同请求失败整体不落库）的并发版本：本 run 未覆盖，历史集成测试有覆盖，不计入本证据 PASS。")
-lines.append("- MCP 工具级幂等同键异参冲突：本 run 覆盖 HTTP 幂等冲突；MCP 幂等冲突由既有集成测试覆盖，不计入本证据 PASS。")
-lines.append("- 通知投递时的可见性复核、历史事件不批量重投、auto→manual 切换后遗留审批（A-06）：不在本 run 场景内，未计 PASS。")
-lines.append("- 版本隔离/撤回 deadlock 与重复 pending 审批为本次发现项（见上），未以 PASS 表述。")
+lines.append("- E5 只覆盖 Issue 通知的投递/读取复核；非 Issue 通知（下架/恢复/申诉裁决）沿用既有语义，未在本 run 增加负控。")
+lines.append("- 通知投递“依赖故障”注入用隔离库临时重命名 issues 表实现（FIXTURE-WRITE，已恢复），不等价真实网络/连接池故障。")
+lines.append("- E4 用“作品转私”制造失权；Issue 级隐藏后 GET /api/operations/{id} 的目标事实复核不在本 run 断言范围（见 notes）。")
+lines.append("- 版本隔离/撤回 deadlock 与重复 pending 审批等历史发现项仍在输出中如实保留，未以 PASS 表述。")
 lines.append("")
 lines.append("## 判定口径")
 lines.append("")
@@ -593,6 +621,15 @@ finish_evidence() {
   if [[ "$PG_DEADLOCK_HITS" -gt 0 ]]; then
     note "隔离 PostgreSQL 日志出现 ${PG_DEADLOCK_HITS} 次 deadlock（docker-compose.log）：并发版本处置/审批撤销存在锁序冲突；对应请求出现 500 或误导性 404，见 A4/D5 发现项"
   fi
+  # E 收口门禁：E 场景运行后，应用/PG deadlock 日志必须为 0（与 E-GLOBAL-NO-500 互补）。
+  if grep -qE '^PASS  E[1-9]-' "$EVID/checks.txt" 2>/dev/null; then
+    if [[ "${DEADLOCK_HITS:-0}" == "0" && "${PG_DEADLOCK_HITS:-0}" == "0" ]]; then
+      ga_check_pass "E-GLOBAL-NO-DEADLOCK" "E 场景运行后 yajid/PG deadlock 日志命中均为 0"
+    else
+      ga_check_fail "E-GLOBAL-NO-DEADLOCK" "E 场景期间出现 deadlock" \
+        "yajid=${DEADLOCK_HITS:-0} pg=${PG_DEADLOCK_HITS:-0}"
+    fi
+  fi
   # 自主复核隔离 project 无残留（container/volume/network）。
   local project="${PROJECT:-}" containers volumes network
   if [[ -n "$project" ]]; then
@@ -627,21 +664,38 @@ finish_evidence() {
   # 计数以 checks.txt 为唯一事实源（harness 直接追加断言行）。
   GA_PASS="$(grep -c '^PASS  ' "$GA_CHECKS" 2>/dev/null || true)"; GA_PASS="${GA_PASS:-0}"
   GA_FAIL="$(grep -c '^FAIL  ' "$GA_CHECKS" 2>/dev/null || true)"; GA_FAIL="${GA_FAIL:-0}"
-  # 必跑断言与最小数量。
-  local required_ids=(A1-1-TERM A2-1-TERM A3-1-TERM A4-1-TERM A5-1-TERM A6-1-TERM
-    B1-RETRY B1-CONFLICT B2-WINNER B3-RESOLVE-OUTCOME C1-FANOUT C2-BUSINESS C2-RETRY
-    D1-PENDING D1-CONSUME D2-1-TERM D2-1-NOREVIVE D3-CANCEL D5-1-TERM D6-EXPIRED
-    D7-MCP-PENDING CLEANUP SEC-SCAN WORKTREE-BACKEND WORKTREE-DELTA)
-  local id
-  for id in "${required_ids[@]}"; do
-    if ! grep -qE "^PASS  ${id}  " "$GA_CHECKS" 2>/dev/null; then
+  # 必跑断言与最小数量。--only 子集运行只核对选中场景至少产生一条 PASS，
+  # 不套用全量清单（result.txt 会标注子集范围；不得把子集 PASS 当全量 PASS）。
+  if [[ -n "$ONLY" ]]; then
+    local grp
+    for grp in ${ONLY//,/ }; do
+      grp="${grp// /}"
+      [[ -n "$grp" ]] || continue
+      if ! grep -qE "^PASS  ${grp}-" "$GA_CHECKS" 2>/dev/null; then
+        GA_FAIL=$((GA_FAIL + 1))
+        printf 'FAIL  GATE-SUBSET-MISSING  子集运行选中场景无 PASS 断言：%s\n' "$grp" | tee -a "$GA_CHECKS" >>"$GA_GATE_DIR/run.log"
+      fi
+    done
+    note "子集运行 ONLY=${ONLY}：仅覆盖选中场景，未套用全量必跑清单/最小断言数；不得作为全量 PASS。"
+  else
+    local required_ids=(A1-1-TERM A2-1-TERM A3-1-TERM A4-1-TERM A5-1-TERM A6-1-TERM
+      B1-RETRY B1-CONFLICT B2-WINNER B3-RESOLVE-OUTCOME C1-FANOUT C2-BUSINESS C2-RETRY
+      D1-PENDING D1-CONSUME D2-1-TERM D2-1-NOREVIVE D3-CANCEL D5-1-TERM D6-EXPIRED
+      D7-MCP-PENDING
+      E1-1-TERM E1-1-ATOMIC E2-1-TERM E2-1-AUDIT E3-REPLAY E3-CONFLICT E3-DISCLOSE-AUTH
+      E4-REDACTED E4-REPLAY-DENY E4-CONFLICT-REDACTED E5-VIS-UNREAD E5-SUPPRESS
+      CLEANUP SEC-SCAN WORKTREE-BACKEND WORKTREE-DELTA)
+    local id
+    for id in "${required_ids[@]}"; do
+      if ! grep -qE "^PASS  ${id}  " "$GA_CHECKS" 2>/dev/null; then
+        GA_FAIL=$((GA_FAIL + 1))
+        printf 'FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：%s\n' "$id" | tee -a "$GA_CHECKS" >>"$GA_GATE_DIR/run.log"
+      fi
+    done
+    if [[ "$GA_PASS" -lt 45 ]]; then
       GA_FAIL=$((GA_FAIL + 1))
-      printf 'FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：%s\n' "$id" | tee -a "$GA_CHECKS" >>"$GA_GATE_DIR/run.log"
+      printf 'FAIL  GATE-MIN-CHECKS  PASS=%s < 45（疑似提前退出/空跑）\n' "$GA_PASS" | tee -a "$GA_CHECKS" >>"$GA_GATE_DIR/run.log"
     fi
-  done
-  if [[ "$GA_PASS" -lt 45 ]]; then
-    GA_FAIL=$((GA_FAIL + 1))
-    printf 'FAIL  GATE-MIN-CHECKS  PASS=%s < 45（疑似提前退出/空跑）\n' "$GA_PASS" | tee -a "$GA_CHECKS" >>"$GA_GATE_DIR/run.log"
   fi
   ended="$(ga_now)"
   if [[ "$rc" != "0" ]]; then status="FAIL"; elif [[ "$GA_FAIL" -gt 0 ]]; then status="FAIL"; elif [[ -n "$ABORT_REASON" ]]; then status="BLOCKED"; else status="PASS"; fi
@@ -736,6 +790,10 @@ ONLY = {x.strip() for x in os.environ.get("AR5_ONLY", "").split(",") if x.strip(
 CHECKS = os.path.join(EVID, "checks.txt")
 NOTES = os.path.join(EVID, "notes.log")
 PHASE = "auto"
+
+# E 系列全局信号：记录任意 HTTP 5xx（会话/直连/MCP 都算），场景结束后断言为 0。
+# CPython 的 list.append 在 GIL 下原子，两个并发线程同时追加不会丢事件。
+SERVER_500 = []
 
 
 class ScenarioError(Exception):
@@ -868,6 +926,8 @@ class Sess:
             code, hdrs, raw = exc.code, exc.headers, exc.read()
         except Exception:  # noqa: BLE001
             return 0, {}, b""
+        if code >= 500:
+            SERVER_500.append({"session": self.name, "method": method, "path": path, "status": code})
         if not self.cookie:
             pairs = []
             for sc in (hdrs.get_all("Set-Cookie") or []):
@@ -1911,8 +1971,12 @@ class WebClient:
             req.add_header(key, value)
         try:
             resp = self.opener.open(req, timeout=timeout)
+            if resp.status >= 500:
+                SERVER_500.append({"session": "web", "method": method, "path": url, "status": resp.status})
             return resp.status, dict(resp.headers), resp.read()
         except urllib.error.HTTPError as exc:
+            if exc.code >= 500:
+                SERVER_500.append({"session": "web", "method": method, "path": url, "status": exc.code})
             return exc.code, dict(exc.headers or {}), exc.read()
 
 
@@ -1921,13 +1985,12 @@ def b64url(raw):
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
 
 
-def mcp_consent():
+def mcp_consent(username="linjian", scopes="yaji:read yaji:publish"):
     redirect = "http://127.0.0.1:53682/callback"
-    scopes = "yaji:read yaji:publish"
     client = WebClient()
     status, _h, body = client.request(
         "POST", BASE + "/api/auth/login",
-        json.dumps({"username": "linjian", "password": DEV_PASSWORD}).encode(),
+        json.dumps({"username": username, "password": DEV_PASSWORD}).encode(),
         {"Content-Type": "application/json"})
     need(status == 200, "MCP OAuth：登录失败 HTTP %s" % status)
     status, _h, body = client.request(
@@ -1969,21 +2032,43 @@ def mcp_consent():
     return json.loads(body)["access_token"]
 
 
-def mcp_call(token, tool, args):
-    payload = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-               "params": {"name": tool, "arguments": args}}
+def mcp_call_full(token, tool, args, idem_key=None):
+    """返回 (http_status, is_error, structuredContent, raw_text)。
+
+    idem_key 走 MCP params._meta.idempotency_key（与 handler 读取位置一致）。
+    raw_text 用于“冲突提示不得泄露幂等键/hash/历史正文”的负控扫描。
+    """
+    params = {"name": tool, "arguments": args}
+    if idem_key:
+        params["_meta"] = {"idempotency_key": idem_key}
+    payload = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params}
     client = WebClient()
     status, _h, body = client.request(
         "POST", BASE + "/mcp", json.dumps(payload).encode(),
         {"Authorization": "Bearer " + token, "Content-Type": "application/json",
          "Accept": "application/json, text/event-stream"})
+    raw_text = body.decode("utf-8", "replace") if isinstance(body, (bytes, bytearray)) else str(body)
     try:
-        data = json.loads(body)
+        data = json.loads(raw_text)
     except Exception:  # noqa: BLE001
         data = {}
     result = data.get("result") if isinstance(data, dict) else None
     sc = (result or {}).get("structuredContent") if isinstance(result, dict) else None
-    return status, bool((result or {}).get("isError")), sc if isinstance(sc, dict) else {}
+    return status, bool((result or {}).get("isError")), sc if isinstance(sc, dict) else {}, raw_text
+
+
+def mcp_call(token, tool, args):
+    status, is_error, sc, _raw = mcp_call_full(token, tool, args)
+    return status, is_error, sc
+
+
+def mcp_error_code(sc):
+    return sc.get("code", "") if isinstance(sc, dict) else ""
+
+
+def mcp_error_details(sc):
+    details = sc.get("details") if isinstance(sc, dict) else None
+    return details if isinstance(details, dict) else {}
 
 
 def scenario_d7(c, u):
@@ -2015,12 +2100,591 @@ def scenario_d7(c, u):
 
 
 # ---------------------------------------------------------------------------
+# E 组：AR-5 收口（HTTP 混合 PATCH / MCP resolve / 幂等披露 / 失权负控 / 通知可见性）
+# ---------------------------------------------------------------------------
+def patch_issue(c, sess, wid, number, payload, idem=None):
+    headers = {"Idempotency-Key": idem} if idem else None
+    return jreq(sess, "PATCH", "/api/works/%s/issues/%s" % (wid, number), payload, headers)
+
+
+def issue_owner_facts(c, iid):
+    raw = c.val("issue-owner-facts-%s" % iid,
+                "select state, coalesce(state_reason,''), coalesce(fixed_version_id,''), "
+                "case when locked then '1' else '0' end from issues where id='%s'" % iid)
+    parts = raw.split("|")
+    need(len(parts) == 4, "Issue 所有者事实缺失 iid=%s" % iid)
+    return {"state": parts[0], "reason": parts[1], "fixed": parts[2], "locked": parts[3] == "1"}
+
+
+def issue_assignees(c, iid):
+    raw = c.db("issue-assignees-%s" % iid,
+               "select user_id from issue_assignees where issue_id='%s' order by user_id" % iid)
+    return [line for line in raw.splitlines() if line]
+
+
+def notifications_count_key(c, dedupe_key):
+    return c.cnt("notif-count-%s" % dedupe_key,
+                 "select count(*) from notifications where dedupe_key='%s'" % dedupe_key)
+
+
+def outbox_state_of(c, dedupe_key):
+    raw = c.val("outbox-state-%s" % dedupe_key,
+                "select status, attempts, coalesce(suppressed_at::text,''), coalesce(last_error,'') "
+                "from notification_outbox where dedupe_key='%s'" % dedupe_key)
+    parts = raw.split("|")
+    need(len(parts) == 4, "outbox 状态行缺失 key=%s" % dedupe_key)
+    return {"status": parts[0], "attempts": int(parts[1]) if parts[1].isdigit() else 0,
+            "suppressed_at": parts[2], "last_error": parts[3]}
+
+
+def get_notifications(c, sess):
+    code, data, hdrs = jreq(sess, "GET", "/api/me/notifications?limit=100")
+    need(code == 200, "读取通知列表失败 HTTP %s" % code)
+    return data, hdrs
+
+
+def find_issue_notification(data, issue_id):
+    items = data.get("items") if isinstance(data, dict) else None
+    for item in items or []:
+        if isinstance(item, dict) and str(item.get("issueId") or "") == issue_id:
+            return item
+    return None
+
+
+def wait_notification_key(dedupe_key, expected, timeout=45):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        total = int(dbq("select count(*) from notifications where dedupe_key='%s'" % dedupe_key) or "0")
+        if total >= expected:
+            return total
+        time.sleep(1)
+    return int(dbq("select count(*) from notifications where dedupe_key='%s'" % dedupe_key) or "0")
+
+
+def mcp_conflict_details(sc):
+    return mcp_error_details(sc)
+
+
+def scenario_e1(c, u):
+    if not c.begin("E1"):
+        return
+    owner, author, admin = u["owner"], u["author"], u["admin"]
+
+    def mixed_patch(wid, number, fixed):
+        # 接收者在 resolve 事务内读取：先保留原指派人，再在同一 PATCH 事务中移除；
+        # 这样既能覆盖“指派字段原子提交/回滚”，也能核对 outbox 接收方。
+        return patch_issue(c, owner, wid, number, {
+            "state": "closed", "stateReason": "completed", "fixedVersionId": fixed,
+            "assignees": [], "locked": True})
+
+    for i in range(1, 4):
+        tag = uid("e1a")
+        wid, vs = make_published(c, owner, "AR5 E1 归档 %s" % tag, ["v1.0.0", "v1.0.1"])
+        make_public_auto(c, owner, wid)
+        v1, v2 = vs[0], vs[1]
+        issue = make_issue(c, author, owner, wid, v1["id"], [admin.name])
+        rp, ra = race(lambda: mixed_patch(wid, issue["number"], v2["id"]),
+                      lambda: archive(c, owner, wid), jitter=0.02)
+        log_pair(c, "E1-%d race mixed-patch/archive" % i, rp, ra)
+        facts = issue_owner_facts(c, issue["id"])
+        assigns = issue_assignees(c, issue["id"])
+        closed = facts["state"] == "closed"
+        apply_ok = (st(rp) == 200 and closed and facts["fixed"] == v2["id"] and facts["locked"]
+                    and assigns == [])
+        reject_ok = (st(rp) == 409 and rcode(rp) in ("work_archived", "invalid_state")
+                     and not closed and facts["fixed"] == "" and not facts["locked"]
+                     and assigns == [admin.name])
+        c.check("E1-%d-TERM" % i, "第%d轮混合 PATCH vs 归档：终态与响应一致（归档先提交则 ISSUE 保持 open）" % i,
+                st(ra) == 200 and (apply_ok or reject_ok),
+                "patch=%s code=%s archive=%s issue=%s fixed=%s locked=%s assignees=%s"
+                % (st(rp), rcode(rp), st(ra), facts["state"], facts["fixed"], facts["locked"], assigns))
+        c.check("E1-%d-ATOMIC" % i, "第%d轮：成功则关闭+修复版+指派+锁定全提交；失败则全部不落库（无半写）" % i,
+                apply_ok or reject_ok,
+                "patch=%s code=%s closed=%s fixed=%s locked=%s assignees=%s"
+                % (st(rp), rcode(rp), closed, facts["fixed"], facts["locked"], assigns))
+        # make_issue 的初始指派本身有 1 条 issue.assignees 审计（race 前的基线）。
+        audit_ok = (audit_success(c, "work.archive", wid) == 1
+                    and audit_success(c, "issue.close", issue["id"]) == (1 if closed else 0)
+                    and audit_success(c, "issue.assignees", issue["id"]) == (2 if closed else 1)
+                    and audit_success(c, "issue.lock", issue["id"]) == (1 if closed else 0))
+        c.check("E1-%d-AUDIT" % i, "第%d轮：归档/关闭/指派/锁定 success 审计与提交结果一致" % i, audit_ok,
+                "archiveAudit=%s closeAudit=%s assignAudit=%s lockAudit=%s"
+                % (audit_success(c, "work.archive", wid),
+                   audit_success(c, "issue.close", issue["id"]),
+                   audit_success(c, "issue.assignees", issue["id"]),
+                   audit_success(c, "issue.lock", issue["id"])))
+        rows = outbox_rows(c, issue["id"])
+        c.check("E1-%d-OUTBOX" % i, "第%d轮：仅关闭成功时登记 2 个接收方 outbox（无重复/无半写）" % i,
+                len(rows) == (2 if closed else 0) and len({r["user"] for r in rows}) == len(rows),
+                "closed=%s rows=%s users=%s" % (closed, len(rows), sorted({r["user"] for r in rows})))
+
+    # 混合 PATCH vs 版本撤回（fixedVersion = 被撤回版本）。
+    for i in range(1, 3):
+        tag = uid("e1w")
+        wid, vs = make_published(c, owner, "AR5 E1 撤回 %s" % tag, ["v1.0.0", "v1.0.1"])
+        make_public_auto(c, owner, wid)
+        v1, v2 = vs[0], vs[1]
+        issue = make_issue(c, author, owner, wid, v1["id"], [admin.name])
+        rp, rw = race(lambda: mixed_patch(wid, issue["number"], v2["id"]),
+                      lambda: withdraw(c, owner, wid, v2["id"]), jitter=0.02)
+        log_pair(c, "E1W-%d race mixed-patch/withdraw" % i, rp, rw)
+        facts = issue_owner_facts(c, issue["id"])
+        assigns = issue_assignees(c, issue["id"])
+        closed = facts["state"] == "closed"
+        w_ok = st(rw) == 200 and version_status(c, v2["id"]) == "withdrawn"
+        apply_ok = (st(rp) == 200 and closed and facts["fixed"] == v2["id"] and facts["locked"]
+                    and assigns == [])
+        reject_ok = (st(rp) == 409 and rcode(rp) in ("invalid_state", "version_not_found")
+                     and not closed and facts["fixed"] == "" and not facts["locked"]
+                     and assigns == [admin.name])
+        c.check("E1W-%d-TERM" % i, "第%d轮混合 PATCH vs 撤回：撤回终态，关闭只允许原子成功或类型化 409" % i,
+                w_ok and (apply_ok or reject_ok),
+                "patch=%s code=%s withdraw=%s version=%s issue=%s fixed=%s locked=%s assignees=%s"
+                % (st(rp), rcode(rp), st(rw), version_status(c, v2["id"]), facts["state"],
+                   facts["fixed"], facts["locked"], assigns))
+        c.check("E1W-%d-ATOMIC" % i, "第%d轮：失败分支关闭/修复版/指派/锁定全部不落库" % i,
+                apply_ok or reject_ok,
+                "patch=%s code=%s closed=%s fixed=%s locked=%s" % (st(rp), rcode(rp), closed, facts["fixed"], facts["locked"]))
+        audit_ok = (audit_success(c, "version.withdraw", v2["id"]) == 1
+                    and audit_success(c, "issue.close", issue["id"]) == (1 if closed else 0))
+        c.check("E1W-%d-AUDIT" % i, "第%d轮：撤回/关闭 success 审计与提交结果一致" % i, audit_ok,
+                "withdrawAudit=%s closeAudit=%s"
+                % (audit_success(c, "version.withdraw", v2["id"]), audit_success(c, "issue.close", issue["id"])))
+        rows = outbox_rows(c, issue["id"])
+        c.check("E1W-%d-OUTBOX" % i, "第%d轮：仅关闭成功时登记 outbox" % i,
+                len(rows) == (2 if closed else 0),
+                "closed=%s rows=%s" % (closed, len(rows)))
+
+    # 确定性顺序：先归档再 PATCH（必须 409 且零写入），先 PATCH 再归档（两份都成功）。
+    tag = uid("e1d")
+    wid, vs = make_published(c, owner, "AR5 E1 确定性 %s" % tag, ["v1.0.0", "v1.0.1"])
+    make_public_auto(c, owner, wid)
+    v1, v2 = vs[0], vs[1]
+    issue = make_issue(c, author, owner, wid, v1["id"], [])
+    need(st(archive(c, owner, wid)) == 200, "E1 确定性归档失败")
+    rp = mixed_patch(wid, issue["number"], vs[1]["id"])
+    facts = issue_owner_facts(c, issue["id"])
+    c.check("E1-DET-ARCHIVED", "归档后混合 PATCH：409 work_archived，Issue 保持 open 且无部分写入",
+            st(rp) == 409 and rcode(rp) == "work_archived" and facts["state"] == "open"
+            and facts["fixed"] == "" and not facts["locked"] and issue_assignees(c, issue["id"]) == []
+            and audit_success(c, "issue.close", issue["id"]) == 0 and len(outbox_rows(c, issue["id"])) == 0,
+            "patch=%s code=%s issue=%s fixed=%s locked=%s assignees=%s"
+            % (st(rp), rcode(rp), facts["state"], facts["fixed"], facts["locked"],
+               issue_assignees(c, issue["id"])))
+    tag = uid("e1d2")
+    wid2, vs2 = make_published(c, owner, "AR5 E1 确定性2 %s" % tag, ["v1.0.0", "v1.0.1"])
+    make_public_auto(c, owner, wid2)
+    v12, v22 = vs2[0], vs2[1]
+    issue2 = make_issue(c, author, owner, wid2, v12["id"], [admin.name])
+    rp2 = patch_issue(c, owner, wid2, issue2["number"], {
+        "state": "closed", "stateReason": "completed", "fixedVersionId": v22["id"],
+        "assignees": [], "locked": True})
+    ra2 = archive(c, owner, wid2)
+    facts2 = issue_owner_facts(c, issue2["id"])
+    c.check("E1-DET-APPLIED", "混合 PATCH 先提交后归档：关闭/修复版/指派/锁定保留，归档成功",
+            st(rp2) == 200 and st(ra2) == 200 and facts2["state"] == "closed"
+            and facts2["fixed"] == v22["id"] and facts2["locked"]
+            and issue_assignees(c, issue2["id"]) == [],
+            "patch=%s archive=%s issue=%s fixed=%s locked=%s"
+            % (st(rp2), st(ra2), facts2["state"], facts2["fixed"], facts2["locked"]))
+
+
+def scenario_e2(c, u):
+    if not c.begin("E2"):
+        return
+    token = mcp_consent()
+    owner, author, admin = u["owner"], u["author"], u["admin"]
+
+    def mcp_resolve(wid, number, fixed):
+        return mcp_call_full(token, "yaji_manage_issue", {
+            "workId": wid, "number": number, "action": "resolve", "fixedVersionId": fixed})
+
+    for i in range(1, 4):
+        tag = uid("e2a")
+        wid, vs = make_published(c, owner, "AR5 E2 归档 %s" % tag, ["v1.0.0", "v1.0.1"])
+        make_public_auto(c, owner, wid)
+        v1, v2 = vs[0], vs[1]
+        issue = make_issue(c, author, owner, wid, v1["id"], [admin.name])
+        rm, ra = race(lambda: mcp_resolve(wid, issue["number"], v2["id"]),
+                      lambda: archive(c, owner, wid), jitter=0.02)
+        log_pair(c, "E2-%d race mcp-resolve/archive" % i, rm, ra)
+        status, is_error, sc, _raw = rm
+        facts = issue_owner_facts(c, issue["id"])
+        closed = facts["state"] == "closed"
+        success = status == 200 and not is_error
+        fail_code = mcp_error_code(sc)
+        term_ok = (st(ra) == 200 and status == 200
+                   and ((success and closed and facts["fixed"] == v2["id"])
+                        or (is_error and fail_code in ("work_archived", "invalid_state")
+                            and not closed and facts["fixed"] == "")))
+        c.check("E2-%d-TERM" % i, "第%d轮 MCP resolve vs 归档：成功才关闭，失败类型化且无副作用" % i, term_ok,
+                "mcpHttp=%s isError=%s code=%s archive=%s issue=%s fixed=%s"
+                % (status, is_error, fail_code, st(ra), facts["state"], facts["fixed"]))
+        audit_ok = (audit_success(c, "work.archive", wid) == 1
+                    and audit_success(c, "issue.resolve", issue["id"]) == (1 if success else 0)
+                    and audit_success(c, "issue.close", issue["id"]) == 0)
+        c.check("E2-%d-AUDIT" % i, "第%d轮：每成功动作恰一条审计（resolve 成功=issue.resolve×1）" % i, audit_ok,
+                "archiveAudit=%s resolveAudit=%s closeAudit=%s"
+                % (audit_success(c, "work.archive", wid),
+                   audit_success(c, "issue.resolve", issue["id"]),
+                   audit_success(c, "issue.close", issue["id"])))
+        rows = outbox_rows(c, issue["id"])
+        c.check("E2-%d-OUTBOX" % i, "第%d轮：resolve 成功才登记 outbox（作者+指派人各一条）" % i,
+                len(rows) == (2 if success else 0)
+                and len({r["user"] for r in rows}) == len(rows),
+                "success=%s rows=%s users=%s" % (success, len(rows), sorted({r["user"] for r in rows})))
+
+    for i in range(1, 3):
+        tag = uid("e2w")
+        wid, vs = make_published(c, owner, "AR5 E2 撤回 %s" % tag, ["v1.0.0", "v1.0.1"])
+        make_public_auto(c, owner, wid)
+        v1, v2 = vs[0], vs[1]
+        issue = make_issue(c, author, owner, wid, v1["id"], [admin.name])
+        rm, rw = race(lambda: mcp_resolve(wid, issue["number"], v2["id"]),
+                      lambda: withdraw(c, owner, wid, v2["id"]), jitter=0.02)
+        log_pair(c, "E2W-%d race mcp-resolve/withdraw" % i, rm, rw)
+        status, is_error, sc, _raw = rm
+        facts = issue_owner_facts(c, issue["id"])
+        closed = facts["state"] == "closed"
+        success = status == 200 and not is_error
+        fail_code = mcp_error_code(sc)
+        w_ok = st(rw) == 200 and version_status(c, v2["id"]) == "withdrawn"
+        term_ok = (w_ok and status == 200
+                   and ((success and closed and facts["fixed"] == v2["id"])
+                        or (is_error and fail_code in ("invalid_state", "version_not_found")
+                            and not closed and facts["fixed"] == "")))
+        c.check("E2W-%d-TERM" % i, "第%d轮 MCP resolve vs 撤回：撤回终态，关闭只允许原子成功或类型化失败" % i,
+                term_ok, "mcpHttp=%s isError=%s code=%s withdraw=%s version=%s issue=%s fixed=%s"
+                % (status, is_error, fail_code, st(rw), version_status(c, v2["id"]),
+                   facts["state"], facts["fixed"]))
+        audit_ok = (audit_success(c, "version.withdraw", v2["id"]) == 1
+                    and audit_success(c, "issue.resolve", issue["id"]) == (1 if success else 0))
+        c.check("E2W-%d-AUDIT" % i, "第%d轮：撤回/成功 resolve 各恰一条审计" % i, audit_ok,
+                "withdrawAudit=%s resolveAudit=%s"
+                % (audit_success(c, "version.withdraw", v2["id"]),
+                   audit_success(c, "issue.resolve", issue["id"])))
+        rows = outbox_rows(c, issue["id"])
+        c.check("E2W-%d-OUTBOX" % i, "第%d轮：仅 resolve 成功时登记 outbox" % i,
+                len(rows) == (2 if success else 0),
+                "success=%s rows=%s" % (success, len(rows)))
+
+
+def scenario_e3(c, u):
+    if not c.begin("E3"):
+        return
+    token = mcp_consent()
+    owner, author = u["owner"], u["author"]
+    tag = uid("e3")
+    wid, vs = make_published(c, owner, "AR5 E3 %s" % tag, ["v1.0.0", "v1.0.1"])
+    make_public_auto(c, owner, wid)
+    v1, v2 = vs[0], vs[1]
+    issue = make_issue(c, author, owner, wid, v1["id"], [u["admin"].name])
+    key = "ar5-e3-" + tag
+    args = {"workId": wid, "number": issue["number"], "action": "resolve", "fixedVersionId": v2["id"]}
+
+    status1, err1, sc1, raw1 = mcp_call_full(token, "yaji_manage_issue", args, key)
+    op1 = sc1.get("operationId", "")
+    obj1 = sc1.get("object") if isinstance(sc1.get("object"), dict) else {}
+    out1 = outcome_of(obj1) if obj1 else {}
+    first_ok = (status1 == 200 and not err1 and bool(op1) and out1.get("kind") == "applied"
+                and out1.get("fixedVersionId") == v2["id"])
+    c.step("E3 first resolve", {"http": status1, "isError": err1, "operationId": op1, "outcome": out1})
+    c.check("E3-FIRST", "MCP manage_issue resolve 首次成功：outcome.kind=applied 且带 operationId", first_ok,
+            "http=%s isError=%s op=%s outcome=%s" % (status1, err1, bool(op1), jd(out1)))
+    if not first_ok:
+        return
+    need(audit_success(c, "issue.resolve", issue["id"]) == 1, "E3 首次成功应有恰一条 issue.resolve 审计")
+    need(len(outbox_rows(c, issue["id"])) == 2, "E3 首次成功应有 2 条 outbox")
+
+    # 同工具同键同参重放 = 原结果（幂等重放，不新增审计/outbox/通知）。
+    status2, err2, sc2, raw2 = mcp_call_full(token, "yaji_manage_issue", args, key)
+    replay_obj = sc2.get("object") if isinstance(sc2.get("object"), dict) else {}
+    c.step("E3 replay", {"http": status2, "isError": err2, "code": mcp_error_code(sc2),
+                         "details": mcp_error_details(sc2), "replayed": sc2.get("idempotentReplayed"),
+                         "opMatch": sc2.get("operationId") == op1})
+    replay_ok = (status2 == 200 and not err2 and sc2.get("idempotentReplayed") is True
+                 and sc2.get("operationId") == op1 and replay_obj == obj1)
+    c.check("E3-REPLAY", "同工具同键同参重放：返回原结果 + idempotentReplayed，不重复副作用", replay_ok,
+            "http=%s isError=%s replayed=%s opMatch=%s audit=%s outbox=%s"
+            % (status2, err2, sc2.get("idempotentReplayed"), sc2.get("operationId") == op1,
+               audit_success(c, "issue.resolve", issue["id"]),
+               len(outbox_rows(c, issue["id"]))))
+    need(audit_success(c, "issue.resolve", issue["id"]) == 1, "E3 重放不得新增 issue.resolve 审计")
+    need(len(outbox_rows(c, issue["id"])) == 2, "E3 重放不得新增 outbox")
+
+    # 同键异参：结构化冲突，只给安全信息。
+    args_diff = dict(args)
+    args_diff["fixedVersionId"] = v1["id"]
+    status3, err3, sc3, raw3 = mcp_call_full(token, "yaji_manage_issue", args_diff, key)
+    details3 = mcp_conflict_details(sc3)
+    canonical = json.dumps({k: v for k, v in args_diff.items() if k != "idempotency_key"},
+                           ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    expected_hash = hashlib.sha256(canonical.encode()).hexdigest()
+    leak3 = {
+        "key": key in raw3,
+        "hash": expected_hash in raw3 or bool(re.search(r"[0-9a-f]{64}", raw3)),
+        "body": ("request_hash" in details3 or "response_body" in details3
+                 or "key" in details3 or issue["title"] in raw3),
+    }
+    # 该操作摘要的 objectId 取 operationId（无 work/version/issue 引用）：
+    # 无法按当前事实复核目标 → fail-closed，不得给出 originalOperationId。
+    conflict_ok = (status3 == 200 and err3 and mcp_error_code(sc3) == "idempotency_conflict"
+                   and details3.get("reason") == "payload_mismatch"
+                   and "originalOperationId" not in details3
+                   and not any(leak3.values()))
+    c.check("E3-CONFLICT", "同键异参：idempotency_conflict/payload_mismatch，无可复核目标引用时不披露 originalOperationId", conflict_ok,
+            "http=%s isError=%s code=%s details=%s leak=%s"
+            % (status3, err3, mcp_error_code(sc3), jd(details3), jd(leak3)))
+    c.check("E3-NO-LEAK", "冲突提示不回显幂等键/请求 hash/历史正文", not any(leak3.values()), jd(leak3))
+
+    # 可披露正控：yaji_create_work 的操作摘要含 workId（可复核目标），owner 仍可读 → 给 originalOperationId。
+    key3 = "ar5-e3c-" + tag
+    create_work_args = {"title": "AR5 E3 披露正控 %s" % tag, "kind": "site"}
+    s6, e6, sc6, raw6 = mcp_call_full(token, "yaji_create_work", create_work_args, key3)
+    op3 = sc6.get("operationId", "")
+    need(s6 == 200 and not e6 and bool(op3), "E3 披露正控：MCP 创建作品失败 http=%s isError=%s" % (s6, e6))
+    work_diff = {"title": create_work_args["title"] + "（异参）", "kind": "site"}
+    s7, e7, sc7, raw7 = mcp_call_full(token, "yaji_create_work", work_diff, key3)
+    details7 = mcp_conflict_details(sc7)
+    c.check("E3-DISCLOSE-AUTH",
+            "可复核目标且仍有权查看：同键异参给 originalOperationId（只指向本调用者原操作）",
+            s7 == 200 and e7 and mcp_error_code(sc7) == "idempotency_conflict"
+            and details7.get("reason") == "payload_mismatch"
+            and details7.get("originalOperationId") == op3,
+            "http=%s isError=%s code=%s details=%s op3=%s"
+            % (s7, e7, mcp_error_code(sc7), jd(details7), bool(op3)))
+    c.note("E3 NOTE：MCP 操作摘要的 objectId 对部分工具取 operationId（无 work/version/issue 引用）；"
+           "这类操作在冲突/按 ID 查询时按 fail-closed 不披露旧结果与 originalOperationId（已断言），"
+           "有目标引用的 create_work 正控仍可披露（已断言）。")
+
+    # 无可披露原操作：非 owner 的 MCP 写入，目标作品转私后同键异参不得给 originalOperationId。
+    author_token = mcp_consent("mingjing", "yaji:read yaji:feedback")
+    tag2 = uid("e3b")
+    wid2, _vs2 = make_published(c, owner, "AR5 E3 负控 %s" % tag2, ["v1.0.0"])
+    make_public_auto(c, owner, wid2)
+    key2 = "ar5-e3b-" + tag2
+    create_args = {"workId": wid2, "title": "AR5 E3 负控 Issue %s" % tag2, "body": "AR5 E3 负控正文 %s" % tag2}
+    s4, e4, sc4, raw4 = mcp_call_full(author_token, "yaji_create_issue", create_args, key2)
+    op2 = sc4.get("operationId", "")
+    created = sc4.get("object") if isinstance(sc4.get("object"), dict) else {}
+    issue2 = created.get("issue") if isinstance(created.get("issue"), dict) else {}
+    iid2 = issue2.get("id", "")
+    need(s4 == 200 and not e4 and bool(op2) and bool(iid2), "E3 负控：作者 MCP 创建 Issue 失败 %s %s" % (s4, jd(sc4)))
+    rv = visibility(c, owner, wid2, "private")
+    need(st(rv) == 200, "E3 负控：作品转私失败 HTTP %s code=%s" % (st(rv), rcode(rv)))
+    c.step("E3 privatize", {"http": st(rv), "outcome": outcome_of(rdata(rv)),
+                            "work": wf(c, wid2)})
+    op_facts = c.db("e3b-operation-facts",
+                    "select coalesce(actor_id,''), coalesce(result::text,'') from operations "
+                    "where id='%s'" % op2)
+    c.step("E3 op2 facts", {"row": op_facts[:300]})
+    create_args2 = dict(create_args)
+    create_args2["title"] = "AR5 E3 负控 Issue 异参 %s" % tag2
+    s5, e5, sc5, raw5 = mcp_call_full(author_token, "yaji_create_issue", create_args2, key2)
+    details5 = mcp_conflict_details(sc5)
+    leak5 = {"iid": iid2 in raw5, "wid": wid2 in raw5,
+             "title": create_args["title"] in raw5, "body": create_args["body"] in raw5}
+    c.check("E3-CONFLICT-AFTER-PRIVATE",
+            "目标转私后同键异参：仍只给安全冲突信息，不泄露目标引用/正文/原操作 ID",
+            s5 == 200 and e5 and mcp_error_code(sc5) == "idempotency_conflict"
+            and details5.get("reason") == "payload_mismatch"
+            and "originalOperationId" not in details5 and not any(leak5.values()),
+            "http=%s isError=%s code=%s details=%s leak=%s"
+            % (s5, e5, mcp_error_code(sc5), jd(details5), jd(leak5)))
+    # 冲突不产生新的 Issue/审计副作用。
+    issue_count = c.cnt("e3b-issue-count", "select count(*) from issues where work_id='%s'" % wid2)
+    c.check("E3-CONFLICT-NOOP", "冲突提示无副作用：目标作品 Issue 数不变", issue_count == 1,
+            "issues=%s" % issue_count)
+
+
+def scenario_e4(c, u):
+    if not c.begin("E4"):
+        return
+    owner, author = u["owner"], u["author"]
+    tag = uid("e4")
+    wid, vs = make_published(c, owner, "AR5 E4 %s" % tag, ["v1.0.0"])
+    make_public_auto(c, owner, wid)
+    key = "ar5-e4-" + tag
+    body = {"title": "AR5 E4 失权负控 %s" % tag, "body": "AR5 E4 失权负控正文 %s" % tag}
+
+    r1 = jreq(author, "POST", "/api/works/%s/issues" % wid, body, {"Idempotency-Key": key})
+    op1 = rhdr(r1, "X-Operation-Id")
+    issue = rdata(r1).get("issue") if isinstance(rdata(r1).get("issue"), dict) else {}
+    iid = issue.get("id", "")
+    need(st(r1) == 201 and bool(op1) and bool(iid), "E4 创建 Issue 失败 HTTP %s" % st(r1))
+
+    # 正控：操作目标仍可见时可披露。
+    q1 = jreq(author, "GET", "/api/operations/" + urllib.parse.quote(op1, safe=""))
+    d1 = rdata(q1)
+    result1 = d1.get("result") if isinstance(d1.get("result"), dict) else {}
+    c.check("E4-OP-VISIBLE", "失权前 GET /api/operations/{id}：可按当前授权披露结果",
+            st(q1) == 200 and d1.get("redacted") is not True and result1.get("issueId") == iid,
+            "http=%s redacted=%s result=%s" % (st(q1), d1.get("redacted"), jd(result1)))
+    rc1 = jreq(author, "POST", "/api/works/%s/issues" % wid,
+               {"title": body["title"] + "（异参）", "body": body["body"]},
+               {"Idempotency-Key": key})
+    details1 = (rdata(rc1).get("error") or {}).get("details") if isinstance(rdata(rc1).get("error"), dict) else {}
+    c.check("E4-CONFLICT-VISIBLE", "失权前同键异参：payload_mismatch + 可披露 originalOperationId",
+            st(rc1) == 409 and rcode(rc1) == "idempotency_conflict"
+            and (details1 or {}).get("reason") == "payload_mismatch"
+            and (details1 or {}).get("originalOperationId") == op1,
+            "http=%s code=%s details=%s" % (st(rc1), rcode(rc1), jd(details1)))
+
+    # 失权：作品转私，作者不再可读该作品/Issue。
+    rv = visibility(c, owner, wid, "private")
+    need(st(rv) == 200 and outcome_of(rdata(rv)).get("kind") == "applied",
+         "E4 作品转私失败 HTTP %s code=%s" % (st(rv), rcode(rv)))
+
+    q2 = jreq(author, "GET", "/api/operations/" + urllib.parse.quote(op1, safe=""))
+    d2 = rdata(q2)
+    raw2 = json.dumps(d2, ensure_ascii=False)
+    refs_absent = (d2.get("result") is None and d2.get("error") is None
+                   and d2.get("targetId") is None and d2.get("targetType") is None
+                   and d2.get("actorId") is None)
+    c.check("E4-REDACTED", "失权后 GET /api/operations/{id}：redacted 且不返回旧正文/目标引用",
+            st(q2) == 200 and d2.get("redacted") is True and refs_absent
+            and iid not in raw2 and body["title"] not in raw2,
+            "http=%s redacted=%s result=%s targetId=%s refsAbsent=%s"
+            % (st(q2), d2.get("redacted"), jd(d2.get("result")), d2.get("targetId"), refs_absent))
+
+    # 同键同参重放：按当前授权拒绝，不返回旧成功正文。
+    rr = jreq(author, "POST", "/api/works/%s/issues" % wid, body, {"Idempotency-Key": key})
+    rawr = json.dumps(rdata(rr), ensure_ascii=False)
+    c.check("E4-REPLAY-DENY", "失权后同键同参重放：按当前授权拒绝，不泄露旧正文/目标引用",
+            st(rr) in (403, 404, 410) and rhdr(rr, "Idempotent-Replayed") != "true"
+            and iid not in rawr and body["title"] not in rawr,
+            "http=%s code=%s replayed=%s body=%s"
+            % (st(rr), rcode(rr), rhdr(rr, "Idempotent-Replayed"), rawr[:160]))
+
+    # 同键异参：冲突只给安全信息，不披露无可查看的原操作。
+    rc2 = jreq(author, "POST", "/api/works/%s/issues" % wid,
+               {"title": body["title"] + "（失权后异参）", "body": body["body"]},
+               {"Idempotency-Key": key})
+    rawc = json.dumps(rdata(rc2), ensure_ascii=False)
+    details2 = (rdata(rc2).get("error") or {}).get("details") if isinstance(rdata(rc2).get("error"), dict) else {}
+    c.check("E4-CONFLICT-REDACTED", "失权后同键异参：payload_mismatch 且不给 originalOperationId/目标引用",
+            st(rc2) == 409 and rcode(rc2) == "idempotency_conflict"
+            and (details2 or {}).get("reason") == "payload_mismatch"
+            and "originalOperationId" not in (details2 or {})
+            and iid not in rawc and body["title"] not in rawc,
+            "http=%s code=%s details=%s" % (st(rc2), rcode(rc2), jd(details2)))
+
+    # 操作所有权不等于对象可见：其他主体（作品 owner）不能查看该作者的操作。
+    q3 = jreq(owner, "GET", "/api/operations/" + urllib.parse.quote(op1, safe=""))
+    c.check("E4-CROSS-SUBJECT", "跨主体按操作 ID 查询：不因作品所有权泄露他人操作",
+            st(q3) == 404, "http=%s" % st(q3))
+
+
+def scenario_e5(c, u):
+    if not c.begin("E5"):
+        return
+    owner, author, admin = u["owner"], u["author"], u["admin"]
+    tag = uid("e5")
+    wid, vs = make_published(c, owner, "AR5 E5 %s" % tag, ["v1.0.0", "v1.0.1"])
+    make_public_auto(c, owner, wid)
+    rv = jreq(owner, "PATCH", "/api/works/%s" % wid, {"issuesVisibility": "public"})
+    need(st(rv) == 200, "E5 设置作品 Issues 公开失败 HTTP %s code=%s" % (st(rv), rcode(rv)))
+    issue = make_issue(c, author, owner, wid, vs[0]["id"], [admin.name])
+    iid = issue["id"]
+    title = issue.get("title", "")
+    rr = resolve(c, owner, wid, issue["number"], vs[1]["id"], "ar5-e5-resolve-" + tag)
+    need(st(rr) == 200, "E5 resolve 失败 HTTP %s code=%s" % (st(rr), rcode(rr)))
+    total = wait_notifications(c, iid, 2, timeout=30)
+    c.check("E5-DELIVERED", "Issue 关闭通知投递到作者+指派人各一条", total == 2, "delivered=%s" % total)
+
+    d_author, _h = get_notifications(c, author)
+    d_admin, _h = get_notifications(c, admin)
+    unread_before = int(d_author.get("unreadCount", 0))
+    c.check("E5-VISIBLE-BEFORE", "失权前：作者与指派人通知列表均可看到该 Issue 通知",
+            find_issue_notification(d_author, iid) is not None
+            and find_issue_notification(d_admin, iid) is not None,
+            "authorUnread=%s adminUnread=%s"
+            % (unread_before, d_admin.get("unreadCount")))
+
+    # 管理员隐藏 Issue：作者（非 owner/admin）失权，管理员保留治理读。
+    rh = jreq(admin, "POST", "/api/admin/issues/%s/moderate" % iid,
+              {"action": "hide", "reason": "AR5 E5 通知可见性负控"})
+    need(st(rh) == 200, "E5 隐藏 Issue 失败 HTTP %s code=%s" % (st(rh), rcode(rh)))
+    d_author2, _h = get_notifications(c, author)
+    raw_author2 = json.dumps(d_author2, ensure_ascii=False)
+    unread_after_hide = int(d_author2.get("unreadCount", -1))
+    c.check("E5-VIS-UNREAD", "投递后失权：读取侧不可见，未读数扣减该条且无正文/issueId/标题侧漏",
+            find_issue_notification(d_author2, iid) is None
+            and unread_after_hide == unread_before - 1
+            and iid not in raw_author2 and (not title or title not in raw_author2),
+            "item=%s unread=%s expect=%s leakIssueId=%s"
+            % (find_issue_notification(d_author2, iid) is not None, unread_after_hide,
+               unread_before - 1, iid in raw_author2))
+    d_admin2, _h = get_notifications(c, admin)
+    c.check("E5-ADMIN-VISIBLE", "管理员治理读正控：隐藏 Issue 通知仍可见且计入未读",
+            find_issue_notification(d_admin2, iid) is not None
+            and int(d_admin2.get("unreadCount", 0)) >= 1,
+            "adminItem=%s adminUnread=%s"
+            % (find_issue_notification(d_admin2, iid) is not None, d_admin2.get("unreadCount")))
+
+    # 投递前失权：登记一条作者无法读的通知，Dispatch 必须抑制且不落通知行。
+    sup_key = "ar5-e5-sup:%s" % iid
+    sup_id = "nout_" + secrets.token_hex(8)
+    c.db("insert-suppressed-pending-outbox",
+         "insert into notification_outbox(id,user_id,type,work_id,issue_id,payload,dedupe_key,status,created_at) "
+         "values('%s','%s','issue_closed','%s','%s','{\"title\":\"AR5 E5 抑制负控\"}'::jsonb,'%s','pending',now())"
+         % (sup_id, author.name, wid, iid, sup_key), write=True)
+    jreq(owner, "GET", "/api/me/notifications?limit=5")  # 2xx 请求提交后触发 Dispatch
+    sup_state = outbox_state_of(c, sup_key)
+    d_author3, _h = get_notifications(c, author)
+    c.check("E5-SUPPRESS", "投递前失权：outbox suppressed（可审计）且无通知行/未读侧漏",
+            sup_state["status"] == "suppressed" and bool(sup_state["suppressed_at"])
+            and "issue_not_readable" in sup_state["last_error"]
+            and notifications_count_key(c, sup_key) == 0
+            and int(d_author3.get("unreadCount", -1)) == unread_after_hide,
+            "state=%s notif=%s unread=%s expect=%s"
+            % (jd(sup_state), notifications_count_key(c, sup_key),
+               d_author3.get("unreadCount"), unread_after_hide))
+
+    # 依赖故障：临时重命名 issues 表使可见性事实读取失败；恢复后合法投递且至多一份。
+    retry_key = "ar5-e5-retry:%s" % iid
+    retry_id = "nout_" + secrets.token_hex(8)
+    c.db("insert-retry-pending-outbox",
+         "insert into notification_outbox(id,user_id,type,work_id,issue_id,payload,dedupe_key,status,created_at) "
+         "values('%s','%s','issue_closed','%s','%s','{\"title\":\"AR5 E5 重试正控\"}'::jsonb,'%s','pending',now())"
+         % (retry_id, admin.name, wid, iid, retry_key), write=True)
+    c.db("inject-visibility-dependency-fault",
+         "alter table issues rename to issues_ar5_e5_dependency_fault", write=True)
+    fault_injected = True
+    try:
+        jreq(owner, "GET", "/api/me/notifications?limit=5")
+        fail_state = outbox_state_of(c, retry_key)
+        c.check("E5-RETRY-PENDING", "依赖故障：保留 failed+attempts 且不投递（不得 500）",
+                fail_state["status"] == "failed" and fail_state["attempts"] >= 1
+                and notifications_count_key(c, retry_key) == 0,
+                "state=%s notif=%s" % (jd(fail_state), notifications_count_key(c, retry_key)))
+    finally:
+        if fault_injected:
+            c.db("restore-visibility-dependency-fault",
+                 "alter table issues_ar5_e5_dependency_fault rename to issues", write=True)
+    c.db("wake-retry-outbox",
+         "update notification_outbox set next_attempt_at=now() where dedupe_key='%s'" % retry_key, write=True)
+    jreq(owner, "GET", "/api/me/notifications?limit=5")
+    delivered = wait_notification_key(retry_key, 1, timeout=30)
+    retry_state = outbox_state_of(c, retry_key)
+    c.check("E5-RETRY", "恢复后合法投递且恰一份；重复 Dispatch 不重复",
+            delivered == 1 and retry_state["status"] == "sent",
+            "delivered=%s state=%s" % (delivered, jd(retry_state)))
+    jreq(owner, "GET", "/api/me/notifications?limit=5")
+    c.check("E5-RETRY-DEDUPE", "同 dedupe_key 重复投递仍至多一份",
+            notifications_count_key(c, retry_key) == 1,
+            "notif=%s" % notifications_count_key(c, retry_key))
+
+
+# ---------------------------------------------------------------------------
 # 入口
 # ---------------------------------------------------------------------------
 AUTO_SCENARIOS = [
     ("A1", scenario_a1), ("A2", scenario_a2), ("A3", scenario_a3), ("A4", scenario_a4),
     ("A5", scenario_a5), ("A6", scenario_a6), ("B1", scenario_b1), ("B2", scenario_b2),
     ("B3", scenario_b3), ("C1", scenario_c1), ("C2", scenario_c2),
+    ("E1", scenario_e1), ("E2", scenario_e2), ("E3", scenario_e3),
+    ("E4", scenario_e4), ("E5", scenario_e5),
 ]
 MANUAL_SCENARIOS = [
     ("D1", scenario_d1), ("D2", scenario_d2), ("D3", scenario_d3), ("D4", scenario_d4),
@@ -2048,18 +2712,33 @@ def main():
     u = users
     before_fail = sum(1 for line in open(CHECKS) if line.startswith("FAIL  "))
     scenarios = AUTO_SCENARIOS if phase == "auto" else MANUAL_SCENARIOS
+    e_ran = False
     for key, fn in scenarios:
         if ONLY and key not in ONLY:
             continue
         c.key = key
         print("== [%s] %s ==" % (phase, key), flush=True)
+        before_500 = len(SERVER_500)
+        err = None
         try:
             fn(c, u)
         except ScenarioError as exc:
+            err = exc
             c.check("%s-FIXTURE" % key, "%s 场景前置/执行失败" % key, False, str(exc))
         except Exception as exc:  # noqa: BLE001
+            err = exc
             c.check("%s-ERROR" % key, "%s 场景未预期异常" % key, False,
                     "%s: %s" % (type(exc).__name__, str(exc)))
+        if phase == "auto" and key.startswith("E"):
+            e_ran = True
+            delta = SERVER_500[before_500:]
+            c.check(key + "-NO-500", "%s 场景内无 HTTP 5xx（含 OAuth/MCP/API）" % key,
+                    not delta, jd(delta)[:400])
+            if err is not None:
+                print("E 场景 %s 异常：%s" % (key, err), flush=True)
+    if e_ran:
+        c.check("E-GLOBAL-NO-500", "E 系列运行期间无 HTTP 5xx（全局）", not SERVER_500,
+                jd(SERVER_500[:5])[:400])
     after_fail = sum(1 for line in open(CHECKS) if line.startswith("FAIL  "))
     added = after_fail - before_fail
     print("PHASE=%s checks_total=%d fails_added=%d"
