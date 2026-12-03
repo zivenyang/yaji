@@ -272,6 +272,9 @@ func (s *Server) handleAdminTakedownWork(w http.ResponseWriter, r *http.Request)
 	actionID := ids.New("wma")
 	takedownAuditID := ""
 	err = s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
+		if err := lockWorkTx(r.Context(), tx, work.ID); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(r.Context(), `insert into work_moderation_actions(id,work_id,version_id,scope,action,category,
 				reason_internal,reason_public,actor_id,created_at)
 			values($1,$2,null,'work','takedown',$3,$4,$5,$6,$7)`,
@@ -475,6 +478,14 @@ func (s *Server) handleAdminTakedownVersion(w http.ResponseWriter, r *http.Reque
 	}
 	actionID, auditID, defaultID, latestID, err := s.quarantineVersionTx(r.Context(), r, actor.User.ID, work.ID, version.ID, req.Category, req.InternalReason)
 	if err != nil {
+		if ae := httpx.AsAPIError(err); ae.HTTPStatus < http.StatusInternalServerError {
+			httpx.WriteError(w, r, ae)
+			return
+		}
+		if isSerializationFailure(err) {
+			httpx.WriteError(w, r, httpx.Err(http.StatusConflict, "processing", "版本正在被并发修改，请重试"))
+			return
+		}
 		s.logger.Error("隔离版本失败", "error", err)
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "隔离版本失败"))
 		return
@@ -504,6 +515,9 @@ func (s *Server) quarantineVersionTx(ctx context.Context, r *http.Request, actor
 	now := time.Now().UTC()
 	actionID = ids.New("wma")
 	err = s.Store.WithTx(ctx, func(tx pgx.Tx) error {
+		if err := lockWorkTx(ctx, tx, workID); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `insert into work_moderation_actions(id,work_id,version_id,scope,action,category,
 				reason_internal,reason_public,actor_id,created_at)
 			values($1,$2,$3,'version','quarantine',$4,$5,'',$6,$7)`,
@@ -616,6 +630,9 @@ func (s *Server) restoreVersionTx(ctx context.Context, r *http.Request, actorID,
 		takedownActionID = activeActionID
 	}
 	err = s.Store.WithTx(ctx, func(tx pgx.Tx) error {
+		if err := lockWorkTx(ctx, tx, workID); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `insert into work_moderation_actions(id,work_id,version_id,scope,action,category,
 				reason_internal,reason_public,actor_id,created_at)
 			values($1,$2,$3,'version','restore_version','',$4,'',$5,$6)`,

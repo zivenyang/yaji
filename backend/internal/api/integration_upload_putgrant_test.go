@@ -541,3 +541,62 @@ func mcpErrorCodeForTest(out map[string]any) string {
 	code, _ := e["code"].(string)
 	return code
 }
+
+// TestCleanupSkipsLiveStagedObject 覆盖并发回收竞态：暂存对象已登记到槽位、
+// 但仍被错误台账引用时，有界复扫不得删除该对象，否则后续 create_version 会
+// 因对象缺失失败。复扫只清理没有槽位/完成引用的对象。
+func TestCleanupSkipsLiveStagedObject(t *testing.T) {
+	e := getEnv(t)
+	enablePutGrant(t, e, true)
+	owner := e.register(t, "候选对象台账")
+	const cb = "http://127.0.0.1:53682/callback"
+	token, _, _ := oauthFlowMCP(t, owner, cb, "yaji:read yaji:publish")
+	workID := owner.createWork("对象台账作品", "site")
+	data := htmlDoc("candidate live staged object")
+	bad, created := mcpCallTool(t, e.origin, token, "yaji_create_upload", map[string]any{
+		"filename": "index.html", "size": len(data), "sha256": shaPrefixed(data),
+		"mode": "single", "transferMode": "put_grant",
+	}, "live-stage-created")
+	if bad {
+		t.Fatalf("创建上传失败: %+v", created)
+	}
+	uploadID, _ := mcpObject(t, created)["uploadId"].(string)
+	bad, grant := mcpCallTool(t, e.origin, token, "yaji_issue_upload_grant", map[string]any{
+		"uploadId": uploadID, "sha256": shaPrefixed(data),
+	}, "")
+	if bad {
+		t.Fatalf("签发失败: %+v", grant)
+	}
+	g := mcpObject(t, grant)
+	if status, out := ingressPut(t, g["url"].(string), stringHeaders(t, g)["X-Yaji-Transfer-Token"], data, nil); status != http.StatusOK {
+		t.Fatalf("ingress PUT 失败: %d %+v", status, out)
+	}
+	var key string
+	if err := e.store.QueryRow(context.Background(), `select storage_key from upload_slots where upload_id=$1 and part_no=0`, uploadID).Scan(&key); err != nil {
+		t.Fatal(err)
+	}
+	// 注入错误台账：该 key 仍被槽位引用，且已到期。
+	if _, err := e.store.Exec(context.Background(), `insert into upload_orphan_objects(key,upload_id,created_at,next_attempt_at)
+		values($1,$2,now()-interval '1 hour',now()-interval '1 hour') on conflict (key) do update set next_attempt_at=now()-interval '1 hour'`, key, uploadID); err != nil {
+		t.Fatal(err)
+	}
+	// 任意一次上传路由请求都会触发有界复扫；随后对象必须仍存在且可完成/建版。
+	bad, _ = mcpCallTool(t, e.origin, token, "yaji_create_upload", map[string]any{
+		"filename": "unused.txt", "size": 1, "sha256": shaPrefixed([]byte("x")), "mode": "single",
+	}, "live-stage-trigger-cleanup")
+	if bad {
+		t.Fatal("触发清理的 create_upload 失败")
+	}
+	bad, completed := mcpCallTool(t, e.origin, token, "yaji_complete_upload", map[string]any{
+		"uploadId": uploadID, "sha256": shaPrefixed(data), "size": len(data),
+	}, "live-stage-complete")
+	if bad || mcpObject(t, completed)["status"] != "uploaded" {
+		t.Fatalf("complete 失败: %+v", completed)
+	}
+	bad, version := mcpCallTool(t, e.origin, token, "yaji_create_version", map[string]any{
+		"workId": workID, "semver": "v1.0.0", "uploadId": uploadID,
+	}, "live-stage-version")
+	if bad {
+		t.Fatalf("对象被误删导致建版失败: %+v", version)
+	}
+}

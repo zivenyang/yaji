@@ -1083,8 +1083,11 @@ func (s *Server) cleanupUploadOrphans(ctx context.Context, limit int) {
 	rows, err := db.All[struct {
 		Key      string `db:"key"`
 		UploadID string `db:"upload_id"`
-	}](ctx, s.Store, `select key, upload_id from upload_orphan_objects
-		where next_attempt_at <= now() order by next_attempt_at limit $1`, limit)
+	}](ctx, s.Store, `select o.key, o.upload_id from upload_orphan_objects o
+		where o.next_attempt_at <= now()
+		  and not exists (select 1 from upload_slots s where s.storage_key=o.key)
+		  and not exists (select 1 from uploads u where u.storage_key=o.key and u.status in ('uploaded','used'))
+		order by o.next_attempt_at limit $1`, limit)
 	if err != nil {
 		s.logger.Warn("扫描上传对象台账失败", "error", err)
 		return

@@ -223,6 +223,11 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 	var result map[string]any
 	var staleErr *approvalStaleError
 	err = s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
+		if a.TargetType == "work" {
+			if err := lockWorkTx(r.Context(), tx, a.TargetID); err != nil {
+				return err
+			}
+		}
 		locked, err := db.One[model.Approval](r.Context(), tx, `select * from approvals where id=$1 for update`, a.ID)
 		if err != nil {
 			return err
@@ -269,6 +274,10 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 			}
 			s.audit(r, "approval.approve", "approval", a.ID, result, ae.Code, nil)
 			httpx.WriteError(w, r, ae)
+			return
+		}
+		if isSerializationFailure(err) {
+			httpx.WriteError(w, r, httpx.Err(http.StatusConflict, "processing", "审批目标正在被并发修改，请重试"))
 			return
 		}
 		s.logger.Error("执行审批失败", "error", err)
