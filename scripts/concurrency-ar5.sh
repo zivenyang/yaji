@@ -35,13 +35,23 @@
 #   E5 通知投递可见性复核            —— 投递前失权→suppressed 且无通知行/未读侧漏；
 #                                      投递后失权→读取侧不可见；依赖故障可重试且至多一份
 #
-# 隔离保证：复用 scripts/ga-lib.sh 的一次性 compose project（yaji-p4-<role>-<hex>），
-# 随机端口/独立卷/独立库/独立桶；绝不接触 yaji-ga/生产数据；不修改 backend/**；
-# 不 git commit。HTTP 会话 Cookie/CSRF 只存在于运行进程内存，证据目录不写凭据。
+# 隔离保证：
+#   - 默认模式：复用 scripts/ga-lib.sh 的一次性 compose project（yaji-p4-<role>-<hex>），
+#     随机端口/独立卷/独立库/独立桶；
+#   - 外部包栈模式（--package-state <state.env>）：不构建当前工作树，改用
+#     scripts/ga-closeout/package-stack.sh up 生成的**实际解包发行镜像**包栈；
+#     HTTP/MCP 走真实 TLS 入口并要求 CA 校验证书（GA_CA_CERT），DB 只读走
+#     GA_PG_CONTAINER；不触碰 yaji-ga/生产数据；不修改发行包内文件。
+#   - 两种模式都不修改 backend/**、不 git commit；HTTP 会话 Cookie/CSRF 只存在于
+#     运行进程内存，证据目录不写凭据。
 # 所有状态断言均为只读 SELECT；故障注入写 SQL（审批 expires_at 置为过去、通知投递触发器、
 # E5 的待投递登记/临时重命名 issues 表）均在证据中显式标注 FIXTURE-WRITE，并在收尾恢复。
 #
-# 用法：bash scripts/concurrency-ar5.sh [--run-id ID] [--keep] [--only A1,C1] [--evid-root DIR]
+# 用法：
+#   bash scripts/concurrency-ar5.sh [--run-id ID] [--keep] [--only A1,C1] [--evid-root DIR]
+#   bash scripts/concurrency-ar5.sh --package-state <state.env> [--run-id ID] [--only ...]
+#     外部包栈模式：state.env 由 `scripts/ga-closeout/package-stack.sh up --package ...` 输出；
+#     脚本结束时通过 `package-stack.sh down --state <state.env>` 清理包栈（除非 --keep-stack）。
 # 退出码：0 全部断言 PASS；1 存在 FAIL / 发现项；2 前置拒绝；3 栈/BLOCKED。
 # =============================================================================
 set -uo pipefail
@@ -50,20 +60,27 @@ umask 022
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
+ORIG_ARGS=("$@")
 RUN_ID=""
 KEEP=0
+KEEP_STACK=0
 ONLY="${AR5_ONLY:-}"
+PACKAGE_STATE=""
 EVID_ROOT="$ROOT/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/concurrency"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --run-id) RUN_ID="$2"; shift 2 ;;
     --keep) KEEP=1; shift ;;
+    --keep-stack) KEEP_STACK=1; shift ;;
     --only) ONLY="$2"; shift 2 ;;
+    --package-state) PACKAGE_STATE="$2"; shift 2 ;;
     --evid-root) EVID_ROOT="$2"; shift 2 ;;
-    -h|--help) sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,48p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) printf '未知参数：%s\n' "$1" >&2; exit 4 ;;
   esac
 done
+STACK_MODE="isolated"
+[[ -n "$PACKAGE_STATE" ]] && STACK_MODE="package"
 [[ -n "$RUN_ID" ]] || RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)-ar5"
 EVID="$EVID_ROOT/$RUN_ID"
 RUNTIME_ROOT="${TMPDIR:-/tmp}/yaji-ar5/$RUN_ID"
@@ -103,6 +120,11 @@ PHASE_AUTO_RC=""
 PHASE_MANUAL_RC=""
 DEADLOCK_HITS=0
 PG_DEADLOCK_HITS=0
+PACKAGE_DB_NAME="yaji"
+PACKAGE_APP_CONTAINER=""
+PACKAGE_MANUAL_MODE=0
+PACKAGE_ENV_BACKUP=""
+PACKAGE_STATE_COPY=""
 
 say() { ga_say "$*"; }
 note() { printf 'NOTE  %s\n' "$*" | tee -a "$EVID/notes.log" >>"$GA_GATE_DIR/run.log"; }
@@ -120,11 +142,22 @@ write_meta() {
     echo "runId=$RUN_ID"
     echo "startedAt=$STARTED_AT"
     echo "purpose=AR-5 并发治理/审批/通知补证（task-9 / AR5-CONC）"
-    echo "mode=isolated-compose-project; no backend code changes; no git commit"
+    if [[ "$STACK_MODE" == "package" ]]; then
+      echo "mode=external-package-stack（实际解包发行镜像；不构建工作树；不改发行包文件；不 git commit）"
+      echo "stackMode=package"
+      echo "packageState=$PACKAGE_STATE"
+    else
+      echo "mode=isolated-compose-project; no backend code changes; no git commit"
+      echo "stackMode=isolated"
+    fi
     echo "branch=$(git -C "$ROOT" branch --show-current 2>/dev/null || echo unknown)"
     echo "head=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
     echo "headShort=$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
-    echo "candidateTree=运行期 HEAD + 未提交工作树（含既有 AR-2 修复）；本 run 不修改 backend/**"
+    if [[ "$STACK_MODE" == "package" ]]; then
+      echo "candidateTree=实际解包发行镜像（git_commit=$(sed -n 's/^git_commit=//p' "${GA_PACKAGE_DIR:-/nonexistent}/VERSION" 2>/dev/null | tail -1)）；工作树仅脚本/证据改动，不改发行包内文件"
+    else
+      echo "candidateTree=运行期 HEAD + 未提交工作树（含既有 AR-2 修复）；本 run 不修改 backend/**"
+    fi
     echo "go=$(go version 2>/dev/null || echo missing)"
     echo "docker=$(docker version --format '{{.Server.Version}}' 2>/dev/null || echo missing)"
     echo "compose=$(docker compose version --short 2>/dev/null || echo missing)"
@@ -132,6 +165,9 @@ write_meta() {
     echo "backendDirtyFiles=$(git -C "$ROOT" status --porcelain -- backend 2>/dev/null | wc -l | tr -d ' ')"
     echo "orchestrator=scripts/concurrency-ar5.sh"
     echo "only=${ONLY:-<all>}"
+    printf 'invocation='
+    printf '%s ' "$ROOT/scripts/concurrency-ar5.sh" "${ORIG_ARGS[@]:-}"
+    echo
   } >"$EVID/metadata.txt"
   shasum -a 256 "$ROOT/scripts/concurrency-ar5.sh" 2>/dev/null |
     awk '{print "orchestratorSha256="$1}' >>"$EVID/metadata.txt"
@@ -141,7 +177,14 @@ write_meta() {
 }
 
 create_psql_wrapper() {
-  cat >"$RUN_DIR/psql.sh" <<EOF
+  if [[ "$STACK_MODE" == "package" ]]; then
+    cat >"$RUN_DIR/psql.sh" <<EOF
+#!/usr/bin/env bash
+set -uo pipefail
+docker exec -i "$GA_PG_CONTAINER" psql -U yaji -d "$PACKAGE_DB_NAME" -A -F '|' -t -c "\$1"
+EOF
+  else
+    cat >"$RUN_DIR/psql.sh" <<EOF
 #!/usr/bin/env bash
 set -uo pipefail
 source "$GA_STACK_STATE"
@@ -149,10 +192,15 @@ DB_NAME=\$(printf '%s' "\$GA_DATABASE_URL" | sed 's#.*/##; s/?.*//')
 docker compose --env-file "\$GA_COMPOSE_ENV" -p "\$GA_PROJECT" -f "\$GA_COMPOSE_FILE" \\
   exec -T postgres psql -U yaji -d "\$DB_NAME" -A -F '|' -t -c "\$1"
 EOF
+  fi
   chmod 700 "$RUN_DIR/psql.sh"
 }
 
 psql_raw() {
+  if [[ "$STACK_MODE" == "package" ]]; then
+    docker exec -i "$GA_PG_CONTAINER" psql -U yaji -d "$PACKAGE_DB_NAME" -A -F '|' -t -c "$1"
+    return
+  fi
   docker compose --env-file "$GA_COMPOSE_ENV" -p "$GA_PROJECT" -f "$GA_COMPOSE_FILE" \
     exec -T postgres psql -U yaji -d "$DB_NAME" -A -F '|' -t -c "$1"
 }
@@ -215,6 +263,277 @@ start_isolated_stack() {
   create_psql_wrapper
   stack_facts
   say "隔离栈就绪 project=$PROJECT db=$DB_NAME app=$GA_BASE_URL instance=$GA_INSTANCE_ID"
+}
+
+# =============================================================================
+# 外部包栈模式（实际解包发行镜像；--package-state <state.env>）
+#
+# state.env 由 `scripts/ga-closeout/package-stack.sh up --package <解包目录>` 输出。
+# 本模式不构建当前工作树、不调用 ga-isolated-stack；HTTP/MCP 走 GA_TLS_ORIGIN 的
+# 真实 TLS edge（证书由 GA_CA_CERT 校验），DB 只读走 GA_PG_CONTAINER。
+# manual 阶段不 kill 宿主进程，而是对 compose app 服务 force-recreate 注入
+# YAJI_PUBLISH_REVIEW=manual；收尾恢复原 env 并 force-recreate 回 auto。
+# =============================================================================
+package_compose() {
+  docker compose --env-file "$GA_COMPOSE_ENV" -p "$GA_PROJECT" \
+    -f "$GA_COMPOSE_FILE" -f "$GA_OVERLAY" "$@"
+}
+
+load_package_state() {
+  [[ -f "$PACKAGE_STATE" ]] || die "package-state 文件不存在：$PACKAGE_STATE" "package state missing"
+  # state 含包栈随机凭据；只在脚本进程内 source，不打印、不复制到证据。
+  # shellcheck disable=SC1090
+  set +u; . "$PACKAGE_STATE"; set -u
+  local missing=() key
+  for key in GA_TLS_ORIGIN GA_BASE_URL GA_CA_CERT GA_PG_CONTAINER GA_DATABASE_URL \
+             GA_PROJECT GA_COMPOSE_FILE GA_COMPOSE_ENV GA_OVERLAY GA_DEV_PASSWORD; do
+    [[ -n "${!key:-}" ]] || missing+=("$key")
+  done
+  if [[ ${#missing[@]} -gt 0 ]]; then
+    die "package-state 缺少变量：${missing[*]}" "package state incomplete"
+  fi
+  [[ -f "$GA_CA_CERT" ]] || die "GA_CA_CERT 不存在：$GA_CA_CERT" "package CA missing"
+  [[ "$GA_PROJECT" == yaji-gapkg-* ]] || die "拒绝非包栈 project：${GA_PROJECT}（只接受 yaji-gapkg-*）" "package project rejected"
+  [[ "$GA_PROJECT" != "yaji" && "$GA_PROJECT" != "yaji-ga" ]] || die "拒绝共享 project：$GA_PROJECT" "shared project rejected"
+  GA_BASE_URL="${GA_TLS_ORIGIN:-$GA_BASE_URL}"
+  PROJECT="$GA_PROJECT"
+  PACKAGE_DB_NAME="$(printf '%s' "$GA_DATABASE_URL" | sed 's#.*/##; s/?.*//')"
+  [[ -n "$PACKAGE_DB_NAME" ]] || PACKAGE_DB_NAME="yaji"
+  DB_NAME="$PACKAGE_DB_NAME"
+  PACKAGE_APP_CONTAINER="${GA_PROJECT}-app-1"
+  # 证据/AI 客户端统一信任包栈自签 CA；禁止关闭证书校验。
+  export SSL_CERT_FILE="$GA_CA_CERT" CURL_CA_BUNDLE="$GA_CA_CERT" \
+    REQUESTS_CA_BUNDLE="$GA_CA_CERT" NODE_EXTRA_CA_CERTS="$GA_CA_CERT"
+  # 运行期 state 副本（供 psql wrapper / 证据脱敏 known-secrets 使用）；原 state 由
+  # package-stack.sh down 使用，不能覆盖。
+  PACKAGE_STATE_COPY="$RUN_DIR/package-state.env"
+  cp -f "$PACKAGE_STATE" "$PACKAGE_STATE_COPY" && chmod 600 "$PACKAGE_STATE_COPY" \
+    || die "复制 package-state 失败" "package state copy failed"
+  local dbpw
+  dbpw="$(printf '%s' "$GA_DATABASE_URL" | sed -n 's#^postgres://[^:]*:\([^@]*\)@.*#\1#p')"
+  [[ -n "$dbpw" ]] && printf 'GA_PG_PASSWORD=%s\n' "$dbpw" >>"$PACKAGE_STATE_COPY"
+  GA_STACK_STATE="$PACKAGE_STATE_COPY"
+}
+
+package_http_ready() {
+  local code="" i
+  for i in $(seq 1 180); do
+    code="$(curl -sS --cacert "$GA_CA_CERT" -o /dev/null -w '%{http_code}' --max-time 3 "$GA_BASE_URL/healthz" 2>/dev/null || true)"
+    [[ "$code" == "200" ]] && return 0
+    sleep 1
+  done
+  printf 'lastHealthz=%s\n' "${code:-000}" >&2
+  return 1
+}
+
+package_instance_id() {
+  curl -sS --cacert "$GA_CA_CERT" --max-time 5 "$GA_BASE_URL/api/auth/session" 2>/dev/null |
+    python3 -c 'import json,sys
+try:
+    print((json.load(sys.stdin).get("instance") or {}).get("id") or "")
+except Exception:
+    print("")'
+}
+
+package_image_id() {
+  docker inspect -f '{{.Image}}' "$1" 2>/dev/null || true
+}
+
+manifest_image_id() {
+  local svc="$1"
+  awk -F'\t' -v svc="$svc" '$5==svc {print $2; exit}' "$GA_PACKAGE_DIR/images.manifest.tsv" 2>/dev/null
+}
+
+start_package_stack() {
+  say "== 使用外部包栈（实际解包发行镜像；project=$PROJECT origin=${GA_BASE_URL}） =="
+  if ! package_http_ready; then
+    ga_check_fail "PKG-STACK-UP" "外部包栈 TLS 入口 healthz 未就绪" "origin=$GA_BASE_URL"
+    die "外部包栈 TLS 入口未就绪（先检查 package-stack.sh up 输出/edge 容器）" "package stack not ready"
+  fi
+  GA_STACK_RUNNING=1
+  ga_check_pass "PKG-STACK-UP" "外部包栈 TLS 入口 healthz=200（project=${PROJECT}）"
+  local inst
+  inst="$(package_instance_id)"
+  if [[ "$inst" == "$GA_INSTANCE_ID" ]]; then
+    ga_check_pass "PKG-INSTANCE" "包栈实例 ID 校验通过（${GA_INSTANCE_ID}）"
+  else
+    ga_check_fail "PKG-INSTANCE" "包栈实例 ID 不匹配" "want=$GA_INSTANCE_ID got=${inst:-none}"
+  fi
+  create_psql_wrapper
+  local head
+  head="$(psql_raw "select coalesce(max(version),0) from schema_migrations" 2>/dev/null | tr -d '[:space:]')"
+  if [[ "$head" == "19" ]]; then
+    ga_check_pass "PKG-HEAD" "包栈迁移 head=19（0019_notification_suppression.sql）"
+  else
+    ga_check_fail "PKG-HEAD" "包栈迁移 head 不是 19" "head=${head:-none}"
+  fi
+  printf 'package facts | head=%s origin=%s project=%s\n' "${head:-none}" "$GA_BASE_URL" "$PROJECT" \
+    >>"$EVID/commands.txt"
+  stack_facts
+  # 实际运行镜像 ID / digest 绑定（不是“同源码重编译”）。
+  local pkg_ver archive archive_sha app_want app_got front_want front_got app_digest
+  pkg_ver="$(sed -n 's/^version=//p' "$GA_PACKAGE_DIR/VERSION" 2>/dev/null | tail -1)"
+  archive="$(dirname "$GA_PACKAGE_DIR")/$(basename "$GA_PACKAGE_DIR").tar.gz"
+  archive_sha="$(shasum -a 256 "$archive" 2>/dev/null | awk '{print $1}')"
+  app_want="$(manifest_image_id yaji-app)"
+  front_want="$(manifest_image_id yaji-frontend)"
+  app_got="$(package_image_id "${GA_PROJECT}-app-1")"
+  front_got="$(package_image_id "${GA_PROJECT}-frontend-1")"
+  app_digest="$(docker image inspect "$app_got" --format '{{index .RepoDigests 0}}' 2>/dev/null || true)"
+  [[ -n "$app_want" && "$app_got" == "$app_want" ]] \
+    && ga_check_pass "PKG-IMAGE-APP" "实际运行 app 镜像 ID 与清单一致（${app_got}）" \
+    || ga_check_fail "PKG-IMAGE-APP" "app 镜像 ID 与清单不一致" "want=${app_want:-none} got=${app_got:-none}"
+  [[ -n "$front_want" && "$front_got" == "$front_want" ]] \
+    && ga_check_pass "PKG-IMAGE-FRONTEND" "实际运行 frontend 镜像 ID 与清单一致（${front_got}）" \
+    || ga_check_fail "PKG-IMAGE-FRONTEND" "frontend 镜像 ID 与清单不一致" "want=${front_want:-none} got=${front_got:-none}"
+  local ca_sha
+  ca_sha="$(openssl x509 -in "$GA_CA_CERT" -outform DER 2>/dev/null | shasum -a 256 | awk '{print $1}')"
+  ga_check_pass "PKG-TLS-CA" "TLS 入口使用 GA_CA_CERT 校验证书（caSha256=${ca_sha:0:16}…）"
+  curl -sS --cacert "$GA_CA_CERT" -D "$EVID/logs/health-headers.txt" -o /dev/null "$GA_BASE_URL/healthz" || true
+  {
+    echo "stackMode=package"
+    echo "packageDir=$GA_PACKAGE_DIR"
+    echo "packageVersion=$pkg_ver"
+    echo "packageArch=$(sed -n 's/^arch=//p' "$GA_PACKAGE_DIR/VERSION" 2>/dev/null | tail -1)"
+    echo "packageArchive=$archive"
+    echo "packageArchiveSha256=${archive_sha:-missing}"
+    echo "packageGitCommit=$(sed -n 's/^git_commit=//p' "$GA_PACKAGE_DIR/VERSION" | tail -1)"
+    echo "packageGitDirty=$(sed -n 's/^git_dirty=//p' "$GA_PACKAGE_DIR/VERSION" | tail -1)"
+    echo "composeProject=$PROJECT"
+    echo "tlsOrigin=$GA_BASE_URL"
+    echo "tlsCaSha256=${ca_sha:-missing}"
+    echo "tlsVerification=curl --cacert / python SSL_CERT_FILE（未关闭证书校验）"
+    echo "migrationHead=$head"
+    echo "dbContainer=$GA_PG_CONTAINER"
+    echo "appContainer=$PACKAGE_APP_CONTAINER"
+    echo "appImageId=${app_got:-missing}"
+    echo "appImageDigest=${app_digest:-missing}"
+    echo "frontendImageId=${front_got:-missing}"
+    echo "imagesManifestBegin"
+    grep -v '^#' "$GA_PACKAGE_DIR/images.manifest.tsv" | sed 's/^/  /'
+    echo "imagesManifestEnd"
+  } >"$EVID/package-identity.txt"
+  cp "$EVID/package-identity.txt" "$EVID/artifacts/package-identity.txt"
+  {
+    grep -E '^(packageVersion|packageArchiveSha256|packageGitCommit|composeProject|tlsOrigin|tlsCaSha256|migrationHead|appImageId|appImageDigest|frontendImageId)=' \
+      "$EVID/package-identity.txt"
+  } >>"$EVID/metadata.txt"
+  say "包栈就绪 project=$PROJECT db=$PACKAGE_DB_NAME origin=$GA_BASE_URL head=${head:-none}"
+}
+
+package_capture_app_log() {
+  local stage="$1"
+  local log="$EVID/logs/app-$stage.log"
+  package_compose logs --no-color app >"$log" 2>&1 || true
+  printf 'package-app-log stage=%s bytes=%s\n' "$stage" "$(wc -c <"$log" 2>/dev/null | tr -d ' ')" >>"$EVID/commands.txt"
+}
+
+# manual 阶段：对 app 服务 force-recreate 注入 YAJI_PUBLISH_REVIEW=manual（不 kill 宿主进程）。
+package_switch_manual() {
+  package_capture_app_log "auto-end"
+  local envf="$GA_COMPOSE_ENV"
+  PACKAGE_ENV_BACKUP="${envf}.ar5-auto.bak"
+  cp -f "$envf" "$PACKAGE_ENV_BACKUP" || { ga_check_fail "PHASE-PKG-MANUAL" "备份包栈 env 失败" "$envf"; return 1; }
+  python3 - "$envf" <<'PY'
+import sys
+path = sys.argv[1]
+lines = [line.rstrip("\n") for line in open(path, encoding="utf-8")]
+lines = [line for line in lines if not line.startswith("YAJI_PUBLISH_REVIEW=")]
+lines.append("YAJI_PUBLISH_REVIEW=manual")
+open(path, "w", encoding="utf-8").write("\n".join(lines) + "\n")
+PY
+  if ! package_compose up -d --force-recreate app >>"$EVID/logs/compose-manual.log" 2>&1; then
+    cp -f "$PACKAGE_ENV_BACKUP" "$envf"
+    ga_check_fail "PHASE-PKG-MANUAL" "manual 模式 force-recreate app 失败" "见 logs/compose-manual.log"
+    return 1
+  fi
+  local ok=0 inst="" health=""
+  for _ in $(seq 1 180); do
+    health="$(curl -sS --cacert "$GA_CA_CERT" -o /dev/null -w '%{http_code}' --max-time 3 "$GA_BASE_URL/healthz" 2>/dev/null || true)"
+    if [[ "$health" == "200" ]]; then ok=1; break; fi
+    sleep 1
+  done
+  [[ "$ok" == "1" ]] && inst="$(package_instance_id)"
+  printf 'package-manual-mode | force-recreate app | healthz=%s instanceMatch=%s\n' \
+    "$health" "$([[ "$inst" == "$GA_INSTANCE_ID" ]] && echo 1 || echo 0)" >>"$EVID/commands.txt"
+  if [[ "$ok" == "1" && "$inst" == "$GA_INSTANCE_ID" ]]; then
+    PACKAGE_MANUAL_MODE=1
+    ga_check_pass "PHASE-PKG-MANUAL" "包栈 manual 模式就绪（force-recreate app 注入 YAJI_PUBLISH_REVIEW=manual，实例 ID 匹配）"
+    return 0
+  fi
+  cp -f "$PACKAGE_ENV_BACKUP" "$envf"
+  ga_check_fail "PHASE-PKG-MANUAL" "manual 模式 app 未就绪/实例不匹配" "healthz=${health:-none} instance=${inst:-none}"
+  return 1
+}
+
+# 收尾恢复原 env 并 force-recreate 回 auto；capture manual 日志后执行。
+package_restore_auto() {
+  [[ "$PACKAGE_MANUAL_MODE" == "1" ]] || return 0
+  package_capture_app_log "manual-end"
+  local envf="$GA_COMPOSE_ENV"
+  if [[ -n "$PACKAGE_ENV_BACKUP" && -f "$PACKAGE_ENV_BACKUP" ]]; then
+    cp -f "$PACKAGE_ENV_BACKUP" "$envf"
+  fi
+  if ! package_compose up -d --force-recreate app >>"$EVID/logs/compose-restore.log" 2>&1; then
+    ga_check_fail "PHASE-PKG-RESTORE" "恢复 auto 模式 force-recreate app 失败" "见 logs/compose-restore.log"
+    PACKAGE_MANUAL_MODE=0
+    return 1
+  fi
+  local ok=0 health="" inst=""
+  for _ in $(seq 1 180); do
+    health="$(curl -sS --cacert "$GA_CA_CERT" -o /dev/null -w '%{http_code}' --max-time 3 "$GA_BASE_URL/healthz" 2>/dev/null || true)"
+    if [[ "$health" == "200" ]]; then ok=1; break; fi
+    sleep 1
+  done
+  [[ "$ok" == "1" ]] && inst="$(package_instance_id)"
+  printf 'package-restore-auto | force-recreate app | healthz=%s instanceMatch=%s\n' \
+    "$health" "$([[ "$inst" == "$GA_INSTANCE_ID" ]] && echo 1 || echo 0)" >>"$EVID/commands.txt"
+  package_capture_app_log "auto-restored"
+  PACKAGE_MANUAL_MODE=0
+  if [[ "$ok" == "1" && "$inst" == "$GA_INSTANCE_ID" ]]; then
+    ga_check_pass "PHASE-PKG-RESTORE" "包栈已恢复原 env/auto 模式（实例 ID 匹配）"
+    return 0
+  fi
+  ga_check_fail "PHASE-PKG-RESTORE" "包栈恢复后未就绪/实例不匹配" "healthz=${health:-none} instance=${inst:-none}"
+  return 1
+}
+
+package_down() {
+  local down_rc=0
+  if [[ "$STACK_MODE" != "package" ]]; then return 0; fi
+  if [[ "$KEEP_STACK" == "1" ]]; then
+    note "KEEP_STACK=1：保留外部包栈 project=${PROJECT}（state=${PACKAGE_STATE}，手工清理）"
+    ga_check_pass "CLEANUP" "KEEP_STACK=1：按请求保留包栈（非残留）"
+    return 0
+  fi
+  package_capture_app_log "final"
+  if [[ -n "${GA_PG_CONTAINER:-}" ]] && docker inspect "$GA_PG_CONTAINER" >/dev/null 2>&1; then
+    docker logs "$GA_PG_CONTAINER" >"$EVID/logs/postgres.log" 2>&1 || true
+  fi
+  bash "$ROOT/scripts/ga-closeout/package-stack.sh" down --state "$PACKAGE_STATE" \
+    >>"$EVID/logs/package-stack-down.log" 2>&1 || down_rc=$?
+  printf 'package-stack-down | exit=%s\n' "$down_rc" >>"$EVID/commands.txt"
+  local containers volumes networks edges
+  containers="$(docker ps -a --filter "label=com.docker.compose.project=$PROJECT" --format '{{.Names}}' 2>/dev/null | grep -c . || true)"
+  volumes="$(docker volume ls --filter "label=com.docker.compose.project=$PROJECT" --format '{{.Name}}' 2>/dev/null | grep -c . || true)"
+  networks="$(docker network ls --filter "label=com.docker.compose.project=$PROJECT" --format '{{.Name}}' 2>/dev/null | grep -c . || true)"
+  edges="$(docker ps -a --filter "label=yaji.ga-closeout=$PROJECT" --format '{{.Names}}' 2>/dev/null | grep -c . || true)"
+  {
+    echo "project=$PROJECT"
+    echo "containers=${containers:-0}"
+    echo "volumes=${volumes:-0}"
+    echo "networks=${networks:-0}"
+    echo "edgeContainers=${edges:-0}"
+    echo "packageStackDownExit=$down_rc"
+  } >"$EVID/cleanup.txt"
+  if [[ "$down_rc" == "0" && "${containers:-0}" == "0" && "${volumes:-0}" == "0" \
+        && "${networks:-0}" == "0" && "${edges:-0}" == "0" ]]; then
+    ga_check_pass "CLEANUP" "外部包栈清理完成，container/volume/network/edge 无残留（${PROJECT}）"
+  else
+    ga_check_fail "CLEANUP" "外部包栈清理后仍有残留" \
+      "downRc=$down_rc containers=${containers:-0} volumes=${volumes:-0} networks=${networks:-0} edges=${edges:-0}"
+  fi
+  return 0
 }
 
 # 第二阶段（manual 审批）重启 yajid：同一隔离栈/库/桶，仅切换 YAJI_PUBLISH_REVIEW。
@@ -444,6 +763,7 @@ groups = [
     ("E4-", "E4 失权后操作查询/重放/冲突负控"),
     ("E5-", "E5 通知投递可见性复核与重试"),
     ("PHASE-", "阶段生命周期证据"),
+    ("PKG-", "实际解包发行镜像包栈绑定（image/SHA/head/TLS）"),
     ("ISO-STACK", "隔离栈启动/清理"),
     ("CLEANUP", "隔离 project 残留核对"),
     ("SEC-", "证据脱敏/泄漏审计"),
@@ -462,15 +782,24 @@ for prefix, desc in groups:
 branch = ""
 head = ""
 only_scope = ""
+meta_info = {}
 meta = os.path.join(evid, "metadata.txt")
 if os.path.exists(meta):
     for line in open(meta, encoding="utf-8", errors="replace"):
-        if line.startswith("branch="):
-            branch = line.strip().split("=", 1)[1]
-        elif line.startswith("only="):
-            only_scope = line.strip().split("=", 1)[1]
+        line = line.strip()
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        meta_info[key] = value
+if meta_info.get("branch"):
+    branch = meta_info["branch"]
+if meta_info.get("only"):
+    only_scope = meta_info["only"]
 if only_scope.strip() in ("", "<all>"):
     only_scope = ""
+stack_mode = meta_info.get("stackMode", "isolated")
+if stack_mode not in ("isolated", "package"):
+    stack_mode = "isolated"
 if os.path.exists(os.path.join(evid, "git-head.txt")):
     head = open(os.path.join(evid, "git-head.txt"), encoding="utf-8").read().strip()
 
@@ -485,6 +814,13 @@ result = {
     "yajidDeadlockLogHits": deadlocks or None,
     "postgresDeadlockLogHits": pg_deadlocks or None,
     "scope": ("subset:" + only_scope) if only_scope else "full",
+    "stackMode": stack_mode,
+    "packageVersion": meta_info.get("packageVersion") or None,
+    "packageArchiveSha256": meta_info.get("packageArchiveSha256") or None,
+    "packageGitCommit": meta_info.get("packageGitCommit") or None,
+    "migrationHead": meta_info.get("migrationHead") or None,
+    "appImageId": meta_info.get("appImageId") or None,
+    "frontendImageId": meta_info.get("frontendImageId") or None,
     "notes": notes,
 }
 with open(os.path.join(evid, "result.json"), "w", encoding="utf-8") as fh:
@@ -513,7 +849,17 @@ else:
     lines.append("- 范围：全量场景 A1–A6/B1–B3/C1–C2/D1–D7/E1–E5")
 lines.append("- git HEAD：`%s`（分支 `%s`；运行期 HEAD + 工作树，详见 metadata.txt / git-status-before.txt / git-status-after.txt）" % (head or "unknown", branch or "unknown"))
 lines.append("- 时间：%s → %s" % (started, ended))
-lines.append("- 隔离：独立 docker compose project（`yaji-p4-ar5con-*`，随机端口/卷/库/桶），不接触 yaji-ga/生产数据")
+if stack_mode == "package":
+    lines.append("- 隔离：**实际解包发行镜像**外部包栈（project=`%s`；TLS origin=`%s`；镜像 ID/包 SHA/迁移 head 绑定见 package-identity.txt），不接触 yaji-ga/生产数据"
+                 % (meta_info.get("composeProject", "?"), meta_info.get("tlsOrigin", "?")))
+    lines.append("- 包绑定：version=`%s` archiveSha256=`%s` gitCommit=`%s` migrationHead=`%s` appImageId=`%s`"
+                 % (meta_info.get("packageVersion", "?"), meta_info.get("packageArchiveSha256", "?"),
+                    meta_info.get("packageGitCommit", "?"), meta_info.get("migrationHead", "?"),
+                    meta_info.get("appImageId", "?")))
+    lines.append("- TLS：真实 TLS edge，客户端以 CA 校验证书（caSha256=`%s`；未关闭校验）"
+                 % meta_info.get("tlsCaSha256", "?"))
+else:
+    lines.append("- 隔离：独立 docker compose project（`yaji-p4-ar5con-*`，随机端口/卷/库/桶），不接触 yaji-ga/生产数据")
 lines.append("- 清理：%s" % (cleanup or "见 cleanup.txt"))
 lines.append("- 脱敏：%s" % (san or "见 sanitization.txt"))
 lines.append("- 阶段退出码：auto=%s manual=%s；deadlock 日志命中：yajid=%s / PostgreSQL=%s"
@@ -602,50 +948,71 @@ PY
 finish_evidence() {
   local rc="${1:-0}"
   local ended status
-  drop_ar5_triggers || true
-  # 保存 deadlock/错误信号，再 down（down 会归档 yajid.log）。
-  DEADLOCK_HITS="$(grep -c "deadlock detected" "$GA_YAJID_LOG" 2>/dev/null || true)"
-  DEADLOCK_HITS="${DEADLOCK_HITS:-0}"
-  printf 'yajid log deadlock hits=%s\n' "$DEADLOCK_HITS" >>"$EVID/commands.txt"
-  ga_check_pass "OBS-DEADLOCK" "记录 yajid 应用侧 deadlock 日志命中数（${DEADLOCK_HITS}）"
-  if [[ "$DEADLOCK_HITS" -gt 0 ]]; then
-    note "并发版本处置出现 PostgreSQL deadlock（yajid.log 应用侧命中 ${DEADLOCK_HITS} 次；500 响应），见 A4 发现项"
-  fi
-  GA_STACK_KEEP=1
-  ga_stack_down || true
-  GA_STACK_KEEP=0
-  PG_DEADLOCK_HITS="$(grep -c "deadlock detected" "$EVID/logs/docker-compose.log" 2>/dev/null || true)"
-  PG_DEADLOCK_HITS="${PG_DEADLOCK_HITS:-0}"
-  printf 'postgres log deadlock hits=%s\n' "$PG_DEADLOCK_HITS" >>"$EVID/commands.txt"
-  ga_check_pass "OBS-PG-DEADLOCK" "记录隔离 PostgreSQL deadlock 日志命中数（${PG_DEADLOCK_HITS}）"
-  if [[ "$PG_DEADLOCK_HITS" -gt 0 ]]; then
-    note "隔离 PostgreSQL 日志出现 ${PG_DEADLOCK_HITS} 次 deadlock（docker-compose.log）：并发版本处置/审批撤销存在锁序冲突；对应请求出现 500 或误导性 404，见 A4/D5 发现项"
+  if [[ "$STACK_MODE" == "package" ]]; then
+    # 包栈：恢复原 env/auto 模式 → 落盘手册阶段日志 → 清理实际解包镜像栈。
+    package_restore_auto || true
+    drop_ar5_triggers || true
+    package_down
+    DEADLOCK_HITS="$(cat "$EVID"/logs/app-*.log 2>/dev/null | grep -c "deadlock detected" || true)"
+    DEADLOCK_HITS="${DEADLOCK_HITS:-0}"
+    printf 'package app logs deadlock hits=%s\n' "$DEADLOCK_HITS" >>"$EVID/commands.txt"
+    ga_check_pass "OBS-DEADLOCK" "记录包栈 app 日志 deadlock 命中数（${DEADLOCK_HITS}）"
+    if [[ "$DEADLOCK_HITS" -gt 0 ]]; then
+      note "包栈应用日志出现 PostgreSQL deadlock（${DEADLOCK_HITS} 次）"
+    fi
+    PG_DEADLOCK_HITS="$(grep -c "deadlock detected" "$EVID/logs/postgres.log" 2>/dev/null || true)"
+    PG_DEADLOCK_HITS="${PG_DEADLOCK_HITS:-0}"
+    printf 'package postgres log deadlock hits=%s\n' "$PG_DEADLOCK_HITS" >>"$EVID/commands.txt"
+    ga_check_pass "OBS-PG-DEADLOCK" "记录包栈 PostgreSQL deadlock 日志命中数（${PG_DEADLOCK_HITS}）"
+    if [[ "$PG_DEADLOCK_HITS" -gt 0 ]]; then
+      note "包栈 PostgreSQL 日志出现 ${PG_DEADLOCK_HITS} 次 deadlock"
+    fi
+  else
+    drop_ar5_triggers || true
+    # 保存 deadlock/错误信号，再 down（down 会归档 yajid.log）。
+    DEADLOCK_HITS="$(grep -c "deadlock detected" "$GA_YAJID_LOG" 2>/dev/null || true)"
+    DEADLOCK_HITS="${DEADLOCK_HITS:-0}"
+    printf 'yajid log deadlock hits=%s\n' "$DEADLOCK_HITS" >>"$EVID/commands.txt"
+    ga_check_pass "OBS-DEADLOCK" "记录 yajid 应用侧 deadlock 日志命中数（${DEADLOCK_HITS}）"
+    if [[ "$DEADLOCK_HITS" -gt 0 ]]; then
+      note "并发版本处置出现 PostgreSQL deadlock（yajid.log 应用侧命中 ${DEADLOCK_HITS} 次；500 响应），见 A4 发现项"
+    fi
+    GA_STACK_KEEP=1
+    ga_stack_down || true
+    GA_STACK_KEEP=0
+    PG_DEADLOCK_HITS="$(grep -c "deadlock detected" "$EVID/logs/docker-compose.log" 2>/dev/null || true)"
+    PG_DEADLOCK_HITS="${PG_DEADLOCK_HITS:-0}"
+    printf 'postgres log deadlock hits=%s\n' "$PG_DEADLOCK_HITS" >>"$EVID/commands.txt"
+    ga_check_pass "OBS-PG-DEADLOCK" "记录隔离 PostgreSQL deadlock 日志命中数（${PG_DEADLOCK_HITS}）"
+    if [[ "$PG_DEADLOCK_HITS" -gt 0 ]]; then
+      note "隔离 PostgreSQL 日志出现 ${PG_DEADLOCK_HITS} 次 deadlock（docker-compose.log）：并发版本处置/审批撤销存在锁序冲突；对应请求出现 500 或误导性 404，见 A4/D5 发现项"
+    fi
+    # 自主复核隔离 project 无残留（container/volume/network）。
+    local project="${PROJECT:-}" containers volumes network
+    if [[ -n "$project" ]]; then
+      containers="$(docker ps -a --format '{{.Names}}' 2>/dev/null | grep -c "^${project}-" || true)"
+      volumes="$(docker volume ls --format '{{.Name}}' 2>/dev/null | grep -c "^${project}_" || true)"
+      network="$(docker network inspect "${project}_default" >/dev/null 2>&1 && echo 1 || echo 0)"
+      {
+        echo "project=$project"
+        echo "containers=${containers:-0}"
+        echo "volumes=${volumes:-0}"
+        echo "network=${network:-0}"
+      } >"$EVID/cleanup.txt"
+      if [[ "${containers:-0}" == "0" && "${volumes:-0}" == "0" && "${network:-0}" == "0" ]]; then
+        ga_check_pass "CLEANUP" "隔离 project 清理完成，container/volume/network 无残留（${project}）"
+      else
+        ga_check_fail "CLEANUP" "隔离 project 清理后仍有残留" "containers=${containers:-0} volumes=${volumes:-0} network=${network:-0}"
+      fi
+    fi
   fi
   # E 收口门禁：E 场景运行后，应用/PG deadlock 日志必须为 0（与 E-GLOBAL-NO-500 互补）。
   if grep -qE '^PASS  E[1-9]-' "$EVID/checks.txt" 2>/dev/null; then
     if [[ "${DEADLOCK_HITS:-0}" == "0" && "${PG_DEADLOCK_HITS:-0}" == "0" ]]; then
-      ga_check_pass "E-GLOBAL-NO-DEADLOCK" "E 场景运行后 yajid/PG deadlock 日志命中均为 0"
+      ga_check_pass "E-GLOBAL-NO-DEADLOCK" "E 场景运行后应用/PG deadlock 日志命中均为 0"
     else
       ga_check_fail "E-GLOBAL-NO-DEADLOCK" "E 场景期间出现 deadlock" \
-        "yajid=${DEADLOCK_HITS:-0} pg=${PG_DEADLOCK_HITS:-0}"
-    fi
-  fi
-  # 自主复核隔离 project 无残留（container/volume/network）。
-  local project="${PROJECT:-}" containers volumes network
-  if [[ -n "$project" ]]; then
-    containers="$(docker ps -a --format '{{.Names}}' 2>/dev/null | grep -c "^${project}-" || true)"
-    volumes="$(docker volume ls --format '{{.Name}}' 2>/dev/null | grep -c "^${project}_" || true)"
-    network="$(docker network inspect "${project}_default" >/dev/null 2>&1 && echo 1 || echo 0)"
-    {
-      echo "project=$project"
-      echo "containers=${containers:-0}"
-      echo "volumes=${volumes:-0}"
-      echo "network=${network:-0}"
-    } >"$EVID/cleanup.txt"
-    if [[ "${containers:-0}" == "0" && "${volumes:-0}" == "0" && "${network:-0}" == "0" ]]; then
-      ga_check_pass "CLEANUP" "隔离 project 清理完成，container/volume/network 无残留（${project}）"
-    else
-      ga_check_fail "CLEANUP" "隔离 project 清理后仍有残留" "containers=${containers:-0} volumes=${volumes:-0} network=${network:-0}"
+        "app=${DEADLOCK_HITS:-0} pg=${PG_DEADLOCK_HITS:-0}"
     fi
   fi
   worktree_check
@@ -685,6 +1052,10 @@ finish_evidence() {
       E1-1-TERM E1-1-ATOMIC E2-1-TERM E2-1-AUDIT E3-REPLAY E3-CONFLICT E3-DISCLOSE-AUTH
       E4-REDACTED E4-REPLAY-DENY E4-CONFLICT-REDACTED E5-VIS-UNREAD E5-SUPPRESS
       CLEANUP SEC-SCAN WORKTREE-BACKEND WORKTREE-DELTA)
+    if [[ "$STACK_MODE" == "package" ]]; then
+      required_ids+=(PKG-STACK-UP PKG-HEAD PKG-IMAGE-APP PKG-IMAGE-FRONTEND
+        PHASE-PKG-MANUAL PHASE-PKG-RESTORE)
+    fi
     local id
     for id in "${required_ids[@]}"; do
       if ! grep -qE "^PASS  ${id}  " "$GA_CHECKS" 2>/dev/null; then
@@ -699,6 +1070,10 @@ finish_evidence() {
   fi
   ended="$(ga_now)"
   if [[ "$rc" != "0" ]]; then status="FAIL"; elif [[ "$GA_FAIL" -gt 0 ]]; then status="FAIL"; elif [[ -n "$ABORT_REASON" ]]; then status="BLOCKED"; else status="PASS"; fi
+  local final_exit=1
+  if [[ "$status" == "PASS" ]]; then final_exit=0; elif [[ "$status" == "BLOCKED" ]]; then final_exit=3; fi
+  printf 'orchestrator status=%s exit=%s
+' "$status" "$final_exit" >>"$EVID/commands.txt"
   write_results "$ended" "$status"
   if [[ "$KEEP" != "1" ]]; then
     rm -rf "$RUNTIME_ROOT"
@@ -729,26 +1104,42 @@ on_exit() {
 
 main() {
   trap on_exit EXIT INT TERM
-  write_meta
-  start_isolated_stack
-  create_psql_wrapper
+  if [[ "$STACK_MODE" == "package" ]]; then
+    # 外部包栈：state.env 含包栈凭据，先只读加载/校验，再写元数据与就绪核验。
+    load_package_state
+    write_meta
+    start_package_stack
+  else
+    write_meta
+    start_isolated_stack
+    create_psql_wrapper
+  fi
   # 确保上一轮异常遗留的注入触发器不存在（新栈本应为空，防御性）。
   drop_ar5_triggers || true
 
   say "== 阶段 1：auto 模式（并发治理/消费/outbox/幂等） =="
   if run_phase auto; then PHASE_AUTO_RC=0; else PHASE_AUTO_RC=$?; fi
   say "phase-auto rc=$PHASE_AUTO_RC"
+  if [[ "$STACK_MODE" == "package" ]]; then
+    package_capture_app_log "auto-phase"
+  fi
 
   say "== 阶段 2：manual 模式（审批撤销/过期/消费竞态） =="
-  if restart_yajid_manual; then
+  local manual_ok=0
+  if [[ "$STACK_MODE" == "package" ]]; then
+    package_switch_manual && manual_ok=1
+  else
+    restart_yajid_manual && manual_ok=1
+  fi
+  if [[ "$manual_ok" == "1" ]]; then
     if run_phase manual; then PHASE_MANUAL_RC=0; else PHASE_MANUAL_RC=$?; fi
     say "phase-manual rc=$PHASE_MANUAL_RC"
   else
     PHASE_MANUAL_RC=3
-    ABORT_REASON="manual 模式重启失败"
+    ABORT_REASON="manual 模式切换失败"
   fi
 
-  say "== 收尾：清理隔离栈、脱敏与结果 =="
+  say "== 收尾：恢复 auto/清理栈、脱敏与结果 =="
   local rc=0
   if [[ -n "$ABORT_REASON" ]]; then rc=3
   elif [[ "${PHASE_AUTO_RC}" != "0" || "${PHASE_MANUAL_RC}" != "0" ]]; then rc=1

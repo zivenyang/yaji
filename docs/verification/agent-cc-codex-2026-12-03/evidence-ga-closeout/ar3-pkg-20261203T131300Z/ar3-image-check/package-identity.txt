@@ -1,0 +1,17 @@
+checkedAt=2026-12-03T13:19:22Z
+packageVersion=0.2.0-rc2.20261203
+packageDir=/Users/yangziwen/workspace/git/zivenyang/yaji/dist/yaji-release-0.2.0-rc2.20261203-arm64
+packageArchive=/Users/yangziwen/workspace/git/zivenyang/yaji/dist/yaji-release-0.2.0-rc2.20261203-arm64/../yaji-release-0.2.0-rc2.20261203-arm64.tar.gz
+packageArchiveSha256=f9f0d4f5ad81ea6def32b1df3677ae8b294c00ab66a0c9a436902cfb0abac4af
+expectedArchiveSha256=f9f0d4f5ad81ea6def32b1df3677ae8b294c00ab66a0c9a436902cfb0abac4af
+versionGitCommit=acee7b8e1cce692f7e7c537a6bbf78689f88fbfa
+versionGitDirty=0
+expectedAppImageId=sha256:9c9015112f89d4c0dbfc114d157c2edcc23bf767613cbbf4d0d73a572e4f7cb8
+actualAppContainerImageId=sha256:9c9015112f89d4c0dbfc114d157c2edcc23bf767613cbbf4d0d73a572e4f7cb8
+expectedFrontendImageId=sha256:805dabc44dcd79ef2c85a2c5bf330fc25973bd84959a221df41f8aad523e7100
+actualFrontendContainerImageId=sha256:805dabc44dcd79ef2c85a2c5bf330fc25973bd84959a221df41f8aad523e7100
+composeProject=yaji-gapkg-55e08f81
+tlsOrigin=https://127.0.0.1:60840
+migrationHead=19
+uploadOrphanClaimColumns=2
+databaseUrlHostPresent=yes

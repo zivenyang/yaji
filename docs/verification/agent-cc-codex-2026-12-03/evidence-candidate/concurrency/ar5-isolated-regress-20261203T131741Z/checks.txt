@@ -1,0 +1,23 @@
+PASS  ISO-STACK-UP  独立 compose project 就绪（yaji-p4-ar5con-cf7069b9，PG:64862 S3:64860 app:64926）
+PASS  ISO-STACK-EMPTY-DB  安装前空库（public tables=0）
+PASS  ISO-STACK-INSTANCE  实例 ID 校验通过（yaji-p4-ar5con-cf7069b9）
+PASS  ISO-STACK-SEED  启动迁移+seed 完成（head=19 users=3 works=16）
+PASS  A1-1-TERM  第1轮发布 vs 归档：归档终态且版本状态与发布响应一致
+PASS  A1-1-AUDIT  第1轮：发布/归档成功动作各恰好一条 success 审计
+PASS  A1-2-TERM  第2轮发布 vs 归档：归档终态且版本状态与发布响应一致
+PASS  A1-2-AUDIT  第2轮：发布/归档成功动作各恰好一条 success 审计
+PASS  A1-3-TERM  第3轮发布 vs 归档：归档终态且版本状态与发布响应一致
+PASS  A1-3-AUDIT  第3轮：发布/归档成功动作各恰好一条 success 审计
+PASS  A1-4-TERM  第4轮发布 vs 归档：归档终态且版本状态与发布响应一致
+PASS  A1-4-AUDIT  第4轮：发布/归档成功动作各恰好一条 success 审计
+PASS  A1-DET-TERM  归档后发布：409 work_archived 且版本保持 ready
+PASS  A1-DET-AUDIT  归档后发布被拒：不产生 version.publish success 审计
+PASS  PHASE-MANUAL-RESTART  manual 模式 yajid 重启就绪（实例 ID 匹配；会话仍有效由 D 组验证）
+PASS  OBS-DEADLOCK  记录 yajid 应用侧 deadlock 日志命中数（0）
+PASS  ISO-STACK-CLEANUP  隔离栈清理完成（container/volume/network 无残留）
+PASS  OBS-PG-DEADLOCK  记录隔离 PostgreSQL deadlock 日志命中数（0）
+PASS  CLEANUP  隔离 project 清理完成，container/volume/network 无残留（yaji-p4-ar5con-cf7069b9）
+PASS  WORKTREE-BACKEND  backend/** 工作树在 run 前后一致（dirtyLines=0）
+PASS  WORKTREE-DELTA  除本 run 证据目录外，共享工作树无新增变化
+PASS  SEC-SCAN  证据目录凭据模式扫描/脱敏后无残留
+PASS  SEC-LEAK  证据目录无运行时 secret 泄漏

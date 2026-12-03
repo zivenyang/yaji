@@ -1,0 +1,12 @@
+
+### read issue-iss_v5ljuprmb7l7a7als9c0 rc=125 at=2026-12-03T13:15:05Z
+--sql--
+select state, coalesce(state_reason,''), coalesce(fixed_version_id,'') from issues where id='iss_v5ljuprmb7l7a7als9c0'
+--out--
+
+--err--
+unknown shorthand flag: 'T' in -T
+
+Usage:  docker exec [OPTIONS] CONTAINER COMMAND [ARG...]
+
+Run 'docker exec --help' for more information

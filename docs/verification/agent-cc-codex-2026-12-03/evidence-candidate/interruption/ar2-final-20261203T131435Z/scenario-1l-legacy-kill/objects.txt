@@ -1,0 +1,20 @@
+
+## objects objects-during-window prefix=tmp/uploads/up_44ev84fougupnmm6f170/ rc=0
+tmp/uploads/up_44ev84fougupnmm6f170/single-obj_j5navbspu4iriv39tv2g 122
+object-sha during-window key=tmp/uploads/up_44ev84fougupnmm6f170/single-obj_j5navbspu4iriv39tv2g sha256=cb8875fd582f172b5cab8e85ad250ac52d76feff4da091761e66b4acdc0cdba9 expected=cb8875fd582f172b5cab8e85ad250ac52d76feff4da091761e66b4acdc0cdba9 match=1
+object-sha orphan-ledger key=tmp/uploads/up_44ev84fougupnmm6f170/single-obj_j5navbspu4iriv39tv2g sha256=cb8875fd582f172b5cab8e85ad250ac52d76feff4da091761e66b4acdc0cdba9 expected=cb8875fd582f172b5cab8e85ad250ac52d76feff4da091761e66b4acdc0cdba9 match=1
+
+## objects objects-after-retry prefix=tmp/uploads/up_44ev84fougupnmm6f170/ rc=0
+tmp/uploads/up_44ev84fougupnmm6f170/single-obj_1jg4ruv73b633o14efj0 122
+tmp/uploads/up_44ev84fougupnmm6f170/single-obj_j5navbspu4iriv39tv2g 122
+object-sha after-retry key=tmp/uploads/up_44ev84fougupnmm6f170/single-obj_1jg4ruv73b633o14efj0 sha256=cb8875fd582f172b5cab8e85ad250ac52d76feff4da091761e66b4acdc0cdba9 expected=cb8875fd582f172b5cab8e85ad250ac52d76feff4da091761e66b4acdc0cdba9 match=1
+
+## objects objects-after-immediate-admin-cleanup prefix=tmp/uploads/up_44ev84fougupnmm6f170/ rc=0
+tmp/uploads/up_44ev84fougupnmm6f170/single-obj_1jg4ruv73b633o14efj0 122
+tmp/uploads/up_44ev84fougupnmm6f170/single-obj_j5navbspu4iriv39tv2g 122
+
+## objects objects-after-grace-cleanup prefix=tmp/uploads/up_44ev84fougupnmm6f170/ rc=0
+tmp/uploads/up_44ev84fougupnmm6f170/single-obj_1jg4ruv73b633o14efj0 122
+
+## objects objects-after-consume prefix=tmp/uploads/up_44ev84fougupnmm6f170/ rc=0
+

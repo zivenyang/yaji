@@ -961,8 +961,10 @@ PY
   # ---- 候选包 restore 到全新 project ----
   local t_restore_start t_restore_end
   t_restore_start="$(epoch)"
+  # 新候选包 restore.sh 已移除 owner-cookie 参数：自动核对只读快照，不读取旧 Cookie。
+  # 旧包（head16 路径）仍按冻结行为传 owner-cookie-file。
   run_logged "restore-candidate" bash "$pkg/restore.sh" --env "$RESTORE_ENV" --backup "$backup" \
-    --project "$RESTORE_PROJECT" --owner-cookie-file "$WORK/owner-cookie.txt" || return 1
+    --project "$RESTORE_PROJECT" || return 1
   t_restore_end="$(epoch)"
   wait_healthy "$RESTORE_PROJECT" frontend 300 || return 1
   # 先只读快照核对（含 audit 精确计数），再跑会写失败登录审计的 verify-install。
@@ -1080,7 +1082,7 @@ write_result() { # <verdict>
       echo "## 覆盖"
       echo "- 候选包安装 → seed + 200 作品基线；feature switch 默认关闭→启用→在途授权再关闭（probe 证据）。"
       echo "- 候选包 backup → 候选 restore 到全新 project；repo 快照核对；已迁移 head${CANDIDATE_HEAD} 库拒绝旧镜像回滚。"
-      echo "- restore-cutover --schema head17 负控+dry-run 零写+execute；授权核对；旧 Cookie/OAuth/票据/PUT 授权/治理负控。"
+      echo "- restore-cutover --schema head${CANDIDATE_HEAD} 负控+dry-run 零写+execute；授权核对；旧 Cookie/OAuth/票据/PUT 授权/治理负控。"
     fi
     echo
     echo "## 关键证据"

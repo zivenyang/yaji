@@ -1,0 +1,88 @@
+PASS  PKG-STACK-UP  外部包栈 TLS 入口 healthz=200（project=yaji-gapkg-dcc03dda）
+PASS  PKG-INSTANCE  包栈实例 ID 校验通过（yaji-gapkg-dcc03dda）
+FAIL  PKG-HEAD  包栈迁移 head 不是 19（head=none）
+PASS  PKG-IMAGE-APP  实际运行 app 镜像 ID 与清单一致（sha256:9c9015112f89d4c0dbfc114d157c2edcc23bf767613cbbf4d0d73a572e4f7cb8）
+PASS  PKG-IMAGE-FRONTEND  实际运行 frontend 镜像 ID 与清单一致（sha256:805dabc44dcd79ef2c85a2c5bf330fc25973bd84959a221df41f8aad523e7100）
+PASS  PKG-TLS-CA  TLS 入口使用 GA_CA_CERT 校验证书（caSha256=cfcd04828ba9d7bc…）
+FAIL  A1-FIXTURE  A1 场景前置/执行失败（psql work-facts-wk_pqdrpf9i051j3btib1p0 rc=125 unknown shorthand flag: 'T' in -T Usage: docker exec [OPTIONS] CONTAINER COMMAND [ARG...] Run 'docker exec --help' for more information）
+FAIL  A2-FIXTURE  A2 场景前置/执行失败（psql version-status-ver_4188hp237mpnol8p1m90 rc=125 unknown shorthand flag: 'T' in -T Usage: docker exec [OPTIONS] CONTAINER COMMAND [ARG...] Run 'docker exec --help' for more information）
+FAIL  A3-FIXTURE  A3 场景前置/执行失败（psql work-facts-wk_g6eemsf8ff9b3bqqekl0 rc=125 unknown shorthand flag: 'T' in -T Usage: docker exec [OPTIONS] CONTAINER COMMAND [ARG...] Run 'docker exec --help' for more information）
+FAIL  A4-FIXTURE  A4 场景前置/执行失败（psql version-status-ver_iee6qgv8cgtt3qu3u6tg rc=125 unknown shorthand flag: 'T' in -T Usage: docker exec [OPTIONS] CONTAINER COMMAND [ARG...] Run 'docker exec --help' for more information）
+FAIL  A5-FIXTURE  A5 场景前置/执行失败（psql work-facts-wk_7r5ukeoucvshqsdoo970 rc=125 unknown shorthand flag: 'T' in -T Usage: docker exec [OPTIONS] CONTAINER COMMAND [ARG...] Run 'docker exec --help' for more information）
+FAIL  A6-FIXTURE  A6 场景前置/执行失败（psql work-facts-wk_djesi3phr0gq6aitvvb0 rc=125 unknown shorthand flag: 'T' in -T Usage: docker exec [OPTIONS] CONTAINER COMMAND [ARG...] Run 'docker exec --help' for more information）
+FAIL  B1-FIXTURE  B1 场景前置/执行失败（psql version-status-ver_6ju4potig6pgmvo38avg rc=125 unknown shorthand flag: 'T' in -T Usage: docker exec [OPTIONS] CONTAINER COMMAND [ARG...] Run 'docker exec --help' for more information）
+FAIL  B2-FIXTURE  B2 场景前置/执行失败（psql version-status-ver_pqqfsqll2kmr47pd9tq0 rc=125 unknown shorthand flag: 'T' in -T Usage: docker exec [OPTIONS] CONTAINER COMMAND [ARG...] Run 'docker exec --help' for more information）
+PASS  B3-PUBLISH-OUTCOME  发布 200：outcome.kind=applied 且带版本/作品引用
+PASS  B3-VIS-OUTCOME  auto 首次公开 200：outcome.kind=applied visibility=public
+PASS  B3-RESOLVE-OUTCOME  Issue resolve：outcome.kind=applied 且带 closed/completed/fixedVersionId
+FAIL  B3-FIXTURE  B3 场景前置/执行失败（psql issue-iss_v5ljuprmb7l7a7als9c0 rc=125 unknown shorthand flag: 'T' in -T Usage: docker exec [OPTIONS] CONTAINER COMMAND [ARG...] Run 'docker exec --help' for more information）
+FAIL  C1-FIXTURE  C1 场景前置/执行失败（psql outbox-iss_uh1262muqv63vv95a2c0 rc=125 unknown shorthand flag: 'T' in -T Usage: docker exec [OPTIONS] CONTAINER COMMAND [ARG...] Run 'docker exec --help' for more information）
+FAIL  C2-FIXTURE  C2 场景前置/执行失败（psql inject-notify-failure rc=125 unknown shorthand flag: 'T' in -T Usage: docker exec [OPTIONS] CONTAINER COMMAND [ARG...] Run 'docker exec --help' for more information）
+FAIL  E1-FIXTURE  E1 场景前置/执行失败（psql issue-owner-facts-iss_2ov94rsaqg1vs5b3bn3g rc=125 unknown shorthand flag: 'T' in -T Usage: docker exec [OPTIONS] CONTAINER COMMAND [ARG...] Run 'docker exec --help' for more information）
+PASS  E1-NO-500  E1 场景内无 HTTP 5xx（含 OAuth/MCP/API）
+FAIL  E2-FIXTURE  E2 场景前置/执行失败（psql issue-owner-facts-iss_9fkrbvnk756tkc659gb0 rc=125 unknown shorthand flag: 'T' in -T Usage: docker exec [OPTIONS] CONTAINER COMMAND [ARG...] Run 'docker exec --help' for more information）
+PASS  E2-NO-500  E2 场景内无 HTTP 5xx（含 OAuth/MCP/API）
+PASS  E3-FIRST  MCP manage_issue resolve 首次成功：outcome.kind=applied 且带 operationId
+FAIL  E3-FIXTURE  E3 场景前置/执行失败（psql audit-success-0c29d95ea665 rc=125 unknown shorthand flag: 'T' in -T Usage: docker exec [OPTIONS] CONTAINER COMMAND [ARG...] Run 'docker exec --help' for more information）
+PASS  E3-NO-500  E3 场景内无 HTTP 5xx（含 OAuth/MCP/API）
+PASS  E4-OP-VISIBLE  失权前 GET /api/operations/{id}：可按当前授权披露结果
+PASS  E4-CONFLICT-VISIBLE  失权前同键异参：payload_mismatch + 可披露 originalOperationId
+PASS  E4-REDACTED  失权后 GET /api/operations/{id}：redacted 且不返回旧正文/目标引用
+PASS  E4-REPLAY-DENY  失权后同键同参重放：按当前授权拒绝，不泄露旧正文/目标引用
+PASS  E4-CONFLICT-REDACTED  失权后同键异参：payload_mismatch 且不给 originalOperationId/目标引用
+PASS  E4-CROSS-SUBJECT  跨主体按操作 ID 查询：不因作品所有权泄露他人操作
+PASS  E4-NO-500  E4 场景内无 HTTP 5xx（含 OAuth/MCP/API）
+FAIL  E5-DELIVERED  Issue 关闭通知投递到作者+指派人各一条（delivered=0）
+PASS  E5-VISIBLE-BEFORE  失权前：作者与指派人通知列表均可看到该 Issue 通知
+PASS  E5-VIS-UNREAD  投递后失权：读取侧不可见，未读数扣减该条且无正文/issueId/标题侧漏
+PASS  E5-ADMIN-VISIBLE  管理员治理读正控：隐藏 Issue 通知仍可见且计入未读
+FAIL  E5-FIXTURE  E5 场景前置/执行失败（psql insert-suppressed-pending-outbox rc=125 unknown shorthand flag: 'T' in -T Usage: docker exec [OPTIONS] CONTAINER COMMAND [ARG...] Run 'docker exec --help' for more information）
+PASS  E5-NO-500  E5 场景内无 HTTP 5xx（含 OAuth/MCP/API）
+PASS  E-GLOBAL-NO-500  E 系列运行期间无 HTTP 5xx（全局）
+PASS  PHASE-PKG-MANUAL  包栈 manual 模式就绪（force-recreate app 注入 YAJI_PUBLISH_REVIEW=manual，实例 ID 匹配）
+PASS  D1-PENDING  manual 首次公开返回 202 且 outcome.kind=pending_approval
+FAIL  D1-FIXTURE  D1 场景前置/执行失败（psql work-facts-wk_m1ra5top2trm4hj4vvj0 rc=125 unknown shorthand flag: 'T' in -T Usage: docker exec [OPTIONS] CONTAINER COMMAND [ARG...] Run 'docker exec --help' for more information）
+FAIL  D2-FIXTURE  D2 场景前置/执行失败（psql approval-apr_lq7mfm7b9se1ro14r8f0 rc=125 unknown shorthand flag: 'T' in -T Usage: docker exec [OPTIONS] CONTAINER COMMAND [ARG...] Run 'docker exec --help' for more information）
+FAIL  D3-FIXTURE  D3 场景前置/执行失败（psql approval-apr_m12lh1j8o7leuur6ms30 rc=125 unknown shorthand flag: 'T' in -T Usage: docker exec [OPTIONS] CONTAINER COMMAND [ARG...] Run 'docker exec --help' for more information）
+FAIL  D4-FIXTURE  D4 场景前置/执行失败（psql pending-approvals-wk_gsqv9kj3amht75r2r4qg rc=125 unknown shorthand flag: 'T' in -T Usage: docker exec [OPTIONS] CONTAINER COMMAND [ARG...] Run 'docker exec --help' for more information）
+FAIL  D5-FIXTURE  D5 场景前置/执行失败（psql approval-apr_ftburqsh3iajcg38j7v0 rc=125 unknown shorthand flag: 'T' in -T Usage: docker exec [OPTIONS] CONTAINER COMMAND [ARG...] Run 'docker exec --help' for more information）
+FAIL  D6-FIXTURE  D6 场景前置/执行失败（psql inject-expired-approval rc=125 unknown shorthand flag: 'T' in -T Usage: docker exec [OPTIONS] CONTAINER COMMAND [ARG...] Run 'docker exec --help' for more information）
+PASS  D7-MCP-PENDING  MCP yaji_set_work_visibility：structuredContent.outcome.kind=pending_approval
+PASS  D7-MCP-CONSUMED  MCP 审批消费后 yaji_get_approval 显示 consumed
+PASS  PHASE-PKG-RESTORE  包栈已恢复原 env/auto 模式（实例 ID 匹配）
+PASS  CLEANUP  外部包栈清理完成，container/volume/network/edge 无残留（yaji-gapkg-dcc03dda）
+PASS  OBS-DEADLOCK  记录包栈 app 日志 deadlock 命中数（0）
+PASS  OBS-PG-DEADLOCK  记录包栈 PostgreSQL deadlock 日志命中数（0）
+PASS  E-GLOBAL-NO-DEADLOCK  E 场景运行后应用/PG deadlock 日志命中均为 0
+PASS  WORKTREE-BACKEND  backend/** 工作树在 run 前后一致（dirtyLines=0）
+PASS  WORKTREE-DELTA  本脚本写入范围仅证据目录；并发协作者变更已如实记录（3 条）
+PASS  SEC-SCAN  证据目录凭据模式扫描/脱敏后无残留
+PASS  SEC-LEAK  证据目录无运行时 secret 泄漏
+FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：A1-1-TERM
+FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：A2-1-TERM
+FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：A3-1-TERM
+FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：A4-1-TERM
+FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：A5-1-TERM
+FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：A6-1-TERM
+FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：B1-RETRY
+FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：B1-CONFLICT
+FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：B2-WINNER
+FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：C1-FANOUT
+FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：C2-BUSINESS
+FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：C2-RETRY
+FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：D1-CONSUME
+FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：D2-1-TERM
+FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：D2-1-NOREVIVE
+FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：D3-CANCEL
+FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：D5-1-TERM
+FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：D6-EXPIRED
+FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：E1-1-TERM
+FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：E1-1-ATOMIC
+FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：E2-1-TERM
+FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：E2-1-AUDIT
+FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：E3-REPLAY
+FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：E3-CONFLICT
+FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：E3-DISCLOSE-AUTH
+FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：E5-SUPPRESS
+FAIL  GATE-REQUIRED-MISSING  必跑断言未 PASS：PKG-HEAD
+FAIL  GATE-MIN-CHECKS  PASS=37 < 45（疑似提前退出/空跑）

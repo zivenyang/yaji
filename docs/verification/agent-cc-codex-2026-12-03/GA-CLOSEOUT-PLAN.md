@@ -1,6 +1,6 @@
 # 远程 MCP：GA 收口实施方案
 
-**状态：待实施。** `f5fccd1` / `24f74415…` 已通过隔离试点验收，保留原包和[独立复评](evidence-candidate/review/REVIEW.md)不变。本文只拆解下一轮工作，不降低[主方案 §4](ROOT-CAUSE-AND-FIX-PLAN.md#4-验证与退出标准)的退出标准，不替换[既有实测记录](CANDIDATE-VERIFICATION.md)。本轮只用合成数据和隔离实例，不推送、不合并发布、不接触 `yaji-ga` 或生产流量。
+**状态：已实施（2026-12-03）。** 最终候选 `acee7b8` / `0.2.0-rc2.20261203`（archive `f9f0d4f5…`，head=19）已完成 AR-3/AR-4/AR-5/AR-6 修复与实镜像验收；汇总与残余见 [GA-CLOSEOUT-REPORT.md](GA-CLOSEOUT-REPORT.md)。`f5fccd1` / `24f74415…` 试点包和[独立复评](evidence-candidate/review/REVIEW.md)保留不变。本文不降低[主方案 §4](ROOT-CAUSE-AND-FIX-PLAN.md#4-验证与退出标准)退出标准；本轮只用合成数据和隔离实例，未推送、未合并发布、未接触 `yaji-ga` 或生产流量；部署/切流另行审批。
 
 ## 1. 先定交付环境和验收预算
 

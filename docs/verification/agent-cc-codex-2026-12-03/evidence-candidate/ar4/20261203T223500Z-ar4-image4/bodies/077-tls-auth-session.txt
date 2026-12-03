@@ -1,0 +1,1 @@
+{"csrfToken":null,"instance":{"id":"yaji-gapkg-61ff51f2","mode":"intranet","registrationEnabled":true,"ldapEnabled":false,"oidcEnabled":false,"previewEnabled":true,"publishReview":"auto"},"user":null}

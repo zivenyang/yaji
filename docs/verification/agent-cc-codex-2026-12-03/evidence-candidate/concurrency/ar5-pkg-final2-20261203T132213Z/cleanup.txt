@@ -1,0 +1,6 @@
+project=yaji-gapkg-00ce6034
+containers=0
+volumes=0
+networks=0
+edgeContainers=0
+packageStackDownExit=0

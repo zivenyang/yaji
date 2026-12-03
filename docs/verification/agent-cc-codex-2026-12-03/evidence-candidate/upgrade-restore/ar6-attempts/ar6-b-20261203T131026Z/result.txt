@@ -1,0 +1,49 @@
+# AR-6 恢复/切流隔离演练结果（candidate / b-20261203T131026Z）
+
+- 结论：**FAIL/BLOCKED**（退出码 1；未完成部分不得写成 PASS）
+- 包：`dist/yaji-release-0.2.0-rc2.20261203-arm64`（VERSION=0.2.0-rc2.20261203）
+- 隔离 project：source=`yaji-ar6b-src-8df725` restore=`yaji-ar6b-rest-b91365`
+- 失败现场：compose project 已由 trap 清理；日志保留在 logs/。
+
+## 最近命令日志
+```
+[2026-12-03T13:10:27Z] run candidate project=yaji-ar6b-src-8df725 restore=yaji-ar6b-rest-b91365
+[2026-12-03T13:10:27Z] bash dist/yaji-release-0.2.0-rc2.20261203-arm64/install.sh --env /tmp/ar6-drill-b-20261203T131026Z/source.env --project yaji-ar6b-src-8df725 --check
+PASS  install-source-check（exit 0）
+[2026-12-03T13:10:29Z] bash dist/yaji-release-0.2.0-rc2.20261203-arm64/install.sh --env /tmp/ar6-drill-b-20261203T131026Z/source.env --project yaji-ar6b-src-8df725
+PASS  install-source（exit 0）
+PASS  source 安装完成 head=19 appImage=sha256:9c9015112f89d4c0dbfc114d157c2edcc23bf767613cbbf4d0d73a572e4f7cb8
+PASS  候选包实际迁移 head=19（cutover 将使用 --schema head19）
+[2026-12-03T13:10:48Z] docker exec -e YAJI_DEV_PASSWORD=<redacted> yaji-ar6b-src-8df725-app-1 /app/yaji-seed
+PASS  seed yaji-ar6b-src-8df725
+[2026-12-03T13:10:49Z] python3 /Users/yangziwen/workspace/git/zivenyang/yaji/deploy/release/ar6-fixture.py bulk --env /tmp/ar6-drill-b-20261203T131026Z/source.env --state /tmp/ar6-drill-b-20261203T131026Z/state.json --evidence /Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-b-20261203T131026Z --works 200
+PASS  fixture-bulk（exit 0）
+[2026-12-03T13:12:03Z] python3 /Users/yangziwen/workspace/git/zivenyang/yaji/scripts/d3-http-probe.py off --meta /tmp/ar6-drill-b-20261203T131026Z/probe-meta.json --env /tmp/ar6-drill-b-20261203T131026Z/source.env --side source --state /tmp/ar6-drill-b-20261203T131026Z/probe-state.json --evidence /Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-b-20261203T131026Z --repo /Users/yangziwen/workspace/git/zivenyang/yaji
+[2026-12-03T13:12:03.351485Z] d3-http-probe off side=source pass=23 fail=0 evidence=docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-b-20261203T131026Z/feature-switch/off.json
+PASS  probe-off（exit 0）
+[2026-12-03T13:12:03Z] compose yaji-ar6b-src-8df725 /tmp/ar6-drill-b-20261203T131026Z/source.env dist/yaji-release-0.2.0-rc2.20261203-arm64 up -d --force-recreate app frontend
+PASS  recreate-flag-true-yaji-ar6b-src-8df725（exit 0）
+[2026-12-03T13:12:14Z] python3 /Users/yangziwen/workspace/git/zivenyang/yaji/scripts/d3-http-probe.py on --meta /tmp/ar6-drill-b-20261203T131026Z/probe-meta.json --env /tmp/ar6-drill-b-20261203T131026Z/source.env --side source --state /tmp/ar6-drill-b-20261203T131026Z/probe-state.json --evidence /Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-b-20261203T131026Z --repo /Users/yangziwen/workspace/git/zivenyang/yaji
+[2026-12-03T13:12:15.024809Z] d3-http-probe on side=source pass=6 fail=0 evidence=docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-b-20261203T131026Z/feature-switch/on.json
+PASS  probe-on（exit 0）
+[2026-12-03T13:12:15Z] compose yaji-ar6b-src-8df725 /tmp/ar6-drill-b-20261203T131026Z/source.env dist/yaji-release-0.2.0-rc2.20261203-arm64 up -d --force-recreate app frontend
+PASS  recreate-flag-false-yaji-ar6b-src-8df725（exit 0）
+[2026-12-03T13:12:26Z] python3 /Users/yangziwen/workspace/git/zivenyang/yaji/scripts/d3-http-probe.py off-again --meta /tmp/ar6-drill-b-20261203T131026Z/probe-meta.json --env /tmp/ar6-drill-b-20261203T131026Z/source.env --side source --state /tmp/ar6-drill-b-20261203T131026Z/probe-state.json --evidence /Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-b-20261203T131026Z --repo /Users/yangziwen/workspace/git/zivenyang/yaji
+[2026-12-03T13:12:27.088358Z] d3-http-probe off-again side=source pass=6 fail=0 evidence=docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-b-20261203T131026Z/feature-switch/off-again.json
+PASS  probe-off-again（exit 0）
+[2026-12-03T13:12:27Z] compose yaji-ar6b-src-8df725 /tmp/ar6-drill-b-20261203T131026Z/source.env dist/yaji-release-0.2.0-rc2.20261203-arm64 up -d --force-recreate app frontend
+PASS  recreate-flag-true-yaji-ar6b-src-8df725（exit 0）
+PASS  feature switch：默认关闭→启用→在途授权时关闭（23 项 probe 证据见 evidence）
+[2026-12-03T13:12:39Z] compose yaji-ar6b-src-8df725 /tmp/ar6-drill-b-20261203T131026Z/source.env dist/yaji-release-0.2.0-rc2.20261203-arm64 up -d --force-recreate app frontend
+PASS  recreate-manual-yaji-ar6b-src-8df725（exit 0）
+[2026-12-03T13:12:51Z] python3 /Users/yangziwen/workspace/git/zivenyang/yaji/deploy/release/ar6-fixture.py governance --env /tmp/ar6-drill-b-20261203T131026Z/source.env --state /tmp/ar6-drill-b-20261203T131026Z/state.json --evidence /Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-b-20261203T131026Z --put-grant
+PASS  fixture-governance（exit 0）
+[2026-12-03T13:12:54Z] bash dist/yaji-release-0.2.0-rc2.20261203-arm64/backup.sh --env /tmp/ar6-drill-b-20261203T131026Z/source.env --out /tmp/ar6-drill-b-20261203T131026Z/backup --project yaji-ar6b-src-8df725
+PASS  backup（exit 0）
+PASS  备份完成；停写窗口内写入尝试=61 接受=0（应用重启后已接受写入另行记为 RPO 丢失项=14）
+PASS  备份后受控业务写入 HTTP=201 id=wk_953t0b9ukvk08k4lqdd0（RPO 丢失项，不自动重做）
+[2026-12-03T13:13:19Z] python3 /Users/yangziwen/workspace/git/zivenyang/yaji/deploy/release/ar6-fixture.py changes --env /tmp/ar6-drill-b-20261203T131026Z/source.env --state /tmp/ar6-drill-b-20261203T131026Z/state.json --evidence /Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-b-20261203T131026Z --backup-meta /tmp/ar6-drill-b-20261203T131026Z/backup/metadata.json --changes-out /tmp/ar6-drill-b-20261203T131026Z/changes.json
+PASS  fixture-changes（exit 0）
+[2026-12-03T13:13:20Z] bash dist/yaji-release-0.2.0-rc2.20261203-arm64/restore.sh --env /tmp/ar6-drill-b-20261203T131026Z/restore.env --backup /tmp/ar6-drill-b-20261203T131026Z/backup --project yaji-ar6b-rest-b91365 --owner-cookie-file /tmp/ar6-drill-b-20261203T131026Z/owner-cookie.txt
+FAIL  restore-candidate（非零退出，见 logs/restore-candidate.log）
+```

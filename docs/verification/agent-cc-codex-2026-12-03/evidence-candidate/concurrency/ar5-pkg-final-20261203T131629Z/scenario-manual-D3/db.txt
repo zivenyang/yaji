@@ -1,0 +1,30 @@
+
+### read approval-apr_ej39608gfrhho66pklq0 rc=0 at=2026-12-03T13:17:18Z
+--sql--
+select status, coalesce(decision_reason,'') from approvals where id='apr_ej39608gfrhho66pklq0'
+--out--
+cancelled|作品已归档
+
+### read work-facts-wk_o40emkfqbv944i9l9jgg rc=0 at=2026-12-03T13:17:18Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_o40emkfqbv944i9l9jgg'
+--out--
+private|2026-12-03 13:17:18.473752+00|clear|ver_ff15sjl37jbv44q15as0|ver_ff15sjl37jbv44q15as0|0
+
+### read audit-success-c2e9493a41d1 rc=0 at=2026-12-03T13:17:18Z
+--sql--
+select count(*) from audit where action='approval.approve' and target_id='apr_ej39608gfrhho66pklq0' and result='success'
+--out--
+0
+
+### read audit-success-38c751d4c93b rc=0 at=2026-12-03T13:17:18Z
+--sql--
+select count(*) from audit where action='approval.approve' and target_id='apr_ej39608gfrhho66pklq0' and result='success'
+--out--
+0
+
+### read work-facts-wk_o40emkfqbv944i9l9jgg rc=0 at=2026-12-03T13:17:18Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_o40emkfqbv944i9l9jgg'
+--out--
+private|2026-12-03 13:17:18.473752+00|clear|ver_ff15sjl37jbv44q15as0|ver_ff15sjl37jbv44q15as0|0

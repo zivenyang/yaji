@@ -1,0 +1,6 @@
+startupProject=yaji-gapkg-00ce6034
+startupInstanceId=yaji-gapkg-00ce6034
+startupAppPort=51317
+startupDb=yaji
+migrationHeadCount=19/19
+seedUsers=3 seedWorks=16

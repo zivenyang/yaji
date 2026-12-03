@@ -1,0 +1,2 @@
+runId=ar3-cap-full-20261203T131031Z-capmain
+out=/Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/capacity/ar3-cap-full-20261203T131031Z/stack-capmain/attempt-1

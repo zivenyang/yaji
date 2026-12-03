@@ -1,0 +1,1 @@
+psql-fixture-write drop-ar5-triggers | rc=125

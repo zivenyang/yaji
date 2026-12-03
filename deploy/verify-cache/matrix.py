@@ -392,12 +392,15 @@ def wait_until_expiry(tag: str, src_paths: list[str], ttl: int) -> None:
         if t0 is None:
             continue
         remaining = max(remaining, (t0 + ttl) - now)
+    remaining = max(0.0, remaining)
     note("WINDOW-%s" % tag,
          "治理拒绝后旧缓存窗口上限 %ds；实测距上次预热剩余 %.1fs（缓存可能继续提供旧 200，边界见 summary.md）"
-         % (ttl, max(0.0, remaining)))
-    if remaining > 0:
-        log_cmd("wait TTL %s: sleep %.1fs（按 origin max-age=%ds，不放宽）" % (tag, remaining + WAIT_PAD, ttl))
-        time.sleep(remaining + WAIT_PAD)
+         % (ttl, remaining))
+    # 即使 remaining=0（预热后已耗时接近 TTL），也至少等待 TTL 边界余量：
+    # nginx 以秒粒度判断新鲜度，边界时刻仍可能命中。
+    sleep_for = remaining + WAIT_PAD
+    log_cmd("wait TTL %s: sleep %.1fs（按 origin max-age=%ds，不放宽）" % (tag, sleep_for, ttl))
+    time.sleep(sleep_for)
 
 
 def parse_state(path: str) -> dict[str, str]:

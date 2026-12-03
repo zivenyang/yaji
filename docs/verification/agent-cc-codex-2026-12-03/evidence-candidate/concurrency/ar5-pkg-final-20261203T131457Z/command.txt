@@ -1,0 +1,2 @@
+phase-auto | python3 /var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ar5/ar5-pkg-final-20261203T131457Z/run/harness.py --phase auto | exit=1 | at=2026-12-03T13:15:38Z
+phase-manual | python3 /var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ar5/ar5-pkg-final-20261203T131457Z/run/harness.py --phase manual | exit=1 | at=2026-12-03T13:15:42Z

@@ -1,0 +1,67 @@
+{
+  "cutoverId": "ar6-drill-20261203T132021Z",
+  "backup": {
+    "postgresDumpSha256": "c654925199321ec0e1024dfd9aa80dbca0095d075415e308830c2b4b4b2253fd",
+    "rustfsDataSha256": "454ab83771ced4425a5284428f5ecb82c75c42a81744d2e7345af5a8d963d7ad",
+    "migrationHead": 16,
+    "createdAt": "2026-12-03T13:20:03Z"
+  },
+  "reconciliation": {
+    "scope": "works/versions/users/approvals/sessions/oauth/tickets/uploads",
+    "recordsSource": "独立审计 audit 表（备份点后）+ 变更单 AR6-DRILL-CHG",
+    "missingRecords": false,
+    "verifiedZeroChanges": false,
+    "evidenceRefs": [
+      "audit:24 rows after 2026-12-03T13:20:03Z",
+      "change-ticket:AR6-DRILL-CHG"
+    ],
+    "unresolvedOperations": [
+      {
+        "operationId": "op_ar6_outcome_unknown_fixture",
+        "reason": "模拟响应丢失/结果不明：只登记待对账，不自动补做"
+      }
+    ]
+  },
+  "changes": [
+    {
+      "kind": "work_takedown",
+      "workId": "wk_seedcityindex",
+      "reason": "AR-6 备份后下架"
+    },
+    {
+      "kind": "work_private",
+      "workId": "wk_seedpalettelab",
+      "reason": "AR-6 备份后转私"
+    },
+    {
+      "kind": "work_download_disabled",
+      "workId": "wk_seedtrailspa",
+      "reason": "AR-6 备份后关下载"
+    },
+    {
+      "kind": "version_withdraw",
+      "versionId": "ver_seedridgev120",
+      "reason": "AR-6 备份后撤回"
+    },
+    {
+      "kind": "version_takedown",
+      "versionId": "ver_seedridgev130",
+      "reason": "AR-6 备份后隔离"
+    },
+    {
+      "kind": "user_disable",
+      "userId": "usr_seedmingjing",
+      "reason": "AR-6 备份后停用"
+    },
+    {
+      "kind": "admin_demote",
+      "userId": "usr_t5lo6p450igh93t8lgd0",
+      "reason": "AR-6 备份后管理员降权"
+    },
+    {
+      "kind": "approval_cancel",
+      "approvalId": "apr_26a66mqdffq72poro860",
+      "reason": "AR-6 备份后撤销审批"
+    }
+  ]
+}

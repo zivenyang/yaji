@@ -24,7 +24,11 @@
 #                  临界合法包），跳过 floor/cap 预算钳位栈（聚焦证据，不替代完整运行）
 #     --soak-seconds N 长稳时长（默认 0=不跑，记 NOTE；CAP_SOAK_SECONDS 亦可）
 #   环境变量：CAP_BG_WAIT（后台复扫等待预算秒，默认 75）、CAP_RECLAIM_UNKNOWN
-#             （默认 1：用 docker pause 注入「删除结果不明」；0=关闭）。
+#             （默认 1：用 docker pause 注入「删除结果不明」；0=关闭）、
+#             CAP_TREE_SHA_OVERRIDE（仅用于并行开发时固定产品树 diff）。
+#   绑定口径：BIND-TREE 严格绑定 backend/scripts/deploy/docker-compose.yml 的未提交 diff；
+#             三套栈必须完全一致；另核对三套栈的 yajid 二进制 SHA-256 一致（BIND-BINARY，
+#             最强构建一致性证据）。BIND-DEPLOY/BIND-TEST-SCRIPTS 为子集信息性检查。
 #
 # 退出码：0 无 FAIL（NOTE 允许）；1 存在 FAIL；2 前置/栈启动失败。
 # SKIP/NOTE/FAIL 一律不写 PASS。证据只含聚合/脱敏数据；PUT 授权、OAuth token、
@@ -67,8 +71,15 @@ COMMANDS="$OUT/commands.log"
 GIT_SHA="${CAP_GIT_SHA:-$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)}"
 GIT_DIRTY="$(git -C "$ROOT" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
 if [[ -n "${CAP_GIT_DIRTY:-}" ]]; then GIT_DIRTY="$CAP_GIT_DIRTY"; fi
-TREE_DIFF_SHA="${CAP_TREE_SHA_OVERRIDE:-$(git -C "$ROOT" diff HEAD -- backend scripts deploy docker-compose.yml ':!docs/verification' 2>/dev/null | shasum -a 256 | awk '{print $1}')}"
-export TREE_DIFF_SHA
+# 产品树绑定（严格口径，保持原语义）：BIND-TREE 绑定 backend + scripts + deploy +
+# docker-compose.yml 的未提交 diff（排除 docs/verification）；三套栈必须完全一致。
+# deploy/ 与 scripts/ 的子集 sha 另存为独立字段/证据；三栈 yajid 二进制 SHA-256 必须
+# 完全一致（BIND-BINARY），这是“同一产品构建”的最强证据。
+PRODUCT_TREE_DIFF_SHA="${CAP_TREE_SHA_OVERRIDE:-$(git -C "$ROOT" diff HEAD -- backend scripts deploy docker-compose.yml ':!docs/verification' 2>/dev/null | shasum -a 256 | awk '{print $1}')}"
+DEPLOY_TREE_DIFF_SHA="$(git -C "$ROOT" diff HEAD -- deploy ':!docs/verification' 2>/dev/null | shasum -a 256 | awk '{print $1}')"
+TEST_SCRIPTS_DIFF_SHA="$(git -C "$ROOT" diff HEAD -- scripts ':!docs/verification' 2>/dev/null | shasum -a 256 | awk '{print $1}')"
+TREE_DIFF_SHA="$PRODUCT_TREE_DIFF_SHA"
+export TREE_DIFF_SHA PRODUCT_TREE_DIFF_SHA DEPLOY_TREE_DIFF_SHA TEST_SCRIPTS_DIFF_SHA
 HOST_DESC="$(uname -srm)"
 CPU_COUNT="$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo unknown)"
 MEM_BYTES="$(sysctl -n hw.memsize 2>/dev/null || echo unknown)"
@@ -1628,7 +1639,11 @@ def write_results(results):
     s = summarize()
     results["latency"] = s
     results["gitSha"] = GIT_SHA
-    results["worktreeDiffSha"] = os.environ.get("CAP_TREE_SHA", "")
+    results["worktreeDiffSha"] = os.environ.get("CAP_TREE_SHA", "")  # 兼容字段=产品树
+    results["worktreeProductDiffSha"] = os.environ.get("CAP_TREE_SHA", "")
+    results["worktreeDeployDiffSha"] = os.environ.get("CAP_DEPLOY_SHA", "")
+    results["worktreeTestScriptsDiffSha"] = os.environ.get("CAP_SCRIPTS_SHA", "")
+    results["yajidBinarySha256"] = os.environ.get("CAP_BIN_SHA", "")
     results["mode"] = MODE
     results["baseUrl"] = BASE
     results["instanceId"] = os.environ.get("GA_INSTANCE_ID", "")
@@ -1905,22 +1920,42 @@ def main():
         if r and r.get("gitSha"):
             sha_seen.add(r["gitSha"])
     run_stacks = sum(1 for r in (main_res, floor_res, cap_res) if r)
-    if EXPECTED_SHA and sha_seen and sha_seen == {EXPECTED_SHA}:
+    stacks_with_sha = sum(1 for r in (main_res, floor_res, cap_res) if r and r.get("gitSha"))
+    if EXPECTED_SHA and sha_seen and sha_seen == {EXPECTED_SHA} and stacks_with_sha == run_stacks:
         add("PASS", "BIND-SHA", f"{run_stacks} 个运行栈绑定同一 git SHA={EXPECTED_SHA[:12]}")
-        if len(sha_seen) != run_stacks:
-            add("FAIL", "BIND-SHA", f"运行栈数量与绑定 SHA 数量不一致 stacks={run_stacks} shas={sorted(sha_seen)}")
+    elif EXPECTED_SHA and stacks_with_sha != run_stacks:
+        add("FAIL", "BIND-SHA", f"运行栈数量与绑定 SHA 数量不一致 stacks={run_stacks} bound={stacks_with_sha} shas={sorted(sha_seen)}")
     elif EXPECTED_SHA and not sha_seen:
         add("FAIL", "BIND-SHA", "缺少运行绑定的 git SHA")
     else:
         add("FAIL", "BIND-SHA", f"git SHA 不一致或缺失 expected={EXPECTED_SHA[:12]} seen={sorted(sha_seen)}")
 
-    tree_shas = {r.get("worktreeDiffSha") for r in (main_res, floor_res, cap_res) if r}
+    tree_shas = {r.get("worktreeProductDiffSha") or r.get("worktreeDiffSha") for r in (main_res, floor_res, cap_res) if r}
     tree_shas.discard("")
     if len(tree_shas) == 1:
         ts = next(iter(tree_shas))
-        add("PASS", "BIND-TREE", f"{run_stacks} 个运行栈绑定同一产品树 diff sha={ts[:12]}（HEAD + 未提交产品代码改动）")
+        add("PASS", "BIND-TREE", f"{run_stacks} 个运行栈绑定同一产品树 diff sha={ts[:12]}（backend/scripts/deploy/docker-compose.yml；HEAD + 未提交产品改动）")
     else:
-        add("FAIL", "BIND-TREE", f"产品树 diff sha 不一致/缺失（并行改动会改变构建）：{sorted(tree_shas)}")
+        add("FAIL", "BIND-TREE", f"产品树 diff sha 不一致/缺失（并行改动会改变构建/测试脚本）：{sorted(tree_shas)}")
+    bin_shas = {r.get("yajidBinarySha256") for r in (main_res, floor_res, cap_res) if r}
+    bin_shas.discard("")
+    if len(bin_shas) == 1:
+        bs = next(iter(bin_shas))
+        add("PASS", "BIND-BINARY", f"{run_stacks} 个运行栈的 yajid 二进制 SHA-256 一致：{bs[:16]}…")
+    else:
+        add("FAIL", "BIND-BINARY", f"yajid 二进制 SHA 不一致/缺失：{sorted(bin_shas)}")
+    deploy_shas = {r.get("worktreeDeployDiffSha") for r in (main_res, floor_res, cap_res) if r}
+    deploy_shas.discard("")
+    if len(deploy_shas) <= 1:
+        add("PASS", "BIND-DEPLOY", "deploy/ 部署/恢复脚本 diff sha 在三栈一致")
+    else:
+        add("NOTE", "BIND-DEPLOY", f"并发 agent 运行期间修改了 deploy/ 非构建输入脚本，三栈 deploy diff 不一致：{sorted(x[:12] for x in deploy_shas)}（不改变 yajid 二进制；BIND-TREE/BIND-BINARY 已严格绑定产品）")
+    script_shas = {r.get("worktreeTestScriptsDiffSha") for r in (main_res, floor_res, cap_res) if r}
+    script_shas.discard("")
+    if len(script_shas) <= 1:
+        add("PASS", "BIND-TEST-SCRIPTS", "非发行测试脚本 scripts/* diff sha 在三栈一致")
+    else:
+        add("NOTE", "BIND-TEST-SCRIPTS", f"并发 agent 运行期间修改了非发行测试脚本，三栈 scripts diff 不一致：{sorted(x[:12] for x in script_shas)}（不改变产品构建；BIND-TREE/BIND-BINARY 已严格绑定产品）")
 
     metrics = {}
     if not main_res:
@@ -2201,7 +2236,9 @@ def main():
     L.append(f"- **绑定 git SHA：** `{EXPECTED_SHA}`（快照/绑定 HEAD 构建；工作树产品 diff 见下行；不得外推为生产容量承诺）")
     L.append(f"- **宿主：** {os.environ.get('HOST_DESC', '')}，CPU={os.environ.get('CPU_COUNT', '')}，"
              f"内存={os.environ.get('MEM_BYTES', '')} bytes，docker={os.environ.get('DOCKER_VER', '')}，`{os.environ.get('PY_VER', '')}`")
-    L.append(f"- **工作树：** dirtyFiles={os.environ.get('GIT_DIRTY', '')}；productTreeDiffSha={os.environ.get('TREE_DIFF_SHA', '')}（构建绑定 HEAD+未提交产品代码 diff，避免并行改动混淆）")
+    L.append(f"- **工作树：** dirtyFiles={os.environ.get('GIT_DIRTY', '')}；productTreeDiffSha={os.environ.get('PRODUCT_TREE_DIFF_SHA', os.environ.get('TREE_DIFF_SHA', ''))}；"
+             f"deployDiffSha={os.environ.get('DEPLOY_TREE_DIFF_SHA', '')}；testScriptsDiffSha={os.environ.get('TEST_SCRIPTS_DIFF_SHA', '')}"
+             "（BIND-TREE 严格绑定 backend/scripts/deploy/docker-compose.yml；另以三栈 yajid 二进制 SHA 一致证明同一产品构建）")
     L.append(f"- **运行模式：** focus={os.environ.get('CAP_FOCUS', '') or 'full'}；soakSeconds={os.environ.get('CAP_SOAK_SECONDS', '0')}；"
              f"reclaimUnknownInjection={os.environ.get('CAP_RECLAIM_UNKNOWN', '1')}；bgWaitSec={os.environ.get('CAP_BG_WAIT', '75')}")
     L.append("- **环境：** 每个变量各起一套独立 compose project（独立 PG/RustFS/卷/随机端口/独立库桶，put_grant=true）；"
@@ -2311,16 +2348,20 @@ _start_stack_once() {
     return 2
   fi
   CURRENT_STATE="$state"; CURRENT_ROLE="$role"
-  if [[ -n "${CAP_TREE_SHA_OVERRIDE:-}" ]]; then
-    CURRENT_TREE_SHA="$CAP_TREE_SHA_OVERRIDE"
-  else
-    CURRENT_TREE_SHA="$(git -C "$ROOT" diff HEAD -- backend scripts deploy docker-compose.yml ':!docs/verification' 2>/dev/null | shasum -a 256 | awk '{print $1}')"
-  fi
   set -a
   # shellcheck disable=SC1090
   source "$state"
   set +a
   CURRENT_PROJECT="$GA_PROJECT"
+  # 绑定信息必须在 source state 之后计算（GA_BIN_DIR/GA_PROJECT 来自 state）。
+  if [[ -n "${CAP_TREE_SHA_OVERRIDE:-}" ]]; then
+    CURRENT_TREE_SHA="$CAP_TREE_SHA_OVERRIDE"
+  else
+    CURRENT_TREE_SHA="$(git -C "$ROOT" diff HEAD -- backend scripts deploy docker-compose.yml ':!docs/verification' 2>/dev/null | shasum -a 256 | awk '{print $1}')"
+  fi
+  CURRENT_DEPLOY_SHA="$(git -C "$ROOT" diff HEAD -- deploy ':!docs/verification' 2>/dev/null | shasum -a 256 | awk '{print $1}')"
+  CURRENT_SCRIPTS_SHA="$(git -C "$ROOT" diff HEAD -- scripts ':!docs/verification' 2>/dev/null | shasum -a 256 | awk '{print $1}')"
+  CURRENT_BIN_SHA="$(shasum -a 256 "${GA_BIN_DIR:-}/yajid" 2>/dev/null | awk '{print $1}')"
   printf '%s\n' "$GA_S3_SECRET_KEY" "$GA_S3_ACCESS_KEY" "$GA_SESSION_SECRET" "$GA_DEV_PASSWORD" >>"$SECRETS"
   python3 -c 'import sys,urllib.parse;print(urllib.parse.urlparse(sys.argv[1]).password or "")' "$GA_DATABASE_URL" >>"$SECRETS" 2>/dev/null || true
   {
@@ -2329,6 +2370,9 @@ _start_stack_once() {
     echo "migrationHead=$GA_MIGRATION_HEAD users=$GA_SEED_USERS works=$GA_SEED_WORKS"
     echo "budgetEnv=$(printf '%s' "${envs[*]:-default(256MiB)}")"
     echo "productTreeDiffSha=$CURRENT_TREE_SHA"
+    echo "deployDiffSha=$CURRENT_DEPLOY_SHA"
+    echo "testScriptsDiffSha=$CURRENT_SCRIPTS_SHA"
+    echo "yajidBinarySha256=$CURRENT_BIN_SHA"
   } >"$OUT/logs/stack-$role.meta"
   return 0
 }
@@ -2395,6 +2439,8 @@ run_driver() {
   CAP_DB_NAME="$(dbname_of "${GA_DATABASE_URL:-}")" \
   CAP_FOCUS="$FOCUS" CAP_SOAK_SECONDS="$SOAK_SECONDS" CAP_BG_WAIT="$BG_WAIT" \
   CAP_RECLAIM_UNKNOWN="${CAP_RECLAIM_UNKNOWN:-1}" \
+  CAP_DEPLOY_SHA="${CURRENT_DEPLOY_SHA:-}" CAP_SCRIPTS_SHA="${CURRENT_SCRIPTS_SHA:-}" \
+  CAP_BIN_SHA="${CURRENT_BIN_SHA:-}" \
   GA_BASE_URL="$GA_BASE_URL" GA_DEV_PASSWORD="$GA_DEV_PASSWORD" GA_YAJID_PID="$GA_YAJID_PID" \
   GA_PG_CONTAINER="$GA_PG_CONTAINER" GA_S3_CONTAINER="$GA_S3_CONTAINER" GA_BIN_DIR="$GA_BIN_DIR" \
   GA_INSTANCE_ID="$GA_INSTANCE_ID" GA_DATABASE_URL="$GA_DATABASE_URL" GA_S3_ENDPOINT="$GA_S3_ENDPOINT" \
@@ -2426,9 +2472,9 @@ wait_tree_stable() {
   return 1
 }
 if wait_tree_stable; then
-  say "产品树已稳定：diffSha=$TREE_DIFF_SHA"
+  say "产品树已稳定：productDiffSha=$TREE_DIFF_SHA testScriptsDiffSha=$TEST_SCRIPTS_DIFF_SHA"
 else
-  say "产品树在 60s 内仍变化（并行改动）：diffSha=$TREE_DIFF_SHA；BIND-TREE 可能失败"
+  say "产品树在 60s 内仍变化（并行改动）：productDiffSha=$TREE_DIFF_SHA；BIND-TREE 可能失败"
 fi
 record "tree-stable" "$?" "等待产品树稳定（HEAD + 未提交产品代码）"
 

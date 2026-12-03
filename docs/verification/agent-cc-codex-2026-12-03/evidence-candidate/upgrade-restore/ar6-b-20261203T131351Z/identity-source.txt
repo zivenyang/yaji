@@ -1,0 +1,5 @@
+project=yaji-ar6b-src-2b2441
+label=source
+migrationHead=19
+appImageId=sha256:9c9015112f89d4c0dbfc114d157c2edcc23bf767613cbbf4d0d73a572e4f7cb8
+version=0.2.0-rc2.20261203

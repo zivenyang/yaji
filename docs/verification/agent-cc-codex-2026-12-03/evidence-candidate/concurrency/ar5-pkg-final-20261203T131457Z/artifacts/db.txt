@@ -1,0 +1,24 @@
+
+### fixture-write drop-ar5-triggers rc=125 at=2026-12-03T13:14:59Z
+--sql--
+drop trigger if exists yaji_ar5_reject_closed on notifications;
+     drop function if exists yaji_ar5_reject_closed();
+     drop trigger if exists yaji_ar5_sleep_approve on approvals
+--out--
+unknown shorthand flag: 'T' in -T
+
+Usage:  docker exec [OPTIONS] CONTAINER COMMAND [ARG...]
+
+Run 'docker exec --help' for more information
+
+### fixture-write drop-ar5-triggers rc=125 at=2026-12-03T13:15:44Z
+--sql--
+drop trigger if exists yaji_ar5_reject_closed on notifications;
+     drop function if exists yaji_ar5_reject_closed();
+     drop trigger if exists yaji_ar5_sleep_approve on approvals
+--out--
+unknown shorthand flag: 'T' in -T
+
+Usage:  docker exec [OPTIONS] CONTAINER COMMAND [ARG...]
+
+Run 'docker exec --help' for more information

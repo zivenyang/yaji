@@ -1,0 +1,60 @@
+
+### read work-facts-wk_554dpk7juj8bmvovobbg rc=0 at=2026-12-03T13:17:16Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_554dpk7juj8bmvovobbg'
+--out--
+private||clear|ver_41gh2gm02kck007moiag|ver_41gh2gm02kck007moiag|0
+
+### read approval-apr_tcnsp4p8hkkv4cgak2fg rc=0 at=2026-12-03T13:17:16Z
+--sql--
+select status, coalesce(decision_reason,'') from approvals where id='apr_tcnsp4p8hkkv4cgak2fg'
+--out--
+pending|
+
+### read approval-apr_tcnsp4p8hkkv4cgak2fg rc=0 at=2026-12-03T13:17:16Z
+--sql--
+select status, coalesce(decision_reason,'') from approvals where id='apr_tcnsp4p8hkkv4cgak2fg'
+--out--
+consumed|AR5 并发验证审批理由
+
+### read work-facts-wk_554dpk7juj8bmvovobbg rc=0 at=2026-12-03T13:17:16Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_554dpk7juj8bmvovobbg'
+--out--
+public||clear|ver_41gh2gm02kck007moiag|ver_41gh2gm02kck007moiag|1
+
+### read audit-success-dd45bb4f28fc rc=0 at=2026-12-03T13:17:16Z
+--sql--
+select count(*) from audit where action='approval.approve' and target_id='apr_tcnsp4p8hkkv4cgak2fg' and result='success'
+--out--
+1
+
+### read audit-success-8dc2218a4322 rc=0 at=2026-12-03T13:17:16Z
+--sql--
+select count(*) from audit where action='approval.approve' and target_id='apr_tcnsp4p8hkkv4cgak2fg' and result='success'
+--out--
+1
+
+### read audit-success-065957d5afe2 rc=0 at=2026-12-03T13:17:16Z
+--sql--
+select count(*) from audit where action='approval.approve' and target_id='apr_tcnsp4p8hkkv4cgak2fg' and result='success'
+--out--
+1
+
+### read audit-success-4bba114cbc8a rc=0 at=2026-12-03T13:17:16Z
+--sql--
+select count(*) from audit where action='approval.approve' and target_id='apr_tcnsp4p8hkkv4cgak2fg' and result='success'
+--out--
+1
+
+### read pending-approvals-wk_554dpk7juj8bmvovobbg rc=0 at=2026-12-03T13:17:16Z
+--sql--
+select count(*) from approvals where target_id='wk_554dpk7juj8bmvovobbg' and status='pending'
+--out--
+0
+
+### read pending-approvals-wk_554dpk7juj8bmvovobbg rc=0 at=2026-12-03T13:17:16Z
+--sql--
+select count(*) from approvals where target_id='wk_554dpk7juj8bmvovobbg' and status='pending'
+--out--
+0

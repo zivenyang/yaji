@@ -21,9 +21,34 @@ bash scripts/ar4-cache-matrix.sh --yajid-binary /path/to/yajid --expect-head "$(
 bash scripts/ar4-cache-matrix.sh --keep
 ```
 
-脚本启动独立 `ga-isolated-stack`（PG + RustFS + 当前工作树/指定二进制 yajid，随机端口/库/桶/卷）
-与独立 TLS/缓存 compose project（自签 CA 仅存 /tmp），以真实 HTTPS 入口执行矩阵；
-结束后 `down -v` 并核对无容器/卷/网络/端口残留。退出码：`0 PASS / 1 FAIL / 2 BLOCKED / 3 夹具失败`。
+**实际解包镜像模式**（task-6：AR-4 收敛到真实镜像证据）：
+
+```bash
+# 1) 用发行包内实际镜像起独立包栈（自签 TLS edge + 随机端口/独立卷/库/桶）
+bash scripts/ga-closeout/package-stack.sh up \
+  --package dist/yaji-release-0.2.0-rc2.20261203-arm64 \
+  --run-id 20261203T223000Z-ar4pkg4          # 输出 STATE_FILE=<state.env>
+
+# 2) 在该包栈之前叠加真实 TLS edge + nginx proxy_cache 共享缓存层并跑同一矩阵
+bash scripts/ar4-cache-matrix.sh \
+  --package-state <STATE_FILE> \
+  --expect-package-sha f9f0d4f5ad81ea6def32b1df3677ae8b294c00ab66a0c9a436902cfb0abac4af \
+  --run-id 20261203T225000Z-ar4-image5
+```
+
+`--package-state` 模式跳过自建 `ga-isolated-stack`/工作树 yajid：先校验包 `VERSION`
+（`git_commit`/`git_dirty`/arch）、tar.gz SHA-256、`images.manifest.tsv` 与实际运行容器的
+image ID、迁移 head=19、seed 计数与实例 ID，然后复用包栈的 app/frontend/preview 宿主端口；
+矩阵仍由本脚本提供 TLS edge + `proxy_cache` 共享缓存（`deploy/verify-cache` 不随发行包发布，
+属于计划部署的缓存层夹具）。为覆盖对象桶匿名拒绝/缺失损坏，脚本在包栈私网内起一个
+nginx stream 代理到 rustfs:9000（只发布 127.0.0.1 随机端口，结束删除）；源站不可达阶段
+停止包栈 frontend 入口（秒级、app/DB 保持运行），恢复后按权威精确版结果重新取字节；
+结束同时 `package-stack.sh down` 清理实际镜像 project/卷/网络/runtime。
+
+源码/二进制模式会启动独立 `ga-isolated-stack`（PG + RustFS + 当前工作树/指定二进制 yajid，
+随机端口/库/桶/卷）与独立 TLS/缓存 compose project（自签 CA 仅存 /tmp），
+结束后 `down -v` 并核对无容器/卷/网络/端口残留。
+退出码：`0 PASS / 1 FAIL / 2 BLOCKED / 3 夹具失败`。
 
 ## 2. 关键 run
 
@@ -31,13 +56,19 @@ bash scripts/ar4-cache-matrix.sh --keep
 |---|---|---|
 | `20261203T130500Z-ar4-fifth` | **FAIL**（PASS=243 FAIL=13 NOTE=15） | 修复前证据：api 错误响应公共缓存头导致共享缓存缓存 404/500；`defects.md` 记录缺陷与最小修复点。 |
 | `20261203T134000Z-ar4-final` | **PASS**（PASS=243 / FAIL=0 / SKIP=0 / NOTE=15） | 产品修复后最终矩阵：拒绝响应不落缓存、恢复后 200、别名 308 private,no-store、源站恢复/拒绝语义。 |
-| `20261203T135500Z-ar4-package` | **PASS**（同检查集） | `--package` 复跑钩子验证：以解包目录布局（`bin/yajid`）启动外部二进制，`env.txt` 绑定 `yajidSource=external` 与 sha256。该次二进制由当前工作树构建后放入包布局，用于证明复跑路径与产物绑定；**最终 RC 冻结后需用真实解包镜像再跑一次同命令**。 |
+| `20261203T135500Z-ar4-package` | **PASS**（同检查集） | `--package` 复跑钩子验证：以解包目录布局（`bin/yajid`）启动外部二进制，`env.txt` 绑定 `yajidSource=external` 与 sha256（源码构建产物，非发行镜像）。 |
+| `20261203T225000Z-ar4-image5` | **PASS**（PASS=248 / FAIL=0 / SKIP=0 / NOTE=15） | **最终实际解包镜像证据**：冻结提交 `acee7b8`、发行包 `0.2.0-rc2.20261203`（archive SHA-256 `f9f0d4f5…`、head=19）。`env.txt`/`package/running-images.txt` 绑定 app image ID `sha256:9c9015…`、frontend image ID `sha256:805dab…`、postgres/rustfs 实际 image ID 与 `images.manifest.tsv` 一致；`env.txt` 绑定脚本/驱动 SHA；矩阵在其 TLS/缓存入口实测，包栈与缓存 project 清理均为 PASS。 |
+| `20261203T223500Z-ar4-image4` | PASS（同检查集） | 同一矩阵的较早实际镜像 run（脚本修订前的 cleanup 证据拷贝缺陷，结果一致）；仅作对照，以 `*-image5` 为准。 |
 
 修复内容、文件/行与回归命令见 [`FIXES.md`](FIXES.md)。
 
-> 更早的 run（`*-first` / `*-second` / `*-third` / `*-fourth-INVALID`）是脚本/夹具开发迭代，
-> 不用于验收结论；`*-fourth-INVALID` 是脚本中止时旧 finalize 误写 PASS 的无效产物
-> （finalize 已加“矩阵未执行 → BLOCKED”守卫），勿引用其 result.txt。
+> 更早的 run（`*-first` / `*-second` / `*-third` / `*-fourth-INVALID` / `*-image1` /
+> `*-image2` / `*-image3`）是脚本/夹具开发迭代，不用于验收结论；`*-image4` 与最终
+> `*-image5` 结果一致，但 image5 绑定了最终脚本 SHA 与完整清理证据：
+> `*-fourth-INVALID` 是脚本中止时旧 finalize 误写 PASS 的无效产物（finalize 已加
+> “矩阵未执行 → BLOCKED”守卫）；image1 在包栈前置阶段中止；image2/image3 因 TTL 边界
+> 与源站故障注入时序（stop 过慢）导致 K 阶段 FAIL，已修复为“按 origin 不可达快速注入 +
+> 固定 TTL 边界余量”后得到 image4/image5 PASS。请只引用 `*-final` / `*-image5`。
 
 ## 3. 证据内容
 
@@ -56,7 +87,10 @@ bash scripts/ar4-cache-matrix.sh --keep
 - `cleanup.log`：隔离 project/卷/网络/端口清理与残留核对；
 - `go-tests/run.log` + `command.log`：受影响包与 api AR-4 回归（隔离 PG/RustFS，含 `-v` 实际用例）；
 - `env.txt`：脱敏环境（git HEAD、脚本/驱动 SHA、yajid SHA、迁移 head、镜像/配置摘要、端口）；
-- `defects.md`：仅修复前 run 生成（存在失败的产品缺陷时）。
+- `defects.md`：仅失败 run 生成（存在失败的产品缺陷时）；
+- `package/`（实际解包镜像 run）：`VERSION`、`images.manifest.tsv`、`SHA256SUMS`、
+  `package-identity.txt`（包栈身份）、`running-images.txt`（manifest vs 实际容器 image ID）、
+  `identity-summary.txt`（归档 SHA/commit/head/镜像 ID/PASS 计数汇总）。
 
 ## 4. 已声明的边界（NOTE）
 
@@ -71,6 +105,9 @@ bash scripts/ar4-cache-matrix.sh --keep
   仍可能 502；矩阵在窗口内重试至权威精确版 200（`K-UPSTREAM-FAIL-WINDOW`）。
 - **不可即时撤回**：共享缓存窗口内的在途响应与已下载文件无法追回；旧票据在治理撤销后停止兑换，
   但不承诺已取走字节不可读。镜像/离线窗口与 `STALE_MAX` 语义见 `mirror-live-final` 证据。
+- **实际镜像模式的源站故障注入**：停止包栈 frontend 入口（nginx 秒级停止，app/DB 保持运行），
+  使缓存回源路径连接失败；这与“源站不可达”的缓存语义一致，且避免 app 优雅停机耗时吞掉 60s
+  缓存 TTL 观测窗口（`K-ORIGIN-DOWN`/`K-FRESH-*`/`K-POST-TTL-*` 均实测）。
 - **匿名对象桶**：RustFS bucket 私有，匿名 GET/HEAD/List 均拒绝；损坏/缺失对象仅对隔离 bucket 合成并恢复。
 
 ## 5. 与既有证据的关系

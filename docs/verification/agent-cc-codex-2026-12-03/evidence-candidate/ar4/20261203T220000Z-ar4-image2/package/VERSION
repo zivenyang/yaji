@@ -1,0 +1,7 @@
+version=0.2.0-rc2.20261203
+arch=linux/arm64
+build_mode=build
+git_commit=acee7b8e1cce692f7e7c537a6bbf78689f88fbfa
+git_dirty=0
+built_at=2026-12-03T12:47:55Z
+compose_sha256=5815cb3a4edead38922c6f78d8fa78f8e7ab46afb713cc4f5f42806a235460fe

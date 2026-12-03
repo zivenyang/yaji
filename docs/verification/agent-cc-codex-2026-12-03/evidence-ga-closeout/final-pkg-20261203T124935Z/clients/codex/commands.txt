@@ -1,0 +1,221 @@
+[001] MCP yaji:yaji_whoami args={}
+[002] BASH Bash command=/bin/bash -c "set -euo pipefail
+umask 077
+pwd
+ls -la
+mkdir -p pkg-v100
+cat >pkg-v100/index.html <<'HTML'
+<"'!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>雅集发布手记</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header><h1>雅集发布手记</h1></header>
+  <main>
+    <p>这个小站记录离线站点包的版本变化。</p>
+    <section id="release-notes" aria-labelledby="release-title">
+      <h2 id="release-title">发布说明</h2>
+      <p>v1.0.0：首个可离线浏览的版本。</p>
+    </section>
+  </main>
+</body>
+</html>
+HTML
+cat >pkg-v100/style.css <<'"'CSS'
+body { max-width: 42rem; margin: 2rem auto; padding: 0 1rem; font: 1.1rem/1.6 system-ui, sans-serif; color: #20242a; background: #fff; }
+h1, h2 { line-height: 1.25; }
+a { color: #154b83; }
+a:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+CSS
+cat >pkg-v100/README.md <<'MD'
+# 雅集发布手记 · v1.0.0
+
+用浏览器打开根目录的 "'`index.html` 即可阅读发布说明。样式来自同目录的 `style.css`，不需要联网。
+MD
+cd pkg-v100
+zip -X -q ../package-v1.0.0.zip README.md index.html style.css
+unzip -l ../package-v1.0.0.zip
+unzip -tq ../package-v1.0.0.zip
+cd ..
+python3 - <<'"'PY'
+from pathlib import Path
+from zipfi
+…<truncated 414 chars>
+[003] MCP yaji:yaji_create_work args={"title": "GA Closeout codex 20261203T205000", "kind": "site", "summary": "离线发布手记站点，用于实测 ZIP 整包和分片发布、固定版本匿名下载，以及关联修复版本关闭 Issue。", "idempotency_key": "codex-20261203T205000-create-work"}
+[004] MCP yaji:yaji_create_upload args={"filename": "package-v1.0.0.zip", "size": 1031, "sha256": "8586e6a6e6f26c00ecc622646fbab021827e357833a4397edb728600069cb776", "mode": "single", "transferMode": "put_grant", "idempotency_key": "codex-20261203T205000-create-upload-v100"}
+[005] BASH Bash command=/bin/bash -c "set -euo pipefail
+python3 - <<'PY'
+import json
+from pathlib import Path
+p=Path('raw.jsonl')
+for line in p.open():
+    try: rec=json.loads(line)
+    except ValueError: continue
+    item=rec.get('item') or {}
+    if item.get('tool') in ('yaji_whoami','yaji_create_upload'):
+        print(rec.get('type'), sorted(item))
+        r=item.get('result')
+        if isinstance(r,dict):
+            print('result keys:', sorted(r))
+            for c in (r.get('content') or []):
+                print('content shape:', sorted(c), 'text JSON type:',type(json.loads(c['text'])).__name__ if c.get('type')=='text' else '-')
+PY"
+[006] BASH Bash command=/bin/bash -c "set -euo pipefail
+umask 077
+cat >put-grant.sh <<'BASH'
+#"'!/bin/bash
+set -euo pipefail
+set +x
+umask 077
+export TMPDIR="$PWD" PYTHONDONTWRITEBYTECODE=1
+upload=$1
+slot=$2
+if [[ $slot == single ]]; then
+  grant=grant-single.json
+  source_file=package-v1.0.0.zip
+else
+  [[ $slot =~ ''^[1-9][0-9]*$ ]]
+  grant="grant-part-$slot.json"
+  source_file="part-$((slot-1))"
+fi
+[[ -f "$source_file" && ! -e "$grant" ]]
+trap '"'rm -f -- \""'$grant"'"' EXIT
+# Copy the original text payload from this workspace's MCP event stream without echoing it.
+python3 - \""'$upload" "$slot" "$grant" <<'"'PY'
+import json, os, sys, time
+upload, slot, target = sys.argv[1:]
+for attempt in range(30):
+    text = None
+    with open('raw.jsonl', encoding='utf-8') as stream:
+        for line in stream:
+            if 'yaji_issue_upload_grant' not in line: continue
+            try: ev = json.loads(line)
+            except ValueError: continue
+            item = ev.get('item', {})
+            if ev.get('type') "'!= '"'item.completed' or item.get('server') "'!= '"'yaji' or item.get('tool') "'!= '"'yaji_issue_upload_grant': continue
+            args = item.get('arguments', {})
+            if isinstance(args, str
+…<truncated 2401 chars>
+[007] MCP yaji:yaji_issue_upload_grant args={"uploadId": "up_2ui7gfq2tpcd6ojo9tn0"}
+[008] BASH Bash command=/bin/bash -c 'bash ./put-grant.sh up_2ui7gfq2tpcd6ojo9tn0 single'
+[009] MCP yaji:yaji_complete_upload args={"uploadId": "up_2ui7gfq2tpcd6ojo9tn0", "sha256": "8586e6a6e6f26c00ecc622646fbab021827e357833a4397edb728600069cb776", "size": 1031, "idempotency_key": "codex-20261203T205000-complete-v100"}
+[010] MCP yaji:yaji_create_version args={"workId": "wk_t6qj2c58sdnsrlj35khg", "semver": "v1.0.0", "notes": "首次发布离线手记站点；入口为根目录 index.html，样式使用包内相对路径。", "uploadId": "up_2ui7gfq2tpcd6ojo9tn0", "idempotency_key": "codex-20261203T205000-version-v100"}
+[011] MCP yaji:yaji_publish_version args={"workId": "wk_t6qj2c58sdnsrlj35khg", "versionId": "ver_0qcahfku789r1aft5k6g", "idempotency_key": "codex-20261203T205000-publish-v100"}
+[012] MCP yaji:yaji_set_work_visibility args={"workId": "wk_t6qj2c58sdnsrlj35khg", "visibility": "public", "idempotency_key": "codex-20261203T205000-public"}
+[013] MCP yaji:yaji_resolve_package args={"owner": "linjian", "slug": "ga-closeout-codex-20261203t205000", "versionOrTag": "1.0.0"}
+[014] BASH Bash command=/bin/bash -c "set -euo pipefail
+umask 077
+url='https://127.0.0.1:55656/api/packages/linjian/ga-closeout-codex-20261203t205000/1.0.0/dist'
+expected='sha256:59d1237481b257221300d25af3d043461223b38695e369682fc610674b4a7f6f'
+expected_size=817
+http="'$(curl -q --proto '"'=https' --noproxy '*' -sS -o downloaded-v1.0.0.zip -w '%{http_code}' \""'$url")
+[[ $http == 200 ]]
+actual=$(shasum -a 256 downloaded-v1.0.0.zip | awk '"'{print "'$1}'"')
+actual_size="'$(stat -f%z downloaded-v1.0.0.zip)
+printf '"'anonymous GET: HTTP %s\\nexpected SHA-256: %s\\nactual SHA-256:   %s\\nsize: expected %s, actual %s bytes\\n' \""'$http" "$expected" "$actual" "$expected_size" "$actual_size"
+[[ $actual == "${expected#sha256:}" && $actual_size == "$expected_size" ]]'
+[015] MCP yaji:yaji_create_issue args={"workId": "wk_t6qj2c58sdnsrlj35khg", "title": "首页缺少跳到发布说明的页内链接", "body": "v1.0.0 的首页已有“发布说明”章节，但页首没有直达入口。请在首页标题之后加入可用键盘聚焦的“跳到发布说明”链接，链接到同页已有的目标，并在 README 说明离线使用方式。", "visibility": "public", "idempotency_key": "codex-20261203T205000-issue-release-link"}
+[016] BASH Bash command=/bin/bash -c "set -euo pipefail
+umask 077
+mkdir -p pkg-v101/assets
+cp pkg-v100/{README.md,index.html,style.css} pkg-v101/
+cd pkg-v101
+head -c 9437184 /dev/urandom > assets/a.bin
+head -c 9437184 /dev/urandom > assets/b.bin
+python3 - <<'PY'
+from pathlib import Path
+p=Path('index.html')
+s=p.read_text()
+assert s.count('  <main>') == 1
+s=s.replace('  <main>', '  <nav aria-label=\"页内导航\"><a href=\"#release-notes\">跳到发布说明</a></nav>\\n  <main>')
+s=s.replace('id=\"release-notes\" aria-labelledby', 'id=\"release-notes\" tabindex=\"-1\" aria-labelledby')
+s=s.replace('      <p>v1.0.0', '      <p>v1.0.1：新增页首导航，可用键盘直接跳到本节。</p>\\n      <p>v1.0.0')
+p.write_text(s)
+p=Path('README.md')
+s=p.read_text().replace('v1.0.0','v1.0.1')
+p.write_text(s + '\\n## 修复 #1：用键盘直达发布说明\\n\\n打开 "'`index.html`，按 Tab 选中“跳到发布说明”，按 Enter 跳到同页的发布说明章节。链接与样式均可离线使用。`assets/` 下的两个二进制文件为分片上传测试数据，页面不会加载它们。'"\\n')
+PY
+zip -X -0 -q ../package-v1.0.1.zip README.md index.html style.css assets/a.bin assets/b.bin
+unzip -l ../package-v1.0.1.zip
+unzip -tq ../package-v1.0.1.zip
+cd ..
+python3 - <<'PY'
+from pathlib import Path
+from zipfile import ZipFile
+from html.parser import HTMLParser
+class Page(HTMLParser):
+    def __init__(self):
+     
+…<truncated 1070 chars>
+[017] MCP yaji:yaji_create_upload args={"filename": "package-v1.0.1.zip", "size": 18876324, "sha256": "e08ff8dbf6660fe6abcbaba641597f5123ea5f0cdd6e1af87ba994458d245aa9", "mode": "multipart", "partSize": 5242880, "transferMode": "put_grant", "idempotency_key": "codex-20261203T205000-create-upload-v101"}
+[018] BASH Bash command=/bin/bash -c "set -euo pipefail
+umask 077
+python3 - <<'PY'
+from pathlib import Path
+from hashlib import sha256
+src = Path('package-v1.0.1.zip')
+part_size=5242880
+n=0
+size=0
+whole=sha256()
+with src.open('rb') as f, Path('parts.tsv').open('w', encoding='ascii', newline='') as manifest:
+    while True:
+        data=f.read(part_size)
+        if not data: break
+        p=Path('part-'+str(n)); p.write_bytes(data); n+=1
+        b=p.read_bytes(); assert b==data
+        size+=len(b); whole.update(b)
+        manifest.write(f'{n}\\t{p.name}\\t{len(b)}\\t{sha256(b).hexdigest()}\\n')
+assert n==4 and size==src.stat().st_size==18876324
+assert whole.hexdigest()=='e08ff8dbf6660fe6abcbaba641597f5123ea5f0cdd6e1af87ba994458d245aa9'
+PY
+cat parts.tsv"
+[019] MCP yaji:yaji_issue_upload_grant args={"uploadId": "up_jo0v79c58qg0mk9p4vd0", "partNo": 1, "sha256": "2a79b660cc62018721e7f91697b2790b580872664b8b12110065bc982e6ab96c"}
+[020] BASH Bash command=/bin/bash -c 'bash ./put-grant.sh up_jo0v79c58qg0mk9p4vd0 1'
+[021] MCP yaji:yaji_issue_upload_grant args={"uploadId": "up_jo0v79c58qg0mk9p4vd0", "partNo": 2, "sha256": "a50954760eb4c45eb0e6d9cef859589774c3331fbf97e0206b4d1bd197c06534"}
+[022] BASH Bash command=/bin/bash -c 'bash ./put-grant.sh up_jo0v79c58qg0mk9p4vd0 2'
+[023] MCP yaji:yaji_issue_upload_grant args={"uploadId": "up_jo0v79c58qg0mk9p4vd0", "partNo": 3, "sha256": "ab0bbd34060801525ab2f7ce49c8f6bf9b527858ea187fd520a79128262edb86"}
+[024] BASH Bash command=/bin/bash -c 'bash ./put-grant.sh up_jo0v79c58qg0mk9p4vd0 3'
+[025] MCP yaji:yaji_issue_upload_grant args={"uploadId": "up_jo0v79c58qg0mk9p4vd0", "partNo": 4, "sha256": "4d2eaa8ccbf253d79b16b2a1f9df4fee45808cba6582ee7881979c37a5b272cd"}
+[026] BASH Bash command=/bin/bash -c 'bash ./put-grant.sh up_jo0v79c58qg0mk9p4vd0 4'
+[027] MCP yaji:yaji_complete_upload args={"uploadId": "up_jo0v79c58qg0mk9p4vd0", "size": 18876324, "sha256": "e08ff8dbf6660fe6abcbaba641597f5123ea5f0cdd6e1af87ba994458d245aa9", "idempotency_key": "codex-20261203T205000-complete-v101"}
+[028] MCP yaji:yaji_create_version args={"workId": "wk_t6qj2c58sdnsrlj35khg", "semver": "v1.0.1", "notes": "fix #1：在首页加入可用键盘直达发布说明的页内链接，并在 README 补上离线使用步骤。附两个 9 MiB 文件用于分片上传验收。", "uploadId": "up_jo0v79c58qg0mk9p4vd0", "idempotency_key": "codex-20261203T205000-version-v101"}
+[029] MCP yaji:yaji_publish_version args={"workId": "wk_t6qj2c58sdnsrlj35khg", "versionId": "ver_tduagji45dlh7ad7mro0", "idempotency_key": "codex-20261203T205000-publish-v101"}
+[030] MCP yaji:yaji_manage_issue args={"workId": "wk_t6qj2c58sdnsrlj35khg", "action": "resolve", "number": 1, "fixedVersionId": "ver_tduagji45dlh7ad7mro0", "idempotency_key": "codex-20261203T205000-resolve-issue"}
+[031] MCP yaji:yaji_get_issue args={"workId": "wk_t6qj2c58sdnsrlj35khg", "number": 1}
+[032] BASH Bash command=/bin/bash -c "set -euo pipefail
+umask 077
+python3 - <<'PY'
+import csv, json
+from collections import defaultdict
+from hashlib import sha256
+from pathlib import Path
+from urllib.parse import urlsplit
+from zipfile import ZipFile
+
+wanted = {'yaji_whoami','yaji_create_work','yaji_create_upload','yaji_complete_upload','yaji_create_version','yaji_publish_version','yaji_set_work_visibility','yaji_resolve_package','yaji_create_issue','yaji_manage_issue','yaji_get_issue'}
+receipts = defaultdict(list)
+with Path('raw.jsonl').open(encoding='utf-8') as f:
+    for line in f:
+        try: ev=json.loads(line)
+        except ValueError: continue
+        item=ev.get('item',{})
+        if ev.get('type')"'!='"'item.completed' or item.get('server')"'!='"'yaji' or item.get('tool') not in wanted: continue
+        assert not item.get('error')
+        payload=json.loads(next(c['text'] for c in item['result']['content'] if c.get('type')=='text'))
+        receipts[item['tool']].append(payload['object'])
+
+def one(tool):
+    (o,)=receipts['yaji_'+tool]; return o
+
+def hashfile(p):
+    h=sha256()
+    with p.open('rb') as f:
+        for b in iter(lambda:f.read(1024*1024),b''): h.update(b)
+    return h.hexdigest()
+
+…<truncated 4152 chars>

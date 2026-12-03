@@ -1,0 +1,19 @@
+{
+  "cutoverId": "ar6-drill-20261203T131654Z",
+  "changes": 8,
+  "verifiedZeroChanges": false,
+  "missingRecords": false,
+  "unresolvedNotReplayed": 1,
+  "unresolvedOperationIds": [
+    "op_ar6_outcome_unknown_fixture"
+  ],
+  "schema": "head19",
+  "project": "yaji-ar6b-rest-53c8b2",
+  "actualHead": 19,
+  "backupHead": 19,
+  "postgresDumpSha256": "3d2cb4f773789ac4dc62eb8ed1682c0d9d6ece54949fe9a9d6b4c4461a19e5ce",
+  "rustfsDataSha256": "802ace813b41866f028aefa43d6dd2e1c4baa7eb7adf1b315994f9d3ee756eb6",
+  "instance": "yaji-ar6b-rest-53c8b2",
+  "dryRun": true,
+  "result": "DRY_RUN_PASS"
+}

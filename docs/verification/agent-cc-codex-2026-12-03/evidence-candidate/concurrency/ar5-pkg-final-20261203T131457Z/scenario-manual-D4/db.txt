@@ -1,0 +1,12 @@
+
+### read pending-approvals-wk_gsqv9kj3amht75r2r4qg rc=125 at=2026-12-03T13:15:41Z
+--sql--
+select count(*) from approvals where target_id='wk_gsqv9kj3amht75r2r4qg' and status='pending'
+--out--
+
+--err--
+unknown shorthand flag: 'T' in -T
+
+Usage:  docker exec [OPTIONS] CONTAINER COMMAND [ARG...]
+
+Run 'docker exec --help' for more information

@@ -1,0 +1,12 @@
+
+### read work-facts-wk_djesi3phr0gq6aitvvb0 rc=125 at=2026-12-03T13:15:04Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_djesi3phr0gq6aitvvb0'
+--out--
+
+--err--
+unknown shorthand flag: 'T' in -T
+
+Usage:  docker exec [OPTIONS] CONTAINER COMMAND [ARG...]
+
+Run 'docker exec --help' for more information

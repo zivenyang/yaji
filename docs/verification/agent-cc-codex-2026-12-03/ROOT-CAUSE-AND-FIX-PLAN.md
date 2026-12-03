@@ -1,7 +1,7 @@
 # 远程 MCP：根因与修复方案
 
 - 基线：`main@d995a51`。真实客户端为 Claude Code 2.1.318（MCP `2025-11-25`）与 Codex CLI 0.173.0（MCP `2025-06-18`）。
-- 状态：**`f5fccd1` / `24f74415…` 已通过隔离试点验收，GA 仍不可发布（2026-12-03）**。[候选验证](CANDIDATE-VERIFICATION.md)记录已执行的证据和残余；[GA 收口实施方案](GA-CLOSEOUT-PLAN.md)定义下一轮工作。本文仍是实施决策和退出标准的依据；[REPORT.md](REPORT.md)保留历史现场结果，[MCP-COMPLIANCE-REVIEW.md](MCP-COMPLIANCE-REVIEW.md)说明协议依据。
+- 状态（2026-12-03 更新）：**GA 收口最终候选 `acee7b8` / `0.2.0-rc2.20261203`（archive `f9f0d4f5…`，head=19）已完成本轮实施与实镜像验收；内网 GA 待独立复评签署，公网 GA BLOCKED（无授权非生产域名/受信证书）**。汇总见 [GA-CLOSEOUT-REPORT.md](GA-CLOSEOUT-REPORT.md)，逐项证据见[候选验证 §7](CANDIDATE-VERIFICATION.md#7-ga-收口2026-12-03最终候选)与[事前基线](GA-CLOSEOUT-BASELINE.md)。历史试点 `f5fccd1` / `24f74415…` 与 [REPORT.md](REPORT.md) 保留为对照。本文仍是实施决策和退出标准的依据。
 - 目标：完成正常 OAuth 登录/同意后，两款 Agent 能自行上传、发布并下载可公开分发的固定版本；不需要第二套 OAuth 凭据、操作员字节适配器或 Web 业务补做。私有制品导出、预览协议改造和统计口径变更不在本期范围内。
 
 ## 0. 整体架构复评

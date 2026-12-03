@@ -1,6 +1,6 @@
 # 远程 MCP 候选验证与状态（2026-12-03）
 
-- **基线与候选：** 原基线 `main@d995a51`；试点候选源码 `f5fccd1` / 发行包 `24f74415…`，已有本地提交，未推送、未部署，生产/GA 数据未访问。后续收口按 [GA-CLOSEOUT-PLAN.md](GA-CLOSEOUT-PLAN.md) 执行。
+- **基线与候选：** 原基线 `main@d995a51`；试点候选源码 `f5fccd1` / 发行包 `24f74415…`（§2–§5 历史对照）。**GA 收口最终候选：产品提交 `acee7b8`（dirty=0）/ 发行包 `0.2.0-rc2.20261203`（archive `f9f0d4f5…`）/ 迁移 head=19**。另有 [GA 收口报告](GA-CLOSEOUT-REPORT.md) 与 [事前基线](GA-CLOSEOUT-BASELINE.md)。未推送、未部署，生产/GA 数据未访问。
 - **唯一实施依据：** [ROOT-CAUSE-AND-FIX-PLAN.md](ROOT-CAUSE-AND-FIX-PLAN.md)；证据门槛见其 §4。
 - **说明：** 本文件只记录**实际执行**的候选验证。未执行、被阻塞或只做了部分检查的项一律标 `PENDING`/`BLOCKED`，不写 PASS；历史 [REPORT.md](REPORT.md) 的基线结果不作为候选验收。
 
@@ -99,3 +99,24 @@
 - 跨存储中断：`evidence-candidate/interruption/20261203T-final-0852Z/`（68 PASS/0 FAIL @ f5fccd1；含无幂等键 complete SIGKILL→重启→261ms 恢复）
 - 发布脚本门禁：最终同包证据 `evidence-candidate/upgrade-restore/final-same-package/`（含 `verify-package.log`）；`release-gate/` 与旧 D3 仅历史对照
 - 契约/架构：`backend/internal/contracttest/testdata/*.golden`、`backend/internal/architecture` 测试
+
+## 7. GA 收口（2026-12-03，最终候选）
+
+> 本节是最终候选 `acee7b8` / `0.2.0-rc2.20261203` 的 GA 收口状态；§1–§6 保留试点候选 `f5fccd1` / `24f74415…` 的历史证据，不能替代本节。汇总报告见 [GA-CLOSEOUT-REPORT.md](GA-CLOSEOUT-REPORT.md)。
+
+- **范围：** 内网 GA（单实例）适用；公网 GA **BLOCKED**（无授权非生产域名/受信证书，未借生产流量验证）。
+- **产物绑定：** archive SHA-256 `f9f0d4f5ad81ea6def32b1df3677ae8b294c00ab66a0c9a436902cfb0abac4af`；`make release-build`/`make release-verify` PASS；实际运行 app `sha256:9c901511…`、frontend `sha256:805dabc4…`、postgres `sha256:c54a696c…`、rustfs `sha256:76e467ad…`，与包 `images.manifest.tsv` 一致；架构 linux/arm64；迁移 head=19（0018/0019 实测列与约束）。
+
+| 门禁 | 状态 | 本轮证据（绑定最终提交/实际镜像） |
+|---|---|---|
+| AR-1 真实入口与身份 | **PASS** | 实镜像 TLS smoke 11/11；双客户端 13/13；依赖故障负控 11/11（停 PG：带会话 `/api/me`=500 internal 无 invalid_token/challenge、healthz=503；恢复同会话 200）；OAuth 撤销/角色撤去不复活见最终集成。 |
+| AR-2 跨存储与业务可重试 | **PASS** | `interruption/ar2-final-20261203T131435Z` 68/0 @ acee7b8。 |
+| AR-3 运维回收与容量 | **PASS** | 确定性回归 7 项；完整容量 `ar3-cap-full2-20261203T135752Z` 31 PASS/0 FAIL/13 NOTE（3 栈同一 `acee7b8`+yajid SHA；1800s 长稳 iterations=1678 失败 0；floor/cap 钳位、混合并发、临界包、删除失败/结果不明、后台推进、dry-run 零写、413/429）；实镜像 `ar3-pkg-20261203T131300Z` 23 PASS/0 FAIL/1 NOTE（dry-run DB/S3 零写、孤儿复扫、删除失败/不明 30s 有界责任、TLS 413/429）。 |
+| AR-4 公开分发与镜像 | **PASS** | 缓存头缺陷已修（修复前 FAIL=13 → 修复后源构建 243/0）；实镜像矩阵 `ar4-image5` 248/0/SKIP=0。 |
+| AR-5 领域与审计 | **PASS** | 源构建全量 193/0；实镜像全量 `ar5-pkg-final2` 195/0（deadlock 0/0、无 500）；通知可见性 0019 与 E1–E5。 |
+| AR-6 发布与恢复 | **PASS** | head19 `ar6-b-20261203T131351Z`：schema head19、0018/0019 实测、回滚拒绝、owner mismatch、feature switch、RTO 84.92s/停写 21.41s；head16 `ar6-a-20261203T131812Z` RTO 114.37s/停写 15.61s；RPO 与对账范围见证据。 |
+| 双客户端 | **PASS** | Claude Code 2.1.318 / Codex 0.173.0 各 13/13，经实际解包镜像 TLS 入口；独立目录、正常 OAuth、整包+分片、发布、匿名 SHA、Issue resolve；凭据扫描 0。 |
+| 发行包/静态/集成 | **PASS** | release-build/verify PASS；`make verify`、`make p4-release-verify` PASS；最终隔离集成 `ga-final-20261203T131031Z` 709 PASS/0 FAIL/3 SKIP（LDAP）。 |
+| 独立复评 | **待启动** | 全部门槛证据齐备后由未参与实施者只读复核；未完成前不得写 GA 通过。 |
+
+- **结论：** AR-1～AR-6 适用门槛与双客户端在最终提交/实际镜像上均已 PASS（细节与实测见 [GA-CLOSEOUT-REPORT.md](GA-CLOSEOUT-REPORT.md)）。独立复评完成前不得写“GA 已通过”；公网 GA 仍 BLOCKED，部署/切流另行审批。

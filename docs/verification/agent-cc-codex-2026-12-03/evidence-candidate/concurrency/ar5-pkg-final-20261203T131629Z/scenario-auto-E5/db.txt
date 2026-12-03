@@ -1,0 +1,84 @@
+
+### FIXTURE-WRITE insert-suppressed-pending-outbox rc=0 at=2026-12-03T13:17:14Z
+--sql--
+insert into notification_outbox(id,user_id,type,work_id,issue_id,payload,dedupe_key,status,created_at) values('nout_6c9937b18a6ab355','usr_seedmingjing','issue_closed','wk_i15ffh5cdtd7mcjbsf2g','iss_spierp0v06o7lc3ab06g','{"title":"AR5 E5 抑制负控"}'::jsonb,'ar5-e5-sup:iss_spierp0v06o7lc3ab06g','pending',now())
+--out--
+INSERT 0 1
+
+### read outbox-state-ar5-e5-sup:iss_spierp0v06o7lc3ab06g rc=0 at=2026-12-03T13:17:14Z
+--sql--
+select status, attempts, coalesce(suppressed_at::text,''), coalesce(last_error,'') from notification_outbox where dedupe_key='ar5-e5-sup:iss_spierp0v06o7lc3ab06g'
+--out--
+suppressed|0|2026-12-03 13:17:14.223309+00|issue_not_readable:issue_not_found
+
+### read notif-count-ar5-e5-sup:iss_spierp0v06o7lc3ab06g rc=0 at=2026-12-03T13:17:14Z
+--sql--
+select count(*) from notifications where dedupe_key='ar5-e5-sup:iss_spierp0v06o7lc3ab06g'
+--out--
+0
+
+### read notif-count-ar5-e5-sup:iss_spierp0v06o7lc3ab06g rc=0 at=2026-12-03T13:17:14Z
+--sql--
+select count(*) from notifications where dedupe_key='ar5-e5-sup:iss_spierp0v06o7lc3ab06g'
+--out--
+0
+
+### FIXTURE-WRITE insert-retry-pending-outbox rc=0 at=2026-12-03T13:17:14Z
+--sql--
+insert into notification_outbox(id,user_id,type,work_id,issue_id,payload,dedupe_key,status,created_at) values('nout_b2df085e4af1a816','usr_seedadmin','issue_closed','wk_i15ffh5cdtd7mcjbsf2g','iss_spierp0v06o7lc3ab06g','{"title":"AR5 E5 重试正控"}'::jsonb,'ar5-e5-retry:iss_spierp0v06o7lc3ab06g','pending',now())
+--out--
+INSERT 0 1
+
+### FIXTURE-WRITE inject-visibility-dependency-fault rc=0 at=2026-12-03T13:17:14Z
+--sql--
+alter table issues rename to issues_ar5_e5_dependency_fault
+--out--
+ALTER TABLE
+
+### read outbox-state-ar5-e5-retry:iss_spierp0v06o7lc3ab06g rc=0 at=2026-12-03T13:17:14Z
+--sql--
+select status, attempts, coalesce(suppressed_at::text,''), coalesce(last_error,'') from notification_outbox where dedupe_key='ar5-e5-retry:iss_spierp0v06o7lc3ab06g'
+--out--
+failed|1||复核通知目标可见性失败: ERROR: relation "issues" does not exist (SQLSTATE 42P01)
+
+### read notif-count-ar5-e5-retry:iss_spierp0v06o7lc3ab06g rc=0 at=2026-12-03T13:17:14Z
+--sql--
+select count(*) from notifications where dedupe_key='ar5-e5-retry:iss_spierp0v06o7lc3ab06g'
+--out--
+0
+
+### read notif-count-ar5-e5-retry:iss_spierp0v06o7lc3ab06g rc=0 at=2026-12-03T13:17:14Z
+--sql--
+select count(*) from notifications where dedupe_key='ar5-e5-retry:iss_spierp0v06o7lc3ab06g'
+--out--
+0
+
+### FIXTURE-WRITE restore-visibility-dependency-fault rc=0 at=2026-12-03T13:17:14Z
+--sql--
+alter table issues_ar5_e5_dependency_fault rename to issues
+--out--
+ALTER TABLE
+
+### FIXTURE-WRITE wake-retry-outbox rc=0 at=2026-12-03T13:17:14Z
+--sql--
+update notification_outbox set next_attempt_at=now() where dedupe_key='ar5-e5-retry:iss_spierp0v06o7lc3ab06g'
+--out--
+UPDATE 1
+
+### read outbox-state-ar5-e5-retry:iss_spierp0v06o7lc3ab06g rc=0 at=2026-12-03T13:17:14Z
+--sql--
+select status, attempts, coalesce(suppressed_at::text,''), coalesce(last_error,'') from notification_outbox where dedupe_key='ar5-e5-retry:iss_spierp0v06o7lc3ab06g'
+--out--
+sent|1||
+
+### read notif-count-ar5-e5-retry:iss_spierp0v06o7lc3ab06g rc=0 at=2026-12-03T13:17:15Z
+--sql--
+select count(*) from notifications where dedupe_key='ar5-e5-retry:iss_spierp0v06o7lc3ab06g'
+--out--
+1
+
+### read notif-count-ar5-e5-retry:iss_spierp0v06o7lc3ab06g rc=0 at=2026-12-03T13:17:15Z
+--sql--
+select count(*) from notifications where dedupe_key='ar5-e5-retry:iss_spierp0v06o7lc3ab06g'
+--out--
+1

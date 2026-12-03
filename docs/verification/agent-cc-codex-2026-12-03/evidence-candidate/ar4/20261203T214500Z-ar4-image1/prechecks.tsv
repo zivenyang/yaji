@@ -1,0 +1,14 @@
+PASS	PRE-TOOLS	docker compose/curl/openssl/python3(botocore)/go 可用
+PASS	PRE-BASELINE	git HEAD=acee7b8e1cce692f7e7c537a6bbf78689f88fbfa branch=candidate/remote-mcp-20261203 dirtyFiles=18
+PASS	PRE-GOFMT	gofmt -l internal/registry internal/mirror 无输出
+PASS	PRE-GOVET	go vet ./internal/registry ./internal/mirror 通过
+PASS	PRE-GOBUILD	go build ./internal/registry ./internal/mirror 通过
+PASS	PRE-ISOLATION	独立 project=yaji-ar4-cache-1daaff5f TLS=127.0.0.1:61357 subnet=10.223.78.0/24
+PASS	PRE-PACKAGE-COMMIT	包 git_commit=acee7b8e1cce692f7e7c537a6bbf78689f88fbfa dirty=0 与冻结工作树一致
+PASS	PRE-PACKAGE-ARCH	包 arch=linux/arm64 version=0.2.0-rc2.20261203
+PASS	PRE-PACKAGE-ARCHIVE	archive sha256=f9f0d4f5ad81ea6def32b1df3677ae8b294c00ab66a0c9a436902cfb0abac4af size=335098138
+PASS	PRE-PACKAGE-IMAGES	app/frontend/postgres/rustfs 实际 image ID 与 images.manifest.tsv 一致
+PASS	PRE-BINARY	yajid source=package-image:yaji-app:0.2.0-rc2.20261203 image=sha256:9c9015112f89d4c0dbfc114d157c2edcc23bf767613cbbf4d0d73a572e4f7cb8
+PASS	PRE-STACK-UP	实际包栈就绪 project=yaji-gapkg-2c751610 TLS=https://127.0.0.1:59676
+PASS	PRE-STACK-ISOLATION	独立包栈 project=yaji-gapkg-2c751610（yaji-gapkg- 前缀）
+PASS	CLEANUP	隔离 project/卷/网络/端口已清理且无残留

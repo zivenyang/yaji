@@ -1,0 +1,4 @@
+tlsOrigin=https://127.0.0.1:55656
+caSha256=d34360935b6c0d7ae70a0fa95205fbaa3f9ce235a08f6d894c73f29c7d02c983
+edgeContainer=yaji-gapkg-fda541c6-edge
+edgePublished=127.0.0.1:55656->8443

@@ -1,0 +1,32 @@
+
+### read issue-iss_fmpcjk5les3rf50mkc40 rc=0 at=2026-12-03T13:22:26Z
+--sql--
+select state, coalesce(state_reason,''), coalesce(fixed_version_id,'') from issues where id='iss_fmpcjk5les3rf50mkc40'
+--out--
+closed|completed|ver_pearh7id09mrkr2ioas0
+
+### read audit-success-6bdc0af97aa7 rc=0 at=2026-12-03T13:22:26Z
+--sql--
+select count(*) from audit where action='issue.close' and target_id='iss_fmpcjk5les3rf50mkc40' and result='success'
+--out--
+1
+
+### read audit-success-ab93267c59d1 rc=0 at=2026-12-03T13:22:26Z
+--sql--
+select count(*) from audit where action='issue.close' and target_id='iss_fmpcjk5les3rf50mkc40' and result='success'
+--out--
+1
+
+### read outbox-iss_fmpcjk5les3rf50mkc40 rc=0 at=2026-12-03T13:22:26Z
+--sql--
+select user_id, status, attempts, dedupe_key from notification_outbox where issue_id='iss_fmpcjk5les3rf50mkc40' and type='issue_closed' order by user_id
+--out--
+usr_seedadmin|sent|0|issue_closed:iss_fmpcjk5les3rf50mkc40:1796304146612927877
+usr_seedmingjing|sent|0|issue_closed:iss_fmpcjk5les3rf50mkc40:1796304146612927877
+
+### read notifications-iss_fmpcjk5les3rf50mkc40 rc=0 at=2026-12-03T13:22:27Z
+--sql--
+select user_id, count(*) from notifications where issue_id='iss_fmpcjk5les3rf50mkc40' and type='issue_closed' group by user_id order by user_id
+--out--
+usr_seedadmin|1
+usr_seedmingjing|1

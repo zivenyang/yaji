@@ -1,0 +1,12 @@
+
+### FIXTURE-WRITE inject-notify-failure rc=125 at=2026-12-03T13:15:06Z
+--sql--
+create or replace function yaji_ar5_reject_closed() returns trigger language plpgsql as $$ begin if new.dedupe_key like 'issue_closed:%' then raise exception 'injected notification failure'; end if; return new; end $$
+--out--
+
+--err--
+unknown shorthand flag: 'T' in -T
+
+Usage:  docker exec [OPTIONS] CONTAINER COMMAND [ARG...]
+
+Run 'docker exec --help' for more information

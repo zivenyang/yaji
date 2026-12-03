@@ -1,0 +1,3 @@
+capmain project=yaji-p4-capmain-99527bbd downExit=0 containers=0 volumes=0 networks=0 yajidPidAlive=no
+capfloor project=yaji-p4-capfloor-d519aa6a downExit=0 containers=0 volumes=0 networks=0 yajidPidAlive=no
+capcap project=yaji-p4-capcap-f5d554c3 downExit=0 containers=0 volumes=0 networks=0 yajidPidAlive=no

@@ -1,0 +1,42 @@
+
+### read version-status-ver_3eqc2p42180lo7tk66mg rc=0 at=2026-12-03T13:22:25Z
+--sql--
+select status from work_versions where id='ver_3eqc2p42180lo7tk66mg'
+--out--
+published
+
+### read audit-success-56b437f75ed5 rc=0 at=2026-12-03T13:22:25Z
+--sql--
+select count(*) from audit where action='version.publish' and target_id='ver_3eqc2p42180lo7tk66mg' and result='success'
+--out--
+1
+
+### read audit-success-73cfce82e4e4 rc=0 at=2026-12-03T13:22:25Z
+--sql--
+select count(*) from audit where action='version.publish' and target_id='ver_3eqc2p42180lo7tk66mg' and result='success'
+--out--
+1
+
+### read audit-success-6abd63bf8705 rc=0 at=2026-12-03T13:22:25Z
+--sql--
+select count(*) from audit where action='version.publish' and target_id='ver_3eqc2p42180lo7tk66mg' and result='success'
+--out--
+1
+
+### read idem-key-row rc=0 at=2026-12-03T13:22:26Z
+--sql--
+select count(*) from idempotency_keys where principal like 'user:%' and key='ar5-idem-same-b1fd840cd677d3'
+--out--
+1
+
+### read audit-success-134ede2cbe4c rc=0 at=2026-12-03T13:22:26Z
+--sql--
+select count(*) from audit where action='version.publish' and target_id='ver_3eqc2p42180lo7tk66mg' and result='success'
+--out--
+1
+
+### read audit-success-3592ff8f0c6c rc=0 at=2026-12-03T13:22:26Z
+--sql--
+select count(*) from audit where action='version.publish' and target_id='ver_3eqc2p42180lo7tk66mg' and result='success'
+--out--
+1

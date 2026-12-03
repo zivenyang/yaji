@@ -1,0 +1,72 @@
+
+### read version-status-ver_cd9jtn44e6qbf9qloll0 rc=0 at=2026-12-03T13:16:41Z
+--sql--
+select status from work_versions where id='ver_cd9jtn44e6qbf9qloll0'
+--out--
+quarantined
+
+### read audit-success-bcdb54060dfe rc=0 at=2026-12-03T13:16:41Z
+--sql--
+select count(*) from audit where action='version.quarantine' and target_id='ver_cd9jtn44e6qbf9qloll0' and result='success'
+--out--
+1
+
+### read audit-success-6f04634c390a rc=0 at=2026-12-03T13:16:41Z
+--sql--
+select count(*) from audit where action='version.withdraw' and target_id='ver_cd9jtn44e6qbf9qloll0' and result='success'
+--out--
+0
+
+### read version-status-ver_l1dc90lu89okpv1eo2l0 rc=0 at=2026-12-03T13:16:41Z
+--sql--
+select status from work_versions where id='ver_l1dc90lu89okpv1eo2l0'
+--out--
+withdrawn
+
+### read audit-success-2eaec28e7d3c rc=0 at=2026-12-03T13:16:41Z
+--sql--
+select count(*) from audit where action='version.quarantine' and target_id='ver_l1dc90lu89okpv1eo2l0' and result='success'
+--out--
+0
+
+### read audit-success-f470d64c1cb5 rc=0 at=2026-12-03T13:16:41Z
+--sql--
+select count(*) from audit where action='version.withdraw' and target_id='ver_l1dc90lu89okpv1eo2l0' and result='success'
+--out--
+1
+
+### read version-status-ver_73i064t7mfmkld563np0 rc=0 at=2026-12-03T13:16:41Z
+--sql--
+select status from work_versions where id='ver_73i064t7mfmkld563np0'
+--out--
+quarantined
+
+### read audit-success-c963c7a8df2f rc=0 at=2026-12-03T13:16:41Z
+--sql--
+select count(*) from audit where action='version.quarantine' and target_id='ver_73i064t7mfmkld563np0' and result='success'
+--out--
+1
+
+### read audit-success-e7b79cda1402 rc=0 at=2026-12-03T13:16:41Z
+--sql--
+select count(*) from audit where action='version.withdraw' and target_id='ver_73i064t7mfmkld563np0' and result='success'
+--out--
+0
+
+### read version-status-ver_n4afqlitmef74a7ct360 rc=0 at=2026-12-03T13:16:41Z
+--sql--
+select status from work_versions where id='ver_n4afqlitmef74a7ct360'
+--out--
+withdrawn
+
+### read audit-success-07bddd5b2a42 rc=0 at=2026-12-03T13:16:42Z
+--sql--
+select count(*) from audit where action='version.quarantine' and target_id='ver_n4afqlitmef74a7ct360' and result='success'
+--out--
+0
+
+### read audit-success-89bccb8dc14a rc=0 at=2026-12-03T13:16:42Z
+--sql--
+select count(*) from audit where action='version.withdraw' and target_id='ver_n4afqlitmef74a7ct360' and result='success'
+--out--
+1

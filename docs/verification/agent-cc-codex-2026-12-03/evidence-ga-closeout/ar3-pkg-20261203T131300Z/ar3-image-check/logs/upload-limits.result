@@ -1,0 +1,4 @@
+login= {'status': 200, 'hasCsrf': True}
+singleTooLarge= {'status': 413, 'code': 'upload_too_large'}
+multipartTooLarge= {'status': 413, 'code': 'upload_too_large'}
+budgetThree100MiB= [{'status': 201, 'code': ''}, {'status': 201, 'code': ''}, {'status': 429, 'code': 'upload_budget_exceeded'}]

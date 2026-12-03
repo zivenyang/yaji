@@ -1,0 +1,11 @@
+{
+  "mode": "before",
+  "loginStatus": 200,
+  "meStatus": 200,
+  "meBody": "{\"auth\":{\"requestableScopes\":[\"yaji:read\",\"yaji:social\",\"yaji:feedback\",\"yaji:publish\"],\"resource\":\"\",\"role\":\"member\",\"scopes\":[\"yaji:read\",\"yaji:social\",\"yaji:feedback\",\"yaji:publish\"]},\"stats\":{\"bookmarks\":1,\"issuesSubmitted\":0,\"likesReceived\":2,\"publishedVersions\":13,\"reportsSubmitted\":0,\"works\":12},\"user\":{\"id\":\"usr_seedlinjian\",\"username\":\"linjian\",\"displayName\":\"林见\",\"role\":\"member\",\"status\":\"active\",\"createdAt\":\"2026-12-03T13:13:00.716575Z\"}}\n",
+  "meWwwAuthenticate": "",
+  "mcpStatus": 401,
+  "mcpWwwAuthenticate": "",
+  "healthzStatus": 200,
+  "healthzBodyStatus": "ok"
+}

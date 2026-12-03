@@ -1,0 +1,14 @@
+# AR-4 实际解包镜像证据绑定（run 20261203T225000Z-ar4-image5）
+packageVersion=0.2.0-rc2.20261203
+packageArch=linux/arm64
+packageArchiveSha256=f9f0d4f5ad81ea6def32b1df3677ae8b294c00ab66a0c9a436902cfb0abac4af
+packageGitCommit=acee7b8e1cce692f7e7c537a6bbf78689f88fbfa
+packageGitDirty=0
+migrationHead=19
+migrationCount=19
+appImageId=sha256:9c9015112f89d4c0dbfc114d157c2edcc23bf767613cbbf4d0d73a572e4f7cb8
+frontendImageId=sha256:805dabc44dcd79ef2c85a2c5bf330fc25973bd84959a221df41f8aad523e7100
+postgresImageId=sha256:c54a696c68013b2f8f42f479e00a2b6ad24c5ef10ee31cdfb8972cec3dad7eb7
+rustfsImageId=sha256:76e467ade73b068c8ff814d870c37e6e4d704c95f9b40e7edca4d0ef06d458c1
+packageStackEvidence=/Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-ga-closeout/20261203T224500Z-ar4pkg5
+cacheTlsOrigin=https://yaji-ar4.test:56165（自签 CA 验收夹具；包栈自带 TLS=https://127.0.0.1:56027）

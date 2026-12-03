@@ -24,9 +24,16 @@
 #   bash scripts/ar4-cache-matrix.sh --yajid-binary /path/to/yajid
 #   bash scripts/ar4-cache-matrix.sh --expect-head <git-sha> [--keep]
 #
-#   --package DIR   最终 RC 解包目录（要求 DIR/bin/yajid 或 DIR/yajid）；用该二进制
-#                   替换工作树构建产物并记录 sha256，便于对解包镜像复跑证据。
+#   --package DIR   解包目录（要求 DIR/bin/yajid 或 DIR/yajid）；用该二进制替换工作树
+#                   构建产物并记录 sha256（源码/独立二进制模式）。
 #   --yajid-binary  直接指定 yajid 二进制（同上）。
+#   --package-state FILE
+#                   实际解包镜像模式：FILE 为 scripts/ga-closeout/package-stack.sh up 输出
+#                   的 state.env。跳过自建 ga-isolated-stack/yajid，复用包栈的实际
+#                   app/frontend/preview 镜像端口与 DB；仍由本脚本提供真实 TLS edge +
+#                   nginx proxy_cache 共享缓存，并把包 SHA/实际 image ID/迁移 head 绑定进证据。
+#   --expect-package-sha SHA
+#                   可选：校验发行包 tar.gz 的 SHA-256（package-state 模式）。
 #   --expect-head   绑定候选源码 HEAD；实际 HEAD 不一致时拒绝产生错绑证据。
 #   --keep          调试保留 /tmp 运行目录（隔离 docker 资源仍会清理）。
 #
@@ -59,6 +66,18 @@ RUN_ID=""
 KEEP=0
 YAJID_BIN_OPT=""
 PACKAGE_DIR=""
+PACKAGE_STATE="${AR4_PACKAGE_STATE:-}"
+EXPECT_PACKAGE_SHA="${AR4_EXPECT_PACKAGE_SHA:-}"
+PACKAGE_MODE=0
+PKG_VERSION=""
+PKG_ARCH=""
+PKG_GIT=""
+PKG_ARCHIVE_SHA=""
+PKG_PACKAGE_DIR=""
+S3PROXY_NAME=""
+S3PROXY_PORT=""
+MATRIX_STATE_FILE=""
+PKG_STACK_DOWNED=0
 EXPECT_HEAD="${AR4_EXPECT_HEAD:-}"
 EVID=""
 RUNTIME=""
@@ -86,12 +105,21 @@ while [[ $# -gt 0 ]]; do
     --run-id) RUN_ID="${2:-}"; shift 2 ;;
     --package) PACKAGE_DIR="${2:-}"; shift 2 ;;
     --yajid-binary) YAJID_BIN_OPT="${2:-}"; shift 2 ;;
+    --package-state) PACKAGE_STATE="${2:-}"; shift 2 ;;
+    --expect-package-sha) EXPECT_PACKAGE_SHA="${2:-}"; shift 2 ;;
     --expect-head) EXPECT_HEAD="${2:-}"; shift 2 ;;
     --keep) KEEP=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "未知参数：$1" >&2; usage >&2; exit 4 ;;
   esac
 done
+
+if [[ -n "$PACKAGE_STATE" ]]; then
+  PACKAGE_MODE=1
+  [[ -f "$PACKAGE_STATE" ]] || die "package-state 文件不存在：$PACKAGE_STATE"
+  [[ -z "$PACKAGE_DIR" && -z "$YAJID_BIN_OPT" ]] \
+    || die "--package-state 不能与 --package/--yajid-binary 同时使用"
+fi
 
 log()  { printf '%s\n' "$*"; }
 say()  { printf '\n== %s ==\n' "$*"; }
@@ -138,14 +166,39 @@ cleanup_fixture() {
   if [[ -n "$RUNTIME" && -f "$RUNTIME/yajid-ctl.sh" ]]; then
     bash "$RUNTIME/yajid-ctl.sh" stop >>"$EVID/cleanup.log" 2>&1 || true
   fi
-  if [[ -n "$STATE_FILE" && -f "$STATE_FILE" ]]; then
+  if [[ "$PACKAGE_MODE" != "1" && -n "$STATE_FILE" && -f "$STATE_FILE" ]]; then
     bash "$ROOT/scripts/ga-isolated-stack.sh" down --state "$STATE_FILE" >>"$EVID/cleanup.log" 2>&1 \
       || failed=$((failed+1))
+  fi
+  if [[ "$PACKAGE_MODE" == "1" ]]; then
+    if [[ -n "$S3PROXY_NAME" ]]; then
+      docker rm -f "$S3PROXY_NAME" >>"$EVID/cleanup.log" 2>&1 || true
+    fi
+    if [[ "$PKG_STACK_DOWNED" != "1" && -n "$PACKAGE_STATE" && -f "$PACKAGE_STATE" ]]; then
+      PKG_STACK_DOWNED=1
+      # down 会删除包栈 runtime（state 文件所在目录），先取出证据目录再 down。
+      local pkg_evid
+      pkg_evid="$(sed -n 's/^GA_EVIDENCE_DIR=//p' "$PACKAGE_STATE" 2>/dev/null | head -1)"
+      bash "$ROOT/scripts/ga-closeout/package-stack.sh" down --state "$PACKAGE_STATE" \
+        >>"$EVID/cleanup.log" 2>&1 || failed=$((failed+1))
+      if [[ -n "$pkg_evid" && -f "$pkg_evid/cleanup.txt" ]]; then
+        cp -f "$pkg_evid/cleanup.txt" "$EVID/package-stack-cleanup.txt" 2>/dev/null || true
+        grep -q 'cleanupResult=PASS' "$EVID/package-stack-cleanup.txt" 2>/dev/null \
+          || { failed=$((failed+1)); echo "package-stack cleanup not PASS" >>"$EVID/cleanup.log"; }
+      else
+        failed=$((failed+1))
+        echo "package-stack cleanup evidence missing（pkg_evid=${pkg_evid:-empty}）" >>"$EVID/cleanup.log"
+      fi
+    fi
   fi
   # 残留核对：本 run 的 project 前缀容器/卷/网络必须消失，TLS 端口必须释放。
   local residual=0
   if [[ -n "$PROJECT" ]] && docker ps -a --format '{{.Names}}' 2>/dev/null | grep -q "^${PROJECT}-"; then
     residual=$((residual+1)); echo "residual containers for $PROJECT" >>"$EVID/cleanup.log"
+  fi
+  if [[ "$PACKAGE_MODE" == "1" && -n "$GA_PROJECT" ]] \
+     && docker ps -a --format '{{.Names}}' 2>/dev/null | grep -q "^${GA_PROJECT}-"; then
+    residual=$((residual+1)); echo "residual package-stack containers for $GA_PROJECT" >>"$EVID/cleanup.log"
   fi
   if [[ -n "$PROJECT" ]] && docker volume ls --format '{{.Name}}' 2>/dev/null | grep -q "^${PROJECT}_"; then
     residual=$((residual+1)); echo "residual volumes for $PROJECT" >>"$EVID/cleanup.log"
@@ -417,6 +470,280 @@ abort_blocked() {
   log "BLOCKED - $reason"
   exit 3
 }
+abort_fail() {
+  local reason="$1"
+  pre_check FAIL FIXTURE "$reason"
+  {
+    echo "# AR-4 多入口 TLS + 共享缓存矩阵：FAIL"
+    echo
+    echo "- run ID：${RUN_ID}"
+    echo "- 原因：${reason}"
+    echo "- 生成时间：$(ts)"
+    echo "- 说明：实际解包镜像/夹具前置校验失败，证据不得用于验收通过。"
+  } >"$EVID/result.txt"
+  echo "FAIL" >"$EVID/status.txt"
+  log "FAIL - ${reason}"
+  exit 1
+}
+
+# ---------------------------------------------------------------------------
+# 实际解包镜像模式：复用 scripts/ga-closeout/package-stack.sh 的包栈，
+# 仅叠加本脚本的真实 TLS edge + nginx proxy_cache 共享缓存层。
+# ---------------------------------------------------------------------------
+pkg_state_get() { sed -n "s/^$1=//p" "$PACKAGE_STATE" 2>/dev/null | head -1; }
+pkg_env_get() { sed -n "s/^$1=//p" "$GA_COMPOSE_ENV" 2>/dev/null | head -1; }
+
+write_package_ctl() {
+  # 源站不可达注入：停止包栈 frontend 入口（nginx 秒级停止，app/DB 保持运行），
+  # 从而回源路径快速变为连接失败；edge 的新鲜缓存仍可在 TTL 内命中，
+  # 到期后重验失败返回 5xx，恢复时启动 frontend 并按权威结果重新取字节。
+  cat >"$RUNTIME/yajid-ctl.sh" <<EOF
+#!/usr/bin/env bash
+set -uo pipefail
+COMPOSE=(docker compose --env-file '${GA_COMPOSE_ENV}' -p '${GA_PROJECT}' -f '${GA_COMPOSE_FILE}')
+FRONTEND_NAME='${GA_PROJECT}-frontend-1'
+stop() { "\${COMPOSE[@]}" stop --timeout 5 frontend >/dev/null 2>&1; }
+start() {
+  "\${COMPOSE[@]}" start frontend >/dev/null 2>&1 || return 1
+  local i code=""
+  for i in \$(seq 1 240); do
+    code=\$(curl -sS -o /dev/null -w '%{http_code}' --max-time 2 "http://127.0.0.1:${GA_WEB_PORT}/healthz" 2>/dev/null || true)
+    [[ "\$code" == "200" ]] && return 0
+    sleep 0.5
+  done
+  return 1
+}
+status() {
+  if docker inspect -f '{{.State.Running}}' "\$FRONTEND_NAME" 2>/dev/null | grep -qx true; then echo running; else echo stopped; fi
+}
+case "\${1:-}" in
+  start) start ;;
+  stop) stop ;;
+  restart) stop; start ;;
+  status) status ;;
+  pid) : ;;
+  *) echo "usage: \$0 start|stop|restart|status" >&2; exit 4 ;;
+esac
+EOF
+  chmod 700 "$RUNTIME/yajid-ctl.sh"
+}
+
+setup_s3_proxy() {
+  local ak sk bucket net
+  ak="$(pkg_env_get YAJI_S3_ACCESS_KEY)"
+  sk="$(pkg_env_get YAJI_S3_SECRET_KEY)"
+  bucket="$(grep -E 'YAJI_S3_BUCKET:' "$GA_COMPOSE_FILE" 2>/dev/null | head -1 | sed -E 's/.*YAJI_S3_BUCKET:[[:space:]]*//; s/[[:space:]]*$//')"
+  [[ -n "$bucket" ]] || bucket="yaji"
+  net="${GA_PROJECT}_default"
+  [[ -n "$ak" && -n "$sk" ]] || { echo "缺少包栈 S3 凭据" >&2; return 2; }
+  docker network inspect "$net" >/dev/null 2>&1 || { echo "包栈网络不存在：$net" >&2; return 2; }
+  cat >"$RUNTIME/conf/s3-proxy.conf" <<'EOF'
+events {}
+stream {
+    server {
+        listen 9000;
+        proxy_pass rustfs:9000;
+    }
+}
+EOF
+  S3PROXY_NAME="${PROJECT}-s3proxy"
+  docker rm -f "$S3PROXY_NAME" >/dev/null 2>&1 || true
+  if ! docker run -d --rm --name "$S3PROXY_NAME" --network "$net" -p "127.0.0.1::9000" \
+      -v "$RUNTIME/conf/s3-proxy.conf:/etc/nginx/nginx.conf:ro" "$NGINX_IMAGE" \
+      >>"$EVID/commands.log" 2>&1; then
+    pre_check FAIL PRE-S3-PROXY "启动 S3 stream 代理失败（见 commands.log）"
+    return 3
+  fi
+  local i code=""
+  for i in $(seq 1 40); do
+    S3PROXY_PORT="$(docker port "$S3PROXY_NAME" 9000/tcp 2>/dev/null | awk -F: 'NF>1{print $NF; exit}')"
+    if [[ -z "$S3PROXY_PORT" ]]; then sleep 0.5; continue; fi
+    code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 2 "http://127.0.0.1:${S3PROXY_PORT}/${bucket}" 2>/dev/null || true)"
+    [[ "$code" == "403" || "$code" == "401" ]] && break
+    sleep 0.5
+  done
+  if [[ "$code" != "403" && "$code" != "401" ]]; then
+    pre_check FAIL PRE-S3-PROXY "S3 代理匿名访问未返回拒绝（status=${code:-000}）"
+    return 3
+  fi
+  {
+    printf 'GA_S3_ENDPOINT=http://127.0.0.1:%s\n' "$S3PROXY_PORT"
+    printf 'GA_S3_BUCKET=%s\n' "$bucket"
+    printf 'GA_S3_ACCESS_KEY=%s\n' "$ak"
+    printf 'GA_S3_SECRET_KEY=%s\n' "$sk"
+    printf 'GA_DEV_PASSWORD=%s\n' "$GA_DEV_PASSWORD"
+  } >"$RUNTIME/package-matrix-state.env"
+  chmod 600 "$RUNTIME/package-matrix-state.env"
+  pre_check PASS PRE-S3-PROXY "S3 stream 代理 127.0.0.1:${S3PROXY_PORT} → rustfs:9000（匿名访问 403；bucket=${bucket}）"
+  return 0
+}
+
+setup_package_mode() {
+  local k missing=0
+  for k in GA_PROJECT GA_PACKAGE_DIR GA_PACKAGE_VERSION GA_PACKAGE_ARCH GA_WEB_PORT GA_PREVIEW_PORT \
+           GA_MIGRATION_HEAD GA_PG_CONTAINER GA_COMPOSE_FILE GA_COMPOSE_ENV GA_TLS_ORIGIN \
+           GA_CA_CERT GA_INSTANCE_ID GA_EVIDENCE_DIR; do
+    [[ -n "$(pkg_state_get "$k")" ]] || { echo "package state 缺少 ${k}" >&2; missing=1; }
+  done
+  [[ $missing -eq 0 ]] || return 2
+  # shellcheck disable=SC1090
+  set -a; . "$PACKAGE_STATE"; set +a
+  [[ "$GA_PROJECT" =~ ^yaji-gapkg-[0-9a-f]{8}$ ]] || return 2
+  PKG_PACKAGE_DIR="$GA_PACKAGE_DIR"
+  APP_PORT="$GA_WEB_PORT"
+  PREVIEW_PORT="$GA_PREVIEW_PORT"
+  MIG_HEAD="$GA_MIGRATION_HEAD"
+  INSTANCE_ID="$GA_INSTANCE_ID"
+  PKG_VERSION="$GA_PACKAGE_VERSION"
+  PKG_ARCH="$GA_PACKAGE_ARCH"
+  mkdir -p "$EVID/package"
+  cp -f "$PKG_PACKAGE_DIR/VERSION" "$EVID/package/VERSION" 2>/dev/null || true
+  cp -f "$PKG_PACKAGE_DIR/images.manifest.tsv" "$EVID/package/images.manifest.tsv" 2>/dev/null || true
+  cp -f "$PKG_PACKAGE_DIR/SHA256SUMS" "$EVID/package/SHA256SUMS" 2>/dev/null || true
+  if [[ -f "$GA_EVIDENCE_DIR/package-identity.txt" ]]; then
+    cp -f "$GA_EVIDENCE_DIR/package-identity.txt" "$EVID/package/package-identity.txt" 2>/dev/null || true
+  fi
+  PKG_GIT="$(sed -n 's/^git_commit=//p' "$PKG_PACKAGE_DIR/VERSION" | tail -1)"
+  PKG_DIRTY="$(sed -n 's/^git_dirty=//p' "$PKG_PACKAGE_DIR/VERSION" | tail -1)"
+  if [[ "$PKG_GIT" == "$CODE_HEAD" && "$PKG_DIRTY" == "0" ]]; then
+    pre_check PASS PRE-PACKAGE-COMMIT "包 git_commit=$PKG_GIT dirty=$PKG_DIRTY 与冻结工作树一致"
+  else
+    pre_check FAIL PRE-PACKAGE-COMMIT "包 git_commit=${PKG_GIT:-空} dirty=${PKG_DIRTY:-?} 与冻结工作树 HEAD=$CODE_HEAD 不一致"
+    return 3
+  fi
+  if [[ "$PKG_ARCH" == "linux/arm64" ]]; then
+    pre_check PASS PRE-PACKAGE-ARCH "包 arch=$PKG_ARCH version=$PKG_VERSION"
+  else
+    pre_check FAIL PRE-PACKAGE-ARCH "包 arch=${PKG_ARCH:-空}（期望 linux/arm64）"
+    return 3
+  fi
+  local archive sha asize
+  archive="${PKG_PACKAGE_DIR%/}/../$(basename "$PKG_PACKAGE_DIR").tar.gz"
+  if [[ -f "$archive" ]]; then
+    sha="$(python3 - "$archive" <<'PY'
+import hashlib, sys
+h = hashlib.sha256()
+with open(sys.argv[1], "rb") as f:
+    for chunk in iter(lambda: f.read(1 << 20), b""):
+        h.update(chunk)
+print(h.hexdigest())
+PY
+)"
+    asize="$(stat -f%z "$archive" 2>/dev/null || stat -c%s "$archive" 2>/dev/null || echo 0)"
+    PKG_ARCHIVE_SHA="$sha"
+    if [[ -n "$EXPECT_PACKAGE_SHA" && "$sha" != "$EXPECT_PACKAGE_SHA" ]]; then
+      pre_check FAIL PRE-PACKAGE-ARCHIVE "archive sha256=$sha 与 --expect-package-sha=$EXPECT_PACKAGE_SHA 不一致"
+      return 3
+    fi
+    pre_check PASS PRE-PACKAGE-ARCHIVE "archive sha256=$sha size=$asize"
+  else
+    pre_check FAIL PRE-PACKAGE-ARCHIVE "缺少发行包 archive=${archive}"
+    return 3
+  fi
+  local ref mid rest svc cname actual ok=1
+  : >"$EVID/package/running-images.txt"
+  while IFS=$'\t' read -r ref mid rest; do
+    [[ -z "$ref" || "$ref" == \#* ]] && continue
+    case "$ref" in
+      yaji-app:*) svc=app ;;
+      yaji-frontend:*) svc=frontend ;;
+      postgres:*) svc=postgres ;;
+      rustfs/*) svc=rustfs ;;
+      *) continue ;;
+    esac
+    cname="${GA_PROJECT}-${svc}-1"
+    actual="$(docker inspect -f '{{.Image}}' "$cname" 2>/dev/null || true)"
+    printf '%s\tmanifest=%s\tcontainer=%s\tactual=%s\n' "$ref" "$mid" "$cname" "$actual" >>"$EVID/package/running-images.txt"
+    if [[ "${actual#sha256:}" != "${mid#sha256:}" ]]; then
+      ok=0
+      echo "MISMATCH ${ref} want=${mid} actual=${actual}" >>"$EVID/package/running-images.txt"
+    fi
+  done <"$PKG_PACKAGE_DIR/images.manifest.tsv"
+  if [[ $ok -eq 1 ]]; then
+    pre_check PASS PRE-PACKAGE-IMAGES "app/frontend/postgres/rustfs 实际 image ID 与 images.manifest.tsv 一致"
+  else
+    pre_check FAIL PRE-PACKAGE-IMAGES "镜像 ID 与清单不一致（见 package/running-images.txt）"
+    return 3
+  fi
+  BINARY_SHA="$(docker inspect -f '{{.Image}}' "${GA_PROJECT}-app-1" 2>/dev/null)"
+  BINARY_SOURCE="package-image:yaji-app:${PKG_VERSION}"
+  BINARY_SIZE="docker-image"
+  pre_check PASS PRE-BINARY "yajid source=${BINARY_SOURCE} image=${BINARY_SHA}"
+  local code
+  code="$(curl -sS --cacert "$GA_CA_CERT" -o /dev/null -w '%{http_code}' --max-time 5 "$GA_TLS_ORIGIN/healthz" 2>/dev/null || true)"
+  if [[ "$code" == "200" ]]; then
+    pre_check PASS PRE-STACK-UP "实际包栈就绪 project=${GA_PROJECT} TLS=${GA_TLS_ORIGIN}"
+  else
+    pre_check FAIL PRE-STACK-UP "包栈 TLS healthz=${code:-000}"
+    return 3
+  fi
+  pre_check PASS PRE-STACK-ISOLATION "独立包栈 project=${GA_PROJECT}（yaji-gapkg- 前缀）"
+  local pg_user pg_db head count users works
+  read -r pg_user pg_db < <(python3 - "$GA_DATABASE_URL" <<'PY'
+import sys
+from urllib.parse import urlsplit
+u = urlsplit(sys.argv[1])
+print(u.username or "yaji", (u.path or "/yaji").lstrip("/") or "yaji")
+PY
+)
+  local -a psql=(docker exec "$GA_PG_CONTAINER" psql -U "$pg_user" -d "$pg_db" -tAc)
+  head="$("${psql[@]}" 'select coalesce(max(version),0) from schema_migrations' 2>/dev/null | tr -d '[:space:]')"
+  count="$("${psql[@]}" 'select count(*) from schema_migrations' 2>/dev/null | tr -d '[:space:]')"
+  users="$("${psql[@]}" 'select count(*) from users' 2>/dev/null | tr -d '[:space:]')"
+  works="$("${psql[@]}" 'select count(*) from works' 2>/dev/null | tr -d '[:space:]')"
+  if [[ "$head" == "$MIG_HEAD" && "$head" == "19" ]]; then
+    pre_check PASS PRE-STACK-HEAD "实际包栈迁移 head=$head count=${count}（候选约定 19）"
+  else
+    pre_check FAIL PRE-STACK-HEAD "实际 head=${head:-空} state=${MIG_HEAD}（期望 19）"
+    return 3
+  fi
+  MIG_COUNT="$count"
+  SEED_USERS="$users"
+  SEED_WORKS="$works"
+  if [[ "${SEED_WORKS:-0}" -ge 10 && "${SEED_USERS:-0}" -ge 3 ]]; then
+    pre_check PASS PRE-STACK-SEED "包栈 seed works=$SEED_WORKS users=${SEED_USERS}（合成数据）"
+  else
+    pre_check FAIL PRE-STACK-SEED "seed 不足 works=${SEED_WORKS:-0} users=${SEED_USERS:-0}"
+    return 3
+  fi
+  local inst_json got_inst
+  inst_json="$(curl -sS --cacert "$GA_CA_CERT" --max-time 5 "$GA_TLS_ORIGIN/api/auth/session" 2>/dev/null || true)"
+  printf '%s' "$inst_json" >"$RUNTIME/package-session.json"
+  got_inst="$(python3 - "$RUNTIME/package-session.json" <<'PY'
+import json, sys
+try:
+    d = json.load(open(sys.argv[1], encoding="utf-8"))
+    print((d.get("instance") or {}).get("id") or "")
+except Exception:
+    print("")
+PY
+)"
+  if [[ "$got_inst" != "$INSTANCE_ID" ]]; then
+    pre_check FAIL PRE-PACKAGE-INSTANCE "实例 ID 不匹配 got=${got_inst:-none} want=${INSTANCE_ID}"
+    return 3
+  fi
+  pre_check PASS PRE-PACKAGE-INSTANCE "包栈实例 ID=${INSTANCE_ID}（经包 TLS）"
+  write_package_ctl
+  setup_s3_proxy || return 3
+  MATRIX_STATE_FILE="$RUNTIME/package-matrix-state.env"
+  {
+    echo "# AR-4 实际解包镜像证据绑定（run ${RUN_ID}）"
+    echo "packageVersion=${PKG_VERSION}"
+    echo "packageArch=${PKG_ARCH}"
+    echo "packageArchiveSha256=${PKG_ARCHIVE_SHA}"
+    echo "packageGitCommit=${PKG_GIT}"
+    echo "packageGitDirty=${PKG_DIRTY}"
+    echo "migrationHead=${MIG_HEAD}"
+    echo "migrationCount=${MIG_COUNT}"
+    echo "appImageId=$(docker inspect -f '{{.Image}}' "${GA_PROJECT}-app-1" 2>/dev/null)"
+    echo "frontendImageId=$(docker inspect -f '{{.Image}}' "${GA_PROJECT}-frontend-1" 2>/dev/null)"
+    echo "postgresImageId=$(docker inspect -f '{{.Image}}' "${GA_PROJECT}-postgres-1" 2>/dev/null)"
+    echo "rustfsImageId=$(docker inspect -f '{{.Image}}' "${GA_PROJECT}-rustfs-1" 2>/dev/null)"
+    echo "packageStackEvidence=${GA_EVIDENCE_DIR}"
+    echo "cacheTlsOrigin=https://${APP_HOST}:${TLS_PORT}（自签 CA 验收夹具；包栈自带 TLS=${GA_TLS_ORIGIN}）"
+  } >"$EVID/package/identity-summary.txt"
+  return 0
+}
 
 # ---------------------------------------------------------------------------
 # 0) 前置：工具、隔离、受影响包 gofmt/vet/build
@@ -479,16 +806,28 @@ EDGE_IP="${SUBNET%.0/24}.10"
 FRONTEND_IP="${SUBNET%.0/24}.20"
 pre_check PASS PRE-ISOLATION "独立 project=$PROJECT TLS=127.0.0.1:$TLS_PORT subnet=$SUBNET"
 
+if [[ "$PACKAGE_MODE" == "1" ]]; then
+  setup_package_mode
+  PKG_RC=$?
+  if [[ $PKG_RC -ne 0 ]]; then
+    if [[ $PKG_RC -eq 2 ]]; then
+      abort_blocked "package-state 不满足隔离/前置条件（rc=2）"
+    else
+      abort_fail "实际解包镜像包栈前置校验失败（rc=${PKG_RC}）"
+    fi
+  fi
+fi
+
 # 解析 yajid 二进制来源（工作树构建 / --package / --yajid-binary）。
-if [[ -n "$PACKAGE_DIR" ]]; then
+if [[ "$PACKAGE_MODE" != "1" && -n "$PACKAGE_DIR" ]]; then
   [[ -d "$PACKAGE_DIR" ]] || abort_blocked "--package 目录不存在：$PACKAGE_DIR"
   for cand in "$PACKAGE_DIR/bin/yajid" "$PACKAGE_DIR/yajid"; do
     [[ -x "$cand" ]] && { YAJID_BIN_OPT="$cand"; break; }
   done
   [[ -n "$YAJID_BIN_OPT" ]] || abort_blocked "--package 目录缺少 bin/yajid 或 yajid"
 fi
-BINARY_SOURCE="worktree-build"
-if [[ -n "$YAJID_BIN_OPT" ]]; then
+if [[ -z "${BINARY_SOURCE:-}" ]]; then BINARY_SOURCE="worktree-build"; fi
+if [[ "$PACKAGE_MODE" != "1" && -n "$YAJID_BIN_OPT" ]]; then
   [[ -x "$YAJID_BIN_OPT" ]] || abort_blocked "--yajid-binary 不存在或不可执行：$YAJID_BIN_OPT"
   BINARY_PATH="$(cd "$(dirname "$YAJID_BIN_OPT")" && pwd)/$(basename "$YAJID_BIN_OPT")"
   BINARY_SHA="$(python3 - "$BINARY_PATH" <<'PY'
@@ -508,8 +847,11 @@ CA_FP="$(openssl x509 -in "$RUNTIME/certs/server.crt" -noout -fingerprint -sha25
 pre_check PASS PRE-TLS-CERT "TLS 证书 SAN=${APP_HOST},${PREVIEW_HOST},localhost,127.0.0.1 fp=${CA_FP:0:16}…"
 
 # ---------------------------------------------------------------------------
-# 1) 隔离栈（PG + RustFS + 当前工作树 yajid + seed）
+# 1) 隔离栈（PG + RustFS + 当前工作树 yajid + seed）或实际解包镜像包栈
 # ---------------------------------------------------------------------------
+if [[ "$PACKAGE_MODE" == "1" ]]; then
+  say "实际解包镜像模式：复用 package-stack 包栈（跳过自建 ga-isolated-stack/yajid）"
+else
 say "启动隔离栈（独立 compose project/PG/RustFS/yajid；canonical origin=HTTPS）"
 log_cmd "bash scripts/ga-isolated-stack.sh up --role ar4cache (GA_OUT=<runtime>/stack-gate)"
 GA_OUT="$RUNTIME/stack-gate" GA_STACK_PUBLIC_ORIGIN="https://${APP_HOST}:${TLS_PORT}" \
@@ -606,6 +948,7 @@ PY
 PREVIEW_HEALTH="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 4 "http://127.0.0.1:$PREVIEW_PORT/healthz" 2>/dev/null || true)"
 [[ "$PREVIEW_HEALTH" == "200" ]] || abort_blocked "重启后预览站未就绪（healthz=${PREVIEW_HEALTH}）"
 pre_check PASS PRE-YAJID "yajid 以 TLS canonical origin 重启：pid=$PID instance=$INSTANCE_ID previewHealth=200"
+fi
 
 # ---------------------------------------------------------------------------
 # 2) TLS 入口 + 共享缓存 compose
@@ -687,13 +1030,30 @@ pre_check PASS PRE-TLS-ENTRY "TLS 主入口/预览 origin 均 200（$APP_HOST / 
   echo "cacheConfigSha256_16=$(echo "$CONFIG_SHA" | tr '\n' ' ')"
   echo "cacheZone=yaji_public(max_size=256m,inactive=10m)"
   echo "originCacheControl=package-dist:public,max-age=60,must-revalidate;registry:public,max-age=30,must-revalidate"
+  if [[ "$PACKAGE_MODE" == "1" ]]; then
+    echo "packageMode=actual-unpacked-image"
+    echo "packageDir=$PKG_PACKAGE_DIR"
+    echo "packageVersion=$PKG_VERSION"
+    echo "packageArch=$PKG_ARCH"
+    echo "packageGitCommit=$PKG_GIT"
+    echo "packageArchiveSha256=$PKG_ARCHIVE_SHA"
+    echo "packageStackProject=$GA_PROJECT"
+    echo "packageTlsOrigin=$GA_TLS_ORIGIN"
+    echo "packageStackEvidence=$GA_EVIDENCE_DIR"
+    echo "cacheTlsOrigin=https://${APP_HOST}:${TLS_PORT}"
+    echo "appPlainUpstreamPort=$APP_PORT"
+    echo "previewPlainUpstreamPort=$PREVIEW_PORT"
+    if [[ -f "$EVID/package/running-images.txt" ]]; then
+      sed 's/^/packageRunningImage=/' "$EVID/package/running-images.txt"
+    fi
+  fi
 } >"$EVID/env.txt"
 
 # ---------------------------------------------------------------------------
 # 3) 矩阵执行（真实 HTTP；证据逐请求落 headers.jsonl）
 # ---------------------------------------------------------------------------
 say "运行多入口矩阵（GET/HEAD/If-None-Match + 治理态 + 故障/时间语义）"
-python3 "$MATRIX_PY" run "$EVID" "$RUNTIME" "$STATE_FILE" "$APP_HOST" "$PREVIEW_HOST" "$TLS_PORT" \
+python3 "$MATRIX_PY" run "$EVID" "$RUNTIME" "${MATRIX_STATE_FILE:-$STATE_FILE}" "$APP_HOST" "$PREVIEW_HOST" "$TLS_PORT" \
   "$APP_PORT" "$PREVIEW_PORT" "$BINARY_SHA" "$BINARY_SOURCE" "$PROJECT" "$MIG_HEAD" \
   >"$RUNTIME/matrix.out" 2>"$RUNTIME/matrix.err"
 MATRIX_RC=$?
@@ -721,6 +1081,29 @@ if [[ -n "$STATE_FILE" && -f "$STATE_FILE" ]]; then
     "$STATE_FILE" | while IFS= read -r v; do
       [[ ${#v} -ge 8 ]] && printf '%s\n' "$v" >>"$SECRET_SCAN"
     done
+fi
+if [[ "$PACKAGE_MODE" == "1" && -f "$PACKAGE_STATE" ]]; then
+  # 实际解包镜像模式：把包栈 DB/S3/session/dev 秘密仅加入本地比对清单（不落证据）。
+  {
+    sed -n 's/^GA_DEV_PASSWORD=//p' "$PACKAGE_STATE"
+    python3 - "$PACKAGE_STATE" <<'PY'
+import sys
+from urllib.parse import urlsplit
+try:
+    for line in open(sys.argv[1], encoding="utf-8"):
+        if line.startswith("GA_DATABASE_URL="):
+            pw = urlsplit(line.split("=", 1)[1].strip()).password
+            if pw:
+                print(pw)
+except OSError:
+    pass
+PY
+    if [[ -n "${GA_COMPOSE_ENV:-}" && -f "${GA_COMPOSE_ENV:-}" ]]; then
+      sed -n -E 's/^(YAJI_DB_PASSWORD|YAJI_S3_SECRET_KEY|YAJI_S3_ACCESS_KEY|YAJI_SESSION_SECRET|YAJI_DEV_PASSWORD)=(.+)$/\2/p' "$GA_COMPOSE_ENV"
+    fi
+  } | while IFS= read -r v; do
+    [[ ${#v} -ge 8 ]] && printf '%s\n' "$v" >>"$SECRET_SCAN"
+  done
 fi
 cleanup_fixture
 

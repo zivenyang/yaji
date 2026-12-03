@@ -101,3 +101,37 @@ bash scripts/ar4-cache-matrix.sh --package /path/to/unpacked-rc   # 解包镜像
   旧 finalize 误写 PASS 的无效产物（已由 finalize 守卫修复，勿引用）。
 - 本文件只描述修复与证据；`CANDIDATE-VERIFICATION.md` / `GA-CLOSEOUT-PLAN.md` /
   `ROOT-CAUSE-AND-FIX-PLAN.md` 由 lead 统一收口。
+
+## 5. 实际解包镜像复核（task-6，冻结提交 acee7b8 / RC 0.2.0-rc2.20261203）
+
+- **运行方式**：
+  ```bash
+  bash scripts/ga-closeout/package-stack.sh up \
+    --package dist/yaji-release-0.2.0-rc2.20261203-arm64 --run-id 20261203T223000Z-ar4pkg4
+  bash scripts/ar4-cache-matrix.sh --package-state <state.env> \
+    --expect-package-sha f9f0d4f5ad81ea6def32b1df3677ae8b294c00ab66a0c9a436902cfb0abac4af \
+    --run-id 20261203T225000Z-ar4-image5
+  ```
+- **镜像/包绑定**（见 `20261203T225000Z-ar4-image5/env.txt` 与 `package/`）：
+  - git_commit=acee7b8e1cce692f7e7c537a6bbf78689f88fbfa、git_dirty=0；
+  - archive SHA-256=f9f0d4f5ad81ea6def32b1df3677ae8b294c00ab66a0c9a436902cfb0abac4af；
+  - 实际容器 image ID 与 `images.manifest.tsv` 一致：app `sha256:9c9015…`、frontend `sha256:805dab…`、
+    postgres `sha256:c54a69…`、rustfs `sha256:76e467…`；
+  - migration head=19（实际 DB 查询与 package-stack state 一致）；seed works=16/users=3（合成数据）；
+  - 矩阵 source：真实 TLS edge + `proxy_cache` 共享缓存 → 包栈 frontend → 实际 yaji-app 镜像。
+- **结果**：`20261203T225000Z-ar4-image5` PASS=248 / FAIL=0 / SKIP=0 / NOTE=15；`env.txt`
+  绑定最终脚本 SHA `dfe235f5…` / 驱动 SHA `510eded6…`；清理
+  `CLEANUP_RESULT=PASS`（包栈与缓存 project/卷/网络/端口均无残留）。
+- **本任务对脚本的适配**（不在发行包内）：
+  - `scripts/ar4-cache-matrix.sh` 新增 `--package-state` / `--expect-package-sha`：校验包
+    VERSION/archive SHA/镜像 ID/head/seed/实例 ID，复用包栈 app/frontend/preview 端口；S3 stream
+    代理（临时、仅回环端口）用于匿名拒绝与对象缺/坏断言；源站不可达阶段停止包栈 frontend
+    入口（秒级，app/DB 保持运行）；结束先取包栈证据目录再 `package-stack.sh down` 并回拷
+  `cleanup.txt`（image5 已含 `package-stack-cleanup.txt`，CLEANUP_RESULT=PASS）；
+  - `deploy/verify-cache/matrix.py`：TTL 等待增加固定边界余量（修复边界秒仍命中导致的
+    K 阶段假阴性）；实际镜像证据字段（package/image/head/archive SHA）进入 env.txt。
+- **对照 run**：`20261203T223500Z-ar4-image4` 为同一矩阵较早实际镜像 run（结果一致，脚本修订前
+  cleanup 证据拷贝缺陷），仅作对照；以 image5 为准。
+- **中间 run**：`20261203T214500Z-ar4-image1`（包栈前置阶段中止）、
+  `20261203T220000Z-ar4-image2` / `20261203T222000Z-ar4-image3`（TTL 边界/故障注入时序 FAIL，
+  已修复）；不用于验收，仅保留审计痕迹。

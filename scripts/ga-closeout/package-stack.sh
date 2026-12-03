@@ -471,6 +471,32 @@ EOF
   chmod 600 "$evid/package-identity.txt" 2>/dev/null || true
 
   curl -sS --cacert "$certs/ca.crt" -D "$evid/logs/health-headers.txt" -o /dev/null "$origin/healthz" || true
+
+  # 代理/镜像/缓存配置证据（不含秘密）：edge 配置、frontend 容器内渲染后的 nginx 配置、
+  # compose 镜像与端口清单、脱敏后的 env 键摘要。
+  mkdir -p "$evid/config"
+  cp -f "$rt/edge-conf.d/default.conf" "$evid/config/tls-edge.conf" 2>/dev/null || true
+  cp -f "$rt/preview-conf.d/default.conf" "$evid/config/tls-preview-edge.conf" 2>/dev/null || true
+  docker exec "${PROJECT}-frontend-1" cat /etc/nginx/conf.d/default.conf >"$evid/config/frontend-nginx.conf" 2>/dev/null || true
+  docker exec "${PROJECT}-frontend-1" sh -c 'ls -l /etc/nginx/conf.d/ 2>/dev/null' >"$evid/config/frontend-nginx-files.txt" 2>/dev/null || true
+  docker compose --env-file "$envf" -p "$PROJECT" -f "$PACKAGE/docker-compose.yml" -f "$overlay" config --images >"$evid/config/compose-images.txt" 2>/dev/null || true
+  docker compose --env-file "$envf" -p "$PROJECT" -f "$PACKAGE/docker-compose.yml" -f "$overlay" config --format json 2>/dev/null \
+    | python3 -c 'import json,sys
+cfg=json.load(sys.stdin)
+rp={}
+for name,svc in (cfg.get("services") or {}).items():
+    rp[name]={"image":svc.get("image"),"ports":svc.get("ports"),"healthcheck":bool(svc.get("healthcheck"))}
+print(json.dumps(rp,ensure_ascii=False,indent=2))' >"$evid/config/compose-services.json" 2>/dev/null || true
+  python3 - "$envf" "$evid/config/env-keys.txt" <<'PYENV'
+import sys
+keys=[]
+for line in open(sys.argv[1],encoding="utf-8"):
+    line=line.strip()
+    if not line or line.startswith("#") or "=" not in line: continue
+    k=line.split("=",1)[0]
+    keys.append(k)
+open(sys.argv[2],"w",encoding="utf-8").write("\n".join(sorted(set(keys))) + "\n")
+PYENV
   say "隔离包栈已就绪：origin=$origin project=$PROJECT head=$head"
   echo "STATE_FILE=$state"
   return 0

@@ -1,0 +1,24 @@
+PASS	PKG-ARCHIVE-SHA	sha256=f9f0d4f5ad81ea6def32b1df3677ae8b294c00ab66a0c9a436902cfb0abac4af
+PASS	PKG-VERSION	version=0.2.0-rc2.20261203
+PASS	PKG-GIT-COMMIT	git=acee7b8e1cce692f7e7c537a6bbf78689f88fbfa dirty=0
+PASS	IMG-APP-ID	expected=sha256:9c9015112f89d4c0dbfc114d157c2edcc23bf767613cbbf4d0d73a572e4f7cb8 actual=sha256:9c9015112f89d4c0dbfc114d157c2edcc23bf767613cbbf4d0d73a572e4f7cb8
+PASS	IMG-FRONTEND-ID	expected=sha256:805dabc44dcd79ef2c85a2c5bf330fc25973bd84959a221df41f8aad523e7100 actual=sha256:805dabc44dcd79ef2c85a2c5bf330fc25973bd84959a221df41f8aad523e7100
+PASS	DB-MIGRATION-HEAD-19	head=19
+PASS	DB-0018-CLAIM-COLUMNS	claimed_at/claim_token present=2/2
+PASS	APP-ADMIN-BINARY	/app/yaji-admin
+PASS	DRYRUN-EXIT-0	exit=0
+PASS	DRYRUN-DB-ZERO-WRITE	db fingerprint unchanged=yes
+PASS	DRYRUN-S3-ZERO-WRITE	s3Objects before=61 after=61
+PASS	DRYRUN-REPORT-DELETED-0	dryRun=true & deleted=0
+PASS	ORPHAN-EXECUTE-DELETE	key=tmp/uploads/ar3img-317e8aecbdb1/orphan-0d72c20b6c0f attempts=1
+PASS	FAIL-EXIT-NONZERO	exit=1（预期非零）
+PASS	FAIL-RESPONSIBILITY-KEPT	attempts=1 claimed=<null> nextFuture=t lastErrorPresent=yes
+PASS	FAIL-REPORT-FAILED	orphanObjects.failed=1
+PASS	FAIL-S3-RECOVERED	healthz=1 s3Internal=1
+PASS	FAIL-RECOVERED-SETTLED	exit=0 rowLeft=0
+PASS	UNKNOWN-EXIT-NONZERO	exit=1（预期非零）
+PASS	UNKNOWN-BOUNDED-IO	elapsed=30s（默认 30s DeleteTimeout 有界；允许 20–120s）
+PASS	UNKNOWN-RESPONSIBILITY-KEPT	attempts=1 claimed=<null> timeoutMark=1
+PASS	UNKNOWN-RECOVERED-SETTLED	exit=0 rowLeft=0 healthz=1
+NOTE	LIMITS-BUDGET-PREP	预算边界测试前在隔离夹具内使历史 pending/uploaded 会话过期（preActive=0，之后 activeDeclaredBytes=0），避免前序夹具残留耗尽 256MiB 预算；产品配置未改
+PASS	LIMITS-413-429	see upload-limits.json（413 upload_too_large ×2；3×100MiB 声明 = 201/201/429 upload_budget_exceeded）
