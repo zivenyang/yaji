@@ -213,6 +213,8 @@ Issue 状态、修复版关联、事件、成功审计、操作与幂等终态�
 **候选代码验收（2026-12-03，冻结树 = `d995a51` + 未提交改动，未部署）：**
 - 单元/契约/架构守卫全量通过；隔离 PostgreSQL + RustFS 全量集成 `candidate-pass2-20261203051052` exit 0（PASS=693，SKIP=3 仅 LDAP 未配置，FAIL=0）。
 - 新增候选门禁：入口/resource 矩阵、OAuth 资源交换与刷新、MCP 固定版下载描述、Issue 原子 resolve/混合 PATCH、幂等冲突与历史脱敏、put_grant 单包/分片/并发/撤销/故障恢复、功能开关、通知 outbox 重试、角色撤去不复活。
+- 角色撤销在权限变更事务内由 0017 触发器持久撤销全部会话/OAuth token/未消费授权码；验票侧仅防御性兜底。测试覆盖“降级期间零请求→重新升权”（access/refresh/code 均不复活）。
+- 发布门禁：`upgrade.sh` 与 `rollback.sh` 在启动旧镜像前用旧镜像只读探测实际 DB head，高于旧包或无法探测即 fail-closed；新增同版 `restore-cutover.sh`（dry-run 默认）强制撤销旧凭据并按备份后变更单重放治理状态，缺证据/目标不命中即拒绝切流。
 - 真实 TLS 反代：`evidence-candidate/tls/20261203T0520Z-final/` PASS（20 PASS/2 SKIP/1 范围外 BLOCKED/0 FAIL）。
 - 升级/恢复：`evidence-candidate/upgrade-restore/result.txt` 必需项 PASS（head=0017；迁移 50/50、备份恢复 28+15、撤销负控 9/正控 8、治理重放 9+12），受限项见该文件。
 - 双客户端：Claude Code 2.1.318、Codex CLI 0.173.0 各 13/13 PASS（详见 `evidence-candidate/clients/`）。

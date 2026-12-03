@@ -17,8 +17,9 @@
 | `admin-init.sh` | 受控首次管理员初始化（密码文件只读挂载；幂等；无默认密码） |
 | `backup.sh` / `restore.sh` | 短暂停写的一致备份与空实例恢复（由 data-ops 维护，随包同步） |
 | `verify-restore.sh` | 恢复后核对（若仓库提供；由 data-ops 维护） |
-| `upgrade.sh` | 升级：校验新旧包 → 只读 migration 记录 → **备份先行** → 切版本 → 健康+smoke；失败自动回滚镜像 |
-| `rollback.sh` | 回滚镜像到旧包 + 健康/smoke 复核；数据回滚按 `docs/upgrade-deploy.md` 用备份恢复 |
+| `upgrade.sh` | 升级：校验新旧包 → 只读 migration 记录 → **备份先行** → 切版本 → 健康+smoke；失败时先探测实际 DB head，仅当旧镜像认识该 head 才自动回退，否则保持现场要求用备份恢复到新实例 |
+| `rollback.sh` | 回滚镜像到旧包 + 健康/smoke 复核；切换前用旧镜像探测实际迁移 head，高于旧包 head 时拒绝启动旧镜像；数据回滚按 `docs/upgrade-deploy.md` 用备份恢复 |
+| `restore-cutover.sh` | 恢复后切流门禁：强制撤销旧会话/OAuth/票据/未完成上传/PUT 授权，按备份后变更单重放下架/转私/关下载/隔离/撤回/停用/审批撤销，失败整体回滚；必须 `--changes` 证据，dry-run 默认 |
 | `ca/empty-ca.pem` | 未配置内网 CA 时的空占位；真实 CA 由运维放入 `ca/` |
 | `VERSION` | 版本、架构、build_mode、git commit/dirty、built_at、compose_sha256 |
 | `SHA256SUMS` | 包内全部文件（除自身）的 SHA-256；install.sh 启动前强制校验 |
@@ -98,6 +99,26 @@ bash restore.sh --env yaji-restore.env --backup /srv/yaji-backup/2026-11-30 --pr
 ```
 
 备份包含数据库与对象数据，属于敏感数据；密钥/目录密码单独保管，恢复时由运维重新注入。
+
+### 恢复后切流门禁（候选起）
+
+恢复实例 `verify-restore.sh` / `verify-install.sh` 通过后**仍不得直接切流**。必须准备备份点之后的下架/转私/关下载/版本隔离/撤回/停用/审批撤销变更单，执行：
+
+```sh
+cat > /srv/yaji-cutover/changes.json <<'JSON'
+{"cutoverId":"2026-12-03T...Z","changes":[
+  {"kind":"work_takedown","workId":"wk_...","reason":"变更单/审计依据"},
+  {"kind":"work_private","workId":"wk_..."},
+  {"kind":"user_disable","userId":"usr_..."}
+]}
+JSON
+# 先 dry-run 核对将执行的 SQL
+bash restore-cutover.sh --env yaji.env --project yaji-restore --changes /srv/yaji-cutover/changes.json
+# 审核后执行；任一项未命中/状态未达成即整体回滚并非零退出
+bash restore-cutover.sh --env yaji.env --project yaji-restore --changes /srv/yaji-cutover/changes.json --execute
+```
+
+门禁会撤销全部旧 Web 会话、OAuth access/refresh、未消费授权码、下载/预览票据、未完成上传与当前 PUT 授权，并在同一事务重放变更单；复核活动凭据归零与每个目标终态。**缺变更单、未知 kind、目标不命中或复核失败时保持隔离，不切流。** 成功后仍需独立评审核对变更单/审计/镜像 SHA 才可切流。
 
 ## 断网证据
 

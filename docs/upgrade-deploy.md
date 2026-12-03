@@ -155,4 +155,6 @@ bash "$MATCHING_RELEASE/verify-install.sh" --env "$RESTORE_ENV" --project "$REST
 - **升级前预检：** 新镜像 `yaji-admin migrate-plan -json` 必须显示 head=17、pending 包含 0017、无 checksum/name/unknown 异常；预检失败即中止。备份必须包含 PG 与 RustFS，并覆盖 `uploads`/`upload_grants`/`upload_orphan_objects` 相关状态。
 - **代理与限额同发布：** 外层 TLS 终止、内层 nginx 必须随候选 frontend 镜像提供 ingress 专用 location（关闭 `proxy_request_buffering`，分片 10m/整包 100m，固定脱敏日志）；仅升级源站不构成分发修复完成。
 - **启用前演练：** 隔离实例分别跑功能关闭与开启两组：关闭时创建/签发/字节/完成/消费拒绝且旧模式可用；开启后单包+分片、撤销/停用、消费一次性、回收与清理命令 dry-run/execute 均符合契约。
-- **回滚决策：** 不得自动换回旧镜像。若 head 已是 17，旧二进制不兼容；优先用同 head 修复镜像前滚。必须退回时，恢复到新隔离实例后按 `upgrade-rollback.md` 的恢复门槛撤销陈旧凭据并复核备份后的治理限制。
+- **回滚决策（候选起强制 head 门禁）：** `upgrade.sh` 在自动回退前用旧镜像只读 `yaji-admin migrate-status -json` 探测实际 DB head；只有 `actual_head <= old_known_head` 才允许启动旧镜像。数据库 head 高于旧包或无法探测时 **fail-closed**，不启动旧镜像，保留现场并要求用匹配旧包的预升级备份恢复到新隔离实例；`rollback.sh` 同样在切换前执行该门禁。不得仅凭“只增迁移”假设旧镜像兼容。
+- **恢复切流门禁：** 恢复实例通过 verify-restore/verify-install 后仍不得直接切流。必须用同版 `restore-cutover.sh --changes <备份后变更单>` 强制撤销旧会话/OAuth/授权码/票据/未完成上传/当前 PUT 授权，并重放备份后的下架/转私/关下载/版本隔离/撤回/停用/审批撤销；dry-run 先审核，`--execute` 任一项未命中或终态未达成即整体回滚并非零退出。缺变更单/未知变更/无法对账时保持隔离，不切流。
+- **发行包绑定：** 最终演练/发布必须用同一候选提交构建的完整 `images.tar.gz` 发行包（VERSION/SHA256SUMS/image ID/RepoDigest/digest），不得用本地 layout-only 或宿主旧二进制替代；拒绝路径需用完整旧发行包验证。

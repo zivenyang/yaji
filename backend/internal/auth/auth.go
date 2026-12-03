@@ -310,8 +310,9 @@ func (s *Service) lookupBearer(ctx context.Context, token string) (*Actor, error
 	for _, sc := range strings.Fields(scope) {
 		scopes[sc] = true
 	}
-	// 角色撤去后不因重新升回而复活旧管理员权限：一旦观察到此令牌的管理员 scope
-	// 与当前角色不再匹配，立即持久撤销该令牌（下一次请求必须重新授权）。
+	// 主机制是 0017 迁移中的 users 触发器：角色/状态变更事务内持久撤销全部
+	// 会话、OAuth token 与未消费授权码。这里保留防御性兜底：若库来自未触发该
+	// 触发器的恢复/升级路径，观察到管理员 scope 与当前角色不符时仍立即撤销。
 	if scopes[ScopeAdmin] && u.Role != "admin" {
 		_, _ = s.Store.Exec(ctx, `update oauth_tokens set revoked_at=now() where id=$1 and revoked_at is null`, tokenID)
 		return nil, db.ErrNotFound

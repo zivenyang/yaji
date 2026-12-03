@@ -1,5 +1,5 @@
-== D3 迁移演练：候选 head=0017_remote_mcp，旧版 head=0016（d995a51），候选工作树 d995a51 ==
-隔离 PostgreSQL：container=yaji-d3-mig-de61bf9a volume=yaji-d3-mig-de61bf9a-pgdata port=127.0.0.1:58160（密码不记录）
+== D3 迁移演练：候选 head=0017_remote_mcp，旧版 head=0016（d995a51），候选工作树 8a2ab98 ==
+隔离 PostgreSQL：container=yaji-d3-mig-6ee224ec volume=yaji-d3-mig-6ee224ec-pgdata port=127.0.0.1:49540（密码不记录）
 PASS  S1.1  旧版应用完成（0）
 PASS  S1.2  存量库 migration head（16）
 PASS  S1.3  存量库已应用迁移数（16）
@@ -18,7 +18,7 @@ PASS  S3.1  候选迁移执行退出码（0）
 PASS  S3.2  升级后 migration head（17）
 PASS  S3.3  升级后已应用迁移数（17）
 PASS  S3.4  升级后 head 文件名（0017_remote_mcp.sql）
-PASS  S3.5  0017 记录校验和与文件 SHA-256 一致（7d48955c662cd57e7ec75499df23bbfa6f224298be181179e7774012093007b4）
+PASS  S3.5  0017 记录校验和与文件 SHA-256 一致（c44d02886c9ce73e868c24743427210b4daa6d5839d9bdc9e543de6d8b048a27）
 PASS  S3.6  migrate-status -require-current 退出码（0）
 PASS  S3.7  升级后 appliedHead（17）
 PASS  S3.8  升级后 pending（0）
@@ -42,7 +42,7 @@ PASS  S5.9  修复后重试退出码（0）
 PASS  S5.10  修复后 head（17）
 PASS  S5.11  修复后 0017 已记录（1）
 PASS  S5.12  修复后 0017 对象已创建（t）
-PASS  S5.13  修复后校验和一致（7d48955c662cd57e7ec75499df23bbfa6f224298be181179e7774012093007b4）
+PASS  S5.13  修复后校验和一致（c44d02886c9ce73e868c24743427210b4daa6d5839d9bdc9e543de6d8b048a27）
 PASS  S6.1  旧 migrate-status 查询退出码（JSON 仍可读）（0）
 PASS  S6.2  旧 migrate-status 报 unknownApplied=[17]（[17]）
 PASS  S6.3  旧 migrate-status 不把 17 当作已应用（16）
@@ -51,17 +51,17 @@ PASS  S6.5  旧二进制执行迁移被拒绝（非零）（1）
 PASS  S6.6  拒绝原因：数据库已应用版本高于程序（1）
 PASS  S6.7  旧二进制拒绝后 head 仍 17（17）
 
-隔离资源已清理：container=yaji-d3-mig-de61bf9a volume=yaji-d3-mig-de61bf9a-pgdata（trap）
+隔离资源已清理：container=yaji-d3-mig-6ee224ec volume=yaji-d3-mig-6ee224ec-pgdata（trap）
 PASS=50 FAIL=0 BLOCKED=0
 # 输入
 # D3 迁移演练输入
-candidateGitHead=d995a51
-candidateSnapshotFile0017Sha256=7d48955c662cd57e7ec75499df23bbfa6f224298be181179e7774012093007b4
+candidateGitHead=8a2ab98
+candidateSnapshotFile0017Sha256=c44d02886c9ce73e868c24743427210b4daa6d5839d9bdc9e543de6d8b048a27
 oldGitHead=d995a51
 oldYajiAdminSha256=c55ea71144f263c25d31ac43b9d4d61d3f82c5e5eaa317870b880295066e4cbd
-candidateYajiAdminSha256=0f62baa829979be5d9a88a493565565c73c4b00c347ce1070a8244c8cc7e9115
+candidateYajiAdminSha256=b8897798f9f421271fa30920aca3e03336f397a5ff7fe2640b1f9f421a9baed6
 candidateStatusHelp=Usage of yaji-admin:
 # 实际 head：17 0017_remote_mcp.sql（升级前 16 0016_p4_retention.sql）
-# 0017 文件 SHA-256：7d48955c662cd57e7ec75499df23bbfa6f224298be181179e7774012093007b4
+# 0017 文件 SHA-256：c44d02886c9ce73e868c24743427210b4daa6d5839d9bdc9e543de6d8b048a27
 # 结果：PASS=50 FAIL=0 BLOCKED=0
 # 证据：/Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/migration/{status-pre.json,plan-pre.json,status-post.json,plan-post.json,checksum-summary.txt,partial-failure.err,old-status17.json,old-status-refusal.err,sql17-rerun.*}

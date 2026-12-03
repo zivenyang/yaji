@@ -107,7 +107,7 @@ bash scripts/migration-drill.sh --restore-guards  # 离线恢复隔离预检负�
 
 ## 7. 远程 MCP 候选（0017）的额外要求
 
-- **head 兼容性：** 候选 head=17。已应用 0017 的库对内置 head 16 的旧二进制是未知历史，P4 迁移器会拒绝启动；`rollback.sh` 的自动镜像回退只在目标包实际认识当前 head 时成立。
+- **head 兼容性：** 候选 head=17（新增角色/状态变更持久撤销触发器）。已应用 0017 的库对内置 head 16 的旧二进制是未知历史，P4 迁移器会拒绝启动；`upgrade.sh` 自动回退前与 `rollback.sh` 切换前都用旧镜像 `migrate-status -json` 探测实际 head，`actual_head > old_head` 或探测失败时 fail-closed，不启动旧镜像。
 - **功能关闭优先：** 必须先尝试同 head 关闭 `YAJI_UPLOAD_PUT_GRANT_ENABLED` 并前滚修复；关闭功能不回退已创建版本、不改 head，也不复活旧凭据。
 - **数据恢复：** 使用升级前一致备份 + 匹配旧包的 PG/RustFS/Compose 恢复到新隔离实例；不覆盖原实例卷，不手改 `schema_migrations`。
 - **切流前撤销：** 撤销备份中的 OAuth access/refresh、未消费授权码、Web 会话、下载/预览票据、未完成上传与 PUT 授权；保留历史记录。换 `YAJI_SESSION_SECRET` 不会注销按哈希查询的库内凭据。

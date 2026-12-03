@@ -10,7 +10,7 @@
 
 - 新增 `backend/internal/app`：生产 `cmd/yajid` 与隔离集成夹具共用同一公开路由装配（`/mcp`、`/oauth`、`/.well-known`、`/api`、安全头/限流），MCP 使用 `api.MCPAuthenticator`，不再以 `Auth.Resolve` 兜底。
 - `0017_remote_mcp` 只增迁移：`oauth_codes.resource`/`oauth_tokens.resource`（NULL=升级前实例 API 资源）；`/mcp` canonical resource = `<PublicOrigin>/mcp`，路径元数据 `/.well-known/oauth-protected-resource/mcp`；授权码/access/refresh 绑定单一资源，交换/刷新显式切换资源返回 `invalid_target`，缺省继承。
-- 入口矩阵：`/mcp` 只接受 MCP resource Bearer，`/api` 只接受实例 API Bearer（下载票据兑换路由按票据绑定例外），旧 Agent 字节 PUT 只接实例 Bearer；依赖故障不再伪装成 `invalid_grant`/401；角色撤去后观察到旧管理员令牌与当前角色不符即持久撤销，重新升回角色也不复活。
+- 入口矩阵：`/mcp` 只接受 MCP resource Bearer，`/api` 只接受实例 API Bearer（下载票据兑换路由按票据绑定例外），旧 Agent 字节 PUT 只接实例 Bearer；依赖故障不再伪装成 `invalid_grant`/401；0017 触发器在角色/状态变更事务内持久撤销全部会话、OAuth access/refresh 与未消费授权码，验票侧仅保留防御性兜底——降级期间即使没有任何请求、随后重新升权，旧凭据也不会复活。
 - 工具描述符（角色/scope/功能/只读/重放动作）驱动 `tools/list`、`tools/call` 与重放；只列当前凭据满足入口条件的工具；角色/注册客户端/功能拒绝为 `isError:true` 无 challenge，可补授 scope 才返回 403 `insufficient_scope`；`initialize` 只协商支持版本并报告 `_meta.yaji.toolSchemaVersion=2`；错误 Origin 403、无效版本头 400、GET 405、通知不写业务。
 - `yaji_resolve_package` 返回服务端 canonical 固定版本 + `object.download{status,url,sha256,size}`（`PublicOrigin` + canonical 包名 + 精确 SemVer）；公开 dist 缓存头改为对象校验成功后写入。
 - 镜像：源站明确拒绝（packument/版本 404/410、`403 download_disabled`）持久化并优先于清理，不回退旧字节；代次比较防止迟到回源复活；`sync` 逐版复核、部分成功不刷新全量窗口、恢复逐版确认；判定文件损坏时 fail-closed。
@@ -58,12 +58,12 @@
 
 | 门禁 | 状态 | 已覆盖 | 未覆盖/阻塞 |
 |---|---|---|---|
-| AR-1 真实入口与身份 | **PASS** | 生产/集成共用装配；TLS→nginx→yajid；无 Origin/错误 Origin、无效版本头、GET 405、通知；MCP/实例/票据/旧 Agent resource 矩阵；refresh/revoke/停用/角色撤去；依赖故障 500 不伪装 invalid_token | 显式错误 Origin 的 challenge 空断言、依赖故障真实 DB 断连未做端到端（单测覆盖） |
+| AR-1 真实入口与身份 | **PASS** | 生产/集成共用装配；TLS→nginx→yajid；无 Origin/错误 Origin、无效版本头、GET 405、通知；MCP/实例/票据/旧 Agent resource 矩阵；refresh/revoke/停用/角色撤去；角色/状态变更触发器在变更事务内持久撤销会话/token/未消费授权码（降级期间零请求、随后升权仍不复活，access/refresh/code 均 401/invalid_grant）；依赖故障 500 不伪装 invalid_token | 依赖故障真实 DB 断连未做端到端（单测覆盖）；TLS 客户端复跑见 §2 行 |
 | AR-2 跨存储与业务可重试 | **PARTIAL** | 整包/4 片、缺片原键续办、同片重试、并发 PUT/complete、消费一次性、撤销后 PUT、消费事务注入失败后重试、缺对象重传恢复 | 真实 RustFS 写入后**进程被 kill**、DB 连接在提交瞬间断开、迟到完成代次跨进程故障注入未做 |
 | AR-3 运维回收与容量 | **PARTIAL** | 未授权不读 body/不写 uploads/ops/idem/audit/slots；来源限流；预算原子；TLS 413/429/慢客户端；清理命令；槽位/孤儿台账；日志扫描 0 | 目标负载 P95/内存/临时盘/连接池/对象 I/O、慢链路临界包、APM 快照/共享转录扫描、cleanup dry-run 零写证据未完整执行 |
 | AR-4 公开分发与镜像 | **PARTIAL** | MCP 固定版+匿名 SHA/大小；关下载无 URL/403；缓存头在对象校验后；镜像故障单元测试全组 | 未在真实 proxy/sync 部署上做拒绝落盘失败/重启/删除失败/迟到回源；works 文件/预览/Registry/票据多入口真实缓存矩阵未作为候选证据重跑 |
 | AR-5 领域与审计 | **PARTIAL** | 原子 resolve + HTTP 混合 PATCH 回滚；类型化 outcome；幂等冲突 details/历史脱敏；通知 outbox 失败重试幂等；auto/manual 既有回归 | 未单独构造并发撤回/归档与审批撤销/消费竞态；通知投递仅注入单类失败 |
-| AR-6 发布与恢复 | **PARTIAL** | 0016→0017 迁移 50/50、部分失败后重试、旧二进制拒绝 17；备份恢复 28+15；恢复后撤销/正负控；下架/转私/停用重放不复活 | 未用完整发行包/镜像 digest 绑定；未覆盖审批撤销、角色降级恢复场景；restore.sh 未内置撤销/治理重放步骤；旧镜像（非旧二进制）拒绝未验证 |
+| AR-6 发布与恢复 | **PARTIAL** | 0016→0017 迁移 50/50、部分失败后重试、旧二进制拒绝 17；备份恢复 28+15；恢复后撤销/正负控；下架/转私/停用重放不复活；`upgrade.sh`/`rollback.sh` 已加实际 head 兼容门禁并实测拒绝路径（DB head17 + 旧包 head16 → 不启动旧镜像，[`release-gate/`](evidence-candidate/upgrade-restore/release-gate/)）；新增同版 `restore-cutover.sh` 强制撤销+治理重放，实测 PASS 与失败回滚、缺证据拒绝 | 仍用 layout-only/retag 夹具，未用同一候选提交构建的完整新旧发行包 + 镜像 digest 绑定验证；审批撤销、角色降级恢复场景未在完整包演练；TLS 双客户端复跑与独立评审未完成 |
 | 双客户端 | **PASS** | 见 §2：CC 2.1.318 / Codex 0.173.0 各 13/13，正常 OAuth 资源绑定、put_grant 单包+分片、发布、匿名下载 SHA、Issue resolve；独立目录/独立栈；token 未复制 | 运行期间属隔离 loopback HTTP，不是 TLS+公网 origin；客户端版本固定为本次二进制 |
 
 ## 4. 未覆盖/受限项（不得写成 PASS）

@@ -174,3 +174,34 @@ create unique index if not exists notification_outbox_user_dedupe_idx
 create index if not exists notification_outbox_due_idx
     on notification_outbox (next_attempt_at)
     where status in ('pending', 'failed');
+
+-- ---------------------------------------------------------------------------
+-- 7. 角色/状态变更时持久撤销既有凭据
+--
+-- 授权撤销必须在权限变更时落库，而不是等下一次请求再发现。触发器覆盖
+-- 应用内停用与运维直接 SQL 改角色/状态：降级、停用或管理员角色撤去都撤销
+-- 该用户全部会话、OAuth access/refresh 与未消费授权码；重新升权/启用不会
+-- 复活旧 access/refresh/授权码，必须重新完成 OAuth 同意。
+-- ---------------------------------------------------------------------------
+create or replace function yaji_revoke_credentials_on_role_change() returns trigger language plpgsql as $$
+begin
+    -- 只在权限实际撤去/账号停用时撤销；保留普通升权/启用会话。
+    if (old.role = 'admin' and new.role <> 'admin')
+       or (old.status = 'active' and new.status <> 'active') then
+        update sessions set revoked_at = now()
+            where user_id = new.id and revoked_at is null;
+        update oauth_tokens set revoked_at = now()
+            where user_id = new.id and revoked_at is null;
+        update oauth_codes set consumed_at = now()
+            where user_id = new.id and consumed_at is null;
+    end if;
+    return new;
+end $$;
+
+comment on function yaji_revoke_credentials_on_role_change() is
+    '角色/状态变更时持久撤销会话/OAuth token/未消费授权码，防止重新升权复活旧权限';
+
+drop trigger if exists yaji_users_role_or_status_revoke on users;
+create trigger yaji_users_role_or_status_revoke
+    after update of role, status on users
+    for each row execute function yaji_revoke_credentials_on_role_change();

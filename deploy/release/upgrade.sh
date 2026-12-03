@@ -16,7 +16,8 @@
 #   5) 锁定 env 与镜像（env 哈希、旧/新 image ID 二次核对）；不一致停止；
 #   6) 原子切换 env 版本并启动新镜像；启动后核对实际运行 Image ID 与清单一致；
 #   7) 健康 + verify-install 严格 smoke（200+degraded 不得 PASS）；
-#   8) 任一步失败：自动回退 env/旧镜像，回退后验证旧栈健康/镜像绑定/legacy smoke，
+#   8) 任一步失败：先探测数据库实际迁移 head；只有旧镜像认识该 head 才自动回退，
+#      否则保持新栈/现场并要求用匹配旧包的备份恢复到新实例（旧镜像不兼容新库）；回退后验证旧栈健康/镜像绑定/legacy smoke，
 #      证据写入备份目录 upgrade-evidence/；回退失败明确要求人工按备份恢复。
 #
 # 用法：
@@ -401,10 +402,70 @@ restore_env_old() {
   [[ "$(sha256_file "$ENV_FILE")" == "$(sha256_file "$ENV_BAK")" ]] || warn "恢复的 env 与备份哈希不一致（请人工检查）"
 }
 
+# probe_old_migration_head 用旧镜像只读查询实际数据库 head：
+# 输出两行 actual_head / old_known_head。旧包不提供 -json 或无法连接时返回非零，
+# 调用方必须 fail-closed，不得凭“只增迁移”假设旧镜像可用。
+probe_old_migration_head() {
+  local out="$EVIDENCE/old-migrate-status.rollback.json"
+  if ! YAJI_RELEASE_VERSION="$OLD_VERSION" "${COMPOSE_OLD[@]}" run --rm --no-deps \
+      --entrypoint /app/yaji-admin app migrate-status -json >"$out" 2>"$out.err"; then
+    return 2
+  fi
+  python3 - "$out" <<'PY'
+import json, sys
+raw = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+start, end = raw.find("{"), raw.rfind("}")
+if start < 0 or end < 0:
+    sys.exit(2)
+try:
+    d = json.loads(raw[start:end+1])
+except Exception:
+    sys.exit(2)
+known = int(d.get("head") or 0)
+actual = known
+for v in (d.get("unknownApplied") or []):
+    try:
+        actual = max(actual, int(v))
+    except Exception:
+        sys.exit(2)
+print(actual)
+print(known)
+PY
+}
+
 rollback_and_exit() {
   local reason="$1" rb_ok=0
   warn "升级失败：${reason}"
-  warn "开始自动回退到 ${OLD_VERSION}（镜像；数据库迁移按只增设计，必要时用预升级备份恢复）"
+  local probe actual_head old_head
+  if ! probe="$(probe_old_migration_head)"; then
+    warn "无法用旧镜像确认数据库迁移 head：不启动旧镜像（fail-closed）。"
+    warn "请保留现场，按 docs/upgrade-deploy.md 用预升级备份恢复到匹配旧包的新隔离实例；确认前不得切流。"
+    {
+      printf 'rollback_reason=%s\nrollback_ok=0\ndb_head=unknown\nold_head=unknown\nrollback_at=%s\nbackup=%s\n' \
+        "$reason" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${BACKUP_DIR:-skipped}"
+      printf 'note=旧镜像无法读取迁移 head；拒绝自动回退\n'
+    } >"$EVIDENCE/rollback.txt"
+    if [[ -n "${BACKUP_DIR:-}" && -d "$BACKUP_DIR/upgrade-evidence" ]]; then cp -f "$EVIDENCE/rollback.txt" "$BACKUP_DIR/upgrade-evidence/" 2>/dev/null || true; fi
+    exit 1
+  fi
+  actual_head="$(printf '%s\n' "$probe" | sed -n '1p')"
+  old_head="$(printf '%s\n' "$probe" | sed -n '2p')"
+  if [[ ! "$actual_head" =~ ^[0-9]+$ || ! "$old_head" =~ ^[0-9]+$ ]]; then
+    warn "迁移 head 探测结果非法（actual=${actual_head:-empty} old=${old_head:-empty}）；不启动旧镜像"
+    exit 1
+  fi
+  if (( actual_head > old_head )); then
+    warn "数据库实际 head=${actual_head} 高于旧镜像可读 head=${old_head}：旧镜像与新库不兼容，禁止自动回退。"
+    warn "保持现场；按 docs/upgrade-deploy.md 用预升级备份恢复到匹配旧包的新隔离实例后再切流。"
+    {
+      printf 'rollback_reason=%s\nrollback_ok=0\ndb_head=%s\nold_head=%s\nrollback_at=%s\nbackup=%s\n' \
+        "$reason" "$actual_head" "$old_head" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${BACKUP_DIR:-skipped}"
+      printf 'note=数据库 head 高于旧包；拒绝启动旧镜像\n'
+    } >"$EVIDENCE/rollback.txt"
+    if [[ -n "${BACKUP_DIR:-}" && -d "$BACKUP_DIR/upgrade-evidence" ]]; then cp -f "$EVIDENCE/rollback.txt" "$BACKUP_DIR/upgrade-evidence/" 2>/dev/null || true; fi
+    exit 1
+  fi
+  warn "数据库 head=${actual_head} 可由旧镜像 ${OLD_VERSION}（head=${old_head}）读取；开始自动回退"
   restore_env_old
   export YAJI_RELEASE_VERSION="$OLD_VERSION"
   if "${COMPOSE_OLD[@]}" up -d --pull never --no-build; then
@@ -419,7 +480,7 @@ rollback_and_exit() {
     fi
   fi
   {
-    printf 'rollback_reason=%s\nrollback_ok=%s\nrollback_at=%s\nbackup=%s\n' "$reason" "$rb_ok" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${BACKUP_DIR:-skipped}"
+    printf 'rollback_reason=%s\nrollback_ok=%s\ndb_head=%s\nold_head=%s\nrollback_at=%s\nbackup=%s\n' "$reason" "$rb_ok" "$actual_head" "$old_head" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${BACKUP_DIR:-skipped}"
   } >"$EVIDENCE/rollback.txt"
   if [[ -n "${BACKUP_DIR:-}" && -d "$BACKUP_DIR/upgrade-evidence" ]]; then cp -f "$EVIDENCE/rollback.txt" "$BACKUP_DIR/upgrade-evidence/" 2>/dev/null || true; fi
   if [[ "$rb_ok" -eq 1 ]]; then

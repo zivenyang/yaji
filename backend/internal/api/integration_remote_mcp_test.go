@@ -554,40 +554,64 @@ func TestIssueResolveNotificationOutboxRetry(t *testing.T) {
 	}
 }
 
-// TestAdminRoleLossRevokesTokenNoRevival 覆盖 AR-1：角色撤去后旧管理员令牌
-// 不得继续越权；重新升回角色也不能复活旧授权（令牌已被持久撤销）。
+// TestAdminRoleLossRevokesTokenNoRevival 覆盖 AR-1：角色/状态变更时凭据必须在
+// 变更事务中持久撤销，而不是等下一次请求才发现。测试在降级期间**不发任何请求**，
+// 随后重新升权；旧 access/refresh/未消费授权码都不得复活管理员权限。
 func TestAdminRoleLossRevokesTokenNoRevival(t *testing.T) {
 	e := getEnv(t)
 	user := e.register(t, "候选角色降级")
 	e.promoteAdmin(t, user)
-	token, _, _ := oauthFlowMCP(t, user, "http://127.0.0.1:53682/callback", "yaji:read yaji:admin")
+	// 角色变更触发器会撤销旧 Web 会话，按正常流程重新登录后再取得 OAuth 授权。
+	web := e.login(t, user.username, "integration-pass-123")
+	const redirect = "http://127.0.0.1:53682/callback"
+	token, refresh, clientID := oauthFlowMCP(t, web, redirect, "yaji:read yaji:admin")
+	// 另取一个未交换的管理员授权码，验证降级时也被撤销。
+	code, codeClient, verifier := oauthAuthorizeCode(t, web, redirect,
+		"yaji:read yaji:admin", "yaji:read yaji:admin", e.origin+"/mcp")
 	// 初始可调用管理工具。
 	if bad, out := mcpCallTool(t, e.origin, token, "yaji_search_audit", map[string]any{"q": "x", "limit": 1}, ""); bad {
 		t.Fatalf("管理员令牌初始应可用: %+v", out)
 	}
-	// 降级后使用旧令牌：必须被拒绝并持久撤销（不是临时挑战）。
+	// 降级：期间不发任何 HTTP/MCP 请求，随后立即升回管理员。
 	if _, err := e.store.Exec(context.Background(), `update users set role='member' where id=$1`, user.userID); err != nil {
 		t.Fatal(err)
 	}
-	status, _, out := rawJSON(t, http.MethodPost, e.origin+"/mcp", token,
-		[]byte(`{"jsonrpc":"2.0","id":1,"method":"ping"}`), map[string]string{"Content-Type": "application/json"})
-	if status != http.StatusUnauthorized {
-		t.Fatalf("降级后旧管理员令牌应 401，实际 %d %+v", status, out)
+	var revokedTokens, revokedSessions, consumedCodes int
+	if err := e.store.QueryRow(context.Background(), `select
+			(select count(*) from oauth_tokens where user_id=$1 and revoked_at is not null),
+			(select count(*) from sessions where user_id=$1 and revoked_at is not null),
+			(select count(*) from oauth_codes where user_id=$1 and consumed_at is not null)`,
+		user.userID).Scan(&revokedTokens, &revokedSessions, &consumedCodes); err != nil {
+		t.Fatal(err)
 	}
-	var revoked int
-	if err := e.store.QueryRow(context.Background(), `select count(*) from oauth_tokens where user_id=$1 and scope like '%yaji:admin%' and revoked_at is not null`, user.userID).Scan(&revoked); err != nil || revoked == 0 {
-		t.Fatalf("观察到角色不符时应持久撤销管理员令牌: %d %v", revoked, err)
+	if revokedTokens == 0 || revokedSessions == 0 || consumedCodes == 0 {
+		t.Fatalf("角色变更应在库内持久撤销凭据：tokens=%d sessions=%d codes=%d", revokedTokens, revokedSessions, consumedCodes)
 	}
-	// 重新升回角色也不能复活旧令牌；新同意才可获得新授权。
 	if _, err := e.store.Exec(context.Background(), `update users set role='admin' where id=$1`, user.userID); err != nil {
 		t.Fatal(err)
 	}
-	status, _, _ = rawJSON(t, http.MethodPost, e.origin+"/mcp", token,
+	// 重新升权后旧 access/refresh/code 均不得复活。
+	status, _, _ := rawJSON(t, http.MethodPost, e.origin+"/mcp", token,
 		[]byte(`{"jsonrpc":"2.0","id":2,"method":"ping"}`), map[string]string{"Content-Type": "application/json"})
 	if status != http.StatusUnauthorized {
-		t.Fatalf("重新升回角色后旧令牌仍应 401，实际 %d", status)
+		t.Fatalf("重新升权后旧 access 仍应 401，实际 %d", status)
 	}
-	fresh, _, _ := oauthFlowMCP(t, user, "http://127.0.0.1:53682/callback", "yaji:read yaji:admin")
+	status, refreshOut, _ := postForm(t, e.origin, "/oauth/token", url.Values{
+		"grant_type": {"refresh_token"}, "refresh_token": {refresh}, "client_id": {clientID},
+	})
+	if status != http.StatusBadRequest || refreshOut["error"] != "invalid_grant" {
+		t.Fatalf("降级时旧 refresh 应被持久撤销，实际 %d %+v", status, refreshOut)
+	}
+	status, codeOut, _ := postForm(t, e.origin, "/oauth/token", url.Values{
+		"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {redirect},
+		"client_id": {codeClient}, "code_verifier": {verifier},
+	})
+	if status != http.StatusBadRequest || codeOut["error"] != "invalid_grant" {
+		t.Fatalf("降级时未消费授权码应被持久撤销，实际 %d %+v", status, codeOut)
+	}
+	// 重新完成 OAuth 同意后的新令牌才可用；重新登录获取新 Web 会话。
+	web2 := e.login(t, user.username, "integration-pass-123")
+	fresh, _, _ := oauthFlowMCP(t, web2, redirect, "yaji:read yaji:admin")
 	if bad, out := mcpCallTool(t, e.origin, fresh, "yaji_search_audit", map[string]any{"q": "x", "limit": 1}, ""); bad {
 		t.Fatalf("重新同意后的新令牌应可用: %+v", out)
 	}

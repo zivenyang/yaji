@@ -516,3 +516,55 @@ func TestGovernanceScopeInternalReason(t *testing.T) {
 		t.Fatalf("只读凭证读取举报队列期望 403，实际 %d", status)
 	}
 }
+
+// oauthAuthorizeCode 只完成授权码签发（不交换 token），用于验证角色变更后
+// 未消费授权码也被持久撤销。resource 非空时携带 RFC 8707 资源。
+func oauthAuthorizeCode(t *testing.T, c *testClient, redirect, registered, requested, resource string) (code, clientID, verifier string) {
+	t.Helper()
+	status, regOut, _ := c.json(http.MethodPost, "/oauth/register", map[string]any{
+		"client_name": "candidate-code-revocation", "redirect_uris": []string{redirect},
+		"token_endpoint_auth_method": "none", "scope": registered,
+	}, nil)
+	if status != http.StatusCreated {
+		t.Fatalf("注册客户端失败: %d %+v", status, regOut)
+	}
+	clientID = regOut["client_id"].(string)
+	verifier = "candidate-code-verifier-0123456789abcdefghijklmnopqrstuvwxyz"
+	sum := sha256.Sum256([]byte(verifier))
+	challenge := base64.RawURLEncoding.EncodeToString(sum[:])
+	query := url.Values{
+		"response_type": {"code"}, "client_id": {clientID}, "redirect_uri": {redirect},
+		"state": {"candidate-code-state"}, "code_challenge": {challenge}, "code_challenge_method": {"S256"},
+		"scope": {requested},
+	}
+	if resource != "" {
+		query.Set("resource", resource)
+	}
+	status, _, page := c.do(http.MethodGet, "/oauth/authorize?"+query.Encode(), nil, "", nil)
+	if status != http.StatusOK {
+		t.Fatalf("授权页失败: %d", status)
+	}
+	m := stateTokenRe.FindSubmatch(page)
+	if m == nil {
+		t.Fatalf("授权页缺少 state_token")
+	}
+	form := url.Values{"state_token": {string(m[1])}, "decision": {"approve"}}
+	status, headers, respBody := c.do(http.MethodPost, "/oauth/authorize", []byte(form.Encode()), "application/x-www-form-urlencoded", nil)
+	if status != http.StatusFound {
+		t.Fatalf("授权提交失败: %d body=%s", status, truncateForLog(respBody, 300))
+	}
+	loc, _ := url.Parse(headers.Get("Location"))
+	code = loc.Query().Get("code")
+	if code == "" {
+		t.Fatalf("授权回调缺少 code: %s", headers.Get("Location"))
+	}
+	return code, clientID, verifier
+}
+
+// truncateForLog 只用于测试失败提示，避免打印整页 HTML。
+func truncateForLog(b []byte, n int) string {
+	if len(b) <= n {
+		return string(b)
+	}
+	return string(b[:n]) + "…"
+}
