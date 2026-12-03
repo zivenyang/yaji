@@ -1,0 +1,138 @@
+
+### db-write install-trigger-functions rc=0 at=2026-12-03T07:55:13Z
+--sql--
+create or replace function yaji_ar2_reject_consume() returns trigger language plpgsql as 'begin raise exception ''yaji_ar2 injected consume failure''; return new; end';
+     create or replace function yaji_ar2_sleep_used() returns trigger language plpgsql as 'begin perform pg_sleep(8); return new; end';
+     create or replace function yaji_ar2_sleep_claim() returns trigger language plpgsql as 'begin perform pg_sleep(4); return new; end';
+     create or replace function yaji_ar2_sleep_uploaded() returns trigger language plpgsql as 'begin perform pg_sleep(8); return new; end'
+--out--
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+
+### fact slot-key rc=0 at=2026-12-03T07:55:13Z
+--sql--
+select storage_key from upload_slots where upload_id='up_b1m12sg8rt12rrdmsot0' and part_no=0
+--rows--
+tmp/uploads/up_b1m12sg8rt12rrdmsot0/slot-single-000000-obj_s3htv93j6dv052vjmja0
+
+### fact uploads-before-kill rc=0 at=2026-12-03T07:55:14Z
+--sql--
+select status from uploads where id='up_b1m12sg8rt12rrdmsot0'
+--rows--
+pending
+
+### fact slots-before-kill rc=0 at=2026-12-03T07:55:14Z
+--sql--
+select count(*) from upload_slots where upload_id='up_b1m12sg8rt12rrdmsot0'
+--rows--
+1
+
+### fact orphans-before-kill rc=0 at=2026-12-03T07:55:14Z
+--sql--
+select count(*) from upload_orphan_objects where upload_id='up_b1m12sg8rt12rrdmsot0'
+--rows--
+0
+
+### fact versions-before-kill rc=0 at=2026-12-03T07:55:14Z
+--sql--
+select count(*) from work_versions where work_id='wk_t1m6o9n31lr5u797c12g'
+--rows--
+0
+
+### fact audit-complete-before-kill rc=0 at=2026-12-03T07:55:14Z
+--sql--
+select count(*) from audit where action='transfer.upload_complete' and target_id='up_b1m12sg8rt12rrdmsot0' and result='success'
+--rows--
+0
+
+### fact uploads-after-crash rc=0 at=2026-12-03T07:55:16Z
+--sql--
+select status from uploads where id='up_b1m12sg8rt12rrdmsot0'
+--rows--
+pending
+
+### fact slots-after-crash rc=0 at=2026-12-03T07:55:16Z
+--sql--
+select count(*) from upload_slots where upload_id='up_b1m12sg8rt12rrdmsot0'
+--rows--
+1
+
+### fact orphans-after-crash rc=0 at=2026-12-03T07:55:16Z
+--sql--
+select count(*) from upload_orphan_objects where upload_id='up_b1m12sg8rt12rrdmsot0'
+--rows--
+0
+
+### fact versions-after-crash rc=0 at=2026-12-03T07:55:16Z
+--sql--
+select count(*) from work_versions where work_id='wk_t1m6o9n31lr5u797c12g'
+--rows--
+0
+
+### fact uploads-after-restart rc=0 at=2026-12-03T07:55:17Z
+--sql--
+select status||'|'||coalesce(completion_id,'') from uploads where id='up_b1m12sg8rt12rrdmsot0'
+--rows--
+pending|
+
+### fact slots-after-restart rc=0 at=2026-12-03T07:55:17Z
+--sql--
+select count(*) from upload_slots where upload_id='up_b1m12sg8rt12rrdmsot0'
+--rows--
+1
+
+### fact versions-after-restart rc=0 at=2026-12-03T07:55:18Z
+--sql--
+select count(*) from work_versions where work_id='wk_t1m6o9n31lr5u797c12g'
+--rows--
+0
+
+### fact audit-complete-after rc=0 at=2026-12-03T07:55:19Z
+--sql--
+select count(*) from audit where action='transfer.upload_complete' and target_id='up_b1m12sg8rt12rrdmsot0' and result='success'
+--rows--
+1
+
+### fact versions-after-create rc=0 at=2026-12-03T07:55:19Z
+--sql--
+select count(*) from work_versions where work_id='wk_t1m6o9n31lr5u797c12g'
+--rows--
+1
+
+### fact consumption-row rc=0 at=2026-12-03T07:55:19Z
+--sql--
+select status||'|'||coalesce(consumed_version_id,'') from uploads where id='up_b1m12sg8rt12rrdmsot0'
+--rows--
+used|ver_rte232nt6ndgtuli81hg
+
+### fact audit-version-after rc=0 at=2026-12-03T07:55:20Z
+--sql--
+select count(*) from audit where action='version.create' and target_id='ver_rte232nt6ndgtuli81hg' and result='success'
+--rows--
+1
+
+### fact versions-after-replay rc=0 at=2026-12-03T07:55:20Z
+--sql--
+select count(*) from work_versions where work_id='wk_t1m6o9n31lr5u797c12g'
+--rows--
+1
+
+### fact audit-complete-after-replay rc=0 at=2026-12-03T07:55:21Z
+--sql--
+select count(*) from audit where action='transfer.upload_complete' and target_id='up_b1m12sg8rt12rrdmsot0' and result='success'
+--rows--
+1
+
+### fact orphans-after-consume rc=0 at=2026-12-03T07:55:22Z
+--sql--
+select count(*) from upload_orphan_objects where upload_id='up_b1m12sg8rt12rrdmsot0'
+--rows--
+0
+
+### fact storage-key-after-consume rc=0 at=2026-12-03T07:55:22Z
+--sql--
+select case when coalesce(storage_key,'')='' then 'empty' else 'present' end from uploads where id='up_b1m12sg8rt12rrdmsot0'
+--rows--
+empty

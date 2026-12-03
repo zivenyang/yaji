@@ -1,40 +1,41 @@
 # AR-2 跨存储中断与原键续办：进程级证据索引
 
-本目录保存任务 **task-7 / AR-2 跨存储中断与原键续办** 的隔离进程级证据。
+本目录保存 **task-7 / AR-2 跨存储中断与原键续办** 与 **task-11 / AR2-FIX**（complete 短租约与启动清退 claim）的隔离进程级证据。
 
 | 项 | 值 |
 |---|---|
-| 最终证据 | [`20261203T0705Z-ar2/`](20261203T0705Z-ar2/) |
-| 结论 | **PASS（PASS=57 / FAIL=0）**，见 `result.txt` / `result.json` |
-| 绑定 SHA | `3c18e122c534f1491e38aa6d98d9374d3299990b`（`candidate/remote-mcp-20261203`，AR-1/AR-6 修复已在该提交中；`backend/**` 工作树 0 改动） |
-| 复跑入口 | `bash scripts/interruption-ar2.sh --run-id <新ID>`（固定/复用 `scripts/ga-isolated-stack.sh` 隔离保证） |
-| 清理 | 本次全部隔离 project 已 `down -v`，container/volume/network 无残留（见 `cleanup.txt`） |
+| 最新证据（AR2-FIX 复核） | [`20261203T-ar2fix-0810Z/`](20261203T-ar2fix-0810Z/) |
+| 最新结论 | **PASS（PASS=67 / FAIL=0）**；原 57 项 0 回归 + S1C 新增 10 项 |
+| 绑定 | `HEAD=cf2cb68dbe9d0201ba3cb050a4b80fd688749beb`（`fix(uploads): recover crashed completion claims with short lease`），运行期 `backendDirtyFiles=0`（干净工作树） |
+| 基线证据（修复前 57 项） | [`20261203T0705Z-ar2/`](20261203T0705Z-ar2/)（HEAD=3c18e12，PASS=57 / FAIL=0；其 `supplementary-scope-notes.md` 记录的缺口已在 AR2-FIX 中修复并由最新 run 复核） |
+| 复跑入口 | `bash scripts/interruption-ar2.sh --run-id <新ID>`；`--only s1c` 可单跑 claim 修复用例 |
+| 清理 | 最新 run：`project=yaji-p4-ar2int-c2dd9d74，composeDownRc=0，containers=0 volumes=0 network=0`（见 `cleanup.txt`）；基线 run 同样已清理 |
 
-## 覆盖与证据位置
+## 最新 run（20261203T-ar2fix-0810Z）
+
+- `checks.txt`：67 项全 PASS；`result.txt`/`result.json` 含分组与明细；`metadata.txt` 记录 HEAD/headSubject/backend dirty/diff SHA/编排与夹具 SHA。
+- `regression-vs-20261203T0705Z-ar2.txt`：基线 57 个 checkId 在新 run 中 `missingOrNotPassInNew=0`、`regressedToFAIL=0`；新增 10 个 checkId 为 S1C（`AR2-S1C-01..08` + `AR2-CRASH-S1C` + `AR2-RESTART-S1C`）。
+- `scenario-1c-no-idem-complete-kill/`：**无幂等键 complete** 的终态事务中 SIGKILL →
+  - 崩溃前：`pending|ucm_e8110...|117`（短租约剩余约 2m，来自 `YAJI_UPLOAD_COMPLETION_LEASE`）；
+  - 崩溃后：`pending|ucm_e8110...|future`（未过期 claim 残留，修复前现场）；
+  - 重启 yajid：`启动清退遗留上传完成代次 count=1`（日志计数 0→1），DB 立即变为 `pending|<none>`；
+  - 原 uploadId 立即重试（无幂等键，`retryElapsedMs=125`）→ `uploaded|ucm_gilgh...`（新完成代次接管旧 claim）；`retry-latency.txt` 记录旧/新 claim、耗时与启动清退计数；
+  - 重复 complete（无幂等键）幂等返回 uploaded；`create_version` 唯一版本 `ver_r9cp...`、upload `used|ver_r9cp...`、MCP 回执一致；`transfer.upload_complete=1`、`version.create=1`，无重复审计。
+
+## 覆盖与证据位置（最新 run）
 
 | 任务要求 | 场景 | 证据 |
 |---|---|---|
-| 1) put_grant 写入槽位后、complete/消费前 kill yajid；重启后查 `upload_slots`/`upload_orphan_objects`/对象，验证无半登记、原键可重试 | S1 | `20261203T0705Z-ar2/scenario-1-putgrant-kill/`（crash.txt、db.txt、objects.txt、steps.log） |
-| 1) 旧单包 PUT 写 RustFS 成功后、业务提交前进程退出；重启后责任不丢、原键可重试 | S1L | `.../scenario-1l-legacy-kill/`（含 `admin-cleanup.json` 复扫证据） |
-| 2) create_version 消费时 DB 事务失败 | S2A | `.../scenario-2a-consume-tx-error/` |
-| 2) create_version 消费时 DB 连接中断（`pg_terminate_backend`） | S2B | `.../scenario-2b-db-connection/` |
-| 2) create_version 消费时 SIGKILL yajid，重启后同键续办 | S2C | `.../scenario-2c-process-kill-consume/` |
-| 2) 提交结果未知（请求已发送、响应丢失）后同键重试 | S2D | `.../scenario-2d-response-lost/` |
-| 3) complete 与撤销竞态（撤销先提交/complete 先提交/消费先提交后撤销） | S3A/S3B/S3C | `.../scenario-3-complete-vs-revoke/` |
-| 3) complete 与停用竞态；重新启用不复活旧凭据 | S5 | `.../scenario-5-complete-vs-disable/` |
-| 4) 缺片 → 补齐 → 原键 complete 成功 | S4 | `.../scenario-4-missing-part/` |
+| 1) put_grant 槽位写入后、complete/消费前 SIGKILL；重启后无半登记、原键可重试 | S1 | `.../scenario-1-putgrant-kill/` |
+| 1) 旧单包 PUT 写 RustFS 后、业务提交中进程退出；责任不丢、原键重试 | S1L | `.../scenario-1l-legacy-kill/` |
+| 2) create_version 消费事务注错 / DB 连接中断 / SIGKILL / 响应丢失 | S2A–S2D | `.../scenario-2*/` |
+| 2/AR2-FIX) 无幂等键 complete 终态事务中 SIGKILL → 重启立即原键重试、唯一版本、无重复审计 | S1C | `.../scenario-1c-no-idem-complete-kill/`（`claim-release.txt`、`retry-latency.txt`） |
+| 3) complete 与撤销/停用竞态 | S3A–S3C、S5 | `.../scenario-3-complete-vs-revoke/`、`.../scenario-5-complete-vs-disable/` |
+| 4) 缺片 → 补齐 → 原键 complete | S4 | `.../scenario-4-missing-part/` |
 
-每个场景目录均含：`db.txt`（SQL 与 PG 行事实）、`objects.txt`（RustFS 对象 key/大小/SHA 核对）、`steps.log`（MCP/HTTP 响应摘要，无凭据）；SIGKILL 场景另含 `crash.txt`（pid/signal/waitStatus/healthz/重启记录）。
-
-## 阅读顺序
-
-1. `20261203T0705Z-ar2/result.txt`：结论与 57 条断言明细。
-2. `20261203T0705Z-ar2/metadata.txt`：git SHA、分支、`backendDirtyFiles`、编排脚本/夹具 SHA、隔离栈元数据。
-3. 各场景 `db.txt` + `objects.txt` + `steps.log`：原始行事实与重试响应摘要。
-4. `20261203T0705Z-ar2/sanitization.txt` 与 `cleanup.txt`：凭据扫描结果、清理与残留核对。
+每个场景目录含：`db.txt`（SQL 与 PG 行事实）、`objects.txt`（RustFS key/大小/SHA 核对）、`steps.log`（MCP/HTTP 响应摘要，无凭据）；SIGKILL 场景另含 `crash.txt`。
 
 ## 脱敏与边界
 
-- access/refresh token、PUT 授权 token、Cookie、连接串只存在于 `/tmp` 运行目录（chmod 600），证据只写 uploadId/versionId/SHA/状态/退出码等脱敏摘要；结束后运行 `ga_redact_gate_dir` + 通用凭据模式扫描（`residualHits=0`）与 ga-lib 已知 secret 泄漏审计。
-- 未修改 `backend/**`，未 `git commit`，未接触 `yaji-ga`/生产数据。
-- `20261203T0705Z-ar2/supplementary-scope-notes.md` 记录的「complete 在途、且调用未带幂等键时完成代次占用至 `completion_expires_at`」属于**任务范围外观察**，未计入 PASS/FAIL，供 lead 裁决是否另立任务。
+- access/refresh token、PUT 授权 token、Cookie、连接串只存在于 `/tmp` 运行目录（chmod 600）；证据只写 uploadId/versionId/SHA/状态/退出码等脱敏摘要；结束运行 `ga_redact_gate_dir` + 通用凭据模式扫描（`residualHits=0`）与 ga-lib 已知 secret 泄漏审计。
+- 两个 run 均未修改 `backend/**`、未 `git commit`、未接触 `yaji-ga`/生产数据；最新 run 的产品代码即提交 `cf2cb68`（AR-2 修复）。

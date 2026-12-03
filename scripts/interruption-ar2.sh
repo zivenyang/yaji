@@ -14,6 +14,9 @@
 #   S3  complete 与撤销/停用竞态：撤销先提交则迟到 complete 失败；complete 先
 #       提交不因撤销回退；消费先提交的版本不因撤销回退；停用不因重新启用复活。
 #   S4  缺片 complete 4xx 不落幂等快照 → 补齐后同键 complete 成功、唯一版本。
+#   S1C（task-11/AR2-FIX）无幂等键 complete 终态事务中 SIGKILL → 重启 yajid
+#       （启动清退上一进程 completion claim）后原 uploadId 立即重试成功、
+#       唯一版本、无重复审计；并用 completion_expires_at 证明短租约生效。
 #
 # 隔离保证：复用 scripts/ga-lib.sh 的独立 compose project（yaji-p4-ar2-<role>-<hex>）、
 # 随机端口/卷/库/桶；绝不触碰 yaji-ga/生产数据；不修改 backend/**；不 git commit。
@@ -105,6 +108,7 @@ write_meta() {
     echo "branch=$(git -C "$ROOT" branch --show-current 2>/dev/null || echo unknown)"
     echo "head=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
     echo "headShort=$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+    echo "headSubject=$(git -C "$ROOT" log -1 --format=%s 2>/dev/null || echo unknown)"
     echo "dirtyFiles=$(git -C "$ROOT" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
     echo "candidateTree=运行期 HEAD（git-head.txt）+ 工作树状态（git-status.txt）；AR-1/AR-6 修复已包含在 HEAD 提交中；本 run 未修改 backend/**"
     echo "go=$(go version 2>/dev/null || echo missing)"
@@ -112,9 +116,12 @@ write_meta() {
     echo "compose=$(docker compose version --short 2>/dev/null || echo missing)"
     echo "host=$(uname -srm)"
     echo "backendDirtyFiles=$(git -C "$ROOT" status --porcelain -- backend 2>/dev/null | wc -l | tr -d ' ')"
+    echo "backendModifiedFiles=$(git -C "$ROOT" status --porcelain -- backend 2>/dev/null | awk '{print $2}' | tr '\n' ',' | sed 's/,$//')"
+    echo "backendDiffSha256=$(git -C "$ROOT" diff -- backend 2>/dev/null | shasum -a 256 | awk '{print $1}')"
     echo "orchestrator=scripts/interruption-ar2.sh"
   } >>"$EVID/metadata.txt"
   shasum -a 256 "$ROOT/scripts/interruption-ar2.sh" 2>/dev/null | awk '{print "orchestratorSha256="$1}' >>"$EVID/metadata.txt"
+  git -C "$ROOT" diff --stat -- backend >"$EVID/backend-diff-stat.txt" 2>/dev/null || true
   git -C "$ROOT" status --porcelain >"$EVID/git-status.txt" 2>/dev/null || true
   git -C "$ROOT" rev-parse HEAD >"$EVID/git-head.txt" 2>/dev/null || true
 }
@@ -882,6 +889,116 @@ scenario_s2d() {
 }
 
 # =============================================================================
+# S1C（task-11/AR2-FIX）：complete 不带幂等键，终态事务中 SIGKILL → 重启 yajid
+# 立即清退上一进程遗留 claim → 原 uploadId 立即重试成功、唯一版本、无重复审计
+# =============================================================================
+scenario_s1c_no_idem_complete_kill() {
+  local dir="$EVID/scenario-1c-no-idem-complete-kill" name="s1c" up wid
+  mkdir -p "$dir"
+  say "== S1C（AR2-FIX）：无幂等键 complete 终态事务中 SIGKILL → 重启立即重试 =="
+  fn_install_helpers "$dir"
+  new_work_upload "$dir" "$name" "$name" single put_grant mcp ||
+    { ga_check_fail "AR2-S1C-00" "S1C 前置（作品/上传会话）失败" "见 steps.log"; return 1; }
+  hrun "s1c-put" "$dir" put --name "$name" >/dev/null ||
+    { ga_check_fail "AR2-S1C-00" "S1C 入站 PUT 失败" "见 steps.log"; return 1; }
+  up="$(hstate uploads "$name" id)"
+  wid="$(hstate uploads "$name" workId)"
+  # 复用 pending→uploaded 的 sleep 触发器：无幂等键 complete 的终态事务会经过该 update。
+  trigger_sleep_uploaded_install "$dir" "$up" ||
+    { ga_check_fail "AR2-S1C-00" "S1C 注入触发器安装失败" "见 db.txt"; return 1; }
+  local outfile="$dir/complete-inflight-noidem.json"
+  # 关键：不带 _meta.idempotency_key，complete 不被外层幂等事务包裹，claim 短事务会独立提交。
+  bg_harness "s1c-complete-noidem-inflight" "$dir" "$outfile" complete --name "$name"
+  sleep 3
+  local blocked claim_row st cid lease_s
+  blocked="$(fact "$dir" "final-tx-blocked" "select count(*) from pg_stat_activity where datname=current_database() and state='active' and wait_event='PgSleep' and query like '%set status=''uploaded''%' and pid<>pg_backend_pid()")"
+  claim_row="$(fact "$dir" "claim-before-kill" "select status||'|'||coalesce(completion_id,'<none>')||'|'||coalesce(round(extract(epoch from completion_expires_at-now()))::text,'<none>') from uploads where id='$up'")"
+  IFS='|' read -r st cid lease_s <<<"$claim_row"
+  chk_true "AR2-S1C-01" "无幂等键 complete 在途：终态 uploads→uploaded 事务处于 PgSleep 且 claim 已独立提交" \
+    "$([[ "$blocked" == "1" && "$st" == "pending" && -n "$cid" && "$cid" != "<none>" ]] && echo 1)" \
+    "blocked=$blocked row=$claim_row"
+  chk_true "AR2-S1C-02" "完成代次使用短租约（YAJI_UPLOAD_COMPLETION_LEASE；剩余 60–180s，默认 2m）" \
+    "$([[ "$lease_s" =~ ^[0-9]+$ && "$lease_s" -ge 60 && "$lease_s" -le 180 ]] && echo 1)" \
+    "leaseRemainingSeconds=$lease_s"
+
+  crash_yajid "$dir" "S1C" "S1C" || true
+  wait_bg "s1c-complete-crashed" "$dir" "$outfile"
+  local client="$BG_OUT"
+  sleep 1
+  local stale
+  stale="$(fact "$dir" "stale-claim-after-kill" "select status||'|'||coalesce(completion_id,'<none>')||'|'||case when completion_expires_at>now() then 'future' else 'expired' end from uploads where id='$up'")"
+  chk_true "AR2-S1C-03" "崩溃后残留未过期 claim（修复前现场：同参重试会返回 processing）" \
+    "$([[ "$stale" == pending\|* && "$stale" == *"|future" && "$stale" != *"|<none>|"* ]] && echo 1)" \
+    "row=$stale client=$(printf '%s' "$client" | head -c 200)"
+
+  local rel_before rel_after
+  rel_before="$(grep -c '启动清退遗留上传完成代次' "$GA_YAJID_LOG" 2>/dev/null || true)"
+  restart_yajid "$dir" "S1C" "S1C" || return 1
+  rel_after="$(grep -c '启动清退遗留上传完成代次' "$GA_YAJID_LOG" 2>/dev/null || true)"
+  {
+    echo "## claim-release log（restart 前后计数：${rel_before} -> ${rel_after}）"
+    grep '启动清退遗留上传完成代次' "$GA_YAJID_LOG" 2>/dev/null | tail -3 || true
+  } >>"$dir/claim-release.txt"
+  local after_restart
+  after_restart="$(fact "$dir" "claim-after-restart" "select status||'|'||coalesce(completion_id,'<none>') from uploads where id='$up'")"
+  chk_true "AR2-S1C-04" "重启即清退上一进程遗留 claim（completion_id 置空，无需等满 2m 租约）" \
+    "$([[ "$after_restart" == "pending|<none>" && "$rel_after" -gt "$rel_before" ]] && echo 1)" \
+    "row=$after_restart startupReleaseLog=${rel_before}->${rel_after}"
+
+  trigger_sleep_uploaded_drop "$dir"
+  local t0 t1 retry retry_ms retry_iserr retry_status
+  t0="$(python3 -c 'import time;print(time.time())')"
+  retry="$(hrun "s1c-complete-retry-same-upload-no-idem" "$dir" complete --name "$name")"
+  t1="$(python3 -c 'import time;print(time.time())')"
+  retry_ms="$(python3 -c "print(int((float('$t1')-float('$t0'))*1000))")"
+  retry_iserr="$(printf '%s' "$retry" | jv isError)"
+  retry_status="$(printf '%s' "$retry" | jv status)"
+  local row_after cid_after
+  row_after="$(fact "$dir" "upload-after-retry" "select status||'|'||coalesce(completion_id,'<none>') from uploads where id='$up'")"
+  cid_after="${row_after#uploaded|}"
+  {
+    echo "staleCompletionId=$cid"
+    echo "newCompletionId=$cid_after"
+    echo "retryElapsedMs=$retry_ms"
+    echo "retryIsError=$retry_iserr"
+    echo "retryStatus=$retry_status"
+    echo "uploadRowAfterRetry=$row_after"
+    echo "startupReleaseLogCount=${rel_before}->${rel_after}"
+    echo "note=retryElapsedMs 为 complete 调用耗时（不含重启等待）；重启后未等待租约到期即重试"
+  } >"$dir/retry-latency.txt"
+  chk_true "AR2-S1C-05" "重启后原 uploadId 立即重试成功（uploaded，新完成代次接管旧 claim，耗时 <5000ms）" \
+    "$([[ "$retry_iserr" == "False" && "$retry_status" == "uploaded" && "$row_after" == uploaded\|* && -n "$cid_after" && "$cid_after" != "<none>" && "$cid_after" != "$cid" && "$retry_ms" -lt 5000 ]] && echo 1)" \
+    "isError=$retry_iserr status=$retry_status row=$row_after staleClaim=$cid retryMs=$retry_ms"
+
+  local out audit_complete audit_version replay_iserr replay_status
+  out="$(hrun "s1c-complete-replay-no-idem" "$dir" complete --name "$name")"
+  replay_iserr="$(printf '%s' "$out" | jv isError)"
+  replay_status="$(printf '%s' "$out" | jv status)"
+  audit_complete="$(fact "$dir" "audit-complete-after-replay" "select count(*) from audit where action='transfer.upload_complete' and target_id='$up' and result='success'")"
+  chk_true "AR2-S1C-06" "重复 complete（无幂等键）幂等返回 uploaded，不重复写完成审计" \
+    "$([[ "$replay_iserr" == "False" && "$replay_status" == "uploaded" && "$audit_complete" == "1" ]] && echo 1)" \
+    "isError=$replay_iserr status=$replay_status audit=$audit_complete"
+
+  local vid versions consumed receipt
+  out="$(hrun "s1c-create-version" "$dir" create-version --name "$name" --semver v1.0.0 --idem-key "ar2-${RUN_ID}-${name}-version")"
+  vid="$(printf '%s' "$out" | jv versionId)"
+  versions="$(fact "$dir" "versions-after-create" "select count(*) from work_versions where work_id='$wid'")"
+  consumed="$(fact "$dir" "consumption-row" "select status||'|'||coalesce(consumed_version_id,'') from uploads where id='$up'")"
+  out="$(hrun "s1c-status-after-consume" "$dir" status --name "$name")"
+  receipt="$(printf '%s' "$out" | jv 'consumption.versionId' 2>/dev/null || true)"
+  chk_true "AR2-S1C-07" "create_version 唯一版本、upload used、MCP 回执 versionId 一致" \
+    "$([[ -n "$vid" && "$versions" == "1" && "$consumed" == "used|$vid" && "$receipt" == "$vid" ]] && echo 1)" \
+    "vid=$vid versions=$versions upload=$consumed receipt=$receipt"
+
+  audit_complete="$(fact "$dir" "audit-complete-final" "select count(*) from audit where action='transfer.upload_complete' and target_id='$up' and result='success'")"
+  audit_version="$(fact "$dir" "audit-version" "select count(*) from audit where action='version.create' and target_id='$vid' and result='success'")"
+  chk_true "AR2-S1C-08" "审计无重复：transfer.upload_complete=1、version.create=1（崩溃尝试未提交审计）" \
+    "$([[ "$audit_complete" == "1" && "$audit_version" == "1" ]] && echo 1)" \
+    "uploadCompleteAudit=$audit_complete versionCreateAudit=$audit_version"
+  return 0
+}
+
+# =============================================================================
 # S4：缺片 → complete 4xx（同键不落快照）→ 补齐 → 同键 complete 成功
 # =============================================================================
 scenario_s4_missing_part() {
@@ -1166,6 +1283,7 @@ groups = [
     ("AR2-S2B-", "S2B 消费事务中 DB 连接被终止 → 同键续办"),
     ("AR2-S2C-", "S2C 消费事务中 SIGKILL yajid → 重启同键续办"),
     ("AR2-S2D-", "S2D 消费请求响应丢失（结果未知）→ 同键重试收敛唯一版本"),
+    ("AR2-S1C-", "S1C（AR2-FIX）无幂等键 complete 终态事务中 SIGKILL → 重启立即重试成功"),
     ("AR2-S3A-", "S3A complete 与撤销竞态：撤销先提交"),
     ("AR2-S3B-", "S3B complete 先提交不被撤销回退；消费被拒"),
     ("AR2-S3C-", "S3C 消费先提交的版本不被撤销回退"),
@@ -1254,6 +1372,9 @@ lines.append("| `scenario-*/db.txt` | 每个场景的 SQL 与 PG 行事实（upl
 lines.append("| `scenario-*/objects.txt` | RustFS 对象清单/SHA 证据 |")
 lines.append("| `scenario-*/steps.log` | MCP/HTTP 响应摘要（无凭据） |")
 lines.append("| `scenario-*/crash.txt` | SIGKILL 的 pid/signal/waitStatus/healthz 与重启记录 |")
+lines.append("| `scenario-*/claim-release.txt` | yajid 启动清退遗留完成代次的日志（S1C） |")
+lines.append("| `scenario-*/retry-latency.txt` | S1C 旧/新完成代次与重启后立即重试耗时 |")
+lines.append("| `backend-diff-stat.txt` | 运行期未提交 backend 修复的 diff stat（绑定工作树） |")
 lines.append("| `sanitization.txt` | 凭据模式扫描与脱敏结果 |")
 lines.append("| `cleanup.txt` | 隔离 project 清理与残留核对 |")
 lines.append("| `logs/yajid.log` | 隔离 yajid 运行日志（结束时归档） |")
@@ -1336,6 +1457,7 @@ main() {
   should_run s2b && scenario_s2b
   should_run s2c && scenario_s2c
   should_run s2d && scenario_s2d
+  should_run s1c && scenario_s1c_no_idem_complete_kill
   should_run s4 && scenario_s4_missing_part
   should_run s3 && scenario_s3_revoke
   should_run s5 && scenario_s5_disable
@@ -2131,7 +2253,7 @@ def main():
 
     p = sub.add_parser("complete")
     p.add_argument("--name", required=True)
-    p.add_argument("--idem-key", required=True)
+    p.add_argument("--idem-key", default="")
     p.add_argument("--cred", default="")
     p.set_defaults(func=cmd_complete)
 

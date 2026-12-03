@@ -18,3 +18,7 @@
 - task-7 明确要求的是「**上传完成槽位后、complete/消费前**杀掉 yajid」，该场景正式证据 PASS；上述窗口是 complete 已进入处理之后，属**范围外残余风险**，不改变本次 PASS 结论。
 - 但 ROOT-CAUSE-AND-FIX-PLAN §2.2/§4 AR-2 的「complete/消费在途」「请求取消后未提交的代次可安全接管」在**不带幂等键**路径上值得 lead 裁决：可考虑（a）要求新模式 complete 必须带幂等键，或（b）启动/后台清扫超过处理期或完成代次租约的 `completion_id`，并补一条进程级回归。
 - 复现命令要点：隔离栈 + `complete` 不带 `_meta.idempotency_key` + 在 `update uploads set status='uploaded'` 前注入 `pg_sleep`，SIGKILL；重启后同参数重试。全过程只使用已脱敏的 uploadId/UCID，无凭据写入。
+
+## 后续（2026-12-03 07:55Z，task-11/AR2-FIX）
+
+上述缺口已由 lead 在工作树修复：`uploads_putgrant.go` 使用短租约 `YAJI_UPLOAD_COMPLETION_LEASE`（默认 2m）；`app.Build` 启动时 `ReleaseAllCompletionClaims` 清退上一进程遗留 claim；`cmd/yajid` 每 30s 清退过期 claim。进程级复核见 [`20261203T-ar2fix-0810Z/`](../20261203T-ar2fix-0810Z/)：S1C 在真实隔离栈上复现“无幂等键 complete 终态事务中 SIGKILL”，重启后启动清退日志 `count=1`、DB 立即 `pending|<none>`、原 uploadId 立即重试成功、唯一版本、`transfer.upload_complete=1`/`version.create=1` 无重复审计；原 57 项 0 回归（67 PASS / 0 FAIL）。
