@@ -92,10 +92,10 @@
 ## 6. 关键证据索引
 
 - 候选集成（最终树）：`docs/verification/p1-remediation/integration-runs/candidate-final2-20261203082941/`（run.log/result.txt/metadata.txt）
-- TLS 反代：`evidence-candidate/tls/20261203T0520Z-final/`（summary.md/result.json/leak-scan.json/cleanup.txt）
+- TLS 反代：`evidence-candidate/tls/final-f5fccd1/`（HEAD f5fccd1 构建 provenance、summary/result/leak-scan/cleanup）
 - 升级/恢复：`evidence-candidate/upgrade-restore/result.txt` 及 migration/feature-switch/backup-restore/revocation/governance 子目录、`candidate-snapshot.txt`
-- 双客户端（HTTP 基线）：`evidence-candidate/clients/cc/`、`.../codex/`（oauth.json、result.json、commands.log、transcript.sanitized.jsonl、agent-result.json）
-- 双客户端（隔离 TLS）：`evidence-candidate/clients-tls/{cc,codex}/` + `summary.md`/`summary.json`（CA 信任模式、TLSv1.3 握手、匿名 HTTPS 下载、edge 流量、脱敏扫描）
+- 双客户端（HTTP 基线）：`evidence-candidate/clients-final/`（HEAD f5fccd1，productClean；oauth/result/commands/transcript/agent-result）
+- 双客户端（隔离 TLS）：`evidence-candidate/clients-tls-final/` + `summary.md`/`summary.json`/`candidate-metadata.json`（HEAD f5fccd1，productClean；CA 信任模式、TLSv1.3、匿名 HTTPS 下载、edge 流量、脱敏扫描）
 - 镜像：`go test ./internal/mirror/...`（含 revocation_test.go 故障注入组）；真实部署补证 `evidence-candidate/mirror-live/`（110 PASS/0 FAIL）
 - 跨存储中断：`evidence-candidate/interruption/20261203T0705Z-ar2/`（57 PASS/0 FAIL/0 SKIP；含无幂等键 complete 的未关闭观察）
 - 发布脚本门禁：`evidence-candidate/upgrade-restore/release-gate/`（head 拒绝、完整包升级成功、restore-cutover PASS/回滚）
