@@ -94,6 +94,9 @@ func normalizeRuntimeConfig(cfg *config.Config) {
 	if cfg.UploadGrantTTL <= 0 {
 		cfg.UploadGrantTTL = 5 * time.Minute
 	}
+	if cfg.UploadCompletionLease <= 0 {
+		cfg.UploadCompletionLease = 2 * time.Minute
+	}
 	if cfg.UploadStateTTL <= 0 {
 		cfg.UploadStateTTL = 24 * time.Hour
 	}

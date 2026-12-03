@@ -23,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	"yaji/internal/api"
 	"yaji/internal/app"
 	"yaji/internal/config"
 	"yaji/internal/db"
@@ -46,6 +47,7 @@ type testEnv struct {
 	store       *db.Store
 	blob        *storage.S3
 	cfg         *config.Config
+	srv         *api.Server
 	apiServer   *httptest.Server
 	preview     *httptest.Server
 	origin      string
@@ -116,7 +118,7 @@ func setupIntegration(dbURL, s3Endpoint string) (*testEnv, error) {
 	application := app.Build(cfg, store, blob, nil)
 	ts := httptest.NewServer(application.Root)
 	application.RebindOrigin(ts.URL)
-	return &testEnv{store: store, blob: blob, cfg: cfg, apiServer: ts, preview: pv, origin: ts.URL, previewBase: pv.URL}, nil
+	return &testEnv{store: store, blob: blob, cfg: cfg, srv: application.API, apiServer: ts, preview: pv, origin: ts.URL, previewBase: pv.URL}, nil
 }
 
 func (e *testEnv) reset(t *testing.T) {

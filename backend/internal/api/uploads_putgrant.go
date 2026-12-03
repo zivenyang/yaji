@@ -829,7 +829,11 @@ func (s *Server) completePutGrantUpload(r *http.Request, actor *auth.Actor, uplo
 	// 1) 冻结完整清单并分配完成代次；缺片不冻结。
 	completionID := ids.New("ucm")
 	now := time.Now().UTC()
-	claimExpiry := now.Add(s.Cfg.UploadTTL)
+	lease := s.Cfg.UploadCompletionLease
+	if lease <= 0 {
+		lease = 2 * time.Minute
+	}
+	claimExpiry := now.Add(lease)
 	claimed := false
 	err = s.Store.InTransaction(r.Context(), func(ctx context.Context) error {
 		var status string
@@ -1174,4 +1178,50 @@ func (s *Server) consumeUploadInTx(ctx context.Context, tx pgx.Tx, actor *auth.A
 		return errors.New("upload already used")
 	}
 	return nil
+}
+
+// ReleaseAllCompletionClaims 清退所有 pending 上传的完成冻结代次。仅用于进程启动：
+// 单实例部署下，上一进程遗留的 claim 必然已无活跃完成请求，重启后应允许原键重试，
+// 而不是等待长上传 TTL。多实例部署不具备此假设（项目当前只支持单实例）。
+func (s *Server) ReleaseAllCompletionClaims(ctx context.Context) (int64, error) {
+	tag, err := s.Store.Exec(ctx, `update uploads
+		set completion_id=null, completion_expires_at=null
+		where status='pending' and completion_id is not null`)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
+}
+
+// ReleaseExpiredCompletionClaims 周期性清退超过短租约的完成冻结代次；用于进程未重启
+// 但完成请求处理者已经消失的场景，避免同参 complete 长期返回 processing。
+func (s *Server) ReleaseExpiredCompletionClaims(ctx context.Context) (int64, error) {
+	tag, err := s.Store.Exec(ctx, `update uploads
+		set completion_id=null, completion_expires_at=null
+		where status='pending' and completion_id is not null and completion_expires_at < now()`)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
+}
+
+// ReleaseCompletionClaimsEvery 后台清退过期冻结代次；ctx 取消即停止。
+func (s *Server) ReleaseCompletionClaimsEvery(ctx context.Context, every time.Duration) {
+	if every <= 0 {
+		every = 30 * time.Second
+	}
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if n, err := s.ReleaseExpiredCompletionClaims(ctx); err != nil {
+				s.logger.Error("清退过期上传完成代次失败", "error", err)
+			} else if n > 0 {
+				s.logger.Info("清退过期上传完成代次", "count", n)
+			}
+		}
+	}
 }

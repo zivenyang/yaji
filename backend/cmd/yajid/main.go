@@ -89,6 +89,8 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 	analyticsWorker.Start(ctx)
 	// 事务性通知待投递：Issue resolve 等在业务事务内登记，后台按退避重试。
 	go notifications.DispatchEvery(ctx, store, 5*time.Second)
+	// 清退超过短租约的上传完成冻结代次（进程未重启但完成处理者已消失）。
+	go application.API.ReleaseCompletionClaimsEvery(ctx, 30*time.Second)
 
 	// 主站全局安全响应头覆盖 /api、/healthz、/mcp、/oauth 与 SPA；
 	// nginx 直接提供的 SPA HTML 需在 nginx 层重复配置（docs/security-baseline.md）。

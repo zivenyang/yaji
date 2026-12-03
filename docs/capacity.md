@@ -103,6 +103,7 @@
 
 - 上传声明预算：同一账号有效会话最多 50 个；声明字节合计默认 256 MiB（`YAJI_UPLOAD_MAX_ACTIVE_BYTES_PER_OWNER`，下限 100 MiB/上限 1 GiB）；创建会话在账号级 advisory lock 事务内原子核对并插入。
 - 字节布局沿用：整包 ≤10 MiB、分片 5–10 MiB、分片合计 ≤100 MiB；complete 仍按当前实现合并到内存（峰值≈整包），并发/内存预算按实例评估，不能假设流式。
+- complete 冻结代次使用短租约（`YAJI_UPLOAD_COMPLETION_LEASE`，默认 2m，范围 1m–15m）；进程重启会同步清退上一进程遗留代次，后台每 30s 清退过期代次，避免崩溃后同参重试长期 `processing`。该清理依赖单实例部署假设；多实例前必须改为租约心跳/所有者令牌。
 - PUT 授权默认 5 分钟（`YAJI_UPLOAD_GRANT_TTL`，1–60 分钟），且不超过会话与签发 token 剩余有效期。
 - 入口限额：外层 TLS/内层 nginx 对 ingress 关闭请求缓冲；分片 10m、整包 100m；应用来源粗限流先于验票；未授权请求不读完整 body。
 - 新表索引：`upload_grants_current_target_idx`（唯一当前授权）、`upload_grants_expiry_idx`、`uploads_state_expiry_idx`、`upload_orphan_objects_due_idx`。

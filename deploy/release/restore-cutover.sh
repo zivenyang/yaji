@@ -28,6 +28,7 @@
 #     {"kind":"version_takedown","versionId":"ver_...","reason":"..."},
 #     {"kind":"version_withdraw","versionId":"ver_...","reason":"..."},
 #     {"kind":"user_disable","userId":"usr_...","reason":"..."},
+#     {"kind":"admin_demote","userId":"usr_...","reason":"..."},
 #     {"kind":"approval_cancel","approvalId":"apr_...","reason":"..."}
 #   ]
 # }
@@ -158,10 +159,14 @@ for item in changes:
         u = lit(req(item, "userId"))
         changes_sql.append(f"update users set status='disabled', updated_at=now() where id={u} and status <> 'disabled';")
         verify.append(f"if (select count(*) from users where id={u} and status='disabled') <> 1 then raise exception 'user_disable 未达成: %', {u}; end if;")
+    elif kind == "admin_demote":
+        u = lit(req(item, "userId"))
+        changes_sql.append(f"update users set role='member', updated_at=now() where id={u} and role='admin';")
+        verify.append(f"if (select count(*) from users where id={u} and role='member') <> 1 then raise exception 'admin_demote 未达成: %', {u}; end if;")
     elif kind == "approval_cancel":
         a = lit(req(item, "approvalId"))
-        changes_sql.append(f"update approvals set status='cancelled', decision_reason={reason}, decided_at=now() where id={a} and status='pending';")
-        verify.append(f"if (select count(*) from approvals where id={a} and status='cancelled') <> 1 then raise exception 'approval_cancel 未达成: %', {a}; end if;")
+        changes_sql.append(f"update approvals set status='denied', decision_reason={reason}, decided_at=now() where id={a} and status='pending';")
+        verify.append(f"if (select count(*) from approvals where id={a} and status='denied') <> 1 then raise exception 'approval_cancel 未达成: %', {a}; end if;")
     else:
         raise ValueError(f"未知变更 kind={kind!r}；缺映射即拒绝切流")
 verify.append("end $$;")

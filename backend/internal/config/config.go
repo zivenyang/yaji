@@ -142,6 +142,9 @@ type Config struct {
 	UploadGrantTTL time.Duration
 	// UploadStateTTL 是完成/消费终态回执索引的保留期限（不缩短既有操作/幂等语义）。
 	UploadStateTTL time.Duration
+	// UploadCompletionLease 是 complete 冻结代次的短租约；进程崩溃后最多等待该
+	// 时长即可被后续 complete 接管；启动时会清退上一进程遗留的冻结代次。
+	UploadCompletionLease time.Duration
 	// UploadMaxActiveBytesPerOwner 是同一账号有效上传会话声明字节的原子预算。
 	UploadMaxActiveBytesPerOwner int64
 }
@@ -266,6 +269,7 @@ func fromGetter(get func(string) string) (*Config, error) {
 		UploadPutGrantEnabled:            envBool(get, "YAJI_UPLOAD_PUT_GRANT_ENABLED", false),
 		UploadGrantTTL:                   envDuration(get, "YAJI_UPLOAD_GRANT_TTL", 5*time.Minute),
 		UploadStateTTL:                   envDuration(get, "YAJI_UPLOAD_STATE_TTL", 24*time.Hour),
+		UploadCompletionLease:            envDuration(get, "YAJI_UPLOAD_COMPLETION_LEASE", 2*time.Minute),
 		UploadMaxActiveBytesPerOwner:     int64(envInt(get, "YAJI_UPLOAD_MAX_ACTIVE_BYTES_PER_OWNER", 256<<20)),
 	}
 	for _, h := range strings.Split(get("YAJI_GIT_ALLOWED_HOSTS"), ",") {
@@ -311,6 +315,12 @@ func fromGetter(get func(string) string) (*Config, error) {
 	}
 	if cfg.UploadGrantTTL > time.Hour {
 		cfg.UploadGrantTTL = time.Hour
+	}
+	if cfg.UploadCompletionLease < time.Minute {
+		cfg.UploadCompletionLease = time.Minute
+	}
+	if cfg.UploadCompletionLease > 15*time.Minute {
+		cfg.UploadCompletionLease = 15 * time.Minute
 	}
 	if cfg.UploadMaxActiveBytesPerOwner < 100<<20 {
 		cfg.UploadMaxActiveBytesPerOwner = 100 << 20

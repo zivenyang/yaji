@@ -460,3 +460,84 @@ func TestRecoverableUploadRejectionNotSnapshotted(t *testing.T) {
 	}
 	_ = workID
 }
+
+// TestCompleteStaleClaimRecovery 覆盖 AR-2 的进程级缺口：complete 已冻结代次后
+// 进程崩溃（无无关幂等键），重启必须清退上一进程遗留 claim，使原 uploadId 立即
+// 重试成功；同一进程内超过短租约的 claim 也必须可被接管。旧实现会把 claim 留到
+// 上传会话 TTL，导致重试长期返回 processing。
+func TestCompleteStaleClaimRecovery(t *testing.T) {
+	e := getEnv(t)
+	enablePutGrant(t, e, true)
+	owner := e.register(t, "候选 claim 恢复")
+	const cb = "http://127.0.0.1:53682/callback"
+	ownerToken, _, _ := oauthFlowMCP(t, owner, cb, "yaji:read yaji:publish")
+	pending := func(label string) (string, []byte) {
+		data := htmlDoc("candidate stale claim " + label)
+		bad, created := mcpCallTool(t, e.origin, ownerToken, "yaji_create_upload", map[string]any{
+			"filename": "index.html", "size": len(data), "sha256": shaPrefixed(data),
+			"mode": "single", "transferMode": "put_grant",
+		}, "stale-claim-created-"+label)
+		if bad {
+			t.Fatalf("创建上传失败: %+v", created)
+		}
+		uploadID, _ := mcpObject(t, created)["uploadId"].(string)
+		bad, grant := mcpCallTool(t, e.origin, ownerToken, "yaji_issue_upload_grant", map[string]any{
+			"uploadId": uploadID, "sha256": shaPrefixed(data),
+		}, "")
+		if bad {
+			t.Fatalf("签发失败: %+v", grant)
+		}
+		g := mcpObject(t, grant)
+		rawURL, _ := g["url"].(string)
+		if status, out := ingressPut(t, rawURL, stringHeaders(t, g)["X-Yaji-Transfer-Token"], data, nil); status != http.StatusOK {
+			t.Fatalf("ingress PUT 失败: %d %+v", status, out)
+		}
+		return uploadID, data
+	}
+	complete := func(uploadID string, data []byte) (bool, map[string]any) {
+		return mcpCallTool(t, e.origin, ownerToken, "yaji_complete_upload", map[string]any{
+			"uploadId": uploadID, "sha256": shaPrefixed(data), "size": len(data),
+		}, "") // 故意不带幂等键
+	}
+
+	// A) 未过期 claim：无幂等键的立即重试必须明确 processing，而不是静默双完成。
+	uploadA, dataA := pending("boot")
+	if _, err := e.store.Exec(context.Background(),
+		`update uploads set completion_id='ucm_crashed_boot', completion_expires_at=now()+interval '1 hour' where id=$1`, uploadA); err != nil {
+		t.Fatal(err)
+	}
+	if bad, out := complete(uploadA, dataA); !bad || mcpErrorCodeForTest(out) != "processing" {
+		t.Fatalf("未过期 claim 应返回 processing，实际 %+v", out)
+	}
+	// 重启：清退上一进程遗留 claim（生产在 app.Build 启动时执行）。
+	n, err := e.srv.ReleaseAllCompletionClaims(context.Background())
+	if err != nil || n != 1 {
+		t.Fatalf("启动清退 claim 失败: n=%d err=%v", n, err)
+	}
+	if bad, out := complete(uploadA, dataA); bad || mcpObject(t, out)["status"] != "uploaded" {
+		t.Fatalf("重启后原键 complete 应成功: %+v", out)
+	}
+
+	// B) 同进程内 claim 已超短租约：complete 可直接接管，不能等上传 TTL。
+	uploadB, dataB := pending("lease")
+	if _, err := e.store.Exec(context.Background(),
+		`update uploads set completion_id='ucm_expired', completion_expires_at=now()-interval '1 second' where id=$1`, uploadB); err != nil {
+		t.Fatal(err)
+	}
+	if bad, out := complete(uploadB, dataB); bad || mcpObject(t, out)["status"] != "uploaded" {
+		t.Fatalf("过期 claim 应被接管: %+v", out)
+	}
+}
+
+// mcpErrorCodeForTest 取 MCP 工具错误的结构化 code（仅测试用）。
+func mcpErrorCodeForTest(out map[string]any) string {
+	if code, _ := out["code"].(string); code != "" {
+		return code
+	}
+	e, _ := out["error"].(map[string]any)
+	if e == nil {
+		return ""
+	}
+	code, _ := e["code"].(string)
+	return code
+}

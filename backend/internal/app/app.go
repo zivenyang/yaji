@@ -6,6 +6,7 @@
 package app
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -30,6 +31,15 @@ type App struct {
 // Build 用当前配置与依赖装配真实公开路由。调用方负责迁移、bucket 与后台 worker。
 func Build(cfg *config.Config, store *db.Store, blob storage.Store, logger *slog.Logger) *App {
 	apiSrv := api.New(cfg, store, blob)
+	// 单实例重启后清退上一进程遗留的 complete 冻结代次，使“无幂等键”的
+	// 原 uploadId 重试也能立即续办，而不是等待上传 TTL。
+	if n, err := apiSrv.ReleaseAllCompletionClaims(context.Background()); err != nil {
+		if logger != nil {
+			logger.Warn("启动清退上传完成代次失败（继续启动）", "error", err)
+		}
+	} else if n > 0 && logger != nil {
+		logger.Info("启动清退遗留上传完成代次", "count", n)
+	}
 
 	oauthSrv := oauth.New(cfg, store)
 	if cfg.RateLimitEnabled {
