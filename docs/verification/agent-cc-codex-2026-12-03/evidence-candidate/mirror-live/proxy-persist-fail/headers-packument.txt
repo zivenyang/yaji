@@ -1,0 +1,11 @@
+HTTP 200
+Cache-Control: public, max-age=30, must-revalidate
+Content-Length: 2995
+Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'
+Content-Type: application/json; charset=utf-8
+Date: Thu, 03 Dec 2026 06:38:28 GMT
+Etag: "f6337252adba0b53111cdbbae87edb5377bc18191c40df58b7fa6acd0558fe52"
+X-Content-Type-Options: nosniff
+X-Yaji-Mirror: proxy
+X-Yaji-Origin: http://127.0.0.1:52912
+X-Yaji-Protocol: 1

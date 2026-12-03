@@ -1,0 +1,110 @@
+PASS STACK-UP :: expected= actual=隔离 compose project 启动完成（rc=0）
+PASS STACK-ISOLATION :: expected= actual=独立 compose project=yaji-p4-mirlive-9edded2a（非 yaji）
+PASS STACK-MIGRATION-HEAD :: expected= actual=迁移 head=17（count=17）
+PASS STACK-SEED :: expected= actual=seed works=16 users=3
+PASS BUILD-MIRROR :: expected= actual=当前工作树 go build ./cmd/yaji-mirror rc=0 sha256=915b2fd3c28588b7…
+PASS API-LOGIN :: expected=linjian 登录成功 actual=登录失败（BLOCKED）
+PASS PRE-WORK-SEEDED :: expected=公开 seed 作品 wk_seedweeklynotes / packageName=@linjian/weekly-notes actual=work=True packageName=@linjian/weekly-notes
+PASS PRE-ALLOW-DOWNLOAD-TRUE :: expected=allowDownload=true actual=http_status=200 allowDownload=True
+PASS ORIGIN-PACKUMENT-200 :: expected=HTTP 200 actual=HTTP 200
+PASS ORIGIN-MANIFEST-V1-200 :: expected=HTTP 200 actual=HTTP 200
+PASS ORIGIN-DIST-V1-200 :: expected=HTTP 200 actual=HTTP 200
+PASS ORIGIN-DIST-V2-200 :: expected=HTTP 200 actual=HTTP 200
+PASS GATE-FORWARDS-REAL-ORIGIN :: expected=gate 200 且字节与真实 origin 一致 actual=http=200 sha_equal=True
+PASS PROXY-START :: expected=healthz=200 actual=healthz 未就绪
+PASS PROXY-WARM-PACKUMENT-200 :: expected=HTTP 200 actual=HTTP 200
+PASS PROXY-WARM-MANIFEST-V1-200 :: expected=HTTP 200 actual=HTTP 200
+PASS PROXY-WARM-DIST-V1-200-SHA :: expected=HTTP 200 + sha256=10a478c8c25a2a03ff4160e634120e83687727a2e9596a9e6dc0b28a4cfaf46a actual=HTTP 200 sha=10a478c8c25a2a03ff4160e634120e83687727a2e9596a9e6dc0b28a4cfaf46a
+PASS PROXY-WARM-DIST-V2-200-SHA :: expected=HTTP 200 + sha256=ddfed5d100d633a338c7dad983815733e69fe32dc4aeac3b611b6dbe5038bda7 actual=HTTP 200 sha=ddfed5d100d633a338c7dad983815733e69fe32dc4aeac3b611b6dbe5038bda7
+PASS PROXY-SOURCE-ALLOW-FALSE :: expected=PATCH allowDownload=false 成功 actual=http_status=200 allowDownload=False
+PASS PROXY-SOURCE-DIST-403-DOWNLOAD_DISABLED :: expected=HTTP 403 error.code=download_disabled actual=HTTP 403 code=download_disabled
+PASS PROXY-SOURCE-PACKUMENT-STILL-200 :: expected=HTTP 200 actual=HTTP 200
+PASS PROXY-FRESH-VERSION-TRIGGERS-DENIAL-403 :: expected=HTTP 403 error.code=download_disabled actual=HTTP 403 code=download_disabled
+PASS PROXY-DIST-V1-DENIED-403 :: expected=HTTP 403 download_disabled，且无 X-Yaji-Stale 回退 actual=HTTP 403 code=download_disabled stale=''
+PASS PROXY-MANIFEST-V1-DENIED-403 :: expected=HTTP 403 download_disabled actual=HTTP 403 code=download_disabled
+PASS PROXY-CACHE-BYTES-PURGED :: expected=仅保留 packument，manifest/dist/file 全部清理 actual=kinds=['packument']
+PASS PROXY-DECISION-BYTES-PERSISTED :: expected=distribution-decisions.json 记录 bytes/403/download_disabled actual=scope=bytes status=403 code=download_disabled generation=2
+PASS PROXY-PACKUMENT-STILL-PUBLIC :: expected=HTTP 200 且 package=@linjian/weekly-notes actual=HTTP 200 package=@linjian/weekly-notes
+PASS PROXY-RESTART-HEALTHZ :: expected=重启后 healthz=200 actual=healthz 未就绪
+PASS PROXY-RESTART-DIST-DENIED-403 :: expected=重启后 HTTP 403 download_disabled（不得回退缓存/stale） actual=HTTP 403 code=download_disabled stale=''
+PASS PROXY-RESTART-DECISION-PERSISTED :: expected=重启后 bytes 拒绝仍在且 generation=2 不变 actual=bytes=True generation=2
+PASS PROXY-RESTART-PACKUMENT-200 :: expected=HTTP 200 actual=HTTP 200
+PASS PROXY-RECOVERY-ALLOW-TRUE :: expected=PATCH allowDownload=true 成功 actual=http_status=200 allowDownload=True
+PASS PROXY-RECOVERY-PACKUMENT-200 :: expected=HTTP 200 actual=HTTP 200
+PASS PROXY-RECOVERY-PACKUMENT-DOES-NOT-RESTORE-BYTES :: expected=仅 packument 200 后 bytes 拒绝仍在（不得批量恢复） actual=bytesRefusalPresent=True
+PASS PROXY-RECOVERY-V1-EXACT-MANIFEST-200 :: expected=HTTP 200 actual=HTTP 200
+PASS PROXY-RECOVERY-V1-CONFIRMED-ONLY :: expected=v1.1.0 confirmedGeneration>bytesFloor(2)，且 v1.2.0 尚未确认 actual=v1(conf=True gen=3) v2(conf=False gen=1) floor=2
+PASS PROXY-RECOVERY-V1-DIST-200-SHA :: expected=HTTP 200 sha256=10a478c8c25a2a03ff4160e634120e83687727a2e9596a9e6dc0b28a4cfaf46a actual=HTTP 200 sha=10a478c8c25a2a03ff4160e634120e83687727a2e9596a9e6dc0b28a4cfaf46a
+PASS PROXY-RECOVERY-V2-EXACT-MANIFEST-200 :: expected=HTTP 200 actual=HTTP 200
+PASS PROXY-RECOVERY-V2-CONFIRMED :: expected=v1.1.0、v1.2.0 各自 confirmedGeneration>bytesFloor 且有逐版 checkedAt actual=v1(gen=3 at=2026-12-03T14:38:27.990561+08:00) v2(gen=3 at=2026-12-03T14:38:28.15415+08:00) floor=2
+PASS PROXY-RECOVERY-V2-DIST-200-SHA :: expected=HTTP 200 sha256=ddfed5d100d633a338c7dad983815733e69fe32dc4aeac3b611b6dbe5038bda7 actual=HTTP 200 sha=ddfed5d100d633a338c7dad983815733e69fe32dc4aeac3b611b6dbe5038bda7
+PASS PROXY-NO-CREDENTIAL-FORWARDING :: expected=镜像回源请求不带访客 authorization/cookie/transfer-token actual=mirrorHttp=200 gateProbeRequests=1 leaked=0
+PASS PF-PRE-ALLOW-TRUE :: expected=allowDownload=true actual=http_status=200 allowDownload=True
+PASS PF-START :: expected=healthz=200 actual=healthz 未就绪
+PASS PF-WARM-PACKUMENT :: expected=HTTP 200 actual=HTTP 200
+PASS PF-WARM-MANIFEST-V1 :: expected=HTTP 200 actual=HTTP 200
+PASS PF-WARM-DIST-V1 :: expected=HTTP 200 actual=HTTP 200
+PASS PF-PRECONDITION-DECISION-PATH-BLOCKED :: expected=distribution-decisions.json 被目录占位（写入必失败） actual=isDir=True
+PASS PF-SOURCE-ALLOW-FALSE :: expected=allowDownload=false actual=http_status=200 allowDownload=False
+PASS PF-DENIAL-OBSERVED-403 :: expected=HTTP 403 download_disabled actual=HTTP 403 code=download_disabled
+PASS PF-PERSIST-FAILURE-LOGGED :: expected=镜像日志出现判定落盘失败且拒绝仍在内存生效 actual=persistFailureLogged=True inMemoryRefusalLogged=True
+PASS PF-INPROCESS-CACHED-DIST-DENIED-403 :: expected=落盘失败但拒绝在内存生效：HTTP 403 download_disabled actual=HTTP 403 code=download_disabled stale=''
+PASS PF-CACHE-BYTES-PURGED :: expected=清理仍成功：仅 packument 保留 actual=kinds=['packument']
+PASS PF-RESTART :: expected=重启后 healthz=200 actual=healthz 未就绪
+PASS PF-RESTART-DIST-DENIED-403 :: expected=重启后重新权威确认 → HTTP 403 download_disabled（不得服务未复核旧字节） actual=HTTP 403 code=download_disabled stale=''
+PASS PF-RESTART-DECISION-REVALIDATED :: expected=重启后重新回源并落盘新的 bytes 拒绝（observedAt>=2026-12-03T06:38:28.821+00:00） actual=bytesPresent=True observedAt=2026-12-03T14:38:28.920287+08:00
+PASS PF-RESTART-PACKUMENT-200 :: expected=HTTP 200 actual=HTTP 200
+PASS CF-PRE-ALLOW-TRUE :: expected=allowDownload=true actual=http_status=200 allowDownload=True
+PASS CF-START :: expected=healthz=200 actual=healthz 未就绪
+PASS CF-WARM-PACKUMENT :: expected=HTTP 200 actual=HTTP 200
+PASS CF-WARM-MANIFEST-V1 :: expected=HTTP 200 actual=HTTP 200
+PASS CF-WARM-DIST-V1 :: expected=HTTP 200 actual=HTTP 200
+PASS CF-PRECONDITION-INDEX-BLOCKED :: expected=index.json 被目录占位（清理/索引落盘必失败） actual=isDir=True
+PASS CF-SOURCE-ALLOW-FALSE :: expected=allowDownload=false actual=http_status=200 allowDownload=False
+PASS CF-DENIAL-OBSERVED-403 :: expected=HTTP 403 download_disabled actual=HTTP 403 code=download_disabled
+PASS CF-CLEANUP-FAILURE-LOGGED :: expected=镜像日志出现清理失败但拒绝保持生效 actual=cleanupFailureLogged=True
+PASS CF-DECISION-PERSISTED :: expected=清理失败但 bytes 拒绝已落盘 actual=scope=bytes code=download_disabled
+PASS CF-INPROCESS-CACHED-DIST-DENIED-403 :: expected=进程内 HTTP 403 download_disabled（不回退旧字节） actual=HTTP 403 code=download_disabled
+PASS CF-OLD-CACHE-RESTORED :: expected=重启前旧 index/objects 恢复（模拟清理失败后旧字节仍在） actual=kinds=['dist', 'manifest', 'packument']
+PASS CF-RESTART :: expected=重启后 healthz=200 actual=healthz 未就绪
+PASS CF-RESTART-DIST-DENIED-403 :: expected=重启后持久化拒绝先于缓存：HTTP 403 download_disabled，无 stale actual=HTTP 403 code=download_disabled stale=''
+PASS CF-RESTART-PACKUMENT-200 :: expected=HTTP 200 actual=HTTP 200
+PASS LF-PRE-ALLOW-TRUE :: expected=allowDownload=true actual=http_status=200 allowDownload=True
+PASS LF-START :: expected=healthz=200 actual=healthz 未就绪
+PASS LF-WARM-DIST-V1-200-SHA :: expected=warm 200 且 sha256=10a478c8c25a2a03ff4160e634120e83687727a2e9596a9e6dc0b28a4cfaf46a actual=pk=200 mf=200 dist=200 sha=10a478c8c25a2a03ff4160e634120e83687727a2e9596a9e6dc0b28a4cfaf46a
+PASS LF-TTL-EXPIRED :: expected=等待 >=61s 使镜像 TTL 过期 actual=elapsed=62.0s
+PASS LF-LATE-RESPONSE-HELD :: expected=真实 origin 的 200 被 gate 捕获后延迟投递 actual=held=True upstreamStatus=200
+PASS LF-SOURCE-DENIED-BEFORE-LATE-DELIVERY :: expected=迟到响应投递前源站已关闭下载 actual=http_status=200 allowDownload=False
+PASS LF-SOURCE-DIST-403-DOWNLOAD_DISABLED :: expected=HTTP 403 download_disabled actual=HTTP 403 code=download_disabled
+PASS LF-DENIAL-OBSERVED-403 :: expected=新权威拒绝已记录：HTTP 403 download_disabled actual=HTTP 403 code=download_disabled
+PASS LF-LATE-FLIGHT-FINAL-403 :: expected=迟到在途请求最终 HTTP 403 download_disabled（迟到 200 被丢弃/重取） actual=finalStatus=403 code=download_disabled elapsed=12.2s
+PASS LF-LATE-200-DID-NOT-RESURRECT :: expected=gate 观察到迟到 200 被拒后重取 403；缓存无 dist/manifest 复活 actual=holdStatuses=[200, 403] cacheKinds=['packument']
+PASS LF-POST-DIST-DENIED-403 :: expected=迟到响应之后 HTTP 403 download_disabled（无回退） actual=HTTP 403 code=download_disabled stale=''
+PASS SYNC-PRE-ALLOW-TRUE :: expected=allowDownload=true actual=http_status=200 allowDownload=True
+PASS SYNC-START :: expected=healthz=200 actual=healthz 未就绪
+PASS SYNC-INITIAL-COMPLETE :: expected=首轮同步完成（lastSyncAt 非空、healthy=true） actual=lastSyncAt=2026-12-03T14:39:46.032738+08:00 healthy=True packuments=13
+PASS SYNC-INITIAL-DIST-V1-200-SHA :: expected=HTTP 200 sha256=10a478c8c25a2a03ff4160e634120e83687727a2e9596a9e6dc0b28a4cfaf46a actual=HTTP 200 sha=10a478c8c25a2a03ff4160e634120e83687727a2e9596a9e6dc0b28a4cfaf46a
+PASS SYNC-INITIAL-MANIFEST-200 :: expected=HTTP 200 actual=HTTP 200
+PASS SYNC-INITIAL-PACKUMENT-200 :: expected=HTTP 200 actual=HTTP 200
+PASS SYNC-SOURCE-ALLOW-FALSE :: expected=allowDownload=false actual=http_status=200 allowDownload=False
+PASS SYNC-DENIAL-ROUND-OBSERVED :: expected=≤90s 内同步轮次观察到源站拒绝并停止字节 actual=elapsed=3.2s
+PASS SYNC-DIST-DENIED-403 :: expected=HTTP 403 download_disabled（offline 缓存不得回退） actual=HTTP 403 code=download_disabled stale=''
+PASS SYNC-MANIFEST-DENIED-403 :: expected=HTTP 403 download_disabled actual=HTTP 403 code=download_disabled
+PASS SYNC-PACKUMENT-STILL-200 :: expected=HTTP 200 actual=HTTP 200
+PASS SYNC-CACHE-BYTES-PURGED :: expected=仅 packument 保留 actual=kinds=['packument']
+PASS SYNC-DECISION-BYTES-PERSISTED :: expected=distribution-decisions.json 记录 bytes/download_disabled actual=scope=bytes code=download_disabled
+PASS SYNC-RESTART-HEALTHZ :: expected=重启后 healthz=200 actual=healthz 未就绪
+PASS SYNC-RESTART-DIST-DENIED-403 :: expected=重启后 HTTP 403 download_disabled（持久化拒绝，不回退缓存） actual=HTTP 403 code=download_disabled stale=''
+PASS SYNC-RESTART-PACKUMENT-200 :: expected=HTTP 200 actual=HTTP 200
+PASS SYNC-RESTART-DECISION-PERSISTED :: expected=重启后 bytes 拒绝仍在且 generation=2 不变 actual=bytes=True generation=2
+PASS SYNC-RECOVERY-ALLOW-TRUE :: expected=allowDownload=true actual=http_status=200 allowDownload=True
+PASS SYNC-RECOVERY-DIST-200-SHA :: expected=HTTP 200 sha256=10a478c8c25a2a03ff4160e634120e83687727a2e9596a9e6dc0b28a4cfaf46a actual=HTTP 200 sha=10a478c8c25a2a03ff4160e634120e83687727a2e9596a9e6dc0b28a4cfaf46a stale=''
+PASS SYNC-RECOVERY-PER-VERSION-CONFIRMED :: expected=逐版权威 manifest 允许：v1.1.0/v1.2.0 confirmedGeneration>bytesFloor actual=v1(conf=True gen=3 at=2026-12-03T14:39:53.366762+08:00) v2(conf=True gen=3 at=2026-12-03T14:39:53.320338+08:00) floor=2
+PASS SYNC-PARTIAL-ERROR-OBSERVED :: expected=一轮同步出现部分失败（lastError 非空） actual=lastError='manifest:@linjian/weekly-notes@v1.1.0: origin degraded: origin 状态 500' elapsed=3.6s
+PASS SYNC-PARTIAL-HEALTHY-FALSE :: expected=healthy=false actual=healthy=False
+PASS SYNC-PARTIAL-WINDOW-NOT-ADVANCED :: expected=部分失败轮次不刷新 lastSyncAt（2026-12-03T14:39:53.409752+08:00 保持不变） actual=lastSyncAt=2026-12-03T14:39:53.409752+08:00 -> 2026-12-03T14:39:53.409752+08:00 lastErrorPreserved=True
+PASS SYNC-PARTIAL-VERSION-PROGRESS-NOT-REFRESHED :: expected=失败版本 v1.1.0 的按版本权威检查时间不刷新 actual=checkedAt=2026-12-03T14:39:53.366762+08:00 -> 2026-12-03T14:39:53.366762+08:00
+PASS SYNC-PARTIAL-STALE-READ-MARKED :: expected=已缓存字节可按离线规则读取但标记 X-Yaji-Stale: 1 actual=HTTP 200 stale='1'
+PASS SYNC-PARTIAL-RECOVERED :: expected=故障清除后下一轮成功，lastSyncAt 推进且 healthy=true actual=lastSyncAt=2026-12-03T14:40:02.916114+08:00 lastError='' healthy=True
+PASS SYNC-PARTIAL-STALE-CLEARED :: expected=恢复后缓存字节不再带 stale 标记 actual=HTTP 200 stale=''
+PASS GLOBAL-NO-CREDENTIAL-FORWARDING :: expected=gate 观测到 278 个镜像回源请求，均无访客 authorization/cookie/transfer-token actual=observed=278 leaked=0

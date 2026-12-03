@@ -1,0 +1,12 @@
+{
+  "cacheDir": "/var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T/yaji-mirror-live.1I3Dmk/caches/proxy-basic",
+  "dists": 2,
+  "healthy": true,
+  "lastError": "",
+  "lastSyncAt": null,
+  "manifests": 2,
+  "mode": "proxy",
+  "origin": "http://127.0.0.1:52912",
+  "packuments": 1,
+  "staleItems": 0
+}

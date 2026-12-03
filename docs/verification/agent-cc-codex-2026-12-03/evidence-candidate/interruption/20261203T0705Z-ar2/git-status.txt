@@ -1,0 +1,32 @@
+ M docs/verification/agent-cc-codex-2026-12-03/CANDIDATE-VERIFICATION.md
+ M scripts/agent-client-e2e/README.md
+ M scripts/agent-client-e2e/oauth_login.py
+ M scripts/agent-client-e2e/validate.py
+ M scripts/release-build.sh
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-tls/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/interruption/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/mirror-live/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/a6tls-cc-20261203T062503Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/a6tls-codex-20261203T063522Z/
+?? docs/verification/p1-remediation/integration-runs/candidate-20261203045016/
+?? docs/verification/p1-remediation/integration-runs/candidate-closeout-20261203063142/
+?? docs/verification/p1-remediation/integration-runs/candidate-final-20261203045747/
+?? docs/verification/p1-remediation/integration-runs/candidate-it-20261203043742/
+?? docs/verification/p1-remediation/integration-runs/candidate-it2-20261203044134/
+?? docs/verification/p1-remediation/integration-runs/candidate-pass-20261203050154/
+?? docs/verification/p1-remediation/integration-runs/candidate-pass2-20261203051052/
+?? docs/verification/p4/20261203T044355Z-qa/
+?? docs/verification/p4/20261203T044701Z-qa/
+?? docs/verification/p4/20261203T044901Z-qa/
+?? docs/verification/p4/20261203T045411Z-qa/
+?? docs/verification/p4/20261203T045505Z-qa/
+?? docs/verification/p4/20261203T045950Z-qa/
+?? docs/verification/p4/20261203T050619Z-qa/
+?? docs/verification/p4/20261203T051856Z-qa/
+?? docs/verification/p4/20261203T052810Z-qa/
+?? docs/verification/p4/20261203T061023Z-qa/
+?? docs/verification/p4/20261203T061253Z-qa/
+?? scripts/agent-client-e2e/__pycache__/
+?? scripts/agent-client-e2e/run-tls.sh
+?? scripts/interruption-ar2.sh
+?? scripts/mirror-live-verify.sh

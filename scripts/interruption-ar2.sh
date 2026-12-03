@@ -1,0 +1,2183 @@
+#!/usr/bin/env bash
+# =============================================================================
+# AR-2 跨存储中断与原键续办：进程级证据（隔离 PG + RustFS + 当前工作树 yajid）
+#
+# 覆盖（任务 task-7）：
+#   S1  put_grant 槽位已登记、complete/消费前 SIGKILL yajid → 重启后无半登记、
+#       原 uploadId + 原幂等键 complete / create_version 成功且只有 1 个版本。
+#   S1L 旧单包 PUT 写 RustFS 成功后、业务提交事务中 SIGKILL → 重启后责任台账
+#       保留对象、原 URL/原字节重试成功、运维清理器可复扫，消费只产生 1 个版本。
+#   S2A create_version 消费事务注错（trigger 抛错）→ 同键重试成功、唯一版本。
+#   S2B 消费事务进行中终止 DB 连接（pg_terminate_backend）→ 同键重试成功。
+#   S2C 消费事务进行中 SIGKILL yajid → 重启后同键重试成功、唯一版本。
+#   S2D 消费请求已完整发送但客户端断开（提交结果未知）→ 同键重试收敛到唯一版本。
+#   S3  complete 与撤销/停用竞态：撤销先提交则迟到 complete 失败；complete 先
+#       提交不因撤销回退；消费先提交的版本不因撤销回退；停用不因重新启用复活。
+#   S4  缺片 complete 4xx 不落幂等快照 → 补齐后同键 complete 成功、唯一版本。
+#
+# 隔离保证：复用 scripts/ga-lib.sh 的独立 compose project（yaji-p4-ar2-<role>-<hex>）、
+# 随机端口/卷/库/桶；绝不触碰 yaji-ga/生产数据；不修改 backend/**；不 git commit。
+# 证据目录：docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/interruption/<run-id>/
+#   所有 access/refresh token、PUT 授权 token 只留在 /tmp 运行目录（chmod 700/600），
+#   证据只写脱敏摘要；结束时用 ga_redact_gate_dir + 自定义扫描复核无凭据泄漏。
+#
+# 用法：bash scripts/interruption-ar2.sh [--run-id ID] [--keep] [--only s1,s2c,...]
+# 退出码：0 全部 PASS；1 存在 FAIL；2 前置/BLOCKED（栈未就绪等）。
+# =============================================================================
+set -uo pipefail
+umask 022
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+# shellcheck source=scripts/ga-lib.sh
+source "$ROOT/scripts/ga-lib.sh"
+
+RUN_ID=""
+KEEP=0
+ONLY=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --run-id) RUN_ID="$2"; shift 2 ;;
+    --keep) KEEP=1; shift ;;
+    --only) ONLY="$2"; shift 2 ;;
+    -h|--help) sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) printf '未知参数：%s\n' "$1" >&2; exit 4 ;;
+  esac
+done
+[[ -n "$RUN_ID" ]] || RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)-ar2"
+
+EVID_ROOT="$ROOT/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/interruption"
+EVID="$EVID_ROOT/$RUN_ID"
+RUNTIME_ROOT="${TMPDIR:-/tmp}/yaji-ar2/$RUN_ID"
+RUN_DIR="$RUNTIME_ROOT/run"
+if [[ -e "$EVID/checks.txt" ]]; then
+  printf '证据目录已存在，拒绝复用：%s\n' "$EVID" >&2
+  exit 4
+fi
+mkdir -p "$EVID/logs" "$EVID/artifacts" "$RUN_DIR"
+chmod 700 "$RUNTIME_ROOT" "$RUN_DIR" 2>/dev/null || true
+
+# ga-lib 期望的全局变量（本脚本自行管理 gate 生命周期，不调用 ga_gate_init/finish）。
+GA_OUT="$EVID"
+GA_GATE_DIR="$EVID"
+GA_CHECKS="$EVID/checks.txt"
+GA_RUNTIME_ROOT="$RUNTIME_ROOT/stacks"
+GA_STACK_RUNNING=0
+GA_STACK_STATE=""
+GA_PASS=0
+GA_FAIL=0
+GA_SKIP=0
+mkdir -p "$GA_RUNTIME_ROOT"
+: >"$GA_CHECKS"
+STARTED_AT="$(ga_now)"
+YAJID_PID=""
+BG_PID=""
+BG_OUT=""
+DB_NAME=""
+PROJECT=""
+CURL_CONFIG="$RUN_DIR/curlrc"
+TRIGGER_SLEEP_USED=0
+TRIGGER_SLEEP_CLAIM=0
+TRIGGER_SLEEP_UPLOADED=0
+REJECT_TRIGGER_ACTIVE=0
+ABORT_REASON=""
+FINALIZED=0
+
+say() { ga_say "$*"; }
+note() { printf '%s\n' "$*" | tee -a "$EVID/notes.log" >>"$GA_GATE_DIR/run.log"; }
+die() {
+  ABORT_REASON="${2:-$1}"
+  printf 'ABORT  %s\n' "$1" >&2
+  exit 3
+}
+count_pass() { grep -c '^PASS  ' "$GA_CHECKS" 2>/dev/null || true; }
+count_fail() { grep -c '^FAIL  ' "$GA_CHECKS" 2>/dev/null || true; }
+
+# ---------- 元数据（绑定 git SHA） ----------
+write_meta() {
+  {
+    echo "runId=$RUN_ID"
+    echo "startedAt=$STARTED_AT"
+    echo "purpose=AR-2 跨存储中断与原键续办进程级证据"
+    echo "mode=isolated-compose-project; no backend code changes; no git commit"
+  } >"$EVID/metadata.txt"
+  {
+    echo "branch=$(git -C "$ROOT" branch --show-current 2>/dev/null || echo unknown)"
+    echo "head=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
+    echo "headShort=$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+    echo "dirtyFiles=$(git -C "$ROOT" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
+    echo "candidateTree=运行期 HEAD（git-head.txt）+ 工作树状态（git-status.txt）；AR-1/AR-6 修复已包含在 HEAD 提交中；本 run 未修改 backend/**"
+    echo "go=$(go version 2>/dev/null || echo missing)"
+    echo "docker=$(docker version --format '{{.Server.Version}}' 2>/dev/null || echo missing)"
+    echo "compose=$(docker compose version --short 2>/dev/null || echo missing)"
+    echo "host=$(uname -srm)"
+    echo "backendDirtyFiles=$(git -C "$ROOT" status --porcelain -- backend 2>/dev/null | wc -l | tr -d ' ')"
+    echo "orchestrator=scripts/interruption-ar2.sh"
+  } >>"$EVID/metadata.txt"
+  shasum -a 256 "$ROOT/scripts/interruption-ar2.sh" 2>/dev/null | awk '{print "orchestratorSha256="$1}' >>"$EVID/metadata.txt"
+  git -C "$ROOT" status --porcelain >"$EVID/git-status.txt" 2>/dev/null || true
+  git -C "$ROOT" rev-parse HEAD >"$EVID/git-head.txt" 2>/dev/null || true
+}
+
+# ---------- 隔离栈生命周期 ----------
+start_isolated_stack() {
+  export YAJI_UPLOAD_PUT_GRANT_ENABLED=true
+  say "== 启动隔离栈（独立 compose project；put_grant 开启） =="
+  ga_stack_up ar2int || die "隔离栈启动失败（见 $EVID/run.log）" "isolated stack up failed"
+  GA_STACK_RUNNING=1
+  # state.env 含随机凭据；只在脚本进程内 source，不打印。
+  # shellcheck disable=SC1090
+  {
+    set +u
+    source "$GA_STACK_STATE"
+    set -u
+  }
+  YAJID_PID="$GA_YAJID_PID"
+  DB_NAME="$(printf '%s\n' "$GA_DATABASE_URL" | sed 's#.*/##; s/?.*//')"
+  PROJECT="$GA_PROJECT"
+  cat >"$CURL_CONFIG" <<EOF
+user = "$GA_S3_ACCESS_KEY:$GA_S3_SECRET_KEY"
+aws-sigv4 = "aws:amz:us-east-1:s3"
+silent
+show-error
+EOF
+  chmod 600 "$CURL_CONFIG"
+  say "隔离栈就绪 project=$PROJECT db=$DB_NAME app=$GA_BASE_URL bucket=$GA_S3_BUCKET instance=$GA_INSTANCE_ID"
+}
+
+restart_yajid() {
+  local dir="$1" label="$2" tag="$3"
+  local jlog="$GA_YAJID_LOG" pid health ok=0
+  env YAJI_ADDR="127.0.0.1:$GA_APP_PORT" \
+    YAJI_PREVIEW_ADDR="127.0.0.1:$GA_PREVIEW_PORT" \
+    YAJI_PUBLIC_ORIGIN="$GA_PUBLIC_ORIGIN" \
+    YAJI_PREVIEW_BASE_URL="$GA_PREVIEW_BASE_URL" \
+    YAJI_DATABASE_URL="$GA_DATABASE_URL" \
+    YAJI_S3_ENDPOINT="$GA_S3_ENDPOINT" YAJI_S3_ACCESS_KEY="$GA_S3_ACCESS_KEY" \
+    YAJI_S3_SECRET_KEY="$GA_S3_SECRET_KEY" YAJI_S3_BUCKET="$GA_S3_BUCKET" \
+    YAJI_S3_REGION=us-east-1 YAJI_SESSION_SECRET="$GA_SESSION_SECRET" \
+    YAJI_INSTANCE_ID="$GA_INSTANCE_ID" YAJI_MODE=intranet YAJI_PUBLISH_REVIEW=auto \
+    YAJI_TAKEDOWN_PUBLIC_STATUS=410 YAJI_DEV_SEED=1 YAJI_DEV_PASSWORD="$GA_DEV_PASSWORD" \
+    YAJI_ANALYTICS_ENABLED=true YAJI_RATE_LIMIT_ENABLED=true \
+    YAJI_UPLOAD_PUT_GRANT_ENABLED=true YAJI_UPLOAD_GRANT_TTL=5m \
+    YAJI_UPLOAD_STATE_TTL=24h YAJI_UPLOAD_MAX_ACTIVE_BYTES_PER_OWNER=268435456 \
+    YAJI_MCP_ALLOWED_ORIGINS="" ${GA_WEB_DIST:+YAJI_WEB_DIST="$GA_WEB_DIST"} \
+    "$GA_BIN_DIR/yajid" >>"$jlog" 2>&1 &
+  pid=$!
+  YAJID_PID="$pid"
+  sed -i '' "s/^GA_YAJID_PID=.*/GA_YAJID_PID=$pid/" "$GA_STACK_STATE"
+  for _ in $(seq 1 240); do
+    health="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 2 "$GA_BASE_URL/healthz" 2>/dev/null || true)"
+    if [[ "$health" == "200" ]] && kill -0 "$pid" 2>/dev/null; then ok=1; break; fi
+    sleep 0.5
+  done
+  local got_inst=""
+  if [[ "$ok" == "1" ]]; then
+    got_inst="$(curl -sS --max-time 5 "$GA_BASE_URL/api/auth/session" 2>/dev/null |
+      python3 -c 'import json,sys
+try:
+    print((json.load(sys.stdin).get("instance") or {}).get("id") or "")
+except Exception:
+    print("")')"
+  fi
+  {
+    printf '\n## restart[%s] at=%s\n' "$label" "$(ga_now)"
+    printf 'pid=%s healthz=%s instance=%s expectedInstance=%s\n' "$pid" "$health" "${got_inst:-none}" "$GA_INSTANCE_ID"
+  } >>"$dir/crash.txt"
+  printf 'restart-yajid %s | pid=%s | healthz=%s | instanceMatch=%s\n' \
+    "$label" "$pid" "$health" "$([[ "$got_inst" == "$GA_INSTANCE_ID" ]] && echo 1 || echo 0)" >>"$EVID/commands.log"
+  if [[ "$ok" != "1" || "$got_inst" != "$GA_INSTANCE_ID" ]]; then
+    ga_check_fail "AR2-RESTART-${tag}" "yajid 重启未就绪/实例不匹配" "healthz=${health} instance=${got_inst:-none}"
+    return 1
+  fi
+  ga_check_pass "AR2-RESTART-${tag}" "yajid 重启就绪（pid=${pid}；实例 ID 匹配）"
+  return 0
+}
+
+crash_yajid() {
+  local dir="$1" label="$2" tag="$3"
+  local pid="$YAJID_PID" wrc health
+  if [[ -z "$pid" ]] || ! kill -0 "$pid" 2>/dev/null; then
+    ga_check_fail "AR2-CRASH-${tag}" "SIGKILL 前 yajid 不在运行" "pid=${pid:-none}"
+    return 1
+  fi
+  kill -9 "$pid" 2>/dev/null
+  wait "$pid" 2>/dev/null
+  wrc=$?
+  sleep 1
+  health="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 2 "$GA_BASE_URL/healthz" 2>/dev/null || true)"
+  {
+    printf '\n## crash[%s] at=%s\n' "$label" "$(ga_now)"
+    printf 'pid=%s signal=SIGKILL waitStatus=%s healthzAfter=%s\n' "$pid" "$wrc" "$health"
+    printf -- '--- yajid.log tail ---\n'
+    tail -n 30 "$GA_YAJID_LOG" 2>/dev/null || true
+  } >>"$dir/crash.txt"
+  printf 'kill-yajid %s | pid=%s | SIGKILL | waitStatus=%s | healthz=%s\n' \
+    "$label" "$pid" "$wrc" "$health" >>"$EVID/commands.log"
+  sed -i '' 's/^GA_YAJID_PID=.*/GA_YAJID_PID=/' "$GA_STACK_STATE"
+  YAJID_PID=""
+  if [[ "$wrc" != "137" || "$health" == "200" ]]; then
+    ga_check_fail "AR2-CRASH-${tag}" "SIGKILL 结果不符（期望 waitStatus=137 且 healthz!=200）" "waitStatus=$wrc healthz=$health"
+    return 1
+  fi
+  ga_check_pass "AR2-CRASH-${tag}" "SIGKILL yajid 生效（waitStatus=137，healthz=${health}）"
+  return 0
+}
+
+stop_everything() {
+  local rc=0 project="$PROJECT"
+  if [[ -z "$project" && -n "${GA_STACK_STATE:-}" && -f "$GA_STACK_STATE" ]]; then
+    project="$(sed -n 's/^GA_PROJECT=//p' "$GA_STACK_STATE")"
+  fi
+  if [[ -n "$YAJID_PID" ]] && kill -0 "$YAJID_PID" 2>/dev/null; then
+    kill "$YAJID_PID" 2>/dev/null
+    for _ in $(seq 1 40); do kill -0 "$YAJID_PID" 2>/dev/null || break; sleep 0.25; done
+    kill -9 "$YAJID_PID" 2>/dev/null
+    wait "$YAJID_PID" 2>/dev/null
+    YAJID_PID=""
+  fi
+  if [[ "$GA_STACK_RUNNING" == "1" && -n "$GA_STACK_STATE" && -f "$GA_STACK_STATE" ]]; then
+    GA_STACK_KEEP=1
+    ga_stack_down >/dev/null 2>&1 || rc=$?
+    GA_STACK_RUNNING=0
+  fi
+  local residues=""
+  if [[ -n "$project" ]]; then
+    local containers volumes network
+    containers="$(docker ps -a --format '{{.Names}}' 2>/dev/null | grep -c "^${project}-" || true)"
+    volumes="$(docker volume ls --format '{{.Name}}' 2>/dev/null | grep -c "^${project}_" || true)"
+    network="$(docker network inspect "${project}_default" >/dev/null 2>&1 && echo 1 || echo 0)"
+    residues="containers=${containers:-0} volumes=${volumes:-0} network=${network:-0}"
+    if [[ "${containers:-0}" == "0" && "${volumes:-0}" == "0" && "${network:-0}" == "0" && "$rc" == "0" ]]; then
+      ga_check_pass "AR2-CLEANUP" "隔离 project 清理完成，container/volume/network 无残留（${project}）"
+    else
+      ga_check_fail "AR2-CLEANUP" "隔离 project 清理后仍有残留" "$residues rc=$rc"
+    fi
+  fi
+  {
+    echo "project=${project:-<none>}"
+    echo "composeDownRc=$rc"
+    echo "${residues:-containers=0 volumes=0 network=0}"
+  } >"$EVID/cleanup.txt"
+}
+
+# ---------- PG / S3 / 证据辅助 ----------
+psql_raw() {
+  docker compose --env-file "$GA_COMPOSE_ENV" -p "$GA_PROJECT" -f "$GA_COMPOSE_FILE" \
+    exec -T postgres psql -U yaji -d "$DB_NAME" -A -F '|' -t -c "$1"
+}
+sqlq() { psql_raw "$1" 2>/dev/null | sed '/^[[:space:]]*$/d'; }
+
+sql_do() {
+  local dir="$1" label="$2" sql="$3" out rc
+  out="$(psql_raw "$sql" 2>&1)"
+  rc=$?
+  {
+    printf '\n### db-write %s rc=%s at=%s\n--sql--\n%s\n--out--\n%s\n' "$label" "$rc" "$(ga_now)" "$sql" "$out"
+  } >>"$dir/db.txt"
+  printf 'psql-write %s | rc=%s\n' "$label" "$rc" >>"$EVID/commands.log"
+  return "$rc"
+}
+
+fact() {
+  local dir="$1" label="$2" sql="$3" out rc
+  out="$(sqlq "$sql")"
+  rc=$?
+  {
+    printf '\n### fact %s rc=%s at=%s\n--sql--\n%s\n--rows--\n%s\n' "$label" "$rc" "$(ga_now)" "$sql" "$out"
+  } >>"$dir/db.txt"
+  printf 'psql %s | rc=%s | %s\n' "$label" "$rc" "$(printf '%s' "$out" | tr '\n' ';' | head -c 300)" >>"$EVID/commands.log"
+  printf '%s' "$out"
+}
+
+s3_list() {
+  local dir="$1" label="$2" prefix="$3" enc out rc
+  enc="$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$prefix")"
+  out="$(curl -sS --config "$CURL_CONFIG" \
+    "$GA_S3_ENDPOINT/$GA_S3_BUCKET?list-type=2&prefix=$enc" 2>/dev/null |
+    python3 -c 'import sys,xml.etree.ElementTree as ET
+ns={"s":"http://s3.amazonaws.com/doc/2006-03-01/"}
+try:
+    root=ET.fromstring(sys.stdin.buffer.read())
+except Exception:
+    raise SystemExit(0)
+for item in root.findall("s:Contents",ns):
+    print(item.findtext("s:Key",default="",namespaces=ns), item.findtext("s:Size",default="",namespaces=ns))' 2>/dev/null)"
+  rc=$?
+  {
+    printf '\n## objects %s prefix=%s rc=%s\n' "$label" "$prefix" "$rc"
+    printf '%s\n' "$out"
+  } >>"$dir/objects.txt"
+  printf 's3-list %s | rc=%s | count=%s\n' "$label" "$rc" "$(printf '%s\n' "$out" | grep -c . || true)" >>"$EVID/commands.log"
+  printf '%s' "$out"
+}
+
+s3_head() {
+  local key="$1"
+  curl -sS --config "$CURL_CONFIG" -o /dev/null -w '%{http_code}' \
+    "$GA_S3_ENDPOINT/$GA_S3_BUCKET/$key" 2>/dev/null || true
+}
+
+s3_sha() {
+  local key="$1"
+  curl -sS --config "$CURL_CONFIG" "$GA_S3_ENDPOINT/$GA_S3_BUCKET/$key" 2>/dev/null |
+    shasum -a 256 | awk '{print $1}'
+}
+
+# harness（Python 夹具，见文件末尾 write_harness）调用与记录。
+hrun() {
+  local label="$1" dir="$2" out rc
+  shift 2
+  out="$(python3 "$RUN_DIR/harness.py" --base "$GA_BASE_URL" --runtime "$RUN_DIR" \
+    --run-id "$RUN_ID" --dev-password "$GA_DEV_PASSWORD" "$@" 2>&1)"
+  rc=$?
+  {
+    printf '%s | harness %s | exit=%s | %s\n' "$(ga_now)" "$label" "$rc" "$out"
+  } >>"$dir/steps.log"
+  printf 'harness %s | args=%s | exit=%s\n' "$label" "$*" "$rc" >>"$EVID/commands.log"
+  if [[ $rc -ne 0 ]]; then
+    printf 'HARNESS-ERROR %s rc=%s out=%s\n' "$label" "$rc" "$out" >>"$EVID/harness-errors.log"
+  fi
+  printf '%s' "$out"
+  return "$rc"
+}
+
+bg_harness() {
+  local label="$1" dir="$2" outfile="$3"
+  shift 3
+  python3 "$RUN_DIR/harness.py" --base "$GA_BASE_URL" --runtime "$RUN_DIR" \
+    --run-id "$RUN_ID" --dev-password "$GA_DEV_PASSWORD" "$@" >"$outfile" 2>&1 &
+  BG_PID=$!
+  printf 'harness-bg %s | pid=%s | args=%s\n' "$label" "$BG_PID" "$*" >>"$EVID/commands.log"
+}
+
+wait_bg() {
+  # 注意：必须在当前 shell 直接调用（不能用 $(...) 捕获），否则 wait 拿不到后台子进程。
+  local label="$1" dir="$2" outfile="$3" rc
+  wait "$BG_PID" 2>/dev/null
+  rc=$?
+  BG_OUT="$(cat "$outfile" 2>/dev/null || true)"
+  {
+    printf '%s | harness-bg %s | exit=%s | %s\n' "$(ga_now)" "$label" "$rc" "$BG_OUT"
+  } >>"$dir/steps.log"
+  printf 'harness-bg %s | exit=%s\n' "$label" "$rc" >>"$EVID/commands.log"
+  return 0
+}
+
+jv() {
+  python3 -c 'import json,sys
+d=json.load(sys.stdin)
+for part in sys.argv[1].split("."):
+    if isinstance(d,list):
+        d=d[int(part)]
+    else:
+        d=d[part]
+print(d)' "$1"
+}
+
+# 从 state.json 读一个已脱敏标识（workId/uploadId）。
+hstate() {
+  python3 -c 'import json,sys
+d=json.load(open(sys.argv[1]))
+kind,key,field=sys.argv[2],sys.argv[3],sys.argv[4]
+print(d.get(kind,{}).get(key,{}).get(field,""))' "$RUN_DIR/state.json" "$1" "$2" "$3"
+}
+
+new_work_upload() { # scenario-dir key name mode transfer_mode cred semver
+  local dir="$1" key="$2" name="$3" mode="$4" tmode="$5" cred="$6"
+  hrun "${name}-create-work" "$dir" create-work --key "wk-${key}" \
+    --title "AR2 ${key} ${RUN_ID:0:20}" --cred "$cred" >/dev/null || return 1
+  hrun "${name}-create-upload" "$dir" create-upload --name "$name" --mode "$mode" \
+    --transfer-mode "$tmode" --work-key "wk-${key}" --cred "$cred" --tag "$key" \
+    --idem-key "ar2-${RUN_ID}-${name}-create" >/dev/null || return 1
+  return 0
+}
+
+# 安装/清除注入用触发器（均按 uploadId 限定，避免跨场景影响）。
+fn_install_helpers() {
+  sql_do "$1" "install-trigger-functions" \
+    "create or replace function yaji_ar2_reject_consume() returns trigger language plpgsql as 'begin raise exception ''yaji_ar2 injected consume failure''; return new; end';
+     create or replace function yaji_ar2_sleep_used() returns trigger language plpgsql as 'begin perform pg_sleep(8); return new; end';
+     create or replace function yaji_ar2_sleep_claim() returns trigger language plpgsql as 'begin perform pg_sleep(4); return new; end';
+     create or replace function yaji_ar2_sleep_uploaded() returns trigger language plpgsql as 'begin perform pg_sleep(8); return new; end'" >/dev/null
+}
+
+trigger_reject_consume_install() {
+  local dir="$1" upload="$2"
+  sql_do "$dir" "install-reject-consume-trigger" \
+    "drop trigger if exists yaji_ar2_reject_consume on uploads;
+     create trigger yaji_ar2_reject_consume before update on uploads for each row
+     when (old.id = '$upload' and old.status = 'uploaded' and new.status = 'used')
+     execute function yaji_ar2_reject_consume()" >/dev/null && REJECT_TRIGGER_ACTIVE=1
+}
+trigger_reject_consume_drop() {
+  sql_do "$1" "drop-reject-consume-trigger" "drop trigger if exists yaji_ar2_reject_consume on uploads" >/dev/null
+  REJECT_TRIGGER_ACTIVE=0
+}
+trigger_sleep_used_install() {
+  local dir="$1" upload="$2"
+  sql_do "$dir" "install-sleep-used-trigger" \
+    "drop trigger if exists yaji_ar2_sleep_used on uploads;
+     create trigger yaji_ar2_sleep_used before update on uploads for each row
+     when (old.id = '$upload' and old.status = 'uploaded' and new.status = 'used')
+     execute function yaji_ar2_sleep_used()" >/dev/null && TRIGGER_SLEEP_USED=1
+}
+trigger_sleep_used_drop() {
+  sql_do "$1" "drop-sleep-used-trigger" "drop trigger if exists yaji_ar2_sleep_used on uploads" >/dev/null
+  TRIGGER_SLEEP_USED=0
+}
+trigger_sleep_claim_install() {
+  local dir="$1" upload="$2"
+  sql_do "$dir" "install-sleep-claim-trigger" \
+    "drop trigger if exists yaji_ar2_sleep_claim on uploads;
+     create trigger yaji_ar2_sleep_claim before update on uploads for each row
+     when (old.id = '$upload' and old.completion_id is null and new.completion_id is not null)
+     execute function yaji_ar2_sleep_claim()" >/dev/null && TRIGGER_SLEEP_CLAIM=1
+}
+trigger_sleep_claim_drop() {
+  sql_do "$1" "drop-sleep-claim-trigger" "drop trigger if exists yaji_ar2_sleep_claim on uploads" >/dev/null
+  TRIGGER_SLEEP_CLAIM=0
+}
+trigger_sleep_uploaded_install() {
+  local dir="$1" upload="$2"
+  sql_do "$dir" "install-sleep-uploaded-trigger" \
+    "drop trigger if exists yaji_ar2_sleep_uploaded on uploads;
+     create trigger yaji_ar2_sleep_uploaded before update on uploads for each row
+     when (old.id = '$upload' and old.status = 'pending' and new.status = 'uploaded')
+     execute function yaji_ar2_sleep_uploaded()" >/dev/null && TRIGGER_SLEEP_UPLOADED=1
+}
+trigger_sleep_uploaded_drop() {
+  sql_do "$1" "drop-sleep-uploaded-trigger" "drop trigger if exists yaji_ar2_sleep_uploaded on uploads" >/dev/null
+  TRIGGER_SLEEP_UPLOADED=0
+}
+drop_all_triggers() {
+  if [[ -z "${GA_COMPOSE_ENV:-}" || ! -f "${GA_COMPOSE_ENV:-/nonexistent}" ]]; then return 0; fi
+  sql_do "${1:-$EVID/artifacts}" "drop-all-ar2-triggers" \
+    "drop trigger if exists yaji_ar2_reject_consume on uploads;
+     drop trigger if exists yaji_ar2_sleep_used on uploads;
+     drop trigger if exists yaji_ar2_sleep_claim on uploads;
+     drop trigger if exists yaji_ar2_sleep_uploaded on uploads" >/dev/null 2>&1 || true
+}
+
+# =============================================================================
+# 断言辅助
+# =============================================================================
+chk_eq() {
+  local id="$1" desc="$2" exp="$3" act="$4"
+  if [[ "$exp" == "$act" ]]; then ga_check_pass "$id" "$desc"; else ga_check_fail "$id" "$desc" "expected=$exp actual=$act"; fi
+}
+chk_in() { # id desc actual allowed...
+  local id="$1" desc="$2" act="$3" detail="${4:-}"
+  shift 3
+  local v
+  for v in "$@"; do
+    if [[ "$act" == "$v" ]]; then ga_check_pass "$id" "$desc"; return 0; fi
+  done
+  ga_check_fail "$id" "$desc" "actual=$act ${detail}"
+}
+chk_true() {
+  local id="$1" desc="$2" cond="$3" detail="${4:-}"
+  if [[ "$cond" == "1" ]]; then ga_check_pass "$id" "$desc"; else ga_check_fail "$id" "$desc" "$detail"; fi
+}
+
+run_admin() { # label outfile args...
+  local label="$1" outfile="$2" rc
+  shift 2
+  (
+    export YAJI_DATABASE_URL="$GA_DATABASE_URL" YAJI_S3_ENDPOINT="$GA_S3_ENDPOINT" \
+      YAJI_S3_ACCESS_KEY="$GA_S3_ACCESS_KEY" YAJI_S3_SECRET_KEY="$GA_S3_SECRET_KEY" \
+      YAJI_S3_BUCKET="$GA_S3_BUCKET" YAJI_S3_REGION=us-east-1 \
+      YAJI_SESSION_SECRET="$GA_SESSION_SECRET" YAJI_INSTANCE_ID="$GA_INSTANCE_ID"
+    "$GA_BIN_DIR/yaji-admin" "$@"
+  ) >"$outfile" 2>&1
+  rc=$?
+  cat "$outfile" >>"$GA_GATE_DIR/run.log"
+  printf 'yaji-admin %s | args=%s | exit=%s\n' "$label" "$*" "$rc" >>"$EVID/commands.log"
+  ga_cmdline "yaji-admin-$label" "$rc" "$GA_BIN_DIR/yaji-admin $*"
+  printf '%s' "$(cat "$outfile")"
+  return "$rc"
+}
+
+# =============================================================================
+# S1：put_grant 槽位已登记、complete/消费前 SIGKILL yajid
+# =============================================================================
+scenario_s1() {
+  local dir="$EVID/scenario-1-putgrant-kill" name="s1" up wid sha bare st
+  mkdir -p "$dir"
+  say "== S1：put_grant 槽位登记后、complete 前 SIGKILL yajid =="
+  fn_install_helpers "$dir"
+  new_work_upload "$dir" "$name" "$name" single put_grant mcp ||
+    { ga_check_fail "AR2-S1-00" "S1 前置（作品/上传会话）失败" "见 steps.log"; return 1; }
+  hrun "s1-put" "$dir" put --name "$name" >/dev/null ||
+    { ga_check_fail "AR2-S1-00" "S1 入站 PUT 失败" "见 steps.log"; return 1; }
+  up="$(hstate uploads "$name" id)"
+  wid="$(hstate uploads "$name" workId)"
+  sha="$(hstate uploads "$name" sha256)"
+  bare="${sha#sha256:}"
+  local slotkey objhead objsha listcnt
+  slotkey="$(fact "$dir" "slot-key" "select storage_key from upload_slots where upload_id='$up' and part_no=0")"
+  objhead="$(s3_head "$slotkey")"
+  objsha="$(s3_sha "$slotkey")"
+  s3_list "$dir" "objects-before-kill" "tmp/uploads/$up/" >/dev/null
+  st="$(fact "$dir" "uploads-before-kill" "select status from uploads where id='$up'")"
+  local slots orphans versions auditc
+  slots="$(fact "$dir" "slots-before-kill" "select count(*) from upload_slots where upload_id='$up'")"
+  orphans="$(fact "$dir" "orphans-before-kill" "select count(*) from upload_orphan_objects where upload_id='$up'")"
+  versions="$(fact "$dir" "versions-before-kill" "select count(*) from work_versions where work_id='$wid'")"
+  auditc="$(fact "$dir" "audit-complete-before-kill" "select count(*) from audit where action='transfer.upload_complete' and target_id='$up' and result='success'")"
+  printf 'object-sha before-kill key=%s head=%s sha256=%s expected=%s match=%s\n' \
+    "$slotkey" "$objhead" "$objsha" "$bare" "$([[ "$objsha" == "$bare" ]] && echo 1 || echo 0)" >>"$dir/objects.txt"
+  chk_true "AR2-S1-01" "槽位已登记、暂存对象责任台账无孤立项" \
+    "$([[ "$st" == "pending" && "$slots" == "1" && "$orphans" == "0" ]] && echo 1)" \
+    "status=$st slots=$slots orphans=$orphans"
+  chk_true "AR2-S1-02" "RustFS 暂存对象存在且 SHA-256 与声明一致" \
+    "$([[ "$objhead" == "200" && "$objsha" == "$bare" ]] && echo 1)" \
+    "head=$objhead sha=$objsha expected=$bare key=$slotkey"
+  chk_eq "AR2-S1-03" "kill 前无版本、未写完成审计" "0/0" "$versions/$auditc"
+
+  crash_yajid "$dir" "S1" "S1" || true
+  # 崩溃后（重启前）事实：槽位与对象都在，状态未半提交。
+  st="$(fact "$dir" "uploads-after-crash" "select status from uploads where id='$up'")"
+  slots="$(fact "$dir" "slots-after-crash" "select count(*) from upload_slots where upload_id='$up'")"
+  orphans="$(fact "$dir" "orphans-after-crash" "select count(*) from upload_orphan_objects where upload_id='$up'")"
+  versions="$(fact "$dir" "versions-after-crash" "select count(*) from work_versions where work_id='$wid'")"
+  objhead="$(s3_head "$slotkey")"
+  chk_true "AR2-S1-04" "崩溃后无半登记（pending + 槽位 1 + 无孤立/版本 + 对象在）" \
+    "$([[ "$st" == "pending" && "$slots" == "1" && "$orphans" == "0" && "$versions" == "0" && "$objhead" == "200" ]] && echo 1)" \
+    "status=$st slots=$slots orphans=$orphans versions=$versions objectHead=$objhead"
+
+  restart_yajid "$dir" "S1" "S1" || return 1
+  st="$(fact "$dir" "uploads-after-restart" "select status||'|'||coalesce(completion_id,'') from uploads where id='$up'")"
+  slots="$(fact "$dir" "slots-after-restart" "select count(*) from upload_slots where upload_id='$up'")"
+  versions="$(fact "$dir" "versions-after-restart" "select count(*) from work_versions where work_id='$wid'")"
+  objsha="$(s3_sha "$slotkey")"
+  local objhead2; objhead2="$(s3_head "$slotkey")"
+  printf 'object-sha after-restart key=%s head=%s sha256=%s expected=%s match=%s\n' \
+    "$slotkey" "$objhead2" "$objsha" "$bare" "$([[ "$objsha" == "$bare" ]] && echo 1 || echo 0)" >>"$dir/objects.txt"
+  chk_true "AR2-S1-05" "重启后状态/槽位/对象保持（原键可续办）" \
+    "$([[ "$st" == "pending|" && "$slots" == "1" && "$versions" == "0" && "$objsha" == "$bare" ]] && echo 1)" \
+    "status|completion=$st slots=$slots versions=$versions sha=$objsha"
+
+  local out status iserr
+  out="$(hrun "s1-status-after-restart" "$dir" status --name "$name")"
+  status="$(printf '%s' "$out" | jv status)"
+  chk_eq "AR2-S1-06" "重启后 MCP 状态查询为 pending（可续办）" "pending" "$status"
+
+  out="$(hrun "s1-complete-same-key" "$dir" complete --name "$name" --idem-key "ar2-${RUN_ID}-${name}-complete")"
+  iserr="$(printf '%s' "$out" | jv isError)"
+  status="$(printf '%s' "$out" | jv status)"
+  auditc="$(fact "$dir" "audit-complete-after" "select count(*) from audit where action='transfer.upload_complete' and target_id='$up' and result='success'")"
+  chk_true "AR2-S1-07" "原 uploadId + 原幂等键 complete 成功且只写一次审计" \
+    "$([[ "$iserr" == "False" && "$status" == "uploaded" && "$auditc" == "1" ]] && echo 1)" \
+    "isError=$iserr status=$status audit=$auditc"
+
+  out="$(hrun "s1-create-version-same-key" "$dir" create-version --name "$name" --semver v1.0.0 --idem-key "ar2-${RUN_ID}-${name}-version")"
+  iserr="$(printf '%s' "$out" | jv isError)"
+  local vid; vid="$(printf '%s' "$out" | jv versionId)"
+  versions="$(fact "$dir" "versions-after-create" "select count(*) from work_versions where work_id='$wid'")"
+  local consumed receipt
+  consumed="$(fact "$dir" "consumption-row" "select status||'|'||coalesce(consumed_version_id,'') from uploads where id='$up'")"
+  out="$(hrun "s1-status-after-consume" "$dir" status --name "$name")"
+  receipt="$(printf '%s' "$out" | jv 'consumption.versionId' 2>/dev/null || true)"
+  local auditv; auditv="$(fact "$dir" "audit-version-after" "select count(*) from audit where action='version.create' and target_id='$vid' and result='success'")"
+  chk_true "AR2-S1-08" "create_version 成功：唯一版本、upload used、回执 versionId 一致" \
+    "$([[ "$iserr" == "False" && -n "$vid" && "$versions" == "1" && "$consumed" == "used|$vid" && "$receipt" == "$vid" && "$auditv" == "1" ]] && echo 1)" \
+    "isError=$iserr vid=$vid versions=$versions upload=$consumed receipt=$receipt audit=$auditv"
+
+  local out2 vid2 replay
+  out2="$(hrun "s1-create-version-replay" "$dir" create-version --name "$name" --semver v1.0.0 --idem-key "ar2-${RUN_ID}-${name}-version")"
+  vid2="$(printf '%s' "$out2" | jv versionId)"
+  replay="$(printf '%s' "$out2" | jv idempotentReplayed)"
+  versions="$(fact "$dir" "versions-after-replay" "select count(*) from work_versions where work_id='$wid'")"
+  chk_true "AR2-S1-09" "同键重放返回原版本（idempotentReplayed=true），没有第二个版本" \
+    "$([[ "$replay" == "True" && "$vid2" == "$vid" && "$versions" == "1" ]] && echo 1)" \
+    "replay=$replay vid=$vid2 versions=$versions"
+
+  out="$(hrun "s1-complete-replay" "$dir" complete --name "$name" --idem-key "ar2-${RUN_ID}-${name}-complete")"
+  replay="$(printf '%s' "$out" | jv idempotentReplayed)"
+  status="$(printf '%s' "$out" | jv status)"
+  auditc="$(fact "$dir" "audit-complete-after-replay" "select count(*) from audit where action='transfer.upload_complete' and target_id='$up' and result='success'")"
+  chk_true "AR2-S1-10" "重复 complete 幂等重放，不重复写审计" \
+    "$([[ "$replay" == "True" && "$status" == "uploaded" && "$auditc" == "1" ]] && echo 1)" \
+    "replay=$replay status=$status audit=$auditc"
+
+  sleep 1
+  local tail_objects orphan_left storage_left
+  tail_objects="$(s3_list "$dir" "objects-after-consume" "tmp/uploads/$up/" | grep -c . || true)"
+  orphan_left="$(fact "$dir" "orphans-after-consume" "select count(*) from upload_orphan_objects where upload_id='$up'")"
+  storage_left="$(fact "$dir" "storage-key-after-consume" "select case when coalesce(storage_key,'')='' then 'empty' else 'present' end from uploads where id='$up'")"
+  chk_true "AR2-S1-11" "消费后暂存对象回收、无孤立台账、回执行不再持有字节引用" \
+    "$([[ "$tail_objects" == "0" && "$orphan_left" == "0" && "$storage_left" == "empty" ]] && echo 1)" \
+    "objects=$tail_objects orphans=$orphan_left storageKey=$storage_left"
+  return 0
+}
+
+# =============================================================================
+# S1L：旧单包 PUT 写对象成功、业务提交事务中 SIGKILL → 责任台账 + 原键重试
+# =============================================================================
+scenario_s1_legacy() {
+  local dir="$EVID/scenario-1l-legacy-kill" name="s1l" up wid sha bare
+  mkdir -p "$dir"
+  say "== S1L：旧单包 PUT 写 RustFS 后、业务提交事务中 SIGKILL yajid =="
+  fn_install_helpers "$dir"
+  new_work_upload "$dir" "$name" "$name" single legacy mcp ||
+    { ga_check_fail "AR2-S1L-00" "S1L 前置失败" "见 steps.log"; return 1; }
+  up="$(hstate uploads "$name" id)"
+  wid="$(hstate uploads "$name" workId)"
+  sha="$(hstate uploads "$name" sha256)"
+  bare="${sha#sha256:}"
+  trigger_sleep_uploaded_install "$dir" "$up" ||
+    { ga_check_fail "AR2-S1L-00" "S1L 注入触发器安装失败" "见 db.txt"; return 1; }
+  local putout="$dir/legacy-put.json"
+  bg_harness "s1l-put-inflight" "$dir" "$putout" put --name "$name"
+  local bgpid="$BG_PID"
+  sleep 3
+  local blocked objects_before upstatus storage_before
+  blocked="$(fact "$dir" "blocked-transaction" "select count(*) from pg_stat_activity where datname=current_database() and state='active' and wait_event='PgSleep' and query like '%set status=''uploaded''%' and pid<>pg_backend_pid()")"
+  objects_before="$(s3_list "$dir" "objects-during-window" "tmp/uploads/$up/")"
+  upstatus="$(fact "$dir" "status-during-window" "select status from uploads where id='$up'")"
+  storage_before="$(fact "$dir" "storage-key-during-window" "select coalesce(storage_key,'<empty>') from uploads where id='$up'")"
+  local objkey objsha
+  objkey="$(printf '%s\n' "$objects_before" | awk 'NF>=2{print $1; exit}')"
+  objsha="$(s3_sha "$objkey" 2>/dev/null || true)"
+  printf 'object-sha during-window key=%s sha256=%s expected=%s match=%s\n' \
+    "$objkey" "$objsha" "$bare" "$([[ "$objsha" == "$bare" ]] && echo 1 || echo 0)" >>"$dir/objects.txt"
+  chk_true "AR2-S1L-01" "崩溃窗口真实：对象已写、业务提交事务阻塞、uploads 仍未 uploaded" \
+    "$([[ "$blocked" == "1" && -n "$objkey" && "$upstatus" == "pending" ]] && echo 1)" \
+    "blocked=$blocked key=$objkey status=$upstatus storage=$storage_before"
+
+  crash_yajid "$dir" "S1L" "S1L" || true
+  wait_bg "s1l-put-crashed" "$dir" "$putout"
+  local client; client="$(cat "$putout" 2>/dev/null || true)"
+  local orphans ledger_key
+  upstatus="$(fact "$dir" "status-after-crash" "select status from uploads where id='$up'")"
+  orphans="$(fact "$dir" "orphans-after-crash" "select count(*) from upload_orphan_objects where upload_id='$up'")"
+  ledger_key="$(fact "$dir" "orphan-ledger-key" "select key from upload_orphan_objects where upload_id='$up' order by created_at limit 1")"
+  objsha="$(s3_sha "$ledger_key" 2>/dev/null || true)"
+  local versions; versions="$(fact "$dir" "versions-after-crash" "select count(*) from work_versions where work_id='$wid'")"
+  printf 'object-sha orphan-ledger key=%s sha256=%s expected=%s match=%s\n' \
+    "$ledger_key" "$objsha" "$bare" "$([[ "$objsha" == "$bare" ]] && echo 1 || echo 0)" >>"$dir/objects.txt"
+  chk_true "AR2-S1L-02" "崩溃后无半登记：uploads 仍 pending，无版本/无 uploaded 审计" \
+    "$([[ "$upstatus" == "pending" && "$versions" == "0" ]] && echo 1)" \
+    "status=$upstatus versions=$versions client=$(printf '%s' "$client" | head -c 200)"
+  chk_true "AR2-S1L-03" "丢失责任被保留：对象在 RustFS 且 upload_orphan_objects 台账有同一 key" \
+    "$([[ "$orphans" == "1" && -n "$ledger_key" && "$objsha" == "$bare" ]] && echo 1)" \
+    "orphans=$orphans key=$ledger_key sha=$objsha expected=$bare"
+
+  trigger_sleep_uploaded_drop "$dir"
+  restart_yajid "$dir" "S1L" "S1L" || return 1
+  # 原 URL / 原字节 / 同一实例 API Bearer 重试：旧单包 PUT 上传即完成。
+  local retry; retry="$(hrun "s1l-put-retry" "$dir" put --name "$name")"
+  local retrystatus; retrystatus="$(printf '%s' "$retry" | jv status)"
+  upstatus="$(fact "$dir" "status-after-retry" "select status||'|'||storage_key from uploads where id='$up'")"
+  local objects_after_retry retry_key
+  objects_after_retry="$(s3_list "$dir" "objects-after-retry" "tmp/uploads/$up/")"
+  retry_key="$(printf '%s' "$upstatus" | sed 's/^uploaded|//')"
+  orphans="$(fact "$dir" "orphans-after-retry" "select count(*) from upload_orphan_objects where upload_id='$up'")"
+  local retry_sha; retry_sha="$(s3_sha "$retry_key" 2>/dev/null || true)"
+  printf 'object-sha after-retry key=%s sha256=%s expected=%s match=%s\n' \
+    "$retry_key" "$retry_sha" "$bare" "$([[ "$retry_sha" == "$bare" ]] && echo 1 || echo 0)" >>"$dir/objects.txt"
+  chk_true "AR2-S1L-04" "重启后原 URL/原字节重试成功（uploaded，新唯一 key），旧台账仍在" \
+    "$([[ "$retrystatus" == "uploaded" && "$upstatus" == uploaded\|* && "$orphans" == "1" && "$retry_sha" == "$bare" ]] && echo 1)" \
+    "retryStatus=$retrystatus upload=$upstatus orphans=$orphans retrySha=$retry_sha"
+
+  local adminout adminrc
+  adminout="$(run_admin "cleanup-uploads" "$dir/admin-cleanup.json" cleanup-uploads -execute -json)"; adminrc=$?
+  local deleted; deleted="$(printf '%s' "$adminout" | python3 -c 'import json,sys
+try:
+    d=json.load(sys.stdin)
+    print((d.get("orphanObjects") or {}).get("deleted",-1))
+except Exception:
+    print(-1)')"
+  orphans="$(fact "$dir" "orphans-after-admin-cleanup" "select count(*) from upload_orphan_objects where upload_id='$up'")"
+  upstatus="$(fact "$dir" "status-after-admin-cleanup" "select status from uploads where id='$up'")"
+  local objs_after_cleanup; objs_after_cleanup="$(s3_list "$dir" "objects-after-admin-cleanup" "tmp/uploads/$up/" | grep -c . || true)"
+  chk_true "AR2-S1L-05" "运维清理器复扫孤儿对象成功（deleted=1），已上传会话不受影响" \
+    "$([[ "$adminrc" == "0" && "$deleted" == "1" && "$orphans" == "0" && "$upstatus" == "uploaded" && "$objs_after_cleanup" == "1" ]] && echo 1)" \
+    "adminRc=$adminrc deleted=$deleted orphans=$orphans status=$upstatus objects=$objs_after_cleanup"
+
+  local out; out="$(hrun "s1l-create-version" "$dir" create-version --name "$name" --semver v1.0.0 --idem-key "ar2-${RUN_ID}-${name}-version")"
+  local iserr vid; iserr="$(printf '%s' "$out" | jv isError)"; vid="$(printf '%s' "$out" | jv versionId)"
+  sleep 1
+  versions="$(fact "$dir" "versions-after-consume" "select count(*) from work_versions where work_id='$wid'")"
+  local uploadrows; uploadrows="$(fact "$dir" "upload-row-after-consume" "select count(*) from uploads where id='$up'")"
+  local objleft; objleft="$(s3_list "$dir" "objects-after-consume" "tmp/uploads/$up/" | grep -c . || true)"
+  chk_true "AR2-S1L-06" "旧模式消费只产生 1 个版本，原上传行/对象被清理" \
+    "$([[ "$iserr" == "False" && -n "$vid" && "$versions" == "1" && "$uploadrows" == "0" && "$objleft" == "0" ]] && echo 1)" \
+    "isError=$iserr vid=$vid versions=$versions uploadRows=$uploadrows objects=$objleft"
+  return 0
+}
+
+# =============================================================================
+# S2A：create_version 消费事务注错 → 同键续办
+# =============================================================================
+scenario_s2a() {
+  local dir="$EVID/scenario-2a-consume-tx-error" name="s2a" up wid
+  mkdir -p "$dir"
+  say "== S2A：create_version 消费事务注错（trigger 抛异常） =="
+  fn_install_helpers "$dir"
+  new_work_upload "$dir" "$name" "$name" single put_grant mcp || { ga_check_fail "AR2-S2A-00" "S2A 前置失败" "见 steps.log"; return 1; }
+  hrun "s2a-put" "$dir" put --name "$name" >/dev/null
+  hrun "s2a-complete" "$dir" complete --name "$name" --idem-key "ar2-${RUN_ID}-${name}-complete" >/dev/null
+  up="$(hstate uploads "$name" id)"; wid="$(hstate uploads "$name" workId)"
+  trigger_reject_consume_install "$dir" "$up" || { ga_check_fail "AR2-S2A-00" "注入触发器安装失败" "见 db.txt"; return 1; }
+  local out iserr code
+  out="$(hrun "s2a-consume-injected-failure" "$dir" create-version --name "$name" --semver v1.0.0 --idem-key "ar2-${RUN_ID}-${name}-version")"
+  iserr="$(printf '%s' "$out" | jv isError)"; code="$(printf '%s' "$out" | jv code)"
+  local versions upstatus idem
+  versions="$(fact "$dir" "versions-after-failure" "select count(*) from work_versions where work_id='$wid'")"
+  upstatus="$(fact "$dir" "upload-after-failure" "select status from uploads where id='$up'")"
+  idem="$(fact "$dir" "idem-rows-after-failure" "select count(*) from idempotency_keys where key='ar2-${RUN_ID}-${name}-version'")"
+  chk_true "AR2-S2A-01" "消费事务失败返回可重试错误，且不落半成品版本/未消费上传" \
+    "$([[ "$iserr" == "True" && "$code" == "retry_same_key" && "$versions" == "0" && "$upstatus" == "uploaded" && "$idem" == "0" ]] && echo 1)" \
+    "isError=$iserr code=$code versions=$versions upload=$upstatus idemRows=$idem"
+  trigger_reject_consume_drop "$dir"
+  out="$(hrun "s2a-retry-same-key" "$dir" create-version --name "$name" --semver v1.0.0 --idem-key "ar2-${RUN_ID}-${name}-version")"
+  iserr="$(printf '%s' "$out" | jv isError)"; local vid; vid="$(printf '%s' "$out" | jv versionId)"
+  versions="$(fact "$dir" "versions-after-retry" "select count(*) from work_versions where work_id='$wid'")"
+  local consumed; consumed="$(fact "$dir" "consumption-after-retry" "select status||'|'||coalesce(consumed_version_id,'') from uploads where id='$up'")"
+  idem="$(fact "$dir" "idem-rows-after-retry" "select count(*) from idempotency_keys where key='ar2-${RUN_ID}-${name}-version'")"
+  chk_true "AR2-S2A-02" "故障解除后同一 uploadId + 同一幂等键成功，唯一版本且 upload used" \
+    "$([[ "$iserr" == "False" && -n "$vid" && "$versions" == "1" && "$consumed" == "used|$vid" && "$idem" == "1" ]] && echo 1)" \
+    "isError=$iserr vid=$vid versions=$versions upload=$consumed idemRows=$idem"
+  out="$(hrun "s2a-replay-same-key" "$dir" create-version --name "$name" --semver v1.0.0 --idem-key "ar2-${RUN_ID}-${name}-version")"
+  local vid2 replay; vid2="$(printf '%s' "$out" | jv versionId)"; replay="$(printf '%s' "$out" | jv idempotentReplayed)"
+  versions="$(fact "$dir" "versions-after-replay" "select count(*) from work_versions where work_id='$wid'")"
+  chk_true "AR2-S2A-03" "再次同键重放仍为唯一版本（不重复建版）" \
+    "$([[ "$replay" == "True" && "$vid2" == "$vid" && "$versions" == "1" ]] && echo 1)" \
+    "replay=$replay vid=$vid2 versions=$versions"
+  out="$(hrun "s2a-status-receipt" "$dir" status --name "$name")"
+  local rst rvid; rst="$(printf '%s' "$out" | jv status)"; rvid="$(printf '%s' "$out" | jv 'consumption.versionId' 2>/dev/null || true)"
+  chk_true "AR2-S2A-04" "MCP 状态回执与已提交版本一致（used + consumption.versionId）" \
+    "$([[ "$rst" == "used" && "$rvid" == "$vid" ]] && echo 1)" "status=$rst receiptVersion=$rvid version=$vid"
+  return 0
+}
+
+# =============================================================================
+# S2B：消费事务进行中终止 DB 连接 → 同键续办
+# =============================================================================
+scenario_s2b() {
+  local dir="$EVID/scenario-2b-db-connection" name="s2b" up wid
+  mkdir -p "$dir"
+  say "== S2B：create_version 消费事务中 DB 连接被终止 =="
+  fn_install_helpers "$dir"
+  new_work_upload "$dir" "$name" "$name" single put_grant mcp || { ga_check_fail "AR2-S2B-00" "S2B 前置失败" "见 steps.log"; return 1; }
+  hrun "s2b-put" "$dir" put --name "$name" >/dev/null
+  hrun "s2b-complete" "$dir" complete --name "$name" --idem-key "ar2-${RUN_ID}-${name}-complete" >/dev/null
+  up="$(hstate uploads "$name" id)"; wid="$(hstate uploads "$name" workId)"
+  trigger_sleep_used_install "$dir" "$up" || { ga_check_fail "AR2-S2B-00" "注入触发器安装失败" "见 db.txt"; return 1; }
+  local outfile="$dir/consume-inflight.json"
+  bg_harness "s2b-consume-inflight" "$dir" "$outfile" create-version --name "$name" --semver v1.0.0 --idem-key "ar2-${RUN_ID}-${name}-version"
+  sleep 2
+  local backend_pid; backend_pid="$(fact "$dir" "consume-backend-pid" "select pid from pg_stat_activity where datname=current_database() and state='active' and query like '%set status=''used''%' and pid<>pg_backend_pid() limit 1" | tr -d '[:space:]')"
+  chk_true "AR2-S2B-01" "消费事务真实在途（PG 后端正在执行 uploads→used 且处于 pg_sleep 窗口）" \
+    "$([[ -n "$backend_pid" ]] && echo 1)" "backendPid=$backend_pid"
+  sql_do "$dir" "terminate-consume-backend" "select pg_terminate_backend(${backend_pid:-0})" >/dev/null
+  wait_bg "s2b-consume-terminated" "$dir" "$outfile"
+  local client="$BG_OUT"
+  local iserr code versions upstatus idem
+  iserr="$(printf '%s' "$client" | jv isError 2>/dev/null || true)"
+  code="$(printf '%s' "$client" | jv code 2>/dev/null || true)"
+  versions="$(fact "$dir" "versions-after-disconnect" "select count(*) from work_versions where work_id='$wid'")"
+  upstatus="$(fact "$dir" "upload-after-disconnect" "select status from uploads where id='$up'")"
+  idem="$(fact "$dir" "idem-rows-after-disconnect" "select count(*) from idempotency_keys where key='ar2-${RUN_ID}-${name}-version'")"
+  chk_true "AR2-S2B-02" "连接中断导致提交结果未知（retry_same_key），DB 无半成品版本且 upload 仍 uploaded" \
+    "$([[ "$code" == "retry_same_key" && "$versions" == "0" && "$upstatus" == "uploaded" && "$idem" == "0" ]] && echo 1)" \
+    "isError=$iserr code=$code versions=$versions upload=$upstatus idemRows=$idem client=$(printf '%s' "$client" | head -c 200)"
+  trigger_sleep_used_drop "$dir"
+  local out; out="$(hrun "s2b-retry-same-key" "$dir" create-version --name "$name" --semver v1.0.0 --idem-key "ar2-${RUN_ID}-${name}-version")"
+  local vid; vid="$(printf '%s' "$out" | jv versionId)"; iserr="$(printf '%s' "$out" | jv isError)"
+  versions="$(fact "$dir" "versions-after-retry" "select count(*) from work_versions where work_id='$wid'")"
+  local consumed; consumed="$(fact "$dir" "consumption-after-retry" "select status||'|'||coalesce(consumed_version_id,'') from uploads where id='$up'")"
+  chk_true "AR2-S2B-03" "同键重试成功：唯一版本、upload used、回执一致" \
+    "$([[ "$iserr" == "False" && -n "$vid" && "$versions" == "1" && "$consumed" == "used|$vid" ]] && echo 1)" \
+    "isError=$iserr vid=$vid versions=$versions upload=$consumed"
+  out="$(hrun "s2b-status-receipt" "$dir" status --name "$name")"
+  local rst rvid; rst="$(printf '%s' "$out" | jv status)"; rvid="$(printf '%s' "$out" | jv 'consumption.versionId' 2>/dev/null || true)"
+  chk_true "AR2-S2B-04" "MCP 状态回执与已提交版本一致（used + consumption.versionId）" \
+    "$([[ "$rst" == "used" && "$rvid" == "$vid" ]] && echo 1)" "status=$rst receiptVersion=$rvid version=$vid"
+  return 0
+}
+
+# =============================================================================
+# S2C：消费事务进行中 SIGKILL yajid → 重启后同键续办
+# =============================================================================
+scenario_s2c() {
+  local dir="$EVID/scenario-2c-process-kill-consume" name="s2c" up wid
+  mkdir -p "$dir"
+  say "== S2C：create_version 消费事务中 SIGKILL yajid =="
+  fn_install_helpers "$dir"
+  new_work_upload "$dir" "$name" "$name" single put_grant mcp || { ga_check_fail "AR2-S2C-00" "S2C 前置失败" "见 steps.log"; return 1; }
+  hrun "s2c-put" "$dir" put --name "$name" >/dev/null
+  hrun "s2c-complete" "$dir" complete --name "$name" --idem-key "ar2-${RUN_ID}-${name}-complete" >/dev/null
+  up="$(hstate uploads "$name" id)"; wid="$(hstate uploads "$name" workId)"
+  trigger_sleep_used_install "$dir" "$up" || { ga_check_fail "AR2-S2C-00" "注入触发器安装失败" "见 db.txt"; return 1; }
+  local outfile="$dir/consume-inflight.json"
+  bg_harness "s2c-consume-inflight" "$dir" "$outfile" create-version --name "$name" --semver v1.0.0 --idem-key "ar2-${RUN_ID}-${name}-version"
+  sleep 2
+  crash_yajid "$dir" "S2C" "S2C" || true
+  wait_bg "s2c-consume-crashed" "$dir" "$outfile"
+  local client="$BG_OUT"
+  sleep 1
+  local versions upstatus idem
+  versions="$(fact "$dir" "versions-after-kill" "select count(*) from work_versions where work_id='$wid'")"
+  upstatus="$(fact "$dir" "upload-after-kill" "select status from uploads where id='$up'")"
+  idem="$(fact "$dir" "idem-rows-after-kill" "select count(*) from idempotency_keys where key='ar2-${RUN_ID}-${name}-version'")"
+  chk_true "AR2-S2C-01" "进程被杀后 DB 回滚：0 版本、upload 仍 uploaded、无幂等结果行" \
+    "$([[ "$versions" == "0" && "$upstatus" == "uploaded" && "$idem" == "0" ]] && echo 1)" \
+    "versions=$versions upload=$upstatus idemRows=$idem client=$(printf '%s' "$client" | head -c 200)"
+  trigger_sleep_used_drop "$dir"
+  restart_yajid "$dir" "S2C" "S2C" || return 1
+  local out; out="$(hrun "s2c-retry-same-key" "$dir" create-version --name "$name" --semver v1.0.0 --idem-key "ar2-${RUN_ID}-${name}-version")"
+  local iserr vid; iserr="$(printf '%s' "$out" | jv isError)"; vid="$(printf '%s' "$out" | jv versionId)"
+  versions="$(fact "$dir" "versions-after-retry" "select count(*) from work_versions where work_id='$wid'")"
+  local consumed; consumed="$(fact "$dir" "consumption-after-retry" "select status||'|'||coalesce(consumed_version_id,'') from uploads where id='$up'")"
+  chk_true "AR2-S2C-02" "重启后同一 uploadId + 同一幂等键成功，且只有 1 个版本" \
+    "$([[ "$iserr" == "False" && -n "$vid" && "$versions" == "1" && "$consumed" == "used|$vid" ]] && echo 1)" \
+    "isError=$iserr vid=$vid versions=$versions upload=$consumed"
+  out="$(hrun "s2c-status-receipt" "$dir" status --name "$name")"
+  local rst rvid; rst="$(printf '%s' "$out" | jv status)"; rvid="$(printf '%s' "$out" | jv 'consumption.versionId' 2>/dev/null || true)"
+  chk_true "AR2-S2C-03" "MCP 状态回执与已提交版本一致（used + consumption.versionId）" \
+    "$([[ "$rst" == "used" && "$rvid" == "$vid" ]] && echo 1)" "status=$rst receiptVersion=$rvid version=$vid"
+  return 0
+}
+
+# =============================================================================
+# S2D：请求已发送但响应丢失（提交结果未知）→ 同键重试收敛唯一版本
+# =============================================================================
+scenario_s2d() {
+  local dir="$EVID/scenario-2d-response-lost" name="s2d" up wid
+  mkdir -p "$dir"
+  say "== S2D：create_version 请求完整发送后客户端断开 =="
+  fn_install_helpers "$dir"
+  new_work_upload "$dir" "$name" "$name" single put_grant mcp || { ga_check_fail "AR2-S2D-00" "S2D 前置失败" "见 steps.log"; return 1; }
+  hrun "s2d-put" "$dir" put --name "$name" >/dev/null
+  hrun "s2d-complete" "$dir" complete --name "$name" --idem-key "ar2-${RUN_ID}-${name}-complete" >/dev/null
+  up="$(hstate uploads "$name" id)"; wid="$(hstate uploads "$name" workId)"
+  hrun "s2d-request-abort" "$dir" create-version-abort --name "$name" --semver v1.0.0 --idem-key "ar2-${RUN_ID}-${name}-version" >/dev/null
+  sleep 3
+  local before_versions before_idem
+  before_versions="$(fact "$dir" "versions-after-abort" "select count(*) from work_versions where work_id='$wid'")"
+  before_idem="$(fact "$dir" "idem-rows-after-abort" "select count(*) from idempotency_keys where key='ar2-${RUN_ID}-${name}-version'")"
+  note "S2D 断开后提交结果未知：versions=$before_versions idemRows=${before_idem}（0 或 1 都是允许的未知结果）"
+  local out iserr vid versions consumed
+  out="$(hrun "s2d-retry-same-key" "$dir" create-version --name "$name" --semver v1.0.0 --idem-key "ar2-${RUN_ID}-${name}-version")"
+  iserr="$(printf '%s' "$out" | jv isError)"; vid="$(printf '%s' "$out" | jv versionId)"
+  versions="$(fact "$dir" "versions-after-retry" "select count(*) from work_versions where work_id='$wid'")"
+  consumed="$(fact "$dir" "consumption-after-retry" "select status||'|'||coalesce(consumed_version_id,'') from uploads where id='$up'")"
+  chk_true "AR2-S2D-01" "结果未知后用同键重试：仍只有 1 个版本，upload used 且回执一致" \
+    "$([[ "$iserr" == "False" && -n "$vid" && "$versions" == "1" && "$consumed" == "used|$vid" ]] && echo 1)" \
+    "isError=$iserr vid=$vid versions=$versions upload=$consumed unknownBefore=$before_versions/$before_idem"
+  out="$(hrun "s2d-replay-same-key" "$dir" create-version --name "$name" --semver v1.0.0 --idem-key "ar2-${RUN_ID}-${name}-version")"
+  local vid2 replay; vid2="$(printf '%s' "$out" | jv versionId)"; replay="$(printf '%s' "$out" | jv idempotentReplayed)"
+  versions="$(fact "$dir" "versions-after-replay" "select count(*) from work_versions where work_id='$wid'")"
+  chk_true "AR2-S2D-02" "再次同键调用返回原回执（同一 versionId，无第二版本）" \
+    "$([[ "$replay" == "True" && "$vid2" == "$vid" && "$versions" == "1" ]] && echo 1)" \
+    "replay=$replay vid=$vid2 versions=$versions"
+  out="$(hrun "s2d-status-receipt" "$dir" status --name "$name")"
+  local rst rvid; rst="$(printf '%s' "$out" | jv status)"; rvid="$(printf '%s' "$out" | jv 'consumption.versionId' 2>/dev/null || true)"
+  chk_true "AR2-S2D-03" "MCP 状态回执与已提交版本一致（used + consumption.versionId）" \
+    "$([[ "$rst" == "used" && "$rvid" == "$vid" ]] && echo 1)" "status=$rst receiptVersion=$rvid version=$vid"
+  return 0
+}
+
+# =============================================================================
+# S4：缺片 → complete 4xx（同键不落快照）→ 补齐 → 同键 complete 成功
+# =============================================================================
+scenario_s4_missing_part() {
+  local dir="$EVID/scenario-4-missing-part" name="s4" up wid
+  mkdir -p "$dir"
+  say "== S4：缺片 → 补齐 → 原键 complete =="
+  fn_install_helpers "$dir"
+  new_work_upload "$dir" "$name" "$name" multipart put_grant mcp || { ga_check_fail "AR2-S4-00" "S4 前置失败" "见 steps.log"; return 1; }
+  up="$(hstate uploads "$name" id)"; wid="$(hstate uploads "$name" workId)"
+  hrun "s4-put-part1" "$dir" put --name "$name" --part 1 >/dev/null
+  local out iserr code idem slots
+  out="$(hrun "s4-complete-missing-part" "$dir" complete --name "$name" --idem-key "ar2-${RUN_ID}-${name}-complete")"
+  iserr="$(printf '%s' "$out" | jv isError)"; code="$(printf '%s' "$out" | jv code)"
+  idem="$(fact "$dir" "idem-rows-after-4xx" "select count(*) from idempotency_keys where key='ar2-${RUN_ID}-${name}-complete'")"
+  slots="$(fact "$dir" "slots-after-missing" "select count(*) from upload_slots where upload_id='$up'")"
+  chk_true "AR2-S4-01" "缺片 complete 返回 upload_incomplete，且 4xx 不落幂等快照" \
+    "$([[ "$iserr" == "True" && "$code" == "upload_incomplete" && "$idem" == "0" && "$slots" == "1" ]] && echo 1)" \
+    "isError=$iserr code=$code idemRows=$idem slots=$slots"
+  hrun "s4-put-part2" "$dir" put --name "$name" --part 2 >/dev/null
+  out="$(hrun "s4-complete-same-key-after-fill" "$dir" complete --name "$name" --idem-key "ar2-${RUN_ID}-${name}-complete")"
+  iserr="$(printf '%s' "$out" | jv isError)"; local status; status="$(printf '%s' "$out" | jv status)"
+  idem="$(fact "$dir" "idem-rows-after-success" "select count(*) from idempotency_keys where key='ar2-${RUN_ID}-${name}-complete'")"
+  slots="$(fact "$dir" "slots-after-fill" "select count(*) from upload_slots where upload_id='$up'")"
+  chk_true "AR2-S4-02" "补齐分片后同一幂等键 complete 成功（uploaded），幂等快照此时才写入" \
+    "$([[ "$iserr" == "False" && "$status" == "uploaded" && "$idem" == "1" && "$slots" == "2" ]] && echo 1)" \
+    "isError=$iserr status=$status idemRows=$idem slots=$slots"
+  out="$(hrun "s4-create-version" "$dir" create-version --name "$name" --semver v1.0.0 --idem-key "ar2-${RUN_ID}-${name}-version")"
+  iserr="$(printf '%s' "$out" | jv isError)"; local vid; vid="$(printf '%s' "$out" | jv versionId)"
+  local versions consumed
+  versions="$(fact "$dir" "versions-after-create" "select count(*) from work_versions where work_id='$wid'")"
+  consumed="$(fact "$dir" "consumption-row" "select status||'|'||coalesce(consumed_version_id,'') from uploads where id='$up'")"
+  chk_true "AR2-S4-03" "补齐后消费成功：唯一版本、upload used、回执一致" \
+    "$([[ "$iserr" == "False" && -n "$vid" && "$versions" == "1" && "$consumed" == "used|$vid" ]] && echo 1)" \
+    "isError=$iserr vid=$vid versions=$versions upload=$consumed"
+  return 0
+}
+
+# =============================================================================
+# S3：complete 与撤销竞态（撤销先提交 / complete 先提交 / 消费先提交后撤销）
+# =============================================================================
+scenario_s3_revoke() {
+  local dir="$EVID/scenario-3-complete-vs-revoke" name
+  mkdir -p "$dir"
+  say "== S3：complete 与撤销竞态 =="
+  fn_install_helpers "$dir"
+
+  # 3A 撤销先提交：complete 的 claim 事务被拖慢，撤销在最终短事务前提交。
+  name="r3a"
+  hrun "s3a-new-cred" "$dir" new-cred --name "cred-${name}" --resource mcp >/dev/null
+  new_work_upload "$dir" "$name" "$name" single put_grant "cred-${name}" || { ga_check_fail "AR2-S3A-00" "S3A 前置失败" "见 steps.log"; return 1; }
+  hrun "s3a-put" "$dir" put --name "$name" >/dev/null
+  local up; up="$(hstate uploads "$name" id)"
+  trigger_sleep_claim_install "$dir" "$up" || { ga_check_fail "AR2-S3A-00" "S3A 注入失败" "见 db.txt"; return 1; }
+  local outfile="$dir/complete-inflight.json"
+  bg_harness "s3a-complete-inflight" "$dir" "$outfile" complete --name "$name" --idem-key "ar2-${RUN_ID}-${name}-complete"
+  sleep 1
+  hrun "s3a-revoke" "$dir" revoke --cred "cred-${name}" >/dev/null
+  wait_bg "s3a-complete-late" "$dir" "$outfile"
+  local out="$BG_OUT"
+  trigger_sleep_claim_drop "$dir"
+  local iserr code status completion versions
+  iserr="$(printf '%s' "$out" | jv isError 2>/dev/null || true)"; code="$(printf '%s' "$out" | jv code 2>/dev/null || true)"
+  status="$(fact "$dir" "upload-status" "select status from uploads where id='$up'")"
+  completion="$(fact "$dir" "completion-id" "select coalesce(completion_id,'<empty>') from uploads where id='$up'")"
+  versions="$(fact "$dir" "versions" "select count(*) from work_versions where work_id='$(hstate uploads "$name" workId)'")"
+  out="$(hrun "s3a-status-old-token" "$dir" status --name "$name" --cred-override "cred-${name}")"
+  local oldok oldcode; oldok="$(printf '%s' "$out" | jv ok)"; oldcode="$(printf '%s' "$out" | jv code)"
+  chk_true "AR2-S3A-01" "撤销先提交：迟到 complete 被拒（not_found/invalid_token），无 uploaded/版本" \
+    "$([[ "$iserr" == "True" && ( "$code" == "not_found" || "$code" == "invalid_token" ) && "$status" == "pending" && "$completion" == "<empty>" && "$versions" == "0" ]] && echo 1)" \
+    "isError=$iserr code=$code status=$status completion=$completion versions=$versions"
+  chk_true "AR2-S3A-02" "撤销后的旧 access token 无法读取该上传会话" \
+    "$([[ "$oldok" == "False" && ( "$oldcode" == "invalid_token" || "$oldcode" == "not_found" ) ]] && echo 1)" \
+    "statusOk=$oldok code=$oldcode"
+
+  # 3B complete 先提交：撤销不回退已提交的 uploaded 状态；消费被拒。
+  name="r3b"
+  hrun "s3b-new-cred" "$dir" new-cred --name "cred-${name}" --resource mcp >/dev/null
+  new_work_upload "$dir" "$name" "$name" single put_grant "cred-${name}" || { ga_check_fail "AR2-S3B-00" "S3B 前置失败" "见 steps.log"; return 1; }
+  hrun "s3b-put" "$dir" put --name "$name" >/dev/null
+  local outb; outb="$(hrun "s3b-complete" "$dir" complete --name "$name" --idem-key "ar2-${RUN_ID}-${name}-complete")"
+  local bstatus; bstatus="$(printf '%s' "$outb" | jv status)"
+  hrun "s3b-revoke" "$dir" revoke --cred "cred-${name}" >/dev/null
+  up="$(hstate uploads "$name" id)"
+  versions="$(fact "$dir" "versions-before-consume" "select count(*) from work_versions where work_id='$(hstate uploads "$name" workId)'")"
+  out="$(hrun "s3b-consume-after-revoke" "$dir" create-version --name "$name" --semver v1.0.0 --idem-key "ar2-${RUN_ID}-${name}-version")"
+  iserr="$(printf '%s' "$out" | jv isError)"; code="$(printf '%s' "$out" | jv code)"
+  status="$(fact "$dir" "upload-status-after-revoke" "select status from uploads where id='$up'")"
+  local versions2; versions2="$(fact "$dir" "versions-after-revoke" "select count(*) from work_versions where work_id='$(hstate uploads "$name" workId)'")"
+  chk_true "AR2-S3B-01" "complete 先提交则 uploaded 不因撤销回退（保存终态）" \
+    "$([[ "$bstatus" == "uploaded" && "$status" == "uploaded" ]] && echo 1)" \
+    "completeStatus=$bstatus uploadAfterRevoke=$status"
+  chk_true "AR2-S3B-02" "撤销后消费被拒（invalid_token），不产生版本" \
+    "$([[ "$iserr" == "True" && "$code" == "invalid_token" && "$versions" == "0" && "$versions2" == "0" ]] && echo 1)" \
+    "isError=$iserr code=$code versions=$versions/$versions2"
+
+  # 3C 消费先提交：版本与 used 回执不因后续撤销回退；旧凭据不能再建版。
+  name="r3c"
+  hrun "s3c-new-cred" "$dir" new-cred --name "cred-${name}" --resource mcp >/dev/null
+  new_work_upload "$dir" "$name" "$name" single put_grant "cred-${name}" || { ga_check_fail "AR2-S3C-00" "S3C 前置失败" "见 steps.log"; return 1; }
+  hrun "s3c-put" "$dir" put --name "$name" >/dev/null
+  hrun "s3c-complete" "$dir" complete --name "$name" --idem-key "ar2-${RUN_ID}-${name}-complete" >/dev/null
+  local outc; outc="$(hrun "s3c-create-version" "$dir" create-version --name "$name" --semver v1.0.0 --idem-key "ar2-${RUN_ID}-${name}-version")"
+  local cvid; cvid="$(printf '%s' "$outc" | jv versionId)"
+  hrun "s3c-revoke" "$dir" revoke --cred "cred-${name}" >/dev/null
+  up="$(hstate uploads "$name" id)"
+  local consumed vrows vstate
+  consumed="$(fact "$dir" "consumption-after-revoke" "select status||'|'||coalesce(consumed_version_id,'') from uploads where id='$up'")"
+  vrows="$(fact "$dir" "version-state-after-revoke" "select id||'|'||status from work_versions where id='$cvid'")"
+  out="$(hrun "s3c-create-version-after-revoke" "$dir" create-version --name "$name" --semver v1.0.0 --idem-key "ar2-${RUN_ID}-${name}-version")"
+  iserr="$(printf '%s' "$out" | jv isError)"; code="$(printf '%s' "$out" | jv code)"
+  vrows="$(fact "$dir" "version-state-final" "select id||'|'||status from work_versions where id='$cvid'")"
+  chk_true "AR2-S3C-01" "消费已提交：upload used + consumed_version_id 指向版本，撤销后版本仍 ready" \
+    "$([[ "$consumed" == "used|$cvid" && "$vrows" == "$cvid|ready" ]] && echo 1)" \
+    "upload=$consumed version=$vrows"
+  chk_true "AR2-S3C-02" "撤销后旧凭据无法再次建版（invalid_token），终态未被改写" \
+    "$([[ "$iserr" == "True" && "$code" == "invalid_token" && "$vrows" == "$cvid|ready" ]] && echo 1)" \
+    "isError=$iserr code=$code version=$vrows"
+  return 0
+}
+
+# =============================================================================
+# S5（最后执行）：complete 与停用竞态；重新启用不复活旧凭据/新族不能接管
+# =============================================================================
+scenario_s5_disable() {
+  local dir="$EVID/scenario-5-complete-vs-disable" name="r5a"
+  mkdir -p "$dir"
+  say "== S5：complete 与停用竞态（本场景最后执行，停用会撤销该账号全部凭据） =="
+  fn_install_helpers "$dir"
+  hrun "s5-new-cred" "$dir" new-cred --name "cred-${name}" --resource mcp >/dev/null
+  new_work_upload "$dir" "$name" "$name" single put_grant "cred-${name}" || { ga_check_fail "AR2-S5-00" "S5 前置失败" "见 steps.log"; return 1; }
+  hrun "s5-put" "$dir" put --name "$name" >/dev/null
+  local up; up="$(hstate uploads "$name" id)"
+  trigger_sleep_claim_install "$dir" "$up" || { ga_check_fail "AR2-S5-00" "S5 注入失败" "见 db.txt"; return 1; }
+  local outfile="$dir/complete-inflight.json"
+  bg_harness "s5-complete-inflight" "$dir" "$outfile" complete --name "$name" --idem-key "ar2-${RUN_ID}-${name}-complete"
+  sleep 1
+  sql_do "$dir" "disable-user" "update users set status='disabled' where username='linjian'" >/dev/null
+  wait_bg "s5-complete-while-disabled" "$dir" "$outfile"
+  local out="$BG_OUT"
+  trigger_sleep_claim_drop "$dir"
+  local iserr code status completion versions
+  iserr="$(printf '%s' "$out" | jv isError 2>/dev/null || true)"; code="$(printf '%s' "$out" | jv code 2>/dev/null || true)"
+  status="$(fact "$dir" "upload-status" "select status from uploads where id='$up'")"
+  completion="$(fact "$dir" "completion-id" "select coalesce(completion_id,'<empty>') from uploads where id='$up'")"
+  versions="$(fact "$dir" "versions" "select count(*) from work_versions where work_id='$(hstate uploads "$name" workId)'")"
+  chk_true "AR2-S5-01" "停用先提交：迟到 complete 被拒，uploads 仍 pending、无版本" \
+    "$([[ "$iserr" == "True" && ( "$code" == "not_found" || "$code" == "invalid_token" ) && "$status" == "pending" && "$completion" == "<empty>" && "$versions" == "0" ]] && echo 1)" \
+    "isError=$iserr code=$code status=$status completion=$completion versions=$versions"
+
+  sql_do "$dir" "re-enable-user" "update users set status='active' where username='linjian'" >/dev/null
+  out="$(hrun "s5-new-cred-after-reenable" "$dir" new-cred --name "cred-${name}-b" --resource mcp)"
+  local newcredok; newcredok="$(printf '%s' "$out" | jv ok)"
+  out="$(hrun "s5-status-old-token" "$dir" status --name "$name" --cred-override "cred-${name}")"
+  local oldok oldcode; oldok="$(printf '%s' "$out" | jv ok)"; oldcode="$(printf '%s' "$out" | jv code)"
+  chk_true "AR2-S5-02" "重新启用后旧 access token 不复活（无法读取上传会话）" \
+    "$([[ "$oldok" == "False" && ( "$oldcode" == "invalid_token" || "$oldcode" == "not_found" ) ]] && echo 1)" \
+    "oldTokenOk=$oldok code=$oldcode newCredOk=$newcredok"
+  out="$(hrun "s5-complete-new-family" "$dir" complete --name "$name" --idem-key "ar2-${RUN_ID}-${name}-complete" --cred "cred-${name}-b")"
+  iserr="$(printf '%s' "$out" | jv isError)"; code="$(printf '%s' "$out" | jv code)"
+  status="$(fact "$dir" "upload-status-after-new-family" "select status from uploads where id='$up'")"
+  versions="$(fact "$dir" "versions-after-new-family" "select count(*) from work_versions where work_id='$(hstate uploads "$name" workId)'")"
+  chk_true "AR2-S5-03" "停用后新登录族不能接管旧会话（complete 被拒），无 uploaded/版本" \
+    "$([[ "$iserr" == "True" && ( "$code" == "not_found" || "$code" == "forbidden" ) && "$status" == "pending" && "$versions" == "0" ]] && echo 1)" \
+    "isError=$iserr code=$code status=$status versions=$versions"
+  return 0
+}
+
+# =============================================================================
+# 证据脱敏：已知运行时凭据 + 通用凭据模式；返回 0=PASS
+# =============================================================================
+sanitize_evidence() {
+  python3 - "$EVID" "$RUN_DIR/state.json" "$GA_STACK_STATE" "$GA_COMPOSE_ENV" <<'PY'
+import json
+import os
+import re
+import sys
+
+evid, state_path, stack_state, compose_env = sys.argv[1:5]
+secrets = set()
+
+
+def add(value):
+    value = (value or "").strip()
+    if len(value) >= 8:
+        secrets.add(value)
+
+
+try:
+    data = json.load(open(state_path, encoding="utf-8"))
+    for cred in (data.get("creds") or {}).values():
+        add(cred.get("access_token"))
+        add(cred.get("refresh_token"))
+except Exception:
+    pass
+for path in (stack_state, compose_env):
+    try:
+        for line in open(path, encoding="utf-8", errors="replace"):
+            line = line.strip()
+            if "=" in line:
+                key, value = line.split("=", 1)
+                if key in ("GA_PG_PASSWORD", "GA_S3_SECRET_KEY", "GA_SESSION_SECRET",
+                           "GA_DEV_PASSWORD", "GA_S3_ACCESS_KEY", "POSTGRES_PASSWORD",
+                           "RUSTFS_SECRET_KEY", "RUSTFS_ACCESS_KEY"):
+                    add(value)
+    except Exception:
+        pass
+
+patterns = {
+    "authorization-bearer": re.compile(r"(?i)(authorization:\s*bearer\s+)(?!<redacted>)\S+"),
+    "transfer-token": re.compile(r"(?i)(x-yaji-transfer-token\s*[:=]\s*[\"']?)(?!<redacted>)[^\s\"',}]+"),
+    "oauth-token-field": re.compile(r"(?i)(\"(?:access_token|refresh_token|id_token|code_verifier)\"\s*:\s*\")(?!<redacted>)[^\"]+"),
+    "cookie": re.compile(r"(?i)(cookie:\s*)(?!<redacted>)[^\r\n]+"),
+    "private-key": re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+    "jwt": re.compile(r"(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"),
+}
+skip_ext = (".png", ".jpg", ".jpeg", ".gif", ".zip", ".gz", ".tgz", ".bin")
+redacted_files = 0
+residual = 0
+scanned = 0
+for root, _dirs, files in os.walk(evid):
+    for name in files:
+        path = os.path.join(root, name)
+        if name.endswith(skip_ext):
+            continue
+        try:
+            text = open(path, encoding="utf-8", errors="replace").read()
+        except OSError:
+            continue
+        scanned += 1
+        original = text
+        for value in secrets:
+            text = text.replace(value, "<redacted>")
+        for pat in patterns.values():
+            def _repl(m, _pat=pat):
+                return ((m.group(1) if _pat.groups else "") + "<redacted>")
+            text = pat.sub(_repl, text)
+        if text != original:
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(text)
+            redacted_files += 1
+        for label, pat in patterns.items():
+            found = pat.findall(text)
+            if found:
+                residual += len(found)
+                print("RESIDUAL_PATTERN=%s file=%s count=%d" % (label, os.path.relpath(path, evid), len(found)))
+print("scannedFiles=%d knownSecretValues=%d redactedFiles=%d residualHits=%d"
+      % (scanned, len(secrets), redacted_files, residual))
+print("RESULT=%s" % ("PASS" if residual == 0 else "FAIL"))
+PY
+}
+
+# =============================================================================
+# 结果汇总（result.txt / result.json / README.md）
+# =============================================================================
+write_results() {
+  local ended; ended="$(ga_now)"
+  python3 - "$EVID" "$RUN_ID" "$STARTED_AT" "$ended" "$ABORT_REASON" <<'PY'
+import json
+import os
+import re
+import sys
+
+evid, run_id, started, ended, abort = sys.argv[1:6]
+checks = []
+path = os.path.join(evid, "checks.txt")
+if os.path.exists(path):
+    for line in open(path, encoding="utf-8", errors="replace"):
+        line = line.rstrip("\n")
+        m = re.match(r"^(PASS|FAIL)  (\S+)  (.*)$", line)
+        if m:
+            checks.append({"status": m.group(1), "id": m.group(2), "desc": m.group(3)})
+passed = sum(1 for c in checks if c["status"] == "PASS")
+failed = sum(1 for c in checks if c["status"] == "FAIL")
+status = "BLOCKED" if abort else ("PASS" if failed == 0 and passed > 0 else "FAIL")
+if failed > 0:
+    status = "FAIL"
+
+groups = [
+    ("AR2-S1-", "S1 put_grant 槽位登记后/complete 前 SIGKILL，重启原键续办"),
+    ("AR2-S1L-", "S1L 旧单包 PUT 写对象后业务提交中 SIGKILL，责任台账 + 原键重试"),
+    ("AR2-S2A-", "S2A create_version 消费事务注错 → 同键续办"),
+    ("AR2-S2B-", "S2B 消费事务中 DB 连接被终止 → 同键续办"),
+    ("AR2-S2C-", "S2C 消费事务中 SIGKILL yajid → 重启同键续办"),
+    ("AR2-S2D-", "S2D 消费请求响应丢失（结果未知）→ 同键重试收敛唯一版本"),
+    ("AR2-S3A-", "S3A complete 与撤销竞态：撤销先提交"),
+    ("AR2-S3B-", "S3B complete 先提交不被撤销回退；消费被拒"),
+    ("AR2-S3C-", "S3C 消费先提交的版本不被撤销回退"),
+    ("AR2-S4-", "S4 缺片 → complete 4xx → 补齐 → 同键 complete 成功"),
+    ("AR2-S5-", "S5 complete 与停用竞态；重新启用不复活旧凭据"),
+    ("AR2-CRASH-", "SIGKILL 证据"),
+    ("AR2-RESTART-", "重启就绪/实例匹配证据"),
+    ("AR2-CLEANUP", "隔离栈清理无残留"),
+    ("SEC-LEAK", "证据凭据泄漏审计"),
+]
+group_rows = []
+for prefix, desc in groups:
+    items = [c for c in checks if c["id"].startswith(prefix)]
+    if not items:
+        continue
+    p = sum(1 for c in items if c["status"] == "PASS")
+    f = sum(1 for c in items if c["status"] == "FAIL")
+    group_rows.append((prefix.rstrip("-"), desc, p, f))
+
+branch = ""
+head = ""
+meta = os.path.join(evid, "metadata.txt")
+if os.path.exists(meta):
+    for line in open(meta, encoding="utf-8", errors="replace"):
+        if line.startswith("branch="):
+            branch = line.strip().split("=", 1)[1]
+if os.path.exists(os.path.join(evid, "git-head.txt")):
+    head = open(os.path.join(evid, "git-head.txt"), encoding="utf-8").read().strip()
+
+result = {
+    "runId": run_id,
+    "status": status,
+    "pass": passed,
+    "fail": failed,
+    "checks": len(checks),
+    "abortReason": abort or None,
+    "startedAt": started,
+    "finishedAt": ended,
+    "gitHead": head,
+    "branch": branch,
+    "evidenceDir": evid,
+}
+with open(os.path.join(evid, "result.json"), "w", encoding="utf-8") as fh:
+    json.dump({"result": result, "groups": [
+        {"group": g[0], "desc": g[1], "pass": g[2], "fail": g[3]} for g in group_rows],
+        "checks": checks}, fh, ensure_ascii=False, indent=2)
+    fh.write("\n")
+
+cleanup = ""
+cleanup_path = os.path.join(evid, "cleanup.txt")
+if os.path.exists(cleanup_path):
+    cleanup = open(cleanup_path, encoding="utf-8", errors="replace").read().strip().replace("\n", "；")
+
+lines = []
+lines.append("# AR-2 跨存储中断与原键续办：进程级证据")
+lines.append("")
+lines.append("- runId：`%s`" % run_id)
+lines.append("- 结论：**%s**（PASS=%d FAIL=%d，共 %d 项断言）" % (status, passed, failed, len(checks)))
+lines.append("- git HEAD：`%s`（分支 `%s`；运行期 HEAD + 工作树状态，详见 metadata.txt / git-status.txt；AR-1/AR-6 修复已在 HEAD 提交中）" % (head or "unknown", branch or "unknown"))
+lines.append("- 时间：%s → %s" % (started, ended))
+lines.append("- 隔离：独立 docker compose project（`yaji-p4-ar2int-*`，随机端口/卷/库/桶），不接触 yaji-ga/生产数据")
+lines.append("- 清理：%s" % (cleanup or "见 cleanup.txt"))
+if abort:
+    lines.append("- 中止原因：%s" % abort)
+lines.append("")
+lines.append("## 场景与断言")
+lines.append("")
+lines.append("| 场景 | 说明 | PASS | FAIL |")
+lines.append("|---|---|---|---|")
+for g in group_rows:
+    lines.append("| %s | %s | %d | %d |" % g)
+lines.append("")
+lines.append("## 断言明细")
+lines.append("")
+for c in checks:
+    lines.append("- [%s] `%s` %s" % (c["status"], c["id"], c["desc"]))
+lines.append("")
+lines.append("## 证据文件")
+lines.append("")
+lines.append("| 文件 | 内容 |")
+lines.append("|---|---|")
+lines.append("| `commands.log` / `command.txt` / `commands.txt` | 实际执行命令与退出码 |")
+lines.append("| `run.log` | 全量运行日志（脱敏） |")
+lines.append("| `metadata.txt` / `git-head.txt` / `git-status.txt` | 绑定 git SHA、工作树状态、环境版本 |")
+lines.append("| `scenario-*/db.txt` | 每个场景的 SQL 与 PG 行事实（uploads/upload_slots/upload_orphan_objects/work_versions/idempotency_keys/audit） |")
+lines.append("| `scenario-*/objects.txt` | RustFS 对象清单/SHA 证据 |")
+lines.append("| `scenario-*/steps.log` | MCP/HTTP 响应摘要（无凭据） |")
+lines.append("| `scenario-*/crash.txt` | SIGKILL 的 pid/signal/waitStatus/healthz 与重启记录 |")
+lines.append("| `sanitization.txt` | 凭据模式扫描与脱敏结果 |")
+lines.append("| `cleanup.txt` | 隔离 project 清理与残留核对 |")
+lines.append("| `logs/yajid.log` | 隔离 yajid 运行日志（结束时归档） |")
+lines.append("| `artifacts/harness.py` | 本次运行使用的 RPC 夹具副本（仅标准库；凭据不落证据） |")
+lines.append("")
+lines.append("## 判定口径")
+lines.append("")
+lines.append("- 仅 PASS 计通过；FAIL 逐条列出；BLOCKED/未执行项不写成 PASS。")
+lines.append("- 「原键」指相同 `uploadId` + 相同幂等键（MCP `_meta.idempotency_key`）；旧单包 PUT 指相同会话 URL + 同一实例 API Bearer + 相同字节。")
+lines.append("- 进程级证据使用真实 HTTP + 真实 PostgreSQL/RustFS（非 httptest、非 fake origin），通过 SIGKILL、DB 事务注错、pg_terminate_backend、客户端断连注入中断。")
+with open(os.path.join(evid, "result.txt"), "w", encoding="utf-8") as fh:
+    fh.write("\n".join(lines) + "\n")
+with open(os.path.join(evid, "README.md"), "w", encoding="utf-8") as fh:
+    fh.write("\n".join(lines) + "\n")
+print("STATUS=%s PASS=%d FAIL=%d CHECKS=%d" % (status, passed, failed, len(checks)))
+PY
+}
+
+# =============================================================================
+# 收尾与主流程
+# =============================================================================
+finish_evidence() {
+  local rc="${1:-0}"
+  drop_all_triggers "$EVID/artifacts" || true
+  stop_everything
+  sanitize_evidence >"$EVID/sanitization.txt" 2>&1 || true
+  if grep -q '^RESULT=PASS' "$EVID/sanitization.txt" 2>/dev/null; then
+    ga_check_pass "AR2-SECRET-SCAN" "证据目录通用凭据模式扫描无残留"
+  else
+    ga_check_fail "AR2-SECRET-SCAN" "证据目录仍存在凭据模式命中" "见 sanitization.txt"
+  fi
+  # ga-lib 的已知 secret 脱敏 + 泄漏审计（state.env 在 stop_everything 后仍保留）
+  cp "$RUN_DIR/harness.py" "$EVID/artifacts/harness.py" 2>/dev/null || true
+  shasum -a 256 "$RUN_DIR/harness.py" 2>/dev/null | awk '{print "harnessSha256="$1}' >>"$EVID/metadata.txt"
+  ga_redact_gate_dir 2>/dev/null || true
+  ga_secret_leak_audit 2>/dev/null || true
+  write_results
+  if [[ "$KEEP" != "1" ]]; then
+    rm -rf "$RUNTIME_ROOT"
+  else
+    note "KEEP=1：保留运行目录 ${RUNTIME_ROOT}（含 state.env 与临时 state.json，均 chmod 600）"
+  fi
+  FINALIZED=1
+}
+
+on_exit() {
+  local rc=$?
+  trap - EXIT
+  if [[ "$FINALIZED" == "1" ]]; then
+    exit "$rc"
+  fi
+  printf 'on_exit rc=%s abort=%s\n' "$rc" "${ABORT_REASON:-none}" >>"$EVID/run.log"
+  if [[ -n "$GA_STACK_STATE" && -f "$GA_STACK_STATE" ]]; then
+    finish_evidence "$rc" || true
+  else
+    sanitize_evidence >"$EVID/sanitization.txt" 2>&1 || true
+    write_results || true
+  fi
+  exit "$rc"
+}
+
+should_run() {
+  [[ -z "$ONLY" ]] && return 0
+  [[ ",$ONLY," == *",$1,"* ]]
+}
+
+main() {
+  trap on_exit EXIT INT TERM
+  mkdir -p "$EVID/artifacts"
+  write_meta
+  write_harness
+  printf 'ar2 runId=%s started=%s head=%s\n' "$RUN_ID" "$STARTED_AT" "$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null)" >>"$EVID/commands.log"
+  start_isolated_stack
+  hrun "bootstrap" "$EVID/artifacts" bootstrap --work-title "" >/dev/null ||
+    die "OAuth/MCP 引导失败（隔离栈不可用）" "bootstrap failed"
+
+  should_run s1 && scenario_s1
+  should_run s1l && scenario_s1_legacy
+  should_run s2a && scenario_s2a
+  should_run s2b && scenario_s2b
+  should_run s2c && scenario_s2c
+  should_run s2d && scenario_s2d
+  should_run s4 && scenario_s4_missing_part
+  should_run s3 && scenario_s3_revoke
+  should_run s5 && scenario_s5_disable
+
+  finish_evidence 0
+  local fails; fails="$(count_fail)"
+  local passes; passes="$(count_pass)"
+  say "== AR-2 证据完成：PASS=$passes FAIL=$fails 证据=$EVID =="
+  trap - EXIT
+  if [[ "$fails" != "0" ]]; then exit 1; fi
+  exit 0
+}
+
+# =============================================================================
+# Python 夹具（写入 /tmp 运行目录；只通过公开 HTTP 操作，凭据不落证据）
+# =============================================================================
+write_harness() {
+  cat >"$RUN_DIR/harness.py" <<'HARNESS_EOF'
+#!/usr/bin/env python3
+"""AR-2 跨存储中断证据的进程级 RPC 夹具（仅标准库）。
+
+只通过隔离实例的公开 HTTP 接口操作：OAuth 正常同意（PKCE）→ MCP 控制面
+→ 新字节入口 PUT。所有 access/refresh token、PUT 授权 token 只写入
+$RUNTIME/state.json（chmod 600），stdout/证据只输出脱敏摘要。
+"""
+
+import argparse
+import base64
+import hashlib
+import http.cookiejar
+import json
+import os
+import re
+import secrets
+import socket
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+REDIRECT = "http://127.0.0.1:53682/callback"
+SCOPES = "yaji:read yaji:publish"
+STATE_NAME = "state.json"
+
+
+# ---------------------------------------------------------------------------
+# HTTP / OAuth
+# ---------------------------------------------------------------------------
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D401
+        return None
+
+
+class Client:
+    def __init__(self):
+        self.jar = http.cookiejar.CookieJar()
+        self.opener = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(self.jar), NoRedirect()
+        )
+
+    def request(self, method, url, body=None, headers=None, timeout=120):
+        req = urllib.request.Request(url, data=body, method=method)
+        for key, value in (headers or {}).items():
+            req.add_header(key, value)
+        try:
+            resp = self.opener.open(req, timeout=timeout)
+            return resp.status, dict(resp.headers), resp.read()
+        except urllib.error.HTTPError as exc:
+            return exc.code, dict(exc.headers or {}), exc.read()
+        except Exception as exc:  # noqa: BLE001
+            raise RuntimeError("http_request_failed: %s" % type(exc).__name__) from exc
+
+
+def b64url(raw):
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+def load_state(runtime):
+    path = os.path.join(runtime, STATE_NAME)
+    if not os.path.exists(path):
+        return {"base": None, "creds": {}, "works": {}, "uploads": {}}
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def save_state(runtime, state):
+    path = os.path.join(runtime, STATE_NAME)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(state, fh, ensure_ascii=False, indent=2)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+
+
+def login(base, username, password):
+    client = Client()
+    status, _headers, body = client.request(
+        "POST",
+        base + "/api/auth/login",
+        json.dumps({"username": username, "password": password}).encode(),
+        {"Content-Type": "application/json"},
+    )
+    if status != 200:
+        raise SystemExit("dev 账号登录失败：HTTP %s" % status)
+    return client
+
+
+def oauth_consent(client, base, resource):
+    """正常 OAuth 同意：DCR + PKCE + 授权页批准 + token 交换。"""
+    status, _headers, body = client.request(
+        "POST",
+        base + "/oauth/register",
+        json.dumps(
+            {
+                "client_name": "ar2-interruption-probe",
+                "redirect_uris": [REDIRECT],
+                "grant_types": ["authorization_code", "refresh_token"],
+                "response_types": ["code"],
+                "token_endpoint_auth_method": "none",
+                "scope": SCOPES,
+            }
+        ).encode(),
+        {"Content-Type": "application/json"},
+    )
+    if status not in (200, 201):
+        raise SystemExit("OAuth 客户端注册失败：HTTP %s" % status)
+    client_id = json.loads(body)["client_id"]
+    verifier = b64url(secrets.token_bytes(32))
+    challenge = b64url(hashlib.sha256(verifier.encode()).digest())
+    query = {
+        "response_type": "code",
+        "client_id": client_id,
+        "redirect_uri": REDIRECT,
+        "state": secrets.token_urlsafe(16),
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+        "scope": SCOPES,
+    }
+    if resource:
+        query["resource"] = base + "/mcp"
+    status, _headers, page = client.request(
+        "GET", base + "/oauth/authorize?" + urllib.parse.urlencode(query)
+    )
+    if status != 200:
+        raise SystemExit("OAuth 授权页失败：HTTP %s" % status)
+    match = re.search(rb'name="state_token" value="([^"]*)"', page)
+    if not match:
+        raise SystemExit("OAuth 授权页缺少 state_token")
+    status, headers, _body = client.request(
+        "POST",
+        base + "/oauth/authorize",
+        urllib.parse.urlencode(
+            {"state_token": match.group(1).decode(), "decision": "approve"}
+        ).encode(),
+        {"Content-Type": "application/x-www-form-urlencoded"},
+    )
+    location = headers.get("Location", "") if isinstance(headers, dict) else ""
+    code = urllib.parse.parse_qs(urllib.parse.urlparse(location).query).get("code", [""])[0]
+    if not code:
+        raise SystemExit("OAuth 批准未返回授权码（HTTP %s）" % status)
+    form = {
+        "grant_type": "authorization_code",
+        "code": code,
+        "redirect_uri": REDIRECT,
+        "client_id": client_id,
+        "code_verifier": verifier,
+    }
+    if resource:
+        form["resource"] = base + "/mcp"
+    status, _headers, body = client.request(
+        "POST",
+        base + "/oauth/token",
+        urllib.parse.urlencode(form).encode(),
+        {"Content-Type": "application/x-www-form-urlencoded"},
+    )
+    if status != 200:
+        raise SystemExit("OAuth token 交换失败：HTTP %s" % status)
+    token = json.loads(body)
+    return {
+        "access_token": token.get("access_token", ""),
+        "refresh_token": token.get("refresh_token", ""),
+        "client_id": client_id,
+        "redirect_uri": REDIRECT,
+        "resource": (base + "/mcp") if resource else base,
+        "scope": token.get("scope", ""),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 脱敏摘要
+# ---------------------------------------------------------------------------
+def find_value(obj, prefix):
+    """递归查找指定前缀的第一个字符串（works/versions/uploads ID）。"""
+    if isinstance(obj, dict):
+        for value in obj.values():
+            found = find_value(value, prefix)
+            if found:
+                return found
+    elif isinstance(obj, list):
+        for value in obj:
+            found = find_value(value, prefix)
+            if found:
+                return found
+    elif isinstance(obj, str) and obj.startswith(prefix) and len(obj) <= 64:
+        return obj
+    return ""
+
+
+def summarize_mcp(status, data):
+    """把 MCP 响应压成无秘密、可写入证据的摘要。"""
+    if isinstance(data, dict) and "result" not in data and isinstance(data.get("error"), dict):
+        env = data["error"]
+        code = env.get("code", "")
+        inner = env.get("data") if isinstance(env.get("data"), dict) else {}
+        return (
+            {
+                "transportStatus": status,
+                "isError": True,
+                "code": str(inner.get("code") or code or ""),
+                "objectStatus": "",
+                "idempotentReplayed": False,
+                "operationId": inner.get("operationId", "") or "",
+                "httpLevel": True,
+            },
+            {},
+            str(inner.get("code") or code or ""),
+        )
+    result = (data or {}).get("result") or {}
+    is_error = bool(result.get("isError"))
+    structured = result.get("structuredContent") or {}
+    error_code = ""
+    details = {}
+    obj = {}
+    if is_error:
+        error_code = structured.get("code", "") or ""
+        details = structured.get("details") if isinstance(structured.get("details"), dict) else {}
+    else:
+        obj = structured.get("object") if isinstance(structured.get("object"), dict) else structured
+        if not isinstance(obj, dict):
+            obj = {}
+    summary = {
+        "transportStatus": status,
+        "isError": is_error,
+        "code": error_code,
+        "objectStatus": obj.get("status", ""),
+        "idempotentReplayed": bool(structured.get("idempotentReplayed")),
+        "operationId": structured.get("operationId", "") or obj.get("operationId", ""),
+    }
+    if details:
+        for key in ("missingParts", "receivedParts", "expectedSha256", "expectedSize", "partNo"):
+            if key in details:
+                summary[key] = details[key]
+        summary["detailsKeys"] = sorted(details.keys())
+    return summary, (obj if not is_error else {}), error_code
+
+
+def json_out(obj):
+    print(json.dumps(obj, ensure_ascii=False, sort_keys=True))
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# 业务操作
+# ---------------------------------------------------------------------------
+def mcp_call(base, cred, tool, args, idem_key=""):
+    payload = {"jsonrpc": "2.0", "id": 1, "method": "tools/call"}
+    params = {"name": tool, "arguments": args}
+    if idem_key:
+        params["_meta"] = {"idempotency_key": idem_key}
+    payload["params"] = params
+    client = Client()
+    status, _headers, body = client.request(
+        "POST",
+        base + "/mcp",
+        json.dumps(payload).encode(),
+        {
+            "Authorization": "Bearer " + cred["access_token"],
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+        },
+    )
+    try:
+        data = json.loads(body)
+    except Exception:  # noqa: BLE001
+        data = {"_unparsedStatus": status}
+    return summarize_mcp(status, data)
+
+
+def load_cred(state, name):
+    cred = (state.get("creds") or {}).get(name)
+    if not cred or not cred.get("access_token"):
+        raise SystemExit("凭据不存在：%s" % name)
+    return cred
+
+
+def make_html(name, tag):
+    title = "AR2 %s %s" % (tag, name)
+    return (
+        '<!doctype html><html><head><meta charset="utf-8"><title>%s</title></head>'
+        "<body><h1>%s</h1></body></html>" % (title, title)
+    ).encode()
+
+
+def make_multipart(name, tag, part_size, total_extra=123):
+    head = (
+        '<!doctype html><html><head><meta charset="utf-8"><title>%s</title></head><body>'
+        % ("AR2 %s %s" % (tag, name))
+    ).encode()
+    tail = b"</body></html>"
+    total = part_size + total_extra
+    filler = b"x" * (total - len(head) - len(tail))
+    return head + filler + tail
+
+
+def sha_prefixed(data):
+    return "sha256:" + hashlib.sha256(data).hexdigest()
+
+
+def data_path(runtime, name):
+    return os.path.join(runtime, "data", name + ".bin")
+
+
+def cmd_bootstrap(args, state):
+    base = args.base
+    state["base"] = base
+    client = login(base, args.user, args.dev_password)
+    for name, resource in (("mcp", True), ("api", False)):
+        if name not in state["creds"]:
+            state["creds"][name] = oauth_consent(client, base, resource)
+    out = {
+        "ok": True,
+        "workIds": {key: value.get("id") for key, value in (state.get("works") or {}).items()},
+        "credResources": {
+            name: ("mcp" if cred.get("resource", "").endswith("/mcp") else "api")
+            for name, cred in state["creds"].items()
+        },
+        "mcpScope": state["creds"]["mcp"].get("scope", ""),
+        "apiScope": state["creds"]["api"].get("scope", ""),
+    }
+    if args.work_title:
+        key = args.work_key or "main"
+        if key not in state["works"]:
+            summary, obj, _code = mcp_call(
+                base,
+                state["creds"]["mcp"],
+                "yaji_create_work",
+                {"title": args.work_title},
+                "ar2-work-%s-%s" % (args.run_id, key),
+            )
+            work_id = find_value(obj, "wk_") or obj.get("id", "")
+            if summary["isError"] or not work_id:
+                raise SystemExit("创建作品失败：%s" % json.dumps(summary))
+            state["works"][key] = {"id": work_id, "title": args.work_title}
+        out["workIds"] = {key: value.get("id") for key, value in state["works"].items()}
+    save_state(args.runtime, state)
+    return json_out(out)
+
+
+def cmd_create_work(args, state):
+    if args.key in (state.get("works") or {}):
+        return json_out({"ok": True, "workId": state["works"][args.key]["id"], "reused": True})
+    summary, obj, _code = mcp_call(
+        args.base,
+        load_cred(state, getattr(args, "cred", "mcp")),
+        "yaji_create_work",
+        {"title": args.title},
+        "ar2-work-%s-%s" % (args.run_id, args.key),
+    )
+    work_id = find_value(obj, "wk_") or obj.get("id", "")
+    if summary["isError"] or not work_id:
+        raise SystemExit("创建作品失败：%s" % json.dumps(summary))
+    state.setdefault("works", {})[args.key] = {"id": work_id, "title": args.title}
+    save_state(args.runtime, state)
+    return json_out({"ok": True, "workId": work_id, "reused": False})
+
+
+def cmd_new_cred(args, state):
+    client = login(args.base, args.user, args.dev_password)
+    cred = oauth_consent(client, args.base, args.resource == "mcp")
+    state["creds"][args.name] = cred
+    save_state(args.runtime, state)
+    return json_out(
+        {
+            "ok": True,
+            "name": args.name,
+            "resource": args.resource,
+            "scope": cred.get("scope", ""),
+        }
+    )
+
+
+def cmd_create_upload(args, state):
+    upload = (state.get("uploads") or {}).get(args.name) or {"name": args.name}
+    work = (state.get("works") or {}).get(args.work_key or "main")
+    if not work:
+        raise SystemExit("缺少作品")
+    cred = load_cred(state, args.cred)
+    os.makedirs(os.path.join(args.runtime, "data"), exist_ok=True)
+    if args.mode == "multipart":
+        part_size = args.part_size or (5 << 20)
+        data = make_multipart(args.name, args.tag, part_size)
+        layout = {"partSize": part_size, "partCount": 2}
+    else:
+        data = make_html(args.name, args.tag)
+        layout = {"partSize": None, "partCount": 1}
+    path = data_path(args.runtime, args.name)
+    with open(path, "wb") as fh:
+        fh.write(data)
+    sha = sha_prefixed(data)
+    call_args = {
+        "filename": "index.html",
+        "size": len(data),
+        "sha256": sha,
+        "mode": args.mode,
+    }
+    if args.mode == "multipart":
+        call_args["partSize"] = layout["partSize"]
+    if args.transfer_mode == "put_grant":
+        call_args["transferMode"] = "put_grant"
+    summary, obj, _code = mcp_call(
+        args.base, cred, "yaji_create_upload", call_args, args.idem_key or ("ar2-create-%s" % args.name)
+    )
+    upload.update(
+        {
+            "name": args.name,
+            "workKey": args.work_key or "main",
+            "workId": work["id"],
+            "cred": args.cred,
+            "mode": args.mode,
+            "transferMode": args.transfer_mode,
+            "filename": "index.html",
+            "size": len(data),
+            "sha256": sha,
+            "dataFile": path,
+            "layout": layout,
+            "create": summary,
+            "id": obj.get("uploadId", "") or find_value(obj, "up_"),
+        }
+    )
+    if not upload["id"]:
+        raise SystemExit("创建上传会话失败：%s" % json.dumps(summary))
+    if args.transfer_mode == "legacy":
+        upload["legacyUrl"] = obj.get("url", "")
+        upload["legacyPartsUrl"] = obj.get("partsUrlTemplate", "") or obj.get("parts_url_template", "")
+        upload["legacyTransportAuth"] = obj.get("transportAuth", "")
+    state.setdefault("uploads", {})[args.name] = upload
+    save_state(args.runtime, state)
+    return json_out(
+        {
+            "ok": True,
+            "uploadId": upload["id"],
+            "mode": upload["mode"],
+            "transferMode": upload["transferMode"],
+            "size": upload["size"],
+            "sha256": upload["sha256"],
+            "partSize": layout["partSize"],
+            "partCount": layout["partCount"],
+            "create": summary,
+        }
+    )
+
+
+def http_put(url, data, headers, timeout=120):
+    client = Client()
+    return client.request("PUT", url, data, headers, timeout)
+
+
+def upload_cred(state, upload):
+    return load_cred(state, upload.get("cred") or "mcp")
+
+
+def ingress_put(upload, part_no, args, state):
+    """签发一次性 PUT 授权并写入字节（整包 part_no=0）。"""
+    data = open(upload["dataFile"], "rb").read()
+    if upload["mode"] == "multipart":
+        part_size = int(upload["layout"]["partSize"])
+        chunk = data[(part_no - 1) * part_size: part_no * part_size]
+        part_sha = sha_prefixed(chunk)
+    else:
+        chunk = data
+        part_sha = upload["sha256"]
+    issue_args = {"uploadId": upload["id"], "sha256": part_sha}
+    if upload["mode"] == "multipart":
+        issue_args["partNo"] = part_no
+    summary, obj, _code = mcp_call(
+        args.base, upload_cred(state, upload), "yaji_issue_upload_grant", issue_args, ""
+    )
+    if summary["isError"]:
+        raise SystemExit("签发 PUT 授权失败：%s" % json.dumps(summary))
+    headers = {key: value for key, value in (obj.get("headers") or {}).items()}
+    if not headers.get("X-Yaji-Transfer-Token"):
+        raise SystemExit("PUT 授权响应缺少 X-Yaji-Transfer-Token")
+    if upload["mode"] == "multipart":
+        headers["X-Part-Sha256"] = part_sha.split(":", 1)[1]
+    headers.setdefault("Content-Type", "application/octet-stream")
+    status, _hdrs, body = http_put(obj.get("url", ""), chunk, headers)
+    try:
+        parsed = json.loads(body)
+    except Exception:  # noqa: BLE001
+        parsed = {}
+    return {
+        "ok": status == 200,
+        "httpStatus": status,
+        "partNo": part_no,
+        "size": len(chunk),
+        "sha256": part_sha,
+        "reused": bool(parsed.get("reused")),
+        "status": parsed.get("status", ""),
+        "code": (parsed.get("error") or {}).get("code", "") if isinstance(parsed.get("error"), dict) else parsed.get("code", ""),
+    }
+
+
+def cmd_put(args, state):
+    upload = (state.get("uploads") or {}).get(args.name)
+    if not upload:
+        raise SystemExit("上传会话不存在：%s" % args.name)
+    if upload["transferMode"] == "legacy":
+        data = open(upload["dataFile"], "rb").read()
+        cred = load_cred(state, args.cred)
+        url = upload.get("legacyUrl", "")
+        if not url:
+            raise SystemExit("旧模式缺少上传 URL")
+        if upload["mode"] == "multipart":
+            if not args.part:
+                raise SystemExit("旧分片模式需要 --part")
+            part_size = int(upload["layout"]["partSize"])
+            chunk = data[(args.part - 1) * part_size: args.part * part_size]
+            parts_url = upload.get("legacyPartsUrl", "")
+            url = parts_url.replace("{partNo}", str(args.part))
+            headers = {
+                "Authorization": "Bearer " + cred["access_token"],
+                "Content-Type": "application/octet-stream",
+                "X-Part-Sha256": hashlib.sha256(chunk).hexdigest(),
+            }
+        else:
+            chunk = data
+            headers = {
+                "Authorization": "Bearer " + cred["access_token"],
+                "Content-Type": "application/octet-stream",
+            }
+        status, _hdrs, body = http_put(url, chunk, headers)
+        try:
+            parsed = json.loads(body)
+        except Exception:  # noqa: BLE001
+            parsed = {}
+        return json_out(
+            {
+                "ok": status in (200, 201),
+                "httpStatus": status,
+                "size": len(chunk),
+                "sha256": upload["sha256"],
+                "status": parsed.get("status", ""),
+                "mode": parsed.get("mode", ""),
+            }
+        )
+    parts = args.parts or ([args.part] if args.part else [0])
+    results = []
+    for part_no in parts:
+        results.append(ingress_put(upload, part_no, args, state))
+    upload["lastPut"] = results
+    state["uploads"][args.name] = upload
+    save_state(args.runtime, state)
+    return json_out({"ok": all(item["ok"] for item in results), "parts": results})
+
+
+def cmd_status(args, state):
+    upload = (state.get("uploads") or {}).get(args.name)
+    if not upload:
+        raise SystemExit("上传会话不存在：%s" % args.name)
+    if args.cred_override:
+        cred = load_cred(state, args.cred_override)
+    else:
+        cred = upload_cred(state, upload)
+    summary, obj, code = mcp_call(args.base, cred, "yaji_get_upload_status", {"uploadId": upload["id"]}, "")
+    out = {
+        "ok": not summary["isError"],
+        "httpStatus": summary["transportStatus"],
+        "isError": summary["isError"],
+        "code": code or summary["code"],
+        "status": obj.get("status", ""),
+        "mode": obj.get("mode", ""),
+        "transferMode": obj.get("transferMode", ""),
+        "receivedParts": obj.get("receivedParts", []),
+        "missingParts": obj.get("missingParts", []),
+        "size": obj.get("size", 0),
+        "sha256": obj.get("sha256", ""),
+    }
+    consumption = obj.get("consumption") if isinstance(obj.get("consumption"), dict) else {}
+    if consumption:
+        out["consumption"] = {
+            "status": consumption.get("status", ""),
+            "versionId": consumption.get("versionId", ""),
+            "operationId": consumption.get("operationId", ""),
+        }
+    return json_out(out)
+
+
+def cmd_complete(args, state):
+    upload = (state.get("uploads") or {}).get(args.name)
+    if not upload:
+        raise SystemExit("上传会话不存在：%s" % args.name)
+    cred = load_cred(state, args.cred or upload.get("cred") or "mcp")
+    summary, obj, code = mcp_call(
+        args.base,
+        cred,
+        "yaji_complete_upload",
+        {"uploadId": upload["id"], "sha256": upload["sha256"], "size": upload["size"]},
+        args.idem_key,
+    )
+    out = {
+        "ok": not summary["isError"],
+        "isError": summary["isError"],
+        "code": code or summary["code"],
+        "transportStatus": summary["transportStatus"],
+        "status": obj.get("status", ""),
+        "uploadId": obj.get("uploadId", ""),
+        "sha256": obj.get("sha256", ""),
+        "size": obj.get("size", 0),
+        "idempotentReplayed": summary["idempotentReplayed"],
+        "operationId": summary["operationId"],
+        "missingParts": summary.get("missingParts", []),
+    }
+    upload["lastComplete"] = out
+    state["uploads"][args.name] = upload
+    save_state(args.runtime, state)
+    return json_out(out)
+
+
+def cmd_create_version(args, state, abort=False):
+    upload = (state.get("uploads") or {}).get(args.name)
+    if not upload:
+        raise SystemExit("上传会话不存在：%s" % args.name)
+    cred = load_cred(state, args.cred or upload.get("cred") or "mcp")
+    args_obj = {"workId": upload["workId"], "semver": args.semver, "uploadId": upload["id"]}
+    if not abort:
+        summary, obj, code = mcp_call(
+            args.base, cred, "yaji_create_version", args_obj, args.idem_key
+        )
+        version = obj.get("version") if isinstance(obj.get("version"), dict) else {}
+        version_id = version.get("id", "") or find_value(obj, "ver_")
+        out = {
+            "ok": not summary["isError"],
+            "isError": summary["isError"],
+            "code": code or summary["code"],
+            "transportStatus": summary["transportStatus"],
+            "versionId": version_id,
+            "versionStatus": version.get("status", ""),
+            "idempotentReplayed": summary["idempotentReplayed"],
+            "operationId": summary["operationId"] or obj.get("operationId", ""),
+        }
+        if not summary["isError"]:
+            upload.setdefault("versions", []).append(
+                {"semver": args.semver, "versionId": version_id, "operationId": out["operationId"]}
+            )
+            state["uploads"][args.name] = upload
+            save_state(args.runtime, state)
+        return json_out(out)
+    # 提交结果未知：完整发送请求后立即断开 TCP（不读取响应）。
+    payload = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+            "name": "yaji_create_version",
+            "arguments": args_obj,
+            "_meta": {"idempotency_key": args.idem_key},
+        },
+    }
+    body = json.dumps(payload).encode()
+    parsed = urllib.parse.urlparse(args.base)
+    host, port = parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80)
+    request = (
+        "POST /mcp HTTP/1.1\r\nHost: %s:%s\r\nAuthorization: Bearer %s\r\n"
+        "Content-Type: application/json\r\nAccept: application/json, text/event-stream\r\n"
+        "Content-Length: %d\r\nConnection: close\r\n\r\n"
+        % (host, port, cred["access_token"], len(body))
+    ).encode() + body
+    sock = socket.create_connection((host, port), timeout=10)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, b"\x01\x00\x00\x00\x00\x00\x00\x00")
+    sock.sendall(request)
+    time.sleep(0.35)
+    sock.close()
+    return json_out({"ok": True, "aborted": True, "requestSent": True, "responseRead": False})
+
+
+def cmd_revoke(args, state):
+    cred = load_cred(state, args.cred)
+    client = Client()
+    status, _headers, body = client.request(
+        "POST",
+        args.base + "/oauth/revoke",
+        urllib.parse.urlencode(
+            {"token": cred["access_token"], "client_id": cred["client_id"]}
+        ).encode(),
+        {"Content-Type": "application/x-www-form-urlencoded"},
+    )
+    cred["revoked"] = True
+    state["creds"][args.cred] = cred
+    save_state(args.runtime, state)
+    return json_out({"ok": status == 200, "httpStatus": status, "cred": args.cred})
+
+
+def cmd_info(args, state):
+    out = {"base": state.get("base"), "works": {}, "uploads": {}}
+    for key, work in (state.get("works") or {}).items():
+        out["works"][key] = {"id": work.get("id"), "title": work.get("title")}
+    for key, upload in (state.get("uploads") or {}).items():
+        out["uploads"][key] = {
+            "uploadId": upload.get("id"),
+            "workId": upload.get("workId"),
+            "mode": upload.get("mode"),
+            "transferMode": upload.get("transferMode"),
+            "size": upload.get("size"),
+            "sha256": upload.get("sha256"),
+            "partSize": (upload.get("layout") or {}).get("partSize"),
+            "versions": upload.get("versions", []),
+        }
+    return json_out(out)
+
+
+def cmd_issue_only(args, state):
+    """只签发 PUT 授权，不写字节（证据里只记录非秘密字段）。"""
+    upload = (state.get("uploads") or {}).get(args.name)
+    if not upload:
+        raise SystemExit("上传会话不存在：%s" % args.name)
+    issue_args = {"uploadId": upload["id"], "sha256": upload["sha256"]}
+    if upload["mode"] == "multipart":
+        issue_args["partNo"] = args.part or 1
+    summary, obj, code = mcp_call(
+        args.base, load_cred(state, "mcp"), "yaji_issue_upload_grant", issue_args, ""
+    )
+    headers = obj.get("headers") or {}
+    return json_out(
+        {
+            "ok": not summary["isError"],
+            "isError": summary["isError"],
+            "code": code or summary["code"],
+            "expiresAt": obj.get("expiresAt", ""),
+            "hasUrl": bool(obj.get("url")),
+            "hasTransferToken": bool(headers.get("X-Yaji-Transfer-Token")),
+        }
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--base", required=True)
+    parser.add_argument("--runtime", required=True)
+    parser.add_argument("--user", default="linjian")
+    parser.add_argument("--dev-password", default=os.environ.get("YAJI_DEV_PASSWORD", ""))
+    parser.add_argument("--run-id", default="ar2")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("bootstrap")
+    p.add_argument("--work-title", default="")
+    p.add_argument("--work-key", default="main")
+    p.set_defaults(func=cmd_bootstrap)
+
+    p = sub.add_parser("create-work")
+    p.add_argument("--key", required=True)
+    p.add_argument("--title", required=True)
+    p.add_argument("--cred", default="mcp")
+    p.set_defaults(func=cmd_create_work)
+
+    p = sub.add_parser("new-cred")
+    p.add_argument("--name", required=True)
+    p.add_argument("--resource", choices=["mcp", "api"], default="mcp")
+    p.set_defaults(func=cmd_new_cred)
+
+    p = sub.add_parser("create-upload")
+    p.add_argument("--name", required=True)
+    p.add_argument("--mode", choices=["single", "multipart"], default="single")
+    p.add_argument("--transfer-mode", choices=["put_grant", "legacy"], default="put_grant")
+    p.add_argument("--work-key", default="main")
+    p.add_argument("--cred", default="mcp")
+    p.add_argument("--part-size", type=int, default=0)
+    p.add_argument("--tag", default="probe")
+    p.add_argument("--idem-key", default="")
+    p.set_defaults(func=cmd_create_upload)
+
+    p = sub.add_parser("put")
+    p.add_argument("--name", required=True)
+    p.add_argument("--part", type=int, default=0)
+    p.add_argument("--parts", type=int, nargs="+", default=None)
+    p.add_argument("--cred", default="api")
+    p.set_defaults(func=cmd_put)
+
+    p = sub.add_parser("status")
+    p.add_argument("--name", required=True)
+    p.add_argument("--cred-override", default="")
+    p.set_defaults(func=cmd_status)
+
+    p = sub.add_parser("complete")
+    p.add_argument("--name", required=True)
+    p.add_argument("--idem-key", required=True)
+    p.add_argument("--cred", default="")
+    p.set_defaults(func=cmd_complete)
+
+    p = sub.add_parser("create-version")
+    p.add_argument("--name", required=True)
+    p.add_argument("--semver", required=True)
+    p.add_argument("--idem-key", required=True)
+    p.add_argument("--cred", default="")
+    p.set_defaults(func=cmd_create_version)
+
+    p = sub.add_parser("create-version-abort")
+    p.add_argument("--name", required=True)
+    p.add_argument("--semver", required=True)
+    p.add_argument("--idem-key", required=True)
+    p.add_argument("--cred", default="")
+    p.set_defaults(func=lambda a, s: cmd_create_version(a, s, abort=True))
+
+    p = sub.add_parser("revoke")
+    p.add_argument("--cred", default="mcp")
+    p.set_defaults(func=cmd_revoke)
+
+    p = sub.add_parser("issue-only")
+    p.add_argument("--name", required=True)
+    p.add_argument("--part", type=int, default=0)
+    p.set_defaults(func=cmd_issue_only)
+
+    p = sub.add_parser("info")
+    p.set_defaults(func=cmd_info)
+
+    args = parser.parse_args()
+    os.makedirs(args.runtime, exist_ok=True)
+    if args.cmd != "bootstrap" and not os.path.exists(os.path.join(args.runtime, STATE_NAME)):
+        raise SystemExit("state.json 不存在，先执行 bootstrap")
+    state = load_state(args.runtime)
+    if not args.base:
+        args.base = state.get("base") or ""
+    try:
+        return args.func(args, state)
+    except RuntimeError as exc:
+        return json_out({"ok": False, "fatal": str(exc)})
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+HARNESS_EOF
+  chmod 700 "$RUN_DIR/harness.py"
+}
+
+main "$@"

@@ -1,0 +1,21 @@
+{
+  "packages": {
+    "@linjian/weekly-notes": {
+      "generation": 1,
+      "packumentConfirmed": true,
+      "versions": {
+        "v1.1.0": {
+          "checkedAt": "2026-12-03T14:38:27.196124+08:00",
+          "confirmed": true,
+          "confirmedGeneration": 1
+        },
+        "v1.2.0": {
+          "checkedAt": "2026-12-03T14:38:27.260301+08:00",
+          "confirmed": true,
+          "confirmedGeneration": 1
+        }
+      }
+    }
+  },
+  "version": 1
+}
