@@ -1052,8 +1052,10 @@ func ptrInt64(v *int64) any {
 // ---------- 责任台账与回收 ----------
 
 func (s *Server) trackUploadObject(ctx context.Context, uploadID, key string) error {
+	// 暂存对象先于槽位事务落盘；给台账 2 分钟宽限，避免并发请求触发的有界复扫
+	// 在槽位登记提交前删除在途对象（真实失败对象仍会被复扫回收）。
 	_, err := s.Store.Exec(ctx, `insert into upload_orphan_objects(key,upload_id,created_at,next_attempt_at)
-		values($1,$2,now(),now()) on conflict (key) do nothing`, key, uploadID)
+		values($1,$2,now(),now()+interval '2 minutes') on conflict (key) do nothing`, key, uploadID)
 	return err
 }
 
@@ -1066,6 +1068,7 @@ func (s *Server) deleteOrphanUploadObject(ctx context.Context, uploadID, key str
 		s.logger.Warn("登记待删除上传对象失败", "uploadId", uploadID, "error", err)
 		return
 	}
+	_, _ = s.Store.Exec(ctx, `update upload_orphan_objects set next_attempt_at=now() where key=$1`, key)
 	if err := s.Blob.Delete(ctx, key); err != nil && !errors.Is(err, storage.ErrNotFound) {
 		s.logger.Warn("删除上传暂存对象失败，等待复扫", "uploadId", uploadID, "error", err)
 		return
