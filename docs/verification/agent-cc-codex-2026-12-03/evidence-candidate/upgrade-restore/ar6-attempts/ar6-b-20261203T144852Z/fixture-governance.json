@@ -1,0 +1,139 @@
+{
+  "mode": "fixture-governance",
+  "checkedAt": "2026-12-03T14:51:12Z",
+  "base": "http://127.0.0.1:57030",
+  "checks": [
+    {
+      "id": "GOV.1",
+      "desc": "linjian 登录",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "GOV.2",
+      "desc": "mingjing 登录",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "GOV.3",
+      "desc": "admin 登录",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "GOV.private.0",
+      "desc": "作品转私（owner linjian）",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "GOV.private.1",
+      "desc": "作品转私（owner linjian）",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "GOV.pending",
+      "desc": "manual 模式首次公开产生待审批",
+      "result": "PASS",
+      "detail": "publish=200 public=202 status= approval=apr_5iht57dcjjmk5l090jdg"
+    },
+    {
+      "id": "GOV.consumed_approval",
+      "desc": "manual 审批经真实 API 批准并消费",
+      "result": "PASS",
+      "detail": "approve=200 status=consumed consumed_at=present"
+    },
+    {
+      "id": "GOV.ticket_download",
+      "desc": "创建download票据",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "GOV.ticket_preview",
+      "desc": "创建preview票据",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "GOV.pending_upload",
+      "desc": "未完成旧上传",
+      "result": "PASS",
+      "detail": "HTTP 201"
+    },
+    {
+      "id": "GOV.oauth_instance",
+      "desc": "实例 API OAuth token",
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "GOV.oauth_mcp",
+      "desc": "MCP resource OAuth token",
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "GOV.oauth_code",
+      "desc": "未消费授权码",
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "GOV.put_grant_session",
+      "desc": "put_grant 会话创建",
+      "result": "PASS",
+      "detail": "code=ok"
+    },
+    {
+      "id": "GOV.put_grant_issued",
+      "desc": "PUT 授权签发（敏感返回不落证据）",
+      "result": "PASS",
+      "detail": "code=ok"
+    },
+    {
+      "id": "GOV.admin2",
+      "desc": "第二管理员注册并提升（fixture）",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "GOV.private_scope",
+      "desc": "私有作品全部属于同一 fixture owner",
+      "result": "PASS",
+      "detail": "privateWorks=4 owners=1"
+    }
+  ],
+  "pass": 17,
+  "fail": 0,
+  "privateWorkId": "wk_r05p90ohqbb675ufr4g0",
+  "privateOwnerId": "usr_seedlinjian",
+  "privateCount": 4,
+  "pendingApprovalId": "apr_5iht57dcjjmk5l090jdg",
+  "consumedApproval": {
+    "approvalId": "apr_cdo2vb32003avaa1108g",
+    "workId": "wk_v6eivfh9cav3ocvmllh0",
+    "versionId": "ver_sqt6cll99f5s50lbl8q0",
+    "approveHttp": 200,
+    "status": "consumed",
+    "consumedAtPresent": true,
+    "requestHttp": 202
+  },
+  "tickets": {
+    "download": {
+      "http": 200,
+      "issued": true
+    },
+    "preview": {
+      "http": 200,
+      "issued": true
+    }
+  },
+  "pendingUpload": true,
+  "oauthIssued": true,
+  "unconsumedCode": true,
+  "putGrantIssued": true,
+  "secondAdmin": true
+}

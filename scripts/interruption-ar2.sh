@@ -24,7 +24,20 @@
 #   所有 access/refresh token、PUT 授权 token 只留在 /tmp 运行目录（chmod 700/600），
 #   证据只写脱敏摘要；结束时用 ga_redact_gate_dir + 自定义扫描复核无凭据泄漏。
 #
-# 用法：bash scripts/interruption-ar2.sh [--run-id ID] [--keep] [--only s1,s2c,...]
+# 用法：
+#   bash scripts/interruption-ar2.sh [--run-id ID] [--keep] [--only s1,s2c,...,cap]
+#   bash scripts/interruption-ar2.sh --package-state <state.env> [--run-id ID] [--only ...]
+#
+# package-state 模式（AR-2 P0 复审）：不启动 ga-isolated-stack、不做宿主 go build，
+# 只使用 scripts/ga-closeout/package-stack.sh up 解包启动的**实际发行镜像**容器：
+#   - HTTP/MCP 走 GA_TLS_ORIGIN（curl/urllib 用 GA_CA_CERT 真校验）；
+#   - DB 注入/事实查询走 docker exec GA_PG_CONTAINER；
+#   - SIGKILL 用 docker kill app 容器；为在重启前取得崩溃现场 DB 事实，kill 前临时
+#     restart=no，restart 阶段恢复 unless-stopped 并 docker start，随后 healthz/head=19/
+#     实例校验（等价于宿主进程 SIGKILL→重启，产品/镜像未改）；
+#   - app 日志用 docker logs；S3 证据用 minio/mc 容器（包栈 RustFS 不发布宿主端口）；
+#   - yaji-admin 用 app 容器内 /app/yaji-admin（实际镜像二进制）。
+#
 # 退出码：0 全部 PASS；1 存在 FAIL；2 前置/BLOCKED（栈未就绪等）。
 # =============================================================================
 set -uo pipefail
@@ -38,15 +51,22 @@ source "$ROOT/scripts/ga-lib.sh"
 RUN_ID=""
 KEEP=0
 ONLY=""
+PACKAGE_STATE=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --run-id) RUN_ID="$2"; shift 2 ;;
     --keep) KEEP=1; shift ;;
     --only) ONLY="$2"; shift 2 ;;
-    -h|--help) sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --package-state) PACKAGE_STATE="$2"; shift 2 ;;
+    -h|--help) sed -n '2,48p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) printf '未知参数：%s\n' "$1" >&2; exit 4 ;;
   esac
 done
+PACKAGE_MODE=0
+if [[ -n "$PACKAGE_STATE" ]]; then
+  [[ -f "$PACKAGE_STATE" ]] || { printf 'package-state 不存在：%s\n' "$PACKAGE_STATE" >&2; exit 2; }
+  PACKAGE_MODE=1
+fi
 [[ -n "$RUN_ID" ]] || RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)-ar2"
 
 EVID_ROOT="$ROOT/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/interruption"
@@ -78,6 +98,23 @@ BG_PID=""
 BG_OUT=""
 DB_NAME=""
 PROJECT=""
+# package-state 模式全局
+APP_CONTAINER=""
+CA_FILE=""
+CURL_CA=()
+MC_IMAGE="minio/mc:RELEASE.2025-08-13T08-35-41Z"
+MC_NET=""
+MC_HOST=""
+S3_BUCKET=""
+PKG_DIR=""
+PKG_ARCHIVE_SHA=""
+PKG_VERSION=""
+PKG_GIT_COMMIT=""
+PKG_GIT_DIRTY=""
+PKG_APP_IMAGE_ID=""
+PKG_FRONTEND_IMAGE_ID=""
+PKG_HEAD=""
+APP_STARTED_BEFORE_CRASH=""
 CURL_CONFIG="$RUN_DIR/curlrc"
 TRIGGER_SLEEP_USED=0
 TRIGGER_SLEEP_CLAIM=0
@@ -96,13 +133,44 @@ die() {
 count_pass() { grep -c '^PASS  ' "$GA_CHECKS" 2>/dev/null || true; }
 count_fail() { grep -c '^FAIL  ' "$GA_CHECKS" 2>/dev/null || true; }
 
+# ---------- 公共 HTTP（package 模式用 CA 真校验） ----------
+http_status() { # http_status <path> [timeoutSec]
+  local path="$1" timeout="${2:-3}"
+  if [[ ${#CURL_CA[@]} -gt 0 ]]; then
+    curl -sS "${CURL_CA[@]}" -o /dev/null -w '%{http_code}' --max-time "$timeout" "$GA_BASE_URL$path" 2>/dev/null || true
+  else
+    curl -sS -o /dev/null -w '%{http_code}' --max-time "$timeout" "$GA_BASE_URL$path" 2>/dev/null || true
+  fi
+}
+http_body() { # http_body <path> [timeoutSec]
+  local path="$1" timeout="${2:-5}"
+  if [[ ${#CURL_CA[@]} -gt 0 ]]; then
+    curl -sS "${CURL_CA[@]}" --max-time "$timeout" "$GA_BASE_URL$path" 2>/dev/null || true
+  else
+    curl -sS --max-time "$timeout" "$GA_BASE_URL$path" 2>/dev/null || true
+  fi
+}
+refresh_app_log() {
+  if [[ "$PACKAGE_MODE" == "1" && -n "$APP_CONTAINER" ]]; then
+    docker logs --tail 2000 "$APP_CONTAINER" >"$GA_YAJID_LOG" 2>&1 || true
+  fi
+}
+container_running() { docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null || echo unknown; }
+container_started_at() { docker inspect -f '{{.State.StartedAt}}' "$1" 2>/dev/null || echo unknown; }
+container_exit_code() { docker inspect -f '{{.State.ExitCode}}' "$1" 2>/dev/null || echo unknown; }
+
 # ---------- 元数据（绑定 git SHA） ----------
 write_meta() {
   {
     echo "runId=$RUN_ID"
     echo "startedAt=$STARTED_AT"
     echo "purpose=AR-2 跨存储中断与原键续办进程级证据"
-    echo "mode=isolated-compose-project; no backend code changes; no git commit"
+    if [[ "$PACKAGE_MODE" == "1" ]]; then
+      echo "mode=actual-unpacked-release-package（package-state；无宿主 go build）; no backend code changes; no git commit"
+      echo "packageState=$(printf '%s' "$PACKAGE_STATE" | sed "s#$ROOT/#./#")"
+    else
+      echo "mode=isolated-compose-project; worktree go build; no backend code changes; no git commit"
+    fi
   } >"$EVID/metadata.txt"
   {
     echo "branch=$(git -C "$ROOT" branch --show-current 2>/dev/null || echo unknown)"
@@ -178,9 +246,140 @@ except Exception: print("")' "$summary")"
   say "隔离栈就绪 project=$PROJECT db=$DB_NAME app=$GA_BASE_URL bucket=$GA_S3_BUCKET instance=$GA_INSTANCE_ID"
 }
 
+start_package_stack() {
+  say "== 加载实际解包发行包栈 state（package-state；不启动 ga-isolated-stack、不宿主 go build） =="
+  # state.env 含随机凭据；只在脚本进程内 source，不打印。
+  # shellcheck disable=SC1090
+  set -a; source "$PACKAGE_STATE"; set +a
+  [[ -n "${GA_TLS_ORIGIN:-}" && -n "${GA_CA_CERT:-}" && -n "${GA_PG_CONTAINER:-}" && -n "${GA_PROJECT:-}" ]] \
+    || die "package state 缺少 GA_TLS_ORIGIN/GA_CA_CERT/GA_PG_CONTAINER/GA_PROJECT" "package state invalid"
+  [[ "$GA_PROJECT" == yaji-gapkg-* ]] || die "拒绝非包栈 project：$GA_PROJECT" "unexpected package project"
+  GA_STACK_STATE="$PACKAGE_STATE"
+  GA_STACK_RUNNING=1
+  PROJECT="$GA_PROJECT"
+  GA_BASE_URL="$GA_TLS_ORIGIN"
+  CA_FILE="$GA_CA_CERT"
+  CURL_CA=(--cacert "$CA_FILE")
+  APP_CONTAINER="${GA_PROJECT}-app-1"
+  DB_NAME="$(printf '%s\n' "$GA_DATABASE_URL" | sed 's#.*/##; s/?.*//')"
+  DB_NAME="${DB_NAME:-yaji}"
+  GA_YAJID_LOG="$EVID/logs/app.log"
+  mkdir -p "$EVID/logs"
+  PKG_DIR="$(cd "$GA_PACKAGE_DIR" && pwd)"
+  PKG_VERSION="$(sed -n 's/^version=//p' "$PKG_DIR/VERSION" | tail -1)"
+  PKG_GIT_COMMIT="$(sed -n 's/^git_commit=//p' "$PKG_DIR/VERSION" | tail -1)"
+  PKG_GIT_DIRTY="$(sed -n 's/^git_dirty=//p' "$PKG_DIR/VERSION" | tail -1)"
+  PKG_ARCHIVE_SHA="$(shasum -a 256 "$PKG_DIR/../$(basename "$PKG_DIR").tar.gz" 2>/dev/null | awk '{print $1}')"
+  PKG_APP_IMAGE_ID="$(docker inspect -f '{{.Image}}' "$APP_CONTAINER" 2>/dev/null || true)"
+  PKG_FRONTEND_IMAGE_ID="$(docker inspect -f '{{.Image}}' "${GA_PROJECT}-frontend-1" 2>/dev/null || true)"
+  local expected_app_id expected_frontend_id app_bin_sha ca_sha restart_policy
+  expected_app_id="$(awk -F'\t' '$1 ~ /^yaji-app:/ {print $2; exit}' "$PKG_DIR/images.manifest.tsv")"
+  expected_frontend_id="$(awk -F'\t' '$1 ~ /^yaji-frontend:/ {print $2; exit}' "$PKG_DIR/images.manifest.tsv")"
+  app_bin_sha="$(docker exec "$APP_CONTAINER" sha256sum /app/yajid 2>/dev/null | awk '{print $1}' || true)"
+  ca_sha="$(openssl x509 -in "$CA_FILE" -outform DER 2>/dev/null | shasum -a 256 | awk '{print $1}' || true)"
+  restart_policy="$(docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' "$APP_CONTAINER" 2>/dev/null || echo unknown)"
+  # S3 证据走 minio/mc 容器（包栈 RustFS 不发布宿主端口）。
+  MC_NET="$(docker network ls --format '{{.Name}}' 2>/dev/null | grep -E "^${GA_PROJECT}_default$" | head -1)"
+  [[ -n "$MC_NET" ]] || die "未找到包栈默认网络（${GA_PROJECT}_default）" "package network missing"
+  S3_BUCKET="$(docker exec "$APP_CONTAINER" printenv YAJI_S3_BUCKET 2>/dev/null || true)"
+  S3_BUCKET="${S3_BUCKET:-yaji}"
+  local s3_ak s3_sk
+  s3_ak="$(docker exec "$APP_CONTAINER" printenv YAJI_S3_ACCESS_KEY 2>/dev/null || true)"
+  s3_sk="$(docker exec "$APP_CONTAINER" printenv YAJI_S3_SECRET_KEY 2>/dev/null || true)"
+  [[ -n "$s3_ak" && -n "$s3_sk" ]] || die "无法从 app 容器读取 S3 凭据" "s3 env missing"
+  MC_HOST="http://${s3_ak}:${s3_sk}@rustfs:9000"
+  chmod 600 "$CA_FILE" 2>/dev/null || true
+  : >"$EVID/logs/app.log"
+  refresh_app_log
+
+  # 绑定证据：package/archive/VERSION/实际运行 image ID/迁移 head/TLS CA。
+  {
+    echo "evidenceBuild=actual unpacked release package images（非宿主 go build；不重编译产品）"
+    echo "packageDir=${PKG_DIR#"$ROOT"/}"
+    echo "packageVersion=$PKG_VERSION"
+    echo "packageArchiveSha256=$PKG_ARCHIVE_SHA"
+    echo "packageGitCommit=$PKG_GIT_COMMIT"
+    echo "packageGitDirty=$PKG_GIT_DIRTY"
+    echo "tlsOrigin=$GA_TLS_ORIGIN"
+    echo "tlsCaSha256=$(openssl x509 -in "$CA_FILE" -outform DER 2>/dev/null | shasum -a 256 | awk '{print $1}')"
+    echo "appContainer=$APP_CONTAINER"
+    echo "appImageId=$PKG_APP_IMAGE_ID"
+    echo "expectedAppImageId=$expected_app_id"
+    echo "frontendImageId=$PKG_FRONTEND_IMAGE_ID"
+    echo "expectedFrontendImageId=$expected_frontend_id"
+    echo "appBinarySha256=$app_bin_sha"
+    echo "dbContainer=$GA_PG_CONTAINER"
+    echo "containerRestartPolicyBeforeRun=$restart_policy"
+  } >>"$EVID/metadata.txt"
+  printf 'packageMode=1\npackageState=%s\ntlsOrigin=%s\ncaSha256=%s\n' \
+    "$(printf '%s' "$PACKAGE_STATE" | sed "s#$ROOT/#./#")" "$GA_TLS_ORIGIN" "$ca_sha" >"$EVID/package-mode.txt"
+
+  # 身份/迁移/健康断言（绑定实际镜像，不是宿主构建）。
+  local head health instance seen_head
+  head="$(sqlq 'select coalesce(max(version),0) from schema_migrations')"
+  health="$(http_status /healthz 5)"
+  instance="$(http_body /api/auth/session 5 | python3 -c 'import json,sys
+try: print((json.load(sys.stdin).get("instance") or {}).get("id") or "")
+except Exception: print("")')"
+  chk_eq "AR2-IMG-APP-ID" "运行 app 容器 image ID 与包 images.manifest.tsv 一致" "$expected_app_id" "$PKG_APP_IMAGE_ID"
+  chk_eq "AR2-IMG-FRONTEND-ID" "运行 frontend 容器 image ID 与包 images.manifest.tsv 一致" "$expected_frontend_id" "$PKG_FRONTEND_IMAGE_ID"
+  chk_eq "AR2-PKG-VERSION" "包 VERSION 绑定（version/git_commit/git_dirty）" \
+    "0.2.0-rc2.20261203|acee7b8e1cce692f7e7c537a6bbf78689f88fbfa|0" "$PKG_VERSION|$PKG_GIT_COMMIT|$PKG_GIT_DIRTY"
+  chk_eq "AR2-PKG-ARCHIVE-SHA" "发行包 archive SHA-256 绑定" \
+    "f9f0d4f5ad81ea6def32b1df3677ae8b294c00ab66a0c9a436902cfb0abac4af" "$PKG_ARCHIVE_SHA"
+  chk_eq "AR2-MIGRATION-HEAD" "实际镜像数据库迁移 head=19" "19" "$head"
+  chk_eq "AR2-TLS-HEALTH" "TLS 入口 healthz=200 且实例 ID 匹配" "200|$GA_INSTANCE_ID" "$health|$instance"
+  head="$(sqlq 'select coalesce(max(version),0) from schema_migrations')"
+  seen_head="${head:-unknown}"
+  say "包栈就绪 project=$PROJECT app=$APP_CONTAINER head=$seen_head tls=$GA_TLS_ORIGIN appImage=$PKG_APP_IMAGE_ID"
+}
+
 restart_yajid() {
   local dir="$1" label="$2" tag="$3"
-  local jlog="$GA_YAJID_LOG" pid health ok=0
+  local jlog="$GA_YAJID_LOG" health ok=0 rc=0 instance head started_at
+  if [[ "$PACKAGE_MODE" == "1" ]]; then
+    refresh_app_log
+    # 恢复 restart policy 并启动被 crash_yajid 停止的 app 容器（等价宿主重启 yajid）。
+    docker update --restart=unless-stopped "$APP_CONTAINER" >/dev/null 2>&1 || rc=$?
+    if [[ "$(container_running "$APP_CONTAINER")" != "true" ]]; then
+      docker start "$APP_CONTAINER" >/dev/null 2>&1 || rc=$?
+    fi
+    for _ in $(seq 1 240); do
+      health="$(http_status /healthz 2)"
+      if [[ "$health" == "200" ]]; then ok=1; break; fi
+      sleep 0.5
+    done
+    started_at="$(container_started_at "$APP_CONTAINER")"
+    local restarted_ok=1
+    if [[ -n "$APP_STARTED_BEFORE_CRASH" && "$started_at" == "$APP_STARTED_BEFORE_CRASH" ]]; then
+      restarted_ok=0
+    fi
+    refresh_app_log
+    instance=""
+    if [[ "$ok" == "1" ]]; then
+      instance="$(http_body /api/auth/session 5 | python3 -c 'import json,sys
+try: print((json.load(sys.stdin).get("instance") or {}).get("id") or "")
+except Exception: print("")')"
+    fi
+    head="$(sqlq 'select coalesce(max(version),0) from schema_migrations')"
+    {
+      printf '\n## restart[%s] at=%s\n' "$label" "$(ga_now)"
+      printf 'runtime=package-image container=%s startRc=%s startedAt=%s startedBeforeCrash=%s restarted=%s healthz=%s instance=%s expectedInstance=%s migrationHead=%s\n' \
+        "$APP_CONTAINER" "$rc" "$started_at" "$APP_STARTED_BEFORE_CRASH" "$restarted_ok" "$health" "${instance:-none}" "$GA_INSTANCE_ID" "${head:-unknown}"
+      printf -- '--- docker logs tail ---\n'
+      tail -n 30 "$GA_YAJID_LOG" 2>/dev/null || true
+    } >>"$dir/crash.txt"
+    printf 'restart-app-container %s | container=%s | startRc=%s | healthz=%s | instanceMatch=%s | head=%s\n' \
+      "$label" "$APP_CONTAINER" "$rc" "$health" "$([[ "$instance" == "$GA_INSTANCE_ID" ]] && echo 1 || echo 0)" "${head:-unknown}" >>"$EVID/commands.log"
+    if [[ "$ok" != "1" || "$instance" != "$GA_INSTANCE_ID" || "$head" != "19" || "$restarted_ok" != "1" ]]; then
+      ga_check_fail "AR2-RESTART-${tag}" "实际镜像 app 容器重启未就绪/实例/head/StartedAt 不匹配" \
+        "healthz=${health} instance=${instance:-none} head=${head:-unknown} startRc=$rc restarted=$restarted_ok"
+      return 1
+    fi
+    ga_check_pass "AR2-RESTART-${tag}" "实际镜像 app 容器重启就绪（新 StartedAt；healthz=200；instance/head=19 匹配）"
+    return 0
+  fi
+  local jlog_pid
   env YAJI_ADDR="127.0.0.1:$GA_APP_PORT" \
     YAJI_PREVIEW_ADDR="127.0.0.1:$GA_PREVIEW_PORT" \
     YAJI_PUBLIC_ORIGIN="$GA_PUBLIC_ORIGIN" \
@@ -196,18 +395,17 @@ restart_yajid() {
     YAJI_UPLOAD_STATE_TTL=24h YAJI_UPLOAD_MAX_ACTIVE_BYTES_PER_OWNER=268435456 \
     YAJI_MCP_ALLOWED_ORIGINS="" ${GA_WEB_DIST:+YAJI_WEB_DIST="$GA_WEB_DIST"} \
     "$GA_BIN_DIR/yajid" >>"$jlog" 2>&1 &
-  pid=$!
-  YAJID_PID="$pid"
-  sed -i '' "s/^GA_YAJID_PID=.*/GA_YAJID_PID=$pid/" "$GA_STACK_STATE"
+  jlog_pid=$!
+  YAJID_PID="$jlog_pid"
+  sed -i '' "s/^GA_YAJID_PID=.*/GA_YAJID_PID=$jlog_pid/" "$GA_STACK_STATE"
   for _ in $(seq 1 240); do
-    health="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 2 "$GA_BASE_URL/healthz" 2>/dev/null || true)"
-    if [[ "$health" == "200" ]] && kill -0 "$pid" 2>/dev/null; then ok=1; break; fi
+    health="$(http_status /healthz 2)"
+    if [[ "$health" == "200" ]] && kill -0 "$jlog_pid" 2>/dev/null; then ok=1; break; fi
     sleep 0.5
   done
   local got_inst=""
   if [[ "$ok" == "1" ]]; then
-    got_inst="$(curl -sS --max-time 5 "$GA_BASE_URL/api/auth/session" 2>/dev/null |
-      python3 -c 'import json,sys
+    got_inst="$(http_body /api/auth/session 5 | python3 -c 'import json,sys
 try:
     print((json.load(sys.stdin).get("instance") or {}).get("id") or "")
 except Exception:
@@ -215,21 +413,62 @@ except Exception:
   fi
   {
     printf '\n## restart[%s] at=%s\n' "$label" "$(ga_now)"
-    printf 'pid=%s healthz=%s instance=%s expectedInstance=%s\n' "$pid" "$health" "${got_inst:-none}" "$GA_INSTANCE_ID"
+    printf 'pid=%s healthz=%s instance=%s expectedInstance=%s\n' "$jlog_pid" "$health" "${got_inst:-none}" "$GA_INSTANCE_ID"
   } >>"$dir/crash.txt"
   printf 'restart-yajid %s | pid=%s | healthz=%s | instanceMatch=%s\n' \
-    "$label" "$pid" "$health" "$([[ "$got_inst" == "$GA_INSTANCE_ID" ]] && echo 1 || echo 0)" >>"$EVID/commands.log"
+    "$label" "$jlog_pid" "$health" "$([[ "$got_inst" == "$GA_INSTANCE_ID" ]] && echo 1 || echo 0)" >>"$EVID/commands.log"
   if [[ "$ok" != "1" || "$got_inst" != "$GA_INSTANCE_ID" ]]; then
     ga_check_fail "AR2-RESTART-${tag}" "yajid 重启未就绪/实例不匹配" "healthz=${health} instance=${got_inst:-none}"
     return 1
   fi
-  ga_check_pass "AR2-RESTART-${tag}" "yajid 重启就绪（pid=${pid}；实例 ID 匹配）"
+  ga_check_pass "AR2-RESTART-${tag}" "yajid 重启就绪（pid=${jlog_pid}；实例 ID 匹配）"
   return 0
 }
 
 crash_yajid() {
   local dir="$1" label="$2" tag="$3"
   local pid="$YAJID_PID" wrc health
+  if [[ "$PACKAGE_MODE" == "1" ]]; then
+    local running rc=0 exit_code down_seen=0 before_policy
+    if [[ "$(container_running "$APP_CONTAINER")" != "true" ]]; then
+      ga_check_fail "AR2-CRASH-${tag}" "SIGKILL 前 app 容器不在运行" "container=$APP_CONTAINER"
+      return 1
+    fi
+    before_policy="$(docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' "$APP_CONTAINER" 2>/dev/null || echo unknown)"
+    APP_STARTED_BEFORE_CRASH="$(container_started_at "$APP_CONTAINER")"
+    refresh_app_log
+    # 为在容器自动重启前取得崩溃现场 DB 事实：临时 restart=no；restart_yajid 恢复
+    # unless-stopped 并 docker start（见脚本头注释；产品/镜像未改）。
+    docker update --restart=no "$APP_CONTAINER" >/dev/null 2>&1 || rc=$?
+    docker kill --signal KILL "$APP_CONTAINER" >/dev/null 2>&1 || rc=$?
+    for _ in $(seq 1 100); do
+      running="$(container_running "$APP_CONTAINER")"
+      if [[ "$running" == "false" ]]; then down_seen=1; break; fi
+      sleep 0.2
+    done
+    exit_code="$(container_exit_code "$APP_CONTAINER")"
+    sleep 0.3
+    health="$(http_status /healthz 2)"
+    refresh_app_log
+    {
+      printf '\n## crash[%s] at=%s\n' "$label" "$(ga_now)"
+      printf 'runtime=package-image container=%s dockerKillRc=%s stateRunning=%s stateExitCode=%s healthzAfter=%s\n' \
+        "$APP_CONTAINER" "$rc" "$running" "$exit_code" "$health"
+      printf 'restartPolicyBefore=%s restartPolicyDuringCrash=no（restart_yajid 恢复）\n' "$before_policy"
+      printf -- '--- docker logs tail ---\n'
+      tail -n 30 "$GA_YAJID_LOG" 2>/dev/null || true
+    } >>"$dir/crash.txt"
+    printf 'kill-app-container %s | container=%s | dockerKillRc=%s | exitCode=%s | healthz=%s\n' \
+      "$label" "$APP_CONTAINER" "$rc" "$exit_code" "$health" >>"$EVID/commands.log"
+    YAJID_PID=""
+    if [[ "$rc" != "0" || "$down_seen" != "1" || "$exit_code" != "137" || "$health" == "200" ]]; then
+      ga_check_fail "AR2-CRASH-${tag}" "docker kill app 容器结果不符（期望 exitCode=137 且 healthz!=200）" \
+        "rc=$rc running=$running exitCode=$exit_code healthz=$health"
+      return 1
+    fi
+    ga_check_pass "AR2-CRASH-${tag}" "docker kill --signal KILL 生效（exitCode=137，healthz=${health}）"
+    return 0
+  fi
   if [[ -z "$pid" ]] || ! kill -0 "$pid" 2>/dev/null; then
     ga_check_fail "AR2-CRASH-${tag}" "SIGKILL 前 yajid 不在运行" "pid=${pid:-none}"
     return 1
@@ -238,7 +477,7 @@ crash_yajid() {
   wait "$pid" 2>/dev/null
   wrc=$?
   sleep 1
-  health="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 2 "$GA_BASE_URL/healthz" 2>/dev/null || true)"
+  health="$(http_status /healthz 2)"
   {
     printf '\n## crash[%s] at=%s\n' "$label" "$(ga_now)"
     printf 'pid=%s signal=SIGKILL waitStatus=%s healthzAfter=%s\n' "$pid" "$wrc" "$health"
@@ -259,8 +498,42 @@ crash_yajid() {
 
 stop_everything() {
   local rc=0 project="$PROJECT"
-  if [[ -z "$project" && -n "${GA_STACK_STATE:-}" && -f "$GA_STACK_STATE" ]]; then
-    project="$(sed -n 's/^GA_PROJECT=//p' "$GA_STACK_STATE")"
+  if [[ "$PACKAGE_MODE" == "1" ]]; then
+    refresh_app_log
+    if [[ -z "$project" && -n "${PACKAGE_STATE:-}" && -f "$PACKAGE_STATE" ]]; then
+      project="$(sed -n 's/^GA_PROJECT=//p' "$PACKAGE_STATE")"
+    fi
+    if [[ "$KEEP" == "1" ]]; then
+      note "KEEP=1：保留实际解包包栈 ${project}（不执行 down；收尾需人工 down）"
+      {
+        echo "packageStack=${project:-<none>}"
+        echo "packageStackDown=skipped(keep)"
+      } >"$EVID/cleanup.txt"
+      return 0
+    fi
+    local down_rc=0 containers volumes network edge_containers
+    if [[ -n "${PACKAGE_STATE:-}" && -f "$PACKAGE_STATE" ]]; then
+      bash "$ROOT/scripts/ga-closeout/package-stack.sh" down --state "$PACKAGE_STATE" \
+        >"$EVID/logs/package-stack-down.log" 2>&1 || down_rc=$?
+    else
+      down_rc=2
+    fi
+    containers="$(docker ps -a --format '{{.Names}}' 2>/dev/null | grep -c "^${project}-" || true)"
+    edge_containers="$(docker ps -a --format '{{.Names}}' 2>/dev/null | grep -c "^${project}-edge" || true)"
+    volumes="$(docker volume ls --format '{{.Name}}' 2>/dev/null | grep -c "${project}" || true)"
+    network="$(docker network inspect "${project}_default" >/dev/null 2>&1 && echo 1 || echo 0)"
+    {
+      echo "packageStack=${project:-<none>}"
+      echo "packageStackDownRc=$down_rc"
+      echo "containers=${containers:-0} edgeContainers=${edge_containers:-0} volumes=${volumes:-0} network=${network:-0}"
+    } >"$EVID/cleanup.txt"
+    if [[ "$down_rc" == "0" && "${containers:-0}" == "0" && "${volumes:-0}" == "0" && "${network:-0}" == "0" ]]; then
+      ga_check_pass "AR2-CLEANUP" "实际解包包栈 down 清理完成，container/volume/network 无残留（${project}）"
+    else
+      ga_check_fail "AR2-CLEANUP" "实际解包包栈清理后仍有残留" "downRc=$down_rc containers=${containers:-0} volumes=${volumes:-0} network=${network:-0}"
+    fi
+    GA_STACK_RUNNING=0
+    return 0
   fi
   if [[ -n "$YAJID_PID" ]] && kill -0 "$YAJID_PID" 2>/dev/null; then
     kill "$YAJID_PID" 2>/dev/null
@@ -296,6 +569,10 @@ stop_everything() {
 
 # ---------- PG / S3 / 证据辅助 ----------
 psql_raw() {
+  if [[ "$PACKAGE_MODE" == "1" ]]; then
+    docker exec "$GA_PG_CONTAINER" psql -U yaji -d "$DB_NAME" -A -F '|' -t -c "$1"
+    return $?
+  fi
   docker compose --env-file "$GA_COMPOSE_ENV" -p "$GA_PROJECT" -f "$GA_COMPOSE_FILE" \
     exec -T postgres psql -U yaji -d "$DB_NAME" -A -F '|' -t -c "$1"
 }
@@ -323,8 +600,48 @@ fact() {
   printf '%s' "$out"
 }
 
+# 包栈 RustFS 不发布宿主端口：S3 证据通过 minio/mc 容器在包栈网络内执行。
+s3_mc() {
+  docker run --rm -i --network "$MC_NET" --entrypoint mc \
+    -e "MC_HOST_iso=$MC_HOST" "$MC_IMAGE" "$@" 2>>"$EVID/logs/mc.err"
+}
+s3_list_mc() {
+  local prefix="$1"
+  s3_mc ls -r --json "iso/$S3_BUCKET/$prefix" 2>/dev/null | python3 -c 'import json,sys
+for line in sys.stdin:
+    try:
+        d=json.loads(line)
+    except Exception:
+        continue
+    key=d.get("key") or ""
+    if not key:
+        continue
+    if d.get("type") == "dir":
+        continue
+    print(key, d.get("size", 0))'
+}
+s3_head_mc() {
+  local key="$1"
+  if s3_mc stat "iso/$S3_BUCKET/$key" >/dev/null 2>&1; then printf '200'; else printf '404'; fi
+}
+s3_sha_mc() {
+  local key="$1"
+  s3_mc cat "iso/$S3_BUCKET/$key" 2>/dev/null | shasum -a 256 | awk '{print $1}'
+}
+
 s3_list() {
   local dir="$1" label="$2" prefix="$3" enc out rc
+  if [[ "$PACKAGE_MODE" == "1" ]]; then
+    out="$(s3_list_mc "$prefix")"
+    rc=$?
+    {
+      printf '\n## objects %s prefix=%s rc=%s（package-image via mc）\n' "$label" "$prefix" "$rc"
+      printf '%s\n' "$out"
+    } >>"$dir/objects.txt"
+    printf 's3-list %s | rc=%s | count=%s\n' "$label" "$rc" "$(printf '%s\n' "$out" | grep -c . || true)" >>"$EVID/commands.log"
+    printf '%s' "$out"
+    return 0
+  fi
   enc="$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$prefix")"
   out="$(curl -sS --config "$CURL_CONFIG" \
     "$GA_S3_ENDPOINT/$GA_S3_BUCKET?list-type=2&prefix=$enc" 2>/dev/null |
@@ -347,12 +664,20 @@ for item in root.findall("s:Contents",ns):
 
 s3_head() {
   local key="$1"
+  if [[ "$PACKAGE_MODE" == "1" ]]; then
+    s3_head_mc "$key"
+    return 0
+  fi
   curl -sS --config "$CURL_CONFIG" -o /dev/null -w '%{http_code}' \
     "$GA_S3_ENDPOINT/$GA_S3_BUCKET/$key" 2>/dev/null || true
 }
 
 s3_sha() {
   local key="$1"
+  if [[ "$PACKAGE_MODE" == "1" ]]; then
+    s3_sha_mc "$key"
+    return 0
+  fi
   curl -sS --config "$CURL_CONFIG" "$GA_S3_ENDPOINT/$GA_S3_BUCKET/$key" 2>/dev/null |
     shasum -a 256 | awk '{print $1}'
 }
@@ -361,8 +686,10 @@ s3_sha() {
 hrun() {
   local label="$1" dir="$2" out rc
   shift 2
+  local -a ca_args=()
+  [[ "$PACKAGE_MODE" == "1" ]] && ca_args=(--ca "$CA_FILE")
   out="$(python3 "$RUN_DIR/harness.py" --base "$GA_BASE_URL" --runtime "$RUN_DIR" \
-    --run-id "$RUN_ID" --dev-password "$GA_DEV_PASSWORD" "$@" 2>&1)"
+    --run-id "$RUN_ID" --dev-password "$GA_DEV_PASSWORD" "${ca_args[@]}" "$@" 2>&1)"
   rc=$?
   {
     printf '%s | harness %s | exit=%s | %s\n' "$(ga_now)" "$label" "$rc" "$out"
@@ -378,8 +705,10 @@ hrun() {
 bg_harness() {
   local label="$1" dir="$2" outfile="$3"
   shift 3
+  local -a ca_args=()
+  [[ "$PACKAGE_MODE" == "1" ]] && ca_args=(--ca "$CA_FILE")
   python3 "$RUN_DIR/harness.py" --base "$GA_BASE_URL" --runtime "$RUN_DIR" \
-    --run-id "$RUN_ID" --dev-password "$GA_DEV_PASSWORD" "$@" >"$outfile" 2>&1 &
+    --run-id "$RUN_ID" --dev-password "$GA_DEV_PASSWORD" "${ca_args[@]}" "$@" >"$outfile" 2>&1 &
   BG_PID=$!
   printf 'harness-bg %s | pid=%s | args=%s\n' "$label" "$BG_PID" "$*" >>"$EVID/commands.log"
 }
@@ -516,6 +845,14 @@ chk_true() {
 run_admin() { # label outfile args...
   local label="$1" outfile="$2" rc
   shift 2
+  if [[ "$PACKAGE_MODE" == "1" ]]; then
+    docker exec "$APP_CONTAINER" /app/yaji-admin "$@" >"$outfile" 2>&1
+    rc=$?
+    cat "$outfile" >>"$GA_GATE_DIR/run.log"
+    printf 'yaji-admin(package-image) %s | container=%s | args=%s | exit=%s\n' "$label" "$APP_CONTAINER" "$*" "$rc" >>"$EVID/commands.log"
+    printf '%s' "$(cat "$outfile")"
+    return "$rc"
+  fi
   (
     export YAJI_DATABASE_URL="$GA_DATABASE_URL" YAJI_S3_ENDPOINT="$GA_S3_ENDPOINT" \
       YAJI_S3_ACCESS_KEY="$GA_S3_ACCESS_KEY" YAJI_S3_SECRET_KEY="$GA_S3_SECRET_KEY" \
@@ -529,6 +866,106 @@ run_admin() { # label outfile args...
   ga_cmdline "yaji-admin-$label" "$rc" "$GA_BIN_DIR/yaji-admin $*"
   printf '%s' "$(cat "$outfile")"
   return "$rc"
+}
+
+# =============================================================================
+# CAP：实际解包镜像容量 smoke（8 并发混合上传生命周期；不替代 30min 宿主容量）
+# =============================================================================
+scenario_capacity_smoke() {
+  local dir="$EVID/scenario-capacity-smoke"
+  local outfile="$dir/capacity.json"
+  local rc sampler peak
+  mkdir -p "$dir"
+  say "== CAP：实际镜像容量 smoke：8 并发混合上传（单包 + 4 片，经 TLS edge）=="
+  : >"$dir/rss-samples.txt"
+  # 先同步采一次，避免 harness 快速失败时 RSS 峰值为空。
+  docker stats --no-stream --format '{{.MemUsage}}' "$APP_CONTAINER" 2>/dev/null | awk '{print $1}' |
+    while read -r mem; do printf '%s %s\n' "$(ga_now)" "${mem:-}" >>"$dir/rss-samples.txt"; done
+  (
+    while :; do
+      mem="$(docker stats --no-stream --format '{{.MemUsage}}' "$APP_CONTAINER" 2>/dev/null | awk '{print $1}')"
+      printf '%s %s\n' "$(ga_now)" "${mem:-}" >>"$dir/rss-samples.txt"
+      sleep 1
+    done
+  ) &
+  sampler=$!
+  local -a ca_args=()
+  [[ "$PACKAGE_MODE" == "1" ]] && ca_args=(--ca "$CA_FILE")
+  if command -v timeout >/dev/null 2>&1; then
+    timeout 300 python3 "$RUN_DIR/harness.py" --base "$GA_BASE_URL" --runtime "$RUN_DIR" \
+      --run-id "$RUN_ID" --dev-password "$GA_DEV_PASSWORD" "${ca_args[@]}" capacity --concurrency 8 \
+      >"$outfile" 2>"$dir/capacity.err"
+    rc=$?
+  else
+    python3 "$RUN_DIR/harness.py" --base "$GA_BASE_URL" --runtime "$RUN_DIR" \
+      --run-id "$RUN_ID" --dev-password "$GA_DEV_PASSWORD" "${ca_args[@]}" capacity --concurrency 8 \
+      >"$outfile" 2>"$dir/capacity.err"
+    rc=$?
+  fi
+  kill "$sampler" 2>/dev/null
+  wait "$sampler" 2>/dev/null
+  printf 'capacity-smoke | harness exit=%s\n' "$rc" >>"$EVID/commands.log"
+  peak="$(python3 - "$dir/rss-samples.txt" <<'PYRSS'
+import re, sys
+peak = 0.0
+try:
+    lines = open(sys.argv[1], encoding="utf-8", errors="replace").read().splitlines()
+except OSError:
+    lines = []
+for line in lines:
+    parts = line.split()
+    if len(parts) < 2:
+        continue
+    m = re.match(r"([0-9.]+)([KMG]i?B)", parts[1])
+    if not m:
+        continue
+    v = float(m.group(1)); u = m.group(2)
+    if u.startswith("K"):
+        v /= 1024.0
+    elif u.startswith("G"):
+        v *= 1024.0
+    peak = max(peak, v)
+print(round(peak, 1))
+PYRSS
+)"
+  local ok success errors http5xx p95 single multi
+  if [[ ! -s "$outfile" ]]; then
+    ga_check_fail "AR2-CAP-01" "容量 smoke 未产出结果（harness exit=${rc}）" "见 capacity.err / capacity.json"
+    ga_check_fail "AR2-CAP-02" "容量 smoke p95 缺失" "no result"
+    ga_check_fail "AR2-CAP-03" "容量 smoke RSS 峰值缺失" "no result"
+    ga_check_fail "AR2-CAP-04" "容量 smoke 单包/4 片分项缺失" "no result"
+    return 1
+  fi
+  ok="$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(d.get("ok"))' "$outfile" 2>/dev/null || echo "")"
+  success="$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(d.get("success",-1))' "$outfile" 2>/dev/null || echo -1)"
+  errors="$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(d.get("errors",-1))' "$outfile" 2>/dev/null || echo -1)"
+  http5xx="$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(d.get("http5xx",-1))' "$outfile" 2>/dev/null || echo -1)"
+  p95="$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(d.get("p95ms",-1))' "$outfile" 2>/dev/null || echo -1)"
+  single="$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(d.get("successSingle",-1))' "$outfile" 2>/dev/null || echo -1)"
+  multi="$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(d.get("successMultipart",-1))' "$outfile" 2>/dev/null || echo -1)"
+  {
+    echo "harnessExit=$rc"
+    echo "ok=$ok success=$success/8 errors=$errors http5xx=$http5xx"
+    echo "successSingle=$single successMultipart=$multi"
+    echo "p95ms=$p95 rssPeakMiB=$peak"
+    echo "rssSampleCount=$(grep -c . "$dir/rss-samples.txt" || true)"
+  } >"$dir/capacity-summary.txt"
+  chk_true "AR2-CAP-01" "8 并发混合生命周期全部成功、错误率 0、HTTP 5xx=0" \
+    "$([[ "$rc" == "0" && "$ok" == "True" && "$success" == "8" && "$errors" == "0" && "$http5xx" == "0" ]] && echo 1)" \
+    "harnessExit=$rc ok=$ok success=$success errors=$errors http5xx=$http5xx"
+  chk_true "AR2-CAP-02" "实际镜像容量 smoke p95 ≤ 15000ms（本机保守阈值）" \
+    "$([[ "$p95" =~ ^[0-9.]+$ && "$(python3 -c "print(1 if float('$p95')<=15000 else 0)" 2>/dev/null || echo 0)" == "1" ]] && echo 1)" \
+    "p95ms=$p95"
+  chk_true "AR2-CAP-03" "app 容器 RSS 峰值已采样且 ≤ 2048MiB（docker stats 1s 采样）" \
+    "$([[ "$peak" =~ ^[0-9.]+$ && "$(python3 -c "print(1 if 0<float('$peak')<=2048 else 0)" 2>/dev/null || echo 0)" == "1" ]] && echo 1)" \
+    "rssPeakMiB=$peak samples=$(grep -c . "$dir/rss-samples.txt" || true)"
+  chk_true "AR2-CAP-04" "混合并发分项：4 单包 + 4 个 4 片生命周期均成功" \
+    "$([[ "$single" == "4" && "$multi" == "4" ]] && echo 1)" \
+    "successSingle=$single successMultipart=$multi"
+  if [[ "$PACKAGE_MODE" != "1" ]]; then
+    note "CAP 为 package-state 实镜像容量 smoke；本 run 非 package 模式，仅作开发自检"
+  fi
+  return 0
 }
 
 # =============================================================================
@@ -1214,7 +1651,8 @@ scenario_s5_disable() {
 # 证据脱敏：已知运行时凭据 + 通用凭据模式；返回 0=PASS
 # =============================================================================
 sanitize_evidence() {
-  python3 - "$EVID" "$RUN_DIR/state.json" "$GA_STACK_STATE" "$GA_COMPOSE_ENV" <<'PY'
+  local stack_state_arg="${1:-$GA_STACK_STATE}" compose_env_arg="${2:-$GA_COMPOSE_ENV}"
+  python3 - "$EVID" "$RUN_DIR/state.json" "$stack_state_arg" "$compose_env_arg" <<'PY'
 import json
 import os
 import re
@@ -1245,7 +1683,9 @@ for path in (stack_state, compose_env):
                 key, value = line.split("=", 1)
                 if key in ("GA_PG_PASSWORD", "GA_S3_SECRET_KEY", "GA_SESSION_SECRET",
                            "GA_DEV_PASSWORD", "GA_S3_ACCESS_KEY", "POSTGRES_PASSWORD",
-                           "RUSTFS_SECRET_KEY", "RUSTFS_ACCESS_KEY"):
+                           "RUSTFS_SECRET_KEY", "RUSTFS_ACCESS_KEY",
+                           "YAJI_S3_SECRET_KEY", "YAJI_S3_ACCESS_KEY", "YAJI_DEV_PASSWORD",
+                           "YAJI_SESSION_SECRET", "YAJI_DB_PASSWORD"):
                     add(value)
     except Exception:
         pass
@@ -1257,6 +1697,7 @@ patterns = {
     "cookie": re.compile(r"(?i)(cookie:\s*)(?!<redacted>)[^\r\n]+"),
     "private-key": re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
     "jwt": re.compile(r"(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"),
+    "postgres-url-password": re.compile(r"(postgres://[^:/@\s]+:)(?!<redacted>)[^@\s]+(@)"),
 }
 skip_ext = (".png", ".jpg", ".jpeg", ".gif", ".zip", ".gz", ".tgz", ".bin")
 redacted_files = 0
@@ -1333,9 +1774,14 @@ groups = [
     ("AR2-S3C-", "S3C 消费先提交的版本不被撤销回退"),
     ("AR2-S4-", "S4 缺片 → complete 4xx → 补齐 → 同键 complete 成功"),
     ("AR2-S5-", "S5 complete 与停用竞态；重新启用不复活旧凭据"),
-    ("AR2-CRASH-", "SIGKILL 证据"),
-    ("AR2-RESTART-", "重启就绪/实例匹配证据"),
-    ("AR2-CLEANUP", "隔离栈清理无残留"),
+    ("AR2-CRASH-", "SIGKILL/docker kill 证据"),
+    ("AR2-RESTART-", "重启就绪/实例/head 匹配证据"),
+    ("AR2-IMG-", "实际运行镜像 ID 与包清单绑定"),
+    ("AR2-PKG-", "发行包 archive SHA / VERSION 绑定"),
+    ("AR2-MIGRATION-", "迁移 head=19 绑定"),
+    ("AR2-TLS-", "TLS 入口 healthz/实例绑定"),
+    ("AR2-CAP-", "实际解包镜像容量 smoke（8 并发混合上传）"),
+    ("AR2-CLEANUP", "隔离栈/包栈清理无残留"),
     ("SEC-LEAK", "证据凭据泄漏审计"),
 ]
 group_rows = []
@@ -1383,12 +1829,30 @@ if os.path.exists(cleanup_path):
 
 lines = []
 lines.append("# AR-2 跨存储中断与原键续办：进程级证据")
+if os.path.exists(os.path.join(evid, "package-mode.txt")):
+    lines.append("")
+    lines.append("> 本 run 使用 **实际解包发行镜像**（package-stack.sh）执行中断/续办与容量 smoke。")
 lines.append("")
 lines.append("- runId：`%s`" % run_id)
 lines.append("- 结论：**%s**（PASS=%d FAIL=%d，共 %d 项断言）" % (status, passed, failed, len(checks)))
 lines.append("- git HEAD：`%s`（分支 `%s`；运行期 HEAD + 工作树状态，详见 metadata.txt / git-status.txt；AR-1/AR-6 修复已在 HEAD 提交中）" % (head or "unknown", branch or "unknown"))
 lines.append("- 时间：%s → %s" % (started, ended))
-lines.append("- 隔离：独立 docker compose project（`yaji-p4-ar2int-*`，随机端口/卷/库/桶），不接触 yaji-ga/生产数据")
+package_mode_path = os.path.join(evid, "package-mode.txt")
+if os.path.exists(package_mode_path):
+    pm = dict(l.split("=", 1) for l in open(package_mode_path, encoding="utf-8", errors="replace").read().splitlines() if "=" in l)
+    md = {}
+    for line in open(meta, encoding="utf-8", errors="replace") if os.path.exists(meta) else []:
+        if "=" in line:
+            k, v = line.strip().split("=", 1)
+            md[k] = v
+    lines.append("- 实际运行：**发行包解包镜像**（package-state 模式；无宿主 go build）")
+    lines.append("  - package/archive：`%s` / `%s`" % (md.get("packageVersion", ""), md.get("packageArchiveSha256", "")))
+    lines.append("  - package git：`%s`（dirty=%s）；当前脚本 HEAD：`%s`" % (md.get("packageGitCommit", ""), md.get("packageGitDirty", ""), head or "unknown"))
+    lines.append("  - 实际 image：app `%s`；frontend `%s`；migration head=%s" % (md.get("appImageId", ""), md.get("frontendImageId", ""), md.get("migrationHead", "")))
+    lines.append("  - TLS：`%s`；CA sha256=`%s`" % (pm.get("tlsOrigin", ""), pm.get("caSha256", "")))
+    lines.append("- 隔离：独立发行包包栈（随机端口/卷/库/桶 + 自签 CA 的 TLS edge），不接触 yaji-ga/生产数据")
+else:
+    lines.append("- 隔离：独立 docker compose project（`yaji-p4-ar2int-*`，随机端口/卷/库/桶），不接触 yaji-ga/生产数据")
 lines.append("- 清理：%s" % (cleanup or "见 cleanup.txt"))
 if abort:
     lines.append("- 中止原因：%s" % abort)
@@ -1443,8 +1907,16 @@ PY
 finish_evidence() {
   local rc="${1:-0}"
   drop_all_triggers "$EVID/artifacts" || true
+  refresh_app_log || true
+  local sanitize_stack="$GA_STACK_STATE" sanitize_env="$GA_COMPOSE_ENV"
+  if [[ "$PACKAGE_MODE" == "1" ]]; then
+    # down 会删除包栈运行目录（含 state/compose env）：先复制仅用于脱敏的副本。
+    if cp -f "$PACKAGE_STATE" "$RUN_DIR/package-state.env" 2>/dev/null; then sanitize_stack="$RUN_DIR/package-state.env"; fi
+    if cp -f "$GA_COMPOSE_ENV" "$RUN_DIR/compose-env.env" 2>/dev/null; then sanitize_env="$RUN_DIR/compose-env.env"; fi
+    chmod 600 "$RUN_DIR/package-state.env" "$RUN_DIR/compose-env.env" 2>/dev/null || true
+  fi
   stop_everything
-  sanitize_evidence >"$EVID/sanitization.txt" 2>&1 || true
+  sanitize_evidence "$sanitize_stack" "$sanitize_env" >"$EVID/sanitization.txt" 2>&1 || true
   if grep -q '^RESULT=PASS' "$EVID/sanitization.txt" 2>/dev/null; then
     ga_check_pass "AR2-SECRET-SCAN" "证据目录通用凭据模式扫描无残留"
   else
@@ -1491,9 +1963,16 @@ main() {
   write_meta
   write_harness
   printf 'ar2 runId=%s started=%s head=%s\n' "$RUN_ID" "$STARTED_AT" "$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null)" >>"$EVID/commands.log"
-  start_isolated_stack
+  if [[ "$PACKAGE_MODE" == "1" ]]; then
+    start_package_stack
+  else
+    start_isolated_stack
+  fi
   hrun "bootstrap" "$EVID/artifacts" bootstrap --work-title "" >/dev/null ||
-    die "OAuth/MCP 引导失败（隔离栈不可用）" "bootstrap failed"
+    die "OAuth/MCP 引导失败（栈不可用）" "bootstrap failed"
+
+  # 容量 smoke 放在最前：S3 revoke / S5 disable 会撤销/停用本账号凭据，必须在之前完成。
+  should_run cap && scenario_capacity_smoke
 
   should_run s1 && scenario_s1
   should_run s1l && scenario_s1_legacy
@@ -1532,20 +2011,26 @@ import argparse
 import base64
 import hashlib
 import http.cookiejar
+import io
 import json
 import os
 import re
 import secrets
 import socket
+import ssl
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 
 REDIRECT = "http://127.0.0.1:53682/callback"
 SCOPES = "yaji:read yaji:publish"
 STATE_NAME = "state.json"
+# package-state 模式：--ca 指定自签 CA 时显式校验 TLS（不关闭证书验证）。
+SSL_CTX = None
 
 
 # ---------------------------------------------------------------------------
@@ -1559,9 +2044,10 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 class Client:
     def __init__(self):
         self.jar = http.cookiejar.CookieJar()
-        self.opener = urllib.request.build_opener(
-            urllib.request.HTTPCookieProcessor(self.jar), NoRedirect()
-        )
+        handlers = [urllib.request.HTTPCookieProcessor(self.jar), NoRedirect()]
+        if SSL_CTX is not None:
+            handlers.append(urllib.request.HTTPSHandler(context=SSL_CTX))
+        self.opener = urllib.request.build_opener(*handlers)
 
     def request(self, method, url, body=None, headers=None, timeout=120):
         req = urllib.request.Request(url, data=body, method=method)
@@ -1815,6 +2301,24 @@ def make_multipart(name, tag, part_size, total_extra=123):
     total = part_size + total_extra
     filler = b"x" * (total - len(head) - len(tail))
     return head + filler + tail
+
+
+def make_zip_package(name, tag, target_size):
+    """合法 ZIP 包（index.html + assets，每文件 <10MiB，总约 target_size）。"""
+    files = {"index.html": "<!doctype html><html><body><h1>AR2 %s %s</h1></body></html>" % (tag, name)}
+    per = min(5 << 20, max(1 << 20, (target_size - 4096) // 3))
+    total = sum(len(v.encode()) for v in files.values())
+    i = 0
+    while total < target_size - (1 << 20):
+        i += 1
+        body = ("asset-%02d " % i) + ("y" * max(0, per - 32))
+        files["assets/file-%02d.txt" % i] = body
+        total += len(body.encode())
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+        for fname, content in files.items():
+            z.writestr(fname, content)
+    return buf.getvalue()
 
 
 def sha_prefixed(data):
@@ -2247,12 +2751,152 @@ def cmd_issue_only(args, state):
     )
 
 
+def cmd_capacity(args, state):
+    """实际镜像容量 smoke：并发混合上传生命周期（单包 + 4 片，走真实 TLS 入口）。
+
+    仅用当前 login/MCP cred；每个线程独立 Client；返回 p95/错误率/5xx 计数。
+    """
+    base = args.base
+    cred = load_cred(state, "mcp")
+    conc = int(args.concurrency or 8)
+    part_size = int(args.part_size or (5 << 20))
+    if conc < 1 or conc > 32:
+        raise SystemExit("concurrency 必须在 1..32")
+    # 每次容量 smoke 使用唯一标签，避免重复运行的幂等键/作品冲突（同 run-id 可复跑）。
+    run_tag = hashlib.sha256((args.run_id + secrets.token_hex(8)).encode()).hexdigest()[:16]
+    summary, obj, _code = mcp_call(
+        base, cred, "yaji_create_work",
+        {"title": "AR2 capacity smoke %s" % run_tag},
+        "ar2-cap-work-%s" % run_tag,
+    )
+    work_id = find_value(obj, "wk_") or obj.get("id", "")
+    if summary["isError"] or not work_id:
+        raise SystemExit("容量 smoke 创建作品失败：%s" % json.dumps(summary))
+
+    results = []
+    lock = threading.Lock()
+    barrier = threading.Barrier(conc)
+
+    def one(idx):
+        mode = "single" if idx % 2 == 0 else "multipart"
+        http5xx = 0
+        failures = []
+        ok = True
+        t0 = time.perf_counter()
+        try:
+            if mode == "single":
+                data = make_html("cap%d" % idx, run_tag)
+                chunks = [data]
+                layout_part = None
+            else:
+                # 4 片合法 ZIP 包（index.html + assets；总长约 3*partSize → partCount=4）。
+                data = make_zip_package("cap%d" % idx, run_tag, part_size * 3 + 123)
+                chunks = [data[i:i + part_size] for i in range(0, len(data), part_size)]
+                layout_part = part_size
+            size = len(data)
+            sha = sha_prefixed(data)
+            create_args = {"filename": "index.html", "size": size, "sha256": sha,
+                           "mode": mode, "transferMode": "put_grant"}
+            if layout_part:
+                create_args["partSize"] = layout_part
+            sm, ob, _c = mcp_call(base, cred, "yaji_create_upload", create_args,
+                                  "ar2-cap-%s-%d-create" % (run_tag, idx))
+            http5xx += 1 if int(sm.get("transportStatus") or 0) >= 500 else 0
+            up_id = ob.get("uploadId", "") or find_value(ob, "up_")
+            if sm["isError"] or not up_id:
+                failures.append("create:%s" % (sm.get("code") or "no-upload"))
+                ok = False
+            if ok:
+                for pno, chunk in enumerate(chunks, start=1):
+                    part_sha = sha_prefixed(chunk)
+                    iargs = {"uploadId": up_id, "sha256": part_sha}
+                    if mode == "multipart":
+                        iargs["partNo"] = pno
+                    sm2, ob2, _c = mcp_call(base, cred, "yaji_issue_upload_grant", iargs, "")
+                    http5xx += 1 if int(sm2.get("transportStatus") or 0) >= 500 else 0
+                    if sm2["isError"]:
+                        failures.append("grant:%s" % sm2.get("code")); ok = False; break
+                    headers = {k: v for k, v in (ob2.get("headers") or {}).items()}
+                    if not headers.get("X-Yaji-Transfer-Token"):
+                        failures.append("grant:no-token"); ok = False; break
+                    if mode == "multipart":
+                        headers["X-Part-Sha256"] = part_sha.split(":", 1)[1]
+                    headers.setdefault("Content-Type", "application/octet-stream")
+                    try:
+                        st, _h, _b = http_put(ob2.get("url", ""), chunk, headers)
+                    except RuntimeError:
+                        st = 0
+                    if st >= 500:
+                        http5xx += 1
+                    if st != 200:
+                        failures.append("put:%s" % st); ok = False; break
+            if ok:
+                sm3, ob3, _c = mcp_call(base, cred, "yaji_complete_upload",
+                                        {"uploadId": up_id, "sha256": sha, "size": size},
+                                        "ar2-cap-%s-%d-complete" % (run_tag, idx))
+                http5xx += 1 if int(sm3.get("transportStatus") or 0) >= 500 else 0
+                if sm3["isError"]:
+                    failures.append("complete:%s" % sm3.get("code")); ok = False
+            if ok:
+                sm4, ob4, _c = mcp_call(base, cred, "yaji_create_version",
+                                        {"workId": work_id, "semver": "v0.9.%d" % idx,
+                                         "uploadId": up_id},
+                                        "ar2-cap-%s-%d-version" % (run_tag, idx))
+                http5xx += 1 if int(sm4.get("transportStatus") or 0) >= 500 else 0
+                if sm4["isError"]:
+                    failures.append("version:%s" % sm4.get("code")); ok = False
+        except Exception as exc:  # noqa: BLE001
+            ok = False
+            failures.append("exception:%s" % type(exc).__name__)
+        elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+        with lock:
+            results.append({"index": idx, "mode": mode, "ok": ok, "ms": elapsed_ms,
+                            "http5xx": http5xx, "failures": failures[:3]})
+
+    threads = []
+    for i in range(conc):
+        th = threading.Thread(target=one, args=(i,))
+        threads.append(th)
+    for th in threads:
+        th.start()
+    # 等待所有线程（barrier 内并发开始吞吐阶段）
+    for th in threads:
+        th.join()
+    ms = sorted(r["ms"] for r in results)
+
+    def pct(p):
+        if not ms:
+            return 0.0
+        idx = min(len(ms) - 1, int(round((p / 100.0) * (len(ms) - 1))))
+        return ms[idx]
+
+    ok_rows = [r for r in results if r["ok"]]
+    out = {
+        "ok": len(ok_rows) == conc,
+        "concurrency": conc,
+        "workId": work_id,
+        "partSize": part_size if any(r["mode"] == "multipart" for r in results) else 0,
+        "lifecycles": len(results),
+        "success": len(ok_rows),
+        "successSingle": sum(1 for r in ok_rows if r["mode"] == "single"),
+        "successMultipart": sum(1 for r in ok_rows if r["mode"] == "multipart"),
+        "errors": len(results) - len(ok_rows),
+        "http5xx": sum(r["http5xx"] for r in results),
+        "p50ms": round(pct(50), 1),
+        "p95ms": round(pct(95), 1),
+        "maxMs": round(ms[-1], 1) if ms else 0.0,
+        "failures": [r for r in results if not r["ok"]][:5],
+    }
+    return json_out(out)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", required=True)
     parser.add_argument("--runtime", required=True)
     parser.add_argument("--user", default="linjian")
     parser.add_argument("--dev-password", default=os.environ.get("YAJI_DEV_PASSWORD", ""))
+    parser.add_argument("--ca", default="", help="package 模式自签 CA 文件（显式证书校验）")
     parser.add_argument("--run-id", default="ar2")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
@@ -2327,7 +2971,15 @@ def main():
     p = sub.add_parser("info")
     p.set_defaults(func=cmd_info)
 
+    p = sub.add_parser("capacity")
+    p.add_argument("--concurrency", type=int, default=8)
+    p.add_argument("--part-size", type=int, default=5 << 20)
+    p.set_defaults(func=cmd_capacity)
+
     args = parser.parse_args()
+    global SSL_CTX
+    if args.ca:
+        SSL_CTX = ssl.create_default_context(cafile=args.ca)
     os.makedirs(args.runtime, exist_ok=True)
     if args.cmd != "bootstrap" and not os.path.exists(os.path.join(args.runtime, STATE_NAME)):
         raise SystemExit("state.json 不存在，先执行 bootstrap")

@@ -1,0 +1,63 @@
+
+## crash[S1] at=2026-12-03T14:57:21Z
+runtime=package-image container=yaji-gapkg-477e7fc8-app-1 dockerKillRc=0 stateRunning=false stateExitCode=137 healthzAfter=000
+restartPolicyBefore=unless-stopped restartPolicyDuringCrash=no（restart_yajid 恢复）
+--- docker logs tail ---
+time=2026-12-03T14:56:54.859Z level=WARN msg="YAJI_DEV_SEED=true：写入开发样例（仅本地开发）"
+time=2026-12-03T14:56:55.421Z level=INFO msg=开发样例已就绪 usersCreated=3 worksCreated=16 versionsCreated=19 skipped=0
+time=2026-12-03T14:56:55.422Z level=INFO msg=预览站已启动 addr=0.0.0.0:8089 baseUrl=https://localhost:61922 enabled=true
+time=2026-12-03T14:56:55.422Z level=INFO msg="统计聚合 worker 启动" interval=5m0s cleanupInterval=24h0m0s lookbackDays=7 eventRetentionDays=30 aggregateRetentionMonths=24
+time=2026-12-03T14:56:55.422Z level=INFO msg=雅集主站已启动 addr=0.0.0.0:8088 instance=yaji-gapkg-477e7fc8 mode=intranet previewEnabled=true webDist=""
+time=2026-12-03T14:56:55.451Z level=INFO msg=统计日聚合完成 startDay=2026-11-04 endDay=2026-12-03 workRows=4 versionRows=0 referrerRows=0 reconciled=0 reconcileSkipped=0
+time=2026-12-03T14:56:59.613Z level=INFO msg=http method=GET pattern=/ status=200 ms=6 requestId=req_tb2onj785iibmc93ki2g operationId=""
+time=2026-12-03T14:57:04.653Z level=INFO msg=http method=GET pattern=/ status=200 ms=5 requestId=req_6eiatdlf4nrfpg2s7kkg operationId=""
+time=2026-12-03T14:57:06.435Z level=INFO msg=http method=GET pattern=/ status=200 ms=4 requestId=req_pthb5j308p2ip5pqt320 operationId=""
+time=2026-12-03T14:57:06.556Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_o2q8f37kcedbmv6ksfn0 operationId=""
+time=2026-12-03T14:57:07.748Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_qtvfe3vub23743e0h3m0 operationId=""
+time=2026-12-03T14:57:09.676Z level=INFO msg=http method=GET pattern=/ status=200 ms=2 requestId=req_juu5krc01265t77nbdkg operationId=""
+time=2026-12-03T14:57:13.830Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_8i0qmbjqd7bplu07pga0 operationId=""
+time=2026-12-03T14:57:13.846Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_6qhndb0hq0q3mmvbf9f0 operationId=""
+time=2026-12-03T14:57:14.062Z level=INFO msg=http method=POST pattern=/ status=200 ms=74 requestId=req_1rccgbp0hg4m2brhjf20 operationId=""
+time=2026-12-03T14:57:14.716Z level=INFO msg=http method=GET pattern=/ status=200 ms=3 requestId=req_mh7ekcaubmj89frcekl0 operationId=""
+time=2026-12-03T14:57:15.491Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_nb8j13c84d6aail17i5g ownerId=usr_seedlinjian
+time=2026-12-03T14:57:15.520Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_amgqfs3cdk7u0tutdppg ownerId=usr_seedlinjian
+time=2026-12-03T14:57:15.549Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_mpir7ad3o5e0p88shspg ownerId=usr_seedlinjian
+time=2026-12-03T14:57:15.576Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_u2v7gevtr6k4m6lo0btg ownerId=usr_seedlinjian
+time=2026-12-03T14:57:16.430Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_3qvb3m855t2f9i009ehg ownerId=usr_seedlinjian
+time=2026-12-03T14:57:16.543Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_p757ngi0c32b6nvp380g ownerId=usr_seedlinjian
+time=2026-12-03T14:57:16.625Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_1peq51b7ljub163qhgu0 ownerId=usr_seedlinjian
+time=2026-12-03T14:57:16.706Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_4k5rv55vakko8rn4k5sg ownerId=usr_seedlinjian
+
+## restart[S1] at=2026-12-03T14:57:22Z
+runtime=package-image container=yaji-gapkg-477e7fc8-app-1 startRc=0 startedAt=2026-12-03T14:57:21.767042055Z startedBeforeCrash=2026-12-03T14:56:54.502834917Z restarted=1 healthz=200 instance=yaji-gapkg-477e7fc8 expectedInstance=yaji-gapkg-477e7fc8 migrationHead=19
+--- docker logs tail ---
+time=2026-12-03T14:56:55.421Z level=INFO msg=开发样例已就绪 usersCreated=3 worksCreated=16 versionsCreated=19 skipped=0
+time=2026-12-03T14:56:55.422Z level=INFO msg=预览站已启动 addr=0.0.0.0:8089 baseUrl=https://localhost:61922 enabled=true
+time=2026-12-03T14:56:55.422Z level=INFO msg="统计聚合 worker 启动" interval=5m0s cleanupInterval=24h0m0s lookbackDays=7 eventRetentionDays=30 aggregateRetentionMonths=24
+time=2026-12-03T14:56:55.422Z level=INFO msg=雅集主站已启动 addr=0.0.0.0:8088 instance=yaji-gapkg-477e7fc8 mode=intranet previewEnabled=true webDist=""
+time=2026-12-03T14:56:55.451Z level=INFO msg=统计日聚合完成 startDay=2026-11-04 endDay=2026-12-03 workRows=4 versionRows=0 referrerRows=0 reconciled=0 reconcileSkipped=0
+time=2026-12-03T14:56:59.613Z level=INFO msg=http method=GET pattern=/ status=200 ms=6 requestId=req_tb2onj785iibmc93ki2g operationId=""
+time=2026-12-03T14:57:04.653Z level=INFO msg=http method=GET pattern=/ status=200 ms=5 requestId=req_6eiatdlf4nrfpg2s7kkg operationId=""
+time=2026-12-03T14:57:06.435Z level=INFO msg=http method=GET pattern=/ status=200 ms=4 requestId=req_pthb5j308p2ip5pqt320 operationId=""
+time=2026-12-03T14:57:06.556Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_o2q8f37kcedbmv6ksfn0 operationId=""
+time=2026-12-03T14:57:07.748Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_qtvfe3vub23743e0h3m0 operationId=""
+time=2026-12-03T14:57:09.676Z level=INFO msg=http method=GET pattern=/ status=200 ms=2 requestId=req_juu5krc01265t77nbdkg operationId=""
+time=2026-12-03T14:57:13.830Z level=INFO msg=http method=GET pattern=/ status=200 ms=1 requestId=req_8i0qmbjqd7bplu07pga0 operationId=""
+time=2026-12-03T14:57:13.846Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_6qhndb0hq0q3mmvbf9f0 operationId=""
+time=2026-12-03T14:57:14.062Z level=INFO msg=http method=POST pattern=/ status=200 ms=74 requestId=req_1rccgbp0hg4m2brhjf20 operationId=""
+time=2026-12-03T14:57:14.716Z level=INFO msg=http method=GET pattern=/ status=200 ms=3 requestId=req_mh7ekcaubmj89frcekl0 operationId=""
+time=2026-12-03T14:57:15.491Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_nb8j13c84d6aail17i5g ownerId=usr_seedlinjian
+time=2026-12-03T14:57:15.520Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_amgqfs3cdk7u0tutdppg ownerId=usr_seedlinjian
+time=2026-12-03T14:57:15.549Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_mpir7ad3o5e0p88shspg ownerId=usr_seedlinjian
+time=2026-12-03T14:57:15.576Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_u2v7gevtr6k4m6lo0btg ownerId=usr_seedlinjian
+time=2026-12-03T14:57:16.430Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_3qvb3m855t2f9i009ehg ownerId=usr_seedlinjian
+time=2026-12-03T14:57:16.543Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_p757ngi0c32b6nvp380g ownerId=usr_seedlinjian
+time=2026-12-03T14:57:16.625Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_1peq51b7ljub163qhgu0 ownerId=usr_seedlinjian
+time=2026-12-03T14:57:16.706Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_4k5rv55vakko8rn4k5sg ownerId=usr_seedlinjian
+time=2026-12-03T14:57:21.832Z level=WARN msg="YAJI_DEV_SEED=true：写入开发样例（仅本地开发）"
+time=2026-12-03T14:57:21.846Z level=INFO msg=开发样例已就绪 usersCreated=0 worksCreated=0 versionsCreated=0 skipped=19
+time=2026-12-03T14:57:21.847Z level=INFO msg=预览站已启动 addr=0.0.0.0:8089 baseUrl=https://localhost:61922 enabled=true
+time=2026-12-03T14:57:21.847Z level=INFO msg="统计聚合 worker 启动" interval=5m0s cleanupInterval=24h0m0s lookbackDays=7 eventRetentionDays=30 aggregateRetentionMonths=24
+time=2026-12-03T14:57:21.847Z level=INFO msg=雅集主站已启动 addr=0.0.0.0:8088 instance=yaji-gapkg-477e7fc8 mode=intranet previewEnabled=true webDist=""
+time=2026-12-03T14:57:21.875Z level=INFO msg=统计日聚合完成 startDay=2026-11-04 endDay=2026-12-03 workRows=4 versionRows=0 referrerRows=0 reconciled=0 reconcileSkipped=0
+time=2026-12-03T14:57:22.387Z level=INFO msg=http method=GET pattern=/ status=200 ms=5 requestId=req_489vsfpjpkn3cs0bquu0 operationId=""

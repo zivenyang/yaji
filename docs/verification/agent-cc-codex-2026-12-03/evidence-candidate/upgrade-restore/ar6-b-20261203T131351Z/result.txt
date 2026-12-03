@@ -10,7 +10,8 @@
 ## 覆盖
 - 候选包安装 → seed + 200 作品基线；feature switch 默认关闭→启用→在途授权再关闭（probe 证据）。
 - 候选包 backup → 候选 restore 到全新 project；repo 快照核对；已迁移 head19 库拒绝旧镜像回滚。
-- restore-cutover `--schema head19 --expect-head 19` 负控+dry-run 零写+execute；head19 路径校验 0018 `upload_orphan_objects.claimed_at/claim_token` 与 0019 `notification_outbox.suppressed_at`/status 含 `suppressed` 约束（见 logs/cutover-execute.log 的“0017/0018/0019 标记齐全”）；授权核对（含缺 workId 与 owner mismatch 负控）；旧 Cookie/OAuth/票据/未完成上传/PUT 授权/停用/降权/审批撤销/下架/转私/关下载负控。
+- restore-cutover `--schema head19 --expect-head 19` 负控+dry-run 零写+execute；head19 路径校验 0018 `upload_orphan_objects.claimed_at/claim_token` 与 0019 `notification_outbox.suppressed_at`/status 含 `suppressed` 约束（见 logs/cutover-execute.log 的“0017/0018/0019 标记齐全”）；授权核对（含缺 workId 与 owner mismatch 负控）；旧 Cookie/OAuth/票据/未完成上传/PUT 授权/停用/降权/下架/转私/关下载负控。
+- 审批覆盖边界：本 run 仅构造 `approval_cancel`（pending→denied）；**未构造“审批已消费”（consumed/consumed_at）**。因此本 run 的 21/21 负控是“旧凭据/治理具体项”计数，不代表审批状态全矩阵；approval_consumed 由 task-10 新 run `ar6-b-20261203T145325Z`（同包/同 head19/新 run ID）补齐：该 run 负控 25/25，含 approval_cancel 与 approval_consumed 状态/重复 approve-deny 409/作品终态检查。
 
 ## 关键证据
 - commands.log；logs/（逐命令退出与输出）；identity*.txt；fixture-bulk.json；fixture-governance.json；post-backup-changes.json；changes.json；pre-cutover-rpo-gap.json；verify-snapshot.json；verify-auth.json；cutover-dryrun.json；cutover-report.json；dryrun-zero-write.txt；post-cutover-negative-controls.json；post-cutover-positive.json；rpo-rto.json；redaction-scan.txt；cleanup-check.txt。

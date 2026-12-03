@@ -1,0 +1,29 @@
+{
+  "dryRun": false,
+  "now": "2026-12-03T14:55:45.023880885Z",
+  "grace": "24h0m0s",
+  "expiredSessions": {
+    "enabled": true,
+    "candidates": 0,
+    "deleted": 0,
+    "failed": 0
+  },
+  "consumedReceipts": {
+    "enabled": true,
+    "candidates": 0,
+    "deleted": 0,
+    "failed": 0
+  },
+  "uploadGrants": {
+    "enabled": true,
+    "candidates": 0,
+    "deleted": 0,
+    "failed": 0
+  },
+  "orphanObjects": {
+    "enabled": true,
+    "candidates": 1,
+    "deleted": 1,
+    "failed": 0
+  }
+}

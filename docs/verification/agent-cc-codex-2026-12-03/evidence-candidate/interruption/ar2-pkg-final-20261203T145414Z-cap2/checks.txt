@@ -1,0 +1,12 @@
+PASS  AR2-IMG-APP-ID  运行 app 容器 image ID 与包 images.manifest.tsv 一致
+PASS  AR2-IMG-FRONTEND-ID  运行 frontend 容器 image ID 与包 images.manifest.tsv 一致
+PASS  AR2-PKG-VERSION  包 VERSION 绑定（version/git_commit/git_dirty）
+PASS  AR2-PKG-ARCHIVE-SHA  发行包 archive SHA-256 绑定
+PASS  AR2-MIGRATION-HEAD  实际镜像数据库迁移 head=19
+PASS  AR2-TLS-HEALTH  TLS 入口 healthz=200 且实例 ID 匹配
+FAIL  AR2-CAP-01  8 并发混合生命周期全部成功、错误率 0、HTTP 5xx=0（harnessExit=0 ok=False success=0 errors=8 http5xx=0）
+PASS  AR2-CAP-02  实际镜像容量 smoke p95 ≤ 15000ms（本机保守阈值）
+FAIL  AR2-CAP-03  app 容器 RSS 峰值已采样且 ≤ 2048MiB（docker stats 1s 采样）（rssPeakMiB=0.0 samples=0）
+FAIL  AR2-CAP-04  混合并发分项：4 单包 + 4 个 4 片生命周期均成功（successSingle=0 successMultipart=0）
+PASS  AR2-SECRET-SCAN  证据目录通用凭据模式扫描无残留
+PASS  SEC-LEAK  证据目录无运行时 secret 泄漏

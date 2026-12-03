@@ -1,0 +1,22 @@
+# AR-6 恢复/切流隔离演练结果（candidate / b-20261203T145325Z）
+
+- 结论：**PASS**（详见各证据文件；无 FAIL 才写 PASS）
+- 证据目录：新 run ID，未覆盖旧证据；只含脱敏 ID/HTTP 码/计数/耗时。
+- 包：`dist/yaji-release-0.2.0-rc2.20261203-arm64`（VERSION=0.2.0-rc2.20261203，compose_sha256=5815cb3a4edead38922c6f78d8fa78f8e7ab46afb713cc4f5f42806a235460fe，git_commit=acee7b8e1cce692f7e7c537a6bbf78689f88fbfa）
+- 隔离 project：source=`yaji-ar6b-src-9ead9b` restore=`yaji-ar6b-rest-b3e5f6`
+- 运行时：`date -u` 2026-12-03T14:57:01Z；未触碰 yaji-ga/生产数据；/tmp/relh/oldfull 只读。
+
+## 覆盖
+- 候选包安装 → seed + 200 作品基线；feature switch 默认关闭→启用→在途授权再关闭（probe 证据）。
+- 候选包 backup → 候选 restore 到全新 project；repo 快照核对；已迁移 head19 库拒绝旧镜像回滚。
+- restore-cutover --schema head19 负控+dry-run 零写+execute；授权核对（含缺 workId/owner mismatch 负控）；旧 Cookie/OAuth/票据/PUT 授权/治理负控。
+- 审批状态分别覆盖：approval_cancel（pending→denied，不复活）与 approval_consumed（真实 API approve 执行成功→status=consumed/consumed_at 非空；恢复+cutover 后仍 consumed，重复 approve/deny=409 approval_consumed，保留可观测作品终态）。
+
+## 关键证据
+- commands.log；logs/（逐命令退出与输出）；identity*.txt；fixture-bulk.json；fixture-governance.json；post-backup-changes.json；changes.json；pre-cutover-rpo-gap.json；verify-snapshot.json；verify-auth.json；cutover-dryrun.json；cutover-report.json；dryrun-zero-write.txt；post-cutover-negative-controls.json；post-cutover-positive.json；rpo-rto.json；redaction-scan.txt；cleanup-check.txt。
+
+## NOTE
+- head16 旧包冻结 verifier 仍按 `order by id limit 1` 选私有作品，因此 A 路径传入 fixture 账号**备份前正常登录**的 Cookie（备份内真实会话，非 DB 注入）；新候选包 restore.sh 已只读快照自动核对、不读取 owner Cookie，repo 新核对也不读取任何 Cookie。
+- 审批覆盖口径：approval_cancel 与 approval_consumed 分别实测；旧凭据/治理负控的项数是具体检查项集合，不代表审批状态全矩阵。注册权限收窄未单独构造，按 NOTE 保留，不写成 PASS。
+- 200 作品/200 版本是**隔离基线**，不是目标容量承诺；RPO/RTO 为本次宿主机实测，不含人工审批时间。
+- 结果不明的旧操作只登记不重做；备份后业务写入按 RPO 记为丢失项，未自动补做。

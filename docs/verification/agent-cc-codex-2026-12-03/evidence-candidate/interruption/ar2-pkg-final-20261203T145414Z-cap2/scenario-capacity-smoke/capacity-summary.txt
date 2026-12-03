@@ -1,0 +1,5 @@
+harnessExit=0
+ok=False success=0/8 errors=8 http5xx=0
+successSingle=0 successMultipart=0
+p95ms=115.8 rssPeakMiB=0.0
+rssSampleCount=0

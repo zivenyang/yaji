@@ -1,0 +1,50 @@
+# AR-6 恢复/切流隔离演练结果（candidate / b-20261203T144852Z）
+
+- 结论：**FAIL/BLOCKED**（退出码 1；未完成部分不得写成 PASS）
+- 包：`dist/yaji-release-0.2.0-rc2.20261203-arm64`（VERSION=0.2.0-rc2.20261203）
+- 隔离 project：source=`yaji-ar6b-src-70cdd2` restore=`yaji-ar6b-rest-30957b`
+- 失败现场：compose project 已由 trap 清理；日志保留在 logs/。
+
+## 最近命令日志
+```
+[2026-12-03T14:52:13Z] bash /Users/yangziwen/workspace/git/zivenyang/yaji/deploy/release/restore-cutover.sh --env /tmp/ar6-drill-b-20261203T144852Z/restore.env --project yaji-ar6b-rest-30957b --backup /tmp/ar6-drill-b-20261203T144852Z/bad-backup --schema head19 --changes /tmp/ar6-drill-b-20261203T144852Z/changes.json
+PASS  neg-unknown-head：按预期拒绝（非零退出）
+[2026-12-03T14:52:14Z] bash /Users/yangziwen/workspace/git/zivenyang/yaji/deploy/release/restore-cutover.sh --env /tmp/ar6-drill-b-20261203T144852Z/restore.env --project yaji-ar6b-rest-30957b --backup /tmp/ar6-drill-b-20261203T144852Z/bad-backup --schema head19 --changes /tmp/ar6-drill-b-20261203T144852Z/changes.json
+PASS  neg-backup-sha：按预期拒绝（非零退出）
+[2026-12-03T14:52:14Z] bash /Users/yangziwen/workspace/git/zivenyang/yaji/deploy/release/restore-cutover.sh --env /tmp/ar6-drill-b-20261203T144852Z/restore.env --project yaji-ar6b-rest-30957b --backup /tmp/ar6-drill-b-20261203T144852Z/backup --schema head19
+PASS  neg-missing-changes：按预期拒绝（非零退出）
+[2026-12-03T14:52:14Z] bash /Users/yangziwen/workspace/git/zivenyang/yaji/deploy/release/restore-cutover.sh --env /tmp/ar6-drill-b-20261203T144852Z/restore.env --project yaji-ar6b-rest-30957b --backup /tmp/ar6-drill-b-20261203T144852Z/backup --schema head19 --changes /tmp/ar6-drill-b-20261203T144852Z/changes-missing-records.json
+PASS  neg-missing-records：按预期拒绝（非零退出）
+[2026-12-03T14:52:15Z] bash /Users/yangziwen/workspace/git/zivenyang/yaji/deploy/release/restore-cutover.sh --env /tmp/ar6-drill-b-20261203T144852Z/restore.env --project yaji-ar6b-rest-30957b --backup /tmp/ar6-drill-b-20261203T144852Z/backup --schema head19 --changes /tmp/ar6-drill-b-20261203T144852Z/changes-zero.json --json-report /Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-b-20261203T144852Z/cutover-dryrun-zerochanges.json
+PASS  cutover-dryrun-zerochanges（exit 0）
+[2026-12-03T14:52:16Z] bash /Users/yangziwen/workspace/git/zivenyang/yaji/deploy/release/restore-cutover.sh --env /tmp/ar6-drill-b-20261203T144852Z/source.env --project yaji-ar6b-src-70cdd2 --backup /tmp/ar6-drill-b-20261203T144852Z/backup --schema head19 --changes /tmp/ar6-drill-b-20261203T144852Z/changes.json
+PASS  neg-wrong-project：按预期拒绝（非零退出）
+[2026-12-03T14:52:17Z] bash /Users/yangziwen/workspace/git/zivenyang/yaji/deploy/release/restore-cutover.sh --env /tmp/ar6-drill-b-20261203T144852Z/restore.env --project yaji-ar6b-rest-30957b --backup /tmp/ar6-drill-b-20261203T144852Z/backup --schema head19 --changes /tmp/ar6-drill-b-20261203T144852Z/changes.json --expected-instance wrong-instance
+PASS  neg-wrong-instance：按预期拒绝（非零退出）
+[2026-12-03T14:52:17Z] bash /Users/yangziwen/workspace/git/zivenyang/yaji/deploy/release/restore-cutover.sh --env /tmp/ar6-drill-b-20261203T144852Z/restore.env --project yaji-ar6b-rest-30957b --backup /tmp/ar6-drill-b-20261203T144852Z/backup --schema head16 --changes /tmp/ar6-drill-b-20261203T144852Z/changes.json
+PASS  neg-schema-mismatch：按预期拒绝（非零退出）
+[2026-12-03T14:52:17Z] bash /Users/yangziwen/workspace/git/zivenyang/yaji/deploy/release/restore-cutover.sh --env /tmp/ar6-drill-b-20261203T144852Z/restore.env --project yaji-ar6b-rest-30957b --backup /tmp/ar6-drill-b-20261203T144852Z/backup --schema head19 --changes /tmp/ar6-drill-b-20261203T144852Z/changes.json --json-report /Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-b-20261203T144852Z/cutover-dryrun.json
+PASS  cutover-dryrun（exit 0）
+PASS  dry-run 零写（写入相关表计数/审计签名不变：9/8/6/2/2/7/1245）
+[2026-12-03T14:52:19Z] bash /Users/yangziwen/workspace/git/zivenyang/yaji/deploy/release/restore-cutover.sh --env /tmp/ar6-drill-b-20261203T144852Z/restore.env --project yaji-ar6b-rest-30957b --backup /tmp/ar6-drill-b-20261203T144852Z/backup --schema auto --changes /tmp/ar6-drill-b-20261203T144852Z/changes.json --json-report /Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-b-20261203T144852Z/cutover-dryrun-auto.json
+PASS  cutover-dryrun-auto（exit 0）
+PASS  dry-run --schema auto 零写（head=head19）
+[2026-12-03T14:52:20Z] bash /Users/yangziwen/workspace/git/zivenyang/yaji/deploy/release/restore-cutover.sh --env /tmp/ar6-drill-b-20261203T144852Z/restore.env --project yaji-ar6b-rest-30957b --backup /tmp/ar6-drill-b-20261203T144852Z/backup --schema head19 --expect-head 19 --changes /tmp/ar6-drill-b-20261203T144852Z/changes.json --execute --json-report /Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-b-20261203T144852Z/cutover-report.json
+PASS  cutover-execute（exit 0）
+[2026-12-03T14:52:22Z] bash /Users/yangziwen/workspace/git/zivenyang/yaji/scripts/verify-restore.sh --env /tmp/ar6-drill-b-20261203T144852Z/restore.env --project yaji-ar6b-rest-30957b --backup /tmp/ar6-drill-b-20261203T144852Z/backup --compose dist/yaji-release-0.2.0-rc2.20261203-arm64/docker-compose.yml --auth-verify --private-work-id wk_r05p90ohqbb675ufr4g0 --owner-id usr_seedlinjian --login-user linjian --login-password-file /tmp/ar6-drill-b-20261203T144852Z/login-password.txt --json --report /Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-b-20261203T144852Z/verify-auth.json
+PASS  verify-auth（exit 0）
+[2026-12-03T14:52:24Z] bash /Users/yangziwen/workspace/git/zivenyang/yaji/scripts/verify-restore.sh --env /tmp/ar6-drill-b-20261203T144852Z/restore.env --project yaji-ar6b-rest-30957b --backup /tmp/ar6-drill-b-20261203T144852Z/backup --compose dist/yaji-release-0.2.0-rc2.20261203-arm64/docker-compose.yml --auth-verify --login-user linjian --login-password-file /tmp/ar6-drill-b-20261203T144852Z/login-password.txt
+PASS  verify-auth-missing-id：按预期拒绝（非零退出）
+[2026-12-03T14:52:24Z] bash /Users/yangziwen/workspace/git/zivenyang/yaji/scripts/verify-restore.sh --env /tmp/ar6-drill-b-20261203T144852Z/restore.env --project yaji-ar6b-rest-30957b --backup /tmp/ar6-drill-b-20261203T144852Z/backup --compose dist/yaji-release-0.2.0-rc2.20261203-arm64/docker-compose.yml --auth-verify --private-work-id wk_r05p90ohqbb675ufr4g0 --owner-id usr_ar6wrongowner --login-user linjian --login-password-file /tmp/ar6-drill-b-20261203T144852Z/login-password.txt
+PASS  verify-auth-wrong-owner：按预期拒绝（非零退出）
+[2026-12-03T14:52:25Z] bash dist/yaji-release-0.2.0-rc2.20261203-arm64/verify-install.sh --env /tmp/ar6-drill-b-20261203T144852Z/restore.env --project yaji-ar6b-rest-30957b
+PASS  verify-install-after-cutover（exit 0）
+[2026-12-03T14:52:26Z] python3 /Users/yangziwen/workspace/git/zivenyang/yaji/scripts/d3-http-probe.py negative --meta /tmp/ar6-drill-b-20261203T144852Z/probe-meta.json --env /tmp/ar6-drill-b-20261203T144852Z/restore.env --side restore --state /tmp/ar6-drill-b-20261203T144852Z/probe-state.json --evidence /Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-b-20261203T144852Z --repo /Users/yangziwen/workspace/git/zivenyang/yaji
+[2026-12-03T14:52:26.425488Z] d3-http-probe negative side=restore pass=10 fail=0 evidence=docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-b-20261203T144852Z/revocation/negative.json
+PASS  probe-negative（exit 0）
+[2026-12-03T14:52:26Z] python3 /Users/yangziwen/workspace/git/zivenyang/yaji/scripts/d3-http-probe.py positive --meta /tmp/ar6-drill-b-20261203T144852Z/probe-meta.json --env /tmp/ar6-drill-b-20261203T144852Z/restore.env --side restore --state /tmp/ar6-drill-b-20261203T144852Z/probe-state.json --evidence /Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-b-20261203T144852Z --repo /Users/yangziwen/workspace/git/zivenyang/yaji
+[2026-12-03T14:52:26.635976Z] d3-http-probe positive side=restore pass=8 fail=0 evidence=docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-b-20261203T144852Z/revocation/positive.json
+PASS  probe-positive（exit 0）
+[2026-12-03T14:52:26Z] python3 /Users/yangziwen/workspace/git/zivenyang/yaji/deploy/release/ar6-fixture.py negative --env /tmp/ar6-drill-b-20261203T144852Z/restore.env --state /tmp/ar6-drill-b-20261203T144852Z/state.json --evidence /Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-b-20261203T144852Z
+FAIL  fixture-negative（非零退出，见 logs/fixture-negative.log）
+```

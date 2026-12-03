@@ -1,0 +1,1 @@
+{"concurrency": 8, "errors": 0, "failures": [], "http5xx": 0, "lifecycles": 8, "maxMs": 1457.5, "ok": true, "p50ms": 1192.3, "p95ms": 1457.5, "partSize": 5242880, "success": 8, "successMultipart": 4, "successSingle": 4, "workId": "wk_ui6rg01i5nrth1hhr5ag"}

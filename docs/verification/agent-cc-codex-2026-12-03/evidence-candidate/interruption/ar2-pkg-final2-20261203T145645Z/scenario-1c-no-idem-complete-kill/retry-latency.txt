@@ -1,0 +1,8 @@
+staleCompletionId=ucm_8d30ik83lipq9map4q8g
+newCompletionId=ucm_41o0k7fers1n19glk1h0
+retryElapsedMs=83
+retryIsError=False
+retryStatus=uploaded
+uploadRowAfterRetry=uploaded|ucm_41o0k7fers1n19glk1h0
+startupReleaseLogCount=0->1
+note=retryElapsedMs 为 complete 调用耗时（不含重启等待）；重启后未等待租约到期即重试

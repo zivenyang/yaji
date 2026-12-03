@@ -1,0 +1,18 @@
+ M deploy/release/ar6-fixture.py
+ M docs/verification/agent-cc-codex-2026-12-03/CANDIDATE-VERIFICATION.md
+ M docs/verification/agent-cc-codex-2026-12-03/GA-CLOSEOUT-REPORT.md
+ M docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-b-20261203T131351Z/result.txt
+ M scripts/ar6-restore-drill.sh
+ M scripts/interruption-ar2.sh
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/interruption/ar2-pkg-final-20261203T145414Z-cap/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/interruption/ar2-pkg-final-20261203T145414Z-cap2/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/interruption/ar2-pkg-final-20261203T145414Z-cap3/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/interruption/ar2-pkg-full-20261203T145229Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/interruption/ar2pkg-smoke-20261203T145138Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-b-20261203T144852Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-b-20261203T145325Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-ga-closeout/ar1tls-20261203T144802Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-ga-closeout/ar2-pkg-final-20261203T145414Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-ga-closeout/ar2-pkg-full-20261203T145229Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-ga-closeout/ar2pkg-smoke-20261203T145138Z/
+?? scripts/ga-closeout/ar1-tls-negatives.sh

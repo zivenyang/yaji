@@ -27,3 +27,8 @@
 head19 新 RC（acee7b8）首次尝试：`ar6-b-20261203T131026Z` 在候选 restore 时仍传
 `--owner-cookie-file`，新包已移除该参数而 fail-closed 拒绝（exit 2）。已按新包行为改为
 只读快照自动核对、不再传 owner cookie；重跑 `../ar6-b-20261203T131351Z/` PASS。
+
+task-10 已消费审批负控调试：`ar6-b-20261203T144852Z` 首次加入 consumed 审批后，
+负控响应体错误码按顶层 `code` 解析而实际为 `{"error":{"code":...}}`，且作品可见性
+读取未解 `work` 包；3 项 FAIL 后修正 fixture（仅解析层），重跑
+`../ar6-b-20261203T145325Z/` PASS（负控 25/25，含 approval_cancel 与 approval_consumed）。

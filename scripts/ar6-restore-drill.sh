@@ -1082,14 +1082,16 @@ write_result() { # <verdict>
       echo "## 覆盖"
       echo "- 候选包安装 → seed + 200 作品基线；feature switch 默认关闭→启用→在途授权再关闭（probe 证据）。"
       echo "- 候选包 backup → 候选 restore 到全新 project；repo 快照核对；已迁移 head${CANDIDATE_HEAD} 库拒绝旧镜像回滚。"
-      echo "- restore-cutover --schema head${CANDIDATE_HEAD} 负控+dry-run 零写+execute；授权核对；旧 Cookie/OAuth/票据/PUT 授权/治理负控。"
+      echo "- restore-cutover --schema head${CANDIDATE_HEAD} 负控+dry-run 零写+execute；授权核对（含缺 workId/owner mismatch 负控）；旧 Cookie/OAuth/票据/PUT 授权/治理负控。"
+      echo "- 审批状态分别覆盖：approval_cancel（pending→denied，不复活）与 approval_consumed（真实 API approve 执行成功→status=consumed/consumed_at 非空；恢复+cutover 后仍 consumed，重复 approve/deny=409 approval_consumed，保留可观测作品终态）。"
     fi
     echo
     echo "## 关键证据"
     echo "- commands.log；logs/（逐命令退出与输出）；identity*.txt；fixture-bulk.json；fixture-governance.json；post-backup-changes.json；changes.json；pre-cutover-rpo-gap.json；verify-snapshot.json；verify-auth.json；cutover-dryrun.json；cutover-report.json；dryrun-zero-write.txt；post-cutover-negative-controls.json；post-cutover-positive.json；rpo-rto.json；redaction-scan.txt；cleanup-check.txt。"
     echo
     echo "## NOTE"
-    echo "- 冻结的旧包/候选包 restore.sh 内置 verifier 仍按 \`order by id limit 1\` 选私有作品，因此 A/B 主恢复路径传入的是 fixture 账号**备份前正常登录**的 Cookie（备份内真实会话，非 DB 注入）；repo 新脚本的自动核对已不再读取任何 owner Cookie。"
+    echo "- head16 旧包冻结 verifier 仍按 \`order by id limit 1\` 选私有作品，因此 A 路径传入 fixture 账号**备份前正常登录**的 Cookie（备份内真实会话，非 DB 注入）；新候选包 restore.sh 已只读快照自动核对、不读取 owner Cookie，repo 新核对也不读取任何 Cookie。"
+    echo "- 审批覆盖口径：approval_cancel 与 approval_consumed 分别实测；旧凭据/治理负控的项数是具体检查项集合，不代表审批状态全矩阵。注册权限收窄未单独构造，按 NOTE 保留，不写成 PASS。"
     echo "- 200 作品/200 版本是**隔离基线**，不是目标容量承诺；RPO/RTO 为本次宿主机实测，不含人工审批时间。"
     echo "- 结果不明的旧操作只登记不重做；备份后业务写入按 RPO 记为丢失项，未自动补做。"
   } >"$EVID/result.txt"

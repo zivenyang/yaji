@@ -1,0 +1,71 @@
+
+### db-write install-trigger-functions rc=0 at=2026-12-03T14:53:17Z
+--sql--
+create or replace function yaji_ar2_reject_consume() returns trigger language plpgsql as 'begin raise exception ''yaji_ar2 injected consume failure''; return new; end';
+     create or replace function yaji_ar2_sleep_used() returns trigger language plpgsql as 'begin perform pg_sleep(8); return new; end';
+     create or replace function yaji_ar2_sleep_claim() returns trigger language plpgsql as 'begin perform pg_sleep(4); return new; end';
+     create or replace function yaji_ar2_sleep_uploaded() returns trigger language plpgsql as 'begin perform pg_sleep(8); return new; end'
+--out--
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+
+### db-write install-sleep-used-trigger rc=0 at=2026-12-03T14:53:17Z
+--sql--
+drop trigger if exists yaji_ar2_sleep_used on uploads;
+     create trigger yaji_ar2_sleep_used before update on uploads for each row
+     when (old.id = 'up_ad1nupom0tk460iqic1g' and old.status = 'uploaded' and new.status = 'used')
+     execute function yaji_ar2_sleep_used()
+--out--
+NOTICE:  trigger "yaji_ar2_sleep_used" for relation "uploads" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+
+### fact consume-backend-pid rc=0 at=2026-12-03T14:53:19Z
+--sql--
+select pid from pg_stat_activity where datname=current_database() and state='active' and query like '%set status=''used''%' and pid<>pg_backend_pid() limit 1
+--rows--
+379
+
+### db-write terminate-consume-backend rc=0 at=2026-12-03T14:53:19Z
+--sql--
+select pg_terminate_backend(379)
+--out--
+t
+
+### fact versions-after-disconnect rc=0 at=2026-12-03T14:53:19Z
+--sql--
+select count(*) from work_versions where work_id='wk_ah8ufk4k649rmar97410'
+--rows--
+0
+
+### fact upload-after-disconnect rc=0 at=2026-12-03T14:53:19Z
+--sql--
+select status from uploads where id='up_ad1nupom0tk460iqic1g'
+--rows--
+uploaded
+
+### fact idem-rows-after-disconnect rc=0 at=2026-12-03T14:53:19Z
+--sql--
+select count(*) from idempotency_keys where key='ar2-ar2-pkg-full-20261203T145229Z-s2b-version'
+--rows--
+0
+
+### db-write drop-sleep-used-trigger rc=0 at=2026-12-03T14:53:20Z
+--sql--
+drop trigger if exists yaji_ar2_sleep_used on uploads
+--out--
+DROP TRIGGER
+
+### fact versions-after-retry rc=0 at=2026-12-03T14:53:20Z
+--sql--
+select count(*) from work_versions where work_id='wk_ah8ufk4k649rmar97410'
+--rows--
+1
+
+### fact consumption-after-retry rc=0 at=2026-12-03T14:53:20Z
+--sql--
+select status||'|'||coalesce(consumed_version_id,'') from uploads where id='up_ad1nupom0tk460iqic1g'
+--rows--
+used|ver_ecg5harmcefukvotnks0

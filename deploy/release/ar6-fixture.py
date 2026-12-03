@@ -429,6 +429,37 @@ def mode_governance(d):
                 st_vis in (200, 202) and bool(approval_id),
                 "publish=%s public=%s status=%s approval=%s" % (
                     st_pub, st_vis, pending["status"], approval_id or "missing"))
+    # 2b) 已消费审批 fixture：manual 发起首次公开审批 → 管理员真实 API approve
+    #     （审批执行成功后状态 consumed、consumed_at 非空）。备份→恢复→cutover 后
+    #     必须仍为 consumed，再次 approve/deny 必须 409 approval_consumed。
+    consumed_approval = {}
+    cons, err = d.create_work_and_version(web, "AR6 已消费审批作品",
+                                          b"# AR6 consumed approval fixture\n")
+    if err:
+        d.check("GOV.consumed_approval", "已消费审批作品创建", False, err)
+    else:
+        st_pub, _pub, _ = d.publish(web, cons["workId"], cons["versionId"])
+        st_vis, vis, _ = web.json("PATCH", "/api/works/" + cons["workId"], {"visibility": "public"},
+                                  {"X-CSRF-Token": web.csrf()})
+        cid = vis.get("approvalId", "") if isinstance(vis, dict) else ""
+        if not cid:
+            d.check("GOV.consumed_approval", "已消费审批发起", False,
+                    "publish=%s public=%s approval=missing" % (st_pub, st_vis))
+        else:
+            st_ap, adoc, _ = d.approve(admin, cid, "AR-6 已消费审批 fixture：批准并消费")
+            row = d.psql("select status||'|'||coalesce(extract(epoch from consumed_at)::text,'') "
+                         "from approvals where id='%s'" % cid)
+            parts = row.split("|", 1)
+            status = parts[0] if parts else ""
+            consumed_epoch = parts[1] if len(parts) > 1 else ""
+            consumed_approval = {"approvalId": cid, "workId": cons["workId"],
+                                 "versionId": cons["versionId"], "approveHttp": st_ap,
+                                 "status": status, "consumedAtPresent": bool(consumed_epoch),
+                                 "requestHttp": st_vis}
+            d.check("GOV.consumed_approval", "manual 审批经真实 API 批准并消费",
+                    st_ap == 200 and status == "consumed" and bool(consumed_epoch),
+                    "approve=%s status=%s consumed_at=%s" % (
+                        st_ap, status, "present" if consumed_epoch else "missing"))
     # 3) 下载/预览票据（选择未被后续治理变更的 public 作品 citywalk，确保撤销负控不混入
     #    “版本已撤回”的 404；票据由 owner linjian 正常登录签发）
     tickets = {}
@@ -499,6 +530,7 @@ def mode_governance(d):
     d.state["privateWorkId"] = privates[0] if privates else ""
     d.state["privateOwnerId"] = d.psql("select owner_id from works where id='%s'" % d.state["privateWorkId"]) if privates else ""
     d.state["pendingApproval"] = pending
+    d.state["consumedApproval"] = consumed_approval
     d.state["tickets"] = tickets
     d.state["pendingUpload"] = pending_upload
     d.state["oauth"] = {"instance": inst_tok, "mcp": mcp_tok, "code": code}
@@ -512,6 +544,7 @@ def mode_governance(d):
         "privateWorkId": d.state["privateWorkId"], "privateOwnerId": d.state["privateOwnerId"],
         "privateCount": int(priv_count),
         "pendingApprovalId": pending.get("approvalId", ""),
+        "consumedApproval": consumed_approval,
         "tickets": {k: {"http": v["http"], "issued": bool(v["url"])} for k, v in tickets.items()},
         "pendingUpload": bool(pending_upload["uploadId"]),
         "oauthIssued": bool(inst_tok.get("access_token")) and bool(mcp_tok.get("access_token")),
@@ -765,8 +798,44 @@ def mode_negative(d):
         if appr:
             st, doc, _ = admin_new.json("GET", "/api/approvals/" + appr)
             status = doc.get("status") if isinstance(doc, dict) else ""
-            chk("NEG.approval", "旧待审批状态=denied（不复活）", st == 200 and status == "denied",
-                "HTTP %s status=%s" % (st, status))
+            chk("NEG.approval_cancel", "旧待审批经 approval_cancel 后=denied（不复活）",
+                st == 200 and status == "denied", "HTTP %s status=%s" % (st, status))
+        ca = d.state.get("consumedApproval") or {}
+        cid = ca.get("approvalId", "")
+        if cid:
+            row = d.psql("select status||'|'||coalesce(extract(epoch from consumed_at)::text,'') "
+                         "from approvals where id='%s'" % cid)
+            parts = row.split("|", 1)
+            cstatus = parts[0] if parts else ""
+            cconsumed = parts[1] if len(parts) > 1 else ""
+            chk("NEG.approval_consumed_state",
+                "备份前已消费审批恢复/切流后仍=consumed 且 consumed_at 非空",
+                cstatus == "consumed" and bool(cconsumed),
+                "status=%s consumed_at=%s" % (cstatus, "present" if cconsumed else "missing"))
+            st, doc, _ = admin_new.json("POST", "/api/approvals/%s/approve" % cid,
+                                        {"reason": "AR-6 已消费审批重复 approve 负控"},
+                                        {"X-CSRF-Token": admin_new.csrf()})
+            code = ""
+            if isinstance(doc, dict):
+                code = (doc.get("error") or {}).get("code", "") if isinstance(doc.get("error"), dict) else doc.get("code", "")
+            chk("NEG.approval_consumed_reapprove",
+                "已消费审批再次 approve=409 approval_consumed（不复活可执行）",
+                st == 409 and code == "approval_consumed", "HTTP %s code=%s" % (st, code))
+            st, doc, _ = admin_new.json("POST", "/api/approvals/%s/deny" % cid,
+                                        {"reason": "AR-6 已消费审批重复 deny 负控"},
+                                        {"X-CSRF-Token": admin_new.csrf()})
+            code = ""
+            if isinstance(doc, dict):
+                code = (doc.get("error") or {}).get("code", "") if isinstance(doc.get("error"), dict) else doc.get("code", "")
+            chk("NEG.approval_consumed_deny",
+                "已消费审批再次 deny=409 approval_consumed（不改变终态）",
+                st == 409 and code == "approval_consumed", "HTTP %s code=%s" % (st, code))
+            stw, wdoc, _ = HTTP(d.base).json("GET", "/api/works/" + ca.get("workId", ""))
+            wobj = wdoc.get("work") if isinstance(wdoc, dict) and isinstance(wdoc.get("work"), dict) else wdoc
+            wvis = wobj.get("visibility") if isinstance(wobj, dict) else ""
+            chk("NEG.approval_consumed_work_state",
+                "已消费审批对应作品保持公开（未重复执行/回退 pending）",
+                stw == 200 and wvis == "public", "HTTP %s visibility=%s" % (stw, wvis))
     # 6) 已发布公开内容不受影响（新匿名读取）
     st = HTTP(d.base).json("GET", "/api/works/wk_seedcitywalk")[0]
     chk("NEG.published_unaffected", "未治理的已发布公开作品匿名 200", st == 200, "HTTP %s" % st)

@@ -1,0 +1,44 @@
+{
+  "mode": "on",
+  "checkedAt": "2026-12-03T14:55:09.553297Z",
+  "checks": [
+    {
+      "id": "ON.1",
+      "desc": "开关开启后 tools/list 暴露 yaji_issue_upload_grant",
+      "result": "PASS",
+      "detail": "tools=55"
+    },
+    {
+      "id": "ON.2",
+      "desc": "开关开启后 put_grant 会话创建成功",
+      "result": "PASS",
+      "detail": "transferMode=put_grant"
+    },
+    {
+      "id": "ON.3",
+      "desc": "PUT 授权签发成功（敏感返回不落证据）",
+      "result": "PASS",
+      "detail": "code=ok"
+    },
+    {
+      "id": "ON.4a",
+      "desc": "经明文 frontend 的 ingress 被拒（insecure_transport，符合契约）",
+      "result": "PASS",
+      "detail": "HTTP 403"
+    },
+    {
+      "id": "ON.4b",
+      "desc": "真实 TLS 反代下 PUT 授权最小正控：字节写入被接受",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "ON.5",
+      "desc": "上传状态可读（写入后 pending/已收片）",
+      "result": "PASS",
+      "detail": "code=ok"
+    }
+  ],
+  "pass": 6,
+  "fail": 0
+}
