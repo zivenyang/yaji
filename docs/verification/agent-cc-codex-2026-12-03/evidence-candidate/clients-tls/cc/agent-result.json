@@ -1,0 +1,26 @@
+{
+  "client": "cc",
+  "username": "linjian",
+  "workId": "wk_amtrkk65kmp81tdsm8a0",
+  "slug": "agent-tls-e2e-cc-20261203t062503z",
+  "versionV100": "ver_lvh6ma23l3tt3h7mapa0",
+  "uploadIdSingle": "up_93n7n7u44epk4d3cq5bg",
+  "versionV101": "ver_834ipjlpml5h9lsrs9j0",
+  "uploadIdMultipart": "up_lfdemumdcstave0veo70",
+  "partCount": 4,
+  "partSha256": [
+    "85d48966ff703a646d7e97dfe8130aaa0a5a7bc1991281f4ad497b2a29aee083",
+    "b7308eaac7b0fd327218b50d030acc95de390d1b7510d54bc0fd10fe8fb95ff1",
+    "457f849b606c81e6faa908af40a58de1ee3f986cc889ede09de1f33de6fed1a9",
+    "74d570a85f6c89b99f707986133783e6197a4a0e54d8ae154164f3e8ddb84885"
+  ],
+  "issueNumber": 1,
+  "fixedVersionId": "ver_834ipjlpml5h9lsrs9j0",
+  "issueStateAfterResolve": "closed",
+  "downloadUrl": "https://127.0.0.1:65326/api/packages/linjian/agent-tls-e2e-cc-20261203t062503z/1.0.0/dist",
+  "downloadSha256Expected": "sha256:3d7f4e4a8e501620e4c677ffb0ca2004130e152ffdd4c124a2ef22bd2991f1ca",
+  "downloadSha256Actual": "3d7f4e4a8e501620e4c677ffb0ca2004130e152ffdd4c124a2ef22bd2991f1ca",
+  "downloadSize": 1345,
+  "blockedStep": null,
+  "notes": "全部步骤完成。单包 ZIP 1684B/sha256 34edf6b5… 走 single put_grant（HTTP 200）；分片包 18877061B/sha256 a6cb09d5… 分 4 片（5MiB×3 + 3148421B）逐片签发 PUT，全部 HTTP 200 后 complete。v1.0.0 与 v1.0.1 均发布；v1.0.0 固定版解析 available 且匿名下载 SHA/大小完全一致；v1.0.1 固定版解析亦为 available，匿名下载 sha256 1c7b537e…/18880028B 与 dist 一致，tarball 含 index.html 与两个 assets。Issue #1 原子 resolve：outcome.kind=applied、state=closed、fixedVersionId=ver_834ipjlpml5h9lsrs9j0，get_issue 复核一致。所有 grant 凭据文件用后即删，未持久化。"
+}

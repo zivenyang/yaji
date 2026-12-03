@@ -1,0 +1,41 @@
+{
+  "client": "codex",
+  "clientVersion": "codex-cli 0.173.0",
+  "mcpServer": "yaji",
+  "baseUrl": "https://127.0.0.1:55437",
+  "startedAt": "2026-12-03T06:49:19Z",
+  "caTrust": {
+    "mode": "cafile",
+    "caSha256": "ef3833327601d76275b24d26ba5e93ba97b6fcae127640bb3bc312cce3f15741",
+    "systemTrustStoreModified": false,
+    "tlsVerificationDisabled": false,
+    "clientEnvVars": [
+      "SSL_CERT_FILE",
+      "NODE_EXTRA_CA_CERTS",
+      "CODEX_CA_CERTIFICATE",
+      "CURL_CA_BUNDLE"
+    ]
+  },
+  "command": "/Users/yangziwen/.nvm/versions/node/v24.19.0/bin/codex mcp login yaji --no-browser --oauth-client-registration dcr --scopes yaji:read,yaji:social,yaji:feedback,yaji:publish",
+  "authorizationEndpoint": "https://127.0.0.1:55437/oauth/authorize",
+  "authorizationEndpointScheme": "https",
+  "requestedScopes": [
+    "yaji:read",
+    "yaji:social",
+    "yaji:feedback",
+    "yaji:publish"
+  ],
+  "resource": "https://127.0.0.1:55437/mcp",
+  "redirectHost": "127.0.0.1:55584",
+  "pkce": "S256",
+  "authorizeGet": 200,
+  "authorizeSubmitSameOrigin": true,
+  "authorizePost": 302,
+  "callbackHasCode": true,
+  "callbackStateEcho": true,
+  "callbackDelivery": 200,
+  "exitCode": 0,
+  "status": "PASS",
+  "postLoginOutputTail": "",
+  "durationSec": 2.5
+}

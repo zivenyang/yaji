@@ -1,0 +1,11 @@
+{
+  "client": "codex",
+  "rawLines": 118,
+  "transcriptRecords": 118,
+  "redactionHits": 6,
+  "transcriptBytes": 94932,
+  "commandsLogBytes": 12731,
+  "mcpCalls": 21,
+  "bashCalls": 13,
+  "finalAnswerBytes": 1578
+}

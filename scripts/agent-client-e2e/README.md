@@ -103,6 +103,31 @@ bash scripts/agent-client-e2e/run.sh --work-root /tmp/e2e --evidence-root /tmp/e
 Claude Code 执行 `claude mcp logout yaji` + `claude mcp remove yaji -s local`；
 Codex 删除隔离 `CODEX_HOME`。`--keep` 只保留栈，`--keep-auth` 才保留登录态。
 
+## TLS 变体（A6-TLS）
+
+在隔离 **TLS 入口**上复跑同一套闭环（`scripts/mcp-tls-proxy.sh up`：自签 TLS edge →
+内层 frontend nginx → 隔离 yajid，canonical origin 为 `https://...`）：
+
+```bash
+# 两款客户端各起一套独立 TLS 夹具，并用 CA 环境变量让客户端/Python/curl 信任自签 CA
+bash scripts/agent-client-e2e/run-tls.sh --client both
+# 只跑单个客户端 / 保留栈排障
+bash scripts/agent-client-e2e/run-tls.sh --client cc
+bash scripts/agent-client-e2e/run-tls.sh --client codex --keep
+```
+
+- 客户端 MCP URL、OAuth authorization/token 端点、匿名 dist 下载全部为 `https`；
+  **不关闭证书校验、不改系统信任、不改 `/etc/hosts`**。CA 只经进程环境注入：
+  `SSL_CERT_FILE`、`NODE_EXTRA_CA_CERTS`（Claude Code / Bun）、`CODEX_CA_CERTIFICATE`
+  （Codex native）、`CURL_CA_BUNDLE`（Agent Bash 里的 curl）、`REQUESTS_CA_BUNDLE`。
+- 默认 TLS 主机名 `127.0.0.1`（自签证书含 `DNS:127.0.0.1, IP:127.0.0.1` SAN，无需改 hosts）。
+- 证据默认写到 `docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-tls/`：
+  除与明文基线相同的 `oauth.json`/`commands.log`/`transcript.sanitized.jsonl`/`result.json` 外，
+  另有 `tls-stack/`（CA SHA-256、TLS 握手版本、两跳头、无 CA/明文负控、edge access log 与
+  POST `/mcp`、PUT ingress、匿名 GET dist 计数）及 `summary.json`/`summary.md`。
+- 每个客户端各用一套独立 TLS 夹具；结束时 `down` 两个 compose project（edge/frontend 与
+  隔离 yajid/PG/RustFS），并在 `cleanup-verification.txt` 记录残留容器/网络/卷为 0。
+
 ## 已知限制与残余风险
 
 - **模型可见短时 PUT 凭据**：按验收方案属已接受残余风险；证据严格脱敏，原始转录留在

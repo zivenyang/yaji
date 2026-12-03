@@ -16,6 +16,7 @@
 """
 
 import argparse
+import hashlib
 import html
 import http.cookiejar
 import json
@@ -23,6 +24,7 @@ import os
 import pty
 import re
 import select
+import ssl
 import subprocess
 import sys
 import time
@@ -100,18 +102,39 @@ def read_until_url(master_fd: int, proc: subprocess.Popen, deadline: float):
     return None, buf
 
 
-def consent(base: str, auth_url: str, username: str, password: str) -> dict:
+def build_opener(jar: http.cookiejar.CookieJar, ca_cert: str):
+    """构造不跟随重定向的 opener；给出自签 CA 时只经 cafile 信任，不改系统信任。"""
+    handlers = [urllib.request.HTTPCookieProcessor(jar), NoRedirect]
+    if ca_cert:
+        ctx = ssl.create_default_context(cafile=ca_cert)
+        handlers.append(urllib.request.HTTPSHandler(context=ctx))
+    return urllib.request.build_opener(*handlers)
+
+
+def cert_sha256(path: str) -> str:
+    """自签 CA 证书 SHA-256（公开信息，仅用于证据关联）。"""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            pem = fh.read()
+        der = ssl.PEM_cert_to_DER_cert(pem)
+        return hashlib.sha256(der).hexdigest()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def consent(base: str, auth_url: str, username: str, password: str, ca_cert: str = "") -> dict:
     parsed = urllib.parse.urlparse(auth_url)
     query = urllib.parse.parse_qs(parsed.query)
     result = {
         "authorizationEndpoint": parsed.scheme + "://" + parsed.netloc + parsed.path,
+        "authorizationEndpointScheme": parsed.scheme,
         "requestedScopes": (query.get("scope") or [""])[0].split(),
         "resource": (query.get("resource") or [None])[0],
         "redirectHost": urllib.parse.urlparse((query.get("redirect_uri") or [""])[0]).netloc,
         "pkce": query.get("code_challenge_method", [None])[0],
     }
     jar = http.cookiejar.CookieJar()
-    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar), NoRedirect)
+    opener = build_opener(jar, ca_cert)
     page_resp = opener.open(urllib.request.Request(auth_url), timeout=30)
     page = page_resp.read().decode("utf-8", "replace")
     result["authorizeGet"] = page_resp.status
@@ -123,10 +146,15 @@ def consent(base: str, auth_url: str, username: str, password: str) -> dict:
     form = urllib.parse.urlencode(
         {"state_token": state_token, "decision": "approve", "username": username, "password": password}
     ).encode()
+    # 同意表单与授权页同 origin；TLS 模式即 TLS canonical origin。
+    submit_url = parsed.scheme + "://" + parsed.netloc + "/oauth/authorize"
+    result["authorizeSubmitSameOrigin"] = submit_url.startswith(
+        urllib.parse.urlparse(base).scheme + "://" + urllib.parse.urlparse(base).netloc
+    )
     try:
         opener.open(
             urllib.request.Request(
-                base + "/oauth/authorize",
+                submit_url,
                 data=form,
                 headers={"Content-Type": "application/x-www-form-urlencoded"},
             ),
@@ -182,20 +210,43 @@ def main() -> int:
     ap.add_argument("--client-home", default="")
     ap.add_argument("--username", default="linjian")
     ap.add_argument("--timeout", type=int, default=180)
+    # TLS 模式（A6-TLS）：--base-url 指向 https canonical origin，--ca-cert 为
+    # 隔离栈自签 CA。仅通过 SSL_CERT_FILE/NODE_EXTRA_CA_CERTS/CODEX_CA_CERTIFICATE
+    # /CURL_CA_BUNDLE 给本进程子客户端增加信任；不关闭证书校验、不改系统信任。
+    ap.add_argument("--base-url", default="")
+    ap.add_argument("--ca-cert", default="")
     args = ap.parse_args()
 
     state = load_state(args.state_file)
-    base = state["GA_BASE_URL"].rstrip("/")
+    base = (args.base_url or state["GA_BASE_URL"]).rstrip("/")
+    scheme = urllib.parse.urlparse(base).scheme
+    ca_cert = args.ca_cert
     version = client_version(args.client)
     started = time.time()
     summary = {
         "client": args.client,
         "clientVersion": version,
         "mcpServer": "yaji",
+        "baseUrl": base,
         "startedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
+    if ca_cert:
+        summary["caTrust"] = {
+            "mode": "cafile",
+            "caSha256": cert_sha256(ca_cert),
+            "systemTrustStoreModified": False,
+            "tlsVerificationDisabled": False,
+            "clientEnvVars": ["SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "CODEX_CA_CERTIFICATE", "CURL_CA_BUNDLE"],
+        }
 
     env = os.environ.copy()
+    if ca_cert:
+        # 显式给真实客户端进程注入 CA 信任（客户端自身的 OAuth token 交换也走 TLS）。
+        env["SSL_CERT_FILE"] = ca_cert
+        env["NODE_EXTRA_CA_CERTS"] = ca_cert
+        env["CODEX_CA_CERTIFICATE"] = ca_cert
+        env["CURL_CA_BUNDLE"] = ca_cert
+        env["REQUESTS_CA_BUNDLE"] = ca_cert
     if args.client == "codex":
         if not args.client_home:
             raise SystemExit("codex 需要 --client-home（独立 CODEX_HOME）")
@@ -226,7 +277,7 @@ def main() -> int:
             drain(master_fd, proc, 1)
             proc.kill()
             return 2
-        consent_info = consent(base, auth_url, args.username, state["GA_DEV_PASSWORD"])
+        consent_info = consent(base, auth_url, args.username, state["GA_DEV_PASSWORD"], ca_cert=ca_cert)
         callback_url = consent_info.pop("callbackUrl", None)
         # 授权码只用于交给客户端自己的 loopback 监听器；绝不写入日志。
         summary.update(consent_info)
@@ -239,6 +290,10 @@ def main() -> int:
                 except OSError:
                     pass
         tail = drain(master_fd, proc, 45)
+        # 终端尾部的授权码/state 一律脱敏，避免进入证据。
+        tail = re.sub(r"([?&](?:code|state|access_token|refresh_token|id_token)=)[^&\s\"'<>]+",
+                      r"\1<redacted>", tail)
+        tail = re.sub(r"(?i)(authorization\s*:\s*bearer\s+)\S+", r"\1<redacted>", tail)
         try:
             rc = proc.wait(timeout=30)
         except subprocess.TimeoutExpired:

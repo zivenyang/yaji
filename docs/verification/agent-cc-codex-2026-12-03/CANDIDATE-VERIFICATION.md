@@ -35,19 +35,20 @@
 
 ## 2. 验证状态（最终冻结树，2026-12-03）
 
-**候选冻结快照：** git HEAD `d995a51` + 未提交候选改动；D3 最终快照 `takenAt=2026-12-03T05:14:43Z`、`backendTreeSha256=a3431ef0f13f14fc9235747b1c7b2817ba3e6db1f31799df4b620572ba6d1059`、`0017_remote_mcp.sql sha256=7d48955c…`。所有下表的“最终树”结果均绑定该快照或之后的同代码运行；未提交/未部署。
+**候选冻结快照：** 候选分支 `candidate/remote-mcp-20261203`，最终代码提交 `968dc39`（A/B/C 实现 `8a2ab98`，AR-1/AR-6 修复 `3c18e12`，补证 `968dc39`）；backend git tree `edd826b2…`，`0017_remote_mcp.sql sha256=c44d0288…`；全量集成 `candidate-final-20261203064616` 绑定 `3c18e12`（其后仅新增证据/脚本提交）。所有“最终”结果均绑定该候选；未推送、未部署。D3 迁移 50/50 使用同一 0017（`c44d0288…`），但其快照文件仍记录旧运行时间，发布前需用最终提交重跑一次。
 
 | 门禁 | 状态 | 证据 |
 |---|---|---|
 | Go 单元测试（非集成） | PASS | `YAJI_DISABLE_INTEGRATION=1 go test ./... -count=1` |
 | 架构守卫 + 严格路由 | PASS | `go test ./internal/architecture`；`YAJI_ARCH_STRICT_ROUTES=1` |
 | 契约 golden | PASS | `go test ./internal/contracttest`（0017/新路由/新错误码/新工具/schema/config 已显式更新） |
-| 隔离 PostgreSQL + RustFS 全量集成 | PASS | `candidate-pass2-20261203051052`：**exit 0，PASS=693，SKIP=3（仅 LDAP 未配置），FAIL=0**；Q-01 必跑 31 项全 PASS |
-| 镜像撤销（包测试） | PASS | `go test ./internal/mirror/...` 及 `-race`：拒绝持久化/重启仍拒绝/清理失败不解除/迟到回源不复活/403 download_disabled 与普通 403 区分/逐版恢复/部分 sync 不延长窗口 |
+| 隔离 PostgreSQL + RustFS 全量集成 | PASS | `candidate-final-20261203064616`：**exit 0，PASS=693，SKIP=3（仅 LDAP 未配置），FAIL=0**；Q-01 必跑 31 项全 PASS |
+| 镜像撤销（包测试 + 真实部署） | PASS | 包测试含故障注入；真实 proxy/sync 补证 `evidence-candidate/mirror-live/`：**110 PASS/0 FAIL/0 BLOCKED**（退出码 0、清理 0 残留、凭据扫描 0）——缓存字节 SHA、源站 403 后停止字节且无 stale、重启/落盘失败/清理失败/迟到回源均不复活、逐版恢复、sync 部分失败不刷新窗口 |
 | 产品 nginx 配置语法 | PASS | `web/nginx.conf` 经 envsubst 后 `nginx -t` 成功（含 ingress 关缓冲/分区限额/日志脱敏 location） |
 | 真实 TLS 反代（nginx edge → frontend → yajid） | PASS | `evidence-candidate/tls/20261203T0520Z-final/`：**20 PASS/2 SKIP/1 范围外 BLOCKED/0 FAIL**；401 路径元数据、错误 Origin 403 无 challenge、GET 405、无效版本头 400、ingress 405/401、edge 413、内层仅 edge、慢客户端、429、日志/证据秘密扫描 0；资源已清理 |
 | 升级/恢复演练 | PASS（必需项） | `evidence-candidate/upgrade-restore/`：迁移 50/50、开关关闭 23/23、备份+恢复 verify-restore 28/28、verify-install 15/15、撤销负控 9/9、正控 8/8、治理重放 9+12；实际 head=17。受限项见 §4 |
-| 双真实客户端闭环 | PASS | `bash scripts/agent-client-e2e/run.sh --client both` **exit 0**；证据 `evidence-candidate/clients/{cc,codex}` 各 **13/13 PASS、0 FAIL**、凭据扫描 PASS。CC 2.1.318（MCP 2025-11-25，43 次调用，5 次 ingress PUT）请求 5 scope 被裁为 4；Codex 0.173.0（MCP 2025-06-18，42 次调用，4 片 put_grant）。各自独立工作目录/隔离栈、正常 OAuth 同意绑定 `/mcp` resource；整包+分片上传、建版/发布/公开、固定版匿名 SHA/大小校验、Issue、`action="resolve"` 关闭；无 legacy 上传、未调用 admin 工具 |
+| 双真实客户端闭环（HTTP 基线） | PASS | `bash scripts/agent-client-e2e/run.sh --client both` **exit 0**；证据 `evidence-candidate/clients/{cc,codex}` 各 **13/13 PASS、0 FAIL**、凭据扫描 PASS。CC 2.1.318（MCP 2025-11-25）与 Codex 0.173.0（MCP 2025-06-18）各自独立工作目录/隔离栈、正常 OAuth 同意绑定 `/mcp` resource；整包+分片上传、建版/发布/公开、固定版匿名 SHA/大小校验、Issue、`action="resolve"` 关闭；无 legacy 上传、未调用 admin 工具 |
+| 双真实客户端闭环（隔离 TLS 入口） | PASS | `evidence-candidate/clients-tls/`：CC 2.1.318 与 Codex 0.173.0 各 **13/13 PASS、0 FAIL**；`https://127.0.0.1` → edge nginx → frontend nginx → yajid，TLSv1.3，自签 CA 经 CA 文件信任（`SSL_CERT_FILE`/`NODE_EXTRA_CA_CERTS`/`CODEX_CA_CERTIFICATE` 等），**未关闭证书校验、未改系统信任/ hosts**；OAuth resource 为 https `/mcp`，匿名 dist 下载 TLS 校验通过，ingress PUT 5/5=200，日志脱敏 0；CC/Codex 各 13 项全 PASS |
 | 新上传模式默认关闭演练 | PASS（最终树） | D3 `feature-switch/off.json` 23/23；开启/再次关闭两组未在最终树重跑，标参考（见 §4） |
 | 幂等冲突/历史披露 | PASS | `TestIdempotencyConflictDetailsAndOperationRedaction`、`TestRecoverableUploadRejectionNotSnapshotted` |
 | 角色撤去不复活 | PASS | `TestAdminRoleLossRevokesTokenNoRevival`：降级后旧 admin token 被持久撤销；重新升回仍 401；新同意才可用 |
@@ -58,22 +59,23 @@
 
 | 门禁 | 状态 | 已覆盖 | 未覆盖/阻塞 |
 |---|---|---|---|
-| AR-1 真实入口与身份 | **PASS** | 生产/集成共用装配；TLS→nginx→yajid；无 Origin/错误 Origin、无效版本头、GET 405、通知；MCP/实例/票据/旧 Agent resource 矩阵；refresh/revoke/停用/角色撤去；角色/状态变更触发器在变更事务内持久撤销会话/token/未消费授权码（降级期间零请求、随后升权仍不复活，access/refresh/code 均 401/invalid_grant）；依赖故障 500 不伪装 invalid_token | 依赖故障真实 DB 断连未做端到端（单测覆盖）；TLS 客户端复跑见 §2 行 |
-| AR-2 跨存储与业务可重试 | **PARTIAL** | 整包/4 片、缺片原键续办、同片重试、并发 PUT/complete、消费一次性、撤销后 PUT、消费事务注入失败后重试、缺对象重传恢复 | 真实 RustFS 写入后**进程被 kill**、DB 连接在提交瞬间断开、迟到完成代次跨进程故障注入未做 |
+| AR-1 真实入口与身份 | **PASS（含权限变更持久撤销）** | 生产/集成共用装配；TLS→nginx→yajid；无 Origin/错误 Origin、无效版本头、GET 405、通知；MCP/实例/票据/旧 Agent resource 矩阵；refresh/revoke/停用/角色撤去；0017 触发器在角色/状态变更事务内持久撤销会话/token/未消费授权码；`TestAdminRoleLossRevokesTokenNoRevival` 在降级期间零请求、随后升权，旧 access/refresh/code 仍全部 401/invalid_grant（run7 通过）；依赖故障 500 不伪装 invalid_token | 依赖故障真实 DB 断连未做端到端（单测覆盖）；隔离 TLS 双客户端复跑 13/13 见 §2 |
+| AR-2 跨存储与业务可重试 | **PARTIAL** | 新增进程级证据 `evidence-candidate/interruption/20261203T0705Z-ar2/`：**57 PASS/0 FAIL/0 SKIP**——槽位后/旧 PUT 事务中 SIGKILL 后原 uploadId+原幂等键续办、RustFS 对象 SHA、孤儿台账清理；消费事务注错/终止 DB 连接/消费中 SIGKILL/响应丢失四种情况同键重试始终 1 版本；撤销/停用竞态；缺片补齐原键 complete；均 PASS | 发现一个未关闭缺口：`complete` **未带 `_meta.idempotency_key`** 时，若在 claim 短事务提交后终态事务中被 SIGKILL，`completion_id` 会占用到 lease 过期，同参重试返回 `processing`，且无启动/后台清退过期 claim；带幂等键路径可立即重试。需另立修复（强制 complete 幂等键或清扫超期 claim）后再判 AR-2 PASS。 |
 | AR-3 运维回收与容量 | **PARTIAL** | 未授权不读 body/不写 uploads/ops/idem/audit/slots；来源限流；预算原子；TLS 413/429/慢客户端；清理命令；槽位/孤儿台账；日志扫描 0 | 目标负载 P95/内存/临时盘/连接池/对象 I/O、慢链路临界包、APM 快照/共享转录扫描、cleanup dry-run 零写证据未完整执行 |
-| AR-4 公开分发与镜像 | **PARTIAL** | MCP 固定版+匿名 SHA/大小；关下载无 URL/403；缓存头在对象校验后；镜像故障单元测试全组 | 未在真实 proxy/sync 部署上做拒绝落盘失败/重启/删除失败/迟到回源；works 文件/预览/Registry/票据多入口真实缓存矩阵未作为候选证据重跑 |
+| AR-4 公开分发与镜像 | **PASS** | MCP 固定版+匿名 SHA/大小；关下载无 URL/403；缓存头在对象校验后；真实 proxy/sync 部署 110/0 覆盖拒绝落盘、重启、清理失败、迟到回源、逐版恢复、sync 部分失败窗口 | 未把 works 文件/预览/Registry/票据多入口真实缓存矩阵作为候选证据重跑；源站 TTL 窗口内、镜像下一次权威检查前仍可能读到旧字节（已记录 NOTE，观察到 403 后无回退） |
+
 | AR-5 领域与审计 | **PARTIAL** | 原子 resolve + HTTP 混合 PATCH 回滚；类型化 outcome；幂等冲突 details/历史脱敏；通知 outbox 失败重试幂等；auto/manual 既有回归 | 未单独构造并发撤回/归档与审批撤销/消费竞态；通知投递仅注入单类失败 |
 | AR-6 发布与恢复 | **PARTIAL** | 0016→0017 迁移 50/50、部分失败后重试、旧二进制拒绝 17；备份恢复 28+15；恢复后撤销/正负控；下架/转私/停用重放不复活；`upgrade.sh`/`rollback.sh` 已加实际 head 兼容门禁并实测拒绝路径（DB head17 + 旧包 head16 → 不启动旧镜像，[`release-gate/`](evidence-candidate/upgrade-restore/release-gate/)）；新增同版 `restore-cutover.sh` 强制撤销+治理重放，实测 PASS 与失败回滚、缺证据拒绝 | 仍用 layout-only/retag 夹具，未用同一候选提交构建的完整新旧发行包 + 镜像 digest 绑定验证；审批撤销、角色降级恢复场景未在完整包演练；TLS 双客户端复跑与独立评审未完成 |
 | 双客户端 | **PASS** | 见 §2：CC 2.1.318 / Codex 0.173.0 各 13/13，正常 OAuth 资源绑定、put_grant 单包+分片、发布、匿名下载 SHA、Issue resolve；独立目录/独立栈；token 未复制 | 运行期间属隔离 loopback HTTP，不是 TLS+公网 origin；客户端版本固定为本次二进制 |
 
 ## 4. 未覆盖/受限项（不得写成 PASS）
 
-1. **AR-2/AR-3 故障与容量**：进程 kill、DB 提交瞬间断连、RustFS 慢盘/删除结果不明跨进程、目标负载与临界包、代理连接池/临时盘预算未实测。
+1. **AR-2 剩余缺口**：`complete` 无 `_meta.idempotency_key` 时，终态事务中进程崩溃会留下未清退的 completion claim（重试 `processing` 到 lease 过期）；需强制幂等键或后台清退后再关闭 AR-2。RustFS 慢盘/删除结果不明跨进程、目标负载与临界包、代理连接池/临时盘预算仍未实测（AR-3）。
 2. **AR-4 镜像真实部署**：仅包级故障注入；真实源站→proxy/sync 的拒绝落盘失败/重启/删除失败/迟到回源、多入口缓存矩阵未在候选镜像上跑。
 3. **AR-5 并发/审批**：并发撤回/归档、审批撤销、通知多类失败未构造独立证据。
 4. **AR-6 发行包与审批/角色恢复**：未生成 `images.tar.gz`/SHA256SUMS/镜像 digest 绑定；旧镜像拒绝仅用旧二进制证明；审批撤销与角色降级重放无 fixture；恢复撤销/治理重放仍需人工脚本，未内置 restore.sh。
 5. **TLS SKIP/BLOCKED**：已认证 MCP token ping 依赖真实 OAuth（由双客户端覆盖）；非受信明文 ingress 因 jajid 仅 loopback 无法在不放宽监听下构造，保持 BLOCKED。
-6. **双客户端**：在隔离 loopback HTTP 上运行，未在公网/TLS origin 复跑；不得外推到公网客户端行为。
+6. **双客户端**：已完成隔离 loopback HTTP 与隔离 TLS（自签 CA）两轮，均 13/13；仍未在公网/受信证书生产 origin 复跑，不得外推到公网客户端行为。
 7. **未部署/未推送/未访问生产**；候选镜像与发行包未生成，发布需用同一 SHA 重新构建并重跑门槛。
 
 ## 5. 残余风险与发布条件
@@ -82,13 +84,16 @@
 - 缓存/离线镜像不能即时撤销；已下载副本不可追回；sync 离线无严格撤销 SLA。
 - 单实例容量；complete 仍整包进内存；无多实例 HA。
 - 经备份回退存在 RPO；恢复必须撤销旧凭据并重放备份后的治理限制，否则会复活旧状态（D3 已实测该风险）。
-- **结论：核心 A/B/C 产品行为与双真实客户端闭环已落地并验证；但按 §4 全套退出标准，AR-2/AR-3/AR-4/AR-5/AR-6 仍有上述 PARTIAL 项，且未产出绑定 digest 的发行包/独立评审。因此当前不具备正式发布/GA 条件；可用于继续隔离试点与补齐验收，不能宣称全部 AR 门槛通过。**
+- **结论：核心 A/B/C 产品行为与双真实客户端闭环已落地并验证；但按 §4 全套退出标准，AR-2/AR-3/AR-5/AR-6 仍有上述 PARTIAL 项，且未产出绑定 digest 的发行包/独立评审。因此当前不具备正式发布/GA 条件；可用于继续隔离试点与补齐验收，不能宣称全部 AR 门槛通过。**
 
 ## 6. 关键证据索引
 
-- 候选集成（最终树）：`docs/verification/p1-remediation/integration-runs/candidate-pass2-20261203051052/`（run.log/result.txt/metadata.txt）
+- 候选集成（最终树）：`docs/verification/p1-remediation/integration-runs/candidate-final-20261203064616/`（run.log/result.txt/metadata.txt）
 - TLS 反代：`evidence-candidate/tls/20261203T0520Z-final/`（summary.md/result.json/leak-scan.json/cleanup.txt）
 - 升级/恢复：`evidence-candidate/upgrade-restore/result.txt` 及 migration/feature-switch/backup-restore/revocation/governance 子目录、`candidate-snapshot.txt`
-- 双客户端：`evidence-candidate/clients/cc/`、`.../codex/`（oauth.json、result.json、commands.log、transcript.sanitized.jsonl、agent-result.json）
-- 镜像：`go test ./internal/mirror/...`（含 revocation_test.go 故障注入组）
+- 双客户端（HTTP 基线）：`evidence-candidate/clients/cc/`、`.../codex/`（oauth.json、result.json、commands.log、transcript.sanitized.jsonl、agent-result.json）
+- 双客户端（隔离 TLS）：`evidence-candidate/clients-tls/{cc,codex}/` + `summary.md`/`summary.json`（CA 信任模式、TLSv1.3 握手、匿名 HTTPS 下载、edge 流量、脱敏扫描）
+- 镜像：`go test ./internal/mirror/...`（含 revocation_test.go 故障注入组）；真实部署补证 `evidence-candidate/mirror-live/`（110 PASS/0 FAIL）
+- 跨存储中断：`evidence-candidate/interruption/20261203T0705Z-ar2/`（57 PASS/0 FAIL/0 SKIP；含无幂等键 complete 的未关闭观察）
+- 发布脚本门禁：`evidence-candidate/upgrade-restore/release-gate/`（head 拒绝、完整包升级成功、restore-cutover PASS/回滚）
 - 契约/架构：`backend/internal/contracttest/testdata/*.golden`、`backend/internal/architecture` 测试

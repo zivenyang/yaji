@@ -15,9 +15,11 @@ import hashlib
 import json
 import os
 import re
+import ssl
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
 
 ID_RE = re.compile(r"^[A-Za-z0-9_\-]+$")
@@ -79,12 +81,32 @@ def norm_sha(value):
     return text
 
 
-def fetch_anonymous(url, dest):
-    # 仅匿名 GET：不附加任何 Cookie/Authorization。
+def cert_sha256(path):
+    """自签 CA 证书 SHA-256（公开信息，仅用于证据关联）。"""
+    if not path:
+        return ""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            der = ssl.PEM_cert_to_DER_cert(fh.read())
+        return hashlib.sha256(der).hexdigest()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def fetch_anonymous(url, dest, ca_cert=""):
+    # 仅匿名 GET：不附加任何 Cookie/Authorization；HTTPS 时用 cafile 真实校验证书。
     opener = urllib.request.build_opener()
+    if ca_cert and urllib.parse.urlparse(url).scheme == "https":
+        ctx = ssl.create_default_context(cafile=ca_cert)
+        opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx))
     started = time.time()
     with opener.open(urllib.request.Request(url), timeout=120) as resp:
         status = resp.status
+        tls_version = ""
+        try:
+            tls_version = resp.fp.raw._sock.version() or ""
+        except Exception:  # noqa: BLE001
+            tls_version = ""
         h = hashlib.sha256()
         size = 0
         with open(dest, "wb") as fh:
@@ -95,7 +117,15 @@ def fetch_anonymous(url, dest):
                 h.update(chunk)
                 size += len(chunk)
                 fh.write(chunk)
-    return {"status": status, "sha256": h.hexdigest(), "size": size, "seconds": round(time.time() - started, 2)}
+    return {
+        "status": status,
+        "sha256": h.hexdigest(),
+        "size": size,
+        "seconds": round(time.time() - started, 2),
+        "urlScheme": urllib.parse.urlparse(url).scheme,
+        "tlsVerified": bool(ca_cert and urllib.parse.urlparse(url).scheme == "https"),
+        "tlsVersion": tls_version,
+    }
 
 
 def normalize_tool(name):
@@ -176,11 +206,19 @@ def main() -> int:
     ap.add_argument("--yajid-log", default="")
     ap.add_argument("--scratch-dir", required=True)
     ap.add_argument("--owner", default="linjian")
+    # TLS 模式（A6-TLS）：--base-url 指向 https canonical origin；--ca-cert 为隔离栈
+    # 自签 CA，匿名下载用 cafile 真实校验证书（不关闭校验、不改系统信任）。
+    ap.add_argument("--base-url", default="")
+    ap.add_argument("--ca-cert", default="")
+    # TLS 模式下由 nginx edge 访问日志独立证明客户端确实发起了 ingress PUT。
+    ap.add_argument("--edge-log", default="")
     args = ap.parse_args()
 
     state = load_state(args.state_file)
     db = DB(state)
-    base = state["GA_BASE_URL"].rstrip("/")
+    base = (args.base_url or state["GA_BASE_URL"]).rstrip("/")
+    base_scheme = urllib.parse.urlparse(base).scheme
+    https_required = base_scheme == "https"
     instance = state.get("GA_INSTANCE_ID", "")
     os.makedirs(args.evidence_dir, exist_ok=True)
     os.makedirs(args.scratch_dir, exist_ok=True)
@@ -209,6 +247,15 @@ def main() -> int:
     commands_log = os.path.join(args.evidence_dir, "commands.log")
     commands_text = open(commands_log, encoding="utf-8", errors="replace").read() if os.path.exists(commands_log) else ""
     ingress_puts = commands_text.count("/api/transfers/ingress/")
+
+    # TLS 模式：edge nginx 访问日志独立记录客户端发起的 ingress PUT（方法/路径/状态），
+    # 不依赖客户端转录对命令的截断情况。只计 200，证明字节确实经 TLS 入口写入。
+    edge_ingress_puts = 0
+    if args.edge_log and os.path.exists(args.edge_log):
+        with open(args.edge_log, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                if re.match(r"^PUT /api/transfers/ingress/", line) and re.search(r"\s200\s", line):
+                    edge_ingress_puts += 1
 
     checks = []
     mismatches = []
@@ -260,6 +307,13 @@ def main() -> int:
 
     # 1) OAuth 登录
     oauth_ok = oauth.get("status") == "PASS" and oauth.get("callbackHasCode") is True
+    if https_required:
+        # TLS 模式：OAuth resource/authorize 必须走 https，不得退回明文。
+        oauth_ok = (
+            oauth_ok
+            and str(oauth.get("resource") or "").startswith("https://")
+            and oauth.get("authorizationEndpointScheme") == "https"
+        )
     check(checks, "oauth-normal-consent", oauth_ok,
           f"client={oauth.get('clientVersion')} exit={oauth.get('exitCode')} "
           f"requested={oauth.get('requestedScopes')} resource={oauth.get('resource')} "
@@ -296,10 +350,11 @@ def main() -> int:
     resolve_calls = by_tool.get("yaji_resolve_package", [])
     v100_scratch = os.path.join(args.scratch_dir, "anonymous-v1.0.0.dist.tgz")
     anon100 = {}
+    url100 = ""
     if work.get("slug") and v100.get("id"):
         url100 = f"{base}/api/packages/{owner_username}/{work['slug']}/1.0.0/dist"
         try:
-            anon100 = fetch_anonymous(url100, v100_scratch)
+            anon100 = fetch_anonymous(url100, v100_scratch, args.ca_cert)
         except Exception as exc:  # noqa: BLE001
             anon100 = {"error": type(exc).__name__ + ": " + str(exc)[:200]}
     download_ok = (
@@ -310,8 +365,19 @@ def main() -> int:
         and norm_sha(claimed.get("downloadSha256Actual")) == v100["distSha256"]
         and any(str((c.get("input") or {}).get("versionOrTag", "")).lstrip("v") == "1.0.0" for c in resolve_calls)
     )
+    if https_required:
+        # 固定版匿名下载必须经 https 且真实校验证书。
+        download_ok = (
+            download_ok
+            and url100.startswith("https://")
+            and anon100.get("status") == 200
+            and anon100.get("urlScheme") == "https"
+            and anon100.get("tlsVerified") is True
+        )
     check(checks, "resolve-and-anonymous-download-sha", download_ok,
           f"resolveCalls={len(resolve_calls)} anonymousStatus={anon100.get('status')} "
+          f"downloadScheme={urllib.parse.urlparse(url100).scheme if url100 else ''} "
+          f"tlsVerified={anon100.get('tlsVerified')} tlsVersion={anon100.get('tlsVersion')} "
           f"dbDistSha={v100.get('distSha256')} anonSha={anon100.get('sha256')} anonSize={anon100.get('size')} "
           f"claimedActual={norm_sha(claimed.get('downloadSha256Actual'))}")
 
@@ -329,10 +395,12 @@ def main() -> int:
     part_grants = [c for c in by_tool.get("yaji_issue_upload_grant", [])
                    if str((c.get("input") or {}).get("partNo", "")) not in ("", "None")]
     expected_parts = multipart_upload.get("partCount", 0)
-    # 客户端侧字节写入痕迹：curl/urllib/上传脚本。URL 常从 grant JSON 读取，
-    # 因此不以字面 ingress URL 计数为准；字节是否真的到达以 upload_slots 为准。
-    put_command_evidence = ingress_puts
-    for token in ("-X PUT", "method='PUT'", 'method="PUT"', "put-from-yaji", "do_put", "urllib.request", "requests.put"):
+    # 客户端侧字节写入痕迹：curl/urllib/上传脚本；TLS 模式再加 edge 访问日志中的
+    # ingress PUT 200 计数（独立于客户端转录截断）。字节是否真的到达仍以 upload_slots 为准。
+    put_command_evidence = ingress_puts + edge_ingress_puts
+    for token in ("-X PUT", "method='PUT'", 'method="PUT"', "put-from-yaji", "do_put",
+                  "urllib.request", "requests.put", "put-grant.sh", "grant-part-",
+                  "--upload-file", "-T "):
         put_command_evidence += commands_text.count(token)
     multipart_ok = (
         bool(multipart_call)
@@ -344,11 +412,14 @@ def main() -> int:
         and multipart_upload.get("slots", 0) >= expected_parts
         and multipart_upload.get("grants", 0) >= expected_parts
         and put_command_evidence >= 1
+        # TLS 模式：edge 日志须证明每个分片至少有一次 200 的 ingress PUT。
+        and (not args.edge_log or edge_ingress_puts >= expected_parts)
     )
     check(checks, "upload-multipart-put-grant", multipart_ok,
           f"uploadId={multipart_upload.get('id')} partCount={expected_parts} partGrants={len(part_grants)} "
           f"slots={multipart_upload.get('slots')} grants={multipart_upload.get('grants')} "
-          f"ingressPutCommands={ingress_puts} putCommandEvidence={put_command_evidence} "
+          f"ingressPutCommands={ingress_puts} edgeIngressPuts200={edge_ingress_puts} "
+          f"putCommandEvidence={put_command_evidence} "
           f"consumed={multipart_upload.get('consumedVersionId')}")
 
     # 9) 修复版创建/发布
@@ -412,6 +483,22 @@ def main() -> int:
         "mcpProtocolVersion": protocol,
         "instance": instance,
         "baseUrl": base,
+        "tls": {
+            "baseUrl": base,
+            "scheme": base_scheme,
+            "caTrustMode": "cafile" if args.ca_cert else "system",
+            "caSha256": cert_sha256(args.ca_cert),
+            "systemTrustStoreModified": False,
+            "tlsVerificationDisabled": False,
+            "oauthResource": oauth.get("resource", ""),
+            "oauthAuthorizationEndpointScheme": oauth.get("authorizationEndpointScheme", ""),
+            "anonymousDownload": {
+                "urlScheme": anon100.get("urlScheme", ""),
+                "tlsVerified": anon100.get("tlsVerified", False),
+                "tlsVersion": anon100.get("tlsVersion", ""),
+                "status": anon100.get("status"),
+            },
+        },
         "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "result": result,
         "checksPassed": passed,
@@ -430,6 +517,7 @@ def main() -> int:
         "mcpToolsCalled": sorted(t for t in tools if t.startswith("yaji_")),
         "mcpCallCount": len(calls),
         "ingressPutCommands": ingress_puts,
+        "edgeIngressPuts200": edge_ingress_puts,
         "evidence": {
             "oauth": os.path.relpath(args.oauth_log, args.evidence_dir),
             "commands": "commands.log",

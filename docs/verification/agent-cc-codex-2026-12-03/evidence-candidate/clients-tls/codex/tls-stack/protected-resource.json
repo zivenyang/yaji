@@ -1,0 +1,1 @@
+{"authorization_servers":["https://127.0.0.1:55437"],"bearer_methods_supported":["header"],"resource":"https://127.0.0.1:55437","resource_documentation":"https://127.0.0.1:55437/docs/api-contract.md","scopes_supported":["yaji:read","yaji:social","yaji:feedback","yaji:publish","yaji:admin"]}
