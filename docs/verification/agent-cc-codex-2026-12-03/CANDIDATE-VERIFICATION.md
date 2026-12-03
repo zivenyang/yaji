@@ -52,7 +52,7 @@
 | 升级/恢复演练 | PASS（同包） | `evidence-candidate/upgrade-restore/final-same-package/result.txt`：完整旧包 head16→最终包升级 head17/verify 15/0→回滚拒绝→备份/全新恢复/verify 28/0→restore-cutover 5 项→旧凭据/旧审批/旧管理员负控 20/20；包 SHA 24f74415…。旧 D3 记录仅历史对照 |
 | 双真实客户端闭环（HTTP 基线） | PASS | `bash scripts/agent-client-e2e/run.sh --client both` **exit 0**；证据 `evidence-candidate/clients-final/{cc,codex}` 各 **13/13 PASS、0 FAIL**、`productClean=true`、HEAD f5fccd1、包 SHA 24f74415…、凭据扫描 PASS。CC 2.1.318（MCP 2025-11-25）与 Codex 0.173.0（MCP 2025-06-18）各自独立工作目录/隔离栈、正常 OAuth 同意绑定 `/mcp` resource；整包+分片上传、建版/发布/公开、固定版匿名 SHA/大小校验、Issue、`action="resolve"` 关闭；无 legacy 上传、未调用 admin 工具 |
 | 双真实客户端闭环（隔离 TLS 入口） | PASS | `evidence-candidate/clients-tls-final/`：CC 2.1.318 与 Codex 0.173.0 各 **13/13 PASS、0 FAIL**（HEAD f5fccd1）；`https://127.0.0.1` → edge nginx → frontend nginx → yajid，TLSv1.3，自签 CA 经 CA 文件信任（`SSL_CERT_FILE`/`NODE_EXTRA_CA_CERTS`/`CODEX_CA_CERTIFICATE` 等），**未关闭证书校验、未改系统信任/ hosts**；OAuth resource 为 https `/mcp`，匿名 dist 下载 TLS 校验通过，ingress PUT 5/5=200，日志脱敏 0；CC/Codex 各 13 项全 PASS |
-| 新上传模式默认关闭演练 | PASS（最终树） | D3 `feature-switch/off.json` 23/23；开启/再次关闭两组未在最终树重跑，标参考（见 §4） |
+| 新上传模式默认关闭演练 | PASS（最终包） | `evidence-candidate/upgrade-restore/feature-switch-final/`：最终包 24f74415/f5fccd1 隔离安装，容器内 `YAJI_UPLOAD_PUT_GRANT_ENABLED=false`，**23/23 PASS**——工具不出现、put_grant 创建/签发/ingress 拒绝、旧 Web/旧 Agent/票据可用；原 D3 off.json 仅历史 |
 | 幂等冲突/历史披露 | PASS | `TestIdempotencyConflictDetailsAndOperationRedaction`、`TestRecoverableUploadRejectionNotSnapshotted` |
 | 角色撤去不复活 | PASS | `TestAdminRoleLossRevokesTokenNoRevival`：降级后旧 admin token 被持久撤销；重新升回仍 401；新同意才可用 |
 
@@ -68,26 +68,26 @@
 | AR-4 公开分发与镜像 | **PARTIAL** | MCP 固定版/匿名 SHA/缓存头通过；真实 proxy/sync `mirror-live-final` 110 PASS/0 FAIL（脚本证据语义已修）覆盖拒绝落盘/重启/清理失败/迟到回源/逐版恢复/sync 部分窗口 | 评审要求：works/预览/Registry/票据多入口缓存矩阵未重跑；源站 TTL 窗口内仍可能读旧字节（NOTE）；不能整体 PASS |
 
 | AR-5 领域与审计 | **PARTIAL** | 原子 resolve/混合 PATCH、类型化 outcome、幂等冲突/历史脱敏、outbox 通过；`concurrency/ar5fix3` 128 PASS/0 FAIL，并发发布/归档/撤回/隔离/消费、审批撤销/过期/消费、锁序/重复 pending 已修 | 评审要求：HTTP 混合 PATCH 并发版本、MCP 工具级同键异参、通知可见性复核未覆盖；不能整体 PASS |
-| AR-6 发布与恢复 | **PASS** | 最终同包 `24f74415…`/`gitCommit=f5fccd1`/`gitDirty=0`：完整旧包安装 head16→升级 head17/verify-install 15/0→旧包回滚拒绝→备份/全新恢复/verify-restore 28/0→`restore-cutover` 5 项（下架/转私/停用/审批 denied/admin_demote）PASS→旧凭据/旧审批/旧管理员负控 20/20→切流后 verify 15/0；证据 [`final-same-package/`](evidence-candidate/upgrade-restore/final-same-package/) | NOTE：restore.sh 自动 verify 的私有 owner 核验用了注入 verify-only 会话；fixture 将唯一 admin 降级（生产需另有管理员）；未单独重跑 claim 崩溃场景（AR-2 已有专项）；D3 旧证据仅作历史参考 |
+| AR-6 发布与恢复 | **PASS** | 最终同包 `24f74415…`/`gitCommit=f5fccd1`/`gitDirty=0`：完整旧包安装 head16→升级 head17/verify-install 15/0→旧包回滚拒绝→备份/全新恢复/verify-restore 28/0→`restore-cutover` 5 项（下架/转私/停用/审批 denied/admin_demote）PASS→旧凭据/旧审批/旧管理员负控 20/20→切流后 verify 15/0；证据 [`final-same-package/`](evidence-candidate/upgrade-restore/final-same-package/) | NOTE：restore.sh 自动 verify 的私有 owner 核验用了注入 verify-only 会话；fixture 将唯一 admin 降级（生产需另有管理员）；未单独重跑 claim 崩溃场景（AR-2 已有专项）；feature-switch 默认关闭已由 final 包 23/23 覆盖；D3 旧证据仅作历史参考 |
 | 双客户端 | **PASS** | 见 §2：CC 2.1.318 / Codex 0.173.0 各 13/13，正常 OAuth 资源绑定、put_grant 单包+分片、发布、匿名下载 SHA、Issue resolve；独立目录/独立栈；token 未复制 | 运行期间属隔离 loopback HTTP，不是 TLS+公网 origin；客户端版本固定为本次二进制 |
 
 ## 4. 未覆盖/受限项（不得写成 PASS）
 
-1. **AR-3 残余观察**：长稳/慢盘/连接池耗尽/APM/共享转录全量未做；PG 连接峰值含后台 worker/采样连接；无 pprof 未直采 goroutine；对象 I/O 为容器近似。AR-2 启动清退依赖单实例部署假设，多实例前需改为租约心跳/所有者令牌。
-2. **AR-4 镜像真实部署**：仅包级故障注入；真实源站→proxy/sync 的拒绝落盘失败/重启/删除失败/迟到回源、多入口缓存矩阵未在候选镜像上跑。
+1. **AR-3 残余观察**：长稳、S3/RustFS 慢盘与删失败、连接池耗尽、APM/共享转录全量未做；PG 连接峰值含后台 worker/采样连接；无 pprof 未直采 goroutine；对象 I/O 为容器近似。AR-2 启动清退依赖单实例部署假设，多实例前需改为租约心跳/所有者令牌。
+2. **AR-4 残余**：真实 proxy/sync 拒绝/重启/清理失败/迟到回源/逐版恢复已由 `mirror-live-final` 覆盖；works 文件、预览、Registry、票据多入口缓存矩阵未重跑；源站 TTL 窗口内、镜像下一次权威检查前仍可能读到旧字节（NOTE），观察到 403 后无回退。
 3. **AR-5 残余**：HTTP 混合 PATCH 的并发版本、MCP 工具级同键异参、通知可见性复核未在本 run；专项证据其余项 128/128。
-4. **AR-6 发行包与审批/角色恢复**：未生成 `images.tar.gz`/SHA256SUMS/镜像 digest 绑定；旧镜像拒绝仅用旧二进制证明；审批撤销与角色降级重放无 fixture；恢复撤销/治理重放仍需人工脚本，未内置 restore.sh。
-5. **TLS SKIP/BLOCKED**：已认证 MCP token ping 依赖真实 OAuth（由双客户端覆盖）；非受信明文 ingress 因 jajid 仅 loopback 无法在不放宽监听下构造，保持 BLOCKED。
-6. **双客户端**：已完成隔离 loopback HTTP 与隔离 TLS（自签 CA）两轮，均 13/13；仍未在公网/受信证书生产 origin 复跑，不得外推到公网客户端行为。
-7. **未部署/未推送/未访问生产**；候选镜像与发行包未生成，发布需用同一 SHA 重新构建并重跑门槛。
+4. **AR-6 残余/限制**：最终同包主链路与 feature-switch 默认关闭（23/23）已 PASS；`restore.sh` 自动 verify 因私有作品 owner 与核验 Cookie 不匹配失败，需注入 verify-only owner 会话后独立 verify 28/28；fixture 将唯一管理员降级，生产变更单须确保另有活跃管理员；旧 D3 迁移只作为历史，最终包升级链已覆盖 head16→17/备份恢复/撤销。
+5. **TLS SKIP/BLOCKED**：已认证 MCP token ping/通知无写入由同候选双客户端 TLS 覆盖；非受信明文 ingress 因 yajid 仅 loopback 无法在不放宽监听下构造，保持范围外 BLOCKED。
+6. **双客户端**：同候选 HTTP 与隔离 TLS（自签 CA）各 13/13；仍未在公网/受信证书生产 origin 复跑，不得外推到公网客户端行为。
+7. **未部署/未推送/未访问生产**；最终包 `0.2.0-rc.20261203`（archive 24f74415…）已在 dist 生成并通过 verify-package，独立评审待最终一次复评。
 
 ## 5. 残余风险与发布条件
 
 - 短时 PUT 凭据对终端/宿主/模型转录本地可见；证据与日志已扫描无泄漏，但不能承诺本地不可见。
 - 缓存/离线镜像不能即时撤销；已下载副本不可追回；sync 离线无严格撤销 SLA。
 - 单实例容量；complete 仍整包进内存；无多实例 HA。
-- 经备份回退存在 RPO；恢复必须撤销旧凭据并重放备份后的治理限制，否则会复活旧状态（D3 已实测该风险）。
-- **结论：核心 A/B/C 产品行为与双真实客户端闭环已落地并验证；但按 §4 全套退出标准，AR-3/AR-4/AR-5 仍有上述 PARTIAL 项，且 AR-6 同包证据仍待独立复评签署。因此当前不具备正式发布/GA 条件；可用于继续隔离试点与补齐验收，不能宣称全部 AR 门槛通过。**
+- 经备份回退存在 RPO；恢复必须撤销旧凭据并重放备份后的治理限制，否则会复活旧状态（final-same-package 已实测该风险）。
+- **结论：AR-1/AR-2/AR-4 核心范围、双客户端 HTTP+TLS、干净包升级/恢复/切流与 AR-6 同包主链路已绑定 f5fccd1 并 PASS；AR-3/AR-4（多入口缓存矩阵）/AR-5 仍为 PARTIAL，独立评审最终签署仍未完成。因此当前仍不具备正式发布/GA 条件；可用于隔离试点和补齐最后验收，不能宣称全部 AR 门槛通过。**
 
 ## 6. 关键证据索引
 

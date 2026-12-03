@@ -1,0 +1,49 @@
+校验发行包文件摘要…
+检查预载镜像清单（不联网、不构建）…
+校验渲染后的 compose（基础 compose + 可选 overlay；project=yaji-fs-final-d36311）…
+CONFIG_OK
+启动雅集（project=yaji-fs-final-d36311，不拉取、不构建）…
+ Volume yaji-fs-final-d36311_yaji-postgres Creating 
+ Network yaji-fs-final-d36311_default Creating 
+ Volume yaji-fs-final-d36311_yaji-rustfs Creating 
+ Volume yaji-fs-final-d36311_yaji-rustfs Created 
+ Volume yaji-fs-final-d36311_yaji-postgres Created 
+ Network yaji-fs-final-d36311_default Created 
+ Container yaji-fs-final-d36311-postgres-1 Creating 
+ Container yaji-fs-final-d36311-rustfs-1 Creating 
+ Container yaji-fs-final-d36311-postgres-1 Created 
+ Container yaji-fs-final-d36311-rustfs-1 Created 
+ Container yaji-fs-final-d36311-app-1 Creating 
+ Container yaji-fs-final-d36311-app-1 Created 
+ Container yaji-fs-final-d36311-frontend-1 Creating 
+ Container yaji-fs-final-d36311-frontend-1 Created 
+ Container yaji-fs-final-d36311-postgres-1 Starting 
+ Container yaji-fs-final-d36311-rustfs-1 Starting 
+ Container yaji-fs-final-d36311-postgres-1 Started 
+ Container yaji-fs-final-d36311-postgres-1 Waiting 
+ Container yaji-fs-final-d36311-rustfs-1 Started 
+ Container yaji-fs-final-d36311-rustfs-1 Waiting 
+ Container yaji-fs-final-d36311-postgres-1 Healthy 
+ Container yaji-fs-final-d36311-rustfs-1 Healthy 
+ Container yaji-fs-final-d36311-app-1 Starting 
+ Container yaji-fs-final-d36311-app-1 Started 
+ Container yaji-fs-final-d36311-app-1 Waiting 
+ Container yaji-fs-final-d36311-app-1 Healthy 
+ Container yaji-fs-final-d36311-frontend-1 Starting 
+ Container yaji-fs-final-d36311-frontend-1 Started 
+等待 postgres 健康…
+等待 rustfs 健康…
+等待 app 健康…
+等待 frontend 健康…
+PASS 运行镜像绑定 yaji-fs-final-d36311-app-1 image_id=c7b117591fd786e7d03222cc5f09ccf669e100d558bb1ff3ae11a8c7b747478f
+PASS 运行镜像绑定 yaji-fs-final-d36311-frontend-1 image_id=cea2468f14e48c99dbbc9f9232bc67e7d93c1e7f509cd979338dd498ac41e8c3
+PASS 运行镜像绑定 yaji-fs-final-d36311-postgres-1 image_id=c54a696c68013b2f8f42f479e00a2b6ad24c5ef10ee31cdfb8972cec3dad7eb7
+PASS 运行镜像绑定 yaji-fs-final-d36311-rustfs-1 image_id=76e467ade73b068c8ff814d870c37e6e4d704c95f9b40e7edca4d0ef06d458c1
+RESULT runtime_image_binding=PASS
+雅集已启动：版本 0.2.0-rc.20261203，project=yaji-fs-final-d36311
+  Web 入口（经反向代理/TLS 暴露）：请按 YAJI_PUBLIC_ORIGIN 访问
+  本机直连：http://127.0.0.1:54485
+  安装后校验：bash /Users/yangziwen/workspace/git/zivenyang/yaji/dist/yaji-release-0.2.0-rc.20261203-arm64/verify-install.sh --env "/tmp/fs/yaji.env" --project yaji-fs-final-d36311
+  首次管理员：bash admin-init.sh --env "/tmp/fs/yaji.env" --password-file /受控路径/admin-password
+  未自动写入开发样例，也不会自动创建账号；本地注册按 YAJI_REGISTRATION_ENABLED 生效。
+  升级前必须先备份：bash backup.sh --env "/tmp/fs/yaji.env" --out <备份目录>

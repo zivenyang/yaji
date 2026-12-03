@@ -281,7 +281,20 @@
       "sizeBytes": 65976
     }
   ],
-  "finishedAtUtc": "2026-12-03T09:01:08Z",
+  "finishedAtUtc": "2026-12-03T09:25:19Z",
+  "postCandidateCommits": {
+    "available": true,
+    "candidateHead": "f5fccd106fefd7a36384658eecf3f9a8dc84b42b",
+    "currentHead": "d14f8190a5923f1691ee589dc7ceed50d886e910",
+    "headChanged": true,
+    "changedFiles": 383,
+    "docsFiles": 375,
+    "scriptsFiles": 8,
+    "otherFiles": [],
+    "productDiffStat": "",
+    "productDiffSha256": "",
+    "productDiffClean": true
+  },
   "results": {
     "transport": "http",
     "clients": [
@@ -376,70 +389,7 @@
           "exitCode": 0
         },
         "buildFacts": {
-          "path": "/tmp/yaji-agent-client-e2e-20261203T164428/cc/build-facts.txt",
-          "present": true,
-          "raw": "client=cc\ntransport=http\ncapturedAtUtc=2026-12-03T08:44:51Z\ncommit=f5fccd106fefd7a36384658eecf3f9a8dc84b42b\nbranch=candidate/remote-mcp-20261203\nworktreeDirtyFiles=19\ngaBinDir=/var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-clientcc-8aff76ba/bin\nyajidBinarySha256=5d58f7466c8ba57e123522ebbf2b1b242d3192fcc647acfe1ca36386599b1632\nyajidBinarySizeBytes=37278850\nyajidBuildInfoBegin\n/var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-clientcc-8aff76ba/bin/yajid: go1.27.1\n\tpath\tyaji/cmd/yajid\n\tmod\tyaji\t(devel)\t\n\tdep\tgithub.com/Azure/go-ntlmssp\tv0.0.0-20221128193559-754e69321358\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2\tv1.41.5\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/aws/protocol/eventstream\tv1.7.8\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/config\tv1.31.12\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/credentials\tv1.18.16\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/feature/ec2/imds\tv1.18.9\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/configsources\tv1.4.21\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/endpoints/v2\tv2.7.21\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/ini\tv1.8.3\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/v4a\tv1.4.22\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/accept-encoding\tv1.13.7\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/checksum\tv1.9.13\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/presigned-url\tv1.13.21\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/s3shared\tv1.19.21\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/s3\tv1.97.3\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/sso\tv1.29.6\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/ssooidc\tv1.35.1\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/sts\tv1.38.6\t\n\tdep\tgithub.com/aws/smithy-go\tv1.24.2\t\n\tdep\tgithub.com/go-asn1-ber/asn1-ber\tv1.5.7\t\n\tdep\tgithub.com/go-ldap/ldap/v3\tv3.4.10\t\n\tdep\tgithub.com/google/uuid\tv1.6.0\t\n\tdep\tgithub.com/jackc/pgpassfile\tv1.0.0\t\n\tdep\tgithub.com/jackc/pgservicefile\tv0.0.0-20240606120523-5a60cdf6a761\t\n\tdep\tgithub.com/jackc/pgx/v5\tv5.9.2\t\n\tdep\tgithub.com/jackc/puddle/v2\tv2.2.2\t\n\tdep\tgolang.org/x/crypto\tv0.43.0\t\n\tdep\tgolang.org/x/sync\tv0.22.0\t\n\tdep\tgolang.org/x/text\tv0.41.0\t\n\tbuild\t-buildmode=exe\n\tbuild\t-compiler=gc\n\tbuild\tCGO_ENABLED=1\n\tbuild\tCGO_CFLAGS=\n\tbuild\tCGO_CPPFLAGS=\n\tbuild\tCGO_CXXFLAGS=\n\tbuild\tCGO_LDFLAGS=\n\tbuild\tGOARCH=arm64\n\tbuild\tGOOS=darwin\n\tbuild\tGOARM64=v8.0\n\tbuild\tvcs=git\n\tbuild\tvcs.revision=f5fccd106fefd7a36384658eecf3f9a8dc84b42b\n\tbuild\tvcs.time=2026-12-03T08:29:33Z\n\tbuild\tvcs.modified=true\nyajidBuildInfoEnd\ncomposeImagesBegin\npostgres:16-alpine\nrustfs/rustfs:1.0.7\ncomposeImagesEnd",
-          "client": "cc",
-          "transport": "http",
-          "capturedAtUtc": "2026-12-03T08:44:51Z",
-          "commit": "f5fccd106fefd7a36384658eecf3f9a8dc84b42b",
-          "branch": "candidate/remote-mcp-20261203",
-          "worktreeDirtyFiles": "19",
-          "gaBinDir": "/var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-clientcc-8aff76ba/bin",
-          "yajidBinarySha256": "5d58f7466c8ba57e123522ebbf2b1b242d3192fcc647acfe1ca36386599b1632",
-          "yajidBinarySizeBytes": "37278850",
-          "yajidBuildInfo": [
-            "/var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-clientcc-8aff76ba/bin/yajid: go1.27.1",
-            "\tpath\tyaji/cmd/yajid",
-            "\tmod\tyaji\t(devel)\t",
-            "\tdep\tgithub.com/Azure/go-ntlmssp\tv0.0.0-20221128193559-754e69321358\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2\tv1.41.5\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/aws/protocol/eventstream\tv1.7.8\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/config\tv1.31.12\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/credentials\tv1.18.16\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/feature/ec2/imds\tv1.18.9\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/configsources\tv1.4.21\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/endpoints/v2\tv2.7.21\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/ini\tv1.8.3\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/v4a\tv1.4.22\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/accept-encoding\tv1.13.7\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/checksum\tv1.9.13\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/presigned-url\tv1.13.21\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/s3shared\tv1.19.21\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/s3\tv1.97.3\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/sso\tv1.29.6\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/ssooidc\tv1.35.1\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/sts\tv1.38.6\t",
-            "\tdep\tgithub.com/aws/smithy-go\tv1.24.2\t",
-            "\tdep\tgithub.com/go-asn1-ber/asn1-ber\tv1.5.7\t",
-            "\tdep\tgithub.com/go-ldap/ldap/v3\tv3.4.10\t",
-            "\tdep\tgithub.com/google/uuid\tv1.6.0\t",
-            "\tdep\tgithub.com/jackc/pgpassfile\tv1.0.0\t",
-            "\tdep\tgithub.com/jackc/pgservicefile\tv0.0.0-20240606120523-5a60cdf6a761\t",
-            "\tdep\tgithub.com/jackc/pgx/v5\tv5.9.2\t",
-            "\tdep\tgithub.com/jackc/puddle/v2\tv2.2.2\t",
-            "\tdep\tgolang.org/x/crypto\tv0.43.0\t",
-            "\tdep\tgolang.org/x/sync\tv0.22.0\t",
-            "\tdep\tgolang.org/x/text\tv0.41.0\t",
-            "\tbuild\t-buildmode=exe",
-            "\tbuild\t-compiler=gc",
-            "\tbuild\tCGO_ENABLED=1",
-            "\tbuild\tCGO_CFLAGS=",
-            "\tbuild\tCGO_CPPFLAGS=",
-            "\tbuild\tCGO_CXXFLAGS=",
-            "\tbuild\tCGO_LDFLAGS=",
-            "\tbuild\tGOARCH=arm64",
-            "\tbuild\tGOOS=darwin",
-            "\tbuild\tGOARM64=v8.0",
-            "\tbuild\tvcs=git",
-            "\tbuild\tvcs.revision=f5fccd106fefd7a36384658eecf3f9a8dc84b42b",
-            "\tbuild\tvcs.time=2026-12-03T08:29:33Z",
-            "\tbuild\tvcs.modified=true"
-          ],
-          "composeImages": [
-            "postgres:16-alpine",
-            "rustfs/rustfs:1.0.7"
-          ]
+          "present": false
         },
         "residual": {
           "instance": "yaji-p4-clientcc-8aff76ba",
@@ -538,70 +488,7 @@
           "exitCode": 0
         },
         "buildFacts": {
-          "path": "/tmp/yaji-agent-client-e2e-20261203T164428/codex/build-facts.txt",
-          "present": true,
-          "raw": "client=codex\ntransport=http\ncapturedAtUtc=2026-12-03T08:53:05Z\ncommit=f5fccd106fefd7a36384658eecf3f9a8dc84b42b\nbranch=candidate/remote-mcp-20261203\nworktreeDirtyFiles=22\ngaBinDir=/var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-clientcodex-18c1c7a7/bin\nyajidBinarySha256=5d58f7466c8ba57e123522ebbf2b1b242d3192fcc647acfe1ca36386599b1632\nyajidBinarySizeBytes=37278850\nyajidBuildInfoBegin\n/var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-clientcodex-18c1c7a7/bin/yajid: go1.27.1\n\tpath\tyaji/cmd/yajid\n\tmod\tyaji\t(devel)\t\n\tdep\tgithub.com/Azure/go-ntlmssp\tv0.0.0-20221128193559-754e69321358\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2\tv1.41.5\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/aws/protocol/eventstream\tv1.7.8\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/config\tv1.31.12\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/credentials\tv1.18.16\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/feature/ec2/imds\tv1.18.9\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/configsources\tv1.4.21\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/endpoints/v2\tv2.7.21\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/ini\tv1.8.3\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/v4a\tv1.4.22\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/accept-encoding\tv1.13.7\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/checksum\tv1.9.13\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/presigned-url\tv1.13.21\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/s3shared\tv1.19.21\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/s3\tv1.97.3\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/sso\tv1.29.6\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/ssooidc\tv1.35.1\t\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/sts\tv1.38.6\t\n\tdep\tgithub.com/aws/smithy-go\tv1.24.2\t\n\tdep\tgithub.com/go-asn1-ber/asn1-ber\tv1.5.7\t\n\tdep\tgithub.com/go-ldap/ldap/v3\tv3.4.10\t\n\tdep\tgithub.com/google/uuid\tv1.6.0\t\n\tdep\tgithub.com/jackc/pgpassfile\tv1.0.0\t\n\tdep\tgithub.com/jackc/pgservicefile\tv0.0.0-20240606120523-5a60cdf6a761\t\n\tdep\tgithub.com/jackc/pgx/v5\tv5.9.2\t\n\tdep\tgithub.com/jackc/puddle/v2\tv2.2.2\t\n\tdep\tgolang.org/x/crypto\tv0.43.0\t\n\tdep\tgolang.org/x/sync\tv0.22.0\t\n\tdep\tgolang.org/x/text\tv0.41.0\t\n\tbuild\t-buildmode=exe\n\tbuild\t-compiler=gc\n\tbuild\tCGO_ENABLED=1\n\tbuild\tCGO_CFLAGS=\n\tbuild\tCGO_CPPFLAGS=\n\tbuild\tCGO_CXXFLAGS=\n\tbuild\tCGO_LDFLAGS=\n\tbuild\tGOARCH=arm64\n\tbuild\tGOOS=darwin\n\tbuild\tGOARM64=v8.0\n\tbuild\tvcs=git\n\tbuild\tvcs.revision=f5fccd106fefd7a36384658eecf3f9a8dc84b42b\n\tbuild\tvcs.time=2026-12-03T08:29:33Z\n\tbuild\tvcs.modified=true\nyajidBuildInfoEnd\ncomposeImagesBegin\npostgres:16-alpine\nrustfs/rustfs:1.0.7\ncomposeImagesEnd",
-          "client": "codex",
-          "transport": "http",
-          "capturedAtUtc": "2026-12-03T08:53:05Z",
-          "commit": "f5fccd106fefd7a36384658eecf3f9a8dc84b42b",
-          "branch": "candidate/remote-mcp-20261203",
-          "worktreeDirtyFiles": "22",
-          "gaBinDir": "/var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-clientcodex-18c1c7a7/bin",
-          "yajidBinarySha256": "5d58f7466c8ba57e123522ebbf2b1b242d3192fcc647acfe1ca36386599b1632",
-          "yajidBinarySizeBytes": "37278850",
-          "yajidBuildInfo": [
-            "/var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-clientcodex-18c1c7a7/bin/yajid: go1.27.1",
-            "\tpath\tyaji/cmd/yajid",
-            "\tmod\tyaji\t(devel)\t",
-            "\tdep\tgithub.com/Azure/go-ntlmssp\tv0.0.0-20221128193559-754e69321358\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2\tv1.41.5\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/aws/protocol/eventstream\tv1.7.8\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/config\tv1.31.12\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/credentials\tv1.18.16\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/feature/ec2/imds\tv1.18.9\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/configsources\tv1.4.21\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/endpoints/v2\tv2.7.21\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/ini\tv1.8.3\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/v4a\tv1.4.22\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/accept-encoding\tv1.13.7\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/checksum\tv1.9.13\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/presigned-url\tv1.13.21\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/s3shared\tv1.19.21\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/s3\tv1.97.3\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/sso\tv1.29.6\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/ssooidc\tv1.35.1\t",
-            "\tdep\tgithub.com/aws/aws-sdk-go-v2/service/sts\tv1.38.6\t",
-            "\tdep\tgithub.com/aws/smithy-go\tv1.24.2\t",
-            "\tdep\tgithub.com/go-asn1-ber/asn1-ber\tv1.5.7\t",
-            "\tdep\tgithub.com/go-ldap/ldap/v3\tv3.4.10\t",
-            "\tdep\tgithub.com/google/uuid\tv1.6.0\t",
-            "\tdep\tgithub.com/jackc/pgpassfile\tv1.0.0\t",
-            "\tdep\tgithub.com/jackc/pgservicefile\tv0.0.0-20240606120523-5a60cdf6a761\t",
-            "\tdep\tgithub.com/jackc/pgx/v5\tv5.9.2\t",
-            "\tdep\tgithub.com/jackc/puddle/v2\tv2.2.2\t",
-            "\tdep\tgolang.org/x/crypto\tv0.43.0\t",
-            "\tdep\tgolang.org/x/sync\tv0.22.0\t",
-            "\tdep\tgolang.org/x/text\tv0.41.0\t",
-            "\tbuild\t-buildmode=exe",
-            "\tbuild\t-compiler=gc",
-            "\tbuild\tCGO_ENABLED=1",
-            "\tbuild\tCGO_CFLAGS=",
-            "\tbuild\tCGO_CPPFLAGS=",
-            "\tbuild\tCGO_CXXFLAGS=",
-            "\tbuild\tCGO_LDFLAGS=",
-            "\tbuild\tGOARCH=arm64",
-            "\tbuild\tGOOS=darwin",
-            "\tbuild\tGOARM64=v8.0",
-            "\tbuild\tvcs=git",
-            "\tbuild\tvcs.revision=f5fccd106fefd7a36384658eecf3f9a8dc84b42b",
-            "\tbuild\tvcs.time=2026-12-03T08:29:33Z",
-            "\tbuild\tvcs.modified=true"
-          ],
-          "composeImages": [
-            "postgres:16-alpine",
-            "rustfs/rustfs:1.0.7"
-          ]
+          "present": false
         },
         "residual": {
           "instance": "yaji-p4-clientcodex-18c1c7a7",
@@ -614,12 +501,12 @@
     "summaryJson": true,
     "summaryMd": false,
     "gitAtFinal": {
-      "head": "f5fccd106fefd7a36384658eecf3f9a8dc84b42b",
-      "headShort": "f5fccd1",
+      "head": "d14f8190a5923f1691ee589dc7ceed50d886e910",
+      "headShort": "d14f819",
       "branch": "candidate/remote-mcp-20261203",
-      "headSubject": "docs(verification): AR-2/AR-3/AR-5 gates pass; only AR-6 residual",
+      "headSubject": "docs(verification): point final gates at f5fccd1 evidence",
       "worktreeDirty": true,
-      "worktreeDirtyCount": 22,
+      "worktreeDirtyCount": 7,
       "productDirty": false,
       "productDirtyEntries": [],
       "productUntrackedEntries": [],
@@ -629,85 +516,25 @@
       "toolingDirtyEntries": [
         {
           "status": "M",
-          "path": "scripts/agent-client-e2e/README.md"
-        },
-        {
-          "status": "M",
-          "path": "scripts/agent-client-e2e/run-tls.sh"
-        },
-        {
-          "status": "M",
-          "path": "scripts/agent-client-e2e/run.sh"
-        },
-        {
-          "status": "M",
-          "path": "scripts/interruption-ar2.sh"
-        },
-        {
-          "status": "M",
-          "path": "scripts/mcp-tls-proxy.sh"
-        },
-        {
-          "status": "M",
-          "path": "scripts/mirror-live-verify.sh"
-        },
-        {
-          "status": "??",
-          "path": "scripts/agent-client-e2e/__pycache__/"
-        },
-        {
-          "status": "??",
           "path": "scripts/agent-client-e2e/record_candidate_metadata.py"
         },
         {
           "status": "??",
-          "path": "scripts/d3-final-fixture.sh"
+          "path": "scripts/agent-client-e2e/__pycache__/"
         }
       ],
       "docsDirtyEntries": [
         {
-          "status": "M",
-          "path": "docs/verification/agent-cc-codex-2026-12-03/CANDIDATE-VERIFICATION.md"
-        },
-        {
-          "status": "M",
-          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/interruption/README.md"
-        },
-        {
-          "status": "M",
-          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/README.md"
-        },
-        {
-          "status": "M",
-          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/release-gate/README.md"
+          "status": "??",
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-final/README.md"
         },
         {
           "status": "??",
-          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-final/"
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-tls-final/README.md"
         },
         {
           "status": "??",
-          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/interruption/20261203T-final-0852Z/"
-        },
-        {
-          "status": "??",
-          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/mirror-live-final/"
-        },
-        {
-          "status": "??",
-          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/review/"
-        },
-        {
-          "status": "??",
-          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/final-f5fccd1/"
-        },
-        {
-          "status": "??",
-          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/final-same-package/"
-        },
-        {
-          "status": "??",
-          "path": "docs/verification/p1-remediation/integration-runs/candidate-final2-20261203082941/"
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-tls-final/_tls-proxy-runtime/"
         },
         {
           "status": "??",
@@ -723,71 +550,19 @@
       "allEntries": [
         {
           "status": "M",
-          "path": "docs/verification/agent-cc-codex-2026-12-03/CANDIDATE-VERIFICATION.md"
-        },
-        {
-          "status": "M",
-          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/interruption/README.md"
-        },
-        {
-          "status": "M",
-          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/README.md"
-        },
-        {
-          "status": "M",
-          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/release-gate/README.md"
-        },
-        {
-          "status": "M",
-          "path": "scripts/agent-client-e2e/README.md"
-        },
-        {
-          "status": "M",
-          "path": "scripts/agent-client-e2e/run-tls.sh"
-        },
-        {
-          "status": "M",
-          "path": "scripts/agent-client-e2e/run.sh"
-        },
-        {
-          "status": "M",
-          "path": "scripts/interruption-ar2.sh"
-        },
-        {
-          "status": "M",
-          "path": "scripts/mcp-tls-proxy.sh"
-        },
-        {
-          "status": "M",
-          "path": "scripts/mirror-live-verify.sh"
+          "path": "scripts/agent-client-e2e/record_candidate_metadata.py"
         },
         {
           "status": "??",
-          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-final/"
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-final/README.md"
         },
         {
           "status": "??",
-          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/interruption/20261203T-final-0852Z/"
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-tls-final/README.md"
         },
         {
           "status": "??",
-          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/mirror-live-final/"
-        },
-        {
-          "status": "??",
-          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/review/"
-        },
-        {
-          "status": "??",
-          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/final-f5fccd1/"
-        },
-        {
-          "status": "??",
-          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/final-same-package/"
-        },
-        {
-          "status": "??",
-          "path": "docs/verification/p1-remediation/integration-runs/candidate-final2-20261203082941/"
+          "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-tls-final/_tls-proxy-runtime/"
         },
         {
           "status": "??",
@@ -800,14 +575,6 @@
         {
           "status": "??",
           "path": "scripts/agent-client-e2e/__pycache__/"
-        },
-        {
-          "status": "??",
-          "path": "scripts/agent-client-e2e/record_candidate_metadata.py"
-        },
-        {
-          "status": "??",
-          "path": "scripts/d3-final-fixture.sh"
         }
       ]
     }

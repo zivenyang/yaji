@@ -293,6 +293,39 @@ def harness_scripts():
     return facts
 
 
+PRODUCT_DIFF_ARGS = ["backend", "web", "deploy", "go.mod", "go.sum", "Makefile", "docker-compose.yml"]
+
+
+def post_candidate_commits(candidate_head):
+    """记录候选 HEAD 之后（证据/脚本提交）到当前 HEAD 的差异，证明产品代码未变。"""
+    rc, current, _ = git("rev-parse", "HEAD")
+    if rc != 0 or not current:
+        return {"available": False}
+    if current == candidate_head:
+        return {"available": True, "candidateHead": candidate_head, "currentHead": current,
+                "headChanged": False, "productDiffClean": True}
+    _, diff_stat, _ = git("diff", "--stat", candidate_head + ".." + current, "--", *PRODUCT_DIFF_ARGS)
+    _, diff_text, _ = git("diff", candidate_head + ".." + current, "--", *PRODUCT_DIFF_ARGS)
+    _, names, _ = git("diff", "--name-only", candidate_head + ".." + current)
+    files = [f for f in names.splitlines() if f.strip()]
+    docs = [f for f in files if f.startswith("docs/")]
+    scripts = [f for f in files if f.startswith("scripts/")]
+    other = [f for f in files if not f.startswith("docs/") and not f.startswith("scripts/")]
+    return {
+        "available": True,
+        "candidateHead": candidate_head,
+        "currentHead": current,
+        "headChanged": True,
+        "changedFiles": len(files),
+        "docsFiles": len(docs),
+        "scriptsFiles": len(scripts),
+        "otherFiles": other,
+        "productDiffStat": diff_stat,
+        "productDiffSha256": hashlib.sha256(diff_text.encode("utf-8")).hexdigest() if diff_text else "",
+        "productDiffClean": not diff_stat,
+    }
+
+
 def build_markdown(meta):
     git = meta.get("git") or {}
     lines = ["# 候选证据元数据（机器生成）", ""]
@@ -312,6 +345,14 @@ def build_markdown(meta):
         lines.append("- 非产品（scripts/docs/其它）脏文件（不改变运行时产品代码）：")
         for item in others:
             lines.append(f"  - `{item['status']}` `{item['path']}`")
+    post = meta.get("postCandidateCommits") or {}
+    if post.get("available") and post.get("headChanged"):
+        lines.append("")
+        lines.append("## 候选后提交（证据/脚本）")
+        lines.append("")
+        lines.append(f"- 运行期候选 HEAD：`{post.get('candidateHead')}`；本元数据补记时仓库 HEAD：`{post.get('currentHead')}`")
+        lines.append(f"- 两 HEAD 之间改动文件 {post.get('changedFiles')} 个（docs {post.get('docsFiles')} / scripts {post.get('scriptsFiles')} / 其它 {len(post.get('otherFiles') or [])}）；"
+                     f"**产品路径 diff clean={post.get('productDiffClean')}**（diff SHA-256 `{post.get('productDiffSha256') or '空'}`）")
     lines.append("")
     scripts = meta.get("harnessScripts") or []
     if scripts:
@@ -422,6 +463,7 @@ def main():
     clients = [client_result(evidence_root, args.work_root, "cc"),
                client_result(evidence_root, args.work_root, "codex")]
     meta["finishedAtUtc"] = now_utc()
+    meta["postCandidateCommits"] = post_candidate_commits(meta.get("git", {}).get("head", ""))
     meta["results"] = {
         "transport": args.transport,
         "clients": clients,

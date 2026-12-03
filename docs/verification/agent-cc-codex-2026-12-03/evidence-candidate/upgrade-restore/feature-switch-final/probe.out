@@ -1,0 +1,24 @@
+PASS  OFF.0  旧 Web 登录可用（HTTP 200）
+PASS  OFF.1  旧 Web 会话可读私有作品（owner）（HTTP 200）
+PASS  OFF.2  匿名访问私有作品被拒（HTTP 404）
+PASS  OFF.3  正常 OAuth 同意取得 MCP resource token
+PASS  OFF.4  MCP initialize（resource Bearer）（HTTP 200）
+PASS  OFF.5  开关关闭时 tools/list 隐藏 yaji_issue_upload_grant（tools=54）
+PASS  OFF.6  开关关闭时 yaji_create_upload 仍列出（旧模式）
+PASS  OFF.7  关闭时 put_grant 创建被拒绝（code=put_grant_disabled）
+PASS  OFF.8  关闭时 PUT 授权签发被拒绝（code=forbidden）
+PASS  OFF.9  关闭时 ingress 无凭据被拒（HTTP 403）
+PASS  OFF.10  关闭时 ingress 伪造 PUT 授权被拒（HTTP 403）
+PASS  OFF.11  ingress 不接受 OAuth Bearer 代替 PUT 授权（HTTP 403）
+PASS  OFF.12  旧 Agent 模式 MCP 创建上传会话可用（uploadId=present）
+PASS  OFF.12b  旧式实例 API OAuth 同意取得 Bearer（error=）
+PASS  OFF.13  旧 Agent 实例 Bearer 创建上传会话（HTTP 201）
+PASS  OFF.14  旧 Agent 实例 Bearer PUT 字节可用（HTTP 200）
+PASS  OFF.14b  旧 Agent 实例 Bearer complete 可用（HTTP 200）
+PASS  OFF.15  旧 Web 模式创建上传会话可用（HTTP 201）
+PASS  OFF.16  下载票据可创建（HTTP 200）
+PASS  OFF.17  预览票据可创建（HTTP 200）
+PASS  OFF.18  备份前下载票据可兑换（同会话 Cookie）（HTTP 200）
+PASS  OFF.19  备份前预览票据可兑换（HTTP 200）
+PASS  OFF.20  未消费授权码可生成（error=）
+evidence=/Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/feature-switch-final/feature-switch/off.json PASS=23 FAIL=0

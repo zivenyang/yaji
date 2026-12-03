@@ -24,6 +24,11 @@
   - `??` `docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/final-same-package/`
   - `??` `docs/verification/p1-remediation/integration-runs/candidate-final2-20261203082941/`
 
+## 候选后提交（证据/脚本）
+
+- 运行期候选 HEAD：`f5fccd106fefd7a36384658eecf3f9a8dc84b42b`；本元数据补记时仓库 HEAD：`d14f8190a5923f1691ee589dc7ceed50d886e910`
+- 两 HEAD 之间改动文件 383 个（docs 375 / scripts 8 / 其它 0）；**产品路径 diff clean=True**（diff SHA-256 `空`）
+
 ## 验收脚本（本次实际执行版本）
 - `scripts/agent-client-e2e/run.sh`：SHA-256 `f936532269b6550bbf396f33a1c76c8ef916dcb89dcdb30f547a9977323c175b`（15236 字节）
 - `scripts/agent-client-e2e/run-tls.sh`：SHA-256 `cc913155e2c014a840096e1430c0da10b04dafd512d74be343a2f62fb255c002`（34522 字节）
@@ -41,12 +46,6 @@
 - `postgres:16-alpine`：`sha256:c54a696c68013b2f8f42f479e00a2b6ad24c5ef10ee31cdfb8972cec3dad7eb7`；digest `postgres@sha256:f4610795587492cd4fb887c2dc3de301b813278bb6f616992061141b5f15ac36`
 - `rustfs/rustfs:1.0.7`：`sha256:76e467ade73b068c8ff814d870c37e6e4d704c95f9b40e7edca4d0ef06d458c1`；digest `rustfs/rustfs@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c`
 - `nginx:alpine`：`sha256:ef9a6e2b45c23a9693064eb858517632288d5da63bcb9f86c7cef4983290f41e`；digest `nginx@sha256:785835ea65db4bba6f021acc0f3be91b0fef76a53fe41f8588c6698d2aed0606`
-- `cc` yajid 二进制：SHA-256 `5d58f7466c8ba57e123522ebbf2b1b242d3192fcc647acfe1ca36386599b1632`，37278850 字节；栈内 compose images：`postgres:16-alpine`, `rustfs/rustfs:1.0.7`
-  - `	build	vcs.revision=f5fccd106fefd7a36384658eecf3f9a8dc84b42b`
-  - `	build	vcs.modified=true`
-- `codex` yajid 二进制：SHA-256 `5d58f7466c8ba57e123522ebbf2b1b242d3192fcc647acfe1ca36386599b1632`，37278850 字节；栈内 compose images：`postgres:16-alpine`, `rustfs/rustfs:1.0.7`
-  - `	build	vcs.revision=f5fccd106fefd7a36384658eecf3f9a8dc84b42b`
-  - `	build	vcs.modified=true`
 
 ## 候选发行包
 - archive：`dist/yaji-release-0.2.0-rc.20261203-arm64.tar.gz`（335007681 字节）
