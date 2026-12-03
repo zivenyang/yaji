@@ -1,0 +1,20 @@
+# AR-6 恢复/切流隔离演练结果（candidate / b-20261203T123540Z）
+
+- 结论：**PASS**（详见各证据文件；无 FAIL 才写 PASS）
+- 证据目录：新 run ID，未覆盖旧证据；只含脱敏 ID/HTTP 码/计数/耗时。
+- 包：`dist/yaji-release-0.2.0-rc.20261203-arm64`（VERSION=0.2.0-rc.20261203，compose_sha256=5815cb3a4edead38922c6f78d8fa78f8e7ab46afb713cc4f5f42806a235460fe，git_commit=f5fccd106fefd7a36384658eecf3f9a8dc84b42b）
+- 隔离 project：source=`yaji-ar6b-src-835b6e` restore=`yaji-ar6b-rest-4bd538`
+- 运行时：`date -u` 2026-12-03T12:39:20Z；未触碰 yaji-ga/生产数据；/tmp/relh/oldfull 只读。
+
+## 覆盖
+- 候选包安装 → seed + 200 作品基线；feature switch 默认关闭→启用→在途授权再关闭（probe 证据）。
+- 候选包 backup → 候选 restore 到全新 project；repo 快照核对；已迁移 head17 库拒绝旧镜像回滚。
+- restore-cutover --schema head17 负控+dry-run 零写+execute；授权核对；旧 Cookie/OAuth/票据/PUT 授权/治理负控。
+
+## 关键证据
+- commands.log；logs/（逐命令退出与输出）；identity*.txt；fixture-bulk.json；fixture-governance.json；post-backup-changes.json；changes.json；pre-cutover-rpo-gap.json；verify-snapshot.json；verify-auth.json；cutover-dryrun.json；cutover-report.json；dryrun-zero-write.txt；post-cutover-negative-controls.json；post-cutover-positive.json；rpo-rto.json；redaction-scan.txt；cleanup-check.txt。
+
+## NOTE
+- 冻结的旧包/候选包 restore.sh 内置 verifier 仍按 `order by id limit 1` 选私有作品，因此 A/B 主恢复路径传入的是 fixture 账号**备份前正常登录**的 Cookie（备份内真实会话，非 DB 注入）；repo 新脚本的自动核对已不再读取任何 owner Cookie。
+- 200 作品/200 版本是**隔离基线**，不是目标容量承诺；RPO/RTO 为本次宿主机实测，不含人工审批时间。
+- 结果不明的旧操作只登记不重做；备份后业务写入按 RPO 记为丢失项，未自动补做。

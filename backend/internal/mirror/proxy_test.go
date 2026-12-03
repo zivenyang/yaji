@@ -224,7 +224,8 @@ func TestProxyVersionResolution(t *testing.T) {
 	}
 }
 
-// TestProxyOriginUnavailableStale 验证 origin 不可达时缓存对象 stale 提供、未知包 502。
+// TestProxyOriginUnavailableStale 验证“真正的源站不可达”（传输层故障）时缓存对象
+// stale 提供、未知包 502。5xx/超时/普通 403 不满足离线续供条件，见 revocation_test.go。
 func TestProxyOriginUnavailableStale(t *testing.T) {
 	f := newFakeOrigin(t)
 	newSamplePackage(t, f)
@@ -238,7 +239,7 @@ func TestProxyOriginUnavailableStale(t *testing.T) {
 	for _, path := range []string{"", "/latest", "/1.0.0/dist", "/1.0.0/files/SKILL.md"} {
 		requireStatus(t, doGET(t, base+path, nil), http.StatusOK)
 	}
-	f.setDown(true)
+	f.setTransportDown(true)
 
 	for _, path := range []string{"", "/latest", "/1.0.0/dist", "/1.0.0/files/SKILL.md"} {
 		res := doGET(t, base+path, nil)

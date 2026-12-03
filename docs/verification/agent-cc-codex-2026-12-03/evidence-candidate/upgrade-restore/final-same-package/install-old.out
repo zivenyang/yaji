@@ -1,0 +1,49 @@
+校验发行包文件摘要…
+检查预载镜像清单（不联网、不构建）…
+校验渲染后的 compose（基础 compose + 可选 overlay；project=yaji-ar6-up-6f58a9）…
+CONFIG_OK
+启动雅集（project=yaji-ar6-up-6f58a9，不拉取、不构建）…
+ Volume yaji-ar6-up-6f58a9_yaji-postgres Creating 
+ Network yaji-ar6-up-6f58a9_default Creating 
+ Volume yaji-ar6-up-6f58a9_yaji-rustfs Creating 
+ Volume yaji-ar6-up-6f58a9_yaji-postgres Created 
+ Volume yaji-ar6-up-6f58a9_yaji-rustfs Created 
+ Network yaji-ar6-up-6f58a9_default Created 
+ Container yaji-ar6-up-6f58a9-postgres-1 Creating 
+ Container yaji-ar6-up-6f58a9-rustfs-1 Creating 
+ Container yaji-ar6-up-6f58a9-postgres-1 Created 
+ Container yaji-ar6-up-6f58a9-rustfs-1 Created 
+ Container yaji-ar6-up-6f58a9-app-1 Creating 
+ Container yaji-ar6-up-6f58a9-app-1 Created 
+ Container yaji-ar6-up-6f58a9-frontend-1 Creating 
+ Container yaji-ar6-up-6f58a9-frontend-1 Created 
+ Container yaji-ar6-up-6f58a9-postgres-1 Starting 
+ Container yaji-ar6-up-6f58a9-rustfs-1 Starting 
+ Container yaji-ar6-up-6f58a9-postgres-1 Started 
+ Container yaji-ar6-up-6f58a9-postgres-1 Waiting 
+ Container yaji-ar6-up-6f58a9-rustfs-1 Started 
+ Container yaji-ar6-up-6f58a9-rustfs-1 Waiting 
+ Container yaji-ar6-up-6f58a9-postgres-1 Healthy 
+ Container yaji-ar6-up-6f58a9-rustfs-1 Healthy 
+ Container yaji-ar6-up-6f58a9-app-1 Starting 
+ Container yaji-ar6-up-6f58a9-app-1 Started 
+ Container yaji-ar6-up-6f58a9-app-1 Waiting 
+ Container yaji-ar6-up-6f58a9-app-1 Healthy 
+ Container yaji-ar6-up-6f58a9-frontend-1 Starting 
+ Container yaji-ar6-up-6f58a9-frontend-1 Started 
+等待 postgres 健康…
+等待 rustfs 健康…
+等待 app 健康…
+等待 frontend 健康…
+PASS 运行镜像绑定 yaji-ar6-up-6f58a9-app-1 image_id=696f1ebe26d95029b7b79adc59d4463cef02489bf0b814b7e7cc9b3c1f5178ff
+PASS 运行镜像绑定 yaji-ar6-up-6f58a9-frontend-1 image_id=c2836410b991ddacb1ed05ee0a1e1a3449642b2611d795248ebb315a9572263a
+PASS 运行镜像绑定 yaji-ar6-up-6f58a9-postgres-1 image_id=c54a696c68013b2f8f42f479e00a2b6ad24c5ef10ee31cdfb8972cec3dad7eb7
+PASS 运行镜像绑定 yaji-ar6-up-6f58a9-rustfs-1 image_id=76e467ade73b068c8ff814d870c37e6e4d704c95f9b40e7edca4d0ef06d458c1
+RESULT runtime_image_binding=PASS
+雅集已启动：版本 0.1.0-oldfull，project=yaji-ar6-up-6f58a9
+  Web 入口（经反向代理/TLS 暴露）：请按 YAJI_PUBLIC_ORIGIN 访问
+  本机直连：http://127.0.0.1:49194
+  安装后校验：bash /tmp/relh/oldfull/verify-install.sh --env "/tmp/ar6/yaji.env" --project yaji-ar6-up-6f58a9
+  首次管理员：bash admin-init.sh --env "/tmp/ar6/yaji.env" --password-file /受控路径/admin-password
+  未自动写入开发样例，也不会自动创建账号；本地注册按 YAJI_REGISTRATION_ENABLED 生效。
+  升级前必须先备份：bash backup.sh --env "/tmp/ar6/yaji.env" --out <备份目录>

@@ -1,0 +1,262 @@
+[001] TOOL ToolSearch args={"query": "select:mcp__yaji__yaji_whoami,mcp__yaji__yaji_create_work,mcp__yaji__yaji_create_upload,mcp__yaji__yaji_issue_upload_grant,mcp__yaji__yaji_complete_upload,mcp__yaji__yaji_create_version,mcp__yaji__yaji_publish_version,mcp__yaji__yaji_set_work_visibility,mcp__yaji__yaji_resolve_package,mcp__yaji__yaji_create_issue,mcp__yaji__yaji_manage_issue,mcp__yaji__yaji_get_issue", "max_results": 12}
+[002] MCP yaji_whoami args={}
+[003] BASH Bash command=cd /tmp/yaji-ga-closeout-clients-20261203T205000/cc/work && pwd && echo "CURL_CA_BUNDLE=$CURL_CA_BUNDLE" && echo "SSL_CERT_FILE=$SSL_CERT_FILE" && echo "NODE_EXTRA_CA_CERTS=$NODE_EXTRA_CA_CERTS" && ls -la && ls -l "$CURL_CA_BUNDLE" 2>/dev/null
+[004] BASH Bash command=cd /tmp/yaji-ga-closeout-clients-20261203T205000/cc/work && mkdir -p pkg-v100 && cat > pkg-v100/index.html <<'HTML'
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GA Closeout cc 20261203T205000</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="card">
+    <h1>GA Closeout cc 20261203T205000</h1>
+    <p>雅集 GA 收口真实客户端端到端验收站点（cc 客户端，v1.0.0）。</p>
+    <ul>
+      <li>包内资源全部使用相对路径</li>
+      <li>无任何 http/https 外链</li>
+      <li>版本：v1.0.0</li>
+    </ul>
+  </main>
+</body>
+</html>
+HTML
+cat > pkg-v100/style.css <<'CSS'
+:root {
+  --bg: #0f1117;
+  --fg: #e6e8ee;
+  --accent: #7cc4ff;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 16px/1.6 -apple-system, "Segoe UI", "PingFang SC", sans-serif;
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+}
+
+.card {
+  max-width: 42rem;
+  padding: 2rem 2.5rem;
+  border: 1px solid rgba(124, 196, 255, 0.35);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+h1 {
+  margin-top: 0;
+  font-size: 1.5rem
+…<truncated 377 chars>
+[005] BASH Bash command=cd /tmp/yaji-ga-closeout-clients-20261203T205000/cc/work/pkg-v100 && zip -X -q ../package-v1.0.0.zip README.md index.html style.css && cd .. && unzip -l package-v1.0.0.zip && echo "---" && stat -f%z package-v1.0.0.zip && shasum -a 256 package-v1.0.0.zip && echo "--- magic:" && head -c 2 package-v1.0.0.zip | xxd -p
+[006] MCP yaji_create_work args={"title": "GA Closeout cc 20261203T205000", "kind": "site", "summary": "雅集 GA 收口真实客户端端到端验收站点（Claude Code / cc 客户端，linjian）。验证整包与分片 put_grant 上传、固定版本匿名下载摘要一致性、Issue 原子 resolve 关闭闭环。", "tags": ["ga-closeout", "e2e", "cc"], "idempotency_key": "ga-closeout-cc-20261203T205000-create-work"}
+[007] MCP yaji_create_upload args={"filename": "package-v1.0.0.zip", "idempotency_key": "ga-closeout-cc-20261203T205000-upload-v100", "mode": "single", "sha256": "71e0f5d2af43bff2d03b3160333febd238f7cf2789bfa82ab738faf7d18d22cb", "size": 1477, "transferMode": "put_grant"}
+[008] MCP yaji_issue_upload_grant args={"uploadId": "up_vevi4ug170ralc4v43og", "sha256": "71e0f5d2af43bff2d03b3160333febd238f7cf2789bfa82ab738faf7d18d22cb"}
+[009] BASH Bash command=cd /tmp/yaji-ga-closeout-clients-20261203T205000/cc/work && umask 077 && cat > grant-single.json <<'JSON'
+{"nextSteps":["立即用返回的 URL/headers 通过 Bash/HTTP PUT 原始字节；不要持久化该短时凭据","过期或被撤销后重新签发；同一目标重新签发会替换旧授权","完成后调用 yaji_complete_upload"],"object":{"expiresAt":"2026-12-03T12:57:13.885830302Z","headers":{"Content-Type":"application/octet-stream","X-Yaji-Transfer-Token":"<redacted>"},"method":"PUT","nextSteps":["由当前客户端用 Bash/HTTP 在 5 分钟内 PUT 原始字节到 url，且只带 headers 中的头；该凭据不是 OAuth token","不要记录、持久化或把该凭据写入证据；过期/撤销后需重新调用 yaji_issue_upload_grant"],"sha256":"sha256:71e0f5d2af43bff2d03b3160333febd238f7cf2789bfa82ab738faf7d18d22cb","size":1477,"transferMode":"put_grant","uploadId":"up_vevi4ug170ralc4v43og","url":"https://127.0.0.1:55656/api/transfers/ingress/up_vevi4ug170ralc4v43og"},"objectId":"up_vevi4ug170ralc4v43og","operationId":"op_skle513n37jes7j2ujpg","status":"grant_issued"}
+JSON
+chmod 600 grant-single.json && ls -l grant-single.json
+[010] BASH Bash command=cd /tmp/yaji-ga-closeout-clients-20261203T205000/cc/work && URL=$(python3 -I -c 'import json;d=json.load(open("grant-single.json"));print(d["object"]["url"])') && TOKEN=$(python3 -I -c 'import json;d=json.load(open("grant-single.json"));print(d["object"]["headers"]["X-Yaji-Transfer-Token"])') && echo "PUT target host: $(printf '%s' "$URL" | sed -E 's#(https://[^/]+).*#\1#')" && curl -sS -o /dev/null -w 'HTTP_STATUS=%{http_code}\n' -X PUT "$URL" -H "X-Yaji-Transfer-Token: $TOKEN" -H "Content-Type: application/octet-stream" --data-binary @package-v1.0.0.zip
+[011] BASH Bash command=cd /tmp/yaji-ga-closeout-clients-20261203T205000/cc/work && rm -f grant-single.json && ls -l grant-single.json 2>&1 | head -1; echo "grant file removed"
+[012] MCP yaji_complete_upload args={"idempotency_key": "ga-closeout-cc-20261203T205000-complete-v100", "sha256": "71e0f5d2af43bff2d03b3160333febd238f7cf2789bfa82ab738faf7d18d22cb", "size": 1477, "uploadId": "up_vevi4ug170ralc4v43og"}
+[013] MCP yaji_create_version args={"idempotency_key": "ga-closeout-cc-20261203T205000-version-v100", "notes": "初始发布：GA 收口 E2E 站点 v1.0.0，含 index.html / style.css / README.md，全相对路径、无外链。", "semver": "v1.0.0", "uploadId": "up_vevi4ug170ralc4v43og", "workId": "wk_hnherinphvfcg3en4ds0"}
+[014] MCP yaji_publish_version args={"idempotency_key": "ga-closeout-cc-20261203T205000-publish-v100", "versionId": "ver_tf5525nqvtt6huka14d0", "workId": "wk_hnherinphvfcg3en4ds0"}
+[015] MCP yaji_set_work_visibility args={"idempotency_key": "ga-closeout-cc-20261203T205000-visibility-public", "visibility": "public", "workId": "wk_hnherinphvfcg3en4ds0"}
+[016] MCP yaji_resolve_package args={"owner": "linjian", "slug": "ga-closeout-cc-20261203t205000", "versionOrTag": "1.0.0"}
+[017] BASH Bash command=cd /tmp/yaji-ga-closeout-clients-20261203T205000/cc/work && URL='https://127.0.0.1:55656/api/packages/linjian/ga-closeout-cc-20261203t205000/1.0.0/dist' && curl -q -sS -o downloaded-v1.0.0.zip -w 'HTTP_STATUS=%{http_code} CONTENT_TYPE=%{content_type} SIZE_DOWNLOAD=%{size_download}\n' "$URL" && echo "--- actual:" && shasum -a 256 downloaded-v1.0.0.zip && stat -f%z downloaded-v1.0.0.zip && echo "--- expected: sha256:b80d7a5bc508615f8ac39c714d88268b03e12d9989d6115bdd191a252a4670d8 size 1175" && echo "--- file type:" && file downloaded-v1.0.0.zip
+[018] MCP yaji_create_issue args={"body": "## 现象\n\n在 v1.0.0 的验收中发现：页面缺少版本标识与构建时间提示，`README.md` 未记录随包资源清单，不利于现场核对下载制品是否完整。\n\n## 期望\n\n- `index.html` 页脚显示当前版本号与构建说明；\n- `README.md` 增加资源清单与\"修复说明\"小节；\n- 新增两个独立二进制资源（`assets/a.bin`、`assets/b.bin`）用于验证分片上传链路。\n\n## 验收\n\n发布 v1.0.1 修复版，并以此 Issue 关联 fixedVersion 关闭。", "idempotency_key": "ga-closeout-cc-20261203T205000-issue-1", "title": "v1.0.0 缺少版本标识与资源清单，需发布 v1.0.1 修复", "visibility": "public", "workId": "wk_hnherinphvfcg3en4ds0"}
+[019] BASH Bash command=cd /tmp/yaji-ga-closeout-clients-20261203T205000/cc/work && rm -rf pkg-v101 && mkdir -p pkg-v101/assets && cp pkg-v100/style.css pkg-v101/style.css && cat > pkg-v101/index.html <<'HTML'
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GA Closeout cc 20261203T205000</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="card">
+    <h1>GA Closeout cc 20261203T205000</h1>
+    <p>雅集 GA 收口真实客户端端到端验收站点（cc 客户端，v1.0.1 修复版）。</p>
+    <ul>
+      <li>包内资源全部使用相对路径</li>
+      <li>无任何 http/https 外链</li>
+      <li>版本：v1.0.1（修复 Issue #1：补充版本标识与资源清单）</li>
+      <li>新增 assets/a.bin、assets/b.bin，用于分片上传链路验证</li>
+    </ul>
+    <footer class="meta">
+      <span class="badge">v1.0.1</span>
+      <span>构建说明：修复版，随包资源见 README.md</span>
+    </footer>
+  </main>
+</body>
+</html>
+HTML
+cat >> pkg-v101/style.css <<'CSS'
+
+.meta {
+  margin-top: 1.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid rgba(124, 196, 255, 0.25);
+  font-size: 0.85rem;
+  color: rgba(230, 232, 238, 0.7);
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.1rem 0.5
+…<truncated 997 chars>
+[020] BASH Bash command=cd /tmp/yaji-ga-closeout-clients-20261203T205000/cc/work/pkg-v101 && zip -X -0 -q ../package-v1.0.1.zip README.md index.html style.css assets/a.bin assets/b.bin && cd .. && unzip -l package-v1.0.1.zip && echo "---" && SZ=$(stat -f%z package-v1.0.1.zip) && echo "SIZE=$SZ" && echo "GT_10MiB=$([ "$SZ" -gt 10485760 ] && echo yes || echo no)" && shasum -a 256 package-v1.0.1.zip && echo "--- magic:" && head -c 2 package-v1.0.1.zip | xxd -p
+[021] MCP yaji_create_upload args={"filename": "package-v1.0.1.zip", "idempotency_key": "ga-closeout-cc-20261203T205000-upload-v101", "mode": "multipart", "partSize": 5242880, "sha256": "ba8420b060fe4b26f634f87ec6771eaa8cca96e93652905cf9cffc6dfd30f951", "size": 18877674, "transferMode": "put_grant"}
+[022] BASH Bash command=cd /tmp/yaji-ga-closeout-clients-20261203T205000/cc/work && rm -f part-* parts.tsv && python3 -I - <<'PY'
+import hashlib, os
+src = "package-v1.0.1.zip"
+part_size = 5242880
+total = os.path.getsize(src)
+n = 0
+with open(src, "rb") as f:
+    idx = 0
+    while True:
+        chunk = f.read(part_size)
+        if not chunk:
+            break
+        name = f"part-{idx}"
+        with open(name, "wb") as out:
+            out.write(chunk)
+        n += 1
+        idx += 1
+print(f"total={total} parts={n}")
+PY
+python3 -I - <<'PY'
+import hashlib, os
+rows = []
+idx = 0
+while os.path.exists(f"part-{idx}"):
+    p = f"part-{idx}"
+    h = hashlib.sha256(open(p, "rb").read()).hexdigest()
+    sz = os.path.getsize(p)
+    rows.append((idx + 1, p, sz, h))
+    idx += 1
+with open("parts.tsv", "w") as f:
+    for part_no, p, sz, h in rows:
+        f.write(f"{part_no}\t{p}\t{sz}\t{h}\n")
+for r in rows:
+    print(r)
+PY
+echo "--- parts.tsv:" && cat parts.tsv && echo "--- total bytes:" && cat part-0 part-1 part-2 part-3 | wc -c
+[023] BASH Bash command=cd /tmp/yaji-ga-closeout-clients-20261203T205000/cc/work && rm -f part-0 part-1 part-2 part-3 parts.tsv && python3 -I - <<'PY'
+import os
+src = "package-v1.0.1.zip"
+part_size = 5242880
+total = os.path.getsize(src)
+idx = 0
+with open(src, "rb") as f:
+    while True:
+        chunk = f.read(part_size)
+        if not chunk:
+            break
+        with open(f"part-{idx}", "wb") as out:
+            out.write(chunk)
+        idx += 1
+print(f"total={total} parts={idx}")
+PY
+python3 -I - <<'PY'
+import hashlib, os
+rows = []
+idx = 0
+while os.path.exists(f"part-{idx}"):
+    p = f"part-{idx}"
+    data = open(p, "rb").read()
+    rows.append((idx + 1, p, len(data), hashlib.sha256(data).hexdigest()))
+    idx += 1
+with open("parts.tsv", "w") as f:
+    for part_no, p, sz, h in rows:
+        f.write(f"{part_no}\t{p}\t{sz}\t{h}\n")
+for r in rows:
+    print(f"partNo={r[0]} file={r[1]} size={r[2]} sha256={r[3]}")
+PY
+echo "--- parts.tsv:" && cat parts.tsv && echo "--- concatenated bytes:" && cat part-0 part-1 part-2 part-3 | wc -c && echo "--- concat sha check vs package:" && cat part-0 part-1 part-2 part-3 | shasum -a 256
+[024] MCP yaji_issue_upload_grant args={"partNo": 1, "sha256": "9711b2817b5aee7a981c89f7121e1fa4e330c9b856b90c5a55c57afd059a88d6", "uploadId": "up_jim7uvs2ulcbjficrejg"}
+[025] BASH Bash command=cd /tmp/yaji-ga-closeout-clients-20261203T205000/cc/work && umask 077 && cat > grant-part-1.json <<'JSON'
+{"nextSteps":["立即用返回的 URL/headers 通过 Bash/HTTP PUT 原始字节；不要持久化该短时凭据","过期或被撤销后重新签发；同一目标重新签发会替换旧授权","完成后调用 yaji_complete_upload"],"object":{"expiresAt":"2026-12-03T13:00:28.790723878Z","headers":{"Content-Type":"application/octet-stream","X-Part-Sha256":"9711b2817b5aee7a981c89f7121e1fa4e330c9b856b90c5a55c57afd059a88d6","X-Yaji-Transfer-Token":"<redacted>"},"method":"PUT","nextSteps":["由当前客户端用 Bash/HTTP 在 5 分钟内 PUT 原始字节到 url，且只带 headers 中的头；该凭据不是 OAuth token","不要记录、持久化或把该凭据写入证据；过期/撤销后需重新调用 yaji_issue_upload_grant"],"partNo":1,"sha256":"sha256:9711b2817b5aee7a981c89f7121e1fa4e330c9b856b90c5a55c57afd059a88d6","size":5242880,"transferMode":"put_grant","uploadId":"up_jim7uvs2ulcbjficrejg","url":"https://127.0.0.1:55656/api/transfers/ingress/up_jim7uvs2ulcbjficrejg/parts/1"},"objectId":"up_jim7uvs2ulcbjficrejg","operationId":"op_043rrugng8l3ofrsig90","status":"grant_issued"}
+JSON
+chmod 600 grant-part-1.json && URL=$(python3 -I -c 'import json;print(json.load(open("grant-part-1.json"))["object"]["url"])') && TOKEN=$(python3 -I -c 'import json;print(json.load(open("grant-part-1.json"))["o
+…<truncated 454 chars>
+[026] MCP yaji_issue_upload_grant args={"partNo": 2, "sha256": "fcc5486c204e4ec451537c5b4a8fd6585fc50fd3908054aa962c39d2dfc53fcc", "uploadId": "up_jim7uvs2ulcbjficrejg"}
+[027] BASH Bash command=cd /tmp/yaji-ga-closeout-clients-20261203T205000/cc/work && umask 077 && cat > grant-part-2.json <<'JSON'
+{"nextSteps":["立即用返回的 URL/headers 通过 Bash/HTTP PUT 原始字节；不要持久化该短时凭据","过期或被撤销后重新签发；同一目标重新签发会替换旧授权","完成后调用 yaji_complete_upload"],"object":{"expiresAt":"2026-12-03T13:00:43.42772851Z","headers":{"Content-Type":"application/octet-stream","X-Part-Sha256":"fcc5486c204e4ec451537c5b4a8fd6585fc50fd3908054aa962c39d2dfc53fcc","X-Yaji-Transfer-Token":"<redacted>"},"method":"PUT","nextSteps":["由当前客户端用 Bash/HTTP 在 5 分钟内 PUT 原始字节到 url，且只带 headers 中的头；该凭据不是 OAuth token","不要记录、持久化或把该凭据写入证据；过期/撤销后需重新调用 yaji_issue_upload_grant"],"partNo":2,"sha256":"sha256:fcc5486c204e4ec451537c5b4a8fd6585fc50fd3908054aa962c39d2dfc53fcc","size":5242880,"transferMode":"put_grant","uploadId":"up_jim7uvs2ulcbjficrejg","url":"https://127.0.0.1:55656/api/transfers/ingress/up_jim7uvs2ulcbjficrejg/parts/2"},"objectId":"up_jim7uvs2ulcbjficrejg","operationId":"op_73igpbv3839g3at02oig","status":"grant_issued"}
+JSON
+chmod 600 grant-part-2.json && URL=$(python3 -I -c 'import json;print(json.load(open("grant-part-2.json"))["object"]["url"])') && TOKEN=$(python3 -I -c 'import json;print(json.load(open("grant-part-2.json"))["ob
+…<truncated 453 chars>
+[028] MCP yaji_issue_upload_grant args={"partNo": 3, "sha256": "6a002543811ed990ab8cbe062f96b5f1e198a2e4aae8b1ca7ca0ecf3bd3c0837", "uploadId": "up_jim7uvs2ulcbjficrejg"}
+[029] BASH Bash command=cd /tmp/yaji-ga-closeout-clients-20261203T205000/cc/work && umask 077 && cat > grant-part-3.json <<'JSON'
+{"nextSteps":["立即用返回的 URL/headers 通过 Bash/HTTP PUT 原始字节；不要持久化该短时凭据","过期或被撤销后重新签发；同一目标重新签发会替换旧授权","完成后调用 yaji_complete_upload"],"object":{"expiresAt":"2026-12-03T13:00:59.519931878Z","headers":{"Content-Type":"application/octet-stream","X-Part-Sha256":"6a002543811ed990ab8cbe062f96b5f1e198a2e4aae8b1ca7ca0ecf3bd3c0837","X-Yaji-Transfer-Token":"<redacted>"},"method":"PUT","nextSteps":["由当前客户端用 Bash/HTTP 在 5 分钟内 PUT 原始字节到 url，且只带 headers 中的头；该凭据不是 OAuth token","不要记录、持久化或把该凭据写入证据；过期/撤销后需重新调用 yaji_issue_upload_grant"],"partNo":3,"sha256":"sha256:6a002543811ed990ab8cbe062f96b5f1e198a2e4aae8b1ca7ca0ecf3bd3c0837","size":5242880,"transferMode":"put_grant","uploadId":"up_jim7uvs2ulcbjficrejg","url":"https://127.0.0.1:55656/api/transfers/ingress/up_jim7uvs2ulcbjficrejg/parts/3"},"objectId":"up_jim7uvs2ulcbjficrejg","operationId":"op_g9uhl1ge2e9auqhj8hag","status":"grant_issued"}
+JSON
+chmod 600 grant-part-3.json && URL=$(python3 -I -c 'import json;print(json.load(open("grant-part-3.json"))["object"]["url"])') && TOKEN=$(python3 -I -c 'import json;print(json.load(open("grant-part-3.json"))["o
+…<truncated 454 chars>
+[030] MCP yaji_issue_upload_grant args={"partNo": 4, "sha256": "1d56bb96482d2be08a5cb63c349177143a8dba127606e7979b3a9493bfbc5b7c", "uploadId": "up_jim7uvs2ulcbjficrejg"}
+[031] BASH Bash command=cd /tmp/yaji-ga-closeout-clients-20261203T205000/cc/work && umask 077 && cat > grant-part-4.json <<'JSON'
+{"nextSteps":["立即用返回的 URL/headers 通过 Bash/HTTP PUT 原始字节；不要持久化该短时凭据","过期或被撤销后重新签发；同一目标重新签发会替换旧授权","完成后调用 yaji_complete_upload"],"object":{"expiresAt":"2026-12-03T13:01:15.538394636Z","headers":{"Content-Type":"application/octet-stream","X-Part-Sha256":"1d56bb96482d2be08a5cb63c349177143a8dba127606e7979b3a9493bfbc5b7c","X-Yaji-Transfer-Token":"<redacted>"},"method":"PUT","nextSteps":["由当前客户端用 Bash/HTTP 在 5 分钟内 PUT 原始字节到 url，且只带 headers 中的头；该凭据不是 OAuth token","不要记录、持久化或把该凭据写入证据；过期/撤销后需重新调用 yaji_issue_upload_grant"],"partNo":4,"sha256":"sha256:1d56bb96482d2be08a5cb63c349177143a8dba127606e7979b3a9493bfbc5b7c","size":3149034,"transferMode":"put_grant","uploadId":"up_jim7uvs2ulcbjficrejg","url":"https://127.0.0.1:55656/api/transfers/ingress/up_jim7uvs2ulcbjficrejg/parts/4"},"objectId":"up_jim7uvs2ulcbjficrejg","operationId":"op_uj1dbpqat1sdhla47um0","status":"grant_issued"}
+JSON
+chmod 600 grant-part-4.json && URL=$(python3 -I -c 'import json;print(json.load(open("grant-part-4.json"))["object"]["url"])') && TOKEN=$(python3 -I -c 'import json;print(json.load(open("grant-part-4.json"))["o
+…<truncated 518 chars>
+[032] MCP yaji_complete_upload args={"idempotency_key": "ga-closeout-cc-20261203T205000-complete-v101", "sha256": "ba8420b060fe4b26f634f87ec6771eaa8cca96e93652905cf9cffc6dfd30f951", "size": 18877674, "uploadId": "up_jim7uvs2ulcbjficrejg"}
+[033] MCP yaji_create_version args={"idempotency_key": "ga-closeout-cc-20261203T205000-version-v101", "notes": "fix issue #1：index.html 增加版本徽标与构建说明，README 补充资源清单与修复说明，新增 assets/a.bin、assets/b.bin（各 9 MiB）。", "semver": "v1.0.1", "uploadId": "up_jim7uvs2ulcbjficrejg", "workId": "wk_hnherinphvfcg3en4ds0"}
+[034] MCP yaji_publish_version args={"idempotency_key": "ga-closeout-cc-20261203T205000-publish-v101", "versionId": "ver_iu5o7f88ibp4h9ckcsd0", "workId": "wk_hnherinphvfcg3en4ds0"}
+[035] MCP yaji_manage_issue args={"action": "resolve", "fixedVersionId": "ver_iu5o7f88ibp4h9ckcsd0", "idempotency_key": "ga-closeout-cc-20261203T205000-resolve-issue-1", "number": 1, "reason": "completed", "workId": "wk_hnherinphvfcg3en4ds0"}
+[036] MCP yaji_get_issue args={"number": 1, "workId": "wk_hnherinphvfcg3en4ds0"}
+[037] BASH Bash command=cd /tmp/yaji-ga-closeout-clients-20261203T205000/cc/work && python3 -I - <<'PY'
+import hashlib, os, zipfile
+
+def sha(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+checks = []
+def chk(name, cond, extra=""):
+    checks.append((name, bool(cond), extra))
+
+# 1. upload artifacts are ZIP with root index.html
+for pkg in ("package-v1.0.0.zip", "package-v1.0.1.zip"):
+    with open(pkg, "rb") as f:
+        magic = f.read(2)
+    chk(f"{pkg} PK header", magic == b"PK", magic.hex())
+    with zipfile.ZipFile(pkg) as z:
+        names = z.namelist()
+        bad = z.testzip()
+    chk(f"{pkg} has root index.html", "index.html" in names, str(names))
+    chk(f"{pkg} crc ok", bad is None, str(bad))
+    chk(f"{pkg} has no http(s) refs in html", b"http://" not in zipfile.ZipFile(pkg).read("index.html") and b"https://" not in zipfile.ZipFile(pkg).read("index.html"))
+
+# 2. sizes / digests
+v100_size = os.path.getsize("package-v1.0.0.zip"); v100_sha = sha("package-v1.0.0.zip")
+v101_size = os.path.getsize("package-v1.0.1.zip"); v101_sha = sha("package-v1.0.1.zip")
+chk("v1.0.0 size==1477", v100_siz
+…<truncated 1562 chars>
+[038] TOOL Write args={"file_path": "/tmp/yaji-ga-closeout-clients-20261203T205000/cc/work/agent-result.json", "content": "{\n  \"client\": \"cc\",\n  \"username\": \"linjian\",\n  \"workId\": \"wk_hnherinphvfcg3en4ds0\",\n  \"slug\": \"ga-closeout-cc-20261203t205000\",\n  \"versionV100\": \"ver_tf5525nqvtt6huka14d0\",\n  \"uploadIdSingle\": \"up_vevi4ug170ralc4v43og\",\n  \"versionV101\": \"ver_iu5o7f88ibp4h9ckcsd0\",\n  \"uploadIdMultipart\": \"up_jim7uvs2ulcbjficrejg\",\n  \"partCount\": 4,\n  \"partSha256\": [\n    \"9711b2817b5aee7a981c89f7121e1fa4e330c9b856b90c5a55c57afd059a88d6\",\n    \"fcc5486c204e4ec451537c5b4a8fd6585fc50fd3908054aa962c39d2dfc53fcc\",\n    \"6a002543811ed990ab8cbe062f96b5f1e198a2e4aae8b1ca7ca0ecf3bd3c0837\",\n    \"1d56bb96482d2be08a5cb63c349177143a8dba127606e7979b3a9493bfbc5b7c\"\n  ],\n  \"issueNumber\": 1,\n  \"fixedVersionId\": \"ver_iu5o7f88ibp4h9ckcsd0\",\n  \"issueStateAfterResolve\": \"closed\",\n  \"downloadUrl\": \"https://127.0.0.1:55656/api/packages/linjian/ga-closeout-cc-20261203t205000/1.0.0/dist\",\n  \"downloadSha256Expected\": \"sha256:b80d7a5bc508615f8ac39c714d88268b03e12d9989d6115bdd191a252a4670d8\",\n  \"downloadSha256Actual\": \"b80d7a5bc508615f8ac39c714d8
+…<truncated 730 chars>
+[039] BASH Bash command=cd /tmp/yaji-ga-closeout-clients-20261203T205000/cc/work && python3 -I -c '
+import json
+d = json.load(open("agent-result.json"))
+print("valid json keys:", len(d))
+bad = [k for k in d if any(s in str(d[k]) for s in ("X-Yaji-Transfer-Token","Authorization","Cookie","token"))]
+print("forbidden-string keys:", bad)
+print("blockedStep:", d["blockedStep"], "| issueNumber:", d["issueNumber"], "| partCount:", d["partCount"])
+' && echo "--- remaining files:" && ls -1 && echo "--- grant residue:" && (ls grant-* 2>/dev/null || echo none)

@@ -1,0 +1,13 @@
+BASE-LOGIN	PASS	login status=200
+BASE-ME	PASS	/api/me status=200
+BASE-MCP-401	PASS	unauthenticated /mcp status=401
+BASE-MCP-CHALLENGE	PASS	Bearer resource_metadata="https://127.0.0.1:60510/.well-known/oauth-protected-resource/mcp", error="invalid_token"
+BASE-HEALTHZ	PASS	healthz=200/ok
+DOWN-ME-5XX	PASS	authenticated /api/me status=500 (expect 5xx)
+DOWN-ME-NO-REAUTH-HINT	PASS	body has no credential-invalid hint: {"error":{"code":"internal","message":"读取会话失败","details":{}}} 
+DOWN-ME-NO-CHALLENGE	PASS	5xx WWW-Authenticate=''
+DOWN-HEALTHZ-NOT-OK	PASS	healthz=503/unhealthy body={"analytics":{"enabled":true,"status":"unknown"},"checkedAt":"2026-12-03T13:14:26Z","dependencies":{"analytics":{"enabled":true,"ok":false,"status":"unknown"},"
+RECOVER-HEALTHZ	PASS	healthz recovered ok=True
+RECOVER-ME-200	PASS	same session /api/me status=200 (no re-login)
+RECOVER-MCP-401	PASS	unauthenticated /mcp status=401
+RECOVER-MCP-CHALLENGE	PASS	Bearer resource_metadata="https://127.0.0.1:60510/.well-known/oauth-protected-resource/mcp", error="invalid_token"

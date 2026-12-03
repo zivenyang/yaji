@@ -1,0 +1,3 @@
+packageStack=yaji-gapkg-477e7fc8
+packageStackDownRc=0
+containers=0 edgeContainers=0 volumes=0 network=0

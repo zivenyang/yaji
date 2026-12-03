@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>山脊线 1.2.0</title>
+<style>
+html,body{margin:0;height:100%;background:#f4f1e9;overflow:hidden}
+canvas{display:block;width:100%;height:100%}
+.label{position:fixed;left:20px;bottom:18px;font:14px system-ui,sans-serif;color:#33403a;letter-spacing:.08em}
+</style></head><body>
+<canvas id="c" aria-label="山脊线生成图"></canvas><div class="label">RIDGE 1.2.0</div>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d');
+function draw(){c.width=innerWidth;c.height=innerHeight;const g=x.createLinearGradient(0,0,0,c.height);g.addColorStop(0,'#f4f1e9');g.addColorStop(1,'#dfe5dd');x.fillStyle=g;x.fillRect(0,0,c.width,c.height);
+for(let l=0;l<7;l++){x.beginPath();x.moveTo(0,c.height*.55+l*18);for(let i=0;i<=c.width;i+=8){const y=c.height*.55+l*18+Math.sin(i*.006+l*1.7)*26+Math.sin(i*.013+l)*12;x.lineTo(i,y)}x.strokeStyle='#6b8e7b';x.globalAlpha=.25+l*.09;x.lineWidth=1.4;x.stroke()}}
+addEventListener('resize',draw);draw();
+</script></body></html>

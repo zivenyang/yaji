@@ -1,0 +1,16 @@
+=== RUN   TestUploadReclaimRegistrationFirstKeepsCommittedObject
+--- PASS: TestUploadReclaimRegistrationFirstKeepsCommittedObject (0.52s)
+=== RUN   TestUploadReclaimClaimBeforeLateRegistrationRejected
+--- PASS: TestUploadReclaimClaimBeforeLateRegistrationRejected (0.26s)
+=== RUN   TestUploadReclaimLateObjectTrackedAndRescanned
+--- PASS: TestUploadReclaimLateObjectTrackedAndRescanned (0.26s)
+=== RUN   TestUploadReclaimDeleteFailureKeepsResponsibility
+=== RUN   TestUploadReclaimDeleteFailureKeepsResponsibility/明确失败
+=== RUN   TestUploadReclaimDeleteFailureKeepsResponsibility/结果不明
+--- PASS: TestUploadReclaimDeleteFailureKeepsResponsibility (0.54s)
+=== RUN   TestUploadReclaimDryRunZeroWrite
+--- PASS: TestUploadReclaimDryRunZeroWrite (0.24s)
+=== RUN   TestUploadReclaimBackgroundAdvancesWithoutFrontendRequests
+--- PASS: TestUploadReclaimBackgroundAdvancesWithoutFrontendRequests (0.28s)
+=== RUN   TestUploadReclaimDeleteTimeoutBounded
+--- PASS: TestUploadReclaimDeleteTimeoutBounded (0.54s)

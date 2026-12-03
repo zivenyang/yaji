@@ -1,0 +1,15 @@
+TLS-HANDSHAKE-VERIFIED	PASS	openssl rc=0 CONNECTION ESTABLISHED Protocol version: TLSv1.3 Ciphersuite: TLS_AES_256_GCM_SHA384 Peer certificate: CN = 127.0.0.1 Hash used: SHA256 Signature type: RSA-PSS Verification: OK Server Temp Key: X25519
+TLS-VERSION	PASS	protocol=TLSv1.3
+UNAUTH-MCP-401	PASS	status=401
+UNAUTH-MCP-CHALLENGE	PASS	Bearer resource_metadata="https://127.0.0.1:56925/.well-known/oauth-protected-resource/mcp", error="invalid_token"
+BAD-ORIGIN-403	PASS	status=403
+BAD-ORIGIN-NO-CHALLENGE	PASS	WWW-Authenticate=''
+BAD-PROTOCOL-VERSION-400	PASS	status=400 body={"error":{"code":"unsupported_protocol_version","details":{"supported":["2025-11-25","2025-06-18","2025-03-26","2024-11-05"]},"message":"不支持的 MCP-Protocol-Versi
+GET-MCP-405	PASS	status=405
+SESSION-LOGIN	PASS	login=200
+SESSION-API-ME-200	PASS	status=200
+COOKIE-MCP-REJECTED	PASS	status=401 challenge='Bearer resource_metadata="https://127.0.0.1:56925/.well-known/oauth-protected-resource/mcp", error="'
+COOKIE-MCP-NO-SESSION-ACCEPT	PASS	{"error":{"code":"invalid_token","message":"MCP 只接受绑定 /mcp 资源的 OAuth Bearer 访问令牌；Web Cookie 与实例 API 令牌不可用于 MCP"}}
+
+INGRESS-COOKIE-REJECTED	PASS	status=401
+RUSTFS-NOT-PUBLISHED	PASS	docker port rustfs='' rc=1

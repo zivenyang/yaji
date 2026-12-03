@@ -1,0 +1,40 @@
+
+### read outbox-iss_1vg7is3fpvd4hh5ings0 rc=0 at=2026-12-03T12:08:09Z
+--sql--
+select user_id, status, attempts, dedupe_key from notification_outbox where issue_id='iss_1vg7is3fpvd4hh5ings0' and type='issue_closed' order by user_id
+--out--
+usr_seedadmin|sent|0|issue_closed:iss_1vg7is3fpvd4hh5ings0:1796299689575358000
+usr_seedmingjing|sent|0|issue_closed:iss_1vg7is3fpvd4hh5ings0:1796299689575358000
+
+### read notifications-iss_1vg7is3fpvd4hh5ings0 rc=0 at=2026-12-03T12:08:09Z
+--sql--
+select user_id, count(*) from notifications where issue_id='iss_1vg7is3fpvd4hh5ings0' and type='issue_closed' group by user_id order by user_id
+--out--
+usr_seedadmin|1
+usr_seedmingjing|1
+
+### read outbox-iss_1vg7is3fpvd4hh5ings0 rc=0 at=2026-12-03T12:08:10Z
+--sql--
+select user_id, status, attempts, dedupe_key from notification_outbox where issue_id='iss_1vg7is3fpvd4hh5ings0' and type='issue_closed' order by user_id
+--out--
+usr_seedadmin|sent|0|issue_closed:iss_1vg7is3fpvd4hh5ings0:1796299689575358000
+usr_seedmingjing|sent|0|issue_closed:iss_1vg7is3fpvd4hh5ings0:1796299689575358000
+
+### read notifications-iss_1vg7is3fpvd4hh5ings0 rc=0 at=2026-12-03T12:08:10Z
+--sql--
+select user_id, count(*) from notifications where issue_id='iss_1vg7is3fpvd4hh5ings0' and type='issue_closed' group by user_id order by user_id
+--out--
+usr_seedadmin|1
+usr_seedmingjing|1
+
+### read audit-success-60b91c6a8c6e rc=0 at=2026-12-03T12:08:10Z
+--sql--
+select count(*) from audit where action='issue.close' and target_id='iss_1vg7is3fpvd4hh5ings0' and result='success'
+--out--
+1
+
+### read audit-success-cef573f1f99b rc=0 at=2026-12-03T12:08:10Z
+--sql--
+select count(*) from audit where action='issue.close' and target_id='iss_1vg7is3fpvd4hh5ings0' and result='success'
+--out--
+1

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"yaji/internal/auth"
 	"yaji/internal/httpx"
 	"yaji/internal/issues"
+	"yaji/internal/mcp"
 	"yaji/internal/model"
 	"yaji/internal/policy"
 )
@@ -52,6 +54,14 @@ func (s *Server) writeIssueError(w http.ResponseWriter, r *http.Request, err err
 	}
 	s.logger.Error("issues 操作失败", "error", err, "pattern", r.Pattern)
 	httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "服务器内部错误，请稍后重试"))
+}
+
+// issueToolError 把 Issue 领域错误投影为 MCP 工具错误（不经过内部 HTTP）。
+func issueToolError(err error) *mcp.ToolError {
+	if de := issues.AsError(err); de != nil {
+		return toolErr(de.Code, de.Message, errorNextSteps(de.Code))
+	}
+	return toolErr("internal", "Issue 操作失败", errorNextSteps("internal"))
 }
 
 // viewerUserID 返回当前查看者 ID（匿名返回空串，用于参与者事实统计）。
@@ -514,9 +524,8 @@ func (s *Server) handlePatchIssue(w http.ResponseWriter, r *http.Request) {
 	}
 
 	svc := s.issueService()
-	ctx := r.Context()
 	now := time.Now().UTC()
-	current := issue
+	var current *issues.Issue
 
 	// fixedVersion 是产品校验：必须在任何写入前完成，失败时整个请求不落任何变更。
 	fixedID := ""
@@ -534,138 +543,149 @@ func (s *Server) handlePatchIssue(w http.ResponseWriter, r *http.Request) {
 			s.writeIssueError(w, r, issues.ErrInvalidState("只有关闭原因为 completed 的 Issue 才能关联修复版本"))
 			return
 		}
-		if err := svc.CheckFixedVersion(ctx, issue.ID, fixedID, closeCompleted); err != nil {
+		if err := svc.CheckFixedVersion(r.Context(), issue.ID, fixedID, closeCompleted); err != nil {
 			s.writeIssueError(w, r, err)
 			return
 		}
 	}
-	// 关闭 completed + fixedVersionId 必须在同一个事务内完成，保证校验失败时状态不变。
 	combinedClose := closeCompleted && fixedID != ""
-	stateApplied := false
-	fixedApplied := false
-	if combinedClose {
-		updated, err := svc.CloseWithFixedVersion(ctx, issues.CloseWithFixedVersionInput{
-			IssueID: issue.ID, ActorID: actor.User.ID, ActorDisplayName: actor.User.DisplayName,
-			IsOwner: isOwner, Reason: *req.StateReason, FixedVersionID: fixedID, Now: now,
-		})
-		if err != nil {
-			s.writeIssueError(w, r, err)
-			return
+	// 所有字段变更在同一事务内编排：任一步失败整体回滚，不出现“先提交 resolve
+	// 再返回整次 PATCH 失败”。resolve 分支在事务内重新读取作品归属。
+	applyErr := s.Store.InTransaction(r.Context(), func(txCtx context.Context) error {
+		txr := r.WithContext(txCtx)
+		liveWork, werr := s.getWork(txCtx, work.ID)
+		if werr != nil {
+			return werr
 		}
-		current = updated
-		stateApplied = true
-		fixedApplied = true
-		s.audit(r, "issue.close", "issue", issue.ID, "success", "", map[string]any{
-			"workId": work.ID, "number": issue.Number, "stateReason": issues.ReasonCompleted,
-			"fixedVersionId": fixedID,
-		})
-	}
-
-	if req.Title != nil || req.Body != nil {
-		updated, err := svc.EditContent(ctx, issues.EditContentInput{
-			IssueID: issue.ID, ActorID: actor.User.ID, IsOwner: isOwner,
-			Title: req.Title, Body: req.Body, Now: now,
-		})
-		if err != nil {
-			s.writeIssueError(w, r, err)
-			return
+		txIsOwner := actor != nil && actor.User.ID == liveWork.OwnerID
+		if ownerFields && !txIsOwner {
+			return httpx.Err(http.StatusForbidden, "forbidden", "作品归属已变化，不能继续所有者管理动作")
 		}
-		current = updated
-		s.audit(r, "issue.edit", "issue", issue.ID, "success", "", map[string]any{"workId": work.ID, "number": issue.Number})
-	}
-
-	if !stateApplied && req.State != nil {
-		updated, err := svc.ChangeState(ctx, issues.StateChangeInput{
-			IssueID: issue.ID, ActorID: actor.User.ID, ActorDisplayName: actor.User.DisplayName,
-			IsOwner: isOwner, Target: *req.State, Reason: req.StateReason, Now: now,
-		})
-		if err != nil {
-			s.writeIssueError(w, r, err)
-			return
-		}
-		current = updated
-		if updated.State == issues.StateClosed {
-			s.audit(r, "issue.close", "issue", issue.ID, "success", "", map[string]any{
-				"workId": work.ID, "number": issue.Number, "stateReason": updated.StateReason,
+		stateApplied := false
+		fixedApplied := false
+		if combinedClose {
+			updated, err := svc.ResolveIssue(txCtx, issues.ResolveIssueInput{
+				WorkID: liveWork.ID, IssueID: issue.ID, ActorID: actor.User.ID,
+				ActorDisplayName: actor.User.DisplayName, FixedVersionID: fixedID,
+				Reason: *req.StateReason, Now: now,
 			})
-		} else {
-			s.audit(r, "issue.reopen", "issue", issue.ID, "success", "", map[string]any{"workId": work.ID, "number": issue.Number})
+			if err != nil {
+				return err
+			}
+			current = updated
+			stateApplied = true
+			fixedApplied = true
+			s.audit(txr, "issue.close", "issue", issue.ID, "success", "", map[string]any{
+				"workId": work.ID, "number": issue.Number, "stateReason": issues.ReasonCompleted,
+				"fixedVersionId": fixedID, "command": "patch_resolve",
+			})
 		}
+		if req.Title != nil || req.Body != nil {
+			updated, err := svc.EditContent(txCtx, issues.EditContentInput{
+				IssueID: issue.ID, ActorID: actor.User.ID, IsOwner: txIsOwner,
+				Title: req.Title, Body: req.Body, Now: now,
+			})
+			if err != nil {
+				return err
+			}
+			current = updated
+			s.audit(txr, "issue.edit", "issue", issue.ID, "success", "", map[string]any{"workId": work.ID, "number": issue.Number})
+		}
+		if !stateApplied && req.State != nil {
+			updated, err := svc.ChangeState(txCtx, issues.StateChangeInput{
+				IssueID: issue.ID, ActorID: actor.User.ID, ActorDisplayName: actor.User.DisplayName,
+				IsOwner: txIsOwner, Target: *req.State, Reason: req.StateReason, Now: now,
+			})
+			if err != nil {
+				return err
+			}
+			current = updated
+			if updated.State == issues.StateClosed {
+				s.audit(txr, "issue.close", "issue", issue.ID, "success", "", map[string]any{
+					"workId": work.ID, "number": issue.Number, "stateReason": updated.StateReason,
+				})
+			} else {
+				s.audit(txr, "issue.reopen", "issue", issue.ID, "success", "", map[string]any{"workId": work.ID, "number": issue.Number})
+			}
+		}
+		if req.Locked != nil {
+			updated, err := svc.SetLocked(txCtx, issue.ID, actor.User.ID, *req.Locked, now)
+			if err != nil {
+				return err
+			}
+			current = updated
+			s.audit(txr, "issue.lock", "issue", issue.ID, "success", "", map[string]any{"workId": work.ID, "locked": *req.Locked})
+		}
+		if req.Visibility != nil {
+			updated, err := svc.SetVisibility(txCtx, issue.ID, actor.User.ID, *req.Visibility, now)
+			if err != nil {
+				return err
+			}
+			current = updated
+			s.audit(txr, "issue.visibility", "issue", issue.ID, "success", "", map[string]any{
+				"workId": work.ID, "visibility": *req.Visibility,
+			})
+		}
+		if !fixedApplied && req.FixedVersionID.Set {
+			fixedValue := ""
+			if req.FixedVersionID.Value != nil {
+				fixedValue = strings.TrimSpace(*req.FixedVersionID.Value)
+			}
+			updated, err := svc.SetFixedVersion(txCtx, issue.ID, actor.User.ID, fixedValue, now)
+			if err != nil {
+				return err
+			}
+			current = updated
+			s.audit(txr, "issue.fixed_version", "issue", issue.ID, "success", "", map[string]any{
+				"workId": work.ID, "fixedVersionId": fixedValue,
+			})
+		}
+		if req.Labels != nil {
+			updated, err := svc.SetLabels(txCtx, issue.ID, actor.User.ID, *req.Labels, now)
+			if err != nil {
+				return err
+			}
+			current = updated
+			s.audit(txr, "issue.labels", "issue", issue.ID, "success", "", map[string]any{"workId": work.ID})
+		}
+		if req.Assignees != nil {
+			updated, err := svc.SetAssignees(txCtx, issue.ID, actor.User.ID, actor.User.DisplayName, *req.Assignees, now)
+			if err != nil {
+				return err
+			}
+			current = updated
+			s.audit(txr, "issue.assignees", "issue", issue.ID, "success", "", map[string]any{
+				"workId": work.ID, "assignees": *req.Assignees,
+			})
+		}
+		if req.Deleted != nil && *req.Deleted {
+			if err := svc.SoftDelete(txCtx, issue.ID, actor.User.ID, now); err != nil {
+				return err
+			}
+			s.audit(txr, "issue.delete", "issue", issue.ID, "success", "", map[string]any{"workId": work.ID, "number": issue.Number})
+		}
+		return nil
+	})
+	if applyErr != nil {
+		s.writeIssueError(w, r, applyErr)
+		return
 	}
-
-	if req.Locked != nil {
-		updated, err := svc.SetLocked(ctx, issue.ID, actor.User.ID, *req.Locked, now)
-		if err != nil {
-			s.writeIssueError(w, r, err)
-			return
-		}
-		current = updated
-		s.audit(r, "issue.lock", "issue", issue.ID, "success", "", map[string]any{"workId": work.ID, "locked": *req.Locked})
-	}
-
-	if req.Visibility != nil {
-		updated, err := svc.SetVisibility(ctx, issue.ID, actor.User.ID, *req.Visibility, now)
-		if err != nil {
-			s.writeIssueError(w, r, err)
-			return
-		}
-		current = updated
-		s.audit(r, "issue.visibility", "issue", issue.ID, "success", "", map[string]any{
-			"workId": work.ID, "visibility": *req.Visibility,
-		})
-	}
-
-	if !fixedApplied && req.FixedVersionID.Set {
-		fixedValue := ""
-		if req.FixedVersionID.Value != nil {
-			fixedValue = strings.TrimSpace(*req.FixedVersionID.Value)
-		}
-		updated, err := svc.SetFixedVersion(ctx, issue.ID, actor.User.ID, fixedValue, now)
-		if err != nil {
-			s.writeIssueError(w, r, err)
-			return
-		}
-		current = updated
-		s.audit(r, "issue.fixed_version", "issue", issue.ID, "success", "", map[string]any{
-			"workId": work.ID, "fixedVersionId": fixedValue,
-		})
-	}
-
-	if req.Labels != nil {
-		updated, err := svc.SetLabels(ctx, issue.ID, actor.User.ID, *req.Labels, now)
-		if err != nil {
-			s.writeIssueError(w, r, err)
-			return
-		}
-		current = updated
-		s.audit(r, "issue.labels", "issue", issue.ID, "success", "", map[string]any{"workId": work.ID})
-	}
-
-	if req.Assignees != nil {
-		updated, err := svc.SetAssignees(ctx, issue.ID, actor.User.ID, actor.User.DisplayName, *req.Assignees, now)
-		if err != nil {
-			s.writeIssueError(w, r, err)
-			return
-		}
-		current = updated
-		s.audit(r, "issue.assignees", "issue", issue.ID, "success", "", map[string]any{
-			"workId": work.ID, "assignees": *req.Assignees,
-		})
-	}
-
-	if req.Deleted != nil && *req.Deleted {
-		if err := svc.SoftDelete(ctx, issue.ID, actor.User.ID, now); err != nil {
-			s.writeIssueError(w, r, err)
-			return
-		}
-		s.audit(r, "issue.delete", "issue", issue.ID, "success", "", map[string]any{"workId": work.ID, "number": issue.Number})
-	}
-
 	setOperationResult(r, map[string]any{
 		"issueId": issue.ID, "workId": work.ID, "number": current.Number, "state": current.State,
 	})
+	outcome := map[string]any(nil)
+	if current != nil && current.State == issues.StateClosed {
+		fields := map[string]any{"issueId": issue.ID, "workId": work.ID, "state": current.State}
+		if current.StateReason != nil {
+			fields["stateReason"] = *current.StateReason
+		}
+		if current.FixedVersionID != nil {
+			fields["fixedVersionId"] = *current.FixedVersionID
+		}
+		outcome = domainOutcome("applied", fields)
+	}
 	httpx.WriteJSON(w, http.StatusOK, issueMutationResponse{
-		Issue: s.buildIssueView(r, work, current), OperationID: httpx.OperationID(r.Context()),
+		Issue: s.buildIssueView(r, work, current), OperationID: httpx.OperationID(r.Context()), Outcome: outcome,
 	})
 }
 

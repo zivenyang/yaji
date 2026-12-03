@@ -1,0 +1,126 @@
+
+### read version-status-ver_vquk0o0pf6p9pf9tl0cg rc=0 at=2026-12-03T13:22:18Z
+--sql--
+select status from work_versions where id='ver_vquk0o0pf6p9pf9tl0cg'
+--out--
+withdrawn
+
+### read version-status-ver_9umhcidoi4is05frsug0 rc=0 at=2026-12-03T13:22:18Z
+--sql--
+select status from work_versions where id='ver_9umhcidoi4is05frsug0'
+--out--
+published
+
+### read work-facts-wk_2tnpv8l51g15a0j14n10 rc=0 at=2026-12-03T13:22:18Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_2tnpv8l51g15a0j14n10'
+--out--
+private||clear|ver_9umhcidoi4is05frsug0|ver_9umhcidoi4is05frsug0|0
+
+### read audit-success-b98f87a39ac1 rc=0 at=2026-12-03T13:22:18Z
+--sql--
+select count(*) from audit where action='version.withdraw' and target_id='ver_vquk0o0pf6p9pf9tl0cg' and result='success'
+--out--
+1
+
+### read audit-success-109542817993 rc=0 at=2026-12-03T13:22:18Z
+--sql--
+select count(*) from audit where action='version.publish' and target_id='ver_9umhcidoi4is05frsug0' and result='success'
+--out--
+1
+
+### read audit-success-8d2d3721348e rc=0 at=2026-12-03T13:22:18Z
+--sql--
+select count(*) from audit where action='version.withdraw' and target_id='ver_vquk0o0pf6p9pf9tl0cg' and result='success'
+--out--
+1
+
+### read audit-success-dfae5e35e376 rc=0 at=2026-12-03T13:22:18Z
+--sql--
+select count(*) from audit where action='version.publish' and target_id='ver_9umhcidoi4is05frsug0' and result='success'
+--out--
+1
+
+### read version-status-ver_tbth8j9mlgal0ptuqhl0 rc=0 at=2026-12-03T13:22:18Z
+--sql--
+select status from work_versions where id='ver_tbth8j9mlgal0ptuqhl0'
+--out--
+withdrawn
+
+### read version-status-ver_chssg637ibo0h3nimilg rc=0 at=2026-12-03T13:22:18Z
+--sql--
+select status from work_versions where id='ver_chssg637ibo0h3nimilg'
+--out--
+published
+
+### read work-facts-wk_jp5cumlvare5n6fs24e0 rc=0 at=2026-12-03T13:22:18Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_jp5cumlvare5n6fs24e0'
+--out--
+private||clear|ver_chssg637ibo0h3nimilg|ver_chssg637ibo0h3nimilg|0
+
+### read audit-success-0d9942d94ec0 rc=0 at=2026-12-03T13:22:18Z
+--sql--
+select count(*) from audit where action='version.withdraw' and target_id='ver_tbth8j9mlgal0ptuqhl0' and result='success'
+--out--
+1
+
+### read audit-success-966b4a387bc8 rc=0 at=2026-12-03T13:22:18Z
+--sql--
+select count(*) from audit where action='version.publish' and target_id='ver_chssg637ibo0h3nimilg' and result='success'
+--out--
+1
+
+### read audit-success-d31824797d30 rc=0 at=2026-12-03T13:22:18Z
+--sql--
+select count(*) from audit where action='version.withdraw' and target_id='ver_tbth8j9mlgal0ptuqhl0' and result='success'
+--out--
+1
+
+### read audit-success-6094b555473e rc=0 at=2026-12-03T13:22:19Z
+--sql--
+select count(*) from audit where action='version.publish' and target_id='ver_chssg637ibo0h3nimilg' and result='success'
+--out--
+1
+
+### read version-status-ver_6jasj0etp5otjmfg9l3g rc=0 at=2026-12-03T13:22:19Z
+--sql--
+select status from work_versions where id='ver_6jasj0etp5otjmfg9l3g'
+--out--
+withdrawn
+
+### read version-status-ver_mqn6k683a6b1uk371dpg rc=0 at=2026-12-03T13:22:19Z
+--sql--
+select status from work_versions where id='ver_mqn6k683a6b1uk371dpg'
+--out--
+published
+
+### read work-facts-wk_cuoav97bdddrj9gisik0 rc=0 at=2026-12-03T13:22:19Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_cuoav97bdddrj9gisik0'
+--out--
+private||clear|ver_mqn6k683a6b1uk371dpg|ver_mqn6k683a6b1uk371dpg|0
+
+### read audit-success-3872d5883a71 rc=0 at=2026-12-03T13:22:19Z
+--sql--
+select count(*) from audit where action='version.withdraw' and target_id='ver_6jasj0etp5otjmfg9l3g' and result='success'
+--out--
+1
+
+### read audit-success-e1994873bb22 rc=0 at=2026-12-03T13:22:19Z
+--sql--
+select count(*) from audit where action='version.publish' and target_id='ver_mqn6k683a6b1uk371dpg' and result='success'
+--out--
+1
+
+### read audit-success-2c4fd970623b rc=0 at=2026-12-03T13:22:19Z
+--sql--
+select count(*) from audit where action='version.withdraw' and target_id='ver_6jasj0etp5otjmfg9l3g' and result='success'
+--out--
+1
+
+### read audit-success-deb47af85571 rc=0 at=2026-12-03T13:22:19Z
+--sql--
+select count(*) from audit where action='version.publish' and target_id='ver_mqn6k683a6b1uk371dpg' and result='success'
+--out--
+1

@@ -1,0 +1,6 @@
+# smoke 高层命令/断言（请求头与请求体不写入证据）
+runId=final-f5fccd1
+curl --cacert <run>/certs/ca.crt --resolve yaji-mcp.test:50117:127.0.0.1 https://yaji-mcp.test:50117<path>
+requests=anonymous-post-mcp, canonical-origin, untrusted-origin, get-mcp, invalid-protocol-version, cli-ping-no-origin
+requests+=ingress-get, ingress-put-no-credential, oversized-json, direct-inner-hop, slow-client, rate-limit, credential-sentinels
+assertions=status/headers/body + log-and-evidence leak scan

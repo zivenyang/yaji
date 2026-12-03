@@ -21,6 +21,7 @@ import (
 	"yaji/internal/ids"
 	"yaji/internal/mcp"
 	"yaji/internal/model"
+	"yaji/internal/notifications"
 	"yaji/internal/packages"
 	"yaji/internal/policy"
 	"yaji/internal/workstate"
@@ -92,6 +93,7 @@ func (s *Server) Tools() []mcp.Tool {
 			"sha256":          strSchema("原始字节 SHA-256（64 位十六进制，可带 sha256: 前缀）"),
 			"mode":            map[string]any{"type": "string", "enum": []string{"single", "multipart"}, "description": "single（≤10MiB，默认）或 multipart（分片/断点续传）"},
 			"partSize":        map[string]any{"type": "integer", "minimum": 5242880, "maximum": 10485760, "description": "仅 multipart：分片大小 5–10 MiB，缺省 5 MiB"},
+			"transferMode":    map[string]any{"type": "string", "enum": []string{"put_grant"}, "description": "显式启用新上传模式：OAuth 仅控制面，字节用限用途 PUT 授权；省略时仍走旧 OAuth 传输端"},
 			"idempotency_key": idemProp(),
 		}, "filename", "size", "sha256")),
 		t("yaji_upload_part", "分片模式：获取第 N 片的传输指令（partUrl 与 X-Part-Sha256 头）。原始字节由传输端用同一 OAuth Bearer PUT；ID/URL 本身不授权。", auth.ScopePublish, objSchema(map[string]any{
@@ -99,10 +101,18 @@ func (s *Server) Tools() []mcp.Tool {
 			"sha256":          strSchema("该片原始字节 SHA-256（64 位十六进制，可带 sha256: 前缀）"),
 			"idempotency_key": idemProp(),
 		}, "uploadId", "partNo", "sha256")),
-		t("yaji_complete_upload", "分片模式：校验分片连续性、总大小与总摘要，合并为已完成上传；随后用 uploadId 创建版本。重复调用按首次结果重放。", auth.ScopePublish, objSchema(map[string]any{
-			"uploadId": strSchema("分片上传任务 ID"), "sha256": strSchema("整包原始字节 SHA-256"),
+		t("yaji_complete_upload", "显式完成上传（新模式整包/分片均需调用）：校验大小/摘要并冻结清单；随后用 uploadId 创建版本。重复调用按首次结果重放。", auth.ScopePublish, objSchema(map[string]any{
+			"uploadId": strSchema("上传任务 ID"), "sha256": strSchema("整包原始字节 SHA-256"),
 			"size": map[string]any{"type": "integer", "minimum": 1}, "idempotency_key": idemProp(),
 		}, "uploadId", "sha256", "size")),
+		t("yaji_get_upload_status", "查询上传会话状态（只读）：未完成/已准备/已消费/已失效、已收/缺失槽位、完成与消费回执引用；不改状态、不写通用幂等快照。", auth.ScopePublish, objSchema(map[string]any{
+			"uploadId": strSchema("上传任务 ID"),
+		}, "uploadId")),
+		t("yaji_issue_upload_grant", "签发一次限用途 PUT 授权（OAuth 控制面动作）：整包需预声明大小/摘要，分片必须给 partNo 与片摘要；只返回短时敏感 JSON 文本（url/method/headers/expiresAt），不支持幂等键。", auth.ScopePublish, objSchema(map[string]any{
+			"uploadId": strSchema("put_grant 上传任务 ID"),
+			"partNo":   map[string]any{"type": "integer", "minimum": 1, "description": "仅分片模式：从 1 开始的分片号"},
+			"sha256":   strSchema("整包（single）或该片（multipart）原始字节 SHA-256"),
+		}, "uploadId")),
 		t("yaji_create_version", "用 uploadId 创建 ready 版本：服务端自动识别类型/文档形态/协议并生成确定性 tarball（返回 dist/kind/legalDetection）；不自动发布。", auth.ScopePublish, objSchema(map[string]any{
 			"workId": strSchema("作品 ID"), "semver": strSchema("语义化版本，如 v1.2.0"), "notes": strSchema("版本说明"),
 			"uploadId": strSchema("上传任务 ID"), "previewEntry": strSchema("可选预览入口路径"),
@@ -149,7 +159,75 @@ func (s *Server) Tools() []mcp.Tool {
 	// dispatch/nextSteps/status 由各自 helper 接管；旧 feedback 工具已在 P2 删除。
 	tools = append(tools, s.P1Tools()...)
 	tools = append(tools, s.P2Tools()...)
-	return append(tools, s.P3Tools()...)
+	tools = append(tools, s.P3Tools()...)
+	// 统一补齐描述符默认值：发现、调用、重放与契约测试都读取同一份工具定义。
+	for i := range tools {
+		t := &tools[i]
+		switch t.Name {
+		case "yaji_issue_upload_grant":
+			t.Feature = featureUploadPutGrant
+			t.Sensitive = true
+			t.ReadOnly = false
+		case "yaji_get_upload_status":
+			t.ReadOnly = true
+		case "yaji_publish_version", "yaji_set_work_visibility", "yaji_manage_issue":
+			t.OutputSchema = managementOutcomeSchema()
+			t.Idempotent = true
+		}
+		t.AdminOnly = t.AdminOnly || t.Scope == auth.ScopeAdmin
+		if !t.ReadOnly {
+			t.ReadOnly = isReadOnlyToolName(t.Name)
+		}
+		if t.ReplayAction == "" {
+			t.ReplayAction = mcpReplayAction(t.Name)
+		}
+	}
+	return tools
+}
+
+// featureUploadPutGrant 是远程 MCP 新上传模式的实例功能开关（默认关闭）。
+const featureUploadPutGrant = "upload_put_grant"
+
+// isReadOnlyToolName 是只读注解的保守判定；只按已实现语义声明，不用于鉴权。
+func isReadOnlyToolName(name string) bool {
+	switch {
+	case strings.HasPrefix(name, "yaji_get"), strings.HasPrefix(name, "yaji_list"),
+		strings.HasPrefix(name, "yaji_search"), strings.HasPrefix(name, "yaji_resolve"),
+		name == "yaji_whoami":
+		return true
+	}
+	return false
+}
+
+// ToolAccess 用工具描述符与同一份角色/scope/注册客户端事实判定入口。
+// 返回 Allowed=false 表示角色或功能拒绝（业务 isError，不发 OAuth challenge）；
+// Visible=false 且 Requestable=true 表示仅缺可补授 scope（403 insufficient_scope）。
+func (s *Server) ToolAccess(ctx context.Context, actor *auth.Actor, tool *mcp.Tool) mcp.Access {
+	if actor == nil {
+		return mcp.Access{Reason: "缺少已认证的调用者"}
+	}
+	if tool.Scope == auth.ScopeAdmin && !actor.IsAdmin() {
+		return mcp.Access{Reason: "该工具需要管理员角色；重新授权不会改变结果"}
+	}
+	if tool.Feature == featureUploadPutGrant && (s.Cfg == nil || !s.Cfg.UploadPutGrantEnabled) {
+		return mcp.Access{Reason: "实例尚未启用新上传模式（put_grant）；不能通过重新授权获得"}
+	}
+	if actor.HasScope(tool.Scope) {
+		return mcp.Access{Visible: true, Allowed: true}
+	}
+	requestable := false
+	if s.Auth != nil {
+		scopes := mcp.CachedRequestableScopes(ctx, func() ([]string, error) {
+			return s.Auth.RequestableScopes(ctx, actor)
+		})
+		for _, sc := range scopes {
+			if sc == tool.Scope {
+				requestable = true
+				break
+			}
+		}
+	}
+	return mcp.Access{Allowed: true, Requestable: requestable, Reason: "当前授权缺少作用域 " + tool.Scope}
 }
 
 // CallTool 是 MCP 后端入口：复用 HTTP handler 的权限、校验、审计与响应形状。
@@ -167,6 +245,13 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, name string, args 
 		argMap = map[string]json.RawMessage{}
 	}
 	delete(argMap, "idempotency_key")
+	if idemKey != "" {
+		for _, tool := range s.Tools() {
+			if tool.Name == name && tool.Sensitive {
+				return nil, badToolArgs("该工具每次签发新的敏感凭据，不支持幂等键，也不参与通用结果重放")
+			}
+		}
+	}
 	if IsReadOnlyAnalyticsTool(name) {
 		// 只读统计不写幂等快照；否则作品删除/清理后仍可从旧快照重放。
 		idemKey = ""
@@ -178,6 +263,7 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, name string, args 
 		status, result, te := s.executeTool(r.WithContext(innerCtx), actor, name, canonical)
 		if te == nil && status >= 200 && status < 300 {
 			s.runUploadCleanupHooks(hooks)
+			_, _, _ = notifications.Dispatch(context.WithoutCancel(r.Context()), s.Store, 50)
 		}
 		return result, te
 	}
@@ -207,12 +293,17 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, name string, args 
 		}
 		return nil, toolErr("retry_same_key", "未能确认结果，请用相同幂等键重试", []string{"保留原参数与原键"})
 	}
-	// 幂等事务已成功提交（无 err）；此时才允许删除已消费上传的 S3 对象。
+	// 幂等事务已成功提交（无 err）；此时才允许删除已消费上传的 S3 对象与派发通知。
 	s.runUploadCleanupHooks(uploadHooks)
+	_, _, _ = notifications.Dispatch(context.WithoutCancel(r.Context()), s.Store, 50)
 	if replay != nil {
 		// P1-13：MCP 幂等重放同样先按当前角色/作品/版本状态重新授权。
 		if gerr := s.mcpReplayGuard(r, actor, name, canonical, *replay.Body); gerr != nil {
 			return nil, gerr
+		}
+		var replayObj map[string]any
+		if json.Unmarshal([]byte(*replay.Body), &replayObj) == nil && !s.canDiscloseResultRefs(r.Context(), actor, replayObj) {
+			return nil, toolErr("not_found", "原操作目标已不可见，不能重放旧结果", errorNextSteps("not_found"))
 		}
 		if err := json.Unmarshal([]byte(*replay.Body), &result); err != nil {
 			return nil, toolErr("internal", "幂等结果损坏", nil)
@@ -237,13 +328,14 @@ func (s *Server) mcpReplayGuard(r *http.Request, actor *auth.Actor, name string,
 	workID, _ := args["workId"].(string)
 	versionID, _ := args["versionId"].(string)
 	scope := auth.ScopePublish
+	action := "write"
 	for _, tool := range s.Tools() {
 		if tool.Name == name {
 			scope = tool.Scope
+			action = tool.ReplayAction
 			break
 		}
 	}
-	action := mcpReplayAction(name)
 	if scope == auth.ScopeAdmin {
 		if actor == nil || !actor.IsAdmin() || !actor.HasScope(auth.ScopeAdmin) {
 			return toolErr("forbidden", "重放该管理员操作需要 yaji:admin 权限", errorNextSteps("forbidden"))
@@ -274,6 +366,11 @@ func (s *Server) mcpReplayGuard(r *http.Request, actor *auth.Actor, name string,
 	if actor == nil {
 		return toolErr("unauthorized", "重放写请求需要有效身份", errorNextSteps("unauthorized"))
 	}
+	// /mcp 由 MCP handler 自行验票，actor 只显式传给 CallTool，不经过 authMiddleware
+	// 的 actorCtxKey 注入；重放守卫内的 issue 目标复核（replayIssueTarget /
+	// replayIssueScopeError）仍通过 s.actor(r) 读取身份。这里把已认证 actor 放回
+	// 请求上下文，否则 MCP 同键重放会被误判为匿名（unauthorized）。
+	r = r.WithContext(context.WithValue(r.Context(), actorCtxKey{}, actor))
 	if !actor.HasScope(scope) {
 		return toolErr("forbidden", "当前授权缺少重放该操作所需 scope："+scope, errorNextSteps("forbidden"))
 	}
@@ -637,6 +734,15 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 		return s
 	}
 	has := func(k string) bool { _, ok := a[k]; return ok }
+	int64Value := func(m map[string]json.RawMessage, k string) int64 {
+		raw, ok := m[k]
+		if !ok || len(raw) == 0 || string(raw) == "null" {
+			return 0
+		}
+		var v int64
+		_ = json.Unmarshal(raw, &v)
+		return v
+	}
 	required := func(keys ...string) *mcp.ToolError {
 		for _, k := range keys {
 			if !has(k) || get(k) == "" {
@@ -825,6 +931,30 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 			return 0, nil, err
 		}
 		return do("PATCH", "/api/works/"+url.PathEscape(get("workId")), map[string]any{"visibility": get("visibility")}, "")
+	case "yaji_get_upload_status":
+		if err := required("uploadId"); err != nil {
+			return 0, nil, err
+		}
+		view, aerr := s.getUploadStatus(r, actor, get("uploadId"))
+		if aerr != nil {
+			return aerr.HTTPStatus, nil, toolErr(aerr.Code, aerr.Message, errorNextSteps(aerr.Code))
+		}
+		return http.StatusOK, view, nil
+	case "yaji_issue_upload_grant":
+		if err := required("uploadId"); err != nil {
+			return 0, nil, err
+		}
+		var partNo int64
+		if raw, ok := a["partNo"]; ok && len(raw) > 0 && string(raw) != "null" {
+			if err := json.Unmarshal(raw, &partNo); err != nil || partNo < 1 {
+				return 0, nil, badToolArgs("partNo 必须是从 1 开始的正整数")
+			}
+		}
+		view, aerr := s.issueUploadGrant(r, actor, get("uploadId"), partNo, get("sha256"))
+		if aerr != nil {
+			return aerr.HTTPStatus, nil, toolErr(aerr.Code, aerr.Message, errorNextSteps(aerr.Code))
+		}
+		return http.StatusOK, view, nil
 	case "yaji_create_upload":
 		if err := required("filename", "sha256"); err != nil {
 			return 0, nil, err
@@ -832,6 +962,29 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 		var size int64
 		if err := json.Unmarshal(a["size"], &size); err != nil {
 			return 0, nil, badToolArgs("size 必须是整数")
+		}
+		if strings.TrimSpace(get("transferMode")) == transferModePutGrant {
+			upload, _, partCount, aerr := s.createUploadSession(r, actor, createUploadInput{
+				Filename: get("filename"), Size: size, SHA256: get("sha256"), Mode: get("mode"),
+				PartSize: int64Value(a, "partSize"), TransferMode: transferModePutGrant,
+			})
+			if aerr != nil {
+				return aerr.HTTPStatus, nil, toolErr(aerr.Code, aerr.Message, errorNextSteps(aerr.Code))
+			}
+			view := map[string]any{
+				"uploadId": upload.ID, "transferMode": transferModePutGrant, "mode": upload.Mode,
+				"filename": upload.Filename, "size": upload.ExpectedSize, "sha256": upload.ExpectedSHA256,
+				"partCount": partCount, "expiresAt": upload.ExpiresAt, "status": "awaiting_upload",
+				"nextSteps": []string{
+					"整包：调用 yaji_issue_upload_grant(uploadId, sha256) 取得短时 PUT 授权，用 Bash/HTTP PUT 原始字节到返回 URL",
+					"分片：逐片调用 yaji_issue_upload_grant(uploadId, partNo, sha256) 并 PUT；全部完成后调用 yaji_complete_upload",
+					"完成后 yaji_create_version(workId, semver, uploadId)，再 yaji_publish_version",
+				},
+			}
+			if upload.PartSize != nil {
+				view["partSize"] = *upload.PartSize
+			}
+			return http.StatusCreated, view, nil
 		}
 		body := map[string]any{"filename": get("filename"), "size": size, "sha256": get("sha256")}
 		if v := get("mode"); v != "" {
@@ -895,6 +1048,13 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 		var size int64
 		if err := json.Unmarshal(a["size"], &size); err != nil || size < 1 {
 			return 0, nil, badToolArgs("size 必须是正整数")
+		}
+		if upload, lerr := s.loadUploadOr404(r.Context(), get("uploadId")); lerr == nil && transferModeOf(upload) == transferModePutGrant {
+			view, aerr := s.completePutGrantUpload(r, actor, upload.ID, get("sha256"), size)
+			if aerr != nil {
+				return aerr.HTTPStatus, nil, toolErr(aerr.Code, aerr.Message, errorNextSteps(aerr.Code))
+			}
+			return http.StatusOK, view, nil
 		}
 		return do("POST", "/api/transfers/uploads/"+url.PathEscape(get("uploadId"))+"/complete",
 			map[string]any{"sha256": get("sha256"), "size": size}, "")
@@ -1050,6 +1210,10 @@ func toolStatus(name string, body map[string]any) string {
 	switch name {
 	case "yaji_create_upload":
 		return "awaiting_upload"
+	case "yaji_issue_upload_grant":
+		return "grant_issued"
+	case "yaji_get_upload_status":
+		return "ok"
 	case "yaji_upload_part":
 		return "part_ready"
 	case "yaji_create_work":
@@ -1092,9 +1256,13 @@ func toolNextSteps(name, status string) []string {
 	switch name {
 	case "yaji_create_upload":
 		if status == "uploading" || status == "awaiting_upload" {
-			return []string{"用 uploadId 和同一账号仍有效的 OAuth 授权经认证传输端 PUT 原始字节；不要把凭据放入工具参数或输出", "multipart 模式：逐片调用 yaji_upload_part 获取 partUrl 并 PUT，全部完成后 yaji_complete_upload", "上传成功后调用 yaji_create_version（传 uploadId），再显式 yaji_publish_version"}
+			return []string{"整包：调用 yaji_issue_upload_grant 取得短时 PUT 授权后 PUT 原始字节；分片：逐片签发并 PUT，全部完成后 yaji_complete_upload", "不要把上传凭据放入工具参数、输出或证据；过期就重新签发", "上传成功后调用 yaji_create_version（传 uploadId），再显式 yaji_publish_version"}
 		}
 		return []string{"用 uploadId 和同一账号仍有效的 OAuth 授权经认证传输端 PUT 原始字节；不要把凭据放入工具参数或输出", "上传成功后调用 yaji_create_version（传 uploadId），再显式 yaji_publish_version"}
+	case "yaji_get_upload_status":
+		return []string{"pending：按 receivedParts/missingParts 继续签发并上传；uploaded：调用 yaji_create_version；used：已提交版本，不要重复上传", "状态查询是只读的，不写通用幂等快照"}
+	case "yaji_issue_upload_grant":
+		return []string{"立即用返回的 URL/headers 通过 Bash/HTTP PUT 原始字节；不要持久化该短时凭据", "过期或被撤销后重新签发；同一目标重新签发会替换旧授权", "完成后调用 yaji_complete_upload"}
 	case "yaji_upload_part":
 		return []string{"由传输端用同一 OAuth Bearer PUT 原始字节到返回的 partUrl，并带 X-Part-Sha256", "需要断点续传时先查上传状态（GET /api/transfers/uploads/{uploadId}）补齐 missingParts", "全部分片完成后调用 yaji_complete_upload"}
 	case "yaji_complete_upload":

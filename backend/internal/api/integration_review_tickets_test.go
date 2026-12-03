@@ -39,13 +39,39 @@ func (e *testEnv) login(t *testing.T, username, password string) *testClient {
 	return c
 }
 
-// oauthFlowScope 与 oauthFlow 相同，但可指定请求的 scope。
+// oauthFlowScope 与 oauthFlow 相同，但可指定请求的 scope；不带 resource，
+// 得到绑定实例 API 资源的 token（只能用于 /api，不能进入 /mcp）。
 func oauthFlowScope(t *testing.T, c *testClient, redirect, scope string) (access, refresh, clientID string) {
+	t.Helper()
+	return oauthFlowResource(t, c, redirect, scope, "")
+}
+
+// oauthFlowMCP 用正常 OAuth 同意取得绑定 <origin>/mcp 的 access token。
+func oauthFlowMCP(t *testing.T, c *testClient, redirect, scope string) (access, refresh, clientID string) {
+	t.Helper()
+	return oauthFlowResource(t, c, redirect, scope, c.base+"/mcp")
+}
+
+// oauthFlowResource 是授权码 + PKCE 全流程；resource 非空时按 RFC 8707
+// 在授权与兑换两处都携带同一个 canonical resource。
+// oauthFlowMCPRequestable 注册完整业务 scope，但本次只申请子集，用于验证
+// “可补授 scope 才发 challenge”（注册范围允许补授、当前 grant 尚缺）。
+func oauthFlowMCPRequestable(t *testing.T, c *testClient, redirect, registered, requested string) (access, refresh, clientID string) {
+	t.Helper()
+	return oauthFlowScopes(t, c, redirect, registered, requested, c.base+"/mcp")
+}
+
+func oauthFlowResource(t *testing.T, c *testClient, redirect, scope, resource string) (access, refresh, clientID string) {
+	t.Helper()
+	return oauthFlowScopes(t, c, redirect, scope, scope, resource)
+}
+
+func oauthFlowScopes(t *testing.T, c *testClient, redirect, registered, requested, resource string) (access, refresh, clientID string) {
 	t.Helper()
 	status, regOut, _ := c.json(http.MethodPost, "/oauth/register", map[string]any{
 		"client_name": "integration-review", "redirect_uris": []string{redirect}, "token_endpoint_auth_method": "none",
 		// P4 复评：授权只授予“请求 ∩ 客户端注册 ∩ 会话”的交集；测试客户端必须显式注册请求 scope。
-		"scope": scope,
+		"scope": registered,
 	}, nil)
 	if status != http.StatusCreated {
 		t.Fatalf("OAuth 注册失败: %d %+v", status, regOut)
@@ -57,7 +83,10 @@ func oauthFlowScope(t *testing.T, c *testClient, redirect, scope string) (access
 	query := url.Values{
 		"response_type": {"code"}, "client_id": {clientID}, "redirect_uri": {redirect},
 		"state": {"review-state"}, "code_challenge": {challenge}, "code_challenge_method": {"S256"},
-		"scope": {scope},
+		"scope": {requested},
+	}
+	if resource != "" {
+		query.Set("resource", resource)
 	}
 	status, _, body := c.do(http.MethodGet, "/oauth/authorize?"+query.Encode(), nil, "", nil)
 	if status != http.StatusOK {
@@ -77,10 +106,14 @@ func oauthFlowScope(t *testing.T, c *testClient, redirect, scope string) (access
 	if code == "" {
 		t.Fatalf("授权回调缺少 code: %s", headers.Get("Location"))
 	}
-	status, tokenOut, _ := postForm(t, c.base, "/oauth/token", url.Values{
+	tokenForm := url.Values{
 		"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {redirect},
 		"client_id": {clientID}, "code_verifier": {verifier},
-	})
+	}
+	if resource != "" {
+		tokenForm.Set("resource", resource)
+	}
+	status, tokenOut, _ := postForm(t, c.base, "/oauth/token", tokenForm)
 	if status != http.StatusOK {
 		t.Fatalf("token 交换失败: %d %+v", status, tokenOut)
 	}
@@ -436,23 +469,23 @@ func TestGovernanceScopeInternalReason(t *testing.T) {
 
 	redirect := "http://127.0.0.1:53682/callback"
 	readToken, _, _ := oauthFlowScope(t, admin, redirect, "yaji:read")
+	readTokenMCP, _, _ := oauthFlowMCP(t, admin, redirect, "yaji:read")
 	// 管理员角色但只有 yaji:read：举报队列 403，MCP 同一规则。
 	if status, out, _ := admin.json(http.MethodGet, "/api/admin/reports", nil,
 		map[string]string{"Authorization": "Bearer " + readToken}); status != http.StatusForbidden {
 		t.Fatalf("只读凭证读取举报队列期望 403，实际 %d %+v", status, out)
 	}
 	// MCP 在工具层前置 scope 校验：返回 HTTP 403 + JSON-RPC error data.code=insufficient_scope。
-	mcpStatus, mcpOut, _ := mcpPost(t, e.origin, readToken, map[string]any{
+	mcpStatus, mcpOut, _ := mcpPost(t, e.origin, readTokenMCP, map[string]any{
 		"jsonrpc": "2.0", "id": 2, "method": "tools/call",
 		"params": map[string]any{"name": "yaji_list_reports", "arguments": map[string]any{}},
 	})
-	if mcpStatus != http.StatusForbidden {
-		t.Fatalf("MCP 读取举报队列应复用同一 403 规则，实际 HTTP %d %+v", mcpStatus, mcpOut)
+	if mcpStatus != http.StatusOK {
+		t.Fatalf("MCP 管理员 scope 缺失应为工具级拒绝，实际 HTTP %d %+v", mcpStatus, mcpOut)
 	}
-	errObj, _ := mcpOut["error"].(map[string]any)
-	dataObj, _ := errObj["data"].(map[string]any)
-	if dataObj["code"] != "insufficient_scope" {
-		t.Fatalf("MCP 403 应带 insufficient_scope: %+v", mcpOut)
+	mcpResult, _ := mcpOut["result"].(map[string]any)
+	if mcpResult["isError"] != true || mcpOut["result"].(map[string]any)["structuredContent"].(map[string]any)["details"].(map[string]any)["requestable"] != false {
+		t.Fatalf("不可补授的 admin scope 应 isError=true/requestable=false: %+v", mcpOut)
 	}
 
 	adminToken, _, _ := oauthFlowScope(t, admin, redirect, "yaji:read yaji:admin")
@@ -482,4 +515,56 @@ func TestGovernanceScopeInternalReason(t *testing.T) {
 		map[string]string{"Authorization": "Bearer " + readToken}); status != http.StatusForbidden {
 		t.Fatalf("只读凭证读取举报队列期望 403，实际 %d", status)
 	}
+}
+
+// oauthAuthorizeCode 只完成授权码签发（不交换 token），用于验证角色变更后
+// 未消费授权码也被持久撤销。resource 非空时携带 RFC 8707 资源。
+func oauthAuthorizeCode(t *testing.T, c *testClient, redirect, registered, requested, resource string) (code, clientID, verifier string) {
+	t.Helper()
+	status, regOut, _ := c.json(http.MethodPost, "/oauth/register", map[string]any{
+		"client_name": "candidate-code-revocation", "redirect_uris": []string{redirect},
+		"token_endpoint_auth_method": "none", "scope": registered,
+	}, nil)
+	if status != http.StatusCreated {
+		t.Fatalf("注册客户端失败: %d %+v", status, regOut)
+	}
+	clientID = regOut["client_id"].(string)
+	verifier = "candidate-code-verifier-0123456789abcdefghijklmnopqrstuvwxyz"
+	sum := sha256.Sum256([]byte(verifier))
+	challenge := base64.RawURLEncoding.EncodeToString(sum[:])
+	query := url.Values{
+		"response_type": {"code"}, "client_id": {clientID}, "redirect_uri": {redirect},
+		"state": {"candidate-code-state"}, "code_challenge": {challenge}, "code_challenge_method": {"S256"},
+		"scope": {requested},
+	}
+	if resource != "" {
+		query.Set("resource", resource)
+	}
+	status, _, page := c.do(http.MethodGet, "/oauth/authorize?"+query.Encode(), nil, "", nil)
+	if status != http.StatusOK {
+		t.Fatalf("授权页失败: %d", status)
+	}
+	m := stateTokenRe.FindSubmatch(page)
+	if m == nil {
+		t.Fatalf("授权页缺少 state_token")
+	}
+	form := url.Values{"state_token": {string(m[1])}, "decision": {"approve"}}
+	status, headers, respBody := c.do(http.MethodPost, "/oauth/authorize", []byte(form.Encode()), "application/x-www-form-urlencoded", nil)
+	if status != http.StatusFound {
+		t.Fatalf("授权提交失败: %d body=%s", status, truncateForLog(respBody, 300))
+	}
+	loc, _ := url.Parse(headers.Get("Location"))
+	code = loc.Query().Get("code")
+	if code == "" {
+		t.Fatalf("授权回调缺少 code: %s", headers.Get("Location"))
+	}
+	return code, clientID, verifier
+}
+
+// truncateForLog 只用于测试失败提示，避免打印整页 HTML。
+func truncateForLog(b []byte, n int) string {
+	if len(b) <= n {
+		return string(b)
+	}
+	return string(b[:n]) + "…"
 }

@@ -63,7 +63,9 @@ type OAuthToken struct {
 	RevokedAt  *time.Time `db:"revoked_at"`
 	CreatedAt  time.Time  `db:"created_at"`
 	ReplacedBy *string    `db:"replaced_by"`
-	User       User       `json:"-"`
+	// Resource 是 RFC 8707 canonical resource；NULL 表示升级前实例 API 资源。
+	Resource *string `db:"resource"`
+	User     User    `json:"-"`
 }
 
 type OAuthCode struct {
@@ -78,6 +80,8 @@ type OAuthCode struct {
 	ExpiresAt           time.Time  `db:"expires_at"`
 	ConsumedAt          *time.Time `db:"consumed_at"`
 	CreatedAt           time.Time  `db:"created_at"`
+	// Resource 是 RFC 8707 canonical resource；NULL 表示升级前实例 API 资源。
+	Resource *string `db:"resource"`
 }
 
 // Work 是 works 表的实体。
@@ -257,6 +261,52 @@ type Upload struct {
 	UploadedAt *time.Time `db:"uploaded_at"`
 	UsedAt     *time.Time `db:"used_at"`
 	CreatedAt  time.Time  `db:"created_at"`
+
+	// 远程 MCP 候选：新建会话显式写入 legacy|put_grant；NULL 仅升级前存量行。
+	TransferMode        *string    `db:"transfer_mode"`
+	CompletionID        *string    `db:"completion_id"`
+	CompletionExpiresAt *time.Time `db:"completion_expires_at"`
+	CompletedSHA256     *string    `db:"completed_sha256"`
+	CompletedSize       *int64     `db:"completed_size"`
+	ConsumedVersionID   *string    `db:"consumed_version_id"`
+	ConsumedAt          *time.Time `db:"consumed_at"`
+	ConsumeOperationID  *string    `db:"consume_operation_id"`
+	StateExpiresAt      *time.Time `db:"state_expires_at"`
+	ClientID            *string    `db:"client_id"`
+	FamilyID            *string    `db:"family_id"`
+	Resource            *string    `db:"resource"`
+}
+
+// UploadSlot 是 put_grant 模式的已验收字节槽位；part_no=0 表示整包单槽。
+type UploadSlot struct {
+	UploadID   string    `db:"upload_id"`
+	PartNo     int64     `db:"part_no"`
+	Size       int64     `db:"size"`
+	SHA256     string    `db:"sha256"`
+	StorageKey string    `db:"storage_key"`
+	GrantID    *string   `db:"grant_id"`
+	CreatedAt  time.Time `db:"created_at"`
+}
+
+// UploadGrant 是限用途字节 PUT 授权。凭据本身只存 SHA-256。
+type UploadGrant struct {
+	ID             string     `db:"id"`
+	TokenHash      string     `db:"token_hash"`
+	UploadID       string     `db:"upload_id"`
+	OwnerID        string     `db:"owner_id"`
+	UserID         string     `db:"user_id"`
+	ClientID       string     `db:"client_id"`
+	AccessTokenID  string     `db:"access_token_id"`
+	Resource       string     `db:"resource"`
+	Target         string     `db:"target"`
+	PartNo         int64      `db:"part_no"`
+	Method         string     `db:"method"`
+	ExpectedSize   int64      `db:"expected_size"`
+	ExpectedSHA256 string     `db:"expected_sha256"`
+	ExpiresAt      time.Time  `db:"expires_at"`
+	CreatedAt      time.Time  `db:"created_at"`
+	RevokedAt      *time.Time `db:"revoked_at"`
+	ConsumedAt     *time.Time `db:"consumed_at"`
 }
 
 // UploadPart 是 upload_parts 表中的已收分片；complete 时校验连续性与摘要。
@@ -516,6 +566,8 @@ type WorkCard struct {
 	LicenseSource    string             `json:"licenseSource"`
 	Tags             []string           `json:"tags"`
 	Cover            string             `json:"cover"`
+	// Outcome 是类型化领域结果（applied/pending_approval）；由服务端应用层投影。
+	Outcome          map[string]any     `json:"outcome,omitempty"`
 	Environment      string             `json:"environment"`
 	Network          string             `json:"network"`
 	PublishedAt      *time.Time         `json:"publishedAt"`
@@ -663,6 +715,8 @@ type OperationView struct {
 	Error      json.RawMessage `json:"error,omitempty"`
 	CreatedAt  time.Time       `json:"createdAt"`
 	UpdatedAt  time.Time       `json:"updatedAt"`
+	// Redacted 表示调用者仍可查看操作本身，但按当前授权/目标事实不能披露旧结果。
+	Redacted bool `json:"redacted,omitempty"`
 }
 
 type UploadCreated struct {

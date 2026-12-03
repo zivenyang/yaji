@@ -1,0 +1,12 @@
+{
+  "cacheDir": "/var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T/yaji-mirror-live.EJjJOZ/caches/sync-main",
+  "dists": 16,
+  "healthy": true,
+  "lastError": "",
+  "lastSyncAt": "2026-12-03T16:44:26.818272+08:00",
+  "manifests": 16,
+  "mode": "sync",
+  "origin": "http://127.0.0.1:50258",
+  "packuments": 13,
+  "staleItems": 0
+}

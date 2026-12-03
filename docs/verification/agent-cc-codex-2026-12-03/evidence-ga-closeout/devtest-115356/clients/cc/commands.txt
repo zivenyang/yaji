@@ -1,0 +1,289 @@
+[001] TOOL ToolSearch args={"query": "select:mcp__yaji__yaji_whoami,mcp__yaji__yaji_create_work,mcp__yaji__yaji_create_upload,mcp__yaji__yaji_issue_upload_grant,mcp__yaji__yaji_complete_upload,mcp__yaji__yaji_create_version,mcp__yaji__yaji_publish_version,mcp__yaji__yaji_set_work_visibility,mcp__yaji__yaji_resolve_package,mcp__yaji__yaji_create_issue,mcp__yaji__yaji_manage_issue,mcp__yaji__yaji_get_issue", "max_results": 12}
+[002] BASH Bash command=pwd; echo "---"; echo "CURL_CA_BUNDLE=$CURL_CA_BUNDLE"; echo "SSL_CERT_FILE=$SSL_CERT_FILE"; echo "---"; ls -la
+[003] MCP yaji_whoami args={}
+[004] BASH Bash command=set -e
+cd /private/tmp/yaji-ga-closeout-clients-20261203T200640/cc/work
+rm -rf pkg-v100 && mkdir -p pkg-v100
+cat > pkg-v100/index.html <<'HTML'
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yaji GA Closeout — cc</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="card">
+    <h1>GA Closeout cc</h1>
+    <p class="lead">Minimal static package used for the Yaji end-to-end acceptance run.</p>
+    <ul>
+      <li>Package version: v1.0.0</li>
+      <li>Client: Claude Code (cc)</li>
+      <li>All assets are local and relative.</li>
+    </ul>
+  </main>
+</body>
+</html>
+HTML
+cat > pkg-v100/style.css <<'CSS'
+:root { color-scheme: light dark; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: #0f172a;
+  color: #e2e8f0;
+}
+.card {
+  max-width: 40rem;
+  padding: 2rem 2.5rem;
+  border-radius: 1rem;
+  background: #1e293b;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .35);
+}
+h1 { margin-top: 0; font-size: 1.75rem; }
+.lead { color: #94a3b8; }
+ul { line-height: 1.7; }
+
+…<truncated 738 chars>
+[005] MCP yaji_create_work args={"title": "GA Closeout cc 20261203T200640", "kind": "site", "summary": "End-to-end acceptance package published by the Claude Code (cc) client: static site v1.0.0, issue report, and multipart fix release v1.0.1.", "idempotency_key": "cc-ga-20261203T200640-create-work"}
+[006] MCP yaji_create_upload args={"filename": "package-v1.0.0.zip", "size": 1175, "sha256": "a34845ceb1455d9b565272283db8d0f3dfa932586776ccaefcc1f83bdfe65a7e", "mode": "single", "transferMode": "put_grant", "idempotency_key": "cc-ga-20261203T200640-upload-v100"}
+[007] MCP yaji_issue_upload_grant args={"uploadId": "up_gddkn48nvv45dlfmtlog"}
+[008] TOOL Write args={"file_path": "/private/tmp/yaji-ga-closeout-clients-20261203T200640/cc/work/grant-single.json", "content": "{\"nextSteps\":[\"立即用返回的 URL/headers 通过 Bash/HTTP PUT 原始字节；不要持久化该短时凭据\",\"过期或被撤销后重新签发；同一目标重新签发会替换旧授权\",\"完成后调用 yaji_complete_upload\"],\"object\":{\"expiresAt\":\"2026-12-03T12:13:48.129080054Z\",\"headers\":{\"Content-Type\":\"application/octet-stream\",\"X-Yaji-Transfer-Token\":\"<redacted>\"},\"method\":\"PUT\",\"nextSteps\":[\"由当前客户端用 Bash/HTTP 在 5 分钟内 PUT 原始字节到 url，且只带 headers 中的头；该凭据不是 OAuth token\",\"不要记录、持久化或把该凭据写入证据；过期/撤销后需重新调用 yaji_issue_upload_grant\"],\"sha256\":\"sha256:a34845ceb1455d9b565272283db8d0f3dfa932586776ccaefcc1f83bdfe65a7e\",\"size\":1175,\"transferMode\":\"put_grant\",\"uploadId\":\"up_gddkn48nvv45dlfmtlog\",\"url\":\"https://127.0.0.1:62612/api/transfers/ingress/up_gddkn48nvv45dlfmtlog\"},\"objectId\":\"up_gddkn48nvv45dlfmtlog\",\"operationId\":\"op_vk844726onb1mfmmq190\",\"status\":\"grant_issued\"}\n"}
+[009] BASH Bash command=set -e
+cd /private/tmp/yaji-ga-closeout-clients-20261203T200640/cc/work
+chmod 600 grant-single.json
+URL=$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["object"]["url"])' grant-single.json)
+TOKEN=$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["object"]["headers"]["X-Yaji-Transfer-Token"])' grant-single.json)
+SIZE=$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["object"]["size"])' grant-single.json)
+echo "grant size=$SIZE local size=$(stat -f%z package-v1.0.0.zip) url_host=$(python3 -I -c 'import sys,urllib.parse;u=urllib.parse.urlparse(sys.argv[1]);print(u.scheme+"://"+u.netloc)' "$URL")"
+CODE=$(curl -sS -o /dev/null -w '%{http_code}' -X PUT "$URL" \
+  -H "X-Yaji-Transfer-Token: $TOKEN" \
+  -H "Content-Type: application/octet-stream" \
+  --data-binary @package-v1.0.0.zip)
+echo "PUT_HTTP=$CODE"
+rm -f grant-single.json
+ls grant-single.json 2>/dev/null || echo "grant file removed"
+[010] MCP yaji_complete_upload args={"size": 1175, "sha256": "a34845ceb1455d9b565272283db8d0f3dfa932586776ccaefcc1f83bdfe65a7e", "uploadId": "up_gddkn48nvv45dlfmtlog", "idempotency_key": "cc-ga-20261203T200640-complete-v100"}
+[011] MCP yaji_create_version args={"workId": "wk_6lkub6jsfpaa3ughk75g", "semver": "v1.0.0", "notes": "Initial public release of the GA closeout static site (index.html, style.css, README.md).", "uploadId": "up_gddkn48nvv45dlfmtlog", "idempotency_key": "cc-ga-20261203T200640-version-v100"}
+[012] MCP yaji_publish_version args={"versionId": "ver_n1tcf3c6sm2bqrm4v02g", "workId": "wk_6lkub6jsfpaa3ughk75g", "idempotency_key": "cc-ga-20261203T200640-publish-v100"}
+[013] MCP yaji_set_work_visibility args={"visibility": "public", "workId": "wk_6lkub6jsfpaa3ughk75g", "idempotency_key": "cc-ga-20261203T200640-visibility-public"}
+[014] MCP yaji_resolve_package args={"owner": "linjian", "slug": "ga-closeout-cc-20261203t200640", "versionOrTag": "1.0.0"}
+[015] BASH Bash command=set -e
+cd /private/tmp/yaji-ga-closeout-clients-20261203T200640/cc/work
+URL='https://127.0.0.1:62612/api/packages/linjian/ga-closeout-cc-20261203t200640/1.0.0/dist'
+rm -f downloaded-v1.0.0.zip
+CODE=$(curl -sS -o downloaded-v1.0.0.zip -w '%{http_code}' "$URL")
+ACT=$(shasum -a 256 downloaded-v1.0.0.zip | awk '{print $1}')
+EXP='71a771fe050545f36cf1de1850c45d1c34a5726ad44543dbcdbfae8df8a45e2b'
+BYTES=$(stat -f%z downloaded-v1.0.0.zip)
+echo "GET_HTTP=$CODE"
+echo "EXPECTED_SHA256=$EXP"
+echo "ACTUAL_SHA256=$ACT"
+echo "EXPECTED_SIZE=889"
+echo "ACTUAL_SIZE=$BYTES"
+[ "$ACT" = "$EXP" ] && echo "SHA_MATCH=yes" || echo "SHA_MATCH=no"
+[ "$BYTES" = "889" ] && echo "SIZE_MATCH=yes" || echo "SIZE_MATCH=no"
+echo "--- archive listing ---"
+tar -tzf downloaded-v1.0.0.zip | head -20
+[016] MCP yaji_create_issue args={"workId": "wk_6lkub6jsfpaa3ughk75g", "title": "v1.0.0 缺少 assets 示例资源，站点清单不完整", "body": "## 现象\n\nv1.0.0 包内只有 `index.html`、`style.css`、`README.md`，没有 `assets/` 目录。任何依赖示例二进制的页面演示都无法复现，README 也没有说明资源布局。\n\n## 期望\n\n1. 新增 `assets/a.bin` 与 `assets/b.bin`（各 9 MiB 的确定性示例载荷），用于验证大文件与多分片上传路径。\n2. `index.html` 增加资源清单区块，指向 `./assets/` 下的相对路径。\n3. `README.md` 补充目录结构与校验说明。\n\n## 验收\n\n发布 v1.0.1 后，通过固定版本 resolve 拿到 dist，匿名下载并校验 SHA-256 与大小；本 Issue 关联该修复版本后关闭。", "visibility": "public", "idempotency_key": "cc-ga-20261203T200640-issue-1"}
+[017] BASH Bash command=set -e
+cd /private/tmp/yaji-ga-closeout-clients-20261203T200640/cc/work
+rm -rf pkg-v101 && mkdir -p pkg-v101/assets
+cp pkg-v100/style.css pkg-v101/style.css
+head -c 9437184 /dev/urandom > pkg-v101/assets/a.bin
+head -c 9437184 /dev/urandom > pkg-v101/assets/b.bin
+cat > pkg-v101/index.html <<'HTML'
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yaji GA Closeout — cc — v1.0.1</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="card">
+    <h1>GA Closeout cc</h1>
+    <p class="lead">Minimal static package used for the Yaji end-to-end acceptance run.</p>
+    <ul>
+      <li>Package version: v1.0.1 (fixes the missing sample assets)</li>
+      <li>Client: Claude Code (cc)</li>
+      <li>All assets are local and relative.</li>
+    </ul>
+    <h2>Sample assets</h2>
+    <ul class="assets">
+      <li><code>./assets/a.bin</code> — 9 MiB sample payload</li>
+      <li><code>./assets/b.bin</code> — 9 MiB sample payload</li>
+    </ul>
+  </main>
+</body>
+</html>
+HTML
+cat > pkg-v101/README.md <<'MD'
+# GA Closeout cc — package v1.0.1
+
+Fix release for issue #1: the v1.0.0 pac
+…<truncated 1082 chars>
+[018] MCP yaji_create_upload args={"filename": "package-v1.0.1.zip", "mode": "multipart", "partSize": 5242880, "sha256": "218cb4e94bd8285fcc2d43c3096c58e6a151f898d998b3886a62bfa385402102", "size": 18876722, "transferMode": "put_grant", "idempotency_key": "cc-ga-20261203T200640-upload-v101"}
+[019] BASH Bash command=set -e
+cd /private/tmp/yaji-ga-closeout-clients-20261203T200640/cc/work
+rm -rf parts && mkdir -p parts
+python3 -I -c '
+import os,sys,hashlib
+src,out,ps = sys.argv[1], sys.argv[2], int(sys.argv[3])
+rows=[]
+with open(src,"rb") as f:
+    i=0
+    while True:
+        b=f.read(ps)
+        if not b: break
+        name=f"part-{i}"
+        p=os.path.join(out,name)
+        with open(p,"wb") as g: g.write(b)
+        rows.append((i+1,name,len(b),hashlib.sha256(b).hexdigest()))
+        i+=1
+with open(os.path.join(os.path.dirname(out.rstrip("/")),"parts.tsv"),"w") as t:
+    for no,name,size,sha in rows:
+        t.write(f"{no}\t{name}\t{size}\t{sha}\n")
+print("parts:",len(rows))
+' package-v1.0.1.zip parts 5242880
+echo "--- parts.tsv ---"
+cat parts.tsv
+echo "--- reassembly check ---"
+cat parts/part-0 parts/part-1 parts/part-2 parts/part-3 > /tmp/reassembled-v101.zip 2>/dev/null || true
+shasum -a 256 /tmp/reassembled-v101.zip package-v1.0.1.zip
+rm -f /tmp/reassembled-v101.zip
+[020] MCP yaji_issue_upload_grant args={"partNo": 1, "sha256": "65111357112a686672a4cd24fe17792069e770b995f038e8008e4ca61d03d375", "uploadId": "up_7k9mebmnt4vcs5htv5r0"}
+[021] TOOL Write args={"file_path": "/private/tmp/yaji-ga-closeout-clients-20261203T200640/cc/work/grant-part-1.json", "content": "{\"nextSteps\":[\"立即用返回的 URL/headers 通过 Bash/HTTP PUT 原始字节；不要持久化该短时凭据\",\"过期或被撤销后重新签发；同一目标重新签发会替换旧授权\",\"完成后调用 yaji_complete_upload\"],\"object\":{\"expiresAt\":\"2026-12-03T12:16:58.683727711Z\",\"headers\":{\"Content-Type\":\"application/octet-stream\",\"X-Part-Sha256\":\"65111357112a686672a4cd24fe17792069e770b995f038e8008e4ca61d03d375\",\"X-Yaji-Transfer-Token\":\"<redacted>\"},\"method\":\"PUT\",\"nextSteps\":[\"由当前客户端用 Bash/HTTP 在 5 分钟内 PUT 原始字节到 url，且只带 headers 中的头；该凭据不是 OAuth token\",\"不要记录、持久化或把该凭据写入证据；过期/撤销后需重新调用 yaji_issue_upload_grant\"],\"partNo\":1,\"sha256\":\"sha256:65111357112a686672a4cd24fe17792069e770b995f038e8008e4ca61d03d375\",\"size\":5242880,\"transferMode\":\"put_grant\",\"uploadId\":\"up_7k9mebmnt4vcs5htv5r0\",\"url\":\"https://127.0.0.1:62612/api/transfers/ingress/up_7k9mebmnt4vcs5htv5r0/parts/1\"},\"objectId\":\"up_7k9mebmnt4vcs5htv5r0\",\"operationId\":\"op_n0ihh79osandpcsgkbh0\",\"status\":\"grant_issued\"}\n"}
+[022] BASH Bash command=set -e
+cd /private/tmp/yaji-ga-closeout-clients-20261203T200640/cc/work
+chmod 600 grant-part-1.json
+URL=$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["object"]["url"])' grant-part-1.json)
+TOKEN=$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["object"]["headers"]["X-Yaji-Transfer-Token"])' grant-part-1.json)
+PSHA=$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["object"]["headers"]["X-Part-Sha256"])' grant-part-1.json)
+FSHA=$(shasum -a 256 parts/part-0 | awk '{print $1}')
+[ "$PSHA" = "$FSHA" ] && echo "part1 sha precheck ok" || { echo "part1 sha mismatch"; exit 3; }
+CODE=$(curl -sS -o /dev/null -w '%{http_code}' -X PUT "$URL" \
+  -H "X-Yaji-Transfer-Token: $TOKEN" \
+  -H "X-Part-Sha256: $PSHA" \
+  -H "Content-Type: application/octet-stream" \
+  --data-binary @parts/part-0)
+echo "PART1_PUT_HTTP=$CODE"
+rm -f grant-part-1.json
+[ -f grant-part-1.json ] && echo "grant file still present" || echo "grant file removed"
+[023] MCP yaji_issue_upload_grant args={"partNo": 2, "sha256": "84c8f5e5d8920d12d1540af68da226b85d63feb515538aeca06fca640bb0857c", "uploadId": "up_7k9mebmnt4vcs5htv5r0"}
+[024] TOOL Write args={"file_path": "/private/tmp/yaji-ga-closeout-clients-20261203T200640/cc/work/grant-part-2.json", "content": "{\"nextSteps\":[\"立即用返回的 URL/headers 通过 Bash/HTTP PUT 原始字节；不要持久化该短时凭据\",\"过期或被撤销后重新签发；同一目标重新签发会替换旧授权\",\"完成后调用 yaji_complete_upload\"],\"object\":{\"expiresAt\":\"2026-12-03T12:17:24.550328709Z\",\"headers\":{\"Content-Type\":\"application/octet-stream\",\"X-Part-Sha256\":\"84c8f5e5d8920d12d1540af68da226b85d63feb515538aeca06fca640bb0857c\",\"X-Yaji-Transfer-Token\":\"<redacted>\"},\"method\":\"PUT\",\"nextSteps\":[\"由当前客户端用 Bash/HTTP 在 5 分钟内 PUT 原始字节到 url，且只带 headers 中的头；该凭据不是 OAuth token\",\"不要记录、持久化或把该凭据写入证据；过期/撤销后需重新调用 yaji_issue_upload_grant\"],\"partNo\":2,\"sha256\":\"sha256:84c8f5e5d8920d12d1540af68da226b85d63feb515538aeca06fca640bb0857c\",\"size\":5242880,\"transferMode\":\"put_grant\",\"uploadId\":\"up_7k9mebmnt4vcs5htv5r0\",\"url\":\"https://127.0.0.1:62612/api/transfers/ingress/up_7k9mebmnt4vcs5htv5r0/parts/2\"},\"objectId\":\"up_7k9mebmnt4vcs5htv5r0\",\"operationId\":\"op_6ee609dgsgh9re0rka60\",\"status\":\"grant_issued\"}\n"}
+[025] BASH Bash command=set -e
+cd /private/tmp/yaji-ga-closeout-clients-20261203T200640/cc/work
+chmod 600 grant-part-2.json
+URL=$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["object"]["url"])' grant-part-2.json)
+TOKEN=$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["object"]["headers"]["X-Yaji-Transfer-Token"])' grant-part-2.json)
+PSHA=$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["object"]["headers"]["X-Part-Sha256"])' grant-part-2.json)
+FSHA=$(shasum -a 256 parts/part-1 | awk '{print $1}')
+[ "$PSHA" = "$FSHA" ] && echo "part2 sha precheck ok" || { echo "part2 sha mismatch"; exit 3; }
+CODE=$(curl -sS -o /dev/null -w '%{http_code}' -X PUT "$URL" \
+  -H "X-Yaji-Transfer-Token: $TOKEN" \
+  -H "X-Part-Sha256: $PSHA" \
+  -H "Content-Type: application/octet-stream" \
+  --data-binary @parts/part-1)
+echo "PART2_PUT_HTTP=$CODE"
+rm -f grant-part-2.json
+[ -f grant-part-2.json ] && echo "grant file still present" || echo "grant file removed"
+[026] MCP yaji_issue_upload_grant args={"partNo": 3, "sha256": "13e833b3b00523d4f6339183304221a437249543c2bf8fdbf129a79b8bb2e4db", "uploadId": "up_7k9mebmnt4vcs5htv5r0"}
+[027] TOOL Write args={"file_path": "/private/tmp/yaji-ga-closeout-clients-20261203T200640/cc/work/grant-part-3.json", "content": "{\"nextSteps\":[\"立即用返回的 URL/headers 通过 Bash/HTTP PUT 原始字节；不要持久化该短时凭据\",\"过期或被撤销后重新签发；同一目标重新签发会替换旧授权\",\"完成后调用 yaji_complete_upload\"],\"object\":{\"expiresAt\":\"2026-12-03T12:17:45.488877344Z\",\"headers\":{\"Content-Type\":\"application/octet-stream\",\"X-Part-Sha256\":\"13e833b3b00523d4f6339183304221a437249543c2bf8fdbf129a79b8bb2e4db\",\"X-Yaji-Transfer-Token\":\"<redacted>\"},\"method\":\"PUT\",\"nextSteps\":[\"由当前客户端用 Bash/HTTP 在 5 分钟内 PUT 原始字节到 url，且只带 headers 中的头；该凭据不是 OAuth token\",\"不要记录、持久化或把该凭据写入证据；过期/撤销后需重新调用 yaji_issue_upload_grant\"],\"partNo\":3,\"sha256\":\"sha256:13e833b3b00523d4f6339183304221a437249543c2bf8fdbf129a79b8bb2e4db\",\"size\":5242880,\"transferMode\":\"put_grant\",\"uploadId\":\"up_7k9mebmnt4vcs5htv5r0\",\"url\":\"https://127.0.0.1:62612/api/transfers/ingress/up_7k9mebmnt4vcs5htv5r0/parts/3\"},\"objectId\":\"up_7k9mebmnt4vcs5htv5r0\",\"operationId\":\"op_7p38f55daqrdtjlt49kg\",\"status\":\"grant_issued\"}\n"}
+[028] BASH Bash command=set -e
+cd /private/tmp/yaji-ga-closeout-clients-20261203T200640/cc/work
+chmod 600 grant-part-3.json
+URL=$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["object"]["url"])' grant-part-3.json)
+TOKEN=$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["object"]["headers"]["X-Yaji-Transfer-Token"])' grant-part-3.json)
+PSHA=$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["object"]["headers"]["X-Part-Sha256"])' grant-part-3.json)
+FSHA=$(shasum -a 256 parts/part-2 | awk '{print $1}')
+[ "$PSHA" = "$FSHA" ] && echo "part3 sha precheck ok" || { echo "part3 sha mismatch"; exit 3; }
+CODE=$(curl -sS -o /dev/null -w '%{http_code}' -X PUT "$URL" \
+  -H "X-Yaji-Transfer-Token: $TOKEN" \
+  -H "X-Part-Sha256: $PSHA" \
+  -H "Content-Type: application/octet-stream" \
+  --data-binary @parts/part-2)
+echo "PART3_PUT_HTTP=$CODE"
+rm -f grant-part-3.json
+[ -f grant-part-3.json ] && echo "grant file still present" || echo "grant file removed"
+[029] MCP yaji_issue_upload_grant args={"partNo": 4, "sha256": "b596906b23345b32135b9fd6fa1f3a57978f7c99483b0ed53739f9b7a58d0b4e", "uploadId": "up_7k9mebmnt4vcs5htv5r0"}
+[030] TOOL Write args={"file_path": "/private/tmp/yaji-ga-closeout-clients-20261203T200640/cc/work/grant-part-4.json", "content": "{\"nextSteps\":[\"立即用返回的 URL/headers 通过 Bash/HTTP PUT 原始字节；不要持久化该短时凭据\",\"过期或被撤销后重新签发；同一目标重新签发会替换旧授权\",\"完成后调用 yaji_complete_upload\"],\"object\":{\"expiresAt\":\"2026-12-03T12:18:09.1586453Z\",\"headers\":{\"Content-Type\":\"application/octet-stream\",\"X-Part-Sha256\":\"b596906b23345b32135b9fd6fa1f3a57978f7c99483b0ed53739f9b7a58d0b4e\",\"X-Yaji-Transfer-Token\":\"<redacted>\"},\"method\":\"PUT\",\"nextSteps\":[\"由当前客户端用 Bash/HTTP 在 5 分钟内 PUT 原始字节到 url，且只带 headers 中的头；该凭据不是 OAuth token\",\"不要记录、持久化或把该凭据写入证据；过期/撤销后需重新调用 yaji_issue_upload_grant\"],\"partNo\":4,\"sha256\":\"sha256:b596906b23345b32135b9fd6fa1f3a57978f7c99483b0ed53739f9b7a58d0b4e\",\"size\":3148082,\"transferMode\":\"put_grant\",\"uploadId\":\"up_7k9mebmnt4vcs5htv5r0\",\"url\":\"https://127.0.0.1:62612/api/transfers/ingress/up_7k9mebmnt4vcs5htv5r0/parts/4\"},\"objectId\":\"up_7k9mebmnt4vcs5htv5r0\",\"operationId\":\"op_i01r594fuu933rr1gca0\",\"status\":\"grant_issued\"}\n"}
+[031] BASH Bash command=set -e
+cd /private/tmp/yaji-ga-closeout-clients-20261203T200640/cc/work
+chmod 600 grant-part-4.json
+URL=$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["object"]["url"])' grant-part-4.json)
+TOKEN=$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["object"]["headers"]["X-Yaji-Transfer-Token"])' grant-part-4.json)
+PSHA=$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["object"]["headers"]["X-Part-Sha256"])' grant-part-4.json)
+FSHA=$(shasum -a 256 parts/part-3 | awk '{print $1}')
+[ "$PSHA" = "$FSHA" ] && echo "part4 sha precheck ok" || { echo "part4 sha mismatch"; exit 3; }
+CODE=$(curl -sS -o /dev/null -w '%{http_code}' -X PUT "$URL" \
+  -H "X-Yaji-Transfer-Token: $TOKEN" \
+  -H "X-Part-Sha256: $PSHA" \
+  -H "Content-Type: application/octet-stream" \
+  --data-binary @parts/part-3)
+echo "PART4_PUT_HTTP=$CODE"
+rm -f grant-part-4.json
+[ -f grant-part-4.json ] && echo "grant file still present" || echo "grant file removed"
+ls grant-part-*.json 2>/dev/null || echo "no grant files remain"
+[032] MCP yaji_complete_upload args={"sha256": "218cb4e94bd8285fcc2d43c3096c58e6a151f898d998b3886a62bfa385402102", "size": 18876722, "uploadId": "up_7k9mebmnt4vcs5htv5r0", "idempotency_key": "cc-ga-20261203T200640-complete-v101"}
+[033] MCP yaji_create_version args={"idempotency_key": "cc-ga-20261203T200640-version-v101", "notes": "Fix for issue #1: adds assets/a.bin and assets/b.bin (9 MiB each), updates index.html asset listing and README structure notes.", "semver": "v1.0.1", "uploadId": "up_7k9mebmnt4vcs5htv5r0", "workId": "wk_6lkub6jsfpaa3ughk75g"}
+[034] MCP yaji_publish_version args={"idempotency_key": "cc-ga-20261203T200640-publish-v101", "versionId": "ver_99dlg31t7gnevdu23690", "workId": "wk_6lkub6jsfpaa3ughk75g"}
+[035] MCP yaji_manage_issue args={"action": "resolve", "fixedVersionId": "ver_99dlg31t7gnevdu23690", "idempotency_key": "cc-ga-20261203T200640-issue-resolve-1", "number": 1, "reason": "completed", "workId": "wk_6lkub6jsfpaa3ughk75g"}
+[036] MCP yaji_get_issue args={"number": 1, "workId": "wk_6lkub6jsfpaa3ughk75g"}
+[037] MCP yaji_resolve_package args={"owner": "linjian", "slug": "ga-closeout-cc-20261203t200640", "versionOrTag": "1.0.1"}
+[038] BASH Bash command=set -e
+cd /private/tmp/yaji-ga-closeout-clients-20261203T200640/cc/work
+URL='https://127.0.0.1:62612/api/packages/linjian/ga-closeout-cc-20261203t200640/1.0.1/dist'
+rm -f downloaded-v1.0.1.zip
+CODE=$(curl -sS -o downloaded-v1.0.1.zip -w '%{http_code}' "$URL")
+ACT=$(shasum -a 256 downloaded-v1.0.1.zip | awk '{print $1}')
+EXP='4156cc16f00a6831d7e2183139035a19f9f391c03d90ce8bea09b6d860d38356'
+BYTES=$(stat -f%z downloaded-v1.0.1.zip)
+echo "GET_HTTP=$CODE"
+echo "EXPECTED_SHA256=$EXP"
+echo "ACTUAL_SHA256=$ACT"
+echo "EXPECTED_SIZE=18879229"
+echo "ACTUAL_SIZE=$BYTES"
+[ "$ACT" = "$EXP" ] && echo "SHA_MATCH=yes" || echo "SHA_MATCH=no"
+[ "$BYTES" = "18879229" ] && echo "SIZE_MATCH=yes" || echo "SIZE_MATCH=no"
+tar -tzf downloaded-v1.0.1.zip
+[039] TOOL Write args={"file_path": "/private/tmp/yaji-ga-closeout-clients-20261203T200640/cc/work/agent-result.json", "content": "{\n  \"client\": \"cc\",\n  \"username\": \"linjian\",\n  \"workId\": \"wk_6lkub6jsfpaa3ughk75g\",\n  \"slug\": \"ga-closeout-cc-20261203t200640\",\n  \"versionV100\": \"ver_n1tcf3c6sm2bqrm4v02g\",\n  \"uploadIdSingle\": \"up_gddkn48nvv45dlfmtlog\",\n  \"versionV101\": \"ver_99dlg31t7gnevdu23690\",\n  \"uploadIdMultipart\": \"up_7k9mebmnt4vcs5htv5r0\",\n  \"partCount\": 4,\n  \"partSha256\": [\n    \"65111357112a686672a4cd24fe17792069e770b995f038e8008e4ca61d03d375\",\n    \"84c8f5e5d8920d12d1540af68da226b85d63feb515538aeca06fca640bb0857c\",\n    \"13e833b3b00523d4f6339183304221a437249543c2bf8fdbf129a79b8bb2e4db\",\n    \"b596906b23345b32135b9fd6fa1f3a57978f7c99483b0ed53739f9b7a58d0b4e\"\n  ],\n  \"issueNumber\": 1,\n  \"fixedVersionId\": \"ver_99dlg31t7gnevdu23690\",\n  \"issueStateAfterResolve\": \"closed\",\n  \"downloadUrl\": \"https://127.0.0.1:62612/api/packages/linjian/ga-closeout-cc-20261203t200640/1.0.0/dist\",\n  \"downloadSha256Expected\": \"sha256:71a771fe050545f36cf1de1850c45d1c34a5726ad44543dbcdbfae8df8a45e2b\",\n  \"downloadSha256Actual\": \"71a771fe050545f36cf
+…<truncated 657 chars>
+[040] BASH Bash command=set -e
+cd /private/tmp/yaji-ga-closeout-clients-20261203T200640/cc/work
+python3 -I -c '
+import json,sys
+d=json.load(open("agent-result.json"))
+req=["client","username","workId","slug","versionV100","uploadIdSingle","versionV101","uploadIdMultipart","partCount","partSha256","issueNumber","fixedVersionId","issueStateAfterResolve","downloadUrl","downloadSha256Expected","downloadSha256Actual","downloadSize","blockedStep","notes"]
+missing=[k for k in req if k not in d]
+print("json_valid=yes")
+print("missing_keys=", missing)
+print("partCount=",d["partCount"],"partSha_len=",len(d["partSha256"]))
+print("issueState=",d["issueStateAfterResolve"],"blockedStep=",d["blockedStep"])
+'
+echo "--- secret scan (header names only) ---"
+grep -c -E 'X-Yaji-Transfer-Token|Authorization|Cookie|Bearer' agent-result.json || true
+echo "--- leftover grant files ---"
+ls grant*.json 2>/dev/null || echo "none"
+echo "--- work dir ---"
+ls -la
+echo "--- result file mode/size ---"
+stat -f '%Sp %z %N' agent-result.json
+[041] TOOL Edit args={"replace_all": false, "file_path": "/private/tmp/yaji-ga-closeout-clients-20261203T200640/cc/work/agent-result.json", "old_string": "所有短时 PUT 凭据仅写入 600 权限临时文件并在每次 PUT 后立即删除，本文件不含任何 token/Cookie/Authorization。", "new_string": "所有短时 PUT 凭据仅写入 600 权限临时文件并在每次 PUT 后立即删除，本文件不含任何凭据材料。"}
+[042] BASH Bash command=set -e
+cd /private/tmp/yaji-ga-closeout-clients-20261203T200640/cc/work
+python3 -I -c '
+import json
+d=json.load(open("agent-result.json"))
+print("json_valid=yes")
+print("keys=",len(d))
+' 
+echo "--- header/credential word scan (expect 0) ---"
+grep -c -iE 'transfer-token|authorization|cookie|bearer|x-yaji' agent-result.json || true
+echo "--- final content ---"
+cat agent-result.json

@@ -1,0 +1,5 @@
+PASS  ISO-STACK-UP  独立 compose project 就绪（yaji-p4-capmain-608426dd，PG:63876 S3:63875 app:63885）
+PASS  ISO-STACK-EMPTY-DB  安装前空库（public tables=0）
+PASS  ISO-STACK-INSTANCE  实例 ID 校验通过（yaji-p4-capmain-608426dd）
+PASS  ISO-STACK-SEED  启动迁移+seed 完成（head=19 users=3 works=16）
+PASS  SEC-EVIDENCE-REDACTION  证据脱敏后无原始凭据模式

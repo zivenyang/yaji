@@ -72,6 +72,14 @@ func MCPRequestRateLimit(cfg *config.Config, next http.Handler) http.Handler {
 	})
 }
 
+// NewMCPToolRateLimiter 构造 /mcp tools/call 的按账号细粒度限流器（nil=禁用）。
+func NewMCPToolRateLimiter(cfg *config.Config) *httpx.RateLimiter {
+	if cfg == nil || !cfg.RateLimitEnabled || cfg.RateLimitMCPPerMin <= 0 {
+		return nil
+	}
+	return httpx.NewRateLimiter(cfg.RateLimitMCPPerMin)
+}
+
 // rateLimitTarget 返回该请求命中的桶与 key；未命中返回 nil。
 // key 使用客户端 IP；不记录/不回显 IP，仅作为内存 map key。
 func (s *Server) rateLimitTarget(r *http.Request) (*httpx.RateLimiter, string) {

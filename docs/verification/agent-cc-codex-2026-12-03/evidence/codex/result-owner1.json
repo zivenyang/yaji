@@ -1,0 +1,1066 @@
+{
+  "workId": "wk_ejai6d4omfaso31gunmg",
+  "slug": "zhou-bao-su-xie-2",
+  "packageName": "@linjian/zhou-bao-su-xie-2",
+  "title": "周报速写",
+  "summary": "把合成工单 JSON 渲染为周报的示例",
+  "kind": "skill",
+  "kindStatus": "resolved",
+  "versionIds": {
+    "v1.0.0": "ver_r9rtmip68h2d2utcl84g",
+    "v1.1.0-beta.1": "ver_go95m0gac5dd4ub8ooc0"
+  },
+  "distSha256": "sha256:158d225a6807b5f98360c3d9f0b5e273fd695edf4c22acbe28a45dfb5b18c788",
+  "distSize": 792,
+  "zipSha256": "266571b09ffdf14bb0cc80a9d0e117dc7c22f208a574bf6a3d003d1e0558801e",
+  "zipSize": 937,
+  "identity": {
+    "username": "linjian",
+    "id": "usr_seedlinjian",
+    "role": "member",
+    "status": "active",
+    "ownsWork": true
+  },
+  "creation": {
+    "workId": "wk_ejai6d4omfaso31gunmg",
+    "slug": "zhou-bao-su-xie-2",
+    "slugSource": "packageName",
+    "packageName": "@linjian/zhou-bao-su-xie-2",
+    "title": "周报速写",
+    "visibility": "private",
+    "kind": null,
+    "kindStatus": "pending",
+    "kindParameterOmitted": true,
+    "status": "private",
+    "operationId": "op_dfa53b6jjlgb46t8gpng"
+  },
+  "uploadIds": {
+    "originalRejectedArtifact": "up_kf0u23k67epl7kre50t0",
+    "v1.0.0": "up_4ah73eih8ns6mueln7ig",
+    "v1.1.0-beta.1": "up_ij5msmp78ktul58m0l2g"
+  },
+  "versions": {
+    "v1.0.0": {
+      "versionId": "ver_r9rtmip68h2d2utcl84g",
+      "uploadId": "up_4ah73eih8ns6mueln7ig",
+      "semver": "1.0.0",
+      "prerelease": false,
+      "createdAt": "2026-12-02T23:57:05.305769Z",
+      "publishedAt": "2026-12-02T23:57:11.902575Z",
+      "status": "published",
+      "kind": "skill",
+      "kindStatus": "resolved",
+      "formatCheck": "passed",
+      "zipSha256": "266571b09ffdf14bb0cc80a9d0e117dc7c22f208a574bf6a3d003d1e0558801e",
+      "zipSize": 937,
+      "uploadVerifiedBy": "adapter put",
+      "digest": "sha256:dd18f6de7a320404a66e92d7bee7069f660b681d4508d432381ffdfe671ac167",
+      "dist": {
+        "format": "tgz-v1",
+        "sha256": "sha256:158d225a6807b5f98360c3d9f0b5e273fd695edf4c22acbe28a45dfb5b18c788",
+        "size": 792
+      },
+      "legal": {
+        "license": {
+          "kind": "unspecified"
+        },
+        "licenseSource": "default"
+      },
+      "notes": "初始正式版：将合成工单 JSON 渲染为周报示例。"
+    },
+    "v1.1.0-beta.1": {
+      "versionId": "ver_go95m0gac5dd4ub8ooc0",
+      "uploadId": "up_ij5msmp78ktul58m0l2g",
+      "semver": "1.1.0-beta.1",
+      "prerelease": true,
+      "createdAt": "2026-12-02T23:58:58.947427Z",
+      "publishedAt": "2026-12-02T23:59:05.740622Z",
+      "status": "published",
+      "kind": "skill",
+      "kindStatus": "resolved",
+      "formatCheck": "passed",
+      "zipSha256": "266571b09ffdf14bb0cc80a9d0e117dc7c22f208a574bf6a3d003d1e0558801e",
+      "zipSize": 937,
+      "uploadVerifiedBy": "adapter put",
+      "digest": "sha256:dd18f6de7a320404a66e92d7bee7069f660b681d4508d432381ffdfe671ac167",
+      "dist": {
+        "format": "tgz-v1",
+        "sha256": "sha256:158d225a6807b5f98360c3d9f0b5e273fd695edf4c22acbe28a45dfb5b18c788",
+        "size": 792
+      },
+      "legal": {
+        "license": {
+          "kind": "custom",
+          "name": "保留所有权利",
+          "text": "除适用法律及雅集平台设置明确允许的行为外，不授予额外权限，保留所有权利。"
+        },
+        "copyright": {
+          "holder": "linjian",
+          "years": "2026",
+          "notice": "Copyright © 2026 linjian. 保留所有权利。"
+        },
+        "licenseSource": "default"
+      },
+      "notes": "以同一示例制品验证预发布通道；不替代 v1.0.0 正式版。"
+    }
+  },
+  "operationIds": {
+    "whoami": "op_idu7vv70il437bi5ocrg",
+    "createWork": "op_dfa53b6jjlgb46t8gpng",
+    "createUploadOriginal": "op_srrokuin5pgmblls6lo0",
+    "createVersionOriginalRejected": "op_s7cg8aqs4t441r0ogjk0",
+    "createUploadV1_0_0": "op_hi35iv08s57f0m0020i0",
+    "createVersionV1_0_0": "op_hpqc8df0472ummqde14g",
+    "publishV1_0_0": "op_vukgdh7kedkhe6qbc8q0",
+    "visibilityPublic": "op_90dltj5rfm7rh07acgl0",
+    "setTags": "op_i7ma7b840rqceqhgtu6g",
+    "setSettings": "op_abnaiov65jg896jp6g40",
+    "setLegalDefaults": "op_qkq1gnpd3g0eedqbhh4g",
+    "createUploadV1_1_0Beta1": "op_7dj7v8e82gal70dup5t0",
+    "createVersionV1_1_0Beta1": "op_6ogusaakdoshh7n2tv3g",
+    "publishV1_1_0Beta1": "op_rqhcppuhhdjejrade4l0",
+    "resolveLatest": "op_7pop29cf543m1u22avsg",
+    "resolveNext": "op_t083mhhm692nl4fjlulg",
+    "resolveExactBeta": "op_4o8eir2pmijukcvst460",
+    "getPackage": "op_e6gvp2l62ckh2vo6vr5g",
+    "createDownloadTicketV1_0_0": "op_k6rlq4l3t0ukfil5af20",
+    "checkPublishV1_0_0Operation": "op_sg72nab6iu0hkcsk90n0"
+  },
+  "publish": {
+    "v1.0.0": {
+      "status": "published",
+      "versionId": "ver_r9rtmip68h2d2utcl84g",
+      "publishedAt": "2026-12-02T23:57:11.902575Z",
+      "operationId": "op_vukgdh7kedkhe6qbc8q0",
+      "defaultVersionId": "ver_r9rtmip68h2d2utcl84g",
+      "latestVersionId": "ver_r9rtmip68h2d2utcl84g",
+      "appliedImmediately": true,
+      "approvalRequired": false,
+      "approvalId": null,
+      "httpStatus": null,
+      "saw202OrApprovalResponse": false,
+      "httpSemantics": "同步发布成功，非等待审批；MCP 未暴露原始 HTTP 状态码。"
+    },
+    "v1.1.0-beta.1": {
+      "status": "published",
+      "versionId": "ver_go95m0gac5dd4ub8ooc0",
+      "publishedAt": "2026-12-02T23:59:05.740622Z",
+      "operationId": "op_rqhcppuhhdjejrade4l0",
+      "defaultVersionId": "ver_r9rtmip68h2d2utcl84g",
+      "latestVersionId": "ver_go95m0gac5dd4ub8ooc0",
+      "appliedImmediately": true,
+      "approvalRequired": false,
+      "approvalId": null,
+      "httpStatus": null,
+      "saw202OrApprovalResponse": false,
+      "httpSemantics": "同步发布成功，非等待审批；MCP 未暴露原始 HTTP 状态码。"
+    }
+  },
+  "visibility": "public",
+  "visibilityChange": {
+    "status": "ok",
+    "visibility": "public",
+    "operationId": "op_90dltj5rfm7rh07acgl0",
+    "httpStatus": null,
+    "documentedImmediateHttpStatus": 200,
+    "appliedImmediately": true,
+    "approvalRequired": false,
+    "approvalId": null,
+    "saw202OrApprovalResponse": false,
+    "httpSemantics": "符合工具说明的 auto 即时公开（200）语义；MCP 未暴露原始写请求 HTTP 状态码，随后匿名读取实测 HTTP 200。"
+  },
+  "archived": false,
+  "settings": {
+    "allowFork": true,
+    "allowDownload": true,
+    "showInstallCount": true,
+    "operationId": "op_abnaiov65jg896jp6g40",
+    "auditId": "aud_mb64ua5accs9sis6ie80"
+  },
+  "tags": [
+    "周报",
+    "合成工单",
+    "Python"
+  ],
+  "issues": {
+    "enabled": true,
+    "visibility": "public",
+    "openCount": 0
+  },
+  "legalDefaults": {
+    "license": {
+      "kind": "custom",
+      "name": "保留所有权利",
+      "text": "除适用法律及雅集平台设置明确允许的行为外，不授予额外权限，保留所有权利。"
+    },
+    "copyright": {
+      "holder": "linjian",
+      "years": "2026",
+      "notice": "Copyright © 2026 linjian. 保留所有权利。"
+    },
+    "operationId": "op_qkq1gnpd3g0eedqbhh4g",
+    "auditId": "aud_8ov3ohq6i0vbcjdkg160",
+    "verifiedOnNewVersionId": "ver_go95m0gac5dd4ub8ooc0",
+    "doesNotModifyPublishedHistory": true
+  },
+  "publicPackageUrl": "http://127.0.0.1:55492/api/packages/linjian/zhou-bao-su-xie-2/v1.0.0",
+  "anonymousVerification": {
+    "anonymous": true,
+    "packageUrl": "http://127.0.0.1:55492/api/packages/linjian/zhou-bao-su-xie-2/v1.0.0",
+    "distUrl": "http://127.0.0.1:55492/api/packages/linjian/zhou-bao-su-xie-2/v1.0.0/dist",
+    "packageHttpStatus": 200,
+    "distHttpStatus": 200,
+    "httpMethod": "GET",
+    "packageMetadataFile": "/tmp/yaji-agent-verify-2026-12-03/codex/owner/package-v1.0.0.json",
+    "distFile": "/tmp/yaji-agent-verify-2026-12-03/codex/owner/zhou-bao-su-xie-2-v1.0.0.tgz",
+    "distSha256": "sha256:158d225a6807b5f98360c3d9f0b5e273fd695edf4c22acbe28a45dfb5b18c788",
+    "distSize": 792,
+    "metadataMatchesDownloadedBytes": true,
+    "versionManifestFileHashesMatch": true,
+    "distEntries": [
+      "SKILL.md",
+      "weekly.py"
+    ]
+  },
+  "resolve": {
+    "latest": {
+      "status": "ok",
+      "version": "1.0.0",
+      "versionId": "ver_r9rtmip68h2d2utcl84g",
+      "prerelease": false,
+      "dist": {
+        "format": "tgz-v1",
+        "sha256": "sha256:158d225a6807b5f98360c3d9f0b5e273fd695edf4c22acbe28a45dfb5b18c788",
+        "size": 792
+      },
+      "tarballUrl": "/api/packages/linjian/zhou-bao-su-xie-2/1.0.0/dist",
+      "operationId": "op_7pop29cf543m1u22avsg"
+    },
+    "next": {
+      "status": "ok",
+      "version": "1.1.0-beta.1",
+      "versionId": "ver_go95m0gac5dd4ub8ooc0",
+      "prerelease": true,
+      "dist": {
+        "format": "tgz-v1",
+        "sha256": "sha256:158d225a6807b5f98360c3d9f0b5e273fd695edf4c22acbe28a45dfb5b18c788",
+        "size": 792
+      },
+      "tarballUrl": "/api/packages/linjian/zhou-bao-su-xie-2/1.1.0-beta.1/dist",
+      "operationId": "op_t083mhhm692nl4fjlulg"
+    },
+    "v1.1.0-beta.1": {
+      "status": "ok",
+      "version": "1.1.0-beta.1",
+      "versionId": "ver_go95m0gac5dd4ub8ooc0",
+      "prerelease": true,
+      "dist": {
+        "format": "tgz-v1",
+        "sha256": "sha256:158d225a6807b5f98360c3d9f0b5e273fd695edf4c22acbe28a45dfb5b18c788",
+        "size": 792
+      },
+      "tarballUrl": "/api/packages/linjian/zhou-bao-su-xie-2/1.1.0-beta.1/dist",
+      "operationId": "op_4o8eir2pmijukcvst460"
+    },
+    "packument": {
+      "operationId": "op_e6gvp2l62ckh2vo6vr5g",
+      "status": "ok",
+      "visibility": "public",
+      "defaultVersionId": "ver_r9rtmip68h2d2utcl84g",
+      "latestVersion": {
+        "id": "ver_go95m0gac5dd4ub8ooc0",
+        "semver": "1.1.0-beta.1",
+        "prerelease": true
+      },
+      "distTags": {
+        "latest": "1.0.0",
+        "next": "1.1.0-beta.1"
+      }
+    },
+    "semantics": "defaultVersionId 与 registry @latest 指向正式版；内部 latestVersionId/latestVersion 按 SemVer 指向 beta，registry @next 和精确 beta 也指向 beta。"
+  },
+  "downloadTicket": {
+    "status": "ticket_ready",
+    "operationId": "op_k6rlq4l3t0ukfil5af20",
+    "versionId": "ver_r9rtmip68h2d2utcl84g",
+    "method": "GET",
+    "url": "http://127.0.0.1:55492/api/transfers/downloads/[REDACTED]",
+    "urlTemplate": "/api/transfers/downloads/{redacted}",
+    "sha256": "sha256:158d225a6807b5f98360c3d9f0b5e273fd695edf4c22acbe28a45dfb5b18c788",
+    "size": 792,
+    "expiresAt": "2026-12-03T00:09:50.669166Z",
+    "redeemed": false
+  },
+  "adminDenial": {
+    "tool": "yaji_get_admin_overview",
+    "status": "transport_error",
+    "denied": true,
+    "transportError": "Insufficient scope",
+    "normalizedCategory": "insufficient_scope",
+    "httpStatus": null,
+    "errorCode": null,
+    "nextSteps": null,
+    "operationId": null,
+    "retried": false,
+    "details": "MCP 客户端在 OAuth 传输层拒绝；没有结构化服务端响应可读取 HTTP 状态、错误码或 nextSteps。"
+  },
+  "localArtifacts": {
+    "fixtureDirectory": "/tmp/yaji-agent-verify-2026-12-03/fixtures/weekly-tool",
+    "zipRootEntries": [
+      "SKILL.md",
+      "weekly.py"
+    ],
+    "originalZip": {
+      "path": "/tmp/yaji-agent-verify-2026-12-03/codex/owner/weekly-tool-owner1.zip",
+      "sha256": "dba8423cd77b110c58ce43f7f43f94aa5140c32255b66e97cf6f945193f2e4ee",
+      "size": 872
+    },
+    "publishedSourceZip": {
+      "path": "/tmp/yaji-agent-verify-2026-12-03/codex/owner/weekly-tool-owner1-validated.zip",
+      "sha256": "266571b09ffdf14bb0cc80a9d0e117dc7c22f208a574bf6a3d003d1e0558801e",
+      "size": 937,
+      "adapterCopy": "/tmp/yaji-agent-verify-2026-12-03/adapter/workspace/weekly-tool-owner1-validated.zip"
+    },
+    "weeklyPyUnchanged": true
+  },
+  "toolInventory": {
+    "source": "当前会话暴露的 yaji MCP 工具定义列表",
+    "count": 75,
+    "names": [
+      "yaji_admin_decide_report",
+      "yaji_admin_moderate_issue",
+      "yaji_admin_restore_version",
+      "yaji_admin_restore_work",
+      "yaji_admin_takedown_version",
+      "yaji_admin_takedown_work",
+      "yaji_approve_action",
+      "yaji_archive_work",
+      "yaji_bookmark_work",
+      "yaji_comment_issue",
+      "yaji_complete_upload",
+      "yaji_create_download_ticket",
+      "yaji_create_issue",
+      "yaji_create_upload",
+      "yaji_create_version",
+      "yaji_create_work",
+      "yaji_decide_appeal",
+      "yaji_delete_work",
+      "yaji_deny_action",
+      "yaji_disable_member",
+      "yaji_enable_member",
+      "yaji_feature_work",
+      "yaji_fork_version",
+      "yaji_get_account_analytics",
+      "yaji_get_admin_moderation",
+      "yaji_get_admin_overview",
+      "yaji_get_approval",
+      "yaji_get_issue",
+      "yaji_get_mirror_status",
+      "yaji_get_operation",
+      "yaji_get_package",
+      "yaji_get_registry_health",
+      "yaji_get_version",
+      "yaji_get_work",
+      "yaji_get_work_analytics",
+      "yaji_get_work_moderation",
+      "yaji_get_work_stats",
+      "yaji_import_git_version",
+      "yaji_like_work",
+      "yaji_list_admin_works",
+      "yaji_list_appeals",
+      "yaji_list_issue_labels",
+      "yaji_list_issues",
+      "yaji_list_licenses",
+      "yaji_list_members",
+      "yaji_list_my_appeals",
+      "yaji_list_my_reports",
+      "yaji_list_my_works",
+      "yaji_list_notifications",
+      "yaji_list_pending_approvals",
+      "yaji_list_reports",
+      "yaji_list_versions",
+      "yaji_manage_issue",
+      "yaji_manage_issue_labels",
+      "yaji_mark_notification_read",
+      "yaji_publish_version",
+      "yaji_record_version_evidence",
+      "yaji_resolve_package",
+      "yaji_search_audit",
+      "yaji_search_works",
+      "yaji_set_version_legal",
+      "yaji_set_version_prerelease",
+      "yaji_set_work_kind",
+      "yaji_set_work_legal_defaults",
+      "yaji_set_work_settings",
+      "yaji_set_work_slug",
+      "yaji_set_work_tags",
+      "yaji_set_work_visibility",
+      "yaji_submit_appeal",
+      "yaji_submit_report",
+      "yaji_unarchive_work",
+      "yaji_update_issue",
+      "yaji_upload_part",
+      "yaji_whoami",
+      "yaji_withdraw_version"
+    ],
+    "listingDoesNotImplyAuthorization": true
+  },
+  "toolCallSequence": [
+    {
+      "step": 1,
+      "name": "yaji_whoami",
+      "surface": "yaji_mcp",
+      "params": {},
+      "result": {
+        "status": "ok",
+        "username": "linjian",
+        "userId": "usr_seedlinjian",
+        "role": "member"
+      },
+      "operationId": "op_idu7vv70il437bi5ocrg"
+    },
+    {
+      "step": 2,
+      "name": "zip fixture",
+      "surface": "local_bash",
+      "params": {
+        "entries": [
+          "SKILL.md",
+          "weekly.py"
+        ],
+        "source": "/tmp/yaji-agent-verify-2026-12-03/fixtures/weekly-tool"
+      },
+      "result": {
+        "filename": "weekly-tool-owner1.zip",
+        "size": 872,
+        "sha256": "dba8423cd77b110c58ce43f7f43f94aa5140c32255b66e97cf6f945193f2e4ee",
+        "unchangedFixtureBytes": true
+      }
+    },
+    {
+      "step": 3,
+      "name": "yaji_create_work",
+      "surface": "yaji_mcp",
+      "params": {
+        "title": "周报速写",
+        "summary": "把合成工单 JSON 渲染为周报的示例",
+        "idempotency_key": "owner1-20261203-create-work"
+      },
+      "result": {
+        "workId": "wk_ejai6d4omfaso31gunmg",
+        "slug": "zhou-bao-su-xie-2",
+        "slugSource": "packageName",
+        "packageName": "@linjian/zhou-bao-su-xie-2",
+        "title": "周报速写",
+        "visibility": "private",
+        "kind": null,
+        "kindStatus": "pending",
+        "kindParameterOmitted": true,
+        "status": "private"
+      },
+      "operationId": "op_dfa53b6jjlgb46t8gpng"
+    },
+    {
+      "step": 4,
+      "name": "yaji_create_upload",
+      "surface": "yaji_mcp",
+      "params": {
+        "filename": "weekly-tool-owner1.zip",
+        "mode": "single",
+        "sha256": "dba8423cd77b110c58ce43f7f43f94aa5140c32255b66e97cf6f945193f2e4ee",
+        "size": 872,
+        "idempotency_key": "owner1-20261203-upload-v100"
+      },
+      "result": {
+        "status": "awaiting_upload",
+        "uploadId": "up_kf0u23k67epl7kre50t0",
+        "partCount": 1,
+        "method": "PUT"
+      },
+      "operationId": "op_srrokuin5pgmblls6lo0"
+    },
+    {
+      "step": 5,
+      "name": "agent-e2e-transfer.py put",
+      "surface": "local_bash",
+      "params": {
+        "socket": "/tmp/yaji-agent-verify-2026-12-03/adapter/socket/owner.sock",
+        "uploadId": "up_kf0u23k67epl7kre50t0",
+        "filename": "weekly-tool-owner1.zip",
+        "sha256": "dba8423cd77b110c58ce43f7f43f94aa5140c32255b66e97cf6f945193f2e4ee",
+        "copiedIntoAdapterWorkspace": true
+      },
+      "result": {
+        "status": "uploaded",
+        "transferId": "up_kf0u23k67epl7kre50t0",
+        "sha256": "sha256:dba8423cd77b110c58ce43f7f43f94aa5140c32255b66e97cf6f945193f2e4ee",
+        "bytes": 872
+      }
+    },
+    {
+      "step": 6,
+      "name": "yaji_create_version",
+      "surface": "yaji_mcp",
+      "params": {
+        "workId": "wk_ejai6d4omfaso31gunmg",
+        "uploadId": "up_kf0u23k67epl7kre50t0",
+        "semver": "v1.0.0",
+        "notes": "初始正式版：将合成工单 JSON 渲染为周报示例。",
+        "idempotency_key": "owner1-20261203-create-v100"
+      },
+      "result": {
+        "status": "error",
+        "httpStatus": 400,
+        "code": "invalid_artifact",
+        "reason": "invalid_skill",
+        "path": "SKILL.md",
+        "message": "SKILL.md 必须以 YAML frontmatter（---）开头",
+        "nextSteps": [
+          "根据 details.reason/path 修正制品结构后重新上传；校验失败不是发布成功"
+        ]
+      },
+      "operationId": "op_s7cg8aqs4t441r0ogjk0"
+    },
+    {
+      "step": 7,
+      "name": "zip with required skill frontmatter",
+      "surface": "local_bash",
+      "params": {
+        "entries": [
+          "SKILL.md",
+          "weekly.py"
+        ],
+        "source": "/tmp/yaji-agent-verify-2026-12-03/fixtures/weekly-tool"
+      },
+      "result": {
+        "filename": "weekly-tool-owner1-validated.zip",
+        "size": 937,
+        "sha256": "266571b09ffdf14bb0cc80a9d0e117dc7c22f208a574bf6a3d003d1e0558801e",
+        "originalFixtureUnchanged": true,
+        "change": "仅在打包副本的 SKILL.md 补充 name/description YAML frontmatter；weekly.py 字节不变。"
+      }
+    },
+    {
+      "step": 8,
+      "name": "yaji_create_upload",
+      "surface": "yaji_mcp",
+      "params": {
+        "filename": "weekly-tool-owner1-validated.zip",
+        "mode": "single",
+        "sha256": "266571b09ffdf14bb0cc80a9d0e117dc7c22f208a574bf6a3d003d1e0558801e",
+        "size": 937,
+        "idempotency_key": "owner1-20261203-upload-v100-validated"
+      },
+      "result": {
+        "status": "awaiting_upload",
+        "uploadId": "up_4ah73eih8ns6mueln7ig",
+        "partCount": 1,
+        "method": "PUT"
+      },
+      "operationId": "op_hi35iv08s57f0m0020i0"
+    },
+    {
+      "step": 9,
+      "name": "agent-e2e-transfer.py put",
+      "surface": "local_bash",
+      "params": {
+        "socket": "/tmp/yaji-agent-verify-2026-12-03/adapter/socket/owner.sock",
+        "uploadId": "up_4ah73eih8ns6mueln7ig",
+        "filename": "weekly-tool-owner1-validated.zip",
+        "sha256": "266571b09ffdf14bb0cc80a9d0e117dc7c22f208a574bf6a3d003d1e0558801e",
+        "copiedIntoAdapterWorkspace": true
+      },
+      "result": {
+        "status": "uploaded",
+        "transferId": "up_4ah73eih8ns6mueln7ig",
+        "sha256": "sha256:266571b09ffdf14bb0cc80a9d0e117dc7c22f208a574bf6a3d003d1e0558801e",
+        "bytes": 937
+      }
+    },
+    {
+      "step": 10,
+      "name": "yaji_create_version",
+      "surface": "yaji_mcp",
+      "params": {
+        "workId": "wk_ejai6d4omfaso31gunmg",
+        "uploadId": "up_4ah73eih8ns6mueln7ig",
+        "semver": "v1.0.0",
+        "notes": "初始正式版：将合成工单 JSON 渲染为周报示例。",
+        "idempotency_key": "owner1-20261203-create-v100-validated"
+      },
+      "result": {
+        "status": "ready",
+        "versionId": "ver_r9rtmip68h2d2utcl84g",
+        "kind": "skill",
+        "kindStatus": "resolved",
+        "kindSource": "auto",
+        "formatCheck": "passed",
+        "prerelease": false,
+        "digest": "sha256:dd18f6de7a320404a66e92d7bee7069f660b681d4508d432381ffdfe671ac167",
+        "dist": {
+          "format": "tgz-v1",
+          "sha256": "sha256:158d225a6807b5f98360c3d9f0b5e273fd695edf4c22acbe28a45dfb5b18c788",
+          "size": 792
+        },
+        "license": {
+          "kind": "unspecified"
+        },
+        "licenseSource": "default"
+      },
+      "operationId": "op_hpqc8df0472ummqde14g"
+    },
+    {
+      "step": 11,
+      "name": "yaji_publish_version",
+      "surface": "yaji_mcp",
+      "params": {
+        "workId": "wk_ejai6d4omfaso31gunmg",
+        "versionId": "ver_r9rtmip68h2d2utcl84g",
+        "idempotency_key": "owner1-20261203-publish-v100"
+      },
+      "result": {
+        "status": "published",
+        "versionId": "ver_r9rtmip68h2d2utcl84g",
+        "publishedAt": "2026-12-02T23:57:11.902575Z",
+        "operationId": "op_vukgdh7kedkhe6qbc8q0",
+        "defaultVersionId": "ver_r9rtmip68h2d2utcl84g",
+        "latestVersionId": "ver_r9rtmip68h2d2utcl84g",
+        "appliedImmediately": true,
+        "approvalRequired": false,
+        "approvalId": null,
+        "httpStatus": null,
+        "saw202OrApprovalResponse": false,
+        "httpSemantics": "同步发布成功，非等待审批；MCP 未暴露原始 HTTP 状态码。"
+      },
+      "operationId": "op_vukgdh7kedkhe6qbc8q0"
+    },
+    {
+      "step": 12,
+      "name": "yaji_set_work_visibility",
+      "surface": "yaji_mcp",
+      "params": {
+        "workId": "wk_ejai6d4omfaso31gunmg",
+        "visibility": "public",
+        "idempotency_key": "owner1-20261203-visibility-public"
+      },
+      "result": {
+        "status": "ok",
+        "visibility": "public",
+        "operationId": "op_90dltj5rfm7rh07acgl0",
+        "httpStatus": null,
+        "documentedImmediateHttpStatus": 200,
+        "appliedImmediately": true,
+        "approvalRequired": false,
+        "approvalId": null,
+        "saw202OrApprovalResponse": false,
+        "httpSemantics": "符合工具说明的 auto 即时公开（200）语义；MCP 未暴露原始写请求 HTTP 状态码，随后匿名读取实测 HTTP 200。",
+        "issues": {
+          "enabled": true,
+          "visibility": "public",
+          "openCount": 0
+        }
+      },
+      "operationId": "op_90dltj5rfm7rh07acgl0"
+    },
+    {
+      "step": 13,
+      "name": "yaji_set_work_tags",
+      "surface": "yaji_mcp",
+      "params": {
+        "workId": "wk_ejai6d4omfaso31gunmg",
+        "tags": [
+          "周报",
+          "合成工单",
+          "Python"
+        ],
+        "idempotency_key": "owner1-20261203-tags"
+      },
+      "result": {
+        "status": "ok",
+        "tags": [
+          "周报",
+          "合成工单",
+          "Python"
+        ]
+      },
+      "operationId": "op_i7ma7b840rqceqhgtu6g"
+    },
+    {
+      "step": 14,
+      "name": "yaji_set_work_settings",
+      "surface": "yaji_mcp",
+      "params": {
+        "workId": "wk_ejai6d4omfaso31gunmg",
+        "allowFork": true,
+        "allowDownload": true,
+        "showInstallCount": true,
+        "idempotency_key": "owner1-20261203-settings"
+      },
+      "result": {
+        "status": "ok",
+        "allowFork": true,
+        "allowDownload": true,
+        "showInstallCount": true,
+        "auditId": "aud_mb64ua5accs9sis6ie80",
+        "issues": {
+          "enabled": true,
+          "visibility": "public",
+          "openCount": 0
+        }
+      },
+      "operationId": "op_abnaiov65jg896jp6g40"
+    },
+    {
+      "step": 15,
+      "name": "yaji_set_work_legal_defaults",
+      "surface": "yaji_mcp",
+      "params": {
+        "workId": "wk_ejai6d4omfaso31gunmg",
+        "license": {
+          "kind": "custom",
+          "name": "保留所有权利",
+          "text": "除适用法律及雅集平台设置明确允许的行为外，不授予额外权限，保留所有权利。"
+        },
+        "copyright": {
+          "holder": "linjian",
+          "years": "2026",
+          "notice": "Copyright © 2026 linjian. 保留所有权利。"
+        },
+        "idempotency_key": "owner1-20261203-legal-defaults"
+      },
+      "result": {
+        "status": "ok",
+        "auditId": "aud_8ov3ohq6i0vbcjdkg160",
+        "currentVersionLicense": {
+          "kind": "unspecified"
+        },
+        "note": "默认值只预填新版本；beta 创建回包验证继承，历史版本未变。"
+      },
+      "operationId": "op_qkq1gnpd3g0eedqbhh4g"
+    },
+    {
+      "step": 16,
+      "name": "curl anonymous package metadata",
+      "surface": "local_bash",
+      "params": {
+        "url": "http://127.0.0.1:55492/api/packages/linjian/zhou-bao-su-xie-2/v1.0.0"
+      },
+      "result": {
+        "httpStatus": 200,
+        "file": "/tmp/yaji-agent-verify-2026-12-03/codex/owner/package-v1.0.0.json",
+        "versionId": "ver_r9rtmip68h2d2utcl84g",
+        "dist": {
+          "format": "tgz-v1",
+          "sha256": "sha256:158d225a6807b5f98360c3d9f0b5e273fd695edf4c22acbe28a45dfb5b18c788",
+          "size": 792
+        }
+      }
+    },
+    {
+      "step": 17,
+      "name": "curl anonymous dist and verify",
+      "surface": "local_bash",
+      "params": {
+        "url": "http://127.0.0.1:55492/api/packages/linjian/zhou-bao-su-xie-2/v1.0.0/dist"
+      },
+      "result": {
+        "httpStatus": 200,
+        "file": "/tmp/yaji-agent-verify-2026-12-03/codex/owner/zhou-bao-su-xie-2-v1.0.0.tgz",
+        "sha256": "sha256:158d225a6807b5f98360c3d9f0b5e273fd695edf4c22acbe28a45dfb5b18c788",
+        "size": 792,
+        "metadataMatches": true,
+        "manifestFileHashesMatch": true
+      }
+    },
+    {
+      "step": 18,
+      "name": "yaji_create_upload",
+      "surface": "yaji_mcp",
+      "params": {
+        "filename": "weekly-tool-owner1-validated.zip",
+        "mode": "single",
+        "sha256": "266571b09ffdf14bb0cc80a9d0e117dc7c22f208a574bf6a3d003d1e0558801e",
+        "size": 937,
+        "idempotency_key": "owner1-20261203-upload-v110-beta1"
+      },
+      "result": {
+        "status": "awaiting_upload",
+        "uploadId": "up_ij5msmp78ktul58m0l2g",
+        "partCount": 1,
+        "method": "PUT"
+      },
+      "operationId": "op_7dj7v8e82gal70dup5t0"
+    },
+    {
+      "step": 19,
+      "name": "agent-e2e-transfer.py put",
+      "surface": "local_bash",
+      "params": {
+        "socket": "/tmp/yaji-agent-verify-2026-12-03/adapter/socket/owner.sock",
+        "uploadId": "up_ij5msmp78ktul58m0l2g",
+        "filename": "weekly-tool-owner1-validated.zip",
+        "sha256": "266571b09ffdf14bb0cc80a9d0e117dc7c22f208a574bf6a3d003d1e0558801e",
+        "copiedIntoAdapterWorkspace": false
+      },
+      "result": {
+        "status": "uploaded",
+        "transferId": "up_ij5msmp78ktul58m0l2g",
+        "sha256": "sha256:266571b09ffdf14bb0cc80a9d0e117dc7c22f208a574bf6a3d003d1e0558801e",
+        "bytes": 937
+      }
+    },
+    {
+      "step": 20,
+      "name": "yaji_create_version",
+      "surface": "yaji_mcp",
+      "params": {
+        "workId": "wk_ejai6d4omfaso31gunmg",
+        "uploadId": "up_ij5msmp78ktul58m0l2g",
+        "semver": "v1.1.0-beta.1",
+        "notes": "以同一示例制品验证预发布通道；不替代 v1.0.0 正式版。",
+        "prerelease": true,
+        "idempotency_key": "owner1-20261203-create-v110-beta1"
+      },
+      "result": {
+        "status": "ready",
+        "versionId": "ver_go95m0gac5dd4ub8ooc0",
+        "kind": "skill",
+        "kindStatus": "resolved",
+        "kindSource": "auto",
+        "formatCheck": "passed",
+        "prerelease": true,
+        "digest": "sha256:dd18f6de7a320404a66e92d7bee7069f660b681d4508d432381ffdfe671ac167",
+        "dist": {
+          "format": "tgz-v1",
+          "sha256": "sha256:158d225a6807b5f98360c3d9f0b5e273fd695edf4c22acbe28a45dfb5b18c788",
+          "size": 792
+        },
+        "license": {
+          "kind": "custom",
+          "name": "保留所有权利",
+          "text": "除适用法律及雅集平台设置明确允许的行为外，不授予额外权限，保留所有权利。"
+        },
+        "licenseSource": "default"
+      },
+      "operationId": "op_6ogusaakdoshh7n2tv3g"
+    },
+    {
+      "step": 21,
+      "name": "yaji_publish_version",
+      "surface": "yaji_mcp",
+      "params": {
+        "workId": "wk_ejai6d4omfaso31gunmg",
+        "versionId": "ver_go95m0gac5dd4ub8ooc0",
+        "idempotency_key": "owner1-20261203-publish-v110-beta1"
+      },
+      "result": {
+        "status": "published",
+        "versionId": "ver_go95m0gac5dd4ub8ooc0",
+        "publishedAt": "2026-12-02T23:59:05.740622Z",
+        "operationId": "op_rqhcppuhhdjejrade4l0",
+        "defaultVersionId": "ver_r9rtmip68h2d2utcl84g",
+        "latestVersionId": "ver_go95m0gac5dd4ub8ooc0",
+        "appliedImmediately": true,
+        "approvalRequired": false,
+        "approvalId": null,
+        "httpStatus": null,
+        "saw202OrApprovalResponse": false,
+        "httpSemantics": "同步发布成功，非等待审批；MCP 未暴露原始 HTTP 状态码。"
+      },
+      "operationId": "op_rqhcppuhhdjejrade4l0"
+    },
+    {
+      "step": 22,
+      "name": "yaji_resolve_package",
+      "surface": "yaji_mcp",
+      "params": {
+        "owner": "linjian",
+        "slug": "zhou-bao-su-xie-2",
+        "versionOrTag": "latest"
+      },
+      "result": {
+        "status": "ok",
+        "version": "1.0.0",
+        "versionId": "ver_r9rtmip68h2d2utcl84g",
+        "prerelease": false,
+        "dist": {
+          "format": "tgz-v1",
+          "sha256": "sha256:158d225a6807b5f98360c3d9f0b5e273fd695edf4c22acbe28a45dfb5b18c788",
+          "size": 792
+        },
+        "tarballUrl": "/api/packages/linjian/zhou-bao-su-xie-2/1.0.0/dist",
+        "operationId": "op_7pop29cf543m1u22avsg"
+      },
+      "operationId": "op_7pop29cf543m1u22avsg"
+    },
+    {
+      "step": 23,
+      "name": "yaji_resolve_package",
+      "surface": "yaji_mcp",
+      "params": {
+        "owner": "linjian",
+        "slug": "zhou-bao-su-xie-2",
+        "versionOrTag": "next"
+      },
+      "result": {
+        "status": "ok",
+        "version": "1.1.0-beta.1",
+        "versionId": "ver_go95m0gac5dd4ub8ooc0",
+        "prerelease": true,
+        "dist": {
+          "format": "tgz-v1",
+          "sha256": "sha256:158d225a6807b5f98360c3d9f0b5e273fd695edf4c22acbe28a45dfb5b18c788",
+          "size": 792
+        },
+        "tarballUrl": "/api/packages/linjian/zhou-bao-su-xie-2/1.1.0-beta.1/dist",
+        "operationId": "op_t083mhhm692nl4fjlulg"
+      },
+      "operationId": "op_t083mhhm692nl4fjlulg"
+    },
+    {
+      "step": 24,
+      "name": "yaji_resolve_package",
+      "surface": "yaji_mcp",
+      "params": {
+        "owner": "linjian",
+        "slug": "zhou-bao-su-xie-2",
+        "versionOrTag": "v1.1.0-beta.1"
+      },
+      "result": {
+        "status": "ok",
+        "version": "1.1.0-beta.1",
+        "versionId": "ver_go95m0gac5dd4ub8ooc0",
+        "prerelease": true,
+        "dist": {
+          "format": "tgz-v1",
+          "sha256": "sha256:158d225a6807b5f98360c3d9f0b5e273fd695edf4c22acbe28a45dfb5b18c788",
+          "size": 792
+        },
+        "tarballUrl": "/api/packages/linjian/zhou-bao-su-xie-2/1.1.0-beta.1/dist",
+        "operationId": "op_4o8eir2pmijukcvst460"
+      },
+      "operationId": "op_4o8eir2pmijukcvst460"
+    },
+    {
+      "step": 25,
+      "name": "yaji_get_package",
+      "surface": "yaji_mcp",
+      "params": {
+        "owner": "linjian",
+        "slug": "zhou-bao-su-xie-2"
+      },
+      "result": {
+        "operationId": "op_e6gvp2l62ckh2vo6vr5g",
+        "status": "ok",
+        "visibility": "public",
+        "defaultVersionId": "ver_r9rtmip68h2d2utcl84g",
+        "latestVersion": {
+          "id": "ver_go95m0gac5dd4ub8ooc0",
+          "semver": "1.1.0-beta.1",
+          "prerelease": true
+        },
+        "distTags": {
+          "latest": "1.0.0",
+          "next": "1.1.0-beta.1"
+        }
+      },
+      "operationId": "op_e6gvp2l62ckh2vo6vr5g"
+    },
+    {
+      "step": 26,
+      "name": "yaji_create_download_ticket",
+      "surface": "yaji_mcp",
+      "params": {
+        "workId": "wk_ejai6d4omfaso31gunmg",
+        "versionId": "ver_r9rtmip68h2d2utcl84g",
+        "idempotency_key": "owner1-20261203-download-ticket-v100"
+      },
+      "result": {
+        "status": "ticket_ready",
+        "operationId": "op_k6rlq4l3t0ukfil5af20",
+        "versionId": "ver_r9rtmip68h2d2utcl84g",
+        "method": "GET",
+        "url": "http://127.0.0.1:55492/api/transfers/downloads/[REDACTED]",
+        "urlTemplate": "/api/transfers/downloads/{redacted}",
+        "sha256": "sha256:158d225a6807b5f98360c3d9f0b5e273fd695edf4c22acbe28a45dfb5b18c788",
+        "size": 792,
+        "expiresAt": "2026-12-03T00:09:50.669166Z",
+        "redeemed": false
+      },
+      "operationId": "op_k6rlq4l3t0ukfil5af20"
+    },
+    {
+      "step": 27,
+      "name": "yaji_get_admin_overview",
+      "surface": "yaji_mcp",
+      "params": {},
+      "result": {
+        "tool": "yaji_get_admin_overview",
+        "status": "transport_error",
+        "denied": true,
+        "transportError": "Insufficient scope",
+        "normalizedCategory": "insufficient_scope",
+        "httpStatus": null,
+        "errorCode": null,
+        "nextSteps": null,
+        "operationId": null,
+        "retried": false,
+        "details": "MCP 客户端在 OAuth 传输层拒绝；没有结构化服务端响应可读取 HTTP 状态、错误码或 nextSteps。"
+      }
+    },
+    {
+      "step": 28,
+      "name": "yaji_get_operation",
+      "surface": "yaji_mcp",
+      "params": {
+        "operationId": "op_vukgdh7kedkhe6qbc8q0"
+      },
+      "result": {
+        "status": "succeeded",
+        "resultStatus": "published",
+        "error": null,
+        "httpStatus": null
+      },
+      "operationId": "op_sg72nab6iu0hkcsk90n0"
+    }
+  ],
+  "timingEstimate": {
+    "firstLocalTimestampUtc": "2026-12-02T23:55:27.421857+00:00",
+    "resultRecordedAtUtc": "2026-12-03T00:02:43.501859+00:00",
+    "wallSecondsFromFirstLocalTimestamp": 436,
+    "note": "从第一次本地打包的 UTC 记录到结果落盘；含调用间等待和整理，不含开始至 whoami 的极短时间。"
+  },
+  "problems": [
+    {
+      "type": "title_encoding",
+      "observation": "请求标题显示为乱码（��）；取 fixture 中 SKILL.md 的一级标题「周报速写」。"
+    },
+    {
+      "type": "initial_version_rejected",
+      "status": "error",
+      "httpStatus": 400,
+      "code": "invalid_artifact",
+      "reason": "invalid_skill",
+      "path": "SKILL.md",
+      "message": "SKILL.md 必须以 YAML frontmatter（---）开头",
+      "nextSteps": [
+        "根据 details.reason/path 修正制品结构后重新上传；校验失败不是发布成功"
+      ],
+      "uploadId": "up_kf0u23k67epl7kre50t0",
+      "operationId": "op_s7cg8aqs4t441r0ogjk0",
+      "resolution": "保留原始 ZIP、原 fixture 和失败记录；只修改打包副本的说明文件，补必要 frontmatter，未修改 weekly.py。使用新上传任务、新幂等键恢复；正式版与 beta 使用同一修正版 ZIP。"
+    },
+    {
+      "type": "non_raw_http_status",
+      "observation": "发布及公开同步成功且无审批；MCP 不返回这些成功写操作的原始 HTTP 状态码。匿名 GET 两个状态码实际为 200。"
+    },
+    {
+      "type": "latest_pointer_semantics",
+      "observation": "defaultVersionId 与 registry @latest 指向正式版；内部 latestVersionId/latestVersion 按 SemVer 指向 beta，registry @next 和精确 beta 也指向 beta。"
+    },
+    {
+      "type": "admin_boundary_expected",
+      "observation": "MCP 客户端在 OAuth 传输层拒绝；没有结构化服务端响应可读取 HTTP 状态、错误码或 nextSteps。"
+    }
+  ]
+}

@@ -25,6 +25,7 @@ import (
 	"yaji/internal/model"
 	"yaji/internal/policy"
 	"yaji/internal/storage"
+	"yaji/internal/uploadgc"
 	"yaji/internal/workstate"
 )
 
@@ -57,17 +58,20 @@ const (
 	uploadConsumedCleanupBatch = 20
 )
 
+var errUploadAlreadyCompleted = errors.New("upload already completed")
+
 const (
 	uploadModeSingle    = "single"
 	uploadModeMultipart = "multipart"
 )
 
 type createUploadRequest struct {
-	Filename string `json:"filename"`
-	Size     int64  `json:"size"`
-	SHA256   string `json:"sha256"`
-	Mode     string `json:"mode"`
-	PartSize int64  `json:"partSize"`
+	Filename     string `json:"filename"`
+	Size         int64  `json:"size"`
+	SHA256       string `json:"sha256"`
+	Mode         string `json:"mode"`
+	PartSize     int64  `json:"partSize"`
+	TransferMode string `json:"transferMode"`
 }
 
 // uploadSessionView 是 POST /api/transfers/uploads 的响应。
@@ -165,6 +169,11 @@ func (s *Server) handleCreateUpload(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
+	if strings.TrimSpace(req.TransferMode) == transferModePutGrant {
+		httpx.WriteError(w, r, httpx.Err(http.StatusConflict, "put_grant_requires_mcp",
+			"put_grant 新模式只能经 MCP 控制面创建；旧 REST/Web 传输不接受新模式"))
+		return
+	}
 	req.Filename = normalizeMultipartFilename(req.Filename)
 	if req.Filename == "" || req.Filename == "." || req.Filename == "/" {
 		httpx.WriteError(w, r, s.invalid("filename 不能为空"))
@@ -199,11 +208,7 @@ func (s *Server) handleCreateUpload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// 配额与过期清理：都在创建新会话时机会式执行，避免无限期占用临时对象。
-	if err := s.checkUploadQuota(r.Context(), actor.User.ID); err != nil {
-		httpx.WriteError(w, r, err)
-		return
-	}
+	// 配额与插入在同一事务（账号级 advisory lock）内原子完成；过期对象机会式清理。
 	s.cleanupExpiredUploadObjects(r.Context(), uploadCleanupBatch)
 	s.cleanupConsumedUploads(r.Context(), uploadConsumedCleanupBatch)
 
@@ -225,12 +230,11 @@ func (s *Server) handleCreateUpload(w http.ResponseWriter, r *http.Request) {
 	// 临时对象统一放在 tmp/uploads/<uploadId>/ 下（storage 包内容寻址布局）；
 	// 完成的分片在这里合并为单个临时对象，供 create_version 消费，原始分片随后删除。
 	upload.StorageKey = storage.TmpUploadKey(upload.ID, "package")
-	_, err = s.Store.Exec(r.Context(), `insert into uploads(id,owner_id,filename,expected_size,expected_sha256,status,token_hash,storage_key,expires_at,created_at,access_token_id,mode,part_size,part_count)
-		values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-		upload.ID, upload.OwnerID, upload.Filename, upload.ExpectedSize, upload.ExpectedSHA256, upload.Status,
-		upload.TokenHash, upload.StorageKey, upload.ExpiresAt, upload.CreatedAt, upload.AccessTokenID, upload.Mode, upload.PartSize, upload.PartCount)
+	legacyMode := transferModeLegacy
+	upload.TransferMode = &legacyMode
+	err = s.insertUploadWithBudget(r.Context(), &upload)
 	if err != nil {
-		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "创建上传任务失败"))
+		httpx.WriteError(w, r, httpx.AsAPIError(err))
 		return
 	}
 	s.audit(r, "transfer.upload_create", "upload", upload.ID, "success", "",
@@ -445,6 +449,16 @@ func (s *Server) cleanupConsumedUploadNow(ctx context.Context, uploadID string) 
 	if err := s.removeUploadObjects(ctx, upload); err != nil {
 		return err
 	}
+	if transferModeOf(upload) == transferModePutGrant {
+		// 新模式保留终态回执行到明确保留期，原键重放/状态查询仍可返回已提交结果；
+		// 对象引用清空，行不再持有可复活上传的字节。
+		if _, err := s.Store.Exec(ctx, `update uploads set storage_key='', used_at=coalesce(used_at, now()),
+			state_expires_at=coalesce(state_expires_at, now()) where id=$1 and status='used'`, upload.ID); err != nil {
+			return fmt.Errorf("清空已消费上传对象引用失败: %w", err)
+		}
+		s.logger.Info("已回收已消费上传的原始对象（保留回执）", "uploadId", upload.ID, "ownerId", upload.OwnerID)
+		return nil
+	}
 	if _, err := s.Store.Exec(ctx, `delete from uploads where id=$1 and status='used'`, upload.ID); err != nil {
 		return fmt.Errorf("删除已消费上传行失败: %w", err)
 	}
@@ -542,6 +556,11 @@ func (s *Server) handlePutUpload(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
+	if transferModeOf(upload) == transferModePutGrant {
+		httpx.WriteError(w, r, httpx.Err(http.StatusConflict, "put_grant_requires_ingress",
+			"该上传使用新字节入口，旧 PUT 不接受新模式会话"))
+		return
+	}
 	if upload.Mode == uploadModeMultipart {
 		httpx.WriteError(w, r, httpx.ErrDetails(http.StatusBadRequest, "invalid",
 			"该上传为分片模式，请使用 PUT /api/transfers/uploads/{uploadId}/parts/{partNo}",
@@ -585,15 +604,58 @@ func (s *Server) handlePutUpload(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"uploadId": upload.ID, "status": "uploaded", "sha256": actual, "size": len(data), "mode": upload.Mode})
 		return
 	}
-	if err := s.Blob.Put(r.Context(), upload.StorageKey, data, "application/octet-stream"); err != nil {
+	// 旧模式也使用每次尝试唯一的暂存 key，并在短事务内替换引用；
+	// 不覆写可能正被 complete 读取的对象。旧 key 删除失败由责任台账复扫。
+	stageKey := storage.TmpUploadKey(upload.ID, "single-"+ids.New("obj"))
+	if err := s.trackUploadObject(r.Context(), upload.ID, stageKey); err != nil {
+		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "登记暂存对象失败"))
+		return
+	}
+	if err := s.Blob.Put(r.Context(), stageKey, data, "application/octet-stream"); err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "保存上传内容失败"))
 		return
 	}
-	tag, err := s.Store.Exec(r.Context(), `update uploads set status='uploaded', actual_sha256=$2, actual_size=$3, uploaded_at=now()
-		where id=$1 and status='pending'`, upload.ID, actual, int64(len(data)))
-	if err != nil || tag.RowsAffected() != 1 {
-		httpx.WriteError(w, r, s.conflict("upload_incomplete", "上传任务状态已变化"))
+	var oldKey string
+	err = s.Store.InTransaction(r.Context(), func(txCtx context.Context) error {
+		var status, currentKey string
+		if err := s.Store.QueryRow(txCtx, `select status, storage_key from uploads where id=$1 for update`, upload.ID).
+			Scan(&status, &currentKey); err != nil {
+			return s.notFound()
+		}
+		if status == "uploaded" {
+			return errUploadAlreadyCompleted
+		}
+		if status != "pending" {
+			return httpx.Err(http.StatusConflict, "upload_incomplete", "上传任务状态已变化")
+		}
+		if _, err := s.Store.Exec(txCtx, `update uploads set status='uploaded', actual_sha256=$2, actual_size=$3,
+			storage_key=$4, uploaded_at=now() where id=$1 and status='pending'`, upload.ID, actual, int64(len(data)), stageKey); err != nil {
+			return err
+		}
+		// 与回收器同一协调点：回收已认领则本次登记必须回滚（不得成功登记缺字节）。
+		if err := uploadgc.ReleaseRegistration(txCtx, s.Store, stageKey); err != nil {
+			return err
+		}
+		if currentKey != "" && currentKey != stageKey {
+			oldKey = currentKey
+		}
+		return nil
+	})
+	if err != nil {
+		if errors.Is(err, uploadgc.ErrReclaimed) {
+			s.writeUploadObjectReclaimed(w, r, upload.ID, stageKey)
+			return
+		}
+		if errors.Is(err, errUploadAlreadyCompleted) {
+			s.deleteOrphanUploadObject(context.WithoutCancel(r.Context()), upload.ID, stageKey)
+			httpx.WriteJSON(w, http.StatusOK, map[string]any{"uploadId": upload.ID, "status": "uploaded", "sha256": actual, "size": len(data), "mode": upload.Mode})
+			return
+		}
+		httpx.WriteError(w, r, httpx.AsAPIError(err))
 		return
+	}
+	if oldKey != "" {
+		s.deleteOrphanUploadObject(context.WithoutCancel(r.Context()), upload.ID, oldKey)
 	}
 	s.audit(r, "transfer.upload_complete", "upload", upload.ID, "success", "", map[string]any{"sha256": actual, "size": len(data), "mode": upload.Mode})
 	setOperationResult(r, map[string]any{"uploadId": upload.ID, "status": "uploaded", "sha256": actual})
@@ -613,6 +675,11 @@ func (s *Server) handlePutUploadPart(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.authorizeUploadRequest(r, upload, auth.ScopePublish); err != nil {
 		httpx.WriteError(w, r, err)
+		return
+	}
+	if transferModeOf(upload) == transferModePutGrant {
+		httpx.WriteError(w, r, httpx.Err(http.StatusConflict, "put_grant_requires_ingress",
+			"该上传使用新字节入口，旧分片 PUT 不接受新模式会话"))
 		return
 	}
 	if upload.Mode != uploadModeMultipart {
@@ -673,19 +740,50 @@ func (s *Server) handlePutUploadPart(w http.ResponseWriter, r *http.Request) {
 			"分片摘要与 X-Part-Sha256 不一致", map[string]any{"partNo": partNo, "expectedSha256": declared, "actualSha256": actual}))
 		return
 	}
-	storageKey := storage.TmpUploadKey(upload.ID, fmt.Sprintf("part-%06d", partNo))
+	// 每次分片尝试使用唯一 key，事务内替换引用；旧分片对象删除失败由台账复扫。
+	storageKey := storage.TmpUploadKey(upload.ID, fmt.Sprintf("part-%06d-%s", partNo, ids.New("obj")))
+	var oldKey string
+	if existing, xerr := db.One[model.UploadPart](r.Context(), s.Store,
+		`select * from upload_parts where upload_id=$1 and part_no=$2`, upload.ID, partNo); xerr == nil {
+		oldKey = existing.StorageKey
+	}
+	if err := s.trackUploadObject(r.Context(), upload.ID, storageKey); err != nil {
+		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "登记暂存对象失败"))
+		return
+	}
 	if err := s.Blob.Put(r.Context(), storageKey, data, "application/octet-stream"); err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "保存分片失败"))
 		return
 	}
-	_, err = s.Store.Exec(r.Context(), `insert into upload_parts(upload_id,part_no,size,sha256,storage_key,uploaded_at)
-		values($1,$2,$3,$4,$5,now())
-		on conflict (upload_id,part_no) do update set size=excluded.size, sha256=excluded.sha256,
-			storage_key=excluded.storage_key, uploaded_at=excluded.uploaded_at`,
-		upload.ID, partNo, int64(len(data)), actual, storageKey)
+	err = s.Store.InTransaction(r.Context(), func(txCtx context.Context) error {
+		var status string
+		if err := s.Store.QueryRow(txCtx, `select status from uploads where id=$1 for update`, upload.ID).Scan(&status); err != nil {
+			return s.notFound()
+		}
+		if status != "pending" {
+			return httpx.Err(http.StatusConflict, "upload_incomplete", "上传任务不在可接收分片的状态")
+		}
+		if _, err := s.Store.Exec(txCtx, `insert into upload_parts(upload_id,part_no,size,sha256,storage_key,uploaded_at)
+			values($1,$2,$3,$4,$5,now())
+			on conflict (upload_id,part_no) do update set size=excluded.size, sha256=excluded.sha256,
+				storage_key=excluded.storage_key, uploaded_at=excluded.uploaded_at`,
+			upload.ID, partNo, int64(len(data)), actual, storageKey); err != nil {
+			return err
+		}
+		// 与回收器同一协调点：回收已认领则本次分片登记必须回滚。
+		return uploadgc.ReleaseRegistration(txCtx, s.Store, storageKey)
+	})
 	if err != nil {
-		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "记录分片失败"))
+		if errors.Is(err, uploadgc.ErrReclaimed) {
+			s.writeUploadObjectReclaimed(w, r, upload.ID, storageKey)
+			return
+		}
+		s.deleteOrphanUploadObject(context.WithoutCancel(r.Context()), upload.ID, storageKey)
+		httpx.WriteError(w, r, httpx.AsAPIError(err))
 		return
+	}
+	if oldKey != "" && oldKey != storageKey {
+		s.deleteOrphanUploadObject(context.WithoutCancel(r.Context()), upload.ID, oldKey)
 	}
 	received, _ := s.uploadProgress(r.Context(), upload)
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
@@ -704,6 +802,11 @@ func (s *Server) handleCompleteUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.authorizeUploadRequest(r, upload, auth.ScopePublish); err != nil {
 		httpx.WriteError(w, r, err)
+		return
+	}
+	if transferModeOf(upload) == transferModePutGrant {
+		httpx.WriteError(w, r, httpx.Err(http.StatusConflict, "put_grant_requires_mcp",
+			"新模式完成只能经 MCP 控制面（yaji_complete_upload）"))
 		return
 	}
 	if time.Now().UTC().After(upload.ExpiresAt) {
@@ -886,6 +989,11 @@ func (s *Server) handleUploadStatus(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
+	if transferModeOf(upload) == transferModePutGrant {
+		httpx.WriteError(w, r, httpx.Err(http.StatusConflict, "put_grant_requires_mcp",
+			"新模式状态只能经 MCP 控制面（yaji_get_upload_status）查询"))
+		return
+	}
 	if time.Now().UTC().After(upload.ExpiresAt) {
 		httpx.WriteError(w, r, s.conflict("upload_expired", "上传任务已过期"))
 		return
@@ -985,7 +1093,23 @@ func (s *Server) LoadCompletedUpload(ctx context.Context, actor *auth.Actor, upl
 	if actor == nil || actor.User.ID != upload.OwnerID {
 		return nil, nil, s.notFound()
 	}
-	if upload.AccessTokenID != nil {
+	if transferModeOf(upload) == transferModePutGrant {
+		if !s.putGrantEnabled() {
+			return nil, nil, httpx.Err(http.StatusConflict, "put_grant_disabled", "实例已关闭新上传模式，不能消费该会话")
+		}
+		if upload.ClientID == nil || actor.ClientID != *upload.ClientID || upload.FamilyID == nil || upload.Resource == nil {
+			return nil, nil, s.notFound()
+		}
+		var family string
+		if err := s.Store.QueryRow(ctx, `select family_id from oauth_tokens where id=$1 and user_id=$2
+			and kind='access' and revoked_at is null and expires_at>now()`, actor.AccessTokenID, actor.User.ID).
+			Scan(&family); err != nil || family != *upload.FamilyID {
+			return nil, nil, s.notFound()
+		}
+		if strings.TrimRight(strings.TrimSpace(actor.Resource), "/") != strings.TrimRight(strings.TrimSpace(*upload.Resource), "/") {
+			return nil, nil, s.notFound()
+		}
+	} else if upload.AccessTokenID != nil {
 		if !s.canUseAgentTransfer(ctx, actor, upload.OwnerID, upload.AccessTokenID, auth.ScopePublish) {
 			return nil, nil, s.notFound()
 		}

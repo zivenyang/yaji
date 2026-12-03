@@ -1,0 +1,13 @@
+---
+name: weekly-notes
+description: 把零散工作记录整理成结构化周报。
+license: MIT
+---
+
+# weekly-notes
+
+v1.1 版：输出摘要、完成项与风险。
+
+## 使用
+
+读取 `references/format.md`，按其中的结构输出。

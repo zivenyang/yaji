@@ -1,0 +1,6 @@
+project=yaji-gapkg-dcc03dda
+containers=0
+volumes=0
+networks=0
+edgeContainers=0
+packageStackDownExit=0

@@ -1,0 +1,42 @@
+{
+  "client": "cc",
+  "clientVersion": "2.1.318 (Claude Code)",
+  "mcpServer": "yaji",
+  "baseUrl": "https://127.0.0.1:52406",
+  "startedAt": "2026-12-03T09:02:59Z",
+  "caTrust": {
+    "mode": "cafile",
+    "caSha256": "a3938af34d178b2ebafb6650e112c40afc137c3b557b43ee909cf165c0467e37",
+    "systemTrustStoreModified": false,
+    "tlsVerificationDisabled": false,
+    "clientEnvVars": [
+      "SSL_CERT_FILE",
+      "NODE_EXTRA_CA_CERTS",
+      "CODEX_CA_CERTIFICATE",
+      "CURL_CA_BUNDLE"
+    ]
+  },
+  "command": "/Users/yangziwen/.local/bin/claude mcp login --no-browser yaji",
+  "authorizationEndpoint": "https://127.0.0.1:52406/oauth/authorize",
+  "authorizationEndpointScheme": "https",
+  "requestedScopes": [
+    "yaji:read",
+    "yaji:social",
+    "yaji:feedback",
+    "yaji:publish",
+    "yaji:admin"
+  ],
+  "resource": "https://127.0.0.1:52406/mcp",
+  "redirectHost": "localhost:56388",
+  "pkce": "S256",
+  "authorizeGet": 200,
+  "authorizeSubmitSameOrigin": true,
+  "authorizePost": 302,
+  "callbackHasCode": true,
+  "callbackStateEcho": true,
+  "callbackDelivery": 200,
+  "exitCode": 0,
+  "status": "PASS",
+  "postLoginOutputTail": "",
+  "durationSec": 2.5
+}

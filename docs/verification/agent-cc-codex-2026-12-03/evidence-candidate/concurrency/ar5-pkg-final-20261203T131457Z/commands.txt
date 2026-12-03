@@ -1,0 +1,16 @@
+package facts | head=none origin=https://127.0.0.1:61688 project=yaji-gapkg-dcc03dda
+psql facts | head= users= works=
+psql-fixture-write drop-ar5-triggers | rc=125
+phase-auto | python3 /var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ar5/ar5-pkg-final-20261203T131457Z/run/harness.py --phase auto | exit=1
+package-app-log stage=auto-phase bytes=29020
+package-app-log stage=auto-end bytes=29020
+package-manual-mode | force-recreate app | healthz=200 instanceMatch=1
+phase-manual | python3 /var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ar5/ar5-pkg-final-20261203T131457Z/run/harness.py --phase manual | exit=1
+package-app-log stage=manual-end bytes=8019
+package-restore-auto | force-recreate app | healthz=200 instanceMatch=1
+package-app-log stage=auto-restored bytes=1221
+psql-fixture-write drop-ar5-triggers | rc=125
+package-app-log stage=final bytes=1221
+package-stack-down | exit=0
+package app logs deadlock hits=0
+package postgres log deadlock hits=0

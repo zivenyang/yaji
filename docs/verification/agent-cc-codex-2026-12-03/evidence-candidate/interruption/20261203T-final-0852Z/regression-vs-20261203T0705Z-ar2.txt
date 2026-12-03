@@ -1,0 +1,6 @@
+regression compare: base=20261203T0705Z-ar2 -> final=20261203T-final-0852Z
+baseCheckIds=57 finalCheckIds=68
+missingOrNotPassInFinal=0
+regressedToFAIL=0
+newIdsInFinal=AR2-CRASH-S1C,AR2-RESTART-S1C,AR2-S1C-01,AR2-S1C-02,AR2-S1C-03,AR2-S1C-04,AR2-S1C-05,AR2-S1C-06,AR2-S1C-07,AR2-S1C-08,AR2-S1L-05B
+RESULT=PASS

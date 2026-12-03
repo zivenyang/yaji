@@ -1,0 +1,80 @@
+{
+  "result": "PASS",
+  "failed": 0,
+  "project": "yaji-gapkg-023ce687",
+  "origin": "https://127.0.0.1:56925",
+  "packageVersion": "0.2.0-rc2.20261203",
+  "migrationHead": "19",
+  "checks": [
+    {
+      "id": "TLS-HANDSHAKE-VERIFIED",
+      "status": "PASS",
+      "detail": "openssl rc=0 CONNECTION ESTABLISHED Protocol version: TLSv1.3 Ciphersuite: TLS_AES_256_GCM_SHA384 Peer certificate: CN = 127.0.0.1 Hash used: SHA256 Signature type: RSA-PSS Verification: OK Server Temp Key: X25519"
+    },
+    {
+      "id": "TLS-VERSION",
+      "status": "PASS",
+      "detail": "protocol=TLSv1.3"
+    },
+    {
+      "id": "UNAUTH-MCP-401",
+      "status": "PASS",
+      "detail": "status=401"
+    },
+    {
+      "id": "UNAUTH-MCP-CHALLENGE",
+      "status": "PASS",
+      "detail": "Bearer resource_metadata=\"https://127.0.0.1:56925/.well-known/oauth-protected-resource/mcp\", error=\"invalid_token\""
+    },
+    {
+      "id": "BAD-ORIGIN-403",
+      "status": "PASS",
+      "detail": "status=403"
+    },
+    {
+      "id": "BAD-ORIGIN-NO-CHALLENGE",
+      "status": "PASS",
+      "detail": "WWW-Authenticate=''"
+    },
+    {
+      "id": "BAD-PROTOCOL-VERSION-400",
+      "status": "PASS",
+      "detail": "status=400 body={\"error\":{\"code\":\"unsupported_protocol_version\",\"details\":{\"supported\":[\"2025-11-25\",\"2025-06-18\",\"2025-03-26\",\"2024-11-05\"]},\"message\":\"不支持的 MCP-Protocol-Versi"
+    },
+    {
+      "id": "GET-MCP-405",
+      "status": "PASS",
+      "detail": "status=405"
+    },
+    {
+      "id": "SESSION-LOGIN",
+      "status": "PASS",
+      "detail": "login=200"
+    },
+    {
+      "id": "SESSION-API-ME-200",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "id": "COOKIE-MCP-REJECTED",
+      "status": "PASS",
+      "detail": "status=401 challenge='Bearer resource_metadata=\"https://127.0.0.1:56925/.well-known/oauth-protected-resource/mcp\", error=\"'"
+    },
+    {
+      "id": "COOKIE-MCP-NO-SESSION-ACCEPT",
+      "status": "PASS",
+      "detail": "{\"error\":{\"code\":\"invalid_token\",\"message\":\"MCP 只接受绑定 /mcp 资源的 OAuth Bearer 访问令牌；Web Cookie 与实例 API 令牌不可用于 MCP\"}}\n"
+    },
+    {
+      "id": "INGRESS-COOKIE-REJECTED",
+      "status": "PASS",
+      "detail": "status=401"
+    },
+    {
+      "id": "RUSTFS-NOT-PUBLISHED",
+      "status": "PASS",
+      "detail": "docker port rustfs='' rc=1"
+    }
+  ]
+}

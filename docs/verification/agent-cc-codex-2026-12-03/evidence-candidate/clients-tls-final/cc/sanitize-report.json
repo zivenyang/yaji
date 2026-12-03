@@ -1,0 +1,11 @@
+{
+  "client": "cc",
+  "rawLines": 382,
+  "transcriptRecords": 382,
+  "redactionHits": 10,
+  "transcriptBytes": 104632,
+  "commandsLogBytes": 18295,
+  "mcpCalls": 20,
+  "bashCalls": 10,
+  "finalAnswerBytes": 2216
+}

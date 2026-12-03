@@ -1,0 +1,17 @@
+PASS  member_register（HTTP 201）
+PASS  member_login（HTTP 200）
+PASS  extra_user_register（HTTP 201）
+PASS  admin_login（HTTP 200）
+PASS  admin_oauth_token（scope=yaji:read yaji:admin yaji:publish）
+PASS  work_A_approve_public（work=wk_5kpgeier4rde982vq4t0 approval=apr_tlov86raveu19odp0c7g）
+PASS  work_B_pending_approval（work=wk_ujijmff2sn48hfktjfgg approval=apr_cs1k0d4fi1ra9k8tsog0）
+PASS  work_C_approve_public（work=wk_liibb9ej5qmmvnc5iutg approval=apr_fsamae71mbjuub9b2khg）
+PASS  ticket_download（HTTP 200）
+PASS  ticket_preview（HTTP 200）
+PASS  pending_legacy_upload（HTTP 201）
+PASS  member_mcp_token
+PASS  member_instance_token
+PASS  unconsumed_code
+PASS  put_grant_session
+PASS  put_grant_issued（no consumption）
+{"state": "/tmp/ar6/state/fixture.json", "evidence": "docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/final-same-package", "pass": 16, "fail": 0}

@@ -108,6 +108,10 @@ type errorPayload struct {
 }
 
 // WriteError 写入统一错误。operationId 若存在会带上。
+//
+// AR-4：错误/拒绝响应绝不能沿用调用方先前的公共缓存头（例如公开元数据 handler
+// 已写入 public, max-age）。这里统一强制 private, no-store，确保共享缓存不缓存
+// 404/410/500 与任何拒绝表示；调用方事先写入的 Vary 保留。
 func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 	ae := AsAPIError(err)
 	opID := OperationID(r.Context())
@@ -126,6 +130,7 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 	if details == nil {
 		details = map[string]any{}
 	}
+	w.Header().Set("Cache-Control", "private, no-store")
 	WriteJSON(w, status, ErrorBody{Error: errorPayload{
 		Code: ae.Code, Message: ae.Message, Details: details, OperationID: opID,
 	}})

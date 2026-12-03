@@ -1,0 +1,16 @@
+# 恢复实例最终摘要（治理重放后，撤销已执行；最终冻结树）
+project=yaji-d3f-rest-8e917f
+head/applied=17 17 0 True
+works=16
+versions=19
+blobs=61
+uploads=1
+oauth_tokens=6
+sessions=7
+download_tickets=1
+preview_tickets=1
+upload_grants=0
+audit=21
+taken_down=2
+private_works=2
+disabled_users=1

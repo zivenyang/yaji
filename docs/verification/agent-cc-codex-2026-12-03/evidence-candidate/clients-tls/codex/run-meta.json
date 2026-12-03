@@ -1,0 +1,20 @@
+{
+  "client": "codex",
+  "instance": "yaji-p4-tls-c68d457b",
+  "baseUrl": "https://127.0.0.1:55437",
+  "tls": true,
+  "tlsRunId": "a6tls-codex-20261203T064855Z",
+  "tlsProject": "yaji-mcp-tls-verify-8578628c",
+  "gaProject": "yaji-p4-tls-c68d457b",
+  "caSha256": "ef3833327601d76275b24d26ba5e93ba97b6fcae127640bb3bc312cce3f15741",
+  "startedAt": "2026-12-03T06:49:18Z",
+  "caTrustEnv": [
+    "SSL_CERT_FILE",
+    "NODE_EXTRA_CA_CERTS",
+    "CODEX_CA_CERTIFICATE",
+    "CURL_CA_BUNDLE",
+    "REQUESTS_CA_BUNDLE"
+  ],
+  "systemTrustStoreModified": false,
+  "tlsVerificationDisabled": false
+}

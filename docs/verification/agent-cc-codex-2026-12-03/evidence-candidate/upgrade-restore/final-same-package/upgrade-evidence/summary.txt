@@ -1,0 +1,6 @@
+result=success
+from_version=0.1.0-oldfull
+to_version=0.2.0-rc.20261203
+finished_at=2026-12-03T08:36:26Z
+backup=/tmp/ar6/upgrade-backup
+backup_result=ok

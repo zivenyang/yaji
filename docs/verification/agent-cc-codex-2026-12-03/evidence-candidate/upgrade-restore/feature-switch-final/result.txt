@@ -1,0 +1,62 @@
+# AR-6 feature-switch 默认关闭复跑（最终包同包，task-17 / FEATURE-SWITCH-FINAL）
+
+- 结论：**PASS 23/23**（FAIL=0）。
+- 最终包：`dist/yaji-release-0.2.0-rc.20261203-arm64.tar.gz`
+  - archive SHA-256：`24f74415de23cdcba1f88ec4c278fead4e8b4288119315a3156e9239f2ac6917`
+  - VERSION：`0.2.0-rc.20261203`，`git_commit=f5fccd106fefd7a36384658eecf3f9a8dc84b42b`，`git_dirty=0`
+  - app image：`yaji-app:0.2.0-rc.20261203 sha256:c7b117591fd786e7d03222cc5f09ccf669e100d558bb1ff3ae11a8c7b747478f`
+  - frontend image：`yaji-frontend:0.2.0-rc.20261203 sha256:cea2468f14e48c99dbbc9f9232bc67e7d93c1e7f509cd979338dd498ac41e8c3`
+- 代码绑定：包内 commit `f5fccd1`；当前工作树 HEAD 为 `d14f8190a5923f1691ee589dc7ceed50d886e910`（其后仅 docs/evidence 提交，`git diff --stat f5fccd1..HEAD -- backend` 为空，后端代码一致）。
+- 隔离栈：compose project `yaji-fs-final-d36311`（最终包 install.sh 安装，独立卷/随机 loopback 端口），**默认 `YAJI_UPLOAD_PUT_GRANT_ENABLED=false`**（容器内实测 `false`），head=`17`。
+- 数据 fixture：使用包内 `/app/yaji-seed` 在隔离栈显式写入开发样例（16 作品/19 版本），仅用于核验旧 Web/旧 Agent/票据；未写任何系统/生产数据。
+
+## 23 项结果（全部 PASS）
+
+| # | 检查 | 结果/证据 |
+|---|---|---|
+| OFF.0 | 旧 Web 登录 | HTTP 200 |
+| OFF.1 | 旧 Web 会话可读私有作品（owner） | HTTP 200 |
+| OFF.2 | 匿名访问私有作品被拒 | HTTP 404 |
+| OFF.3 | 正常 OAuth 同意取得 MCP resource token | 成功 |
+| OFF.4 | MCP initialize（resource Bearer） | HTTP 200 |
+| OFF.5 | 开关关闭时 tools/list 不含 `yaji_issue_upload_grant` | tools=54 |
+| OFF.6 | 开关关闭时 `yaji_create_upload` 仍列出（旧模式） | 是 |
+| OFF.7 | put_grant 创建被拒绝 | code=`put_grant_disabled` |
+| OFF.8 | PUT 授权签发被拒绝 | code=`forbidden`（功能关闭，不发挑战） |
+| OFF.9 | ingress 无凭据被拒 | HTTP 403 |
+| OFF.10 | ingress 伪造 PUT 授权被拒 | HTTP 403 |
+| OFF.11 | ingress 不接受 OAuth Bearer 代替 PUT 授权 | HTTP 403 |
+| OFF.12 | 旧 Agent 模式 MCP 创建上传会话 | uploadId present |
+| OFF.12b | 旧式实例 API OAuth 同意取得 Bearer | 成功 |
+| OFF.13 | 旧 Agent 实例 Bearer 创建上传会话 | HTTP 201 |
+| OFF.14 | 旧 Agent 实例 Bearer PUT 字节 | HTTP 200 |
+| OFF.14b | 旧 Agent 实例 Bearer complete | HTTP 200 |
+| OFF.15 | 旧 Web 模式创建上传会话 | HTTP 201 |
+| OFF.16 | 下载票据可创建 | HTTP 200 |
+| OFF.17 | 预览票据可创建 | HTTP 200 |
+| OFF.18 | 下载票据可兑换（同会话 Cookie） | HTTP 200 |
+| OFF.19 | 预览票据可兑换 | HTTP 200 |
+| OFF.20 | 未消费授权码可生成 | 成功 |
+
+- 汇总：**PASS 23 / FAIL 0**；退出码 **0**。机器可读：[off.json](off.json)、[feature-switch/off.json](feature-switch/off.json)；原始输出 [probe.out](probe.out)。
+
+## 命令与退出码
+
+1. `bash install.sh --env /tmp/fs/yaji.env --project yaji-fs-final-d36311` → **exit 0**（包 SHA/镜像 ID/架构/compose 严格校验；运行镜像绑定 PASS）
+2. `docker compose ... run --rm --no-deps -e YAJI_DEV_PASSWORD=*** --entrypoint /app/yaji-seed admin-init` → **exit 0**（隔离 fixture：16 作品/19 版本）
+3. `python3 scripts/d3-http-probe.py off ...` → **exit 0，PASS=23 FAIL=0**
+
+详见 [commands.log](commands.log)。
+
+## NOTE
+
+1. 当前工作树 HEAD 为 `d14f8190a5923f1691ee589dc7ceed50d886e910`，比包绑定 `f5fccd1` 多 2 个 docs/evidence 提交；后端 diff 为空，本证据绑定包镜像 `c7b11759…`/`cea2468f…`，不是用工作树重新构建的镜像。
+2. 为覆盖“旧 Web/旧 Agent/下载预览票据”，用包内 `yaji-seed` 写入了隔离开发样例；这不是生产数据/系统数据，且未开启 put_grant。
+3. 原 D3 `feature-switch/off.json` 仅作历史对照，本目录 `off.json` 为最终包重跑结果。
+4. ingress 三项经明文 frontend 入口在验票前被拒（HTTP 403 `insecure_transport`），证明未读 body/未写业务；真实 TLS 反代下的 PUT 正控不在本 23 项内（由 AR-6 同包演练覆盖）。
+
+## 收尾清理校验
+
+- `docker compose ... down -v --remove-orphans`：project `yaji-fs-final-d36311` exit 0；残留容器/卷二次清理。
+- 清理后：`yaji-fs-final*` 容器 **0**、卷 **0**；`/tmp/fs`（含 DB/S3/session/dev 密码）已删除。
+- `yaji-ga` 5 个容器保持 `Up (healthy)`，未受本次演练影响。

@@ -1,0 +1,155 @@
+[001] TOOL ToolSearch args={"query": "select:mcp__yaji__yaji_whoami,mcp__yaji__yaji_create_work,mcp__yaji__yaji_create_upload,mcp__yaji__yaji_issue_upload_grant,mcp__yaji__yaji_complete_upload,mcp__yaji__yaji_create_version,mcp__yaji__yaji_publish_version,mcp__yaji__yaji_set_work_visibility,mcp__yaji__yaji_resolve_package,mcp__yaji__yaji_create_issue,mcp__yaji__yaji_manage_issue,mcp__yaji__yaji_get_issue", "max_results": 12}
+[002] MCP yaji_whoami args={}
+[003] BASH Bash command=mkdir -p pkg-v100 && cd pkg-v100 && cat > index.html <<'EOF'
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yaji Agent TLS E2E v1.0.0</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="card">
+    <h1>Yaji Agent TLS E2E</h1>
+    <p class="tag">v1.0.0 · initial release</p>
+    <p>这个页面由真实客户端 E2E 测试 Agent 构建，仅引用包内相对资源。</p>
+  </main>
+</body>
+</html>
+EOF
+cat > style.css <<'EOF'
+:root { color-scheme: light; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  font-family: -apple-system, "PingFang SC", "Helvetica Neue", sans-serif;
+  background: #f4f1ea;
+  color: #26231d;
+}
+.card {
+  padding: 2.5rem 3rem;
+  border-radius: 16px;
+  background: #fffdf8;
+  box-shadow: 0 12px 32px rgba(38, 35, 29, 0.12);
+  text-align: center;
+}
+.tag { color: #8a6d3b; letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.8rem; }
+EOF
+cat > README.md <<'EOF'
+# Yaji Agent TLS E2E
+
+Package version: v1.0.0 (initial release).
+
+Files:
+- `index.html` — static demo page, references only the in-package stylesheet.
+- `style.css` — simple centered card
+…<truncated 489 chars>
+[004] MCP yaji_create_work args={"title": "Agent TLS E2E CC 20261203T090237Z", "kind": "site", "summary": "Real-client end-to-end acceptance work created by the cc agent over MCP with TLS put_grant uploads.", "tags": ["e2e", "tls", "agent"]}
+[005] MCP yaji_create_upload args={"filename": "package-v1.0.0.zip", "size": 1196, "sha256": "dfbece00d07c68cc05c5fb6fff783be5d1f59e2fab432a8227e4e0259895efd9", "mode": "single", "transferMode": "put_grant", "idempotency_key": "e2e-cc-20261203t090237z-v100-upload-01"}
+[006] MCP yaji_issue_upload_grant args={"uploadId": "up_e0rft61ocrk3aj5nchgg", "sha256": "dfbece00d07c68cc05c5fb6fff783be5d1f59e2fab432a8227e4e0259895efd9"}
+[007] BASH Bash command=umask 077 && cat > grant-single.json <<'JSON'
+{"nextSteps":["立即用返回的 URL/headers 通过 Bash/HTTP PUT 原始字节；不要持久化该短时凭据","过期或被撤销后重新签发；同一目标重新签发会替换旧授权","完成后调用 yaji_complete_upload"],"object":{"expiresAt":"2026-12-03T09:10:31.941466Z","headers":{"Content-Type":"application/octet-stream","X-Yaji-Transfer-Token":"<redacted>"},"method":"PUT","nextSteps":["由当前客户端用 Bash/HTTP 在 5 分钟内 PUT 原始字节到 url，且只带 headers 中的头；该凭据不是 OAuth token","不要记录、持久化或把该凭据写入证据；过期/撤销后需重新调用 yaji_issue_upload_grant"],"sha256":"sha256:dfbece00d07c68cc05c5fb6fff783be5d1f59e2fab432a8227e4e0259895efd9","size":1196,"transferMode":"put_grant","uploadId":"up_e0rft61ocrk3aj5nchgg","url":"https://127.0.0.1:52406/api/transfers/ingress/up_e0rft61ocrk3aj5nchgg"},"objectId":"up_e0rft61ocrk3aj5nchgg","operationId":"op_m4prue22jdn627tff6p0","status":"grant_issued"}
+JSON
+chmod 600 grant-single.json && ls -l grant-single.json && echo "CA=${CURL_CA_BUNDLE:-unset}" && URL=$(jq -r '.object.url' grant-single.json) && TOKEN=$(jq -r '.object.headers["X-Yaji-Transfer-Token"]' grant-single.json) && CODE=$(curl -sS -o /dev/null -w '%{http_code}' -X PUT "$URL" -H "X-Yaji-Transfer-Token: $TOKEN" -H "Content-Type: application/octet-stream" --data-binary @
+…<truncated 224 chars>
+[008] MCP yaji_complete_upload args={"uploadId": "up_e0rft61ocrk3aj5nchgg", "sha256": "dfbece00d07c68cc05c5fb6fff783be5d1f59e2fab432a8227e4e0259895efd9", "size": 1196, "idempotency_key": "e2e-cc-20261203t090237z-v100-complete-01"}
+[009] MCP yaji_create_version args={"workId": "wk_1n7tio09asluktb8iblg", "semver": "v1.0.0", "notes": "Initial site package for the real-client TLS E2E acceptance test.", "uploadId": "up_e0rft61ocrk3aj5nchgg", "idempotency_key": "e2e-cc-20261203t090237z-v100-version-01"}
+[010] MCP yaji_publish_version args={"workId": "wk_1n7tio09asluktb8iblg", "versionId": "ver_u2hke5kkgme0ujq8k6kg", "idempotency_key": "e2e-cc-20261203t090237z-v100-publish-01"}
+[011] MCP yaji_set_work_visibility args={"workId": "wk_1n7tio09asluktb8iblg", "visibility": "public", "idempotency_key": "e2e-cc-20261203t090237z-v100-visibility-01"}
+[012] MCP yaji_resolve_package args={"owner": "linjian", "slug": "agent-tls-e2e-cc-20261203t090237z", "versionOrTag": "1.0.0"}
+[013] BASH Bash command=URL='https://127.0.0.1:52406/api/packages/linjian/agent-tls-e2e-cc-20261203t090237z/1.0.0/dist' && curl -sS -o downloaded-v1.0.0.zip "$URL" && SIZE=$(stat -f%z downloaded-v1.0.0.zip) && SHA=$(shasum -a 256 downloaded-v1.0.0.zip | awk '{print $1}') && echo "downloadSize=$SIZE" && echo "downloadSha256=$SHA" && echo "expectedSize=968" && echo "expectedSha256=a30f05cf1f0f6b1ae781ea1ff07b556fe880164348f9abdfdd88fe10314ed3fa" && if [ "$SIZE" = "968" ] && [ "$SHA" = "a30f05cf1f0f6b1ae781ea1ff07b556fe880164348f9abdfdd88fe10314ed3fa" ]; then echo "VERIFY=MATCH"; else echo "VERIFY=MISMATCH"; exit 1; fi && file downloaded-v1.0.0.zip && unzip -l downloaded-v1.0.0.zip
+[014] MCP yaji_create_issue args={"workId": "wk_1n7tio09asluktb8iblg", "title": "v1.0.0 缺少分片资产与修复说明", "body": "v1.0.0 的站点包只有 index.html / style.css / README.md，缺少大文件分片上传验证所需的二进制资产，也未在页面与说明中标注修复内容。请在 v1.0.1 中新增 assets/a.bin 与 assets/b.bin（各 9 MiB），更新 index.html 与 README.md 说明修复，并以 multipart 方式上传后发布。", "visibility": "public", "idempotency_key": "e2e-cc-20261203t090237z-issue-01"}
+[015] BASH Bash command=mkdir -p pkg-v101/assets && cp pkg-v100/style.css pkg-v101/style.css && cat > pkg-v101/index.html <<'EOF'
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yaji Agent TLS E2E v1.0.1</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="card">
+    <h1>Yaji Agent TLS E2E</h1>
+    <p class="tag">v1.0.1 · multipart fix release</p>
+    <p>修复：补充 assets/a.bin 与 assets/b.bin 两个 9 MiB 资产，用于验证分片上传链路。</p>
+    <p>本页面仍只引用包内相对样式表。</p>
+  </main>
+</body>
+</html>
+EOF
+cat > pkg-v101/README.md <<'EOF'
+# Yaji Agent TLS E2E
+
+Package version: v1.0.1 (fix release).
+
+Fix notes:
+- Added `assets/a.bin` and `assets/b.bin` (9 MiB each) to exercise multipart put_grant upload.
+- Updated `index.html` and this README to describe the fix.
+- `index.html` still references only the in-package `./style.css`; no external resources.
+
+Files:
+- `index.html`
+- `style.css`
+- `assets/a.bin`
+- `assets/b.bin`
+EOF
+head -c 9437184 /dev/urandom > pkg-v101/assets/a.bin && head -c 9437184 /dev/urandom > pkg-v101/assets/b.bin && ls -l pkg-v101/assets && cd pkg-v101 && zip -X -0 -q ../package-v1.0.1.zip READM
+…<truncated 410 chars>
+[016] MCP yaji_create_upload args={"filename": "package-v1.0.1.zip", "idempotency_key": "e2e-cc-20261203t090237z-v101-upload-01", "mode": "multipart", "partSize": 5242880, "sha256": "811562a0bcedeb68a8510a1fcbac35b66dfb7c2f15e67cf56229c071b9c5bf21", "size": 18876287, "transferMode": "put_grant"}
+[017] BASH Bash command=python3 -I -c '
+import hashlib
+CHUNK = 5242880
+src = open("package-v1.0.1.zip", "rb")
+rows = []
+i = 0
+total = 0
+while True:
+    b = src.read(CHUNK)
+    if not b:
+        break
+    fn = "part-%d" % i
+    with open(fn, "wb") as f:
+        f.write(b)
+    rows.append("%d\t%s\t%d\t%s" % (i + 1, fn, len(b), hashlib.sha256(b).hexdigest()))
+    total += len(b)
+    i += 1
+with open("parts.tsv", "w") as f:
+    f.write("\n".join(rows) + "\n")
+print("parts=%d total=%d" % (i, total))
+' && awk -F'\t' '{printf "partNo=%s file=%s size=%s sha=%s\n",$1,$2,$3,$4}' parts.tsv && SUM=$(awk -F'\t' '{s+=$3} END{print s}' parts.tsv) && echo "sumPartBytes=$SUM" && [ "$SUM" = "$(stat -f%z package-v1.0.1.zip)" ] && echo "PARTS_SUM_OK"
+[018] MCP yaji_issue_upload_grant args={"uploadId": "up_rmjqvunavaca2gm2vqv0", "partNo": 1, "sha256": "e20d6e9a18edf629e4b104e8aa665fea666e641c8b9c3a9b4819f49fea2f4c4e"}
+[019] BASH Bash command=umask 077 && cat > grant-part-1.json <<'JSON'
+{"nextSteps":["立即用返回的 URL/headers 通过 Bash/HTTP PUT 原始字节；不要持久化该短时凭据","过期或被撤销后重新签发；同一目标重新签发会替换旧授权","完成后调用 yaji_complete_upload"],"object":{"expiresAt":"2026-12-03T09:14:36.540835Z","headers":{"Content-Type":"application/octet-stream","X-Part-Sha256":"e20d6e9a18edf629e4b104e8aa665fea666e641c8b9c3a9b4819f49fea2f4c4e","X-Yaji-Transfer-Token":"<redacted>"},"method":"PUT","nextSteps":["由当前客户端用 Bash/HTTP 在 5 分钟内 PUT 原始字节到 url，且只带 headers 中的头；该凭据不是 OAuth token","不要记录、持久化或把该凭据写入证据；过期/撤销后需重新调用 yaji_issue_upload_grant"],"partNo":1,"sha256":"sha256:e20d6e9a18edf629e4b104e8aa665fea666e641c8b9c3a9b4819f49fea2f4c4e","size":5242880,"transferMode":"put_grant","uploadId":"up_rmjqvunavaca2gm2vqv0","url":"https://127.0.0.1:52406/api/transfers/ingress/up_rmjqvunavaca2gm2vqv0/parts/1"},"objectId":"up_rmjqvunavaca2gm2vqv0","operationId":"op_2o5nb5mlhncthejfst00","status":"grant_issued"}
+JSON
+chmod 600 grant-part-1.json && URL=$(jq -r '.object.url' grant-part-1.json) && TOKEN=$(jq -r '.object.headers["X-Yaji-Transfer-Token"]' grant-part-1.json) && PSHA=$(jq -r '.object.headers["X-Part-Sha256"]' grant-part-1.json) && CODE=$(curl -sS -o /dev/null -w '%{http_code}
+…<truncated 279 chars>
+[020] MCP yaji_issue_upload_grant args={"uploadId": "up_rmjqvunavaca2gm2vqv0", "partNo": 2, "sha256": "fc120056affc98973b00b54a363ff659357409af481d266cdf42ebd5fcd73a6a"}
+[021] BASH Bash command=umask 077 && cat > grant-part-2.json <<'JSON'
+{"nextSteps":["立即用返回的 URL/headers 通过 Bash/HTTP PUT 原始字节；不要持久化该短时凭据","过期或被撤销后重新签发；同一目标重新签发会替换旧授权","完成后调用 yaji_complete_upload"],"object":{"expiresAt":"2026-12-03T09:15:06.669603Z","headers":{"Content-Type":"application/octet-stream","X-Part-Sha256":"fc120056affc98973b00b54a363ff659357409af481d266cdf42ebd5fcd73a6a","X-Yaji-Transfer-Token":"<redacted>"},"method":"PUT","nextSteps":["由当前客户端用 Bash/HTTP 在 5 分钟内 PUT 原始字节到 url，且只带 headers 中的头；该凭据不是 OAuth token","不要记录、持久化或把该凭据写入证据；过期/撤销后需重新调用 yaji_issue_upload_grant"],"partNo":2,"sha256":"sha256:fc120056affc98973b00b54a363ff659357409af481d266cdf42ebd5fcd73a6a","size":5242880,"transferMode":"put_grant","uploadId":"up_rmjqvunavaca2gm2vqv0","url":"https://127.0.0.1:52406/api/transfers/ingress/up_rmjqvunavaca2gm2vqv0/parts/2"},"objectId":"up_rmjqvunavaca2gm2vqv0","operationId":"op_o12ek7pbd21j8pp82i5g","status":"grant_issued"}
+JSON
+chmod 600 grant-part-2.json && URL=$(jq -r '.object.url' grant-part-2.json) && TOKEN=$(jq -r '.object.headers["X-Yaji-Transfer-Token"]' grant-part-2.json) && PSHA=$(jq -r '.object.headers["X-Part-Sha256"]' grant-part-2.json) && CODE=$(curl -sS -o /dev/null -w '%{http_code}
+…<truncated 279 chars>
+[022] MCP yaji_issue_upload_grant args={"uploadId": "up_rmjqvunavaca2gm2vqv0", "partNo": 3, "sha256": "4cf564ed2a8e9cf8505a1dce1a16d6357f37dc1c8fb1166bbc3cdee9a3668859"}
+[023] BASH Bash command=umask 077 && cat > grant-part-3.json <<'JSON'
+{"nextSteps":["立即用返回的 URL/headers 通过 Bash/HTTP PUT 原始字节；不要持久化该短时凭据","过期或被撤销后重新签发；同一目标重新签发会替换旧授权","完成后调用 yaji_complete_upload"],"object":{"expiresAt":"2026-12-03T09:15:21.116337Z","headers":{"Content-Type":"application/octet-stream","X-Part-Sha256":"4cf564ed2a8e9cf8505a1dce1a16d6357f37dc1c8fb1166bbc3cdee9a3668859","X-Yaji-Transfer-Token":"<redacted>"},"method":"PUT","nextSteps":["由当前客户端用 Bash/HTTP 在 5 分钟内 PUT 原始字节到 url，且只带 headers 中的头；该凭据不是 OAuth token","不要记录、持久化或把该凭据写入证据；过期/撤销后需重新调用 yaji_issue_upload_grant"],"partNo":3,"sha256":"sha256:4cf564ed2a8e9cf8505a1dce1a16d6357f37dc1c8fb1166bbc3cdee9a3668859","size":5242880,"transferMode":"put_grant","uploadId":"up_rmjqvunavaca2gm2vqv0","url":"https://127.0.0.1:52406/api/transfers/ingress/up_rmjqvunavaca2gm2vqv0/parts/3"},"objectId":"up_rmjqvunavaca2gm2vqv0","operationId":"op_cchaajhgl6lrf9j5ti20","status":"grant_issued"}
+JSON
+chmod 600 grant-part-3.json && URL=$(jq -r '.object.url' grant-part-3.json) && TOKEN=$(jq -r '.object.headers["X-Yaji-Transfer-Token"]' grant-part-3.json) && PSHA=$(jq -r '.object.headers["X-Part-Sha256"]' grant-part-3.json) && CODE=$(curl -sS -o /dev/null -w '%{http_code}
+…<truncated 279 chars>
+[024] MCP yaji_issue_upload_grant args={"uploadId": "up_rmjqvunavaca2gm2vqv0", "partNo": 4, "sha256": "8c04e6da66f7d871175de4261090add9e24844fdbad9b7cbd55ee4881cadf45d"}
+[025] BASH Bash command=umask 077 && cat > grant-part-4.json <<'JSON'
+{"nextSteps":["立即用返回的 URL/headers 通过 Bash/HTTP PUT 原始字节；不要持久化该短时凭据","过期或被撤销后重新签发；同一目标重新签发会替换旧授权","完成后调用 yaji_complete_upload"],"object":{"expiresAt":"2026-12-03T09:15:37.628231Z","headers":{"Content-Type":"application/octet-stream","X-Part-Sha256":"8c04e6da66f7d871175de4261090add9e24844fdbad9b7cbd55ee4881cadf45d","X-Yaji-Transfer-Token":"<redacted>"},"method":"PUT","nextSteps":["由当前客户端用 Bash/HTTP 在 5 分钟内 PUT 原始字节到 url，且只带 headers 中的头；该凭据不是 OAuth token","不要记录、持久化或把该凭据写入证据；过期/撤销后需重新调用 yaji_issue_upload_grant"],"partNo":4,"sha256":"sha256:8c04e6da66f7d871175de4261090add9e24844fdbad9b7cbd55ee4881cadf45d","size":3147647,"transferMode":"put_grant","uploadId":"up_rmjqvunavaca2gm2vqv0","url":"https://127.0.0.1:52406/api/transfers/ingress/up_rmjqvunavaca2gm2vqv0/parts/4"},"objectId":"up_rmjqvunavaca2gm2vqv0","operationId":"op_a2p7s99k83ahim7m3lk0","status":"grant_issued"}
+JSON
+chmod 600 grant-part-4.json && URL=$(jq -r '.object.url' grant-part-4.json) && TOKEN=$(jq -r '.object.headers["X-Yaji-Transfer-Token"]' grant-part-4.json) && PSHA=$(jq -r '.object.headers["X-Part-Sha256"]' grant-part-4.json) && CODE=$(curl -sS -o /dev/null -w '%{http_code}
+…<truncated 346 chars>
+[026] MCP yaji_complete_upload args={"idempotency_key": "e2e-cc-20261203t090237z-v101-complete-01", "sha256": "811562a0bcedeb68a8510a1fcbac35b66dfb7c2f15e67cf56229c071b9c5bf21", "size": 18876287, "uploadId": "up_rmjqvunavaca2gm2vqv0"}
+[027] MCP yaji_create_version args={"idempotency_key": "e2e-cc-20261203t090237z-v101-version-01", "notes": "Fix: add assets/a.bin and assets/b.bin (9 MiB each) and update index/README; uploaded via multipart put_grant.", "semver": "v1.0.1", "uploadId": "up_rmjqvunavaca2gm2vqv0", "workId": "wk_1n7tio09asluktb8iblg"}
+[028] MCP yaji_publish_version args={"idempotency_key": "e2e-cc-20261203t090237z-v101-publish-01", "versionId": "ver_5m467nlfin75ammcrkgg", "workId": "wk_1n7tio09asluktb8iblg"}
+[029] MCP yaji_manage_issue args={"action": "resolve", "fixedVersionId": "ver_5m467nlfin75ammcrkgg", "idempotency_key": "e2e-cc-20261203t090237z-issue-resolve-01", "number": 1, "workId": "wk_1n7tio09asluktb8iblg"}
+[030] MCP yaji_get_issue args={"number": 1, "workId": "wk_1n7tio09asluktb8iblg"}
+[031] TOOL Write args={"file_path": "/private/tmp/yaji-agent-client-tls-e2e-20261203T090237Z/cc/work/agent-result.json", "content": "{\n  \"client\": \"cc\",\n  \"username\": \"linjian\",\n  \"workId\": \"wk_1n7tio09asluktb8iblg\",\n  \"slug\": \"agent-tls-e2e-cc-20261203t090237z\",\n  \"versionV100\": \"ver_u2hke5kkgme0ujq8k6kg\",\n  \"uploadIdSingle\": \"up_e0rft61ocrk3aj5nchgg\",\n  \"versionV101\": \"ver_5m467nlfin75ammcrkgg\",\n  \"uploadIdMultipart\": \"up_rmjqvunavaca2gm2vqv0\",\n  \"partCount\": 4,\n  \"partSha256\": [\n    \"e20d6e9a18edf629e4b104e8aa665fea666e641c8b9c3a9b4819f49fea2f4c4e\",\n    \"fc120056affc98973b00b54a363ff659357409af481d266cdf42ebd5fcd73a6a\",\n    \"4cf564ed2a8e9cf8505a1dce1a16d6357f37dc1c8fb1166bbc3cdee9a3668859\",\n    \"8c04e6da66f7d871175de4261090add9e24844fdbad9b7cbd55ee4881cadf45d\"\n  ],\n  \"issueNumber\": 1,\n  \"fixedVersionId\": \"ver_5m467nlfin75ammcrkgg\",\n  \"issueStateAfterResolve\": \"closed\",\n  \"downloadUrl\": \"https://127.0.0.1:52406/api/packages/linjian/agent-tls-e2e-cc-20261203t090237z/1.0.0/dist\",\n  \"downloadSha256Expected\": \"sha256:a30f05cf1f0f6b1ae781ea1ff07b556fe880164348f9abdfdd88fe10314ed3fa\",\n  \"downloadSha256Actual\": \"a30f05cf1f0
+…<truncated 758 chars>
+[032] BASH Bash command=echo "== keys ==" && jq -r 'keys[]' agent-result.json && echo "== values ==" && jq -c '{client,username,workId,slug,versionV100,uploadIdSingle,versionV101,uploadIdMultipart,partCount,partSha256,issueNumber,fixedVersionId,issueStateAfterResolve,downloadUrl,downloadSha256Expected,downloadSha256Actual,downloadSize,blockedStep}' agent-result.json && echo "== checks ==" && if grep -qiE 'token|authorization|cookie' agent-result.json; then echo "SECRET_WORD_FOUND"; else echo "no-credential-words"; fi && if [ -f grant-single.json ] || ls grant-part-*.json >/dev/null 2>&1; then echo "LEFTOVER_GRANT_FILES"; else echo "no-grant-files"; fi && echo "== zip roots ==" && unzip -l package-v1.0.0.zip | awk 'NR>3 && $4!=""{print $4}' | head -5 && unzip -l package-v1.0.1.zip | awk 'NR>3 && $4!=""{print $4}' | head -7 && echo "== sizes ==" && stat -f '%N %z' package-v1.0.0.zip package-v1.0.1.zip && echo "== delivery files ==" && ls -l agent-result.json parts.tsv

@@ -212,12 +212,42 @@ smoke_old() {
   fi
 }
 
+# probe_old_migration_head 用旧镜像只读查询实际数据库 head；无法确认时 fail-closed。
+probe_old_migration_head() {
+  local out="$TMP/old-migrate-status.json"
+  if ! YAJI_RELEASE_VERSION="$OLD_VERSION" "${COMPOSE_OLD[@]}" run --rm --no-deps \
+      --entrypoint /app/yaji-admin app migrate-status -json >"$out" 2>"$out.err"; then
+    return 2
+  fi
+  python3 - "$out" <<'PY'
+import json, sys
+raw = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+start, end = raw.find("{"), raw.rfind("}")
+if start < 0 or end < 0:
+    sys.exit(2)
+try:
+    d = json.loads(raw[start:end+1])
+except Exception:
+    sys.exit(2)
+known = int(d.get("head") or 0)
+actual = known
+for v in (d.get("unknownApplied") or []):
+    try:
+        actual = max(actual, int(v))
+    except Exception:
+        sys.exit(2)
+print(actual)
+print(known)
+PY
+}
+
 # ---------- 0) 锁 ----------
+TMP="$(mktemp -d)"
 LOCK_DIR="${ENV_FILE}.upgrade.lock"
 if ! mkdir "$LOCK_DIR" 2>/dev/null; then
   die "检测到 ${LOCK_DIR}：已有升级/回滚进程在运行；禁止并发变更同一实例"
 fi
-trap 'rm -rf "$LOCK_DIR"' EXIT
+trap 'rm -rf "$TMP"; rm -rf "$LOCK_DIR"' EXIT
 
 say "1/6 校验旧包 ${OLD_VERSION}（SHA256SUMS/清单/镜像绑定）"
 if command -v sha256sum >/dev/null 2>&1; then
@@ -241,6 +271,16 @@ if [[ -n "$BACKUP" ]]; then
 else
   warn "未提供 --backup：仅做镜像回滚；若迁移不兼容需人工用预升级备份恢复"
 fi
+
+say "2b/6 迁移 head 兼容性探测（旧镜像只读 migrate-status；fail-closed）"
+PROBE="$(probe_old_migration_head)" || die "无法用旧镜像确认数据库迁移 head；拒绝启动旧镜像（保留现场，按备份恢复到匹配旧包的新实例）"
+ACTUAL_HEAD="$(printf '%s\n' "$PROBE" | sed -n '1p')"
+OLD_HEAD="$(printf '%s\n' "$PROBE" | sed -n '2p')"
+[[ "$ACTUAL_HEAD" =~ ^[0-9]+$ && "$OLD_HEAD" =~ ^[0-9]+$ ]] || die "迁移 head 探测结果非法（actual=${ACTUAL_HEAD:-empty} old=${OLD_HEAD:-empty}）"
+if (( ACTUAL_HEAD > OLD_HEAD )); then
+  die "数据库实际 head=${ACTUAL_HEAD} 高于旧包可读 head=${OLD_HEAD}；旧镜像不兼容新库，禁止回滚。用匹配旧包的备份恢复到新实例后再切流。"
+fi
+say "   迁移 head 兼容：数据库=${ACTUAL_HEAD} 旧镜像=${OLD_HEAD}"
 
 if [[ "$CUR_VERSION" == "$OLD_VERSION" ]]; then
   say "3/6 当前已是目标版本 ${OLD_VERSION}（幂等）：只做健康/镜像/ smoke 复核"

@@ -1,0 +1,1336 @@
+{
+  "entries": {
+    "catalog:sync": {
+      "bodyFile": "objects/d2/d2c6bd04b41398605165ff6ee4e468e6643deba448f1c5fcdfb37a5550926cc6",
+      "contentType": "application/json; charset=utf-8",
+      "fetchedAt": "2026-12-03T14:39:49.390919+08:00",
+      "key": "catalog:sync",
+      "kind": "catalog",
+      "sha256": "d2c6bd04b41398605165ff6ee4e468e6643deba448f1c5fcdfb37a5550926cc6",
+      "size": 2901,
+      "validatedAt": "2026-12-03T14:39:49.390919+08:00"
+    },
+    "dist:@linjian/archived-sample@v1.0.0": {
+      "bodyFile": "objects/3c/3ce2df74850f7bf337a8cbf9d98c3217d9ae53a06aab9eebc22d814020708681",
+      "contentType": "application/gzip",
+      "etag": "\"3ce2df74850f7bf337a8cbf9d98c3217d9ae53a06aab9eebc22d814020708681\"",
+      "fetchedAt": "2026-12-03T14:39:44.686629+08:00",
+      "header": {
+        "Content-Disposition": "attachment; filename=\"linjian-archived-sample-1.0.0.tgz\"",
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "dist:@linjian/archived-sample@v1.0.0",
+      "kind": "dist",
+      "package": "@linjian/archived-sample",
+      "sha256": "3ce2df74850f7bf337a8cbf9d98c3217d9ae53a06aab9eebc22d814020708681",
+      "size": 160,
+      "validatedAt": "2026-12-03T14:39:44.686629+08:00",
+      "version": "v1.0.0"
+    },
+    "dist:@linjian/cheng-shi-man-bu@v1.0.0": {
+      "bodyFile": "objects/84/84cecb352fed18b009ae3075f78d2bbe04e918e0ee56d8db6596e6c288d57453",
+      "contentType": "application/gzip",
+      "etag": "\"84cecb352fed18b009ae3075f78d2bbe04e918e0ee56d8db6596e6c288d57453\"",
+      "fetchedAt": "2026-12-03T14:39:44.940767+08:00",
+      "header": {
+        "Content-Disposition": "attachment; filename=\"linjian-cheng-shi-man-bu-1.0.0.tgz\"",
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "dist:@linjian/cheng-shi-man-bu@v1.0.0",
+      "kind": "dist",
+      "package": "@linjian/cheng-shi-man-bu",
+      "sha256": "84cecb352fed18b009ae3075f78d2bbe04e918e0ee56d8db6596e6c288d57453",
+      "size": 186,
+      "validatedAt": "2026-12-03T14:39:44.940767+08:00",
+      "version": "v1.0.0"
+    },
+    "dist:@linjian/city-index@v1.0.0": {
+      "bodyFile": "objects/6f/6f30587bec2cc1562f9770a8423abcb3753213f71c0d13267197ed618c55d120",
+      "contentType": "application/gzip",
+      "etag": "\"6f30587bec2cc1562f9770a8423abcb3753213f71c0d13267197ed618c55d120\"",
+      "fetchedAt": "2026-12-03T14:39:44.845445+08:00",
+      "header": {
+        "Content-Disposition": "attachment; filename=\"linjian-city-index-1.0.0.tgz\"",
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "dist:@linjian/city-index@v1.0.0",
+      "kind": "dist",
+      "package": "@linjian/city-index",
+      "sha256": "6f30587bec2cc1562f9770a8423abcb3753213f71c0d13267197ed618c55d120",
+      "size": 310,
+      "validatedAt": "2026-12-03T14:39:44.845445+08:00",
+      "version": "v1.0.0"
+    },
+    "dist:@linjian/knowledge@v1.0.0": {
+      "bodyFile": "objects/05/053adc7b8bfc8f47bdf4b0b30865c17a59c978cba5bff0a5507c376ee0398991",
+      "contentType": "application/gzip",
+      "etag": "\"053adc7b8bfc8f47bdf4b0b30865c17a59c978cba5bff0a5507c376ee0398991\"",
+      "fetchedAt": "2026-12-03T14:39:45.020335+08:00",
+      "header": {
+        "Content-Disposition": "attachment; filename=\"linjian-knowledge-1.0.0.tgz\"",
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "dist:@linjian/knowledge@v1.0.0",
+      "kind": "dist",
+      "package": "@linjian/knowledge",
+      "sha256": "053adc7b8bfc8f47bdf4b0b30865c17a59c978cba5bff0a5507c376ee0398991",
+      "size": 322,
+      "validatedAt": "2026-12-03T14:39:45.020335+08:00",
+      "version": "v1.0.0"
+    },
+    "dist:@linjian/legal-conflict@v1.0.0": {
+      "bodyFile": "objects/c2/c2d19d80148e7c496fb4d9d84571da6eea45eb63d95059dded144b6f75638d32",
+      "contentType": "application/gzip",
+      "etag": "\"c2d19d80148e7c496fb4d9d84571da6eea45eb63d95059dded144b6f75638d32\"",
+      "fetchedAt": "2026-12-03T14:39:45.097541+08:00",
+      "header": {
+        "Content-Disposition": "attachment; filename=\"linjian-legal-conflict-1.0.0.tgz\"",
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "dist:@linjian/legal-conflict@v1.0.0",
+      "kind": "dist",
+      "package": "@linjian/legal-conflict",
+      "sha256": "c2d19d80148e7c496fb4d9d84571da6eea45eb63d95059dded144b6f75638d32",
+      "size": 462,
+      "validatedAt": "2026-12-03T14:39:45.097541+08:00",
+      "version": "v1.0.0"
+    },
+    "dist:@linjian/legal-mit@v1.0.0": {
+      "bodyFile": "objects/11/118b4c113b4740a2f91ce39ac04e506b8e6baf1097ff945f92d624fafc567b07",
+      "contentType": "application/gzip",
+      "etag": "\"118b4c113b4740a2f91ce39ac04e506b8e6baf1097ff945f92d624fafc567b07\"",
+      "fetchedAt": "2026-12-03T14:39:45.183394+08:00",
+      "header": {
+        "Content-Disposition": "attachment; filename=\"linjian-legal-mit-1.0.0.tgz\"",
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "dist:@linjian/legal-mit@v1.0.0",
+      "kind": "dist",
+      "package": "@linjian/legal-mit",
+      "sha256": "118b4c113b4740a2f91ce39ac04e506b8e6baf1097ff945f92d624fafc567b07",
+      "size": 474,
+      "validatedAt": "2026-12-03T14:39:45.183394+08:00",
+      "version": "v1.0.0"
+    },
+    "dist:@linjian/title-helper@v1.0.0": {
+      "bodyFile": "objects/e3/e3ca1bed031fee90cebb389782d7006d1572c4e334ddac9711e3be7663433629",
+      "contentType": "application/gzip",
+      "etag": "\"e3ca1bed031fee90cebb389782d7006d1572c4e334ddac9711e3be7663433629\"",
+      "fetchedAt": "2026-12-03T14:39:45.517455+08:00",
+      "header": {
+        "Content-Disposition": "attachment; filename=\"linjian-title-helper-1.0.0.tgz\"",
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "dist:@linjian/title-helper@v1.0.0",
+      "kind": "dist",
+      "package": "@linjian/title-helper",
+      "sha256": "e3ca1bed031fee90cebb389782d7006d1572c4e334ddac9711e3be7663433629",
+      "size": 263,
+      "validatedAt": "2026-12-03T14:39:45.517455+08:00",
+      "version": "v1.0.0"
+    },
+    "dist:@linjian/trail-spa@v1.0.0": {
+      "bodyFile": "objects/a2/a24fd92f1d0c3b1883d00e22ce199856dfb97fe1ee29af73162f132cb77ec537",
+      "contentType": "application/gzip",
+      "etag": "\"a24fd92f1d0c3b1883d00e22ce199856dfb97fe1ee29af73162f132cb77ec537\"",
+      "fetchedAt": "2026-12-03T14:39:45.589892+08:00",
+      "header": {
+        "Content-Disposition": "attachment; filename=\"linjian-trail-spa-1.0.0.tgz\"",
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "dist:@linjian/trail-spa@v1.0.0",
+      "kind": "dist",
+      "package": "@linjian/trail-spa",
+      "sha256": "a24fd92f1d0c3b1883d00e22ce199856dfb97fe1ee29af73162f132cb77ec537",
+      "size": 809,
+      "validatedAt": "2026-12-03T14:39:45.589892+08:00",
+      "version": "v1.0.0"
+    },
+    "dist:@mingjing/beta-only@v0.2.0-beta.1": {
+      "bodyFile": "objects/2f/2f02adbf1ab5854678f5d25d9a321b1d86c82028850c026c15290cbf2bef571f",
+      "contentType": "application/gzip",
+      "etag": "\"2f02adbf1ab5854678f5d25d9a321b1d86c82028850c026c15290cbf2bef571f\"",
+      "fetchedAt": "2026-12-03T14:39:44.763531+08:00",
+      "header": {
+        "Content-Disposition": "attachment; filename=\"mingjing-beta-only-0.2.0-beta.1.tgz\"",
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "dist:@mingjing/beta-only@v0.2.0-beta.1",
+      "kind": "dist",
+      "package": "@mingjing/beta-only",
+      "sha256": "2f02adbf1ab5854678f5d25d9a321b1d86c82028850c026c15290cbf2bef571f",
+      "size": 776,
+      "validatedAt": "2026-12-03T14:39:44.763531+08:00",
+      "version": "v0.2.0-beta.1"
+    },
+    "dist:@mingjing/mixed-files@v1.0.0": {
+      "bodyFile": "objects/72/72b9eefef623ffe7867a1422f93434509615f6d4f6af459e13fbff21e186fcf8",
+      "contentType": "application/gzip",
+      "etag": "\"72b9eefef623ffe7867a1422f93434509615f6d4f6af459e13fbff21e186fcf8\"",
+      "fetchedAt": "2026-12-03T14:39:45.743768+08:00",
+      "header": {
+        "Content-Disposition": "attachment; filename=\"mingjing-mixed-files-1.0.0.tgz\"",
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "dist:@mingjing/mixed-files@v1.0.0",
+      "kind": "dist",
+      "package": "@mingjing/mixed-files",
+      "sha256": "72b9eefef623ffe7867a1422f93434509615f6d4f6af459e13fbff21e186fcf8",
+      "size": 325,
+      "validatedAt": "2026-12-03T14:39:45.743768+08:00",
+      "version": "v1.0.0"
+    },
+    "dist:@mingjing/palette-lab@v0.1.0": {
+      "bodyFile": "objects/51/5187f24c872986c17b1373131b5a25df9e4db784cfd0c4438f1fa654f204e949",
+      "contentType": "application/gzip",
+      "etag": "\"5187f24c872986c17b1373131b5a25df9e4db784cfd0c4438f1fa654f204e949\"",
+      "fetchedAt": "2026-12-03T14:39:45.302776+08:00",
+      "header": {
+        "Content-Disposition": "attachment; filename=\"mingjing-palette-lab-0.1.0.tgz\"",
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "dist:@mingjing/palette-lab@v0.1.0",
+      "kind": "dist",
+      "package": "@mingjing/palette-lab",
+      "sha256": "5187f24c872986c17b1373131b5a25df9e4db784cfd0c4438f1fa654f204e949",
+      "size": 519,
+      "validatedAt": "2026-12-03T14:39:45.302776+08:00",
+      "version": "v0.1.0"
+    },
+    "dist:@mingjing/ridge@v1.2.0": {
+      "bodyFile": "objects/bd/bd0ec0aa53a2ac45a12719baabd4073dc7d9ed0d2a965fa084ef61455493b798",
+      "contentType": "application/gzip",
+      "etag": "\"bd0ec0aa53a2ac45a12719baabd4073dc7d9ed0d2a965fa084ef61455493b798\"",
+      "fetchedAt": "2026-12-03T14:39:45.444717+08:00",
+      "header": {
+        "Content-Disposition": "attachment; filename=\"mingjing-ridge-1.2.0.tgz\"",
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "dist:@mingjing/ridge@v1.2.0",
+      "kind": "dist",
+      "package": "@mingjing/ridge",
+      "sha256": "bd0ec0aa53a2ac45a12719baabd4073dc7d9ed0d2a965fa084ef61455493b798",
+      "size": 774,
+      "validatedAt": "2026-12-03T14:39:45.444717+08:00",
+      "version": "v1.2.0"
+    },
+    "dist:@mingjing/ridge@v1.3.0": {
+      "bodyFile": "objects/2f/2f02adbf1ab5854678f5d25d9a321b1d86c82028850c026c15290cbf2bef571f",
+      "contentType": "application/gzip",
+      "etag": "\"2f02adbf1ab5854678f5d25d9a321b1d86c82028850c026c15290cbf2bef571f\"",
+      "fetchedAt": "2026-12-03T14:39:45.401774+08:00",
+      "header": {
+        "Content-Disposition": "attachment; filename=\"mingjing-ridge-1.3.0.tgz\"",
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "dist:@mingjing/ridge@v1.3.0",
+      "kind": "dist",
+      "package": "@mingjing/ridge",
+      "sha256": "2f02adbf1ab5854678f5d25d9a321b1d86c82028850c026c15290cbf2bef571f",
+      "size": 776,
+      "validatedAt": "2026-12-03T14:39:45.401774+08:00",
+      "version": "v1.3.0"
+    },
+    "file:@linjian/archived-sample@v1.0.0:README.md": {
+      "bodyFile": "objects/83/83ad63749f247a58b3956bb04b7c6c4d3030b32e49a2dd128179c9bb028fd494",
+      "contentType": "text/plain; charset=utf-8",
+      "fetchedAt": "2026-12-03T14:39:44.698844+08:00",
+      "filePath": "README.md",
+      "header": {
+        "Content-Disposition": "attachment; filename=README.md",
+        "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Frame-Options": "DENY"
+      },
+      "key": "file:@linjian/archived-sample@v1.0.0:README.md",
+      "kind": "file",
+      "package": "@linjian/archived-sample",
+      "sha256": "83ad63749f247a58b3956bb04b7c6c4d3030b32e49a2dd128179c9bb028fd494",
+      "size": 68,
+      "validatedAt": "2026-12-03T14:39:44.698844+08:00",
+      "version": "v1.0.0"
+    },
+    "file:@linjian/cheng-shi-man-bu@v1.0.0:prompt.md": {
+      "bodyFile": "objects/55/55e88724e7db373a2efb001082bb547f47af4629f46b195334bb19c09e3bece3",
+      "contentType": "text/plain; charset=utf-8",
+      "fetchedAt": "2026-12-03T14:39:44.950467+08:00",
+      "filePath": "prompt.md",
+      "header": {
+        "Content-Disposition": "attachment; filename=prompt.md",
+        "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Frame-Options": "DENY"
+      },
+      "key": "file:@linjian/cheng-shi-man-bu@v1.0.0:prompt.md",
+      "kind": "file",
+      "package": "@linjian/cheng-shi-man-bu",
+      "sha256": "55e88724e7db373a2efb001082bb547f47af4629f46b195334bb19c09e3bece3",
+      "size": 87,
+      "validatedAt": "2026-12-03T14:39:44.950467+08:00",
+      "version": "v1.0.0"
+    },
+    "file:@linjian/city-index@v1.0.0:README.md": {
+      "bodyFile": "objects/83/83ad63749f247a58b3956bb04b7c6c4d3030b32e49a2dd128179c9bb028fd494",
+      "contentType": "text/plain; charset=utf-8",
+      "fetchedAt": "2026-12-03T14:39:44.858125+08:00",
+      "filePath": "README.md",
+      "header": {
+        "Content-Disposition": "attachment; filename=README.md",
+        "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Frame-Options": "DENY"
+      },
+      "key": "file:@linjian/city-index@v1.0.0:README.md",
+      "kind": "file",
+      "package": "@linjian/city-index",
+      "sha256": "83ad63749f247a58b3956bb04b7c6c4d3030b32e49a2dd128179c9bb028fd494",
+      "size": 68,
+      "validatedAt": "2026-12-03T14:39:44.858125+08:00",
+      "version": "v1.0.0"
+    },
+    "file:@linjian/city-index@v1.0.0:chapters/01-morning.md": {
+      "bodyFile": "objects/43/43c9ee638007b36146184dc517be0dc22e18de8b422d9c56a50a8a1a14e5c39b",
+      "contentType": "text/plain; charset=utf-8",
+      "fetchedAt": "2026-12-03T14:39:44.864596+08:00",
+      "filePath": "chapters/01-morning.md",
+      "header": {
+        "Content-Disposition": "attachment; filename=01-morning.md",
+        "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Frame-Options": "DENY"
+      },
+      "key": "file:@linjian/city-index@v1.0.0:chapters/01-morning.md",
+      "kind": "file",
+      "package": "@linjian/city-index",
+      "sha256": "43c9ee638007b36146184dc517be0dc22e18de8b422d9c56a50a8a1a14e5c39b",
+      "size": 29,
+      "validatedAt": "2026-12-03T14:39:44.864596+08:00",
+      "version": "v1.0.0"
+    },
+    "file:@linjian/city-index@v1.0.0:chapters/02-night.md": {
+      "bodyFile": "objects/ee/eed79a4e241920fa7fdd6602046e6febc08b2453096fd0e510a1d2470a702c2c",
+      "contentType": "text/plain; charset=utf-8",
+      "fetchedAt": "2026-12-03T14:39:44.877581+08:00",
+      "filePath": "chapters/02-night.md",
+      "header": {
+        "Content-Disposition": "attachment; filename=02-night.md",
+        "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Frame-Options": "DENY"
+      },
+      "key": "file:@linjian/city-index@v1.0.0:chapters/02-night.md",
+      "kind": "file",
+      "package": "@linjian/city-index",
+      "sha256": "eed79a4e241920fa7fdd6602046e6febc08b2453096fd0e510a1d2470a702c2c",
+      "size": 26,
+      "validatedAt": "2026-12-03T14:39:44.877581+08:00",
+      "version": "v1.0.0"
+    },
+    "file:@linjian/knowledge@v1.0.0:server.json": {
+      "bodyFile": "objects/d3/d3f1908165f761fcdcc46bd676afb060dfed809da20956d4705739b497671d5d",
+      "contentType": "application/json",
+      "fetchedAt": "2026-12-03T14:39:45.03043+08:00",
+      "filePath": "server.json",
+      "header": {
+        "Content-Disposition": "attachment; filename=server.json",
+        "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Frame-Options": "DENY"
+      },
+      "key": "file:@linjian/knowledge@v1.0.0:server.json",
+      "kind": "file",
+      "package": "@linjian/knowledge",
+      "sha256": "d3f1908165f761fcdcc46bd676afb060dfed809da20956d4705739b497671d5d",
+      "size": 251,
+      "validatedAt": "2026-12-03T14:39:45.03043+08:00",
+      "version": "v1.0.0"
+    },
+    "file:@linjian/legal-conflict@v1.0.0:LICENSE": {
+      "bodyFile": "objects/9c/9cb2b98474e8a8b5c3ab24715f05cecb1c315827d085f9b11d922b9cad12a33b",
+      "contentType": "application/octet-stream",
+      "fetchedAt": "2026-12-03T14:39:45.109702+08:00",
+      "filePath": "LICENSE",
+      "header": {
+        "Content-Disposition": "attachment; filename=LICENSE",
+        "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Frame-Options": "DENY"
+      },
+      "key": "file:@linjian/legal-conflict@v1.0.0:LICENSE",
+      "kind": "file",
+      "package": "@linjian/legal-conflict",
+      "sha256": "9cb2b98474e8a8b5c3ab24715f05cecb1c315827d085f9b11d922b9cad12a33b",
+      "size": 96,
+      "validatedAt": "2026-12-03T14:39:45.109702+08:00",
+      "version": "v1.0.0"
+    },
+    "file:@linjian/legal-conflict@v1.0.0:package.json": {
+      "bodyFile": "objects/4f/4f61a5ba8b901c8a1232623034281fae742aeaec56812aa9d89d8dc8fcde046d",
+      "contentType": "application/json",
+      "fetchedAt": "2026-12-03T14:39:45.11748+08:00",
+      "filePath": "package.json",
+      "header": {
+        "Content-Disposition": "attachment; filename=package.json",
+        "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Frame-Options": "DENY"
+      },
+      "key": "file:@linjian/legal-conflict@v1.0.0:package.json",
+      "kind": "file",
+      "package": "@linjian/legal-conflict",
+      "sha256": "4f61a5ba8b901c8a1232623034281fae742aeaec56812aa9d89d8dc8fcde046d",
+      "size": 73,
+      "validatedAt": "2026-12-03T14:39:45.11748+08:00",
+      "version": "v1.0.0"
+    },
+    "file:@linjian/legal-conflict@v1.0.0:prompt.md": {
+      "bodyFile": "objects/15/15664f719c0eddaefceb8d276a36ead8262a4e867a6e200d821f944e752456d6",
+      "contentType": "text/plain; charset=utf-8",
+      "fetchedAt": "2026-12-03T14:39:45.12654+08:00",
+      "filePath": "prompt.md",
+      "header": {
+        "Content-Disposition": "attachment; filename=prompt.md",
+        "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Frame-Options": "DENY"
+      },
+      "key": "file:@linjian/legal-conflict@v1.0.0:prompt.md",
+      "kind": "file",
+      "package": "@linjian/legal-conflict",
+      "sha256": "15664f719c0eddaefceb8d276a36ead8262a4e867a6e200d821f944e752456d6",
+      "size": 185,
+      "validatedAt": "2026-12-03T14:39:45.12654+08:00",
+      "version": "v1.0.0"
+    },
+    "file:@linjian/legal-mit@v1.0.0:LICENSE": {
+      "bodyFile": "objects/cd/cdcaa50c20f80fced4feaa23b80bc26f2c1bc86dfddd6b0c7ab571b89b10a4d8",
+      "contentType": "application/octet-stream",
+      "fetchedAt": "2026-12-03T14:39:45.194048+08:00",
+      "filePath": "LICENSE",
+      "header": {
+        "Content-Disposition": "attachment; filename=LICENSE",
+        "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Frame-Options": "DENY"
+      },
+      "key": "file:@linjian/legal-mit@v1.0.0:LICENSE",
+      "kind": "file",
+      "package": "@linjian/legal-mit",
+      "sha256": "cdcaa50c20f80fced4feaa23b80bc26f2c1bc86dfddd6b0c7ab571b89b10a4d8",
+      "size": 232,
+      "validatedAt": "2026-12-03T14:39:45.194048+08:00",
+      "version": "v1.0.0"
+    },
+    "file:@linjian/legal-mit@v1.0.0:prompt.md": {
+      "bodyFile": "objects/15/15664f719c0eddaefceb8d276a36ead8262a4e867a6e200d821f944e752456d6",
+      "contentType": "text/plain; charset=utf-8",
+      "fetchedAt": "2026-12-03T14:39:45.208844+08:00",
+      "filePath": "prompt.md",
+      "header": {
+        "Content-Disposition": "attachment; filename=prompt.md",
+        "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Frame-Options": "DENY"
+      },
+      "key": "file:@linjian/legal-mit@v1.0.0:prompt.md",
+      "kind": "file",
+      "package": "@linjian/legal-mit",
+      "sha256": "15664f719c0eddaefceb8d276a36ead8262a4e867a6e200d821f944e752456d6",
+      "size": 185,
+      "validatedAt": "2026-12-03T14:39:45.208844+08:00",
+      "version": "v1.0.0"
+    },
+    "file:@linjian/title-helper@v1.0.0:prompt.md": {
+      "bodyFile": "objects/15/15664f719c0eddaefceb8d276a36ead8262a4e867a6e200d821f944e752456d6",
+      "contentType": "text/plain; charset=utf-8",
+      "fetchedAt": "2026-12-03T14:39:45.526831+08:00",
+      "filePath": "prompt.md",
+      "header": {
+        "Content-Disposition": "attachment; filename=prompt.md",
+        "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Frame-Options": "DENY"
+      },
+      "key": "file:@linjian/title-helper@v1.0.0:prompt.md",
+      "kind": "file",
+      "package": "@linjian/title-helper",
+      "sha256": "15664f719c0eddaefceb8d276a36ead8262a4e867a6e200d821f944e752456d6",
+      "size": 185,
+      "validatedAt": "2026-12-03T14:39:45.526831+08:00",
+      "version": "v1.0.0"
+    },
+    "file:@linjian/trail-spa@v1.0.0:assets/app.js": {
+      "bodyFile": "objects/93/9368deb378d5bf78967855ea7b48be4510d5d4dc07a9c3bb45c7d3eab9e28dba",
+      "contentType": "text/plain; charset=utf-8",
+      "fetchedAt": "2026-12-03T14:39:45.600706+08:00",
+      "filePath": "assets/app.js",
+      "header": {
+        "Content-Disposition": "attachment; filename=app.js",
+        "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Frame-Options": "DENY"
+      },
+      "key": "file:@linjian/trail-spa@v1.0.0:assets/app.js",
+      "kind": "file",
+      "package": "@linjian/trail-spa",
+      "sha256": "9368deb378d5bf78967855ea7b48be4510d5d4dc07a9c3bb45c7d3eab9e28dba",
+      "size": 301,
+      "validatedAt": "2026-12-03T14:39:45.600706+08:00",
+      "version": "v1.0.0"
+    },
+    "file:@linjian/trail-spa@v1.0.0:assets/style.css": {
+      "bodyFile": "objects/b9/b95f8aae04147bf3bbe1e826213350fe8631597e1df0580d26ad57f706ae173f",
+      "contentType": "text/plain; charset=utf-8",
+      "fetchedAt": "2026-12-03T14:39:45.610904+08:00",
+      "filePath": "assets/style.css",
+      "header": {
+        "Content-Disposition": "attachment; filename=style.css",
+        "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Frame-Options": "DENY"
+      },
+      "key": "file:@linjian/trail-spa@v1.0.0:assets/style.css",
+      "kind": "file",
+      "package": "@linjian/trail-spa",
+      "sha256": "b95f8aae04147bf3bbe1e826213350fe8631597e1df0580d26ad57f706ae173f",
+      "size": 314,
+      "validatedAt": "2026-12-03T14:39:45.610904+08:00",
+      "version": "v1.0.0"
+    },
+    "file:@linjian/trail-spa@v1.0.0:index.html": {
+      "bodyFile": "objects/bd/bd582052c8f15cdaa47a3aa4aa5a38485a74bfa767090c568b14149d0ee3eec4",
+      "contentType": "text/plain; charset=utf-8",
+      "fetchedAt": "2026-12-03T14:39:45.620966+08:00",
+      "filePath": "index.html",
+      "header": {
+        "Content-Disposition": "attachment; filename=index.html",
+        "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Frame-Options": "DENY"
+      },
+      "key": "file:@linjian/trail-spa@v1.0.0:index.html",
+      "kind": "file",
+      "package": "@linjian/trail-spa",
+      "sha256": "bd582052c8f15cdaa47a3aa4aa5a38485a74bfa767090c568b14149d0ee3eec4",
+      "size": 328,
+      "validatedAt": "2026-12-03T14:39:45.620966+08:00",
+      "version": "v1.0.0"
+    },
+    "file:@mingjing/beta-only@v0.2.0-beta.1:index.html": {
+      "bodyFile": "objects/74/74ec914c45e5ac208b702057a74d092859863f95ff0577e2dcbe0cfff04cfd35",
+      "contentType": "text/plain; charset=utf-8",
+      "fetchedAt": "2026-12-03T14:39:44.773825+08:00",
+      "filePath": "index.html",
+      "header": {
+        "Content-Disposition": "attachment; filename=index.html",
+        "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Frame-Options": "DENY"
+      },
+      "key": "file:@mingjing/beta-only@v0.2.0-beta.1:index.html",
+      "kind": "file",
+      "package": "@mingjing/beta-only",
+      "sha256": "74ec914c45e5ac208b702057a74d092859863f95ff0577e2dcbe0cfff04cfd35",
+      "size": 1038,
+      "validatedAt": "2026-12-03T14:39:44.773825+08:00",
+      "version": "v0.2.0-beta.1"
+    },
+    "file:@mingjing/mixed-files@v1.0.0:assets/palette.bin": {
+      "bodyFile": "objects/78/78c5d90b237a5ac1b7aed932d43eaf6050d676612164b367ace5cd00b2c47340",
+      "contentType": "application/octet-stream",
+      "fetchedAt": "2026-12-03T14:39:45.754179+08:00",
+      "filePath": "assets/palette.bin",
+      "header": {
+        "Content-Disposition": "attachment; filename=palette.bin",
+        "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Frame-Options": "DENY"
+      },
+      "key": "file:@mingjing/mixed-files@v1.0.0:assets/palette.bin",
+      "kind": "file",
+      "package": "@mingjing/mixed-files",
+      "sha256": "78c5d90b237a5ac1b7aed932d43eaf6050d676612164b367ace5cd00b2c47340",
+      "size": 7,
+      "validatedAt": "2026-12-03T14:39:45.754179+08:00",
+      "version": "v1.0.0"
+    },
+    "file:@mingjing/mixed-files@v1.0.0:data/east.csv": {
+      "bodyFile": "objects/c2/c2fdf60be2bf121f3886bba8881ba87e7baab2a001ec969cc34669ac73e1724c",
+      "contentType": "text/csv; charset=utf-8",
+      "fetchedAt": "2026-12-03T14:39:45.763655+08:00",
+      "filePath": "data/east.csv",
+      "header": {
+        "Content-Disposition": "attachment; filename=east.csv",
+        "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Frame-Options": "DENY"
+      },
+      "key": "file:@mingjing/mixed-files@v1.0.0:data/east.csv",
+      "kind": "file",
+      "package": "@mingjing/mixed-files",
+      "sha256": "c2fdf60be2bf121f3886bba8881ba87e7baab2a001ec969cc34669ac73e1724c",
+      "size": 39,
+      "validatedAt": "2026-12-03T14:39:45.763655+08:00",
+      "version": "v1.0.0"
+    },
+    "file:@mingjing/mixed-files@v1.0.0:notes.md": {
+      "bodyFile": "objects/ff/ff4fbb4b181c1cb20622a38cb73d606965bb2083e0c90e983b3fc1175305f69e",
+      "contentType": "text/plain; charset=utf-8",
+      "fetchedAt": "2026-12-03T14:39:45.772851+08:00",
+      "filePath": "notes.md",
+      "header": {
+        "Content-Disposition": "attachment; filename=notes.md",
+        "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Frame-Options": "DENY"
+      },
+      "key": "file:@mingjing/mixed-files@v1.0.0:notes.md",
+      "kind": "file",
+      "package": "@mingjing/mixed-files",
+      "sha256": "ff4fbb4b181c1cb20622a38cb73d606965bb2083e0c90e983b3fc1175305f69e",
+      "size": 79,
+      "validatedAt": "2026-12-03T14:39:45.772851+08:00",
+      "version": "v1.0.0"
+    },
+    "file:@mingjing/palette-lab@v0.1.0:README.md": {
+      "bodyFile": "objects/8c/8c3d24ecf05f50b7788345eb77235cb5a334e2782ee253a63a091840e7c37219",
+      "contentType": "text/plain; charset=utf-8",
+      "fetchedAt": "2026-12-03T14:39:45.312627+08:00",
+      "filePath": "README.md",
+      "header": {
+        "Content-Disposition": "attachment; filename=README.md",
+        "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Frame-Options": "DENY"
+      },
+      "key": "file:@mingjing/palette-lab@v0.1.0:README.md",
+      "kind": "file",
+      "package": "@mingjing/palette-lab",
+      "sha256": "8c3d24ecf05f50b7788345eb77235cb5a334e2782ee253a63a091840e7c37219",
+      "size": 85,
+      "validatedAt": "2026-12-03T14:39:45.312627+08:00",
+      "version": "v0.1.0"
+    },
+    "file:@mingjing/palette-lab@v0.1.0:plugin.json": {
+      "bodyFile": "objects/11/11121c69b0065e0688ab5542c9f5a9a4b1bb79eb5c276a495e5d61f2c87a9378",
+      "contentType": "application/json",
+      "fetchedAt": "2026-12-03T14:39:45.321603+08:00",
+      "filePath": "plugin.json",
+      "header": {
+        "Content-Disposition": "attachment; filename=plugin.json",
+        "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Frame-Options": "DENY"
+      },
+      "key": "file:@mingjing/palette-lab@v0.1.0:plugin.json",
+      "kind": "file",
+      "package": "@mingjing/palette-lab",
+      "sha256": "11121c69b0065e0688ab5542c9f5a9a4b1bb79eb5c276a495e5d61f2c87a9378",
+      "size": 167,
+      "validatedAt": "2026-12-03T14:39:45.321603+08:00",
+      "version": "v0.1.0"
+    },
+    "file:@mingjing/palette-lab@v0.1.0:skills/palette/SKILL.md": {
+      "bodyFile": "objects/a6/a645f328dad865ad8f4437fb78c1ddc3fc00fdcad20fcdba3eec05cf5ec92bd8",
+      "contentType": "text/plain; charset=utf-8",
+      "fetchedAt": "2026-12-03T14:39:45.329822+08:00",
+      "filePath": "skills/palette/SKILL.md",
+      "header": {
+        "Content-Disposition": "attachment; filename=SKILL.md",
+        "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Frame-Options": "DENY"
+      },
+      "key": "file:@mingjing/palette-lab@v0.1.0:skills/palette/SKILL.md",
+      "kind": "file",
+      "package": "@mingjing/palette-lab",
+      "sha256": "a645f328dad865ad8f4437fb78c1ddc3fc00fdcad20fcdba3eec05cf5ec92bd8",
+      "size": 127,
+      "validatedAt": "2026-12-03T14:39:45.329822+08:00",
+      "version": "v0.1.0"
+    },
+    "file:@mingjing/ridge@v1.2.0:index.html": {
+      "bodyFile": "objects/9b/9bc4aa48f6f45512bf4c6578134e3d577f570a53851bf9735eb76302eca3e4de",
+      "contentType": "text/plain; charset=utf-8",
+      "fetchedAt": "2026-12-03T14:39:45.457237+08:00",
+      "filePath": "index.html",
+      "header": {
+        "Content-Disposition": "attachment; filename=index.html",
+        "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Frame-Options": "DENY"
+      },
+      "key": "file:@mingjing/ridge@v1.2.0:index.html",
+      "kind": "file",
+      "package": "@mingjing/ridge",
+      "sha256": "9bc4aa48f6f45512bf4c6578134e3d577f570a53851bf9735eb76302eca3e4de",
+      "size": 1038,
+      "validatedAt": "2026-12-03T14:39:45.457237+08:00",
+      "version": "v1.2.0"
+    },
+    "file:@mingjing/ridge@v1.3.0:index.html": {
+      "bodyFile": "objects/74/74ec914c45e5ac208b702057a74d092859863f95ff0577e2dcbe0cfff04cfd35",
+      "contentType": "text/plain; charset=utf-8",
+      "fetchedAt": "2026-12-03T14:39:45.407103+08:00",
+      "filePath": "index.html",
+      "header": {
+        "Content-Disposition": "attachment; filename=index.html",
+        "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Frame-Options": "DENY"
+      },
+      "key": "file:@mingjing/ridge@v1.3.0:index.html",
+      "kind": "file",
+      "package": "@mingjing/ridge",
+      "sha256": "74ec914c45e5ac208b702057a74d092859863f95ff0577e2dcbe0cfff04cfd35",
+      "size": 1038,
+      "validatedAt": "2026-12-03T14:39:45.407103+08:00",
+      "version": "v1.3.0"
+    },
+    "manifest:@linjian/archived-sample@v1.0.0": {
+      "bodyFile": "objects/4b/4b3707b6b99b152bab2cd5c7972dea036bca9fd72b64d29545cb28b4a7fb7fa3",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"4b3707b6b99b152bab2cd5c7972dea036bca9fd72b64d29545cb28b4a7fb7fa3\"",
+      "fetchedAt": "2026-12-03T14:39:44.6496+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "manifest:@linjian/archived-sample@v1.0.0",
+      "kind": "manifest",
+      "manifest": {
+        "distSha256": "3ce2df74850f7bf337a8cbf9d98c3217d9ae53a06aab9eebc22d814020708681",
+        "distSize": 160,
+        "files": {
+          "README.md": {
+            "sha256": "83ad63749f247a58b3956bb04b7c6c4d3030b32e49a2dd128179c9bb028fd494",
+            "size": 68
+          }
+        },
+        "version": "1.0.0"
+      },
+      "package": "@linjian/archived-sample",
+      "sha256": "4b3707b6b99b152bab2cd5c7972dea036bca9fd72b64d29545cb28b4a7fb7fa3",
+      "size": 452,
+      "validatedAt": "2026-12-03T14:39:49.08486+08:00",
+      "version": "v1.0.0"
+    },
+    "manifest:@linjian/cheng-shi-man-bu@v1.0.0": {
+      "bodyFile": "objects/a6/a6f8127c5f1a7f61292d0fffa7b42c0a6463cafe84c00a00aa2d4142293d2d42",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"a6f8127c5f1a7f61292d0fffa7b42c0a6463cafe84c00a00aa2d4142293d2d42\"",
+      "fetchedAt": "2026-12-03T14:39:44.921616+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "manifest:@linjian/cheng-shi-man-bu@v1.0.0",
+      "kind": "manifest",
+      "manifest": {
+        "distSha256": "84cecb352fed18b009ae3075f78d2bbe04e918e0ee56d8db6596e6c288d57453",
+        "distSize": 186,
+        "files": {
+          "prompt.md": {
+            "sha256": "55e88724e7db373a2efb001082bb547f47af4629f46b195334bb19c09e3bece3",
+            "size": 87
+          }
+        },
+        "version": "1.0.0"
+      },
+      "package": "@linjian/cheng-shi-man-bu",
+      "sha256": "a6f8127c5f1a7f61292d0fffa7b42c0a6463cafe84c00a00aa2d4142293d2d42",
+      "size": 456,
+      "validatedAt": "2026-12-03T14:39:49.181029+08:00",
+      "version": "v1.0.0"
+    },
+    "manifest:@linjian/city-index@v1.0.0": {
+      "bodyFile": "objects/d7/d7a4f8e4b13d53fd83f06c4563198941455fa2d390a5440e2e46bce4dc6ceed0",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"d7a4f8e4b13d53fd83f06c4563198941455fa2d390a5440e2e46bce4dc6ceed0\"",
+      "fetchedAt": "2026-12-03T14:39:44.819549+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "manifest:@linjian/city-index@v1.0.0",
+      "kind": "manifest",
+      "manifest": {
+        "distSha256": "6f30587bec2cc1562f9770a8423abcb3753213f71c0d13267197ed618c55d120",
+        "distSize": 310,
+        "files": {
+          "README.md": {
+            "sha256": "83ad63749f247a58b3956bb04b7c6c4d3030b32e49a2dd128179c9bb028fd494",
+            "size": 68
+          },
+          "chapters/01-morning.md": {
+            "sha256": "43c9ee638007b36146184dc517be0dc22e18de8b422d9c56a50a8a1a14e5c39b",
+            "size": 29
+          },
+          "chapters/02-night.md": {
+            "sha256": "eed79a4e241920fa7fdd6602046e6febc08b2453096fd0e510a1d2470a702c2c",
+            "size": 26
+          }
+        },
+        "version": "1.0.0"
+      },
+      "package": "@linjian/city-index",
+      "sha256": "d7a4f8e4b13d53fd83f06c4563198941455fa2d390a5440e2e46bce4dc6ceed0",
+      "size": 699,
+      "validatedAt": "2026-12-03T14:39:49.15059+08:00",
+      "version": "v1.0.0"
+    },
+    "manifest:@linjian/knowledge@v1.0.0": {
+      "bodyFile": "objects/67/678c585120d6bb9fc0300f571f8b10e55e680cad2e4ad05e13d746cff109ce88",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"678c585120d6bb9fc0300f571f8b10e55e680cad2e4ad05e13d746cff109ce88\"",
+      "fetchedAt": "2026-12-03T14:39:44.99086+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "manifest:@linjian/knowledge@v1.0.0",
+      "kind": "manifest",
+      "manifest": {
+        "distSha256": "053adc7b8bfc8f47bdf4b0b30865c17a59c978cba5bff0a5507c376ee0398991",
+        "distSize": 322,
+        "files": {
+          "server.json": {
+            "sha256": "d3f1908165f761fcdcc46bd676afb060dfed809da20956d4705739b497671d5d",
+            "size": 251
+          }
+        },
+        "version": "1.0.0"
+      },
+      "package": "@linjian/knowledge",
+      "sha256": "678c585120d6bb9fc0300f571f8b10e55e680cad2e4ad05e13d746cff109ce88",
+      "size": 449,
+      "validatedAt": "2026-12-03T14:39:49.20382+08:00",
+      "version": "v1.0.0"
+    },
+    "manifest:@linjian/legal-conflict@v1.0.0": {
+      "bodyFile": "objects/29/29bbbc960d2d7a4cbeaf2c7c108e4024ae7737b6e3ece5850bfba7a7c97e17ab",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"29bbbc960d2d7a4cbeaf2c7c108e4024ae7737b6e3ece5850bfba7a7c97e17ab\"",
+      "fetchedAt": "2026-12-03T14:39:45.079486+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "manifest:@linjian/legal-conflict@v1.0.0",
+      "kind": "manifest",
+      "manifest": {
+        "distSha256": "c2d19d80148e7c496fb4d9d84571da6eea45eb63d95059dded144b6f75638d32",
+        "distSize": 462,
+        "files": {
+          "LICENSE": {
+            "sha256": "9cb2b98474e8a8b5c3ab24715f05cecb1c315827d085f9b11d922b9cad12a33b",
+            "size": 96
+          },
+          "package.json": {
+            "sha256": "4f61a5ba8b901c8a1232623034281fae742aeaec56812aa9d89d8dc8fcde046d",
+            "size": 73
+          },
+          "prompt.md": {
+            "sha256": "15664f719c0eddaefceb8d276a36ead8262a4e867a6e200d821f944e752456d6",
+            "size": 185
+          }
+        },
+        "version": "1.0.0"
+      },
+      "package": "@linjian/legal-conflict",
+      "sha256": "29bbbc960d2d7a4cbeaf2c7c108e4024ae7737b6e3ece5850bfba7a7c97e17ab",
+      "size": 878,
+      "validatedAt": "2026-12-03T14:39:49.231147+08:00",
+      "version": "v1.0.0"
+    },
+    "manifest:@linjian/legal-mit@v1.0.0": {
+      "bodyFile": "objects/4a/4a4b49bb130f932e3ec9f463795eae55eaa5d0ad6261ab064bd4516eec99d11e",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"4a4b49bb130f932e3ec9f463795eae55eaa5d0ad6261ab064bd4516eec99d11e\"",
+      "fetchedAt": "2026-12-03T14:39:45.16666+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "manifest:@linjian/legal-mit@v1.0.0",
+      "kind": "manifest",
+      "manifest": {
+        "distSha256": "118b4c113b4740a2f91ce39ac04e506b8e6baf1097ff945f92d624fafc567b07",
+        "distSize": 474,
+        "files": {
+          "LICENSE": {
+            "sha256": "cdcaa50c20f80fced4feaa23b80bc26f2c1bc86dfddd6b0c7ab571b89b10a4d8",
+            "size": 232
+          },
+          "prompt.md": {
+            "sha256": "15664f719c0eddaefceb8d276a36ead8262a4e867a6e200d821f944e752456d6",
+            "size": 185
+          }
+        },
+        "version": "1.0.0"
+      },
+      "package": "@linjian/legal-mit",
+      "sha256": "4a4b49bb130f932e3ec9f463795eae55eaa5d0ad6261ab064bd4516eec99d11e",
+      "size": 736,
+      "validatedAt": "2026-12-03T14:39:49.253667+08:00",
+      "version": "v1.0.0"
+    },
+    "manifest:@linjian/title-helper@v1.0.0": {
+      "bodyFile": "objects/36/36907a2674012912b966bbcb8b9ae8214796859e13685d3f3e92ce5f491b2ba7",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"36907a2674012912b966bbcb8b9ae8214796859e13685d3f3e92ce5f491b2ba7\"",
+      "fetchedAt": "2026-12-03T14:39:45.499639+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "manifest:@linjian/title-helper@v1.0.0",
+      "kind": "manifest",
+      "manifest": {
+        "distSha256": "e3ca1bed031fee90cebb389782d7006d1572c4e334ddac9711e3be7663433629",
+        "distSize": 263,
+        "files": {
+          "prompt.md": {
+            "sha256": "15664f719c0eddaefceb8d276a36ead8262a4e867a6e200d821f944e752456d6",
+            "size": 185
+          }
+        },
+        "version": "1.0.0"
+      },
+      "package": "@linjian/title-helper",
+      "sha256": "36907a2674012912b966bbcb8b9ae8214796859e13685d3f3e92ce5f491b2ba7",
+      "size": 453,
+      "validatedAt": "2026-12-03T14:39:49.317984+08:00",
+      "version": "v1.0.0"
+    },
+    "manifest:@linjian/trail-spa@v1.0.0": {
+      "bodyFile": "objects/cc/cc9369fb6dd1e8398905cc0bcab76646dfa739af659e8dc4300421eddb00cfa6",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"cc9369fb6dd1e8398905cc0bcab76646dfa739af659e8dc4300421eddb00cfa6\"",
+      "fetchedAt": "2026-12-03T14:39:45.562738+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "manifest:@linjian/trail-spa@v1.0.0",
+      "kind": "manifest",
+      "manifest": {
+        "distSha256": "a24fd92f1d0c3b1883d00e22ce199856dfb97fe1ee29af73162f132cb77ec537",
+        "distSize": 809,
+        "files": {
+          "assets/app.js": {
+            "sha256": "9368deb378d5bf78967855ea7b48be4510d5d4dc07a9c3bb45c7d3eab9e28dba",
+            "size": 301
+          },
+          "assets/style.css": {
+            "sha256": "b95f8aae04147bf3bbe1e826213350fe8631597e1df0580d26ad57f706ae173f",
+            "size": 314
+          },
+          "index.html": {
+            "sha256": "bd582052c8f15cdaa47a3aa4aa5a38485a74bfa767090c568b14149d0ee3eec4",
+            "size": 328
+          }
+        },
+        "version": "1.0.0"
+      },
+      "package": "@linjian/trail-spa",
+      "sha256": "cc9369fb6dd1e8398905cc0bcab76646dfa739af659e8dc4300421eddb00cfa6",
+      "size": 690,
+      "validatedAt": "2026-12-03T14:39:49.333157+08:00",
+      "version": "v1.0.0"
+    },
+    "manifest:@mingjing/beta-only@v0.2.0-beta.1": {
+      "bodyFile": "objects/07/07f8487b014736b20f308664d1219dd6b90a8c0287597eb8ff96f7d6b8c5542c",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"07f8487b014736b20f308664d1219dd6b90a8c0287597eb8ff96f7d6b8c5542c\"",
+      "fetchedAt": "2026-12-03T14:39:44.743756+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "manifest:@mingjing/beta-only@v0.2.0-beta.1",
+      "kind": "manifest",
+      "manifest": {
+        "distSha256": "2f02adbf1ab5854678f5d25d9a321b1d86c82028850c026c15290cbf2bef571f",
+        "distSize": 776,
+        "files": {
+          "index.html": {
+            "sha256": "74ec914c45e5ac208b702057a74d092859863f95ff0577e2dcbe0cfff04cfd35",
+            "size": 1038
+          }
+        },
+        "version": "0.2.0-beta.1"
+      },
+      "package": "@mingjing/beta-only",
+      "sha256": "07f8487b014736b20f308664d1219dd6b90a8c0287597eb8ff96f7d6b8c5542c",
+      "size": 458,
+      "validatedAt": "2026-12-03T14:39:49.118531+08:00",
+      "version": "v0.2.0-beta.1"
+    },
+    "manifest:@mingjing/mixed-files@v1.0.0": {
+      "bodyFile": "objects/58/589761f59b68c865c1b61482936320a183c8b96b7e03660dd6838227704d5651",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"589761f59b68c865c1b61482936320a183c8b96b7e03660dd6838227704d5651\"",
+      "fetchedAt": "2026-12-03T14:39:45.698783+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "manifest:@mingjing/mixed-files@v1.0.0",
+      "kind": "manifest",
+      "manifest": {
+        "distSha256": "72b9eefef623ffe7867a1422f93434509615f6d4f6af459e13fbff21e186fcf8",
+        "distSize": 325,
+        "files": {
+          "assets/palette.bin": {
+            "sha256": "78c5d90b237a5ac1b7aed932d43eaf6050d676612164b367ace5cd00b2c47340",
+            "size": 7
+          },
+          "data/east.csv": {
+            "sha256": "c2fdf60be2bf121f3886bba8881ba87e7baab2a001ec969cc34669ac73e1724c",
+            "size": 39
+          },
+          "notes.md": {
+            "sha256": "ff4fbb4b181c1cb20622a38cb73d606965bb2083e0c90e983b3fc1175305f69e",
+            "size": 79
+          }
+        },
+        "version": "1.0.0"
+      },
+      "package": "@mingjing/mixed-files",
+      "sha256": "589761f59b68c865c1b61482936320a183c8b96b7e03660dd6838227704d5651",
+      "size": 691,
+      "validatedAt": "2026-12-03T14:39:49.350488+08:00",
+      "version": "v1.0.0"
+    },
+    "manifest:@mingjing/palette-lab@v0.1.0": {
+      "bodyFile": "objects/52/524fb8a37dfba282ee5285e4b378611e7cfbb28082388b26966d505b57fdbec4",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"524fb8a37dfba282ee5285e4b378611e7cfbb28082388b26966d505b57fdbec4\"",
+      "fetchedAt": "2026-12-03T14:39:45.280044+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "manifest:@mingjing/palette-lab@v0.1.0",
+      "kind": "manifest",
+      "manifest": {
+        "distSha256": "5187f24c872986c17b1373131b5a25df9e4db784cfd0c4438f1fa654f204e949",
+        "distSize": 519,
+        "files": {
+          "README.md": {
+            "sha256": "8c3d24ecf05f50b7788345eb77235cb5a334e2782ee253a63a091840e7c37219",
+            "size": 85
+          },
+          "plugin.json": {
+            "sha256": "11121c69b0065e0688ab5542c9f5a9a4b1bb79eb5c276a495e5d61f2c87a9378",
+            "size": 167
+          },
+          "skills/palette/SKILL.md": {
+            "sha256": "a645f328dad865ad8f4437fb78c1ddc3fc00fdcad20fcdba3eec05cf5ec92bd8",
+            "size": 127
+          }
+        },
+        "version": "0.1.0"
+      },
+      "package": "@mingjing/palette-lab",
+      "sha256": "524fb8a37dfba282ee5285e4b378611e7cfbb28082388b26966d505b57fdbec4",
+      "size": 698,
+      "validatedAt": "2026-12-03T14:39:49.276351+08:00",
+      "version": "v0.1.0"
+    },
+    "manifest:@mingjing/ridge@v1.2.0": {
+      "bodyFile": "objects/f1/f1b64999f8350328b9e8d14149b5710eeda3ef3fe88c886bfe1f38e7805f3581",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"f1b64999f8350328b9e8d14149b5710eeda3ef3fe88c886bfe1f38e7805f3581\"",
+      "fetchedAt": "2026-12-03T14:39:45.425868+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "manifest:@mingjing/ridge@v1.2.0",
+      "kind": "manifest",
+      "manifest": {
+        "distSha256": "bd0ec0aa53a2ac45a12719baabd4073dc7d9ed0d2a965fa084ef61455493b798",
+        "distSize": 774,
+        "files": {
+          "index.html": {
+            "sha256": "9bc4aa48f6f45512bf4c6578134e3d577f570a53851bf9735eb76302eca3e4de",
+            "size": 1038
+          }
+        },
+        "version": "1.2.0"
+      },
+      "package": "@mingjing/ridge",
+      "sha256": "f1b64999f8350328b9e8d14149b5710eeda3ef3fe88c886bfe1f38e7805f3581",
+      "size": 447,
+      "validatedAt": "2026-12-03T14:39:49.301696+08:00",
+      "version": "v1.2.0"
+    },
+    "manifest:@mingjing/ridge@v1.3.0": {
+      "bodyFile": "objects/e1/e15792db872d74bab31b74e2f2415a3031bcb06f70b60409a3ba55a5bbf939ab",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"e15792db872d74bab31b74e2f2415a3031bcb06f70b60409a3ba55a5bbf939ab\"",
+      "fetchedAt": "2026-12-03T14:39:45.370429+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "manifest:@mingjing/ridge@v1.3.0",
+      "kind": "manifest",
+      "manifest": {
+        "distSha256": "2f02adbf1ab5854678f5d25d9a321b1d86c82028850c026c15290cbf2bef571f",
+        "distSize": 776,
+        "files": {
+          "index.html": {
+            "sha256": "74ec914c45e5ac208b702057a74d092859863f95ff0577e2dcbe0cfff04cfd35",
+            "size": 1038
+          }
+        },
+        "version": "1.3.0"
+      },
+      "package": "@mingjing/ridge",
+      "sha256": "e15792db872d74bab31b74e2f2415a3031bcb06f70b60409a3ba55a5bbf939ab",
+      "size": 447,
+      "validatedAt": "2026-12-03T14:39:49.293176+08:00",
+      "version": "v1.3.0"
+    },
+    "packument:@linjian/archived-sample": {
+      "bodyFile": "objects/81/81f119025985611a780d735c6bc733b8f34c4d0b62c5028f164179f41799bb3e",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"81f119025985611a780d735c6bc733b8f34c4d0b62c5028f164179f41799bb3e\"",
+      "fetchedAt": "2026-12-03T14:39:44.623396+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "packument:@linjian/archived-sample",
+      "kind": "packument",
+      "package": "@linjian/archived-sample",
+      "sha256": "81f119025985611a780d735c6bc733b8f34c4d0b62c5028f164179f41799bb3e",
+      "size": 1118,
+      "validatedAt": "2026-12-03T14:39:49.063432+08:00"
+    },
+    "packument:@linjian/cheng-shi-man-bu": {
+      "bodyFile": "objects/ff/ff72040df49fa2e372613a2f96cc89045d8ab5ad531d71e91cac446bebeb6524",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"ff72040df49fa2e372613a2f96cc89045d8ab5ad531d71e91cac446bebeb6524\"",
+      "fetchedAt": "2026-12-03T14:39:44.900859+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "packument:@linjian/cheng-shi-man-bu",
+      "kind": "packument",
+      "package": "@linjian/cheng-shi-man-bu",
+      "sha256": "ff72040df49fa2e372613a2f96cc89045d8ab5ad531d71e91cac446bebeb6524",
+      "size": 1082,
+      "validatedAt": "2026-12-03T14:39:49.161794+08:00"
+    },
+    "packument:@linjian/city-index": {
+      "bodyFile": "objects/04/0411c2795a4b96ad144750e5aeac94cbc975b7076c65b13b1df6a4137f424807",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"0411c2795a4b96ad144750e5aeac94cbc975b7076c65b13b1df6a4137f424807\"",
+      "fetchedAt": "2026-12-03T14:39:44.791609+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "packument:@linjian/city-index",
+      "kind": "packument",
+      "package": "@linjian/city-index",
+      "sha256": "0411c2795a4b96ad144750e5aeac94cbc975b7076c65b13b1df6a4137f424807",
+      "size": 1083,
+      "validatedAt": "2026-12-03T14:39:49.133896+08:00"
+    },
+    "packument:@linjian/knowledge": {
+      "bodyFile": "objects/16/16cfddbf1b5282f5e663a408e01c37a2348bd406b718e6dcdbf2584ae91fbf33",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"16cfddbf1b5282f5e663a408e01c37a2348bd406b718e6dcdbf2584ae91fbf33\"",
+      "fetchedAt": "2026-12-03T14:39:44.968169+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "packument:@linjian/knowledge",
+      "kind": "packument",
+      "package": "@linjian/knowledge",
+      "sha256": "16cfddbf1b5282f5e663a408e01c37a2348bd406b718e6dcdbf2584ae91fbf33",
+      "size": 1094,
+      "validatedAt": "2026-12-03T14:39:49.189797+08:00"
+    },
+    "packument:@linjian/legal-conflict": {
+      "bodyFile": "objects/52/528f1b82ddb8a392021a4b99f2a452263cdbcc06ef0583ddd1c2255794922540",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"528f1b82ddb8a392021a4b99f2a452263cdbcc06ef0583ddd1c2255794922540\"",
+      "fetchedAt": "2026-12-03T14:39:45.052949+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "packument:@linjian/legal-conflict",
+      "kind": "packument",
+      "package": "@linjian/legal-conflict",
+      "sha256": "528f1b82ddb8a392021a4b99f2a452263cdbcc06ef0583ddd1c2255794922540",
+      "size": 1495,
+      "validatedAt": "2026-12-03T14:39:49.215509+08:00"
+    },
+    "packument:@linjian/legal-mit": {
+      "bodyFile": "objects/1e/1e43057f0b99841f537987e679b79d68e0b94afdc0bccc90b9cef8b22644b062",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"1e43057f0b99841f537987e679b79d68e0b94afdc0bccc90b9cef8b22644b062\"",
+      "fetchedAt": "2026-12-03T14:39:45.146711+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "packument:@linjian/legal-mit",
+      "kind": "packument",
+      "package": "@linjian/legal-mit",
+      "sha256": "1e43057f0b99841f537987e679b79d68e0b94afdc0bccc90b9cef8b22644b062",
+      "size": 1419,
+      "validatedAt": "2026-12-03T14:39:49.242531+08:00"
+    },
+    "packument:@linjian/title-helper": {
+      "bodyFile": "objects/3a/3a2bdbdda4fb590b1ee2df389a83c7e09f2ed328a516d5ad51329a82dff16d44",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"3a2bdbdda4fb590b1ee2df389a83c7e09f2ed328a516d5ad51329a82dff16d44\"",
+      "fetchedAt": "2026-12-03T14:39:45.478031+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "packument:@linjian/title-helper",
+      "kind": "packument",
+      "package": "@linjian/title-helper",
+      "sha256": "3a2bdbdda4fb590b1ee2df389a83c7e09f2ed328a516d5ad51329a82dff16d44",
+      "size": 1095,
+      "validatedAt": "2026-12-03T14:39:49.308843+08:00"
+    },
+    "packument:@linjian/trail-spa": {
+      "bodyFile": "objects/72/723a950014c17dbb8af046c5f3172a7865dee12082349890e1d5452642faff7c",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"723a950014c17dbb8af046c5f3172a7865dee12082349890e1d5452642faff7c\"",
+      "fetchedAt": "2026-12-03T14:39:45.542554+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "packument:@linjian/trail-spa",
+      "kind": "packument",
+      "package": "@linjian/trail-spa",
+      "sha256": "723a950014c17dbb8af046c5f3172a7865dee12082349890e1d5452642faff7c",
+      "size": 1090,
+      "validatedAt": "2026-12-03T14:39:49.325382+08:00"
+    },
+    "packument:@linjian/weekly-notes": {
+      "bodyFile": "objects/01/01d2959f66b79bf552d519aaeeec8b7b977077f7803297132018b7ff3c21eeaf",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"01d2959f66b79bf552d519aaeeec8b7b977077f7803297132018b7ff3c21eeaf\"",
+      "fetchedAt": "2026-12-03T14:39:49.359187+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "packument:@linjian/weekly-notes",
+      "kind": "packument",
+      "package": "@linjian/weekly-notes",
+      "sha256": "01d2959f66b79bf552d519aaeeec8b7b977077f7803297132018b7ff3c21eeaf",
+      "size": 2994,
+      "validatedAt": "2026-12-03T14:39:49.359187+08:00"
+    },
+    "packument:@mingjing/beta-only": {
+      "bodyFile": "objects/35/35455ec00f57798606e82b8d8209bc4b044a81143568d4d1a6677808a391a3e7",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"35455ec00f57798606e82b8d8209bc4b044a81143568d4d1a6677808a391a3e7\"",
+      "fetchedAt": "2026-12-03T14:39:44.719709+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "packument:@mingjing/beta-only",
+      "kind": "packument",
+      "package": "@mingjing/beta-only",
+      "sha256": "35455ec00f57798606e82b8d8209bc4b044a81143568d4d1a6677808a391a3e7",
+      "size": 1043,
+      "validatedAt": "2026-12-03T14:39:49.095165+08:00"
+    },
+    "packument:@mingjing/mixed-files": {
+      "bodyFile": "objects/fe/fe15108b50271063592d6fc023499aade0a9c86cdbd8e0b79978f14265aec459",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"fe15108b50271063592d6fc023499aade0a9c86cdbd8e0b79978f14265aec459\"",
+      "fetchedAt": "2026-12-03T14:39:45.659549+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "packument:@mingjing/mixed-files",
+      "kind": "packument",
+      "package": "@mingjing/mixed-files",
+      "sha256": "fe15108b50271063592d6fc023499aade0a9c86cdbd8e0b79978f14265aec459",
+      "size": 1097,
+      "validatedAt": "2026-12-03T14:39:49.340453+08:00"
+    },
+    "packument:@mingjing/palette-lab": {
+      "bodyFile": "objects/e5/e52b2336c9ec0b2d279f4e7943620368035f878ec716d939c325b4ef85e0bdf2",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"e52b2336c9ec0b2d279f4e7943620368035f878ec716d939c325b4ef85e0bdf2\"",
+      "fetchedAt": "2026-12-03T14:39:45.251527+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "packument:@mingjing/palette-lab",
+      "kind": "packument",
+      "package": "@mingjing/palette-lab",
+      "sha256": "e52b2336c9ec0b2d279f4e7943620368035f878ec716d939c325b4ef85e0bdf2",
+      "size": 1090,
+      "validatedAt": "2026-12-03T14:39:49.266085+08:00"
+    },
+    "packument:@mingjing/ridge": {
+      "bodyFile": "objects/bc/bc6dbcb25bc0fdab6d14ac29656d90157d4e16299f8483fcec38e3d8df0202c1",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"bc6dbcb25bc0fdab6d14ac29656d90157d4e16299f8483fcec38e3d8df0202c1\"",
+      "fetchedAt": "2026-12-03T14:39:45.349468+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "packument:@mingjing/ridge",
+      "kind": "packument",
+      "package": "@mingjing/ridge",
+      "sha256": "bc6dbcb25bc0fdab6d14ac29656d90157d4e16299f8483fcec38e3d8df0202c1",
+      "size": 1621,
+      "validatedAt": "2026-12-03T14:39:49.283335+08:00"
+    },
+    "wellknown": {
+      "bodyFile": "objects/bd/bd6b1fed17c8291392ea7be7cfbad76d2907060907b5cf692f1a349c6c92ad3c",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"bd6b1fed17c8291392ea7be7cfbad76d2907060907b5cf692f1a349c6c92ad3c\"",
+      "fetchedAt": "2026-12-03T14:39:46.015364+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "wellknown",
+      "kind": "wellknown",
+      "sha256": "bd6b1fed17c8291392ea7be7cfbad76d2907060907b5cf692f1a349c6c92ad3c",
+      "size": 437,
+      "validatedAt": "2026-12-03T14:39:49.385192+08:00"
+    }
+  },
+  "version": 1
+}

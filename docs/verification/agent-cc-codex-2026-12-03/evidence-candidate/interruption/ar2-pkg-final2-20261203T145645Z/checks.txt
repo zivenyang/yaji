@@ -1,0 +1,73 @@
+PASS  AR2-IMG-APP-ID  运行 app 容器 image ID 与包 images.manifest.tsv 一致
+PASS  AR2-IMG-FRONTEND-ID  运行 frontend 容器 image ID 与包 images.manifest.tsv 一致
+PASS  AR2-PKG-VERSION  包 VERSION 绑定（version/git_commit/git_dirty）
+PASS  AR2-PKG-ARCHIVE-SHA  发行包 archive SHA-256 绑定
+PASS  AR2-MIGRATION-HEAD  实际镜像数据库迁移 head=19
+PASS  AR2-TLS-HEALTH  TLS 入口 healthz=200 且实例 ID 匹配
+PASS  AR2-CAP-01  8 并发混合生命周期全部成功、错误率 0、HTTP 5xx=0
+PASS  AR2-CAP-02  实际镜像容量 smoke p95 ≤ 15000ms（本机保守阈值）
+PASS  AR2-CAP-03  app 容器 RSS 峰值已采样且 ≤ 2048MiB（docker stats 1s 采样）
+PASS  AR2-CAP-04  混合并发分项：4 单包 + 4 个 4 片生命周期均成功
+PASS  AR2-S1-01  槽位已登记、暂存对象责任台账无孤立项
+PASS  AR2-S1-02  RustFS 暂存对象存在且 SHA-256 与声明一致
+PASS  AR2-S1-03  kill 前无版本、未写完成审计
+PASS  AR2-CRASH-S1  docker kill --signal KILL 生效（exitCode=137，healthz=000）
+PASS  AR2-S1-04  崩溃后无半登记（pending + 槽位 1 + 无孤立/版本 + 对象在）
+PASS  AR2-RESTART-S1  实际镜像 app 容器重启就绪（新 StartedAt；healthz=200；instance/head=19 匹配）
+PASS  AR2-S1-05  重启后状态/槽位/对象保持（原键可续办）
+PASS  AR2-S1-06  重启后 MCP 状态查询为 pending（可续办）
+PASS  AR2-S1-07  原 uploadId + 原幂等键 complete 成功且只写一次审计
+PASS  AR2-S1-08  create_version 成功：唯一版本、upload used、回执 versionId 一致
+PASS  AR2-S1-09  同键重放返回原版本（idempotentReplayed=true），没有第二个版本
+PASS  AR2-S1-10  重复 complete 幂等重放，不重复写审计
+PASS  AR2-S1-11  消费后暂存对象回收、无孤立台账、回执行不再持有字节引用
+PASS  AR2-S1L-01  崩溃窗口真实：对象已写、业务提交事务阻塞、uploads 仍未 uploaded
+PASS  AR2-CRASH-S1L  docker kill --signal KILL 生效（exitCode=137，healthz=000）
+PASS  AR2-S1L-02  崩溃后无半登记：uploads 仍 pending，无版本/无 uploaded 审计
+PASS  AR2-S1L-03  丢失责任被保留：对象在 RustFS 且 upload_orphan_objects 台账有同一 key
+PASS  AR2-RESTART-S1L  实际镜像 app 容器重启就绪（新 StartedAt；healthz=200；instance/head=19 匹配）
+PASS  AR2-S1L-04  重启后原 URL/原字节重试成功（uploaded，新唯一 key），旧台账仍在
+PASS  AR2-S1L-05  即时清理不误删 grace 窗口内的暂存对象（台账保留，上传会话不受影响）
+PASS  AR2-S1L-05B  grace 到期后运维清理器复扫删除孤儿对象（deleted=1），已上传会话不受影响
+PASS  AR2-S1L-06  旧模式消费只产生 1 个版本，原上传行/对象被清理
+PASS  AR2-S2A-01  消费事务失败返回可重试错误，且不落半成品版本/未消费上传
+PASS  AR2-S2A-02  故障解除后同一 uploadId + 同一幂等键成功，唯一版本且 upload used
+PASS  AR2-S2A-03  再次同键重放仍为唯一版本（不重复建版）
+PASS  AR2-S2A-04  MCP 状态回执与已提交版本一致（used + consumption.versionId）
+PASS  AR2-S2B-01  消费事务真实在途（PG 后端正在执行 uploads→used 且处于 pg_sleep 窗口）
+PASS  AR2-S2B-02  连接中断导致提交结果未知（retry_same_key），DB 无半成品版本且 upload 仍 uploaded
+PASS  AR2-S2B-03  同键重试成功：唯一版本、upload used、回执一致
+PASS  AR2-S2B-04  MCP 状态回执与已提交版本一致（used + consumption.versionId）
+PASS  AR2-CRASH-S2C  docker kill --signal KILL 生效（exitCode=137，healthz=000）
+PASS  AR2-S2C-01  进程被杀后 DB 回滚：0 版本、upload 仍 uploaded、无幂等结果行
+PASS  AR2-RESTART-S2C  实际镜像 app 容器重启就绪（新 StartedAt；healthz=200；instance/head=19 匹配）
+PASS  AR2-S2C-02  重启后同一 uploadId + 同一幂等键成功，且只有 1 个版本
+PASS  AR2-S2C-03  MCP 状态回执与已提交版本一致（used + consumption.versionId）
+PASS  AR2-S2D-01  结果未知后用同键重试：仍只有 1 个版本，upload used 且回执一致
+PASS  AR2-S2D-02  再次同键调用返回原回执（同一 versionId，无第二版本）
+PASS  AR2-S2D-03  MCP 状态回执与已提交版本一致（used + consumption.versionId）
+PASS  AR2-S1C-01  无幂等键 complete 在途：终态 uploads→uploaded 事务处于 PgSleep 且 claim 已独立提交
+PASS  AR2-S1C-02  完成代次使用短租约（YAJI_UPLOAD_COMPLETION_LEASE；剩余 60–180s，默认 2m）
+PASS  AR2-CRASH-S1C  docker kill --signal KILL 生效（exitCode=137，healthz=000）
+PASS  AR2-S1C-03  崩溃后残留未过期 claim（修复前现场：同参重试会返回 processing）
+PASS  AR2-RESTART-S1C  实际镜像 app 容器重启就绪（新 StartedAt；healthz=200；instance/head=19 匹配）
+PASS  AR2-S1C-04  重启即清退上一进程遗留 claim（completion_id 置空，无需等满 2m 租约）
+PASS  AR2-S1C-05  重启后原 uploadId 立即重试成功（uploaded，新完成代次接管旧 claim，耗时 <5000ms）
+PASS  AR2-S1C-06  重复 complete（无幂等键）幂等返回 uploaded，不重复写完成审计
+PASS  AR2-S1C-07  create_version 唯一版本、upload used、MCP 回执 versionId 一致
+PASS  AR2-S1C-08  审计无重复：transfer.upload_complete=1、version.create=1（崩溃尝试未提交审计）
+PASS  AR2-S4-01  缺片 complete 返回 upload_incomplete，且 4xx 不落幂等快照
+PASS  AR2-S4-02  补齐分片后同一幂等键 complete 成功（uploaded），幂等快照此时才写入
+PASS  AR2-S4-03  补齐后消费成功：唯一版本、upload used、回执一致
+PASS  AR2-S3A-01  撤销先提交：迟到 complete 被拒（not_found/invalid_token），无 uploaded/版本
+PASS  AR2-S3A-02  撤销后的旧 access token 无法读取该上传会话
+PASS  AR2-S3B-01  complete 先提交则 uploaded 不因撤销回退（保存终态）
+PASS  AR2-S3B-02  撤销后消费被拒（invalid_token），不产生版本
+PASS  AR2-S3C-01  消费已提交：upload used + consumed_version_id 指向版本，撤销后版本仍 ready
+PASS  AR2-S3C-02  撤销后旧凭据无法再次建版（invalid_token），终态未被改写
+PASS  AR2-S5-01  停用先提交：迟到 complete 被拒，uploads 仍 pending、无版本
+PASS  AR2-S5-02  重新启用后旧 access token 不复活（无法读取上传会话）
+PASS  AR2-S5-03  停用后新登录族不能接管旧会话（complete 被拒），无 uploaded/版本
+PASS  AR2-CLEANUP  实际解包包栈 down 清理完成，container/volume/network 无残留（yaji-gapkg-477e7fc8）
+PASS  AR2-SECRET-SCAN  证据目录通用凭据模式扫描无残留
+PASS  SEC-LEAK  证据目录无运行时 secret 泄漏

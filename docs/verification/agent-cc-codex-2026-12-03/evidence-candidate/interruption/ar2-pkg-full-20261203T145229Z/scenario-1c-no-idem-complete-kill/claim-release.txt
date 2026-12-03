@@ -1,0 +1,2 @@
+## claim-release log（restart 前后计数：0 -> 1）
+time=2026-12-03T14:53:42.799Z level=INFO msg=启动清退遗留上传完成代次 count=1

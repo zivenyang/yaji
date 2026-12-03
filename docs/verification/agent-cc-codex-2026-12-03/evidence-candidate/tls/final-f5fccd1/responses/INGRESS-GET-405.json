@@ -1,0 +1,18 @@
+{
+  "id": "INGRESS-GET-405",
+  "label": "GET ingress entry via TLS",
+  "method": "GET",
+  "path": "/api/transfers/ingress/tls-smoke-e86e9dd8",
+  "status": 405,
+  "headers": {
+    "server": "nginx",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "91",
+    "allow": "PUT",
+    "cache-control": "private, no-store",
+    "x-yaji-tls-frontend": "1",
+    "x-yaji-tls-edge": "1"
+  },
+  "body": "{\"error\":{\"code\":\"method_not_allowed\",\"message\":\"字节入口只接受 PUT\",\"details\":{}}}\n",
+  "bodyTruncated": false
+}

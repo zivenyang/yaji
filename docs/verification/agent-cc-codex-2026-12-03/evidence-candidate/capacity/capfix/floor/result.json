@@ -1,0 +1,43 @@
+{
+  "startedAt": "2026-12-03T08:28:57Z",
+  "mode": "floor",
+  "checks": {},
+  "budgetBoundary": {
+    "variant": "env=1MiB 期望钳到下限 100MiB",
+    "create60MiB": {
+      "ok": true,
+      "code": ""
+    },
+    "create40MiB": {
+      "ok": true,
+      "code": ""
+    },
+    "create1B": {
+      "ok": false,
+      "code": "upload_budget_exceeded",
+      "limitBytes": null
+    },
+    "create60MiBOver": {
+      "ok": false,
+      "code": "upload_budget_exceeded",
+      "limitBytes": null
+    },
+    "state": {
+      "active": 2,
+      "bytes": 104857600
+    }
+  },
+  "latency": {},
+  "gitSha": "efe9d29afba20725fc3e81225f84e141c1782489",
+  "worktreeDiffSha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "baseUrl": "http://127.0.0.1:64782",
+  "instanceId": "yaji-p4-capfloor-7d05b273",
+  "samplingLimits": {
+    "yajid": "host process sampled via ps/lsof (not docker stats); RSS/CPU 1s，线程数/临时文件/FD 每 5s",
+    "goroutines": "进程未暴露 pprof，未直接采样 goroutine；threads 仅作 OS 线程近似，不作 PASS 依据",
+    "pg": "pg_stat_activity 计数（含采样 psql 自身），约每 1s",
+    "dockerStats": "PG/RustFS 容器每约 4s 一次 --no-stream 采样，CPU/内存为瞬时值",
+    "objectIO": "以 RustFS 容器 NetIO/BlockIO 增量近似对象 I/O，无对象级计数器",
+    "tmpDisk": "读取 yajid 打开的本机临时文件数与 /tmp 可用空间；put_grant 路径不落本机临时文件（代码事实）"
+  }
+}

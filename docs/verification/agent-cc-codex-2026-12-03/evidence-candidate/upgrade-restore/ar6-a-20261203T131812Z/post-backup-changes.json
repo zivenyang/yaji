@@ -1,0 +1,148 @@
+{
+  "mode": "post-backup-changes",
+  "checkedAt": "2026-12-03T13:20:21Z",
+  "base": "http://127.0.0.1:65097",
+  "checks": [
+    {
+      "id": "CHG.1",
+      "desc": "admin/mingjing/linjian 登录",
+      "result": "PASS",
+      "detail": "admin=200 mingjing=200 linjian=200"
+    },
+    {
+      "id": "CHG.audit",
+      "desc": "读取备份后审计记录",
+      "result": "PASS",
+      "detail": "rows=24"
+    },
+    {
+      "id": "CHG.takedown",
+      "desc": "备份后治理变更 work_takedown",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "CHG.privatize",
+      "desc": "备份后治理变更 work_private",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "CHG.download_disabled",
+      "desc": "备份后治理变更 work_download_disabled",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "CHG.withdraw",
+      "desc": "备份后治理变更 version_withdraw",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "CHG.quarantine",
+      "desc": "备份后治理变更 version_takedown",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "CHG.disable_user",
+      "desc": "备份后治理变更 user_disable",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "CHG.demote_admin",
+      "desc": "备份后治理变更 admin_demote",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "CHG.cancel_approval",
+      "desc": "备份后治理变更 approval_cancel",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    }
+  ],
+  "pass": 10,
+  "fail": 0,
+  "cutoverId": "ar6-drill-20261203T132021Z",
+  "changes": 8,
+  "auditRowsAfterBackup": 24,
+  "auditSample": [
+    {
+      "action": "work.create",
+      "targetType": "work",
+      "targetId": "wk_bcrqg5pt7m9905107rjg",
+      "createdAt": "2026-12-03 13:20:15.54732+00"
+    },
+    {
+      "action": "work.create",
+      "targetType": "work",
+      "targetId": "wk_i9svqb0d5mnlgqv5l5jg",
+      "createdAt": "2026-12-03 13:20:15.972115+00"
+    },
+    {
+      "action": "work.create",
+      "targetType": "work",
+      "targetId": "wk_sia9i5966h4j4r0st0m0",
+      "createdAt": "2026-12-03 13:20:16.400612+00"
+    },
+    {
+      "action": "work.create",
+      "targetType": "work",
+      "targetId": "wk_c0cc9kp5gh3ueflros30",
+      "createdAt": "2026-12-03 13:20:16.905962+00"
+    },
+    {
+      "action": "work.create",
+      "targetType": "work",
+      "targetId": "wk_st6chr1ckma74ct7mftg",
+      "createdAt": "2026-12-03 13:20:17.321973+00"
+    },
+    {
+      "action": "work.create",
+      "targetType": "work",
+      "targetId": "wk_9h6o6h3jilhrjuqfvdk0",
+      "createdAt": "2026-12-03 13:20:17.702062+00"
+    },
+    {
+      "action": "work.create",
+      "targetType": "work",
+      "targetId": "wk_pcdhl7v8i3at6mfg30l0",
+      "createdAt": "2026-12-03 13:20:18.085624+00"
+    },
+    {
+      "action": "work.create",
+      "targetType": "work",
+      "targetId": "wk_vn288hbep08v7rh6g25g",
+      "createdAt": "2026-12-03 13:20:18.45824+00"
+    },
+    {
+      "action": "work.create",
+      "targetType": "work",
+      "targetId": "wk_84aj6lgcggkc39c60qq0",
+      "createdAt": "2026-12-03 13:20:18.823304+00"
+    },
+    {
+      "action": "work.create",
+      "targetType": "work",
+      "targetId": "wk_sgsaqsbvdlkdcp7dgkf0",
+      "createdAt": "2026-12-03 13:20:19.190051+00"
+    },
+    {
+      "action": "work.create",
+      "targetType": "work",
+      "targetId": "wk_ijrvtoheo6gsholbghg0",
+      "createdAt": "2026-12-03 13:20:19.570198+00"
+    },
+    {
+      "action": "work.create",
+      "targetType": "work",
+      "targetId": "wk_h4igl4g48vrhtia75810",
+      "createdAt": "2026-12-03 13:20:19.957048+00"
+    }
+  ],
+  "unresolvedNotReplayed": 1,
+  "changesSha256": "cbfc25ef13f2ed257294ecc95164c7e4e781bac6e522f9389938abf2eccec88f"
+}

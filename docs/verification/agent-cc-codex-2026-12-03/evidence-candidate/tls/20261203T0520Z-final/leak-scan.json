@@ -1,0 +1,19 @@
+{
+  "logs": {
+    "scannedFiles": 3,
+    "credentialHeaderMatches": 0,
+    "transferHeaderMatches": 0,
+    "accessTokenParamMatches": 0,
+    "refreshTokenParamMatches": 0,
+    "sentinelMatches": 0
+  },
+  "evidence": {
+    "scannedFiles": 32,
+    "credentialHeaderMatches": 0,
+    "transferHeaderMatches": 0,
+    "accessTokenParamMatches": 0,
+    "refreshTokenParamMatches": 0,
+    "sentinelMatches": 0
+  },
+  "result": "PASS"
+}

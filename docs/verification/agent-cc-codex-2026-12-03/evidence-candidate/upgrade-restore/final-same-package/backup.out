@@ -1,0 +1,17 @@
+暂停写入（停止 app/frontend）…
+ Container yaji-ar6-up-6f58a9-frontend-1 Stopping 
+ Container yaji-ar6-up-6f58a9-frontend-1 Stopped 
+ Container yaji-ar6-up-6f58a9-app-1 Stopping 
+ Container yaji-ar6-up-6f58a9-app-1 Stopped 
+导出 PostgreSQL…
+快照 RustFS 数据卷（短暂停止 rustfs）…
+ Container yaji-ar6-up-6f58a9-rustfs-1 Stopping 
+ Container yaji-ar6-up-6f58a9-rustfs-1 Stopped 
+恢复服务…
+写入 metadata.json…
+备份完成：/tmp/ar6/backup
+  postgres.dump       sha256:4f6d2c9a0159606732496d389a9e37de372cc899b1058c158f8d2b9391d7510a
+  rustfs-data.tar.gz  sha256:8c4bca17ff3ad7ae09bc790cb119033f7851e3f6fcde2b0cd984cf0cfdcbccda
+  migrationHead       17 0017_remote_mcp.sql
+  表计数              works=5 versions=5 issues=0 reports=0 notifications=0
+  备份含私有数据，请按运维策略加密/离机保存；密钥不在备份中。

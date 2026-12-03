@@ -14,7 +14,7 @@ func TestA08MCPGetWorkPackageTagsAndAlias(t *testing.T) {
 	fx := setupRegistrySecurityFixture(t, e, "A-08 包引用解析")
 	ctx := context.Background()
 	const cb = "http://127.0.0.1:53682/callback"
-	ownerToken, _, _ := oauthFlowScope(t, fx.owner, cb, "yaji:read yaji:publish")
+	ownerToken, _, _ := oauthFlowMCP(t, fx.owner, cb, "yaji:read yaji:publish")
 	// 追加一个已发布预发布版：@next 应命中它。
 	vNext := fx.owner.createVersion(fx.workID, "v1.1.0-rc.1", "index.html", htmlDoc("A-08 next"))
 	nextID, _ := vNext["id"].(string)
@@ -122,7 +122,7 @@ func TestA08MCPDeleteAndSlugTools(t *testing.T) {
 	e := getEnv(t)
 	owner := e.register(t, "A-08 slug 删除工具所有者")
 	const cb = "http://127.0.0.1:53682/callback"
-	ownerToken, _, _ := oauthFlowScope(t, owner, cb, "yaji:read yaji:publish")
+	ownerToken, _, _ := oauthFlowMCP(t, owner, cb, "yaji:read yaji:publish")
 	ownerName := owner.username
 	workID := owner.createWork("A-08 工具作品", "site")
 	bad, out := mcpCallTool(t, e.origin, ownerToken, "yaji_set_work_slug", map[string]any{
@@ -183,7 +183,7 @@ func TestA08MCPProtocolErrorLayering(t *testing.T) {
 	e := getEnv(t)
 	owner := e.register(t, "A-08 错误分层所有者")
 	const cb = "http://127.0.0.1:53682/callback"
-	token, _, _ := oauthFlowScope(t, owner, cb, "yaji:read yaji:publish")
+	token, _, _ := oauthFlowMCP(t, owner, cb, "yaji:read yaji:publish")
 	// 协议错误：未知工具 → JSON-RPC error，无 result。
 	status, out, _ := mcpPost(t, e.origin, token, map[string]any{
 		"jsonrpc": "2.0", "id": 1, "method": "tools/call",

@@ -4,14 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 
 	"yaji/internal/semver"
 )
 
-// originStatusResult 表示 origin 明确返回 404/410：镜像必须先停止分发并清理缓存，
-// 再把 origin 状态（与其错误码）回传给客户端。
+// originStatusResult 表示一次未被持久化为拒答的 origin 404/410（例如单文件缺失、
+// 或版本在 packument 解析后消失）：停止这次请求的分发并清理对应条目，
+// 但不推断整个作品/版本被撤销。
 type originStatusResult struct {
 	resp *originResponse
 }
@@ -21,6 +23,13 @@ var errPurgeRace = errors.New("mirror purge raced cache fill")
 
 func (e *originStatusResult) Error() string {
 	return fmt.Sprintf("origin status %d", e.resp.Status)
+}
+
+// 单次回源提交的最大重试次数（purge 或更晚判定抢先时重取）。
+const fetchAttempts = 3
+
+func retryableFetchError(err error) bool {
+	return errors.Is(err, errPurgeRace) || errors.Is(err, errStaleFetch)
 }
 
 // packumentResult 是 packument 的“表示 + 解析结果”。
@@ -52,72 +61,93 @@ func originFilePath(owner, slug, version, filePath string) string {
 // ---------- packument ----------
 
 // refreshPackument 用条件请求回源重验 packument（304 时只更新校验时间）。
-// 404/410 会清理该包全部缓存并返回 originStatusResult；网络/5xx 返回 ErrOriginUnavailable。
+//
+// 404/410 是作品级明确拒绝：先记录并持久化拒绝（即使落盘失败也在内存生效），
+// 再清理该包全部缓存并回传 origin 状态；网络等不可用返回分类错误，绝不当作拒绝。
 func (s *Server) refreshPackument(ctx context.Context, owner, slug string) (*packumentResult, error) {
 	key := packumentKey(owner, slug)
 	pkg := packageKey(owner, slug)
-	for attempt := 0; attempt < 2; attempt++ {
+	path := originPackumentPath(owner, slug)
+	for attempt := 0; attempt < fetchAttempts; attempt++ {
 		epoch := s.beginFetch(pkg)
 		cached, hasCached := s.cache.Get(key)
 		inm := ""
 		if hasCached {
 			inm = cached.ETag
 		}
-		resp, err := s.origin.get(ctx, originPackumentPath(owner, slug), nil, inm)
+		resp, err := s.origin.get(ctx, path, nil, inm)
 		if err != nil {
 			return nil, err
 		}
-		if resp.Status == 304 {
+		if resp.Status == http.StatusNotModified {
 			if hasCached {
-				// 304 + purge 竞态：不能把旧表示重新 Touch 成新代次。
-				if s.purgeEpochFor(pkg) != epoch {
+				newEpoch, aerr := s.allowPackument(epoch, pkg)
+				if errors.Is(aerr, errStaleFetch) {
 					continue
 				}
-				if err := s.withPurgeEpoch(pkg, epoch, func() error {
-					return s.cache.Touch(key, s.now())
+				if aerr != nil {
+					return nil, aerr
+				}
+				if err := s.withFetchEpoch(pkg, newEpoch, func() error {
+					return s.cache.Validate(key, s.now())
 				}); err != nil {
-					if errors.Is(err, errPurgeRace) {
+					if retryableFetchError(err) {
 						continue
 					}
 					return nil, err
 				}
-				doc, derr := s.packumentDocFromEntry(cached)
+				current, ok := s.cache.Get(key)
+				if !ok {
+					continue
+				}
+				doc, derr := s.packumentDocFromEntry(current)
 				if derr != nil {
 					return nil, derr
 				}
-				return &packumentResult{entry: cached, doc: doc}, nil
+				return &packumentResult{entry: current, doc: doc}, nil
 			}
 			// 没有本地表示却收到 304（异常 origin）：退回无条件请求，再按状态处理。
-			resp, err = s.origin.get(ctx, originPackumentPath(owner, slug), nil, "")
+			resp, err = s.origin.get(ctx, path, nil, "")
 			if err != nil {
 				return nil, err
 			}
-			if resp.Status == 304 {
+			if resp.Status == http.StatusNotModified {
 				return nil, fmt.Errorf("%w: 无条件请求仍返回 304", errUpstreamPayload)
 			}
 		}
 		switch resp.Status {
-		case 200:
-			pr, serr := s.storePackument(key, pkg, epoch, resp)
-			if errors.Is(serr, errPurgeRace) {
+		case http.StatusOK:
+			doc, perr := parsePackument(resp.Body)
+			if perr != nil {
+				return nil, perr
+			}
+			newEpoch, aerr := s.allowPackument(epoch, pkg)
+			if errors.Is(aerr, errStaleFetch) {
+				continue
+			}
+			if aerr != nil {
+				return nil, aerr
+			}
+			pr, serr := s.storePackument(key, pkg, newEpoch, doc, resp)
+			if retryableFetchError(serr) {
 				continue
 			}
 			return pr, serr
-		case 404, 410:
+		case http.StatusNotFound, http.StatusGone:
+			rec := s.recordRefusal(&epoch, refusalScopeWork, pkg, "", resp)
 			s.purgePackageQuiet(pkg)
-			return nil, &originStatusResult{resp: resp}
+			return nil, newRefusalError(rec)
+		case http.StatusForbidden:
+			// packument 不属于字节分发；出现 403 说明 origin 行为不符合契约。
+			return nil, errOriginDegraded
 		default:
-			return nil, errOriginUnavailable()
+			return nil, errOriginDegraded
 		}
 	}
-	return nil, errPurgeRace
+	return nil, errStaleFetch
 }
 
-func (s *Server) storePackument(key, pkg string, epoch uint64, resp *originResponse) (*packumentResult, error) {
-	doc, err := parsePackument(resp.Body)
-	if err != nil {
-		return nil, err
-	}
+func (s *Server) storePackument(key, pkg string, epoch fetchEpoch, doc *packumentDoc, resp *originResponse) (*packumentResult, error) {
 	entry := Entry{
 		Key:         key,
 		Kind:        KindPackument,
@@ -126,12 +156,14 @@ func (s *Server) storePackument(key, pkg string, epoch uint64, resp *originRespo
 		ETag:        resp.ETag,
 		Header:      resp.Header,
 	}
-	if err := s.withPurgeEpoch(pkg, epoch, func() error {
+	if err := s.withFetchEpoch(pkg, epoch, func() error {
 		return s.cache.Put(entry, resp.Body)
 	}); err != nil {
 		return nil, err
 	}
 	stored, _ := s.cache.Get(key)
+	// 撤回/下架版本：清掉版本缓存与判定进度；重新出现时必须重新确认。
+	s.forgetVersionsNotIn(pkg, doc.versionSet())
 	s.purgeVersionsNotIn(pkg, doc.versionSet())
 	return &packumentResult{entry: stored, doc: doc}, nil
 }
@@ -153,77 +185,112 @@ func (s *Server) packumentDocFromEntry(e Entry) (*packumentDoc, error) {
 // ---------- manifest ----------
 
 // refreshManifest 回源重验某个精确版本的 manifest，并交叉校验 packument 的 dist 摘要。
+//
+// 404/410 是该版本的明确拒绝（只停止该版本字节，不影响 packument 与其他版本）；
+// 403 download_disabled 是作品级字节拒绝（停止该作品所有版本字节，保留 packument）。
 func (s *Server) refreshManifest(ctx context.Context, owner, slug, canonical string, expectedDist *distView) (Entry, error) {
 	pkg := packageKey(owner, slug)
-	epoch := s.beginFetch(pkg)
 	key := manifestKey(pkg, canonical)
-	cached, hasCached := s.cache.Get(key)
-	inm := ""
-	if hasCached {
-		inm = cached.ETag
-	}
-	resp, err := s.origin.get(ctx, originManifestPath(owner, slug, canonical), nil, inm)
-	if err != nil {
-		return Entry{}, err
-	}
-	if resp.Status == 304 {
-		if !hasCached {
-			resp, err = s.origin.get(ctx, originManifestPath(owner, slug, canonical), nil, "")
+	path := originManifestPath(owner, slug, canonical)
+	for attempt := 0; attempt < fetchAttempts; attempt++ {
+		epoch := s.beginFetch(pkg)
+		cached, hasCached := s.cache.Get(key)
+		manifestUsable := hasCached && cached.Manifest != nil && sameVersion(cached.Manifest.Version, canonical)
+		inm := ""
+		if manifestUsable {
+			inm = cached.ETag
+		}
+		resp, err := s.origin.get(ctx, path, nil, inm)
+		if err != nil {
+			return Entry{}, err
+		}
+		if resp.Status == http.StatusNotModified {
+			if manifestUsable {
+				newEpoch, aerr := s.allowVersion(epoch, pkg, canonical)
+				if errors.Is(aerr, errStaleFetch) {
+					continue
+				}
+				if aerr != nil {
+					return Entry{}, aerr
+				}
+				if err := s.withFetchEpoch(pkg, newEpoch, func() error {
+					return s.cache.Validate(key, s.now())
+				}); err != nil {
+					if retryableFetchError(err) {
+						continue
+					}
+					return Entry{}, err
+				}
+				e, ok := s.cache.Get(key)
+				if !ok {
+					continue
+				}
+				return e, nil
+			}
+			resp, err = s.origin.get(ctx, path, nil, "")
 			if err != nil {
 				return Entry{}, err
 			}
-			if resp.Status == 200 {
-				return s.storeManifest(key, pkg, epoch, canonical, expectedDist, resp)
+			if resp.Status == http.StatusNotModified {
+				return Entry{}, fmt.Errorf("%w: 无条件请求仍返回 304", errUpstreamPayload)
 			}
-		} else {
-			if err := s.withPurgeEpoch(pkg, epoch, func() error { return s.cache.Touch(key, s.now()) }); err != nil {
-				if errors.Is(err, errPurgeRace) {
-					return Entry{}, err
+		}
+		switch resp.Status {
+		case http.StatusOK:
+			info, perr := parseManifest(resp.Body)
+			if perr != nil {
+				return Entry{}, perr
+			}
+			if !sameVersion(info.Version, canonical) {
+				return Entry{}, fmt.Errorf("%w: manifest 版本 %q 与请求版本 %q 不一致", errUpstreamPayload, info.Version, canonical)
+			}
+			if expectedDist != nil && expectedDist.SHA256 != "" && info.DistSHA256 != "" && info.DistSHA256 != expectedDist.SHA256 {
+				s.purgeVersionQuiet(pkg, canonical)
+				return Entry{}, errIntegrityError()
+			}
+			newEpoch, aerr := s.allowVersion(epoch, pkg, canonical)
+			if errors.Is(aerr, errStaleFetch) {
+				continue
+			}
+			if aerr != nil {
+				return Entry{}, aerr
+			}
+			entry := Entry{
+				Key:         key,
+				Kind:        KindManifest,
+				Package:     pkg,
+				Version:     canonical,
+				ContentType: contentTypeOr(resp, "application/json; charset=utf-8"),
+				ETag:        resp.ETag,
+				Header:      resp.Header,
+				Manifest:    info,
+			}
+			if err := s.withFetchEpoch(pkg, newEpoch, func() error {
+				return s.cache.Put(entry, resp.Body)
+			}); err != nil {
+				if retryableFetchError(err) {
+					continue
 				}
-				s.logger.Warn("更新 manifest 校验时间失败", "package", pkg, "version", canonical, "error", err)
+				return Entry{}, err
 			}
-			e, _ := s.cache.Get(key)
-			return e, nil
+			stored, _ := s.cache.Get(key)
+			return stored, nil
+		case http.StatusNotFound, http.StatusGone:
+			rec := s.recordRefusal(&epoch, refusalScopeVersion, pkg, canonical, resp)
+			s.purgeVersionQuiet(pkg, canonical)
+			return Entry{}, newRefusalError(rec)
+		case http.StatusForbidden:
+			if resp.authorizationRefused() {
+				rec := s.recordRefusal(&epoch, refusalScopeBytes, pkg, "", resp)
+				s.purgePackageBytesQuiet(pkg)
+				return Entry{}, newRefusalError(rec)
+			}
+			return Entry{}, errOriginDegraded
+		default:
+			return Entry{}, errOriginDegraded
 		}
 	}
-	switch resp.Status {
-	case 200:
-		return s.storeManifest(key, pkg, epoch, canonical, expectedDist, resp)
-	case 404, 410:
-		s.purgeVersionQuiet(pkg, canonical)
-		return Entry{}, &originStatusResult{resp: resp}
-	default:
-		return Entry{}, errOriginUnavailable()
-	}
-}
-
-func (s *Server) storeManifest(key, pkg string, epoch uint64, canonical string, expectedDist *distView, resp *originResponse) (Entry, error) {
-	info, err := parseManifest(resp.Body)
-	if err != nil {
-		return Entry{}, err
-	}
-	if !sameVersion(info.Version, canonical) {
-		return Entry{}, fmt.Errorf("%w: manifest 版本 %q 与请求版本 %q 不一致", errUpstreamPayload, info.Version, canonical)
-	}
-	if expectedDist != nil && expectedDist.SHA256 != "" && info.DistSHA256 != "" && info.DistSHA256 != expectedDist.SHA256 {
-		s.purgeVersionQuiet(pkg, canonical)
-		return Entry{}, errIntegrityError()
-	}
-	entry := Entry{
-		Key:         key,
-		Kind:        KindManifest,
-		Package:     pkg,
-		Version:     canonical,
-		ContentType: contentTypeOr(resp, "application/json; charset=utf-8"),
-		ETag:        resp.ETag,
-		Header:      resp.Header,
-		Manifest:    info,
-	}
-	if err := s.withPurgeEpoch(pkg, epoch, func() error { return s.cache.Put(entry, resp.Body) }); err != nil {
-		return Entry{}, err
-	}
-	stored, _ := s.cache.Get(key)
-	return stored, nil
+	return Entry{}, errStaleFetch
 }
 
 // sameVersion 比较两个版本标识（优先按 SemVer 规范化比较）。
@@ -239,6 +306,9 @@ func sameVersion(a, b string) bool {
 // ---------- dist / files（版本作用域字节） ----------
 
 // refreshVersionBlob 回源获取并校验 dist 或文件字节，校验失败绝不写入缓存。
+//
+// 单文件/单对象 404 不等于整版撤销：只清理该条目并回传 404，不记录版本拒绝；
+// 403 download_disabled 才是作品级字节拒绝。
 func (s *Server) refreshVersionBlob(ctx context.Context, kind, owner, slug, canonical, filePath string, expected manifestFile) (Entry, error) {
 	pkg := packageKey(owner, slug)
 	var key, originPath string
@@ -253,53 +323,86 @@ func (s *Server) refreshVersionBlob(ctx context.Context, kind, owner, slug, cano
 		return Entry{}, fmt.Errorf("未知字节类型 %q", kind)
 	}
 
-	epoch := s.beginFetch(pkg)
-	cached, hasCached := s.cache.Get(key)
-	inm := ""
-	if hasCached && cached.SHA256 == expected.SHA256 {
-		inm = cached.ETag
-	}
-	resp, err := s.origin.get(ctx, originPath, nil, inm)
-	if err != nil {
-		return Entry{}, err
-	}
-	if resp.Status == 304 {
-		if hasCached && cached.SHA256 == expected.SHA256 {
-			if err := s.withPurgeEpoch(pkg, epoch, func() error { return s.cache.Touch(key, s.now()) }); err != nil {
-				if errors.Is(err, errPurgeRace) {
-					return Entry{}, err
-				}
-				s.logger.Warn("更新字节缓存校验时间失败", "package", pkg, "version", canonical, "error", err)
-			}
-			e, _ := s.cache.Get(key)
-			return e, nil
+	for attempt := 0; attempt < fetchAttempts; attempt++ {
+		epoch := s.beginFetch(pkg)
+		cached, hasCached := s.cache.Get(key)
+		inm := ""
+		if hasCached && expected.SHA256 != "" && cached.SHA256 == expected.SHA256 {
+			inm = cached.ETag
 		}
-		resp, err = s.origin.get(ctx, originPath, nil, "")
+		resp, err := s.origin.get(ctx, originPath, nil, inm)
 		if err != nil {
 			return Entry{}, err
 		}
+		if resp.Status == http.StatusNotModified {
+			if hasCached && expected.SHA256 != "" && cached.SHA256 == expected.SHA256 {
+				newEpoch, aerr := s.allowVersion(epoch, pkg, canonical)
+				if errors.Is(aerr, errStaleFetch) {
+					continue
+				}
+				if aerr != nil {
+					return Entry{}, aerr
+				}
+				if err := s.withFetchEpoch(pkg, newEpoch, func() error {
+					return s.cache.Validate(key, s.now())
+				}); err != nil {
+					if retryableFetchError(err) {
+						continue
+					}
+					return Entry{}, err
+				}
+				e, ok := s.cache.Get(key)
+				if !ok {
+					continue
+				}
+				return e, nil
+			}
+			resp, err = s.origin.get(ctx, originPath, nil, "")
+			if err != nil {
+				return Entry{}, err
+			}
+			if resp.Status == http.StatusNotModified {
+				return Entry{}, fmt.Errorf("%w: 无条件请求仍返回 304", errUpstreamPayload)
+			}
+		}
+		switch resp.Status {
+		case http.StatusOK:
+			actual := sha256Hex(resp.Body)
+			if expected.SHA256 != "" && actual != expected.SHA256 {
+				_, _ = s.cache.Delete(key)
+				return Entry{}, errIntegrityError()
+			}
+			if expected.Size > 0 && int64(len(resp.Body)) != expected.Size {
+				_, _ = s.cache.Delete(key)
+				return Entry{}, errIntegrityError()
+			}
+			newEpoch, aerr := s.allowVersion(epoch, pkg, canonical)
+			if errors.Is(aerr, errStaleFetch) {
+				continue
+			}
+			if aerr != nil {
+				return Entry{}, aerr
+			}
+			return s.storeVersionBlob(key, kind, pkg, newEpoch, canonical, filePath, actual, resp)
+		case http.StatusNotFound, http.StatusGone:
+			// 单对象缺失：不回退旧字节，但不推断整版撤销。
+			_, _ = s.cache.Delete(key)
+			return Entry{}, &originStatusResult{resp: resp}
+		case http.StatusForbidden:
+			if resp.authorizationRefused() {
+				rec := s.recordRefusal(&epoch, refusalScopeBytes, pkg, "", resp)
+				s.purgePackageBytesQuiet(pkg)
+				return Entry{}, newRefusalError(rec)
+			}
+			return Entry{}, errOriginDegraded
+		default:
+			return Entry{}, errOriginDegraded
+		}
 	}
-	switch resp.Status {
-	case 200:
-		return s.storeVersionBlob(key, kind, pkg, epoch, canonical, filePath, expected, resp)
-	case 404, 410:
-		s.purgeVersionQuiet(pkg, canonical)
-		return Entry{}, &originStatusResult{resp: resp}
-	default:
-		return Entry{}, errOriginUnavailable()
-	}
+	return Entry{}, errStaleFetch
 }
 
-func (s *Server) storeVersionBlob(key, kind, pkg string, epoch uint64, canonical, filePath string, expected manifestFile, resp *originResponse) (Entry, error) {
-	actual := sha256Hex(resp.Body)
-	if expected.SHA256 != "" && actual != expected.SHA256 {
-		_, _ = s.cache.Delete(key)
-		return Entry{}, errIntegrityError()
-	}
-	if expected.Size > 0 && int64(len(resp.Body)) != expected.Size {
-		_, _ = s.cache.Delete(key)
-		return Entry{}, errIntegrityError()
-	}
+func (s *Server) storeVersionBlob(key, kind, pkg string, epoch fetchEpoch, canonical, filePath, actual string, resp *originResponse) (Entry, error) {
 	contentType := contentTypeOr(resp, "")
 	if contentType == "" {
 		if kind == KindDist {
@@ -319,7 +422,7 @@ func (s *Server) storeVersionBlob(key, kind, pkg string, epoch uint64, canonical
 		Header:      resp.Header,
 		SHA256:      actual,
 	}
-	if err := s.withPurgeEpoch(pkg, epoch, func() error { return s.cache.Put(entry, resp.Body) }); err != nil {
+	if err := s.withFetchEpoch(pkg, epoch, func() error { return s.cache.Put(entry, resp.Body) }); err != nil {
 		return Entry{}, err
 	}
 	stored, _ := s.cache.Get(key)
@@ -339,17 +442,17 @@ func (s *Server) refreshRawEntry(ctx context.Context, key, kind, originPath stri
 	if err != nil {
 		return Entry{}, err
 	}
-	if resp.Status == 304 {
+	if resp.Status == http.StatusNotModified {
 		if !hasCached {
 			resp, err = s.origin.get(ctx, originPath, query, "")
 			if err != nil {
 				return Entry{}, err
 			}
-			if resp.Status == 304 {
+			if resp.Status == http.StatusNotModified {
 				return Entry{}, fmt.Errorf("%w: 无条件请求仍返回 304", errUpstreamPayload)
 			}
 		} else {
-			if err := s.cache.Touch(key, s.now()); err != nil {
+			if err := s.cache.Validate(key, s.now()); err != nil {
 				s.logger.Warn("更新元数据缓存校验时间失败", "kind", kind, "error", err)
 			}
 			e, _ := s.cache.Get(key)
@@ -357,7 +460,7 @@ func (s *Server) refreshRawEntry(ctx context.Context, key, kind, originPath stri
 		}
 	}
 	switch resp.Status {
-	case 200:
+	case http.StatusOK:
 		entry := Entry{
 			Key:         key,
 			Kind:        kind,
@@ -370,22 +473,31 @@ func (s *Server) refreshRawEntry(ctx context.Context, key, kind, originPath stri
 		}
 		stored, _ := s.cache.Get(key)
 		return stored, nil
-	case 404, 410:
+	case http.StatusNotFound, http.StatusGone:
 		_, _ = s.cache.Delete(key)
 		return Entry{}, &originStatusResult{resp: resp}
 	default:
-		return Entry{}, errOriginUnavailable()
+		return Entry{}, errOriginDegraded
 	}
 }
 
 // ---------- 缓存清理 ----------
 
+// removeEntries 删除满足条件的缓存条目；测试可注入清理失败。
+func (s *Server) removeEntries(match func(Entry) bool) (int, error) {
+	remove := s.removeCacheEntries
+	if remove == nil {
+		remove = s.cache.DeleteMatching
+	}
+	return remove(match)
+}
+
 func (s *Server) purgePackageQuiet(pkg string) {
 	s.beginPurge(pkg)
-	n, err := s.cache.PurgePackage(pkg)
+	n, err := s.removeEntries(func(e Entry) bool { return e.Package != "" && e.Package == pkg })
 	s.endPurge(pkg)
 	if err != nil {
-		s.logger.Error("清理包缓存失败", "package", pkg, "error", err)
+		s.logger.Error("清理包缓存失败，拒绝保持生效", "package", pkg, "error", err)
 		return
 	}
 	if n > 0 {
@@ -393,12 +505,47 @@ func (s *Server) purgePackageQuiet(pkg string) {
 	}
 }
 
-func (s *Server) purgeVersionQuiet(pkg, version string) {
+// purgePackageBytesQuiet 删除作品全部版本字节（manifest/dist/files），保留 packument。
+func (s *Server) purgePackageBytesQuiet(pkg string) {
 	s.beginPurge(pkg)
-	n, err := s.cache.PurgeVersion(pkg, version)
+	n, err := s.removeEntries(func(e Entry) bool {
+		if e.Package != pkg {
+			return false
+		}
+		switch e.Kind {
+		case KindManifest, KindDist, KindFile:
+			return true
+		default:
+			return false
+		}
+	})
 	s.endPurge(pkg)
 	if err != nil {
-		s.logger.Error("清理版本缓存失败", "package", pkg, "version", version, "error", err)
+		s.logger.Error("清理作品字节缓存失败，分发拒绝保持生效", "package", pkg, "error", err)
+		return
+	}
+	if n > 0 {
+		s.logger.Info("origin 已关闭匿名分发，镜像停止该作品所有版本字节但保留 packument",
+			"package", pkg, "entries", n)
+	}
+}
+
+func (s *Server) purgeVersionQuiet(pkg, version string) {
+	s.beginPurge(pkg)
+	n, err := s.removeEntries(func(e Entry) bool {
+		if e.Package != pkg || e.Version != version {
+			return false
+		}
+		switch e.Kind {
+		case KindManifest, KindDist, KindFile:
+			return true
+		default:
+			return false
+		}
+	})
+	s.endPurge(pkg)
+	if err != nil {
+		s.logger.Error("清理版本缓存失败，拒绝保持生效", "package", pkg, "version", version, "error", err)
 		return
 	}
 	if n > 0 {
@@ -408,7 +555,7 @@ func (s *Server) purgeVersionQuiet(pkg, version string) {
 
 // purgeVersionsNotIn 删除 origin 已不再公开的版本（撤回/下架/删除）。
 func (s *Server) purgeVersionsNotIn(pkg string, keep map[string]struct{}) {
-	var staleKeys []string
+	stale := map[string]struct{}{}
 	for _, e := range s.cache.Entries() {
 		if e.Package != pkg || e.Version == "" {
 			continue
@@ -419,15 +566,15 @@ func (s *Server) purgeVersionsNotIn(pkg string, keep map[string]struct{}) {
 			continue
 		}
 		if _, ok := keep[e.Version]; !ok {
-			staleKeys = append(staleKeys, e.Key)
+			stale[e.Key] = struct{}{}
 		}
 	}
-	if len(staleKeys) == 0 {
+	if len(stale) == 0 {
 		return
 	}
 	s.beginPurge(pkg)
 	defer s.endPurge(pkg)
-	if n, err := s.cache.Delete(staleKeys...); err != nil {
+	if n, err := s.removeEntries(func(e Entry) bool { _, ok := stale[e.Key]; return ok }); err != nil {
 		s.logger.Error("清理过期版本缓存失败", "package", pkg, "error", err)
 	} else if n > 0 {
 		s.logger.Info("清理 origin 已不再公开的版本缓存", "package", pkg, "entries", n)
@@ -453,7 +600,7 @@ func contentTypeOr(resp *originResponse, fallback string) string {
 
 // logFetchError 记录非预期回源错误（不含访客身份与请求头）。
 func (s *Server) logFetchError(scope string, err error) {
-	if errors.Is(err, ErrOriginUnavailable) || errors.Is(err, errUpstreamPayload) {
+	if errors.Is(err, ErrOriginUnavailable) || errors.Is(err, errOriginDegraded) || errors.Is(err, errUpstreamPayload) {
 		s.logger.Warn("镜像回源不可用或数据不合约", "scope", scope, "error", err)
 		return
 	}

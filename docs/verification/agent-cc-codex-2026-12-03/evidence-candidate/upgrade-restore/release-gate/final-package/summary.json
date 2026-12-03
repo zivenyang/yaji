@@ -1,0 +1,38 @@
+{
+  "schema": "yaji-release-summary/v1",
+  "version": "0.2.0-rc.20261203",
+  "arch": "linux/arm64",
+  "buildMode": "build",
+  "gitCommit": "0755d40c2d6137859889929260f4b6770e6ca93b",
+  "gitDirty": 0,
+  "builtAt": "2026-12-03T07:06:17Z",
+  "composeSha256": "6c111cfe5c208231a228ef5b8a66e1e202028fde92ad374a2060d2545759ed03",
+  "archiveFile": "yaji-release-0.2.0-rc.20261203-arm64.tar.gz",
+  "archiveSha256": "a3ccfafa4bd9d99fb916a7411e0b05be8b2a489e5ccb5757e2f89cb44de84299",
+  "packageSha256SumsSha256": "0421b6f6c8e5830008d78254e66678ec5b34cca73f7ef7048cfe37962395ebff",
+  "imagesSbomSha256": "aabe475865e2b34a1c162e4df5c7c4f88f28420a00e0f675b1e1534a675e6d82",
+  "images": [
+    {
+      "role": "yaji-app",
+      "image": "yaji-app:0.2.0-rc.20261203",
+      "imageId": "sha256:103fdfa2a9cae571dff6f94fec145b44cd8c31c7802a1c7876feec696bb62a7f"
+    },
+    {
+      "role": "yaji-frontend",
+      "image": "yaji-frontend:0.2.0-rc.20261203",
+      "imageId": "sha256:673546d0f9760312ad79f97e08db5f562d9c4ef7b954a2fa162958b8bbee15ba"
+    },
+    {
+      "role": "runtime-db",
+      "image": "postgres:16-alpine@sha256:f4610795587492cd4fb887c2dc3de301b813278bb6f616992061141b5f15ac36",
+      "imageId": "sha256:c54a696c68013b2f8f42f479e00a2b6ad24c5ef10ee31cdfb8972cec3dad7eb7"
+    },
+    {
+      "role": "runtime-object-store",
+      "image": "rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c",
+      "imageId": "sha256:76e467ade73b068c8ff814d870c37e6e4d704c95f9b40e7edca4d0ef06d458c1"
+    }
+  ],
+  "layoutOnly": 0,
+  "hasImagesTarGz": true
+}

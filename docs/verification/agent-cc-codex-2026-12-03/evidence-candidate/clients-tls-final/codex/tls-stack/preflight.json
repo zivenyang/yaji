@@ -1,0 +1,42 @@
+{
+  "client": "codex",
+  "tlsOrigin": "https://127.0.0.1:53228",
+  "tlsHost": "127.0.0.1",
+  "tlsPort": 53228,
+  "scheme": "https",
+  "caTrustMode": "cafile",
+  "caTrustEnv": [
+    "SSL_CERT_FILE",
+    "NODE_EXTRA_CA_CERTS",
+    "CODEX_CA_CERTIFICATE",
+    "CURL_CA_BUNDLE",
+    "REQUESTS_CA_BUNDLE"
+  ],
+  "systemTrustStoreModified": false,
+  "tlsVerificationDisabled": false,
+  "generatedAt": "2026-12-03T09:13:38Z",
+  "caSha256": "08d6a05932a36ebcf2f5e8c8a6a71e80d9d71f400ecba485650889f8fa56f94d",
+  "caCertBlockCount": 1,
+  "handshake": {
+    "ok": true,
+    "tlsVersion": "TLSv1.3",
+    "cipher": "TLS_AES_256_GCM_SHA384",
+    "serverCertificateVerified": true,
+    "subjectAltName": [
+      "127.0.0.1",
+      "127.0.0.1"
+    ],
+    "notAfter": "Jan  2 09:13:22 2027 GMT"
+  },
+  "systemRootsVerification": {
+    "verified": false,
+    "expected": true,
+    "verifyMessage": "unable to get local issuer certificate"
+  },
+  "plaintextProbe": {
+    "attempted": true,
+    "plaintextStatus": 400,
+    "plaintextRejected": true
+  },
+  "preflightPass": true
+}

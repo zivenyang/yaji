@@ -23,7 +23,7 @@ func TestAgentAuthenticatedTransfer(t *testing.T) {
 	owner := e.register(t, "私有传输维护者")
 	other := e.register(t, "无权使用者")
 	const cb = "http://127.0.0.1:53682/callback"
-	issuer, _, issuerClient := oauthFlowScope(t, owner, cb, "yaji:read yaji:social yaji:publish")
+	issuer, _, issuerClient := oauthFlowMCP(t, owner, cb, "yaji:read yaji:social yaji:publish")
 	carrier, _, carrierClient := oauthFlowScope(t, owner, cb, "yaji:read yaji:publish")
 	readOnly, _, _ := oauthFlowScope(t, owner, cb, "yaji:read")
 	outsider, _, _ := oauthFlowScope(t, other, cb, "yaji:read yaji:social yaji:publish")

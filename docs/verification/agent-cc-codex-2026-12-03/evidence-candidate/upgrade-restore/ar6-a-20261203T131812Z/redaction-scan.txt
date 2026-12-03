@@ -1,0 +1,2 @@
+secretValuesScanned=15
+filesWithSecretValue=0

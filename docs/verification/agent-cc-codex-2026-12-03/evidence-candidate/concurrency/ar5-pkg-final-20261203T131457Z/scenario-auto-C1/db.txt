@@ -1,0 +1,12 @@
+
+### read outbox-iss_uh1262muqv63vv95a2c0 rc=125 at=2026-12-03T13:15:05Z
+--sql--
+select user_id, status, attempts, dedupe_key from notification_outbox where issue_id='iss_uh1262muqv63vv95a2c0' and type='issue_closed' order by user_id
+--out--
+
+--err--
+unknown shorthand flag: 'T' in -T
+
+Usage:  docker exec [OPTIONS] CONTAINER COMMAND [ARG...]
+
+Run 'docker exec --help' for more information

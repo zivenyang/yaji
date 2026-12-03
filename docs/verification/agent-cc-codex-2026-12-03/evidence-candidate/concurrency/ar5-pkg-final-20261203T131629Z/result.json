@@ -1,0 +1,1180 @@
+{
+  "result": {
+    "runId": "ar5-pkg-final-20261203T131629Z",
+    "status": "PASS",
+    "pass": 195,
+    "fail": 0,
+    "findings": [],
+    "checks": 195,
+    "abortReason": null,
+    "startedAt": "2026-12-03T13:16:29Z",
+    "finishedAt": "2026-12-03T13:17:24Z",
+    "gitHead": "acee7b8e1cce692f7e7c537a6bbf78689f88fbfa",
+    "branch": "candidate/remote-mcp-20261203",
+    "evidenceDir": "/Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/concurrency/ar5-pkg-final-20261203T131629Z",
+    "phaseAutoExit": "0",
+    "phaseManualExit": "0",
+    "yajidDeadlockLogHits": "0",
+    "postgresDeadlockLogHits": "0",
+    "scope": "full",
+    "stackMode": "package",
+    "packageVersion": "0.2.0-rc2.20261203",
+    "packageArchiveSha256": "f9f0d4f5ad81ea6def32b1df3677ae8b294c00ab66a0c9a436902cfb0abac4af",
+    "packageGitCommit": "acee7b8e1cce692f7e7c537a6bbf78689f88fbfa",
+    "migrationHead": "19",
+    "appImageId": "sha256:9c9015112f89d4c0dbfc114d157c2edcc23bf767613cbbf4d0d73a572e4f7cb8",
+    "frontendImageId": "sha256:805dabc44dcd79ef2c85a2c5bf330fc25973bd84959a221df41f8aad523e7100",
+    "notes": [
+      "NOTE  A1  A1 分支覆盖 publishStatus=[409, 200, 409, 200]（200=发布先于归档；409=归档先提交，版本保持 ready）",
+      "NOTE  E3  E3 NOTE：MCP 操作摘要的 objectId 对部分工具取 operationId（无 work/version/issue 引用）；这类操作在冲突/按 ID 查询时按 fail-closed 不披露旧结果与 originalOperationId（已断言），有目标引用的 create_work 正控仍可披露（已断言）。",
+      "NOTE  D2  D2 分支覆盖 approveHttp/approvalStatus=['200/consumed', '409/cancelled', '409/cancelled', '200/consumed']"
+    ]
+  },
+  "groups": [
+    {
+      "group": "A1",
+      "desc": "A1 并发发布 vs 归档",
+      "pass": 10,
+      "fail": 0
+    },
+    {
+      "group": "A2",
+      "desc": "A2 并发撤回 vs 发布",
+      "pass": 9,
+      "fail": 0
+    },
+    {
+      "group": "A3",
+      "desc": "A3 并发下架(作品) vs 发布",
+      "pass": 6,
+      "fail": 0
+    },
+    {
+      "group": "A4",
+      "desc": "A4 并发下架(版本隔离) vs 撤回",
+      "pass": 12,
+      "fail": 0
+    },
+    {
+      "group": "A5",
+      "desc": "A5 并发下架 vs 消费(Issue resolve)",
+      "pass": 9,
+      "fail": 0
+    },
+    {
+      "group": "A6",
+      "desc": "A6 并发归档 vs 消费(Issue resolve)",
+      "pass": 9,
+      "fail": 0
+    },
+    {
+      "group": "B1",
+      "desc": "B1 幂等同键同参并发",
+      "pass": 4,
+      "fail": 0
+    },
+    {
+      "group": "B2",
+      "desc": "B2 幂等同键异参并发",
+      "pass": 3,
+      "fail": 0
+    },
+    {
+      "group": "B3",
+      "desc": "B3 类型化 outcome 与并发消费",
+      "pass": 6,
+      "fail": 0
+    },
+    {
+      "group": "C1",
+      "desc": "C1 outbox 多接收人去重",
+      "pass": 4,
+      "fail": 0
+    },
+    {
+      "group": "C2",
+      "desc": "C2 outbox 投递失败重试/业务不回滚",
+      "pass": 4,
+      "fail": 0
+    },
+    {
+      "group": "D1",
+      "desc": "D1 类型化 pending_approval 与消费",
+      "pass": 5,
+      "fail": 0
+    },
+    {
+      "group": "D2",
+      "desc": "D2 并发批准 vs 归档撤销",
+      "pass": 12,
+      "fail": 0
+    },
+    {
+      "group": "D3",
+      "desc": "D3 撤销后批准不复活（确定性）",
+      "pass": 2,
+      "fail": 0
+    },
+    {
+      "group": "D4",
+      "desc": "D4 并发首次公开重复 pending 审批",
+      "pass": 4,
+      "fail": 0
+    },
+    {
+      "group": "D5",
+      "desc": "D5 并发批准 vs 转私撤销",
+      "pass": 12,
+      "fail": 0
+    },
+    {
+      "group": "D6",
+      "desc": "D6 过期审批拒绝且不复活",
+      "pass": 2,
+      "fail": 0
+    },
+    {
+      "group": "D7",
+      "desc": "D7 MCP 类型化 outcome",
+      "pass": 2,
+      "fail": 0
+    },
+    {
+      "group": "E1",
+      "desc": "E1 HTTP 混合 PATCH vs 归档/撤回（原子/类型化冲突）",
+      "pass": 15,
+      "fail": 0
+    },
+    {
+      "group": "E2",
+      "desc": "E2 MCP resolve vs 归档/撤回",
+      "pass": 10,
+      "fail": 0
+    },
+    {
+      "group": "E3",
+      "desc": "E3 MCP 同工具同键同参/异参 + 披露负控",
+      "pass": 8,
+      "fail": 0
+    },
+    {
+      "group": "E4",
+      "desc": "E4 失权后操作查询/重放/冲突负控",
+      "pass": 7,
+      "fail": 0
+    },
+    {
+      "group": "E5",
+      "desc": "E5 通知投递可见性复核与重试",
+      "pass": 9,
+      "fail": 0
+    },
+    {
+      "group": "PHASE",
+      "desc": "阶段生命周期证据",
+      "pass": 2,
+      "fail": 0
+    },
+    {
+      "group": "PKG",
+      "desc": "实际解包发行镜像包栈绑定（image/SHA/head/TLS）",
+      "pass": 6,
+      "fail": 0
+    },
+    {
+      "group": "CLEANUP",
+      "desc": "隔离 project 残留核对",
+      "pass": 1,
+      "fail": 0
+    },
+    {
+      "group": "SEC",
+      "desc": "证据脱敏/泄漏审计",
+      "pass": 2,
+      "fail": 0
+    },
+    {
+      "group": "WORKTREE",
+      "desc": "工作树/产品代码未改动",
+      "pass": 2,
+      "fail": 0
+    }
+  ],
+  "checks": [
+    {
+      "status": "PASS",
+      "id": "PKG-STACK-UP",
+      "desc": "外部包栈 TLS 入口 healthz=200（project=yaji-gapkg-c734217a）"
+    },
+    {
+      "status": "PASS",
+      "id": "PKG-INSTANCE",
+      "desc": "包栈实例 ID 校验通过（yaji-gapkg-c734217a）"
+    },
+    {
+      "status": "PASS",
+      "id": "PKG-HEAD",
+      "desc": "包栈迁移 head=19（0019_notification_suppression.sql）"
+    },
+    {
+      "status": "PASS",
+      "id": "PKG-IMAGE-APP",
+      "desc": "实际运行 app 镜像 ID 与清单一致（sha256:9c9015112f89d4c0dbfc114d157c2edcc23bf767613cbbf4d0d73a572e4f7cb8）"
+    },
+    {
+      "status": "PASS",
+      "id": "PKG-IMAGE-FRONTEND",
+      "desc": "实际运行 frontend 镜像 ID 与清单一致（sha256:805dabc44dcd79ef2c85a2c5bf330fc25973bd84959a221df41f8aad523e7100）"
+    },
+    {
+      "status": "PASS",
+      "id": "PKG-TLS-CA",
+      "desc": "TLS 入口使用 GA_CA_CERT 校验证书（caSha256=736625791d7556b2…）"
+    },
+    {
+      "status": "PASS",
+      "id": "A1-1-TERM",
+      "desc": "第1轮发布 vs 归档：归档终态且版本状态与发布响应一致"
+    },
+    {
+      "status": "PASS",
+      "id": "A1-1-AUDIT",
+      "desc": "第1轮：发布/归档成功动作各恰好一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "A1-2-TERM",
+      "desc": "第2轮发布 vs 归档：归档终态且版本状态与发布响应一致"
+    },
+    {
+      "status": "PASS",
+      "id": "A1-2-AUDIT",
+      "desc": "第2轮：发布/归档成功动作各恰好一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "A1-3-TERM",
+      "desc": "第3轮发布 vs 归档：归档终态且版本状态与发布响应一致"
+    },
+    {
+      "status": "PASS",
+      "id": "A1-3-AUDIT",
+      "desc": "第3轮：发布/归档成功动作各恰好一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "A1-4-TERM",
+      "desc": "第4轮发布 vs 归档：归档终态且版本状态与发布响应一致"
+    },
+    {
+      "status": "PASS",
+      "id": "A1-4-AUDIT",
+      "desc": "第4轮：发布/归档成功动作各恰好一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "A1-DET-TERM",
+      "desc": "归档后发布：409 work_archived 且版本保持 ready"
+    },
+    {
+      "status": "PASS",
+      "id": "A1-DET-AUDIT",
+      "desc": "归档后发布被拒：不产生 version.publish success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "A2-1-TERM",
+      "desc": "第1轮撤回 v1 vs 发布 v2：两版本各自终态一致"
+    },
+    {
+      "status": "PASS",
+      "id": "A2-1-POINTER",
+      "desc": "第1轮：default/latest 指针只指向已发布 v2"
+    },
+    {
+      "status": "PASS",
+      "id": "A2-1-AUDIT",
+      "desc": "第1轮：撤回与发布各恰好一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "A2-2-TERM",
+      "desc": "第2轮撤回 v1 vs 发布 v2：两版本各自终态一致"
+    },
+    {
+      "status": "PASS",
+      "id": "A2-2-POINTER",
+      "desc": "第2轮：default/latest 指针只指向已发布 v2"
+    },
+    {
+      "status": "PASS",
+      "id": "A2-2-AUDIT",
+      "desc": "第2轮：撤回与发布各恰好一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "A2-3-TERM",
+      "desc": "第3轮撤回 v1 vs 发布 v2：两版本各自终态一致"
+    },
+    {
+      "status": "PASS",
+      "id": "A2-3-POINTER",
+      "desc": "第3轮：default/latest 指针只指向已发布 v2"
+    },
+    {
+      "status": "PASS",
+      "id": "A2-3-AUDIT",
+      "desc": "第3轮：撤回与发布各恰好一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "A3-1-TERM",
+      "desc": "第1轮下架 vs 发布：作品 taken_down 且版本状态与响应一致"
+    },
+    {
+      "status": "PASS",
+      "id": "A3-1-AUDIT",
+      "desc": "第1轮：下架/发布成功动作各恰好一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "A3-2-TERM",
+      "desc": "第2轮下架 vs 发布：作品 taken_down 且版本状态与响应一致"
+    },
+    {
+      "status": "PASS",
+      "id": "A3-2-AUDIT",
+      "desc": "第2轮：下架/发布成功动作各恰好一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "A3-3-TERM",
+      "desc": "第3轮下架 vs 发布：作品 taken_down 且版本状态与响应一致"
+    },
+    {
+      "status": "PASS",
+      "id": "A3-3-AUDIT",
+      "desc": "第3轮：下架/发布成功动作各恰好一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "A4-1-TERM",
+      "desc": "第1轮版本隔离 vs 撤回：只产生一个一致终态"
+    },
+    {
+      "status": "PASS",
+      "id": "A4-1-AUDIT",
+      "desc": "第1轮：仅赢家产生一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "A4-1-LOSER",
+      "desc": "第1轮：并发败者返回类型化 409（不得 500）"
+    },
+    {
+      "status": "PASS",
+      "id": "A4-2-TERM",
+      "desc": "第2轮版本隔离 vs 撤回：只产生一个一致终态"
+    },
+    {
+      "status": "PASS",
+      "id": "A4-2-AUDIT",
+      "desc": "第2轮：仅赢家产生一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "A4-2-LOSER",
+      "desc": "第2轮：并发败者返回类型化 409（不得 500）"
+    },
+    {
+      "status": "PASS",
+      "id": "A4-3-TERM",
+      "desc": "第3轮版本隔离 vs 撤回：只产生一个一致终态"
+    },
+    {
+      "status": "PASS",
+      "id": "A4-3-AUDIT",
+      "desc": "第3轮：仅赢家产生一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "A4-3-LOSER",
+      "desc": "第3轮：并发败者返回类型化 409（不得 500）"
+    },
+    {
+      "status": "PASS",
+      "id": "A4-4-TERM",
+      "desc": "第4轮版本隔离 vs 撤回：只产生一个一致终态"
+    },
+    {
+      "status": "PASS",
+      "id": "A4-4-AUDIT",
+      "desc": "第4轮：仅赢家产生一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "A4-4-LOSER",
+      "desc": "第4轮：并发败者返回类型化 409（不得 500）"
+    },
+    {
+      "status": "PASS",
+      "id": "A5-1-TERM",
+      "desc": "第1轮下架 vs 消费：Issue 关闭与 resolve 响应一致、无半状态"
+    },
+    {
+      "status": "PASS",
+      "id": "A5-1-AUDIT",
+      "desc": "第1轮：下架/关闭 Issue 成功动作各恰好一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "A5-1-OUTBOX",
+      "desc": "第1轮：仅 issue 关闭时登记每个接收方一条 outbox"
+    },
+    {
+      "status": "PASS",
+      "id": "A5-2-TERM",
+      "desc": "第2轮下架 vs 消费：Issue 关闭与 resolve 响应一致、无半状态"
+    },
+    {
+      "status": "PASS",
+      "id": "A5-2-AUDIT",
+      "desc": "第2轮：下架/关闭 Issue 成功动作各恰好一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "A5-2-OUTBOX",
+      "desc": "第2轮：仅 issue 关闭时登记每个接收方一条 outbox"
+    },
+    {
+      "status": "PASS",
+      "id": "A5-3-TERM",
+      "desc": "第3轮下架 vs 消费：Issue 关闭与 resolve 响应一致、无半状态"
+    },
+    {
+      "status": "PASS",
+      "id": "A5-3-AUDIT",
+      "desc": "第3轮：下架/关闭 Issue 成功动作各恰好一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "A5-3-OUTBOX",
+      "desc": "第3轮：仅 issue 关闭时登记每个接收方一条 outbox"
+    },
+    {
+      "status": "PASS",
+      "id": "A6-1-TERM",
+      "desc": "第1轮归档 vs 消费：归档终态且 Issue 关闭与 resolve 响应一致"
+    },
+    {
+      "status": "PASS",
+      "id": "A6-1-AUDIT",
+      "desc": "第1轮：归档/关闭 Issue 成功动作各恰好一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "A6-1-OUTBOX",
+      "desc": "第1轮：仅 issue 关闭时登记指派人一条 outbox"
+    },
+    {
+      "status": "PASS",
+      "id": "A6-2-TERM",
+      "desc": "第2轮归档 vs 消费：归档终态且 Issue 关闭与 resolve 响应一致"
+    },
+    {
+      "status": "PASS",
+      "id": "A6-2-AUDIT",
+      "desc": "第2轮：归档/关闭 Issue 成功动作各恰好一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "A6-2-OUTBOX",
+      "desc": "第2轮：仅 issue 关闭时登记指派人一条 outbox"
+    },
+    {
+      "status": "PASS",
+      "id": "A6-3-TERM",
+      "desc": "第3轮归档 vs 消费：归档终态且 Issue 关闭与 resolve 响应一致"
+    },
+    {
+      "status": "PASS",
+      "id": "A6-3-AUDIT",
+      "desc": "第3轮：归档/关闭 Issue 成功动作各恰好一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "A6-3-OUTBOX",
+      "desc": "第3轮：仅 issue 关闭时登记指派人一条 outbox"
+    },
+    {
+      "status": "PASS",
+      "id": "B1-CONC",
+      "desc": "同键同参并发：一次执行，其余为重放或 processing"
+    },
+    {
+      "status": "PASS",
+      "id": "B1-RETRY",
+      "desc": "同键同参重试：200 重放且不新增 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "B1-CONFLICT",
+      "desc": "同键异参：409 idempotency_conflict / payload_mismatch"
+    },
+    {
+      "status": "PASS",
+      "id": "B1-AUDIT",
+      "desc": "幂等记录唯一且版本只发布一次"
+    },
+    {
+      "status": "PASS",
+      "id": "B2-CONC",
+      "desc": "同键异参并发：恰一个请求执行，无重复发布审计"
+    },
+    {
+      "status": "PASS",
+      "id": "B2-WINNER",
+      "desc": "并发后按原参数重试仅赢家重放，另一方为安全冲突信息"
+    },
+    {
+      "status": "PASS",
+      "id": "B2-AUDIT",
+      "desc": "同键异参并发后仍只有一条发布 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "B3-PUBLISH-OUTCOME",
+      "desc": "发布 200：outcome.kind=applied 且带版本/作品引用"
+    },
+    {
+      "status": "PASS",
+      "id": "B3-VIS-OUTCOME",
+      "desc": "auto 首次公开 200：outcome.kind=applied visibility=public"
+    },
+    {
+      "status": "PASS",
+      "id": "B3-RESOLVE-OUTCOME",
+      "desc": "Issue resolve：outcome.kind=applied 且带 closed/completed/fixedVersionId"
+    },
+    {
+      "status": "PASS",
+      "id": "B3-CONC",
+      "desc": "并发同键消费：一次执行 + 重放，Issue 只关闭一次"
+    },
+    {
+      "status": "PASS",
+      "id": "B3-OUTBOX",
+      "desc": "并发消费只登记每个接收方一条 outbox（作者+指派人）"
+    },
+    {
+      "status": "PASS",
+      "id": "B3-DELIVERY",
+      "desc": "并发消费后每接收方恰好一条 issue_closed 通知"
+    },
+    {
+      "status": "PASS",
+      "id": "C1-FANOUT",
+      "desc": "多接收人（作者兼指派人）：同一用户只一条 outbox"
+    },
+    {
+      "status": "PASS",
+      "id": "C1-DEDUPE",
+      "desc": "outbox (user,dedupe_key) 唯一；各接收方共享事件 dedupe 前缀"
+    },
+    {
+      "status": "PASS",
+      "id": "C1-DELIVERY",
+      "desc": "投递后每接收方恰好一条 issue_closed 通知"
+    },
+    {
+      "status": "PASS",
+      "id": "C1-REPLAY",
+      "desc": "同键重放不新增 outbox/通知/审计"
+    },
+    {
+      "status": "PASS",
+      "id": "C2-BUSINESS",
+      "desc": "投递失败不回滚业务：Issue 已关闭、修复版已关联、审计/幂等已提交"
+    },
+    {
+      "status": "PASS",
+      "id": "C2-FAILSTATE",
+      "desc": "首次投递失败：outbox 保留 failed 且无通知落库"
+    },
+    {
+      "status": "PASS",
+      "id": "C2-RETRY",
+      "desc": "恢复后重投：每个接收方恰好一条，outbox 全部 sent，业务终态不变"
+    },
+    {
+      "status": "PASS",
+      "id": "C2-REPLAY",
+      "desc": "成功终态同键重放：不重复投递、不新增 outbox"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-1-TERM",
+      "desc": "第1轮混合 PATCH vs 归档：终态与响应一致（归档先提交则 ISSUE 保持 open）"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-1-ATOMIC",
+      "desc": "第1轮：成功则关闭+修复版+指派+锁定全提交；失败则全部不落库（无半写）"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-1-AUDIT",
+      "desc": "第1轮：归档/关闭/指派/锁定 success 审计与提交结果一致"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-1-OUTBOX",
+      "desc": "第1轮：仅关闭成功时登记 2 个接收方 outbox（无重复/无半写）"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-2-TERM",
+      "desc": "第2轮混合 PATCH vs 归档：终态与响应一致（归档先提交则 ISSUE 保持 open）"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-2-ATOMIC",
+      "desc": "第2轮：成功则关闭+修复版+指派+锁定全提交；失败则全部不落库（无半写）"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-2-AUDIT",
+      "desc": "第2轮：归档/关闭/指派/锁定 success 审计与提交结果一致"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-2-OUTBOX",
+      "desc": "第2轮：仅关闭成功时登记 2 个接收方 outbox（无重复/无半写）"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-3-TERM",
+      "desc": "第3轮混合 PATCH vs 归档：终态与响应一致（归档先提交则 ISSUE 保持 open）"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-3-ATOMIC",
+      "desc": "第3轮：成功则关闭+修复版+指派+锁定全提交；失败则全部不落库（无半写）"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-3-AUDIT",
+      "desc": "第3轮：归档/关闭/指派/锁定 success 审计与提交结果一致"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-3-OUTBOX",
+      "desc": "第3轮：仅关闭成功时登记 2 个接收方 outbox（无重复/无半写）"
+    },
+    {
+      "status": "PASS",
+      "id": "E1W-1-TERM",
+      "desc": "第1轮混合 PATCH vs 撤回：撤回终态，关闭只允许原子成功或类型化 409"
+    },
+    {
+      "status": "PASS",
+      "id": "E1W-1-ATOMIC",
+      "desc": "第1轮：失败分支关闭/修复版/指派/锁定全部不落库"
+    },
+    {
+      "status": "PASS",
+      "id": "E1W-1-AUDIT",
+      "desc": "第1轮：撤回/关闭 success 审计与提交结果一致"
+    },
+    {
+      "status": "PASS",
+      "id": "E1W-1-OUTBOX",
+      "desc": "第1轮：仅关闭成功时登记 outbox"
+    },
+    {
+      "status": "PASS",
+      "id": "E1W-2-TERM",
+      "desc": "第2轮混合 PATCH vs 撤回：撤回终态，关闭只允许原子成功或类型化 409"
+    },
+    {
+      "status": "PASS",
+      "id": "E1W-2-ATOMIC",
+      "desc": "第2轮：失败分支关闭/修复版/指派/锁定全部不落库"
+    },
+    {
+      "status": "PASS",
+      "id": "E1W-2-AUDIT",
+      "desc": "第2轮：撤回/关闭 success 审计与提交结果一致"
+    },
+    {
+      "status": "PASS",
+      "id": "E1W-2-OUTBOX",
+      "desc": "第2轮：仅关闭成功时登记 outbox"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-DET-ARCHIVED",
+      "desc": "归档后混合 PATCH：409 work_archived，Issue 保持 open 且无部分写入"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-DET-APPLIED",
+      "desc": "混合 PATCH 先提交后归档：关闭/修复版/指派/锁定保留，归档成功"
+    },
+    {
+      "status": "PASS",
+      "id": "E1-NO-500",
+      "desc": "E1 场景内无 HTTP 5xx（含 OAuth/MCP/API）"
+    },
+    {
+      "status": "PASS",
+      "id": "E2-1-TERM",
+      "desc": "第1轮 MCP resolve vs 归档：成功才关闭，失败类型化且无副作用"
+    },
+    {
+      "status": "PASS",
+      "id": "E2-1-AUDIT",
+      "desc": "第1轮：每成功动作恰一条审计（resolve 成功=issue.resolve×1）"
+    },
+    {
+      "status": "PASS",
+      "id": "E2-1-OUTBOX",
+      "desc": "第1轮：resolve 成功才登记 outbox（作者+指派人各一条）"
+    },
+    {
+      "status": "PASS",
+      "id": "E2-2-TERM",
+      "desc": "第2轮 MCP resolve vs 归档：成功才关闭，失败类型化且无副作用"
+    },
+    {
+      "status": "PASS",
+      "id": "E2-2-AUDIT",
+      "desc": "第2轮：每成功动作恰一条审计（resolve 成功=issue.resolve×1）"
+    },
+    {
+      "status": "PASS",
+      "id": "E2-2-OUTBOX",
+      "desc": "第2轮：resolve 成功才登记 outbox（作者+指派人各一条）"
+    },
+    {
+      "status": "PASS",
+      "id": "E2-3-TERM",
+      "desc": "第3轮 MCP resolve vs 归档：成功才关闭，失败类型化且无副作用"
+    },
+    {
+      "status": "PASS",
+      "id": "E2-3-AUDIT",
+      "desc": "第3轮：每成功动作恰一条审计（resolve 成功=issue.resolve×1）"
+    },
+    {
+      "status": "PASS",
+      "id": "E2-3-OUTBOX",
+      "desc": "第3轮：resolve 成功才登记 outbox（作者+指派人各一条）"
+    },
+    {
+      "status": "PASS",
+      "id": "E2W-1-TERM",
+      "desc": "第1轮 MCP resolve vs 撤回：撤回终态，关闭只允许原子成功或类型化失败"
+    },
+    {
+      "status": "PASS",
+      "id": "E2W-1-AUDIT",
+      "desc": "第1轮：撤回/成功 resolve 各恰一条审计"
+    },
+    {
+      "status": "PASS",
+      "id": "E2W-1-OUTBOX",
+      "desc": "第1轮：仅 resolve 成功时登记 outbox"
+    },
+    {
+      "status": "PASS",
+      "id": "E2W-2-TERM",
+      "desc": "第2轮 MCP resolve vs 撤回：撤回终态，关闭只允许原子成功或类型化失败"
+    },
+    {
+      "status": "PASS",
+      "id": "E2W-2-AUDIT",
+      "desc": "第2轮：撤回/成功 resolve 各恰一条审计"
+    },
+    {
+      "status": "PASS",
+      "id": "E2W-2-OUTBOX",
+      "desc": "第2轮：仅 resolve 成功时登记 outbox"
+    },
+    {
+      "status": "PASS",
+      "id": "E2-NO-500",
+      "desc": "E2 场景内无 HTTP 5xx（含 OAuth/MCP/API）"
+    },
+    {
+      "status": "PASS",
+      "id": "E3-FIRST",
+      "desc": "MCP manage_issue resolve 首次成功：outcome.kind=applied 且带 operationId"
+    },
+    {
+      "status": "PASS",
+      "id": "E3-REPLAY",
+      "desc": "同工具同键同参重放：返回原结果 + idempotentReplayed，不重复副作用"
+    },
+    {
+      "status": "PASS",
+      "id": "E3-CONFLICT",
+      "desc": "同键异参：idempotency_conflict/payload_mismatch，无可复核目标引用时不披露 originalOperationId"
+    },
+    {
+      "status": "PASS",
+      "id": "E3-NO-LEAK",
+      "desc": "冲突提示不回显幂等键/请求 hash/历史正文"
+    },
+    {
+      "status": "PASS",
+      "id": "E3-DISCLOSE-AUTH",
+      "desc": "可复核目标且仍有权查看：同键异参给 originalOperationId（只指向本调用者原操作）"
+    },
+    {
+      "status": "PASS",
+      "id": "E3-CONFLICT-AFTER-PRIVATE",
+      "desc": "目标转私后同键异参：仍只给安全冲突信息，不泄露目标引用/正文/原操作 ID"
+    },
+    {
+      "status": "PASS",
+      "id": "E3-CONFLICT-NOOP",
+      "desc": "冲突提示无副作用：目标作品 Issue 数不变"
+    },
+    {
+      "status": "PASS",
+      "id": "E3-NO-500",
+      "desc": "E3 场景内无 HTTP 5xx（含 OAuth/MCP/API）"
+    },
+    {
+      "status": "PASS",
+      "id": "E4-OP-VISIBLE",
+      "desc": "失权前 GET /api/operations/{id}：可按当前授权披露结果"
+    },
+    {
+      "status": "PASS",
+      "id": "E4-CONFLICT-VISIBLE",
+      "desc": "失权前同键异参：payload_mismatch + 可披露 originalOperationId"
+    },
+    {
+      "status": "PASS",
+      "id": "E4-REDACTED",
+      "desc": "失权后 GET /api/operations/{id}：redacted 且不返回旧正文/目标引用"
+    },
+    {
+      "status": "PASS",
+      "id": "E4-REPLAY-DENY",
+      "desc": "失权后同键同参重放：按当前授权拒绝，不泄露旧正文/目标引用"
+    },
+    {
+      "status": "PASS",
+      "id": "E4-CONFLICT-REDACTED",
+      "desc": "失权后同键异参：payload_mismatch 且不给 originalOperationId/目标引用"
+    },
+    {
+      "status": "PASS",
+      "id": "E4-CROSS-SUBJECT",
+      "desc": "跨主体按操作 ID 查询：不因作品所有权泄露他人操作"
+    },
+    {
+      "status": "PASS",
+      "id": "E4-NO-500",
+      "desc": "E4 场景内无 HTTP 5xx（含 OAuth/MCP/API）"
+    },
+    {
+      "status": "PASS",
+      "id": "E5-DELIVERED",
+      "desc": "Issue 关闭通知投递到作者+指派人各一条"
+    },
+    {
+      "status": "PASS",
+      "id": "E5-VISIBLE-BEFORE",
+      "desc": "失权前：作者与指派人通知列表均可看到该 Issue 通知"
+    },
+    {
+      "status": "PASS",
+      "id": "E5-VIS-UNREAD",
+      "desc": "投递后失权：读取侧不可见，未读数扣减该条且无正文/issueId/标题侧漏"
+    },
+    {
+      "status": "PASS",
+      "id": "E5-ADMIN-VISIBLE",
+      "desc": "管理员治理读正控：隐藏 Issue 通知仍可见且计入未读"
+    },
+    {
+      "status": "PASS",
+      "id": "E5-SUPPRESS",
+      "desc": "投递前失权：outbox suppressed（可审计）且无通知行/未读侧漏"
+    },
+    {
+      "status": "PASS",
+      "id": "E5-RETRY-PENDING",
+      "desc": "依赖故障：保留 failed+attempts 且不投递（不得 500）"
+    },
+    {
+      "status": "PASS",
+      "id": "E5-RETRY",
+      "desc": "恢复后合法投递且恰一份；重复 Dispatch 不重复"
+    },
+    {
+      "status": "PASS",
+      "id": "E5-RETRY-DEDUPE",
+      "desc": "同 dedupe_key 重复投递仍至多一份"
+    },
+    {
+      "status": "PASS",
+      "id": "E5-NO-500",
+      "desc": "E5 场景内无 HTTP 5xx（含 OAuth/MCP/API）"
+    },
+    {
+      "status": "PASS",
+      "id": "E-GLOBAL-NO-500",
+      "desc": "E 系列运行期间无 HTTP 5xx（全局）"
+    },
+    {
+      "status": "PASS",
+      "id": "PHASE-PKG-MANUAL",
+      "desc": "包栈 manual 模式就绪（force-recreate app 注入 YAJI_PUBLISH_REVIEW=manual，实例 ID 匹配）"
+    },
+    {
+      "status": "PASS",
+      "id": "D1-PENDING",
+      "desc": "manual 首次公开返回 202 且 outcome.kind=pending_approval"
+    },
+    {
+      "status": "PASS",
+      "id": "D1-PRIVATE",
+      "desc": "审批等待期间作品保持私有、审批 pending"
+    },
+    {
+      "status": "PASS",
+      "id": "D1-CONSUME",
+      "desc": "管理员批准：审批 consumed、作品公开、恰一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "D1-RETRY",
+      "desc": "已消费审批重试：409 approval_consumed 且审计不增"
+    },
+    {
+      "status": "PASS",
+      "id": "D1-REAPPLY",
+      "desc": "已公开作品再次设公开：outcome.kind=applied 且不产生新 pending"
+    },
+    {
+      "status": "PASS",
+      "id": "D2-1-TERM",
+      "desc": "第1轮批准 vs 归档撤销：单一审批终态且作品未违规复活"
+    },
+    {
+      "status": "PASS",
+      "id": "D2-1-AUDIT",
+      "desc": "第1轮：批准/归档成功动作各恰好一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "D2-1-NOREVIVE",
+      "desc": "第1轮：撤销/消费后重试不复活、不新增审计"
+    },
+    {
+      "status": "PASS",
+      "id": "D2-2-TERM",
+      "desc": "第2轮批准 vs 归档撤销：单一审批终态且作品未违规复活"
+    },
+    {
+      "status": "PASS",
+      "id": "D2-2-AUDIT",
+      "desc": "第2轮：批准/归档成功动作各恰好一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "D2-2-NOREVIVE",
+      "desc": "第2轮：撤销/消费后重试不复活、不新增审计"
+    },
+    {
+      "status": "PASS",
+      "id": "D2-3-TERM",
+      "desc": "第3轮批准 vs 归档撤销：单一审批终态且作品未违规复活"
+    },
+    {
+      "status": "PASS",
+      "id": "D2-3-AUDIT",
+      "desc": "第3轮：批准/归档成功动作各恰好一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "D2-3-NOREVIVE",
+      "desc": "第3轮：撤销/消费后重试不复活、不新增审计"
+    },
+    {
+      "status": "PASS",
+      "id": "D2-4-TERM",
+      "desc": "第4轮批准 vs 归档撤销：单一审批终态且作品未违规复活"
+    },
+    {
+      "status": "PASS",
+      "id": "D2-4-AUDIT",
+      "desc": "第4轮：批准/归档成功动作各恰好一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "D2-4-NOREVIVE",
+      "desc": "第4轮：撤销/消费后重试不复活、不新增审计"
+    },
+    {
+      "status": "PASS",
+      "id": "D3-CANCEL",
+      "desc": "归档撤销 pending 审批后再批准：409 approval_cancelled 且权限不复活"
+    },
+    {
+      "status": "PASS",
+      "id": "D3-NOREVIVE",
+      "desc": "已撤销审批再次批准仍 409 且作品保持非公开"
+    },
+    {
+      "status": "PASS",
+      "id": "D4-1-PENDING",
+      "desc": "第1轮并发首次公开：同一作品只应保留 1 条 pending 审批"
+    },
+    {
+      "status": "PASS",
+      "id": "D4-1-CONSUME",
+      "desc": "第1轮重复审批并发消费：公开只生效一次、仅一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "D4-2-PENDING",
+      "desc": "第2轮并发首次公开：同一作品只应保留 1 条 pending 审批"
+    },
+    {
+      "status": "PASS",
+      "id": "D4-2-CONSUME",
+      "desc": "第2轮重复审批并发消费：公开只生效一次、仅一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "D5-1-TERM",
+      "desc": "第1轮批准 vs 转私撤销：单一终态且撤销后不复活公开"
+    },
+    {
+      "status": "PASS",
+      "id": "D5-1-AUDIT",
+      "desc": "第1轮：批准成功才有一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "D5-1-NOREVIVE",
+      "desc": "第1轮：撤销后重试批准不复活公开状态"
+    },
+    {
+      "status": "PASS",
+      "id": "D5-2-TERM",
+      "desc": "第2轮批准 vs 转私撤销：单一终态且撤销后不复活公开"
+    },
+    {
+      "status": "PASS",
+      "id": "D5-2-AUDIT",
+      "desc": "第2轮：批准成功才有一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "D5-2-NOREVIVE",
+      "desc": "第2轮：撤销后重试批准不复活公开状态"
+    },
+    {
+      "status": "PASS",
+      "id": "D5-3-TERM",
+      "desc": "第3轮批准 vs 转私撤销：单一终态且撤销后不复活公开"
+    },
+    {
+      "status": "PASS",
+      "id": "D5-3-AUDIT",
+      "desc": "第3轮：批准成功才有一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "D5-3-NOREVIVE",
+      "desc": "第3轮：撤销后重试批准不复活公开状态"
+    },
+    {
+      "status": "PASS",
+      "id": "D5-4-TERM",
+      "desc": "第4轮批准 vs 转私撤销：单一终态且撤销后不复活公开"
+    },
+    {
+      "status": "PASS",
+      "id": "D5-4-AUDIT",
+      "desc": "第4轮：批准成功才有一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "D5-4-NOREVIVE",
+      "desc": "第4轮：撤销后重试批准不复活公开状态"
+    },
+    {
+      "status": "PASS",
+      "id": "D6-EXPIRED",
+      "desc": "过期审批批准被拒：409 approval_expired、状态 expired、作品不公开"
+    },
+    {
+      "status": "PASS",
+      "id": "D6-NOREVIVE",
+      "desc": "过期审批重试仍被拒且不复活公开"
+    },
+    {
+      "status": "PASS",
+      "id": "D7-MCP-PENDING",
+      "desc": "MCP yaji_set_work_visibility：structuredContent.outcome.kind=pending_approval"
+    },
+    {
+      "status": "PASS",
+      "id": "D7-MCP-CONSUMED",
+      "desc": "MCP 审批消费后 yaji_get_approval 显示 consumed"
+    },
+    {
+      "status": "PASS",
+      "id": "PHASE-PKG-RESTORE",
+      "desc": "包栈已恢复原 env/auto 模式（实例 ID 匹配）"
+    },
+    {
+      "status": "PASS",
+      "id": "CLEANUP",
+      "desc": "外部包栈清理完成，container/volume/network/edge 无残留（yaji-gapkg-c734217a）"
+    },
+    {
+      "status": "PASS",
+      "id": "OBS-DEADLOCK",
+      "desc": "记录包栈 app 日志 deadlock 命中数（0）"
+    },
+    {
+      "status": "PASS",
+      "id": "OBS-PG-DEADLOCK",
+      "desc": "记录包栈 PostgreSQL deadlock 日志命中数（0）"
+    },
+    {
+      "status": "PASS",
+      "id": "E-GLOBAL-NO-DEADLOCK",
+      "desc": "E 场景运行后应用/PG deadlock 日志命中均为 0"
+    },
+    {
+      "status": "PASS",
+      "id": "WORKTREE-BACKEND",
+      "desc": "backend/** 工作树在 run 前后一致（dirtyLines=0）"
+    },
+    {
+      "status": "PASS",
+      "id": "WORKTREE-DELTA",
+      "desc": "除本 run 证据目录外，共享工作树无新增变化"
+    },
+    {
+      "status": "PASS",
+      "id": "SEC-SCAN",
+      "desc": "证据目录凭据模式扫描/脱敏后无残留"
+    },
+    {
+      "status": "PASS",
+      "id": "SEC-LEAK",
+      "desc": "证据目录无运行时 secret 泄漏"
+    }
+  ]
+}

@@ -41,7 +41,7 @@ func (s *Server) P1Tools() []mcp.Tool {
 			"owner": strSchema("owner（username，大小写不敏感）"),
 			"slug":  strSchema("包 slug"),
 		}, "owner", "slug")),
-		t("yaji_resolve_package", "解析包引用版本：versionOrTag 接受 latest/next/精确 SemVer；no_stable_version/no_prerelease/version_not_found 返回真实错误，不回退预发布。", auth.ScopeRead, objSchema(map[string]any{
+		t("yaji_resolve_package", "解析包引用为固定版本并返回公开下载描述：versionOrTag 接受 latest/next/精确 SemVer；object.download.status=available 时用 url/sha256/size 匿名下载并校验，不再需要下载票据。no_stable_version/no_prerelease/version_not_found 返回真实错误，不回退预发布。", auth.ScopeRead, objSchema(map[string]any{
 			"owner":        strSchema("owner（username）"),
 			"slug":         strSchema("包 slug"),
 			"versionOrTag": strSchema("latest|next|精确 SemVer（可带 v 前缀）"),
@@ -263,7 +263,11 @@ func (s *Server) DispatchP1Tool(r *http.Request, actor *auth.Actor, name string,
 		if err := required("owner", "slug", "versionOrTag"); err != nil {
 			return 0, nil, err, true
 		}
-		return finishP1(do("GET", "/api/packages/"+esc(get("owner"))+"/"+esc(get("slug"))+"/"+esc(get("versionOrTag")), nil))
+		body, te := s.mcpResolvePackage(r.Context(), actor, get("owner"), get("slug"), get("versionOrTag"))
+		if te != nil {
+			return 400, nil, te, true
+		}
+		return http.StatusOK, body, nil, true
 	case "yaji_list_licenses":
 		return finishP1(do("GET", "/api/licenses", nil))
 	case "yaji_get_work_stats":

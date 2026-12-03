@@ -21,9 +21,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"time"
 
 	"yaji/internal/auth"
+	"yaji/internal/httpx"
+	"yaji/internal/issues"
 	"yaji/internal/mcp"
 )
 
@@ -105,8 +109,10 @@ func (s *Server) P2Tools() []mcp.Tool {
 		}, "workId", "category", "detail")),
 
 		// ---- yaji:publish ----
-		t("yaji_manage_issue", "作品所有者管理 Issue：locked/labels/assignees/visibility/fixedVersionId/deleted（PATCH 所有者管理字段）。", auth.ScopePublish, objSchema(map[string]any{
+		t("yaji_manage_issue", "作品所有者管理 Issue：action=resolve 原子关闭并关联 fixedVersionId（只接受 workId/number/fixedVersionId/reason）；其它管理动作为 locked/labels/assignees/visibility/fixedVersionId/deleted（PATCH 所有者管理字段）。", auth.ScopePublish, objSchema(map[string]any{
 			"workId":          strSchema("作品 ID"),
+			"action":          map[string]any{"type": "string", "enum": []string{"resolve"}, "description": "resolve：原子关闭为 completed 并关联修复版本"},
+			"reason":          strSchema("resolve 可选：固定为 completed"),
 			"number":          map[string]any{"type": "integer", "minimum": 1, "description": "作品内 Issue 编号"},
 			"locked":          map[string]any{"type": "boolean", "description": "可选：锁定/解锁"},
 			"labels":          strArray("可选：标签 ID 全量列表"),
@@ -421,6 +427,67 @@ func (s *Server) DispatchP2Tool(r *http.Request, actor *auth.Actor, name string,
 
 	// ---- publish ----
 	case "yaji_manage_issue":
+		if action := get("action"); action != "" {
+			if action != "resolve" {
+				return 0, nil, badToolArgs("action 只支持 resolve"), true
+			}
+			if err := required("workId", "number", "fixedVersionId"); err != nil {
+				return 0, nil, err, true
+			}
+			for _, k := range []string{"locked", "labels", "assignees", "visibility", "deleted"} {
+				if has(k) {
+					return 0, nil, badToolArgs("action=resolve 不接受其它管理字段：" + k), true
+				}
+			}
+			reason := get("reason")
+			if reason == "" {
+				reason = "completed"
+			}
+			if reason != "completed" {
+				return 0, nil, badToolArgs("resolve 只接受 closed/completed"), true
+			}
+			workID := get("workId")
+			number, nerr := strconv.Atoi(get("number"))
+			if nerr != nil || number < 1 {
+				return 0, nil, badToolArgs("number 必须是正整数"), true
+			}
+			work, werr := s.getWork(r.Context(), workID)
+			if werr != nil {
+				return 0, nil, toolErr("not_found", "作品不存在或不可见", errorNextSteps("not_found")), true
+			}
+			issue, ierr := s.resolveIssue(r, work.ID, get("number"))
+			if ierr != nil {
+				return 0, nil, issueToolError(ierr), true
+			}
+			if actor == nil || actor.User.ID != work.OwnerID {
+				return 0, nil, toolErr("forbidden", "resolve 需要作品所有者与 yaji:publish", errorNextSteps("forbidden")), true
+			}
+			updated, rerr := s.issueService().ResolveIssue(r.Context(), issues.ResolveIssueInput{
+				WorkID: work.ID, IssueID: issue.ID, ActorID: actor.User.ID,
+				ActorDisplayName: actor.User.DisplayName, FixedVersionID: get("fixedVersionId"),
+				Reason: reason, Now: time.Now().UTC(),
+			})
+			if rerr != nil {
+				return 0, nil, issueToolError(rerr), true
+			}
+			s.audit(r, "issue.resolve", "issue", issue.ID, "success", "", map[string]any{
+				"workId": work.ID, "number": issue.Number, "stateReason": reason,
+				"fixedVersionId": get("fixedVersionId"), "command": "resolve",
+			})
+			view := s.buildIssueView(r, work, updated)
+			body := map[string]any{
+				"issue": view,
+				"outcome": map[string]any{
+					"kind": "applied", "issueId": updated.ID, "workId": work.ID,
+					"state": updated.State, "stateReason": reason, "fixedVersionId": get("fixedVersionId"),
+				},
+			}
+			if op := httpx.OperationID(r.Context()); op != "" {
+				body["operationId"] = op
+			}
+			setOperationResult(r, map[string]any{"issueId": updated.ID, "workId": work.ID, "status": "closed"})
+			return http.StatusOK, body, nil, true
+		}
 		path, perr := issuePath()
 		if perr != nil {
 			return 0, nil, perr, true

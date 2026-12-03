@@ -1,0 +1,20 @@
+{
+  "client": "cc",
+  "instance": "yaji-p4-tls-3af8d50e",
+  "baseUrl": "https://127.0.0.1:52406",
+  "tls": true,
+  "tlsRunId": "a6tls-cc-20261203T090238Z",
+  "tlsProject": "yaji-mcp-tls-verify-03b051e7",
+  "gaProject": "yaji-p4-tls-3af8d50e",
+  "caSha256": "a3938af34d178b2ebafb6650e112c40afc137c3b557b43ee909cf165c0467e37",
+  "startedAt": "2026-12-03T09:02:56Z",
+  "caTrustEnv": [
+    "SSL_CERT_FILE",
+    "NODE_EXTRA_CA_CERTS",
+    "CODEX_CA_CERTIFICATE",
+    "CURL_CA_BUNDLE",
+    "REQUESTS_CA_BUNDLE"
+  ],
+  "systemTrustStoreModified": false,
+  "tlsVerificationDisabled": false
+}

@@ -1,0 +1,12 @@
+HTTP 200
+Cache-Control: public, max-age=60, must-revalidate
+Content-Disposition: attachment; filename="linjian-weekly-notes-1.1.0.tgz"
+Content-Length: 395
+Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:50192; form-action 'self'; manifest-src 'self'
+Content-Type: application/gzip
+Date: Thu, 03 Dec 2026 08:43:10 GMT
+Etag: "10a478c8c25a2a03ff4160e634120e83687727a2e9596a9e6dc0b28a4cfaf46a"
+X-Content-Type-Options: nosniff
+X-Yaji-Mirror: proxy
+X-Yaji-Origin: http://127.0.0.1:50258
+X-Yaji-Protocol: 1

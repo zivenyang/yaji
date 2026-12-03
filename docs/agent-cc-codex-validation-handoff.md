@@ -2,6 +2,10 @@
 
 **用途：** 交给新的验证会话，使用真实 Claude Code 与 Codex CLI，通过雅集远程 MCP 完成整体业务；**业务操作全部由 Agent 完成**，人工只做环境准备和首次 OAuth 同意。**原则：** 不修改产品代码，不用 Web 代替 Agent 业务操作；所有测试数据在隔离实例。
 
+> 下方保留 `2026-12-03` 首轮 GA 基线验证使用的提示词，现场结果见[验证报告](verification/agent-cc-codex-2026-12-03/REPORT.md)。验证修复后的候选版本时，改用[修复方案 §4 的退出标准](verification/agent-cc-codex-2026-12-03/ROOT-CAUSE-AND-FIX-PLAN.md#4-验证与退出标准)：公开下载走固定版 dist；整包与分片上传都不允许操作员字节适配器。不要把下方的票据步骤当成新方案的默认路径。
+>
+> 候选版本的实现状态、双真实客户端（CC 2.1.318 / Codex 0.173.0）闭环证据与逐项 AR 状态见[候选验证记录](verification/agent-cc-codex-2026-12-03/CANDIDATE-VERIFICATION.md)；可复跑入口为 `scripts/agent-client-e2e/run.sh`。
+
 ## 基线与环境
 
 | 项 | 值 |

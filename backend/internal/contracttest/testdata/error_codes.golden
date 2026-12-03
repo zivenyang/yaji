@@ -23,6 +23,7 @@ gitlab_token
 gone
 idempotency_conflict
 identity_already_bound
+insecure_transport
 insufficient_scope
 internal
 invalid
@@ -35,7 +36,9 @@ invalid_params
 invalid_range
 invalid_slug
 invalid_state
+invalid_target
 invalid_token
+invalid_transfer_token
 invalid_version
 issue_locked
 issue_not_found
@@ -62,6 +65,9 @@ outcome_unknown
 preview_unavailable
 private_key
 processing
+put_grant_disabled
+put_grant_requires_ingress
+put_grant_requires_mcp
 rate_limited
 registration_disabled
 report_not_found
@@ -78,10 +84,17 @@ unauthorized
 unknown_field
 unsupported
 unsupported_action
+upload_budget_exceeded
+upload_completing
 upload_expired
+upload_grant_consumed
 upload_incomplete
 upload_not_found
+upload_not_pending
+upload_not_ready
+upload_object_reclaimed
 upload_part_mismatch
+upload_size_mismatch
 upload_too_large
 username_taken
 version_conflict

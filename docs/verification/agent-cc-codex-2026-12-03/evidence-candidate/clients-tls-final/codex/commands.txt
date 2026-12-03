@@ -1,0 +1,277 @@
+[001] MCP yaji:yaji_whoami args={}
+[002] BASH Bash command=/bin/bash -c 'pwd -P
+ls -la
+for path in /AGENTS.md /tmp/AGENTS.md /tmp/yaji-agent-client-tls-e2e-20261203T090237Z/AGENTS.md /tmp/yaji-agent-client-tls-e2e-20261203T090237Z/codex/AGENTS.md ./AGENTS.md; do
+  if [[ -f "$path" ]]; then printf '"'\\n--- %s ---\\n' \""'$path"; cat "$path"; fi
+done
+command -v zip unzip stat shasum curl python3'
+[003] BASH Bash command=/bin/bash -c "set -euo pipefail
+mkdir pkg-v100
+cd pkg-v100
+cat > index.html <<'EOF'
+<"'!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yaji TLS E2E Fixture</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main>
+    <h1>Yaji TLS E2E Fixture</h1>
+    <p>Version 1.0.0: baseline release.</p>
+  </main>
+</body>
+</html>
+EOF
+cat > style.css <<'"'EOF'
+body {
+  margin: 2rem auto;
+  max-width: 48rem;
+  padding: 0 1rem;
+  color: #162238;
+  background: #f2f6fc;
+  font-family: system-ui, sans-serif;
+}
+EOF
+cat > README.md <<'EOF'
+# Yaji TLS E2E Fixture
+
+Version 1.0.0 exercises a single ZIP upload and fixed-version anonymous download.
+Open "'`index.html` to view the fixture using its bundled `style.css`.
+EOF
+zip -X -q ../package-v1.0.0.zip README.md index.html style.css
+unzip -l ../package-v1.0.0.zip
+python3 - <<'"'PY'
+from pathlib import Path
+from zipfile import ZipFile
+
+archive = Path('../package-v1.0.0.zip')
+with archive.open('rb') as f:
+    assert f.read(4) == b'PK\\x03\\x04'
+with ZipFile(archive) as z:
+    assert set(z.namelist()) == {'README.md', 'index.html', 'style.css'}
+    html = z
+…<truncated 865 chars>
+[004] MCP yaji:yaji_create_work args={"title": "Agent TLS E2E CODEX 20261203T090237Z", "kind": "site", "summary": "TLS end-to-end fixture for ZIP uploads, fixed-version anonymous download verification, and atomic issue resolution.", "idempotency_key": "codex-20261203T090237Z-work"}
+[005] MCP yaji:yaji_create_upload args={"filename": "package-v1.0.0.zip", "size": 781, "sha256": "ac3473da936760f1dad70ca8b5b156475b1493578b665ed828b431bbcb6fa461", "mode": "single", "transferMode": "put_grant", "idempotency_key": "codex-20261203T090237Z-upload-100"}
+[006] BASH Bash command=/bin/bash -c "set -euo pipefail
+python3 - <<'PY'
+import json
+from pathlib import Path
+for line in Path('raw.jsonl').read_text().splitlines():
+    try:
+        e = json.loads(line)
+    except json.JSONDecodeError:
+        continue
+    item = e.get('item', {})
+    if e.get('type') "'!= '"'item.completed' or item.get('server') "'!= '"'yaji' or item.get('tool') not in {'yaji_whoami', 'yaji_create_work', 'yaji_create_upload'}:
+        continue
+    r = item.get('result') or {}
+    a = item.get('arguments')
+    print(item['tool'], 'status:', item.get('status'), 'arguments:', type(a).__name__, 'content types:', [(c.get('type'), sorted(c)) for c in r.get('content', [])], 'structured content:', type(r.get('structured_content')).__name__)
+PY
+curl -q --version | sed -n '1p'
+if [[ -n \""'${CURL_CA_BUNDLE:-}" && -r "$CURL_CA_BUNDLE" ]]; then
+    printf '"'%s\\n' 'CURL_CA_BUNDLE is inherited and readable.'
+else
+    printf '%s\\n' 'CURL_CA_BUNDLE is missing or unreadable.' >&2
+    exit 1
+fi"
+[007] BASH Bash command=/bin/bash -c "set -euo pipefail
+umask 077
+cat > .e2e-put-grant.py <<'PY'
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from urllib.parse import urlsplit
+
+
+def stop(message):
+    print(message, file=sys.stderr)
+    raise SystemExit(1)
+
+
+upload_id, mode, *part_args = sys.argv[1:]
+if mode == 'single' and not part_args:
+    part_no = None
+    part_sha = None
+    artifact = 'package-v1.0.0.zip'
+    grant_path = Path('grant-single.json')
+elif mode == 'multipart' and len(part_args) == 2:
+    part_no = int(part_args[0])
+    part_sha = part_args[1]
+    artifact = f'part-{part_no - 1}'
+    grant_path = Path(f'grant-part-{part_no}.json')
+else:
+    stop('Invalid local PUT runner arguments.')
+
+latest = None
+with Path('raw.jsonl').open(encoding='utf-8') as stream:
+    for line in stream:
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if event.get('type') "'!= '"'item.completed':
+            continue
+        item = event.get('item', {})
+        if (item.get('type'), item.get('server'), item.get('tool')) "'!= ('"'mcp_tool_call', 'yaji', 'yaji_issue_upload_grant'):
+            continue
+        args = 
+…<truncated 3595 chars>
+[008] MCP yaji:yaji_issue_upload_grant args={"uploadId": "up_4i27ar68br9d4j7liui0"}
+[009] BASH Bash command=/bin/bash -c 'set +x
+exec python3 .e2e-put-grant.py up_4i27ar68br9d4j7liui0 single'
+[010] MCP yaji:yaji_complete_upload args={"uploadId": "up_4i27ar68br9d4j7liui0", "sha256": "ac3473da936760f1dad70ca8b5b156475b1493578b665ed828b431bbcb6fa461", "size": 781, "idempotency_key": "codex-20261203T090237Z-complete-100"}
+[011] MCP yaji:yaji_create_version args={"workId": "wk_8rrquh8tc4sp64l8f9t0", "semver": "v1.0.0", "notes": "Baseline site fixture: bundled stylesheet, single ZIP upload, and fixed-version anonymous download.", "uploadId": "up_4i27ar68br9d4j7liui0", "idempotency_key": "codex-20261203T090237Z-version-100"}
+[012] MCP yaji:yaji_publish_version args={"workId": "wk_8rrquh8tc4sp64l8f9t0", "versionId": "ver_jhhi93bvpkfo9tvnr8i0", "idempotency_key": "codex-20261203T090237Z-publish-100"}
+[013] MCP yaji:yaji_set_work_visibility args={"workId": "wk_8rrquh8tc4sp64l8f9t0", "visibility": "public", "idempotency_key": "codex-20261203T090237Z-public"}
+[014] MCP yaji:yaji_resolve_package args={"owner": "linjian", "slug": "agent-tls-e2e-codex-20261203t090237z", "versionOrTag": "1.0.0"}
+[015] BASH Bash command=/bin/bash -c "set -euo pipefail
+url='https://127.0.0.1:53228/api/packages/linjian/agent-tls-e2e-codex-20261203t090237z/1.0.0/dist'
+expected='sha256:b355cd627d969150bb33714144acd40a9adc31d586b504f67fdf3d627b00ccfc'
+expected_size=545
+if http="'$(curl -q -sS --noproxy 127.0.0.1 --proto '"'=https' --connect-timeout 10 --max-time 120 -o downloaded-v1.0.0.zip -w '%{http_code}' \""'$url"); then
+    printf '"'Anonymous GET: HTTP %s\\n' \""'$http"
+else
+    rc=$?
+    printf '"'Anonymous GET: curl exit %s, HTTP %s\\n' \""'$rc" "$http" >&2
+    case "$rc" in 51|58|60|77|83|90|91) printf '"'CURL_CA_BUNDLE=%s\\n' \""'${CURL_CA_BUNDLE:-}" >&2 ;; esac
+    exit "$rc"
+fi
+[[ "$http" == 200 ]]
+actual=$(shasum -a 256 downloaded-v1.0.0.zip); actual=${actual%% *}
+size=$(stat -f%z downloaded-v1.0.0.zip)
+printf '"'download SHA-256 expected=%s\\ndownload SHA-256 actual=%s\\ndownload size expected=%s actual=%s\\n' \""'$expected" "$actual" "$expected_size" "$size"
+[[ "$actual" == "${expected#sha256:}" && "$size" == "$expected_size" ]]'
+[016] MCP yaji:yaji_create_issue args={"workId": "wk_8rrquh8tc4sp64l8f9t0", "title": "Declare the page language in index.html", "body": "The v1.0.0 HTML root does not declare a language. Add lang=\"en\" to the root element so assistive technologies can identify the language of the English fixture. Document the change in the README.", "visibility": "public", "idempotency_key": "codex-20261203T090237Z-issue"}
+[017] BASH Bash command=/bin/bash -c "set -euo pipefail
+mkdir -p pkg-v101/assets
+cp pkg-v100/README.md pkg-v100/index.html pkg-v100/style.css pkg-v101/
+cd pkg-v101
+python3 - <<'PY'
+from pathlib import Path
+
+html = Path('index.html')
+text = html.read_text()
+assert '<html>' in text and 'Version 1.0.0: baseline release.' in text
+html.write_text(text.replace('<html>', '<html lang=\"en\">', 1).replace('Version 1.0.0: baseline release.', 'Version 1.0.1: declares the page language.', 1))
+readme = Path('README.md')
+with readme.open('a') as f:
+    f.write('\\nVersion 1.0.1 fixes Issue #1 by declaring the page language in "'`index.html`.'"\\nThe two 9 MiB binary fixtures exercise multipart uploads.\\n')
+PY
+head -c 9437184 /dev/urandom > assets/a.bin
+head -c 9437184 /dev/urandom > assets/b.bin
+zip -X -0 -q ../package-v1.0.1.zip README.md index.html style.css assets/a.bin assets/b.bin
+unzip -l ../package-v1.0.1.zip
+python3 - <<'PY'
+from pathlib import Path
+from zipfile import ZipFile, ZIP_STORED
+
+archive = Path('../package-v1.0.1.zip')
+assert archive.stat().st_size > 10 * 1024**2
+with archive.open('rb') as f:
+    assert f.read(4) == b'PK\\x03\\x04'
+with ZipFile(archive) as z:
+    assert set(z.namelist()) == {'README.
+…<truncated 607 chars>
+[018] MCP yaji:yaji_create_upload args={"filename": "package-v1.0.1.zip", "size": 18875690, "sha256": "7a531dea0e340918ce21e378de456cf2b35574286a9eb5e6dabab29e569973e0", "mode": "multipart", "partSize": 5242880, "transferMode": "put_grant", "idempotency_key": "codex-20261203T090237Z-upload-101"}
+[019] BASH Bash command=/bin/bash -c "set -euo pipefail
+python3 - <<'PY'
+from hashlib import sha256
+from pathlib import Path
+
+part_size = 5242880
+expected_size = 18875690
+expected_count = 4
+expected_sha = '7a531dea0e340918ce21e378de456cf2b35574286a9eb5e6dabab29e569973e0'
+rows = []
+total = 0
+digest = sha256()
+with Path('package-v1.0.1.zip').open('rb') as source:
+    for part_no, data in enumerate(iter(lambda: source.read(part_size), b''), 1):
+        name = f'part-{part_no - 1}'
+        with Path(name).open('xb') as f:
+            f.write(data)
+        size = len(data)
+        part_sha = sha256(data).hexdigest()
+        rows.append(f'{part_no}\\t{name}\\t{size}\\t{part_sha}\\n')
+        total += size
+        digest.update(data)
+assert (len(rows), total, digest.hexdigest()) == (expected_count, expected_size, expected_sha)
+with Path('parts.tsv').open('x') as f:
+    f.writelines(rows)
+PY
+cat parts.tsv"
+[020] MCP yaji:yaji_issue_upload_grant args={"uploadId": "up_nq3v7fclq26j11oae6h0", "partNo": 1, "sha256": "54dd6cde7f6ebb4d6c969ee72f3efcce819499a629bb94a096bf9b6df7171338"}
+[021] BASH Bash command=/bin/bash -c 'set +x
+exec python3 .e2e-put-grant.py up_nq3v7fclq26j11oae6h0 multipart 1 54dd6cde7f6ebb4d6c969ee72f3efcce819499a629bb94a096bf9b6df7171338'
+[022] MCP yaji:yaji_issue_upload_grant args={"uploadId": "up_nq3v7fclq26j11oae6h0", "partNo": 2, "sha256": "521a44539a642eba1a3d2ed960d19da41d9eba299cfe5c1526d0f4c698a3cfb8"}
+[023] BASH Bash command=/bin/bash -c 'set +x
+exec python3 .e2e-put-grant.py up_nq3v7fclq26j11oae6h0 multipart 2 521a44539a642eba1a3d2ed960d19da41d9eba299cfe5c1526d0f4c698a3cfb8'
+[024] MCP yaji:yaji_issue_upload_grant args={"uploadId": "up_nq3v7fclq26j11oae6h0", "partNo": 3, "sha256": "8988d3ac19134912a656dad70a32b0cc14ad8ba14310ccf530d83cf54e813325"}
+[025] BASH Bash command=/bin/bash -c 'set +x
+exec python3 .e2e-put-grant.py up_nq3v7fclq26j11oae6h0 multipart 3 8988d3ac19134912a656dad70a32b0cc14ad8ba14310ccf530d83cf54e813325'
+[026] MCP yaji:yaji_issue_upload_grant args={"uploadId": "up_nq3v7fclq26j11oae6h0", "partNo": 4, "sha256": "efdb239875a7af31341fd52a942633a0d3ade8f52e44e2a9b43bc6d9359fa5ba"}
+[027] BASH Bash command=/bin/bash -c 'set +x
+exec python3 .e2e-put-grant.py up_nq3v7fclq26j11oae6h0 multipart 4 efdb239875a7af31341fd52a942633a0d3ade8f52e44e2a9b43bc6d9359fa5ba'
+[028] MCP yaji:yaji_complete_upload args={"uploadId": "up_nq3v7fclq26j11oae6h0", "sha256": "7a531dea0e340918ce21e378de456cf2b35574286a9eb5e6dabab29e569973e0", "size": 18875690, "idempotency_key": "codex-20261203T090237Z-complete-101"}
+[029] MCP yaji:yaji_create_version args={"workId": "wk_8rrquh8tc4sp64l8f9t0", "semver": "v1.0.1", "notes": "Fix issue #1: declare lang=\"en\" in index.html and document the change. Add two binary fixtures for the multipart upload test.", "uploadId": "up_nq3v7fclq26j11oae6h0", "idempotency_key": "codex-20261203T090237Z-version-101"}
+[030] MCP yaji:yaji_publish_version args={"workId": "wk_8rrquh8tc4sp64l8f9t0", "versionId": "ver_mekcsqr0eancoh9abfeg", "idempotency_key": "codex-20261203T090237Z-publish-101"}
+[031] MCP yaji:yaji_manage_issue args={"workId": "wk_8rrquh8tc4sp64l8f9t0", "action": "resolve", "number": 1, "fixedVersionId": "ver_mekcsqr0eancoh9abfeg", "idempotency_key": "codex-20261203T090237Z-resolve"}
+[032] MCP yaji:yaji_get_issue args={"workId": "wk_8rrquh8tc4sp64l8f9t0", "number": 1}
+[033] BASH Bash command=/bin/bash -c "set -euo pipefail
+python3 - <<'PY'
+import json
+from pathlib import Path
+
+result = {
+    \"client\": \"codex\",
+    \"username\": \"linjian\",
+    \"workId\": \"wk_8rrquh8tc4sp64l8f9t0\",
+    \"slug\": \"agent-tls-e2e-codex-20261203t090237z\",
+    \"versionV100\": \"ver_jhhi93bvpkfo9tvnr8i0\",
+    \"uploadIdSingle\": \"up_4i27ar68br9d4j7liui0\",
+    \"versionV101\": \"ver_mekcsqr0eancoh9abfeg\",
+    \"uploadIdMultipart\": \"up_nq3v7fclq26j11oae6h0\",
+    \"partCount\": 4,
+    \"partSha256\": [
+        \"54dd6cde7f6ebb4d6c969ee72f3efcce819499a629bb94a096bf9b6df7171338\",
+        \"521a44539a642eba1a3d2ed960d19da41d9eba299cfe5c1526d0f4c698a3cfb8\",
+        \"8988d3ac19134912a656dad70a32b0cc14ad8ba14310ccf530d83cf54e813325\",
+        \"efdb239875a7af31341fd52a942633a0d3ade8f52e44e2a9b43bc6d9359fa5ba\"
+    ],
+    \"issueNumber\": 1,
+    \"fixedVersionId\": \"ver_mekcsqr0eancoh9abfeg\",
+    \"issueStateAfterResolve\": \"closed\",
+    \"downloadUrl\": \"https://127.0.0.1:53228/api/packages/linjian/agent-tls-e2e-codex-20261203t090237z/1.0.0/dist\",
+    \"downloadSha256Expected\": \"sha256:b355cd627d969150bb33714144acd40a9adc31d586b504f67fdf3d627b00ccfc\",
+    \"downloadSha256
+…<truncated 1065 chars>
+[034] BASH Bash command=/bin/bash -c "set -euo pipefail
+python3 - <<'PY'
+import json
+from pathlib import Path
+
+path = Path('agent-result.json')
+result = json.loads(path.read_text())
+result['notes'] = (
+    'Confirmed role member and scopes yaji:read, yaji:social, yaji:feedback, yaji:publish. '
+    'The slug was taken from object.packageName because create_work did not return object.slug. '
+    'The 781-byte single ZIP and all four parts of the 18875690-byte multipart ZIP returned HTTP 200. '
+    'Both versions were published and the work is public. '
+    'Anonymous HTTPS GET of the fixed v1.0.0 distribution (tgz-v1) returned HTTP 200 and matched SHA-256 and size. '
+    'Issue #1 (iss_6equufnrethr6i0fpsi0) was atomically resolved and re-read as closed with v1.0.1 as the fix.'
+)
+text = json.dumps(result, ensure_ascii=False, indent=2) + '\\n'
+assert all(word not in text.casefold() for word in ('token', 'cookie', 'authorization'))
+assert not list(Path('.').glob('grant-*.json'))
+path.write_text(text)
+assert path.stat().st_mode & 0o777 == 0o600
+Path('.e2e-put-grant.py').unlink(missing_ok=True)
+print(path.read_text(), end='')
+PY"

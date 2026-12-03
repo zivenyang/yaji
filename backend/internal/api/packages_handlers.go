@@ -2,17 +2,22 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
+	"yaji/internal/auth"
+	"yaji/internal/db"
 	"yaji/internal/httpx"
 	"yaji/internal/legaldoc"
+	"yaji/internal/mcp"
 	"yaji/internal/model"
 	"yaji/internal/packageid"
 	"yaji/internal/packages"
@@ -81,6 +86,139 @@ func (s *Server) writePackageMetadata(w http.ResponseWriter, r *http.Request, sv
 	httpx.WriteJSON(w, http.StatusOK, s.packageMetadataResponse(pack))
 }
 
+// publicPackageResolution 是 HTTP/MCP 共用的公开包解析结果。
+type publicPackageResolution struct {
+	Pres          *packages.PackageResolution
+	Version       *model.WorkVersion
+	Selector      string
+	ReadDecision  policy.Decision
+	BytesDecision policy.Decision
+}
+
+// policyDecisionError 把策略拒绝作为 error 返回给共享查询调用方。
+type policyDecisionError struct{ Decision policy.Decision }
+
+func (e *policyDecisionError) Error() string { return e.Decision.ErrorCode }
+
+// resolvePublicPackage 先按公开视角校验作品可读/别名目标，再解析版本并做
+// 包 API 版本可见与字节分发判定。MCP 用它得到服务端 canonical 目标，不跟随
+// 客户端提供的 URL；HTTP 308 契约由调用方保留。
+func (s *Server) resolvePublicPackage(ctx context.Context, svc *packages.Service, actor *auth.Actor, owner, slug, selector string, followAliases bool) (*publicPackageResolution, error) {
+	pres, err := svc.ResolvePackage(ctx, owner, slug)
+	if err != nil {
+		var redirect *packages.Redirect
+		if followAliases && errors.As(err, &redirect) {
+			pres, err = svc.ResolvePackage(ctx, redirect.Owner, redirect.Slug)
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			return nil, err
+		}
+	}
+	readDecision := policy.EvaluateWork(policyViewer(actor), policyWork(pres.Work), policy.ActionReadMetadata)
+	if !readDecision.Allowed {
+		return nil, &policyDecisionError{Decision: readDecision}
+	}
+	version, err := svc.ResolveVersion(ctx, pres.Work, selector)
+	if err != nil {
+		return nil, err
+	}
+	readVersion := policy.EvaluatePackageVersionRead(policyViewer(actor), policyWork(pres.Work), policyVersion(version))
+	if !readVersion.Allowed {
+		return nil, &policyDecisionError{Decision: readVersion}
+	}
+	bytesDecision := policy.EvaluateBytesPackage(policyViewer(actor), policyWork(pres.Work), policyVersion(version))
+	return &publicPackageResolution{
+		Pres: pres, Version: version, Selector: selector,
+		ReadDecision: readVersion, BytesDecision: bytesDecision,
+	}, nil
+}
+
+// writePublicPackageError 把共享查询错误投影为 HTTP 响应（含 308 别名契约）。
+func (s *Server) writePublicPackageError(w http.ResponseWriter, r *http.Request, selector string, svc *packages.Service, err error) {
+	var redirect *packages.Redirect
+	if errors.As(err, &redirect) {
+		redirect.Selector = selector
+		s.redirectAfterReadableCheck(w, r, svc, redirect, "")
+		return
+	}
+	var decision *policyDecisionError
+	if errors.As(err, &decision) {
+		s.writePolicyError(w, r, decision.Decision)
+		return
+	}
+	s.writePackageLookupError(w, r, err)
+}
+
+// mcpResolvePackage 是 MCP yaji_resolve_package 的服务端 canonical 解析：
+// 不跟随客户端 URL，别名在服务端解析；返回 object.download 描述，默认指向
+// 固定版本匿名 dist 与 SHA-256，而不是需要签发凭据的下载票据。
+func (s *Server) mcpResolvePackage(ctx context.Context, actor *auth.Actor, owner, slug, selector string) (map[string]any, *mcp.ToolError) {
+	res, err := s.resolvePublicPackage(ctx, s.packageService(), actor, owner, slug, selector, true)
+	if err != nil {
+		var decision *policyDecisionError
+		if errors.As(err, &decision) {
+			d := decision.Decision
+			status := d.HTTPStatus
+			if d.ErrorCode == "work_taken_down" && s.Cfg != nil && s.Cfg.TakedownPublicStatus == "404" {
+				status = http.StatusNotFound
+			}
+			_ = status
+			te := toolErr(d.ErrorCode, d.Message, errorNextSteps(d.ErrorCode))
+			te.Details["strategy"] = "policy"
+			return nil, te
+		}
+		var versionErr *packages.VersionError
+		if errors.As(err, &versionErr) {
+			return nil, toolErr(versionErr.Code, versionErrorMessage(versionErr.Code), errorNextSteps(versionErr.Code))
+		}
+		if errors.Is(err, packages.ErrNotFound) || errors.Is(err, db.ErrNotFound) {
+			return nil, toolErr("not_found", "包不存在或对当前身份不可见", errorNextSteps("not_found"))
+		}
+		if s.logger != nil {
+			s.logger.Error("MCP 解析包失败", "error", err)
+		}
+		return nil, toolErr("internal", "读取包失败", errorNextSteps("internal"))
+	}
+	resp := s.packageResolutionResponse(&packages.Resolution{
+		Owner: res.Pres.Owner, Work: res.Pres.Work, CanonicalSlug: res.Pres.CanonicalSlug,
+		Version: res.Version, Selector: selector,
+	})
+	raw, _ := json.Marshal(resp)
+	body := map[string]any{}
+	_ = json.Unmarshal(raw, &body)
+	semverText := res.Version.Semver
+	if normalized, nerr := packageid.NormalizeVersion(res.Version.Semver); nerr == nil {
+		semverText = normalized
+	}
+	download := map[string]any{"status": "unavailable", "reason": "download_disabled"}
+	switch {
+	case !res.BytesDecision.Allowed:
+		download["reason"] = res.BytesDecision.ErrorCode
+	case res.Version.DistSHA256 == nil || res.Version.DistSize == nil:
+		download["reason"] = "dist_missing"
+	default:
+		url := strings.TrimRight(s.Cfg.PublicOrigin, "/") + "/api/packages/" +
+			url.PathEscape(res.Pres.Owner.Username) + "/" + url.PathEscape(res.Pres.CanonicalSlug) +
+			"/" + url.PathEscape(semverText) + "/dist"
+		download = map[string]any{
+			"status": "available",
+			"url":    url,
+			"sha256": withSHA256Prefix(*res.Version.DistSHA256),
+			"size":   *res.Version.DistSize,
+		}
+	}
+	body["download"] = download
+	body["canonicalPackage"] = "@" + res.Pres.Owner.Username + "/" + res.Pres.CanonicalSlug
+	body["resolvedVersion"] = semverText
+	body["nextSteps"] = []string{
+		"公开安装使用 download.url + download.sha256/size，匿名下载后必须校验摘要",
+		"不要用 latest/next 作为固定安装目标；需要固定版本时使用 resolvedVersion",
+	}
+	return body, nil
+}
+
 // writePackageResolve 解析 latest/next/精确版本。固定版本链接不回退，已撤回/隔离
 // 版本不在已发布列表中，因此返回 404 version_not_found。
 func (s *Server) writePackageResolve(w http.ResponseWriter, r *http.Request, svc *packages.Service) {
@@ -96,35 +234,15 @@ func (s *Server) writePackageResolve(w http.ResponseWriter, r *http.Request, svc
 		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, packages.CodeVersionNotFound, "指定版本不存在"))
 		return
 	}
-	// P1-13：先解析 owner/作品（别名只返回 Redirect），做读权限守卫后才解析版本，
-	// 避免“先解析版本/别名再鉴权”的私有作品/撤回版本侧通道。
-	pres, err := svc.ResolvePackage(r.Context(), owner, slug)
+	res, err := s.resolvePublicPackage(r.Context(), svc, s.actor(r), owner, slug, selector, false)
 	if err != nil {
-		var redirect *packages.Redirect
-		if errors.As(err, &redirect) {
-			redirect.Selector = selector
-			s.redirectAfterReadableCheck(w, r, svc, redirect, "")
-			return
-		}
-		s.writePackageLookupError(w, r, err)
+		s.writePublicPackageError(w, r, selector, svc, err)
 		return
 	}
-	actor := s.actor(r)
-	version, err := svc.ResolveVersion(r.Context(), pres.Work, selector)
-	if err != nil {
-		s.writePackageLookupError(w, r, err)
-		return
-	}
-	// 包 API 是公开面：策略裁决可公开暴露版本；owner/admin 不能借治理读绕过
-	// （taken-down/scan-blocked/未确认版本对包 API 一律不可见）。
-	d := policy.EvaluatePackageVersionRead(policyViewer(actor), policyWork(pres.Work), policyVersion(version))
-	if !d.Allowed {
-		s.writePolicyError(w, r, d)
-		return
-	}
-	httpx.SetCache(w, string(d.Cache), d.Vary)
+	httpx.SetCache(w, string(res.ReadDecision.Cache), res.ReadDecision.Vary)
 	httpx.WriteJSON(w, http.StatusOK, s.packageResolutionResponse(&packages.Resolution{
-		Owner: pres.Owner, Work: pres.Work, CanonicalSlug: pres.CanonicalSlug, Version: version, Selector: selector,
+		Owner: res.Pres.Owner, Work: res.Pres.Work, CanonicalSlug: res.Pres.CanonicalSlug,
+		Version: res.Version, Selector: selector,
 	}))
 }
 
@@ -194,7 +312,8 @@ func (s *Server) writePackageDist(w http.ResponseWriter, r *http.Request, svc *p
 		s.writePolicyError(w, r, d)
 		return
 	}
-	httpx.SetCache(w, string(d.Cache), d.Vary)
+	// 缓存头只能在“通过当前策略且字节校验成功”后写入；S3 缺失、超时、摘要/大小
+	// 不符、拒绝响应都不能被公共缓存复用。
 	if version.DistSHA256 == nil || version.DistSize == nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, packages.CodeVersionNotFound, "该版本没有可用分发包"))
 		return
@@ -225,6 +344,7 @@ func (s *Server) writePackageDist(w http.ResponseWriter, r *http.Request, svc *p
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("ETag", `"`+withSHA256Prefix(*version.DistSHA256)+`"`)
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	httpx.SetCache(w, string(d.Cache), d.Vary)
 	w.WriteHeader(http.StatusOK)
 	if _, err := w.Write(data); err != nil {
 		return
@@ -523,9 +643,15 @@ func normalizePackagePath(r *http.Request) (owner, slug string, err error) {
 
 // writePackageRedirect 输出旧 slug 别名重定向：308 + Location，并带 JSON
 // redirectedTo 便于 API 客户端读取（api-contract §10.5）。
+//
+// AR-4：308 是导航重定向而不是公开字节/元数据成功表示；此前 requireReadableWork
+// 为匿名请求写入的 public, max-age=30 不能沿用到重定向上（否则共享缓存会缓存
+// 别名跳转）。重定向统一 private, no-store，与 Registry 别名行为一致；目标表示
+// 每次请求仍按当前策略重新判定。
 func writePackageRedirect(w http.ResponseWriter, redirect *packages.Redirect, suffix string) {
 	location := redirect.TargetPath() + suffix
 	w.Header().Set("Location", location)
+	httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
 	httpx.WriteJSON(w, http.StatusPermanentRedirect, map[string]any{
 		"redirectedTo": redirect.PackageName(),
 		"location":     location,

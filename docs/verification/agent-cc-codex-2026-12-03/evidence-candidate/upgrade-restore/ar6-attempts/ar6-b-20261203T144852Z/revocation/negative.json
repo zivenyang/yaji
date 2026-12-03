@@ -1,0 +1,68 @@
+{
+  "mode": "negative",
+  "checkedAt": "2026-12-03T14:52:26.425192Z",
+  "checks": [
+    {
+      "id": "NEG.1",
+      "desc": "撤销后旧 OAuth Bearer 访问 /api/me 被拒",
+      "result": "PASS",
+      "detail": "HTTP 401"
+    },
+    {
+      "id": "NEG.2",
+      "desc": "撤销后旧 Web 会话 Cookie 被拒",
+      "result": "PASS",
+      "detail": "HTTP 401"
+    },
+    {
+      "id": "NEG.3",
+      "desc": "撤销后旧 Bearer 调用 /mcp 被拒",
+      "result": "PASS",
+      "detail": "HTTP 401"
+    },
+    {
+      "id": "NEG.4",
+      "desc": "撤销后旧 refresh token 兑换被拒",
+      "result": "PASS",
+      "detail": "HTTP 400 error=invalid_grant"
+    },
+    {
+      "id": "NEG.5",
+      "desc": "撤销后未消费授权码兑换被拒",
+      "result": "PASS",
+      "detail": "HTTP 400 error=invalid_grant"
+    },
+    {
+      "id": "NEG.6",
+      "desc": "撤销后旧下载票据+旧 Cookie 失效",
+      "result": "PASS",
+      "detail": "HTTP 404"
+    },
+    {
+      "id": "NEG.6b",
+      "desc": "撤销后旧实例 API Bearer 被拒",
+      "result": "PASS",
+      "detail": "HTTP 401"
+    },
+    {
+      "id": "NEG.7",
+      "desc": "撤销后旧预览票据失效",
+      "result": "PASS",
+      "detail": "HTTP 404"
+    },
+    {
+      "id": "NEG.8",
+      "desc": "撤销后旧 PUT 授权/未完成上传字节写入被拒",
+      "result": "PASS",
+      "detail": "HTTP 409"
+    },
+    {
+      "id": "NEG.9",
+      "desc": "撤销后旧 Cookie 不能读取私有作品",
+      "result": "PASS",
+      "detail": "HTTP 404"
+    }
+  ],
+  "pass": 10,
+  "fail": 0
+}

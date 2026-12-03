@@ -1,0 +1,12 @@
+{
+  "rawBytes": 6628,
+  "lines": 73,
+  "redactionHits": 0,
+  "mcpRequests": 24,
+  "mcpRequests200": 23,
+  "ingressPuts": 5,
+  "ingressPuts200": 5,
+  "distAnonymousGets": 2,
+  "distAnonymousGets200": 2,
+  "oauthGets": 1
+}

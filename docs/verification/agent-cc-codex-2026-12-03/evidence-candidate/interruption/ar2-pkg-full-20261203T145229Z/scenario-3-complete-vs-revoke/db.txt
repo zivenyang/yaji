@@ -1,0 +1,83 @@
+
+### db-write install-trigger-functions rc=0 at=2026-12-03T14:53:45Z
+--sql--
+create or replace function yaji_ar2_reject_consume() returns trigger language plpgsql as 'begin raise exception ''yaji_ar2 injected consume failure''; return new; end';
+     create or replace function yaji_ar2_sleep_used() returns trigger language plpgsql as 'begin perform pg_sleep(8); return new; end';
+     create or replace function yaji_ar2_sleep_claim() returns trigger language plpgsql as 'begin perform pg_sleep(4); return new; end';
+     create or replace function yaji_ar2_sleep_uploaded() returns trigger language plpgsql as 'begin perform pg_sleep(8); return new; end'
+--out--
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+
+### db-write install-sleep-claim-trigger rc=0 at=2026-12-03T14:53:45Z
+--sql--
+drop trigger if exists yaji_ar2_sleep_claim on uploads;
+     create trigger yaji_ar2_sleep_claim before update on uploads for each row
+     when (old.id = 'up_l3qfhs8bm78o7663pd4g' and old.completion_id is null and new.completion_id is not null)
+     execute function yaji_ar2_sleep_claim()
+--out--
+NOTICE:  trigger "yaji_ar2_sleep_claim" for relation "uploads" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+
+### db-write drop-sleep-claim-trigger rc=0 at=2026-12-03T14:53:49Z
+--sql--
+drop trigger if exists yaji_ar2_sleep_claim on uploads
+--out--
+DROP TRIGGER
+
+### fact upload-status rc=0 at=2026-12-03T14:53:49Z
+--sql--
+select status from uploads where id='up_l3qfhs8bm78o7663pd4g'
+--rows--
+pending
+
+### fact completion-id rc=0 at=2026-12-03T14:53:49Z
+--sql--
+select coalesce(completion_id,'<empty>') from uploads where id='up_l3qfhs8bm78o7663pd4g'
+--rows--
+<empty>
+
+### fact versions rc=0 at=2026-12-03T14:53:49Z
+--sql--
+select count(*) from work_versions where work_id='wk_ho2n70japggcpj9b0ksg'
+--rows--
+0
+
+### fact versions-before-consume rc=0 at=2026-12-03T14:53:50Z
+--sql--
+select count(*) from work_versions where work_id='wk_akpo8gnhvfgcdgudhbg0'
+--rows--
+0
+
+### fact upload-status-after-revoke rc=0 at=2026-12-03T14:53:50Z
+--sql--
+select status from uploads where id='up_euoq8b6r9sohpj4vf6sg'
+--rows--
+uploaded
+
+### fact versions-after-revoke rc=0 at=2026-12-03T14:53:50Z
+--sql--
+select count(*) from work_versions where work_id='wk_akpo8gnhvfgcdgudhbg0'
+--rows--
+0
+
+### fact consumption-after-revoke rc=0 at=2026-12-03T14:53:51Z
+--sql--
+select status||'|'||coalesce(consumed_version_id,'') from uploads where id='up_qjgrp6jo5oi81lo22pug'
+--rows--
+used|ver_sbbh1fr9b5glcknpm1fg
+
+### fact version-state-after-revoke rc=0 at=2026-12-03T14:53:51Z
+--sql--
+select id||'|'||status from work_versions where id='ver_sbbh1fr9b5glcknpm1fg'
+--rows--
+ver_sbbh1fr9b5glcknpm1fg|ready
+
+### fact version-state-final rc=0 at=2026-12-03T14:53:51Z
+--sql--
+select id||'|'||status from work_versions where id='ver_sbbh1fr9b5glcknpm1fg'
+--rows--
+ver_sbbh1fr9b5glcknpm1fg|ready

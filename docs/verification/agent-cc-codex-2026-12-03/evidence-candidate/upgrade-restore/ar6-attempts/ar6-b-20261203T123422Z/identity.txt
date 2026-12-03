@@ -1,0 +1,8 @@
+runId=b-20261203T123422Z
+mode=candidate
+packageDir=dist/yaji-release-0.2.0-rc.20261203-arm64
+packageVersion=0.2.0-rc.20261203
+packageSha256=24f74415de23cdcba1f88ec4c278fead4e8b4288119315a3156e9239f2ac6917
+composeSha256=5815cb3a4edead38922c6f78d8fa78f8e7ab46afb713cc4f5f42806a235460fe
+gitCommit=f5fccd106fefd7a36384658eecf3f9a8dc84b42b
+gitDirty=0

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -53,7 +54,14 @@ func (s *Server) runIdempotent(ctx context.Context, req idemRequest, run func(co
 			from idempotency_keys where principal=$1 and route=$2 and key=$3`, req.principal, req.route, req.key)
 		if err == nil {
 			if rec.RequestHash != req.hash {
-				return httpx.Err(http.StatusConflict, "idempotency_conflict", "同一幂等键提交了不同参数")
+				// 只返回可安全使用的信息：不同原因 + 调用者按现行规则确实有权查看的
+				// 原操作引用；不回显幂等键、请求哈希或历史响应体。
+				details := map[string]any{"reason": "payload_mismatch"}
+				if rec.OperationID != nil && s.canDiscloseOperationByID(ctx, req.principal, *rec.OperationID) {
+					details["originalOperationId"] = *rec.OperationID
+				}
+				return httpx.ErrDetails(http.StatusConflict, "idempotency_conflict",
+					"同一幂等键提交了不同参数；保留原参数重试原动作，确认是新动作则更换新键", details)
 			}
 			if rec.Body == nil || rec.StatusCode == nil {
 				// Pre-upgrade rows were not atomic. Never infer that no side effect
@@ -76,6 +84,11 @@ func (s *Server) runIdempotent(ctx context.Context, req idemRequest, run func(co
 		status, ct, body, op := run(ctx)
 		if status >= 500 {
 			return errUncommitted
+		}
+		if status >= 400 {
+			// 4xx 可能是“缺片/处理中/限流/暂时依赖故障”等可恢复状态；不写幂等快照，
+			// 让同一键在前置条件恢复后可以续办，而不是被永久重放为错误。
+			return nil
 		}
 		_, err = s.Store.Exec(ctx, `insert into idempotency_keys
 			(principal, route, key, request_hash, status_code, content_type, response_body, operation_id, created_at)
@@ -166,6 +179,24 @@ func (s *Server) idempotencyMiddleware(next http.Handler) http.Handler {
 		w.WriteHeader(rec.Code)
 		_, _ = w.Write(rec.Body.Bytes())
 	})
+}
+
+// canDiscloseOperationByID 由幂等冲突提示使用：只有当前调用者确实有权查看原操作
+// 与目标事实时才返回操作引用。principal 为 "user:<id>" 或 "anon:<hash>"。
+func (s *Server) canDiscloseOperationByID(ctx context.Context, principal, operationID string) bool {
+	if !strings.HasPrefix(principal, "user:") || operationID == "" {
+		return false
+	}
+	actor := &auth.Actor{User: model.User{ID: strings.TrimPrefix(principal, "user:")}, AuthType: auth.AuthBearer}
+	op, err := db.One[model.Operation](ctx, s.Store, `select * from operations where id=$1`, operationID)
+	if err != nil {
+		return false
+	}
+	if op.ActorID == nil || *op.ActorID != actor.User.ID {
+		return false
+	}
+	// 复用操作查询的当前目标事实投影；跨主体/失权/目标不可见一律不披露。
+	return s.canDiscloseOperation(ctx, actor, op)
 }
 
 // ---------- P1-13 / A-07 幂等重放守卫 ----------
@@ -297,6 +328,14 @@ func (s *Server) replayGuard(r *http.Request, replayBody string) error {
 		if version.Status == workstate.VersionQuarantined && action != "publish_version" &&
 			action != "admin_takedown_version" && action != "admin_restore_version" && action != "withdraw_version" {
 			return httpx.Err(http.StatusNotFound, workstate.CodeVersionNotFound, "版本已隔离，不能重放旧的成功结果")
+		}
+		// 历史结果披露：动作自身终态允许回放，但结果中引用的对象若已不可读，
+		// 不得返回旧正文/目标引用（与 GET /api/operations/{id} 同一规则）。
+		if actor != nil {
+			var payload map[string]any
+			if json.Unmarshal([]byte(replayBody), &payload) == nil && !s.canDiscloseResultRefs(r.Context(), actor, payload) {
+				return httpx.Err(http.StatusNotFound, "not_found", "原操作目标已不可见，不能重放旧结果")
+			}
 		}
 		// 票据类动作：撤销/过期后不能回放旧 URL（A-07 “票据撤销另判”）。
 		if action == "download_ticket" || action == "preview_ticket" {

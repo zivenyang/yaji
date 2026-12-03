@@ -1,0 +1,16 @@
+
+## crash[S1] at=2026-12-03T08:44:45Z
+pid=51898 signal=SIGKILL waitStatus=137 healthzAfter=000
+--- yajid.log tail ---
+time=2026-12-03T08:44:31.280Z level=WARN msg="YAJI_DEV_SEED=true：写入开发样例（仅本地开发）"
+time=2026-12-03T08:44:37.680Z level=INFO msg=开发样例已就绪 usersCreated=3 worksCreated=16 versionsCreated=19 skipped=0
+time=2026-12-03T08:44:37.697Z level=INFO msg="统计聚合 worker 启动" interval=5m0s cleanupInterval=24h0m0s lookbackDays=7 eventRetentionDays=30 aggregateRetentionMonths=24
+time=2026-12-03T08:44:37.697Z level=INFO msg=雅集主站已启动 addr=127.0.0.1:50797 instance=yaji-p4-ar2int-a7634f1b mode=intranet previewEnabled=true webDist=/Users/yangziwen/workspace/git/zivenyang/yaji/web/dist
+time=2026-12-03T08:44:37.697Z level=INFO msg=预览站已启动 addr=127.0.0.1:50798 baseUrl=http://127.0.0.1:50798 enabled=true
+time=2026-12-03T08:44:38.107Z level=INFO msg=统计日聚合完成 startDay=2026-11-04 endDay=2026-12-03 workRows=4 versionRows=0 referrerRows=0 reconciled=0 reconcileSkipped=0
+time=2026-12-03T08:44:38.220Z level=INFO msg=http method=GET pattern=/ status=200 ms=18 requestId=req_ktgfo7ahjah3jq0ogo0g operationId=""
+time=2026-12-03T08:44:38.241Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_inhj599g7650i9qr33o0 operationId=""
+time=2026-12-03T08:44:41.472Z level=INFO msg=http method=POST pattern=/ status=200 ms=191 requestId=req_m2omqeq97gvuup2rq860 operationId=""
+
+## restart[S1] at=2026-12-03T08:44:48Z
+pid=53661 healthz=200 instance=yaji-p4-ar2int-a7634f1b expectedInstance=yaji-p4-ar2int-a7634f1b

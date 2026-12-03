@@ -1,0 +1,340 @@
+
+### read issue-owner-facts-iss_9vk0uc3763cq169u7agg rc=0 at=2026-12-03T12:08:28Z
+--sql--
+select state, coalesce(state_reason,''), coalesce(fixed_version_id,''), case when locked then '1' else '0' end from issues where id='iss_9vk0uc3763cq169u7agg'
+--out--
+open|||0
+
+### read issue-assignees-iss_9vk0uc3763cq169u7agg rc=0 at=2026-12-03T12:08:28Z
+--sql--
+select user_id from issue_assignees where issue_id='iss_9vk0uc3763cq169u7agg' order by user_id
+--out--
+usr_seedadmin
+
+### read audit-success-8defda9c3083 rc=0 at=2026-12-03T12:08:28Z
+--sql--
+select count(*) from audit where action='work.archive' and target_id='wk_cfqgolpg7fbjk1lmvh9g' and result='success'
+--out--
+1
+
+### read audit-success-9dfc322545f3 rc=0 at=2026-12-03T12:08:28Z
+--sql--
+select count(*) from audit where action='issue.close' and target_id='iss_9vk0uc3763cq169u7agg' and result='success'
+--out--
+0
+
+### read audit-success-c1a80b2d0568 rc=0 at=2026-12-03T12:08:29Z
+--sql--
+select count(*) from audit where action='issue.assignees' and target_id='iss_9vk0uc3763cq169u7agg' and result='success'
+--out--
+1
+
+### read audit-success-019faa3b70c8 rc=0 at=2026-12-03T12:08:29Z
+--sql--
+select count(*) from audit where action='issue.lock' and target_id='iss_9vk0uc3763cq169u7agg' and result='success'
+--out--
+0
+
+### read audit-success-e918fe8fc093 rc=0 at=2026-12-03T12:08:29Z
+--sql--
+select count(*) from audit where action='work.archive' and target_id='wk_cfqgolpg7fbjk1lmvh9g' and result='success'
+--out--
+1
+
+### read audit-success-d25c97971b12 rc=0 at=2026-12-03T12:08:29Z
+--sql--
+select count(*) from audit where action='issue.close' and target_id='iss_9vk0uc3763cq169u7agg' and result='success'
+--out--
+0
+
+### read audit-success-355ffc1c37be rc=0 at=2026-12-03T12:08:29Z
+--sql--
+select count(*) from audit where action='issue.assignees' and target_id='iss_9vk0uc3763cq169u7agg' and result='success'
+--out--
+1
+
+### read audit-success-c3810e7f1e04 rc=0 at=2026-12-03T12:08:29Z
+--sql--
+select count(*) from audit where action='issue.lock' and target_id='iss_9vk0uc3763cq169u7agg' and result='success'
+--out--
+0
+
+### read outbox-iss_9vk0uc3763cq169u7agg rc=0 at=2026-12-03T12:08:29Z
+--sql--
+select user_id, status, attempts, dedupe_key from notification_outbox where issue_id='iss_9vk0uc3763cq169u7agg' and type='issue_closed' order by user_id
+--out--
+
+### read issue-owner-facts-iss_fps5nlu48uii5fhooa7g rc=0 at=2026-12-03T12:08:29Z
+--sql--
+select state, coalesce(state_reason,''), coalesce(fixed_version_id,''), case when locked then '1' else '0' end from issues where id='iss_fps5nlu48uii5fhooa7g'
+--out--
+open|||0
+
+### read issue-assignees-iss_fps5nlu48uii5fhooa7g rc=0 at=2026-12-03T12:08:29Z
+--sql--
+select user_id from issue_assignees where issue_id='iss_fps5nlu48uii5fhooa7g' order by user_id
+--out--
+usr_seedadmin
+
+### read audit-success-6b4cd143f0e4 rc=0 at=2026-12-03T12:08:29Z
+--sql--
+select count(*) from audit where action='work.archive' and target_id='wk_7t2gtqoi79o3rt07qvc0' and result='success'
+--out--
+1
+
+### read audit-success-1b04cd6b3e0c rc=0 at=2026-12-03T12:08:29Z
+--sql--
+select count(*) from audit where action='issue.close' and target_id='iss_fps5nlu48uii5fhooa7g' and result='success'
+--out--
+0
+
+### read audit-success-1255861e20a7 rc=0 at=2026-12-03T12:08:29Z
+--sql--
+select count(*) from audit where action='issue.assignees' and target_id='iss_fps5nlu48uii5fhooa7g' and result='success'
+--out--
+1
+
+### read audit-success-d3622d6dfd05 rc=0 at=2026-12-03T12:08:29Z
+--sql--
+select count(*) from audit where action='issue.lock' and target_id='iss_fps5nlu48uii5fhooa7g' and result='success'
+--out--
+0
+
+### read audit-success-1fa93e8ba535 rc=0 at=2026-12-03T12:08:30Z
+--sql--
+select count(*) from audit where action='work.archive' and target_id='wk_7t2gtqoi79o3rt07qvc0' and result='success'
+--out--
+1
+
+### read audit-success-803010b97cd4 rc=0 at=2026-12-03T12:08:30Z
+--sql--
+select count(*) from audit where action='issue.close' and target_id='iss_fps5nlu48uii5fhooa7g' and result='success'
+--out--
+0
+
+### read audit-success-3166dadc229d rc=0 at=2026-12-03T12:08:30Z
+--sql--
+select count(*) from audit where action='issue.assignees' and target_id='iss_fps5nlu48uii5fhooa7g' and result='success'
+--out--
+1
+
+### read audit-success-3f4481763f37 rc=0 at=2026-12-03T12:08:30Z
+--sql--
+select count(*) from audit where action='issue.lock' and target_id='iss_fps5nlu48uii5fhooa7g' and result='success'
+--out--
+0
+
+### read outbox-iss_fps5nlu48uii5fhooa7g rc=0 at=2026-12-03T12:08:30Z
+--sql--
+select user_id, status, attempts, dedupe_key from notification_outbox where issue_id='iss_fps5nlu48uii5fhooa7g' and type='issue_closed' order by user_id
+--out--
+
+### read issue-owner-facts-iss_qe6mbrpftfejlgaa8ei0 rc=0 at=2026-12-03T12:08:30Z
+--sql--
+select state, coalesce(state_reason,''), coalesce(fixed_version_id,''), case when locked then '1' else '0' end from issues where id='iss_qe6mbrpftfejlgaa8ei0'
+--out--
+open|||0
+
+### read issue-assignees-iss_qe6mbrpftfejlgaa8ei0 rc=0 at=2026-12-03T12:08:30Z
+--sql--
+select user_id from issue_assignees where issue_id='iss_qe6mbrpftfejlgaa8ei0' order by user_id
+--out--
+usr_seedadmin
+
+### read audit-success-283d5d82f2c8 rc=0 at=2026-12-03T12:08:30Z
+--sql--
+select count(*) from audit where action='work.archive' and target_id='wk_063dg3p79atu3nv4vdn0' and result='success'
+--out--
+1
+
+### read audit-success-2b00f05cfdd4 rc=0 at=2026-12-03T12:08:30Z
+--sql--
+select count(*) from audit where action='issue.close' and target_id='iss_qe6mbrpftfejlgaa8ei0' and result='success'
+--out--
+0
+
+### read audit-success-9d4e7a50eac3 rc=0 at=2026-12-03T12:08:30Z
+--sql--
+select count(*) from audit where action='issue.assignees' and target_id='iss_qe6mbrpftfejlgaa8ei0' and result='success'
+--out--
+1
+
+### read audit-success-65fb8ea49a01 rc=0 at=2026-12-03T12:08:30Z
+--sql--
+select count(*) from audit where action='issue.lock' and target_id='iss_qe6mbrpftfejlgaa8ei0' and result='success'
+--out--
+0
+
+### read audit-success-11fa99422d2f rc=0 at=2026-12-03T12:08:31Z
+--sql--
+select count(*) from audit where action='work.archive' and target_id='wk_063dg3p79atu3nv4vdn0' and result='success'
+--out--
+1
+
+### read audit-success-96f5fc7cb3e0 rc=0 at=2026-12-03T12:08:31Z
+--sql--
+select count(*) from audit where action='issue.close' and target_id='iss_qe6mbrpftfejlgaa8ei0' and result='success'
+--out--
+0
+
+### read audit-success-96bde332a2e5 rc=0 at=2026-12-03T12:08:31Z
+--sql--
+select count(*) from audit where action='issue.assignees' and target_id='iss_qe6mbrpftfejlgaa8ei0' and result='success'
+--out--
+1
+
+### read audit-success-d2cccef9789f rc=0 at=2026-12-03T12:08:31Z
+--sql--
+select count(*) from audit where action='issue.lock' and target_id='iss_qe6mbrpftfejlgaa8ei0' and result='success'
+--out--
+0
+
+### read outbox-iss_qe6mbrpftfejlgaa8ei0 rc=0 at=2026-12-03T12:08:31Z
+--sql--
+select user_id, status, attempts, dedupe_key from notification_outbox where issue_id='iss_qe6mbrpftfejlgaa8ei0' and type='issue_closed' order by user_id
+--out--
+
+### read issue-owner-facts-iss_v9oueukhsn2hoaoc66f0 rc=0 at=2026-12-03T12:08:31Z
+--sql--
+select state, coalesce(state_reason,''), coalesce(fixed_version_id,''), case when locked then '1' else '0' end from issues where id='iss_v9oueukhsn2hoaoc66f0'
+--out--
+closed|completed|ver_f04kn6191osgqsh1cvlg|1
+
+### read issue-assignees-iss_v9oueukhsn2hoaoc66f0 rc=0 at=2026-12-03T12:08:31Z
+--sql--
+select user_id from issue_assignees where issue_id='iss_v9oueukhsn2hoaoc66f0' order by user_id
+--out--
+
+### read version-status-ver_f04kn6191osgqsh1cvlg rc=0 at=2026-12-03T12:08:31Z
+--sql--
+select status from work_versions where id='ver_f04kn6191osgqsh1cvlg'
+--out--
+withdrawn
+
+### read version-status-ver_f04kn6191osgqsh1cvlg rc=0 at=2026-12-03T12:08:31Z
+--sql--
+select status from work_versions where id='ver_f04kn6191osgqsh1cvlg'
+--out--
+withdrawn
+
+### read audit-success-12a17b23daef rc=0 at=2026-12-03T12:08:31Z
+--sql--
+select count(*) from audit where action='version.withdraw' and target_id='ver_f04kn6191osgqsh1cvlg' and result='success'
+--out--
+1
+
+### read audit-success-160dce838ffe rc=0 at=2026-12-03T12:08:32Z
+--sql--
+select count(*) from audit where action='issue.close' and target_id='iss_v9oueukhsn2hoaoc66f0' and result='success'
+--out--
+1
+
+### read audit-success-c78f72a2c58f rc=0 at=2026-12-03T12:08:32Z
+--sql--
+select count(*) from audit where action='version.withdraw' and target_id='ver_f04kn6191osgqsh1cvlg' and result='success'
+--out--
+1
+
+### read audit-success-e09872e4d1a5 rc=0 at=2026-12-03T12:08:32Z
+--sql--
+select count(*) from audit where action='issue.close' and target_id='iss_v9oueukhsn2hoaoc66f0' and result='success'
+--out--
+1
+
+### read outbox-iss_v9oueukhsn2hoaoc66f0 rc=0 at=2026-12-03T12:08:32Z
+--sql--
+select user_id, status, attempts, dedupe_key from notification_outbox where issue_id='iss_v9oueukhsn2hoaoc66f0' and type='issue_closed' order by user_id
+--out--
+usr_seedadmin|sent|0|issue_closed:iss_v9oueukhsn2hoaoc66f0:1796299711572337000
+usr_seedmingjing|sent|0|issue_closed:iss_v9oueukhsn2hoaoc66f0:1796299711572337000
+
+### read issue-owner-facts-iss_0ul3harm85da7p1kea30 rc=0 at=2026-12-03T12:08:32Z
+--sql--
+select state, coalesce(state_reason,''), coalesce(fixed_version_id,''), case when locked then '1' else '0' end from issues where id='iss_0ul3harm85da7p1kea30'
+--out--
+open|||0
+
+### read issue-assignees-iss_0ul3harm85da7p1kea30 rc=0 at=2026-12-03T12:08:32Z
+--sql--
+select user_id from issue_assignees where issue_id='iss_0ul3harm85da7p1kea30' order by user_id
+--out--
+usr_seedadmin
+
+### read version-status-ver_a947gn2gbjit7h4rmvl0 rc=0 at=2026-12-03T12:08:32Z
+--sql--
+select status from work_versions where id='ver_a947gn2gbjit7h4rmvl0'
+--out--
+withdrawn
+
+### read version-status-ver_a947gn2gbjit7h4rmvl0 rc=0 at=2026-12-03T12:08:32Z
+--sql--
+select status from work_versions where id='ver_a947gn2gbjit7h4rmvl0'
+--out--
+withdrawn
+
+### read audit-success-6401baf9333b rc=0 at=2026-12-03T12:08:32Z
+--sql--
+select count(*) from audit where action='version.withdraw' and target_id='ver_a947gn2gbjit7h4rmvl0' and result='success'
+--out--
+1
+
+### read audit-success-7cb8261fe3b1 rc=0 at=2026-12-03T12:08:32Z
+--sql--
+select count(*) from audit where action='issue.close' and target_id='iss_0ul3harm85da7p1kea30' and result='success'
+--out--
+0
+
+### read audit-success-b079d3c2c2f3 rc=0 at=2026-12-03T12:08:32Z
+--sql--
+select count(*) from audit where action='version.withdraw' and target_id='ver_a947gn2gbjit7h4rmvl0' and result='success'
+--out--
+1
+
+### read audit-success-6e1eab4022fc rc=0 at=2026-12-03T12:08:33Z
+--sql--
+select count(*) from audit where action='issue.close' and target_id='iss_0ul3harm85da7p1kea30' and result='success'
+--out--
+0
+
+### read outbox-iss_0ul3harm85da7p1kea30 rc=0 at=2026-12-03T12:08:33Z
+--sql--
+select user_id, status, attempts, dedupe_key from notification_outbox where issue_id='iss_0ul3harm85da7p1kea30' and type='issue_closed' order by user_id
+--out--
+
+### read issue-owner-facts-iss_uj8msriltss9r42vped0 rc=0 at=2026-12-03T12:08:33Z
+--sql--
+select state, coalesce(state_reason,''), coalesce(fixed_version_id,''), case when locked then '1' else '0' end from issues where id='iss_uj8msriltss9r42vped0'
+--out--
+open|||0
+
+### read issue-assignees-iss_uj8msriltss9r42vped0 rc=0 at=2026-12-03T12:08:33Z
+--sql--
+select user_id from issue_assignees where issue_id='iss_uj8msriltss9r42vped0' order by user_id
+--out--
+
+### read audit-success-a8b96d761575 rc=0 at=2026-12-03T12:08:33Z
+--sql--
+select count(*) from audit where action='issue.close' and target_id='iss_uj8msriltss9r42vped0' and result='success'
+--out--
+0
+
+### read outbox-iss_uj8msriltss9r42vped0 rc=0 at=2026-12-03T12:08:33Z
+--sql--
+select user_id, status, attempts, dedupe_key from notification_outbox where issue_id='iss_uj8msriltss9r42vped0' and type='issue_closed' order by user_id
+--out--
+
+### read issue-assignees-iss_uj8msriltss9r42vped0 rc=0 at=2026-12-03T12:08:33Z
+--sql--
+select user_id from issue_assignees where issue_id='iss_uj8msriltss9r42vped0' order by user_id
+--out--
+
+### read issue-owner-facts-iss_ini2knn3gu3v2m0gmp60 rc=0 at=2026-12-03T12:08:33Z
+--sql--
+select state, coalesce(state_reason,''), coalesce(fixed_version_id,''), case when locked then '1' else '0' end from issues where id='iss_ini2knn3gu3v2m0gmp60'
+--out--
+closed|completed|ver_jl5o23jvae7p8adbijog|1
+
+### read issue-assignees-iss_ini2knn3gu3v2m0gmp60 rc=0 at=2026-12-03T12:08:33Z
+--sql--
+select user_id from issue_assignees where issue_id='iss_ini2knn3gu3v2m0gmp60' order by user_id
+--out--

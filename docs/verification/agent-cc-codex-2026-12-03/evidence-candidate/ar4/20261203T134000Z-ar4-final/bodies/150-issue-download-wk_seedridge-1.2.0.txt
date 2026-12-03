@@ -1,0 +1,1 @@
+{"url":"https://yaji-ar4.test:60669/api/transfers/downloads/[redacted]","sha256":"sha256:bd0ec0aa53a2ac45a12719baabd4073dc7d9ed0d2a965fa084ef61455493b798","size":774,"expiresAt":"2026-12-03T12:41:34.619286Z"}

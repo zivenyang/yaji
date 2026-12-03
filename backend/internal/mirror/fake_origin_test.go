@@ -24,15 +24,25 @@ import (
 type fakeOrigin struct {
 	srv *httptest.Server
 
-	mu        sync.Mutex
-	packages  map[string]*fakePackage
-	requests  []fakeOriginRequest
-	down      bool
-	redirects map[string]string
-	pageSize  int
-	evilHits  int
-	failDist  map[string]bool // key pkg@version：dist 返回被篡改字节
-	baseTime  time.Time
+	mu       sync.Mutex
+	packages map[string]*fakePackage
+	requests []fakeOriginRequest
+	down     bool
+	// transportDown 模拟“真正的源站不可达”：劫持连接后直接关闭（传输层错误，
+	// 与 5xx/超时这类 origin 有响应/过慢的不可用区分）。
+	transportDown bool
+	// allowDownload=false 时 manifest/dist/files 返回 403 download_disabled；
+	// packument 仍公开可读（对应源站“关下载但保留作品公开”）。
+	allowDownload bool
+	// ordinaryForbidden 时字节端点返回普通 403（非 JSON，模拟网关/WAF 拒绝）。
+	ordinaryForbidden bool
+	// versionManifestStatus 按 pkg@semver 强制 manifest 响应码（模拟精确版撤回/故障）。
+	versionManifestStatus map[string]int
+	redirects             map[string]string
+	pageSize              int
+	evilHits              int
+	failDist              map[string]bool // key pkg@version：dist 返回被篡改字节
+	baseTime              time.Time
 	// 可选的 packument 阻塞点，用于 purge/回源竞态测试；默认 nil 不阻塞。
 	packumentStarted chan struct{}
 	packumentGate    chan struct{}
@@ -77,11 +87,13 @@ type fakeFile struct {
 func newFakeOrigin(t *testing.T) *fakeOrigin {
 	t.Helper()
 	f := &fakeOrigin{
-		packages:  map[string]*fakePackage{},
-		pageSize:  100,
-		redirects: map[string]string{},
-		failDist:  map[string]bool{},
-		baseTime:  time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		packages:              map[string]*fakePackage{},
+		pageSize:              100,
+		allowDownload:         true,
+		versionManifestStatus: map[string]int{},
+		redirects:             map[string]string{},
+		failDist:              map[string]bool{},
+		baseTime:              time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 	}
 	f.srv = httptest.NewServer(http.HandlerFunc(f.handle))
 	t.Cleanup(f.srv.Close)
@@ -185,6 +197,39 @@ func (f *fakeOrigin) setDown(down bool) {
 	f.down = down
 }
 
+// setTransportDown 模拟真正的源站不可达（连接被关闭）。
+func (f *fakeOrigin) setTransportDown(down bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.transportDown = down
+}
+
+// setAllowDownload 模拟作品关闭/开启匿名下载。
+func (f *fakeOrigin) setAllowDownload(allow bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.allowDownload = allow
+}
+
+// setOrdinaryForbidden 模拟网关返回普通 403（不是分发拒绝）。
+func (f *fakeOrigin) setOrdinaryForbidden(v bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ordinaryForbidden = v
+}
+
+// setVersionManifestStatus 强制某精确版本的 manifest 状态码（0 表示恢复正常）。
+func (f *fakeOrigin) setVersionManifestStatus(owner, slug, semver string, status int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	key := owner + "/" + slug + "@" + semver
+	if status == 0 {
+		delete(f.versionManifestStatus, key)
+		return
+	}
+	f.versionManifestStatus[key] = status
+}
+
 func (f *fakeOrigin) setRemoved(pkg *fakePackage, removed bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -253,9 +298,20 @@ func (f *fakeOrigin) handle(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.requests = append(f.requests, req)
 	down := f.down
+	transportDown := f.transportDown
 	redirect := f.redirects[r.URL.Path]
 	f.mu.Unlock()
 
+	if transportDown {
+		if hj, ok := w.(http.Hijacker); ok {
+			if conn, _, herr := hj.Hijack(); herr == nil {
+				_ = conn.Close()
+				return
+			}
+		}
+		http.Error(w, "origin unreachable", http.StatusServiceUnavailable)
+		return
+	}
 	if down {
 		http.Error(w, "origin down", http.StatusServiceUnavailable)
 		return
@@ -328,18 +384,6 @@ func (f *fakeOrigin) handlePackument(w http.ResponseWriter, r *http.Request, own
 		writeFakeError(w, http.StatusNotFound, "not_found")
 		return
 	}
-	f.mu.Lock()
-	started, gate := f.packumentStarted, f.packumentGate
-	f.mu.Unlock()
-	if started != nil {
-		select {
-		case started <- struct{}{}:
-		default:
-		}
-	}
-	if gate != nil {
-		<-gate
-	}
 	packumentVersions := make([]map[string]any, 0, len(versions))
 	for _, v := range versions {
 		dist := map[string]any{"sha256": "sha256:" + sha256Hex(v.Dist), "size": len(v.Dist), "format": "tgz-v1"}
@@ -364,6 +408,19 @@ func (f *fakeOrigin) handlePackument(w http.ResponseWriter, r *http.Request, own
 		"origin":     map[string]any{"instanceId": "fake-origin", "package": "@" + owner + "/" + slug},
 		"updatedAt":  updatedAt,
 	})
+	// 阻塞点放在响应体构造之后：可用于模拟“较早观察到的 200 响应迟到送达”。
+	f.mu.Lock()
+	started, gate := f.packumentStarted, f.packumentGate
+	f.mu.Unlock()
+	if started != nil {
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+	}
+	if gate != nil {
+		<-gate
+	}
 	writeFakeETag(w, r, http.StatusOK, "application/json; charset=utf-8", body, nil)
 }
 
@@ -388,6 +445,29 @@ func (f *fakeOrigin) handleManifest(w http.ResponseWriter, r *http.Request, owne
 	v := resolveFakeVersion(versions, selector)
 	if v == nil {
 		writeFakeError(w, http.StatusNotFound, "version_not_found")
+		return
+	}
+	f.mu.Lock()
+	forced := f.versionManifestStatus[owner+"/"+slug+"@"+v.Semver]
+	allowDownload, ordinaryForbidden := f.allowDownload, f.ordinaryForbidden
+	f.mu.Unlock()
+	if forced != 0 {
+		code := "internal"
+		switch forced {
+		case http.StatusNotFound:
+			code = "version_not_found"
+		case http.StatusGone:
+			code = "work_taken_down"
+		}
+		writeFakeError(w, forced, code)
+		return
+	}
+	if ordinaryForbidden {
+		http.Error(w, "gateway forbidden", http.StatusForbidden)
+		return
+	}
+	if !allowDownload {
+		writeFakeError(w, http.StatusForbidden, "download_disabled")
 		return
 	}
 	body := v.Manifest
@@ -425,6 +505,17 @@ func (f *fakeOrigin) handleDist(w http.ResponseWriter, r *http.Request, owner, s
 		writeFakeError(w, http.StatusNotFound, "version_not_found")
 		return
 	}
+	f.mu.Lock()
+	allowDownload, ordinaryForbidden := f.allowDownload, f.ordinaryForbidden
+	f.mu.Unlock()
+	if ordinaryForbidden {
+		http.Error(w, "gateway forbidden", http.StatusForbidden)
+		return
+	}
+	if !allowDownload {
+		writeFakeError(w, http.StatusForbidden, "download_disabled")
+		return
+	}
 	body := v.Dist
 	if failDist {
 		body = bytes.Repeat([]byte{0x00}, len(v.Dist))
@@ -456,6 +547,17 @@ func (f *fakeOrigin) handleFile(w http.ResponseWriter, r *http.Request, owner, s
 	v := resolveFakeVersion(versions, selector)
 	if v == nil {
 		writeFakeError(w, http.StatusNotFound, "version_not_found")
+		return
+	}
+	f.mu.Lock()
+	allowDownload, ordinaryForbidden := f.allowDownload, f.ordinaryForbidden
+	f.mu.Unlock()
+	if ordinaryForbidden {
+		http.Error(w, "gateway forbidden", http.StatusForbidden)
+		return
+	}
+	if !allowDownload {
+		writeFakeError(w, http.StatusForbidden, "download_disabled")
 		return
 	}
 	for _, file := range v.Files {

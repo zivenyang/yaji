@@ -1,0 +1,3 @@
+project=yaji-p4-ar2int-c2dd9d74
+composeDownRc=0
+containers=0 volumes=0 network=0

@@ -1,0 +1,59 @@
+
+### db-write install-trigger-functions rc=0 at=2026-12-03T14:55:50Z
+--sql--
+create or replace function yaji_ar2_reject_consume() returns trigger language plpgsql as 'begin raise exception ''yaji_ar2 injected consume failure''; return new; end';
+     create or replace function yaji_ar2_sleep_used() returns trigger language plpgsql as 'begin perform pg_sleep(8); return new; end';
+     create or replace function yaji_ar2_sleep_claim() returns trigger language plpgsql as 'begin perform pg_sleep(4); return new; end';
+     create or replace function yaji_ar2_sleep_uploaded() returns trigger language plpgsql as 'begin perform pg_sleep(8); return new; end'
+--out--
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+
+### db-write install-sleep-used-trigger rc=0 at=2026-12-03T14:55:51Z
+--sql--
+drop trigger if exists yaji_ar2_sleep_used on uploads;
+     create trigger yaji_ar2_sleep_used before update on uploads for each row
+     when (old.id = 'up_u5ut4gs788v15gd2oat0' and old.status = 'uploaded' and new.status = 'used')
+     execute function yaji_ar2_sleep_used()
+--out--
+NOTICE:  trigger "yaji_ar2_sleep_used" for relation "uploads" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+
+### fact versions-after-kill rc=0 at=2026-12-03T14:55:57Z
+--sql--
+select count(*) from work_versions where work_id='wk_nbfimsg8qak4qe3l66s0'
+--rows--
+0
+
+### fact upload-after-kill rc=0 at=2026-12-03T14:55:57Z
+--sql--
+select status from uploads where id='up_u5ut4gs788v15gd2oat0'
+--rows--
+uploaded
+
+### fact idem-rows-after-kill rc=0 at=2026-12-03T14:55:57Z
+--sql--
+select count(*) from idempotency_keys where key='ar2-ar2-pkg-final-20261203T145414Z-s2c-version'
+--rows--
+0
+
+### db-write drop-sleep-used-trigger rc=0 at=2026-12-03T14:55:59Z
+--sql--
+drop trigger if exists yaji_ar2_sleep_used on uploads
+--out--
+DROP TRIGGER
+
+### fact versions-after-retry rc=0 at=2026-12-03T14:56:00Z
+--sql--
+select count(*) from work_versions where work_id='wk_nbfimsg8qak4qe3l66s0'
+--rows--
+1
+
+### fact consumption-after-retry rc=0 at=2026-12-03T14:56:00Z
+--sql--
+select status||'|'||coalesce(consumed_version_id,'') from uploads where id='up_u5ut4gs788v15gd2oat0'
+--rows--
+used|ver_pn4rogp0598cbrk11dm0

@@ -1,0 +1,240 @@
+
+### read approval-apr_vb4i44jcab62i4ipe1lg rc=0 at=2026-12-03T12:05:53Z
+--sql--
+select status, coalesce(decision_reason,'') from approvals where id='apr_vb4i44jcab62i4ipe1lg'
+--out--
+cancelled|作品已归档
+
+### read work-facts-wk_b5n693pn5ul1b48ut3p0 rc=0 at=2026-12-03T12:05:53Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_b5n693pn5ul1b48ut3p0'
+--out--
+private|2026-12-03 12:05:53.089285+00|clear|ver_1i8rpt8oqp9759pm6djg|ver_1i8rpt8oqp9759pm6djg|0
+
+### read pending-approvals-wk_b5n693pn5ul1b48ut3p0 rc=0 at=2026-12-03T12:05:53Z
+--sql--
+select count(*) from approvals where target_id='wk_b5n693pn5ul1b48ut3p0' and status='pending'
+--out--
+0
+
+### read audit-success-c3fc75bb9c12 rc=0 at=2026-12-03T12:05:53Z
+--sql--
+select count(*) from audit where action='approval.approve' and target_id='apr_vb4i44jcab62i4ipe1lg' and result='success'
+--out--
+0
+
+### read audit-success-a92661c65733 rc=0 at=2026-12-03T12:05:53Z
+--sql--
+select count(*) from audit where action='work.archive' and target_id='wk_b5n693pn5ul1b48ut3p0' and result='success'
+--out--
+1
+
+### read audit-success-6371b72b0b9c rc=0 at=2026-12-03T12:05:53Z
+--sql--
+select count(*) from audit where action='approval.approve' and target_id='apr_vb4i44jcab62i4ipe1lg' and result='success'
+--out--
+0
+
+### read audit-success-adc81b290bc0 rc=0 at=2026-12-03T12:05:53Z
+--sql--
+select count(*) from audit where action='work.archive' and target_id='wk_b5n693pn5ul1b48ut3p0' and result='success'
+--out--
+1
+
+### read approval-apr_vb4i44jcab62i4ipe1lg rc=0 at=2026-12-03T12:05:54Z
+--sql--
+select status, coalesce(decision_reason,'') from approvals where id='apr_vb4i44jcab62i4ipe1lg'
+--out--
+cancelled|作品已归档
+
+### read work-facts-wk_b5n693pn5ul1b48ut3p0 rc=0 at=2026-12-03T12:05:54Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_b5n693pn5ul1b48ut3p0'
+--out--
+private|2026-12-03 12:05:53.089285+00|clear|ver_1i8rpt8oqp9759pm6djg|ver_1i8rpt8oqp9759pm6djg|0
+
+### read audit-success-d6e606c5e1d5 rc=0 at=2026-12-03T12:05:54Z
+--sql--
+select count(*) from audit where action='approval.approve' and target_id='apr_vb4i44jcab62i4ipe1lg' and result='success'
+--out--
+0
+
+### read approval-apr_vqo3lakj634hbpltl7f0 rc=0 at=2026-12-03T12:05:54Z
+--sql--
+select status, coalesce(decision_reason,'') from approvals where id='apr_vqo3lakj634hbpltl7f0'
+--out--
+consumed|AR5 并发验证审批理由
+
+### read work-facts-wk_2eva49mutcn5hfssjrq0 rc=0 at=2026-12-03T12:05:54Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_2eva49mutcn5hfssjrq0'
+--out--
+public|2026-12-03 12:05:54.50256+00|clear|ver_61sgope52qoa6444eem0|ver_61sgope52qoa6444eem0|1
+
+### read pending-approvals-wk_2eva49mutcn5hfssjrq0 rc=0 at=2026-12-03T12:05:54Z
+--sql--
+select count(*) from approvals where target_id='wk_2eva49mutcn5hfssjrq0' and status='pending'
+--out--
+0
+
+### read audit-success-59d2da74d0b5 rc=0 at=2026-12-03T12:05:54Z
+--sql--
+select count(*) from audit where action='approval.approve' and target_id='apr_vqo3lakj634hbpltl7f0' and result='success'
+--out--
+1
+
+### read audit-success-3356b0d6fff5 rc=0 at=2026-12-03T12:05:54Z
+--sql--
+select count(*) from audit where action='work.archive' and target_id='wk_2eva49mutcn5hfssjrq0' and result='success'
+--out--
+1
+
+### read audit-success-d120124eabb0 rc=0 at=2026-12-03T12:05:54Z
+--sql--
+select count(*) from audit where action='approval.approve' and target_id='apr_vqo3lakj634hbpltl7f0' and result='success'
+--out--
+1
+
+### read audit-success-1487e070f829 rc=0 at=2026-12-03T12:05:55Z
+--sql--
+select count(*) from audit where action='work.archive' and target_id='wk_2eva49mutcn5hfssjrq0' and result='success'
+--out--
+1
+
+### read approval-apr_vqo3lakj634hbpltl7f0 rc=0 at=2026-12-03T12:05:55Z
+--sql--
+select status, coalesce(decision_reason,'') from approvals where id='apr_vqo3lakj634hbpltl7f0'
+--out--
+consumed|AR5 并发验证审批理由
+
+### read work-facts-wk_2eva49mutcn5hfssjrq0 rc=0 at=2026-12-03T12:05:55Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_2eva49mutcn5hfssjrq0'
+--out--
+public|2026-12-03 12:05:54.50256+00|clear|ver_61sgope52qoa6444eem0|ver_61sgope52qoa6444eem0|1
+
+### read audit-success-a3686a52e7df rc=0 at=2026-12-03T12:05:55Z
+--sql--
+select count(*) from audit where action='approval.approve' and target_id='apr_vqo3lakj634hbpltl7f0' and result='success'
+--out--
+1
+
+### read approval-apr_go5l2o967l5511g1tje0 rc=0 at=2026-12-03T12:05:55Z
+--sql--
+select status, coalesce(decision_reason,'') from approvals where id='apr_go5l2o967l5511g1tje0'
+--out--
+cancelled|作品已归档
+
+### read work-facts-wk_pqcd1k7qii7l8u0o030g rc=0 at=2026-12-03T12:05:55Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_pqcd1k7qii7l8u0o030g'
+--out--
+private|2026-12-03 12:05:55.328102+00|clear|ver_mq9o6v4b71hll471m7qg|ver_mq9o6v4b71hll471m7qg|0
+
+### read pending-approvals-wk_pqcd1k7qii7l8u0o030g rc=0 at=2026-12-03T12:05:55Z
+--sql--
+select count(*) from approvals where target_id='wk_pqcd1k7qii7l8u0o030g' and status='pending'
+--out--
+0
+
+### read audit-success-a55a3d4170ea rc=0 at=2026-12-03T12:05:55Z
+--sql--
+select count(*) from audit where action='approval.approve' and target_id='apr_go5l2o967l5511g1tje0' and result='success'
+--out--
+0
+
+### read audit-success-cbc570996517 rc=0 at=2026-12-03T12:05:55Z
+--sql--
+select count(*) from audit where action='work.archive' and target_id='wk_pqcd1k7qii7l8u0o030g' and result='success'
+--out--
+1
+
+### read audit-success-7e421245cdc0 rc=0 at=2026-12-03T12:05:55Z
+--sql--
+select count(*) from audit where action='approval.approve' and target_id='apr_go5l2o967l5511g1tje0' and result='success'
+--out--
+0
+
+### read audit-success-3f0d285be483 rc=0 at=2026-12-03T12:05:56Z
+--sql--
+select count(*) from audit where action='work.archive' and target_id='wk_pqcd1k7qii7l8u0o030g' and result='success'
+--out--
+1
+
+### read approval-apr_go5l2o967l5511g1tje0 rc=0 at=2026-12-03T12:05:56Z
+--sql--
+select status, coalesce(decision_reason,'') from approvals where id='apr_go5l2o967l5511g1tje0'
+--out--
+cancelled|作品已归档
+
+### read work-facts-wk_pqcd1k7qii7l8u0o030g rc=0 at=2026-12-03T12:05:56Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_pqcd1k7qii7l8u0o030g'
+--out--
+private|2026-12-03 12:05:55.328102+00|clear|ver_mq9o6v4b71hll471m7qg|ver_mq9o6v4b71hll471m7qg|0
+
+### read audit-success-590ec7e14004 rc=0 at=2026-12-03T12:05:56Z
+--sql--
+select count(*) from audit where action='approval.approve' and target_id='apr_go5l2o967l5511g1tje0' and result='success'
+--out--
+0
+
+### read approval-apr_angf0gac3qev3gaq099g rc=0 at=2026-12-03T12:05:56Z
+--sql--
+select status, coalesce(decision_reason,'') from approvals where id='apr_angf0gac3qev3gaq099g'
+--out--
+cancelled|作品已归档
+
+### read work-facts-wk_3ln7kmvf9itp8adj5b10 rc=0 at=2026-12-03T12:05:56Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_3ln7kmvf9itp8adj5b10'
+--out--
+private|2026-12-03 12:05:56.275679+00|clear|ver_fu2eamv0mfb57rvbjapg|ver_fu2eamv0mfb57rvbjapg|0
+
+### read pending-approvals-wk_3ln7kmvf9itp8adj5b10 rc=0 at=2026-12-03T12:05:56Z
+--sql--
+select count(*) from approvals where target_id='wk_3ln7kmvf9itp8adj5b10' and status='pending'
+--out--
+0
+
+### read audit-success-5a189f9aea85 rc=0 at=2026-12-03T12:05:56Z
+--sql--
+select count(*) from audit where action='approval.approve' and target_id='apr_angf0gac3qev3gaq099g' and result='success'
+--out--
+0
+
+### read audit-success-7bd98829399d rc=0 at=2026-12-03T12:05:56Z
+--sql--
+select count(*) from audit where action='work.archive' and target_id='wk_3ln7kmvf9itp8adj5b10' and result='success'
+--out--
+1
+
+### read audit-success-9776810b8687 rc=0 at=2026-12-03T12:05:56Z
+--sql--
+select count(*) from audit where action='approval.approve' and target_id='apr_angf0gac3qev3gaq099g' and result='success'
+--out--
+0
+
+### read audit-success-7c9b914bb8b7 rc=0 at=2026-12-03T12:05:56Z
+--sql--
+select count(*) from audit where action='work.archive' and target_id='wk_3ln7kmvf9itp8adj5b10' and result='success'
+--out--
+1
+
+### read approval-apr_angf0gac3qev3gaq099g rc=0 at=2026-12-03T12:05:56Z
+--sql--
+select status, coalesce(decision_reason,'') from approvals where id='apr_angf0gac3qev3gaq099g'
+--out--
+cancelled|作品已归档
+
+### read work-facts-wk_3ln7kmvf9itp8adj5b10 rc=0 at=2026-12-03T12:05:57Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_3ln7kmvf9itp8adj5b10'
+--out--
+private|2026-12-03 12:05:56.275679+00|clear|ver_fu2eamv0mfb57rvbjapg|ver_fu2eamv0mfb57rvbjapg|0
+
+### read audit-success-2b369091bd1e rc=0 at=2026-12-03T12:05:57Z
+--sql--
+select count(*) from audit where action='approval.approve' and target_id='apr_angf0gac3qev3gaq099g' and result='success'
+--out--
+0

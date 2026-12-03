@@ -1,0 +1,77 @@
+PASS  ISO-STACK-UP  独立 compose project 就绪（yaji-p4-ar5con-2ab6ca49，PG:49998 S3:49997 app:50109）
+PASS  ISO-STACK-EMPTY-DB  安装前空库（public tables=0）
+PASS  ISO-STACK-INSTANCE  实例 ID 校验通过（yaji-p4-ar5con-2ab6ca49）
+PASS  ISO-STACK-SEED  启动迁移+seed 完成（head=19 users=3 works=16）
+PASS  E1-1-TERM  第1轮混合 PATCH vs 归档：终态与响应一致（归档先提交则 ISSUE 保持 open）
+PASS  E1-1-ATOMIC  第1轮：成功则关闭+修复版+指派+锁定全提交；失败则全部不落库（无半写）
+PASS  E1-1-AUDIT  第1轮：归档/关闭/指派/锁定 success 审计与提交结果一致
+PASS  E1-1-OUTBOX  第1轮：仅关闭成功时登记 2 个接收方 outbox（无重复/无半写）
+PASS  E1-2-TERM  第2轮混合 PATCH vs 归档：终态与响应一致（归档先提交则 ISSUE 保持 open）
+PASS  E1-2-ATOMIC  第2轮：成功则关闭+修复版+指派+锁定全提交；失败则全部不落库（无半写）
+PASS  E1-2-AUDIT  第2轮：归档/关闭/指派/锁定 success 审计与提交结果一致
+PASS  E1-2-OUTBOX  第2轮：仅关闭成功时登记 2 个接收方 outbox（无重复/无半写）
+PASS  E1-3-TERM  第3轮混合 PATCH vs 归档：终态与响应一致（归档先提交则 ISSUE 保持 open）
+PASS  E1-3-ATOMIC  第3轮：成功则关闭+修复版+指派+锁定全提交；失败则全部不落库（无半写）
+PASS  E1-3-AUDIT  第3轮：归档/关闭/指派/锁定 success 审计与提交结果一致
+PASS  E1-3-OUTBOX  第3轮：仅关闭成功时登记 2 个接收方 outbox（无重复/无半写）
+PASS  E1W-1-TERM  第1轮混合 PATCH vs 撤回：撤回终态，关闭只允许原子成功或类型化 409
+PASS  E1W-1-ATOMIC  第1轮：失败分支关闭/修复版/指派/锁定全部不落库
+PASS  E1W-1-AUDIT  第1轮：撤回/关闭 success 审计与提交结果一致
+PASS  E1W-1-OUTBOX  第1轮：仅关闭成功时登记 outbox
+PASS  E1W-2-TERM  第2轮混合 PATCH vs 撤回：撤回终态，关闭只允许原子成功或类型化 409
+PASS  E1W-2-ATOMIC  第2轮：失败分支关闭/修复版/指派/锁定全部不落库
+PASS  E1W-2-AUDIT  第2轮：撤回/关闭 success 审计与提交结果一致
+PASS  E1W-2-OUTBOX  第2轮：仅关闭成功时登记 outbox
+PASS  E1-DET-ARCHIVED  归档后混合 PATCH：409 work_archived，Issue 保持 open 且无部分写入
+PASS  E1-DET-APPLIED  混合 PATCH 先提交后归档：关闭/修复版/指派/锁定保留，归档成功
+PASS  E1-NO-500  E1 场景内无 HTTP 5xx（含 OAuth/MCP/API）
+PASS  E2-1-TERM  第1轮 MCP resolve vs 归档：成功才关闭，失败类型化且无副作用
+PASS  E2-1-AUDIT  第1轮：每成功动作恰一条审计（resolve 成功=issue.resolve×1）
+PASS  E2-1-OUTBOX  第1轮：resolve 成功才登记 outbox（作者+指派人各一条）
+PASS  E2-2-TERM  第2轮 MCP resolve vs 归档：成功才关闭，失败类型化且无副作用
+PASS  E2-2-AUDIT  第2轮：每成功动作恰一条审计（resolve 成功=issue.resolve×1）
+PASS  E2-2-OUTBOX  第2轮：resolve 成功才登记 outbox（作者+指派人各一条）
+PASS  E2-3-TERM  第3轮 MCP resolve vs 归档：成功才关闭，失败类型化且无副作用
+PASS  E2-3-AUDIT  第3轮：每成功动作恰一条审计（resolve 成功=issue.resolve×1）
+PASS  E2-3-OUTBOX  第3轮：resolve 成功才登记 outbox（作者+指派人各一条）
+PASS  E2W-1-TERM  第1轮 MCP resolve vs 撤回：撤回终态，关闭只允许原子成功或类型化失败
+PASS  E2W-1-AUDIT  第1轮：撤回/成功 resolve 各恰一条审计
+PASS  E2W-1-OUTBOX  第1轮：仅 resolve 成功时登记 outbox
+PASS  E2W-2-TERM  第2轮 MCP resolve vs 撤回：撤回终态，关闭只允许原子成功或类型化失败
+PASS  E2W-2-AUDIT  第2轮：撤回/成功 resolve 各恰一条审计
+PASS  E2W-2-OUTBOX  第2轮：仅 resolve 成功时登记 outbox
+PASS  E2-NO-500  E2 场景内无 HTTP 5xx（含 OAuth/MCP/API）
+PASS  E3-FIRST  MCP manage_issue resolve 首次成功：outcome.kind=applied 且带 operationId
+PASS  E3-REPLAY  同工具同键同参重放：返回原结果 + idempotentReplayed，不重复副作用
+PASS  E3-CONFLICT  同键异参：idempotency_conflict/payload_mismatch，originalOperationId 只指向本调用者原操作
+PASS  E3-NO-LEAK  冲突提示不回显幂等键/请求 hash/历史正文
+PASS  E3-CONFLICT-AFTER-PRIVATE  目标转私后同键异参：仍只给安全冲突信息，不泄露目标引用/正文/他人操作
+PASS  E3-CONFLICT-NOOP  冲突提示无副作用：目标作品 Issue 数不变
+PASS  E3-NO-500  E3 场景内无 HTTP 5xx（含 OAuth/MCP/API）
+PASS  E4-OP-VISIBLE  失权前 GET /api/operations/{id}：可按当前授权披露结果
+PASS  E4-CONFLICT-VISIBLE  失权前同键异参：payload_mismatch + 可披露 originalOperationId
+PASS  E4-REDACTED  失权后 GET /api/operations/{id}：redacted 且不返回旧正文/目标引用
+PASS  E4-REPLAY-DENY  失权后同键同参重放：按当前授权拒绝，不泄露旧正文/目标引用
+PASS  E4-CONFLICT-REDACTED  失权后同键异参：payload_mismatch 且不给 originalOperationId/目标引用
+PASS  E4-CROSS-SUBJECT  跨主体按操作 ID 查询：不因作品所有权泄露他人操作
+PASS  E4-NO-500  E4 场景内无 HTTP 5xx（含 OAuth/MCP/API）
+PASS  E5-DELIVERED  Issue 关闭通知投递到作者+指派人各一条
+PASS  E5-VISIBLE-BEFORE  失权前：作者与指派人通知列表均可看到该 Issue 通知
+PASS  E5-VIS-UNREAD  投递后失权：读取侧不可见，未读数扣减该条且无正文/issueId/标题侧漏
+PASS  E5-ADMIN-VISIBLE  管理员治理读正控：隐藏 Issue 通知仍可见且计入未读
+PASS  E5-SUPPRESS  投递前失权：outbox suppressed（可审计）且无通知行/未读侧漏
+PASS  E5-RETRY-PENDING  依赖故障：保留 failed+attempts 且不投递（不得 500）
+PASS  E5-RETRY  恢复后合法投递且恰一份；重复 Dispatch 不重复
+PASS  E5-RETRY-DEDUPE  同 dedupe_key 重复投递仍至多一份
+PASS  E5-NO-500  E5 场景内无 HTTP 5xx（含 OAuth/MCP/API）
+PASS  E-GLOBAL-NO-500  E 系列运行期间无 HTTP 5xx（全局）
+PASS  PHASE-MANUAL-RESTART  manual 模式 yajid 重启就绪（实例 ID 匹配；会话仍有效由 D 组验证）
+PASS  OBS-DEADLOCK  记录 yajid 应用侧 deadlock 日志命中数（0）
+PASS  ISO-STACK-CLEANUP  隔离栈清理完成（container/volume/network 无残留）
+PASS  OBS-PG-DEADLOCK  记录隔离 PostgreSQL deadlock 日志命中数（0）
+PASS  E-GLOBAL-NO-DEADLOCK  E 场景运行后 yajid/PG deadlock 日志命中均为 0
+PASS  CLEANUP  隔离 project 清理完成，container/volume/network 无残留（yaji-p4-ar5con-2ab6ca49）
+PASS  WORKTREE-BACKEND  backend/** 工作树在 run 前后一致（dirtyLines=21）
+PASS  WORKTREE-DELTA  本脚本写入范围仅证据目录；并发协作者变更已如实记录（2 条）
+PASS  SEC-SCAN  证据目录凭据模式扫描/脱敏后无残留
+PASS  SEC-LEAK  证据目录无运行时 secret 泄漏

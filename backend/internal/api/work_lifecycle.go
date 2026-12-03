@@ -40,6 +40,9 @@ func (s *Server) handleArchiveWork(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now().UTC()
 	err = s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
+		if err := lockWorkTx(r.Context(), tx, work.ID); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(r.Context(), `update works set archived_at=$2, revision=revision+1, updated_at=$2 where id=$1`, work.ID, now); err != nil {
 			return err
 		}

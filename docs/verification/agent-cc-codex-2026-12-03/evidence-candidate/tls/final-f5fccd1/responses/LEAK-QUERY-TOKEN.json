@@ -1,0 +1,17 @@
+{
+  "id": "LEAK-QUERY-TOKEN",
+  "label": "sentinel query credentials on OAuth path",
+  "method": "GET",
+  "path": "/oauth/authorize",
+  "status": 400,
+  "headers": {
+    "server": "nginx",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "89",
+    "cache-control": "no-store",
+    "x-yaji-tls-frontend": "1",
+    "x-yaji-tls-edge": "1"
+  },
+  "body": "{\"error\":\"unsupported_response_type\",\"error_description\":\"只支持 response_type=code\"}\n",
+  "bodyTruncated": false
+}

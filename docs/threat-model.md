@@ -64,3 +64,11 @@
 6. **public 模式依赖 DB TLS/CA 的正确部署**：后端只接受显式 require/verify-ca/verify-full 并强制 CA（verify 模式）；证书轮换/CA 分发由部署方负责，错误配置会启动失败（fail-closed）。
 
 > 结论：P4 无已知未缓解的 P0 安全缺陷；上述残余风险需 lead/评审在 GA 签署时明确接受。
+
+## 远程 MCP 候选威胁边界补充
+
+- **OAuth resource 分离：** `/mcp` 令牌绑定 `<PublicOrigin>/mcp`，实例 API 令牌绑定 `PublicOrigin`；两者不可互换。下载票据兑换是唯一按票据绑定接受对应 Bearer 的显式例外。
+- **PUT 授权：** 同源限用途凭据，非 OAuth token；绑定上传/槽位/大小/SHA/签发 access token/客户端/授权族/MCP 资源，默认 5 分钟，一次性目标；不接受 Cookie/Bearer/查询票据替代，也不能查状态/完成/发布。终端/宿主本地仍可能看到短时凭据，这是已知残余风险；证据与日志禁止捕获。
+- **入口：** 错误 Origin 403（无 challenge）、显式无效协议版本 400、通知不写业务；角色/对象拒绝不发 OAuth challenge，仅可补授 scope 发 403。
+- **回收：** 未授权请求不读完整 body、不访问对象存储、不写业务记录；拒绝失败保留可重试责任，不让迟到回源/迟到代次复活旧字节。
+- **镜像：** 源站明确拒绝（含 `403 download_disabled`）不得回退缓存；拒绝代次持久化，普通网关 403/5xx 不算拒绝；恢复仅由拒绝之后的精确版允许结果驱动。

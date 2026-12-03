@@ -1,0 +1,6 @@
+select max(version), count(*) from schema_migrations; -- S1
+-- S6: select version,name,checksum from schema_migrations order by version desc limit 1;
+select version,name,checksum from schema_migrations where version=17;
+select max(version),count(*) from schema_migrations;
+-- S5 冲突注入（隔离演练库）：create table upload_grants (id text primary key);
+-- S5 修复：drop table upload_grants; 然后重跑迁移

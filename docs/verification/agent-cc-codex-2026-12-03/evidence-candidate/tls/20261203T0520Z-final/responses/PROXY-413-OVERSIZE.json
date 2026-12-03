@@ -1,0 +1,15 @@
+{
+  "id": "PROXY-413-OVERSIZE",
+  "label": "POST /mcp oversized JSON via TLS",
+  "method": "POST",
+  "path": "/mcp",
+  "status": 413,
+  "headers": {
+    "server": "nginx",
+    "content-type": "text/html",
+    "content-length": "176",
+    "x-yaji-tls-edge": "1"
+  },
+  "body": "<html>\r\n<head><title>413 Request Entity Too Large</title></head>\r\n<body>\r\n<center><h1>413 Request Entity Too Large</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n",
+  "bodyTruncated": false
+}

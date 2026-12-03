@@ -1,0 +1,6 @@
+startupProject=yaji-p4-ar5con-fd616072
+startupInstanceId=yaji-p4-ar5con-fd616072
+startupAppPort=63678
+startupDb=yaji_p4_ar5con_fd616072
+migrationHeadCount=19/19
+seedUsers=3 seedWorks=16

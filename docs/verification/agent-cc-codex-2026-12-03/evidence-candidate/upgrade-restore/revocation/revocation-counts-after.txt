@@ -1,0 +1,9 @@
+oauth_tokens_active=0
+oauth_codes_unconsumed=0
+sessions_active=0
+download_tickets_active=0
+preview_tickets_active=0
+uploads_future_expiry=0
+upload_grants_current=0
+upload_grants_total=1
+head=17/17

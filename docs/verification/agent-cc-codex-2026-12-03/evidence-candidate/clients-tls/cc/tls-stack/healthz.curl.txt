@@ -1,0 +1,4 @@
+httpCode=200
+httpVersion=1.1
+sslVerifyResult=0
+remoteIp=127.0.0.1

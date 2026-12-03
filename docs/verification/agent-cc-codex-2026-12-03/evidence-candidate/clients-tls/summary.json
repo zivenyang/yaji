@@ -1,0 +1,140 @@
+{
+  "generatedAt": "2026-12-03T07:02:14Z",
+  "transport": "isolated TLS edge (self-signed CA) → nginx frontend → isolated yajid",
+  "evidenceRoot": "/Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-tls",
+  "checksTotal": 13,
+  "caTrust": {
+    "mode": "cafile",
+    "clientEnvVars": [
+      "SSL_CERT_FILE",
+      "NODE_EXTRA_CA_CERTS",
+      "CODEX_CA_CERTIFICATE",
+      "CURL_CA_BUNDLE",
+      "REQUESTS_CA_BUNDLE"
+    ],
+    "systemTrustStoreModified": false,
+    "tlsVerificationDisabled": false,
+    "hostsFileModified": false
+  },
+  "clients": [
+    {
+      "client": "cc",
+      "harnessExit": 0,
+      "result": "PASS",
+      "clientVersion": "2.1.318 (Claude Code)",
+      "mcpProtocolVersion": "2025-11-25",
+      "instance": "yaji-p4-tls-17043361",
+      "checksPassed": 13,
+      "checksFailed": 0,
+      "tls": {
+        "baseUrl": "https://127.0.0.1:65326",
+        "scheme": "https",
+        "caTrustMode": "cafile",
+        "caSha256": "edc1a64203014f03bb70d776f1e2e3c827f6c6085602b64f2b2fb74f0666be09",
+        "systemTrustStoreModified": false,
+        "tlsVerificationDisabled": false,
+        "oauthResource": "https://127.0.0.1:65326/mcp",
+        "oauthAuthorizationEndpointScheme": "https",
+        "anonymousDownload": {
+          "urlScheme": "https",
+          "tlsVerified": true,
+          "tlsVersion": "TLSv1.3",
+          "status": 200
+        }
+      },
+      "baseUrl": "https://127.0.0.1:65326",
+      "caSha256": "edc1a64203014f03bb70d776f1e2e3c827f6c6085602b64f2b2fb74f0666be09",
+      "tlsPreflightPass": true,
+      "tlsHandshake": {
+        "ok": true,
+        "tlsVersion": "TLSv1.3",
+        "cipher": "TLS_AES_256_GCM_SHA384",
+        "serverCertificateVerified": true,
+        "subjectAltName": [
+          "127.0.0.1",
+          "127.0.0.1"
+        ],
+        "notAfter": "Jan  2 06:25:06 2027 GMT"
+      },
+      "edgeTraffic": {
+        "rawBytes": 7304,
+        "lines": 79,
+        "redactionHits": 0,
+        "mcpRequests": 29,
+        "mcpRequests200": 23,
+        "ingressPuts": 5,
+        "ingressPuts200": 5,
+        "distAnonymousGets": 3,
+        "distAnonymousGets200": 3,
+        "oauthGets": 1
+      },
+      "cleanup": [
+        "composeDownRc=0",
+        "cleanupResult=CLEANUP_RESULT=PASS containers=0 networks=0 volumes=0 gaContainers=0 gaNetworks=0 gaVolumes=0 tlsPortReleased=1",
+        "tlsProject=yaji-mcp-tls-verify-ceb1fcf8 containers=0 networks=0 volumes=0",
+        "gaProject=yaji-p4-tls-17043361 containers=0 networks=0 volumes=0"
+      ],
+      "evidence": "/Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-tls/cc"
+    },
+    {
+      "client": "codex",
+      "harnessExit": 0,
+      "result": "PASS",
+      "clientVersion": "codex-cli 0.173.0",
+      "mcpProtocolVersion": "2025-06-18",
+      "instance": "yaji-p4-tls-c68d457b",
+      "checksPassed": 13,
+      "checksFailed": 0,
+      "tls": {
+        "baseUrl": "https://127.0.0.1:55437",
+        "scheme": "https",
+        "caTrustMode": "cafile",
+        "caSha256": "ef3833327601d76275b24d26ba5e93ba97b6fcae127640bb3bc312cce3f15741",
+        "systemTrustStoreModified": false,
+        "tlsVerificationDisabled": false,
+        "oauthResource": "https://127.0.0.1:55437/mcp",
+        "oauthAuthorizationEndpointScheme": "https",
+        "anonymousDownload": {
+          "urlScheme": "https",
+          "tlsVerified": true,
+          "tlsVersion": "TLSv1.3",
+          "status": 200
+        }
+      },
+      "baseUrl": "https://127.0.0.1:55437",
+      "caSha256": "ef3833327601d76275b24d26ba5e93ba97b6fcae127640bb3bc312cce3f15741",
+      "tlsPreflightPass": true,
+      "tlsHandshake": {
+        "ok": true,
+        "tlsVersion": "TLSv1.3",
+        "cipher": "TLS_AES_256_GCM_SHA384",
+        "serverCertificateVerified": true,
+        "subjectAltName": [
+          "127.0.0.1",
+          "127.0.0.1"
+        ],
+        "notAfter": "Jan  2 06:48:58 2027 GMT"
+      },
+      "edgeTraffic": {
+        "rawBytes": 6383,
+        "lines": 71,
+        "redactionHits": 0,
+        "mcpRequests": 23,
+        "mcpRequests200": 22,
+        "ingressPuts": 5,
+        "ingressPuts200": 5,
+        "distAnonymousGets": 1,
+        "distAnonymousGets200": 1,
+        "oauthGets": 1
+      },
+      "cleanup": [
+        "composeDownRc=0",
+        "cleanupResult=CLEANUP_RESULT=PASS containers=0 networks=0 volumes=0 gaContainers=0 gaNetworks=0 gaVolumes=0 tlsPortReleased=1",
+        "tlsProject=yaji-mcp-tls-verify-8578628c containers=0 networks=0 volumes=0",
+        "gaProject=yaji-p4-tls-c68d457b containers=0 networks=0 volumes=0"
+      ],
+      "evidence": "/Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-tls/codex"
+    }
+  ],
+  "overall": "PASS"
+}

@@ -1,0 +1,18 @@
+HTTP/1.1 401 Unauthorized
+Server: nginx
+Date: Thu, 03 Dec 2026 11:56:10 GMT
+Content-Type: application/json; charset=utf-8
+Content-Length: 158
+Connection: keep-alive
+Cache-Control: no-store
+Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' https://localhost:62613; form-action 'self'; manifest-src 'self'
+Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+Referrer-Policy: strict-origin-when-cross-origin
+Www-Authenticate: Bearer resource_metadata="https://127.0.0.1:62612/.well-known/oauth-protected-resource/mcp", error="invalid_token"
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+Referrer-Policy: strict-origin-when-cross-origin
+Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+Strict-Transport-Security: max-age=31536000; includeSubDomains
+X-Yaji-Tls-Edge: 1
+

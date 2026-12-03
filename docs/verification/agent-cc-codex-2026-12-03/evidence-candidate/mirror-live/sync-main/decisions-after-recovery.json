@@ -1,0 +1,188 @@
+{
+  "packages": {
+    "@linjian/archived-sample": {
+      "generation": 1,
+      "packumentConfirmed": true,
+      "versions": {
+        "v1.0.0": {
+          "checkedAt": "2026-12-03T14:39:52.99258+08:00",
+          "confirmed": true,
+          "confirmedGeneration": 1
+        }
+      }
+    },
+    "@linjian/cheng-shi-man-bu": {
+      "generation": 1,
+      "packumentConfirmed": true,
+      "versions": {
+        "v1.0.0": {
+          "checkedAt": "2026-12-03T14:39:53.055461+08:00",
+          "confirmed": true,
+          "confirmedGeneration": 1
+        }
+      }
+    },
+    "@linjian/city-index": {
+      "generation": 1,
+      "packumentConfirmed": true,
+      "versions": {
+        "v1.0.0": {
+          "checkedAt": "2026-12-03T14:39:53.036847+08:00",
+          "confirmed": true,
+          "confirmedGeneration": 1
+        }
+      }
+    },
+    "@linjian/knowledge": {
+      "generation": 1,
+      "packumentConfirmed": true,
+      "versions": {
+        "v1.0.0": {
+          "checkedAt": "2026-12-03T14:39:53.072258+08:00",
+          "confirmed": true,
+          "confirmedGeneration": 1
+        }
+      }
+    },
+    "@linjian/legal-conflict": {
+      "generation": 1,
+      "packumentConfirmed": true,
+      "versions": {
+        "v1.0.0": {
+          "checkedAt": "2026-12-03T14:39:53.091278+08:00",
+          "confirmed": true,
+          "confirmedGeneration": 1
+        }
+      }
+    },
+    "@linjian/legal-mit": {
+      "generation": 1,
+      "packumentConfirmed": true,
+      "versions": {
+        "v1.0.0": {
+          "checkedAt": "2026-12-03T14:39:53.108474+08:00",
+          "confirmed": true,
+          "confirmedGeneration": 1
+        }
+      }
+    },
+    "@linjian/no-version": {
+      "bytesFloor": 1,
+      "generation": 1,
+      "work": {
+        "body": "eyJlcnJvciI6eyJjb2RlIjoibm90X2ZvdW5kIiwibWVzc2FnZSI6IuWMheWwmuaXoOWPr+eUqOWIhuWPkeWMhSIsImRldGFpbHMiOnt9fX0K",
+        "code": "not_found",
+        "contentType": "application/json; charset=utf-8",
+        "generation": 1,
+        "observedAt": "2026-12-03T14:39:53.118089+08:00",
+        "package": "@linjian/no-version",
+        "scope": "work",
+        "status": 404
+      }
+    },
+    "@linjian/title-helper": {
+      "generation": 1,
+      "packumentConfirmed": true,
+      "versions": {
+        "v1.0.0": {
+          "checkedAt": "2026-12-03T14:39:53.177578+08:00",
+          "confirmed": true,
+          "confirmedGeneration": 1
+        }
+      }
+    },
+    "@linjian/trail-spa": {
+      "generation": 1,
+      "packumentConfirmed": true,
+      "versions": {
+        "v1.0.0": {
+          "checkedAt": "2026-12-03T14:39:53.194527+08:00",
+          "confirmed": true,
+          "confirmedGeneration": 1
+        }
+      }
+    },
+    "@linjian/weekly-notes": {
+      "bytes": {
+        "body": "eyJlcnJvciI6eyJjb2RlIjoiZG93bmxvYWRfZGlzYWJsZWQiLCJtZXNzYWdlIjoi5L2c5ZOB5bey5YWz6Zet5LiL6L29IiwiZGV0YWlscyI6e319fQo=",
+        "code": "download_disabled",
+        "contentType": "application/json; charset=utf-8",
+        "generation": 2,
+        "observedAt": "2026-12-03T14:39:49.933962+08:00",
+        "package": "@linjian/weekly-notes",
+        "scope": "bytes",
+        "status": 403
+      },
+      "bytesFloor": 2,
+      "generation": 3,
+      "packumentConfirmed": true,
+      "versions": {
+        "v1.1.0": {
+          "checkedAt": "2026-12-03T14:39:53.366762+08:00",
+          "confirmed": true,
+          "confirmedGeneration": 3
+        },
+        "v1.2.0": {
+          "checkedAt": "2026-12-03T14:39:53.320338+08:00",
+          "confirmed": true,
+          "confirmedGeneration": 3
+        },
+        "v1.3.0-rc.1": {
+          "checkedAt": "2026-12-03T14:39:53.257662+08:00",
+          "confirmed": true,
+          "confirmedGeneration": 3
+        }
+      }
+    },
+    "@mingjing/beta-only": {
+      "generation": 1,
+      "packumentConfirmed": true,
+      "versions": {
+        "v0.2.0-beta.1": {
+          "checkedAt": "2026-12-03T14:39:53.015699+08:00",
+          "confirmed": true,
+          "confirmedGeneration": 1
+        }
+      }
+    },
+    "@mingjing/mixed-files": {
+      "generation": 1,
+      "packumentConfirmed": true,
+      "versions": {
+        "v1.0.0": {
+          "checkedAt": "2026-12-03T14:39:53.209752+08:00",
+          "confirmed": true,
+          "confirmedGeneration": 1
+        }
+      }
+    },
+    "@mingjing/palette-lab": {
+      "generation": 1,
+      "packumentConfirmed": true,
+      "versions": {
+        "v0.1.0": {
+          "checkedAt": "2026-12-03T14:39:53.131723+08:00",
+          "confirmed": true,
+          "confirmedGeneration": 1
+        }
+      }
+    },
+    "@mingjing/ridge": {
+      "generation": 1,
+      "packumentConfirmed": true,
+      "versions": {
+        "v1.2.0": {
+          "checkedAt": "2026-12-03T14:39:53.160838+08:00",
+          "confirmed": true,
+          "confirmedGeneration": 1
+        },
+        "v1.3.0": {
+          "checkedAt": "2026-12-03T14:39:53.14949+08:00",
+          "confirmed": true,
+          "confirmedGeneration": 1
+        }
+      }
+    }
+  },
+  "version": 1
+}

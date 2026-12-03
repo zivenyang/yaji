@@ -1,0 +1,12 @@
+
+### read audit-success-0c29d95ea665 rc=125 at=2026-12-03T13:15:07Z
+--sql--
+select count(*) from audit where action='issue.resolve' and target_id='iss_8cojnsn42kevrsr3u6q0' and result='success'
+--out--
+
+--err--
+unknown shorthand flag: 'T' in -T
+
+Usage:  docker exec [OPTIONS] CONTAINER COMMAND [ARG...]
+
+Run 'docker exec --help' for more information

@@ -1,0 +1,13 @@
+runId=ar3-prefix-legacy-20261203T115734Z
+isolation=1
+gitCommit=dd3d6ae446f00fd187a9430edb84b82e4e328a2a
+gitBranch=candidate/remote-mcp-20261203
+project=yaji-it-bc4fca15
+network=yaji-it-bc4fca15-net
+dbName=yaji_it_bc4fca15
+bucket=yaji-it-bc4fca15
+anonVolumes=545c62ceb847a38ab2463d64380b9f226a06b51e6bbf9e561490d028b62f2b5f d7f30c3b68830c0d8a1c2d4734b21b19515d00e3a32e77a50d00f6451ea44422
+pgPort=63228
+rustfsPort=63229
+testExit=1
+cleanupFailures=0

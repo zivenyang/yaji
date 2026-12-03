@@ -91,7 +91,7 @@ func (s *Server) ensureFilesFromDist(_ context.Context, owner, slug, canonical s
 			ContentType: fileContentType(name),
 			Header:      fileSecurityHeaders(name),
 		}
-		if err := s.withPurgeEpoch(pkg, epoch, func() error { return s.cache.Put(entry, data) }); err != nil {
+		if err := s.withFetchEpoch(pkg, epoch, func() error { return s.cache.Put(entry, data) }); err != nil {
 			return added, err
 		}
 		added++

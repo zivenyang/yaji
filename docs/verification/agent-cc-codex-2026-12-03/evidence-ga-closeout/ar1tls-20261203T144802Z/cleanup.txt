@@ -1,0 +1,5 @@
+cleanupAt=2026-12-03T14:48:45Z
+edgeContainersLeft=0
+composeContainersLeft=0
+composeVolumesLeft=0
+cleanupResult=PASS

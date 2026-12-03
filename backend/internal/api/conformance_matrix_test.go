@@ -20,12 +20,13 @@ import (
 )
 
 type matrixViewer struct {
-	name   string
-	client *testClient
-	bearer string
-	agent  bool
-	admin  bool
-	owner  bool
+	name      string
+	client    *testClient
+	bearer    string
+	mcpBearer string
+	agent     bool
+	admin     bool
+	owner     bool
 }
 
 type matrixEntry struct {
@@ -182,6 +183,8 @@ func TestConformanceMatrix(t *testing.T) {
 	redirect := "http://127.0.0.1:53682/callback"
 	agentReadToken, _, _ := oauthFlowScope(t, stranger, redirect, "yaji:read")
 	agentAdminToken, _, _ := oauthFlowScope(t, admin, redirect, "yaji:read yaji:admin")
+	agentReadMCP, _, _ := oauthFlowMCP(t, stranger, redirect, "yaji:read")
+	agentAdminMCP, _, _ := oauthFlowMCP(t, admin, redirect, "yaji:read yaji:admin")
 
 	anon := e.newClient()
 	anon.t = t
@@ -193,8 +196,8 @@ func TestConformanceMatrix(t *testing.T) {
 		{name: "stranger", client: stranger},
 		{name: "owner", client: owner, owner: true},
 		{name: "admin", client: admin, admin: true},
-		{name: "agent-read", client: anon, bearer: agentReadToken, agent: true},
-		{name: "agent-admin", client: anon, bearer: agentAdminToken, agent: true, admin: true},
+		{name: "agent-read", client: anon, bearer: agentReadToken, mcpBearer: agentReadMCP, agent: true},
+		{name: "agent-admin", client: anon, bearer: agentAdminToken, mcpBearer: agentAdminMCP, agent: true, admin: true},
 	}
 
 	// 1) 公开作品：多版本状态。
@@ -391,7 +394,7 @@ func TestConformanceMatrix(t *testing.T) {
 				// MCP：agent 用真实 token 读作品，结论必须与 HTTP 元数据一致（公开/治理范围）。
 				if viewer.agent {
 					args := map[string]any{"workId": w.id, "version": v.id}
-					isErr, res := mcpCallTool(t, e.origin, viewer.bearer, "yaji_get_work", args, "")
+					isErr, res := mcpCallTool(t, e.origin, viewer.mcpBearer, "yaji_get_work", args, "")
 					if isErr != !detailExpect {
 						record(caseLabel, "mcp-get-work", fmt.Sprintf("期望 isError=%v 实际 isError=%v res=%v", !detailExpect, isErr, res))
 					}

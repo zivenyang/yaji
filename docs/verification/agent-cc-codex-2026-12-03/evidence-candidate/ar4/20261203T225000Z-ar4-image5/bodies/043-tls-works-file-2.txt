@@ -1,0 +1,1 @@
+{"contentType":"text/markdown; charset=utf-8","path":"SKILL.md","sha256":"sha256:74fdce5e8429a902e88062ae8cb0f3281e205024591ebe8491437e207d096b60","size":239,"text":"---\nname: weekly-notes\ndescription: 把零散工作记录整理成结构化周报。\nlicense: MIT\n---\n\n# weekly-notes\n\nv1.1 版：输出摘要、完成项与风险。\n\n## 使用\n\n读取 `references/format.md`，按其中的结构输出。\n"}

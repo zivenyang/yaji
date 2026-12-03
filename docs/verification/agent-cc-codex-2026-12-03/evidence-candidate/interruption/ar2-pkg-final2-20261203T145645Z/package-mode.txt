@@ -1,0 +1,4 @@
+packageMode=1
+packageState=/var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga-closeout/yaji-gapkg-477e7fc8/state.env
+tlsOrigin=https://127.0.0.1:61921
+caSha256=5c05d80ce5fcdb2529f7875520bbe925eaddfb3a994ebf837f48e1e901fb416b

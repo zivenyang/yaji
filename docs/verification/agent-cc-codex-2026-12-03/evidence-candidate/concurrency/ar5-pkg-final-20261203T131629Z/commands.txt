@@ -1,0 +1,17 @@
+package facts | head=19 origin=https://127.0.0.1:63812 project=yaji-gapkg-c734217a
+psql facts | head=19/19 users=3 works=16
+psql-fixture-write drop-ar5-triggers | rc=0
+phase-auto | python3 /var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ar5/ar5-pkg-final-20261203T131629Z/run/harness.py --phase auto | exit=0
+package-app-log stage=auto-phase bytes=67726
+package-app-log stage=auto-end bytes=67726
+package-manual-mode | force-recreate app | healthz=200 instanceMatch=1
+phase-manual | python3 /var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ar5/ar5-pkg-final-20261203T131629Z/run/harness.py --phase manual | exit=0
+package-app-log stage=manual-end bytes=17873
+package-restore-auto | force-recreate app | healthz=200 instanceMatch=1
+package-app-log stage=auto-restored bytes=1221
+psql-fixture-write drop-ar5-triggers | rc=0
+package-app-log stage=final bytes=1221
+package-stack-down | exit=0
+package app logs deadlock hits=0
+package postgres log deadlock hits=0
+orchestrator status=PASS exit=0 (observed; 见 metadata invocation)

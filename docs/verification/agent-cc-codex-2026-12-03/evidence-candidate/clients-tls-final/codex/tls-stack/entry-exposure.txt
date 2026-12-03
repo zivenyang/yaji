@@ -1,0 +1,6 @@
+tlsProject=yaji-mcp-tls-verify-6eb1914a
+gaProject=yaji-p4-tls-63f16aab
+edgePublished=8443/tcp -> 127.0.0.1:53228 
+frontendPublished=
+edgeHopHeader=1
+frontendHopHeader=1

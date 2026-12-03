@@ -1,0 +1,2 @@
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/ar4/
+?? scripts/agent-client-e2e/__pycache__/

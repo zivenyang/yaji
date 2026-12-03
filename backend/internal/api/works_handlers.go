@@ -687,7 +687,9 @@ func (s *Server) handlePatchVisibility(w http.ResponseWriter, r *http.Request, a
 		}
 		if work.Visibility == "public" {
 			// 幂等：已公开直接返回当前卡片，不产生审批。
-			s.writeWorkCard(w, r, actor, work)
+			s.writeWorkCardOutcome(w, r, actor, work, domainOutcome("applied", map[string]any{
+				"visibility": "public", "workId": work.ID, "alreadyVisible": true,
+			}))
 			return
 		}
 		if work.Kind == nil {
@@ -727,7 +729,9 @@ func (s *Server) handlePatchVisibility(w http.ResponseWriter, r *http.Request, a
 		}
 		s.audit(r, "work.set_visibility", "work", work.ID, "success", "", map[string]any{"visibility": "public"})
 		setOperationResult(r, map[string]any{"workId": work.ID, "visibility": "public"})
-		s.writeWorkCard(w, r, actor, updated)
+		s.writeWorkCardOutcome(w, r, actor, updated, domainOutcome("applied", map[string]any{
+			"visibility": "public", "workId": work.ID,
+		}))
 	case "private":
 		if !s.guardWorkWrite(w, r, actor, work, workstate.ActionChangeVisibility) {
 			return
@@ -740,7 +744,9 @@ func (s *Server) handlePatchVisibility(w http.ResponseWriter, r *http.Request, a
 		}
 		s.audit(r, "work.set_visibility", "work", work.ID, "success", "", map[string]any{"visibility": "private", "alreadyPrivate": alreadyPrivate})
 		setOperationResult(r, map[string]any{"workId": work.ID, "visibility": "private"})
-		s.writeWorkCard(w, r, actor, updated)
+		s.writeWorkCardOutcome(w, r, actor, updated, domainOutcome("applied", map[string]any{
+			"visibility": "private", "workId": work.ID, "alreadyVisible": alreadyPrivate,
+		}))
 	default:
 		httpx.WriteError(w, r, s.invalid("visibility 只能是 public 或 private"))
 	}
@@ -761,11 +767,30 @@ func (s *Server) writeWorkCard(w http.ResponseWriter, r *http.Request, actor *au
 	httpx.WriteJSON(w, http.StatusOK, cards[0])
 }
 
+// writeWorkCardOutcome 在作品卡片上附带类型化领域结果（可见性等）。
+func (s *Server) writeWorkCardOutcome(w http.ResponseWriter, r *http.Request, actor *auth.Actor, work *model.Work, outcome map[string]any) {
+	if work == nil {
+		httpx.WriteError(w, r, s.notFound())
+		return
+	}
+	cards, err := s.buildCards(r.Context(), actor, []model.Work{*work})
+	if err != nil || len(cards) == 0 {
+		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "构造作品卡片失败"))
+		return
+	}
+	cards[0].OperationID = httpx.OperationID(r.Context())
+	cards[0].Outcome = outcome
+	httpx.WriteJSON(w, http.StatusOK, cards[0])
+}
+
 // setWorkPrivate 在同一事务内完成转私：更新作品、撤销该作品全部未撤销票据、
 // 取消该作品相关 pending 审批（作者撤销公开意图），并把 Issues 可见性收敛为 internal。
 func (s *Server) setWorkPrivate(ctx context.Context, workID string) (*model.Work, error) {
 	var updated *model.Work
 	err := s.Store.WithTx(ctx, func(tx pgx.Tx) error {
+		if err := lockWorkTx(ctx, tx, workID); err != nil {
+			return err
+		}
 		row, err := db.One[model.Work](ctx, tx, `update works
 			set visibility='private', allow_fork=false,
 			    issues_visibility='internal',
@@ -802,18 +827,8 @@ func (s *Server) requestPublicApproval(w http.ResponseWriter, r *http.Request, a
 		return
 	}
 	// 旧 pending 不能继续复用：过期或修订不匹配记为 superseded，普通重提记为 cancelled。
+	// 取消旧审批与创建新审批必须同事务并按作品串行化，避免并发首次公开留下两条 pending。
 	revisionText := fmt.Sprintf("%d", work.Revision)
-	if _, err := s.Store.Exec(r.Context(), `update approvals set
-			status='cancelled',
-			decision_reason = case
-				when expires_at < now() then 'superseded'
-				when coalesce(payload->>'revision','') <> $2 then 'superseded'
-				else 'cancelled' end,
-			decided_at=now()
-		where action='work.publish' and target_id=$1 and status='pending'`, work.ID, revisionText); err != nil {
-		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "更新审批状态失败"))
-		return
-	}
 	now := time.Now().UTC()
 	payloadMap := map[string]any{"visibility": "public", "revision": work.Revision, "title": work.Title}
 	if explicitIssues != "" {
@@ -827,10 +842,26 @@ func (s *Server) requestPublicApproval(w http.ResponseWriter, r *http.Request, a
 	}
 	reason := "作品首次公开"
 	approval.Reason = &reason
-	_, err := s.Store.Exec(r.Context(), `insert into approvals(id,action,requester_id,target_type,target_id,payload,status,reason,expires_at,created_at)
-		values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-		approval.ID, approval.Action, approval.RequesterID, approval.TargetType, approval.TargetID, approval.Payload,
-		approval.Status, approval.Reason, approval.ExpiresAt, approval.CreatedAt)
+	err := s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
+		if err := lockWorkTx(r.Context(), tx, work.ID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(r.Context(), `update approvals set
+				status='cancelled',
+				decision_reason = case
+					when expires_at < now() then 'superseded'
+					when coalesce(payload->>'revision','') <> $2 then 'superseded'
+					else 'cancelled' end,
+				decided_at=now()
+			where action='work.publish' and target_id=$1 and status='pending'`, work.ID, revisionText); err != nil {
+			return err
+		}
+		_, err := tx.Exec(r.Context(), `insert into approvals(id,action,requester_id,target_type,target_id,payload,status,reason,expires_at,created_at)
+			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+			approval.ID, approval.Action, approval.RequesterID, approval.TargetType, approval.TargetID, approval.Payload,
+			approval.Status, approval.Reason, approval.ExpiresAt, approval.CreatedAt)
+		return err
+	})
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "创建审批失败"))
 		return
@@ -841,6 +872,9 @@ func (s *Server) requestPublicApproval(w http.ResponseWriter, r *http.Request, a
 	httpx.WriteJSON(w, http.StatusAccepted, map[string]any{
 		"approvalId": approval.ID, "approval": view, "message": "首次公开需要管理员审批",
 		"operationId": httpx.OperationID(r.Context()),
+		"outcome": domainOutcome("pending_approval", map[string]any{
+			"approvalId": approval.ID, "visibility": "public", "workId": work.ID,
+		}),
 	})
 }
 
@@ -1357,12 +1391,8 @@ func (s *Server) handleCreateVersion(w http.ResponseWriter, r *http.Request) {
 			return derr
 		}
 		if upload != nil {
-			tag, uerr := tx.Exec(r.Context(), `update uploads set status='used', used_at=now() where id=$1 and status='uploaded'`, upload.ID)
-			if uerr != nil {
-				return uerr
-			}
-			if tag.RowsAffected() != 1 {
-				return errors.New("upload already used")
+			if cerr := s.consumeUploadInTx(r.Context(), tx, actor, upload, version.ID); cerr != nil {
+				return cerr
 			}
 		}
 		return nil
@@ -1450,12 +1480,18 @@ func (s *Server) handlePublishVersion(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
 			"version": vv, "defaultVersionId": work.DefaultVersionID, "latestVersionId": work.LatestVersionID,
 			"operationId": httpx.OperationID(r.Context()),
+			"outcome": domainOutcome("applied", map[string]any{
+				"versionId": version.ID, "workId": work.ID, "status": "published", "idempotentReplay": true,
+			}),
 		})
 		return
 	}
 	now := time.Now().UTC()
 	var defaultID, latestID *string
 	err = s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
+		if err := lockWorkTx(r.Context(), tx, work.ID); err != nil {
+			return err
+		}
 		// P1-02：ready→published 同一事务内按最终法务重建 manifest；单条 UPDATE 同时写
 		// status/published_at/manifest_sha256（0010 触发器只允许这种形式），tarball 不变。
 		if merr := s.regeneratePublishManifest(r.Context(), tx, work, version); merr != nil {
@@ -1473,7 +1509,7 @@ func (s *Server) handlePublishVersion(w http.ResponseWriter, r *http.Request) {
 			return uerr
 		}
 		if tag.RowsAffected() != 1 {
-			return errors.New("version state changed")
+			return httpx.Err(http.StatusConflict, "invalid_state", "版本状态已变化，请刷新后重试")
 		}
 		// 首次发布后锁定 slug；发布同时刷新作品发布时间与修订号。
 		if _, uerr = tx.Exec(r.Context(), `update works set
@@ -1489,6 +1525,14 @@ func (s *Server) handlePublishVersion(w http.ResponseWriter, r *http.Request) {
 		return uerr
 	})
 	if err != nil {
+		if ae := httpx.AsAPIError(err); ae.HTTPStatus < http.StatusInternalServerError {
+			httpx.WriteError(w, r, ae)
+			return
+		}
+		if isSerializationFailure(err) {
+			httpx.WriteError(w, r, httpx.Err(http.StatusConflict, "processing", "版本正在被并发修改，请重试"))
+			return
+		}
 		s.logger.Error("发布版本失败", "error", err)
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "发布版本失败"))
 		return
@@ -1507,6 +1551,9 @@ func (s *Server) handlePublishVersion(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"version": vv, "defaultVersionId": defaultID, "latestVersionId": latestID,
 		"operationId": httpx.OperationID(r.Context()),
+		"outcome": domainOutcome("applied", map[string]any{
+			"versionId": version.ID, "workId": work.ID, "status": "published",
+		}),
 	})
 }
 
@@ -1564,6 +1611,9 @@ func (s *Server) handleWithdrawVersion(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UTC()
 	var defaultID, latestID *string
 	err = s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
+		if err := lockWorkTx(r.Context(), tx, work.ID); err != nil {
+			return err
+		}
 		tag, uerr := tx.Exec(r.Context(), `update work_versions
 			set status='withdrawn', withdrawn_at=coalesce(withdrawn_at,$2)
 			where id=$1 and status in ('published','withdrawn')`, version.ID, now)
@@ -1571,7 +1621,7 @@ func (s *Server) handleWithdrawVersion(w http.ResponseWriter, r *http.Request) {
 			return uerr
 		}
 		if tag.RowsAffected() != 1 {
-			return errors.New("version state changed")
+			return httpx.Err(http.StatusConflict, "invalid_state", "版本状态已变化，请刷新后重试")
 		}
 		// A-03：撤回立即撤销该版本的预览/下载票据，旧凭证 URL 不得继续兑换字节。
 		if rerr := revokeVersionTickets(r.Context(), tx, version.ID); rerr != nil {
@@ -1581,6 +1631,14 @@ func (s *Server) handleWithdrawVersion(w http.ResponseWriter, r *http.Request) {
 		return uerr
 	})
 	if err != nil {
+		if ae := httpx.AsAPIError(err); ae.HTTPStatus < http.StatusInternalServerError {
+			httpx.WriteError(w, r, ae)
+			return
+		}
+		if isSerializationFailure(err) {
+			httpx.WriteError(w, r, httpx.Err(http.StatusConflict, "processing", "版本正在被并发修改，请重试"))
+			return
+		}
 		s.logger.Error("撤回版本失败", "error", err)
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "撤回版本失败"))
 		return

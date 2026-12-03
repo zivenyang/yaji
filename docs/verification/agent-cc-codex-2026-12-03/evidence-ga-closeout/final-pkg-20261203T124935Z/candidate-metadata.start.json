@@ -1,0 +1,155 @@
+{
+  "schema": "yaji-candidate-metadata/v1",
+  "phase": "start",
+  "transport": "tls",
+  "capturedAtUtc": "2026-12-03T12:50:00Z",
+  "repo": "/Users/yangziwen/workspace/git/zivenyang/yaji",
+  "evidenceRoot": "/Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-ga-closeout/final-pkg-20261203T124935Z",
+  "git": {
+    "head": "acee7b8e1cce692f7e7c537a6bbf78689f88fbfa",
+    "headShort": "acee7b8",
+    "branch": "candidate/remote-mcp-20261203",
+    "headSubject": "fix(ga): close AR-3/AR-4/AR-5/AR-6 closeout gaps for GA candidate",
+    "worktreeDirty": true,
+    "worktreeDirtyCount": 1,
+    "productDirty": false,
+    "productDirtyEntries": [],
+    "productUntrackedEntries": [],
+    "productDiffStat": "",
+    "productDiffSha256": "",
+    "productClean": true,
+    "toolingDirtyEntries": [],
+    "docsDirtyEntries": [
+      {
+        "status": "??",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-ga-closeout/final-pkg-20261203T124935Z/"
+      }
+    ],
+    "otherDirtyEntries": [],
+    "stagedDiffStat": "",
+    "allEntries": [
+      {
+        "status": "??",
+        "path": "docs/verification/agent-cc-codex-2026-12-03/evidence-ga-closeout/final-pkg-20261203T124935Z/"
+      }
+    ]
+  },
+  "runtimeImages": [
+    {
+      "image": "postgres:16-alpine",
+      "present": true,
+      "imageId": "sha256:c54a696c68013b2f8f42f479e00a2b6ad24c5ef10ee31cdfb8972cec3dad7eb7",
+      "repoDigests": [
+        "postgres@sha256:f4610795587492cd4fb887c2dc3de301b813278bb6f616992061141b5f15ac36"
+      ]
+    },
+    {
+      "image": "rustfs/rustfs:1.0.7",
+      "present": true,
+      "imageId": "sha256:76e467ade73b068c8ff814d870c37e6e4d704c95f9b40e7edca4d0ef06d458c1",
+      "repoDigests": [
+        "rustfs/rustfs@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c"
+      ]
+    },
+    {
+      "image": "nginx:alpine",
+      "present": true,
+      "imageId": "sha256:ef9a6e2b45c23a9693064eb858517632288d5da63bcb9f86c7cef4983290f41e",
+      "repoDigests": [
+        "nginx@sha256:785835ea65db4bba6f021acc0f3be91b0fef76a53fe41f8588c6698d2aed0606"
+      ]
+    }
+  ],
+  "candidateReleasePackage": {
+    "present": true,
+    "archive": "dist/yaji-release-0.2.0-rc2.20261203-arm64.tar.gz",
+    "sizeBytes": 335098138,
+    "sha256": "f9f0d4f5ad81ea6def32b1df3677ae8b294c00ab66a0c9a436902cfb0abac4af",
+    "builtAt": "2026-12-03T12:49:29Z",
+    "sha256File": "f9f0d4f5ad81ea6def32b1df3677ae8b294c00ab66a0c9a436902cfb0abac4af",
+    "version": "0.2.0-rc2.20261203",
+    "gitCommit": "acee7b8e1cce692f7e7c537a6bbf78689f88fbfa",
+    "gitDirty": 0,
+    "archiveSha256FromSummary": "f9f0d4f5ad81ea6def32b1df3677ae8b294c00ab66a0c9a436902cfb0abac4af",
+    "images": [
+      {
+        "role": "yaji-app",
+        "image": "yaji-app:0.2.0-rc2.20261203",
+        "imageId": "sha256:9c9015112f89d4c0dbfc114d157c2edcc23bf767613cbbf4d0d73a572e4f7cb8"
+      },
+      {
+        "role": "yaji-frontend",
+        "image": "yaji-frontend:0.2.0-rc2.20261203",
+        "imageId": "sha256:805dabc44dcd79ef2c85a2c5bf330fc25973bd84959a221df41f8aad523e7100"
+      },
+      {
+        "role": "runtime-db",
+        "image": "postgres:16-alpine@sha256:f4610795587492cd4fb887c2dc3de301b813278bb6f616992061141b5f15ac36",
+        "imageId": "sha256:c54a696c68013b2f8f42f479e00a2b6ad24c5ef10ee31cdfb8972cec3dad7eb7"
+      },
+      {
+        "role": "runtime-object-store",
+        "image": "rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c",
+        "imageId": "sha256:76e467ade73b068c8ff814d870c37e6e4d704c95f9b40e7edca4d0ef06d458c1"
+      }
+    ],
+    "summaryFile": "yaji-release-0.2.0-rc2.20261203-arm64.summary.json"
+  },
+  "harnessScripts": [
+    {
+      "path": "scripts/agent-client-e2e/run.sh",
+      "sha256": "f936532269b6550bbf396f33a1c76c8ef916dcb89dcdb30f547a9977323c175b",
+      "sizeBytes": 15236
+    },
+    {
+      "path": "scripts/agent-client-e2e/run-tls.sh",
+      "sha256": "cc913155e2c014a840096e1430c0da10b04dafd512d74be343a2f62fb255c002",
+      "sizeBytes": 34522
+    },
+    {
+      "path": "scripts/agent-client-e2e/prompt.md",
+      "sha256": "680798cbe4e8e23d24b82112319fa957a804b5147793a80eb6592bde0a49a8d5",
+      "sizeBytes": 8173
+    },
+    {
+      "path": "scripts/agent-client-e2e/oauth_login.py",
+      "sha256": "51f30c9a187e36ccbd2186d4d484e1b67201d4f1fc030ac65d309b80967a9b51",
+      "sizeBytes": 12557
+    },
+    {
+      "path": "scripts/agent-client-e2e/validate.py",
+      "sha256": "fd78ec5951f2f6adaf81f44e24e8aa3e9033176f9fb20ca6e916aa776460313c",
+      "sizeBytes": 24490
+    },
+    {
+      "path": "scripts/agent-client-e2e/sanitize.py",
+      "sha256": "8766914b7b6aacf72f50f4454abba1495b8fc0aaf77fc8ee09fc8dca8e9a1786",
+      "sizeBytes": 12974
+    },
+    {
+      "path": "scripts/agent-client-e2e/scan_secrets.py",
+      "sha256": "84138b58957a0a863b0a4e50cbdcbee3a3870cb148e2eb18be950e04e9538d92",
+      "sizeBytes": 3220
+    },
+    {
+      "path": "scripts/agent-client-e2e/record_candidate_metadata.py",
+      "sha256": "be0c3ca5944f2a4b48edc067eb652dcee27df46887dc031df22640bc4bf03f0b",
+      "sizeBytes": 22685
+    },
+    {
+      "path": "scripts/ga-lib.sh",
+      "sha256": "f726ad3f2e3c2ee11874571a861996e0feef7681d7ad919ad0c52f32752ba38c",
+      "sizeBytes": 39927
+    },
+    {
+      "path": "scripts/ga-isolated-stack.sh",
+      "sha256": "0200ff08cba6cd351340ba541c28671191d5466fe8363845ecbba562d6c0cfd8",
+      "sizeBytes": 4561
+    },
+    {
+      "path": "scripts/mcp-tls-proxy.sh",
+      "sha256": "865d68f5e6df03be3d565a60ce334af389166f3b46b4bc211f0cb27941e1eba3",
+      "sizeBytes": 65976
+    }
+  ]
+}

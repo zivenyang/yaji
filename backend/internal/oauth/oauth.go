@@ -26,9 +26,11 @@ import (
 	"yaji/internal/model"
 )
 
-var SupportedScopes = []string{auth.ScopeRead, auth.ScopeSocial, auth.ScopeFeedback, auth.ScopePublish, auth.ScopeAdmin}
+// SupportedScopes / DefaultScopes 是 auth 包唯一定义的投影，避免 OAuth 元数据、
+// 同意页、requestableScopes 与工具发现各维护一份。
+var SupportedScopes = auth.SupportedScopes
 
-var DefaultScopes = []string{auth.ScopeRead, auth.ScopeSocial, auth.ScopeFeedback, auth.ScopePublish}
+var DefaultScopes = auth.DefaultScopes
 
 // DirectoryLoginFunc 由 api.Server 提供：验证目录凭据并解析/创建雅集账号。
 // 返回错误时由授权页显示通用失败信息，不泄漏目录内部错误。
@@ -58,6 +60,8 @@ func New(cfg *config.Config, store *db.Store) *Server {
 	m := s.mux
 	m.HandleFunc("GET /.well-known/oauth-authorization-server", s.handleAuthServerMetadata)
 	m.HandleFunc("GET /.well-known/oauth-protected-resource", s.handleProtectedResourceMetadata)
+	// 路径级 MCP resource 元数据：resource = <PublicOrigin>/mcp（RFC 9728 §3.1）。
+	m.HandleFunc("GET /.well-known/oauth-protected-resource/mcp", s.handleMCPProtectedResourceMetadata)
 	m.HandleFunc("POST /oauth/register", s.handleRegisterClient)
 	m.HandleFunc("GET /oauth/authorize", s.handleAuthorizePage)
 	m.HandleFunc("POST /oauth/authorize", s.handleAuthorizeSubmit)
@@ -135,6 +139,69 @@ func (s *Server) handleProtectedResourceMetadata(w http.ResponseWriter, r *http.
 		"bearer_methods_supported": []string{"header"},
 		"resource_documentation":   origin + "/docs/api-contract.md",
 	})
+}
+
+// handleMCPProtectedResourceMetadata 是 /mcp 的 canonical resource 元数据。
+// 该 resource 与授权码/access/refresh 存储及 /mcp 验票使用同一个受信配置值。
+func (s *Server) handleMCPProtectedResourceMetadata(w http.ResponseWriter, r *http.Request) {
+	origin := strings.TrimRight(s.Cfg.PublicOrigin, "/")
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"resource":                 origin + "/mcp",
+		"authorization_servers":    []string{origin},
+		"scopes_supported":         SupportedScopes,
+		"bearer_methods_supported": []string{"header"},
+		"resource_documentation":   origin + "/docs/agent-connect.md",
+	})
+}
+
+// canonicalResource 把客户端显式 resource 归一为受信 canonical 值。
+// 只接受实例 API 资源（PublicOrigin）或 MCP 资源（PublicOrigin/mcp），
+// 空值表示实例 API 缺省；多值、错实例或其它路径一律拒绝。
+func (s *Server) canonicalResource(raw string) (string, bool) {
+	origin := strings.TrimRight(s.Cfg.PublicOrigin, "/")
+	v := strings.TrimRight(strings.TrimSpace(raw), "/")
+	switch v {
+	case "", origin:
+		return origin, true
+	case origin + "/mcp":
+		return origin + "/mcp", true
+	default:
+		return "", false
+	}
+}
+
+// canonicalResourceOr 把数据库中的可空 resource 归一为 canonical 值；
+// NULL/空表示升级前实例 API 资源。
+func (s *Server) canonicalResourceOr(stored *string) string {
+	if stored != nil {
+		if v := strings.TrimRight(strings.TrimSpace(*stored), "/"); v != "" {
+			return v
+		}
+	}
+	return strings.TrimRight(s.Cfg.PublicOrigin, "/")
+}
+
+// requestResource 解析并校验授权/token 请求中的 resource 参数（RFC 8707）。
+// explicit=false 表示请求未携带 resource（按实例 API 缺省）。
+func requestResource(w http.ResponseWriter, r *http.Request, s *Server) (resource string, explicit bool, ok bool) {
+	values := r.Form["resource"]
+	if len(values) > 1 {
+		writeOAuthError(w, http.StatusBadRequest, codeInvalidTarget, "resource 只能出现一次")
+		return "", false, false
+	}
+	if len(values) == 0 {
+		return "", false, true
+	}
+	if len(values) == 1 && strings.TrimSpace(values[0]) == "" {
+		return "", false, true
+	}
+	canonical, valid := s.canonicalResource(values[0])
+	if !valid {
+		writeOAuthError(w, http.StatusBadRequest, codeInvalidTarget, "resource 不是本实例的受信资源")
+		return "", false, false
+	}
+	return canonical, true, true
 }
 
 type registerClientRequest struct {
@@ -232,6 +299,7 @@ type authorizeState struct {
 	State       string   `json:"state"`
 	Scopes      []string `json:"scopes"`
 	Challenge   string   `json:"challenge"`
+	Resource    string   `json:"resource,omitempty"`
 	ExpiresUnix int64    `json:"exp"`
 }
 
@@ -357,6 +425,15 @@ func (s *Server) handleAuthorizePage(w http.ResponseWriter, r *http.Request) {
 		writeOAuthError(w, http.StatusBadRequest, "invalid_request", "缺少 state")
 		return
 	}
+	if len(q["resource"]) > 1 {
+		writeOAuthError(w, http.StatusBadRequest, codeInvalidTarget, "resource 只能出现一次")
+		return
+	}
+	resource, validResource := s.canonicalResource(q.Get("resource"))
+	if !validResource {
+		writeOAuthError(w, http.StatusBadRequest, codeInvalidTarget, "resource 不是本实例的受信资源")
+		return
+	}
 	challenge := q.Get("code_challenge")
 	if challenge == "" || q.Get("code_challenge_method") != "S256" {
 		writeOAuthError(w, http.StatusBadRequest, "invalid_request", "必须使用 PKCE code_challenge_method=S256")
@@ -385,7 +462,7 @@ func (s *Server) handleAuthorizePage(w http.ResponseWriter, r *http.Request) {
 	scopes = intersectScopeList(scopes, clientSet)
 	signed := s.signState(&authorizeState{
 		ClientID: client.ID, RedirectURI: redirectURI, State: state, Scopes: scopes,
-		Challenge: challenge, ExpiresUnix: time.Now().Add(10 * time.Minute).Unix(),
+		Challenge: challenge, Resource: resource, ExpiresUnix: time.Now().Add(10 * time.Minute).Unix(),
 	})
 	s.setConsentCookie(w, signed)
 	// 委托决定只能来自浏览器 Cookie 会话；Bearer 不得出现在授权页。
@@ -462,10 +539,10 @@ func (s *Server) handleAuthorizeSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	code := ids.Token(32)
 	now := time.Now().UTC()
-	_, err = s.Store.Pool.Exec(r.Context(), `insert into oauth_codes(id,code_hash,client_id,user_id,redirect_uri,scope,code_challenge,code_challenge_method,expires_at,created_at)
-		values($1,$2,$3,$4,$5,$6,$7,'S256',$8,$9)`,
+	_, err = s.Store.Pool.Exec(r.Context(), `insert into oauth_codes(id,code_hash,client_id,user_id,redirect_uri,scope,code_challenge,code_challenge_method,expires_at,created_at,resource)
+		values($1,$2,$3,$4,$5,$6,$7,'S256',$8,$9,$10)`,
 		ids.New("code"), auth.HashToken(code), client.ID, actor.User.ID, st.RedirectURI,
-		strings.Join(granted, " "), st.Challenge, now.Add(5*time.Minute), now)
+		strings.Join(granted, " "), st.Challenge, now.Add(5*time.Minute), now, st.Resource)
 	if err != nil {
 		writeOAuthError(w, http.StatusInternalServerError, "server_error", "创建授权码失败")
 		return
@@ -553,38 +630,47 @@ func (s *Server) tokenAuthorizationCode(w http.ResponseWriter, r *http.Request, 
 		writeOAuthError(w, http.StatusBadRequest, "invalid_request", "缺少 code、redirect_uri 或 code_verifier")
 		return
 	}
+	requestedResource, resourceExplicit, rok := requestResource(w, r, s)
+	if !rok {
+		return
+	}
 	var access, refresh, scope string
 	var expiresIn int64
 	err := s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
 		oc, err := db.One[model.OAuthCode](r.Context(), tx, `select * from oauth_codes where code_hash=$1 for update`, auth.HashToken(code))
 		if err != nil {
-			return fmt.Errorf("invalid_grant")
+			return errInvalidGrant
 		}
 		if oc.ClientID != client.ID || oc.RedirectURI != redirectURI || oc.ConsumedAt != nil || time.Now().UTC().After(oc.ExpiresAt) {
-			return fmt.Errorf("invalid_grant")
+			return errInvalidGrant
 		}
 		if !auth.VerifyPKCE(verifier, oc.CodeChallenge) {
-			return fmt.Errorf("invalid_grant")
+			return errInvalidGrant
 		}
 		user, err := db.One[model.User](r.Context(), tx, `select * from users where id=$1`, oc.UserID)
 		if err != nil || user.Status != "active" {
-			return fmt.Errorf("invalid_grant")
+			return errInvalidGrant
 		}
 		tag, err := tx.Exec(r.Context(), `update oauth_codes set consumed_at=now() where id=$1 and consumed_at is null`, oc.ID)
 		if err != nil || tag.RowsAffected() != 1 {
-			return fmt.Errorf("invalid_grant")
+			return errInvalidGrant
 		}
-		// 兑换时再次与客户端注册 scope 取交集（防御客户端 scope 事后收窄/历史码）。
-		granted := intersectScopeList(strings.Fields(oc.Scope), absoluteScopeSet(client.Scope))
+		// 兑换时再次与客户端注册 scope、当前账号角色上限取交集（防御 scope 收窄/降级后的历史码）。
+		granted := intersectScopeList(strings.Fields(oc.Scope), absoluteScopeSet(client.Scope),
+			auth.RoleGrantableScopes(&auth.Actor{User: *user}))
 		if len(granted) == 0 {
-			return fmt.Errorf("invalid_grant")
+			return errInvalidGrant
 		}
-		access, refresh, expiresIn, err = s.issueTokens(r.Context(), tx, client.ID, oc.UserID, strings.Join(granted, " "), "")
+		codeResource := s.canonicalResourceOr(oc.Resource)
+		if resourceExplicit && requestedResource != codeResource {
+			return errInvalidTarget
+		}
+		access, refresh, expiresIn, err = s.issueTokens(r.Context(), tx, client.ID, oc.UserID, strings.Join(granted, " "), "", codeResource)
 		scope = strings.Join(granted, " ")
 		return err
 	})
 	if err != nil {
-		writeOAuthError(w, http.StatusBadRequest, "invalid_grant", "授权码无效、已过期或已被使用")
+		writeTokenExchangeError(w, err, "授权码无效、已过期或已被使用")
 		return
 	}
 	s.writeTokenResponse(w, access, refresh, scope, expiresIn)
@@ -596,12 +682,16 @@ func (s *Server) tokenRefresh(w http.ResponseWriter, r *http.Request, client *mo
 		writeOAuthError(w, http.StatusBadRequest, "invalid_request", "缺少 refresh_token")
 		return
 	}
+	requestedResource, resourceExplicit, rok := requestResource(w, r, s)
+	if !rok {
+		return
+	}
 	var access, refresh, scope string
 	var expiresIn int64
 	err := s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
 		tok, err := db.One[model.OAuthToken](r.Context(), tx, `select * from oauth_tokens where token_hash=$1 and kind='refresh' for update`, auth.HashToken(refreshToken))
 		if err != nil || tok.ClientID != client.ID {
-			return fmt.Errorf("invalid_grant")
+			return errInvalidGrant
 		}
 		if tok.RevokedAt != nil {
 			// refresh token 重放：标记后由外层（事务回滚后）撤销整个 token family，
@@ -609,20 +699,25 @@ func (s *Server) tokenRefresh(w http.ResponseWriter, r *http.Request, client *mo
 			return &refreshReuseError{familyID: tok.FamilyID}
 		}
 		if time.Now().UTC().After(tok.ExpiresAt) {
-			return fmt.Errorf("invalid_grant")
+			return errInvalidGrant
 		}
 		user, err := db.One[model.User](r.Context(), tx, `select * from users where id=$1`, tok.UserID)
 		if err != nil || user.Status != "active" {
-			return fmt.Errorf("invalid_grant")
+			return errInvalidGrant
 		}
 		if _, err := tx.Exec(r.Context(), `update oauth_tokens set revoked_at=now() where id=$1`, tok.ID); err != nil {
 			return err
 		}
-		granted := intersectScopeList(strings.Fields(tok.Scope), absoluteScopeSet(client.Scope))
+		granted := intersectScopeList(strings.Fields(tok.Scope), absoluteScopeSet(client.Scope),
+			auth.RoleGrantableScopes(&auth.Actor{User: *user}))
 		if len(granted) == 0 {
-			return fmt.Errorf("invalid_grant")
+			return errInvalidGrant
 		}
-		access, refresh, expiresIn, err = s.issueTokens(r.Context(), tx, client.ID, tok.UserID, strings.Join(granted, " "), tok.FamilyID)
+		tokenResource := s.canonicalResourceOr(tok.Resource)
+		if resourceExplicit && requestedResource != tokenResource {
+			return errInvalidTarget
+		}
+		access, refresh, expiresIn, err = s.issueTokens(r.Context(), tx, client.ID, tok.UserID, strings.Join(granted, " "), tok.FamilyID, tokenResource)
 		scope = strings.Join(granted, " ")
 		return err
 	})
@@ -631,17 +726,24 @@ func (s *Server) tokenRefresh(w http.ResponseWriter, r *http.Request, client *mo
 		if errors.As(err, &reuse) && reuse.familyID != "" {
 			_, _ = s.Store.Pool.Exec(context.Background(), `update oauth_tokens set revoked_at=now() where family_id=$1 and revoked_at is null`, reuse.familyID)
 		}
-		writeOAuthError(w, http.StatusBadRequest, "invalid_grant", "refresh_token 无效、已过期或已被撤销")
+		writeTokenExchangeError(w, err, "refresh_token 无效、已过期或已被撤销")
 		return
 	}
 	s.writeTokenResponse(w, access, refresh, scope, expiresIn)
 }
 
+// codeInvalidTarget 是 RFC 8707 资源不一致错误码；以 code 前缀声明以便契约 golden 扫描。
+const codeInvalidTarget = "invalid_target"
+
+var errInvalidGrant = errors.New("invalid_grant")
+
+var errInvalidTarget = errors.New(codeInvalidTarget)
+
 type refreshReuseError struct{ familyID string }
 
 func (e *refreshReuseError) Error() string { return "refresh token reused" }
 
-func (s *Server) issueTokens(ctx context.Context, tx pgx.Tx, clientID, userID, scope, family string) (access, refresh string, expiresIn int64, err error) {
+func (s *Server) issueTokens(ctx context.Context, tx pgx.Tx, clientID, userID, scope, family, resource string) (access, refresh string, expiresIn int64, err error) {
 	now := time.Now().UTC()
 	access = ids.Token(32)
 	refresh = ids.Token(48)
@@ -650,15 +752,15 @@ func (s *Server) issueTokens(ctx context.Context, tx pgx.Tx, clientID, userID, s
 	}
 	accessExp := now.Add(time.Hour)
 	refreshExp := now.Add(30 * 24 * time.Hour)
-	_, err = tx.Exec(ctx, `insert into oauth_tokens(id,token_hash,kind,client_id,user_id,scope,family_id,expires_at,created_at)
-		values($1,$2,'access',$3,$4,$5,$6,$7,$8)`,
-		ids.New("tok"), auth.HashToken(access), clientID, userID, scope, family, accessExp, now)
+	_, err = tx.Exec(ctx, `insert into oauth_tokens(id,token_hash,kind,client_id,user_id,scope,family_id,expires_at,created_at,resource)
+		values($1,$2,'access',$3,$4,$5,$6,$7,$8,$9)`,
+		ids.New("tok"), auth.HashToken(access), clientID, userID, scope, family, accessExp, now, resource)
 	if err != nil {
 		return "", "", 0, err
 	}
-	_, err = tx.Exec(ctx, `insert into oauth_tokens(id,token_hash,kind,client_id,user_id,scope,family_id,expires_at,created_at)
-		values($1,$2,'refresh',$3,$4,$5,$6,$7,$8)`,
-		ids.New("tok"), auth.HashToken(refresh), clientID, userID, scope, family, refreshExp, now)
+	_, err = tx.Exec(ctx, `insert into oauth_tokens(id,token_hash,kind,client_id,user_id,scope,family_id,expires_at,created_at,resource)
+		values($1,$2,'refresh',$3,$4,$5,$6,$7,$8,$9)`,
+		ids.New("tok"), auth.HashToken(refresh), clientID, userID, scope, family, refreshExp, now, resource)
 	if err != nil {
 		return "", "", 0, err
 	}
@@ -697,6 +799,24 @@ func (s *Server) handleRevoke(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleIntrospect(w http.ResponseWriter, r *http.Request) {
 	writeOAuthError(w, http.StatusNotImplemented, "unsupported", "introspection 首批未实现")
+}
+
+// writeTokenExchangeError 把交换/刷新错误分层：资源不一致与无效凭据是 4xx，
+// 数据源/依赖故障是 500 server_error，不得伪装成 invalid_grant 诱导重新授权。
+func writeTokenExchangeError(w http.ResponseWriter, err error, invalidGrantDesc string) {
+	switch {
+	case errors.Is(err, errInvalidTarget):
+		writeOAuthError(w, http.StatusBadRequest, codeInvalidTarget, "resource 与令牌绑定的资源不一致")
+	case errors.Is(err, errInvalidGrant):
+		writeOAuthError(w, http.StatusBadRequest, "invalid_grant", invalidGrantDesc)
+	default:
+		var reuse *refreshReuseError
+		if errors.As(err, &reuse) {
+			writeOAuthError(w, http.StatusBadRequest, "invalid_grant", invalidGrantDesc)
+			return
+		}
+		writeOAuthError(w, http.StatusInternalServerError, "server_error", "授权服务暂时不可用，请稍后重试")
+	}
 }
 
 func writeOAuthError(w http.ResponseWriter, status int, code, desc string) {
@@ -761,16 +881,10 @@ func intersectScopeList(requested []string, allowed ...map[string]bool) []string
 	return out
 }
 
-// sessionGrantedScopeSet 是 Web Cookie 会话可授予的 scope：前四项隐含，
-// admin 只在账号角色为 admin 时授予（角色不替代 OAuth grant，token 仍只存交集中的 scope）。
+// sessionGrantedScopeSet 是 Web Cookie 会话可授予的 scope：由 auth 包统一给出
+// 角色上限（admin 只在账号角色为 admin 时授予；角色不替代 OAuth grant）。
 func sessionGrantedScopeSet(actor *auth.Actor) map[string]bool {
-	set := map[string]bool{
-		auth.ScopeRead: true, auth.ScopeSocial: true, auth.ScopeFeedback: true, auth.ScopePublish: true,
-	}
-	if actor != nil && actor.IsAdmin() {
-		set[auth.ScopeAdmin] = true
-	}
-	return set
+	return auth.RoleGrantableScopes(actor)
 }
 
 // intersectRequestedScopes 校验请求 scope 必须 ⊆ 客户端注册 scope，

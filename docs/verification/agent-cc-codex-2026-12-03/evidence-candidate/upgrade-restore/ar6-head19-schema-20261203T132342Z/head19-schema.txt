@@ -1,0 +1,9 @@
+migrationHead=19
+column=notification_outbox.suppressed_at timestamp with time zone
+column=upload_orphan_objects.claim_token text
+column=upload_orphan_objects.claimed_at timestamp with time zone
+statusConstraintContainsSuppressed=true
+package=dist/yaji-release-0.2.0-rc2.20261203-arm64
+archiveSha256=f9f0d4f5ad81ea6def32b1df3677ae8b294c00ab66a0c9a436902cfb0abac4af
+project=yaji-ar6s-f732ad
+appImageId=sha256:9c9015112f89d4c0dbfc114d157c2edcc23bf767613cbbf4d0d73a572e4f7cb8

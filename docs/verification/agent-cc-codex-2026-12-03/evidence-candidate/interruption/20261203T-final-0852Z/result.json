@@ -1,0 +1,455 @@
+{
+  "result": {
+    "runId": "20261203T-final-0852Z",
+    "status": "PASS",
+    "pass": 68,
+    "fail": 0,
+    "checks": 68,
+    "abortReason": null,
+    "startedAt": "2026-12-03T08:44:18Z",
+    "finishedAt": "2026-12-03T08:46:09Z",
+    "gitHead": "f5fccd106fefd7a36384658eecf3f9a8dc84b42b",
+    "branch": "candidate/remote-mcp-20261203",
+    "evidenceDir": "/Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/interruption/20261203T-final-0852Z"
+  },
+  "groups": [
+    {
+      "group": "AR2-S1",
+      "desc": "S1 put_grant 槽位登记后/complete 前 SIGKILL，重启原键续办",
+      "pass": 11,
+      "fail": 0
+    },
+    {
+      "group": "AR2-S1L",
+      "desc": "S1L 旧单包 PUT 写对象后业务提交中 SIGKILL，责任台账 + 原键重试",
+      "pass": 7,
+      "fail": 0
+    },
+    {
+      "group": "AR2-S2A",
+      "desc": "S2A create_version 消费事务注错 → 同键续办",
+      "pass": 4,
+      "fail": 0
+    },
+    {
+      "group": "AR2-S2B",
+      "desc": "S2B 消费事务中 DB 连接被终止 → 同键续办",
+      "pass": 4,
+      "fail": 0
+    },
+    {
+      "group": "AR2-S2C",
+      "desc": "S2C 消费事务中 SIGKILL yajid → 重启同键续办",
+      "pass": 3,
+      "fail": 0
+    },
+    {
+      "group": "AR2-S2D",
+      "desc": "S2D 消费请求响应丢失（结果未知）→ 同键重试收敛唯一版本",
+      "pass": 3,
+      "fail": 0
+    },
+    {
+      "group": "AR2-S1C",
+      "desc": "S1C（AR2-FIX）无幂等键 complete 终态事务中 SIGKILL → 重启立即重试成功",
+      "pass": 8,
+      "fail": 0
+    },
+    {
+      "group": "AR2-S3A",
+      "desc": "S3A complete 与撤销竞态：撤销先提交",
+      "pass": 2,
+      "fail": 0
+    },
+    {
+      "group": "AR2-S3B",
+      "desc": "S3B complete 先提交不被撤销回退；消费被拒",
+      "pass": 2,
+      "fail": 0
+    },
+    {
+      "group": "AR2-S3C",
+      "desc": "S3C 消费先提交的版本不被撤销回退",
+      "pass": 2,
+      "fail": 0
+    },
+    {
+      "group": "AR2-S4",
+      "desc": "S4 缺片 → complete 4xx → 补齐 → 同键 complete 成功",
+      "pass": 3,
+      "fail": 0
+    },
+    {
+      "group": "AR2-S5",
+      "desc": "S5 complete 与停用竞态；重新启用不复活旧凭据",
+      "pass": 3,
+      "fail": 0
+    },
+    {
+      "group": "AR2-CRASH",
+      "desc": "SIGKILL 证据",
+      "pass": 4,
+      "fail": 0
+    },
+    {
+      "group": "AR2-RESTART",
+      "desc": "重启就绪/实例匹配证据",
+      "pass": 4,
+      "fail": 0
+    },
+    {
+      "group": "AR2-CLEANUP",
+      "desc": "隔离栈清理无残留",
+      "pass": 1,
+      "fail": 0
+    },
+    {
+      "group": "SEC-LEAK",
+      "desc": "证据凭据泄漏审计",
+      "pass": 1,
+      "fail": 0
+    }
+  ],
+  "checks": [
+    {
+      "status": "PASS",
+      "id": "ISO-STACK-UP",
+      "desc": "独立 compose project 就绪（yaji-p4-ar2int-a7634f1b，PG:50723 S3:50722 app:50797）"
+    },
+    {
+      "status": "PASS",
+      "id": "ISO-STACK-EMPTY-DB",
+      "desc": "安装前空库（public tables=0）"
+    },
+    {
+      "status": "PASS",
+      "id": "ISO-STACK-INSTANCE",
+      "desc": "实例 ID 校验通过（yaji-p4-ar2int-a7634f1b）"
+    },
+    {
+      "status": "PASS",
+      "id": "ISO-STACK-SEED",
+      "desc": "启动迁移+seed 完成（head=17 users=3 works=16）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S1-01",
+      "desc": "槽位已登记、暂存对象责任台账无孤立项"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S1-02",
+      "desc": "RustFS 暂存对象存在且 SHA-256 与声明一致"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S1-03",
+      "desc": "kill 前无版本、未写完成审计"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-CRASH-S1",
+      "desc": "SIGKILL yajid 生效（waitStatus=137，healthz=000）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S1-04",
+      "desc": "崩溃后无半登记（pending + 槽位 1 + 无孤立/版本 + 对象在）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-RESTART-S1",
+      "desc": "yajid 重启就绪（pid=53661；实例 ID 匹配）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S1-05",
+      "desc": "重启后状态/槽位/对象保持（原键可续办）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S1-06",
+      "desc": "重启后 MCP 状态查询为 pending（可续办）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S1-07",
+      "desc": "原 uploadId + 原幂等键 complete 成功且只写一次审计"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S1-08",
+      "desc": "create_version 成功：唯一版本、upload used、回执 versionId 一致"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S1-09",
+      "desc": "同键重放返回原版本（idempotentReplayed=true），没有第二个版本"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S1-10",
+      "desc": "重复 complete 幂等重放，不重复写审计"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S1-11",
+      "desc": "消费后暂存对象回收、无孤立台账、回执行不再持有字节引用"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S1L-01",
+      "desc": "崩溃窗口真实：对象已写、业务提交事务阻塞、uploads 仍未 uploaded"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-CRASH-S1L",
+      "desc": "SIGKILL yajid 生效（waitStatus=137，healthz=000）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S1L-02",
+      "desc": "崩溃后无半登记：uploads 仍 pending，无版本/无 uploaded 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S1L-03",
+      "desc": "丢失责任被保留：对象在 RustFS 且 upload_orphan_objects 台账有同一 key"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-RESTART-S1L",
+      "desc": "yajid 重启就绪（pid=54721；实例 ID 匹配）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S1L-04",
+      "desc": "重启后原 URL/原字节重试成功（uploaded，新唯一 key），旧台账仍在"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S1L-05",
+      "desc": "即时清理不误删 grace 窗口内的暂存对象（台账保留，上传会话不受影响）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S1L-05B",
+      "desc": "grace 到期后运维清理器复扫删除孤儿对象（deleted=1），已上传会话不受影响"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S1L-06",
+      "desc": "旧模式消费只产生 1 个版本，原上传行/对象被清理"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S2A-01",
+      "desc": "消费事务失败返回可重试错误，且不落半成品版本/未消费上传"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S2A-02",
+      "desc": "故障解除后同一 uploadId + 同一幂等键成功，唯一版本且 upload used"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S2A-03",
+      "desc": "再次同键重放仍为唯一版本（不重复建版）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S2A-04",
+      "desc": "MCP 状态回执与已提交版本一致（used + consumption.versionId）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S2B-01",
+      "desc": "消费事务真实在途（PG 后端正在执行 uploads→used 且处于 pg_sleep 窗口）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S2B-02",
+      "desc": "连接中断导致提交结果未知（retry_same_key），DB 无半成品版本且 upload 仍 uploaded"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S2B-03",
+      "desc": "同键重试成功：唯一版本、upload used、回执一致"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S2B-04",
+      "desc": "MCP 状态回执与已提交版本一致（used + consumption.versionId）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-CRASH-S2C",
+      "desc": "SIGKILL yajid 生效（waitStatus=137，healthz=000）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S2C-01",
+      "desc": "进程被杀后 DB 回滚：0 版本、upload 仍 uploaded、无幂等结果行"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-RESTART-S2C",
+      "desc": "yajid 重启就绪（pid=55822；实例 ID 匹配）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S2C-02",
+      "desc": "重启后同一 uploadId + 同一幂等键成功，且只有 1 个版本"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S2C-03",
+      "desc": "MCP 状态回执与已提交版本一致（used + consumption.versionId）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S2D-01",
+      "desc": "结果未知后用同键重试：仍只有 1 个版本，upload used 且回执一致"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S2D-02",
+      "desc": "再次同键调用返回原回执（同一 versionId，无第二版本）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S2D-03",
+      "desc": "MCP 状态回执与已提交版本一致（used + consumption.versionId）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S1C-01",
+      "desc": "无幂等键 complete 在途：终态 uploads→uploaded 事务处于 PgSleep 且 claim 已独立提交"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S1C-02",
+      "desc": "完成代次使用短租约（YAJI_UPLOAD_COMPLETION_LEASE；剩余 60–180s，默认 2m）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-CRASH-S1C",
+      "desc": "SIGKILL yajid 生效（waitStatus=137，healthz=000）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S1C-03",
+      "desc": "崩溃后残留未过期 claim（修复前现场：同参重试会返回 processing）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-RESTART-S1C",
+      "desc": "yajid 重启就绪（pid=56391；实例 ID 匹配）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S1C-04",
+      "desc": "重启即清退上一进程遗留 claim（completion_id 置空，无需等满 2m 租约）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S1C-05",
+      "desc": "重启后原 uploadId 立即重试成功（uploaded，新完成代次接管旧 claim，耗时 <5000ms）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S1C-06",
+      "desc": "重复 complete（无幂等键）幂等返回 uploaded，不重复写完成审计"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S1C-07",
+      "desc": "create_version 唯一版本、upload used、MCP 回执 versionId 一致"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S1C-08",
+      "desc": "审计无重复：transfer.upload_complete=1、version.create=1（崩溃尝试未提交审计）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S4-01",
+      "desc": "缺片 complete 返回 upload_incomplete，且 4xx 不落幂等快照"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S4-02",
+      "desc": "补齐分片后同一幂等键 complete 成功（uploaded），幂等快照此时才写入"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S4-03",
+      "desc": "补齐后消费成功：唯一版本、upload used、回执一致"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S3A-01",
+      "desc": "撤销先提交：迟到 complete 被拒（not_found/invalid_token），无 uploaded/版本"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S3A-02",
+      "desc": "撤销后的旧 access token 无法读取该上传会话"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S3B-01",
+      "desc": "complete 先提交则 uploaded 不因撤销回退（保存终态）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S3B-02",
+      "desc": "撤销后消费被拒（invalid_token），不产生版本"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S3C-01",
+      "desc": "消费已提交：upload used + consumed_version_id 指向版本，撤销后版本仍 ready"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S3C-02",
+      "desc": "撤销后旧凭据无法再次建版（invalid_token），终态未被改写"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S5-01",
+      "desc": "停用先提交：迟到 complete 被拒，uploads 仍 pending、无版本"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S5-02",
+      "desc": "重新启用后旧 access token 不复活（无法读取上传会话）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-S5-03",
+      "desc": "停用后新登录族不能接管旧会话（complete 被拒），无 uploaded/版本"
+    },
+    {
+      "status": "PASS",
+      "id": "ISO-STACK-CLEANUP",
+      "desc": "隔离栈清理完成（container/volume/network 无残留）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-CLEANUP",
+      "desc": "隔离 project 清理完成，container/volume/network 无残留（yaji-p4-ar2int-a7634f1b）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-SECRET-SCAN",
+      "desc": "证据目录通用凭据模式扫描无残留"
+    },
+    {
+      "status": "PASS",
+      "id": "SEC-LEAK",
+      "desc": "证据目录无运行时 secret 泄漏"
+    }
+  ]
+}

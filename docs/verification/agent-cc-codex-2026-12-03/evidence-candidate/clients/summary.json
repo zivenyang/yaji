@@ -1,0 +1,27 @@
+{
+  "generatedAt": "2026-12-03T05:36:19Z",
+  "clients": [
+    {
+      "client": "cc",
+      "harnessExit": 0,
+      "result": "PASS",
+      "clientVersion": "2.1.318 (Claude Code)",
+      "mcpProtocolVersion": "2025-11-25",
+      "instance": "yaji-p4-clientcc-a01203d9",
+      "checksPassed": 13,
+      "checksFailed": 0,
+      "evidence": "/Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients/cc"
+    },
+    {
+      "client": "codex",
+      "harnessExit": 0,
+      "result": "PASS",
+      "clientVersion": "codex-cli 0.173.0",
+      "mcpProtocolVersion": "2025-06-18",
+      "instance": "yaji-p4-clientcodex-13667b49",
+      "checksPassed": 13,
+      "checksFailed": 0,
+      "evidence": "/Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients/codex"
+    }
+  ]
+}

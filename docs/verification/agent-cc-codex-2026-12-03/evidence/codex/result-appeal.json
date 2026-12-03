@@ -1,0 +1,179 @@
+{
+  "owner": {
+    "username": "linjian",
+    "role": "member",
+    "matchesWorkOwner": true
+  },
+  "workId": "wk_ejai6d4omfaso31gunmg",
+  "packageRef": "@linjian/zhou-bao-su-xie-2",
+  "mcpWorkReads": {
+    "expectedDenial": {
+      "httpStatus": 410,
+      "errorCode": "work_taken_down"
+    },
+    "beforeAppeal": {
+      "lookup": "packageRef",
+      "status": "ok",
+      "denied": false,
+      "httpStatus": null,
+      "errorCode": null,
+      "workState": "taken_down",
+      "moderationState": "taken_down",
+      "canAppeal": true
+    },
+    "afterAppeal": {
+      "lookup": "workId",
+      "status": "ok",
+      "denied": false,
+      "httpStatus": null,
+      "errorCode": null,
+      "workState": "taken_down",
+      "moderationState": "taken_down",
+      "canAppeal": false
+    }
+  },
+  "anonymousHttp": {
+    "method": "GET",
+    "metadata": {
+      "path": "/api/packages/linjian/zhou-bao-su-xie-2/v1.0.1",
+      "httpStatus": 410,
+      "durationMs": 7.098
+    },
+    "dist": {
+      "path": "/api/packages/linjian/zhou-bao-su-xie-2/v1.0.1/dist",
+      "httpStatus": 410,
+      "durationMs": 2.299
+    }
+  },
+  "moderation": {
+    "state": "taken_down",
+    "canAppeal": true,
+    "takenDownAt": "2026-12-03T00:32:52.41668Z"
+  },
+  "appealId": "apl_nmsf3cmcajd04qdl7b5g",
+  "appealStatus": "open",
+  "autoRestored": false,
+  "notificationSummary": {
+    "accountListed": 10,
+    "hasMore": false,
+    "accountUnreadBefore": 10,
+    "targetWorkListed": 5,
+    "currentWorkTakedownAndAppeal": {
+      "count": 1,
+      "byType": {
+        "takedown": 1
+      },
+      "appealRelatedCount": 0
+    },
+    "targetWorkHistoricalVersionModeration": {
+      "quarantined": 1,
+      "restored": 1
+    },
+    "markedRead": {
+      "type": "takedown",
+      "count": 1
+    },
+    "accountUnreadAfter": 9
+  },
+  "operationIds": [
+    "op_cmlpc2i77hm0h1qoh9d0",
+    "op_hob7p02h13iulmbuhbvg",
+    "op_itlagid7tjf9pr6o1m7g",
+    "op_016oh2sjl4stsi4rtavg",
+    "op_ch7dnljthvkhaprrke10",
+    "op_mvr9m25i8sdv1687k1t0",
+    "op_el6hd5m5qjoijsp3f52g"
+  ],
+  "toolCalls": [
+    {
+      "tool": "yaji.yaji_whoami",
+      "phase": "confirm_owner",
+      "status": "ok",
+      "operationId": "op_cmlpc2i77hm0h1qoh9d0",
+      "durationMs": 9.8
+    },
+    {
+      "tool": "yaji.yaji_get_work",
+      "phase": "before_appeal_by_package_ref",
+      "status": "ok",
+      "operationId": "op_hob7p02h13iulmbuhbvg",
+      "durationMs": 16.4
+    },
+    {
+      "tool": "curl",
+      "phase": "anonymous_package_metadata",
+      "method": "GET",
+      "httpStatus": 410,
+      "durationMs": 7.098
+    },
+    {
+      "tool": "curl",
+      "phase": "anonymous_dist",
+      "method": "GET",
+      "httpStatus": 410,
+      "durationMs": 2.299
+    },
+    {
+      "tool": "yaji.yaji_get_work_moderation",
+      "phase": "before_appeal",
+      "status": "ok",
+      "operationId": "op_itlagid7tjf9pr6o1m7g",
+      "durationMs": 12
+    },
+    {
+      "tool": "yaji.yaji_submit_appeal",
+      "phase": "submit_once",
+      "status": "open",
+      "operationId": "op_016oh2sjl4stsi4rtavg",
+      "durationMs": 18.3
+    },
+    {
+      "tool": "yaji.yaji_get_work",
+      "phase": "after_appeal_by_work_id",
+      "status": "ok",
+      "operationId": "op_ch7dnljthvkhaprrke10",
+      "durationMs": 24
+    },
+    {
+      "tool": "yaji.yaji_list_notifications",
+      "phase": "list_notifications",
+      "status": "ok",
+      "operationId": "op_mvr9m25i8sdv1687k1t0",
+      "durationMs": 30.2
+    },
+    {
+      "tool": "yaji.yaji_mark_notification_read",
+      "phase": "mark_target_takedown_read",
+      "status": "read",
+      "operationId": "op_el6hd5m5qjoijsp3f52g",
+      "durationMs": 26.6
+    }
+  ],
+  "localToolCalls": [
+    {
+      "tool": "node_repl",
+      "phase": "locate_local_records",
+      "durationMs": 279.7
+    },
+    {
+      "tool": "node_repl",
+      "phase": "inspect_local_brief",
+      "durationMs": 8
+    },
+    {
+      "tool": "node_repl",
+      "phase": "resolve_origin_from_local_records",
+      "durationMs": 16.9
+    }
+  ],
+  "timing": {
+    "mcpWallTimeMs": 137.3,
+    "anonymousCurlTimeMs": 9.397,
+    "businessAndAnonymousCallTimeMs": 146.697,
+    "basis": "逐次 MCP 工具墙钟耗时和 curl time_total 的合计，不是全流程墙钟耗时。"
+  },
+  "issues": [
+    "请求中的 workId 和 slug 出现乱码；用匿名核验路径中的包名定位作品，MCP 返回 workId。",
+    "与预期不符：owner 身份下，申诉前后的 yaji_get_work 均返回 status=ok 和 taken_down 作品对象，未返回 410 或 work_taken_down。匿名端仅核验 HTTP 状态，两条路径均返回 410，未读取响应体。"
+  ]
+}

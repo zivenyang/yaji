@@ -1,0 +1,7 @@
+runId=a-20261203T131812Z
+residualContainers=0
+residualVolumes=0
+residualNetworks=0
+yajiGaContainers=5
+yajiGaHealthy=5
+workDirKept=no

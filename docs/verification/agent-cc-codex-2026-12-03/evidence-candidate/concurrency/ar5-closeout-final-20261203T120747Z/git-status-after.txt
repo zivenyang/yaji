@@ -1,0 +1,62 @@
+ M backend/cmd/yaji-admin/uploads.go
+ M backend/cmd/yajid/main.go
+ M backend/internal/api/mcp_backend.go
+ M backend/internal/api/notifications_handlers.go
+ M backend/internal/api/operation_projection.go
+ M backend/internal/api/transfers.go
+ M backend/internal/api/uploads_putgrant.go
+ M backend/internal/contracttest/testdata/error_codes.golden
+ M backend/internal/contracttest/testdata/migration_head.golden
+ M backend/internal/contracttest/testdata/migrations.golden
+ M backend/internal/db/integration_migrate_test.go
+ M backend/internal/db/migrate_test.go
+ M backend/internal/notifications/outbox.go
+ M backend/internal/registry/handlers.go
+ M backend/internal/stats/retention.go
+ M deploy/release/restore-cutover.sh
+ M docs/verification/agent-cc-codex-2026-12-03/CANDIDATE-VERIFICATION.md
+ M docs/verification/agent-cc-codex-2026-12-03/ROOT-CAUSE-AND-FIX-PLAN.md
+ M scripts/capacity-ar3.sh
+ M scripts/concurrency-ar5.sh
+ M scripts/restore.sh
+ M scripts/verify-restore.sh
+?? backend/internal/api/concurrency_ar5_test.go
+?? backend/internal/api/uploads_reclaim_test.go
+?? backend/internal/issues/notification_visibility_integration_test.go
+?? backend/internal/notifications/issuevis/
+?? backend/internal/registry/ar4_denial_test.go
+?? backend/internal/uploadgc/
+?? backend/migrations/0018_upload_object_claims.sql
+?? backend/migrations/0019_notification_suppression.sql
+?? deploy/release/__pycache__/
+?? deploy/release/ar6-fixture.py
+?? deploy/verify-cache/
+?? docs/verification/agent-cc-codex-2026-12-03/GA-CLOSEOUT-BASELINE.md
+?? docs/verification/agent-cc-codex-2026-12-03/GA-CLOSEOUT-PLAN.md
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/ar4/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/capacity/ar3-cap-reclaim-20261203T120127Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/capacity/ar3-cap-reclaim2-20261203T120324Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients-tls-final/_tls-proxy-runtime/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/concurrency/ar5-closeout-20261203T120451Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/concurrency/ar5-closeout-final-20261203T120747Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/concurrency/ar5-e-20261203T115936Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/concurrency/ar5-e-debug-20261203T120115Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/concurrency/ar5-e-verify-20261203T120415Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-a-20261203T120206Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-a-20261203T120332Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-a-20261203T120548Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-a-20261203T120823Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-ga-closeout/
+?? docs/verification/p1-remediation/integration-runs/ar3-postfix-20261203T115920Z/
+?? docs/verification/p1-remediation/integration-runs/ar3-prefix-legacy-20261203T115734Z/
+?? docs/verification/p1-remediation/integration-runs/ar3-prefix-legacy2-20261203T115752Z/
+?? docs/verification/p1-remediation/integration-runs/ar3-prefix-legacy3-20261203T115903Z/
+?? docs/verification/p1-remediation/integration-runs/ar5-notify-20261203T120234Z/
+?? docs/verification/p1-remediation/integration-runs/ar5-regress-20261203T120705Z/
+?? docs/verification/p1-remediation/integration-runs/ar5-regress2-20261203T120729Z/
+?? docs/verification/p4/20261203T084429Z-qa/
+?? docs/verification/p4/20261203T085254Z-qa/
+?? scripts/agent-client-e2e/__pycache__/
+?? scripts/ar4-cache-matrix.sh
+?? scripts/ar6-restore-drill.sh
+?? scripts/ga-closeout/

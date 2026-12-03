@@ -64,7 +64,7 @@ func TestAggregateAndReconcile(t *testing.T) {
 	mustExec(t, store, `insert into works (id, owner_id, title, visibility, slug, created_at, updated_at)
 		values ($1,$2,'P3 统计作品','public',$3,now(),now())`, workID, userID, "p3-"+unique)
 	mustExec(t, store, `insert into works (id, owner_id, title, visibility, slug, forked_from_work_id, created_at, updated_at)
-		values ($1,$2,'P3 Fork 作品','private',$3,$4,now(),now())`, forkID, userID, "p3-fork-"+unique, workID)
+		values ($1,$2,'P3 Fork 作品','private',$3,$4,$5,$5)`, forkID, userID, "p3-fork-"+unique, workID, eventAt)
 	mustExec(t, store, `insert into work_versions (id, work_id, semver, status, digest, created_at)
 		values ($1,$2,'1.0.0','published','sha256:test',now())`, versionID, workID)
 

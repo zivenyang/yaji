@@ -1,0 +1,1 @@
+{"url":"https://127.0.0.1:53757/api/transfers/downloads/[redacted]","sha256":"sha256:10a478c8c25a2a03ff4160e634120e83687727a2e9596a9e6dc0b28a4cfaf46a","size":395,"expiresAt":"2026-12-03T13:37:25.732577168Z"}

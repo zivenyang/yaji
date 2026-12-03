@@ -1,0 +1,19 @@
+{
+  "mcpCallCount": 21,
+  "bashCallCount": 13,
+  "mcpToolsCalled": [
+    "yaji:yaji_complete_upload",
+    "yaji:yaji_create_issue",
+    "yaji:yaji_create_upload",
+    "yaji:yaji_create_version",
+    "yaji:yaji_create_work",
+    "yaji:yaji_get_issue",
+    "yaji:yaji_issue_upload_grant",
+    "yaji:yaji_manage_issue",
+    "yaji:yaji_publish_version",
+    "yaji:yaji_resolve_package",
+    "yaji:yaji_set_work_visibility",
+    "yaji:yaji_whoami"
+  ],
+  "toolCallTotal": 34
+}

@@ -1,0 +1,45 @@
+{
+  "scaleNote": "隔离基线（200+ 作品/版本/≥300 对象），非目标容量承诺",
+  "writeStop": {
+    "stoppedAt": "2026-12-03T13:19:59Z",
+    "resumedAt": "2026-12-03T13:20:15Z",
+    "stopWriteSeconds": 15.61,
+    "attemptsDuringStop": 56,
+    "acceptedDuringStop": 0
+  },
+  "rpo": {
+    "lastConfirmedWriteAt": "2026-12-03T13:19:46Z",
+    "backupPointAt": "2026-12-03T13:20:03Z",
+    "rpoSecondsRelativeToBackup": 17.0,
+    "postBackupWrite": {
+      "id": "wk_c659lhhh4s7smtlrqti0",
+      "http": 201,
+      "presentAfterRestore": false
+    },
+    "postBackupWritePresentAfterRestore": false,
+    "note": "RPO=备份点；备份后写入（含受控治理变更）不在快照内。治理变更按独立变更单重放；业务数据写丢失项只记录、不自动重做。"
+  },
+  "rto": {
+    "incidentStart": "2026-12-03T13:19:59Z",
+    "backupSeconds": 21.22,
+    "restoreSeconds": 36.12,
+    "snapshotVerifySeconds": 3.26,
+    "cutoverSeconds": 1.58,
+    "authVerifySeconds": 4.55,
+    "verifyInstallSeconds": 0.67,
+    "fullRtoSeconds": 114.37,
+    "fullRtoDefinition": "演练开始（停写/故障起点）→ 快照核对+切流门禁+授权核对+verify-install 全部通过、可提请切流",
+    "readyAt": "2026-12-03T13:21:55Z"
+  },
+  "reconciliationScope": "works/versions/users/approvals/sessions/oauth/tickets/uploads",
+  "objectCounts": {
+    "backupBlobsRows": 667
+  },
+  "counts": {
+    "backupWorks": 218,
+    "backupVersions": 221,
+    "backupBlobs": 667,
+    "restoredWorks": 218,
+    "restoredVersions": 221
+  }
+}

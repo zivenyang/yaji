@@ -1,0 +1,37 @@
+ M backend/internal/api/admin.go
+ M backend/internal/api/approvals.go
+ M backend/internal/api/integration_upload_putgrant_test.go
+ M backend/internal/api/uploads_putgrant.go
+ M backend/internal/api/work_lifecycle.go
+ M backend/internal/api/works_handlers.go
+ M docs/verification/agent-cc-codex-2026-12-03/CANDIDATE-VERIFICATION.md
+?? backend/internal/api/work_lock.go
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/capacity/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/concurrency/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/a6tls-cc-20261203T062503Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/a6tls-codex-20261203T063522Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/a6tls-codex-20261203T064855Z/
+?? docs/verification/p1-remediation/integration-runs/candidate-20261203045016/
+?? docs/verification/p1-remediation/integration-runs/candidate-ar2-final-20261203075114/
+?? docs/verification/p1-remediation/integration-runs/candidate-ar2fix-20261203074749/
+?? docs/verification/p1-remediation/integration-runs/candidate-closeout-20261203063142/
+?? docs/verification/p1-remediation/integration-runs/candidate-final-20261203045747/
+?? docs/verification/p1-remediation/integration-runs/candidate-final-20261203064616/
+?? docs/verification/p1-remediation/integration-runs/candidate-it-20261203043742/
+?? docs/verification/p1-remediation/integration-runs/candidate-it2-20261203044134/
+?? docs/verification/p1-remediation/integration-runs/candidate-pass-20261203050154/
+?? docs/verification/p1-remediation/integration-runs/candidate-pass2-20261203051052/
+?? docs/verification/p4/20261203T044355Z-qa/
+?? docs/verification/p4/20261203T044701Z-qa/
+?? docs/verification/p4/20261203T044901Z-qa/
+?? docs/verification/p4/20261203T045411Z-qa/
+?? docs/verification/p4/20261203T045505Z-qa/
+?? docs/verification/p4/20261203T045950Z-qa/
+?? docs/verification/p4/20261203T050619Z-qa/
+?? docs/verification/p4/20261203T051856Z-qa/
+?? docs/verification/p4/20261203T052810Z-qa/
+?? docs/verification/p4/20261203T061023Z-qa/
+?? docs/verification/p4/20261203T061253Z-qa/
+?? docs/verification/p4/20261203T074606Z-qa/
+?? scripts/capacity-ar3.sh
+?? scripts/concurrency-ar5.sh

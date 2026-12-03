@@ -1,0 +1,37 @@
+
+## crash[S1C] at=2026-12-03T13:15:33Z
+pid=11451 signal=SIGKILL waitStatus=137 healthzAfter=000
+--- yajid.log tail ---
+time=2026-12-03T13:14:48.013Z level=INFO msg=统计日聚合完成 startDay=2026-11-04 endDay=2026-12-03 workRows=4 versionRows=0 referrerRows=0 reconciled=0 reconcileSkipped=0
+time=2026-12-03T13:14:48.419Z level=INFO msg=http method=GET pattern=/ status=200 ms=6 requestId=req_95n76rcqlo93qrt2o9u0 operationId=""
+time=2026-12-03T13:14:48.430Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_n9de66edal0jah84g520 operationId=""
+time=2026-12-03T13:14:49.117Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_f2tu239l298a1iua2tkg ownerId=usr_seedlinjian
+time=2026-12-03T13:14:51.581Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_f2tu239l298a1iua2tkg ownerId=usr_seedlinjian
+time=2026-12-03T13:14:59.936Z level=WARN msg="YAJI_DEV_SEED=true：写入开发样例（仅本地开发）"
+time=2026-12-03T13:14:59.972Z level=INFO msg=开发样例已就绪 usersCreated=0 worksCreated=0 versionsCreated=0 skipped=19
+time=2026-12-03T13:14:59.975Z level=INFO msg="统计聚合 worker 启动" interval=5m0s cleanupInterval=24h0m0s lookbackDays=7 eventRetentionDays=30 aggregateRetentionMonths=24
+time=2026-12-03T13:14:59.975Z level=INFO msg=雅集主站已启动 addr=127.0.0.1:61900 instance=yaji-p4-ar2int-4ead570d mode=intranet previewEnabled=true webDist=/Users/yangziwen/workspace/git/zivenyang/yaji/web/dist
+time=2026-12-03T13:14:59.975Z level=INFO msg=预览站已启动 addr=127.0.0.1:61901 baseUrl=http://127.0.0.1:61901 enabled=true
+time=2026-12-03T13:15:00.051Z level=INFO msg=统计日聚合完成 startDay=2026-11-04 endDay=2026-12-03 workRows=4 versionRows=0 referrerRows=0 reconciled=0 reconcileSkipped=0
+time=2026-12-03T13:15:00.455Z level=INFO msg=http method=GET pattern=/ status=200 ms=8 requestId=req_bh58i90b6gkl8itaf5d0 operationId=""
+time=2026-12-03T13:15:00.473Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_jsjkfv9uuk6ifcd2hq80 operationId=""
+time=2026-12-03T13:15:00.574Z level=INFO msg=http method=PUT pattern=/ status=200 ms=21 requestId=req_g5s8u9gmpbn8qv1hs55g operationId=""
+time=2026-12-03T13:15:05.087Z level=INFO msg=已回收已消费上传的原始对象 uploadId=up_44ev84fougupnmm6f170 ownerId=usr_seedlinjian
+time=2026-12-03T13:15:07.372Z level=ERROR msg=创建版本失败 error="ERROR: yaji_ar2 injected consume failure (SQLSTATE P0001)"
+time=2026-12-03T13:15:08.074Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_shuq0vqvc6sbslmkggt0 ownerId=usr_seedlinjian
+time=2026-12-03T13:15:12.307Z level=ERROR msg=创建版本失败 error="FATAL: terminating connection due to administrator command (SQLSTATE 57P01)"
+time=2026-12-03T13:15:12.311Z level=ERROR msg="更新 MCP 操作失败" error="failed to deallocate cached statement(s): conn closed"
+time=2026-12-03T13:15:13.386Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_khav1ho8ggp41rl6or30 ownerId=usr_seedlinjian
+time=2026-12-03T13:15:22.913Z level=WARN msg="YAJI_DEV_SEED=true：写入开发样例（仅本地开发）"
+time=2026-12-03T13:15:22.953Z level=INFO msg=开发样例已就绪 usersCreated=0 worksCreated=0 versionsCreated=0 skipped=19
+time=2026-12-03T13:15:22.955Z level=INFO msg="统计聚合 worker 启动" interval=5m0s cleanupInterval=24h0m0s lookbackDays=7 eventRetentionDays=30 aggregateRetentionMonths=24
+time=2026-12-03T13:15:22.955Z level=INFO msg=预览站已启动 addr=127.0.0.1:61901 baseUrl=http://127.0.0.1:61901 enabled=true
+time=2026-12-03T13:15:22.955Z level=INFO msg=雅集主站已启动 addr=127.0.0.1:61900 instance=yaji-p4-ar2int-4ead570d mode=intranet previewEnabled=true webDist=/Users/yangziwen/workspace/git/zivenyang/yaji/web/dist
+time=2026-12-03T13:15:23.114Z level=INFO msg=统计日聚合完成 startDay=2026-11-04 endDay=2026-12-03 workRows=4 versionRows=0 referrerRows=0 reconciled=0 reconcileSkipped=0
+time=2026-12-03T13:15:23.440Z level=INFO msg=http method=GET pattern=/ status=200 ms=8 requestId=req_pdvn6te294198rks05r0 operationId=""
+time=2026-12-03T13:15:23.453Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_h4p2b54dv01egh7iqrc0 operationId=""
+time=2026-12-03T13:15:23.586Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_nm59vpme40m7n7jqq0fg ownerId=usr_seedlinjian
+time=2026-12-03T13:15:24.426Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_mtigi2a76gnd1uoivr2g ownerId=usr_seedlinjian
+
+## restart[S1C] at=2026-12-03T13:15:37Z
+pid=12255 healthz=200 instance=yaji-p4-ar2int-4ead570d expectedInstance=yaji-p4-ar2int-4ead570d

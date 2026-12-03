@@ -136,11 +136,113 @@ func (s *Service) CloseWithFixedVersion(ctx context.Context, in CloseWithFixedVe
 			return err
 		}
 		out = loaded
+		// 通知与业务终态同事务登记；投递失败由后台 dispatcher 重试。
+		if err := s.enqueueIssueClosed(txCtx, loaded, in.Now.UnixNano(), in.ActorID, in.ActorDisplayName); err != nil {
+			return err
+		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	s.notifyIssueClosed(ctx, out, in.Now.UnixNano(), in.ActorID, in.ActorDisplayName)
+	// 投递由调用方的提交后钩子/后台 dispatcher 完成；这里不再事务内派发，
+	// 避免通知依赖故障把外层（幂等/HTTP）事务拖入 aborted 状态。
+	return out, nil
+}
+
+// ResolveIssueInput 是 MCP/HTTP 共用的“标记已修复并关闭”命令入参。
+// 只接受 fixedVersionId + completed，其他管理字段不得混入本命令。
+type ResolveIssueInput struct {
+	// WorkID 是问题所在作品；用于先锁作品再锁 Issue，和版本治理保持顺序。
+	WorkID           string
+	IssueID          string
+	ActorID          string
+	ActorDisplayName string
+	FixedVersionID   string
+	Reason           string
+	Now              time.Time
+}
+
+// ResolveIssue 在单个事务内完成“关闭 completed + 关联修复版本”。
+//
+// 与通用 PATCH 不同，本命令在事务内重新读取作品所有者与 Issue 当前状态，
+// 不接受调用方在事务外计算的 IsOwner；锁定顺序为作品 → Issue → 修复版本事实，
+// 与版本治理/撤回的写路径保持等价串行化。通知在提交后发送，失败可重试。
+func (s *Service) ResolveIssue(ctx context.Context, in ResolveIssueInput) (*Issue, error) {
+	reason := strings.TrimSpace(in.Reason)
+	if reason == "" {
+		reason = ReasonCompleted
+	}
+	if reason != ReasonCompleted {
+		return nil, ErrInvalidState("resolve 只接受 closed/completed")
+	}
+	fixedVersionID := strings.TrimSpace(in.FixedVersionID)
+	if fixedVersionID == "" {
+		return nil, ErrInvalidState("fixedVersionId 不能为空")
+	}
+	var out *Issue
+	err := s.Store.InTransaction(ctx, func(txCtx context.Context) error {
+		// 先锁作品，再锁 Issue：任何凭事务外 IsOwner 放行的调用都在这里被复核。
+		work, err := s.loadWorkTx(txCtx, in.WorkID, true)
+		if err != nil {
+			return err
+		}
+		if work.OwnerID != in.ActorID {
+			return ErrForbidden("只有作品所有者可以执行 resolve（需要 yaji:publish）")
+		}
+		if err := checkWritable(work, false); err != nil {
+			return err
+		}
+		issue, err := s.loadIssue(txCtx, in.IssueID, true, in.ActorID)
+		if err != nil {
+			return err
+		}
+		if issue.DeletedAt != nil {
+			return ErrIssueNotFound()
+		}
+		if issue.WorkID != in.WorkID {
+			return ErrInvalidState("Issue 不属于指定作品")
+		}
+		// 状态机校验在任何写入之前：已关闭 → invalid_state。
+		if _, _, err := Transition(issue.State, StateClosed, &reason); err != nil {
+			return err
+		}
+		candidate, err := versionInWork(txCtx, s.Store, work.ID, fixedVersionID)
+		if err != nil {
+			return err
+		}
+		contextVersion, err := s.contextVersion(txCtx, issue)
+		if err != nil {
+			return err
+		}
+		if err := ValidateFixedVersion(work.ID, candidate, contextVersion); err != nil {
+			return err
+		}
+		if _, err := s.Store.Exec(txCtx, `update issues set state='closed', state_reason=$2,
+				fixed_version_id=$3, closed_by=$4, closed_at=$5, updated_at=$5 where id=$1`,
+			issue.ID, reason, candidate.ID, in.ActorID, in.Now); err != nil {
+			return fmt.Errorf("关闭 Issue 并关联修复版本失败: %w", err)
+		}
+		if err := appendEvent(txCtx, s.Store, issue.ID, in.ActorID, EventClosed, map[string]any{
+			"stateReason": reason, "fixedVersionId": candidate.ID, "command": "resolve",
+		}, in.Now); err != nil {
+			return err
+		}
+		loaded, err := s.loadIssueFull(txCtx, issue.ID, in.ActorID)
+		if err != nil {
+			return err
+		}
+		out = loaded
+		// 通知与业务终态同事务登记；投递失败由后台 dispatcher 重试。
+		if err := s.enqueueIssueClosed(txCtx, loaded, in.Now.UnixNano(), in.ActorID, in.ActorDisplayName); err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	// 投递由调用方的提交后钩子/后台 dispatcher 完成；这里不再事务内派发，
+	// 避免通知依赖故障把外层（幂等/HTTP）事务拖入 aborted 状态。
 	return out, nil
 }

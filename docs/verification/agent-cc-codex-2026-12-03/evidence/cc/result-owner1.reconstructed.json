@@ -1,0 +1,82 @@
+{
+ "reconstructed": true,
+ "reason": "CC owner phase 1 completed all business steps; the model turn stalled after the final anonymous verification and the agent did not write its summary file. Facts below are reconstructed from the CC stream-json transcript and server DB reads; no fabricated values.",
+ "client": "Claude Code 2.1.318",
+ "identity": {
+  "username": "linjian",
+  "role": "member",
+  "userId": "usr_seedlinjian"
+ },
+ "workId": "wk_5asnmle0kmoj9f3taopg",
+ "slug": "zhou-bao-su-xie",
+ "packageName": "@linjian/zhou-bao-su-xie",
+ "title": "周报速写",
+ "kind": "skill",
+ "kindStatus": "resolved",
+ "versions": {
+  "v1.0.0": "ver_91qfnnf2md5e82omo550",
+  "v1.1.0-beta.1": "ver_jq43d4gisehaup8flt20"
+ },
+ "dist": {
+  "sha256": "sha256:42ba7b3c35db43cc856f6a6341403d3240cbcada56a7e7ac98d800a5b15acae4",
+  "size": 791
+ },
+ "anonymous": {
+  "metadataHttp": 200,
+  "distHttp": 200,
+  "sha256Matched": true,
+  "entries": [
+   "SKILL.md",
+   "weekly.py"
+  ]
+ },
+ "visibility": {
+  "public": true,
+  "httpStatusDocumented": 200,
+  "approvalRequired": false
+ },
+ "settings": {
+  "allowFork": true,
+  "allowDownload": true,
+  "showInstallCount": true
+ },
+ "legalDefaults": {
+  "license": {
+   "id": "MIT",
+   "kind": "spdx",
+   "name": "MIT License"
+  },
+  "copyright": {
+   "holder": "林见",
+   "years": "2026"
+  }
+ },
+ "downloadTicket": {
+  "status": "ticket_ready",
+  "sha256": "sha256:42ba7b3c35db43cc856f6a6341403d3240cbcada56a7e7ac98d800a5b15acae4",
+  "size": 791,
+  "expiresAt": "2026-12-03T00:13:18Z",
+  "url": "http://127.0.0.1:55492/api/transfers/downloads/<capability-token-redacted>"
+ },
+ "errors": [
+  {
+   "stage": "create_version",
+   "code": "invalid_artifact",
+   "httpStatus": 400,
+   "message": "SKILL.md 必须以 YAML frontmatter（---）开头",
+   "operationId": "op_scgqukrnsji2aj4dutpg",
+   "resolution": "agent 读取制品格式规则后补最小 frontmatter，新上传、新幂等键重试成功"
+  },
+  {
+   "stage": "admin_boundary",
+   "code": "insufficient_scope",
+   "message": "MCP server yaji needs additional permissions (scope: yaji:admin)"
+  }
+ ],
+ "toolCalls": 22,
+ "problems": [
+  "MCP 成功写操作不返回原始 HTTP 状态码，只能由匿名 GET 佐证公开面 200",
+  "packument latestVersion 与 distTags.latest 语义不同"
+ ],
+ "evidence": "evidence/cc/owner1.sanitized.jsonl"
+}

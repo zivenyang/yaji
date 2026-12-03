@@ -1,0 +1,45 @@
+{
+  "app": {
+    "image": "yaji-app:0.2.0-rc2.20261203",
+    "ports": [
+      {
+        "mode": "ingress",
+        "host_ip": "127.0.0.1",
+        "target": 8088,
+        "published": "58928",
+        "protocol": "tcp"
+      },
+      {
+        "mode": "ingress",
+        "host_ip": "127.0.0.1",
+        "target": 8089,
+        "published": "58927",
+        "protocol": "tcp"
+      }
+    ],
+    "healthcheck": true
+  },
+  "frontend": {
+    "image": "yaji-frontend:0.2.0-rc2.20261203",
+    "ports": [
+      {
+        "mode": "ingress",
+        "host_ip": "127.0.0.1",
+        "target": 80,
+        "published": "58926",
+        "protocol": "tcp"
+      }
+    ],
+    "healthcheck": true
+  },
+  "postgres": {
+    "image": "postgres:16-alpine@sha256:f4610795587492cd4fb887c2dc3de301b813278bb6f616992061141b5f15ac36",
+    "ports": null,
+    "healthcheck": true
+  },
+  "rustfs": {
+    "image": "rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c",
+    "ports": null,
+    "healthcheck": true
+  }
+}

@@ -1,0 +1,16 @@
+# AR-6 恢复/切流隔离演练结果（candidate / b-20261203T123300Z）
+
+- 结论：**FAIL/BLOCKED**（退出码 1；未完成部分不得写成 PASS）
+- 包：`dist/yaji-release-0.2.0-rc.20261203-arm64`（VERSION=0.2.0-rc.20261203）
+- 隔离 project：source=`yaji-ar6b-src-4ed982` restore=`yaji-ar6b-rest-e1f0a7`
+- 失败现场：compose project 已由 trap 清理；日志保留在 logs/。
+
+## 最近命令日志
+```
+[2026-12-03T12:33:02Z] run candidate project=yaji-ar6b-src-4ed982 restore=yaji-ar6b-rest-e1f0a7
+[2026-12-03T12:33:02Z] bash dist/yaji-release-0.2.0-rc.20261203-arm64/install.sh --env /tmp/ar6-drill-b-20261203T123300Z/source.env --project yaji-ar6b-src-4ed982 --check
+PASS  install-source-check（exit 0）
+[2026-12-03T12:33:03Z] bash dist/yaji-release-0.2.0-rc.20261203-arm64/install.sh --env /tmp/ar6-drill-b-20261203T123300Z/source.env --project yaji-ar6b-src-4ed982
+PASS  install-source（exit 0）
+PASS  source 安装完成 head=17 appImage=sha256:c7b117591fd786e7d03222cc5f09ccf669e100d558bb1ff3ae11a8c7b747478f
+```

@@ -1,0 +1,154 @@
+{
+  "runId": "20261203T0520Z-final",
+  "status": "PASS",
+  "exitCode": 0,
+  "tlsOrigin": "https://yaji-mcp.test:56507",
+  "isolatedComposeProject": "yaji-mcp-tls-verify-7977d060",
+  "gaInstanceId": "yaji-p4-tls-491fc425",
+  "counts": {
+    "PASS": 20,
+    "FAIL": 0,
+    "BLOCKED": 1,
+    "SKIP": 2
+  },
+  "checks": [
+    {
+      "id": "CHAIN-HEALTH",
+      "result": "PASS",
+      "description": "TLS 入口经 edge+frontend 两跳到达隔离 yajid（instance=yaji-p4-tls-491fc425）",
+      "detail": "status=200 edgeHop=1 frontendHop=1"
+    },
+    {
+      "id": "MCP-PROTECTED-RESOURCE",
+      "result": "PASS",
+      "description": "受保护的 /mcp resource 元数据指向 TLS canonical origin",
+      "detail": "resource=https://yaji-mcp.test:56507/mcp"
+    },
+    {
+      "id": "MCP-401-CHALLENGE",
+      "result": "PASS",
+      "description": "无凭据 → 401，WWW-Authenticate.resource_metadata 指向 https://yaji-mcp.test:56507/mcp",
+      "detail": "status=401 error=invalid_token"
+    },
+    {
+      "id": "MCP-ORIGIN-CANONICAL",
+      "result": "PASS",
+      "description": "受信 canonical Origin 未被误拒（401 而非 403）",
+      "detail": "status=401"
+    },
+    {
+      "id": "MCP-ORIGIN-DENY",
+      "result": "PASS",
+      "description": "错误 Origin → 403 且无 WWW-Authenticate（不诱导重授权）",
+      "detail": "status=403 error=origin_not_allowed"
+    },
+    {
+      "id": "MCP-GET-405",
+      "result": "PASS",
+      "description": "GET /mcp → 405 且 Allow: POST",
+      "detail": "status=405 allow=POST"
+    },
+    {
+      "id": "MCP-PROTOCOL-VERSION",
+      "result": "PASS",
+      "description": "无效 MCP-Protocol-Version → 400",
+      "detail": "status=400 error=unsupported_protocol_version"
+    },
+    {
+      "id": "CLI-PING-NO-ORIGIN",
+      "result": "PASS",
+      "description": "无 Origin CLI 请求穿过 TLS/nginx 到达 yajid 认证层（401 为预期；鉴权未演练）",
+      "detail": "status=401 contentType=application/json"
+    },
+    {
+      "id": "CLI-PING-AUTHENTICATED",
+      "result": "SKIP",
+      "description": "合法 MCP resource access token 的 ping（本轮不伪造/不复制 OAuth 凭据）",
+      "detail": "按 lead 指示仅验证传输层可达；未创建真实 OAuth MCP token，故不写 PASS"
+    },
+    {
+      "id": "MCP-NOTIFICATION-UNAUTH",
+      "result": "PASS",
+      "description": "未认证通知被 401 拒绝，未进入通知/业务写入路径",
+      "detail": "status=401 error=invalid_token"
+    },
+    {
+      "id": "MCP-NOTIFICATION-NO-WRITE",
+      "result": "SKIP",
+      "description": "已认证通知不产生业务写入（需合法 MCP resource token）",
+      "detail": "未创建真实 OAuth MCP token，无法验证已认证通知路径；未伪造凭据，故不写 PASS"
+    },
+    {
+      "id": "INGRESS-GET-405",
+      "result": "PASS",
+      "description": "ingress 字节入口经 TLS 仅接受 PUT（GET → 405）",
+      "detail": "status=405 allow=PUT"
+    },
+    {
+      "id": "INGRESS-PUT-NO-CRED",
+      "result": "PASS",
+      "description": "ingress 字节入口无凭据 PUT 被拒绝（401/403，不是 2xx）",
+      "detail": "status=401"
+    },
+    {
+      "id": "INGRESS-PLAINTEXT-UNTRUSTED-403",
+      "result": "BLOCKED",
+      "description": "非受信明文直连 ingress 期望 403",
+      "detail": "（范围外，不计入本轮必需项）yajid 仅监听 127.0.0.1，容器/宿主 loopback 均被产品视为隔离可信；无法在不放宽监听的前提下构造非受信明文源，故未验证"
+    },
+    {
+      "id": "PROXY-413-OVERSIZE",
+      "result": "PASS",
+      "description": "超大 JSON 在 edge 代理层被 413 拒绝（未进入内层/yajid）",
+      "detail": "status=413 edgeHop=1 frontendHop=<none>"
+    },
+    {
+      "id": "INNER-HOP-ONLY",
+      "result": "PASS",
+      "description": "内层 frontend 拒绝非 edge 来源直连（403）",
+      "detail": "network=yaji-mcp-tls-verify-7977d060_tls"
+    },
+    {
+      "id": "PROXY-SLOW-CLIENT",
+      "result": "PASS",
+      "description": "慢客户端（部分请求头）被 edge 超时关闭，未拖住代理",
+      "detail": "elapsed=12.0s recvBytes=0 closed=True"
+    },
+    {
+      "id": "PROXY-RATE-LIMIT-429",
+      "result": "PASS",
+      "description": "edge /mcp 限流触发 429，其余请求仍按 401 处理",
+      "detail": "responses401=38 responses429=82"
+    },
+    {
+      "id": "LEAK-LOGS",
+      "result": "PASS",
+      "description": "edge/frontend/yajid 日志不含凭据头、OAuth token 查询参数或 sentinel",
+      "detail": "scanned=3 credential=0 transfer=0 queryAt=0 queryRt=0 sentinels=0"
+    },
+    {
+      "id": "LEAK-LOG-FORMAT",
+      "result": "PASS",
+      "description": "edge access log 使用归一化路径，OAuth 路径脱敏",
+      "detail": "oauthPathRedacted=1"
+    },
+    {
+      "id": "ENTRY-ONLY-TLS",
+      "result": "PASS",
+      "description": "只发布 edge 的 TLS 端口；frontend 无宿主端口；预览/调试口不经入口",
+      "detail": "edge=8443/tcp -> 127.0.0.1:56507 frontend=<none>"
+    },
+    {
+      "id": "ISOLATION-FACTS",
+      "result": "PASS",
+      "description": "独立 compose project、独立库/桶、随机端口；未使用共享 GA 资源",
+      "detail": "project=yaji-mcp-tls-verify-7977d060 gaProject=yaji-p4-tls-491fc425 db=yaji_p4_tls_491fc425 bucket=yaji-p4-tls-491fc425 tlsPort=56507 appPort=56528"
+    },
+    {
+      "id": "LEAK-EVIDENCE",
+      "result": "PASS",
+      "description": "证据目录不含凭据头/传输票据头/OAuth token 查询参数/sentinel",
+      "detail": "credential=0 transfer=0 queryAt=0 queryRt=0 sentinels=0"
+    }
+  ]
+}

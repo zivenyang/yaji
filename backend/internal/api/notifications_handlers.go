@@ -17,6 +17,7 @@ import (
 	"yaji/internal/auth"
 	"yaji/internal/httpx"
 	"yaji/internal/notifications"
+	"yaji/internal/notifications/issuevis"
 	"yaji/internal/policy"
 )
 
@@ -32,6 +33,8 @@ func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request)
 		s.writePolicyError(w, r, d)
 		return
 	}
+	// 读取前尽力投递已登记的待投递通知；失败不影响列表（后台 dispatcher 重试）。
+	_, _, _ = notifications.Dispatch(r.Context(), s.Store, 50)
 	limit, err := httpx.QueryInt(r, "limit", 20, 1, 100)
 	if err != nil {
 		httpx.WriteError(w, r, err)
@@ -71,6 +74,9 @@ func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request)
 // filterReadableIssueNotifications 在通知读取时重新授权 Issue 资源：
 // hide/转私/下架后，历史通知不能再暴露已失去读取权限的 issueId/title/正文定位信息。
 // 通知本身不属于 Issue 读取授权的一部分；不可读的 Issue 通知整条丢弃。
+//
+// 事实读取与策略判定统一走 notifications/issuevis（与 Dispatch 投递前复核共用），
+// 禁止读取侧与投递侧各自维护一份 Issue 可见性逻辑。
 func (s *Server) visibleUnreadNotifications(r *http.Request, actor *auth.Actor) (int64, error) {
 	var total int64
 	cursor := ""
@@ -97,22 +103,10 @@ func (s *Server) filterReadableIssueNotifications(r *http.Request, actor *auth.A
 			out = append(out, item)
 			continue
 		}
-		issue, err := s.issueService().GetByID(r.Context(), *item.IssueID, actor.User.ID)
-		if err != nil {
-			if item.ReadAt == nil {
-				filteredUnread++
-			}
-			continue
-		}
-		work, err := s.getWork(r.Context(), issue.WorkID)
-		if err != nil {
-			if item.ReadAt == nil {
-				filteredUnread++
-			}
-			continue
-		}
-		d := policy.EvaluateIssue(policyViewer(actor), s.issueWorkFacts(work), issuePolicyFacts(issue), policy.ActionReadIssue)
-		if !d.Allowed {
+		// 与 Dispatch 投递前复核共用同一事实读取 + policy.EvaluateIssue 判定；
+		// 依赖故障按不可见处理（fail-closed），不让未读计数泄露被隐藏对象。
+		d, err := issuevis.Evaluate(r.Context(), s.Store, policyViewer(actor), *item.IssueID)
+		if err != nil || !d.Allowed {
 			if item.ReadAt == nil {
 				filteredUnread++
 			}

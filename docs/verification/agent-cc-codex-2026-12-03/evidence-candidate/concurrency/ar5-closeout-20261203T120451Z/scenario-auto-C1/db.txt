@@ -1,0 +1,40 @@
+
+### read outbox-iss_bc7u2p6l7qiq7c8hct70 rc=0 at=2026-12-03T12:05:13Z
+--sql--
+select user_id, status, attempts, dedupe_key from notification_outbox where issue_id='iss_bc7u2p6l7qiq7c8hct70' and type='issue_closed' order by user_id
+--out--
+usr_seedadmin|sent|0|issue_closed:iss_bc7u2p6l7qiq7c8hct70:1796299513594157000
+usr_seedmingjing|sent|0|issue_closed:iss_bc7u2p6l7qiq7c8hct70:1796299513594157000
+
+### read notifications-iss_bc7u2p6l7qiq7c8hct70 rc=0 at=2026-12-03T12:05:13Z
+--sql--
+select user_id, count(*) from notifications where issue_id='iss_bc7u2p6l7qiq7c8hct70' and type='issue_closed' group by user_id order by user_id
+--out--
+usr_seedadmin|1
+usr_seedmingjing|1
+
+### read outbox-iss_bc7u2p6l7qiq7c8hct70 rc=0 at=2026-12-03T12:05:14Z
+--sql--
+select user_id, status, attempts, dedupe_key from notification_outbox where issue_id='iss_bc7u2p6l7qiq7c8hct70' and type='issue_closed' order by user_id
+--out--
+usr_seedadmin|sent|0|issue_closed:iss_bc7u2p6l7qiq7c8hct70:1796299513594157000
+usr_seedmingjing|sent|0|issue_closed:iss_bc7u2p6l7qiq7c8hct70:1796299513594157000
+
+### read notifications-iss_bc7u2p6l7qiq7c8hct70 rc=0 at=2026-12-03T12:05:14Z
+--sql--
+select user_id, count(*) from notifications where issue_id='iss_bc7u2p6l7qiq7c8hct70' and type='issue_closed' group by user_id order by user_id
+--out--
+usr_seedadmin|1
+usr_seedmingjing|1
+
+### read audit-success-57d734967319 rc=0 at=2026-12-03T12:05:14Z
+--sql--
+select count(*) from audit where action='issue.close' and target_id='iss_bc7u2p6l7qiq7c8hct70' and result='success'
+--out--
+1
+
+### read audit-success-1d65f5f162fd rc=0 at=2026-12-03T12:05:14Z
+--sql--
+select count(*) from audit where action='issue.close' and target_id='iss_bc7u2p6l7qiq7c8hct70' and result='success'
+--out--
+1

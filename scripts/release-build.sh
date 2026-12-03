@@ -91,7 +91,7 @@ have_gnu_tar() { tar --version 2>/dev/null | grep -q 'GNU tar'; }
 verify_package() {
   local dir="$1" key value pkg_version pkg_arch pkg_compose_sha
   dir="$(cd "$dir" && pwd)"
-  for f in VERSION SHA256SUMS images.manifest.tsv images.manifest.md images.sbom.json docker-compose.yml yaji.env.example install.sh admin-init.sh verify-install.sh upgrade.sh rollback.sh backup.sh restore.sh README.md ca/empty-ca.pem; do
+  for f in VERSION SHA256SUMS images.manifest.tsv images.manifest.md images.sbom.json docker-compose.yml yaji.env.example install.sh admin-init.sh verify-install.sh upgrade.sh rollback.sh backup.sh restore.sh restore-cutover.sh README.md ca/empty-ca.pem; do
     [[ -f "$dir/$f" ]] || { echo "FAIL 发行包缺少 $f" >&2; return 1; }
   done
   pkg_version="$(sed -n 's/^version=//p' "$dir/VERSION" | tail -1)"
@@ -108,7 +108,7 @@ verify_package() {
   echo "校验白名单（拒绝未预期文件/私钥/令牌）…"
   local allowed actual f pkg_build_mode
   pkg_build_mode="$(sed -n 's/^build_mode=//p' "$dir/VERSION" | tail -1)"
-  allowed="README.md VERSION SHA256SUMS images.manifest.tsv images.manifest.md images.sbom.json docker-compose.yml yaji.env.example install.sh admin-init.sh verify-install.sh upgrade.sh rollback.sh backup.sh restore.sh verify-restore.sh ca/empty-ca.pem"
+  allowed="README.md VERSION SHA256SUMS images.manifest.tsv images.manifest.md images.sbom.json docker-compose.yml yaji.env.example install.sh admin-init.sh verify-install.sh upgrade.sh rollback.sh backup.sh restore.sh restore-cutover.sh verify-restore.sh ca/empty-ca.pem"
   if [[ -f "$dir/images.tar.gz" ]]; then allowed="$allowed images.tar.gz"; fi
   if [[ "$pkg_build_mode" == "layout-only" ]]; then
     [[ ! -f "$dir/images.tar.gz" ]] || { echo "FAIL layout-only 包不得包含 images.tar.gz" >&2; return 1; }
@@ -243,7 +243,7 @@ mkdir -p "$PKG/ca"
 cp deploy/release/docker-compose.yml "$PKG/"
 cp deploy/release/yaji.env.example "$PKG/"
 cp deploy/release/install.sh deploy/release/admin-init.sh deploy/release/verify-install.sh \
-   deploy/release/upgrade.sh deploy/release/rollback.sh "$PKG/"
+   deploy/release/upgrade.sh deploy/release/rollback.sh deploy/release/restore-cutover.sh "$PKG/"
 cp deploy/release/README.md "$PKG/README.md"
 cp deploy/empty-ca.pem "$PKG/ca/empty-ca.pem"
 cp scripts/backup.sh scripts/restore.sh "$PKG/" 2>/dev/null || {

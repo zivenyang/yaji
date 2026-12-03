@@ -1,0 +1,42 @@
+
+### db-write install-trigger-functions rc=0 at=2026-12-03T06:42:18Z
+--sql--
+create or replace function yaji_ar2_reject_consume() returns trigger language plpgsql as 'begin raise exception ''yaji_ar2 injected consume failure''; return new; end';
+     create or replace function yaji_ar2_sleep_used() returns trigger language plpgsql as 'begin perform pg_sleep(8); return new; end';
+     create or replace function yaji_ar2_sleep_claim() returns trigger language plpgsql as 'begin perform pg_sleep(4); return new; end';
+     create or replace function yaji_ar2_sleep_uploaded() returns trigger language plpgsql as 'begin perform pg_sleep(8); return new; end'
+--out--
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+
+### fact versions-after-abort rc=0 at=2026-12-03T06:42:22Z
+--sql--
+select count(*) from work_versions where work_id='wk_a14s4toq0te9m3b8ast0'
+--rows--
+1
+
+### fact idem-rows-after-abort rc=0 at=2026-12-03T06:42:22Z
+--sql--
+select count(*) from idempotency_keys where key='ar2-20261203T0705Z-ar2-s2d-version'
+--rows--
+1
+
+### fact versions-after-retry rc=0 at=2026-12-03T06:42:22Z
+--sql--
+select count(*) from work_versions where work_id='wk_a14s4toq0te9m3b8ast0'
+--rows--
+1
+
+### fact consumption-after-retry rc=0 at=2026-12-03T06:42:22Z
+--sql--
+select status||'|'||coalesce(consumed_version_id,'') from uploads where id='up_s5ll45ho1k5f29ks6f2g'
+--rows--
+used|ver_b8oghdti1et7747h9ov0
+
+### fact versions-after-replay rc=0 at=2026-12-03T06:42:22Z
+--sql--
+select count(*) from work_versions where work_id='wk_a14s4toq0te9m3b8ast0'
+--rows--
+1

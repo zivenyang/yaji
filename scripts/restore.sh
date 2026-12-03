@@ -9,13 +9,16 @@
 #   - 校验实际 PGDATA 与业务库为空（public 表=0、schema_migrations 不存在），不满足即拒绝；
 #   - pg_restore 不使用 --clean/--if-exists，使用 --single-transaction 导入空库；
 #     失败时事务回滚、源备份（postgres.dump/rustfs tar）SHA 不变；
-#   - 恢复后默认自动运行 verify-restore.sh；私有作品授权路径需要 owner cookie
-#     （--owner-cookie-file / YAJI_VERIFY_OWNER_COOKIE），缺失时 fail-closed（退出码 3）。
+#   - 恢复后默认自动运行 verify-restore.sh 的**只读快照阶段**（head、表计数、
+#     版本对象 SHA、引用、桶匿名拒绝）；不再读取 owner Cookie，也不任选私有作品；
+#   - 私有授权正负控是独立阶段：先做治理对账/撤销，再在恢复目标正常登录取得
+#     新短期会话，执行 `verify-restore.sh --auth-verify --private-work-id ... --owner-id ...`；
+#     禁止注入数据库会话、复用生产 Cookie 或用 --skip-verify 跳过。
 #
 # 用法：
 #   bash restore.sh --env yaji-restore.env --backup /srv/yaji-backup/... --project yaji-restore-<ts> \
 #        [--compose <compose.yml>] [--overlay <override.yml>] [--app-image <repo:tag>] \
-#        [--owner-cookie-file <file>] [--skip-verify] [--preflight-only] [--keep-on-failure]
+#        [--verify-object-limit <n>] [--preflight-only] [--keep-on-failure]
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
 ENV_FILE="$DIR/yaji.env"
@@ -24,10 +27,8 @@ BACKUP=""
 PROJECT=""
 APP_IMAGE=""
 OVERLAY=""
-SKIP_VERIFY=0
 PREFLIGHT_ONLY=0
 KEEP_ON_FAILURE=0
-OWNER_COOKIE_FILE=""
 VERIFY_OBJECT_LIMIT=0
 
 while [[ $# -gt 0 ]]; do
@@ -38,12 +39,13 @@ while [[ $# -gt 0 ]]; do
     --compose) COMPOSE_FILE="$2"; shift 2 ;;
     --app-image) APP_IMAGE="$2"; shift 2 ;;
     --overlay) OVERLAY="$2"; shift 2 ;;
-    --owner-cookie-file) OWNER_COOKIE_FILE="$2"; shift 2 ;;
     --verify-object-limit) VERIFY_OBJECT_LIMIT="$2"; shift 2 ;;
-    --skip-verify) SKIP_VERIFY=1; shift ;;
+    --skip-verify|--owner-cookie-file)
+      echo "拒绝：$1 已移除。自动核对固定为只读快照阶段；私有授权核对请按 Runbook 在治理对账/撤销后运行 verify-restore.sh --auth-verify。" >&2
+      exit 2 ;;
     --preflight-only) PREFLIGHT_ONLY=1; shift ;;
     --keep-on-failure) KEEP_ON_FAILURE=1; shift ;;
-    -h|--help) sed -n '1,30p' "$0"; exit 0 ;;
+    -h|--help) sed -n '1,24p' "$0"; exit 0 ;;
     *) echo "未知参数：$1" >&2; exit 2 ;;
   esac
 done
@@ -208,9 +210,6 @@ fi
 if docker volume inspect "$PG_VOLUME" >/dev/null 2>&1 || docker volume inspect "$RUSTFS_VOLUME" >/dev/null 2>&1; then
   echo "拒绝：目标项目 $PROJECT 已有数据卷（$PG_VOLUME/${RUSTFS_VOLUME}）；恢复只允许空实例。" >&2; exit 1
 fi
-if [[ -n "$OWNER_COOKIE_FILE" && ! -f "$OWNER_COOKIE_FILE" ]]; then
-  echo "owner cookie 文件不存在：$OWNER_COOKIE_FILE" >&2; exit 2
-fi
 echo "目标隔离预检通过：project=${PROJECT} 无容器/无卷/无残留"
 
 if [[ "$PREFLIGHT_ONLY" -eq 1 ]]; then
@@ -356,13 +355,10 @@ echo "恢复完成：project=${PROJECT}"
 # 自动核对
 # ---------------------------------------------------------------------------
 META_FORMAT="$(sed -n 's/.*"formatVersion": *\([0-9]*\).*/\1/p' "$BACKUP/metadata.json" | head -1)"
-if [[ "$SKIP_VERIFY" == "1" ]]; then
-  echo "已按 --skip-verify 跳过恢复后自动核对（GA 验收不得跳过）。"
-elif [[ -n "$META_FORMAT" && "$META_FORMAT" -ge 2 ]]; then
-  echo "运行恢复后自动核对（verify-restore.sh，fail-closed）…"
+if [[ -n "$META_FORMAT" && "$META_FORMAT" -ge 2 ]]; then
+  echo "运行恢复后自动核对（verify-restore.sh 只读快照阶段，fail-closed；不读取 owner Cookie）…"
   VERIFY_ARGS=(--env "$ENV_FILE" --backup "$BACKUP" --project "$PROJECT" --compose "$COMPOSE_FILE" --object-limit "$VERIFY_OBJECT_LIMIT")
   [[ -n "$OVERLAY" ]] && VERIFY_ARGS+=(--overlay "$OVERLAY")
-  [[ -n "$OWNER_COOKIE_FILE" ]] && VERIFY_ARGS+=(--owner-cookie-file "$OWNER_COOKIE_FILE")
   if ! bash "$DIR/verify-restore.sh" "${VERIFY_ARGS[@]}"; then
     echo "恢复后自动核对失败：恢复实例保留现场，请按上面 FAIL/INCOMPLETE 项处理或重新恢复。" >&2
     exit 1
@@ -370,8 +366,10 @@ elif [[ -n "$META_FORMAT" && "$META_FORMAT" -ge 2 ]]; then
 else
   echo "旧版备份（formatVersion=${META_FORMAT:-1}）无结构化 metadata：请手动运行 scripts/verify-restore.sh（会判 INCOMPLETE）。"
 fi
-echo "下一步（验收必须）："
+echo "下一步（验收必须，按顺序）："
 echo "  1) 确认公网与源 Gitea 不可达；"
-echo "  2) 用备份前的账号与固定版本 ID 查询作品/版本（verify-restore.sh 已核对全量对象 SHA-256 与私有双路径）；"
-echo "  3) 在浏览器打开同一固定版本的独立预览。"
-echo "注意：目录/LDAP/CA/会话密钥不在备份中，恢复后由运维重新注入；owner cookie 需通过 --owner-cookie-file 提供以完成私有授权路径。"
+echo "  2) 从独立变更/审计记录完成备份后治理对账，区分“已核实零变更”和“缺记录”；"
+echo "  3) 运行同版 restore-cutover.sh（--schema 显式，默认 dry-run）撤销旧凭据并重放仍生效的治理限制；"
+echo "  4) 用恢复目标 fixture 账号正常登录新签发短期会话，运行 verify-restore.sh --auth-verify 跑私有 200/匿名 404 正负控，演练后撤销会话；"
+echo "  5) 运行同版 verify-install.sh，并由独立评审后才能切流；本脚本不切流量。"
+echo "注意：目录/LDAP/CA/会话密钥不在备份中，恢复后由运维重新注入；禁止注入数据库会话或复用生产 Cookie 冒充授权核对。"

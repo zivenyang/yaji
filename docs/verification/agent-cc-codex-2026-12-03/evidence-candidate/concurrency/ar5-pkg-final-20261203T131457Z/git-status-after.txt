@@ -1,0 +1,25 @@
+ M scripts/ar4-cache-matrix.sh
+ M scripts/ar6-restore-drill.sh
+ M scripts/capacity-ar3.sh
+ M scripts/concurrency-ar5.sh
+ M scripts/ga-closeout/package-stack.sh
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/ar4/20261203T214500Z-ar4-image1/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/ar4/20261203T220000Z-ar4-image2/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/capacity/ar3-cap-full-20261203T131031Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/concurrency/ar5-pkg-final-20261203T131457Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/concurrency/ar5-pkg-full-20261203T131334Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/interruption/ar2-final-20261203T131435Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-b-20261203T131026Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/ar6-b-20261203T131351Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-ga-closeout/20261203T211500Z-ar4pkg/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-ga-closeout/20261203T215500Z-ar4pkg2/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-ga-closeout/ar3-pkg-20261203T131300Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-ga-closeout/ar5pkg-20261203T131257Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-ga-closeout/ar5pkg-run2-20261203T131431Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-ga-closeout/depcheck-20261203T131246Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-ga-closeout/final-pkg-20261203T124935Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-ga-closeout/gates/
+?? docs/verification/p1-remediation/integration-runs/ga-final-20261203T131031Z/
+?? scripts/agent-client-e2e/__pycache__/
+?? scripts/ga-closeout/ar1-dependency-check.sh
+?? scripts/ga-closeout/ar3-package-image-check.sh

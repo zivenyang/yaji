@@ -1,0 +1,18 @@
+# 清理与残留核对（2026-12-03T08:44:45Z）
+ownStack=1 project=yaji-p4-mirlive-784dc1e9
+leftoverMirrorPidsKilled=0
+mirrorProcessesAfterCleanup=0
+downCommand=bash scripts/ga-isolated-stack.sh down --state <state>
+downRc=0
+清理完成 rc=0
+residueContainers=0
+residueVolumes=0
+residueNetwork=0
+yajidProcessAfterDown=dead
+mirrorPort=50268 afterCleanupHttp=000
+mirrorPort=50328 afterCleanupHttp=000
+mirrorPort=50357 afterCleanupHttp=000
+mirrorPort=50394 afterCleanupHttp=000
+mirrorPort=50731 afterCleanupHttp=000
+residueMirrorPorts=0
+cleanupOk=1

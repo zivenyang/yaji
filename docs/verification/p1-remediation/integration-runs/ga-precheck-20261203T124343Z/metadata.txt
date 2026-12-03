@@ -1,0 +1,13 @@
+runId=ga-precheck-20261203T124343Z
+isolation=1
+gitCommit=dd3d6ae446f00fd187a9430edb84b82e4e328a2a
+gitBranch=candidate/remote-mcp-20261203
+project=yaji-it-803fdbd3
+network=yaji-it-803fdbd3-net
+dbName=yaji_it_803fdbd3
+bucket=yaji-it-803fdbd3
+anonVolumes=bd730bef1e7a498a7e80cb7bef6ba124c95623b8f38f9a7443f9dd9303958a16 0f5957a9391a4feb90e28608b13a0e261dca091f71529f9c094e938869a5381d
+pgPort=54667
+rustfsPort=54668
+testExit=0
+cleanupFailures=0

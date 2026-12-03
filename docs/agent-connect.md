@@ -37,6 +37,15 @@ zip -X -q -r yaji-agent-kit.zip README.md llms.txt claude-code.mcp.json codex.co
 - 报告/Issue 规则：举报永远私密、提交者只看自己的状态；Issue 公开/内部按作品与参与者边界；镜像只读、写操作 405、不转发 Cookie/Bearer。
 - 修改 `web/public/llms.txt` 或 `web/public/agent-kit/llms.txt` 后同样需要重新生成接入包；两份 llms.txt 内容保持一致。
 
+## 远程 MCP 候选（2026-12-03）
+
+- `/mcp` 使用路径级 OAuth resource：`<origin>/mcp`，发现地址 `/.well-known/oauth-protected-resource/mcp`；实例 API 仍使用 `<origin>`。两款客户端通过正常登录/同意绑定 `/mcp` 资源，不手工复制 token。
+- 工具发现按当前凭据过滤；角色/功能拒绝是工具级 `isError`，只有可补授 scope 才返回 403 challenge。`initialize` 报告 `_meta.yaji.toolSchemaVersion=2`。
+- 公开下载默认 `yaji_resolve_package.object.download`（固定 SemVer + SHA/size），票据仅保留给需要登录能力的旧路径。
+- 上传新模式（`transferMode="put_grant"`）用 OAuth 做控制面、`X-Yaji-Transfer-Token` 限用途 PUT 做字节；默认关闭，启用前以 `tools/list` 与服务端 `put_grant_disabled` 为准，不静默切换外部适配器。
+- Issue 修复用 `yaji_manage_issue(action="resolve", fixedVersionId=...)` 一次关闭并关联。
+- 两份 `llms.txt`（`web/public/llms.txt` 与 `web/public/agent-kit/llms.txt`）保持同步；修改后重新生成接入包 ZIP。
+
 ## 标准说明
 
 `llms.txt` 是 [llmstxt.org](https://llmstxt.org/) 的社区约定，不是 IETF/W3C 正式标准；本仓库保留它，因为它是 Agent 站点指南的既定文件名。`llm.txt` 不是该约定的一部分，已删除。

@@ -1,0 +1,115 @@
+{
+  "result": {
+    "runId": "ar2-pkg-final-20261203T145414Z-cap",
+    "status": "FAIL",
+    "pass": 10,
+    "fail": 2,
+    "checks": 12,
+    "abortReason": null,
+    "startedAt": "2026-12-03T14:54:39Z",
+    "finishedAt": "2026-12-03T14:54:43Z",
+    "gitHead": "b67457bb9bda6b1728d3568f7a45f475199143d8",
+    "branch": "candidate/remote-mcp-20261203",
+    "evidenceDir": "/Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/interruption/ar2-pkg-final-20261203T145414Z-cap"
+  },
+  "groups": [
+    {
+      "group": "AR2-IMG",
+      "desc": "实际运行镜像 ID 与包清单绑定",
+      "pass": 2,
+      "fail": 0
+    },
+    {
+      "group": "AR2-PKG",
+      "desc": "发行包 archive SHA / VERSION 绑定",
+      "pass": 2,
+      "fail": 0
+    },
+    {
+      "group": "AR2-MIGRATION",
+      "desc": "迁移 head=19 绑定",
+      "pass": 1,
+      "fail": 0
+    },
+    {
+      "group": "AR2-TLS",
+      "desc": "TLS 入口 healthz/实例绑定",
+      "pass": 1,
+      "fail": 0
+    },
+    {
+      "group": "AR2-CAP",
+      "desc": "实际解包镜像容量 smoke（8 并发混合上传）",
+      "pass": 2,
+      "fail": 2
+    },
+    {
+      "group": "SEC-LEAK",
+      "desc": "证据凭据泄漏审计",
+      "pass": 1,
+      "fail": 0
+    }
+  ],
+  "checks": [
+    {
+      "status": "PASS",
+      "id": "AR2-IMG-APP-ID",
+      "desc": "运行 app 容器 image ID 与包 images.manifest.tsv 一致"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-IMG-FRONTEND-ID",
+      "desc": "运行 frontend 容器 image ID 与包 images.manifest.tsv 一致"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-PKG-VERSION",
+      "desc": "包 VERSION 绑定（version/git_commit/git_dirty）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-PKG-ARCHIVE-SHA",
+      "desc": "发行包 archive SHA-256 绑定"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-MIGRATION-HEAD",
+      "desc": "实际镜像数据库迁移 head=19"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-TLS-HEALTH",
+      "desc": "TLS 入口 healthz=200 且实例 ID 匹配"
+    },
+    {
+      "status": "FAIL",
+      "id": "AR2-CAP-01",
+      "desc": "8 并发混合生命周期全部成功、错误率 0、HTTP 5xx=0（harnessExit=0 ok=False success=4 errors=4 http5xx=0）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-CAP-02",
+      "desc": "实际镜像容量 smoke p95 ≤ 15000ms（本机保守阈值）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-CAP-03",
+      "desc": "app 容器 RSS 峰值已采样且 ≤ 2048MiB（docker stats 1s 采样）"
+    },
+    {
+      "status": "FAIL",
+      "id": "AR2-CAP-04",
+      "desc": "混合并发分项：4 单包 + 4 个 4 片生命周期均成功（successSingle=4 successMultipart=0）"
+    },
+    {
+      "status": "PASS",
+      "id": "AR2-SECRET-SCAN",
+      "desc": "证据目录通用凭据模式扫描无残留"
+    },
+    {
+      "status": "PASS",
+      "id": "SEC-LEAK",
+      "desc": "证据目录无运行时 secret 泄漏"
+    }
+  ]
+}

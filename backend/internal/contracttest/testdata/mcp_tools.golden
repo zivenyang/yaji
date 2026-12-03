@@ -30,12 +30,14 @@ yaji_get_mirror_status yaji:admin
 yaji_get_operation yaji:read
 yaji_get_package yaji:read
 yaji_get_registry_health yaji:admin
+yaji_get_upload_status yaji:publish
 yaji_get_version yaji:read
 yaji_get_work yaji:read
 yaji_get_work_analytics yaji:read
 yaji_get_work_moderation yaji:read
 yaji_get_work_stats yaji:read
 yaji_import_git_version yaji:publish
+yaji_issue_upload_grant yaji:publish
 yaji_like_work yaji:social
 yaji_list_admin_works yaji:admin
 yaji_list_appeals yaji:admin

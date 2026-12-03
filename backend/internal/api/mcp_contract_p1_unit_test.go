@@ -68,6 +68,7 @@ func TestP1MCPToolContract(t *testing.T) {
 		schema map[string]any
 	}
 	byName := map[string]toolView{}
+	sensitive := map[string]bool{}
 	removed := map[string]bool{
 		"yaji_bookmark_version":       true, // §10.9：旧名删除，不保留别名
 		"yaji_admin_withdraw_version": true, // 旧管理员撤回工具已由 yaji_admin_takedown_version 取代
@@ -91,6 +92,9 @@ func TestP1MCPToolContract(t *testing.T) {
 			t.Fatalf("%s scope 非法：%q", tool.Name, tool.Scope)
 		}
 		byName[tool.Name] = toolView{scope: tool.Scope, schema: tool.InputSchema}
+		if tool.Sensitive {
+			sensitive[tool.Name] = true
+		}
 	}
 	for name, scope := range mcpContractScopes() {
 		got, ok := byName[name]
@@ -103,6 +107,14 @@ func TestP1MCPToolContract(t *testing.T) {
 	}
 	for name := range byName {
 		if isMCPReadTool(name) {
+			continue
+		}
+		// 敏感签发工具每次返回新短时凭据，明确不参与通用幂等/重放。
+		if sensitive[name] {
+			status := toolStatus(name, map[string]any{"status": "ok"})
+			if steps := toolNextSteps(name, status); len(steps) == 0 {
+				t.Fatalf("敏感写工具 %s 成功路径缺少 nextSteps", name)
+			}
 			continue
 		}
 		props, _ := byName[name].schema["properties"].(map[string]any)

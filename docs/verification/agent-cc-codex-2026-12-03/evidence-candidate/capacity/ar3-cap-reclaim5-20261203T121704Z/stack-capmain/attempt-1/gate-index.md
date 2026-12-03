@@ -1,0 +1,1 @@
+| isolated-stack-capmain | PASS | 0 | pass=5 fail=0 | /Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/capacity/ar3-cap-reclaim5-20261203T121704Z/stack-capmain/attempt-1/isolated-stack-capmain |

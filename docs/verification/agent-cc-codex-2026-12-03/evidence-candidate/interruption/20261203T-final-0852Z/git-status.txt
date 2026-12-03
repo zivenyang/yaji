@@ -1,0 +1,17 @@
+ M docs/verification/agent-cc-codex-2026-12-03/CANDIDATE-VERIFICATION.md
+ M docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/README.md
+ M scripts/agent-client-e2e/README.md
+ M scripts/agent-client-e2e/run-tls.sh
+ M scripts/agent-client-e2e/run.sh
+ M scripts/interruption-ar2.sh
+ M scripts/mcp-tls-proxy.sh
+ M scripts/mirror-live-verify.sh
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/interruption/20261203T-final-0852Z/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/mirror-live-final/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/review/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/tls/final-f5fccd1/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/final-same-package/
+?? docs/verification/p1-remediation/integration-runs/candidate-final2-20261203082941/
+?? scripts/agent-client-e2e/__pycache__/
+?? scripts/agent-client-e2e/record_candidate_metadata.py
+?? scripts/d3-final-fixture.sh

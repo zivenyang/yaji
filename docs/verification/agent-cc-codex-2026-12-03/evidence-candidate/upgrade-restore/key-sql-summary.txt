@@ -1,0 +1,36 @@
+# D3 关键 SQL 摘要（脱敏；最终冻结树）
+# 完整迁移断言见 migration/result.txt 与 migration/plan-*.json；撤销 SQL 见 scripts/d3-revoke-restored-auth.sql。
+
+-- [S1/S2/S3 迁移] 存量库与升级后 head/校验和
+select max(version), count(*) from schema_migrations;                          -- 升级前 16/16；升级后 17/17
+select version,name,checksum from schema_migrations where version=17;          -- 0017_remote_mcp.sql，checksum=文件 SHA-256
+select name from schema_migrations order by version desc limit 1;              -- 0017_remote_mcp.sql
+
+-- [S2 只读零写] migrate-plan 后确认 head 未前进
+select max(version) from schema_migrations;                                    -- 仍为 16
+
+-- [S5 部分失败注入/修复]（隔离演练库）
+create table upload_grants (id text primary key);                              -- 注入冲突对象，使 0017 中途失败
+select max(version), count(*) from schema_migrations;                          -- 失败后仍 16/16
+select count(*) from information_schema.columns
+ where table_name='oauth_codes' and column_name='resource';                    -- 0：同文件事务已回滚
+drop table upload_grants;                                                      -- 修复冲突
+select max(version), count(*) from schema_migrations;                          -- 重试后 17/17
+
+-- [S6 旧二进制拒绝] 旧 yaji-admin（head16）对 head17：
+--   migrate-status -json → unknownApplied=[17]；-require-current → exit 3；status → 非零拒绝，head 不变
+select max(version) from schema_migrations;                                    -- 仍为 17
+
+-- [恢复后撤销] 仅更新时间戳，不删除历史/审计/已提交版本
+begin;
+update oauth_tokens set revoked_at=now() where revoked_at is null;            -- 4 行
+update oauth_codes set consumed_at=now() where consumed_at is null;            -- 1 行
+update sessions set revoked_at=now() where revoked_at is null;                 -- 1 行
+update download_tickets set revoked_at=now() where revoked_at is null;         -- 1 行
+update preview_tickets set revoked_at=now() where revoked_at is null;          -- 1 行
+update uploads set expires_at=now() where status <> 'used' and expires_at > now();  -- 4 行
+update upload_grants set revoked_at=now() where revoked_at is null and consumed_at is null; -- 1 行（未消费 PUT 授权）
+commit;
+select max(version), count(*) from schema_migrations;                          -- 仍 17/17
+
+-- [最终计数] 撤销后 active 全 0；works=16/versions=19/blobs=61；PUT 授权 active 1→0

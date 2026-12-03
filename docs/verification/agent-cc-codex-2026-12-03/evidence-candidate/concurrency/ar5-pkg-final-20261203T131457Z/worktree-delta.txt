@@ -1,0 +1,3 @@
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/ar4/20261203T220000Z-ar4-image2/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-ga-closeout/20261203T215500Z-ar4pkg2/
+?? docs/verification/agent-cc-codex-2026-12-03/evidence-ga-closeout/gates/

@@ -63,7 +63,10 @@ type Entry struct {
 	Header      map[string]string `json:"header,omitempty"`
 	FetchedAt   time.Time         `json:"fetchedAt"`
 	ValidatedAt time.Time         `json:"validatedAt"`
-	Manifest    *manifestInfo     `json:"manifest,omitempty"`
+	// Quarantined 表示该条目对应的权威判定未能落盘（或缓存清理失败）：
+	// 重启后必须先重新确认才能服务，不能因索引里还有旧字节就继续分发。
+	Quarantined bool          `json:"quarantined,omitempty"`
+	Manifest    *manifestInfo `json:"manifest,omitempty"`
 }
 
 func (e Entry) clone() Entry {
@@ -213,6 +216,60 @@ func (c *Cache) Touch(key string, validatedAt time.Time) error {
 	return c.persistLocked()
 }
 
+// Validate 更新条目的最近一次 origin 确认时间，并清除“待重新确认”标记。
+func (c *Cache) Validate(key string, validatedAt time.Time) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e, ok := c.entries[key]
+	if !ok {
+		return nil
+	}
+	e.ValidatedAt = validatedAt
+	e.Quarantined = false
+	c.entries[key] = e
+	return c.persistLocked()
+}
+
+// QuarantineMatching 给满足条件的条目打上“待重新确认”标记并持久化：
+// 权威拒绝未能落盘且清理失败时，重启后这些旧字节仍不得直接服务。
+func (c *Cache) QuarantineMatching(match func(Entry) bool) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	changed := false
+	for key, e := range c.entries {
+		if e.Quarantined || !match(e) {
+			continue
+		}
+		e.Quarantined = true
+		c.entries[key] = e
+		changed = true
+	}
+	if !changed {
+		return nil
+	}
+	return c.persistLocked()
+}
+
+// UnquarantineMatching 清除满足条件的“待重新确认”标记并持久化：
+// 权威精确版允许结果已到达，仍保留的字节可恢复服务（读取时仍做摘要校验）。
+func (c *Cache) UnquarantineMatching(match func(Entry) bool) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	changed := false
+	for key, e := range c.entries {
+		if !e.Quarantined || !match(e) {
+			continue
+		}
+		e.Quarantined = false
+		c.entries[key] = e
+		changed = true
+	}
+	if !changed {
+		return nil
+	}
+	return c.persistLocked()
+}
+
 // Delete 删除若干条目并回收不再被引用的 body。
 func (c *Cache) Delete(keys ...string) (int, error) {
 	c.mu.Lock()
@@ -233,12 +290,12 @@ func (c *Cache) Delete(keys ...string) (int, error) {
 
 // PurgePackage 删除某包的全部缓存（packument/manifest/dist/files）。
 func (c *Cache) PurgePackage(pkg string) (int, error) {
-	return c.deleteWhereLocked(func(e Entry) bool { return e.Package != "" && e.Package == pkg })
+	return c.DeleteMatching(func(e Entry) bool { return e.Package != "" && e.Package == pkg })
 }
 
 // PurgeVersion 删除某包某版本的版本作用域缓存（manifest/dist/files），保留 packument。
 func (c *Cache) PurgeVersion(pkg, version string) (int, error) {
-	return c.deleteWhereLocked(func(e Entry) bool {
+	return c.DeleteMatching(func(e Entry) bool {
 		if e.Package != pkg || e.Version != version {
 			return false
 		}
@@ -251,7 +308,25 @@ func (c *Cache) PurgeVersion(pkg, version string) (int, error) {
 	})
 }
 
-func (c *Cache) deleteWhereLocked(match func(Entry) bool) (int, error) {
+// PurgePackageBytes 删除某包全部版本作用域字节（manifest/dist/files），保留 packument。
+// 用于匿名分发 403 download_disabled：停止该作品所有已缓存版本的字节，
+// 但保留仍可公开的 packument。
+func (c *Cache) PurgePackageBytes(pkg string) (int, error) {
+	return c.DeleteMatching(func(e Entry) bool {
+		if e.Package != pkg {
+			return false
+		}
+		switch e.Kind {
+		case KindManifest, KindDist, KindFile:
+			return true
+		default:
+			return false
+		}
+	})
+}
+
+// DeleteMatching 删除满足条件的条目并回收不再被引用的 body；索引原子落盘。
+func (c *Cache) DeleteMatching(match func(Entry) bool) (int, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	removed := 0

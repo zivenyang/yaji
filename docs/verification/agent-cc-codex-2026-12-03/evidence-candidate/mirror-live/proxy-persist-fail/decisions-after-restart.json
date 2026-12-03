@@ -1,0 +1,20 @@
+{
+  "packages": {
+    "@linjian/weekly-notes": {
+      "bytes": {
+        "body": "eyJlcnJvciI6eyJjb2RlIjoiZG93bmxvYWRfZGlzYWJsZWQiLCJtZXNzYWdlIjoi5L2c5ZOB5bey5YWz6Zet5LiL6L29IiwiZGV0YWlscyI6e319fQo=",
+        "code": "download_disabled",
+        "contentType": "application/json; charset=utf-8",
+        "generation": 1,
+        "observedAt": "2026-12-03T14:38:28.920287+08:00",
+        "package": "@linjian/weekly-notes",
+        "scope": "bytes",
+        "status": 403
+      },
+      "bytesFloor": 1,
+      "generation": 1,
+      "packumentConfirmed": true
+    }
+  },
+  "version": 1
+}

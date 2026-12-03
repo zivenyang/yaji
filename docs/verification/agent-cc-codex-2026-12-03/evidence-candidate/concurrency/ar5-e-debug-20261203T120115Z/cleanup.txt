@@ -1,0 +1,4 @@
+project=yaji-p4-ar5con-81f82db2
+containers=0
+volumes=0
+network=0

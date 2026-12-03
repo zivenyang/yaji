@@ -1,0 +1,12 @@
+
+### FIXTURE-WRITE inject-expired-approval rc=125 at=2026-12-03T13:15:41Z
+--sql--
+update approvals set expires_at=now()-interval '1 second' where id='apr_fajone1fqann4sq0rf90' and status='pending'
+--out--
+
+--err--
+unknown shorthand flag: 'T' in -T
+
+Usage:  docker exec [OPTIONS] CONTAINER COMMAND [ARG...]
+
+Run 'docker exec --help' for more information

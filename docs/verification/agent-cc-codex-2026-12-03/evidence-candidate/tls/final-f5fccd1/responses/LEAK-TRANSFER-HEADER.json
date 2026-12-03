@@ -1,0 +1,18 @@
+{
+  "id": "LEAK-TRANSFER-HEADER",
+  "label": "sentinel transfer header via ingress",
+  "method": "PUT",
+  "path": "/api/transfers/ingress/tls-smoke-301c2530",
+  "status": 401,
+  "headers": {
+    "server": "nginx",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "98",
+    "cache-control": "private, no-store",
+    "x-request-id": "req_oc8v53ddplqu046uuf6g",
+    "x-yaji-tls-frontend": "1",
+    "x-yaji-tls-edge": "1"
+  },
+  "body": "{\"error\":{\"code\":\"invalid_transfer_token\",\"message\":\"PUT 授权无效或已过期\",\"details\":{}}}\n",
+  "bodyTruncated": false
+}

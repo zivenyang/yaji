@@ -118,3 +118,13 @@ P1 旧命令 `yaji-analytics-cleanup` 在 P3 schema 上已拒绝运行；生产�
 - P1-05 整改负控：`docs/verification/p4/remediation-data-*/gc/`（dry-run 零写/漂移暂停/真实归零时间/RustFS 隔离）。
 - 全量对象清单：`docs/verification/p4/remediation-data-*/verify-storage/`（全量版本/无清单/预算耗尽/缺 manifest）。
 - 关键测试：`TestRetentionCleanup`（dry-run 零写/execute 精确删除/未读保护/审计默认关闭/job 状态/幂等）、`TestScanOrphansNeverDeletesReferencedObjects`（引用对象永不删除）。
+
+## 6. 远程 MCP 候选上传生命周期（0017）
+
+- `uploads` 保留会话与消费回执：`transfer_mode` 显式区分 legacy/put_grant；`completion_id` 是一次 complete 赢得的有期限代次；`consumed_version_id/consume_operation_id/consumed_at` 与版本同事务提交；`state_expires_at` 是回执行保留期限。
+- `upload_slots` 是新模式已验收字节槽位（part_no=0 表示整包）；同一槽位只接受同摘要重试；complete 冻结后不再接受槽位写入。
+- `upload_grants` 只存 PUT 凭据 SHA-256，绑定实例、上传、方法、槽位、精确大小/SHA、签发 access token、客户端/授权族/MCP 资源与短有效期；同一目标最多一个当前授权。
+- `upload_orphan_objects` 记录不可复用暂存 key 的删除责任：先登记再写对象，删除成功才销账；失败保留并可复扫。
+- 运维清退：`yaji-admin cleanup-uploads`（默认 dry-run；`-execute` 才连对象存储并删除；`-limit`、`-upload-grace`、`-json`）。请求内机会式回收与运维清退共用“先删对象、后收行、失败可重试”的顺序；`yaji-admin cleanup` 的上传类别也会删除新槽位对象。
+- 不把上传暂存对象放进 `blobs` 正式分发前缀；不靠 TTL 批删整个目录；不清退仍被完成代次/消费回执引用的对象。
+- `notification_outbox`：Issue resolve 等与业务终态同事务登记通知；后台 dispatcher 幂等投递（复用 `notifications` 的 `(user_id,dedupe_key)` 唯一索引），失败按指数退避重试；`yaji-admin cleanup` 的通知类别会清理超过保留期的已投递台账，不删除未投递/失败记录。

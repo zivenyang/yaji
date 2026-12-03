@@ -1,0 +1,187 @@
+{
+  "result": {
+    "runId": "ar5-isolated-regress-20261203T131741Z",
+    "status": "PASS",
+    "pass": 23,
+    "fail": 0,
+    "findings": [],
+    "checks": 23,
+    "abortReason": null,
+    "startedAt": "2026-12-03T13:17:41Z",
+    "finishedAt": "2026-12-03T13:17:57Z",
+    "gitHead": "acee7b8e1cce692f7e7c537a6bbf78689f88fbfa",
+    "branch": "candidate/remote-mcp-20261203",
+    "evidenceDir": "/Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/concurrency/ar5-isolated-regress-20261203T131741Z",
+    "phaseAutoExit": "0",
+    "phaseManualExit": "0",
+    "yajidDeadlockLogHits": "0",
+    "postgresDeadlockLogHits": "0",
+    "scope": "subset:A1",
+    "stackMode": "isolated",
+    "packageVersion": null,
+    "packageArchiveSha256": null,
+    "packageGitCommit": null,
+    "migrationHead": "19 (0019_notification_suppression.sql)",
+    "appImageId": null,
+    "frontendImageId": null,
+    "notes": [
+      "NOTE  A1  A1 分支覆盖 publishStatus=[409, 200, 200, 200]（200=发布先于归档；409=归档先提交，版本保持 ready）",
+      "NOTE  子集运行 ONLY=A1：仅覆盖选中场景，未套用全量必跑清单/最小断言数；不得作为全量 PASS。"
+    ]
+  },
+  "groups": [
+    {
+      "group": "A1",
+      "desc": "A1 并发发布 vs 归档",
+      "pass": 10,
+      "fail": 0
+    },
+    {
+      "group": "PHASE",
+      "desc": "阶段生命周期证据",
+      "pass": 1,
+      "fail": 0
+    },
+    {
+      "group": "ISO-STACK",
+      "desc": "隔离栈启动/清理",
+      "pass": 5,
+      "fail": 0
+    },
+    {
+      "group": "CLEANUP",
+      "desc": "隔离 project 残留核对",
+      "pass": 1,
+      "fail": 0
+    },
+    {
+      "group": "SEC",
+      "desc": "证据脱敏/泄漏审计",
+      "pass": 2,
+      "fail": 0
+    },
+    {
+      "group": "WORKTREE",
+      "desc": "工作树/产品代码未改动",
+      "pass": 2,
+      "fail": 0
+    }
+  ],
+  "checks": [
+    {
+      "status": "PASS",
+      "id": "ISO-STACK-UP",
+      "desc": "独立 compose project 就绪（yaji-p4-ar5con-cf7069b9，PG:64862 S3:64860 app:64926）"
+    },
+    {
+      "status": "PASS",
+      "id": "ISO-STACK-EMPTY-DB",
+      "desc": "安装前空库（public tables=0）"
+    },
+    {
+      "status": "PASS",
+      "id": "ISO-STACK-INSTANCE",
+      "desc": "实例 ID 校验通过（yaji-p4-ar5con-cf7069b9）"
+    },
+    {
+      "status": "PASS",
+      "id": "ISO-STACK-SEED",
+      "desc": "启动迁移+seed 完成（head=19 users=3 works=16）"
+    },
+    {
+      "status": "PASS",
+      "id": "A1-1-TERM",
+      "desc": "第1轮发布 vs 归档：归档终态且版本状态与发布响应一致"
+    },
+    {
+      "status": "PASS",
+      "id": "A1-1-AUDIT",
+      "desc": "第1轮：发布/归档成功动作各恰好一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "A1-2-TERM",
+      "desc": "第2轮发布 vs 归档：归档终态且版本状态与发布响应一致"
+    },
+    {
+      "status": "PASS",
+      "id": "A1-2-AUDIT",
+      "desc": "第2轮：发布/归档成功动作各恰好一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "A1-3-TERM",
+      "desc": "第3轮发布 vs 归档：归档终态且版本状态与发布响应一致"
+    },
+    {
+      "status": "PASS",
+      "id": "A1-3-AUDIT",
+      "desc": "第3轮：发布/归档成功动作各恰好一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "A1-4-TERM",
+      "desc": "第4轮发布 vs 归档：归档终态且版本状态与发布响应一致"
+    },
+    {
+      "status": "PASS",
+      "id": "A1-4-AUDIT",
+      "desc": "第4轮：发布/归档成功动作各恰好一条 success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "A1-DET-TERM",
+      "desc": "归档后发布：409 work_archived 且版本保持 ready"
+    },
+    {
+      "status": "PASS",
+      "id": "A1-DET-AUDIT",
+      "desc": "归档后发布被拒：不产生 version.publish success 审计"
+    },
+    {
+      "status": "PASS",
+      "id": "PHASE-MANUAL-RESTART",
+      "desc": "manual 模式 yajid 重启就绪（实例 ID 匹配；会话仍有效由 D 组验证）"
+    },
+    {
+      "status": "PASS",
+      "id": "OBS-DEADLOCK",
+      "desc": "记录 yajid 应用侧 deadlock 日志命中数（0）"
+    },
+    {
+      "status": "PASS",
+      "id": "ISO-STACK-CLEANUP",
+      "desc": "隔离栈清理完成（container/volume/network 无残留）"
+    },
+    {
+      "status": "PASS",
+      "id": "OBS-PG-DEADLOCK",
+      "desc": "记录隔离 PostgreSQL deadlock 日志命中数（0）"
+    },
+    {
+      "status": "PASS",
+      "id": "CLEANUP",
+      "desc": "隔离 project 清理完成，container/volume/network 无残留（yaji-p4-ar5con-cf7069b9）"
+    },
+    {
+      "status": "PASS",
+      "id": "WORKTREE-BACKEND",
+      "desc": "backend/** 工作树在 run 前后一致（dirtyLines=0）"
+    },
+    {
+      "status": "PASS",
+      "id": "WORKTREE-DELTA",
+      "desc": "除本 run 证据目录外，共享工作树无新增变化"
+    },
+    {
+      "status": "PASS",
+      "id": "SEC-SCAN",
+      "desc": "证据目录凭据模式扫描/脱敏后无残留"
+    },
+    {
+      "status": "PASS",
+      "id": "SEC-LEAK",
+      "desc": "证据目录无运行时 secret 泄漏"
+    }
+  ]
+}

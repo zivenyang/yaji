@@ -1,0 +1,24 @@
+{
+ "reconstructed": true,
+ "reason": "Final model turn stalled before summary; decision is in transcript/DB.",
+ "appeal": {
+  "id": "apl_nmsf3cmcajd04qdl7b5g",
+  "decision": "accepted",
+  "restored": true,
+  "operationId": "op_71lv7t5bq4i6suf5ijog",
+  "auditId": "aud_ionoesdu2vte24rno68g",
+  "decidedAt": "2026-12-03T00:36:08Z"
+ },
+ "workAfter": {
+  "id": "wk_ejai6d4omfaso31gunmg",
+  "moderationState": "clear",
+  "visibility": "public",
+  "packageDistHttp": 200
+ },
+ "issueAfter": {
+  "id": "iss_cjcjn5qovql0vdc225fg",
+  "state": "closed",
+  "fixedVersionId": "ver_bf6k94irgbeu3ftq1gm0"
+ },
+ "evidence": "evidence/codex/admin2.sanitized.jsonl"
+}

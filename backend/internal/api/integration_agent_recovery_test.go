@@ -64,6 +64,8 @@ func TestAgentAtomicRecovery(t *testing.T) {
 	const redirect = "http://127.0.0.1:53682/callback"
 	ownerToken, _, _ := oauthFlowScope(t, owner, redirect, "yaji:read yaji:publish")
 	reporterToken, _, _ := oauthFlowScope(t, reporter, redirect, "yaji:read yaji:feedback")
+	ownerMCPToken, _, _ := oauthFlowMCP(t, owner, redirect, "yaji:read yaji:publish")
+	reporterMCPToken, _, _ := oauthFlowMCP(t, reporter, redirect, "yaji:read yaji:feedback")
 	fixedWork := owner.createWork("续办反馈源", "site")
 	version := owner.createVersion(fixedWork, "v1.0.0", "index.html", htmlDoc("v1"))
 	versionID := version["id"].(string)
@@ -89,7 +91,11 @@ func TestAgentAtomicRecovery(t *testing.T) {
 		for _, action := range []string{"work.create", "report.submit", "version.create", "version.publish"} {
 			t.Run(protocol+"/"+action, func(t *testing.T) {
 				key := "atomic-fault-" + protocol + "-" + action
-				method, path, tool, bearer := "POST", "/api/works", "yaji_create_work", ownerToken
+				ownerCallToken, reporterCallToken := ownerToken, reporterToken
+				if protocol == "MCP" {
+					ownerCallToken, reporterCallToken = ownerMCPToken, reporterMCPToken
+				}
+				method, path, tool, bearer := "POST", "/api/works", "yaji_create_work", ownerCallToken
 				title := "续办 " + protocol + " " + action
 				args := map[string]any{"title": title, "kind": "site"}
 				var stateSQL string
@@ -98,7 +104,7 @@ func TestAgentAtomicRecovery(t *testing.T) {
 				case "work.create":
 					stateSQL, stateArg = `select id from works where title=$1`, title
 				case "report.submit":
-					bearer = reporterToken
+					bearer = reporterCallToken
 					path, tool = "/api/works/"+fixedWork+"/reports", "yaji_submit_report"
 					args = map[string]any{"versionId": versionID, "category": "other", "detail": title}
 					if protocol == "MCP" {
@@ -246,7 +252,7 @@ func TestAgentIdempotencyActiveLock(t *testing.T) {
 	e := getEnv(t)
 	ctx := context.Background()
 	owner := e.register(t, "进行中操作")
-	token, _, _ := oauthFlowScope(t, owner, "http://127.0.0.1:53682/callback", "yaji:read yaji:publish")
+	token, _, _ := oauthFlowMCP(t, owner, "http://127.0.0.1:53682/callback", "yaji:read yaji:publish")
 	for _, route := range []string{"POST /api/works", "mcp:yaji_create_work"} {
 		const key = "active-request-lock"
 		args := map[string]any{"title": route, "kind": "site"}
@@ -281,7 +287,7 @@ func TestAgentIdempotencyActiveLock(t *testing.T) {
 func TestIdempotencyLease(t *testing.T) {
 	e := getEnv(t)
 	owner := e.register(t, "旧租约所有者")
-	token, _, _ := oauthFlowScope(t, owner, "http://127.0.0.1:53682/callback", "yaji:read yaji:publish")
+	token, _, _ := oauthFlowMCP(t, owner, "http://127.0.0.1:53682/callback", "yaji:read yaji:publish")
 	ctx := context.Background()
 	for _, protocol := range []string{"HTTP", "MCP"} {
 		key := "legacy-lease-" + protocol

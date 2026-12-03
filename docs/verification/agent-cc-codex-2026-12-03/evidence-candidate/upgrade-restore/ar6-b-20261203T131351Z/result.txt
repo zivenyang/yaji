@@ -1,0 +1,23 @@
+# AR-6 恢复/切流隔离演练结果（candidate / b-20261203T131351Z）
+
+- 结论：**PASS**（详见各证据文件；无 FAIL 才写 PASS）
+- 证据目录：新 run ID，未覆盖旧证据；只含脱敏 ID/HTTP 码/计数/耗时。
+- 包：`dist/yaji-release-0.2.0-rc2.20261203-arm64`（VERSION=0.2.0-rc2.20261203，compose_sha256=5815cb3a4edead38922c6f78d8fa78f8e7ab46afb713cc4f5f42806a235460fe，git_commit=acee7b8e1cce692f7e7c537a6bbf78689f88fbfa）
+- 隔离 project：source=`yaji-ar6b-src-2b2441` restore=`yaji-ar6b-rest-53c8b2`
+- 实际迁移 head=19；restore-cutover 实际命令为 `--schema head19 --expect-head 19`（见 commands.log / cutover-report.json）
+- 运行时：`date -u` 2026-12-03T13:17:56Z；未触碰 yaji-ga/生产数据；/tmp/relh/oldfull 只读。
+
+## 覆盖
+- 候选包安装 → seed + 200 作品基线；feature switch 默认关闭→启用→在途授权再关闭（probe 证据）。
+- 候选包 backup → 候选 restore 到全新 project；repo 快照核对；已迁移 head19 库拒绝旧镜像回滚。
+- restore-cutover `--schema head19 --expect-head 19` 负控+dry-run 零写+execute；head19 路径校验 0018 `upload_orphan_objects.claimed_at/claim_token` 与 0019 `notification_outbox.suppressed_at`/status 含 `suppressed` 约束（见 logs/cutover-execute.log 的“0017/0018/0019 标记齐全”）；授权核对（含缺 workId 与 owner mismatch 负控）；旧 Cookie/OAuth/票据/未完成上传/PUT 授权/停用/降权/下架/转私/关下载负控。
+- 审批覆盖边界：本 run 仅构造 `approval_cancel`（pending→denied）；**未构造“审批已消费”（consumed/consumed_at）**。因此本 run 的 21/21 负控是“旧凭据/治理具体项”计数，不代表审批状态全矩阵；approval_consumed 由 task-10 新 run `ar6-b-20261203T145325Z`（同包/同 head19/新 run ID）补齐：该 run 负控 25/25，含 approval_cancel 与 approval_consumed 状态/重复 approve-deny 409/作品终态检查。
+
+## 关键证据
+- commands.log；logs/（逐命令退出与输出）；identity*.txt；fixture-bulk.json；fixture-governance.json；post-backup-changes.json；changes.json；pre-cutover-rpo-gap.json；verify-snapshot.json；verify-auth.json；cutover-dryrun.json；cutover-report.json；dryrun-zero-write.txt；post-cutover-negative-controls.json；post-cutover-positive.json；rpo-rto.json；redaction-scan.txt；cleanup-check.txt。
+
+## NOTE
+- head16 路径的冻结旧包 restore.sh/verify-restore.sh 仍按 `order by id limit 1` 选私有作品，因此传入 fixture 账号**备份前正常登录**的 Cookie（备份内真实会话，非 DB 注入）；新候选包 restore.sh 已改为只读快照自动核对、不读取 owner Cookie，repo 新核对也不读取任何 Cookie。
+- 200 作品/200 版本是**隔离基线**，不是目标容量承诺；RPO/RTO 为本次宿主机实测，不含人工审批时间。
+- 结果不明的旧操作只登记不重做；备份后业务写入按 RPO 记为丢失项，未自动补做。
+- 2026-12-03 文案修正：本文件仅重新生成汇总文案（生成模板改为读取实际 CANDIDATE_HEAD），补正上一版“--schema head17”笔误；命令、断言、退出码与全部 JSON 证据均未改变，实际命令见 commands.log。

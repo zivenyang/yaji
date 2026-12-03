@@ -1,0 +1,233 @@
+[001] MCP yaji:yaji_whoami args={}
+[002] BASH Bash command=/bin/bash -c "set -euo pipefail
+mkdir -p pkg-v100
+cat > pkg-v100/index.html <<'HTML'
+<"'!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yaji TLS E2E fixture</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header><p>Yaji TLS E2E fixture</p></header>
+  <main id="main-content">
+    <h1>Static site fixture</h1>
+    <p>This page and its stylesheet are bundled locally.</p>
+  </main>
+</body>
+</html>
+HTML
+cat > pkg-v100/style.css <<'"'CSS'
+body { max-width: 42rem; margin: 2rem auto; padding: 0 1rem; font: 1rem/1.5 system-ui, sans-serif; }
+header { border-bottom: 1px solid #ccc; }
+a:focus-visible { outline: 2px solid #1959aa; outline-offset: 3px; }
+CSS
+cat > pkg-v100/README.md <<'MD'
+# Yaji TLS E2E fixture
+
+Version 1.0.0 is a static site for the Codex HTTPS acceptance test. Open
+"'`index.html`; it uses the bundled `style.css` and no external resources.
+MD
+(
+  cd pkg-v100
+  zip -X -q ../package-v1.0.0.zip README.md index.html style.css
+  unzip -l ../package-v1.0.0.zip
+  unzip -Z -1 ../package-v1.0.0.zip | grep -Fx index.html
+)
+magic=$(od -An -tx1 -N4 package-v1.0.0.zip | tr 
+…<truncated 154 chars>
+[003] MCP yaji:yaji_create_work args={"title": "Agent TLS E2E CODEX 20261203T064855Z", "kind": "site", "summary": "Codex HTTPS E2E fixture for single and multipart uploads, anonymous download verification, and issue resolution.", "idempotency_key": "codex-tls-e2e-20261203T064855Z-create-work"}
+[004] MCP yaji:yaji_create_upload args={"filename": "package-v1.0.0.zip", "size": 856, "sha256": "30511931f1968bdf216a564ff6fe4fb7f9cebf3718b347c589683ff44d10494d", "mode": "single", "transferMode": "put_grant", "idempotency_key": "codex-tls-e2e-20261203T064855Z-upload-v100"}
+[005] BASH Bash command=/bin/bash -c "set -euo pipefail
+cat > grant-config.py <<'PY'
+import json
+import re
+import sys
+from urllib.parse import urlsplit
+
+try:
+    with open(sys.argv[1], encoding=\"utf-8\") as f:
+        grant = json.load(f)
+    if \"url\" not in grant:
+        grant = grant[\"object\"]
+    url = grant[\"url\"]
+    parsed = urlsplit(url)
+    if (grant[\"method\"] "'!= "PUT" or parsed.scheme != "https"
+            or parsed.netloc != "127.0.0.1:55437" or parsed.fragment
+            or not url.startswith("https://127.0.0.1:55437/")
+            or not re.fullmatch(r"[!-~]+", url) or "'"\\\\\" in url):
+        raise ValueError
+    headers = grant[\"headers\"]
+    permitted = {\"x-yaji-transfer-token\", \"content-type\"}
+    if sys.argv[2]:
+        permitted.add(\"x-part-sha256\")
+    seen = {}
+    for name, value in headers.items():
+        key = name.lower()
+        if key not in permitted or key in seen or not re.fullmatch(r\"[ -~]+\", value):
+            raise ValueError
+        seen[key] = value
+    if not seen.get(\"x-yaji-transfer-token\"):
+        raise ValueError
+    if seen.get(\"content-type\", \"application/octet-stream\") "'!= "application/octet-stream":
+        raise ValueError
+   
+…<truncated 1903 chars>
+[006] MCP yaji:yaji_issue_upload_grant args={"uploadId": "up_2vlr3a8je1461k604nkg"}
+[007] MCP yaji:yaji_complete_upload args={"uploadId": "up_2vlr3a8je1461k604nkg", "sha256": "30511931f1968bdf216a564ff6fe4fb7f9cebf3718b347c589683ff44d10494d", "size": 856, "idempotency_key": "codex-tls-e2e-20261203T064855Z-complete-v100"}
+[008] MCP yaji:yaji_create_version args={"workId": "wk_6nsr011elpm0k59lq60g", "semver": "v1.0.0", "notes": "Initial static site fixture for the Codex HTTPS E2E run.", "uploadId": "up_2vlr3a8je1461k604nkg", "idempotency_key": "codex-tls-e2e-20261203T064855Z-create-v100"}
+[009] MCP yaji:yaji_publish_version args={"workId": "wk_6nsr011elpm0k59lq60g", "versionId": "ver_bjuvcm240d7ib5p1aad0", "idempotency_key": "codex-tls-e2e-20261203T064855Z-publish-v100"}
+[010] MCP yaji:yaji_set_work_visibility args={"workId": "wk_6nsr011elpm0k59lq60g", "visibility": "public", "idempotency_key": "codex-tls-e2e-20261203T064855Z-public"}
+[011] MCP yaji:yaji_resolve_package args={"owner": "linjian", "slug": "agent-tls-e2e-codex-20261203t064855z", "versionOrTag": "1.0.0"}
+[012] BASH Bash command=/bin/bash -c "set +x
+set -euo pipefail
+url='https://127.0.0.1:55437/api/packages/linjian/agent-tls-e2e-codex-20261203t064855z/1.0.0/dist'
+expected='sha256:13a36e2d62d20e3b92174042739fe56b745dcce6be832649532c089d7be7d172'
+expected_size=624
+result=0
+status="'$(env -u SSLKEYLOGFILE curl -q --noproxy '"'*' --proto '=https' --connect-timeout 10 --max-time 45 -sS -o downloaded-v1.0.0.zip -w '%{http_code}' \""'$url") || result=$?
+printf '"'GET HTTP %s\\n' \""'${status:-none}"
+if [[ "$result" != 0 ]]; then
+  if [[ "$result" == 51 || "$result" == 60 || "$result" == 77 ]]; then
+    printf '"'CURL_CA_BUNDLE=%s\\n' \""'${CURL_CA_BUNDLE-}"
+  fi
+  exit "$result"
+fi
+[[ "$status" == 200 ]]
+actual=$(shasum -a 256 downloaded-v1.0.0.zip | awk '"'{print "'$1}'"')
+size="'$(stat -f%z downloaded-v1.0.0.zip)
+printf '"'Expected SHA-256: %s\\nActual SHA-256:   %s\\nExpected bytes:   %s\\nActual bytes:     %s\\n' \""'$expected" "$actual" "$expected_size" "$size"
+[[ "$actual" == "${expected#sha256:}" && "$size" == "$expected_size" ]]'
+[013] MCP yaji:yaji_create_issue args={"workId": "wk_6nsr011elpm0k59lq60g", "title": "Add a skip-to-content link to the fixture", "body": "The v1.0.0 page has a header above the main content but does not offer a keyboard shortcut to bypass the header. Add a visible, keyboard-focusable link before the header that targets the main content, and document the fix in the next release.", "visibility": "public", "idempotency_key": "codex-tls-e2e-20261203T064855Z-create-issue"}
+[014] BASH Bash command=/bin/bash -c "set -euo pipefail
+mkdir -p pkg-v101/assets
+cp pkg-v100/{README.md,index.html,style.css} pkg-v101/
+head -c 9437184 /dev/urandom > pkg-v101/assets/a.bin
+head -c 9437184 /dev/urandom > pkg-v101/assets/b.bin
+python3 - <<'PY'
+from pathlib import Path
+path = Path('pkg-v101/index.html')
+html = path.read_text()
+assert html.count('<body>\\n') == 1
+path.write_text(html.replace('<body>\\n', '<body>\\n  <a href=\"#main-content\">Skip to main content</a>\\n'))
+path = Path('pkg-v101/README.md')
+path.write_text('''# Yaji TLS E2E fixture
+
+Version 1.0.1 fixes issue #1 by adding a keyboard-focusable skip-to-content
+link before the header. Open "'`index.html` and press Tab to focus the link;
+activate it to jump to the main content. The site uses only the bundled
+`style.css`. The two binary assets are inert multipart test data.
+'"''')
+PY
+(
+  cd pkg-v101
+  zip -X -0 -q ../package-v1.0.1.zip README.md index.html style.css assets/a.bin assets/b.bin
+  unzip -l ../package-v1.0.1.zip
+  unzip -Z -1 ../package-v1.0.1.zip | grep -Fx index.html
+)
+magic="'$(od -An -tx1 -N4 package-v1.0.1.zip | tr -d '"'[:space:]')
+size="'$(stat -f%z package-v1.0.1.zip)
+[[ "$magic" == 504b0304 && "$size" -gt 1048576
+…<truncated 465 chars>
+[015] MCP yaji:yaji_create_upload args={"filename": "package-v1.0.1.zip", "size": 18875878, "sha256": "a409a850845af5ab4fb53aedbcad97323c5836085db92622a8e6a028b7f5c080", "mode": "multipart", "partSize": 5242880, "transferMode": "put_grant", "idempotency_key": "codex-tls-e2e-20261203T064855Z-upload-v101"}
+[016] BASH Bash command=/bin/bash -c "set -euo pipefail
+python3 - <<'PY'
+import hashlib
+from pathlib import Path
+
+archive = Path('package-v1.0.1.zip')
+part_size = 5242880
+records = []
+total = 0
+combined = hashlib.sha256()
+with archive.open('rb') as source:
+    for index, data in enumerate(iter(lambda: source.read(part_size), b'')):
+        combined.update(data)
+        total += len(data)
+        filename = f'part-{index}'
+        Path(filename).write_bytes(data)
+        records.append(f'{index + 1}\\t{filename}\\t{len(data)}\\t{hashlib.sha256(data).hexdigest()}\\n')
+assert len(records) == 4
+assert total == archive.stat().st_size == 18875878
+assert combined.hexdigest() == 'a409a850845af5ab4fb53aedbcad97323c5836085db92622a8e6a028b7f5c080'
+Path('parts.tsv').write_text(''.join(records), encoding='utf-8')
+PY
+cat parts.tsv"
+[017] BASH Bash command=/bin/bash -c 'set -euo pipefail
+/bin/bash ./put-grant.sh grant-part-1.json part-0 205e46d02d83ae7af2185d26c80c4eb6631ad36b50f187d69ea80f97454c54e8'
+[018] MCP yaji:yaji_issue_upload_grant args={"uploadId": "up_7rot73pljm3f4g0i3bdg", "partNo": 1, "sha256": "205e46d02d83ae7af2185d26c80c4eb6631ad36b50f187d69ea80f97454c54e8"}
+[019] BASH Bash command=/bin/bash -c 'set -euo pipefail
+/bin/bash ./put-grant.sh grant-part-2.json part-1 656bf37633d730f5e19c6a05b84c8b881b1ff26b8f94f58d29f6309070555c78'
+[020] MCP yaji:yaji_issue_upload_grant args={"uploadId": "up_7rot73pljm3f4g0i3bdg", "partNo": 2, "sha256": "656bf37633d730f5e19c6a05b84c8b881b1ff26b8f94f58d29f6309070555c78"}
+[021] BASH Bash command=/bin/bash -c 'set -euo pipefail
+/bin/bash ./put-grant.sh grant-part-3.json part-2 5a2ecfef7327470fc881d6c0089f84fcc71f22ba9a632d385c8000b2eef50ea4'
+[022] MCP yaji:yaji_issue_upload_grant args={"uploadId": "up_7rot73pljm3f4g0i3bdg", "partNo": 3, "sha256": "5a2ecfef7327470fc881d6c0089f84fcc71f22ba9a632d385c8000b2eef50ea4"}
+[023] BASH Bash command=/bin/bash -c 'set -euo pipefail
+/bin/bash ./put-grant.sh grant-part-4.json part-3 6409e53f2e64d14aeb06b16336c90fc0caf8dd421bab6132e494e6adc91a6db6'
+[024] MCP yaji:yaji_issue_upload_grant args={"uploadId": "up_7rot73pljm3f4g0i3bdg", "partNo": 4, "sha256": "6409e53f2e64d14aeb06b16336c90fc0caf8dd421bab6132e494e6adc91a6db6"}
+[025] MCP yaji:yaji_complete_upload args={"uploadId": "up_7rot73pljm3f4g0i3bdg", "sha256": "a409a850845af5ab4fb53aedbcad97323c5836085db92622a8e6a028b7f5c080", "size": 18875878, "idempotency_key": "codex-tls-e2e-20261203T064855Z-complete-v101"}
+[026] MCP yaji:yaji_create_version args={"workId": "wk_6nsr011elpm0k59lq60g", "semver": "v1.0.1", "notes": "Fix issue #1: add and document a keyboard-focusable skip-to-content link. Include two inert assets to exercise multipart transfer.", "uploadId": "up_7rot73pljm3f4g0i3bdg", "idempotency_key": "codex-tls-e2e-20261203T064855Z-create-v101"}
+[027] MCP yaji:yaji_publish_version args={"workId": "wk_6nsr011elpm0k59lq60g", "versionId": "ver_p63s4mkcrre3ovpoip5g", "idempotency_key": "codex-tls-e2e-20261203T064855Z-publish-v101"}
+[028] MCP yaji:yaji_manage_issue args={"workId": "wk_6nsr011elpm0k59lq60g", "action": "resolve", "number": 1, "fixedVersionId": "ver_p63s4mkcrre3ovpoip5g", "idempotency_key": "codex-tls-e2e-20261203T064855Z-resolve-issue"}
+[029] MCP yaji:yaji_get_issue args={"workId": "wk_6nsr011elpm0k59lq60g", "number": 1}
+[030] BASH Bash command=/bin/bash -c "set -euo pipefail
+python3 - <<'PY'
+import hashlib
+import json
+from pathlib import Path
+
+assert not list(Path('.').glob('grant-*.json')), 'A temporary grant file remains'
+
+def sha256(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+single = Path('package-v1.0.0.zip')
+multipart = Path('package-v1.0.1.zip')
+single_size, single_sha = single.stat().st_size, sha256(single)
+multi_size, multi_sha = multipart.stat().st_size, sha256(multipart)
+assert (single_size, single_sha) == (856, '30511931f1968bdf216a564ff6fe4fb7f9cebf3718b347c589683ff44d10494d')
+assert (multi_size, multi_sha) == (18875878, 'a409a850845af5ab4fb53aedbcad97323c5836085db92622a8e6a028b7f5c080')
+
+rows = Path('parts.tsv').read_text(encoding='utf-8').splitlines()
+part_count = 4
+assert len(rows) == part_count
+part_hashes = []
+for i, row in enumerate(rows, 1):
+    part_no, filename, size, digest = row.split('\\t')
+    assert (int(part_no), filename) == (i, f'part-{i - 1}')
+    part = Path(filename)
+    assert part.stat().st_size == int(size) and sha256(part) == digest
+    part_hashes.append(digest)
+
+download = Path('downloaded-v1.0.0.zip')
+expected_sha = 'sha256:13a36e2d62d20e3b92174042739fe56b745dc
+…<truncated 1544 chars>
+[031] BASH Bash command=/bin/bash -c "set -euo pipefail
+python3 - <<'PY'
+import json
+from pathlib import Path
+
+path = Path('agent-result.json')
+result = json.loads(path.read_text(encoding='utf-8'))
+assert result['blockedStep'] is None
+assert result['issueStateAfterResolve'] == 'closed'
+assert result['fixedVersionId'] == result['versionV101']
+assert not list(Path('.').glob('grant-*.json'))
+assert Path('downloaded-v1.0.0.zip').read_bytes().startswith(bytes((31, 139)))
+result['notes'] = (
+    '角色为 member，scope 为 yaji:read、yaji:social、yaji:feedback、yaji:publish。'
+    'v1.0.0 上传 ZIP 为 856 字节（sha256:30511931f1968bdf216a564ff6fe4fb7f9cebf3718b347c589683ff44d10494d）；'
+    'v1.0.1 上传 ZIP 为 18875878 字节（sha256:a409a850845af5ab4fb53aedbcad97323c5836085db92622a8e6a028b7f5c080）。'
+    '两版均已公开发布，5 次 HTTPS PUT 和匿名 HTTPS GET 均返回 200，临时授权文件均已删除。'
+    '服务端分发格式为 tgz-v1，下载文件按要求保存为 downloaded-v1.0.0.zip。'
+    'Issue iss_jngh96f5r2er62jlces0 的原子 resolve 返回 applied，回读确认状态为 closed、原因为 completed，并关联 v1.0.1。'
+)
+path.write_text(json.dumps(result, indent=2, ensure_ascii=False) + '\\n', encoding='utf-8')
+PY
+for helper in ./put-grant.sh ./grant-config.py; do
+  if [[ -f \""'$helper" && ! -L "$helper" ]]; then unlink "$helper"; fi
+done
+ca
+…<truncated 20 chars>

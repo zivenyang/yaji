@@ -1,0 +1,61 @@
+client=cc
+transport=http
+capturedAtUtc=2026-12-03T08:44:51Z
+commit=f5fccd106fefd7a36384658eecf3f9a8dc84b42b
+branch=candidate/remote-mcp-20261203
+worktreeDirtyFiles=19
+gaBinDir=/var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-clientcc-8aff76ba/bin
+yajidBinarySha256=5d58f7466c8ba57e123522ebbf2b1b242d3192fcc647acfe1ca36386599b1632
+yajidBinarySizeBytes=37278850
+yajidBuildInfoBegin
+/var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ga/stack-yaji-p4-clientcc-8aff76ba/bin/yajid: go1.27.1
+	path	yaji/cmd/yajid
+	mod	yaji	(devel)	
+	dep	github.com/Azure/go-ntlmssp	v0.0.0-20221128193559-754e69321358	
+	dep	github.com/aws/aws-sdk-go-v2	v1.41.5	
+	dep	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream	v1.7.8	
+	dep	github.com/aws/aws-sdk-go-v2/config	v1.31.12	
+	dep	github.com/aws/aws-sdk-go-v2/credentials	v1.18.16	
+	dep	github.com/aws/aws-sdk-go-v2/feature/ec2/imds	v1.18.9	
+	dep	github.com/aws/aws-sdk-go-v2/internal/configsources	v1.4.21	
+	dep	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2	v2.7.21	
+	dep	github.com/aws/aws-sdk-go-v2/internal/ini	v1.8.3	
+	dep	github.com/aws/aws-sdk-go-v2/internal/v4a	v1.4.22	
+	dep	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding	v1.13.7	
+	dep	github.com/aws/aws-sdk-go-v2/service/internal/checksum	v1.9.13	
+	dep	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url	v1.13.21	
+	dep	github.com/aws/aws-sdk-go-v2/service/internal/s3shared	v1.19.21	
+	dep	github.com/aws/aws-sdk-go-v2/service/s3	v1.97.3	
+	dep	github.com/aws/aws-sdk-go-v2/service/sso	v1.29.6	
+	dep	github.com/aws/aws-sdk-go-v2/service/ssooidc	v1.35.1	
+	dep	github.com/aws/aws-sdk-go-v2/service/sts	v1.38.6	
+	dep	github.com/aws/smithy-go	v1.24.2	
+	dep	github.com/go-asn1-ber/asn1-ber	v1.5.7	
+	dep	github.com/go-ldap/ldap/v3	v3.4.10	
+	dep	github.com/google/uuid	v1.6.0	
+	dep	github.com/jackc/pgpassfile	v1.0.0	
+	dep	github.com/jackc/pgservicefile	v0.0.0-20240606120523-5a60cdf6a761	
+	dep	github.com/jackc/pgx/v5	v5.9.2	
+	dep	github.com/jackc/puddle/v2	v2.2.2	
+	dep	golang.org/x/crypto	v0.43.0	
+	dep	golang.org/x/sync	v0.22.0	
+	dep	golang.org/x/text	v0.41.0	
+	build	-buildmode=exe
+	build	-compiler=gc
+	build	CGO_ENABLED=1
+	build	CGO_CFLAGS=
+	build	CGO_CPPFLAGS=
+	build	CGO_CXXFLAGS=
+	build	CGO_LDFLAGS=
+	build	GOARCH=arm64
+	build	GOOS=darwin
+	build	GOARM64=v8.0
+	build	vcs=git
+	build	vcs.revision=f5fccd106fefd7a36384658eecf3f9a8dc84b42b
+	build	vcs.time=2026-12-03T08:29:33Z
+	build	vcs.modified=true
+yajidBuildInfoEnd
+composeImagesBegin
+postgres:16-alpine
+rustfs/rustfs:1.0.7
+composeImagesEnd

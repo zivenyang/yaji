@@ -1,0 +1,27 @@
+==> 1/5 校验恢复实例与迁移 head
+==>    project=yaji-ar6-rest-003917 head=17（>= 0017）
+==> 2/5 解析备份后变更单并生成事务 SQL
+cutoverId=2026-12-03T08:39:47.535442Z changes=5
+==>    撤销范围：sessions / oauth_tokens / oauth_codes / download_tickets / preview_tickets / uploads / upload_grants
+==>    治理重放变更数：5（每项必须命中恰好 1 行且在提交后复核）
+==> 3/5 在单个事务内执行撤销 + 治理重放（失败整体回滚）
+==>    执行成功
+==> 4/5 复核撤销后活动凭据与治理终态
+==> 5/5 切流门禁通过（未切流）
+cutoverId=2026-12-03T08:39:47.535442Z
+project=yaji-ar6-rest-003917
+head=17
+changes=5
+activeSessions=0
+activeAccessTokens=0
+unconsumedCodes=0
+activeDownloadTickets=0
+activePreviewTickets=0
+activePutGrants=0
+worksRetained=5
+versionsRetained=5
+usersRetained=5
+auditRetained=48
+result=PASS
+==>    报告已写入：docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/upgrade-restore/final-same-package/cutover-report.txt
+==> 下一步：运行同版 verify-install.sh，并由独立评审核对变更单/审计/镜像 SHA 后才能切流。

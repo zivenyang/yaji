@@ -1,0 +1,39 @@
+{
+  "mode": "post-cutover-positive",
+  "checkedAt": "2026-12-03T13:17:53Z",
+  "base": "http://127.0.0.1:61186",
+  "checks": [
+    {
+      "id": "POS.login",
+      "desc": "撤销后新 Web 登录=200",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "POS.me",
+      "desc": "/api/me=200",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "POS.private_owner",
+      "desc": "新会话读私有作品=200",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "POS.new_upload",
+      "desc": "新会话可创建并写入上传",
+      "result": "PASS",
+      "detail": "uploadId present"
+    },
+    {
+      "id": "POS.published",
+      "desc": "已发布公开作品匿名 200",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    }
+  ],
+  "pass": 5,
+  "fail": 0
+}

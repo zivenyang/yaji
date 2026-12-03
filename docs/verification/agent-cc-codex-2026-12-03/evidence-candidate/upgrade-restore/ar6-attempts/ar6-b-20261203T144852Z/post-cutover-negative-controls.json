@@ -1,0 +1,159 @@
+{
+  "mode": "negative",
+  "checkedAt": "2026-12-03T14:52:27Z",
+  "base": "http://127.0.0.1:57033",
+  "checks": [
+    {
+      "id": "NEG.cookie_linjian",
+      "desc": "撤销后旧 linjian Cookie=401",
+      "result": "PASS",
+      "detail": "HTTP 401"
+    },
+    {
+      "id": "NEG.cookie_mingjing",
+      "desc": "撤销后旧 mingjing Cookie=401",
+      "result": "PASS",
+      "detail": "HTTP 401"
+    },
+    {
+      "id": "NEG.instance_bearer",
+      "desc": "撤销后旧实例 API Bearer=401",
+      "result": "PASS",
+      "detail": "HTTP 401"
+    },
+    {
+      "id": "NEG.refresh",
+      "desc": "撤销后旧 refresh=invalid_grant",
+      "result": "PASS",
+      "detail": "HTTP 400 error=invalid_grant"
+    },
+    {
+      "id": "NEG.code",
+      "desc": "撤销后未消费授权码=invalid_grant",
+      "result": "PASS",
+      "detail": "HTTP 400 error=invalid_grant"
+    },
+    {
+      "id": "NEG.ticket_download",
+      "desc": "撤销后旧download票据不可兑换",
+      "result": "PASS",
+      "detail": "HTTP 404"
+    },
+    {
+      "id": "NEG.ticket_preview",
+      "desc": "撤销后旧preview票据不可兑换",
+      "result": "PASS",
+      "detail": "HTTP 404"
+    },
+    {
+      "id": "NEG.pending_upload_put",
+      "desc": "撤销后旧未完成上传 PUT 被拒",
+      "result": "PASS",
+      "detail": "HTTP 404"
+    },
+    {
+      "id": "NEG.pending_upload_complete",
+      "desc": "撤销后旧未完成上传 complete 被拒",
+      "result": "PASS",
+      "detail": "HTTP 404"
+    },
+    {
+      "id": "NEG.disabled_login",
+      "desc": "停用账号登录被拒",
+      "result": "PASS",
+      "detail": "HTTP 403"
+    },
+    {
+      "id": "NEG.active_admin",
+      "desc": "合法活跃管理员仍可登录",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "NEG.active_admin_api",
+      "desc": "合法活跃管理员 /api/admin/overview=200",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "NEG.demoted_login",
+      "desc": "降权管理员新登录=200（角色不再为 admin）",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "NEG.demoted_admin_api",
+      "desc": "降权管理员 /api/admin/overview=403",
+      "result": "PASS",
+      "detail": "HTTP 403"
+    },
+    {
+      "id": "NEG.takedown",
+      "desc": "下架作品匿名访问=410",
+      "result": "PASS",
+      "detail": "HTTP 410"
+    },
+    {
+      "id": "NEG.private",
+      "desc": "转私作品匿名访问=404",
+      "result": "PASS",
+      "detail": "HTTP 404"
+    },
+    {
+      "id": "NEG.download_disabled",
+      "desc": "关下载作品 allow_download=false",
+      "result": "PASS",
+      "detail": "HTTP 200 allow_download=f"
+    },
+    {
+      "id": "NEG.version_withdrawn",
+      "desc": "版本 ver_seedridgev120 状态=withdrawn",
+      "result": "PASS",
+      "detail": "status=withdrawn"
+    },
+    {
+      "id": "NEG.version_quarantined",
+      "desc": "版本 ver_seedridgev130 状态=quarantined",
+      "result": "PASS",
+      "detail": "status=quarantined"
+    },
+    {
+      "id": "NEG.approval_cancel",
+      "desc": "旧待审批经 approval_cancel 后=denied（不复活）",
+      "result": "PASS",
+      "detail": "HTTP 200 status=denied"
+    },
+    {
+      "id": "NEG.approval_consumed_state",
+      "desc": "备份前已消费审批恢复/切流后仍=consumed 且 consumed_at 非空",
+      "result": "PASS",
+      "detail": "status=consumed consumed_at=present"
+    },
+    {
+      "id": "NEG.approval_consumed_reapprove",
+      "desc": "已消费审批再次 approve=409 approval_consumed（不复活可执行）",
+      "result": "FAIL",
+      "detail": "HTTP 409 code="
+    },
+    {
+      "id": "NEG.approval_consumed_deny",
+      "desc": "已消费审批再次 deny=409 approval_consumed（不改变终态）",
+      "result": "FAIL",
+      "detail": "HTTP 409 code="
+    },
+    {
+      "id": "NEG.approval_consumed_work_state",
+      "desc": "已消费审批对应作品保持公开（未重复执行/回退 pending）",
+      "result": "FAIL",
+      "detail": "HTTP 200 visibility=None"
+    },
+    {
+      "id": "NEG.published_unaffected",
+      "desc": "未治理的已发布公开作品匿名 200",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    }
+  ],
+  "pass": 22,
+  "fail": 3
+}

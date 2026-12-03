@@ -1,0 +1,57 @@
+
+### read audit-success-dca729beb5d5 rc=0 at=2026-12-03T12:01:31Z
+--sql--
+select count(*) from audit where action='issue.resolve' and target_id='iss_o0848c3mjfm1pu6vk2c0' and result='success'
+--out--
+1
+
+### read outbox-iss_o0848c3mjfm1pu6vk2c0 rc=0 at=2026-12-03T12:01:31Z
+--sql--
+select user_id, status, attempts, dedupe_key from notification_outbox where issue_id='iss_o0848c3mjfm1pu6vk2c0' and type='issue_closed' order by user_id
+--out--
+usr_seedadmin|sent|0|issue_closed:iss_o0848c3mjfm1pu6vk2c0:1796299291247212000
+usr_seedmingjing|sent|0|issue_closed:iss_o0848c3mjfm1pu6vk2c0:1796299291247212000
+
+### read audit-success-0ed4958150f6 rc=0 at=2026-12-03T12:01:31Z
+--sql--
+select count(*) from audit where action='issue.resolve' and target_id='iss_o0848c3mjfm1pu6vk2c0' and result='success'
+--out--
+1
+
+### read outbox-iss_o0848c3mjfm1pu6vk2c0 rc=0 at=2026-12-03T12:01:31Z
+--sql--
+select user_id, status, attempts, dedupe_key from notification_outbox where issue_id='iss_o0848c3mjfm1pu6vk2c0' and type='issue_closed' order by user_id
+--out--
+usr_seedadmin|sent|0|issue_closed:iss_o0848c3mjfm1pu6vk2c0:1796299291247212000
+usr_seedmingjing|sent|0|issue_closed:iss_o0848c3mjfm1pu6vk2c0:1796299291247212000
+
+### read audit-success-66ecb0be3277 rc=0 at=2026-12-03T12:01:31Z
+--sql--
+select count(*) from audit where action='issue.resolve' and target_id='iss_o0848c3mjfm1pu6vk2c0' and result='success'
+--out--
+1
+
+### read outbox-iss_o0848c3mjfm1pu6vk2c0 rc=0 at=2026-12-03T12:01:31Z
+--sql--
+select user_id, status, attempts, dedupe_key from notification_outbox where issue_id='iss_o0848c3mjfm1pu6vk2c0' and type='issue_closed' order by user_id
+--out--
+usr_seedadmin|sent|0|issue_closed:iss_o0848c3mjfm1pu6vk2c0:1796299291247212000
+usr_seedmingjing|sent|0|issue_closed:iss_o0848c3mjfm1pu6vk2c0:1796299291247212000
+
+### read work-facts-wk_aju3vi41r7fjcbm7esu0 rc=0 at=2026-12-03T12:01:31Z
+--sql--
+select visibility, coalesce(archived_at::text,''), moderation_state, coalesce(default_version_id,''), coalesce(latest_version_id,''), case when ever_public then '1' else '0' end from works where id='wk_aju3vi41r7fjcbm7esu0'
+--out--
+private||clear|ver_aoqeefi29sm2bubn8ac0|ver_aoqeefi29sm2bubn8ac0|1
+
+### read e3b-operation-facts rc=0 at=2026-12-03T12:01:31Z
+--sql--
+select coalesce(actor_id,''), coalesce(result::text,'') from operations where id='op_at2ub6pqhl6btgn5v88g'
+--out--
+usr_seedmingjing|{"status": "open", "objectId": "op_at2ub6pqhl6btgn5v88g"}
+
+### read e3b-issue-count rc=0 at=2026-12-03T12:01:32Z
+--sql--
+select count(*) from issues where work_id='wk_aju3vi41r7fjcbm7esu0'
+--out--
+1

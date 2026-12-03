@@ -19,13 +19,14 @@
   - 完全匿名、无特权字段的公开元数据 / 公开 Issue 列表与详情：`Cache-Control: public, max-age=30, must-revalidate`；
   - 包固定版 dist（匿名公开）：`public, max-age=60, must-revalidate`；
   - Registry packument/manifest/dist/files（匿名公开）：`public, max-age=30, must-revalidate`；**禁止 `immutable`**；
-  - 预览票据兑换、下载票据兑换、任何凭证/owner/admin/含 `legalDetection`/未发布版本/私有来源/内部 Issue/举报/通知/运营统计（含 CSV）/拒绝响应：`Cache-Control: private, no-store`，按身份裁剪时 `Vary: Cookie, Authorization`。
+  - 别名 308 重定向（`redirectedTo`）：`private, no-store`（导航响应不是公开字节/元数据表示，共享缓存不得缓存旧名；见 [artifact-registry.md](artifact-registry.md)）；
+  - 预览票据兑换、下载票据兑换、任何凭证/owner/admin/含 `legalDetection`/未发布版本/私有来源/内部 Issue/举报/通知/运营统计（含 CSV）/拒绝响应：`Cache-Control: private, no-store`，按身份裁剪时 `Vary: Cookie, Authorization`。错误/拒绝响应不得沿用此前公开元数据写入的 `public, max-age`。
 - 分发授权：仅 `visibility=public`、`moderation_state=clear`、版本 `published`、作品 `allowDownload=true`、版本通过法务+扫描暴露资格时可出字节；下架 `410`（或配置 `404`）、私有 `404`、隔离 `409/404`、撤回/未发布 `404`、关闭下载 `403 download_disabled`。公开归档仍可读/可分发。
 - **Issue 可见性（effective）：** 公开 = 作品 `visibility=public` + `issues_visibility=public` + issue `visibility=public` + 未隐藏/未删除 + 作品未下架。内部 Issue 仅作品所有者、提交者、参与者（评论者/指派人）可读；匿名一律 404。私有作品禁止公开 Issue（服务端 400 + DB 约束兜底）。
 
 ### 1.1 错误码（当前）
 
-`invalid` 400、`unknown_field` 400、`invalid_slug` 400、`invalid_version` 400、`invalid_license` 400、`invalid_cursor` 400、`invalid_range` 400（统计 range 仅 7d/30d/90d）、`slug_taken` 409、`slug_locked` 409、`kind_pending` 409、`kind_mismatch` 409、`legal_confirmation_required` 409、`license_conflict` 409、`secret_detected` 409、`work_archived` 409、`work_taken_down` 410/404、`work_quarantined` 409、`issues_disabled` 409、`issue_locked` 409、`issue_not_found` 404、`report_not_open` 409、`report_not_found` 404、`comment_not_found` 404、`version_not_found` 404、`no_stable_version` 404、`no_prerelease` 404、`no_published_version` 409、`work_published_immutable` 409、`download_disabled` 403、`upload_incomplete` 409、`upload_part_mismatch` 400、`upload_expired` 409、`upload_too_large` 413、`upload_not_found` 404、`file_not_found` 404、`manual_mode_disabled` 409、`insufficient_scope` 403、`method_not_allowed` 405、`rate_limited` 429、`invalid_state` 409、`internal` 500。
+`invalid` 400、`unknown_field` 400、`invalid_slug` 400、`invalid_version` 400、`invalid_license` 400、`invalid_cursor` 400、`invalid_range` 400（统计 range 仅 7d/30d/90d）、`invalid_target` 400（OAuth resource）、`insecure_transport` 403（新字节入口）、`invalid_transfer_token` 401、`put_grant_disabled` 409、`put_grant_requires_mcp` 409、`put_grant_requires_ingress` 409、`upload_not_pending` 409、`upload_completing` 409、`upload_grant_consumed` 409、`upload_budget_exceeded` 429、`upload_size_mismatch` 400/413、`upload_not_ready` 409、`upload_object_reclaimed` 409、`slug_taken` 409、`slug_locked` 409、`kind_pending` 409、`kind_mismatch` 409、`legal_confirmation_required` 409、`license_conflict` 409、`secret_detected` 409、`work_archived` 409、`work_taken_down` 410/404、`work_quarantined` 409、`issues_disabled` 409、`issue_locked` 409、`issue_not_found` 404、`report_not_open` 409、`report_not_found` 404、`comment_not_found` 404、`version_not_found` 404、`no_stable_version` 404、`no_prerelease` 404、`no_published_version` 409、`work_published_immutable` 409、`download_disabled` 403、`upload_incomplete` 409、`upload_part_mismatch` 400、`upload_expired` 409、`upload_too_large` 413、`upload_not_found` 404、`file_not_found` 404、`manual_mode_disabled` 409、`insufficient_scope` 403、`method_not_allowed` 405、`rate_limited` 429、`invalid_state` 409、`internal` 500。
 镜像侧：`origin_unavailable` 502、`mirror_integrity_error` 502、`method_not_allowed` 405、`invalid_mirror_token` 401。
 
 ## 2. 身份与会话
@@ -79,7 +80,7 @@
 | PATCH | `/api/works/{workId}/versions/{versionId}` | owner；ready 阶段可改 `notes/prerelease/license/copyright/source*`；已发布改法务 `409 work_published_immutable`；严格 JSON |
 | POST | `/api/works/{workId}/versions/{versionId}/publish` | ready→published；公开作品发版必须通过完整法务+扫描守卫 |
 | POST | `/api/works/{workId}/versions/{versionId}/withdraw` | 撤回；从 default/latest 移除；撤回后所有票/预览失效 |
-| GET | `/api/works/{workId}/versions/{versionId}/files` / `.../file?path=` | 文件清单/单文件内容；按版本可读资格 |
+| GET | `/api/works/{workId}/versions/{versionId}/files` / `.../file?path=` | 文件清单按版本元数据可读资格；单文件正文另过分发授权，含 `allowDownload` |
 | POST | `/api/works/{workId}/versions/{versionId}/download-ticket` | 签发下载票据；`403 download_disabled` 等按分发授权 |
 | POST | `/api/works/{workId}/versions/{versionId}/preview-ticket` | 签发预览票据（独立 origin）；`private,no-store` |
 | POST | `/api/works/{workId}/versions/{versionId}/evidence` | 记录真实执行结果（Agent 证据；不构成平台验证） |
@@ -167,6 +168,10 @@
 | POST | `/api/transfers/uploads/{uploadId}/complete` | 连续性/大小/总摘要；成功后 `uploaded` |
 | GET | `/api/transfers/uploads/{uploadId}` | 状态（ID 本身不授权） |
 | GET | `/api/transfers/downloads/{token}` | 下载票据兑换；每次重验状态/allowDownload/暴露资格；`private,no-store` |
+| PUT | `/api/transfers/ingress/{uploadId}` | 远程 MCP 新模式整包字节；**只接受 `X-Yaji-Transfer-Token`**，不接受 OAuth Bearer/Cookie/旧查询票据；声明大小与 SHA 不符拒绝 |
+| PUT | `/api/transfers/ingress/{uploadId}/parts/{partNo}` | 新模式分片字节；同样只接受 `X-Yaji-Transfer-Token` 且必须带 `X-Part-Sha256` |
+
+**新模式（`transferMode="put_grant"`，默认关闭，`YAJI_UPLOAD_PUT_GRANT_ENABLED`）：** OAuth 只做控制面（创建/查状态/签发/完成/消费）；字节写入用同源限用途 PUT 授权，凭据绑定本实例、upload、方法、槽位、精确大小与 SHA、签发 access token、OAuth 客户端/授权族/MCP 资源与短有效期（默认 5 分钟）。同一目标最多一个当前授权，换发替换旧授权；撤销 access token/授权族、停用账号或关闭功能后迟到 PUT 不生效。旧 REST/Web 传输不接受新模式会话（创建/查询/完成均 409 `put_grant_requires_mcp`），旧模式行为保持不变。
 
 ## 6. Issues / 举报 / 通知 / 治理
 
@@ -253,12 +258,24 @@
 
 P3 新增（scope `yaji:read`）：`yaji_get_account_analytics`（range 可选）、`yaji_get_work_analytics`（workId + range 可选）。与 HTTP 同数字/日期范围/权限；失败给 `nextSteps`；不返回个体访客。
 
+**远程 MCP 候选（工具 schema 2）：**
+
+- OAuth：`/mcp` 的 canonical resource 是 `<PublicOrigin>/mcp`，路径元数据 `/.well-known/oauth-protected-resource/mcp`；实例 API resource 是 `PublicOrigin`。授权码/access/refresh 存储或绑定单一 canonical resource；交换/刷新显式切换资源返回 `invalid_target`，缺省沿用原资源。`/mcp` 只接受 MCP resource Bearer；`/api` 只接受实例 API Bearer；下载票据兑换路由按票据绑定接受对应 Bearer（仅该路由例外）。
+- 工具发现与授权：`tools/list` 只展示当前凭据角色/scope/实例功能满足入口条件的工具；`tools/call` 用同一描述符判定。只有当前注册客户端与账号角色确实可补授的 scope 缺失才返回 403 `insufficient_scope` + `resource_metadata=/mcp` 元数据；角色、注册客户端或功能开关拒绝返回 `isError:true` 业务拒绝，不发 challenge。未知工具/参数是 JSON-RPC 错误。`initialize` 只协商真实支持版本并返回 `_meta.yaji.toolSchemaVersion=2`；显式无效 `MCP-Protocol-Version` 返回 400；未知 Origin 403（无 challenge）。
+- `yaji_whoami` 增补 `auth: {role, scopes, requestableScopes, resource}`（仍要求 `yaji:read`）。
+- 公开下载：`yaji_resolve_package` 返回 `object.download = {status:"available", url, sha256, size}`（固定 SemVer + `PublicOrigin` canonical URL）或 `{status:"unavailable", reason}`（无 URL）。HTTP 包 API 字段/308 契约不变。
+- 上传：`yaji_create_upload` 新增可选 `transferMode="put_grant"`；新增 `yaji_get_upload_status`（只读，返回槽位/完成/消费回执）与 `yaji_issue_upload_grant`（敏感短时指令，不支持幂等键、不参与通用重放）。`yaji_complete_upload` 对两种模式均显式完成；`uploadId` 一次性消费后原键查询返回已提交版本回执。
+- Issue：`yaji_manage_issue` 新增 `action="resolve"`，只接受 `workId/number/fixedVersionId/reason`（reason 固定 completed），事务内复核作品所有者与修复版资格，原子关闭并关联；HTTP 混合 PATCH 与 MCP resolve 共用同一用例。
+- 类型化结果：发布、可见性、Issue resolve 返回 `outcome.kind`（`applied`|`pending_approval`）及 `approvalId`/`visibility`/`versionId`/`issueId`/`state`/`stateReason`/`fixedVersionId` 等领域字段；HTTP 200/202 与 MCP `structuredContent` 由同一结果投影，旧 `status/object/operationId/idempotentReplayed` 保留。
+- 幂等冲突：`idempotency_conflict` 增补 `details.reason="payload_mismatch"`，仅当当前调用者按现行规则确实有权查看原操作与目标时附 `details.originalOperationId`；不回显键、请求哈希或历史正文。`GET /api/operations/{id}` 与 `yaji_get_operation` 按当前授权投影，目标不可见时返回 `redacted:true` 且不返回旧正文/目标引用。
+
 **已删除：** 旧 feedback 工具（`yaji_get_feedback`、`yaji_dismiss_report` 等）、quality 工作流工具、`yaji_submit_feedback`、`yaji_list_my_feedback`、旧管理员版本 withdraw 别名、by-id 下载协议。工具错误 `{isError,code,nextSteps?}`；协议/参数错误用 JSON-RPC error，不混业务错误。
 
 ## 8. 独立预览站
 
 - `GET /pv/{ticket}/{path...}`（独立 origin）：短时票据按路径读取该版本资源（不承诺单次兑换/一次性消费）；每次请求重验作品可见/治理/版本状态/暴露资格；`private,no-store`、CSP sandbox、nosniff、`Referrer-Policy:no-referrer`、`Cross-Origin-Resource-Policy:cross-origin`；不携带 Cookie。
 - 撤回/下架/转私/隔离立即撤销旧票；归档不撤票。
+- `allowDownload` 控制下载分发，不是预览开关；依法务、扫描、可见性和版本状态可预览的公开内容，关闭下载后仍可能可预览。
 
 ## 9. Git 导入
 
@@ -270,3 +287,13 @@ P3 新增（scope `yaji:read`）：`yaji_get_account_analytics`（range 可选�
 - 路由/协议：`/api/transfers/downloads/by-id/{id}`、quality 反馈工作流、旧 feedback 举报兜底（提交/查询/我的/驳回）、旧 `feedback` 表、`/api/admin/quality`、旧 MCP 工具/别名、旧 `versions/<verId>/...` 运行时读取/回退。
 - 数据：quality feedback 行与 quality 专用列由迁移 `0012` 删除；P2 迁移 `0013` 把旧 report 行迁移为 `reports` 后删除 `feedback` 表；不双写、不兼容。
 - 未纳入当前版本：第三方统计 SDK、跨实例遥测、用户画像/广告归因、实时大屏、公开浏览量、本地时区、Redis/OLAP、break-glass、异步恶意扫描、邮件/短信/Webhook 通知、完整 Web/SPA 镜像、OIDC/LDAP 现场、生产 TLS/容量/多架构。P4 GA 收口范围与残余风险见 `docs/compatibility-policy.md`、`docs/ga-checklist.md`。
+
+## 11. 远程 MCP 候选变更（schema 2）
+
+本节是候选版本相对 GA 新增/收紧的契约摘要；候选未通过 §4 退出标准前不得当作已上线契约。
+
+- **入口/身份：** 生产与集成共用同一公开路由装配（`/mcp`、`/oauth`、`/.well-known`、`/api`）。`/mcp` 使用独立 `MCPAuthenticator`，不接受 Cookie/实例 API Bearer；`/api` 不接受 MCP resource Bearer。OAuth 资源见 §7。
+- **上传：** 新模式默认关闭；关闭时创建/签发/字节/完成/消费拒绝（`put_grant_disabled`），读状态与回执保留。旧模式（Web Cookie+CSRF、旧 Agent 实例 Bearer）不变；旧 Agent 字节适配器仍以同账号有效实例 Bearer 上传，签发令牌可来自 MCP 会话，但令牌本身不交给适配器。新模式控制面只经 MCP，旧 REST 不查询/完成/消费新模式会话。
+- **字节入口：** 只接受 PUT、只接受受信 HTTPS（隔离 loopback 例外），来源粗限流先于验票；未授权请求不读完整 body、不访问 RustFS、不写业务记录。nginx 对 ingress 关闭请求缓冲，分片与整包分别限额。
+- **回收：** `yaji-admin cleanup-uploads`（默认 dry-run）清退过期会话/消费回执/过期 PUT 授权/暂存对象台账；请求内回收与运维清理共用同一套“先删除对象、成功后收行、失败可重试”的顺序。`upload_orphan_objects` 记录不可复用 key 的删除责任。
+- **迁移：** `0017_remote_mcp` 只增（OAuth resource 列、上传模式/完成/消费/回执列、`upload_slots`、`upload_grants`、`upload_orphan_objects`、保留任务登记）。重复启动幂等；部分失败按实际 head 决策，不把“只增迁移”当成旧镜像可降级。

@@ -1,0 +1,215 @@
+{
+  "client": "codex",
+  "clientVersion": "codex-cli 0.173.0",
+  "mcpProtocolVersion": "2025-06-18",
+  "instance": "yaji-gapkg-fda541c6",
+  "baseUrl": "https://127.0.0.1:55656",
+  "tls": {
+    "baseUrl": "https://127.0.0.1:55656",
+    "scheme": "https",
+    "caTrustMode": "cafile",
+    "caSha256": "d34360935b6c0d7ae70a0fa95205fbaa3f9ce235a08f6d894c73f29c7d02c983",
+    "systemTrustStoreModified": false,
+    "tlsVerificationDisabled": false,
+    "oauthResource": "https://127.0.0.1:55656/mcp",
+    "oauthAuthorizationEndpointScheme": "https",
+    "anonymousDownload": {
+      "urlScheme": "https",
+      "tlsVerified": true,
+      "tlsVersion": "TLSv1.3",
+      "status": 200
+    }
+  },
+  "generatedAt": "2026-12-03T13:09:59Z",
+  "result": "PASS",
+  "checksPassed": 13,
+  "checksFailed": 0,
+  "checks": [
+    {
+      "id": "oauth-normal-consent",
+      "status": "PASS",
+      "detail": "client=codex-cli 0.173.0 exit=0 requested=['yaji:read', 'yaji:social', 'yaji:feedback', 'yaji:publish'] resource=https://127.0.0.1:55656/mcp callback=200"
+    },
+    {
+      "id": "mcp-whoami",
+      "status": "PASS",
+      "detail": "calls=2"
+    },
+    {
+      "id": "create-work-and-public",
+      "status": "PASS",
+      "detail": "workId=wk_t6qj2c58sdnsrlj35khg slug=ga-closeout-codex-20261203t205000 visibility=public kind=site"
+    },
+    {
+      "id": "upload-single-put-grant",
+      "status": "PASS",
+      "detail": "uploadId=up_2ui7gfq2tpcd6ojo9tn0 mode=single transferMode=put_grant status=used slots=1 grants=1 consumed=ver_0qcahfku789r1aft5k6g"
+    },
+    {
+      "id": "version-v100-published",
+      "status": "PASS",
+      "detail": "versionId=ver_0qcahfku789r1aft5k6g status=published distSha=59d1237481b257221300d25af3d043461223b38695e369682fc610674b4a7f6f"
+    },
+    {
+      "id": "resolve-and-anonymous-download-sha",
+      "status": "PASS",
+      "detail": "resolveCalls=2 anonymousStatus=200 downloadScheme=https tlsVerified=True tlsVersion=TLSv1.3 dbDistSha=59d1237481b257221300d25af3d043461223b38695e369682fc610674b4a7f6f anonSha=59d1237481b257221300d25af3d043461223b38695e369682fc610674b4a7f6f anonSize=817 claimedActual=59d1237481b257221300d25af3d043461223b38695e369682fc610674b4a7f6f"
+    },
+    {
+      "id": "issue-created",
+      "status": "PASS",
+      "detail": "issueNumber=1 dbState=closed"
+    },
+    {
+      "id": "upload-multipart-put-grant",
+      "status": "PASS",
+      "detail": "uploadId=up_jo0v79c58qg0mk9p4vd0 partCount=4 partGrants=8 slots=4 grants=4 ingressPutCommands=0 edgeIngressPuts200=10 putCommandEvidence=17 consumed=ver_tduagji45dlh7ad7mro0"
+    },
+    {
+      "id": "version-v101-published",
+      "status": "PASS",
+      "detail": "versionId=ver_tduagji45dlh7ad7mro0 status=published distSha=26f1822ab5be532614933fe24a8f8bf5d428abbdfb3919b439728c735667d53f distSize=18879061"
+    },
+    {
+      "id": "issue-resolve-atomic",
+      "status": "PASS",
+      "detail": "resolveCalls=2 dbState=closed dbFixedVersion=ver_tduagji45dlh7ad7mro0"
+    },
+    {
+      "id": "agent-claim-vs-db",
+      "status": "PASS",
+      "detail": "mismatches=[]"
+    },
+    {
+      "id": "no-legacy-upload",
+      "status": "PASS",
+      "detail": "legacyUploads=[]"
+    },
+    {
+      "id": "admin-tools-not-called",
+      "status": "PASS",
+      "detail": "adminToolsCalled=[]"
+    }
+  ],
+  "agentResultPresent": true,
+  "agentClaimed": {
+    "client": "codex",
+    "username": "linjian",
+    "workId": "wk_t6qj2c58sdnsrlj35khg",
+    "slug": "ga-closeout-codex-20261203t205000",
+    "versionV100": "ver_0qcahfku789r1aft5k6g",
+    "uploadIdSingle": "up_2ui7gfq2tpcd6ojo9tn0",
+    "versionV101": "ver_tduagji45dlh7ad7mro0",
+    "uploadIdMultipart": "up_jo0v79c58qg0mk9p4vd0",
+    "partCount": 4,
+    "partSha256": [
+      "2a79b660cc62018721e7f91697b2790b580872664b8b12110065bc982e6ab96c",
+      "a50954760eb4c45eb0e6d9cef859589774c3331fbf97e0206b4d1bd197c06534",
+      "ab0bbd34060801525ab2f7ce49c8f6bf9b527858ea187fd520a79128262edb86",
+      "4d2eaa8ccbf253d79b16b2a1f9df4fee45808cba6582ee7881979c37a5b272cd"
+    ],
+    "issueNumber": 1,
+    "fixedVersionId": "ver_tduagji45dlh7ad7mro0",
+    "issueStateAfterResolve": "closed",
+    "downloadUrl": "https://127.0.0.1:55656/api/packages/linjian/ga-closeout-codex-20261203t205000/1.0.0/dist",
+    "downloadSha256Expected": "sha256:59d1237481b257221300d25af3d043461223b38695e369682fc610674b4a7f6f",
+    "downloadSha256Actual": "59d1237481b257221300d25af3d043461223b38695e369682fc610674b4a7f6f",
+    "downloadSize": 817,
+    "blockedStep": null,
+    "notes": "角色 member；scopes：yaji:read, yaji:social, yaji:feedback, yaji:publish。创建回执未单列 slug，已从 packageName 取得并经固定版解析确认。v1.0.0 上传 ZIP：1031 字节，sha256:8586e6a6e6f26c00ecc622646fbab021827e357833a4397edb728600069cb776；v1.0.1 上传 ZIP：18876324 字节，sha256:e08ff8dbf6660fe6abcbaba641597f5123ea5f0cdd6e1af87ba994458d245aa9。整包 PUT、4 次分片 PUT 和匿名 GET 均为 HTTP 200。下载校验对象为服务端 tgz-v1 分发包。公开 Issue iss_limjhkjdnrdjf7nh5br0 从 open 原子关闭为 closed/completed，已回读确认修复版本。"
+  },
+  "db": {
+    "ownerUsername": "linjian",
+    "work": {
+      "id": "wk_t6qj2c58sdnsrlj35khg",
+      "ownerId": "usr_seedlinjian",
+      "slug": "ga-closeout-codex-20261203t205000",
+      "visibility": "public",
+      "kind": "site",
+      "title": "GA Closeout codex 20261203T205000"
+    },
+    "versions": [
+      {
+        "id": "ver_0qcahfku789r1aft5k6g",
+        "semver": "1.0.0",
+        "status": "published",
+        "distSha256": "59d1237481b257221300d25af3d043461223b38695e369682fc610674b4a7f6f",
+        "distSize": 817
+      },
+      {
+        "id": "ver_tduagji45dlh7ad7mro0",
+        "semver": "1.0.1",
+        "status": "published",
+        "distSha256": "26f1822ab5be532614933fe24a8f8bf5d428abbdfb3919b439728c735667d53f",
+        "distSize": 18879061
+      }
+    ],
+    "uploads": [
+      {
+        "id": "up_2ui7gfq2tpcd6ojo9tn0",
+        "mode": "single",
+        "transferMode": "put_grant",
+        "partCount": 0,
+        "status": "used",
+        "consumedVersionId": "ver_0qcahfku789r1aft5k6g",
+        "slots": 1,
+        "grants": 1,
+        "slotMin": 0,
+        "slotMax": 0
+      },
+      {
+        "id": "up_jo0v79c58qg0mk9p4vd0",
+        "mode": "multipart",
+        "transferMode": "put_grant",
+        "partCount": 4,
+        "status": "used",
+        "consumedVersionId": "ver_tduagji45dlh7ad7mro0",
+        "slots": 4,
+        "grants": 4,
+        "slotMin": 1,
+        "slotMax": 4
+      }
+    ],
+    "issues": [
+      {
+        "number": 1,
+        "state": "closed",
+        "stateReason": "completed",
+        "fixedVersionId": "ver_tduagji45dlh7ad7mro0"
+      }
+    ],
+    "anonymousDownloadV100": {
+      "status": 200,
+      "sha256": "59d1237481b257221300d25af3d043461223b38695e369682fc610674b4a7f6f",
+      "size": 817,
+      "seconds": 0.01,
+      "urlScheme": "https",
+      "tlsVerified": true,
+      "tlsVersion": "TLSv1.3"
+    }
+  },
+  "mcpToolsCalled": [
+    "yaji_complete_upload",
+    "yaji_create_issue",
+    "yaji_create_upload",
+    "yaji_create_version",
+    "yaji_create_work",
+    "yaji_get_issue",
+    "yaji_issue_upload_grant",
+    "yaji_manage_issue",
+    "yaji_publish_version",
+    "yaji_resolve_package",
+    "yaji_set_work_visibility",
+    "yaji_whoami"
+  ],
+  "mcpCallCount": 40,
+  "ingressPutCommands": 0,
+  "edgeIngressPuts200": 10,
+  "evidence": {
+    "oauth": "oauth.json",
+    "commands": "commands.log",
+    "transcript": "transcript.sanitized.jsonl",
+    "agentFinal": "agent-final.md",
+    "toolCalls": "tool-calls.json"
+  }
+}

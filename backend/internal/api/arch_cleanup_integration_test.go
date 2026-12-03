@@ -12,7 +12,7 @@ func TestArchMCPDownloadTicketTokenURLOnly(t *testing.T) {
 	e := getEnv(t)
 	fx := setupRegistrySecurityFixture(t, e, "Arch MCP 下载票 token URL")
 	const cb = "http://127.0.0.1:53682/callback"
-	token, _, _ := oauthFlowScope(t, fx.owner, cb, "yaji:read yaji:social yaji:publish")
+	token, _, _ := oauthFlowMCP(t, fx.owner, cb, "yaji:read yaji:social yaji:publish")
 	bad, out := mcpCallTool(t, e.origin, token, "yaji_create_download_ticket", map[string]any{
 		"workId": fx.workID, "versionId": fx.versionID,
 	}, "arch-ticket-url-1")

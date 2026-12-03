@@ -1,0 +1,8 @@
+
+## objects objects-before-kill prefix=tmp/uploads/up_g3581o7nu04pb2otg0t0/ rc=0
+tmp/uploads/up_g3581o7nu04pb2otg0t0/slot-single-000000-obj_eto3a3s8pdbt7bkqjgt0 118
+object-sha before-kill key=tmp/uploads/up_g3581o7nu04pb2otg0t0/slot-single-000000-obj_eto3a3s8pdbt7bkqjgt0 head=200 sha256=2b96e920bdb4d4dfb1eb5586d70301577c7a8fdec2e4f17b1098ffd6bc85b0f0 expected=2b96e920bdb4d4dfb1eb5586d70301577c7a8fdec2e4f17b1098ffd6bc85b0f0 match=1
+object-sha after-restart key=tmp/uploads/up_g3581o7nu04pb2otg0t0/slot-single-000000-obj_eto3a3s8pdbt7bkqjgt0 head=200 sha256=2b96e920bdb4d4dfb1eb5586d70301577c7a8fdec2e4f17b1098ffd6bc85b0f0 expected=2b96e920bdb4d4dfb1eb5586d70301577c7a8fdec2e4f17b1098ffd6bc85b0f0 match=1
+
+## objects objects-after-consume prefix=tmp/uploads/up_g3581o7nu04pb2otg0t0/ rc=0
+

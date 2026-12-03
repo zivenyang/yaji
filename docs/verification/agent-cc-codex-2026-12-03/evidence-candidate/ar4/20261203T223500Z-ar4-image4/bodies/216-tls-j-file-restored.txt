@@ -1,0 +1,5 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>步道</title>
+<link rel="stylesheet" href="./assets/style.css"></head>
+<body><main><h1>步道</h1><p id="meta">正在读取包内资源…</p><canvas id="trail" width="720" height="360"></canvas></main>
+<script src="./assets/app.js"></script></body></html>

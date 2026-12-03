@@ -1,0 +1,24 @@
+stackMode=package
+packageDir=/Users/yangziwen/workspace/git/zivenyang/yaji/dist/yaji-release-0.2.0-rc2.20261203-arm64
+packageVersion=0.2.0-rc2.20261203
+packageArch=linux/arm64
+packageArchive=/Users/yangziwen/workspace/git/zivenyang/yaji/dist/yaji-release-0.2.0-rc2.20261203-arm64.tar.gz
+packageArchiveSha256=f9f0d4f5ad81ea6def32b1df3677ae8b294c00ab66a0c9a436902cfb0abac4af
+packageGitCommit=acee7b8e1cce692f7e7c537a6bbf78689f88fbfa
+packageGitDirty=0
+composeProject=yaji-gapkg-00ce6034
+tlsOrigin=https://127.0.0.1:51318
+tlsCaSha256=16867e275a285e32fb61f44fc18fd2f316b1aee49a1ca89802685968ffe0ff88
+tlsVerification=curl --cacert / python SSL_CERT_FILE（未关闭证书校验）
+migrationHead=19
+dbContainer=yaji-gapkg-00ce6034-postgres-1
+appContainer=yaji-gapkg-00ce6034-app-1
+appImageId=sha256:9c9015112f89d4c0dbfc114d157c2edcc23bf767613cbbf4d0d73a572e4f7cb8
+appImageDigest=missing
+frontendImageId=sha256:805dabc44dcd79ef2c85a2c5bf330fc25973bd84959a221df41f8aad523e7100
+imagesManifestBegin
+  yaji-app:0.2.0-rc2.20261203	sha256:9c9015112f89d4c0dbfc114d157c2edcc23bf767613cbbf4d0d73a572e4f7cb8	-	linux/arm64	yaji-app
+  yaji-frontend:0.2.0-rc2.20261203	sha256:805dabc44dcd79ef2c85a2c5bf330fc25973bd84959a221df41f8aad523e7100	-	linux/arm64	yaji-frontend
+  postgres:16-alpine@sha256:f4610795587492cd4fb887c2dc3de301b813278bb6f616992061141b5f15ac36	sha256:c54a696c68013b2f8f42f479e00a2b6ad24c5ef10ee31cdfb8972cec3dad7eb7	postgres@sha256:f4610795587492cd4fb887c2dc3de301b813278bb6f616992061141b5f15ac36	linux/arm64	runtime-db
+  rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c	sha256:76e467ade73b068c8ff814d870c37e6e4d704c95f9b40e7edca4d0ef06d458c1	rustfs/rustfs@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c	linux/arm64	runtime-object-store
+imagesManifestEnd

@@ -1,0 +1,22 @@
+# AR-3 验证命令与退出码（run 20261203T123205Z，HEAD dd3d6ae，分支 candidate/remote-mcp-20261203）
+# 时间：2026-12-03T12:35:16Z UTC
+
+## 本轮实际复跑（最终工作树）
+受影响包 gofmt（无输出=已格式化） | exit=0 | bash -c out=$(gofmt -l ./internal/api ./internal/uploadgc ./internal/stats ./cmd/yaji-admin ./cmd/yajid); [ -z "$out" ]
+受影响包 go vet | exit=0 | go vet ./internal/api ./internal/uploadgc ./internal/stats ./cmd/yaji-admin ./cmd/yajid ./internal/app
+全量构建 | exit=0 | go build ./...
+单元测试（禁用集成；含 0018/0019 迁移 head 校验） | exit=0 | env YAJI_DISABLE_INTEGRATION=1 go test ./... -count=1
+架构守卫 + 契约 golden（migrations/migration_head/error_codes） | exit=0 | env YAJI_DISABLE_INTEGRATION=1 go test ./internal/architecture ./internal/contracttest -count=1
+
+## 隔离 PG/RustFS 集成（scripts/test-integration.sh，YAJI_TEST_ISOLATION=1；新 run ID，未覆盖旧证据）
+YAJI_TEST_ISOLATION=1 YAJI_TEST_PATTERN='TestUploadReclaim' YAJI_TEST_SKIP_LOG_CHECK=1 YAJI_TEST_RUN_ID=ar3-postfix2-20261203T122010Z bash scripts/test-integration.sh | exit=0 | 8 tests PASS；证据 docs/verification/p1-remediation/integration-runs/ar3-postfix2-20261203T122010Z/
+YAJI_TEST_ISOLATION=1 YAJI_TEST_PATTERN='TestAgentAuthenticatedTransfer|TestIngress|TestP1MCPUploadTools|TestP1MultipartUpload|TestP1Upload|TestP1_18ConsumedUpload|TestPutGrant|TestRecoverableUpload|TestS01SingleUploadLimit|TestTransferMode|TestUploadReclaim|TestCleanupSkipsLiveStagedObject|TestCompleteStaleClaimRecovery' YAJI_TEST_SKIP_LOG_CHECK=1 YAJI_TEST_RUN_ID=ar3-uploadreg-20261203T122240Z bash scripts/test-integration.sh | exit=0 | 上传/传输回归全部 PASS；证据 docs/verification/p1-remediation/integration-runs/ar3-uploadreg-20261203T122240Z/
+# 修复前有效性证明（临时旧实现开关 YAJI_AR3_LEGACY_REGISTRATION=1，验证后已从工作树移除）：
+YAJI_TEST_ISOLATION=1 YAJI_TEST_PATTERN='TestUploadReclaim' YAJI_TEST_SKIP_LOG_CHECK=1 YAJI_TEST_RUN_ID=ar3-prefix-legacy3-20261203T115903Z YAJI_AR3_LEGACY_REGISTRATION=1 bash scripts/test-integration.sh | exit=1 | 预期失败 2 项（迟到写入 200 而非 409）；证据 docs/verification/p1-remediation/integration-runs/ar3-prefix-legacy3-20261203T115903Z/
+
+## 容量/故障聚焦子集（隔离 compose project；新 run ID）
+bash scripts/capacity-ar3.sh --run-id ar3-cap-final4-20261203T123205Z --focus reclaim --soak-seconds 25 | exit=0 | OVERALL=PASS（含 NOTE） PASS=26 NOTE=14 FAIL=0；清理 0 残留；凭据扫描 0；证据 docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/capacity/ar3-cap-final4-20261203T123205Z/
+
+## 说明
+- 所有隔离资源（compose project/容器/网络/卷、宿主 yajid、随机端口）在 run 结束时清理并核对 0 残留。
+- 未使用 --skip-verify；SKIP/NOTE 一律不写 PASS；未改 dist/ 与既有 evidence 目录。

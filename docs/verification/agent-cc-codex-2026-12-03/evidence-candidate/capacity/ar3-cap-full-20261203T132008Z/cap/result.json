@@ -1,0 +1,76 @@
+{
+  "startedAt": "2026-12-03T13:52:36Z",
+  "mode": "cap",
+  "checks": {},
+  "budgetBoundary": {
+    "variant": "env=2GiB 期望钳到上限 1GiB",
+    "tenCreates": [
+      {
+        "ok": true,
+        "code": ""
+      },
+      {
+        "ok": true,
+        "code": ""
+      },
+      {
+        "ok": true,
+        "code": ""
+      },
+      {
+        "ok": true,
+        "code": ""
+      },
+      {
+        "ok": true,
+        "code": ""
+      },
+      {
+        "ok": true,
+        "code": ""
+      },
+      {
+        "ok": true,
+        "code": ""
+      },
+      {
+        "ok": true,
+        "code": ""
+      },
+      {
+        "ok": true,
+        "code": ""
+      },
+      {
+        "ok": true,
+        "code": ""
+      }
+    ],
+    "successCount": 10,
+    "eleventh": {
+      "ok": false,
+      "code": "upload_budget_exceeded",
+      "limitBytes": null
+    },
+    "state": {
+      "active": 10,
+      "bytes": 1048576000
+    }
+  },
+  "latency": {},
+  "gitSha": "acee7b8e1cce692f7e7c537a6bbf78689f88fbfa",
+  "worktreeDiffSha": "1624fb52d08a421cbc0957aa37256d1aaf7a03438418efce2369e8e57aa2a733",
+  "worktreeProductDiffSha": "1624fb52d08a421cbc0957aa37256d1aaf7a03438418efce2369e8e57aa2a733",
+  "worktreeTestScriptsDiffSha": "1f87e043bcf3347be37c333296f2afe6fd4fc72cc7deb862578fc554a32fceb8",
+  "yajidBinarySha256": "",
+  "baseUrl": "http://127.0.0.1:62365",
+  "instanceId": "yaji-p4-capcap-f5d554c3",
+  "samplingLimits": {
+    "yajid": "host process sampled via ps/lsof (not docker stats); RSS/CPU 1s，线程数/临时文件/FD 每 5s",
+    "goroutines": "进程未暴露 pprof，未直接采样 goroutine；threads 仅作 OS 线程近似，不作 PASS 依据",
+    "pg": "pg_stat_activity 计数（含采样 psql 自身），约每 1s",
+    "dockerStats": "PG/RustFS 容器每约 4s 一次 --no-stream 采样，CPU/内存为瞬时值",
+    "objectIO": "以 RustFS 容器 NetIO/BlockIO 增量近似对象 I/O，无对象级计数器",
+    "tmpDisk": "读取 yajid 打开的本机临时文件数与 /tmp 可用空间；put_grant 路径不落本机临时文件（代码事实）"
+  }
+}

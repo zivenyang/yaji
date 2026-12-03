@@ -1,0 +1,2 @@
+scannedFiles=61 knownSecretValues=4 redactedFiles=0 residualHits=0
+RESULT=PASS

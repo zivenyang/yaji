@@ -1,0 +1,1 @@
+{"authorization_servers":["https://127.0.0.1:62612"],"bearer_methods_supported":["header"],"resource":"https://127.0.0.1:62612/mcp","resource_documentation":"https://127.0.0.1:62612/docs/agent-connect.md","scopes_supported":["yaji:read","yaji:social","yaji:feedback","yaji:publish","yaji:admin"]}

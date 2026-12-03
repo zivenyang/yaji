@@ -24,8 +24,8 @@ cd backend && YAJI_ARCH_STRICT_ROUTES=1 go test ./internal/architecture -count=1
 
 ## 1. 数据库迁移链（DB migration head）
 
-- **head：** `0016_p4_retention.sql`（version `16`）。
-- **文件数：** 16（0001–0016，从 0001 连续递增；P4 新迁移从 0016 起）。
+- **head：** `0017_remote_mcp.sql`（version `17`；候选远程 MCP 只增迁移）。
+- **文件数：** 17（0001–0017，从 0001 连续递增；候选新迁移从 0017 起）。
 - **禁止重写 0001–0015**：contracttest 对每个迁移文件记录 SHA-256（`testdata/migrations.golden`）；任何字节改动都会失败。
 - 迁移执行：`db.Migrate`（advisory lock `77802131`，单文件事务，失败不写 `schema_migrations`）；P4 迁移器增强由 data-ops 负责。
 
@@ -47,6 +47,7 @@ cd backend && YAJI_ARCH_STRICT_ROUTES=1 go test ./internal/architecture -count=1
 | 0014 | `0014_p3_analytics.sql` |
 | 0015 | `0015_p3_remediation.sql` |
 | 0016 | `0016_p4_retention.sql` |
+| 0017 | `0017_remote_mcp.sql`（OAuth resource、上传模式/完成/消费、upload_slots、upload_grants、upload_orphan_objects） |
 
 ## 2. HTTP 路由（主站 + 预览 + 镜像）
 
@@ -70,6 +71,8 @@ POST /api/transfers/uploads
 POST /api/transfers/uploads/{uploadId}/complete
 PUT /api/transfers/uploads/{uploadId}
 PUT /api/transfers/uploads/{uploadId}/parts/{partNo}
+PUT /api/transfers/ingress/{uploadId}
+PUT /api/transfers/ingress/{uploadId}/parts/{partNo}
 ```
 
 ### 2.3 作品/版本/发现/用户空间
@@ -243,6 +246,8 @@ comment_not_found  download_disabled  file_not_found  insufficient_scope  intern
 
 ### 3.2 运行期其余错误码（MCP 工具错误、内部映射、领域/扫描码；同属冻结词汇表）
 
+**候选新增（0017/远程 MCP）：** `invalid_target`、`insecure_transport`、`invalid_transfer_token`、`put_grant_disabled`、`put_grant_requires_mcp`、`put_grant_requires_ingress`、`upload_not_pending`、`upload_completing`、`upload_grant_consumed`、`upload_budget_exceeded`、`upload_size_mismatch`、`upload_not_ready`、`origin_not_allowed`、`unsupported_protocol_version`。
+
 契约测试从运行时源码提取全部错误码字面量并逐字比对；新增错误码必须更新 golden，且 MCP `errorNextSteps` 覆盖（`TestP1MCPToolContract`）。
 
 ```text
@@ -338,11 +343,13 @@ yaji_submit_report
 yaji_update_issue
 ```
 
-### `yaji:publish`（23 个）
+### `yaji:publish`（25 个）
 
 ```text
 yaji_archive_work
 yaji_complete_upload
+yaji_get_upload_status
+yaji_issue_upload_grant
 yaji_create_upload
 yaji_create_version
 yaji_create_work
@@ -509,6 +516,17 @@ YAJI_ANALYTICS_INTERVAL
 YAJI_ANALYTICS_LOOKBACK_DAYS
 ```
 
+### 远程 MCP 候选（schema 2）
+
+```text
+YAJI_MCP_ALLOWED_ORIGINS
+YAJI_UPLOAD_COMPLETION_LEASE
+YAJI_UPLOAD_GRANT_TTL
+YAJI_UPLOAD_MAX_ACTIVE_BYTES_PER_OWNER
+YAJI_UPLOAD_PUT_GRANT_ENABLED
+YAJI_UPLOAD_STATE_TTL
+```
+
 ### 限流
 
 ```text
@@ -564,6 +582,8 @@ retention_job_state (0016): job(notifications|audit|tickets|uploads), status(idl
 守卫：`TestLegacyContractZeroOccurrences`（contracttest）+ `TestLegacyRoutesAndFieldsRemoved`（architecture）。负控/迁移/legacy 工具除外，并在 golden 中显式登记。
 
 ## 9. P4 安全/可观测新增契约面（不属于旧契约兼容范围）
+
+**候选（远程 MCP schema 2）补充：** `/mcp` 路径级 protected-resource 元数据（resource=PublicOrigin/mcp）；工具发现按凭据过滤、仅可补授 scope 发 challenge；发布/可见性/Issue resolve 的类型化 `outcome`；`idempotency_conflict.details.reason=payload_mismatch` 与受权 `originalOperationId`；操作查询/重放按当前目标事实投影（`redacted`）；`yaji-admin cleanup-uploads` 清退命令与 `upload_orphan_objects` 责任台账。候选退出标准与证据见 `docs/verification/agent-cc-codex-2026-12-03/`。
 
 - `GET /healthz` 扩展：DB ping / S3 探针 / analytics worker / mirror / migration 摘要；200/503 规则见 `docs/observability.md`。
 - 限流：429 `rate_limited` + `Retry-After`（`YAJI_RATE_LIMIT_*` 可配置；现有错误码复用，不新增契约码）。

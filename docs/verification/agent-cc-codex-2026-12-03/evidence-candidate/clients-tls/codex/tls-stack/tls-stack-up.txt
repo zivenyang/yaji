@@ -1,0 +1,5 @@
+upAt=2026-12-03T06:49:18Z
+tlsOrigin=https://127.0.0.1:55437
+project=yaji-mcp-tls-verify-8578628c
+runId=a6tls-codex-20261203T064855Z
+stateFile=/tmp/yaji-mcp-tls/a6tls-codex-20261203T064855Z/state.env

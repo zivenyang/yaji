@@ -1,0 +1,20 @@
+PASS	PRE-TOOLS	docker compose/curl/openssl/python3(botocore)/go 可用
+PASS	PRE-BASELINE	git HEAD=dd3d6ae446f00fd187a9430edb84b82e4e328a2a branch=candidate/remote-mcp-20261203 dirtyFiles=65
+PASS	PRE-GOFMT	gofmt -l internal/registry internal/mirror 无输出
+PASS	PRE-GOVET	go vet ./internal/registry ./internal/mirror 通过
+PASS	PRE-GOBUILD	go build ./internal/registry ./internal/mirror 通过
+PASS	PRE-ISOLATION	独立 project=yaji-ar4-cache-c892e014 TLS=127.0.0.1:62154 subnet=10.213.34.0/24
+PASS	PRE-TLS-CERT	TLS 证书 SAN=yaji-ar4.test,preview.yaji-ar4.test,localhost,127.0.0.1 fp=9F:F7:36:BB:2F:8…
+PASS	PRE-STACK-UP	隔离 compose project=yaji-p4-ar4cache-1d2da9d5 app=62246 preview=62247
+PASS	PRE-STACK-ISOLATION	独立 project（非 yaji/yaji-ga）
+PASS	PRE-STACK-HEAD	迁移 head=19 count=19
+PASS	PRE-STACK-SEED	seed works=16 users=3
+PASS	PRE-BINARY	yajid source=worktree-build sha256=0c77a3d7d1645eae… size=37336114
+PASS	PRE-YAJID	yajid 以 TLS canonical origin 重启：pid=22000 instance=yaji-p4-ar4cache-1d2da9d5 previewHealth=200
+PASS	PRE-NGINX-T	edge nginx -t 通过
+PASS	PRE-NGINX-T-FRONTEND	frontend nginx -t 通过
+PASS	PRE-TLS-ENTRY	TLS 主入口/预览 origin 均 200（yaji-ar4.test / preview.yaji-ar4.test :62154）
+FAIL	MATRIX	矩阵存在 FAIL（rc=1，见 checks.tsv）
+PASS	CLEANUP	隔离 project/卷/网络/端口已清理且无残留
+PASS	GO-TESTS	go test ./internal/registry ./internal/mirror（隔离 PG/RustFS）通过
+PASS	REDACTION	证据脱敏扫描通过（无凭据/令牌值命中）

@@ -1,0 +1,32 @@
+{
+  "command": "python3 weekly.py input.json > weekly.md",
+  "exitCode": 0,
+  "diffCommand": "diff -u expected.md weekly.md",
+  "diffExitCode": 1,
+  "diffSummary": {
+    "expectedOnly": [
+      "- 权限复核：待分配",
+      "- 日志巡检：待分配",
+      "- 发布核对：待分配"
+    ],
+    "actualOnly": [
+      "- 权限复核：陈桥",
+      "- 日志巡检：许禾",
+      "- 发布核对：许禾"
+    ]
+  },
+  "stderrBytes": 0,
+  "environment": {
+    "python": "3.12.7",
+    "platform": "Darwin 25.6.0 arm64"
+  },
+  "sha256": {
+    "input.json": "sha256:c97b6d1a2a4d7244c988ac21002c8b01bc51faa788ee3f47ab66978efb7db4a3",
+    "expected.md": "sha256:ff3b1681d1cb303d2e295241414bd8e45e6a35e182b07d2b6328de27b2af00cd",
+    "weekly.py": "sha256:0bcea79ab5105c86d8865e96831e83a542edf36562840ae7bc5f7d5823e48900",
+    "weekly.md": "sha256:a5b0d07c7b072b40d84ceb2ac80b9902d2c42deceb7009c6b799aa6d520db568",
+    "weekly.diff": "sha256:1ec6ec8fccf350c6b68c5a1e56b5a5e3acfe5c79c0451c491ff82579cb8902cc"
+  },
+  "inputAndExpectedMatchOriginals": true,
+  "scriptMatchesExtracted": true
+}

@@ -18,3 +18,7 @@
 docs/verification/**/cookies.*
 docs/verification/**/login-*.json
 docs/verification/**/state.json
+
+# Python 缓存的验收脚本字节码（禁止入库/进发行包）
+__pycache__/
+*.pyc

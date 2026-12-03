@@ -1,0 +1,5 @@
+role=capcap project=yaji-p4-capcap-6973e7e3 baseUrl=http://127.0.0.1:64827 instance=yaji-p4-capcap-6973e7e3
+pgContainer=yaji-p4-capcap-6973e7e3-postgres-1 s3Container=yaji-p4-capcap-6973e7e3-rustfs-1 appPort=64827 previewPort=64828
+migrationHead=17 users=3 works=16
+budgetEnv=YAJI_UPLOAD_MAX_ACTIVE_BYTES_PER_OWNER=2147483648
+productTreeDiffSha=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

@@ -1,0 +1,15 @@
+cleanedAt=2026-12-03T06:35:22Z
+runId=a6tls-cc-20261203T062503Z
+project=yaji-mcp-tls-verify-ceb1fcf8
+gaProject=yaji-p4-tls-17043361
+composeDownRc=0
+gaDownRc=0
+residualContainers=0
+residualNetworks=0
+residualVolumes=0
+gaResidualContainers=0
+gaResidualNetworks=0
+gaResidualVolumes=0
+tlsPortReleased=1
+privateKeysRemoved=1
+result=PASS

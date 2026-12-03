@@ -24,6 +24,7 @@ import (
 	"yaji/internal/ids"
 	"yaji/internal/ldap"
 	"yaji/internal/model"
+	"yaji/internal/notifications"
 	"yaji/internal/policy"
 	"yaji/internal/registry"
 	"yaji/internal/storage"
@@ -57,6 +58,7 @@ type Server struct {
 // New 构造 Server。调用方需先完成迁移与 bucket 初始化。
 func New(cfg *config.Config, store *db.Store, blob storage.Store) *Server {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	normalizeRuntimeConfig(cfg)
 	s := &Server{Cfg: cfg, Store: store, Blob: blob, Auth: auth.New(store, cfg), mux: http.NewServeMux(), logger: logger,
 		webRoot: resolveWebRoot(cfg.WebDist), startedAt: time.Now().UTC()}
 	if cfg.LDAPEnabled {
@@ -81,6 +83,32 @@ func New(cfg *config.Config, store *db.Store, blob storage.Store) *Server {
 	s.routes()
 	s.handler = s.middleware(s.mux)
 	return s
+}
+
+// normalizeRuntimeConfig 为直接构造 Config 的嵌入式/测试调用补齐有安全默认值的
+// 运行时字段；生产 Load 已校验，这里只做幂等兜底，不改变显式配置。
+func normalizeRuntimeConfig(cfg *config.Config) {
+	if cfg == nil {
+		return
+	}
+	if cfg.UploadGrantTTL <= 0 {
+		cfg.UploadGrantTTL = 5 * time.Minute
+	}
+	if cfg.UploadCompletionLease <= 0 {
+		cfg.UploadCompletionLease = 2 * time.Minute
+	}
+	if cfg.UploadStateTTL <= 0 {
+		cfg.UploadStateTTL = 24 * time.Hour
+	}
+	if cfg.UploadMaxActiveBytesPerOwner <= 0 {
+		cfg.UploadMaxActiveBytesPerOwner = 256 << 20
+	}
+	if strings.TrimSpace(cfg.MCPResource) == "" {
+		cfg.MCPResource = strings.TrimRight(cfg.PublicOrigin, "/") + "/mcp"
+	}
+	if len(cfg.MCPAllowedOrigins) == 0 && cfg.PublicOrigin != "" {
+		cfg.MCPAllowedOrigins = []string{strings.TrimRight(cfg.PublicOrigin, "/")}
+	}
 }
 
 func (s *Server) Handler() http.Handler { return s.handler }
@@ -157,6 +185,9 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/transfers/uploads/{uploadId}/complete", s.handleCompleteUpload)
 	m.HandleFunc("GET /api/transfers/uploads/{uploadId}", s.handleUploadStatus)
 	m.HandleFunc("GET /api/transfers/downloads/{token}", s.handleDownload)
+	// 远程 MCP 新字节入口：只接受 X-Yaji-Transfer-Token；不进入通用认证/操作/幂等中间件。
+	m.HandleFunc("PUT /api/transfers/ingress/{uploadId}", s.handleIngressPutUpload)
+	m.HandleFunc("PUT /api/transfers/ingress/{uploadId}/parts/{partNo}", s.handleIngressPutPart)
 
 	// P2 Issues（docs/api-contract.md §6.1）：公开匿名只读、内部 404、写走 policy。
 	m.HandleFunc("GET /api/works/{workId}/issues", s.handleListIssues)
@@ -296,7 +327,11 @@ func (w *statusWriter) Flush() {
 }
 
 func (s *Server) middleware(next http.Handler) http.Handler {
-	// 幂等在操作记录之外：业务、审计、操作和幂等响应共用事务；重放不创建操作。
+	// 顺序遵循“先准入、后占资源”：
+	//   requestID/安全头/recover/访问日志 → 来源粗限流 → 认证 → 幂等 → 操作记录
+	//   → 上传提交后回收 → handler。
+	// 认证必须先于幂等/操作：拒绝的请求不得先读完整 body 或写业务/操作记录。
+	// 字节入口（旧 PUT 与新 ingress）不经过通用写操作和幂等中间件，只做专用准入。
 	h := next
 	h = s.operationMiddleware(h)
 	h = s.idempotencyMiddleware(h)
@@ -307,7 +342,46 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 	h = s.recoverMiddleware(h)
 	h = s.requestIDMiddleware(h)
 	h = s.securityHeadersMiddleware(h)
-	return h
+
+	ingress := next
+	ingress = s.recoverMiddleware(ingress)
+	ingress = s.requestIDMiddleware(ingress)
+	ingress = s.securityHeadersMiddleware(ingress)
+	ingress = s.ingressAdmissionMiddleware(ingress)
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isTransferIngressPath(r.URL.Path) {
+			ingress.ServeHTTP(w, r)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+// isTransferIngressPath 判定新上传字节入口：只接受专用 PUT 授权，
+// 不进入通用认证/操作/幂等中间件，避免未授权请求先读 body 或落库。
+func isTransferIngressPath(path string) bool {
+	return strings.HasPrefix(path, "/api/transfers/ingress/")
+}
+
+// isLegacyByteTransferPath 判定旧上传字节入口：认证仍需要，但不得在认证前
+// 建操作记录或读取请求体做幂等。
+func isLegacyByteTransferPath(r *http.Request) bool {
+	if r.Method != http.MethodPut {
+		return false
+	}
+	p := r.URL.Path
+	if !strings.HasPrefix(p, "/api/transfers/uploads/") {
+		return false
+	}
+	rest := strings.TrimPrefix(p, "/api/transfers/uploads/")
+	segs := strings.Split(rest, "/")
+	// /api/transfers/uploads/{uploadId}            整包 PUT
+	// /api/transfers/uploads/{uploadId}/parts/{n}  分片 PUT
+	if len(segs) == 1 && segs[0] != "" {
+		return true
+	}
+	return len(segs) == 3 && segs[0] != "" && segs[1] == "parts" && segs[2] != ""
 }
 
 // uploadCleanupMiddleware 为请求挂载“提交后才执行”的上传对象回收收集器（P1-18）。
@@ -323,6 +397,8 @@ func (s *Server) uploadCleanupMiddleware(next http.Handler) http.Handler {
 		}
 		if sw.status >= 200 && sw.status < 300 {
 			s.runUploadCleanupHooks(hooks)
+			// 事务性通知在业务提交后投递；失败保留待重试，不影响响应。
+			_, _, _ = notifications.Dispatch(context.WithoutCancel(ctx), s.Store, 50)
 		}
 	})
 }
@@ -369,12 +445,13 @@ func (s *Server) accessLogMiddleware(next http.Handler) http.Handler {
 func (s *Server) authMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
-		needAuth := strings.HasPrefix(p, "/api/") || p == "/mcp" || strings.HasPrefix(p, "/oauth/authorize")
+		// /mcp 由 mcp.Handler 用自己的 MCPAuthenticator 验票，绝不经过 Cookie/通用 Bearer。
+		needAuth := strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/oauth/authorize")
 		if !needAuth {
 			next.ServeHTTP(w, r)
 			return
 		}
-		actor, authErr := s.Auth.Resolve(r)
+		actor, authErr := s.resolveAPIActor(r)
 		if authErr != nil {
 			httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
 			httpx.WriteError(w, r, authErr)
@@ -388,6 +465,32 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 		next.ServeHTTP(w, inner)
 		r.Pattern = inner.Pattern
 	})
+}
+
+// resolveAPIActor 是实例 /api 入口的认证：Cookie 会话照旧；Bearer 默认只接受
+// 绑定实例 API 资源的 token。下载票据兑换路由是唯一显式例外：它按票据绑定
+// 接受对应的 MCP resource token，但仍由 serveDownload 校验同一签发凭据。
+func (s *Server) resolveAPIActor(r *http.Request) (*auth.Actor, *httpx.APIError) {
+	if strings.TrimSpace(r.Header.Get("Authorization")) == "" {
+		return s.Auth.ResolveCookieSession(r)
+	}
+	if isTicketRedemptionPath(r.URL.Path) {
+		return s.Auth.ResolveBearer(r)
+	}
+	return s.Auth.ResolveAPIBearer(r)
+}
+
+func isTicketRedemptionPath(path string) bool {
+	return strings.HasPrefix(path, "/api/transfers/downloads/")
+}
+
+// isAnonymousOperationPath 是允许在认证前登记操作/审计的认证自身入口。
+func isAnonymousOperationPath(path string) bool {
+	switch path {
+	case "/api/auth/login", "/api/auth/register", "/api/auth/ldap":
+		return true
+	}
+	return false
 }
 
 func (s *Server) actor(r *http.Request) *auth.Actor {
@@ -446,6 +549,12 @@ func (s *Server) operationMiddleware(next http.Handler) http.Handler {
 			return
 		}
 		actor := s.actor(r)
+		// 认证前不得创建业务操作记录；仅登录/注册等认证自身入口允许匿名操作记录，
+		// 以便它们保留审计链路。
+		if actor == nil && !isAnonymousOperationPath(r.URL.Path) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		opID := ids.New("op")
 		now := time.Now().UTC()
 		var actorID *string

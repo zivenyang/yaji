@@ -534,8 +534,8 @@ func TestP1_10MCPGovernanceClosedLoop(t *testing.T) {
 	e := getEnv(t)
 	fx := setupRegistrySecurityFixture(t, e, "P1-10 MCP 治理闭环")
 	const cb = "http://127.0.0.1:53682/callback"
-	ownerToken, _, _ := oauthFlowScope(t, fx.owner, cb, "yaji:read yaji:social yaji:publish")
-	adminToken, _, _ := oauthFlowScope(t, fx.admin, cb, "yaji:read yaji:admin")
+	ownerToken, _, _ := oauthFlowMCP(t, fx.owner, cb, "yaji:read yaji:social yaji:publish")
+	adminToken, _, _ := oauthFlowMCP(t, fx.admin, cb, "yaji:read yaji:admin")
 
 	mustObj := func(token, name string, args map[string]any) map[string]any {
 		t.Helper()
@@ -677,17 +677,20 @@ func TestP1_10MCPGovernanceClosedLoop(t *testing.T) {
 		t.Fatalf("启用成员结果不正确: %+v", enabled)
 	}
 
-	// 9) scope 越权：owner 令牌（无 admin）调用 admin 工具 → HTTP 403 insufficient_scope。
-	status, out, _ := mcpPost(t, e.origin, ownerToken, map[string]any{
+	// 9) 角色拒绝：owner 令牌（无 admin）调用 admin 工具 → 工具级 isError，无 challenge。
+	status, out, hdr := mcpPost(t, e.origin, ownerToken, map[string]any{
 		"jsonrpc": "2.0", "id": 1, "method": "tools/call",
 		"params": map[string]any{"name": "yaji_get_registry_health", "arguments": map[string]any{}},
 	})
-	if status != http.StatusForbidden {
-		t.Fatalf("非管理员调用 admin 工具期望 403，实际 %d %+v", status, out)
+	if status != http.StatusOK || hdr.Get("WWW-Authenticate") != "" {
+		t.Fatalf("角色拒绝应为 200 无 challenge，实际 %d %q", status, hdr.Get("WWW-Authenticate"))
+	}
+	if res, _ := out["result"].(map[string]any); res["isError"] != true {
+		t.Fatalf("角色拒绝应 isError=true: %+v", out)
 	}
 	// 非 owner 的发布令牌提交申诉 → 不成功且带 nextSteps。
 	other := e.register(t, "P1-10 旁观者")
-	otherToken, _, _ := oauthFlowScope(t, other, cb, "yaji:read yaji:publish")
+	otherToken, _, _ := oauthFlowMCP(t, other, cb, "yaji:read yaji:publish")
 	bad, out := mcpCallTool(t, e.origin, otherToken, "yaji_submit_appeal", map[string]any{
 		"workId": fx.workID, "message": "非 owner 不应能提交申诉（测试）",
 	}, "")
@@ -706,8 +709,8 @@ func TestP1_11MCPSettingsAtomicAudit(t *testing.T) {
 	e := getEnv(t)
 	fx := setupRegistrySecurityFixture(t, e, "P1-11 MCP 原子与审计")
 	const cb = "http://127.0.0.1:53682/callback"
-	ownerToken, _, _ := oauthFlowScope(t, fx.owner, cb, "yaji:read yaji:social yaji:publish")
-	adminToken, _, _ := oauthFlowScope(t, fx.admin, cb, "yaji:read yaji:admin")
+	ownerToken, _, _ := oauthFlowMCP(t, fx.owner, cb, "yaji:read yaji:social yaji:publish")
+	adminToken, _, _ := oauthFlowMCP(t, fx.admin, cb, "yaji:read yaji:admin")
 
 	// 1) 混合提交 → invalid_params，且工作区未被部分修改（用 schema 支持的 allowDownload 字段）。
 	bad, out := mcpCallTool(t, e.origin, ownerToken, "yaji_set_work_settings", map[string]any{
@@ -897,8 +900,8 @@ func TestP1_13IdempotentReplayStateGuards(t *testing.T) {
 	e := getEnv(t)
 	fx := setupRegistrySecurityFixture(t, e, "P1-13 幂等重放守卫")
 	const cb = "http://127.0.0.1:53682/callback"
-	ownerToken, _, _ := oauthFlowScope(t, fx.owner, cb, "yaji:read yaji:social yaji:publish")
-	adminToken, _, _ := oauthFlowScope(t, fx.admin, cb, "yaji:read yaji:admin")
+	ownerToken, _, _ := oauthFlowMCP(t, fx.owner, cb, "yaji:read yaji:social yaji:publish")
+	adminToken, _, _ := oauthFlowMCP(t, fx.admin, cb, "yaji:read yaji:admin")
 	member := e.register(t, "P1-13 普通成员")
 
 	// 1) HTTP：下架后重放下架前的成功结果 → 410/404 work_taken_down。
@@ -1000,7 +1003,7 @@ func TestP1_10MCPBuildMetadataExactVersion(t *testing.T) {
 	e := getEnv(t)
 	owner := e.register(t, "MCP build 精确版所有者")
 	const cb = "http://127.0.0.1:53682/callback"
-	ownerToken, _, _ := oauthFlowScope(t, owner, cb, "yaji:read yaji:publish")
+	ownerToken, _, _ := oauthFlowMCP(t, owner, cb, "yaji:read yaji:publish")
 	workID := owner.createWork("MCP build 精确版作品", "site")
 	htmlFirst := htmlDoc("build first")
 	htmlSecond := htmlDoc("build second")
@@ -1070,7 +1073,7 @@ func TestP1_10MCPManualVisibilityFlow(t *testing.T) {
 	admin := e.register(t, "MCP manual 管理员")
 	e.promoteAdmin(t, admin)
 	const cb = "http://127.0.0.1:53682/callback"
-	ownerToken, _, _ := oauthFlowScope(t, owner, cb, "yaji:read yaji:publish")
+	ownerToken, _, _ := oauthFlowMCP(t, owner, cb, "yaji:read yaji:publish")
 
 	workID := owner.createWork("MCP manual 作品", "site")
 	v := owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("manual visibility"))

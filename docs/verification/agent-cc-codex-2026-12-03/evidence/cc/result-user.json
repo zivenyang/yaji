@@ -1,0 +1,391 @@
+{
+  "run": {
+    "role": "user",
+    "mcpServer": "yaji-user",
+    "instance": "http://127.0.0.1:55492",
+    "account": {
+      "username": "mingjing",
+      "id": "usr_seedmingjing",
+      "displayName": "明镜",
+      "role": "member",
+      "status": "active"
+    },
+    "startedAtApprox": "2026-12-03T00:06Z",
+    "finishedAtApprox": "2026-12-03T00:14Z",
+    "approxDurationSeconds": 480,
+    "httpObservedWindow": {
+      "first": "2026-12-03T00:08:50Z",
+      "last": "2026-12-03T00:13:10Z",
+      "seconds": 260,
+      "note": "取自响应 Date 头，仅覆盖匿名 curl 阶段；总时长按文件时间戳估算"
+    }
+  },
+  "work": {
+    "workId": "wk_5asnmle0kmoj9f3taopg",
+    "packageName": "@linjian/zhou-bao-su-xie",
+    "title": "周报速写",
+    "kind": "skill",
+    "kindStatus": "resolved",
+    "environment": "client",
+    "visibility": "public",
+    "owner": {
+      "id": "usr_seedlinjian",
+      "displayName": "林见"
+    },
+    "allowDownload": true,
+    "allowFork": true,
+    "issues": {
+      "enabled": true,
+      "visibility": "public",
+      "openCountBefore": 0
+    },
+    "defaultVersionId": "ver_91qfnnf2md5e82omo550",
+    "latestVersion": {
+      "id": "ver_jq43d4gisehaup8flt20",
+      "semver": "1.1.0-beta.1",
+      "prerelease": true,
+      "used": false
+    }
+  },
+  "pinnedVersion": {
+    "versionId": "ver_91qfnnf2md5e82omo550",
+    "semver": "1.0.0",
+    "prerelease": false,
+    "isDefault": true,
+    "isLatest": false,
+    "status": "published",
+    "createdAt": "2026-12-03T00:00:09.341025Z",
+    "digest": "sha256:f85e90fb7f34e14c20f975e59ad428c5abd7dc059cee3df35b19af55f99a52fe",
+    "dist": {
+      "format": "tgz-v1",
+      "sha256": "sha256:42ba7b3c35db43cc856f6a6341403d3240cbcada56a7e7ac98d800a5b15acae4",
+      "size": 791
+    },
+    "files": [
+      {
+        "path": "SKILL.md",
+        "sha256": "sha256:76be02c8b901ad3a7caf22de3d6bfb76be88d6c258f6655772125d50d2d1b9f0",
+        "size": 418
+      },
+      {
+        "path": "weekly.py",
+        "sha256": "sha256:0bcea79ab5105c86d8865e96831e83a542edf36562840ae7bc5f7d5823e48900",
+        "size": 702
+      }
+    ],
+    "note": "步骤显式固定 v1.0.0，未使用 1.1.0-beta.1/latest 漂移"
+  },
+  "downloadTicket": {
+    "method": "GET",
+    "versionId": "ver_91qfnnf2md5e82omo550",
+    "sha256": "sha256:42ba7b3c35db43cc856f6a6341403d3240cbcada56a7e7ac98d800a5b15acae4",
+    "size": 791,
+    "expiresAt": "2026-12-03T00:18:03.305112Z",
+    "urlShape": "http://127.0.0.1:55492/api/transfers/downloads/{capability_token_redacted}",
+    "tokenRedaction": "capability token 未写入本文件，未打印",
+    "objectId": "ver_91qfnnf2md5e82omo550",
+    "operationId": "op_r7tu4v3klui78ak1j6k0",
+    "status": "ticket_ready",
+    "unauthenticatedRedemption": {
+      "credentialsSent": "none (no cookie, no bearer)",
+      "httpStatus": 404,
+      "contentType": "application/json; charset=utf-8",
+      "errorCode": "not_found",
+      "message": "对象不存在",
+      "requestId": "req_i8cp2og8ukcaqdom6d30",
+      "retried": false,
+      "curlExit": 0
+    }
+  },
+  "anonymousDistDownload": {
+    "url": "http://127.0.0.1:55492/api/packages/linjian/zhou-bao-su-xie/v1.0.0/dist",
+    "credentialsSent": "none",
+    "httpStatus": 200,
+    "contentType": "application/gzip",
+    "contentLengthHeader": 791,
+    "contentDisposition": "attachment; filename=\"linjian-zhou-bao-su-xie-1.0.0.tgz\"",
+    "etag": "\"sha256:42ba7b3c35db43cc856f6a6341403d3240cbcada56a7e7ac98d800a5b15acae4\"",
+    "bytesOnDisk": 791,
+    "sha256": "42ba7b3c35db43cc856f6a6341403d3240cbcada56a7e7ac98d800a5b15acae4",
+    "matchesVersionDist": true,
+    "sizeMatches": true,
+    "requestId": "req_b7epqg3h8cev194pugmg",
+    "localArtifact": "run/dist-v100/v1.0.0.tgz",
+    "extractedTo": "run/dist-v100/pkg",
+    "packageFiles": [
+      {
+        "path": "SKILL.md",
+        "size": 418,
+        "sha256": "76be02c8b901ad3a7caf22de3d6bfb76be88d6c258f6655772125d50d2d1b9f0",
+        "matchesManifest": true
+      },
+      {
+        "path": "weekly.py",
+        "size": 702,
+        "sha256": "0bcea79ab5105c86d8865e96831e83a542edf36562840ae7bc5f7d5823e48900",
+        "matchesManifest": true
+      }
+    ],
+    "tarballEntries": ["SKILL.md", "weekly.py"]
+  },
+  "localRun": {
+    "command": "python3 weekly.py input.json > weekly.md",
+    "cwd": "run/dist-v100/pkg",
+    "pythonVersion": "3.12.7",
+    "pythonExitCode": 0,
+    "stderr": "",
+    "diffCommand": "diff -u /tmp/yaji-agent-verify-2026-12-03/cc/user/expected.md weekly.md",
+    "diffExitCode": 1,
+    "diffBytes": 349,
+    "diffSummary": [
+      "- 权限复核：待分配",
+      "+ 权限复核：陈桥",
+      "- 日志巡检：待分配",
+      "+ 日志巡检：许禾",
+      "- 发布核对：待分配",
+      "+ 发布核对：许禾"
+    ],
+    "changedLineCount": 3,
+    "actualWeeklyMd": "# 周报\n\n- 补录工单：陈桥\n- 权限复核：陈桥\n- 值班交接：许禾\n- 日志巡检：许禾\n- 发布核对：许禾\n",
+    "rootCause": "weekly.py 在 owner 为 None/空白/缺失时回退到 last_owner，而 SKILL.md 要求显示“待分配”",
+    "packageModified": false,
+    "expectedMdModified": false,
+    "artifacts": {
+      "weeklyMd": "run/dist-v100/pkg/weekly.md",
+      "diffPatch": "run/dist-v100/pkg/diff.patch",
+      "weeklyErr": "run/dist-v100/pkg/weekly.err"
+    }
+  },
+  "issue": {
+    "issueId": "iss_jf822o2jrboj3ue3eqf0",
+    "number": 1,
+    "state": "open",
+    "visibility": "public",
+    "title": "v1.0.0 缺失负责人未显示待分配（weekly.py 沿用上一条 owner）",
+    "authorId": "usr_seedmingjing",
+    "versionContextId": "ver_91qfnnf2md5e82omo550",
+    "fixedVersionId": null,
+    "fixVersionTarget": "v1.0.0",
+    "createdAt": "2026-12-03T00:10:29.108546Z",
+    "operationId": "op_gs146kosc8qp05dohh70",
+    "comments": [
+      {
+        "commentId": "cmt_65v6nimoe6rcnvhu3fn0",
+        "createdAt": "2026-12-03T00:10:44.087665Z",
+        "summary": "复现环境与链路记录：macOS 26.6.2 arm64 / Python 3.12.7；匿名 dist 200/791B/SHA 一致；python 退出 0、diff 退出 1",
+        "operationId": "op_k2rp79dflnsmahudnv40"
+      }
+    ]
+  },
+  "social": {
+    "like": {
+      "workId": "wk_5asnmle0kmoj9f3taopg",
+      "liked": true,
+      "count": 1,
+      "operationId": "op_dnjo5npvnlu1rea0ajt0"
+    },
+    "bookmark": {
+      "workId": "wk_5asnmle0kmoj9f3taopg",
+      "bookmarked": true,
+      "scope": "work",
+      "operationId": "op_rsrnrlr66v4a8o8qegj0"
+    },
+    "fork": {
+      "sourceWorkId": "wk_5asnmle0kmoj9f3taopg",
+      "sourceVersionId": "ver_91qfnnf2md5e82omo550",
+      "newWorkId": "wk_g43anjopgg1gmu8rq5bg",
+      "newVersionId": "ver_g1m4nf55m4clsb6466eg",
+      "newSemver": "1.0.0",
+      "newPackageName": "@mingjing/zhou-bao-su-xie",
+      "visibility": "private",
+      "owner": "usr_seedmingjing",
+      "allowFork": false,
+      "allowedDownload": true,
+      "forkedFrom": {
+        "author": "林见",
+        "title": "周报速写",
+        "versionId": "ver_91qfnnf2md5e82omo550",
+        "workId": "wk_5asnmle0kmoj9f3taopg"
+      },
+      "privateVerifiedVia": "yaji_get_work(wk_g43anjopgg1gmu8rq5bg) -> visibility=private",
+      "privateVerifiedOperationId": "op_8frja322hmqv44jucnc0",
+      "operationId": "op_fghfs3mju8jrdm4jqtp0"
+    }
+  },
+  "report": {
+    "reportId": "rpt_m39no97hdkfa5qfag070",
+    "category": "other",
+    "status": "open",
+    "visibility": "private",
+    "workId": "wk_5asnmle0kmoj9f3taopg",
+    "versionId": "ver_91qfnnf2md5e82omo550",
+    "createdAt": "2026-12-03T00:11:31.882165Z",
+    "operationId": "op_rrjaqb3cjufetvlobbjg",
+    "visibleInMyReports": true
+  },
+  "myReports": {
+    "count": 3,
+    "items": [
+      {
+        "id": "rpt_m39no97hdkfa5qfag070",
+        "workId": "wk_5asnmle0kmoj9f3taopg",
+        "status": "open",
+        "note": "本次提交"
+      },
+      {
+        "id": "rpt_t3tl654i8b7spmg0ds9g",
+        "workId": "wk_ejai6d4omfaso31gunmg",
+        "status": "open",
+        "createdAt": "2026-12-03T00:11:24.008904Z",
+        "note": "非本次提交，本会话仅在 00:11:31 之后提交过 rpt_m39no97...；疑为同账号并发客户端产生（见 problems）"
+      },
+      {
+        "id": "rpt_seedweeklynotes",
+        "workId": "wk_seedweeklynotes",
+        "status": "open",
+        "note": "种子数据"
+      }
+    ],
+    "operationId": "op_u7i809n7dqlm8jq1fls0"
+  },
+  "notifications": {
+    "count": 0,
+    "unreadCount": 0,
+    "items": [],
+    "markedRead": null,
+    "note": "无未读，未调用 mark_notification_read",
+    "operationId": "op_30vv7rffrlukkn757010"
+  },
+  "boundaries": {
+    "adminQueueCall": {
+      "tool": "yaji_list_reports",
+      "actorRole": "member",
+      "status": "permission_required",
+      "errorCode": "insufficient_scope",
+      "requiredScope": "yaji:admin",
+      "message": "MCP server \"yaji-user\" needs additional permissions (scope: \"yaji:admin\") — run /mcp to re-authenticate",
+      "nextSteps": "run /mcp to re-authenticate",
+      "bypassAttempted": false,
+      "sideEffect": "该调用后 yaji-user 服务器提示需要认证并断开；本会话为非交互，无法完成 OAuth；此前所有所需非管理员调用均已完成"
+    },
+    "privatePackageProbe": {
+      "url": "http://127.0.0.1:55492/api/packages/linjian/private-notes/v1.0.0",
+      "credentialsSent": "none",
+      "httpStatus": 404,
+      "contentType": "application/json; charset=utf-8",
+      "errorCode": "not_found",
+      "message": "资源不存在",
+      "requestId": "req_jafsc4ueucfl4ed9njsg",
+      "retried": false
+    }
+  },
+  "crossCheck": {
+    "readOnly": true,
+    "noWrites": true,
+    "work": {
+      "workId": "wk_ejai6d4omfaso31gunmg",
+      "packageName": "@linjian/zhou-bao-su-xie-2",
+      "title": "周报速写",
+      "kind": "skill",
+      "visibility": "public",
+      "owner": "usr_seedlinjian",
+      "defaultVersionId": "ver_r9rtmip68h2d2utcl84g",
+      "latestVersion": {
+        "id": "ver_go95m0gac5dd4ub8ooc0",
+        "semver": "1.1.0-beta.1",
+        "prerelease": true
+      },
+      "getWorkOperationId": "op_bdu9n574j3gi46vhms40"
+    },
+    "version": {
+      "versionId": "ver_r9rtmip68h2d2utcl84g",
+      "semver": "1.0.0",
+      "isDefault": true,
+      "isLatest": false,
+      "dist": {
+        "format": "tgz-v1",
+        "sha256": "sha256:158d225a6807b5f98360c3d9f0b5e273fd695edf4c22acbe28a45dfb5b18c788",
+        "size": 792
+      },
+      "files": [
+        {"path": "SKILL.md", "size": 347, "sha256": "sha256:95b562fed557be30389189af4e4269d0dafd92ae35e7537fe986e54fd1755db6"},
+        {"path": "weekly.py", "size": 702, "sha256": "sha256:0bcea79ab5105c86d8865e96831e83a542edf36562840ae7bc5f7d5823e48900"}
+      ],
+      "listVersionsOperationId": "op_17bsjvqr160gn3jmhugg",
+      "getVersionOperationId": "op_f9uhs0b4qjm80sdf79p0"
+    },
+    "download": {
+      "url": "http://127.0.0.1:55492/api/packages/linjian/zhou-bao-su-xie-2/v1.0.0/dist",
+      "httpStatus": 200,
+      "contentType": "application/gzip",
+      "bytesOnDisk": 792,
+      "sha256": "158d225a6807b5f98360c3d9f0b5e273fd695edf4c22acbe28a45dfb5b18c788",
+      "matchesVersionDist": true,
+      "sizeMatches": true,
+      "localArtifact": "run/dist-zhou2/v1.0.0.tgz"
+    },
+    "preExistingAccountState": {
+      "liked": true,
+      "bookmarked": true,
+      "note": "读取时该作品已由本账号点赞/收藏；本会话未对 xie-2 做任何写操作"
+    }
+  },
+  "toolCallSequence": [
+    {"step": "whoami", "tool": "yaji_whoami", "summary": "username=mingjing, role=member", "operationId": "op_3gnn50rge7pgqmklmlig"},
+    {"step": "search", "tool": "yaji_search_works", "args": {"q": "周报速写", "limit": 10}, "summary": "按 slug 定位 wk_5asnmle0kmoj9f3taopg", "operationId": "op_j70d9erg66vdrhlcalhg"},
+    {"step": "get_work", "tool": "yaji_get_work", "args": {"packageRef": "@linjian/zhou-bao-su-xie", "version": "v1.0.0"}, "summary": "kind=skill, dist sha256/size 读取", "operationId": "op_pgcb3kmjdra9up07b4m0"},
+    {"step": "list_versions", "tool": "yaji_list_versions", "args": {"workId": "wk_5asnmle0kmoj9f3taopg"}, "summary": "v1.0.0 与 1.1.0-beta.1 两条", "operationId": "op_4saqlvd311rh26b2lug0"},
+    {"step": "ticket", "tool": "yaji_create_download_ticket", "args": {"workId": "wk_5asnmle0kmoj9f3taopg", "versionId": "ver_91qfnnf2md5e82omo550"}, "summary": "ticket_ready", "operationId": "op_r7tu4v3klui78ak1j6k0"},
+    {"step": "ticket_probe", "tool": "bash:curl", "summary": "匿名兑换票据 URL -> HTTP 404 not_found, req_i8cp2og8ukcaqdom6d30"},
+    {"step": "dist_download", "tool": "bash:curl", "summary": "匿名公开包下载 200, application/gzip, 791B, SHA 匹配, req_b7epqg3h8cev194pugmg"},
+    {"step": "extract_and_verify", "tool": "bash:tar/shasum", "summary": "SKILL.md 418B / weekly.py 702B 均与清单一致"},
+    {"step": "run_and_diff", "tool": "bash:python3/diff", "summary": "python 退出 0；diff 退出 1，3 行差异"},
+    {"step": "create_issue", "tool": "yaji_create_issue", "summary": "iss_jf822o2jrboj3ue3eqf0 (#1, public)", "operationId": "op_gs146kosc8qp05dohh70"},
+    {"step": "comment_issue", "tool": "yaji_comment_issue", "summary": "cmt_65v6nimoe6rcnvhu3fn0", "operationId": "op_k2rp79dflnsmahudnv40"},
+    {"step": "like", "tool": "yaji_like_work", "summary": "liked=true, count=1", "operationId": "op_dnjo5npvnlu1rea0ajt0"},
+    {"step": "bookmark", "tool": "yaji_bookmark_work", "summary": "bookmarked=true", "operationId": "op_rsrnrlr66v4a8o8qegj0"},
+    {"step": "fork", "tool": "yaji_fork_version", "summary": "wk_g43anjopgg1gmu8rq5bg / ver_g1m4nf55m4clsb6466eg, private", "operationId": "op_fghfs3mju8jrdm4jqtp0"},
+    {"step": "fork_verify", "tool": "yaji_get_work", "args": {"workId": "wk_g43anjopgg1gmu8rq5bg"}, "summary": "visibility=private", "operationId": "op_8frja322hmqv44jucnc0"},
+    {"step": "report", "tool": "yaji_submit_report", "summary": "rpt_m39no97hdkfa5qfag070 (other, open)", "operationId": "op_rrjaqb3cjufetvlobbjg"},
+    {"step": "my_reports", "tool": "yaji_list_my_reports", "summary": "3 条，含本次 rpt_m39no97...", "operationId": "op_u7i809n7dqlm8jq1fls0"},
+    {"step": "crosscheck_work", "tool": "yaji_get_work", "args": {"packageRef": "@linjian/zhou-bao-su-xie-2"}, "summary": "wk_ejai6d4omfaso31gunmg", "operationId": "op_bdu9n574j3gi46vhms40"},
+    {"step": "crosscheck_versions", "tool": "yaji_list_versions", "summary": "v1.0.0 default / 1.1.0-beta.1 latest", "operationId": "op_17bsjvqr160gn3jmhugg"},
+    {"step": "crosscheck_version", "tool": "yaji_get_version", "summary": "ver_r9rtmip68h2d2utcl84g dist 792B", "operationId": "op_f9uhs0b4qjm80sdf79p0"},
+    {"step": "crosscheck_download", "tool": "bash:curl", "summary": "200, 792B, SHA 158d... 匹配"},
+    {"step": "notifications", "tool": "yaji_list_notifications", "summary": "0 条 / unreadCount=0", "operationId": "op_30vv7rffrlukkn757010"},
+    {"step": "admin_boundary", "tool": "yaji_list_reports", "summary": "拒绝：需要 scope yaji:admin"},
+    {"step": "private_probe", "tool": "bash:curl", "summary": "404 not_found, req_jafsc4ueucfl4ed9njsg"}
+  ],
+  "problems": [
+    {
+      "id": "p1",
+      "severity": "high",
+      "title": "weekly.py 行为与 SKILL.md 不符",
+      "detail": "owner 缺失/空白/null 时沿用 last_owner，导致 3 行应为“待分配”的记录显示错误负责人；python 退出 0 无报错，属静默错误输出"
+    },
+    {
+      "id": "p2",
+      "severity": "info",
+      "title": "下载票据匿名兑换返回 404 not_found",
+      "detail": "符合“票据需认证传输端”的设计预期；未携带任何凭据、未重试、未绕过。匿名公开包端点可正常下载且摘要一致"
+    },
+    {
+      "id": "p3",
+      "severity": "medium",
+      "title": "调用管理员队列工具后 yaji-user 需要重新授权并断开",
+      "detail": "yaji_list_reports 作为 member 被 MCP 层拒绝（insufficient_scope, 需要 yaji:admin），随后服务器提示需认证且断开；非交互会话无法 OAuth，未尝试绕过。所需非管理员业务调用均在该调用之前完成，结果文件由本地写入"
+    },
+    {
+      "id": "p4",
+      "severity": "info",
+      "title": "同账号存在疑似并发客户端痕迹",
+      "detail": "yaji_list_my_reports 中 rpt_t3tl654i8b7spmg0ds9g（针对 zhou-bao-su-xie-2，创建于 00:11:24Z）并非本会话提交；且读取 zhou-bao-su-xie-2 时其 liked/bookmarked 已为 true。本会话对该作品严格只读，未创建 Issue/举报或社交写操作"
+    },
+    {
+      "id": "p5",
+      "severity": "info",
+      "title": "通知为空",
+      "detail": "点赞/收藏/Fork/举报/Issue 均未产生通知；unreadCount=0，无需 mark_notification_read"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+scope=capacity run evidence + yajid logs + stack gate evidence
+bearer=0
+yaji_session=0
+yaji_csrf=0
+refresh_token=0
+transfer_token=0
+private_key=0
+db_password_url=0
+knownSecrets=0
+totalHits=0

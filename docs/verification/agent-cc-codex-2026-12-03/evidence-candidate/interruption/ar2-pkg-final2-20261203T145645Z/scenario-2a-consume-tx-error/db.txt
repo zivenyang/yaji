@@ -1,0 +1,71 @@
+
+### db-write install-trigger-functions rc=0 at=2026-12-03T14:57:37Z
+--sql--
+create or replace function yaji_ar2_reject_consume() returns trigger language plpgsql as 'begin raise exception ''yaji_ar2 injected consume failure''; return new; end';
+     create or replace function yaji_ar2_sleep_used() returns trigger language plpgsql as 'begin perform pg_sleep(8); return new; end';
+     create or replace function yaji_ar2_sleep_claim() returns trigger language plpgsql as 'begin perform pg_sleep(4); return new; end';
+     create or replace function yaji_ar2_sleep_uploaded() returns trigger language plpgsql as 'begin perform pg_sleep(8); return new; end'
+--out--
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+
+### db-write install-reject-consume-trigger rc=0 at=2026-12-03T14:57:37Z
+--sql--
+drop trigger if exists yaji_ar2_reject_consume on uploads;
+     create trigger yaji_ar2_reject_consume before update on uploads for each row
+     when (old.id = 'up_iril7b6bro5ocq6f2670' and old.status = 'uploaded' and new.status = 'used')
+     execute function yaji_ar2_reject_consume()
+--out--
+NOTICE:  trigger "yaji_ar2_reject_consume" for relation "uploads" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+
+### fact versions-after-failure rc=0 at=2026-12-03T14:57:37Z
+--sql--
+select count(*) from work_versions where work_id='wk_rja6l6emqddvmdupoc60'
+--rows--
+0
+
+### fact upload-after-failure rc=0 at=2026-12-03T14:57:37Z
+--sql--
+select status from uploads where id='up_iril7b6bro5ocq6f2670'
+--rows--
+uploaded
+
+### fact idem-rows-after-failure rc=0 at=2026-12-03T14:57:37Z
+--sql--
+select count(*) from idempotency_keys where key='ar2-ar2-pkg-final2-20261203T145645Z-s2a-version'
+--rows--
+0
+
+### db-write drop-reject-consume-trigger rc=0 at=2026-12-03T14:57:37Z
+--sql--
+drop trigger if exists yaji_ar2_reject_consume on uploads
+--out--
+DROP TRIGGER
+
+### fact versions-after-retry rc=0 at=2026-12-03T14:57:37Z
+--sql--
+select count(*) from work_versions where work_id='wk_rja6l6emqddvmdupoc60'
+--rows--
+1
+
+### fact consumption-after-retry rc=0 at=2026-12-03T14:57:37Z
+--sql--
+select status||'|'||coalesce(consumed_version_id,'') from uploads where id='up_iril7b6bro5ocq6f2670'
+--rows--
+used|ver_o57holbqg3hinijb0nrg
+
+### fact idem-rows-after-retry rc=0 at=2026-12-03T14:57:37Z
+--sql--
+select count(*) from idempotency_keys where key='ar2-ar2-pkg-final2-20261203T145645Z-s2a-version'
+--rows--
+1
+
+### fact versions-after-replay rc=0 at=2026-12-03T14:57:38Z
+--sql--
+select count(*) from work_versions where work_id='wk_rja6l6emqddvmdupoc60'
+--rows--
+1

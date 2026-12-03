@@ -1,0 +1,15 @@
+cutoverId=2026-12-03T08:39:47.535442Z
+project=yaji-ar6-rest-003917
+head=17
+changes=5
+activeSessions=0
+activeAccessTokens=0
+unconsumedCodes=0
+activeDownloadTickets=0
+activePreviewTickets=0
+activePutGrants=0
+worksRetained=5
+versionsRetained=5
+usersRetained=5
+auditRetained=48
+result=PASS

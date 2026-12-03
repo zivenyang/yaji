@@ -1,0 +1,215 @@
+{
+  "client": "cc",
+  "clientVersion": "2.1.318 (Claude Code)",
+  "mcpProtocolVersion": "2025-11-25",
+  "instance": "yaji-gapkg-61ad48b6",
+  "baseUrl": "https://127.0.0.1:62612",
+  "tls": {
+    "baseUrl": "https://127.0.0.1:62612",
+    "scheme": "https",
+    "caTrustMode": "cafile",
+    "caSha256": "d57a0c05c80741a74633a11fb07487503d43b647c2ce6641e7b333b872e3a162",
+    "systemTrustStoreModified": false,
+    "tlsVerificationDisabled": false,
+    "oauthResource": "https://127.0.0.1:62612/mcp",
+    "oauthAuthorizationEndpointScheme": "https",
+    "anonymousDownload": {
+      "urlScheme": "https",
+      "tlsVerified": true,
+      "tlsVersion": "TLSv1.3",
+      "status": 200
+    }
+  },
+  "generatedAt": "2026-12-03T12:16:49Z",
+  "result": "PASS",
+  "checksPassed": 13,
+  "checksFailed": 0,
+  "checks": [
+    {
+      "id": "oauth-normal-consent",
+      "status": "PASS",
+      "detail": "client=2.1.318 (Claude Code) exit=0 requested=['yaji:read', 'yaji:social', 'yaji:feedback', 'yaji:publish', 'yaji:admin'] resource=https://127.0.0.1:62612/mcp callback=200"
+    },
+    {
+      "id": "mcp-whoami",
+      "status": "PASS",
+      "detail": "calls=1"
+    },
+    {
+      "id": "create-work-and-public",
+      "status": "PASS",
+      "detail": "workId=wk_6lkub6jsfpaa3ughk75g slug=ga-closeout-cc-20261203t200640 visibility=public kind=site"
+    },
+    {
+      "id": "upload-single-put-grant",
+      "status": "PASS",
+      "detail": "uploadId=up_gddkn48nvv45dlfmtlog mode=single transferMode=put_grant status=used slots=1 grants=1 consumed=ver_n1tcf3c6sm2bqrm4v02g"
+    },
+    {
+      "id": "version-v100-published",
+      "status": "PASS",
+      "detail": "versionId=ver_n1tcf3c6sm2bqrm4v02g status=published distSha=71a771fe050545f36cf1de1850c45d1c34a5726ad44543dbcdbfae8df8a45e2b"
+    },
+    {
+      "id": "resolve-and-anonymous-download-sha",
+      "status": "PASS",
+      "detail": "resolveCalls=2 anonymousStatus=200 downloadScheme=https tlsVerified=True tlsVersion=TLSv1.3 dbDistSha=71a771fe050545f36cf1de1850c45d1c34a5726ad44543dbcdbfae8df8a45e2b anonSha=71a771fe050545f36cf1de1850c45d1c34a5726ad44543dbcdbfae8df8a45e2b anonSize=889 claimedActual=71a771fe050545f36cf1de1850c45d1c34a5726ad44543dbcdbfae8df8a45e2b"
+    },
+    {
+      "id": "issue-created",
+      "status": "PASS",
+      "detail": "issueNumber=1 dbState=closed"
+    },
+    {
+      "id": "upload-multipart-put-grant",
+      "status": "PASS",
+      "detail": "uploadId=up_7k9mebmnt4vcs5htv5r0 partCount=4 partGrants=4 slots=4 grants=4 ingressPutCommands=5 edgeIngressPuts200=10 putCommandEvidence=49 consumed=ver_99dlg31t7gnevdu23690"
+    },
+    {
+      "id": "version-v101-published",
+      "status": "PASS",
+      "detail": "versionId=ver_99dlg31t7gnevdu23690 status=published distSha=4156cc16f00a6831d7e2183139035a19f9f391c03d90ce8bea09b6d860d38356 distSize=18879229"
+    },
+    {
+      "id": "issue-resolve-atomic",
+      "status": "PASS",
+      "detail": "resolveCalls=1 dbState=closed dbFixedVersion=ver_99dlg31t7gnevdu23690"
+    },
+    {
+      "id": "agent-claim-vs-db",
+      "status": "PASS",
+      "detail": "mismatches=[]"
+    },
+    {
+      "id": "no-legacy-upload",
+      "status": "PASS",
+      "detail": "legacyUploads=[]"
+    },
+    {
+      "id": "admin-tools-not-called",
+      "status": "PASS",
+      "detail": "adminToolsCalled=[]"
+    }
+  ],
+  "agentResultPresent": true,
+  "agentClaimed": {
+    "client": "cc",
+    "username": "linjian",
+    "workId": "wk_6lkub6jsfpaa3ughk75g",
+    "slug": "ga-closeout-cc-20261203t200640",
+    "versionV100": "ver_n1tcf3c6sm2bqrm4v02g",
+    "uploadIdSingle": "up_gddkn48nvv45dlfmtlog",
+    "versionV101": "ver_99dlg31t7gnevdu23690",
+    "uploadIdMultipart": "up_7k9mebmnt4vcs5htv5r0",
+    "partCount": 4,
+    "partSha256": [
+      "65111357112a686672a4cd24fe17792069e770b995f038e8008e4ca61d03d375",
+      "84c8f5e5d8920d12d1540af68da226b85d63feb515538aeca06fca640bb0857c",
+      "13e833b3b00523d4f6339183304221a437249543c2bf8fdbf129a79b8bb2e4db",
+      "b596906b23345b32135b9fd6fa1f3a57978f7c99483b0ed53739f9b7a58d0b4e"
+    ],
+    "issueNumber": 1,
+    "fixedVersionId": "ver_99dlg31t7gnevdu23690",
+    "issueStateAfterResolve": "closed",
+    "downloadUrl": "https://127.0.0.1:62612/api/packages/linjian/ga-closeout-cc-20261203t200640/1.0.0/dist",
+    "downloadSha256Expected": "sha256:71a771fe050545f36cf1de1850c45d1c34a5726ad44543dbcdbfae8df8a45e2b",
+    "downloadSha256Actual": "71a771fe050545f36cf1de1850c45d1c34a5726ad44543dbcdbfae8df8a45e2b",
+    "downloadSize": 889,
+    "blockedStep": null,
+    "notes": "账号 linjian（member，scope：yaji:read/social/feedback/publish）。v1.0.0 为单包 ZIP（1175 B，PK 头，根含 index.html），put_grant PUT 返回 200，发布后 resolve 1.0.0 匿名下载 HTTP 200，SHA-256 与大小（889 B）完全一致。v1.0.1 为 multipart ZIP（18876722 B > 10 MiB，5 个文件），partCount=4（5 MiB/5 MiB/5 MiB/3148082 B），每片签发新 grant 并 PUT 均返回 200，本地重组 SHA 与整包一致；完成后发布 v1.0.1，并额外对 1.0.1 dist 做匿名下载复核（18879229 B，SHA 匹配）。Issue #1 以原子 resolve 关闭，outcome.kind=applied、state=closed，fixedVersionId 正确，get_issue 复核一致。所有短时 PUT 凭据仅写入 600 权限临时文件并在每次 PUT 后立即删除，本文件不含任何凭据材料。"
+  },
+  "db": {
+    "ownerUsername": "linjian",
+    "work": {
+      "id": "wk_6lkub6jsfpaa3ughk75g",
+      "ownerId": "usr_seedlinjian",
+      "slug": "ga-closeout-cc-20261203t200640",
+      "visibility": "public",
+      "kind": "site",
+      "title": "GA Closeout cc 20261203T200640"
+    },
+    "versions": [
+      {
+        "id": "ver_n1tcf3c6sm2bqrm4v02g",
+        "semver": "1.0.0",
+        "status": "published",
+        "distSha256": "71a771fe050545f36cf1de1850c45d1c34a5726ad44543dbcdbfae8df8a45e2b",
+        "distSize": 889
+      },
+      {
+        "id": "ver_99dlg31t7gnevdu23690",
+        "semver": "1.0.1",
+        "status": "published",
+        "distSha256": "4156cc16f00a6831d7e2183139035a19f9f391c03d90ce8bea09b6d860d38356",
+        "distSize": 18879229
+      }
+    ],
+    "uploads": [
+      {
+        "id": "up_gddkn48nvv45dlfmtlog",
+        "mode": "single",
+        "transferMode": "put_grant",
+        "partCount": 0,
+        "status": "used",
+        "consumedVersionId": "ver_n1tcf3c6sm2bqrm4v02g",
+        "slots": 1,
+        "grants": 1,
+        "slotMin": 0,
+        "slotMax": 0
+      },
+      {
+        "id": "up_7k9mebmnt4vcs5htv5r0",
+        "mode": "multipart",
+        "transferMode": "put_grant",
+        "partCount": 4,
+        "status": "used",
+        "consumedVersionId": "ver_99dlg31t7gnevdu23690",
+        "slots": 4,
+        "grants": 4,
+        "slotMin": 1,
+        "slotMax": 4
+      }
+    ],
+    "issues": [
+      {
+        "number": 1,
+        "state": "closed",
+        "stateReason": "completed",
+        "fixedVersionId": "ver_99dlg31t7gnevdu23690"
+      }
+    ],
+    "anonymousDownloadV100": {
+      "status": 200,
+      "sha256": "71a771fe050545f36cf1de1850c45d1c34a5726ad44543dbcdbfae8df8a45e2b",
+      "size": 889,
+      "seconds": 0.02,
+      "urlScheme": "https",
+      "tlsVerified": true,
+      "tlsVersion": "TLSv1.3"
+    }
+  },
+  "mcpToolsCalled": [
+    "yaji_complete_upload",
+    "yaji_create_issue",
+    "yaji_create_upload",
+    "yaji_create_version",
+    "yaji_create_work",
+    "yaji_get_issue",
+    "yaji_issue_upload_grant",
+    "yaji_manage_issue",
+    "yaji_publish_version",
+    "yaji_resolve_package",
+    "yaji_set_work_visibility",
+    "yaji_whoami"
+  ],
+  "mcpCallCount": 42,
+  "ingressPutCommands": 5,
+  "edgeIngressPuts200": 10,
+  "evidence": {
+    "oauth": "oauth.json",
+    "commands": "commands.log",
+    "transcript": "transcript.sanitized.jsonl",
+    "agentFinal": "agent-final.md",
+    "toolCalls": "tool-calls.json"
+  }
+}

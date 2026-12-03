@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -41,6 +42,16 @@ type Server struct {
 	purgeCond   *sync.Cond
 
 	syncMu sync.Mutex
+
+	// 权威分发判定（拒绝/确认）持久化状态；decisionMu 保护。
+	decisionMu     sync.Mutex
+	decisions      map[string]*packageDecision
+	decisionPath   string
+	decisionsDirty bool
+
+	// 测试注入点：默认使用真实落盘/清理实现，便于验证失败时仍 fail-closed。
+	persistDecisions   func(path string, data []byte, perm os.FileMode) error
+	removeCacheEntries func(match func(Entry) bool) (int, error)
 }
 
 // NewServer 构造镜像服务：校验配置、打开文件缓存、加载同步状态。
@@ -65,19 +76,28 @@ func NewServer(cfg Config, logger *slog.Logger) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{
-		cfg:         cfg,
-		baseURL:     base,
-		origin:      newOriginClient(base, cfg.HTTPTimeout, cfg.MaxBytes),
-		cache:       cache,
-		logger:      logger,
-		now:         time.Now,
-		flights:     newFlightGroup(),
-		state:       state,
-		statePath:   statePath,
-		purgeEpochs: map[string]uint64{},
-		purging:     map[string]bool{},
+	decisionPath := filepath.Join(cfg.CacheDir, decisionFileName)
+	decisions, err := loadDecisions(decisionPath)
+	if err != nil {
+		return nil, err
 	}
+	s := &Server{
+		cfg:          cfg,
+		baseURL:      base,
+		origin:       newOriginClient(base, cfg.HTTPTimeout, cfg.MaxBytes),
+		cache:        cache,
+		logger:       logger,
+		now:          time.Now,
+		flights:      newFlightGroup(),
+		state:        state,
+		statePath:    statePath,
+		purgeEpochs:  map[string]uint64{},
+		purging:      map[string]bool{},
+		decisions:    decisions,
+		decisionPath: decisionPath,
+	}
+	s.persistDecisions = writeFileAtomic
+	s.removeCacheEntries = cache.DeleteMatching
 	s.purgeCond = sync.NewCond(&s.purgeMu)
 	// 测试可替换 s.now；缓存时间戳跟随服务时钟。
 	s.cache.now = func() time.Time { return s.now() }
@@ -103,12 +123,6 @@ func (s *Server) purgeEpochFor(pkg string) uint64 {
 		s.purgeCond.Wait()
 	}
 	return s.purgeEpochs[pkg]
-}
-
-// beginFetch 在 purge 进行时等待，确保新回源不会在“bump 后、删除前”拿到
-// 新代次再写入旧内容。返回值是该次回源应使用的代次。
-func (s *Server) beginFetch(pkg string) uint64 {
-	return s.purgeEpochFor(pkg)
 }
 
 // beginPurge/endPurge 线性化“失效代次 + 物理删除”：期间新回源等待，

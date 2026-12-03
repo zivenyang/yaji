@@ -1,0 +1,18 @@
+{
+  "id": "INGRESS-PUT-NO-CRED",
+  "label": "PUT ingress entry without transfer credential",
+  "method": "PUT",
+  "path": "/api/transfers/ingress/tls-smoke-e86e9dd8",
+  "status": 401,
+  "headers": {
+    "server": "nginx",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "98",
+    "cache-control": "private, no-store",
+    "x-request-id": "req_qq43krleapp63d889sq0",
+    "x-yaji-tls-frontend": "1",
+    "x-yaji-tls-edge": "1"
+  },
+  "body": "{\"error\":{\"code\":\"invalid_transfer_token\",\"message\":\"缺少 [redacted]\",\"details\":{}}}\n",
+  "bodyTruncated": false
+}

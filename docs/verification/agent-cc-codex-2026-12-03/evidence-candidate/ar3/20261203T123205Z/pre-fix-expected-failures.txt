@@ -1,0 +1,13 @@
+=== RUN   TestUploadReclaimRegistrationFirstKeepsCommittedObject
+=== RUN   TestUploadReclaimClaimBeforeLateRegistrationRejected
+--- FAIL: TestUploadReclaimClaimBeforeLateRegistrationRejected (0.30s)
+=== RUN   TestUploadReclaimLateObjectTrackedAndRescanned
+--- FAIL: TestUploadReclaimLateObjectTrackedAndRescanned (0.28s)
+=== RUN   TestUploadReclaimDeleteFailureKeepsResponsibility
+=== RUN   TestUploadReclaimDeleteFailureKeepsResponsibility/明确失败
+=== RUN   TestUploadReclaimDeleteFailureKeepsResponsibility/结果不明
+=== RUN   TestUploadReclaimDryRunZeroWrite
+=== RUN   TestUploadReclaimBackgroundAdvancesWithoutFrontendRequests
+FAIL
+FAIL	yaji/internal/api	3.292s
+FAIL

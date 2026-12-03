@@ -1,0 +1,84 @@
+# 雅集远程 MCP 候选验收：TLS 终止 → nginx → yajid 隔离夹具。
+#
+# 本文件只描述“外层 TLS 终止 edge”与“内层 frontend nginx”两个受控跳点：
+#   client --TLS--> edge(nginx, 127.0.0.1:${YAJI_TLS_PORT})
+#                     |
+#                     +-- compose 私网（静态地址，内层只 allow edge IP）--> frontend(nginx)
+#                                                                             |
+#                                                                             +--> host.docker.internal:${YAJI_TLS_APP_PORT} (隔离 ga-isolated-stack 的 yajid)
+#
+# 约定：
+#   - frontend 不发布任何宿主端口；edge 只发布 127.0.0.1 上的 TLS 端口。
+#   - 预览站/调试直连端口不在本 compose 中，也不经 edge 路由（边界外）。
+#   - 证书/私钥只存在于 /tmp 运行目录（由 scripts/mcp-tls-proxy.sh 生成），不进仓。
+#   - 所有变量由 scripts/mcp-tls-proxy.sh 写入 runtime.env 后经 --env-file 注入。
+services:
+  frontend:
+    image: "${YAJI_TLS_NGINX_IMAGE:-nginx:alpine}"
+    restart: "no"
+    # 仅内层受控跳点：只 allow edge 静态 IP 与本容器 loopback 健康检查。
+    volumes:
+      - "${YAJI_TLS_FRONTEND_CONF}:/etc/nginx/conf.d/default.conf:ro"
+    extra_hosts:
+      # 让内层 nginx 能访问宿主上的隔离 yajid（Docker Desktop 与 Linux 均可用）。
+      - "host.docker.internal:host-gateway"
+    networks:
+      tls:
+        ipv4_address: "${YAJI_TLS_FRONTEND_IP}"
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx:size=32m,mode=755
+      - /var/run:size=8m,mode=755
+      - /tmp:size=16m,mode=1777
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - NET_BIND_SERVICE
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/__frontend_health || exit 1"]
+      interval: 2s
+      timeout: 2s
+      retries: 60
+      start_period: 3s
+
+  edge:
+    image: "${YAJI_TLS_NGINX_IMAGE:-nginx:alpine}"
+    restart: "no"
+    depends_on:
+      frontend:
+        condition: service_healthy
+    ports:
+      # 只暴露本机回环上的 TLS 端口；不映射明文端口。
+      - "127.0.0.1:${YAJI_TLS_PORT}:8443"
+    volumes:
+      - "${YAJI_TLS_EDGE_CONF}:/etc/nginx/conf.d/default.conf:ro"
+      - "${YAJI_TLS_CERT_DIR}:/etc/nginx/tls:ro"
+    networks:
+      tls:
+        ipv4_address: "${YAJI_TLS_EDGE_IP}"
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx:size=32m,mode=755
+      - /var/run:size=8m,mode=755
+      - /tmp:size=16m,mode=1777
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - NET_BIND_SERVICE
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  tls:
+    # 每次运行随机私网；down 时由 compose 删除。
+    ipam:
+      config:
+        - subnet: "${YAJI_TLS_SUBNET}"

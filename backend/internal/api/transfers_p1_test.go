@@ -670,7 +670,9 @@ func TestP1MCPUploadTools(t *testing.T) {
 	e := getEnv(t)
 	owner := e.register(t, "MCP 上传者")
 	const cb = "http://127.0.0.1:53682/callback"
-	issuer, _, _ := oauthFlowScope(t, owner, cb, "yaji:read yaji:publish")
+	issuer, _, _ := oauthFlowMCP(t, owner, cb, "yaji:read yaji:publish")
+	// 旧字节适配器使用独立实例 API Bearer；MCP token 不能进入 /api 字节入口。
+	carrier, _, _ := oauthFlowScope(t, owner, cb, "yaji:read yaji:publish")
 
 	// tools/list 必须包含三个上传工具（契约 §10.9）。
 	status, listOut, _ := mcpPost(t, e.origin, issuer, map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
@@ -710,7 +712,7 @@ func TestP1MCPUploadTools(t *testing.T) {
 	if !strings.HasSuffix(putURL, "/api/transfers/uploads/"+uploadID) {
 		t.Fatalf("MCP 上传地址不是无凭据定位符: %s", putURL)
 	}
-	if status, _, body := transferRaw(t, http.MethodPut, putURL, issuer, data, map[string]string{"Content-Type": "application/octet-stream"}); status != http.StatusOK {
+	if status, _, body := transferRaw(t, http.MethodPut, putURL, carrier, data, map[string]string{"Content-Type": "application/octet-stream"}); status != http.StatusOK {
 		t.Fatalf("Agent PUT 上传失败: %d %+v", status, body)
 	}
 	bad, out = mcpCallTool(t, e.origin, issuer, "yaji_complete_upload", map[string]any{
@@ -757,7 +759,7 @@ func TestP1MCPUploadTools(t *testing.T) {
 		}
 		return u
 	}
-	if status, _, body := transferRaw(t, http.MethodPut, partURL(2, part2), issuer, part2,
+	if status, _, body := transferRaw(t, http.MethodPut, partURL(2, part2), carrier, part2,
 		map[string]string{"X-Part-Sha256": shaHex(part2)}); status != http.StatusOK {
 		t.Fatalf("Agent 上传第 2 片失败: %d %+v", status, body)
 	}
@@ -774,7 +776,7 @@ func TestP1MCPUploadTools(t *testing.T) {
 	if steps, _ := out["nextSteps"].([]any); len(steps) == 0 {
 		t.Fatalf("缺片 complete 失败必须返回 nextSteps: %+v", out)
 	}
-	if status, _, body := transferRaw(t, http.MethodPut, partURL(1, part1), issuer, part1,
+	if status, _, body := transferRaw(t, http.MethodPut, partURL(1, part1), carrier, part1,
 		map[string]string{"X-Part-Sha256": shaHex(part1)}); status != http.StatusOK {
 		t.Fatalf("Agent 上传第 1 片失败: %d %+v", status, body)
 	}
@@ -789,7 +791,7 @@ func TestP1MCPUploadTools(t *testing.T) {
 	}
 	// 他人令牌不能取分片指令（ID/URL 本身不授权）。
 	other := e.register(t, "MCP 上传旁观者")
-	outsider, _, _ := oauthFlowScope(t, other, cb, "yaji:read yaji:publish")
+	outsider, _, _ := oauthFlowMCP(t, other, cb, "yaji:read yaji:publish")
 	if bad, _ := mcpCallTool(t, e.origin, outsider, "yaji_upload_part", map[string]any{
 		"uploadId": multiID, "partNo": 1, "sha256": shaHex(part1),
 	}, ""); !bad {

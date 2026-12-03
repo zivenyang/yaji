@@ -1,0 +1,21 @@
+{
+  "entries": {
+    "packument:@linjian/weekly-notes": {
+      "bodyFile": "objects/15/15bf59a674378baf7a004a0a036f1bc29bb7841aa5b81c3f1d940d1ebcffcff0",
+      "contentType": "application/json; charset=utf-8",
+      "etag": "\"15bf59a674378baf7a004a0a036f1bc29bb7841aa5b81c3f1d940d1ebcffcff0\"",
+      "fetchedAt": "2026-12-03T14:38:29.12414+08:00",
+      "header": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:52879; form-action 'self'; manifest-src 'self'",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "key": "packument:@linjian/weekly-notes",
+      "kind": "packument",
+      "package": "@linjian/weekly-notes",
+      "sha256": "15bf59a674378baf7a004a0a036f1bc29bb7841aa5b81c3f1d940d1ebcffcff0",
+      "size": 2995,
+      "validatedAt": "2026-12-03T14:38:29.12414+08:00"
+    }
+  },
+  "version": 1
+}

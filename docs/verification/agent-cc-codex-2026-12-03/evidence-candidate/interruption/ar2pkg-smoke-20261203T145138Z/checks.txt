@@ -1,0 +1,22 @@
+PASS  AR2-IMG-APP-ID  运行 app 容器 image ID 与包 images.manifest.tsv 一致
+PASS  AR2-IMG-FRONTEND-ID  运行 frontend 容器 image ID 与包 images.manifest.tsv 一致
+PASS  AR2-PKG-VERSION  包 VERSION 绑定（version/git_commit/git_dirty）
+PASS  AR2-PKG-ARCHIVE-SHA  发行包 archive SHA-256 绑定
+PASS  AR2-MIGRATION-HEAD  实际镜像数据库迁移 head=19
+PASS  AR2-TLS-HEALTH  TLS 入口 healthz=200 且实例 ID 匹配
+PASS  AR2-S1-01  槽位已登记、暂存对象责任台账无孤立项
+PASS  AR2-S1-02  RustFS 暂存对象存在且 SHA-256 与声明一致
+PASS  AR2-S1-03  kill 前无版本、未写完成审计
+PASS  AR2-CRASH-S1  docker kill --signal KILL 生效（exitCode=137，healthz=000）
+PASS  AR2-S1-04  崩溃后无半登记（pending + 槽位 1 + 无孤立/版本 + 对象在）
+PASS  AR2-RESTART-S1  实际镜像 app 容器重启就绪（新 StartedAt；healthz=200；instance/head=19 匹配）
+PASS  AR2-S1-05  重启后状态/槽位/对象保持（原键可续办）
+PASS  AR2-S1-06  重启后 MCP 状态查询为 pending（可续办）
+PASS  AR2-S1-07  原 uploadId + 原幂等键 complete 成功且只写一次审计
+PASS  AR2-S1-08  create_version 成功：唯一版本、upload used、回执 versionId 一致
+PASS  AR2-S1-09  同键重放返回原版本（idempotentReplayed=true），没有第二个版本
+PASS  AR2-S1-10  重复 complete 幂等重放，不重复写审计
+PASS  AR2-S1-11  消费后暂存对象回收、无孤立台账、回执行不再持有字节引用
+PASS  AR2-CLEANUP  实际解包包栈 down 清理完成，container/volume/network 无残留（yaji-gapkg-b0891df8）
+PASS  AR2-SECRET-SCAN  证据目录通用凭据模式扫描无残留
+PASS  SEC-LEAK  证据目录无运行时 secret 泄漏

@@ -2,6 +2,8 @@
 
 **状态：** 2026-12-01 用户指令：系统性修复“横切策略架构 + 验证架构”欠账，并对旧架构/旧契约/旧协议不再兼容。本文件是执行契约；实现分支 `p1-arch`（从二轮整改 `aa15857` 起），不复用旧 PASS。
 
+> 后续设计评审：[远程 MCP 修复方案](../verification/agent-cc-codex-2026-12-03/ROOT-CAUSE-AND-FIX-PLAN.md#0-整体架构复评)沿用本文的策略内核与验证约束。按同一资源、主体和用途比较授权结论，不强求公开与治理字段相同；命令的执行、历史结果披露和边缘缓存各有明确边界。它**不是已上线的契约变更**，也不恢复本契约已删除的路由或字段。
+
 ## 0. 问题定义
 
 两轮外审暴露的问题不是领域模型错误，而是四类系统性欠账：
@@ -50,7 +52,7 @@ type Decision struct {
 1. **入口矩阵集成测试**（真实 PG+RustFS）：
    入口 × 作品状态（public active/archived/taken_down/private/private archived/private taken_down）× viewer（匿名/登录非 owner/owner/admin/agent scope）× 版本状态（published/withdrawn/quarantined/ready/未确认法务/scan blocked/未声明正例/已确认）：
    - 元数据/字节/预览/缓存头/错误码逐项断言；
-   - 同一版本在 works、包 API、Registry、MCP、预览、下载票据的结论必须一致（matrix diff）。
+   - 同一版本在 works、包 API、Registry、MCP、预览、下载票据按**同一动作、有效身份和资源视角**比较（matrix diff）；治理元数据可读不代表匿名字节或预览可取，不同用途的视图不要求同字段。
 2. **静态守卫测试**（`go test ./internal/architecture`）：
    - `Cache-Control` 只允许出现在 `internal/policy` 与 `api/httpx`；
    - `workstate.CanReadWork/CanDistribute/CanPreview` 与 `versionpipe.PubliclyExposable` 只允许被 `internal/policy` 调用（allowlist 内部函数）；

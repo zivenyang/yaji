@@ -1,0 +1,1 @@
+{"location":"/api/packages/linjian/no-version-renamed/1.0.0/dist","redirectedTo":"@linjian/no-version-renamed"}

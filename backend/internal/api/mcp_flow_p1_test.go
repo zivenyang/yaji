@@ -14,10 +14,10 @@ func TestP1MCPToolListAndScope(t *testing.T) {
 	admin := e.register(t, "MCP 清单管理员")
 	e.promoteAdmin(t, admin)
 	const cb = "http://127.0.0.1:53682/callback"
-	ownerToken, _, _ := oauthFlowScope(t, owner, cb, "yaji:read yaji:social yaji:publish")
-	adminToken, _, _ := oauthFlowScope(t, admin, cb, "yaji:read yaji:admin")
+	ownerToken, _, _ := oauthFlowMCP(t, owner, cb, "yaji:read yaji:social yaji:publish")
+	adminToken, _, _ := oauthFlowMCP(t, admin, cb, "yaji:read yaji:social yaji:feedback yaji:publish yaji:admin")
 
-	status, out, _ := mcpPost(t, e.origin, ownerToken, map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+	status, out, _ := mcpPost(t, e.origin, adminToken, map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
 	if status != http.StatusOK {
 		t.Fatalf("tools/list HTTP %d: %+v", status, out)
 	}
@@ -74,28 +74,29 @@ func TestP1MCPToolListAndScope(t *testing.T) {
 		t.Fatalf("写工具 readOnlyHint 应为 false")
 	}
 
-	// scope 越权：普通发布令牌调用 admin 工具 → HTTP 403 insufficient_scope。
-	status, out, _ = mcpPost(t, e.origin, ownerToken, map[string]any{
+	// 角色拒绝：普通发布令牌调用 admin 工具 → 工具级 isError，不发 challenge。
+	status, out, hdr := mcpPost(t, e.origin, ownerToken, map[string]any{
 		"jsonrpc": "2.0", "id": 2, "method": "tools/call",
 		"params": map[string]any{"name": "yaji_admin_takedown_work", "arguments": map[string]any{
 			"workId": "wk_x", "category": "other", "reason": "越权治理处置理由不少于十个字",
 		}},
 	})
-	if status != http.StatusForbidden {
-		t.Fatalf("非管理员调用 admin 工具期望 403，实际 %d %+v", status, out)
+	if status != http.StatusOK || hdr.Get("WWW-Authenticate") != "" {
+		t.Fatalf("角色拒绝应为 200 无 challenge，实际 %d %q", status, hdr.Get("WWW-Authenticate"))
 	}
-	errObj, _ := out["error"].(map[string]any)
-	if code, _ := errObj["data"].(map[string]any)["code"].(string); code != "insufficient_scope" {
-		t.Fatalf("scope 越权错误码期望 insufficient_scope，实际 %+v", errObj)
+	resObj, _ := out["result"].(map[string]any)
+	if resObj["isError"] != true {
+		t.Fatalf("角色拒绝应 isError=true: %+v", out)
 	}
-	// 读令牌调用 publish 写工具 → 403。
-	readOnly, _, _ := oauthFlowScope(t, owner, cb, "yaji:read")
-	status, out, _ = mcpPost(t, e.origin, readOnly, map[string]any{
+	// 读令牌调用 publish 写工具：publish 可补授 → 403 challenge。
+	readOnly, _, _ := oauthFlowMCPRequestable(t, owner, cb,
+		"yaji:read yaji:social yaji:feedback yaji:publish", "yaji:read")
+	status, out, hdr = mcpPost(t, e.origin, readOnly, map[string]any{
 		"jsonrpc": "2.0", "id": 3, "method": "tools/call",
 		"params": map[string]any{"name": "yaji_create_work", "arguments": map[string]any{"title": "越权创建"}},
 	})
-	if status != http.StatusForbidden {
-		t.Fatalf("只读令牌创建作品期望 403，实际 %d %+v", status, out)
+	if status != http.StatusForbidden || !strings.Contains(hdr.Get("WWW-Authenticate"), "insufficient_scope") {
+		t.Fatalf("可补授 scope 期望 403 challenge，实际 %d %q %+v", status, hdr.Get("WWW-Authenticate"), out)
 	}
 
 	// 失败路径 nextSteps 非空：读取不存在的包。
@@ -158,8 +159,10 @@ func TestP1MCPAgentFullFlow(t *testing.T) {
 	admin := e.register(t, "MCP 全流程管理员")
 	e.promoteAdmin(t, admin)
 	const cb = "http://127.0.0.1:53682/callback"
-	ownerToken, _, _ := oauthFlowScope(t, owner, cb, "yaji:read yaji:social yaji:publish")
-	adminToken, _, _ := oauthFlowScope(t, admin, cb, "yaji:read yaji:admin")
+	ownerToken, _, _ := oauthFlowMCP(t, owner, cb, "yaji:read yaji:social yaji:publish")
+	adminToken, _, _ := oauthFlowMCP(t, admin, cb, "yaji:read yaji:social yaji:feedback yaji:publish yaji:admin")
+	// 旧字节适配器使用独立实例 API Bearer；MCP token 不允许进入 /api 字节入口。
+	carrierToken, _, _ := oauthFlowScope(t, owner, cb, "yaji:read yaji:social yaji:publish")
 
 	call := func(token, name string, args map[string]any) (bool, map[string]any) {
 		t.Helper()
@@ -195,7 +198,7 @@ func TestP1MCPAgentFullFlow(t *testing.T) {
 	if uploadID == "" || putURL == "" || upload["transportAuth"] != "oauth_bearer" {
 		t.Fatalf("创建上传缺少 uploadId/url/transportAuth: %+v", upload)
 	}
-	if status, _, body := transferRaw(t, http.MethodPut, putURL, ownerToken, data,
+	if status, _, body := transferRaw(t, http.MethodPut, putURL, carrierToken, data,
 		map[string]string{"Content-Type": "application/octet-stream"}); status != http.StatusOK {
 		t.Fatalf("Agent PUT 上传失败: %d %s", status, body)
 	}

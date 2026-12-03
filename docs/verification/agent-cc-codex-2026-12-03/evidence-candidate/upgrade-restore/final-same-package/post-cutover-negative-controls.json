@@ -1,0 +1,108 @@
+{
+  "checkedAt": "2026-12-03T08:40:16.056073Z",
+  "checks": [
+    {
+      "id": "old_member_bearer",
+      "result": "PASS",
+      "detail": "HTTP 401"
+    },
+    {
+      "id": "old_member_cookie",
+      "result": "PASS",
+      "detail": "HTTP 401"
+    },
+    {
+      "id": "old_mcp_bearer",
+      "result": "PASS",
+      "detail": "HTTP 401"
+    },
+    {
+      "id": "old_refresh",
+      "result": "PASS",
+      "detail": "HTTP 400 error=invalid_grant"
+    },
+    {
+      "id": "old_auth_code",
+      "result": "PASS",
+      "detail": "HTTP 400 error=invalid_grant"
+    },
+    {
+      "id": "old_download_ticket",
+      "result": "PASS",
+      "detail": "HTTP 410"
+    },
+    {
+      "id": "old_preview_ticket",
+      "result": "PASS",
+      "detail": "HTTP 410"
+    },
+    {
+      "id": "old_put_grant",
+      "result": "PASS",
+      "detail": "HTTP 401"
+    },
+    {
+      "id": "old_admin_bearer",
+      "result": "PASS",
+      "detail": "HTTP 401"
+    },
+    {
+      "id": "old_admin_cookie",
+      "result": "PASS",
+      "detail": "HTTP 401"
+    },
+    {
+      "id": "new_login_demoted_admin",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "demoted_admin_api_denied",
+      "result": "PASS",
+      "detail": "HTTP 403"
+    },
+    {
+      "id": "new_member_login",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "new_member_private_B",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "approval_B_denied_db",
+      "result": "PASS",
+      "detail": "status=denied"
+    },
+    {
+      "id": "approval_B_not_resurrected",
+      "result": "PASS",
+      "detail": "HTTP 200 status=denied"
+    },
+    {
+      "id": "work_A_taken_down",
+      "result": "PASS",
+      "detail": "HTTP 410"
+    },
+    {
+      "id": "work_C_private",
+      "result": "PASS",
+      "detail": "HTTP 404"
+    },
+    {
+      "id": "disabled_user_login_denied",
+      "result": "PASS",
+      "detail": "HTTP 401"
+    },
+    {
+      "id": "healthz_after_cutover",
+      "result": "PASS",
+      "detail": "HTTP 200 status=ok"
+    }
+  ],
+  "pass": 20,
+  "fail": 0,
+  "db": "approvals_pending=0,denied=1,consumed=3\nworks_taken_down=1\nworks_private=3\nusers_disabled=1\nactive_admins=0\nactive_sessions=6\nactive_tokens=0"
+}

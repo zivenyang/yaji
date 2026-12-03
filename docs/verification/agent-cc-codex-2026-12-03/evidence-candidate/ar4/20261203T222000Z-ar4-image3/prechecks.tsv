@@ -1,0 +1,25 @@
+PASS	PRE-TOOLS	docker compose/curl/openssl/python3(botocore)/go 可用
+PASS	PRE-BASELINE	git HEAD=acee7b8e1cce692f7e7c537a6bbf78689f88fbfa branch=candidate/remote-mcp-20261203 dirtyFiles=35
+PASS	PRE-GOFMT	gofmt -l internal/registry internal/mirror 无输出
+PASS	PRE-GOVET	go vet ./internal/registry ./internal/mirror 通过
+PASS	PRE-GOBUILD	go build ./internal/registry ./internal/mirror 通过
+PASS	PRE-ISOLATION	独立 project=yaji-ar4-cache-0b1413c8 TLS=127.0.0.1:51124 subnet=10.230.31.0/24
+PASS	PRE-PACKAGE-COMMIT	包 git_commit=acee7b8e1cce692f7e7c537a6bbf78689f88fbfa dirty=0 与冻结工作树一致
+PASS	PRE-PACKAGE-ARCH	包 arch=linux/arm64 version=0.2.0-rc2.20261203
+PASS	PRE-PACKAGE-ARCHIVE	archive sha256=f9f0d4f5ad81ea6def32b1df3677ae8b294c00ab66a0c9a436902cfb0abac4af size=335098138
+PASS	PRE-PACKAGE-IMAGES	app/frontend/postgres/rustfs 实际 image ID 与 images.manifest.tsv 一致
+PASS	PRE-BINARY	yajid source=package-image:yaji-app:0.2.0-rc2.20261203 image=sha256:9c9015112f89d4c0dbfc114d157c2edcc23bf767613cbbf4d0d73a572e4f7cb8
+PASS	PRE-STACK-UP	实际包栈就绪 project=yaji-gapkg-af7a1273 TLS=https://127.0.0.1:51072
+PASS	PRE-STACK-ISOLATION	独立包栈 project=yaji-gapkg-af7a1273（yaji-gapkg- 前缀）
+PASS	PRE-STACK-HEAD	实际包栈迁移 head=19 count=19（候选约定 19）
+PASS	PRE-STACK-SEED	包栈 seed works=16 users=3（合成数据）
+PASS	PRE-PACKAGE-INSTANCE	包栈实例 ID=yaji-gapkg-af7a1273（经包 TLS）
+PASS	PRE-S3-PROXY	S3 stream 代理 127.0.0.1:51129 → rustfs:9000（匿名访问 403；bucket=yaji）
+PASS	PRE-TLS-CERT	TLS 证书 SAN=yaji-ar4.test,preview.yaji-ar4.test,localhost,127.0.0.1 fp=33:1B:8F:64:99:5…
+PASS	PRE-NGINX-T	edge nginx -t 通过
+PASS	PRE-NGINX-T-FRONTEND	frontend nginx -t 通过
+PASS	PRE-TLS-ENTRY	TLS 主入口/预览 origin 均 200（yaji-ar4.test / preview.yaji-ar4.test :51124）
+FAIL	MATRIX	矩阵存在 FAIL（rc=1，见 checks.tsv）
+PASS	CLEANUP	隔离 project/卷/网络/端口已清理且无残留
+PASS	GO-TESTS	api AR-4 缓存/完整性回归 + httpx/registry/mirror（隔离 PG/RustFS）通过
+PASS	REDACTION	证据脱敏扫描通过（无凭据/令牌值命中）

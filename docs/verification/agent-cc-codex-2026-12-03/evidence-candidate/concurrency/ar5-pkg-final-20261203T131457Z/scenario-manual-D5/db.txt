@@ -1,0 +1,12 @@
+
+### read approval-apr_ftburqsh3iajcg38j7v0 rc=125 at=2026-12-03T13:15:41Z
+--sql--
+select status, coalesce(decision_reason,'') from approvals where id='apr_ftburqsh3iajcg38j7v0'
+--out--
+
+--err--
+unknown shorthand flag: 'T' in -T
+
+Usage:  docker exec [OPTIONS] CONTAINER COMMAND [ARG...]
+
+Run 'docker exec --help' for more information

@@ -1,0 +1,26 @@
+{
+  "client": "codex",
+  "clientVersion": "codex-cli 0.173.0",
+  "mcpServer": "yaji",
+  "startedAt": "2026-12-03T05:28:21Z",
+  "command": "/Users/yangziwen/.nvm/versions/node/v24.19.0/bin/codex mcp login yaji --no-browser --oauth-client-registration dcr --scopes yaji:read,yaji:social,yaji:feedback,yaji:publish",
+  "authorizationEndpoint": "http://127.0.0.1:59995/oauth/authorize",
+  "requestedScopes": [
+    "yaji:read",
+    "yaji:social",
+    "yaji:feedback",
+    "yaji:publish"
+  ],
+  "resource": "http://127.0.0.1:59995/mcp",
+  "redirectHost": "127.0.0.1:60026",
+  "pkce": "S256",
+  "authorizeGet": 200,
+  "authorizePost": 302,
+  "callbackHasCode": true,
+  "callbackStateEcho": true,
+  "callbackDelivery": 200,
+  "exitCode": 0,
+  "status": "PASS",
+  "postLoginOutputTail": "",
+  "durationSec": 2.2
+}

@@ -1,0 +1,766 @@
+diff --git a/backend/cmd/yaji-admin/uploads.go b/backend/cmd/yaji-admin/uploads.go
+index f5c3d17..f48ec9d 100644
+--- a/backend/cmd/yaji-admin/uploads.go
++++ b/backend/cmd/yaji-admin/uploads.go
+@@ -18,6 +18,7 @@ import (
+ 
+ 	"yaji/internal/db"
+ 	"yaji/internal/storage"
++	"yaji/internal/uploadgc"
+ )
+ 
+ type uploadCleanupReport struct {
+@@ -118,33 +119,15 @@ func runCleanupUploads(ctx context.Context, store *db.Store, blob storage.Store,
+ 		}
+ 	}
+ 
+-	// 4) 暂存对象责任台账。
+-	orphans, err := db.All[struct {
+-		Key      string `db:"key"`
+-		UploadID string `db:"upload_id"`
+-	}](ctx, store, `select key, upload_id from upload_orphan_objects
+-		where next_attempt_at <= $1 order by next_attempt_at limit $2`, now, limit)
+-	if err != nil {
+-		return fmt.Errorf("查询暂存对象台账失败: %w", err)
+-	}
+-	report.OrphanObjects = uploadCleanupCategory{Enabled: true, Candidates: int64(len(orphans))}
+-	if execute {
+-		for _, row := range orphans {
+-			err := blob.Delete(ctx, row.Key)
+-			if err != nil && err != storage.ErrNotFound {
+-				report.OrphanObjects.Failed++
+-				_, _ = store.Exec(ctx, `update upload_orphan_objects set attempts=attempts+1,
+-					next_attempt_at=now() + interval '60 seconds', last_error=$2 where key=$1`, row.Key, err.Error())
+-				report.Failures = append(report.Failures, "orphan "+row.Key+": "+err.Error())
+-				continue
+-			}
+-			if _, err := store.Exec(ctx, `delete from upload_orphan_objects where key=$1`, row.Key); err != nil {
+-				report.OrphanObjects.Failed++
+-				report.Failures = append(report.Failures, "orphan ledger "+row.Key+": "+err.Error())
+-				continue
+-			}
+-			report.OrphanObjects.Deleted++
+-		}
++	// 4) 暂存对象责任台账：与 API 后台复扫、stats 保留清理共用同一认领/删除/复扫规则
++	//    （uploadgc）。dry-run 只读计数，不认领、不删对象、不销账。
++	orphanRes, orphanErr := (&uploadgc.Reclaimer{Store: store, Blob: blob}).Run(ctx, uploadgc.Options{
++		DryRun: !execute, Limit: limit, Now: now,
++	})
++	report.OrphanObjects = uploadCleanupCategory{Enabled: true, Candidates: orphanRes.Candidates,
++		Deleted: orphanRes.Deleted, Failed: orphanRes.Failed}
++	if orphanErr != nil {
++		report.Failures = append(report.Failures, "orphanObjects: "+orphanErr.Error())
+ 	}
+ 
+ 	if jsonOut {
+diff --git a/backend/cmd/yajid/main.go b/backend/cmd/yajid/main.go
+index eca525d..5d32777 100644
+--- a/backend/cmd/yajid/main.go
++++ b/backend/cmd/yajid/main.go
+@@ -91,6 +91,8 @@ func run(cfg *config.Config, logger *slog.Logger) error {
+ 	go notifications.DispatchEvery(ctx, store, 5*time.Second)
+ 	// 清退超过短租约的上传完成冻结代次（进程未重启但完成处理者已消失）。
+ 	go application.API.ReleaseCompletionClaimsEvery(ctx, 30*time.Second)
++	// 无前台请求时也推进上传生命周期：暂存对象持久认领/复扫、过期授权与终态回执清理。
++	go application.API.RunUploadLifecycleEvery(ctx, 30*time.Second)
+ 
+ 	// 主站全局安全响应头覆盖 /api、/healthz、/mcp、/oauth 与 SPA；
+ 	// nginx 直接提供的 SPA HTML 需在 nginx 层重复配置（docs/security-baseline.md）。
+diff --git a/backend/internal/api/mcp_backend.go b/backend/internal/api/mcp_backend.go
+index f55ec8c..4d5dd14 100644
+--- a/backend/internal/api/mcp_backend.go
++++ b/backend/internal/api/mcp_backend.go
+@@ -366,6 +366,11 @@ func (s *Server) mcpReplayGuard(r *http.Request, actor *auth.Actor, name string,
+ 	if actor == nil {
+ 		return toolErr("unauthorized", "重放写请求需要有效身份", errorNextSteps("unauthorized"))
+ 	}
++	// /mcp 由 MCP handler 自行验票，actor 只显式传给 CallTool，不经过 authMiddleware
++	// 的 actorCtxKey 注入；重放守卫内的 issue 目标复核（replayIssueTarget /
++	// replayIssueScopeError）仍通过 s.actor(r) 读取身份。这里把已认证 actor 放回
++	// 请求上下文，否则 MCP 同键重放会被误判为匿名（unauthorized）。
++	r = r.WithContext(context.WithValue(r.Context(), actorCtxKey{}, actor))
+ 	if !actor.HasScope(scope) {
+ 		return toolErr("forbidden", "当前授权缺少重放该操作所需 scope："+scope, errorNextSteps("forbidden"))
+ 	}
+diff --git a/backend/internal/api/notifications_handlers.go b/backend/internal/api/notifications_handlers.go
+index 150c510..bf82489 100644
+--- a/backend/internal/api/notifications_handlers.go
++++ b/backend/internal/api/notifications_handlers.go
+@@ -17,6 +17,7 @@ import (
+ 	"yaji/internal/auth"
+ 	"yaji/internal/httpx"
+ 	"yaji/internal/notifications"
++	"yaji/internal/notifications/issuevis"
+ 	"yaji/internal/policy"
+ )
+ 
+@@ -73,6 +74,9 @@ func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request)
+ // filterReadableIssueNotifications 在通知读取时重新授权 Issue 资源：
+ // hide/转私/下架后，历史通知不能再暴露已失去读取权限的 issueId/title/正文定位信息。
+ // 通知本身不属于 Issue 读取授权的一部分；不可读的 Issue 通知整条丢弃。
++//
++// 事实读取与策略判定统一走 notifications/issuevis（与 Dispatch 投递前复核共用），
++// 禁止读取侧与投递侧各自维护一份 Issue 可见性逻辑。
+ func (s *Server) visibleUnreadNotifications(r *http.Request, actor *auth.Actor) (int64, error) {
+ 	var total int64
+ 	cursor := ""
+@@ -99,22 +103,10 @@ func (s *Server) filterReadableIssueNotifications(r *http.Request, actor *auth.A
+ 			out = append(out, item)
+ 			continue
+ 		}
+-		issue, err := s.issueService().GetByID(r.Context(), *item.IssueID, actor.User.ID)
+-		if err != nil {
+-			if item.ReadAt == nil {
+-				filteredUnread++
+-			}
+-			continue
+-		}
+-		work, err := s.getWork(r.Context(), issue.WorkID)
+-		if err != nil {
+-			if item.ReadAt == nil {
+-				filteredUnread++
+-			}
+-			continue
+-		}
+-		d := policy.EvaluateIssue(policyViewer(actor), s.issueWorkFacts(work), issuePolicyFacts(issue), policy.ActionReadIssue)
+-		if !d.Allowed {
++		// 与 Dispatch 投递前复核共用同一事实读取 + policy.EvaluateIssue 判定；
++		// 依赖故障按不可见处理（fail-closed），不让未读计数泄露被隐藏对象。
++		d, err := issuevis.Evaluate(r.Context(), s.Store, policyViewer(actor), *item.IssueID)
++		if err != nil || !d.Allowed {
+ 			if item.ReadAt == nil {
+ 				filteredUnread++
+ 			}
+diff --git a/backend/internal/api/operation_projection.go b/backend/internal/api/operation_projection.go
+index 6544dd7..0fc1564 100644
+--- a/backend/internal/api/operation_projection.go
++++ b/backend/internal/api/operation_projection.go
+@@ -78,6 +78,12 @@ func (s *Server) canDiscloseOperation(ctx context.Context, actor *auth.Actor, op
+ 		return true
+ 	}
+ 	workID, versionID, issueID, uploadID := s.operationRefs(ctx, op)
++	if workID == "" && versionID == "" && issueID == "" && uploadID == "" {
++		// 结果摘要没有可复核的目标引用（部分 MCP 操作只存 operationId）：无法按
++		// 当前授权和目标事实确认调用者仍有权查看原对象，按 fail-closed 不披露旧
++		// 结果/目标引用，也不在幂等冲突中给出 originalOperationId。
++		return false
++	}
+ 	if versionID != "" && workID == "" {
+ 		_ = s.Store.QueryRow(ctx, `select work_id from work_versions where id=$1`, versionID).Scan(&workID)
+ 	}
+diff --git a/backend/internal/api/transfers.go b/backend/internal/api/transfers.go
+index 85a0890..e19c277 100644
+--- a/backend/internal/api/transfers.go
++++ b/backend/internal/api/transfers.go
+@@ -25,6 +25,7 @@ import (
+ 	"yaji/internal/model"
+ 	"yaji/internal/policy"
+ 	"yaji/internal/storage"
++	"yaji/internal/uploadgc"
+ 	"yaji/internal/workstate"
+ )
+ 
+@@ -631,7 +632,8 @@ func (s *Server) handlePutUpload(w http.ResponseWriter, r *http.Request) {
+ 			storage_key=$4, uploaded_at=now() where id=$1 and status='pending'`, upload.ID, actual, int64(len(data)), stageKey); err != nil {
+ 			return err
+ 		}
+-		if _, err := s.Store.Exec(txCtx, `delete from upload_orphan_objects where key=$1`, stageKey); err != nil {
++		// 与回收器同一协调点：回收已认领则本次登记必须回滚（不得成功登记缺字节）。
++		if err := uploadgc.ReleaseRegistration(txCtx, s.Store, stageKey); err != nil {
+ 			return err
+ 		}
+ 		if currentKey != "" && currentKey != stageKey {
+@@ -640,6 +642,10 @@ func (s *Server) handlePutUpload(w http.ResponseWriter, r *http.Request) {
+ 		return nil
+ 	})
+ 	if err != nil {
++		if errors.Is(err, uploadgc.ErrReclaimed) {
++			s.writeUploadObjectReclaimed(w, r, upload.ID, stageKey)
++			return
++		}
+ 		if errors.Is(err, errUploadAlreadyCompleted) {
+ 			s.deleteOrphanUploadObject(context.WithoutCancel(r.Context()), upload.ID, stageKey)
+ 			httpx.WriteJSON(w, http.StatusOK, map[string]any{"uploadId": upload.ID, "status": "uploaded", "sha256": actual, "size": len(data), "mode": upload.Mode})
+@@ -764,10 +770,14 @@ func (s *Server) handlePutUploadPart(w http.ResponseWriter, r *http.Request) {
+ 			upload.ID, partNo, int64(len(data)), actual, storageKey); err != nil {
+ 			return err
+ 		}
+-		_, err := s.Store.Exec(txCtx, `delete from upload_orphan_objects where key=$1`, storageKey)
+-		return err
++		// 与回收器同一协调点：回收已认领则本次分片登记必须回滚。
++		return uploadgc.ReleaseRegistration(txCtx, s.Store, storageKey)
+ 	})
+ 	if err != nil {
++		if errors.Is(err, uploadgc.ErrReclaimed) {
++			s.writeUploadObjectReclaimed(w, r, upload.ID, storageKey)
++			return
++		}
+ 		s.deleteOrphanUploadObject(context.WithoutCancel(r.Context()), upload.ID, storageKey)
+ 		httpx.WriteError(w, r, httpx.AsAPIError(err))
+ 		return
+diff --git a/backend/internal/api/uploads_putgrant.go b/backend/internal/api/uploads_putgrant.go
+index 4563558..829dc17 100644
+--- a/backend/internal/api/uploads_putgrant.go
++++ b/backend/internal/api/uploads_putgrant.go
+@@ -32,6 +32,7 @@ import (
+ 	"yaji/internal/model"
+ 	"yaji/internal/policy"
+ 	"yaji/internal/storage"
++	"yaji/internal/uploadgc"
+ )
+ 
+ const (
+@@ -374,7 +375,9 @@ func (s *Server) receiveIngressSlot(w http.ResponseWriter, r *http.Request, uplo
+ 		if _, err := s.Store.Exec(ctx, `update upload_grants set consumed_at=now() where id=$1 and consumed_at is null`, grant.ID); err != nil {
+ 			return err
+ 		}
+-		if _, err := s.Store.Exec(ctx, `delete from upload_orphan_objects where key=$1`, stageKey); err != nil {
++		// 与回收器同一协调点：仅当台账行仍存在且未被持久认领时才删除/转正。
++		// 回收先认领则本次登记必须回滚，迟到写入不得成为可消费引用。
++		if err := uploadgc.ReleaseRegistration(ctx, s.Store, stageKey); err != nil {
+ 			return err
+ 		}
+ 		if existing != nil && existing.StorageKey != stageKey {
+@@ -383,6 +386,11 @@ func (s *Server) receiveIngressSlot(w http.ResponseWriter, r *http.Request, uplo
+ 		return nil
+ 	})
+ 	if err != nil {
++		if errors.Is(err, uploadgc.ErrReclaimed) {
++			// 回收已持久认领该对象：登记事务已回滚，迟到对象责任交给有界复扫。
++			s.writeUploadObjectReclaimed(w, r, upload.ID, stageKey)
++			return
++		}
+ 		httpx.WriteError(w, r, httpx.AsAPIError(err))
+ 		return
+ 	}
+@@ -975,10 +983,24 @@ func (s *Server) completePutGrantUpload(r *http.Request, actor *auth.Actor, uplo
+ 				uploaded_at=now(), completed_sha256=$2, completed_size=$3, storage_key=$4, completion_expires_at=now()
+ 			where id=$1 and status='pending' and completion_id=$5`, upload.ID, upload.ExpectedSHA256, upload.ExpectedSize, finalKey, completionID)
+ 		rowsAffected = t.RowsAffected()
+-		return xerr
++		if xerr != nil {
++			return xerr
++		}
++		if rowsAffected == 1 && upload.Mode == uploadModeMultipart {
++			// 拼装对象与槽位登记共用同一协调点：回收已认领则终态事务回滚，
++			// 不得提交通用引用（否则 complete 成功但对象已被回收删除）。
++			if err := uploadgc.ReleaseRegistration(txCtx, s.Store, finalKey); err != nil {
++				return err
++			}
++		}
++		return nil
+ 	})
+ 	if err != nil {
+ 		releaseClaim()
++		if errors.Is(err, uploadgc.ErrReclaimed) {
++			return nil, httpx.ErrDetails(http.StatusConflict, "upload_object_reclaimed",
++				"完成对象已被回收认领，本次完成未提交；请重试 complete", map[string]any{"uploadId": upload.ID})
++		}
+ 		var ae *httpx.APIError
+ 		if errors.As(err, &ae) {
+ 			return nil, ae
+@@ -1051,59 +1073,81 @@ func ptrInt64(v *int64) any {
+ 
+ // ---------- 责任台账与回收 ----------
+ 
++// trackUploadObject 在对象写入前登记责任台账。宽限只用于调度：真正保证正确性的是
++// 登记事务中的 ReleaseRegistration 认领检查与回收器的持久认领协议。
+ func (s *Server) trackUploadObject(ctx context.Context, uploadID, key string) error {
+-	// 暂存对象先于槽位事务落盘；给台账 2 分钟宽限，避免并发请求触发的有界复扫
+-	// 在槽位登记提交前删除在途对象（真实失败对象仍会被复扫回收）。
+ 	_, err := s.Store.Exec(ctx, `insert into upload_orphan_objects(key,upload_id,created_at,next_attempt_at)
+ 		values($1,$2,now(),now()+interval '2 minutes') on conflict (key) do nothing`, key, uploadID)
+ 	return err
+ }
+ 
+-// deleteOrphanUploadObject 删除暂存对象并销账；失败保留台账等待有界复扫。
++// writeUploadObjectReclaimed 在登记事务因回收已认领而回滚后，重建迟到对象责任并返回
++// 明确的领域冲突；迟到写入不得登记槽位/引用，对象最终由有界复扫删除。
++func (s *Server) writeUploadObjectReclaimed(w http.ResponseWriter, r *http.Request, uploadID, key string) {
++	if err := uploadgc.ReestablishLateObject(context.WithoutCancel(r.Context()), s.Store, uploadID, key); err != nil {
++		s.logger.Warn("重建迟到上传对象责任失败，等待运维核查", "uploadId", uploadID, "error", err)
++	}
++	httpx.WriteError(w, r, httpx.ErrDetails(http.StatusConflict, "upload_object_reclaimed",
++		"暂存对象已被回收认领，本次写入未登记；请重新签发上传授权并重试",
++		map[string]any{"uploadId": uploadID}))
++}
++
++// uploadReclaimer 构造使用当前对象存储的回收器。API 后台复扫、替换引用后的立即
++// 删除与迟到对象清理都经它，保证同一套认领/删除/退避规则；也便于测试注入 Blob。
++func (s *Server) uploadReclaimer() *uploadgc.Reclaimer {
++	return &uploadgc.Reclaimer{Store: s.Store, Blob: s.Blob, Logger: s.logger}
++}
++
++// deleteOrphanUploadObject 立即删除暂存对象；失败/结果不明保留责任等待有界复扫。
++// 与复扫共用 uploadgc 的认领/删除/退避规则，不直接裸删责任行。
+ func (s *Server) deleteOrphanUploadObject(ctx context.Context, uploadID, key string) {
+ 	if key == "" {
+ 		return
+ 	}
+-	if err := s.trackUploadObject(ctx, uploadID, key); err != nil {
+-		s.logger.Warn("登记待删除上传对象失败", "uploadId", uploadID, "error", err)
++	if s.Store == nil || s.Blob == nil {
++		s.logger.Warn("上传存储未初始化，跳过立即删除并保留责任", "uploadId", uploadID)
+ 		return
+ 	}
+-	_, _ = s.Store.Exec(ctx, `update upload_orphan_objects set next_attempt_at=now() where key=$1`, key)
+-	if err := s.Blob.Delete(ctx, key); err != nil && !errors.Is(err, storage.ErrNotFound) {
++	if err := s.uploadReclaimer().DeleteObjectNow(ctx, uploadID, key); err != nil {
+ 		s.logger.Warn("删除上传暂存对象失败，等待复扫", "uploadId", uploadID, "error", err)
+-		return
+-	}
+-	if _, err := s.Store.Exec(ctx, `delete from upload_orphan_objects where key=$1`, key); err != nil {
+-		s.logger.Warn("清除上传对象台账失败，等待复扫", "key", key, "error", err)
+ 	}
+ }
+ 
+ // cleanupUploadOrphans 有界复扫暂存对象责任台账；删除结果不明不丢责任。
++// API 后台复扫、yaji-admin cleanup-uploads 与 stats 保留清理共用同一实现。
+ func (s *Server) cleanupUploadOrphans(ctx context.Context, limit int) {
+-	if limit <= 0 {
++	if limit <= 0 || s.Store == nil || s.Blob == nil {
+ 		return
+ 	}
+-	rows, err := db.All[struct {
+-		Key      string `db:"key"`
+-		UploadID string `db:"upload_id"`
+-	}](ctx, s.Store, `select o.key, o.upload_id from upload_orphan_objects o
+-		where o.next_attempt_at <= now()
+-		  and not exists (select 1 from upload_slots s where s.storage_key=o.key)
+-		  and not exists (select 1 from uploads u where u.storage_key=o.key and u.status in ('uploaded','used'))
+-		order by o.next_attempt_at limit $1`, limit)
++	res, err := s.uploadReclaimer().Run(ctx, uploadgc.Options{Limit: limit})
+ 	if err != nil {
+-		s.logger.Warn("扫描上传对象台账失败", "error", err)
++		s.logger.Warn("复扫上传暂存对象未全部完成（责任已保留）", "error", err,
++			"claimed", res.Claimed, "deleted", res.Deleted, "failed", res.Failed)
+ 		return
+ 	}
+-	for _, row := range rows {
+-		err := s.Blob.Delete(ctx, row.Key)
+-		if err != nil && !errors.Is(err, storage.ErrNotFound) {
+-			_, _ = s.Store.Exec(ctx, `update upload_orphan_objects set attempts=attempts+1,
+-				next_attempt_at=now() + ($2 || ' seconds')::interval, last_error=$3 where key=$1`,
+-				row.Key, strconv.Itoa(60), err.Error())
+-			continue
++	if res.Deleted > 0 || res.Failed > 0 {
++		s.logger.Info("复扫上传暂存对象", "claimed", res.Claimed, "deleted", res.Deleted,
++			"failed", res.Failed, "skipped", res.Skipped, "remaining", res.Remaining)
++	}
++}
++
++// RunUploadLifecycleEvery 在无前台请求时推进上传生命周期：暂存对象复扫、过期 PUT
++// 授权清退与终态回执清理。ctx 取消即停止；单实例部署下与启动清退配合。
++func (s *Server) RunUploadLifecycleEvery(ctx context.Context, every time.Duration) {
++	if every <= 0 {
++		every = 30 * time.Second
++	}
++	t := time.NewTicker(every)
++	defer t.Stop()
++	for {
++		select {
++		case <-ctx.Done():
++			return
++		case <-t.C:
++			s.cleanupUploadOrphans(ctx, uploadCleanupBatch)
++			s.cleanupUploadGrants(ctx, uploadCleanupBatch)
++			s.cleanupUploadReceipts(ctx, uploadConsumedCleanupBatch)
+ 		}
+-		_, _ = s.Store.Exec(ctx, `delete from upload_orphan_objects where key=$1`, row.Key)
+ 	}
+ }
+ 
+diff --git a/backend/internal/contracttest/testdata/error_codes.golden b/backend/internal/contracttest/testdata/error_codes.golden
+index 579dc86..c8ecb49 100644
+--- a/backend/internal/contracttest/testdata/error_codes.golden
++++ b/backend/internal/contracttest/testdata/error_codes.golden
+@@ -92,6 +92,7 @@ upload_incomplete
+ upload_not_found
+ upload_not_pending
+ upload_not_ready
++upload_object_reclaimed
+ upload_part_mismatch
+ upload_size_mismatch
+ upload_too_large
+diff --git a/backend/internal/contracttest/testdata/migration_head.golden b/backend/internal/contracttest/testdata/migration_head.golden
+index 98d9bcb..d6b2404 100644
+--- a/backend/internal/contracttest/testdata/migration_head.golden
++++ b/backend/internal/contracttest/testdata/migration_head.golden
+@@ -1 +1 @@
+-17
++19
+diff --git a/backend/internal/contracttest/testdata/migrations.golden b/backend/internal/contracttest/testdata/migrations.golden
+index 11e567b..3b21096 100644
+--- a/backend/internal/contracttest/testdata/migrations.golden
++++ b/backend/internal/contracttest/testdata/migrations.golden
+@@ -15,3 +15,5 @@
+ 0015 0015_p3_remediation.sql 233059a22dba9152f93f8395bfb7248ae58fc970592c80a1898658b1c48c1d11
+ 0016 0016_p4_retention.sql 1e79b16b3927c73e2d80d88be52b920ba36e04abb763ccd5aded8bf9a8130ea7
+ 0017 0017_remote_mcp.sql c44d02886c9ce73e868c24743427210b4daa6d5839d9bdc9e543de6d8b048a27
++0018 0018_upload_object_claims.sql 9dcd0bfa087345c18a9953349fd7b5dbeb688e7ffacaf8a27d08da8b5c7b762b
++0019 0019_notification_suppression.sql 0cad050e32660aa5408a39cde174f5d882a05e9bc68ecf6750c0cb47d14eba69
+diff --git a/backend/internal/db/integration_migrate_test.go b/backend/internal/db/integration_migrate_test.go
+index c220cea..4b10654 100644
+--- a/backend/internal/db/integration_migrate_test.go
++++ b/backend/internal/db/integration_migrate_test.go
+@@ -190,11 +190,11 @@ func TestMigrateEmptyAndPlanReadOnly(t *testing.T) {
+ 	if !plan.UpToDate || len(plan.Pending) != 0 {
+ 		t.Fatalf("迁移后仍有待应用: pending=%d warnings=%v", len(plan.Pending), plan.Warnings)
+ 	}
+-	if plan.AppliedHead != plan.Head || plan.Head != 17 {
+-		t.Fatalf("head 不符：appliedHead=%d head=%d，期望均=17", plan.AppliedHead, plan.Head)
++	if plan.AppliedHead != plan.Head || plan.Head != 19 {
++		t.Fatalf("head 不符：appliedHead=%d head=%d，期望均=19", plan.AppliedHead, plan.Head)
+ 	}
+-	if len(plan.Applied) != 17 {
+-		t.Fatalf("已应用文件数=%d，期望 17", len(plan.Applied))
++	if len(plan.Applied) != 19 {
++		t.Fatalf("已应用文件数=%d，期望 19", len(plan.Applied))
+ 	}
+ 	for _, f := range plan.Applied {
+ 		if f.ChecksumMatches == nil || !*f.ChecksumMatches {
+@@ -229,12 +229,13 @@ func TestMigrateFrom0015AndFailureRollback(t *testing.T) {
+ 	store := newMigrateTestStore(t, "db_migrate_upgrade_it")
+ 	applyMigrationsUpTo(t, ctx, store, 15)
+ 
+-	// 0015 存量库：待应用 0016/0017，旧记录没有校验和，新表尚未创建。
++	// 0015 存量库：待应用 0016/0017/0018/0019，旧记录没有校验和，新表尚未创建。
+ 	plan, err := db.PlanMigrations(ctx, store)
+ 	if err != nil {
+ 		t.Fatalf("0015 库 PlanMigrations 失败: %v", err)
+ 	}
+-	if plan.AppliedHead != 15 || len(plan.Pending) != 2 || plan.Pending[0].Version != 16 || plan.Pending[1].Version != 17 {
++	if plan.AppliedHead != 15 || len(plan.Pending) != 4 || plan.Pending[0].Version != 16 || plan.Pending[1].Version != 17 ||
++		plan.Pending[2].Version != 18 || plan.Pending[3].Version != 19 {
+ 		t.Fatalf("0015 库计划异常: appliedHead=%d pending=%+v", plan.AppliedHead, plan.Pending)
+ 	}
+ 	if len(plan.UnrecordedChecksums) != 15 {
+@@ -259,15 +260,15 @@ func TestMigrateFrom0015AndFailureRollback(t *testing.T) {
+ 		t.Fatal("注入表不应被删除（验证失败未半删）")
+ 	}
+ 
+-	// 修复后可重试：删掉冲突表，0016/0017 成功应用，历史校验和回填。
++	// 修复后可重试：删掉冲突表，0016–0019 成功应用，历史校验和回填。
+ 	if _, err := store.Exec(ctx, `drop table retention_job_state`); err != nil {
+ 		t.Fatalf("清理冲突表失败: %v", err)
+ 	}
+ 	if err := db.Migrate(ctx, store); err != nil {
+ 		t.Fatalf("修复后重试迁移失败（应可重试）: %v", err)
+ 	}
+-	if got := scalarInt(t, ctx, store, `select coalesce(max(version),0) from schema_migrations`); got != 17 {
+-		t.Fatalf("重试后 head=%d，期望 17", got)
++	if got := scalarInt(t, ctx, store, `select coalesce(max(version),0) from schema_migrations`); got != 19 {
++		t.Fatalf("重试后 head=%d，期望 19", got)
+ 	}
+ 	if got := scalarInt(t, ctx, store, `select count(*) from schema_migrations where checksum is null or checksum=''`); got != 0 {
+ 		t.Fatalf("重试后仍有 %d 条记录未回填校验和", got)
+@@ -305,7 +306,7 @@ func TestMigrateFrom0015AndFailureRollback(t *testing.T) {
+ 	if err != nil {
+ 		t.Fatalf("ReadMigrationStatus 失败: %v", err)
+ 	}
+-	if !status.Healthy() || status.AppliedHead != 17 {
++	if !status.Healthy() || status.AppliedHead != 19 {
+ 		t.Fatalf("升级后状态异常: %+v", status)
+ 	}
+ }
+diff --git a/backend/internal/db/migrate_test.go b/backend/internal/db/migrate_test.go
+index ed76810..a317942 100644
+--- a/backend/internal/db/migrate_test.go
++++ b/backend/internal/db/migrate_test.go
+@@ -33,9 +33,11 @@ func TestCountSQLStatements(t *testing.T) {
+ 
+ func TestMigrationVersion(t *testing.T) {
+ 	cases := map[string]int64{
+-		"0001_init.sql":         1,
+-		"0016_p4_retention.sql": 16,
+-		"0017_remote_mcp.sql":   17,
++		"0001_init.sql":                     1,
++		"0016_p4_retention.sql":             16,
++		"0017_remote_mcp.sql":               17,
++		"0018_upload_object_claims.sql":     18,
++		"0019_notification_suppression.sql": 19,
+ 	}
+ 	for name, want := range cases {
+ 		got, err := migrationVersion(name)
+@@ -58,8 +60,8 @@ func TestLoadMigrationFiles(t *testing.T) {
+ 	if err != nil {
+ 		t.Fatalf("loadMigrationFiles 失败: %v", err)
+ 	}
+-	if len(files) < 17 {
+-		t.Fatalf("迁移文件不足：got %d, 期望 >=17（候选 0017）", len(files))
++	if len(files) < 19 {
++		t.Fatalf("迁移文件不足：got %d, 期望 >=19（候选 0019）", len(files))
+ 	}
+ 	for i := 1; i < len(files); i++ {
+ 		if files[i-1].Version >= files[i].Version {
+@@ -67,8 +69,8 @@ func TestLoadMigrationFiles(t *testing.T) {
+ 		}
+ 	}
+ 	head := files[len(files)-1]
+-	if head.Version != 17 || head.Name != "0017_remote_mcp.sql" {
+-		t.Fatalf("当前 migration head 期望 0017_remote_mcp.sql，实际 %d/%s", head.Version, head.Name)
++	if head.Version != 19 || head.Name != "0019_notification_suppression.sql" {
++		t.Fatalf("当前 migration head 期望 0019_notification_suppression.sql，实际 %d/%s", head.Version, head.Name)
+ 	}
+ 	for _, f := range files {
+ 		if len(f.SHA256) != 64 {
+diff --git a/backend/internal/notifications/outbox.go b/backend/internal/notifications/outbox.go
+index d5017be..a064a22 100644
+--- a/backend/internal/notifications/outbox.go
++++ b/backend/internal/notifications/outbox.go
+@@ -6,16 +6,29 @@ package notifications
+ // notification_outbox；提交后由 Dispatch 幂等投递到 notifications。投递失败
+ // 只更新 attempts/next_attempt_at，不改变业务终态；同一 dedupe_key 唯一，
+ // 重投不会产生重复通知。不引入外部队列。
++//
++// 投递前可见性复核（AR-5）：
++//   - 带 issue_id 的通知在 Emit 前用读取侧同一策略（issuevis → policy.EvaluateIssue）
++//     复核接收者“当前”能否读该 Issue；
++//   - 依赖故障（读事实失败）→ 保持可重试（failed + 指数退避），不得投递；
++//   - 确定不可读（Issue/作品/账号不存在、账号非 active、策略拒绝）→ suppressed，
++//     不产生 notifications 行，因此正文/对象引用/未读计数都不会侧漏；
++//   - suppressed 是终态，历史事件不因之后恢复可见而批量重投（与 plan §2.5 一致）。
++//
++// 不带 issue_id 的通知（下架/恢复/申诉裁决等作品级通知）沿用既有投递语义，
++// 读取侧也未对其做 Issue 过滤；本文件的复核范围只覆盖 Issue 通知。
+ 
+ import (
+ 	"context"
+ 	"encoding/json"
++	"errors"
+ 	"fmt"
+ 	"strings"
+ 	"time"
+ 
+ 	"yaji/internal/db"
+ 	"yaji/internal/ids"
++	"yaji/internal/notifications/issuevis"
+ )
+ 
+ // OutboxRow 是待投递通知。
+@@ -59,8 +72,51 @@ func Enqueue(ctx context.Context, store *db.Store, e Event) error {
+ 	return nil
+ }
+ 
++// issueDeliverable 在投递前复核接收者当前能否读该 Issue。
++//
++// 返回 (suppress, reason, err)：
++//   - err != nil：事实读取依赖故障，调用方必须保留可重试，不得投递；
++//   - suppress=true：确定不可读，调用方标记 suppressed（终态），不得投递；
++//   - 其余：可投递。
++func issueDeliverable(ctx context.Context, store *db.Store, row *OutboxRow) (bool, string, error) {
++	issueID := ""
++	if row.IssueID != nil {
++		issueID = strings.TrimSpace(*row.IssueID)
++	}
++	if issueID == "" {
++		// 非 Issue 通知沿用既有投递语义（读取侧同样不做 Issue 过滤）。
++		return false, "", nil
++	}
++	viewer, active, err := issuevis.ViewerForUser(ctx, store, row.UserID)
++	if err != nil {
++		return false, "", fmt.Errorf("复核通知接收者账号失败: %w", err)
++	}
++	if !active {
++		// 账号不存在或非 active：确定不可读，抑制且不落通知。
++		return true, "recipient_inactive", nil
++	}
++	d, err := issuevis.Evaluate(ctx, store, viewer, issueID)
++	if errors.Is(err, issuevis.ErrNotFound) {
++		return true, "target_not_found", nil
++	}
++	if err != nil {
++		return false, "", fmt.Errorf("复核通知目标可见性失败: %w", err)
++	}
++	if !d.Allowed {
++		reason := "issue_not_readable"
++		if d.ErrorCode != "" {
++			reason += ":" + d.ErrorCode
++		}
++		return true, reason, nil
++	}
++	return false, "", nil
++}
++
+ // Dispatch 投递到期通知并返回本次成功/失败数。单实例进程内调用；
+ // notifications 的 dedupe_key 唯一索引保证重投幂等。
++//
++// Issue 通知在 Emit 前复核接收者当前可读性（见文件头）；确定不可读的登记
++// 置 suppressed（终态），依赖故障置 failed + 退避，二者都不会产生通知行。
+ func Dispatch(ctx context.Context, store *db.Store, limit int) (sent, failed int, err error) {
+ 	if store == nil {
+ 		return 0, 0, fmt.Errorf("notifications.Dispatch: store 为空")
+@@ -77,6 +133,22 @@ func Dispatch(ctx context.Context, store *db.Store, limit int) (sent, failed int
+ 	}
+ 	for i := range rows {
+ 		row := &rows[i]
++		suppress, reason, checkErr := issueDeliverable(ctx, store, row)
++		if checkErr != nil {
++			failed++
++			if uerr := markOutboxRetry(ctx, store, row.ID, checkErr.Error()); uerr != nil {
++				return sent, failed, fmt.Errorf("更新待投递通知失败状态失败: %w", uerr)
++			}
++			continue
++		}
++		if suppress {
++			if _, uerr := store.Exec(ctx, `update notification_outbox
++				set status='suppressed', suppressed_at=now(), last_error=$2
++				where id=$1`, row.ID, reason); uerr != nil {
++				return sent, failed, fmt.Errorf("标记通知抑制状态失败: %w", uerr)
++			}
++			continue
++		}
+ 		var payload map[string]any
+ 		_ = json.Unmarshal(row.Payload, &payload)
+ 		emitErr := Emit(ctx, store, Event{
+@@ -85,12 +157,7 @@ func Dispatch(ctx context.Context, store *db.Store, limit int) (sent, failed int
+ 		})
+ 		if emitErr != nil {
+ 			failed++
+-			_, uerr := store.Exec(ctx, `update notification_outbox
+-				set status='failed', attempts=attempts+1,
+-				    next_attempt_at=now() + make_interval(secs => least(3600, 15 * power(2, attempts))),
+-				    last_error=$2
+-				where id=$1`, row.ID, emitErr.Error())
+-			if uerr != nil {
++			if uerr := markOutboxRetry(ctx, store, row.ID, emitErr.Error()); uerr != nil {
+ 				return sent, failed, fmt.Errorf("更新待投递通知失败状态失败: %w", uerr)
+ 			}
+ 			continue
+@@ -103,6 +170,16 @@ func Dispatch(ctx context.Context, store *db.Store, limit int) (sent, failed int
+ 	return sent, failed, nil
+ }
+ 
++// markOutboxRetry 把一条待投递通知记为可重试失败（指数退避，上限 1h）。
++func markOutboxRetry(ctx context.Context, store *db.Store, rowID, msg string) error {
++	_, err := store.Exec(ctx, `update notification_outbox
++		set status='failed', attempts=attempts+1,
++		    next_attempt_at=now() + make_interval(secs => least(3600, 15 * power(2, attempts))),
++		    last_error=$2
++		where id=$1`, rowID, msg)
++	return err
++}
++
+ // DispatchEvery 在后台按 interval 投递，直到 ctx 取消；单实例串行。
+ func DispatchEvery(ctx context.Context, store *db.Store, interval time.Duration) {
+ 	if interval <= 0 {
+diff --git a/backend/internal/registry/handlers.go b/backend/internal/registry/handlers.go
+index 8e2d471..26ea8d6 100644
+--- a/backend/internal/registry/handlers.go
++++ b/backend/internal/registry/handlers.go
+@@ -466,6 +466,13 @@ func (s *Service) handleFile(w http.ResponseWriter, r *http.Request) {
+ 		writeRegistryError(w, r, ae)
+ 		return
+ 	}
++	// AR-4：分发策略先于任何对象读取。拒绝（关下载/私有/下架/隔离/撤回）必须按当前
++	// 策略返回各自状态码，不能因对象缺失/损坏或文件未命中而泄露 500/404 细节，也不能
++	// 在拒绝前从对象存储取私有字节；与 manifest/dist 入口保持同一判定顺序。
++	if ae := s.distributionError(registryViewer(r), pkg.work, version); ae != nil {
++		writeRegistryError(w, r, ae)
++		return
++	}
+ 	var meta *model.FileMeta
+ 	for i := range version.Files {
+ 		if version.Files[i].Path == filePath {
+@@ -490,10 +497,6 @@ func (s *Service) handleFile(w http.ResponseWriter, r *http.Request) {
+ 		writeRegistryError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "文件对象大小不一致"))
+ 		return
+ 	}
+-	if ae := s.distributionError(registryViewer(r), pkg.work, version); ae != nil {
+-		writeRegistryError(w, r, ae)
+-		return
+-	}
+ 	// P0-01：Registry 文件一律附件下载；活动内容降级为纯文本/octet-stream，禁止内联执行；
+ 	// nosniff + CSP sandbox/frame-ancestors none 在 HTTP/HEAD/304 上保持一致（writeBytesWithHeaders）。
+ 	headers := map[string]string{
+diff --git a/backend/internal/stats/retention.go b/backend/internal/stats/retention.go
+index fa0ab2b..866ed3a 100644
+--- a/backend/internal/stats/retention.go
++++ b/backend/internal/stats/retention.go
+@@ -20,6 +20,7 @@ import (
+ 
+ 	"yaji/internal/db"
+ 	"yaji/internal/storage"
++	"yaji/internal/uploadgc"
+ )
+ 
+ // retentionLockKey 是保留清理作业的 advisory lock key（与 analytics/GC 的 key 不同）。
+@@ -102,6 +103,10 @@ type RetentionCategoryResult struct {
+ 	Remaining int64  `json:"remaining"`
+ 	Skipped   bool   `json:"skipped,omitempty"`
+ 	Error     string `json:"error,omitempty"`
++	// 上传类别额外记录暂存对象责任台账（与 API/CLI 共用 uploadgc 规则）。
++	OrphanCandidates int64 `json:"orphanCandidates,omitempty"`
++	OrphanDeleted    int64 `json:"orphanDeleted,omitempty"`
++	OrphanFailed     int64 `json:"orphanFailed,omitempty"`
+ }
+ 
+ // RetentionReport 是一次保留清理的完整报告（可 JSON 存档）。
+@@ -360,8 +365,19 @@ type expiredUpload struct {
+ func countExpiredUploads(ctx context.Context, store *db.Store, opts RetentionOptions, res *RetentionCategoryResult) error {
+ 	cutoff := opts.Now.Add(-opts.UploadGrace)
+ 	res.Cutoff = cutoff
+-	return store.QueryRow(ctx,
+-		`select count(*) from uploads where expires_at < $1 and status <> 'used'`, cutoff).Scan(&res.Candidates)
++	if err := store.QueryRow(ctx,
++		`select count(*) from uploads where expires_at < $1 and status <> 'used'`, cutoff).Scan(&res.Candidates); err != nil {
++		return err
++	}
++	// 暂存对象责任台账使用与执行阶段相同的可认领谓词；dry-run 只读计数。
++	orphans, err := (&uploadgc.Reclaimer{Store: store}).Run(ctx, uploadgc.Options{
++		DryRun: true, Limit: opts.Limit, Now: opts.Now,
++	})
++	if err != nil {
++		return fmt.Errorf("统计暂存对象台账失败: %w", err)
++	}
++	res.OrphanCandidates = orphans.Candidates
++	return nil
+ }
+ 
+ // cleanupUploads 先删上传临时对象/分片，再删数据库行；对象删除失败的会话保留待重试。
+@@ -405,7 +421,21 @@ func cleanupUploads(ctx context.Context, store *db.Store, blob storage.Store, op
+ 	if err := store.QueryRow(ctx, `select count(*) from uploads where expires_at < $1 and status <> 'used'`, cutoff).Scan(&res.Remaining); err != nil {
+ 		return fmt.Errorf("统计剩余上传失败: %w", err)
+ 	}
++	// 暂存对象责任台账与 API 后台复扫/cleanup-uploads 共用同一认领/删除/复扫规则；
++	// 删除失败保留可重试记录，不计入会话行删除失败但仍使本次类别失败。
++	orphans, orphanErr := (&uploadgc.Reclaimer{Store: store, Blob: blob}).Run(ctx, uploadgc.Options{
++		Limit: opts.Limit, Now: opts.Now,
++	})
++	res.OrphanCandidates = orphans.Candidates
++	res.OrphanDeleted = orphans.Deleted
++	res.OrphanFailed = orphans.Failed
++	if orphanErr != nil {
++		res.Failed += orphans.Failed
++	}
+ 	if res.Failed > 0 {
++		if orphanErr != nil {
++			return fmt.Errorf("%d 个过期上传对象/暂存台账删除失败（责任已保留，下次重试）: %w", res.Failed, orphanErr)
++		}
+ 		return fmt.Errorf("%d 个过期上传对象删除失败（行已保留，下次重试）", res.Failed)
+ 	}
+ 	return nil
+@@ -451,13 +481,16 @@ func deleteUploadObjects(ctx context.Context, store *db.Store, blob storage.Stor
+ 
+ func retentionDetail(res *RetentionCategoryResult, opts RetentionOptions) string {
+ 	detail, _ := json.Marshal(map[string]any{
+-		"dryRun":     opts.DryRun,
+-		"cutoff":     res.Cutoff.UTC().Format(time.RFC3339),
+-		"candidates": res.Candidates,
+-		"deleted":    res.Deleted,
+-		"failed":     res.Failed,
+-		"remaining":  res.Remaining,
+-		"limit":      opts.Limit,
++		"dryRun":           opts.DryRun,
++		"cutoff":           res.Cutoff.UTC().Format(time.RFC3339),
++		"candidates":       res.Candidates,
++		"deleted":          res.Deleted,
++		"failed":           res.Failed,
++		"remaining":        res.Remaining,
++		"limit":            opts.Limit,
++		"orphanCandidates": res.OrphanCandidates,
++		"orphanDeleted":    res.OrphanDeleted,
++		"orphanFailed":     res.OrphanFailed,
+ 	})
+ 	return string(detail)
+ }

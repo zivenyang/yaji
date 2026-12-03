@@ -1,0 +1,8 @@
+oauth_tokens_active=4/4
+oauth_codes_unconsumed=1
+sessions_active=1
+download_tickets_active=1
+preview_tickets_active=1
+uploads_future_expiry=4
+upload_grants_current=1
+upload_grants_total=1

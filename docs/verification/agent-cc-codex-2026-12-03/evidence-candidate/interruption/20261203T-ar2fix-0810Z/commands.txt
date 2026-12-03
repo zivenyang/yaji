@@ -1,0 +1,1 @@
+yaji-admin-cleanup-uploads | /var/folders/ll/dknxjz_s28522_nqnmbj9_pr0000gn/T//yaji-ar2/20261203T-ar2fix-0810Z/stacks/stack-yaji-p4-ar2int-c2dd9d74/bin/yaji-admin cleanup-uploads -execute -json | exit=0

@@ -1,0 +1,18 @@
+{
+  "id": "MCP-401-CHALLENGE",
+  "label": "anonymous POST /mcp initialize",
+  "method": "POST",
+  "path": "/mcp",
+  "status": 401,
+  "headers": {
+    "server": "nginx",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "158",
+    "cache-control": "no-store",
+    "www-authenticate": "Bearer resource_metadata=\"https://yaji-mcp.test:50117/.well-known/oauth-protected-resource/mcp\", error=\"invalid_token\"",
+    "x-yaji-tls-frontend": "1",
+    "x-yaji-tls-edge": "1"
+  },
+  "body": "{\"error\":{\"code\":\"invalid_token\",\"message\":\"MCP 只接受绑定 /mcp 资源的 OAuth Bearer 访问令牌；Web Cookie 与实例 API 令牌不可用于 MCP\"}}\n",
+  "bodyTruncated": false
+}

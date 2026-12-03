@@ -1,0 +1,26 @@
+
+### fixture-write drop-ar5-triggers rc=0 at=2026-12-03T13:16:32Z
+--sql--
+drop trigger if exists yaji_ar5_reject_closed on notifications;
+     drop function if exists yaji_ar5_reject_closed();
+     drop trigger if exists yaji_ar5_sleep_approve on approvals
+--out--
+NOTICE:  trigger "yaji_ar5_reject_closed" for relation "notifications" does not exist, skipping
+NOTICE:  function yaji_ar5_reject_closed() does not exist, skipping
+DROP TRIGGER
+DROP FUNCTION
+DROP TRIGGER
+NOTICE:  trigger "yaji_ar5_sleep_approve" for relation "approvals" does not exist, skipping
+
+### fixture-write drop-ar5-triggers rc=0 at=2026-12-03T13:17:21Z
+--sql--
+drop trigger if exists yaji_ar5_reject_closed on notifications;
+     drop function if exists yaji_ar5_reject_closed();
+     drop trigger if exists yaji_ar5_sleep_approve on approvals
+--out--
+NOTICE:  trigger "yaji_ar5_reject_closed" for relation "notifications" does not exist, skipping
+NOTICE:  function yaji_ar5_reject_closed() does not exist, skipping
+DROP TRIGGER
+DROP FUNCTION
+DROP TRIGGER
+NOTICE:  trigger "yaji_ar5_sleep_approve" for relation "approvals" does not exist, skipping

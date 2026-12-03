@@ -1,0 +1,41 @@
+{
+  "mode": "fixture-bulk",
+  "checkedAt": "2026-12-03T12:07:40Z",
+  "base": "http://127.0.0.1:52055",
+  "checks": [
+    {
+      "id": "BULK.1",
+      "desc": "linjian 登录",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "BULK.2",
+      "desc": "admin 登录",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "BULK.marker",
+      "desc": "最后确认写入标记已发布并公开",
+      "result": "PASS",
+      "detail": "publish=200 public=200"
+    },
+    {
+      "id": "BULK.scale",
+      "desc": "隔离基线规模达到 ≥200 作品/版本（含 seed 16/19）",
+      "result": "PASS",
+      "detail": "works=217 versions=220"
+    }
+  ],
+  "pass": 4,
+  "fail": 0,
+  "createdWorks": 200,
+  "createdVersions": 200,
+  "dbWorks": 217,
+  "dbVersions": 220,
+  "elapsedSec": 88.67,
+  "lastConfirmedWriteAt": "2026-12-03T12:07:40Z",
+  "scaleNote": "隔离基线（200+ 作品/版本），非目标容量承诺",
+  "markerWorkId": "wk_609semlvmtlvmoulb6ig"
+}

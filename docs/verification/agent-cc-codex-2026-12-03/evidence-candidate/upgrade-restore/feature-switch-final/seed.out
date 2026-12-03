@@ -1,0 +1,5 @@
+ Container yaji-fs-final-d36311-admin-init-run-4a9357ef96e6 Creating 
+ Container yaji-fs-final-d36311-admin-init-run-4a9357ef96e6 Created 
+开发样例写入完成：用户新增 3，作品新增 16，版本新增 19，跳过 0
+账号：linjian / mingjing / admin；密码来自 YAJI_DEV_PASSWORD（默认仅开发 yaji-dev-only，不在此打印）。
+注意：seed 使用真实字节上传 RustFS 并计算摘要；重复执行幂等，不会覆盖已存在版本。

@@ -1,0 +1,12 @@
+
+### read version-status-ver_6ju4potig6pgmvo38avg rc=125 at=2026-12-03T13:15:04Z
+--sql--
+select status from work_versions where id='ver_6ju4potig6pgmvo38avg'
+--out--
+
+--err--
+unknown shorthand flag: 'T' in -T
+
+Usage:  docker exec [OPTIONS] CONTAINER COMMAND [ARG...]
+
+Run 'docker exec --help' for more information

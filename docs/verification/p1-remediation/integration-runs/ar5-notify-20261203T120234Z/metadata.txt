@@ -1,0 +1,13 @@
+runId=ar5-notify-20261203T120234Z
+isolation=1
+gitCommit=dd3d6ae446f00fd187a9430edb84b82e4e328a2a
+gitBranch=candidate/remote-mcp-20261203
+project=yaji-it-1e51a601
+network=yaji-it-1e51a601-net
+dbName=yaji_it_1e51a601
+bucket=yaji-it-1e51a601
+anonVolumes=0caeb1b7c14d68e2d5d83514ce490b000d4e1820eda595b0e9414d32faca778b 290784c1f243dce5bc12b1db06acbc3d73bfa6524ab909a11374a129f375c741
+pgPort=64698
+rustfsPort=64699
+testExit=0
+cleanupFailures=0

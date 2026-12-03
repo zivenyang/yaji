@@ -1,0 +1,678 @@
+{
+  "verifierExit": 0,
+  "generatedAt": "2026-12-03T08:44:45.903+00:00",
+  "pass": 110,
+  "fail": 0,
+  "blocked": 0,
+  "checks": [
+    {
+      "name": "STACK-UP",
+      "status": "PASS",
+      "expected": "",
+      "actual": "隔离 compose project 启动完成（rc=0）"
+    },
+    {
+      "name": "STACK-ISOLATION",
+      "status": "PASS",
+      "expected": "",
+      "actual": "独立 compose project=yaji-p4-mirlive-784dc1e9（非 yaji）"
+    },
+    {
+      "name": "STACK-MIGRATION-HEAD",
+      "status": "PASS",
+      "expected": "",
+      "actual": "迁移 head=17（count=17）"
+    },
+    {
+      "name": "STACK-SEED",
+      "status": "PASS",
+      "expected": "",
+      "actual": "seed works=16 users=3"
+    },
+    {
+      "name": "BUILD-MIRROR",
+      "status": "PASS",
+      "expected": "",
+      "actual": "当前工作树 go build ./cmd/yaji-mirror rc=0 sha256=b90dd24a5fcdd03b…"
+    },
+    {
+      "name": "API-LOGIN",
+      "status": "PASS",
+      "expected": "linjian 登录成功",
+      "actual": "HTTP 200/会话已建立"
+    },
+    {
+      "name": "PRE-WORK-SEEDED",
+      "status": "PASS",
+      "expected": "公开 seed 作品 wk_seedweeklynotes / packageName=@linjian/weekly-notes",
+      "actual": "work=True packageName=@linjian/weekly-notes"
+    },
+    {
+      "name": "PRE-ALLOW-DOWNLOAD-TRUE",
+      "status": "PASS",
+      "expected": "allowDownload=true",
+      "actual": "http_status=200 allowDownload=True"
+    },
+    {
+      "name": "ORIGIN-PACKUMENT-200",
+      "status": "PASS",
+      "expected": "HTTP 200",
+      "actual": "HTTP 200"
+    },
+    {
+      "name": "ORIGIN-MANIFEST-V1-200",
+      "status": "PASS",
+      "expected": "HTTP 200",
+      "actual": "HTTP 200"
+    },
+    {
+      "name": "ORIGIN-DIST-V1-200",
+      "status": "PASS",
+      "expected": "HTTP 200",
+      "actual": "HTTP 200"
+    },
+    {
+      "name": "ORIGIN-DIST-V2-200",
+      "status": "PASS",
+      "expected": "HTTP 200",
+      "actual": "HTTP 200"
+    },
+    {
+      "name": "GATE-FORWARDS-REAL-ORIGIN",
+      "status": "PASS",
+      "expected": "gate 200 且字节与真实 origin 一致",
+      "actual": "http=200 sha_equal=True"
+    },
+    {
+      "name": "PROXY-START",
+      "status": "PASS",
+      "expected": "healthz=200",
+      "actual": "healthz=200 pid=46780"
+    },
+    {
+      "name": "PROXY-WARM-PACKUMENT-200",
+      "status": "PASS",
+      "expected": "HTTP 200",
+      "actual": "HTTP 200"
+    },
+    {
+      "name": "PROXY-WARM-MANIFEST-V1-200",
+      "status": "PASS",
+      "expected": "HTTP 200",
+      "actual": "HTTP 200"
+    },
+    {
+      "name": "PROXY-WARM-DIST-V1-200-SHA",
+      "status": "PASS",
+      "expected": "HTTP 200 + sha256=10a478c8c25a2a03ff4160e634120e83687727a2e9596a9e6dc0b28a4cfaf46a",
+      "actual": "HTTP 200 sha=10a478c8c25a2a03ff4160e634120e83687727a2e9596a9e6dc0b28a4cfaf46a"
+    },
+    {
+      "name": "PROXY-WARM-DIST-V2-200-SHA",
+      "status": "PASS",
+      "expected": "HTTP 200 + sha256=ddfed5d100d633a338c7dad983815733e69fe32dc4aeac3b611b6dbe5038bda7",
+      "actual": "HTTP 200 sha=ddfed5d100d633a338c7dad983815733e69fe32dc4aeac3b611b6dbe5038bda7"
+    },
+    {
+      "name": "PROXY-SOURCE-ALLOW-FALSE",
+      "status": "PASS",
+      "expected": "PATCH allowDownload=false 成功",
+      "actual": "http_status=200 allowDownload=False"
+    },
+    {
+      "name": "PROXY-SOURCE-DIST-403-DOWNLOAD_DISABLED",
+      "status": "PASS",
+      "expected": "HTTP 403 error.code=download_disabled",
+      "actual": "HTTP 403 code=download_disabled"
+    },
+    {
+      "name": "PROXY-SOURCE-PACKUMENT-STILL-200",
+      "status": "PASS",
+      "expected": "HTTP 200",
+      "actual": "HTTP 200"
+    },
+    {
+      "name": "PROXY-FRESH-VERSION-TRIGGERS-DENIAL-403",
+      "status": "PASS",
+      "expected": "HTTP 403 error.code=download_disabled",
+      "actual": "HTTP 403 code=download_disabled"
+    },
+    {
+      "name": "PROXY-DIST-V1-DENIED-403",
+      "status": "PASS",
+      "expected": "HTTP 403 download_disabled，且无 X-Yaji-Stale 回退",
+      "actual": "HTTP 403 code=download_disabled stale=''"
+    },
+    {
+      "name": "PROXY-MANIFEST-V1-DENIED-403",
+      "status": "PASS",
+      "expected": "HTTP 403 download_disabled",
+      "actual": "HTTP 403 code=download_disabled"
+    },
+    {
+      "name": "PROXY-CACHE-BYTES-PURGED",
+      "status": "PASS",
+      "expected": "仅保留 packument，manifest/dist/file 全部清理",
+      "actual": "kinds=['packument']"
+    },
+    {
+      "name": "PROXY-DECISION-BYTES-PERSISTED",
+      "status": "PASS",
+      "expected": "distribution-decisions.json 记录 bytes/403/download_disabled",
+      "actual": "scope=bytes status=403 code=download_disabled generation=2"
+    },
+    {
+      "name": "PROXY-PACKUMENT-STILL-PUBLIC",
+      "status": "PASS",
+      "expected": "HTTP 200 且 package=@linjian/weekly-notes",
+      "actual": "HTTP 200 package=@linjian/weekly-notes"
+    },
+    {
+      "name": "PROXY-RESTART-HEALTHZ",
+      "status": "PASS",
+      "expected": "重启后 healthz=200",
+      "actual": "healthz=200 pid=46975"
+    },
+    {
+      "name": "PROXY-RESTART-DIST-DENIED-403",
+      "status": "PASS",
+      "expected": "重启后 HTTP 403 download_disabled（不得回退缓存/stale）",
+      "actual": "HTTP 403 code=download_disabled stale=''"
+    },
+    {
+      "name": "PROXY-RESTART-DECISION-PERSISTED",
+      "status": "PASS",
+      "expected": "重启后 bytes 拒绝仍在且 generation=2 不变",
+      "actual": "bytes=True generation=2"
+    },
+    {
+      "name": "PROXY-RESTART-PACKUMENT-200",
+      "status": "PASS",
+      "expected": "HTTP 200",
+      "actual": "HTTP 200"
+    },
+    {
+      "name": "PROXY-RECOVERY-ALLOW-TRUE",
+      "status": "PASS",
+      "expected": "PATCH allowDownload=true 成功",
+      "actual": "http_status=200 allowDownload=True"
+    },
+    {
+      "name": "PROXY-RECOVERY-PACKUMENT-200",
+      "status": "PASS",
+      "expected": "HTTP 200",
+      "actual": "HTTP 200"
+    },
+    {
+      "name": "PROXY-RECOVERY-PACKUMENT-DOES-NOT-RESTORE-BYTES",
+      "status": "PASS",
+      "expected": "仅 packument 200 后 bytes 拒绝仍在（不得批量恢复）",
+      "actual": "bytesRefusalPresent=True"
+    },
+    {
+      "name": "PROXY-RECOVERY-V1-EXACT-MANIFEST-200",
+      "status": "PASS",
+      "expected": "HTTP 200",
+      "actual": "HTTP 200"
+    },
+    {
+      "name": "PROXY-RECOVERY-V1-CONFIRMED-ONLY",
+      "status": "PASS",
+      "expected": "v1.1.0 confirmedGeneration>bytesFloor(2)，且 v1.2.0 尚未确认",
+      "actual": "v1(conf=True gen=3) v2(conf=False gen=1) floor=2"
+    },
+    {
+      "name": "PROXY-RECOVERY-V1-DIST-200-SHA",
+      "status": "PASS",
+      "expected": "HTTP 200 sha256=10a478c8c25a2a03ff4160e634120e83687727a2e9596a9e6dc0b28a4cfaf46a",
+      "actual": "HTTP 200 sha=10a478c8c25a2a03ff4160e634120e83687727a2e9596a9e6dc0b28a4cfaf46a"
+    },
+    {
+      "name": "PROXY-RECOVERY-V2-EXACT-MANIFEST-200",
+      "status": "PASS",
+      "expected": "HTTP 200",
+      "actual": "HTTP 200"
+    },
+    {
+      "name": "PROXY-RECOVERY-V2-CONFIRMED",
+      "status": "PASS",
+      "expected": "v1.1.0、v1.2.0 各自 confirmedGeneration>bytesFloor 且有逐版 checkedAt",
+      "actual": "v1(gen=3 at=2026-12-03T16:43:07.24508+08:00) v2(gen=3 at=2026-12-03T16:43:07.313455+08:00) floor=2"
+    },
+    {
+      "name": "PROXY-RECOVERY-V2-DIST-200-SHA",
+      "status": "PASS",
+      "expected": "HTTP 200 sha256=ddfed5d100d633a338c7dad983815733e69fe32dc4aeac3b611b6dbe5038bda7",
+      "actual": "HTTP 200 sha=ddfed5d100d633a338c7dad983815733e69fe32dc4aeac3b611b6dbe5038bda7"
+    },
+    {
+      "name": "PROXY-NO-CREDENTIAL-FORWARDING",
+      "status": "PASS",
+      "expected": "镜像回源请求不带访客 authorization/cookie/transfer-token",
+      "actual": "mirrorHttp=200 gateProbeRequests=1 leaked=0"
+    },
+    {
+      "name": "PF-PRE-ALLOW-TRUE",
+      "status": "PASS",
+      "expected": "allowDownload=true",
+      "actual": "http_status=200 allowDownload=True"
+    },
+    {
+      "name": "PF-START",
+      "status": "PASS",
+      "expected": "healthz=200",
+      "actual": "healthz=200 pid=47101"
+    },
+    {
+      "name": "PF-WARM-PACKUMENT",
+      "status": "PASS",
+      "expected": "HTTP 200",
+      "actual": "HTTP 200"
+    },
+    {
+      "name": "PF-WARM-MANIFEST-V1",
+      "status": "PASS",
+      "expected": "HTTP 200",
+      "actual": "HTTP 200"
+    },
+    {
+      "name": "PF-WARM-DIST-V1",
+      "status": "PASS",
+      "expected": "HTTP 200",
+      "actual": "HTTP 200"
+    },
+    {
+      "name": "PF-PRECONDITION-DECISION-PATH-BLOCKED",
+      "status": "PASS",
+      "expected": "distribution-decisions.json 被目录占位（写入必失败）",
+      "actual": "isDir=True"
+    },
+    {
+      "name": "PF-SOURCE-ALLOW-FALSE",
+      "status": "PASS",
+      "expected": "allowDownload=false",
+      "actual": "http_status=200 allowDownload=False"
+    },
+    {
+      "name": "PF-DENIAL-OBSERVED-403",
+      "status": "PASS",
+      "expected": "HTTP 403 download_disabled",
+      "actual": "HTTP 403 code=download_disabled"
+    },
+    {
+      "name": "PF-PERSIST-FAILURE-LOGGED",
+      "status": "PASS",
+      "expected": "镜像日志出现判定落盘失败且拒绝仍在内存生效",
+      "actual": "persistFailureLogged=True inMemoryRefusalLogged=True"
+    },
+    {
+      "name": "PF-INPROCESS-CACHED-DIST-DENIED-403",
+      "status": "PASS",
+      "expected": "落盘失败但拒绝在内存生效：HTTP 403 download_disabled",
+      "actual": "HTTP 403 code=download_disabled stale=''"
+    },
+    {
+      "name": "PF-CACHE-BYTES-PURGED",
+      "status": "PASS",
+      "expected": "清理仍成功：仅 packument 保留",
+      "actual": "kinds=['packument']"
+    },
+    {
+      "name": "PF-RESTART",
+      "status": "PASS",
+      "expected": "重启后 healthz=200",
+      "actual": "healthz=200 pid=47145"
+    },
+    {
+      "name": "PF-RESTART-DIST-DENIED-403",
+      "status": "PASS",
+      "expected": "重启后重新权威确认 → HTTP 403 download_disabled（不得服务未复核旧字节）",
+      "actual": "HTTP 403 code=download_disabled stale=''"
+    },
+    {
+      "name": "PF-RESTART-DECISION-REVALIDATED",
+      "status": "PASS",
+      "expected": "重启后重新回源并落盘新的 bytes 拒绝（observedAt>=2026-12-03T08:43:07.966+00:00）",
+      "actual": "bytesPresent=True observedAt=2026-12-03T16:43:08.056099+08:00"
+    },
+    {
+      "name": "PF-RESTART-PACKUMENT-200",
+      "status": "PASS",
+      "expected": "HTTP 200",
+      "actual": "HTTP 200"
+    },
+    {
+      "name": "CF-PRE-ALLOW-TRUE",
+      "status": "PASS",
+      "expected": "allowDownload=true",
+      "actual": "http_status=200 allowDownload=True"
+    },
+    {
+      "name": "CF-START",
+      "status": "PASS",
+      "expected": "healthz=200",
+      "actual": "healthz=200 pid=47167"
+    },
+    {
+      "name": "CF-WARM-PACKUMENT",
+      "status": "PASS",
+      "expected": "HTTP 200",
+      "actual": "HTTP 200"
+    },
+    {
+      "name": "CF-WARM-MANIFEST-V1",
+      "status": "PASS",
+      "expected": "HTTP 200",
+      "actual": "HTTP 200"
+    },
+    {
+      "name": "CF-WARM-DIST-V1",
+      "status": "PASS",
+      "expected": "HTTP 200",
+      "actual": "HTTP 200"
+    },
+    {
+      "name": "CF-PRECONDITION-INDEX-BLOCKED",
+      "status": "PASS",
+      "expected": "index.json 被目录占位（清理/索引落盘必失败）",
+      "actual": "isDir=True"
+    },
+    {
+      "name": "CF-SOURCE-ALLOW-FALSE",
+      "status": "PASS",
+      "expected": "allowDownload=false",
+      "actual": "http_status=200 allowDownload=False"
+    },
+    {
+      "name": "CF-DENIAL-OBSERVED-403",
+      "status": "PASS",
+      "expected": "HTTP 403 download_disabled",
+      "actual": "HTTP 403 code=download_disabled"
+    },
+    {
+      "name": "CF-CLEANUP-FAILURE-LOGGED",
+      "status": "PASS",
+      "expected": "镜像日志出现清理失败但拒绝保持生效",
+      "actual": "cleanupFailureLogged=True"
+    },
+    {
+      "name": "CF-DECISION-PERSISTED",
+      "status": "PASS",
+      "expected": "清理失败但 bytes 拒绝已落盘",
+      "actual": "scope=bytes code=download_disabled"
+    },
+    {
+      "name": "CF-INPROCESS-CACHED-DIST-DENIED-403",
+      "status": "PASS",
+      "expected": "进程内 HTTP 403 download_disabled（不回退旧字节）",
+      "actual": "HTTP 403 code=download_disabled"
+    },
+    {
+      "name": "CF-OLD-CACHE-RESTORED",
+      "status": "PASS",
+      "expected": "重启前旧 index/objects 恢复（模拟清理失败后旧字节仍在）",
+      "actual": "kinds=['dist', 'manifest', 'packument']"
+    },
+    {
+      "name": "CF-RESTART",
+      "status": "PASS",
+      "expected": "重启后 healthz=200",
+      "actual": "healthz=200 pid=47335"
+    },
+    {
+      "name": "CF-RESTART-DIST-DENIED-403",
+      "status": "PASS",
+      "expected": "重启后持久化拒绝先于缓存：HTTP 403 download_disabled，无 stale",
+      "actual": "HTTP 403 code=download_disabled stale=''"
+    },
+    {
+      "name": "CF-RESTART-PACKUMENT-200",
+      "status": "PASS",
+      "expected": "HTTP 200",
+      "actual": "HTTP 200"
+    },
+    {
+      "name": "LF-PRE-ALLOW-TRUE",
+      "status": "PASS",
+      "expected": "allowDownload=true",
+      "actual": "http_status=200 allowDownload=True"
+    },
+    {
+      "name": "LF-START",
+      "status": "PASS",
+      "expected": "healthz=200",
+      "actual": "healthz=200 pid=47505"
+    },
+    {
+      "name": "LF-WARM-DIST-V1-200-SHA",
+      "status": "PASS",
+      "expected": "warm 200 且 sha256=10a478c8c25a2a03ff4160e634120e83687727a2e9596a9e6dc0b28a4cfaf46a",
+      "actual": "pk=200 mf=200 dist=200 sha=10a478c8c25a2a03ff4160e634120e83687727a2e9596a9e6dc0b28a4cfaf46a"
+    },
+    {
+      "name": "LF-TTL-EXPIRED",
+      "status": "PASS",
+      "expected": "等待 >=61s 使镜像 TTL 过期",
+      "actual": "elapsed=62.0s"
+    },
+    {
+      "name": "LF-LATE-RESPONSE-HELD",
+      "status": "PASS",
+      "expected": "真实 origin 的 200 被 gate 捕获后延迟投递",
+      "actual": "held=True upstreamStatus=200"
+    },
+    {
+      "name": "LF-SOURCE-DENIED-BEFORE-LATE-DELIVERY",
+      "status": "PASS",
+      "expected": "迟到响应投递前源站已关闭下载",
+      "actual": "http_status=200 allowDownload=False"
+    },
+    {
+      "name": "LF-SOURCE-DIST-403-DOWNLOAD_DISABLED",
+      "status": "PASS",
+      "expected": "HTTP 403 download_disabled",
+      "actual": "HTTP 403 code=download_disabled"
+    },
+    {
+      "name": "LF-DENIAL-OBSERVED-403",
+      "status": "PASS",
+      "expected": "新权威拒绝已记录：HTTP 403 download_disabled",
+      "actual": "HTTP 403 code=download_disabled"
+    },
+    {
+      "name": "LF-LATE-FLIGHT-FINAL-403",
+      "status": "PASS",
+      "expected": "迟到在途请求最终 HTTP 403 download_disabled（迟到 200 被丢弃/重取）",
+      "actual": "finalStatus=403 code=download_disabled elapsed=12.2s"
+    },
+    {
+      "name": "LF-LATE-200-DID-NOT-RESURRECT",
+      "status": "PASS",
+      "expected": "gate 观察到迟到 200 被拒后重取 403；缓存无 dist/manifest 复活",
+      "actual": "holdStatuses=[200, 403] cacheKinds=['packument']"
+    },
+    {
+      "name": "LF-POST-DIST-DENIED-403",
+      "status": "PASS",
+      "expected": "迟到响应之后 HTTP 403 download_disabled（无回退）",
+      "actual": "HTTP 403 code=download_disabled stale=''"
+    },
+    {
+      "name": "SYNC-PRE-ALLOW-TRUE",
+      "status": "PASS",
+      "expected": "allowDownload=true",
+      "actual": "http_status=200 allowDownload=True"
+    },
+    {
+      "name": "SYNC-START",
+      "status": "PASS",
+      "expected": "healthz=200",
+      "actual": "healthz=200 pid=51616"
+    },
+    {
+      "name": "SYNC-INITIAL-COMPLETE",
+      "status": "PASS",
+      "expected": "首轮同步完成（lastSyncAt 非空、healthy=true）",
+      "actual": "lastSyncAt=2026-12-03T16:44:26.818272+08:00 healthy=True packuments=13"
+    },
+    {
+      "name": "SYNC-INITIAL-DIST-V1-200-SHA",
+      "status": "PASS",
+      "expected": "HTTP 200 sha256=10a478c8c25a2a03ff4160e634120e83687727a2e9596a9e6dc0b28a4cfaf46a",
+      "actual": "HTTP 200 sha=10a478c8c25a2a03ff4160e634120e83687727a2e9596a9e6dc0b28a4cfaf46a"
+    },
+    {
+      "name": "SYNC-INITIAL-MANIFEST-200",
+      "status": "PASS",
+      "expected": "HTTP 200",
+      "actual": "HTTP 200"
+    },
+    {
+      "name": "SYNC-INITIAL-PACKUMENT-200",
+      "status": "PASS",
+      "expected": "HTTP 200",
+      "actual": "HTTP 200"
+    },
+    {
+      "name": "SYNC-SOURCE-ALLOW-FALSE",
+      "status": "PASS",
+      "expected": "allowDownload=false",
+      "actual": "http_status=200 allowDownload=False"
+    },
+    {
+      "name": "SYNC-DENIAL-ROUND-OBSERVED",
+      "status": "PASS",
+      "expected": "≤90s 内同步轮次观察到源站拒绝并停止字节",
+      "actual": "elapsed=3.8s"
+    },
+    {
+      "name": "SYNC-DIST-DENIED-403",
+      "status": "PASS",
+      "expected": "HTTP 403 download_disabled（offline 缓存不得回退）",
+      "actual": "HTTP 403 code=download_disabled stale=''"
+    },
+    {
+      "name": "SYNC-MANIFEST-DENIED-403",
+      "status": "PASS",
+      "expected": "HTTP 403 download_disabled",
+      "actual": "HTTP 403 code=download_disabled"
+    },
+    {
+      "name": "SYNC-PACKUMENT-STILL-200",
+      "status": "PASS",
+      "expected": "HTTP 200",
+      "actual": "HTTP 200"
+    },
+    {
+      "name": "SYNC-CACHE-BYTES-PURGED",
+      "status": "PASS",
+      "expected": "仅 packument 保留",
+      "actual": "kinds=['packument']"
+    },
+    {
+      "name": "SYNC-DECISION-BYTES-PERSISTED",
+      "status": "PASS",
+      "expected": "distribution-decisions.json 记录 bytes/download_disabled",
+      "actual": "scope=bytes code=download_disabled"
+    },
+    {
+      "name": "SYNC-RESTART-HEALTHZ",
+      "status": "PASS",
+      "expected": "重启后 healthz=200",
+      "actual": "healthz=200 pid=52306"
+    },
+    {
+      "name": "SYNC-RESTART-DIST-DENIED-403",
+      "status": "PASS",
+      "expected": "重启后 HTTP 403 download_disabled（持久化拒绝，不回退缓存）",
+      "actual": "HTTP 403 code=download_disabled stale=''"
+    },
+    {
+      "name": "SYNC-RESTART-PACKUMENT-200",
+      "status": "PASS",
+      "expected": "HTTP 200",
+      "actual": "HTTP 200"
+    },
+    {
+      "name": "SYNC-RESTART-DECISION-PERSISTED",
+      "status": "PASS",
+      "expected": "重启后 bytes 拒绝仍在且 generation=2 不变",
+      "actual": "bytes=True generation=2"
+    },
+    {
+      "name": "SYNC-RECOVERY-ALLOW-TRUE",
+      "status": "PASS",
+      "expected": "allowDownload=true",
+      "actual": "http_status=200 allowDownload=True"
+    },
+    {
+      "name": "SYNC-RECOVERY-DIST-200-SHA",
+      "status": "PASS",
+      "expected": "HTTP 200 sha256=10a478c8c25a2a03ff4160e634120e83687727a2e9596a9e6dc0b28a4cfaf46a",
+      "actual": "HTTP 200 sha=10a478c8c25a2a03ff4160e634120e83687727a2e9596a9e6dc0b28a4cfaf46a stale=''"
+    },
+    {
+      "name": "SYNC-RECOVERY-PER-VERSION-CONFIRMED",
+      "status": "PASS",
+      "expected": "逐版权威 manifest 允许：v1.1.0/v1.2.0 confirmedGeneration>bytesFloor",
+      "actual": "v1(conf=True gen=3 at=2026-12-03T16:44:36.562529+08:00) v2(conf=True gen=3 at=2026-12-03T16:44:36.487037+08:00) floor=2"
+    },
+    {
+      "name": "SYNC-PARTIAL-ERROR-OBSERVED",
+      "status": "PASS",
+      "expected": "一轮同步出现部分失败（lastError 非空）",
+      "actual": "lastError='manifest:@linjian/weekly-notes@v1.1.0: origin degraded: origin 状态 500' elapsed=2.2s"
+    },
+    {
+      "name": "SYNC-PARTIAL-HEALTHY-FALSE",
+      "status": "PASS",
+      "expected": "healthy=false",
+      "actual": "healthy=False"
+    },
+    {
+      "name": "SYNC-PARTIAL-WINDOW-NOT-ADVANCED",
+      "status": "PASS",
+      "expected": "部分失败轮次不刷新 lastSyncAt（2026-12-03T16:44:36.607004+08:00 保持不变）",
+      "actual": "lastSyncAt=2026-12-03T16:44:36.607004+08:00 -> 2026-12-03T16:44:36.607004+08:00 lastErrorPreserved=True"
+    },
+    {
+      "name": "SYNC-PARTIAL-VERSION-PROGRESS-NOT-REFRESHED",
+      "status": "PASS",
+      "expected": "失败版本 v1.1.0 的按版本权威检查时间不刷新",
+      "actual": "checkedAt=2026-12-03T16:44:36.562529+08:00 -> 2026-12-03T16:44:36.562529+08:00"
+    },
+    {
+      "name": "SYNC-PARTIAL-STALE-READ-MARKED",
+      "status": "PASS",
+      "expected": "已缓存字节可按离线规则读取但标记 X-Yaji-Stale: 1",
+      "actual": "HTTP 200 stale='1'"
+    },
+    {
+      "name": "SYNC-PARTIAL-RECOVERED",
+      "status": "PASS",
+      "expected": "故障清除后下一轮成功，lastSyncAt 推进且 healthy=true",
+      "actual": "lastSyncAt=2026-12-03T16:44:44.948654+08:00 lastError='' healthy=True"
+    },
+    {
+      "name": "SYNC-PARTIAL-STALE-CLEARED",
+      "status": "PASS",
+      "expected": "恢复后缓存字节不再带 stale 标记",
+      "actual": "HTTP 200 stale=''"
+    },
+    {
+      "name": "GLOBAL-NO-CREDENTIAL-FORWARDING",
+      "status": "PASS",
+      "expected": "gate 观测到 278 个镜像回源请求，均无访客 authorization/cookie/transfer-token",
+      "actual": "observed=278 leaked=0"
+    }
+  ],
+  "notes": [
+    {
+      "name": "PROXY-TTL-WINDOW-RESIDUAL",
+      "detail": "关闭下载后、镜像尚未观察权威拒绝前，已缓存 dist 仍返回 HTTP 200（缓存窗口残余；随后一次权威拒绝会收敛，不得据此宣称即时撤销）"
+    }
+  ],
+  "state": {
+    "origin": "http://127.0.0.1:50191"
+  }
+}

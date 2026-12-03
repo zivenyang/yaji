@@ -1,0 +1,69 @@
+
+## crash[S2C] at=2026-12-03T14:57:46Z
+runtime=package-image container=yaji-gapkg-477e7fc8-app-1 dockerKillRc=0 stateRunning=false stateExitCode=137 healthzAfter=000
+restartPolicyBefore=unless-stopped restartPolicyDuringCrash=no（restart_yajid 恢复）
+--- docker logs tail ---
+time=2026-12-03T14:57:22.387Z level=INFO msg=http method=GET pattern=/ status=200 ms=5 requestId=req_489vsfpjpkn3cs0bquu0 operationId=""
+time=2026-12-03T14:57:22.456Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_jbsebiffi99oeiu9ra90 operationId=""
+time=2026-12-03T14:57:23.285Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_h0o47ee643vt3nbvndhg ownerId=usr_seedlinjian
+time=2026-12-03T14:57:25.243Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_h0o47ee643vt3nbvndhg ownerId=usr_seedlinjian
+time=2026-12-03T14:57:25.243Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_p757ngi0c32b6nvp380g ownerId=usr_seedlinjian
+time=2026-12-03T14:57:25.243Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_4k5rv55vakko8rn4k5sg ownerId=usr_seedlinjian
+time=2026-12-03T14:57:25.244Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_1peq51b7ljub163qhgu0 ownerId=usr_seedlinjian
+time=2026-12-03T14:57:25.244Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_3qvb3m855t2f9i009ehg ownerId=usr_seedlinjian
+time=2026-12-03T14:57:25.244Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_u2v7gevtr6k4m6lo0btg ownerId=usr_seedlinjian
+time=2026-12-03T14:57:25.244Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_mpir7ad3o5e0p88shspg ownerId=usr_seedlinjian
+time=2026-12-03T14:57:25.245Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_amgqfs3cdk7u0tutdppg ownerId=usr_seedlinjian
+time=2026-12-03T14:57:25.245Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_nb8j13c84d6aail17i5g ownerId=usr_seedlinjian
+time=2026-12-03T14:57:26.858Z level=INFO msg=http method=GET pattern=/ status=200 ms=8 requestId=req_1fphis69sor6ttr3b0pg operationId=""
+time=2026-12-03T14:57:33.623Z level=WARN msg="YAJI_DEV_SEED=true：写入开发样例（仅本地开发）"
+time=2026-12-03T14:57:33.636Z level=INFO msg=开发样例已就绪 usersCreated=0 worksCreated=0 versionsCreated=0 skipped=19
+time=2026-12-03T14:57:33.637Z level=INFO msg="统计聚合 worker 启动" interval=5m0s cleanupInterval=24h0m0s lookbackDays=7 eventRetentionDays=30 aggregateRetentionMonths=24
+time=2026-12-03T14:57:33.637Z level=INFO msg=预览站已启动 addr=0.0.0.0:8089 baseUrl=https://localhost:61922 enabled=true
+time=2026-12-03T14:57:33.637Z level=INFO msg=雅集主站已启动 addr=0.0.0.0:8088 instance=yaji-gapkg-477e7fc8 mode=intranet previewEnabled=true webDist=""
+time=2026-12-03T14:57:33.663Z level=INFO msg=统计日聚合完成 startDay=2026-11-04 endDay=2026-12-03 workRows=4 versionRows=0 referrerRows=0 reconciled=0 reconcileSkipped=0
+time=2026-12-03T14:57:34.174Z level=INFO msg=http method=GET pattern=/ status=200 ms=5 requestId=req_v702hl0tdvfn8isghlt0 operationId=""
+time=2026-12-03T14:57:34.241Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_26ol4af34sr3ht1tu80g operationId=""
+time=2026-12-03T14:57:34.372Z level=INFO msg=http method=PUT pattern=/ status=200 ms=12 requestId=req_8dukq7m350dbgeo04l00 operationId=""
+time=2026-12-03T14:57:35.698Z level=INFO msg=已回收已消费上传的原始对象 uploadId=up_3ikgpanckpg9fk0hdnl0 ownerId=usr_seedlinjian
+time=2026-12-03T14:57:37.494Z level=ERROR msg=创建版本失败 error="ERROR: yaji_ar2 injected consume failure (SQLSTATE P0001)"
+time=2026-12-03T14:57:37.766Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_iril7b6bro5ocq6f2670 ownerId=usr_seedlinjian
+time=2026-12-03T14:57:38.629Z level=INFO msg=http method=GET pattern=/ status=200 ms=4 requestId=req_hn2qd0mlpgshhd9dmekg operationId=""
+time=2026-12-03T14:57:40.638Z level=ERROR msg=创建版本失败 error="FATAL: terminating connection due to administrator command (SQLSTATE 57P01)"
+time=2026-12-03T14:57:40.638Z level=ERROR msg="更新 MCP 操作失败" error="failed to deallocate cached statement(s): conn closed"
+time=2026-12-03T14:57:40.923Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_k01stoeku500jb2ik7p0 ownerId=usr_seedlinjian
+time=2026-12-03T14:57:43.649Z level=INFO msg=http method=GET pattern=/ status=200 ms=5 requestId=req_2i2gnnkifj6vd0ubo2jg operationId=""
+
+## restart[S2C] at=2026-12-03T14:57:50Z
+runtime=package-image container=yaji-gapkg-477e7fc8-app-1 startRc=0 startedAt=2026-12-03T14:57:49.703630804Z startedBeforeCrash=2026-12-03T14:57:33.542610129Z restarted=1 healthz=200 instance=yaji-gapkg-477e7fc8 expectedInstance=yaji-gapkg-477e7fc8 migrationHead=19
+--- docker logs tail ---
+time=2026-12-03T14:57:25.244Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_3qvb3m855t2f9i009ehg ownerId=usr_seedlinjian
+time=2026-12-03T14:57:25.244Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_u2v7gevtr6k4m6lo0btg ownerId=usr_seedlinjian
+time=2026-12-03T14:57:25.244Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_mpir7ad3o5e0p88shspg ownerId=usr_seedlinjian
+time=2026-12-03T14:57:25.245Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_amgqfs3cdk7u0tutdppg ownerId=usr_seedlinjian
+time=2026-12-03T14:57:25.245Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_nb8j13c84d6aail17i5g ownerId=usr_seedlinjian
+time=2026-12-03T14:57:26.858Z level=INFO msg=http method=GET pattern=/ status=200 ms=8 requestId=req_1fphis69sor6ttr3b0pg operationId=""
+time=2026-12-03T14:57:33.623Z level=WARN msg="YAJI_DEV_SEED=true：写入开发样例（仅本地开发）"
+time=2026-12-03T14:57:33.636Z level=INFO msg=开发样例已就绪 usersCreated=0 worksCreated=0 versionsCreated=0 skipped=19
+time=2026-12-03T14:57:33.637Z level=INFO msg="统计聚合 worker 启动" interval=5m0s cleanupInterval=24h0m0s lookbackDays=7 eventRetentionDays=30 aggregateRetentionMonths=24
+time=2026-12-03T14:57:33.637Z level=INFO msg=预览站已启动 addr=0.0.0.0:8089 baseUrl=https://localhost:61922 enabled=true
+time=2026-12-03T14:57:33.637Z level=INFO msg=雅集主站已启动 addr=0.0.0.0:8088 instance=yaji-gapkg-477e7fc8 mode=intranet previewEnabled=true webDist=""
+time=2026-12-03T14:57:33.663Z level=INFO msg=统计日聚合完成 startDay=2026-11-04 endDay=2026-12-03 workRows=4 versionRows=0 referrerRows=0 reconciled=0 reconcileSkipped=0
+time=2026-12-03T14:57:34.174Z level=INFO msg=http method=GET pattern=/ status=200 ms=5 requestId=req_v702hl0tdvfn8isghlt0 operationId=""
+time=2026-12-03T14:57:34.241Z level=INFO msg=http method=GET pattern=/ status=200 ms=0 requestId=req_26ol4af34sr3ht1tu80g operationId=""
+time=2026-12-03T14:57:34.372Z level=INFO msg=http method=PUT pattern=/ status=200 ms=12 requestId=req_8dukq7m350dbgeo04l00 operationId=""
+time=2026-12-03T14:57:35.698Z level=INFO msg=已回收已消费上传的原始对象 uploadId=up_3ikgpanckpg9fk0hdnl0 ownerId=usr_seedlinjian
+time=2026-12-03T14:57:37.494Z level=ERROR msg=创建版本失败 error="ERROR: yaji_ar2 injected consume failure (SQLSTATE P0001)"
+time=2026-12-03T14:57:37.766Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_iril7b6bro5ocq6f2670 ownerId=usr_seedlinjian
+time=2026-12-03T14:57:38.629Z level=INFO msg=http method=GET pattern=/ status=200 ms=4 requestId=req_hn2qd0mlpgshhd9dmekg operationId=""
+time=2026-12-03T14:57:40.638Z level=ERROR msg=创建版本失败 error="FATAL: terminating connection due to administrator command (SQLSTATE 57P01)"
+time=2026-12-03T14:57:40.638Z level=ERROR msg="更新 MCP 操作失败" error="failed to deallocate cached statement(s): conn closed"
+time=2026-12-03T14:57:40.923Z level=INFO msg=已回收已消费上传的原始对象（保留回执） uploadId=up_k01stoeku500jb2ik7p0 ownerId=usr_seedlinjian
+time=2026-12-03T14:57:43.649Z level=INFO msg=http method=GET pattern=/ status=200 ms=5 requestId=req_2i2gnnkifj6vd0ubo2jg operationId=""
+time=2026-12-03T14:57:49.783Z level=WARN msg="YAJI_DEV_SEED=true：写入开发样例（仅本地开发）"
+time=2026-12-03T14:57:49.797Z level=INFO msg=开发样例已就绪 usersCreated=0 worksCreated=0 versionsCreated=0 skipped=19
+time=2026-12-03T14:57:49.799Z level=INFO msg=预览站已启动 addr=0.0.0.0:8089 baseUrl=https://localhost:61922 enabled=true
+time=2026-12-03T14:57:49.799Z level=INFO msg="统计聚合 worker 启动" interval=5m0s cleanupInterval=24h0m0s lookbackDays=7 eventRetentionDays=30 aggregateRetentionMonths=24
+time=2026-12-03T14:57:49.799Z level=INFO msg=雅集主站已启动 addr=0.0.0.0:8088 instance=yaji-gapkg-477e7fc8 mode=intranet previewEnabled=true webDist=""
+time=2026-12-03T14:57:49.826Z level=INFO msg=统计日聚合完成 startDay=2026-11-04 endDay=2026-12-03 workRows=4 versionRows=0 referrerRows=0 reconciled=0 reconcileSkipped=0
+time=2026-12-03T14:57:50.355Z level=INFO msg=http method=GET pattern=/ status=200 ms=10 requestId=req_m44e8tge1pegkajanahg operationId=""

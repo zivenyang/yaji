@@ -1,0 +1,17 @@
+HTTP/1.1 200 OK
+Server: nginx
+Date: Thu, 03 Dec 2026 09:13:38 GMT
+Content-Type: application/json; charset=utf-8
+Content-Length: 553
+Connection: keep-alive
+Cache-Control: no-store
+Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:53250; form-action 'self'; manifest-src 'self'
+Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+Referrer-Policy: strict-origin-when-cross-origin
+X-Content-Type-Options: nosniff
+X-Request-Id: req_ui4qdo5mafjvpijc7ne0
+X-Content-Type-Options: nosniff
+X-Yaji-Tls-Frontend: 1
+X-Content-Type-Options: nosniff
+X-Yaji-Tls-Edge: 1
+

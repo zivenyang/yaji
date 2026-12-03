@@ -6,7 +6,6 @@ package api_test
 
 import (
 	"net/http"
-	"strings"
 	"testing"
 )
 
@@ -27,9 +26,9 @@ func TestMCPP2ToolsFlow(t *testing.T) {
 	reader := e.register(t, "MCP P2 参与者")
 	e.promoteAdmin(t, admin)
 	const redirect = "http://127.0.0.1:53682/callback"
-	ownerToken, _, _ := oauthFlowScope(t, owner, redirect, "yaji:read yaji:feedback yaji:publish")
-	adminToken, _, _ := oauthFlowScope(t, admin, redirect, "yaji:read yaji:admin")
-	readerToken, _, _ := oauthFlowScope(t, reader, redirect, "yaji:read yaji:feedback")
+	ownerToken, _, _ := oauthFlowMCP(t, owner, redirect, "yaji:read yaji:feedback yaji:publish")
+	adminToken, _, _ := oauthFlowMCP(t, admin, redirect, "yaji:read yaji:admin")
+	readerToken, _, _ := oauthFlowMCP(t, reader, redirect, "yaji:read yaji:feedback")
 	t.Setenv("YAJI_MIRROR_STATUS_URL", "")
 
 	workID := owner.createWork("MCP P2 作品", "site")
@@ -238,15 +237,18 @@ func TestMCPP2ToolsFlow(t *testing.T) {
 		t.Fatalf("issue_not_found 应带 nextSteps: %+v", out)
 	}
 	// 未授权 scope：yaji_manage_issue 需要 publish，只读 token 必须被 MCP 拦截。
-	readToken, _, _ := oauthFlowScope(t, owner, redirect, "yaji:read")
+	readToken, _, _ := oauthFlowMCP(t, owner, redirect, "yaji:read")
 	mcpStatus, mcpOut := mcpPostStatus(t, e.origin, readToken, "yaji_manage_issue", map[string]any{
 		"workId": workID, "number": number, "locked": true,
 	})
-	if mcpStatus != http.StatusForbidden {
-		t.Fatalf("缺 publish scope 的 manage_issue 应 403，实际 %d %+v", mcpStatus, mcpOut)
+	if mcpStatus != http.StatusOK {
+		t.Fatalf("不可补授的 publish scope 应为工具级拒绝（200），实际 %d %+v", mcpStatus, mcpOut)
 	}
-	if !strings.Contains(strings.ToLower(strings.Join(mapsKeys(mcpOut), " ")), "error") {
-		t.Fatalf("scope 拒绝应返回结构化错误: %+v", mcpOut)
+	if res, _ := mcpOut["result"].(map[string]any); res["isError"] != true {
+		t.Fatalf("缺 publish scope 的 manage_issue 应 isError=true: %+v", mcpOut)
+	}
+	if mcpOut["result"] == nil {
+		t.Fatalf("scope 拒绝应返回 MCP result 结构化错误: %+v", mcpOut)
 	}
 }
 

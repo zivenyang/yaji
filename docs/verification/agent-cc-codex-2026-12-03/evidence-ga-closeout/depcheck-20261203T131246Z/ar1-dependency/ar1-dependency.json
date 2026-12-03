@@ -1,0 +1,16 @@
+{
+  "project": "yaji-gapkg-6236c174-postgres-1",
+  "origin": "https://127.0.0.1:60510",
+  "loginStatus": 200,
+  "meStatusBefore": 200,
+  "mcpStatusBefore": 401,
+  "mcpChallengeBefore": "Bearer resource_metadata=\"https://127.0.0.1:60510/.well-known/oauth-protected-resource/mcp\", error=\"invalid_token\"",
+  "meStatusDown": 500,
+  "meBodyDown": "{\"error\":{\"code\":\"internal\",\"message\":\"读取会话失败\",\"details\":{}}}\n",
+  "meStatusAfter": 200,
+  "result": "PASS",
+  "failed": 0,
+  "packageVersion": "0.2.0-rc2.20261203",
+  "migrationHead": "19",
+  "generatedAt": "2026-12-03T13:14:27Z"
+}

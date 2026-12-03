@@ -1,0 +1,59 @@
+{
+  "workId": "wk_5asnmle0kmoj9f3taopg",
+  "workTitle": "周报速写",
+  "packageName": "@linjian/zhou-bao-su-xie",
+  "latestVersion": "1.0.1",
+  "stateBeforeAppeal": "taken_down",
+  "stateAfterAppeal": "taken_down",
+  "appealId": "apl_3llg66u78inqs9rmvl6g",
+  "appealStatus": "open",
+  "appealCreatedAt": "2026-12-03T00:36:46.876652Z",
+  "appealDecidedAt": null,
+  "appealDecisionReason": null,
+  "autoRestored": false,
+  "canAppealAfterSubmit": false,
+  "appealMessageLength": 120,
+  "moderation": {
+    "state": "taken_down",
+    "takenDownAt": "2026-12-03T00:32:06.727269Z",
+    "actionId": "wma_obknptv6t56p06tket50",
+    "category": "other",
+    "scope": "work"
+  },
+  "evidence410": {
+    "url": "http://127.0.0.1:55492/api/packages/linjian/zhou-bao-su-xie/v1.0.1/dist",
+    "method": "GET",
+    "httpStatusCode": 410,
+    "observed": true
+  },
+  "notifications": {
+    "returnedItems": 11,
+    "unreadCount": 10,
+    "moderationRelatedItems": 7,
+    "moderationRelatedForThisWork": 3,
+    "moderationEventsForThisWork": [
+      "ntf_0j0ihnco2irh3h2i89m0:takedown",
+      "ntf_s1gbbc7293rouulv4q10:restored",
+      "ntf_b28kq0iv3itiad5i0ljg:quarantined"
+    ],
+    "appealRelatedItems": 1,
+    "appealRelatedNote": "唯一的 appeal_decided 通知属于另一作品 wk_ejai6d4omfaso31gunmg，本作品暂无申诉决定通知"
+  },
+  "operationIds": {
+    "whoami": "op_7a6ckrt96qle6aqq4vg0",
+    "getWorkInitial": "op_1ppoikkg3qll9qtl2bpg",
+    "getWorkModeration": "op_hmm70esc381cs4kgv0og",
+    "submitAppeal": "op_33lrgm1vtvi7soannf7g",
+    "getWorkAfterAppeal": "op_gr23fd6m1tlpulh7vd40",
+    "listNotifications": "op_slhdboilaji42g34s670"
+  },
+  "elapsedSeconds": 105,
+  "startEpoch": 1796258145,
+  "endEpoch": 1796258250,
+  "identity": {
+    "username": "linjian",
+    "role": "member",
+    "status": "active"
+  },
+  "credentialsIncluded": false
+}

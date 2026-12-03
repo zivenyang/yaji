@@ -1,0 +1,17 @@
+{
+  "id": "MCP-PROTOCOL-VERSION",
+  "label": "POST /mcp invalid protocol version",
+  "method": "POST",
+  "path": "/mcp",
+  "status": 400,
+  "headers": {
+    "server": "nginx",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "187",
+    "cache-control": "no-store",
+    "x-yaji-tls-frontend": "1",
+    "x-yaji-tls-edge": "1"
+  },
+  "body": "{\"error\":{\"code\":\"unsupported_protocol_version\",\"details\":{\"supported\":[\"2025-11-25\",\"2025-06-18\",\"2025-03-26\",\"2024-11-05\"]},\"message\":\"不支持的 MCP-Protocol-Version：1999-01-01\"}}\n",
+  "bodyTruncated": false
+}

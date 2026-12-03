@@ -1,0 +1,13 @@
+gate=isolated-stack-capmain
+result=PASS
+exitCode=0
+pass=5
+fail=0
+skip=0
+checksLines=5
+leakPre=0
+leakPost=0
+requiredChecks=0
+minChecks=0
+finished=2026-12-03T13:20:23Z
+evidence=/Users/yangziwen/workspace/git/zivenyang/yaji/docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/capacity/ar3-cap-full-20261203T132008Z/stack-capmain/attempt-1/isolated-stack-capmain

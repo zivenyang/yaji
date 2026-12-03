@@ -1,0 +1,20 @@
+ M backend/cmd/yaji-admin/uploads.go
+ M backend/cmd/yajid/main.go
+ M backend/internal/api/notifications_handlers.go
+ M backend/internal/api/transfers.go
+ M backend/internal/api/uploads_putgrant.go
+ M backend/internal/contracttest/testdata/error_codes.golden
+ M backend/internal/contracttest/testdata/migration_head.golden
+ M backend/internal/contracttest/testdata/migrations.golden
+ M backend/internal/db/integration_migrate_test.go
+ M backend/internal/db/migrate_test.go
+ M backend/internal/notifications/outbox.go
+ M backend/internal/registry/handlers.go
+ M backend/internal/stats/retention.go
+?? backend/internal/api/uploads_reclaim_test.go
+?? backend/internal/issues/notification_visibility_integration_test.go
+?? backend/internal/notifications/issuevis/
+?? backend/internal/registry/ar4_denial_test.go
+?? backend/internal/uploadgc/
+?? backend/migrations/0018_upload_object_claims.sql
+?? backend/migrations/0019_notification_suppression.sql

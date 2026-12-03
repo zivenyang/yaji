@@ -1,0 +1,12 @@
+
+### FIXTURE-WRITE insert-suppressed-pending-outbox rc=125 at=2026-12-03T13:15:38Z
+--sql--
+insert into notification_outbox(id,user_id,type,work_id,issue_id,payload,dedupe_key,status,created_at) values('nout_9cb34c8ddcd4f53d','usr_seedmingjing','issue_closed','wk_npr1mtf4o3e3ts85u6b0','iss_s4kh3kfkg6kq1hmctscg','{"title":"AR5 E5 抑制负控"}'::jsonb,'ar5-e5-sup:iss_s4kh3kfkg6kq1hmctscg','pending',now())
+--out--
+
+--err--
+unknown shorthand flag: 'T' in -T
+
+Usage:  docker exec [OPTIONS] CONTAINER COMMAND [ARG...]
+
+Run 'docker exec --help' for more information

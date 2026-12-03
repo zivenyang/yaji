@@ -1,0 +1,9 @@
+scope=existing-evidence-candidate (exclude current run)
+bearer=0
+cookie_session=0
+cookie_csrf=0
+refresh_token_query=0
+access_token_query=0
+transfer_token_header=0
+private_key=0
+filesWithHits=0
