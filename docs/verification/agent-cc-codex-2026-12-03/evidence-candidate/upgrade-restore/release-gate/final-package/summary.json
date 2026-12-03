@@ -3,24 +3,24 @@
   "version": "0.2.0-rc.20261203",
   "arch": "linux/arm64",
   "buildMode": "build",
-  "gitCommit": "09f16e8f294428087d5b5b228e29f022be2259e4",
+  "gitCommit": "0755d40c2d6137859889929260f4b6770e6ca93b",
   "gitDirty": 0,
-  "builtAt": "2026-12-03T07:00:33Z",
+  "builtAt": "2026-12-03T07:06:17Z",
   "composeSha256": "6c111cfe5c208231a228ef5b8a66e1e202028fde92ad374a2060d2545759ed03",
   "archiveFile": "yaji-release-0.2.0-rc.20261203-arm64.tar.gz",
-  "archiveSha256": "60847d6100844cb762349964fe20ed8830bd1a9e874539c936be4079ec91688b",
-  "packageSha256SumsSha256": "a405d7591e3d08533f37368e5414e27c7b6d3f1bac4c3339b4d77c120f314ed9",
-  "imagesSbomSha256": "42f966d35f3127597251cfbdf7a310fa61614ce6715616342f406627ffa5080c",
+  "archiveSha256": "a3ccfafa4bd9d99fb916a7411e0b05be8b2a489e5ccb5757e2f89cb44de84299",
+  "packageSha256SumsSha256": "0421b6f6c8e5830008d78254e66678ec5b34cca73f7ef7048cfe37962395ebff",
+  "imagesSbomSha256": "aabe475865e2b34a1c162e4df5c7c4f88f28420a00e0f675b1e1534a675e6d82",
   "images": [
     {
       "role": "yaji-app",
       "image": "yaji-app:0.2.0-rc.20261203",
-      "imageId": "sha256:288ec0e379a01f7ea6db8b60b339ced3bc50acd40f992149035a1dc607191f29"
+      "imageId": "sha256:103fdfa2a9cae571dff6f94fec145b44cd8c31c7802a1c7876feec696bb62a7f"
     },
     {
       "role": "yaji-frontend",
       "image": "yaji-frontend:0.2.0-rc.20261203",
-      "imageId": "sha256:60b262b60f27a51fa2aa3bbbdc160c1aafea9ee04fbfa0edb97fed7f08024e23"
+      "imageId": "sha256:673546d0f9760312ad79f97e08db5f562d9c4ef7b954a2fa162958b8bbee15ba"
     },
     {
       "role": "runtime-db",

@@ -52,9 +52,9 @@
 ## 6. 干净最终候选包（HEAD 09f16e8）
 
 - 包：`yaji-release-0.2.0-rc.20261203-arm64.tar.gz`
-- VERSION 绑定：`gitCommit=09f16e8f2944…`、`gitDirty=0`、`build_mode=build`（含 images.tar.gz）。
-- archive SHA-256：`60847d61…`；`release-build --verify-package` 独立复跑 PASS（4 镜像/版本/清单/compose）。
-- 镜像 ID：app `288ec0e3…`、frontend `60b262b6…`、postgres `c54a696c…`、rustfs `76e467ad…`（详见 `summary.json`）。
+- VERSION 绑定：`gitCommit=0755d40c2d61…`、`gitDirty=0`、`build_mode=build`（含 images.tar.gz）。
+- archive SHA-256：`a3ccfafa…`；`release-build --verify-package` 独立复跑 PASS（4 镜像/版本/清单/compose）。
+- 镜像 ID：app `103fdfa2…`、frontend `673546d0…`、postgres `c54a696c…`、rustfs `76e467ad…`（详见 `summary.json`）。
 - 在全新旧栈（head16）上执行包内 `upgrade.sh`：退出 0，实际 head=17，verify-install 15/0；日志 `upgrade.log`。
 - 升级后用**完整旧发行包**（`0.1.0-oldfull`，含 images.tar.gz，archive SHA `a0ba8d52…`，app image ID `696f1ebe…`）执行 `rollback.sh`：退出 1，head17>old16 fail-closed；日志 `rollback-full-old-package-refusal.log`、`old-package-summary.json`。
 - 仍未覆盖：审批撤销/角色降级恢复场景、独立评审签署；不得据此宣称 GA 发布通过。
