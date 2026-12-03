@@ -1,0 +1,85 @@
+{
+ "reconstructed": true,
+ "reason": "Codex owner phase 2 completed all business steps; the model turn stalled after the final get_operation and the agent did not write its summary file. Facts below are reconstructed from the Codex JSON transcript and server DB reads.",
+ "client": "Codex CLI 0.173.0",
+ "identity": {
+  "username": "linjian",
+  "role": "member",
+  "userId": "usr_seedlinjian"
+ },
+ "workId": "wk_ejai6d4omfaso31gunmg",
+ "slug": "zhou-bao-su-xie-2",
+ "packageName": "@linjian/zhou-bao-su-xie-2",
+ "fixVersion": {
+  "id": "ver_bf6k94irgbeu3ftq1gm0",
+  "semver": "1.0.1",
+  "dist": {
+   "sha256": "sha256:46bd6d426936e48f0d47e4c78a58cd543d45299fe93a202f4ab40fc316ac1bf5",
+   "size": 734
+  },
+  "published": true
+ },
+ "oldVersionV100": {
+  "id": "ver_r9rtmip68h2d2utcl84g",
+  "dist": {
+   "sha256": "sha256:158d225a6807b5f98360c3d9f0b5e273fd695edf4c22acbe28a45dfb5b18c788",
+   "size": 792
+  },
+  "status": "quarantined_by_admin_later"
+ },
+ "pointersAfterFix": {
+  "default": "ver_bf6k94irgbeu3ftq1gm0",
+  "latestStable": "ver_bf6k94irgbeu3ftq1gm0",
+  "next": "ver_go95m0gac5dd4ub8ooc0",
+  "nextLaterWithdrawn": true
+ },
+ "issue": {
+  "id": "iss_cjcjn5qovql0vdc225fg",
+  "number": 1,
+  "closed": true,
+  "fixedVersionId": "ver_bf6k94irgbeu3ftq1gm0",
+  "label": "lbl_3n6aqt0tof2r2hl4tkcg",
+  "assignee": "usr_seedlinjian",
+  "lockedThenUnlocked": true
+ },
+ "analytics": {
+  "dataThrough": "2026-12-03",
+  "lastAggregatedAt": "2026-12-03T00:16:32Z",
+  "ranges": [
+   "7d",
+   "30d",
+   "90d"
+  ],
+  "installers": 0,
+  "installs": 0,
+  "views": 0,
+  "previews": 0
+ },
+ "lifecycle": {
+  "archiveAuditId": "aud_s8vin7fqurfji8faf2v0",
+  "unarchiveAuditId": "aud_o8c27p0irak47qoueib0",
+  "slugLock": {
+   "code": "slug_locked",
+   "httpStatus": 409,
+   "operationId": "op_8ofkjgr9jlonjh3c1tmg"
+  },
+  "betaWithdraw": {
+   "operationId": "op_7te3j6123061siuu4iug"
+  }
+ },
+ "idempotency": {
+  "firstWorkId": "wk_ac8sl3o7htf3h9i5h7e0",
+  "replaySameWorkId": true,
+  "differentBody": {
+   "code": "idempotency_conflict",
+   "httpStatusNotReturned": true
+  },
+  "getOperationStatus": "succeeded"
+ },
+ "problems": [
+  "Issue 关闭与 fixedVersionId 需要两次 MCP 调用，非原子",
+  "MCP 成功写操作不返回原始 HTTP 状态码",
+  "idempotency_conflict details 为空、无 httpStatus"
+ ],
+ "evidence": "evidence/codex/owner2.sanitized.jsonl"
+}

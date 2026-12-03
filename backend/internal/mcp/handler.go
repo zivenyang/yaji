@@ -4,6 +4,7 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,17 +14,45 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 
 	"yaji/internal/auth"
 	"yaji/internal/httpx"
 )
 
-// Tool 是 MCP 工具定义。
+// Tool 是 MCP 工具定义，也是发现、调用、重放与验收契约的唯一事实源。
 type Tool struct {
 	Name        string
 	Description string
 	Scope       string
 	InputSchema map[string]any
+	// OutputSchema 非空时在 tools/list 声明，并要求 non-error structuredContent 满足它。
+	OutputSchema map[string]any
+	// AdminOnly 表示只有管理员角色可见/可调用；角色拒绝不发 OAuth challenge。
+	AdminOnly bool
+	// Feature 非空时受实例功能开关约束（开关关闭为业务拒绝，不发 challenge）。
+	Feature string
+	// ReadOnly/Destructive/Idempotent 只按已实现语义声明，不用于鉴权。
+	ReadOnly    bool
+	Destructive bool
+	Idempotent  bool
+	// ReplayAction 是重放守卫使用的动作归类；发现、调用、重放共用本字段，
+	// 不允许在重放入口维护第二份动作表。
+	ReplayAction string
+	// Sensitive 表示调用结果只应返回一次短时指令，不进入通用幂等快照/日志。
+	Sensitive bool
+}
+
+// Access 是工具对当前凭据的入口判定。
+//
+// Visible 为 true 时 tools/list 展示该工具且 tools/call 允许调用；Allowed 表示
+// 角色/功能条件满足，仅 scope 缺失时可补授；Requestable 表示缺失的 scope 属于
+// 当前注册客户端与账号角色确实能补授的范围。对象权限永不由这里判定。
+type Access struct {
+	Visible     bool
+	Allowed     bool
+	Requestable bool
+	Reason      string
 }
 
 // ToolError 是工具级结构化错误。
@@ -39,15 +68,32 @@ func (e *ToolError) Error() string { return e.Message }
 // Backend 由 API 层实现。
 type Backend interface {
 	Tools() []Tool
+	// ToolAccess 用同一工具定义与同一份角色/scope/注册客户端事实判定入口。
+	// ctx 携带可选 AccessCache，避免 tools/list 对同一凭据重复查询注册范围。
+	ToolAccess(ctx context.Context, actor *auth.Actor, tool *Tool) Access
 	CallTool(r *http.Request, actor *auth.Actor, name string, args json.RawMessage, idemKey string) (map[string]any, *ToolError)
 }
 
+// 支持协商的 MCP 日期版本。日期版本与雅集工具 schema 版本相互独立。
+var SupportedProtocolVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"}
+
+// DefaultProtocolVersion 是无版本头存量客户端使用的共同子集。
+const DefaultProtocolVersion = "2025-06-18"
+
+// ToolSchemaVersion 是雅集 MCP 工具契约 schema 版本（候选为 2）。
+const ToolSchemaVersion = 2
+
 // Handler 处理 POST /mcp。
 type Handler struct {
-	Backend      Backend
-	Origin       string
-	Authenticate func(*http.Request) (*auth.Actor, *httpx.APIError)
-	Logger       *slog.Logger
+	Backend Backend
+	// Origin 是受信 canonical HTTPS origin；用于拼 resource_metadata，不用于鉴权。
+	Origin string
+	// MCPResource 是 <Origin>/mcp，与 OAuth 授权/验票绑定值一致。
+	MCPResource string
+	// AllowedOrigins 是允许出现在 Origin 头的受信 origin 列表。
+	AllowedOrigins []string
+	Authenticate   func(*http.Request) (*auth.Actor, *httpx.APIError)
+	Logger         *slog.Logger
 	// RateLimiter 是 tools/call 的实例级滥用边界（可 nil=禁用）。
 	// 由进程入口按 YAJI_RATE_LIMIT_MCP_PER_MIN 构造；key 为账号 ID。
 	RateLimiter *httpx.RateLimiter
@@ -81,15 +127,44 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "MCP 仅支持 POST（Streamable HTTP）", http.StatusMethodNotAllowed)
 		return
 	}
+	// Origin 校验先于认证：错误 Origin 返回 403，不带 OAuth challenge，避免诱导重授权。
+	if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" && !h.originAllowed(origin) {
+		httpx.WriteJSON(w, http.StatusForbidden, map[string]any{"error": map[string]any{
+			"code": "origin_not_allowed", "message": "Origin 不在本实例 MCP 允许列表",
+		}})
+		return
+	}
+	// 显式 MCP 协议版本头：无效或不支持返回 400。无版本头的存量客户端走
+	// DefaultProtocolVersion 的共同子集，不据此宣称支持其它日期版本。
+	if v := strings.TrimSpace(r.Header.Get("MCP-Protocol-Version")); v != "" && !supportedProtocolVersion(v) {
+		httpx.WriteJSON(w, http.StatusBadRequest, map[string]any{"error": map[string]any{
+			"code": "unsupported_protocol_version", "message": "不支持的 MCP-Protocol-Version：" + v,
+			"details": map[string]any{"supported": SupportedProtocolVersions},
+		}})
+		return
+	}
 	actor, authErr := h.Authenticate(r)
 	if authErr != nil {
-		h.write401(w, authErr)
+		// 只有确实无效/过期的凭据才是 401 + challenge；认证数据源故障是暂时性
+		// 服务错误，不得伪装成 invalid_token 诱导重新授权。
+		if authErr.HTTPStatus == 401 {
+			h.write401(w, authErr)
+		} else {
+			status := authErr.HTTPStatus
+			if status <= 0 {
+				status = 500
+			}
+			httpx.WriteJSON(w, status, map[string]any{"error": map[string]any{
+				"code": authErr.Code, "message": authErr.Message,
+			}})
+		}
 		return
 	}
 	if actor == nil {
 		h.write401(w, httpx.Err(http.StatusUnauthorized, "invalid_token", "缺少可验证的 Bearer 访问令牌"))
 		return
 	}
+	r = r.WithContext(WithAccessCache(r.Context()))
 	body, err := io.ReadAll(io.LimitReader(r.Body, 2<<20))
 	if err != nil {
 		h.writeRPC(w, rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32700, Message: "读取请求失败"}})
@@ -120,11 +195,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"protocolVersion": protocol,
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
 			"serverInfo":      map[string]any{"name": "yaji", "title": "雅集", "version": "0.1.0"},
-			"instructions":    "雅集作品库 MCP。先调用 yaji_whoami 确认身份；写操作需对应 scope；工具结果返回对象 ID、状态与 nextSteps。发布不等于已验证，下载后请自行核对摘要。",
+			"instructions":    "雅集作品库 MCP。先调用 yaji_whoami 确认身份；写操作需对应 scope；工具结果返回对象 ID、状态与 nextSteps。发布不等于已验证，下载后请自行核对摘要。公开下载默认使用固定版本 dist 与 SHA-256，不需要下载票据。",
+			"_meta":           map[string]any{"yaji": map[string]any{"toolSchemaVersion": ToolSchemaVersion}},
 		}
 		h.writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: result})
 		return
 	case "notifications/initialized", "notifications/cancelled":
+		// 通知永不触发工具写入。
 		w.WriteHeader(http.StatusAccepted)
 		return
 	case "ping":
@@ -133,11 +210,23 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "tools/list":
 		tools := h.Backend.Tools()
 		list := make([]map[string]any, 0, len(tools))
-		for _, t := range tools {
-			list = append(list, map[string]any{
+		for i := range tools {
+			t := tools[i]
+			access := h.Backend.ToolAccess(r.Context(), actor, &t)
+			if !access.Visible {
+				// 缓存旧列表仍会在调用时重新授权；列表不替代每次调用的领域策略。
+				continue
+			}
+			item := map[string]any{
 				"name": t.Name, "description": t.Description, "inputSchema": t.InputSchema,
-				"annotations": map[string]any{"readOnlyHint": strings.HasPrefix(t.Name, "yaji_get") || strings.HasPrefix(t.Name, "yaji_list") || strings.HasPrefix(t.Name, "yaji_search") || strings.HasPrefix(t.Name, "yaji_resolve") || t.Name == "yaji_whoami"},
-			})
+				"annotations": map[string]any{
+					"readOnlyHint": t.ReadOnly, "destructiveHint": t.Destructive, "idempotentHint": t.Idempotent,
+				},
+			}
+			if t.OutputSchema != nil {
+				item["outputSchema"] = t.OutputSchema
+			}
+			list = append(list, item)
 		}
 		h.writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{"tools": list}})
 		return
@@ -151,6 +240,19 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		h.writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: -32601, Message: "未知方法：" + req.Method}})
 	}
+}
+
+func (h *Handler) originAllowed(origin string) bool {
+	normalized := strings.TrimRight(strings.TrimSpace(origin), "/")
+	for _, allowed := range h.AllowedOrigins {
+		if strings.EqualFold(strings.TrimRight(strings.TrimSpace(allowed), "/"), normalized) {
+			return true
+		}
+	}
+	if len(h.AllowedOrigins) == 0 && h.Origin != "" {
+		return strings.EqualFold(strings.TrimRight(h.Origin, "/"), normalized)
+	}
+	return false
 }
 
 func (h *Handler) handleToolCall(w http.ResponseWriter, r *http.Request, actor *auth.Actor, req rpcRequest) {
@@ -189,24 +291,31 @@ func (h *Handler) handleToolCall(w http.ResponseWriter, r *http.Request, actor *
 		}
 	}
 	if tool == nil {
+		// 未知工具是协议错误，不是业务拒绝，也不发授权 challenge。
 		h.writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: -32602, Message: "未知工具：" + params.Name}})
 		return
 	}
-	if !actor.HasScope(tool.Scope) {
-		w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer error="insufficient_scope", scope="%s", resource_metadata="%s/.well-known/oauth-protected-resource"`, tool.Scope, strings.TrimRight(h.Origin, "/")))
-		h.writeRPCStatus(w, http.StatusForbidden, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{
-			Code: -32003, Message: "授权作用域不足，需要 " + tool.Scope,
-			Data: map[string]any{"code": "insufficient_scope", "requiredScope": tool.Scope, "nextSteps": []string{"重新完成 OAuth 授权并请求 scope " + tool.Scope + " 后重试"}},
-		}})
+	access := h.Backend.ToolAccess(r.Context(), actor, tool)
+	if !access.Allowed {
+		// 角色/注册客户端/实例功能拒绝：已通过认证的工具调用返回 isError，
+		// 不发 OAuth challenge，避免诱导永远无法满足的重授权。
+		h.writeToolError(w, req.ID, &ToolError{
+			Code: "forbidden", Message: access.Reason,
+			Details:   map[string]any{"requestable": false},
+			NextSteps: []string{"该操作需要账号角色或实例功能支持；重新授权不会改变结果"},
+		})
 		return
 	}
-	// admin 工具要求“token 具备 yaji:admin scope”且“账号角色为 admin”双条件；
-	// 角色本身不推导 scope，也不得用 Web Cookie 会话替代 Bearer 授权。
-	if tool.Scope == auth.ScopeAdmin && !actor.IsAdmin() {
-		h.writeRPCStatus(w, http.StatusForbidden, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{
-			Code: -32003, Message: "需要管理员角色与 yaji:admin 授权",
-			Data: map[string]any{"code": "forbidden", "requiredScope": tool.Scope, "nextSteps": []string{"使用管理员账号重新完成 OAuth 授权（scope 含 yaji:admin）"}},
-		}})
+	if !access.Visible {
+		if access.Requestable {
+			h.writeInsufficientScope(w, req.ID, tool.Scope)
+			return
+		}
+		h.writeToolError(w, req.ID, &ToolError{
+			Code: "forbidden", Message: "当前授权缺少作用域 " + tool.Scope + "，且该账号/客户端无法补授",
+			Details:   map[string]any{"requiredScope": tool.Scope, "requestable": false},
+			NextSteps: []string{"使用具备该权限的账号或改变客户端注册范围"},
+		})
 		return
 	}
 	args := params.Arguments
@@ -229,15 +338,7 @@ func (h *Handler) handleToolCall(w http.ResponseWriter, r *http.Request, actor *
 	}
 	content, terr := h.Backend.CallTool(r, actor, params.Name, args, idemKey)
 	if terr != nil {
-		errObj := map[string]any{
-			"code": terr.Code, "message": terr.Message, "details": terr.Details, "nextSteps": terr.NextSteps,
-		}
-		text, _ := json.Marshal(errObj)
-		h.writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{
-			"content":           []map[string]any{{"type": "text", "text": string(text)}},
-			"structuredContent": errObj,
-			"isError":           true,
-		}})
+		h.writeToolError(w, req.ID, terr)
 		return
 	}
 	text, _ := json.Marshal(content)
@@ -248,21 +349,59 @@ func (h *Handler) handleToolCall(w http.ResponseWriter, r *http.Request, actor *
 	}})
 }
 
+// writeToolError 返回 MCP 工具级错误（isError:true），HTTP 状态保持 200，
+// 与协议/认证错误分层。敏感工具的短时指令错误走同一形状。
+func (h *Handler) writeToolError(w http.ResponseWriter, id json.RawMessage, terr *ToolError) {
+	errObj := map[string]any{
+		"code": terr.Code, "message": terr.Message, "details": terr.Details, "nextSteps": terr.NextSteps,
+	}
+	if errObj["details"] == nil {
+		errObj["details"] = map[string]any{}
+	}
+	text, _ := json.Marshal(errObj)
+	h.writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: id, Result: map[string]any{
+		"content":           []map[string]any{{"type": "text", "text": string(text)}},
+		"structuredContent": errObj,
+		"isError":           true,
+	}})
+}
+
+func (h *Handler) writeInsufficientScope(w http.ResponseWriter, id json.RawMessage, scope string) {
+	meta := strings.TrimRight(h.Origin, "/") + "/.well-known/oauth-protected-resource/mcp"
+	w.Header().Set("WWW-Authenticate",
+		fmt.Sprintf(`Bearer error="insufficient_scope", scope="%s", resource_metadata="%s"`, scope, meta))
+	h.writeRPCStatus(w, http.StatusForbidden, rpcResponse{JSONRPC: "2.0", ID: id, Error: &rpcError{
+		Code: -32003, Message: "授权作用域不足，需要 " + scope,
+		Data: map[string]any{"code": "insufficient_scope", "requiredScope": scope, "requestable": true,
+			"nextSteps": []string{"重新完成 OAuth 授权并请求 scope " + scope + " 后重试"}},
+	}})
+}
+
 var protocolDate = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
 
+func supportedProtocolVersion(v string) bool {
+	for _, supported := range SupportedProtocolVersions {
+		if v == supported {
+			return true
+		}
+	}
+	return false
+}
+
+// negotiateProtocol 只回真实支持的版本：客户端提议受支持则沿用，否则返回最新支持版本。
 func negotiateProtocol(raw json.RawMessage) string {
 	var p struct {
 		ProtocolVersion string `json:"protocolVersion"`
 	}
-	if json.Unmarshal(raw, &p) == nil && p.ProtocolVersion != "" {
-		// 首版不声明版本矩阵；回显客户端希望版本，便于真实客户端联调时观察。
+	if json.Unmarshal(raw, &p) == nil && supportedProtocolVersion(p.ProtocolVersion) {
 		return p.ProtocolVersion
 	}
-	return "2026-07-28"
+	return SupportedProtocolVersions[0]
 }
 
 func (h *Handler) write401(w http.ResponseWriter, err *httpx.APIError) {
-	w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer resource_metadata="%s/.well-known/oauth-protected-resource", error="invalid_token"`, strings.TrimRight(h.Origin, "/")))
+	meta := strings.TrimRight(h.Origin, "/") + "/.well-known/oauth-protected-resource/mcp"
+	w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer resource_metadata="%s", error="invalid_token"`, meta))
 	msg := err.Message
 	if msg == "" {
 		msg = "未授权"
@@ -281,3 +420,41 @@ func (h *Handler) writeRPCStatus(w http.ResponseWriter, status int, resp rpcResp
 }
 
 var _ = errors.Is
+
+// accessCache 是单次 tools/list 或 tools/call 内的请求级缓存。
+type accessCache struct {
+	mu      sync.Mutex
+	loaded  bool
+	scopes  []string
+	loadErr error
+}
+
+type accessCacheKey struct{}
+
+// WithAccessCache 给一次 MCP 请求挂上入口判定缓存。
+func WithAccessCache(ctx context.Context) context.Context {
+	return context.WithValue(ctx, accessCacheKey{}, &accessCache{})
+}
+
+// AccessCacheFrom 取出请求级缓存（可能为 nil）。
+func AccessCacheFrom(ctx context.Context) *accessCache {
+	v, _ := ctx.Value(accessCacheKey{}).(*accessCache)
+	return v
+}
+
+// CachedRequestableScopes 用请求级缓存加载可补授 scope；加载失败按空集合处理，
+// 只影响是否发 challenge，不影响实际授权（缺失 scope 仍被拒绝）。
+func CachedRequestableScopes(ctx context.Context, load func() ([]string, error)) []string {
+	cache := AccessCacheFrom(ctx)
+	if cache == nil {
+		scopes, _ := load()
+		return scopes
+	}
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if !cache.loaded {
+		cache.scopes, cache.loadErr = load()
+		cache.loaded = true
+	}
+	return cache.scopes
+}

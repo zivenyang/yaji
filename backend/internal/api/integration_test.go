@@ -23,14 +23,10 @@ import (
 	"testing"
 	"time"
 
-	"yaji/internal/api"
-	"yaji/internal/auth"
+	"yaji/internal/app"
 	"yaji/internal/config"
 	"yaji/internal/db"
-	"yaji/internal/httpx"
 	"yaji/internal/legaldoc"
-	"yaji/internal/mcp"
-	"yaji/internal/oauth"
 	"yaji/internal/preview"
 	"yaji/internal/registry"
 	"yaji/internal/storage"
@@ -116,31 +112,10 @@ func setupIntegration(dbURL, s3Endpoint string) (*testEnv, error) {
 	previewSrv := preview.New(cfg, store, blob)
 	pv := httptest.NewServer(previewSrv.Handler())
 	cfg.PreviewBaseURL = pv.URL
-	apiSrv := api.New(cfg, store, blob)
-	oauthSrv := oauth.New(cfg, store)
-	mcpHandler := &mcp.Handler{
-		Backend: apiSrv,
-		Origin:  "http://127.0.0.1:1",
-		Authenticate: func(r *http.Request) (*auth.Actor, *httpx.APIError) {
-			actor, ae := apiSrv.Auth.Resolve(r)
-			if ae != nil {
-				return nil, ae
-			}
-			if actor == nil {
-				return nil, httpx.Err(http.StatusUnauthorized, "invalid_token", "缺少或无法验证的 Bearer 令牌")
-			}
-			return actor, nil
-		},
-	}
-	root := http.NewServeMux()
-	root.Handle("/mcp", mcpHandler)
-	root.Handle("/oauth/", oauthSrv.Handler())
-	root.Handle("/.well-known/oauth-authorization-server", oauthSrv.Handler())
-	root.Handle("/.well-known/oauth-protected-resource", oauthSrv.Handler())
-	root.Handle("/", apiSrv.Handler())
-	ts := httptest.NewServer(root)
-	cfg.PublicOrigin = ts.URL
-	mcpHandler.Origin = ts.URL
+	// 与 cmd/yajid 使用同一个生产入口装配：同一 MCPAuthenticator、路由、中间件与限流。
+	application := app.Build(cfg, store, blob, nil)
+	ts := httptest.NewServer(application.Root)
+	application.RebindOrigin(ts.URL)
 	return &testEnv{store: store, blob: blob, cfg: cfg, apiServer: ts, preview: pv, origin: ts.URL, previewBase: pv.URL}, nil
 }
 
@@ -841,7 +816,7 @@ func TestOAuthPKCERefreshRevokeAndMCP(t *testing.T) {
 	e := getEnv(t)
 	user := e.register(t, "OAuth 用户")
 	redirect := "http://127.0.0.1:53682/callback"
-	access, refresh, clientID := oauthFlow(t, user, redirect)
+	access, refresh, clientID := oauthFlowMCP(t, user, redirect, "yaji:read yaji:social yaji:feedback yaji:publish")
 	_ = refresh
 	_ = clientID
 	// MCP 初始化 + 工具列表。
@@ -860,13 +835,26 @@ func TestOAuthPKCERefreshRevokeAndMCP(t *testing.T) {
 	if len(tools) < 30 {
 		t.Fatalf("工具数量不足: %d", len(tools))
 	}
-	// 成员 token 调用治理工具返回 403 + insufficient_scope。
-	denyStatus, _, denyHeaders := mcpPost(t, e.origin, access, map[string]any{
+	// 普通成员调用管理工具：角色拒绝是工具级 isError，不发 challenge。
+	denyStatus, denyOut, denyHeaders := mcpPost(t, e.origin, access, map[string]any{
 		"jsonrpc": "2.0", "id": 3, "method": "tools/call",
 		"params": map[string]any{"name": "yaji_search_audit", "arguments": map[string]any{"q": "x"}},
 	})
-	if denyStatus != http.StatusForbidden || !strings.Contains(denyHeaders.Get("WWW-Authenticate"), "insufficient_scope") {
-		t.Fatalf("scope 不足期望 403+insufficient_scope，实际 %d %q", denyStatus, denyHeaders.Get("WWW-Authenticate"))
+	if denyStatus != http.StatusOK || denyHeaders.Get("WWW-Authenticate") != "" {
+		t.Fatalf("角色拒绝应为 200 且无 challenge，实际 %d %q", denyStatus, denyHeaders.Get("WWW-Authenticate"))
+	}
+	denyResult, _ := denyOut["result"].(map[string]any)
+	if denyResult["isError"] != true {
+		t.Fatalf("角色拒绝应 isError=true: %+v", denyOut)
+	}
+	// 可补授 scope（只读 token 调 publish 工具）仍返回 403 challenge。
+	readToken, _, _ := oauthFlowMCPRequestable(t, user, redirect, "yaji:read yaji:social yaji:feedback yaji:publish", "yaji:read")
+	scopeStatus, _, scopeHeaders := mcpPost(t, e.origin, readToken, map[string]any{
+		"jsonrpc": "2.0", "id": 31, "method": "tools/call",
+		"params": map[string]any{"name": "yaji_create_work", "arguments": map[string]any{"title": "x"}},
+	})
+	if scopeStatus != http.StatusForbidden || !strings.Contains(scopeHeaders.Get("WWW-Authenticate"), "insufficient_scope") {
+		t.Fatalf("可补授 scope 期望 403 challenge，实际 %d %q", scopeStatus, scopeHeaders.Get("WWW-Authenticate"))
 	}
 	// 刷新 token；旧 refresh 重放应撤销整个 family。
 	newAccess, _, _ := refreshToken(t, e.origin, clientID, refresh)
@@ -884,7 +872,7 @@ func TestOAuthPKCERefreshRevokeAndMCP(t *testing.T) {
 		t.Fatalf("family 撤销后 access 期望 401，实际 %d", oldFamilyStatus)
 	}
 	// 重新授权并 revoke。
-	access2, refresh2, client2 := oauthFlow(t, user, redirect)
+	access2, refresh2, client2 := oauthFlowMCP(t, user, redirect, "yaji:read yaji:social yaji:feedback yaji:publish")
 	revokeStatus, _, _ := postForm(t, e.origin, "/oauth/revoke", url.Values{"token": {access2}, "client_id": {client2}})
 	if revokeStatus != http.StatusOK {
 		t.Fatalf("revoke 失败: %d", revokeStatus)

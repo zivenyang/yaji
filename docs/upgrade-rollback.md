@@ -1,6 +1,6 @@
 # 雅集 · 升级与回滚
 
-**状态：** P4 GA 初稿（2026-12-02）。迁移 head = **0016_p4_retention**；0001–0015 已冻结，只能新增更大版本号迁移。
+**状态：** P4 GA 初稿（2026-12-02）。基线迁移 head = **0016_p4_retention**；已应用迁移均冻结，只能新增更大版本号迁移。
 
 ## 1. 兼容性与迁移基线
 
@@ -51,11 +51,11 @@ bash scripts/backup.sh --env <env> --out <backup-dir> --project <project>
 
 ## 4. 回滚
 
-### 4.1 应用回滚（未迁移成功/仅应用层问题）
+### 4.1 应用回滚（实际迁移 head 和数据兼容时）
 
 1. `docker compose stop app frontend`；保留数据卷现场，先做一次失败现场备份（`backup.sh`）。
-2. 部署上一发行包镜像（P4 已带 head/unknown 守卫，会拒绝不兼容降级；pre-P4 镜像没有该守卫，只能用于“只增迁移”紧急回滚，且必须 smoke 验证）。
-3. 若数据库已成功前滚且旧镜像无法安全启动，不要手工 drop schema；转 4.2 恢复到新实例，或前滚到修复版本。
+2. 只读核对实际应用迁移（含部分成功）和目标包的迁移历史，再确认已写数据的兼容性。P4 迁移器会拒绝不认识的迁移；目标包没有此守卫也不能用「只增」或普通 smoke 代替兼容证明。
+3. 确认兼容才换镜像并严格验证。未知或不兼容时不反复启动旧镜像，不手工 drop schema；前滚到修复版本，或转 4.2 恢复到新实例。
 
 ### 4.2 备份恢复回滚（数据库/schema 问题）
 
@@ -72,9 +72,8 @@ bash scripts/restore.sh --env <restore.env> --backup <backup-dir> --project yaji
 - 确认 verify 的全量对象清单无 `missing*/refCountDrift/noArtifacts/budgetExhausted`；
   历史缺口必须按 §3.1 离线比对后受控修复，不得当 PASS；
 - 跑 smoke/关键链路；
-- 切换反向代理/入口到恢复实例，旧实例保留只读现场，确认无问题后再清理（清理前再次备份）。
-- 密钥不在备份中：恢复时由运维重新注入（session secret 更换会使旧会话失效）；
-  私有作品授权路径需要 owner cookie（恢复实例可用备份内会话，前提是 session secret 未更换）。
+- 现行 `verify-restore.sh` 的私有核对仍需受控的 owner cookie（仅隔离核验）。密钥由运维重新注入；轮换 `YAJI_SESSION_SECRET` 不代替数据库会话、OAuth 和票据清退。
+- 快照一致不等于可切流。按[升级 Runbook 的数据回滚](upgrade-deploy.md#4-数据回滚迁移不兼容数据损坏人工决策)完成授权、治理及对象复核后再切换入口。旧实例保留只读现场，确认无问题后再清理（清理前再次备份）。
 
 ### 4.3 迁移失败但需要回滚到旧版本
 
@@ -105,3 +104,11 @@ bash scripts/migration-drill.sh --restore-guards  # 离线恢复隔离预检负�
 - 迁移超时是“总超时”，大库需按实际评估调大 `-timeout`；超时后按失败重试。
 - 不提供自动 down migration；不可用旧镜像直接跑新 schema。
 - 备份恢复为目标空实例；不支持就地覆盖恢复（脚本会拒绝已有卷/同名项目）。
+
+## 7. 远程 MCP 候选（0017）的额外要求
+
+- **head 兼容性：** 候选 head=17。已应用 0017 的库对内置 head 16 的旧二进制是未知历史，P4 迁移器会拒绝启动；`rollback.sh` 的自动镜像回退只在目标包实际认识当前 head 时成立。
+- **功能关闭优先：** 必须先尝试同 head 关闭 `YAJI_UPLOAD_PUT_GRANT_ENABLED` 并前滚修复；关闭功能不回退已创建版本、不改 head，也不复活旧凭据。
+- **数据恢复：** 使用升级前一致备份 + 匹配旧包的 PG/RustFS/Compose 恢复到新隔离实例；不覆盖原实例卷，不手改 `schema_migrations`。
+- **切流前撤销：** 撤销备份中的 OAuth access/refresh、未消费授权码、Web 会话、下载/预览票据、未完成上传与 PUT 授权；保留历史记录。换 `YAJI_SESSION_SECRET` 不会注销按哈希查询的库内凭据。
+- **治理不得倒退：** 从独立变更/审计记录重放备份后的停用、降级、下架/转私/关下载/隔离/撤回与审批撤销；无法核实的对象/账号保持关闭，不开放匿名分发或镜像同步。旧 PUT 授权/上传代次在恢复后不得写入。

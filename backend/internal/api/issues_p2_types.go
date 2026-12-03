@@ -95,6 +95,8 @@ type issueListResponse struct {
 type issueMutationResponse struct {
 	Issue       issueView `json:"issue"`
 	OperationID string    `json:"operationId,omitempty"`
+	// Outcome 是类型化领域结果（kind=applied 等）；历史客户端可忽略。
+	Outcome map[string]any `json:"outcome,omitempty"`
 }
 
 // issueCommentMutationResponse 是评论写动作响应。

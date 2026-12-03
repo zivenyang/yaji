@@ -1,0 +1,143 @@
+# 外层 TLS 终止（edge nginx）。由 scripts/mcp-tls-proxy.sh 在每次运行时渲染：
+#   @YAJI_TLS_EDGE_IP@  edge 在 compose 私网中的静态地址（仅用于记录，不参与本文件信任判断）
+#
+# 职责与边界：
+#   1. 唯一对外入口：127.0.0.1:<TLS_PORT> 的 TLS（证书由运行目录自签 CA 签发）；
+#   2. 只把请求转发给 compose 私网内层 frontend:80；不直连 yajid，不路由预览/调试口；
+#   3. 覆盖而不是追加 X-Forwarded-For/X-Real-IP，避免客户端伪造来源；
+#   4. 访问日志只记录方法、归一化 URI（不含查询串/请求头）、状态、字节、耗时、request_id。
+#      凭据头与 OAuth 查询参数绝不进入日志。
+#
+# 本文件是配置模板，不含任何私钥/证书；私钥只在 /tmp 运行目录生成。
+
+map $uri $yaji_edge_logged_uri {
+    ~^/api/transfers/ingress/    /api/transfers/ingress/[redacted];
+    ~^/api/transfers/downloads/  /api/transfers/downloads/[redacted];
+    ~^/api/transfers/uploads/    /api/transfers/uploads/[redacted];
+    ~^/pv/                       /pv/[redacted];
+    ~^/oauth/                    /oauth/[redacted];
+    default                      $uri;
+}
+
+log_format yaji_edge_safe '$request_method $yaji_edge_logged_uri $server_protocol '
+                          '$status $body_bytes_sent request_time=$request_time '
+                          'request_id=$request_id';
+
+# MCP 入口的粗粒度反代限流：验收 429 路径；正常 smoke 的串行请求远低于阈值。
+limit_req_zone $binary_remote_addr zone=yaji_tls_mcp:10m rate=20r/s;
+
+upstream yaji_frontend {
+    server frontend:80;
+    keepalive 16;
+}
+
+server {
+    listen 8443 ssl;
+    server_name _;
+
+    ssl_certificate     /etc/nginx/tls/server.crt;
+    ssl_certificate_key /etc/nginx/tls/server.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers HIGH:!aNULL:!MD5:!3DES;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:YAJI_VERIFY_TLS:10m;
+    ssl_session_timeout 10m;
+
+    server_tokens off;
+    client_header_timeout 10s;
+    client_body_timeout 30s;
+    keepalive_timeout 30s;
+    # 通用上限；/mcp 单独收紧到 2m，验收“代理拒绝超大 JSON”。
+    client_max_body_size 12m;
+
+    access_log /dev/stdout yaji_edge_safe;
+    # 请求行可能带查询串；error 级别降到 crit，避免凭据类 query 入日志。
+    error_log stderr crit;
+
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Yaji-Tls-Edge "1" always;
+
+    location = /healthz {
+        proxy_pass http://yaji_frontend;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_read_timeout 10s;
+        proxy_send_timeout 10s;
+    }
+
+    # 远程 MCP：流式转发，不缓冲请求体；超限由本层直接 413。
+    location = /mcp {
+        client_max_body_size 2m;
+        limit_req zone=yaji_tls_mcp burst=20 nodelay;
+        limit_req_status 429;
+
+        proxy_pass http://yaji_frontend;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+
+    # 新上传字节入口（ingress）：保持流式，不把整包缓冲到 nginx。
+    location ~ ^/api/transfers/ingress/[^/]+/parts/[0-9]+$ {
+        client_max_body_size 10m;
+        proxy_pass http://yaji_frontend;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+    }
+    location ~ ^/api/transfers/ingress/[^/]+$ {
+        client_max_body_size 100m;
+        proxy_pass http://yaji_frontend;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+    }
+
+    location / {
+        proxy_pass http://yaji_frontend;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_read_timeout 120s;
+        proxy_send_timeout 120s;
+    }
+}
+
+# 记录 TLS 入口实际绑定的受控地址，便于证据核对；不改变监听行为。
+# （edge IP 由 compose 静态分配，仅用于说明“上一跳”是哪个容器。）

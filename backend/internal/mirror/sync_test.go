@@ -370,7 +370,7 @@ func TestPurgeGateBlocksNewFetchUntilDelete(t *testing.T) {
 	srv, _ := newTestMirror(t, ModeProxy, f.URL(), nil)
 	pkg := packageKey("linjian", "alpha")
 	srv.beginPurge(pkg)
-	started := make(chan uint64, 1)
+	started := make(chan fetchEpoch, 1)
 	go func() { started <- srv.beginFetch(pkg) }()
 	select {
 	case <-started:
@@ -380,7 +380,7 @@ func TestPurgeGateBlocksNewFetchUntilDelete(t *testing.T) {
 	srv.endPurge(pkg)
 	select {
 	case epoch := <-started:
-		if epoch == 0 {
+		if epoch.purge == 0 {
 			t.Fatal("purge 后应拿到递增代次")
 		}
 	case <-time.After(time.Second):

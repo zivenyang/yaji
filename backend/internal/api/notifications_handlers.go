@@ -32,6 +32,8 @@ func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request)
 		s.writePolicyError(w, r, d)
 		return
 	}
+	// 读取前尽力投递已登记的待投递通知；失败不影响列表（后台 dispatcher 重试）。
+	_, _, _ = notifications.Dispatch(r.Context(), s.Store, 50)
 	limit, err := httpx.QueryInt(r, "limit", 20, 1, 100)
 	if err != nil {
 		httpx.WriteError(w, r, err)

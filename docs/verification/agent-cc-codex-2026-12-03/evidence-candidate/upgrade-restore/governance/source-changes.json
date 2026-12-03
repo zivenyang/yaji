@@ -1,0 +1,62 @@
+{
+  "mode": "source-changes",
+  "checkedAt": "2026-12-03T05:16:56.712714Z",
+  "checks": [
+    {
+      "id": "GOV-SRC.1",
+      "desc": "owner 登录（转私操作前）",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "GOV-SRC.2",
+      "desc": "备份后转私操作成功",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "GOV-SRC.3",
+      "desc": "管理员登录（下架/停用操作）",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "GOV-SRC.4",
+      "desc": "备份后下架操作成功",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "GOV-SRC.5",
+      "desc": "备份后停用账号成功",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "id": "GOV-SRC.6",
+      "desc": "下架作品匿名访问被拒（410/404）",
+      "result": "PASS",
+      "detail": "HTTP 410"
+    },
+    {
+      "id": "GOV-SRC.7",
+      "desc": "转私作品匿名访问 404",
+      "result": "PASS",
+      "detail": "HTTP 404"
+    },
+    {
+      "id": "GOV-SRC.8",
+      "desc": "停用账号重新登录被拒",
+      "result": "PASS",
+      "detail": "HTTP 0"
+    },
+    {
+      "id": "GOV-SRC.9",
+      "desc": "管理员仍可正常登录（未误停用）",
+      "result": "PASS",
+      "detail": "HTTP 200"
+    }
+  ],
+  "pass": 9,
+  "fail": 0
+}

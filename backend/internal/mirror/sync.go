@@ -163,8 +163,9 @@ func (s *Server) SyncNow(ctx context.Context) (SyncSummary, error) {
 				catalogPackages[pkg] = true
 				pr, rerr := s.refreshPackument(ctx, owner, slug)
 				if rerr != nil {
-					var osr *originStatusResult
-					if errors.As(rerr, &osr) {
+					var re *refusalError
+					if errors.As(rerr, &re) {
+						// 作品级明确拒绝（404/410）属预期状态：移除快照，不记错误。
 						delete(snapshot, pkg)
 						continue
 					}
@@ -179,11 +180,6 @@ func (s *Server) SyncNow(ctx context.Context) (SyncSummary, error) {
 					highWater = &t
 				}
 			}
-		}
-	}
-	if summary.Errors == 0 {
-		if cerr := s.commitCatalogProgress(highWater); cerr != nil {
-			recordErr("state", cerr)
 		}
 	}
 
@@ -205,8 +201,8 @@ func (s *Server) SyncNow(ctx context.Context) (SyncSummary, error) {
 		}
 		pr, rerr := s.refreshPackument(ctx, owner, slug)
 		if rerr != nil {
-			var osr *originStatusResult
-			if errors.As(rerr, &osr) {
+			var re *refusalError
+			if errors.As(rerr, &re) {
 				delete(snapshot, e.Package)
 				continue
 			}
@@ -231,14 +227,18 @@ func (s *Server) SyncNow(ctx context.Context) (SyncSummary, error) {
 	// 4. 持久化 catalog 快照（过滤掉已无 packument 的包）。
 	s.storeCatalogSnapshot(snapshot)
 
-	// 5. 状态：catalog 高水位已由 commitCatalogProgress 在完整成功时推进；
-	// 这里只记录本轮结果。任何单项失败都不更新 lastSyncAt。
+	// 5. 状态：只有整轮（catalog + 全部包/制品/增量）都成功才推进全量窗口
+	//（CatalogSince 与 lastSyncAt）；部分成功不得刷新窗口。
 	now := s.now()
 	s.stateMu.Lock()
 	s.state.LastAttemptAt = &now
 	if len(errs) == 0 {
 		s.state.LastSyncAt = &now
 		s.state.LastError = ""
+		if highWater != nil {
+			t := highWater.UTC()
+			s.state.CatalogSince = &t
+		}
 	} else {
 		s.state.LastError = truncateMessage(strings.Join(errs, "；"), 800)
 	}
@@ -257,52 +257,48 @@ func (s *Server) SyncNow(ctx context.Context) (SyncSummary, error) {
 			lastError = stateMsg
 		}
 	}
+	// 按版本记录的权威检查进度在轮次结束后批量落盘；落盘失败时下一轮会重新确认。
+	s.persistDecisionsBestEffort()
+
 	if len(errs) > 0 {
 		return summary, errors.New(lastError)
 	}
 	return summary, nil
 }
 
-// commitCatalogProgress 只在一轮 catalog 完整成功（含包/制品）后推进高水位。
-func (s *Server) commitCatalogProgress(since *time.Time) error {
-	if since == nil {
-		return nil
-	}
-	s.stateMu.Lock()
-	defer s.stateMu.Unlock()
-	copied := *since
-	s.state.CatalogSince = &copied
-	now := s.now()
-	s.state.LastAttemptAt = &now
-	if err := saveSyncState(s.statePath, s.state); err != nil {
-		s.logger.Error("持久化同步游标失败", "error", err)
-		return fmt.Errorf("持久化同步游标失败: %w", err)
-	}
-	return nil
-}
-
-// ensureArtifacts 为某个已刷新 packument 补齐 manifest/dist/files 并清理已撤回版本。
+// ensureArtifacts 为某个已刷新 packument 复核/补齐 manifest/dist/files 并清理已撤回版本。
+//
+// 每轮都用条件 manifest 复核上一轮仍可服务的版本（If-None-Match → 304 时只续期）；
+// 按版本记录权威确认进度。恢复只由“拒绝之后的权威精确版允许结果”逐版完成：
+// packument 200 或相同 SHA 都不会批量恢复版本字节。若本轮已观察到作品级字节拒绝
+// （403 download_disabled），不再逐版探测，避免请求放大；下一轮继续逐版确认。
 func (s *Server) ensureArtifacts(ctx context.Context, owner, slug string, pr *packumentResult, summary *SyncSummary, recordErr func(string, error)) {
 	pkg := packageKey(owner, slug)
+	bytesRefused := false
 	for _, v := range pr.doc.Versions {
+		if bytesRefused {
+			continue
+		}
 		canonical := v.Semver
 		var expectedDist *distView
 		if v.Dist != nil {
 			expectedDist = v.Dist
 		}
-		manifestEntry, ok := s.cache.Get(manifestKey(pkg, canonical))
-		if !ok || manifestEntry.Manifest == nil || !sameVersion(manifestEntry.Manifest.Version, canonical) {
-			fetched, err := s.refreshManifest(ctx, owner, slug, canonical, expectedDist)
-			if err != nil {
-				var osr *originStatusResult
-				if errors.As(err, &osr) {
-					// 版本在枚举后被撤回：refreshManifest 已清理该版本缓存。
-					continue
+		_, hadManifest := s.cache.Get(manifestKey(pkg, canonical))
+		manifestEntry, err := s.refreshManifest(ctx, owner, slug, canonical, expectedDist)
+		if err != nil {
+			var re *refusalError
+			if errors.As(err, &re) {
+				if re.rec.Scope == refusalScopeBytes {
+					bytesRefused = true
 				}
-				recordErr("manifest:"+pkg+"@"+canonical, err)
+				// 明确拒绝属预期状态（撤回/关下载），不记为本轮同步错误。
 				continue
 			}
-			manifestEntry = fetched
+			recordErr("manifest:"+pkg+"@"+canonical, err)
+			continue
+		}
+		if !hadManifest {
 			summary.Manifests++
 		}
 		info := manifestEntry.Manifest
@@ -315,6 +311,13 @@ func (s *Server) ensureArtifacts(ctx context.Context, owner, slug string, pr *pa
 		if !hasDist || cachedDist.SHA256 != info.DistSHA256 {
 			fetched, err := s.refreshVersionBlob(ctx, KindDist, owner, slug, canonical, "", manifestFile{Size: info.DistSize, SHA256: info.DistSHA256})
 			if err != nil {
+				var re *refusalError
+				if errors.As(err, &re) {
+					if re.rec.Scope == refusalScopeBytes {
+						bytesRefused = true
+					}
+					continue
+				}
 				var osr *originStatusResult
 				if errors.As(err, &osr) {
 					continue

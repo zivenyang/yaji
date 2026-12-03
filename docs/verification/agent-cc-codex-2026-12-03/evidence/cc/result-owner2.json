@@ -1,0 +1,437 @@
+{
+  "schema": "yaji-owner2-result/v1",
+  "generatedAt": "2026-12-03T00:25:30Z",
+  "instance": "http://127.0.0.1:55492",
+  "identity": {
+    "username": "linjian",
+    "userId": "usr_seedlinjian",
+    "displayName": "林见",
+    "role": "member",
+    "whoamiOperationId": "op_17lmu6pmeobj5mchu2fg"
+  },
+  "work": {
+    "workId": "wk_5asnmle0kmoj9f3taopg",
+    "title": "周报速写",
+    "slug": "zhou-bao-su-xie",
+    "packageName": "@linjian/zhou-bao-su-xie",
+    "kind": "skill",
+    "kindStatus": "resolved",
+    "visibility": "public",
+    "defaultVersionIdAtEnd": "ver_ch4vcdiq65pak3dh41n0",
+    "statsAtEnd": {
+      "bookmarks": 1,
+      "forks": 1,
+      "installs": 0,
+      "likes": 1,
+      "views": 0
+    }
+  },
+  "fixRelease": {
+    "semver": "1.0.1",
+    "versionId": "ver_ch4vcdiq65pak3dh41n0",
+    "status": "published",
+    "prerelease": false,
+    "publishedAt": "2026-12-03T00:18:49.2287Z",
+    "notes": "修复 #1：owner 缺失、空白或 null 时一律渲染「待分配」，不再继承上一条负责人；仅修改 weekly.py，SKILL.md（含 frontmatter）保持不变。回归：fixtures/weekly-tool-test input.json 对 expected.md diff 退出 0。",
+    "dist": {
+      "format": "tgz-v1",
+      "sha256": "sha256:067c8a5df53f84646bd81a70795b5615c6274cc64e49aca322c621c3c7656fcc",
+      "size": 760
+    },
+    "versionDigest": "sha256:3174cae002ced2253b7c580267fe86181360ae3274ffb65f1d281b068c8828c9",
+    "uploadZip": {
+      "filename": "weekly-tool-1.0.1.zip",
+      "sha256": "918d86f51badd9c18204f229fb813898ba48a07033561d8872d42e6a68072c47",
+      "size": 917,
+      "uploadId": "up_j5jkn4minqcg3ssmk060",
+      "zipEntries": ["SKILL.md", "weekly.py"]
+    },
+    "files": [
+      {
+        "path": "SKILL.md",
+        "size": 418,
+        "sha256": "sha256:76be02c8b901ad3a7caf22de3d6bfb76be88d6c258f6655772125d50d2d1b9f0",
+        "changed": false
+      },
+      {
+        "path": "weekly.py",
+        "size": 638,
+        "sha256": "sha256:68c6151a4d376d93af6deaed739a6980f7aaf4d5d3191c6770ff357973b09dcf",
+        "changed": true
+      }
+    ],
+    "onlyWeeklyPyChanged": true,
+    "skillMdFrontmatterSemanticsUnchanged": true,
+    "fixDescription": "删除跨行 last_owner 继承；owner 为 None、缺失或 strip 后为空时固定渲染「待分配」，保留输入顺序与其他渲染格式。",
+    "fixtureTest": {
+      "input": "/tmp/yaji-agent-verify-2026-12-03/fixtures/weekly-tool-test/input.json",
+      "expected": "/tmp/yaji-agent-verify-2026-12-03/fixtures/weekly-tool-test/expected.md",
+      "stagedScriptPythonExit": 0,
+      "stagedScriptDiffExit": 0,
+      "downloadedV101DiffExit": 0,
+      "zipRoundtripDiffExit": 0,
+      "oldV100DiffExit": 1
+    },
+    "extraBoundaryCases": {
+      "cases": ["空白字符串", "制表符/换行空白", "缺失 owner 键", "null", "前后空格（应 trim）", "连续缺失不继承"],
+      "result": "全部按「待分配」输出，断言通过（EDGE ASSERTIONS PASSED）"
+    }
+  },
+  "previousVersionV100": {
+    "versionId": "ver_91qfnnf2md5e82omo550",
+    "semver": "1.0.0",
+    "dist": {
+      "format": "tgz-v1",
+      "sha256": "sha256:42ba7b3c35db43cc856f6a6341403d3240cbcada56a7e7ac98d800a5b15acae4",
+      "size": 791
+    },
+    "drift": false,
+    "evidence": [
+      "会话前本地证据 /tmp/yaji-agent-verify-2026-12-03/cc/owner/public-verify/v1.0.0.json 记录 dist sha256:42ba7b3c…，size 791",
+      "会话前下载件 public-verify/v1.0.0-dist.tgz 实测 sha256=42ba7b3c…，791 B",
+      "本次发布后匿名 GET /api/packages/linjian/zhou-bao-su-xie/v1.0.0/dist 返回 HTTP 200，Content-Length 791，ETag \"sha256:42ba7b3c…\"，实测 sha256=42ba7b3c…",
+      "下载件解包后 SKILL.md sha256=76be02c8…、weekly.py sha256=0bcea79a…，与 v1.0.0 清单一致"
+    ]
+  },
+  "registryPointers": {
+    "before": {
+      "distTags": { "latest": "1.0.0", "next": "1.1.0-beta.1" },
+      "defaultVersionId": "ver_91qfnnf2md5e82omo550",
+      "latestVersionField": { "semver": "1.1.0-beta.1", "prerelease": true }
+    },
+    "afterPublishV101": {
+      "distTags": { "latest": "1.0.1", "next": "1.1.0-beta.1" },
+      "defaultVersionId": "ver_ch4vcdiq65pak3dh41n0",
+      "publishResponse": {
+        "defaultVersionId": "ver_ch4vcdiq65pak3dh41n0",
+        "latestVersionId": "ver_jq43d4gisehaup8flt20"
+      }
+    },
+    "resolveLatest": {
+      "version": "1.0.1",
+      "versionId": "ver_ch4vcdiq65pak3dh41n0",
+      "distSha256": "sha256:067c8a5df53f84646bd81a70795b5615c6274cc64e49aca322c621c3c7656fcc",
+      "size": 760,
+      "operationId": "op_v4rojt24oj13ghal44c0"
+    },
+    "resolveNextBeforeWithdraw": {
+      "version": "1.1.0-beta.1",
+      "versionId": "ver_jq43d4gisehaup8flt20",
+      "prerelease": true,
+      "operationId": "op_ikktrng0vkpjbedgbuug"
+    },
+    "afterBetaWithdrawal": {
+      "distTags": { "latest": "1.0.1", "next": null },
+      "defaultVersionId": "ver_ch4vcdiq65pak3dh41n0",
+      "latestVersionField": { "semver": "1.0.1", "prerelease": false },
+      "versions": [
+        { "semver": "1.0.1", "status": "published", "isDefault": true, "isLatest": true },
+        { "semver": "1.0.0", "status": "published", "isDefault": false, "isLatest": false }
+      ],
+      "resolveNext": { "code": "no_prerelease", "httpStatus": 404, "operationId": "op_ibgoru3p99p4tscglru0" },
+      "exactBetaMeta": { "httpStatus": 404, "code": "version_not_found" },
+      "exactBetaDist": { "httpStatus": 404, "code": "version_not_found" },
+      "latestDistAfterWithdraw": {
+        "httpStatus": 200,
+        "sha256": "067c8a5df53f84646bd81a70795b5615c6274cc64e49aca322c621c3c7656fcc",
+        "size": 760
+      }
+    }
+  },
+  "issue": {
+    "id": "iss_jf822o2jrboj3ue3eqf0",
+    "number": 1,
+    "title": "v1.0.0 缺失负责人未显示待分配（weekly.py 沿用上一条 owner）",
+    "author": { "username": "mingjing", "userId": "usr_seedmingjing" },
+    "visibility": "public",
+    "versionContextId": "ver_91qfnnf2md5e82omo550",
+    "commentAdded": {
+      "id": "cmt_jrq1lcq4akgdfmgsm1u0",
+      "operationId": "op_o8ptdo2i58fu1ddldpug"
+    },
+    "finalState": "closed",
+    "stateReason": "completed",
+    "closedAt": "2026-12-03T00:19:36.065208Z",
+    "closedBy": "usr_seedlinjian",
+    "fixedVersionId": "ver_ch4vcdiq65pak3dh41n0",
+    "fixedVersionSemver": "1.0.1",
+    "labels": [
+      {
+        "id": "lbl_h2n3kmpeis6pn6gba8t0",
+        "name": "bug",
+        "color": "d73a4a",
+        "description": "功能缺陷或与文档不符的行为"
+      }
+    ],
+    "assignees": [{ "username": "linjian", "userId": "usr_seedlinjian" }],
+    "lockedDuringTriage": true,
+    "lockedFinal": false,
+    "closeFlow": {
+      "step1": "yaji_update_issue(state=closed,stateReason=completed) — op_2om1oe2qp3qdnb74kgv0",
+      "step2": "yaji_manage_issue(fixedVersionId=ver_ch4vcdiq65pak3dh41n0) — op_e6ebe4cuthqk13r21co0",
+      "atomic": false,
+      "note": "update_issue schema 无 fixedVersionId，关闭与固定版必须两次调用；本次两次均成功，但非原子。"
+    }
+  },
+  "analytics": {
+    "timezone": "UTC",
+    "dataThrough": "2026-12-03",
+    "lastAggregatedAt": "2026-12-03T00:16:32Z",
+    "account": {
+      "7d": {
+        "generatedAt": "2026-12-03T00:20:12Z",
+        "window": ["2026-11-27", "2026-12-03"],
+        "totals": { "bookmarks": 3, "comments": 4, "forks": 2, "installers": 0, "installs": 0, "issuesOpened": 2, "likes": 4, "previews": 0, "viewers": 0, "views": 0 },
+        "conversion": { "installersPerViewer": null, "installsPerView": null },
+        "operationId": "op_aotnd2h7qfg2rp90q0p0"
+      },
+      "30d": {
+        "generatedAt": "2026-12-03T00:20:21Z",
+        "window": ["2026-11-04", "2026-12-03"],
+        "totals": { "bookmarks": 3, "comments": 4, "forks": 2, "installers": 0, "installs": 0, "issuesOpened": 2, "likes": 4, "previews": 0, "viewers": 0, "views": 0 },
+        "operationId": "op_6hofcg2aojda5nvu4dv0"
+      },
+      "90d": {
+        "generatedAt": "2026-12-03T00:20:22Z",
+        "window": ["2026-09-05", "2026-12-03"],
+        "totals": { "bookmarks": 3, "comments": 4, "forks": 2, "installers": 0, "installs": 0, "issuesOpened": 2, "likes": 4, "previews": 0, "viewers": 0, "views": 0 },
+        "operationId": "op_jmmttmbfg3mptoan1dvg"
+      }
+    },
+    "work": {
+      "workId": "wk_5asnmle0kmoj9f3taopg",
+      "7d": {
+        "generatedAt": "2026-12-03T00:20:22Z",
+        "window": ["2026-11-27", "2026-12-03"],
+        "totals": { "bookmarks": 1, "comments": 2, "forks": 1, "installers": 0, "installs": 0, "issuesOpened": 1, "likes": 1, "previews": 0, "viewers": 0, "views": 0 },
+        "versions": [
+          { "semver": "1.1.0-beta.1", "versionId": "ver_jq43d4gisehaup8flt20", "installers": 0, "installs": 0, "views": 0, "prerelease": true },
+          { "semver": "1.0.1", "versionId": "ver_ch4vcdiq65pak3dh41n0", "installers": 0, "installs": 0, "views": 0, "prerelease": false },
+          { "semver": "1.0.0", "versionId": "ver_91qfnnf2md5e82omo550", "installers": 0, "installs": 0, "views": 0, "prerelease": false }
+        ],
+        "referrers": [],
+        "conversion": { "installersPerViewer": null, "installsPerView": null },
+        "operationId": "op_4848qreaocm7ta4qg21g"
+      },
+      "30d": {
+        "generatedAt": "2026-12-03T00:20:28Z",
+        "window": ["2026-11-04", "2026-12-03"],
+        "totals": { "bookmarks": 1, "comments": 2, "forks": 1, "installers": 0, "installs": 0, "issuesOpened": 1, "likes": 1, "previews": 0, "viewers": 0, "views": 0 },
+        "operationId": "op_afnidtnj6mt462cs6p8g"
+      },
+      "90d": {
+        "generatedAt": "2026-12-03T00:20:29Z",
+        "window": ["2026-09-05", "2026-12-03"],
+        "totals": { "bookmarks": 1, "comments": 2, "forks": 1, "installers": 0, "installs": 0, "issuesOpened": 1, "likes": 1, "previews": 0, "viewers": 0, "views": 0 },
+        "operationId": "op_qhfdae1ij28fu7tablp0"
+      }
+    },
+    "publicInstallCount": { "installs": 0, "installers": 0, "showInstallCount": true },
+    "visitorIdentifiersPresent": false,
+    "visitorExposureAudit": "响应仅含 totals/series/recent/referrers/versions/works 聚合字段；无 visitorId、sessionId、IP、UA 或任何个体访客标识；referrers 为空数组。",
+    "zeroDataNote": "浏览/安装/预览/独立访客全部为 0；仅书签、评论、fork、issue、like 有非零聚合。"
+  },
+  "lifecycle": {
+    "archive": {
+      "status": "archived",
+      "state": "archived",
+      "archivedAt": "2026-12-03T00:20:41.623938Z",
+      "auditId": "aud_t6empvau15a8ft3vb5sg",
+      "operationId": "op_b2s4t4gs8i7k2geb0j40",
+      "capabilitiesAfter": { "canEdit": false, "canPublish": false, "canArchive": false }
+    },
+    "archivedWriteProbe": {
+      "tool": "yaji_set_work_tags",
+      "result": "rejected",
+      "errorCode": "work_archived",
+      "httpStatus": 409,
+      "message": "作品已归档，不能执行该写操作；请先解档",
+      "operationId": "op_imod7r0frbtv82n1ojsg"
+    },
+    "unarchive": {
+      "status": "active",
+      "state": "active",
+      "archived": false,
+      "auditId": "aud_jnal2r6btsl8ji3bp59g",
+      "operationId": "op_688589h2un2fksn1u260"
+    },
+    "withdrawBeta": {
+      "versionId": "ver_jq43d4gisehaup8flt20",
+      "semver": "1.1.0-beta.1",
+      "previousStatus": "published",
+      "status": "withdrawn",
+      "withdrawnAt": "2026-12-03T00:21:10.963615Z",
+      "operationId": "op_5t6h8lk3q6tc7p2kp6h0",
+      "recomputed": { "defaultVersionId": "ver_ch4vcdiq65pak3dh41n0", "latestVersionId": "ver_ch4vcdiq65pak3dh41n0" },
+      "notRestored": true
+    }
+  },
+  "slugBoundary": {
+    "attemptedSlug": "zhou-bao-su-xie-fixed",
+    "result": "rejected",
+    "errorCode": "slug_locked",
+    "httpStatus": 409,
+    "message": "首次发布后不能修改 slug",
+    "operationId": "op_1lre1edtsqu9b8n2g720",
+    "retried": false
+  },
+  "idempotency": {
+    "key": "owner2-idempotent-create-20261203-a",
+    "request": {
+      "title": "幂等验证示例（owner2）",
+      "summary": "用于验证 create_work 幂等重放；保持私有，不作为公开作品。",
+      "tags": ["test"]
+    },
+    "firstCall": {
+      "workId": "wk_be43mo1akthut5e31u50",
+      "packageName": "@linjian/mi-deng-yan-zheng-shi-li-owner2",
+      "visibility": "private",
+      "operationId": "op_g6flg0gaekk1ilolvcqg"
+    },
+    "replay": {
+      "sameWorkId": true,
+      "workId": "wk_be43mo1akthut5e31u50",
+      "idempotentReplayed": true,
+      "duplicateCreated": false,
+      "operationId": "op_g6flg0gaekk1ilolvcqg"
+    },
+    "conflict": {
+      "differentBody": { "title": "幂等验证示例（owner2·改标题）" },
+      "result": "rejected",
+      "errorCode": "idempotency_conflict",
+      "message": "同一幂等键提交了不同参数",
+      "httpStatus": "not returned in details (details={})"
+    },
+    "getOperation": {
+      "queried": "op_g6flg0gaekk1ilolvcqg",
+      "status": "succeeded",
+      "action": "mcp:yaji_create_work",
+      "actorId": "usr_seedlinjian",
+      "createdAt": "2026-12-03T00:21:48.6752Z",
+      "resultObjectId": "wk_be43mo1akthut5e31u50",
+      "responseOperationId": "op_9fb173t3b6qeqe4rgivg"
+    }
+  },
+  "operationIds": {
+    "whoami": "op_17lmu6pmeobj5mchu2fg",
+    "listIssues": "op_59a3eufhv66pjvsl32cg",
+    "getWork": "op_q8nu8bfov7b0s0d9eerg",
+    "commentIssue": "op_o8ptdo2i58fu1ddldpug",
+    "createIssueLabel": "op_nb2qu37jisikl3n1l9o0",
+    "triageIssue": "op_8g33b56e56shirm4qqag",
+    "getIssueTriage": "op_j01v53aecv794nunass0",
+    "createUpload": "op_5mkondh96864jejvuqe0",
+    "createVersion": "op_u8ikv0n1l9mmp5b163o0",
+    "publishVersion": "op_4h0h0p782uv0dcl46eag",
+    "resolveLatest": "op_v4rojt24oj13ghal44c0",
+    "resolveNext": "op_ikktrng0vkpjbedgbuug",
+    "closeIssue": "op_2om1oe2qp3qdnb74kgv0",
+    "setFixedVersion": "op_e6ebe4cuthqk13r21co0",
+    "getIssueVerify": "op_jrfdb587gmu7n8uf064g",
+    "unlockIssue": "op_1pl25koat9v7n9qksff0",
+    "accountAnalytics7d": "op_aotnd2h7qfg2rp90q0p0",
+    "accountAnalytics30d": "op_6hofcg2aojda5nvu4dv0",
+    "accountAnalytics90d": "op_jmmttmbfg3mptoan1dvg",
+    "workAnalytics7d": "op_4848qreaocm7ta4qg21g",
+    "workAnalytics30d": "op_afnidtnj6mt462cs6p8g",
+    "workAnalytics90d": "op_qhfdae1ij28fu7tablp0",
+    "archiveWork": "op_b2s4t4gs8i7k2geb0j40",
+    "getWorkArchived": "op_7amq2dk4djo71em6k360",
+    "archivedWriteProbe": "op_imod7r0frbtv82n1ojsg",
+    "unarchiveWork": "op_688589h2un2fksn1u260",
+    "withdrawBeta": "op_5t6h8lk3q6tc7p2kp6h0",
+    "resolveNextAfterWithdraw": "op_ibgoru3p99p4tscglru0",
+    "setWorkSlugProbe": "op_1lre1edtsqu9b8n2g720",
+    "createWorkFirst": "op_g6flg0gaekk1ilolvcqg",
+    "createWorkReplay": "op_g6flg0gaekk1ilolvcqg",
+    "getOperation": "op_9fb173t3b6qeqe4rgivg"
+  },
+  "toolCallSequence": [
+    "yaji_whoami",
+    "yaji_list_issues(workId=wk_5asnmle0kmoj9f3taopg)",
+    "yaji_get_work(workId=wk_5asnmle0kmoj9f3taopg)",
+    "yaji_comment_issue(issueId=iss_jf822o2jrboj3ue3eqf0)",
+    "yaji_manage_issue_labels(action=create,name=bug,color=d73a4a)",
+    "yaji_manage_issue(number=1,labels=[lbl_h2n3kmpeis6pn6gba8t0],assignees=[usr_seedlinjian],locked=true)",
+    "yaji_get_issue(number=1)",
+    "yaji_create_upload(single,weekly-tool-1.0.1.zip,917,sha256:918d86f5…)",
+    "adapter transfer PUT up_j5jkn4minqcg3ssmk060 (sha256:918d86f5…, 917 bytes)",
+    "yaji_create_version(semver=v1.0.1,uploadId=up_j5jkn4minqcg3ssmk060)",
+    "yaji_publish_version(ver_ch4vcdiq65pak3dh41n0)",
+    "anonymous curl GET /api/packages/linjian/zhou-bao-su-xie/v1.0.1/dist",
+    "anonymous curl GET /api/packages/linjian/zhou-bao-su-xie/v1.0.0/dist",
+    "extract v1.0.1 + run fixtures + diff (exit 0)",
+    "yaji_resolve_package(latest)",
+    "yaji_resolve_package(next)",
+    "yaji_update_issue(number=1,state=closed,stateReason=completed)",
+    "yaji_manage_issue(number=1,fixedVersionId=ver_ch4vcdiq65pak3dh41n0)",
+    "yaji_get_issue(number=1)",
+    "yaji_manage_issue(number=1,locked=false)",
+    "yaji_get_account_analytics(7d)",
+    "yaji_get_account_analytics(30d)",
+    "yaji_get_account_analytics(90d)",
+    "yaji_get_work_analytics(7d)",
+    "yaji_get_work_analytics(30d)",
+    "yaji_get_work_analytics(90d)",
+    "yaji_archive_work",
+    "yaji_get_work",
+    "yaji_set_work_tags (expect 409 work_archived)",
+    "yaji_unarchive_work",
+    "yaji_withdraw_version(ver_jq43d4gisehaup8flt20)",
+    "yaji_resolve_package(next) + anonymous curl exact beta dist/meta + package meta",
+    "yaji_set_work_slug(slug=zhou-bao-su-xie-fixed)",
+    "yaji_create_work(key=owner2-idempotent-create-20261203-a)",
+    "yaji_create_work(same key, same body — replay)",
+    "yaji_create_work(same key, different title — conflict)",
+    "yaji_get_operation(op_g6flg0gaekk1ilolvcqg)"
+  ],
+  "timing": {
+    "startedAtApprox": "2026-12-03T00:14:20Z",
+    "finishedAt": "2026-12-03T00:25:30Z",
+    "durationSecondsApprox": 670,
+    "method": "按首个业务工具调用与结果文件写入的系统时钟估算；非服务端计时。",
+    "publishedAtV101": "2026-12-03T00:18:49.2287Z",
+    "issueClosedAt": "2026-12-03T00:19:36.065208Z"
+  },
+  "problems": [
+    {
+      "severity": "info",
+      "item": "Issue 关闭与 fixedVersionId 非原子",
+      "detail": "yaji_update_issue 的 schema 不含 fixedVersionId，需先 close（stateReason=completed）再 manage_issue 写入固定版；两次调用间状态为 closed 且 fixedVersionId=null。本次两步均成功。"
+    },
+    {
+      "severity": "warning",
+      "item": "操作员工作区存在来源不明的预置 zip",
+      "detail": "/tmp/yaji-agent-verify-2026-12-03/adapter/workspace/weekly-tool-owner2-v1.0.1.zip（891 B，sha256=948efe7f…，mtime 08:16 local）在本轮构建前已存在，非本次生成；未使用。本次使用自建 weekly-tool-1.0.1.zip（917 B，sha256=918d86f5…）。"
+    },
+    {
+      "severity": "info",
+      "item": "distTags.latest 与 latestVersion 字段语义不同",
+      "detail": "最新发布版本（latestVersion）可为 prerelease（撤回前为 1.1.0-beta.1），而 distTags.latest 指向最高稳定版；defaultVersionId 亦指向稳定版。发布 1.0.1 后二者分别按预期更新。"
+    },
+    {
+      "severity": "info",
+      "item": "idempotency_conflict 未返回 httpStatus",
+      "detail": "错误 details 为空对象（其他错误如 slug_locked/work_archived 均带 httpStatus:409）。仅记录，不影响结果。"
+    },
+    {
+      "severity": "info",
+      "item": "统计为非实时聚合",
+      "detail": "dataThrough=2026-12-03，lastAggregatedAt=2026-12-03T00:16:32Z；当日数据可能尚未完全聚合，且浏览/安装/预览/独立访客均为 0（如实记录）。"
+    },
+    {
+      "severity": "info",
+      "item": "撤回后 @next 标签消失",
+      "detail": "撤回 1.1.0-beta.1 后 distTags.next=null，resolve next 返回 404 no_prerelease，精确 beta 元数据与 dist 均 404 version_not_found；按要求未恢复。"
+    }
+  ],
+  "artifacts": {
+    "fixedSources": "/tmp/yaji-agent-verify-2026-12-03/cc/owner/fix101/stage/",
+    "fixedZip": "/tmp/yaji-agent-verify-2026-12-03/cc/owner/fix101/weekly-tool-1.0.1.zip",
+    "verificationDir": "/tmp/yaji-agent-verify-2026-12-03/cc/owner/verify-101/",
+    "downloadedV101": "/tmp/yaji-agent-verify-2026-12-03/cc/owner/verify-101/v1.0.1.tgz",
+    "downloadedV100": "/tmp/yaji-agent-verify-2026-12-03/cc/owner/verify-101/v1.0.0.tgz",
+    "packageMetaBeforeWithdraw": "/tmp/yaji-agent-verify-2026-12-03/cc/owner/verify-101/pkg.json",
+    "packageMetaAfterWithdraw": "/tmp/yaji-agent-verify-2026-12-03/cc/owner/verify-101/pkg2.json"
+  }
+}

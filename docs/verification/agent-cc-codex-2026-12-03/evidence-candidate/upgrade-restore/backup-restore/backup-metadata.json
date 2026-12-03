@@ -1,0 +1,66 @@
+{
+  "formatVersion": 2,
+  "createdAt": "2026-12-03T05:16:35Z",
+  "project": "yaji-d3f-src-8e917f",
+  "releaseVersion": "d3g-12030514",
+  "instanceId": "d3f-src-8e917f",
+  "migrationHead": {
+    "version": 17,
+    "name": "0017_remote_mcp.sql",
+    "appliedCount": 17
+  },
+  "tableCounts": {
+    "works": 16,
+    "workVersions": 19,
+    "issues": 0,
+    "reports": 1,
+    "notifications": 0,
+    "audit": 9,
+    "analyticsEvents": 2,
+    "workStatsDaily": 4,
+    "workStatsBaseline": 0,
+    "blobs": 61,
+    "uploads": 4
+  },
+  "objectStats": {
+    "blobsRows": 61,
+    "blobBytes": 23736,
+    "distBytes": 8814,
+    "versionsWithManifest": 19
+  },
+  "images": {
+    "app": {
+      "image": "yaji-app:d3g-12030514",
+      "imageId": "sha256:f8f03e5c69e8b83aa6afe34b732f4d38bee87b403ccb41d939ded9e6cce66348",
+      "repoDigests": []
+    },
+    "frontend": {
+      "image": "yaji-frontend:d3g-12030514",
+      "imageId": "sha256:26036f27721f4be109aeb89d07a006e0a02f14adbc066003a777abd8f28b4099"
+    },
+    "postgres": "postgres:16-alpine@sha256:f4610795587492cd4fb887c2dc3de301b813278bb6f616992061141b5f15ac36",
+    "rustfs": "rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c"
+  },
+  "appImage": "yaji-app:d3g-12030514",
+  "appImageId": "sha256:f8f03e5c69e8b83aa6afe34b732f4d38bee87b403ccb41d939ded9e6cce66348",
+  "postgresDumpSha256": "45db0676e73c76c50afbf969956a0dbc63a5ecd11abaa35d54e356b1561e8c4e",
+  "rustfsDataSha256": "b92257e51628b6dc0fcfa79ae61f36f11f6a000053c5263f1fd84b56ecd5bcdc",
+  "writePause": "app/frontend/rustfs stopped while snapshotting; services restarted",
+  "writePauseStartedAt": "2026-12-03T05:16:29Z",
+  "writePauseEndedAt": "2026-12-03T05:16:49Z",
+  "configReferences": {
+    "secretValuesIncluded": false,
+    "requiredSecretKeys": [
+      "YAJI_DB_PASSWORD",
+      "YAJI_S3_ACCESS_KEY",
+      "YAJI_S3_SECRET_KEY",
+      "YAJI_SESSION_SECRET",
+      "YAJI_LDAP_BIND_PASSWORD",
+      "YAJI_GIT_CA_FILE",
+      "YAJI_LDAP_CA_FILE",
+      "YAJI_ADMIN_PASSWORD_FILE"
+    ],
+    "note": "备份只含数据，不含配置/密钥值；恢复时由运维从独立秘密管理重新注入。"
+  },
+  "notes": "Backup contains private database and object data. Keep it outside Git and the release package. Directory/LDAP/CA secrets are NOT included and must be kept separately."
+}

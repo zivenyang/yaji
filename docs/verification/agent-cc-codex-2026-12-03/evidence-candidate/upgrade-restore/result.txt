@@ -1,0 +1,66 @@
+# D3 升级/恢复演练结果（远程 MCP 候选 head=0017_remote_mcp，最终冻结树绑定）
+
+- 结论：**必需项 PASS**（迁移、备份/恢复核对、恢复后撤销正负控、备份后治理变更重放）；未覆盖/未在最终树重跑的项单列，不得当作 PASS。
+- 最终快照：`takenAt=2026-12-03T05:14:43Z`，gitHead=`d995a511a5b5bba79066b2b02aa9ee4707963c43`
+  - backendTreeSha256=`a3431ef0f13f14fc9235747b1c7b2817ba3e6db1f31799df4b620572ba6d1059`
+  - auth.go sha256=`41bcc909b399d674537ff24acb909d512069bfd53dc3ca20b42bdf60d4148c96`
+  - oauth.go sha256=`59469143073bd5d370b8b08d1c093684cc5b8c44c260da9f42eda226f4f53156`
+  - `0017_remote_mcp.sql` sha256=`7d48955c662cd57e7ec75499df23bbfa6f224298be181179e7774012093007b4`
+  - 详见 [candidate-snapshot.txt](candidate-snapshot.txt)。本 result 中所有“最终”结果均绑定上述快照。
+- 旧版二进制：`git worktree add /tmp/yaji-old d995a51`，宿主构建 head=16 `yaji-admin/yajid`；未修改当前工作区，演练后删除 worktree。
+- 隔离环境：独立 compose project `yaji-d3f-src-8e917f`（源）/yaji-d3f-rest-8e917f（恢复），独立 PG/RustFS 卷、随机 loopback 端口、随机密码；未接触 `yaji-ga`/生产数据。候选 app/frontend 镜像由最终快照构建（tag `yaji-app:d3f-12030506` / `yaji-frontend:d3f-12030506`），非官方发行包。
+- **实际 head：17（`0017_remote_mcp.sql`）**；升级前存量 head=16（`0016_p4_retention.sql`）。
+
+## 分步结果（最终快照绑定）
+
+| 步骤 | 结果 | 证据 | 关键断言/退出码 |
+|---|---|---|---|
+| 1. 迁移 0016→0017 | **PASS（最终树）** | [migration/result.txt](migration/result.txt) | 旧版存量库 head=16/16；候选只读预检 appliedHead=16 pending=1 零写；升级后 head=17/17、pending=0、upToDate=true、0017 checksum=文件 SHA-256；重跑幂等；0017 SQL 直接复跑幂等；冲突注入→0017 失败且 head 仍 16、0017 未记录、同文件事务回滚→修复后 head=17；旧二进制 unknownApplied=[17]、-require-current exit=3、status 拒绝且 head 不变。**exit 0，PASS=50 FAIL=0 BLOCKED=0** |
+| 2. 功能开关默认关闭 | **PASS（最终树）** | [feature-switch/off.json](feature-switch/off.json) | 默认 false：issue_upload_grant 不可见；put_grant 创建=put_grant_disabled；签发/ingress 无凭据/伪造授权/OAuth Bearer 均拒绝；旧 Web 登录与旧 Agent HTTP 上传可用；下载/预览票据生成并兑换。**exit 0，PASS=23 FAIL=0** |
+| 2b. 开关开启 / 2c. 再次关闭 | **未在最终树重跑（非最终 PASS）** | 历史证据 [on.json](feature-switch/on.json)、[off-again.json](feature-switch/off-again.json) | 最终代码改动为 auth/oauth 角色撤去后的管理员令牌持久撤销，不改变开关门禁；但按“同 SHA 才可 PASS”的门槛，本两项未在最终快照重跑，**只能作参考**。最终树仅在备份前以直接 MCP 调用验证了 put_grant 会话创建+签发（未消费），未重跑 on/off-again 全组。 |
+| 3. 备份 | **PASS（最终树）** | [backup-restore/backup-metadata.json](backup-restore/backup-metadata.json) | backup.sh exit 0；migrationHead=17；works=16/versions=19/blobs=61/uploads=4/audit=9；停写窗口 20s；postgres.dump/rustfs tar 摘要校验通过；备份含一个**未消费 PUT 授权**（用于撤销负控） |
+| 3b. 恢复 + 核对 | **PASS（最终树）** | [backup-restore/restore.out](backup-restore/restore.out)、[verify-restore.json](backup-restore/verify-restore.json)、[verify-install.out](backup-restore/verify-install.out) | restore.sh exit 0；自动 verify-restore 28 PASS/0 FAIL/0 INCOMPLETE；独立复跑 exit 0（28 PASS）；verify-install 严格只读 exit 0（15 PASS/0 FAIL）；head=17、表计数一致、19 版本/74 对象 SHA-256 与引用通过、私有双路径 200/404、桶匿名 GET/LIST 被拒 |
+| 4a. 恢复后撤销 | **PASS（最终树）** | [revocation/revocation-counts-before.txt](revocation/revocation-counts-before.txt)、[after](revocation/revocation-counts-after.txt)、[history-preserved.txt](revocation/history-preserved.txt)、[d3-revoke-restored-auth.sql](../../../../../scripts/d3-revoke-restored-auth.sql) | SQL exit 0；撤销前 active：OAuth 4/4、未消费授权码 1、会话 1、下载/预览票据各 1、未消费 uploads 4、**当前 PUT 授权 1/1**；撤销后 active 全 0，**PUT 授权 1→0**；head 仍 17；审计/已提交版本保留（过期 upload 及级联临时 grant 行后续由保留 worker 回收） |
+| 4b. 撤销后负控 | **PASS（最终树）** | [revocation/negative.json](revocation/negative.json)、[put-grant-supplement.txt](revocation/put-grant-supplement.txt) | 旧 Bearer/Cookie/MCP=401；旧 refresh/授权码=invalid_grant；旧下载/预览票据=404；旧实例 API Bearer=401；旧 Cookie 读私有作品=404；**备份中未消费 PUT 授权经真实自签 TLS 反代恢复入口 PUT → 401**。probe 退出码 0（PASS=9；NEG.8 因未重跑 ON 阶段跳过），补直接 PUT 负控 401 |
+| 4c. 新凭据正控 | **PASS（最终树）** | [revocation/positive.json](revocation/positive.json) | 新 Web 登录 200、私有作品 200；新 OAuth 同意 + MCP initialize/whoami 成功；新上传会话创建成功；管理员重新登录成功。**exit 0，PASS=8 FAIL=0** |
+| 4d. 备份后治理变更/不复活 | **PASS（最终树）** | [governance/source-changes.json](governance/source-changes.json)、[change-log.md](governance/change-log.md)、[replay.json](governance/replay.json) | 备份后源实例下架 `wk_seedcityindex`、转私 `wk_seedtitlehelper`、停用 `usr_seedmingjing`（9 PASS）；恢复后先如实观察 RPO 缺口（3 项 HTTP 200），按独立变更记录重放后：下架匿名 410、转私匿名 404、停用账号登录拒绝、管理员正常。**exit 0，PASS=12 FAIL=0** |
+| 5. 收尾清理 | **PASS（见文末清理校验）** | 本文件末尾 | down 源/恢复 project 及卷，删除 TLS 容器、临时 worktree；无 `yaji-d3*` 容器/卷残留；`yaji-ga` 未受影响 |
+
+## RPO / RTO 观察（小型数据集；非生产 SLA）
+
+- **备份停写窗口**：`2026-12-03T05:16:29Z` → `2026-12-03T05:16:49Z`，**20s**（app/frontend 停止 + pg_dump + rustfs tar；16 作品/19 版本/61 blobs）。
+- **RPO**：相对备份点为 **0**（恢复库表计数与全量对象 SHA-256 与备份一致）。**备份点之后**的治理变更（下架/转私/停用）不在快照中，属预期 RPO 缺口；本次按独立变更记录重放后才不复活。生产需有可核对的变更/审计流水，否则恢复会带回旧公开状态。
+- **RTO 观察**：从恢复 PG 启动（05:17:02Z）到 restore.sh + 自动 verify 完成（05:18:01Z）约 **59s**；独立 verify 到 05:18:25Z。含 PG 导入、RustFS 解包、app/frontend 启动和 28 项核对，不含人工决策/切流；数据量很小，不能外推大库。
+
+## 未覆盖 / 受限项（不得写 PASS）
+
+1. **feature-switch 开启/再次关闭两组**未在最终快照重跑；仅最终树验证了 put_grant 会话创建+签发（未消费）。这两组历史结果绑定旧树，**非最终 PASS**。
+2. **未用完整发行包**：本地从冻结工作树构建 app/frontend 镜像（tag `d3f-12030506`）与场景 compose；未生成 `images.tar.gz`/SHA256SUMS/镜像 digest 绑定，未替代发行包安装验收。
+3. **审批撤销/角色降级重放**：seed 无审批记录，仅覆盖下架/转私/停用；角色降级后管理员令牌持久撤销虽有最终代码，但本演练未构造该场景（需有审计/审批数据的实例补做）。
+4. **AR-1 完整 TLS/双客户端**：仅 ingress 最小正控使用自签 TLS 反代；完整 TLS→nginx→yajid、Origin/协议矩阵及 Claude Code/Codex 双客户端由其他任务覆盖。
+5. **撤销后保留**：未消费 uploads 及级联临时 grant 行在撤销后被保留 worker 回收（设计内）；审计、操作、已提交版本保留。如要求原样保留行，需在清理 worker 前冻结或导出清单。
+6. **0017 校验和被篡改负控**未单独执行（仅核对 checksum 一致）；迁移器已有历史用例，本演练不计 PASS。
+
+## 待对账事项
+
+1. 备份后治理变更：`wk_seedcityindex` 下架、`wk_seedtitlehelper` 转私、`usr_seedmingjing` 停用；已在恢复实例重放（change-log.md）。重放产生新的审计/操作 ID，生产需按独立变更单对账。
+2. 恢复后 `audit` 行数：最终备份 9；verify-install 探测与正控/治理重放新增审计；属恢复后的新操作，不是快照差异。
+3. 备份中未消费 PUT 授权：恢复后已撤销并用真实 TLS 入口验证 401；其临时 upload/grant 行随后被保留 worker 回收。
+4. 恢复后撤销与治理重放目前由 `scripts/d3-revoke-restored-auth.sql` + 独立变更记录人工执行，尚未内置到 `restore.sh`；建议纳入 runbook。
+5. 旧二进制验证使用宿主 `yaji-admin`（d995a51）而非旧容器镜像；若要证明旧镜像拒绝启动，仍需实际旧镜像复跑。
+
+## 证据索引
+
+- 最终快照：[candidate-snapshot.txt](candidate-snapshot.txt)；命令/退出码：[commands.log](commands.log)；关键 SQL：[key-sql-summary.txt](key-sql-summary.txt)
+- 迁移：[migration/result.txt](migration/result.txt)、[plan-pre.json](migration/plan-pre.json)、[plan-post.json](migration/plan-post.json)、[status-post.json](migration/status-post.json)、[partial-failure.err](migration/partial-failure.err)、[old-status17.json](migration/old-status17.json)、[old-status-refusal.err](migration/old-status-refusal.err)
+- 开关：[feature-switch/off.json](feature-switch/off.json)（最终树）；[on.json](feature-switch/on.json)、[off-again.json](feature-switch/off-again.json)（非最终树，仅参考）
+- 备份/恢复：[backup-metadata.json](backup-restore/backup-metadata.json)、[restore.out](backup-restore/restore.out)、[verify-restore.json](backup-restore/verify-restore.json)、[verify-install.out](backup-restore/verify-install.out)、[restore-final-summary.txt](backup-restore/restore-final-summary.txt)
+- 撤销：[counts-before](revocation/revocation-counts-before.txt)、[counts-after](revocation/revocation-counts-after.txt)、[negative.json](revocation/negative.json)、[positive.json](revocation/positive.json)、[put-grant-supplement.txt](revocation/put-grant-supplement.txt)
+- 治理：[source-changes.json](governance/source-changes.json)、[replay.json](governance/replay.json)、[change-log.md](governance/change-log.md)
+
+## 收尾清理校验（最终）
+
+- `docker compose ... down -v --remove-orphans` 清理源/恢复 project（`yaji-d3f-src-8e917f`、`yaji-d3f-rest-8e917f`）退出码 0；强制删除残留容器与 TLS 反代容器。
+- 清理后：`yaji-d3*` 容器 **0**、卷 **0**、本地候选镜像标签 **0**；`git worktree list` 仅剩主工作区（临时 `/tmp/yaji-old` 已删除）；临时 `/tmp/d3-drill`（含短时凭据）已删除。
+- 未触碰 `yaji-ga`：5 个容器（app/frontend/mirror/rustfs/postgres）均保持 `Up (healthy)`。
+- 证据目录已复核不含密码/Bearer/Cookie/票据/私钥；备份与状态文件未在 Git 工作区内保留。

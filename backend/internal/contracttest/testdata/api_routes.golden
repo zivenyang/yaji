@@ -107,6 +107,8 @@ POST /api/works/{workId}/versions/{versionId}/fork
 POST /api/works/{workId}/versions/{versionId}/preview-ticket
 POST /api/works/{workId}/versions/{versionId}/publish
 POST /api/works/{workId}/versions/{versionId}/withdraw
+PUT /api/transfers/ingress/{uploadId}
+PUT /api/transfers/ingress/{uploadId}/parts/{partNo}
 PUT /api/transfers/uploads/{uploadId}
 PUT /api/transfers/uploads/{uploadId}/parts/{partNo}
 PUT /api/works/{workId}/bookmark

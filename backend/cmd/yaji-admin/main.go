@@ -10,6 +10,7 @@
 //	migrate-status   只读迁移状态（不执行迁移、不建表；-json / -require-current）
 //	migrate-plan     只读迁移计划（不执行迁移；列出已应用/待应用/校验和/预计语句）
 //	cleanup          数据保留清理（默认 dry-run；-execute 才删除）
+//	cleanup-uploads  远程 MCP 上传生命周期清退：过期会话/消费回执/PUT 授权/暂存台账
 package main
 
 import (
@@ -62,9 +63,9 @@ func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 
 	switch action {
-	case "bootstrap", "status", "migrate-status", "migrate-plan", "cleanup", "verify-storage":
+	case "bootstrap", "status", "migrate-status", "migrate-plan", "cleanup", "cleanup-uploads", "verify-storage":
 	default:
-		fmt.Fprintf(os.Stderr, "未知子命令 %q；可用 bootstrap、status、migrate-status、migrate-plan、cleanup、verify-storage\n", action)
+		fmt.Fprintf(os.Stderr, "未知子命令 %q；可用 bootstrap、status、migrate-status、migrate-plan、cleanup、cleanup-uploads、verify-storage\n", action)
 		os.Exit(2)
 	}
 
@@ -79,7 +80,7 @@ func main() {
 		if timeout > 0 {
 			ctxTimeout = timeout + time.Minute
 		}
-	} else if action == "cleanup" {
+	} else if action == "cleanup" || action == "cleanup-uploads" {
 		ctxTimeout = 5 * time.Minute
 	} else if action == "verify-storage" {
 		ctxTimeout = 10 * time.Minute
@@ -135,6 +136,20 @@ func main() {
 		}
 		if !report.ok() {
 			logger.Error("存储核对发现问题", "failures", len(report.Failures), "missingBlobRows", len(report.MissingBlobRows), "refCountZero", len(report.RefCountZero))
+			os.Exit(1)
+		}
+	case "cleanup-uploads":
+		var blob storage.Store
+		if *execute {
+			s3store, err := storage.NewS3(ctx, cfg.S3Endpoint, cfg.S3AccessKey, cfg.S3SecretKey, cfg.S3Bucket, cfg.S3Region)
+			if err != nil {
+				logger.Error("对象存储不可用，无法执行上传清理", "error", err)
+				os.Exit(1)
+			}
+			blob = s3store
+		}
+		if err := runCleanupUploads(ctx, store, blob, *execute, *uploadGrace, *limit, *jsonOut); err != nil {
+			logger.Error("上传生命周期清理失败", "error", err)
 			os.Exit(1)
 		}
 	case "cleanup":

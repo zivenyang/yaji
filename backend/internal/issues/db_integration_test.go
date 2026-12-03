@@ -25,6 +25,7 @@ import (
 	"yaji/internal/db"
 	"yaji/internal/ids"
 	"yaji/internal/issues"
+	"yaji/internal/notifications"
 )
 
 var (
@@ -589,6 +590,10 @@ type notificationRow struct {
 
 func notificationsFor(t *testing.T, store *db.Store, userID, notifyType string) []notificationRow {
 	t.Helper()
+	// 候选起通知走事务性待投递：读取前先派发已登记事件。
+	if _, _, err := notifications.Dispatch(context.Background(), store, 200); err != nil {
+		t.Fatalf("投递待处理通知失败: %v", err)
+	}
 	rows, err := db.All[notificationRow](context.Background(), store,
 		`select type, dedupe_key, payload from notifications
 		 where user_id=$1 and type=$2 order by created_at asc, id asc`, userID, notifyType)

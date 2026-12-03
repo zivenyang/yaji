@@ -1,0 +1,58 @@
+{
+ "reconstructed": true,
+ "reason": "Codex admin phase 1 completed all governance steps; the final model turn stalled before writing the summary file. Facts reconstructed from transcript/DB.",
+ "client": "Codex CLI 0.173.0",
+ "admin": {
+  "username": "admin",
+  "role": "admin",
+  "userId": "usr_seedadmin"
+ },
+ "workId": "wk_ejai6d4omfaso31gunmg",
+ "slug": "zhou-bao-su-xie-2",
+ "report": {
+  "id": "rpt_t3tl654i8b7spmg0ds9g",
+  "decision": "resolved",
+  "operationId": "op_hjqlsubrrue7lf06sfjg",
+  "repeatDecision": {
+   "code": "report_not_open",
+   "httpStatus": 409,
+   "operationId": "op_7enq2ef2ukfkahnkfmgg"
+  },
+  "noAutoTakedown": {
+   "anonymousPackageHttpAfterDecision": 200
+  }
+ },
+ "issue": {
+  "id": "iss_cjcjn5qovql0vdc225fg",
+  "hideThenUnhide": true,
+  "anonymousHiddenDetail": 404,
+  "anonymousRestored": 200
+ },
+ "version": {
+  "versionId": "ver_r9rtmip68h2d2utcl84g",
+  "quarantine": {
+   "actionId": "wma_3oilotq77t1njgc1s780",
+   "auditId": "aud_09liefeloittvti6n4u0",
+   "distHttp": 404
+  },
+  "restore": {
+   "actionId": "wma_ntnc6j5i7idpdtul7ebg",
+   "auditId": "aud_bkgo6abccglmcgfk7320",
+   "distHttp": 200
+  }
+ },
+ "takedown": {
+  "actionId": "wma_uek5r5c3ovff7iqncvjg",
+  "auditId": "aud_t5g4pv8oihvcoicmkf10",
+  "operationId": "op_heldvllschjufp8biehg",
+  "publicHttp": 410
+ },
+ "overview": {
+  "activeMembers": 3,
+  "openAppeals": 1,
+  "openReports": 2,
+  "quarantinedVersions": 0,
+  "failedJobs": 0
+ },
+ "evidence": "evidence/codex/admin1.sanitized.jsonl"
+}

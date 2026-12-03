@@ -98,6 +98,8 @@ GET /api/registry/packages/{owner}/{slug}/{version}/files/{path}
 
 ### 6.2 缓存与下架
 
+> 远程 MCP 候选已实现[分发撤销规则](verification/agent-cc-codex-2026-12-03/ROOT-CAUSE-AND-FIX-PLAN.md#21-公开下载固定版-dist-是默认路径p1-1)：镜像区分源站明确拒绝与不可达，拒绝按作品/字节/精确版本持久化并优先于缓存清理；已缓存的 manifest/dist/files 在拒绝后不得回退，恢复只认拒绝之后的精确版允许结果。离线复制仍不视为实时撤销，缓存窗口内/已下载副本不能即时收回。
+
 | 内容 | 缓存 |
 |---|---|
 | packument | 30–60 秒，必须 revalidate |

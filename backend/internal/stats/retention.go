@@ -262,6 +262,10 @@ func cleanupNotifications(ctx context.Context, store *db.Store, opts RetentionOp
 		return fmt.Errorf("删除过期通知失败: %w", err)
 	}
 	res.Deleted = tag.RowsAffected()
+	// 已投递的事务性通知待投递行不再需要保留；未投递/失败行不在此删除。
+	if _, err := tx.Exec(ctx, `delete from notification_outbox where status='sent' and sent_at < $1`, cutoff); err != nil {
+		return fmt.Errorf("删除已投递通知台账失败: %w", err)
+	}
 	res.Selected = res.Deleted
 	if err := tx.QueryRow(ctx, `select count(*) from notifications where `+cond, cutoff).Scan(&res.Remaining); err != nil {
 		return fmt.Errorf("统计剩余通知失败: %w", err)
@@ -424,6 +428,21 @@ func deleteUploadObjects(ctx context.Context, store *db.Store, blob storage.Stor
 			continue
 		}
 		if err := blob.Delete(ctx, p.StorageKey); err != nil && !errors.Is(err, storage.ErrNotFound) {
+			return err
+		}
+	}
+	// 远程 MCP 新模式槽位对象（0017 upload_slots）与旧分片同样必须删除，避免孤儿字节。
+	slots, err := db.All[struct {
+		StorageKey string `db:"storage_key"`
+	}](ctx, store, `select storage_key from upload_slots where upload_id=$1`, uploadID)
+	if err != nil {
+		return err
+	}
+	for _, s := range slots {
+		if s.StorageKey == "" {
+			continue
+		}
+		if err := blob.Delete(ctx, s.StorageKey); err != nil && !errors.Is(err, storage.ErrNotFound) {
 			return err
 		}
 	}

@@ -15,13 +15,14 @@ import (
 	"yaji/internal/notifications"
 )
 
-// emit 发送一条通知；失败只记日志（不改变业务结果）。
+// emit 先把通知登记到事务性待投递表，再尽力立即投递；失败只记日志
+// （不改变业务结果），后台 dispatcher 会按退避重试。
 func (s *Service) emit(ctx context.Context, event notifications.Event) {
 	if event.UserID == "" {
 		return
 	}
-	if err := notifications.Emit(ctx, s.Store, event); err != nil {
-		s.log().Error("发送 Issue 通知失败", "type", event.Type, "userId", event.UserID, "error", err)
+	if err := notifications.Enqueue(ctx, s.Store, event); err != nil {
+		s.log().Error("登记 Issue 通知失败", "type", event.Type, "userId", event.UserID, "error", err)
 	}
 }
 
@@ -110,20 +111,43 @@ func (s *Service) notifyIssueCommented(ctx context.Context, issue *Issue, commen
 	}
 }
 
-// notifyIssueClosed：issue_closed → Issue 作者 + 指派人，排除操作者。
-func (s *Service) notifyIssueClosed(ctx context.Context, issue *Issue, closedAtUnixNano int64, actorID, actorDisplayName string) {
+// issueClosedEvents 构造 issue.closed 通知事件：作者与指派人（排除操作者），
+// dedupe 以关闭时间定位。
+func issueClosedEvents(issue *Issue, closedAtUnixNano int64, actorID, actorDisplayName string) []notifications.Event {
 	payload := issueNotifyPayload(issue, actorDisplayName)
 	if issue.StateReason != nil {
 		payload["stateReason"] = *issue.StateReason
 	}
+	events := make([]notifications.Event, 0, 2)
 	for _, target := range issueActorTargets(issue, actorID) {
-		s.emit(ctx, notifications.Event{
+		events = append(events, notifications.Event{
 			UserID: target, Type: notifications.TypeIssueClosed,
 			WorkID: notifyStrPtr(issue.WorkID), IssueID: notifyStrPtr(issue.ID), ActorID: notifyStrPtr(actorID),
 			Payload:   payload,
 			DedupeKey: "issue_closed:" + issue.ID + ":" + strconv.FormatInt(closedAtUnixNano, 10),
 		})
 	}
+	return events
+}
+
+// notifyIssueClosed：提交后登记并尽力投递。
+func (s *Service) notifyIssueClosed(ctx context.Context, issue *Issue, closedAtUnixNano int64, actorID, actorDisplayName string) {
+	for _, event := range issueClosedEvents(issue, closedAtUnixNano, actorID, actorDisplayName) {
+		s.emit(ctx, event)
+	}
+}
+
+// enqueueIssueClosed：在调用方事务内登记 issue.closed 通知（与业务终态同事务）。
+func (s *Service) enqueueIssueClosed(ctx context.Context, issue *Issue, closedAtUnixNano int64, actorID, actorDisplayName string) error {
+	for _, event := range issueClosedEvents(issue, closedAtUnixNano, actorID, actorDisplayName) {
+		if event.UserID == "" {
+			continue
+		}
+		if err := notifications.Enqueue(ctx, s.Store, event); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // notifyIssueAssigned：issue_assigned → 新被指派人，排除操作者。

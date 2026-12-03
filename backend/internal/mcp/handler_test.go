@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +20,13 @@ func (fakeBackend) Tools() []Tool {
 		{Name: "yaji_whoami", Description: "who", Scope: auth.ScopeRead, InputSchema: map[string]any{"type": "object"}},
 		{Name: "yaji_create_work", Description: "create", Scope: auth.ScopePublish, InputSchema: map[string]any{"type": "object"}},
 	}
+}
+
+func (fakeBackend) ToolAccess(ctx context.Context, actor *auth.Actor, tool *Tool) Access {
+	if actor.HasScope(tool.Scope) {
+		return Access{Visible: true, Allowed: true}
+	}
+	return Access{Allowed: true, Requestable: tool.Scope != auth.ScopeAdmin, Reason: "缺少作用域"}
 }
 
 func (fakeBackend) CallTool(r *http.Request, actor *auth.Actor, name string, args json.RawMessage, idem string) (map[string]any, *ToolError) {
@@ -54,8 +62,9 @@ func TestMCPLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resp.StatusCode != 401 || !strings.Contains(resp.Header.Get("WWW-Authenticate"), "resource_metadata") {
-		t.Fatalf("期望 401+resource_metadata，实际 %d %q", resp.StatusCode, resp.Header.Get("WWW-Authenticate"))
+	if resp.StatusCode != 401 || !strings.Contains(resp.Header.Get("WWW-Authenticate"), "resource_metadata") ||
+		!strings.Contains(resp.Header.Get("WWW-Authenticate"), "/.well-known/oauth-protected-resource/mcp") {
+		t.Fatalf("期望 401+ MCP resource_metadata，实际 %d %q", resp.StatusCode, resp.Header.Get("WWW-Authenticate"))
 	}
 	resp.Body.Close()
 
@@ -155,6 +164,16 @@ func (adminProbeBackend) Tools() []Tool {
 	}
 }
 
+func (adminProbeBackend) ToolAccess(ctx context.Context, actor *auth.Actor, tool *Tool) Access {
+	if !actor.IsAdmin() {
+		return Access{Reason: "需要管理员角色；重新授权不会改变结果"}
+	}
+	if !actor.HasScope(tool.Scope) {
+		return Access{Allowed: true, Requestable: false, Reason: "缺少作用域"}
+	}
+	return Access{Visible: true, Allowed: true}
+}
+
 func (adminProbeBackend) CallTool(r *http.Request, actor *auth.Actor, name string, args json.RawMessage, idem string) (map[string]any, *ToolError) {
 	return map[string]any{"status": "ok"}, nil
 }
@@ -190,8 +209,17 @@ func TestMCPAdminToolRequiresRoleAndScope(t *testing.T) {
 		resp.Body.Close()
 		return resp, out
 	}
-	if resp, out := post(makeHandler("member")); resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("member + admin scope 必须 403，实际 %d %v", resp.StatusCode, out)
+	// 角色拒绝是已认证工具调用的业务拒绝：HTTP 200 + isError=true，不发 OAuth challenge。
+	memberResp, memberOut := post(makeHandler("member"))
+	if memberResp.StatusCode != http.StatusOK {
+		t.Fatalf("member 调 admin 工具应为业务拒绝（200），实际 %d", memberResp.StatusCode)
+	}
+	if memberResp.Header.Get("WWW-Authenticate") != "" {
+		t.Fatalf("角色拒绝不得发 OAuth challenge: %q", memberResp.Header.Get("WWW-Authenticate"))
+	}
+	memberResult, _ := memberOut["result"].(map[string]any)
+	if memberResult == nil || memberResult["isError"] != true {
+		t.Fatalf("member 调 admin 工具应 isError=true: %v", memberOut)
 	}
 	if resp, out := post(makeHandler("admin")); resp.StatusCode != http.StatusOK || out["result"] == nil {
 		t.Fatalf("admin + admin scope 应允许，实际 %d %v", resp.StatusCode, out)

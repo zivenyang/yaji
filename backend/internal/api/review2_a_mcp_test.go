@@ -13,8 +13,8 @@ func TestA04MCPAppealRejectAudit(t *testing.T) {
 	e := getEnv(t)
 	fx := setupRegistrySecurityFixture(t, e, "A-04 申诉驳回审计")
 	const cb = "http://127.0.0.1:53682/callback"
-	ownerToken, _, _ := oauthFlowScope(t, fx.owner, cb, "yaji:read yaji:publish")
-	adminToken, _, _ := oauthFlowScope(t, fx.admin, cb, "yaji:read yaji:admin")
+	ownerToken, _, _ := oauthFlowMCP(t, fx.owner, cb, "yaji:read yaji:publish")
+	adminToken, _, _ := oauthFlowMCP(t, fx.admin, cb, "yaji:read yaji:admin")
 
 	td := fx.admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+fx.workID+"/takedown",
 		map[string]any{"category": "security", "internalReason": "A-04 驳回审计测试"})
@@ -79,7 +79,7 @@ func TestA06MCPApprovalToolsDisabledInAutoMode(t *testing.T) {
 	admin := e.register(t, "A-06 自动模式管理员")
 	e.promoteAdmin(t, admin)
 	const cb = "http://127.0.0.1:53682/callback"
-	adminToken, _, _ := oauthFlowScope(t, admin, cb, "yaji:read yaji:admin")
+	adminToken, _, _ := oauthFlowMCP(t, admin, cb, "yaji:read yaji:admin")
 	for _, tc := range []struct {
 		tool string
 		args map[string]any
@@ -119,7 +119,7 @@ func TestA07HTTPAndMCPOwnTerminalReplay(t *testing.T) {
 
 	// MCP：撤回版本自身终态重放 → 返回首次结果且不新增审计（独立作品，避免归档态影响发版）。
 	fxW := setupRegistrySecurityFixture(t, e, "A-07 撤回重放")
-	ownerWToken, _, _ := oauthFlowScope(t, fxW.owner, cb, "yaji:read yaji:publish")
+	ownerWToken, _, _ := oauthFlowMCP(t, fxW.owner, cb, "yaji:read yaji:publish")
 	v := fxW.owner.createVersion(fxW.workID, "v1.2.0", "index.html", htmlDoc("A-07 撤回版本"))
 	vID, _ := v["id"].(string)
 	fxW.owner.confirmVersionLegal(fxW.workID, vID)
@@ -151,7 +151,7 @@ func TestA07HTTPAndMCPOwnTerminalReplay(t *testing.T) {
 
 	// MCP：归档自身终态重放（使用新作品，避免上一个已归档影响）。
 	fx2 := setupRegistrySecurityFixture(t, e, "A-07 MCP 归档重放")
-	owner2Token, _, _ := oauthFlowScope(t, fx2.owner, cb, "yaji:read yaji:publish")
+	owner2Token, _, _ := oauthFlowMCP(t, fx2.owner, cb, "yaji:read yaji:publish")
 	bad, a1 := mcpCallTool(t, e.origin, owner2Token, "yaji_archive_work", map[string]any{
 		"workId": fx2.workID,
 	}, "a07-mcp-archive-1")

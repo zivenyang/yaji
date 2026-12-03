@@ -34,6 +34,8 @@ bash scripts/backup.sh --env yaji.env --out /srv/yaji-backup/2026-12-02 --projec
 
 ## 3. 恢复（P0-01 整改后）
 
+> 下文是现行恢复脚本的核对口径，不是生产流量切换许可。远程 MCP 候选的[恢复门槛](verification/agent-cc-codex-2026-12-03/ROOT-CAUSE-AND-FIX-PLAN.md#31-迁移停用回滚与恢复)另要求隔离阶段恢复数据、切流前撤销陈旧凭据并核对备份后的治理决定；随候选脚本交付后再更新调用方式。换 `YAJI_SESSION_SECRET` 不会注销已存库、按 token 哈希查询的 Web 会话和 OAuth token。
+
 ```sh
 bash scripts/restore.sh --env yaji-restore.env --backup /srv/yaji-backup/2026-12-02 \
   --project yaji-restore-<ts> --owner-cookie-file /run/secrets/yaji-owner-cookie
@@ -131,7 +133,7 @@ dist/manifest 的 draft/历史版本，`publicImpact` 按“公开且已发布�
 ## 4. 密钥与配置的独立保管（恢复时重新注入）
 
 - `YAJI_DB_PASSWORD`、`YAJI_S3_ACCESS_KEY`、`YAJI_S3_SECRET_KEY`；
-- `YAJI_SESSION_SECRET`（更换会使旧会话/OAuth state 失效）；
+- `YAJI_SESSION_SECRET`（轮换使签名的 OAuth state 失效，不撤销数据库中的会话、授权码或 OAuth token）；
 - LDAP 服务账号 DN/密码、Git 服务账号（如导入需要）；
 - 内网 CA 私钥与反向代理 TLS 证书私钥；
 - 首次管理员密码（仅初始化使用）。
@@ -157,5 +159,13 @@ dist/manifest 的 draft/历史版本，`publicImpact` 按“公开且已发布�
 
 - 文件级卷快照绑定 Docker 卷；非 Docker 存储需改用对象存储级复制并重新验收。
 - 不保证与外部 Gitea/LDAP 状态一致；不包含源 Gitea 仓库历史。
-- 恢复后旧下载/预览票据在过期前可能仍有效（票据行随备份恢复）；需要时吊销会话并等待 TTL，或用 `yaji-admin cleanup` 清理过期票据。
+- 票据行随备份恢复，部分旧下载/预览票据在过期前可能仍有效。`yaji-admin cleanup` 只处理过期项，不能作为即时撤销证明；切流单独核对恢复前的票据已失效或已明确撤销。
 - `verify-storage` 默认不限制版本数（全量清单）；`--object-limit` 仅限制对象读取预算并显式报告预算耗尽；GA 验收建议 0（不限）或记录覆盖范围。
+
+## 8. 远程 MCP 候选恢复补充（0017）
+
+- 备份包含 `oauth_tokens.resource`、`oauth_codes.resource`、`uploads`（mode/completion/consumption/state 期限）、`upload_slots`、`upload_grants`、`upload_orphan_objects`。恢复后这些状态与快照一致，但**授权资格不得随快照倒退**。
+- 切流前在恢复实例执行（或由恢复脚本受控完成）：撤销全部 OAuth access/refresh、未消费授权码、Web 会话、下载/预览票据、未完成上传和未消费 PUT 授权；保留操作/审计/已提交版本历史。`yaji-admin cleanup` 只处理过期项，不能替代即时撤销。
+- 撤销清单建议以“按数据库状态批量置 revoked/consumed”实现，并在新实例用新登录凭据做正、负控：旧 Bearer/Cookie/票据/PUT 授权均失败，新凭据可正常读、上传、发布。
+- 从独立保留的变更/审计记录复核快照之后的停用、角色/注册权限收窄、下架/转私/关下载/隔离/撤回及审批撤销；无法核实的对象或范围保持关闭，不开放匿名分发或镜像同步。
+- 恢复核对完成前不得把 `verify-storage`/`verify-restore` 的 PASS 当成切流许可；证据必须绑定恢复实例的 head=17 与候选镜像。

@@ -1323,10 +1323,18 @@ func (s *Server) handleOperation(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, s.notFound())
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, model.OperationView{
-		ID: op.ID, Action: op.Action, ActorID: op.ActorID, TargetType: op.TargetType, TargetID: op.TargetID,
-		Status: op.Status, Result: op.Result, Error: op.Error, CreatedAt: op.CreatedAt, UpdatedAt: op.UpdatedAt,
-	})
+	result, errJSON, redacted := s.projectOperationForViewer(r.Context(), actor, op)
+	view := model.OperationView{
+		ID: op.ID, Action: op.Action, Status: op.Status,
+		Result: result, Error: errJSON, CreatedAt: op.CreatedAt, UpdatedAt: op.UpdatedAt, Redacted: redacted,
+	}
+	if !redacted {
+		// 不能披露时连目标引用也不返回；操作 ID 仍保留给有权查询者。
+		view.ActorID = op.ActorID
+		view.TargetType = op.TargetType
+		view.TargetID = op.TargetID
+	}
+	httpx.WriteJSON(w, http.StatusOK, view)
 }
 
 func (s *Server) handleJobs(w http.ResponseWriter, r *http.Request) {

@@ -129,6 +129,21 @@ type Config struct {
 	UploadTTL   time.Duration
 	ApprovalTTL time.Duration
 	GitTimeout  time.Duration
+
+	// 远程 MCP 候选：OAuth resource 与工具/上传开关。
+	// MCPResource 是 <PublicOrigin>/mcp 的 canonical resource；MCPAllowedOrigins 是
+	// 允许出现在 /mcp Origin 头中的可信 origin（默认仅 PublicOrigin）。
+	MCPResource       string
+	MCPAllowedOrigins []string
+	// UploadPutGrantEnabled 默认 false：关闭时新模式不创建、不签发、不接收字节、
+	// 不完成、不消费；旧 Web/Agent 上传模式不受影响。
+	UploadPutGrantEnabled bool
+	// UploadGrantTTL 是 PUT 授权默认有效期，且不超过上传会话与签发 token 剩余有效期。
+	UploadGrantTTL time.Duration
+	// UploadStateTTL 是完成/消费终态回执索引的保留期限（不缩短既有操作/幂等语义）。
+	UploadStateTTL time.Duration
+	// UploadMaxActiveBytesPerOwner 是同一账号有效上传会话声明字节的原子预算。
+	UploadMaxActiveBytesPerOwner int64
 }
 
 func env(get func(string) string, key, def string) string {
@@ -247,6 +262,11 @@ func fromGetter(get func(string) string) (*Config, error) {
 		UploadTTL:                        time.Hour,
 		ApprovalTTL:                      24 * time.Hour,
 		GitTimeout:                       90 * time.Second,
+		MCPAllowedOrigins:                splitCSV(get("YAJI_MCP_ALLOWED_ORIGINS")),
+		UploadPutGrantEnabled:            envBool(get, "YAJI_UPLOAD_PUT_GRANT_ENABLED", false),
+		UploadGrantTTL:                   envDuration(get, "YAJI_UPLOAD_GRANT_TTL", 5*time.Minute),
+		UploadStateTTL:                   envDuration(get, "YAJI_UPLOAD_STATE_TTL", 24*time.Hour),
+		UploadMaxActiveBytesPerOwner:     int64(envInt(get, "YAJI_UPLOAD_MAX_ACTIVE_BYTES_PER_OWNER", 256<<20)),
 	}
 	for _, h := range strings.Split(get("YAJI_GIT_ALLOWED_HOSTS"), ",") {
 		h = strings.TrimSpace(strings.ToLower(h))
@@ -256,6 +276,48 @@ func fromGetter(get func(string) string) (*Config, error) {
 	}
 	cfg.PublicOrigin = strings.TrimRight(cfg.PublicOrigin, "/")
 	cfg.PreviewBaseURL = strings.TrimRight(cfg.PreviewBaseURL, "/")
+	// MCP canonical resource 由受信配置确定，不从 Host/转发头推导。
+	cfg.MCPResource = cfg.PublicOrigin + "/mcp"
+	normalizedOrigins := make([]string, 0, len(cfg.MCPAllowedOrigins)+1)
+	for _, raw := range append([]string{cfg.PublicOrigin}, cfg.MCPAllowedOrigins...) {
+		origin := strings.TrimRight(strings.TrimSpace(raw), "/")
+		if origin == "" {
+			continue
+		}
+		u, err := url.Parse(origin)
+		if err != nil || u.Scheme == "" || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+			return nil, fmt.Errorf("MCP allowed origin 必须是纯 origin（scheme://host[:port]），当前为 %q", raw)
+		}
+		if u.Scheme != "https" {
+			host := strings.ToLower(u.Hostname())
+			if !(u.Scheme == "http" && (host == "localhost" || host == "127.0.0.1" || host == "::1" || strings.HasPrefix(host, "127."))) {
+				return nil, fmt.Errorf("MCP allowed origin 只允许 https 或隔离 loopback http，当前为 %q", raw)
+			}
+		}
+		seen := false
+		for _, existing := range normalizedOrigins {
+			if existing == origin {
+				seen = true
+				break
+			}
+		}
+		if !seen {
+			normalizedOrigins = append(normalizedOrigins, origin)
+		}
+	}
+	cfg.MCPAllowedOrigins = normalizedOrigins
+	if cfg.UploadGrantTTL < time.Minute {
+		cfg.UploadGrantTTL = time.Minute
+	}
+	if cfg.UploadGrantTTL > time.Hour {
+		cfg.UploadGrantTTL = time.Hour
+	}
+	if cfg.UploadMaxActiveBytesPerOwner < 100<<20 {
+		cfg.UploadMaxActiveBytesPerOwner = 100 << 20
+	}
+	if cfg.UploadMaxActiveBytesPerOwner > 1<<30 {
+		cfg.UploadMaxActiveBytesPerOwner = 1 << 30
+	}
 	frameAncestors, err := parseFrameAncestors(strings.TrimSpace(get("YAJI_PREVIEW_FRAME_ANCESTORS")), cfg.PublicOrigin)
 	if err != nil {
 		return nil, err

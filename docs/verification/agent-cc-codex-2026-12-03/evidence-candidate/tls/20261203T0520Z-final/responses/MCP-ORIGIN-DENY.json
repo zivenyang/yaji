@@ -1,0 +1,17 @@
+{
+  "id": "MCP-ORIGIN-DENY",
+  "label": "POST /mcp with untrusted Origin",
+  "method": "POST",
+  "path": "/mcp",
+  "status": 403,
+  "headers": {
+    "server": "nginx",
+    "content-type": "application/json; charset=utf-8",
+    "content-length": "92",
+    "cache-control": "no-store",
+    "x-yaji-tls-frontend": "1",
+    "x-yaji-tls-edge": "1"
+  },
+  "body": "{\"error\":{\"code\":\"origin_not_allowed\",\"message\":\"Origin 不在本实例 MCP 允许列表\"}}\n",
+  "bodyTruncated": false
+}

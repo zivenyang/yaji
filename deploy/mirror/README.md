@@ -58,6 +58,8 @@ curl -sS -X POST http://127.0.0.1:18090/api/mirror/purge \
 
 ## 运维要点
 
+> **候选（2026-12-03）已实现撤销门禁：** 源站明确拒绝（packument 404/410、精确版 manifest 404/410、匿名字节 `403 download_disabled`）优先于缓存清理持久化；拒绝后不回退缓存/旧字节，重启后仍生效；恢复只认拒绝之后对该精确版本的权威允许结果。普通网关 403/5xx/超时仍按不可用处理，只有无已知拒绝时才按 `STALE_MAX` 离线续供；`sync` 离线模式仍不承诺严格撤销 SLA。发布时须核对镜像构建、缓存窗口与回源状态，不能只升级源站。
+
 - 缓存目录为文件系统 + JSON 索引（原子写）；命名卷 `yaji-mirror` 持久化，
   删除卷会丢失缓存（不影响源站）。
 - `sync` 模式启动时先做一轮有界同步（失败不阻断 HTTP 就绪，后台按
@@ -66,3 +68,5 @@ curl -sS -X POST http://127.0.0.1:18090/api/mirror/purge \
   响应体大小受 `YAJI_MIRROR_MAX_BYTES` 限制。
 - dist/files 逐字节校验 SHA-256；缓存损坏会删除条目并返回 502
   `mirror_integrity_error`，不会返回坏字节。
+- 撤销判定持久化在缓存目录的 `distribution-decisions.json`（原子写）；文件损坏时镜像 fail-closed，不带未知撤销状态继续服务。拒绝按作品/字节/精确版本三级记录；`403 download_disabled` 停该作品所有已缓存版本字节但保留仍公开的 packument。
+- 回源提交带清理代次与判定代次比较：较早的在途响应不能复活较新的拒绝；清理失败不解除拒绝。`sync` 每轮对上一轮可服务的版本用条件 manifest 复核，按版本记进度；部分成功不刷新全量窗口。恢复逐版确认，不因 packument 200 或 SHA 相同批量恢复。

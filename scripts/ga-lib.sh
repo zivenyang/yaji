@@ -698,13 +698,17 @@ YAML
   local app_port; app_port="$(ga_free_port)"
   local preview_port; preview_port="$(ga_free_port)"
   [[ "$app_port" != "$preview_port" ]] || preview_port="$(ga_free_port)"
+  # 默认 canonical origin 仍是宿主机调试直连地址；TLS 隔离验收可通过
+  # GA_STACK_PUBLIC_ORIGIN 把 canonical origin 指向受控 TLS 入口（默认行为不变）。
+  local public_origin="${GA_STACK_PUBLIC_ORIGIN:-http://127.0.0.1:$app_port}"
+  public_origin="${public_origin%/}"
   local web_dist=""
   [[ -f "$GA_ROOT/web/dist/index.html" ]] && web_dist="$GA_ROOT/web/dist"
   local jlog="$stack_dir/yajid.log"
-  ga_say "启动隔离 yajid（app=127.0.0.1:$app_port preview=127.0.0.1:$preview_port instance=${inst}）"
+  ga_say "启动隔离 yajid（app=127.0.0.1:$app_port preview=127.0.0.1:$preview_port publicOrigin=$public_origin instance=${inst}）"
   env YAJI_ADDR="127.0.0.1:$app_port" \
       YAJI_PREVIEW_ADDR="127.0.0.1:$preview_port" \
-      YAJI_PUBLIC_ORIGIN="http://127.0.0.1:$app_port" \
+      YAJI_PUBLIC_ORIGIN="$public_origin" \
       YAJI_PREVIEW_BASE_URL="http://127.0.0.1:$preview_port" \
       YAJI_DATABASE_URL="$pg_url" \
       YAJI_S3_ENDPOINT="$s3_url" YAJI_S3_ACCESS_KEY="$s3_ak" YAJI_S3_SECRET_KEY="$s3_sk" \
@@ -714,6 +718,11 @@ YAML
       YAJI_DEV_SEED=1 YAJI_DEV_PASSWORD="$devpass" \
       YAJI_ANALYTICS_ENABLED=true \
       YAJI_RATE_LIMIT_ENABLED=true \
+      YAJI_UPLOAD_PUT_GRANT_ENABLED="${YAJI_UPLOAD_PUT_GRANT_ENABLED:-false}" \
+      YAJI_UPLOAD_GRANT_TTL="${YAJI_UPLOAD_GRANT_TTL:-5m}" \
+      YAJI_UPLOAD_STATE_TTL="${YAJI_UPLOAD_STATE_TTL:-24h}" \
+      YAJI_UPLOAD_MAX_ACTIVE_BYTES_PER_OWNER="${YAJI_UPLOAD_MAX_ACTIVE_BYTES_PER_OWNER:-268435456}" \
+      YAJI_MCP_ALLOWED_ORIGINS="${YAJI_MCP_ALLOWED_ORIGINS:-}" \
       ${web_dist:+YAJI_WEB_DIST="$web_dist"} \
       "$stack_dir/bin/yajid" >"$jlog" 2>&1 &
   local pid=$!
@@ -761,6 +770,7 @@ PY
     echo "GA_APP_PORT=$app_port"
     echo "GA_PREVIEW_PORT=$preview_port"
     echo "GA_BASE_URL=http://127.0.0.1:$app_port"
+    echo "GA_PUBLIC_ORIGIN=$public_origin"
     echo "GA_PREVIEW_BASE_URL=http://127.0.0.1:$preview_port"
     echo "GA_INSTANCE_ID=$inst"
     echo "GA_DATABASE_URL=$pg_url"

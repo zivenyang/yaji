@@ -12,12 +12,10 @@ import (
 	"syscall"
 	"time"
 
-	"yaji/internal/api"
+	"yaji/internal/app"
 	"yaji/internal/config"
 	"yaji/internal/db"
-	"yaji/internal/httpx"
-	"yaji/internal/mcp"
-	"yaji/internal/oauth"
+	"yaji/internal/notifications"
 	"yaji/internal/preview"
 	"yaji/internal/seed"
 	"yaji/internal/stats"
@@ -71,7 +69,9 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 			"versionsCreated", sum.VersionsCreated, "skipped", sum.Skipped)
 	}
 
-	apiSrv := api.New(cfg, store, blob)
+	// 生产与集成共用同一公开入口装配（/mcp、/oauth、/.well-known、/api）。
+	application := app.Build(cfg, store, blob, logger)
+
 	// P3 统计 worker：默认随主站启动；失败只写 analytics_job_state/日志，不阻断主业务。
 	analyticsWorker := &stats.Worker{
 		Store: store, Logger: logger,
@@ -87,38 +87,14 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 		},
 	}
 	analyticsWorker.Start(ctx)
-	oauthSrv := oauth.New(cfg, store)
-	if cfg.RateLimitEnabled {
-		// OAuth 动态注册/授权登录/token 兑换的实例级入口预算（单实例进程内）。
-		oauthSrv.SetRateLimiter(httpx.NewRateLimiter(cfg.RateLimitOAuthPerMin))
-	}
-	if apiSrv.LDAP != nil {
-		// 授权页提供目录账号登录；与主站登录共用同一套开户/禁用规则。
-		oauthSrv.SetDirectoryLogin(apiSrv.DirectoryLogin)
-	}
-	var mcpLimiter *httpx.RateLimiter
-	if cfg.RateLimitEnabled {
-		mcpLimiter = httpx.NewRateLimiter(cfg.RateLimitMCPPerMin)
-	}
-	mcpHandler := &mcp.Handler{
-		Backend:      apiSrv,
-		Origin:       cfg.PublicOrigin,
-		Logger:       logger,
-		RateLimiter:  mcpLimiter,
-		Authenticate: api.MCPAuthenticator(apiSrv.Auth),
-	}
-	root := http.NewServeMux()
-	root.Handle("/mcp", api.MCPRequestRateLimit(cfg, mcpHandler))
-	root.Handle("/oauth/", oauthSrv.Handler())
-	root.Handle("/.well-known/oauth-authorization-server", oauthSrv.Handler())
-	root.Handle("/.well-known/oauth-protected-resource", oauthSrv.Handler())
-	root.Handle("/", apiSrv.Handler())
+	// 事务性通知待投递：Issue resolve 等在业务事务内登记，后台按退避重试。
+	go notifications.DispatchEvery(ctx, store, 5*time.Second)
 
 	// 主站全局安全响应头覆盖 /api、/healthz、/mcp、/oauth 与 SPA；
 	// nginx 直接提供的 SPA HTML 需在 nginx 层重复配置（docs/security-baseline.md）。
 	mainHTTP := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           api.SecurityHeaders(cfg, root),
+		Handler:           application.Root,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      120 * time.Second,

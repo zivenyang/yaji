@@ -291,8 +291,8 @@ func TestP3AnalyticsHTTPAndMCP(t *testing.T) {
 	_ = sourceVersion
 
 	// MCP：owner 账户统计与 HTTP 同数字；非 owner 作品统计返回业务错误。
-	ownerToken, _, _ := oauthFlowScope(t, owner, "http://127.0.0.1/p3-mcp", "yaji:read")
-	otherToken, _, _ := oauthFlowScope(t, other, "http://127.0.0.1/p3-mcp-other", "yaji:read")
+	ownerToken, _, _ := oauthFlowMCP(t, owner, "http://127.0.0.1/p3-mcp", "yaji:read")
+	otherToken, _, _ := oauthFlowMCP(t, other, "http://127.0.0.1/p3-mcp-other", "yaji:read")
 	socialToken, _, _ := oauthFlowScope(t, owner, "http://127.0.0.1/p3-social", "yaji:social")
 	for _, p := range []string{"/api/me/analytics", "/api/works/" + publicWork + "/analytics", "/api/works/" + publicWork + "/analytics/export.csv"} {
 		status, _, _ := anon.do(http.MethodGet, p, nil, "", map[string]string{"Authorization": "Bearer " + socialToken})

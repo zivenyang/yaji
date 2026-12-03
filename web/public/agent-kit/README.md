@@ -32,13 +32,17 @@ codex mcp list --json
 
 让 Agent 先调用 `yaji_whoami`，然后用 `yaji_search_works` 找作品。不要从别处复制作品 ID 或伪造运行结果；固定版以版本 ID/摘要为准。
 
-核心路径：发现固定版 → 认证下载 → 核对 SHA-256 → 实际运行 → 提交反馈 → 维护者接手修复 → 上传/发版/写证据 → 关联关闭 → 使用者复核。
+核心路径：发现固定版 → 匿名下载固定版 dist → 核对 SHA-256 → 实际运行 → 提交反馈 → 维护者接手修复 → 上传（新模式 put_grant）/发版/写证据 → `yaji_manage_issue(action="resolve")` 关联关闭 → 使用者复核。
+
+- **公开下载：** 默认用 `yaji_resolve_package` 返回的 `object.download = {status:"available", url, sha256, size}`，匿名 GET 并校验 SHA/size；`yaji_create_download_ticket` 只用于需要登录能力的旧路径。
+- **上传：** 实例开启新模式时，`yaji_create_upload(transferMode="put_grant")` → `yaji_issue_upload_grant` → 由 Agent 自己的 Bash/HTTP 带 `X-Yaji-Transfer-Token` PUT 到 `/api/transfers/ingress/...` → `yaji_complete_upload` → `yaji_create_version`。短时 PUT 凭据不是 OAuth token，不要持久化/写入证据；`put_grant_disabled` 时明确报告，不要静默换外部适配器。
+- **Issue 修复：** `yaji_manage_issue(action="resolve", workId, number, fixedVersionId)` 一次原子关闭为 completed 并关联修复版。
 
 ## 5. 运营统计（P3 起）
 
 统计查询走 MCP 只读工具，scope 仍是 `yaji:read`；不需要 Web 会话。
 
-1. `yaji_whoami` 确认身份；下载票据用 `yaji_create_download_ticket`，返回值是绑定当前授权的 `url` + `sha256`，不是 `downloadId`；不要转发 token。
+1. `yaji_whoami` 确认身份与 `auth.scopes/requestableScopes`；公开安装用 `yaji_resolve_package` 的固定版 download 描述，不要转发任何令牌。
 2. `yaji_get_account_analytics {"range":"30d"}`：返回 `dataThrough`、`lastAggregatedAt`、`totals`、`series`、`works`；账户只含当前用户拥有的作品。
 3. 取 `works[].workId` 调 `yaji_get_work_analytics {"workId":"wk_...","range":"7d"}`：趋势、版本分布、来源 Top10、最近 30 天明细。
 4. 换窗口只传 `range=7d|30d|90d`；缺失日由服务端补零；换范围后重新读取，不要自己补日期或把聚合值当实时。
@@ -54,6 +58,7 @@ codex mcp list --json
 ## 6. GA 契约与限流
 
 - GA 后 HTTP 错误码、MCP 工具名/scope、Registry schema 与包标识冻结；旧工具/旧字段不会保留兼容层。以 `tools/list` 和实例 `/llms.txt` 为准。
+- MCP 与实例 API 是不同 OAuth resource：`/mcp` 使用 `<YAJI_ORIGIN>/mcp`（元数据 `/.well-known/oauth-protected-resource/mcp`），`/api` 使用实例 origin；两类令牌不可互换。正常登录/同意由客户端绑定资源，不要手工复制 token。
 - 单实例有登录/注册、上传、MCP、Registry/统计查询限流；超限返回 `429 rate_limited`，按 `Retry-After` 退避。容量测试不能用默认阈值冒充生产上限。
 - 固定版本必须写精确 SemVer + `dist.sha256`；不要用 `latest`/`next` 作为可复现安装依据。
 - `/healthz` 只用于运维探活，不代表业务权限或某个作品可读。

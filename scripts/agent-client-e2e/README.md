@@ -1,0 +1,118 @@
+# 真实客户端远程 MCP 端到端验收入口（A6/B4）
+
+用**真实** Claude Code 2.1.318 与 Codex CLI 0.173.0，各自在独立工作目录、独立隔离栈
+（独立 compose project / PostgreSQL / RustFS / 端口 / 库 / 桶 / OAuth 客户端）中完成：
+
+1. 正常 OAuth 同意（DCR + PKCE，`--no-browser` 授权页由脚本按普通用户语义提交）；
+2. `yaji_whoami`；
+3. 创建作品；
+4. 整包 `yaji_create_upload(transferMode="put_grant")` → `yaji_issue_upload_grant` → 客户端
+   自己用 Bash/HTTP `PUT /api/transfers/ingress/{uploadId}` → `yaji_complete_upload`；
+5. `yaji_create_version` → `yaji_publish_version` → 公开；
+6. `yaji_resolve_package` 固定版 → **匿名**下载 dist 并校验 SHA-256/大小；
+7. `yaji_create_issue`；
+8. 修复版 `multipart` + `put_grant`（>10 MiB，客户端自己切片、逐片签发/`PUT`/`complete`）→
+   `yaji_create_version` → `yaji_publish_version`；
+9. `yaji_manage_issue(action="resolve")` 原子关闭并关联修复版，`yaji_get_issue` 复核。
+
+字节 `PUT` 由客户端自己的 Bash 完成；OAuth 令牌只存在于客户端自己的凭据存储，脚本不读取、
+不导出、不写入环境变量，也不会把操作员适配器当作字节载体。
+
+## 前置
+
+| 依赖 | 说明 |
+|---|---|
+| Docker | 隔离栈使用独立 compose project，端口/卷/库/桶随机；不接触 `yaji-ga` 生产栈 |
+| Go 1.27+ | `ga-isolated-stack.sh` 在当前工作树构建 `yajid` 等二进制 |
+| Claude Code `2.1.318` | 默认 `~/.local/bin/claude`，可用 `E2E_CLAUDE_BIN` 覆盖；需要本机已登录模型账号（脚本不读取其凭据） |
+| Codex CLI `0.173.0` | 默认 `~/.nvm/versions/node/v24.19.0/bin/codex`，可用 `E2E_CODEX_BIN` 覆盖；需要 `~/.codex/config.toml` 提供模型 provider 配置 |
+| Python 3 | 驱动 OAuth 同意、脱敏、独立校验（仅标准库） |
+| PostgreSQL 客户端容器 | 独立校验用 `docker exec` 只读查询隔离 PG，不写业务数据 |
+
+## 运行
+
+```bash
+# 两款客户端依次各起一套隔离栈、跑完整流程、收尾 down
+bash scripts/agent-client-e2e/run.sh
+
+# 只跑 Claude Code（或 Codex）
+bash scripts/agent-client-e2e/run.sh --client cc
+bash scripts/agent-client-e2e/run.sh --client codex
+
+# 保留隔离栈排障（结束后按打印的 STATE_FILE 手动 down）
+bash scripts/agent-client-e2e/run.sh --client cc --keep
+
+# 指定工作目录/证据目录/超时
+bash scripts/agent-client-e2e/run.sh --work-root /tmp/e2e --evidence-root /tmp/e2e-evidence --timeout-min 40
+```
+
+退出码：`0` 全部 PASS；`1` 存在 FAIL/BLOCKED；`2` 前置或隔离栈启动失败。
+
+### 参数
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `--client cc\|codex\|both` | `both` | 运行哪些客户端 |
+| `--work-root DIR` | `/tmp/yaji-agent-client-e2e-<ts>` | 客户端工作目录/原始转录/临时包 |
+| `--evidence-root DIR` | `docs/verification/agent-cc-codex-2026-12-03/evidence-candidate/clients` | 脱敏证据输出根 |
+| `--timeout-min N` | `60` | 单个客户端 Agent 运行超时 |
+| `--keep` | 关 | 保留隔离栈（打印 `STATE_FILE` 路径） |
+| `--keep-auth` | 关 | 保留客户端登录态/隔离 `CODEX_HOME`（默认清理） |
+
+## 证据
+
+`<evidence-root>/<cc|codex>/`：
+
+| 文件 | 内容 |
+|---|---|
+| `oauth.json` | 客户端版本、`mcp login` 命令、请求 scope、resource、回调 host、各步状态码、退出码；**无 token/授权码/Cookie** |
+| `commands.log` | 客户端 Bash 命令与 MCP 工具调用摘要（`X-Yaji-Transfer-Token` 等全部脱敏） |
+| `transcript.sanitized.jsonl` | 逐事件脱敏转录（工具名/参数/结果摘要；长文本截断） |
+| `tool-calls.json` | MCP 工具调用计数与工具名清单 |
+| `agent-final.md` | 客户端最终回复（脱敏） |
+| `agent-result.json` | 客户端自述 ID/SHA（脱敏副本；缺失表示客户端未写结果） |
+| `result.json` | **独立校验**结果：OAuth/各步骤 PASS/FAIL、DB 事实、匿名下载 SHA、客户端自述与 DB 一致性 |
+| `prompt.md`、`run.log`、`run-meta.json`、`setup.log`、`oauth-run.log` | 复跑与排障上下文 |
+| `<evidence-root>/summary.json` | 两款客户端汇总 |
+
+脱敏规则见 `sanitize.py`：`Authorization: Bearer`、`access_token`/`refresh_token`/`id_token`、
+`Cookie`、`X-Yaji-Transfer-Token`、OAuth `code`/`state`/`code_verifier` 一律替换为 `<redacted>`。
+原始未脱敏转录只留在 `--work-root` 临时目录，不进入仓库。
+
+## 工作原理
+
+- **栈**：每个客户端调用一次 `scripts/ga-isolated-stack.sh up --role client<cc|codex>`，
+  并带 `YAJI_UPLOAD_PUT_GRANT_ENABLED=true`；`STATE_FILE` 只被脚本 `source` 使用，
+  不导出给客户端进程。
+- **OAuth**：客户端执行原生 `claude mcp login --no-browser yaji` /
+  `codex mcp login yaji --no-browser --oauth-client-registration dcr --scopes ...`，
+  自己完成 DCR/PKCE 并启动 loopback 回调监听。`oauth_login.py` 只把打印出的授权 URL
+  当浏览器打开，以隔离栈随机开发账号（`linjian`）提交真实服务端同意表单，再把 302
+  回调 URL 交给客户端自己的监听器；令牌交换由客户端完成，脚本不接触令牌响应。
+- **字节**：提示词要求客户端把 `yaji_issue_upload_grant` 返回的短时 JSON 写入本地
+  `chmod 600` 文件，从文件取 `url`/`headers` 用 `curl` `PUT`，随后删除文件；最终 JSON
+  与证据中禁止出现该凭据。
+- **独立校验**：`validate.py` 只读查询隔离 PG（works/work_versions/uploads/issues），
+  并对公开 dist 做一次匿名 HTTP 下载比对 SHA/大小；再与客户端自述 ID/SHA 交叉核对。
+  PASS 不采信客户端自述。
+
+## 清理
+
+每个客户端跑完后还会执行 `scan_secrets.py` 扫描证据目录；发现疑似凭据直接 FAIL。
+之后默认 `down` 其隔离栈（删除独立卷），并清理客户端侧登录态：
+Claude Code 执行 `claude mcp logout yaji` + `claude mcp remove yaji -s local`；
+Codex 删除隔离 `CODEX_HOME`。`--keep` 只保留栈，`--keep-auth` 才保留登录态。
+
+## 已知限制与残余风险
+
+- **模型可见短时 PUT 凭据**：按验收方案属已接受残余风险；证据严格脱敏，原始转录留在
+  `/tmp`，不提交仓库。
+- **Codex 模型配置**：隔离 `CODEX_HOME` 由本机 `~/.codex/config.toml` 派生（保留模型
+  provider 配置，去除其它 MCP server），仅用于让真实客户端可运行；不复制任何雅集 OAuth
+  凭据，运行结束删除。
+- **Claude Code 模型登录**：`CLAUDE_CONFIG_DIR` 隔离会丢失本机模型登录态，因此使用默认
+  客户端配置 + 项目级（local scope）MCP 条目；工作目录独立、服务器名 `yaji`，运行后删除
+  该项目条目并 logout，雅集 OAuth 客户端仍是本次 DCR 新建的独立客户端。
+- 大包分片（18 MiB 随机内容）用于真实多片链路，不是性能/容量压测；容量与慢链路另见
+  `scripts/ga-load.sh` 等。
+- 本夹具只覆盖 MCP 正常路径；管理员工具过滤、错误 Origin、TLS 反代等由其它验收项覆盖。

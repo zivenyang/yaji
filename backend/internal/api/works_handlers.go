@@ -687,7 +687,9 @@ func (s *Server) handlePatchVisibility(w http.ResponseWriter, r *http.Request, a
 		}
 		if work.Visibility == "public" {
 			// 幂等：已公开直接返回当前卡片，不产生审批。
-			s.writeWorkCard(w, r, actor, work)
+			s.writeWorkCardOutcome(w, r, actor, work, domainOutcome("applied", map[string]any{
+				"visibility": "public", "workId": work.ID, "alreadyVisible": true,
+			}))
 			return
 		}
 		if work.Kind == nil {
@@ -727,7 +729,9 @@ func (s *Server) handlePatchVisibility(w http.ResponseWriter, r *http.Request, a
 		}
 		s.audit(r, "work.set_visibility", "work", work.ID, "success", "", map[string]any{"visibility": "public"})
 		setOperationResult(r, map[string]any{"workId": work.ID, "visibility": "public"})
-		s.writeWorkCard(w, r, actor, updated)
+		s.writeWorkCardOutcome(w, r, actor, updated, domainOutcome("applied", map[string]any{
+			"visibility": "public", "workId": work.ID,
+		}))
 	case "private":
 		if !s.guardWorkWrite(w, r, actor, work, workstate.ActionChangeVisibility) {
 			return
@@ -740,7 +744,9 @@ func (s *Server) handlePatchVisibility(w http.ResponseWriter, r *http.Request, a
 		}
 		s.audit(r, "work.set_visibility", "work", work.ID, "success", "", map[string]any{"visibility": "private", "alreadyPrivate": alreadyPrivate})
 		setOperationResult(r, map[string]any{"workId": work.ID, "visibility": "private"})
-		s.writeWorkCard(w, r, actor, updated)
+		s.writeWorkCardOutcome(w, r, actor, updated, domainOutcome("applied", map[string]any{
+			"visibility": "private", "workId": work.ID, "alreadyVisible": alreadyPrivate,
+		}))
 	default:
 		httpx.WriteError(w, r, s.invalid("visibility 只能是 public 或 private"))
 	}
@@ -758,6 +764,22 @@ func (s *Server) writeWorkCard(w http.ResponseWriter, r *http.Request, actor *au
 		return
 	}
 	cards[0].OperationID = httpx.OperationID(r.Context())
+	httpx.WriteJSON(w, http.StatusOK, cards[0])
+}
+
+// writeWorkCardOutcome 在作品卡片上附带类型化领域结果（可见性等）。
+func (s *Server) writeWorkCardOutcome(w http.ResponseWriter, r *http.Request, actor *auth.Actor, work *model.Work, outcome map[string]any) {
+	if work == nil {
+		httpx.WriteError(w, r, s.notFound())
+		return
+	}
+	cards, err := s.buildCards(r.Context(), actor, []model.Work{*work})
+	if err != nil || len(cards) == 0 {
+		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "构造作品卡片失败"))
+		return
+	}
+	cards[0].OperationID = httpx.OperationID(r.Context())
+	cards[0].Outcome = outcome
 	httpx.WriteJSON(w, http.StatusOK, cards[0])
 }
 
@@ -841,6 +863,9 @@ func (s *Server) requestPublicApproval(w http.ResponseWriter, r *http.Request, a
 	httpx.WriteJSON(w, http.StatusAccepted, map[string]any{
 		"approvalId": approval.ID, "approval": view, "message": "首次公开需要管理员审批",
 		"operationId": httpx.OperationID(r.Context()),
+		"outcome": domainOutcome("pending_approval", map[string]any{
+			"approvalId": approval.ID, "visibility": "public", "workId": work.ID,
+		}),
 	})
 }
 
@@ -1357,12 +1382,8 @@ func (s *Server) handleCreateVersion(w http.ResponseWriter, r *http.Request) {
 			return derr
 		}
 		if upload != nil {
-			tag, uerr := tx.Exec(r.Context(), `update uploads set status='used', used_at=now() where id=$1 and status='uploaded'`, upload.ID)
-			if uerr != nil {
-				return uerr
-			}
-			if tag.RowsAffected() != 1 {
-				return errors.New("upload already used")
+			if cerr := s.consumeUploadInTx(r.Context(), tx, actor, upload, version.ID); cerr != nil {
+				return cerr
 			}
 		}
 		return nil
@@ -1450,6 +1471,9 @@ func (s *Server) handlePublishVersion(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
 			"version": vv, "defaultVersionId": work.DefaultVersionID, "latestVersionId": work.LatestVersionID,
 			"operationId": httpx.OperationID(r.Context()),
+			"outcome": domainOutcome("applied", map[string]any{
+				"versionId": version.ID, "workId": work.ID, "status": "published", "idempotentReplay": true,
+			}),
 		})
 		return
 	}
@@ -1507,6 +1531,9 @@ func (s *Server) handlePublishVersion(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"version": vv, "defaultVersionId": defaultID, "latestVersionId": latestID,
 		"operationId": httpx.OperationID(r.Context()),
+		"outcome": domainOutcome("applied", map[string]any{
+			"versionId": version.ID, "workId": work.ID, "status": "published",
+		}),
 	})
 }
 

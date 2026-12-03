@@ -85,7 +85,7 @@ func TestR01CrossEntryExposureMatrix(t *testing.T) {
 	}
 	// 5) MCP：packageRef @latest 解析到可暴露版本，不选隐藏版；owner 对隐藏版取下载票也 404。
 	const cb = "http://127.0.0.1:53682/callback"
-	ownerToken, _, _ := oauthFlowScope(t, fx.owner, cb, "yaji:read yaji:social yaji:publish")
+	ownerToken, _, _ := oauthFlowMCP(t, fx.owner, cb, "yaji:read yaji:social yaji:publish")
 	ownerName := strings.TrimPrefix(strings.SplitN(fx.pkgName, "/", 2)[0], "@")
 	slug := strings.SplitN(fx.pkgName, "/", 2)[1]
 	bad, out := mcpCallTool(t, e.origin, ownerToken, "yaji_get_work", map[string]any{

@@ -214,9 +214,25 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取个人统计失败"))
 		return
 	}
+	// 实际授予与可申请 scope 共用一个事实源；whoami 仍要求 yaji:read。
+	granted := make([]string, 0, len(actor.Scopes))
+	for _, sc := range auth.SupportedScopes {
+		if actor.HasScope(sc) {
+			granted = append(granted, sc)
+		}
+	}
+	requestable, rerr := s.Auth.RequestableScopes(r.Context(), actor)
+	if rerr != nil {
+		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取授权范围失败"))
+		return
+	}
 	// 直接用 map 输出（不改 model.go 共享类型）：字段与 P2 契约逐字一致，旧 feedbackSubmitted 不再出现。
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"user": actor.User.View(),
+		"auth": map[string]any{
+			"role": actor.User.Role, "scopes": granted, "requestableScopes": requestable,
+			"resource": actor.Resource,
+		},
 		"stats": map[string]any{
 			"works":             stats.Works,
 			"publishedVersions": stats.PublishedVersions,

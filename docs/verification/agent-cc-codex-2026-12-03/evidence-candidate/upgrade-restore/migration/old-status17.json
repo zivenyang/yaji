@@ -1,0 +1,14 @@
+{
+  "timeout": "5m0s",
+  "generatedAt": "2026-12-03T05:16:10.521899Z",
+  "head": 16,
+  "appliedHead": 16,
+  "pending": 0,
+  "upToDate": true,
+  "schemaMigrationsExists": true,
+  "migrationLockHeld": false,
+  "lastAppliedAt": "2026-12-03T05:15:48.514728Z",
+  "unknownApplied": [
+    17
+  ]
+}

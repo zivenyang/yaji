@@ -50,6 +50,13 @@ const (
 // AllScopes 是 web 会话隐含的全部作用域顺序。
 var AllScopes = []string{ScopeRead, ScopeSocial, ScopeFeedback, ScopePublish}
 
+// SupportedScopes 是实例支持的 OAuth scope 全集；OAuth 元数据、注册、授权与
+// whoami/requestableScopes 共用这一份事实。
+var SupportedScopes = []string{ScopeRead, ScopeSocial, ScopeFeedback, ScopePublish, ScopeAdmin}
+
+// DefaultScopes 是未指定 scope 时的默认申请集合（不含 admin）。
+var DefaultScopes = []string{ScopeRead, ScopeSocial, ScopeFeedback, ScopePublish}
+
 // Actor 是已完成认证的调用者。
 type Actor struct {
 	User          model.User
@@ -60,6 +67,9 @@ type Actor struct {
 	CSRFToken     string
 	AccessTokenID string
 	ClientID      string
+	// Resource 是 access token 绑定的 canonical OAuth resource（RFC 8707）。
+	// 升级前的 token 没有 resource 列，按实例 API 资源解释。
+	Resource string
 }
 
 func (a *Actor) IsAdmin() bool { return a != nil && a.User.Role == "admin" }
@@ -271,7 +281,7 @@ func (s *Service) lookupSession(ctx context.Context, token string) (*sessionRow,
 func (s *Service) lookupBearer(ctx context.Context, token string) (*Actor, error) {
 	hash := HashToken(token)
 	row := s.Store.QueryRow(ctx, `
-		select t.id, t.client_id, t.scope, t.expires_at, t.revoked_at,
+		select t.id, t.client_id, t.scope, t.expires_at, t.revoked_at, t.resource,
 		       u.id, u.username, u.display_name, u.password_hash, u.role, u.status, u.created_at, u.updated_at
 		from oauth_tokens t join users u on u.id = t.user_id
 		where t.token_hash = $1 and t.kind = 'access'`, hash)
@@ -279,9 +289,10 @@ func (s *Service) lookupBearer(ctx context.Context, token string) (*Actor, error
 		tokenID, clientID, scope string
 		expiresAt                time.Time
 		revokedAt                *time.Time
+		resource                 *string
 		u                        model.User
 	)
-	err := row.Scan(&tokenID, &clientID, &scope, &expiresAt, &revokedAt,
+	err := row.Scan(&tokenID, &clientID, &scope, &expiresAt, &revokedAt, &resource,
 		&u.ID, &u.Username, &u.DisplayName, &u.PasswordHash, &u.Role, &u.Status, &u.CreatedAt, &u.UpdatedAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -299,7 +310,14 @@ func (s *Service) lookupBearer(ctx context.Context, token string) (*Actor, error
 	for _, sc := range strings.Fields(scope) {
 		scopes[sc] = true
 	}
-	return &Actor{User: u, AuthType: AuthBearer, Scopes: scopes, AccessTokenID: tokenID, ClientID: clientID}, nil
+	// 角色撤去后不因重新升回而复活旧管理员权限：一旦观察到此令牌的管理员 scope
+	// 与当前角色不再匹配，立即持久撤销该令牌（下一次请求必须重新授权）。
+	if scopes[ScopeAdmin] && u.Role != "admin" {
+		_, _ = s.Store.Exec(ctx, `update oauth_tokens set revoked_at=now() where id=$1 and revoked_at is null`, tokenID)
+		return nil, db.ErrNotFound
+	}
+	return &Actor{User: u, AuthType: AuthBearer, Scopes: scopes, AccessTokenID: tokenID, ClientID: clientID,
+		Resource: s.canonicalResource(resource)}, nil
 }
 
 // Resolve 从请求解析调用者（Web/API 通用入口）。
@@ -319,6 +337,108 @@ func (s *Service) ResolveBearer(r *http.Request) (*Actor, *httpx.APIError) {
 		return nil, nil
 	}
 	return s.resolveBearerToken(r.Context(), h)
+}
+
+// canonicalResource 把存储的 resource 归一为 canonical 值：NULL/空表示升级前的
+// 实例 API 资源，由受信配置的 PublicOrigin 解释；不得从 Host/转发头推导。
+func (s *Service) canonicalResource(stored *string) string {
+	if stored != nil {
+		if v := strings.TrimRight(strings.TrimSpace(*stored), "/"); v != "" {
+			return v
+		}
+	}
+	if s.Cfg == nil {
+		return ""
+	}
+	return strings.TrimRight(s.Cfg.PublicOrigin, "/")
+}
+
+// InstanceResource 返回实例 API 的 canonical resource。
+func (s *Service) InstanceResource() string {
+	if s.Cfg == nil {
+		return ""
+	}
+	return strings.TrimRight(s.Cfg.PublicOrigin, "/")
+}
+
+// MCPResource 返回 MCP 的 canonical resource（<PublicOrigin>/mcp）。
+func (s *Service) MCPResource() string {
+	if s.Cfg == nil {
+		return ""
+	}
+	return strings.TrimRight(s.Cfg.PublicOrigin, "/") + "/mcp"
+}
+
+// BoundToResource 报告 Bearer 凭据是否绑定指定 canonical resource。
+// Cookie 会话没有 OAuth resource，永远为 false；升级前 token 按实例 API 解释。
+func (s *Service) BoundToResource(a *Actor, canonical string) bool {
+	if a == nil || a.AuthType != AuthBearer {
+		return false
+	}
+	return a.Resource == s.canonicalResource(&canonical)
+}
+
+// ResolveAPIBearer 是实例 /api 入口的 Bearer 认证：只接受绑定实例 API 资源的
+// access token，不接受 /mcp resource token。旧 token（resource NULL）按实例资源解释。
+func (s *Service) ResolveAPIBearer(r *http.Request) (*Actor, *httpx.APIError) {
+	a, ae := s.ResolveBearer(r)
+	if ae != nil || a == nil {
+		return a, ae
+	}
+	if !s.BoundToResource(a, s.InstanceResource()) {
+		return nil, httpx.Err(http.StatusUnauthorized, "invalid_token", "该访问令牌绑定的资源不是实例 API")
+	}
+	return a, nil
+}
+
+// RoleGrantableScopes 是账号角色在当前实例上下文可获得的 scope 上限。
+// 角色本身不推导 token scope；这里只用于 OAuth 同意、requestableScopes 与发现过滤。
+func RoleGrantableScopes(a *Actor) map[string]bool {
+	set := map[string]bool{
+		ScopeRead: true, ScopeSocial: true, ScopeFeedback: true, ScopePublish: true,
+	}
+	if a != nil && a.User.Role == "admin" {
+		set[ScopeAdmin] = true
+	}
+	return set
+}
+
+// RequestableScopes 返回当前 Bearer 凭据所属客户端注册范围与账号角色上限的交集。
+// 只有这里的 scope 缺失时才允许发 OAuth step-up challenge；对象/角色拒绝不得发。
+func (s *Service) RequestableScopes(ctx context.Context, a *Actor) ([]string, error) {
+	if a == nil {
+		return nil, nil
+	}
+	allowed := RoleGrantableScopes(a)
+	out := make([]string, 0, len(SupportedScopes))
+	if a.AuthType == AuthCookie {
+		for _, sc := range SupportedScopes {
+			if allowed[sc] {
+				out = append(out, sc)
+			}
+		}
+		return out, nil
+	}
+	if a.ClientID == "" {
+		return out, nil
+	}
+	var registered string
+	if err := s.Store.QueryRow(ctx, `select scope from oauth_clients where id=$1`, a.ClientID).Scan(&registered); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return out, nil
+		}
+		return nil, err
+	}
+	registeredSet := map[string]bool{}
+	for _, sc := range strings.Fields(registered) {
+		registeredSet[sc] = true
+	}
+	for _, sc := range SupportedScopes {
+		if allowed[sc] && registeredSet[sc] {
+			out = append(out, sc)
+		}
+	}
+	return out, nil
 }
 
 // ResolveCookieSession 只接受 yaji_session Cookie（忽略 Authorization: Bearer）。

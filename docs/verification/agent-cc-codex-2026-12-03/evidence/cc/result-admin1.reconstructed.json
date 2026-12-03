@@ -1,0 +1,57 @@
+{
+ "reconstructed": true,
+ "reason": "CC admin phase 1 completed all governance steps; the final model turn stalled before writing the summary file. Facts reconstructed from transcript/DB.",
+ "client": "Claude Code 2.1.318",
+ "admin": {
+  "username": "admin",
+  "role": "admin",
+  "userId": "usr_seedadmin"
+ },
+ "workId": "wk_5asnmle0kmoj9f3taopg",
+ "slug": "zhou-bao-su-xie",
+ "report": {
+  "id": "rpt_m39no97hdkfa5qfag070",
+  "decision": "resolved",
+  "repeatDecision": {
+   "code": "report_not_open",
+   "httpStatus": 409,
+   "operationId": "op_vebo4me7tdd8ggc53ct0"
+  },
+  "noAutoTakedown": {
+   "anonymousPackageHttpAfterDecision": 200
+  }
+ },
+ "issue": {
+  "id": "iss_jf822o2jrboj3ue3eqf0",
+  "hideThenUnhide": true,
+  "anonymousHiddenDetail": 404,
+  "anonymousRestored": 200
+ },
+ "version": {
+  "versionId": "ver_91qfnnf2md5e82omo550",
+  "quarantine": {
+   "actionId": "wma_hml3gjjipnq6svamoabg",
+   "auditId": "aud_e0tgc5btopctppjca8ig",
+   "distHttp": 404
+  },
+  "restore": {
+   "actionId": "wma_qefme9d4gp75qlh9u8dg",
+   "auditId": "aud_3eml3gstg8m8v4fhie1g",
+   "distHttp": 200
+  }
+ },
+ "takedown": {
+  "actionId": "wma_obknptv6t56p06tket50",
+  "auditId": "aud_kak5h27e30jld14hnuvg",
+  "operationId": "op_j24tq1nn83tb9fr25bq0",
+  "publicHttp": 410
+ },
+ "overview": {
+  "activeMembers": 3,
+  "openAppeals": 1,
+  "openReports": 1,
+  "quarantinedVersions": 0,
+  "failedJobs": 0
+ },
+ "evidence": "evidence/cc/admin1.sanitized.jsonl"
+}

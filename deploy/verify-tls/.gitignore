@@ -1,0 +1,8 @@
+# 证书/私钥生成目录守卫
+# 正常运行时应只在 /tmp/yaji-mcp-tls/<run-id>/certs 生成证书；
+# 若有人手工在本目录生成，禁止私钥/证书/CSR 被误提交。
+*.key
+*.crt
+*.csr
+*.srl
+*.pem

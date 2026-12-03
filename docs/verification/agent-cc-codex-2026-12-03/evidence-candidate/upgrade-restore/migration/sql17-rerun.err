@@ -1,0 +1,27 @@
+NOTICE:  column "resource" of relation "oauth_codes" already exists, skipping
+NOTICE:  column "resource" of relation "oauth_tokens" already exists, skipping
+NOTICE:  relation "oauth_tokens_resource_idx" already exists, skipping
+NOTICE:  column "transfer_mode" of relation "uploads" already exists, skipping
+NOTICE:  column "completion_id" of relation "uploads" already exists, skipping
+NOTICE:  column "completion_expires_at" of relation "uploads" already exists, skipping
+NOTICE:  column "completed_sha256" of relation "uploads" already exists, skipping
+NOTICE:  column "completed_size" of relation "uploads" already exists, skipping
+NOTICE:  column "consumed_version_id" of relation "uploads" already exists, skipping
+NOTICE:  column "consumed_at" of relation "uploads" already exists, skipping
+NOTICE:  column "consume_operation_id" of relation "uploads" already exists, skipping
+NOTICE:  column "state_expires_at" of relation "uploads" already exists, skipping
+NOTICE:  column "client_id" of relation "uploads" already exists, skipping
+NOTICE:  column "family_id" of relation "uploads" already exists, skipping
+NOTICE:  column "resource" of relation "uploads" already exists, skipping
+NOTICE:  relation "uploads_mode_idx" already exists, skipping
+NOTICE:  relation "uploads_state_expiry_idx" already exists, skipping
+NOTICE:  relation "upload_slots" already exists, skipping
+NOTICE:  relation "upload_grants" already exists, skipping
+NOTICE:  relation "upload_grants_current_target_idx" already exists, skipping
+NOTICE:  relation "upload_grants_expiry_idx" already exists, skipping
+NOTICE:  relation "upload_grants_upload_idx" already exists, skipping
+NOTICE:  relation "upload_orphan_objects" already exists, skipping
+NOTICE:  relation "upload_orphan_objects_due_idx" already exists, skipping
+NOTICE:  relation "notification_outbox" already exists, skipping
+NOTICE:  relation "notification_outbox_user_dedupe_idx" already exists, skipping
+NOTICE:  relation "notification_outbox_due_idx" already exists, skipping

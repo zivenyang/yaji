@@ -17,8 +17,8 @@ func TestAgentFirstPublicApproval(t *testing.T) {
 	approver := e.register(t, "独立审批者")
 	e.promoteAdmin(t, approver)
 	const cb = "http://127.0.0.1:53682/callback"
-	ownerToken, _, _ := oauthFlowScope(t, owner, cb, "yaji:read yaji:publish yaji:admin")
-	adminToken, _, _ := oauthFlowScope(t, approver, cb, "yaji:read yaji:admin")
+	ownerToken, _, _ := oauthFlowMCP(t, owner, cb, "yaji:read yaji:publish yaji:admin")
+	adminToken, _, _ := oauthFlowMCP(t, approver, cb, "yaji:read yaji:admin")
 	viewer := e.newClient()
 	viewer.t = t
 	work := owner.createWork("首次公开待验作品", "site")

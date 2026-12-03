@@ -22,11 +22,11 @@ func TestAgentEntryPointsAndEvidence(t *testing.T) {
 	e.promoteAdmin(t, admin)
 	reporter := e.register(t, "Agent 反馈者")
 	redirect := "http://127.0.0.1:53682/callback"
-	ownerToken, _, _ := oauthFlowScope(t, owner, redirect, "yaji:read yaji:social yaji:feedback yaji:publish")
-	adminToken, _, _ := oauthFlowScope(t, admin, redirect, "yaji:read yaji:admin")
+	ownerToken, _, _ := oauthFlowMCP(t, owner, redirect, "yaji:read yaji:social yaji:feedback yaji:publish")
+	adminToken, _, _ := oauthFlowMCP(t, admin, redirect, "yaji:read yaji:social yaji:feedback yaji:publish yaji:admin")
 
 	// tools/list 必须声明新工具与可用 schema。
-	status, out, _ := mcpPost(t, e.origin, ownerToken, map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+	status, out, _ := mcpPost(t, e.origin, adminToken, map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
 	if status != http.StatusOK {
 		t.Fatalf("tools/list 失败: %d", status)
 	}
@@ -113,8 +113,11 @@ func TestAgentEntryPointsAndEvidence(t *testing.T) {
 			"workId": workID, "versionId": v["id"], "category": "other", "reason": "越权治理处置理由不少于十个字",
 		}},
 	})
-	if status != http.StatusForbidden {
-		t.Fatalf("成员调用治理撤回期望 403，实际 %d %+v", status, out)
+	if status != http.StatusOK {
+		t.Fatalf("成员调用治理撤回应为工具级拒绝（200），实际 %d %+v", status, out)
+	}
+	if res, _ := out["result"].(map[string]any); res["isError"] != true {
+		t.Fatalf("成员调用治理撤回应 isError=true: %+v", out)
 	}
 
 	// 管理员单版处置 = quarantined，直接生效、不走审批（§3.5.2、lead 裁决 3/4）。

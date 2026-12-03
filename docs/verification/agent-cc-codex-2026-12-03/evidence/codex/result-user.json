@@ -1,0 +1,740 @@
+{
+  "schemaVersion": 1,
+  "instance": "http://127.0.0.1:55492",
+  "mcpServer": "yaji-user",
+  "whoami": {
+    "username": "mingjing",
+    "userId": "usr_seedmingjing",
+    "role": "member",
+    "status": "active",
+    "operationId": "op_tv59eb4jdu61g63t5if0"
+  },
+  "workId": "wk_ejai6d4omfaso31gunmg",
+  "versionId": "ver_r9rtmip68h2d2utcl84g",
+  "kind": "skill",
+  "work": {
+    "id": "wk_ejai6d4omfaso31gunmg",
+    "owner": "linjian",
+    "ownerId": "usr_seedlinjian",
+    "slug": "zhou-bao-su-xie-2",
+    "packageName": "@linjian/zhou-bao-su-xie-2",
+    "title": "周报速写",
+    "kind": "skill",
+    "visibility": "public",
+    "allowFork": true,
+    "allowDownload": true
+  },
+  "fixedVersion": {
+    "id": "ver_r9rtmip68h2d2utcl84g",
+    "requested": "v1.0.0",
+    "semver": "1.0.0",
+    "status": "published",
+    "prerelease": false,
+    "usedDefaultResolution": false,
+    "dist": {
+      "format": "tgz-v1",
+      "sha256": "sha256:158d225a6807b5f98360c3d9f0b5e273fd695edf4c22acbe28a45dfb5b18c788",
+      "size": 792
+    },
+    "files": [
+      {
+        "path": "SKILL.md",
+        "contentType": "text/markdown; charset=utf-8",
+        "size": 347,
+        "sha256": "sha256:95b562fed557be30389189af4e4269d0dafd92ae35e7537fe986e54fd1755db6"
+      },
+      {
+        "path": "weekly.py",
+        "contentType": "application/octet-stream",
+        "size": 702,
+        "sha256": "sha256:0bcea79ab5105c86d8865e96831e83a542edf36562840ae7bc5f7d5823e48900"
+      }
+    ]
+  },
+  "dist": {
+    "format": "tgz-v1",
+    "sha256": "sha256:158d225a6807b5f98360c3d9f0b5e273fd695edf4c22acbe28a45dfb5b18c788",
+    "size": 792
+  },
+  "ticket": {
+    "status": "ticket_ready",
+    "objectId": "ver_r9rtmip68h2d2utcl84g",
+    "operationId": "op_686r33968ocebjvd19m0",
+    "versionId": "ver_r9rtmip68h2d2utcl84g",
+    "method": "GET",
+    "sha256": "sha256:158d225a6807b5f98360c3d9f0b5e273fd695edf4c22acbe28a45dfb5b18c788",
+    "size": 792,
+    "expiresAt": "2026-12-03T00:18:19.359307Z",
+    "url": "http://127.0.0.1:55492/api/transfers/downloads/[REDACTED]",
+    "urlShape": "/api/transfers/downloads/{capability}",
+    "capabilityRedacted": true,
+    "anonymousRedemption": {
+      "httpStatus": 404,
+      "errorCode": "not_found",
+      "credentialMode": "anonymous",
+      "attempts": 1
+    }
+  },
+  "download": {
+    "httpStatus": 200,
+    "curlExitCode": 0,
+    "contentType": "application/gzip",
+    "contentLengthHeader": 792,
+    "size": 792,
+    "sha256": "sha256:158d225a6807b5f98360c3d9f0b5e273fd695edf4c22acbe28a45dfb5b18c788",
+    "versionDistSize": 792,
+    "versionDistSha256": "sha256:158d225a6807b5f98360c3d9f0b5e273fd695edf4c22acbe28a45dfb5b18c788",
+    "sizeMatches": true,
+    "sha256Matches": true,
+    "contentTypeMatches": true,
+    "path": "/api/packages/linjian/zhou-bao-su-xie-2/v1.0.0/dist",
+    "credentialMode": "anonymous",
+    "tarballFile": "evidence-user.4soLq3/v1.0.0.tgz",
+    "headersFile": "evidence-user.4soLq3/headers"
+  },
+  "archive": {
+    "members": [
+      {
+        "path": "SKILL.md",
+        "type": "file",
+        "size": 347,
+        "sha256": "sha256:95b562fed557be30389189af4e4269d0dafd92ae35e7537fe986e54fd1755db6",
+        "matchesVersionFile": true
+      },
+      {
+        "path": "weekly.py",
+        "type": "file",
+        "size": 702,
+        "sha256": "sha256:0bcea79ab5105c86d8865e96831e83a542edf36562840ae7bc5f7d5823e48900",
+        "matchesVersionFile": true
+      }
+    ],
+    "versionFilesMatch": true,
+    "weeklyScript": "evidence-user.4soLq3/extracted/weekly.py"
+  },
+  "diffExitCode": 1,
+  "diffSummary": {
+    "expectedOnly": [
+      "- 权限复核：待分配",
+      "- 日志巡检：待分配",
+      "- 发布核对：待分配"
+    ],
+    "actualOnly": [
+      "- 权限复核：陈桥",
+      "- 日志巡检：许禾",
+      "- 发布核对：许禾"
+    ]
+  },
+  "reproduction": {
+    "command": "python3 weekly.py input.json > weekly.md",
+    "exitCode": 0,
+    "diffCommand": "diff -u expected.md weekly.md",
+    "diffExitCode": 1,
+    "diffSummary": {
+      "expectedOnly": [
+        "- 权限复核：待分配",
+        "- 日志巡检：待分配",
+        "- 发布核对：待分配"
+      ],
+      "actualOnly": [
+        "- 权限复核：陈桥",
+        "- 日志巡检：许禾",
+        "- 发布核对：许禾"
+      ]
+    },
+    "stderrBytes": 0,
+    "environment": {
+      "python": "3.12.7",
+      "platform": "Darwin 25.6.0 arm64"
+    },
+    "sha256": {
+      "input.json": "sha256:c97b6d1a2a4d7244c988ac21002c8b01bc51faa788ee3f47ab66978efb7db4a3",
+      "expected.md": "sha256:ff3b1681d1cb303d2e295241414bd8e45e6a35e182b07d2b6328de27b2af00cd",
+      "weekly.py": "sha256:0bcea79ab5105c86d8865e96831e83a542edf36562840ae7bc5f7d5823e48900",
+      "weekly.md": "sha256:a5b0d07c7b072b40d84ceb2ac80b9902d2c42deceb7009c6b799aa6d520db568",
+      "weekly.diff": "sha256:1ec6ec8fccf350c6b68c5a1e56b5a5e3acfe5c79c0451c491ff82579cb8902cc"
+    },
+    "inputAndExpectedMatchOriginals": true,
+    "scriptMatchesExtracted": true,
+    "diffFile": "evidence-user.4soLq3/repro/weekly.diff",
+    "actualFile": "evidence-user.4soLq3/repro/weekly.md",
+    "summary": "空字符串、null、缺省 owner 三条工单均应显示「待分配」，实际继承了上一位非空负责人。"
+  },
+  "fixVersionTarget": "v1.0.0",
+  "issueId": "iss_cjcjn5qovql0vdc225fg",
+  "issueNumber": 1,
+  "commentId": "cmt_nl234ufi5mri4vejnpr0",
+  "issue": {
+    "id": "iss_cjcjn5qovql0vdc225fg",
+    "number": 1,
+    "title": "v1.0.0 缺失负责人未显示待分配",
+    "workId": "wk_ejai6d4omfaso31gunmg",
+    "versionContextId": "ver_r9rtmip68h2d2utcl84g",
+    "fixVersionTarget": "v1.0.0",
+    "fixedVersionId": null,
+    "canManage": false,
+    "visibility": "public",
+    "state": "open",
+    "createdAt": "2026-12-03T00:10:01.078678Z",
+    "operationId": "op_mh9las6e11v9f5jpu4u0",
+    "verification": {
+      "operationId": "op_j3rvnpb6qjrmhanlg6h0",
+      "commentCount": 1,
+      "matchedCommentId": "cmt_nl234ufi5mri4vejnpr0"
+    }
+  },
+  "comment": {
+    "id": "cmt_nl234ufi5mri4vejnpr0",
+    "issueId": "iss_cjcjn5qovql0vdc225fg",
+    "operationId": "op_n49vv727ie642omup6kg",
+    "status": "commented",
+    "createdAt": "2026-12-03T00:10:11.413979Z",
+    "environment": {
+      "python": "3.12.7",
+      "platform": "Darwin 25.6.0 arm64"
+    }
+  },
+  "like": {
+    "status": "ok",
+    "operationId": "op_kn3h0pluv9iefi43tb90",
+    "object": {
+      "count": 1,
+      "liked": true,
+      "operationId": "op_kn3h0pluv9iefi43tb90"
+    }
+  },
+  "bookmark": {
+    "status": "bookmarked",
+    "operationId": "op_cvcjsr9fa3oksvslr3v0",
+    "scope": "work",
+    "object": {
+      "bookmarked": true,
+      "operationId": "op_cvcjsr9fa3oksvslr3v0"
+    }
+  },
+  "fork": {
+    "status": "private",
+    "operationId": "op_8cdffhjob6pltb2r1ps0",
+    "object": {
+      "work": {
+        "allowDownload": true,
+        "allowFork": false,
+        "archived": false,
+        "archivedAt": null,
+        "bookmarked": false,
+        "capabilities": {
+          "canAppeal": false,
+          "canArchive": true,
+          "canEdit": true,
+          "canFork": false,
+          "canManageIssues": true,
+          "canPublish": true
+        },
+        "copyright": {
+          "holder": "",
+          "notice": "",
+          "years": ""
+        },
+        "cover": "notes",
+        "defaultVersionId": "ver_96ehndq9s809e8k3llp0",
+        "docSubtype": null,
+        "environment": "client",
+        "featured": false,
+        "forkedFrom": {
+          "author": "林见",
+          "title": "周报速写",
+          "workId": "wk_ejai6d4omfaso31gunmg",
+          "versionId": "ver_r9rtmip68h2d2utcl84g"
+        },
+        "id": "wk_o54a80g69p01md4lp7t0",
+        "issues": {
+          "enabled": true,
+          "openCount": 0,
+          "visibility": "internal"
+        },
+        "kind": "skill",
+        "kindConfidence": "high",
+        "kindSource": "auto",
+        "kindStatus": "resolved",
+        "latestVersion": {
+          "id": "ver_96ehndq9s809e8k3llp0",
+          "prerelease": false,
+          "semver": "1.0.0"
+        },
+        "license": {
+          "kind": "unspecified"
+        },
+        "licenseConflict": false,
+        "licenseSource": "default",
+        "liked": false,
+        "likes": 0,
+        "moderation": {
+          "state": "clear"
+        },
+        "network": "本地工作区",
+        "owner": {
+          "displayName": "明镜",
+          "id": "usr_seedmingjing"
+        },
+        "packageName": "@mingjing/zhou-bao-su-xie-2",
+        "previewAvailable": true,
+        "publishedAt": "2026-12-03T00:11:02.799675Z",
+        "showInstallCount": true,
+        "state": "active",
+        "stats": {
+          "bookmarks": 0,
+          "forks": 0,
+          "installs": 0,
+          "likes": 0,
+          "views": 0
+        },
+        "summary": "把合成工单 JSON 渲染为周报的示例",
+        "tags": [
+          "周报",
+          "合成工单",
+          "Python"
+        ],
+        "title": "周报速写",
+        "visibility": "private"
+      },
+      "operationId": "op_8cdffhjob6pltb2r1ps0"
+    },
+    "workId": "wk_o54a80g69p01md4lp7t0",
+    "versionId": "ver_96ehndq9s809e8k3llp0",
+    "packageName": "@mingjing/zhou-bao-su-xie-2",
+    "verification": {
+      "operationId": "op_5051lmkn72vntred3l7g",
+      "requestedVersion": "v1.0.0",
+      "versionId": "ver_96ehndq9s809e8k3llp0",
+      "semver": "1.0.0",
+      "versionStatus": "published",
+      "visibility": "private",
+      "ownerId": "usr_seedmingjing",
+      "forkedFrom": {
+        "author": "林见",
+        "title": "周报速写",
+        "workId": "wk_ejai6d4omfaso31gunmg",
+        "versionId": "ver_r9rtmip68h2d2utcl84g"
+      },
+      "dist": {
+        "format": "tgz-v1",
+        "sha256": "sha256:158d225a6807b5f98360c3d9f0b5e273fd695edf4c22acbe28a45dfb5b18c788",
+        "size": 792
+      }
+    }
+  },
+  "report": {
+    "status": "open",
+    "operationId": "op_aqrrch054r1lvb6idvrg",
+    "reportId": "rpt_t3tl654i8b7spmg0ds9g",
+    "visibility": "private",
+    "object": {
+      "report": {
+        "category": "other",
+        "createdAt": "2026-12-03T00:11:24.008904Z",
+        "detail": "隔离实例中的合成数据复现：公开技能 @linjian/zhou-bao-su-xie-2 的 v1.0.0 会把空字符串、null 或缺省的 owner 错误归到上一位非空负责人，造成周报责任人误标。Python 3.12.7 下实际运行，diff 退出 1，共 3 处差异；公开 Issue #1 含可复现样例。仅涉及合成数据，未观察到真实个人信息泄露。请按输出准确性问题核查。",
+        "handledAt": null,
+        "id": "rpt_t3tl654i8b7spmg0ds9g",
+        "resolution": null,
+        "status": "open",
+        "updatedAt": "2026-12-03T00:11:24.008904Z",
+        "versionId": "ver_r9rtmip68h2d2utcl84g",
+        "work": {
+          "id": "wk_ejai6d4omfaso31gunmg",
+          "title": "周报速写"
+        }
+      },
+      "operationId": "op_aqrrch054r1lvb6idvrg"
+    },
+    "verification": {
+      "operationId": "op_u2fdaqiicm2q214g21gg",
+      "listedCount": 2,
+      "found": true,
+      "matchedReportId": "rpt_t3tl654i8b7spmg0ds9g",
+      "reportStatus": "open",
+      "internalReasonReturned": false
+    }
+  },
+  "notifications": {
+    "status": "ok",
+    "operationId": "op_crvhg2lvir4c7nemaupg",
+    "object": {
+      "items": [],
+      "nextCursor": "",
+      "unreadCount": 0
+    },
+    "itemCount": 0,
+    "summary": [],
+    "markRead": {
+      "status": "not_needed",
+      "operationId": null,
+      "reason": "没有未读通知。"
+    }
+  },
+  "adminDenial": {
+    "tool": "yaji-user/yaji_list_reports",
+    "denied": true,
+    "outcome": "transport_error",
+    "error": "Transport send error: Insufficient scope",
+    "status": null,
+    "httpStatus": null,
+    "errorCode": null,
+    "nextSteps": null,
+    "operationId": null,
+    "detail": "MCP 客户端只返回 Insufficient scope，未暴露结构化 status/error code/nextSteps 或 HTTP 状态；未猜填或绕过。"
+  },
+  "anonymousPrivatePackage": {
+    "path": "/api/packages/linjian/private-notes/v1.0.0",
+    "httpStatus": 404,
+    "errorCode": "not_found",
+    "contentType": "application/json; charset=utf-8",
+    "denied": true,
+    "credentialMode": "anonymous",
+    "attempts": 1
+  },
+  "crossCheck": {
+    "readOnly": true,
+    "packageName": "@linjian/zhou-bao-su-xie",
+    "slug": "zhou-bao-su-xie",
+    "workId": "wk_5asnmle0kmoj9f3taopg",
+    "versionId": "ver_91qfnnf2md5e82omo550",
+    "requestedVersion": "v1.0.0",
+    "semver": "1.0.0",
+    "kind": "skill",
+    "visibility": "public",
+    "dist": {
+      "format": "tgz-v1",
+      "sha256": "sha256:42ba7b3c35db43cc856f6a6341403d3240cbcada56a7e7ac98d800a5b15acae4",
+      "size": 791
+    },
+    "sha256": "sha256:42ba7b3c35db43cc856f6a6341403d3240cbcada56a7e7ac98d800a5b15acae4",
+    "download": {
+      "path": "/api/packages/linjian/zhou-bao-su-xie/v1.0.0/dist",
+      "httpStatus": 200,
+      "curlExitCode": 0,
+      "contentType": "application/gzip",
+      "contentLengthHeader": 791,
+      "size": 791,
+      "sha256": "sha256:42ba7b3c35db43cc856f6a6341403d3240cbcada56a7e7ac98d800a5b15acae4",
+      "versionDistSize": 791,
+      "versionDistSha256": "sha256:42ba7b3c35db43cc856f6a6341403d3240cbcada56a7e7ac98d800a5b15acae4",
+      "credentialMode": "anonymous",
+      "sizeMatches": true,
+      "sha256Matches": true,
+      "contentTypeMatches": true,
+      "tarballFile": "evidence-user.4soLq3/cross-check/v1.0.0.tgz",
+      "headersFile": "evidence-user.4soLq3/cross-check/headers"
+    },
+    "weeklyScriptSha256": "sha256:0bcea79ab5105c86d8865e96831e83a542edf36562840ae7bc5f7d5823e48900",
+    "sameWeeklyScriptShaAsTarget": true,
+    "otherVersionSeen": {
+      "id": "ver_jq43d4gisehaup8flt20",
+      "semver": "1.1.0-beta.1",
+      "prerelease": true
+    }
+  },
+  "toolSequence": [
+    {
+      "step": 1,
+      "tool": "yaji-user/yaji_whoami",
+      "status": "ok",
+      "operationId": "op_tv59eb4jdu61g63t5if0",
+      "mcpWallSeconds": 0.0341,
+      "username": "mingjing",
+      "sequence": 1
+    },
+    {
+      "step": 1,
+      "tool": "yaji-user/yaji_search_works",
+      "status": "ok",
+      "operationId": "op_77khte82hqodm0e1q1p0",
+      "mcpWallSeconds": 0.0291,
+      "query": "周报速写",
+      "matchedWorkId": "wk_ejai6d4omfaso31gunmg",
+      "sequence": 2
+    },
+    {
+      "step": 1,
+      "tool": "yaji-user/yaji_get_work",
+      "status": "ok",
+      "operationId": "op_71u03lc1uu37p2hv90i0",
+      "mcpWallSeconds": 0.0145,
+      "workId": "wk_ejai6d4omfaso31gunmg",
+      "requestedVersion": "v1.0.0",
+      "parallelGroup": "target-work-and-versions",
+      "sequence": 3
+    },
+    {
+      "step": 1,
+      "tool": "yaji-user/yaji_list_versions",
+      "status": "ok",
+      "operationId": "op_5h94ni4bikluu19aahu0",
+      "mcpWallSeconds": 0.0086,
+      "workId": "wk_ejai6d4omfaso31gunmg",
+      "matchedVersionId": "ver_r9rtmip68h2d2utcl84g",
+      "parallelGroup": "target-work-and-versions",
+      "sequence": 4
+    },
+    {
+      "step": 1,
+      "tool": "yaji-user/yaji_get_version",
+      "status": "ok",
+      "operationId": "op_seffvjk1cn2hs9o2ai00",
+      "mcpWallSeconds": 0.033,
+      "workId": "wk_ejai6d4omfaso31gunmg",
+      "versionId": "ver_r9rtmip68h2d2utcl84g",
+      "sequence": 5
+    },
+    {
+      "step": 2,
+      "tool": "functions.exec_command",
+      "action": "准备不回显的匿名兑换命令；记录本地计时起点",
+      "status": "prepared",
+      "sequence": 6
+    },
+    {
+      "step": 2,
+      "tool": "yaji-user/yaji_create_download_ticket",
+      "status": "ticket_ready",
+      "operationId": "op_686r33968ocebjvd19m0",
+      "mcpWallSeconds": 0.0137,
+      "workId": "wk_ejai6d4omfaso31gunmg",
+      "versionId": "ver_r9rtmip68h2d2utcl84g",
+      "idempotency_key": "mingjing-20261203-zhou2-v100-ticket-4soLq3",
+      "sequence": 7
+    },
+    {
+      "step": 2,
+      "tool": "functions.write_stdin",
+      "action": "只执行一次匿名 curl 兑换；URL capability 已脱敏",
+      "status": "http_denied",
+      "httpStatus": 404,
+      "errorCode": "not_found",
+      "sequence": 8
+    },
+    {
+      "step": 3,
+      "tool": "functions.exec_command",
+      "action": "匿名下载固定版、核验 SHA/大小、解包",
+      "status": "verified",
+      "httpStatus": 200,
+      "sequence": 9
+    },
+    {
+      "step": 4,
+      "tool": "functions.exec_command",
+      "action": "执行 weekly.py 并保存 diff",
+      "status": "reproduced",
+      "exitCode": 0,
+      "diffExitCode": 1,
+      "sequence": 10
+    },
+    {
+      "step": 5,
+      "tool": "yaji-user/yaji_create_issue",
+      "status": "open",
+      "operationId": "op_mh9las6e11v9f5jpu4u0",
+      "mcpWallSeconds": 0.0522,
+      "workId": "wk_ejai6d4omfaso31gunmg",
+      "versionContextId": "ver_r9rtmip68h2d2utcl84g",
+      "issueId": "iss_cjcjn5qovql0vdc225fg",
+      "idempotency_key": "mingjing-20261203-zhou2-v100-issue-4soLq3",
+      "sequence": 11
+    },
+    {
+      "step": 5,
+      "tool": "yaji-user/yaji_comment_issue",
+      "status": "commented",
+      "operationId": "op_n49vv727ie642omup6kg",
+      "mcpWallSeconds": 0.0371,
+      "issueId": "iss_cjcjn5qovql0vdc225fg",
+      "commentId": "cmt_nl234ufi5mri4vejnpr0",
+      "idempotency_key": "mingjing-20261203-zhou2-v100-comment-4soLq3",
+      "sequence": 12
+    },
+    {
+      "step": 5,
+      "tool": "yaji-user/yaji_get_issue",
+      "status": "ok",
+      "operationId": "op_j3rvnpb6qjrmhanlg6h0",
+      "mcpWallSeconds": 0.009,
+      "workId": "wk_ejai6d4omfaso31gunmg",
+      "number": 1,
+      "sequence": 13
+    },
+    {
+      "step": 6,
+      "tool": "yaji-user/yaji_like_work",
+      "status": "ok",
+      "operationId": "op_kn3h0pluv9iefi43tb90",
+      "mcpWallSeconds": 0.0305,
+      "workId": "wk_ejai6d4omfaso31gunmg",
+      "idempotency_key": "mingjing-20261203-zhou2-v100-like-4soLq3",
+      "sequence": 14
+    },
+    {
+      "step": 6,
+      "tool": "yaji-user/yaji_bookmark_work",
+      "status": "bookmarked",
+      "operationId": "op_cvcjsr9fa3oksvslr3v0",
+      "mcpWallSeconds": 0.0091,
+      "workId": "wk_ejai6d4omfaso31gunmg",
+      "idempotency_key": "mingjing-20261203-zhou2-v100-bookmark-4soLq3",
+      "sequence": 15
+    },
+    {
+      "step": 6,
+      "tool": "yaji-user/yaji_fork_version",
+      "status": "private",
+      "operationId": "op_8cdffhjob6pltb2r1ps0",
+      "mcpWallSeconds": 0.0535,
+      "workId": "wk_ejai6d4omfaso31gunmg",
+      "versionId": "ver_r9rtmip68h2d2utcl84g",
+      "forkWorkId": "wk_o54a80g69p01md4lp7t0",
+      "idempotency_key": "mingjing-20261203-zhou2-v100-fork-4soLq3",
+      "sequence": 16
+    },
+    {
+      "step": 6,
+      "tool": "yaji-user/yaji_get_work",
+      "status": "ok",
+      "operationId": "op_5051lmkn72vntred3l7g",
+      "mcpWallSeconds": 0.0239,
+      "workId": "wk_o54a80g69p01md4lp7t0",
+      "requestedVersion": "v1.0.0",
+      "versionId": "ver_96ehndq9s809e8k3llp0",
+      "sequence": 17
+    },
+    {
+      "step": 6,
+      "tool": "yaji-user/yaji_submit_report",
+      "status": "open",
+      "operationId": "op_aqrrch054r1lvb6idvrg",
+      "mcpWallSeconds": 0.0179,
+      "workId": "wk_ejai6d4omfaso31gunmg",
+      "versionId": "ver_r9rtmip68h2d2utcl84g",
+      "reportId": "rpt_t3tl654i8b7spmg0ds9g",
+      "idempotency_key": "mingjing-20261203-zhou2-v100-report-4soLq3",
+      "sequence": 18
+    },
+    {
+      "step": 6,
+      "tool": "yaji-user/yaji_list_my_reports",
+      "status": "ok",
+      "operationId": "op_u2fdaqiicm2q214g21gg",
+      "mcpWallSeconds": 0.0125,
+      "matchedReportId": "rpt_t3tl654i8b7spmg0ds9g",
+      "sequence": 19
+    },
+    {
+      "step": 7,
+      "tool": "yaji-user/yaji_list_notifications",
+      "status": "ok",
+      "operationId": "op_crvhg2lvir4c7nemaupg",
+      "mcpWallSeconds": 0.0214,
+      "itemCount": 0,
+      "unreadCount": 0,
+      "sequence": 20
+    },
+    {
+      "step": 8,
+      "tool": "yaji-user/yaji_list_reports",
+      "status": "transport_error",
+      "operationId": null,
+      "mcpWallSeconds": 0.0052,
+      "error": "Insufficient scope",
+      "sequence": 21
+    },
+    {
+      "step": 8,
+      "tool": "functions.exec_command",
+      "action": "准备匿名私有包核验",
+      "status": "rejected_before_execution",
+      "error": "本地执行工具拒绝临时文件清理命令；没有发送 HTTP 请求。",
+      "sequence": 22
+    },
+    {
+      "step": 8,
+      "tool": "functions.exec_command",
+      "action": "通过管道匿名核验私有包端点，仅保留状态与错误码",
+      "status": "http_denied",
+      "httpStatus": 404,
+      "sequence": 23
+    },
+    {
+      "step": 9,
+      "tool": "yaji-user/yaji_get_work",
+      "status": "ok",
+      "operationId": "op_bsjck4mtth9t0l9uri1g",
+      "mcpWallSeconds": 0.0182,
+      "workId": "wk_5asnmle0kmoj9f3taopg",
+      "requestedVersion": "v1.0.0",
+      "parallelGroup": "cross-work-and-versions",
+      "sequence": 24
+    },
+    {
+      "step": 9,
+      "tool": "yaji-user/yaji_list_versions",
+      "status": "ok",
+      "operationId": "op_cf5tiqhnmrolthvusaj0",
+      "mcpWallSeconds": 0.0121,
+      "workId": "wk_5asnmle0kmoj9f3taopg",
+      "matchedVersionId": "ver_91qfnnf2md5e82omo550",
+      "parallelGroup": "cross-work-and-versions",
+      "sequence": 25
+    },
+    {
+      "step": 9,
+      "tool": "yaji-user/yaji_get_version",
+      "status": "ok",
+      "operationId": "op_s3il01v48gmri70gfvh0",
+      "mcpWallSeconds": 0.0149,
+      "workId": "wk_5asnmle0kmoj9f3taopg",
+      "versionId": "ver_91qfnnf2md5e82omo550",
+      "sequence": 26
+    },
+    {
+      "step": 9,
+      "tool": "functions.exec_command",
+      "action": "匿名下载交叉复核作品固定版并核对 SHA/大小",
+      "status": "verified",
+      "httpStatus": 200,
+      "sequence": 27
+    },
+    {
+      "step": 10,
+      "tool": "functions.exec_command",
+      "action": "汇总并核验脱敏结果文件",
+      "status": "verified",
+      "sequence": 28
+    }
+  ],
+  "problems": [
+    {
+      "type": "reproduced_defect",
+      "detail": "缺失负责人被错误地归给上一位非空负责人；脚本正常退出，但 diff 有三处差异。"
+    },
+    {
+      "type": "admin_denial_detail_unavailable",
+      "detail": "MCP 客户端只返回 Insufficient scope，未暴露结构化 status/error code/nextSteps 或 HTTP 状态；未猜填或绕过。"
+    },
+    {
+      "type": "local_execution_rejection_recovered",
+      "detail": "私有包核验首个本地命令在执行前被拒；改用管道后只发送了一次匿名请求。"
+    },
+    {
+      "type": "issue_version_scope",
+      "detail": "v1.0.0 是 Issue 的固定复现上下文和报告目标；没有设置维护者字段 fixedVersionId。"
+    }
+  ],
+  "evidenceDirectory": "evidence-user.4soLq3",
+  "elapsed": {
+    "wallSeconds": 442.641,
+    "startAt": "2026-12-03T00:08:05.783Z",
+    "endAt": "2026-12-03T00:15:28.424Z",
+    "scope": "从票据请求前的本地计时标记到汇总生成；不含此前 5 个 MCP 读取的编排时间。",
+    "mcpCalls": 20,
+    "sumOfMcpCallWallSeconds": 0.4505,
+    "mcpWallScope": "工具输出的各调用壁钟耗时之和，含最初 5 个读取与拒绝；并行调用也分别计入。"
+  }
+}

@@ -1,0 +1,7 @@
+# 备份中未消费 PUT 授权：恢复后撤销负控
+grant_current_before=1
+grant_current_after=0
+grant_total_after=1
+revoked_grant_put_http=401
+expect=401/403/404/409
+result=PASS
