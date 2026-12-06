@@ -1,7 +1,7 @@
 # 雅集 0.2.0 发行说明
 
-**状态：** 代码与隔离环境验收完成；发行包待构建；未部署/未切流。  
-**产品提交：** `987679c`（P2 Web）；后端/MCP `2dfb524`。  
+**状态：** 发行包已构建并自校验；Git tag 待创建/推送；未部署/未切流。  
+**产品提交：** `1c3c763`（P2 证据/发行说明）；后端/MCP `2dfb524`，P2 Web `987679c`。  
 **迁移 head：** `0021_version_draft_editable.sql`。
 
 ## 1. 本版范围
@@ -49,7 +49,15 @@
 
 ## 4. 发行包
 
-待构建后补充归档 SHA、镜像 ID 与自校验结果。
+- 目录：`dist/yaji-release-0.2.0-arm64/`
+- 归档：`dist/yaji-release-0.2.0-arm64.tar.gz`
+- 归档 SHA-256：`63c0570328f3cd30ee1b7863ad8407229ad384851d880c455797fdfaee9f50e3`
+- 构建模式：`build`，目标 `linux/arm64`
+- `git_commit=1c3c7633649478896e54aaffd64aa216d8e3fde8`，`git_dirty=0`
+- 镜像：
+  - `yaji-app:0.2.0` / `sha256:5ff51a05be85763c65220528a0f0e99439e594e5cae27fe787c61cedaa36dc7b`
+  - `yaji-frontend:0.2.0` / `sha256:7157421e3176465b763927a74d54396ebe43a17cf5ccd19e3037de673d25e6b4`
+- 包自校验：`PASS 发行包校验通过：version=0.2.0 arch=linux/arm64 images=4`
 
 ## 5. 部署与已知限制
 
