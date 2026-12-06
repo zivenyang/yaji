@@ -1,0 +1,10 @@
+{
+  "id": "N08.4",
+  "label": "MCP tools/list 含 P1 工具",
+  "result": "PASS",
+  "reason": "",
+  "note": "P1 必需工具齐全，且旧工具已删除（      59 个工具）",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/works/wk_hlu82gb54fr69fojk92g/versions/ver_8i8el0h2dq7uci7525k0/publish"
+}

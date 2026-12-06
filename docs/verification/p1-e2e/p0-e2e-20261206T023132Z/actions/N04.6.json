@@ -1,0 +1,10 @@
+{
+  "id": "N04.6",
+  "label": "内容治理/隔离队列",
+  "result": "PASS",
+  "reason": "",
+  "note": "",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/admin/moderation"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "N09.4",
+  "label": "点赞（社交入口）",
+  "result": "PASS",
+  "reason": "",
+  "note": "点赞切换正常（liked=true → 取反）",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/works/wk_7fp0tecjdhcq5b6oia10/likes"
+}

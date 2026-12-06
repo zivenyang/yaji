@@ -1,0 +1,24 @@
+{
+  "items": [
+    {
+      "createdAt": "2026-12-06T02:24:33.754119Z",
+      "decidedAt": null,
+      "decisionReason": null,
+      "id": "wap_seedtakedown-sample",
+      "message": "已替换素材，请复核并恢复。",
+      "status": "open",
+      "work": {
+        "id": "wk_seedtakedownsample",
+        "owner": {
+          "displayName": "林见",
+          "id": "usr_seedlinjian",
+          "username": "linjian"
+        },
+        "packageName": "@linjian/takedown-sample",
+        "title": "下架样例"
+      },
+      "workId": "wk_seedtakedownsample",
+      "workTitle": "下架样例"
+    }
+  ]
+}

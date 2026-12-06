@@ -1,0 +1,10 @@
+{
+  "id": "N06.3",
+  "label": "包解析/重名/别名",
+  "result": "PASS",
+  "reason": "",
+  "note": "精确版/@latest 解析、availability、拼音 slug、重名 -2 均正确",
+  "httpStatus": "201",
+  "method": "POST",
+  "path": "/api/works"
+}
