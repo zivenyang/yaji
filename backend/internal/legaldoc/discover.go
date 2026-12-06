@@ -251,9 +251,13 @@ func chooseCopyright(in Input, ctx []packageFile, headers SPDXHeaderResult, need
 	var candidates []CopyrightCandidate
 
 	addCandidate := func(c CopyrightCandidate) {
-		c.Holder = truncateRunes(c.Holder, MaxHolderRunes)
-		c.Years = truncateRunes(c.Years, MaxYearsRunes)
-		c.Notice = truncateRunes(c.Notice, MaxNoticeRunes)
+		clean, ok := SanitizeCopyright(Copyright{Holder: c.Holder, Years: c.Years, Notice: c.Notice})
+		if !ok {
+			return
+		}
+		c.Holder = truncateRunes(clean.Holder, MaxHolderRunes)
+		c.Years = truncateRunes(clean.Years, MaxYearsRunes)
+		c.Notice = truncateRunes(clean.Notice, MaxNoticeRunes)
 		if c.Notice == "" && c.Holder == "" && c.Years == "" {
 			return
 		}
@@ -758,6 +762,9 @@ func ParseCopyrightLines(text string) []CopyrightCandidate {
 		years := normalizeCopyrightYears(rest)
 		holder := extractCopyrightHolder(rest)
 		if holder == "" && years == "" {
+			continue
+		}
+		if IsBoilerplateCopyrightText(holder) || IsBoilerplateCopyrightText(rest) {
 			continue
 		}
 		notice := buildCopyrightNotice(holder, years)

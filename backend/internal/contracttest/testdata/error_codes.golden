@@ -15,6 +15,7 @@ dist_failed
 download_disabled
 empty_artifact
 file_not_found
+files_too_large
 forbidden
 generic_secret_assignment
 git_import_failed
@@ -30,9 +31,11 @@ invalid
 invalid_artifact
 invalid_credentials
 invalid_cursor
+invalid_files
 invalid_license
 invalid_mirror_token
 invalid_params
+invalid_preview_entry
 invalid_range
 invalid_slug
 invalid_state
@@ -55,6 +58,8 @@ local_password_required
 manual_mode_disabled
 method_not_allowed
 mirror_integrity_error
+no_dist
+no_license_conflict
 no_prerelease
 no_published_version
 no_stable_version
@@ -65,6 +70,7 @@ outcome_unknown
 preview_unavailable
 private_key
 processing
+publish_failed
 put_grant_disabled
 put_grant_requires_ingress
 put_grant_requires_mcp
@@ -77,6 +83,7 @@ retry_same_key
 secret_detected
 slack_token
 slug_locked
+slug_missing
 slug_taken
 stale
 tool_failed
@@ -98,7 +105,9 @@ upload_size_mismatch
 upload_too_large
 username_taken
 version_conflict
+version_not_draft
 version_not_found
+withdraw_failed
 work_archived
 work_published_immutable
 work_quarantined

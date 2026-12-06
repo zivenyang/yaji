@@ -122,6 +122,7 @@ type Work struct {
 	ShowInstallCount bool            `db:"show_install_count"`
 	Slug             *string         `db:"slug"`
 	SlugLockedAt     *time.Time      `db:"slug_locked_at"`
+	IsSample         bool            `db:"is_sample"`
 	DefaultVersionID *string         `db:"default_version_id"`
 	LatestVersionID  *string         `db:"latest_version_id"`
 	ViewCount        int64           `db:"view_count"`
@@ -150,41 +151,49 @@ type FileMeta struct {
 // 对外分发使用确定性 tarball（dist_sha256/dist_size/dist_format）与版本清单
 // （manifest_sha256）；digest 仍是文件清单摘要。原始上传包字段已随 0008 删除。
 type WorkVersion struct {
-	ID             string          `db:"id"`
-	WorkID         string          `db:"work_id"`
-	Semver         string          `db:"semver"`
-	Notes          string          `db:"notes"`
-	Status         string          `db:"status"`
-	Digest         string          `db:"digest"`
-	FormatCheck    string          `db:"format_check"`
-	Prerelease     bool            `db:"prerelease"`
-	License        json.RawMessage `db:"license"`
-	LicenseSource  string          `db:"license_source"`
-	Copyright      json.RawMessage `db:"copyright"`
-	LegalDetection json.RawMessage `db:"legal_detection"`
-	DistSHA256     *string         `db:"dist_sha256"`
-	DistSize       *int64          `db:"dist_size"`
-	ManifestSHA256 *string         `db:"manifest_sha256"`
-	DistFormat     string          `db:"dist_format"`
-	ScanState      string          `db:"scan_state"`
-	ScanFindings   json.RawMessage `db:"scan_findings"`
-	ScannedAt      *time.Time      `db:"scanned_at"`
-	SourceType     string          `db:"source_type"`
-	SourceLabel    string          `db:"source_label"`
-	SourceURL      *string         `db:"source_url"`
-	SourceCommit   *string         `db:"source_commit"`
-	SourcePrivate  bool            `db:"source_private"`
-	PreviewEntry   *string         `db:"preview_entry"`
-	Files          []FileMeta      `db:"-"`
-	FilesJSON      []byte          `db:"files"`
-	Requirements   []byte          `db:"requirements"`
-	Dependencies   []byte          `db:"dependencies"`
-	Manifest       []byte          `db:"yaji_manifest"`
-	TaskSpec       []byte          `db:"task_spec"`
-	CreatedAt      time.Time       `db:"created_at"`
-	PublishedAt    *time.Time      `db:"published_at"`
-	WithdrawnAt    *time.Time      `db:"withdrawn_at"`
-	OperationID    string          `db:"-"`
+	ID                          string          `db:"id"`
+	WorkID                      string          `db:"work_id"`
+	Semver                      string          `db:"semver"`
+	Notes                       string          `db:"notes"`
+	Status                      string          `db:"status"`
+	Digest                      string          `db:"digest"`
+	FormatCheck                 string          `db:"format_check"`
+	Prerelease                  bool            `db:"prerelease"`
+	License                     json.RawMessage `db:"license"`
+	LicenseSource               string          `db:"license_source"`
+	Copyright                   json.RawMessage `db:"copyright"`
+	LegalDetection              json.RawMessage `db:"legal_detection"`
+	DistSHA256                  *string         `db:"dist_sha256"`
+	DistSize                    *int64          `db:"dist_size"`
+	ManifestSHA256              *string         `db:"manifest_sha256"`
+	DistFormat                  string          `db:"dist_format"`
+	ScanState                   string          `db:"scan_state"`
+	ScanFindings                json.RawMessage `db:"scan_findings"`
+	ScannedAt                   *time.Time      `db:"scanned_at"`
+	SourceType                  string          `db:"source_type"`
+	SourceLabel                 string          `db:"source_label"`
+	SourceURL                   *string         `db:"source_url"`
+	SourceCommit                *string         `db:"source_commit"`
+	SourcePrivate               bool            `db:"source_private"`
+	SourceProvider              string          `db:"source_provider"`
+	SourceRef                   string          `db:"source_ref"`
+	SourcePath                  string          `db:"source_path"`
+	SourceAuthor                string          `db:"source_author"`
+	SourceRetrievedAt           *time.Time      `db:"source_retrieved_at"`
+	SupersedesVersionID         *string         `db:"supersedes_version_id"`
+	LicenseConfirmation         json.RawMessage `db:"license_confirmation"`
+	LicenseConfirmationRequired bool            `db:"license_confirmation_required"`
+	PreviewEntry                *string         `db:"preview_entry"`
+	Files                       []FileMeta      `db:"-"`
+	FilesJSON                   []byte          `db:"files"`
+	Requirements                []byte          `db:"requirements"`
+	Dependencies                []byte          `db:"dependencies"`
+	Manifest                    []byte          `db:"yaji_manifest"`
+	TaskSpec                    []byte          `db:"task_spec"`
+	CreatedAt                   time.Time       `db:"created_at"`
+	PublishedAt                 *time.Time      `db:"published_at"`
+	WithdrawnAt                 *time.Time      `db:"withdrawn_at"`
+	OperationID                 string          `db:"-"`
 }
 
 func (v *WorkVersion) Decode() {
@@ -566,6 +575,7 @@ type WorkCard struct {
 	LicenseSource    string             `json:"licenseSource"`
 	Tags             []string           `json:"tags"`
 	Cover            string             `json:"cover"`
+	CoverURL         string             `json:"coverUrl,omitempty"`
 	// Outcome 是类型化领域结果（applied/pending_approval）；由服务端应用层投影。
 	Outcome          map[string]any     `json:"outcome,omitempty"`
 	Environment      string             `json:"environment"`
@@ -585,10 +595,17 @@ type WorkCard struct {
 }
 
 type VersionSourceView struct {
-	Type              string  `json:"type"`
-	Label             string  `json:"label"`
-	Commit            *string `json:"commit"`
-	URLVisibleToOwner *string `json:"urlVisibleToOwner,omitempty"`
+	Type              string     `json:"type"`
+	Label             string     `json:"label"`
+	Provider          string     `json:"provider,omitempty"`
+	URL               *string    `json:"url,omitempty"`
+	Ref               *string    `json:"ref,omitempty"`
+	Commit            *string    `json:"commit,omitempty"`
+	Path              string     `json:"path,omitempty"`
+	Author            string     `json:"author,omitempty"`
+	RetrievedAt       *time.Time `json:"retrievedAt,omitempty"`
+	Private           bool       `json:"private"`
+	URLVisibleToOwner *string    `json:"urlVisibleToOwner,omitempty"`
 }
 
 type VersionPreviewView struct {
@@ -634,34 +651,39 @@ type VersionView struct {
 	Copyright       json.RawMessage `json:"copyright"`
 	LicenseConflict bool            `json:"licenseConflict"`
 	// LegalDetection 自动发现证据只对所有者/Agent 返回，非所有者视图保持为空。
-	LegalDetection json.RawMessage    `json:"legalDetection,omitempty"`
-	CreatedAt      time.Time          `json:"createdAt"`
-	PublishedAt    *time.Time         `json:"publishedAt"`
-	WithdrawnAt    *time.Time         `json:"withdrawnAt,omitempty"`
-	Source         VersionSourceView  `json:"source"`
-	Preview        VersionPreviewView `json:"preview"`
-	Files          []FileView         `json:"files"`
-	Requirements   any                `json:"requirements"`
-	Dependencies   any                `json:"dependencies"`
-	YajiManifest   any                `json:"yajiManifest"`
-	TaskSpec       any                `json:"taskSpec"`
-	Evidence       []EvidenceView     `json:"evidence"`
-	OperationID    string             `json:"operationId,omitempty"`
+	LegalDetection              json.RawMessage    `json:"legalDetection,omitempty"`
+	CreatedAt                   time.Time          `json:"createdAt"`
+	PublishedAt                 *time.Time         `json:"publishedAt"`
+	WithdrawnAt                 *time.Time         `json:"withdrawnAt,omitempty"`
+	Source                      VersionSourceView  `json:"source"`
+	LicenseConfirmation         json.RawMessage    `json:"licenseConfirmation,omitempty"`
+	LicenseConfirmationRequired bool               `json:"licenseConfirmationRequired,omitempty"`
+	SupersedesVersionID         *string            `json:"supersedesVersionId,omitempty"`
+	Preview                     VersionPreviewView `json:"preview"`
+	Files                       []FileView         `json:"files"`
+	Requirements                any                `json:"requirements"`
+	Dependencies                any                `json:"dependencies"`
+	YajiManifest                any                `json:"yajiManifest"`
+	TaskSpec                    any                `json:"taskSpec"`
+	Evidence                    []EvidenceView     `json:"evidence"`
+	OperationID                 string             `json:"operationId,omitempty"`
 }
 
 type VersionSummary struct {
-	ID              string          `json:"id"`
-	WorkID          string          `json:"workId"`
-	Semver          string          `json:"semver"`
-	Notes           string          `json:"notes"`
-	Status          string          `json:"status"`
-	Prerelease      bool            `json:"prerelease"`
-	Digest          string          `json:"digest"`
-	Dist            *DistView       `json:"dist,omitempty"`
-	License         json.RawMessage `json:"license"`
-	LicenseSource   string          `json:"licenseSource"`
-	Copyright       json.RawMessage `json:"copyright"`
-	LicenseConflict bool            `json:"licenseConflict"`
+	ID                  string          `json:"id"`
+	WorkID              string          `json:"workId"`
+	Semver              string          `json:"semver"`
+	Notes               string          `json:"notes"`
+	Status              string          `json:"status"`
+	Prerelease          bool            `json:"prerelease"`
+	Digest              string          `json:"digest"`
+	Dist                *DistView       `json:"dist,omitempty"`
+	License             json.RawMessage `json:"license"`
+	LicenseSource       string          `json:"licenseSource"`
+	Copyright           json.RawMessage `json:"copyright"`
+	LicenseConflict     bool            `json:"licenseConflict"`
+	LicenseConfirmation json.RawMessage `json:"licenseConfirmation,omitempty"`
+	Source              map[string]any  `json:"source,omitempty"`
 	// IsDefault / IsLatest 由服务端按 SemVer 优先级计算，仅版本列表返回。
 	IsDefault   bool       `json:"isDefault"`
 	IsLatest    bool       `json:"isLatest"`
@@ -800,4 +822,48 @@ type IdentityView struct {
 	Username    string     `json:"username,omitempty"`
 	BoundAt     *time.Time `json:"boundAt,omitempty"`
 	LastLoginAt *time.Time `json:"lastLoginAt,omitempty"`
+}
+
+// PublicSourceMeta 返回可写入公开 Registry manifest 的来源字段。
+// 私有来源只保留 provider/commit/author；URL、ref、path 不进入公开面。
+// 没有结构化来源的旧版本返回 nil，保持既有 manifest 字节不变。
+func (v WorkVersion) PublicSourceMeta() map[string]any {
+	if v.SourceProvider == "" && v.SourceURL == nil && v.SourceCommit == nil &&
+		v.SourceAuthor == "" && v.SourceRef == "" && v.SourcePath == "" {
+		return nil
+	}
+	m := map[string]any{}
+	if v.SourceType != "" {
+		m["type"] = v.SourceType
+	}
+	if v.SourceProvider != "" {
+		m["provider"] = v.SourceProvider
+	}
+	if v.SourceLabel != "" && v.SourceProvider == "" {
+		m["label"] = v.SourceLabel
+	}
+	if !v.SourcePrivate {
+		if v.SourceURL != nil && *v.SourceURL != "" {
+			m["url"] = *v.SourceURL
+		}
+		if v.SourceRef != "" {
+			m["ref"] = v.SourceRef
+		}
+		if v.SourcePath != "" {
+			m["path"] = v.SourcePath
+		}
+	}
+	if v.SourceCommit != nil && *v.SourceCommit != "" {
+		m["commit"] = *v.SourceCommit
+	}
+	if v.SourceAuthor != "" {
+		m["author"] = v.SourceAuthor
+	}
+	if v.SourceRetrievedAt != nil {
+		m["retrievedAt"] = v.SourceRetrievedAt.UTC().Format(time.RFC3339)
+	}
+	if len(m) == 0 {
+		return nil
+	}
+	return m
 }

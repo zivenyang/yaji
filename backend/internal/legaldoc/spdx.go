@@ -38,6 +38,7 @@ var spdxCatalog = []spdxEntry{
 	{info: LicenseInfo{ID: "ISC", Name: "ISC License", URL: "https://spdx.org/licenses/ISC.html", HasText: true}, textKey: "spdx_texts/ISC.txt"},
 	{info: LicenseInfo{ID: "LGPL-2.1", Name: "GNU Lesser General Public License v2.1", URL: "https://spdx.org/licenses/LGPL-2.1.html", HasText: true}, textKey: "spdx_texts/LGPL-2.1.txt"},
 	{info: LicenseInfo{ID: "MIT", Name: "MIT License", URL: "https://spdx.org/licenses/MIT.html", HasText: true}, textKey: "spdx_texts/MIT.txt"},
+	{info: LicenseInfo{ID: "MIT-0", Name: "MIT No Attribution", URL: "https://spdx.org/licenses/MIT-0.html", HasText: true}, textKey: "spdx_texts/MIT-0.txt"},
 	{info: LicenseInfo{ID: "MPL-2.0", Name: "Mozilla Public License 2.0", URL: "https://spdx.org/licenses/MPL-2.0.html", HasText: true}, textKey: "spdx_texts/MPL-2.0.txt"},
 	{info: LicenseInfo{ID: "Unlicense", Name: "The Unlicense", URL: "https://spdx.org/licenses/Unlicense.html", HasText: true}, textKey: "spdx_texts/Unlicense.txt"},
 }
@@ -65,6 +66,9 @@ var (
 var licenseAliases = map[string]string{
 	"mit license":                      "MIT",
 	"the mit license":                  "MIT",
+	"mit-0":                            "MIT-0",
+	"mit 0":                            "MIT-0",
+	"mit no attribution":               "MIT-0",
 	"apache":                           "Apache-2.0",
 	"apache 2":                         "Apache-2.0",
 	"apache 2.0":                       "Apache-2.0",

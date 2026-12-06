@@ -38,6 +38,8 @@ func TestMigrationVersion(t *testing.T) {
 		"0017_remote_mcp.sql":               17,
 		"0018_upload_object_claims.sql":     18,
 		"0019_notification_suppression.sql": 19,
+		"0020_real_data_metadata.sql":       20,
+		"0021_version_draft_editable.sql":   21,
 	}
 	for name, want := range cases {
 		got, err := migrationVersion(name)
@@ -60,8 +62,8 @@ func TestLoadMigrationFiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadMigrationFiles 失败: %v", err)
 	}
-	if len(files) < 19 {
-		t.Fatalf("迁移文件不足：got %d, 期望 >=19（候选 0019）", len(files))
+	if len(files) < 21 {
+		t.Fatalf("迁移文件不足：got %d, 期望 >=21（候选 0021）", len(files))
 	}
 	for i := 1; i < len(files); i++ {
 		if files[i-1].Version >= files[i].Version {
@@ -69,8 +71,8 @@ func TestLoadMigrationFiles(t *testing.T) {
 		}
 	}
 	head := files[len(files)-1]
-	if head.Version != 19 || head.Name != "0019_notification_suppression.sql" {
-		t.Fatalf("当前 migration head 期望 0019_notification_suppression.sql，实际 %d/%s", head.Version, head.Name)
+	if head.Version != 21 || head.Name != "0021_version_draft_editable.sql" {
+		t.Fatalf("当前 migration head 期望 0021_version_draft_editable.sql，实际 %d/%s", head.Version, head.Name)
 	}
 	for _, f := range files {
 		if len(f.SHA256) != 64 {

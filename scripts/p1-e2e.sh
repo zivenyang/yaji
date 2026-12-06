@@ -107,6 +107,7 @@ DOC_VERSION_ID=""
 FORK_ID=""
 TICKET_WORK_ID=""
 MCP_USER_TOKEN=""
+MCP_API_TOKEN=""
 MCP_ADMIN_TOKEN=""
 CSRF=""
 ADMIN_CSRF=""
@@ -1898,8 +1899,8 @@ mcp_register_client() { # 输出 client_id
   json_get client_id
 }
 
-oauth_pkce_token() { # oauth_pkce_token <user|admin> <redirect> → 输出 access_token
-  local which="$1" redirect="$2"
+oauth_pkce_token() { # oauth_pkce_token <user|admin> <redirect> [resource] → 输出 access_token
+  local which="$1" redirect="$2" resource="${3:-$BASE_URL/mcp}"
   local client_id verifier challenge state
   client_id="$(mcp_register_client "$redirect")" || return 1
   [[ -n "$client_id" ]] || return 1
@@ -1917,8 +1918,8 @@ PY
   state="$(awk '{print $3}' <<<"$pkce")"
   local scope='yaji:read yaji:social yaji:feedback yaji:publish yaji:admin'
   local query
-  query="$(python3 -c 'import urllib.parse,sys;print(urllib.parse.urlencode({"response_type":"code","client_id":sys.argv[1],"redirect_uri":sys.argv[2],"state":sys.argv[3],"code_challenge":sys.argv[4],"code_challenge_method":"S256","scope":sys.argv[5]}))' \
-    "$client_id" "$redirect" "$state" "$challenge" "$scope")"
+  query="$(python3 -c 'import urllib.parse,sys;print(urllib.parse.urlencode({"response_type":"code","client_id":sys.argv[1],"redirect_uri":sys.argv[2],"state":sys.argv[3],"code_challenge":sys.argv[4],"code_challenge_method":"S256","scope":sys.argv[5],"resource":sys.argv[6]}))' \
+    "$client_id" "$redirect" "$state" "$challenge" "$scope" "$resource")"
   http_req GET "/oauth/authorize?$query" "" "$which"
   [[ "$HTTP_CODE" == "200" ]] || return 1
   local state_token
@@ -1931,8 +1932,8 @@ PY
   code="$(python3 -c 'import urllib.parse,sys;print(urllib.parse.parse_qs(urllib.parse.urlparse(sys.argv[1]).query).get("code",[""])[0])' "$location" 2>/dev/null || true)"
   [[ -n "$code" ]] || return 1
   local tokendata
-  tokendata="$(python3 -c 'import urllib.parse,sys;print(urllib.parse.urlencode({"grant_type":"authorization_code","code":sys.argv[1],"redirect_uri":sys.argv[2],"client_id":sys.argv[3],"code_verifier":sys.argv[4]}))' \
-    "$code" "$redirect" "$client_id" "$verifier")"
+  tokendata="$(python3 -c 'import urllib.parse,sys;print(urllib.parse.urlencode({"grant_type":"authorization_code","code":sys.argv[1],"redirect_uri":sys.argv[2],"client_id":sys.argv[3],"code_verifier":sys.argv[4],"resource":sys.argv[5]}))' \
+    "$code" "$redirect" "$client_id" "$verifier" "$resource")"
   form_urlencoded "/oauth/token" "$tokendata" anon
   [[ "$HTTP_CODE" == "200" ]] || return 1
   json_get access_token
@@ -1949,7 +1950,14 @@ check_n08_oauth() {
   token="$(oauth_pkce_token user "$redirect" || true)"
   if [[ -n "$token" && "$token" != "null" ]]; then
     MCP_USER_TOKEN="$token"
-    CHECK_NOTE="OAuth PKCE 动态注册 + 授权码换取 Bearer 成功"
+    local api_token
+    api_token="$(oauth_pkce_token user "$redirect" "$BASE_URL" || true)"
+    if [[ -z "$api_token" || "$api_token" == "null" ]]; then
+      CHECK_REASON="OAuth PKCE 获取实例 API Bearer 失败"
+      return 1
+    fi
+    MCP_API_TOKEN="$api_token"
+    CHECK_NOTE="OAuth PKCE 动态注册 + 授权码换取 MCP/实例 API 两个 Bearer 成功"
     return 0
   fi
   CHECK_REASON="OAuth PKCE 获取用户 Bearer 失败；见证据与 YAJI_E2E_DEBUG=1 日志"
@@ -1996,7 +2004,7 @@ print("\n".join(t.get("name","") for t in tools if isinstance(t,dict)))
 PY
 )"
   [[ -n "$names" ]] || { CHECK_REASON="tools/list 没有工具"; return 1; }
-  local required=(yaji_create_work yaji_create_upload yaji_create_version yaji_publish_version yaji_archive_work yaji_unarchive_work yaji_bookmark_work yaji_get_work yaji_get_package yaji_resolve_package yaji_set_version_legal yaji_get_work_stats yaji_admin_takedown_work yaji_admin_restore_work yaji_submit_report yaji_list_my_reports yaji_list_reports yaji_admin_decide_report)
+  local required=(yaji_create_work yaji_create_upload yaji_create_version yaji_publish_version yaji_archive_work yaji_unarchive_work yaji_bookmark_work yaji_get_work yaji_get_package yaji_resolve_package yaji_set_version_legal yaji_get_work_stats yaji_submit_report yaji_list_my_reports)
   local missing=() t
   for t in "${required[@]}"; do
     if ! grep -qx "$t" <<<"$names"; then missing+=("$t"); fi
@@ -2062,8 +2070,9 @@ check_n08_agent_publish() {
     CHECK_REASON="yaji_create_upload 缺少 uploadId/url"
     return 1
   fi
+  [[ -n "$MCP_API_TOKEN" ]] || { CHECK_REASON="缺少实例 API Bearer，无法上传原始字节"; return 1; }
   local put_code
-  put_code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 120 -X PUT     -H 'Content-Type: application/octet-stream' -H "Authorization: Bearer $MCP_USER_TOKEN"     --data-binary @"$FIXTURE_HTML" "$put_url" 2>>"$TMP/curl.err")" || put_code="000"
+  put_code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 120 -X PUT     -H 'Content-Type: application/octet-stream' -H "Authorization: Bearer $MCP_API_TOKEN"     --data-binary @"$FIXTURE_HTML" "$put_url" 2>>"$TMP/curl.err")" || put_code="000"
   if [[ "$put_code" != "200" ]]; then
     CHECK_REASON="Agent PUT 上传字节 HTTP ${put_code}"
     return 1

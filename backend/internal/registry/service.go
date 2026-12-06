@@ -13,6 +13,7 @@ import (
 	"yaji/internal/config"
 	"yaji/internal/db"
 	"yaji/internal/httpx"
+	"yaji/internal/legaldoc"
 	"yaji/internal/model"
 	"yaji/internal/policy"
 	"yaji/internal/semver"
@@ -60,19 +61,21 @@ type OriginView struct {
 
 // Packument 是 Registry packument（/api/registry/packages/{owner}/{slug}）。
 type Packument struct {
-	Package          string                   `json:"package"`
-	Owner            OwnerRef                 `json:"owner"`
-	Visibility       string                   `json:"visibility"`
-	Archived         bool                     `json:"archived"`
-	Moderation       model.WorkModerationView `json:"moderation"`
-	DistTags         map[string]string        `json:"distTags"`
-	DefaultVersionID *string                  `json:"defaultVersionId"`
-	LatestVersion    *model.LatestVersionView `json:"latestVersion"`
-	Versions         []model.VersionSummary   `json:"versions"`
-	License          json.RawMessage          `json:"license,omitempty"`
-	Copyright        json.RawMessage          `json:"copyright,omitempty"`
-	Origin           OriginView               `json:"origin"`
-	UpdatedAt        time.Time                `json:"updatedAt"`
+	Package             string                   `json:"package"`
+	Owner               OwnerRef                 `json:"owner"`
+	Visibility          string                   `json:"visibility"`
+	Archived            bool                     `json:"archived"`
+	Moderation          model.WorkModerationView `json:"moderation"`
+	DistTags            map[string]string        `json:"distTags"`
+	DefaultVersionID    *string                  `json:"defaultVersionId"`
+	LatestVersion       *model.LatestVersionView `json:"latestVersion"`
+	Versions            []model.VersionSummary   `json:"versions"`
+	License             json.RawMessage          `json:"license,omitempty"`
+	Copyright           json.RawMessage          `json:"copyright,omitempty"`
+	LicenseConfirmation json.RawMessage          `json:"licenseConfirmation,omitempty"`
+	Source              map[string]any           `json:"source,omitempty"`
+	Origin              OriginView               `json:"origin"`
+	UpdatedAt           time.Time                `json:"updatedAt"`
 }
 
 // lookupOwnerByID 按用户 ID 读取所有者公开信息。
@@ -261,8 +264,9 @@ func summaryOf(v *model.WorkVersion, isDefault, isLatest bool) model.VersionSumm
 	return model.VersionSummary{
 		ID: v.ID, WorkID: v.WorkID, Semver: v.Semver, Notes: v.Notes, Status: v.Status,
 		Prerelease: v.Prerelease, Digest: v.Digest, Dist: distViewOf(v),
-		License: v.License, LicenseSource: v.LicenseSource, Copyright: v.Copyright,
-		IsDefault: isDefault, IsLatest: isLatest,
+		License: v.License, LicenseSource: v.LicenseSource, Copyright: legaldoc.SanitizeCopyrightJSON(v.Copyright),
+		LicenseConfirmation: v.LicenseConfirmation,
+		IsDefault:           isDefault, IsLatest: isLatest,
 		CreatedAt: v.CreatedAt, PublishedAt: v.PublishedAt, WithdrawnAt: v.WithdrawnAt,
 	}
 }
@@ -322,7 +326,9 @@ func (s *Service) buildPackument(work *model.Work, owner *model.User, versions [
 	if selection.Default != nil {
 		if def, ok := byID[selection.Default.ID]; ok {
 			p.License = defaultJSON(def.License)
-			p.Copyright = defaultJSON(def.Copyright)
+			p.Copyright = legaldoc.SanitizeCopyrightJSON(def.Copyright)
+			p.LicenseConfirmation = def.LicenseConfirmation
+			p.Source = def.PublicSourceMeta()
 		}
 	}
 	return p, nil

@@ -269,10 +269,25 @@ func (c *testClient) createVersion(workID, semver, filename string, content []by
 // 使 licenseSource=user，满足首次公开前的 legal 守卫。发布后法务不可变。
 func (c *testClient) confirmVersionLegal(workID, versionID string) {
 	c.t.Helper()
-	c.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID+"/versions/"+versionID, map[string]any{
+	out := c.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID+"/versions/"+versionID, map[string]any{
 		"license":   map[string]any{"kind": "unspecified"},
 		"copyright": map[string]any{"holder": "集成测试", "years": "2026", "notice": "© 2026 集成测试"},
 	})
+	version, _ := out["version"].(map[string]any)
+	if required, _ := version["licenseConfirmationRequired"].(bool); required {
+		c.confirmLicense(workID, versionID, "集成测试作者确认协议快照")
+	}
+}
+
+// confirmLicense 记录作者对协议冲突/低置信度检测的确认（2–500 字理由）。
+func (c *testClient) confirmLicense(workID, versionID, reason string) {
+	c.t.Helper()
+	status, out, _ := c.json(http.MethodPost,
+		"/api/works/"+workID+"/versions/"+versionID+"/license-confirmation",
+		map[string]any{"reason": reason}, nil)
+	if status != http.StatusCreated && status != http.StatusOK {
+		c.t.Fatalf("记录协议确认失败: 期望 201/200，实际 %d %+v", status, out)
+	}
 }
 
 func (c *testClient) publish(workID, versionID string) map[string]any {
@@ -286,7 +301,14 @@ func (c *testClient) publish(workID, versionID string) map[string]any {
 func (e *testEnv) publishPublic(t *testing.T, owner *testClient, admin *testClient, workID, versionID string) {
 	t.Helper()
 	_ = admin
-	owner.publish(workID, versionID)
+	version := owner.publish(workID, versionID)
+	confirmed := false
+	if c, ok := version["licenseConfirmation"]; ok && c != nil {
+		confirmed = true
+	}
+	if required, _ := version["licenseConfirmationRequired"].(bool); required && !confirmed {
+		owner.confirmLicense(workID, versionID, "集成测试发布前确认协议")
+	}
 	out := owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+workID, map[string]any{"visibility": "public"})
 	if out["visibility"] != "public" {
 		t.Fatalf("首次公开应立即生效: %+v", out)
@@ -1850,6 +1872,7 @@ func TestLegalAndSecretPublishGates(t *testing.T) {
 	vConfirmedID := vConfirmed["id"].(string)
 	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+confirmedWork+"/versions/"+vConfirmedID,
 		map[string]any{"license": map[string]any{"kind": "spdx", "id": "MIT"}})
+	owner.confirmLicense(confirmedWork, vConfirmedID, "结构化声明 MIT 与包内 Apache-2.0 冲突，按 MIT 确认")
 	owner.publish(confirmedWork, vConfirmedID)
 	published := owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+confirmedWork, map[string]any{"visibility": "public"})
 	if published["visibility"] != "public" {
@@ -1875,6 +1898,7 @@ func TestLegalAndSecretPublishGates(t *testing.T) {
 	// 确认后再次发布成功。
 	owner.mustStatus(http.StatusOK, http.MethodPatch, "/api/works/"+cleanWork+"/versions/"+v2ID,
 		map[string]any{"license": map[string]any{"kind": "spdx", "id": "MIT"}})
+	owner.confirmLicense(cleanWork, v2ID, "结构化声明 MIT 与包内 Apache-2.0 冲突，按 MIT 确认")
 	owner.mustStatus(http.StatusOK, http.MethodPost, "/api/works/"+cleanWork+"/versions/"+v2ID+"/publish", map[string]any{})
 
 	// 凭据扫描阻断：公开作品发版命中 block → 409 secret_detected，details 不含秘密片段。

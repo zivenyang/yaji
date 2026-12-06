@@ -342,3 +342,51 @@ func TestWorkCardNullShape(t *testing.T) {
 		}
 	}
 }
+
+func TestSuggestNextSemver(t *testing.T) {
+	cases := []struct {
+		name     string
+		versions []model.WorkVersion
+		want     string
+	}{
+		{name: "no versions", want: "1.0.0"},
+		{
+			name: "patch after latest stable, skip occupied draft",
+			versions: []model.WorkVersion{
+				{Semver: "1.2.0", Status: "published"},
+				{Semver: "1.2.1", Status: "ready"},
+				{Semver: "1.3.0-rc.1", Status: "published"},
+			},
+			want: "1.2.2",
+		},
+		{
+			name: "prerelease only suggests core stable",
+			versions: []model.WorkVersion{
+				{Semver: "1.3.0-rc.1", Status: "published"},
+			},
+			want: "1.3.0",
+		},
+		{
+			name: "no published uses highest draft",
+			versions: []model.WorkVersion{
+				{Semver: "0.9.0", Status: "ready"},
+			},
+			want: "0.9.1",
+		},
+		{
+			name: "case insensitive occupied",
+			versions: []model.WorkVersion{
+				{Semver: "1.0.0", Status: "published"},
+				{Semver: "1.0.1", Status: "ready"},
+			},
+			want: "1.0.2",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := suggestNextSemver(tc.versions); got != tc.want {
+				t.Fatalf("suggestNextSemver = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

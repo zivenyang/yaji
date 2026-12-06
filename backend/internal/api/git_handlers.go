@@ -126,17 +126,24 @@ func (s *Server) handleGitImport(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now().UTC()
 	versionID := ids.New("ver")
-	sourceURL := req.URL
 	commit := res.Commit
 	// 与 create_version 共用内容管线：类型/协议/清单/确定性 tarball 全部一致；
 	// 不再沿用 legacy license 或直接调 registry.PersistVersionArtifacts。
 	version := model.WorkVersion{
 		ID: versionID, WorkID: work.ID, Semver: req.Semver, Notes: req.Notes, Status: "ready",
 		Digest: analysis.Digest, FormatCheck: analysis.FormatCheck,
-		SourceType: "git", SourceLabel: res.Label, SourceURL: &sourceURL, SourceCommit: &commit, SourcePrivate: true,
-		PreviewEntry: analysis.PreviewEntry, Files: analysis.Files, CreatedAt: now,
+		SourceType: "git", PreviewEntry: analysis.PreviewEntry, Files: analysis.Files, CreatedAt: now,
 	}
-	pipelineOpts := VersionPipelineOptions{PreviewEntry: req.PreviewEntry}
+	sourceVisibility := "private"
+	if sourceProviderFromURL(req.URL) == "github" {
+		sourceVisibility = "public"
+	}
+	applySourceInput(&version, &sourceInput{
+		Provider: sourceProviderFromURL(req.URL), URL: req.URL, Ref: req.Ref, Commit: commit,
+		Path: req.Subdir, Visibility: sourceVisibility,
+	}, now)
+	version.SourceLabel = res.Label
+	pipelineOpts := VersionPipelineOptions{PreviewEntry: req.PreviewEntry, SourceJSON: sourceManifestJSON(&version)}
 	var prepared *PreparedVersion
 	err = s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
 		pv, perr := s.prepareVersionContent(r.Context(), tx, work, &version, analysis, pipelineOpts)
@@ -144,19 +151,24 @@ func (s *Server) handleGitImport(w http.ResponseWriter, r *http.Request) {
 			return perr
 		}
 		prepared = pv
+		version.LicenseConfirmationRequired = pv.NeedsConfirmation || pv.LicenseConflict
 		version.Requirements = []byte("[]")
 		version.Dependencies = []byte("[]")
 		version.Manifest = nil // Git 导入不保留旧 yaji_manifest 快照，分发清单由 pipeline 生成
 		if _, ierr := tx.Exec(r.Context(), `insert into work_versions(id,work_id,semver,notes,status,digest,format_check,
 				prerelease,license,license_source,copyright,legal_detection,
-				source_type,source_label,source_url,source_commit,source_private,preview_entry,
-				files,requirements,dependencies,yaji_manifest,task_spec,
+				source_type,source_label,source_url,source_commit,source_private,
+				source_provider,source_ref,source_path,source_author,source_retrieved_at,
+				license_confirmation_required,
+				preview_entry,files,requirements,dependencies,yaji_manifest,task_spec,
 				dist_sha256,dist_size,manifest_sha256,dist_format,created_at)
-			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28)`,
+			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34)`,
 			version.ID, version.WorkID, version.Semver, version.Notes, version.Status, version.Digest,
 			version.FormatCheck, version.Prerelease, version.License, version.LicenseSource,
 			version.Copyright, version.LegalDetection,
 			version.SourceType, version.SourceLabel, version.SourceURL, version.SourceCommit, version.SourcePrivate,
+			version.SourceProvider, version.SourceRef, version.SourcePath, version.SourceAuthor, version.SourceRetrievedAt,
+			version.LicenseConfirmationRequired,
 			version.PreviewEntry, version.FilesJSON, nullableJSON(version.Requirements), nullableJSON(version.Dependencies),
 			nil, nil,
 			version.DistSHA256, version.DistSize, version.ManifestSHA256, version.DistFormat, version.CreatedAt); ierr != nil {

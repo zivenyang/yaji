@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"yaji/internal/httpx"
+	"yaji/internal/legaldoc"
 	"yaji/internal/model"
 	"yaji/internal/policy"
 	"yaji/internal/storage"
@@ -51,21 +52,23 @@ func (s *Service) handlePackageMetadata(w http.ResponseWriter, r *http.Request) 
 
 // PackageResolve 是固定版本解析响应（/api/packages/{owner}/{slug}/{versionOrTag}）。
 type PackageResolve struct {
-	Package         string          `json:"package"`
-	Version         string          `json:"version"`
-	VersionID       string          `json:"versionId"`
-	Prerelease      bool            `json:"prerelease"`
-	Digest          string          `json:"digest"`
-	Integrity       string          `json:"integrity"`
-	Dist            *DistRef        `json:"dist"`
-	TarballURL      string          `json:"tarballUrl"`
-	License         json.RawMessage `json:"license,omitempty"`
-	LicenseSource   string          `json:"licenseSource"`
-	Copyright       json.RawMessage `json:"copyright,omitempty"`
-	LicenseConflict bool            `json:"licenseConflict"`
-	PublishedAt     *time.Time      `json:"publishedAt,omitempty"`
-	ManifestURL     string          `json:"manifestUrl"`
-	RegistryURL     string          `json:"registryUrl"`
+	Package             string          `json:"package"`
+	Version             string          `json:"version"`
+	VersionID           string          `json:"versionId"`
+	Prerelease          bool            `json:"prerelease"`
+	Digest              string          `json:"digest"`
+	Integrity           string          `json:"integrity"`
+	Dist                *DistRef        `json:"dist"`
+	TarballURL          string          `json:"tarballUrl"`
+	License             json.RawMessage `json:"license,omitempty"`
+	LicenseSource       string          `json:"licenseSource"`
+	Copyright           json.RawMessage `json:"copyright,omitempty"`
+	LicenseConfirmation json.RawMessage `json:"licenseConfirmation,omitempty"`
+	Source              map[string]any  `json:"source,omitempty"`
+	LicenseConflict     bool            `json:"licenseConflict"`
+	PublishedAt         *time.Time      `json:"publishedAt,omitempty"`
+	ManifestURL         string          `json:"manifestUrl"`
+	RegistryURL         string          `json:"registryUrl"`
 }
 
 // DistRef 是对外分发摘要；SHA256 为 "sha256:<hex>"，size 为字节数。
@@ -99,21 +102,23 @@ func (s *Service) handlePackageResolve(w http.ResponseWriter, r *http.Request) {
 	base := "/api/packages/" + url.PathEscape(pkg.owner.Username) + "/" + url.PathEscape(*pkg.work.Slug)
 	sem := canonicalSemver(version.Semver)
 	resp := PackageResolve{
-		Package:         pkg.pkg,
-		Version:         sem,
-		VersionID:       version.ID,
-		Prerelease:      version.Prerelease,
-		Digest:          version.Digest,
-		Integrity:       integrityOf(*version.DistSHA256),
-		Dist:            distRefView(version),
-		TarballURL:      base + "/" + url.PathEscape(sem) + "/dist",
-		License:         version.License,
-		LicenseSource:   version.LicenseSource,
-		Copyright:       version.Copyright,
-		LicenseConflict: legalConflict(version),
-		PublishedAt:     version.PublishedAt,
-		ManifestURL:     "/api/registry/packages/" + url.PathEscape(pkg.owner.Username) + "/" + url.PathEscape(*pkg.work.Slug) + "/" + url.PathEscape(sem),
-		RegistryURL:     "/api/registry/packages/" + url.PathEscape(pkg.owner.Username) + "/" + url.PathEscape(*pkg.work.Slug),
+		Package:             pkg.pkg,
+		Version:             sem,
+		VersionID:           version.ID,
+		Prerelease:          version.Prerelease,
+		Digest:              version.Digest,
+		Integrity:           integrityOf(*version.DistSHA256),
+		Dist:                distRefView(version),
+		TarballURL:          base + "/" + url.PathEscape(sem) + "/dist",
+		License:             version.License,
+		LicenseSource:       version.LicenseSource,
+		Copyright:           legaldoc.SanitizeCopyrightJSON(version.Copyright),
+		LicenseConfirmation: version.LicenseConfirmation,
+		Source:              version.PublicSourceMeta(),
+		LicenseConflict:     legalConflict(version),
+		PublishedAt:         version.PublishedAt,
+		ManifestURL:         "/api/registry/packages/" + url.PathEscape(pkg.owner.Username) + "/" + url.PathEscape(*pkg.work.Slug) + "/" + url.PathEscape(sem),
+		RegistryURL:         "/api/registry/packages/" + url.PathEscape(pkg.owner.Username) + "/" + url.PathEscape(*pkg.work.Slug),
 	}
 	s.writeJSON(w, r, resp, string(policy.CachePublic30s), policy.VaryHeader(policy.CacheForList(registryViewer(r))))
 }

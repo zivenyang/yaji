@@ -9,6 +9,7 @@ import (
 	"yaji/internal/artifacts"
 	"yaji/internal/db"
 	"yaji/internal/dist"
+	"yaji/internal/legaldoc"
 	"yaji/internal/model"
 	"yaji/internal/storage"
 )
@@ -103,7 +104,8 @@ func buildArtifacts(pkg, kind string, version *model.WorkVersion, files []dist.F
 	if err != nil {
 		return nil, fmt.Errorf("registry: 生成确定性 tarball 失败: %w", err)
 	}
-	manifestBody, manifestHex, err := dist.BuildManifest(result, pkg, version.Semver, kind, files, version.License, version.Copyright)
+	manifestBody, manifestHex, err := dist.BuildManifest(result, pkg, version.Semver, kind, files,
+		version.License, legaldoc.SanitizeCopyrightJSON(version.Copyright), sourceManifestJSON(version))
 	if err != nil {
 		return nil, fmt.Errorf("registry: 生成版本清单失败: %w", err)
 	}

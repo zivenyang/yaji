@@ -210,8 +210,8 @@ func ensureWork(ctx context.Context, store *db.Store, blob storage.Store, sw see
 		_, err = store.Pool.Exec(ctx, `insert into works(
 				id,owner_id,title,kind,kind_source,kind_confidence,doc_subtype,summary,visibility,allow_fork,
 				featured,tags,cover,environment,network,revision,ever_public,published_at,archived_at,created_at,updated_at,
-				slug,slug_locked_at,legal_defaults,moderation_state,issues_enabled,issues_visibility,allow_download,show_install_count)
-			values($1,$2,$3,$4,$5,'high',$6,$7,$8,$9,$10,$11,$12,$13,$14,1,($8='public'),$15,$16,$17,$18,$19,$20,'{}'::jsonb,'clear',true,$21,true,true)`,
+				slug,slug_locked_at,legal_defaults,moderation_state,issues_enabled,issues_visibility,allow_download,show_install_count,is_sample)
+			values($1,$2,$3,$4,$5,'high',$6,$7,$8,$9,$10,$11,$12,$13,$14,1,($8='public'),$15,$16,$17,$18,$19,$20,'{}'::jsonb,'clear',true,$21,true,true,true)`,
 			sw.ID, sw.Owner, sw.Title, kindArg, kindSource, docSubtype, sw.Summary, sw.Visibility, sw.AllowFork,
 			sw.Featured, sw.Tags, sw.Cover, sw.Environment, sw.Network, publishedAt, archivedAt, now, now,
 			sw.Slug, slugLockedAt, issuesVisibility)
@@ -565,7 +565,7 @@ func seedFiles(sv seedVersion) []artifacts.SourceFile {
 func sampleWorks(u map[string]model.User, now time.Time) []seedWork {
 	linjian := u["linjian"].ID
 	mingjing := u["mingjing"].ID
-	base := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
+	base := now.AddDate(0, 0, -30)
 	archivedAt := base.Add(12 * 24 * time.Hour)
 	skillV1 := skillPackage("weekly-notes", "把零散工作记录整理成结构化周报。", "v1.1 版：输出摘要、完成项与风险。", false)
 	skillV2 := skillPackage("weekly-notes", "把零散工作记录整理成结构化周报，支持负责人、下周计划与风险三节。", "v1.2 版：新增负责人和下周计划校验。", true)

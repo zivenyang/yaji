@@ -32,6 +32,9 @@ type ManifestRegenInput struct {
 
 	License   legaldoc.License   // 最终法务（作者确认/发布时快照）
 	Copyright legaldoc.Copyright // 最终版权
+
+	// Source 是公开可分发的来源元数据（已脱敏 JSON）；nil 表示不写入清单。
+	Source json.RawMessage
 }
 
 // ManifestRegenResult 是可直接交给 handler 落库/落 blob 的清单结果。
@@ -101,7 +104,8 @@ func RegenerateManifest(in ManifestRegenInput) (*ManifestRegenResult, error) {
 	if err := legaldoc.ValidateLicense(license); err != nil {
 		return nil, pipeErr(CodeInvalidLicense, "最终协议不合法："+err.Error(), map[string]any{"field": "license"})
 	}
-	copyright := legaldoc.NormalizeCopyright(in.Copyright)
+	copyright, _ := legaldoc.SanitizeCopyright(in.Copyright)
+	copyright = legaldoc.NormalizeCopyright(copyright)
 	if err := legaldoc.ValidateCopyright(copyright); err != nil {
 		return nil, pipeErr(CodeInvalidLicense, "最终版权不合法："+err.Error(), map[string]any{"field": "copyright"})
 	}
@@ -128,6 +132,7 @@ func RegenerateManifest(in ManifestRegenInput) (*ManifestRegenResult, error) {
 		Files:     refs,
 		License:   licenseJSON,
 		Copyright: copyrightJSON,
+		Source:    in.Source,
 		Tool:      dist.ToolVersion,
 	}
 	body, err := dist.EncodeManifest(manifest)

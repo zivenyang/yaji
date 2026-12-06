@@ -51,9 +51,9 @@
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/works` | 公开发现（归档默认带徽标可见；`includeArchived=false` 可排除；下架由实例配置 410/404）；`limit` 默认 24、最大 50 |
-| POST | `/api/works` | 创建（无 kind；`title/summary/tags/...`），返回作品 |
+| POST | `/api/works` | 创建（无 kind；`title/summary/tags/cover?/allowFork?...`；`cover` 只能是内置模板或 `title`），返回作品 |
 | GET | `/api/works/{workId}` | 详情；`?version=<id|semver>` 固定版，必须完整匹配，不存在/歧义/撤回/隔离/未确认法务 `404 version_not_found`，不回退 |
-| PATCH | `/api/works/{workId}` | owner；字段：`summary,tags,allowFork,allowDownload,showInstallCount,issuesEnabled,issuesVisibility,visibility,slug,kind,docSubtype,legalDefaults`；严格 JSON；`visibility=public` 校验至少一个 published + **所有将公开版本**法务/扫描资格；manual 首次公开返回 `202 approval_required`；**转私同时强制 `issuesVisibility=internal`** |
+| PATCH | `/api/works/{workId}` | owner；字段：`title,summary,tags,cover,allowFork,allowDownload,showInstallCount,issuesEnabled,issuesVisibility,visibility,slug,kind,docSubtype,legalDefaults`；`title` 1–80 字，`cover` 只能是内置模板或 `title`；严格 JSON；`visibility=public` 校验至少一个 published + **所有将公开版本**法务/扫描资格；manual 首次公开返回 `202 approval_required`；**转私同时强制 `issuesVisibility=internal`** |
 | DELETE | `/api/works/{workId}` | owner 永久删除（释放引用、写 slug 墓碑） |
 | POST | `/api/works/{workId}/archive` / `unarchive` | 归档只读 / 解档；归档不撤票据 |
 | POST | `/api/works/{workId}/likes` | 点赞/取消（toggle；DELETE 已删除） |
@@ -67,7 +67,7 @@
 | POST | `/api/works/{workId}/appeals` | 作者申诉（下架后 30 天内） |
 | GET | `/api/me/appeals` | 我的申诉 |
 
-**WorkCard（列表/详情 `work`，实现事实源 model.WorkCard）：** `id,packageName,title,summary,tags,visibility,state,archived,archivedAt,moderation,publishedAt,kind,kindStatus,kindSource,kindConfidence,docSubtype,owner,defaultVersionId,latestVersion,forkedFrom,license,licenseSource,copyright,licenseConflict,stats,allowDownload,allowFork,showInstallCount,previewAvailable,issues{enabled,visibility,openCount},capabilities{canFork,canEdit,canPublish,canArchive,canManageIssues,canAppeal,...},bookmarked,liked,likes,featured,cover,environment,network`；空值字段显式 `null`（不省略）。`issues.openCount` 为当前 viewer 可见的 open Issue 数：匿名/非 owner 只计 effective public（作品 public + issues_visibility=public + issue public，且未 hidden/未删除），owner 额外计入本作品内部 open Issue；不返回 `updatedAt`/`legalDefaults`（作品详情另外返回 `version`）。
+**WorkCard（列表/详情 `work`，实现事实源 model.WorkCard）：** `id,packageName,title,summary,tags,visibility,state,archived,archivedAt,moderation,publishedAt,kind,kindStatus,kindSource,kindConfidence,docSubtype,owner,defaultVersionId,latestVersion,forkedFrom,license,licenseSource,copyright,licenseConflict,stats,allowDownload,allowFork,showInstallCount,previewAvailable,issues{enabled,visibility,openCount},capabilities{canFork,canEdit,canPublish,canArchive,canManageIssues,canAppeal,...},bookmarked,liked,likes,featured,cover,coverUrl,environment,network`；空值字段显式 `null`（不省略）。`issues.openCount` 为当前 viewer 可见的 open Issue 数：匿名/非 owner 只计 effective public（作品 public + issues_visibility=public + issue public，且未 hidden/未删除），owner 额外计入本作品内部 open Issue；不返回 `updatedAt`/`legalDefaults`（作品详情另外返回 `version`）。
 
 > P2 破坏性变更：Issues 设置从 P1 的顶层 `issuesEnabled/issuesVisibility` 改为嵌套 `issues{enabled,visibility,openCount}`（与设计 §5.1 一致）；旧顶层字段不再返回。
 
@@ -75,9 +75,14 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/works/{workId}/versions` | 版本摘要；default/latest 仅指向可暴露版本 |
+| GET | `/api/works/{workId}/cover` | 公开上传封面字节；模板/标题封面不经过该路由 |
+| POST | `/api/works/{workId}/cover` | owner；上传 JPEG/PNG/GIF 封面（≤5 MiB，单边 128–4096），返回 WorkCard |
+| PATCH | `/api/works/{workId}/cover` | owner；`{cover}` 只能是内置模板 key 或 `title`（标题生成），返回 WorkCard |
+| GET | `/api/works/{workId}/versions` | 版本摘要；default/latest 仅指向可暴露版本；owner 额外返回 `nextSemver`（规范 SemVer，无前导 v；非 owner 省略，避免泄露草稿占用） |
 | POST | `/api/works/{workId}/versions` | owner；`{semver,notes?,prerelease?,uploadId?,sourceType?,...}`；类型/法务/扫描/确定性 tarball 在创建管线完成 |
-| PATCH | `/api/works/{workId}/versions/{versionId}` | owner；ready 阶段可改 `notes/prerelease/license/copyright/source*`；已发布改法务 `409 work_published_immutable`；严格 JSON |
+| POST | `/api/works/{workId}/versions` source 字段 | `sourceProvider,sourceUrl,sourceRef,sourceCommit,sourcePath,sourceAuthor,sourceVisibility,sourceRetrievedAt`；公开 URL 默认 public，私有 URL/ref/path 仅 owner/admin |
+| PATCH | `/api/works/{workId}/versions/{versionId}` | owner；ready 阶段可改 `semver/notes/previewEntry/prerelease/license/copyright/source*`；改 `semver` 重生成 manifest（tarball 不变）；已发布改法务 `409 work_published_immutable`；严格 JSON |
+| DELETE | `/api/works/{workId}/versions/{versionId}` | owner；仅删除 `ready` 草稿（释放 blob 引用）；已发布/撤回/隔离返回 `409 version_not_draft` |
 | POST | `/api/works/{workId}/versions/{versionId}/publish` | ready→published；公开作品发版必须通过完整法务+扫描守卫 |
 | POST | `/api/works/{workId}/versions/{versionId}/withdraw` | 撤回；从 default/latest 移除；撤回后所有票/预览失效 |
 | GET | `/api/works/{workId}/versions/{versionId}/files` / `.../file?path=` | 文件清单按版本元数据可读资格；单文件正文另过分发授权，含 `allowDownload` |
@@ -86,8 +91,10 @@
 | POST | `/api/works/{workId}/versions/{versionId}/evidence` | 记录真实执行结果（Agent 证据；不构成平台验证） |
 | POST | `/api/works/{workId}/versions/{versionId}/fork` | Fork 单版为私有独立作品 |
 | POST | `/api/works/{workId}/git-import` | Git 导入（sourceType=git）；同版本管线 |
+| POST | `/api/works/{workId}/versions/{versionId}/license-confirmation` | owner；`{reason}` 记录协议冲突确认（2–500 字），新版本强制、旧版本 grandfather |
+| POST | `/api/works/{workId}/versions/{versionId}/reissue` | owner；复用旧版本 files/dist，按新 `source*/license/copyright/licenseReason/semver/notes` 重建 manifest；默认发布并撤回旧版 |
 
-**VersionView：** `id,semver,prerelease,status,isDefault,isLatest,notes,publishedAt,withdrawnAt,digest,files,dist{sha256,size,format},license,copyright,licenseSource,legalDetection,sourceType,sourceLabel,previewEntry,requirements,dependencies,formatCheck`。
+**VersionView：** `id,semver,prerelease,status,isDefault,isLatest,notes,publishedAt,withdrawnAt,digest,files,dist{sha256,size,format},license,copyright,licenseSource,legalDetection,source{type,label,provider,url,ref,commit,path,author,retrievedAt,private,urlVisibleToOwner},licenseConfirmation,licenseConfirmationRequired,supersedesVersionId,previewEntry,requirements,dependencies,formatCheck`。
 
 ### 3.3 运营统计（P3）
 
@@ -254,6 +261,8 @@
 - read：`yaji_list_issues`、`yaji_get_issue`、`yaji_list_issue_labels`、`yaji_list_notifications`、`yaji_mark_notification_read`、`yaji_list_my_reports`。
 - feedback：`yaji_create_issue`、`yaji_comment_issue`、`yaji_update_issue`、`yaji_submit_report`。
 - publish：`yaji_manage_issue`、`yaji_manage_issue_labels`。
+
+**作品/版本解耦（当前批次）：** `yaji_update_work`（title/summary/tags/cover，不产生版本）；`yaji_create_version` 支持 `files` 内联（≤4 MiB、≤100 文件，与 `uploadId` 二选一）与 `publish=true`；`yaji_get_work` 支持 `includeVersions`（owner 含草稿/nextSemver，非 owner 仅已发布）；`yaji_update_version`（草稿元数据）、`yaji_delete_version`（仅草稿）、`yaji_confirm_version_license`（2–500 字理由）。协议冲突时 `publish=true` 返回 `status=ready`、`published=false`、`blockedReasons=[license_confirmation]`，不报假成功。
 - admin：`yaji_list_reports`、`yaji_admin_decide_report`、`yaji_admin_moderate_issue`、`yaji_get_mirror_status`。
 
 P3 新增（scope `yaji:read`）：`yaji_get_account_analytics`（range 可选）、`yaji_get_work_analytics`（workId + range 可选）。与 HTTP 同数字/日期范围/权限；失败给 `nextSteps`；不返回个体访客。

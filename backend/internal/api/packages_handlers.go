@@ -424,19 +424,21 @@ type packageOriginResponse struct {
 }
 
 type packageMetadataResponse struct {
-	Package          string                   `json:"package"`
-	Owner            packageOwnerResponse     `json:"owner"`
-	Visibility       string                   `json:"visibility"`
-	Archived         bool                     `json:"archived"`
-	Moderation       model.WorkModerationView `json:"moderation"`
-	DistTags         packageDistTagsResponse  `json:"distTags"`
-	DefaultVersionID *string                  `json:"defaultVersionId"`
-	LatestVersion    *model.LatestVersionView `json:"latestVersion"`
-	Versions         []model.VersionSummary   `json:"versions"`
-	License          json.RawMessage          `json:"license"`
-	Copyright        json.RawMessage          `json:"copyright"`
-	Origin           *packageOriginResponse   `json:"origin"`
-	UpdatedAt        time.Time                `json:"updatedAt"`
+	Package             string                   `json:"package"`
+	Owner               packageOwnerResponse     `json:"owner"`
+	Visibility          string                   `json:"visibility"`
+	Archived            bool                     `json:"archived"`
+	Moderation          model.WorkModerationView `json:"moderation"`
+	DistTags            packageDistTagsResponse  `json:"distTags"`
+	DefaultVersionID    *string                  `json:"defaultVersionId"`
+	LatestVersion       *model.LatestVersionView `json:"latestVersion"`
+	Versions            []model.VersionSummary   `json:"versions"`
+	License             json.RawMessage          `json:"license"`
+	Copyright           json.RawMessage          `json:"copyright"`
+	LicenseConfirmation json.RawMessage          `json:"licenseConfirmation,omitempty"`
+	Source              map[string]any           `json:"source,omitempty"`
+	Origin              *packageOriginResponse   `json:"origin"`
+	UpdatedAt           time.Time                `json:"updatedAt"`
 }
 
 type packageDistResponse struct {
@@ -446,18 +448,20 @@ type packageDistResponse struct {
 }
 
 type packageResolutionResponse struct {
-	Package         string               `json:"package"`
-	Version         string               `json:"version"`
-	VersionID       string               `json:"versionId"`
-	Prerelease      bool                 `json:"prerelease"`
-	Digest          string               `json:"digest"`
-	Integrity       string               `json:"integrity"`
-	Dist            *packageDistResponse `json:"dist"`
-	TarballURL      *string              `json:"tarballUrl"`
-	License         json.RawMessage      `json:"license"`
-	LicenseSource   string               `json:"licenseSource"`
-	Copyright       json.RawMessage      `json:"copyright"`
-	LicenseConflict bool                 `json:"licenseConflict"`
+	Package             string               `json:"package"`
+	Version             string               `json:"version"`
+	VersionID           string               `json:"versionId"`
+	Prerelease          bool                 `json:"prerelease"`
+	Digest              string               `json:"digest"`
+	Integrity           string               `json:"integrity"`
+	Dist                *packageDistResponse `json:"dist"`
+	TarballURL          *string              `json:"tarballUrl"`
+	License             json.RawMessage      `json:"license"`
+	LicenseSource       string               `json:"licenseSource"`
+	Copyright           json.RawMessage      `json:"copyright"`
+	LicenseConfirmation json.RawMessage      `json:"licenseConfirmation,omitempty"`
+	Source              map[string]any       `json:"source,omitempty"`
+	LicenseConflict     bool                 `json:"licenseConflict"`
 }
 
 type packageAvailabilityResponse struct {
@@ -494,6 +498,10 @@ func (s *Server) packageMetadataResponse(pack *packages.Packument) packageMetada
 		resp.Versions = append(resp.Versions, toVersionSummary(work, &pack.Versions[i]))
 	}
 	resp.License, resp.Copyright = packageLegal(work, pack.DefaultVersion)
+	if pack.DefaultVersion != nil {
+		resp.Source = pack.DefaultVersion.PublicSourceMeta()
+		resp.LicenseConfirmation = pack.DefaultVersion.LicenseConfirmation
+	}
 	return resp
 }
 
@@ -515,17 +523,19 @@ func (s *Server) packageResolutionResponse(res *packages.Resolution) packageReso
 		semverForURL = version.Semver
 	}
 	resp := packageResolutionResponse{
-		Package:         pkg,
-		Version:         semverForURL,
-		VersionID:       version.ID,
-		Prerelease:      version.Prerelease || isPrereleaseSemverText(version.Semver),
-		Digest:          version.Digest,
-		Integrity:       integrityFromDistSHA(version.DistSHA256),
-		Dist:            packageDist(version),
-		License:         json.RawMessage("null"),
-		LicenseSource:   version.LicenseSource,
-		Copyright:       json.RawMessage("null"),
-		LicenseConflict: legalDetectionConflict(version.LegalDetection),
+		Package:             pkg,
+		Version:             semverForURL,
+		VersionID:           version.ID,
+		Prerelease:          version.Prerelease || isPrereleaseSemverText(version.Semver),
+		Digest:              version.Digest,
+		Integrity:           integrityFromDistSHA(version.DistSHA256),
+		Dist:                packageDist(version),
+		License:             json.RawMessage("null"),
+		LicenseSource:       version.LicenseSource,
+		Copyright:           json.RawMessage("null"),
+		LicenseConfirmation: version.LicenseConfirmation,
+		Source:              version.PublicSourceMeta(),
+		LicenseConflict:     legalDetectionConflict(version.LegalDetection),
 	}
 	if resp.LicenseSource == "" {
 		resp.LicenseSource = legaldoc.LicenseSourceLegacy
@@ -533,7 +543,7 @@ func (s *Server) packageResolutionResponse(res *packages.Resolution) packageReso
 	if license := normalizeLegalRaw(version.License); len(license) > 0 {
 		resp.License = license
 	}
-	if copyright := normalizeLegalRaw(version.Copyright); len(copyright) > 0 {
+	if copyright := legaldoc.SanitizeCopyrightJSON(version.Copyright); len(copyright) > 0 {
 		resp.Copyright = copyright
 	}
 	if resp.Dist != nil {
@@ -563,7 +573,7 @@ func packageDist(v *model.WorkVersion) *packageDistResponse {
 func packageLegal(work *model.Work, defaultVersion *model.WorkVersion) (license, copyright json.RawMessage) {
 	if defaultVersion != nil {
 		license = normalizeLegalRaw(defaultVersion.License)
-		copyright = normalizeLegalRaw(defaultVersion.Copyright)
+		copyright = legaldoc.SanitizeCopyrightJSON(defaultVersion.Copyright)
 	}
 	if (len(license) == 0 || len(copyright) == 0) && work != nil && len(work.LegalDefaults) > 0 {
 		var defs struct {

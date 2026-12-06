@@ -35,6 +35,7 @@ type VersionPipelineOptions struct {
 	DeclaredSubtype    string
 	LicenseJSON        json.RawMessage
 	CopyrightJSON      json.RawMessage
+	SourceJSON         json.RawMessage
 	PreviewEntry       string
 	PrereleaseExplicit bool
 	// ConfirmKind / ConfirmLegal 允许作者在强冲突/需确认时采用检测结果。
@@ -148,6 +149,7 @@ func (s *Server) prepareVersionContent(ctx context.Context, tx pgx.Tx, work *mod
 		Semver:       version.Semver,
 		YajiManifest: yajiManifest,
 		PreviewEntry: opts.PreviewEntry,
+		Source:       opts.SourceJSON,
 		ConfirmKind:  opts.ConfirmKind,
 		ConfirmLegal: opts.ConfirmLegal,
 	}
@@ -377,6 +379,7 @@ func (s *Server) regeneratePublishManifest(ctx context.Context, tx pgx.Tx, work 
 		Files:       files,
 		License:     lic,
 		Copyright:   cp,
+		Source:      sourceManifestJSON(version),
 	})
 	if err != nil {
 		return versionPipeError(err)

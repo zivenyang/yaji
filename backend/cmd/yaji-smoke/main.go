@@ -517,7 +517,7 @@ func licenseConflictZip() []byte {
 
 var stateTokenRe = regexp.MustCompile(`name="state_token" value="([^"]+)"`)
 
-func oauthAccessToken(c *client, redirectURI, scope string) (string, error) {
+func oauthAccessToken(c *client, redirectURI, scope, resource string) (string, error) {
 	status, out, _, err := c.json(http.MethodPost, "/oauth/register", map[string]any{
 		"client_name": "yaji-smoke", "redirect_uris": []string{redirectURI},
 		"token_endpoint_auth_method": "none",
@@ -540,7 +540,7 @@ func oauthAccessToken(c *client, redirectURI, scope string) (string, error) {
 	authURL := "/oauth/authorize?" + url.Values{
 		"response_type": {"code"}, "client_id": {clientID}, "redirect_uri": {redirectURI},
 		"state": {state}, "code_challenge": {challenge}, "code_challenge_method": {"S256"},
-		"scope": {scope},
+		"scope": {scope}, "resource": {resource},
 	}.Encode()
 	status, _, body, err := c.request(http.MethodGet, authURL, nil, "", nil)
 	if err != nil || status != http.StatusOK {
@@ -568,7 +568,7 @@ func oauthAccessToken(c *client, redirectURI, scope string) (string, error) {
 	}
 	tokenForm := url.Values{
 		"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {redirectURI},
-		"client_id": {clientID}, "code_verifier": {verifier},
+		"client_id": {clientID}, "code_verifier": {verifier}, "resource": {resource},
 	}
 	req, err := http.NewRequest(http.MethodPost, baseURL+"/oauth/token", strings.NewReader(tokenForm.Encode()))
 	if err != nil {
@@ -687,6 +687,7 @@ type smokeState struct {
 	slug     string
 	pkg      string
 	v1       string // 1.0.0
+	apiToken string
 	v2       string // 1.1.0
 	vBeta    string // 1.2.0-beta.1
 	v3       string // 1.2.0
@@ -766,11 +767,16 @@ func run() error {
 		return nil
 	})
 	check("OAuth 动态注册 + PKCE + token（owner）", func() error {
-		tok, err := oauthAccessToken(owner, redirectURI, "yaji:read yaji:social yaji:feedback yaji:publish")
+		tok, err := oauthAccessToken(owner, redirectURI, "yaji:read yaji:social yaji:feedback yaji:publish", baseURL+"/mcp")
 		if err != nil {
 			return err
 		}
 		ownerToken = tok
+		apiTok, err := oauthAccessToken(owner, redirectURI, "yaji:read yaji:social yaji:feedback yaji:publish", baseURL)
+		if err != nil {
+			return err
+		}
+		st.apiToken = apiTok
 		return nil
 	})
 	check("MCP 无令牌 401 + resource_metadata", func() error {
@@ -816,16 +822,12 @@ func run() error {
 			"yaji_archive_work", "yaji_unarchive_work", "yaji_bookmark_work",
 			"yaji_get_package", "yaji_resolve_package", "yaji_list_licenses",
 			"yaji_set_work_settings", "yaji_set_work_kind", "yaji_set_work_visibility", "yaji_set_version_legal",
-			"yaji_set_version_prerelease", "yaji_get_work_stats", "yaji_get_account_analytics", "yaji_get_work_analytics", "yaji_search_audit",
-			"yaji_admin_takedown_work", "yaji_admin_restore_work",
-			"yaji_list_appeals", "yaji_decide_appeal", "yaji_admin_takedown_version", "yaji_admin_restore_version",
-			"yaji_get_admin_moderation", "yaji_get_admin_overview",
-			"yaji_submit_report", "yaji_list_my_reports", "yaji_list_reports",
+			"yaji_set_version_prerelease", "yaji_get_work_stats", "yaji_get_account_analytics", "yaji_get_work_analytics",
+			"yaji_submit_report", "yaji_list_my_reports",
 			"yaji_create_issue", "yaji_comment_issue", "yaji_update_issue",
 			"yaji_list_issues", "yaji_get_issue", "yaji_list_issue_labels",
 			"yaji_manage_issue", "yaji_manage_issue_labels",
 			"yaji_list_notifications", "yaji_mark_notification_read",
-			"yaji_admin_decide_report", "yaji_admin_moderate_issue", "yaji_get_mirror_status",
 		} {
 			if !names[want] {
 				return fmt.Errorf("tools/list 缺少 P2 工具 %s", want)
@@ -925,7 +927,7 @@ func run() error {
 		if uploadID == "" || putURL == "" {
 			return fmt.Errorf("create_upload 缺少 uploadId/url：%+v", object)
 		}
-		code, body, err := owner.putRaw(putURL, htmlV1, ownerToken)
+		code, body, err := owner.putRaw(putURL, htmlV1, st.apiToken)
 		if err != nil || code != http.StatusOK {
 			return fmt.Errorf("PUT 期望 200，实际 %d %v %s", code, err, truncate(string(body)))
 		}
@@ -1898,16 +1900,17 @@ func run() error {
 		}
 		return fmt.Errorf("审计中缺少 denied 记录")
 	})
-	check("MCP scope 不足返回 403 + insufficient_scope", func() error {
-		status, header, out, err := mcpOwner.roundTrip("tools/call", map[string]any{"name": "yaji_get_admin_overview", "arguments": map[string]any{}})
+	check("MCP 无权工具返回 isError 业务拒绝", func() error {
+		status, _, out, err := mcpOwner.roundTrip("tools/call", map[string]any{"name": "yaji_get_admin_overview", "arguments": map[string]any{}})
 		if err != nil {
 			return err
 		}
-		if status != http.StatusForbidden {
-			return fmt.Errorf("期望 403，实际 %d %s", status, apiErr(out))
+		if status != http.StatusOK {
+			return fmt.Errorf("角色拒绝应为 MCP isError（HTTP 200），实际 %d %s", status, apiErr(out))
 		}
-		if !strings.Contains(header.Get("WWW-Authenticate"), "insufficient_scope") {
-			return fmt.Errorf("缺少 insufficient_scope")
+		body := truncate(string(mustJSON(out)))
+		if !strings.Contains(body, "forbidden") && !strings.Contains(body, "该工具需要管理员角色") {
+			return fmt.Errorf("缺少 forbidden 业务错误：%s", body)
 		}
 		return nil
 	})
@@ -2046,7 +2049,7 @@ func run() error {
 		return nil
 	})
 	check("管理员 OAuth + MCP 治理工具（overview/appeals/audit）", func() error {
-		tok, err := oauthAccessToken(admin, redirectURI, "yaji:read yaji:admin")
+		tok, err := oauthAccessToken(admin, redirectURI, "yaji:read yaji:admin", baseURL+"/mcp")
 		if err != nil {
 			return err
 		}

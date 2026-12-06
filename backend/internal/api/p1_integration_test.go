@@ -419,6 +419,7 @@ func TestP1LegalDetectionAndConflict(t *testing.T) {
 	if got := p1Str(patched, "version", "licenseSource"); got != "user" {
 		t.Fatalf("手动选择后 licenseSource 期望 user，实际 %q", got)
 	}
+	owner.confirmLicense(workID, versionID, "MIT 与包内 Apache-2.0 冲突，按 MIT 确认")
 	p1Publish(t, owner, workID, versionID)
 	p1Public(t, owner, workID)
 	// 发布后法务字段不可静默修改。

@@ -158,6 +158,9 @@ type Input struct {
 	ConfirmKind bool
 	// ConfirmLegal 表示作者已确认协议/版权检测结果；显式 License/Copyright 本身即确认。
 	ConfirmLegal bool
+
+	// Source 是公开可分发的来源元数据（已脱敏的 JSON 对象）；nil 表示不写入 manifest。
+	Source json.RawMessage
 }
 
 // FileMeta 是写入 work_versions.files 的文件摘要；SHA256 统一带 "sha256:" 前缀。
@@ -301,7 +304,7 @@ func Prepare(in Input) (*PreparedVersion, error) {
 		return nil, pipeErr(CodeDistFailed, "生成确定性 tarball 失败："+distErr.Error(), nil)
 	}
 	manifestBody, manifestHex, mErr := dist.BuildManifest(result, pkg, semverText, prep.Kind, distFiles,
-		prep.LicenseJSON, prep.CopyrightJSON)
+		prep.LicenseJSON, prep.CopyrightJSON, in.Source)
 	if mErr != nil {
 		return nil, pipeErr(CodeDistFailed, "生成版本清单失败："+mErr.Error(), nil)
 	}

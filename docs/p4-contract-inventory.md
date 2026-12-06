@@ -24,8 +24,8 @@ cd backend && YAJI_ARCH_STRICT_ROUTES=1 go test ./internal/architecture -count=1
 
 ## 1. 数据库迁移链（DB migration head）
 
-- **head：** `0017_remote_mcp.sql`（version `17`；候选远程 MCP 只增迁移）。
-- **文件数：** 17（0001–0017，从 0001 连续递增；候选新迁移从 0017 起）。
+- **head：** `0021_version_draft_editable.sql`（version `21`；草稿元数据可编辑触发器）。
+- **文件数：** 21（0001–0021，从 0001 连续递增）。
 - **禁止重写 0001–0015**：contracttest 对每个迁移文件记录 SHA-256（`testdata/migrations.golden`）；任何字节改动都会失败。
 - 迁移执行：`db.Migrate`（advisory lock `77802131`，单文件事务，失败不写 `schema_migrations`）；P4 迁移器增强由 data-ops 负责。
 
@@ -48,10 +48,14 @@ cd backend && YAJI_ARCH_STRICT_ROUTES=1 go test ./internal/architecture -count=1
 | 0015 | `0015_p3_remediation.sql` |
 | 0016 | `0016_p4_retention.sql` |
 | 0017 | `0017_remote_mcp.sql`（OAuth resource、上传模式/完成/消费、upload_slots、upload_grants、upload_orphan_objects） |
+| 0018 | `0018_upload_object_claims.sql` |
+| 0019 | `0019_notification_suppression.sql` |
+| 0020 | `0020_real_data_metadata.sql`（真实数据元数据/协议确认字段） |
+| 0021 | `0021_version_draft_editable.sql`（ready 草稿可改 semver/notes/previewEntry/manifest） |
 
 ## 2. HTTP 路由（主站 + 预览 + 镜像）
 
-主站 API 路由 **112** 条（含 `/healthz`）。任何新增路由必须同步 `docs/api-contract.md`；`YAJI_ARCH_STRICT_ROUTES=1` 门禁会校验路由↔契约差集为 0。
+主站 API 路由 **120** 条（含 `/healthz`）。任何新增路由必须同步 `docs/api-contract.md`；`YAJI_ARCH_STRICT_ROUTES=1` 门禁会校验路由↔契约差集为 0。
 
 ### 2.1 Issues/举报/通知
 
@@ -246,6 +250,8 @@ comment_not_found  download_disabled  file_not_found  insufficient_scope  intern
 
 ### 3.2 运行期其余错误码（MCP 工具错误、内部映射、领域/扫描码；同属冻结词汇表）
 
+**作品/版本草稿（0021）：** `invalid_files`、`files_too_large`、`invalid_preview_entry`、`version_not_draft`。
+
 **候选新增（0017/远程 MCP）：** `invalid_target`、`insecure_transport`、`invalid_transfer_token`、`put_grant_disabled`、`put_grant_requires_mcp`、`put_grant_requires_ingress`、`upload_not_pending`、`upload_completing`、`upload_grant_consumed`、`upload_budget_exceeded`、`upload_size_mismatch`、`upload_not_ready`、`origin_not_allowed`、`unsupported_protocol_version`。
 
 契约测试从运行时源码提取全部错误码字面量并逐字比对；新增错误码必须更新 golden，且 MCP `errorNextSteps` 覆盖（`TestP1MCPToolContract`）。
@@ -305,7 +311,7 @@ version_conflict
 
 ## 4. MCP 工具与 scope（`tools/list` 唯一清单）
 
-运行时 `Tools()` 共 **75** 个工具，scope 只能取 `yaji:read|social|feedback|publish|admin`。
+运行时 `Tools()` 共 **82** 个工具，scope 只能取 `yaji:read|social|feedback|publish|admin`。
 
 ### `yaji:admin`（22 个）
 
@@ -343,7 +349,7 @@ yaji_submit_report
 yaji_update_issue
 ```
 
-### `yaji:publish`（25 个）
+### `yaji:publish`（30 个）
 
 ```text
 yaji_archive_work
@@ -359,6 +365,7 @@ yaji_manage_issue
 yaji_manage_issue_labels
 yaji_publish_version
 yaji_record_version_evidence
+yaji_reissue_version
 yaji_set_version_legal
 yaji_set_version_prerelease
 yaji_set_work_kind
@@ -369,6 +376,10 @@ yaji_set_work_tags
 yaji_set_work_visibility
 yaji_submit_appeal
 yaji_unarchive_work
+yaji_confirm_version_license
+yaji_delete_version
+yaji_update_version
+yaji_update_work
 yaji_upload_part
 yaji_withdraw_version
 ```

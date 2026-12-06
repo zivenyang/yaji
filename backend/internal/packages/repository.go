@@ -35,6 +35,9 @@ func (r *sqlRepository) PublishedVersions(ctx context.Context, workID string) ([
 		select id, work_id, semver, notes, status, prerelease, digest,
 		       license, license_source, copyright, legal_detection,
 		       scan_state, scan_findings, scanned_at,
+		       source_type, source_label, source_url, source_commit, source_private,
+		       source_provider, source_ref, source_path, source_author, source_retrieved_at,
+		       supersedes_version_id, license_confirmation, license_confirmation_required,
 		       dist_sha256, dist_size, dist_format, created_at, published_at, withdrawn_at
 		  from work_versions
 		 where work_id = $1 and status = 'published'`, workID)

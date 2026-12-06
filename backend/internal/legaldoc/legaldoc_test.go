@@ -13,7 +13,7 @@ func TestLicensesAndTexts(t *testing.T) {
 		t.Fatalf("内置协议至少 12 种，got %d", len(list))
 	}
 	wantIDs := []string{
-		"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "GPL-2.0", "GPL-3.0",
+		"MIT", "MIT-0", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "GPL-2.0", "GPL-3.0",
 		"AGPL-3.0", "LGPL-2.1", "MPL-2.0", "ISC", "Unlicense", "CC-BY-4.0", "CC0-1.0",
 	}
 	ids := make(map[string]bool, len(list))
@@ -49,6 +49,8 @@ func TestNormalizeID(t *testing.T) {
 		{"MIT", "MIT", true},
 		{"mit", "MIT", true},
 		{"MIT License", "MIT", true},
+		{"MIT-0", "MIT-0", true},
+		{"mit no attribution", "MIT-0", true},
 		{"Apache 2.0", "Apache-2.0", true},
 		{"apache-2.0", "Apache-2.0", true},
 		{"GPL-2.0-only", "GPL-2.0", true},

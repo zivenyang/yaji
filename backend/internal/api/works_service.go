@@ -18,6 +18,7 @@ import (
 	"yaji/internal/db"
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
+	"yaji/internal/legaldoc"
 	"yaji/internal/model"
 	"yaji/internal/policy"
 	"yaji/internal/registry"
@@ -417,6 +418,60 @@ func (s *Server) versionLegalInput(r *http.Request, work *model.Work, field stri
 }
 
 // sortVersionsSemverDesc 按 SemVer 优先级降序排列版本，同优先级按 published_at/id 兜底（§3.3.5）。
+// suggestNextSemver 为作品计算下一个可用版本号（规范 SemVer，不含前导 v）。
+//
+// 规则（设计 §4.3 / §6.5）：
+//   - 基准优先取已发布正式版；没有正式版取已发布版本；再没有取全部版本；
+//   - 基准为预发布且没有正式版时，先建议同核心版本的正式版；
+//   - 否则 patch+1；候选被任何版本（含草稿）占用时继续 patch+1；
+//   - 完全没有版本时返回 1.0.0。
+//
+// 只用于 owner 的「创建版本」预填；调用方不得把它当作已发布版本事实。
+func suggestNextSemver(versions []model.WorkVersion) string {
+	existing := map[string]bool{}
+	var highestStable, highestPublished, highestAny *semver.Version
+	maxVersion := func(current *semver.Version, v semver.Version) *semver.Version {
+		if current == nil || semver.Compare(v, *current) > 0 {
+			copy := v
+			return &copy
+		}
+		return current
+	}
+	for i := range versions {
+		v, err := semver.Parse(versions[i].Semver)
+		if err != nil {
+			continue
+		}
+		existing[strings.ToLower(v.String())] = true
+		highestAny = maxVersion(highestAny, v)
+		if versions[i].Status == workstate.VersionPublished {
+			highestPublished = maxVersion(highestPublished, v)
+			if !v.IsPrerelease() {
+				highestStable = maxVersion(highestStable, v)
+			}
+		}
+	}
+	if highestAny == nil {
+		return "1.0.0"
+	}
+	var candidate semver.Version
+	switch {
+	case highestStable != nil:
+		candidate = semver.Version{Major: highestStable.Major, Minor: highestStable.Minor, Patch: highestStable.Patch + 1}
+	case highestPublished != nil && highestPublished.IsPrerelease():
+		// 只有预发布：优先建议同核心正式版，便于把 rc 收敛为正式版。
+		candidate = semver.Version{Major: highestPublished.Major, Minor: highestPublished.Minor, Patch: highestPublished.Patch}
+	case highestPublished != nil:
+		candidate = semver.Version{Major: highestPublished.Major, Minor: highestPublished.Minor, Patch: highestPublished.Patch + 1}
+	default:
+		candidate = semver.Version{Major: highestAny.Major, Minor: highestAny.Minor, Patch: highestAny.Patch + 1}
+	}
+	for existing[strings.ToLower(candidate.String())] {
+		candidate.Patch++
+	}
+	return candidate.String()
+}
+
 func sortVersionsSemverDesc(versions []model.WorkVersion) {
 	keys := make([]semver.Ref, len(versions))
 	order := make([]int, len(versions))
@@ -612,7 +667,7 @@ func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []mode
 				Enabled: w.IssuesEnabled, Visibility: w.IssuesVisibility,
 				OpenCount: issueOpenCount(w, actor, openByWork),
 			},
-			Tags: w.Tags, Cover: w.Cover, Environment: w.Environment, Network: w.Network,
+			Tags: w.Tags, Cover: w.Cover, CoverURL: coverURLFor(&w), Environment: w.Environment, Network: w.Network,
 			PublishedAt: w.PublishedAt, Archived: w.ArchivedAt != nil, ArchivedAt: w.ArchivedAt,
 			Moderation:    model.WorkModerationView{State: w.ModerationState},
 			AllowDownload: w.AllowDownload, ShowInstallCount: w.ShowInstallCount,
@@ -834,11 +889,8 @@ func (s *Server) buildVersionView(ctx context.Context, actor *auth.Actor, w *mod
 		}
 		files = append(files, fv)
 	}
-	src := model.VersionSourceView{Type: v.SourceType, Label: v.SourceLabel, Commit: v.SourceCommit}
 	agent, _ := ctx.Value(agentToolContextKey{}).(bool)
-	if !agent && v.SourceURL != nil && actor != nil && (actor.User.ID == w.OwnerID || actor.IsAdmin()) {
-		src.URLVisibleToOwner = v.SourceURL
-	}
+	src := sourceView(actor, w, v, !agent)
 	preview := model.VersionPreviewView{Kind: typedetect.PreviewKind(kindValue(w.Kind), ptrValue(w.DocSubtype)), EntryPath: v.PreviewEntry}
 	if includeText {
 		// 详情视图不直接发预览票据；Web 按需调用 preview-ticket。
@@ -846,10 +898,12 @@ func (s *Server) buildVersionView(ctx context.Context, actor *auth.Actor, w *mod
 	view := model.VersionView{
 		ID: v.ID, WorkID: v.WorkID, Semver: v.Semver, Notes: v.Notes, Status: v.Status,
 		Prerelease: v.Prerelease, Digest: v.Digest, Dist: distView(v), FormatCheck: v.FormatCheck,
-		License: v.License, LicenseSource: v.LicenseSource, Copyright: v.Copyright,
+		License: v.License, LicenseSource: v.LicenseSource, Copyright: legaldoc.SanitizeCopyrightJSON(v.Copyright),
 		LicenseConflict: legalDetectionConflict(v.LegalDetection),
 		CreatedAt:       v.CreatedAt, PublishedAt: v.PublishedAt, WithdrawnAt: v.WithdrawnAt,
-		Source: src, Preview: preview, Files: files, Requirements: req, Dependencies: deps,
+		Source: src, LicenseConfirmation: v.LicenseConfirmation,
+		LicenseConfirmationRequired: v.LicenseConfirmationRequired, SupersedesVersionID: v.SupersedesVersionID,
+		Preview: preview, Files: files, Requirements: req, Dependencies: deps,
 		YajiManifest: manifest, TaskSpec: task, Evidence: s.loadEvidence(ctx, v.ID),
 	}
 	// legalDetection 只对所有者/Agent 返回；管理员预览不计入统计，但仍可按治理需要查看证据。
@@ -1000,11 +1054,12 @@ func toVersionSummary(w *model.Work, v *model.WorkVersion) model.VersionSummary 
 	return model.VersionSummary{
 		ID: v.ID, WorkID: v.WorkID, Semver: v.Semver, Notes: v.Notes, Status: v.Status,
 		Prerelease: v.Prerelease, Digest: v.Digest, Dist: distView(v),
-		License: v.License, LicenseSource: v.LicenseSource, Copyright: v.Copyright,
-		LicenseConflict: legalDetectionConflict(v.LegalDetection),
-		IsDefault:       w != nil && w.DefaultVersionID != nil && *w.DefaultVersionID == v.ID,
-		IsLatest:        w != nil && w.LatestVersionID != nil && *w.LatestVersionID == v.ID,
-		CreatedAt:       v.CreatedAt, PublishedAt: v.PublishedAt, WithdrawnAt: v.WithdrawnAt,
+		License: v.License, LicenseSource: v.LicenseSource, Copyright: legaldoc.SanitizeCopyrightJSON(v.Copyright),
+		LicenseConflict:     legalDetectionConflict(v.LegalDetection),
+		LicenseConfirmation: v.LicenseConfirmation, Source: v.PublicSourceMeta(),
+		IsDefault: w != nil && w.DefaultVersionID != nil && *w.DefaultVersionID == v.ID,
+		IsLatest:  w != nil && w.LatestVersionID != nil && *w.LatestVersionID == v.ID,
+		CreatedAt: v.CreatedAt, PublishedAt: v.PublishedAt, WithdrawnAt: v.WithdrawnAt,
 	}
 }
 

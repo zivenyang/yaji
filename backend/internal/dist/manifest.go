@@ -24,6 +24,7 @@ type Manifest struct {
 	Files     []FileRef       `json:"files"`
 	License   json.RawMessage `json:"license,omitempty"`
 	Copyright json.RawMessage `json:"copyright,omitempty"`
+	Source    json.RawMessage `json:"source,omitempty"`
 	Tool      string          `json:"tool"`
 }
 
@@ -37,7 +38,7 @@ type DistRef struct {
 
 // BuildManifest 用确定性 Result 与已排序文件生成清单，并返回规范化 JSON 与摘要。
 // files 的摘要按路径升序写入，保证同一组文件得到同一 manifest_sha256。
-func BuildManifest(d *Result, pkg, version, kind string, files []File, license, copyright json.RawMessage) ([]byte, string, error) {
+func BuildManifest(d *Result, pkg, version, kind string, files []File, license, copyright json.RawMessage, source ...json.RawMessage) ([]byte, string, error) {
 	if d == nil {
 		return nil, "", fmt.Errorf("dist: 缺少 tarball 结果")
 	}
@@ -66,6 +67,9 @@ func BuildManifest(d *Result, pkg, version, kind string, files []File, license, 
 		License:   normalizeRaw(license),
 		Copyright: normalizeRaw(copyright),
 		Tool:      ToolVersion,
+	}
+	if len(source) > 0 {
+		m.Source = normalizeRaw(source[0])
 	}
 	body, err := EncodeManifest(m)
 	if err != nil {

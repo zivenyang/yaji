@@ -9,12 +9,14 @@ yaji_archive_work yaji:publish
 yaji_bookmark_work yaji:social
 yaji_comment_issue yaji:feedback
 yaji_complete_upload yaji:publish
+yaji_confirm_version_license yaji:publish
 yaji_create_download_ticket yaji:social
 yaji_create_issue yaji:feedback
 yaji_create_upload yaji:publish
 yaji_create_version yaji:publish
 yaji_create_work yaji:publish
 yaji_decide_appeal yaji:admin
+yaji_delete_version yaji:publish
 yaji_delete_work yaji:publish
 yaji_deny_action yaji:admin
 yaji_disable_member yaji:admin
@@ -57,6 +59,7 @@ yaji_manage_issue_labels yaji:publish
 yaji_mark_notification_read yaji:read
 yaji_publish_version yaji:publish
 yaji_record_version_evidence yaji:publish
+yaji_reissue_version yaji:publish
 yaji_resolve_package yaji:read
 yaji_search_audit yaji:admin
 yaji_search_works yaji:read
@@ -72,6 +75,8 @@ yaji_submit_appeal yaji:publish
 yaji_submit_report yaji:feedback
 yaji_unarchive_work yaji:publish
 yaji_update_issue yaji:feedback
+yaji_update_version yaji:publish
+yaji_update_work yaji:publish
 yaji_upload_part yaji:publish
 yaji_whoami yaji:read
 yaji_withdraw_version yaji:publish

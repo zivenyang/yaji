@@ -5,6 +5,7 @@ DELETE /api/works/{workId}
 DELETE /api/works/{workId}/bookmark
 DELETE /api/works/{workId}/issues/{number}
 DELETE /api/works/{workId}/labels/{labelId}
+DELETE /api/works/{workId}/versions/{versionId}
 GET /api/admin/analytics
 GET /api/admin/appeals
 GET /api/admin/members
@@ -53,6 +54,7 @@ GET /api/works
 GET /api/works/{workId}
 GET /api/works/{workId}/analytics
 GET /api/works/{workId}/analytics/export.csv
+GET /api/works/{workId}/cover
 GET /api/works/{workId}/issues
 GET /api/works/{workId}/issues/{number}
 GET /api/works/{workId}/labels
@@ -64,6 +66,7 @@ GET /api/works/{workId}/versions/{versionId}/files
 GET /healthz
 PATCH /api/issues/{issueId}/comments/{commentId}
 PATCH /api/works/{workId}
+PATCH /api/works/{workId}/cover
 PATCH /api/works/{workId}/issues/{number}
 PATCH /api/works/{workId}/labels/{labelId}
 PATCH /api/works/{workId}/versions/{versionId}
@@ -94,6 +97,7 @@ POST /api/users/{userId}/follow
 POST /api/works
 POST /api/works/{workId}/appeals
 POST /api/works/{workId}/archive
+POST /api/works/{workId}/cover
 POST /api/works/{workId}/git-import
 POST /api/works/{workId}/issues
 POST /api/works/{workId}/labels
@@ -104,8 +108,10 @@ POST /api/works/{workId}/versions
 POST /api/works/{workId}/versions/{versionId}/download-ticket
 POST /api/works/{workId}/versions/{versionId}/evidence
 POST /api/works/{workId}/versions/{versionId}/fork
+POST /api/works/{workId}/versions/{versionId}/license-confirmation
 POST /api/works/{workId}/versions/{versionId}/preview-ticket
 POST /api/works/{workId}/versions/{versionId}/publish
+POST /api/works/{workId}/versions/{versionId}/reissue
 POST /api/works/{workId}/versions/{versionId}/withdraw
 PUT /api/transfers/ingress/{uploadId}
 PUT /api/transfers/ingress/{uploadId}/parts/{partNo}
