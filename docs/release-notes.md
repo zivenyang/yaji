@@ -1,5 +1,7 @@
 # 雅集 P4 GA 发行说明
 
+> 当前作品/版本 P0 候选：**0.2.0-rc3.20261206**，见 [`release-notes-work-version-p0.md`](release-notes-work-version-p0.md)。
+
 **状态：** 2026-12-02 P4 GA 候选（release-ops 初稿）。基线 `main@6ebd651` + P4 收口改动。
 本文随发行包模板更新；正式发版时按最终 SHA/版本号补全。
 
