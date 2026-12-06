@@ -791,6 +791,14 @@ export type ApprovalOutcome = {
  * 后台总览计数（P2 §6）：默认没有「首次公开审批」；
  * manual 模式才额外返回 pendingApprovals。
  */
+export type ReleaseFunnel = {
+  days: number
+  worksCreated: number
+  withVersion: number
+  published: number
+  public: number
+}
+
 export type AdminOverview = {
   openReports: number
   openIssues: number
@@ -800,6 +808,7 @@ export type AdminOverview = {
   failedJobs: number
   activeMembers: number
   pendingApprovals: number | null
+  funnel?: ReleaseFunnel
 }
 
 export type AuditRecord = {

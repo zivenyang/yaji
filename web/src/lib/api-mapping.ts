@@ -1035,6 +1035,7 @@ export function mapAdminOverview(raw: unknown): AdminOverview {
     for (const key of keys) if (typeof record[key] === 'number') return asNumber(record[key])
     return 0
   }
+  const funnelRaw = asRecord(record.funnel)
   // 只优先新字段；旧 quality/feedback 计数不再映射。
   return {
     openReports: pick('openReports'),
@@ -1045,6 +1046,15 @@ export function mapAdminOverview(raw: unknown): AdminOverview {
     failedJobs: pick('failedJobs', 'jobsFailed', 'failedJobCount', 'failed'),
     activeMembers: pick('activeMembers', 'membersActive', 'activeMemberCount', 'members'),
     pendingApprovals: typeof record.pendingApprovals === 'number' ? pick('pendingApprovals') : null,
+    ...(isRecord(record.funnel) ? {
+      funnel: {
+        days: asNumber(funnelRaw.days, 30),
+        worksCreated: asNumber(funnelRaw.worksCreated),
+        withVersion: asNumber(funnelRaw.withVersion),
+        published: asNumber(funnelRaw.published),
+        public: asNumber(funnelRaw.public),
+      },
+    } : {}),
   }
 }
 

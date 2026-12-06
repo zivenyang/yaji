@@ -6,6 +6,7 @@ import { LoginRequired } from '@/features/auth-dialog'
 import { NoResults, Note, PageHeading } from '@/components/review-ui'
 import { WorkCover, workKindIcons } from '@/components/work-cover'
 import { WorkFiles } from './work-files'
+import { WorkPreview } from './preview-sample'
 import { WorkTagBadges, WorkTagInput } from '@/components/work-tags'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -1138,6 +1139,30 @@ function VersionDetailContent({ workId, versionId, user }: { workId: string; ver
         </Card> : null}
 
         <Card>
+          <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base">{t('studio.evidence.title')}<Badge variant="secondary" className="tabular-nums">{version.evidence.length}</Badge></CardTitle></CardHeader>
+          <CardContent>
+            {version.evidence.length ? <ul className="grid gap-2">
+              {version.evidence.map((entry, index) => {
+                const harness = evidenceText(entry, 'harness')
+                const task = evidenceText(entry, 'task')
+                const outcome = evidenceText(entry, 'outcome')
+                const dateRaw = evidenceText(entry, 'date')
+                const date = dateRaw ? displayDateTime(t, language, dateRaw) : ''
+                return <li key={typeof entry.id === 'string' ? entry.id : index} className="grid gap-1 rounded-lg border p-3 text-sm">
+                  <div className="flex flex-wrap items-center gap-2"><span className="font-medium">{harness || t('evidence.field.harness')}</span>{outcome ? <Badge variant={outcome === 'passed' ? 'secondary' : 'destructive'}>{outcome === 'passed' ? t('evidence.outcome.passed') : outcome === 'failed' ? t('evidence.outcome.failed') : outcome}</Badge> : null}{date ? <span className="ml-auto text-xs text-muted-foreground">{date}</span> : null}</div>
+                  {task ? <p className="wrap-anywhere text-muted-foreground">{task}</p> : null}
+                </li>
+              })}
+            </ul> : <p className="text-sm text-muted-foreground">{t('studio.evidence.empty')}</p>}
+          </CardContent>
+        </Card>
+
+        {isPublished ? <Card>
+          <CardHeader className="pb-3"><CardTitle className="text-base">{t('detail.preview.title')}</CardTitle></CardHeader>
+          <CardContent className="p-0"><WorkPreview work={work} version={version} /></CardContent>
+        </Card> : null}
+
+        <Card>
           <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><FileText className="size-4 text-muted-foreground" aria-hidden="true" />{t('detail.filesCard')}<Badge variant="secondary" className="tabular-nums">{version.files.length}</Badge></CardTitle></CardHeader>
           <CardContent><WorkFiles work={work} version={version} /></CardContent>
         </Card>
@@ -1193,6 +1218,11 @@ function VersionDetailContent({ workId, versionId, user }: { workId: string; ver
 
 function TrashIcon() {
   return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+}
+
+function evidenceText(entry: Record<string, unknown>, key: string): string {
+  const value = entry[key]
+  return typeof value === 'string' && value ? value : typeof value === 'number' ? String(value) : ''
 }
 
 function displaySemver(value?: string | null): string {

@@ -308,6 +308,8 @@ test('admin overview maps the governance counters and tolerates documented alias
     mapAdminOverview({ pendingReports: 9, pendingAppeals: 9, quarantineCount: 2, jobsFailed: 5, membersActive: 6 }),
     { openReports: 0, openIssues: 0, unreadNotifications: 0, openAppeals: 0, quarantinedVersions: 2, failedJobs: 5, activeMembers: 6, pendingApprovals: null },
   )
+  const funnel = mapAdminOverview({ openReports: 1, funnel: { days: 30, worksCreated: 10, withVersion: 7, published: 5, public: 3 } })
+  assert.deepEqual(funnel.funnel, { days: 30, worksCreated: 10, withVersion: 7, published: 5, public: 3 })
   assert.deepEqual(mapAdminOverview(null), { openReports: 0, openIssues: 0, unreadNotifications: 0, openAppeals: 0, quarantinedVersions: 0, failedJobs: 0, activeMembers: 0, pendingApprovals: null })
 })
 

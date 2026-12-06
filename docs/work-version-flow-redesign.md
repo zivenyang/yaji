@@ -1,6 +1,6 @@
 # 雅集 · 作品与版本解耦的发版流程重设计
 
-**状态：** 设计稿 v1；P0 已按 §10 落地（Web/HTTP/MCP）；P1 已落地 Git 导入、创建封面上传、草稿徽标、版本搜索、续传 UI、MCP links/设置字段；P2 未做。**日期：** 2026-12-06。**范围：** Studio 作品维护、创建版本、版本详情、公开作品页发版入口、MCP 发布工具面、对应 HTTP API；**不改数据库表**。P0 已修改业务代码；落地拆分与验证见 §10。
+**状态：** 设计稿 v1；P0 已按 §10 落地（Web/HTTP/MCP）；P1 已落地 Git 导入、创建封面上传、草稿徽标、版本搜索、续传 UI、MCP links/设置字段；P2 已落地旧 MCP 工具 deprecation、发版漏斗聚合与版本证据/预览增强。**日期：** 2026-12-06。**范围：** Studio 作品维护、创建版本、版本详情、公开作品页发版入口、MCP 发布工具面、对应 HTTP API；**不改数据库表**。P0 已修改业务代码；落地拆分与验证见 §10。
 
 **关联材料**
 
@@ -912,11 +912,11 @@ yaji_create_version(workId, semver, files, publish=false)
 - [x] MCP `links.studio`/`links.public`；`yaji_update_work` 支持 `allowFork`/`allowDownload`。
 - [ ] 发版漏斗统计前置埋点（按需再做，不阻塞本批）。
 
-### P2：收敛与运营
+### P2：收敛与运营（已落地）
 
-- 旧 MCP 工具标注 deprecated，下一大版本移除；`set_work_tags` 等窄工具合并。
-- 发版漏斗统计（创建作品 → 创建版本 → 发布 → 公开），只做聚合。
-- 版本详情内的 evidence/预览体验增强。
+- [x] 旧 MCP 窄工具（`yaji_set_work_tags` / `yaji_set_version_legal` / `yaji_set_version_prerelease`）在发现结果标注 `deprecated` 与 `replacedBy`，仍兼容可用；下一大版本再移除。
+- [x] 发版漏斗聚合：后台总览展示近 30 天「创建作品 → 有版本 → 已发布 → 公开」，只返回聚合计数。
+- [x] Studio 版本详情增加执行证据列表与已发布版本的运行预览。
 
 **粗略工作量（1 人）：** P0 后端 2–3 天、Web 4–5 天、测试/文档 1–2 天；P1 2–3 天。实际以现有未提交改动（license confirmation）合并后的基线为准。
 

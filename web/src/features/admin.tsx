@@ -41,6 +41,7 @@ export function AdminOverview() {
   if (overview.loading) return <LoadingBlock label={t('admin.overview.loading')} />
   if (overview.error) return <ErrorBlock error={overview.error} title={t('admin.overview.failed')} onRetry={overview.reload} />
   const data = overview.data
+  const funnel = data?.funnel
   const stats = [
     { id: 'reports', title: t('admin.overview.openReports'), count: data?.openReports ?? 0, to: '/admin/reports' as const, detail: t('admin.overview.openReportsDetail') },
     { id: 'issues', title: t('admin.overview.openIssues'), count: data?.openIssues ?? 0, detail: t('admin.overview.openIssuesDetail') },
@@ -53,6 +54,21 @@ export function AdminOverview() {
   ]
   return <section aria-label={t('admin.overview.aria')} className="grid gap-4">
     <h2 className="text-xl font-semibold">{t('admin.overview.title')}</h2>
+    {funnel ? <Card>
+      <CardHeader className="pb-3"><CardTitle className="text-base">{t('admin.overview.funnelTitle')}</CardTitle><CardDescription>{t('admin.overview.funnelDetail', { days: funnel.days })}</CardDescription></CardHeader>
+      <CardContent><div className="grid overflow-hidden rounded-lg border sm:grid-cols-4">
+        {[
+          { key: 'works', label: t('admin.overview.funnelWorks'), value: funnel.worksCreated },
+          { key: 'version', label: t('admin.overview.funnelVersion'), value: funnel.withVersion },
+          { key: 'published', label: t('admin.overview.funnelPublished'), value: funnel.published },
+          { key: 'public', label: t('admin.overview.funnelPublic'), value: funnel.public },
+        ].map((stage, index) => <div key={stage.key} className={`p-3 ${index > 0 ? 'border-t sm:border-t-0 sm:border-l' : ''}`}>
+          <p className="text-xs text-muted-foreground">{stage.label}</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums">{stage.value}</p>
+          {index > 0 && funnel.worksCreated > 0 ? <p className="text-xs text-muted-foreground tabular-nums">{Math.round((stage.value / funnel.worksCreated) * 100)}%</p> : null}
+        </div>)}
+      </div></CardContent>
+    </Card> : null}
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{stats.map(entry => <Card key={entry.id}><CardHeader><CardTitle>{entry.title}</CardTitle><CardDescription>{entry.detail}</CardDescription></CardHeader><CardContent><p className="text-3xl font-semibold tabular-nums">{entry.count}</p></CardContent>{'to' in entry && entry.to ? <CardFooter><Button asChild variant="outline" size="sm"><Link to={entry.to} search={'search' in entry && entry.search ? entry.search : {}}>{t('admin.overview.viewRecords')}<span className="sr-only">{t('common.colon')}{entry.title}</span></Link></Button></CardFooter> : null}</Card>)}</div>
     <Note title={t('admin.overview.noteTitle')}>{t('admin.overview.note')}</Note>
     <div className="grid gap-4 lg:grid-cols-2">
