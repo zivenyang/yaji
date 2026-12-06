@@ -11,7 +11,7 @@
 - 实例 API 资源元数据：`/.well-known/oauth-protected-resource`（resource=实例 origin；与 MCP 是不同 audience）
 - 授权服务器发现：`/.well-known/oauth-authorization-server`
 - 传输：OAuth 2.1 + PKCE；正常登录/同意后由客户端持有令牌。不要把 Bearer/Cookie 写入工具参数、Bash 命令或证据；MCP 令牌不能用于 `/api`，实例令牌也不能用于 `/mcp`
-- 当前实例：以本文件所在站点的 origin 为准。配置样例中的 `<YAJI_ORIGIN>` 请替换为该 origin。
+- 当前实例：以本文件所在站点的 canonical origin 为准（服务端 `YAJI_PUBLIC_ORIGIN` / `YAJI_DOCKER_PUBLIC_ORIGIN` 配置，发现元数据与工具链接都使用它）。配置样例中的 `<YAJI_ORIGIN>` 请替换为该 origin。本地同端口的 `localhost` 与 `127.0.0.1` 视为同一实例：授权页会 308 到 canonical origin，`resource` 的 loopback 别名会归一；不同端口、不同 scheme 或生产域名混用仍返回 `invalid_target`。
 
 ## Claude Code
 
@@ -41,7 +41,7 @@ codex mcp list --json
 ## GA 契约与滥用边界（P4）
 
 - P4 GA 后 HTTP API、错误码、MCP 工具/scope、Registry `yaji-registry/v1`、`@owner/slug` + SemVer、dist `tgz-v1`、配置键、审计/事件字段冻结；不要依赖未在 `docs/compatibility-policy.md` 列出的旧字段/旧路由/旧工具。
-- 业务错误统一 `{error:{code,message,details,operationId}}`；MCP 业务错误为 `{isError,code,nextSteps?}`。未知字段严格 `400 unknown_field`，不要发送旧字段或旧工具名。
+- 业务错误统一 `{error:{code,message,details,operationId}}`；MCP 业务错误为 `{isError,code,nextSteps?}`。HTTP 未知字段严格 `400 unknown_field`；MCP `tools/call` 的 `arguments` 也按工具 `inputSchema` 严格校验：未知字段返回 `isError:true` + `code=unknown_field`（不是 `400`，也不会被静默忽略），类型/必填/嵌套结构不符返回 `invalid_params`；枚举/长度/范围等值域仍由业务校验。不要发送旧字段/旧工具名；搜索关键词参数是 `q`，不是 `query`。
 - 单实例限流：登录/注册、上传、MCP、Registry/包/统计查询有实例级阈值（默认足够正常 Agent 使用；容量测试可显式调高）。超限返回 `429 rate_limited` + `Retry-After`；按提示退避，不要并发重试放大。
 - `/healthz` 是运维探活，不是业务 API；不要用它判断某个作品/版本可读。
 - 不把 Bearer、Cookie、票据、模型密钥写入工具参数/作品/Issue；GA 不提供 break-glass 私有调查或跨实例同步。

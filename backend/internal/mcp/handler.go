@@ -336,6 +336,11 @@ func (h *Handler) handleToolCall(w http.ResponseWriter, r *http.Request, actor *
 		h.writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: -32602, Message: "arguments 必须是 JSON 对象"}})
 		return
 	}
+	// arguments=null 沿用空对象的既有语义；显式对象才进入严格校验。
+	if argObj == nil {
+		argObj = map[string]json.RawMessage{}
+		args = json.RawMessage("{}")
+	}
 	idemKey := params.Meta.IdempotencyKey
 	if idemKey == "" {
 		if raw, ok := argObj["idempotency_key"]; ok {
@@ -344,6 +349,14 @@ func (h *Handler) handleToolCall(w http.ResponseWriter, r *http.Request, actor *
 				idemKey = s
 			}
 		}
+	}
+	// GA 契约：入参按工具 inputSchema 校验结构。未知字段返回 unknown_field，
+	// 类型/必填/嵌套结构不符返回 invalid_params；枚举/长度/范围等业务值域仍由
+	// 业务 handler 校验并返回与 HTTP 一致的错误码。校验失败不进入业务 dispatch，
+	// 避免未知字段被静默忽略后返回看似成功的结果。
+	if terr := ValidateArguments(tool, args); terr != nil {
+		h.writeToolError(w, req.ID, terr)
+		return
 	}
 	content, terr := h.Backend.CallTool(r, actor, params.Name, args, idemKey)
 	if terr != nil {

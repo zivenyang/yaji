@@ -616,3 +616,128 @@ func TestAdminRoleLossRevokesTokenNoRevival(t *testing.T) {
 		t.Fatalf("重新同意后的新令牌应可用: %+v", out)
 	}
 }
+
+// TestMCPStrictArgumentsAndSearchLimit 回归 GA 缺陷：
+//   - tools/call 的未知字段（如 query）必须返回 isError + unknown_field，不能静默忽略后
+//     返回未过滤结果；
+//   - yaji_search_works 的 limit 是 JSON 整数，必须真正限制返回数量。
+func TestMCPStrictArgumentsAndSearchLimit(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "严格入参作者")
+	const redirect = "http://127.0.0.1:53682/cb"
+	token, _, _ := oauthFlowMCP(t, owner, redirect, "yaji:read yaji:publish")
+
+	const titlePrefix = "严格入参作品"
+	for i := 1; i <= 3; i++ {
+		workID := owner.createWork(fmt.Sprintf("%s %d", titlePrefix, i), "doc")
+		version := owner.createVersion(workID, "v1.0.0", "README.md", []byte("# strict args"))
+		versionID, _ := version["id"].(string)
+		e.publishPublic(t, owner, owner, workID, versionID)
+	}
+
+	// 1) 未知字段 query（正确字段是 q）→ unknown_field，且不返回未过滤结果。
+	bad, out := mcpCallTool(t, e.origin, token, "yaji_search_works",
+		map[string]any{"query": "zzz-no-such", "limit": 3}, "")
+	if !bad {
+		t.Fatalf("未知字段 query 应返回 isError=true：%+v", out)
+	}
+	if out["code"] != "unknown_field" {
+		t.Fatalf("错误码期望 unknown_field，实际 %v：%+v", out["code"], out)
+	}
+	details, _ := out["details"].(map[string]any)
+	if details["field"] != "query" {
+		t.Fatalf("details.field 期望 query，实际 %+v", details)
+	}
+	if steps, _ := out["nextSteps"].([]any); len(steps) == 0 {
+		t.Fatalf("unknown_field 必须给出 nextSteps：%+v", out)
+	}
+
+	// 2) 正确字段 q 无匹配 → 0 条（与旧缺陷的“未过滤结果”相反）。
+	bad, out = mcpCallTool(t, e.origin, token, "yaji_search_works",
+		map[string]any{"q": "zzz-no-such", "limit": 3}, "")
+	if bad {
+		t.Fatalf("合法参数 q 不应失败：%+v", out)
+	}
+	obj := mcpObject(t, out)
+	if items, _ := obj["items"].([]any); len(items) != 0 {
+		t.Fatalf("q=zzz-no-such 期望 0 条，实际 %d 条：%+v", len(items), items)
+	}
+
+	// 3) limit 必须生效：limit=2 只返回 2 条且给出 nextCursor。
+	bad, out = mcpCallTool(t, e.origin, token, "yaji_search_works",
+		map[string]any{"q": titlePrefix, "limit": 2}, "")
+	if bad {
+		t.Fatalf("limit=2 搜索失败：%+v", out)
+	}
+	obj = mcpObject(t, out)
+	items, _ := obj["items"].([]any)
+	if len(items) != 2 {
+		t.Fatalf("limit=2 期望 2 条，实际 %d 条（limit 被静默丢弃？）", len(items))
+	}
+	if _, ok := obj["nextCursor"]; !ok {
+		t.Fatalf("limit=2 截断时应返回 nextCursor：%+v", obj)
+	}
+	// 4) limit=3 返回全部 3 条且没有 nextCursor。
+	bad, out = mcpCallTool(t, e.origin, token, "yaji_search_works",
+		map[string]any{"q": titlePrefix, "limit": 3}, "")
+	if bad {
+		t.Fatalf("limit=3 搜索失败：%+v", out)
+	}
+	obj = mcpObject(t, out)
+	items, _ = obj["items"].([]any)
+	if len(items) != 3 {
+		t.Fatalf("limit=3 期望 3 条，实际 %d 条", len(items))
+	}
+	if _, ok := obj["nextCursor"]; ok {
+		t.Fatalf("limit=3 无更多结果时不应返回 nextCursor：%+v", obj)
+	}
+}
+
+// TestOAuthLoopbackAliasCanonicalOrigin 回归 GA 缺陷：用 127.0.0.1 访问
+// canonical origin 为 localhost 的实例时，不应得到不直观的 invalid_target。
+//
+// httptest 实例的 canonical origin 是 127.0.0.1:<port>；这里换用同端口的
+// localhost 作为 loopback 别名，验证：
+//   - resource=<别名>/mcp 在授权与换码两处都归一为 canonical resource；
+//   - 浏览器经别名打开 /oauth/authorize 时 308 到 canonical origin。
+func TestOAuthLoopbackAliasCanonicalOrigin(t *testing.T) {
+	e := getEnv(t)
+	u, err := url.Parse(e.origin)
+	if err != nil || u.Hostname() != "127.0.0.1" {
+		t.Skipf("集成环境 origin 不是 127.0.0.1 loopback（%s），跳过别名用例", e.origin)
+	}
+	aliasBase := "http://localhost:" + u.Port()
+	user := e.register(t, "loopback 别名用户")
+	const redirect = "http://127.0.0.1:53682/cb"
+
+	// 别名 resource 的完整授权码流程应成功，token 仍绑定 canonical /mcp。
+	token, _, _ := oauthFlowScopes(t, user, redirect, "yaji:read", "yaji:read", aliasBase+"/mcp")
+	status, _, out := rawJSON(t, http.MethodPost, e.origin+"/mcp", token,
+		[]byte(`{"jsonrpc":"2.0","id":1,"method":"ping"}`), map[string]string{"Content-Type": "application/json"})
+	if status != http.StatusOK || out["result"] == nil {
+		t.Fatalf("别名 resource 换出的 token 应可用于 canonical /mcp，实际 %d %+v", status, out)
+	}
+
+	// 经 loopback 别名打开授权页 → 308 到 canonical origin（不跟随重定向）。
+	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	req, err := http.NewRequest(http.MethodGet,
+		e.origin+"/oauth/authorize?response_type=code&client_id=c&state=s", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Host = "localhost:" + u.Port()
+	resp, err := noFollow.Do(req)
+	if err != nil {
+		t.Fatalf("请求授权页失败：%v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusPermanentRedirect {
+		t.Fatalf("loopback 别名授权页期望 308，实际 %d", resp.StatusCode)
+	}
+	if loc := resp.Header.Get("Location"); !strings.HasPrefix(loc, e.origin+"/oauth/authorize?") {
+		t.Fatalf("Location 应指向 canonical origin，实际 %q", loc)
+	}
+
+}

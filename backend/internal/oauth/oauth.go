@@ -77,7 +77,11 @@ func New(cfg *config.Config, store *db.Store) *Server {
 	return s
 }
 
-func (s *Server) Handler() http.Handler { return s.withRateLimit(s.mux) }
+func (s *Server) Handler() http.Handler {
+	// 顺序：先做 canonical origin 重定向（不消耗限流预算、不进入业务），
+	// 再做写入口限流。
+	return s.withCanonicalOriginRedirect(s.withRateLimit(s.mux))
+}
 
 // oauthRateLimitedPaths 是需要限流的 OAuth 写入口：动态注册、授权同意/登录、token 兑换。
 var oauthRateLimitedPaths = map[string]bool{
@@ -157,18 +161,21 @@ func (s *Server) handleMCPProtectedResourceMetadata(w http.ResponseWriter, r *ht
 
 // canonicalResource 把客户端显式 resource 归一为受信 canonical 值。
 // 只接受实例 API 资源（PublicOrigin）或 MCP 资源（PublicOrigin/mcp），
-// 空值表示实例 API 缺省；多值、错实例或其它路径一律拒绝。
+// 空值表示实例 API 缺省；同 scheme/端口的 loopback 别名（localhost 与
+// 127.0.0.1 等）归一为 canonical origin，其余错实例或其它路径一律拒绝。
 func (s *Server) canonicalResource(raw string) (string, bool) {
-	origin := strings.TrimRight(s.Cfg.PublicOrigin, "/")
+	origin := s.canonicalOrigin()
 	v := strings.TrimRight(strings.TrimSpace(raw), "/")
 	switch v {
 	case "", origin:
 		return origin, true
 	case origin + "/mcp":
 		return origin + "/mcp", true
-	default:
-		return "", false
 	}
+	if alias, ok := s.loopbackAliasResource(v); ok {
+		return alias, true
+	}
+	return "", false
 }
 
 // canonicalResourceOr 把数据库中的可空 resource 归一为 canonical 值；
@@ -198,7 +205,7 @@ func requestResource(w http.ResponseWriter, r *http.Request, s *Server) (resourc
 	}
 	canonical, valid := s.canonicalResource(values[0])
 	if !valid {
-		writeOAuthError(w, http.StatusBadRequest, codeInvalidTarget, "resource 不是本实例的受信资源")
+		writeOAuthError(w, http.StatusBadRequest, codeInvalidTarget, s.invalidTargetMessage())
 		return "", false, false
 	}
 	return canonical, true, true
@@ -431,7 +438,7 @@ func (s *Server) handleAuthorizePage(w http.ResponseWriter, r *http.Request) {
 	}
 	resource, validResource := s.canonicalResource(q.Get("resource"))
 	if !validResource {
-		writeOAuthError(w, http.StatusBadRequest, codeInvalidTarget, "resource 不是本实例的受信资源")
+		writeOAuthError(w, http.StatusBadRequest, codeInvalidTarget, s.invalidTargetMessage())
 		return
 	}
 	challenge := q.Get("code_challenge")
@@ -670,7 +677,7 @@ func (s *Server) tokenAuthorizationCode(w http.ResponseWriter, r *http.Request, 
 		return err
 	})
 	if err != nil {
-		writeTokenExchangeError(w, err, "授权码无效、已过期或已被使用")
+		writeTokenExchangeError(w, s, err, "授权码无效、已过期或已被使用")
 		return
 	}
 	s.writeTokenResponse(w, access, refresh, scope, expiresIn)
@@ -726,7 +733,7 @@ func (s *Server) tokenRefresh(w http.ResponseWriter, r *http.Request, client *mo
 		if errors.As(err, &reuse) && reuse.familyID != "" {
 			_, _ = s.Store.Pool.Exec(context.Background(), `update oauth_tokens set revoked_at=now() where family_id=$1 and revoked_at is null`, reuse.familyID)
 		}
-		writeTokenExchangeError(w, err, "refresh_token 无效、已过期或已被撤销")
+		writeTokenExchangeError(w, s, err, "refresh_token 无效、已过期或已被撤销")
 		return
 	}
 	s.writeTokenResponse(w, access, refresh, scope, expiresIn)
@@ -803,10 +810,10 @@ func (s *Server) handleIntrospect(w http.ResponseWriter, r *http.Request) {
 
 // writeTokenExchangeError 把交换/刷新错误分层：资源不一致与无效凭据是 4xx，
 // 数据源/依赖故障是 500 server_error，不得伪装成 invalid_grant 诱导重新授权。
-func writeTokenExchangeError(w http.ResponseWriter, err error, invalidGrantDesc string) {
+func writeTokenExchangeError(w http.ResponseWriter, s *Server, err error, invalidGrantDesc string) {
 	switch {
 	case errors.Is(err, errInvalidTarget):
-		writeOAuthError(w, http.StatusBadRequest, codeInvalidTarget, "resource 与令牌绑定的资源不一致")
+		writeOAuthError(w, http.StatusBadRequest, codeInvalidTarget, "resource 与令牌绑定的资源不一致；实例 canonical origin 为 "+s.canonicalOrigin())
 	case errors.Is(err, errInvalidGrant):
 		writeOAuthError(w, http.StatusBadRequest, "invalid_grant", invalidGrantDesc)
 	default:

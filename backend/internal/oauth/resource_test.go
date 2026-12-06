@@ -121,7 +121,7 @@ func TestTokenExchangeErrorLayering(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			writeTokenExchangeError(rec, tc.err, "无效")
+			writeTokenExchangeError(rec, testServer(), tc.err, "无效")
 			if rec.Code != tc.want {
 				t.Fatalf("期望 %d，实际 %d", tc.want, rec.Code)
 			}

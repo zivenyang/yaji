@@ -33,7 +33,7 @@ P4 的成功标准是**可安全运营、可升级、可恢复、契约冻结**�
 
 - **工具清单以 `tools/list` 为唯一事实源**；P4 golden 测试冻结工具名、描述语义、scope、inputSchema 必填字段、`readOnlyHint` 分类。
 - **scope 映射：** `read`（`yaji_get/list/search/resolve/whoami` + P3 统计读）；`social`（点赞/收藏/关注）；`feedback`（Issue/评论/举报）；`publish`（作品/版本/上传/治理所有者动作）；`admin`（管理员治理/报告/镜像状态）。不得把 admin 动作降级为 publish/read。
-- **结果形状：** 业务错误 `{isError,code,nextSteps?}`；协议/参数错误走 JSON-RPC error，不混业务错误；失败给可执行 `nextSteps`。
+- **结果形状：** 业务错误 `{isError,code,nextSteps?}`；`tools/call` 的 `arguments` 按 `inputSchema` 校验结构，未知字段 `unknown_field`、类型/必填/嵌套结构不符 `invalid_params`，都用 `isError:true` 表达（MCP 传输层仍 HTTP 200）；枚举/长度/范围等值域仍由业务 handler 返回与 HTTP 一致错误码；未知工具、无效协议版本等传输层错误才走 JSON-RPC error。失败给可执行 `nextSteps`。
 - **删除的旧工具（永久）：** `yaji_get_feedback`、`yaji_submit_feedback`、`yaji_list_my_feedback`、`yaji_dismiss_report`、quality 工作流工具、`yaji_bookmark_version`、`yaji_admin_withdraw_version` 等旧名；不保留别名/按 kind 映射。
 
 ### 2.3 Registry `yaji-registry/v1` 与制品

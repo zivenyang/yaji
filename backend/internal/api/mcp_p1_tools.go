@@ -200,14 +200,23 @@ func (s *Server) DispatchP1Tool(r *http.Request, actor *auth.Actor, name string,
 	if a == nil {
 		a = map[string]json.RawMessage{}
 	}
+	// get 返回字符串标量；JSON number 也按十进制文本返回（limit/partNo 等在
+	// inputSchema 中是 integer，客户端会传 JSON number 而不是字符串）。按字符串
+	// 读取会把显式整数参数静默丢弃，导致分页/上限与请求不一致。
 	get := func(k string) string {
 		raw, ok := a[k]
 		if !ok {
 			return ""
 		}
 		var s string
-		_ = json.Unmarshal(raw, &s)
-		return strings.TrimSpace(s)
+		if err := json.Unmarshal(raw, &s); err == nil {
+			return strings.TrimSpace(s)
+		}
+		var n json.Number
+		if err := json.Unmarshal(raw, &n); err == nil {
+			return n.String()
+		}
+		return ""
 	}
 	getBool := func(k string) (bool, bool) {
 		raw, ok := a[k]

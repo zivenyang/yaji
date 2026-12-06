@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
@@ -957,6 +958,42 @@ func parseMCPPackageRef(raw string) (owner, slug, selector string, ok bool) {
 	return owner, slug, selector, true
 }
 
+// searchWorksQuery 把 yaji_search_works 的参数映射为 /api/works 查询串。
+// limit 在 inputSchema 中是 JSON 整数：必须按数字读取。按字符串读取会把
+// 客户端显式 limit 静默丢弃，使返回数量与请求不一致（历史缺陷）。
+func searchWorksQuery(a map[string]json.RawMessage) url.Values {
+	q := url.Values{}
+	str := func(param string) {
+		raw, ok := a[param]
+		if !ok {
+			return
+		}
+		var s string
+		if json.Unmarshal(raw, &s) != nil || s == "" {
+			return
+		}
+		q.Set(param, s)
+	}
+	for _, param := range []string{"q", "kind", "environment", "sort", "cursor"} {
+		str(param)
+	}
+	if raw, ok := a["tags"]; ok {
+		var tags []string
+		if json.Unmarshal(raw, &tags) == nil && len(tags) > 0 {
+			q.Set("tags", strings.Join(tags, ","))
+		}
+	}
+	if raw, ok := a["limit"]; ok && strings.TrimSpace(string(raw)) != "null" {
+		var n int64
+		if json.Unmarshal(raw, &n) == nil {
+			// 越界值也原样交给业务层，由 /api/works 的 QueryInt 返回 invalid，
+			// 不在传输层静默改写为默认值。
+			q.Set("limit", strconv.FormatInt(n, 10))
+		}
+	}
+	return q
+}
+
 // dispatchTool 将 MCP 工具映射为同一业务 handler 的内部调用。
 func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, args json.RawMessage) (int, map[string]any, *mcp.ToolError) {
 	// A-06（lead 裁决）：publishReview=auto 时审批队列/批准/拒绝工具整体不可用，
@@ -1033,32 +1070,7 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 	case "yaji_whoami":
 		return do("GET", "/api/me", nil, "")
 	case "yaji_search_works":
-		q := url.Values{}
-		if v := get("q"); v != "" {
-			q.Set("q", v)
-		}
-		if v := get("kind"); v != "" {
-			q.Set("kind", v)
-		}
-		if raw, ok := a["tags"]; ok {
-			var tags []string
-			if json.Unmarshal(raw, &tags) == nil && len(tags) > 0 {
-				q.Set("tags", strings.Join(tags, ","))
-			}
-		}
-		if v := get("environment"); v != "" {
-			q.Set("environment", v)
-		}
-		if v := get("sort"); v != "" {
-			q.Set("sort", v)
-		}
-		if v := get("limit"); v != "" {
-			q.Set("limit", v)
-		}
-		if v := get("cursor"); v != "" {
-			q.Set("cursor", v)
-		}
-		return do("GET", "/api/works?"+q.Encode(), nil, "")
+		return do("GET", "/api/works?"+searchWorksQuery(a).Encode(), nil, "")
 	case "yaji_get_work":
 		workID := get("workId")
 		version := get("version")
@@ -1616,8 +1628,12 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 		if v := get("q"); v != "" {
 			q.Set("q", v)
 		}
-		if v := get("limit"); v != "" {
-			q.Set("limit", v)
+		if raw, ok := a["limit"]; ok && strings.TrimSpace(string(raw)) != "null" {
+			var n int64
+			if json.Unmarshal(raw, &n) == nil {
+				// 越界值交给业务层返回 invalid，不静默丢弃或改写。
+				q.Set("limit", strconv.FormatInt(n, 10))
+			}
 		}
 		return do("GET", "/api/audit?"+q.Encode(), nil, "")
 	default:

@@ -91,7 +91,7 @@ make docker-smoke     # 容器栈验收：HTTP/MCP/预览，失败非零
 - app 调试直连（仅本机）：<http://127.0.0.1:18088>
 - 健康检查：`curl -fsS http://localhost:18080/healthz`、`curl -fsS http://127.0.0.1:18081/healthz`
 
-注意：默认 `YAJI_DOCKER_PUBLIC_ORIGIN=http://localhost:18080`。预览 CSP 对回环地址会自动同时允许 `localhost` 与 `127.0.0.1` 的同端口，因此本地用两者打开都能嵌入预览；但 OAuth issuer / Cookie 仍以 `YAJI_DOCKER_PUBLIC_ORIGIN` 为准，建议固定使用 `localhost:18080`。预览站默认 origin 是 `http://127.0.0.1:18081`。生产域名需要额外 origin 时设置 `YAJI_PREVIEW_FRAME_ANCESTORS`（空格/逗号分隔），并使用与真实访问地址一致的主站 origin。需要 8080/8081 时同时覆盖四个变量（见第 5 节），不要让端口与 origin 不一致。
+注意：默认 `YAJI_DOCKER_PUBLIC_ORIGIN=http://localhost:18080`。预览 CSP 对回环地址会自动同时允许 `localhost` 与 `127.0.0.1` 的同端口，因此本地用两者打开都能嵌入预览；OAuth issuer / Cookie 始终以 `YAJI_DOCKER_PUBLIC_ORIGIN` 为 canonical origin，建议固定使用 `localhost:18080`。用 `http://127.0.0.1:18080` 打开授权页会自动 308 到 canonical origin；携带的 `resource` 若是同 scheme/端口的 loopback 别名也会归一为 canonical resource，不再返回不直观的 `400 invalid_target`。端口/scheme 与 canonical origin 不一致（例如 `127.0.0.1:18081`、`https://127.0.0.1:18080`）仍会被拒绝，错误信息会给出应使用的 canonical origin。预览站默认 origin 是 `http://127.0.0.1:18081`。生产域名需要额外 origin 时设置 `YAJI_PREVIEW_FRAME_ANCESTORS`（空格/逗号分隔），并使用与真实访问地址一致的主站 origin。需要 8080/8081 时同时覆盖四个变量（见第 5 节），不要让端口与 origin 不一致。
 
 只启动不重建：
 
