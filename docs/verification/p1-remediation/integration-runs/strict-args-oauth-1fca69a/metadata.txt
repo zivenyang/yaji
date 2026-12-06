@@ -1,0 +1,13 @@
+runId=strict-args-oauth-1fca69a
+isolation=1
+gitCommit=1fca69a4cae9070bd37438885c8adfa261e5461f
+gitBranch=main
+project=yaji-it-fb933fec
+network=yaji-it-fb933fec-net
+dbName=yaji_it_fb933fec
+bucket=yaji-it-fb933fec
+anonVolumes=35f40ebfe14f2af16bdd1d7afe79149f89a2e60fc5d8c1a3a2d03c8684aaae16 79ebb70facb581dbbb0931be30359ecb3b8f09928cc60c9ca4ac61b336746293
+pgPort=61100
+rustfsPort=61102
+testExit=0
+cleanupFailures=0
