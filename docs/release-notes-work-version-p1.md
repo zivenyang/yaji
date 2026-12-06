@@ -1,7 +1,7 @@
 # 雅集 0.2.0-rc4.20261206 发行候选
 
-**状态：** P1 代码与隔离环境验收完成；发行包待生成；未部署。  
-**基线：** `main@6c534fb` + `64dbe46`（P1 后端/MCP）、`c6c9b98`（P1 Web）。  
+**状态：** P1 代码与隔离环境验收完成；发行包已构建并自校验；tag 待创建/推送；未部署。  
+**基线：** `main@8f91cac`（P1 后端/MCP `64dbe46`、Web `c6c9b98`、验收证据 `8f91cac`）。  
 **迁移 head：** `0021_version_draft_editable.sql`（本批无迁移变化）。
 
 ## 1. 本批 P1 范围
@@ -38,7 +38,15 @@
 
 ## 4. 发行包
 
-待本 commit 后构建；构建完成在此补充归档 SHA、镜像 ID 与自校验结果。
+- 目录：`dist/yaji-release-0.2.0-rc4.20261206-arm64/`
+- 归档：`dist/yaji-release-0.2.0-rc4.20261206-arm64.tar.gz`
+- 归档 SHA-256：`1ea30c74a1d06b4d76a32fd00157c20894f33a9ede961fa29cd0c99256f2c501`
+- 构建模式：`build`，目标 `linux/arm64`
+- `git_commit=8f91cac58c72e19998a27dd421915a8ed061f9fb`，`git_dirty=0`
+- 镜像：
+  - `yaji-app:0.2.0-rc4.20261206` / `sha256:5260ea93c090ad06216a4aea87a9e69ef7043a6bb50911ad63d028f432b5b750`
+  - `yaji-frontend:0.2.0-rc4.20261206` / `sha256:325b6070092e57d3bba4239c08bb5a49916c4e36b28a430fddac721d1676d81b`
+- 包自校验：`PASS 发行包校验通过：version=0.2.0-rc4.20261206 arch=linux/arm64 images=4`
 
 ## 5. 已知限制
 
