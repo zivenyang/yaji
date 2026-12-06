@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"net/http"
 	"testing"
 )
 
@@ -29,4 +30,24 @@ func TestP1MCPUpdateWorkSettingsAndLinks(t *testing.T) {
 		t.Fatalf("私有作品不应返回 public link: %+v", links)
 	}
 
+	status, listed, _ := mcpPost(t, e.origin, token, map[string]any{"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+	if status != http.StatusOK {
+		t.Fatalf("tools/list HTTP %d: %+v", status, listed)
+	}
+	result, _ := listed["result"].(map[string]any)
+	tools, _ := result["tools"].([]any)
+	found := false
+	for _, raw := range tools {
+		tool, _ := raw.(map[string]any)
+		if tool["name"] != "yaji_set_work_tags" {
+			continue
+		}
+		found = true
+		if tool["deprecated"] != true || tool["replacedBy"] != "yaji_update_work" {
+			t.Fatalf("deprecated tool metadata = %+v", tool)
+		}
+	}
+	if !found {
+		t.Fatal("tools/list 缺少 yaji_set_work_tags")
+	}
 }

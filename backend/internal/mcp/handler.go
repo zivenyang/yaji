@@ -41,6 +41,9 @@ type Tool struct {
 	ReplayAction string
 	// Sensitive 表示调用结果只应返回一次短时指令，不进入通用幂等快照/日志。
 	Sensitive bool
+	// Deprecated/Replacement 只影响发现提示；旧工具仍按原契约可用，下一大版本再移除。
+	Deprecated  bool
+	Replacement string
 }
 
 // Access 是工具对当前凭据的入口判定。
@@ -222,6 +225,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				"annotations": map[string]any{
 					"readOnlyHint": t.ReadOnly, "destructiveHint": t.Destructive, "idempotentHint": t.Idempotent,
 				},
+			}
+			if t.Deprecated {
+				item["deprecated"] = true
+				if t.Replacement != "" {
+					item["replacedBy"] = t.Replacement
+				}
 			}
 			if t.OutputSchema != nil {
 				item["outputSchema"] = t.OutputSchema

@@ -229,7 +229,7 @@
 |---|---|---|
 | POST | `/api/admin/issues/{issueId}/moderate` | `{action:"hide"|"unhide",reason}`；仅公开作品的公开 Issue；不替作者做产品决策 |
 | DELETE | `/api/admin/issues/{issueId}/comments/{commentId}` | 管理员删除违规评论（body `{reason}`） |
-| GET | `/api/admin/overview` | `{openReports,openIssues,unreadNotifications,openAppeals,quarantinedVersions,failedJobs,activeMembers,analytics{status,lastAggregatedDay,lastError}}`；manual 另含 `pendingApprovals` |
+| GET | `/api/admin/overview` | `{openReports,openIssues,unreadNotifications,openAppeals,quarantinedVersions,failedJobs,activeMembers,analytics{status,lastAggregatedDay,lastError},funnel{days,worksCreated,withVersion,published,public}}`；manual 另含 `pendingApprovals` |
 | GET | `/api/admin/analytics` | 统计 worker 配置/聚合与清理状态（admin + `yaji:admin`，private,no-store） |
 | GET | `/api/admin/reports` | 见 §6.2 |
 | GET | `/api/admin/moderation` | 下架/隔离/申诉总览 |
@@ -277,6 +277,8 @@ P3 新增（scope `yaji:read`）：`yaji_get_account_analytics`（range 可选�
 - Issue：`yaji_manage_issue` 新增 `action="resolve"`，只接受 `workId/number/fixedVersionId/reason`（reason 固定 completed），事务内复核作品所有者与修复版资格，原子关闭并关联；HTTP 混合 PATCH 与 MCP resolve 共用同一用例。
 - 类型化结果：发布、可见性、Issue resolve 返回 `outcome.kind`（`applied`|`pending_approval`）及 `approvalId`/`visibility`/`versionId`/`issueId`/`state`/`stateReason`/`fixedVersionId` 等领域字段；HTTP 200/202 与 MCP `structuredContent` 由同一结果投影，旧 `status/object/operationId/idempotentReplayed` 保留。
 - 幂等冲突：`idempotency_conflict` 增补 `details.reason="payload_mismatch"`，仅当当前调用者按现行规则确实有权查看原操作与目标时附 `details.originalOperationId`；不回显键、请求哈希或历史正文。`GET /api/operations/{id}` 与 `yaji_get_operation` 按当前授权投影，目标不可见时返回 `redacted:true` 且不返回旧正文/目标引用。
+
+**已标记 deprecated（仍可用）：** `yaji_set_work_tags` → `yaji_update_work`；`yaji_set_version_legal` / `yaji_set_version_prerelease` → `yaji_update_version`。`tools/list` 返回 `deprecated:true` 与 `replacedBy`，下一大版本移除。
 
 **已删除：** 旧 feedback 工具（`yaji_get_feedback`、`yaji_dismiss_report` 等）、quality 工作流工具、`yaji_submit_feedback`、`yaji_list_my_feedback`、旧管理员版本 withdraw 别名、by-id 下载协议。工具错误 `{isError,code,nextSteps?}`；协议/参数错误用 JSON-RPC error，不混业务错误。
 

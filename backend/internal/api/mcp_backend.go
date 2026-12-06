@@ -233,6 +233,21 @@ func (s *Server) Tools() []mcp.Tool {
 	tools = append(tools, s.P1Tools()...)
 	tools = append(tools, s.P2Tools()...)
 	tools = append(tools, s.P3Tools()...)
+	// P2：窄工具保留兼容，但在发现结果中标注 deprecated 与替代工具。
+	deprecate := func(name, replacement string) {
+		for i := range tools {
+			if tools[i].Name != name {
+				continue
+			}
+			tools[i].Deprecated = true
+			tools[i].Replacement = replacement
+			tools[i].Description = "[DEPRECATED → " + replacement + "] " + tools[i].Description
+			return
+		}
+	}
+	deprecate("yaji_set_work_tags", "yaji_update_work")
+	deprecate("yaji_set_version_legal", "yaji_update_version")
+	deprecate("yaji_set_version_prerelease", "yaji_update_version")
 	// 统一补齐描述符默认值：发现、调用、重放与契约测试都读取同一份工具定义。
 	for i := range tools {
 		t := &tools[i]

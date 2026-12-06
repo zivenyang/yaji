@@ -706,6 +706,15 @@ func TestP1GovernanceFlow(t *testing.T) {
 	if pending, ok := counts["pendingApprovals"].(float64); ok && pending != 0 {
 		t.Fatalf("auto 模式不应有待审批: %v", pending)
 	}
+	funnel := p1Map(overview, "funnel")
+	if funnel == nil {
+		t.Fatalf("admin overview 缺少 funnel 聚合: %+v", overview)
+	}
+	days, _ := funnel["days"].(float64)
+	created, _ := funnel["worksCreated"].(float64)
+	if days != 30 || created < 1 {
+		t.Fatalf("funnel 聚合异常: %+v", funnel)
+	}
 
 	// 直接下架。
 	out := admin.mustStatus(http.StatusOK, http.MethodPost, "/api/admin/works/"+workID+"/takedown", map[string]any{

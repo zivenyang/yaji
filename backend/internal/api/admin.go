@@ -75,6 +75,7 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var openReports, openIssues, unreadNotifications, openAppeals, quarantinedVersions, failedJobs, activeMembers, pendingApprovals int64
+	var funnelWorksCreated, funnelWithVersion, funnelPublished, funnelPublic int64
 	err := s.Store.QueryRow(r.Context(), `select
 		 (select count(*) from reports r join works w on w.id=r.work_id
 		    where r.status in ('open','reviewing')
@@ -89,8 +90,15 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 		 (select count(*) from work_versions where status='quarantined'),
 		 (select count(*) from jobs where status='failed'),
 		 (select count(*) from users where status='active'),
-		 (select count(*) from approvals where action='work.publish' and status='pending')`).
-		Scan(&openReports, &openIssues, &unreadNotifications, &openAppeals, &quarantinedVersions, &failedJobs, &activeMembers, &pendingApprovals)
+		 (select count(*) from approvals where action='work.publish' and status='pending'),
+		 (select count(*) from works w where w.created_at >= current_date - interval '29 days'),
+		 (select count(*) from works w where w.created_at >= current_date - interval '29 days'
+		    and exists (select 1 from work_versions v where v.work_id = w.id)),
+		 (select count(*) from works w where w.created_at >= current_date - interval '29 days'
+		    and exists (select 1 from work_versions v where v.work_id = w.id and v.status = 'published')),
+		 (select count(*) from works w where w.created_at >= current_date - interval '29 days' and w.visibility = 'public')`).
+		Scan(&openReports, &openIssues, &unreadNotifications, &openAppeals, &quarantinedVersions, &failedJobs, &activeMembers, &pendingApprovals,
+			&funnelWorksCreated, &funnelWithVersion, &funnelPublished, &funnelPublic)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取总览失败"))
 		return
@@ -99,6 +107,10 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 		"openReports": openReports, "openIssues": openIssues, "unreadNotifications": unreadNotifications,
 		"openAppeals": openAppeals, "quarantinedVersions": quarantinedVersions,
 		"failedJobs": failedJobs, "activeMembers": activeMembers,
+		"funnel": map[string]any{
+			"days": 30, "worksCreated": funnelWorksCreated, "withVersion": funnelWithVersion,
+			"published": funnelPublished, "public": funnelPublic,
+		},
 	}
 	// 默认 auto 模式不暴露审批计数；manual 实例才需要审批队列。
 	if s.Cfg.PublishReview == "manual" {

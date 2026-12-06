@@ -41,3 +41,28 @@ func TestToolLinksForWorkAndVersion(t *testing.T) {
 		t.Fatalf("empty origin should not produce links: %+v", got)
 	}
 }
+
+func TestP2DeprecatedMCPTools(t *testing.T) {
+	s := &Server{}
+	want := map[string]string{
+		"yaji_set_work_tags":          "yaji_update_work",
+		"yaji_set_version_legal":      "yaji_update_version",
+		"yaji_set_version_prerelease": "yaji_update_version",
+	}
+	for _, tool := range s.Tools() {
+		replacement, ok := want[tool.Name]
+		if !ok {
+			continue
+		}
+		if !tool.Deprecated || tool.Replacement != replacement {
+			t.Fatalf("%s deprecation = %v/%q，期望 true/%q", tool.Name, tool.Deprecated, tool.Replacement, replacement)
+		}
+		if len(tool.Description) < len("[DEPRECATED") || tool.Description[:11] != "[DEPRECATED" {
+			t.Fatalf("%s description 未标注 deprecated: %q", tool.Name, tool.Description)
+		}
+		delete(want, tool.Name)
+	}
+	if len(want) > 0 {
+		t.Fatalf("未找到 deprecated 工具: %+v", want)
+	}
+}
