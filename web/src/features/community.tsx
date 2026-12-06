@@ -736,7 +736,7 @@ export function FeedCard({ item, eager, onOpen }: { item: FeedItem; eager: boole
     />
     <div className="pointer-events-none relative z-0 flex h-full min-w-0 flex-col">
       <div className="relative">
-        <WorkCover kind={work.kind} cover={work.cover} sampleText={work.kind === 'prompt' ? work.summary : undefined} eager={eager} />
+        <WorkCover kind={work.kind} cover={work.cover} src={work.coverUrl} title={work.title} sampleText={work.kind === 'prompt' ? work.summary : undefined} eager={eager} />
         {statusBadge || channelBadge ? <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex flex-wrap items-start justify-between gap-1">
           {statusBadge ? <Badge variant={statusBadge.variant} className="max-w-full truncate shadow-sm" aria-hidden="true">{statusBadge.label}</Badge> : null}
           {channelBadge ? <Badge variant={channelBadge.variant} className="max-w-full truncate bg-background/90 shadow-sm" aria-hidden="true">{channelBadge.label}</Badge> : null}

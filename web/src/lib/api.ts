@@ -14,7 +14,7 @@ import {
   mapLicenseOptions, mapPackageAvailability, mapPackageMetadata, mapPackageResolution, mapPreviewTicket, mapPublishVersionResult,
   mapRegistryCatalogEntry, mapRegistryDiscovery, mapRegistryHealth, mapRegistryManifest, mapRegistryPackument,
   mapSession, mapUploadComplete, mapUploadedVersion, mapUploadPartResult, mapUploadSession, mapUploadStatus, mapUserProfile,
-  mapVersionSummary, mapWorkAnalytics, mapWorkCard, mapWorkModerationDetail, mapWorkStatsResponse, mapWorkView, parseApprovalOutcome, parseErrorBody,
+  mapVersionSummary, mapVersionView, mapWorkAnalytics, mapWorkCard, mapWorkModerationDetail, mapWorkStatsResponse, mapWorkView, parseApprovalOutcome, parseErrorBody,
   selectFixedVersion, toPage,
 } from './api-mapping.ts'
 import { decodeWorkPatch } from './work-patch.ts'
@@ -26,8 +26,9 @@ import type {
   MemberSummary, MirrorHealth, ModerateIssueInput, MyAppeal, MeProfile,
   NotificationListResponse, Page, PackageAvailability, PackageMetadata, PackageResolution, PreviewTicket, PublishVersionResult, RegistryCatalogEntry,
   RegistryDiscovery, RegistryHealth, RegistryManifest, RegistryPackument, Report, RestoreInput,
+  ReissueVersionInput,
   SessionResponse, SubmitAppealInput, SubmitReportInput, TakedownInput, UpdateIssueInput, UpdateLabelInput, UploadComplete, UploadPartResult, UploadSession, UploadStatus, WorkAnalytics, WorkStatsResponse,
-  User, UserProfile, VersionLegalPatch, VersionSummary, VersionView, WorkCard, WorkModerationDetail, WorkPatch,
+  UpdateVersionInput, User, UserProfile, VersionLegalPatch, VersionSummary, VersionView, WorkCard, WorkModerationDetail, WorkPatch,
   WorksQuery, WorkView,
 } from './api-types.ts'
 import { packageApiPath, registryApiPath, registryFileUrl } from './package-ref.ts'
@@ -328,6 +329,22 @@ class ApiClient {
    * 公开写入：auto 模式直接 200 WorkCard；manual 模式首次公开仍可能 202。
    * 页面按 approvalRequired 分支，不伪造「已公开」。
    */
+  async setWorkCover(workId: string, cover: string): Promise<WorkCard> {
+    return unwrapWork(await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/cover`, {
+      method: 'PATCH',
+      body: JSON.stringify({ cover }),
+    }))
+  }
+
+  async uploadWorkCover(workId: string, image: File): Promise<WorkCard> {
+    const form = new FormData()
+    form.set('image', image)
+    return unwrapWork(await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/cover`, {
+      method: 'POST',
+      body: form,
+    }))
+  }
+
   async setVisibility(workId: string, visibility: 'public' | 'private'): Promise<ApprovalOutcome> {
     const result = await this.requestWithStatus<unknown>(`/api/works/${encodeURIComponent(workId)}`, {
       method: 'PATCH',
@@ -355,10 +372,22 @@ class ApiClient {
     if (input.dependencies !== undefined) form.set('dependencies', JSON.stringify(input.dependencies))
     if (input.requirements !== undefined) form.set('requirements', JSON.stringify(input.requirements))
     if (input.taskSpec !== undefined) form.set('taskSpec', JSON.stringify(input.taskSpec))
+    for (const key of ['sourceProvider', 'sourceUrl', 'sourceRef', 'sourceCommit', 'sourcePath', 'sourceAuthor', 'sourceVisibility', 'sourceRetrievedAt'] as const) {
+      const value = input[key]
+      if (value) form.set(key, value)
+    }
     return mapUploadedVersion(await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/versions`, {
       method: 'POST',
       body: form,
     }))
+  }
+
+  async reissueVersion(workId: string, versionId: string, input: ReissueVersionInput): Promise<VersionView> {
+    const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/reissue`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+    return mapVersionView(isRecord(payload) && isRecord(payload.version) ? payload.version : payload)
   }
 
   /** 发布前确认/覆盖自动发现结果；发布后法务字段不可改（§5.1 PATCH）。 */
@@ -367,6 +396,33 @@ class ApiClient {
       `/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}`,
       { method: 'PATCH', body: JSON.stringify(patch) },
     ))
+  }
+
+  /** 草稿编辑：版本号/说明/预览入口/预发布/协议/来源；发布后由服务端拒绝。 */
+  async updateVersion(workId: string, versionId: string, patch: UpdateVersionInput): Promise<VersionView> {
+    const payload = await this.request<unknown>(
+      `/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}`,
+      { method: 'PATCH', body: JSON.stringify(patch) },
+    )
+    return mapVersionView(isRecord(payload) && isRecord(payload.version) ? payload.version : payload)
+  }
+
+  /** 记录作者对协议冲突/低置信度检测的确认（2–500 字理由）；不修改协议快照。 */
+  async confirmVersionLicense(workId: string, versionId: string, reason: string): Promise<VersionView> {
+    const payload = await this.request<unknown>(
+      `/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/license-confirmation`,
+      { method: 'POST', body: JSON.stringify({ reason }) },
+    )
+    return mapVersionView(isRecord(payload) && isRecord(payload.version) ? payload.version : payload)
+  }
+
+  /** 删除 ready 草稿；已发布/撤回/隔离版本由服务端返回 409。 */
+  async deleteVersion(workId: string, versionId: string): Promise<{ deleted: boolean }> {
+    const payload = await this.request<unknown>(
+      `/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}`,
+      { method: 'DELETE' },
+    )
+    return { deleted: isRecord(payload) && payload.deleted === true }
   }
 
   async publishVersion(workId: string, versionId: string): Promise<PublishVersionResult> {

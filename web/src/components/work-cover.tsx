@@ -18,20 +18,41 @@ function safeCover(cover?: string | null) {
   return packagedCovers.has(key) ? `/covers/${key}.svg` : null
 }
 
+function titleHue(title: string): number {
+  let hash = 0
+  for (const char of title) hash = (hash * 31 + char.codePointAt(0)!) % 360
+  return hash
+}
+
+function TitleCover({ title }: { title: string }) {
+  const hue = titleHue(title)
+  return <div className="relative flex aspect-[16/10] items-end overflow-hidden p-5" style={{ background: `linear-gradient(135deg, hsl(${hue} 45% 18%), hsl(${(hue + 36) % 360} 52% 38%))` }}>
+    <div aria-hidden="true" className="absolute -right-6 -top-10 size-36 rounded-full border border-white/20" />
+    <div aria-hidden="true" className="absolute -right-16 top-8 size-40 rounded-full border border-white/10" />
+    <p className="relative line-clamp-3 text-lg font-semibold leading-tight text-white/95">{title}</p>
+  </div>
+}
+
 /**
  * The 16:10 cover frame used by every work card. Covers are decorative: the
  * card link carries the work title, so the image has an empty alternative. A
  * missing cover becomes a quiet typographic plate instead of a broken image.
  */
-export function WorkCover({ kind, cover, sampleText, className, eager = false }: {
+export function WorkCover({ kind, cover, src, title, sampleText, className, eager = false }: {
   kind: WorkKind | null
   cover?: string | null
+  src?: string | null
+  title?: string
   sampleText?: string
   className?: string
   eager?: boolean
 }) {
   const { t } = useI18n()
   const Icon = kind ? workKindIcons[kind] : BookOpen
+  if (cover?.startsWith('upload:') && src) return <div className={cn('aspect-[16/10] overflow-hidden bg-muted', className)}>
+    <img src={src} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" className="size-full object-cover" />
+  </div>
+  if (cover === 'title' && title) return <div className={cn('overflow-hidden', className)}><TitleCover title={title} /></div>
   const source = safeCover(cover)
   if (source) return <div className={cn('aspect-[16/10] overflow-hidden bg-muted', className)}>
     <img src={source} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" className="size-full object-cover" />

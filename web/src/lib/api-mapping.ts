@@ -185,7 +185,7 @@ const PAGE_KEYS = [
 
 /** Accept either a bare array or any common list envelope (`{items,...}`). */
 export function toPage<T>(payload: unknown, map: (value: unknown) => T, keys: readonly string[] = PAGE_KEYS): Page<T> {
-  if (Array.isArray(payload)) return { items: payload.map(map), nextCursor: null }
+  if (Array.isArray(payload)) return { items: payload.map(map), nextCursor: null, nextSemver: null }
   if (!isRecord(payload)) return { items: [], nextCursor: null }
   let records: unknown[] | null = null
   for (const key of [...keys, ...PAGE_KEYS]) {
@@ -197,7 +197,8 @@ export function toPage<T>(payload: unknown, map: (value: unknown) => T, keys: re
     }
   }
   const nextCursor = asNullableString(payload.nextCursor) ?? asNullableString(payload.next) ?? null
-  return { items: (records ?? []).map(map), nextCursor }
+  const nextSemver = asNullableString(payload.nextSemver)
+  return { items: (records ?? []).map(map), nextCursor, nextSemver }
 }
 
 export function mapUser(raw: unknown): User {
@@ -425,6 +426,7 @@ export function mapWorkCard(raw: unknown): WorkCard {
     latestVersion: mapLatestVersion(record.latestVersion),
     tags: stringArray(record.tags),
     cover: asNullableString(record.cover),
+    coverUrl: asNullableString(record.coverUrl),
     environment: includesValue(WORK_ENVIRONMENTS, environmentRaw) ? environmentRaw : null,
     network: asNullableString(record.network),
     publishedAt: asNullableString(record.publishedAt),
@@ -493,6 +495,8 @@ export function mapVersionView(raw: unknown): VersionView {
     copyright: mapCopyright(record.copyright),
     licenseConflict: asBoolean(record.licenseConflict),
     licenseSource: isLicenseSource(licenseSourceRaw) ? licenseSourceRaw : null,
+    licenseConfirmation: isRecord(record.licenseConfirmation) ? record.licenseConfirmation : null,
+    licenseConfirmationRequired: asBoolean(record.licenseConfirmationRequired),
     legalDetection: mapLegalDetection(record.legalDetection),
     formatCheck: asString(record.formatCheck, 'unchecked'),
     createdAt: asNullableString(record.createdAt),
@@ -501,8 +505,15 @@ export function mapVersionView(raw: unknown): VersionView {
     source: isRecord(record.source) ? {
       type: asString(sourceRaw.type, 'unknown'),
       label: asString(sourceRaw.label, '来源未说明'),
+      provider: asString(sourceRaw.provider, ''),
+      url: asNullableString(sourceRaw.url),
+      ref: asNullableString(sourceRaw.ref),
       commit: asNullableString(sourceRaw.commit),
-      urlVisibleToOwner: asNullableString(sourceRaw.urlVisibleToOwner) ?? asNullableString(sourceRaw.url),
+      path: asString(sourceRaw.path, ''),
+      author: asString(sourceRaw.author, ''),
+      retrievedAt: asNullableString(sourceRaw.retrievedAt),
+      private: asBoolean(sourceRaw.private),
+      urlVisibleToOwner: asNullableString(sourceRaw.urlVisibleToOwner),
     } : null,
     preview: mapPreview(record.preview),
     files: asArray(record.files).filter(isRecord).map(file => {

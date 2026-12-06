@@ -1,0 +1,761 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>雅集 · 作品与版本解耦发版流程原型</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-compass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m15.4 8.6-2 4.8-4.8 2 2-4.8z"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21.2l7.7-7.7 1.1-1.1a5.5 5.5 0 0 0 0-7.8Z"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21 12 16 5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9L9.2 3.9A2 2 0 0 0 7.5 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a6 6 0 0 1-12 0V8Z"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15v2"/><path d="M11 10v7"/><path d="M15 6v11"/><path d="M19 12v5"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+  <symbol id="i-ellipsis" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="5" cy="12" r=".8" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r=".8" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r=".8" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect width="13" height="13" x="9" y="9" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+  <symbol id="i-git" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="6" r="3"/><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/><path d="M6 9v6"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></symbol>
+  <symbol id="i-arrow-up-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></symbol>
+  <symbol id="i-package" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.3 9 5.2"/><path d="M21 8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="M3.3 7 12 12l8.7-5"/><path d="M12 22V12"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+</svg>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <button class="icon-btn menu-btn" type="button" aria-label="打开导航" onclick="showToast('原型中移动端导航从略')"><svg><use href="#i-menu"/></svg></button>
+    <a class="brand" href="#" onclick="go('studio');return false;" aria-label="雅集工作台">
+      <svg class="brand-mark" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+        <circle cx="16" cy="16" r="3.1"/>
+        <path d="M16 2v6.2M16 23.8V30M2 16h6.2M23.8 16H30M6.1 6.1l4.4 4.4M21.5 21.5l4.4 4.4M25.9 6.1l-4.4 4.4M10.5 21.5l-4.4 4.4"/>
+      </svg>
+      <span>雅集</span>
+    </a>
+    <div class="search">
+      <svg aria-hidden="true"><use href="#i-search"/></svg>
+      <input type="search" placeholder="搜索作品、说明或作者" aria-label="搜索作品">
+    </div>
+    <div class="topbar-actions">
+      <button class="prototype-toggle" type="button" id="mcpToggle" aria-expanded="false" aria-controls="mcpDrawer" onclick="toggleMcp()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.3 9 5.2"/><path d="M21 8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="M3.3 7 12 12l8.7-5"/><path d="M12 22V12"/></svg>
+        <span>MCP 对照</span>
+      </button>
+      <button class="btn primary sm" type="button" onclick="openCreateDialog()">
+        <svg><use href="#i-plus"/></svg>新建作品
+      </button>
+      <div class="avatar" title="林见">林</div>
+    </div>
+  </div>
+</header>
+
+<div class="shell">
+  <aside class="sidebar" aria-label="主导航">
+    <nav class="nav-group">
+      <a class="nav-item" href="#" onclick="go('studio');return false;"><svg><use href="#i-compass"/></svg>发现</a>
+      <a class="nav-item" href="#" onclick="showToast('关注流不在本次原型范围');return false;"><svg><use href="#i-heart"/></svg>关注</a>
+      <a class="nav-item" href="#" onclick="showToast('收藏不在本次原型范围');return false;"><svg><use href="#i-bookmark"/></svg>收藏</a>
+      <a class="nav-item" href="#" onclick="showToast('通知不在本次原型范围');return false;"><svg><use href="#i-bell"/></svg>通知</a>
+      <a class="nav-item active" href="#" onclick="go('studio');return false;"><svg><use href="#i-folder"/></svg>我的</a>
+      <a class="nav-item" href="#" onclick="showToast('Agent 接入页不在本次原型范围');return false;"><svg><use href="#i-plug"/></svg>Agent 接入</a>
+    </nav>
+    <p class="nav-title">分类</p>
+    <nav class="nav-group">
+      <a class="nav-item nav-sub" href="#" onclick="showToast('分类筛选不在本次原型范围');return false;">Skill</a>
+      <a class="nav-item nav-sub" href="#" onclick="showToast('分类筛选不在本次原型范围');return false;">静态网页</a>
+      <a class="nav-item nav-sub" href="#" onclick="showToast('分类筛选不在本次原型范围');return false;">文档</a>
+      <a class="nav-item nav-sub" href="#" onclick="showToast('分类筛选不在本次原型范围');return false;">提示词</a>
+      <a class="nav-item nav-sub" href="#" onclick="showToast('分类筛选不在本次原型范围');return false;">MCP</a>
+      <a class="nav-item nav-sub" href="#" onclick="showToast('分类筛选不在本次原型范围');return false;">插件</a>
+    </nav>
+    <p class="nav-title">标签</p>
+    <nav class="nav-group">
+      <a class="nav-item nav-sub" href="#" onclick="showToast('标签筛选不在本次原型范围');return false;">效率工具</a>
+      <a class="nav-item nav-sub" href="#" onclick="showToast('标签筛选不在本次原型范围');return false;">可视化</a>
+      <a class="nav-item nav-sub" href="#" onclick="showToast('标签筛选不在本次原型范围');return false;">地图</a>
+    </nav>
+  </aside>
+
+  <main class="main">
+
+    <!-- ================= 工作台列表 ================= -->
+    <section class="screen" id="screen-studio">
+      <div class="page-head">
+        <div>
+          <h1>我的工作台</h1>
+          <p>作品是稳定的容器；版本是每次发版留下的不可变快照。</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn" type="button" onclick="showToast('数据看板不在本次原型范围')"><svg><use href="#i-chart"/></svg>数据看板</button>
+          <button class="btn primary" type="button" onclick="openCreateDialog()"><svg><use href="#i-plus"/></svg>新建作品</button>
+        </div>
+      </div>
+
+      <dl class="stats">
+        <div class="stat"><dt>作品</dt><dd>6</dd></div>
+        <div class="stat"><dt>公开</dt><dd>4</dd></div>
+        <div class="stat"><dt>私有</dt><dd>2</dd></div>
+        <div class="stat"><dt>待发布草稿</dt><dd>2</dd></div>
+      </dl>
+
+      <div class="tabs" role="tablist" aria-label="工作台视图">
+        <button class="tab active" role="tab" aria-selected="true" type="button">作品 <span class="mini-count">6</span></button>
+        <button class="tab" role="tab" aria-selected="false" type="button" onclick="showToast('Issues 待办不在本次原型范围')">待办 <span class="mini-count">1</span></button>
+        <button class="tab" role="tab" aria-selected="false" type="button" onclick="showToast('我提交的不在本次原型范围')">我提交的 <span class="mini-count">2</span></button>
+      </div>
+
+      <div class="work-grid">
+        <button class="work-card" type="button" onclick="openWork('weekly')" aria-label="打开作品 周报速写">
+          <span class="cover"><img src="../assets/notes.svg" alt=""><span class="badge solid">公开</span></span>
+          <span class="card-body">
+            <h3>周报速写</h3>
+            <p class="meta">Skill · 有正式版 v1.2.0</p>
+            <p class="summary">把散落的日报整理成结构化周报，附带可运行的本地脚本。</p>
+            <span class="tag-list"><span class="tag">效率工具</span><span class="tag">周报</span></span>
+            <span style="display:flex;justify-content:space-between;color:var(--muted-2);font-size:11.5px;margin-top:4px"><span>维护</span><span>↗</span></span>
+          </span>
+        </button>
+
+        <button class="work-card" type="button" onclick="showToast('示例作品仅用于视觉占位')" aria-label="打开作品 步道 SPA">
+          <span class="cover"><img src="../assets/ridge.svg" alt=""><span class="badge solid">公开</span></span>
+          <span class="card-body">
+            <h3>步道 SPA</h3>
+            <p class="meta">静态网页 · 有预发布 v1.4.0-rc.2</p>
+            <p class="summary">把城市步道做成可离线使用的一页式路线图，支持缩放与标记。</p>
+            <span class="tag-list"><span class="tag">地图</span><span class="tag">离线</span></span>
+            <span style="display:flex;justify-content:space-between;color:var(--muted-2);font-size:11.5px;margin-top:4px"><span>默认版 v1.3.1</span><span>维护 ↗</span></span>
+          </span>
+        </button>
+
+        <button class="work-card" type="button" onclick="showToast('示例作品仅用于视觉占位')" aria-label="打开作品 城市索引">
+          <span class="cover"><img src="../assets/city.svg" alt=""><span class="badge solid">公开</span></span>
+          <span class="card-body">
+            <h3>城市索引</h3>
+            <p class="meta">文档集 · 有正式版 v2.0.0</p>
+            <p class="summary">按步行尺度整理的街区观察笔记与地图索引，共 42 篇。</p>
+            <span class="tag-list"><span class="tag">阅读</span><span class="tag">城市</span></span>
+            <span style="display:flex;justify-content:space-between;color:var(--muted-2);font-size:11.5px;margin-top:4px"><span>默认版 v2.0.0</span><span>维护 ↗</span></span>
+          </span>
+        </button>
+
+        <button class="work-card" type="button" onclick="openWork('tide')" aria-label="打开作品 潮汐时钟">
+          <span class="cover"><img src="../assets/tide.svg" alt=""><span class="badge">私有</span></span>
+          <span class="card-body">
+            <h3>潮汐时钟</h3>
+            <p class="meta">类型待识别 · 尚无版本</p>
+            <p class="summary">把潮汐数据做成可分享的静态页面，先创建作品，再上传第一个版本。</p>
+            <span class="tag-list"><span class="tag">可视化</span><span class="tag">时间</span></span>
+            <span style="display:flex;justify-content:space-between;color:var(--muted-2);font-size:11.5px;margin-top:4px"><span>下一步：创建版本</span><span>维护 ↗</span></span>
+          </span>
+        </button>
+
+        <button class="work-card" type="button" onclick="showToast('示例作品仅用于视觉占位')" aria-label="打开作品 提示词手账">
+          <span class="cover"><img src="../assets/letters.svg" alt=""><span class="badge solid">公开</span></span>
+          <span class="card-body">
+            <h3>提示词手账</h3>
+            <p class="meta">提示词 · 有正式版 v1.0.3</p>
+            <p class="summary">一组用于编辑与校对的提示词，强调语气、节奏和可追溯的修改。</p>
+            <span class="tag-list"><span class="tag">写作</span><span class="tag">校对</span></span>
+            <span style="display:flex;justify-content:space-between;color:var(--muted-2);font-size:11.5px;margin-top:4px"><span>默认版 v1.0.3</span><span>维护 ↗</span></span>
+          </span>
+        </button>
+
+        <button class="work-card" type="button" onclick="showToast('示例作品仅用于视觉占位')" aria-label="打开作品 内网 MCP 连接器">
+          <span class="cover"><img src="../assets/connector.svg" alt=""><span class="badge">私有</span></span>
+          <span class="card-body">
+            <h3>内网 MCP 连接器</h3>
+            <p class="meta">MCP · 有草稿 v0.9.0</p>
+            <p class="summary">把内网知识库暴露成只读 MCP 工具，附带 OAuth 资源元数据示例。</p>
+            <span class="tag-list"><span class="tag">MCP</span><span class="tag">内网</span></span>
+            <span style="display:flex;justify-content:space-between;color:var(--muted-2);font-size:11.5px;margin-top:4px"><span>下一步：发布草稿</span><span>维护 ↗</span></span>
+          </span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ================= 作品维护页 ================= -->
+    <section class="screen" id="screen-work" hidden>
+      <nav class="breadcrumb" aria-label="面包屑">
+        <a href="#" onclick="go('studio');return false;">我的工作台</a>
+        <span class="sep">/</span>
+        <span id="workCrumb">周报速写</span>
+      </nav>
+
+      <div class="card work-hero">
+        <img class="work-hero-cover" id="workCover" src="../assets/notes.svg" alt="">
+        <div class="work-hero-body">
+          <div class="work-hero-badges">
+            <span class="badge solid" id="workVisibilityBadge">公开</span>
+            <span class="badge" id="workKindBadge">Skill</span>
+            <span class="badge" id="workLifecycleBadge" hidden>已归档</span>
+          </div>
+          <h1 id="workTitle">周报速写</h1>
+          <p class="summary" id="workSummary">把散落的日报整理成结构化周报，附带可运行的本地脚本。</p>
+          <div class="package-line">
+            <code id="workPackage">@linjian/weekly-notes</code>
+            <button class="icon-btn" type="button" aria-label="复制包名" onclick="copyText(document.getElementById('workPackage').textContent)"><svg><use href="#i-copy"/></svg></button>
+            <span>·</span>
+            <span id="workDefaultMeta">默认版本 v1.2.0 · 最新版本 v1.3.0-rc.1</span>
+          </div>
+          <div class="tag-list" id="workTags"><span class="tag">效率工具</span><span class="tag">周报</span></div>
+          <div class="meta-line">
+            <span id="workUpdatedMeta">更新于 2026-12-05</span>
+            <span class="dot"></span>
+            <span id="workCreatedMeta">创建于 2026-11-20</span>
+            <span class="dot"></span>
+            <span id="workVisibilityMeta">所有人可见</span>
+          </div>
+        </div>
+        <div class="work-hero-actions">
+          <button class="btn" type="button" onclick="showToast('公开作品页不在本次原型范围')"><svg><use href="#i-external"/></svg>查看作品</button>
+          <button class="btn" type="button" onclick="openEditDialog()"><svg><use href="#i-edit"/></svg>编辑作品信息</button>
+          <button class="icon-btn" type="button" aria-label="更多作品操作" onclick="showToast('归档/删除不在本次原型范围')"><svg><use href="#i-ellipsis"/></svg></button>
+        </div>
+      </div>
+
+      <div id="workCallout" class="callout">
+        <div class="callout-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18"/></svg></div>
+        <div class="callout-body"><strong>有 1 个草稿版本等待发布</strong><span>草稿不会出现在公开页面；确认协议并发布后才会生效。</span></div>
+        <button class="btn primary sm" type="button" onclick="openVersion('draft')">继续发布</button>
+      </div>
+
+      <div class="work-content">
+        <div class="main-col">
+          <section class="card" aria-labelledby="versionsHeading">
+            <div class="section-head">
+              <div>
+                <h2 id="versionsHeading">版本 <span class="count" id="versionCount">4</span></h2>
+                <p>发布后内容不可覆盖；草稿可以继续编辑或删除。</p>
+              </div>
+              <button class="btn primary sm" type="button" onclick="openNewVersion()"><svg><use href="#i-plus"/></svg>创建版本</button>
+            </div>
+            <div class="filters" role="group" aria-label="版本筛选">
+              <button class="chip active" type="button" data-filter="all" onclick="filterVersions(this,'all')">全部 4</button>
+              <button class="chip" type="button" data-filter="published" onclick="filterVersions(this,'published')">已发布 2</button>
+              <button class="chip" type="button" data-filter="ready" onclick="filterVersions(this,'ready')">草稿 1</button>
+              <button class="chip" type="button" data-filter="withdrawn" onclick="filterVersions(this,'withdrawn')">已撤回 1</button>
+            </div>
+            <div class="version-list" id="versionList">
+              <div class="version-row" data-status="published">
+                <div class="version-main">
+                  <div class="version-title">
+                    <span class="semver">v1.3.0-rc.1</span>
+                    <span class="badge pre">预发布</span>
+                    <span class="badge">最新</span>
+                  </div>
+                  <p class="version-notes">支持自定义周报模板与暗色主题；默认安装仍指向 v1.2.0。</p>
+                  <div class="version-meta"><span>已发布</span><span>2026-12-05</span><span>4 个文件 · 18.2 KB</span><span>默认安装 v1.2.0</span></div>
+                </div>
+                <div class="version-actions">
+                  <button class="btn sm" type="button" onclick="openVersion('published','v1.3.0-rc.1','支持自定义周报模板与暗色主题。')">查看</button>
+                  <button class="icon-btn" type="button" aria-label="更多版本操作" onclick="showToast('更多操作不在本次原型范围')"><svg><use href="#i-ellipsis"/></svg></button>
+                </div>
+              </div>
+
+              <div class="version-row" data-status="published">
+                <div class="version-main">
+                  <div class="version-title">
+                    <span class="semver">v1.2.0</span>
+                    <span class="badge ok">默认安装</span>
+                  </div>
+                  <p class="version-notes">修复周报合并顺序，补充空状态说明。</p>
+                  <div class="version-meta"><span>已发布</span><span>2026-12-04</span><span>3 个文件 · 11.8 KB</span></div>
+                </div>
+                <div class="version-actions">
+                  <button class="btn sm" type="button" onclick="openVersion('published','v1.2.0','修复周报合并顺序，补充空状态说明。')">查看</button>
+                  <button class="icon-btn" type="button" aria-label="更多版本操作" onclick="showToast('更多操作不在本次原型范围')"><svg><use href="#i-ellipsis"/></svg></button>
+                </div>
+              </div>
+
+              <div class="version-row" data-status="ready">
+                <div class="version-main">
+                  <div class="version-title">
+                    <span class="semver">v1.2.2</span>
+                    <span class="badge draft">草稿</span>
+                    <span class="badge warn">需确认协议</span>
+                  </div>
+                  <p class="version-notes">支持自定义周报模板，修复合并顺序；等待确认 LICENSE 冲突后发布。</p>
+                  <div class="version-meta"><span>创建于 2026-12-06</span><span>3 个文件 · 11.8 KB</span><span>未公开</span></div>
+                </div>
+                <div class="version-actions">
+                  <button class="btn sm primary" type="button" onclick="openVersion('draft')">继续发布</button>
+                  <button class="icon-btn" type="button" aria-label="删除草稿" onclick="showToast('原型中不实际删除')"><svg><use href="#i-trash"/></svg></button>
+                </div>
+              </div>
+
+              <div class="version-row withdrawn" data-status="withdrawn">
+                <div class="version-main">
+                  <div class="version-title">
+                    <span class="semver">v1.1.0</span>
+                    <span class="badge">已撤回</span>
+                  </div>
+                  <p class="version-notes">旧版合并脚本，已被 v1.2.0 替代。</p>
+                  <div class="version-meta"><span>已撤回</span><span>2026-11-26</span><span>2 个文件 · 8.1 KB</span></div>
+                </div>
+                <div class="version-actions">
+                  <button class="btn sm" type="button" onclick="showToast('已撤回版本只读')">查看</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="empty-state" id="versionEmpty" hidden>
+              <div class="empty-illustration"><svg width="25" height="25"><use href="#i-package"/></svg></div>
+              <h3>还没有版本</h3>
+              <p>作品信息可以先建好。上传文件或从 Git 导入后，服务端会识别类型与协议，并保存为第一个版本。</p>
+              <button class="btn primary" type="button" onclick="openNewVersion()"><svg><use href="#i-plus"/></svg>创建第一个版本</button>
+            </div>
+          </section>
+
+        </div>
+
+        <aside class="rail" aria-label="作品设置">
+          <section class="card side-card">
+            <h3>包标识</h3>
+            <div class="package-line"><code id="railPackage">@linjian/weekly-notes</code><button class="icon-btn" type="button" aria-label="复制包标识" onclick="copyText(document.getElementById('railPackage').textContent)"><svg><use href="#i-copy"/></svg></button></div>
+            <p class="note">首次发布前可修改 slug；首次发布后锁定。标题修改不会改变包标识。</p>
+            <div class="side-actions"><button class="btn sm" type="button" onclick="showToast('slug 修改不在本次原型范围')">修改 slug</button></div>
+          </section>
+
+          <section class="card side-card">
+            <h3>发布设置</h3>
+            <label class="switch-row">允许 Fork <span class="switch"><input type="checkbox" checked onchange="showToast('设置已更新（原型）')"><span></span></span></label>
+            <label class="switch-row">允许下载 <span class="switch"><input type="checkbox" checked onchange="showToast('设置已更新（原型）')"><span></span></span></label>
+            <label class="switch-row">公开安装量 <span class="switch"><input type="checkbox" onchange="showToast('设置已更新（原型）')"><span></span></span></label>
+            <label class="switch-row">Issues <span class="switch"><input type="checkbox" checked onchange="showToast('设置已更新（原型）')"><span></span></span></label>
+          </section>
+
+          <section class="card side-card">
+            <h3>协议默认值</h3>
+            <div class="field-row"><span class="label">默认协议</span><span class="value">MIT</span></div>
+            <div class="field-row"><span class="label">版权</span><span class="value">© 2020–2026 林见</span></div>
+            <p class="note">只预填新版本；不会改写历史版本的协议快照。</p>
+            <div class="side-actions"><button class="btn sm" type="button" onclick="showToast('协议默认值编辑不在本次原型范围')">修改默认值</button></div>
+          </section>
+
+          <section class="card side-card">
+            <h3>生命周期</h3>
+            <div class="side-actions" style="flex-wrap:wrap">
+              <button class="btn sm" type="button" onclick="showToast('归档确认不在本次原型范围')">归档作品</button>
+              <button class="btn sm danger" type="button" onclick="showToast('删除确认不在本次原型范围')">删除作品</button>
+            </div>
+            <p class="note">归档后作品仍可读，但停止发版与编辑；删除不可恢复。</p>
+          </section>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ================= 创建版本向导 ================= -->
+    <section class="screen" id="screen-new" hidden>
+      <div class="wizard">
+        <nav class="breadcrumb" aria-label="面包屑">
+          <a href="#" onclick="go('studio');return false;">我的工作台</a>
+          <span class="sep">/</span>
+          <a href="#" id="wizardWorkCrumb" onclick="go('work');return false;">周报速写</a>
+          <span class="sep">/</span>
+          <span>创建版本</span>
+        </nav>
+        <div class="wizard-head">
+          <div>
+            <h1>创建版本</h1>
+            <p>为《<span id="wizardWorkTitle">周报速写</span>》创建一个新版本。先选来源，再填写版本信息，最后检查并发布。</p>
+          </div>
+          <button class="btn ghost sm" type="button" onclick="go('work')">取消</button>
+        </div>
+
+        <ol class="stepper" aria-label="创建版本步骤">
+          <li class="step active" data-step="1"><span class="step-num">1</span><span class="step-label">来源与文件</span></li>
+          <li class="step" data-step="2"><span class="step-num">2</span><span class="step-label">版本信息</span></li>
+          <li class="step" data-step="3"><span class="step-num">3</span><span class="step-label">检查与创建</span></li>
+        </ol>
+
+        <div class="card wizard-card" data-panel="1">
+          <h2>来源与文件</h2>
+          <p class="step-desc">上传一个文件、一个文件夹或 ZIP；也可以从受信任的 Git 主机导入子目录快照。</p>
+          <div class="seg" role="group" aria-label="来源类型" style="margin-bottom:14px">
+            <button class="active" type="button" data-source="upload" onclick="setSource('upload')">上传文件</button>
+            <button type="button" data-source="git" onclick="setSource('git')">从 Git 导入</button>
+          </div>
+
+          <div id="sourceUpload">
+            <label class="dropzone" for="filePicker">
+              <svg><use href="#i-upload"/></svg>
+              <strong>拖拽文件或 ZIP 到这里</strong>
+              <span>或点击选择文件 / 选择文件夹</span>
+              <span class="tiny" style="color:var(--muted-2)">单个版本包建议 ≤100 MiB；多文件会在服务端确定性打包。</span>
+            </label>
+            <input id="filePicker" type="file" multiple hidden onchange="addFiles(this.files)">
+            <div class="file-list" id="fileList">
+              <div class="file-item"><span class="file-icon">MD</span><span class="file-meta"><strong>SKILL.md</strong><span>2.1 KB · 文本</span></span><button class="icon-btn" type="button" aria-label="移除 SKILL.md" onclick="removeFile(this)"><svg><use href="#i-x"/></svg></button></div>
+              <div class="file-item"><span class="file-icon">PY</span><span class="file-meta"><strong>weekly.py</strong><span>8.4 KB · Python</span></span><button class="icon-btn" type="button" aria-label="移除 weekly.py" onclick="removeFile(this)"><svg><use href="#i-x"/></svg></button></div>
+              <div class="file-item"><span class="file-icon">MD</span><span class="file-meta"><strong>templates/default.md</strong><span>1.2 KB · 文本</span></span><button class="icon-btn" type="button" aria-label="移除 templates/default.md" onclick="removeFile(this)"><svg><use href="#i-x"/></svg></button></div>
+            </div>
+            <p class="hint" id="fileSummary" style="margin:9px 0 0">3 个文件 · 11.8 KB</p>
+          </div>
+
+          <div id="sourceGit" hidden>
+            <div class="form-grid">
+              <div class="field"><label for="gitUrl">Git 地址</label><input class="input" id="gitUrl" placeholder="https://github.com/owner/repo"><span class="hint">仅允许实例配置中的受信任主机；不保存 Git 历史。</span></div>
+              <div class="form-grid two">
+                <div class="field"><label for="gitRef">分支 / tag / commit</label><input class="input" id="gitRef" placeholder="main"></div>
+                <div class="field"><label for="gitSubdir">仓库内子目录（可选）</label><input class="input" id="gitSubdir" placeholder="skills/weekly"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="wizard-footer">
+            <span class="tiny muted">创建版本不会自动公开作品；公开是作品级设置。</span>
+            <div class="right"><button class="btn primary" type="button" onclick="setStep(2)">下一步：版本信息</button></div>
+          </div>
+        </div>
+
+        <div class="card wizard-card" data-panel="2" hidden>
+          <h2>版本信息</h2>
+          <p class="step-desc">版本号与发版说明会进入版本列表；发布后内容不可覆盖。</p>
+          <div class="form-grid">
+            <div class="field">
+              <label for="semverInput">版本号</label>
+              <input class="input" id="semverInput" value="v1.2.2" maxlength="40">
+              <span class="suggest">建议 <code id="semverSuggest">v1.2.2</code>（基于最新正式版补丁号，跳过已占用版本）<button type="button" onclick="useSuggest()">采用</button></span>
+            </div>
+            <label class="checkline" style="gap:10px;padding:10px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface-2)">
+              <input id="prereleaseInput" type="checkbox" style="accent-color:var(--text)">
+              <span><strong style="display:block;color:var(--text);font-size:12.5px">预发布版本</strong><span style="font-size:11.5px">预发布可被固定链接和包解析使用，但不会成为默认安装版本。</span></span>
+            </label>
+            <div class="field">
+              <label for="notesInput">发版说明 <span class="muted" style="font-weight:400">（推荐）</span></label>
+              <textarea class="textarea" id="notesInput" maxlength="4000" placeholder="说明本次改了什么。发布后不可修改。">支持自定义周报模板，修复合并顺序；补充空状态说明。</textarea>
+              <span class="hint">可以留空，但版本列表会显示「无说明」。发布后需要新版本才能修正。</span>
+            </div>
+            <details class="advanced">
+              <summary>预览入口与来源（可选）</summary>
+              <div class="advanced-body">
+                <div class="field"><label for="entryInput">预览入口</label><input class="input" id="entryInput" placeholder="例如 index.html；留空时自动识别"></div>
+                <div class="form-grid two">
+                  <div class="field"><label for="sourceProvider">来源提供方</label><select class="select" id="sourceProvider"><option value="">不声明</option><option>GitHub</option><option>Gitea</option><option>Git</option><option>npm</option><option>PyPI</option><option>手动上传</option><option>其他</option></select></div>
+                  <div class="field"><label for="sourceVisibility">URL 可见性</label><select class="select" id="sourceVisibility"><option>公开可见</option><option>仅维护者可见</option></select></div>
+                </div>
+                <div class="field"><label for="sourceUrl">上游 URL</label><input class="input" id="sourceUrl" placeholder="https://github.com/owner/repo"></div>
+              </div>
+            </details>
+            <p class="checkline"><svg><use href="#i-info"/></svg><span>协议与版权默认从包内 LICENSE / NOTICE / 清单自动发现；有冲突时会在创建后进入「确认协议」步骤，不会静默发布。</span></p>
+          </div>
+          <div class="wizard-footer">
+            <button class="btn ghost" type="button" onclick="setStep(1)">上一步</button>
+            <div class="right"><button class="btn primary" type="button" onclick="setStep(3)">下一步：检查</button></div>
+          </div>
+        </div>
+
+        <div class="card wizard-card" data-panel="3" hidden>
+          <h2>检查并创建</h2>
+          <p class="step-desc">创建前再核对一次。服务端会在创建时做包结构校验、类型识别与协议检测。</p>
+          <div class="review-box">
+            <div class="review-row"><span class="k">作品</span><span class="v" id="reviewWork">周报速写 · @linjian/weekly-notes</span></div>
+            <div class="review-row"><span class="k">来源</span><span class="v" id="reviewSource">3 个文件 · SKILL.md、weekly.py、templates/default.md</span></div>
+            <div class="review-row"><span class="k">版本</span><span class="v" id="reviewSemver">v1.2.2 · 正式版</span></div>
+            <div class="review-row"><span class="k">发版说明</span><span class="v" id="reviewNotes">支持自定义周报模板，修复合并顺序；补充空状态说明。</span></div>
+          </div>
+          <div class="review-list" style="margin-top:13px">
+            <p class="checkline"><svg><use href="#i-check"/></svg><span>包结构校验与类型识别：创建时执行，失败会停留在本页并给出原因。</span></p>
+            <p class="checkline"><svg><use href="#i-check"/></svg><span>协议检测：若发现冲突，版本会先保存为草稿，确认后才能发布。</span></p>
+            <p class="checkline"><svg><use href="#i-check"/></svg><span>发布后版本内容与文件不可覆盖；需要修正时创建修正版。</span></p>
+          </div>
+          <div class="callout blue" style="margin-top:14px">
+            <div class="callout-icon"><svg width="17" height="17"><use href="#i-info"/></svg></div>
+            <div class="callout-body"><strong>「创建并发布」不是假成功</strong><span>协议无冲突时直接发布；有冲突时返回草稿并提示「确认协议后发布」，版本不会出现在公开页面。</span></div>
+          </div>
+          <div class="progress-wrap" id="uploadProgress" hidden>
+            <div class="progress"><span id="progressBar"></span></div>
+            <div class="progress-copy"><span id="progressText">正在上传并校验…</span><span id="progressPct">0%</span></div>
+          </div>
+          <div class="wizard-footer">
+            <button class="btn ghost" type="button" onclick="setStep(2)">上一步</button>
+            <div class="right">
+              <button class="btn" type="button" id="saveDraftBtn" onclick="submitVersion('draft')">保存为草稿</button>
+              <button class="btn primary" type="button" id="publishNowBtn" onclick="submitVersion('publish')">创建并发布</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 版本详情 ================= -->
+    <section class="screen" id="screen-version" hidden>
+      <nav class="breadcrumb" aria-label="面包屑">
+        <a href="#" onclick="go('studio');return false;">我的工作台</a>
+        <span class="sep">/</span>
+        <a href="#" id="versionWorkCrumb" onclick="go('work');return false;">周报速写</a>
+        <span class="sep">/</span>
+        <span id="versionCrumb">v1.2.2</span>
+      </nav>
+
+      <div class="card version-head">
+        <div class="version-head-top">
+          <div>
+            <div class="work-hero-badges" id="versionBadges">
+              <span class="badge draft" id="versionStatusBadge">草稿</span>
+              <span class="badge warn" id="versionBlockBadge">需确认协议</span>
+            </div>
+            <h1 id="versionSemver">v1.2.2</h1>
+            <p class="summary" id="versionHeadSummary">支持自定义周报模板，修复合并顺序；补充空状态说明。</p>
+          </div>
+          <div class="version-head-actions" id="versionActions">
+            <button class="btn" type="button" onclick="go('work')"><svg><use href="#i-arrow-left"/></svg>返回作品</button>
+            <button class="btn ghost" type="button" onclick="showToast('删除草稿需要二次确认；原型中不实际删除')"><svg><use href="#i-trash"/></svg>删除草稿</button>
+          </div>
+        </div>
+        <div class="draft-banner" id="draftBanner">
+          <span class="dot"></span>
+          <span><strong>这是草稿，不会出现在公开页面。</strong> <span>完成发布检查并发布后，才会进入版本列表的「已发布」。</span></span>
+        </div>
+        <div class="success-banner" id="successBanner" hidden>
+          <svg><use href="#i-check"/></svg>
+          <div><strong>已发布 <span id="successSemver">v1.2.2</span></strong><span>默认版本与固定版本链接已更新。公开页面现在可以看到这个版本。</span></div>
+        </div>
+      </div>
+
+      <div class="detail-layout">
+        <div class="detail-main">
+          <section class="card panel" id="publishPanel" aria-labelledby="publishHeading">
+            <div class="panel-head">
+              <div><h2 id="publishHeading">发布检查</h2><p>发布前必须完成；失败时保留草稿，不会写入公开版本。</p></div>
+              <span class="badge warn" id="publishStateBadge">未就绪</span>
+            </div>
+            <div class="checklist">
+              <div class="check-item">
+                <span class="check-icon ok"><svg><use href="#i-check"/></svg></span>
+                <div class="check-body"><strong>类型已识别</strong><span>Skill · 置信度高；来源：SKILL.md 清单。</span></div>
+              </div>
+              <div class="check-item">
+                <span class="check-icon ok"><svg><use href="#i-check"/></svg></span>
+                <div class="check-body"><strong>包结构与文件校验通过</strong><span>3 个文件 · 11.8 KB · 确定性 tarball 已生成。</span></div>
+              </div>
+              <div class="check-item" id="legalCheckItem">
+                <span class="check-icon warn"><svg><use href="#i-alert"/></svg></span>
+                <div class="check-body"><strong>协议与版权需要确认</strong><span>包内 LICENSE 声明 MIT，NOTICE 声明 Apache-2.0；以你的选择为准。</span></div>
+              </div>
+              <div class="check-item">
+                <span class="check-icon ok"><svg><use href="#i-check"/></svg></span>
+                <div class="check-body"><strong>预览入口</strong><span>自动识别为 SKILL.md；可在版本信息中覆盖。</span></div>
+              </div>
+            </div>
+            <div class="publish-cta">
+              <span class="hint" id="publishHint">确认下方协议后即可发布。</span>
+              <button class="btn primary" type="button" id="publishBtn" disabled onclick="publishVersion()">发布 v1.2.2</button>
+            </div>
+          </section>
+
+          <section class="card panel" id="legalPanel" aria-labelledby="legalHeading">
+            <div class="panel-head">
+              <div><h2 id="legalHeading">协议与版权</h2><p>检测证据只对维护者可见；作者的选择是最终结果。</p></div>
+              <span class="badge warn">待确认</span>
+            </div>
+            <div class="legal-options" role="radiogroup" aria-label="选择协议">
+              <label class="legal-option"><input type="radio" name="license" value="MIT" checked><span class="opt-body"><strong>使用 MIT（包内 LICENSE）</strong><span>与包内 LICENSE 文件一致；保留原始文件。</span></span></label>
+              <label class="legal-option"><input type="radio" name="license" value="Apache-2.0"><span class="opt-body"><strong>使用 Apache-2.0（NOTICE 声明）</strong><span>检测到 NOTICE 与 LICENSE 冲突；选择后以作者声明为准。</span></span></label>
+              <label class="legal-option"><input type="radio" name="license" value="none"><span class="opt-body"><strong>未声明（保留所有权利）</strong><span>不授予额外权利；公开页面会显示「未声明」。</span></span></label>
+            </div>
+            <div class="field" style="margin-top:12px">
+              <label for="licenseReason">确认理由（2–500 字）</label>
+              <textarea class="textarea" id="licenseReason" maxlength="500" placeholder="例如：包内 LICENSE 为 MIT，NOTICE 与结构化声明冲突，按 MIT 展示并保留原始文件。">包内 LICENSE 为 MIT，NOTICE 与结构化声明冲突；按 MIT 展示并保留原始文件。</textarea>
+              <span class="hint">理由会写入审计，不会修改包内协议文件。</span>
+            </div>
+            <div class="legal-confirm-row">
+              <button class="btn primary sm" type="button" id="confirmLegalBtn" onclick="confirmLegal()">确认所选协议</button>
+              <span class="tiny muted">确认后写入本版本快照；发布后不可修改。</span>
+            </div>
+          </section>
+
+          <section class="card panel" aria-labelledby="versionInfoHeading">
+            <div class="panel-head">
+              <div><h2 id="versionInfoHeading">版本信息</h2><p>草稿可编辑；发布后版本号、说明与内容不可覆盖。</p></div>
+              <button class="btn sm" type="button" id="editVersionBtn" onclick="toggleVersionEdit()">编辑</button>
+            </div>
+            <div class="kv" id="versionRead">
+              <div class="kv-row"><span class="k">版本号</span><span class="v"><code id="readSemver">v1.2.2</code></span></div>
+              <div class="kv-row"><span class="k">发版说明</span><span class="v" id="readNotes">支持自定义周报模板，修复合并顺序；补充空状态说明。</span></div>
+              <div class="kv-row"><span class="k">预发布</span><span class="v" id="readPrerelease">否</span></div>
+              <div class="kv-row"><span class="k">预览入口</span><span class="v"><code>SKILL.md</code></span></div>
+              <div class="kv-row"><span class="k">创建时间</span><span class="v" id="readCreated">2026-12-06 09:40</span></div>
+            </div>
+            <div class="form-grid" id="versionEditForm" hidden style="margin-top:4px">
+              <div class="form-grid two">
+                <div class="field"><label for="editSemver">版本号</label><input class="input" id="editSemver" value="v1.2.2"></div>
+                <div class="field"><label for="editEntry">预览入口</label><input class="input" id="editEntry" value="SKILL.md"></div>
+              </div>
+              <div class="field"><label for="editNotes">发版说明</label><textarea class="textarea" id="editNotes">支持自定义周报模板，修复合并顺序；补充空状态说明。</textarea></div>
+              <label class="checkline" style="gap:8px"><input type="checkbox" id="editPrerelease" style="accent-color:var(--text)"><span>预发布版本</span></label>
+              <div style="display:flex;gap:7px"><button class="btn primary sm" type="button" onclick="saveVersionEdit()">保存修改</button><button class="btn sm" type="button" onclick="toggleVersionEdit(false)">取消</button></div>
+            </div>
+          </section>
+
+          <section class="card panel" aria-labelledby="filesHeading">
+            <div class="panel-head"><div><h2 id="filesHeading">文件与摘要</h2><p>发布后按确定性 tarball 分发；原始上传不长期保留。</p></div><span class="badge ok">校验通过</span></div>
+            <table class="file-table">
+              <thead><tr><th>路径</th><th>大小</th><th>SHA-256</th></tr></thead>
+              <tbody>
+                <tr><td class="path">SKILL.md</td><td class="num">2.1 KB</td><td class="hash">8f14e45fceea…</td></tr>
+                <tr><td class="path">weekly.py</td><td class="num">8.4 KB</td><td class="hash">c9f0f895fb98…</td></tr>
+                <tr><td class="path">templates/default.md</td><td class="num">1.2 KB</td><td class="hash">45c48cce2e2d…</td></tr>
+              </tbody>
+            </table>
+            <div class="kv" style="margin-top:12px">
+              <div class="kv-row"><span class="k">dist sha256</span><span class="v"><code>sha256:bb224011929c3004…</code></span></div>
+              <div class="kv-row"><span class="k">格式</span><span class="v">tgz-v1 · 确定性打包</span></div>
+            </div>
+          </section>
+
+          <section class="card panel" aria-labelledby="sourceHeading">
+            <div class="panel-head"><div><h2 id="sourceHeading">来源</h2><p>可选；公开来源会出现在公开页面，私有来源仅维护者可见。</p></div></div>
+            <div class="kv">
+              <div class="kv-row"><span class="k">提供方</span><span class="v">手动上传</span></div>
+              <div class="kv-row"><span class="k">上游地址</span><span class="v muted">未声明</span></div>
+              <div class="kv-row"><span class="k">来源可见性</span><span class="v">仅维护者</span></div>
+            </div>
+          </section>
+
+          <section class="card panel" aria-labelledby="evidenceHeading">
+            <div class="panel-head"><div><h2 id="evidenceHeading">验证证据</h2><p>记录真实执行结果；记录成功不等于平台已验证。</p></div><button class="btn sm" type="button" onclick="showToast('证据记录不在本次原型范围')">记录一次结果</button></div>
+            <div class="empty-state" style="padding:26px 16px"><p style="margin:0">还没有验证证据。发布后可由维护者或 Agent 记录 harness、任务与结果。</p></div>
+          </section>
+        </div>
+
+        <aside class="rail" aria-label="版本摘要">
+          <section class="card side-card">
+            <h3>版本摘要</h3>
+            <div class="field-row"><span class="label">作品</span><span class="value" id="sideWork">周报速写</span></div>
+            <div class="field-row"><span class="label">包标识</span><span class="value"><code>@linjian/weekly-notes</code></span></div>
+            <div class="field-row"><span class="label">状态</span><span class="value" id="sideStatus">草稿</span></div>
+            <div class="field-row"><span class="label">创建</span><span class="value" id="sideCreated">2026-12-06</span></div>
+            <div class="field-row"><span class="label">默认安装</span><span class="value" id="sideDefault">否</span></div>
+          </section>
+          <section class="card side-card">
+            <h3>发布后</h3>
+            <p class="note" style="margin-top:0">发布后可以用固定版本引用分享：</p>
+            <div class="package-line" style="margin-top:8px"><code id="sideRef">@linjian/weekly-notes@1.2.2</code><button class="icon-btn" type="button" aria-label="复制固定版本引用" onclick="copyText(document.getElementById('sideRef').textContent)"><svg><use href="#i-copy"/></svg></button></div>
+            <p class="note">撤回不会回退固定链接；需要新内容时创建新版本或修正版。</p>
+          </section>
+          <section class="card side-card" id="sideActions">
+            <h3>操作</h3>
+            <div class="side-actions" style="flex-wrap:wrap">
+              <button class="btn sm" type="button" onclick="go('work')">返回作品页</button>
+              <button class="btn sm" type="button" onclick="showToast('公开发布页不在本次原型范围')">查看公开页</button>
+            </div>
+          </section>
+        </aside>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- 新建作品对话框 -->
+<dialog id="createWorkDialog" aria-labelledby="createWorkTitle">
+  <form id="createWorkForm" onsubmit="createWork(event)">
+    <div class="modal-head">
+      <div>
+        <h2 id="createWorkTitle">新建作品</h2>
+        <p>先建立作品与它的资料，再进入作品创建版本。类型会在首个版本上传后自动识别。</p>
+      </div>
+      <button class="icon-btn" type="button" aria-label="关闭" onclick="closeCreateDialog()"><svg><use href="#i-x"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label for="newTitle">作品标题 <span aria-hidden="true">*</span></label>
+        <input class="input" id="newTitle" maxlength="80" required placeholder="例如：潮汐时钟">
+        <span class="hint" id="newTitleError" style="color:var(--danger)" hidden>请填写作品标题。</span>
+      </div>
+      <div class="field">
+        <label for="newSummary">作品简介</label>
+        <textarea class="textarea" id="newSummary" maxlength="1000" placeholder="一两句话说明这件作品解决什么问题、给谁用。"></textarea>
+        <span class="hint">简介属于作品，不随版本变化；最多 1000 字。</span>
+      </div>
+      <div class="field">
+        <label for="newTags">标签</label>
+        <input class="input" id="newTags" maxlength="280" placeholder="例如：可视化、时间">
+        <span class="hint">用逗号或顿号分隔，自动去重，最多 5 个。</span>
+      </div>
+      <div class="field">
+        <label>封面</label>
+        <div class="cover-picks" role="group" aria-label="选择封面模板">
+          <button class="cover-pick active" type="button" data-cover="notes" onclick="pickCover(this,'notes')"><img src="../assets/notes.svg" alt=""><span class="label">笔记</span></button>
+          <button class="cover-pick" type="button" data-cover="tide" onclick="pickCover(this,'tide')"><img src="../assets/tide.svg" alt=""><span class="label">潮汐</span></button>
+          <button class="cover-pick" type="button" data-cover="atlas" onclick="pickCover(this,'atlas')"><img src="../assets/atlas.svg" alt=""><span class="label">图册</span></button>
+          <button class="cover-pick" type="button" data-cover="title" onclick="pickCover(this,'title')"><span style="display:grid;place-items:center;height:100%;font-size:10px;color:var(--muted)">标题生成</span><span class="label">自动</span></button>
+        </div>
+        <span class="hint">自定义图片可在创建后于作品信息中上传。</span>
+      </div>
+      <details class="advanced">
+        <summary>更多设置（可选）</summary>
+        <div class="advanced-body">
+          <label class="switch-row">允许 Fork <span class="switch"><input type="checkbox"><span></span></span></label>
+          <p class="hint" style="margin:0">公开、Issues 可见性、安装量等设置可以在作品页继续调整。</p>
+        </div>
+      </details>
+      <p class="callout blue" style="margin:0"><span class="callout-icon" style="width:26px;height:26px"><svg width="14" height="14"><use href="#i-info"/></svg></span><span class="callout-body"><strong>创建后是私有作品</strong><span>发布至少一个已发布版本后，才可以公开。</span></span></p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" type="button" onclick="closeCreateDialog()">取消</button>
+      <button class="btn primary" type="submit" id="createWorkSubmit">创建作品</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 编辑作品信息对话框 -->
+<dialog id="editWorkDialog" aria-labelledby="editWorkTitle">
+  <form id="editWorkForm" onsubmit="saveWorkInfo(event)">
+    <div class="modal-head">
+      <div><h2 id="editWorkTitle">编辑作品信息</h2><p>只改作品资料，不产生新版本；已发布版本的内容不受影响。</p></div>
+      <button class="icon-btn" type="button" aria-label="关闭" onclick="closeEditDialog()"><svg><use href="#i-x"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <div class="field"><label for="editTitle">作品标题</label><input class="input" id="editTitle" maxlength="80"></div>
+      <div class="field"><label for="editSummary">作品简介</label><textarea class="textarea" id="editSummary" maxlength="1000"></textarea></div>
+      <div class="field"><label for="editTags">标签</label><input class="input" id="editTags" maxlength="280"></div>
+      <p class="hint" style="margin:0">包标识（<code>@owner/slug</code>）首次发布后锁定；需要修改时在作品设置中单独操作。</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" type="button" onclick="closeEditDialog()">取消</button>
+      <button class="btn primary" type="submit">保存作品信息</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- MCP 对照抽屉 -->
+<div class="drawer-backdrop" id="drawerBackdrop" onclick="toggleMcp(false)"></div>
+<aside class="mcp-drawer" id="mcpDrawer" aria-labelledby="mcpTitle" aria-hidden="true">
+  <div class="drawer-head">
+    <div>
+      <h2 id="mcpTitle">MCP 对照</h2>
+      <p>同一个动作，Agent 用工具完成；Web 与 MCP 调用同一套服务端规则。</p>
+    </div>
+    <button class="icon-btn" type="button" aria-label="关闭 MCP 对照" onclick="toggleMcp(false)"><svg><use href="#i-x"/></svg></button>
+  </div>
+  <div class="drawer-body">
+    <div class="drawer-note" id="mcpNote">当前步骤：作品列表。</div>
+    <div id="mcpContent"></div>
+    <p class="tiny muted" style="margin:0">原型只展示调用形状，不实际连接 MCP。真实工具名、参数与限额以实例 <code>tools/list</code> 和 <code>/llms.txt</code> 为准。</p>
+  </div>
+</aside>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="proto-note">交互原型 · 作品与版本解耦发版流程<br>点击作品卡、创建版本、确认协议体验；右上角可对照 MCP 调用。</div>
+
+<script src="app.js"></script>
+</body>
+</html>

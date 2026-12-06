@@ -113,3 +113,12 @@ P4 不新增业务页面，也不改变 P1–P3 的页面信息架构；只做�
 - **契约冻结：** 页面字段/路由/文案与 `docs/compatibility-policy.md` 一致；GA 后破坏性变更必须升协议版本并同步本文。
 - **P4 证据：** `docs/verification/p4/`（浏览器矩阵、fresh/upgrade/restore 关键路径、安全负控）；不篡改 P1–P3 历史截图与结论。
 
+
+## P0 作品/版本解耦（2026-12-06）
+
+- **创建作品**：`/studio` 的「新建作品」对话框只填作品资料（标题/简介/标签/封面），不要求上传；创建后进入作品页的空版本状态。
+- **作品页 `/studio/works/$workId`**：头部是作品信息（封面/标题/简介/标签/可见性/包名）；主栏是版本列表与「创建版本」；右侧是包标识、发布设置、可见性、生命周期、默认版本。上传表单不再出现在作品页。
+- **创建版本 `/studio/works/$workId/versions/new`**：三步向导「来源与文件 → 版本信息 → 检查与创建」；支持保存为草稿或创建并发布；协议冲突时进入草稿并在版本详情确认，不静默发布。
+- **版本详情 `/studio/works/$workId/versions/$versionId`**：草稿显示发布检查、协议确认（2–500 字理由）、发布、编辑/删除；已发布只读，可撤回或创建修正版。
+- **状态与文案**：`ready` 在 Studio 显示为「草稿」；作品页提示按「无版本 / 有草稿 / 已发布但私有」动态生成；不在前端伪造默认版本或协议确认结果。
+- **MCP 对照**：同一动作由 `yaji_create_work` / `yaji_create_version(files,publish)` / `yaji_confirm_version_license` / `yaji_publish_version` 完成；Web 与 MCP 共用服务端规则。

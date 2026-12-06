@@ -167,7 +167,7 @@ function WorkHeader({ work, versions, defaultVersionId, latestVersionId, selecte
   const channel = workVersionChannel(work)
   const selectable = versions.filter(item => item.status === 'published')
   return <header className="flex min-w-0 items-start gap-4">
-    <WorkCover kind={work.kind} cover={work.cover} eager className="hidden w-36 shrink-0 rounded-lg border md:block lg:w-40" />
+    <WorkCover kind={work.kind} cover={work.cover} src={work.coverUrl} title={work.title} eager className="hidden w-36 shrink-0 rounded-lg border md:block lg:w-40" />
     <div className="grid min-w-0 flex-1 gap-3">
       <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
         <div className="min-w-0 flex-1">
@@ -461,8 +461,15 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
             <p className="text-xs text-muted-foreground">{work.network || t('detail.requirements.noNetwork')}</p>
             {version.requirements.length ? <ul className="ml-5 grid list-disc gap-1">{version.requirements.map(item => <li key={item}>{item}</li>)}</ul> : <p className="text-muted-foreground">{t('detail.requirements.none')}</p>}
             {version.dependencies.length ? <div className="grid gap-2"><h3 className="font-medium">{t('detail.requirements.dependencies')}</h3><ul className="grid gap-1">{version.dependencies.map((dependency, index) => <li key={`${dependency.name}-${index}`} className="rounded-md border px-3 py-2 wrap-anywhere"><span className="font-medium">{dependency.name}</span> {dependency.version}<span className="block text-xs text-muted-foreground">{dependency.kind} · {dependency.instance}{dependency.namespace ? ` · ${dependency.namespace}` : ''}</span></li>)}</ul></div> : <p className="text-muted-foreground">{t('detail.requirements.noDependencies')}</p>}
-            <p className="wrap-anywhere"><span className="font-medium">{t('detail.requirements.source')}</span>{version.source?.label || t('detail.requirements.sourceEmpty')}{version.source?.commit ? t('detail.requirements.sourceCommit', { commit: version.source.commit }) : ''}</p>
-            {version.source?.urlVisibleToOwner ? <p className="text-xs text-muted-foreground wrap-anywhere">{t('detail.requirements.sourceOwnerOnly', { url: version.source.urlVisibleToOwner })}</p> : null}
+            <div className="grid gap-1 rounded-md border px-3 py-2 wrap-anywhere">
+              <p>
+                <span className="font-medium">{t('detail.requirements.source')}</span>
+                {version.source ? [version.source.provider || version.source.type, version.source.author].filter(Boolean).join(' · ') : t('detail.requirements.sourceEmpty')}
+              </p>
+              {version.source?.url ? <a href={version.source.url} target="_blank" rel="nofollow noopener noreferrer" className="text-xs text-primary underline underline-offset-2">{version.source.url}</a> : null}
+              {version.source?.ref || version.source?.commit || version.source?.path ? <p className="text-xs text-muted-foreground">{[version.source.ref, version.source.commit, version.source.path].filter(Boolean).join(' · ')}</p> : null}
+              {version.source?.urlVisibleToOwner ? <p className="text-xs text-muted-foreground">{t('detail.requirements.sourceOwnerOnly', { url: version.source.urlVisibleToOwner })}</p> : null}
+            </div>
             {version.taskSpec ? <dl className="grid gap-2"><div><dt className="font-medium">{t('detail.requirements.expected')}</dt><dd>{version.taskSpec.expected || t('detail.requirements.empty')}</dd></div><div><dt className="font-medium">{t('detail.requirements.example')}</dt><dd>{version.taskSpec.example || t('detail.requirements.empty')}</dd></div></dl> : null}
           </CardContent>
         </Card>

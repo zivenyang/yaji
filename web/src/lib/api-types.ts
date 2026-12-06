@@ -244,6 +244,7 @@ export type WorkCard = {
   latestVersion: LatestVersionRef | null
   tags: string[]
   cover: string | null
+  coverUrl?: string | null
   environment: WorkEnvironment | null
   network: string | null
   publishedAt: string | null
@@ -263,7 +264,14 @@ export type WorkCard = {
 export type VersionSource = {
   type: string
   label: string
+  provider?: string
+  url: string | null
+  ref?: string | null
   commit: string | null
+  path?: string
+  author?: string
+  retrievedAt?: string | null
+  private?: boolean
   urlVisibleToOwner: string | null
 }
 
@@ -307,6 +315,10 @@ export type VersionView = {
   copyright: CopyrightDeclaration | null
   licenseConflict: boolean
   licenseSource: LicenseSource | null
+  /** 作者对协议冲突/低置信度的确认记录；发布后不可覆盖。 */
+  licenseConfirmation?: Record<string, unknown> | null
+  /** 服务端要求发布前确认协议；历史版本可能缺省。 */
+  licenseConfirmationRequired?: boolean
   /** 仅 owner/Agent 可见的自动发现证据。 */
   legalDetection: LegalDetection | null
   formatCheck: string
@@ -371,7 +383,7 @@ export type VersionSummary = {
   withdrawnAt: string | null
 }
 
-export type Page<T> = { items: T[]; nextCursor: string | null }
+export type Page<T> = { items: T[]; nextCursor: string | null; /** 仅 owner：建议的下一个 SemVer（无前导 v）。 */ nextSemver?: string | null }
 
 export type WorksQuery = {
   q?: string
@@ -393,12 +405,17 @@ export type CreateWorkInput = {
   kind?: WorkKind
   summary?: string
   tags?: string[]
+  /** 内置模板/title；自定义图片创建后上传。 */
+  cover?: string
   allowFork?: boolean
 }
 
 export type WorkPatch = {
+  title?: string
   summary?: string
   tags?: string[]
+  /** 内置模板/title；自定义图片仍走封面接口。 */
+  cover?: string
   allowFork?: boolean
   /** 仅首次发布前可改，之后 409 slug_locked。 */
   slug?: string
@@ -425,6 +442,48 @@ export type CreateVersionInput = {
   dependencies?: unknown
   requirements?: unknown
   taskSpec?: unknown
+  sourceProvider?: string
+  sourceUrl?: string
+  sourceRef?: string
+  sourceCommit?: string
+  sourcePath?: string
+  sourceAuthor?: string
+  sourceVisibility?: 'public' | 'private'
+  sourceRetrievedAt?: string
+}
+
+export type UpdateVersionInput = {
+  semver?: string
+  notes?: string
+  previewEntry?: string
+  prerelease?: boolean
+  license?: LicenseDeclaration | null
+  copyright?: CopyrightDeclaration | null
+  sourceProvider?: string
+  sourceUrl?: string
+  sourceRef?: string
+  sourceCommit?: string
+  sourcePath?: string
+  sourceAuthor?: string
+  sourceVisibility?: 'public' | 'private'
+  sourceRetrievedAt?: string
+}
+
+export type ReissueVersionInput = {
+  semver?: string
+  notes?: string
+  license?: LicenseDeclaration | null
+  copyright?: CopyrightDeclaration | null
+  licenseReason?: string
+  publish?: boolean
+  sourceProvider?: string
+  sourceUrl?: string
+  sourceRef?: string
+  sourceCommit?: string
+  sourcePath?: string
+  sourceAuthor?: string
+  sourceVisibility?: 'public' | 'private'
+  sourceRetrievedAt?: string
 }
 
 export type VersionLegalPatch = {

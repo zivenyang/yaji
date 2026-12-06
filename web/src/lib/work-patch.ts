@@ -3,7 +3,7 @@ import { ApiError } from './api.ts'
 
 /** 当前 P1 PATCH 只接受这些字段；旧字段一律 unknown_field，不做兼容或迁移。 */
 const ALLOWED_WORK_PATCH_FIELDS = new Set<keyof WorkPatch>([
-  'summary', 'tags', 'allowFork', 'slug', 'kind', 'docSubtype',
+  'title', 'summary', 'tags', 'cover', 'allowFork', 'slug', 'kind', 'docSubtype',
   'issuesEnabled', 'issuesVisibility', 'allowDownload', 'showInstallCount', 'legalDefaults',
 ])
 
