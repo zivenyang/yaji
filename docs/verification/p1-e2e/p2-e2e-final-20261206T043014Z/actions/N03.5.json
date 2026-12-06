@@ -1,0 +1,10 @@
+{
+  "id": "N03.5",
+  "label": "归档后发版/编辑 409（删除/解档仍允许）",
+  "result": "PASS",
+  "reason": "",
+  "note": "",
+  "httpStatus": "409",
+  "method": "PATCH",
+  "path": "/api/works/wk_u310sto0bjji5ui1ifog"
+}

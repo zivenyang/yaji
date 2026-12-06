@@ -1,0 +1,182 @@
+{
+  "defaultVersionId": "ver_7t008ohn6d62dl4navp0",
+  "latestVersionId": "ver_7t008ohn6d62dl4navp0",
+  "operationId": "op_f7p1f1ts3s2jo2or5qu0",
+  "outcome": {
+    "kind": "applied",
+    "status": "published",
+    "versionId": "ver_7t008ohn6d62dl4navp0",
+    "workId": "wk_7h173mciv6r8e5q4t68g"
+  },
+  "version": {
+    "id": "ver_7t008ohn6d62dl4navp0",
+    "workId": "wk_7h173mciv6r8e5q4t68g",
+    "semver": "1.0.0",
+    "notes": "p1-e2e 夹具版本",
+    "status": "published",
+    "prerelease": false,
+    "digest": "sha256:ea7e2929226a7e0a2c140eedba2432029fa35795d88bb581983f233d613e6f2b",
+    "dist": {
+      "sha256": "sha256:a94d5fb25d1943959b919e577789248593ec5ac85cd3898d881ce439df416d8e",
+      "size": 2776,
+      "format": "tgz-v1"
+    },
+    "formatCheck": "passed",
+    "license": {
+      "id": "MIT",
+      "url": "https://spdx.org/licenses/MIT.html",
+      "kind": "spdx",
+      "name": "MIT License"
+    },
+    "licenseSource": "user",
+    "copyright": {
+      "files": [
+        "LICENSE"
+      ],
+      "years": "2026",
+      "holder": "林见",
+      "notice": "© 2026 林见"
+    },
+    "licenseConflict": true,
+    "legalDetection": {
+      "license": {
+        "source": "native_manifest",
+        "spdxId": "MIT",
+        "conflict": true,
+        "evidence": [
+          "LICENSE",
+          "package.json"
+        ],
+        "suggested": {
+          "id": "MIT",
+          "url": "https://spdx.org/licenses/MIT.html",
+          "kind": "spdx",
+          "name": "MIT License"
+        },
+        "candidates": [
+          {
+            "file": "LICENSE",
+            "kind": "custom",
+            "name": "Apache License",
+            "confidence": "low",
+            "similarity": 0
+          }
+        ],
+        "confidence": "medium",
+        "suggestedSource": "manifest"
+      },
+      "warnings": [
+        "结构化协议声明与包内协议文件不一致，未自动选择；请作者确认（以手动选择为准）"
+      ],
+      "copyright": {
+        "files": [
+          "LICENSE"
+        ],
+        "source": "license_file",
+        "notices": [
+          "© 2026 林见"
+        ],
+        "suggested": {
+          "files": [
+            "LICENSE"
+          ],
+          "years": "2026",
+          "holder": "林见",
+          "notice": "© 2026 林见"
+        },
+        "candidates": [
+          {
+            "file": "LICENSE",
+            "years": "2026",
+            "holder": "林见",
+            "notice": "© 2026 林见",
+            "source": "license_file",
+            "confidence": "high"
+          }
+        ],
+        "confidence": "high"
+      },
+      "needsConfirmation": true
+    },
+    "createdAt": "2026-12-06T04:30:23.850632Z",
+    "publishedAt": "2026-12-06T04:30:24.030386888Z",
+    "source": {
+      "type": "upload",
+      "label": "本地上传",
+      "private": false
+    },
+    "licenseConfirmationRequired": true,
+    "preview": {
+      "kind": "document",
+      "entryPath": "content.md"
+    },
+    "files": [
+      {
+        "path": "LICENSE",
+        "size": 5805,
+        "sha256": "sha256:b48d877916ff98e0c06552eda31d6e1c9052480f5e2c75052d37585d578432fe",
+        "contentType": "application/octet-stream"
+      },
+      {
+        "path": "content.md",
+        "size": 320,
+        "sha256": "sha256:7374bc2d73be058f3e988b5f21eccc583582fe2c666e5370f4627537f03e651c",
+        "contentType": "text/markdown; charset=utf-8"
+      },
+      {
+        "path": "package.json",
+        "size": 182,
+        "sha256": "sha256:f13ddd00e4762a67fffa5f2e2762ca9fe8ee1cf5872e3b30dfd1ae0f60ae60c9",
+        "contentType": "application/json; charset=utf-8"
+      }
+    ],
+    "requirements": [],
+    "dependencies": [],
+    "yajiManifest": {
+      "copyright": {
+        "files": [
+          "LICENSE"
+        ],
+        "holder": "林见",
+        "notice": "© 2026 林见",
+        "years": "2026"
+      },
+      "dist": {
+        "contentType": "application/gzip",
+        "format": "tgz-v1",
+        "sha256": "sha256:a94d5fb25d1943959b919e577789248593ec5ac85cd3898d881ce439df416d8e",
+        "size": 2776
+      },
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "sha256:b48d877916ff98e0c06552eda31d6e1c9052480f5e2c75052d37585d578432fe",
+          "size": 5805
+        },
+        {
+          "path": "content.md",
+          "sha256": "sha256:7374bc2d73be058f3e988b5f21eccc583582fe2c666e5370f4627537f03e651c",
+          "size": 320
+        },
+        {
+          "path": "package.json",
+          "sha256": "sha256:f13ddd00e4762a67fffa5f2e2762ca9fe8ee1cf5872e3b30dfd1ae0f60ae60c9",
+          "size": 182
+        }
+      ],
+      "kind": "doc",
+      "license": {
+        "id": "MIT",
+        "kind": "spdx",
+        "name": "MIT License",
+        "url": "https://spdx.org/licenses/MIT.html"
+      },
+      "package": "@linjian/p1-e2e-xie-yi-chong-tu-20261206043014-31857",
+      "schema": "yaji/package-manifest/v1",
+      "tool": "yaji-dist/1",
+      "version": "1.0.0"
+    },
+    "taskSpec": null,
+    "evidence": []
+  }
+}

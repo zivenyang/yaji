@@ -1,0 +1,10 @@
+{
+  "id": "N07.5",
+  "label": "自定义协议 → custom（不冒充 SPDX）",
+  "result": "PASS",
+  "reason": "",
+  "note": "自定义协议 kind=custom，原始 LICENSE 保留（不冒充 MIT/Apache）",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/works/wk_kpd5p6r0jcg02cavaqe0/versions/ver_4ltmr4lbu29vevmr466g/files"
+}

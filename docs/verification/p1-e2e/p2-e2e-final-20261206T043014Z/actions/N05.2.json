@@ -1,0 +1,10 @@
+{
+  "id": "N05.2",
+  "label": "显式 versionId → 400 invalid",
+  "result": "PASS",
+  "reason": "",
+  "note": "",
+  "httpStatus": "400",
+  "method": "PUT",
+  "path": "/api/works/wk_u310sto0bjji5ui1ifog/bookmark"
+}

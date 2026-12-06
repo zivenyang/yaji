@@ -1,0 +1,10 @@
+{
+  "id": "N04.3",
+  "label": "默认路径不产生首次公开审批",
+  "result": "PASS",
+  "reason": "",
+  "note": "auto 模式审批队列已禁用（409 manual_mode_disabled）；默认路径不产生首次公开审批",
+  "httpStatus": "409",
+  "method": "GET",
+  "path": "/api/approvals?status=pending"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "N01.3",
+  "label": "创建版本",
+  "result": "PASS",
+  "reason": "",
+  "note": "version=ver_c6ud7b7o7pccdlvafs90 semver=1.0.0",
+  "httpStatus": "201",
+  "method": "POST",
+  "path": "/api/transfers/uploads"
+}

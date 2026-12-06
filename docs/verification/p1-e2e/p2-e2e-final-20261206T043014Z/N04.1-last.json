@@ -1,0 +1,21 @@
+{
+  "activeMembers": 3,
+  "analytics": {
+    "lastAggregatedDay": "2026-12-06",
+    "lastError": "",
+    "status": "ok"
+  },
+  "failedJobs": 0,
+  "funnel": {
+    "days": 30,
+    "public": 16,
+    "published": 16,
+    "withVersion": 17,
+    "worksCreated": 17
+  },
+  "openAppeals": 1,
+  "openIssues": 0,
+  "openReports": 1,
+  "quarantinedVersions": 0,
+  "unreadNotifications": 0
+}

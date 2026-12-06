@@ -1,0 +1,10 @@
+{
+  "id": "N01.5",
+  "label": "首次公开即时生效（无 202）",
+  "result": "PASS",
+  "reason": "",
+  "note": "首次公开返回 200，立即生效",
+  "httpStatus": "200",
+  "method": "PATCH",
+  "path": "/api/works/wk_u310sto0bjji5ui1ifog"
+}
