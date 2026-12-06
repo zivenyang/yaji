@@ -587,6 +587,15 @@ func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []mode
 			publishedByWork[r.WorkID] = append(publishedByWork[r.WorkID], r)
 		}
 	}
+	draftCounts := map[string]int64{}
+	if actor != nil {
+		if rows, err := db.All[likeCountRow](ctx, s.Store, `select work_id, count(*) as count
+			from work_versions where work_id = any($1) and status='ready' group by work_id`, workIDs); err == nil {
+			for _, r := range rows {
+				draftCounts[r.WorkID] = r.Count
+			}
+		}
+	}
 	likes := map[string]int64{}
 	if rows, err := db.All[likeCountRow](ctx, s.Store, `select work_id, count(*) as count from likes where work_id = any($1) group by work_id`, workIDs); err == nil {
 		for _, r := range rows {
@@ -683,6 +692,9 @@ func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []mode
 		}
 		if card.Tags == nil {
 			card.Tags = []string{}
+		}
+		if actor != nil && actor.User.ID == w.OwnerID {
+			card.DraftVersionCount = int(draftCounts[w.ID])
 		}
 		if actor != nil && (actor.User.ID == w.OwnerID || actor.IsAdmin()) {
 			views := w.ViewCount

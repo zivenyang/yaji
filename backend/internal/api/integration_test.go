@@ -2645,3 +2645,28 @@ func TestS01MergedPackageUpTo100MiB(t *testing.T) {
 		t.Fatalf("大包文件清单不完整: %+v", files)
 	}
 }
+
+func TestMyWorksDraftVersionCountP1(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "草稿计数作者")
+	workID := owner.createWork("草稿计数作品", "site")
+	owner.createVersion(workID, "v1.0.0", "index.html", htmlDoc("draft count"))
+
+	out := owner.mustStatus(http.StatusOK, http.MethodGet, "/api/me/works", nil)
+	items, _ := out["items"].([]any)
+	var found map[string]any
+	for _, raw := range items {
+		card, _ := raw.(map[string]any)
+		if card["id"] == workID {
+			found = card
+			break
+		}
+	}
+	if found == nil {
+		t.Fatalf("/api/me/works 缺少作品 %s: %+v", workID, out)
+	}
+	count, _ := found["draftVersionCount"].(float64)
+	if count != 1 {
+		t.Fatalf("owner 草稿数期望 1，实际 %+v", found["draftVersionCount"])
+	}
+}

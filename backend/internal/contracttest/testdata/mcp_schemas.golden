@@ -76,7 +76,7 @@ yaji_submit_report scope=yaji:feedback readonly=false desc=6dcb6c88b3421002 sche
 yaji_unarchive_work scope=yaji:publish readonly=false desc=e51595e75b3a3a81 schema=51dd7ac0da48fb47
 yaji_update_issue scope=yaji:feedback readonly=false desc=8fe2f38588e0c4ee schema=5dd861603ac27e02
 yaji_update_version scope=yaji:publish readonly=false desc=46220db0474d45ce schema=6c81d830fbf7d899
-yaji_update_work scope=yaji:publish readonly=false desc=5081d897b0761626 schema=d3a5e371a93717bc
+yaji_update_work scope=yaji:publish readonly=false desc=5081d897b0761626 schema=96dce64776697677
 yaji_upload_part scope=yaji:publish readonly=false desc=5385a9542cb00fad schema=6d8d0cecb21a1e08
 yaji_whoami scope=yaji:read readonly=true desc=c96abd6f0d98d2ec schema=99334726611ccf58
 yaji_withdraw_version scope=yaji:publish readonly=false desc=e84332b117a7f4f8 schema=dc568b10015bfd3d

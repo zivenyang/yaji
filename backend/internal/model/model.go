@@ -590,8 +590,10 @@ type WorkCard struct {
 	Stats            WorkStatsView      `json:"stats"`
 	PreviewAvailable bool               `json:"previewAvailable"`
 	ForkedFrom       *ForkedFromView    `json:"forkedFrom"`
-	Capabilities     Capabilities       `json:"capabilities"`
-	OperationID      string             `json:"operationId,omitempty"`
+	// DraftVersionCount 只对作品所有者返回，避免向公开卡片泄露未发布版本数量。
+	DraftVersionCount int          `json:"draftVersionCount,omitempty"`
+	Capabilities      Capabilities `json:"capabilities"`
+	OperationID       string       `json:"operationId,omitempty"`
 }
 
 type VersionSourceView struct {

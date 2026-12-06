@@ -97,7 +97,7 @@ codex mcp list --json
 - P2 已删除：quality 工作流与旧 feedback 工具（`yaji_submit_feedback`、`yaji_track_feedback`、`yaji_resolve_feedback`、`yaji_list_feedback_todo`、`yaji_get_feedback`、`yaji_dismiss_report` 等），出现即视为旧客户端。
 - P3 未提供：完整 Web 镜像、break-glass 私有调查、邮件/Webhook 通知、实时大屏、第三方统计 SDK、跨实例遥测、公开浏览量、个体访客明细、自定义日期范围（仅 7d/30d/90d）、MCP CSV 导出。运营看板仅在 Web（`/studio/analytics`、`/studio/works/{workId}/analytics`）提供。
 
-工具结果包含 `object`、`objectId`、`status`、`nextSteps` 和 `operationId`；发布、可见性与 Issue resolve 另有类型化 `outcome: {kind:"applied"|"pending_approval", ...}`，优先按 `outcome` 判断领域结果。失败返回 `isError: true` 与结构化错误；角色/对象拒绝不会触发 OAuth 重授权，只有可补授 scope 才是 403 challenge。每个写工具接受可选 `idempotency_key`（签发 PUT 凭据的 `yaji_issue_upload_grant` 除外，它每次返回新凭据）；断线后用原参数、原键重试或用原 `operationId` 查询。失败时按 `nextSteps` 继续，不要猜测成功。
+工具结果包含 `object`、`objectId`、`status`、`nextSteps`、`operationId`，成功时可选 `links.studio` / `links.public`（当前实例 origin，不含票据）；发布、可见性与 Issue resolve 另有类型化 `outcome: {kind:"applied"|"pending_approval", ...}`，优先按 `outcome` 判断领域结果。失败返回 `isError: true` 与结构化错误；角色/对象拒绝不会触发 OAuth 重授权，只有可补授 scope 才是 403 challenge。每个写工具接受可选 `idempotency_key`（签发 PUT 凭据的 `yaji_issue_upload_grant` 除外，它每次返回新凭据）；断线后用原参数、原键重试或用原 `operationId` 查询。失败时按 `nextSteps` 继续，不要猜测成功。
 
 ## 只读镜像（P2）
 

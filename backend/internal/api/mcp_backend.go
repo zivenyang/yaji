@@ -92,6 +92,8 @@ func (s *Server) Tools() []mcp.Tool {
 			"summary":         strSchema("可选简介 ≤1000 字"),
 			"tags":            map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "maxItems": 5},
 			"cover":           strSchema("可选封面模板或 title；自定义图片走 Web"),
+			"allowFork":       map[string]any{"type": "boolean", "description": "可选；公开作品是否允许 Fork"},
+			"allowDownload":   map[string]any{"type": "boolean", "description": "可选；是否允许下载发布包"},
 			"idempotency_key": idemProp(),
 		}, "workId")),
 		t("yaji_set_work_tags", "修改作品标签（最多 5 个，不发新版本）。", auth.ScopePublish, objSchema(map[string]any{
@@ -642,6 +644,9 @@ func (s *Server) executeTool(r *http.Request, actor *auth.Actor, name string, ca
 		"object": body, "objectId": objectID, "status": status, "nextSteps": next,
 		"operationId": opID,
 	}
+	if links := s.toolLinks(body); len(links) > 0 {
+		result["links"] = links
+	}
 	s.finishToolOperation(ctx, opID, "succeeded", map[string]any{"objectId": objectID, "status": status}, nil)
 	return statusCode, result, nil
 }
@@ -718,6 +723,68 @@ func inlineVersionFilesZip(files []inlineVersionFile) ([]byte, error) {
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+func mapString(m map[string]any, key string) string {
+	if m == nil {
+		return ""
+	}
+	value, _ := m[key].(string)
+	return value
+}
+
+// toolLinks returns safe, human-facing Web links for the object touched by a
+// write/read tool. It never includes tickets or credentials.
+func (s *Server) toolLinks(body map[string]any) map[string]string {
+	if body == nil || s.Cfg == nil || strings.TrimSpace(s.Cfg.PublicOrigin) == "" {
+		return nil
+	}
+	origin := strings.TrimRight(s.Cfg.PublicOrigin, "/")
+	workID, versionID := "", ""
+	workPublic := false
+	versionPublished := false
+	if work, ok := body["work"].(map[string]any); ok {
+		workID = mapString(work, "id")
+		workPublic = mapString(work, "visibility") == "public"
+	}
+	if version, ok := body["version"].(map[string]any); ok {
+		if versionID == "" {
+			versionID = mapString(version, "id")
+		}
+		if workID == "" {
+			workID = mapString(version, "workId")
+		}
+		versionPublished = mapString(version, "status") == "published"
+	}
+	if workID == "" {
+		workID = mapString(body, "workId")
+	}
+	if versionID == "" {
+		versionID = mapString(body, "id")
+		if versionID == workID {
+			versionID = ""
+		}
+	}
+	if workID == "" && mapString(body, "title") != "" && mapString(body, "id") != "" {
+		workID = mapString(body, "id")
+		versionID = ""
+		workPublic = mapString(body, "visibility") == "public"
+	}
+	if workID == "" {
+		return nil
+	}
+	links := map[string]string{}
+	if versionID != "" {
+		links["studio"] = origin + "/studio/works/" + url.PathEscape(workID) + "/versions/" + url.PathEscape(versionID)
+	} else {
+		links["studio"] = origin + "/studio/works/" + url.PathEscape(workID)
+	}
+	if workPublic && versionPublished && versionID != "" {
+		links["public"] = origin + "/works/" + url.PathEscape(workID) + "?version=" + url.QueryEscape(versionID)
+	} else if workPublic && versionID == "" {
+		links["public"] = origin + "/works/" + url.PathEscape(workID)
+	}
+	return links
 }
 
 func versionIDFromCreateResponse(body map[string]any) string {
@@ -1138,6 +1205,15 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 				body[k] = v
 			}
 		}
+		for _, k := range []string{"allowFork", "allowDownload"} {
+			if raw, ok := a[k]; ok {
+				var value bool
+				if json.Unmarshal(raw, &value) != nil {
+					return 0, nil, badToolArgs(k + " 必须是布尔值")
+				}
+				body[k] = value
+			}
+		}
 		if raw, ok := a["tags"]; ok {
 			var tags []string
 			if json.Unmarshal(raw, &tags) != nil {
@@ -1146,7 +1222,7 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 			body["tags"] = tags
 		}
 		if len(body) == 0 {
-			return 0, nil, badToolArgs("至少提供 title/summary/tags/cover 之一")
+			return 0, nil, badToolArgs("至少提供 title/summary/tags/cover/allowFork/allowDownload 之一")
 		}
 		return do("PATCH", "/api/works/"+url.PathEscape(get("workId")), body, "")
 	case "yaji_set_work_tags":

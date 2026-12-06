@@ -262,7 +262,7 @@
 - feedback：`yaji_create_issue`、`yaji_comment_issue`、`yaji_update_issue`、`yaji_submit_report`。
 - publish：`yaji_manage_issue`、`yaji_manage_issue_labels`。
 
-**作品/版本解耦（当前批次）：** `yaji_update_work`（title/summary/tags/cover，不产生版本）；`yaji_create_version` 支持 `files` 内联（≤4 MiB、≤100 文件，与 `uploadId` 二选一）与 `publish=true`；`yaji_get_work` 支持 `includeVersions`（owner 含草稿/nextSemver，非 owner 仅已发布）；`yaji_update_version`（草稿元数据）、`yaji_delete_version`（仅草稿）、`yaji_confirm_version_license`（2–500 字理由）。协议冲突时 `publish=true` 返回 `status=ready`、`published=false`、`blockedReasons=[license_confirmation]`，不报假成功。
+**作品/版本解耦（当前批次）：** `yaji_update_work`（title/summary/tags/cover/allowFork/allowDownload，不产生版本）；`yaji_create_version` 支持 `files` 内联（≤4 MiB、≤100 文件，与 `uploadId` 二选一）与 `publish=true`；`yaji_get_work` 支持 `includeVersions`（owner 含草稿/nextSemver，非 owner 仅已发布）；`yaji_update_version`（草稿元数据）、`yaji_delete_version`（仅草稿）、`yaji_confirm_version_license`（2–500 字理由）。协议冲突时 `publish=true` 返回 `status=ready`、`published=false`、`blockedReasons=[license_confirmation]`，不报假成功。写工具成功结果可选返回 `links.studio` / `links.public`（当前 PublicOrigin，不含票据）；公开链接只在作品公开且版本已发布时返回。
 - admin：`yaji_list_reports`、`yaji_admin_decide_report`、`yaji_admin_moderate_issue`、`yaji_get_mirror_status`。
 
 P3 新增（scope `yaji:read`）：`yaji_get_account_analytics`（range 可选）、`yaji_get_work_analytics`（workId + range 可选）。与 HTTP 同数字/日期范围/权限；失败给 `nextSteps`；不返回个体访客。
