@@ -1,6 +1,6 @@
 # 雅集 · 作品与版本解耦的发版流程重设计
 
-**状态：** 设计稿 v1；P0 已按 §10 落地（Web/HTTP/MCP），P1 未做。**日期：** 2026-12-06。**范围：** Studio 作品维护、创建版本、版本详情、公开作品页发版入口、MCP 发布工具面、对应 HTTP API；**不改数据库表**。P0 已修改业务代码；落地拆分与验证见 §10。
+**状态：** 设计稿 v1；P0 已按 §10 落地（Web/HTTP/MCP）；P1 已落地 Git 导入、创建封面上传、草稿徽标、版本搜索、续传 UI、MCP links/设置字段；P2 未做。**日期：** 2026-12-06。**范围：** Studio 作品维护、创建版本、版本详情、公开作品页发版入口、MCP 发布工具面、对应 HTTP API；**不改数据库表**。P0 已修改业务代码；落地拆分与验证见 §10。
 
 **关联材料**
 
@@ -903,14 +903,14 @@ yaji_create_version(workId, semver, files, publish=false)
 
 **验收：** §9.1 W1–W8、§9.2 M1–M5。
 
-### P1：体验补齐
+### P1：体验补齐（已落地）
 
-- Git 导入 Web 表单（现有 `git-import` 接口）。
-- 创建作品时自定义封面上传（先建作品再传图，失败可重试）。
-- 版本列表筛选/搜索、草稿数徽标、作品卡「有草稿」。
-- 上传会话续传 UI（现有 `listStoredUploads` 能力复用）。
-- MCP `links`；`yaji_update_work` 支持 `allowFork`/`allowDownload`（若确认不与 settings 工具重叠）。
-- 发版漏斗统计前置埋点（如需要）。
+- [x] Git 导入 Web 表单（创建版本向导上传/Git 双来源，导入后可保存或发布）。
+- [x] 创建作品时自定义封面上传（创建成功后上传，失败可在作品信息中重试）。
+- [x] 版本列表搜索、草稿数徽标、作品卡「有草稿」（`draftVersionCount` owner-only）。
+- [x] 上传会话续传 UI（`listStoredUploads` 展示未完成会话；同文件重新选择自动续传）。
+- [x] MCP `links.studio`/`links.public`；`yaji_update_work` 支持 `allowFork`/`allowDownload`。
+- [ ] 发版漏斗统计前置埋点（按需再做，不阻塞本批）。
 
 ### P2：收敛与运营
 

@@ -21,7 +21,7 @@ import { decodeWorkPatch } from './work-patch.ts'
 import type {
   AccountAnalytics, AdminAppeal, AdminModerationOverview, AdminOverview, AdminReport, AdminReportQuery, AnalyticsRange, AppealDecision, AppealSubmission, Approval, ApprovalOutcome,
   AuditRecord, BookmarkView, CreateIssueInput, CreateLabelInput, CreateUploadInput, CreateVersionInput, CreateWorkInput, DecideAppealInput,
-  DecideReportInput, FollowingUser, FollowResult, Identity, Issue, IssueComment, IssueDetail, IssueLabel, IssueListQuery,
+  DecideReportInput, FollowingUser, FollowResult, GitImportInput, Identity, Issue, IssueComment, IssueDetail, IssueLabel, IssueListQuery,
   IssueListResponse, JobRecord, LicenseOption, LikeResult, MarkNotificationsReadInput, MarkNotificationsReadResult,
   MemberSummary, MirrorHealth, ModerateIssueInput, MyAppeal, MeProfile,
   NotificationListResponse, Page, PackageAvailability, PackageMetadata, PackageResolution, PreviewTicket, PublishVersionResult, RegistryCatalogEntry,
@@ -379,6 +379,13 @@ class ApiClient {
     return mapUploadedVersion(await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/versions`, {
       method: 'POST',
       body: form,
+    }))
+  }
+
+  async gitImport(workId: string, input: GitImportInput): Promise<ReturnType<typeof mapUploadedVersion>> {
+    return mapUploadedVersion(await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/git-import`, {
+      method: 'POST',
+      body: JSON.stringify(input),
     }))
   }
 

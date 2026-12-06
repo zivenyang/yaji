@@ -258,6 +258,8 @@ export type WorkCard = {
   licenseSource: LicenseSource | null
   stats: WorkStats
   forkedFrom: ForkedFrom | null
+  /** 仅所有者接口返回；公开卡片为 0。 */
+  draftVersionCount: number
   capabilities: WorkCapabilities
 }
 
@@ -426,6 +428,15 @@ export type WorkPatch = {
   allowDownload?: boolean
   showInstallCount?: boolean
   legalDefaults?: LegalDefaults
+}
+
+export type GitImportInput = {
+  url: string
+  ref?: string
+  subdir?: string
+  semver: string
+  notes: string
+  previewEntry?: string
 }
 
 export type CreateVersionInput = {

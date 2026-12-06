@@ -1,5 +1,5 @@
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { ArrowLeft, ArrowUpRight, CalendarDays, ChartNoAxesColumn, Check, ChevronRight, Copy, Ellipsis, ExternalLink, FileText, FolderUp, Globe2, ImagePlus, Lock, Package, Plus, Sparkles, Upload, X } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, CalendarDays, ChartNoAxesColumn, Check, ChevronRight, Copy, Ellipsis, ExternalLink, FileText, FolderUp, GitBranch, Globe2, ImagePlus, Lock, Package, Plus, Search, Sparkles, Upload, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ActionStatus, ErrorBlock, ErrorDetails, FormError, LoadingBlock } from '@/components/async-state'
 import { LoginRequired } from '@/features/auth-dialog'
@@ -40,7 +40,7 @@ import { legalDetectionForTarget, selectLegalTargetId } from '@/lib/studio-legal
 import { fixedPackageRef, isPrereleaseSemver, packageSlug, validateSlugInput } from '@/lib/package-ref'
 import { publishSuccessMessage } from '@/lib/publish-message'
 import { createStoreZip, filesToZipEntries } from '@/lib/zip-store'
-import { listStoredUploads, MULTIPART_PART_SIZE, planUpload, uploadZipMultipart, type StoredUpload, type UploadProgress } from '@/lib/multipart-upload'
+import { listStoredUploads, localStorageUploadStore, MULTIPART_PART_SIZE, planUpload, uploadStoreKey, uploadZipMultipart, type StoredUpload, type UploadProgress } from '@/lib/multipart-upload'
 import { useAction, useApiQuery } from '@/lib/use-api'
 import { cn } from '@/lib/utils'
 
@@ -197,6 +197,7 @@ function StudioWorkCard({ work }: { work: WorkCard }) {
       <WorkCover kind={work.kind} cover={work.cover} src={work.coverUrl} title={work.title} />
       <Badge variant={work.visibility === 'public' ? 'secondary' : 'outline'} className="absolute top-2 left-2 bg-background/90 shadow-sm">{visibility}</Badge>
       {work.state !== 'active' ? <Badge variant={work.state === 'taken_down' ? 'destructive' : 'outline'} className={cn('absolute top-2 right-2 shadow-sm', work.state === 'taken_down' ? 'bg-destructive text-white' : 'bg-background/90')}>{work.state === 'taken_down' ? t('common.takenDown') : t('studio.archived')}</Badge> : null}
+      {work.draftVersionCount > 0 ? <Badge variant="outline" className="absolute bottom-2 left-2 border-amber-500/40 bg-background/90 text-amber-700 shadow-sm dark:text-amber-300">{t('studio.work.draftCount', { count: work.draftVersionCount })}</Badge> : null}
     </div>
     <div className="flex min-w-0 flex-col gap-2 p-3">
       <h2 className="line-clamp-2 text-[15px] leading-5 font-semibold tracking-tight wrap-break-word">{work.title}</h2>
@@ -257,19 +258,31 @@ function CreateWorkDialog({ open, onClose }: { open: boolean; onClose: () => voi
   const [summary, setSummary] = useState('')
   const [tagInput, setTagInput] = useState('')
   const [cover, setCover] = useState('notes')
+  const [coverFile, setCoverFile] = useState<File | null>(null)
+  const [localCover, setLocalCover] = useState<string | null>(null)
   const [fieldError, setFieldError] = useState('')
   const tags = parseWorkTags(tagInput)
   const tagError = validateWorkTagsText(t, tags)
+  useEffect(() => {
+    if (!coverFile) { setLocalCover(null); return }
+    const url = URL.createObjectURL(coverFile)
+    setLocalCover(url)
+    return () => URL.revokeObjectURL(url)
+  }, [coverFile])
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const cleanTitle = title.trim()
     if (!cleanTitle) { setFieldError(t('studio.create.titleRequired')); return }
     const work = await action.run(() => api.createWork({ title: cleanTitle, summary: summary.trim(), tags, cover, allowFork: false }))
     if (!work) return
+    if (coverFile) {
+      await action.run(() => api.uploadWorkCover(work.id, coverFile), t('studio.cover.uploaded'))
+    }
     setTitle('')
     setSummary('')
     setTagInput('')
     setCover('notes')
+    setCoverFile(null)
     setFieldError('')
     onClose()
     void navigate({ to: '/studio/works/$workId', params: { workId: work.id } })
@@ -279,6 +292,7 @@ function CreateWorkDialog({ open, onClose }: { open: boolean; onClose: () => voi
     setSummary('')
     setTagInput('')
     setCover('notes')
+    setCoverFile(null)
     setFieldError('')
     action.reset()
     onClose()
@@ -288,7 +302,7 @@ function CreateWorkDialog({ open, onClose }: { open: boolean; onClose: () => voi
       <div className="grid md:grid-cols-[minmax(0,0.82fr)_minmax(0,1.18fr)]">
         <aside className="hidden border-r bg-muted/30 p-6 md:block">
           <div className="sticky top-6 grid gap-4">
-            <CoverPreview kind={null} cover={cover} title={title} summary={summary} tags={tags} />
+            <CoverPreview kind={null} cover={coverFile ? 'upload:preview' : cover} src={localCover} title={title} summary={summary} tags={tags} />
             <div className="flex flex-wrap gap-2">
               <Badge variant="secondary"><Lock className="size-3" aria-hidden="true" />{t('studio.create.privateBadge')}</Badge>
               <Badge variant="outline"><Sparkles className="size-3" aria-hidden="true" />{t('studio.create.kindPending')}</Badge>
@@ -298,7 +312,7 @@ function CreateWorkDialog({ open, onClose }: { open: boolean; onClose: () => voi
         <div className="p-5 sm:p-6">
           <DialogHeader><DialogTitle>{t('studio.create.title')}</DialogTitle></DialogHeader>
           <form onSubmit={submit} className="mt-5 grid gap-4">
-            <div className="md:hidden"><CoverPreview kind={null} cover={cover} title={title} summary={summary} tags={tags} /></div>
+            <div className="md:hidden"><CoverPreview kind={null} cover={coverFile ? 'upload:preview' : cover} src={localCover} title={title} summary={summary} tags={tags} /></div>
             <FieldGroup>
               <Field>
                 <FieldLabel htmlFor="new-title">{t('studio.create.titleLabel')}</FieldLabel>
@@ -311,7 +325,7 @@ function CreateWorkDialog({ open, onClose }: { open: boolean; onClose: () => voi
               <WorkTagInput value={tagInput} count={tags.length} error={tagError} onChange={setTagInput} />
               <Field>
                 <FieldLabel>{t('studio.cover.title')}</FieldLabel>
-                <CoverGallery value={cover} title={title} kind={null} onSelect={setCover} />
+                <CoverGallery value={cover} title={title} kind={null} src={localCover} uploadSelected={!!coverFile} onSelect={key => { setCoverFile(null); setCover(key) }} onUpload={setCoverFile} />
               </Field>
             </FieldGroup>
             <ActionStatus message={action.message} error={action.error} />
@@ -430,6 +444,7 @@ function WorkStudioContent({ workId, user }: { workId: string; user: User }) {
   const workQuery = useApiQuery(['studio-work', workId, user.id], () => api.getWork(workId))
   const versionsQuery = useApiQuery(['studio-versions', workId], () => api.listWorkVersions(workId))
   const [filter, setFilter] = useState<'all' | 'published' | 'ready' | 'withdrawn'>('all')
+  const [versionSearch, setVersionSearch] = useState('')
   const [infoOpen, setInfoOpen] = useState(false)
   const [archiveConfirm, setArchiveConfirm] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
@@ -451,7 +466,8 @@ function WorkStudioContent({ workId, user }: { workId: string; user: User }) {
   const drafts = versions.filter(version => version.status === 'ready')
   const published = versions.filter(version => version.status === 'published')
   const archived = work.state === 'archived'
-  const visibleVersions = versions.filter(version => filter === 'all' || version.status === filter)
+  const normalizedSearch = versionSearch.trim().toLowerCase()
+  const visibleVersions = versions.filter(version => (filter === 'all' || version.status === filter) && (!normalizedSearch || [version.semver, version.notes, licenseSummary(t, version.license), copyrightSummary(t, version.copyright)].filter(Boolean).join(' ').toLowerCase().includes(normalizedSearch)))
   const counts = { all: versions.length, published: published.length, ready: drafts.length, withdrawn: versions.filter(version => version.status === 'withdrawn').length }
   const defaultVersion = versions.find(version => version.id === work.defaultVersionId)
   const kindLabel = workTypeLabel(t, work.kind, work.docSubtype)
@@ -537,8 +553,14 @@ function WorkStudioContent({ workId, user }: { workId: string; user: User }) {
               <p className="text-sm font-medium">{t('studio.versions.draftReady', { count: drafts.length })}</p>
               <Button asChild size="sm" className="ml-auto"><Link to="/studio/works/$workId/versions/$versionId" params={{ workId: work.id, versionId: drafts[0].id }} search={{}}>{t('studio.versions.draftAction')}<ChevronRight data-icon="inline-end" aria-hidden="true" /></Link></Button>
             </div> : null}
-            <div className="flex flex-wrap gap-1">
-              {(['all', 'published', 'ready', 'withdrawn'] as const).map(key => <Button key={key} type="button" size="xs" variant={filter === key ? 'secondary' : 'ghost'} onClick={() => setFilter(key)}>{t(`studio.versionFilter.${key}`)} <span className="ml-1 tabular-nums text-muted-foreground">{counts[key]}</span></Button>)}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative min-w-48 flex-1 sm:max-w-64">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                <Input value={versionSearch} onChange={event => setVersionSearch(event.target.value)} placeholder={t('studio.versions.searchPlaceholder')} aria-label={t('studio.versions.searchPlaceholder')} className="h-8 pl-8" />
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {(['all', 'published', 'ready', 'withdrawn'] as const).map(key => <Button key={key} type="button" size="xs" variant={filter === key ? 'secondary' : 'ghost'} onClick={() => setFilter(key)}>{t(`studio.versionFilter.${key}`)} <span className="ml-1 tabular-nums text-muted-foreground">{counts[key]}</span></Button>)}
+              </div>
             </div>
             {versionsQuery.loading ? <LoadingBlock label={t('studio.versions.loading')} />
               : versionsQuery.error ? <ErrorBlock error={versionsQuery.error} title={t('studio.versions.failedTitle')} onRetry={versionsQuery.reload} />
@@ -564,8 +586,8 @@ function WorkStudioContent({ workId, user }: { workId: string; user: User }) {
                   })}
                 </ol> : <div className="grid justify-items-center gap-3 py-8 text-center">
                   <span className="grid size-12 place-items-center rounded-full bg-muted text-muted-foreground"><Upload className="size-5" aria-hidden="true" /></span>
-                  <div className="grid gap-1"><p className="text-sm font-medium">{filter === 'all' ? t('studio.versions.emptyTitle') : t('studio.versions.emptyFiltered')}</p>{filter === 'all' ? <p className="text-xs text-muted-foreground">{t('studio.newVersion.dropHint')}</p> : null}</div>
-                  {filter === 'all' && !archived ? createVersionLink : null}
+                  <div className="grid gap-1"><p className="text-sm font-medium">{normalizedSearch ? t('studio.versions.emptySearch') : filter === 'all' ? t('studio.versions.emptyTitle') : t('studio.versions.emptyFiltered')}</p>{!normalizedSearch && filter === 'all' ? <p className="text-xs text-muted-foreground">{t('studio.newVersion.dropHint')}</p> : null}</div>
+                  {normalizedSearch ? <Button type="button" size="sm" variant="outline" onClick={() => setVersionSearch('')}>{t('studio.versions.clearSearch')}</Button> : filter === 'all' && !archived ? createVersionLink : null}
                 </div>}
           </CardContent>
         </Card>
@@ -725,6 +747,7 @@ function NewVersionContent({ workId, user }: { workId: string; user: User }) {
   const [step, setStep] = useState(1)
   const [files, setFiles] = useState<File[]>([])
   const [dragging, setDragging] = useState(false)
+  const [storedUploads, setStoredUploads] = useState<StoredUpload[]>([])
   const fileInputRef = useRef<HTMLInputElement>(null)
   const folderInputRef = useRef<HTMLInputElement>(null)
   const [semver, setSemver] = useState('')
@@ -732,6 +755,10 @@ function NewVersionContent({ workId, user }: { workId: string; user: User }) {
   const [notes, setNotes] = useState('')
   const [previewEntry, setPreviewEntry] = useState('')
   const [prerelease, setPrerelease] = useState(false)
+  const [sourceMode, setSourceMode] = useState<'upload' | 'git'>('upload')
+  const [gitUrl, setGitUrl] = useState('')
+  const [gitRef, setGitRef] = useState('')
+  const [gitSubdir, setGitSubdir] = useState('')
   const [sourceProvider, setSourceProvider] = useState('')
   const [sourceUrl, setSourceUrl] = useState('')
   const [sourceRef, setSourceRef] = useState('')
@@ -756,6 +783,7 @@ function NewVersionContent({ workId, user }: { workId: string; user: User }) {
   useEffect(() => {
     if (isPrereleaseSemver(semver)) setPrerelease(true)
   }, [semver])
+  useEffect(() => { setStoredUploads(listStoredUploads(workId)) }, [workId])
 
   if (workQuery.loading && !workQuery.data) return <LoadingBlock label={t('studio.upload.loadingWork')} />
   if (workQuery.error && !workQuery.data) return <div className="grid gap-4"><ErrorBlock error={workQuery.error} title={t('detail.loadFailed')} onRetry={workQuery.reload} /></div>
@@ -765,12 +793,28 @@ function NewVersionContent({ workId, user }: { workId: string; user: User }) {
   if (!work.capabilities.canEdit) return <div className="grid gap-4"><NoResults title={t('studio.upload.noPermissionTitle')} detail={t('studio.upload.noPermissionDetail')} /><Button asChild variant="outline" className="justify-self-start"><Link to="/studio/works/$workId" params={{ workId }} search={{}}>{t('studio.upload.back')}</Link></Button></div>
 
   const totalSize = files.reduce((sum, file) => sum + file.size, 0)
+  const semverValid = /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(semver.trim())
+  const reviewReady = sourceMode === 'git' ? !!(gitUrl.trim() && semverValid) : !!(files.length && semverValid)
   const fromFolder = files.some(file => !!file.webkitRelativePath)
   const single = files.length === 1 && !fromFolder ? files[0] : null
 
   async function submit(mode: 'draft' | 'publish') {
-    if (!files.length) { setFieldError(t('studio.upload.fileRequired')); setStep(1); return }
     if (!/^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(semver.trim())) { setFieldError(t('studio.upload.semverInvalid')); setStep(2); return }
+    if (sourceMode === 'git') {
+      if (!gitUrl.trim()) { setFieldError(t('studio.newVersion.gitUrlRequired')); setStep(1); return }
+      setFieldError('')
+      const imported = await action.run(() => api.gitImport(currentWork.id, {
+        url: gitUrl.trim(), ref: gitRef.trim() || undefined, subdir: gitSubdir.trim() || undefined,
+        semver: semver.trim(), notes: notes.trim(), previewEntry: previewEntry.trim() || undefined,
+      }), result => t('studio.upload.created', { semver: result.semver }))
+      if (!imported) return
+      if (mode === 'publish') {
+        try { await api.publishVersion(currentWork.id, imported.id) } catch { /* 版本详情页显示真实失败原因 */ }
+      }
+      void navigate({ to: '/studio/works/$workId/versions/$versionId', params: { workId: currentWork.id, versionId: imported.id }, search: {} })
+      return
+    }
+    if (!files.length) { setFieldError(t('studio.upload.fileRequired')); setStep(1); return }
     setFieldError('')
     const source = sourceProvider ? {
       sourceProvider, sourceUrl: sourceUrl.trim() || undefined, sourceRef: sourceRef.trim() || undefined,
@@ -821,37 +865,60 @@ function NewVersionContent({ workId, user }: { workId: string; user: User }) {
     <Card>
       <CardContent className="grid gap-4 p-5">
         {step === 1 ? <div className="grid gap-3">
-          <div
-            onDragOver={event => { event.preventDefault(); setDragging(true) }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={event => { event.preventDefault(); setDragging(false); const dropped = Array.from(event.dataTransfer.files); if (dropped.length) setFiles(dropped) }}
-            className={cn('grid justify-items-center gap-3 rounded-xl border border-dashed p-6 text-center transition', dragging ? 'border-foreground bg-muted' : 'border-border bg-muted/20')}
-          >
-            <span className="grid size-12 place-items-center rounded-full border bg-background shadow-xs"><Upload className="size-5" aria-hidden="true" /></span>
-            <div className="grid gap-1"><p className="font-medium">{t('studio.newVersion.dropTitle')}</p><p className="text-xs text-muted-foreground">{t('studio.newVersion.dropHint')}</p></div>
-            <div className="flex flex-wrap justify-center gap-2">
-              <Button type="button" size="sm" variant="outline" onClick={() => fileInputRef.current?.click()}><FileText data-icon="inline-start" aria-hidden="true" />{t('studio.newVersion.chooseFiles')}</Button>
-              <Button type="button" size="sm" variant="outline" onClick={() => folderInputRef.current?.click()}><FolderUp data-icon="inline-start" aria-hidden="true" />{t('studio.newVersion.chooseFolder')}</Button>
-            </div>
+          <div className="grid grid-cols-2 gap-1 rounded-lg border bg-muted/30 p-1">
+            <Button type="button" size="sm" variant={sourceMode === 'upload' ? 'secondary' : 'ghost'} onClick={() => setSourceMode('upload')}><Upload data-icon="inline-start" aria-hidden="true" />{t('studio.newVersion.source.upload')}</Button>
+            <Button type="button" size="sm" variant={sourceMode === 'git' ? 'secondary' : 'ghost'} onClick={() => setSourceMode('git')}><GitBranch data-icon="inline-start" aria-hidden="true" />{t('studio.newVersion.source.git')}</Button>
           </div>
-          <input ref={fileInputRef} type="file" multiple className="hidden" onChange={event => setFiles(Array.from(event.target.files ?? []))} />
-          <input ref={node => { folderInputRef.current = node; if (node) { node.setAttribute('webkitdirectory', ''); node.setAttribute('directory', '') } }} type="file" multiple className="hidden" onChange={event => setFiles(Array.from(event.target.files ?? []))} />
-          {files.length ? <div className="overflow-hidden rounded-lg border">
-            <div className="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-3 py-2">
-              <Badge variant="secondary">{t('studio.newVersion.fileCount', { count: files.length })}</Badge>
-              <span className="text-xs text-muted-foreground">{formatFileSize(totalSize)}</span>
-              {fromFolder ? <Badge variant="outline">{t('studio.upload.folderBadge')}</Badge> : null}
-              <Button type="button" size="xs" variant="ghost" className="ml-auto" onClick={() => setFiles([])}><X data-icon="inline-start" aria-hidden="true" />{t('studio.newVersion.clearFiles')}</Button>
-            </div>
-            <ul className="max-h-44 divide-y overflow-y-auto">
-              {files.slice(0, 8).map((file, index) => <li key={`${file.name}-${index}`} className="flex items-center gap-2 px-3 py-2 text-sm">
+          {sourceMode === 'upload' && storedUploads.length ? <div className="rounded-lg border bg-muted/10 p-3">
+            <div className="flex flex-wrap items-center gap-2"><p className="text-xs font-medium">{t('studio.upload.pendingTitle')}</p><Badge variant="secondary">{storedUploads.length}</Badge></div>
+            <ul className="mt-2 grid gap-2">
+              {storedUploads.map(upload => <li key={upload.uploadId} className="flex min-w-0 items-center gap-2 rounded-md border bg-card px-2 py-1.5">
                 <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate">{file.webkitRelativePath || file.name}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">{formatFileSize(file.size)}</span>
+                <div className="min-w-0 flex-1"><p className="truncate text-xs font-medium">{upload.filename}</p><p className="text-[11px] text-muted-foreground">{t('studio.upload.pendingDetail', { done: upload.receivedParts.length, total: upload.partCount, size: formatFileSize(upload.size) })}</p></div>
+                <Button type="button" size="xs" variant="ghost" onClick={() => { localStorageUploadStore.clear(uploadStoreKey(workId, upload.sha256)); setStoredUploads(listStoredUploads(workId)) }}>{t('studio.upload.pendingRemove')}</Button>
               </li>)}
             </ul>
-            {files.length > 8 ? <p className="border-t px-3 py-2 text-xs text-muted-foreground">+{files.length - 8}</p> : null}
+            <p className="mt-2 text-[11px] text-muted-foreground">{t('studio.upload.pendingHint')}</p>
           </div> : null}
+          {sourceMode === 'upload' ? <>
+            <div
+              onDragOver={event => { event.preventDefault(); setDragging(true) }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={event => { event.preventDefault(); setDragging(false); const dropped = Array.from(event.dataTransfer.files); if (dropped.length) setFiles(dropped) }}
+              className={cn('grid justify-items-center gap-3 rounded-xl border border-dashed p-6 text-center transition', dragging ? 'border-foreground bg-muted' : 'border-border bg-muted/20')}
+            >
+              <span className="grid size-12 place-items-center rounded-full border bg-background shadow-xs"><Upload className="size-5" aria-hidden="true" /></span>
+              <div className="grid gap-1"><p className="font-medium">{t('studio.newVersion.dropTitle')}</p><p className="text-xs text-muted-foreground">{t('studio.newVersion.dropHint')}</p></div>
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button type="button" size="sm" variant="outline" onClick={() => fileInputRef.current?.click()}><FileText data-icon="inline-start" aria-hidden="true" />{t('studio.newVersion.chooseFiles')}</Button>
+                <Button type="button" size="sm" variant="outline" onClick={() => folderInputRef.current?.click()}><FolderUp data-icon="inline-start" aria-hidden="true" />{t('studio.newVersion.chooseFolder')}</Button>
+              </div>
+            </div>
+            <input ref={fileInputRef} type="file" multiple className="hidden" onChange={event => setFiles(Array.from(event.target.files ?? []))} />
+            <input ref={node => { folderInputRef.current = node; if (node) { node.setAttribute('webkitdirectory', ''); node.setAttribute('directory', '') } }} type="file" multiple className="hidden" onChange={event => setFiles(Array.from(event.target.files ?? []))} />
+            {files.length ? <div className="overflow-hidden rounded-lg border">
+              <div className="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-3 py-2">
+                <Badge variant="secondary">{t('studio.newVersion.fileCount', { count: files.length })}</Badge>
+                <span className="text-xs text-muted-foreground">{formatFileSize(totalSize)}</span>
+                {fromFolder ? <Badge variant="outline">{t('studio.upload.folderBadge')}</Badge> : null}
+                <Button type="button" size="xs" variant="ghost" className="ml-auto" onClick={() => setFiles([])}><X data-icon="inline-start" aria-hidden="true" />{t('studio.newVersion.clearFiles')}</Button>
+              </div>
+              <ul className="max-h-44 divide-y overflow-y-auto">
+                {files.slice(0, 8).map((file, index) => <li key={`${file.name}-${index}`} className="flex items-center gap-2 px-3 py-2 text-sm">
+                  <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate">{file.webkitRelativePath || file.name}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{formatFileSize(file.size)}</span>
+                </li>)}
+              </ul>
+              {files.length > 8 ? <p className="border-t px-3 py-2 text-xs text-muted-foreground">+{files.length - 8}</p> : null}
+            </div> : null}
+          </> : <div className="grid gap-3 rounded-lg border bg-muted/10 p-4">
+            <Field><FieldLabel htmlFor="version-git-url">{t('studio.newVersion.gitUrl')}</FieldLabel><Input id="version-git-url" value={gitUrl} maxLength={2048} placeholder={t('studio.newVersion.gitUrlPlaceholder')} onChange={event => setGitUrl(event.target.value)} /></Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field><FieldLabel htmlFor="version-git-ref">{t('studio.newVersion.gitRef')}</FieldLabel><Input id="version-git-ref" value={gitRef} maxLength={200} onChange={event => setGitRef(event.target.value)} /></Field>
+              <Field><FieldLabel htmlFor="version-git-subdir">{t('studio.newVersion.gitSubdir')}</FieldLabel><Input id="version-git-subdir" value={gitSubdir} maxLength={400} onChange={event => setGitSubdir(event.target.value)} /></Field>
+            </div>
+          </div>}
         </div> : null}
         {step === 2 ? <div className="grid gap-4">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -860,7 +927,7 @@ function NewVersionContent({ workId, user }: { workId: string; user: User }) {
           </div>
           <Field><FieldLabel htmlFor="version-notes">{t('studio.upload.notesLabel')}</FieldLabel><Textarea id="version-notes" value={notes} maxLength={4000} rows={3} placeholder={t('studio.upload.notesPlaceholder')} onChange={event => setNotes(event.target.value)} /><FieldDescription>{t('studio.newVersion.notesOptional')}</FieldDescription></Field>
           <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-foreground" checked={prerelease} onChange={event => setPrerelease(event.target.checked)} /><span>{t('studio.prerelease.label')}<span className="mt-0.5 block text-xs text-muted-foreground">{t('studio.prerelease.hint')}</span></span></label>
-          <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">{t('studio.upload.sourceTitle')}</summary><div className="mt-3 grid gap-3"><Field><FieldLabel htmlFor="version-source-provider">{t('studio.upload.sourceProviderLabel')}</FieldLabel><Input id="version-source-provider" value={sourceProvider} maxLength={40} onChange={event => setSourceProvider(event.target.value)} placeholder="github / gitea / git / npm…" /></Field>{sourceProvider ? <><Field><FieldLabel htmlFor="version-source-url">{t('studio.upload.sourceUrlLabel')}</FieldLabel><Input id="version-source-url" value={sourceUrl} maxLength={2048} onChange={event => setSourceUrl(event.target.value)} /></Field><Field><FieldLabel htmlFor="version-source-author">{t('studio.upload.sourceAuthorLabel')}</FieldLabel><Input id="version-source-author" value={sourceAuthor} maxLength={200} onChange={event => setSourceAuthor(event.target.value)} /></Field><Field><FieldLabel htmlFor="version-source-ref">{t('studio.upload.sourceRefLabel')}</FieldLabel><Input id="version-source-ref" value={sourceRef} maxLength={200} onChange={event => setSourceRef(event.target.value)} /></Field><Field><FieldLabel htmlFor="version-source-commit">{t('studio.upload.sourceCommitLabel')}</FieldLabel><Input id="version-source-commit" value={sourceCommit} maxLength={64} onChange={event => setSourceCommit(event.target.value)} /></Field><Field><FieldLabel htmlFor="version-source-path">{t('studio.upload.sourcePathLabel')}</FieldLabel><Input id="version-source-path" value={sourcePath} maxLength={400} onChange={event => setSourcePath(event.target.value)} /></Field><Field><FieldLabel htmlFor="version-source-visibility">{t('studio.upload.sourceVisibilityLabel')}</FieldLabel><Select value={sourceVisibility} onValueChange={value => { if (value === 'public' || value === 'private') setSourceVisibility(value) }}><SelectTrigger id="version-source-visibility" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem value="public">{t('studio.upload.sourceVisibilityPublic')}</SelectItem><SelectItem value="private">{t('studio.upload.sourceVisibilityPrivate')}</SelectItem></SelectGroup></SelectContent></Select></Field></> : null}</div></details>
+          {sourceMode === 'upload' ? <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">{t('studio.upload.sourceTitle')}</summary><div className="mt-3 grid gap-3"><Field><FieldLabel htmlFor="version-source-provider">{t('studio.upload.sourceProviderLabel')}</FieldLabel><Input id="version-source-provider" value={sourceProvider} maxLength={40} onChange={event => setSourceProvider(event.target.value)} placeholder="github / gitea / git / npm…" /></Field>{sourceProvider ? <><Field><FieldLabel htmlFor="version-source-url">{t('studio.upload.sourceUrlLabel')}</FieldLabel><Input id="version-source-url" value={sourceUrl} maxLength={2048} onChange={event => setSourceUrl(event.target.value)} /></Field><Field><FieldLabel htmlFor="version-source-author">{t('studio.upload.sourceAuthorLabel')}</FieldLabel><Input id="version-source-author" value={sourceAuthor} maxLength={200} onChange={event => setSourceAuthor(event.target.value)} /></Field><Field><FieldLabel htmlFor="version-source-ref">{t('studio.upload.sourceRefLabel')}</FieldLabel><Input id="version-source-ref" value={sourceRef} maxLength={200} onChange={event => setSourceRef(event.target.value)} /></Field><Field><FieldLabel htmlFor="version-source-commit">{t('studio.upload.sourceCommitLabel')}</FieldLabel><Input id="version-source-commit" value={sourceCommit} maxLength={64} onChange={event => setSourceCommit(event.target.value)} /></Field><Field><FieldLabel htmlFor="version-source-path">{t('studio.upload.sourcePathLabel')}</FieldLabel><Input id="version-source-path" value={sourcePath} maxLength={400} onChange={event => setSourcePath(event.target.value)} /></Field><Field><FieldLabel htmlFor="version-source-visibility">{t('studio.upload.sourceVisibilityLabel')}</FieldLabel><Select value={sourceVisibility} onValueChange={value => { if (value === 'public' || value === 'private') setSourceVisibility(value) }}><SelectTrigger id="version-source-visibility" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem value="public">{t('studio.upload.sourceVisibilityPublic')}</SelectItem><SelectItem value="private">{t('studio.upload.sourceVisibilityPrivate')}</SelectItem></SelectGroup></SelectContent></Select></Field></> : null}</div></details> : null}
         </div> : null}
         {step === 3 ? <div className="grid gap-4">
           <div className="flex items-center gap-3 rounded-lg border bg-muted/30 p-3">
@@ -870,13 +937,14 @@ function NewVersionContent({ workId, user }: { workId: string; user: User }) {
           </div>
           <dl className="grid gap-3 text-sm sm:grid-cols-2">
             <div className="grid gap-1 rounded-lg border bg-card p-3"><dt className="text-xs text-muted-foreground">{t('studio.newVersion.reviewVersion')}</dt><dd className="font-medium tabular-nums">{semver ? displaySemver(semver) : '—'}</dd></div>
-            <div className="grid gap-1 rounded-lg border bg-card p-3"><dt className="text-xs text-muted-foreground">{t('studio.newVersion.reviewFiles')}</dt><dd className="font-medium">{t('studio.newVersion.fileCount', { count: files.length })} · {formatFileSize(totalSize)}</dd></div>
-            <div className="grid gap-1 rounded-lg border bg-card p-3"><dt className="text-xs text-muted-foreground">{t('studio.newVersion.reviewSource')}</dt><dd className="font-medium">{t('studio.newVersion.reviewSourceLocal')}</dd></div>
+            <div className="grid gap-1 rounded-lg border bg-card p-3"><dt className="text-xs text-muted-foreground">{t('studio.newVersion.reviewFiles')}</dt><dd className="font-medium">{sourceMode === 'git' ? t('studio.newVersion.gitFilesAfterImport') : `${t('studio.newVersion.fileCount', { count: files.length })} · ${formatFileSize(totalSize)}`}</dd></div>
+            <div className="grid gap-1 rounded-lg border bg-card p-3"><dt className="text-xs text-muted-foreground">{t('studio.newVersion.reviewSource')}</dt><dd className="min-w-0 truncate font-medium">{sourceMode === 'git' ? t('studio.newVersion.gitSource') : t('studio.newVersion.reviewSourceLocal')}</dd></div>
             <div className="grid gap-1 rounded-lg border bg-card p-3"><dt className="text-xs text-muted-foreground">{t('studio.newVersion.reviewWork')}</dt><dd className="min-w-0 truncate font-medium">{work.packageName}</dd></div>
           </dl>
+          {sourceMode === 'git' ? <div className="grid gap-1 rounded-lg border bg-card p-3"><dt className="text-xs text-muted-foreground">{t('studio.newVersion.gitSource')}</dt><dd className="text-xs font-medium wrap-anywhere">{gitUrl}{gitRef ? ` · ${gitRef}` : ''}{gitSubdir ? ` · ${gitSubdir}` : ''}</dd></div> : null}
           <div className="flex items-center gap-2 rounded-lg border bg-muted/20 px-3 py-2">
-            <span className={cn('grid size-6 place-items-center rounded-full', files.length && semver ? 'bg-foreground text-background' : 'bg-muted text-muted-foreground')}>{files.length && semver ? <Check className="size-3" aria-hidden="true" /> : <X className="size-3" aria-hidden="true" />}</span>
-            <p className="text-sm font-medium">{files.length && semver ? t('studio.newVersion.reviewReady') : t('studio.newVersion.reviewBlocked')}</p>
+            <span className={cn('grid size-6 place-items-center rounded-full', reviewReady ? 'bg-foreground text-background' : 'bg-muted text-muted-foreground')}>{reviewReady ? <Check className="size-3" aria-hidden="true" /> : <X className="size-3" aria-hidden="true" />}</span>
+            <p className="text-sm font-medium">{reviewReady ? t('studio.newVersion.reviewReady') : t('studio.newVersion.reviewBlocked')}</p>
           </div>
         </div> : null}
         {progress ? <div className="grid gap-1" role="status" aria-live="polite"><div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full bg-foreground transition-[width]" style={{ width: `${progress.partCount ? Math.round((progress.uploadedParts / progress.partCount) * 100) : 0}%` }} /></div><p className="text-xs text-muted-foreground">{uploadPhaseText(t, progress)}</p></div> : null}
@@ -885,9 +953,9 @@ function NewVersionContent({ workId, user }: { workId: string; user: User }) {
         <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
           <Button type="button" variant="outline" disabled={step === 1 || action.pending} onClick={() => setStep(value => Math.max(1, value - 1))}>{t('common.back')}</Button>
           <div className="flex flex-wrap gap-2">
-            {step < 3 ? <Button type="button" onClick={() => setStep(value => Math.min(3, value + 1))}>{t('studio.newVersion.next')}</Button> : <>
-              <Button type="button" variant="outline" disabled={action.pending} onClick={() => void submit('draft')}>{t('studio.newVersion.saveDraft')}</Button>
-              <Button type="button" disabled={action.pending} onClick={() => void submit('publish')}>{action.pending ? t('studio.upload.pending') : t('studio.newVersion.createAndPublish')}</Button>
+            {step < 3 ? <Button type="button" disabled={(step === 1 && (sourceMode === 'git' ? !gitUrl.trim() : !files.length)) || (step === 2 && !semverValid)} onClick={() => setStep(value => Math.min(3, value + 1))}>{t('studio.newVersion.next')}</Button> : <>
+              <Button type="button" variant="outline" disabled={action.pending || !reviewReady} onClick={() => void submit('draft')}>{sourceMode === 'git' ? t('studio.newVersion.gitSave') : t('studio.newVersion.saveDraft')}</Button>
+              <Button type="button" disabled={action.pending || !reviewReady} onClick={() => void submit('publish')}>{action.pending ? (sourceMode === 'git' ? t('studio.newVersion.gitPending') : t('studio.upload.pending')) : (sourceMode === 'git' ? t('studio.newVersion.gitPublish') : t('studio.newVersion.createAndPublish'))}</Button>
             </>}
           </div>
         </div>

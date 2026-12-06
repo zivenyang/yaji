@@ -248,6 +248,21 @@ test('createVersion sends either artifact bytes or a completed uploadId', async 
   }
 })
 
+test('gitImport posts the constrained Git snapshot request', async () => {
+  const stub = installFetch(async () => jsonResponse({ version: { id: 'ver_git', workId: 'wk_1', semver: 'v1.0.0', status: 'ready' } }))
+  try {
+    const version = await api.gitImport('wk_1', { url: 'https://git.example/repo.git', ref: 'main', subdir: 'pkg', semver: 'v1.0.0', notes: 'import' })
+    assert.equal(version.id, 'ver_git')
+    assert.equal(stub.calls[0].url, '/api/works/wk_1/git-import')
+    assert.equal(stub.calls[0].init.method, 'POST')
+    assert.deepEqual(JSON.parse(String(stub.calls[0].init.body)), {
+      url: 'https://git.example/repo.git', ref: 'main', subdir: 'pkg', semver: 'v1.0.0', notes: 'import',
+    })
+  } finally {
+    stub.restore()
+  }
+})
+
 test('licenses, work stats and registry file text use the real read-only routes', async () => {
   const stub = installFetch(async call => {
     if (call.url === '/api/licenses') return jsonResponse({ licenses: [{ id: 'MIT', name: 'MIT License', url: 'https://spdx.org/licenses/MIT.html', hasText: true }] })

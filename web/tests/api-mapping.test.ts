@@ -19,6 +19,7 @@ const work = {
   license, copyright, licenseConflict: false, licenseSource: 'user',
   stats: { views: 1200, installs: 87, likes: 32, bookmarks: 18, forks: 4 },
   forkedFrom: null,
+  draftVersionCount: 1,
   capabilities: { canFork: true, canEdit: true, canPublish: true, canArchive: true, canManageIssues: true },
 }
 const version = {
@@ -78,6 +79,7 @@ test('P1 work cards map package name, three states, default/latest pointers, leg
   assert.deepEqual(mapped.capabilities, { canFork: true, canEdit: true, canPublish: true, canArchive: true, canManageIssues: true, canAppeal: false })
   assert.equal(mapped.allowDownload, true)
   assert.equal(mapped.showInstallCount, true)
+  assert.equal(mapped.draftVersionCount, 1)
   assert.deepEqual(mapped.issues, { enabled: true, visibility: 'internal', openCount: 0 })
   assert.equal(mapped.licenseSource === 'user' ? canEditWorkTags(mapped, user) : null, false, 'archived works stop tag editing')
 })

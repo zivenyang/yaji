@@ -445,6 +445,7 @@ export function mapWorkCard(raw: unknown): WorkCard {
       title: asString(forkedRaw.title),
       author: asString(forkedRaw.author),
     } : null,
+    draftVersionCount: asNumber(record.draftVersionCount),
     capabilities: {
       canFork: asBoolean(capabilities.canFork),
       canEdit: asBoolean(capabilities.canEdit),
