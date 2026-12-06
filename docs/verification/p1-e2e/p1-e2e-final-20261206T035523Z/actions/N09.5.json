@@ -1,0 +1,10 @@
+{
+  "id": "N09.5",
+  "label": "Issues/浏览器视觉走查（P2/人工）",
+  "result": "SKIP",
+  "reason": "Issues/举报/通知属 P2（P1 不做）；Web 视觉走查（1440/390/320、明暗、中英）需人工/前端测试",
+  "note": "",
+  "httpStatus": "200",
+  "method": "POST",
+  "path": "/api/works/wk_ldoo8gmrnfgjjnlg2he0/likes"
+}

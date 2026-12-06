@@ -1,0 +1,10 @@
+{
+  "id": "N04.4",
+  "label": "管理员直接下架 → 410/404 → 恢复",
+  "result": "PASS",
+  "reason": "",
+  "note": "直接下架/恢复、公开面 410/404、固定版工作级优先、owner 无票据均符合",
+  "httpStatus": "200",
+  "method": "GET",
+  "path": "/api/works/wk_ldoo8gmrnfgjjnlg2he0"
+}

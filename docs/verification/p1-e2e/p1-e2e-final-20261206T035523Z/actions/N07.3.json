@@ -1,0 +1,10 @@
+{
+  "id": "N07.3",
+  "label": "混合包 → bundle",
+  "result": "PASS",
+  "reason": "",
+  "note": "kind=bundle docSubtype=null confidence=low",
+  "httpStatus": "201",
+  "method": "POST",
+  "path": "/api/works"
+}

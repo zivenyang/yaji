@@ -1,0 +1,10 @@
+{
+  "id": "N08.9",
+  "label": "Agent MCP 归档→收藏→统计",
+  "result": "PASS",
+  "reason": "",
+  "note": "Agent archive/unarchive/bookmark/stats 全通过；作品已清理",
+  "httpStatus": "200",
+  "method": "DELETE",
+  "path": "/api/works/wk_ao61u5nmrd32olgc5l40"
+}

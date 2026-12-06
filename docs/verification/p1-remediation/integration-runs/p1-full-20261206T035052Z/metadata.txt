@@ -1,0 +1,13 @@
+runId=p1-full-20261206T035052Z
+isolation=1
+gitCommit=6c534fb25c9bfbdf2a0bb8c81124c6c16c0cf37b
+gitBranch=main
+project=yaji-it-f4fda5d0
+network=yaji-it-f4fda5d0-net
+dbName=yaji_it_f4fda5d0
+bucket=yaji-it-f4fda5d0
+anonVolumes=8243b361dc33a7e15da65e69d4e06155355272d1883cee54a0f3a83b38999bf7 40959ecbbd19793b15b0b83e9d9e7caf1c85a006f79bd519885ddd7d3fa39a3f
+pgPort=59966
+rustfsPort=59967
+testExit=0
+cleanupFailures=0

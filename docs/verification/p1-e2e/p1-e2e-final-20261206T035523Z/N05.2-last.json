@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "invalid",
+    "message": "收藏是作品级关系，不再接受 versionId",
+    "details": {},
+    "operationId": "op_sgco9rok1l2ir3vefm00"
+  }
+}
