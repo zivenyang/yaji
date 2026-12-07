@@ -17,7 +17,7 @@ import { Separator } from '@/components/ui/separator'
 import { Textarea } from '@/components/ui/textarea'
 import { api, ApiError } from '@/lib/api'
 import { localizeApiErrorMessage } from '@/lib/api-errors'
-import { canEditWorkTags, canForkVersion, canViewWorkInstalls, canViewWorkViews, hasPrereleaseAhead, selectFixedVersion, workVersionChannel } from '@/lib/api-mapping'
+import { canEditWorkTags, canForkVersion, canViewWorkInstalls, hasPrereleaseAhead, selectFixedVersion, workVersionChannel } from '@/lib/api-mapping'
 import { shouldOfferEmptyVersionBookmark, shouldOfferReport, showsIssuesEntry } from '@/lib/work-actions'
 import type { VersionSummary, VersionView, WorkCard } from '@/lib/api-types'
 import { useAuth } from '@/lib/auth'
@@ -30,6 +30,7 @@ import {
   validateWorkTagsText, versionStatusText, workTypeLabel,
 } from '@/lib/labels'
 import { fixedPackageRef } from '@/lib/package-ref'
+import { handoffActionLabel, handoffActionText, handoffKind, promptFileForVersion, type HandoffHarness } from '@/lib/handoff'
 import { useAction, useApiQuery } from '@/lib/use-api'
 import { canOpenImmersivePreview, mainDocumentPath } from '@/lib/version-file'
 import { cn } from '@/lib/utils'
@@ -354,19 +355,18 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
   const [message, setMessage] = useState('')
   const forkable = canForkVersion(work, version, user)
   const forkVisible = work.visibility === 'public' && work.allowFork && version.status === 'published' && (!user || work.capabilities.canFork)
-  const promptFile = version.files.find(file => file.path === 'prompt.txt' || file.path === 'prompt.md' || file.path.endsWith('/prompt.txt') || file.path.endsWith('/prompt.md'))
-  const handoff = work.kind === 'skill' || work.kind === 'plugin' || work.kind === 'mcp'
+  const promptFile = promptFileForVersion(version)
+  const handoff = handoffKind(work) !== null
   const link = router.buildLocation({ to: '/works/$workId', params: { workId: work.id }, search: { version: version.id } }).href
   const fixedLink = new URL(link, window.location.origin).href
-  const primary = work.kind === 'mcp' ? t('detail.action.handoff.mcp') : work.kind === 'plugin' ? t('detail.action.handoff.plugin') : work.kind === 'skill' ? t('detail.action.handoff.skill') : promptFile ? t('detail.action.copyPrompt') : undefined
+  const primary = handoff ? handoffActionLabel(t, work) : promptFile ? t('detail.action.copyPrompt') : undefined
   const PrimaryIcon = handoff ? Terminal : Copy
   const collection = work.kind === 'doc' && work.docSubtype === 'collection'
   const bundle = work.kind === 'bundle'
-  // §6.4/§8：关闭公开安装量后仅 owner/admin 看到真实值；浏览量仅 owner/admin。
+  // §6.4/§8：关闭公开安装量后仅 owner/admin 看到真实值；浏览量是公开聚合值。
   const installsVisible = canViewWorkInstalls(work, user)
-  const viewsVisible = canViewWorkViews(work, user)
   const installsText = installsVisible && work.stats.installs !== null ? t('detail.stats.installs', { count: work.stats.installs }) : null
-  const viewsText = viewsVisible && work.stats.views !== null ? t('detail.stats.views', { count: work.stats.views }) : null
+  const viewsText = work.stats.views !== null ? t('detail.stats.views', { count: work.stats.views }) : null
   const statsText = [installsText, viewsText].filter(Boolean).join(' · ')
 
   function authenticated(run: () => void) {
@@ -614,15 +614,10 @@ function PromptDialog({ work, version, filePath, onClose }: { work: WorkCard; ve
 
 function Acquire({ work, version, fixedLink, onClose }: { work: WorkCard; version: VersionView; fixedLink: string; onClose: () => void }) {
   const { t } = useI18n()
-  const [harness, setHarness] = useState<'Claude Code' | 'Codex CLI'>('Claude Code')
-  const verb = work.kind === 'mcp' ? t('detail.acquire.verb.connect') : work.kind === 'plugin' ? t('detail.acquire.verb.get') : t('detail.acquire.verb.install')
-  const guidance = work.kind === 'plugin'
-    ? t('detail.acquire.guidance.plugin')
-    : work.kind === 'mcp'
-      ? t('detail.acquire.guidance.mcp')
-      : t('detail.acquire.guidance.skill')
-  const reference = work.packageName ? fixedPackageRef(work.packageName, version) : fixedLink
-  const text = `${t('detail.acquire.prompt', { guidance })}\n${JSON.stringify({ action: work.kind === 'mcp' ? 'connect' : work.kind === 'plugin' ? 'get' : 'install', harness, versionId: version.id, reference, link: fixedLink }, null, 2)}`
+  const [harness, setHarness] = useState<HandoffHarness>('Claude Code')
+  const kind = handoffKind(work)
+  const verb = kind === 'mcp' ? t('detail.acquire.verb.connect') : kind === 'plugin' ? t('detail.acquire.verb.get') : t('detail.acquire.verb.install')
+  const text = handoffActionText(t, work, version, fixedLink, harness)
   return <Dialog open onOpenChange={open => { if (!open) onClose() }}><DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
     <DialogHeader><DialogTitle>{t('detail.acquire.title', { verb })}</DialogTitle><DialogDescription>{t('detail.acquire.description', { title: work.title, version: version.id })}</DialogDescription></DialogHeader>
     {version.prerelease ? <Note title={t('common.prerelease')}>{t('detail.prereleaseWarning', { version: version.semver })}</Note> : null}

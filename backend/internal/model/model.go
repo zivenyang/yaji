@@ -540,7 +540,17 @@ type LatestVersionView struct {
 	Prerelease bool   `json:"prerelease"`
 }
 
-// WorkStatsView 是作品卡统计。views 仅所有者/管理员可见，公开接口省略该字段。
+// VersionPreviewPlan 是发布时生成的只读预览清单，不随版本 select * 一起读取。
+type VersionPreviewPlan struct {
+	VersionID  string          `db:"version_id"`
+	Schema     int             `db:"schema"`
+	Status     string          `db:"status"`
+	Plan       json.RawMessage `db:"plan"`
+	ComputedAt time.Time       `db:"computed_at"`
+	ComputedBy string          `db:"computed_by"`
+}
+
+// WorkStatsView 是作品卡统计。views 是公开聚合值，仍不含个体访客字段。
 type WorkStatsView struct {
 	Views     *int64 `json:"views"`
 	Installs  int64  `json:"installs"`
@@ -770,6 +780,8 @@ type DownloadTicketView struct {
 type PreviewTicketView struct {
 	URL       string    `json:"url"`
 	ExpiresAt time.Time `json:"expiresAt"`
+	// Mode is host or path; the iframe sandbox must allow-same-origin only in host mode.
+	Mode string `json:"mode"`
 }
 
 // BookmarkView 是作品级收藏项：收藏跟随作品，不锁定版本；

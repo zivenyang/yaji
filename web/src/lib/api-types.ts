@@ -195,7 +195,7 @@ export type LatestVersionRef = {
 }
 
 export type WorkStats = {
-  /** 只对 owner/管理员返回；公开接口为 null。 */
+  /** 公开聚合浏览量；历史响应可能为 null，调用方按可选值处理。 */
   views: number | null
   /** showInstallCount=false 且非 owner 时为 null。 */
   installs: number | null
@@ -212,6 +212,7 @@ export type WorkStatsResponse = {
   /** showInstallCount=false 且非 owner/admin 时为 null；调用方不得把 null 显示成 0。 */
   installs: number | null
   views: number | null
+  comments: number
   installCountVisible: boolean
 }
 
@@ -508,7 +509,7 @@ export type PublishVersionResult = {
   latestVersionId: string | null
 }
 
-export type PreviewTicket = { url: string; expiresAt: string | null }
+export type PreviewTicket = { url: string; expiresAt: string | null; mode: 'host' | 'path' }
 export type LikeResult = { liked: boolean; count: number }
 export type FollowResult = { followed: boolean; followers: number }
 

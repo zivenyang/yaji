@@ -6,7 +6,7 @@
 ## 0. 运行拓扑与配置
 
 - Web/API 同源 `/api`；独立预览站 `YAJI_PREVIEW_BASE_URL`（不同 origin，ticket 能力 URL）；Registry 只读 `/api/registry`；独立只读镜像 `yaji-mirror`（`YAJI_MIRROR_MODE=proxy|sync`，见 §4.1）。
-- 关键配置：`YAJI_MODE=intranet|public`、`YAJI_PUBLISH_REVIEW=auto|manual`、`YAJI_TAKEDOWN_PUBLIC_STATUS=410|404`、`YAJI_PREVIEW_ENABLED`、`YAJI_PUBLIC_ORIGIN`、`YAJI_MIRROR_STATUS_URL`（源站后台镜像健康探测，可选）、S3/DB/session secret。
+- 关键配置：`YAJI_MODE=intranet|public`、`YAJI_PUBLISH_REVIEW=auto|manual`、`YAJI_TAKEDOWN_PUBLIC_STATUS=410|404`、`YAJI_PREVIEW_ENABLED`、`YAJI_PREVIEW_HOST_MODE=path|host|auto`、`YAJI_PREVIEW_WILDCARD_HOST`、`YAJI_PUBLIC_ORIGIN`、`YAJI_MIRROR_STATUS_URL`（源站后台镜像健康探测，可选）、S3/DB/session secret。
 - 实例信息：`GET /api/auth/session` 返回 `instance{id,mode,registrationEnabled,ldapEnabled,oidcEnabled,previewEnabled,publishReview}`；健康检查 `GET /healthz` 额外返回 `analytics{enabled,status,lastAggregatedDay,lastRunAt}`（只含聚合摘要，不含个体数据/错误详情）。
 
 ## 1. 通用约定
@@ -62,7 +62,7 @@
 | POST/DELETE | `/api/users/{userId}/follow` | 关注/取关 |
 | GET | `/api/me/following` | 关注流 |
 | GET | `/api/users/{userId}`、`/api/users/{userId}/works`、`/api/me/works` | 用户页/作品列表（私有作品仅本人/授权） |
-| GET | `/api/works/{workId}/stats` | `{likes,bookmarks,forks,installs,views,installCountVisible}`；views 仅 owner/admin |
+| GET | `/api/works/{workId}/stats` | `{likes,bookmarks,forks,comments,installs,views,installCountVisible}`；views 为公开聚合，installs 可按作者开关裁剪 |
 | GET | `/api/works/{workId}/moderation` | 作者摘要（公开理由、状态、申诉）；管理员额外内部理由；匿名 404；private,no-store |
 | POST | `/api/works/{workId}/appeals` | 作者申诉（下架后 30 天内） |
 | GET | `/api/me/appeals` | 我的申诉 |
@@ -87,7 +87,7 @@
 | POST | `/api/works/{workId}/versions/{versionId}/withdraw` | 撤回；从 default/latest 移除；撤回后所有票/预览失效 |
 | GET | `/api/works/{workId}/versions/{versionId}/files` / `.../file?path=` | 文件清单按版本元数据可读资格；单文件正文另过分发授权，含 `allowDownload` |
 | POST | `/api/works/{workId}/versions/{versionId}/download-ticket` | 签发下载票据；`403 download_disabled` 等按分发授权 |
-| POST | `/api/works/{workId}/versions/{versionId}/preview-ticket` | 签发预览票据（独立 origin）；`private,no-store` |
+| POST | `/api/works/{workId}/versions/{versionId}/preview-ticket` | 签发预览票据 `{url,expiresAt,mode:host|path}`（独立 origin）；`private,no-store` |
 | POST | `/api/works/{workId}/versions/{versionId}/evidence` | 记录真实执行结果（Agent 证据；不构成平台验证） |
 | POST | `/api/works/{workId}/versions/{versionId}/fork` | Fork 单版为私有独立作品 |
 | POST | `/api/works/{workId}/git-import` | Git 导入（sourceType=git）；同版本管线 |
@@ -141,7 +141,7 @@
 作品标题若以 `= + - @`、制表符或回车开头，CSV 单元格前置 `'` 防止电子表格公式注入；其余列保持固定顺序。
 `Content-Type: text/csv; charset=utf-8`、`Content-Disposition: attachment; filename="yaji-analytics-<range>.csv"`；UTF-8 无 BOM；按 work_id、day 升序；全范围零填充；空数据仅表头。
 
-**公开安装量：** `GET /api/works/{workId}/stats` 的 `installs` 在 `showInstallCount=false` 且非 owner/admin 时为 `null`；WorkCard `stats.installs` 同步裁剪；浏览量绝不公开。安装量文案「安装量（下载完成）」。
+**公开统计：** `GET /api/works/{workId}/stats` 的 `views` 为公开聚合值；`comments` 为当前 viewer 可见 Issue 下的未删除评论数（匿名只计 public surface）；`installs` 在 `showInstallCount=false` 且非 owner/admin 时为 `null`；WorkCard `stats.views` 不再裁剪、`stats.installs` 同步裁剪。安装量文案「安装量（下载完成）」。
 
 **错误：** 匿名 401 `unauthorized`（不先查作品，避免存在性差异）；Cookie 非 owner 对公开作品 403 `forbidden`，private/不存在均 404 `not_found`（同一 body）；Bearer 缺 `yaji:read` 403 `insufficient_scope`；invalid range 400 `invalid_range`；管理员读取从未公开 private 作品 404。
 
@@ -297,7 +297,7 @@ P3 新增（scope `yaji:read`）：`yaji_get_account_analytics`（range 可选�
 - 字段：`recommendedVersionId`、`visibleVersionId`、`packageSha256`、`packageFilename`、`packageContentType`、`storagePrefix`、收藏 `versionId`、`feedbackSubmitted`、旧 approval `202` 首次公开语义。
 - 路由/协议：`/api/transfers/downloads/by-id/{id}`、quality 反馈工作流、旧 feedback 举报兜底（提交/查询/我的/驳回）、旧 `feedback` 表、`/api/admin/quality`、旧 MCP 工具/别名、旧 `versions/<verId>/...` 运行时读取/回退。
 - 数据：quality feedback 行与 quality 专用列由迁移 `0012` 删除；P2 迁移 `0013` 把旧 report 行迁移为 `reports` 后删除 `feedback` 表；不双写、不兼容。
-- 未纳入当前版本：第三方统计 SDK、跨实例遥测、用户画像/广告归因、实时大屏、公开浏览量、本地时区、Redis/OLAP、break-glass、异步恶意扫描、邮件/短信/Webhook 通知、完整 Web/SPA 镜像、OIDC/LDAP 现场、生产 TLS/容量/多架构。P4 GA 收口范围与残余风险见 `docs/compatibility-policy.md`、`docs/ga-checklist.md`。
+- 未纳入当前版本：第三方统计 SDK、跨实例遥测、用户画像/广告归因、实时大屏、本地时区、Redis/OLAP、break-glass、异步恶意扫描、邮件/短信/Webhook 通知、完整 Web/SPA 镜像、OIDC/LDAP 现场、生产 TLS/容量/多架构。公开聚合浏览量已按本次变更纳入。P4 GA 收口范围与残余风险见 `docs/compatibility-policy.md`、`docs/ga-checklist.md`。
 
 ## 11. 远程 MCP 候选变更（schema 2）
 

@@ -19,6 +19,7 @@ import (
 	"yaji/internal/legaldoc"
 	"yaji/internal/model"
 	"yaji/internal/pkgmanifest"
+	"yaji/internal/previewplan"
 	"yaji/internal/registry"
 	"yaji/internal/secretscan"
 	"yaji/internal/typedetect"
@@ -418,4 +419,38 @@ func persistVersionScan(ctx context.Context, tx pgx.Tx, version *model.WorkVersi
 	_, err := tx.Exec(ctx, `update work_versions set scan_state=$2, scan_findings=$3, scanned_at=now() where id=$1`,
 		version.ID, state, findings)
 	return err
+}
+
+// persistVersionPreviewPlan derives a deterministic plan from the immutable
+// file manifest and writes it in the same transaction as the version row.
+// Failure keeps the version and plan consistent (both roll back).
+func persistVersionPreviewPlan(ctx context.Context, tx pgx.Tx, kind string, version *model.WorkVersion) error {
+	if version == nil {
+		return nil
+	}
+	plan := previewplan.Analyze(kind, version.Files, version.PreviewEntry)
+	data, err := json.Marshal(plan)
+	if err != nil {
+		return err
+	}
+	status := "ready"
+	switch {
+	case plan.Kind == "unsupported":
+		status = "unsupported"
+	case len(plan.Warnings) > 0:
+		status = "partial"
+	}
+	_, err = tx.Exec(ctx, `insert into version_preview_plans(version_id,schema,status,plan,computed_at,computed_by)
+		values($1,$2,$3,$4,now(),'pipeline')
+		on conflict (version_id) do update set schema=excluded.schema,status=excluded.status,plan=excluded.plan,
+			computed_at=now(),computed_by='pipeline'`,
+		version.ID, plan.Schema, status, data)
+	return err
+}
+
+func workKind(work *model.Work) string {
+	if work == nil || work.Kind == nil {
+		return ""
+	}
+	return *work.Kind
 }

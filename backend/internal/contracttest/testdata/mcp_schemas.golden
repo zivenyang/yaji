@@ -37,7 +37,7 @@ yaji_get_version scope=yaji:read readonly=true desc=9c4a5eee23120c25 schema=e99a
 yaji_get_work scope=yaji:read readonly=true desc=374a4391d8d4f1bc schema=324070598f2fdee7
 yaji_get_work_analytics scope=yaji:read readonly=true desc=10f585491d0ff823 schema=5d7501c5994608d5
 yaji_get_work_moderation scope=yaji:read readonly=true desc=3940b7995faaf25a schema=0b951528b12e9f81
-yaji_get_work_stats scope=yaji:read readonly=true desc=1959276eb8635326 schema=0b951528b12e9f81
+yaji_get_work_stats scope=yaji:read readonly=true desc=0c8635d5ca0d6b70 schema=0b951528b12e9f81
 yaji_import_git_version scope=yaji:publish readonly=false desc=0cc438efa8631c3b schema=6554a67fcb190b6a
 yaji_issue_upload_grant scope=yaji:publish readonly=false desc=34b9736e25f90e4e schema=172c5fa20b801f32
 yaji_like_work scope=yaji:social readonly=false desc=62a4f065a7a21e78 schema=51dd7ac0da48fb47

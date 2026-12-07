@@ -11,7 +11,7 @@ package api_test
 //   - 下架/申诉/恢复/单版隔离与审计
 //   - 作品级收藏随版本/可见性变化保留
 //   - 包标识拼音 slug、同 owner 重名 -2、首次发布后锁定、availability
-//   - 事件采集去重与 owner 排除、公开 stats 不泄露 views
+//   - 事件采集去重与 owner 排除、公开 stats 返回聚合 views
 //
 // 本文件用 p1 前缀的自定义 helper，避免与 integration_test.go 的既有 helper 冲突；
 // 依赖：YAJI_TEST_DATABASE_URL / YAJI_TEST_S3_ENDPOINT（缺失时整体跳过，不冒充通过）。
@@ -894,7 +894,7 @@ func TestP1AnalyticsDedupAndOwnerExclusion(t *testing.T) {
 	if got := p1StatsViews(t, owner, workID); got != afterFirst {
 		t.Fatalf("30 分钟内重复浏览被重复计数：%v → %v", afterFirst, got)
 	}
-	// 公开 stats 不泄露 views。
+	// 公开 stats 返回聚合 views（不含个体访客字段）。
 	status, publicStats, _ := anon.json(http.MethodGet, "/api/works/"+workID+"/stats", nil, nil)
 	if status != http.StatusOK {
 		t.Fatalf("公开 stats 失败: %d %+v", status, publicStats)
@@ -903,8 +903,8 @@ func TestP1AnalyticsDedupAndOwnerExclusion(t *testing.T) {
 	if stats == nil {
 		stats = publicStats
 	}
-	if v, ok := stats["views"]; ok && v != nil {
-		t.Fatalf("公开 stats.views 应为 null，实际 %v", v)
+	if v, ok := stats["views"].(float64); !ok || v < 0 {
+		t.Fatalf("公开 stats.views 应为聚合数字，实际 %v", stats["views"])
 	}
 	// 事件表确实有 work.view 且没有原始 IP/UA 列。
 	var events int

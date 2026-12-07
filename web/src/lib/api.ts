@@ -540,7 +540,7 @@ class ApiClient {
     return mapLicenseOptions(await this.request<unknown>('/api/licenses'))
   }
 
-  /** 公开聚合统计；views 仅 owner/管理员可见，installs 受 showInstallCount 控制。 */
+  /** 公开聚合统计；views 公开，installs 受 showInstallCount 控制。 */
   async workStats(workId: string): Promise<WorkStatsResponse> {
     return mapWorkStatsResponse(await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/stats`))
   }

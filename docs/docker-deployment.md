@@ -91,7 +91,7 @@ make docker-smoke     # 容器栈验收：HTTP/MCP/预览，失败非零
 - app 调试直连（仅本机）：<http://127.0.0.1:18088>
 - 健康检查：`curl -fsS http://localhost:18080/healthz`、`curl -fsS http://127.0.0.1:18081/healthz`
 
-注意：默认 `YAJI_DOCKER_PUBLIC_ORIGIN=http://localhost:18080`。预览 CSP 对回环地址会自动同时允许 `localhost` 与 `127.0.0.1` 的同端口，因此本地用两者打开都能嵌入预览；OAuth issuer / Cookie 始终以 `YAJI_DOCKER_PUBLIC_ORIGIN` 为 canonical origin，建议固定使用 `localhost:18080`。用 `http://127.0.0.1:18080` 打开授权页会自动 308 到 canonical origin；携带的 `resource` 若是同 scheme/端口的 loopback 别名也会归一为 canonical resource，不再返回不直观的 `400 invalid_target`。端口/scheme 与 canonical origin 不一致（例如 `127.0.0.1:18081`、`https://127.0.0.1:18080`）仍会被拒绝，错误信息会给出应使用的 canonical origin。预览站默认 origin 是 `http://127.0.0.1:18081`。生产域名需要额外 origin 时设置 `YAJI_PREVIEW_FRAME_ANCESTORS`（空格/逗号分隔），并使用与真实访问地址一致的主站 origin。需要 8080/8081 时同时覆盖四个变量（见第 5 节），不要让端口与 origin 不一致。
+注意：默认 `YAJI_DOCKER_PUBLIC_ORIGIN=http://localhost:18080`。预览 CSP 对回环地址会自动同时允许 `localhost` 与 `127.0.0.1` 的同端口，因此本地用两者打开都能嵌入预览；OAuth issuer / Cookie 始终以 `YAJI_DOCKER_PUBLIC_ORIGIN` 为 canonical origin，建议固定使用 `localhost:18080`。用 `http://127.0.0.1:18080` 打开授权页会自动 308 到 canonical origin；携带的 `resource` 若是同 scheme/端口的 loopback 别名也会归一为 canonical resource，不再返回不直观的 `400 invalid_target`。端口/scheme 与 canonical origin 不一致（例如 `127.0.0.1:18081`、`https://127.0.0.1:18080`）仍会被拒绝，错误信息会给出应使用的 canonical origin。预览站默认 origin 是 `http://127.0.0.1:18081`。默认预览 origin 模式是 path（`/pv/{ticket}/...`）；需要完整 SPA/history/storage 时用 host 模式：`YAJI_PREVIEW_HOST_MODE=host` + `YAJI_PREVIEW_WILDCARD_HOST=pv.example.com`，并准备 `*.pv.example.com` 泛解析 DNS 与泛域名 TLS 证书。生产域名需要额外 origin 时设置 `YAJI_PREVIEW_FRAME_ANCESTORS`（空格/逗号分隔），并使用与真实访问地址一致的主站 origin。需要 8080/8081 时同时覆盖四个变量（见第 5 节），不要让端口与 origin 不一致。
 
 只启动不重建：
 
@@ -142,7 +142,7 @@ make docker-smoke
 - `GET /api/auth/session` 经 nginx 返回 200（`instance.mode=intranet`）。
 - `linjian` 登录、`yaji_csrf` Cookie、`GET /api/me`、`/api/me/works` 与公开发现流的 seed 数据。
 - `POST /mcp` `initialize` 经 nginx 返回 200；未授权 `tools/list` 返回 401 + `WWW-Authenticate: resource_metadata=...`。
-- 预览站 `/healthz`；创建真实预览票据并访问票据 URL（CSP `sandbox allow-scripts` + `Cache-Control: no-store`）。
+- 预览站 `/healthz`；创建真实预览票据并访问票据 URL（path 模式 CSP `sandbox allow-scripts`；host 模式 `allow-scripts allow-same-origin`；均 `Cache-Control: no-store`）。
 - 本机有 Go 时额外运行 `backend/cmd/yaji-smoke` 完整 32 项（`YAJI_SMOKE_FULL=0` 可跳过）。
 
 任一项失败脚本返回非零；`yaji-smoke` 默认清理临时账号/作品，审计记录保留，`-keep` 可保留现场（`make docker-smoke` 暂不透传参数，可直连运行）：

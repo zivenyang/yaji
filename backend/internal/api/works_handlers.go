@@ -1456,6 +1456,9 @@ func (s *Server) handleCreateVersion(w http.ResponseWriter, r *http.Request) {
 			version.CreatedAt); ierr != nil {
 			return ierr
 		}
+		if perr := persistVersionPreviewPlan(r.Context(), tx, prepared.Kind, &version); perr != nil {
+			return perr
+		}
 		// P1-04：同步凭据扫描结果与版本同事务落库，失败回滚。
 		if serr := persistVersionScan(r.Context(), tx, &version); serr != nil {
 			return serr
@@ -2135,6 +2138,9 @@ func (s *Server) handleForkVersion(w http.ResponseWriter, r *http.Request) {
 			manifest, nullableJSON(newVersion.TaskSpec), newVersion.CreatedAt, newVersion.PublishedAt)
 		if err != nil {
 			return err
+		}
+		if perr := persistVersionPreviewPlan(r.Context(), tx, workKind(&newWork), &newVersion); perr != nil {
+			return perr
 		}
 		// 新版本写入内容寻址 blobs 并回填 dist_*/manifest_sha256，再重算指针。
 		svc := registry.New(s.Cfg, s.Store, s.Blob)

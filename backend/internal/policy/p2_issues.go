@@ -107,6 +107,12 @@ func WorkFactsForIssues(base WorkFacts, enabled bool, visibility string) WorkFac
 	return base
 }
 
+// IssuesPublicSurface 报告作品是否允许匿名/普通读者看到 public Issues 的公开面。
+// 统计等只读聚合必须复用同一判定，不在 handler 内直接比较 visibility。
+func IssuesPublicSurface(workVisibility string, enabled bool, issuesVisibility string) bool {
+	return enabled && workVisibility == "public" && normalizeIssuesVisibility(issuesVisibility) == IssuesVisibilityPublic
+}
+
 func normalizeIssuesVisibility(visibility string) string {
 	if visibility == IssuesVisibilityPublic {
 		return IssuesVisibilityPublic

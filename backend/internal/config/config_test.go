@@ -453,3 +453,57 @@ func TestRateLimitOAuthConfig(t *testing.T) {
 		t.Fatal("负 OAuth 限流值应被拒绝")
 	}
 }
+
+func TestPreviewHostModeDefaultsAndOverrides(t *testing.T) {
+	cfg, err := fromGetter(p1TestGetter(nil))
+	if err != nil {
+		t.Fatalf("default: %v", err)
+	}
+	if cfg.PreviewMode() != "path" || cfg.PreviewOriginScheme() != "http" {
+		t.Fatalf("默认应为 path/http：mode=%s scheme=%s", cfg.PreviewMode(), cfg.PreviewOriginScheme())
+	}
+
+	cfg, err = fromGetter(p1TestGetter(map[string]string{
+		"YAJI_PREVIEW_HOST_MODE":     "host",
+		"YAJI_PREVIEW_WILDCARD_HOST": "pv.example.com",
+		"YAJI_PREVIEW_BASE_URL":      "https://preview.example.com",
+	}))
+	if err != nil {
+		t.Fatalf("host: %v", err)
+	}
+	if cfg.PreviewMode() != "host" || cfg.PreviewOriginScheme() != "https" || cfg.PreviewWildcardHost != "pv.example.com" || cfg.PreviewHostPort() != "" {
+		t.Fatalf("host 配置错误：%+v", cfg)
+	}
+
+	cfg, err = fromGetter(p1TestGetter(map[string]string{
+		"YAJI_PREVIEW_HOST_MODE":     "auto",
+		"YAJI_PREVIEW_WILDCARD_HOST": "pv.example.com.",
+	}))
+	if err != nil {
+		t.Fatalf("auto with wildcard: %v", err)
+	}
+	if cfg.PreviewMode() != "host" || cfg.PreviewWildcardHost != "pv.example.com" {
+		t.Fatalf("auto+wildcard 应选择 host 并规范化：%+v", cfg)
+	}
+
+	cfg, err = fromGetter(p1TestGetter(map[string]string{"YAJI_PREVIEW_HOST_MODE": "auto"}))
+	if err != nil {
+		t.Fatalf("auto without wildcard: %v", err)
+	}
+	if cfg.PreviewMode() != "path" {
+		t.Fatalf("auto 未配置通配域应回退 path：%s", cfg.PreviewMode())
+	}
+}
+
+func TestPreviewHostModeRejectsInvalidConfiguration(t *testing.T) {
+	for _, override := range []map[string]string{
+		{"YAJI_PREVIEW_HOST_MODE": "wildcard"},
+		{"YAJI_PREVIEW_HOST_MODE": "host"},
+		{"YAJI_PREVIEW_HOST_MODE": "host", "YAJI_PREVIEW_WILDCARD_HOST": "https://pv.example.com"},
+		{"YAJI_PREVIEW_HOST_MODE": "host", "YAJI_PREVIEW_WILDCARD_HOST": "pv.example.com:8443"},
+	} {
+		if _, err := fromGetter(p1TestGetter(override)); err == nil {
+			t.Errorf("非法预览 origin 配置应被拒绝：%v", override)
+		}
+	}
+}

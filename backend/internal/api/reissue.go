@@ -259,6 +259,9 @@ func (s *Server) handleReissueVersion(w http.ResponseWriter, r *http.Request) {
 			newVersion.DistSHA256, newVersion.DistSize, newVersion.ManifestSHA256, newVersion.DistFormat, newVersion.CreatedAt); err != nil {
 			return err
 		}
+		if perr := persistVersionPreviewPlan(r.Context(), tx, workKind(work), newVersion); perr != nil {
+			return perr
+		}
 		// 复用旧版本的 tarball/文件对象，只写新 manifest；引用计数由 Blobs 统一累加。
 		blobs := registry.NewBlobs(s.Blob, s.Store)
 		if _, err := blobs.PutManifest(r.Context(), tx, regen.ManifestJSON); err != nil {

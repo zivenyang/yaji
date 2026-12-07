@@ -266,7 +266,7 @@ test('gitImport posts the constrained Git snapshot request', async () => {
 test('licenses, work stats and registry file text use the real read-only routes', async () => {
   const stub = installFetch(async call => {
     if (call.url === '/api/licenses') return jsonResponse({ licenses: [{ id: 'MIT', name: 'MIT License', url: 'https://spdx.org/licenses/MIT.html', hasText: true }] })
-    if (call.url === '/api/works/wk_1/stats') return jsonResponse({ likes: 1, bookmarks: 1, forks: 0, installs: 0, views: null, installCountVisible: true })
+    if (call.url === '/api/works/wk_1/stats') return jsonResponse({ likes: 1, bookmarks: 1, forks: 0, installs: 0, views: null, comments: 4, installCountVisible: true })
     if (call.url === '/api/registry/packages/linjian/weekly-notes/1.2.0/files/SKILL.md') return new Response('# Skill', { status: 200, headers: { 'content-type': 'text/markdown' } })
     return jsonResponse({})
   })
@@ -274,7 +274,7 @@ test('licenses, work stats and registry file text use the real read-only routes'
     const licenses = await api.licenses()
     assert.deepEqual(licenses, [{ id: 'MIT', name: 'MIT License', url: 'https://spdx.org/licenses/MIT.html', hasText: true }])
     const stats = await api.workStats('wk_1')
-    assert.deepEqual(stats, { likes: 1, bookmarks: 1, forks: 0, installs: 0, views: null, installCountVisible: true })
+    assert.deepEqual(stats, { likes: 1, bookmarks: 1, forks: 0, installs: 0, views: null, comments: 4, installCountVisible: true })
     const text = await api.registryFile('@linjian/weekly-notes', 'v1.2.0', 'SKILL.md')
     assert.equal(text, '# Skill')
     assert.equal(stub.calls[2].url, '/api/registry/packages/linjian/weekly-notes/1.2.0/files/SKILL.md')

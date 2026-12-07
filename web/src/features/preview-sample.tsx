@@ -2,6 +2,7 @@ import { getRouteApi, Link } from '@tanstack/react-router'
 import { ExternalLink, RefreshCw } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { ErrorBlock, LoadingBlock } from '@/components/async-state'
+import { MarkdownView } from '@/components/markdown-view'
 import { NoResults } from '@/components/review-ui'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -70,7 +71,7 @@ function usePreviewTicket(work: WorkCard, version: VersionView) {
   return useApiQuery<PreviewTicket>(['preview-ticket', work.id, version.id, user?.id ?? 'guest'], () => api.previewTicket(work.id, version.id))
 }
 
-function TicketFrame({ work, version }: { work: WorkCard; version: VersionView }) {
+export function TicketFrame({ work, version }: { work: WorkCard; version: VersionView }) {
   const { t } = useI18n()
   const ticket = usePreviewTicket(work, version)
   if (ticket.loading) return <div className="grid size-full place-items-center p-4"><LoadingBlock label={t('preview.ticket.loading')} /></div>
@@ -79,7 +80,7 @@ function TicketFrame({ work, version }: { work: WorkCard; version: VersionView }
   return <iframe
     title={t('preview.frameTitle', { title: work.title })}
     className="size-full border-0 bg-background"
-    sandbox="allow-scripts"
+    sandbox={ticket.data.mode === 'host' ? 'allow-scripts allow-same-origin' : 'allow-scripts'}
     referrerPolicy="no-referrer"
     src={ticket.data.url}
   />
@@ -98,7 +99,7 @@ function ImmersiveTicketFrame({ work, version }: { work: WorkCard; version: Vers
   return <iframe
     title={t('preview.frameTitle', { title: work.title })}
     className="fixed inset-0 size-full border-0 bg-background"
-    sandbox="allow-scripts"
+    sandbox={ticket.data.mode === 'host' ? 'allow-scripts allow-same-origin' : 'allow-scripts'}
     referrerPolicy="no-referrer"
     src={ticket.data.url}
   />
@@ -122,7 +123,7 @@ function PreviewFrame({ work, version, children }: { work: WorkCard; version: Ve
   </div>
 }
 
-function FileEntryPreview({ work, version }: { work: WorkCard; version: VersionView }) {
+export function FileEntryPreview({ work, version }: { work: WorkCard; version: VersionView }) {
   const { t } = useI18n()
   const entryPath = pickFileEntry(version)
   const query = useApiQuery(['file-preview', work.id, version.id, entryPath], () => readVersionFileText(work, version, entryPath))
@@ -132,7 +133,7 @@ function FileEntryPreview({ work, version }: { work: WorkCard; version: VersionV
   return <pre tabIndex={0} aria-label={t('preview.file.aria')} className="size-full overflow-auto bg-muted p-4 text-sm whitespace-pre-wrap wrap-anywhere"><code>{query.data || t('files.emptyFile')}</code></pre>
 }
 
-function DocumentPreview({ work, version, entryPath }: { work: WorkCard; version: VersionView; entryPath: string }) {
+export function DocumentPreview({ work, version, entryPath }: { work: WorkCard; version: VersionView; entryPath: string }) {
   const { t } = useI18n()
   const query = useApiQuery(['document-preview', work.id, version.id, entryPath], () => readVersionFileText(work, version, entryPath))
   if (!entryPath) return <p className="text-sm text-muted-foreground">{t('preview.doc.noEntry')}</p>
@@ -140,13 +141,8 @@ function DocumentPreview({ work, version, entryPath }: { work: WorkCard; version
   if (query.error) return <ErrorBlock error={query.error} title={t('preview.doc.failed')} onRetry={query.reload} />
   const text = query.data ?? ''
   if (!text) return <p className="text-sm text-muted-foreground">{t('preview.doc.empty')}</p>
-  return <article aria-label={t('preview.doc.aria')} className="grid min-w-0 gap-3 text-sm leading-relaxed wrap-anywhere">
-    {text.split(/\n\n+/).map((block, index) => block.startsWith('# ') ? <h2 key={index} className="text-lg font-semibold">{block.slice(2)}</h2>
-      : block.startsWith('## ') ? <h3 key={index} className="font-semibold">{block.slice(3)}</h3>
-        : <p key={index} className="whitespace-pre-line">{block}</p>)}
-  </article>
+  return <article aria-label={t('preview.doc.aria')} className="min-w-0"><MarkdownView text={text} /></article>
 }
-
 function previewAspect(work: WorkCard) {
   if (work.kind === 'site') return 'aspect-[4/3] sm:aspect-video'
   if (work.kind === 'doc') return 'aspect-[4/5]'

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>雅集 · 预览弹窗 · 窄屏</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{display:grid;place-items:center;background:#d8d7d3;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif}
+  .device{width:406px;height:860px;padding:8px;border-radius:40px;background:#17171a;box-shadow:0 30px 80px rgb(0 0 0 / .34)}
+  .screen{width:390px;height:844px;overflow:hidden;border-radius:32px;background:#fff}
+  iframe{display:block;width:390px;height:844px;border:0}
+  @media (max-height: 880px){body{place-items:start center;padding:8px 0}}
+</style>
+</head>
+<body>
+  <div class="device"><div class="screen"><iframe src="index.html?static=1#site" title="窄屏预览"></iframe></div></div>
+</body>
+</html>

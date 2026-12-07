@@ -24,8 +24,8 @@ cd backend && YAJI_ARCH_STRICT_ROUTES=1 go test ./internal/architecture -count=1
 
 ## 1. 数据库迁移链（DB migration head）
 
-- **head：** `0021_version_draft_editable.sql`（version `21`；草稿元数据可编辑触发器）。
-- **文件数：** 21（0001–0021，从 0001 连续递增）。
+- **head：** `0022_version_preview_plans.sql`（version `22`；版本预览计划）。
+- **文件数：** 22（0001–0022，从 0001 连续递增）。
 - **禁止重写 0001–0015**：contracttest 对每个迁移文件记录 SHA-256（`testdata/migrations.golden`）；任何字节改动都会失败。
 - 迁移执行：`db.Migrate`（advisory lock `77802131`，单文件事务，失败不写 `schema_migrations`）；P4 迁移器增强由 data-ops 负责。
 
@@ -52,6 +52,7 @@ cd backend && YAJI_ARCH_STRICT_ROUTES=1 go test ./internal/architecture -count=1
 | 0019 | `0019_notification_suppression.sql` |
 | 0020 | `0020_real_data_metadata.sql`（真实数据元数据/协议确认字段） |
 | 0021 | `0021_version_draft_editable.sql`（ready 草稿可改 semver/notes/previewEntry/manifest） |
+| 0022 | `0022_version_preview_plans.sql`（发布时生成只读预览计划与白名单） |
 
 ## 2. HTTP 路由（主站 + 预览 + 镜像）
 
@@ -557,6 +558,8 @@ YAJI_PREVIEW_ADDR
 YAJI_PREVIEW_BASE_URL
 YAJI_PREVIEW_ENABLED
 YAJI_PREVIEW_FRAME_ANCESTORS
+YAJI_PREVIEW_HOST_MODE
+YAJI_PREVIEW_WILDCARD_HOST
 ```
 
 ## 7. 审计与事件字段

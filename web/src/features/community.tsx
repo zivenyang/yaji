@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
-import { Archive, ArrowUpDown, Bookmark, ChevronDown, Download, Heart, Loader2, LockKeyhole, SlidersHorizontal, Tags, X } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Archive, ArrowUpDown, Bookmark, ChevronDown, Download, Heart, Loader2, LockKeyhole, Play, SlidersHorizontal, Tags, X } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { ErrorBlock, LoadingBlock } from '@/components/async-state'
 import { NoResults } from '@/components/review-ui'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -29,6 +29,7 @@ import { useApiQuery } from '@/lib/use-api'
 import { workEnvironmentLabel, workKindLabel } from '@/lib/labels'
 import { discoveryFeedItems, feedCardVersionSearch, filterSavedFeedItems, savedFeedItems, savedUnavailableMessageKey, type FeedItem } from '@/lib/saved-feed'
 import { collectWorkTags, usePublicTagOptions } from '@/lib/use-tags'
+import { usePreviewDialog } from './preview-dialog'
 
 export type BrowseSearch = {
   q?: string
@@ -699,7 +700,15 @@ function FollowingRailSkeleton() {
 export function FeedCard({ item, eager, onOpen }: { item: FeedItem; eager: boolean; onOpen: () => void }) {
   const { t } = useI18n()
   const { user } = useAuth()
+  const preview = usePreviewDialog()
   const { work, bookmark } = item
+  const canPreview = !!preview && work.previewAvailable && !!work.defaultVersionId && !(bookmark && !bookmark.readable)
+  function openCard(event: MouseEvent<HTMLAnchorElement>) {
+    onOpen()
+    if (!canPreview || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+    event.preventDefault()
+    preview?.openPreview(work.id, work.defaultVersionId ?? undefined)
+  }
   // showInstallCount=false 时公开面不显示安装量；owner/admin 仍看到真实值（不显示 0）。
   const installsVisible = canViewWorkInstalls(work, user)
   const versionSearch = feedCardVersionSearch()
@@ -726,17 +735,18 @@ export function FeedCard({ item, eager, onOpen }: { item: FeedItem; eager: boole
       params={{ workId: work.id }}
       search={versionSearch}
       state={state => ({ ...state, yajiFromFeed: true })}
-      onClick={onOpen}
+      onClick={openCard}
       aria-label={bookmark && !bookmark.readable
         ? t('browse.viewWorkUnavailable', { title: work.title, reason: t(unavailableKey ?? 'browse.saved.unavailable.generic') })
         : bookmark
           ? t('browse.saved.viewWork', { title: work.title })
-          : t('browse.viewWork', { title: work.title })}
+          : canPreview ? t('browse.previewWork', { title: work.title }) : t('browse.viewWork', { title: work.title })}
       className="absolute inset-0 z-0 rounded-[inherit] outline-none"
     />
     <div className="pointer-events-none relative z-0 flex h-full min-w-0 flex-col">
       <div className="relative">
         <WorkCover kind={work.kind} cover={work.cover} src={work.coverUrl} title={work.title} sampleText={work.kind === 'prompt' ? work.summary : undefined} eager={eager} />
+        {canPreview ? <span aria-hidden="true" className="pointer-events-none absolute right-2 bottom-2 z-10 inline-grid size-7 place-items-center rounded-full bg-foreground/70 text-background opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 max-sm:opacity-100"><Play className="size-3 fill-current" /></span> : null}
         {statusBadge || channelBadge ? <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex flex-wrap items-start justify-between gap-1">
           {statusBadge ? <Badge variant={statusBadge.variant} className="max-w-full truncate shadow-sm" aria-hidden="true">{statusBadge.label}</Badge> : null}
           {channelBadge ? <Badge variant={channelBadge.variant} className="max-w-full truncate bg-background/90 shadow-sm" aria-hidden="true">{channelBadge.label}</Badge> : null}

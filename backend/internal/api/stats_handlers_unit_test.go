@@ -16,13 +16,16 @@ func statsWork(showInstall bool) *model.Work {
 
 func TestWorkStatsVisibilityMatrix(t *testing.T) {
 	work := statsWork(true)
-	counts := workStatsCounts{Likes: 3, Bookmarks: 2, Forks: 1}
+	counts := workStatsCounts{Likes: 3, Bookmarks: 2, Forks: 1, Comments: 4}
 	guest := buildWorkStats(work, false, counts)
 	if guest.Installs == nil || *guest.Installs != 42 {
 		t.Fatalf("公开安装量应可见：%+v", guest)
 	}
-	if guest.Views != nil {
-		t.Fatalf("浏览量对非所有者应为 null")
+	if guest.Views == nil || *guest.Views != 7 {
+		t.Fatalf("浏览量应对公开访客可见：%+v", guest)
+	}
+	if guest.Comments != 4 {
+		t.Fatalf("讨论计数应返回：%+v", guest)
 	}
 	if !guest.InstallCountVisible {
 		t.Fatalf("installCountVisible 应为 true")
@@ -42,6 +45,18 @@ func TestWorkStatsVisibilityMatrix(t *testing.T) {
 	owner = buildWorkStats(privateWork, true, counts)
 	if owner.Installs == nil || *owner.Installs != 42 || !owner.InstallCountVisible {
 		t.Fatalf("所有者应仍可见安装量：%+v", owner)
+	}
+}
+
+func TestCommentCountScope(t *testing.T) {
+	if include, public := commentCountScope(false, true); include || !public {
+		t.Fatalf("公开作品/公开 Issues 应只计 public：include=%v public=%v", include, public)
+	}
+	if include, public := commentCountScope(true, true); !include || public {
+		t.Fatalf("owner/admin 应计所有可见 Issue：include=%v public=%v", include, public)
+	}
+	if include, public := commentCountScope(false, false); include || public {
+		t.Fatalf("内部/私有作品不应给公开访客计数：include=%v public=%v", include, public)
 	}
 }
 

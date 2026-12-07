@@ -145,8 +145,11 @@ func TestP3AnalyticsHTTPAndMCP(t *testing.T) {
 	}
 	workObj, _ := detail["work"].(map[string]any)
 	stats, _ := workObj["stats"].(map[string]any)
-	if stats == nil || stats["views"] != nil {
-		t.Fatalf("公开详情不得返回浏览量: %v", stats)
+	if stats == nil {
+		t.Fatalf("公开详情缺少 stats: %v", stats)
+	}
+	if _, ok := stats["views"].(float64); !ok {
+		t.Fatalf("公开详情应返回聚合浏览量: %v", stats)
 	}
 
 	// 公开安装量开关：关闭后公开 stats installs=null、WorkCard installs=0；owner 仍见真实值。
@@ -155,8 +158,11 @@ func TestP3AnalyticsHTTPAndMCP(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("匿名 stats 失败: %d", status)
 	}
-	if hiddenStats["installs"] != nil || hiddenStats["views"] != nil || hiddenStats["installCountVisible"] != false {
-		t.Fatalf("关闭公开安装量后匿名 stats 应隐藏: %+v", hiddenStats)
+	if hiddenStats["installs"] != nil || hiddenStats["installCountVisible"] != false {
+		t.Fatalf("关闭公开安装量后匿名 stats 应隐藏 installs: %+v", hiddenStats)
+	}
+	if _, ok := hiddenStats["views"].(float64); !ok {
+		t.Fatalf("浏览量公开后仍应返回匿名 views: %+v", hiddenStats)
 	}
 	status, ownerStats, _ := owner.json(http.MethodGet, "/api/works/"+publicWork+"/stats", nil, nil)
 	if status != http.StatusOK {

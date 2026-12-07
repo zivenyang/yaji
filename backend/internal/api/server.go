@@ -137,7 +137,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/works", s.handleListWorks)
 	m.HandleFunc("POST /api/works", s.handleCreateWork)
 	m.HandleFunc("GET /api/works/{workId}", s.handleGetWork)
-	// P1 统计：公开聚合计数，views 仅所有者/管理员（analytics 包负责采集）。
+	// P1 统计：公开聚合计数，views 为公开聚合（analytics 包负责采集与去重）。
 	m.HandleFunc("GET /api/works/{workId}/stats", s.handleWorkStats)
 	// P3 运营统计：owner/admin 聚合；CSV 导出；账户级看板。
 	m.HandleFunc("GET /api/me/analytics", s.handleMyAnalytics)

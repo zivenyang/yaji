@@ -47,7 +47,7 @@ func (s *Server) P1Tools() []mcp.Tool {
 			"versionOrTag": strSchema("latest|next|精确 SemVer（可带 v 前缀）"),
 		}, "owner", "slug", "versionOrTag")),
 		t("yaji_list_licenses", "列出服务端内置的 SPDX/CC 协议（id/name/url/hasText），离线数据，不返回协议正文。", auth.ScopeRead, objSchema(map[string]any{})),
-		t("yaji_get_work_stats", "读取作品公开聚合统计：likes/bookmarks/forks/installs/views/installCountVisible；views 仅所有者/管理员，不返回访客明细。", auth.ScopeRead, objSchema(map[string]any{
+		t("yaji_get_work_stats", "读取作品公开聚合统计：likes/bookmarks/forks/comments/installs/views/installCountVisible；views 为公开聚合，不返回访客明细。", auth.ScopeRead, objSchema(map[string]any{
 			"workId": strSchema("作品 ID"),
 		}, "workId")),
 		t("yaji_list_my_appeals", "列出我作为所有者提交的下架申诉及处理状态。", auth.ScopeRead, objSchema(map[string]any{})),

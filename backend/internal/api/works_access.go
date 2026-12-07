@@ -339,14 +339,26 @@ func (s *Server) handlePreviewTicket(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, s.conflict("preview_unavailable", "该版本没有可用的网页预览入口"))
 		return
 	}
-	_, token, expires, err := s.createTicket(r.Context(), "preview", work.ID, version.ID, work.Visibility, actor)
+	mode := s.Cfg.PreviewMode()
+	token := ids.Token(32)
+	if mode == "host" {
+		// DNS labels cannot contain base64url "_" and wildcard TLS certificates do
+		// not cover it. Host mode therefore uses a lowercase hex label.
+		token = ids.HexToken(24)
+	}
+	_, token, expires, err := s.createTicketWithToken(r.Context(), "preview", work.ID, version.ID, work.Visibility, actor, token)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "创建预览票据失败"))
 		return
 	}
-	u := strings.TrimRight(s.Cfg.PreviewBaseURL, "/") + "/pv/" + token + "/" + escapePreviewPath(*version.PreviewEntry)
+	var u string
+	if mode == "host" {
+		u = s.Cfg.PreviewOriginScheme() + "://" + token + "." + s.Cfg.PreviewWildcardHost + s.Cfg.PreviewHostPort() + "/"
+	} else {
+		u = strings.TrimRight(s.Cfg.PreviewBaseURL, "/") + "/pv/" + token + "/" + escapePreviewPath(*version.PreviewEntry)
+	}
 	s.audit(r, "version.preview_ticket", "version", version.ID, "success", "", map[string]any{"workId": work.ID})
-	httpx.WriteJSON(w, http.StatusOK, model.PreviewTicketView{URL: u, ExpiresAt: expires})
+	httpx.WriteJSON(w, http.StatusOK, model.PreviewTicketView{URL: u, ExpiresAt: expires, Mode: mode})
 }
 
 // guardDownloadTicket 守卫下载票据签发：唯一授权走 policy.EvaluateBytes。
@@ -385,7 +397,10 @@ func (s *Server) guardPreviewTicket(w http.ResponseWriter, r *http.Request, acto
 // 票据同时绑定签发时的会话/访问令牌与作品可见性：私有票据在退出、撤销令牌或
 // 会话过期后立即失效；公开票据在作品转私时由转私事务批量撤销。
 func (s *Server) createTicket(ctx context.Context, kind, workID, versionID, visibility string, actor *auth.Actor) (string, string, time.Time, error) {
-	token := ids.Token(32)
+	return s.createTicketWithToken(ctx, kind, workID, versionID, visibility, actor, ids.Token(32))
+}
+
+func (s *Server) createTicketWithToken(ctx context.Context, kind, workID, versionID, visibility string, actor *auth.Actor, token string) (string, string, time.Time, error) {
 	hash := auth.HashToken(token)
 	now := time.Now().UTC()
 	expires := now.Add(s.Cfg.TicketTTL)

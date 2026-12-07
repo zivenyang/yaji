@@ -4,6 +4,7 @@ package ids
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 )
 
@@ -37,6 +38,11 @@ func New(prefix string) string {
 }
 
 // Token 生成 base64url 随机令牌。n 为原始字节数。
+// HexToken returns a lowercase DNS-safe label (hex), for host-mode preview tickets.
+func HexToken(n int) string {
+	return hex.EncodeToString(RandomBytes(n))
+}
+
 func Token(n int) string {
 	b := make([]byte, n)
 	if _, err := rand.Read(b); err != nil {

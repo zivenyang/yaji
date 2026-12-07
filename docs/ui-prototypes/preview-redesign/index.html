@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>雅集 · 作品预览</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<svg class="icon-sprite" aria-hidden="true">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16Z"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M9.9 4.24A9.1 9.1 0 0 1 12 4c7 0 10 7 10 7a13.2 13.2 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.5 13.5 0 0 0 2 11s3 7 10 7a9.7 9.7 0 0 0 5.39-1.61"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="m2 2 20 20"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
+  <symbol id="i-message" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></symbol>
+  <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+  <symbol id="i-maximize" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="m6 3 14 9-14 9V3z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-file-text" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8M16 13H8M16 17H8"/></symbol>
+  <symbol id="i-file-code" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m10 12-2 2 2 2m4-4 2 2-2 2"/></symbol>
+  <symbol id="i-sheet" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></symbol>
+  <symbol id="i-presentation" viewBox="0 0 24 24"><path d="M2 3h20"/><rect x="3" y="3" width="18" height="14" rx="2"/><path d="M12 17v4M8 21h8"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/><path d="M19 15v4M17 17h4"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".8"/></symbol>
+  <symbol id="i-scale" viewBox="0 0 24 24"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98m-.01-10.98L8.59 10.49"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="i-user-plus" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol>
+  <symbol id="i-git-fork" viewBox="0 0 24 24"><circle cx="12" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9v1a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V9"/><path d="M12 12v6"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M12 22v-5"/><path d="M9 8V2M15 8V2"/><path d="M18 8v3a6 6 0 0 1-12 0V8Z"/></symbol>
+</svg>
+
+<div class="app">
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="雅集首页">
+      <span class="brand-mark" aria-hidden="true">雅</span>
+      <span class="brand-word">雅集</span>
+    </a>
+    <div class="search">
+      <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+      <input type="search" placeholder="搜索作品、作者或标签" aria-label="搜索">
+      <kbd>⌘K</kbd>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" type="button" aria-label="通知"><svg class="icon"><use href="#i-bell"/></svg><span class="dot"></span></button>
+      <button class="btn btn-primary btn-sm" type="button"><svg class="icon"><use href="#i-plus"/></svg>创建</button>
+      <button class="avatar-btn" type="button" aria-label="账号"><span class="avatar avatar-28">林</span></button>
+      <button class="icon-btn theme-toggle" type="button" aria-label="切换主题">
+        <svg class="icon theme-sun"><use href="#i-sun"/></svg>
+        <svg class="icon theme-moon"><use href="#i-moon"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <nav class="nav">
+        <a class="nav-item is-active" href="#"><svg class="icon"><use href="#i-compass"/></svg><span>发现</span></a>
+        <a class="nav-item" href="#"><svg class="icon"><use href="#i-users"/></svg><span>关注</span></a>
+        <a class="nav-item" href="#"><svg class="icon"><use href="#i-bookmark"/></svg><span>收藏</span></a>
+        <a class="nav-item" href="#"><svg class="icon"><use href="#i-layers"/></svg><span>我的</span></a>
+      </nav>
+      <div class="nav-group">
+        <p class="nav-label">类型</p>
+        <button class="nav-item nav-filter is-active" data-kind="all" type="button">全部作品</button>
+        <button class="nav-item nav-filter" data-kind="site" type="button"><svg class="icon"><use href="#i-globe"/></svg><span>静态网页</span></button>
+        <button class="nav-item nav-filter" data-kind="doc" type="button"><svg class="icon"><use href="#i-file-text"/></svg><span>文档</span></button>
+        <button class="nav-item nav-filter" data-kind="prompt" type="button"><svg class="icon"><use href="#i-spark"/></svg><span>提示词</span></button>
+        <button class="nav-item nav-filter" data-kind="office" type="button"><svg class="icon"><use href="#i-sheet"/></svg><span>Office</span></button>
+      </div>
+      <div class="nav-group">
+        <p class="nav-label">运行条件</p>
+        <button class="nav-item" type="button">可离线运行</button>
+        <button class="nav-item" type="button">内网</button>
+      </div>
+      <div class="sidebar-foot">
+        <a class="nav-item" href="#"><svg class="icon"><use href="#i-plug"/></svg><span>Agent 接入</span></a>
+        <div class="lang">中文 <svg class="icon"><use href="#i-chevron-down"/></svg></div>
+      </div>
+    </aside>
+
+    <main class="feed">
+      <div class="feed-head">
+        <div>
+          <p class="eyebrow">发现</p>
+          <h1>今天，做点什么</h1>
+        </div>
+        <div class="chips" role="group" aria-label="筛选">
+          <button class="chip is-active" type="button">全部</button>
+          <button class="chip" type="button">最近更新</button>
+          <button class="chip" type="button"><svg class="icon"><use href="#i-spark"/></svg>精选</button>
+        </div>
+      </div>
+      <div class="feed-toolbar">
+        <div class="chips">
+          <button class="chip chip-quiet" type="button">静态网页</button>
+          <button class="chip chip-quiet" type="button">文档</button>
+          <button class="chip chip-quiet" type="button">提示词</button>
+          <button class="chip chip-quiet" type="button">插件</button>
+          <button class="chip chip-quiet" type="button">MCP</button>
+        </div>
+        <button class="sort" type="button">热门 <svg class="icon"><use href="#i-chevron-down"/></svg></button>
+      </div>
+      <section class="grid" id="feed-grid" aria-label="作品"></section>
+      <div class="feed-more"><button class="btn btn-outline" type="button">加载更多</button></div>
+    </main>
+  </div>
+</div>
+
+<div class="modal-layer" id="modal-layer" hidden>
+  <button class="scrim" type="button" aria-label="关闭预览" data-close></button>
+  <section class="preview-modal" role="dialog" aria-modal="true" aria-labelledby="preview-title" id="preview-modal" tabindex="-1">
+    <div class="preview-pane">
+      <div class="stage-screen" id="stage-screen"></div>
+      <div class="preview-dock" id="preview-tools" aria-label="预览工具栏">
+        <div class="preview-status">
+          <span class="tool-chip"><svg class="icon"><use href="#i-monitor"/></svg><span id="stage-viewport">自适应</span></span>
+          <span class="tool-chip" title="作品在隔离沙箱中运行，不会获得雅集账号权限"><svg class="icon"><use href="#i-shield"/></svg><span>沙箱</span></span>
+        </div>
+        <div class="viewer-tools" id="viewer-tools" hidden></div>
+        <span class="dock-divider" aria-hidden="true"></span>
+        <div class="preview-tool-actions">
+          <button class="stage-icon" type="button" title="刷新" aria-label="刷新预览" id="reload-preview"><svg class="icon"><use href="#i-refresh"/></svg></button>
+          <button class="stage-icon" type="button" title="全屏" aria-label="全屏预览" id="fullscreen-preview"><svg class="icon"><use href="#i-maximize"/></svg></button>
+          <button class="stage-icon" type="button" title="在新窗口打开预览" aria-label="在新窗口打开预览" id="external-preview"><svg class="icon"><use href="#i-external"/></svg></button>
+        </div>
+      </div>
+    </div>
+
+    <aside class="info-column" id="info-column">
+      <header class="info-head">
+        <div class="identity">
+          <div class="work-thumb" id="work-thumb"><img alt="" id="work-cover"></div>
+          <div class="identity-copy">
+            <div class="kind-row">
+              <span class="kind" id="work-kind"><svg class="icon"><use href="#i-globe"/></svg><span>静态网页</span></span>
+              <span class="dot-sep" aria-hidden="true"></span>
+              <span class="updated" id="work-updated">3 天前更新</span>
+            </div>
+            <h2 id="preview-title">山行手记</h2>
+            <div class="author-row">
+              <span class="avatar avatar-24" id="author-avatar">林</span>
+              <span class="author-name" id="author-name">林见</span>
+              <span class="author-handle" id="author-handle">@linjian</span>
+              <button class="follow-btn" type="button" aria-label="关注作者" id="follow-btn"><svg class="icon"><use href="#i-user-plus"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <button class="close-btn" type="button" aria-label="关闭预览" data-close><svg class="icon"><use href="#i-x"/></svg></button>
+      </header>
+
+      <p class="summary" id="work-summary">沿着山脊与溪谷切换路线，记录每一段路的坡度、补给和视野。</p>
+
+      <div class="stats" id="stats" role="group" aria-label="作品数据"></div>
+
+      <div class="primary-row">
+        <button class="btn btn-primary btn-block" type="button" id="primary-action">
+          <svg class="icon" id="primary-icon"><use href="#i-external"/></svg>
+          <span id="primary-label">在新窗口打开</span>
+        </button>
+        <div class="action-row" role="group" aria-label="作品互动">
+          <button class="btn btn-outline action-btn" type="button" id="like-action" aria-pressed="false"><svg class="icon"><use href="#i-heart"/></svg><span>点赞</span></button>
+          <button class="btn btn-outline action-btn" type="button" id="bookmark-action" aria-pressed="false"><svg class="icon"><use href="#i-bookmark"/></svg><span>收藏</span></button>
+          <button class="btn btn-outline action-btn" type="button" id="discuss-action"><svg class="icon"><use href="#i-message"/></svg><span>讨论</span></button>
+        </div>
+        <div class="secondary-row">
+          <button class="btn btn-outline btn-detail" type="button" id="detail-action"><span>进入详情</span><svg class="icon"><use href="#i-arrow-right"/></svg></button>
+          <button class="icon-btn icon-btn-outline" type="button" aria-label="分享" title="分享" id="share-action"><svg class="icon"><use href="#i-share"/></svg></button>
+          <button class="icon-btn icon-btn-outline" type="button" aria-label="更多操作" title="更多"><svg class="icon"><use href="#i-more"/></svg></button>
+        </div>
+      </div>
+
+      <div class="info-scroll" id="info-scroll">
+      <div class="rail-block version-block">
+        <div class="block-label">版本</div>
+        <div class="version-row">
+          <button class="version-select" type="button" id="version-select" aria-haspopup="listbox" aria-expanded="false">
+            <span id="version-text">v1.2.0</span><svg class="icon"><use href="#i-chevron-down"/></svg>
+          </button>
+          <span class="version-date" id="version-date">发布于 2026-12-04</span>
+          <span class="size-chip" id="size-chip">4.8 MB</span>
+        </div>
+        <div class="package-line" id="preview-package">@linjian/shanxing-shouji</div>
+        <div class="version-menu" id="version-menu" hidden role="listbox" aria-label="选择版本"></div>
+      </div>
+
+      <div class="rail-block contents-block">
+        <div class="block-label">内容</div>
+        <div class="contents" id="contents"></div>
+      </div>
+
+      <div class="rail-block tags-block">
+        <div class="block-label">标签</div>
+        <div class="tags" id="tags"></div>
+      </div>
+
+      <div class="rail-block conditions-block">
+        <div class="block-label">运行条件</div>
+        <div class="tags" id="conditions"></div>
+      </div>
+
+      <div class="rail-foot">
+        <div class="license" id="license"><svg class="icon"><use href="#i-scale"/></svg><span>CC BY-NC 4.0</span></div>
+        <div class="fork-note" id="fork-note"><svg class="icon"><use href="#i-git-fork"/></svg><span>允许 Fork</span></div>
+      </div>
+      </div>
+    </aside>
+
+    <button class="mobile-close" type="button" aria-label="关闭预览" data-close><svg class="icon"><use href="#i-x"/></svg></button>
+
+    <div class="mobile-actions" id="mobile-actions">
+      <button class="btn btn-primary btn-block" type="button" id="mobile-primary">
+        <svg class="icon" id="mobile-primary-icon"><use href="#i-external"/></svg>
+        <span id="mobile-primary-label">在新窗口打开</span>
+      </button>
+      <button class="icon-btn mobile-stat" type="button" aria-label="点赞" id="mobile-like"><svg class="icon"><use href="#i-heart"/></svg></button>
+      <button class="icon-btn mobile-stat" type="button" aria-label="收藏" id="mobile-bookmark"><svg class="icon"><use href="#i-bookmark"/></svg></button>
+      <button class="icon-btn mobile-stat" type="button" aria-label="讨论" id="mobile-discuss"><svg class="icon"><use href="#i-message"/></svg></button>
+    </div>
+  </section>
+</div>
+
+<div class="standalone" id="standalone" hidden>
+  <div class="standalone-bar">
+    <button class="icon-btn" type="button" data-standalone-close aria-label="返回"><svg class="icon"><use href="#i-arrow-right" style="transform:rotate(180deg);transform-origin:center"/></svg></button>
+    <span class="standalone-title" id="standalone-title">预览</span>
+    <span class="standalone-version" id="standalone-version">v1.2.0</span>
+  </div>
+  <div class="standalone-stage" id="standalone-stage"></div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

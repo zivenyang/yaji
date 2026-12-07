@@ -664,6 +664,7 @@ func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []mode
 	}
 	for _, w := range works {
 		owner := owners[w.OwnerID]
+		views := w.ViewCount
 		card := model.WorkCard{
 			ID: w.ID, PackageName: packageName(owner.Username, w.Slug), Title: w.Title,
 			Kind: w.Kind, KindStatus: w.KindStatus(), KindSource: w.KindSource,
@@ -682,8 +683,11 @@ func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []mode
 			AllowDownload: w.AllowDownload, ShowInstallCount: w.ShowInstallCount,
 			Likes: likes[w.ID], Liked: liked[w.ID], Bookmarked: bookmarked[w.ID],
 			Stats: model.WorkStatsView{
-				Installs: w.InstallCount, Likes: likes[w.ID],
-				Bookmarks: bookmarkCounts[w.ID], Forks: forkCounts[w.ID],
+				Views:     &views,
+				Installs:  w.InstallCount,
+				Likes:     likes[w.ID],
+				Bookmarks: bookmarkCounts[w.ID],
+				Forks:     forkCounts[w.ID],
 			},
 		}
 		// 安装量按作品设置对非作者/管理员隐藏（契约 §10.2：统计可关闭）。
@@ -695,10 +699,6 @@ func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []mode
 		}
 		if actor != nil && actor.User.ID == w.OwnerID {
 			card.DraftVersionCount = int(draftCounts[w.ID])
-		}
-		if actor != nil && (actor.User.ID == w.OwnerID || actor.IsAdmin()) {
-			views := w.ViewCount
-			card.Stats.Views = &views
 		}
 		// TODO(p1): 收藏数/Fork 数聚合与 30 分钟浏览去重由 P1-05 统计服务接线，当前保持 0。
 		// R-01：default/latest 只能解析到可公开暴露的版本；不合格旧版不得出现在卡片。

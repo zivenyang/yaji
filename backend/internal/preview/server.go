@@ -1,14 +1,15 @@
-// Package preview 实现独立预览站：/pv/{ticket}/{path}。
+// Package preview 实现独立预览站：/pv/{ticket}/{path}；入口目录作为站点根，
+// 支持目录索引、无扩展名与 SPA history 回退，但只读取版本文件清单。
 // 票据只存哈希、10 分钟有效、绑定版本与查看者；每次请求重新校验
 // 版本 published、作品当前可见性、账号状态与文件清单，撤回/转私立即 404。
 package preview
 
 import (
 	"context"
+	"encoding/json"
 	"net"
 	"net/http"
 	"net/url"
-	"path"
 	"strings"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"yaji/internal/httpx"
 	"yaji/internal/model"
 	"yaji/internal/policy"
+	"yaji/internal/previewplan"
 	"yaji/internal/registry"
 	"yaji/internal/storage"
 )
@@ -41,7 +43,49 @@ func New(cfg *config.Config, store *db.Store, blob storage.Store) *Server {
 	return s
 }
 
-func (s *Server) Handler() http.Handler { return s.mux }
+func (s *Server) Handler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.Cfg.PreviewMode() == "host" && s.handleHostPreview(w, r) {
+			return
+		}
+		s.mux.ServeHTTP(w, r)
+	})
+}
+
+func previewHostToken(host, wildcard string) (string, bool) {
+	wildcard = strings.ToLower(strings.Trim(wildcard, "."))
+	if wildcard == "" {
+		return "", false
+	}
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = strings.TrimSuffix(h, ".")
+	}
+	suffix := "." + wildcard
+	if !strings.HasSuffix(host, suffix) {
+		return "", false
+	}
+	token := strings.TrimSuffix(host, suffix)
+	if token == "" || strings.Contains(token, ".") {
+		return "", false
+	}
+	return token, true
+}
+
+// handleHostPreview maps <ticket>.<wildcard-host>/<path> to the same runtime
+// used by path mode. The Host header is authoritative only for ticket lookup;
+// every request still revalidates the ticket/version policy.
+func (s *Server) handleHostPreview(w http.ResponseWriter, r *http.Request) bool {
+	if r.URL.Path == "/healthz" {
+		return false
+	}
+	token, ok := previewHostToken(r.Host, s.Cfg.PreviewWildcardHost)
+	if !ok {
+		return false
+	}
+	s.servePreview(w, r, token, strings.TrimPrefix(r.URL.Path, "/"))
+	return true
+}
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	if !s.Cfg.PreviewEnabled {
@@ -75,19 +119,33 @@ func (s *Server) handleOptions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) setHeaders(w http.ResponseWriter) {
-	pv := strings.TrimRight(s.Cfg.PreviewBaseURL, "/")
 	frameAncestors := s.Cfg.PreviewFrameAncestors
 	if len(frameAncestors) == 0 {
 		frameAncestors = []string{strings.TrimRight(s.Cfg.PublicOrigin, "/")}
 	}
-	csp := "sandbox allow-scripts; default-src 'none'; " +
-		"script-src " + pv + " 'unsafe-inline'; " +
-		"style-src " + pv + " 'unsafe-inline'; " +
-		"img-src " + pv + " data:; " +
-		"font-src " + pv + "; " +
-		"connect-src " + pv + "; " +
-		"base-uri 'none'; form-action 'none'; object-src 'none'; " +
-		"frame-ancestors " + strings.Join(frameAncestors, " ")
+	var csp string
+	if s.Cfg.PreviewMode() == "host" {
+		csp = "sandbox allow-scripts allow-same-origin; default-src 'none'; " +
+			"script-src 'self' 'unsafe-inline'; " +
+			"style-src 'self' 'unsafe-inline'; " +
+			"img-src 'self' data: blob:; " +
+			"font-src 'self'; " +
+			"connect-src 'self'; " +
+			"media-src 'self' blob:; " +
+			"worker-src 'self' blob:; " +
+			"base-uri 'self'; form-action 'none'; object-src 'none'; " +
+			"frame-ancestors " + strings.Join(frameAncestors, " ")
+	} else {
+		pv := strings.TrimRight(s.Cfg.PreviewBaseURL, "/")
+		csp = "sandbox allow-scripts; default-src 'none'; " +
+			"script-src " + pv + " 'unsafe-inline'; " +
+			"style-src " + pv + " 'unsafe-inline'; " +
+			"img-src " + pv + " data:; " +
+			"font-src " + pv + "; " +
+			"connect-src " + pv + "; " +
+			"base-uri 'self'; form-action 'none'; object-src 'none'; " +
+			"frame-ancestors " + strings.Join(frameAncestors, " ")
+	}
 	h := w.Header()
 	h.Set("Content-Security-Policy", csp)
 	h.Set("X-Content-Type-Options", "nosniff")
@@ -103,14 +161,21 @@ func (s *Server) setHeaders(w http.ResponseWriter) {
 	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 }
 
+func acceptsHTML(r *http.Request) bool {
+	return strings.Contains(r.Header.Get("Accept"), "text/html")
+}
+
 func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
+	s.servePreview(w, r, r.PathValue("ticket"), r.PathValue("path"))
+}
+
+func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, token, filePath string) {
 	if !s.Cfg.PreviewEnabled {
 		s.notFound(w)
 		return
 	}
 	s.setHeaders(w)
 	ctx := r.Context()
-	token := r.PathValue("ticket")
 	if token == "" {
 		s.notFound(w)
 		return
@@ -170,22 +235,36 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	filePath := r.PathValue("path")
-	if filePath == "" || strings.HasSuffix(filePath, "/") {
-		if version.PreviewEntry == nil {
+	files := version.Files
+	entry := version.PreviewEntry
+	if plan, found := s.loadPreviewPlan(ctx, version.ID); found {
+		if plan == nil || plan.Kind == "unsupported" {
 			s.notFound(w)
 			return
 		}
-		filePath = *version.PreviewEntry
+		files = filterPlanFiles(version.Files, plan.Exposed)
+		if plan.Entry != "" {
+			entry = &plan.Entry
+			// plan.Entry points into version.Files; keep it in the filtered set.
+			if len(filterPlanFiles(version.Files, []string{plan.Entry})) == 0 {
+				s.notFound(w)
+				return
+			}
+		}
 	}
-	if path.Clean(filePath) != filePath || strings.HasPrefix(filePath, "/") || strings.Contains(filePath, "..") {
+	resolution, ok := resolvePreviewPath(filePath, files, entry, acceptsHTML(r))
+	if !ok {
 		s.notFound(w)
 		return
 	}
+	if resolution.Fallback {
+		w.Header().Set("X-Yaji-Preview-Fallback", "1")
+	}
+	filePath = resolution.Path
 	var meta *model.FileMeta
-	for i := range version.Files {
-		if version.Files[i].Path == filePath {
-			meta = &version.Files[i]
+	for i := range files {
+		if files[i].Path == filePath {
+			meta = &files[i]
 			break
 		}
 	}
@@ -204,6 +283,15 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 	if ct == "" {
 		ct = "application/octet-stream"
 	}
+	if s.Cfg.PreviewMode() == "path" {
+		if isHTMLContentType(ct) {
+			data = injectPathShim(rewriteHTML(data, previewBasePath(token)))
+		} else if isCSSContentType(ct) {
+			data = rewriteCSS(data, previewBasePath(token))
+		}
+	} else if isHTMLContentType(ct) {
+		data = injectHostShim(data)
+	}
 	w.Header().Set("Content-Type", ct)
 	w.Header().Set("Content-Length", itoa(len(data)))
 	w.WriteHeader(http.StatusOK)
@@ -216,11 +304,43 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 	if work != nil {
 		ownerID = work.OwnerID
 	}
-	analytics.SafeRecord(ctx, s.Store, s.Cfg.SessionSecret, analytics.Event{
-		Type: analytics.EventVersionPreview, WorkID: version.WorkID, VersionID: version.ID,
-		OwnerID: ownerID, ActorID: actorID, IP: previewClientIP(r), UserAgent: r.UserAgent(),
-		Method: r.Method, Source: "preview",
-	}, nil)
+	// 一次预览只记入口 HTML/Viewer，子资源请求不重复计数。
+	if entry != nil && resolution.Path == *entry {
+		analytics.SafeRecord(ctx, s.Store, s.Cfg.SessionSecret, analytics.Event{
+			Type: analytics.EventVersionPreview, WorkID: version.WorkID, VersionID: version.ID,
+			OwnerID: ownerID, ActorID: actorID, IP: previewClientIP(r), UserAgent: r.UserAgent(),
+			Method: r.Method, Source: "preview",
+		}, nil)
+	}
+}
+
+// loadPreviewPlan returns (nil, true) for an unreadable plan so the caller can
+// fail closed instead of serving files outside the version manifest. Missing
+// legacy plans return (nil, false) and retain the pre-plan behavior.
+func (s *Server) loadPreviewPlan(ctx context.Context, versionID string) (*previewplan.Plan, bool) {
+	var raw []byte
+	if err := s.Store.QueryRow(ctx, `select plan from version_preview_plans where version_id=$1`, versionID).Scan(&raw); err != nil {
+		return nil, false
+	}
+	var plan previewplan.Plan
+	if err := json.Unmarshal(raw, &plan); err != nil {
+		return nil, true
+	}
+	return &plan, true
+}
+
+func filterPlanFiles(files []model.FileMeta, exposed []string) []model.FileMeta {
+	allowed := make(map[string]struct{}, len(exposed))
+	for _, p := range exposed {
+		allowed[p] = struct{}{}
+	}
+	out := make([]model.FileMeta, 0, len(files))
+	for _, file := range files {
+		if _, ok := allowed[file.Path]; ok {
+			out = append(out, file)
+		}
+	}
+	return out
 }
 
 // previewClientIP 返回客户端 IP（仅内存参与统计 visitor key 计算，不写库）。

@@ -98,7 +98,7 @@ P3 运营统计只返回 UTC 日聚合值；页面与接口都不得出现个体
 - **CSV：** 账户与作品两个导出入口沿用当前 range；列固定为 `work_id,work_title,day,views,viewers,previews,installs,installers,forks,likes,bookmarks,issues_opened,comments`；UTF-8 无 BOM、附件名 `yaji-analytics-<range>.csv`、全范围零填充、空数据仅表头。**MCP 不提供 CSV 导出**，导出走 Web owner 会话。
 - **空状态与截止：** 无作品显示「还没有可统计的作品」与创建工作入口；有作品但范围内无流量显示「所选范围暂无流量」，有 `dataThrough` 时写明「统计自 … 起」；尚未完成首轮聚合显示「尚未完成首次聚合（UTC）」。`dataThrough`/`lastAggregatedAt` 为空时不得渲染假日期或假时间。
 - **错误状态：** 未登录显示登录门；作品页区分 403 `forbidden`、404 `not_found`、`invalid_range`、`insufficient_scope`，各自给出下一步；无权限或不存在不得伪装成空数据。
-- **公开安装量与浏览量：** 详情页与作品卡仅在 `showInstallCount=true` 或 viewer 为 owner/admin 时显示安装量，文案统一「安装量（下载完成）」，tooltip 明确「仅表示客户端成功取走固定版本包，不代表真实使用量」；作者在 Studio 作品设置中通过真实「公开安装量」控件关闭/开启；保存 PATCH `showInstallCount`，刷新后状态对齐。关闭后公开面（匿名与普通用户）隐藏安装量，owner/admin 仍可见真实值。浏览量绝不公开（`/api/works/{workId}/stats` 的 `views` 仅 owner/admin）。作品统计页用徽标显示「公开面显示安装量 / 公开面隐藏安装量」。
+- **公开安装量与浏览量：** 详情页与作品卡仅在 `showInstallCount=true` 或 viewer 为 owner/admin 时显示安装量，文案统一「安装量（下载完成）」，tooltip 明确「仅表示客户端成功取走固定版本包，不代表真实使用量」；作者在 Studio 作品设置中通过真实「公开安装量」控件关闭/开启；保存 PATCH `showInstallCount`，刷新后状态对齐。关闭后公开面（匿名与普通用户）隐藏安装量，owner/admin 仍可见真实值。浏览量是公开聚合值，`/api/works/{workId}/stats` 与 WorkCard 的 `views` 对公开读者可见；仍不返回个体访客字段。作品统计页用徽标显示「公开面显示安装量 / 公开面隐藏安装量」。
 - **响应式、主题、语言：** 覆盖 1440/390/320 三档；窄屏单列，操作与导出按钮换行；明暗主题；中英文案全部走 i18n（范围、指标、空状态、错误、导出提示与隐私说明）；趋势图为内联 SVG，不新增第三方图表库。
 - **证据：** 浏览器截图见 `docs/verification/p3-browser/`；门禁结果与证据见 `docs/verification/p3/README.md`、`docs/verification/p3/gates-20261202T051500Z/` 与 `docs/verification/p3-e2e.md`。
 

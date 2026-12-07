@@ -5,6 +5,7 @@ import { AppShell } from '@/components/shell'
 import { Button } from '@/components/ui/button'
 import { NoResults } from '@/components/review-ui'
 import { BrowsePage, type BrowseSearch } from '@/features/community'
+import { PreviewDialogProvider } from '@/features/preview-dialog'
 import { AdminLayout } from '@/features/admin-layout'
 import { validateAdminContentSearch } from '@/lib/admin-actions'
 import { isAnalyticsRange } from '@/lib/analytics'
@@ -81,7 +82,7 @@ declare module '@tanstack/react-router' { interface Register { router: typeof ro
 
 function RootLayout() {
   const immersive = useMatch({ from: '/preview/$workId', shouldThrow: false, select: () => true })
-  return immersive ? <Outlet /> : <AppShell />
+  return immersive ? <Outlet /> : <PreviewDialogProvider><AppShell /></PreviewDialogProvider>
 }
 
 function BrowseRoute() {

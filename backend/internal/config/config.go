@@ -22,7 +22,11 @@ type Config struct {
 	Addr           string
 	PreviewAddr    string
 	PreviewBaseURL string
-	PublicOrigin   string
+	// PreviewHostMode 决定预览 origin：path（/pv/<ticket>/，默认兼容模式）、
+	// host（<ticket>.<PreviewWildcardHost>）或 auto（配置通配域时 host，否则 path）。
+	PreviewHostMode     string
+	PreviewWildcardHost string
+	PublicOrigin        string
 	// PreviewFrameAncestors 是允许嵌入预览 iframe 的主站 origin 列表。
 	// 默认只允许 PublicOrigin；本地 Docker 可同时允许 localhost 与 127.0.0.1。
 	PreviewFrameAncestors []string
@@ -203,6 +207,8 @@ func fromGetter(get func(string) string) (*Config, error) {
 		Addr:                             env(get, "YAJI_ADDR", "127.0.0.1:8088"),
 		PreviewAddr:                      env(get, "YAJI_PREVIEW_ADDR", "127.0.0.1:8089"),
 		PreviewBaseURL:                   env(get, "YAJI_PREVIEW_BASE_URL", "http://localhost:8089"),
+		PreviewHostMode:                  strings.ToLower(strings.TrimSpace(env(get, "YAJI_PREVIEW_HOST_MODE", "path"))),
+		PreviewWildcardHost:              strings.Trim(strings.ToLower(strings.TrimSpace(get("YAJI_PREVIEW_WILDCARD_HOST"))), "."),
 		PublicOrigin:                     env(get, "YAJI_PUBLIC_ORIGIN", "http://127.0.0.1:8088"),
 		DatabaseURL:                      strings.TrimSpace(get("YAJI_DATABASE_URL")),
 		DatabaseSSLMode:                  strings.TrimSpace(get("YAJI_DB_SSLMODE")),
@@ -280,6 +286,9 @@ func fromGetter(get func(string) string) (*Config, error) {
 	}
 	cfg.PublicOrigin = strings.TrimRight(cfg.PublicOrigin, "/")
 	cfg.PreviewBaseURL = strings.TrimRight(cfg.PreviewBaseURL, "/")
+	if cfg.PreviewHostMode == "" {
+		cfg.PreviewHostMode = "path"
+	}
 	// MCP canonical resource 由受信配置确定，不从 Host/转发头推导。
 	cfg.MCPResource = cfg.PublicOrigin + "/mcp"
 	normalizedOrigins := make([]string, 0, len(cfg.MCPAllowedOrigins)+1)
@@ -690,6 +699,17 @@ func validateSSLMode(mode string) error {
 // validateSecurity 是 P4 启动安全基线：非 public 模式保持既有本地/测试兼容，
 // public 模式要求 HTTPS 对外地址、Secure Cookie 与强秘密；明显占位值在所有模式拒绝。
 func (c *Config) validateSecurity() error {
+	switch c.PreviewHostMode {
+	case "", "path", "host", "auto":
+	default:
+		return fmt.Errorf("YAJI_PREVIEW_HOST_MODE 必须是 path、host 或 auto，当前 %q", c.PreviewHostMode)
+	}
+	if c.PreviewHostMode == "host" && c.PreviewWildcardHost == "" {
+		return fmt.Errorf("YAJI_PREVIEW_HOST_MODE=host 时必须配置 YAJI_PREVIEW_WILDCARD_HOST")
+	}
+	if c.PreviewWildcardHost != "" && (strings.ContainsAny(c.PreviewWildcardHost, "/:@ \t\r\n") || strings.Contains(c.PreviewWildcardHost, "*")) {
+		return fmt.Errorf("YAJI_PREVIEW_WILDCARD_HOST 只能是通配域后缀（如 pv.example.com），不能包含 scheme、端口或 *")
+	}
 	for _, key := range c.rateLimitSettings() {
 		if key.value < 0 {
 			return fmt.Errorf("%s 不能为负数", key.name)
@@ -913,6 +933,42 @@ func loadDotEnv() {
 }
 
 // IsProductionLike 用于提示 demo 限制；首版没有单独生产模式。
+// PreviewMode returns the effective origin mode. "auto" chooses host only when
+// a wildcard host is configured; path remains the safe fallback.
+func (c *Config) PreviewMode() string {
+	mode := strings.ToLower(strings.TrimSpace(c.PreviewHostMode))
+	if mode == "" {
+		return "path"
+	}
+	if mode == "auto" {
+		if c.PreviewWildcardHost != "" {
+			return "host"
+		}
+		return "path"
+	}
+	return mode
+}
+
+// PreviewHostPort returns the optional port used by host-mode preview tickets.
+// Production wildcard origins have no port; local/isolated stacks may expose one.
+func (c *Config) PreviewHostPort() string {
+	if u, err := url.Parse(c.PreviewBaseURL); err == nil && u.Port() != "" {
+		return ":" + u.Port()
+	}
+	return ""
+}
+
+// PreviewOriginScheme follows the configured preview/public origin; public
+// deployments are validated to use https, while local tests may use http.
+func (c *Config) PreviewOriginScheme() string {
+	for _, raw := range []string{c.PreviewBaseURL, c.PublicOrigin} {
+		if u, err := url.Parse(raw); err == nil && u.Scheme == "https" {
+			return "https"
+		}
+	}
+	return "http"
+}
+
 func (c *Config) IsProductionLike() bool { return c.Mode == "public" }
 
 // NewLogger 按配置构造进程日志器：text（开发默认）/ json（public 默认）。

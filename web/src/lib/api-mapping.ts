@@ -1060,7 +1060,11 @@ export function mapAdminOverview(raw: unknown): AdminOverview {
 
 export function mapPreviewTicket(raw: unknown): PreviewTicket {
   const record = asRecord(raw)
-  return { url: asString(record.url), expiresAt: asNullableString(record.expiresAt) }
+  return {
+    url: asString(record.url),
+    expiresAt: asNullableString(record.expiresAt),
+    mode: record.mode === 'host' ? 'host' : 'path',
+  }
 }
 
 export function mapLikeResult(raw: unknown): LikeResult {
@@ -1290,6 +1294,7 @@ export function mapWorkStatsResponse(raw: unknown): WorkStatsResponse {
     forks: asNumber(record.forks),
     installs: typeof record.installs === 'number' && Number.isFinite(record.installs) ? asNumber(record.installs) : null,
     views: typeof record.views === 'number' && Number.isFinite(record.views) ? asNumber(record.views) : null,
+    comments: asNumber(record.comments),
     installCountVisible: record.installCountVisible === undefined ? true : asBoolean(record.installCountVisible),
   }
 }
@@ -1766,15 +1771,6 @@ export function canViewWorkInstalls(
   user: Pick<User, 'id' | 'role'> | null,
 ): boolean {
   if (work.showInstallCount) return true
-  return !!user && (user.role === 'admin' || (!!work.owner.id && work.owner.id === user.id))
-}
-
-/** 浏览量只对作品所有者/管理员可见；服务端对其他人返回 null。 */
-export function canViewWorkViews(
-  work: Pick<WorkCard, 'stats' | 'owner'>,
-  user: Pick<User, 'id' | 'role'> | null,
-): boolean {
-  if (work.stats.views === null) return false
   return !!user && (user.role === 'admin' || (!!work.owner.id && work.owner.id === user.id))
 }
 

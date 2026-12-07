@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { canAccessAdmin, canEditWorkTags, canForkVersion, canPublishVersion, canWithdrawVersion, describeVersionTime, hasPrereleaseAhead, isVersionDefault, isVersionLatest, mapAdminAppeal, mapAdminModeration, mapAdminOverview, mapAppealDecision, mapAppealSubmission, mapApproval, mapAudit, mapBookmarkView, mapJob, mapLegalDetection, mapLatestVersion, mapLicenseOptions, mapMyAppeal, mapPackageAvailability, mapPackageMetadata, mapPackageResolution, mapPublishVersionResult, mapRegistryCatalogEntry, mapRegistryDiscovery, mapRegistryHealth, mapRegistryManifest, mapRegistryPackument, mapSession, mapUploadedVersion, mapUserProfile, mapVersionSummary, mapVersionView, mapWorkCard, mapWorkModerationDetail, mapWorkStatsResponse, mapWorkView, parseApprovalOutcome, parseErrorBody, selectFixedVersion, toPage, versionStatusLabel, workVersionChannel } from '../src/lib/api-mapping.ts'
+import { canAccessAdmin, canEditWorkTags, canForkVersion, canPublishVersion, canWithdrawVersion, describeVersionTime, hasPrereleaseAhead, isVersionDefault, isVersionLatest, mapAdminAppeal, mapAdminModeration, mapAdminOverview, mapAppealDecision, mapAppealSubmission, mapApproval, mapAudit, mapBookmarkView, mapJob, mapLegalDetection, mapLatestVersion, mapLicenseOptions, mapMyAppeal, mapPackageAvailability, mapPackageMetadata, mapPackageResolution, mapPreviewTicket, mapPublishVersionResult, mapRegistryCatalogEntry, mapRegistryDiscovery, mapRegistryHealth, mapRegistryManifest, mapRegistryPackument, mapSession, mapUploadedVersion, mapUserProfile, mapVersionSummary, mapVersionView, mapWorkCard, mapWorkModerationDetail, mapWorkStatsResponse, mapWorkView, parseApprovalOutcome, parseErrorBody, selectFixedVersion, toPage, versionStatusLabel, workVersionChannel } from '../src/lib/api-mapping.ts'
 
 const user = { id: 'usr_member', username: 'mingjing', displayName: '明镜', role: 'member' as const, status: 'active' as const, createdAt: '2026-11-29T10:00:00Z' }
 const admin = { ...user, id: 'usr_admin', username: 'admin', displayName: '管理员', role: 'admin' as const }
@@ -288,8 +288,8 @@ test('real API package/registry/license/stats shapes map without inventing field
   assert.equal(manifest.dist?.contentType, 'application/gzip')
   const licenses = mapLicenseOptions({ licenses: [{ id: 'MIT', name: 'MIT License', url: 'https://spdx.org/licenses/MIT.html', hasText: true }] })
   assert.deepEqual(licenses, [{ id: 'MIT', name: 'MIT License', url: 'https://spdx.org/licenses/MIT.html', hasText: true }])
-  const stats = mapWorkStatsResponse({ likes: 1, bookmarks: 1, forks: 0, installs: 0, views: null, installCountVisible: true })
-  assert.deepEqual(stats, { likes: 1, bookmarks: 1, forks: 0, installs: 0, views: null, installCountVisible: true })
+  const stats = mapWorkStatsResponse({ likes: 1, bookmarks: 1, forks: 0, installs: 0, views: null, comments: 4, installCountVisible: true })
+  assert.deepEqual(stats, { likes: 1, bookmarks: 1, forks: 0, installs: 0, views: null, comments: 4, installCountVisible: true })
 })
 
 test('admin appeals with only owner id fall back to the id instead of a placeholder', () => {
@@ -437,4 +437,12 @@ test('latest/default pointer comparison normalizes the allowed v prefix', () => 
   const version = mapVersionView({ id: 'ver_2', workId: 'wk_1', semver: '1.2.0+first.1', status: 'published', files: [], preview: null })
   assert.equal(isVersionLatest(work, version), true)
   assert.equal(isVersionLatest(work, { ...version, id: 'ver_other', semver: '1.2.0+second.1' }), false)
+})
+
+test('preview ticket mode drives iframe sandbox defaults safely', () => {
+  assert.deepEqual(mapPreviewTicket({ url: 'https://abc.pv.example.com/', expiresAt: '2026-12-07T10:00:00Z', mode: 'host' }), {
+    url: 'https://abc.pv.example.com/', expiresAt: '2026-12-07T10:00:00Z', mode: 'host',
+  })
+  assert.equal(mapPreviewTicket({ url: '/pv/tk/x', expiresAt: null }).mode, 'path')
+  assert.equal(mapPreviewTicket({ url: '/pv/tk/x', expiresAt: null, mode: 'unexpected' }).mode, 'path')
 })
