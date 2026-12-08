@@ -4,7 +4,8 @@
 // 所有入口（works、packages、registry、preview、transfers、MCP、admin）必须通过
 // Evaluate 获取：元数据可读、字节可取、预览可取、写动作是否允许、缓存/Vary、
 // 是否含特权字段、版本是否可公开暴露。handler 不得自行比较 visibility/moderation
-// 做授权，也不得自行拼 Cache-Control。
+// 做授权，也不得自行拼 Cache-Control。运行时身份/行 → 事实的适配统一在
+// internal/access，本包不依赖 auth/model/HTTP/DB。
 package policy
 
 import (

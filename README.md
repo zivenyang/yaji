@@ -64,7 +64,7 @@ docker-compose.yml  PostgreSQL 16 + RustFS；stack profile 的 app/frontend；�
 ## 关键文档
 
 - **契约：** [API 契约](docs/api-contract.md)、[Registry/存储/镜像](docs/registry-storage-mirror.md)、[Web 布局](docs/web-layout.md)、[兼容性政策](docs/compatibility-policy.md)
-- **架构：** [策略内核](docs/architecture/policy-kernel.md)、[策略例外](docs/architecture/policy-exceptions.md)、[发布治理设计](docs/publish-model-redesign.md)
+- **架构：** [策略内核](docs/architecture/policy-kernel.md)、[运行时访问边界](docs/architecture/access-boundary.md)、[策略例外](docs/architecture/policy-exceptions.md)、[发布治理设计](docs/publish-model-redesign.md)
 - **运维/安全：** [安全基线](docs/security-baseline.md)、[威胁模型](docs/threat-model.md)、[可观测性](docs/observability.md)、[incident runbook](docs/incident-runbook.md)、[备份恢复](docs/backup-restore.md)、[升级/回滚](docs/upgrade-rollback.md)、[数据生命周期](docs/data-lifecycle.md)、[容量](docs/capacity.md)
 - **验收：** [实施检查表](docs/implementation-readiness.md)、[P4 证据](docs/verification/p4/)、[P3 证据](docs/verification/p3/README.md)、[历史评审](docs/review/)
 

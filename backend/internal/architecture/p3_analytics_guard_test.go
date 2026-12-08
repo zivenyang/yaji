@@ -300,12 +300,13 @@ func TestP3PolicyReadAnalytics(t *testing.T) {
 	}
 	// P3 handler 必须经 policy 判定，不得自行按 owner/admin 写授权分支。
 	handlerText := readFile(t, root, "backend/internal/api/analytics_handlers.go")
-	for _, want := range []string{
-		"policy.EvaluateAccountAnalytics(", "policy.EvaluateWorkAnalytics(",
-	} {
-		if !strings.Contains(handlerText, want) {
-			t.Fatalf("analytics handler 必须经 %s 授权，禁止自写权限分支", want)
-		}
+	if !strings.Contains(handlerText, "policy.EvaluateAccountAnalytics(") {
+		t.Fatal("analytics handler 必须经 policy.EvaluateAccountAnalytics 授权，禁止自写权限分支")
+	}
+	// 作品统计可经 access.WorkAnalytics（policy.EvaluateWorkAnalytics 的访问边界封装）。
+	if !strings.Contains(handlerText, "policy.EvaluateWorkAnalytics(") &&
+		!strings.Contains(handlerText, "access.WorkAnalytics(") {
+		t.Fatal("analytics handler 必须经 policy/access 的作品统计判定，禁止自写权限分支")
 	}
 	if strings.Contains(handlerText, `visibility == "public"`) || strings.Contains(handlerText, `visibility == "private"`) {
 		t.Fatal("analytics handler 不得直接比较 visibility 做授权（应经 policy）")

@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"yaji/internal/access"
 	"yaji/internal/auth"
 	"yaji/internal/db"
 	"yaji/internal/httpx"
@@ -1177,11 +1178,7 @@ func (s *Server) serveDownload(w http.ResponseWriter, r *http.Request, ticket *m
 	}
 	// 架构收敛：票据字节授权/缓存统一由 policy 判定（capability URL 恒 private,no-store）。
 	actor := s.actor(r)
-	decision := policy.EvaluateBytesTicket(policyViewerForActor(actor),
-		policy.WorkFactsFrom(work.ID, work.OwnerID, work.Visibility, work.ModerationState,
-			work.ArchivedAt != nil, work.AllowDownload, work.AllowFork),
-		policy.VersionFactsFrom(version.ID, version.Status, version.LicenseSource,
-			version.LegalDetection, version.ScanFindings, version.ScanState, version.DistSHA256 != nil))
+	decision := access.BytesTicket(access.FromActor(actor), work, version)
 	if !decision.Allowed {
 		status := decision.HTTPStatus
 		if decision.ErrorCode == "work_taken_down" && s.Cfg.TakedownPublicStatus == "404" {

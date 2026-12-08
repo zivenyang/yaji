@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"yaji/internal/access"
 	"yaji/internal/auth"
 	"yaji/internal/db"
 	"yaji/internal/httpx"
@@ -28,14 +29,14 @@ func (s *Server) handleArchiveWork(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	gerr := workstate.GuardWorkAction(workProjection(work), workstate.ActionArchiveWork, workstateViewer(actor))
-	if gerr != nil {
+	decision := access.WriteWork(access.FromActor(actor), work, workstate.ActionArchiveWork)
+	if !decision.Allowed {
 		// 重复归档按幂等处理：返回当前 WorkCard（state=archived），不产生副作用。
-		if gerr.Code == workstate.CodeWorkArchived && work.ArchivedAt != nil {
+		if decision.ErrorCode == workstate.CodeWorkArchived && work.ArchivedAt != nil {
 			s.writeWorkCard(w, r, actor, work)
 			return
 		}
-		s.writeWorkstateError(w, r, gerr)
+		s.writePolicyError(w, r, decision)
 		return
 	}
 	now := time.Now().UTC()
@@ -78,14 +79,14 @@ func (s *Server) handleUnarchiveWork(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	gerr := workstate.GuardWorkAction(workProjection(work), workstate.ActionUnarchiveWork, workstateViewer(actor))
-	if gerr != nil {
+	decision := access.WriteWork(access.FromActor(actor), work, workstate.ActionUnarchiveWork)
+	if !decision.Allowed {
 		// 未归档时的解档按幂等处理（旧契约返回 200）。
-		if gerr.Code == workstate.CodeInvalidState {
+		if decision.ErrorCode == workstate.CodeInvalidState {
 			s.writeWorkCard(w, r, actor, work)
 			return
 		}
-		s.writeWorkstateError(w, r, gerr)
+		s.writePolicyError(w, r, decision)
 		return
 	}
 	now := time.Now().UTC()

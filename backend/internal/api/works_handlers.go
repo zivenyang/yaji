@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"yaji/internal/access"
 	"yaji/internal/analytics"
 	"yaji/internal/artifacts"
 	"yaji/internal/auth"
@@ -275,13 +276,13 @@ type createWorkRequest struct {
 
 // setMetadataCacheHeaders 缓存结论只由 policy 产生（handler 不再自行判断身份）。
 func setMetadataCacheHeaders(w http.ResponseWriter, work *model.Work, actor *auth.Actor) {
-	d := policy.Evaluate(policyViewer(actor), policyWork(work), nil, policy.ActionReadMetadata)
+	d := access.ReadWork(access.FromActor(actor), work)
 	httpx.SetCache(w, string(d.Cache), d.Vary)
 }
 
 // setListCacheHeaders 列表响应缓存策略（匿名公开短缓存，登录 private,no-store）。
 func setListCacheHeaders(w http.ResponseWriter, actor *auth.Actor) {
-	d := policy.CacheForList(policyViewer(actor))
+	d := access.ListCache(access.FromActor(actor))
 	httpx.SetCache(w, string(d.Cache), d.Vary)
 }
 
@@ -740,10 +741,11 @@ func (s *Server) handlePatchVisibility(w http.ResponseWriter, r *http.Request, a
 		}
 		refs := make([]workstate.VersionRef, 0, len(versions))
 		for i := range versions {
-			refs = append(refs, versionProjection(&versions[i]))
+			refs = append(refs, access.VersionRef(&versions[i]))
 		}
 		if err := workstate.PublicVisibilityError(refs); err != nil {
-			s.writeWorkstateError(w, r, err)
+			httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
+			httpx.WriteError(w, r, httpx.Err(err.HTTPStatus, err.Code, err.Message))
 			return
 		}
 		if !s.guardPublicRelease(w, r, versions, nil) {
@@ -926,7 +928,7 @@ func legalConfirmationRequired(versions []model.WorkVersion) bool {
 func legalPublishStatus(versions []model.WorkVersion) (needs, conflict bool, details map[string]any) {
 	refs := make([]workstate.VersionRef, 0, len(versions))
 	for i := range versions {
-		refs = append(refs, versionProjection(&versions[i]))
+		refs = append(refs, access.VersionRef(&versions[i]))
 	}
 	sel := workstate.SelectVersions(refs)
 	targetID := ""
@@ -1220,7 +1222,7 @@ func (s *Server) handleListVersions(w http.ResponseWriter, r *http.Request) {
 	// SemVer 倒序（同优先级 published_at/id 兜底），而不是上传/发布时间（§3.3.5）。
 	sortVersionsSemverDesc(rows)
 	// R-01：default/latest 在公开表示中只解析可公开暴露版本（授权结论由 policy 给出）。
-	sel := exposableSelection(work, rows)
+	sel := access.Selection(work, rows)
 	// 非所有者只看已发布版本；所有者可看全部状态（Studio 需要）。
 	visible := make([]model.WorkVersion, 0, len(rows))
 	for i := range rows {

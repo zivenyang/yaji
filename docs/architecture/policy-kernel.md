@@ -43,6 +43,8 @@ type Decision struct {
   - 版本是否可公开暴露（法务+扫描+状态）。
 - `workstate`/`versionpipe` 保留为**纯领域规则库**：`versionpipe.DecidePublicExposure` 是暴露规则的唯一实现；`policy` 负责组合工作级可见性、viewer、动作与缓存，不复制规则。
 - 错误码与 HTTP 状态由 policy 返回，API 层只做映射；registry/MCP/preview 不得各自翻译。
+- 运行时输入适配统一在 `internal/access`（2026-12-08 架构优化）：actor→viewer、model→facts、
+  `workstate` 守卫与公开版本选择不得在各入口复制；详见 [access-boundary.md](access-boundary.md)。
 - 唯一允许的例外：纯内部函数（DB 查询/序列化）；例外需在 `docs/architecture/policy-exceptions.md` 列明并由静态测试 allowlist。
 
 ## 2. 验证架构：入口一致性矩阵

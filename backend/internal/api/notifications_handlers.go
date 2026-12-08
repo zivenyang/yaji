@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"time"
 
+	"yaji/internal/access"
 	"yaji/internal/auth"
 	"yaji/internal/httpx"
 	"yaji/internal/notifications"
@@ -28,7 +29,7 @@ func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request)
 		httpx.WriteError(w, r, err)
 		return
 	}
-	d := policy.EvaluateNotification(policyViewer(actor), actor.User.ID, policy.ActionReadNotification)
+	d := policy.EvaluateNotification(access.FromActor(actor), actor.User.ID, policy.ActionReadNotification)
 	if !d.Allowed {
 		s.writePolicyError(w, r, d)
 		return
@@ -105,7 +106,7 @@ func (s *Server) filterReadableIssueNotifications(r *http.Request, actor *auth.A
 		}
 		// 与 Dispatch 投递前复核共用同一事实读取 + policy.EvaluateIssue 判定；
 		// 依赖故障按不可见处理（fail-closed），不让未读计数泄露被隐藏对象。
-		d, err := issuevis.Evaluate(r.Context(), s.Store, policyViewer(actor), *item.IssueID)
+		d, err := issuevis.Evaluate(r.Context(), s.Store, access.FromActor(actor), *item.IssueID)
 		if err != nil || !d.Allowed {
 			if item.ReadAt == nil {
 				filteredUnread++
@@ -132,7 +133,7 @@ func (s *Server) handleMarkNotificationsRead(w http.ResponseWriter, r *http.Requ
 		httpx.WriteError(w, r, err)
 		return
 	}
-	d := policy.EvaluateNotification(policyViewer(actor), actor.User.ID, policy.ActionReadNotification)
+	d := policy.EvaluateNotification(access.FromActor(actor), actor.User.ID, policy.ActionReadNotification)
 	if !d.Allowed {
 		s.writePolicyError(w, r, d)
 		return

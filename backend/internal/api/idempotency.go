@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"yaji/internal/access"
 	"yaji/internal/auth"
 	"yaji/internal/db"
 	"yaji/internal/httpx"
@@ -283,8 +284,8 @@ func (s *Server) replayGuard(r *http.Request, replayBody string) error {
 	}
 	if !admin {
 		// 架构收敛：重放授权/生命周期统一由 policy 判定，不再本地比较 visibility/moderation/archived。
-		wf := policyWorkFactsFor(work)
-		pv := policyViewerForActor(actor)
+		wf := access.Work(work)
+		pv := access.FromActor(actor)
 		ownerOnly := action != "bookmark" && action != "like" && action != "follow" && action != "feedback" &&
 			action != "submit_appeal"
 		if ownerOnly {
@@ -339,12 +340,12 @@ func (s *Server) replayGuard(r *http.Request, replayBody string) error {
 		}
 		// 票据类动作：撤销/过期后不能回放旧 URL（A-07 “票据撤销另判”）。
 		if action == "download_ticket" || action == "preview_ticket" {
-			pv := policyViewerForActor(actor)
+			pv := access.FromActor(actor)
 			var d policy.Decision
 			if action == "preview_ticket" {
-				d = policy.EvaluatePreview(pv, policyWorkFactsFor(work), policyVersionFactsFor(version))
+				d = policy.EvaluatePreview(pv, access.Work(work), access.Version(version))
 			} else {
-				d = policy.EvaluateBytesTicket(pv, policyWorkFactsFor(work), policyVersionFactsFor(version))
+				d = policy.EvaluateBytesTicket(pv, access.Work(work), access.Version(version))
 			}
 			if !d.Allowed {
 				return httpx.Err(d.HTTPStatus, d.ErrorCode, "票据授权已撤销，不能重放旧下载/预览结果")
@@ -447,41 +448,4 @@ func actorHasAnyScope(actor *auth.Actor, scopes []string) bool {
 		}
 	}
 	return false
-}
-
-// policyViewerForActor 把 API actor 映射为 policy.Viewer（供重放守卫等跨入口统一策略使用）。
-func policyViewerForActor(actor *auth.Actor) policy.Viewer {
-	if actor == nil {
-		return policy.GuestViewer()
-	}
-	scopes := make([]string, 0, len(actor.Scopes)+len(auth.AllScopes))
-	for scope := range actor.Scopes {
-		scopes = append(scopes, scope)
-	}
-	if actor.AuthType == auth.AuthCookie {
-		// Web 会话隐含 read/social/feedback/publish（与 auth.Actor.HasScope 语义一致）；
-		// admin scope 不自动授予，仍要求管理员角色 + 显式 admin scope。
-		scopes = append(scopes, auth.ScopeRead, auth.ScopeSocial, auth.ScopeFeedback, auth.ScopePublish)
-	}
-	if actor.IsAdmin() {
-		return policy.AdminViewer(actor.User.ID, scopes)
-	}
-	return policy.UserViewer(actor.User.ID, scopes)
-}
-
-// policyWorkFactsFor / policyVersionFactsFor 构造 policy 事实输入。
-func policyWorkFactsFor(w *model.Work) policy.WorkFacts {
-	if w == nil {
-		return policy.WorkFacts{}
-	}
-	return policy.WorkFactsFrom(w.ID, w.OwnerID, w.Visibility, w.ModerationState,
-		w.ArchivedAt != nil, w.AllowDownload, w.AllowFork)
-}
-
-func policyVersionFactsFor(v *model.WorkVersion) policy.VersionFacts {
-	if v == nil {
-		return policy.VersionFacts{}
-	}
-	return policy.VersionFactsFrom(v.ID, v.Status, v.LicenseSource,
-		v.LegalDetection, v.ScanFindings, v.ScanState, v.DistSHA256 != nil)
 }

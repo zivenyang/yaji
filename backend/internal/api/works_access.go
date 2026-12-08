@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"yaji/internal/access"
 	"yaji/internal/auth"
 	"yaji/internal/db"
 	"yaji/internal/httpx"
@@ -173,7 +174,7 @@ func (s *Server) handleVersionFile(w http.ResponseWriter, r *http.Request) {
 	}
 	// 文件正文是分发字节：即使 owner/admin 也不能读取非法版本（撤回/隔离/未发布/未确认/
 	// 扫描阻断/私有/关闭下载）的字节；授权统一走 policy.EvaluateBytes。
-	if d := policy.EvaluateBytes(policyViewer(actor), policyWork(work), policyVersion(version)); !d.Allowed {
+	if d := access.Bytes(access.FromActor(actor), work, version); !d.Allowed {
 		s.writePolicyError(w, r, d)
 		return
 	}
@@ -415,7 +416,7 @@ func (s *Server) guardDownloadTicket(w http.ResponseWriter, r *http.Request, act
 		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "version_not_found", "指定版本不可见"))
 		return false
 	}
-	d := policy.EvaluateBytes(policyViewer(actor), policyWork(work), policyVersion(version))
+	d := access.Bytes(access.FromActor(actor), work, version)
 	if !d.Allowed {
 		s.writePolicyError(w, r, d)
 		return false
@@ -431,7 +432,7 @@ func (s *Server) guardPreviewTicket(w http.ResponseWriter, r *http.Request, acto
 		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "version_not_found", "指定版本不可见"))
 		return false
 	}
-	d := policy.EvaluatePreview(policyViewer(actor), policyWork(work), policyVersion(version))
+	d := access.Preview(access.FromActor(actor), work, version)
 	if !d.Allowed {
 		s.writePolicyError(w, r, d)
 		return false

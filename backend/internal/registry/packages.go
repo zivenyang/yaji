@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"time"
 
+	"yaji/internal/access"
 	"yaji/internal/httpx"
 	"yaji/internal/legaldoc"
 	"yaji/internal/model"
@@ -47,7 +48,7 @@ func (s *Service) handlePackageMetadata(w http.ResponseWriter, r *http.Request) 
 		httpx.WriteError(w, r, ae)
 		return
 	}
-	s.writeJSON(w, r, packument, string(policy.CachePublic30s), policy.VaryHeader(policy.CacheForList(registryViewer(r))))
+	s.writeJSON(w, r, packument, string(policy.CachePublic30s), policy.VaryHeader(access.ListCache(access.Anonymous())))
 }
 
 // PackageResolve 是固定版本解析响应（/api/packages/{owner}/{slug}/{versionOrTag}）。
@@ -120,7 +121,7 @@ func (s *Service) handlePackageResolve(w http.ResponseWriter, r *http.Request) {
 		ManifestURL:         "/api/registry/packages/" + url.PathEscape(pkg.owner.Username) + "/" + url.PathEscape(*pkg.work.Slug) + "/" + url.PathEscape(sem),
 		RegistryURL:         "/api/registry/packages/" + url.PathEscape(pkg.owner.Username) + "/" + url.PathEscape(*pkg.work.Slug),
 	}
-	s.writeJSON(w, r, resp, string(policy.CachePublic30s), policy.VaryHeader(policy.CacheForList(registryViewer(r))))
+	s.writeJSON(w, r, resp, string(policy.CachePublic30s), policy.VaryHeader(access.ListCache(access.Anonymous())))
 }
 
 // handlePackageDist 按固定版本返回确定性 tarball（与 Registry dist 同源校验）。
@@ -152,7 +153,7 @@ func (s *Service) handlePackageDist(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Disposition", `attachment; filename="`+versionFileName(pkg.pkg, version)+`"`)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	s.writeBytes(w, r, data, "application/gzip", manifestETag(*version.DistSHA256), string(policy.CachePublic30s), policy.VaryHeader(policy.CacheForList(registryViewer(r))))
+	s.writeBytes(w, r, data, "application/gzip", manifestETag(*version.DistSHA256), string(policy.CachePublic30s), policy.VaryHeader(access.ListCache(access.Anonymous())))
 }
 
 // distRefView 转换分发摘要；缺失时返回 nil。

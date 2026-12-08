@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"yaji/internal/access"
 	"yaji/internal/auth"
 	"yaji/internal/db"
 	"yaji/internal/httpx"
@@ -116,7 +117,7 @@ func (s *Server) resolvePublicPackage(ctx context.Context, svc *packages.Service
 			return nil, err
 		}
 	}
-	readDecision := policy.EvaluateWork(policyViewer(actor), policyWork(pres.Work), policy.ActionReadMetadata)
+	readDecision := access.ReadWork(access.FromActor(actor), pres.Work)
 	if !readDecision.Allowed {
 		return nil, &policyDecisionError{Decision: readDecision}
 	}
@@ -124,11 +125,11 @@ func (s *Server) resolvePublicPackage(ctx context.Context, svc *packages.Service
 	if err != nil {
 		return nil, err
 	}
-	readVersion := policy.EvaluatePackageVersionRead(policyViewer(actor), policyWork(pres.Work), policyVersion(version))
+	readVersion := access.PackageVersionRead(access.FromActor(actor), pres.Work, version)
 	if !readVersion.Allowed {
 		return nil, &policyDecisionError{Decision: readVersion}
 	}
-	bytesDecision := policy.EvaluateBytesPackage(policyViewer(actor), policyWork(pres.Work), policyVersion(version))
+	bytesDecision := access.BytesPackage(access.FromActor(actor), pres.Work, version)
 	return &publicPackageResolution{
 		Pres: pres, Version: version, Selector: selector,
 		ReadDecision: readVersion, BytesDecision: bytesDecision,
@@ -307,7 +308,7 @@ func (s *Server) writePackageDist(w http.ResponseWriter, r *http.Request, svc *p
 	// published 可出字节；owner/admin 治理读也只能读元数据。私有/下架/关闭下载
 	// 分别映射 404/410(或配置 404)/403 download_disabled，并禁止共享缓存。
 	// 包 API 固定版 dist 匿名公开缓存 60s（lead 裁决），其余同 policy 分发授权。
-	d := policy.EvaluateBytesPackage(policyViewer(actor), policyWork(pres.Work), policyVersion(version))
+	d := access.BytesPackage(access.FromActor(actor), pres.Work, version)
 	if !d.Allowed {
 		s.writePolicyError(w, r, d)
 		return

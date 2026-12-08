@@ -223,13 +223,15 @@ go test ./... -v
 cmd/yajid        主站 + 预览站入口（迁移、bucket、可选 seed）
 cmd/yaji-seed    幂等开发样例（真实字节/摘要）
 cmd/yaji-smoke   HTTP + MCP 全链路冒烟（确定性 OAuth PKCE 客户端）
-internal/api     HTTP 业务动作、权限、审计、幂等、审批、MCP 工具后端
+internal/access  运行时访问边界：身份/行→policy/workstate 输入，唯一适配点
+internal/api     HTTP 传输与业务编排、审计、幂等、审批、MCP 工具后端
 internal/auth    Argon2id、会话、Bearer/OAuth 校验、PKCE
 internal/artifacts  ZIP 安全、格式识别、摘要、Skill 校验
 internal/db      pgx 连接池、迁移、通用扫描/事务
 internal/gitimport Git host 白名单与受限导入
 internal/mcp     MCP JSON-RPC 传输层
 internal/oauth   OAuth 2.1 + PKCE + 动态注册 + 元数据
+internal/policy  横切策略内核（授权/缓存/暴露结论唯一来源）
 internal/preview 独立预览站
 internal/seed    开发样例
 migrations       内嵌 SQL 迁移

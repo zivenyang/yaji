@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"yaji/internal/access"
 	"yaji/internal/auth"
 	"yaji/internal/db"
 	"yaji/internal/httpx"
@@ -475,8 +476,8 @@ func (s *Server) mcpReplayGuard(r *http.Request, actor *auth.Actor, name string,
 		return toolErr("not_found", "作品不存在（目标已删除）", errorNextSteps("not_found"))
 	}
 	// 架构收敛：重放授权/生命周期统一由 policy 判定，不再本地比较 visibility/moderation/archived。
-	wf := policyWorkFactsFor(work)
-	pv := policyViewerForActor(actor)
+	wf := access.Work(work)
+	pv := access.FromActor(actor)
 	ownerOnly := action != "bookmark" && action != "like" && action != "follow" && action != "feedback" &&
 		action != "submit_appeal"
 	if ownerOnly {
@@ -518,9 +519,9 @@ func (s *Server) mcpReplayGuard(r *http.Request, actor *auth.Actor, name string,
 	if action == "download_ticket" || action == "preview_ticket" {
 		var d policy.Decision
 		if action == "preview_ticket" {
-			d = policy.EvaluatePreview(pv, wf, policyVersionFactsFor(version))
+			d = policy.EvaluatePreview(pv, wf, access.Version(version))
 		} else {
-			d = policy.EvaluateBytesTicket(pv, wf, policyVersionFactsFor(version))
+			d = policy.EvaluateBytesTicket(pv, wf, access.Version(version))
 		}
 		if !d.Allowed {
 			return toolErr(d.ErrorCode, "票据授权已撤销，不能重放旧下载/预览结果", errorNextSteps(d.ErrorCode))

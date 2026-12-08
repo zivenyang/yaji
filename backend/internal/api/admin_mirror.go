@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"yaji/internal/access"
 	"yaji/internal/httpx"
 	"yaji/internal/policy"
 )
@@ -45,7 +46,7 @@ func (s *Server) handleAdminMirror(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	d := policy.EvaluateAdminMirror(policyViewer(actor))
+	d := policy.EvaluateAdminMirror(access.FromActor(actor))
 	if !d.Allowed {
 		s.writePolicyError(w, r, d)
 		return

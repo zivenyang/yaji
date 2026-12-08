@@ -10,12 +10,12 @@ import (
 	"strings"
 	"time"
 
+	"yaji/internal/access"
 	"yaji/internal/config"
 	"yaji/internal/db"
 	"yaji/internal/httpx"
 	"yaji/internal/legaldoc"
 	"yaji/internal/model"
-	"yaji/internal/policy"
 	"yaji/internal/semver"
 	"yaji/internal/storage"
 	"yaji/internal/workstate"
@@ -152,7 +152,7 @@ func (s *Service) takedownStatus() int {
 // 归档仍可读（归档只读，不隐藏分发）。
 func (s *Service) ensureReadable(work *model.Work) *httpx.APIError {
 	// 架构收敛：Registry 匿名公开可见性统一由 policy 判定（不再本地比较 visibility/moderation）。
-	decision := policy.EvaluateWork(policy.GuestViewer(), registryWorkFacts(work), policy.ActionReadMetadata)
+	decision := access.ReadWork(access.Anonymous(), work)
 	if decision.Allowed {
 		return nil
 	}
@@ -185,7 +185,7 @@ func artifactReady(v *model.WorkVersion) bool {
 func publishedVersions(work *model.Work, versions []model.WorkVersion) []model.WorkVersion {
 	out := make([]model.WorkVersion, 0, len(versions))
 	for _, v := range versions {
-		if artifactReady(&v) && policy.ExposeVersion(registryWorkFacts(work), registryVersionFacts(&v)) {
+		if artifactReady(&v) && access.ExposeVersion(work, &v) {
 			out = append(out, v)
 		}
 	}

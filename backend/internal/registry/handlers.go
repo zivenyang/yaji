@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"yaji/internal/access"
 	"yaji/internal/db"
 	"yaji/internal/httpx"
 	"yaji/internal/model"
@@ -88,37 +89,9 @@ func writeRegistryError(w http.ResponseWriter, r *http.Request, err error) {
 	httpx.WriteError(w, r, err)
 }
 
-// registryWorkFacts / registryVersionFacts 把 model 映射为 policy 事实。
-func registryWorkFacts(w *model.Work) policy.WorkFacts {
-	if w == nil {
-		return policy.WorkFacts{}
-	}
-	return policy.WorkFactsFrom(w.ID, w.OwnerID, w.Visibility, w.ModerationState,
-		w.ArchivedAt != nil, w.AllowDownload, w.AllowFork)
-}
-
-func registryVersionFacts(v *model.WorkVersion) policy.VersionFacts {
-	if v == nil {
-		return policy.VersionFacts{}
-	}
-	return policy.VersionFactsFrom(v.ID, v.Status, v.LicenseSource,
-		v.LegalDetection, v.ScanFindings, v.ScanState, v.DistSHA256 != nil)
-}
-
-// distributionError 对 Registry 入口执行统一分发策略（P0-02）：Registry 面向匿名读者，
-// 仅公开未下架 + allowDownload=true + published 版本可出 manifest/dist/files 字节。
-// 下架按实例配置 410/404，私有/隔离/撤回按 workstate 语义 404/403/409，不泄露存在性。
-// registryViewer 返回 Registry 请求视角：Registry 是公开无个性化表示（manifest/dist/files/
-// packument 对匿名与凭证请求内容一致），因此策略/缓存一律按匿名公开面计算；登录身份不改变
-// 表示（与 conformance matrix 的 registry kind 一致）。
-func registryViewer(r *http.Request) policy.Viewer {
-	_ = r
-	return policy.GuestViewer()
-}
-
 // distributionDecision 是 Registry 分发字节的唯一策略结论（policy 判定；禁止本地 CanDistribute）。
 func (s *Service) distributionDecision(viewer policy.Viewer, work *model.Work, version *model.WorkVersion) policy.Decision {
-	return policy.EvaluateBytes(viewer, registryWorkFacts(work), registryVersionFacts(version))
+	return access.Bytes(viewer, work, version)
 }
 
 func (s *Service) distributionError(viewer policy.Viewer, work *model.Work, version *model.WorkVersion) *httpx.APIError {
@@ -136,7 +109,7 @@ func (s *Service) distributionError(viewer policy.Viewer, work *model.Work, vers
 // registryVersionCache 返回 Registry 版本资源缓存（S-03：公开 manifest/dist/files 30s 重验）。
 // 授权判定仍由 distributionDecision 产生；缓存取 policy 的匿名公开元数据结论（30s，非 immutable）。
 func (s *Service) registryVersionCache(viewer policy.Viewer, work *model.Work, version *model.WorkVersion) (cache, vary string) {
-	d := policy.EvaluateVersionRead(viewer, registryWorkFacts(work), registryVersionFacts(version))
+	d := access.ReadVersion(viewer, work, version)
 	return policy.MetadataCacheControl(d), policy.VaryHeader(d)
 }
 
@@ -225,7 +198,7 @@ func (s *Service) handleWellKnown(w http.ResponseWriter, r *http.Request) {
 		},
 		"distFormat": "tgz-v1",
 	}
-	s.writeJSON(w, r, body, string(policy.CachePublic30s), policy.VaryHeader(policy.CacheForList(registryViewer(r))))
+	s.writeJSON(w, r, body, string(policy.CachePublic30s), policy.VaryHeader(access.ListCache(access.Anonymous())))
 }
 
 // catalogItem 是增量目录条目，供镜像站按 updatedAt 同步。
@@ -329,7 +302,7 @@ func (s *Service) handleCatalog(w http.ResponseWriter, r *http.Request) {
 			"id": last.ID,
 		})
 	}
-	s.writeJSON(w, r, resp, policy.MetadataCacheControl(policy.CacheForList(registryViewer(r))), policy.VaryHeader(policy.CacheForList(registryViewer(r))))
+	s.writeJSON(w, r, resp, policy.MetadataCacheControl(access.ListCache(access.Anonymous())), policy.VaryHeader(access.ListCache(access.Anonymous())))
 }
 
 // handlePackument 返回包元数据（dist-tags/versions/visible 状态/license/origin）。
@@ -353,7 +326,7 @@ func (s *Service) handlePackument(w http.ResponseWriter, r *http.Request) {
 		writeRegistryError(w, r, ae)
 		return
 	}
-	s.writeJSON(w, r, packument, policy.MetadataCacheControl(policy.CacheForList(registryViewer(r))), policy.VaryHeader(policy.CacheForList(registryViewer(r))))
+	s.writeJSON(w, r, packument, policy.MetadataCacheControl(access.ListCache(access.Anonymous())), policy.VaryHeader(access.ListCache(access.Anonymous())))
 }
 
 // handleManifest 返回固定版本的版本清单（yaji/package-manifest/v1）。
@@ -378,7 +351,7 @@ func (s *Service) handleManifest(w http.ResponseWriter, r *http.Request) {
 		writeRegistryError(w, r, ae)
 		return
 	}
-	if ae := s.distributionError(registryViewer(r), pkg.work, version); ae != nil {
+	if ae := s.distributionError(access.Anonymous(), pkg.work, version); ae != nil {
 		writeRegistryError(w, r, ae)
 		return
 	}
@@ -393,7 +366,7 @@ func (s *Service) handleManifest(w http.ResponseWriter, r *http.Request) {
 	}
 	// 动态标签（latest/next）必须短 TTL 重验；精确版清单不可变可长缓存（P1-17）。
 	// 下架/转私/隔离由前序 resolvePackage 与 distributionError 每次请求即时拦截。
-	manifestCache, manifestVary := s.registryVersionCache(registryViewer(r), pkg.work, version)
+	manifestCache, manifestVary := s.registryVersionCache(access.Anonymous(), pkg.work, version)
 	s.writeBytes(w, r, body, "application/json; charset=utf-8",
 		manifestETag(*version.ManifestSHA256), manifestCache, manifestVary)
 }
@@ -420,7 +393,7 @@ func (s *Service) handleDist(w http.ResponseWriter, r *http.Request) {
 		writeRegistryError(w, r, ae)
 		return
 	}
-	if ae := s.distributionError(registryViewer(r), pkg.work, version); ae != nil {
+	if ae := s.distributionError(access.Anonymous(), pkg.work, version); ae != nil {
 		writeRegistryError(w, r, ae)
 		return
 	}
@@ -437,7 +410,7 @@ func (s *Service) handleDist(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", name))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	// 精确版 tarball 不可变可长缓存；动态标签短 TTL 重验（P1-17）。
-	distCache, distVary := s.registryVersionCache(registryViewer(r), pkg.work, version)
+	distCache, distVary := s.registryVersionCache(access.Anonymous(), pkg.work, version)
 	written := s.writeBytes(w, r, data, "application/gzip", manifestETag(*version.DistSHA256), distCache, distVary)
 	if written && s.installRecorder != nil {
 		// P1-12：只有完整 200 GET 的 dist 字节成功写出才计 install；HEAD/304/4xx/5xx 不计，
@@ -472,7 +445,7 @@ func (s *Service) handleFile(w http.ResponseWriter, r *http.Request) {
 	// AR-4：分发策略先于任何对象读取。拒绝（关下载/私有/下架/隔离/撤回）必须按当前
 	// 策略返回各自状态码，不能因对象缺失/损坏或文件未命中而泄露 500/404 细节，也不能
 	// 在拒绝前从对象存储取私有字节；与 manifest/dist 入口保持同一判定顺序。
-	if ae := s.distributionError(registryViewer(r), pkg.work, version); ae != nil {
+	if ae := s.distributionError(access.Anonymous(), pkg.work, version); ae != nil {
 		writeRegistryError(w, r, ae)
 		return
 	}
@@ -509,7 +482,7 @@ func (s *Service) handleFile(w http.ResponseWriter, r *http.Request) {
 		"X-Frame-Options":              "DENY",
 		"Cross-Origin-Resource-Policy": "same-origin",
 	}
-	fileCache, fileVary := s.registryVersionCache(registryViewer(r), pkg.work, version)
+	fileCache, fileVary := s.registryVersionCache(access.Anonymous(), pkg.work, version)
 	s.writeBytesWithHeaders(w, r, data, safeFileContentType(meta, filePath),
 		manifestETag(meta.SHA256), fileCache, fileVary, headers)
 }

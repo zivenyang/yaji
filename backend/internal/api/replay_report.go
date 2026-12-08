@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"yaji/internal/access"
 	"yaji/internal/auth"
 	"yaji/internal/httpx"
 	"yaji/internal/mcp"
@@ -21,7 +22,7 @@ func (s *Server) replayReportGuardHTTP(ctx context.Context, r *http.Request, rep
 	if err != nil {
 		return httpx.Err(http.StatusNotFound, "report_not_found", "举报不存在")
 	}
-	d := policy.EvaluateReport(policyViewer(s.actor(r)), reportPolicyFacts(rp), policy.ActionAdminReport)
+	d := policy.EvaluateReport(access.FromActor(s.actor(r)), reportPolicyFacts(rp), policy.ActionAdminReport)
 	if !d.Allowed {
 		return httpx.Err(d.HTTPStatus, d.ErrorCode, d.Message)
 	}
@@ -36,7 +37,7 @@ func (s *Server) replayReportGuardMCP(ctx context.Context, r *http.Request, acto
 	if err != nil {
 		return toolErr("report_not_found", "举报不存在", errorNextSteps("report_not_found"))
 	}
-	d := policy.EvaluateReport(policyViewerForActor(actor), reportPolicyFacts(rp), policy.ActionAdminReport)
+	d := policy.EvaluateReport(access.FromActor(actor), reportPolicyFacts(rp), policy.ActionAdminReport)
 	if !d.Allowed {
 		return toolErr(d.ErrorCode, d.Message, errorNextSteps(d.ErrorCode))
 	}

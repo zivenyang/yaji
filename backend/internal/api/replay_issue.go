@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"yaji/internal/access"
 	"yaji/internal/auth"
 	"yaji/internal/httpx"
 	"yaji/internal/issues"
@@ -131,7 +132,7 @@ func (s *Server) replayIssueTarget(ctx context.Context, r *http.Request, work *m
 		return httpx.Err(http.StatusNotFound, "issue_not_found", "Issue 不存在")
 	}
 
-	d := policy.EvaluateIssue(policyViewerForActor(actor), s.issueWorkFacts(work), issuePolicyFacts(issue), policy.ActionReadIssue)
+	d := policy.EvaluateIssue(access.FromActor(actor), s.issueWorkFacts(work), issuePolicyFacts(issue), policy.ActionReadIssue)
 	if !d.Allowed {
 		status := d.HTTPStatus
 		if d.ErrorCode == "work_taken_down" && s.Cfg.TakedownPublicStatus == "404" {

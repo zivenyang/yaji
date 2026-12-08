@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"yaji/internal/access"
 	"yaji/internal/db"
 	"yaji/internal/model"
 	"yaji/internal/packageid"
@@ -194,7 +195,7 @@ func (s *Service) PackageByName(ctx context.Context, owner, slug string) (*Packu
 	if err != nil {
 		return nil, err
 	}
-	versions = PubliclyExposableVersions(versions)
+	versions = access.PublicExposableVersions(versions)
 	return &Packument{
 		Owner:          ownerFromUser(ownerUser),
 		Work:           work,
@@ -267,7 +268,7 @@ func (s *Service) ResolveVersion(ctx context.Context, work *model.Work, selector
 	if err != nil {
 		return nil, err
 	}
-	return SelectVersionForRef(PubliclyExposableVersions(versions), work.DefaultVersionID, selector)
+	return SelectVersionForRef(access.PublicExposableVersions(versions), work.DefaultVersionID, selector)
 }
 
 // Availability 检查当前 owner 下 slug 是否可用并给出候选。

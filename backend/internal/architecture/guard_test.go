@@ -4,6 +4,8 @@
 //  1. Cache-Control 只允许出现在 internal/policy 与 internal/httpx；
 //  2. workstate.CanReadWork/CanDistribute/CanPreview 与 versionpipe.PubliclyExposable
 //     只允许被 policy（及纯领域规则库自身）调用；
+//     2b. policy 事实/视角构造与 workstate.Guard* 只允许 internal/access（及 policy/workstate）；
+//     通过 AST 解析 import path + selector，import 别名/dot-import 不可绕过；
 //  3. handler 禁止直接比较 visibility/moderation 做授权；
 //  4. server.go 注册的 /api 路由集合与 docs/api-contract.md 路由集合差集为 0；
 //  5. 旧路由（downloads/by-id、quality、track/resolve/dismiss）与旧字段
@@ -18,10 +20,12 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -95,8 +99,6 @@ var domainCallAllowlist = map[string]string{
 	"backend/internal/versionpipe/exposure.go": "versionpipe 自身实现，不在禁止范围（调用点过滤）",
 }
 
-var domainCallRe = regexp.MustCompile(`\b(workstate\.(?:CanReadWork|CanDistribute|CanPreview)|versionpipe\.PubliclyExposable)\b`)
-
 // ---------- 规则 1：Cache-Control ----------
 
 func findCacheControlViolations(root string, files []string) []string {
@@ -119,21 +121,169 @@ func findCacheControlViolations(root string, files []string) []string {
 	return out
 }
 
-// ---------- 规则 2：handler 直接调用领域 Can* / PubliclyExposable ----------
+// ---------- 规则 2/2b：按 import path + selector 的 AST 守卫 ----------
+//
+// 不能按 `policy.` / `workstate.` 文本前缀匹配：Go 允许给包起别名
+// （`import p "yaji/internal/policy"`），也可以 dot-import。这里解析 Go AST，
+// 把 selector 左侧标识符解析回 import path；dot-import 目标包直接判违规，
+// 因为无法在不做类型检查的情况下可靠区分未限定符号的来源。
+type selectorRule struct {
+	path  string
+	names map[string]bool
+	// literal 为 true 时只匹配复合字面量类型（policy.WorkFacts{...}），
+	// 避免把签名中的类型引用 policy.WorkFacts 误判为构造。
+	literal bool
+}
+
+func (r selectorRule) matches(importPath, name string) bool {
+	return r.path == importPath && r.names[name]
+}
+
+func nameSet(names ...string) map[string]bool {
+	out := make(map[string]bool, len(names))
+	for _, name := range names {
+		out[name] = true
+	}
+	return out
+}
+
+var (
+	// 规则 2：handler 直接调用领域 Can*/PubliclyExposable。
+	domainSelectorRules = []selectorRule{
+		{path: "yaji/internal/workstate", names: nameSet("CanReadWork", "CanDistribute", "CanPreview")},
+		{path: "yaji/internal/versionpipe", names: nameSet("PubliclyExposable")},
+	}
+	// 规则 2b：policy 事实/视角构造只允许 internal/access。
+	// 函数构造与复合字面量分开：签名中的 policy.WorkFacts 类型引用不是构造。
+	policyInputSelectorRules = []selectorRule{
+		{path: "yaji/internal/policy", names: nameSet(
+			"WorkFactsFrom", "VersionFactsFrom", "GuestViewer", "UserViewer", "AdminViewer",
+		)},
+	}
+	policyLiteralRules = []selectorRule{
+		{path: "yaji/internal/policy", literal: true, names: nameSet(
+			"WorkFacts", "VersionFacts", "Viewer",
+		)},
+	}
+	// 规则 2b：workstate 细粒度守卫只允许 internal/access 与 policy。
+	domainGuardSelectorRules = []selectorRule{
+		{path: "yaji/internal/workstate", names: nameSet("GuardWorkAction", "GuardVersionAction")},
+	}
+)
 
 func findDirectDomainCalls(root string, files []string) []string {
+	return findSelectorViolations(root, files, domainSelectorRules, func(rel string) bool {
+		if strings.HasPrefix(rel, "backend/internal/policy/") {
+			return true
+		}
+		_, ok := domainCallAllowlist[rel]
+		return ok
+	})
+}
+
+func findPolicyInputViolations(root string, files []string) []string {
+	rules := append(append([]selectorRule{}, policyInputSelectorRules...), policyLiteralRules...)
+	return findSelectorViolations(root, files, rules, func(rel string) bool {
+		return strings.HasPrefix(rel, "backend/internal/access/") ||
+			strings.HasPrefix(rel, "backend/internal/policy/")
+	})
+}
+
+func findDomainGuardViolations(root string, files []string) []string {
+	return findSelectorViolations(root, files, domainGuardSelectorRules, func(rel string) bool {
+		return strings.HasPrefix(rel, "backend/internal/access/") ||
+			strings.HasPrefix(rel, "backend/internal/policy/") ||
+			strings.HasPrefix(rel, "backend/internal/workstate/")
+	})
+}
+
+// findSelectorViolations 返回违规文件列表（每文件最多一项）。解析失败也按违规处理，
+// 避免守卫因语法变化静默失效。
+func findSelectorViolations(root string, files []string, rules []selectorRule, allowed func(string) bool) []string {
 	var out []string
+	seen := map[string]bool{}
 	for _, rel := range files {
 		if isTestFile(rel) {
 			continue
 		}
-		if strings.HasPrefix(rel, "backend/internal/policy/") {
+		if allowed != nil && allowed(rel) {
 			continue
 		}
-		if _, ok := domainCallAllowlist[rel]; ok {
+		text := readFileRaw(root, rel)
+		fset := token.NewFileSet()
+		file, err := parser.ParseFile(fset, filepath.Join(root, rel), text, 0)
+		if err != nil {
+			out = append(out, rel+"（解析失败）")
 			continue
 		}
-		if domainCallRe.MatchString(readFileRaw(root, rel)) {
+		imports := map[string]string{}
+		dotImports := map[string]bool{}
+		for _, spec := range file.Imports {
+			importPath, uerr := strconv.Unquote(spec.Path.Value)
+			if uerr != nil {
+				continue
+			}
+			local := path.Base(importPath)
+			if spec.Name != nil {
+				switch spec.Name.Name {
+				case "_":
+					continue
+				case ".":
+					dotImports[importPath] = true
+					continue
+				default:
+					local = spec.Name.Name
+				}
+			}
+			imports[local] = importPath
+		}
+		hit := false
+		for _, rule := range rules {
+			if dotImports[rule.path] {
+				hit = true
+				break
+			}
+		}
+		if !hit {
+			ast.Inspect(file, func(n ast.Node) bool {
+				if hit {
+					return false
+				}
+				switch node := n.(type) {
+				case *ast.CompositeLit:
+					sel, ok := node.Type.(*ast.SelectorExpr)
+					if !ok {
+						return true
+					}
+					ident, ok := sel.X.(*ast.Ident)
+					if !ok {
+						return true
+					}
+					importPath := imports[ident.Name]
+					for _, rule := range rules {
+						if rule.literal && rule.matches(importPath, sel.Sel.Name) {
+							hit = true
+							return false
+						}
+					}
+				case *ast.SelectorExpr:
+					ident, ok := node.X.(*ast.Ident)
+					if !ok {
+						return true
+					}
+					importPath := imports[ident.Name]
+					for _, rule := range rules {
+						if !rule.literal && rule.matches(importPath, node.Sel.Name) {
+							hit = true
+							return false
+						}
+					}
+				}
+				return true
+			})
+		}
+		if hit && !seen[rel] {
+			seen[rel] = true
 			out = append(out, rel)
 		}
 	}
@@ -592,6 +742,24 @@ func TestHandlersMustNotCallDomainCanFunctions(t *testing.T) {
 	}
 }
 
+func TestPolicyInputsOnlyBuiltInAccess(t *testing.T) {
+	root := repoRoot(t)
+	files := walkFiles(t, root, "backend", ".go")
+	v := findPolicyInputViolations(root, files)
+	if len(v) > 0 {
+		t.Fatalf("policy 事实/视角只允许 internal/access 构造（其余入口应引用 access）：\n  %s", strings.Join(v, "\n  "))
+	}
+}
+
+func TestDomainGuardsOnlyInAccessOrPolicy(t *testing.T) {
+	root := repoRoot(t)
+	files := walkFiles(t, root, "backend", ".go")
+	v := findDomainGuardViolations(root, files)
+	if len(v) > 0 {
+		t.Fatalf("workstate.Guard* 只允许 internal/access 与 policy 调用：\n  %s", strings.Join(v, "\n  "))
+	}
+}
+
 func TestHandlersMustNotAuthorizeByVisibilityOrModeration(t *testing.T) {
 	root := repoRoot(t)
 	files := walkFiles(t, root, "backend", ".go")
@@ -719,13 +887,67 @@ func h(w workstate.Work) bool { if w.Visibility == workstate.VisibilityPublic { 
 	mk("backend/internal/api/server.go", `package api
 func (s *S) routes(m *M) { m.HandleFunc("GET /api/transfers/downloads/by-id/{id}", s.h) }
 `)
+	mk("backend/internal/access/facts.go", `package access
+import "yaji/internal/policy"
+func f() { _ = policy.GuestViewer() }
+`)
+	mk("backend/internal/api/bad_policy_input.go", `package api
+import "yaji/internal/policy"
+func f() { _ = policy.WorkFactsFrom("", "", "", "", false, false, false) }
+`)
+	mk("backend/internal/api/bad_policy_literal.go", `package api
+import "yaji/internal/policy"
+func f() { _ = policy.VersionFacts{} }
+`)
+	mk("backend/internal/api/bad_domain_guard.go", `package api
+import "yaji/internal/workstate"
+func f() { _ = workstate.GuardWorkAction(workstate.Work{}, "work.edit", workstate.Viewer{}) }
+`)
+	mk("backend/internal/api/bad_alias_policy_input.go", `package api
+import p "yaji/internal/policy"
+func f() { _ = p.GuestViewer() }
+`)
+	mk("backend/internal/api/bad_dot_policy_input.go", `package api
+import . "yaji/internal/policy"
+func f() { _ = GuestViewer() }
+`)
+	mk("backend/internal/api/bad_alias_domain_guard.go", `package api
+import state "yaji/internal/workstate"
+func f() { _ = state.GuardWorkAction(state.Work{}, "work.edit", state.Viewer{}) }
+`)
+	mk("backend/internal/api/bad_alias_domain_call.go", `package api
+import state "yaji/internal/workstate"
+func f() { _ = state.CanReadWork }
+`)
+	mk("backend/internal/access/alias_allowed.go", `package access
+import p "yaji/internal/policy"
+func f() { _ = p.GuestViewer() }
+`)
+	mk("backend/internal/api/policy_type_ref_ok.go", `package api
+import "yaji/internal/policy"
+func passthrough(f policy.WorkFacts) policy.WorkFacts { return f }
+`)
 	mk("docs/api-contract.md", "| GET | `/api/new` | x |\n")
 	files := walkFiles(t, dir, "backend", ".go")
 	if got := findCacheControlViolations(dir, files); len(got) != 1 || !strings.Contains(got[0], "api/bad.go") {
 		t.Fatalf("Cache-Control 守卫自测失败：%v", got)
 	}
-	if got := findDirectDomainCalls(dir, files); len(got) != 1 || !strings.Contains(got[0], "api/bad.go") {
-		t.Fatalf("领域调用守卫自测失败：%v", got)
+	if got := findDirectDomainCalls(dir, files); len(got) != 2 ||
+		!strings.Contains(strings.Join(got, ","), "api/bad.go") ||
+		!strings.Contains(strings.Join(got, ","), "api/bad_alias_domain_call.go") {
+		t.Fatalf("领域调用守卫自测失败（默认/别名 import 都应被识别）：%v", got)
+	}
+	if got := findPolicyInputViolations(dir, files); len(got) != 4 ||
+		!strings.Contains(strings.Join(got, ","), "api/bad_policy_input.go") ||
+		!strings.Contains(strings.Join(got, ","), "api/bad_policy_literal.go") ||
+		!strings.Contains(strings.Join(got, ","), "api/bad_alias_policy_input.go") ||
+		!strings.Contains(strings.Join(got, ","), "api/bad_dot_policy_input.go") {
+		t.Fatalf("policy 输入守卫自测失败（构造/字面量/别名/dot-import 都应被识别）：%v", got)
+	}
+	if got := findDomainGuardViolations(dir, files); len(got) != 2 ||
+		!strings.Contains(strings.Join(got, ","), "api/bad_domain_guard.go") ||
+		!strings.Contains(strings.Join(got, ","), "api/bad_alias_domain_guard.go") {
+		t.Fatalf("领域守卫边界自测失败（默认/别名 import 都应被识别）：%v", got)
 	}
 	if got := findVisibilityAuthViolations(dir, files); len(got) < 2 ||
 		!strings.Contains(strings.Join(got, ","), "api/bad.go") ||

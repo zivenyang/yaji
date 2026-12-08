@@ -9,12 +9,12 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"yaji/internal/access"
 	"yaji/internal/dist"
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
 	"yaji/internal/legaldoc"
 	"yaji/internal/model"
-	"yaji/internal/policy"
 	"yaji/internal/registry"
 	"yaji/internal/semver"
 	"yaji/internal/storage"
@@ -184,7 +184,7 @@ func (s *Server) handleReissueVersion(w http.ResponseWriter, r *http.Request) {
 		newVersion.LicenseConfirmation = confirmation
 		newVersion.LicenseConfirmationRequired = true
 	}
-	if policy.Evaluate(policy.GuestViewer(), policyWork(work), nil, policy.ActionReadMetadata).Allowed {
+	if access.ReadWork(access.Anonymous(), work).Allowed {
 		if needs, conflict, details := legalStatusForVersion(newVersion); needs {
 			code := "legal_confirmation_required"
 			if conflict {
@@ -298,7 +298,7 @@ func (s *Server) handleReissueVersion(w http.ResponseWriter, r *http.Request) {
 	publish := req.Publish == nil || *req.Publish
 	var defaultID, latestID *string
 	if publish {
-		if policy.Evaluate(policy.GuestViewer(), policyWork(work), nil, policy.ActionReadMetadata).Allowed {
+		if access.ReadWork(access.Anonymous(), work).Allowed {
 			if needs, conflict, details := legalStatusForVersion(newVersion); needs {
 				code := "legal_confirmation_required"
 				if conflict {

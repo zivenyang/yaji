@@ -1,7 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Link, Outlet, RouterProvider, createRootRoute, createRoute, createRouter, lazyRouteComponent, useMatch } from '@tanstack/react-router'
-import { AppShell } from '@/components/shell'
+import { AppShell } from '@/features/app-shell'
 import { Button } from '@/components/ui/button'
 import { NoResults } from '@/components/review-ui'
 import { BrowsePage, type BrowseSearch } from '@/features/community'

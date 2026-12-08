@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"yaji/internal/access"
 	"yaji/internal/analytics"
 	"yaji/internal/auth"
 	"yaji/internal/config"
@@ -200,15 +201,11 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, token, fil
 	}
 	// 架构收敛：预览可见性/版本状态统一由 policy 判定，preview 只做票据/绑定/文件读取。
 	// 下架优先于票据撤销/过期：旧票据兑换也必须得到 work_taken_down（实例可配置 404）。
-	pvViewer := policy.GuestViewer()
+	pvViewer := access.Anonymous()
 	if ticket.UserID != nil {
-		pvViewer = policy.UserViewer(*ticket.UserID, nil)
+		pvViewer = access.TicketUser(*ticket.UserID)
 	}
-	decision := policy.EvaluatePreview(pvViewer,
-		policy.WorkFactsFrom(work.ID, work.OwnerID, work.Visibility, work.ModerationState,
-			work.ArchivedAt != nil, work.AllowDownload, work.AllowFork),
-		policy.VersionFactsFrom(version.ID, version.Status, version.LicenseSource,
-			version.LegalDetection, version.ScanFindings, version.ScanState, version.DistSHA256 != nil))
+	decision := access.Preview(pvViewer, work, version)
 	if !decision.Allowed {
 		status := decision.HTTPStatus
 		// 实例可配置下架公开面 404；私有/从未公开的拒绝已由 policy 返回 not_found。

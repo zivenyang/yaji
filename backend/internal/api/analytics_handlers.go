@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"yaji/internal/access"
 	"yaji/internal/auth"
 	"yaji/internal/db"
 	"yaji/internal/httpx"
@@ -244,7 +245,7 @@ func (s *Server) handleMyAnalytics(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	d := policy.EvaluateAccountAnalytics(policyViewer(actor))
+	d := policy.EvaluateAccountAnalytics(access.FromActor(actor))
 	if !d.Allowed {
 		s.writePolicyError(w, r, d)
 		return
@@ -371,7 +372,7 @@ func (s *Server) handleWorkAnalytics(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	d := policy.EvaluateWorkAnalytics(policyViewer(actor), policyWork(work))
+	d := access.WorkAnalytics(access.FromActor(actor), work)
 	if !d.Allowed {
 		s.writePolicyError(w, r, d)
 		return
@@ -579,7 +580,7 @@ func (s *Server) handleMyAnalyticsCSV(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	d := policy.EvaluateAccountAnalytics(policyViewer(actor))
+	d := policy.EvaluateAccountAnalytics(access.FromActor(actor))
 	if !d.Allowed {
 		s.writePolicyError(w, r, d)
 		return
@@ -646,7 +647,7 @@ func (s *Server) handleWorkAnalyticsCSV(w http.ResponseWriter, r *http.Request) 
 		httpx.WriteError(w, r, err)
 		return
 	}
-	d := policy.EvaluateWorkAnalytics(policyViewer(actor), policyWork(work))
+	d := access.WorkAnalytics(access.FromActor(actor), work)
 	if !d.Allowed {
 		s.writePolicyError(w, r, d)
 		return

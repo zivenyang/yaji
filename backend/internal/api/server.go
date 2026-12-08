@@ -1,5 +1,6 @@
-// Package api 实现雅集 HTTP API 业务动作、权限、审计、幂等、审批与 MCP 后端。
-// Web、HTTP Agent 与 MCP 工具共享同一套服务方法。
+// Package api 实现雅集 HTTP 传输与业务编排：路由、中间件、审计、幂等、审批与
+// MCP 工具后端。授权事实/视角统一经 internal/access 适配，结论由 internal/policy
+// 给出；Web、HTTP Agent 与 MCP 工具共享同一套服务方法。
 package api
 
 import (

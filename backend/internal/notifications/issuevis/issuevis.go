@@ -16,6 +16,7 @@ import (
 	"errors"
 	"time"
 
+	"yaji/internal/access"
 	"yaji/internal/auth"
 	"yaji/internal/db"
 	"yaji/internal/policy"
@@ -40,22 +41,22 @@ type UserFacts struct {
 func ViewerForUser(ctx context.Context, q db.Queryer, userID string) (viewer policy.Viewer, active bool, err error) {
 	user, uerr := db.One[UserFacts](ctx, q, `select id, role, status from users where id=$1`, userID)
 	if errors.Is(uerr, db.ErrNotFound) {
-		return policy.GuestViewer(), false, nil
+		return access.Anonymous(), false, nil
 	}
 	if uerr != nil {
-		return policy.Viewer{}, false, uerr
+		return access.Anonymous(), false, uerr
 	}
 	if user.Status != "active" {
-		return policy.GuestViewer(), false, nil
+		return access.Anonymous(), false, nil
 	}
 	scopes := []string{
 		auth.ScopeRead, auth.ScopeSocial, auth.ScopeFeedback, auth.ScopePublish,
 	}
 	if user.Role == "admin" {
 		scopes = append(scopes, auth.ScopeAdmin)
-		return policy.AdminViewer(user.ID, scopes), true, nil
+		return access.Admin(user.ID, scopes), true, nil
 	}
-	return policy.UserViewer(user.ID, scopes), true, nil
+	return access.User(user.ID, scopes), true, nil
 }
 
 type issueRow struct {
@@ -109,7 +110,7 @@ func Evaluate(ctx context.Context, q db.Queryer, viewer policy.Viewer, issueID s
 		return policy.Decision{}, err
 	}
 	workFacts := policy.WorkFactsForIssues(
-		policy.WorkFactsFrom(work.ID, work.OwnerID, work.Visibility, work.ModerationState,
+		access.WorkFacts(work.ID, work.OwnerID, work.Visibility, work.ModerationState,
 			work.ArchivedAt != nil, work.AllowDownload, work.AllowFork),
 		work.IssuesEnabled, work.IssuesVisibility)
 	issueFacts := policy.IssueFacts{

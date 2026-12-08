@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"yaji/internal/access"
 	"yaji/internal/httpx"
 	"yaji/internal/issues"
 	"yaji/internal/model"
@@ -75,13 +76,13 @@ func reportPolicyFacts(rp *reports.Report) policy.ReportFacts {
 }
 
 func reportWorkFacts(rp *reports.Report) policy.WorkFacts {
-	return policy.WorkFactsFrom(rp.WorkID, rp.WorkOwnerID, rp.WorkVisibility, rp.WorkModerationState,
+	return access.WorkFacts(rp.WorkID, rp.WorkOwnerID, rp.WorkVisibility, rp.WorkModerationState,
 		rp.WorkArchivedAt != nil, false, false)
 }
 
 // adminReportGate 是管理员入口门槛：非 admin+yaji:admin 直接 403，不泄露对象存在性。
 func (s *Server) adminReportGate(w http.ResponseWriter, r *http.Request) bool {
-	d := policy.EvaluateReport(policyViewer(s.actor(r)), policy.ReportFacts{}, policy.ActionAdminReport)
+	d := policy.EvaluateReport(access.FromActor(s.actor(r)), policy.ReportFacts{}, policy.ActionAdminReport)
 	if !d.Allowed {
 		s.writePolicyError(w, r, d)
 		return false
@@ -91,7 +92,7 @@ func (s *Server) adminReportGate(w http.ResponseWriter, r *http.Request) bool {
 
 // adminIssueGate 是管理员 Issue 治理入口门槛（非 admin 403；不泄露 Issue 存在性）。
 func (s *Server) adminIssueGate(w http.ResponseWriter, r *http.Request) bool {
-	d := policy.EvaluateIssue(policyViewer(s.actor(r)), policy.WorkFacts{}, policy.IssueFacts{},
+	d := policy.EvaluateIssue(access.FromActor(s.actor(r)), access.Work(nil), policy.IssueFacts{},
 		policy.ActionAdminModerateIssue)
 	if d.ErrorCode == "forbidden" {
 		s.writePolicyError(w, r, d)
@@ -123,12 +124,12 @@ func (s *Server) handleSubmitReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 作品读守卫 + 写举报策略：private 404（P2 无 break-glass）、下架 410/404、归档允许举报。
-	workDecision := policy.Evaluate(policyViewer(actor), policyWork(work), nil, policy.ActionReadMetadata)
+	workDecision := policy.Evaluate(access.FromActor(actor), access.Work(work), nil, policy.ActionReadMetadata)
 	if !workDecision.Allowed {
 		s.writePolicyError(w, r, workDecision)
 		return
 	}
-	writeDecision := policy.EvaluateReport(policyViewer(actor), policy.ReportFacts{
+	writeDecision := policy.EvaluateReport(access.FromActor(actor), policy.ReportFacts{
 		WorkID: work.ID, WorkVisibility: work.Visibility,
 		WorkModerationState: work.ModerationState, WorkArchived: work.ArchivedAt != nil,
 	}, policy.ActionWriteReport)
@@ -178,7 +179,7 @@ func (s *Server) handleMyReports(w http.ResponseWriter, r *http.Request) {
 		s.writeReportError(w, r, err)
 		return
 	}
-	viewer := policyViewer(actor)
+	viewer := access.FromActor(actor)
 	items := make([]reportView, 0, len(page.Items))
 	for i := range page.Items {
 		rp := &page.Items[i]
@@ -198,7 +199,7 @@ func (s *Server) handleMyReports(w http.ResponseWriter, r *http.Request) {
 	if page.HasMore && lastVisible != nil {
 		resp.NextCursor = encodeReportCursor(lastVisible)
 	}
-	cacheDecision := policy.CacheForList(viewer)
+	cacheDecision := access.ListCache(viewer)
 	httpx.SetCache(w, policy.MetadataCacheControl(cacheDecision), policy.VaryHeader(cacheDecision))
 	httpx.WriteJSON(w, http.StatusOK, resp)
 }
@@ -211,7 +212,7 @@ func (s *Server) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	gate := policy.EvaluateReport(policyViewer(s.actor(r)), policy.ReportFacts{}, policy.ActionAdminReport)
+	gate := policy.EvaluateReport(access.FromActor(s.actor(r)), policy.ReportFacts{}, policy.ActionAdminReport)
 	if !gate.Allowed {
 		s.writePolicyError(w, r, gate)
 		return
@@ -245,7 +246,7 @@ func (s *Server) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 		s.writeReportError(w, r, err)
 		return
 	}
-	viewer := policyViewer(s.actor(r))
+	viewer := access.FromActor(s.actor(r))
 	items := make([]adminReportView, 0, len(page.Items))
 	var lastVisible *reports.Report
 	for i := range page.Items {
@@ -292,13 +293,13 @@ func (s *Server) handleAdminDecideReport(w http.ResponseWriter, r *http.Request)
 	}
 	// 管理员只能处置公开/已下架（曾公开）作品上的举报：private 作品一律 404，
 	// 不能凭 reportId 直接处置从未公开作品的举报（不泄露存在性）。
-	workDecision := policy.Evaluate(policyViewer(actor), reportWorkFacts(rp), nil, policy.ActionReadMetadata)
+	workDecision := policy.Evaluate(access.FromActor(actor), reportWorkFacts(rp), nil, policy.ActionReadMetadata)
 	if !workDecision.Allowed {
 		s.writePolicyError(w, r, workDecision)
 		return
 	}
 	// 终态再次处置由 policy 统一产出 409 report_not_open。
-	decideGate := policy.EvaluateReport(policyViewer(actor), reportPolicyFacts(rp), policy.ActionAdminReport)
+	decideGate := policy.EvaluateReport(access.FromActor(actor), reportPolicyFacts(rp), policy.ActionAdminReport)
 	if !decideGate.Allowed {
 		s.writePolicyError(w, r, decideGate)
 		return

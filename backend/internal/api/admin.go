@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"yaji/internal/access"
 	"yaji/internal/auth"
 	"yaji/internal/db"
 	"yaji/internal/httpx"
@@ -183,7 +184,7 @@ func (s *Server) handleFeatureWork(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	state := workstate.EffectiveState(workProjection(work))
+	state := access.EffectiveState(work)
 	if work.Visibility != workstate.VisibilityPublic || state.IsTakenDown() {
 		s.audit(r, "work.feature", "work", work.ID, "denied", "not_public", nil)
 		httpx.WriteError(w, r, s.notFound())
@@ -817,7 +818,7 @@ func (s *Server) handleWorkModeration(w http.ResponseWriter, r *http.Request) {
 			httpx.WriteError(w, r, aerr)
 			return
 		}
-		state := workstate.EffectiveState(workProjection(work))
+		state := access.EffectiveState(work)
 		if !state.IsPublic() {
 			httpx.WriteError(w, r, s.notFound())
 			return
@@ -960,7 +961,7 @@ func (s *Server) handleAdminDecideAppeal(w http.ResponseWriter, r *http.Request)
 		if werr != nil {
 			return werr
 		}
-		if workstate.EffectiveState(workProjection(work)).IsTakenDown() {
+		if access.EffectiveState(work).IsTakenDown() {
 			if _, rerr := s.restoreWorkTx(r.Context(), tx, actor.User.ID, work.ID, appeal.ActionID, req.Reason); rerr != nil {
 				return rerr
 			}

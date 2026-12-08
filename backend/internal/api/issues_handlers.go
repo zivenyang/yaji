@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"yaji/internal/access"
 	"yaji/internal/auth"
 	"yaji/internal/httpx"
 	"yaji/internal/issues"
@@ -28,7 +29,7 @@ func (s *Server) issueService() *issues.Service { return issues.New(s.Store) }
 
 // issueWorkFacts 用作品真实 Issues 设置构造策略事实（否则缺省 internal 会漏掉公开 Issue）。
 func (s *Server) issueWorkFacts(work *model.Work) policy.WorkFacts {
-	return policy.WorkFactsForIssues(policyWork(work), work.IssuesEnabled, work.IssuesVisibility)
+	return access.IssueWork(work)
 }
 
 // issuePolicyFacts 把领域行投影成策略事实。
@@ -43,7 +44,7 @@ func issuePolicyFacts(issue *issues.Issue) policy.IssueFacts {
 
 // issueDecision 是 Issue 动作的唯一策略调用点。
 func (s *Server) issueDecision(r *http.Request, work *model.Work, issue *issues.Issue, action policy.Action) policy.Decision {
-	return policy.EvaluateIssue(policyViewer(s.actor(r)), s.issueWorkFacts(work), issuePolicyFacts(issue), action)
+	return policy.EvaluateIssue(access.FromActor(s.actor(r)), s.issueWorkFacts(work), issuePolicyFacts(issue), action)
 }
 
 // writeIssueError 把 Issues 领域错误映射为统一 JSON 错误；未知错误不泄露内部细节。
@@ -164,7 +165,7 @@ func (s *Server) buildIssueView(r *http.Request, work *model.Work, issue *issues
 
 // buildIssueCapabilities 由 policy 决策推导能力位（作者/所有者身份只用于产品规则收窄）。
 func (s *Server) buildIssueCapabilities(r *http.Request, work *model.Work, issue *issues.Issue) issueCapabilitiesView {
-	viewer := policyViewer(s.actor(r))
+	viewer := access.FromActor(s.actor(r))
 	facts := issuePolicyFacts(issue)
 	workFacts := s.issueWorkFacts(work)
 	writeOK := policy.EvaluateIssue(viewer, workFacts, facts, policy.ActionWriteIssue).Allowed
@@ -249,7 +250,7 @@ func (s *Server) handleListIssues(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	viewer := policyViewer(s.actor(r))
+	viewer := access.FromActor(s.actor(r))
 	participant, err := s.issueService().WorkParticipant(r.Context(), work.ID, s.viewerUserID(r))
 	if err != nil {
 		s.writeIssueError(w, r, err)
@@ -355,7 +356,7 @@ func (s *Server) handleCreateIssue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	facts := policy.IssueFacts{WorkID: work.ID, Visibility: req.Visibility}
-	d := policy.EvaluateIssue(policyViewer(actor), s.issueWorkFacts(work), facts, policy.ActionWriteIssue)
+	d := policy.EvaluateIssue(access.FromActor(actor), s.issueWorkFacts(work), facts, policy.ActionWriteIssue)
 	if !d.Allowed {
 		s.writePolicyError(w, r, d)
 		return
@@ -917,7 +918,7 @@ func (s *Server) requireWorkIssueManage(w http.ResponseWriter, r *http.Request, 
 	if !s.requireIssueManageScope(w, r) {
 		return false
 	}
-	d := policy.EvaluateIssue(policyViewer(s.actor(r)), s.issueWorkFacts(work),
+	d := policy.EvaluateIssue(access.FromActor(s.actor(r)), s.issueWorkFacts(work),
 		policy.IssueFacts{WorkID: work.ID}, policy.ActionModerateIssue)
 	if !d.Allowed {
 		s.writePolicyError(w, r, d)
@@ -1054,7 +1055,7 @@ func (s *Server) handleMyIssues(w http.ResponseWriter, r *http.Request) {
 		s.writeIssueError(w, r, err)
 		return
 	}
-	viewer := policyViewer(actor)
+	viewer := access.FromActor(actor)
 	items := make([]issueView, 0, len(page.Items))
 	var lastVisible *issues.Issue
 	for i := range page.Items {
@@ -1074,7 +1075,7 @@ func (s *Server) handleMyIssues(w http.ResponseWriter, r *http.Request) {
 	if page.HasMore && lastVisible != nil {
 		resp.NextCursor = encodeIssueCursor(lastVisible)
 	}
-	cacheDecision := policy.CacheForList(viewer)
+	cacheDecision := access.ListCache(viewer)
 	httpx.SetCache(w, policy.MetadataCacheControl(cacheDecision), policy.VaryHeader(cacheDecision))
 	httpx.WriteJSON(w, http.StatusOK, resp)
 }
