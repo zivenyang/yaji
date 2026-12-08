@@ -361,22 +361,19 @@ make p4-gates            # make verify + p4-release-verify（隔离部署/e2e/�
 
 ### Office 转换 worker（P3 起始能力）
 
-Office 转换不跑在 `yajid` 主进程里。构建镜像包含 `yaji-office-convert` worker；它读取 `version_preview_derivatives` 的 pending 行，调用独立的 `soffice` 进程生成 PDF 并写回内容寻址 blob。仓库提供 `deploy/office-sidecar/Dockerfile` 与 compose `office` profile；默认 `node:20-slim` + Debian LibreOffice 构建需要网络/发行包源，离线部署应把 `YAJI_OFFICE_BASE_IMAGE` 指向内部已安装 LibreOffice 的镜像。不要让 `yajid` 主进程直接执行 `soffice`。
+Office 转换不跑在 `yajid` 主进程里。compose `office` profile 拆成两个容器：
+
+- `office-broker`：使用 app 镜像，持有 DB/S3 凭据；只读取 pending 派生行、写共享任务卷、上传 PDF 并更新派生状态，不执行 LibreOffice。
+- `office-converter`：使用 `yaji-office` 镜像，`network_mode: none`、无 DB/S3 环境变量，只读写共享任务卷并在 `-mode=job` 下调用 `soffice`。
+
+broker 与 converter 使用共享卷 `yaji-office-jobs`，以 `-mode=queue` / `-mode=job` 通信；converter 不继承 broker 的 `/proc` 环境或网络。仓库提供 `deploy/office-sidecar/Dockerfile`；默认 `node:20-slim` + Debian LibreOffice 构建需要网络/发行包源，离线部署应把 `YAJI_OFFICE_BASE_IMAGE` 指向内部已安装 LibreOffice 的镜像。
 
 ```bash
 # 受限网络用 APT_MIRROR 指向可达的 Debian 镜像
 YAJI_APT_MIRROR=mirrors.aliyun.com \
   docker compose --profile stack --profile office build office-converter
 
-docker compose --profile stack --profile office up -d --no-build --no-deps office-converter
+docker compose --profile stack --profile office up -d --no-build office-broker office-converter
 ```
 
-worker 使用独立的 `office-internal` 内部网络和最小环境变量（仅 DB/S3/转换参数），不再继承主站 session/LDAP/Git 凭据；生产仍应为其配置独立的数据库/对象存储最小权限身份。Compose 只给 worker 打开该内部网络，避免转换进程直接访问公网；`mem_limit`/`pids_limit` 应结合实例容量调整。worker 以 broker 模式运行，读取 DB/S3 后启动 `-mode=convert` 子进程；子进程只继承 PATH/HOME/TMPDIR/LANG，LibreOffice 不接触 DB/S3/session 环境。
-
-worker 常驻命令：
-
-```text
-/app/yaji-office-convert -watch 30s -limit 10
-```
-
-未配置/安装 `soffice` 时 worker 明确失败并写 `office_converter_failed`，不伪造转换成功。
+broker 使用独立的 `office-internal` 网络和最小环境变量（仅 DB/S3/转换参数），不继承主站 session/LDAP/Git 凭据；生产仍应为其配置独立的数据库/对象存储最小权限身份。converter 无网络、无凭据，`mem_limit`/`pids_limit` 应结合实例容量调整。未配置/安装 `soffice` 时 converter 明确写失败标记，broker 记录 `office_converter_failed`，不伪造转换成功。

@@ -279,7 +279,38 @@ services:
     restart: unless-stopped
     <<: *yaji-hardening
 
-  # 可选：LibreOffice Office → PDF 常驻 worker。默认不启动；需要 office profile。
+  # 有 DB/S3 凭据的 broker：只写共享任务、上传结果，不执行 LibreOffice。
+  office-broker:
+    profiles: ["office"]
+    image: ${YAJI_OFFICE_APP_IMAGE:-yaji-app:local}
+    entrypoint: ["/app/yaji-office-convert"]
+    command: ["-mode=queue", "-jobs=/var/lib/yaji-office", "-watch=15s", "-limit=10"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+    environment:
+      <<: *yaji-office-env
+    networks:
+      - office-internal
+    volumes:
+      - yaji-office-jobs:/var/lib/yaji-office
+    mem_limit: ${YAJI_OFFICE_MEMORY:-2g}
+    pids_limit: ${YAJI_OFFICE_PIDS:-256}
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+    <<: *yaji-hardening
+
+  # 无凭据、无网络的 LibreOffice 转换容器；只读写共享任务卷。
   office-converter:
     profiles: ["office"]
     build:
@@ -289,18 +320,13 @@ services:
         APP_IMAGE: ${YAJI_OFFICE_APP_IMAGE:-yaji-app:local}
         BASE_IMAGE: ${YAJI_OFFICE_BASE_IMAGE:-node:20-slim}
         APT_MIRROR: ${YAJI_APT_MIRROR:-deb.debian.org}
-    image: yaji-office:local
-    depends_on:
-      postgres:
-        condition: service_healthy
-      rustfs:
-        condition: service_healthy
-    environment:
-      <<: *yaji-office-env
-      YAJI_OFFICE_CONVERTER_BIN: /usr/bin/soffice
-      YAJI_OFFICE_CONVERTER_TIMEOUT: ${YAJI_OFFICE_CONVERTER_TIMEOUT:-60s}
-    networks:
-      - office-internal
+    image: ${YAJI_OFFICE_IMAGE:-yaji-office:local}
+    entrypoint: ["/app/yaji-office-convert"]
+    command: ["-mode=job", "-jobs=/var/lib/yaji-office", "-binary=/usr/bin/soffice", "-timeout=60s", "-max-input=26214400", "-max-output=104857600", "-max-pages=200"]
+    network_mode: none
+    user: "100:101"
+    volumes:
+      - yaji-office-jobs:/var/lib/yaji-office
     mem_limit: ${YAJI_OFFICE_MEMORY:-2g}
     pids_limit: ${YAJI_OFFICE_PIDS:-256}
     read_only: true
@@ -443,3 +469,4 @@ volumes:
   yaji-gitea:
   yaji-mock-ldap:
   yaji-mirror:
+  yaji-office-jobs:

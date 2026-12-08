@@ -84,7 +84,7 @@ RUN set -eux; \
     else \
       groupadd --system yaji && useradd --system --gid yaji --home-dir /app --shell /usr/sbin/nologin yaji; \
     fi; \
-    chown -R yaji:yaji /app
+    chown -R yaji:yaji /app;     mkdir -p /var/lib/yaji-office;     touch /var/lib/yaji-office/.keep;     chown -R yaji:yaji /var/lib/yaji-office
 USER yaji
 
 # 主站 8088、独立预览站 8089；容器内监听 0.0.0.0 才能被 compose 网络访问。

@@ -38,6 +38,7 @@ func main() {
 	output := flag.String("output", "", "convert mode: output PDF file")
 	format := flag.String("format", "", "convert mode: docx/xlsx/pptx")
 	binary := flag.String("binary", "", "convert mode: LibreOffice binary")
+	jobs := flag.String("jobs", "", "queue/job mode: shared job directory")
 	timeout := flag.Duration("timeout", 0, "convert mode: conversion timeout")
 	maxInput := flag.Int64("max-input", 0, "convert mode: max input bytes")
 	maxOutput := flag.Int64("max-output", 0, "convert mode: max output bytes")
@@ -52,7 +53,18 @@ func main() {
 		}
 		return
 	}
-	if *mode != "broker" {
+	if *mode == "job" {
+		if *jobs == "" || *binary == "" {
+			logger.Error("job 模式需要 -jobs 与 -binary")
+			os.Exit(2)
+		}
+		if err := runJobConverter(context.Background(), logger, *jobs, *binary, *timeout, *maxInput, *maxOutput, *maxPages); err != nil {
+			logger.Error("Office 队列转换容器退出", "error", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if *mode != "broker" && *mode != "queue" {
 		logger.Error("未知运行模式", "mode", *mode)
 		os.Exit(2)
 	}
@@ -75,6 +87,17 @@ func main() {
 		os.Exit(1)
 	}
 	blobs := registry.NewBlobs(blob, store)
+	if *mode == "queue" {
+		if *jobs == "" {
+			logger.Error("queue 模式需要 -jobs")
+			os.Exit(2)
+		}
+		if err := runQueueBroker(ctx, logger, cfg, store, blobs, *jobs, *limit, *watch); err != nil {
+			logger.Error("Office 队列 broker 退出", "error", err)
+			os.Exit(1)
+		}
+		return
+	}
 	for {
 		processed := 0
 		for processed < *limit {
