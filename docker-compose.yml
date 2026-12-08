@@ -16,8 +16,8 @@ x-yaji-backend-env: &yaji-backend-env
   YAJI_DB_SSLMODE: ${YAJI_DB_SSLMODE:-disable}
   YAJI_DB_SSLROOTCERT: ${YAJI_DB_SSLROOTCERT:-}
   YAJI_S3_ENDPOINT: http://rustfs:9000
-  YAJI_S3_ACCESS_KEY: ${YAJI_OFFICE_S3_ACCESS_KEY:-${YAJI_S3_ACCESS_KEY:-yajiadmin}}
-  YAJI_S3_SECRET_KEY: ${YAJI_OFFICE_S3_SECRET_KEY:-${YAJI_S3_SECRET_KEY:-yaji-dev-secret-change-me}}
+  YAJI_S3_ACCESS_KEY: ${YAJI_S3_ACCESS_KEY:-yajiadmin}
+  YAJI_S3_SECRET_KEY: ${YAJI_S3_SECRET_KEY:-yaji-dev-secret-change-me}
   YAJI_S3_BUCKET: yaji
   YAJI_S3_REGION: us-east-1
   YAJI_SESSION_SECRET: ${YAJI_SESSION_SECRET:-dev-only-session-secret-change-me-32bytes}
@@ -111,8 +111,8 @@ x-yaji-office-env: &yaji-office-env
   YAJI_DB_SSLMODE: ${YAJI_DB_SSLMODE:-disable}
   YAJI_DB_SSLROOTCERT: ${YAJI_DB_SSLROOTCERT:-}
   YAJI_S3_ENDPOINT: http://rustfs:9000
-  YAJI_S3_ACCESS_KEY: ${YAJI_S3_ACCESS_KEY:-yajiadmin}
-  YAJI_S3_SECRET_KEY: ${YAJI_S3_SECRET_KEY:-yaji-dev-secret-change-me}
+  YAJI_S3_ACCESS_KEY: ${YAJI_OFFICE_S3_ACCESS_KEY:-${YAJI_S3_ACCESS_KEY:-yajiadmin}}
+  YAJI_S3_SECRET_KEY: ${YAJI_OFFICE_S3_SECRET_KEY:-${YAJI_S3_SECRET_KEY:-yaji-dev-secret-change-me}}
   YAJI_S3_BUCKET: yaji
   YAJI_S3_REGION: us-east-1
   # worker 不签发 Cookie/票据；这里只满足 config.Load 的启动校验，绝不能复用主站 session secret。
