@@ -364,7 +364,11 @@ make p4-gates            # make verify + p4-release-verify（隔离部署/e2e/�
 Office 转换不跑在 `yajid` 主进程里。构建镜像包含 `yaji-office-convert` worker；它读取 `version_preview_derivatives` 的 pending 行，调用独立的 `soffice` 进程生成 PDF 并写回内容寻址 blob。仓库提供 `deploy/office-sidecar/Dockerfile` 与 compose `office` profile；默认 `node:20-slim` + Debian LibreOffice 构建需要网络/发行包源，离线部署应把 `YAJI_OFFICE_BASE_IMAGE` 指向内部已安装 LibreOffice 的镜像。不要让 `yajid` 主进程直接执行 `soffice`。
 
 ```bash
-docker compose --profile stack --profile office up -d --build office-converter
+# 受限网络用 APT_MIRROR 指向可达的 Debian 镜像
+YAJI_APT_MIRROR=mirrors.aliyun.com \
+  docker compose --profile stack --profile office build office-converter
+
+docker compose --profile stack --profile office up -d --no-build --no-deps office-converter
 ```
 
 worker 常驻命令：

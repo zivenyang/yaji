@@ -260,9 +260,11 @@ services:
     profiles: ["office"]
     build:
       context: ./deploy/office-sidecar
+      network: host
       args:
         APP_IMAGE: ${YAJI_OFFICE_APP_IMAGE:-yaji-app:local}
         BASE_IMAGE: ${YAJI_OFFICE_BASE_IMAGE:-node:20-slim}
+        APT_MIRROR: ${YAJI_APT_MIRROR:-deb.debian.org}
     image: yaji-office:local
     depends_on:
       postgres:

@@ -2,13 +2,17 @@
 # packages; the production/offline path is to replace BASE_IMAGE with an
 # internal image already containing LibreOffice.
 ARG APP_IMAGE=yaji-app:local
-FROM ${APP_IMAGE} AS app
-
 ARG BASE_IMAGE=node:20-slim
+FROM ${APP_IMAGE} AS app
 FROM ${BASE_IMAGE}
 
+# APT_MIRROR can point at an internal/regional Debian mirror for faster builds.
+ARG APT_MIRROR=deb.debian.org
 ARG DEBIAN_FRONTEND=noninteractive
-RUN apt-get update \
+RUN if [ -f /etc/apt/sources.list.d/debian.sources ]; then \
+      sed -i "s#deb.debian.org#${APT_MIRROR}#g" /etc/apt/sources.list.d/debian.sources; \
+    fi \
+ && apt-get update \
  && apt-get install -y --no-install-recommends \
       libreoffice-core libreoffice-writer libreoffice-calc libreoffice-impress \
       fonts-liberation fonts-noto-cjk ca-certificates tzdata \
