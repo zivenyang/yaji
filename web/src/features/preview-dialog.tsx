@@ -238,7 +238,7 @@ function PreviewStage({ work, version, selectedFile, reloadKey, onReload }: {
   let content: ReactNode
   if (canWeb) content = <TicketFrame key={reloadKey} work={work} version={version} />
   else if (canPdf) content = <PdfFrame key={reloadKey} work={work} version={version} />
-  else if (activeIsCode) content = <div className="h-full overflow-auto bg-muted/30 p-4 pb-20 sm:p-8"><div className="mx-auto min-h-full w-full max-w-5xl"><CodeFilePreview work={work} version={version} path={activePath} /></div></div>
+  else if (activeIsCode) content = <div className="h-full min-h-0 overflow-hidden bg-muted/30 p-2.5 pb-16 sm:p-3 sm:pb-16"><CodeFilePreview work={work} version={version} path={activePath} fill /></div>
   else if (documentKind || work.kind === 'prompt') content = <div className="h-full overflow-auto bg-muted/30 px-4 py-4 pb-20 sm:px-12">
     <div className="mx-auto min-h-full w-full max-w-3xl rounded-lg border bg-background p-5 shadow-sm sm:p-8">
       {activePath ? <DocumentPreview work={work} version={version} entryPath={activePath} /> : <p className="text-sm text-muted-foreground">{t('preview.modal.entryMissing')}</p>}

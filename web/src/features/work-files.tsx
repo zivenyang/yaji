@@ -111,7 +111,7 @@ function FileContent({ work, version, file }: { work: WorkCard; version: Version
 }
 
 function ReadonlyFileText({ text, label, empty, path }: { text: string; label: string; empty: string; path: string }) {
-  if (isCodeFilePath(path)) return <div className="min-h-0 overflow-auto"><CodeBlock code={text || empty} language={languageForPath(path)} /></div>
+  if (isCodeFilePath(path)) return <div className="min-h-0 overflow-auto"><CodeBlock code={text || empty} language={languageForPath(path)} title={path} /></div>
   return <pre tabIndex={0} aria-label={label} className="min-h-0 min-w-0 overflow-auto rounded-md bg-muted p-3 text-sm whitespace-pre-wrap wrap-anywhere"><code>{text || empty}</code></pre>
 }
 
