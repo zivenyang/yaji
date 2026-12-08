@@ -1916,7 +1916,7 @@ func run() error {
 	})
 
 	// ---------- 15. 事件与统计 ----------
-	check("公开统计不泄露 views；owner 不计浏览；匿名浏览 30 分钟去重", func() error {
+	check("公开统计只返回聚合 views；owner 不计浏览；匿名浏览 30 分钟去重", func() error {
 		ownerStats, err := getStats(owner, st.workID)
 		if err != nil {
 			return err
@@ -1941,7 +1941,7 @@ func run() error {
 			return fmt.Errorf("owner 浏览被计数：%v → %v", ownerViewsBefore, ownerViewsAfter)
 		}
 
-		// 匿名公开 stats：views 必须为 null/缺省。
+		// 匿名公开 stats：views 是公开聚合值（docs/api-contract.md §10.2），但不得携带访客明细。
 		status, publicStats, _, _ := anon.json(http.MethodGet, "/api/works/"+st.workID+"/stats", nil, nil)
 		if status != http.StatusOK {
 			return fmt.Errorf("公开 stats HTTP %d %s", status, apiErr(publicStats))
@@ -1950,8 +1950,17 @@ func run() error {
 		if nested := m(publicStats, "stats"); nested != nil {
 			publicStatsView = nested
 		}
-		if v, ok := publicStatsView["views"]; ok && v != nil {
-			return fmt.Errorf("公开 stats.views 应为 null，实际 %v", v)
+		publicViews, ok := num(publicStatsView, "views")
+		if !ok {
+			return fmt.Errorf("公开 stats.views 应为公开聚合数值，实际 %v", publicStatsView["views"])
+		}
+		if publicViews != ownerViewsBefore {
+			return fmt.Errorf("公开 views 与 owner 聚合不一致：%v vs %v", publicViews, ownerViewsBefore)
+		}
+		for _, forbidden := range []string{"viewers", "visitors", "visitorIds", "viewerIds", "ip", "ips"} {
+			if _, ok := publicStatsView[forbidden]; ok {
+				return fmt.Errorf("公开 stats 不得返回访客明细字段 %q", forbidden)
+			}
 		}
 
 		// 同一访客 30 分钟内两次浏览只计 1 次。

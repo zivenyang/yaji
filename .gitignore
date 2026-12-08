@@ -2,6 +2,9 @@
 *.log
 /tmp/
 /backend/bin/
+/backend/.gocache/
+/.docker-config/
+/.docker-buildx/
 /backend/yajid
 /backend/yaji-seed
 /backend/yaji-smoke

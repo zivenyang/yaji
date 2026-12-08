@@ -240,6 +240,7 @@ docker compose --profile stack down -v   # 删除 yaji-postgres / yaji-rustfs �
 
 - **`frontend` 起不来 / 18080 被占用**：`127.0.0.1:18080` 已被其它进程或容器占用（`lsof -nP -iTCP:18080 -sTCP:LISTEN`）；可停止冲突服务，或同时设置 `YAJI_WEB_PORT`、`YAJI_DOCKER_PUBLIC_ORIGIN`（以及预览的 `YAJI_PREVIEW_PORT`、`YAJI_DOCKER_PREVIEW_BASE_URL`）改用其它端口。
 - **`curl http://localhost:18080/` 返回 502/504**：看 `docker compose --profile stack logs app frontend`；常见原因是 app 未健康（数据库/RustFS 未就绪）或 `app` 容器内监听地址不是 `0.0.0.0`。
+- **`app` 反复重启且日志报 `127.0.0.1:55432 connection refused`**：`.env` 的 `YAJI_DATABASE_URL` 是给宿主机 `make dev` 用的；容器内 `127.0.0.1` 指向容器自身。运行容器栈时清空该变量（`YAJI_DATABASE_URL= make docker-up`）或改为 `postgres:5432` 的 compose 内网地址。
 - **登录 401 / smoke 报缺少账号**：先 `make docker-seed`；确认 `YAJI_MODE=intranet`。
 - **`/covers/*.svg` 404**：`web/dist` 未包含 `public/covers`（构建失败或用了旧产物），重新 `make docker-build`。
 - **预览票据 404/空白**：确认 `YAJI_DOCKER_PREVIEW_BASE_URL` 与浏览器可达地址一致、版本仍 `published`、`YAJI_PREVIEW_ENABLED=true`。若浏览器报 CSP `frame-ancestors` 拒绝，检查主站访问 origin 是否在 `YAJI_PREVIEW_FRAME_ANCESTORS`（默认回退 `YAJI_DOCKER_PUBLIC_ORIGIN`，本地回环自动含 localhost/127.0.0.1 别名）；自定义域名需显式设置。

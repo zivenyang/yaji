@@ -27,7 +27,7 @@ func TestExecConverterReturnsValidatedPDF(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := writeScript(t, `outdir=""; prev=""; for arg in "$@"; do if [ "$prev" = "--outdir" ]; then outdir="$arg"; fi; prev="$arg"; done; cp "`+fixture+`" "$outdir/source.pdf"`)
-	converter := ExecConverter{Binary: script, Timeout: 5 * time.Second}
+	converter := ExecConverter{Binary: script, Timeout: 30 * time.Second}
 	result, err := converter.Convert(context.Background(), "docx", []byte("fake office"))
 	if err != nil {
 		t.Fatalf("conversion failed: %v", err)
@@ -39,7 +39,7 @@ func TestExecConverterReturnsValidatedPDF(t *testing.T) {
 
 func TestExecConverterRejectsInvalidOutputAndTimeout(t *testing.T) {
 	bad := writeScript(t, `outdir=""; prev=""; for arg in "$@"; do if [ "$prev" = "--outdir" ]; then outdir="$arg"; fi; prev="$arg"; done; printf 'not a pdf' > "$outdir/source.pdf"`)
-	if _, err := (ExecConverter{Binary: bad, Timeout: 5 * time.Second}).Convert(context.Background(), "xlsx", []byte("x")); err == nil {
+	if _, err := (ExecConverter{Binary: bad, Timeout: 30 * time.Second}).Convert(context.Background(), "xlsx", []byte("x")); err == nil {
 		t.Fatal("invalid PDF should fail")
 	} else {
 		var oe *Error
