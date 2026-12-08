@@ -28,7 +28,11 @@ func (s *Server) handleWorkStats(w http.ResponseWriter, r *http.Request) {
 	}
 	privileged := workStatsPrivileged(actor, work)
 	commentPrivileged := actor != nil && actor.User.ID == work.OwnerID
-	counts, err := s.workStatsCounts(r.Context(), work, privileged, commentPrivileged)
+	viewerID := ""
+	if actor != nil {
+		viewerID = actor.User.ID
+	}
+	counts, err := s.workStatsCounts(r.Context(), work, privileged, commentPrivileged, viewerID)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取作品统计失败"))
 		return
@@ -45,12 +49,11 @@ type workStatsCounts struct {
 }
 
 // workStatsCounts 查询作品级点赞、收藏与 Fork 计数；bookmarks 为作品级（P1 起无 version_id）。
-func (s *Server) workStatsCounts(ctx context.Context, work *model.Work, privileged, commentPrivileged bool) (workStatsCounts, error) {
+func (s *Server) workStatsCounts(ctx context.Context, work *model.Work, privileged, commentPrivileged bool, viewerID string) (workStatsCounts, error) {
 	var counts workStatsCounts
-	// 讨论计数只按“当前 viewer 可读的评论”裁剪。内部 Issue 仅 owner 可见；
-	// admin 非参与者、已关闭 Issues 的普通读者都不能通过聚合计数探测内部讨论。
-	// 参与者内部评论的精确计数仍需后续复用 Issue policy（当前先只计 owner/public）。
-	includeInternal, publicIssues := commentCountScope(commentPrivileged, policy.IssuesPublicSurface(work.Visibility, work.IssuesEnabled, work.IssuesVisibility))
+	// 讨论计数按 Issue 可见性裁剪：owner 全部；参与者可计内部讨论；
+	// 其他登录/匿名用户只计 effective public；admin 非参与者不能探测内部讨论。
+	_, publicIssues := commentCountScope(false, policy.IssuesPublicSurface(work.Visibility, work.IssuesEnabled, work.IssuesVisibility))
 	err := s.Store.QueryRow(ctx, `
 		select
 			(select count(*) from likes where work_id = $1),
@@ -63,8 +66,16 @@ func (s *Server) workStatsCounts(ctx context.Context, work *model.Work, privileg
 			    and i.deleted_at is null
 			    and i.hidden_at is null
 			    and c.deleted_at is null
-			    and ($2::boolean or (i.visibility = 'public' and $3::boolean)))`,
-		work.ID, includeInternal, publicIssues).
+			    and (
+			      $2::boolean
+			      or ($3::boolean and i.visibility = 'public')
+			      or ($4::text <> '' and (
+			        i.author_id = $4
+			        or exists (select 1 from issue_assignees a where a.issue_id = i.id and a.user_id = $4)
+			        or exists (select 1 from issue_comments pc where pc.issue_id = i.id and pc.author_id = $4 and pc.deleted_at is null)
+			      ))
+			    ))`,
+		work.ID, commentPrivileged, publicIssues, viewerID).
 		Scan(&counts.Likes, &counts.Bookmarks, &counts.Forks, &counts.Comments)
 	if err != nil {
 		return workStatsCounts{}, err

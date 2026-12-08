@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"log/slog"
@@ -28,6 +30,7 @@ func runQueueBroker(ctx context.Context, logger *slog.Logger, cfg *config.Config
 	if err := os.MkdirAll(jobsDir, 0o777); err != nil {
 		return fmt.Errorf("create office job directory: %w", err)
 	}
+	cleanupStaleJobs(jobsDir, cfg.OfficeConverterTimeout*2+15*time.Second)
 	for {
 		processed := 0
 		for processed < limit {
@@ -82,7 +85,7 @@ func processQueued(ctx context.Context, store *db.Store, blobs *registry.Blobs, 
 		markFailed(ctx, store, row, "office_source_missing")
 		return fmt.Errorf("source blob is unavailable or size-mismatched")
 	}
-	result, err := waitForQueuedJob(ctx, cfg, jobsDir, row.Format, data)
+	result, err := waitForQueuedJob(ctx, cfg, jobsDir, row.VersionID+"\x00"+row.SourcePath, row.Format, data)
 	if err != nil {
 		// Do not permanently fail a transient queue timeout; leave the row
 		// pending so the next broker iteration can retry it.
@@ -99,59 +102,89 @@ func processQueued(ctx context.Context, store *db.Store, blobs *registry.Blobs, 
 	return persistDerivative(ctx, store, blobs, row, result)
 }
 
-func waitForQueuedJob(ctx context.Context, cfg *config.Config, jobsDir, format string, input []byte) (office.Result, error) {
-	dir, err := os.MkdirTemp(jobsDir, "job-")
-	if err != nil {
+func waitForQueuedJob(ctx context.Context, cfg *config.Config, jobsDir, key, format string, input []byte) (office.Result, error) {
+	// Deterministic job directory makes a broker retry after a crash reuse the
+	// same source/result instead of creating competing conversions.
+	sum := sha256.Sum256([]byte(key))
+	dir := filepath.Join(jobsDir, "job-"+hex.EncodeToString(sum[:8]))
+	if err := os.MkdirAll(dir, 0o777); err != nil {
 		return office.Result{}, &office.Error{Code: "office_converter_failed", Message: "创建共享转换任务失败"}
 	}
-	defer os.RemoveAll(dir)
-	if err := os.Chmod(dir, 0o777); err != nil {
-		return office.Result{}, &office.Error{Code: "office_converter_failed", Message: "设置共享转换任务权限失败"}
+	resultPath := filepath.Join(dir, "result.pdf")
+	failedPath := filepath.Join(dir, "failed")
+	if result, ok := readJobResult(resultPath, cfg); ok {
+		_ = os.RemoveAll(dir)
+		return result, nil
 	}
-	tmpInput := filepath.Join(dir, ".input.tmp")
+	// A previous failed attempt is retryable; clear its marker/claim before
+	// publishing the same input again.
+	_ = os.Remove(failedPath)
+	_ = os.Remove(filepath.Join(dir, ".claim"))
 	inputPath := filepath.Join(dir, "input."+format)
-	if err := os.WriteFile(tmpInput, input, 0o644); err != nil {
-		return office.Result{}, &office.Error{Code: "office_converter_failed", Message: "写入共享转换输入失败"}
-	}
-	if err := os.Rename(tmpInput, inputPath); err != nil {
-		return office.Result{}, &office.Error{Code: "office_converter_failed", Message: "发布共享转换输入失败"}
+	if _, err := os.Stat(inputPath); err != nil {
+		tmpInput := filepath.Join(dir, ".input.tmp")
+		if err := os.WriteFile(tmpInput, input, 0o644); err != nil {
+			return office.Result{}, &office.Error{Code: "office_converter_failed", Message: "写入共享转换输入失败"}
+		}
+		if err := os.Rename(tmpInput, inputPath); err != nil {
+			return office.Result{}, &office.Error{Code: "office_converter_failed", Message: "发布共享转换输入失败"}
+		}
 	}
 	deadline := time.NewTimer(cfg.OfficeConverterTimeout + 10*time.Second)
 	defer deadline.Stop()
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
-	resultPath := filepath.Join(dir, "result.pdf")
-	failedPath := filepath.Join(dir, "failed")
 	for {
 		select {
 		case <-ctx.Done():
 			return office.Result{}, ctx.Err()
 		case <-deadline.C:
+			// Leave the directory for the converter/next retry; stale cleanup
+			// removes it only after a generous age.
 			return office.Result{}, &office.Error{Code: "office_queue_timeout", Message: "等待 Office 转换容器超时"}
 		case <-ticker.C:
+			if result, ok := readJobResult(resultPath, cfg); ok {
+				_ = os.RemoveAll(dir)
+				return result, nil
+			}
 			if msg, err := os.ReadFile(failedPath); err == nil {
+				_ = os.RemoveAll(dir)
 				return office.Result{}, &office.Error{Code: "office_converter_failed", Message: "Office 转换容器失败: " + string(msg)}
 			}
-			file, err := os.Open(resultPath)
-			if err != nil {
-				continue
-			}
-			data, rerr := io.ReadAll(io.LimitReader(file, cfg.OfficeConverterMaxOutputBytes+1))
-			_ = file.Close()
-			if rerr != nil {
-				return office.Result{}, &office.Error{Code: "office_converter_failed", Message: "读取共享转换结果失败"}
-			}
-			if int64(len(data)) > cfg.OfficeConverterMaxOutputBytes {
-				return office.Result{}, &office.Error{Code: "office_output_too_large", Message: "转换 PDF 超过大小上限"}
-			}
-			if !strings.HasPrefix(string(data), "%PDF-") {
-				return office.Result{}, &office.Error{Code: "office_invalid_pdf", Message: "转换输出不是有效 PDF"}
-			}
-			pages := office.PageCount(data)
-			if pages > cfg.OfficeConverterMaxPages {
-				return office.Result{}, &office.Error{Code: "office_too_many_pages", Message: "转换 PDF 超过页数上限"}
-			}
-			return office.Result{Data: data, Pages: pages}, nil
+		}
+	}
+}
+
+func readJobResult(path string, cfg *config.Config) (office.Result, bool) {
+	file, err := os.Open(path)
+	if err != nil {
+		return office.Result{}, false
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, cfg.OfficeConverterMaxOutputBytes+1))
+	if err != nil || int64(len(data)) > cfg.OfficeConverterMaxOutputBytes || !strings.HasPrefix(string(data), "%PDF-") {
+		return office.Result{}, false
+	}
+	pages := office.PageCount(data)
+	if pages > cfg.OfficeConverterMaxPages {
+		return office.Result{}, false
+	}
+	return office.Result{Data: data, Pages: pages}, true
+}
+
+func cleanupStaleJobs(jobsDir string, olderThan time.Duration) {
+	entries, err := os.ReadDir(jobsDir)
+	if err != nil {
+		return
+	}
+	cutoff := time.Now().Add(-olderThan)
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		info, err := entry.Info()
+		if err == nil && info.ModTime().Before(cutoff) {
+			_ = os.RemoveAll(filepath.Join(jobsDir, entry.Name()))
 		}
 	}
 }
@@ -219,7 +252,11 @@ func processJobDir(ctx context.Context, logger *slog.Logger, dir, binary string,
 	if _, err := os.Stat(failedPath); err == nil {
 		return
 	}
-	claim, err := os.OpenFile(filepath.Join(dir, ".claim"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	claimPath := filepath.Join(dir, ".claim")
+	if info, err := os.Stat(claimPath); err == nil && time.Since(info.ModTime()) > 2*time.Minute {
+		_ = os.Remove(claimPath)
+	}
+	claim, err := os.OpenFile(claimPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return
 	}

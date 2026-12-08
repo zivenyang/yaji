@@ -376,4 +376,4 @@ YAJI_APT_MIRROR=mirrors.aliyun.com \
 docker compose --profile stack --profile office up -d --no-build office-broker office-converter
 ```
 
-broker 使用独立的 `office-internal` 网络和最小环境变量（仅 DB/S3/转换参数），不继承主站 session/LDAP/Git 凭据；生产仍应为其配置独立的数据库/对象存储最小权限身份。converter 无网络、无凭据，`mem_limit`/`pids_limit` 应结合实例容量调整。未配置/安装 `soffice` 时 converter 明确写失败标记，broker 记录 `office_converter_failed`，不伪造转换成功。
+broker 使用独立的 `office-internal` 网络和最小环境变量（仅 DB/S3/转换参数），不继承主站 session/LDAP/Git 凭据。生产应设置 `YAJI_OFFICE_DATABASE_URL`、`YAJI_OFFICE_S3_ACCESS_KEY`、`YAJI_OFFICE_S3_SECRET_KEY` 使用独立身份；可用 `deploy/office-sidecar/provision-db.sql` 创建仅能读取 work_versions、读写派生状态和登记 PDF blob 的 `yaji_office` 角色。converter 无网络、无凭据，`mem_limit`/`pids_limit` 应结合实例容量调整。未配置/安装 `soffice` 时 converter 明确写失败标记，broker 记录 `office_converter_failed`，不伪造转换成功。

@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"mime"
 	"path"
 	"sort"
@@ -413,6 +414,25 @@ func validateOfficePackage(data []byte, filename string, limits Limits) error {
 		}
 		if entry.UncompressedSize64 > uint64(limits.MaxFileBytes) {
 			return formatErr("office_entry_too_large", filename, "Office 包内单个部件超过大小上限")
+		}
+		lowerName := strings.ToLower(entry.Name)
+		if strings.Contains(lowerName, "vbaproject.bin") || strings.Contains(lowerName, "activex/") ||
+			strings.Contains(lowerName, "embeddings/") || strings.Contains(lowerName, "oleobject") {
+			return formatErr("office_active_content", filename, "Office 包包含宏、ActiveX 或嵌入对象")
+		}
+		if strings.HasSuffix(lowerName, ".rels") {
+			body, err := entry.Open()
+			if err != nil {
+				return formatErr("invalid_format", filename, "读取 Office 关系部件失败")
+			}
+			raw, rerr := io.ReadAll(io.LimitReader(body, 256<<10))
+			_ = body.Close()
+			if rerr != nil {
+				return formatErr("invalid_format", filename, "读取 Office 关系部件失败")
+			}
+			if bytes.Contains(raw, []byte(`TargetMode="External"`)) || bytes.Contains(raw, []byte(`TargetMode='External'`)) {
+				return formatErr("office_external_link", filename, "Office 包包含外部链接")
+			}
 		}
 		total += entry.UncompressedSize64
 		if total > uint64(limits.MaxTotalBytes) {

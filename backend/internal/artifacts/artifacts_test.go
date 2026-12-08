@@ -291,4 +291,12 @@ func TestRawOfficeFileStaysSingleOpaqueArtifact(t *testing.T) {
 	if _, err := Analyze(KindDoc, "missing.docx", missingPart, "", DefaultLimits); err == nil {
 		t.Fatal("缺少 word/document.xml 的 Office 容器应失败")
 	}
+	withMacro := makeZip(t, map[string][]byte{
+		"[Content_Types].xml": []byte(`<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"></Types>`),
+		"word/document.xml":   []byte(`<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body/></w:document>`),
+		"word/vbaProject.bin": []byte("macro"),
+	})
+	if _, err := Analyze(KindDoc, "macro.docx", withMacro, "", DefaultLimits); err == nil {
+		t.Fatal("带 VBA 宏的 Office 容器应失败")
+	}
 }
