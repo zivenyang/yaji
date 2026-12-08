@@ -11,14 +11,14 @@ import { api, ApiError } from '@/lib/api'
 import { localizeApiErrorMessage } from '@/lib/api-errors'
 import { selectFixedVersion } from '@/lib/api-mapping'
 import type { PreviewTicket, VersionView, WorkCard } from '@/lib/api-types'
+import type { PdfViewerController, PdfViewerState } from './pdf-controls'
 import { useAuth } from '@/lib/auth'
 import type { Language, Translate } from '@/lib/i18n'
 import { useI18n } from '@/lib/i18n-context'
-import { versionStatusText, workTypeLabel } from '@/lib/labels'
+import { versionStatusText } from '@/lib/labels'
 import { useApiQuery } from '@/lib/use-api'
 import { isCodeFilePath } from '@/lib/code-highlight'
-import { canOpenImmersivePreview, pickDocumentEntry, pickFileEntry, readVersionFileText } from '@/lib/version-file'
-import { cn } from '@/lib/utils'
+import { canOpenImmersivePreview, pickFileEntry, readVersionFileText } from '@/lib/version-file'
 
 const previewRoute = getRouteApi('/preview/$workId')
 
@@ -86,15 +86,6 @@ export function TicketFrame({ work, version }: { work: WorkCard; version: Versio
     referrerPolicy="no-referrer"
     src={ticket.data.url}
   />
-}
-
-export type PdfViewerState = { page: number; pages: number; scale: number; loading: boolean; error: ApiError | null }
-export type PdfViewerController = {
-  prev: () => void
-  next: () => void
-  zoomIn: () => void
-  zoomOut: () => void
-  fit: () => void
 }
 
 let pdfjsPromise: Promise<any> | null = null
@@ -248,24 +239,6 @@ function ImmersiveTicketFrame({ work, version }: { work: WorkCard; version: Vers
   />
 }
 
-function PreviewToolbar({ work, version }: { work: WorkCard; version: VersionView }) {
-  const { t } = useI18n()
-  return <div className="flex min-w-0 items-center justify-between gap-3 border-b bg-muted/25 px-3 py-2">
-    <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-      <span className="font-medium text-foreground">{workTypeLabel(t, work.kind, work.docSubtype)}</span>
-      <span aria-hidden="true">·</span>
-      <span className="truncate">{version.semver}</span>
-    </div>
-  </div>
-}
-
-function PreviewFrame({ work, version, children }: { work: WorkCard; version: VersionView; children: ReactNode }) {
-  return <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
-    <PreviewToolbar work={work} version={version} />
-    {children}
-  </div>
-}
-
 export function FileEntryPreview({ work, version, entryPath: selectedPath }: { work: WorkCard; version: VersionView; entryPath?: string }) {
   const { t } = useI18n()
   const entryPath = selectedPath || pickFileEntry(version)
@@ -286,53 +259,6 @@ export function DocumentPreview({ work, version, entryPath }: { work: WorkCard; 
   const text = query.data ?? ''
   if (!text) return <p className="text-sm text-muted-foreground">{t('preview.doc.empty')}</p>
   return <article aria-label={t('preview.doc.aria')} className="min-w-0"><MarkdownView text={text} /></article>
-}
-function previewAspect(work: WorkCard) {
-  if (work.kind === 'site') return 'aspect-[4/3] sm:aspect-video'
-  if (work.kind === 'doc') return 'aspect-[4/5]'
-  if (work.kind === 'prompt') return 'aspect-[4/3]'
-  return 'aspect-[4/3] sm:aspect-[16/10]'
-}
-
-/** Inline preview on the work detail page. Web content only runs in the ticket iframe. */
-export function WorkPreview({ work, version }: { work: WorkCard; version: VersionView }) {
-  const { t } = useI18n()
-  if (version.preview?.kind === 'web') return <PreviewFrame work={work} version={version}>
-    {canOpenImmersivePreview(version)
-      ? <div className={cn('bg-muted/30', previewAspect(work))}><TicketFrame work={work} version={version} /></div>
-      : <div className={cn('grid place-items-center bg-muted/30 px-6 text-center text-sm text-muted-foreground', previewAspect(work))}>{t('preview.noImmersiveEntry')}</div>}
-  </PreviewFrame>
-  if (version.preview?.kind === 'document') return <PreviewFrame work={work} version={version}>
-    <div className="flex max-h-[72vh] justify-center overflow-auto bg-muted/30 p-4 sm:p-6">
-      <div className="aspect-[4/5] w-full max-w-lg overflow-y-auto rounded-lg border bg-background p-5 shadow-sm sm:p-6">
-        <DocumentPreview work={work} version={version} entryPath={pickDocumentEntry(version)} />
-      </div>
-    </div>
-  </PreviewFrame>
-  if (version.preview?.kind === 'collection') return <PreviewFrame work={work} version={version}>
-    <div className="bg-muted/30 p-3 sm:p-4">
-      {pickDocumentEntry(version)
-        ? <div className="mx-auto max-h-[60vh] w-full max-w-2xl overflow-y-auto rounded-lg border bg-background p-5 shadow-sm sm:p-6"><DocumentPreview work={work} version={version} entryPath={pickDocumentEntry(version)} /></div>
-        : <p className="py-6 text-center text-sm text-muted-foreground">{t('detail.collection.generated')}</p>}
-    </div>
-  </PreviewFrame>
-  if (version.preview?.kind === 'file') {
-    if (work.kind === 'prompt') return <PreviewFrame work={work} version={version}>
-      <div className="flex justify-center bg-muted/30 p-4 sm:p-6">
-        <div className="max-h-[60vh] w-full max-w-2xl overflow-y-auto rounded-lg border bg-background p-5 shadow-sm sm:p-6">
-          <DocumentPreview work={work} version={version} entryPath={pickFileEntry(version)} />
-        </div>
-      </div>
-    </PreviewFrame>
-    return <PreviewFrame work={work} version={version}>
-      <div className="bg-muted/30 p-3 sm:p-4">
-        <div className={cn('overflow-hidden rounded-lg border bg-background', previewAspect(work))}><FileEntryPreview work={work} version={version} /></div>
-      </div>
-    </PreviewFrame>
-  }
-  return <PreviewFrame work={work} version={version}>
-    <div className={cn('grid place-items-center bg-muted/30 p-8 text-sm text-muted-foreground', previewAspect(work))}>{t('preview.none')}</div>
-  </PreviewFrame>
 }
 
 export function ImmersivePreviewRoute() {
