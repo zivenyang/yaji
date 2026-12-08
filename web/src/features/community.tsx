@@ -29,7 +29,7 @@ import { useApiQuery } from '@/lib/use-api'
 import { workEnvironmentLabel, workKindLabel } from '@/lib/labels'
 import { discoveryFeedItems, feedCardVersionSearch, filterSavedFeedItems, savedFeedItems, savedUnavailableMessageKey, type FeedItem } from '@/lib/saved-feed'
 import { collectWorkTags, usePublicTagOptions } from '@/lib/use-tags'
-import { usePreviewDialog } from './preview-dialog'
+import { usePreviewDialog } from './preview-provider'
 
 export type BrowseSearch = {
   q?: string
