@@ -1573,7 +1573,7 @@ func TestDeleteWorkReleasesBlobs(t *testing.T) {
 	}
 	// GC dry-run 应能列出删除后的 dist 候选（保留行、ref_count=0）。
 	blobs := registry.NewBlobs(e.blob, e.store)
-	candidates, err := blobs.GC(context.Background(), true, 0, 100)
+	candidates, err := blobs.GC(context.Background(), true, 0, 1000)
 	if err != nil {
 		t.Fatalf("GC dry-run 失败: %v", err)
 	}

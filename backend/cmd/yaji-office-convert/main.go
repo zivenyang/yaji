@@ -1,6 +1,8 @@
 // Command yaji-office-convert drains pending Office → PDF derivative rows.
-// It is intentionally a batch worker rather than an HTTP service: the app
-// process never invokes LibreOffice and never parses Office source files.
+//
+// Broker mode owns DB/S3 credentials. It fetches source bytes and runs a child
+// conversion process with a sanitized environment, so LibreOffice never sees
+// DB/S3/session secrets. Convert mode is the unprivileged child.
 package main
 
 import (
@@ -29,10 +31,32 @@ type pendingDerivative struct {
 }
 
 func main() {
+	mode := flag.String("mode", "broker", "broker or convert")
 	limit := flag.Int("limit", 20, "max derivative rows to process per batch")
 	watch := flag.Duration("watch", 0, "poll interval; 0 processes one batch and exits")
+	input := flag.String("input", "", "convert mode: input Office file")
+	output := flag.String("output", "", "convert mode: output PDF file")
+	format := flag.String("format", "", "convert mode: docx/xlsx/pptx")
+	binary := flag.String("binary", "", "convert mode: LibreOffice binary")
+	timeout := flag.Duration("timeout", 0, "convert mode: conversion timeout")
+	maxInput := flag.Int64("max-input", 0, "convert mode: max input bytes")
+	maxOutput := flag.Int64("max-output", 0, "convert mode: max output bytes")
+	maxPages := flag.Int("max-pages", 0, "convert mode: max PDF pages")
 	flag.Parse()
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+
+	if *mode == "convert" {
+		if err := runConvertCommand(logger, *input, *output, *format, *binary, *timeout, *maxInput, *maxOutput, *maxPages); err != nil {
+			logger.Error("Office 转换子进程失败", "error", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if *mode != "broker" {
+		logger.Error("未知运行模式", "mode", *mode)
+		os.Exit(2)
+	}
+
 	ctx := context.Background()
 	cfg, err := config.Load()
 	if err != nil {
@@ -50,11 +74,6 @@ func main() {
 		logger.Error("连接对象存储失败", "error", err)
 		os.Exit(1)
 	}
-	converter := office.ExecConverter{
-		Binary: cfg.OfficeConverterBin, Timeout: cfg.OfficeConverterTimeout,
-		MaxInput: cfg.OfficeConverterMaxInputBytes, MaxOutput: cfg.OfficeConverterMaxOutputBytes,
-		MaxPages: cfg.OfficeConverterMaxPages,
-	}
 	blobs := registry.NewBlobs(blob, store)
 	for {
 		processed := 0
@@ -71,7 +90,7 @@ func main() {
 			}
 			for _, row := range rows {
 				processed++
-				if err := process(ctx, store, blobs, converter, row); err != nil {
+				if err := process(ctx, store, blobs, cfg, row); err != nil {
 					logger.Warn("Office 转换失败", "versionId", row.VersionID, "path", row.SourcePath, "error", err)
 				}
 			}
@@ -84,7 +103,7 @@ func main() {
 	}
 }
 
-func process(ctx context.Context, store *db.Store, blobs *registry.Blobs, converter office.ExecConverter, row pendingDerivative) error {
+func process(ctx context.Context, store *db.Store, blobs *registry.Blobs, cfg *config.Config, row pendingDerivative) error {
 	version, err := db.One[model.WorkVersion](ctx, store, `select * from work_versions where id=$1`, row.VersionID)
 	if err != nil {
 		markFailed(ctx, store, row, "office_source_missing")
@@ -107,7 +126,7 @@ func process(ctx context.Context, store *db.Store, blobs *registry.Blobs, conver
 		markFailed(ctx, store, row, "office_source_missing")
 		return errors.New("source blob is unavailable or size-mismatched")
 	}
-	result, err := converter.Convert(ctx, row.Format, data)
+	result, err := runIsolatedConversion(ctx, cfg, row.Format, data)
 	if err != nil {
 		code := "office_converter_failed"
 		var oe *office.Error

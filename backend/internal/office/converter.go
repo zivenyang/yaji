@@ -53,6 +53,10 @@ type ExecConverter struct {
 	MaxInput  int64
 	MaxOutput int64
 	MaxPages  int
+	// Env, when non-nil, replaces the inherited environment for the converter
+	// subprocess. The worker uses this to keep DB/S3/session secrets out of the
+	// untrusted Office parser.
+	Env []string
 }
 
 func (c ExecConverter) Convert(ctx context.Context, format string, input []byte) (Result, error) {
@@ -92,7 +96,11 @@ func (c ExecConverter) Convert(ctx context.Context, format string, input []byte)
 		"--headless", "--norestore", "--nolockcheck",
 		"--convert-to", "pdf", "--outdir", tmp, inputPath,
 	)
-	cmd.Env = append(os.Environ(), "HOME="+tmp)
+	if c.Env == nil {
+		cmd.Env = append(os.Environ(), "HOME="+tmp)
+	} else {
+		cmd.Env = append(append([]string{}, c.Env...), "HOME="+tmp)
+	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	cmd.Stdout = &stderr

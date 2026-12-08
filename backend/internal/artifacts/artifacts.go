@@ -231,8 +231,8 @@ func Analyze(kind, filename string, packageBytes []byte, previewEntry string, li
 			return nil, err
 		}
 		if isOfficeFile(p) {
-			if _, err := zip.NewReader(bytes.NewReader(packageBytes), int64(len(packageBytes))); err != nil {
-				return nil, formatErr("invalid_format", p, "Office 文件不是有效的 OOXML 容器")
+			if err := validateOfficePackage(packageBytes, p, limits); err != nil {
+				return nil, err
 			}
 		}
 		files = []SourceFile{{Path: p, Data: packageBytes}}
@@ -382,6 +382,52 @@ func BuildZip(files []SourceFile) ([]byte, error) {
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// validateOfficePackage checks the OOXML package skeleton and an internal
+// uncompressed-size budget before the converter is allowed to see the file.
+// It is a container guard, not a full Office parser or malware scanner.
+func validateOfficePackage(data []byte, filename string, limits Limits) error {
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return formatErr("invalid_format", filename, "Office 文件不是有效的 OOXML 容器")
+	}
+	required := map[string]bool{"[Content_Types].xml": false}
+	switch strings.ToLower(path.Ext(filename)) {
+	case ".docx":
+		required["word/document.xml"] = false
+	case ".xlsx":
+		required["xl/workbook.xml"] = false
+	case ".pptx":
+		required["ppt/presentation.xml"] = false
+	default:
+		return formatErr("invalid_format", filename, "不支持的 Office 容器类型")
+	}
+	var total uint64
+	for _, entry := range zr.File {
+		if entry.FileInfo().IsDir() {
+			continue
+		}
+		if err := validateRelPath(entry.Name, limits.MaxPathLength); err != nil {
+			return formatErr("invalid_path", filename, "Office 包内路径非法")
+		}
+		if entry.UncompressedSize64 > uint64(limits.MaxFileBytes) {
+			return formatErr("office_entry_too_large", filename, "Office 包内单个部件超过大小上限")
+		}
+		total += entry.UncompressedSize64
+		if total > uint64(limits.MaxTotalBytes) {
+			return formatErr("office_uncompressed_too_large", filename, "Office 包解压后超过总大小上限")
+		}
+		if _, ok := required[entry.Name]; ok {
+			required[entry.Name] = true
+		}
+	}
+	for part, found := range required {
+		if !found {
+			return formatErr("invalid_format", filename, "Office 包缺少必要部件: "+part)
+		}
+	}
+	return nil
 }
 
 // isOfficeFile reports a raw Office container. A .docx/.xlsx/.pptx is itself a

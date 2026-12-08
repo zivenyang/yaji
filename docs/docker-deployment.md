@@ -371,7 +371,7 @@ YAJI_APT_MIRROR=mirrors.aliyun.com \
 docker compose --profile stack --profile office up -d --no-build --no-deps office-converter
 ```
 
-worker 使用独立的 `office-internal` 内部网络和最小环境变量（仅 DB/S3/转换参数），不再继承主站 session/LDAP/Git 凭据；生产仍应为其配置独立的数据库/对象存储最小权限身份。Compose 只给 worker 打开该内部网络，避免转换进程直接访问公网；`mem_limit`/`pids_limit` 应结合实例容量调整。
+worker 使用独立的 `office-internal` 内部网络和最小环境变量（仅 DB/S3/转换参数），不再继承主站 session/LDAP/Git 凭据；生产仍应为其配置独立的数据库/对象存储最小权限身份。Compose 只给 worker 打开该内部网络，避免转换进程直接访问公网；`mem_limit`/`pids_limit` 应结合实例容量调整。worker 以 broker 模式运行，读取 DB/S3 后启动 `-mode=convert` 子进程；子进程只继承 PATH/HOME/TMPDIR/LANG，LibreOffice 不接触 DB/S3/session 环境。
 
 worker 常驻命令：
 

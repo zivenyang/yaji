@@ -285,4 +285,10 @@ func TestRawOfficeFileStaysSingleOpaqueArtifact(t *testing.T) {
 	if _, err := Analyze(KindDoc, "bad.docx", []byte("PK\x03\x04broken"), "", DefaultLimits); err == nil {
 		t.Fatal("损坏的 Office 容器应失败")
 	}
+	missingPart := makeZip(t, map[string][]byte{
+		"[Content_Types].xml": []byte(`<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"></Types>`),
+	})
+	if _, err := Analyze(KindDoc, "missing.docx", missingPart, "", DefaultLimits); err == nil {
+		t.Fatal("缺少 word/document.xml 的 Office 容器应失败")
+	}
 }
