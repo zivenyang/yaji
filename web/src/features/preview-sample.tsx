@@ -1,6 +1,6 @@
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { ExternalLink, RefreshCw } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ErrorBlock, LoadingBlock } from '@/components/async-state'
 import { MarkdownView } from '@/components/markdown-view'
 import { CodeFilePreview } from './code-file-preview'
@@ -88,23 +88,145 @@ export function TicketFrame({ work, version }: { work: WorkCard; version: Versio
   />
 }
 
-export function PdfFrame({ work, version }: { work: WorkCard; version: VersionView }) {
+export type PdfViewerState = { page: number; pages: number; scale: number; loading: boolean; error: ApiError | null }
+export type PdfViewerController = {
+  prev: () => void
+  next: () => void
+  zoomIn: () => void
+  zoomOut: () => void
+  fit: () => void
+}
+
+let pdfjsPromise: Promise<any> | null = null
+function loadPdfJs(): Promise<any> {
+  if (!pdfjsPromise) {
+    const moduleUrl = '/vendor/pdfjs/pdf.mjs'
+    pdfjsPromise = import(/* @vite-ignore */ moduleUrl).then((mod: any) => {
+      mod.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.mjs'
+      return mod
+    })
+  }
+  return pdfjsPromise
+}
+
+/** PDF.js canvas viewer; page/zoom controls live in PreviewStage's floating dock. */
+export function PdfFrame({ work, version, onState, onController }: {
+  work: WorkCard
+  version: VersionView
+  onState?: (state: PdfViewerState) => void
+  onController?: (controller: PdfViewerController | null) => void
+}) {
   const { t } = useI18n()
   const ticket = usePreviewTicket(work, version)
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const pdfRef = useRef<any>(null)
+  const [page, setPage] = useState(1)
+  const [pages, setPages] = useState(0)
+  const [scale, setScale] = useState(1.1)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<ApiError | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    if (!ticket.data || ticket.data.viewer !== 'pdf') return
+    let cancelled = false
+    let renderTask: any = null
+    setLoading(true)
+    setError(null)
+    setPage(1)
+    setPages(0)
+    ;(async () => {
+      try {
+        const response = await fetch(ticket.data!.url, { cache: 'no-store' })
+        if (!response.ok) throw new ApiError(response.status, 'preview_fetch_failed', t('preview.file.failed'))
+        const data = new Uint8Array(await response.arrayBuffer())
+        const pdfjs = await loadPdfJs()
+        if (cancelled) return
+        const doc = await pdfjs.getDocument({
+          data,
+          cMapUrl: '/vendor/pdfjs/cmaps/',
+          cMapPacked: true,
+          standardFontDataUrl: '/vendor/pdfjs/standard_fonts/',
+        }).promise
+        if (cancelled) { await doc.destroy(); return }
+        pdfRef.current = doc
+        setPages(doc.numPages)
+        setLoading(false)
+      } catch (cause) {
+        if (!cancelled) {
+          setError(cause instanceof ApiError ? cause : new ApiError(0, 'preview_pdf_failed', t('preview.file.failed')))
+          setLoading(false)
+        }
+      }
+    })()
+    return () => {
+      cancelled = true
+      renderTask?.cancel?.()
+      const doc = pdfRef.current
+      pdfRef.current = null
+      if (doc) void doc.destroy()
+    }
+  }, [ticket.data?.url, reloadKey])
+
+  useEffect(() => {
+    if (loading || error || !pdfRef.current) return
+    let cancelled = false
+    let task: any = null
+    ;(async () => {
+      try {
+        const pdfPage = await pdfRef.current.getPage(page)
+        const viewport = pdfPage.getViewport({ scale })
+        const canvas = canvasRef.current
+        if (!canvas || cancelled) return
+        const ratio = window.devicePixelRatio || 1
+        canvas.width = Math.ceil(viewport.width * ratio)
+        canvas.height = Math.ceil(viewport.height * ratio)
+        canvas.style.width = `${viewport.width}px`
+        canvas.style.height = `${viewport.height}px`
+        const context = canvas.getContext('2d')
+        if (!context) return
+        context.setTransform(ratio, 0, 0, ratio, 0, 0)
+        task = pdfPage.render({ canvasContext: context, viewport })
+        await task.promise
+      } catch (cause) {
+        if (!cancelled && (cause as { name?: string })?.name !== 'RenderingCancelledException') setError(new ApiError(0, 'preview_pdf_render_failed', t('preview.file.failed')))
+      }
+    })()
+    return () => { cancelled = true; task?.cancel?.() }
+  }, [page, scale, loading, error])
+
+  useEffect(() => {
+    onState?.({ page, pages, scale, loading, error })
+  }, [page, pages, scale, loading, error, onState])
+
+  useEffect(() => {
+    const controller: PdfViewerController = {
+      prev: () => setPage(value => Math.max(1, value - 1)),
+      next: () => setPage(value => Math.min(pages || value, value + 1)),
+      zoomIn: () => setScale(value => Math.min(3, Number((value + 0.15).toFixed(2)))),
+      zoomOut: () => setScale(value => Math.max(0.4, Number((value - 0.15).toFixed(2)))),
+      fit: async () => {
+        const doc = pdfRef.current
+        if (!doc) return
+        const first = await doc.getPage(1)
+        const width = Math.max(240, (containerRef.current?.clientWidth ?? 900) - 32)
+        setScale(Math.max(0.4, Math.min(2.5, Number((width / first.getViewport({ scale: 1 }).width).toFixed(2)))))
+      },
+    }
+    onController?.(controller)
+    return () => onController?.(null)
+  }, [pages, onController])
+
   if (ticket.loading) return <div className="grid size-full place-items-center p-4"><LoadingBlock label={t('preview.ticket.loading')} /></div>
   if (ticket.error) return <div className="size-full overflow-auto p-4"><TicketFailure error={ticket.error} onRetry={ticket.reload} /></div>
   if (!ticket.data) return null
   if (ticket.data.viewer !== 'pdf') return <div className="grid size-full place-items-center p-4"><NoResults title={t('preview.pdf.unavailable')} detail={t('preview.modal.noPreview')} /></div>
-  const url = `${ticket.data.url}${ticket.data.url.includes('#') ? '&' : '#'}toolbar=0&navpanes=0&view=FitH`
-  return <iframe
-    title={t('preview.frameTitle', { title: work.title })}
-    className="size-full border-0 bg-background"
-    // Browser PDF viewers do not render inside a sandboxed iframe. The PDF is
-    // still cross-origin (isolated preview origin), plan-filtered and no-store;
-    // it is not an HTML document and is never given main-site DOM access.
-    referrerPolicy="no-referrer"
-    src={url}
-  />
+  if (loading) return <div className="grid size-full place-items-center p-4"><LoadingBlock label={t('preview.pdf.loading')} /></div>
+  if (error) return <div className="size-full overflow-auto p-4"><ErrorBlock error={error} onRetry={() => setReloadKey(value => value + 1)} /></div>
+  return <div ref={containerRef} className="size-full overflow-auto bg-muted/30 p-4">
+    <canvas ref={canvasRef} className="mx-auto block bg-white shadow-sm" aria-label={t('preview.pdf.canvasAria', { title: work.title })} />
+  </div>
 }
 
 function FullScreenState({ children }: { children: ReactNode }) {
