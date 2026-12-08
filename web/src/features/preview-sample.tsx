@@ -92,6 +92,7 @@ export function PdfFrame({ work, version }: { work: WorkCard; version: VersionVi
   if (ticket.loading) return <div className="grid size-full place-items-center p-4"><LoadingBlock label={t('preview.ticket.loading')} /></div>
   if (ticket.error) return <div className="size-full overflow-auto p-4"><TicketFailure error={ticket.error} onRetry={ticket.reload} /></div>
   if (!ticket.data) return null
+  if (ticket.data.viewer !== 'pdf') return <div className="grid size-full place-items-center p-4"><NoResults title={t('preview.pdf.unavailable')} detail={t('preview.modal.noPreview')} /></div>
   const url = `${ticket.data.url}${ticket.data.url.includes('#') ? '&' : '#'}toolbar=0&navpanes=0&view=FitH`
   return <iframe
     title={t('preview.frameTitle', { title: work.title })}

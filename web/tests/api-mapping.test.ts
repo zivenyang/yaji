@@ -440,9 +440,10 @@ test('latest/default pointer comparison normalizes the allowed v prefix', () => 
 })
 
 test('preview ticket mode drives iframe sandbox defaults safely', () => {
-  assert.deepEqual(mapPreviewTicket({ url: 'https://abc.pv.example.com/', expiresAt: '2026-12-07T10:00:00Z', mode: 'host' }), {
-    url: 'https://abc.pv.example.com/', expiresAt: '2026-12-07T10:00:00Z', mode: 'host',
+  assert.deepEqual(mapPreviewTicket({ url: 'https://abc.pv.example.com/', expiresAt: '2026-12-07T10:00:00Z', mode: 'host', viewer: 'pdf' }), {
+    url: 'https://abc.pv.example.com/', expiresAt: '2026-12-07T10:00:00Z', mode: 'host', viewer: 'pdf',
   })
   assert.equal(mapPreviewTicket({ url: '/pv/tk/x', expiresAt: null }).mode, 'path')
+  assert.equal(mapPreviewTicket({ url: '/pv/tk/x', expiresAt: null }).viewer, 'web')
   assert.equal(mapPreviewTicket({ url: '/pv/tk/x', expiresAt: null, mode: 'unexpected' }).mode, 'path')
 })

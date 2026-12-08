@@ -78,6 +78,14 @@ export function pdfEntryPath(version: Pick<VersionView, 'preview' | 'files'>): s
   return version.files.find(file => /\.pdf$/i.test(file.path))?.path ?? ''
 }
 
+/** Office 文档入口；转换完成后由票据返回 PDF。 */
+export function officeEntryPath(version: Pick<VersionView, 'preview' | 'files'>): string {
+  if (version.preview?.kind === 'web') return ''
+  const explicit = version.preview?.entryPath
+  if (explicit && /\.(docx|xlsx|pptx)$/i.test(explicit)) return explicit
+  return version.files.find(file => /\.(docx|xlsx|pptx)$/i.test(file.path))?.path ?? ''
+}
+
 /** 只有带具体入口的 web 预览才能走票据沉浸页；PDF 另有原生阅读 iframe。 */
 export function canOpenImmersivePreview(version: Pick<VersionView, 'preview'>): boolean {
   return version.preview?.kind === 'web' && !!version.preview.entryPath

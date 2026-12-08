@@ -509,7 +509,7 @@ export type PublishVersionResult = {
   latestVersionId: string | null
 }
 
-export type PreviewTicket = { url: string; expiresAt: string | null; mode: 'host' | 'path' }
+export type PreviewTicket = { url: string; expiresAt: string | null; mode: 'host' | 'path'; viewer: 'web' | 'pdf' }
 export type LikeResult = { liked: boolean; count: number }
 export type FollowResult = { followed: boolean; followers: number }
 

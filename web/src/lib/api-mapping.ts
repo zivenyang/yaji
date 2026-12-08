@@ -1064,6 +1064,7 @@ export function mapPreviewTicket(raw: unknown): PreviewTicket {
     url: asString(record.url),
     expiresAt: asNullableString(record.expiresAt),
     mode: record.mode === 'host' ? 'host' : 'path',
+    viewer: record.viewer === 'pdf' ? 'pdf' : 'web',
   }
 }
 

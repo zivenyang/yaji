@@ -25,7 +25,7 @@ import { useI18n } from '@/lib/i18n-context'
 import { licenseSummary, workTypeLabel } from '@/lib/labels'
 import { useAction, useApiQuery } from '@/lib/use-api'
 import { cn } from '@/lib/utils'
-import { canOpenImmersivePreview, pdfEntryPath, pickDocumentEntry, pickFileEntry } from '@/lib/version-file'
+import { canOpenImmersivePreview, officeEntryPath, pdfEntryPath, pickDocumentEntry, pickFileEntry } from '@/lib/version-file'
 import { previewTargetFromSearch, withPreviewSearch, withoutPreviewSearch, type PreviewTarget } from '@/lib/preview-url'
 import { showsIssuesEntry } from '@/lib/work-actions'
 import { DocumentPreview, FileEntryPreview, PdfFrame, TicketFrame } from './preview-sample'
@@ -220,7 +220,7 @@ function PreviewStage({ work, version, selectedFile, reloadKey, onReload }: {
   const { t } = useI18n()
   const stageRef = useRef<HTMLDivElement>(null)
   const canWeb = canOpenImmersivePreview(version)
-  const canPdf = !!pdfEntryPath(version)
+  const canPdf = !!pdfEntryPath(version) || !!officeEntryPath(version)
   const documentKind = version.preview?.kind === 'document' || version.preview?.kind === 'collection'
   const fileKind = version.preview?.kind === 'file'
   const entry = work.kind === 'prompt' ? pickFileEntry(version) : pickDocumentEntry(version)

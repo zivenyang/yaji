@@ -247,7 +247,7 @@ POST /api/mirror/purge
 ### 3.1 `docs/api-contract.md` §1.1 冻结的 API 错误码
 
 ```text
-comment_not_found  download_disabled  file_not_found  insufficient_scope  internal  invalid  invalid_cursor  invalid_license  invalid_mirror_token  invalid_range  invalid_slug  invalid_state  invalid_version  issue_locked  issue_not_found  issues_disabled  kind_mismatch  kind_pending  legal_confirmation_required  license_conflict  manual_mode_disabled  method_not_allowed  mirror_integrity_error  no_prerelease  no_published_version  no_stable_version  origin_unavailable  rate_limited  report_not_found  report_not_open  secret_detected  slug_locked  slug_taken  unknown_field  upload_expired  upload_incomplete  upload_not_found  upload_part_mismatch  upload_too_large  version_not_found  work_archived  work_published_immutable  work_quarantined  work_taken_down
+comment_not_found  download_disabled  file_not_found  insufficient_scope  internal  invalid  invalid_cursor  invalid_license  invalid_mirror_token  invalid_range  invalid_slug  invalid_state  invalid_version  issue_locked  issue_not_found  issues_disabled  kind_mismatch  kind_pending  legal_confirmation_required  license_conflict  manual_mode_disabled  method_not_allowed  mirror_integrity_error  no_prerelease  no_published_version  no_stable_version  office_conversion_failed  office_conversion_pending  origin_unavailable  rate_limited  report_not_found  report_not_open  secret_detected  slug_locked  slug_taken  unknown_field  upload_expired  upload_incomplete  upload_not_found  upload_part_mismatch  upload_too_large  version_not_found  work_archived  work_published_immutable  work_quarantined  work_taken_down
 ```
 
 ### 3.2 运行期其余错误码（MCP 工具错误、内部映射、领域/扫描码；同属冻结词汇表）
@@ -294,6 +294,7 @@ not_found
 not_implemented
 outcome_unknown
 preview_unavailable
+preview_unsupported_type
 private_key
 processing
 registration_disabled

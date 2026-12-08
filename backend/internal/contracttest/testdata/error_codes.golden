@@ -65,6 +65,8 @@ no_published_version
 no_stable_version
 not_found
 not_implemented
+office_conversion_failed
+office_conversion_pending
 office_conversion_timeout
 office_converter_failed
 office_converter_unavailable
@@ -76,6 +78,7 @@ office_unsupported_format
 origin_unavailable
 outcome_unknown
 preview_unavailable
+preview_unsupported_type
 private_key
 processing
 publish_failed

@@ -235,6 +235,10 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, token, fil
 			return
 		}
 	}
+	if strings.HasPrefix(filePath, "__yaji/derived/") {
+		s.serveDerivative(w, r, version, version.Files, filePath)
+		return
+	}
 	files := version.Files
 	entry := version.PreviewEntry
 	if plan, found := s.loadPreviewPlan(ctx, version.ID); found {
@@ -312,6 +316,36 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, token, fil
 			Method: r.Method, Source: "preview",
 		}, nil)
 	}
+}
+
+// serveDerivative serves a converted Office PDF. Derivative URLs are bound to
+// the same ticket/version/user checks as normal preview files and bypass the
+// siteRoot file resolver deliberately.
+func (s *Server) serveDerivative(w http.ResponseWriter, r *http.Request, version *model.WorkVersion, _ []model.FileMeta, filePath string) {
+	raw := strings.TrimPrefix(filePath, "__yaji/derived/")
+	if raw == "" || strings.Contains(raw, "/") || strings.Contains(raw, "..") {
+		s.notFound(w)
+		return
+	}
+	sha := "sha256:" + raw
+	derivative, err := db.One[model.VersionPreviewDerivative](r.Context(), s.Store.Pool,
+		`select * from version_preview_derivatives where version_id=$1 and pdf_sha256=$2 and status='ready'`,
+		version.ID, sha)
+	if err != nil || derivative.PDFSize == nil || derivative.PDFSHA256 == nil {
+		s.notFound(w)
+		return
+	}
+	blobs := registry.NewBlobs(s.Blob, s.Store)
+	data, err := blobs.Get(r.Context(), sha)
+	if err != nil || int64(len(data)) != *derivative.PDFSize {
+		s.notFound(w)
+		return
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", "inline")
+	w.Header().Set("Content-Length", itoa(len(data)))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
 }
 
 // loadPreviewPlan returns (nil, true) for an unreadable plan so the caller can

@@ -340,6 +340,34 @@ func (s *Server) handlePreviewTicket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mode := s.Cfg.PreviewMode()
+	officeEntry := officeEntryPath(version)
+	var officeDerivative *model.VersionPreviewDerivative
+	if officeEntry != "" {
+		derivatives, derr := db.All[model.VersionPreviewDerivative](r.Context(), s.Store,
+			`select * from version_preview_derivatives where version_id=$1 order by source_path`, version.ID)
+		if derr != nil {
+			httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取 Office 转换状态失败"))
+			return
+		}
+		for i := range derivatives {
+			if derivatives[i].SourcePath == officeEntry {
+				officeDerivative = &derivatives[i]
+				break
+			}
+		}
+		if officeDerivative == nil || officeDerivative.Status == "pending" {
+			httpx.WriteError(w, r, s.conflict("office_conversion_pending", "Office 文件正在转换为只读 PDF"))
+			return
+		}
+		if officeDerivative.Status != "ready" || officeDerivative.PDFSHA256 == nil {
+			code := "office_conversion_failed"
+			if officeDerivative.Status == "unsupported" {
+				code = "preview_unsupported_type"
+			}
+			httpx.WriteError(w, r, s.conflict(code, "Office 文件转换失败"))
+			return
+		}
+	}
 	token := ids.Token(32)
 	if mode == "host" {
 		// DNS labels cannot contain base64url "_" and wildcard TLS certificates do
@@ -351,14 +379,33 @@ func (s *Server) handlePreviewTicket(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "创建预览票据失败"))
 		return
 	}
+	viewer := "web"
+	if officeDerivative != nil && officeDerivative.PDFSHA256 != nil {
+		viewer = "pdf"
+	}
+	if version.PreviewEntry != nil && strings.EqualFold(pathExt(*version.PreviewEntry), ".pdf") {
+		viewer = "pdf"
+	}
 	var u string
-	if mode == "host" {
+	if officeDerivative != nil && officeDerivative.PDFSHA256 != nil {
+		bare, ok := storage.BareSHA256(*officeDerivative.PDFSHA256)
+		if !ok {
+			httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "Office PDF 摘要不合法"))
+			return
+		}
+		derived := "__yaji/derived/" + bare
+		if mode == "host" {
+			u = s.Cfg.PreviewOriginScheme() + "://" + token + "." + s.Cfg.PreviewWildcardHost + s.Cfg.PreviewHostPort() + "/" + derived
+		} else {
+			u = strings.TrimRight(s.Cfg.PreviewBaseURL, "/") + "/pv/" + token + "/" + derived
+		}
+	} else if mode == "host" {
 		u = s.Cfg.PreviewOriginScheme() + "://" + token + "." + s.Cfg.PreviewWildcardHost + s.Cfg.PreviewHostPort() + "/"
 	} else {
 		u = strings.TrimRight(s.Cfg.PreviewBaseURL, "/") + "/pv/" + token + "/" + escapePreviewPath(*version.PreviewEntry)
 	}
 	s.audit(r, "version.preview_ticket", "version", version.ID, "success", "", map[string]any{"workId": work.ID})
-	httpx.WriteJSON(w, http.StatusOK, model.PreviewTicketView{URL: u, ExpiresAt: expires, Mode: mode})
+	httpx.WriteJSON(w, http.StatusOK, model.PreviewTicketView{URL: u, ExpiresAt: expires, Mode: mode, Viewer: viewer})
 }
 
 // guardDownloadTicket 守卫下载票据签发：唯一授权走 policy.EvaluateBytes。
@@ -641,4 +688,23 @@ func parseTaskSpecJSON(raw string) ([]byte, error) {
 	}
 	out, _ := json.Marshal(v)
 	return out, nil
+}
+
+func officeEntryPath(version *model.WorkVersion) string {
+	if version == nil || version.PreviewEntry == nil {
+		return ""
+	}
+	switch strings.ToLower(pathExt(*version.PreviewEntry)) {
+	case ".docx", ".xlsx", ".pptx":
+		return *version.PreviewEntry
+	}
+	return ""
+}
+
+func pathExt(p string) string {
+	i := strings.LastIndexByte(p, '.')
+	if i < 0 {
+		return ""
+	}
+	return p[i:]
 }

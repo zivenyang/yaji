@@ -797,6 +797,8 @@ type PreviewTicketView struct {
 	ExpiresAt time.Time `json:"expiresAt"`
 	// Mode is host or path; the iframe sandbox must allow-same-origin only in host mode.
 	Mode string `json:"mode"`
+	// Viewer is web/pdf; Office derivatives are served as pdf.
+	Viewer string `json:"viewer,omitempty"`
 }
 
 // BookmarkView 是作品级收藏项：收藏跟随作品，不锁定版本；
