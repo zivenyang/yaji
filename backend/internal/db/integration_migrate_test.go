@@ -190,11 +190,11 @@ func TestMigrateEmptyAndPlanReadOnly(t *testing.T) {
 	if !plan.UpToDate || len(plan.Pending) != 0 {
 		t.Fatalf("迁移后仍有待应用: pending=%d warnings=%v", len(plan.Pending), plan.Warnings)
 	}
-	if plan.AppliedHead != plan.Head || plan.Head != 21 {
-		t.Fatalf("head 不符：appliedHead=%d head=%d，期望均=21", plan.AppliedHead, plan.Head)
+	if plan.AppliedHead != plan.Head || plan.Head != 23 {
+		t.Fatalf("head 不符：appliedHead=%d head=%d，期望均=23", plan.AppliedHead, plan.Head)
 	}
-	if len(plan.Applied) != 21 {
-		t.Fatalf("已应用文件数=%d，期望 21", len(plan.Applied))
+	if len(plan.Applied) != 23 {
+		t.Fatalf("已应用文件数=%d，期望 23", len(plan.Applied))
 	}
 	for _, f := range plan.Applied {
 		if f.ChecksumMatches == nil || !*f.ChecksumMatches {
@@ -229,13 +229,14 @@ func TestMigrateFrom0015AndFailureRollback(t *testing.T) {
 	store := newMigrateTestStore(t, "db_migrate_upgrade_it")
 	applyMigrationsUpTo(t, ctx, store, 15)
 
-	// 0015 存量库：待应用 0016–0021，旧记录没有校验和，新表尚未创建。
+	// 0015 存量库：待应用 0016–0023，旧记录没有校验和，新表尚未创建。
 	plan, err := db.PlanMigrations(ctx, store)
 	if err != nil {
 		t.Fatalf("0015 库 PlanMigrations 失败: %v", err)
 	}
-	if plan.AppliedHead != 15 || len(plan.Pending) != 6 || plan.Pending[0].Version != 16 || plan.Pending[1].Version != 17 ||
-		plan.Pending[2].Version != 18 || plan.Pending[3].Version != 19 || plan.Pending[4].Version != 20 || plan.Pending[5].Version != 21 {
+	if plan.AppliedHead != 15 || len(plan.Pending) != 8 || plan.Pending[0].Version != 16 || plan.Pending[1].Version != 17 ||
+		plan.Pending[2].Version != 18 || plan.Pending[3].Version != 19 || plan.Pending[4].Version != 20 || plan.Pending[5].Version != 21 ||
+		plan.Pending[6].Version != 22 || plan.Pending[7].Version != 23 {
 		t.Fatalf("0015 库计划异常: appliedHead=%d pending=%+v", plan.AppliedHead, plan.Pending)
 	}
 	if len(plan.UnrecordedChecksums) != 15 {
@@ -260,15 +261,15 @@ func TestMigrateFrom0015AndFailureRollback(t *testing.T) {
 		t.Fatal("注入表不应被删除（验证失败未半删）")
 	}
 
-	// 修复后可重试：删掉冲突表，0016–0021 成功应用，历史校验和回填。
+	// 修复后可重试：删掉冲突表，0016–0023 成功应用，历史校验和回填。
 	if _, err := store.Exec(ctx, `drop table retention_job_state`); err != nil {
 		t.Fatalf("清理冲突表失败: %v", err)
 	}
 	if err := db.Migrate(ctx, store); err != nil {
 		t.Fatalf("修复后重试迁移失败（应可重试）: %v", err)
 	}
-	if got := scalarInt(t, ctx, store, `select coalesce(max(version),0) from schema_migrations`); got != 21 {
-		t.Fatalf("重试后 head=%d，期望 21", got)
+	if got := scalarInt(t, ctx, store, `select coalesce(max(version),0) from schema_migrations`); got != 23 {
+		t.Fatalf("重试后 head=%d，期望 23", got)
 	}
 	if got := scalarInt(t, ctx, store, `select count(*) from schema_migrations where checksum is null or checksum=''`); got != 0 {
 		t.Fatalf("重试后仍有 %d 条记录未回填校验和", got)
@@ -306,8 +307,32 @@ func TestMigrateFrom0015AndFailureRollback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadMigrationStatus 失败: %v", err)
 	}
-	if !status.Healthy() || status.AppliedHead != 21 {
+	if !status.Healthy() || status.AppliedHead != 23 {
 		t.Fatalf("升级后状态异常: %+v", status)
+	}
+}
+
+func TestMigrateFrom0021To0023(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	store := newMigrateTestStore(t, "db_migrate_0021_it")
+	applyMigrationsUpTo(t, ctx, store, 21)
+
+	plan, err := db.PlanMigrations(ctx, store)
+	if err != nil {
+		t.Fatalf("0021 库 PlanMigrations 失败: %v", err)
+	}
+	if plan.AppliedHead != 21 || len(plan.Pending) != 2 || plan.Pending[0].Version != 22 || plan.Pending[1].Version != 23 {
+		t.Fatalf("0021 库计划异常: appliedHead=%d pending=%+v", plan.AppliedHead, plan.Pending)
+	}
+	if err := db.Migrate(ctx, store); err != nil {
+		t.Fatalf("0021 → 0023 迁移失败: %v", err)
+	}
+	if got := scalarInt(t, ctx, store, `select coalesce(max(version),0) from schema_migrations`); got != 23 {
+		t.Fatalf("0021 升级后 head=%d，期望 23", got)
+	}
+	if !scalarBool(t, ctx, store, `select to_regclass('version_preview_derivatives') is not null`) {
+		t.Fatal("0023 迁移后 version_preview_derivatives 不存在")
 	}
 }
 

@@ -177,6 +177,43 @@ func TestR04ReleaseVsPut(t *testing.T) {
 	}
 }
 
+// Office derivatives are real blob references: reconcile must not zero them,
+// and deleting the version must release the derived PDF.
+func TestDerivativeReferenceSurvivesReconcileAndReleases(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	data := []byte("%PDF-1.4\nderivative-reference-test")
+	ref, err := f.service.Blobs.Put(ctx, f.store, data, "application/pdf")
+	if err != nil {
+		t.Fatalf("写入派生 PDF 失败: %v", err)
+	}
+	if _, err := f.store.Exec(ctx, `insert into version_preview_derivatives(version_id,source_path,format,status,pdf_sha256,pdf_size,pages)
+		values($1,'source.docx','docx','ready',$2,$3,1)`, f.version.ID, ref.SHA256, ref.Size); err != nil {
+		t.Fatalf("插入派生行失败: %v", err)
+	}
+	if got := getRefCount(t, f, ref.SHA256); got != 1 {
+		t.Fatalf("派生 PDF 初始 ref_count=%d，期望 1", got)
+	}
+	result, err := f.service.Blobs.ReconcileRefCounts(ctx, false)
+	if err != nil {
+		t.Fatalf("对账失败: %v", err)
+	}
+	for _, change := range result.Changed {
+		if change.SHA256 == ref.SHA256 {
+			t.Fatalf("对账不应把派生 PDF 归零: %+v", change)
+		}
+	}
+	if got := getRefCount(t, f, ref.SHA256); got != 1 {
+		t.Fatalf("对账后派生 PDF ref_count=%d，期望 1", got)
+	}
+	if _, _, err := f.service.Blobs.ReleaseVersionReferences(ctx, f.store, f.version); err != nil {
+		t.Fatalf("释放版本引用失败: %v", err)
+	}
+	if got := getRefCount(t, f, ref.SHA256); got != 0 {
+		t.Fatalf("删版后派生 PDF ref_count=%d，期望 0", got)
+	}
+}
+
 // R-04：Reconcile vs Put —— 对账持锁内重读，不能把并发新增引用覆盖成旧值。
 func TestR04ReconcileVsPut(t *testing.T) {
 	f := newFixture(t)

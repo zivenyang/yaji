@@ -1,6 +1,6 @@
 import type { VersionView, WorkCard } from './api-types'
 import { isCodeFilePath, isMarkdownFilePath } from './code-highlight'
-import { canOpenImmersivePreview, officeEntryPath, pdfEntryPath, pickDocumentEntry, pickFileEntry } from './version-file'
+import { canOpenImmersivePreview, officeEntryPath, pickDocumentEntry, pickFileEntry } from './version-file'
 
 export type PreviewKind = 'web' | 'pdf' | 'markdown' | 'code' | 'document' | 'file' | 'unsupported'
 export type PreviewDescriptor = { kind: PreviewKind; path: string }
@@ -10,8 +10,13 @@ export function describePreview(work: WorkCard, version: VersionView, selectedPa
   if (version.preview?.kind === 'web') {
     return canOpenImmersivePreview(version) ? { kind: 'web', path: pickDocumentEntry(version) ?? '' } : { kind: 'unsupported', path: '' }
   }
-  const pdf = pdfEntryPath(version) || officeEntryPath(version)
-  if (pdf) return { kind: 'pdf', path: pdf }
+  // Match the server's ticket decision: only an explicit PDF entry is PDF.
+  // A secondary .pdf file in a mixed bundle must not hijack a Markdown/entry
+  // preview, because the server ticket still points at PreviewEntry.
+  const entry = version.preview?.entryPath ?? ''
+  if (/\.pdf$/i.test(entry)) return { kind: 'pdf', path: entry }
+  const office = officeEntryPath(version)
+  if (office) return { kind: 'pdf', path: office }
   const path = selectedPath || (work.kind === 'prompt' ? pickFileEntry(version) : pickDocumentEntry(version))
   if (!path) return { kind: 'unsupported', path: '' }
   if (isMarkdownFilePath(path)) return { kind: 'markdown', path }

@@ -95,6 +95,10 @@ function loadPdfJs(): Promise<any> {
     pdfjsPromise = import(/* @vite-ignore */ moduleUrl).then((mod: any) => {
       mod.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.mjs'
       return mod
+    }).catch((cause: unknown) => {
+      // A failed module fetch/parse must be retryable after deploy/recovery.
+      pdfjsPromise = null
+      throw cause
     })
   }
   return pdfjsPromise
@@ -112,6 +116,8 @@ export function PdfFrame({ work, version, onState, onController }: {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const containerRef = useRef<HTMLDivElement | null>(null)
   const pdfRef = useRef<any>(null)
+  const loadingTaskRef = useRef<any>(null)
+  const abortRef = useRef<AbortController | null>(null)
   const [page, setPage] = useState(1)
   const [pages, setPages] = useState(0)
   const [scale, setScale] = useState(1.1)
@@ -122,30 +128,34 @@ export function PdfFrame({ work, version, onState, onController }: {
   useEffect(() => {
     if (!ticket.data || ticket.data.viewer !== 'pdf') return
     let cancelled = false
-    let renderTask: any = null
+    const controller = new AbortController()
+    abortRef.current = controller
     setLoading(true)
     setError(null)
     setPage(1)
     setPages(0)
     ;(async () => {
       try {
-        const response = await fetch(ticket.data!.url, { cache: 'no-store' })
+        if (!ticket.data!.url) throw new ApiError(0, 'preview_fetch_failed', t('preview.file.failed'))
+        const response = await fetch(ticket.data!.url, { cache: 'no-store', signal: controller.signal })
         if (!response.ok) throw new ApiError(response.status, 'preview_fetch_failed', t('preview.file.failed'))
         const data = new Uint8Array(await response.arrayBuffer())
         const pdfjs = await loadPdfJs()
         if (cancelled) return
-        const doc = await pdfjs.getDocument({
+        const task = pdfjs.getDocument({
           data,
           cMapUrl: '/vendor/pdfjs/cmaps/',
           cMapPacked: true,
           standardFontDataUrl: '/vendor/pdfjs/standard_fonts/',
-        }).promise
+        })
+        loadingTaskRef.current = task
+        const doc = await task.promise
         if (cancelled) { await doc.destroy(); return }
         pdfRef.current = doc
         setPages(doc.numPages)
         setLoading(false)
       } catch (cause) {
-        if (!cancelled) {
+        if (!cancelled && (cause as { name?: string })?.name !== 'AbortError') {
           setError(cause instanceof ApiError ? cause : new ApiError(0, 'preview_pdf_failed', t('preview.file.failed')))
           setLoading(false)
         }
@@ -153,7 +163,10 @@ export function PdfFrame({ work, version, onState, onController }: {
     })()
     return () => {
       cancelled = true
-      renderTask?.cancel?.()
+      controller.abort()
+      abortRef.current = null
+      loadingTaskRef.current?.destroy?.()
+      loadingTaskRef.current = null
       const doc = pdfRef.current
       pdfRef.current = null
       if (doc) void doc.destroy()
@@ -214,7 +227,7 @@ export function PdfFrame({ work, version, onState, onController }: {
   if (!ticket.data) return null
   if (ticket.data.viewer !== 'pdf') return <div className="grid size-full place-items-center p-4"><NoResults title={t('preview.pdf.unavailable')} detail={t('preview.modal.noPreview')} /></div>
   if (loading) return <div className="grid size-full place-items-center p-4"><LoadingBlock label={t('preview.pdf.loading')} /></div>
-  if (error) return <div className="size-full overflow-auto p-4"><ErrorBlock error={error} onRetry={() => setReloadKey(value => value + 1)} /></div>
+  if (error) return <div className="size-full overflow-auto p-4"><ErrorBlock error={error} onRetry={() => { ticket.reload(); setReloadKey(value => value + 1) }} /></div>
   return <div ref={containerRef} className="size-full overflow-auto bg-muted/30 p-4">
     <canvas ref={canvasRef} className="mx-auto block bg-white shadow-sm" aria-label={t('preview.pdf.canvasAria', { title: work.title })} />
   </div>

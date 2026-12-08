@@ -417,6 +417,28 @@ func (b *Blobs) ReleaseVersionReferences(ctx context.Context, q db.Queryer, vers
 	if q == nil {
 		return 0, len(digests), nil
 	}
+	// Derived Office PDFs are version-scoped references too; releasing only the
+	// source manifest leaks the converted blob after deleting a version.
+	if version != nil {
+		rows, qerr := q.Query(ctx, `select pdf_sha256 from version_preview_derivatives
+			where version_id=$1 and status='ready' and pdf_sha256 is not null and pdf_sha256 <> ''`, version.ID)
+		if qerr != nil {
+			return 0, 0, qerr
+		}
+		for rows.Next() {
+			var digest string
+			if err := rows.Scan(&digest); err != nil {
+				rows.Close()
+				return 0, 0, err
+			}
+			digests = append(digests, digest)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return 0, 0, err
+		}
+		rows.Close()
+	}
 	// R-04：一次持有该版本全部摘要锁（排序），避免与 Put/GC 交叉顺序死锁。
 	err = b.withDigestLocks(ctx, q, digests, func() error {
 		for _, digest := range digests {
@@ -776,6 +798,10 @@ func queryReferenceCounts(ctx context.Context, q db.Queryer) (map[string]int64, 
 		  from work_versions v
 		  cross join lateral jsonb_array_elements(coalesce(v.files, '[]'::jsonb)) f
 		 where coalesce(f->>'sha256','') <> ''
+		union all
+		select pdf_sha256, 1
+		  from version_preview_derivatives
+		 where status='ready' and pdf_sha256 is not null and pdf_sha256 <> ''
 	) t group by sha256`)
 	if err != nil {
 		return nil, fmt.Errorf("registry: 统计版本引用失败: %w", err)

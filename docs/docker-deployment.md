@@ -91,7 +91,7 @@ make docker-smoke     # 容器栈验收：HTTP/MCP/预览，失败非零
 - app 调试直连（仅本机）：<http://127.0.0.1:18088>
 - 健康检查：`curl -fsS http://localhost:18080/healthz`、`curl -fsS http://127.0.0.1:18081/healthz`
 
-注意：默认 `YAJI_DOCKER_PUBLIC_ORIGIN=http://localhost:18080`。预览 CSP 对回环地址会自动同时允许 `localhost` 与 `127.0.0.1` 的同端口，因此本地用两者打开都能嵌入预览；OAuth issuer / Cookie 始终以 `YAJI_DOCKER_PUBLIC_ORIGIN` 为 canonical origin，建议固定使用 `localhost:18080`。用 `http://127.0.0.1:18080` 打开授权页会自动 308 到 canonical origin；携带的 `resource` 若是同 scheme/端口的 loopback 别名也会归一为 canonical resource，不再返回不直观的 `400 invalid_target`。端口/scheme 与 canonical origin 不一致（例如 `127.0.0.1:18081`、`https://127.0.0.1:18080`）仍会被拒绝，错误信息会给出应使用的 canonical origin。预览站默认 origin 是 `http://127.0.0.1:18081`。默认预览 origin 模式是 path（`/pv/{ticket}/...`）；需要完整 SPA/history/storage 时用 host 模式：`YAJI_PREVIEW_HOST_MODE=host` + `YAJI_PREVIEW_WILDCARD_HOST=pv.example.com`，并准备 `*.pv.example.com` 泛解析 DNS 与泛域名 TLS 证书。生产域名需要额外 origin 时设置 `YAJI_PREVIEW_FRAME_ANCESTORS`（空格/逗号分隔），并使用与真实访问地址一致的主站 origin。需要 8080/8081 时同时覆盖四个变量（见第 5 节），不要让端口与 origin 不一致。
+注意：默认 `YAJI_DOCKER_PUBLIC_ORIGIN=http://localhost:18080`。预览 CSP 对回环地址会自动同时允许 `localhost` 与 `127.0.0.1` 的同端口，因此本地用两者打开都能嵌入预览；OAuth issuer / Cookie 始终以 `YAJI_DOCKER_PUBLIC_ORIGIN` 为 canonical origin，建议固定使用 `localhost:18080`。用 `http://127.0.0.1:18080` 打开授权页会自动 308 到 canonical origin；携带的 `resource` 若是同 scheme/端口的 loopback 别名也会归一为 canonical resource，不再返回不直观的 `400 invalid_target`。端口/scheme 与 canonical origin 不一致（例如 `127.0.0.1:18081`、`https://127.0.0.1:18080`）仍会被拒绝，错误信息会给出应使用的 canonical origin。预览站默认 origin 是 `http://127.0.0.1:18081`。默认预览 origin 模式是 path（`/pv/{ticket}/...`）；需要完整 SPA/history/storage 时用 host 模式：`YAJI_PREVIEW_HOST_MODE=host` + `YAJI_PREVIEW_WILDCARD_HOST=pv.example.com`，并准备 `*.pv.example.com` 泛解析 DNS 与泛域名 TLS 证书。主站 nginx 的 CSP 需同时设置 `YAJI_DOCKER_PREVIEW_CSP_ORIGIN=https://*.pv.example.com`（只允许该独立预览域的 scheme/host，不要写成任意 `https:`）；只用 `YAJI_DOCKER_PREVIEW_BASE_URL` 会保留 path 单 origin，host 模式 iframe/PDF fetch 会被 CSP 拦截。生产域名需要额外 origin 时设置 `YAJI_PREVIEW_FRAME_ANCESTORS`（空格/逗号分隔），并使用与真实访问地址一致的主站 origin。需要 8080/8081 时同时覆盖四个变量（见第 5 节），不要让端口与 origin 不一致。
 
 只启动不重建：
 
@@ -370,6 +370,8 @@ YAJI_APT_MIRROR=mirrors.aliyun.com \
 
 docker compose --profile stack --profile office up -d --no-build --no-deps office-converter
 ```
+
+worker 使用独立的 `office-internal` 内部网络和最小环境变量（仅 DB/S3/转换参数），不再继承主站 session/LDAP/Git 凭据；生产仍应为其配置独立的数据库/对象存储最小权限身份。Compose 只给 worker 打开该内部网络，避免转换进程直接访问公网；`mem_limit`/`pids_limit` 应结合实例容量调整。
 
 worker 常驻命令：
 

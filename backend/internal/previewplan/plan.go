@@ -28,6 +28,34 @@ type Plan struct {
 	Exposed      []string     `json:"exposed,omitempty"`
 }
 
+// AllowsDerivativeSource authorizes a converted Office PDF by the source path
+// recorded in the plan's Office section. The source itself is intentionally not
+// added to Exposed, so raw Office bytes remain unavailable.
+func (p *Plan) AllowsDerivativeSource(path string) bool {
+	if p == nil {
+		return false
+	}
+	for _, office := range p.Office {
+		if office.SourcePath == path {
+			return true
+		}
+	}
+	return p.Exposes(path)
+}
+
+// Exposes reports whether a source path survived plan filtering.
+func (p *Plan) Exposes(path string) bool {
+	if p == nil {
+		return false
+	}
+	for _, exposed := range p.Exposed {
+		if exposed == path {
+			return true
+		}
+	}
+	return false
+}
+
 type Document struct {
 	Path   string `json:"path"`
 	Title  string `json:"title"`

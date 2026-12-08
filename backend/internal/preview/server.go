@@ -7,6 +7,7 @@ package preview
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"net/url"
@@ -23,6 +24,8 @@ import (
 	"yaji/internal/previewplan"
 	"yaji/internal/registry"
 	"yaji/internal/storage"
+
+	"github.com/jackc/pgx/v5"
 )
 
 type Server struct {
@@ -235,17 +238,23 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, token, fil
 			return
 		}
 	}
+	plan, planFound, planErr := s.loadPreviewPlan(ctx, version.ID)
+	if planErr != nil {
+		// A plan read failure must never widen exposure to the full manifest.
+		s.notFound(w)
+		return
+	}
+	if planFound && (plan == nil || plan.Kind == "unsupported") {
+		s.notFound(w)
+		return
+	}
 	if strings.HasPrefix(filePath, "__yaji/derived/") {
-		s.serveDerivative(w, r, version, version.Files, filePath)
+		s.serveDerivative(w, r, version, plan, planFound, filePath)
 		return
 	}
 	files := version.Files
 	entry := version.PreviewEntry
-	if plan, found := s.loadPreviewPlan(ctx, version.ID); found {
-		if plan == nil || plan.Kind == "unsupported" {
-			s.notFound(w)
-			return
-		}
+	if planFound {
 		files = filterPlanFiles(version.Files, plan.Exposed)
 		if plan.Entry != "" {
 			entry = &plan.Entry
@@ -321,9 +330,9 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, token, fil
 // serveDerivative serves a converted Office PDF. Derivative URLs are bound to
 // the same ticket/version/user checks as normal preview files and bypass the
 // siteRoot file resolver deliberately.
-func (s *Server) serveDerivative(w http.ResponseWriter, r *http.Request, version *model.WorkVersion, _ []model.FileMeta, filePath string) {
+func (s *Server) serveDerivative(w http.ResponseWriter, r *http.Request, version *model.WorkVersion, plan *previewplan.Plan, planFound bool, filePath string) {
 	raw := strings.TrimPrefix(filePath, "__yaji/derived/")
-	if raw == "" || strings.Contains(raw, "/") || strings.Contains(raw, "..") {
+	if !planFound || plan == nil || raw == "" || strings.Contains(raw, "/") || strings.Contains(raw, "..") {
 		s.notFound(w)
 		return
 	}
@@ -332,6 +341,12 @@ func (s *Server) serveDerivative(w http.ResponseWriter, r *http.Request, version
 		`select * from version_preview_derivatives where version_id=$1 and pdf_sha256=$2 and status='ready'`,
 		version.ID, sha)
 	if err != nil || derivative.PDFSize == nil || derivative.PDFSHA256 == nil {
+		s.notFound(w)
+		return
+	}
+	// Derivatives are authorized by the same plan as source files. A converted
+	// PDF whose Office source is not exposed must not become a side channel.
+	if !plan.AllowsDerivativeSource(derivative.SourcePath) {
 		s.notFound(w)
 		return
 	}
@@ -348,19 +363,22 @@ func (s *Server) serveDerivative(w http.ResponseWriter, r *http.Request, version
 	_, _ = w.Write(data)
 }
 
-// loadPreviewPlan returns (nil, true) for an unreadable plan so the caller can
-// fail closed instead of serving files outside the version manifest. Missing
-// legacy plans return (nil, false) and retain the pre-plan behavior.
-func (s *Server) loadPreviewPlan(ctx context.Context, versionID string) (*previewplan.Plan, bool) {
+// loadPreviewPlan distinguishes the only safe legacy case (no row) from
+// database/JSON failures. Any read failure is returned to the caller so the
+// request fails closed instead of falling back to the full manifest.
+func (s *Server) loadPreviewPlan(ctx context.Context, versionID string) (*previewplan.Plan, bool, error) {
 	var raw []byte
 	if err := s.Store.QueryRow(ctx, `select plan from version_preview_plans where version_id=$1`, versionID).Scan(&raw); err != nil {
-		return nil, false
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, false, nil
+		}
+		return nil, false, err
 	}
 	var plan previewplan.Plan
 	if err := json.Unmarshal(raw, &plan); err != nil {
-		return nil, true
+		return nil, true, err
 	}
-	return &plan, true
+	return &plan, true, nil
 }
 
 func filterPlanFiles(files []model.FileMeta, exposed []string) []model.FileMeta {

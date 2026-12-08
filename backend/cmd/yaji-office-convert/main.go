@@ -119,13 +119,23 @@ func process(ctx context.Context, store *db.Store, blobs *registry.Blobs, conver
 	}
 	pdfSHA := "sha256:" + storage.SHA256Hex(result.Data)
 	return store.WithTx(ctx, func(tx pgx.Tx) error {
+		var oldSHA string
+		_ = tx.QueryRow(ctx, `select coalesce(pdf_sha256,'') from version_preview_derivatives
+			where version_id=$1 and source_path=$2 for update`, row.VersionID, row.SourcePath).Scan(&oldSHA)
 		if _, err := blobs.Put(ctx, tx, result.Data, "application/pdf"); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `update version_preview_derivatives set status='ready',pdf_sha256=$3,pdf_size=$4,pages=$5,
+		if _, err := tx.Exec(ctx, `update version_preview_derivatives set status='ready',pdf_sha256=$3,pdf_size=$4,pages=$5,
 			error_code=null,attempts=attempts+1,updated_at=now() where version_id=$1 and source_path=$2`,
-			row.VersionID, row.SourcePath, pdfSHA, len(result.Data), result.Pages)
-		return err
+			row.VersionID, row.SourcePath, pdfSHA, len(result.Data), result.Pages); err != nil {
+			return err
+		}
+		if oldSHA != "" && oldSHA != pdfSHA {
+			if _, err := blobs.Release(ctx, tx, oldSHA); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 

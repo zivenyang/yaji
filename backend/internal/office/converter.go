@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -108,13 +109,20 @@ func (c ExecConverter) Convert(ctx context.Context, format string, input []byte)
 	if pdfPath == "" {
 		return Result{}, &Error{Code: "office_converter_failed", Message: "转换器没有生成 PDF"}
 	}
-	data, err := os.ReadFile(pdfPath)
-	if err != nil {
-		return Result{}, &Error{Code: "office_converter_failed", Message: "读取转换 PDF 失败"}
-	}
 	maxOutput := c.MaxOutput
 	if maxOutput <= 0 {
 		maxOutput = DefaultMaxOutput
+	}
+	pdfFile, err := os.Open(pdfPath)
+	if err != nil {
+		return Result{}, &Error{Code: "office_converter_failed", Message: "读取转换 PDF 失败"}
+	}
+	defer pdfFile.Close()
+	// Bound the read at maxOutput+1; checking os.ReadFile after the fact lets a
+	// pathological converter output consume memory before the limit is applied.
+	data, err := io.ReadAll(io.LimitReader(pdfFile, maxOutput+1))
+	if err != nil {
+		return Result{}, &Error{Code: "office_converter_failed", Message: "读取转换 PDF 失败"}
 	}
 	if int64(len(data)) > maxOutput {
 		return Result{}, &Error{Code: "office_output_too_large", Message: "转换 PDF 超过大小上限"}

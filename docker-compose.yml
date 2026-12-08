@@ -25,6 +25,8 @@ x-yaji-backend-env: &yaji-backend-env
   # 浏览器从宿主机访问的 origin；必须是实际访问地址（HTTPS 部署时同步替换）。
   YAJI_PUBLIC_ORIGIN: ${YAJI_DOCKER_PUBLIC_ORIGIN:-http://localhost:18080}
   YAJI_PREVIEW_BASE_URL: ${YAJI_DOCKER_PREVIEW_BASE_URL:-http://127.0.0.1:18081}
+  YAJI_PREVIEW_HOST_MODE: ${YAJI_PREVIEW_HOST_MODE:-path}
+  YAJI_PREVIEW_WILDCARD_HOST: ${YAJI_PREVIEW_WILDCARD_HOST:-}
   # 实例标识可覆盖：隔离验收栈必须使用独立实例 ID（docker-smoke 会校验）。
   YAJI_INSTANCE_ID: ${YAJI_INSTANCE_ID:-yaji-docker}
   YAJI_MODE: ${YAJI_MODE:-intranet}
@@ -101,8 +103,27 @@ x-yaji-hardening: &yaji-hardening
       max-size: "10m"
       max-file: "3"
 
+# Office 转换只需要 DB/S3 与转换参数；不得继承 session/LDAP/Git 等主站秘密。
+# 生产仍应为 worker 使用独立的数据库/对象存储最小权限身份。
+x-yaji-office-env: &yaji-office-env
+  YAJI_DATABASE_URL: ${YAJI_DATABASE_URL:-postgres://yaji:${YAJI_DB_PASSWORD:-yaji-dev-only}@postgres:5432/yaji?sslmode=${YAJI_DB_SSLMODE:-disable}}
+  YAJI_DB_SSLMODE: ${YAJI_DB_SSLMODE:-disable}
+  YAJI_DB_SSLROOTCERT: ${YAJI_DB_SSLROOTCERT:-}
+  YAJI_S3_ENDPOINT: http://rustfs:9000
+  YAJI_S3_ACCESS_KEY: ${YAJI_S3_ACCESS_KEY:-yajiadmin}
+  YAJI_S3_SECRET_KEY: ${YAJI_S3_SECRET_KEY:-yaji-dev-secret-change-me}
+  YAJI_S3_BUCKET: yaji
+  YAJI_S3_REGION: us-east-1
+  # worker 不签发 Cookie/票据；这里只满足 config.Load 的启动校验，绝不能复用主站 session secret。
+  YAJI_SESSION_SECRET: ${YAJI_OFFICE_SESSION_SECRET:-office-worker-only-not-used-32bytes!}
+  YAJI_LOG_FORMAT: ${YAJI_LOG_FORMAT:-text}
+  YAJI_LOG_LEVEL: ${YAJI_LOG_LEVEL:-info}
+
 services:
   postgres:
+    networks:
+      - default
+      - office-internal
     # P4：固定 tag + digest（多架构 manifest digest，amd64/arm64 均可解析）。
     image: postgres:16-alpine@sha256:f4610795587492cd4fb887c2dc3de301b813278bb6f616992061141b5f15ac36
     environment:
@@ -132,6 +153,9 @@ services:
     <<: *yaji-hardening
 
   rustfs:
+    networks:
+      - default
+      - office-internal
     # P4：固定 tag + digest；容器内以非 root rustfs 用户运行。
     image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
     environment:
@@ -272,9 +296,13 @@ services:
       rustfs:
         condition: service_healthy
     environment:
-      <<: *yaji-backend-env
+      <<: *yaji-office-env
       YAJI_OFFICE_CONVERTER_BIN: /usr/bin/soffice
       YAJI_OFFICE_CONVERTER_TIMEOUT: ${YAJI_OFFICE_CONVERTER_TIMEOUT:-60s}
+    networks:
+      - office-internal
+    mem_limit: ${YAJI_OFFICE_MEMORY:-2g}
+    pids_limit: ${YAJI_OFFICE_PIDS:-256}
     read_only: true
     tmpfs:
       - /tmp:size=512m,mode=1777
@@ -297,7 +325,7 @@ services:
     image: yaji-frontend:local
     environment:
       # nginx.conf 是 envsubst 模板：CSP frame-src 精确使用部署方预览站 origin。
-      YAJI_PREVIEW_ORIGIN: ${YAJI_DOCKER_PREVIEW_BASE_URL:-http://127.0.0.1:18081}
+      YAJI_PREVIEW_ORIGIN: ${YAJI_DOCKER_PREVIEW_CSP_ORIGIN:-http://127.0.0.1:18081}
     depends_on:
       app:
         condition: service_healthy
@@ -404,6 +432,10 @@ services:
   # 隔离验收辅助：独立的临时 postgres/rustfs 端口由 YAJI_POSTGRES_PORT /
   # YAJI_RUSTFS_PORT / YAJI_RUSTFS_CONSOLE_PORT / YAJI_INSTANCE_ID 覆盖，
   # 见 docs/docker-deployment.md “隔离验收栈”。
+
+networks:
+  office-internal:
+    internal: true
 
 volumes:
   yaji-postgres:
