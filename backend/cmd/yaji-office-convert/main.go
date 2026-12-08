@@ -9,6 +9,7 @@ import (
 	"flag"
 	"log/slog"
 	"os"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -28,7 +29,8 @@ type pendingDerivative struct {
 }
 
 func main() {
-	limit := flag.Int("limit", 20, "max derivative rows to process")
+	limit := flag.Int("limit", 20, "max derivative rows to process per batch")
+	watch := flag.Duration("watch", 0, "poll interval; 0 processes one batch and exits")
 	flag.Parse()
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	ctx := context.Background()
@@ -54,26 +56,32 @@ func main() {
 		MaxPages: cfg.OfficeConverterMaxPages,
 	}
 	blobs := registry.NewBlobs(blob, store)
-	processed := 0
-	for processed < *limit {
-		rows, err := db.All[pendingDerivative](ctx, store, `select version_id,source_path,format,attempts
-			from version_preview_derivatives where status='pending'
-			order by updated_at limit $1`, *limit-processed)
-		if err != nil {
-			logger.Error("读取待转换派生件失败", "error", err)
-			os.Exit(1)
-		}
-		if len(rows) == 0 {
-			break
-		}
-		for _, row := range rows {
-			processed++
-			if err := process(ctx, store, blobs, converter, row); err != nil {
-				logger.Warn("Office 转换失败", "versionId", row.VersionID, "path", row.SourcePath, "error", err)
+	for {
+		processed := 0
+		for processed < *limit {
+			rows, err := db.All[pendingDerivative](ctx, store, `select version_id,source_path,format,attempts
+				from version_preview_derivatives where status='pending'
+				order by updated_at limit $1`, *limit-processed)
+			if err != nil {
+				logger.Error("读取待转换派生件失败", "error", err)
+				os.Exit(1)
+			}
+			if len(rows) == 0 {
+				break
+			}
+			for _, row := range rows {
+				processed++
+				if err := process(ctx, store, blobs, converter, row); err != nil {
+					logger.Warn("Office 转换失败", "versionId", row.VersionID, "path", row.SourcePath, "error", err)
+				}
 			}
 		}
+		logger.Info("Office 转换批次完成", "processed", processed)
+		if *watch <= 0 {
+			return
+		}
+		time.Sleep(*watch)
 	}
-	logger.Info("Office 转换批次完成", "processed", processed)
 }
 
 func process(ctx context.Context, store *db.Store, blobs *registry.Blobs, converter office.ExecConverter, row pendingDerivative) error {

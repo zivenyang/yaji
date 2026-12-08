@@ -361,8 +361,16 @@ make p4-gates            # make verify + p4-release-verify（隔离部署/e2e/�
 
 ### Office 转换 worker（P3 起始能力）
 
-Office 转换不跑在 `yajid` 主进程里。构建镜像包含 `yaji-office-convert` worker；它读取 `version_preview_derivatives` 的 pending 行，调用独立的 `soffice` 进程生成 PDF 并写回内容寻址 blob。实际部署时需要额外提供一个安装 LibreOffice 的隔离运行镜像/容器，并通过 `YAJI_OFFICE_CONVERTER_BIN` 与安全上限配置；本仓库当前不自动拉取 LibreOffice 镜像，也不在未安装 `soffice` 的环境伪造转换成功。
+Office 转换不跑在 `yajid` 主进程里。构建镜像包含 `yaji-office-convert` worker；它读取 `version_preview_derivatives` 的 pending 行，调用独立的 `soffice` 进程生成 PDF 并写回内容寻址 blob。仓库提供 `deploy/office-sidecar/Dockerfile` 与 compose `office` profile；默认 `node:20-slim` + Debian LibreOffice 构建需要网络/发行包源，离线部署应把 `YAJI_OFFICE_BASE_IMAGE` 指向内部已安装 LibreOffice 的镜像。不要让 `yajid` 主进程直接执行 `soffice`。
+
+```bash
+docker compose --profile stack --profile office up -d --build office-converter
+```
+
+worker 常驻命令：
 
 ```text
-/app/yaji-office-convert -limit 20
+/app/yaji-office-convert -watch 30s -limit 10
 ```
+
+未配置/安装 `soffice` 时 worker 明确失败并写 `office_converter_failed`，不伪造转换成功。
