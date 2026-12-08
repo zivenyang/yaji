@@ -51,6 +51,27 @@ export function normalizeCodeLanguage(value: string | null | undefined): string 
   return configs[normalized] ? normalized : 'text'
 }
 
+const extensionLanguage: Record<string, string> = {
+  js: 'javascript', jsx: 'javascript', mjs: 'javascript', cjs: 'javascript',
+  ts: 'typescript', tsx: 'typescript', py: 'python', pyw: 'python', go: 'go',
+  rs: 'rust', java: 'java', sql: 'sql', sh: 'bash', bash: 'bash', zsh: 'bash',
+  css: 'css', json: 'json', yaml: 'yaml', yml: 'yaml', html: 'html', htm: 'html',
+  vue: 'html', svelte: 'html', xml: 'html', svg: 'html',
+}
+
+/** Pick a highlighter language from a version file path; non-code returns text. */
+export function languageForPath(filePath: string): string {
+  const base = (filePath.split('/').pop() ?? '').toLowerCase()
+  if (base === 'dockerfile' || base === 'makefile' || base === '.env' || base.startsWith('.env.')) return 'bash'
+  const ext = base.includes('.') ? base.slice(base.lastIndexOf('.') + 1) : ''
+  return extensionLanguage[ext] ? normalizeCodeLanguage(extensionLanguage[ext]) : 'text'
+}
+
+/** Code-file previews use the same highlighter as fenced Markdown blocks. */
+export function isCodeFilePath(filePath: string): boolean {
+  return languageForPath(filePath) !== 'text'
+}
+
 /** Tokenize source into highlighted spans; concatenating tokens always equals input. */
 export function highlightCode(code: string, language?: string | null): CodeToken[] {
   const lang = normalizeCodeLanguage(language)

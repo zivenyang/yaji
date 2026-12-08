@@ -1,6 +1,7 @@
 import { Download, FileText } from 'lucide-react'
 import { useState } from 'react'
 import { ErrorBlock, LoadingBlock } from '@/components/async-state'
+import { CodeBlock } from '@/components/code-block'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import type { VersionFile, VersionView, WorkCard } from '@/lib/api-types'
@@ -10,6 +11,7 @@ import { canReadVersionText } from '@/lib/download-access'
 import { requiresPrereleaseConfirmation } from '@/lib/work-actions'
 import { useApiQuery } from '@/lib/use-api'
 import { readVersionFileText } from '@/lib/version-file'
+import { isCodeFilePath, languageForPath } from '@/lib/code-highlight'
 
 function formatBytes(size: number, unknown: string): string {
   if (!Number.isFinite(size) || size < 0) return unknown
@@ -103,12 +105,13 @@ function FileRow({ work, version, file }: { work: WorkCard; version: VersionView
 function FileContent({ work, version, file }: { work: WorkCard; version: VersionView; file: VersionFile }) {
   const { t } = useI18n()
   // 详情响应已带正文时直接只读展示，不触发下载/文件请求；关闭下载时也不进入 403 死路。
-  if (typeof file.text === 'string') return <ReadonlyFileText text={file.text} label={t('files.contentAria')} empty={t('common.emptyFile')} />
+  if (typeof file.text === 'string') return <ReadonlyFileText text={file.text} label={t('files.contentAria')} empty={t('common.emptyFile')} path={file.path} />
   if (!canReadVersionText(work)) return <p className="text-sm text-muted-foreground">{t('files.readonlyDownloadDisabled')}</p>
   return <RemoteFileContent work={work} version={version} file={file} />
 }
 
-function ReadonlyFileText({ text, label, empty }: { text: string; label: string; empty: string }) {
+function ReadonlyFileText({ text, label, empty, path }: { text: string; label: string; empty: string; path: string }) {
+  if (isCodeFilePath(path)) return <div className="min-h-0 overflow-auto"><CodeBlock code={text || empty} language={languageForPath(path)} /></div>
   return <pre tabIndex={0} aria-label={label} className="min-h-0 min-w-0 overflow-auto rounded-md bg-muted p-3 text-sm whitespace-pre-wrap wrap-anywhere"><code>{text || empty}</code></pre>
 }
 
@@ -117,5 +120,5 @@ function RemoteFileContent({ work, version, file }: { work: WorkCard; version: V
   const query = useApiQuery(['file', work.id, version.id, file.path], () => readVersionFileText(work, version, file.path))
   if (query.loading) return <LoadingBlock label={t('files.loading')} />
   if (query.error) return <ErrorBlock error={query.error} title={t('files.loadFailed')} onRetry={query.reload} />
-  return <ReadonlyFileText text={query.data ?? ''} label={t('files.contentAria')} empty={t('common.emptyFile')} />
+  return <ReadonlyFileText text={query.data ?? ''} label={t('files.contentAria')} empty={t('common.emptyFile')} path={file.path} />
 }

@@ -3,6 +3,7 @@ import { ExternalLink, RefreshCw } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { ErrorBlock, LoadingBlock } from '@/components/async-state'
 import { MarkdownView } from '@/components/markdown-view'
+import { CodeFilePreview } from './code-file-preview'
 import { NoResults } from '@/components/review-ui'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -15,6 +16,7 @@ import type { Language, Translate } from '@/lib/i18n'
 import { useI18n } from '@/lib/i18n-context'
 import { versionStatusText, workTypeLabel } from '@/lib/labels'
 import { useApiQuery } from '@/lib/use-api'
+import { isCodeFilePath } from '@/lib/code-highlight'
 import { canOpenImmersivePreview, pickDocumentEntry, pickFileEntry, readVersionFileText } from '@/lib/version-file'
 import { cn } from '@/lib/utils'
 
@@ -142,13 +144,14 @@ function PreviewFrame({ work, version, children }: { work: WorkCard; version: Ve
   </div>
 }
 
-export function FileEntryPreview({ work, version }: { work: WorkCard; version: VersionView }) {
+export function FileEntryPreview({ work, version, entryPath: selectedPath }: { work: WorkCard; version: VersionView; entryPath?: string }) {
   const { t } = useI18n()
-  const entryPath = pickFileEntry(version)
+  const entryPath = selectedPath || pickFileEntry(version)
   const query = useApiQuery(['file-preview', work.id, version.id, entryPath], () => readVersionFileText(work, version, entryPath))
   if (!entryPath) return <p className="p-4 text-sm text-muted-foreground">{t('preview.doc.noEntry')}</p>
   if (query.loading) return <div className="grid size-full place-items-center p-4"><LoadingBlock label={t('preview.file.loading')} /></div>
   if (query.error) return <div className="grid size-full place-items-center p-4"><ErrorBlock error={query.error} title={t('preview.file.failed')} onRetry={query.reload} /></div>
+  if (isCodeFilePath(entryPath)) return <div className="size-full overflow-auto p-4"><CodeFilePreview work={work} version={version} path={entryPath} /></div>
   return <pre tabIndex={0} aria-label={t('preview.file.aria')} className="size-full overflow-auto bg-muted p-4 text-sm whitespace-pre-wrap wrap-anywhere"><code>{query.data || t('files.emptyFile')}</code></pre>
 }
 

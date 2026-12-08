@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { highlightCode, normalizeCodeLanguage } from '../src/lib/code-highlight.ts'
+import { highlightCode, isCodeFilePath, languageForPath, normalizeCodeLanguage } from '../src/lib/code-highlight.ts'
 
 const text = (tokens: ReturnType<typeof highlightCode>) => tokens.map(t => t.text).join('')
 const kinds = (tokens: ReturnType<typeof highlightCode>) => tokens.map(t => t.kind)
@@ -45,4 +45,14 @@ test('JSON booleans and strings highlight without HTML injection', () => {
   assert.equal(text(tokens), code)
   assert.ok(tokens.some(t => t.kind === 'string' && t.text.includes('<b>')))
   assert.ok(tokens.some(t => t.kind === 'keyword' && t.text === 'true'))
+})
+
+test('code file paths map to languages and ignore documents', () => {
+  assert.equal(languageForPath('src/app.tsx'), 'typescript')
+  assert.equal(languageForPath('scripts/run.sh'), 'bash')
+  assert.equal(languageForPath('Dockerfile'), 'bash')
+  assert.equal(languageForPath('README.md'), 'text')
+  assert.equal(languageForPath('notes.txt'), 'text')
+  assert.equal(isCodeFilePath('server/main.go'), true)
+  assert.equal(isCodeFilePath('docs/guide.md'), false)
 })

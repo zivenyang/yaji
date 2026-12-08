@@ -26,8 +26,10 @@ import { licenseSummary, workTypeLabel } from '@/lib/labels'
 import { useAction, useApiQuery } from '@/lib/use-api'
 import { cn } from '@/lib/utils'
 import { canOpenImmersivePreview, officeEntryPath, pdfEntryPath, pickDocumentEntry, pickFileEntry } from '@/lib/version-file'
+import { isCodeFilePath } from '@/lib/code-highlight'
 import { previewTargetFromSearch, withPreviewSearch, withoutPreviewSearch, type PreviewTarget } from '@/lib/preview-url'
 import { showsIssuesEntry } from '@/lib/work-actions'
+import { CodeFilePreview } from './code-file-preview'
 import { DocumentPreview, FileEntryPreview, PdfFrame, TicketFrame } from './preview-sample'
 
 type PreviewContextValue = { openPreview: (workId: string, versionId?: string) => void }
@@ -225,7 +227,8 @@ function PreviewStage({ work, version, selectedFile, reloadKey, onReload }: {
   const fileKind = version.preview?.kind === 'file'
   const entry = work.kind === 'prompt' ? pickFileEntry(version) : pickDocumentEntry(version)
   const activePath = selectedFile || entry
-  const ratio = canWeb ? t('preview.modal.adaptive') : canPdf ? 'PDF' : work.kind === 'prompt' ? 'Markdown' : 'A4'
+  const activeIsCode = isCodeFilePath(activePath)
+  const ratio = canWeb ? t('preview.modal.adaptive') : canPdf ? 'PDF' : activeIsCode ? 'CODE' : work.kind === 'prompt' ? 'Markdown' : 'A4'
 
   function toggleFullscreen() {
     if (document.fullscreenElement) { void document.exitFullscreen?.(); return }
@@ -235,6 +238,7 @@ function PreviewStage({ work, version, selectedFile, reloadKey, onReload }: {
   let content: ReactNode
   if (canWeb) content = <TicketFrame key={reloadKey} work={work} version={version} />
   else if (canPdf) content = <PdfFrame key={reloadKey} work={work} version={version} />
+  else if (activeIsCode) content = <div className="h-full overflow-auto bg-muted/30 p-4 pb-20 sm:p-8"><div className="mx-auto min-h-full w-full max-w-5xl"><CodeFilePreview work={work} version={version} path={activePath} /></div></div>
   else if (documentKind || work.kind === 'prompt') content = <div className="h-full overflow-auto bg-muted/30 px-4 py-4 pb-20 sm:px-12">
     <div className="mx-auto min-h-full w-full max-w-3xl rounded-lg border bg-background p-5 shadow-sm sm:p-8">
       {activePath ? <DocumentPreview work={work} version={version} entryPath={activePath} /> : <p className="text-sm text-muted-foreground">{t('preview.modal.entryMissing')}</p>}
@@ -242,7 +246,7 @@ function PreviewStage({ work, version, selectedFile, reloadKey, onReload }: {
   </div>
   else if (fileKind) content = <div className="h-full overflow-auto bg-muted/30 px-4 py-4 pb-20 sm:px-12">
     <div className="mx-auto h-full min-h-80 w-full max-w-3xl overflow-hidden rounded-lg border bg-background p-4 shadow-sm sm:p-6">
-      {activePath ? <FileEntryPreview work={work} version={version} /> : <p className="text-sm text-muted-foreground">{t('preview.modal.entryMissing')}</p>}
+      {activePath ? <FileEntryPreview work={work} version={version} entryPath={activePath} /> : <p className="text-sm text-muted-foreground">{t('preview.modal.entryMissing')}</p>}
     </div>
   </div>
   else content = <div className="grid h-full place-items-center p-6"><NoResults title={t('preview.modal.noPreview')} detail={t('preview.modal.entryMissing')} /></div>
