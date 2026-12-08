@@ -25,10 +25,10 @@ import { useI18n } from '@/lib/i18n-context'
 import { licenseSummary, workTypeLabel } from '@/lib/labels'
 import { useAction, useApiQuery } from '@/lib/use-api'
 import { cn } from '@/lib/utils'
-import { canOpenImmersivePreview, pickDocumentEntry, pickFileEntry } from '@/lib/version-file'
+import { canOpenImmersivePreview, pdfEntryPath, pickDocumentEntry, pickFileEntry } from '@/lib/version-file'
 import { previewTargetFromSearch, withPreviewSearch, withoutPreviewSearch, type PreviewTarget } from '@/lib/preview-url'
 import { showsIssuesEntry } from '@/lib/work-actions'
-import { DocumentPreview, FileEntryPreview, TicketFrame } from './preview-sample'
+import { DocumentPreview, FileEntryPreview, PdfFrame, TicketFrame } from './preview-sample'
 
 type PreviewContextValue = { openPreview: (workId: string, versionId?: string) => void }
 const PreviewContext = createContext<PreviewContextValue | null>(null)
@@ -220,11 +220,12 @@ function PreviewStage({ work, version, selectedFile, reloadKey, onReload }: {
   const { t } = useI18n()
   const stageRef = useRef<HTMLDivElement>(null)
   const canWeb = canOpenImmersivePreview(version)
+  const canPdf = !!pdfEntryPath(version)
   const documentKind = version.preview?.kind === 'document' || version.preview?.kind === 'collection'
   const fileKind = version.preview?.kind === 'file'
   const entry = work.kind === 'prompt' ? pickFileEntry(version) : pickDocumentEntry(version)
   const activePath = selectedFile || entry
-  const ratio = canWeb ? t('preview.modal.adaptive') : work.kind === 'prompt' ? 'Markdown' : 'A4'
+  const ratio = canWeb ? t('preview.modal.adaptive') : canPdf ? 'PDF' : work.kind === 'prompt' ? 'Markdown' : 'A4'
 
   function toggleFullscreen() {
     if (document.fullscreenElement) { void document.exitFullscreen?.(); return }
@@ -233,6 +234,7 @@ function PreviewStage({ work, version, selectedFile, reloadKey, onReload }: {
 
   let content: ReactNode
   if (canWeb) content = <TicketFrame key={reloadKey} work={work} version={version} />
+  else if (canPdf) content = <PdfFrame key={reloadKey} work={work} version={version} />
   else if (documentKind || work.kind === 'prompt') content = <div className="h-full overflow-auto bg-muted/30 px-4 py-4 pb-20 sm:px-12">
     <div className="mx-auto min-h-full w-full max-w-3xl rounded-lg border bg-background p-5 shadow-sm sm:p-8">
       {activePath ? <DocumentPreview work={work} version={version} entryPath={activePath} /> : <p className="text-sm text-muted-foreground">{t('preview.modal.entryMissing')}</p>}

@@ -188,7 +188,7 @@ func validateSkill(files []model.FileMeta, previewEntry string) (*string, map[st
 }
 
 func validateDoc(files []model.FileMeta, previewEntry string) (*string, map[string]any, error) {
-	allowed := map[string]bool{".md": true, ".markdown": true, ".txt": true, ".pdf": true, ".html": true, ".htm": true, ".csv": true}
+	allowed := map[string]bool{".md": true, ".markdown": true, ".txt": true, ".pdf": true, ".html": true, ".htm": true, ".csv": true, ".docx": true, ".xlsx": true, ".pptx": true}
 	if len(files) == 1 {
 		ext := strings.ToLower(path.Ext(files[0].Path))
 		if !allowed[ext] {
@@ -214,7 +214,7 @@ func validateDoc(files []model.FileMeta, previewEntry string) (*string, map[stri
 		if main == "" {
 			for _, f := range files {
 				ext := strings.ToLower(path.Ext(f.Path))
-				if ext == ".md" || ext == ".markdown" || ext == ".pdf" || ext == ".txt" {
+				if ext == ".md" || ext == ".markdown" || ext == ".pdf" || ext == ".txt" || ext == ".docx" || ext == ".xlsx" || ext == ".pptx" {
 					main = f.Path
 					break
 				}

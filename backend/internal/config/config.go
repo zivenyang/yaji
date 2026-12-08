@@ -26,7 +26,13 @@ type Config struct {
 	// host（<ticket>.<PreviewWildcardHost>）或 auto（配置通配域时 host，否则 path）。
 	PreviewHostMode     string
 	PreviewWildcardHost string
-	PublicOrigin        string
+	// Office 转换 worker 使用的 LibreOffice 命令与安全上限。
+	OfficeConverterBin            string
+	OfficeConverterTimeout        time.Duration
+	OfficeConverterMaxInputBytes  int64
+	OfficeConverterMaxOutputBytes int64
+	OfficeConverterMaxPages       int
+	PublicOrigin                  string
 	// PreviewFrameAncestors 是允许嵌入预览 iframe 的主站 origin 列表。
 	// 默认只允许 PublicOrigin；本地 Docker 可同时允许 localhost 与 127.0.0.1。
 	PreviewFrameAncestors []string
@@ -209,6 +215,11 @@ func fromGetter(get func(string) string) (*Config, error) {
 		PreviewBaseURL:                   env(get, "YAJI_PREVIEW_BASE_URL", "http://localhost:8089"),
 		PreviewHostMode:                  strings.ToLower(strings.TrimSpace(env(get, "YAJI_PREVIEW_HOST_MODE", "path"))),
 		PreviewWildcardHost:              strings.Trim(strings.ToLower(strings.TrimSpace(get("YAJI_PREVIEW_WILDCARD_HOST"))), "."),
+		OfficeConverterBin:               env(get, "YAJI_OFFICE_CONVERTER_BIN", "soffice"),
+		OfficeConverterTimeout:           envDuration(get, "YAJI_OFFICE_CONVERTER_TIMEOUT", 60*time.Second),
+		OfficeConverterMaxInputBytes:     int64(envInt(get, "YAJI_OFFICE_CONVERTER_MAX_INPUT_BYTES", 25<<20)),
+		OfficeConverterMaxOutputBytes:    int64(envInt(get, "YAJI_OFFICE_CONVERTER_MAX_OUTPUT_BYTES", 100<<20)),
+		OfficeConverterMaxPages:          envInt(get, "YAJI_OFFICE_CONVERTER_MAX_PAGES", 200),
 		PublicOrigin:                     env(get, "YAJI_PUBLIC_ORIGIN", "http://127.0.0.1:8088"),
 		DatabaseURL:                      strings.TrimSpace(get("YAJI_DATABASE_URL")),
 		DatabaseSSLMode:                  strings.TrimSpace(get("YAJI_DB_SSLMODE")),

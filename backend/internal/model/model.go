@@ -540,6 +540,21 @@ type LatestVersionView struct {
 	Prerelease bool   `json:"prerelease"`
 }
 
+// VersionPreviewDerivative 是 Office 源文件转换后的只读 PDF 派生记录。
+type VersionPreviewDerivative struct {
+	VersionID  string    `db:"version_id"`
+	SourcePath string    `db:"source_path"`
+	Format     string    `db:"format"`
+	Status     string    `db:"status"`
+	PDFSHA256  *string   `db:"pdf_sha256"`
+	PDFSize    *int64    `db:"pdf_size"`
+	Pages      *int      `db:"pages"`
+	ErrorCode  *string   `db:"error_code"`
+	Attempts   int       `db:"attempts"`
+	CreatedAt  time.Time `db:"created_at"`
+	UpdatedAt  time.Time `db:"updated_at"`
+}
+
 // VersionPreviewPlan 是发布时生成的只读预览清单，不随版本 select * 一起读取。
 type VersionPreviewPlan struct {
 	VersionID  string          `db:"version_id"`

@@ -467,7 +467,7 @@ func isMCPDescriptor(base string) bool {
 
 func isReadableDocumentExt(ext string) bool {
 	switch ext {
-	case ".md", ".markdown", ".txt", ".pdf", ".html", ".htm", ".rst":
+	case ".md", ".markdown", ".txt", ".pdf", ".html", ".htm", ".rst", ".docx", ".xlsx", ".pptx":
 		return true
 	}
 	return false

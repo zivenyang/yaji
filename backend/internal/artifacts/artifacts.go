@@ -133,6 +133,12 @@ func ContentTypeFor(p string) string {
 		return "image/x-icon"
 	case ".pdf":
 		return "application/pdf"
+	case ".docx":
+		return "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+	case ".xlsx":
+		return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+	case ".pptx":
+		return "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 	case ".woff2":
 		return "font/woff2"
 	case ".woff":
@@ -200,7 +206,7 @@ func Analyze(kind, filename string, packageBytes []byte, previewEntry string, li
 		return nil, formatErr("package_too_large", "", fmt.Sprintf("制品大小超过 %d MiB 上限", limits.MaxPackageBytes>>20))
 	}
 	var files []SourceFile
-	if isZipBytes(packageBytes) {
+	if !isOfficeFile(filename) && isZipBytes(packageBytes) {
 		var err error
 		files, err = extractZip(packageBytes, limits)
 		if err != nil {
@@ -223,6 +229,11 @@ func Analyze(kind, filename string, packageBytes []byte, previewEntry string, li
 		}
 		if err := checkUTF8IfText(p, packageBytes); err != nil {
 			return nil, err
+		}
+		if isOfficeFile(p) {
+			if _, err := zip.NewReader(bytes.NewReader(packageBytes), int64(len(packageBytes))); err != nil {
+				return nil, formatErr("invalid_format", p, "Office 文件不是有效的 OOXML 容器")
+			}
 		}
 		files = []SourceFile{{Path: p, Data: packageBytes}}
 	}
@@ -371,6 +382,16 @@ func BuildZip(files []SourceFile) ([]byte, error) {
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// isOfficeFile reports a raw Office container. A .docx/.xlsx/.pptx is itself a
+// ZIP, so it must bypass package extraction and stay one opaque source file.
+func isOfficeFile(filename string) bool {
+	switch strings.ToLower(path.Ext(filename)) {
+	case ".docx", ".xlsx", ".pptx":
+		return true
+	}
+	return false
 }
 
 func isZipBytes(b []byte) bool {

@@ -39,7 +39,9 @@ RUN CGO_ENABLED=0 GOOS=linux \
  && CGO_ENABLED=0 GOOS=linux \
       go build -mod=vendor -trimpath -buildvcs=false -ldflags="-s -w" -o /out/yaji-gc-blobs ./cmd/yaji-gc-blobs \
  && CGO_ENABLED=0 GOOS=linux \
-      go build -mod=vendor -trimpath -buildvcs=false -ldflags="-s -w" -o /out/yaji-analytics ./cmd/yaji-analytics
+      go build -mod=vendor -trimpath -buildvcs=false -ldflags="-s -w" -o /out/yaji-analytics ./cmd/yaji-analytics \
+ && CGO_ENABLED=0 GOOS=linux \
+      go build -mod=vendor -trimpath -buildvcs=false -ldflags="-s -w" -o /out/yaji-office-convert ./cmd/yaji-office-convert
 
 # ---------- 运行阶段 ----------
 FROM ${RUNTIME_IMAGE} AS runtime
@@ -73,7 +75,7 @@ RUN set -eux; \
 
 WORKDIR /app
 COPY --from=build /out/yajid /out/yaji-seed /out/yaji-admin \
-     /out/yaji-backfill-p1 /out/yaji-migrate-storage /out/yaji-gc-blobs /out/yaji-analytics /app/
+     /out/yaji-backfill-p1 /out/yaji-migrate-storage /out/yaji-gc-blobs /out/yaji-analytics /out/yaji-office-convert /app/
 
 # 非 root 运行；种子与 Git 导入的临时文件写到 /tmp，无需额外可写目录。
 RUN set -eux; \

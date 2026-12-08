@@ -65,6 +65,14 @@ no_published_version
 no_stable_version
 not_found
 not_implemented
+office_conversion_timeout
+office_converter_failed
+office_converter_unavailable
+office_input_too_large
+office_invalid_pdf
+office_output_too_large
+office_too_many_pages
+office_unsupported_format
 origin_unavailable
 outcome_unknown
 preview_unavailable

@@ -1,9 +1,10 @@
 import { Fragment, type ReactNode } from 'react'
+import { CodeBlock } from '@/components/code-block'
 
 type Block =
   | { kind: 'heading'; level: number; text: string }
   | { kind: 'paragraph'; text: string }
-  | { kind: 'code'; text: string }
+  | { kind: 'code'; text: string; language?: string }
   | { kind: 'ul'; items: string[] }
   | { kind: 'ol'; items: string[] }
   | { kind: 'quote'; text: string }
@@ -33,7 +34,7 @@ function renderBlock(block: Block): ReactNode {
           : <h4 className={className}>{inline(block.text)}</h4>
     }
     case 'paragraph': return <p className="whitespace-pre-line text-foreground/90">{inline(block.text)}</p>
-    case 'code': return <pre className="overflow-auto rounded-md bg-muted p-3 font-mono text-xs whitespace-pre">{block.text}</pre>
+    case 'code': return <CodeBlock code={block.text} language={block.language} />
     case 'ul': return <ul className="ml-5 grid list-disc gap-1">{block.items.map((item, index) => <li key={index}>{inline(item)}</li>)}</ul>
     case 'ol': return <ol className="ml-5 grid list-decimal gap-1">{block.items.map((item, index) => <li key={index}>{inline(item)}</li>)}</ol>
     case 'quote': return <blockquote className="border-l-2 border-border pl-3 text-muted-foreground">{inline(block.text)}</blockquote>
@@ -49,11 +50,12 @@ function parseBlocks(source: string): Block[] {
     const line = lines[index]
     if (!line.trim()) { index += 1; continue }
     if (/^```/.test(line)) {
+      const info = line.slice(3).trim().split(/\s+/)[0] ?? ''
       const code: string[] = []
       index += 1
       while (index < lines.length && !/^```/.test(lines[index])) { code.push(lines[index]); index += 1 }
       if (index < lines.length) index += 1
-      blocks.push({ kind: 'code', text: code.join('\n') })
+      blocks.push({ kind: 'code', text: code.join('\n'), ...(info ? { language: info } : {}) })
       continue
     }
     const heading = /^(#{1,4})\s+(.+)$/.exec(line)

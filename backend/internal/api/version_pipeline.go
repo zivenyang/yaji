@@ -445,7 +445,16 @@ func persistVersionPreviewPlan(ctx context.Context, tx pgx.Tx, kind string, vers
 		on conflict (version_id) do update set schema=excluded.schema,status=excluded.status,plan=excluded.plan,
 			computed_at=now(),computed_by='pipeline'`,
 		version.ID, plan.Schema, status, data)
-	return err
+	if err != nil {
+		return err
+	}
+	for _, file := range plan.Office {
+		if _, err := tx.Exec(ctx, `insert into version_preview_derivatives(version_id,source_path,format,status)
+			values($1,$2,$3,'pending') on conflict (version_id,source_path) do nothing`, version.ID, file.SourcePath, file.Format); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func workKind(work *model.Work) string {

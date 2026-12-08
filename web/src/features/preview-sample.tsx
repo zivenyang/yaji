@@ -86,6 +86,24 @@ export function TicketFrame({ work, version }: { work: WorkCard; version: Versio
   />
 }
 
+export function PdfFrame({ work, version }: { work: WorkCard; version: VersionView }) {
+  const { t } = useI18n()
+  const ticket = usePreviewTicket(work, version)
+  if (ticket.loading) return <div className="grid size-full place-items-center p-4"><LoadingBlock label={t('preview.ticket.loading')} /></div>
+  if (ticket.error) return <div className="size-full overflow-auto p-4"><TicketFailure error={ticket.error} onRetry={ticket.reload} /></div>
+  if (!ticket.data) return null
+  const url = `${ticket.data.url}${ticket.data.url.includes('#') ? '&' : '#'}toolbar=0&navpanes=0&view=FitH`
+  return <iframe
+    title={t('preview.frameTitle', { title: work.title })}
+    className="size-full border-0 bg-background"
+    // Browser PDF viewers do not render inside a sandboxed iframe. The PDF is
+    // still cross-origin (isolated preview origin), plan-filtered and no-store;
+    // it is not an HTML document and is never given main-site DOM access.
+    referrerPolicy="no-referrer"
+    src={url}
+  />
+}
+
 function FullScreenState({ children }: { children: ReactNode }) {
   return <div className="grid h-dvh w-full place-items-center overflow-auto bg-background p-6">{children}</div>
 }

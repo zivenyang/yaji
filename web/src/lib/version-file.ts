@@ -70,7 +70,15 @@ export function mainDocumentPath(version: Pick<VersionView, 'preview' | 'files'>
   return version.preview?.entryPath || pickDocumentEntry(version as VersionView)
 }
 
-/** 只有带具体入口的 web 预览才能走票据沉浸页；其余留在目录/文件视图。 */
+/** 文档/文件版的 PDF 入口。站点 HTML 永远优先走 web，不因包内 PDF 抢入口。 */
+export function pdfEntryPath(version: Pick<VersionView, 'preview' | 'files'>): string {
+  if (version.preview?.kind === 'web') return ''
+  const explicit = version.preview?.entryPath
+  if (explicit && /\.pdf$/i.test(explicit)) return explicit
+  return version.files.find(file => /\.pdf$/i.test(file.path))?.path ?? ''
+}
+
+/** 只有带具体入口的 web 预览才能走票据沉浸页；PDF 另有原生阅读 iframe。 */
 export function canOpenImmersivePreview(version: Pick<VersionView, 'preview'>): boolean {
   return version.preview?.kind === 'web' && !!version.preview.entryPath
 }

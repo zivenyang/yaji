@@ -266,3 +266,23 @@ func TestPackageContentType(t *testing.T) {
 		}
 	}
 }
+
+func TestRawOfficeFileStaysSingleOpaqueArtifact(t *testing.T) {
+	office := makeZip(t, map[string][]byte{
+		"[Content_Types].xml": []byte(`<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"></Types>`),
+		"word/document.xml":   []byte(`<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body/></w:document>`),
+	})
+	a, err := Analyze(KindDoc, "report.docx", office, "", DefaultLimits)
+	if err != nil {
+		t.Fatalf("raw docx 应按单文件接受: %v", err)
+	}
+	if len(a.Files) != 1 || a.Files[0].Path != "report.docx" || a.PreviewEntry == nil || *a.PreviewEntry != "report.docx" {
+		t.Fatalf("Office 文件不应被当作 ZIP 解包: %+v", a.Files)
+	}
+	if !strings.Contains(a.Files[0].ContentType, "wordprocessingml") {
+		t.Fatalf("Office MIME 错误: %s", a.Files[0].ContentType)
+	}
+	if _, err := Analyze(KindDoc, "bad.docx", []byte("PK\x03\x04broken"), "", DefaultLimits); err == nil {
+		t.Fatal("损坏的 Office 容器应失败")
+	}
+}

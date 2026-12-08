@@ -358,3 +358,11 @@ make p4-gates            # make verify + p4-release-verify（隔离部署/e2e/�
 - nginx access log 改为字段白名单：`$request_method $yaji_logged_uri $server_protocol $status $body_bytes_sent request_time=$request_time request_id=$request_id`；不记录对端 IP/Referer/UA/查询串，transfers/`/pv/`/`/oauth/` 固定 redact；`error_log stderr crit`。日志合成标记负控由 QA `ga-log-redaction.sh` 在最终 SHA 复跑。
 - verify-install 使用 `/healthz?mode=ready`（最终后端 degraded→503）+ 顶层 status/dependencies 严格判定；容器 liveness 单独判定；`--self-test` 覆盖 degraded/malformed/503/缺依赖负控。
 - 发行 compose 新增 DB TLS 覆盖（`YAJI_DATABASE_URL`/`YAJI_DB_SSLMODE`/`YAJI_DB_SSLROOTCERT` + CA 只读挂载）、`YAJI_RATE_LIMIT_*`、`YAJI_MIRROR_STATUS_URL`、`YAJI_PUBLISH_REVIEW`、`YAJI_TAKEDOWN_PUBLIC_STATUS` 透传。
+
+### Office 转换 worker（P3 起始能力）
+
+Office 转换不跑在 `yajid` 主进程里。构建镜像包含 `yaji-office-convert` worker；它读取 `version_preview_derivatives` 的 pending 行，调用独立的 `soffice` 进程生成 PDF 并写回内容寻址 blob。实际部署时需要额外提供一个安装 LibreOffice 的隔离运行镜像/容器，并通过 `YAJI_OFFICE_CONVERTER_BIN` 与安全上限配置；本仓库当前不自动拉取 LibreOffice 镜像，也不在未安装 `soffice` 的环境伪造转换成功。
+
+```text
+/app/yaji-office-convert -limit 20
+```
