@@ -18,7 +18,7 @@ const tokenClass: Record<CodeTokenKind, string> = {
   punctuation: 'text-muted-foreground',
 }
 
-export function CodeBlock({ code, language, title, fill = false }: { code: string; language?: string; title?: string; fill?: boolean }) {
+export function CodeBlock({ code, language, title, fill = false, languageLabel }: { code: string; language?: string; title?: string; fill?: boolean; languageLabel?: string }) {
   const { t } = useI18n()
   const [copied, setCopied] = useState(false)
   const normalized = normalizeCodeLanguage(language)
@@ -38,7 +38,7 @@ export function CodeBlock({ code, language, title, fill = false }: { code: strin
   return <div className={cn('overflow-hidden rounded-md border bg-muted/30', fill && 'flex h-full min-h-0 flex-col')}>
     <div className="flex h-8 shrink-0 items-center gap-2 border-b bg-muted/50 px-2">
       {title ? <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-muted-foreground" title={title}>{title}</span> : null}
-      <span className={cn('font-mono text-[10px] uppercase tracking-wide text-muted-foreground', title ? 'shrink-0 text-[9px]' : 'flex-1')}>{normalized === 'text' ? 'TEXT' : normalized}</span>
+      <span className={cn('font-mono text-[10px] uppercase tracking-wide text-muted-foreground', title ? 'shrink-0 text-[9px]' : 'flex-1')}>{languageLabel ?? (normalized === 'text' ? 'TEXT' : normalized)}</span>
       <Button type="button" size="icon-xs" variant="ghost" className="shrink-0" title={copied ? t('preview.code.copied') : t('preview.code.copy')} aria-label={copied ? t('preview.code.copied') : t('preview.code.copy')} onClick={() => void copy()}>
         {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
       </Button>

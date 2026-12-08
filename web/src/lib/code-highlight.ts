@@ -67,6 +67,11 @@ export function languageForPath(filePath: string): string {
   return extensionLanguage[ext] ? normalizeCodeLanguage(extensionLanguage[ext]) : 'text'
 }
 
+/** Markdown documents get a preview/source switch in the floating viewer dock. */
+export function isMarkdownFilePath(filePath: string): boolean {
+  return /\.(md|markdown)$/i.test(filePath)
+}
+
 /** Code-file previews use the same highlighter as fenced Markdown blocks. */
 export function isCodeFilePath(filePath: string): boolean {
   return languageForPath(filePath) !== 'text'

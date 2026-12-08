@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { highlightCode, isCodeFilePath, languageForPath, normalizeCodeLanguage } from '../src/lib/code-highlight.ts'
+import { highlightCode, isCodeFilePath, isMarkdownFilePath, languageForPath, normalizeCodeLanguage } from '../src/lib/code-highlight.ts'
 
 const text = (tokens: ReturnType<typeof highlightCode>) => tokens.map(t => t.text).join('')
 const kinds = (tokens: ReturnType<typeof highlightCode>) => tokens.map(t => t.kind)
@@ -55,4 +55,10 @@ test('code file paths map to languages and ignore documents', () => {
   assert.equal(languageForPath('notes.txt'), 'text')
   assert.equal(isCodeFilePath('server/main.go'), true)
   assert.equal(isCodeFilePath('docs/guide.md'), false)
+})
+
+test('Markdown paths are distinct from code files', () => {
+  assert.equal(isMarkdownFilePath('README.md'), true)
+  assert.equal(isMarkdownFilePath('docs/guide.markdown'), true)
+  assert.equal(isMarkdownFilePath('src/app.ts'), false)
 })
