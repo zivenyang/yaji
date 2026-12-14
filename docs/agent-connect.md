@@ -1,5 +1,7 @@
 # Agent 接入页与 llms.txt
 
+**作品委托**　先用 `yaji_search_capabilities` 查任务，收到固定版交接时用 `yaji_get_creation_recipe` 复核，再取声明和依赖。发布与维护通过官方 MCP 办理。细节见[作品声明](architecture/creation.md)。
+
 Web 侧边栏的 **Agent 接入**（`/connect`）是给操作员和 Agent 的统一下载/配置入口，不是新的雅集 CLI。
 
 ## 页面提供
@@ -40,7 +42,7 @@ zip -X -q -r yaji-agent-kit.zip README.md llms.txt claude-code.mcp.json codex.co
 ## 远程 MCP 候选（2026-12-03）
 
 - `/mcp` 使用路径级 OAuth resource：`<origin>/mcp`，发现地址 `/.well-known/oauth-protected-resource/mcp`；实例 API 仍使用 `<origin>`。两款客户端通过正常登录/同意绑定 `/mcp` 资源，不手工复制 token。 其中 `<origin>` 是实例 canonical origin（`YAJI_PUBLIC_ORIGIN`/`YAJI_DOCKER_PUBLIC_ORIGIN`），不是请求 Host；本地同端口的 `localhost` 与 `127.0.0.1` 视为同一实例：授权页会 308 到 canonical origin，`resource` 的 loopback 别名会归一，换用其它端口/scheme 才会得到 `invalid_target`。
-- 工具发现按当前凭据过滤；角色/功能拒绝是工具级 `isError`，只有可补授 scope 才返回 403 challenge。`initialize` 报告 `_meta.yaji.toolSchemaVersion=2`。
+- 工具发现按当前凭据过滤；角色/功能拒绝是工具级 `isError`，只有可补授 scope 才返回 403 challenge。`initialize` 报告 `_meta.yaji.toolSchemaVersion=3`。
 - 公开下载默认 `yaji_resolve_package.object.download`（固定 SemVer + SHA/size），票据仅保留给需要登录能力的旧路径。
 - 上传新模式（`transferMode="put_grant"`）用 OAuth 做控制面、`X-Yaji-Transfer-Token` 限用途 PUT 做字节；默认关闭，启用前以 `tools/list` 与服务端 `put_grant_disabled` 为准，不静默切换外部适配器。
 - Issue 修复用 `yaji_manage_issue(action="resolve", fixedVersionId=...)` 一次关闭并关联。

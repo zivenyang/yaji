@@ -16,6 +16,7 @@ import (
 	"yaji/internal/access"
 	"yaji/internal/analytics"
 	"yaji/internal/auth"
+	"yaji/internal/creation"
 	"yaji/internal/db"
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
@@ -386,19 +387,21 @@ type cardOwner struct {
 }
 
 type cardVersion struct {
-	ID             string          `db:"id"`
-	WorkID         string          `db:"work_id"`
-	Status         string          `db:"status"`
-	Semver         string          `db:"semver"`
-	Prerelease     bool            `db:"prerelease"`
-	PublishedAt    *time.Time      `db:"published_at"`
-	PreviewEntry   *string         `db:"preview_entry"`
-	License        json.RawMessage `db:"license"`
-	Copyright      json.RawMessage `db:"copyright"`
-	LicenseSource  string          `db:"license_source"`
-	LegalDetection json.RawMessage `db:"legal_detection"`
-	ScanState      string          `db:"scan_state"`
-	ScanFindings   json.RawMessage `db:"scan_findings"`
+	Showcase       *creation.Showcase `db:"showcase"`
+	HasCapability  bool               `db:"has_capability"`
+	ID             string             `db:"id"`
+	WorkID         string             `db:"work_id"`
+	Status         string             `db:"status"`
+	Semver         string             `db:"semver"`
+	Prerelease     bool               `db:"prerelease"`
+	PublishedAt    *time.Time         `db:"published_at"`
+	PreviewEntry   *string            `db:"preview_entry"`
+	License        json.RawMessage    `db:"license"`
+	Copyright      json.RawMessage    `db:"copyright"`
+	LicenseSource  string             `db:"license_source"`
+	LegalDetection json.RawMessage    `db:"legal_detection"`
+	ScanState      string             `db:"scan_state"`
+	ScanFindings   json.RawMessage    `db:"scan_findings"`
 }
 
 type cardForkSrc struct {
@@ -462,7 +465,7 @@ func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []mode
 	}
 	versions := map[string]cardVersion{}
 	if len(versionIDs) > 0 {
-		if rows, err := db.All[cardVersion](ctx, s.Store, `select id,work_id,status,semver,prerelease,published_at,preview_entry,
+		if rows, err := db.All[cardVersion](ctx, s.Store, `select id,work_id,status,semver,prerelease,published_at,preview_entry,profile->'showcase' as showcase,profile ? 'capability' as has_capability,
 			license,copyright,license_source,legal_detection,scan_state,scan_findings from work_versions where id = any($1)`, versionIDs); err == nil {
 			for _, r := range rows {
 				versions[r.ID] = r
@@ -472,7 +475,7 @@ func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []mode
 	// R-01：卡片的 default/latest/协议/预览必须来自“可公开暴露”的版本集合，
 	// 不得仅凭 DB 指针把未确认法务或被扫描阻断的版本暴露给匿名/社区。
 	publishedByWork := map[string][]cardVersion{}
-	if rows, err := db.All[cardVersion](ctx, s.Store, `select id,work_id,status,semver,prerelease,published_at,preview_entry,
+	if rows, err := db.All[cardVersion](ctx, s.Store, `select id,work_id,status,semver,prerelease,published_at,preview_entry,profile->'showcase' as showcase,profile ? 'capability' as has_capability,
 		license,copyright,license_source,legal_detection,scan_state,scan_findings
 		from work_versions where work_id = any($1) and status='published'`, workIDs); err == nil {
 		for _, r := range rows {
@@ -612,6 +615,8 @@ func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []mode
 		if sel.Default != nil {
 			if dv, ok := versions[sel.Default.ID]; ok {
 				card.DefaultVersionID = &dv.ID
+				card.Showcase = dv.Showcase
+				card.HasCapability = dv.HasCapability
 				card.License = dv.License
 				card.Copyright = dv.Copyright
 				card.LicenseSource = dv.LicenseSource
@@ -738,24 +743,15 @@ func uniq(in []string) []string {
 
 // buildVersionView 构造详情视图。includeText 为 true 时按上限读取文本文件内容。
 func (s *Server) buildVersionView(ctx context.Context, actor *auth.Actor, w *model.Work, v *model.WorkVersion, includeText bool) (model.VersionView, error) {
-	var req, deps, manifest, task any
+	var req, manifest any
 	if len(v.Requirements) > 0 {
 		_ = json.Unmarshal(v.Requirements, &req)
-	}
-	if len(v.Dependencies) > 0 {
-		_ = json.Unmarshal(v.Dependencies, &deps)
 	}
 	if len(v.Manifest) > 0 {
 		_ = json.Unmarshal(v.Manifest, &manifest)
 	}
-	if len(v.TaskSpec) > 0 {
-		_ = json.Unmarshal(v.TaskSpec, &task)
-	}
 	if req == nil {
 		req = []any{}
-	}
-	if deps == nil {
-		deps = []any{}
 	}
 	if manifest == nil {
 		manifest = map[string]any{}
@@ -786,8 +782,8 @@ func (s *Server) buildVersionView(ctx context.Context, actor *auth.Actor, w *mod
 		CreatedAt:       v.CreatedAt, PublishedAt: v.PublishedAt, WithdrawnAt: v.WithdrawnAt,
 		Source: src, LicenseConfirmation: v.LicenseConfirmation,
 		LicenseConfirmationRequired: v.LicenseConfirmationRequired, SupersedesVersionID: v.SupersedesVersionID,
-		Preview: preview, Files: files, Requirements: req, Dependencies: deps,
-		YajiManifest: manifest, TaskSpec: task, Evidence: s.loadEvidence(ctx, v.ID),
+		Preview: preview, Files: files, Requirements: req, Profile: v.Profile,
+		YajiManifest: manifest, Evidence: s.loadEvidence(ctx, v.ID),
 	}
 	// legalDetection 只对所有者/Agent 返回；管理员预览不计入统计，但仍可按治理需要查看证据。
 	if agent || (actor != nil && (actor.User.ID == w.OwnerID || actor.IsAdmin())) {

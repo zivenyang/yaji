@@ -525,8 +525,18 @@ func (s *Server) handleMyWorks(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取我的作品失败"))
 		return
 	}
-	cards, _ := s.buildCards(r.Context(), actor, rows)
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": cards})
+	cards, err := s.buildCards(r.Context(), actor, rows)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	credits, err := s.recentCredits(r.Context(), actor.User.ID)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": cards, "credits": credits})
 }
 
 func (s *Server) handleMyBookmarks(w http.ResponseWriter, r *http.Request) {
@@ -643,51 +653,6 @@ func parseRequirementsJSON(raw string) ([]byte, error) {
 		arr = []string{}
 	}
 	out, _ := json.Marshal(arr)
-	return out, nil
-}
-
-func parseDependenciesJSON(raw string) ([]byte, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" || raw == "null" {
-		return []byte("[]"), nil
-	}
-	var arr []map[string]any
-	if err := json.Unmarshal([]byte(raw), &arr); err != nil {
-		return nil, httpx.Err(http.StatusBadRequest, "invalid", "dependencies 必须是对象数组")
-	}
-	if len(arr) > 30 {
-		return nil, httpx.Err(http.StatusBadRequest, "invalid", "dependencies 最多 30 项")
-	}
-	for i, d := range arr {
-		for k, v := range d {
-			if _, ok := v.(string); !ok {
-				return nil, httpx.ErrDetails(http.StatusBadRequest, "invalid", "dependencies 字段值必须是字符串", map[string]any{"index": i, "field": k})
-			}
-		}
-	}
-	if arr == nil {
-		arr = []map[string]any{}
-	}
-	out, _ := json.Marshal(arr)
-	if len(out) > 20000 {
-		return nil, httpx.Err(http.StatusBadRequest, "invalid", "dependencies 过大")
-	}
-	return out, nil
-}
-
-func parseTaskSpecJSON(raw string) ([]byte, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" || raw == "null" {
-		return nil, nil
-	}
-	if len(raw) > 20000 {
-		return nil, httpx.Err(http.StatusBadRequest, "invalid", "taskSpec 不能超过 20KB")
-	}
-	var v map[string]any
-	if err := json.Unmarshal([]byte(raw), &v); err != nil {
-		return nil, httpx.Err(http.StatusBadRequest, "invalid", "taskSpec 必须是 JSON 对象")
-	}
-	out, _ := json.Marshal(v)
 	return out, nil
 }
 

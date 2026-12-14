@@ -1,5 +1,7 @@
 # 雅集 API 契约（P4 GA 冻结基线，current-only）
 
+**当前作品声明契约 v3** · 详见[版本声明、样例与关系](architecture/creation.md)。创建版本和 Git 导入统一传 `creation`，移除旧 `taskSpec` 和顶层 `dependencies`。WorkCard 增加 `showcase`、`hasCapability`，版本详情增加 `showcase`、`capability`。`yaji:read` 新增 `yaji_search_capabilities`、`yaji_get_capability`、`yaji_resolve_dependencies`、`yaji_get_creation_recipe`。`yaji:publish` 新增 `yaji_set_work_cover`。MCP 请求体最多 8 MiB，内联文件解码后总计最多 4 MiB。
+
 **状态：** P4 GA 收口冻结稿（2026-12-02）；P1/P2/P3 契约继续有效。GA 后破坏性变更必须升协议版本 + 迁移 + 独立评审，见 [compatibility-policy.md](compatibility-policy.md)。**不兼容 pre-P1/pre-P2**：旧字段、旧路由、quality 工作流、by-id 下载、旧审批语义、P1 `feedback` 举报兜底均已删除；发送未知字段按严格 JSON `400 unknown_field`。历史契约见 [legacy/api-contract-first-slice.md](legacy/api-contract-first-slice.md)（无效，仅追溯）。
 **实现事实源：** `backend/internal/api/server.go`、`backend/internal/registry`、`backend/internal/issues`、`backend/internal/reports`、`backend/internal/notifications`、`backend/internal/mcp`、`backend/internal/preview`、`backend/cmd/yaji-mirror`；冲突时以代码+本契约为准，任何新路由必须同步本文件与静态守卫。
 
@@ -78,6 +80,7 @@
 | GET | `/api/works/{workId}/cover` | 公开上传封面字节；模板/标题封面不经过该路由 |
 | POST | `/api/works/{workId}/cover` | owner；上传 JPEG/PNG/GIF 封面（≤5 MiB，单边 128–4096），返回 WorkCard |
 | PATCH | `/api/works/{workId}/cover` | owner；`{cover}` 只能是内置模板 key 或 `title`（标题生成），返回 WorkCard |
+| GET | `/api/works/{workId}/versions/{versionId}/recipe` | 按固定版权限读制作方法、直接依赖和公开衍生作品，关联目标逐项复核，`private, no-store` |
 | GET | `/api/works/{workId}/versions` | 版本摘要；default/latest 仅指向可暴露版本；owner 额外返回 `nextSemver`（规范 SemVer，无前导 v；非 owner 省略，避免泄露草稿占用） |
 | POST | `/api/works/{workId}/versions` | owner；`{semver,notes?,prerelease?,uploadId?,sourceType?,...}`；类型/法务/扫描/确定性 tarball 在创建管线完成 |
 | POST | `/api/works/{workId}/versions` source 字段 | `sourceProvider,sourceUrl,sourceRef,sourceCommit,sourcePath,sourceAuthor,sourceVisibility,sourceRetrievedAt`；公开 URL 默认 public，私有 URL/ref/path 仅 owner/admin |
@@ -262,7 +265,7 @@
 - feedback：`yaji_create_issue`、`yaji_comment_issue`、`yaji_update_issue`、`yaji_submit_report`。
 - publish：`yaji_manage_issue`、`yaji_manage_issue_labels`。
 
-**作品/版本解耦（当前批次）：** `yaji_update_work`（title/summary/tags/cover/allowFork/allowDownload，不产生版本）；`yaji_create_version` 支持 `files` 内联（≤4 MiB、≤100 文件，与 `uploadId` 二选一）与 `publish=true`；`yaji_get_work` 支持 `includeVersions`（owner 含草稿/nextSemver，非 owner 仅已发布）；`yaji_update_version`（草稿元数据）、`yaji_delete_version`（仅草稿）、`yaji_confirm_version_license`（2–500 字理由）。协议冲突时 `publish=true` 返回 `status=ready`、`published=false`、`blockedReasons=[license_confirmation]`，不报假成功。写工具成功结果可选返回 `links.studio` / `links.public`（当前 PublicOrigin，不含票据）；公开链接只在作品公开且版本已发布时返回。
+**作品/版本解耦（当前批次）：** `yaji_update_work`（title/summary/tags/cover/allowFork/allowDownload，不产生版本）；`yaji_create_version` 支持 `files` 内联（≤4 MiB、≤100 文件，与 `uploadId` 二选一）与 `publish=true`；`yaji_get_work` 支持 `includeVersions`（owner 含草稿/nextSemver，非 owner 仅已发布）；`yaji_update_version`（草稿元数据）、`yaji_delete_version`（仅草稿）、`yaji_confirm_version_license`（2–500 字理由）。协议冲突时 `publish=true` 返回 `status=ready`、`published=false`、`blockedReasons=[license_confirmation]`，不报假成功。写工具成功结果可选返回 `links.work` / `links.public`（当前 PublicOrigin，不含票据）；公开链接只在作品公开且版本已发布时返回。
 - admin：`yaji_list_reports`、`yaji_admin_decide_report`、`yaji_admin_moderate_issue`、`yaji_get_mirror_status`。
 
 P3 新增（scope `yaji:read`）：`yaji_get_account_analytics`（range 可选）、`yaji_get_work_analytics`（workId + range 可选）。与 HTTP 同数字/日期范围/权限；失败给 `nextSteps`；不返回个体访客。
@@ -270,7 +273,7 @@ P3 新增（scope `yaji:read`）：`yaji_get_account_analytics`（range 可选�
 **远程 MCP 候选（工具 schema 2）：**
 
 - OAuth：`/mcp` 的 canonical resource 是 `<PublicOrigin>/mcp`，路径元数据 `/.well-known/oauth-protected-resource/mcp`；实例 API resource 是 `PublicOrigin`。授权码/access/refresh 存储或绑定单一 canonical resource；交换/刷新显式切换资源返回 `invalid_target`，缺省沿用原资源。`/mcp` 只接受 MCP resource Bearer；`/api` 只接受实例 API Bearer；下载票据兑换路由按票据绑定接受对应 Bearer（仅该路由例外）。 canonical origin 由 `YAJI_PUBLIC_ORIGIN` 唯一确定，发现元数据与工具链接不使用请求 Host。为兼容本地同端口访问，`resource` 中与 canonical origin 同 scheme/端口的 loopback 别名（`localhost`、`127.0.0.0/8`、`::1`）归一为 canonical origin；浏览器用别名打开 `/oauth/authorize` 时 308 到 canonical origin（复用同一登录 Cookie）。生产域名（非 loopback）不接受任何别名，端口/scheme 不一致仍 `invalid_target`，错误信息会给出 canonical origin。
-- 工具发现与授权：`tools/list` 只展示当前凭据角色/scope/实例功能满足入口条件的工具；`tools/call` 用同一描述符判定。只有当前注册客户端与账号角色确实可补授的 scope 缺失才返回 403 `insufficient_scope` + `resource_metadata=/mcp` 元数据；角色、注册客户端或功能开关拒绝返回 `isError:true` 业务拒绝，不发 challenge。`arguments` 按工具 `inputSchema` 校验结构：未知字段返回 `isError:true` + `code=unknown_field`（MCP 传输层仍为 HTTP 200，不用 JSON-RPC error 表达业务拒绝，也不静默忽略）；类型/必填/嵌套结构不符返回 `code=invalid_params`；枚举/长度/范围等值域仍由业务 handler 校验并保持与 HTTP 一致的错误码；未知工具仍是 JSON-RPC `-32602`。`initialize` 只协商真实支持版本并返回 `_meta.yaji.toolSchemaVersion=2`；显式无效 `MCP-Protocol-Version` 返回 400；未知 Origin 403（无 challenge）。
+- 工具发现与授权：`tools/list` 只展示当前凭据角色/scope/实例功能满足入口条件的工具；`tools/call` 用同一描述符判定。只有当前注册客户端与账号角色确实可补授的 scope 缺失才返回 403 `insufficient_scope` + `resource_metadata=/mcp` 元数据；角色、注册客户端或功能开关拒绝返回 `isError:true` 业务拒绝，不发 challenge。`arguments` 按工具 `inputSchema` 校验结构：未知字段返回 `isError:true` + `code=unknown_field`（MCP 传输层仍为 HTTP 200，不用 JSON-RPC error 表达业务拒绝，也不静默忽略）；类型/必填/嵌套结构不符返回 `code=invalid_params`；枚举/长度/范围等值域仍由业务 handler 校验并保持与 HTTP 一致的错误码；未知工具仍是 JSON-RPC `-32602`。`initialize` 只协商真实支持版本并返回 `_meta.yaji.toolSchemaVersion=3`；显式无效 `MCP-Protocol-Version` 返回 400；未知 Origin 403（无 challenge）。
 - `yaji_whoami` 增补 `auth: {role, scopes, requestableScopes, resource}`（仍要求 `yaji:read`）。
 - 公开下载：`yaji_resolve_package` 返回 `object.download = {status:"available", url, sha256, size}`（固定 SemVer + `PublicOrigin` canonical URL）或 `{status:"unavailable", reason}`（无 URL）。HTTP 包 API 字段/308 契约不变。
 - 上传：`yaji_create_upload` 新增可选 `transferMode="put_grant"`；新增 `yaji_get_upload_status`（只读，返回槽位/完成/消费回执）与 `yaji_issue_upload_grant`（敏感短时指令，不支持幂等键、不参与通用重放）。`yaji_complete_upload` 对两种模式均显式完成；`uploadId` 一次性消费后原键查询返回已提交版本回执。

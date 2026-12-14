@@ -1,3 +1,4 @@
+import { Example } from './creation'
 import { Link } from '@tanstack/react-router'
 import { ExternalLink, Maximize2, Monitor, RefreshCw, Shield } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -38,6 +39,10 @@ export function PreviewStage({ work, version, selectedFile, reloadKey, onReload 
   function toggleFullscreen() {
     if (document.fullscreenElement) { void document.exitFullscreen?.(); return }
     void stageRef.current?.requestFullscreen?.()
+  }
+
+  if (!selectedFile && version.showcase?.before && version.showcase.after) {
+    return <div className="grid min-h-0 min-w-0 items-center overflow-auto bg-muted/40 p-4 sm:p-10"><Example key={version.id} sample={version.showcase} /></div>
   }
 
   let content: ReactNode

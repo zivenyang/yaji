@@ -1,5 +1,7 @@
 # P4 契约清单与冻结基线（backend-platform）
 
+**后续变更 · 0024 / 工具契约 v3**　迁移和运行接口以 [creation.md](architecture/creation.md) 与当前 golden 为准。新增固定版 recipe GET、四项只读 MCP 查询及一项设置封面动作。版本上传和 Git 导入改用 `creation`。返回作品链接使用 `links.work`。以下 P4 记录供追溯。
+
 **状态：** P4 GA 契约冻结清单。**基线：** 分支 `p4-ga`（HEAD `a674d48`，基于 `main@6ebd651`）。
 **权威实现：** `backend/internal/api/server.go`、`backend/internal/registry`、`backend/internal/mcp`、`backend/internal/preview`、`backend/internal/mirror`、`backend/internal/config`。
 **权威契约：** `docs/api-contract.md`、`docs/registry-storage-mirror.md`、`docs/architecture/policy-kernel.md`。

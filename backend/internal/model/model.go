@@ -6,6 +6,8 @@ package model
 import (
 	"encoding/json"
 	"time"
+
+	"yaji/internal/creation"
 )
 
 func init() {
@@ -187,13 +189,15 @@ type WorkVersion struct {
 	Files                       []FileMeta      `db:"-"`
 	FilesJSON                   []byte          `db:"files"`
 	Requirements                []byte          `db:"requirements"`
-	Dependencies                []byte          `db:"dependencies"`
-	Manifest                    []byte          `db:"yaji_manifest"`
-	TaskSpec                    []byte          `db:"task_spec"`
-	CreatedAt                   time.Time       `db:"created_at"`
-	PublishedAt                 *time.Time      `db:"published_at"`
-	WithdrawnAt                 *time.Time      `db:"withdrawn_at"`
-	OperationID                 string          `db:"-"`
+
+	Relations []creation.Relation `db:"relations" json:"-"`
+	Manifest  []byte              `db:"yaji_manifest"`
+
+	Profile     creation.Profile `db:"profile"`
+	CreatedAt   time.Time        `db:"created_at"`
+	PublishedAt *time.Time       `db:"published_at"`
+	WithdrawnAt *time.Time       `db:"withdrawn_at"`
+	OperationID string           `db:"-"`
 }
 
 func (v *WorkVersion) Decode() {
@@ -575,6 +579,8 @@ type WorkStatsView struct {
 }
 
 type WorkCard struct {
+	Showcase         *creation.Showcase `json:"showcase,omitempty"`
+	HasCapability    bool               `json:"hasCapability"`
 	ID               string             `json:"id"`
 	PackageName      string             `json:"packageName"`
 	Title            string             `json:"title"`
@@ -689,11 +695,11 @@ type VersionView struct {
 	Preview                     VersionPreviewView `json:"preview"`
 	Files                       []FileView         `json:"files"`
 	Requirements                any                `json:"requirements"`
-	Dependencies                any                `json:"dependencies"`
-	YajiManifest                any                `json:"yajiManifest"`
-	TaskSpec                    any                `json:"taskSpec"`
-	Evidence                    []EvidenceView     `json:"evidence"`
-	OperationID                 string             `json:"operationId,omitempty"`
+
+	creation.Profile
+	YajiManifest any            `json:"yajiManifest"`
+	Evidence     []EvidenceView `json:"evidence"`
+	OperationID  string         `json:"operationId,omitempty"`
 }
 
 type VersionSummary struct {

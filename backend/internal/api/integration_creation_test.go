@@ -1,0 +1,138 @@
+package api_test
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"image"
+	"image/png"
+	"strings"
+	"testing"
+)
+
+func TestCreationGraph(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "方法作者")
+	maker := e.register(t, "成果作者")
+	token := func(c *testClient) string {
+		tok, _, _ := oauthFlowMCP(t, c, "http://127.0.0.1:53682/callback", "yaji:read yaji:publish")
+		return tok
+	}
+	authorToken, makerToken := token(owner), token(maker)
+	type obj = map[string]any
+	call := func(token, name string, args obj) obj {
+		t.Helper()
+		bad, out := mcpCallTool(t, e.origin, token, "yaji_"+name, args, "")
+		if bad {
+			t.Fatalf("%s: %+v", name, out)
+		}
+		return mcpObject(t, out)
+	}
+	files := []obj{{"path": "prompt.md", "content": "请整理以下记录，并逐项确认信息。"}}
+	create := func(tok, id string, creation obj) string {
+		t.Helper()
+		out := call(tok, "create_version", obj{"workId": id, "semver": "1.0.0", "files": files, "creation": creation})
+		return out["version"].(obj)["id"].(string)
+	}
+	method := owner.createWork("写作素材", "prompt")
+	mv := create(authorToken, method, obj{"capability": obj{"task": "整理航海手记", "input": "当日记录", "output": "Markdown", "usage": "阅读 prompt.md"}, "showcase": obj{"headline": "从日志到手记", "before": "日记", "after": "手记"}})
+	fixed := obj{"versionId": mv}
+	if bad, _ := mcpCallTool(t, e.origin, makerToken, "yaji_get_capability", fixed, ""); !bad {
+		t.Fatal("draft exposed")
+	}
+	e.publishPublic(t, owner, nil, method, mv)
+	if out := call(makerToken, "search_capabilities", obj{"q": "航海"}); len(out["items"].([]any)) != 1 {
+		t.Fatalf("search %+v", out)
+	}
+	if out := call(makerToken, "get_capability", fixed); out["capability"].(obj)["output"] != "Markdown" {
+		t.Fatal(out)
+	}
+	result := maker.createWork("航海手记样例", "prompt")
+	rv := create(makerToken, result, obj{"relations": []obj{{"kind": "created_with", "versionId": mv}, {"kind": "depends_on", "versionId": mv}}})
+	path := "/api/works/" + method + "/versions/" + mv + "/recipe"
+	anon := e.newClient()
+	anon.t = t
+	checkExamples := func(count int) {
+		t.Helper()
+		status, data, h := anon.json("GET", path, nil, nil)
+		if status != 200 || len(data["examples"].([]any)) != count || !strings.Contains(h.Get("Cache-Control"), "no-store") {
+			t.Fatalf("reverse links: %d %+v", status, data)
+		}
+	}
+	checkCredit := func(count int) {
+		t.Helper()
+		out := call(authorToken, "list_my_works", obj{})
+		if len(out["credits"].([]any)) != count {
+			t.Fatalf("expected %d public credits, got %+v", count, out["credits"])
+		}
+	}
+	checkCredit(0)
+	checkExamples(0)
+	e.publishPublic(t, maker, nil, result, rv)
+	checkExamples(1)
+	checkCredit(1)
+	ref := obj{"versionId": rv}
+	recipe := call(makerToken, "get_creation_recipe", ref)
+	if len(recipe["sources"].([]any)) != 1 || recipe["sources"].([]any)[0].(obj)["versionId"] != mv {
+		t.Fatalf("sources %+v", recipe)
+	}
+	deps := call(makerToken, "resolve_dependencies", ref)
+	if len(deps["items"].([]any)) != 1 || deps["missingRequired"] != float64(0) {
+		t.Fatalf("dependencies %+v", deps)
+	}
+	newer := owner.createVersion(method, "1.1.0", "prompt.md", []byte("newer"))
+	owner.publish(method, newer["id"].(string))
+	if out := call(makerToken, "search_capabilities", obj{"q": "航海"}); len(out["items"].([]any)) != 0 {
+		t.Fatalf("stale default %+v", out)
+	}
+	if out := call(makerToken, "resolve_dependencies", ref); out["items"].([]any)[0].(obj)["versionId"] != mv {
+		t.Fatalf("version drift %+v", out)
+	}
+	owner.mustStatus(200, "PATCH", "/api/works/"+method, obj{"visibility": "private"})
+	if st, _, _ := anon.json("GET", path, nil, nil); st != 404 {
+		t.Fatalf("private HTTP status %d", st)
+	}
+	checkCredit(0)
+	hidden := call(makerToken, "get_creation_recipe", ref)
+	raw, _ := json.Marshal(hidden)
+	if strings.Contains(string(raw), mv) || strings.Contains(string(raw), method) || hidden["dependencies"].(obj)["missingRequired"] != float64(1) {
+		t.Fatalf("private link %+v", hidden)
+	}
+	if bad, _ := mcpCallTool(t, e.origin, makerToken, "yaji_create_version", obj{"workId": result, "semver": "2.0.0", "files": files, "creation": obj{"relations": []obj{{"kind": "created_with", "versionId": mv}}}}, ""); !bad {
+		t.Fatal("private target accepted")
+	}
+}
+
+func TestVersionCoverFromAgent(t *testing.T) {
+	e := getEnv(t)
+	owner := e.register(t, "封面创作者")
+	other := e.register(t, "另一位作者")
+	login := func(c *testClient) string {
+		token, _, _ := oauthFlowMCP(t, c, "http://127.0.0.1:53682/callback", "yaji:read yaji:publish")
+		return token
+	}
+	token := login(owner)
+	work := owner.createWork("插画", "site")
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 180, 128))); err != nil {
+		t.Fatal(err)
+	}
+	bad, res := mcpCallTool(t, e.origin, token, "yaji_create_version", map[string]any{"workId": work, "semver": "1.0.0", "files": []map[string]any{
+		{"path": "index.html", "content": string(htmlDoc("cover"))}, {"path": "poster.png", "content": base64.StdEncoding.EncodeToString(buf.Bytes()), "encoding": "base64"},
+	}}, "")
+	if bad {
+		t.Fatal(res)
+	}
+	id := mcpObject(t, res)["version"].(map[string]any)["id"]
+	args := map[string]any{"workId": work, "versionId": id, "path": "poster.png"}
+	if bad, _ := mcpCallTool(t, e.origin, login(other), "yaji_set_work_cover", args, ""); !bad {
+		t.Fatal("unauthorized change")
+	}
+	if bad, out := mcpCallTool(t, e.origin, token, "yaji_set_work_cover", args, "agent-cover-set"); bad {
+		t.Fatal(out)
+	}
+	status, h, data := owner.do("GET", "/api/works/"+work+"/cover", nil, "", nil)
+	if status != 200 || !bytes.Equal(data, buf.Bytes()) || !strings.Contains(h.Get("Cache-Control"), "no-store") {
+		t.Fatalf("cover status=%d cache=%s", status, h.Get("Cache-Control"))
+	}
+}

@@ -161,7 +161,7 @@ function WorkAnalyticsContent({ workId }: { workId: string }) {
       {nextStep ? <Note destructive={forbidden} title={nextStep.title}>{nextStep.detail}</Note> : null}
       <div className="flex flex-wrap gap-2">
         <Button asChild variant="outline" size="sm"><Link to="/studio" search={{}}>{t('analytics.work.back')}</Link></Button>
-        <Button asChild variant="outline" size="sm"><Link to="/studio/works/$workId" params={{ workId }}>{t('analytics.work.manage')}</Link></Button>
+        <Button asChild variant="outline" size="sm"><Link to="/works/$workId" params={{ workId }}>{t('analytics.work.manage')}</Link></Button>
         <Button asChild variant="ghost" size="sm"><Link to="/works/$workId" params={{ workId }}>{t('analytics.work.viewWork')}</Link></Button>
       </div>
     </div>
@@ -221,7 +221,7 @@ function WorkAnalyticsBody({ workId, data, actions }: { workId: string; data: Wo
 function AnalyticsBackLinks({ workId }: { workId: string }) {
   const { t } = useI18n()
   return <div className="flex flex-wrap items-center justify-between gap-2">
-    <Button asChild variant="ghost" size="sm"><Link to="/studio/works/$workId" params={{ workId }}><ArrowLeft data-icon="inline-start" aria-hidden="true" />{t('analytics.work.manage')}</Link></Button>
+    <Button asChild variant="ghost" size="sm"><Link to="/works/$workId" params={{ workId }}><ArrowLeft data-icon="inline-start" aria-hidden="true" />{t('analytics.work.manage')}</Link></Button>
     <Button asChild variant="ghost" size="sm"><Link to="/studio/analytics" search={{}}><ChartNoAxesColumn data-icon="inline-start" aria-hidden="true" />{t('analytics.backToAccount')}</Link></Button>
   </div>
 }

@@ -1,3 +1,4 @@
+import { Spotlight } from './spotlight'
 import { Link } from '@tanstack/react-router'
 import { Archive, ArrowUpDown, Bookmark, ChevronDown, Download, Heart, Loader2, LockKeyhole, Play, SlidersHorizontal, Tags, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
@@ -62,7 +63,8 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
   const taxonomy = usePublicTagOptions()
   const taxonomyOptions = useMemo(() => collectWorkTags(taxonomy.data?.items ?? []), [taxonomy.data])
   const tagLabels = useMemo(() => tags?.map(key => taxonomyOptions.find(tag => workTagKey(tag) === key) ?? key), [tags, taxonomyOptions])
-  const feed = useWorksFeed(search, user?.id ?? null, user !== null, isSaved ? undefined : tagLabels)
+  const isHome = !search.view && !search.q && !search.kind && !search.env && !search.sort && !tags?.length && search.includeArchived !== false
+  const feed = useWorksFeed(isHome ? { ...search, sort: 'featured' } : search, user?.id ?? null, user !== null, isSaved ? undefined : tagLabels)
   // Tag filter options keep coming from the existing public discovery feed; the
   // saved view does not invent a private tag taxonomy endpoint.
   const tagOptions = useMemo(
@@ -113,6 +115,8 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
   const hasFilters = !!search.q || !!search.kind || !!search.env || !!search.sort || !!tags?.length || search.includeArchived === false
   const hideArchived = search.includeArchived === false
   const narrowFilterCount = (tags?.length ?? 0) + (search.env ? 1 : 0)
+  const highlights = isHome ? feed.items.filter(({ work }) => work.featured && work.showcase && work.defaultVersionId && work.state === 'active').slice(0, 2) : []
+  const remaining = highlights.length ? feed.items.filter(item => !highlights.includes(item)) : feed.items
   const statusText = feedStatusText(feed, isSaved, isFollowing, user, t)
   const updateSearch = useCallback((next: BrowseSearch) => {
     onSearch(next)
@@ -121,8 +125,11 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
   const clearFilters = () => updateSearch(isSaved ? { view: 'saved' } : isFollowing ? { view: 'following' } : {})
 
   return <section aria-labelledby="browse-heading" className="flex min-w-0 flex-col gap-2 sm:gap-3">
+    {highlights.length > 0 && <div aria-label={t('creation.spotlight')} className={cn('mb-3 grid min-w-0 gap-6 border-b pb-6 md:mb-5', highlights.length === 2 && 'md:grid-cols-[1.3fr_1fr]')}>
+      {highlights.map(({work}) => <Spotlight key={`${work.defaultVersionId}:${work.bookmarked}`} work={work} onOpen={feed.rememberPosition} />)}
+    </div>}
     <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-      <h1 id="browse-heading" className="text-2xl font-semibold tracking-tight">{heading}</h1>
+      <h1 id="browse-heading" className="text-2xl font-semibold tracking-tight">{highlights.length && remaining.length ? t('creation.more') : heading}</h1>
       {statusText ? <p role="status" className="text-xs text-muted-foreground tabular-nums">{statusText}</p> : null}
     </header>
 
@@ -177,7 +184,7 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
           : feed.items.length
           ? <>
             <ul className={cn("grid grid-cols-1 items-stretch gap-3 [&>li]:min-w-0 sm:gap-3.5 lg:gap-4 md:grid-cols-3 min-[80rem]:grid-cols-4 min-[90rem]:grid-cols-5 min-[105rem]:grid-cols-6", isSaved ? "min-[24rem]:grid-cols-2" : "min-[20rem]:grid-cols-2")}>
-              {feed.items.map((item, index) => <li key={item.work.id}>
+              {remaining.map((item, index) => <li key={item.work.id}>
                 <FeedCard item={item} eager={index < 4} onOpen={feed.rememberPosition} />
               </li>)}
             </ul>
@@ -702,7 +709,7 @@ export function FeedCard({ item, eager, onOpen }: { item: FeedItem; eager: boole
   const { user } = useAuth()
   const preview = usePreviewDialog()
   const { work, bookmark } = item
-  const canPreview = !!preview && work.previewAvailable && !!work.defaultVersionId && !(bookmark && !bookmark.readable)
+  const canPreview = !!preview && (work.previewAvailable || !!work.showcase?.after) && !!work.defaultVersionId && !(bookmark && !bookmark.readable)
   function openCard(event: MouseEvent<HTMLAnchorElement>) {
     onOpen()
     if (!canPreview || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
@@ -753,7 +760,7 @@ export function FeedCard({ item, eager, onOpen }: { item: FeedItem; eager: boole
         </div> : null}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-2 sm:gap-2 sm:p-3">
-        <h2 title={work.title} className="line-clamp-2 text-[15px] leading-5 font-semibold tracking-tight wrap-break-word">{work.title}</h2>
+        <h2 title={work.title} className="line-clamp-2 text-[15px] leading-5 font-semibold tracking-tight wrap-break-word">{work.showcase?.headline ?? work.title}</h2>
         {work.tags.length ? <WorkTagBadges tags={work.tags} limit={2} variant="secondary" compact /> : null}
         {bookmark && !bookmark.readable ? <p className="line-clamp-3 text-xs leading-4 text-destructive wrap-break-word">{t(unavailableKey ?? 'browse.saved.unavailable.generic')}</p> : null}
         <div className="mt-auto flex min-w-0 items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -765,9 +772,9 @@ export function FeedCard({ item, eager, onOpen }: { item: FeedItem; eager: boole
               : <span className="inline-flex min-w-0 items-center gap-1">{authorContent}</span>}
           </span>
           <span className="inline-flex shrink-0 items-center gap-2 tabular-nums">
-            <span className="inline-flex items-center gap-1" aria-label={t('browse.likes', { count: work.likes })}><Heart className="size-3.5" aria-hidden="true" />{work.likes}</span>
-            <span className="inline-flex items-center gap-1" aria-label={t('browse.bookmarksStat', { count: work.stats.bookmarks })}><Bookmark className="size-3.5" aria-hidden="true" />{work.stats.bookmarks}</span>
-            {installsVisible && work.stats.installs !== null ? <span className="inline-flex items-center gap-1" title={`${t('analytics.installsDownloaded')} · ${t('analytics.installsDownloadedHint')}`} aria-label={t('browse.installsStat', { count: work.stats.installs })}><Download className="size-3.5" aria-hidden="true" />{work.stats.installs}</span> : null}
+            {work.likes > 0 && <span className="inline-flex items-center gap-1" aria-label={t('browse.likes', { count: work.likes })}><Heart className="size-3.5" aria-hidden="true" />{work.likes}</span>}
+            {work.stats.bookmarks > 0 && <span className="inline-flex items-center gap-1" aria-label={t('browse.bookmarksStat', { count: work.stats.bookmarks })}><Bookmark className="size-3.5" aria-hidden="true" />{work.stats.bookmarks}</span>}
+            {installsVisible && !!work.stats.installs ? <span className="inline-flex items-center gap-1" title={`${t('analytics.installsDownloaded')} · ${t('analytics.installsDownloadedHint')}`} aria-label={t('browse.installsStat', { count: work.stats.installs })}><Download className="size-3.5" aria-hidden="true" />{work.stats.installs}</span> : null}
           </span>
         </div>
       </div>

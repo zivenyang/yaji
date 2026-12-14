@@ -53,7 +53,7 @@ codex mcp list --json
 - 所有数字都是 **UTC 自然日聚合**；`dataThrough` 是已聚合到的最新日期，不是当前日期，`lastAggregatedAt` 是最近成功聚合时间。
 - 仅 owner 可读作品统计；`admin` + `yaji:admin` 仅公开/归档/已下架（曾公开）作品；从未公开的 private 对管理员也是 404；非 owner 对公开作品 403。
 - 不返回 `visitor_key`/`actor_id`/IP/UA/原始来源 URL/事件行；来源只到 `feed/search/user/direct/external:<domain>`。`viewers`/`installers` 是每日去重后的日次之和，跨天会重复，不是区间独立人数。
-- 公开安装量受 `showInstallCount` 控制，含义是「客户端成功取走固定版本包」（文案「安装量（下载完成）」），不是真实使用量；浏览量绝不公开。
+- 公开安装量受 `showInstallCount` 控制，含义是「客户端成功取走固定版本包」（文案「安装量（下载完成）」），不是真实使用量；浏览量为公开聚合值。
 - CSV 导出只在 Web owner 会话：`/api/me/analytics/export.csv`、`/api/works/{workId}/analytics/export.csv`；MCP 不提供 CSV。
 
 ## 6. GA 契约与限流

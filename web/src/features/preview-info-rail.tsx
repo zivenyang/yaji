@@ -1,3 +1,5 @@
+import { normalizeSemver } from '@/lib/package-ref'
+import { CreationPanel } from './creation'
 import { Link } from '@tanstack/react-router'
 import {
   ArrowRight, Bookmark, Copy, Download, Eye, ExternalLink, Heart, MessageSquare, Scale, Share2, Terminal,
@@ -74,7 +76,7 @@ export function PreviewInfoRail({ work, version, language, t, likes, bookmarks, 
         : <Button asChild size="lg" className="w-full"><Link to="/works/$workId" params={{ workId: work.id }} search={detailSearch} onClick={onClose}><ArrowRight data-icon="inline-start" aria-hidden="true" />{t('preview.modal.openDetail')}</Link></Button>
 
   return <aside className="flex min-h-0 min-w-0 flex-col overflow-hidden border-t bg-card max-lg:overflow-y-auto lg:border-t-0 lg:border-l">
-    <div className="flex min-h-0 flex-col gap-4 overflow-hidden p-5 pb-0 max-lg:shrink-0">
+    <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-5 pb-0 max-lg:shrink-0">
       <div className="flex items-start gap-3 pr-8">
         <div className="size-16 shrink-0 overflow-hidden rounded-lg border bg-muted"><WorkCover kind={work.kind} cover={work.cover} src={work.coverUrl} title={work.title} className="size-full" /></div>
         <div className="min-w-0">
@@ -104,6 +106,7 @@ export function PreviewInfoRail({ work, version, language, t, likes, bookmarks, 
         <Button type="button" size="sm" variant={work.bookmarked ? 'secondary' : 'outline'} aria-pressed={work.bookmarked} disabled={actionPending} onClick={onBookmark}><Bookmark className={cn('size-3.5', work.bookmarked && 'fill-current')} aria-hidden="true" />{work.bookmarked ? t('preview.modal.bookmarked') : t('preview.modal.bookmark')}</Button>
         {showsIssuesEntry(work) ? <Button asChild size="sm" variant="outline"><Link to="/works/$workId/issues" params={{ workId: work.id }} onClick={onClose}><MessageSquare className="size-3.5" aria-hidden="true" />{t('preview.modal.discuss')}</Link></Button> : null}
       </div>
+      <CreationPanel key={version.id} work={work} version={version} onNavigate={onClose} />
       <div className="max-lg:hidden">{primary}</div>
       <div className="flex gap-1.5">
         {!primaryIsDetail ? <Button asChild variant="outline" size="sm" className="flex-1 justify-between"><Link to="/works/$workId" params={{ workId: work.id }} search={detailSearch} onClick={onClose}>{t('preview.modal.openDetail')}<ArrowRight className="size-3.5" aria-hidden="true" /></Link></Button> : null}
@@ -118,14 +121,15 @@ export function PreviewInfoRail({ work, version, language, t, likes, bookmarks, 
           <div className="flex flex-wrap items-center gap-1.5">
             {versions.length > 1 ? <Select value={version.id} onValueChange={onSelectVersion}>
               <SelectTrigger size="sm" className="h-7 min-w-24 font-mono text-xs" aria-label={t('preview.modal.versionSelect')}><SelectValue /></SelectTrigger>
-              <SelectContent><SelectGroup>{versions.map(item => <SelectItem key={item.id} value={item.id} className="font-mono">v{item.semver}</SelectItem>)}</SelectGroup></SelectContent>
-            </Select> : <Badge variant="outline" className="font-mono">v{version.semver}</Badge>}
+              <SelectContent><SelectGroup>{versions.map(item => <SelectItem key={item.id} value={item.id} className="font-mono">v{normalizeSemver(item.semver)}</SelectItem>)}</SelectGroup></SelectContent>
+            </Select> : <Badge variant="outline" className="font-mono">v{normalizeSemver(version.semver)}</Badge>}
             {published ? <span className="text-[10px] text-muted-foreground">{published}</span> : null}
           </div>
           {work.packageName ? <p className="truncate font-mono text-[10px] text-muted-foreground" title={work.packageName}>{work.packageName}</p> : null}
         </section>
         <section className="grid gap-2" aria-label={t('preview.modal.contents')}>
           <h3 className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t('preview.modal.contents')}</h3>
+          {version.showcase?.after && selectedFile && <Button variant="outline" size="sm" onClick={() => onSelectFile('')}>{t('creation.example')}</Button>}
           {files.length ? <ul className="grid gap-0.5">{files.map(file => {
             const active = file.path === activeFile
             const selectable = work.kind === 'prompt' || version.preview?.kind === 'document' || version.preview?.kind === 'collection' || version.preview?.kind === 'file'

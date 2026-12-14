@@ -225,3 +225,19 @@ func TestMCPAdminToolRequiresRoleAndScope(t *testing.T) {
 		t.Fatalf("admin + admin scope 应允许，实际 %d %v", resp.StatusCode, out)
 	}
 }
+
+func TestRPCBodyBudget(t *testing.T) {
+	for _, size := range []int{3 << 20, 8 << 20} {
+		body := `{"jsonrpc":"2.0","id":1,"method":"ping","params":{"text":"` + strings.Repeat("a", size) + `"}}`
+		req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer good")
+		w := httptest.NewRecorder()
+		testHandler().ServeHTTP(w, req)
+		if size < 8<<20 && (w.Code != 200 || !strings.Contains(w.Body.String(), `"result"`)) {
+			t.Fatal(w.Body.String())
+		}
+		if size == 8<<20 && (w.Code != 413 || !strings.Contains(w.Body.String(), "yaji_create_upload")) {
+			t.Fatal(w.Body.String())
+		}
+	}
+}

@@ -144,7 +144,7 @@ func (s *Server) handleReissueVersion(w http.ResponseWriter, r *http.Request) {
 		SourceProvider: old.SourceProvider, SourceRef: old.SourceRef, SourcePath: old.SourcePath,
 		SourceAuthor: old.SourceAuthor, SourceRetrievedAt: old.SourceRetrievedAt,
 		PreviewEntry: old.PreviewEntry, Files: old.Files, FilesJSON: old.FilesJSON,
-		Requirements: old.Requirements, Dependencies: old.Dependencies, TaskSpec: old.TaskSpec,
+		Requirements: old.Requirements, Relations: old.Relations, Profile: old.Profile,
 		DistSHA256: old.DistSHA256, DistSize: old.DistSize, DistFormat: old.DistFormat,
 		ScanState: old.ScanState, ScanFindings: old.ScanFindings, ScannedAt: old.ScannedAt,
 		LicenseConfirmation:         old.LicenseConfirmation,
@@ -243,7 +243,7 @@ func (s *Server) handleReissueVersion(w http.ResponseWriter, r *http.Request) {
 				source_type,source_label,source_url,source_commit,source_private,
 				source_provider,source_ref,source_path,source_author,source_retrieved_at,
 				license_confirmation_required,license_confirmation,supersedes_version_id,
-				preview_entry,files,requirements,dependencies,yaji_manifest,task_spec,
+				preview_entry,files,requirements,relations,yaji_manifest,profile,
 				scan_state,scan_findings,scanned_at,
 				dist_sha256,dist_size,manifest_sha256,dist_format,created_at)
 			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39)`,
@@ -253,8 +253,8 @@ func (s *Server) handleReissueVersion(w http.ResponseWriter, r *http.Request) {
 			newVersion.SourceType, newVersion.SourceLabel, newVersion.SourceURL, newVersion.SourceCommit, newVersion.SourcePrivate,
 			newVersion.SourceProvider, newVersion.SourceRef, newVersion.SourcePath, newVersion.SourceAuthor, newVersion.SourceRetrievedAt,
 			newVersion.LicenseConfirmationRequired, newVersion.LicenseConfirmation, newVersion.SupersedesVersionID,
-			newVersion.PreviewEntry, newVersion.FilesJSON, nullableJSON(newVersion.Requirements), nullableJSON(newVersion.Dependencies),
-			nullableJSON(newVersion.Manifest), nullableJSON(newVersion.TaskSpec),
+			newVersion.PreviewEntry, newVersion.FilesJSON, nullableJSON(newVersion.Requirements), newVersion.Relations,
+			nullableJSON(newVersion.Manifest), newVersion.Profile,
 			newVersion.ScanState, newVersion.ScanFindings, newVersion.ScannedAt,
 			newVersion.DistSHA256, newVersion.DistSize, newVersion.ManifestSHA256, newVersion.DistFormat, newVersion.CreatedAt); err != nil {
 			return err

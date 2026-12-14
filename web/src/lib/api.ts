@@ -29,7 +29,7 @@ import type {
   ReissueVersionInput,
   SessionResponse, SubmitAppealInput, SubmitReportInput, TakedownInput, UpdateIssueInput, UpdateLabelInput, UploadComplete, UploadPartResult, UploadSession, UploadStatus, WorkAnalytics, WorkStatsResponse,
   UpdateVersionInput, User, UserProfile, VersionLegalPatch, VersionSummary, VersionView, WorkCard, WorkModerationDetail, WorkPatch,
-  WorksQuery, WorkView,
+  CreationRecipe, RelatedVersion, WorksQuery, WorkView,
 } from './api-types.ts'
 import { packageApiPath, registryApiPath, registryFileUrl } from './package-ref.ts'
 
@@ -353,6 +353,10 @@ class ApiClient {
     return parseApprovalOutcome(result.status, result.data)
   }
 
+  async getRecipe(workId: string, versionId: string, signal?: AbortSignal): Promise<CreationRecipe> {
+    return this.request<CreationRecipe>(`/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/recipe`, { cache: 'no-store', signal })
+  }
+
   async listWorkVersions(workId: string): Promise<Page<VersionSummary>> {
     const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/versions`)
     return toPage(payload, mapVersionSummary, ['versions', 'items'])
@@ -369,9 +373,8 @@ class ApiClient {
     if (input.license !== undefined && input.license !== null) form.set('license', JSON.stringify(input.license))
     if (input.copyright !== undefined && input.copyright !== null) form.set('copyright', JSON.stringify(input.copyright))
     if (input.previewEntry) form.set('previewEntry', input.previewEntry)
-    if (input.dependencies !== undefined) form.set('dependencies', JSON.stringify(input.dependencies))
+    if (input.creation) form.set('creation', JSON.stringify(input.creation))
     if (input.requirements !== undefined) form.set('requirements', JSON.stringify(input.requirements))
-    if (input.taskSpec !== undefined) form.set('taskSpec', JSON.stringify(input.taskSpec))
     for (const key of ['sourceProvider', 'sourceUrl', 'sourceRef', 'sourceCommit', 'sourcePath', 'sourceAuthor', 'sourceVisibility', 'sourceRetrievedAt'] as const) {
       const value = input[key]
       if (value) form.set(key, value)
@@ -588,8 +591,9 @@ class ApiClient {
 
   // ---- me / reports --------------------------------------------------------
 
-  async meWorks(): Promise<Page<WorkCard>> {
-    return toPage(await this.request<unknown>('/api/me/works'), mapWorkCard, ['works', 'items'])
+  async meWorks() {
+    const result = await this.request<{ credits: { source: RelatedVersion; result: RelatedVersion }[] }>('/api/me/works', { cache: 'no-store' })
+    return { ...toPage(result, mapWorkCard, ['items']), credits: result.credits }
   }
 
   /** 作品级收藏快照；服务端最多返回 100 条，无分页游标语义。 */

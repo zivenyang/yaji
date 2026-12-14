@@ -159,7 +159,9 @@ func (s *Server) handleListWorks(w http.ResponseWriter, r *http.Request) {
 	case "popular":
 		sql += ` order by (w.archived_at is not null), (select count(*) from likes l where l.work_id = w.id) desc, w.published_at desc nulls last, w.id desc`
 	case "featured":
-		sql += ` order by (w.archived_at is not null), w.featured desc, w.published_at desc nulls last, w.id desc`
+		sql += ` order by (w.archived_at is not null), (w.default_version_id is null), w.featured desc,
+            exists(select 1 from work_versions v where v.id=w.default_version_id and v.preview_entry is not null) desc,
+            w.published_at desc nulls last, w.id desc`
 	default:
 		sql += ` order by (w.archived_at is not null), w.published_at desc nulls last, w.id desc`
 	}
@@ -1258,20 +1260,6 @@ func (s *Server) handleListVersions(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, response)
 }
 
-// versionCreateInput 汇总 multipart/uploadId 两种创建路径。
-type versionCreateInput struct {
-	Semver       string
-	Notes        string
-	PreviewEntry string
-	Filename     string
-	ContentType  string
-	Package      []byte
-	UploadID     string
-	Requirements []byte
-	Dependencies []byte
-	TaskSpec     []byte
-}
-
 func (s *Server) handleCreateVersion(w http.ResponseWriter, r *http.Request) {
 	actor, err := s.requireScope(r, auth.ScopePublish)
 	if err != nil {
@@ -1321,14 +1309,13 @@ func (s *Server) handleCreateVersion(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, parseErr)
 		return
 	}
-	dependencies, parseErr := parseDependenciesJSON(r.FormValue("dependencies"))
-	if parseErr != nil {
-		httpx.WriteError(w, r, parseErr)
+	if r.Form.Has("dependencies") || r.Form.Has("taskSpec") {
+		httpx.WriteError(w, r, s.invalid("请使用 creation 声明能力、样例与固定版关系"))
 		return
 	}
-	taskSpec, parseErr := parseTaskSpecJSON(r.FormValue("taskSpec"))
-	if parseErr != nil {
-		httpx.WriteError(w, r, parseErr)
+	declaration, declErr := s.parseCreation(r.Context(), []byte(r.FormValue("creation")))
+	if declErr != nil {
+		httpx.WriteError(w, r, declErr)
 		return
 	}
 	licenseJSON, licErr := parseLegalObjectForm(r.FormValue("license"), "license", 16<<10)
@@ -1434,15 +1421,15 @@ func (s *Server) handleCreateVersion(w http.ResponseWriter, r *http.Request) {
 		filesJSON, _ := json.Marshal(analysis.Files)
 		version.FilesJSON = filesJSON
 		version.Requirements = requirements
-		version.Dependencies = dependencies
-		version.TaskSpec = taskSpec
+		version.Relations = declaration.Relations
+		version.Profile = declaration.Profile
 		version.Manifest = prepared.ManifestJSON
 		if _, ierr := tx.Exec(r.Context(), `insert into work_versions(id,work_id,semver,notes,status,digest,format_check,
 				prerelease,license,license_source,copyright,legal_detection,
 				source_type,source_label,source_url,source_commit,source_private,
 				source_provider,source_ref,source_path,source_author,source_retrieved_at,
 				license_confirmation_required,
-				preview_entry,files,requirements,dependencies,yaji_manifest,task_spec,
+				preview_entry,files,requirements,relations,yaji_manifest,profile,
 				dist_sha256,dist_size,manifest_sha256,dist_format,created_at)
 			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34)`,
 			version.ID, version.WorkID, version.Semver, version.Notes, version.Status, version.Digest,
@@ -1452,8 +1439,8 @@ func (s *Server) handleCreateVersion(w http.ResponseWriter, r *http.Request) {
 			version.SourceProvider, version.SourceRef, version.SourcePath, version.SourceAuthor, version.SourceRetrievedAt,
 			version.LicenseConfirmationRequired,
 			version.PreviewEntry,
-			filesJSON, nullableJSON(version.Requirements), nullableJSON(version.Dependencies),
-			nullableJSON(version.Manifest), nullableJSON(version.TaskSpec),
+			filesJSON, nullableJSON(version.Requirements), version.Relations,
+			nullableJSON(version.Manifest), version.Profile,
 			version.DistSHA256, version.DistSize, version.ManifestSHA256, version.DistFormat,
 			version.CreatedAt); ierr != nil {
 			return ierr
@@ -2045,7 +2032,7 @@ func (s *Server) handleForkVersion(w http.ResponseWriter, r *http.Request) {
 	var filesJSON []byte = version.FilesJSON
 	var manifest []byte = version.Manifest
 	copyFiles := version.Files
-	var reqJSON, depJSON, taskJSON []byte = version.Requirements, version.Dependencies, version.TaskSpec
+
 	// Fork 按内容寻址读取源版本文件，再为新版本生成确定性 tarball（同内容自动去重）。
 	forkFiles := make([]dist.File, 0, len(version.Files))
 	for _, f := range version.Files {
@@ -2083,7 +2070,7 @@ func (s *Server) handleForkVersion(w http.ResponseWriter, r *http.Request) {
 		SourceType:     "fork", SourceLabel: label, SourcePrivate: version.SourcePrivate,
 		PreviewEntry: version.PreviewEntry,
 		Files:        copyFiles, FilesJSON: filesJSON,
-		Requirements: reqJSON, Dependencies: depJSON, Manifest: manifest, TaskSpec: taskJSON,
+		Requirements: version.Requirements, Relations: version.Relations, Manifest: manifest, Profile: version.Profile,
 		CreatedAt: now, PublishedAt: &now,
 	}
 	err = s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
@@ -2130,14 +2117,14 @@ func (s *Server) handleForkVersion(w http.ResponseWriter, r *http.Request) {
 		}
 		_, err = tx.Exec(r.Context(), `insert into work_versions(id,work_id,semver,notes,status,digest,format_check,
 			prerelease,license,license_source,copyright,legal_detection,source_type,source_label,source_private,preview_entry,
-			files,requirements,dependencies,yaji_manifest,task_spec,created_at,published_at)
+			files,requirements,relations,yaji_manifest,profile,created_at,published_at)
 			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)`,
 			newVersion.ID, newVersion.WorkID, newVersion.Semver, newVersion.Notes, newVersion.Status, newVersion.Digest,
 			newVersion.FormatCheck, newVersion.Prerelease, newVersion.License, newVersion.LicenseSource,
 			newVersion.Copyright, newVersion.LegalDetection, newVersion.SourceType, newVersion.SourceLabel, newVersion.SourcePrivate,
 			newVersion.PreviewEntry,
-			newVersion.FilesJSON, nullableJSON(newVersion.Requirements), nullableJSON(newVersion.Dependencies),
-			manifest, nullableJSON(newVersion.TaskSpec), newVersion.CreatedAt, newVersion.PublishedAt)
+			newVersion.FilesJSON, nullableJSON(newVersion.Requirements), newVersion.Relations,
+			manifest, newVersion.Profile, newVersion.CreatedAt, newVersion.PublishedAt)
 		if err != nil {
 			return err
 		}

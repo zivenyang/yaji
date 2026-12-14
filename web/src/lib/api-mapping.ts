@@ -375,6 +375,11 @@ export function mapWorkModeration(raw: unknown): WorkModeration {
   return { state: record.state === 'taken_down' ? 'taken_down' : 'clear' }
 }
 
+function mapShowcase(raw: unknown): WorkCard['showcase'] {
+  if (!isRecord(raw) || !asString(raw.headline)) return null
+  return { headline: asString(raw.headline), before: asString(raw.before), after: asString(raw.after) }
+}
+
 export function mapWorkCard(raw: unknown): WorkCard {
   const record = asRecord(raw)
   const kindRaw = asString(record.kind)
@@ -433,6 +438,8 @@ export function mapWorkCard(raw: unknown): WorkCard {
     likes,
     liked: asBoolean(record.liked),
     bookmarked: asBoolean(record.bookmarked),
+    showcase: mapShowcase(record.showcase),
+    hasCapability: asBoolean(record.hasCapability),
     previewAvailable: asBoolean(record.previewAvailable) || isRecord(record.preview),
     license: mapLicense(record.license),
     copyright: mapCopyright(record.copyright),
@@ -480,7 +487,7 @@ export function mapVersionView(raw: unknown): VersionView {
   const record = asRecord(raw)
   const sourceRaw = asRecord(record.source)
   const statusRaw = asString(record.status, 'draft')
-  const taskRaw = asRecord(record.taskSpec)
+  const capability = asRecord(record.capability)
   const semver = asString(record.semver, asString(record.id))
   const licenseSourceRaw = asString(record.licenseSource)
   return {
@@ -528,19 +535,13 @@ export function mapVersionView(raw: unknown): VersionView {
       return mapped
     }),
     requirements: stringArray(record.requirements),
-    dependencies: asArray(record.dependencies).filter(isRecord).map(dependency => ({
-      kind: asString(dependency.kind, 'unknown'),
-      instance: asString(dependency.instance),
-      namespace: asString(dependency.namespace),
-      name: asString(dependency.name),
-      version: asString(dependency.version),
-    })),
+    showcase: mapShowcase(record.showcase),
+    capability: asString(capability.task) ? {
+      task: asString(capability.task), input: asString(capability.input),
+      output: asString(capability.output), usage: asString(capability.usage),
+    } : null,
     yajiManifest: record.yajiManifest ?? null,
     evidence: asArray(record.evidence).filter(isRecord),
-    taskSpec: typeof taskRaw.expected === 'string' || typeof taskRaw.example === 'string' ? {
-      expected: asString(taskRaw.expected),
-      example: asString(taskRaw.example),
-    } : null,
   }
 }
 

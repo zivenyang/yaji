@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -19,12 +20,13 @@ import (
 )
 
 type gitImportRequest struct {
-	URL          string `json:"url"`
-	Ref          string `json:"ref"`
-	Subdir       string `json:"subdir"`
-	Semver       string `json:"semver"`
-	Notes        string `json:"notes"`
-	PreviewEntry string `json:"previewEntry"`
+	Creation     json.RawMessage `json:"creation"`
+	URL          string          `json:"url"`
+	Ref          string          `json:"ref"`
+	Subdir       string          `json:"subdir"`
+	Semver       string          `json:"semver"`
+	Notes        string          `json:"notes"`
+	PreviewEntry string          `json:"previewEntry"`
 }
 
 func (s *Server) handleGitImport(w http.ResponseWriter, r *http.Request) {
@@ -59,6 +61,11 @@ func (s *Server) handleGitImport(w http.ResponseWriter, r *http.Request) {
 	if work.OwnerID != actor.User.ID {
 		s.audit(r, "version.git_import", "work", work.ID, "denied", "not_owner", nil)
 		httpx.WriteError(w, r, s.forbidden("只有作品所有者可以导入 Git 版本"))
+		return
+	}
+	declaration, declErr := s.parseCreation(r.Context(), req.Creation)
+	if declErr != nil {
+		httpx.WriteError(w, r, declErr)
 		return
 	}
 	jobID := ids.New("job")
@@ -153,14 +160,15 @@ func (s *Server) handleGitImport(w http.ResponseWriter, r *http.Request) {
 		prepared = pv
 		version.LicenseConfirmationRequired = pv.NeedsConfirmation || pv.LicenseConflict
 		version.Requirements = []byte("[]")
-		version.Dependencies = []byte("[]")
+		version.Relations = declaration.Relations
+		version.Profile = declaration.Profile
 		version.Manifest = nil // Git 导入不保留旧 yaji_manifest 快照，分发清单由 pipeline 生成
 		if _, ierr := tx.Exec(r.Context(), `insert into work_versions(id,work_id,semver,notes,status,digest,format_check,
 				prerelease,license,license_source,copyright,legal_detection,
 				source_type,source_label,source_url,source_commit,source_private,
 				source_provider,source_ref,source_path,source_author,source_retrieved_at,
 				license_confirmation_required,
-				preview_entry,files,requirements,dependencies,yaji_manifest,task_spec,
+				preview_entry,files,requirements,relations,yaji_manifest,profile,
 				dist_sha256,dist_size,manifest_sha256,dist_format,created_at)
 			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34)`,
 			version.ID, version.WorkID, version.Semver, version.Notes, version.Status, version.Digest,
@@ -169,8 +177,8 @@ func (s *Server) handleGitImport(w http.ResponseWriter, r *http.Request) {
 			version.SourceType, version.SourceLabel, version.SourceURL, version.SourceCommit, version.SourcePrivate,
 			version.SourceProvider, version.SourceRef, version.SourcePath, version.SourceAuthor, version.SourceRetrievedAt,
 			version.LicenseConfirmationRequired,
-			version.PreviewEntry, version.FilesJSON, nullableJSON(version.Requirements), nullableJSON(version.Dependencies),
-			nil, nil,
+			version.PreviewEntry, version.FilesJSON, nullableJSON(version.Requirements), version.Relations,
+			nil, version.Profile,
 			version.DistSHA256, version.DistSize, version.ManifestSHA256, version.DistFormat, version.CreatedAt); ierr != nil {
 			return ierr
 		}

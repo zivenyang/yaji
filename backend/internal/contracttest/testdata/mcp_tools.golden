@@ -27,6 +27,8 @@ yaji_get_account_analytics yaji:read
 yaji_get_admin_moderation yaji:admin
 yaji_get_admin_overview yaji:admin
 yaji_get_approval yaji:read
+yaji_get_capability yaji:read
+yaji_get_creation_recipe yaji:read
 yaji_get_issue yaji:read
 yaji_get_mirror_status yaji:admin
 yaji_get_operation yaji:read
@@ -60,11 +62,14 @@ yaji_mark_notification_read yaji:read
 yaji_publish_version yaji:publish
 yaji_record_version_evidence yaji:publish
 yaji_reissue_version yaji:publish
+yaji_resolve_dependencies yaji:read
 yaji_resolve_package yaji:read
 yaji_search_audit yaji:admin
+yaji_search_capabilities yaji:read
 yaji_search_works yaji:read
 yaji_set_version_legal yaji:publish
 yaji_set_version_prerelease yaji:publish
+yaji_set_work_cover yaji:publish
 yaji_set_work_kind yaji:publish
 yaji_set_work_legal_defaults yaji:publish
 yaji_set_work_settings yaji:publish

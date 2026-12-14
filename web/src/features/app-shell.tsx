@@ -1,5 +1,6 @@
+import { PublishAction } from './creation'
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
-import { Bell, Bookmark, Check, ChevronDown, Compass, FolderKanban, Languages, LayoutGrid, LogIn, LogOut, Menu, Moon, Plug, Plus, Search, ShieldCheck, Sun, Tags, Users } from 'lucide-react'
+import { Bell, Bookmark, Check, ChevronDown, Compass, FolderKanban, Languages, LayoutGrid, LogIn, LogOut, Menu, Moon, Plug, Search, ShieldCheck, Sun, Tags, Users } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -59,19 +60,13 @@ function ThemeToggle() {
 export function AppShell() {
   const { user, openLogin, sessionError, sessionExpired, clearExpired, refreshSession } = useAuth()
   const { t, language } = useI18n()
-  const navigate = useNavigate()
   const location = useRouterState({ select: state => state.location })
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [categoriesOpen, setCategoriesOpen] = useState(true)
+  const [categoriesOpen, setCategoriesOpen] = useState(false)
   const [tagsOpen, setTagsOpen] = useState(false)
   const onBrowse = location.pathname === '/' && location.search.view !== 'saved'
   const query = location.pathname === '/' && typeof location.search.q === 'string' ? location.search.q : ''
-
-  function createWork() {
-    if (!user) { openLogin(); return }
-    void navigate({ to: '/studio', search: { create: '1' } })
-  }
 
   return <NotificationBadgeProvider><div className="min-h-dvh">
     <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:p-3">{t('app.skipToContent')}</a>
@@ -102,7 +97,7 @@ export function AppShell() {
         </div>
         <GlobalSearch key={query} query={query} keepFilters={onBrowse} />
         <div className="col-start-3 row-start-1 flex items-center justify-self-end gap-0.5 sm:gap-2">
-          <Button type="button" variant="default" size="sm" onClick={createWork} aria-label={t('nav.create')}><Plus data-icon="inline-start" aria-hidden="true" /><span className="hidden sm:inline">{t('nav.create')}</span></Button>
+          <PublishAction />
           <AccountMenu />
         </div>
       </div>

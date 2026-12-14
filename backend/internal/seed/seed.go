@@ -9,6 +9,7 @@ package seed
 import (
 	"context"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -18,6 +19,7 @@ import (
 	"yaji/internal/artifacts"
 	"yaji/internal/auth"
 	"yaji/internal/config"
+	"yaji/internal/creation"
 	"yaji/internal/db"
 	"yaji/internal/dist"
 	"yaji/internal/ids"
@@ -44,7 +46,7 @@ type seedVersion struct {
 	PreviewEntry string
 	PublishedAt  time.Time
 	Required     []string
-	Dependencies []map[string]any
+	Creation     creation.Declaration
 	// P1 字段
 	Status         string // 空视为 published
 	Prerelease     bool
@@ -113,6 +115,9 @@ func Run(ctx context.Context, cfg *config.Config, store *db.Store, blob storage.
 		users[spec.username] = *u
 	}
 	now := time.Now().UTC()
+	if err := blob.Put(ctx, "covers/"+sha256Hex(postcardCover), postcardCover, "image/jpeg"); err != nil {
+		return nil, fmt.Errorf("保存山景样例封面: %w", err)
+	}
 	works := sampleWorks(users, now)
 	for _, sw := range works {
 		createdWork, createdVersions, skipped, err := ensureWork(ctx, store, blob, sw, now)
@@ -317,13 +322,11 @@ func ensureVersion(ctx context.Context, store *db.Store, blob storage.Store, sw 
 	}
 	filesJSON, _ := json.Marshal(metas)
 	reqJSON, _ := json.Marshal(sv.Required)
-	depJSON, _ := json.Marshal(sv.Dependencies)
+
 	if sv.Required == nil {
 		reqJSON = []byte("[]")
 	}
-	if sv.Dependencies == nil {
-		depJSON = []byte("[]")
-	}
+
 	status := seedStatus(sv)
 	previewEntry := any(nil)
 	if entry := seedPreviewEntry(sv, metas); entry != "" {
@@ -338,13 +341,13 @@ func ensureVersion(ctx context.Context, store *db.Store, blob storage.Store, sw 
 			id,work_id,semver,notes,status,digest,format_check,prerelease,
 			license,license_source,copyright,legal_detection,
 			dist_sha256,dist_size,manifest_sha256,dist_format,scan_state,scan_findings,scanned_at,
-			source_type,source_label,preview_entry,files,requirements,dependencies,yaji_manifest,created_at,published_at,withdrawn_at)
+			source_type,source_label,preview_entry,files,requirements,relations,profile,yaji_manifest,created_at,published_at,withdrawn_at)
 		values($1,$2,$3,$4,$5,$6,'passed',$7,$8,$9,$10,$11,$12,$13,$14,$15,'passed','[]',$16,
-			'upload','本地上传',$17,$18,$19,$20,'{}'::jsonb,$21,$22,$23)`,
+			'upload','本地上传',$17,$18,$19,$20,$21,'{}'::jsonb,$22,$23,$24)`,
 		versionID, sw.ID, sv.Semver, sv.Notes, status, digest, sv.Prerelease,
 		license, licenseSource, copyright, detection,
 		"sha256:"+res.SHA256, distSize, "sha256:"+manifestSHA, res.Format, now,
-		previewEntry, filesJSON, reqJSON, depJSON, now, sv.PublishedAt, withdrawnAt(status, sv))
+		previewEntry, filesJSON, reqJSON, sv.Creation.Relations, sv.Creation.Profile, now, sv.PublishedAt, withdrawnAt(status, sv))
 	if err != nil {
 		return fmt.Errorf("插入样例版本 %s %s 失败: %w", sw.Title, sv.Semver, err)
 	}
@@ -570,7 +573,7 @@ func sampleWorks(u map[string]model.User, now time.Time) []seedWork {
 	skillV1 := skillPackage("weekly-notes", "把零散工作记录整理成结构化周报。", "v1.1 版：输出摘要、完成项与风险。", false)
 	skillV2 := skillPackage("weekly-notes", "把零散工作记录整理成结构化周报，支持负责人、下周计划与风险三节。", "v1.2 版：新增负责人和下周计划校验。", true)
 	ridgeV12 := ridgeHTML("1.2.0", "#6b8e7b")
-	ridgeV13 := ridgeHTML("1.3.0", "#5d7f9c")
+	ridgeV13 := postcard
 	spa := spaPackage()
 	cityDocs := []artifacts.SourceFile{
 		{Path: "README.md", Data: []byte("# 城市索引\n\n一份按步行时间组织城市观察的文档。\n")},
@@ -615,7 +618,10 @@ func sampleWorks(u map[string]model.User, now time.Time) []seedWork {
 			Cover: "notes", Environment: "client", Network: "本地工作区", Visibility: "public",
 			Versions: []seedVersion{
 				{Semver: "v1.1.0", Notes: "首版周报结构。", Files: skillV1, PublishedAt: base, License: licenseMIT, LicenseSource: "detected", Copyright: copyrightLinjian, LegalDetection: detectMIT},
-				{Semver: "v1.2.0", Notes: "新增负责人与下周计划校验。", Files: skillV2, PublishedAt: base.Add(5 * 24 * time.Hour),
+				{Semver: "v1.2.0", Notes: "新增负责人与下周计划校验。", Creation: creation.Declaration{Profile: creation.Profile{
+					Capability: &creation.Capability{Task: "将工作记录整理成结构化周报", Input: "本地项目记录、负责人和日期", Output: "包含进展、负责人、下周计划和风险的 Markdown 周报", Usage: "使用包内 SKILL.md 和 references/format.md，保留缺失字段供用户确认。"},
+					Showcase:   &creation.Showcase{Headline: "把三条零散记录，整理成一页周报", Before: "周一，搜索上线了。\n周二，小陈跟进试用反馈。\n周五，移动端下周三前改完，另有两款旧机型没测。", After: "进展　新版搜索已上线\n负责人　小陈跟进试用反馈\n下周　周三前完成移动端适配\n风险　两款旧机型仍待验证"},
+				}}, Files: skillV2, PublishedAt: base.Add(5 * 24 * time.Hour),
 					Required: []string{"支持 Agent Skills 的客户端", "无需公网"}, License: licenseMIT, LicenseSource: "detected", Copyright: copyrightLinjian, LegalDetection: detectMIT},
 				{Semver: "v1.3.0-rc.1", Notes: "预发布：调整校验顺序。", Files: skillV2, PublishedAt: base.Add(6 * 24 * time.Hour), Prerelease: true, License: licenseMIT, LicenseSource: "detected", Copyright: copyrightLinjian, LegalDetection: detectMIT},
 			},
@@ -624,11 +630,30 @@ func sampleWorks(u map[string]model.User, now time.Time) []seedWork {
 			ID: ids.Stable("wk", "ridge"), Owner: mingjing, OwnerName: "mingjing", Title: "山脊线", Slug: "ridge", Kind: "site",
 			Summary: "单文件交互山脊线生成器，只用包内资源。",
 			Tags:    []string{"可视化", "实验"}, AllowFork: true, Featured: true,
-			Cover: "ridge", Environment: "offline", Network: "本地静态资源", Visibility: "public",
+			Cover: "upload:" + sha256Hex(postcardCover), Environment: "offline", Network: "本地静态资源", Visibility: "public",
 			Versions: []seedVersion{
 				{Semver: "v1.2.0", Notes: "调整山脊密度。", Filename: "index.html", Raw: ridgeV12, PublishedAt: base.Add(2 * 24 * time.Hour), License: licenseUnspecified, LicenseSource: "default"},
-				{Semver: "v1.3.0", Notes: "新增配色切换。", Filename: "index.html", Raw: ridgeV13, PublishedAt: base.Add(8 * 24 * time.Hour), License: licenseUnspecified, LicenseSource: "default"},
+				{Semver: "v1.3.0", Notes: "新增配色切换。", Creation: creation.Declaration{Profile: creation.Profile{
+					Capability: &creation.Capability{Task: "生成可交互的山景网页", Input: "天空与山脊配色", Output: "离线 HTML 明信片", Usage: "在授权的本地副本中调整色板并预览 index.html。"}, Showcase: &creation.Showcase{Headline: "把一天的光，画成一张山景明信片"}}}, Filename: "index.html", Raw: ridgeV13, PublishedAt: base.Add(8 * 24 * time.Hour), License: licenseUnspecified, LicenseSource: "default"},
 			},
+		},
+		{
+			ID: ids.Stable("wk", "designweekly"), Owner: mingjing, OwnerName: "mingjing", Title: "设计周刊 · 第 12 期", Slug: "design-weekly", Kind: "doc", DocSubtype: "single",
+			Summary: "用周报速写梳理了设计评审的结论、负责人和下一步。", Tags: []string{"设计", "周报"}, Cover: "atlas", Environment: "offline", Visibility: "public",
+			Versions: []seedVersion{{Semver: "v1.0.0", Notes: "整理本周设计评审。", Filename: "index.md", Raw: []byte(`# 设计周刊 · 第 12 期
+
+## 本周定下来的事情
+
+夜间配色已通过评审。我们保留了雾绿背景，降低了辅助线的亮度，让长时间阅读更舒适。
+
+## 下周三，图标评审
+
+小雨会展示两套图标。请大家先在手机上试一试，记录第一眼没认出来的图标。
+
+## 还需要确认
+
+旧机型上的文字对比度仍待复核。
+`), PublishedAt: base.Add(17 * 24 * time.Hour), License: licenseUnspecified, LicenseSource: "default", Creation: creation.Declaration{Relations: []creation.Relation{{Kind: creation.CreatedWith, VersionID: seedVersionID(ids.Stable("wk", "weeklynotes"), "v1.2.0")}}}}},
 		},
 		{
 			ID: ids.Stable("wk", "trailspa"), Owner: linjian, OwnerName: "linjian", Title: "步道 SPA", Slug: "trail-spa", Kind: "site",
@@ -645,7 +670,7 @@ func sampleWorks(u map[string]model.User, now time.Time) []seedWork {
 			Tags:    []string{"阅读", "城市"}, AllowFork: false, Featured: false,
 			Cover: "city", Environment: "offline", Network: "只读", Visibility: "public",
 			Versions: []seedVersion{
-				{Semver: "v1.0.0", Notes: "初版文档集。", Files: cityDocs, PublishedAt: base.Add(4 * 24 * time.Hour), License: licenseUnspecified, LicenseSource: "default"},
+				{Semver: "v1.0.0", Notes: "初版文档集。", Creation: creation.Declaration{Relations: []creation.Relation{{Kind: creation.CreatedWith, VersionID: seedVersionID(ids.Stable("wk", "titlehelper"), "v1.0.0")}}}, Files: cityDocs, PublishedAt: base.Add(4 * 24 * time.Hour), License: licenseUnspecified, LicenseSource: "default"},
 			},
 		},
 		{
@@ -654,7 +679,7 @@ func sampleWorks(u map[string]model.User, now time.Time) []seedWork {
 			Tags:    []string{"写作", "提示词"}, AllowFork: false, Featured: false,
 			Cover: "letters", Environment: "client", Network: "本地工作区", Visibility: "public",
 			Versions: []seedVersion{
-				{Semver: "v1.0.0", Notes: "提示词初版。", Filename: "prompt.md", Raw: []byte(prompt), PublishedAt: base.Add(6 * 24 * time.Hour), License: licenseUnspecified, LicenseSource: "default"},
+				{Semver: "v1.0.0", Notes: "提示词初版。", Creation: creation.Declaration{Profile: creation.Profile{Capability: &creation.Capability{Task: "给工作记录拟标题", Input: "工作记录", Output: "短标题", Usage: "读取 prompt.md，在本地对用户指定的材料试用。"}}}, Filename: "prompt.md", Raw: []byte(prompt), PublishedAt: base.Add(6 * 24 * time.Hour), License: licenseUnspecified, LicenseSource: "default"},
 			},
 		},
 		{
@@ -779,6 +804,12 @@ func skillPackage(name, description, body string, withChecklist bool) []artifact
 	}
 	return files
 }
+
+//go:embed postcard.jpg
+var postcardCover []byte
+
+//go:embed postcard.html
+var postcard []byte
 
 func ridgeHTML(version, color string) []byte {
 	return []byte(`<!doctype html>

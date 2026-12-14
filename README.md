@@ -1,5 +1,7 @@
 # 雅集 yaji
 
+**当前开发版 · 作品与复用**　Web 提供精选体验、制作方法和公开引用，创作与版本维护由 Agent 办理。参见[模型、发布示例和查询流程](docs/architecture/creation.md)。数据库迁移 `0024` 会删除旧 `task_spec` 和 `dependencies` 字段，建议使用新开发库。以下 GA 记录对应历史基线。
+
 雅集是面向 Agent 与人的作品库：官方远程 MCP 是 Agent 的主入口，Web 负责发现、预览、交互和查看结果。同一套 Go 业务动作同时服务 Web、MCP 和经授权的 HTTP 传输；权限、版本、治理、审计与统计只在服务端实现。
 
 **当前状态：** P1（发布与治理）、P2（Issues/举报/通知/只读镜像）、P3（运营统计）、P4 GA 收口已合入 main（`9ee2f24`）。2026-12-02 用户/项目负责人批准 GA；采用全新环境发布，不迁移 pre-GA 历史数据。GA 发布签字见 [GA release signoff](docs/ga-release-signoff.md)，门禁见 [GA checklist](docs/ga-checklist.md)、[兼容性政策](docs/compatibility-policy.md)。
@@ -54,7 +56,7 @@ P4 GA 的完整门禁（迁移/恢复/安全/容量/发布/浏览器）见 [GA c
 
 ```text
 backend/        Go 服务、迁移、seed、smoke、集成测试、运维命令
-web/            React SPA（i18n、主题、Studio/后台/统计）
+web/            React SPA（发现、体验、个人空间、治理与统计）
 docs/           产品、契约、安全、运维、验证与评审
 scripts/        启动、集成、e2e、备份恢复、发行、验收
 deploy/         发行包、镜像、内网验收、LDAP/Gitea 测试

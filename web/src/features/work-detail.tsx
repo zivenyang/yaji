@@ -1,33 +1,32 @@
+import { CreationPanel, Example } from './creation'
 import { getRouteApi, Link, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
-import { ArrowLeft, Bookmark, Copy, Ellipsis, Flag, GitFork, Heart, MessageSquare, Share2, Tags, Terminal } from 'lucide-react'
+import { ArrowLeft, Bookmark, Copy, Ellipsis, Flag, GitFork, Heart, MessageSquare, Share2, Terminal } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { ActionStatus, ErrorBlock, LoadingBlock } from '@/components/async-state'
 import { NoResults, Note } from '@/components/review-ui'
-import { WorkTagBadges, WorkTagInput } from '@/components/work-tags'
+import { WorkTagBadges } from '@/components/work-tags'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { Textarea } from '@/components/ui/textarea'
 import { api, ApiError } from '@/lib/api'
 import { localizeApiErrorMessage } from '@/lib/api-errors'
-import { canEditWorkTags, canForkVersion, canViewWorkInstalls, hasPrereleaseAhead, selectFixedVersion, workVersionChannel } from '@/lib/api-mapping'
+import { canForkVersion, canViewWorkInstalls, hasPrereleaseAhead, selectFixedVersion, workVersionChannel } from '@/lib/api-mapping'
 import { shouldOfferEmptyVersionBookmark, shouldOfferReport, showsIssuesEntry } from '@/lib/work-actions'
 import type { VersionSummary, VersionView, WorkCard } from '@/lib/api-types'
 import { useAuth } from '@/lib/auth'
-import { parseWorkTags } from '@/lib/domain'
 import { consumeViewReferrerSource } from '@/lib/view-source'
 import type { Translate } from '@/lib/i18n'
 import { useI18n } from '@/lib/i18n-context'
 import {
   appealStatusText, copyrightSummary, formatCheckText, licenseSourceText, licenseSummary, moderationCategoryText,
-  validateWorkTagsText, versionStatusText, workTypeLabel,
+  versionStatusText, workTypeLabel,
 } from '@/lib/labels'
 import { fixedPackageRef } from '@/lib/package-ref'
 import { handoffActionLabel, handoffActionText, handoffKind, promptFileForVersion, type HandoffHarness } from '@/lib/handoff'
@@ -111,7 +110,7 @@ function WorkPage({ workId, requested, onVersion }: { workId: string; requested?
             : <Note title={t('detail.noVersion.title.current')}>{t('detail.noVersion.detail.current')}</Note>}
       {work.state === 'taken_down' ? <TakenDownFiles work={work} versions={versions} /> : null}
       {!requested && shouldOfferEmptyVersionBookmark(work) ? <EmptyVersionBookmark work={work} onWorkUpdate={patch => query.setData(current => current ? { ...current, work: { ...current.work, ...patch } } : current)} /> : null}
-      {versions.filter(item => item.status === 'published').length ? <VersionListCard work={work} versions={versions} onSelect={onVersion} /> : null}
+      {versions.length ? <VersionListCard work={work} versions={versions} onSelect={onVersion} /> : null}
     </div>
   }
 
@@ -126,10 +125,9 @@ function WorkPage({ workId, requested, onVersion }: { workId: string; requested?
   const mergedVersions = versions.length
     ? (versions.some(item => item.id === version.id) ? versions : [currentSummary, ...versions])
     : [currentSummary]
-  const workMeta = work.tags.length || canEditWorkTags(work, user) || work.forkedFrom
+  const workMeta = work.tags.length || work.forkedFrom
     ? <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-muted-foreground">
         <WorkTagBadges tags={work.tags} compact />
-        {canEditWorkTags(work, user) ? <EditTagsDialog work={work} onUpdated={tags => query.setData(current => current ? { ...current, work: { ...current.work, tags } } : current)} /> : null}
         {work.forkedFrom ? <span className="min-w-0 wrap-anywhere">{t('detail.forkedFrom', { author: work.forkedFrom.author, title: work.forkedFrom.title, version: work.forkedFrom.versionId })}</span> : null}
       </div>
     : null
@@ -218,7 +216,7 @@ function VersionListCard({ work, versions, onSelect }: { work: WorkCard; version
       {item.prerelease ? <Badge variant="secondary">{t('detail.versionBadge.prerelease')}</Badge> : null}
       {item.id === work.defaultVersionId || item.isDefault ? <Badge variant="secondary">{t('detail.defaultVersionBadge')}</Badge> : null}
       {item.id === work.latestVersion?.id || item.isLatest ? <Badge variant="outline">{t('detail.versionBadge.latest')}</Badge> : null}
-      {item.status === 'published' ? <Button size="xs" variant="ghost" className="ml-auto" onClick={() => onSelect(item.id)}>{t('detail.viewThisVersion')}</Button> : null}
+      {item.status === 'published' || item.status === 'ready' ? <Button size="xs" variant="ghost" className="ml-auto" onClick={() => onSelect(item.id)}>{t('detail.viewThisVersion')}</Button> : null}
     </li>)}</ul></CardContent>
   </Card>
 }
@@ -293,35 +291,6 @@ function TakenDownFiles({ work, version, versions = [], onVersionSelect }: {
     <Card><CardHeader><CardTitle>{t('detail.filesCard')}</CardTitle><CardDescription>{t('detail.filesReadonly')}</CardDescription></CardHeader><CardContent><WorkFiles work={work} version={shown} /></CardContent></Card>
     {versions.length > 1 && onVersionSelect ? <VersionListCard work={work} versions={versions} onSelect={onVersionSelect} /> : null}
   </div>
-}
-
-function EditTagsDialog({ work, onUpdated }: { work: WorkCard; onUpdated: (tags: string[]) => void }) {
-  const { t, language } = useI18n()
-  const action = useAction()
-  const [open, setOpen] = useState(false)
-  const [input, setInput] = useState('')
-  const tags = parseWorkTags(input)
-  const error = validateWorkTagsText(t, tags)
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (error) return
-    const result = await action.run(() => api.updateWork(work.id, { tags }), t('detail.tagsSaved'))
-    if (result) {
-      onUpdated(result.tags)
-      setOpen(false)
-    }
-  }
-  return <Dialog open={open} onOpenChange={value => { if (value) setInput(work.tags.join(language === 'en-US' ? ', ' : '、')); setOpen(value); action.reset() }}>
-    <DialogTrigger asChild><Button type="button" size="xs" variant="ghost"><Tags data-icon="inline-start" aria-hidden="true" />{t('detail.editTags')}</Button></DialogTrigger>
-    <DialogContent showCloseButton={false}>
-      <DialogHeader><DialogTitle>{t('detail.editTagsTitle')}</DialogTitle><DialogDescription>{t('detail.editTagsDescription')}</DialogDescription></DialogHeader>
-      <form className="grid gap-4" onSubmit={submit}>
-        <FieldGroup><WorkTagInput value={input} count={tags.length} error={error} onChange={setInput} /></FieldGroup>
-        <ActionStatus error={action.error} />
-        <DialogFooter><DialogClose asChild><Button type="button" variant="outline">{t('common.cancel')}</Button></DialogClose><Button type="submit" disabled={!!error || action.pending}>{action.pending ? t('common.saving') : t('detail.saveTags')}</Button></DialogFooter>
-      </form>
-    </DialogContent>
-  </Dialog>
 }
 
 function BackToFeed() {
@@ -447,11 +416,15 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
 
   return <div className="grid min-w-0 items-start gap-6 pb-18 lg:grid-cols-[minmax(0,1fr)_17rem] lg:pb-0 xl:grid-cols-[minmax(0,1fr)_19rem]">
     <div className="grid min-w-0 gap-5">
+      {version.showcase && <section className="grid gap-3"><h2 className="text-lg font-semibold wrap-anywhere">{version.showcase.headline}</h2>
+        {version.showcase.before && version.showcase.after && <Example key={version.id} sample={version.showcase} />}
+      </section>}
+      <CreationPanel key={version.id} work={work} version={version} />
       {bundle
         ? <Card><CardHeader><CardTitle>{t('detail.files.title')}</CardTitle><CardDescription>{t('detail.bundle.note')}</CardDescription></CardHeader><CardContent className="grid gap-3"><WorkFiles work={work} version={version} download /></CardContent></Card>
         : <section id="work-preview" tabIndex={-1} aria-labelledby="work-preview-title" className={sectionLayout}>
           <h2 id="work-preview-title" className="sr-only">{t('detail.preview.title')}</h2>
-          <WorkPreview work={work} version={version} />
+          {version.showcase?.after ? <details key={version.id}><summary className="mb-3 cursor-pointer text-sm font-medium">{t('creation.files')}</summary><WorkPreview work={work} version={version} /></details> : <WorkPreview work={work} version={version} />}
         </section>}
       {meta}
       {collection ? <CollectionCard work={work} version={version} /> : null}
@@ -461,7 +434,6 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
           <CardContent className="grid gap-3 text-sm">
             <p className="text-xs text-muted-foreground">{work.network || t('detail.requirements.noNetwork')}</p>
             {version.requirements.length ? <ul className="ml-5 grid list-disc gap-1">{version.requirements.map(item => <li key={item}>{item}</li>)}</ul> : <p className="text-muted-foreground">{t('detail.requirements.none')}</p>}
-            {version.dependencies.length ? <div className="grid gap-2"><h3 className="font-medium">{t('detail.requirements.dependencies')}</h3><ul className="grid gap-1">{version.dependencies.map((dependency, index) => <li key={`${dependency.name}-${index}`} className="rounded-md border px-3 py-2 wrap-anywhere"><span className="font-medium">{dependency.name}</span> {dependency.version}<span className="block text-xs text-muted-foreground">{dependency.kind} · {dependency.instance}{dependency.namespace ? ` · ${dependency.namespace}` : ''}</span></li>)}</ul></div> : <p className="text-muted-foreground">{t('detail.requirements.noDependencies')}</p>}
             <div className="grid gap-1 rounded-md border px-3 py-2 wrap-anywhere">
               <p>
                 <span className="font-medium">{t('detail.requirements.source')}</span>
@@ -471,7 +443,6 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
               {version.source?.ref || version.source?.commit || version.source?.path ? <p className="text-xs text-muted-foreground">{[version.source.ref, version.source.commit, version.source.path].filter(Boolean).join(' · ')}</p> : null}
               {version.source?.urlVisibleToOwner ? <p className="text-xs text-muted-foreground">{t('detail.requirements.sourceOwnerOnly', { url: version.source.urlVisibleToOwner })}</p> : null}
             </div>
-            {version.taskSpec ? <dl className="grid gap-2"><div><dt className="font-medium">{t('detail.requirements.expected')}</dt><dd>{version.taskSpec.expected || t('detail.requirements.empty')}</dd></div><div><dt className="font-medium">{t('detail.requirements.example')}</dt><dd>{version.taskSpec.example || t('detail.requirements.empty')}</dd></div></dl> : null}
           </CardContent>
         </Card>
       </section>

@@ -226,7 +226,7 @@ func seedDistForWork(t *testing.T, store *db.Store, mem *storage.Memory, workID,
 	}
 	filesJSON, _ := json.Marshal([]model.FileMeta{{Path: "README.md", Size: int64(len(fileData)), SHA256: fileSHA, ContentType: "text/markdown"}})
 	now := time.Now().UTC()
-	if _, err := store.Exec(ctx, `insert into work_versions(id,work_id,semver,notes,status,digest,format_check,source_type,source_label,files,requirements,dependencies,dist_sha256,dist_size,manifest_sha256,dist_format,created_at,published_at)
+	if _, err := store.Exec(ctx, `insert into work_versions(id,work_id,semver,notes,status,digest,format_check,source_type,source_label,files,requirements,relations,dist_sha256,dist_size,manifest_sha256,dist_format,created_at,published_at)
 		values($1,$2,'1.0.0','','published',$3,'passed','upload','本地上传',$4,'[]'::jsonb,'[]'::jsonb,$5,$6,$7,'tgz-v1',$8,$8)`,
 		versionID, workID, tarSHA, filesJSON, tarSHA, int64(len(tarball)), manSHA, now); err != nil {
 		t.Fatalf("插入 dist 版本失败: %v", err)
@@ -385,7 +385,7 @@ func TestBackfillRemainingAndCleanupFailure(t *testing.T) {
 	fileData := []byte("# p107 d\n")
 	sha := "sha256:" + storage.SHA256Hex(fileData)
 	filesJSON, _ := json.Marshal([]model.FileMeta{{Path: "README.md", Size: int64(len(fileData)), SHA256: sha, ContentType: "text/markdown"}})
-	if _, err := store.Exec(ctx, `insert into work_versions(id,work_id,semver,notes,status,digest,format_check,source_type,source_label,files,requirements,dependencies,created_at,published_at)
+	if _, err := store.Exec(ctx, `insert into work_versions(id,work_id,semver,notes,status,digest,format_check,source_type,source_label,files,requirements,relations,created_at,published_at)
 		values($1,$2,'1.0.0','','published',$3,'passed','upload','本地上传',$4,'[]'::jsonb,'[]'::jsonb,$5,$5)`,
 		versionID, workID, "sha256:"+strings.Repeat("6", 64), filesJSON, now); err != nil {
 		t.Fatalf("插入删除失败版本失败: %v", err)

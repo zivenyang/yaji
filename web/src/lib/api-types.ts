@@ -217,6 +217,8 @@ export type WorkStatsResponse = {
 }
 
 export type WorkCard = {
+  showcase: Showcase | null
+  hasCapability: boolean
   id: string
   title: string
   /** 稳定包名 `@owner/slug`；识别完成前可能为 null。 */
@@ -295,15 +297,20 @@ export type VersionFile = {
   text?: string
 }
 
-export type VersionDependency = {
-  kind: string
-  instance: string
-  namespace: string
-  name: string
-  version: string
+export type Showcase = { headline: string; before?: string; after?: string }
+export type Capability = { task: string; input: string; output: string; usage: string }
+export type RelationKind = 'depends_on' | 'created_with' | 'derived_from' | 'showcase_of'
+export type VersionRelation = { kind: RelationKind; versionId: string; optional?: boolean }
+export type CreationDeclaration = { capability?: Capability; showcase?: Showcase; relations?: VersionRelation[] }
+export type RelatedVersion = VersionRelation & {
+  workId: string; semver: string; title: string; author: string; packageName: string
+  task?: string; canUse: boolean; sha256?: string
 }
-
-export type VersionTaskSpec = { expected: string; example: string }
+export type CreationRecipe = {
+  workId: string; versionId: string; canUse: boolean
+  sources: RelatedVersion[]; examples: RelatedVersion[]
+  dependencies: { items: RelatedVersion[]; missingRequired: number; missingOptional: number }
+}
 
 export type VersionView = {
   id: string
@@ -332,10 +339,10 @@ export type VersionView = {
   preview: VersionPreview | null
   files: VersionFile[]
   requirements: string[]
-  dependencies: VersionDependency[]
+  capability: Capability | null
   yajiManifest: unknown
   evidence: Record<string, unknown>[]
-  taskSpec: VersionTaskSpec | null
+  showcase: Showcase | null
 }
 
 /** POST /api/works/{workId}/versions 在上传结果上追加识别与法务检测。 */
@@ -432,6 +439,7 @@ export type WorkPatch = {
 }
 
 export type GitImportInput = {
+  creation?: CreationDeclaration
   url: string
   ref?: string
   subdir?: string
@@ -451,9 +459,8 @@ export type CreateVersionInput = {
   license?: LicenseDeclaration | null
   copyright?: CopyrightDeclaration | null
   previewEntry?: string
-  dependencies?: unknown
+  creation?: CreationDeclaration
   requirements?: unknown
-  taskSpec?: unknown
   sourceProvider?: string
   sourceUrl?: string
   sourceRef?: string

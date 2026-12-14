@@ -83,8 +83,8 @@ var SupportedProtocolVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26
 // DefaultProtocolVersion 是无版本头存量客户端使用的共同子集。
 const DefaultProtocolVersion = "2025-06-18"
 
-// ToolSchemaVersion 是雅集 MCP 工具契约 schema 版本（候选为 2）。
-const ToolSchemaVersion = 2
+// ToolSchemaVersion 是雅集 MCP 工具契约 schema 版本。
+const ToolSchemaVersion = 3
 
 // Handler 处理 POST /mcp。
 type Handler struct {
@@ -168,7 +168,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r = r.WithContext(WithAccessCache(r.Context()))
-	body, err := io.ReadAll(io.LimitReader(r.Body, 2<<20))
+	// 4 MiB 解码后文件须容纳 Base64 和 JSON 开销。按请求体另设上限，超长不能伪装成语法错误。
+	const maxRequest = 8 << 20
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxRequest+1))
+	if len(body) > maxRequest {
+		h.writeRPCStatus(w, http.StatusRequestEntityTooLarge, rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32600, Message: "MCP 请求超过 8 MiB，请用 yaji_create_upload 分离制品字节"}})
+		return
+	}
 	if err != nil {
 		h.writeRPC(w, rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32700, Message: "读取请求失败"}})
 		return

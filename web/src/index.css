@@ -87,3 +87,49 @@ html.dark { color-scheme: dark; }
   * { @apply border-border outline-ring/50; }
   body { @apply bg-background text-foreground antialiased; }
 }
+
+/* A paper sample is a presentation of the author's example in both themes. */
+.creation-example {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  min-height: 20rem;
+  padding: 2.5rem 7% 4rem;
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  background: radial-gradient(ellipse at 73% 16%, #f6ecd4, transparent 64%), linear-gradient(143deg, #d0b895, #f4e2bd 55%, #ccad8e);
+  color: #233d31;
+}
+.creation-example::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 65% 30% -36% -35%;
+  transform: rotate(24deg);
+  background: #97a596;
+  box-shadow: 0 1px 12px #4c402944;
+}
+.creation-page {
+  position: relative;
+  width: min(100%, 36rem);
+  min-width: 0;
+  border-radius: 3px;
+  padding: clamp(1rem, 2.1vw, 2rem);
+  background: linear-gradient(110deg,#fcfaf0,#fffdf5 70%,#f7f2e4);
+  box-shadow: 1px 4px 3px #76502b20,3px 10px 20px #60431f32;
+}
+.creation-page::before {
+  position: absolute;
+  content: '';
+  width: 68px;
+  height: 19px;
+  top: -8px;
+  left: calc(50% - 34px);
+  transform: rotate(7deg);
+  background: #cfa85277;
+}
+.creation-example-compact {height: 100%; min-height: 17rem; padding: 1.65rem 8% 2.9rem}
+.creation-example-compact .creation-page {max-width: 23rem; transform: rotate(-4deg)}
+.creation-example .creation-toggle {position: absolute; bottom: .9rem; right: 1rem; border-radius: 99px; background: #183f36; color: #fffdf8}
+.creation-example .creation-toggle:hover {background: #245749}

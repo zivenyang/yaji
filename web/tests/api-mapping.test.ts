@@ -29,9 +29,9 @@ const version = {
   source: { type: 'upload', label: '本地上传', commit: null, urlVisibleToOwner: 'https://example.invalid/private' },
   preview: { kind: 'collection', entryPath: '', url: null },
   files: [{ path: 'README.md', size: 12, sha256: 'sha256:ccc', contentType: 'text/markdown', text: '# 周报' }],
-  requirements: ['浏览器'], dependencies: [{ kind: 'yaji', instance: 'yaji-local', namespace: 'ns', name: 'dep', version: 'v1.0.0' }],
+  requirements: ['浏览器'], capability: { task: '整理会议', input: '记录', output: '纪要', usage: '本地执行' },
   yajiManifest: {}, evidence: [{ id: 'ev_1', harness: 'Claude Code', outcome: 'passed' }],
-  taskSpec: { expected: '列出风险', example: '给一份会议记录' },
+  showcase: { headline: '一页纪要', before: '给一份会议记录', after: '列出风险' },
 }
 
 test('session mapping keeps the real user/role/instance and reads publishReview with auto fallback', () => {
@@ -113,9 +113,9 @@ test('version mapping keeps prerelease/dist/license/copyright and the collection
   assert.equal(mapped.preview?.kind, 'collection', 'collection previews must not be discarded')
   assert.equal(mapped.withdrawnAt, null)
   assert.equal(mapped.files[0].text, '# 周报')
-  assert.equal(mapped.dependencies[0].name, 'dep')
+  assert.equal(mapped.capability?.output, '纪要')
   assert.equal(mapped.evidence[0].harness, 'Claude Code')
-  assert.equal(mapped.taskSpec?.example, '给一份会议记录')
+  assert.equal(mapped.showcase?.before, '给一份会议记录')
   assert.equal(versionStatusLabel(mapped.status), '已发布')
   assert.match(describeVersionTime(mapped), /发布于/)
   const prerelease = mapVersionView({ ...version, prerelease: false, semver: 'v1.3.0-rc.1' })
