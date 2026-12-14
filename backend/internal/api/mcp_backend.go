@@ -84,7 +84,7 @@ func (s *Server) Tools() []mcp.Tool {
 		t("yaji_create_work", "创建私有作品，只写作品资料；kind 可省略（由首个版本自动识别，省略时 kindStatus=pending），服务端自动生成 slug/packageName。下一步用 yaji_create_version 创建版本（文本/小文件可内联 files 并 publish=true）。", auth.ScopePublish, objSchema(map[string]any{
 			"title": strSchema("标题 1–80 字"), "kind": map[string]any{"type": "string", "enum": []string{"skill", "site", "doc", "prompt", "mcp", "plugin"}, "description": "可选；省略时由首个版本自动识别"},
 			"summary": strSchema("简介"), "tags": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "maxItems": 5},
-			"cover":           strSchema("可选封面：atlas/city/connector/letters/mapkit/notes/ridge/spectrum/tide/title"),
+			"cover":           strSchema("可选封面：atlas/city/connector/files/letters/mapkit/notes/ridge/spectrum/tide/title"),
 			"allowFork":       map[string]any{"type": "boolean", "description": "可选；默认 false"},
 			"idempotency_key": idemProp(),
 		}, "title")),
@@ -98,9 +98,9 @@ func (s *Server) Tools() []mcp.Tool {
 			"allowDownload":   map[string]any{"type": "boolean", "description": "可选；是否允许下载发布包"},
 			"idempotency_key": idemProp(),
 		}, "workId")),
-		t("yaji_set_work_cover", "从本作品已发布版本或草稿中选择一张图片作为作品封面。封面随作品可见，需明确分享授权。", auth.ScopePublish, objSchema(map[string]any{
-			"workId": strSchema("作品 ID"), "versionId": strSchema("固定版本 ID"), "path": strSchema("制品内 JPEG/PNG/GIF 相对路径，最多 5 MiB"), "idempotency_key": idemProp(),
-		}, "workId", "versionId", "path")),
+		t("yaji_set_work_cover", "用已确认的包内图片更新整个作品的封面。公开作品立即生效，须获授权。", auth.ScopePublish, objSchema(map[string]any{
+			"workId": strSchema("作品 ID"), "versionId": strSchema("固定版本 ID"), "path": strSchema("制品内 JPEG/PNG/GIF 相对路径，最多 5 MiB"), "sha256": strSchema("确认过的图片文件摘要，非整包摘要"), "idempotency_key": idemProp(),
+		}, "workId", "versionId", "path", "sha256")),
 		t("yaji_set_work_tags", "修改作品标签（最多 5 个，不发新版本）。", auth.ScopePublish, objSchema(map[string]any{
 			"workId": strSchema("作品 ID"), "tags": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "maxItems": 5},
 			"idempotency_key": idemProp(),
@@ -1288,10 +1288,10 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 		}
 		return do("PATCH", "/api/works/"+url.PathEscape(get("workId")), body, "")
 	case "yaji_set_work_cover":
-		if err := required("workId", "versionId", "path"); err != nil {
+		if err := required("workId", "versionId", "path", "sha256"); err != nil {
 			return 0, nil, err
 		}
-		return s.setCoverFromVersion(r, actor, get("workId"), get("versionId"), get("path"))
+		return s.setCoverFromVersion(r, actor, get("workId"), get("versionId"), get("path"), get("sha256"))
 	case "yaji_set_work_tags":
 		if err := required("workId"); err != nil {
 			return 0, nil, err

@@ -1,5 +1,6 @@
 """Offline regression tests for the public connection kit. No model is needed."""
 
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -21,12 +22,54 @@ class AgentKitTest(unittest.TestCase):
             "codex.config.toml",
             "yaji/SKILL.md",
             "yaji/showcase.py",
+            "yaji/cover-art.mjs",
         }
         with zipfile.ZipFile(KIT / "yaji-agent-kit.zip") as archive:
             self.assertCountEqual(archive.namelist(), files)
             for filename in files:
                 self.assertEqual(archive.read(filename), (KIT / filename).read_bytes())
         self.assertEqual((KIT / "llms.txt").read_bytes(), (KIT.parent / "llms.txt").read_bytes())
+
+    def test_reviewed_cover_matches_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder)
+            photo = ROOT / "backend/internal/seed/postcard.jpg"
+            cmd = [
+                sys.executable,
+                KIT / "yaji/showcase.py",
+                "--title",
+                "城市漫步",
+                "--headline",
+                "沿河走一走",
+                "--out",
+                base / "review",
+            ]
+            for extra in [
+                ["--image", photo, "--path", "../image.jpg"],
+                ["--image", photo, "--cover", "city"],
+                ["--cover", "unknown"],
+                ["--image", KIT / "README.md"],
+            ]:
+                self.assertNotEqual(subprocess.run(cmd + extra, capture_output=True).returncode, 0)
+                self.assertFalse((base / "review").exists())
+            subprocess.run(cmd + ["--image", photo, "--path", "assets/image.jpg"], check=True)
+            params = json.loads((base / "review/cover.json").read_text())
+            self.assertEqual(
+                params,
+                {
+                    "path": "assets/image.jpg",
+                    "sha256": "sha256:" + hashlib.sha256(photo.read_bytes()).hexdigest(),
+                },
+            )
+            cmd[-1] = base / "template"
+            subprocess.run(cmd + ["--cover", "city"], check=True)
+            self.assertEqual(
+                json.loads((base / "template/cover.json").read_text()), {"cover": "city"}
+            )
+            html = (base / "template/review.html").read_text(encoding="utf-8")
+            self.assertIn((KIT / "yaji/cover-art.mjs").read_text(encoding="utf-8"), html)
+            for label in ["发现页", "分享卡片", "宽屏主图"]:
+                self.assertIn(label, html)
 
     def test_local_review(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -49,6 +92,7 @@ class AgentKitTest(unittest.TestCase):
             cmd += ["--after", after, "--image", ROOT / "backend/internal/seed/postcard.jpg"]
             subprocess.run(cmd, check=True)
             html = (out / "review.html").read_text(encoding="utf-8")
+            self.assertFalse((out / "cover.json").exists())
             self.assertNotIn("<script>", html)
             for text in [
                 "&lt;标题&gt;",

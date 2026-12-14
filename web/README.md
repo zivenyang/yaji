@@ -17,7 +17,7 @@ pnpm build
 ```
 
 - `YAJI_API_ORIGIN` 可覆盖开发代理目标（默认 `http://127.0.0.1:8088`）。生产环境由 Go 服务同源托管 `web/dist`，不需要代理。
-- 浏览器标题、样式与字体不依赖 CDN；界面使用系统字体，封面只读取实例内置的 `/covers/*.svg`。
+- 浏览器标题、样式与字体不依赖 CDN；界面使用系统字体，封面优先使用作品上传的图片。`src/lib/cover.ts` 为作品卡、详情和分享选择同一张图，模板来自 `public/agent-kit/yaji/cover-art.mjs`。离线预览也复用该模块。
 - 测试命令使用 Node 的类型剥离运行 `tests/*.test.ts`，不引入测试框架或额外运行时依赖。`tests/i18n.test.ts`、`tests/theme.test.ts` 与 `tests/agent-connect.test.ts` 覆盖双语、回退、插值、语言/主题解析、API 错误映射和 Agent 接入命令/`llms.txt`/接入包；`tsc` 会强制英文词典补齐中文词典的每一个键。
 
 ## 语言与主题

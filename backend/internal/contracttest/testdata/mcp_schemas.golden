@@ -15,7 +15,7 @@ yaji_create_download_ticket scope=yaji:social readonly=false desc=66441b6ed1f31e
 yaji_create_issue scope=yaji:feedback readonly=false desc=eb69812ee889f3fc schema=d921c1a7ac33b58f
 yaji_create_upload scope=yaji:publish readonly=false desc=585d881dc0879cca schema=d818321d1cfcfa6e
 yaji_create_version scope=yaji:publish readonly=false desc=d68170be4c7039c0 schema=86f673fe102f5819
-yaji_create_work scope=yaji:publish readonly=false desc=0ef469b73d6a2d83 schema=12d945c008cc7724
+yaji_create_work scope=yaji:publish readonly=false desc=0ef469b73d6a2d83 schema=aff722f256a53f9e
 yaji_decide_appeal scope=yaji:admin readonly=false desc=2c4e6037bfe7727e schema=adc571614d97dffb
 yaji_delete_version scope=yaji:publish readonly=false desc=c78d86dbbcf6755f schema=7276e0ccb91bd2c1
 yaji_delete_work scope=yaji:publish readonly=false desc=8fe7b874cdd53814 schema=29d0a5563f0fbd10
@@ -74,7 +74,7 @@ yaji_search_works scope=yaji:read readonly=true desc=4730ad702e5201bb schema=fc2
 yaji_set_gallery_action scope=yaji:social readonly=false desc=3aa42e4f7690af5b schema=e34e8064900767bc
 yaji_set_version_legal scope=yaji:publish readonly=false desc=508cb58261dbc713 schema=8fe55df6c47d2f94
 yaji_set_version_prerelease scope=yaji:publish readonly=false desc=4ff3f99bf4f8c25b schema=7d851accb5de366a
-yaji_set_work_cover scope=yaji:publish readonly=false desc=a02393c391cab54d schema=bd9ec0071fb458ad
+yaji_set_work_cover scope=yaji:publish readonly=false desc=13cdc2f5b398eb28 schema=e8ffa74e3e214897
 yaji_set_work_kind scope=yaji:publish readonly=false desc=8181719c76e2088f schema=3a044887d7868120
 yaji_set_work_legal_defaults scope=yaji:publish readonly=false desc=524c8bc9c549e7e8 schema=ba60fd48154a8c62
 yaji_set_work_settings scope=yaji:publish readonly=false desc=fba5aaf39d94abf2 schema=c8979e6ad5f90de1

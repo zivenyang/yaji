@@ -1,7 +1,7 @@
 import { Download } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { coverImage } from '@/components/work-cover'
+import { coverSource } from '@/lib/cover'
 import type { WorkCard, VersionView } from '@/lib/api-types'
 import { useI18n } from '@/lib/i18n-context'
 import { normalizeSemver } from '@/lib/package-ref'
@@ -12,7 +12,8 @@ export function ShareCard({ work, version, link }: { work: WorkCard; version: Ve
   const { t } = useI18n()
   const canvas = useRef<HTMLCanvasElement>(null)
   const [ready, setReady] = useState(false)
-  const src = work.cover?.startsWith('upload:') ? `/api/works/${encodeURIComponent(work.id)}/cover` : coverImage(work.cover)
+  const { id, kind, cover, title: workTitle } = work
+  const source = useMemo(() => ({ id, kind, cover, title: workTitle }), [id, kind, cover, workTitle])
   const title = version.showcase?.headline ?? work.title
   const author = `${work.owner.displayName}   ·   v${normalizeSemver(version.semver)}`
   useEffect(() => {
@@ -23,9 +24,10 @@ export function ShareCard({ work, version, link }: { work: WorkCard; version: Ve
     async function draw(ctx: CanvasRenderingContext2D) {
       ctx.fillStyle = '#183f36'
       ctx.fillRect(0, 0, 1200, 800)
-      if (src) {
+      // Use the same generated fallback as the gallery if a cover is unavailable.
+      for (const fallback of source.cover?.startsWith('upload:') ? [false, true] : [false]) {
         const img = new Image()
-        img.src = src
+        img.src = coverSource(source, fallback)
         try {
           await img.decode()
           if (!active) return
@@ -33,7 +35,8 @@ export function ShareCard({ work, version, link }: { work: WorkCard; version: Ve
           const width = img.naturalWidth * scale
           const height = img.naturalHeight * scale
           ctx.drawImage(img, (1200 - width) / 2, (800 - height) / 2, width, height)
-        } catch { /* The type-only card works even if a cover is unavailable. */ }
+          break
+        } catch { if (!active) return }
       }
       if (!active) return
       const fade = ctx.createLinearGradient(0, 220, 0, 800)
@@ -66,7 +69,7 @@ export function ShareCard({ work, version, link }: { work: WorkCard; version: Ve
     const ctx = node.getContext('2d')
     if (ctx) void draw(ctx)
     return () => { active = false }
-  }, [author, link, src, t, title])
+  }, [author, link, source, t, title])
 
   function download() {
     canvas.current?.toBlob(blob => {

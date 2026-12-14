@@ -9,9 +9,9 @@
 | 值 | 主要任务 | 工具数 | 响应字节 |
 | --- | --- | ---: | ---: |
 | `use` | 查找作品与方法，读指定文件，解析固定依赖 | 11 | 5,610 |
-| `publish` | 增加创作、发版、封面和任务续办 | 34 | 27,615 |
-| `maintain` | 增加反馈、验证、社区和统计 | 50 | 40,850 |
-| `full` 或省略 | 当前账号可发现的全部工具 | 71 | 53,737 |
+| `publish` | 增加创作、发版、封面和任务续办 | 34 | 27,695 |
+| `maintain` | 增加反馈、验证、社区和统计 | 50 | 40,930 |
+| `full` 或省略 | 当前账号可发现的全部工具 | 71 | 53,817 |
 
 配置限制工具发现，并在前三种模式下精简部分列表和发版回执。精简结果带 `summary=true`。切换用途后应刷新客户端清单。访问控制仍由服务端在每次调用时按账号、当前 OAuth 授权、实例功能和作品状态判定。需要只读权限时仅授予 `yaji:read`。
 
@@ -34,7 +34,7 @@
 ```sh
 cd web/public/agent-kit
 cp ../llms.txt llms.txt
-zip -X -q -FS yaji-agent-kit.zip README.md llms.txt claude-code.mcp.json codex.config.toml yaji/SKILL.md yaji/showcase.py
+zip -X -q -FS yaji-agent-kit.zip README.md llms.txt claude-code.mcp.json codex.config.toml yaji/SKILL.md yaji/showcase.py yaji/cover-art.mjs
 cd ../../..
 python3 scripts/agent-client-e2e/test_agent_kit.py
 (cd backend && go test ./internal/api -run TestProfilesAndGuides -v -count=1)

@@ -171,7 +171,7 @@ function WorkHeader({ work, versions, defaultVersionId, latestVersionId, selecte
   const channel = workVersionChannel(work)
   const selectable = versions.filter(item => item.status === 'published')
   return <header className="flex min-w-0 items-start gap-4">
-    <WorkCover kind={work.kind} cover={work.cover} src={work.coverUrl} title={work.title} eager className="hidden w-36 shrink-0 rounded-lg border md:block lg:w-40" />
+    <WorkCover work={work} eager className="hidden w-36 shrink-0 rounded-lg border md:block lg:w-40" />
     <div className="grid min-w-0 flex-1 gap-3">
       <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
         <div className="min-w-0 flex-1">
@@ -414,7 +414,7 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
     : primaryLabel ? <Button type="button" className={className} onClick={usePrimary}><PrimaryIcon data-icon="inline-start" aria-hidden="true" />{primaryLabel}</Button> : null
 
   return <div className="work-layout">
-    <div aria-hidden="true" className="work-halo"><WorkCover kind={work.kind} title={work.title} cover={work.cover} src={work.coverUrl} eager /></div>
+    <div aria-hidden="true" className="work-halo"><WorkCover work={work} eager /></div>
     <div className="stage-area">
       <section ref={stage} id="work-preview" tabIndex={-1} aria-label={t('detail.preview.title')} className={cn('work-stage', web && 'web-stage')}>
         {example && !showOriginal ? <Example key={version.id} sample={example} />

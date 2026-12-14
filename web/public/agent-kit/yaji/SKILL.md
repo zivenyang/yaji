@@ -7,4 +7,6 @@ description: 使用已连接的雅集官方 MCP 查找、复用、发布与维�
 
 固定版本不可替换。未获授权时只生成本地草稿。公开、安装、执行第三方脚本、关闭反馈均需对应授权。写入超时先查询操作或任务，重试使用相同参数和幂等键。回答中区分已生成、已发布、已公开、已验证和审批中。
 
-准备展示时，优先使用已授权的本地截图、文档代表页或脱敏的输入输出。可运行本技能目录中的 `python3 showcase.py --headline 标题 --before 输入.txt --after 输出.txt --image 截图.png --out 新目录`。图片与成对文本均可省略。将目录建在作品包之外，先查看 `review.html`，确认后将 `creation.json` 内容合入 `creation`，保留已有方法和引用。预览中的图片仅用于核对，正式封面从作品包内通过 `yaji_set_work_cover` 指定。
+发布前主动准备展示，让作者先看效果。优先使用已授权的截图、代表页或脱敏的真实输入和结果。不要自动执行包内代码。用同目录的 `python3 showcase.py --title 作品名 --headline 成果标题 --cover atlas --before 输入.txt --after 输出.txt --out 新目录` 预览。输入和结果可一起省略。没有图片时选择合适的模板。有已确认的图片时，将 `--cover atlas` 换为 `--image 本地图片 --path 包内路径`，先确认该图片允许随包分发。
+
+把输出目录建在包外。请作者检查 `review.html` 的三种裁切和样例。将 `creation.json` 中的 showcase 合入版本声明，保留原有能力和关系。`cover.json` 若含 cover 则用于创建或更新作品，若含 path 与 sha256 则补上 workId、versionId 后用 `yaji_set_work_cover`。核对 sha256 与版本文件清单相符。封面会立即影响整件作品。不要将预览、原始输入或票据随包上传。

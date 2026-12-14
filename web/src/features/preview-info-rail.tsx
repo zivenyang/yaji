@@ -78,7 +78,7 @@ export function PreviewInfoRail({ work, version, language, t, likes, bookmarks, 
   return <aside className="flex min-h-0 min-w-0 flex-col overflow-hidden border-t bg-card max-lg:overflow-y-auto lg:border-t-0 lg:border-l">
     <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-5 pb-0 max-lg:shrink-0">
       <div className="flex items-start gap-3 pr-8">
-        <div className="size-16 shrink-0 overflow-hidden rounded-lg border bg-muted"><WorkCover kind={work.kind} cover={work.cover} src={work.coverUrl} title={work.title} className="size-full" /></div>
+        <div className="size-16 shrink-0 overflow-hidden rounded-lg border bg-muted"><WorkCover work={work} className="size-full" /></div>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
             <span className="inline-flex items-center gap-1 font-medium text-foreground/80">{workTypeLabel(t, work.kind, work.docSubtype)}</span>

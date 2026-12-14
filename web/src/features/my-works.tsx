@@ -155,7 +155,7 @@ function channelLabel(t: Translate, work: WorkCard): string {
 function MyWorkCard({ work, onChanged }: { work: WorkCard; onChanged: () => void }) {
   const { t } = useI18n()
   return <article className="art-tile">
-    <WorkCover kind={work.kind} cover={work.cover} src={work.coverUrl} title={work.title} className="tile-media" />
+    <WorkCover work={work} className="tile-media" />
     <Link to="/works/$workId" params={{ workId: work.id }} className="tile-open" state={state => ({ ...state, yajiFromFeed: true })}>
       <div className="tile-badges">
         {work.visibility === 'private' && <Badge>{t('visibility.private')}</Badge>}

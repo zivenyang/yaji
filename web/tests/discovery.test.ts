@@ -32,3 +32,8 @@ test('sequential browsing respects the current list and skips inaccessible entri
   assert.deepEqual(neighboringWorks(items, 'work-1'), [undefined,items[2].work])
   assert.equal(neighboringWorks(items, 'missing'), null)
 })
+
+test('automatically illustrated works can share the shelf even when the template key is title', () => {
+  const items = Array.from({ length: 8 }, (_, i) => entry(i, 'title', { title: `Work ${i}` }))
+  assert.equal(discoverySections(items).shelf.length, 7)
+})

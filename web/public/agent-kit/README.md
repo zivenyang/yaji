@@ -33,12 +33,14 @@ codex mcp login yaji --oauth-client-registration dcr --scopes 'yaji:read,yaji:so
 
 ## 可选的本地 Skill
 
-审阅 `yaji/` 后，将整个目录放入客户端的技能目录，如项目中的 `.claude/skills/yaji/` 或 `.agents/skills/yaji/`。保留 `SKILL.md` 和 `showcase.py` 的相对位置。跳过这一步仍可使用全部远程功能。
-
-在作品包以外生成本地预览需要 Python 3。输入与结果应事先脱敏，图片由作者提供。
+审阅 `yaji/` 后，把整个目录放入客户端的技能目录，如项目中的 `.claude/skills/yaji/` 或 `.agents/skills/yaji/`。本地预览需要 Python 3 和浏览器。请将输出目录建在作品包之外。
 
 ```sh
-python3 yaji/showcase.py --headline '从三条记录到一页周报' --before notes.txt --after weekly.txt --image cover.png --out review
+python3 yaji/showcase.py --title '城市漫步' --headline '沿着傍晚的灯光散步二十分钟' --cover city --before request.txt --after walk.txt --out review
 ```
 
-`--image` 可省略，`--before` 和 `--after` 可一起省略。输出目录需尚未存在。先检查 `review/review.html`。确认后将 `review/creation.json` 的 `showcase` 合入版本的 `creation`，保留既有来源和能力。图片只用于本地核对，正式封面需从包内另行选取。脚本不会上传、运行作品或自动识别敏感信息。
+打开 `review/review.html` 核对作品卡、宽屏主图和分享图的裁切。预览只展示构图，实际排版随设备和站内信息变化。`--before` 与 `--after` 可同时省略。脚本不联网、不执行作品，也不会替作者识别敏感内容。
+
+- `--cover` 可选 `atlas` 书刊、`city` 电车、`connector` 连接、`files` 文件夹、`letters` 纸飞机、`mapkit` 路线、`notes` 笔记、`ridge` 山野、`spectrum` 色卡、`tide` 海面。缺省的 `title` 结合标题和作品类型生成插图，预览时可指定 `--kind`。保持标题、类型和模板与站内一致。
+- 自定义图片可将 `--cover city` 换成 `--image cover.png --path images/cover.png`。路径须指向同一作品包内的已授权图片。支持 JPEG、PNG 和 GIF，最大 5 MiB，宽 128–4096 像素，高 80–4096 像素。只给 `--image` 时仅在本地预览图片，不生成封面设置参数。
+- 确认后，将 `creation.json` 中的 `showcase` 合入版本声明。`cover.json` 提供模板参数，或包内文件路径与 SHA-256。后者要与固定版本的文件清单逐项核对，再补上 `workId`、`versionId` 交给 `yaji_set_work_cover`。更换公开作品封面会立即影响读者看到的所有版本。

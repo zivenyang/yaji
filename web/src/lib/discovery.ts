@@ -9,8 +9,10 @@ export function discoverySections(items: FeedItem[]) {
   const rest = items.filter(item => !highlights.includes(item))
   const covers = new Set<string>()
   const shelf = rest.length > 6 ? rest.filter(({work}) => {
-    if (work.state !== 'active' || !work.defaultVersionId || !work.cover || covers.has(work.cover)) return false
-    covers.add(work.cover)
+    if (work.state !== 'active' || !work.defaultVersionId || !work.cover) return false
+    const family = work.cover === 'title' ? `${work.kind}:${work.title}` : work.cover
+    if (covers.has(family)) return false
+    covers.add(family)
     return true
   }).slice(0, 7) : []
   if (shelf.length < 3) shelf.length = 0

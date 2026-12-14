@@ -325,3 +325,10 @@ html.dark { color-scheme: dark; }
   .site-search:focus-within { flex:1 }
   .site-search:focus-within input { font-size:1rem }
 }
+/* Keep long examples readable when the stage is shorter than the paper. */
+.work-stage .creation-example { overflow:auto; align-items:safe center }
+.work-stage .creation-page { max-height:100%; overflow:auto; scrollbar-width:thin }
+.hero-sample .creation-page { min-width:0 }
+@media (min-width:70.01rem) {
+  .hero-choices button { width:clamp(3.25rem,5.35vw,6.1rem) }
+}

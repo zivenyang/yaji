@@ -27,7 +27,7 @@ import (
 
 var coverTemplates = map[string]bool{
 	"atlas": true, "city": true, "connector": true, "letters": true, "mapkit": true,
-	"notes": true, "ridge": true, "spectrum": true, "tide": true,
+	"files": true, "notes": true, "ridge": true, "spectrum": true, "tide": true,
 }
 
 func validCoverKey(key string) bool {
@@ -184,7 +184,7 @@ func (s *Server) handleSetCover(w http.ResponseWriter, r *http.Request) {
 
 // Keep image bytes off the model context. Only read a file the owner may use
 // from the same work; the regular cover action validates, authorizes and audits.
-func (s *Server) setCoverFromVersion(r *http.Request, a *auth.Actor, workID, versionID, path string) (int, map[string]any, *mcp.ToolError) {
+func (s *Server) setCoverFromVersion(r *http.Request, a *auth.Actor, workID, versionID, path, reviewedSHA string) (int, map[string]any, *mcp.ToolError) {
 	w, v, err := s.readCreation(r.Context(), a, workID, versionID)
 	if err != nil {
 		return 0, nil, toolErr("not_found", "作品版本不可见", nil)
@@ -192,9 +192,16 @@ func (s *Server) setCoverFromVersion(r *http.Request, a *auth.Actor, workID, ver
 	if a.User.ID != w.OwnerID || !access.WriteWork(access.FromActor(a), w, workstate.ActionEditWork).Allowed || (v.Status != workstate.VersionPublished && v.Status != workstate.VersionReady) {
 		return 0, nil, toolErr("forbidden", "只能从自己可编辑作品的正常版本选择封面", nil)
 	}
+	expected, valid := normalizeSHA256(reviewedSHA)
+	if !valid {
+		return 0, nil, badToolArgs("请提供已确认封面文件的 SHA-256")
+	}
 	for _, f := range v.Files {
 		if f.Path != path {
 			continue
+		}
+		if f.SHA256 != expected {
+			return 409, nil, toolErr("conflict", "封面与已确认的图片不一致，未修改作品", []string{"核对固定版本、包内路径和图片内容，重新确认后再设置"})
 		}
 		if f.Size > 5<<20 {
 			return 0, nil, badToolArgs("封面图片不能超过 5 MiB")
@@ -202,6 +209,10 @@ func (s *Server) setCoverFromVersion(r *http.Request, a *auth.Actor, workID, ver
 		data, err := s.readVersionFileBlob(r.Context(), f)
 		if err != nil {
 			return 0, nil, toolErr("internal", "读取封面图片失败", nil)
+		}
+		sum := sha256.Sum256(data)
+		if int64(len(data)) != f.Size || "sha256:"+hex.EncodeToString(sum[:]) != expected {
+			return 0, nil, toolErr("internal", "封面文件与版本清单不一致", nil)
 		}
 		var buf bytes.Buffer
 		form := multipart.NewWriter(&buf)

@@ -2,8 +2,10 @@ package api_test
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/png"
 	"strings"
@@ -147,6 +149,18 @@ func TestVersionCoverFromAgent(t *testing.T) {
 	}
 	id := mcpObject(t, res)["version"].(map[string]any)["id"]
 	args := map[string]any{"workId": work, "versionId": id, "path": "poster.png"}
+	for _, invalid := range []string{"", "not-a-sha", strings.Repeat("0", 64)} {
+		if invalid != "" {
+			args["sha256"] = invalid
+		}
+		if bad, _ := mcpCallTool(t, e.origin, token, "yaji_set_work_cover", args, ""); !bad {
+			t.Fatal("accepted incorrect digest", invalid)
+		}
+	}
+	if status, _, _ := owner.do("GET", "/api/works/"+work+"/cover", nil, "", nil); status != 404 {
+		t.Fatal("cover changed after failed validation", status)
+	}
+	args["sha256"] = fmt.Sprintf("sha256:%x", sha256.Sum256(buf.Bytes()))
 	if bad, _ := mcpCallTool(t, e.origin, login(other), "yaji_set_work_cover", args, ""); !bad {
 		t.Fatal("unauthorized change")
 	}

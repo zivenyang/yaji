@@ -668,7 +668,7 @@ func sampleWorks(u map[string]model.User, now time.Time) []seedWork {
 			ID: ids.Stable("wk", "cityindex"), Owner: linjian, OwnerName: "linjian", Title: "城市索引", Slug: "city-index", Kind: "doc", DocSubtype: "collection",
 			Summary: "按步行时间组织城市观察的多文档集。",
 			Tags:    []string{"阅读", "城市"}, AllowFork: false, Featured: false,
-			Cover: "city", Environment: "offline", Network: "只读", Visibility: "public",
+			Cover: "mapkit", Environment: "offline", Network: "只读", Visibility: "public",
 			Versions: []seedVersion{
 				{Semver: "v1.0.0", Notes: "初版文档集。", Creation: creation.Declaration{Relations: []creation.Relation{{Kind: creation.CreatedWith, VersionID: seedVersionID(ids.Stable("wk", "titlehelper"), "v1.0.0")}}}, Files: cityDocs, PublishedAt: base.Add(4 * 24 * time.Hour), License: licenseUnspecified, LicenseSource: "default"},
 			},
@@ -679,7 +679,9 @@ func sampleWorks(u map[string]model.User, now time.Time) []seedWork {
 			Tags:    []string{"写作", "提示词"}, AllowFork: false, Featured: false,
 			Cover: "letters", Environment: "client", Network: "本地工作区", Visibility: "public",
 			Versions: []seedVersion{
-				{Semver: "v1.0.0", Notes: "提示词初版。", Creation: creation.Declaration{Profile: creation.Profile{Capability: &creation.Capability{Task: "给工作记录拟标题", Input: "工作记录", Output: "短标题", Usage: "读取 prompt.md，在本地对用户指定的材料试用。"}}}, Filename: "prompt.md", Raw: []byte(prompt), PublishedAt: base.Add(6 * 24 * time.Hour), License: licenseUnspecified, LicenseSource: "default"},
+				{Semver: "v1.0.0", Notes: "提示词初版。", Creation: creation.Declaration{Profile: creation.Profile{
+					Showcase:   &creation.Showcase{Headline: "给一段工作记录拟两个短标题", Before: "这周把图书馆的借阅机搬到了南门。读者在闭馆后也可以还书了。", After: "南门新增夜间还书点\n备选　闭馆后也能还书了"},
+					Capability: &creation.Capability{Task: "给工作记录拟标题", Input: "工作记录", Output: "短标题", Usage: "读取 prompt.md，在本地对用户指定的材料试用。"}}}, Filename: "prompt.md", Raw: []byte(prompt), PublishedAt: base.Add(6 * 24 * time.Hour), License: licenseUnspecified, LicenseSource: "default"},
 			},
 		},
 		{
@@ -711,11 +713,14 @@ func sampleWorks(u map[string]model.User, now time.Time) []seedWork {
 		},
 		{
 			ID: ids.Stable("wk", "citywalk"), Owner: linjian, OwnerName: "linjian", Title: "城市漫步", Slug: "cheng-shi-man-bu", Kind: "prompt",
-			Summary: "中文标题拼音 slug 样例：城市漫步。",
+			Summary: "用二十分钟走过三个街角，沿途观察光线、声音和人。",
 			Tags:    []string{"城市", "提示词"}, AllowFork: false, Featured: false,
 			Cover: "city", Environment: "client", Network: "本地工作区", Visibility: "public",
 			Versions: []seedVersion{
-				{Semver: "v1.0.0", Notes: "首版。", Filename: "prompt.md", Raw: []byte(walkPrompt), PublishedAt: base.Add(11 * 24 * time.Hour), License: licenseUnspecified, LicenseSource: "default"},
+				{Semver: "v1.0.0", Notes: "首版。", Creation: creation.Declaration{Profile: creation.Profile{
+					Capability: &creation.Capability{Task: "设计一条步行观察路线", Input: "街区和想观察的主题", Output: "一份包含三站的 20 分钟观察计划", Usage: "按 prompt.md 处理用户提供的地点，先核实路线与开放条件。"},
+					Showcase:   &creation.Showcase{Headline: "沿着傍晚的灯光散步二十分钟", Before: "想在河边的老街散散步。附近有一家书店、一座石桥和一个电车站。", After: "前 5 分钟　书店橱窗，找第一盏亮起的灯。\n接着 8 分钟　沿河走到石桥，观察水里的倒影。\n最后 7 分钟　在电车站看车窗里的街景。"},
+				}}, Filename: "prompt.md", Raw: []byte(walkPrompt), PublishedAt: base.Add(11 * 24 * time.Hour), License: licenseUnspecified, LicenseSource: "default"},
 			},
 		},
 		{
@@ -731,7 +736,7 @@ func sampleWorks(u map[string]model.User, now time.Time) []seedWork {
 			ID: ids.Stable("wk", "legalmit"), Owner: linjian, OwnerName: "linjian", Title: "协议样例 MIT", Slug: "legal-mit", Kind: "prompt",
 			Summary: "从 LICENSE 自动发现 MIT 的样例。",
 			Tags:    []string{"法务"}, AllowFork: false, Featured: false,
-			Cover: "letters", Environment: "client", Network: "本地工作区", Visibility: "public",
+			Cover: "notes", Environment: "client", Network: "本地工作区", Visibility: "public",
 			Versions: []seedVersion{
 				{Semver: "v1.0.0", Notes: "MIT 样例。", Files: []artifacts.SourceFile{{Path: "prompt.md", Data: []byte(prompt)}, {Path: "LICENSE", Data: []byte(mitLicense)}}, PublishedAt: base.Add(13 * 24 * time.Hour), License: licenseMIT, LicenseSource: "detected", Copyright: copyrightLinjian, LegalDetection: detectMIT},
 			},
@@ -740,7 +745,7 @@ func sampleWorks(u map[string]model.User, now time.Time) []seedWork {
 			ID: ids.Stable("wk", "legalconflict"), Owner: linjian, OwnerName: "linjian", Title: "协议冲突样例", Slug: "legal-conflict", Kind: "prompt",
 			Summary: "清单声明 MIT、LICENSE 为 Apache-2.0；作者手动选择 Apache-2.0 为准，原始文件保留。",
 			Tags:    []string{"法务", "冲突"}, AllowFork: false, Featured: false,
-			Cover: "letters", Environment: "client", Network: "本地工作区", Visibility: "public",
+			Cover: "files", Environment: "client", Network: "本地工作区", Visibility: "public",
 			Versions: []seedVersion{
 				{Semver: "v1.0.0", Notes: "冲突选择样例。", Files: []artifacts.SourceFile{
 					{Path: "prompt.md", Data: []byte(prompt)},
@@ -754,7 +759,7 @@ func sampleWorks(u map[string]model.User, now time.Time) []seedWork {
 			ID: ids.Stable("wk", "archivedsample"), Owner: linjian, OwnerName: "linjian", Title: "归档样例", Slug: "archived-sample", Kind: "doc",
 			Summary: "已归档作品：公开可读、只读，发版/编辑停止。",
 			Tags:    []string{"归档"}, AllowFork: true, Featured: false,
-			Cover: "city", Environment: "offline", Network: "只读", Visibility: "public", ArchivedAt: &archivedAt,
+			Cover: "tide", Environment: "offline", Network: "只读", Visibility: "public", ArchivedAt: &archivedAt,
 			Versions: []seedVersion{
 				{Semver: "v1.0.0", Notes: "归档前最后一版。", Filename: "README.md", Raw: []byte(cityDocs[0].Data), PublishedAt: base.Add(15 * 24 * time.Hour), License: licenseUnspecified, LicenseSource: "default"},
 			},
@@ -785,7 +790,7 @@ func sampleWorks(u map[string]model.User, now time.Time) []seedWork {
 			ID: ids.Stable("wk", "noversion"), Owner: linjian, OwnerName: "linjian", Title: "暂无可用版本样例", Slug: "no-version", Kind: "doc",
 			Summary: "公开作品但所有版本已撤回：可被发现，不提供安装。",
 			Tags:    []string{"空状态"}, AllowFork: false, Featured: false,
-			Cover: "city", Environment: "offline", Network: "只读", Visibility: "public",
+			Cover: "atlas", Environment: "offline", Network: "只读", Visibility: "public",
 			Versions: []seedVersion{
 				{Semver: "v1.0.0", Notes: "已撤回版本。", Filename: "README.md", Raw: []byte("# 已撤回\n"), PublishedAt: base.Add(18 * 24 * time.Hour), Status: workstate.VersionWithdrawn, License: licenseUnspecified, LicenseSource: "default"},
 			},

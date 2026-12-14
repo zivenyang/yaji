@@ -29,3 +29,10 @@ func TestCoverURLFor(t *testing.T) {
 		t.Fatalf("上传封面 URL=%q", got)
 	}
 }
+
+func TestPendingCoverFollowsClassifiedType(t *testing.T) {
+	cover, _, _ := defaultWorkDesign("")
+	if cover != "title" || !validCoverKey("files") {
+		t.Fatal("pending works and file bundles need valid cover templates")
+	}
+}

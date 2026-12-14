@@ -923,8 +923,12 @@ func defaultWorkDesign(kind string) (cover, environment, network string) {
 		return "connector", "client", "按声明连接"
 	case "plugin":
 		return "spectrum", "client", "按声明安装"
-	default:
+	case "skill":
 		return "notes", "client", "本地工作区"
+	default:
+		// A work created before its first upload has no type yet. Resolve the
+		// illustration from its title and actual type when displayed.
+		return "title", "client", "本地工作区"
 	}
 }
 

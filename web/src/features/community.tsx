@@ -104,7 +104,7 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
   const clearFilters = () => updateSearch(isSaved ? { view: 'saved' } : isFollowing ? { view: 'following' } : {})
 
   return <FeedSequence sequence={{ key: feed.cacheKey, viewer: user?.id ?? null, home: isHome }}><section aria-labelledby="browse-heading" className="flex min-w-0 flex-col gap-2 sm:gap-3">
-    {highlights.length > 0 && <Spotlight works={highlights.map(item => item.work)} alternatives={shelf.slice(0, 3).map(item => item.work)} onOpen={feed.rememberPosition} />}
+    {highlights.length > 0 && <Spotlight works={highlights.map(item => item.work)} alternatives={shelf.slice(0, 4).map(item => item.work)} onOpen={feed.rememberPosition} />}
     {shelf.length > 0 && <WorkShelf items={shelf} onOpen={feed.rememberPosition} />}
     {isHome && <GalleryStrip key={user?.id ?? 'guest'} />}
     <header className="flex min-w-0 flex-wrap items-center gap-3 py-1">
@@ -641,7 +641,7 @@ export function FeedCard({ item, eager, onOpen }: { item: FeedItem; eager: boole
       ? { label: t('common.archived'), variant: 'outline' as const }
       : bookmark?.readable ? { label: t('browse.saved.workLevel'), variant: 'secondary' as const } : null
   return <article data-feed-card className="art-tile">
-    <WorkCover kind={work.kind} cover={work.cover} src={work.coverUrl} title={work.title} eager={eager} className="tile-media" />
+    <WorkCover work={work} eager={eager} className="tile-media" />
     <Link id={`feed-work-${work.id}`} to="/works/$workId" params={{ workId: work.id }} search={versionSearch}
       state={linkState} onClick={onOpen}
       aria-label={unavailableKey ? t('browse.viewWorkUnavailable', { title: work.title, reason: t(unavailableKey) }) : t('browse.viewWork', { title: work.title })}
