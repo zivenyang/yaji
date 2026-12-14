@@ -2,7 +2,7 @@
 // inline boot script in index.html so the first paint never flashes a light
 // page before React mounts.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { applyTheme, nextTheme, prefersDarkScheme, resolveTheme, themeStorageKey, type Theme } from './theme'
+import { applyTheme, nextTheme, resolveTheme, themeStorageKey, type Theme } from './theme'
 import { readLocalStorage, writeLocalStorage } from './storage'
 
 type ThemeContextValue = {
@@ -14,9 +14,7 @@ type ThemeContextValue = {
 const ThemeContext = createContext<ThemeContextValue | null>(null)
 
 function initialTheme(): Theme {
-  if (typeof window === 'undefined') return 'light'
-  const systemDark = prefersDarkScheme(query => window.matchMedia(query))
-  return resolveTheme(readLocalStorage(themeStorageKey), systemDark)
+  return resolveTheme(readLocalStorage(themeStorageKey))
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -34,17 +32,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     if (typeof document === 'undefined') return
     applyTheme(theme, document.documentElement)
   }, [theme])
-
-  // Follow OS changes only while the user has not chosen an explicit theme.
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
-    const media = window.matchMedia('(prefers-color-scheme: dark)')
-    const handleChange = (event: MediaQueryListEvent) => {
-      if (readLocalStorage(themeStorageKey) === null) setThemeState(event.matches ? 'dark' : 'light')
-    }
-    media.addEventListener?.('change', handleChange)
-    return () => media.removeEventListener?.('change', handleChange)
-  }, [])
 
   const value = useMemo<ThemeContextValue>(() => ({ theme, setTheme, toggleTheme }), [theme, setTheme, toggleTheme])
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>

@@ -1,16 +1,15 @@
 import { GalleryLink } from './gallery'
 import { Link } from '@tanstack/react-router'
-import { ArrowUpRight, ChartNoAxesColumn } from 'lucide-react'
+import { ArrowUpRight, ChartNoAxesColumn, Ellipsis } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { ActionStatus, ErrorBlock, LoadingBlock } from '@/components/async-state'
 import { LoginRequired } from './auth-dialog'
 import { NoResults, PageHeading } from '@/components/review-ui'
 import { WorkCover } from '@/components/work-cover'
-import { WorkTagBadges } from '@/components/work-tags'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { api } from '@/lib/api'
 import { ownPendingApprovals, showsApprovalQueue } from '@/lib/approval-visibility'
@@ -20,7 +19,6 @@ import type { Translate } from '@/lib/i18n'
 import { useI18n } from '@/lib/i18n-context'
 import { approvalStatusText, displayDateTime, issueStateReasonText, issueStateText, reportCategoryText, reportStatusText, workTypeLabel } from '@/lib/labels'
 import { useAction, useApiQuery } from '@/lib/use-api'
-import { cn } from '@/lib/utils'
 import { MaintainAction } from './creation'
 
 export function MyWorksPage() {
@@ -55,26 +53,30 @@ function MyWorks({ user }: { user: User }) {
   const submittedCount = authoredItems.length + reportItems.length
   useEffect(() => { if (showArchived && archivedWorks.length === 0) setShowArchived(false) }, [showArchived, archivedWorks.length])
 
-  return <div className="grid gap-5">
+  return <div className="mx-auto grid max-w-[95rem] gap-6">
     <header className="flex flex-wrap items-end justify-between gap-3">
       <h1 className="text-2xl font-semibold tracking-tight">{t('studio.title')}</h1>
       <div className="flex flex-wrap items-center gap-2">
         <Button asChild variant="ghost"><Link to="/users/$userId" params={{ userId: user.id }}>{t('creation.profile')}<ArrowUpRight aria-hidden="true" /></Link></Button>
-        <Button asChild variant="outline"><Link to="/studio/analytics" search={{}}><ChartNoAxesColumn data-icon="inline-start" aria-hidden="true" />{t('analytics.enter')}</Link></Button>
+        <Button asChild variant="secondary" className="rounded-full"><Link to="/studio/analytics" search={{}}><ChartNoAxesColumn data-icon="inline-start" aria-hidden="true" />{t('analytics.enter')}</Link></Button>
       </div>
     </header>
 
-    {worksQuery.data?.pick && <section className="grid gap-2"><h2 className="text-lg font-semibold">{t('gallery.representative')}</h2><GalleryLink item={worksQuery.data.pick} /></section>}
-    {!!worksQuery.data?.thanks && <p className="text-sm font-medium text-[var(--yaji-signature)]">{t('gallery.received', { count: worksQuery.data.thanks })}</p>}
-    {!!credits.length && <section aria-label={t('creation.examples')} className="grid gap-3 rounded-xl border bg-[var(--yaji-signature)]/5 p-4 sm:p-5">
-      <h2 className="font-semibold text-[var(--yaji-signature)]">{t('creation.recent')}</h2>
-      {credits.map(({source, result}) => <div key={result.workId} className="flex flex-wrap items-center gap-x-1.5 gap-y-2 text-sm wrap-anywhere">
-        <span>{t('creation.credit', { author: result.author })}</span>
-        <Link className="font-medium hover:underline" to="/works/$workId" params={{ workId: source.workId }} search={{ version: source.versionId }}>{source.title}</Link>
-        <ArrowUpRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <Link className="font-semibold text-[var(--yaji-signature)] underline decoration-current/40 underline-offset-4" to="/works/$workId" params={{ workId: result.workId }} search={{ version: result.versionId }}>{result.title}</Link>
-      </div>)}
-    </section>}
+    {(worksQuery.data?.pick || !!worksQuery.data?.thanks || !!credits.length) && <div className="grid gap-5 md:grid-cols-2">
+      {worksQuery.data?.pick && <section className="grid min-w-0 gap-3"><h2 className="text-base font-semibold">{t('gallery.representative')}</h2><GalleryLink item={worksQuery.data.pick} /></section>}
+      {(!!worksQuery.data?.thanks || !!credits.length) && <section className="grid min-w-0 content-start gap-3">
+        <h2 className="font-semibold">{t('creation.recent')}</h2>
+        <div className="grid min-h-20 content-center gap-2 rounded-xl bg-card px-4 py-3 text-sm">
+          {!!worksQuery.data?.thanks && <p className="text-[var(--focus-color)]">{t('gallery.received', { count: worksQuery.data.thanks })}</p>}
+          {credits.map(({source, result}) => <div key={result.workId} className="flex flex-wrap items-center gap-1.5 wrap-anywhere">
+            <span className="text-muted-foreground">{t('creation.credit', { author: result.author })}</span>
+            <Link className="font-medium hover:underline" to="/works/$workId" params={{ workId: source.workId }} search={{ version: source.versionId }}>{source.title}</Link>
+            <ArrowUpRight className="size-3.5" aria-hidden="true" />
+            <Link className="font-medium hover:underline" to="/works/$workId" params={{ workId: result.workId }} search={{ version: result.versionId }}>{result.title}</Link>
+          </div>)}
+        </div>
+      </section>}
+    </div>}
 
     {showsApprovalQueue(instance.publishReview) ? <OwnPendingApprovals userId={user.id} /> : null}
 
@@ -91,14 +93,8 @@ function MyWorks({ user }: { user: User }) {
         </div> : null}
         {worksQuery.loading ? <LoadingBlock label={t('studio.works.loading')} />
           : worksQuery.error ? <ErrorBlock error={worksQuery.error} title={t('studio.works.failed')} onRetry={worksQuery.reload} />
-            : displayedWorks.length ? <ul className="grid grid-cols-1 items-stretch gap-3 min-[20rem]:grid-cols-2 lg:gap-4 xl:grid-cols-3">
-              {displayedWorks.map(work => <li key={work.id} className="flex min-w-0 flex-col gap-1">
-                <MyWorkCard work={work} />
-                <div className="flex flex-wrap items-center gap-1">
-                  <MaintainAction work={work} />
-                  {work.visibility === 'public' && work.capabilities.canEdit && <PrivateAction work={work} onChanged={worksQuery.reload} />}
-                </div>
-              </li>)}
+            : displayedWorks.length ? <ul className="art-grid">
+              {displayedWorks.map(work => <li key={work.id}><MyWorkCard work={work} onChanged={worksQuery.reload} /></li>)}
             </ul>
               : <NoResults title={showArchived ? t('studio.works.emptyArchivedTitle') : archivedWorks.length ? t('studio.works.emptyActiveTitle') : t('studio.works.emptyTitle')} detail={showArchived ? t('studio.works.emptyArchivedDetail') : archivedWorks.length ? t('studio.works.emptyActiveDetail') : t('studio.works.emptyDetail')} />}
       </TabsContent>
@@ -156,25 +152,28 @@ function channelLabel(t: Translate, work: WorkCard): string {
   return t('studio.work.channel.none')
 }
 
-function MyWorkCard({ work }: { work: WorkCard }) {
+function MyWorkCard({ work, onChanged }: { work: WorkCard; onChanged: () => void }) {
   const { t } = useI18n()
-  const visibility = work.visibility === 'public' ? t('visibility.public') : t('visibility.private')
-  return <Link to="/works/$workId" params={{ workId: work.id }} className="group block h-full min-w-0 overflow-hidden rounded-xl border bg-card transition-colors hover:border-foreground/25 focus-visible:outline-2 focus-visible:outline-ring">
-    <div className="relative">
-      <WorkCover kind={work.kind} cover={work.cover} src={work.coverUrl} title={work.title} />
-      <Badge variant={work.visibility === 'public' ? 'secondary' : 'outline'} className="absolute top-2 left-2 bg-background/90 shadow-sm">{visibility}</Badge>
-      {work.state !== 'active' ? <Badge variant={work.state === 'taken_down' ? 'destructive' : 'outline'} className={cn('absolute top-2 right-2 shadow-sm', work.state === 'taken_down' ? 'bg-destructive text-white' : 'bg-background/90')}>{work.state === 'taken_down' ? t('common.takenDown') : t('studio.archived')}</Badge> : null}
-      {work.draftVersionCount > 0 ? <Badge variant="outline" className="absolute bottom-2 left-2 border-amber-500/40 bg-background/90 text-amber-700 shadow-sm dark:text-amber-300">{t('studio.work.draftCount', { count: work.draftVersionCount })}</Badge> : null}
-    </div>
-    <div className="flex min-w-0 flex-col gap-2 p-3">
-      <h2 className="line-clamp-2 text-[15px] leading-5 font-semibold tracking-tight wrap-break-word">{work.showcase?.headline || work.title}</h2>
-      <p className="text-xs text-muted-foreground">{workTypeLabel(t, work.kind, work.docSubtype)} · {channelLabel(t, work)}</p>
-      {work.tags.length ? <WorkTagBadges tags={work.tags} limit={2} variant="secondary" compact /> : null}
-      <div className="mt-auto flex items-center justify-between gap-2 pt-1 text-xs text-muted-foreground">
-        <span>{t('creation.permalink')}</span><ArrowUpRight className="size-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden="true" />
+  return <article className="art-tile">
+    <WorkCover kind={work.kind} cover={work.cover} src={work.coverUrl} title={work.title} className="tile-media" />
+    <Link to="/works/$workId" params={{ workId: work.id }} className="tile-open" state={state => ({ ...state, yajiFromFeed: true })}>
+      <div className="tile-badges">
+        {work.visibility === 'private' && <Badge>{t('visibility.private')}</Badge>}
+        {work.state !== 'active' && <Badge>{work.state === 'taken_down' ? t('common.takenDown') : t('studio.archived')}</Badge>}
+        {work.draftVersionCount > 0 && <Badge>{t('studio.work.draftCount', { count: work.draftVersionCount })}</Badge>}
       </div>
-    </div>
-  </Link>
+      <h3>{work.title}</h3>
+    </Link>
+    <div className="tile-meta"><span>{workTypeLabel(t, work.kind, work.docSubtype)} · {channelLabel(t, work)}</span></div>
+    <Dialog>
+      <DialogTrigger asChild><button type="button" className="quick-view opacity-100!" aria-label={`${t('detail.action.more')} · ${work.title}`}><Ellipsis className="size-4" /></button></DialogTrigger>
+      <DialogContent className="grid-cols-1 sm:max-w-sm">
+        <DialogHeader><DialogTitle className="wrap-anywhere">{work.title}</DialogTitle><DialogDescription>{t(work.visibility === 'public' ? 'visibility.public' : 'visibility.private')}</DialogDescription></DialogHeader>
+        <MaintainAction work={work} />
+        {work.visibility === 'public' && work.capabilities.canEdit && <PrivateAction work={work} onChanged={onChanged} />}
+      </DialogContent>
+    </Dialog>
+  </article>
 }
 
 function PrivateAction({ work, onChanged }: { work: WorkCard; onChanged: () => void }) {

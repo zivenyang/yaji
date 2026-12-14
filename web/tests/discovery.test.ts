@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { discoverySections, neighboringWorks } from '../src/lib/discovery.ts'
+import type { FeedItem } from '../src/lib/saved-feed.ts'
+
+function entry(id: number, cover = String(id), extra = {}): FeedItem {
+  return { work: { id: `work-${id}`, defaultVersionId: `v-${id}`, state: 'active', cover, ...extra }, bookmark: null } as FeedItem
+}
+
+test('the feature pair puts the interactive work first and never drops a card', () => {
+  const lead = entry(1,'landscape',{ featured:true, showcase:{ headline:'A' } })
+  const sample = entry(2,'notes',{ featured:true, showcase:{ headline:'B', after:'sample' } })
+  const items = [sample,lead,entry(3,'x'),entry(4,'x'),entry(5,'y',{state:'archived'}),entry(6,'z',{defaultVersionId:null}),entry(7),entry(8),entry(9)]
+  const { highlights, shelf, remaining } = discoverySections(items)
+  assert.deepEqual(highlights, [lead,sample])
+  assert.deepEqual(shelf, [items[2],items[6],items[7],items[8]])
+  assert.deepEqual(remaining, items.slice(3,6))
+  assert.deepEqual(new Set([...highlights,...shelf,...remaining]), new Set(items))
+})
+
+test('small or repetitive catalogues keep the grid, including works without a default version', () => {
+  const items = Array.from({ length: 8 }, (_, i) => entry(i, 'shared'))
+  for (const group of [items, items.slice(0, 2), []]) {
+    assert.deepEqual(discoverySections(group), { highlights: [], shelf: [], remaining: group })
+  }
+})
+
+test('sequential browsing respects the current list and skips inaccessible entries', () => {
+  const items = [entry(1),entry(2,'cover',{defaultVersionId:null}),entry(3),entry(4),entry(5)]
+  items[3].bookmark = { readable: false } as FeedItem['bookmark']
+  assert.deepEqual(neighboringWorks(items, 'work-3'), [items[0].work,items[4].work])
+  assert.deepEqual(neighboringWorks(items, 'work-1'), [undefined,items[2].work])
+  assert.equal(neighboringWorks(items, 'missing'), null)
+})

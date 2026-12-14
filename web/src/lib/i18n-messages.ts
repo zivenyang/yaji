@@ -3,6 +3,17 @@
 // TypeScript build. The runtime still falls back to Chinese for partial
 // catalogs (see translateWith in i18n.ts), which the unit tests exercise.
 export const zhCN = {
+  'exhibit.explore': '发现好作品',
+  'exhibit.prevWork': '上一件作品',
+  'exhibit.nextWork': '下一件作品',
+  'exhibit.previous': '上一组作品',
+  'exhibit.next': '下一组作品',
+  'exhibit.about': '关于作品',
+  'exhibit.discuss': '反馈与讨论',
+  'exhibit.technical': '版本、文件与使用条件',
+  'exhibit.empty': '还没有公开反馈',
+  'exhibit.feedback': '去提反馈',
+  'exhibit.search': '搜索作品或作者',
   'gallery.download': '保存分享卡片',
   'gallery.themes': '主题雅集',
   'gallery.all': '返回主题',
@@ -1560,6 +1571,17 @@ export const zhCN = {
 export type MessageKey = keyof typeof zhCN
 
 export const enUS = {
+  'exhibit.explore': 'Explore works',
+  'exhibit.prevWork': 'Previous work',
+  'exhibit.nextWork': 'Next work',
+  'exhibit.previous': 'Previous works',
+  'exhibit.next': 'Next works',
+  'exhibit.about': 'About this work',
+  'exhibit.discuss': 'Discussion',
+  'exhibit.technical': 'Versions, files and terms',
+  'exhibit.empty': 'No public feedback yet',
+  'exhibit.feedback': 'Give feedback',
+  'exhibit.search': 'Search works or creators',
   'gallery.download': 'Download share card',
   'gallery.themes': 'Collections',
   'gallery.all': 'All themes',

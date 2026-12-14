@@ -7,7 +7,6 @@ import { NoResults } from '@/components/review-ui'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api, toApiError, type ApiError } from '@/lib/api'
 import type { UserProfile, WorkCard } from '@/lib/api-types'
@@ -19,7 +18,7 @@ import { useAction, useApiQuery } from '@/lib/use-api'
 import { FeedCard } from './community'
 
 const userRoute = getRouteApi('/users/$userId')
-const workGrid = 'grid grid-cols-1 items-stretch gap-3 [&>li]:min-w-0 min-[20rem]:grid-cols-2 sm:gap-3.5 lg:gap-4 md:grid-cols-3 min-[80rem]:grid-cols-4 min-[90rem]:grid-cols-5 min-[105rem]:grid-cols-6'
+const workGrid = 'art-grid'
 const pageSize = 24
 
 export function UserSpaceRoute() {
@@ -58,10 +57,10 @@ function UserSpacePage({ userId }: { userId: string }) {
   const joined = formatDate(person.createdAt, language, { dateStyle: 'medium' })
 
   return <PageFrame>
-    <Card className="overflow-hidden">
-      <CardContent className="grid gap-5 p-5 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-start sm:gap-6 sm:p-6">
-        <Avatar className="size-20 ring-1 ring-border shadow-sm sm:size-24">
-          <AvatarFallback className="bg-secondary text-2xl font-semibold text-secondary-foreground">{person.displayName.slice(0, 1)}</AvatarFallback>
+    <div className="flex flex-wrap items-center gap-6 pb-6 sm:gap-10">
+      <header className="grid min-w-0 grow grid-cols-[auto_minmax(0,1fr)] items-start gap-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-6">
+        <Avatar className="size-14 sm:size-24">
+          <AvatarFallback className="bg-[#cce5da] font-serif text-2xl font-semibold text-[#183f36]">{person.displayName.slice(0, 1)}</AvatarFallback>
         </Avatar>
         <div className="min-w-0">
           <h1 className="wrap-break-word text-2xl font-semibold tracking-tight sm:text-3xl">{person.displayName}</h1>
@@ -72,7 +71,7 @@ function UserSpacePage({ userId }: { userId: string }) {
           {joined ? <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"><CalendarDays className="size-3.5" aria-hidden="true" />{t('user.memberSince', { date: joined })}</p> : null}
           <ProfileStats person={person} />
         </div>
-        <div className="grid justify-items-start gap-2 sm:justify-items-end">
+        <div className="col-start-2 grid justify-items-start gap-2 sm:col-start-3 sm:justify-items-end">
           {person.isSelf
             ? <span className="text-sm text-muted-foreground">{t('user.self')}</span>
             : <Button type="button" variant={person.followedByMe ? 'secondary' : 'default'} aria-pressed={person.followedByMe} aria-label={person.followedByMe ? t('user.unfollowAria', { name: person.displayName }) : t('user.followAria', { name: person.displayName })} disabled={follow.pending} onClick={() => void toggleFollow()}>
@@ -81,10 +80,9 @@ function UserSpacePage({ userId }: { userId: string }) {
             </Button>}
           <ActionStatus message={follow.message} error={follow.error} className="max-w-52 text-xs" />
         </div>
-      </CardContent>
-    </Card>
-
-    {person.pick && <section className="grid gap-2"><h2 className="text-lg font-semibold">{t('gallery.representative')}</h2><GalleryLink item={person.pick} /></section>}
+      </header>
+      {person.pick && <section className="grid w-full min-w-0 gap-2 md:max-w-sm"><h2 className="text-sm font-semibold">{t('gallery.representative')}</h2><GalleryLink item={person.pick} /></section>}
+    </div>
     <section aria-labelledby="user-works-heading" className="grid gap-3">
       <header className="flex flex-wrap items-baseline justify-between gap-3">
         <h2 id="user-works-heading" className="text-lg font-semibold tracking-tight">{t('user.works.title')}</h2>
@@ -125,7 +123,7 @@ function ProfileStats({ person }: { person: UserProfile }) {
     { label: t('user.followers'), value: person.followers },
     { label: t('user.following'), value: person.following },
   ]
-  return <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-3">
+  return <dl className="mt-4 flex flex-wrap gap-x-5 gap-y-3">
     {stats.map(stat => <div key={stat.label}>
       <dt className="text-xs text-muted-foreground">{stat.label}</dt>
       <dd className="mt-0.5 text-lg font-semibold tabular-nums">{stat.value}</dd>

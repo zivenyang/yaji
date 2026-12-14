@@ -1,15 +1,15 @@
+import { FeedSequence, useFeedLinkState } from './work-sequence'
+import { discoverySections } from '@/lib/discovery'
 import { GalleryStrip } from './gallery'
 import { Spotlight } from './spotlight'
 import { Link } from '@tanstack/react-router'
-import { Archive, ArrowUpDown, Bookmark, ChevronDown, Download, Heart, Loader2, LockKeyhole, Play, SlidersHorizontal, Tags, X } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { Archive, ArrowUpDown, Bookmark, ChevronLeft, ChevronRight, Download, Heart, Loader2, LockKeyhole, Play, SlidersHorizontal, X } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ErrorBlock, LoadingBlock } from '@/components/async-state'
 import { NoResults } from '@/components/review-ui'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
@@ -17,16 +17,14 @@ import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHe
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { WorkCover } from '@/components/work-cover'
-import { WorkTagBadges } from '@/components/work-tags'
 import { api, toApiError, type ApiError } from '@/lib/api'
-import { canViewWorkInstalls, hasPrereleaseAhead, workVersionChannel } from '@/lib/api-mapping'
+import { canViewWorkInstalls, workVersionChannel } from '@/lib/api-mapping'
 import { localizeApiErrorMessage } from '@/lib/api-errors'
 import type { WorkEnvironment, WorkKind } from '@/lib/api-types'
 import { useAuth } from '@/lib/auth'
 import { toggleWorkTag, workEnvironments, workKinds, workTagKey } from '@/lib/domain'
 import { feedSnapshotKey, patchFeedScroll, readFeedSnapshot, shouldWriteFeedSnapshot, writeFeedSnapshot, type FeedSnapshot } from '@/lib/feed-snapshot'
 import { useI18n } from '@/lib/i18n-context'
-import { cn } from '@/lib/utils'
 import { useApiQuery } from '@/lib/use-api'
 import { workEnvironmentLabel, workKindLabel } from '@/lib/labels'
 import { discoveryFeedItems, feedCardVersionSearch, filterSavedFeedItems, savedFeedItems, savedUnavailableMessageKey, type FeedItem } from '@/lib/saved-feed'
@@ -59,7 +57,6 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
   const sentinel = useRef<HTMLDivElement>(null)
   const moreButton = useRef<HTMLButtonElement>(null)
   const focusAfterLoad = useRef<number | null>(null)
-  const kindScrollRef = useRef<HTMLDivElement>(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const taxonomy = usePublicTagOptions()
   const taxonomyOptions = useMemo(() => collectWorkTags(taxonomy.data?.items ?? []), [taxonomy.data])
@@ -95,29 +92,10 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
     }
   }, [feed.items.length])
 
-  useEffect(() => {
-    const container = kindScrollRef.current
-    if (!container) return
-    // Direct links and back navigation can put the selected kind outside the
-    // horizontal viewport on narrow screens. Scroll only this strip, never the
-    // page, so the active category is always visible.
-    const frame = window.requestAnimationFrame(() => {
-      const active = container.querySelector<HTMLElement>('[data-state="on"]')
-      if (!active) return
-      const viewport = container.getBoundingClientRect()
-      const selected = active.getBoundingClientRect()
-      if (selected.left < viewport.left) container.scrollLeft += selected.left - viewport.left - 8
-      else if (selected.right > viewport.right) container.scrollLeft += selected.right - viewport.right + 24
-    })
-    return () => window.cancelAnimationFrame(frame)
-  }, [search.kind, language])
-
   const heading = isSaved ? t('browse.heading.saved') : isFollowing ? t('browse.heading.following') : search.q ? t('browse.heading.search') : t('browse.heading.discover')
   const hasFilters = !!search.q || !!search.kind || !!search.env || !!search.sort || !!tags?.length || search.includeArchived === false
-  const hideArchived = search.includeArchived === false
-  const narrowFilterCount = (tags?.length ?? 0) + (search.env ? 1 : 0)
-  const highlights = isHome ? feed.items.filter(({ work }) => work.featured && work.showcase && work.defaultVersionId && work.state === 'active').slice(0, 2) : []
-  const remaining = highlights.length ? feed.items.filter(item => !highlights.includes(item)) : feed.items
+  const filterCount = (tags?.length ?? 0) + [search.env, search.kind, search.sort, search.includeArchived === false].filter(Boolean).length
+  const { highlights, shelf, remaining } = useMemo(() => isHome ? discoverySections(feed.items) : { highlights: [], shelf: [], remaining: feed.items }, [feed.items, isHome])
   const statusText = feedStatusText(feed, isSaved, isFollowing, user, t)
   const updateSearch = useCallback((next: BrowseSearch) => {
     onSearch(next)
@@ -125,14 +103,16 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
   }, [onSearch])
   const clearFilters = () => updateSearch(isSaved ? { view: 'saved' } : isFollowing ? { view: 'following' } : {})
 
-  return <section aria-labelledby="browse-heading" className="flex min-w-0 flex-col gap-2 sm:gap-3">
-    {highlights.length > 0 && <div aria-label={t('creation.spotlight')} className={cn('mb-3 grid min-w-0 gap-6 border-b pb-6 md:mb-5', highlights.length === 2 && 'md:grid-cols-[1.3fr_1fr]')}>
-      {highlights.map(({work}) => <Spotlight key={`${work.defaultVersionId}:${work.bookmarked}`} work={work} onOpen={feed.rememberPosition} />)}
-    </div>}
+  return <FeedSequence sequence={{ key: feed.cacheKey, viewer: user?.id ?? null, home: isHome }}><section aria-labelledby="browse-heading" className="flex min-w-0 flex-col gap-2 sm:gap-3">
+    {highlights.length > 0 && <Spotlight works={highlights.map(item => item.work)} alternatives={shelf.slice(0, 3).map(item => item.work)} onOpen={feed.rememberPosition} />}
+    {shelf.length > 0 && <WorkShelf items={shelf} onOpen={feed.rememberPosition} />}
     {isHome && <GalleryStrip key={user?.id ?? 'guest'} />}
-    <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-      <h1 id="browse-heading" className="text-2xl font-semibold tracking-tight">{highlights.length && remaining.length ? t('creation.more') : heading}</h1>
-      {statusText ? <p role="status" className="text-xs text-muted-foreground tabular-nums">{statusText}</p> : null}
+    <header className="flex min-w-0 flex-wrap items-center gap-3 py-1">
+      <h1 id="browse-heading" className="shelf-title">{isHome && shelf.length ? t('creation.more') : heading}</h1>
+      {!isHome && statusText && <span role="status" className="text-xs text-muted-foreground tabular-nums">{statusText}</span>}
+      {(!isSaved && !isFollowing || user) && <div className="ml-auto">
+        <FeedFilters open={filtersOpen} onOpenChange={setFiltersOpen} search={search} isSaved={isSaved} options={tagOptions} count={filterCount} hasFilters={hasFilters} onChange={updateSearch} onClear={clearFilters} />
+      </div>}
     </header>
 
     {isFollowing && user ? <FollowingRail /> : null}
@@ -142,50 +122,14 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
       : (isSaved || isFollowing) && !user
       ? <FeedLoginGate title={isSaved ? t('browse.savedLoginTitle') : t('browse.followingLoginTitle')} detail={isSaved ? t('browse.savedLoginDetail') : t('browse.followingLoginDetail')} onLogin={openLogin} goDiscover={<Button variant="outline" asChild><Link to="/" search={{}}>{t('browse.goDiscover')}</Link></Button>} />
       : <>
-        <div role="group" aria-label={t('browse.filterLabel')} className="flex min-w-0 flex-col gap-2 border-b py-1.5">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <div className="relative min-w-0 flex-1 xl:flex-none">
-              <div ref={kindScrollRef} className="overflow-x-auto overscroll-x-contain px-0.5 py-0.5 pr-6 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                <KindFilter value={search.kind} onChange={kind => updateSearch({ ...search, kind })} />
-              </div>
-              <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-background to-transparent xl:hidden" />
-            </div>
-            <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
-              <div className="hidden items-center gap-2 xl:flex">
-                <TagFilterMenu options={tagOptions} selected={tags} onChange={value => updateSearch({ ...search, tags: value })} />
-                <EnvironmentFilter value={search.env} onChange={env => updateSearch({ ...search, env })} />
-                <HideArchivedToggle hide={hideArchived} onChange={hide => updateSearch({ ...search, includeArchived: hide ? false : undefined })} />
-                <SortFilter value={search.sort} isSaved={isSaved} onChange={sort => updateSearch({ ...search, sort })} />
-              </div>
-              <MobileFilters
-                open={filtersOpen}
-                onOpenChange={setFiltersOpen}
-                search={search}
-                isSaved={isSaved}
-                options={tagOptions}
-                count={narrowFilterCount}
-                hasFilters={hasFilters}
-                onChange={updateSearch}
-                onClear={clearFilters}
-              />
-            </div>
-          </div>
-          <ActiveFilters
-            search={search}
-            tagOptions={tagOptions}
-            isSaved={isSaved}
-            onChange={updateSearch}
-            onClear={clearFilters}
-          />
-        </div>
-
+        <ActiveFilters search={search} tagOptions={tagOptions} isSaved={isSaved} onChange={updateSearch} onClear={clearFilters} />
         {feed.loading && !feed.items.length
           ? <FeedSkeleton />
           : feed.error && !feed.items.length
           ? <ErrorBlock error={feed.error} title={t('browse.loadFailed')} onRetry={feed.reload} />
           : feed.items.length
           ? <>
-            <ul className={cn("grid grid-cols-1 items-stretch gap-3 [&>li]:min-w-0 sm:gap-3.5 lg:gap-4 md:grid-cols-3 min-[80rem]:grid-cols-4 min-[90rem]:grid-cols-5 min-[105rem]:grid-cols-6", isSaved ? "min-[24rem]:grid-cols-2" : "min-[20rem]:grid-cols-2")}>
+            <ul className="art-grid">
               {remaining.map((item, index) => <li key={item.work.id}>
                 <FeedCard item={item} eager={index < 4} onOpen={feed.rememberPosition} />
               </li>)}
@@ -205,7 +149,7 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
           </>
           : <EmptyResults isSaved={isSaved} isFollowing={isFollowing} hasFilters={hasFilters} onClear={clearFilters} />}
       </>}
-  </section>
+  </section></FeedSequence>
 }
 
 function feedStatusText(feed: ReturnType<typeof useWorksFeed>, isSaved: boolean, isFollowing: boolean, user: ReturnType<typeof useAuth>['user'], t: ReturnType<typeof useI18n>['t']) {
@@ -224,52 +168,11 @@ function KindFilter({ value, onChange }: { value?: WorkKind; onChange: (kind?: W
     aria-label={t('browse.kindLabel')}
     value={value ?? 'all'}
     onValueChange={next => { if (next) onChange(next === 'all' ? undefined : next as WorkKind) }}
-    className="h-10 w-max gap-0 rounded-lg bg-muted p-1 xl:h-9"
+    className="flex w-full flex-wrap justify-start gap-2"
   >
-    <ToggleGroupItem value="all" className="h-8 rounded-md px-2.5 text-sm text-muted-foreground sm:px-3 xl:h-7 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm">{t('common.all')}</ToggleGroupItem>
-    {kinds.map(key => <ToggleGroupItem key={key} value={key} className="h-8 rounded-md px-2.5 text-sm text-muted-foreground sm:px-3 xl:h-7 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm">{workKindLabel(t, key)}</ToggleGroupItem>)}
+    <ToggleGroupItem value="all" className="h-8 rounded-md px-2.5 text-sm text-muted-foreground sm:px-3 xl:h-7 data-[state=on]:bg-foreground data-[state=on]:text-background data-[state=on]:shadow-sm">{t('common.all')}</ToggleGroupItem>
+    {kinds.map(key => <ToggleGroupItem key={key} value={key} className="h-8 rounded-md px-2.5 text-sm text-muted-foreground sm:px-3 xl:h-7 data-[state=on]:bg-foreground data-[state=on]:text-background data-[state=on]:shadow-sm">{workKindLabel(t, key)}</ToggleGroupItem>)}
   </ToggleGroup>
-}
-
-function TagFilterMenu({ options, selected, onChange }: { options: string[]; selected?: string[]; onChange: (tags?: string[]) => void }) {
-  const { t } = useI18n()
-  const count = selected?.length ?? 0
-  return <DropdownMenu>
-    <DropdownMenuTrigger asChild>
-      <Button type="button" size="sm" variant="outline" aria-label={count ? t('browse.tagFilterCount', { count }) : t('browse.tagFilter')}>
-        <Tags data-icon="inline-start" aria-hidden="true" />{t('browse.tagFilter')}
-        {count ? <Badge variant="secondary" className="ml-0.5 h-5 min-w-5 px-1.5 text-[11px] tabular-nums">{count}</Badge> : null}
-        <ChevronDown data-icon="inline-end" aria-hidden="true" />
-      </Button>
-    </DropdownMenuTrigger>
-    <DropdownMenuContent align="start" className="max-h-80 w-64 max-w-[calc(100vw-2rem)] overflow-y-auto">
-      <DropdownMenuGroup>
-        {options.length ? options.map(label => {
-          const key = workTagKey(label)
-          return <DropdownMenuCheckboxItem key={key} checked={selected?.includes(key) ?? false} onSelect={event => event.preventDefault()} onCheckedChange={() => onChange(toggleWorkTag(selected, key))}><span className="wrap-anywhere">{label}</span></DropdownMenuCheckboxItem>
-        }) : <DropdownMenuItem disabled>{t('browse.noPublicTags')}</DropdownMenuItem>}
-      </DropdownMenuGroup>
-      {selected?.length ? <><DropdownMenuSeparator /><DropdownMenuGroup><DropdownMenuItem onSelect={() => onChange(undefined)}>{t('browse.clearTags')}</DropdownMenuItem></DropdownMenuGroup></> : null}
-    </DropdownMenuContent>
-  </DropdownMenu>
-}
-
-function EnvironmentFilter({ value, onChange }: { value?: WorkEnvironment; onChange: (env?: WorkEnvironment) => void }) {
-  const { t } = useI18n()
-  return <Select value={value ?? 'all'} onValueChange={next => onChange(next === 'all' ? undefined : next as WorkEnvironment)}>
-    <SelectTrigger size="sm" aria-label={t('browse.envLabel')}><SlidersHorizontal aria-hidden="true" /><SelectValue /></SelectTrigger>
-    <SelectContent><SelectGroup>
-      <SelectItem value="all">{t('browse.envLabel')}</SelectItem>
-      {environments.map(key => <SelectItem key={key} value={key}>{workEnvironmentLabel(t, key)}</SelectItem>)}
-    </SelectGroup></SelectContent>
-  </Select>
-}
-
-function HideArchivedToggle({ hide, onChange }: { hide: boolean; onChange: (hide: boolean) => void }) {
-  const { t } = useI18n()
-  return <Button type="button" size="sm" variant={hide ? 'secondary' : 'outline'} aria-pressed={hide} title={t('browse.hideArchivedHint')} onClick={() => onChange(!hide)}>
-    <Archive data-icon="inline-start" aria-hidden="true" />{t('browse.hideArchived')}
-  </Button>
 }
 
 function SortFilter({ value, isSaved, onChange, fullWidth = false }: { value?: FeedSort; isSaved: boolean; onChange: (sort?: FeedSort) => void; fullWidth?: boolean }) {
@@ -285,7 +188,7 @@ function SortFilter({ value, isSaved, onChange, fullWidth = false }: { value?: F
   </Select>
 }
 
-function MobileFilters({ open, onOpenChange, search, isSaved, options, count, hasFilters, onChange, onClear }: {
+function FeedFilters({ open, onOpenChange, search, isSaved, options, count, hasFilters, onChange, onClear }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   search: BrowseSearch
@@ -300,18 +203,23 @@ function MobileFilters({ open, onOpenChange, search, isSaved, options, count, ha
   const tags = search.tags
   return <Sheet open={open} onOpenChange={onOpenChange}>
     <SheetTrigger asChild>
-      <Button type="button" size="default" variant="outline" className="xl:hidden" aria-haspopup="dialog" aria-label={count ? t('browse.filterButtonCount', { count }) : t('browse.filterButton')}>
+      <Button type="button" size="default" variant="outline" className="h-8 rounded-full border-0 bg-secondary px-3.5 text-xs" aria-haspopup="dialog" aria-label={count ? t('browse.filterButtonCount', { count }) : t('browse.filterButton')}>
         <SlidersHorizontal data-icon="inline-start" aria-hidden="true" />
         {t('browse.filterButton')}
         {count ? <Badge variant="secondary" className="ml-0.5 h-5 min-w-5 px-1.5 text-[11px] tabular-nums">{count}</Badge> : null}
       </Button>
     </SheetTrigger>
-    <SheetContent side="bottom" className="max-h-[88dvh] gap-0 p-0">
+    <SheetContent side="bottom" className="mx-auto max-h-[88dvh] max-w-2xl gap-0 p-0">
       <SheetHeader className="border-b px-4 py-4 text-left">
         <SheetTitle>{t('browse.filtersTitle')}</SheetTitle>
         <SheetDescription className="sr-only">{t('browse.filtersDescription')}</SheetDescription>
       </SheetHeader>
       <div className="min-h-0 flex-1 overflow-y-auto">
+        <section className="grid gap-2 px-4 py-4">
+          <h3 className="text-sm font-medium">{t('browse.kindLabel')}</h3>
+          <KindFilter value={search.kind} onChange={kind => onChange({ ...search, kind })} />
+        </section>
+        <Separator />
         <section className="grid gap-2 px-4 py-4" aria-labelledby="mobile-tag-filter-heading">
           <h3 id="mobile-tag-filter-heading" className="text-sm font-medium">{t('browse.tagFilter')}</h3>
           {options.length ? <ToggleGroup
@@ -373,6 +281,10 @@ function MobileFilters({ open, onOpenChange, search, isSaved, options, count, ha
 function ActiveFilters({ search, tagOptions, isSaved, onChange, onClear }: { search: BrowseSearch; tagOptions: string[]; isSaved: boolean; onChange: (next: BrowseSearch) => void; onClear: () => void }) {
   const { t } = useI18n()
   const chips: { key: string; label: string; remove: string; onRemove: () => void }[] = []
+  if (search.kind) chips.push({
+    key: 'kind', label: workKindLabel(t,search.kind), remove: t('browse.clearFilters'),
+    onRemove: () => onChange({ ...search, kind: undefined }),
+  })
   if (search.q) chips.push({
     key: 'q',
     label: t('browse.keyword', { q: search.q }),
@@ -668,7 +580,7 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
   }, [blocked])
 
   const reload = useCallback(() => setTick(value => value + 1), [])
-  return { items, nextCursor, loading, loadingMore, error, loadMore, reload, rememberPosition }
+  return { cacheKey, items, nextCursor, loading, loadingMore, error, loadMore, reload, rememberPosition }
 }
 
 function FollowingRail() {
@@ -711,13 +623,8 @@ export function FeedCard({ item, eager, onOpen }: { item: FeedItem; eager: boole
   const { user } = useAuth()
   const preview = usePreviewDialog()
   const { work, bookmark } = item
+  const linkState = useFeedLinkState()
   const canPreview = !!preview && (work.previewAvailable || !!work.showcase?.after) && !!work.defaultVersionId && !(bookmark && !bookmark.readable)
-  function openCard(event: MouseEvent<HTMLAnchorElement>) {
-    onOpen()
-    if (!canPreview || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
-    event.preventDefault()
-    preview?.openPreview(work.id, work.defaultVersionId ?? undefined)
-  }
   // showInstallCount=false 时公开面不显示安装量；owner/admin 仍看到真实值（不显示 0）。
   const installsVisible = canViewWorkInstalls(work, user)
   const versionSearch = feedCardVersionSearch()
@@ -727,59 +634,61 @@ export function FeedCard({ item, eager, onOpen }: { item: FeedItem; eager: boole
     ? { label: t('common.prereleaseOnly'), variant: 'secondary' as const }
     : channel === 'none'
       ? { label: t('common.noAvailableVersion'), variant: 'outline' as const }
-      : hasPrereleaseAhead(work) ? { label: t('common.hasPrerelease'), variant: 'outline' as const } : null
+      : null
   const statusBadge = work.state === 'taken_down'
     ? { label: t('common.takenDown'), variant: 'destructive' as const }
     : work.state === 'archived'
       ? { label: t('common.archived'), variant: 'outline' as const }
       : bookmark?.readable ? { label: t('browse.saved.workLevel'), variant: 'secondary' as const } : null
-  const authorContent = <>
-    <Avatar className="hidden size-4 shrink-0 min-[22.5rem]:inline-flex"><AvatarFallback className="text-[9px]">{work.owner.displayName.slice(0, 1)}</AvatarFallback></Avatar>
-    <span className="truncate" title={work.owner.displayName}>{work.owner.displayName}</span>
-  </>
-  return <Card data-feed-card className="group relative h-full min-w-0 gap-0 overflow-hidden rounded-xl p-0 shadow-none transition-colors hover:border-foreground/25 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background">
-    <Link
-      id={`feed-work-${work.id}`}
-      to="/works/$workId"
-      params={{ workId: work.id }}
-      search={versionSearch}
-      state={state => ({ ...state, yajiFromFeed: true })}
-      onClick={openCard}
-      aria-label={bookmark && !bookmark.readable
-        ? t('browse.viewWorkUnavailable', { title: work.title, reason: t(unavailableKey ?? 'browse.saved.unavailable.generic') })
-        : bookmark
-          ? t('browse.saved.viewWork', { title: work.title })
-          : canPreview ? t('browse.previewWork', { title: work.title }) : t('browse.viewWork', { title: work.title })}
-      className="absolute inset-0 z-0 rounded-[inherit] outline-none"
-    />
-    <div className="pointer-events-none relative z-0 flex h-full min-w-0 flex-col">
-      <div className="relative">
-        <WorkCover kind={work.kind} cover={work.cover} src={work.coverUrl} title={work.title} sampleText={work.kind === 'prompt' ? work.summary : undefined} eager={eager} />
-        {canPreview ? <span aria-hidden="true" className="pointer-events-none absolute right-2 bottom-2 z-10 inline-grid size-7 place-items-center rounded-full bg-foreground/70 text-background opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 max-sm:opacity-100"><Play className="size-3 fill-current" /></span> : null}
-        {statusBadge || channelBadge ? <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex flex-wrap items-start justify-between gap-1">
-          {statusBadge ? <Badge variant={statusBadge.variant} className="max-w-full truncate shadow-sm" aria-hidden="true">{statusBadge.label}</Badge> : null}
-          {channelBadge ? <Badge variant={channelBadge.variant} className="max-w-full truncate bg-background/90 shadow-sm" aria-hidden="true">{channelBadge.label}</Badge> : null}
-        </div> : null}
+  return <article data-feed-card className="art-tile">
+    <WorkCover kind={work.kind} cover={work.cover} src={work.coverUrl} title={work.title} eager={eager} className="tile-media" />
+    <Link id={`feed-work-${work.id}`} to="/works/$workId" params={{ workId: work.id }} search={versionSearch}
+      state={linkState} onClick={onOpen}
+      aria-label={unavailableKey ? t('browse.viewWorkUnavailable', { title: work.title, reason: t(unavailableKey) }) : t('browse.viewWork', { title: work.title })}
+      className="tile-open">
+      <div className="tile-badges">
+        {statusBadge && <Badge variant={statusBadge.variant}>{statusBadge.label}</Badge>}
+        {channelBadge && <Badge variant="secondary">{channelBadge.label}</Badge>}
       </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-2 sm:gap-2 sm:p-3">
-        <h2 title={work.title} className="line-clamp-2 text-[15px] leading-5 font-semibold tracking-tight wrap-break-word">{work.showcase?.headline ?? work.title}</h2>
-        {work.tags.length ? <WorkTagBadges tags={work.tags} limit={2} variant="secondary" compact /> : null}
-        {bookmark && !bookmark.readable ? <p className="line-clamp-3 text-xs leading-4 text-destructive wrap-break-word">{t(unavailableKey ?? 'browse.saved.unavailable.generic')}</p> : null}
-        <div className="mt-auto flex min-w-0 items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span className="flex min-w-0 items-center gap-1">
-            <span className="shrink-0 font-medium text-foreground/80">{workKindLabel(t, work.kind)}</span>
-            <span aria-hidden="true" className="text-muted-foreground/60">·</span>
-            {work.owner.id
-              ? <Link to="/users/$userId" params={{ userId: work.owner.id }} aria-label={t('user.viewProfile', { name: work.owner.displayName })} className="pointer-events-auto relative z-10 inline-flex min-w-0 items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-ring">{authorContent}</Link>
-              : <span className="inline-flex min-w-0 items-center gap-1">{authorContent}</span>}
-          </span>
-          <span className="inline-flex shrink-0 items-center gap-2 tabular-nums">
-            {work.likes > 0 && <span className="inline-flex items-center gap-1" aria-label={t('browse.likes', { count: work.likes })}><Heart className="size-3.5" aria-hidden="true" />{work.likes}</span>}
-            {work.stats.bookmarks > 0 && <span className="inline-flex items-center gap-1" aria-label={t('browse.bookmarksStat', { count: work.stats.bookmarks })}><Bookmark className="size-3.5" aria-hidden="true" />{work.stats.bookmarks}</span>}
-            {installsVisible && !!work.stats.installs ? <span className="inline-flex items-center gap-1" title={`${t('analytics.installsDownloaded')} · ${t('analytics.installsDownloadedHint')}`} aria-label={t('browse.installsStat', { count: work.stats.installs })}><Download className="size-3.5" aria-hidden="true" />{work.stats.installs}</span> : null}
-          </span>
-        </div>
-      </div>
+      <h3>{work.title}</h3>
+      {unavailableKey && <p className="line-clamp-2 text-xs">{t(unavailableKey)}</p>}
+    </Link>
+    <div className="tile-meta">
+      {work.owner.id && <Link to="/users/$userId" params={{ userId: work.owner.id }} onClick={onOpen} aria-label={t('user.viewProfile', { name: work.owner.displayName })}>{work.owner.displayName}</Link>}
+      {work.likes > 0 && <span aria-label={t('browse.likes', { count: work.likes })}><Heart aria-hidden="true" />{work.likes}</span>}
+      {work.stats.bookmarks > 0 && <span aria-label={t('browse.bookmarksStat', { count: work.stats.bookmarks })}><Bookmark aria-hidden="true" />{work.stats.bookmarks}</span>}
+      {installsVisible && !!work.stats.installs && <span aria-label={t('browse.installsStat', { count: work.stats.installs })}><Download aria-hidden="true" />{work.stats.installs}</span>}
     </div>
-  </Card>
+    {canPreview && <button type="button" className="quick-view" aria-label={t('browse.previewWork', { title: work.title })} onClick={() => preview.openPreview(work.id, work.defaultVersionId ?? undefined)}><Play aria-hidden="true" className="size-3.5 fill-current" /></button>}
+  </article>
+}
+
+function WorkShelf({ items, onOpen }: { items: FeedItem[]; onOpen: () => void }) {
+  const { t } = useI18n()
+  const rail = useRef<HTMLUListElement>(null)
+  const [edges, setEdges] = useState({ first: true, last: true })
+  useEffect(() => {
+    const node = rail.current
+    if (!node) return
+    const update = () => setEdges({ first: node.scrollLeft < 2, last: node.scrollWidth - node.scrollLeft - node.clientWidth < 2 })
+    const watch = new ResizeObserver(update)
+    watch.observe(node)
+    node.addEventListener('scroll', update, { passive: true })
+    update()
+    return () => { watch.disconnect(); node.removeEventListener('scroll', update) }
+  }, [items.length])
+  function slide(direction: number) {
+    const node = rail.current
+    if (node) node.scrollBy({ left: direction * node.clientWidth * .8, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+  }
+  return <section className="shelf" aria-labelledby="shelf-title">
+    <div className="mb-4 flex items-center gap-2">
+      <h2 className="shelf-title mr-auto" id="shelf-title">{t('exhibit.explore')}</h2>
+      {!(edges.first && edges.last) && <>
+        <Button variant="secondary" className="rounded-full" size="icon-sm" aria-label={t('exhibit.previous')} disabled={edges.first} onClick={() => slide(-1)}><ChevronLeft /></Button>
+        <Button variant="secondary" className="rounded-full" size="icon-sm" aria-label={t('exhibit.next')} disabled={edges.last} onClick={() => slide(1)}><ChevronRight /></Button>
+      </>}
+    </div>
+    <ul ref={rail} className="art-shelf">{items.map((item, index) => <li key={item.work.id}><FeedCard item={item} eager={index < 5} onOpen={onOpen} /></li>)}</ul>
+  </section>
 }

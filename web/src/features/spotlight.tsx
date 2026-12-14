@@ -1,54 +1,52 @@
-import { Link } from '@tanstack/react-router'
-import { Bookmark, Play } from 'lucide-react'
+import { useFeedLinkState } from './work-sequence'
 import { useState } from 'react'
-import { Button } from '@/components/ui/button'
+import { Link } from '@tanstack/react-router'
+import { ArrowUpRight, Play } from 'lucide-react'
 import { WorkCover } from '@/components/work-cover'
-import { api } from '@/lib/api'
 import type { WorkCard } from '@/lib/api-types'
-import { useAuth } from '@/lib/auth'
 import { useI18n } from '@/lib/i18n-context'
-import { useAction } from '@/lib/use-api'
-import { ActionStatus } from '@/components/async-state'
 import { Example, ReuseAction } from './creation'
-import { usePreviewDialog } from './preview-provider'
 
-export function Spotlight({ work, onOpen }: { work: WorkCard; onOpen: () => void }) {
+export function Spotlight({ works, alternatives, onOpen }: { works: WorkCard[]; alternatives: WorkCard[]; onOpen: () => void }) {
   const { t } = useI18n()
-  const { user, openLogin } = useAuth()
-  const preview = usePreviewDialog()
-  const action = useAction()
-  const [saved, setSaved] = useState(work.bookmarked)
-  const sample = work.showcase
-  const versionId = work.defaultVersionId
-  if (!sample || !versionId) return null
-  function bookmark() {
-    if (!user) { openLogin(); return }
-    void action.run(async () => {
-      if (saved) await api.unbookmark(work.id)
-      else await api.bookmark(work.id)
-      setSaved(!saved)
-      return !saved
-    })
-  }
-  return <article className="grid min-w-0 grid-rows-[1fr_auto] gap-3">
-    <div className="relative min-w-0 overflow-hidden rounded-xl bg-muted md:h-[clamp(18rem,28vw,26rem)]">
-      {sample.before && sample.after ? <Example sample={sample} compact /> : <>
-        <WorkCover kind={work.kind} cover={work.cover} src={work.coverUrl} title={work.title} className="size-full max-md:aspect-[16/10] md:aspect-auto" eager />
-        {preview && work.previewAvailable ? <button type="button" className="absolute inset-0 flex cursor-pointer items-end justify-end p-4 focus-visible:ring-2 focus-visible:ring-inset" onClick={() => { onOpen(); preview.openPreview(work.id, versionId) }}>
-          <span className="inline-flex items-center gap-2 rounded-full bg-black/65 px-4 py-2 text-sm text-white backdrop-blur-md"><Play className="size-3 fill-current" aria-hidden="true" />{t('creation.open')}</span>
-        </button> : <Link to="/works/$workId" params={{ workId: work.id }} search={{ version: versionId }} onClick={onOpen} className="absolute inset-0" aria-label={work.title} />}
-      </>}
-    </div>
-    <div className="grid gap-2">
-      <h2 className="text-lg leading-snug font-semibold tracking-tight wrap-anywhere"><Link to="/works/$workId" params={{ workId: work.id }} search={{ version: versionId }} onClick={onOpen} className="hover:underline">{sample.headline}</Link></h2>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link to="/users/$userId" params={{ userId: work.owner.id }} onClick={onOpen} className="inline-flex min-w-0 items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--yaji-signature)]/10 font-serif font-bold text-[var(--yaji-signature)]">{work.owner.displayName.slice(0,1)}</span><span className="truncate">{work.owner.displayName}</span></Link>
-        <div className="flex flex-wrap items-center gap-1">
-          <Button variant="ghost" size="sm" disabled={action.pending} aria-pressed={saved} onClick={bookmark}><Bookmark className={saved ? 'fill-current' : ''} aria-hidden="true" />{t(saved ? 'creation.saved' : 'creation.save')}</Button>
-          {work.hasCapability && work.allowDownload ? <ReuseAction target={{ workId: work.id, versionId, title: work.title }} /> : <Button asChild variant="outline"><Link to="/works/$workId" params={{ workId: work.id }} search={{ version: versionId }} onClick={onOpen}>{t('creation.permalink')}</Link></Button>}
+  const linkState = useFeedLinkState()
+  const [selected, setSelected] = useState('')
+  const [lead, second] = works
+  const work = alternatives.find(item => item.id === selected) ?? lead
+  if (!work?.defaultVersionId) return null
+  const sample = second?.showcase
+  const toWork = (item: WorkCard) => ({
+    to: '/works/$workId' as const, params: { workId: item.id }, search: { version: item.defaultVersionId || undefined },
+    state: linkState, onClick: onOpen,
+  })
+  return <section aria-label={t('creation.spotlight')} className={`spotlight${second ? ' has-sample' : ''}`}>
+    <article className="hero-work">
+      <WorkCover kind={work.kind} title={work.title} cover={work.cover} src={work.coverUrl} className="hero-image" eager />
+      <div className="hero-caption" aria-live="polite">
+        <Link className="hero-byline" to="/users/$userId" params={{ userId: work.owner.id }} onClick={onOpen}>
+          <span>{work.owner.displayName.slice(0,1)}</span>{work.owner.displayName}
+        </Link>
+        <h2><Link {...toWork(work)}>{work.title}</Link></h2>
+        <p>{work.showcase?.headline || work.summary}</p>
+        <div className="flex items-center gap-2">
+          <Link {...toWork(work)} className="hero-open"><Play aria-hidden="true" className="size-3.5 fill-current" />{t('creation.open')}</Link>
+          {work.hasCapability && work.allowDownload && <ReuseAction target={{ workId: work.id, versionId: work.defaultVersionId, title: work.title }} className="hero-reuse" />}
         </div>
       </div>
-      {action.error && <ActionStatus error={action.error} />}
-    </div>
-  </article>
+      {alternatives.length > 0 && <div className="hero-choices" role="group" aria-label={t('creation.spotlight')}>
+        {[lead, ...alternatives].map(item => <button key={item.id} type="button" title={item.title} aria-label={item.title} aria-pressed={item.id === work.id} onClick={() => setSelected(item.id)}>
+          <WorkCover kind={item.kind} title={item.title} cover={item.cover} src={item.coverUrl} className="size-full" />
+        </button>)}
+      </div>}
+    </article>
+    {second && <article className="hero-sample">
+      {sample?.before && sample.after ? <Example key={second.id} sample={sample} compact /> : <WorkCover kind={second.kind} title={second.title} cover={second.cover} src={second.coverUrl} className="hero-image" eager />}
+      <div className="sample-caption">
+        <Link {...toWork(second)} className="min-w-0"><h2 className="truncate">{second.title}<ArrowUpRight aria-hidden="true" /></h2><span>{second.owner.displayName}</span></Link>
+        {second.hasCapability && second.allowDownload && second.defaultVersionId
+          ? <ReuseAction target={{ workId: second.id, versionId: second.defaultVersionId, title: second.title }} className="rounded-full" />
+          : <Link {...toWork(second)} className="hero-open">{t('creation.open')}</Link>}
+      </div>
+    </article>}
+  </section>
 }

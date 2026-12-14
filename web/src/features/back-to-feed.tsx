@@ -1,0 +1,16 @@
+import { Link, useRouter, useRouterState } from '@tanstack/react-router'
+import { ArrowLeft } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { useI18n } from '@/lib/i18n-context'
+
+export function BackToFeed() {
+  const { t } = useI18n()
+  const router = useRouter()
+  const fromFeed = useRouterState({ select: state => 'yajiFromFeed' in state.location.state && state.location.state.yajiFromFeed === true })
+  return <Button asChild variant="ghost" size="sm" className="rounded-full bg-secondary px-3.5"><Link to="/" search={{}} onClick={event => {
+    if (fromFeed && router.history.canGoBack() && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+      event.preventDefault()
+      router.history.back()
+    }
+  }}><ArrowLeft data-icon="inline-start" aria-hidden="true" />{t('detail.backToFeed')}</Link></Button>
+}

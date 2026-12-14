@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils'
 export function PublishAction() {
   const { t } = useI18n()
   return <Dialog>
-    <DialogTrigger asChild><Button size="sm" aria-label={t('creation.create')}><Plus aria-hidden="true" /><span className="hidden sm:inline">{t('creation.create')}</span></Button></DialogTrigger>
+    <DialogTrigger asChild><Button size="sm" variant="secondary" className="publish-button rounded-full sm:px-4" aria-label={t('creation.create')}><Plus aria-hidden="true" /><span className="hidden sm:inline">{t('creation.create')}</span></Button></DialogTrigger>
     <DialogContent><DialogHeader><DialogTitle>{t('creation.publish')}</DialogTitle><DialogDescription>{t('creation.explain')}</DialogDescription></DialogHeader>
       <RequestText text={t('creation.publishPrompt', { origin: window.location.origin })} />
     </DialogContent>
