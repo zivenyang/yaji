@@ -36,10 +36,10 @@ codex mcp login yaji --oauth-client-registration dcr --scopes 'yaji:read,yaji:so
 审阅 `yaji/` 后，把整个目录放入客户端的技能目录，如项目中的 `.claude/skills/yaji/` 或 `.agents/skills/yaji/`。本地预览需要 Python 3 和浏览器。请将输出目录建在作品包之外。
 
 ```sh
-python3 yaji/showcase.py --title '城市漫步' --headline '沿着傍晚的灯光散步二十分钟' --cover city --before request.txt --after walk.txt --out review
+python3 yaji/showcase.py --title '城市漫步' --headline '沿着傍晚的灯光散步二十分钟' --cover city --example 黄昏 request.txt walk.txt --example 清晨 morning.txt plan.txt --out review
 ```
 
-打开 `review/review.html` 核对作品卡、宽屏主图和分享图的裁切。预览只展示构图，实际排版随设备和站内信息变化。`--before` 与 `--after` 可同时省略。脚本不联网、不执行作品，也不会替作者识别敏感内容。
+打开 `review/review.html` 核对作品卡、宽屏主图和分享图的裁切。预览只展示构图，实际排版随设备和站内信息变化。`--example` 可省略或重复提供最多四次，每次传场景名、输入文件和结果文件。场景名限 24 字，脱敏输入和结果各限 800 字。第一组直接出现在作品卡片数据中。脚本不联网、不执行作品，也不会替作者识别敏感内容。
 
 - `--cover` 可选 `atlas` 书刊、`city` 电车、`connector` 连接、`files` 文件夹、`letters` 纸飞机、`mapkit` 路线、`notes` 笔记、`ridge` 山野、`spectrum` 色卡、`tide` 海面。缺省的 `title` 结合标题和作品类型生成插图，预览时可指定 `--kind`。保持标题、类型和模板与站内一致。
 - 自定义图片可将 `--cover city` 换成 `--image cover.png --path images/cover.png`。路径须指向同一作品包内的已授权图片。支持 JPEG、PNG 和 GIF，最大 5 MiB，宽 128–4096 像素，高 80–4096 像素。只给 `--image` 时仅在本地预览图片，不生成封面设置参数。

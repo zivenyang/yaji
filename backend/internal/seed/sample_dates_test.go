@@ -37,7 +37,7 @@ func TestWeeklyExampleMatchesActualSkill(t *testing.T) {
 				files[f.Path] = string(f.Data)
 			}
 			for _, key := range []string{"进展", "负责人", "下周计划", "风险"} {
-				for _, text := range []string{v.Creation.Capability.Output, v.Creation.Showcase.After, files["references/format.md"]} {
+				for _, text := range []string{v.Creation.Capability.Output, v.Creation.Showcase.Examples[0].After, files["references/format.md"]} {
 					if !strings.Contains(text, key) {
 						t.Fatalf("%s 缺少 %s", text, key)
 					}

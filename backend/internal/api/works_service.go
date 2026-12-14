@@ -615,7 +615,7 @@ func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []mode
 		if sel.Default != nil {
 			if dv, ok := versions[sel.Default.ID]; ok {
 				card.DefaultVersionID = &dv.ID
-				card.Showcase = dv.Showcase
+				card.Showcase = dv.Showcase.Card()
 				card.HasCapability = dv.HasCapability
 				card.License = dv.License
 				card.Copyright = dv.Copyright

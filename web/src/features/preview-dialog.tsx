@@ -20,6 +20,7 @@ export function PreviewDialog({ target, onClose }: { target: PreviewTarget; onCl
   const workQuery = useApiQuery(['preview-work', target.workId, requestedVersion, user?.id ?? 'guest'], () => api.getWork(target.workId, requestedVersion))
   const statsQuery = useApiQuery(['preview-stats', target.workId, user?.id ?? 'guest'], () => api.workStats(target.workId))
   const versionsQuery = useApiQuery(['preview-versions', target.workId, user?.id ?? 'guest'], () => api.listWorkVersions(target.workId))
+  const [exampleIndex, setExampleIndex] = useState(0)
   const [selectedFile, setSelectedFile] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
   const [shareMessage, setShareMessage] = useState<string | null>(null)
@@ -29,8 +30,9 @@ export function PreviewDialog({ target, onClose }: { target: PreviewTarget; onCl
   const work = view?.work ?? null
   const version = selected?.version ?? null
 
-  useEffect(() => { setSelectedFile('') }, [version?.id])
+  useEffect(() => { setSelectedFile(''); setExampleIndex(0) }, [version?.id])
 
+  const exampleNumber = !selectedFile && version?.showcase?.examples?.[exampleIndex] ? exampleIndex + 1 : undefined
   const stats = statsQuery.data
   const likes = stats?.likes ?? work?.likes ?? 0
   const bookmarks = stats?.bookmarks ?? work?.stats.bookmarks ?? 0
@@ -84,9 +86,11 @@ export function PreviewDialog({ target, onClose }: { target: PreviewTarget; onCl
 
   async function share() {
     if (!work || !version) return
-    const url = `${window.location.origin}/works/${encodeURIComponent(work.id)}?version=${encodeURIComponent(version.id)}`
+    const url = new URL(`/works/${encodeURIComponent(work.id)}`, window.location.origin)
+    url.searchParams.set('version', version.id)
+    if (exampleNumber && exampleNumber > 1) url.searchParams.set('example', String(exampleNumber))
     try {
-      await navigator.clipboard.writeText(url)
+      await navigator.clipboard.writeText(url.href)
       setShareMessage(t('preview.modal.shareCopied'))
       window.setTimeout(() => setShareMessage(null), 1600)
     } catch {
@@ -96,7 +100,7 @@ export function PreviewDialog({ target, onClose }: { target: PreviewTarget; onCl
 
   const title = work?.title ?? t('preview.modal.aria')
   const stage = work && version
-    ? <PreviewStage work={work} version={version} selectedFile={selectedFile} reloadKey={reloadKey} onReload={() => setReloadKey(value => value + 1)} />
+    ? <PreviewStage work={work} version={version} exampleIndex={exampleIndex} onExample={setExampleIndex} selectedFile={selectedFile} reloadKey={reloadKey} onReload={() => setReloadKey(value => value + 1)} />
     : null
 
   return <Dialog open onOpenChange={open => { if (!open) onClose() }}>
@@ -114,6 +118,7 @@ export function PreviewDialog({ target, onClose }: { target: PreviewTarget; onCl
           <PreviewInfoRail
             work={work}
             version={version}
+            exampleNumber={exampleNumber}
             language={language}
             t={t}
             likes={likes}

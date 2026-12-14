@@ -26,6 +26,13 @@ func TestGalleryPrivacyAndActions(t *testing.T) {
 	on := obj{"enabled": true}
 	off := obj{"enabled": false}
 	anon.mustStatus(401, "GET", "/api/gallery?view=personal", nil)
+	anon.mustStatus(400, "GET", "/api/gallery?view=related", nil)
+	anon.mustStatus(400, "GET", "/api/gallery?view=personal&versionId="+v, nil)
+	_, relatedData, relatedHeaders := anon.json("GET", "/api/gallery?view=related&versionId="+v, nil, nil)
+	relatedItems := relatedData["items"].([]any)
+	if len(relatedItems) != 1 || relatedItems[0].(obj)["workId"] != related || relatedItems[0].(obj)["reason"] != "tag:测试" || !strings.Contains(relatedHeaders.Get("Cache-Control"), "no-store") {
+		t.Fatal(relatedData)
+	}
 	if themes := anon.mustStatus(200, "GET", "/api/gallery", nil)["themes"].([]any); len(themes) != 1 {
 		t.Fatal(themes)
 	}

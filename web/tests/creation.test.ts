@@ -20,3 +20,8 @@ test('handoff keeps only the instance and immutable identifiers', () => {
   assert.ok(!prompt.includes(source.title) && !prompt.includes(target.title))
   assert.deepEqual(JSON.parse(prompt.slice(prompt.indexOf('{'))), { origin: 'https://example.org', workId: 'wk_1', versionId: 'ver_1', methodVersionId: 'ver_2' })
 })
+
+test('an example handoff sends its position on the target version, never the example text', () => {
+  const prompt = creationPrompt((key, params) => translate('zh-CN', key, params), 'https://example.org', { ...target, exampleNumber: 3 }, source)
+  assert.deepEqual(JSON.parse(prompt.slice(prompt.indexOf('{'))), { origin: 'https://example.org', workId: 'wk_1', versionId: 'ver_1', methodVersionId: 'ver_2', exampleNumber: 3 })
+})

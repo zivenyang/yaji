@@ -31,7 +31,7 @@ const version = {
   files: [{ path: 'README.md', size: 12, sha256: 'sha256:ccc', contentType: 'text/markdown', text: '# 周报' }],
   requirements: ['浏览器'], capability: { task: '整理会议', input: '记录', output: '纪要', usage: '本地执行' },
   yajiManifest: {}, evidence: [{ id: 'ev_1', harness: 'Claude Code', outcome: 'passed' }],
-  showcase: { headline: '一页纪要', before: '给一份会议记录', after: '列出风险' },
+  showcase: { headline: '一页纪要', exampleCount: 3, examples: [{ before: '给一份会议记录', after: '列出风险' }] },
 }
 
 test('session mapping keeps the real user/role/instance and reads publishReview with auto fallback', () => {
@@ -115,7 +115,10 @@ test('version mapping keeps prerelease/dist/license/copyright and the collection
   assert.equal(mapped.files[0].text, '# 周报')
   assert.equal(mapped.capability?.output, '纪要')
   assert.equal(mapped.evidence[0].harness, 'Claude Code')
-  assert.equal(mapped.showcase?.before, '给一份会议记录')
+  assert.equal(mapped.showcase?.examples?.[0].before, '给一份会议记录')
+  const card = mapWorkCard({ ...work, showcase: version.showcase })
+  assert.equal(card.showcase?.exampleCount, 3)
+  assert.equal(card.showcase?.examples?.length, 1)
   assert.equal(versionStatusLabel(mapped.status), '已发布')
   assert.match(describeVersionTime(mapped), /发布于/)
   const prerelease = mapVersionView({ ...version, prerelease: false, semver: 'v1.3.0-rc.1' })

@@ -19,10 +19,34 @@ type Capability struct {
 	Usage  string `json:"usage"`
 }
 
+const MaxExamples = 4
+
+type Example struct {
+	Label  string `json:"label,omitempty"`
+	Before string `json:"before"`
+	After  string `json:"after"`
+}
+
 type Showcase struct {
-	Headline string `json:"headline"`
-	Before   string `json:"before,omitempty"`
-	After    string `json:"after,omitempty"`
+	Headline string    `json:"headline"`
+	Examples []Example `json:"examples,omitempty"`
+}
+
+// Cards only carry the first example. This is a projection, not a write format.
+type ShowcaseCard struct {
+	Showcase
+	ExampleCount int `json:"exampleCount"`
+}
+
+func (s *Showcase) Card() *ShowcaseCard {
+	if s == nil {
+		return nil
+	}
+	first := *s
+	if len(first.Examples) > 1 {
+		first.Examples = first.Examples[:1:1]
+	}
+	return &ShowcaseCard{Showcase: first, ExampleCount: len(s.Examples)}
 }
 
 // Only Profile is safe to serialize directly on a version. Relations require
@@ -72,10 +96,21 @@ func Parse(raw []byte) (Declaration, error) {
 		}
 	}
 	if s := d.Showcase; s != nil {
-		s.Before = strings.TrimSpace(s.Before)
-		s.After = strings.TrimSpace(s.After)
-		if !valid(&s.Headline, 100) || (s.Before == "") != (s.After == "") || utf8.RuneCountInString(s.Before) > 800 || utf8.RuneCountInString(s.After) > 800 {
-			return d, errors.New("showcase 需要 1–100 字的 headline，提供对照样例时 before 与 after 需成对填写，各最多 800 字")
+		if !valid(&s.Headline, 100) || len(s.Examples) > MaxExamples {
+			return d, fmt.Errorf("showcase 需要 1–100 字的 headline，最多 %d 组样例", MaxExamples)
+		}
+		seen := make(map[[2]string]bool)
+		for i := range s.Examples {
+			item := &s.Examples[i]
+			item.Label = strings.TrimSpace(item.Label)
+			if utf8.RuneCountInString(item.Label) > 24 || strings.ContainsRune(item.Label, 0) || !valid(&item.Before, 800) || !valid(&item.After, 800) {
+				return d, fmt.Errorf("第 %d 组样例需要 1–800 字的 before 和 after，可选 label 最多 24 字", i+1)
+			}
+			pair := [2]string{item.Before, item.After}
+			if seen[pair] {
+				return d, fmt.Errorf("第 %d 组样例重复", i+1)
+			}
+			seen[pair] = true
 		}
 	}
 	if len(d.Relations) > MaxLinks {

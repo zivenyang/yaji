@@ -336,3 +336,19 @@ func (s *Server) recentCredits(ctx context.Context, owner string) ([]creationCre
 	}
 	return result, nil
 }
+
+// The discovery strip needs only the selected version's examples. It must not
+// load file manifests, issue preview tickets or register a detail-page view.
+func (s *Server) handleShowcase(w http.ResponseWriter, r *http.Request) {
+	httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
+	work, version, err := s.readCreation(r.Context(), s.actor(r), r.PathValue("workId"), r.PathValue("versionId"))
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	if !access.ExposeVersion(work, version) || version.Profile.Showcase == nil {
+		httpx.WriteError(w, r, s.notFound())
+		return
+	}
+	httpx.WriteJSON(w, 200, version.Profile.Showcase)
+}

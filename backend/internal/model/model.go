@@ -579,34 +579,34 @@ type WorkStatsView struct {
 }
 
 type WorkCard struct {
-	Showcase         *creation.Showcase `json:"showcase,omitempty"`
-	HasCapability    bool               `json:"hasCapability"`
-	ID               string             `json:"id"`
-	PackageName      string             `json:"packageName"`
-	Title            string             `json:"title"`
-	Kind             *string            `json:"kind"`
-	KindStatus       string             `json:"kindStatus"`
-	KindSource       string             `json:"kindSource"`
-	KindConfidence   string             `json:"kindConfidence"`
-	DocSubtype       *string            `json:"docSubtype"`
-	Summary          string             `json:"summary"`
-	Owner            UserRef            `json:"owner"`
-	Visibility       string             `json:"visibility"`
-	State            string             `json:"state"`
-	AllowFork        bool               `json:"allowFork"`
-	AllowDownload    bool               `json:"allowDownload"`
-	ShowInstallCount bool               `json:"showInstallCount"`
-	Featured         bool               `json:"featured"`
-	DefaultVersionID *string            `json:"defaultVersionId"`
-	LatestVersion    *LatestVersionView `json:"latestVersion"`
-	Issues           WorkIssuesView     `json:"issues"`
-	License          json.RawMessage    `json:"license"`
-	Copyright        json.RawMessage    `json:"copyright"`
-	LicenseConflict  bool               `json:"licenseConflict"`
-	LicenseSource    string             `json:"licenseSource"`
-	Tags             []string           `json:"tags"`
-	Cover            string             `json:"cover"`
-	CoverURL         string             `json:"coverUrl,omitempty"`
+	Showcase         *creation.ShowcaseCard `json:"showcase,omitempty"`
+	HasCapability    bool                   `json:"hasCapability"`
+	ID               string                 `json:"id"`
+	PackageName      string                 `json:"packageName"`
+	Title            string                 `json:"title"`
+	Kind             *string                `json:"kind"`
+	KindStatus       string                 `json:"kindStatus"`
+	KindSource       string                 `json:"kindSource"`
+	KindConfidence   string                 `json:"kindConfidence"`
+	DocSubtype       *string                `json:"docSubtype"`
+	Summary          string                 `json:"summary"`
+	Owner            UserRef                `json:"owner"`
+	Visibility       string                 `json:"visibility"`
+	State            string                 `json:"state"`
+	AllowFork        bool                   `json:"allowFork"`
+	AllowDownload    bool                   `json:"allowDownload"`
+	ShowInstallCount bool                   `json:"showInstallCount"`
+	Featured         bool                   `json:"featured"`
+	DefaultVersionID *string                `json:"defaultVersionId"`
+	LatestVersion    *LatestVersionView     `json:"latestVersion"`
+	Issues           WorkIssuesView         `json:"issues"`
+	License          json.RawMessage        `json:"license"`
+	Copyright        json.RawMessage        `json:"copyright"`
+	LicenseConflict  bool                   `json:"licenseConflict"`
+	LicenseSource    string                 `json:"licenseSource"`
+	Tags             []string               `json:"tags"`
+	Cover            string                 `json:"cover"`
+	CoverURL         string                 `json:"coverUrl,omitempty"`
 	// Outcome 是类型化领域结果（applied/pending_approval）；由服务端应用层投影。
 	Outcome          map[string]any     `json:"outcome,omitempty"`
 	Environment      string             `json:"environment"`

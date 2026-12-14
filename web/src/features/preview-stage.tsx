@@ -1,4 +1,4 @@
-import { Example } from './creation'
+import { Example } from './showcase'
 import { Link } from '@tanstack/react-router'
 import { ExternalLink, Maximize2, Monitor, RefreshCw, Shield } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -14,7 +14,9 @@ import { describePreview } from '@/lib/preview-descriptor'
 
 const initialPdfState: PdfViewerState = { page: 1, pages: 0, scale: 1.1, loading: true, error: null }
 
-export function PreviewStage({ work, version, selectedFile, reloadKey, onReload }: {
+export function PreviewStage({ work, version, selectedFile, reloadKey, onReload, exampleIndex, onExample }: {
+  exampleIndex: number
+  onExample: (index: number) => void
   work: WorkCard
   version: VersionView
   selectedFile: string
@@ -41,8 +43,8 @@ export function PreviewStage({ work, version, selectedFile, reloadKey, onReload 
     void stageRef.current?.requestFullscreen?.()
   }
 
-  if (!selectedFile && version.showcase?.before && version.showcase.after) {
-    return <div className="grid min-h-0 min-w-0 items-center overflow-auto bg-muted/40 p-4 sm:p-10"><Example key={version.id} sample={version.showcase} /></div>
+  if (!selectedFile && version.showcase?.examples?.length) {
+    return <div className="grid min-h-0 min-w-0 items-center overflow-auto bg-muted/40 p-4 sm:p-10"><Example key={version.id} sample={version.showcase} index={exampleIndex} onSelect={onExample} /></div>
   }
 
   let content: ReactNode

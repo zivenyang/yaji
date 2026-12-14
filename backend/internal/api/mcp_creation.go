@@ -22,7 +22,12 @@ func creationSchema() map[string]any {
 		"capability": objSchema(map[string]any{
 			"task": strSchema("可复用的任务"), "input": strSchema("所需材料"), "output": strSchema("产出"), "usage": strSchema("如何在受托环境使用"),
 		}, "task", "input", "output", "usage"),
-		"showcase": objSchema(map[string]any{"headline": strSchema("成果标题"), "before": strSchema("脱敏输入，与 after 成对"), "after": strSchema("实际输出示例")}, "headline"),
+		"showcase": objSchema(map[string]any{
+			"headline": strSchema("成果标题"),
+			"examples": map[string]any{"type": "array", "maxItems": creation.MaxExamples, "items": objSchema(map[string]any{
+				"label": strSchema("场景名，最多 24 字"), "before": strSchema("脱敏输入，最多 800 字"), "after": strSchema("实际结果，最多 800 字"),
+			}, "before", "after")},
+		}, "headline"),
 		"relations": map[string]any{"type": "array", "maxItems": creation.MaxLinks, "items": objSchema(map[string]any{
 			"kind":      map[string]any{"type": "string", "enum": []string{creation.DependsOn, creation.CreatedWith, creation.DerivedFrom, creation.ShowcaseOf}},
 			"versionId": strSchema("本实例公开固定版 ID"), "optional": map[string]any{"type": "boolean", "description": "仅 depends_on"},

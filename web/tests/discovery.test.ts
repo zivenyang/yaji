@@ -9,7 +9,7 @@ function entry(id: number, cover = String(id), extra = {}): FeedItem {
 
 test('the feature pair puts the interactive work first and never drops a card', () => {
   const lead = entry(1,'landscape',{ featured:true, showcase:{ headline:'A' } })
-  const sample = entry(2,'notes',{ featured:true, showcase:{ headline:'B', after:'sample' } })
+  const sample = entry(2,'notes',{ featured:true, showcase:{ headline:'B', examples:[{before:'notes',after:'sample'}] } })
   const items = [sample,lead,entry(3,'x'),entry(4,'x'),entry(5,'y',{state:'archived'}),entry(6,'z',{defaultVersionId:null}),entry(7),entry(8),entry(9)]
   const { highlights, shelf, remaining } = discoverySections(items)
   assert.deepEqual(highlights, [lead,sample])

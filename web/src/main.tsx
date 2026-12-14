@@ -14,7 +14,7 @@ import { AuthProvider } from '@/lib/auth'
 import { I18nProvider, useI18n } from '@/lib/i18n-context'
 import { installViewSourceTracking } from '@/lib/view-source'
 import { ThemeProvider } from '@/lib/theme-context'
-import { normalizeTagSearch, validateVersionSearch, workEnvironments, workKinds, type WorkEnvironment, type WorkKind } from '@/lib/domain'
+import { normalizeTagSearch, validateVersionSearch, validateWorkSearch, workEnvironments, workKinds, type WorkEnvironment, type WorkKind } from '@/lib/domain'
 import './index.css'
 
 const rootRoute = createRootRoute({ component: RootLayout, notFoundComponent: NotFound })
@@ -32,7 +32,7 @@ const browseRoute = createRoute({
   }),
   component: BrowseRoute,
 })
-const workRoute = createRoute({ getParentRoute: () => rootRoute, path: '/works/$workId', validateSearch: validateVersionSearch, component: lazyRouteComponent(() => import('@/features/work-detail'), 'WorkRoute') })
+const workRoute = createRoute({ getParentRoute: () => rootRoute, path: '/works/$workId', validateSearch: validateWorkSearch, component: lazyRouteComponent(() => import('@/features/work-detail'), 'WorkRoute') })
 const issueListRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/works/$workId/issues',

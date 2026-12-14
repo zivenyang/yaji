@@ -82,20 +82,29 @@ class AgentKitTest(unittest.TestCase):
                 KIT / "yaji/showcase.py",
                 "--headline",
                 "<标题>",
-                "--before",
-                before,
                 "--out",
                 out,
             ]
-            self.assertNotEqual(subprocess.run(cmd, capture_output=True).returncode, 0)
-            self.assertFalse(out.exists())
-            cmd += ["--after", after, "--image", ROOT / "backend/internal/seed/postcard.jpg"]
+            first = ["--example", "<记录>", before, after]
+            for args in (first[:-1], first * 2, first * 5, ["--example", "x" * 25, before, after]):
+                self.assertNotEqual(subprocess.run(cmd + args, capture_output=True).returncode, 0)
+                self.assertFalse(out.exists())
+            cmd += first + [
+                "--example",
+                "另一组",
+                after,
+                before,
+                "--image",
+                ROOT / "backend/internal/seed/postcard.jpg",
+            ]
             subprocess.run(cmd, check=True)
             html = (out / "review.html").read_text(encoding="utf-8")
             self.assertFalse((out / "cover.json").exists())
             self.assertNotIn("<script>", html)
             for text in [
                 "&lt;标题&gt;",
+                "1 · &lt;记录&gt;",
+                "2 · 另一组",
                 "&lt;script&gt;",
                 "甲 &amp; 乙",
                 "data:image/jpeg;base64,",
@@ -107,8 +116,10 @@ class AgentKitTest(unittest.TestCase):
                 {
                     "showcase": {
                         "headline": "<标题>",
-                        "before": "<script>1</script>",
-                        "after": "甲 & 乙",
+                        "examples": [
+                            {"label": "<记录>", "before": "<script>1</script>", "after": "甲 & 乙"},
+                            {"label": "另一组", "before": "甲 & 乙", "after": "<script>1</script>"},
+                        ],
                     }
                 },
             )

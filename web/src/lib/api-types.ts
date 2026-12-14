@@ -220,7 +220,7 @@ export type WorkStatsResponse = {
 }
 
 export type WorkCard = {
-  showcase: Showcase | null
+  showcase: (Showcase & { exampleCount?: number }) | null
   hasCapability: boolean
   id: string
   title: string
@@ -300,7 +300,8 @@ export type VersionFile = {
   text?: string
 }
 
-export type Showcase = { headline: string; before?: string; after?: string }
+export type ShowcaseExample = { label?: string; before: string; after: string }
+export type Showcase = { headline: string; examples?: ShowcaseExample[] }
 export type Capability = { task: string; input: string; output: string; usage: string }
 export type RelationKind = 'depends_on' | 'created_with' | 'derived_from' | 'showcase_of'
 export type VersionRelation = { kind: RelationKind; versionId: string; optional?: boolean }

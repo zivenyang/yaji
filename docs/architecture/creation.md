@@ -11,8 +11,10 @@
   "creation": {
     "showcase": {
       "headline": "把本周记录整理成一页周报",
-      "before": "周五，小陈发布了新版搜索。",
-      "after": "本周进展：新版搜索已上线。负责人：小陈。"
+      "examples": [
+        {"label": "上线周报", "before": "周五，小陈发布了新版搜索。", "after": "进展为新版搜索已上线，负责人为小陈。"},
+        {"label": "展览筹备", "before": "小林周一选定了 12 件展品。", "after": "进展为选定 12 件展品，负责人为小林。"}
+      ]
     },
     "capability": {
       "task": "整理团队周报",
@@ -24,7 +26,7 @@
 }
 ```
 
-仅发布结果时可以省略 `capability`。作者提供的示例需要脱敏。`creation` 上限 32 KiB。`showcase.headline` 最多 100 字，`before`、`after` 可省略，填写时成对提供，各限 800 字。`capability` 四项均必填，按示例顺序分别限 160、500、500、2000 字。客户端运行条件沿用 `requirements`，证据沿用 `evidence`。作者声明、用户运行和平台验证分别表达。
+仅发布结果时可以省略 `capability`。作者提供的示例需要脱敏。`creation` 上限 32 KiB。`showcase.headline` 最多 100 字，`examples` 最多四组，按展示顺序排列，组内 `before`、`after` 成对提供，各限 800 字，可选场景名 `label` 限 24 字。`capability` 四项均必填，按示例顺序分别限 160、500、500、2000 字。客户端运行条件沿用 `requirements`，证据沿用 `evidence`。作者声明、用户运行和平台验证分别表达。
 
 `creation.relations` 最多 30 条。每项使用本实例已公开、可读的固定版本 ID。只有 `depends_on` 可以标记 `optional: true`。同一类型和目标的组合不能重复。
 
@@ -60,6 +62,12 @@
 以查询结果为准，已完成的步骤会跳过。`yaji_advance_task` 每次只执行一项，携带最新 `revision` 和本次写入的 `idempotency_key`。重试沿用原参数与原键。服务端锁定任务和目标，复查作者、版本摘要、作品修订号、草稿元数据和版本指针。实际发布、公开和解决反馈复用原有业务动作。`repair` 的证据检查只约束该任务的 `resolve` 步骤。
 
 遇到 `verify` 需要实际验证后通过 `yaji_record_version_evidence` 记录。`wait_approval` 需要独立审批，`changed` 和 `blocked` 需重新核对。`cancel` 只终止跟踪，已经发生的操作和独立审批仍然有效。
+
+## 网页试玩与样例切换
+
+发现页只在用户主动试玩后申请一次选中版本的预览票据。退出时卸载 iframe，固定版详情和独立预览站共用相同的访问判断。卡片中的 `showcase.exampleCount` 表示全部样例数，`showcase.examples` 仅保留第一组。读者翻页时请求固定版本的 `/showcase`，详情则直接使用版本数据。分享链接的 `example` 和 Agent 委托的 `exampleNumber` 从 1 开始，随固定版本一起传递，均不复制样例原文。
+
+`GET /api/gallery?view=related&versionId=…` 最多列出四件相关作品。创作来源和衍生作品保留实际版本，单纯的运行依赖不作为创作依据。名额不足时按共同标签、同一作者补充当前公开默认版。当前作品、同一作品的其他版本、转私和归档目标不进入结果。相关性来自公开数据，不要求登录。MCP 调用 `yaji_get_gallery(versionId)` 读取同一组内容。
 
 ## 展示与社区
 

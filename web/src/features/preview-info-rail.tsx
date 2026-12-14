@@ -22,9 +22,10 @@ import { cn } from '@/lib/utils'
 import { pickDocumentEntry, pickFileEntry } from '@/lib/version-file'
 import { showsIssuesEntry } from '@/lib/work-actions'
 
-export function PreviewInfoRail({ work, version, language, t, likes, bookmarks, installs, installsVisible, views, comments, canWeb, handoff, promptFile, actionPending, actionError, actionMessage, shareMessage, selectedFile, versions, onSelectVersion, onSelectFile, onLike, onBookmark, onCopyPrompt, onCopyAgent, onShare, onClose }: {
+export function PreviewInfoRail({ work, version, exampleNumber, language, t, likes, bookmarks, installs, installsVisible, views, comments, canWeb, handoff, promptFile, actionPending, actionError, actionMessage, shareMessage, selectedFile, versions, onSelectVersion, onSelectFile, onLike, onBookmark, onCopyPrompt, onCopyAgent, onShare, onClose }: {
   work: WorkCard
   version: VersionView
+  exampleNumber?: number
   language: Language
   t: Translate
   likes: number
@@ -51,7 +52,7 @@ export function PreviewInfoRail({ work, version, language, t, likes, bookmarks, 
   onShare: () => void
   onClose: () => void
 }) {
-  const detailSearch = { version: version.id }
+  const detailSearch = { version: version.id, example: exampleNumber }
   const published = formatDateTime(version.publishedAt, language, { dateStyle: 'medium' })
   const number = (value: number | null) => value === null ? '—' : new Intl.NumberFormat(language).format(value)
   const tiles = [
@@ -106,7 +107,7 @@ export function PreviewInfoRail({ work, version, language, t, likes, bookmarks, 
         <Button type="button" size="sm" variant={work.bookmarked ? 'secondary' : 'outline'} aria-pressed={work.bookmarked} disabled={actionPending} onClick={onBookmark}><Bookmark className={cn('size-3.5', work.bookmarked && 'fill-current')} aria-hidden="true" />{work.bookmarked ? t('preview.modal.bookmarked') : t('preview.modal.bookmark')}</Button>
         {showsIssuesEntry(work) ? <Button asChild size="sm" variant="outline"><Link to="/works/$workId/issues" params={{ workId: work.id }} onClick={onClose}><MessageSquare className="size-3.5" aria-hidden="true" />{t('preview.modal.discuss')}</Link></Button> : null}
       </div>
-      <CreationPanel key={version.id} work={work} version={version} onNavigate={onClose} />
+      <CreationPanel key={version.id} work={work} version={version} exampleNumber={exampleNumber} onNavigate={onClose} />
       <div className="max-lg:hidden">{primary}</div>
       <div className="flex gap-1.5">
         {!primaryIsDetail ? <Button asChild variant="outline" size="sm" className="flex-1 justify-between"><Link to="/works/$workId" params={{ workId: work.id }} search={detailSearch} onClick={onClose}>{t('preview.modal.openDetail')}<ArrowRight className="size-3.5" aria-hidden="true" /></Link></Button> : null}
@@ -129,7 +130,7 @@ export function PreviewInfoRail({ work, version, language, t, likes, bookmarks, 
         </section>
         <section className="grid gap-2" aria-label={t('preview.modal.contents')}>
           <h3 className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t('preview.modal.contents')}</h3>
-          {version.showcase?.after && selectedFile && <Button variant="outline" size="sm" onClick={() => onSelectFile('')}>{t('creation.example')}</Button>}
+          {!!version.showcase?.examples?.length && selectedFile && <Button variant="outline" size="sm" onClick={() => onSelectFile('')}>{t('creation.example')}</Button>}
           {files.length ? <ul className="grid gap-0.5">{files.map(file => {
             const active = file.path === activeFile
             const selectable = work.kind === 'prompt' || version.preview?.kind === 'document' || version.preview?.kind === 'collection' || version.preview?.kind === 'file'

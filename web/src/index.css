@@ -137,7 +137,7 @@ html.dark { color-scheme: dark; }
 }
 .creation-example-compact {height: 100%; min-height: 17rem; padding: 1.65rem 8% 2.9rem}
 .creation-example-compact .creation-page {max-width: 23rem; transform: rotate(-4deg)}
-.creation-example .creation-toggle {position: absolute; bottom: .9rem; right: 1rem; border-radius: 99px; background: #183f36; color: #fffdf8}
+.creation-example .creation-toggle {margin-left:auto; border-radius: 99px; background: #183f36; color: #fffdf8}
 .creation-example .creation-toggle:hover {background: #245749}
 
 /* Navigation is peripheral. The work viewer uses the entire canvas. */
@@ -193,11 +193,11 @@ html.dark { color-scheme: dark; }
 .hero-reuse:hover { background:#11182088 }
 .hero-open:hover { background:#e4efe9 }
 .hero-sample { display:flex; flex-direction:column; background:#1b1e20 }
-.hero-sample .creation-example-compact { flex:1; min-height:0; border-radius:0; padding:1.4rem 9% 2.8rem }
+.hero-sample .creation-example-compact { flex:1; min-height:0; border-radius:0; padding:1.25rem 8% 3.5rem }
 .hero-sample .creation-page { padding:1.1rem 1.4rem; max-width:21rem }
 .hero-sample .creation-page p:last-child { line-height:1.6; font-size:13px; -webkit-line-clamp:4 }
 .hero-sample .creation-page h3 { font-size:1.125rem; margin-block:.3rem }
-.hero-sample .creation-toggle { bottom:.7rem; font-size:12px; height:1.8rem; background:#152722d9 }
+.hero-sample .creation-toggle { font-size:12px; height:2rem; background:#152722d9 }
 .sample-caption { display:flex; position:relative; align-items:center; justify-content:space-between; gap:1rem; padding:.9rem 1.25rem; background:#17191ce8; margin-top:auto }
 .sample-caption h2 { font-size:1.03rem; font-weight:620 }
 .sample-caption h2 svg { display:inline; width:1rem; margin-left:.28rem }
@@ -235,7 +235,8 @@ html.dark { color-scheme: dark; }
   .hero-caption h2 {font-size:1.9rem}
   .hero-caption p {font-size:.84rem; margin-bottom:.35rem}
   .hero-open,.hero-reuse {font-size:.8rem; height:2.15rem; padding-inline:.95rem}
-  .hero-sample .creation-page {padding:.7rem 1rem; transform:rotate(-2deg)}
+  .hero-sample .creation-example-compact {padding-top:.65rem;padding-bottom:3.25rem}
+  .hero-sample .creation-page {padding:.6rem 1rem; transform:rotate(-2deg)}
   .hero-sample .creation-page p:last-child {font-size:12px; line-height:1.45}
   .hero-sample .creation-page h3 {font-size:1rem; padding-bottom:.2rem}
   .sample-caption { padding:.65rem 1rem }
@@ -326,9 +327,40 @@ html.dark { color-scheme: dark; }
   .site-search:focus-within input { font-size:1rem }
 }
 /* Keep long examples readable when the stage is shorter than the paper. */
-.work-stage .creation-example { overflow:auto; align-items:safe center }
+.work-stage .creation-example { grid-template-rows:minmax(0,1fr) }
 .work-stage .creation-page { max-height:100%; overflow:auto; scrollbar-width:thin }
 .hero-sample .creation-page { min-width:0 }
 @media (min-width:70.01rem) {
   .hero-choices button { width:clamp(3.25rem,5.35vw,6.1rem) }
+}
+
+/* Opt-in play keeps the controls outside the embedded work. */
+.hero-open { cursor:pointer }
+.hero-live { display:grid; grid-template-rows:minmax(0,1fr) auto; background:var(--card); color:var(--foreground); border:1px solid var(--border) }
+.live-actions,.live-actions>* { display:flex; align-items:center; gap:.45rem }
+.live-actions { padding:.45rem .85rem; font-size:.82rem; background:var(--rail-bg) }
+.live-actions>a { min-width:0; margin-right:auto; padding-inline:.35rem; font-weight:600 }
+.live-actions>a:hover { text-decoration:underline }
+.live-actions button { flex-shrink:0; background:var(--secondary); padding:.45rem .75rem; cursor:pointer; border-radius:2rem }
+.live-actions button:hover { background:var(--foreground); color:var(--background) }
+.live-actions svg,.example-pages svg { width:1rem; height:1rem; flex-shrink:0 }
+.example-controls { display:flex; align-items:center; justify-content:space-between; gap:.5rem; position:absolute; inset:auto 1.25rem 1rem; font:500 .82rem var(--font-sans); }
+.example-pages,.example-controls>button:first-child { display:flex; align-items:center; border-radius:2rem; background:#fffdf1e8; color:#183f36; box-shadow:0 1px 6px #30261b16 }
+.example-controls>button:first-child { padding:.5rem .75rem; cursor:pointer }
+.example-pages button { width:2.25rem; height:2.25rem; cursor:pointer; display:grid; place-items:center; border-radius:50% }
+.example-pages button:hover { background:#1437291a }
+.example-pages span { min-width:2.25rem; text-align:center; font-variant-numeric:tabular-nums }
+.hero-sample .example-controls { inset:auto .9rem .65rem; font-size:12px }
+.hero-sample .example-pages button { width:2rem; height:2rem }
+.related-works { padding-block:2rem .75rem; min-width:0 }
+.related-works ul { display:grid; gap:1rem; grid-template-columns:repeat(4,minmax(0,1fr)) }
+.related-works .art-tile { min-width:0 }
+.related-reason { position:absolute; top:.8rem; left:.85rem; background:#080d12a8; backdrop-filter:blur(8px); color:#fff; padding:.35rem .65rem; max-width:calc(100% - 1.7rem); border-radius:2rem; font-size:.72rem; text-overflow:ellipsis; overflow:hidden; white-space:nowrap }
+@media (max-width:60rem) {
+  .related-works ul {grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
+  .related-reason {top:.55rem;left:.6rem;font-size:.64rem;padding:.2rem .45rem}
+  .example-controls {inset:auto .75rem .75rem}
+}
+@media (max-width:47.999rem) {
+  .spotlight:has(.hero-live) {grid-template-rows:clamp(20rem,56dvh,32rem)}
 }

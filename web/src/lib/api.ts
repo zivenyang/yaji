@@ -13,7 +13,7 @@ import {
   mapReport, mapAdminReport,
   mapLicenseOptions, mapPackageAvailability, mapPackageMetadata, mapPackageResolution, mapPreviewTicket, mapPublishVersionResult,
   mapRegistryCatalogEntry, mapRegistryDiscovery, mapRegistryHealth, mapRegistryManifest, mapRegistryPackument,
-  mapSession, mapUploadComplete, mapUploadedVersion, mapUploadPartResult, mapUploadSession, mapUploadStatus, mapUserProfile,
+  mapSession, mapShowcase, mapUploadComplete, mapUploadedVersion, mapUploadPartResult, mapUploadSession, mapUploadStatus, mapUserProfile,
   mapVersionSummary, mapVersionView, mapWorkAnalytics, mapWorkCard, mapWorkModerationDetail, mapWorkStatsResponse, mapWorkView, parseApprovalOutcome, parseErrorBody,
   selectFixedVersion, toPage,
 } from './api-mapping.ts'
@@ -351,6 +351,15 @@ class ApiClient {
       body: JSON.stringify({ visibility }),
     })
     return parseApprovalOutcome(result.status, result.data)
+  }
+
+  async getShowcase(workId: string, versionId: string, signal?: AbortSignal) {
+    const path = `/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/showcase`
+    return mapShowcase(await this.request<unknown>(path, { cache: 'no-store', signal }))
+  }
+
+  async relatedWorks(versionId: string, signal: AbortSignal) {
+    return this.request<{ items: GalleryEntry[] }>(`/api/gallery?view=related&versionId=${encodeURIComponent(versionId)}`, { signal, cache: 'no-store' })
   }
 
   async getRecipe(workId: string, versionId: string, signal?: AbortSignal): Promise<CreationRecipe> {

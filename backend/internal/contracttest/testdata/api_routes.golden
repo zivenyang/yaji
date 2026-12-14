@@ -65,6 +65,7 @@ GET /api/works/{workId}/versions
 GET /api/works/{workId}/versions/{versionId}/file
 GET /api/works/{workId}/versions/{versionId}/files
 GET /api/works/{workId}/versions/{versionId}/recipe
+GET /api/works/{workId}/versions/{versionId}/showcase
 GET /healthz
 PATCH /api/issues/{issueId}/comments/{commentId}
 PATCH /api/works/{workId}

@@ -624,7 +624,7 @@ export function FeedCard({ item, eager, onOpen }: { item: FeedItem; eager: boole
   const preview = usePreviewDialog()
   const { work, bookmark } = item
   const linkState = useFeedLinkState()
-  const canPreview = !!preview && (work.previewAvailable || !!work.showcase?.after) && !!work.defaultVersionId && !(bookmark && !bookmark.readable)
+  const canPreview = !!preview && (work.previewAvailable || !!work.showcase?.examples?.length) && !!work.defaultVersionId && !(bookmark && !bookmark.readable)
   // showInstallCount=false 时公开面不显示安装量；owner/admin 仍看到真实值（不显示 0）。
   const installsVisible = canViewWorkInstalls(work, user)
   const versionSearch = feedCardVersionSearch()

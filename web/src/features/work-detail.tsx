@@ -1,7 +1,9 @@
 import { WorkSequence } from './work-sequence'
 import { WorkAuthor, WorkDiscussion } from './work-social'
 import { ShareCard } from './share-card'
-import { CreationPanel, Example } from './creation'
+import { CreationPanel } from './creation'
+import { Example } from './showcase'
+import { RelatedWorks } from './related-works'
 import { getRouteApi, Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { ChevronDown, Bookmark, Copy, Ellipsis, Flag, GitFork, Heart, Maximize2, Share2, Terminal } from 'lucide-react'
 import { useRef, useState, type FormEvent, type ReactNode } from 'react'
@@ -319,7 +321,14 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
   const forkVisible = work.visibility === 'public' && work.allowFork && version.status === 'published' && (!user || work.capabilities.canFork)
   const promptFile = promptFileForVersion(version)
   const handoff = handoffKind(work) !== null
-  const link = router.buildLocation({ to: '/works/$workId', params: { workId: work.id }, search: { version: version.id } }).href
+  const { example: selectedExample, version: currentVersion } = workRoute.useSearch()
+  const changeExample = workRoute.useNavigate()
+  const example = version.showcase?.examples?.length ? version.showcase : null
+  const exampleIndex = selectedExample && example?.examples?.[selectedExample - 1] ? selectedExample - 1 : 0
+  function setExampleIndex(index: number) {
+    void changeExample({ search: { version: currentVersion, example: index ? index + 1 : undefined }, replace: true, state: prev => prev, resetScroll: false })
+  }
+  const link = router.buildLocation({ to: '/works/$workId', params: { workId: work.id }, search: { version: version.id, example: exampleIndex ? exampleIndex + 1 : undefined } }).href
   const fixedLink = new URL(link, window.location.origin).href
   const primary = handoff ? handoffActionLabel(t, work) : promptFile ? t('detail.action.copyPrompt') : undefined
   const PrimaryIcon = handoff ? Terminal : Copy
@@ -403,7 +412,6 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
   const primaryLabel = primary && version.prerelease ? t('detail.installPrerelease', { version: version.semver }) : primary
   const stage = useRef<HTMLElement>(null)
   const [showOriginal, setShowOriginal] = useState(false)
-  const example = version.showcase?.after && version.showcase.before ? version.showcase : null
   const web = version.preview?.kind === 'web' && canOpenImmersivePreview(version)
   const selectable = versions.filter(item => item.status === 'published')
   const canReport = shouldOfferReport(work)
@@ -413,62 +421,65 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
     ? <ImmersivePreviewAction work={work} version={version} className={className} />
     : primaryLabel ? <Button type="button" className={className} onClick={usePrimary}><PrimaryIcon data-icon="inline-start" aria-hidden="true" />{primaryLabel}</Button> : null
 
-  return <div className="work-layout">
-    <div aria-hidden="true" className="work-halo"><WorkCover work={work} eager /></div>
-    <div className="stage-area">
-      <section ref={stage} id="work-preview" tabIndex={-1} aria-label={t('detail.preview.title')} className={cn('work-stage', web && 'web-stage')}>
-        {example && !showOriginal ? <Example key={version.id} sample={example} />
-          : bundle ? <div className="grid gap-4 p-5"><h2 className="text-lg font-semibold">{t('detail.files.title')}</h2><p className="text-sm text-muted-foreground">{t('detail.bundle.note')}</p><WorkFiles work={work} version={version} download /></div>
-          : <WorkPreview work={work} version={version} />}
-      </section>
-      <div className="stage-footer">
-        <div className="min-w-0">
-          <h1 className="mb-3 text-2xl font-bold tracking-tight wrap-anywhere">{work.title}</h1>
-          <WorkAuthor work={work} />
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <WorkSequence id={work.id} />
-          <div className="stage-actions" aria-label={t('detail.action.aria')} role="group">
-            <Button type="button" variant="secondary" title={t('detail.action.like')} aria-label={t(work.liked ? 'detail.action.liked' : 'detail.action.like')} aria-pressed={work.liked} disabled={action.pending} onClick={like}><Heart className={work.liked ? 'fill-current text-rose-400' : ''} aria-hidden="true" />{work.likes || null}</Button>
-            <Button type="button" variant="secondary" title={t('detail.action.bookmark')} aria-label={t(work.bookmarked ? 'detail.action.unbookmarkAria' : 'detail.action.bookmarkAria')} aria-pressed={work.bookmarked} disabled={action.pending} onClick={bookmark}><Bookmark className={work.bookmarked ? 'fill-current' : ''} aria-hidden="true" /></Button>
-            {work.visibility === 'public' && <Button type="button" variant="secondary" aria-label={t('detail.action.share')} title={t('detail.action.share')} onClick={() => setOverlay('share')}><Share2 aria-hidden="true" /></Button>}
-            {document.fullscreenEnabled && <Button type="button" variant="secondary" aria-label={t('preview.modal.fullscreen')} title={t('preview.modal.fullscreen')} onClick={() => void stage.current?.requestFullscreen().catch(() => setMessage(t('common.retry')))}><Maximize2 aria-hidden="true" /></Button>}
-            {(forkVisible || canReport) && <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="secondary" aria-label={t('detail.action.more')}><Ellipsis aria-hidden="true" /></Button></DropdownMenuTrigger>
-              <DropdownMenuContent align="end"><DropdownMenuGroup>
-                {forkVisible && <DropdownMenuItem onSelect={() => authenticated(() => { if (forkable) { setOverlay('fork'); setForkError(null) } })}><GitFork aria-hidden="true" />{t('detail.action.fork')}</DropdownMenuItem>}
-                {canReport && <DropdownMenuItem onSelect={() => authenticated(() => setOverlay('report'))}><Flag aria-hidden="true" />{t('detail.action.report')}</DropdownMenuItem>}
-              </DropdownMenuGroup></DropdownMenuContent>
-            </DropdownMenu>}
+  return <>
+    <div className="work-layout">
+      <div aria-hidden="true" className="work-halo"><WorkCover work={work} eager /></div>
+      <div className="stage-area">
+        <section ref={stage} id="work-preview" tabIndex={-1} aria-label={t('detail.preview.title')} className={cn('work-stage', web && 'web-stage')}>
+          {example && !showOriginal ? <Example sample={example} index={exampleIndex} onSelect={setExampleIndex} />
+            : bundle ? <div className="grid gap-4 p-5"><h2 className="text-lg font-semibold">{t('detail.files.title')}</h2><p className="text-sm text-muted-foreground">{t('detail.bundle.note')}</p><WorkFiles work={work} version={version} download /></div>
+            : <WorkPreview work={work} version={version} />}
+        </section>
+        <div className="stage-footer">
+          <div className="min-w-0">
+            <h1 className="mb-3 text-2xl font-bold tracking-tight wrap-anywhere">{work.title}</h1>
+            <WorkAuthor work={work} />
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <WorkSequence id={work.id} />
+            <div className="stage-actions" aria-label={t('detail.action.aria')} role="group">
+              <Button type="button" variant="secondary" title={t('detail.action.like')} aria-label={t(work.liked ? 'detail.action.liked' : 'detail.action.like')} aria-pressed={work.liked} disabled={action.pending} onClick={like}><Heart className={work.liked ? 'fill-current text-rose-400' : ''} aria-hidden="true" />{work.likes || null}</Button>
+              <Button type="button" variant="secondary" title={t('detail.action.bookmark')} aria-label={t(work.bookmarked ? 'detail.action.unbookmarkAria' : 'detail.action.bookmarkAria')} aria-pressed={work.bookmarked} disabled={action.pending} onClick={bookmark}><Bookmark className={work.bookmarked ? 'fill-current' : ''} aria-hidden="true" /></Button>
+              {work.visibility === 'public' && <Button type="button" variant="secondary" aria-label={t('detail.action.share')} title={t('detail.action.share')} onClick={() => setOverlay('share')}><Share2 aria-hidden="true" /></Button>}
+              {document.fullscreenEnabled && <Button type="button" variant="secondary" aria-label={t('preview.modal.fullscreen')} title={t('preview.modal.fullscreen')} onClick={() => void stage.current?.requestFullscreen().catch(() => setMessage(t('common.retry')))}><Maximize2 aria-hidden="true" /></Button>}
+              {(forkVisible || canReport) && <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="secondary" aria-label={t('detail.action.more')}><Ellipsis aria-hidden="true" /></Button></DropdownMenuTrigger>
+                <DropdownMenuContent align="end"><DropdownMenuGroup>
+                  {forkVisible && <DropdownMenuItem onSelect={() => authenticated(() => { if (forkable) { setOverlay('fork'); setForkError(null) } })}><GitFork aria-hidden="true" />{t('detail.action.fork')}</DropdownMenuItem>}
+                  {canReport && <DropdownMenuItem onSelect={() => authenticated(() => setOverlay('report'))}><Flag aria-hidden="true" />{t('detail.action.report')}</DropdownMenuItem>}
+                </DropdownMenuGroup></DropdownMenuContent>
+              </DropdownMenu>}
+            </div>
           </div>
         </div>
+        <ActionStatus message={message || action.message} error={action.error} />
       </div>
-      <ActionStatus message={message || action.message} error={action.error} />
+      <aside className="work-rail" aria-label={t('exhibit.about')}>
+        <div className="grid min-w-0 gap-3">
+          <header className="flex flex-wrap items-center justify-between gap-1">
+            <h2 className="text-lg font-semibold">{t('exhibit.about')}</h2>
+            <Select value={version.id} onValueChange={onVersionSelect}>
+              <SelectTrigger size="sm" className="max-w-full rounded-full border-none bg-secondary text-xs" aria-label={t('detail.versionSelectLabel')}><SelectValue>v{normalizeSemver(version.semver)}</SelectValue></SelectTrigger>
+              <SelectContent position="popper" align="end"><SelectGroup>{selectable.map(item => <SelectItem key={item.id} value={item.id}>{versionOptionLabel(t, item, work.defaultVersionId, work.latestVersion?.id ?? null)}</SelectItem>)}</SelectGroup></SelectContent>
+            </Select>
+          </header>
+          {work.visibility === 'private' && <span className="text-xs text-muted-foreground">{t('detail.action.privateNoShare')}</span>}
+          {work.state === 'archived' && <Note title={t('detail.archivedBadge')}>{t('detail.archivedNote')}</Note>}
+          {version.prerelease && <Note title={t('common.prerelease')}>{t('detail.prereleaseWarning', { version: version.semver })}</Note>}
+          {version.showcase?.headline && <h3 className="text-[15px] font-medium wrap-anywhere">{version.showcase.headline}</h3>}
+          {work.summary && <p className="text-sm leading-6 text-muted-foreground wrap-anywhere">{work.summary}</p>}
+          {meta}
+        </div>
+        <CreationPanel key={version.id} work={work} version={version} exampleNumber={example && !showOriginal ? exampleIndex + 1 : undefined} />
+        {example && <Button variant="outline" className="rounded-full" onClick={() => setShowOriginal(!showOriginal)}>{t(showOriginal ? 'creation.result' : 'creation.files')}</Button>}
+        {showsIssuesEntry(work) && <WorkDiscussion work={work} />}
+        <button className="info-link" type="button" onClick={() => setInfoOpen(true)}>{t('exhibit.technical')}<ChevronDown aria-hidden="true" className="size-4 -rotate-90" /></button>
+        <div className="flex min-w-0 flex-wrap gap-2">
+          {renderPrimary('flex-1 rounded-full bg-secondary text-secondary-foreground hover:bg-muted')}
+          {canDownload && <PackageDownloadButton work={work} version={version} iconOnly={web || !!primaryLabel} className="rounded-full" />}
+        </div>
+      </aside>
     </div>
-    <aside className="work-rail" aria-label={t('exhibit.about')}>
-      <div className="grid min-w-0 gap-3">
-        <header className="flex flex-wrap items-center justify-between gap-1">
-          <h2 className="text-lg font-semibold">{t('exhibit.about')}</h2>
-          <Select value={version.id} onValueChange={onVersionSelect}>
-            <SelectTrigger size="sm" className="max-w-full rounded-full border-none bg-secondary text-xs" aria-label={t('detail.versionSelectLabel')}><SelectValue>v{normalizeSemver(version.semver)}</SelectValue></SelectTrigger>
-            <SelectContent position="popper" align="end"><SelectGroup>{selectable.map(item => <SelectItem key={item.id} value={item.id}>{versionOptionLabel(t, item, work.defaultVersionId, work.latestVersion?.id ?? null)}</SelectItem>)}</SelectGroup></SelectContent>
-          </Select>
-        </header>
-        {work.visibility === 'private' && <span className="text-xs text-muted-foreground">{t('detail.action.privateNoShare')}</span>}
-        {work.state === 'archived' && <Note title={t('detail.archivedBadge')}>{t('detail.archivedNote')}</Note>}
-        {version.prerelease && <Note title={t('common.prerelease')}>{t('detail.prereleaseWarning', { version: version.semver })}</Note>}
-        {version.showcase?.headline && <h3 className="text-[15px] font-medium wrap-anywhere">{version.showcase.headline}</h3>}
-        {work.summary && <p className="text-sm leading-6 text-muted-foreground wrap-anywhere">{work.summary}</p>}
-        {meta}
-      </div>
-      <CreationPanel key={version.id} work={work} version={version} />
-      {example && <Button variant="outline" className="rounded-full" onClick={() => setShowOriginal(!showOriginal)}>{t(showOriginal ? 'creation.result' : 'creation.files')}</Button>}
-      {showsIssuesEntry(work) && <WorkDiscussion work={work} />}
-      <button className="info-link" type="button" onClick={() => setInfoOpen(true)}>{t('exhibit.technical')}<ChevronDown aria-hidden="true" className="size-4 -rotate-90" /></button>
-      <div className="flex min-w-0 flex-wrap gap-2">
-        {renderPrimary('flex-1 rounded-full bg-secondary text-secondary-foreground hover:bg-muted')}
-        {canDownload && <PackageDownloadButton work={work} version={version} iconOnly={web || !!primaryLabel} className="rounded-full" />}
-      </div>
-    </aside>
+    {work.visibility === 'public' && work.state === 'active' && <RelatedWorks versionId={version.id} />}
     <Dialog open={infoOpen} onOpenChange={setInfoOpen}>
       <DialogContent className="max-h-[90dvh] grid-cols-1 gap-4 overflow-y-auto sm:max-w-3xl">
         <DialogHeader><DialogTitle>{t('exhibit.technical')}</DialogTitle><DialogDescription className="wrap-anywhere">{work.packageName || work.title} · {version.semver} · {workTypeLabel(t,work.kind,work.docSubtype)}</DialogDescription></DialogHeader>
@@ -520,7 +531,7 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
       onClose={() => setOverlay(null)}
       onSubmitted={() => { setMessage(t('report.sentShort')); setOverlay(null); action.reset() }}
     /> : null}
-  </div>
+  </>
 }
 
 /** 文档集：有 README/index 时标出主文档，否则说明目录由文件清单生成。 */

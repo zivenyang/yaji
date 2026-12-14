@@ -1,13 +1,13 @@
 import { GalleryAction } from './gallery'
 import { useAuth } from '@/lib/auth'
 import { Link } from '@tanstack/react-router'
-import { ArrowLeftRight, ArrowUpRight, ChevronRight, Copy, Loader2, Plus } from 'lucide-react'
+import { ArrowUpRight, ChevronRight, Copy, Loader2, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/api'
-import type { RelatedVersion, Showcase, VersionView, WorkCard } from '@/lib/api-types'
+import type { RelatedVersion, VersionView, WorkCard } from '@/lib/api-types'
 import { availableMethods, creationPrompt, type CreationTarget } from '@/lib/creation'
 import { useI18n } from '@/lib/i18n-context'
 import { useApiQuery } from '@/lib/use-api'
@@ -93,9 +93,9 @@ function Links({ items, examples, onNavigate }: { items: RelatedVersion[]; examp
   </li>)}</ul>
 }
 
-export function CreationPanel({ work, version, onNavigate }: { work: WorkCard; version: VersionView; onNavigate?: () => void }) {
+export function CreationPanel({ work, version, onNavigate, exampleNumber }: { work: WorkCard; version: VersionView; onNavigate?: () => void; exampleNumber?: number }) {
   const { t } = useI18n()
-  const target = { workId: work.id, versionId: version.id, title: work.title }
+  const target = { workId: work.id, versionId: version.id, title: work.title, exampleNumber }
   const { data, error, reload } = useRecipe(target)
   const capability = version.capability
   if (error) return <button className="text-left text-xs text-muted-foreground hover:underline" onClick={reload}>{t('creation.methodError')} · {t('common.retry')}</button>
@@ -120,18 +120,4 @@ export function CreationPanel({ work, version, onNavigate }: { work: WorkCard; v
     </details>}
     {!!examples.length && <div className="grid gap-2"><h3 className="font-medium">{t('creation.examples')}</h3><Links examples items={examples} onNavigate={onNavigate} /></div>}
   </section>
-}
-
-/** Display only the author's plain text. Nothing from the artifact runs here. */
-export function Example({ sample, compact = false }: { sample: Showcase; compact?: boolean }) {
-  const { t } = useI18n()
-  const [before, setBefore] = useState(false)
-  return <div className={cn('creation-example', compact && 'creation-example-compact')}>
-    <div className="creation-page" aria-live="polite">
-      <p className="text-xs text-[#586957]">{t('creation.declared')}</p>
-      <h3 className="my-2 border-b border-[#abb3a3] pb-2 font-serif text-xl font-semibold">{t(before ? 'creation.before' : 'creation.after')}</h3>
-      <p className={cn('whitespace-pre-wrap wrap-anywhere', compact ? 'line-clamp-5 text-sm leading-6' : 'text-base leading-8')}>{before ? sample.before : sample.after}</p>
-    </div>
-    <Button type="button" size="sm" className="creation-toggle" onClick={() => setBefore(value => !value)}><ArrowLeftRight aria-hidden="true" />{t(before ? 'creation.result' : 'creation.compare')}</Button>
-  </div>
 }

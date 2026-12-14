@@ -1095,7 +1095,12 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 		return do("GET", "/api/me", nil, "")
 	case "yaji_get_gallery":
 		path := "/api/gallery"
-		if boolValue("personal") {
+		if id := get("versionId"); id != "" {
+			if boolValue("personal") {
+				return 0, nil, badToolArgs("不能同时指定 versionId 和 personal=true")
+			}
+			path += "?view=related&versionId=" + url.QueryEscape(id)
+		} else if boolValue("personal") {
 			path += "?view=personal"
 		}
 		return do("GET", path, nil, "")

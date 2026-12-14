@@ -380,9 +380,13 @@ export function mapWorkModeration(raw: unknown): WorkModeration {
   return { state: record.state === 'taken_down' ? 'taken_down' : 'clear' }
 }
 
-function mapShowcase(raw: unknown): WorkCard['showcase'] {
+export function mapShowcase(raw: unknown): WorkCard['showcase'] {
   if (!isRecord(raw) || !asString(raw.headline)) return null
-  return { headline: asString(raw.headline), before: asString(raw.before), after: asString(raw.after) }
+  const examples = Array.isArray(raw.examples) ? raw.examples.flatMap(item => {
+    if (!isRecord(item) || !asString(item.before).trim() || !asString(item.after).trim()) return []
+    return [{ label: asString(item.label), before: asString(item.before), after: asString(item.after) }]
+  }) : []
+  return { headline: asString(raw.headline), examples, exampleCount: asNumber(raw.exampleCount, examples.length) }
 }
 
 export function mapWorkCard(raw: unknown): WorkCard {

@@ -68,12 +68,12 @@ function TicketFailure({ error, onRetry }: { error: ApiError; onRetry: () => voi
   </Card>
 }
 
-function usePreviewTicket(work: WorkCard, version: VersionView) {
+function usePreviewTicket(work: WorkCard, version: Pick<VersionView, 'id'>) {
   const { user } = useAuth()
   return useApiQuery<PreviewTicket>(['preview-ticket', work.id, version.id, user?.id ?? 'guest'], () => api.previewTicket(work.id, version.id))
 }
 
-export function TicketFrame({ work, version }: { work: WorkCard; version: VersionView }) {
+export function TicketFrame({ work, version }: { work: WorkCard; version: Pick<VersionView, 'id'> }) {
   const { t } = useI18n()
   const ticket = usePreviewTicket(work, version)
   if (ticket.loading) return <div className="grid size-full place-items-center p-4"><LoadingBlock label={t('preview.ticket.loading')} /></div>

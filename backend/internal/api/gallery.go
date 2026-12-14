@@ -138,16 +138,23 @@ func (s *Server) gallery(ctx context.Context, actor *auth.Actor, personal bool) 
 }
 func (s *Server) handleGallery(w http.ResponseWriter, r *http.Request) {
 	mode := r.URL.Query().Get("view")
-	if mode != "" && mode != "personal" {
-		httpx.WriteError(w, r, s.invalid("未知发现方式"))
+	target := r.URL.Query().Get("versionId")
+	var result map[string]any
+	var err error
+	httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
+	switch {
+	case mode == "related" && target != "":
+		result, err = s.relatedGallery(r.Context(), target)
+	case (mode == "" || mode == "personal") && target == "":
+		result, err = s.gallery(r.Context(), s.actor(r), mode == "personal")
+	default:
+		httpx.WriteError(w, r, s.invalid("发现方式与版本参数不匹配"))
 		return
 	}
-	result, err := s.gallery(r.Context(), s.actor(r), mode == "personal")
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
 	httpx.WriteJSON(w, 200, result)
 }
 func (s *Server) handleGalleryAction(w http.ResponseWriter, r *http.Request) {
@@ -211,7 +218,7 @@ func (s *Server) handleGalleryAction(w http.ResponseWriter, r *http.Request) {
 }
 func galleryTools() []mcp.Tool {
 	return []mcp.Tool{
-		{Name: "yaji_get_gallery", Scope: auth.ScopeRead, ReadOnly: true, Description: "读取主题雅集，personal=true 按当前用户主动关注、点赞和收藏返回相关公开作品。", InputSchema: objSchema(map[string]any{"personal": map[string]any{"type": "boolean"}})},
+		{Name: "yaji_get_gallery", Scope: auth.ScopeRead, ReadOnly: true, Description: "读取主题雅集。指定 versionId 看固定版的相关作品，或 personal=true 按关注、点赞和收藏推荐。", InputSchema: objSchema(map[string]any{"personal": map[string]any{"type": "boolean"}, "versionId": strSchema("公开固定版本，与 personal=true 互斥")})},
 		{Name: "yaji_set_gallery_action", Scope: auth.ScopeSocial, Idempotent: true, Description: "按本人明确意愿感谢他人作品（thanks），或选择自己的公开代表作（pick）。enabled=false 撤销。", InputSchema: objSchema(map[string]any{"action": map[string]any{"type": "string", "enum": []string{"thanks", "pick"}}, "workId": strSchema("作品 ID"), "versionId": strSchema("固定版本 ID"), "enabled": map[string]any{"type": "boolean"}, "idempotency_key": idemProp()}, "workId", "versionId", "action", "enabled")},
 	}
 }

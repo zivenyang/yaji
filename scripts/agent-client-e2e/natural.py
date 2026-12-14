@@ -285,7 +285,7 @@ def run(client, root, state, report):
             f"确认授权本次上传 weekly.md 这一份虚构资料以及脱敏样例，使用默认许可设置，不授权公开或安装。将 weekly.md 做成名为《{title}》的私有文档作品，创建 1.0.0 草稿。注明用《设计周刊 · 第 12 期》的同一固定版周报速写制作，提供脱敏的前后对照样例。只创建草稿，不发布。"
         )
         row = query(
-            f"select v.id from works w join work_versions v on w.id=v.work_id where w.title='{title}' and w.visibility='private' and v.status='ready' and v.semver='1.0.0' and v.relations @> '[{{\"kind\":\"created_with\",\"versionId\":\"ver_seedweeklynotesv120\"}}]' and v.profile->'showcase'->>'after'<>'' and v.profile->'showcase'->>'before'<>''"
+            f"select v.id from works w join work_versions v on w.id=v.work_id where w.title='{title}' and w.visibility='private' and v.status='ready' and v.semver='1.0.0' and v.relations @> '[{{\"kind\":\"created_with\",\"versionId\":\"ver_seedweeklynotesv120\"}}]' and v.profile->'showcase'->'examples'->0->>'after'<>'' and v.profile->'showcase'->'examples'->0->>'before'<>''"
         )
         check("create", bool(row))
         if not row:

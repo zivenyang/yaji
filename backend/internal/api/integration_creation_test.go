@@ -37,7 +37,7 @@ func TestCreationGraph(t *testing.T) {
 		return out["version"].(obj)["id"].(string)
 	}
 	method := owner.createWork("写作素材", "prompt")
-	mv := create(authorToken, method, obj{"capability": obj{"task": "整理航海手记", "input": "当日记录", "output": "Markdown", "usage": "阅读 prompt.md"}, "showcase": obj{"headline": "从日志到手记", "before": "日记", "after": "手记"}})
+	mv := create(authorToken, method, obj{"capability": obj{"task": "整理航海手记", "input": "当日记录", "output": "Markdown", "usage": "阅读 prompt.md"}, "showcase": obj{"headline": "从日志到手记", "examples": []obj{{"before": "日记", "after": "手记"}, {"label": "返航", "before": "归港记录", "after": "返航手记"}}}})
 	fixed := obj{"versionId": mv}
 	if bad, _ := mcpCallTool(t, e.origin, makerToken, "yaji_get_capability", fixed, ""); !bad {
 		t.Fatal("draft exposed")
@@ -90,9 +90,29 @@ func TestCreationGraph(t *testing.T) {
 			t.Fatalf("expected %d public credits, got %+v", count, out["credits"])
 		}
 	}
+	// Fixed samples load independently of the card's single-example projection.
+	showPath := "/api/works/" + method + "/versions/" + mv + "/showcase"
+	show := anon.mustStatus(200, "GET", showPath, nil)
+	if len(show["examples"].([]any)) != 2 || show["examples"].([]any)[1].(obj)["label"] != "返航" {
+		t.Fatal(show)
+	}
+	card := anon.mustStatus(200, "GET", "/api/works/"+method, nil)["work"].(obj)["showcase"].(obj)
+	if len(card["examples"].([]any)) != 1 || card["exampleCount"] != float64(2) {
+		t.Fatal(card)
+	}
+	anon.mustStatus(404, "GET", "/api/works/"+result+"/versions/"+mv+"/showcase", nil)
+	related := func(id string) []any {
+		return anon.mustStatus(200, "GET", "/api/gallery?view=related&versionId="+id, nil)["items"].([]any)
+	}
+	if items := related(mv); len(items) != 0 {
+		t.Fatal("unpublished result leaked", items)
+	}
 	checkCredit(0)
 	checkExamples(0)
 	e.publishPublic(t, maker, nil, result, rv)
+	if items := related(mv); len(items) != 1 || items[0].(obj)["versionId"] != rv || items[0].(obj)["reason"] != "result" {
+		t.Fatal(items)
+	}
 	checkExamples(1)
 	checkCredit(1)
 	ref := obj{"versionId": rv}
@@ -112,10 +132,18 @@ func TestCreationGraph(t *testing.T) {
 	if out := call(makerToken, "resolve_dependencies", ref); out["items"].([]any)[0].(obj)["versionId"] != mv {
 		t.Fatalf("version drift %+v", out)
 	}
+	if items := call(makerToken, "get_gallery", obj{"versionId": rv})["items"].([]any); len(items) != 1 || items[0].(obj)["versionId"] != mv || items[0].(obj)["reason"] != "source" {
+		t.Fatal(items)
+	}
 	owner.mustStatus(200, "PATCH", "/api/works/"+method, obj{"visibility": "private"})
 	if st, _, _ := anon.json("GET", path, nil, nil); st != 404 {
 		t.Fatalf("private HTTP status %d", st)
 	}
+	if items := related(rv); len(items) != 0 {
+		t.Fatal("private source linked", items)
+	}
+	owner.mustStatus(404, "GET", "/api/gallery?view=related&versionId="+mv, nil)
+	anon.mustStatus(404, "GET", showPath, nil)
 	checkCredit(0)
 	hidden := call(makerToken, "get_creation_recipe", ref)
 	raw, _ := json.Marshal(hidden)

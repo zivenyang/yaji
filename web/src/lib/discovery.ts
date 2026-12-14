@@ -3,8 +3,8 @@ import type { FeedItem } from './saved-feed.ts'
 /** Preserve the feed order within each group. Keep every item reachable exactly once. */
 export function discoverySections(items: FeedItem[]) {
   const featured = items.filter(({ work }) => work.featured && work.showcase && work.defaultVersionId && work.state === 'active')
-  const lead = featured.find(({work}) => !work.showcase?.after) ?? featured[0]
-  const sample = featured.find(item => item !== lead && item.work.showcase?.after)
+  const lead = featured.find(({work}) => !work.showcase?.examples?.length) ?? featured[0]
+  const sample = featured.find(item => item !== lead && item.work.showcase?.examples?.length)
   const highlights = lead ? [lead, ...(sample ? [sample] : [])] : []
   const rest = items.filter(item => !highlights.includes(item))
   const covers = new Set<string>()

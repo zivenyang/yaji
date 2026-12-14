@@ -620,7 +620,11 @@ func sampleWorks(u map[string]model.User, now time.Time) []seedWork {
 				{Semver: "v1.1.0", Notes: "首版周报结构。", Files: skillV1, PublishedAt: base, License: licenseMIT, LicenseSource: "detected", Copyright: copyrightLinjian, LegalDetection: detectMIT},
 				{Semver: "v1.2.0", Notes: "新增负责人与下周计划校验。", Creation: creation.Declaration{Profile: creation.Profile{
 					Capability: &creation.Capability{Task: "将工作记录整理成结构化周报", Input: "本地项目记录、负责人和日期", Output: "包含进展、负责人、下周计划和风险的 Markdown 周报", Usage: "使用包内 SKILL.md 和 references/format.md，保留缺失字段供用户确认。"},
-					Showcase:   &creation.Showcase{Headline: "把三条零散记录，整理成一页周报", Before: "周一，搜索上线了。\n周二，小陈跟进试用反馈。\n周五，移动端下周三前改完，另有两款旧机型没测。", After: "进展　新版搜索已上线\n负责人　小陈跟进试用反馈\n下周计划　周三前完成移动端适配\n风险　两款旧机型仍待验证"},
+					Showcase: &creation.Showcase{Headline: "把三条零散记录，整理成一页周报", Examples: []creation.Example{
+						{Label: "搜索上线", Before: "周一，搜索上线了。\n周二，小陈跟进试用反馈。\n周五，移动端下周三前改完，另有两款旧机型没测。", After: "进展　新版搜索已上线\n负责人　小陈跟进试用反馈\n下周计划　周三前完成移动端适配\n风险　两款旧机型仍待验证"},
+						{Label: "展览筹备", Before: "周二，林舟定下了 12 件展品。下周印手册，印厂还没给交期。", After: "进展　已选定 12 件展品\n负责人　林舟完成选品\n下周计划　印制展览手册\n风险　印厂交期待确认"},
+						{Label: "小组调研", Before: "回收了 18 份问卷。小何下周约三位读者访谈，时间还没敲定。", After: "进展　收回 18 份问卷\n负责人　小何跟进访谈\n下周计划　约访 3 位读者\n风险　访谈时间待确认"},
+					}},
 				}}, Files: skillV2, PublishedAt: base.Add(5 * 24 * time.Hour),
 					Required: []string{"支持 Agent Skills 的客户端", "无需公网"}, License: licenseMIT, LicenseSource: "detected", Copyright: copyrightLinjian, LegalDetection: detectMIT},
 				{Semver: "v1.3.0-rc.1", Notes: "预发布：调整校验顺序。", Files: skillV2, PublishedAt: base.Add(6 * 24 * time.Hour), Prerelease: true, License: licenseMIT, LicenseSource: "detected", Copyright: copyrightLinjian, LegalDetection: detectMIT},
@@ -680,7 +684,11 @@ func sampleWorks(u map[string]model.User, now time.Time) []seedWork {
 			Cover: "letters", Environment: "client", Network: "本地工作区", Visibility: "public",
 			Versions: []seedVersion{
 				{Semver: "v1.0.0", Notes: "提示词初版。", Creation: creation.Declaration{Profile: creation.Profile{
-					Showcase:   &creation.Showcase{Headline: "给一段工作记录拟两个短标题", Before: "这周把图书馆的借阅机搬到了南门。读者在闭馆后也可以还书了。", After: "南门新增夜间还书点\n备选　闭馆后也能还书了"},
+					Showcase: &creation.Showcase{Headline: "给一段工作记录拟两个短标题", Examples: []creation.Example{
+						{Label: "图书馆", Before: "这周把图书馆的借阅机搬到了南门。读者在闭馆后也可以还书了。", After: "南门新增夜间还书点\n备选　闭馆后也能还书了"},
+						{Label: "社区花园", Before: "志愿者周末在社区花园栽了十棵桂花树，秋天经过这里就能闻到花香。", After: "社区花园添十棵桂花树\n备选　周末种下十棵桂花树"},
+						{Label: "产品更新", Before: "本周把离线阅读功能加到了移动端，用户可以在没有网络时继续看收藏的文章。", After: "手机支持离线阅读\n备选　收藏文章可离线看"},
+					}},
 					Capability: &creation.Capability{Task: "给工作记录拟标题", Input: "工作记录", Output: "短标题", Usage: "读取 prompt.md，在本地对用户指定的材料试用。"}}}, Filename: "prompt.md", Raw: []byte(prompt), PublishedAt: base.Add(6 * 24 * time.Hour), License: licenseUnspecified, LicenseSource: "default"},
 			},
 		},
@@ -719,7 +727,11 @@ func sampleWorks(u map[string]model.User, now time.Time) []seedWork {
 			Versions: []seedVersion{
 				{Semver: "v1.0.0", Notes: "首版。", Creation: creation.Declaration{Profile: creation.Profile{
 					Capability: &creation.Capability{Task: "设计一条步行观察路线", Input: "街区和想观察的主题", Output: "一份包含三站的 20 分钟观察计划", Usage: "按 prompt.md 处理用户提供的地点，先核实路线与开放条件。"},
-					Showcase:   &creation.Showcase{Headline: "沿着傍晚的灯光散步二十分钟", Before: "想在河边的老街散散步。附近有一家书店、一座石桥和一个电车站。", After: "前 5 分钟　书店橱窗，找第一盏亮起的灯。\n接着 8 分钟　沿河走到石桥，观察水里的倒影。\n最后 7 分钟　在电车站看车窗里的街景。"},
+					Showcase: &creation.Showcase{Headline: "沿着傍晚的灯光散步二十分钟", Examples: []creation.Example{
+						{Label: "傍晚灯光", Before: "想在河边的老街散散步。附近有一家书店、一座石桥和一个电车站。", After: "前 5 分钟　书店橱窗，找第一盏亮起的灯。\n接着 8 分钟　沿河走到石桥，观察水里的倒影。\n最后 7 分钟　在电车站看车窗里的街景。"},
+						{Label: "雨后街道", Before: "刚下过雨，想在菜场、梧桐巷和屋檐画廊附近慢慢走，听听雨声。", After: "前 6 分钟　在菜场听雨滴敲打棚顶。\n接着 9 分钟　沿梧桐巷听树叶滴水。\n最后 5 分钟　在画廊檐下听脚步声。"},
+						{Label: "清晨色彩", Before: "附近有花店、面包房和小公园，想在晨光里找三种颜色。", After: "前 5 分钟　花店门前，找一抹新绿。\n接着 7 分钟　面包房外，看看焦糖色。\n最后 8 分钟　走进小公园，抬头找天蓝。"},
+					}},
 				}}, Filename: "prompt.md", Raw: []byte(walkPrompt), PublishedAt: base.Add(11 * 24 * time.Hour), License: licenseUnspecified, LicenseSource: "default"},
 			},
 		},
