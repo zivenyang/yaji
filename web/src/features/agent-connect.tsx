@@ -5,8 +5,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
-  agentKitHref, claudeCommands, claudeMcpConfig, codexCommands, codexMcpConfig,
-  llmsHref, mcpEndpoint, oauthResourceMetadata,
+  agentKitHref, claudeCommands, claudeMcpConfig, codexLoginCommand, codexMcpConfig,
+  llmsHref, mcpEndpoint, oauthResourceMetadata, profiles, type AgentProfile,
 } from '@/lib/agent-connect'
 import { useI18n } from '@/lib/i18n-context'
 
@@ -36,6 +36,7 @@ export function AgentConnectPage() {
   const { t } = useI18n()
   const origin = typeof window === 'undefined' ? '' : window.location.origin
   const endpoint = mcpEndpoint(origin)
+  const [mode, setMode] = useState<AgentProfile>('maintain')
   return <section aria-labelledby="agent-connect-title" className="grid min-w-0 gap-6">
     <div className="grid min-w-0 gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -84,6 +85,13 @@ export function AgentConnectPage() {
       </Card>
     </div>
 
+    <section aria-label={t('connect.profile')} className="grid gap-3">
+      <h2 className="text-lg font-semibold">{t('connect.profile')}</h2>
+      <div role="group" aria-label={t('connect.profile')} className="flex flex-wrap gap-2">
+        {profiles.map(item => <Button type="button" key={item} aria-pressed={item === mode} variant={item === mode ? 'default' : 'outline'} onClick={() => setMode(item)}>{t(`connect.mode.${item}`)}</Button>)}
+      </div>
+      <p className="text-sm text-muted-foreground" aria-live="polite">{t(`connect.hint.${mode}`)} {t('connect.scopes')}</p>
+    </section>
     <div className="grid min-w-0 gap-4 lg:grid-cols-2">
       <Card className="min-w-0">
         <CardHeader>
@@ -91,11 +99,11 @@ export function AgentConnectPage() {
           <CardDescription>{t('connect.claudeDescription')}</CardDescription>
         </CardHeader>
         <CardContent className="grid min-w-0 gap-3">
-          <CopyBlock text={claudeCommands(origin)} label={t('connect.claudeTitle')} />
+          <CopyBlock key={mode} text={claudeCommands(origin, mode)} label={t('connect.claudeTitle')} />
           <p className="text-xs leading-relaxed text-muted-foreground">{t('connect.claudeNote')}</p>
           <details className="rounded-md border p-3 text-xs">
             <summary className="cursor-pointer font-medium">{t('connect.projectConfig')}</summary>
-            <div className="mt-2"><CopyBlock text={claudeMcpConfig(origin)} label={t('connect.claudeTitle')} /></div>
+            <div className="mt-2"><CopyBlock text={claudeMcpConfig(origin, mode)} label={t('connect.claudeTitle')} /></div>
           </details>
         </CardContent>
       </Card>
@@ -106,12 +114,10 @@ export function AgentConnectPage() {
           <CardDescription>{t('connect.codexDescription')}</CardDescription>
         </CardHeader>
         <CardContent className="grid min-w-0 gap-3">
-          <CopyBlock text={codexCommands(origin)} label={t('connect.codexTitle')} />
+          <p className="text-sm">{t('connect.configFirst')}</p>
+          <CopyBlock key={mode} text={codexMcpConfig(origin, mode)} label={t('connect.codexProjectConfig')} />
+          <CopyBlock key={`login-${mode}`} text={codexLoginCommand(mode)} label={t('connect.codexTitle')} />
           <p className="text-xs leading-relaxed text-muted-foreground">{t('connect.codexNote')}</p>
-          <details className="rounded-md border p-3 text-xs">
-            <summary className="cursor-pointer font-medium">{t('connect.codexProjectConfig')}</summary>
-            <div className="mt-2"><CopyBlock text={codexMcpConfig(origin)} label={t('connect.codexTitle')} /></div>
-          </details>
         </CardContent>
       </Card>
     </div>

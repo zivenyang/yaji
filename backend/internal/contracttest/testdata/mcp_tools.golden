@@ -4,6 +4,7 @@ yaji_admin_restore_version yaji:admin
 yaji_admin_restore_work yaji:admin
 yaji_admin_takedown_version yaji:admin
 yaji_admin_takedown_work yaji:admin
+yaji_advance_task yaji:publish
 yaji_approve_action yaji:admin
 yaji_archive_work yaji:publish
 yaji_bookmark_work yaji:social
@@ -29,11 +30,14 @@ yaji_get_admin_overview yaji:admin
 yaji_get_approval yaji:read
 yaji_get_capability yaji:read
 yaji_get_creation_recipe yaji:read
+yaji_get_gallery yaji:read
+yaji_get_guide yaji:read
 yaji_get_issue yaji:read
 yaji_get_mirror_status yaji:admin
 yaji_get_operation yaji:read
 yaji_get_package yaji:read
 yaji_get_registry_health yaji:admin
+yaji_get_task yaji:read
 yaji_get_upload_status yaji:publish
 yaji_get_version yaji:read
 yaji_get_work yaji:read
@@ -67,6 +71,7 @@ yaji_resolve_package yaji:read
 yaji_search_audit yaji:admin
 yaji_search_capabilities yaji:read
 yaji_search_works yaji:read
+yaji_set_gallery_action yaji:social
 yaji_set_version_legal yaji:publish
 yaji_set_version_prerelease yaji:publish
 yaji_set_work_cover yaji:publish
@@ -76,6 +81,7 @@ yaji_set_work_settings yaji:publish
 yaji_set_work_slug yaji:publish
 yaji_set_work_tags yaji:publish
 yaji_set_work_visibility yaji:publish
+yaji_start_task yaji:publish
 yaji_submit_appeal yaji:publish
 yaji_submit_report yaji:feedback
 yaji_unarchive_work yaji:publish

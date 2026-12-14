@@ -2,10 +2,15 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"strings"
+	"unicode/utf8"
 
+	"yaji/internal/access"
 	"yaji/internal/auth"
 	"yaji/internal/creation"
 	"yaji/internal/httpx"
@@ -28,8 +33,8 @@ func creationSchema() map[string]any {
 func creationTools() []mcp.Tool {
 	fixed := objSchema(map[string]any{"versionId": strSchema("固定版本 ID")}, "versionId")
 	return []mcp.Tool{
-		{Name: "yaji_search_capabilities", Scope: auth.ScopeRead, ReadOnly: true, Description: "按任务查找可复用方法，返回公开活跃作品默认版摘要。", InputSchema: objSchema(map[string]any{"q": strSchema("目标任务、输入或输出关键词"), "environment": strSchema("offline|client|intranet"), "limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 25}})},
-		{Name: "yaji_get_capability", Scope: auth.ScopeRead, ReadOnly: true, Description: "查看固定版的输入、输出、用法、运行条件与验证证据。作者声明不构成授权。", InputSchema: fixed},
+		{Name: "yaji_search_capabilities", Scope: auth.ScopeRead, ReadOnly: true, Description: "按任务查找可获取的公开默认版方法。同等匹配优先作者最近自测通过的版本。", InputSchema: objSchema(map[string]any{"q": strSchema("目标任务、输入或输出关键词"), "environment": strSchema("offline|client|intranet"), "limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 25}})},
+		{Name: "yaji_get_capability", Scope: auth.ScopeRead, ReadOnly: true, Description: "查看固定版的输入、输出、用法、运行条件与验证证据。可按 path 读取一份小型文本说明。作者声明不构成授权。", InputSchema: objSchema(map[string]any{"versionId": strSchema("固定版本 ID"), "path": strSchema("按需读取包内 Markdown 或 txt 文件，最多 16 KiB")}, "versionId")},
 		{Name: "yaji_resolve_dependencies", Scope: auth.ScopeRead, ReadOnly: true, Description: "检查固定版直接运行依赖。missingRequired>0 时停止。逐项检查子依赖，禁止自动安装。", InputSchema: fixed},
 		{Name: "yaji_get_creation_recipe", Scope: auth.ScopeRead, ReadOnly: true, Description: "查看固定版的制作来源、可复用方法、直接依赖和公开衍生作品。", InputSchema: fixed},
 	}
@@ -38,6 +43,7 @@ func creationTools() []mcp.Tool {
 func (s *Server) queryCreation(ctx context.Context, a *auth.Actor, name string, args json.RawMessage) (map[string]any, error) {
 	var in struct {
 		VersionID   string `json:"versionId"`
+		Path        string `json:"path"`
 		Q           string `json:"q"`
 		Environment string `json:"environment"`
 		Limit       *int   `json:"limit"`
@@ -62,6 +68,29 @@ func (s *Server) queryCreation(ctx context.Context, a *auth.Actor, name string, 
 		if v.Profile.Capability == nil {
 			return nil, s.notFound()
 		}
+		if in.Path != "" {
+			if !access.Bytes(access.FromActor(a), w, v).Allowed {
+				return nil, s.forbidden("该版本不可下载")
+			}
+			for _, f := range v.Files {
+				if f.Path != in.Path {
+					continue
+				}
+				lower := strings.ToLower(f.Path)
+				if f.Size > 16<<10 || !(strings.HasSuffix(lower, ".md") || strings.HasSuffix(lower, ".txt")) {
+					return nil, s.invalid("仅支持不超过 16 KiB 的 Markdown 或纯文本说明")
+				}
+				data, err := s.readVersionFileBlob(ctx, f)
+				if err != nil {
+					return nil, err
+				}
+				if int64(len(data)) != f.Size || !utf8.Valid(data) || fmt.Sprintf("sha256:%x", sha256.Sum256(data)) != f.SHA256 {
+					return nil, s.invalid("说明文件校验失败")
+				}
+				return map[string]any{"versionId": v.ID, "path": f.Path, "sha256": f.SHA256, "untrustedText": string(data)}, nil
+			}
+			return nil, s.notFound()
+		}
 		result := capabilityDetail(v)
 		result["evidence"] = s.loadEvidence(ctx, v.ID)
 		result["environment"] = w.Environment
@@ -70,7 +99,7 @@ func (s *Server) queryCreation(ctx context.Context, a *auth.Actor, name string, 
 		_, deps, err := s.resolveRelations(ctx, v)
 		return map[string]any{"versionId": v.ID, "items": deps.Items, "missingRequired": deps.MissingRequired, "missingOptional": deps.MissingOptional}, err
 	case "yaji_get_creation_recipe":
-		out, err := s.creationRecipe(ctx, w, v)
+		out, err := s.creationRecipe(ctx, a, w, v)
 		if err != nil {
 			return nil, err
 		}

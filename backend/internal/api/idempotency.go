@@ -413,7 +413,7 @@ func replayAction(method, path string) string {
 		return "submit_appeal"
 	case strings.HasSuffix(path, "/bookmark"):
 		return "bookmark"
-	case strings.HasSuffix(path, "/likes"):
+	case strings.HasSuffix(path, "/likes"), strings.HasSuffix(path, "/thanks"), strings.HasSuffix(path, "/pick"):
 		return "like"
 	case strings.Contains(path, "/issues"), strings.Contains(path, "/comments"), strings.Contains(path, "/reports"):
 		// P2 反馈类写动作（建 Issue/评论/作者编辑关闭/举报）：非 owner-only，
@@ -428,7 +428,7 @@ func replayAction(method, path string) string {
 // 授权本身仍由 policy 判定，这里只做与入口一致的 scope 粗校验。
 func replayScopes(path string) []string {
 	switch {
-	case strings.Contains(path, "/bookmark"), strings.Contains(path, "/likes"), strings.Contains(path, "/follow"):
+	case strings.Contains(path, "/bookmark"), strings.Contains(path, "/likes"), strings.Contains(path, "/follow"), strings.HasSuffix(path, "/thanks"), strings.HasSuffix(path, "/pick"):
 		return []string{auth.ScopeSocial}
 	case strings.Contains(path, "/notifications"):
 		return []string{auth.ScopeRead}

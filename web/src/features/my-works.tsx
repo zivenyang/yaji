@@ -1,3 +1,4 @@
+import { GalleryLink } from './gallery'
 import { Link } from '@tanstack/react-router'
 import { ArrowUpRight, ChartNoAxesColumn } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -63,6 +64,8 @@ function MyWorks({ user }: { user: User }) {
       </div>
     </header>
 
+    {worksQuery.data?.pick && <section className="grid gap-2"><h2 className="text-lg font-semibold">{t('gallery.representative')}</h2><GalleryLink item={worksQuery.data.pick} /></section>}
+    {!!worksQuery.data?.thanks && <p className="text-sm font-medium text-[var(--yaji-signature)]">{t('gallery.received', { count: worksQuery.data.thanks })}</p>}
     {!!credits.length && <section aria-label={t('creation.examples')} className="grid gap-3 rounded-xl border bg-[var(--yaji-signature)]/5 p-4 sm:p-5">
       <h2 className="font-semibold text-[var(--yaji-signature)]">{t('creation.recent')}</h2>
       {credits.map(({source, result}) => <div key={result.workId} className="flex flex-wrap items-center gap-x-1.5 gap-y-2 text-sm wrap-anywhere">

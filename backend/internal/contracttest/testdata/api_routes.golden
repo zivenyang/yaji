@@ -21,6 +21,7 @@ GET /api/audit
 GET /api/auth/ldap
 GET /api/auth/oidc
 GET /api/auth/session
+GET /api/gallery
 GET /api/issues/{issueId}
 GET /api/jobs
 GET /api/licenses
@@ -119,3 +120,5 @@ PUT /api/transfers/ingress/{uploadId}/parts/{partNo}
 PUT /api/transfers/uploads/{uploadId}
 PUT /api/transfers/uploads/{uploadId}/parts/{partNo}
 PUT /api/works/{workId}/bookmark
+PUT /api/works/{workId}/versions/{versionId}/pick
+PUT /api/works/{workId}/versions/{versionId}/thanks

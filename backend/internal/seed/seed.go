@@ -571,7 +571,7 @@ func sampleWorks(u map[string]model.User, now time.Time) []seedWork {
 	base := now.AddDate(0, 0, -30)
 	archivedAt := base.Add(12 * 24 * time.Hour)
 	skillV1 := skillPackage("weekly-notes", "把零散工作记录整理成结构化周报。", "v1.1 版：输出摘要、完成项与风险。", false)
-	skillV2 := skillPackage("weekly-notes", "把零散工作记录整理成结构化周报，支持负责人、下周计划与风险三节。", "v1.2 版：新增负责人和下周计划校验。", true)
+	skillV2 := skillPackage("weekly-notes", "把零散工作记录整理成结构化周报，按进展、负责人、下周计划、风险四栏输出。", "v1.2 版：新增负责人和下周计划校验。", true)
 	ridgeV12 := ridgeHTML("1.2.0", "#6b8e7b")
 	ridgeV13 := postcard
 	spa := spaPackage()
@@ -620,7 +620,7 @@ func sampleWorks(u map[string]model.User, now time.Time) []seedWork {
 				{Semver: "v1.1.0", Notes: "首版周报结构。", Files: skillV1, PublishedAt: base, License: licenseMIT, LicenseSource: "detected", Copyright: copyrightLinjian, LegalDetection: detectMIT},
 				{Semver: "v1.2.0", Notes: "新增负责人与下周计划校验。", Creation: creation.Declaration{Profile: creation.Profile{
 					Capability: &creation.Capability{Task: "将工作记录整理成结构化周报", Input: "本地项目记录、负责人和日期", Output: "包含进展、负责人、下周计划和风险的 Markdown 周报", Usage: "使用包内 SKILL.md 和 references/format.md，保留缺失字段供用户确认。"},
-					Showcase:   &creation.Showcase{Headline: "把三条零散记录，整理成一页周报", Before: "周一，搜索上线了。\n周二，小陈跟进试用反馈。\n周五，移动端下周三前改完，另有两款旧机型没测。", After: "进展　新版搜索已上线\n负责人　小陈跟进试用反馈\n下周　周三前完成移动端适配\n风险　两款旧机型仍待验证"},
+					Showcase:   &creation.Showcase{Headline: "把三条零散记录，整理成一页周报", Before: "周一，搜索上线了。\n周二，小陈跟进试用反馈。\n周五，移动端下周三前改完，另有两款旧机型没测。", After: "进展　新版搜索已上线\n负责人　小陈跟进试用反馈\n下周计划　周三前完成移动端适配\n风险　两款旧机型仍待验证"},
 				}}, Files: skillV2, PublishedAt: base.Add(5 * 24 * time.Hour),
 					Required: []string{"支持 Agent Skills 的客户端", "无需公网"}, License: licenseMIT, LicenseSource: "detected", Copyright: copyrightLinjian, LegalDetection: detectMIT},
 				{Semver: "v1.3.0-rc.1", Notes: "预发布：调整校验顺序。", Files: skillV2, PublishedAt: base.Add(6 * 24 * time.Hour), Prerelease: true, License: licenseMIT, LicenseSource: "detected", Copyright: copyrightLinjian, LegalDetection: detectMIT},
@@ -800,7 +800,9 @@ func skillPackage(name, description, body string, withChecklist bool) []artifact
 		{Path: "references/format.md", Data: []byte("# 周报结构\n\n1. 摘要\n2. 完成项\n3. 风险\n")},
 	}
 	if withChecklist {
-		files = append(files, artifacts.SourceFile{Path: "references/checklist.md", Data: []byte("# 校验清单\n\n- 负责人非空\n- 下周计划非空\n")})
+		files[0].Data = []byte(skill + "完成后逐项核对 references/checklist.md。\n")
+		files[1].Data = []byte("# 周报结构\n\n1. 进展\n2. 负责人\n3. 下周计划\n4. 风险\n")
+		files = append(files, artifacts.SourceFile{Path: "references/checklist.md", Data: []byte("# 校验清单\n\n- 缺失的负责人、日期或计划写待确认，不猜测或套用其他事项的负责人。\n- 区分已完成与计划中的工作。\n")})
 	}
 	return files
 }

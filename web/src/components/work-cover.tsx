@@ -12,7 +12,7 @@ const packagedCovers = new Set(['notes', 'ridge', 'city', 'atlas', 'letters', 'm
 // missing/third-party image.
 const coverAliases: Record<string, string> = { web: 'ridge', document: 'atlas', prompt: 'letters', mcp: 'connector', plugin: 'spectrum', site: 'ridge', doc: 'atlas' }
 
-function safeCover(cover?: string | null) {
+export function coverImage(cover?: string | null) {
   if (!cover || !/^[a-z0-9_-]+$/i.test(cover)) return null
   const key = coverAliases[cover] ?? cover
   return packagedCovers.has(key) ? `/covers/${key}.svg` : null
@@ -53,7 +53,7 @@ export function WorkCover({ kind, cover, src, title, sampleText, className, eage
     <img src={src} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" className="size-full object-cover" />
   </div>
   if (cover === 'title' && title) return <div className={cn('overflow-hidden', className)}><TitleCover title={title} /></div>
-  const source = safeCover(cover)
+  const source = coverImage(cover)
   if (source) return <div className={cn('aspect-[16/10] overflow-hidden bg-muted', className)}>
     <img src={source} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" className="size-full object-cover" />
   </div>

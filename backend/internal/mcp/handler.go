@@ -77,14 +77,14 @@ type Backend interface {
 	CallTool(r *http.Request, actor *auth.Actor, name string, args json.RawMessage, idemKey string) (map[string]any, *ToolError)
 }
 
-// 支持协商的 MCP 日期版本。日期版本与雅集工具 schema 版本相互独立。
+// 支持 initialize 协商的 MCP 日期版本。逐请求协议经 server/discover 公布。
 var SupportedProtocolVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"}
 
 // DefaultProtocolVersion 是无版本头存量客户端使用的共同子集。
 const DefaultProtocolVersion = "2025-06-18"
 
 // ToolSchemaVersion 是雅集 MCP 工具契约 schema 版本。
-const ToolSchemaVersion = 3
+const ToolSchemaVersion = 4
 
 // Handler 处理 POST /mcp。
 type Handler struct {
@@ -109,6 +109,22 @@ type rpcRequest struct {
 	Params  json.RawMessage `json:"params,omitempty"`
 }
 
+type Resource struct {
+	URI         string `json:"uri"`
+	Name        string `json:"name"`
+	Title       string `json:"title,omitempty"`
+	Description string `json:"description,omitempty"`
+	MimeType    string `json:"mimeType,omitempty"`
+}
+type ResourceContent struct {
+	URI      string `json:"uri"`
+	MimeType string `json:"mimeType"`
+	Text     string `json:"text"`
+}
+type ResourceProvider interface {
+	Resources(context.Context, *auth.Actor) []Resource
+	ReadResource(context.Context, *auth.Actor, string) (ResourceContent, *ToolError)
+}
 type rpcResponse struct {
 	JSONRPC string          `json:"jsonrpc"`
 	ID      json.RawMessage `json:"id,omitempty"`
@@ -137,13 +153,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}})
 		return
 	}
-	// 显式 MCP 协议版本头：无效或不支持返回 400。无版本头的存量客户端走
-	// DefaultProtocolVersion 的共同子集，不据此宣称支持其它日期版本。
-	if v := strings.TrimSpace(r.Header.Get("MCP-Protocol-Version")); v != "" && !supportedProtocolVersion(v) {
-		httpx.WriteJSON(w, http.StatusBadRequest, map[string]any{"error": map[string]any{
-			"code": "unsupported_protocol_version", "message": "不支持的 MCP-Protocol-Version：" + v,
-			"details": map[string]any{"supported": SupportedProtocolVersions},
-		}})
+	// 未附凭据的协议探测也应能区分版本错误和需要登录。此时尚未读取请求体。
+	versionErr := checkVersion(r.Header.Get("MCP-Protocol-Version"))
+	if versionErr != nil && r.Header.Get("Authorization") == "" {
+		h.writeRPCStatus(w, http.StatusBadRequest, rpcResponse{JSONRPC: "2.0", ID: json.RawMessage("null"), Error: versionErr})
 		return
 	}
 	actor, authErr := h.Authenticate(r)
@@ -184,13 +197,64 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.writeRPC(w, rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32700, Message: "JSON-RPC 解析失败"}})
 		return
 	}
+	if versionErr != nil {
+		h.writeRPCStatus(w, http.StatusBadRequest, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: versionErr})
+		return
+	}
+	modern, protocolErr := checkProtocol(r, req)
+	if protocolErr != nil {
+		h.writeRPCStatus(w, http.StatusBadRequest, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: protocolErr})
+		return
+	}
+	switch profile(r) {
+	case "", "use", "publish", "maintain", "full":
+	default:
+		h.writeRPCStatus(w, 400, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: -32602, Message: "Unknown Yaji profile"}})
+		return
+	}
 	if req.JSONRPC != "" && req.JSONRPC != "2.0" {
 		h.writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: -32600, Message: "JSON-RPC 版本必须为 2.0"}})
 		return
 	}
 	isNotification := len(req.ID) == 0 || string(req.ID) == "null"
+	if isNotification {
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
 	switch req.Method {
+	case "server/discover":
+		h.writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: h.discovery()})
+		return
+	case "resources/list":
+		provider, ok := h.Backend.(ResourceProvider)
+		if !ok {
+			h.writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{"resultType": "complete", "resources": []Resource{}}})
+			return
+		}
+		h.writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{"resultType": "complete", "resources": provider.Resources(r.Context(), actor)}})
+		return
+	case "resources/read":
+		provider, ok := h.Backend.(ResourceProvider)
+		if !ok {
+			h.writeRPCStatus(w, http.StatusNotFound, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: -32601, Message: "Method not found"}})
+			return
+		}
+		var p struct {
+			URI string `json:"uri"`
+		}
+		_ = json.Unmarshal(req.Params, &p)
+		content, err := provider.ReadResource(r.Context(), actor, p.URI)
+		if err != nil {
+			h.writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: -32002, Message: "Resource not found"}})
+			return
+		}
+		h.writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{"resultType": "complete", "contents": []ResourceContent{content}}})
+		return
 	case "initialize":
+		if modern {
+			h.writeRPCStatus(w, 404, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: -32601, Message: "Use server/discover"}})
+			return
+		}
 		protocol := negotiateProtocol(req.Params)
 		if h.Logger != nil {
 			logged := "unrecognized"
@@ -202,9 +266,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		result := map[string]any{
 			"protocolVersion": protocol,
-			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
-			"serverInfo":      map[string]any{"name": "yaji", "title": "雅集", "version": "0.1.0"},
-			"instructions":    "雅集作品库 MCP。先调用 yaji_whoami 确认身份；写操作需对应 scope；工具结果返回对象 ID、状态与 nextSteps。发布不等于已验证，下载后请自行核对摘要。公开下载默认使用固定版本 dist 与 SHA-256，不需要下载票据。",
+			"capabilities":    h.capabilities(),
+			"serverInfo":      map[string]any{"name": "yaji", "title": "雅集", "version": "0.2.0"},
+			"instructions":    guideHint,
 			"_meta":           map[string]any{"yaji": map[string]any{"toolSchemaVersion": ToolSchemaVersion}},
 		}
 		h.writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: result})
@@ -214,6 +278,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusAccepted)
 		return
 	case "ping":
+		if modern {
+			h.writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{"resultType": "complete"}})
+			return
+		}
 		h.writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{}})
 		return
 	case "tools/list":
@@ -221,13 +289,17 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		list := make([]map[string]any, 0, len(tools))
 		for i := range tools {
 			t := tools[i]
+			if !inProfile(profile(r), t.Name) {
+				continue
+			}
 			access := h.Backend.ToolAccess(r.Context(), actor, &t)
 			if !access.Visible {
 				// 缓存旧列表仍会在调用时重新授权；列表不替代每次调用的领域策略。
 				continue
 			}
 			item := map[string]any{
-				"name": t.Name, "description": t.Description, "inputSchema": t.InputSchema,
+				"name":        t.Name,
+				"description": t.Description, "inputSchema": t.InputSchema,
 				"annotations": map[string]any{
 					"readOnlyHint": t.ReadOnly, "destructiveHint": t.Destructive, "idempotentHint": t.Idempotent,
 				},
@@ -243,17 +315,17 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			list = append(list, item)
 		}
-		h.writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{"tools": list}})
+		h.writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{"resultType": "complete", "tools": list}})
 		return
 	case "tools/call":
 		h.handleToolCall(w, r, actor, req)
 		return
 	default:
-		if isNotification {
-			w.WriteHeader(http.StatusAccepted)
-			return
+		status := http.StatusOK
+		if modern {
+			status = http.StatusNotFound
 		}
-		h.writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: -32601, Message: "未知方法：" + req.Method}})
+		h.writeRPCStatus(w, status, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: -32601, Message: "未知方法：" + req.Method}})
 	}
 }
 
@@ -369,8 +441,12 @@ func (h *Handler) handleToolCall(w http.ResponseWriter, r *http.Request, actor *
 		h.writeToolError(w, req.ID, terr)
 		return
 	}
+	if mode := profile(r); mode != "" && mode != "full" {
+		content = concise(params.Name, content)
+	}
 	text, _ := json.Marshal(content)
 	h.writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{
+		"resultType":        "complete",
 		"content":           []map[string]any{{"type": "text", "text": string(text)}},
 		"structuredContent": content,
 		"isError":           false,
@@ -388,6 +464,7 @@ func (h *Handler) writeToolError(w http.ResponseWriter, id json.RawMessage, terr
 	}
 	text, _ := json.Marshal(errObj)
 	h.writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: id, Result: map[string]any{
+		"resultType":        "complete",
 		"content":           []map[string]any{{"type": "text", "text": string(text)}},
 		"structuredContent": errObj,
 		"isError":           true,

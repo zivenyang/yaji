@@ -161,3 +161,15 @@ bash scripts/agent-client-e2e/run-tls.sh --client codex --keep
 - 大包分片（18 MiB 随机内容）用于真实多片链路，不是性能/容量压测；容量与慢链路另见
   `scripts/ga-load.sh` 等。
 - 本夹具只覆盖 MCP 正常路径；管理员工具过滤、错误 Origin、TLS 反代等由其它验收项覆盖。
+
+## 六个自然语言场景
+
+`natural.py` 使用虚构的云杉小队记录和开发样例，每个客户端在独立实例连续完成发现、复用、创建、发布、维护与只读运营。脚本只给出自然语言委托。它通过临时工作目录中的文件、只读 SQL 与匿名 HTTP 检查结果。运行会调用实际模型，使用客户端配置的额度。请准备 Python 3.11+、Docker、Go、可从 PATH 调用的客户端及相应模型配置。
+
+```sh
+reports=$(mktemp -d)
+python3 scripts/agent-client-e2e/natural.py --client cc --report "$reports/cc.json"
+python3 scripts/agent-client-e2e/natural.py --client codex --report "$reports/codex.json"
+```
+
+报告写入新文件，退出时清理临时实例。只提交经过检查的脱敏结果，避免保存原始会话、OAuth 日志和客户端配置。判定标准与边界见[本轮记录](../../docs/verification/agent-natural-2026-12-14/README.md)。只检查接入包和本地样例可单独运行 `python3 scripts/agent-client-e2e/test_agent_kit.py`。

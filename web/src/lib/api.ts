@@ -29,7 +29,7 @@ import type {
   ReissueVersionInput,
   SessionResponse, SubmitAppealInput, SubmitReportInput, TakedownInput, UpdateIssueInput, UpdateLabelInput, UploadComplete, UploadPartResult, UploadSession, UploadStatus, WorkAnalytics, WorkStatsResponse,
   UpdateVersionInput, User, UserProfile, VersionLegalPatch, VersionSummary, VersionView, WorkCard, WorkModerationDetail, WorkPatch,
-  CreationRecipe, RelatedVersion, WorksQuery, WorkView,
+  CreationRecipe, Gallery, GalleryEntry, RelatedVersion, WorksQuery, WorkView,
 } from './api-types.ts'
 import { packageApiPath, registryApiPath, registryFileUrl } from './package-ref.ts'
 
@@ -591,9 +591,19 @@ class ApiClient {
 
   // ---- me / reports --------------------------------------------------------
 
+  async gallery(personal: boolean, signal: AbortSignal) {
+    return this.request<Gallery>(personal ? '/api/gallery?view=personal' : '/api/gallery', { signal, cache: 'no-store' })
+  }
+
+  async galleryAction(workId: string, versionId: string, action: 'thanks' | 'pick', enabled: boolean) {
+    return this.request<{ enabled: boolean }>(`/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/${action}`, {
+      method: 'PUT', body: JSON.stringify({ enabled }),
+    })
+  }
+
   async meWorks() {
-    const result = await this.request<{ credits: { source: RelatedVersion; result: RelatedVersion }[] }>('/api/me/works', { cache: 'no-store' })
-    return { ...toPage(result, mapWorkCard, ['items']), credits: result.credits }
+    const result = await this.request<{ thanks: number; pick: GalleryEntry | null; credits: { source: RelatedVersion; result: RelatedVersion }[] }>('/api/me/works', { cache: 'no-store' })
+    return { ...toPage(result, mapWorkCard, ['items']), credits: result.credits, thanks: result.thanks, pick: result.pick }
   }
 
   /** 作品级收藏快照；服务端最多返回 100 条，无分页游标语义。 */

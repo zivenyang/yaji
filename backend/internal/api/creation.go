@@ -20,6 +20,8 @@ import (
 // it: in particular, a target's own links have not been checked for this reader.
 type catalogRow struct {
 	model.WorkVersion
+	Tags          []string   `db:"tags"`
+	Cover         string     `db:"cover"`
 	Owner         string     `db:"owner_id"`
 	Title         string     `db:"title"`
 	Username      string     `db:"username"`
@@ -34,7 +36,7 @@ type catalogRow struct {
 }
 
 const catalogSQL = `select v.id,v.work_id,v.semver,v.status,v.dist_sha256,v.license_source,v.legal_detection,
- v.scan_findings,v.scan_state,v.profile,v.relations,w.owner_id,w.title,w.kind,w.slug,w.visibility,
+ v.scan_findings,v.scan_state,v.profile,v.relations,w.owner_id,w.title,w.kind,w.slug,w.tags,w.cover,w.visibility,
  w.moderation_state,w.archived_at,w.allow_download,w.environment,u.username,u.display_name
  from work_versions v join works w on w.id=v.work_id join users u on u.id=w.owner_id
  where w.visibility='public' and w.moderation_state='clear' and v.status='published' `
@@ -137,6 +139,9 @@ type dependencySet struct {
 }
 
 type recipe struct {
+	Thanked      bool             `json:"thanked"`
+	Thanks       int              `json:"thanks"`
+	Picked       bool             `json:"picked"`
 	WorkID       string           `json:"workId"`
 	VersionID    string           `json:"versionId"`
 	CanUse       bool             `json:"canUse"`
@@ -191,7 +196,7 @@ func (s *Server) resolveRelations(ctx context.Context, v *model.WorkVersion) ([]
 	return sources, deps, nil
 }
 
-func (s *Server) creationRecipe(ctx context.Context, w *model.Work, v *model.WorkVersion) (recipe, error) {
+func (s *Server) creationRecipe(ctx context.Context, a *auth.Actor, w *model.Work, v *model.WorkVersion) (recipe, error) {
 	result := recipe{WorkID: w.ID, VersionID: v.ID, Examples: []relatedVersion{}}
 	sources, deps, err := s.resolveRelations(ctx, v)
 	if err != nil {
@@ -201,6 +206,13 @@ func (s *Server) creationRecipe(ctx context.Context, w *model.Work, v *model.Wor
 	result.Dependencies = deps
 	if !access.ExposeVersion(w, v) {
 		return result, nil
+	}
+	var viewer string
+	if a != nil {
+		viewer = a.ID()
+	}
+	if err := s.Store.QueryRow(ctx, `select count(*),count(*) filter(where user_id=$2)>0,exists(select 1 from gallery_picks where version_id=$1 and author_id=$3) from version_thanks where version_id=$1`, v.ID, viewer, w.OwnerID).Scan(&result.Thanks, &result.Thanked, &result.Picked); err != nil {
+		return result, err
 	}
 	result.CanUse = v.Profile.Capability != nil && deps.MissingRequired == 0 && access.BytesPackage(access.Anonymous(), w, v).Allowed
 	// Show at most one public example per work. Runtime dependencies do not earn
@@ -235,7 +247,7 @@ func (s *Server) handleRecipe(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	out, err := s.creationRecipe(r.Context(), work, v)
+	out, err := s.creationRecipe(r.Context(), s.actor(r), work, v)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -249,20 +261,23 @@ func (s *Server) searchCapabilities(ctx context.Context, query, env string, limi
 	if len([]rune(query)) > 160 || limit < 1 || limit > 25 {
 		return nil, s.invalid("q 最多 160 字，limit 必须为 1–25")
 	}
-	rows, err := s.catalog(ctx, `and v.id=w.default_version_id and w.archived_at is null and v.profile ? 'capability'
+	rows, err := s.catalog(ctx, `and v.id=w.default_version_id and w.archived_at is null and w.allow_download and v.profile ? 'capability'
  and ($2='' or w.environment=$2)
  and strpos(lower(concat_ws(' ',w.title,w.summary,array_to_string(w.tags,' '),v.profile->'capability'->>'task',v.profile->'capability'->>'input',v.profile->'capability'->>'output')),lower($1))>0
- order by (strpos(lower(v.profile->'capability'->>'task'),lower($1))>0) desc,w.featured desc,v.published_at desc,v.id limit $3`, query, env, limit)
+ order by (strpos(lower(v.profile->'capability'->>'task'),lower($1))>0) desc,
+ case (select e.outcome from version_evidence e where e.version_id=v.id and e.recorded_by=w.owner_id
+       order by e.recorded_at desc,e.id desc limit 1) when 'passed' then 0 when 'failed' then 2 else 1 end,
+ w.featured desc,v.published_at desc,v.id limit $3`, query, env, limit)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
 		c := row.Profile.Capability
-		if c == nil {
+		if c == nil || !row.downloadable() {
 			continue
 		}
-		out = append(out, map[string]any{"workId": row.WorkID, "versionId": row.ID, "title": row.Title, "packageName": packageName(row.Username, row.Slug), "semver": row.Semver, "kind": row.Kind, "environment": row.Environment, "task": c.Task, "downloadable": row.downloadable()})
+		out = append(out, map[string]any{"workId": row.WorkID, "versionId": row.ID, "title": row.Title, "packageName": packageName(row.Username, row.Slug), "semver": row.Semver, "kind": row.Kind, "environment": row.Environment, "task": c.Task, "downloadable": true})
 	}
 	return out, nil
 }

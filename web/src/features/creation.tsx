@@ -1,3 +1,5 @@
+import { GalleryAction } from './gallery'
+import { useAuth } from '@/lib/auth'
 import { Link } from '@tanstack/react-router'
 import { ArrowLeftRight, ArrowUpRight, ChevronRight, Copy, Loader2, Plus } from 'lucide-react'
 import { useState } from 'react'
@@ -58,7 +60,8 @@ export function ReuseAction({ target, className }: { target: CreationTarget; cla
 }
 
 function useRecipe(target: CreationTarget) {
-  return useApiQuery(['recipe', target.workId, target.versionId], signal => api.getRecipe(target.workId, target.versionId, signal))
+  const { user } = useAuth()
+  return useApiQuery(['recipe', target.workId, target.versionId, user?.id], signal => api.getRecipe(target.workId, target.versionId, signal))
 }
 
 function MethodPicker({ target }: { target: CreationTarget }) {
@@ -100,8 +103,10 @@ export function CreationPanel({ work, version, onNavigate }: { work: WorkCard; v
   const { sources, examples, dependencies } = data
   const canReuse = availableMethods(target, data).length > 0
   const hasMethod = !!(capability || sources.length || dependencies.items.length || dependencies.missingOptional)
-  if (!hasMethod && !examples.length && !dependencies.missingRequired) return null
+  const publicWork = work.visibility === 'public' && work.state === 'active' && version.status === 'published'
+  if (!publicWork && !hasMethod && !examples.length && !dependencies.missingRequired) return null
   return <section aria-label={t('creation.title')} className="grid min-w-0 gap-3 text-sm">
+    {publicWork && <GalleryAction work={work} recipe={data} onChanged={reload} />}
     {canReuse && <ReuseAction target={target} className="w-full" />}
     {!!dependencies.missingRequired && <p role="status" className="text-sm text-destructive">{t('creation.missing', { count: dependencies.missingRequired })}</p>}
     {hasMethod && <details className="group/recipe min-w-0">

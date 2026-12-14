@@ -47,6 +47,28 @@ func TestCreationGraph(t *testing.T) {
 	if out := call(makerToken, "get_capability", fixed); out["capability"].(obj)["output"] != "Markdown" {
 		t.Fatal(out)
 	}
+	if out := call(makerToken, "get_capability", obj{"versionId": mv, "path": "prompt.md"}); out["untrustedText"] != files[0]["content"] {
+		t.Fatal(out)
+	}
+	owner.mustStatus(200, "PATCH", "/api/works/"+method, obj{"allowDownload": false})
+	if bad, _ := mcpCallTool(t, e.origin, makerToken, "yaji_get_capability", obj{"versionId": mv, "path": "prompt.md"}, ""); !bad {
+		t.Fatal("read with downloads disabled")
+	}
+	if out := call(makerToken, "search_capabilities", obj{"q": "航海"}); len(out["items"].([]any)) != 0 {
+		t.Fatal("unavailable method recommended", out)
+	}
+	owner.mustStatus(200, "PATCH", "/api/works/"+method, obj{"allowDownload": true})
+	alternative := owner.createWork("另一种记录法", "prompt")
+	av := create(authorToken, alternative, obj{"capability": obj{"task": "整理航海手记", "input": "当日记录", "output": "Markdown", "usage": "阅读 prompt.md"}})
+	e.publishPublic(t, owner, nil, alternative, av)
+	for _, tc := range []struct{ outcome, want string }{{"passed", mv}, {"failed", av}} {
+		call(authorToken, "record_version_evidence", obj{"workId": method, "versionId": mv, "task": "核对模板", "harness": "local-test", "outcome": tc.outcome})
+		results := call(makerToken, "search_capabilities", obj{"q": "航海", "limit": 1})["items"].([]any)
+		if len(results) != 1 || results[0].(obj)["versionId"] != tc.want {
+			t.Fatal(tc, results)
+		}
+	}
+	owner.mustStatus(200, "PATCH", "/api/works/"+alternative, obj{"visibility": "private"})
 	result := maker.createWork("航海手记样例", "prompt")
 	rv := create(makerToken, result, obj{"relations": []obj{{"kind": "created_with", "versionId": mv}, {"kind": "depends_on", "versionId": mv}}})
 	path := "/api/works/" + method + "/versions/" + mv + "/recipe"

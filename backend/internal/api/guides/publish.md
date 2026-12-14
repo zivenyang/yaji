@@ -1,0 +1,2 @@
+先确认文件范围、来源和公开意愿。yaji_create_work 创建私有作品，yaji_create_version 用 files 或 uploadId 创建版本。小型文本使用 files，较大文件走受限传输。检查实际预览并准备脱敏的 creation.showcase（headline 和成对 before/after）。仅在同意共享方法时提供 capability（task、input、output、usage）。relations 以 kind 和固定 versionId 记录实际来源，created_with 不等于 depends_on。封面可通过 yaji_set_work_cover 选包内公开图片。
+只有明确委托才发布。已公开作品发布新版本也可能立即对外生效。跨会话用 yaji_start_task，goal=publish 只发版，share 还会公开整个作品。遇到许可冲突、待批或权限不足要停下。核对读者视角，返回固定链接和实际可见性。

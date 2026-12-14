@@ -1,3 +1,4 @@
+import { GalleryStrip } from './gallery'
 import { Spotlight } from './spotlight'
 import { Link } from '@tanstack/react-router'
 import { Archive, ArrowUpDown, Bookmark, ChevronDown, Download, Heart, Loader2, LockKeyhole, Play, SlidersHorizontal, Tags, X } from 'lucide-react'
@@ -128,6 +129,7 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
     {highlights.length > 0 && <div aria-label={t('creation.spotlight')} className={cn('mb-3 grid min-w-0 gap-6 border-b pb-6 md:mb-5', highlights.length === 2 && 'md:grid-cols-[1.3fr_1fr]')}>
       {highlights.map(({work}) => <Spotlight key={`${work.defaultVersionId}:${work.bookmarked}`} work={work} onOpen={feed.rememberPosition} />)}
     </div>}
+    {isHome && <GalleryStrip key={user?.id ?? 'guest'} />}
     <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
       <h1 id="browse-heading" className="text-2xl font-semibold tracking-tight">{highlights.length && remaining.length ? t('creation.more') : heading}</h1>
       {statusText ? <p role="status" className="text-xs text-muted-foreground tabular-nums">{statusText}</p> : null}

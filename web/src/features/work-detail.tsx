@@ -1,3 +1,4 @@
+import { ShareCard } from './share-card'
 import { CreationPanel, Example } from './creation'
 import { getRouteApi, Link, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
 import { ArrowLeft, Bookmark, Copy, Ellipsis, Flag, GitFork, Heart, MessageSquare, Share2, Terminal } from 'lucide-react'
@@ -28,7 +29,7 @@ import {
   appealStatusText, copyrightSummary, formatCheckText, licenseSourceText, licenseSummary, moderationCategoryText,
   versionStatusText, workTypeLabel,
 } from '@/lib/labels'
-import { fixedPackageRef } from '@/lib/package-ref'
+import { fixedPackageRef, normalizeSemver } from '@/lib/package-ref'
 import { handoffActionLabel, handoffActionText, handoffKind, promptFileForVersion, type HandoffHarness } from '@/lib/handoff'
 import { useAction, useApiQuery } from '@/lib/use-api'
 import { canOpenImmersivePreview, mainDocumentPath } from '@/lib/version-file'
@@ -493,7 +494,7 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
       </DialogContent>
     </Dialog>
     {overlay === 'install' ? <Acquire work={work} version={version} fixedLink={fixedLink} onClose={() => setOverlay(null)} /> : null}
-    {overlay === 'share' ? <TextDialog title={t('detail.share.title')} detail={t('detail.share.detail', { title: work.title, version: version.id })} label={t('detail.share.label')} value={fixedLink} action={t('detail.share.action')} extra={work.packageName ? fixedPackageRef(work.packageName, version) : ''} extraLabel={t('studio.slug.ref', { ref: fixedPackageRef(work.packageName, version) })} onClose={() => setOverlay(null)} /> : null}
+    {overlay === 'share' && work.visibility === 'public' ? <ShareDialog work={work} version={version} link={fixedLink} onClose={() => setOverlay(null)} /> : null}
     {overlay === 'copy' && promptFile ? <PromptDialog work={work} version={version} filePath={promptFile.path} onClose={() => setOverlay(null)} /> : null}
     {overlay === 'fork' ? <Dialog open onOpenChange={open => { if (!open) setOverlay(null) }}><DialogContent>
       <DialogHeader><DialogTitle>{t('detail.fork.title')}</DialogTitle><DialogDescription>{t('detail.fork.description', { title: work.title, version: version.id })}</DialogDescription></DialogHeader>
@@ -602,13 +603,21 @@ function Acquire({ work, version, fixedLink, onClose }: { work: WorkCard; versio
   </DialogContent></Dialog>
 }
 
-function TextDialog({ title, detail, label, value, action, extra, extraLabel, onClose }: { title: string; detail: string; label: string; value: string; action: string; extra?: string; extraLabel?: string; onClose: () => void }) {
+function ShareDialog({ work, version, link, onClose }: { work: WorkCard; version: VersionView; link: string; onClose: () => void }) {
   const { t } = useI18n()
-  return <Dialog open onOpenChange={open => { if (!open) onClose() }}><DialogContent>
-    <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{detail}</DialogDescription></DialogHeader>
-    <Field><FieldLabel htmlFor="action-text">{label}</FieldLabel><Textarea id="action-text" readOnly value={value} rows={3} /></Field>
-    {extra ? <Field><FieldLabel htmlFor="action-ref">{extraLabel}</FieldLabel><Textarea id="action-ref" readOnly value={extra} rows={2} /></Field> : null}
-    <DialogFooter><Button variant="outline" onClick={onClose}>{t('common.close')}</Button><ClipboardButton text={value} label={action} /></DialogFooter>
+  const ref = fixedPackageRef(work.packageName, version)
+  return <Dialog open onOpenChange={open => { if (!open) onClose() }}><DialogContent className="max-h-[92dvh] grid-cols-1 overflow-y-auto wrap-anywhere">
+    <DialogHeader>
+      <DialogTitle>{t('detail.share.title')}</DialogTitle>
+      <DialogDescription>{t('detail.share.detail', { title: work.title, version: `v${normalizeSemver(version.semver)}` })}</DialogDescription>
+    </DialogHeader>
+    <ShareCard work={work} version={version} link={link} />
+    <div className="grid min-w-0 gap-2 text-xs">
+      <span className="font-medium">{t('detail.share.label')}</span>
+      <code className="select-all rounded-lg bg-muted p-2.5">{link}</code>
+      {ref && <span className="select-all text-muted-foreground">{t('studio.slug.ref', { ref })}</span>}
+    </div>
+    <DialogFooter><ClipboardButton text={link} label={t('detail.share.action')} /></DialogFooter>
   </DialogContent></Dialog>
 }
 

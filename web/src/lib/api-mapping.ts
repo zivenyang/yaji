@@ -237,6 +237,11 @@ export function mapUserProfile(raw: unknown): UserProfile {
     followers: asNumber(record.followers),
     following: asNumber(record.following),
     publicWorks: asNumber(record.publicWorks),
+    pick: isRecord(record.pick) ? {
+      kind: typeof record.pick.kind === 'string' && isWorkKind(record.pick.kind) ? record.pick.kind : null,
+      workId: asString(record.pick.workId), versionId: asString(record.pick.versionId),
+      title: asString(record.pick.title), author: asString(record.pick.author), cover: asString(record.pick.cover),
+    } : undefined,
     followedByMe: asBoolean(record.followedByMe),
     isSelf: asBoolean(record.isSelf),
   }

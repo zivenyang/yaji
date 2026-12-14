@@ -536,7 +536,17 @@ func (s *Server) handleMyWorks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": cards, "credits": credits})
+	pick, err := s.pick(r.Context(), actor.ID())
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	var thanks int
+	if err := s.Store.QueryRow(r.Context(), `select count(*) from version_thanks t join work_versions v on v.id=t.version_id join works w on w.id=v.work_id where w.owner_id=$1`, actor.ID()).Scan(&thanks); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": cards, "credits": credits, "pick": pick, "thanks": thanks})
 }
 
 func (s *Server) handleMyBookmarks(w http.ResponseWriter, r *http.Request) {

@@ -234,6 +234,7 @@ restore:
 	bash scripts/restore.sh --env "$(ENV)" --backup "$(BACKUP)" --project "$(PROJECT)" --compose "$(CURDIR)/docker-compose.yml" $(if $(OVERLAY),--overlay "$(OVERLAY)")
 
 verify:
+	python3 scripts/agent-client-e2e/test_agent_kit.py
 	@cd $(BACKEND) && out=$$(gofmt -l . | grep -v '^vendor/' || true); test -z "$$out" || (echo "gofmt 未通过：\n$$out"; exit 1)
 	cd $(BACKEND) && go vet ./... && go build ./...
 	cd $(BACKEND) && env -u YAJI_TEST_DATABASE_URL -u YAJI_TEST_S3_ENDPOINT -u YAJI_TEST_S3_BUCKET \

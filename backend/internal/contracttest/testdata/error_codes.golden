@@ -8,6 +8,7 @@ aws_access_key
 bearer_token
 checksum_mismatch
 comment_not_found
+conflict
 cookie_required
 csrf_invalid
 current_password_invalid

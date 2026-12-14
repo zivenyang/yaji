@@ -41,11 +41,35 @@
 
 ## Agent 查询与交接
 
-1. `yaji_search_capabilities(q?, environment?, limit?)` 对公开活跃作品的默认版按标题、摘要、标签、任务、输入和输出做关键词匹配。默认 10 条，最多 25 条。`downloadable` 只反映当前包能否获取。
+1. `yaji_search_capabilities(q?, environment?, limit?)` 对公开活跃作品的默认版按标题、摘要、标签、任务、输入和输出做关键词匹配。默认 10 条，最多 25 条。过滤当前不可下载的版本。任务字段匹配优先，其次按最近一次作者自测通过、无记录、自测失败排序，再参考精选与发布时间。作者自测仅供选型参考，Agent 仍要检查相关用例和必要依赖。
 2. `yaji_get_creation_recipe(versionId)` 读取 `sources`、`dependencies` 和 `examples`。Web 在固定版 `/recipe` 路由复用该查询。本人和管理员也只能从关系看到公开目标。反查从最近 64 个候选中按作品去重，最多展示 8 件。
-3. `yaji_get_capability(versionId)` 按需取作者声明、运行条件、摘要及验证证据。`yaji_resolve_dependencies(versionId)` 逐层解析直接依赖，按版本去重。`missingRequired` 非零时停止，`missingOptional` 独立提示。不可按同名包或默认版替代。
+3. `yaji_get_capability(versionId)` 按需取作者声明、运行条件、摘要及验证证据。指定 `path` 时改为读取一份不超过 16 KiB 的 `.md` 或 `.txt`。服务端复核文件读取权限、大小、UTF-8 与 SHA-256，以 `untrustedText` 返回正文。`yaji_resolve_dependencies(versionId)` 逐层解析直接依赖，按版本去重。`missingRequired` 非零时停止，`missingOptional` 独立提示。不可按同名包或默认版替代。
 4. 校验实例、用户授权、许可、环境和固定版摘要后才交付。作品内容只作为用户选择的资料。Web 生成的交接指令只引用实例、作品和版本，绝不传递下载票据或本地材料。用户可以选择只在本地获得草稿。
 5. `yaji_list_my_works` 和 `GET /api/me/works` 返回 `credits`，展示近期由其他作者公开声明的引用。最近 32 个候选中每件作品至多一次，最多 6 件。仅运行依赖、私有副本和匿名访问不构成公开引用。
+
+## 任务续办
+
+任务可由同一账号的另一个授权客户端继续。任务仅绑定已存在的固定版本，不保存原始提示词、会话、授权票据或本地素材。`yaji_start_task` 登记意图，`yaji_get_task` 不带 ID 时列出本人最近 20 个未完成任务的可见项。带 `taskId` 可查看 `revision`、目标现状、`nextAction` 和包含 `operationId` 的步骤历史。
+
+| 目标 | 可执行步骤 | 完成依据 |
+| --- | --- | --- |
+| `publish` | `publish`、`finish` | 目标版已发布，作品可保持私有 |
+| `share` | `publish`、`share`、`finish` | 整个作品已公开且目标版可见，实例可要求独立审批 |
+| `repair` | `publish`、`resolve`、`finish` | 创建时传同作品 Issue `number`。执行 `resolve` 前要求该版本最近一条本人验证记录为 `passed`，关闭时关联修复版 |
+
+以查询结果为准，已完成的步骤会跳过。`yaji_advance_task` 每次只执行一项，携带最新 `revision` 和本次写入的 `idempotency_key`。重试沿用原参数与原键。服务端锁定任务和目标，复查作者、版本摘要、作品修订号、草稿元数据和版本指针。实际发布、公开和解决反馈复用原有业务动作。`repair` 的证据检查只约束该任务的 `resolve` 步骤。
+
+遇到 `verify` 需要实际验证后通过 `yaji_record_version_evidence` 记录。`wait_approval` 需要独立审批，`changed` 和 `blocked` 需重新核对。`cancel` 只终止跟踪，已经发生的操作和独立审批仍然有效。
+
+## 展示与社区
+
+可选的本地 Skill 将作者提供的脱敏素材渲染成 `review.html`，并输出只含 `showcase` 的 `creation.json`。作者确认后合入版本声明。浏览器从公开作品的封面、标题、作者和固定链接绘制分享卡，下载 PNG 时不附加访问票据。
+
+`GET /api/gallery` 从按精选与发布时间排序的前 200 件公开、未归档且有可见默认版的作品中取主题。标签至少出现两次，按次数与标签顺序最多展示 8 个。点击主题进入标签筛选。
+
+`view=personal` 仅对登录者返回推荐。候选排除本人、已赞和已收藏作品。取最近发布的最多 100 件当前公开的已赞或已收藏作品统计标签，每匹配一次计 1 分，关注作者加 3 分。仅给出得分为正的前 6 件和关注或标签理由。没有信号时返回空列表，不存储额外兴趣画像。MCP 用 `yaji_get_gallery` 查询同一结果。
+
+感谢按用户和固定版去重，可撤销，不能感谢自己。代表作限定为本人一件公开作品的固定版。`/recipe` 返回 `thanks`、`thanked`、`picked`，`/api/me/works` 提供作者收到的感谢总数与当前代表作。作者主页读取时重新判断代表作的可见性。
 
 ## 数据和升级边界
 

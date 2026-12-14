@@ -1,5 +1,7 @@
 # P4 契约清单与冻结基线（backend-platform）
 
+**当前开发版 · 0026 / 工具契约 v4**　`0025_agent_tasks.sql` 保存任务与操作记录，`0026_gallery.sql` 保存公开代表作与版本感谢。新增 3 个社区 HTTP 路由和 6 个 MCP 工具，扩展了按需读取、协议发现与工具范围。详见[运行契约](api-contract.md)和[接入指南](agent-connect.md)。
+
 **后续变更 · 0024 / 工具契约 v3**　迁移和运行接口以 [creation.md](architecture/creation.md) 与当前 golden 为准。新增固定版 recipe GET、四项只读 MCP 查询及一项设置封面动作。版本上传和 Git 导入改用 `creation`。返回作品链接使用 `links.work`。以下 P4 记录供追溯。
 
 **状态：** P4 GA 契约冻结清单。**基线：** 分支 `p4-ga`（HEAD `a674d48`，基于 `main@6ebd651`）。

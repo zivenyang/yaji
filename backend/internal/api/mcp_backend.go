@@ -239,6 +239,9 @@ func (s *Server) Tools() []mcp.Tool {
 	tools = append(tools, s.P2Tools()...)
 	tools = append(tools, s.P3Tools()...)
 	tools = append(tools, creationTools()...)
+	tools = append(tools, taskTools()...)
+	tools = append(tools, guideTool())
+	tools = append(tools, galleryTools()...)
 	// P2：窄工具保留兼容，但在发现结果中标注 deprecated 与替代工具。
 	deprecate := func(name, replacement string) {
 		for i := range tools {
@@ -346,7 +349,10 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, name string, args 
 			}
 		}
 	}
-	if IsReadOnlyAnalyticsTool(name) || isCreationQuery(name) {
+	if (name == "yaji_start_task" || name == "yaji_advance_task") && len(idemKey) < 8 {
+		return nil, badToolArgs("任务写入需提供 8–128 字节的幂等键")
+	}
+	if IsReadOnlyAnalyticsTool(name) || isCreationQuery(name) || name == "yaji_get_task" || name == "yaji_get_guide" || name == "yaji_list_my_works" || name == "yaji_get_gallery" {
 		// 只读查询不写幂等快照；否则作品删除/清理后仍可从旧快照重放。
 		idemKey = ""
 	}
@@ -404,6 +410,13 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, name string, args 
 		}
 		if isErr, _ := result["__toolError"].(bool); isErr {
 			return nil, toolErrorFromStored(result)
+		}
+		if name == "yaji_advance_task" || name == "yaji_start_task" {
+			obj, _ := result["object"].(map[string]any)
+			var found bool
+			if id := mapString(obj, "taskId"); id == "" || s.Store.QueryRow(ctx, `select exists(select 1 from agent_tasks t join works w on w.id=t.work_id where t.actor_id=$1 and w.owner_id=$1 and t.id=$2)`, actor.ID(), id).Scan(&found) != nil || !found {
+				return nil, toolErr("not_found", "原任务已不可见", nil)
+			}
 		}
 		result["idempotentReplayed"] = true
 		return result, nil
@@ -557,7 +570,7 @@ func mcpReplayAction(name string) string {
 		return "preview_ticket"
 	case "yaji_bookmark_work":
 		return "bookmark"
-	case "yaji_like_work":
+	case "yaji_like_work", "yaji_set_gallery_action":
 		return "like"
 	case "yaji_follow_user":
 		return "follow"
@@ -1007,6 +1020,12 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 				"当前为自动发布模式，审批队列与审批动作不可用", errorNextSteps("manual_mode_disabled"))
 		}
 	}
+	switch name {
+	case "yaji_get_guide":
+		return s.dispatchGuide(r.Context(), actor, args)
+	case "yaji_start_task", "yaji_advance_task", "yaji_get_task":
+		return s.dispatchTask(r, actor, name, args)
+	}
 	if isCreationQuery(name) {
 		return s.dispatchCreation(r.Context(), actor, name, args)
 	}
@@ -1074,6 +1093,17 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 	switch name {
 	case "yaji_whoami":
 		return do("GET", "/api/me", nil, "")
+	case "yaji_get_gallery":
+		path := "/api/gallery"
+		if boolValue("personal") {
+			path += "?view=personal"
+		}
+		return do("GET", path, nil, "")
+	case "yaji_set_gallery_action":
+		if get("action") != "thanks" && get("action") != "pick" {
+			return 0, nil, badToolArgs("action 必须为 thanks 或 pick")
+		}
+		return do("PUT", "/api/works/"+url.PathEscape(get("workId"))+"/versions/"+url.PathEscape(get("versionId"))+"/"+get("action"), map[string]any{"enabled": boolValue("enabled")}, "")
 	case "yaji_search_works":
 		return do("GET", "/api/works?"+searchWorksQuery(a).Encode(), nil, "")
 	case "yaji_get_work":
@@ -1766,6 +1796,8 @@ func toolStatus(name string, body map[string]any) string {
 
 func toolNextSteps(name, status string) []string {
 	switch name {
+	case "yaji_start_task", "yaji_advance_task", "yaji_get_task":
+		return []string{"先用 yaji_get_task 核对最新 revision 和 nextAction。wait_approval 需等待，verify 需实际验证并记录证据，changed/blocked 需停止复核。"}
 	case "yaji_search_capabilities":
 		return []string{"按任务选择 versionId，调用 yaji_get_capability 查看用法"}
 	case "yaji_get_creation_recipe":
@@ -1831,6 +1863,8 @@ func toolNextSteps(name, status string) []string {
 		return []string{"用 operationId 或对象 ID 进一步定位；审计不含令牌/密码/完整文件内容"}
 	case "yaji_set_work_tags":
 		return []string{"用 yaji_get_work 复核标签展示；标签变更不产生新版本，也不改变已发布文件"}
+	case "yaji_set_gallery_action":
+		return []string{"通过 yaji_get_creation_recipe 复核目标版本的感谢与代表作状态"}
 	case "yaji_like_work":
 		return []string{"用 yaji_get_work_stats 查看点赞计数；点赞是幂等切换动作"}
 	case "yaji_import_git_version":

@@ -6,7 +6,7 @@ import { translate } from '../src/lib/i18n.ts'
 
 const target = { workId: 'wk_1', versionId: 'ver_1', title: 'never include text from a work' }
 const source: RelatedVersion = { kind: 'created_with', workId: 'wk_2', versionId: 'ver_2', title: 'untrusted', semver: '1.0.0', author: 'A', packageName: '@a/b', canUse: true }
-const recipe: CreationRecipe = { ...target, canUse: true, sources: [source], examples: [], dependencies: { items: [], missingRequired: 0, missingOptional: 0 } }
+const recipe: CreationRecipe = { ...target, thanks: 0, picked: false, thanked: false, canUse: true, sources: [source], examples: [], dependencies: { items: [], missingRequired: 0, missingOptional: 0 } }
 
 test('a recipe offers only approved methods, without duplicates or stale versions', () => {
   assert.deepEqual(availableMethods(target, { ...recipe, versionId: 'ver_old' }), [])

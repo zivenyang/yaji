@@ -1,3 +1,4 @@
+import { GalleryLink } from './gallery'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { ArrowLeft, CalendarDays, Loader2, UserRoundCheck, UserRoundPlus } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -83,6 +84,7 @@ function UserSpacePage({ userId }: { userId: string }) {
       </CardContent>
     </Card>
 
+    {person.pick && <section className="grid gap-2"><h2 className="text-lg font-semibold">{t('gallery.representative')}</h2><GalleryLink item={person.pick} /></section>}
     <section aria-labelledby="user-works-heading" className="grid gap-3">
       <header className="flex flex-wrap items-baseline justify-between gap-3">
         <h2 id="user-works-heading" className="text-lg font-semibold tracking-tight">{t('user.works.title')}</h2>

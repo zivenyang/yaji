@@ -28,7 +28,10 @@ export type FollowingUser = {
   followedAt: string | null
 }
 
+export type GalleryEntry = { kind: WorkKind | null; workId: string; versionId: string; title: string; author: string; cover: string; reason?: string }
+export type Gallery = { items?: GalleryEntry[]; themes?: { tag: string; count: number }[] }
 export type UserProfile = User & {
+  pick?: GalleryEntry | null
   followers: number
   following: number
   publicWorks: number
@@ -307,6 +310,7 @@ export type RelatedVersion = VersionRelation & {
   task?: string; canUse: boolean; sha256?: string
 }
 export type CreationRecipe = {
+  thanks: number; thanked: boolean; picked: boolean
   workId: string; versionId: string; canUse: boolean
   sources: RelatedVersion[]; examples: RelatedVersion[]
   dependencies: { items: RelatedVersion[]; missingRequired: number; missingOptional: number }
