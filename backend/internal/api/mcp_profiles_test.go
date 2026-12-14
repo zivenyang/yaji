@@ -41,7 +41,7 @@ func TestProfilesAndGuides(t *testing.T) {
 			names[m["name"].(string)] = true
 		}
 		t.Logf("%s: %d tools, %d bytes", mode, len(tools), size)
-		if size <= prev || !names["yaji_get_guide"] || !names["yaji_get_capability"] || names["yaji_approve_action"] || names["yaji_create_version"] != (mode != "use") || names["yaji_manage_issue"] != (mode == "maintain" || mode == "full") {
+		if size <= prev || !names["yaji_get_guide"] || !names["yaji_get_capability"] || names["yaji_approve_action"] || names["yaji_create_version"] != (mode != "use") || names["yaji_manage_issue"] != (mode == "maintain" || mode == "full") || names["yaji_get_creator_impact"] != (mode == "maintain" || mode == "full") {
 			t.Fatalf("profile %s: %v", mode, names)
 		}
 		prev = size

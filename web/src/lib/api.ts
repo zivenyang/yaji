@@ -29,8 +29,9 @@ import type {
   ReissueVersionInput,
   SessionResponse, SubmitAppealInput, SubmitReportInput, TakedownInput, UpdateIssueInput, UpdateLabelInput, UploadComplete, UploadPartResult, UploadSession, UploadStatus, WorkAnalytics, WorkStatsResponse,
   UpdateVersionInput, User, UserProfile, VersionLegalPatch, VersionSummary, VersionView, WorkCard, WorkModerationDetail, WorkPatch,
-  CreationRecipe, Gallery, GalleryEntry, RelatedVersion, WorksQuery, WorkView,
+  CreationRecipe, Gallery, GalleryEntry, WorksQuery, WorkView,
 } from './api-types.ts'
+import type { Credit, ImpactReport, ImpactSearch, ImpactSummary } from './impact.ts'
 import { packageApiPath, registryApiPath, registryFileUrl } from './package-ref.ts'
 
 export class ApiError extends Error {
@@ -611,8 +612,12 @@ class ApiClient {
   }
 
   async meWorks() {
-    const result = await this.request<{ thanks: number; pick: GalleryEntry | null; credits: { source: RelatedVersion; result: RelatedVersion }[] }>('/api/me/works', { cache: 'no-store' })
-    return { ...toPage(result, mapWorkCard, ['items']), credits: result.credits, thanks: result.thanks, pick: result.pick }
+    const result = await this.request<{ impact: ImpactSummary; pick: GalleryEntry | null; credits: Credit[] }>('/api/me/works', { cache: 'no-store' })
+    return { ...toPage(result, mapWorkCard, ['items']), credits: result.credits, impact: result.impact, pick: result.pick }
+  }
+
+  async creatorImpact({ range, workId, page }: ImpactSearch, signal: AbortSignal) {
+    return this.request<ImpactReport>(`/api/me/impact${buildQuery({range, workId, page})}`, { signal, cache: 'no-store' })
   }
 
   /** 作品级收藏快照；服务端最多返回 100 条，无分页游标语义。 */

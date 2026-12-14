@@ -1,0 +1,103 @@
+/* The studio invitation and detailed view share the same three counted facts. */
+.impact-preview, .impact-overview {
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  border-radius:1.35rem;
+  color:#f8f6ee;
+  background:linear-gradient(112deg,#112e2b,#17443e 65%,#226355);
+}
+.impact-preview::before, .impact-overview::before {
+  content:'';
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  background:repeating-radial-gradient(ellipse 22rem 7.5rem at 90% 62%, transparent 0 11px, #abefd436 12px, transparent 13px 25px);
+  mask-image:linear-gradient(90deg,transparent 12%,#0009 65%,black);
+  pointer-events:none;
+}
+.impact-preview { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:1.4rem 1.6rem }
+.impact-invite { display:grid; min-width:0; gap:1rem; flex:auto; align-content:center }
+.impact-invite h2 { display:flex; gap:.45rem; align-items:center; font-size:1.25rem; font-weight:600 }
+.impact-invite h2 svg { width:1.1rem; color:#a3eed5 }
+.impact-invite:hover h2 { color:#a3eed5 }
+.impact-invite>p { color:#d3e6e1 }
+.impact-covers { display:flex; min-width:0; gap:.75rem; justify-content:flex-end; flex:0 1 53%; }
+.impact-covers .art-tile { display:block; flex:0 1 33.333%; min-width:0; max-width:15rem; border-radius:.92rem; box-shadow:0 .5rem 1rem #061b1936; outline-offset:3px }
+.impact-covers .tile-meta { overflow:hidden; text-overflow:ellipsis; display:block }
+.impact-numbers { display:flex; gap:clamp(1.2rem,4.4vw,5rem); font-variant-numeric:tabular-nums }
+.impact-numbers>div { display:flex; flex-direction:column-reverse; justify-content:flex-end; gap:.5rem; min-width:0 }
+.impact-numbers dt { display:flex; align-items:center; gap:.42rem; color:#d5e9e1; font-size:.875rem; line-height:1.45 }
+.impact-numbers svg { width:1rem; height:1rem; color:#a3eed5; flex:none }
+.impact-numbers dd { font-size:2.1rem; font-weight:600; line-height:1.05; letter-spacing:-.025em; overflow-wrap:anywhere }
+.impact-page { display:grid; grid-template-columns:minmax(0,1fr); width:min(100%,67rem); margin:0 auto; gap:1.6rem; padding-bottom:2rem }
+.impact-header,.impact-filters { display:flex; align-items:center; gap:1rem; flex-wrap:wrap; min-width:0 }
+.impact-header { justify-content:space-between }
+.impact-filters { gap:.65rem }
+.impact-filters [data-slot=select-value] { display:block; min-width:0; text-overflow:ellipsis; white-space:nowrap; overflow:hidden }
+.impact-overview { padding:clamp(1.5rem,3.25vw,2.5rem) clamp(1.4rem,3.6vw,3rem) 1.25rem }
+.impact-overview .impact-numbers { gap:clamp(4rem,10vw,9rem) }
+.impact-overview dd { font-size:clamp(2.6rem,4.2vw,3.5rem); font-weight:550 }
+.impact-note { display:flex; gap:1rem; align-items:baseline; justify-content:space-between; margin-top:1.75rem; border-top:1px solid #d4e1dd33; padding-top:1rem; font-size:.8125rem; color:#d5e9e1 }
+.impact-note summary { display:flex; gap:.35rem; align-items:center; cursor:pointer; list-style:none; width:fit-content; margin-left:auto }
+.impact-note summary::-webkit-details-marker { display:none }
+.impact-note summary:hover { color:white }
+.impact-note summary svg { width:.9rem; height:.9rem }
+.impact-note details[open] { display:contents }
+.impact-note:has(details[open]) { flex-wrap:wrap }
+.impact-note details>div { min-width:100%; flex:1; line-height:1.7; background:#112e2bcc; padding:.8rem 1rem; border-radius:.8rem }
+.impact-feed { display:grid; min-width:0; padding-top:.5rem }
+.impact-feed>header { padding-bottom:.5rem }
+.impact-day { display:grid; grid-template-columns:9rem minmax(0,1fr); position:relative; min-width:0 }
+.impact-day h3 { position:relative; padding-top:1.5rem; color:var(--muted-foreground); font-size:.85rem; font-variant-numeric:tabular-nums }
+.impact-day h3::after { content:''; position:absolute; right:-.25rem; top:1.95rem; width:.45rem; height:.45rem; background:var(--focus-color); border-radius:100%; box-shadow:0 0 0 .32rem var(--background) }
+.impact-day ul { min-width:0; border-left:1px solid var(--border); padding-left:1.75rem }
+.impact-event { display:grid; grid-template-columns:clamp(8rem,13vw,10.5rem) minmax(0,1fr) auto; gap:1.4rem; align-items:center; padding-block:1.25rem; border-bottom:1px solid var(--border); overflow-wrap:anywhere }
+.impact-thumb { display:block; overflow:hidden; border-radius:.85rem; aspect-ratio:1.75; min-width:0; background:var(--muted) }
+.impact-thumb:hover { filter:brightness(1.1) }
+.impact-result { width:fit-content; font-size:1.12rem; line-height:1.45; font-weight:620 }
+.impact-result svg { display:inline; margin-left:.35rem; width:1rem; height:1rem; color:var(--muted-foreground) }
+.impact-result:hover,.impact-source:hover { color:var(--focus-color) }
+.impact-source { font-size:.875rem; width:fit-content; color:var(--muted-foreground) }
+.impact-source span { font-size:.72rem; padding-left:.2rem }
+.impact-narrow { color:var(--muted-foreground); font-size:.8rem; padding:.4rem .9rem; border-radius:1.25rem; background:var(--rail-bg) }
+.impact-narrow:hover { background:var(--secondary); color:var(--foreground) }
+@media (max-width:70rem) {
+  .impact-covers {flex-basis:43%}
+  .impact-covers .art-tile {flex-basis:50%}
+  .impact-covers .art-tile:nth-child(3) {display:none}
+  .impact-numbers {gap:2rem}
+}
+@media (max-width:55rem) {
+  .impact-preview {align-items:stretch; flex-direction:column}
+  .impact-covers {flex-basis:auto; justify-content:start}
+  .impact-covers .art-tile,.impact-covers .art-tile:nth-child(3) {display:block;flex-basis:33%}
+  .impact-day {grid-template-columns:7.5rem minmax(0,1fr)}
+  .impact-day ul {padding-left:1.2rem}
+  .impact-event {gap:1rem}
+}
+@media (max-width:42rem) {
+  .impact-preview { padding:1.15rem; gap:1.25rem }
+  .impact-numbers,.impact-overview .impact-numbers {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem}
+  .impact-numbers dt {font-size:.75rem; gap:.25rem; align-items:start}
+  .impact-numbers dt svg {width:.85rem;height:.85rem;margin-top:.12rem}
+  .impact-numbers dd,.impact-overview dd {font-size:1.95rem}
+  .impact-covers {overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;gap:.65rem}
+  .impact-covers .art-tile,.impact-covers .art-tile:nth-child(3) {flex:0 0 min(69%,12.5rem);scroll-snap-align:start;aspect-ratio:1.7}
+  .impact-page {gap:1.25rem}
+  .impact-header h1 {font-size:1.6rem}
+  .impact-filters {width:100%;gap:.6rem}
+  .impact-filters>button {width:100%}
+  .impact-filters>div {width:100%;justify-content:space-evenly}
+  .impact-filters>div button {flex:1; min-width:0; padding-inline:.3rem}
+  .impact-overview {padding:1.3rem 1rem 1rem}
+  .impact-note {margin-top:1.1rem; padding-top:.8rem; font-size:.75rem}
+  .impact-day {display:block}
+  .impact-day ul {border:0; padding:0}
+  .impact-day h3 {padding-top:.95rem; font-size:.78rem}
+  .impact-day h3::after {display:none}
+  .impact-event {grid-template-columns:clamp(5.5rem,27vw,9rem) minmax(0,1fr); gap:.65rem .9rem; padding-block:.75rem 1rem}
+  .impact-thumb {aspect-ratio:1.35}
+  .impact-result {font-size:1rem}
+  .impact-narrow {grid-column:2;justify-self:start; padding:0; background:none; color:var(--focus-color); font-size:.75rem}
+}

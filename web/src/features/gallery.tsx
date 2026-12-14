@@ -59,6 +59,7 @@ export function GalleryAction({ work, recipe, onChanged }: { work: WorkCard; rec
       <Icon aria-hidden="true" className={selected ? 'fill-current' : ''} />{t(self ? selected ? 'gallery.unpin' : 'gallery.pin' : selected ? 'gallery.thanked' : 'gallery.thanks')}
     </Button>
     {recipe.thanks > 0 && <span className="text-xs text-muted-foreground">{t('gallery.total', { count: recipe.thanks })}</span>}
+    {self && <Link to="/studio/impact" search={{ workId: work.id }} className="inline-flex items-center gap-1 text-xs text-[var(--focus-color)] hover:underline">{t('impact.title')}<ArrowRight className="size-3.5" aria-hidden="true" /></Link>}
     <ActionStatus error={action.error} />
   </div>
 }

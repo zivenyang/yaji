@@ -103,6 +103,8 @@ func Run(ctx context.Context, cfg *config.Config, store *db.Store, blob storage.
 	}{
 		{"linjian", "林见", "member"},
 		{"mingjing", "明镜", "member"},
+		{"suran", "苏苒", "member"},
+		{"hezhi", "贺知", "member"},
 		{"admin", "应急管理员", "admin"},
 	} {
 		u, created, err := ensureUser(ctx, store, cfg.DevPassword, spec.username, spec.display, spec.role)
@@ -118,17 +120,22 @@ func Run(ctx context.Context, cfg *config.Config, store *db.Store, blob storage.
 	if err := blob.Put(ctx, "covers/"+sha256Hex(postcardCover), postcardCover, "image/jpeg"); err != nil {
 		return nil, fmt.Errorf("保存山景样例封面: %w", err)
 	}
-	works := sampleWorks(users, now)
+	works := append(sampleWorks(users, now), impactWorks(users, now)...)
+	created := map[string]bool{}
 	for _, sw := range works {
 		createdWork, createdVersions, skipped, err := ensureWork(ctx, store, blob, sw, now)
 		if err != nil {
 			return nil, fmt.Errorf("seed 作品 %s 失败: %w", sw.Title, err)
 		}
 		if createdWork {
+			created[sw.ID] = true
 			sum.WorksCreated++
 		}
 		sum.VersionsCreated += createdVersions
 		sum.Skipped += skipped
+	}
+	if err := seedThanks(ctx, store, users, created, now); err != nil {
+		return nil, err
 	}
 	if err := seedSocial(ctx, store, users); err != nil {
 		return nil, err

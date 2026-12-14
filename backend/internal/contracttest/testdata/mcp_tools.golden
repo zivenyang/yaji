@@ -30,6 +30,7 @@ yaji_get_admin_overview yaji:admin
 yaji_get_approval yaji:read
 yaji_get_capability yaji:read
 yaji_get_creation_recipe yaji:read
+yaji_get_creator_impact yaji:read
 yaji_get_gallery yaji:read
 yaji_get_guide yaji:read
 yaji_get_issue yaji:read

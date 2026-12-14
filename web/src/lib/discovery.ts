@@ -27,3 +27,13 @@ export function neighboringWorks(items: FeedItem[], current: string) {
   if (index < 0 || works.length < 2) return null
   return [works[index - 1], works[index + 1]]
 }
+
+// A new batch of publications can fill the whole shelf with documents. Leave
+// room in the hero for two works with examples, including ones in the grid.
+export function spotlightAlternatives(shelf: FeedItem[], remaining: FeedItem[]) {
+  const examples = [...shelf, ...remaining].filter(({ work, bookmark }) =>
+    !bookmark && work.state === 'active' && work.defaultVersionId && work.showcase?.examples?.length,
+  ).slice(0, 2)
+  const recent = shelf.filter(item => !examples.includes(item)).slice(0, 4 - examples.length)
+  return [...recent, ...examples].map(item => item.work)
+}

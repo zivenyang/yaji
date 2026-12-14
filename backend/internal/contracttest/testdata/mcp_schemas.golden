@@ -30,6 +30,7 @@ yaji_get_admin_overview scope=yaji:admin readonly=true desc=4bba395162a29db5 sch
 yaji_get_approval scope=yaji:read readonly=true desc=96cb982769e75349 schema=b33be4b878c07263
 yaji_get_capability scope=yaji:read readonly=true desc=d30595ab3958e4d6 schema=0bb41b5086427a4b
 yaji_get_creation_recipe scope=yaji:read readonly=true desc=7a9b0a9037944121 schema=43797eb3c902b42a
+yaji_get_creator_impact scope=yaji:read readonly=true desc=8422c55c2f7ff348 schema=d610c6b00240a283
 yaji_get_gallery scope=yaji:read readonly=true desc=a94560b90fab67bf schema=126069f0789e088e
 yaji_get_guide scope=yaji:read readonly=true desc=31898617ecdd139d schema=1be0e7ed7fc93036
 yaji_get_issue scope=yaji:read readonly=true desc=15112e46e5445b2b schema=eb4682f41a11d351

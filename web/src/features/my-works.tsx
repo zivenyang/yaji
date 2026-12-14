@@ -1,3 +1,4 @@
+import { ImpactPreview } from './impact-preview'
 import { GalleryLink } from './gallery'
 import { Link } from '@tanstack/react-router'
 import { ArrowUpRight, ChartNoAxesColumn, Ellipsis } from 'lucide-react'
@@ -29,7 +30,7 @@ export function MyWorksPage() {
     <PageHeading category={t('studio.category')} title={t('studio.title')} description={t('studio.description')} />
     <LoginRequired title={t('studio.loginTitle')} detail={t('studio.loginDetail')} />
   </div>
-  return <MyWorks user={user} />
+  return <MyWorks key={user.id} user={user} />
 }
 
 function MyWorks({ user }: { user: User }) {
@@ -62,21 +63,8 @@ function MyWorks({ user }: { user: User }) {
       </div>
     </header>
 
-    {(worksQuery.data?.pick || !!worksQuery.data?.thanks || !!credits.length) && <div className="grid gap-5 md:grid-cols-2">
-      {worksQuery.data?.pick && <section className="grid min-w-0 gap-3"><h2 className="text-base font-semibold">{t('gallery.representative')}</h2><GalleryLink item={worksQuery.data.pick} /></section>}
-      {(!!worksQuery.data?.thanks || !!credits.length) && <section className="grid min-w-0 content-start gap-3">
-        <h2 className="font-semibold">{t('creation.recent')}</h2>
-        <div className="grid min-h-20 content-center gap-2 rounded-xl bg-card px-4 py-3 text-sm">
-          {!!worksQuery.data?.thanks && <p className="text-[var(--focus-color)]">{t('gallery.received', { count: worksQuery.data.thanks })}</p>}
-          {credits.map(({source, result}) => <div key={result.workId} className="flex flex-wrap items-center gap-1.5 wrap-anywhere">
-            <span className="text-muted-foreground">{t('creation.credit', { author: result.author })}</span>
-            <Link className="font-medium hover:underline" to="/works/$workId" params={{ workId: source.workId }} search={{ version: source.versionId }}>{source.title}</Link>
-            <ArrowUpRight className="size-3.5" aria-hidden="true" />
-            <Link className="font-medium hover:underline" to="/works/$workId" params={{ workId: result.workId }} search={{ version: result.versionId }}>{result.title}</Link>
-          </div>)}
-        </div>
-      </section>}
-    </div>}
+    {worksQuery.data && <ImpactPreview summary={worksQuery.data.impact} credits={credits} />}
+    {worksQuery.data?.pick && <section className="grid max-w-md min-w-0 gap-3"><h2 className="text-base font-semibold">{t('gallery.representative')}</h2><GalleryLink item={worksQuery.data.pick} /></section>}
 
     {showsApprovalQueue(instance.publishReview) ? <OwnPendingApprovals userId={user.id} /> : null}
 
@@ -169,6 +157,7 @@ function MyWorkCard({ work, onChanged }: { work: WorkCard; onChanged: () => void
       <DialogTrigger asChild><button type="button" className="quick-view opacity-100!" aria-label={`${t('detail.action.more')} · ${work.title}`}><Ellipsis className="size-4" /></button></DialogTrigger>
       <DialogContent className="grid-cols-1 sm:max-w-sm">
         <DialogHeader><DialogTitle className="wrap-anywhere">{work.title}</DialogTitle><DialogDescription>{t(work.visibility === 'public' ? 'visibility.public' : 'visibility.private')}</DialogDescription></DialogHeader>
+        {work.visibility === 'public' && work.latestVersion && <Button asChild variant="secondary"><Link to="/studio/impact" search={{ workId: work.id }}>{t('impact.workButton')}</Link></Button>}
         <MaintainAction work={work} />
         {work.visibility === 'public' && work.capabilities.canEdit && <PrivateAction work={work} onChanged={onChanged} />}
       </DialogContent>

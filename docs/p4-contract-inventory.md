@@ -1,6 +1,8 @@
 # P4 契约清单与冻结基线（backend-platform）
 
-**当前开发版 · 0027 / 工具契约 v6**　`0027_showcase_examples.sql` 将固定版的单组样例迁移为有序的 `showcase.examples`。详情支持指定样例，站内与 Agent 可查询相关作品。v5 的封面摘要校验继续生效。参见[展示与交接](architecture/creation.md)。
+**当前开发版 · 0027 / 工具契约 v7**　创作回响增加 `GET /api/me/impact` 与 `yaji_get_creator_impact`，由现有版本关系和感谢记录生成。详见[创作回响](architecture/creation.md#创作回响)。
+
+**0027 / 工具契约 v6**　`0027_showcase_examples.sql` 将固定版的单组样例迁移为有序的 `showcase.examples`。详情支持指定样例，站内与 Agent 可查询相关作品。v5 的封面摘要校验继续生效。参见[展示与交接](architecture/creation.md)。
 
 **0026 / 工具契约 v4**　`0025_agent_tasks.sql` 保存任务与操作记录，`0026_gallery.sql` 保存公开代表作与版本感谢。新增 3 个社区 HTTP 路由和 6 个 MCP 工具，扩展了按需读取、协议发现与工具范围。详见[运行契约](api-contract.md)和[接入指南](agent-connect.md)。
 

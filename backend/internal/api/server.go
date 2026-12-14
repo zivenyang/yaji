@@ -180,6 +180,7 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/works/{workId}/versions/{versionId}/preview-ticket", s.handlePreviewTicket)
 	m.HandleFunc("POST /api/works/{workId}/git-import", s.handleGitImport)
 	m.HandleFunc("GET /api/me/works", s.handleMyWorks)
+	m.HandleFunc("GET /api/me/impact", s.handleCreatorImpact)
 	m.HandleFunc("GET /api/me/bookmarks", s.handleMyBookmarks)
 	m.HandleFunc("GET /api/me/following", s.handleMyFollowing)
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { discoverySections, neighboringWorks } from '../src/lib/discovery.ts'
+import { discoverySections, neighboringWorks, spotlightAlternatives } from '../src/lib/discovery.ts'
 import type { FeedItem } from '../src/lib/saved-feed.ts'
 
 function entry(id: number, cover = String(id), extra = {}): FeedItem {
@@ -36,4 +36,13 @@ test('sequential browsing respects the current list and skips inaccessible entri
 test('automatically illustrated works can share the shelf even when the template key is title', () => {
   const items = Array.from({ length: 8 }, (_, i) => entry(i, 'title', { title: `Work ${i}` }))
   assert.equal(discoverySections(items).shelf.length, 7)
+})
+
+
+test('featured choices mix recent results with examples even when covers share a family', () => {
+  const sample = { showcase: { headline: 'A', examples: [{ before: 'input', after: 'result' }] } }
+  const shelf = [entry(1), entry(2), entry(3), entry(4), entry(5, 'city', sample)]
+  const remaining = [entry(6, 'notes', { ...sample, state: 'archived' }), entry(7, 'city', sample)]
+  assert.deepEqual(spotlightAlternatives(shelf, remaining).map(work => work.id), ['work-1', 'work-2', 'work-5', 'work-7'])
+  assert.deepEqual(spotlightAlternatives([], []), [])
 })

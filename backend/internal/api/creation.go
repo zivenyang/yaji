@@ -35,10 +35,10 @@ type catalogRow struct {
 	Environment   string     `db:"environment"`
 }
 
-const catalogSQL = `select v.id,v.work_id,v.semver,v.status,v.dist_sha256,v.license_source,v.legal_detection,
- v.scan_findings,v.scan_state,v.profile,v.relations,w.owner_id,w.title,w.kind,w.slug,w.tags,w.cover,w.visibility,
- w.moderation_state,w.archived_at,w.allow_download,w.environment,u.username,u.display_name
- from work_versions v join works w on w.id=v.work_id join users u on u.id=w.owner_id
+const catalogFacts = `select v.id,v.work_id,v.semver,v.status,v.published_at,v.license_source,v.legal_detection,
+ v.scan_findings,v.scan_state,w.owner_id,w.title,w.kind,w.cover,w.visibility,w.moderation_state,w.archived_at,u.display_name`
+
+const publicVersions = ` from work_versions v join works w on w.id=v.work_id join users u on u.id=w.owner_id
  where w.visibility='public' and w.moderation_state='clear' and v.status='published' `
 
 func (c *catalogRow) work() *model.Work {
@@ -52,7 +52,13 @@ func (c *catalogRow) downloadable() bool {
 // One batch per direction. Links are public references, so even an admin or
 // the owner cannot use a published recipe to disclose a now-private target.
 func (s *Server) catalog(ctx context.Context, suffix string, args ...any) ([]catalogRow, error) {
-	rows, err := db.All[catalogRow](ctx, s.Store, catalogSQL+suffix, args...)
+	const details = `,v.dist_sha256,v.profile,v.relations,w.slug,w.tags,w.allow_download,w.environment,u.username`
+	return s.publicRows(ctx, details, suffix, args...)
+}
+
+// Callers supply only static projections. All projections share visibility checks.
+func (s *Server) publicRows(ctx context.Context, fields, suffix string, args ...any) ([]catalogRow, error) {
+	rows, err := db.All[catalogRow](ctx, s.Store, catalogFacts+fields+publicVersions+suffix, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -284,57 +290,6 @@ func (s *Server) searchCapabilities(ctx context.Context, query, env string, limi
 
 func capabilityDetail(v *model.WorkVersion) map[string]any {
 	return map[string]any{"workId": v.WorkID, "versionId": v.ID, "semver": v.Semver, "capability": v.Profile.Capability, "requirements": json.RawMessage(v.Requirements), "sha256": v.DistSHA256}
-}
-
-// Attribute only declared public work-to-work links. Never use analytics or a
-// private fork as evidence that a person reused something.
-type creationCredit struct {
-	Source relatedVersion `json:"source"`
-	Result relatedVersion `json:"result"`
-}
-
-func (s *Server) recentCredits(ctx context.Context, owner string) ([]creationCredit, error) {
-	rows, err := s.catalog(ctx, `and w.owner_id<>$1 and exists (
-  select 1 from work_versions source join works original on original.id=source.work_id
-  where original.owner_id=$1 and source.status='published' and original.visibility='public'
-  and original.moderation_state='clear'
-  and v.relations @> jsonb_build_array(jsonb_build_object('versionId',source.id)))
-  order by v.published_at desc,v.id desc limit 32`, owner)
-	if err != nil {
-		return nil, err
-	}
-	links := []creation.Relation{}
-	for _, row := range rows {
-		for _, l := range row.Relations {
-			if l.Kind != creation.DependsOn {
-				links = append(links, l)
-			}
-		}
-	}
-	refs, err := s.targets(ctx, links)
-	if err != nil {
-		return nil, err
-	}
-	result := []creationCredit{}
-	seen := map[string]bool{}
-	for _, row := range rows {
-		if seen[row.WorkID] {
-			continue
-		}
-		for _, l := range row.Relations {
-			source, ok := refs[l.VersionID]
-			if !ok || source.Owner != owner || l.Kind == creation.DependsOn {
-				continue
-			}
-			result = append(result, creationCredit{Source: source.reference(l), Result: row.reference(l)})
-			seen[row.WorkID] = true
-			break
-		}
-		if len(result) == 6 {
-			break
-		}
-	}
-	return result, nil
 }
 
 // The discovery strip needs only the selected version's examples. It must not

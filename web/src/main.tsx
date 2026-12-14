@@ -8,6 +8,7 @@ import { BrowsePage, type BrowseSearch } from '@/features/community'
 import { PreviewDialogProvider } from '@/features/preview-provider'
 import { AdminLayout } from '@/features/admin-layout'
 import { validateAdminContentSearch } from '@/lib/admin-actions'
+import { validateImpactSearch } from '@/lib/impact'
 import { isAnalyticsRange } from '@/lib/analytics'
 import type { AnalyticsRange } from '@/lib/api-types'
 import { AuthProvider } from '@/lib/auth'
@@ -56,6 +57,7 @@ const myWorksRoute = createRoute({ getParentRoute: () => rootRoute, path: '/stud
 function validateAnalyticsSearch(search: Record<string, unknown>): { range?: AnalyticsRange } {
   return { range: isAnalyticsRange(search.range) ? search.range : undefined }
 }
+const creatorImpactRoute = createRoute({ getParentRoute: () => rootRoute, path: '/studio/impact', validateSearch: validateImpactSearch, component: lazyRouteComponent(() => import('@/features/creator-impact'), 'CreatorImpactPage') })
 const studioAnalyticsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/studio/analytics', validateSearch: validateAnalyticsSearch, component: lazyRouteComponent(() => import('@/features/analytics'), 'StudioAnalyticsPage') })
 const studioWorkAnalyticsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/studio/works/$workId/analytics', validateSearch: validateAnalyticsSearch, component: lazyRouteComponent(() => import('@/features/analytics'), 'StudioWorkAnalyticsPage') })
 const agentConnectRoute = createRoute({ getParentRoute: () => rootRoute, path: '/connect', component: lazyRouteComponent(() => import('@/features/agent-connect'), 'AgentConnectPage') })
@@ -70,7 +72,7 @@ const adminJobsRoute = createRoute({ getParentRoute: () => adminRoute, path: 'jo
 const adminSettingsRoute = createRoute({ getParentRoute: () => adminRoute, path: 'settings', component: lazyRouteComponent(() => import('@/features/admin'), 'AdminSettingsPage') })
 const adminAuditRoute = createRoute({ getParentRoute: () => adminRoute, path: 'audit', component: lazyRouteComponent(() => import('@/features/admin'), 'AdminAuditPage') })
 
-const routeTree = rootRoute.addChildren([browseRoute, workRoute, issueListRoute, issueDetailRoute, notificationsRoute, userRoute, previewRoute, myWorksRoute, studioAnalyticsRoute, studioWorkAnalyticsRoute, agentConnectRoute, adminRoute.addChildren([adminOverviewRoute, adminContentRoute, adminModerationRoute, adminApprovalsRoute, adminReportsRoute, adminMembersRoute, adminJobsRoute, adminSettingsRoute, adminAuditRoute])])
+const routeTree = rootRoute.addChildren([browseRoute, workRoute, issueListRoute, issueDetailRoute, notificationsRoute, userRoute, previewRoute, myWorksRoute, creatorImpactRoute, studioAnalyticsRoute, studioWorkAnalyticsRoute, agentConnectRoute, adminRoute.addChildren([adminOverviewRoute, adminContentRoute, adminModerationRoute, adminApprovalsRoute, adminReportsRoute, adminMembersRoute, adminJobsRoute, adminSettingsRoute, adminAuditRoute])])
 installViewSourceTracking()
 
 const router = createRouter({ routeTree, scrollRestoration: true, defaultPreload: 'intent' })

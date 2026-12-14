@@ -73,6 +73,9 @@ func (s *Server) Tools() []mcp.Tool {
 		t("yaji_get_approval", "按 ID 读取单个审批状态（pending/cancelled/expired/consumed）；发起人或管理员可读。", auth.ScopeRead, objSchema(map[string]any{
 			"approvalId": strSchema("审批 ID"),
 		}, "approvalId")),
+		{Name: "yaji_get_creator_impact", Scope: auth.ScopeRead, ReadOnly: true, Description: "我的创作回响，查看去重致谢人数、公开引用作者、衍生作品与按日记录。仅当前可见的公开版本，访客身份不返回。", InputSchema: objSchema(map[string]any{
+			"workId": strSchema("可选，本人公开作品 ID"), "range": map[string]any{"type": "string", "enum": []string{"all", "7d", "30d"}}, "page": map[string]any{"type": "integer", "minimum": 1, "maximum": 1000000},
+		})},
 		t("yaji_list_my_works", "列出我维护的作品（含私有）。", auth.ScopeRead, objSchema(map[string]any{})),
 		t("yaji_like_work", "切换点赞公开可读作品。", auth.ScopeSocial, objSchema(map[string]any{"workId": strSchema("作品 ID"), "idempotency_key": idemProp()}, "workId")),
 		t("yaji_fork_version", "将允许 Fork 的公开作品指定版复制为当前账号的独立私有作品。", auth.ScopeSocial, objSchema(map[string]any{
@@ -352,7 +355,7 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, name string, args 
 	if (name == "yaji_start_task" || name == "yaji_advance_task") && len(idemKey) < 8 {
 		return nil, badToolArgs("任务写入需提供 8–128 字节的幂等键")
 	}
-	if IsReadOnlyAnalyticsTool(name) || isCreationQuery(name) || name == "yaji_get_task" || name == "yaji_get_guide" || name == "yaji_list_my_works" || name == "yaji_get_gallery" {
+	if IsReadOnlyAnalyticsTool(name) || isCreationQuery(name) || name == "yaji_get_task" || name == "yaji_get_guide" || name == "yaji_list_my_works" || name == "yaji_get_creator_impact" || name == "yaji_get_gallery" {
 		// 只读查询不写幂等快照；否则作品删除/清理后仍可从旧快照重放。
 		idemKey = ""
 	}
@@ -1093,6 +1096,20 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 	switch name {
 	case "yaji_whoami":
 		return do("GET", "/api/me", nil, "")
+	case "yaji_get_creator_impact":
+		values := url.Values{}
+		for _, field := range []string{"workId", "range"} {
+			if has(field) {
+				values.Set(field, get(field))
+			}
+		}
+		if has("page") {
+			values.Set("page", strconv.FormatInt(int64Value(a, "page"), 10))
+		}
+		status, body, err := do("GET", "/api/me/impact?"+values.Encode(), nil, "")
+		// The source picker belongs to the Web view. Keep the tool response bounded.
+		delete(body, "sources")
+		return status, body, err
 	case "yaji_get_gallery":
 		path := "/api/gallery"
 		if id := get("versionId"); id != "" {

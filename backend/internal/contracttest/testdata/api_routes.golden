@@ -32,6 +32,7 @@ GET /api/me/appeals
 GET /api/me/bookmarks
 GET /api/me/following
 GET /api/me/identities
+GET /api/me/impact
 GET /api/me/issues
 GET /api/me/notifications
 GET /api/me/reports

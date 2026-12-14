@@ -12,7 +12,7 @@ const ProfileHeader = "X-Yaji-Profile"
 
 var core = []string{"whoami", "get_gallery", "get_guide", "get_work", "get_version", "get_creation_recipe", "get_capability", "resolve_dependencies", "resolve_package", "search_works", "search_capabilities"}
 var delivery = []string{"create_work", "create_version", "update_work", "update_version", "import_git_version", "create_upload", "issue_upload_grant", "complete_upload", "get_upload_status", "upload_part", "publish_version", "set_work_visibility", "set_work_cover", "list_my_works", "list_versions", "confirm_version_license", "get_approval", "get_operation", "start_task", "get_task", "advance_task", "list_licenses", "set_work_settings"}
-var maintenance = []string{"set_gallery_action", "get_work_stats", "list_issues", "get_issue", "create_issue", "comment_issue", "manage_issue", "record_version_evidence", "withdraw_version", "reissue_version", "get_work_analytics", "get_account_analytics", "list_notifications", "list_issue_labels", "update_issue", "manage_issue_labels"}
+var maintenance = []string{"get_creator_impact", "set_gallery_action", "get_work_stats", "list_issues", "get_issue", "create_issue", "comment_issue", "manage_issue", "record_version_evidence", "withdraw_version", "reissue_version", "get_work_analytics", "get_account_analytics", "list_notifications", "list_issue_labels", "update_issue", "manage_issue_labels"}
 
 func profile(r *http.Request) string { return r.Header.Get(ProfileHeader) }
 func inProfile(mode, name string) bool {
@@ -62,7 +62,7 @@ func concise(name string, content map[string]any) map[string]any {
 				cards = append(cards, pick(c, "id", "title", "packageName", "kind", "summary", "visibility", "state", "hasCapability", "defaultVersionId", "latestVersion", "draftVersionCount", "issues", "allowDownload"))
 			}
 		}
-		obj = pick(obj, "nextCursor", "credits", "thanks", "pick")
+		obj = pick(obj, "nextCursor", "credits", "impact", "thanks", "pick")
 		obj["items"] = cards
 	case "yaji_create_version", "yaji_publish_version", "yaji_import_git_version":
 		v, ok := obj["version"].(map[string]any)

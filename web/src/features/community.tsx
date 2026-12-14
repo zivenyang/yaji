@@ -1,5 +1,5 @@
 import { FeedSequence, useFeedLinkState } from './work-sequence'
-import { discoverySections } from '@/lib/discovery'
+import { discoverySections, spotlightAlternatives } from '@/lib/discovery'
 import { GalleryStrip } from './gallery'
 import { Spotlight } from './spotlight'
 import { Link } from '@tanstack/react-router'
@@ -104,7 +104,7 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
   const clearFilters = () => updateSearch(isSaved ? { view: 'saved' } : isFollowing ? { view: 'following' } : {})
 
   return <FeedSequence sequence={{ key: feed.cacheKey, viewer: user?.id ?? null, home: isHome }}><section aria-labelledby="browse-heading" className="flex min-w-0 flex-col gap-2 sm:gap-3">
-    {highlights.length > 0 && <Spotlight works={highlights.map(item => item.work)} alternatives={shelf.slice(0, 4).map(item => item.work)} onOpen={feed.rememberPosition} />}
+    {highlights.length > 0 && <Spotlight works={highlights.map(item => item.work)} alternatives={spotlightAlternatives(shelf, remaining)} onOpen={feed.rememberPosition} />}
     {shelf.length > 0 && <WorkShelf items={shelf} onOpen={feed.rememberPosition} />}
     {isHome && <GalleryStrip key={user?.id ?? 'guest'} />}
     <header className="flex min-w-0 flex-wrap items-center gap-3 py-1">

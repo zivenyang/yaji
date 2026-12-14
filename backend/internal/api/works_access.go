@@ -509,7 +509,7 @@ func revokeWorkTickets(ctx context.Context, tx db.Queryer, workID string) error 
 // ---------- 我的作品/收藏 ----------
 
 func (s *Server) handleMyWorks(w http.ResponseWriter, r *http.Request) {
-	actor, err := s.requireUser(r)
+	actor, err := s.requireScope(r, auth.ScopeRead)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -530,7 +530,7 @@ func (s *Server) handleMyWorks(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	credits, err := s.recentCredits(r.Context(), actor.User.ID)
+	impact, err := s.creatorImpact(r.Context(), actor.User.ID, "", "all", 1)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -541,12 +541,7 @@ func (s *Server) handleMyWorks(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	var thanks int
-	if err := s.Store.QueryRow(r.Context(), `select count(*) from version_thanks t join work_versions v on v.id=t.version_id join works w on w.id=v.work_id where w.owner_id=$1`, actor.ID()).Scan(&thanks); err != nil {
-		httpx.WriteError(w, r, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": cards, "credits": credits, "pick": pick, "thanks": thanks})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": cards, "pick": pick, "credits": impact.credits, "thanks": impact.Summary.Thanks, "impact": impact.Summary})
 }
 
 func (s *Server) handleMyBookmarks(w http.ResponseWriter, r *http.Request) {
