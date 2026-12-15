@@ -33,6 +33,7 @@ import type {
   CreationRecipe, Gallery, GalleryEntry, Recommendation, WorksQuery, WorkView,
 } from './api-types.ts'
 import type { CurationState, Exhibition, ExhibitionEdit } from './exhibition.ts'
+import type { ReuseOptions } from './creation.ts'
 import type { Credit, ImpactReport, ImpactSearch, ImpactSummary } from './impact.ts'
 import { packageApiPath, registryApiPath, registryFileUrl } from './package-ref.ts'
 
@@ -379,6 +380,13 @@ class ApiClient {
 
   async relatedWorks(versionId: string, signal: AbortSignal) {
     return this.request<{ items: GalleryEntry[] }>(`/api/gallery?view=related&versionId=${encodeURIComponent(versionId)}`, { signal, cache: 'no-store' })
+  }
+
+  async reuseOptions(workId: string, versionId: string, signal: AbortSignal) {
+    return this.request<ReuseOptions>(`/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/reuse`, {
+      signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
+      cache: 'no-store',
+    })
   }
 
   async getRecipe(workId: string, versionId: string, signal?: AbortSignal): Promise<CreationRecipe> {

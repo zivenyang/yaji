@@ -333,12 +333,18 @@ html.dark { color-scheme: dark; }
 
 /* Opt-in play keeps the controls outside the embedded work. */
 .hero-open { cursor:pointer }
-.hero-live { display:grid; grid-template-rows:minmax(0,1fr) auto; background:var(--card); color:var(--foreground); border:1px solid var(--border) }
+.hero-live { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto; background:var(--card); color:var(--foreground); border:1px solid var(--border) }
 .live-actions,.live-actions>* { display:flex; align-items:center; gap:.45rem }
 .live-actions { padding:.45rem .85rem; font-size:.82rem; background:var(--rail-bg) }
 .live-actions>a { min-width:0; margin-right:auto; padding-inline:.35rem; font-weight:600 }
 .live-actions>a:hover { text-decoration:underline }
 .live-actions button { flex-shrink:0; background:var(--secondary); padding:.45rem .75rem; cursor:pointer; border-radius:2rem }
+.live-actions .live-reuse { background:var(--focus-color); color:var(--on-focus); font-size:inherit; height:auto }
+@media(max-width:26rem) {
+  .live-actions { padding-inline:.5rem; gap:.35rem; font-size:.77rem }
+  .live-actions button { padding-inline:.6rem }
+  .live-actions>a { padding-inline:0 }
+}
 .live-actions button:hover { background:var(--foreground); color:var(--background) }
 .live-actions svg,.example-pages svg { width:1rem; height:1rem; flex-shrink:0 }
 .example-controls { display:flex; align-items:center; justify-content:space-between; gap:.5rem; position:absolute; inset:auto 1.25rem 1rem; font:500 .82rem var(--font-sans); }

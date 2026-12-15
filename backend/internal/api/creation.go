@@ -20,6 +20,7 @@ import (
 // it: in particular, a target's own links have not been checked for this reader.
 type catalogRow struct {
 	model.WorkVersion
+	FileCount     int        `db:"file_count"`
 	Tags          []string   `db:"tags"`
 	Cover         string     `db:"cover"`
 	Owner         string     `db:"owner_id"`
@@ -47,6 +48,10 @@ func (c *catalogRow) work() *model.Work {
 
 func (c *catalogRow) downloadable() bool {
 	return access.BytesPackage(access.Anonymous(), c.work(), &c.WorkVersion).Allowed
+}
+
+func (c *catalogRow) usableMethod() bool {
+	return c.Profile.Capability != nil && c.downloadable()
 }
 
 // One batch per direction. Links are public references, so even an admin or
@@ -105,7 +110,7 @@ func (s *Server) parseCreation(ctx context.Context, raw []byte) (creation.Declar
 		if !ok {
 			return d, s.invalid("关联目标必须是本实例公开可见的已发布固定版本")
 		}
-		if l.Kind == creation.DependsOn && (!r.downloadable() || r.Profile.Capability == nil) {
+		if l.Kind == creation.DependsOn && !r.usableMethod() {
 			return d, s.invalid("运行依赖必须指向可获取且声明了能力的固定版本")
 		}
 	}
@@ -130,7 +135,7 @@ func (c *catalogRow) reference(l creation.Relation) relatedVersion {
 	out := relatedVersion{Kind: l.Kind, WorkID: c.WorkID, VersionID: c.ID, Semver: c.Semver, Title: c.Title, Author: c.Author, PackageName: packageName(c.Username, c.Slug), Optional: l.Optional}
 	if cap := c.Profile.Capability; cap != nil {
 		out.Task = cap.Task
-		out.CanUse = c.downloadable()
+		out.CanUse = c.usableMethod()
 		if out.CanUse {
 			out.SHA256 = c.DistSHA256
 		}
@@ -177,13 +182,18 @@ func (s *Server) readCreation(ctx context.Context, a *auth.Actor, workID, versio
 // Missing sources disappear. A missing runtime requirement still blocks use,
 // but conveys no identifiers. Nothing resolves through the current default.
 func (s *Server) resolveRelations(ctx context.Context, v *model.WorkVersion) ([]relatedVersion, dependencySet, error) {
-	sources := []relatedVersion{}
-	deps := dependencySet{Items: []relatedVersion{}}
 	targets, err := s.targets(ctx, v.Relations)
 	if err != nil {
-		return nil, deps, err
+		return nil, dependencySet{}, err
 	}
-	for _, l := range v.Relations {
+	sources, deps := projectRelations(v.Relations, targets)
+	return sources, deps, nil
+}
+
+func projectRelations(links []creation.Relation, targets map[string]catalogRow) ([]relatedVersion, dependencySet) {
+	sources := []relatedVersion{}
+	deps := dependencySet{Items: []relatedVersion{}}
+	for _, l := range links {
 		dest, ok := targets[l.VersionID]
 		if l.Kind != creation.DependsOn {
 			if ok {
@@ -191,7 +201,7 @@ func (s *Server) resolveRelations(ctx context.Context, v *model.WorkVersion) ([]
 			}
 			continue
 		}
-		if ok && dest.downloadable() && dest.Profile.Capability != nil {
+		if ok && dest.usableMethod() {
 			deps.Items = append(deps.Items, dest.reference(l))
 		} else if l.Optional {
 			deps.MissingOptional++
@@ -199,7 +209,7 @@ func (s *Server) resolveRelations(ctx context.Context, v *model.WorkVersion) ([]
 			deps.MissingRequired++
 		}
 	}
-	return sources, deps, nil
+	return sources, deps
 }
 
 func (s *Server) creationRecipe(ctx context.Context, a *auth.Actor, w *model.Work, v *model.WorkVersion) (recipe, error) {

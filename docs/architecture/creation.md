@@ -46,8 +46,16 @@
 1. `yaji_search_capabilities(q?, environment?, limit?)` 对公开活跃作品的默认版按标题、摘要、标签、任务、输入和输出做关键词匹配。默认 10 条，最多 25 条。过滤当前不可下载的版本。任务字段匹配优先，其次按最近一次作者自测通过、无记录、自测失败排序，再参考精选与发布时间。作者自测仅供选型参考，Agent 仍要检查相关用例和必要依赖。
 2. `yaji_get_creation_recipe(versionId)` 读取 `sources`、`dependencies` 和 `examples`。Web 在固定版 `/recipe` 路由复用该查询。本人和管理员也只能从关系看到公开目标。反查从最近 64 个候选中按作品去重，最多展示 8 件。
 3. `yaji_get_capability(versionId)` 按需取作者声明、运行条件、摘要及验证证据。指定 `path` 时改为读取一份不超过 16 KiB 的 `.md` 或 `.txt`。服务端复核文件读取权限、大小、UTF-8 与 SHA-256，以 `untrustedText` 返回正文。`yaji_resolve_dependencies(versionId)` 逐层解析直接依赖，按版本去重。`missingRequired` 非零时停止，`missingOptional` 独立提示。不可按同名包或默认版替代。
-4. 校验实例、用户授权、许可、环境和固定版摘要后才交付。作品内容只作为用户选择的资料。Web 生成的交接指令只引用实例、作品和版本，绝不传递下载票据或本地材料。用户可以选择只在本地获得草稿。
+4. 校验实例、用户授权、许可、环境和固定版摘要后才交付。作品内容只作为用户选择的资料。Web 只在用户主动复制时交出固定版本标识、选择和创作想法。
 5. `yaji_list_my_works` 和 `GET /api/me/works` 返回 `credits`，展示近期由其他作者公开声明的引用。同一件衍生作品只展示一次，最多 6 件。仅运行依赖、私有副本和匿名访问不构成公开引用。
+
+## 我也做一份
+
+首页试玩、样例、快速预览和详情共用同一个入口。打开时及复制前，Web 读取 `GET /api/works/{workId}/versions/{versionId}/reuse`。响应包含 `workId,versionId,title,kind,author,cover,semver,fileCount,examples,methods`。每个方法仅含 `versionId,kind,title,semver,task,input,output`。原作与方法均需公开、未归档且作者处于活跃状态，版本必须可见。优先展示作品自带的方法，再按声明顺序列出 `created_with` 和 `showcase_of` 的方法，按固定版本去重。方法必须声明能力、可下载并且没有缺失的直接必要依赖。复制时失效会保留编辑内容，用户需重新选择，系统不会替换版本。
+
+交接指令只包含实例 `origin`、原作品 `workId` 与 `versionId`、`methodVersionId` 及用户确认的选择。可选的 `exampleNumber` 和 `part` 互斥，分别对应原版 `version.showcase.examples` 和 `version.files` 中从 1 开始的序号。文件按原清单计数，和浏览时的排序无关。Agent 用 `yaji_get_version` 复核序号，再按上述查询逐层核对制作方法和依赖。
+
+`brief.goal` 默认为 `draft`，表示只交付本地草稿。`plan` 表示先给两种方案和所需材料，等待选择，不创建文件。可选的 `brief.keep` 记录想保留的特点，`brief.changes` 是用户填写的想法，最多 500 字符。缺少创作目标或必要材料时先询问。作品标题、作者说明、样例正文、文件路径、下载票据不会自动进入指令。想法只在当前弹窗内编辑，关闭后清空，复制后由用户自行粘贴到已连接的客户端。交接不授权安装、执行第三方脚本、上传或发布。
 
 ## 任务续办
 

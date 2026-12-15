@@ -46,8 +46,9 @@ function FeaturedWork({ work, onOpen, choices, select, index }: Open & {
     <div className="min-h-0 bg-background" ref={stage}><TicketFrame work={work} version={{ id: versionId }} /></div>
     <div className="live-actions">
       <Link {...link} title={t('experience.details')}><span className="truncate">{work.title}</span><ArrowUpRight aria-hidden="true" /></Link>
+      {work.hasCapability && work.allowDownload && <ReuseAction target={{ workId: work.id, versionId, title: work.title }} className="live-reuse" />}
       {document.fullscreenEnabled && <button type="button" aria-label={t('preview.modal.fullscreen')} title={t('preview.modal.fullscreen')} onClick={() => void stage.current?.requestFullscreen().catch(() => stage.current?.focus())}><Maximize2 /></button>}
-      <button type="button" onClick={() => setPlaying(false)}><X aria-hidden="true" />{t('experience.end')}</button>
+      <button type="button" title={t('experience.end')} onClick={() => setPlaying(false)}><X aria-hidden="true" /><span className="max-[360px]:sr-only">{t('experience.end')}</span></button>
     </div>
   </article>
   return <article className="hero-work">

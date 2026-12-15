@@ -158,6 +158,7 @@ func (s *Server) routes() {
 	m.HandleFunc("PATCH /api/works/{workId}/cover", s.handleSetCover)
 	m.HandleFunc("GET /api/works/{workId}/versions/{versionId}/recipe", s.handleRecipe)
 	m.HandleFunc("GET /api/works/{workId}/versions/{versionId}/showcase", s.handleShowcase)
+	m.HandleFunc("GET /api/works/{workId}/versions/{versionId}/reuse", s.handleReuseOptions)
 	m.HandleFunc("GET /api/works/{workId}/versions", s.handleListVersions)
 	m.HandleFunc("POST /api/works/{workId}/versions", s.handleCreateVersion)
 	m.HandleFunc("POST /api/works/{workId}/versions/{versionId}/publish", s.handlePublishVersion)

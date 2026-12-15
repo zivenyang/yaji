@@ -11,10 +11,10 @@ export function BackToFeed() {
   const fromFeed = useRouterState({ select: state => 'yajiFromFeed' in state.location.state && state.location.state.yajiFromFeed === true })
   const fromImpact = useRouterState({ select: state => 'yajiImpact' in state.location.state && state.location.state.yajiImpact === true })
   const fromWork = useRouterState({ select: state => 'yajiRelated' in state.location.state && state.location.state.yajiRelated === true })
-  return <Button asChild variant="ghost" size="sm" className="rounded-full bg-secondary px-3.5"><Link to="/" search={{}} onClick={event => {
+  return <Button asChild variant="ghost" size="sm" className="rounded-full bg-secondary px-3.5 max-[370px]:px-2.5"><Link to="/" search={{}} onClick={event => {
     if ((fromFeed || fromWork || fromImpact || fromInbox || fromExhibition) && router.history.canGoBack() && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
       event.preventDefault()
       router.history.back()
     }
-  }}><ArrowLeft data-icon="inline-start" aria-hidden="true" />{t(fromExhibition ? 'exhibit.back' : fromInbox ? 'notifications.back' : fromWork ? 'experience.return' : fromImpact ? 'impact.back' : 'detail.backToFeed')}</Link></Button>
+  }}><ArrowLeft data-icon="inline-start" aria-hidden="true" /><span className="max-[370px]:sr-only">{t(fromExhibition ? 'exhibit.back' : fromInbox ? 'notifications.back' : fromWork ? 'experience.return' : fromImpact ? 'impact.back' : 'detail.backToFeed')}</span></Link></Button>
 }

@@ -1,3 +1,4 @@
+import { handoffActionLabel } from '@/lib/handoff'
 import { normalizeSemver } from '@/lib/package-ref'
 import { CreationPanel } from './creation'
 import { Link } from '@tanstack/react-router'
@@ -70,7 +71,7 @@ export function PreviewInfoRail({ work, version, exampleNumber, language, t, lik
   const primary = canWeb
     ? <Button asChild size="lg" className="w-full"><Link to="/preview/$workId" params={{ workId: work.id }} search={{ version: version.id }} target="_blank" rel="noopener noreferrer"><ExternalLink data-icon="inline-start" aria-hidden="true" />{t('preview.openNewWindow')}</Link></Button>
     : handoff
-      ? <Button type="button" size="lg" className="w-full" disabled={actionPending} onClick={onCopyAgent}><Terminal data-icon="inline-start" aria-hidden="true" />{t('preview.modal.copyAgent')}</Button>
+      ? <Button type="button" size="lg" className="w-full" disabled={actionPending} onClick={onCopyAgent}><Terminal data-icon="inline-start" aria-hidden="true" />{handoffActionLabel(t, work)}</Button>
       : promptFile
         ? <Button type="button" size="lg" className="w-full" disabled={actionPending} onClick={onCopyPrompt}><Copy data-icon="inline-start" aria-hidden="true" />{t('detail.action.copyPrompt')}</Button>
         : <Button asChild size="lg" className="w-full"><Link to="/works/$workId" params={{ workId: work.id }} search={detailSearch} onClick={onClose}><ArrowRight data-icon="inline-start" aria-hidden="true" />{t('preview.modal.openDetail')}</Link></Button>
@@ -100,7 +101,7 @@ export function PreviewInfoRail({ work, version, exampleNumber, language, t, lik
         <Button type="button" size="sm" variant={work.bookmarked ? 'secondary' : 'outline'} aria-pressed={work.bookmarked} disabled={actionPending} onClick={onBookmark}><Bookmark className={cn('size-3.5', work.bookmarked && 'fill-current')} aria-hidden="true" />{work.bookmarked ? t('preview.modal.bookmarked') : t('preview.modal.bookmark')}</Button>
         {showsIssuesEntry(work) ? <Button asChild size="sm" variant="outline"><Link to="/works/$workId/issues" params={{ workId: work.id }} onClick={onClose}><MessageSquare className="size-3.5" aria-hidden="true" />{t('preview.modal.discuss')}</Link></Button> : null}
       </div>
-      <CreationPanel key={version.id} work={work} version={version} exampleNumber={exampleNumber} onNavigate={onClose} />
+      <CreationPanel key={version.id} work={work} version={version} selectedFile={selectedFile} exampleNumber={exampleNumber} onNavigate={onClose} />
       <div className="max-lg:hidden">{primary}</div>
       <div className="flex gap-1.5">
         {!primaryIsDetail ? <Button asChild variant="outline" size="sm" className="flex-1 justify-between"><Link to="/works/$workId" params={{ workId: work.id }} search={detailSearch} onClick={onClose}>{t('preview.modal.openDetail')}<ArrowRight className="size-3.5" aria-hidden="true" /></Link></Button> : null}

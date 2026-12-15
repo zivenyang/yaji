@@ -2,16 +2,17 @@ import { GalleryAction } from './gallery'
 import { useAuth } from '@/lib/auth'
 import { Link } from '@tanstack/react-router'
 import { ArrowUpRight, ChevronRight, Copy, Loader2, Plus } from 'lucide-react'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/api'
 import type { RelatedVersion, VersionView, WorkCard } from '@/lib/api-types'
-import { availableMethods, creationPrompt, type CreationTarget } from '@/lib/creation'
+import { availableMethods, type CreationTarget } from '@/lib/creation'
 import { useI18n } from '@/lib/i18n-context'
 import { useApiQuery } from '@/lib/use-api'
 import { cn } from '@/lib/utils'
+import './creative-brief.css'
 
 export function PublishAction() {
   const { t } = useI18n()
@@ -49,37 +50,30 @@ function RequestText({ text }: { text: string }) {
   </>
 }
 
+const CreativeBrief = lazy(() => import('./creative-brief'))
+
 export function ReuseAction({ target, className }: { target: CreationTarget; className?: string }) {
   const { t } = useI18n()
-  return <Dialog key={target.versionId}><DialogTrigger asChild>
-    <Button className={cn('bg-[var(--yaji-signature)] text-background hover:bg-[var(--yaji-signature)]/90', className)}>{t('creation.reuse')}</Button>
-  </DialogTrigger><DialogContent className="max-h-[90dvh] overflow-y-auto">
-    <DialogHeader><DialogTitle>{t('creation.reuse')}</DialogTitle><DialogDescription>{t('creation.explain')}</DialogDescription></DialogHeader>
-    <MethodPicker target={target} />
-  </DialogContent></Dialog>
+  const { user } = useAuth()
+  const [open, setOpen] = useState(false)
+  return <Dialog open={open} onOpenChange={setOpen}>
+    <DialogTrigger asChild><Button type="button" className={cn('bg-[var(--yaji-signature)] text-background hover:bg-[var(--yaji-signature)]/90', className)}>{t('creation.reuse')}</Button></DialogTrigger>
+    {open && <DialogContent className="brief-dialog" onOpenAutoFocus={event => {
+      event.preventDefault()
+      if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus()
+    }}>
+      <DialogTitle className="sr-only">{t('creation.reuse')}</DialogTitle>
+      <DialogDescription className="sr-only">{t('brief.description')}</DialogDescription>
+      <Suspense fallback={<div className="grid min-h-48 place-items-center"><Loader2 className="animate-spin" aria-label={t('common.loading')} /></div>}>
+        <CreativeBrief key={`${user?.id}:${target.versionId}:${target.exampleNumber}:${target.part}`} target={target} />
+      </Suspense>
+    </DialogContent>}
+  </Dialog>
 }
 
 function useRecipe(target: CreationTarget) {
   const { user } = useAuth()
   return useApiQuery(['recipe', target.workId, target.versionId, user?.id], signal => api.getRecipe(target.workId, target.versionId, signal))
-}
-
-function MethodPicker({ target }: { target: CreationTarget }) {
-  const { t } = useI18n()
-  const [choice, setChoice] = useState('')
-  // Refresh permissions at the point of handoff even if the preview is still open.
-  const query = useRecipe(target)
-  if (query.error) return <Button variant="outline" onClick={query.reload}>{t('creation.methodError')} · {t('common.retry')}</Button>
-  if (!query.data) return <Loader2 className="size-5 animate-spin" aria-label={t('common.loading')} />
-  const methods = availableMethods(target, query.data)
-  const method = methods.find(item => item.versionId === choice) ?? methods[0]
-  if (!method) return <p role="status">{query.data.dependencies.missingRequired ? t('creation.missing', { count: query.data.dependencies.missingRequired }) : t('creation.noMethod')}</p>
-  return <>
-    {methods.length > 1 ? <fieldset className="grid gap-2"><legend className="mb-1 text-sm font-medium">{t('creation.choose')}</legend>
-      {methods.map(item => <label key={item.versionId} className="flex items-center gap-2 text-sm wrap-anywhere"><input type="radio" name="method" checked={method.versionId === item.versionId} onChange={() => setChoice(item.versionId)} />{item.title}</label>)}
-    </fieldset> : <p className="text-sm font-medium wrap-anywhere">{method.title}</p>}
-    <RequestText key={method.versionId} text={creationPrompt(t, window.location.origin, target, method)} />
-  </>
 }
 
 function Links({ items, examples, onNavigate }: { items: RelatedVersion[]; examples?: boolean; onNavigate?: () => void }) {
@@ -93,9 +87,10 @@ function Links({ items, examples, onNavigate }: { items: RelatedVersion[]; examp
   </li>)}</ul>
 }
 
-export function CreationPanel({ work, version, onNavigate, exampleNumber }: { work: WorkCard; version: VersionView; onNavigate?: () => void; exampleNumber?: number }) {
+export function CreationPanel({ work, version, onNavigate, exampleNumber, selectedFile }: { work: WorkCard; version: VersionView; onNavigate?: () => void; exampleNumber?: number; selectedFile?: string }) {
   const { t } = useI18n()
-  const target = { workId: work.id, versionId: version.id, title: work.title, exampleNumber }
+  const part = selectedFile ? version.files.findIndex(file => file.path === selectedFile) + 1 : 0
+  const target = { workId: work.id, versionId: version.id, title: work.title, exampleNumber, part: part || undefined }
   const { data, error, reload } = useRecipe(target)
   const capability = version.capability
   if (error) return <button className="text-left text-xs text-muted-foreground hover:underline" onClick={reload}>{t('creation.methodError')} · {t('common.retry')}</button>
@@ -107,7 +102,7 @@ export function CreationPanel({ work, version, onNavigate, exampleNumber }: { wo
   if (!publicWork && !hasMethod && !examples.length && !dependencies.missingRequired) return null
   return <section aria-label={t('creation.title')} className="grid min-w-0 gap-3 text-sm">
     {publicWork && <GalleryAction work={work} recipe={data} onChanged={reload} />}
-    {canReuse && <ReuseAction target={target} className="w-full" />}
+    {publicWork && canReuse && <ReuseAction target={target} className="w-full" />}
     {!!dependencies.missingRequired && <p role="status" className="text-sm text-destructive">{t('creation.missing', { count: dependencies.missingRequired })}</p>}
     {hasMethod && <details className="group/recipe min-w-0">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-1 font-medium">{t('creation.method')}<ChevronRight className="size-4 group-open/recipe:rotate-90" aria-hidden="true" /></summary>

@@ -91,6 +91,7 @@
 | POST | `/api/works/{workId}/cover` | owner；上传 JPEG/PNG/GIF 封面（≤5 MiB，单边 128–4096），返回 WorkCard |
 | PATCH | `/api/works/{workId}/cover` | owner；`{cover}` 只能是内置模板 key 或 `title`（标题生成），返回 WorkCard |
 | GET | `/api/works/{workId}/versions/{versionId}/recipe` | 按固定版权限读制作方法、直接依赖和公开衍生作品，关联目标逐项复核，`private, no-store` |
+| GET | `/api/works/{workId}/versions/{versionId}/reuse` | 公开活跃固定版的[创作参考与可用方法](architecture/creation.md#我也做一份)，不接收创作想法。不可见时 404，无可用方法时返回空数组，`private, no-store` |
 | GET | `/api/works/{workId}/versions` | 版本摘要；default/latest 仅指向可暴露版本；owner 额外返回 `nextSemver`（规范 SemVer，无前导 v；非 owner 省略，避免泄露草稿占用） |
 | POST | `/api/works/{workId}/versions` | owner；`{semver,notes?,prerelease?,uploadId?,sourceType?,...}`；类型/法务/扫描/确定性 tarball 在创建管线完成 |
 | POST | `/api/works/{workId}/versions` source 字段 | `sourceProvider,sourceUrl,sourceRef,sourceCommit,sourcePath,sourceAuthor,sourceVisibility,sourceRetrievedAt`；公开 URL 默认 public，私有 URL/ref/path 仅 owner/admin |

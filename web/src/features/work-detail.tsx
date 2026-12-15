@@ -467,7 +467,7 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
           {work.summary && <p className="text-sm leading-6 text-muted-foreground wrap-anywhere">{work.summary}</p>}
           {meta}
         </div>
-        <CreationPanel key={version.id} work={work} version={version} exampleNumber={example && !selectedFile ? exampleIndex + 1 : undefined} />
+        <CreationPanel key={version.id} work={work} version={version} selectedFile={selectedFile} exampleNumber={example && !selectedFile ? exampleIndex + 1 : undefined} />
         {showsIssuesEntry(work) && <WorkDiscussion work={work} />}
         <button className="info-link" type="button" onClick={() => setInfoOpen(true)}>{t('exhibit.technical')}<ChevronDown aria-hidden="true" className="size-4 -rotate-90" /></button>
         <div className="flex min-w-0 flex-wrap gap-2">
