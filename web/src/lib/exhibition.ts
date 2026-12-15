@@ -1,6 +1,6 @@
 import type { GalleryEntry } from './api-types.ts'
 
-export const milestones = ['published', 'thanked', 'inspired', 'featured', 'creators_10', 'thanks_100'] as const
+export const milestones = ['published', 'inspired', 'featured', 'creators_10'] as const
 export type Milestone = (typeof milestones)[number]
 export const avatarStyles = ['jade', 'apricot', 'indigo', 'rose'] as const
 export const bannerStyles = ['pine', 'tide', 'dusk', 'night'] as const

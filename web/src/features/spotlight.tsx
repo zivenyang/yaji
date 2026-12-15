@@ -4,13 +4,12 @@ import { useRef, useState } from 'react'
 import { WorkCover } from '@/components/work-cover'
 import type { WorkCard } from '@/lib/api-types'
 import { useI18n } from '@/lib/i18n-context'
-import { ReuseAction } from './creation'
 import { TicketFrame } from './preview-sample'
 import { Example } from './showcase'
 import { useFeedLinkState } from './work-sequence'
 import './spotlight.css'
 
-type Props = { work: WorkCard; choices: WorkCard[]; select: (version: string) => void; onOpen: () => void }
+type Props = { work: WorkCard; choices: WorkCard[]; select: (version: string) => void; onOpen: (event: {currentTarget: HTMLElement}) => void }
 
 export function Spotlight({ work, choices, select, onOpen }: Props) {
   const { t } = useI18n()
@@ -61,12 +60,6 @@ function FeaturedWork({ work, onOpen }: Pick<Props, 'work' | 'onOpen'>) {
   }
   const playable = work.kind === 'site' && work.previewAvailable
   const sample = work.showcase?.examples?.length ? work.showcase : null
-  const reuse = work.hasCapability && work.allowDownload && (
-    <ReuseAction
-      target={{ workId: work.id, versionId, title: work.title, exampleNumber: sample ? index + 1 : undefined }}
-      className={playing ? 'live-reuse' : 'hero-reuse'}
-    />
-  )
   if (playing && playable)
     return (
       <article className="hero-work hero-live">
@@ -74,16 +67,15 @@ function FeaturedWork({ work, onOpen }: Pick<Props, 'work' | 'onOpen'>) {
           <TicketFrame work={work} version={{ id: versionId }} />
         </div>
         <div className="live-actions">
-          <Link {...link} title={t('experience.details')}>
+          <Link {...link} id={`hero-title-${work.id}`} title={t('experience.details')}>
             <span className="truncate">{work.title}</span>
             <ArrowUpRight aria-hidden="true" />
           </Link>
-          {reuse}
           {document.fullscreenEnabled && (
             <button
               type="button"
-              aria-label={t('preview.modal.fullscreen')}
-              title={t('preview.modal.fullscreen')}
+              aria-label={t('view.fullscreen')}
+              title={t('view.fullscreen')}
               onClick={() => void stage.current?.requestFullscreen().catch(() => stage.current?.focus())}
             >
               <Maximize2 />
@@ -105,7 +97,7 @@ function FeaturedWork({ work, onOpen }: Pick<Props, 'work' | 'onOpen'>) {
           <bdi>{work.owner.displayName}</bdi>
         </Link>
         <h2>
-          <Link {...link}>{work.title}</Link>
+          <Link {...link} id={`hero-title-${work.id}`}>{work.title}</Link>
         </h2>
         <p>{work.showcase?.headline || work.summary}</p>
         <div className="hero-actions">
@@ -115,12 +107,11 @@ function FeaturedWork({ work, onOpen }: Pick<Props, 'work' | 'onOpen'>) {
               {t('experience.try')}
             </button>
           ) : (
-            <Link {...link} className="hero-open">
+            <Link {...link} id={`feature-${work.id}`} className="hero-open">
               <ArrowUpRight aria-hidden="true" className="size-4" />
               {t('creation.open')}
             </Link>
           )}
-          {reuse}
         </div>
       </div>
       {sample && (

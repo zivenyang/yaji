@@ -6,7 +6,7 @@ import { sanitizeCopyright } from './legal-display.ts'
 import type {
   AppealStatus, ApprovalStatus, DocSubtype, IssueState, IssueStateReason, IssueTimelineEntry, IssueVisibility,
   KindConfidence, KindSource, KindStatus, LicenseDeclaration, LicenseSource, ModerationCategory, ModerationState,
-  Notification, ReportCategory, ReportStatus, VersionStatus, WorkEnvironment, WorkKind, WorkState, WorkVisibility,
+  Notification, ReportCategory, ReportStatus, VersionStatus, VersionSummary, WorkEnvironment, WorkKind, WorkState, WorkVisibility,
 } from './api-types.ts'
 import { formatDateTime, type Language, type Translate } from './i18n.ts'
 import { maxWorkTags, validateWorkTags } from './domain.ts'
@@ -145,6 +145,14 @@ export function workEnvironmentLabel(t: Translate, environment: WorkEnvironment)
 
 export function visibilityLabel(t: Translate, visibility: WorkVisibility): string {
   return visibility === 'public' ? t('visibility.public') : t('visibility.private')
+}
+
+export function versionOptionLabel(t: Translate, version: VersionSummary, defaultVersionId: string | null, latestVersionId: string | null): string {
+  const badges = [versionStatusText(t, version.status)]
+  if (version.prerelease) badges.push(t('detail.versionBadge.prerelease'))
+  if (version.id === defaultVersionId) badges.push(t('detail.defaultVersionBadge'))
+  else if (version.id === latestVersionId) badges.push(t('detail.versionBadge.latest'))
+  return `${version.semver} · ${badges.join(' · ')}`
 }
 
 export function versionStatusText(t: Translate, status: VersionStatus | string): string {

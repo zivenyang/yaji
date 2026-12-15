@@ -1,6 +1,6 @@
 import './impact.css'
 import { Link } from '@tanstack/react-router'
-import { ArrowUpRight, Heart, Sparkles, UsersRound } from 'lucide-react'
+import { ArrowUpRight, Sparkles, UsersRound } from 'lucide-react'
 import { WorkCover } from '@/components/work-cover'
 import type { Credit, ImpactSummary } from '@/lib/impact'
 import { useI18n } from '@/lib/i18n-context'
@@ -8,7 +8,7 @@ import { useI18n } from '@/lib/i18n-context'
 export function ImpactNumbers({ summary }: { summary: ImpactSummary }) {
   const { t, language } = useI18n()
   const metrics = [
-    ['thankers', Heart], ['creators', UsersRound], ['works', Sparkles],
+    ['creators', UsersRound], ['works', Sparkles],
   ] as const
   return <dl className="impact-numbers">
     {metrics.map(([key, Icon]) => <div key={key}>
@@ -20,7 +20,7 @@ export function ImpactNumbers({ summary }: { summary: ImpactSummary }) {
 
 export function ImpactPreview({ summary, credits }: { summary: ImpactSummary; credits: Credit[] }) {
   const { t } = useI18n()
-  const hasActivity = summary.thanks > 0 || summary.works > 0
+  const hasActivity = summary.works > 0
   return <section aria-labelledby="impact-preview-title" className="impact-preview">
     <Link to="/studio/impact" search={{}} className="impact-invite">
       <h2 id="impact-preview-title">{t('impact.title')}<ArrowUpRight aria-hidden="true" /></h2>

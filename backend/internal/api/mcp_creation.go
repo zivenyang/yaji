@@ -110,7 +110,7 @@ func (s *Server) queryCreation(ctx context.Context, a *auth.Actor, name string, 
 		_, deps, err := s.resolveRelations(ctx, v)
 		return map[string]any{"versionId": v.ID, "items": deps.Items, "missingRequired": deps.MissingRequired, "missingOptional": deps.MissingOptional}, err
 	case "yaji_get_creation_recipe":
-		out, err := s.creationRecipe(ctx, a, w, v)
+		out, err := s.creationRecipe(ctx, w, v)
 		if err != nil {
 			return nil, err
 		}

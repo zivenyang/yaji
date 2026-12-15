@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { ExternalLink, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { ErrorBlock, ErrorReference, LoadingBlock } from '@/components/async-state'
 import { NoResults } from '@/components/review-ui'
@@ -13,21 +13,7 @@ import { useAuth } from '@/lib/auth'
 import type { Language, Translate } from '@/lib/i18n'
 import { useI18n } from '@/lib/i18n-context'
 import { useApiQuery } from '@/lib/use-api'
-import { canOpenImmersivePreview } from '@/lib/version-file'
 
-
-type PreviewActionProps = { work: WorkCard; version: VersionView; className?: string }
-
-/** Detail-page entry to the dedicated ticket page; the version id stays fixed. */
-export function ImmersivePreviewAction({ work, version, className }: PreviewActionProps) {
-  const { t } = useI18n()
-  if (!canOpenImmersivePreview(version)) return null
-  return <Button asChild className={className}>
-    <Link to="/preview/$workId" params={{ workId: work.id }} search={{ version: version.id }} target="_blank" rel="noopener noreferrer">
-      <ExternalLink data-icon="inline-start" aria-hidden="true" />{t('preview.openNewWindow')}
-    </Link>
-  </Button>
-}
 
 type TicketProblem = { title: string; detail: string; retry: boolean; login: boolean }
 
@@ -101,7 +87,7 @@ function loadPdfJs(): Promise<any> {
   return pdfjsPromise
 }
 
-/** PDF.js canvas viewer; page/zoom controls live in PreviewStage's floating dock. */
+/** PDF.js canvas viewer; page/zoom controls live in the work stage. */
 export function PdfFrame({ work, version, onState, onController }: {
   work: WorkCard
   version: VersionView
@@ -222,7 +208,7 @@ export function PdfFrame({ work, version, onState, onController }: {
   if (ticket.loading) return <div className="grid size-full place-items-center p-4"><LoadingBlock label={t('preview.ticket.loading')} /></div>
   if (ticket.error) return <div className="size-full overflow-auto p-4"><TicketFailure error={ticket.error} onRetry={ticket.reload} /></div>
   if (!ticket.data) return null
-  if (ticket.data.viewer !== 'pdf') return <div className="grid size-full place-items-center p-4"><NoResults title={t('preview.pdf.unavailable')} detail={t('preview.modal.noPreview')} /></div>
+  if (ticket.data.viewer !== 'pdf') return <div className="grid size-full place-items-center p-4"><NoResults title={t('preview.pdf.unavailable')} detail={t('view.noPreview')} /></div>
   if (loading) return <div className="grid size-full place-items-center p-4"><LoadingBlock label={t('preview.pdf.loading')} /></div>
   if (error) return <div className="size-full overflow-auto p-4"><ErrorBlock error={error} onRetry={() => { ticket.reload(); setReloadKey(value => value + 1) }} /></div>
   return <div ref={containerRef} className="size-full overflow-auto bg-muted/30 p-4">

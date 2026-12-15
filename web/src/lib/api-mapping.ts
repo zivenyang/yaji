@@ -1781,12 +1781,6 @@ export function canPublishVersion(work: WorkCard, version: VersionSummary | Vers
   return !!user && work.capabilities.canPublish && work.state === 'active' && version?.status === 'ready'
 }
 
-/** 归档仍可 Fork/预览/下载；下架与隔离版本不可 Fork。 */
-export function canForkVersion(work: WorkCard, version: VersionView | null, user: User | null): boolean {
-  return !!user && work.visibility === 'public' && work.moderation.state === 'clear' &&
-    work.allowFork && work.capabilities.canFork && version?.status === 'published'
-}
-
 export function canWithdrawVersion(work: WorkCard, version: VersionView | VersionSummary | null, user: User | null): boolean {
   if (!user || !version || version.status !== 'published') return false
   if (work.state !== 'active') return false

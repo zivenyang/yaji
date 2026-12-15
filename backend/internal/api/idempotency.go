@@ -286,9 +286,13 @@ func (s *Server) replayGuard(r *http.Request, replayBody string) error {
 		// 架构收敛：重放授权/生命周期统一由 policy 判定，不再本地比较 visibility/moderation/archived。
 		wf := access.Work(work)
 		pv := access.FromActor(actor)
-		ownerOnly := action != "bookmark" && action != "like" && action != "follow" && action != "feedback" &&
-			action != "submit_appeal"
-		if ownerOnly {
+		if action == "pick" && actor.ID() != work.OwnerID {
+			return s.forbidden("只能选择自己的代表作")
+		}
+		if action == "fork" && !access.AllowsFork(work) {
+			return s.notFound()
+		}
+		if replayNeedsPublish(action) {
 			d := policy.EvaluateWork(pv, wf, policy.ActionWritePublish)
 			if !d.Allowed {
 				ownTerminal := ((action == "archive" || action == "unarchive") && d.ErrorCode == workstate.CodeWorkArchived) ||
@@ -388,6 +392,17 @@ func replayTarget(path string) (workID, versionID string, admin bool) {
 	return workID, versionID, admin
 }
 
+// A representative work and a private fork are social actions. Retrying them
+// must not require publishing rights over the original work.
+func replayNeedsPublish(action string) bool {
+	switch action {
+	case "bookmark", "like", "follow", "feedback", "pick", "fork", "submit_appeal":
+		return false
+	default:
+		return true
+	}
+}
+
 // replayAction 归一化写动作，用于区分“动作自身终态”与“独立变化”。
 func replayAction(method, path string) string {
 	switch {
@@ -413,7 +428,11 @@ func replayAction(method, path string) string {
 		return "submit_appeal"
 	case strings.HasSuffix(path, "/bookmark"):
 		return "bookmark"
-	case strings.HasSuffix(path, "/likes"), strings.HasSuffix(path, "/thanks"), strings.HasSuffix(path, "/pick"):
+	case strings.HasSuffix(path, "/pick"):
+		return "pick"
+	case strings.HasSuffix(path, "/fork"):
+		return "fork"
+	case strings.HasSuffix(path, "/likes"):
 		return "like"
 	case strings.Contains(path, "/issues"), strings.Contains(path, "/comments"), strings.Contains(path, "/reports"):
 		// P2 反馈类写动作（建 Issue/评论/作者编辑关闭/举报）：非 owner-only，
@@ -428,7 +447,7 @@ func replayAction(method, path string) string {
 // 授权本身仍由 policy 判定，这里只做与入口一致的 scope 粗校验。
 func replayScopes(path string) []string {
 	switch {
-	case strings.Contains(path, "/bookmark"), strings.Contains(path, "/likes"), strings.Contains(path, "/follow"), strings.HasSuffix(path, "/thanks"), strings.HasSuffix(path, "/pick"):
+	case strings.Contains(path, "/bookmark"), strings.Contains(path, "/likes"), strings.Contains(path, "/follow"), strings.HasSuffix(path, "/pick"), strings.HasSuffix(path, "/fork"):
 		return []string{auth.ScopeSocial}
 	case strings.Contains(path, "/notifications"):
 		return []string{auth.ScopeRead}

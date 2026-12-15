@@ -37,28 +37,24 @@ func TestGalleryPrivacyAndActions(t *testing.T) {
 		t.Fatal(themes)
 	}
 	viewer.mustStatus(403, "PUT", base+"/pick", on)
-	owner.mustStatus(400, "PUT", base+"/thanks", on)
+	owner.mustStatus(400, "PUT", base+"/pick", obj{})
 	owner.mustStatus(200, "PUT", base+"/pick", on)
 	public := func() obj { return anon.mustStatus(200, "GET", "/api/users/"+owner.userID, nil) }
 	if public()["pick"].(obj)["versionId"] != v {
 		t.Fatal("wrong pin")
 	}
-	for i := 0; i < 2; i++ {
-		viewer.mustStatus(200, "PUT", base+"/thanks", on)
-	}
-	if result := anon.mustStatus(200, "GET", base+"/recipe", nil); result["thanks"] != float64(1) || result["thanked"] != false {
+	if result := anon.mustStatus(200, "GET", base+"/recipe", nil); result["picked"] != true || result["thanked"] != nil || result["thanks"] != nil {
 		t.Fatal(result)
 	}
-	if got := viewer.mustStatus(200, "GET", base+"/recipe", nil)["thanked"]; got != true {
-		t.Fatal(got)
-	}
-	token, _, _ := oauthFlowMCP(t, viewer, "http://127.0.0.1:53682/gallery", "yaji:read yaji:social")
-	bad, out := mcpCallTool(t, e.origin, token, "yaji_set_gallery_action", obj{"action": "thanks", "workId": work, "versionId": v, "enabled": false}, "remove-thanks")
-	if bad || mcpObject(t, out)["enabled"] != false {
+	token, _, _ := oauthFlowMCP(t, owner, "http://127.0.0.1:53682/gallery", "yaji:read yaji:social")
+	bad, out := mcpCallTool(t, e.origin, token, "yaji_set_representative_work", obj{"workId": work, "versionId": v, "enabled": false}, "remove-pick")
+	if bad || mcpObject(t, out)["enabled"] != false || public()["pick"] != nil {
 		t.Fatal(out)
 	}
-	if got := owner.mustStatus(200, "GET", "/api/me/works", nil)["thanks"]; got != float64(0) {
-		t.Fatal(got)
+	owner.mustStatus(200, "PUT", base+"/pick", on)
+	bad, replay := mcpCallTool(t, e.origin, token, "yaji_set_representative_work", obj{"workId": work, "versionId": v, "enabled": false}, "remove-pick")
+	if bad || replay["idempotentReplayed"] != true || replay["operationId"] != out["operationId"] || public()["pick"] == nil {
+		t.Fatal(replay)
 	}
 	viewer.mustStatus(200, "PUT", "/api/works/"+work+"/bookmark", obj{})
 	_, data, h := viewer.json("GET", "/api/gallery?view=personal", nil, nil)
@@ -155,17 +151,12 @@ func TestPersonalDiscovery(t *testing.T) {
 		}
 	}
 	check("")
-	thanks := func(id string, enabled bool) {
-		reader.mustStatus(200, "PUT", "/api/works/"+source+"/versions/"+id+"/thanks", obj{"enabled": enabled})
-	}
-	thanks(latest, true)
-	check("")
-	thanks(old, true)
+	reader.mustStatus(200, "PUT", "/api/works/"+source+"/bookmark", nil)
 	check("inspired")
 	if others := get(outsider, shelf); len(others) > 0 {
 		t.Fatal(others)
 	}
-	thanks(old, false)
+	reader.mustStatus(200, "DELETE", "/api/works/"+source+"/bookmark", nil)
 	check("")
 	reader.mustStatus(200, "POST", "/api/works/"+source+"/likes", nil)
 	check("inspired")
@@ -183,4 +174,23 @@ func TestPersonalDiscovery(t *testing.T) {
 	check("following")
 	creator.mustStatus(200, "PATCH", "/api/works/"+work, obj{"visibility": "private"})
 	check("")
+}
+
+func TestAgentPrivateCopy(t *testing.T) {
+	e := getEnv(t)
+	owner, reader := e.register(t, "发布者"), e.register(t, "读者")
+	work := owner.createWork("可独立复制的作品", "site")
+	version := owner.createVersion(work, "1.0.0", "index.html", htmlDoc("original"))["id"].(string)
+	e.publishPublic(t, owner, nil, work, version)
+	owner.mustStatus(200, "PATCH", "/api/works/"+work, map[string]any{"allowFork": true})
+	token, _, _ := oauthFlowMCP(t, reader, "http://127.0.0.1:53682/agent-copy", "yaji:read yaji:social")
+	args := map[string]any{"workId": work, "versionId": version}
+	bad, first := mcpCallTool(t, e.origin, token, "yaji_fork_version", args, "private-copy")
+	if bad || first["status"] != "private" {
+		t.Fatal(first)
+	}
+	bad, replay := mcpCallTool(t, e.origin, token, "yaji_fork_version", args, "private-copy")
+	if bad || replay["idempotentReplayed"] != true || replay["operationId"] != first["operationId"] {
+		t.Fatal(replay)
+	}
 }

@@ -14,6 +14,7 @@ export type FeedSnapshot = {
   nextCursor: string | null
   scrollY: number
   featuredVersion?: string
+  focusId?: string
   savedAt: number
 }
 
@@ -41,15 +42,20 @@ export function writeFeedSnapshot(
   value: Pick<FeedSnapshot, 'items' | 'recommendations' | 'nextCursor' | 'scrollY'>,
   now = Date.now(),
 ): void {
-  const featuredVersion = snapshots.get(key)?.featuredVersion
+  const { featuredVersion, focusId } = snapshots.get(key) ?? {}
   // Re-insert so the Map also works as a small LRU for filter states.
   snapshots.delete(key)
-  snapshots.set(key, { ...value, featuredVersion, savedAt: now })
+  snapshots.set(key, { ...value, featuredVersion, focusId, savedAt: now })
   while (snapshots.size > maxSnapshots) {
     const oldest = snapshots.keys().next().value
     if (oldest === undefined) break
     snapshots.delete(oldest)
   }
+}
+
+export function rememberFeedFocus(key: string, focusId?: string) {
+  const snapshot = snapshots.get(key)
+  if (snapshot) snapshot.focusId = focusId
 }
 
 export function rememberFeature(key: string, version: string) {

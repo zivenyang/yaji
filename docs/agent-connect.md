@@ -2,7 +2,7 @@
 
 从 Web 侧栏进入 `/connect`，按用途选择工具范围。页面按当前实例生成 Claude Code 命令和 Codex CLI 配置。示例与接入页默认选择维护与运营，单纯复用时建议切换到发现与复用。按页面提示登录后先用 `yaji_whoami` 核对账号、实例和授权。模型服务由客户端自行配置。
 
-在作品旁点「我也做一份」，选好参考和想保留的特点，写下这次的想法。点「复制给 Agent」后粘贴到已连接雅集的对话。可以直接要本地草稿，也可以先要两种方案。没有确定的主题或必要材料时，Agent 会先询问。复制不会创建远程任务或授权上传、发布。详见[交接内容](architecture/creation.md#我也做一份)。
+在作品页点「我也做一份」，写下这次想得到的成果。默认参考正在看的样例或文件，可以展开「调整创作要求」选参考、方法和想保留的特点。点「复制给 Agent」后粘贴到已连接雅集的对话。可以直接要本地草稿，也可以先要两种方案。没有确定的主题或必要材料时，Agent 会先询问。复制不会创建远程任务或授权上传、发布。详见[交接内容](architecture/creation.md#我也做一份)。
 
 想分享成品时，在原对话里明确授权上传并确认署名，使用 `publish` 或更完整的工具范围。跨对话时只需带上原交接中的 `reuse` 定位和已选定的成果文件。Agent 将定位放进 `creation.reuse`，核对固定版本与实际来源，公开前仍须取得授权。参见[创作成果回流](architecture/creation.md#创作成果回流)。
 
@@ -12,20 +12,22 @@
 
 | 值 | 主要任务 | 工具数 | 响应字节 |
 | --- | --- | ---: | ---: |
-| `use` | 查找作品与方法，读指定文件，解析固定依赖 | 11 | 5,741 |
-| `publish` | 增加创作、发版、封面和任务续办 | 34 | 29,438 |
-| `maintain` | 增加反馈、验证、社区与创作回响 | 55 | 45,771 |
-| `full` 或省略 | 当前账号可发现的全部工具 | 75 | 58,040 |
+| `use` | 查找作品与方法，读指定文件，解析固定依赖 | 11 | 5,732 |
+| `publish` | 增加创作、发版、封面和任务续办 | 34 | 29,429 |
+| `maintain` | 增加反馈、验证、社区、代表作、私有副本与创作回响 | 56 | 46,215 |
+| `full` 或省略 | 当前账号可发现的全部工具 | 75 | 57,920 |
 
 配置限制工具发现，并在前三种模式下精简部分列表和发版回执。精简结果带 `summary=true`。切换用途后应刷新客户端清单。访问控制仍由服务端在每次调用时按账号、当前 OAuth 授权、实例功能和作品状态判定。需要只读权限时仅授予 `yaji:read`。
 
 所有工具范围都能用 `yaji_get_gallery({"personal":true})` 读取当前账号的[个性化推荐](architecture/creation.md#个性化发现)。每次最多六件，保留固定版本和理由。无匹配时可省略参数读取公共主题。
 
-`maintain` 或 `full` 下可以调用 `yaji_get_creator_impact`。例如使用 `{"range":"7d"}` 查看最近七个 UTC 自然日的感谢与衍生创作，使用 `workId` 和 `page` 限定作品与页码。统计口径见[创作回响](architecture/creation.md#创作回响)。
+在 `maintain` 或 `full` 下，设定本人代表作用 `yaji_set_representative_work`。需要独立私有副本时明确委托 `yaji_fork_version`，创作新成果仍走固定版复用流程。
+
+`maintain` 或 `full` 下可以调用 `yaji_get_creator_impact`。例如使用 `{"range":"7d"}` 查看最近七个 UTC 自然日的公开引用与衍生创作，使用 `workId` 和 `page` 限定作品与页码。统计口径见[创作回响](architecture/creation.md#创作回响)。
 
 `maintain` 和 `full` 提供 `yaji_list_notifications` 与 `yaji_mark_notification_read`。读取时可传 `{"unreadOnly":true,"limit":10}`，只在需要时沿 `nextCursor` 翻页。社区提醒的 `community.result` 和可选 `community.source` 指向公开固定版本。经用户同意处理提醒后，用 `{"ids":["ntf_…"]}` 标记对应消息已读。[社区提醒规则](architecture/creation.md#社区提醒)与 Web 一致。
 
-`maintain` 和 `full` 可用 `yaji_get_exhibition` 查询[创作者作品展](architecture/creation.md#创作者作品展)。用户明确同意公开内容后，才可以使用 `yaji_edit_exhibition` 修改本人展示、用 `yaji_set_curation` 收录或撤下指定版本。两个写入都要求 `confirmed=true`，重试时请沿用原幂等键。
+`maintain` 和 `full` 可用 `yaji_get_exhibition` 查询[创作者作品展](architecture/creation.md#创作者作品展)。用户明确同意公开内容后，才可以使用 `yaji_edit_exhibition` 修改本人展示、用 `yaji_set_curation` 公开推荐或撤下指定版本。两个写入都要求 `confirmed=true`，重试时请沿用原幂等键。
 
 ## 指引与续办
 

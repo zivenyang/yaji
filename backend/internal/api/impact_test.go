@@ -27,19 +27,18 @@ func TestImpactFirstPublicCredit(t *testing.T) {
 }
 
 func TestImpactPageAndPreviewAreIndependent(t *testing.T) {
-	// The most recent page may contain only thanks. Public credits in the
-	// studio preview come from the full report, and only one per new work.
+	// Several credits on page one can belong to the same new work.
 	events := make([]impactEvent, 0, impactPageSize+2)
 	for i := 0; i < impactPageSize; i++ {
-		events = append(events, impactEvent{Kind: "thanks", Day: "2026-12-06", Thanks: 1})
+		events = append(events, impactEvent{Kind: creation.InspiredBy, Day: "2026-12-06", Result: impactVersion{galleryEntry: galleryEntry{WorkID: "wk_recent"}}})
 	}
-	result := &impactVersion{galleryEntry: galleryEntry{WorkID: "wk_story", VersionID: "ver_story"}}
+	result := impactVersion{galleryEntry: galleryEntry{WorkID: "wk_story", VersionID: "ver_story"}}
 	for _, source := range []string{"ver_2", "ver_1"} {
 		events = append(events, impactEvent{Kind: creation.CreatedWith, Day: "2026-12-02", Source: impactVersion{galleryEntry: galleryEntry{VersionID: source}}, Result: result})
 	}
 	report := impactReport{Page: 2}
 	report.setEvents(events)
-	if report.Pages != 2 || len(report.Items) != 2 || report.Items[0].Source.VersionID != "ver_1" || len(report.credits) != 1 {
+	if report.Pages != 2 || len(report.Items) != 2 || report.Items[0].Source.VersionID != "ver_1" || len(report.credits) != 2 || report.credits[1].Result.WorkID != "wk_story" {
 		t.Fatal(report)
 	}
 }

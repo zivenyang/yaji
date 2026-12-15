@@ -9,15 +9,17 @@ import {
   Code2,
   Copy,
   File,
+  FileText,
+  RefreshCw,
   Files,
-  Maximize2,
   Minus,
   Plus,
   Search,
   Table2,
   X,
 } from 'lucide-react'
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { promptFileForVersion } from '@/lib/handoff'
 import { ErrorBlock, LoadingBlock } from '@/components/async-state'
 import { CodeBlock } from '@/components/code-block'
 import { MarkdownView } from '@/components/markdown-view'
@@ -45,8 +47,7 @@ import './experience.css'
 
 type Work = { work: WorkCard; version: VersionView }
 
-// The detail page and quick view use the same fixed-version data. A file
-// path comes from the version's file list, never from a user-supplied URL.
+// A file path comes from the version's file list, never from a user-supplied URL.
 export function Experience({
   work,
   version,
@@ -55,10 +56,8 @@ export function Experience({
   exampleIndex,
   onExample,
   children,
-  modal,
-}: ExperienceProps & { children?: ReactNode; modal?: boolean }) {
+}: ExperienceProps & { children?: ReactNode }) {
   const { t } = useI18n()
-  const stage = useRef<HTMLDivElement>(null)
   const files = useMemo(() => orderedFiles(work.kind, version), [work.kind, version])
   const samples = version.showcase?.examples ?? []
   const index = samples[exampleIndex] ? exampleIndex : 0
@@ -81,8 +80,33 @@ export function Experience({
   const showFiles = !!current && !children && !intro
   const displayLabel =
     work.kind === 'prompt' ? t('view.prompt') : work.kind === 'bundle' ? t('view.materials') : t('creation.files')
+  if (intro && samples.length)
+    return (
+      <div className="experience" data-kind={work.kind}>
+        <div className="exp-display sample-stage">
+          <WorkCover work={work} className="exp-backdrop" eager />
+          <div className="exp-body" tabIndex={0} key={index}>
+            <Outcome work={work} sample={samples[index]} index={index} total={samples.length} />
+          </div>
+          <div className="sample-actions">
+            {samples.length > 1 && (
+              <button type="button" onClick={() => onExample((index + 1) % samples.length)}>
+                <RefreshCw />
+                {t('view.changeExample')}
+              </button>
+            )}
+            {(current || children) && (
+              <button type="button" onClick={() => choose(current?.path || 'original')}>
+                <FileText />
+                {displayLabel}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    )
   return (
-    <div className={`experience${modal ? ' experience-quick' : ''}`} ref={stage} data-kind={work.kind}>
+    <div className="experience" data-kind={work.kind}>
       <header className="exp-bar">
         {hasIntro ? (
           <div className="exp-toggle">
@@ -122,19 +146,6 @@ export function Experience({
               {source ? <BookOpen /> : <Code2 />}
             </button>
           )}
-          {modal && document.fullscreenEnabled && (
-            <button
-              title={t('preview.modal.fullscreen')}
-              aria-label={t('preview.modal.fullscreen')}
-              onClick={() => {
-                if (document.fullscreenElement) void document.exitFullscreen()
-                else void stage.current?.requestFullscreen().catch(() => {})
-              }}
-            >
-              <Maximize2 />
-            </button>
-          )}
-          {intro && samples.length > 1 && <Pager index={index} total={samples.length} onChange={onExample} />}
         </div>
       </header>
       {showFiles && files.length > 1 && (
@@ -143,7 +154,7 @@ export function Experience({
             <Files />
             <select
               value={current.path}
-              aria-label={t(work.kind === 'doc' ? 'view.chapters' : 'preview.modal.contents')}
+              aria-label={t(work.kind === 'doc' ? 'view.chapters' : 'view.contents')}
               onChange={(e) => choose(e.currentTarget.value)}
             >
               {files.map((file, i) => (
@@ -154,7 +165,7 @@ export function Experience({
             </select>
           </label>
           {work.kind === 'doc' && chapterIndex >= 0 && chapters.length > 1 ? (
-            <Pager chapters index={chapterIndex} total={chapters.length} onChange={(i) => choose(chapters[i].path)} />
+            <Pager index={chapterIndex} total={chapters.length} onChange={(i) => choose(chapters[i].path)} />
           ) : (
             <small>{formatFileSize(current.size)}</small>
           )}
@@ -162,11 +173,7 @@ export function Experience({
       )}
       <div className="exp-body" tabIndex={0} key={intro ? `example:${index}` : `file:${current?.path}:${source}`}>
         {intro ? (
-          samples.length ? (
-            <Outcome work={work} sample={samples[index]} />
-          ) : (
-            <Overview work={work} version={version} />
-          )
+          <Overview work={work} version={version} />
         ) : (
           children ||
           (current ? (
@@ -180,35 +187,17 @@ export function Experience({
   )
 }
 
-function Pager({
-  index,
-  total,
-  onChange,
-  chapters = false,
-}: {
-  index: number
-  total: number
-  onChange: (i: number) => void
-  chapters?: boolean
-}) {
+function Pager({ index, total, onChange }: { index: number; total: number; onChange: (i: number) => void }) {
   const { t } = useI18n()
   return (
-    <div className="exp-pager" role="group" aria-label={t(chapters ? 'view.chapters' : 'creation.example')}>
-      <button
-        aria-label={t(chapters ? 'view.previous' : 'experience.prev')}
-        disabled={chapters && index === 0}
-        onClick={() => onChange((index + total - 1) % total)}
-      >
+    <div className="exp-pager" role="group" aria-label={t('view.chapters')}>
+      <button aria-label={t('view.previous')} disabled={index === 0} onClick={() => onChange(index - 1)}>
         <ChevronLeft />
       </button>
       <span aria-live="polite">
         {index + 1} / {total}
       </span>
-      <button
-        aria-label={t(chapters ? 'view.next' : 'experience.next')}
-        disabled={chapters && index === total - 1}
-        onClick={() => onChange((index + 1) % total)}
-      >
+      <button aria-label={t('view.next')} disabled={index === total - 1} onClick={() => onChange(index + 1)}>
         <ChevronRight />
       </button>
     </div>
@@ -254,38 +243,48 @@ function Swatches({ colors }: { colors: string[] }) {
   )
 }
 
-function Outcome({ work, sample }: { work: WorkCard; sample: ShowcaseExample }) {
+function Outcome({
+  work,
+  sample,
+  index,
+  total,
+}: {
+  work: WorkCard
+  sample: ShowcaseExample
+  index: number
+  total: number
+}) {
   const { t } = useI18n()
   const colors = inkColors(sample.after)
-  const [compare, setCompare] = useState(work.kind === 'skill' || work.kind === 'mcp')
+  const [compare, setCompare] = useState(false)
   return (
-    <div className="exp-display">
-      <WorkCover work={work} className="exp-backdrop" eager />
-      <article className="exp-sample">
-        <div className="exp-mark">
-          <span>{t('creation.declared')}</span>
-          {(work.kind === 'plugin' || work.kind === 'mcp') && <span>{t('view.noRun')}</span>}
-        </div>
-        <h2>{sample.label || work.title}</h2>
-        {colors.length > 1 && <Swatches colors={colors} />}
-        <div className="exp-pair" data-open={compare}>
-          {compare && (
-            <section>
-              <h3>{t('creation.before')}</h3>
-              <p>{sample.before}</p>
-            </section>
-          )}
+    <article className="exp-sample">
+      <div className="exp-mark">
+        <span aria-live="polite">
+          {t('creation.declared')}
+          {total > 1 && `　${index + 1} / ${total}`}
+        </span>
+        {(work.kind === 'plugin' || work.kind === 'mcp') && <span>{t('view.noRun')}</span>}
+      </div>
+      <h2>{sample.label || work.title}</h2>
+      {colors.length > 1 && <Swatches colors={colors} />}
+      <div className="exp-pair" data-open={compare}>
+        {compare && (
           <section>
-            <h3>{t('creation.after')}</h3>
-            <p>{sample.after}</p>
+            <h3>{t('creation.before')}</h3>
+            <p>{sample.before}</p>
           </section>
-        </div>
-        <button type="button" className="exp-compare" aria-expanded={compare} onClick={() => setCompare((v) => !v)}>
-          {compare ? <X /> : <BookOpen />}
-          {t(compare ? 'view.hideInput' : 'creation.compare')}
-        </button>
-      </article>
-    </div>
+        )}
+        <section>
+          {compare && <h3>{t('creation.after')}</h3>}
+          <p>{sample.after}</p>
+        </section>
+      </div>
+      <button type="button" className="exp-compare" aria-expanded={compare} onClick={() => setCompare((v) => !v)}>
+        {compare ? <X /> : <BookOpen />}
+        {t(compare ? 'view.hideInput' : 'creation.compare')}
+      </button>
+    </article>
   )
 }
 
@@ -347,7 +346,7 @@ function LoadText(props: FileProps) {
   if (query.data === null) return <LoadingBlock />
   return <FileContent {...props} text={query.data} />
 }
-function FileContent({ text, file, work, source, large }: FileProps & { text: string }) {
+function FileContent({ text, file, work, version, source, large }: FileProps & { text: string }) {
   const { t } = useI18n()
   if (!text) return <div className="exp-empty">{t('files.emptyFile')}</div>
   if (!source && isTable(file.path)) return <TableView file={file} text={text} />
@@ -363,7 +362,12 @@ function FileContent({ text, file, work, source, large }: FileProps & { text: st
       <div className="exp-page">
         <div className="exp-byline">
           {work.owner.displayName}
-          <span>{workTypeLabel(t, work.kind, work.docSubtype)}</span>
+          {work.kind === 'prompt' &&
+          (promptFileForVersion(version)?.path ?? orderedFiles('prompt', version)[0]?.path) === file.path ? (
+            <PromptCopy text={text} />
+          ) : (
+            <span>{workTypeLabel(t, work.kind, work.docSubtype)}</span>
+          )}
         </div>
         {isMarkdownFilePath(file.path) ? (
           <MarkdownView text={text} />
@@ -372,6 +376,32 @@ function FileContent({ text, file, work, source, large }: FileProps & { text: st
         )}
       </div>
     </article>
+  )
+}
+function PromptCopy({ text }: { text: string }) {
+  const { t } = useI18n()
+  const [status, setStatus] = useState<'idle' | 'copied' | 'manual'>('idle')
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text)
+      setStatus('copied')
+    } catch {
+      setStatus('manual')
+    }
+  }
+  return (
+    <div className="copy-original">
+      <button type="button" onClick={() => void copy()}>
+        {status === 'copied' ? <Check /> : <Copy />}
+        {t(status === 'copied' ? 'common.copied' : 'view.copyOriginal')}
+      </button>
+      {status === 'manual' && (
+        <label>
+          {t('common.copyFailed')}
+          <textarea aria-label={t('view.prompt')} readOnly value={text} onFocus={(e) => e.currentTarget.select()} />
+        </label>
+      )}
+    </div>
   )
 }
 function TableView({ file, text }: { file: VersionFile; text: string }) {

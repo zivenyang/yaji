@@ -156,7 +156,7 @@ func (s *Server) curation(ctx context.Context, user, version string, in curation
 		return nil, err
 	}
 	if tag.RowsAffected() == 0 {
-		return nil, s.invalid("主页最多收录 24 件作品，请先移除一件")
+		return nil, s.invalid("作品展最多推荐 24 件作品，请先撤下一件")
 	}
 	if in.Source != nil {
 		// One notification per original author and work, even if the note is

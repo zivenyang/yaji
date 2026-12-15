@@ -6,13 +6,13 @@ React 19 + TypeScript + Vite、TanStack Router、shadcn/ui（Radix / neutral）�
 
 **设计接入：** 从[品牌定版](../docs/brand/README.md)取正式资产，从 [UI 设计基础](../docs/brand/ui-foundation.md)取使用规则。`public/brand/tokens.css` 是品牌色和字体栈，`src/index.css` 是产品语义色与现有主题；后续开发不从历史原型取色值或重画 Logo。
 
-快速预览与作品详情共用 `src/features/preview-stage.tsx`。`experience.tsx` 提供样例、读本和表格，网页与 PDF 仍走独立预览票据。`src/lib/experience.ts` 负责选择入口、解析表格、提取色值和定位分享内容。展示规则和演示路径见[七类作品的浏览体验](../docs/architecture/creation.md#七类作品的浏览体验)。
+作品页使用 `src/features/preview-stage.tsx`。`experience.tsx` 提供样例、读本和表格，网页与 PDF 仍走独立预览票据。`src/lib/experience.ts` 负责选择入口、解析表格、提取色值和定位分享内容。展示规则和演示路径见[七类作品的浏览体验](../docs/architecture/creation.md#七类作品的浏览体验)。
 
-首页和快速预览共用 `src/lib/discovery.ts` 的顺序。展位只从第一页的公开作品中挑选，手动切换时与网格交换位置。筛选面板按需加载。只有打开筛选或解析标签时才额外读取公开标签候选。浏览快照按账号和筛选条件隔离，退出登录或会话过期时清空。快速预览的前进、后退在同一条历史记录内切换，关闭后回到列表。直接打开分享链接时不重建他人的浏览顺序。
+首页和作品页共用 `src/lib/discovery.ts` 的顺序。展位只从第一页的公开作品中挑选，手动切换时与网格交换位置。筛选面板按需加载。只有打开筛选或解析标签时才额外读取公开标签候选。浏览快照按账号和筛选条件隔离，退出登录或会话过期时清空。`work-sequence.tsx` 在同一条历史记录内切换前后作品，返回时恢复原列表位置与卡片焦点。直接打开分享链接时不重建他人的浏览顺序。
 
-快速预览的桌面和手机布局共用一组详情与互动按钮。展开「版本、文件与使用条件」才加载 `src/features/preview-metadata.tsx` 并请求版本列表和统计。切换作品或版本后，分享链接指向新的固定版本。
+作品页按 `src/lib/work-actions.ts` 统一决策。`/recipe` 返回当前固定版本的 `canReuse`，决定是否展示「我也做一份」。打开「作品信息」才加载 `src/features/work-info.tsx` 和版本列表。举报、无可用版本等流程也会按需读取版本。复制原文、色值和代码的入口紧邻对应内容。分享固定版本链接和公开推荐共用一个对话框。
 
-收到「首次被复用」或「被原作者收录」后，用户可在通知里选择「分享这一刻」。`src/lib/creation-moment.ts` 只向导出组件传递两件公开作品的必要字段。打开、保存和复制前都会复核本人可见的通知，图片由浏览器本地生成。
+收到「首次被复用」或「被原作者推荐」后，用户可在通知里选择「分享这一刻」。`src/lib/creation-moment.ts` 只向导出组件传递两件公开作品的必要字段。打开、保存和复制前都会复核本人可见的通知，图片由浏览器本地生成。
 
 ## 开发与验证
 
@@ -24,7 +24,7 @@ pnpm test
 pnpm build
 ```
 
-- `pnpm build` 在写出产物后用 `build/entry-budget.ts` 统计入口及其静态导入，按文件名去重。超过 760,000 个 UTF-8 字节或 6 个 JS 文件会使构建失败。动态导入和 CSS 单独加载，实际首载请求见[封版记录](../docs/product-freeze-rc1.md)。
+- `pnpm build` 在写出产物后用 `build/entry-budget.ts` 统计入口及其静态导入，按文件名去重。超过 760,000 个 UTF-8 字节或 6 个 JS 文件会使构建失败。动态导入和 CSS 单独加载，实际首载请求见[封版记录](../docs/product-freeze-rc2.md)。
 - `YAJI_API_ORIGIN` 可覆盖开发代理目标（默认 `http://127.0.0.1:8088`）。生产环境由 Go 服务同源托管 `web/dist`，不需要代理。
 - 浏览器标题、样式与字体不依赖 CDN；界面使用系统字体，封面优先使用作品上传的图片。`src/lib/cover.ts` 为作品卡、详情和分享选择同一张图，模板来自 `public/agent-kit/yaji/cover-art.mjs`。离线预览也复用该模块。
 - 测试命令使用 Node 的类型剥离运行 `tests/*.test.ts`，不引入测试框架或额外运行时依赖。`tests/i18n.test.ts`、`tests/theme.test.ts` 与 `tests/agent-connect.test.ts` 覆盖双语、回退、插值、语言/主题解析、API 错误映射和 Agent 接入命令/`llms.txt`/接入包；`tsc` 会强制英文词典补齐中文词典的每一个键。
@@ -73,19 +73,20 @@ pnpm build
 | `/` | 单件主展位、作品样例、主题入口和去重作品网格。搜索和筛选复用 `GET /api/works`，收藏使用 `GET /api/me/bookmarks`。列表快照仅在当前标签页的内存中保存。 |
 | `/users/$userId` | 作者资料、关注、代表作与公开作品。读者通过作品卡的作者名或详情页头像进入。 |
 | `/?view=following` | `GET /api/works?view=following` 只返回已关注作者的公开作品；顶部 `GET /api/me/following` 横向头像列表展示当前关注用户（头像在上、用户名在下），头像/昵称进入用户空间，未登录时显示登录门。 |
-| `/works/$workId` | 作品主视图，支持网页、文档、代码、样例和文件集合。侧栏提供复用、制作来源和反馈，资料弹窗展示文件、使用条件与版本证据。`?version=` 固定版本。经列表进入时可在当前已加载且有可用默认版的作品间切换。 |
+| `/works/$workId` | 作品主视图，支持网页、文档、代码、样例和文件集合。作品下方提供互动、创作委托、制作来源和反馈。「作品信息」展示文件、使用条件与版本证据。`?version=` 固定版本。经列表进入时可在当前已加载且有可用默认版的作品间切换。 |
 | `/preview/$workId` | 沉浸预览页；只读取固定版并申请票据；成功时全屏 iframe 直接显示预览站，不渲染雅集标题、说明或票据栏。不再读取前端样例数据，旧 `createPortal` 私有预览逻辑已删除。 |
-| `/studio` | 我的作品、代表作、收到的感谢、近期公开引用、待办和已提交的反馈。卡片进入作品详情，更多操作可委托 Agent 维护或确认转私。 |
+| `/studio` | 我的作品、代表作、近期公开引用、待办和已提交的反馈。卡片进入作品详情，更多操作可委托 Agent 维护或确认转私。 |
 | `/admin` | 真实 `GET /api/admin/overview`；公开作品列表；精选；单版撤回（理由）；审批队列批准/拒绝；举报处置；成员停用/启用（应急管理员受保护，服务端错误如实显示）；审计查询。`/admin/jobs` 与 `/admin/settings` 明确标注第一批未接入并给出原因。 |
 
-## 第一批未接通 / 明确占位
+## 操作边界与待接入功能
+
+「作品信息」内可下载整包或单个文件，均固定到精确版本。预发布下载需要二次确认。复制独立私有副本由 Agent 通过 `yaji_fork_version` 办理。
 
 - Git 导入、创建和版本维护由已获授权的 Agent 办理。连接方式见 [Agent 接入](../docs/agent-connect.md)。
 - **异步作业与重试**：第一批 Git 导入为同步流程，没有独立 worker、重试或取消端点。`/admin/jobs` 只读展示 `GET /api/jobs`，不提供会显示成功的重试按钮。
 - **实例策略 / LDAP / OIDC**：LDAP 登录与显式绑定已接入（见 `docs/ldap.md`），OIDC 与实例策略写接口仍未接入；`/admin/settings` 只读展示 session 中的实例状态，没有假保存开关。账号菜单的“账号与绑定”只在已登录时开放。
 - **场景验证登记**：第一批契约只有读取版本的 `evidence`，没有登记写接口。详情页只展示服务端返回的证据，不提供模拟登记。
 - **推荐版调整（后台）**：第一批后台动作只有精选与单版撤回，没有管理员改推荐指针的接口；因此后台不提供该按钮。
-- **下载按钮**：typed client 已封装 `download-ticket`，但详情页第一批未放「获取原始包」按钮；作品交接入口仍可把固定版引用交给 Agent。后续在确认下载票据的验收路径后再补 UI。
 - **审批通知**：首次公开 202 后，工作台显示 `approvalId` 与等待状态；工作台还会通过 `GET /api/approvals?status=pending` 读取当前用户自己的待审批事项，刷新后仍能看到。管理员在 `/admin/approvals` 批准/拒绝。
 
 ## 契约偏差与实现假设

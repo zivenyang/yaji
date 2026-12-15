@@ -79,15 +79,14 @@ export function discoverySections(items: FeedItem[], recommendations: Recommenda
   }
 }
 
-export function sequenceWorks(items: FeedItem[], canVisit: (work: WorkCard) => boolean = () => true) {
+export function sequenceWorks(items: FeedItem[]) {
   const seen = new Set<string>()
   return items.flatMap(({ work, bookmark }) => {
     if (
       !work.defaultVersionId ||
       work.state === 'taken_down' ||
       (bookmark && !bookmark.readable) ||
-      seen.has(work.id) ||
-      !canVisit(work)
+      seen.has(work.id)
     )
       return []
     seen.add(work.id)

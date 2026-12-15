@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  canPreviewCard,
   chapterTitle,
   experienceSearch,
   hasNativeViewer,
@@ -12,7 +11,7 @@ import {
   packageSummary,
   tableSample,
 } from '../src/lib/experience.ts'
-import type { VersionFile, WorkKind } from '../src/lib/api-types.ts'
+import type { VersionFile } from '../src/lib/api-types.ts'
 import { validateWorkSearch } from '../src/lib/domain.ts'
 
 const file = (path: string, text?: string): VersionFile => ({
@@ -119,13 +118,7 @@ test('package summary projects no URLs or unrecognised fields and does not requi
   assert.equal(packageSummary(undefined), null)
 })
 
-test('ticketed media keep their entry rules and static packages are reachable without an entry', () => {
-  for (const kind of ['bundle', 'plugin', 'skill', 'mcp', 'doc', 'prompt'] as WorkKind[]) {
-    const card = { kind, defaultVersionId: 'ver_x', state: 'active' as const, previewAvailable: false, showcase: null }
-    assert.ok(canPreviewCard(card))
-    assert.equal(canPreviewCard({ ...card, defaultVersionId: null }), false)
-    assert.equal(canPreviewCard({ ...card, state: 'taken_down' }), false)
-  }
+test('ticketed media keep their fixed-version entry rules', () => {
   assert.equal(hasNativeViewer({ ...doc, files: [file('readme.md'), file('attachment.pdf')] }), false)
   assert.equal(hasNativeViewer({ ...doc, preview: { kind: 'document', entryPath: 'book.pdf', url: null } }), true)
   assert.equal(hasNativeViewer({ ...doc, preview: { kind: 'web', entryPath: 'index.html', url: null } }), true)

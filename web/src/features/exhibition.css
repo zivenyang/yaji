@@ -86,11 +86,8 @@
   .ex-relations {margin-top:.3rem}
 }
 
-.ex-lead .ex-try {position:absolute;right:1.15rem;bottom:1.25rem;color:#17252a;background:#fffffff0}
-.ex-lead:has(.ex-try) strong {right:8rem}
 .ex-pin strong,.ex-curated strong {max-height:2.5em;overflow:hidden}
 .ex-lead:only-child {grid-column:1/-1;max-width:44rem;width:100%}
-@media(max-width:48rem){.ex-lead .ex-try{right:.85rem;bottom:.85rem}.ex-lead:has(.ex-try) strong {right:7.5rem}}
 @media (max-width:28rem) {
   :lang(en) .ex-tabs {gap:.7rem;justify-content:space-between}
   :lang(en) .ex-tabs a {font-size:.79rem}

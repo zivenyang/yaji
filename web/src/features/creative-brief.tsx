@@ -65,6 +65,7 @@ function Composer({ initial, target }: { initial: ReuseOptions; target: Creation
   const [brief, setBrief] = useState<Brief>({ goal: 'draft', keep: [], changes: '' })
   const [screen, setScreen] = useState<Screen>('edit')
   const [error, setError] = useState<'changed' | 'failed' | 'stale' | null>(null)
+  const [adjust, setAdjust] = useState(false)
   const [busy, setBusy] = useState(false)
   const request = useRef<AbortController | null>(null)
   const output = useRef<HTMLTextAreaElement>(null)
@@ -178,75 +179,105 @@ function Composer({ initial, target }: { initial: ReuseOptions; target: Creation
           {screen === 'edit' ? (
             <fieldset className="brief-form" disabled={busy}>
               <h2>{t('creation.reuse')}</h2>
-              {!restricted && (
-                <>
-                  {(options.examples.length > 0 || target.part || !validSelection) && (
-                    <label className="brief-option">
-                      {t('brief.reference')}
-                      <select
-                        value={!validSelection ? 'missing' : reference.part ? 'part' : (reference.exampleNumber ?? '')}
-                        onChange={(e) => {
-                          const value = e.target.value
-                          setReference(
-                            value === 'part' ? { part: target.part } : value ? { exampleNumber: Number(value) } : {},
-                          )
-                          setError(null)
-                        }}
-                      >
-                        {!validSelection && (
-                          <option value="missing" disabled>
-                            {t('brief.unselected')}
-                          </option>
-                        )}
-                        <option value="">{t('brief.whole')}</option>
-                        {target.part && target.part <= options.fileCount && (
-                          <option value="part">{t('brief.part', { index: target.part })}</option>
-                        )}
-                        {options.examples.map((example, index) => (
-                          <option key={index} value={index + 1}>
-                            {t('brief.example', { index: index + 1 })}
-                            {example.label && ` · ${example.label}`}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {(options.methods.length > 1 || !method) && (
-                    <label className="brief-option">
-                      {t('brief.how')}
-                      <select
-                        value={method?.versionId ?? ''}
-                        onChange={(event) => {
-                          setMethodId(event.target.value)
-                          setError(null)
-                        }}
-                      >
-                        {!method && (
-                          <option value="" disabled>
-                            {t('brief.unselected')}
-                          </option>
-                        )}
-                        {options.methods.map((item) => (
-                          <option value={item.versionId} key={item.versionId}>
-                            {item.versionId === options.versionId ? t('brief.methodSelf') : item.title} · v
-                            {normalizeSemver(item.semver)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {detail && (
-                    <details className="brief-compact" key={`${methodId}-${reference.exampleNumber}`}>
-                      <summary>
-                        <span>{external || example ? detailLabel : method?.task}</span>
-                        <ChevronRight aria-hidden="true" />
-                      </summary>
-                      <div className="brief-detail">{detail}</div>
-                    </details>
-                  )}
-                </>
+              {(example || reference.part || external) && !restricted && (
+                <p className="brief-target">
+                  {example
+                    ? t('brief.example', { index: reference.exampleNumber ?? 1 }) +
+                      (example.label ? ` · ${example.label}` : '')
+                    : reference.part
+                      ? t('brief.part', { index: reference.part })
+                      : null}
+                  {external && <span>{t('brief.using', { title: method.title })}</span>}
+                </p>
               )}
-              <BriefFields brief={brief} setBrief={setBrief} kind={method?.kind ?? options.kind} />
+              <BriefIdea brief={brief} setBrief={setBrief} kind={method?.kind ?? options.kind} input={method?.input} />
+              {!restricted && (
+                <details
+                  className="brief-adjust"
+                  open={adjust || !ready}
+                  onToggle={(event) => {
+                    const details = event.currentTarget
+                    setAdjust(details.open)
+                    if (details.open && body.current)
+                      body.current.scrollTop +=
+                        details.getBoundingClientRect().top - body.current.getBoundingClientRect().top - 16
+                  }}
+                >
+                  <summary>
+                    {t('brief.adjust')}
+                    <ChevronRight />
+                  </summary>
+                  <div>
+                    {(options.examples.length > 0 || target.part || !validSelection) && (
+                      <label className="brief-option">
+                        {t('brief.reference')}
+                        <select
+                          value={
+                            !validSelection ? 'missing' : reference.part ? 'part' : (reference.exampleNumber ?? '')
+                          }
+                          onChange={(e) => {
+                            const value = e.target.value
+                            setReference(
+                              value === 'part' ? { part: target.part } : value ? { exampleNumber: Number(value) } : {},
+                            )
+                            setError(null)
+                          }}
+                        >
+                          {!validSelection && (
+                            <option value="missing" disabled>
+                              {t('brief.unselected')}
+                            </option>
+                          )}
+                          <option value="">{t('brief.whole')}</option>
+                          {target.part && target.part <= options.fileCount && (
+                            <option value="part">{t('brief.part', { index: target.part })}</option>
+                          )}
+                          {options.examples.map((example, index) => (
+                            <option key={index} value={index + 1}>
+                              {t('brief.example', { index: index + 1 })}
+                              {example.label && ` · ${example.label}`}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    {(options.methods.length > 1 || !method) && (
+                      <label className="brief-option">
+                        {t('brief.how')}
+                        <select
+                          value={method?.versionId ?? ''}
+                          onChange={(event) => {
+                            setMethodId(event.target.value)
+                            setError(null)
+                          }}
+                        >
+                          {!method && (
+                            <option value="" disabled>
+                              {t('brief.unselected')}
+                            </option>
+                          )}
+                          {options.methods.map((item) => (
+                            <option value={item.versionId} key={item.versionId}>
+                              {item.versionId === options.versionId ? t('brief.methodSelf') : item.title} · v
+                              {normalizeSemver(item.semver)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    {detail && (
+                      <details className="brief-compact" key={`${methodId}-${reference.exampleNumber}`}>
+                        <summary>
+                          <span>{external || example ? detailLabel : method?.task}</span>
+                          <ChevronRight aria-hidden="true" />
+                        </summary>
+                        <div className="brief-detail">{detail}</div>
+                      </details>
+                    )}
+                    <BriefOptions brief={brief} setBrief={setBrief} kind={method?.kind ?? options.kind} />
+                  </div>
+                </details>
+              )}
             </fieldset>
           ) : screen === 'copied' ? (
             <div className="brief-success" role="status">
@@ -328,53 +359,56 @@ function Composer({ initial, target }: { initial: ReuseOptions; target: Creation
   )
 }
 
-function BriefFields({
-  brief,
-  setBrief,
-  kind,
-}: {
+type BriefInput = {
   brief: Brief
   setBrief: (value: Brief) => void
   kind: WorkKind | null
-}) {
+}
+
+function BriefIdea({ brief, setBrief, kind, input }: BriefInput & { input?: string }) {
   const { t } = useI18n()
   const ideaKind = kind ?? 'doc'
   const suggestions = [t(`brief.idea.${ideaKind}.0`), t(`brief.idea.${ideaKind}.1`)]
   const suggestion = suggestions.indexOf(brief.changes)
-  // Switching methods changes suggestions, never the visitor's own choices.
+  return (
+    <div className="brief-idea">
+      <div>
+        <label htmlFor="brief-changes">{t('brief.changes')}</label>
+        {(!brief.changes.trim() || suggestion !== -1) && (
+          <button
+            type="button"
+            className="brief-link"
+            onClick={() => setBrief({ ...brief, changes: suggestions[(suggestion + 1) % suggestions.length] })}
+          >
+            {suggestion === -1 ? <Sparkles /> : <Shuffle />}
+            {t(suggestion === -1 ? 'brief.inspire' : 'brief.another')}
+          </button>
+        )}
+      </div>
+      <Textarea
+        id="brief-changes"
+        autoComplete="off"
+        spellCheck={false}
+        value={brief.changes}
+        maxLength={briefLimit}
+        placeholder={input ? t('brief.materialHint', { input }) : suggestions[0]}
+        onChange={(event) => setBrief({ ...brief, changes: event.target.value })}
+      />
+      <div className="brief-helper">
+        <span>{t('brief.intentHint')}</span>
+        <span aria-label={t('brief.remaining', { count: brief.changes.length, limit: briefLimit })}>
+          {brief.changes.length}/{briefLimit}
+        </span>
+      </div>
+    </div>
+  )
+}
+
+function BriefOptions({ brief, setBrief, kind }: BriefInput) {
+  const { t } = useI18n()
   const choices = [...new Set([...keepOptions(kind), ...brief.keep])]
   return (
     <>
-      <div className="brief-idea">
-        <div>
-          <label htmlFor="brief-changes">{t('brief.changes')}</label>
-          {(!brief.changes.trim() || suggestion !== -1) && (
-            <button
-              type="button"
-              className="brief-link"
-              onClick={() => setBrief({ ...brief, changes: suggestions[(suggestion + 1) % suggestions.length] })}
-            >
-              {suggestion === -1 ? <Sparkles /> : <Shuffle />}
-              {t(suggestion === -1 ? 'brief.inspire' : 'brief.another')}
-            </button>
-          )}
-        </div>
-        <Textarea
-          id="brief-changes"
-          autoComplete="off"
-          spellCheck={false}
-          value={brief.changes}
-          maxLength={briefLimit}
-          placeholder={suggestions[0]}
-          onChange={(event) => setBrief({ ...brief, changes: event.target.value })}
-        />
-        <div className="brief-helper">
-          <span>{t('brief.intentHint')}</span>
-          <span aria-label={t('brief.remaining', { count: brief.changes.length, limit: briefLimit })}>
-            {brief.changes.length}/{briefLimit}
-          </span>
-        </div>
-      </div>
       <fieldset className="brief-keep">
         <legend>{t('brief.keep')}</legend>
         <div>

@@ -31,17 +31,6 @@ export function hasNativeViewer(version: Pick<VersionView, 'preview' | 'files'>)
   )
 }
 
-export function canPreviewCard(
-  work: Pick<WorkCard, 'previewAvailable' | 'defaultVersionId' | 'kind' | 'showcase' | 'state'>,
-) {
-  if (!work.defaultVersionId || work.state === 'taken_down') return false
-  return !!(
-    work.previewAvailable ||
-    work.showcase?.examples?.length ||
-    (work.kind && ['mcp', 'plugin', 'skill', 'bundle', 'prompt', 'doc'].includes(work.kind))
-  )
-}
-
 export function isTable(path: string) {
   return /\.(csv|tsv)$/i.test(path)
 }

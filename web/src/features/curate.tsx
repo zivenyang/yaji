@@ -66,7 +66,15 @@ export function Curate({
   )
 }
 
-function CurationEditor({ version, source, done }: { version: string; source?: string; done: (active: boolean) => void }) {
+export function CurationEditor({
+  version,
+  source,
+  done,
+}: {
+  version: string
+  source?: string
+  done: (active: boolean) => void
+}) {
   const query = useApiQuery(['curate', version], (signal) => api.curation(version, signal))
   if (query.error) return <ErrorBlock error={query.error} onRetry={query.reload} />
   if (!query.data) return <LoadingBlock />
@@ -149,7 +157,7 @@ function CurationForm({
           </Button>
         )}
         <Button type="submit" disabled={action.pending}>
-          {t(state.item ? 'common.save' : 'exhibit.curate')}
+          {t(state.item ? 'exhibit.updateRecommendation' : 'exhibit.confirmRecommendation')}
         </Button>
       </DialogFooter>
     </form>

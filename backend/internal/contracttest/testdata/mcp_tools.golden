@@ -75,7 +75,7 @@ yaji_search_audit yaji:admin
 yaji_search_capabilities yaji:read
 yaji_search_works yaji:read
 yaji_set_curation yaji:social
-yaji_set_gallery_action yaji:social
+yaji_set_representative_work yaji:social
 yaji_set_version_legal yaji:publish
 yaji_set_version_prerelease yaji:publish
 yaji_set_work_cover yaji:publish

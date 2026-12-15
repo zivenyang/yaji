@@ -1,10 +1,9 @@
-import { canPreviewCard } from '@/lib/experience'
-import { FeedSequence, useFeedLinkState, useFeedSequence } from './work-sequence'
+import { FeedSequence, useFeedLinkState } from './work-sequence'
 import { discoverySections, discoveryBatchSize as batchSize } from '@/lib/discovery'
 import { GalleryStrip } from './gallery'
 import { Spotlight } from './spotlight'
 import { Link } from '@tanstack/react-router'
-import { Bookmark, Compass, Download, GitFork, Hash, Heart, Loader2, LockKeyhole, Play, SlidersHorizontal, UserRoundCheck, X } from 'lucide-react'
+import { Bookmark, Compass, Download, GitFork, Hash, Heart, Loader2, LockKeyhole, SlidersHorizontal, UserRoundCheck, X } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ErrorBlock, LoadingBlock } from '@/components/async-state'
 import { NoResults } from '@/components/review-ui'
@@ -21,13 +20,12 @@ import { localizeApiErrorMessage } from '@/lib/api-errors'
 import type { Recommendation, WorkEnvironment, WorkKind } from '@/lib/api-types'
 import { useAuth } from '@/lib/auth'
 import { toggleWorkTag, workTagKey } from '@/lib/domain'
-import { feedSnapshotKey, patchFeedScroll, rememberFeature, readFeedSnapshot, shouldWriteFeedSnapshot, writeFeedSnapshot, type FeedSnapshot } from '@/lib/feed-snapshot'
+import { feedSnapshotKey, patchFeedScroll, rememberFeedFocus, rememberFeature, readFeedSnapshot, shouldWriteFeedSnapshot, writeFeedSnapshot, type FeedSnapshot } from '@/lib/feed-snapshot'
 import { useI18n } from '@/lib/i18n-context'
 import { useApiQuery } from '@/lib/use-api'
 import { workEnvironmentLabel, workKindLabel } from '@/lib/labels'
 import { discoveryFeedItems, feedCardVersionSearch, filterSavedFeedItems, savedFeedItems, savedUnavailableMessageKey, type FeedItem } from '@/lib/saved-feed'
 import { collectWorkTags, usePublicTagOptions } from '@/lib/use-tags'
-import { usePreviewDialog } from './preview-provider'
 
 const recommendationGraceMs = 180
 const FeedFilterPanel = lazy(() => import('./feed-filter-panel'))
@@ -458,11 +456,16 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
     if (blocked || loading || !items.length || pendingRestore.current === null) return
     const target = pendingRestore.current
     const frame = window.requestAnimationFrame(() => {
+      const origin = restoredSnapshot?.focusId
+      if (origin) {
+        document.getElementById(origin)?.focus({ preventScroll: true })
+        rememberFeedFocus(cacheKey)
+      }
       window.scrollTo({ top: target, behavior: 'auto' })
       pendingRestore.current = null
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [blocked, loading, items.length])
+  }, [blocked, loading, items.length, restoredSnapshot, cacheKey])
 
   useEffect(() => {
     if (!shouldWriteFeedSnapshot({
@@ -511,8 +514,10 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
     }
   }, [nextCursor, loadingMore, search.q, search.kind, tagLabels, search.env, search.sort, search.includeArchived, following])
 
-  const rememberPosition = useCallback(() => {
-    if (!blocked) patchFeedScroll(cacheKeyRef.current, window.scrollY)
+  const rememberPosition = useCallback((event?: { currentTarget: HTMLElement }) => {
+    if (blocked) return
+    patchFeedScroll(cacheKeyRef.current, window.scrollY)
+    rememberFeedFocus(cacheKeyRef.current, event?.currentTarget.id || undefined)
   }, [blocked])
 
   const reload = useCallback(() => setTick(value => value + 1), [])
@@ -556,14 +561,11 @@ function FollowingRailSkeleton() {
   </div>
 }
 
-export function FeedCard({ item, eager, onOpen, fromExhibition }: { fromExhibition?: boolean; item: FeedItem; eager: boolean; onOpen: () => void }) {
+export function FeedCard({ item, eager, onOpen, fromExhibition }: { fromExhibition?: boolean; item: FeedItem; eager: boolean; onOpen: (event: { currentTarget: HTMLElement }) => void }) {
   const { t } = useI18n()
   const { user } = useAuth()
-  const preview = usePreviewDialog()
   const { work, bookmark } = item
   const linkState = useFeedLinkState()
-  const sequence = useFeedSequence()
-  const canPreview = !!preview && canPreviewCard(work) && !(bookmark && !bookmark.readable)
   // showInstallCount=false 时公开面不显示安装量；owner/admin 仍看到真实值（不显示 0）。
   const installsVisible = canViewWorkInstalls(work, user)
   const versionSearch = item.recommendation ? { version: work.defaultVersionId ?? undefined } : feedCardVersionSearch()
@@ -598,7 +600,6 @@ export function FeedCard({ item, eager, onOpen, fromExhibition }: { fromExhibiti
       {work.stats.bookmarks > 0 && <span aria-label={t('browse.bookmarksStat', { count: work.stats.bookmarks })}><Bookmark aria-hidden="true" />{work.stats.bookmarks}</span>}
       {installsVisible && !!work.stats.installs && <span aria-label={t('browse.installsStat', { count: work.stats.installs })}><Download aria-hidden="true" />{work.stats.installs}</span>}
     </div>
-    {canPreview && <button type="button" className="quick-view" aria-label={t('browse.previewWork', { title: work.title })} onClick={() => { onOpen(); preview.openPreview(work.id, work.defaultVersionId ?? undefined, sequence) }}><Play aria-hidden="true" className="size-3.5 fill-current" /></button>}
   </article>
 }
 

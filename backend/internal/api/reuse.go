@@ -59,56 +59,61 @@ func (s *Server) reuseOptions(ctx context.Context, workID, versionID string) (re
 		out.Examples = append(out.Examples, sample.Examples...)
 	}
 
-	// Only the work's own method and explicitly credited methods are eligible.
-	// Preserve declaration order, including when a method appears twice.
-	ids := []string{target.ID}
-	seen := map[string]bool{target.ID: true}
-	for _, link := range target.Relations {
-		if (link.Kind == creation.CreatedWith || link.Kind == creation.ShowcaseOf) && !seen[link.VersionID] {
-			ids = append(ids, link.VersionID)
-			seen[link.VersionID] = true
-		}
+	targets, err := s.targets(ctx, target.Relations)
+	if err != nil {
+		return out, err
 	}
-	methods := map[string]*catalogRow{target.ID: target}
-	if len(ids) > 1 {
-		linked, err := s.publicRows(ctx, methodFields, active+`and v.id=any($1) and v.profile ? 'capability'`, ids[1:])
-		if err != nil {
-			return out, err
-		}
-		for i := range linked {
-			methods[linked[i].ID] = &linked[i]
-		}
+	_, deps := projectRelations(target.Relations, targets)
+	if target.usableMethod() && deps.MissingRequired == 0 {
+		out.Methods = append(out.Methods, target.method())
 	}
-	// A linked method may have its own missing requirements. Batch this
-	// first level across methods. The Agent checks the full tree at use time.
+	linked, err := s.linkedMethods(ctx, target.Relations, targets)
+	if err != nil {
+		return out, err
+	}
+	out.Methods = append(out.Methods, linked...)
+	return out, nil
+}
+
+func (row catalogRow) method() reuseMethod {
+	c := row.Profile.Capability
+	return reuseMethod{VersionID: row.ID, Kind: row.Kind, Title: row.Title, Semver: row.Semver, Task: c.Task, Input: c.Input, Output: c.Output}
+}
+
+// Both the work page and the brief honor declaration order and require the
+// same direct dependencies. A public credit alone is never permission to reuse.
+func (s *Server) linkedMethods(ctx context.Context, links []creation.Relation, targets map[string]catalogRow) ([]reuseMethod, error) {
+	var candidates []catalogRow
 	var required []creation.Relation
-	for _, row := range methods {
-		if !row.usableMethod() {
+	seen := map[string]bool{}
+	for _, link := range links {
+		if (link.Kind != creation.CreatedWith && link.Kind != creation.ShowcaseOf) || seen[link.VersionID] {
 			continue
 		}
-		for _, link := range row.Relations {
-			if link.Kind == creation.DependsOn && !link.Optional {
-				required = append(required, link)
+		seen[link.VersionID] = true
+		row, ok := targets[link.VersionID]
+		if !ok || !row.AuthorActive || row.ArchivedAt != nil || !row.usableMethod() {
+			continue
+		}
+		candidates = append(candidates, row)
+		for _, dep := range row.Relations {
+			if dep.Kind == creation.DependsOn && !dep.Optional {
+				required = append(required, dep)
 			}
 		}
 	}
 	deps, err := s.targets(ctx, required)
 	if err != nil {
-		return out, err
+		return nil, err
 	}
-	for _, id := range ids {
-		row := methods[id]
-		if row == nil || !row.usableMethod() {
-			continue
-		}
+	var methods []reuseMethod
+	for _, row := range candidates {
 		_, missing := projectRelations(row.Relations, deps)
-		if missing.MissingRequired != 0 {
-			continue
+		if missing.MissingRequired == 0 {
+			methods = append(methods, row.method())
 		}
-		c := row.Profile.Capability
-		out.Methods = append(out.Methods, reuseMethod{VersionID: id, Kind: row.Kind, Title: row.Title, Semver: row.Semver, Task: c.Task, Input: c.Input, Output: c.Output})
 	}
-	return out, nil
+	return methods, nil
 }
 
 // Use the same eligibility checks as the composer. Never resolve through a

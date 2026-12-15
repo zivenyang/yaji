@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { ArrowDownRight, ArrowUpRight, ChevronDown } from 'lucide-react'
+import { ArrowUpRight, ChevronDown } from 'lucide-react'
 import { useState } from 'react'
 import { WorkCover } from '@/components/work-cover'
 import type { RelatedVersion } from '@/lib/api-types'
@@ -7,7 +7,7 @@ import { useI18n } from '@/lib/i18n-context'
 import { normalizeSemver } from '@/lib/package-ref'
 import './work-credits.css'
 
-type Credits = { items: RelatedVersion[]; onNavigate?: () => void }
+type Credits = { items: RelatedVersion[] }
 
 function Cover({ item, className }: { item: RelatedVersion; className: string }) {
   return (
@@ -18,7 +18,7 @@ function Cover({ item, className }: { item: RelatedVersion; className: string })
   )
 }
 
-function Creator({ item, onNavigate }: { item: RelatedVersion; onNavigate?: () => void }) {
+function Creator({ item }: { item: RelatedVersion }) {
   const { t } = useI18n()
   if (!item.authorId) return <span>{item.author}</span>
   return (
@@ -26,7 +26,6 @@ function Creator({ item, onNavigate }: { item: RelatedVersion; onNavigate?: () =
       to="/users/$userId"
       params={{ userId: item.authorId }}
       className="credit-author"
-      onClick={onNavigate}
       aria-label={t('credits.author', { name: item.author })}
     >
       {item.author}
@@ -34,7 +33,7 @@ function Creator({ item, onNavigate }: { item: RelatedVersion; onNavigate?: () =
   )
 }
 
-export function SourceCredits({ items, onNavigate }: Credits) {
+export function SourceCredits({ items }: Credits) {
   const { t } = useI18n()
   const [more, setMore] = useState(false)
   if (!items.length) return null
@@ -53,14 +52,13 @@ export function SourceCredits({ items, onNavigate }: Credits) {
             <div className="min-w-0">
               <div className="credit-byline">
                 <span>{byline}</span>
-                <Creator item={item} onNavigate={onNavigate} />
+                <Creator item={item} />
               </div>
               <Link
                 to="/works/$workId"
                 params={{ workId: item.workId }}
                 search={{ version: item.versionId, example: item.exampleNumber, part: item.part }}
                 state={(prev) => ({ ...prev, yajiRelated: true })}
-                onClick={onNavigate}
                 className="credit-link"
                 title={`${item.title} · v${normalizeSemver(item.semver)}`}
               >
@@ -82,44 +80,7 @@ export function SourceCredits({ items, onNavigate }: Credits) {
   )
 }
 
-export function OutcomeLink({ items, onNavigate }: Credits) {
-  const { t } = useI18n()
-  const [open, setOpen] = useState(false)
-  if (!items.length) return null
-  function visit() {
-    if (onNavigate) {
-      setOpen(!open)
-      return
-    }
-    const shelf = document.getElementById('work-outcomes')
-    shelf?.focus({ preventScroll: true })
-    shelf?.scrollIntoView({
-      block: 'start',
-      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-    })
-  }
-  return (
-    <div className="outcome-preview">
-      <button
-        type="button"
-        onClick={visit}
-        aria-expanded={onNavigate ? open : undefined}
-        aria-controls={onNavigate ? undefined : 'work-outcomes'}
-      >
-        <span className="credit-stack" aria-hidden="true">
-          {items.slice(0, 3).map((item) => (
-            <Cover key={item.versionId} item={item} className="credit-mini" />
-          ))}
-        </span>
-        <span>{t('credits.seeOutcomes')}</span>
-        {onNavigate ? <ChevronDown aria-hidden="true" /> : <ArrowDownRight aria-hidden="true" />}
-      </button>
-      {open && onNavigate && <OutcomeTiles items={items} onNavigate={onNavigate} />}
-    </div>
-  )
-}
-
-export function OutcomeTiles({ items, onNavigate }: Credits) {
+export function OutcomeTiles({ items }: Credits) {
   return (
     <ul className="outcome-grid">
       {items.map((item) => (
@@ -131,12 +92,11 @@ export function OutcomeTiles({ items, onNavigate }: Credits) {
             params={{ workId: item.workId }}
             search={{ version: item.versionId }}
             state={(prev) => ({ ...prev, yajiRelated: true })}
-            onClick={onNavigate}
           >
             <h3>{item.title}</h3>
           </Link>
           <div className="tile-meta">
-            <Creator item={item} onNavigate={onNavigate} />
+            <Creator item={item} />
             <ArrowUpRight aria-hidden="true" className="ml-auto" />
           </div>
         </li>

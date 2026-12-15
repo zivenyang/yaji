@@ -174,8 +174,7 @@ type dependencySet struct {
 }
 
 type recipe struct {
-	Thanked      bool             `json:"thanked"`
-	Thanks       int              `json:"thanks"`
+	CanReuse     bool             `json:"canReuse"`
 	Picked       bool             `json:"picked"`
 	WorkID       string           `json:"workId"`
 	VersionID    string           `json:"versionId"`
@@ -236,25 +235,32 @@ func projectRelations(links []creation.Relation, targets map[string]catalogRow) 
 	return sources, deps
 }
 
-func (s *Server) creationRecipe(ctx context.Context, a *auth.Actor, w *model.Work, v *model.WorkVersion) (recipe, error) {
+func (s *Server) creationRecipe(ctx context.Context, w *model.Work, v *model.WorkVersion) (recipe, error) {
 	result := recipe{WorkID: w.ID, VersionID: v.ID, Examples: []relatedVersion{}}
-	sources, deps, err := s.resolveRelations(ctx, v)
+	targets, err := s.targets(ctx, v.Relations)
 	if err != nil {
 		return result, err
 	}
-	result.Sources = sources
-	result.Dependencies = deps
+	result.Sources, result.Dependencies = projectRelations(v.Relations, targets)
 	if !access.ExposeVersion(w, v) {
 		return result, nil
 	}
-	var viewer string
-	if a != nil {
-		viewer = a.ID()
-	}
-	if err := s.Store.QueryRow(ctx, `select count(*),count(*) filter(where user_id=$2)>0,exists(select 1 from gallery_picks where version_id=$1 and author_id=$3) from version_thanks where version_id=$1`, v.ID, viewer, w.OwnerID).Scan(&result.Thanks, &result.Thanked, &result.Picked); err != nil {
+	var authorActive bool
+	if err := s.Store.QueryRow(ctx, `select exists(select from gallery_picks where version_id=$1 and author_id=$2),
+		exists(select from users where id=$2 and status='active')`, v.ID, w.OwnerID).Scan(&result.Picked, &authorActive); err != nil {
 		return result, err
 	}
-	result.CanUse = v.Profile.Capability != nil && deps.MissingRequired == 0 && access.BytesPackage(access.Anonymous(), w, v).Allowed
+	result.CanUse = v.Profile.Capability != nil && result.Dependencies.MissingRequired == 0 && access.BytesPackage(access.Anonymous(), w, v).Allowed
+	if authorActive && w.ArchivedAt == nil {
+		result.CanReuse = result.CanUse
+		if !result.CanReuse {
+			linked, err := s.linkedMethods(ctx, v.Relations, targets)
+			if err != nil {
+				return result, err
+			}
+			result.CanReuse = len(linked) > 0
+		}
+	}
 	// Show at most one public example per work. Runtime dependencies do not earn
 	// attribution as finished results. The ordering is stable for equal dates.
 	rows, err := s.catalog(ctx, `and v.relations @> jsonb_build_array(jsonb_build_object('versionId',$1::text))
@@ -289,7 +295,7 @@ func (s *Server) handleRecipe(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	out, err := s.creationRecipe(r.Context(), s.actor(r), work, v)
+	out, err := s.creationRecipe(r.Context(), work, v)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return

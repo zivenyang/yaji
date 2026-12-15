@@ -15,7 +15,7 @@
 <button id="reset"><svg viewBox="0 0 24 24"><path d="M3 5v6h6M3 10a9 9 0 1 1 2 8"/></svg>复原</button><output>01 / 12</output></nav>
 </main>
 <script>
-const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
 const palettes=[['#f4e9cb','#072e35','#1d6971','#75a785','#ff5334','#fbac24','#fff4d3','#d73523'],['#203980','#071a46','#5289ac','#79beb7','#ffbf23','#ff7052','#fff4bd','#e77421'],['#f5bfb2','#421f43','#782c49','#b75d5c','#ed483e','#ef9227','#fff6df','#bc2244']];
 let color=0,edition=0,state=0;
 const random=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296};

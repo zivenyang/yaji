@@ -541,7 +541,7 @@ func (s *Server) handleMyWorks(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": cards, "pick": pick, "credits": impact.credits, "thanks": impact.Summary.Thanks, "impact": impact.Summary})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": cards, "pick": pick, "credits": impact.credits, "impact": impact.Summary})
 }
 
 func (s *Server) handleMyBookmarks(w http.ResponseWriter, r *http.Request) {

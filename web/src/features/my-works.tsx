@@ -155,7 +155,7 @@ function MyWorkCard({ work, onChanged }: { work: WorkCard; onChanged: () => void
     </Link>
     <div className="tile-meta"><span>{workTypeLabel(t, work.kind, work.docSubtype)} · {channelLabel(t, work)}</span></div>
     <Dialog>
-      <DialogTrigger asChild><button type="button" className="quick-view opacity-100!" aria-label={`${t('detail.action.more')} · ${work.title}`}><Ellipsis className="size-4" /></button></DialogTrigger>
+      <DialogTrigger asChild><button type="button" className="work-manage" aria-label={`${t('detail.action.more')} · ${work.title}`}><Ellipsis className="size-4" /></button></DialogTrigger>
       <DialogContent className="grid-cols-1 sm:max-w-sm">
         <DialogHeader><DialogTitle className="wrap-anywhere">{work.title}</DialogTitle><DialogDescription>{t(work.visibility === 'public' ? 'visibility.public' : 'visibility.private')}</DialogDescription></DialogHeader>
         {work.visibility === 'public' && work.latestVersion && <Button asChild variant="secondary"><Link to="/studio/impact" search={{ workId: work.id }}>{t('impact.workButton')}</Link></Button>}

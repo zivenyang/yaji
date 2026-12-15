@@ -147,13 +147,7 @@ func (s *Server) exhibition(ctx context.Context, user string, self bool) (creato
 		data.Curations = append(data.Curations, view)
 		connect(refs[c.VersionID], "selection")
 	}
-	var thanks int
-	if self || slices.Contains(profile.Displayed, "thanked") || slices.Contains(profile.Displayed, "thanks_100") {
-		if err := s.Store.QueryRow(ctx, `select count(*) from version_thanks where version_id=any($1) and user_id<>$2`, ownIDs, user).Scan(&thanks); err != nil {
-			return data, err
-		}
-	}
-	earned := earnedMilestones(len(published) > 0, thanks, len(creators), featured)
+	earned := earnedMilestones(len(published) > 0, len(creators), featured)
 	data.Displayed = []string{}
 	for _, id := range earned {
 		if slices.Contains(profile.Displayed, id) {
@@ -166,13 +160,13 @@ func (s *Server) exhibition(ctx context.Context, user string, self bool) (creato
 	return data, nil
 }
 
-func earnedMilestones(published bool, thanks, creators int, featured bool) []string {
+func earnedMilestones(published bool, creators int, featured bool) []string {
 	var ids []string
 	for _, m := range []struct {
 		id     string
 		earned bool
 	}{
-		{"published", published}, {"thanked", thanks > 0}, {"inspired", creators > 0}, {"featured", featured}, {"creators_10", creators >= 10}, {"thanks_100", thanks >= 100},
+		{"published", published}, {"inspired", creators > 0}, {"featured", featured}, {"creators_10", creators >= 10},
 	} {
 		if m.earned {
 			ids = append(ids, m.id)

@@ -485,10 +485,6 @@ class ApiClient {
     }))
   }
 
-  async forkVersion(workId: string, versionId: string): Promise<WorkCard> {
-    return unwrapWork(await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/fork`, { method: 'POST' }))
-  }
-
   async like(workId: string): Promise<LikeResult> {
     return mapLikeResult(await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/likes`, { method: 'POST' }))
   }
@@ -636,8 +632,8 @@ class ApiClient {
     return items.map(({ work, reason, sourceTitle }) => ({ work: mapWorkCard(work), reason, sourceTitle }))
   }
 
-  async galleryAction(workId: string, versionId: string, action: 'thanks' | 'pick', enabled: boolean) {
-    return this.request<{ enabled: boolean }>(`/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/${action}`, {
+  async setRepresentativeWork(workId: string, versionId: string, enabled: boolean) {
+    return this.request<{ enabled: boolean }>(`/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/pick`, {
       method: 'PUT', body: JSON.stringify({ enabled }),
     })
   }

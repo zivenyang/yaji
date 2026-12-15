@@ -8,7 +8,6 @@ import (
 
 	"yaji/internal/auth"
 	"yaji/internal/creation"
-	"yaji/internal/db"
 	"yaji/internal/httpx"
 	"yaji/internal/policy"
 )
@@ -16,8 +15,6 @@ import (
 const impactPageSize = 12
 
 type impactCounts struct {
-	Thanks   int `json:"thanks"`
-	Thankers int `json:"thankers"`
 	Creators int `json:"creators"`
 	Works    int `json:"works"`
 }
@@ -32,12 +29,11 @@ func (row *catalogRow) impactVersion() impactVersion {
 }
 
 type impactEvent struct {
-	Day       string         `json:"day"`
-	Kind      string         `json:"kind"`
-	Source    impactVersion  `json:"source"`
-	Result    *impactVersion `json:"result,omitempty"`
-	CreatorID string         `json:"creatorId,omitempty"`
-	Thanks    int            `json:"thanks,omitempty"`
+	Day       string        `json:"day"`
+	Kind      string        `json:"kind"`
+	Source    impactVersion `json:"source"`
+	Result    impactVersion `json:"result"`
+	CreatorID string        `json:"creatorId"`
 }
 
 type impactSource struct {
@@ -86,15 +82,14 @@ func impactCredits(sources map[string]catalogRow, results []catalogRow, start ti
 			authors[row.Owner] = true
 			works[row.WorkID] = true
 			result := row.impactVersion()
-			items = append(items, impactEvent{Day: analyticsDayString(*row.PublishedAt), Kind: link.Kind, Source: source.impactVersion(), Result: &result, CreatorID: row.Owner})
+			items = append(items, impactEvent{Day: analyticsDayString(*row.PublishedAt), Kind: link.Kind, Source: source.impactVersion(), Result: result, CreatorID: row.Owner})
 		}
 	}
 	return items, len(authors), len(works)
 }
 
 // Both ends of an attribution must pass the same public version checks as
-// the gallery. Aggregate appreciation inside PostgreSQL. Only creators of published
-// results have a public profile link. Never return the IDs of people thanking.
+// the gallery. Only public credits appear in the creator timeline.
 func (s *Server) creatorImpact(ctx context.Context, owner, workID, period string, page int) (impactReport, error) {
 	report := impactReport{Range: period, Page: page, Items: []impactEvent{}, credits: []impactEvent{}}
 	var start time.Time
@@ -142,26 +137,6 @@ func (s *Server) creatorImpact(ctx context.Context, owner, workID, period string
 	}
 	events, creators, works := impactCredits(sources, results, start)
 	report.Summary.Creators, report.Summary.Works = creators, works
-	rows, err := db.All[struct {
-		VersionID string `db:"version_id"`
-		Day       string `db:"day"`
-		Thanks    int    `db:"thanks"`
-		Thankers  int    `db:"thankers"`
-	}](ctx, s.Store, `select coalesce(version_id,'') as version_id,coalesce(to_char(created_at at time zone 'UTC','YYYY-MM-DD'),'') as day,
-        count(*) as thanks, count(distinct user_id) as thankers
-        from version_thanks where version_id=any($1::text[]) and user_id<>$2 and created_at >= $3
-        group by grouping sets ((),(version_id,to_char(created_at at time zone 'UTC','YYYY-MM-DD')))`, ids, owner, start)
-	if err != nil {
-		return report, err
-	}
-	for _, r := range rows {
-		if r.VersionID == "" {
-			report.Summary.Thankers, report.Summary.Thanks = r.Thankers, r.Thanks
-			continue
-		}
-		source := sources[r.VersionID]
-		events = append(events, impactEvent{Day: r.Day, Kind: "thanks", Source: source.impactVersion(), Thanks: r.Thanks})
-	}
 	report.setEvents(events)
 	return report, nil
 }
@@ -172,9 +147,6 @@ func (report *impactReport) setEvents(events []impactEvent) {
 		if a.Day != b.Day {
 			return a.Day > b.Day
 		}
-		if (a.Result != nil) != (b.Result != nil) {
-			return a.Result != nil
-		}
 		if a.Source.VersionID != b.Source.VersionID {
 			return a.Source.VersionID < b.Source.VersionID
 		}
@@ -183,7 +155,7 @@ func (report *impactReport) setEvents(events []impactEvent) {
 	// Keep the short studio preview independent of timeline pagination.
 	shown := map[string]bool{}
 	for _, event := range events {
-		if event.Result == nil || shown[event.Result.WorkID] {
+		if shown[event.Result.WorkID] {
 			continue
 		}
 		report.credits = append(report.credits, event)

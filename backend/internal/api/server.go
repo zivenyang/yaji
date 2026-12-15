@@ -136,8 +136,7 @@ func (s *Server) routes() {
 
 	// 作品、版本、发现
 	m.HandleFunc("GET /api/gallery", s.handleGallery)
-	m.HandleFunc("PUT /api/works/{workId}/versions/{versionId}/pick", s.handleGalleryAction)
-	m.HandleFunc("PUT /api/works/{workId}/versions/{versionId}/thanks", s.handleGalleryAction)
+	m.HandleFunc("PUT /api/works/{workId}/versions/{versionId}/pick", s.handleGalleryPick)
 	m.HandleFunc("GET /api/works", s.handleListWorks)
 	m.HandleFunc("POST /api/works", s.handleCreateWork)
 	m.HandleFunc("GET /api/works/{workId}", s.handleGetWork)

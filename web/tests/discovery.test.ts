@@ -86,7 +86,7 @@ test('exploration-only, private and archived picks never switch a public feed to
   assert.deepEqual(discoverySections(page, picks), discoverySections(page))
 })
 
-test('continuous browsing has fixed boundaries and skips unreadable or non-previewable items', () => {
+test('continuous browsing has fixed boundaries and skips unreadable or unpinned items', () => {
   const hidden = entry(5)
   hidden.bookmark = { readable: false } as FeedItem['bookmark']
   const items = [
@@ -100,10 +100,6 @@ test('continuous browsing has fixed boundaries and skips unreadable or non-previ
   ]
   const list = sequenceWorks(items)
   assert.deepEqual(list, [lead.work, sample.work, more.work])
-  assert.deepEqual(
-    sequenceWorks(items, (w) => w.kind === 'site'),
-    [lead.work, more.work],
-  )
   assert.deepEqual(workPosition(list, sample.work.id), { index: 1, total: 3, previous: lead.work, next: more.work })
   assert.equal(workPosition(list, lead.work.id)?.previous, undefined)
   assert.equal(workPosition(list, more.work.id)?.next, undefined)

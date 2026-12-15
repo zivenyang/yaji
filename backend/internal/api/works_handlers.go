@@ -2019,7 +2019,7 @@ func (s *Server) handleForkVersion(w http.ResponseWriter, r *http.Request) {
 	if !s.requireReadableWork(w, r, actor, work) || !s.requireReadableVersion(w, r, actor, work, version) {
 		return
 	}
-	if work.Visibility != "public" || !work.AllowFork {
+	if !access.AllowsFork(work) {
 		httpx.WriteError(w, r, httpx.Err(http.StatusNotFound, "not_found", "作品不存在"))
 		return
 	}

@@ -10,16 +10,14 @@
 .hero-caption h2,.hero-caption p {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .hero-caption h2 a::after {content:'';position:absolute;inset:0}
 .hero-caption p {color:#ffffffe0;font-size:clamp(.95rem,1.2vw,1.24rem);line-height:1.55;max-width:30rem;overflow-wrap:anywhere}
-.hero-byline,.hero-actions,.hero-open,.hero-reuse,.hero-choices {display:flex;align-items:center;gap:.62rem}
+.hero-byline,.hero-actions,.hero-open,.hero-choices {display:flex;align-items:center;gap:.62rem}
 .hero-byline {position:relative;z-index:1;font-size:.94rem;font-weight:540;max-width:100%;overflow-wrap:anywhere}
 .hero-byline span {display:grid;place-items:center;flex:none;background:#d3e6db;color:#193731;width:1.85rem;height:1.85rem;border-radius:50%}
 .hero-byline:hover {text-decoration:underline}
 .hero-actions {margin-top:.75rem;position:relative;gap:.8rem}
-.hero-actions .hero-open,.hero-actions .hero-reuse {justify-content:center;gap:.5rem;height:2.7rem;border-radius:99px;font-size:.91rem;font-weight:610;padding-inline:1.45rem;cursor:pointer}
+.hero-actions .hero-open {justify-content:center;gap:.5rem;height:2.7rem;border-radius:99px;font-size:.91rem;font-weight:610;padding-inline:1.45rem;cursor:pointer}
 .hero-open {background:#fff;color:#101514}
 .hero-open:hover {background:#e4efe9}
-.hero-actions .hero-reuse {color:white;border:1px solid #ffffff52;background:#11182040;backdrop-filter:blur(12px)}
-.hero-actions .hero-reuse:hover {background:#11182088}
 .hero-choices {position:absolute;bottom:1.25rem;left:var(--art-pad);gap:.15rem;border-radius:3rem;background:#0814168c;backdrop-filter:blur(18px);padding:.1rem .22rem;color:white}
 .hero-choices button {display:grid;place-items:center;width:2.15rem;height:2.15rem;cursor:pointer;border-radius:2rem}
 .hero-choices button:not(.hero-stop):hover {background:#ffffff28}
@@ -57,7 +55,7 @@
   .hero-caption {gap:.74rem}
   .hero-sample .creation-page {padding:1rem 1.25rem}
   .hero-sample .creation-page p:last-child {font-size:.84rem}
-  .hero-actions .hero-open,.hero-actions .hero-reuse {font-size:.83rem;padding-inline:1.1rem;height:2.4rem}
+  .hero-actions .hero-open {font-size:.83rem;padding-inline:1.1rem;height:2.4rem}
   .discovery-bar,.discovery-modes,.theme-strip {gap:1rem}
   .theme-strip {padding-left:1rem}
 }
@@ -72,7 +70,7 @@
   .hero-caption p,.hero-byline {font-size:.875rem}
   .hero-byline span {width:1.55rem;height:1.55rem;font-size:.82rem}
   .hero-actions {margin-top:.4rem;gap:.62rem}
-  .hero-actions .hero-open,.hero-actions .hero-reuse {height:2.24rem;font-size:.8rem;padding-inline:1rem}
+  .hero-actions .hero-open {height:2.24rem;font-size:.8rem;padding-inline:1rem}
   .spotlight .hero-work+.hero-choices {right:.7rem;top:.7rem;bottom:auto;left:auto}
   .hero-choices .hero-stop {width:1.12rem}
   .hero-choices button {height:1.96rem;width:1.96rem}
@@ -95,7 +93,7 @@
 }
 @media (max-width:23rem){
   .spotlight {--art-pad:1.05rem}
-  .hero-actions .hero-open,.hero-actions .hero-reuse {padding-inline:.82rem}
+  .hero-actions .hero-open {padding-inline:.82rem}
   .hero-caption h2 {font-size:1.78rem}
   .hero-work[data-sample=true] h2 {font-size:1.12rem;right:10.4rem;top:1.06rem}
   .hero-choices .hero-stop {width:.94rem}

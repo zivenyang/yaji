@@ -1,14 +1,14 @@
-import { WorkSequence } from './work-sequence'
+import { SourceCredits } from './work-credits'
+import { CurationEditor } from './curate'
 import { WorkAuthor, WorkDiscussion } from './work-social'
 import { ShareCard } from './share-card'
-import { CreationPanel, useRecipe } from './creation'
+import { ReuseAction, useRecipe } from './creation'
 import { RelatedWorks } from './related-works'
-import { getRouteApi, Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { ChevronDown, Bookmark, Copy, Ellipsis, Flag, GitFork, Heart, Maximize2, Share2, Terminal } from 'lucide-react'
-import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { getRouteApi, Link, useRouter } from '@tanstack/react-router'
+import { ChevronRight, Bookmark, Copy, Ellipsis, Flag, Pin, Heart, Maximize2, Share2, Activity, ExternalLink, BookHeart, ArrowLeft } from 'lucide-react'
+import { lazy, Suspense, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ActionStatus, ErrorBlock, LoadingBlock } from '@/components/async-state'
 import { NoResults, Note } from '@/components/review-ui'
-import { WorkTagBadges } from '@/components/work-tags'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -17,38 +17,33 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Separator } from '@/components/ui/separator'
 import { Textarea } from '@/components/ui/textarea'
 import { api, ApiError } from '@/lib/api'
 import { localizeApiErrorMessage } from '@/lib/api-errors'
-import { canForkVersion, canViewWorkInstalls, hasPrereleaseAhead, selectFixedVersion, workVersionChannel } from '@/lib/api-mapping'
-import { shouldOfferEmptyVersionBookmark, shouldOfferReport, showsIssuesEntry } from '@/lib/work-actions'
+import { hasPrereleaseAhead, selectFixedVersion, workVersionChannel } from '@/lib/api-mapping'
+import { shouldOfferEmptyVersionBookmark, workActions, showsIssuesEntry } from '@/lib/work-actions'
 import type { VersionSummary, VersionView, WorkCard } from '@/lib/api-types'
 import { useAuth } from '@/lib/auth'
 import { consumeViewReferrerSource } from '@/lib/view-source'
-import type { Translate } from '@/lib/i18n'
 import { useI18n } from '@/lib/i18n-context'
 import {
-  appealStatusText, copyrightSummary, formatCheckText, licenseSourceText, licenseSummary, moderationCategoryText,
+  appealStatusText, formatCheckText, moderationCategoryText, versionOptionLabel,
   versionStatusText, workTypeLabel,
 } from '@/lib/labels'
-import { fixedPackageRef, normalizeSemver } from '@/lib/package-ref'
-import { handoffActionLabel, handoffActionText, handoffKind, promptFileForVersion, type HandoffHarness } from '@/lib/handoff'
+import { normalizeSemver } from '@/lib/package-ref'
+import { handoffActionText, handoffKind, type HandoffHarness } from '@/lib/handoff'
 import { useAction, useApiQuery } from '@/lib/use-api'
-import { canOpenImmersivePreview, mainDocumentPath } from '@/lib/version-file'
-import { cn } from '@/lib/utils'
+import { canOpenImmersivePreview } from '@/lib/version-file'
 import { WorkCover } from '@/components/work-cover'
-import { ImmersivePreviewAction } from './preview-sample'
 import { PreviewStage } from './preview-stage'
 import { experienceSearch } from '@/lib/experience'
-import { VersionEvidence } from './version-evidence'
-import { PackageDownloadButton, WorkFiles } from './work-files'
+import { WorkFiles } from './work-files'
 import { ReportDialog } from './report-dialog'
 
-const sectionLayout = 'min-w-0 scroll-mt-[calc(var(--yaji-header-height)+1rem)] outline-none'
+const WorkInfo = lazy(() => import('./work-info'))
 const workRoute = getRouteApi('/works/$workId')
 
-type Overlay = 'install' | 'share' | 'copy' | 'fork' | 'report'
+type Overlay = 'install' | 'share' | 'report' | 'info' | 'preflight'
 
 export function WorkRoute() {
   const { workId } = workRoute.useParams()
@@ -67,9 +62,14 @@ function WorkPage({ workId, requested, onVersion }: { workId: string; requested?
     if (requested !== undefined && requested.trim() === '') throw new ApiError(400, 'invalid_version_query', t('detail.invalidVersionQuery'))
     return api.getWork(workId, requested || undefined, { trackView: true, referrerSource: viewSource, signal })
   })
-  const versionsQuery = useApiQuery(['work-versions', workId, user?.id ?? 'guest'], signal => api.listWorkVersions(workId, signal))
   const view = query.data
   const selected = view ? selectFixedVersion(view, requested) : null
+  const [inspect, setInspect] = useState(false)
+  // A visit only needs the pinned work. Unavailable versions need the list to recover.
+  const needVersions = inspect || (!!view && (view.work.state === 'taken_down' || selected?.version?.status !== 'published'))
+  const versionsQuery = useApiQuery(['work-versions', workId, user?.id, needVersions], async (signal) =>
+    needVersions ? (await api.listWorkVersions(workId, signal)).items : [],
+  )
 
   if (query.loading) return <div className="grid gap-4"><LoadingBlock label={t('detail.loading')} /></div>
   if (query.error) {
@@ -98,7 +98,7 @@ function WorkPage({ workId, requested, onVersion }: { workId: string; requested?
   if (!view || !selected) return <div className="grid gap-4"><LoadingBlock /></div>
 
   const work = view.work
-  const versions = versionsQuery.data?.items ?? []
+  const versions = versionsQuery.data ?? []
   if (!selected.version) {
     return <div className="grid min-w-0 gap-5">
       <WorkHeader work={work} versions={versions} defaultVersionId={work.defaultVersionId} latestVersionId={work.latestVersion?.id ?? null} selectedVersionId={null} onVersion={onVersion} />
@@ -127,18 +127,27 @@ function WorkPage({ workId, requested, onVersion }: { workId: string; requested?
   const mergedVersions = versions.length
     ? (versions.some(item => item.id === version.id) ? versions : [currentSummary, ...versions])
     : [currentSummary]
-  const workMeta = work.tags.length || work.forkedFrom
-    ? <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-muted-foreground">
-        <WorkTagBadges tags={work.tags} compact />
-        {work.forkedFrom ? <span className="min-w-0 wrap-anywhere">{t('detail.forkedFrom', { author: work.forkedFrom.author, title: work.forkedFrom.title, version: work.forkedFrom.versionId })}</span> : null}
-      </div>
-    : null
-
   if (work.state !== 'taken_down' && version.status === 'published') {
-    return <>
-      {versionsQuery.error && <p role="status" className="mb-2 text-xs text-muted-foreground">{t('detail.versionsLoadFailed', { message: localizeApiErrorMessage(versionsQuery.error, language) })}</p>}
-      <PublishedWork work={work} version={version} versions={mergedVersions} meta={workMeta} onWorkUpdate={patch => query.setData(current => current ? { ...current, work: { ...current.work, ...patch } } : current)} onVersionSelect={onVersion} />
-    </>
+    return (
+      <PublishedWork
+        work={work}
+        version={version}
+        versions={mergedVersions}
+        loadVersions={() => {
+          if (versionsQuery.error) versionsQuery.reload()
+          setInspect(true)
+        }}
+        versionStatus={
+          versionsQuery.error ? (
+            <ErrorBlock error={versionsQuery.error} onRetry={versionsQuery.reload} />
+          ) : versionsQuery.loading ? (
+            <LoadingBlock />
+          ) : null
+        }
+        onWorkUpdate={(patch) => query.setData((current) => ({ ...current, work: { ...current.work, ...patch } }))}
+        onVersionSelect={onVersion}
+      />
+    )
   }
 
   return <div className="grid min-w-0 gap-5">
@@ -203,14 +212,6 @@ function WorkHeader({ work, versions, defaultVersionId, latestVersionId, selecte
       </div>
     </div>
   </header>
-}
-
-function versionOptionLabel(t: Translate, version: VersionSummary, defaultVersionId: string | null, latestVersionId: string | null): string {
-  const badges = [versionStatusText(t, version.status)]
-  if (version.prerelease) badges.push(t('detail.versionBadge.prerelease'))
-  if (version.id === defaultVersionId) badges.push(t('detail.defaultVersionBadge'))
-  else if (version.id === latestVersionId) badges.push(t('detail.versionBadge.latest'))
-  return `${version.semver} · ${badges.join(' · ')}`
 }
 
 function VersionListCard({ work, versions, onSelect }: { work: WorkCard; versions: VersionSummary[]; onSelect: (id: string) => void }) {
@@ -299,269 +300,341 @@ function TakenDownFiles({ work, version, versions = [], onVersionSelect }: {
   </div>
 }
 
-function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionSelect }: {
+function PublishedWork({
+  work,
+  version,
+  versions,
+  onWorkUpdate,
+  onVersionSelect,
+  loadVersions,
+  versionStatus,
+}: {
   work: WorkCard
   version: VersionView
   versions: VersionSummary[]
-  meta?: ReactNode
+  loadVersions: () => void
+  versionStatus: ReactNode
   onWorkUpdate: (patch: Partial<WorkCard>) => void
   onVersionSelect: (versionId: string) => void
 }) {
   const { user, openLogin } = useAuth()
-  const { t, language } = useI18n()
-  const navigate = useNavigate()
+  const { t } = useI18n()
   const router = useRouter()
   const action = useAction()
   const [overlay, setOverlay] = useState<Overlay | null>(null)
-  const [preflightOpen, setPreflightOpen] = useState(false)
-  const [forkPending, setForkPending] = useState(false)
-  const [forkError, setForkError] = useState<string | null>(null)
-  const [message, setMessage] = useState('')
-  const forkable = canForkVersion(work, version, user)
-  const forkVisible = work.visibility === 'public' && work.allowFork && version.status === 'published' && (!user || work.capabilities.canFork)
-  const promptFile = promptFileForVersion(version)
-  const handoff = handoffKind(work) !== null
   const recipe = useRecipe(work.id, version.id)
   const { example: selectedExample, version: currentVersion, part } = workRoute.useSearch()
-  const [selectedFile, setSelectedFile] = useState(() => currentVersion === version.id && part ? version.files[part - 1]?.path ?? '' : '')
+  const [selectedFile, setSelectedFile] = useState(() =>
+    currentVersion === version.id && part ? (version.files[part - 1]?.path ?? '') : '',
+  )
   const changeExample = workRoute.useNavigate()
   const example = version.showcase?.examples?.length ? version.showcase : null
   const exampleIndex = selectedExample && example?.examples?.[selectedExample - 1] ? selectedExample - 1 : 0
   function setExampleIndex(index: number) {
-    void changeExample({ search: { version: currentVersion, example: index ? index + 1 : undefined }, replace: true, state: prev => prev, resetScroll: false })
+    void changeExample({
+      search: { version: currentVersion, example: index ? index + 1 : undefined },
+      replace: true,
+      state: (prev) => prev,
+      resetScroll: false,
+    })
   }
-  const link = router.buildLocation({ to: '/works/$workId', params: { workId: work.id }, search: experienceSearch(version, selectedFile, exampleIndex + 1) }).href
+  const link = router.buildLocation({
+    to: '/works/$workId',
+    params: { workId: work.id },
+    search: experienceSearch(version, selectedFile, exampleIndex + 1),
+  }).href
   const fixedLink = new URL(link, window.location.origin).href
-  const primary = handoff ? handoffActionLabel(t, work) : promptFile ? t('detail.action.copyPrompt') : undefined
-  const PrimaryIcon = handoff ? Terminal : Copy
-  const collection = work.kind === 'doc' && work.docSubtype === 'collection'
-  const bundle = work.kind === 'bundle'
-  // §6.4/§8：关闭公开安装量后仅 owner/admin 看到真实值；浏览量是公开聚合值。
-  const installsVisible = canViewWorkInstalls(work, user)
-  const installsText = installsVisible && work.stats.installs !== null ? t('detail.stats.installs', { count: work.stats.installs }) : null
-  const viewsText = work.stats.views !== null ? t('detail.stats.views', { count: work.stats.views }) : null
-  const statsText = [installsText, viewsText].filter(Boolean).join(' · ')
-
+  const actions = workActions(work, version, recipe.data, user?.id, selectedFile, exampleIndex)
   function authenticated(run: () => void) {
     if (user) run()
     else openLogin()
   }
 
   async function like() {
-    authenticated(() => { void action.run(async () => {
-      const result = await api.like(work.id)
-      onWorkUpdate({ liked: result.liked, likes: result.count })
-      return result
-    }, result => result.liked ? t('detail.like.added', { count: result.count }) : t('detail.like.removed', { count: result.count })) })
+    authenticated(() => {
+      void action.run(
+        async () => {
+          const result = await api.like(work.id)
+          onWorkUpdate({ liked: result.liked, likes: result.count })
+          return result
+        },
+        (result) =>
+          result.liked ? t('detail.like.added', { count: result.count }) : t('detail.like.removed', { count: result.count }),
+      )
+    })
   }
 
   async function bookmark() {
-    authenticated(() => { void action.run(async () => {
-      if (work.bookmarked) {
-        await api.unbookmark(work.id)
-        onWorkUpdate({ bookmarked: false })
-        return false
-      }
-      await api.bookmark(work.id)
-      onWorkUpdate({ bookmarked: true })
-      return true
-    }, result => result ? t('detail.bookmark.added') : t('detail.bookmark.removed')) })
+    authenticated(() => {
+      void action.run(
+        async () => {
+          if (work.bookmarked) {
+            await api.unbookmark(work.id)
+            onWorkUpdate({ bookmarked: false })
+            return false
+          }
+          await api.bookmark(work.id)
+          onWorkUpdate({ bookmarked: true })
+          return true
+        },
+        (result) => (result ? t('detail.bookmark.added') : t('detail.bookmark.removed')),
+      )
+    })
   }
 
-  async function fork() {
-    if (!user) { openLogin(); return }
-    setForkPending(true)
-    setForkError(null)
-    try {
-      const forked = await api.forkVersion(work.id, version.id)
-      setOverlay(null)
-      void navigate({ to: '/works/$workId', params: { workId: forked.id } })
-    } catch (cause) {
-      setForkError(localizeApiErrorMessage(cause, language) || t('detail.fork.failed'))
-    } finally {
-      setForkPending(false)
+  async function toggleRepresentative() {
+    if (!actions.representative || !recipe.data) return
+    const enabled = !recipe.data.picked
+    const result = await action.run(
+      () => api.setRepresentativeWork(work.id, version.id, enabled),
+      t(enabled ? 'gallery.pinned' : 'gallery.unpinned'),
+    )
+    if (result) {
+      recipe.setData((current) => ({ ...current, picked: result.enabled }))
     }
   }
-
-  async function copyPrompt() {
-    if (!promptFile) return
-    try {
-      const text = promptFile.text ?? await api.getFile(work.id, version.id, promptFile.path)
-      try {
-        await navigator.clipboard.writeText(text)
-        setMessage(t('detail.copy.success'))
-      } catch {
-        setOverlay('copy')
-      }
-    } catch (cause) {
-      setMessage(localizeApiErrorMessage(cause, language) || t('detail.copy.failed'))
-    }
-  }
-
-  function usePrimary() {
-    if (version.prerelease) { setPreflightOpen(true); return }
-    if (handoff) { setOverlay('install'); return }
-    if (promptFile) void copyPrompt()
-  }
-
-  function confirmPreflight() {
-    setPreflightOpen(false)
-    if (handoff) setOverlay('install')
-    else if (promptFile) void copyPrompt()
-    else setMessage(t('detail.preflight.confirm'))
-  }
-
-  const primaryLabel = primary && version.prerelease ? t('detail.installPrerelease', { version: version.semver }) : primary
   const stage = useRef<HTMLElement>(null)
   const web = version.preview?.kind === 'web' && canOpenImmersivePreview(version)
-  const selectable = versions.filter(item => item.status === 'published')
-  const canReport = shouldOfferReport(work)
-  const canDownload = work.packageName && (work.allowDownload || work.capabilities.canEdit)
-  const [infoOpen, setInfoOpen] = useState(false)
-  const renderPrimary = (className: string) => web && !bundle
-    ? <ImmersivePreviewAction work={work} version={version} className={className} />
-    : primaryLabel ? <Button type="button" className={className} onClick={usePrimary}><PrimaryIcon data-icon="inline-start" aria-hidden="true" />{primaryLabel}</Button> : null
-
-  return <>
-    <div className="work-layout">
-      <div aria-hidden="true" className="work-halo"><WorkCover work={work} eager /></div>
-      <div className="stage-area">
-        <section ref={stage} id="work-preview" tabIndex={-1} aria-label={t('detail.preview.title')} className={cn('work-stage', web && 'web-stage')}>
-          <PreviewStage work={work} version={version} selectedFile={selectedFile} onFile={setSelectedFile} exampleIndex={exampleIndex} onExample={setExampleIndex} />
+  const intro = version.showcase?.headline || work.summary
+  const canManage = user?.id === work.owner.id && work.visibility === 'public'
+  const more = canManage || actions.report || web || document.fullscreenEnabled
+  const close = () => setOverlay(null)
+  return (
+    <>
+      <div className="work-layout">
+        {work.state === 'archived' && <Note title={t('detail.archivedBadge')}>{t('detail.archivedNote')}</Note>}
+        {version.prerelease && (
+          <Note title={t('common.prerelease')}>{t('detail.prereleaseWarning', { version: version.semver })}</Note>
+        )}
+        <section ref={stage} id="work-preview" tabIndex={-1} aria-label={t('detail.preview.title')} className="work-stage">
+          <PreviewStage
+            work={work}
+            version={version}
+            selectedFile={selectedFile}
+            onFile={setSelectedFile}
+            exampleIndex={exampleIndex}
+            onExample={setExampleIndex}
+          />
         </section>
         <div className="stage-footer">
-          <div className="min-w-0">
-            <h1 className="mb-3 text-2xl font-bold tracking-tight wrap-anywhere">{work.title}</h1>
+          <div className="work-identity">
+            <h1>{work.title}</h1>
             <WorkAuthor work={work} />
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <WorkSequence id={work.id} />
-            <div className="stage-actions" aria-label={t('detail.action.aria')} role="group">
-              <Button type="button" variant="secondary" title={t('detail.action.like')} aria-label={t(work.liked ? 'detail.action.liked' : 'detail.action.like')} aria-pressed={work.liked} disabled={action.pending} onClick={like}><Heart className={work.liked ? 'fill-current text-rose-400' : ''} aria-hidden="true" />{work.likes || null}</Button>
-              <Button type="button" variant="secondary" title={t('detail.action.bookmark')} aria-label={t(work.bookmarked ? 'detail.action.unbookmarkAria' : 'detail.action.bookmarkAria')} aria-pressed={work.bookmarked} disabled={action.pending} onClick={bookmark}><Bookmark className={work.bookmarked ? 'fill-current' : ''} aria-hidden="true" /></Button>
-              {work.visibility === 'public' && <Button type="button" variant="secondary" aria-label={t('detail.action.share')} title={t('detail.action.share')} onClick={() => setOverlay('share')}><Share2 aria-hidden="true" /></Button>}
-              {document.fullscreenEnabled && <Button type="button" variant="secondary" aria-label={t('preview.modal.fullscreen')} title={t('preview.modal.fullscreen')} onClick={() => void stage.current?.requestFullscreen().catch(() => setMessage(t('common.retry')))}><Maximize2 aria-hidden="true" /></Button>}
-              {(forkVisible || canReport) && <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="secondary" aria-label={t('detail.action.more')}><Ellipsis aria-hidden="true" /></Button></DropdownMenuTrigger>
-                <DropdownMenuContent align="end"><DropdownMenuGroup>
-                  {forkVisible && <DropdownMenuItem onSelect={() => authenticated(() => { if (forkable) { setOverlay('fork'); setForkError(null) } })}><GitFork aria-hidden="true" />{t('detail.action.fork')}</DropdownMenuItem>}
-                  {canReport && <DropdownMenuItem onSelect={() => authenticated(() => setOverlay('report'))}><Flag aria-hidden="true" />{t('detail.action.report')}</DropdownMenuItem>}
-                </DropdownMenuGroup></DropdownMenuContent>
-              </DropdownMenu>}
-            </div>
+          <div className="stage-actions" aria-label={t('detail.action.aria')} role="group">
+            {actions.like && (
+              <Button
+                type="button"
+                size="icon"
+                variant="secondary"
+                title={t(work.liked ? 'detail.action.liked' : 'detail.action.like')}
+                aria-label={t(work.liked ? 'detail.action.liked' : 'detail.action.like')}
+                aria-pressed={work.liked}
+                disabled={action.pending}
+                onClick={like}
+              >
+                <Heart className={work.liked ? 'fill-current text-rose-400' : ''} aria-hidden="true" />
+                {work.likes > 0 && <span>{work.likes}</span>}
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="icon"
+              variant="secondary"
+              title={t('detail.action.bookmark')}
+              aria-label={t(work.bookmarked ? 'detail.action.unbookmarkAria' : 'detail.action.bookmarkAria')}
+              aria-pressed={work.bookmarked}
+              disabled={action.pending}
+              onClick={bookmark}
+            >
+              <Bookmark className={work.bookmarked ? 'fill-current' : ''} aria-hidden="true" />
+            </Button>
+            {actions.share && (
+              <Button
+                type="button"
+                size="icon"
+                variant="secondary"
+                aria-label={t('detail.action.share')}
+                title={t('detail.action.share')}
+                onClick={() => setOverlay('share')}
+              >
+                <Share2 aria-hidden="true" />
+              </Button>
+            )}
+            {actions.reuse && <ReuseAction target={actions.reuse} />}
           </div>
         </div>
-        <ActionStatus message={message || action.message} error={action.error} />
-      </div>
-      <aside className="work-rail" aria-label={t('exhibit.about')}>
-        <div className="grid min-w-0 gap-3">
-          <header className="flex flex-wrap items-center justify-between gap-1">
-            <h2 className="text-lg font-semibold">{t('exhibit.about')}</h2>
-            <Select value={version.id} onValueChange={onVersionSelect}>
-              <SelectTrigger size="sm" className="max-w-full rounded-full border-none bg-secondary text-xs" aria-label={t('detail.versionSelectLabel')}><SelectValue>v{normalizeSemver(version.semver)}</SelectValue></SelectTrigger>
-              <SelectContent position="popper" align="end"><SelectGroup>{selectable.map(item => <SelectItem key={item.id} value={item.id}>{versionOptionLabel(t, item, work.defaultVersionId, work.latestVersion?.id ?? null)}</SelectItem>)}</SelectGroup></SelectContent>
-            </Select>
-          </header>
-          {work.visibility === 'private' && <span className="text-xs text-muted-foreground">{t('detail.action.privateNoShare')}</span>}
-          {work.state === 'archived' && <Note title={t('detail.archivedBadge')}>{t('detail.archivedNote')}</Note>}
-          {version.prerelease && <Note title={t('common.prerelease')}>{t('detail.prereleaseWarning', { version: version.semver })}</Note>}
-          {version.showcase?.headline && <h3 className="text-[15px] font-medium wrap-anywhere">{version.showcase.headline}</h3>}
-          {work.summary && <p className="text-sm leading-6 text-muted-foreground wrap-anywhere">{work.summary}</p>}
-          {meta}
+        <ActionStatus message={action.message} error={action.error} />
+        <div className="work-about">
+          <p>{intro}</p>
+          <div className="work-tools">
+            <button
+              className="info-link"
+              type="button"
+              onClick={() => {
+                loadVersions()
+                setOverlay('info')
+              }}
+            >
+              {t('exhibit.technical')}
+              <ChevronRight aria-hidden="true" />
+            </button>
+            {more && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button type="button" variant="ghost" size="icon" aria-label={t('detail.action.more')}>
+                    <Ellipsis aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuGroup>
+                    {document.fullscreenEnabled && (
+                      <DropdownMenuItem
+                        onSelect={() => void stage.current?.requestFullscreen().catch(() => action.setMessage(t('common.retry')))}
+                      >
+                        <Maximize2 />
+                        {t('view.fullscreen')}
+                      </DropdownMenuItem>
+                    )}
+                    {web && (
+                      <DropdownMenuItem asChild>
+                        <Link
+                          to="/preview/$workId"
+                          params={{ workId: work.id }}
+                          search={{ version: version.id }}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <ExternalLink />
+                          {t('preview.openNewWindow')}
+                        </Link>
+                      </DropdownMenuItem>
+                    )}
+                    {actions.representative && (
+                      <DropdownMenuItem disabled={action.pending} onSelect={() => void toggleRepresentative()}>
+                        <Pin />
+                        {t(recipe.data?.picked ? 'gallery.unpin' : 'gallery.pin')}
+                      </DropdownMenuItem>
+                    )}
+                    {canManage && (
+                      <DropdownMenuItem asChild>
+                        <Link to="/studio/impact" search={{ workId: work.id }}>
+                          <Activity />
+                          {t('impact.title')}
+                        </Link>
+                      </DropdownMenuItem>
+                    )}
+                    {actions.report && (
+                      <DropdownMenuItem
+                        onSelect={() =>
+                          authenticated(() => {
+                            loadVersions()
+                            setOverlay('report')
+                          })
+                        }
+                      >
+                        <Flag />
+                        {t('detail.action.report')}
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </div>
         </div>
-        <CreationPanel key={version.id} recipe={recipe} work={work} version={version} selectedFile={selectedFile} exampleNumber={example && !selectedFile ? exampleIndex + 1 : undefined} />
+        {recipe.error && (
+          <button className="text-left text-xs text-muted-foreground hover:underline" onClick={recipe.reload}>
+            {t('creation.methodError')} · {t('common.retry')}
+          </button>
+        )}
+        {recipe.data && <SourceCredits items={recipe.data.sources} />}
         {showsIssuesEntry(work) && <WorkDiscussion work={work} />}
-        <button className="info-link" type="button" onClick={() => setInfoOpen(true)}>{t('exhibit.technical')}<ChevronDown aria-hidden="true" className="size-4 -rotate-90" /></button>
-        <div className="flex min-w-0 flex-wrap gap-2">
-          {renderPrimary('flex-1 rounded-full bg-secondary text-secondary-foreground hover:bg-muted')}
-          {canDownload && <PackageDownloadButton work={work} version={version} iconOnly={web || !!primaryLabel} className="rounded-full" />}
-        </div>
-      </aside>
-    </div>
-    {work.visibility === 'public' && work.state === 'active' && <RelatedWorks key={version.id} versionId={version.id} recipe={recipe.data} />}
-    <Dialog open={infoOpen} onOpenChange={setInfoOpen}>
-      <DialogContent className="max-h-[90dvh] grid-cols-1 gap-4 overflow-y-auto sm:max-w-3xl">
-        <DialogHeader><DialogTitle>{t('exhibit.technical')}</DialogTitle><DialogDescription className="wrap-anywhere">{work.packageName || work.title} · {version.semver} · {workTypeLabel(t,work.kind,work.docSubtype)}</DialogDescription></DialogHeader>
-        {statsText && <p className="text-xs text-muted-foreground" title={installsText ? t('analytics.installsDownloadedHint') : undefined}>{statsText}</p>}
-        {hasPrereleaseAhead(work) && work.latestVersion && <Note title={t('common.prerelease')}>{t('detail.prereleaseNotice', { latest: work.latestVersion.semver, stable: versions.find(item => item.id === work.defaultVersionId)?.semver ?? version.semver })}</Note>}
-        {!collection && <section id="work-files" className="grid min-w-0 gap-3"><h2 className="font-semibold">{t('detail.files.title')}</h2><WorkFiles work={work} version={version} download={work.kind === 'doc'} /></section>}
-        {collection && <CollectionCard work={work} version={version} />}
-      <LicenseAndCopyright version={version} />
-      <section id="work-requirements" tabIndex={-1} aria-labelledby="work-requirements-title" className={sectionLayout}>
-        <Card className="gap-3"><CardHeader><CardTitle><h2 id="work-requirements-title">{t('detail.requirements.title')}</h2></CardTitle></CardHeader>
-          <CardContent className="grid gap-3 text-sm">
-            <p className="text-xs text-muted-foreground">{work.network || t('detail.requirements.noNetwork')}</p>
-            {version.requirements.length ? <ul className="ml-5 grid list-disc gap-1">{version.requirements.map(item => <li key={item}>{item}</li>)}</ul> : <p className="text-muted-foreground">{t('detail.requirements.none')}</p>}
-            <div className="grid gap-1 rounded-md border px-3 py-2 wrap-anywhere">
-              <p>
-                <span className="font-medium">{t('detail.requirements.source')}</span>
-                {version.source ? [version.source.provider || version.source.type, version.source.author].filter(Boolean).join(' · ') : t('detail.requirements.sourceEmpty')}
-              </p>
-              {version.source?.url ? <a href={version.source.url} target="_blank" rel="nofollow noopener noreferrer" className="text-xs text-primary underline underline-offset-2">{version.source.url}</a> : null}
-              {version.source?.ref || version.source?.commit || version.source?.path ? <p className="text-xs text-muted-foreground">{[version.source.ref, version.source.commit, version.source.path].filter(Boolean).join(' · ')}</p> : null}
-              {version.source?.urlVisibleToOwner ? <p className="text-xs text-muted-foreground">{t('detail.requirements.sourceOwnerOnly', { url: version.source.urlVisibleToOwner })}</p> : null}
-            </div>
-          </CardContent>
-        </Card>
-      </section>
-      <section id="work-versions" aria-label={t('detail.section.versions')} tabIndex={-1} className={sectionLayout}><VersionEvidence work={work} version={version} versions={versions} onSelectVersion={onVersionSelect} /></section>
-      </DialogContent>
-    </Dialog>
-    <Dialog open={preflightOpen} onOpenChange={setPreflightOpen}>
-      <DialogContent>
-        <DialogHeader><DialogTitle>{t('detail.preflight.title')}</DialogTitle><DialogDescription>{t('detail.preflight.detail')}</DialogDescription></DialogHeader>
-        <DialogFooter><Button variant="outline" onClick={() => setPreflightOpen(false)}>{t('common.cancel')}</Button><Button onClick={confirmPreflight}>{t('detail.preflight.confirm')}</Button></DialogFooter>
-      </DialogContent>
-    </Dialog>
-    {overlay === 'install' ? <Acquire work={work} version={version} fixedLink={fixedLink} onClose={() => setOverlay(null)} /> : null}
-    {overlay === 'share' && work.visibility === 'public' ? <ShareDialog work={work} version={version} link={fixedLink} onClose={() => setOverlay(null)} /> : null}
-    {overlay === 'copy' && promptFile ? <PromptDialog work={work} version={version} filePath={promptFile.path} onClose={() => setOverlay(null)} /> : null}
-    {overlay === 'fork' ? <Dialog open onOpenChange={open => { if (!open) setOverlay(null) }}><DialogContent>
-      <DialogHeader><DialogTitle>{t('detail.fork.title')}</DialogTitle><DialogDescription>{t('detail.fork.description', { title: work.title, version: version.id })}</DialogDescription></DialogHeader>
-      <p className="text-xs text-muted-foreground">{t('detail.license.license')}{t('common.colon')}{licenseSummary(t, version.license)}</p>
-      <ActionStatus error={forkError ? new Error(forkError) : null} />
-      <DialogFooter><Button variant="outline" onClick={() => setOverlay(null)}>{t('common.cancel')}</Button><Button onClick={() => void fork()} disabled={forkPending}>{forkPending ? t('detail.fork.creating') : t('detail.fork.create')}</Button></DialogFooter>
-    </DialogContent></Dialog> : null}
-    {overlay === 'report' && user && shouldOfferReport(work) ? <ReportDialog
-      workId={work.id}
-      workTitle={work.title}
-      versionId={version.id}
-      versions={versions}
-      onClose={() => setOverlay(null)}
-      onSubmitted={() => { setMessage(t('report.sentShort')); setOverlay(null); action.reset() }}
-    /> : null}
-  </>
-}
-
-/** 文档集：有 README/index 时标出主文档，否则说明目录由文件清单生成。 */
-function CollectionCard({ work, version }: { work: WorkCard; version: VersionView }) {
-  const { t } = useI18n()
-  const mainDocument = mainDocumentPath(version)
-  return <Card>
-    <CardHeader>
-      <CardTitle><h2>{t('detail.collection.title')}</h2></CardTitle>
-      <CardDescription>{mainDocument ? `${t('detail.collection.main')} · ${mainDocument}` : t('detail.collection.generated')}</CardDescription>
-    </CardHeader>
-    <CardContent><WorkFiles work={work} version={version} download /></CardContent>
-  </Card>
-}
-
-/** 协议/版权是版本快照；冲突以作者选择为准（§3.3.8）。 */
-function LicenseAndCopyright({ version }: { version: VersionView }) {
-  const { t } = useI18n()
-  const license = version.license
-  return <Card>
-    <CardHeader><CardTitle><h2>{t('detail.license.title')}</h2></CardTitle><CardDescription>{t('detail.license.source', { source: licenseSourceText(t, version.licenseSource) })}</CardDescription></CardHeader>
-    <CardContent className="grid gap-2 text-sm">
-      <dl className="grid gap-2">
-        <div><dt className="font-medium">{t('detail.license.license')}</dt><dd>{licenseSummary(t, license)}{license?.kind === 'spdx' && license.id ? <span className="text-muted-foreground"> · {license.name}</span> : null}</dd></div>
-        {license?.file ? <div><dt className="font-medium">{t('detail.license.file', { file: license.file })}</dt></div> : null}
-        <div><dt className="font-medium">{t('detail.license.copyright')}</dt><dd>{copyrightSummary(t, version.copyright)}</dd></div>
-      </dl>
-      {version.licenseConflict ? <p role="note" className="text-sm text-destructive">{t('detail.license.conflict')}</p> : null}
-      {license?.text ? <details className="text-xs"><summary className="cursor-pointer text-muted-foreground">{t('detail.license.viewText')}</summary><pre className="mt-1 max-h-64 overflow-auto rounded bg-muted p-2 whitespace-pre-wrap wrap-anywhere">{license.text}</pre></details>
-        : license?.url ? <a href={license.url} target="_blank" rel="noreferrer" className="text-xs underline underline-offset-2">{t('detail.license.viewText')}</a> : null}
-    </CardContent>
-  </Card>
+        {work.visibility === 'public' && work.state === 'active' && (
+          <RelatedWorks key={version.id} versionId={version.id} recipe={recipe.data} />
+        )}
+      </div>
+      {overlay === 'info' && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) close()
+          }}
+        >
+          <Suspense
+            fallback={
+              <DialogContent>
+                <DialogTitle>{t('exhibit.technical')}</DialogTitle>
+                <DialogDescription>{t('common.loading')}</DialogDescription>
+              </DialogContent>
+            }
+          >
+            <WorkInfo
+              work={work}
+              version={version}
+              versions={versions}
+              versionStatus={versionStatus}
+              recipe={recipe.data}
+              actions={actions}
+              onClose={close}
+              onVersionSelect={onVersionSelect}
+              onAcquire={() => setOverlay(version.prerelease ? 'preflight' : 'install')}
+            />
+          </Suspense>
+        </Dialog>
+      )}
+      <Dialog
+        open={overlay === 'preflight'}
+        onOpenChange={(open) => {
+          if (!open) close()
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('detail.preflight.title')}</DialogTitle>
+            <DialogDescription>{t('detail.preflight.detail')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOverlay('info')}>
+              {t('common.cancel')}
+            </Button>
+            <Button onClick={() => setOverlay('install')}>{t('detail.preflight.confirm')}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {overlay === 'install' ? (
+        <Acquire work={work} version={version} fixedLink={fixedLink} onClose={() => setOverlay(null)} />
+      ) : null}
+      {overlay === 'share' && actions.share ? (
+        <ShareDialog
+          work={work}
+          version={version}
+          link={fixedLink}
+          recommend={actions.recommend}
+          onClose={close}
+          onRecommended={(enabled) => {
+            action.reset()
+            action.setMessage(t(enabled ? 'exhibit.curated' : 'exhibit.removed'))
+            close()
+          }}
+        />
+      ) : null}
+      {overlay === 'report' && user && actions.report ? (
+        <ReportDialog
+          workId={work.id}
+          workTitle={work.title}
+          versionId={version.id}
+          versions={versions}
+          onClose={() => setOverlay(null)}
+          onSubmitted={() => {
+            action.reset()
+            action.setMessage(t('report.sentShort'))
+            setOverlay(null)
+          }}
+        />
+      ) : null}
+    </>
+  )
 }
 
 function EmptyVersionBookmark({ work, onWorkUpdate }: { work: WorkCard; onWorkUpdate: (patch: Partial<WorkCard>) => void }) {
@@ -592,18 +665,6 @@ function EmptyVersionBookmark({ work, onWorkUpdate }: { work: WorkCard; onWorkUp
   </Card>
 }
 
-function PromptDialog({ work, version, filePath, onClose }: { work: WorkCard; version: VersionView; filePath: string; onClose: () => void }) {
-  const { t } = useI18n()
-  const query = useApiQuery(['prompt-text', work.id, version.id, filePath], () => api.getFile(work.id, version.id, filePath))
-  return <Dialog open onOpenChange={open => { if (!open) onClose() }}><DialogContent>
-    <DialogHeader><DialogTitle>{t('detail.copy.title')}</DialogTitle><DialogDescription>{t('detail.prompt.description', { title: work.title, version: version.id })}</DialogDescription></DialogHeader>
-    {query.loading ? <LoadingBlock /> : query.error ? <ErrorBlock error={query.error} onRetry={query.reload} /> : <>
-      <Field><FieldLabel htmlFor="prompt-text">{t('detail.copy.label')}</FieldLabel><Textarea id="prompt-text" readOnly value={query.data ?? ''} rows={6} /></Field>
-      <DialogFooter><Button variant="outline" onClick={onClose}>{t('common.close')}</Button><ClipboardButton text={query.data ?? ''} label={t('detail.action.copyPrompt')} /></DialogFooter>
-    </>}
-  </DialogContent></Dialog>
-}
-
 function Acquire({ work, version, fixedLink, onClose }: { work: WorkCard; version: VersionView; fixedLink: string; onClose: () => void }) {
   const { t } = useI18n()
   const [harness, setHarness] = useState<HandoffHarness>('Claude Code')
@@ -622,22 +683,79 @@ function Acquire({ work, version, fixedLink, onClose }: { work: WorkCard; versio
   </DialogContent></Dialog>
 }
 
-function ShareDialog({ work, version, link, onClose }: { work: WorkCard; version: VersionView; link: string; onClose: () => void }) {
+function ShareDialog({
+  work,
+  version,
+  link,
+  recommend,
+  onRecommended,
+  onClose,
+}: {
+  recommend: boolean
+  onRecommended: (active: boolean) => void
+  work: WorkCard
+  version: VersionView
+  link: string
+  onClose: () => void
+}) {
   const { t } = useI18n()
-  const ref = fixedPackageRef(work.packageName, version)
-  return <Dialog open onOpenChange={open => { if (!open) onClose() }}><DialogContent className="max-h-[92dvh] grid-cols-1 overflow-y-auto wrap-anywhere">
-    <DialogHeader>
-      <DialogTitle>{t('detail.share.title')}</DialogTitle>
-      <DialogDescription>{t('detail.share.detail', { title: work.title, version: `v${normalizeSemver(version.semver)}` })}</DialogDescription>
-    </DialogHeader>
-    <ShareCard work={work} version={version} link={link} />
-    <div className="grid min-w-0 gap-2 text-xs">
-      <span className="font-medium">{t('detail.share.label')}</span>
-      <code className="select-all rounded-lg bg-muted p-2.5">{link}</code>
-      {ref && <span className="select-all text-muted-foreground">{t('studio.slug.ref', { ref })}</span>}
-    </div>
-    <DialogFooter><ClipboardButton text={link} label={t('detail.share.action')} /></DialogFooter>
-  </DialogContent></Dialog>
+  const [curating, setCurating] = useState(false)
+  if (recommend && curating)
+    return (
+      <Dialog
+        open
+        onOpenChange={(open) => {
+          if (!open) onClose()
+        }}
+      >
+        <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl">
+          <DialogHeader>
+            <button
+              type="button"
+              className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+              onClick={() => setCurating(false)}
+            >
+              <ArrowLeft className="size-4" />
+              {t('detail.share.title')}
+            </button>
+            <DialogTitle className="wrap-anywhere">{work.title}</DialogTitle>
+            <DialogDescription>{t('exhibit.curationHint')}</DialogDescription>
+          </DialogHeader>
+          <CurationEditor version={version.id} done={onRecommended} />
+        </DialogContent>
+      </Dialog>
+    )
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+    >
+      <DialogContent className="max-h-[92dvh] grid-cols-1 overflow-y-auto wrap-anywhere">
+        <DialogHeader>
+          <DialogTitle>{t('detail.share.title')}</DialogTitle>
+          <DialogDescription>
+            {t('detail.share.detail', { title: work.title, version: `v${normalizeSemver(version.semver)}` })}
+          </DialogDescription>
+        </DialogHeader>
+        <ShareCard work={work} version={version} link={link} />
+        <div className="grid min-w-0 gap-2 text-xs">
+          <span className="font-medium">{t('detail.share.label')}</span>
+          <code className="select-all rounded-lg bg-muted p-2.5">{link}</code>
+        </div>
+        <DialogFooter className="flex-wrap items-center sm:justify-between">
+          {recommend && (
+            <Button variant="secondary" type="button" onClick={() => setCurating(true)}>
+              <BookHeart />
+              {t('exhibit.curate')}
+            </Button>
+          )}
+          <ClipboardButton text={link} label={t('detail.share.action')} />
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
 }
 
 function ClipboardButton({ text, label }: { text: string; label: string }) {

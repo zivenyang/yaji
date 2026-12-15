@@ -44,7 +44,7 @@ func TestCreatorExhibition(t *testing.T) {
 	inbox := "/api/me/notifications"
 	anon.mustStatus(401, "PUT", path, obj{"enabled": true})
 	anon.mustStatus(401, "PATCH", mine, obj{"bio": "匿名"})
-	owner.mustStatus(400, "PATCH", mine, obj{"displayed": []string{"thanks_100"}})
+	owner.mustStatus(400, "PATCH", mine, obj{"displayed": []string{"creators_10"}})
 	owner.mustStatus(400, "PATCH", mine, obj{"avatar": "javascript:alert(1)"})
 	owner.mustStatus(400, "PATCH", mine, obj{"banner": "data:image/jpeg;base64,NOT_VALID"})
 	owner.mustStatus(400, "PATCH", mine, obj{"bio": strings.Repeat("风", 121)})

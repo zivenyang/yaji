@@ -1,11 +1,11 @@
-/* Render the work at its own scale in a full detail stage or the quick view. */
+/* The work owns its stage. Documents and tables scroll inside it. */
 .experience {
   --exp-pad:clamp(1rem,3.4cqi,2.25rem);
-  display:flex;flex-direction:column;container-type:inline-size;isolation:isolate;
-  height:clamp(27rem,calc(var(--stage-room) - 7rem),60vw);width:100%;min-width:0;min-height:0;
+  position:relative;display:flex;flex-direction:column;container-type:inline-size;isolation:isolate;
+  height:100%;width:100%;min-width:0;min-height:0;
   color:var(--foreground);background:var(--card);overflow:hidden;
 }
-.experience-quick,.experience:fullscreen,.work-stage:fullscreen .experience {height:100%}
+.work-stage:fullscreen .experience {height:100%}
 .experience svg {width:1rem;height:1rem;flex:none}
 .exp-bar,.exp-bar>*,.exp-tools>*,.exp-files,.exp-files label,.exp-pager,.exp-compare,.exp-copy,.exp-table-heading,.exp-table-heading>*,.exp-table th button,.exp-mark,.exp-byline {display:flex;align-items:center;gap:.48rem}
 .exp-bar,.exp-files,.exp-mark,.exp-table-heading,.exp-byline {justify-content:space-between}
@@ -85,17 +85,14 @@
 .exp-table th svg {width:.78rem;height:.78rem;opacity:.75}
 .exp-table td i {display:inline-block;vertical-align:middle;margin-right:.35rem;width:.9rem;height:.9rem;border-radius:.25rem;border:1px solid #80808042}
 .exp-table>p {font-size:.84rem;color:var(--muted-foreground);margin-top:1rem}
-@media(max-width:60rem){.work-stage>.experience{height:clamp(24rem,62dvh,43rem)}}
 @container(min-width:46rem){
   .experience[data-kind=skill] .exp-pair[data-open=true] {grid-template-columns:minmax(0,.87fr) minmax(0,1.13fr);gap:2rem}
 }
 @container(max-width:33rem){
   .exp-bar,.exp-files{padding:.5rem .7rem;font-size:.78rem}
-  .experience-quick .exp-bar {padding-right:2.85rem}
   .exp-bar button,.exp-pager button{font-size:.76rem;padding:.35rem .6rem}
   .exp-tools,.exp-pager{gap:.1rem}
   .exp-pager button,.exp-tools button {padding:0 .3rem}
-  .exp-tools>button[aria-label]:has(.lucide-maximize-2){display:none}
   .exp-sample {font-size:.92rem;line-height:1.65}
   .exp-pair {gap:.6rem}
   .exp-pair section {padding:.6rem 0}
@@ -115,14 +112,70 @@
 .exp-sample:has(.exp-palette) .exp-swatches {min-height:clamp(5.4rem,13cqi,9rem)}
 .exp-sample:has(.exp-palette) .exp-pair section {padding:.55rem 0}
 .exp-table td:has(i) {white-space:nowrap}
-.quick-body {scrollbar-width:thin;overscroll-behavior:contain}
-.quick-info button,.quick-info [data-slot=button] {border-radius:1.5rem}
-.quick-info summary {cursor:pointer}
-@media(max-width:64rem){
-  .quick-body {gap:.8rem;padding:1rem}
-}
 @container(max-width:23rem){
   .exp-tools .exp-pager span {font-size:.7rem;padding:0}
   .exp-bar .exp-toggle button {font-size:.72rem;padding-inline:.45rem}
   .exp-bar .exp-tools .exp-pager button {padding-inline:.19rem}
+}
+.copy-original {display:grid;justify-items:end;gap:.4rem;max-width:78%}
+.copy-original button {display:flex;align-items:center;gap:.4rem;background:var(--secondary);color:var(--foreground);border-radius:1.5rem;padding:.5rem .85rem;cursor:pointer}
+.copy-original textarea {display:block;width:100%;min-height:5rem;padding:.55rem;background:var(--background);color:var(--foreground)}
+@container(min-width:48rem){
+  .experience[data-kind=prompt] .exp-sample:not(:has([data-open=true])),.experience[data-kind=skill] .exp-sample:not(:has([data-open=true])) {justify-self:start;width:min(48%,32rem);padding:clamp(1.75rem,3.1cqi,2.8rem);transform:rotate(-1.6deg)}
+  .experience:is([data-kind=skill],[data-kind=prompt]) .exp-display:not(:has([data-open=true])) .exp-backdrop {left:21%;width:79%;mask-image:linear-gradient(90deg,transparent,#000 30%)}
+  .experience[data-kind=prompt] .exp-display {background:linear-gradient(#354f83,#8eafc9)}
+  .experience[data-kind=skill] .exp-display {background:#dfc598}
+}
+/* Keep example controls on the artwork, apart from page-level navigation. */
+.sample-actions {display:flex;align-items:center;justify-content:space-between;padding:.3rem 1.15rem 1rem;gap:.45rem}
+.sample-actions button {display:inline-flex;align-items:center;justify-content:center;gap:.45rem;cursor:pointer;border-radius:99px;min-height:2.52rem;padding:.52rem 1rem;font-size:.835rem;font-weight:530;background:#101922c9;color:#fff;backdrop-filter:blur(16px)}
+.sample-actions button:last-child {margin-left:auto}
+.sample-actions button:hover {background:#101922}
+.sample-actions button:focus-visible {outline:2px solid white;outline-offset:2px}
+.experience .exp-display.sample-stage {height:100%;min-height:0;padding:0;grid-template-rows:minmax(0,1fr) auto}
+.sample-stage .exp-body {display:grid;height:100%;grid-template-columns:minmax(0,1fr);align-items:safe center;padding:clamp(1.2rem,3.5svh,3rem) 6cqi 1rem}
+.sample-stage .exp-pair[data-open=false] section {padding:.25rem 0 .62rem;border:0}
+.sample-stage .exp-mark {margin-bottom:.7rem}
+.sample-stage .exp-sample h2 {margin-bottom:.6rem}
+@media(max-height:799px){
+  .sample-stage .exp-sample {padding:1.25rem clamp(1.3rem,3.5cqi,2.45rem)}
+  .sample-stage .exp-sample h2 {font-size:1.5rem}
+  .sample-stage .exp-sample .exp-pair section:last-child p {font-size:1.035rem;line-height:1.74}
+  .sample-stage .exp-mark {margin-bottom:.35rem}
+  .experience[data-kind=prompt] .exp-mark:after {width:2.8rem;height:2rem}
+  .sample-stage .exp-sample:has(.exp-palette) .exp-swatches {min-height:5rem}
+}
+@container(max-width:34rem){
+  .sample-actions {padding:.25rem .75rem .75rem}
+  .sample-actions button {padding-inline:.7rem;font-size:.775rem;gap:.35rem;min-height:2.55rem}
+  .sample-stage .exp-body {padding:1.15rem 5cqi .8rem}
+  .sample-stage .exp-sample {padding:1.25rem}
+  .experience[data-kind=prompt] .exp-mark:after {width:2.55rem;height:1.95rem}
+  .sample-stage .exp-sample .exp-pair section:last-child p {font-size:1rem;line-height:1.75}
+}
+@container(max-width:22rem){
+  .sample-actions {padding-inline:.55rem}
+  .sample-actions button {font-size:.74rem;padding-inline:.65rem}
+  .sample-actions button svg {display:none}
+  .sample-stage .exp-sample {padding:1rem}
+  .sample-stage .exp-sample .exp-pair section:last-child p {font-size:.92rem}
+}
+
+@container(max-width:34rem){
+  .sample-stage .exp-sample:has(.exp-palette) {padding-block:1rem}
+  .sample-stage .exp-sample .exp-palette {margin:.4rem 0;gap:.1rem}
+  .sample-stage .exp-sample .exp-mark {margin-bottom:.4rem}
+  .sample-stage .exp-sample .exp-swatches {min-height:4.25rem}
+  .sample-stage .exp-sample .exp-swatches button span {font-size:.64rem}
+  .sample-stage .exp-sample:has(.exp-palette) .exp-pair section:last-child p {font-size:.87rem;line-height:1.55}
+}
+
+@media(max-height:799px){
+  @container(min-width:48rem){
+    .sample-stage .exp-sample:has(.exp-palette):not(:has([data-open=true])) {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:1.4rem;max-width:50rem;align-items:start}
+    .sample-stage .exp-sample:has(.exp-palette) :is(.exp-mark,h2) {grid-column:1/-1}
+    .sample-stage .exp-sample .exp-palette {margin:.3rem 0 0}
+    .sample-stage .exp-sample .exp-pair[data-open=false] {font-size:.89rem}
+    .sample-stage .exp-sample:has(.exp-palette) .exp-compare {justify-self:start}
+  }
 }

@@ -25,7 +25,7 @@ import (
 	migrations "yaji/migrations"
 )
 
-const expectedHead = 31
+const expectedHead = 32
 
 func checkUpgradePlan(t *testing.T, plan *db.MigrationPlan, from int64) {
 	t.Helper()
@@ -243,7 +243,7 @@ func TestMigrateFrom0015AndFailureRollback(t *testing.T) {
 	store := newMigrateTestStore(t, "db_migrate_upgrade_it")
 	applyMigrationsUpTo(t, ctx, store, 15)
 
-	// 0015 存量库：待应用 0016–0031，旧记录没有校验和，新表尚未创建。
+	// 0015 存量库：待应用 0016–0032，旧记录没有校验和，新表尚未创建。
 	plan, err := db.PlanMigrations(ctx, store)
 	if err != nil {
 		t.Fatalf("0015 库 PlanMigrations 失败: %v", err)
@@ -271,7 +271,7 @@ func TestMigrateFrom0015AndFailureRollback(t *testing.T) {
 		t.Fatal("注入表不应被删除（验证失败未半删）")
 	}
 
-	// 修复后可重试：删掉冲突表，0016–0031 成功应用，历史校验和回填。
+	// 修复后可重试：删掉冲突表，0016–0032 成功应用，历史校验和回填。
 	if _, err := store.Exec(ctx, `drop table retention_job_state`); err != nil {
 		t.Fatalf("清理冲突表失败: %v", err)
 	}
@@ -334,13 +334,30 @@ func TestMigrateFrom0021ToHead(t *testing.T) {
 	}
 	checkUpgradePlan(t, plan, 21)
 	if err := db.Migrate(ctx, store); err != nil {
-		t.Fatalf("0021 → 0031 迁移失败: %v", err)
+		t.Fatalf("0021 → 0032 迁移失败: %v", err)
 	}
 	if got := scalarInt(t, ctx, store, `select coalesce(max(version),0) from schema_migrations`); got != expectedHead {
 		t.Fatalf("0021 升级后 head=%d，期望 %d", got, expectedHead)
 	}
-	if !scalarBool(t, ctx, store, `select to_regclass('version_preview_derivatives') is not null and to_regclass('agent_tasks') is not null and to_regclass('agent_steps') is not null and to_regclass('gallery_picks') is not null and to_regclass('version_thanks') is not null`) {
+	if !scalarBool(t, ctx, store, `select to_regclass('version_preview_derivatives') is not null and to_regclass('agent_tasks') is not null and to_regclass('agent_steps') is not null and to_regclass('gallery_picks') is not null and to_regclass('version_thanks') is null`) {
 		t.Fatal("升级后缺少预览、任务或展厅表")
+	}
+}
+
+func TestMigrateRetireThanks(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	store := newMigrateTestStore(t, "db_migrate_rc2_it")
+	applyMigrationsUpTo(t, ctx, store, 31)
+	if _, err := store.Exec(ctx, `insert into users(id,username,display_name,password_hash,role,status,created_at,updated_at) values('u','artist','作者','x','member','active',now(),now());
+		insert into creator_exhibitions(user_id,displayed) values('u',array['thanked','published','thanks_100','inspired'])`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(ctx, store); err != nil {
+		t.Fatal(err)
+	}
+	if !scalarBool(t, ctx, store, `select displayed=array['published','inspired'] and revision=2 and to_regclass('version_thanks') is null from creator_exhibitions where user_id='u'`) {
+		t.Fatal("retired milestones were not removed cleanly")
 	}
 }
 

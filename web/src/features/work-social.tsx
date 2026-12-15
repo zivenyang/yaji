@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { ArrowUpRight, MessageCircle, Plus } from 'lucide-react'
+import { ArrowUpRight, Plus } from 'lucide-react'
 import { ActionStatus } from '@/components/async-state'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth'
@@ -45,13 +45,10 @@ export function WorkDiscussion({ work }: { work: WorkCard }) {
     <Link to="/works/$workId/issues" params={{ workId: work.id }} className="flex items-center justify-between gap-3 font-semibold hover:underline">
       {t('exhibit.discuss')}<ArrowUpRight className="size-4" aria-hidden="true" />
     </Link>
-    {query.error ? <Button variant="ghost" onClick={query.reload}>{t('common.retry')}</Button> : entries && (entries.length ? entries.map(issue =>
+    {query.error ? <Button variant="ghost" onClick={query.reload}>{t('common.retry')}</Button> : entries?.map(issue =>
       <Link key={issue.id} to="/works/$workId/issues/$number" params={{ workId: work.id, number: String(issue.number) }} className="flex min-w-0 items-start gap-2.5 text-sm hover:underline">
         <span className="grid size-7 shrink-0 place-items-center rounded-full bg-secondary text-xs">{issue.author.displayName.slice(0,1)}</span>
         <span className="grid min-w-0 gap-1"><span className="truncate text-xs text-muted-foreground">{issue.author.displayName}</span><span className="line-clamp-2 wrap-anywhere">{issue.title}</span></span>
-      </Link>) : <p className="text-sm text-muted-foreground">{t('exhibit.empty')}</p>)}
-    <Button variant="secondary" className="h-10 justify-start rounded-full px-4 text-muted-foreground" asChild>
-      <Link to="/works/$workId/issues" params={{ workId: work.id }}><MessageCircle aria-hidden="true" />{t('exhibit.feedback')}</Link>
-    </Button>
+      </Link>)}
   </section>
 }

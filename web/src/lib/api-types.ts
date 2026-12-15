@@ -319,7 +319,7 @@ export type RelatedVersion = VersionRelation & {
   authorId?: string; cover?: string; workKind?: WorkKind; exampleNumber?: number; exampleLabel?: string; part?: number
 }
 export type CreationRecipe = {
-  thanks: number; thanked: boolean; picked: boolean
+  canReuse: boolean; picked: boolean
   workId: string; versionId: string; canUse: boolean
   sources: RelatedVersion[]; examples: RelatedVersion[]
   dependencies: { items: RelatedVersion[]; missingRequired: number; missingOptional: number }

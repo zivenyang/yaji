@@ -1,6 +1,7 @@
+import { WorkSequence } from './work-sequence'
 import { BackToFeed } from './back-to-feed'
 import { PublishAction } from './creation'
-import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
+import { Link, Outlet, useMatch, useNavigate, useRouterState } from '@tanstack/react-router'
 import { Bell, Bookmark, Check, CircleUserRound, Compass, FolderKanban, Languages, LogOut, Moon, Plug, Search, ShieldCheck, Sun, Users } from 'lucide-react'
 import { lazy, Suspense, useState, type FormEvent } from 'react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -61,11 +62,11 @@ export function AppShell() {
   const { user, openLogin, loginOpen, sessionError, sessionExpired, clearExpired, refreshSession } = useAuth()
   const { t, language } = useI18n()
   const location = useRouterState({ select: state => state.location })
-  const inWork = /^\/works\/[^/]+\/?$/.test(location.pathname)
+  const inWork = useMatch({ from: '/works/$workId', shouldThrow: false, select: match => match.params.workId })
   const onBrowse = location.pathname === '/' && location.search.view !== 'saved'
   const query = location.pathname === '/' && typeof location.search.q === 'string' ? location.search.q : ''
 
-  return <NotificationBadgeProvider><div className={cn('yaji-shell', inWork && 'work-shell')}>
+  return <NotificationBadgeProvider><div className={cn('yaji-shell', !!inWork && 'work-shell')}>
     <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:p-3">{t('app.skipToContent')}</a>
     {!inWork && <MainNavigation />}
     <header className="site-header">
@@ -74,7 +75,7 @@ export function AppShell() {
           <Mark className="size-7 md:hidden" />
           <span className="font-[family-name:var(--yaji-serif)] text-[23px] font-bold tracking-wider max-[410px]:hidden">{t('app.name')}</span>
         </Link>}
-        <GlobalSearch key={query} query={query} keepFilters={onBrowse} />
+        {inWork ? <WorkSequence id={inWork} /> : <GlobalSearch key={query} query={query} keepFilters={onBrowse} />}
         {!user && <GuestPreferences />}
         {!inWork && <PublishAction />}
         <AccountMenu />

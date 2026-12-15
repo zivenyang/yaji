@@ -73,7 +73,7 @@ func (s *Server) Tools() []mcp.Tool {
 		t("yaji_get_approval", "按 ID 读取单个审批状态（pending/cancelled/expired/consumed）；发起人或管理员可读。", auth.ScopeRead, objSchema(map[string]any{
 			"approvalId": strSchema("审批 ID"),
 		}, "approvalId")),
-		{Name: "yaji_get_creator_impact", Scope: auth.ScopeRead, ReadOnly: true, Description: "我的创作回响，查看去重致谢人数、公开引用作者、衍生作品与按日记录。仅当前可见的公开版本，访客身份不返回。", InputSchema: objSchema(map[string]any{
+		{Name: "yaji_get_creator_impact", Scope: auth.ScopeRead, ReadOnly: true, Description: "我的创作回响，查看公开引用我的作者、他们的作品与按日记录。仅含目前可见的公开版本。", InputSchema: objSchema(map[string]any{
 			"workId": strSchema("可选，本人公开作品 ID"), "range": map[string]any{"type": "string", "enum": []string{"all", "7d", "30d"}}, "page": map[string]any{"type": "integer", "minimum": 1, "maximum": 1000000},
 		})},
 		t("yaji_list_my_works", "列出我维护的作品（含私有）。", auth.ScopeRead, objSchema(map[string]any{})),
@@ -498,9 +498,13 @@ func (s *Server) mcpReplayGuard(r *http.Request, actor *auth.Actor, name string,
 	// 架构收敛：重放授权/生命周期统一由 policy 判定，不再本地比较 visibility/moderation/archived。
 	wf := access.Work(work)
 	pv := access.FromActor(actor)
-	ownerOnly := action != "bookmark" && action != "like" && action != "follow" && action != "feedback" &&
-		action != "submit_appeal"
-	if ownerOnly {
+	if action == "pick" && actor.ID() != work.OwnerID {
+		return toolErr("forbidden", "只能选择自己的代表作", errorNextSteps("forbidden"))
+	}
+	if action == "fork" && !access.AllowsFork(work) {
+		return toolErr("not_found", "作品不可复制", errorNextSteps("not_found"))
+	}
+	if replayNeedsPublish(action) {
 		d := policy.EvaluateWork(pv, wf, policy.ActionWritePublish)
 		if !d.Allowed {
 			// 动作自身终态例外：归档/解档在归档态、申诉提交在下架态仍可回放首次成功。
@@ -573,8 +577,12 @@ func mcpReplayAction(name string) string {
 		return "preview_ticket"
 	case "yaji_bookmark_work":
 		return "bookmark"
-	case "yaji_like_work", "yaji_set_gallery_action":
+	case "yaji_like_work":
 		return "like"
+	case "yaji_set_representative_work":
+		return "pick"
+	case "yaji_fork_version":
+		return "fork"
 	case "yaji_follow_user":
 		return "follow"
 	case "yaji_submit_report", "yaji_create_issue", "yaji_comment_issue", "yaji_update_issue":
@@ -1139,11 +1147,8 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 			path += "?view=personal"
 		}
 		return do("GET", path, nil, "")
-	case "yaji_set_gallery_action":
-		if get("action") != "thanks" && get("action") != "pick" {
-			return 0, nil, badToolArgs("action 必须为 thanks 或 pick")
-		}
-		return do("PUT", "/api/works/"+url.PathEscape(get("workId"))+"/versions/"+url.PathEscape(get("versionId"))+"/"+get("action"), map[string]any{"enabled": boolValue("enabled")}, "")
+	case "yaji_set_representative_work":
+		return do("PUT", "/api/works/"+url.PathEscape(get("workId"))+"/versions/"+url.PathEscape(get("versionId"))+"/pick", map[string]any{"enabled": boolValue("enabled")}, "")
 	case "yaji_search_works":
 		return do("GET", "/api/works?"+searchWorksQuery(a).Encode(), nil, "")
 	case "yaji_get_work":
@@ -1905,8 +1910,8 @@ func toolNextSteps(name, status string) []string {
 		return []string{"用 yaji_get_work 复核标签展示；标签变更不产生新版本，也不改变已发布文件"}
 	case "yaji_edit_exhibition", "yaji_set_curation":
 		return []string{"用 yaji_get_exhibition 复核当前作品展"}
-	case "yaji_set_gallery_action":
-		return []string{"通过 yaji_get_creation_recipe 复核目标版本的感谢与代表作状态"}
+	case "yaji_set_representative_work":
+		return []string{"通过 yaji_get_creation_recipe 复核目标版本的代表作状态"}
 	case "yaji_like_work":
 		return []string{"用 yaji_get_work_stats 查看点赞计数；点赞是幂等切换动作"}
 	case "yaji_import_git_version":

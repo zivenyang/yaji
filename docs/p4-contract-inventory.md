@@ -1,6 +1,8 @@
 # P4 契约清单与冻结基线（backend-platform）
 
-**当前开发版 · 0031 / 工具契约 v10**　`0031_new_reuse.sql` 增加可单独静音的后续引用提醒 `new_reuse`，复用既有公开里程碑。版本创建与 Git 导入接受 `creation.reuse`，支持 `inspired_by`、固定版样例和文件序号。任务回执提供公开状态，工具数量不变。见[创作成果回流](architecture/creation.md#创作成果回流)。
+**RC2 · 0032 / 工具契约 v11**　`0032_retire_thanks.sql` 删除旧的版本致谢及两项关联里程碑，不转成作品点赞。HTTP 移除版本致谢路由，`yaji_set_representative_work` 替换 `yaji_set_gallery_action`，`maintain` 可发现 `yaji_fork_version`。创作回响只计公开创作引用。当前契约以 [HTTP 与 MCP 说明](api-contract.md)及 `backend/internal/contracttest/testdata` 为准。
+
+**0031 / 工具契约 v10**　`0031_new_reuse.sql` 增加可单独静音的后续引用提醒 `new_reuse`，复用既有公开里程碑。版本创建与 Git 导入接受 `creation.reuse`，支持 `inspired_by`、固定版样例和文件序号。任务回执提供公开状态，工具数量不变。见[创作成果回流](architecture/creation.md#创作成果回流)。
 
 **0030 / 工具契约 v9**　`0030_creator_exhibitions.sql` 增加[创作者作品展](architecture/creation.md#创作者作品展)、固定版本收录、原作者认可提醒及个人展示偏好。新增五条 HTTP 路由及 `yaji_get_exhibition`、`yaji_edit_exhibition`、`yaji_set_curation`，见[运行契约](api-contract.md)。
 

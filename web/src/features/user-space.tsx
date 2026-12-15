@@ -5,7 +5,6 @@ import {
   Award,
   Check,
   Compass,
-  Heart,
   Loader2,
   LockKeyhole,
   Pin,
@@ -29,7 +28,6 @@ import { useAuth } from '@/lib/auth'
 import { useI18n } from '@/lib/i18n-context'
 import { useAction, useApiQuery } from '@/lib/use-api'
 import { discoveryFeedItems, type FeedItem } from '@/lib/saved-feed'
-import { usePreviewDialog } from './preview-provider'
 import { FeedCard } from './community'
 import { Curate } from './curate'
 import { ExhibitionEditor, Portrait, type ExhibitionProps } from './exhibition-editor'
@@ -261,7 +259,6 @@ function FixedLink({ work, children, className }: { work: GalleryEntry; children
 function PortfolioWorks({ person, works }: { person: UserProfile; works: ReturnType<typeof useUserWorks> }) {
   const { t } = useI18n()
   const pick = person.pick
-  const preview = usePreviewDialog()
   const items = works.items.filter((item) => item.work.id !== pick?.workId)
   if (works.loading && !works.items.length) return <UserWorksSkeleton />
   if (works.error && !works.items.length)
@@ -283,15 +280,6 @@ function PortfolioWorks({ person, works }: { person: UserProfile; works: ReturnT
                 <ArrowUpRight aria-hidden="true" />
               </strong>
             </FixedLink>
-            {preview && (
-              <Button
-                size="sm"
-                className="ex-try rounded-full"
-                onClick={() => preview.openPreview(pick.workId, pick.versionId)}
-              >
-                {t('creation.open')}
-              </Button>
-            )}
           </li>
         )}
         {items.map((item, i) => (
@@ -349,11 +337,9 @@ function CuratedCard({ item, self, onChange }: { item: Curation; self: boolean; 
 
 const icons: Record<Milestone, LucideIcon> = {
   published: Compass,
-  thanked: Heart,
   inspired: Sparkles,
   featured: Award,
   creators_10: Users,
-  thanks_100: Heart,
 }
 function MilestoneList({ person, data, earned, reload }: ExhibitionProps & { earned: Milestone[]; reload: () => void }) {
   const { t } = useI18n()

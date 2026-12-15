@@ -131,4 +131,3 @@ PUT /api/transfers/uploads/{uploadId}
 PUT /api/transfers/uploads/{uploadId}/parts/{partNo}
 PUT /api/works/{workId}/bookmark
 PUT /api/works/{workId}/versions/{versionId}/pick
-PUT /api/works/{workId}/versions/{versionId}/thanks

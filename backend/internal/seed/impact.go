@@ -94,29 +94,6 @@ func impactWorks(users map[string]model.User, now time.Time) []seedWork {
 	return works
 }
 
-// Only seed thank-yous when the sample itself was created. An author can
-// remove them in the demo without having them reappear on the next startup.
-func seedThanks(ctx context.Context, store *db.Store, users map[string]model.User, created map[string]bool, now time.Time) error {
-	for _, t := range []struct {
-		author, work, version string
-		days                  int
-	}{
-		{"mingjing", "weeklynotes", "v1.2.0", 13}, {"hezhi", "weeklynotes", "v1.2.0", 4},
-		{"suran", "citywalk", "v1.0.0", 1}, {"mingjing", "citywalk", "v1.0.0", 8},
-		{"hezhi", "titlehelper", "v1.0.0", 2}, {"linjian", "designweekly", "v1.0.0", 3},
-	} {
-		id := ids.Stable("wk", t.work)
-		if !created[id] {
-			continue
-		}
-		_, err := store.Exec(ctx, `insert into version_thanks(user_id,version_id,created_at) values($1,$2,$3) on conflict do nothing`, users[t.author].ID, seedVersionID(id, t.version), now.AddDate(0, 0, -t.days))
-		if err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // Replay only freshly created sample publications, oldest first. Use the real
 // audience and milestones, but retain each example's original date in the inbox.
 func seedInbox(ctx context.Context, store *db.Store, created map[string]bool) error {

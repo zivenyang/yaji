@@ -56,6 +56,10 @@ func TestReuseOptions(t *testing.T) {
 			t.Fatal(info)
 		}
 		methods := info["methods"].([]any)
+		recipe := anon.mustStatus(200, "GET", strings.TrimSuffix(path, "/reuse")+"/recipe", nil)
+		if recipe["canReuse"] != (len(ids) > 0) {
+			t.Fatalf("recipe and available methods disagree: %v / %v", recipe, ids)
+		}
 		if len(methods) != len(ids) {
 			t.Fatal(info)
 		}
@@ -110,6 +114,11 @@ func TestReuseOptions(t *testing.T) {
 	author.mustStatus(200, "PATCH", "/api/works/"+base, obj{"visibility": "public"})
 	check(v, lv)
 	maker.mustStatus(200, "PATCH", "/api/works/"+work, obj{"allowDownload": false})
+	check(lv)
+	// This method is still public, but can no longer run without its dependency.
+	author.mustStatus(200, "PATCH", "/api/works/"+base, obj{"visibility": "private"})
+	check()
+	author.mustStatus(200, "PATCH", "/api/works/"+base, obj{"visibility": "public"})
 	check(lv)
 	author.mustStatus(200, "PATCH", "/api/works/"+linked, obj{"visibility": "private"})
 	check()

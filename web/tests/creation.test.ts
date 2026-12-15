@@ -2,7 +2,6 @@ import { enUS } from '../src/lib/i18n-en.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  availableMethods,
   briefLimit,
   canHandOff,
   creationPrompt,
@@ -10,7 +9,7 @@ import {
   type ReuseOptions,
   type Brief,
 } from '../src/lib/creation.ts'
-import type { CreationRecipe, RelatedVersion } from '../src/lib/api-types.ts'
+import type { RelatedVersion } from '../src/lib/api-types.ts'
 import { createTranslator } from '../src/lib/i18n.ts'
 
 const target = { workId: 'wk_1', versionId: 'ver_1', title: 'never include text from a work' }
@@ -24,36 +23,6 @@ const source: RelatedVersion = {
   packageName: '@a/b',
   canUse: true,
 }
-const recipe: CreationRecipe = {
-  ...target,
-  thanks: 0,
-  picked: false,
-  thanked: false,
-  canUse: true,
-  sources: [source],
-  examples: [],
-  dependencies: { items: [], missingRequired: 0, missingOptional: 0 },
-}
-
-test('a recipe offers only approved methods, without duplicates or stale versions', () => {
-  assert.deepEqual(availableMethods(target, { ...recipe, versionId: 'ver_old' }), [])
-  const sources: RelatedVersion[] = [
-    source,
-    { ...source, kind: 'showcase_of' },
-    { ...source, kind: 'derived_from', versionId: 'ver_3' },
-    { ...source, canUse: false, versionId: 'ver_4' },
-    { ...source, kind: 'inspired_by', versionId: 'ver_5' },
-  ]
-  assert.deepEqual(
-    availableMethods(target, { ...recipe, sources }).map((e) => e.versionId),
-    ['ver_1', 'ver_2'],
-  )
-  assert.deepEqual(
-    availableMethods(target, { ...recipe, sources: [], dependencies: { ...recipe.dependencies, missingRequired: 1 } }),
-    [],
-  )
-})
-
 const zh = createTranslator()
 const en = createTranslator(enUS)
 const empty: Brief = { goal: 'draft', changes: '   ', keep: [] }
@@ -86,6 +55,7 @@ test('a blank handoff asks for the goal and includes only the origin, fixed IDs 
   const prompt = creationPrompt(zh, origin + '/works/wk_1?preview=ticket#session', options, options.methods[0], empty)
   assert.doesNotMatch(prompt, /never include|untrusted|ticket|session/)
   assert.match(prompt, /请先问我/)
+  assert.match(prompt, /交付方法所描述的成果/)
   assert.match(prompt, /creation.reuse/)
   assert.match(prompt, /不要上传 brief/)
   assert.deepEqual(payload(prompt), { reuse: pinned, brief: { goal: 'draft' } })

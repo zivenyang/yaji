@@ -14,7 +14,7 @@ import (
 
 const recommendationLimit = 6
 
-// Likes and bookmarks follow a work. Thanks apply to the exact version. When a
+// Likes and bookmarks follow a work. When a
 // candidate credits an older version, check its exposure separately from the
 // default so a withdrawal can never leave a stale attribution on the shelf.
 func (s *Server) personalGallery(ctx context.Context, actor *auth.Actor, cards bool) (map[string]any, error) {
@@ -23,8 +23,6 @@ func (s *Server) personalGallery(ctx context.Context, actor *auth.Actor, cards b
         and v.id=w.default_version_id and w.owner_id<>$1
         and not exists(select from likes where user_id=$1 and work_id=w.id)
         and not exists(select from bookmarks where user_id=$1 and work_id=w.id)
-        and not exists(select from version_thanks t join work_versions thanked on thanked.id=t.version_id
-            where t.user_id=$1 and thanked.work_id=w.id and thanked.status='published')
         order by v.published_at desc,v.id limit 200`, actor.ID())
 	if err != nil {
 		return nil, err
@@ -39,10 +37,9 @@ func (s *Server) personalGallery(ctx context.Context, actor *auth.Actor, cards b
 		}
 	}
 	// Resolve public facts in batches. Never load other readers' behavior.
-	signals, err := s.publicRows(ctx, `,w.tags`, active+` and w.owner_id<>$1 and (
-        v.id in (select version_id from version_thanks where user_id=$1)
-        or ((v.id=w.default_version_id or v.id=any($2::text[])) and w.id in (
-            select work_id from likes where user_id=$1 union select work_id from bookmarks where user_id=$1)))
+	signals, err := s.publicRows(ctx, `,w.tags`, active+` and w.owner_id<>$1
+        and (v.id=w.default_version_id or v.id=any($2::text[])) and w.id in (
+            select work_id from likes where user_id=$1 union select work_id from bookmarks where user_id=$1)
         order by v.published_at desc,v.id limit 100`, actor.ID(), references)
 	if err != nil {
 		return nil, err
