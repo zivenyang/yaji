@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { isAbortError, toApiError, type ApiError } from './api'
+import { toApiError, type ApiError } from './api'
 
 export type QueryResult<T> = {
   data: T | null
@@ -17,45 +17,46 @@ export function useApiQuery<T>(key: readonly unknown[], loader: (signal: AbortSi
   const keyText = JSON.stringify(key)
   const loaderRef = useRef(loader)
   loaderRef.current = loader
-  const lastKey = useRef<string | null>(null)
-  const [data, setDataState] = useState<T | null>(null)
-  const [error, setError] = useState<ApiError | null>(null)
-  const [loading, setLoading] = useState(true)
+  type State = { key: string; data: T | null; error: ApiError | null; loading: boolean }
+  const [state, setState] = useState<State>({ key: keyText, data: null, error: null, loading: true })
   const [tick, setTick] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
-    let active = true
-    if (lastKey.current !== keyText) {
-      lastKey.current = keyText
-      setDataState(null)
-    }
-    setLoading(true)
-    setError(null)
-    loaderRef.current(controller.signal).then(result => {
-      if (!active) return
-      setDataState(result)
-      setLoading(false)
-    }).catch((cause: unknown) => {
-      if (!active || isAbortError(cause)) return
-      setError(toApiError(cause))
-      setLoading(false)
-    })
-    return () => {
-      active = false
-      controller.abort()
-    }
+    setState((previous) => ({
+      key: keyText,
+      data: previous.key === keyText ? previous.data : null,
+      error: null,
+      loading: true,
+    }))
+    loaderRef
+      .current(controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setState({ key: keyText, data, error: null, loading: false })
+      })
+      .catch((cause: unknown) => {
+        if (controller.signal.aborted) return
+        setState((previous) => ({ ...previous, error: toApiError(cause), loading: false }))
+      })
+    return () => controller.abort()
   }, [keyText, tick])
 
-  const reload = useCallback(() => setTick(value => value + 1), [])
-  const setData = useCallback((updater: T | ((current: T) => T)) => {
-    setDataState(current => {
-      if (current === null) return current
-      return typeof updater === 'function' ? (updater as (value: T) => T)(current) : updater
-    })
-  }, [])
+  const reload = useCallback(() => setTick((value) => value + 1), [])
+  const setData = useCallback(
+    (updater: T | ((current: T) => T)) => {
+      setState((current) => {
+        if (current.key !== keyText || current.data === null) return current
+        const data = typeof updater === 'function' ? (updater as (value: T) => T)(current.data) : updater
+        return { ...current, data }
+      })
+    },
+    [keyText],
+  )
 
-  return { data, error, loading, reload, setData }
+  // Effects run after paint. Never render the previous viewer or version in
+  // that first frame, or let an older action overwrite the current result.
+  if (state.key !== keyText) return { data: null, error: null, loading: true, reload, setData }
+  return { data: state.data, error: state.error, loading: state.loading, reload, setData }
 }
 
 export type ActionState = {
@@ -72,7 +73,7 @@ export function useAction(): ActionState {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<ApiError | null>(null)
   const [message, setMessage] = useState<string | null>(null)
-  const run = useCallback(async <T,>(operation: () => Promise<T>, success?: string | ((result: T) => string)) => {
+  const run = useCallback(async <T>(operation: () => Promise<T>, success?: string | ((result: T) => string)) => {
     setPending(true)
     setError(null)
     setMessage(null)

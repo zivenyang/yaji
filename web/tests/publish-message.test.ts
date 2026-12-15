@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { translate, type Translate } from '../src/lib/i18n.ts'
+import { createTranslator } from '../src/lib/i18n.ts'
 import type { PublishVersionResult, VersionSummary } from '../src/lib/api-types.ts'
 import { publishSuccessMessage } from '../src/lib/publish-message.ts'
 
-const t: Translate = (key, params) => translate('zh-CN', key, params)
+const t = createTranslator()
 
 function version(id: string, semver: string, prerelease = false): VersionSummary {
   return {

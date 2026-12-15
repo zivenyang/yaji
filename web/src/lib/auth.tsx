@@ -3,6 +3,7 @@
 // cannot read the cookie (and always re-read from `document.cookie` on writes).
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, toApiError, type ApiError } from './api'
+import { clearFeedSnapshots } from './feed-snapshot'
 import type { InstanceInfo, SessionResponse, User } from './api-types'
 
 const emptyInstance: InstanceInfo = {
@@ -66,15 +67,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [applySession])
 
-  useEffect(() => {
-    api.setUnauthorizedHandler(() => {
-      setUser(null)
-      setCsrfToken(null)
-      api.setCsrfToken(null)
-      setSessionExpired(true)
-    })
-    return () => api.setUnauthorizedHandler(null)
+  const endSession = useCallback((expired: boolean) => {
+    clearFeedSnapshots()
+    api.setCsrfToken(null)
+    setUser(null)
+    setCsrfToken(null)
+    setSessionExpired(expired)
   }, [])
+
+  useEffect(() => {
+    api.setUnauthorizedHandler(() => endSession(true))
+    return () => api.setUnauthorizedHandler(null)
+  }, [endSession])
 
   useEffect(() => {
     void loadSession(true)
@@ -112,13 +116,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     await api.logout()
-    api.setCsrfToken(null)
-    setUser(null)
-    setCsrfToken(null)
-    setSessionExpired(false)
+    endSession(false)
     setSessionError(null)
     setLoginOpen(false)
-  }, [])
+  }, [endSession])
 
   const openLogin = useCallback(() => setLoginOpen(true), [])
   const closeLogin = useCallback(() => setLoginOpen(false), [])

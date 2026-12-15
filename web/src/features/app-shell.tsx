@@ -2,14 +2,12 @@ import { BackToFeed } from './back-to-feed'
 import { PublishAction } from './creation'
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { Bell, Bookmark, Check, CircleUserRound, Compass, FolderKanban, Languages, LogOut, Moon, Plug, Search, ShieldCheck, Sun, Users } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { lazy, Suspense, useState, type FormEvent } from 'react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Separator } from '@/components/ui/separator'
 import { Note } from '@/components/review-ui'
-import { AccountIdentitiesDialog } from '@/features/account-identities'
-import { AuthDialog } from '@/features/auth-dialog'
 import { toApiError } from '@/lib/api'
 import { localizeApiErrorMessage } from '@/lib/api-errors'
 import { useAuth } from '@/lib/auth'
@@ -18,6 +16,9 @@ import { useI18n } from '@/lib/i18n-context'
 import { useTheme } from '@/lib/theme-context'
 import { useNotificationBadge, NotificationBadgeProvider } from '@/lib/notification-badge'
 import { cn } from '@/lib/utils'
+
+const AuthDialog = lazy(() => import('./auth-dialog').then(module => ({ default: module.AuthDialog })))
+const AccountIdentitiesDialog = lazy(() => import('./account-identities').then(module => ({ default: module.AccountIdentitiesDialog })))
 
 function GuestPreferences() {
   const { language, setLanguage, t } = useI18n()
@@ -57,7 +58,7 @@ function ThemeToggle() {
 }
 
 export function AppShell() {
-  const { user, openLogin, sessionError, sessionExpired, clearExpired, refreshSession } = useAuth()
+  const { user, openLogin, loginOpen, sessionError, sessionExpired, clearExpired, refreshSession } = useAuth()
   const { t, language } = useI18n()
   const location = useRouterState({ select: state => state.location })
   const inWork = /^\/works\/[^/]+\/?$/.test(location.pathname)
@@ -87,7 +88,7 @@ export function AppShell() {
         {location.pathname !== '/' && !location.pathname.startsWith('/works/') && !location.pathname.startsWith('/users/') && !location.pathname.startsWith('/studio') ? <footer className="mt-8 text-xs text-muted-foreground"><Separator className="mb-4" /><p>{t('app.footer')}</p></footer> : null}
       </div>
     </div>
-    <AuthDialog />
+    {loginOpen && <Suspense fallback={null}><AuthDialog /></Suspense>}
   </div></NotificationBadgeProvider>
 }
 
@@ -193,6 +194,6 @@ function AccountMenu() {
       <DropdownMenuGroup><DropdownMenuItem disabled={pending} onSelect={event => { event.preventDefault(); void doLogout() }}><LogOut aria-hidden="true" />{pending ? t('account.logoutPending') : t('account.logout')}</DropdownMenuItem></DropdownMenuGroup>
       {error ? <p role="alert" className="px-2 py-1 text-xs text-destructive wrap-break-word">{error}</p> : null}
     </DropdownMenuContent>
-    <AccountIdentitiesDialog open={accountOpen} onOpenChange={setAccountOpen} />
+    {accountOpen && <Suspense fallback={null}><AccountIdentitiesDialog open onOpenChange={setAccountOpen} /></Suspense>}
   </DropdownMenu>
 }

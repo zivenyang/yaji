@@ -6,7 +6,7 @@ import { ErrorBlock, LoadingBlock } from '@/components/async-state'
 import { NoResults } from '@/components/review-ui'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { api } from '@/lib/api'
-import { canViewWorkInstalls, selectFixedVersion } from '@/lib/api-mapping'
+import { selectFixedVersion } from '@/lib/api-mapping'
 import { useAuth } from '@/lib/auth'
 import { handoffActionText, handoffKind, promptFileForVersion } from '@/lib/handoff'
 import { useI18n } from '@/lib/i18n-context'
@@ -111,20 +111,19 @@ export function PreviewDialog({
 
 function PreviewBody({ target, onClose, tools }: PreviewProps & { tools: HTMLDivElement | null }) {
   const { user, openLogin } = useAuth()
-  const { t, language } = useI18n()
+  const { t } = useI18n()
   const [requestedVersion, setRequestedVersion] = useState<string | undefined>(target.versionId)
   const workQuery = useApiQuery(['preview-work', target.workId, requestedVersion, user?.id ?? 'guest'], (signal) =>
     api.getWork(target.workId, requestedVersion, { signal }),
   )
-  const statsQuery = useApiQuery(['preview-stats', target.workId, user?.id ?? 'guest'], (signal) =>
-    api.workStats(target.workId, signal),
-  )
-  const versionsQuery = useApiQuery(['preview-versions', target.workId, user?.id ?? 'guest'], (signal) =>
-    api.listWorkVersions(target.workId, signal),
-  )
   const [exampleIndex, setExampleIndex] = useState(0)
   const [selectedFile, setSelectedFile] = useState('')
-  const [shareMessage, setShareMessage] = useState<string | null>(null)
+  const [shareResult, setShareResult] = useState<{ url: string; copied: boolean } | null>(null)
+  useEffect(() => {
+    if (!shareResult?.copied) return
+    const timer = window.setTimeout(() => setShareResult(null), 1800)
+    return () => window.clearTimeout(timer)
+  }, [shareResult])
   const action = useAction()
   const view = workQuery.data
   const selected = view ? selectFixedVersion(view, requestedVersion) : null
@@ -137,13 +136,6 @@ function PreviewBody({ target, onClose, tools }: PreviewProps & { tools: HTMLDiv
   }, [version?.id])
 
   const exampleNumber = !selectedFile && version?.showcase?.examples?.[exampleIndex] ? exampleIndex + 1 : undefined
-  const stats = statsQuery.data
-  const likes = stats?.likes ?? work?.likes ?? 0
-  const bookmarks = stats?.bookmarks ?? work?.stats.bookmarks ?? 0
-  const installs = stats ? stats.installs : (work?.stats.installs ?? null)
-  const views = stats?.views ?? work?.stats.views ?? null
-  const comments = stats?.comments ?? null
-  const installsVisible = work ? canViewWorkInstalls(work, user) : false
   const canWeb = !!version && canOpenImmersivePreview(version)
   const promptFile = version ? promptFileForVersion(version) : undefined
   const handoff = work ? handoffKind(work) : null
@@ -159,7 +151,6 @@ function PreviewBody({ target, onClose, tools }: PreviewProps & { tools: HTMLDiv
       workQuery.setData((current) =>
         current ? { ...current, work: { ...current.work, liked: result.liked, likes: result.count } } : current,
       )
-      statsQuery.setData((current) => (current ? { ...current, likes: result.count } : current))
       return result
     })
   }
@@ -174,12 +165,17 @@ function PreviewBody({ target, onClose, tools }: PreviewProps & { tools: HTMLDiv
     void action.run(async () => {
       if (wasBookmarked) await api.unbookmark(work.id)
       else await api.bookmark(work.id)
-      workQuery.setData((current) =>
-        current ? { ...current, work: { ...current.work, bookmarked: !wasBookmarked } } : current,
-      )
-      statsQuery.setData((current) =>
-        current ? { ...current, bookmarks: Math.max(0, current.bookmarks + (wasBookmarked ? -1 : 1)) } : current,
-      )
+      workQuery.setData((current) => ({
+        ...current,
+        work: {
+          ...current.work,
+          bookmarked: !wasBookmarked,
+          stats: {
+            ...current.work.stats,
+            bookmarks: Math.max(0, current.work.stats.bookmarks + (wasBookmarked ? -1 : 1)),
+          },
+        },
+      }))
       return !wasBookmarked
     })
   }
@@ -203,17 +199,19 @@ function PreviewBody({ target, onClose, tools }: PreviewProps & { tools: HTMLDiv
     }, t('preview.modal.agentCopied'))
   }
 
-  async function share() {
-    if (!work || !version) return
-    const url = new URL(`/works/${encodeURIComponent(work.id)}`, window.location.origin)
+  const url = new URL(`/works/${encodeURIComponent(target.workId)}`, window.location.origin)
+  if (version) {
     const search = experienceSearch(version, selectedFile, exampleNumber)
     for (const [key, value] of Object.entries(search)) url.searchParams.set(key, String(value))
+  }
+  const currentShare = shareResult?.url === url.href ? shareResult : null
+  async function share() {
+    if (!version) return
     try {
       await navigator.clipboard.writeText(url.href)
-      setShareMessage(t('preview.modal.shareCopied'))
-      window.setTimeout(() => setShareMessage(null), 1600)
+      setShareResult({ url: url.href, copied: true })
     } catch {
-      setShareMessage(t('preview.modal.shareFailed'))
+      setShareResult({ url: url.href, copied: false })
     }
   }
 
@@ -256,23 +254,17 @@ function PreviewBody({ target, onClose, tools }: PreviewProps & { tools: HTMLDiv
             work={work}
             version={version}
             exampleNumber={exampleNumber}
-            language={language}
-            t={t}
-            likes={likes}
-            bookmarks={bookmarks}
-            installs={installs}
-            installsVisible={installsVisible}
-            views={views}
-            comments={comments}
             canWeb={canWeb}
             handoff={handoff !== null}
             promptFile={!!promptFile}
             actionPending={action.pending}
             actionError={action.error}
             actionMessage={action.message}
-            shareMessage={shareMessage}
+            shareMessage={
+              currentShare ? t(currentShare.copied ? 'preview.modal.shareCopied' : 'common.copyFailed') : null
+            }
+            manualLink={currentShare && !currentShare.copied ? currentShare.url : null}
             selectedFile={selectedFile}
-            versions={versionsQuery.data?.items.filter((item) => item.status === 'published') ?? []}
             onSelectVersion={setRequestedVersion}
             onSelectFile={setSelectedFile}
             onLike={() => void toggleLike()}

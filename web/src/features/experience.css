@@ -115,12 +115,11 @@
 .exp-sample:has(.exp-palette) .exp-swatches {min-height:clamp(5.4rem,13cqi,9rem)}
 .exp-sample:has(.exp-palette) .exp-pair section {padding:.55rem 0}
 .exp-table td:has(i) {white-space:nowrap}
-.quick-info {scrollbar-width:thin}
+.quick-body {scrollbar-width:thin;overscroll-behavior:contain}
 .quick-info button,.quick-info [data-slot=button] {border-radius:1.5rem}
 .quick-info summary {cursor:pointer}
 @media(max-width:64rem){
-  .quick-info>div:first-child {gap:.8rem;padding:1rem 1rem 0}
-  .quick-info>div:last-child {margin-top:auto}
+  .quick-body {gap:.8rem;padding:1rem}
 }
 @container(max-width:23rem){
   .exp-tools .exp-pager span {font-size:.7rem;padding:0}

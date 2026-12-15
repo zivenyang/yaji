@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { ExternalLink, RefreshCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { ErrorBlock, LoadingBlock } from '@/components/async-state'
+import { ErrorBlock, ErrorReference, LoadingBlock } from '@/components/async-state'
 import { NoResults } from '@/components/review-ui'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -37,13 +37,13 @@ function describeTicketProblem(error: ApiError, t: Translate, language: Language
   if (error.code === 'csrf_invalid') return { title: t('preview.problem.csrf.title'), detail: t('preview.problem.csrf.detail'), retry: true, login: true }
   if (error.status === 404) {
     const closed = /预览.*(关闭|不可用|未启用)|preview.*(disabled|unavailable)/i.test(error.message)
-    if (closed) return { title: t('preview.problem.closed.title'), detail: language === 'en-US' ? t('preview.problem.closed.detail') : (error.message || t('preview.problem.closed.detail')), retry: true, login: false }
+    if (closed) return { title: t('preview.problem.closed.title'), detail: t('preview.problem.closed.detail'), retry: true, login: false }
     const message = language === 'en-US' ? t('preview.problem.invisible.fallback') : (error.message || t('preview.problem.invisible.fallback'))
     return { title: t('preview.problem.invisible.title'), detail: t('preview.problem.invisible.detail', { message }), retry: false, login: false }
   }
   if (error.status === 409 || error.status === 415) return { title: t('preview.problem.none.title'), detail: language === 'en-US' ? t('preview.problem.none.fallback') : (error.message || t('preview.problem.none.fallback')), retry: false, login: false }
   if (error.status === 503) return { title: t('preview.problem.unavailable.title'), detail: t('preview.problem.unavailable.detail'), retry: true, login: false }
-  if (error.code === 'preview_disabled' || error.code === 'preview_unavailable') return { title: t('preview.problem.unavailable.title'), detail: localizeApiErrorMessage(error, language) || t('preview.problem.unavailable.detail'), retry: true, login: false }
+  if (error.code === 'preview_disabled' || error.code === 'preview_unavailable') return { title: t('preview.problem.unavailable.title'), detail: t('preview.problem.unavailable.detail'), retry: true, login: false }
   return { title: t('preview.problem.default.title'), detail: localizeApiErrorMessage(error, language), retry: true, login: false }
 }
 
@@ -53,7 +53,7 @@ function TicketFailure({ error, onRetry }: { error: ApiError; onRetry: () => voi
   const problem = describeTicketProblem(error, t, language)
   return <Card><CardHeader><CardTitle>{problem.title}</CardTitle><CardDescription>{problem.detail}</CardDescription></CardHeader>
     <CardContent className="grid gap-3">
-      <p className="text-xs text-muted-foreground">{t('common.errorCode', { code: error.code || 'error' })}{error.operationId ? ` · ${t('common.operationId', { id: error.operationId })}` : ''}</p>
+      <ErrorReference error={error} />
       <div className="flex flex-wrap gap-2">
         {problem.login ? <Button type="button" onClick={openLogin}>{t('common.login')}</Button> : null}
         {problem.retry ? <Button type="button" variant="outline" onClick={onRetry}><RefreshCw data-icon="inline-start" aria-hidden="true" />{t('preview.problem.retry')}</Button> : null}

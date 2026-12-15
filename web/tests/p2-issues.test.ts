@@ -9,10 +9,10 @@ import {
   mapNotificationList, mapNotificationPayload, mapReport, notificationUnreadCount,
 } from '../src/lib/api-mapping.ts'
 import { chineseApiErrorFor, englishApiErrorFor, localizeApiErrorMessage } from '../src/lib/api-errors.ts'
-import { translate, type MessageKey, type MessageParams, type Translate } from '../src/lib/i18n.ts'
+import { createTranslator } from '../src/lib/i18n.ts'
 import { issueEventText, notificationTitleText, reportStatusText } from '../src/lib/labels.ts'
 
-const t: Translate = (key: MessageKey, params?: MessageParams) => translate('zh-CN', key, params)
+const t = createTranslator()
 
 const issueRaw = {
   id: 'iss_1', workId: 'wk_1', number: 12, title: '导出失败', body: '导出 CSV 时 500。',

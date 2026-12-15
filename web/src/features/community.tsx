@@ -4,26 +4,23 @@ import { discoverySections, discoveryBatchSize as batchSize } from '@/lib/discov
 import { GalleryStrip } from './gallery'
 import { Spotlight } from './spotlight'
 import { Link } from '@tanstack/react-router'
-import { Archive, ArrowUpDown, Bookmark, Compass, Download, GitFork, Hash, Heart, Loader2, LockKeyhole, Play, SlidersHorizontal, UserRoundCheck, X } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Bookmark, Compass, Download, GitFork, Hash, Heart, Loader2, LockKeyhole, Play, SlidersHorizontal, UserRoundCheck, X } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ErrorBlock, LoadingBlock } from '@/components/async-state'
 import { NoResults } from '@/components/review-ui'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Separator } from '@/components/ui/separator'
-import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
+import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { WorkCover } from '@/components/work-cover'
 import { api, toApiError, type ApiError } from '@/lib/api'
 import { canViewWorkInstalls, workVersionChannel } from '@/lib/api-mapping'
 import { localizeApiErrorMessage } from '@/lib/api-errors'
 import type { Recommendation, WorkEnvironment, WorkKind } from '@/lib/api-types'
 import { useAuth } from '@/lib/auth'
-import { toggleWorkTag, workEnvironments, workKinds, workTagKey } from '@/lib/domain'
+import { toggleWorkTag, workTagKey } from '@/lib/domain'
 import { feedSnapshotKey, patchFeedScroll, rememberFeature, readFeedSnapshot, shouldWriteFeedSnapshot, writeFeedSnapshot, type FeedSnapshot } from '@/lib/feed-snapshot'
 import { useI18n } from '@/lib/i18n-context'
 import { useApiQuery } from '@/lib/use-api'
@@ -31,6 +28,9 @@ import { workEnvironmentLabel, workKindLabel } from '@/lib/labels'
 import { discoveryFeedItems, feedCardVersionSearch, filterSavedFeedItems, savedFeedItems, savedUnavailableMessageKey, type FeedItem } from '@/lib/saved-feed'
 import { collectWorkTags, usePublicTagOptions } from '@/lib/use-tags'
 import { usePreviewDialog } from './preview-provider'
+
+const recommendationGraceMs = 180
+const FeedFilterPanel = lazy(() => import('./feed-filter-panel'))
 
 export type BrowseSearch = {
   q?: string
@@ -46,8 +46,6 @@ export type BrowseSearch = {
 
 type FeedSort = NonNullable<BrowseSearch['sort']>
 
-const kinds = Object.keys(workKinds) as WorkKind[]
-const environments = Object.keys(workEnvironments) as WorkEnvironment[]
 
 export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearch: (search: BrowseSearch) => void }) {
   const { user, openLogin, status: authStatus } = useAuth()
@@ -59,16 +57,16 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
   const moreButton = useRef<HTMLButtonElement>(null)
   const focusAfterLoad = useRef<number | null>(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
-  const taxonomy = usePublicTagOptions()
-  const taxonomyOptions = useMemo(() => collectWorkTags(taxonomy.data?.items ?? []), [taxonomy.data])
+  const taxonomy = usePublicTagOptions(filtersOpen || !!tags?.length)
+  const taxonomyOptions = taxonomy.options
   const tagLabels = useMemo(() => tags?.map(key => taxonomyOptions.find(tag => workTagKey(tag) === key) ?? key), [tags, taxonomyOptions])
   const isHome = !search.view && !search.q && !search.kind && !search.env && !search.sort && !tags?.length && search.includeArchived !== false
   const feed = useWorksFeed(isHome ? { ...search, sort: 'featured' } : search, user?.id ?? null, user !== null, isSaved ? undefined : tagLabels, isHome && !!user)
   // Tag filter options keep coming from the existing public discovery feed; the
   // saved view does not invent a private tag taxonomy endpoint.
   const tagOptions = useMemo(
-    () => isSaved ? taxonomyOptions : collectWorkTags([...feed.items.map(item => item.work), ...(taxonomy.data?.items ?? [])]),
-    [isSaved, taxonomyOptions, feed.items, taxonomy.data],
+    () => isSaved ? taxonomyOptions : collectWorkTags([...feed.items.map(item => item.work), ...taxonomy.items]),
+    [isSaved, taxonomyOptions, feed.items, taxonomy.items],
   )
   useEffect(() => {
     const target = sentinel.current
@@ -182,34 +180,6 @@ function feedStatusText(feed: ReturnType<typeof useWorksFeed>, isSaved: boolean,
   return t(feed.nextCursor ? 'browse.countMore' : 'browse.count', { count: feed.items.length })
 }
 
-function KindFilter({ value, onChange }: { value?: WorkKind; onChange: (kind?: WorkKind) => void }) {
-  const { t } = useI18n()
-  return <ToggleGroup
-    type="single"
-    size="sm"
-    aria-label={t('browse.kindLabel')}
-    value={value ?? 'all'}
-    onValueChange={next => { if (next) onChange(next === 'all' ? undefined : next as WorkKind) }}
-    className="flex w-full flex-wrap justify-start gap-2"
-  >
-    <ToggleGroupItem value="all" className="h-8 rounded-md px-2.5 text-sm text-muted-foreground sm:px-3 xl:h-7 data-[state=on]:bg-foreground data-[state=on]:text-background data-[state=on]:shadow-sm">{t('common.all')}</ToggleGroupItem>
-    {kinds.map(key => <ToggleGroupItem key={key} value={key} className="h-8 rounded-md px-2.5 text-sm text-muted-foreground sm:px-3 xl:h-7 data-[state=on]:bg-foreground data-[state=on]:text-background data-[state=on]:shadow-sm">{workKindLabel(t, key)}</ToggleGroupItem>)}
-  </ToggleGroup>
-}
-
-function SortFilter({ value, isSaved, onChange, fullWidth = false }: { value?: FeedSort; isSaved: boolean; onChange: (sort?: FeedSort) => void; fullWidth?: boolean }) {
-  const { t } = useI18n()
-  return <Select value={value ?? 'default'} onValueChange={next => onChange(next === 'latest' || next === 'popular' || next === 'featured' ? next : undefined)}>
-    <SelectTrigger size={fullWidth ? 'default' : 'sm'} aria-label={t('browse.sortLabel')} className={fullWidth ? 'w-full' : undefined}><ArrowUpDown aria-hidden="true" /><SelectValue /></SelectTrigger>
-    <SelectContent><SelectGroup>
-      <SelectItem value="default">{isSaved ? t('browse.sort.saved') : t('browse.sort.default')}</SelectItem>
-      <SelectItem value="latest">{t('browse.sort.latest')}</SelectItem>
-      <SelectItem value="popular">{t('browse.sort.popular')}</SelectItem>
-      {!isSaved ? <SelectItem value="featured">{t('browse.sort.featured')}</SelectItem> : null}
-    </SelectGroup></SelectContent>
-  </Select>
-}
-
 function FeedFilters({ open, onOpenChange, search, isSaved, options, count, hasFilters, onChange, onClear }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -222,7 +192,6 @@ function FeedFilters({ open, onOpenChange, search, isSaved, options, count, hasF
   onClear: () => void
 }) {
   const { t } = useI18n()
-  const tags = search.tags
   return <Sheet open={open} onOpenChange={onOpenChange}>
     <SheetTrigger asChild>
       <Button type="button" size="default" variant="outline" className="h-8 rounded-full border-0 bg-secondary px-3.5 text-xs" aria-haspopup="dialog" aria-label={count ? t('browse.filterButtonCount', { count }) : t('browse.filterButton')}>
@@ -231,72 +200,9 @@ function FeedFilters({ open, onOpenChange, search, isSaved, options, count, hasF
         {count ? <Badge variant="secondary" className="ml-0.5 h-5 min-w-5 px-1.5 text-[11px] tabular-nums">{count}</Badge> : null}
       </Button>
     </SheetTrigger>
-    <SheetContent side="bottom" className="mx-auto max-h-[88dvh] max-w-2xl gap-0 p-0">
-      <SheetHeader className="border-b px-4 py-4 text-left">
-        <SheetTitle>{t('browse.filtersTitle')}</SheetTitle>
-        <SheetDescription className="sr-only">{t('browse.filtersDescription')}</SheetDescription>
-      </SheetHeader>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <section className="grid gap-2 px-4 py-4">
-          <h3 className="text-sm font-medium">{t('browse.kindLabel')}</h3>
-          <KindFilter value={search.kind} onChange={kind => onChange({ ...search, kind })} />
-        </section>
-        <Separator />
-        <section className="grid gap-2 px-4 py-4" aria-labelledby="mobile-tag-filter-heading">
-          <h3 id="mobile-tag-filter-heading" className="text-sm font-medium">{t('browse.tagFilter')}</h3>
-          {options.length ? <ToggleGroup
-            type="multiple"
-            variant="outline"
-            size="default"
-            spacing={2}
-            value={tags ?? []}
-            onValueChange={next => onChange({ ...search, tags: next.length ? next : undefined })}
-            className="flex w-full flex-wrap justify-start"
-            aria-label={t('browse.tagFilter')}
-          >
-            {options.map(label => {
-              const key = workTagKey(label)
-              return <ToggleGroupItem key={key} value={key} className="max-w-full data-[state=on]:border-foreground/30 data-[state=on]:bg-secondary data-[state=on]:font-medium"><span className="truncate">{label}</span></ToggleGroupItem>
-            })}
-          </ToggleGroup> : <p className="text-sm text-muted-foreground">{t('browse.noPublicTags')}</p>}
-          {tags?.length ? <Button type="button" variant="ghost" size="xs" className="justify-self-start text-muted-foreground" onClick={() => onChange({ ...search, tags: undefined })}>{t('browse.clearTags')}</Button> : null}
-        </section>
-        <Separator />
-        <section className="grid gap-2 px-4 py-4" aria-labelledby="mobile-env-filter-heading">
-          <h3 id="mobile-env-filter-heading" className="text-sm font-medium">{t('browse.envLabel')}</h3>
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="default"
-            spacing={2}
-            value={search.env ?? 'all'}
-            onValueChange={next => { if (!next) return; onChange({ ...search, env: next === 'all' ? undefined : next as WorkEnvironment }) }}
-            className="flex w-full flex-wrap justify-start"
-            aria-label={t('browse.envLabel')}
-          >
-            <ToggleGroupItem value="all" className="data-[state=on]:border-foreground/30 data-[state=on]:bg-secondary data-[state=on]:font-medium">{t('common.all')}</ToggleGroupItem>
-            {environments.map(key => <ToggleGroupItem key={key} value={key} className="data-[state=on]:border-foreground/30 data-[state=on]:bg-secondary data-[state=on]:font-medium">{workEnvironmentLabel(t, key)}</ToggleGroupItem>)}
-          </ToggleGroup>
-        </section>
-        <Separator />
-        <section className="grid gap-2 px-4 py-4" aria-labelledby="mobile-archived-filter-heading">
-          <h3 id="mobile-archived-filter-heading" className="text-sm font-medium">{t('browse.archivedBadge')}</h3>
-          <Button type="button" variant="outline" size="sm" className="w-full justify-start" aria-pressed={search.includeArchived === false} onClick={() => onChange({ ...search, includeArchived: search.includeArchived === false ? undefined : false })}>
-            <Archive data-icon="inline-start" aria-hidden="true" />{t('browse.hideArchived')}
-          </Button>
-          <p className="text-xs text-muted-foreground">{t('browse.hideArchivedHint')}</p>
-        </section>
-        <Separator />
-        <section className="grid gap-2 px-4 py-4" aria-labelledby="mobile-sort-filter-heading">
-          <h3 id="mobile-sort-filter-heading" className="text-sm font-medium">{t('browse.sortLabel')}</h3>
-          <SortFilter value={search.sort} isSaved={isSaved} onChange={sort => onChange({ ...search, sort })} fullWidth />
-        </section>
-      </div>
-      <SheetFooter className="flex-row items-center justify-between gap-2 border-t px-4 py-3">
-        <Button type="button" variant="ghost" size="sm" onClick={onClear} disabled={!hasFilters}>{t('browse.clearFilters')}</Button>
-        <SheetClose asChild><Button type="button" size="sm">{t('browse.viewResults')}</Button></SheetClose>
-      </SheetFooter>
-    </SheetContent>
+    {open && <Suspense fallback={<SheetContent side="bottom"><SheetTitle>{t('browse.filtersTitle')}</SheetTitle><SheetDescription>{t('common.loading')}</SheetDescription></SheetContent>}>
+      <FeedFilterPanel search={search} isSaved={isSaved} options={options} hasFilters={hasFilters} onChange={onChange} onClear={onClear} />
+    </Suspense>}
   </Sheet>
 }
 
@@ -403,22 +309,12 @@ function EmptyResults({ isSaved, isFollowing, hasFilters, onClear }: { isSaved: 
 }
 
 function FeedSkeleton() {
-  return <div>
-    <div aria-hidden="true" className="grid grid-cols-1 gap-3 min-[20rem]:grid-cols-2 sm:gap-3.5 lg:gap-4 md:grid-cols-3 min-[80rem]:grid-cols-4 min-[90rem]:grid-cols-5 min-[105rem]:grid-cols-6">
-      {Array.from({ length: 10 }).map((_, index) => <div key={index} className="overflow-hidden rounded-xl border bg-card">
-        <Skeleton className="aspect-[16/10] w-full rounded-none" />
-        <div className="flex flex-col gap-2 p-3">
-          <Skeleton className="h-4 w-4/5" />
-          <Skeleton className="h-4 w-3/5" />
-          <div className="flex gap-1 pt-1"><Skeleton className="h-5 w-12 rounded-full" /><Skeleton className="h-5 w-14 rounded-full" /></div>
-          <div className="mt-auto flex items-center justify-between gap-3 pt-1"><Skeleton className="h-3 w-16" /><Skeleton className="h-3 w-8" /></div>
-        </div>
-      </div>)}
-    </div>
+  return <div aria-hidden="true" className="art-grid">
+    {Array.from({ length: 10 }, (_, index) => <Skeleton key={index} className="aspect-[16/9.3] rounded-2xl" />)}
   </div>
 }
 
-async function fetchDiscoveryFeed(search: BrowseSearch, tagLabels: string[] | undefined, targetCount: number, view: 'public' | 'following' = 'public') {
+async function fetchDiscoveryFeed(search: BrowseSearch, tagLabels: string[] | undefined, targetCount: number, view: 'public' | 'following', signal: AbortSignal) {
   const collected: FeedItem[] = []
   const seen = new Set<string>()
   let cursor: string | undefined
@@ -435,7 +331,7 @@ async function fetchDiscoveryFeed(search: BrowseSearch, tagLabels: string[] | un
       includeArchived: search.includeArchived,
       cursor,
       limit: Math.min(50, Math.max(1, remaining)),
-    })
+    }, signal)
     for (const item of discoveryFeedItems(page.items)) {
       if (seen.has(item.work.id)) continue
       seen.add(item.work.id)
@@ -467,6 +363,7 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
   const [error, setError] = useState<ApiError | null>(null)
   const [tick, setTick] = useState(0)
   const generation = useRef(0)
+  const pageRequest = useRef<AbortController | null>(null)
   const hydratedKey = useRef<string | null>(restoredSnapshot ? cacheKey : null)
   // The key whose loaded response is allowed to be written into the snapshot.
   // It is cleared before a new request starts, so the previous category's cards
@@ -480,6 +377,9 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
 
   useEffect(() => {
     const current = ++generation.current
+    pageRequest.current?.abort()
+    pageRequest.current = null
+    setLoadingMore(false)
     if (blocked) {
       hydratedKey.current = null
       resolvedKey.current = null
@@ -509,18 +409,22 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
     // Refresh exactly as many cards as were already loaded so returning from a
     // detail page does not collapse a multi-page feed back to page one.
     const targetCount = fromSnapshot ? Math.max(items.length, batchSize) : batchSize
+    const controller = new AbortController()
     const request = saved
-      ? api.meBookmarks().then(page => ({
+      ? api.meBookmarks(controller.signal).then(page => ({
         items: filterSavedFeedItems(savedFeedItems(page.items), { q: search.q, kind: search.kind, env: search.env, tags: search.tags, sort: search.sort, includeArchived: search.includeArchived }),
         nextCursor: null,
       }))
-      : fetchDiscoveryFeed(search, tagLabels, targetCount, following ? 'following' : 'public')
-    // Start both requests together. A missing or slow private result must not
-    // prevent the public collection from rendering.
-    const controller = new AbortController()
-    const timeout = recommend ? window.setTimeout(() => controller.abort(), 2500) : undefined
-    const picks = recommend ? api.recommendations(controller.signal).catch(() => []) : Promise.resolve([])
-    Promise.all([request, picks]).then(([page, ranked]) => {
+      : fetchDiscoveryFeed(search, tagLabels, targetCount, following ? 'following' : 'public', controller.signal)
+    // Start in parallel. Give the optional ranking a short grace period only
+    // after public cards arrive. Never reorder the grid under a reader's hand.
+    const ranking = new AbortController()
+    const picks = recommend ? api.recommendations(ranking.signal).catch(() => []) : Promise.resolve([])
+    let timeout: number | undefined
+    request.then(async page => {
+      if (!active || generation.current !== current) return
+      if (recommend) timeout = window.setTimeout(() => ranking.abort(), recommendationGraceMs)
+      const ranked = await picks
       if (!active || generation.current !== current) return
       setItems(page.items)
       setRecommendations(ranked)
@@ -534,8 +438,8 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
       // A failed background refresh keeps the snapshot visible. Only replace an
       // empty feed with the explicit error state.
       if (!fromSnapshot || items.length === 0) setError(toApiError(cause))
-    })
-    return () => { active = false; controller.abort(); clearTimeout(timeout) }
+    }).finally(() => { clearTimeout(timeout); ranking.abort() })
+    return () => { active = false; controller.abort(); ranking.abort(); pageRequest.current?.abort(); clearTimeout(timeout) }
   }, [requestKey, tick]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -578,7 +482,9 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
   }, [blocked, cacheKey, error, items, recommendations, loading, loadingMore, nextCursor])
 
   const loadMore = useCallback(async () => {
-    if (!nextCursor || loadingMore) return
+    if (!nextCursor || loadingMore || pageRequest.current) return
+    const controller = new AbortController()
+    pageRequest.current = controller
     // A manual/automatic load supersedes any in-flight background refresh; once
     // newer cards are appended the refresh must not replace them with page one.
     const current = ++generation.current
@@ -589,7 +495,7 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
         q: search.q, kind: search.kind, tags: tagLabels, environment: search.env,
         sort: search.sort, view: following ? 'following' : 'public', includeArchived: search.includeArchived,
         cursor: nextCursor, limit: batchSize,
-      })
+      }, controller.signal)
       if (generation.current !== current) return
       setItems(previous => {
         const seen = new Set(previous.map(item => item.work.id))
@@ -598,8 +504,9 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
       setNextCursor(page.nextCursor)
       responseVersion.current += 1
     } catch (cause) {
-      if (generation.current === current) setError(toApiError(cause))
+      if (!controller.signal.aborted && generation.current === current) setError(toApiError(cause))
     } finally {
+      if (pageRequest.current === controller) pageRequest.current = null
       if (generation.current === current) setLoadingMore(false)
     }
   }, [nextCursor, loadingMore, search.q, search.kind, tagLabels, search.env, search.sort, search.includeArchived, following])
@@ -609,8 +516,9 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
   }, [blocked])
 
   const reload = useCallback(() => setTick(value => value + 1), [])
-  const ranked = recommend && resolvedKey.current === cacheKey ? recommendations : []
-  return { cacheKey, items, recommendations: ranked, nextCursor, loading, loadingMore, error, loadMore, reload, rememberPosition }
+  const resolved = !blocked && resolvedKey.current === cacheKey
+  return { cacheKey, items: resolved ? items : [], recommendations: resolved && recommend ? recommendations : [],
+    nextCursor: resolved ? nextCursor : null, loading, loadingMore, error, loadMore, reload, rememberPosition }
 }
 
 function FollowingRail() {

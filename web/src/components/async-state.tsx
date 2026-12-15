@@ -13,6 +13,15 @@ export function LoadingBlock({ label, className }: { label?: string; className?:
   </div>
 }
 
+export function ErrorReference({ error }: { error: ApiError }) {
+  const { t } = useI18n()
+  if (!error.code) return null
+  return <details className="text-xs text-muted-foreground">
+    <summary className="cursor-pointer">{t('common.errorDetails')}</summary>
+    <p className="mt-1 wrap-anywhere">{t('common.errorCode', { code: error.code })}{error.operationId ? ` · ${t('common.operationId', { id: error.operationId })}` : ''}</p>
+  </details>
+}
+
 export function ErrorBlock({ error, title, onRetry, className }: {
   error: ApiError | Error | null
   title?: string
@@ -27,7 +36,7 @@ export function ErrorBlock({ error, title, onRetry, className }: {
     <AlertTitle>{title ?? t('common.loadFailed')}</AlertTitle>
     <AlertDescription className="grid gap-2">
       <p className="wrap-break-word">{localizeApiErrorMessage(failure, language)}</p>
-      {failure.code ? <p className="text-xs opacity-80">{t('common.errorCode', { code: failure.code })}{failure.operationId ? ` · ${t('common.operationId', { id: failure.operationId })}` : ''}</p> : null}
+      <ErrorReference error={failure} />
       {onRetry ? <Button type="button" size="sm" variant="outline" className="justify-self-start" onClick={onRetry}>{t('common.retry')}</Button> : null}
     </AlertDescription>
   </Alert>

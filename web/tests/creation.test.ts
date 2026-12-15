@@ -1,3 +1,4 @@
+import { enUS } from '../src/lib/i18n-en.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
@@ -10,7 +11,7 @@ import {
   type Brief,
 } from '../src/lib/creation.ts'
 import type { CreationRecipe, RelatedVersion } from '../src/lib/api-types.ts'
-import { translate, type Translate } from '../src/lib/i18n.ts'
+import { createTranslator } from '../src/lib/i18n.ts'
 
 const target = { workId: 'wk_1', versionId: 'ver_1', title: 'never include text from a work' }
 const source: RelatedVersion = {
@@ -53,8 +54,8 @@ test('a recipe offers only approved methods, without duplicates or stale version
   )
 })
 
-const zh: Translate = (key, params) => translate('zh-CN', key, params)
-const en: Translate = (key, params) => translate('en-US', key, params)
+const zh = createTranslator()
+const en = createTranslator(enUS)
 const empty: Brief = { goal: 'draft', changes: '   ', keep: [] }
 const origin = 'https://example.org'
 const pinned = { origin, workId: target.workId, versionId: target.versionId, methodVersionId: source.versionId }

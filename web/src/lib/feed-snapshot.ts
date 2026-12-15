@@ -91,7 +91,7 @@ export function shouldWriteFeedSnapshot(args: {
     && args.responseVersion !== args.writtenVersion
 }
 
-/** Test helper; the application never needs to clear snapshots explicitly. */
+/** Drop private list snapshots at the end of a signed-in session. */
 export function clearFeedSnapshots(): void {
   snapshots.clear()
 }

@@ -2,13 +2,15 @@
 
 React 19 + TypeScript + Vite、TanStack Router、shadcn/ui（Radix / neutral）。发现页和详情页以作品展示为主，数据由 Go 服务提供：登录、会话、作品、版本、预览票据、反馈、审批与审计都调用 [服务端契约](../docs/api-contract.md) 中的 HTTP API。没有演示身份切换，也不在前端伪造成功结果。
 
-界面支持 **zh-CN / en-US 双语** 与 **light / dark 明暗主题**（中性黑白色板），不引入运行时依赖；两者都在首屏绘制前读取浏览器偏好，切换后立即生效并持久化。
+界面支持 **zh-CN / en-US 双语** 与 **light / dark 明暗主题**（中性黑白色板），不引入运行时依赖；两者都在首屏绘制前读取浏览器偏好。首次使用英文时按需加载词典。
 
 **设计接入：** 从[品牌定版](../docs/brand/README.md)取正式资产，从 [UI 设计基础](../docs/brand/ui-foundation.md)取使用规则。`public/brand/tokens.css` 是品牌色和字体栈，`src/index.css` 是产品语义色与现有主题；后续开发不从历史原型取色值或重画 Logo。
 
 快速预览与作品详情共用 `src/features/preview-stage.tsx`。`experience.tsx` 提供样例、读本和表格，网页与 PDF 仍走独立预览票据。`src/lib/experience.ts` 负责选择入口、解析表格、提取色值和定位分享内容。展示规则和演示路径见[七类作品的浏览体验](../docs/architecture/creation.md#七类作品的浏览体验)。
 
-首页和快速预览共用 `src/lib/discovery.ts` 的顺序。展位只从第一页的公开作品中挑选，手动切换时与网格交换位置。浏览快照按账号和筛选条件隔离。快速预览的前进、后退在同一条历史记录内切换，关闭后回到列表。直接打开分享链接时不重建他人的浏览顺序。
+首页和快速预览共用 `src/lib/discovery.ts` 的顺序。展位只从第一页的公开作品中挑选，手动切换时与网格交换位置。筛选面板按需加载。只有打开筛选或解析标签时才额外读取公开标签候选。浏览快照按账号和筛选条件隔离，退出登录或会话过期时清空。快速预览的前进、后退在同一条历史记录内切换，关闭后回到列表。直接打开分享链接时不重建他人的浏览顺序。
+
+快速预览的桌面和手机布局共用一组详情与互动按钮。展开「版本、文件与使用条件」才加载 `src/features/preview-metadata.tsx` 并请求版本列表和统计。切换作品或版本后，分享链接指向新的固定版本。
 
 收到「首次被复用」或「被原作者收录」后，用户可在通知里选择「分享这一刻」。`src/lib/creation-moment.ts` 只向导出组件传递两件公开作品的必要字段。打开、保存和复制前都会复核本人可见的通知，图片由浏览器本地生成。
 
@@ -22,6 +24,7 @@ pnpm test
 pnpm build
 ```
 
+- `pnpm build` 在写出产物后用 `build/entry-budget.ts` 统计入口及其静态导入，按文件名去重。超过 760,000 个 UTF-8 字节或 6 个 JS 文件会使构建失败。动态导入和 CSS 单独加载，实际首载请求见[封版记录](../docs/product-freeze-rc1.md)。
 - `YAJI_API_ORIGIN` 可覆盖开发代理目标（默认 `http://127.0.0.1:8088`）。生产环境由 Go 服务同源托管 `web/dist`，不需要代理。
 - 浏览器标题、样式与字体不依赖 CDN；界面使用系统字体，封面优先使用作品上传的图片。`src/lib/cover.ts` 为作品卡、详情和分享选择同一张图，模板来自 `public/agent-kit/yaji/cover-art.mjs`。离线预览也复用该模块。
 - 测试命令使用 Node 的类型剥离运行 `tests/*.test.ts`，不引入测试框架或额外运行时依赖。`tests/i18n.test.ts`、`tests/theme.test.ts` 与 `tests/agent-connect.test.ts` 覆盖双语、回退、插值、语言/主题解析、API 错误映射和 Agent 接入命令/`llms.txt`/接入包；`tsc` 会强制英文词典补齐中文词典的每一个键。
@@ -30,10 +33,11 @@ pnpm build
 
 ### 双语（zh-CN / en-US）
 
-- **纯逻辑**：`src/lib/i18n.ts` 提供 `normalizeLanguage` / `resolveLanguage` / `interpolate` / `translate` / `translateWith` / `missingMessageKeys` 与 `Intl` 日期时间格式化；不依赖 React 或浏览器 API。
-- **typed 词典**：`src/lib/i18n-messages.ts` 以中文词典 `zhCN` 为键的事实来源，英文 `enUS` 必须满足 `Record<MessageKey, string>`，漏一个键 `pnpm typecheck` 直接失败。`translateWith` 对部分词典仍回退中文，缺失键回退键名，测试可枚举缺失键。
+- **纯逻辑**：`src/lib/i18n.ts` 提供 `normalizeLanguage` / `resolveLanguage` / `interpolate` / `createTranslator` / `translateWith` / `missingMessageKeys` 与 `Intl` 日期时间格式化；不依赖 React 或浏览器 API。
+- **typed 词典**：`src/lib/i18n-messages.ts` 以中文词典 `zhCN` 为键的事实来源，`src/lib/i18n-en.ts` 中的英文 `enUS` 必须满足 `Record<MessageKey, string>`，漏一个键 `pnpm typecheck` 直接失败。`translateWith` 对部分词典仍回退中文，缺失键回退键名，测试可枚举缺失键。
 - **React**：`src/lib/i18n-context.tsx` 的 `I18nProvider` / `useI18n()` 暴露 `language`、`setLanguage`、`toggleLanguage`、`t(key, params?)` 和当前 locale 的 `formatDateTime` / `formatDate`。
 - **初始值**：`localStorage['yaji.lang']`（`en`/`en-*` 记为 `en-US`，`zh`/`zh-*` 记为 `zh-CN`）优先；否则 `navigator.language`，`en` 前缀为 `en-US`，其余为 `zh-CN`。
+- 英文词典请求失败或超过 5 秒时，界面回退中文，提供重新加载和继续使用中文两个选项。切换语言期间保留已经打开的作品。
 - **切换行为**：写入 `localStorage`，更新 `<html lang>`、`document.title` 与 `meta[name=description]`；语言按钮位于 header（`Languages` 图标 + 当前语言 `中文`/`EN`），移动端 header 与抽屉、账户菜单也提供入口。
 - `index.html` 在挂载前设置主题，避免首屏闪烁。
 - **标签**：`src/lib/labels.ts` 集中翻译服务端稳定枚举（作品类型、运行条件、可见性、版本/反馈/审批状态、格式检查、审批动作）以及 `Intl` 时间展示。

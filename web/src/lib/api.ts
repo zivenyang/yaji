@@ -234,7 +234,7 @@ class ApiClient {
 
   // ---- works / discovery ---------------------------------------------------
 
-  async listWorks(query: WorksQuery = {}): Promise<Page<WorkCard>> {
+  async listWorks(query: WorksQuery = {}, signal?: AbortSignal): Promise<Page<WorkCard>> {
     const payload = await this.request<unknown>(`/api/works${buildQuery({
       q: query.q,
       kind: query.kind,
@@ -246,7 +246,7 @@ class ApiClient {
       view: query.view,
       includeArchived: query.includeArchived,
       state: query.state,
-    })}`)
+    })}`, { signal })
     return toPage(payload, mapWorkCard, ['works', 'items'])
   }
 
@@ -652,8 +652,8 @@ class ApiClient {
   }
 
   /** 作品级收藏快照；服务端最多返回 100 条，无分页游标语义。 */
-  async meBookmarks(): Promise<Page<BookmarkView>> {
-    const payload = await this.request<unknown>('/api/me/bookmarks')
+  async meBookmarks(signal?: AbortSignal): Promise<Page<BookmarkView>> {
+    const payload = await this.request<unknown>('/api/me/bookmarks', { signal })
     return toPage(payload, mapBookmarkView, ['bookmarks', 'items'])
   }
 

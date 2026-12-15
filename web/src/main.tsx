@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button'
 import { NoResults } from '@/components/review-ui'
 import { BrowsePage, type BrowseSearch } from '@/features/community'
 import { PreviewDialogProvider } from '@/features/preview-provider'
-import { AdminLayout } from '@/features/admin-layout'
 import { validateAdminContentSearch } from '@/lib/admin-actions'
 import { validateImpactSearch } from '@/lib/impact'
 import { isAnalyticsRange } from '@/lib/analytics'
@@ -62,7 +61,7 @@ const creatorImpactRoute = createRoute({ getParentRoute: () => rootRoute, path: 
 const studioAnalyticsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/studio/analytics', validateSearch: validateAnalyticsSearch, component: lazyRouteComponent(() => import('@/features/analytics'), 'StudioAnalyticsPage') })
 const studioWorkAnalyticsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/studio/works/$workId/analytics', validateSearch: validateAnalyticsSearch, component: lazyRouteComponent(() => import('@/features/analytics'), 'StudioWorkAnalyticsPage') })
 const agentConnectRoute = createRoute({ getParentRoute: () => rootRoute, path: '/connect', component: lazyRouteComponent(() => import('@/features/agent-connect'), 'AgentConnectPage') })
-const adminRoute = createRoute({ getParentRoute: () => rootRoute, path: '/admin', component: AdminLayout })
+const adminRoute = createRoute({ getParentRoute: () => rootRoute, path: '/admin', component: lazyRouteComponent(() => import('@/features/admin-layout'), 'AdminLayout') })
 const adminOverviewRoute = createRoute({ getParentRoute: () => adminRoute, path: '/', component: lazyRouteComponent(() => import('@/features/admin'), 'AdminOverview') })
 const adminContentRoute = createRoute({ getParentRoute: () => adminRoute, path: 'content', validateSearch: validateAdminContentSearch, component: lazyRouteComponent(() => import('@/features/admin'), 'AdminContentPage') })
 const adminApprovalsRoute = createRoute({ getParentRoute: () => adminRoute, path: 'approvals', component: lazyRouteComponent(() => import('@/features/admin'), 'AdminApprovalsPage') })
@@ -76,7 +75,21 @@ const adminAuditRoute = createRoute({ getParentRoute: () => adminRoute, path: 'a
 const routeTree = rootRoute.addChildren([browseRoute, workRoute, issueListRoute, issueDetailRoute, notificationsRoute, userRoute, previewRoute, myWorksRoute, creatorImpactRoute, studioAnalyticsRoute, studioWorkAnalyticsRoute, agentConnectRoute, adminRoute.addChildren([adminOverviewRoute, adminContentRoute, adminModerationRoute, adminApprovalsRoute, adminReportsRoute, adminMembersRoute, adminJobsRoute, adminSettingsRoute, adminAuditRoute])])
 installViewSourceTracking()
 
-const router = createRouter({ routeTree, scrollRestoration: true, defaultPreload: 'intent' })
+// A deployment may retire a chunk while the tab is open. Never loop through
+// automatic reloads or show users the router's raw exception page.
+function PageFailure() {
+  const { t } = useI18n()
+  return <main className="mx-auto grid max-w-lg justify-items-center gap-4 px-6 py-20 text-center" role="alert">
+    <h1 className="text-xl font-semibold">{t('page.failed')}</h1>
+    <p className="text-sm text-muted-foreground">{t('page.recover')}</p>
+    <div className="flex gap-3">
+      <Button variant="secondary" asChild><a href="/">{t('notFound.back')}</a></Button>
+      <Button onClick={() => window.location.reload()}>{t('page.reload')}</Button>
+    </div>
+  </main>
+}
+
+const router = createRouter({ routeTree, defaultErrorComponent: PageFailure, scrollRestoration: true, defaultPreload: 'intent' })
 
 declare module '@tanstack/react-router' { interface Register { router: typeof router } }
 
