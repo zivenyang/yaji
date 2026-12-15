@@ -4,10 +4,13 @@ import (
 	"context"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"yaji/internal/creation"
 	"yaji/internal/db"
 	"yaji/internal/ids"
 	"yaji/internal/model"
+	"yaji/internal/notifications"
 )
 
 // These are ordinary demo publications with a pinned attribution. The impact
@@ -19,6 +22,19 @@ func impactWorks(users map[string]model.User, now time.Time) []seedWork {
 		tags                                                              []string
 	}
 	stories := []story{
+		{"mountainprint", "hezhi", "暮色山岚 · 三色印样", "spectrum", "ridge", "v1.3.0", creation.DerivedFrom,
+			"把山脊线里的黄昏拆成三张套色版。",
+			`## 第一版 · 天空
+
+把纸面最亮的一小块留给太阳，薄薄铺一层杏色。
+
+## 第二版 · 山谷
+
+用灰紫印远山，往下错开半毫米，让山尖露出一道暖光。
+
+## 第三版 · 前景
+
+最后压上墨蓝。等纸干了，折成一张可以寄出的山景卡。`, 2, []string{"版画", "配色"}},
 		{"riversounds", "suran", "听见河岸的二十分钟", "tide", "citywalk", "v1.0.0", creation.CreatedWith,
 			"从码头走到旧船厂，记录沿河的三种声音。",
 			`## 第 1 站，渡口的铃声
@@ -94,4 +110,34 @@ func seedThanks(ctx context.Context, store *db.Store, users map[string]model.Use
 		}
 	}
 	return nil
+}
+
+// Replay only freshly created sample publications, oldest first. Use the real
+// audience and milestones, but retain each example's original date in the inbox.
+func seedInbox(ctx context.Context, store *db.Store, created map[string]bool) error {
+	var ids []string
+	for id := range created {
+		ids = append(ids, id)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	works, err := db.All[struct {
+		ID          string    `db:"id"`
+		PublishedAt time.Time `db:"published_at"`
+	}](ctx, store, `select id,published_at from works where id=any($1) and visibility='public' and published_at is not null order by published_at,id`, ids)
+	if err != nil {
+		return err
+	}
+	return store.WithTx(ctx, func(tx pgx.Tx) error {
+		for _, w := range works {
+			if err := notifications.Announce(ctx, tx, w.ID, ""); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `update notification_outbox set created_at=$2 where work_id=$1 and status='pending' and dedupe_key like 'publication:%'`, w.ID, w.PublishedAt); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

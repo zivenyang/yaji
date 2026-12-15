@@ -758,12 +758,15 @@ func (s *Server) handlePatchVisibility(w http.ResponseWriter, r *http.Request, a
 			s.requestPublicApproval(w, r, actor, work, explicitIssues)
 			return
 		}
-		updated, err := db.One[model.Work](r.Context(), s.Store, `update works
-			set visibility='public', ever_public=true,
-			    issues_visibility = case when ever_public then issues_visibility
-			        when $2 <> '' then $2 else 'public' end,
-			    revision=revision+1, updated_at=now()
-			where id=$1 returning *`, work.ID, explicitIssues)
+		var updated *model.Work
+		err = s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
+			if err := lockWorkTx(r.Context(), tx, work.ID); err != nil {
+				return err
+			}
+			var updateErr error
+			updated, updateErr = makeWorkPublicTx(r.Context(), tx, work.ID, explicitIssues)
+			return updateErr
+		})
 		if err != nil {
 			httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "更新可见性失败"))
 			return

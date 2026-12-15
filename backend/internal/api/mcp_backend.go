@@ -355,7 +355,7 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, name string, args 
 	if (name == "yaji_start_task" || name == "yaji_advance_task") && len(idemKey) < 8 {
 		return nil, badToolArgs("任务写入需提供 8–128 字节的幂等键")
 	}
-	if IsReadOnlyAnalyticsTool(name) || isCreationQuery(name) || name == "yaji_get_task" || name == "yaji_get_guide" || name == "yaji_list_my_works" || name == "yaji_get_creator_impact" || name == "yaji_get_gallery" {
+	if IsReadOnlyAnalyticsTool(name) || isCreationQuery(name) || name == "yaji_get_task" || name == "yaji_get_guide" || name == "yaji_list_my_works" || name == "yaji_get_creator_impact" || name == "yaji_list_notifications" || name == "yaji_get_gallery" {
 		// 只读查询不写幂等快照；否则作品删除/清理后仍可从旧快照重放。
 		idemKey = ""
 	}

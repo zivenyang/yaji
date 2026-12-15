@@ -7,8 +7,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"yaji/internal/db"
 	"yaji/internal/httpx"
 	"yaji/internal/model"
+	"yaji/internal/notifications"
 	"yaji/internal/workstate"
 )
 
@@ -46,7 +48,10 @@ func (s *Server) publishVersionTx(ctx context.Context, work *model.Work, version
 			return uerr
 		}
 		defaultID, latestID, uerr = recomputeVersionPointers(ctx, tx, work.ID)
-		return uerr
+		if uerr != nil {
+			return uerr
+		}
+		return notifications.Announce(ctx, tx, work.ID, version.ID)
 	})
 	if err != nil {
 		return nil, nil, err
@@ -90,4 +95,16 @@ func (s *Server) withdrawVersionTx(ctx context.Context, work *model.Work, versio
 		version.WithdrawnAt = &now
 	}
 	return defaultID, latestID, nil
+}
+
+// Both direct publication and approval hold the work lock before entering here.
+func makeWorkPublicTx(ctx context.Context, tx pgx.Tx, workID, explicitIssues string) (*model.Work, error) {
+	updated, err := db.One[model.Work](ctx, tx, `update works set visibility='public', ever_public=true,
+        issues_visibility = case when ever_public then issues_visibility
+            when $2 <> '' then $2 else 'public' end,
+        revision=revision+1, updated_at=now() where id=$1 returning *`, workID, explicitIssues)
+	if err != nil {
+		return nil, err
+	}
+	return updated, notifications.Announce(ctx, tx, workID, "")
 }

@@ -1,36 +1,63 @@
-// 导航未读徽标共享状态。通知列表标记已读后调用 refresh()，
-// 让头部/侧栏徽标立即回到服务端事实（失败时保留上次值，不伪造成 0）。
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { useRouterState } from '@tanstack/react-router'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api } from './api'
 import { useAuth } from './auth'
 
-type NotificationBadgeValue = {
-  unreadCount: number
-  refresh: () => Promise<void>
-}
+type Badge = { unreadCount: number; updateCount: (count: number) => void }
+const NotificationBadgeContext = createContext<Badge | null>(null)
 
-const NotificationBadgeContext = createContext<NotificationBadgeValue | null>(null)
+// Use one foreground poller. The inbox supplies its own count when open.
+export function useInboxRefresh(enabled: boolean, refresh: () => void) {
+  useEffect(() => {
+    if (!enabled) return
+    let last = 0
+    function check() {
+      if (document.hidden || Date.now() - last < 1000) return
+      last = Date.now()
+      refresh()
+    }
+    const timer = window.setInterval(check, 60000)
+    document.addEventListener('visibilitychange', check)
+    window.addEventListener('focus', check)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', check)
+      window.removeEventListener('focus', check)
+    }
+  }, [enabled, refresh])
+}
 
 export function NotificationBadgeProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth()
-  const [unreadCount, setUnreadCount] = useState(0)
+  const userId = useAuth().user?.id
+  const pathname = useRouterState({ select: state => state.location.pathname })
+  const enabled = !!userId && pathname !== '/notifications'
+  const [badge, setBadge] = useState<{ userId?: string; count: number }>({ count: 0 })
+  const request = useRef<AbortController | null>(null)
+  const updateCount = useCallback((count: number) => {
+    request.current?.abort()
+    setBadge({ userId, count })
+  }, [userId])
   const refresh = useCallback(async () => {
-    if (!user) {
-      setUnreadCount(0)
-      return
-    }
+    if (!enabled || document.hidden) return
+    request.current?.abort()
+    const controller = new AbortController()
+    request.current = controller
     try {
-      const data = await api.myNotifications({ unreadOnly: true, limit: 1 })
-      setUnreadCount(data.unreadCount)
+      const page = await api.myNotifications({ unreadOnly: true, limit: 1 }, controller.signal)
+      if (!controller.signal.aborted) setBadge({ userId, count: page.unreadCount })
     } catch {
-      // 徽标是辅助信息：接口失败时保留上次值，不伪造成「已读/0」。
+      // A transient error does not mean the inbox is empty.
     }
-  }, [user])
-  useEffect(() => { void refresh() }, [refresh])
-  return <NotificationBadgeContext.Provider value={{ unreadCount, refresh }}>{children}</NotificationBadgeContext.Provider>
+  }, [enabled, userId])
+  useInboxRefresh(enabled, refresh)
+  useEffect(() => {
+    void refresh()
+    return () => request.current?.abort()
+  }, [pathname, refresh])
+  return <NotificationBadgeContext.Provider value={{ unreadCount: userId === badge.userId ? badge.count : 0, updateCount }}>{children}</NotificationBadgeContext.Provider>
 }
 
-export function useNotificationBadge(): NotificationBadgeValue {
+export function useNotificationBadge(): Badge {
   const value = useContext(NotificationBadgeContext)
   if (!value) throw new Error('NotificationBadgeProvider is required')
   return value

@@ -1,0 +1,57 @@
+.inbox-page { width:min(100%,57rem); margin:0 auto; padding:clamp(.25rem,1.8vw,1.5rem) 0 3rem }
+.inbox-heading,.inbox-toolbar,.inbox-toolbar nav,.inbox-toolbar a,.inbox-label,.inbox-info,.inbox-pref { display:flex; align-items:center }
+.inbox-heading,.inbox-toolbar,.inbox-pref { justify-content:space-between; gap:.75rem }
+.inbox-heading h1 { font-size:clamp(1.75rem,3vw,2.3rem); line-height:1.25; font-weight:650; letter-spacing:-.03em }
+.inbox-toolbar { margin-top:1.4rem; border-bottom:1px solid var(--border) }
+.inbox-toolbar nav { gap:1.75rem }
+.inbox-toolbar a { font-size:.95rem; gap:.5rem; padding-block:.9rem; position:relative; color:var(--muted-foreground) }
+.inbox-toolbar .selected,.inbox-toolbar a:hover { color:var(--foreground) }
+.inbox-toolbar .selected { font-weight:600 }
+.inbox-toolbar .selected::after { content:''; position:absolute; inset:auto 0 -1px; height:2px; background:currentColor; border-radius:2px }
+.inbox-toolbar a span { color:var(--focus-color); font-size:.77rem; font-weight:600; padding:.02rem .45rem; border-radius:1rem; background:color-mix(in srgb,var(--focus-color) 13%,transparent) }
+.inbox-item { display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:1rem; row-gap:.5rem; padding-block:1.45rem; border-bottom:1px solid var(--border); overflow-wrap:anywhere; align-items:center; align-content:center }
+.inbox-item:has(.inbox-cover) { grid-template-columns:clamp(10rem,17vw,12.25rem) minmax(0,1fr) auto; column-gap:1.45rem }
+.inbox-cover { display:block; grid-area:1/1/3/2; border-radius:.95rem; aspect-ratio:1.8; overflow:hidden; background:var(--muted) }
+.inbox-cover img { transition:transform .2s ease }
+.inbox-cover:hover img { transform:scale(1.035) }
+.inbox-meta { display:flex; grid-column:1/-1; justify-content:space-between; gap:.75rem; align-items:center; align-self:end }
+.inbox-cover ~ .inbox-meta {grid-column:2/-1}
+.inbox-item time,.inbox-label { align-self:end; color:var(--muted-foreground); line-height:1.5; font-size:.82rem }
+.inbox-label { gap:.42rem }
+.inbox-label svg { flex:none; width:.94rem; height:.94rem }
+.inbox-item[data-unread=true] .inbox-label { color:var(--focus-color) }
+.inbox-dot { flex:none; display:block; width:.38rem; height:.38rem; background:currentColor; border-radius:50% }
+.inbox-item time { text-align:right; font-size:.76rem; font-variant-numeric:tabular-nums }
+.inbox-body { min-width:0; align-self:start }
+.inbox-body h2 { font-size:clamp(1.08rem,1.75vw,1.3rem); letter-spacing:-.015em; font-weight:600; line-height:1.45 }
+.inbox-body a:hover { color:var(--focus-color) }
+.inbox-info { color:var(--muted-foreground); gap:.35rem .8rem; flex-wrap:wrap; font-size:.875rem; margin-top:.4rem; line-height:1.55 }
+.inbox-info a:first-child { color:var(--foreground) }
+.inbox-info a:hover { text-decoration:underline; text-underline-offset:.25rem }
+.inbox-impact { display:inline-flex; align-items:center; gap:.15rem }
+.inbox-impact svg { width:.9rem; height:.9rem }
+.inbox-read { justify-self:end; color:var(--muted-foreground); border-radius:50%; margin-right:-.4rem }
+.inbox-pref { padding:1.15rem 0; cursor:pointer; font-size:.92rem; border-bottom:1px solid var(--border) }
+.inbox-pref input { cursor:pointer; appearance:none; flex:none; width:2.5rem; height:1.5rem; border-radius:1.5rem; padding:.2rem; background:var(--muted-foreground) }
+.inbox-pref input:checked { background:var(--focus-color) }
+.inbox-pref input::after { content:''; display:block; width:1.1rem; height:1.1rem; border-radius:100%; background:var(--background); transition:transform .15s ease }
+.inbox-pref input:checked::after { transform:translateX(1rem) }
+@media(max-width:45rem) {
+  .inbox-toolbar {margin-top:.85rem}
+  .inbox-toolbar nav {gap:1.1rem}
+  .inbox-toolbar button {font-size:.8rem; padding:.45rem}
+  .inbox-item,.inbox-item:has(.inbox-cover) {grid-template-columns:6rem minmax(0,1fr) auto; gap:.75rem; padding-block:1.15rem}
+  .inbox-meta,.inbox-cover ~ .inbox-meta {grid-area:1/1/2/-1}
+  .inbox-label { font-size:.77rem; align-self:center; gap:.3rem}
+  .inbox-item time {flex:none; align-self:center; font-size:.69rem}
+  .inbox-cover {grid-area:2/1/3/2; aspect-ratio:1.35; border-radius:.7rem; align-self:start}
+  .inbox-body {grid-area:2/1/3/3}
+  .inbox-cover ~ .inbox-body {grid-column:2/3}
+  .inbox-info {font-size:.78rem; gap:.15rem .5rem; margin-top:.25rem}
+  .inbox-body h2 {font-size:1rem}
+  .inbox-read {grid-area:2/3/3/4; align-self:start}
+}
+@media(prefers-reduced-motion:reduce) {
+  .inbox-cover img,.inbox-pref input::after { transition:none }
+  .inbox-cover:hover img {transform:none}
+}

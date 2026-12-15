@@ -399,10 +399,7 @@ func (s *Server) executeApprovalAction(ctx context.Context, tx pgx.Tx, a *model.
 		if explicitIssues != "public" && explicitIssues != "internal" {
 			explicitIssues = ""
 		}
-		updated, err := db.One[model.Work](ctx, tx, `update works set visibility='public', ever_public=true,
-			issues_visibility = case when ever_public then issues_visibility
-			    when $2 <> '' then $2 else 'public' end,
-			revision=revision+1, updated_at=now() where id=$1 returning *`, work.ID, explicitIssues)
+		updated, err := makeWorkPublicTx(ctx, tx, work.ID, explicitIssues)
 		if err != nil {
 			return nil, err
 		}

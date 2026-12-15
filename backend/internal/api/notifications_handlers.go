@@ -12,7 +12,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"time"
+	"strings"
 
 	"yaji/internal/access"
 	"yaji/internal/auth"
@@ -24,7 +24,7 @@ import (
 
 // handleListNotifications 列出当前用户通知。
 func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request) {
-	actor, err := s.requireUser(r)
+	actor, err := s.requireScope(r, auth.ScopeRead)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -42,80 +42,80 @@ func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	unreadOnly := r.URL.Query().Get("unreadOnly") == "1"
-	page, err := notifications.List(r.Context(), s.Store, actor.User.ID, unreadOnly, limit, r.URL.Query().Get("cursor"))
+	cursor := r.URL.Query().Get("cursor")
+	items := make([]notifications.View, 0, limit+1)
+	// The badge requests the first unread page. Count in that same pass so
+	// each underlying issue or community relation is authorized only once.
+	countInPage := unreadOnly && cursor == ""
+	var unread int64
+	err = s.walkInbox(r, actor, unreadOnly, cursor, func(item notifications.View) bool {
+		if len(items) <= limit {
+			items = append(items, item)
+		}
+		if countInPage {
+			unread++
+		}
+		return countInPage || len(items) <= limit
+	})
 	if err != nil {
 		s.writeNotificationError(w, r, err)
 		return
 	}
-	original := len(page.Items)
-	filtered, _ := s.filterReadableIssueNotifications(r, actor, page.Items)
-	page.Items = filtered
-	// unreadCount 必须按“可见通知全集”计算，不能沿用过滤前分页的计数。
-	if visibleUnread, uerr := s.visibleUnreadNotifications(r, actor); uerr == nil {
-		page.UnreadCount = visibleUnread
+	next := ""
+	if len(items) > limit {
+		items = items[:limit]
+		next = notifications.CursorAfter(items[limit-1])
 	}
-	// 被过滤的 Issue 不得成为 nextCursor 的来源；有过滤时只从实际可见行重编码。
-	if len(page.Items) == 0 {
-		page.NextCursor = ""
-	} else if len(page.Items) < original {
-		last := page.Items[len(page.Items)-1]
-		page.NextCursor = httpx.EncodeCursor(httpx.Cursor{
-			"createdAt": last.CreatedAt.UTC().Format(time.RFC3339Nano),
-			"id":        last.ID,
-		})
+	if !countInPage {
+		unread, err = s.countUnread(r, actor)
+	}
+	if err != nil {
+		s.writeNotificationError(w, r, err)
+		return
 	}
 	httpx.SetCache(w, string(d.Cache), d.Vary)
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{
-		"items":       page.Items,
-		"nextCursor":  page.NextCursor,
-		"unreadCount": page.UnreadCount,
-	})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": items, "nextCursor": next, "unreadCount": unread})
 }
 
-// filterReadableIssueNotifications 在通知读取时重新授权 Issue 资源：
-// hide/转私/下架后，历史通知不能再暴露已失去读取权限的 issueId/title/正文定位信息。
-// 通知本身不属于 Issue 读取授权的一部分；不可读的 Issue 通知整条丢弃。
-//
-// 事实读取与策略判定统一走 notifications/issuevis（与 Dispatch 投递前复核共用），
-// 禁止读取侧与投递侧各自维护一份 Issue 可见性逻辑。
-func (s *Server) visibleUnreadNotifications(r *http.Request, actor *auth.Actor) (int64, error) {
-	var total int64
-	cursor := ""
-	for pageNo := 0; pageNo < 1000; pageNo++ {
-		page, err := notifications.List(r.Context(), s.Store, actor.User.ID, true, 100, cursor)
+// The cursor used internally can refer to a hidden row. Only the last visible
+// row returned to the reader may become a public cursor. Count and mark read
+// use the same checks, including when an entire raw page has disappeared.
+func (s *Server) walkInbox(r *http.Request, actor *auth.Actor, unread bool, cursor string, visit func(notifications.View) bool) error {
+	ctx := r.Context()
+	for {
+		page, err := notifications.ScanPage(ctx, s.Store, actor.User.ID, unread, 100, cursor)
 		if err != nil {
-			return 0, err
+			return err
 		}
-		visible, _ := s.filterReadableIssueNotifications(r, actor, page.Items)
-		total += int64(len(visible))
+		rows, err := notifications.ResolveCommunity(ctx, s.Store, actor.User.ID, page.Items)
+		if err != nil {
+			return err
+		}
+		for _, item := range rows {
+			if item.IssueID != nil && *item.IssueID != "" {
+				d, err := issuevis.Evaluate(ctx, s.Store, access.FromActor(actor), *item.IssueID)
+				if err != nil && !errors.Is(err, issuevis.ErrNotFound) {
+					return err
+				}
+				if err != nil || !d.Allowed {
+					continue
+				}
+			}
+			if !visit(item) {
+				return nil
+			}
+		}
 		if page.NextCursor == "" {
-			return total, nil
+			return nil
 		}
 		cursor = page.NextCursor
 	}
-	return total, nil
 }
 
-func (s *Server) filterReadableIssueNotifications(r *http.Request, actor *auth.Actor, items []notifications.View) ([]notifications.View, int64) {
-	out := make([]notifications.View, 0, len(items))
-	var filteredUnread int64
-	for _, item := range items {
-		if item.IssueID == nil || *item.IssueID == "" {
-			out = append(out, item)
-			continue
-		}
-		// 与 Dispatch 投递前复核共用同一事实读取 + policy.EvaluateIssue 判定；
-		// 依赖故障按不可见处理（fail-closed），不让未读计数泄露被隐藏对象。
-		d, err := issuevis.Evaluate(r.Context(), s.Store, access.FromActor(actor), *item.IssueID)
-		if err != nil || !d.Allowed {
-			if item.ReadAt == nil {
-				filteredUnread++
-			}
-			continue
-		}
-		out = append(out, item)
-	}
-	return out, filteredUnread
+func (s *Server) countUnread(r *http.Request, actor *auth.Actor) (int64, error) {
+	var count int64
+	err := s.walkInbox(r, actor, true, "", func(notifications.View) bool { count++; return true })
+	return count, err
 }
 
 type markNotificationsReadRequest struct {
@@ -128,7 +128,7 @@ const maxNotificationIDs = 200
 
 // handleMarkNotificationsRead 标记通知已读（只能标记自己的）。
 func (s *Server) handleMarkNotificationsRead(w http.ResponseWriter, r *http.Request) {
-	actor, err := s.requireUser(r)
+	actor, err := s.requireScope(r, auth.ScopeRead)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -155,12 +155,32 @@ func (s *Server) handleMarkNotificationsRead(w http.ResponseWriter, r *http.Requ
 		httpx.WriteError(w, r, s.invalid("单次最多标记 200 条通知"))
 		return
 	}
-	updated, err := notifications.MarkRead(r.Context(), s.Store, actor.User.ID, req.IDs, req.All)
+	wanted := make(map[string]bool, len(req.IDs))
+	for _, id := range req.IDs {
+		if id = strings.TrimSpace(id); id != "" {
+			wanted[id] = true
+		}
+	}
+	if !req.All && len(wanted) == 0 {
+		s.writeNotificationError(w, r, notifications.ErrMissingSelection)
+		return
+	}
+	var ids []string
+	err = s.walkInbox(r, actor, true, "", func(item notifications.View) bool {
+		if req.All || wanted[item.ID] {
+			ids = append(ids, item.ID)
+		}
+		return req.All || len(ids) < len(wanted)
+	})
+	var updated int64
+	if err == nil && len(ids) > 0 {
+		updated, err = notifications.MarkRead(r.Context(), s.Store, actor.User.ID, ids, false)
+	}
 	if err != nil {
 		s.writeNotificationError(w, r, err)
 		return
 	}
-	unread, err := s.visibleUnreadNotifications(r, actor)
+	unread, err := s.countUnread(r, actor)
 	if err != nil {
 		s.writeNotificationError(w, r, err)
 		return
@@ -203,4 +223,52 @@ func (s *Server) writeNotificationError(w http.ResponseWriter, r *http.Request, 
 		s.logger.Error("通知服务错误", "error", err, "requestId", httpx.RequestID(r.Context()))
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "通知操作失败"))
 	}
+}
+
+// Preferences affect future community messages, never issue or moderation notices.
+func (s *Server) handleNotificationPreferences(w http.ResponseWriter, r *http.Request) {
+	scope := auth.ScopeRead
+	if r.Method == http.MethodPut {
+		scope = auth.ScopeSocial
+	}
+	actor, err := s.requireScope(r, scope)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	d := policy.EvaluateNotification(access.FromActor(actor), actor.User.ID, policy.ActionReadNotification)
+	if !d.Allowed {
+		s.writePolicyError(w, r, d)
+		return
+	}
+	httpx.SetCache(w, string(d.Cache), d.Vary)
+	var prefs struct {
+		Muted []string `json:"muted"`
+	}
+	if r.Method == http.MethodPut {
+		if err := httpx.DecodeJSON(r, &prefs); err != nil {
+			httpx.WriteError(w, r, err)
+			return
+		}
+		if prefs.Muted == nil || len(prefs.Muted) > 3 {
+			httpx.WriteError(w, r, s.invalid("muted 必须是社区提醒类型列表"))
+			return
+		}
+		seen := map[string]bool{}
+		for _, kind := range prefs.Muted {
+			if !notifications.IsCommunity(kind) || seen[kind] {
+				httpx.WriteError(w, r, s.invalid("无效或重复的社区提醒类型"))
+				return
+			}
+			seen[kind] = true
+		}
+		err = notifications.SetMuted(r.Context(), s.Store, actor.User.ID, prefs.Muted)
+	} else {
+		prefs.Muted, err = notifications.Muted(r.Context(), s.Store, actor.User.ID)
+	}
+	if err != nil {
+		s.writeNotificationError(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, prefs)
 }

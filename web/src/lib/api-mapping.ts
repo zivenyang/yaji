@@ -4,6 +4,7 @@
 //
 // P1: 类型识别、协议版权、默认/最新版本指针、治理与申诉按冻结形状映射。
 // 版本指针、治理与申诉都按 docs/publish-model-redesign.md §5.1 的冻结形状映射。
+import { communityTypes, type NotificationWork } from './api-types.ts'
 import type {
   AccountAnalytics, AccountAnalyticsWork, AdminAppeal, AdminModerationOverview, AdminModerationWork, AdminOverview, AdminQuarantinedVersion, AdminReport,
   AnalyticsConversion, AnalyticsDay, AnalyticsRange, AnalyticsReferrer, AnalyticsTotals,
@@ -73,6 +74,7 @@ const REPORT_CATEGORIES: readonly ReportCategory[] = [
   'illegal', 'malware', 'privacy', 'copyright', 'harassment', 'hate', 'spam', 'impersonation', 'other',
 ]
 const NOTIFICATION_TYPES: readonly NotificationType[] = [
+  ...communityTypes,
   'issue_opened', 'issue_commented', 'issue_closed', 'issue_assigned',
   'takedown', 'restored', 'appeal_decided', 'quarantined',
 ]
@@ -886,7 +888,7 @@ export function mapAdminReportList(payload: unknown): Page<AdminReport> {
 }
 
 const NOTIFICATION_PAYLOAD_STRING_KEYS = [
-  'workId', 'issueId', 'commentId', 'actionId', 'versionId', 'stateReason', 'title', 'actorDisplayName',
+  'workId', 'issueId', 'commentId', 'actionId', 'versionId', 'sourceVersionId', 'stateReason', 'title', 'actorDisplayName',
 ] as const
 
 /**
@@ -905,6 +907,25 @@ export function mapNotificationPayload(raw: unknown): NotificationPayload {
   return payload
 }
 
+function notificationWork(raw: unknown): NotificationWork | undefined {
+  const work = asRecord(raw)
+  const workId = asString(work.workId), versionId = asString(work.versionId), authorId = asString(work.authorId)
+  if (!/^wk_[\w-]+$/.test(workId) || !/^ver_[\w-]+$/.test(versionId) || !/^usr_[\w-]+$/.test(authorId)) return
+  const kind = asString(work.kind)
+  return { workId, versionId, authorId, title: asString(work.title), author: asString(work.author),
+    cover: asString(work.cover), kind: isWorkKind(kind) ? kind : null, semver: asString(work.semver) }
+}
+
+function communityDetail(record: Record<string, unknown>, payload: NotificationPayload): Notification['community'] {
+  if (!communityTypes.some(type => type === record.type)) return
+  const detail = asRecord(record.community)
+  const result = notificationWork(detail.result)
+  if (!result || result.versionId !== payload.versionId || result.workId !== asRecord(record.work).id) return
+  if (record.type === 'followed_release') return { result }
+  const source = notificationWork(detail.source)
+  if (source && source.versionId === payload.sourceVersionId) return { result, source }
+}
+
 export function mapNotification(raw: unknown): Notification {
   const record = asRecord(raw)
   const payload = mapNotificationPayload(record.payload)
@@ -915,6 +936,7 @@ export function mapNotification(raw: unknown): Notification {
     type: asString(record.type, 'unknown'),
     workId: asNullableString(record.workId) ?? asNullableString(workRef.id) ?? payload.workId ?? null,
     workTitle: asNullableString(workRef.title),
+    community: communityDetail(record, payload),
     issueId: asNullableString(record.issueId) ?? payload.issueId ?? null,
     issueNumber,
     actorDisplayName: asNullableString(record.actorDisplayName) ?? payload.actorDisplayName ?? null,
@@ -928,7 +950,8 @@ export function mapNotificationList(payload: unknown): NotificationListResponse 
   const page = toPage(payload, mapNotification, ['notifications'])
   const record = asRecord(payload)
   const provided = typeof record.unreadCount === 'number' && Number.isFinite(record.unreadCount) ? asNumber(record.unreadCount) : null
-  return { ...page, unreadCount: provided ?? page.items.filter(item => item.readAt === null).length }
+  const items = page.items.filter(item => item.community || !communityTypes.some(type => type === item.type))
+  return { ...page, items, unreadCount: notificationUnreadCount(items, provided) }
 }
 
 /** GET /api/admin/mirror：未配置时只有 configured=false，其余字段保持 null。 */

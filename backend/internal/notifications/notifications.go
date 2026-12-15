@@ -40,6 +40,7 @@ var validTypes = map[string]bool{
 	TypeIssueOpened: true, TypeIssueCommented: true, TypeIssueClosed: true,
 	TypeIssueAssigned: true, TypeTakedown: true, TypeRestored: true,
 	TypeAppealDecided: true, TypeQuarantined: true,
+	TypeFirstReuse: true, TypeFollowedRelease: true, TypeRelatedRelease: true,
 }
 
 // allowedPayloadKeys 是通知 payload 的冻结白名单（plan §2.3）：
@@ -48,7 +49,7 @@ var validTypes = map[string]bool{
 var allowedPayloadKeys = map[string]bool{
 	"workId": true, "issueId": true, "issueNumber": true, "commentId": true,
 	"actionId": true, "versionId": true, "stateReason": true, "title": true,
-	"actorDisplayName": true,
+	"actorDisplayName": true, "sourceVersionId": true,
 	// lead 裁决（P2 治理通知 addendum）：公开事件定位 appealId 与对象公开状态 status。
 	"appealId": true, "status": true,
 }
@@ -73,6 +74,7 @@ type Event struct {
 	ActorID   *string
 	Payload   map[string]any
 	DedupeKey string
+	CreatedAt time.Time
 }
 
 // WorkRef 是通知里的作品定位（id/title），不包含私有来源。
@@ -87,6 +89,7 @@ type View struct {
 	ID        string         `json:"id"`
 	Type      string         `json:"type"`
 	Work      *WorkRef       `json:"work,omitempty"`
+	Community *CommunityView `json:"community,omitempty"`
 	IssueID   *string        `json:"issueId,omitempty"`
 	Payload   map[string]any `json:"payload"`
 	ReadAt    *time.Time     `json:"readAt"`
@@ -142,7 +145,10 @@ func Emit(ctx context.Context, store *db.Store, e Event) error {
 	if key := strings.TrimSpace(e.DedupeKey); key != "" {
 		dedupe = &key
 	}
-	now := time.Now().UTC()
+	now := e.CreatedAt
+	if now.IsZero() {
+		now = time.Now().UTC()
+	}
 	_, err = store.Exec(ctx, `insert into notifications(id,user_id,type,work_id,issue_id,actor_id,payload,dedupe_key,read_at,created_at)
 		values($1,$2,$3,$4,$5,$6,$7,$8,null,$9)
 		on conflict do nothing`,
@@ -156,6 +162,20 @@ func Emit(ctx context.Context, store *db.Store, e Event) error {
 // List 返回用户通知（created_at desc, id desc），可选仅未读。
 // cursor 为上一页 NextCursor；limit 由调用方校验（1–100）。
 func List(ctx context.Context, store *db.Store, userID string, unreadOnly bool, limit int, cursor string) (Page, error) {
+	page, err := ScanPage(ctx, store, userID, unreadOnly, limit, cursor)
+	if err != nil {
+		return page, err
+	}
+	page.UnreadCount, err = UnreadCount(ctx, store, userID)
+	return page, err
+}
+
+func CursorAfter(last View) string {
+	return httpx.EncodeCursor(httpx.Cursor{"createdAt": last.CreatedAt.UTC().Format(time.RFC3339Nano), "id": last.ID})
+}
+
+// ScanPage reads raw rows only. Never expose its cursor or count before authorization.
+func ScanPage(ctx context.Context, store *db.Store, userID string, unreadOnly bool, limit int, cursor string) (Page, error) {
 	page := Page{Items: []View{}}
 	if store == nil {
 		return page, errors.New("notifications.List: store 为空")
@@ -230,16 +250,8 @@ func List(ctx context.Context, store *db.Store, userID string, unreadOnly bool, 
 	if len(page.Items) > limit {
 		last := page.Items[limit-1]
 		page.Items = page.Items[:limit]
-		page.NextCursor = httpx.EncodeCursor(httpx.Cursor{
-			"createdAt": last.CreatedAt.UTC().Format(time.RFC3339Nano),
-			"id":        last.ID,
-		})
+		page.NextCursor = CursorAfter(last)
 	}
-	unread, err := UnreadCount(ctx, store, userID)
-	if err != nil {
-		return page, err
-	}
-	page.UnreadCount = unread
 	return page, nil
 }
 

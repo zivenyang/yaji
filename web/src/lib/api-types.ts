@@ -704,7 +704,11 @@ export type ModerateIssueInput = { action: 'hide' | 'unhide'; reason: string }
 
 // ---- notifications（P2 契约 §2.3） -----------------------------------------
 
+export const communityTypes = ['first_reuse', 'followed_release', 'related_release'] as const
+export type CommunityType = typeof communityTypes[number]
+export type NotificationWork = GalleryEntry & { authorId: string; semver: string }
 export type NotificationType =
+  | CommunityType
   | 'issue_opened' | 'issue_commented' | 'issue_closed' | 'issue_assigned'
   | 'takedown' | 'restored' | 'appeal_decided' | 'quarantined'
 
@@ -719,6 +723,7 @@ export type NotificationPayload = {
   commentId?: string
   actionId?: string
   versionId?: string
+  sourceVersionId?: string
   stateReason?: string
   title?: string
   actorDisplayName?: string
@@ -735,6 +740,7 @@ export type Notification = {
   issueNumber: number | null
   actorDisplayName: string | null
   payload: NotificationPayload
+  community?: { result: NotificationWork; source?: NotificationWork }
   readAt: string | null
   createdAt: string | null
 }

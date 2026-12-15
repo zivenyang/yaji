@@ -15,8 +15,7 @@ package notifications
 //     不产生 notifications 行，因此正文/对象引用/未读计数都不会侧漏；
 //   - suppressed 是终态，历史事件不因之后恢复可见而批量重投（与 plan §2.5 一致）。
 //
-// 不带 issue_id 的通知（下架/恢复/申诉裁决等作品级通知）沿用既有投递语义，
-// 读取侧也未对其做 Issue 过滤；本文件的复核范围只覆盖 Issue 通知。
+// 社区提醒复核公开版本、创作关系、订阅时间和静音设置。治理通知独立投递。
 
 import (
 	"context"
@@ -43,6 +42,7 @@ type OutboxRow struct {
 	DedupeKey string          `db:"dedupe_key"`
 	Status    string          `db:"status"`
 	Attempts  int             `db:"attempts"`
+	CreatedAt time.Time       `db:"created_at"`
 }
 
 // Enqueue 在调用方当前事务/上下文中登记一条待投递通知；dedupe_key 必须非空。
@@ -124,7 +124,7 @@ func Dispatch(ctx context.Context, store *db.Store, limit int) (sent, failed int
 	if limit <= 0 {
 		limit = 50
 	}
-	rows, err := db.All[OutboxRow](ctx, store, `select id,user_id,type,work_id,issue_id,actor_id,payload,dedupe_key,status,attempts
+	rows, err := db.All[OutboxRow](ctx, store, `select id,user_id,type,work_id,issue_id,actor_id,payload,dedupe_key,status,attempts,created_at
 		from notification_outbox
 		where status in ('pending','failed') and next_attempt_at <= now()
 		order by next_attempt_at limit $1`, limit)
@@ -133,7 +133,18 @@ func Dispatch(ctx context.Context, store *db.Store, limit int) (sent, failed int
 	}
 	for i := range rows {
 		row := &rows[i]
-		suppress, reason, checkErr := issueDeliverable(ctx, store, row)
+		var payload map[string]any
+		_ = json.Unmarshal(row.Payload, &payload)
+		var suppress bool
+		var reason string
+		var checkErr error
+		var eventTime time.Time
+		if IsCommunity(row.Type) {
+			eventTime = row.CreatedAt
+			suppress, reason, checkErr = communitySuppressed(ctx, store, row, payload)
+		} else {
+			suppress, reason, checkErr = issueDeliverable(ctx, store, row)
+		}
 		if checkErr != nil {
 			failed++
 			if uerr := markOutboxRetry(ctx, store, row.ID, checkErr.Error()); uerr != nil {
@@ -149,11 +160,9 @@ func Dispatch(ctx context.Context, store *db.Store, limit int) (sent, failed int
 			}
 			continue
 		}
-		var payload map[string]any
-		_ = json.Unmarshal(row.Payload, &payload)
 		emitErr := Emit(ctx, store, Event{
 			UserID: row.UserID, Type: row.Type, WorkID: row.WorkID, IssueID: row.IssueID,
-			ActorID: row.ActorID, Payload: payload, DedupeKey: row.DedupeKey,
+			ActorID: row.ActorID, Payload: payload, DedupeKey: row.DedupeKey, CreatedAt: eventTime,
 		})
 		if emitErr != nil {
 			failed++

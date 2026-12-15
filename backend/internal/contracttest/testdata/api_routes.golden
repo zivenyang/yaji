@@ -35,6 +35,7 @@ GET /api/me/identities
 GET /api/me/impact
 GET /api/me/issues
 GET /api/me/notifications
+GET /api/me/notifications/preferences
 GET /api/me/reports
 GET /api/me/works
 GET /api/operations/{id}
@@ -117,6 +118,7 @@ POST /api/works/{workId}/versions/{versionId}/preview-ticket
 POST /api/works/{workId}/versions/{versionId}/publish
 POST /api/works/{workId}/versions/{versionId}/reissue
 POST /api/works/{workId}/versions/{versionId}/withdraw
+PUT /api/me/notifications/preferences
 PUT /api/transfers/ingress/{uploadId}
 PUT /api/transfers/ingress/{uploadId}/parts/{partNo}
 PUT /api/transfers/uploads/{uploadId}

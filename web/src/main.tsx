@@ -49,7 +49,7 @@ const issueDetailRoute = createRoute({
   path: '/works/$workId/issues/$number',
   component: lazyRouteComponent(() => import('@/features/issues'), 'IssueDetailRoute'),
 })
-const notificationsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/notifications', component: lazyRouteComponent(() => import('@/features/notifications'), 'NotificationsPage') })
+const notificationsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/notifications', validateSearch: (raw): { unread?: boolean } => raw.unread === true ? { unread: true } : {}, component: lazyRouteComponent(() => import('@/features/notifications'), 'NotificationsPage') })
 const previewRoute = createRoute({ getParentRoute: () => rootRoute, path: '/preview/$workId', validateSearch: validateVersionSearch, component: lazyRouteComponent(() => import('@/features/preview-sample'), 'ImmersivePreviewRoute') })
 const userRoute = createRoute({ getParentRoute: () => rootRoute, path: '/users/$userId', component: lazyRouteComponent(() => import('@/features/user-space'), 'UserSpaceRoute') })
 const myWorksRoute = createRoute({ getParentRoute: () => rootRoute, path: '/studio', component: lazyRouteComponent(() => import('@/features/my-works'), 'MyWorksPage') })

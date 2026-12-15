@@ -239,6 +239,9 @@ export function reportCategoryText(t: Translate, category: ReportCategory | stri
 
 export function notificationTypeText(t: Translate, type: string): string {
   switch (type) {
+    case 'first_reuse': return t('notificationType.first_reuse')
+    case 'followed_release': return t('notificationType.followed_release')
+    case 'related_release': return t('notificationType.related_release')
     case 'issue_opened': return t('notificationType.issue_opened')
     case 'issue_commented': return t('notificationType.issue_commented')
     case 'issue_closed': return t('notificationType.issue_closed')

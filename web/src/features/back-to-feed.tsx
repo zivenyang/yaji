@@ -6,13 +6,14 @@ import { useI18n } from '@/lib/i18n-context'
 export function BackToFeed() {
   const { t } = useI18n()
   const router = useRouter()
+  const fromInbox = useRouterState({ select: state => 'yajiInbox' in state.location.state && state.location.state.yajiInbox === true })
   const fromFeed = useRouterState({ select: state => 'yajiFromFeed' in state.location.state && state.location.state.yajiFromFeed === true })
   const fromImpact = useRouterState({ select: state => 'yajiImpact' in state.location.state && state.location.state.yajiImpact === true })
   const fromWork = useRouterState({ select: state => 'yajiRelated' in state.location.state && state.location.state.yajiRelated === true })
   return <Button asChild variant="ghost" size="sm" className="rounded-full bg-secondary px-3.5"><Link to="/" search={{}} onClick={event => {
-    if ((fromFeed || fromWork || fromImpact) && router.history.canGoBack() && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+    if ((fromFeed || fromWork || fromImpact || fromInbox) && router.history.canGoBack() && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
       event.preventDefault()
       router.history.back()
     }
-  }}><ArrowLeft data-icon="inline-start" aria-hidden="true" />{t(fromWork ? 'experience.return' : fromImpact ? 'impact.back' : 'detail.backToFeed')}</Link></Button>
+  }}><ArrowLeft data-icon="inline-start" aria-hidden="true" />{t(fromInbox ? 'notifications.back' : fromWork ? 'experience.return' : fromImpact ? 'impact.back' : 'detail.backToFeed')}</Link></Button>
 }

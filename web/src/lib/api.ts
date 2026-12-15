@@ -17,6 +17,7 @@ import {
   mapVersionSummary, mapVersionView, mapWorkAnalytics, mapWorkCard, mapWorkModerationDetail, mapWorkStatsResponse, mapWorkView, parseApprovalOutcome, parseErrorBody,
   selectFixedVersion, toPage,
 } from './api-mapping.ts'
+import { communityTypes, type CommunityType } from './api-types.ts'
 import { decodeWorkPatch } from './work-patch.ts'
 import type {
   AccountAnalytics, AdminAppeal, AdminModerationOverview, AdminOverview, AdminReport, AdminReportQuery, AnalyticsRange, AppealDecision, AppealSubmission, Approval, ApprovalOutcome,
@@ -922,12 +923,23 @@ class ApiClient {
 
   // ---- notifications（P2 §2.3） -------------------------------------------
 
-  async myNotifications(options: { unreadOnly?: boolean; limit?: number; cursor?: string } = {}): Promise<NotificationListResponse> {
+  async myNotifications(options: { unreadOnly?: boolean; limit?: number; cursor?: string } = {}, signal?: AbortSignal): Promise<NotificationListResponse> {
     return mapNotificationList(await this.request<unknown>(`/api/me/notifications${buildQuery({
       unreadOnly: options.unreadOnly ? 1 : undefined,
       limit: options.limit,
       cursor: options.cursor,
-    })}`))
+    })}`, { signal }))
+  }
+
+  async notificationPreferences(signal: AbortSignal): Promise<CommunityType[]> {
+    const { muted } = await this.request<{ muted: string[] }>('/api/me/notifications/preferences', { signal })
+    return communityTypes.filter(type => muted.includes(type))
+  }
+
+  async setNotificationPreferences(muted: CommunityType[]) {
+    return this.request<{ muted: CommunityType[] }>('/api/me/notifications/preferences', {
+      method: 'PUT', body: JSON.stringify({ muted }),
+    })
   }
 
   async markNotificationsRead(input: MarkNotificationsReadInput): Promise<MarkNotificationsReadResult> {

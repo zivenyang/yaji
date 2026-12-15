@@ -93,7 +93,7 @@ func (s *Server) handlePutBookmark(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, err = s.Store.Exec(r.Context(), `insert into bookmarks(user_id,work_id,created_at)
-		values($1,$2,now()) on conflict (user_id,work_id) do update set created_at=now()`, actor.User.ID, work.ID)
+		values($1,$2,now()) on conflict (user_id,work_id) do nothing`, actor.User.ID, work.ID)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "收藏失败"))
 		return

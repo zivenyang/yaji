@@ -229,6 +229,8 @@ func (s *Server) routes() {
 	// P2 通知（docs/api-contract.md §6.3）：只能读/标记自己的通知。
 	m.HandleFunc("GET /api/me/notifications", s.handleListNotifications)
 	m.HandleFunc("POST /api/me/notifications/read", s.handleMarkNotificationsRead)
+	m.HandleFunc("GET /api/me/notifications/preferences", s.handleNotificationPreferences)
+	m.HandleFunc("PUT /api/me/notifications/preferences", s.handleNotificationPreferences)
 	// P2 只读镜像健康摘要（docs/api-contract.md §4.1）：admin only，未配置 configured=false。
 	m.HandleFunc("GET /api/admin/mirror", s.handleAdminMirror)
 

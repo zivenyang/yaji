@@ -2,7 +2,7 @@ import { BackToFeed } from './back-to-feed'
 import { PublishAction } from './creation'
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { Bell, Bookmark, Check, CircleUserRound, Compass, FolderKanban, Languages, LogOut, Moon, Plug, Search, ShieldCheck, Sun, Users } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -115,8 +115,7 @@ function MainNavigation() {
   const { user } = useAuth()
   const { t } = useI18n()
   const { pathname, search } = useRouterState({ select: state => state.location })
-  const { unreadCount, refresh } = useNotificationBadge()
-  useEffect(() => { if (user) void refresh() }, [pathname, user, refresh])
+  const { unreadCount } = useNotificationBadge()
   const home = pathname === '/'
   const items = [
     { to: '/', search: {}, icon: Compass, name: t('nav.discover'), active: home && !search.view },

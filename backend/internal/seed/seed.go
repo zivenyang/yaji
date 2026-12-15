@@ -137,7 +137,7 @@ func Run(ctx context.Context, cfg *config.Config, store *db.Store, blob storage.
 	if err := seedThanks(ctx, store, users, created, now); err != nil {
 		return nil, err
 	}
-	if err := seedSocial(ctx, store, users); err != nil {
+	if err := seedSocial(ctx, store, users, created, now); err != nil {
 		return nil, err
 	}
 	if err := seedReports(ctx, store, users, now); err != nil {
@@ -519,29 +519,38 @@ func seedVersionID(workID, semver string) string {
 	return ids.Stable("ver", workSlug+slug)
 }
 
-func seedSocial(ctx context.Context, store *db.Store, users map[string]model.User) error {
+func seedSocial(ctx context.Context, store *db.Store, users map[string]model.User, created map[string]bool, now time.Time) error {
 	linjian := users["linjian"]
 	mingjing := users["mingjing"]
-	stmts := []struct {
-		sql  string
-		args []any
+	since := now.AddDate(0, 0, -32)
+	for _, pair := range []struct {
+		user, work     string
+		like, bookmark bool
 	}{
-		{`insert into likes(user_id,work_id,created_at) values($1,$2,now()) on conflict do nothing`, []any{mingjing.ID, ids.Stable("wk", "weeklynotes")}},
-		{`insert into likes(user_id,work_id,created_at) values($1,$2,now()) on conflict do nothing`, []any{mingjing.ID, ids.Stable("wk", "ridge")}},
-		{`insert into likes(user_id,work_id,created_at) values($1,$2,now()) on conflict do nothing`, []any{linjian.ID, ids.Stable("wk", "trailspa")}},
-		{`insert into bookmarks(user_id,work_id,created_at) values($1,$2,now()) on conflict (user_id,work_id) do nothing`,
-			[]any{mingjing.ID, ids.Stable("wk", "weeklynotes")}},
-		{`insert into bookmarks(user_id,work_id,created_at) values($1,$2,now()) on conflict (user_id,work_id) do nothing`,
-			[]any{mingjing.ID, ids.Stable("wk", "wenjibundle")}},
-		{`insert into bookmarks(user_id,work_id,created_at) values($1,$2,now()) on conflict (user_id,work_id) do nothing`,
-			[]any{linjian.ID, ids.Stable("wk", "ridge")}},
+		{mingjing.ID, "weeklynotes", true, true}, {mingjing.ID, "ridge", true, false},
+		{linjian.ID, "trailspa", true, false}, {mingjing.ID, "wenjibundle", false, true}, {linjian.ID, "ridge", false, true},
+	} {
+		work := ids.Stable("wk", pair.work)
+		if !created[work] {
+			continue
+		}
+		if pair.like {
+			if _, err := store.Exec(ctx, `insert into likes(user_id,work_id,created_at) values($1,$2,$3) on conflict do nothing`, pair.user, work, since); err != nil {
+				return err
+			}
+		}
+		if pair.bookmark {
+			if _, err := store.Exec(ctx, `insert into bookmarks(user_id,work_id,created_at) values($1,$2,$3) on conflict do nothing`, pair.user, work, since); err != nil {
+				return err
+			}
+		}
 	}
-	for _, st := range stmts {
-		if _, err := store.Pool.Exec(ctx, st.sql, st.args...); err != nil {
+	if created[ids.Stable("wk", "riversounds")] {
+		if _, err := store.Exec(ctx, `insert into user_follows(follower_id,followee_id,created_at) values($1,$2,$3) on conflict do nothing`, linjian.ID, users["suran"].ID, since); err != nil {
 			return err
 		}
 	}
-	return nil
+	return seedInbox(ctx, store, created)
 }
 
 func seedReports(ctx context.Context, store *db.Store, users map[string]model.User, now time.Time) error {

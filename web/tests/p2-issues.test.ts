@@ -217,3 +217,22 @@ test('timeline/report labels render only whitelisted payload fields', () => {
   assert.equal(reportStatusText(t, 'dismissed'), '已驳回')
   assert.equal(notificationTitleText(t, { type: 'takedown', issueNumber: null, payload: { versionId: 'ver_1' } }), '作品被下架')
 })
+
+test('community inbox maps only matching public fixed versions and drops private fields', () => {
+  const work = { workId: 'wk_1', kind: 'doc', title: '随笔', author: '小林', authorId: 'usr_1', cover: 'city', versionId: 'ver_1', semver: '1.0.0' }
+  const source = { ...work, workId: 'wk_2', versionId: 'ver_2', authorId: 'usr_2' }
+  const payload = { versionId: work.versionId, sourceVersionId: source.versionId }
+  const item = { type: 'first_reuse', id: 'ntf_1', work: { id: work.workId }, payload,
+    community: { result: { ...work, internalReason: 'private' }, source: { ...source, sourceUrl: 'private' } } }
+  const mapped = mapNotification(item)
+  assert.deepEqual(mapped.community, { result: work, source })
+  assert.deepEqual(mapped.payload, payload)
+  assert.deepEqual(mapNotification({ ...item, type: 'followed_release' }).community, { result: work })
+  assert.equal(mapNotification({ ...item, type: 'issue_opened' }).community, undefined)
+  assert.deepEqual(mapNotificationList({ items: [
+    { ...item, community: { result: work } },
+    { ...item, community: { result: { ...work, authorId: '../bad' }, source } },
+    { ...item, payload: { ...payload, versionId: 'ver_new' } },
+    { ...item, type: 'related_release', payload: { ...payload, sourceVersionId: 'ver_new' } },
+  ] }).items, [])
+})

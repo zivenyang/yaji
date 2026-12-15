@@ -226,10 +226,16 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/me/notifications` | `unreadOnly=1,limit,cursor`；`{items,nextCursor,unreadCount}` |
-| POST | `/api/me/notifications/read` | `{ids?:[],all?:true}` → `{updated,unreadCount}`；只能标记自己的通知 |
+| GET | `/api/me/notifications` | `unreadOnly=1,limit,cursor` → `{items,nextCursor,unreadCount}`。游标和未读总数只计算当前可见通知 |
+| POST | `/api/me/notifications/read` | `{ids?:[],all?:true}` → `{updated,unreadCount}`。只能标记自己当前可见的通知，单次指定最多 200 个 ID |
+| GET | `/api/me/notifications/preferences` | 返回 `{muted:string[]}`，默认为空数组 |
+| PUT | `/api/me/notifications/preferences` | 用 `{muted:string[]}` 替换静音列表，返回保存值。只接受以下三类社区提醒，重复或未知类型返回 400 |
 
-**NotificationView：** `id,type,work{id,title}?,issueId?,payload,readAt,createdAt`；类型 `issue_opened/issue_commented/issue_closed/issue_assigned/takedown/restored/appeal_decided/quarantined`；payload 不含举报人身份、internalReason、私有来源、凭据。
+通知接口仅供本人使用，响应为 `private, no-store`。读取和标记需要 `yaji:read`，更改偏好需要 `yaji:social`。静音只影响未来投递，保留已有消息。
+
+`NotificationView` 字段为 `id,type,work{id,title}?,issueId?,payload,community?,readAt,createdAt`。既有类型包括 `issue_opened/issue_commented/issue_closed/issue_assigned/takedown/restored/appeal_decided/quarantined`。payload 不含举报人身份、internalReason、私有来源或凭据。
+
+[社区提醒](architecture/creation.md#社区提醒)包括 `first_reuse`、`followed_release` 和 `related_release`。`community.result` 是公开新作，首次复用和衍生创作还提供 `community.source`。二者均返回 `workId,versionId,title,kind,cover,author,authorId,semver`。`payload` 提供 `versionId,actorDisplayName` 和可选的 `sourceVersionId`。
 
 ### 6.4 管理员治理
 

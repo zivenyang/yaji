@@ -1,6 +1,8 @@
 # P4 契约清单与冻结基线（backend-platform）
 
-**当前开发版 · 0027 / 工具契约 v7**　创作回响增加 `GET /api/me/impact` 与 `yaji_get_creator_impact`，由现有版本关系和感谢记录生成。详见[创作回响](architecture/creation.md#创作回响)。
+**当前开发版 · 0028 / 工具契约 v7**　`0028_community_notifications.sql` 增加[社区提醒](architecture/creation.md#社区提醒)和静音偏好。新增 `GET /api/me/notifications/preferences`、`PUT /api/me/notifications/preferences`，复用现有通知列表和标记工具。`maintain` 也可发现 `yaji_mark_notification_read`。工具输入契约保持 v7。
+
+**0027 / 工具契约 v7**　创作回响增加 `GET /api/me/impact` 与 `yaji_get_creator_impact`，由现有版本关系和感谢记录生成。详见[创作回响](architecture/creation.md#创作回响)。
 
 **0027 / 工具契约 v6**　`0027_showcase_examples.sql` 将固定版的单组样例迁移为有序的 `showcase.examples`。详情支持指定样例，站内与 Agent 可查询相关作品。v5 的封面摘要校验继续生效。参见[展示与交接](architecture/creation.md)。
 
