@@ -3,7 +3,7 @@ import { discoverySections, spotlightAlternatives } from '@/lib/discovery'
 import { GalleryStrip } from './gallery'
 import { Spotlight } from './spotlight'
 import { Link } from '@tanstack/react-router'
-import { Archive, ArrowUpDown, Bookmark, ChevronLeft, ChevronRight, Download, Heart, Loader2, LockKeyhole, Play, SlidersHorizontal, X } from 'lucide-react'
+import { Archive, ArrowUpDown, Bookmark, ChevronLeft, ChevronRight, Compass, Download, GitFork, Hash, Heart, Loader2, LockKeyhole, Play, SlidersHorizontal, UserRoundCheck, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ErrorBlock, LoadingBlock } from '@/components/async-state'
 import { NoResults } from '@/components/review-ui'
@@ -20,10 +20,10 @@ import { WorkCover } from '@/components/work-cover'
 import { api, toApiError, type ApiError } from '@/lib/api'
 import { canViewWorkInstalls, workVersionChannel } from '@/lib/api-mapping'
 import { localizeApiErrorMessage } from '@/lib/api-errors'
-import type { WorkEnvironment, WorkKind } from '@/lib/api-types'
+import type { Recommendation, WorkEnvironment, WorkKind } from '@/lib/api-types'
 import { useAuth } from '@/lib/auth'
 import { toggleWorkTag, workEnvironments, workKinds, workTagKey } from '@/lib/domain'
-import { feedSnapshotKey, patchFeedScroll, readFeedSnapshot, shouldWriteFeedSnapshot, writeFeedSnapshot, type FeedSnapshot } from '@/lib/feed-snapshot'
+import { feedSnapshotKey, patchFeedScroll, rememberShelf, readFeedSnapshot, shouldWriteFeedSnapshot, writeFeedSnapshot, type FeedSnapshot } from '@/lib/feed-snapshot'
 import { useI18n } from '@/lib/i18n-context'
 import { useApiQuery } from '@/lib/use-api'
 import { workEnvironmentLabel, workKindLabel } from '@/lib/labels'
@@ -35,6 +35,7 @@ export type BrowseSearch = {
   q?: string
   kind?: WorkKind
   view?: 'saved' | 'following'
+  shelf?: 'explore'
   sort?: 'latest' | 'popular' | 'featured'
   env?: WorkEnvironment
   tags?: string[]
@@ -62,7 +63,7 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
   const taxonomyOptions = useMemo(() => collectWorkTags(taxonomy.data?.items ?? []), [taxonomy.data])
   const tagLabels = useMemo(() => tags?.map(key => taxonomyOptions.find(tag => workTagKey(tag) === key) ?? key), [tags, taxonomyOptions])
   const isHome = !search.view && !search.q && !search.kind && !search.env && !search.sort && !tags?.length && search.includeArchived !== false
-  const feed = useWorksFeed(isHome ? { ...search, sort: 'featured' } : search, user?.id ?? null, user !== null, isSaved ? undefined : tagLabels)
+  const feed = useWorksFeed(isHome ? { ...search, sort: 'featured' } : search, user?.id ?? null, user !== null, isSaved ? undefined : tagLabels, isHome && !!user)
   // Tag filter options keep coming from the existing public discovery feed; the
   // saved view does not invent a private tag taxonomy endpoint.
   const tagOptions = useMemo(
@@ -95,7 +96,13 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
   const heading = isSaved ? t('browse.heading.saved') : isFollowing ? t('browse.heading.following') : search.q ? t('browse.heading.search') : t('browse.heading.discover')
   const hasFilters = !!search.q || !!search.kind || !!search.env || !!search.sort || !!tags?.length || search.includeArchived === false
   const filterCount = (tags?.length ?? 0) + [search.env, search.kind, search.sort, search.includeArchived === false].filter(Boolean).length
-  const { highlights, shelf, remaining } = useMemo(() => isHome ? discoverySections(feed.items) : { highlights: [], shelf: [], remaining: feed.items }, [feed.items, isHome])
+  const personalized = useMemo(() => isHome && feed.recommendations.length ? discoverySections(feed.items, feed.recommendations) : null, [feed.items, feed.recommendations, isHome])
+  const canSwitch = !!personalized?.shelf[0]?.recommendation
+  const personal = canSwitch && search.shelf !== 'explore'
+  const { highlights, shelf, remaining } = useMemo(() => {
+    if (personal && personalized) return personalized
+    return isHome ? discoverySections(feed.items) : { highlights: [], shelf: [], remaining: feed.items }
+  }, [personal, personalized, feed.items, isHome])
   const statusText = feedStatusText(feed, isSaved, isFollowing, user, t)
   const updateSearch = useCallback((next: BrowseSearch) => {
     onSearch(next)
@@ -103,10 +110,10 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
   }, [onSearch])
   const clearFilters = () => updateSearch(isSaved ? { view: 'saved' } : isFollowing ? { view: 'following' } : {})
 
-  return <FeedSequence sequence={{ key: feed.cacheKey, viewer: user?.id ?? null, home: isHome }}><section aria-labelledby="browse-heading" className="flex min-w-0 flex-col gap-2 sm:gap-3">
+  return <FeedSequence sequence={{ key: feed.cacheKey, viewer: user?.id ?? null, home: isHome, personal }}><section aria-labelledby="browse-heading" className="flex min-w-0 flex-col gap-2 sm:gap-3">
     {highlights.length > 0 && <Spotlight works={highlights.map(item => item.work)} alternatives={spotlightAlternatives(shelf, remaining)} onOpen={feed.rememberPosition} />}
-    {shelf.length > 0 && <WorkShelf items={shelf} onOpen={feed.rememberPosition} />}
-    {isHome && <GalleryStrip key={user?.id ?? 'guest'} />}
+    {(shelf.length > 0 || canSwitch) && <WorkShelf cacheKey={feed.cacheKey} items={shelf} switchable={canSwitch} personal={personal} onOpen={feed.rememberPosition} />}
+    {isHome && <GalleryStrip />}
     <header className="flex min-w-0 flex-wrap items-center gap-3 py-1">
       <h1 id="browse-heading" className="shelf-title">{isHome && shelf.length ? t('creation.more') : heading}</h1>
       {!isHome && statusText && <span role="status" className="text-xs text-muted-foreground tabular-nums">{statusText}</span>}
@@ -426,18 +433,19 @@ async function fetchDiscoveryFeed(search: BrowseSearch, tagLabels: string[] | un
   return { items: collected.slice(0, targetCount), nextCursor }
 }
 
-function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boolean, tagLabels: string[] | undefined) {
+function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boolean, tagLabels: string[] | undefined, recommend: boolean) {
   const saved = search.view === 'saved'
   const following = search.view === 'following'
   const blocked = (saved || following) && !signedIn
-  const cacheKey = feedSnapshotKey([search.q, search.kind, search.sort, search.env, search.tags, search.view, search.includeArchived, userId])
-  const requestKey = JSON.stringify([search.q, search.kind, search.sort, search.env, search.tags, tagLabels, search.view, search.includeArchived, userId])
+  const cacheKey = feedSnapshotKey([search.q, search.kind, search.sort, search.env, search.tags, search.view, search.includeArchived, userId, recommend])
+  const requestKey = JSON.stringify([search.q, search.kind, search.sort, search.env, search.tags, tagLabels, search.view, search.includeArchived, userId, recommend])
   const initialRef = useRef<{ key: string; snapshot: FeedSnapshot | null } | null>(null)
   if (initialRef.current === null) {
     initialRef.current = { key: cacheKey, snapshot: blocked ? null : readFeedSnapshot(cacheKey) }
   }
   const restoredSnapshot = initialRef.current.key === cacheKey ? initialRef.current.snapshot : null
   const [items, setItems] = useState<FeedItem[]>(restoredSnapshot?.items ?? [])
+  const [recommendations, setRecommendations] = useState<Recommendation[]>(restoredSnapshot?.recommendations ?? [])
   const [nextCursor, setNextCursor] = useState<string | null>(restoredSnapshot?.nextCursor ?? null)
   const [loading, setLoading] = useState(!restoredSnapshot && !blocked)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -492,9 +500,15 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
         nextCursor: null,
       }))
       : fetchDiscoveryFeed(search, tagLabels, targetCount, following ? 'following' : 'public')
-    request.then(page => {
+    // Start both requests together. A missing or slow private result must not
+    // prevent the public collection from rendering.
+    const controller = new AbortController()
+    const timeout = recommend ? window.setTimeout(() => controller.abort(), 2500) : undefined
+    const picks = recommend ? api.recommendations(controller.signal).catch(() => []) : Promise.resolve([])
+    Promise.all([request, picks]).then(([page, ranked]) => {
       if (!active || generation.current !== current) return
       setItems(page.items)
+      setRecommendations(ranked)
       setNextCursor(page.nextCursor)
       setLoading(false)
       resolvedKey.current = cacheKey
@@ -506,7 +520,7 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
       // empty feed with the explicit error state.
       if (!fromSnapshot || items.length === 0) setError(toApiError(cause))
     })
-    return () => { active = false }
+    return () => { active = false; controller.abort(); clearTimeout(timeout) }
   }, [requestKey, tick]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -545,8 +559,8 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
     writtenVersion.current = responseVersion.current
     // If a background refresh resolves before the rAF scroll restore, retain the
     // intended position rather than briefly caching the detail page's scroll 0.
-    writeFeedSnapshot(cacheKey, { items, nextCursor, scrollY: pendingRestore.current ?? window.scrollY })
-  }, [blocked, cacheKey, error, items, loading, loadingMore, nextCursor])
+    writeFeedSnapshot(cacheKey, { items, recommendations, nextCursor, scrollY: pendingRestore.current ?? window.scrollY })
+  }, [blocked, cacheKey, error, items, recommendations, loading, loadingMore, nextCursor])
 
   const loadMore = useCallback(async () => {
     if (!nextCursor || loadingMore) return
@@ -580,7 +594,8 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
   }, [blocked])
 
   const reload = useCallback(() => setTick(value => value + 1), [])
-  return { cacheKey, items, nextCursor, loading, loadingMore, error, loadMore, reload, rememberPosition }
+  const ranked = recommend && resolvedKey.current === cacheKey ? recommendations : []
+  return { cacheKey, items, recommendations: ranked, nextCursor, loading, loadingMore, error, loadMore, reload, rememberPosition }
 }
 
 function FollowingRail() {
@@ -627,7 +642,7 @@ export function FeedCard({ item, eager, onOpen }: { item: FeedItem; eager: boole
   const canPreview = !!preview && (work.previewAvailable || !!work.showcase?.examples?.length) && !!work.defaultVersionId && !(bookmark && !bookmark.readable)
   // showInstallCount=false 时公开面不显示安装量；owner/admin 仍看到真实值（不显示 0）。
   const installsVisible = canViewWorkInstalls(work, user)
-  const versionSearch = feedCardVersionSearch()
+  const versionSearch = item.recommendation ? { version: work.defaultVersionId ?? undefined } : feedCardVersionSearch()
   const unavailableKey = bookmark && !bookmark.readable ? savedUnavailableMessageKey(bookmark) : null
   const channel = workVersionChannel(work)
   const channelBadge = channel === 'prerelease-only'
@@ -663,9 +678,28 @@ export function FeedCard({ item, eager, onOpen }: { item: FeedItem; eager: boole
   </article>
 }
 
-function WorkShelf({ items, onOpen }: { items: FeedItem[]; onOpen: () => void }) {
+function Reason({ signal }: { signal: NonNullable<FeedItem['recommendation']> }) {
+  const { t } = useI18n()
+  const { reason, sourceTitle } = signal
+  const [Icon, label] = reason === 'inspired' && sourceTitle ? [GitFork, t('gallery.inspired', { title: sourceTitle })]
+    : reason === 'following' ? [UserRoundCheck, t('gallery.following')]
+    : reason.startsWith('tag:') ? [Hash, t('gallery.tag', { tag: reason.slice(4) })]
+    : [Compass, t('gallery.unexpected')]
+  return <p className="shelf-reason" title={label}><Icon aria-hidden="true" /><span>{label}</span></p>
+}
+
+function WorkShelf({ cacheKey, items, personal, switchable, onOpen }: { cacheKey: string; items: FeedItem[]; personal: boolean; switchable: boolean; onOpen: () => void }) {
   const { t } = useI18n()
   const rail = useRef<HTMLUListElement>(null)
+  useLayoutEffect(() => {
+    if (!rail.current) return
+    const position = readFeedSnapshot(cacheKey)?.shelf
+    rail.current.scrollLeft = position?.personal === personal ? position.left : 0
+  }, [cacheKey, personal])
+  function openItem() {
+    rememberShelf(cacheKey, personal, rail.current?.scrollLeft ?? 0)
+    onOpen()
+  }
   const [edges, setEdges] = useState({ first: true, last: true })
   useEffect(() => {
     const node = rail.current
@@ -676,19 +710,27 @@ function WorkShelf({ items, onOpen }: { items: FeedItem[]; onOpen: () => void })
     node.addEventListener('scroll', update, { passive: true })
     update()
     return () => { watch.disconnect(); node.removeEventListener('scroll', update) }
-  }, [items.length])
+  }, [items.length, personal])
   function slide(direction: number) {
     const node = rail.current
     if (node) node.scrollBy({ left: direction * node.clientWidth * .8, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
   }
-  return <section className="shelf" aria-labelledby="shelf-title">
+  return <section className="shelf" data-switchable={switchable} aria-label={t(personal ? 'gallery.forYou' : 'exhibit.explore')}>
     <div className="mb-4 flex items-center gap-2">
-      <h2 className="shelf-title mr-auto" id="shelf-title">{t('exhibit.explore')}</h2>
+      {switchable ? <nav className="shelf-tabs mr-auto" aria-label={t('nav.discover')}>
+        <Link to="/" search={{}} resetScroll={false} replace title={t('gallery.signals')} className={personal ? 'selected' : ''} activeOptions={{ exact: true, includeSearch: true }}>{t('gallery.forYou')}</Link>
+        <Link to="/" search={{ shelf: 'explore' }} resetScroll={false} replace className={!personal ? 'selected' : ''} activeOptions={{ exact: true, includeSearch: true }}>{t('exhibit.explore')}</Link>
+      </nav> : <h2 className="shelf-title mr-auto">{t('exhibit.explore')}</h2>}
       {!(edges.first && edges.last) && <>
         <Button variant="secondary" className="rounded-full" size="icon-sm" aria-label={t('exhibit.previous')} disabled={edges.first} onClick={() => slide(-1)}><ChevronLeft /></Button>
         <Button variant="secondary" className="rounded-full" size="icon-sm" aria-label={t('exhibit.next')} disabled={edges.last} onClick={() => slide(1)}><ChevronRight /></Button>
       </>}
     </div>
-    <ul ref={rail} className="art-shelf">{items.map((item, index) => <li key={item.work.id}><FeedCard item={item} eager={index < 5} onOpen={onOpen} /></li>)}</ul>
+    {items.length > 0 && <ul ref={rail} className="art-shelf">
+      {items.map((item, index) => <li key={item.work.id}>
+        <FeedCard item={item} eager={index < 5} onOpen={openItem} />
+        {item.recommendation && <Reason signal={item.recommendation} />}
+      </li>)}
+    </ul>}
   </section>
 }

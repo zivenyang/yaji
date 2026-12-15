@@ -364,3 +364,33 @@ html.dark { color-scheme: dark; }
 @media (max-width:47.999rem) {
   .spotlight:has(.hero-live) {grid-template-rows:clamp(20rem,56dvh,32rem)}
 }
+
+/* One shelf, shared by the public collection and personal discovery. */
+.shelf-tabs,.shelf-reason,.theme-strip,.theme-strip a { display:flex; align-items:center; min-width:0 }
+.shelf-tabs {gap:1.4rem}
+.shelf-tabs a {color:var(--muted-foreground); font-size:1.05rem; font-weight:550; white-space:nowrap}
+.shelf-tabs a:hover {color:var(--foreground)}
+.shelf-tabs .selected {color:var(--foreground); font-weight:680; font-size:clamp(1.23rem,1.6vw,1.55rem); line-height:1.4; letter-spacing:-.02em}
+.shelf-reason {margin-top:.62rem; gap:.38rem; padding:0 .18rem; font-size:.81rem; color:var(--muted-foreground)}
+.shelf-reason svg {width:.87rem; height:.87rem; flex:none; color:var(--focus-color)}
+.shelf-reason span {overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.theme-strip {gap:1.6rem; padding:.3rem 0 1.15rem; margin-bottom:.5rem; white-space:nowrap; overflow-x:auto; scrollbar-width:none; font-size:.86rem; border-bottom:1px solid var(--border)}
+.theme-strip h2 {font-weight:600}
+.theme-strip a {flex:none; gap:.42rem; color:var(--muted-foreground)}
+.theme-strip a:hover,.theme-strip a:focus-visible {color:var(--focus-color)}
+.theme-strip a span {font-variant-numeric:tabular-nums; font-size:.75rem}
+@media(max-width:48rem) {
+  .shelf-tabs {gap:.95rem}
+  .shelf-tabs .selected {font-size:1.15rem}
+  .shelf-tabs a {font-size:.89rem}
+  .shelf-reason {font-size:.76rem}
+  .theme-strip {gap:1.2rem; padding-bottom:1rem; margin-bottom:.3rem}
+}
+@media(max-width:47.999rem) {
+  /* Keep the personal shelf in the first viewport and the example in reach. */
+  .spotlight.has-sample:has(+ .shelf[data-switchable=true]) {display:contents}
+  .spotlight.has-sample:has(+ .shelf[data-switchable=true]) .hero-work {order:-2; height:16.5rem; margin-bottom:.8rem}
+  .spotlight.has-sample:has(+ .shelf[data-switchable=true]) .hero-live {height:clamp(20rem,56dvh,32rem)}
+  .spotlight.has-sample:has(+ .shelf[data-switchable=true]) .hero-sample {height:16.5rem; margin-bottom:1rem}
+  .spotlight.has-sample + .shelf[data-switchable=true] {order:-1; margin-bottom:.9rem}
+}

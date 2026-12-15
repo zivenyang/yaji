@@ -72,7 +72,7 @@ func impactCredits(sources map[string]catalogRow, results []catalogRow, start ti
 		}
 		for _, link := range row.Relations {
 			source, ok := sources[link.VersionID]
-			if !ok || source.Owner == row.Owner || (link.Kind != creation.CreatedWith && link.Kind != creation.DerivedFrom && link.Kind != creation.ShowcaseOf) {
+			if !ok || source.Owner == row.Owner || !creation.IsCredit(link.Kind) {
 				continue
 			}
 			pair := [2]string{source.WorkID, row.WorkID}

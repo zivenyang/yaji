@@ -62,8 +62,8 @@ func TestLoadMigrationFiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadMigrationFiles 失败: %v", err)
 	}
-	if len(files) < 28 {
-		t.Fatalf("迁移文件不足：got %d, 期望 >=28（候选 0028）", len(files))
+	if len(files) < 29 {
+		t.Fatalf("迁移文件不足：got %d, 期望 >=29（候选 0029）", len(files))
 	}
 	for i := 1; i < len(files); i++ {
 		if files[i-1].Version >= files[i].Version {
@@ -71,8 +71,8 @@ func TestLoadMigrationFiles(t *testing.T) {
 		}
 	}
 	head := files[len(files)-1]
-	if head.Version != 28 || head.Name != "0028_community_notifications.sql" {
-		t.Fatalf("当前 migration head 期望 0028_community_notifications.sql，实际 %d/%s", head.Version, head.Name)
+	if head.Version != 29 || head.Name != "0029_discovery_signals.sql" {
+		t.Fatalf("当前 migration head 期望 0029_discovery_signals.sql，实际 %d/%s", head.Version, head.Name)
 	}
 	for _, f := range files {
 		if len(f.SHA256) != 64 {

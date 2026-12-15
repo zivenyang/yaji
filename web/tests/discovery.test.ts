@@ -46,3 +46,27 @@ test('featured choices mix recent results with examples even when covers share a
   assert.deepEqual(spotlightAlternatives(shelf, remaining).map(work => work.id), ['work-1', 'work-2', 'work-5', 'work-7'])
   assert.deepEqual(spotlightAlternatives([], []), [])
 })
+
+test('personal works keep their ranking across pagination and stay out of the public grid', () => {
+  const lead = entry(1, 'ridge', { featured:true, showcase:{ headline:'A' }, visibility:'public' })
+  const first = entry(2,'x',{ visibility:'public' }), later = entry(3,'y',{ visibility:'public' })
+  const items = [lead,first,entry(4)]
+  const recommendations = [lead,later,first,first].map(item => ({ work:item.work, reason:'following' }))
+  for (const page of [items, [...items,later]]) {
+    const { highlights, shelf, remaining } = discoverySections(page, recommendations)
+    assert.deepEqual(highlights, [lead])
+    assert.deepEqual(shelf.map(item => item.work), [later.work, first.work])
+    assert.equal(shelf[1].recommendation?.reason, 'following')
+    assert.deepEqual(remaining, [items[2]])
+    assert.deepEqual(neighboringWorks([...highlights, ...shelf, ...remaining], later.work.id), [lead.work, first.work])
+  }
+  assert.deepEqual(discoverySections(items).remaining, [first,items[2]])
+})
+
+test('an exploration slot alone cannot replace the public shelf', () => {
+  const page = Array.from({ length: 9 }, (_, i) => entry(i))
+  const picks = [{ work:entry(20,'x',{ visibility:'public' }).work, reason:'explore' },
+    { work:entry(21,'y',{ visibility:'private' }).work, reason:'following' },
+    { work:entry(22,'z',{ visibility:'public', state:'archived' }).work, reason:'inspired' }]
+  assert.deepEqual(discoverySections(page,picks), discoverySections(page))
+})

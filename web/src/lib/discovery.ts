@@ -1,12 +1,27 @@
+import type { Recommendation } from './api-types.ts'
 import type { FeedItem } from './saved-feed.ts'
 
 /** Preserve the feed order within each group. Keep every item reachable exactly once. */
-export function discoverySections(items: FeedItem[]) {
+export function discoverySections(items: FeedItem[], recommendations: Recommendation[] = []) {
   const featured = items.filter(({ work }) => work.featured && work.showcase && work.defaultVersionId && work.state === 'active')
   const lead = featured.find(({work}) => !work.showcase?.examples?.length) ?? featured[0]
   const sample = featured.find(item => item !== lead && item.work.showcase?.examples?.length)
   const highlights = lead ? [lead, ...(sample ? [sample] : [])] : []
   const rest = items.filter(item => !highlights.includes(item))
+  if (recommendations.length) {
+    // The public feed owns its own cursor. A recommendation can be older than
+    // page one, and must not reappear when a later page catches up with it.
+    const used = new Set(highlights.map(item => item.work.id))
+    const shelf: FeedItem[] = []
+    for (const { work, reason, sourceTitle } of recommendations) {
+      if (used.has(work.id) || work.state !== 'active' || !work.defaultVersionId || work.visibility !== 'public') continue
+      used.add(work.id)
+      shelf.push({ work, bookmark: null, recommendation: { reason, sourceTitle } })
+    }
+    if (shelf.some(item => item.recommendation?.reason !== 'explore')) {
+      return { highlights, shelf, remaining: items.filter(item => !used.has(item.work.id)) }
+    }
+  }
   const covers = new Set<string>()
   const shelf = rest.length > 6 ? rest.filter(({work}) => {
     if (work.state !== 'active' || !work.defaultVersionId || !work.cover) return false

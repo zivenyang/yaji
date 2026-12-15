@@ -86,10 +86,6 @@ func publicVersions(ctx context.Context, q db.Queryer, viewer, workID string, ve
 	return visible, nil
 }
 
-func creative(kind string) bool {
-	return kind == creation.CreatedWith || kind == creation.DerivedFrom || kind == creation.ShowcaseOf
-}
-
 type credit struct {
 	SourceID      string `json:"source_id"`
 	SourceVersion string `json:"source_version"`
@@ -118,7 +114,7 @@ func Announce(ctx context.Context, tx pgx.Tx, workID, versionID string) error {
 	targets := []string{}
 	for _, row := range rows {
 		for _, ref := range row.Relations {
-			if creative(ref.Kind) {
+			if creation.IsCredit(ref.Kind) {
 				targets = append(targets, ref.VersionID)
 			}
 		}
@@ -140,7 +136,7 @@ func Announce(ctx context.Context, tx pgx.Tx, workID, versionID string) error {
 	for _, row := range rows {
 		for _, link := range row.Relations {
 			ref, ok := sources[link.VersionID]
-			if !ok || !creative(link.Kind) || seen[ref.WorkID] {
+			if !ok || !creation.IsCredit(link.Kind) || seen[ref.WorkID] {
 				continue
 			}
 			seen[ref.WorkID] = true
@@ -242,7 +238,7 @@ func ResolveCommunity(ctx context.Context, q db.Queryer, user string, items []Vi
 			}
 			linked := false
 			for _, link := range result.Relations {
-				if link.VersionID == sourceID && creative(link.Kind) {
+				if link.VersionID == sourceID && creation.IsCredit(link.Kind) {
 					linked = true
 					break
 				}

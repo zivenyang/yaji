@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { WorkCard } from '../src/lib/api-types.ts'
 import {
-  clearFeedSnapshots, feedSnapshotKey, patchFeedScroll, readFeedSnapshot, shouldWriteFeedSnapshot, writeFeedSnapshot,
+  clearFeedSnapshots, feedSnapshotKey, patchFeedScroll, readFeedSnapshot, rememberShelf, shouldWriteFeedSnapshot, writeFeedSnapshot,
 } from '../src/lib/feed-snapshot.ts'
 import type { FeedItem } from '../src/lib/saved-feed.ts'
 
@@ -79,4 +79,16 @@ test('snapshot writes belong only to the resolved request key and a newer respon
   assert.equal(shouldWriteFeedSnapshot({ ...base, loadingMore: true }), false)
   assert.equal(shouldWriteFeedSnapshot({ ...base, error: true }), false)
   assert.equal(shouldWriteFeedSnapshot({ ...base, blocked: true }), false)
+})
+
+
+test('remember the shelf offset only for the same viewer and retain it through revalidation', () => {
+  clearFeedSnapshots()
+  const data = { items: [item('wk_1')], nextCursor: null, scrollY: 80 }
+  writeFeedSnapshot('viewer-a',data)
+  rememberShelf('viewer-a',true,695)
+  writeFeedSnapshot('viewer-a',data)
+  writeFeedSnapshot('viewer-b',data)
+  assert.deepEqual(readFeedSnapshot('viewer-a')?.shelf, { personal:true, left:695 })
+  assert.equal(readFeedSnapshot('viewer-b')?.shelf, undefined)
 })

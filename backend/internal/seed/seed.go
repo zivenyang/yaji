@@ -105,6 +105,7 @@ func Run(ctx context.Context, cfg *config.Config, store *db.Store, blob storage.
 		{"mingjing", "明镜", "member"},
 		{"suran", "苏苒", "member"},
 		{"hezhi", "贺知", "member"},
+		{"chenlu", "陈鹿", "member"},
 		{"admin", "应急管理员", "admin"},
 	} {
 		u, created, err := ensureUser(ctx, store, cfg.DevPassword, spec.username, spec.display, spec.role)
@@ -627,6 +628,32 @@ func sampleWorks(u map[string]model.User, now time.Time) []seedWork {
 	}
 	privateSkill := skillPackage("private-notes", "仅用于验证私有资源拒绝访问的样例。", "私有版本。", false)
 	return []seedWork{
+		{
+			ID: ids.Stable("wk", "autumnletter"), Owner: u["chenlu"].ID, OwnerName: "chenlu", Title: "寄一封有落叶的信", Slug: "autumn-letter", Kind: "prompt",
+			Summary: "从一片叶子的纹路开始，写一封给远方朋友的信。", Tags: []string{"书信", "自然"}, Cover: "letters", Environment: "offline", Visibility: "public",
+			Versions: []seedVersion{{Semver: "v1.0.0", Notes: "初版。", Filename: "prompt.md", PublishedAt: now.AddDate(0, 0, -3), License: licenseUnspecified, LicenseSource: "default",
+				Raw: []byte(`请问我在哪里捡到这片落叶、它摸起来像什么、我想起了谁。用我的三个回答给那个人写一封短信。
+
+从当时听见的一个声音写起。中间留一句只有我们两人才懂的话，结尾邀请对方也捡一片叶子寄来。不捏造共同经历。`)}},
+		},
+		{
+			ID: ids.Stable("wk", "smallpress"), Owner: mingjing, OwnerName: "mingjing", Title: "小报排版手记", Slug: "small-press", Kind: "doc", DocSubtype: "single",
+			Summary: "如何把一页街坊小报排得清楚好读。", Tags: []string{"设计", "排版"}, Cover: "atlas", Environment: "offline", Visibility: "public",
+			Versions: []seedVersion{{Semver: "v1.0.0", Notes: "初版。", Filename: "index.md", PublishedAt: now.AddDate(0, 0, -4), License: licenseUnspecified, LicenseSource: "default",
+				Raw: []byte(`# 小报排版手记
+
+## 先折一下纸
+
+把 A4 纸沿长边对折，左边留给一段采访，右边放图片和三则短讯。中间空出一指宽，折痕不会吃掉文字。
+
+## 退后三步
+
+把样张贴在墙上。先看见的应该是头条和照片。如果抢眼的是日期和栏目名，就把它们的字号再降一级。
+
+## 在柜台边试读
+
+拿给买早饭的邻居看。等他收好零钱，问他记住了哪句话，把那句话移到第一段。`)}},
+		},
 		{
 			ID: ids.Stable("wk", "weeklynotes"), Owner: linjian, OwnerName: "linjian", Title: "周报速写", Slug: "weekly-notes", Kind: "skill",
 			Summary: "把零散工作记录整理成结构化周报，适合内网与离线环境。",

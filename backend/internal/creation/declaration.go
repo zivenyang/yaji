@@ -64,6 +64,11 @@ const (
 	MaxLinks    = 30
 )
 
+// IsCredit identifies declared creative links used in discovery, impact and notifications.
+func IsCredit(kind string) bool {
+	return kind == CreatedWith || kind == DerivedFrom || kind == ShowcaseOf
+}
+
 type Relation struct {
 	Kind      string `json:"kind"`
 	VersionID string `json:"versionId"`

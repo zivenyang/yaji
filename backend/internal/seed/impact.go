@@ -48,7 +48,7 @@ func impactWorks(users map[string]model.User, now time.Time) []seedWork {
 ## 第 3 站，船厂的风
 
 最后七分钟留给旧船厂。风从铁门的缝隙里钻过去，吹出了短短的口哨声。`, 1, []string{"声音", "城市"}},
-		{"tinyshow", "hezhi", "口袋展览 · 布展周记", "spectrum", "weeklynotes", "v1.2.0", creation.CreatedWith,
+		{"tinyshow", "hezhi", "口袋展览 · 布展周记", "notes", "weeklynotes", "v1.2.0", creation.CreatedWith,
 			"一周的展签、纸样和灯光测试，整理成一张布展清单。",
 			`## 这一周
 

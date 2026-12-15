@@ -29,6 +29,7 @@ export type FollowingUser = {
 }
 
 export type GalleryEntry = { kind: WorkKind | null; workId: string; versionId: string; title: string; author: string; cover: string; reason?: string }
+export type Recommendation = { work: WorkCard; reason: string; sourceTitle?: string }
 export type Gallery = { items?: GalleryEntry[]; themes?: { tag: string; count: number }[] }
 export type UserProfile = User & {
   pick?: GalleryEntry | null

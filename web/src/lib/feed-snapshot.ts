@@ -5,12 +5,15 @@
 // loading jump. A snapshot keeps only the current tab's feed data in memory: it
 // is never written to localStorage, so private saved cards do not outlive the
 // page session. Filter changes use a different key and therefore refetch.
+import type { Recommendation } from './api-types.ts'
 import type { FeedItem } from './saved-feed.ts'
 
 export type FeedSnapshot = {
   items: FeedItem[]
+  recommendations?: Recommendation[]
   nextCursor: string | null
   scrollY: number
+  shelf?: { personal: boolean; left: number }
   savedAt: number
 }
 
@@ -35,17 +38,23 @@ export function readFeedSnapshot(key: string, now = Date.now()): FeedSnapshot | 
 
 export function writeFeedSnapshot(
   key: string,
-  value: Pick<FeedSnapshot, 'items' | 'nextCursor' | 'scrollY'>,
+  value: Pick<FeedSnapshot, 'items' | 'recommendations' | 'nextCursor' | 'scrollY'>,
   now = Date.now(),
 ): void {
+  const shelf = snapshots.get(key)?.shelf
   // Re-insert so the Map also works as a small LRU for filter states.
   snapshots.delete(key)
-  snapshots.set(key, { ...value, savedAt: now })
+  snapshots.set(key, { ...value, shelf, savedAt: now })
   while (snapshots.size > maxSnapshots) {
     const oldest = snapshots.keys().next().value
     if (oldest === undefined) break
     snapshots.delete(oldest)
   }
+}
+
+export function rememberShelf(key: string, personal: boolean, left: number) {
+  const snapshot = snapshots.get(key)
+  if (snapshot) snapshot.shelf = { personal, left }
 }
 
 /** Keep the last reading position without rebuilding the whole snapshot. */

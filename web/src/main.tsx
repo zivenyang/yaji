@@ -25,6 +25,7 @@ const browseRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): BrowseSearch => ({
     q: typeof search.q === 'string' ? search.q.slice(0, 100) : undefined,
     kind: typeof search.kind === 'string' && Object.hasOwn(workKinds, search.kind) ? search.kind as WorkKind : undefined,
+    shelf: search.shelf === 'explore' ? 'explore' : undefined,
     view: search.view === 'saved' ? 'saved' : search.view === 'following' ? 'following' : undefined,
     sort: search.sort === 'latest' || search.sort === 'popular' || search.sort === 'featured' ? search.sort : undefined,
     env: typeof search.env === 'string' && Object.hasOwn(workEnvironments, search.env) ? search.env as WorkEnvironment : undefined,

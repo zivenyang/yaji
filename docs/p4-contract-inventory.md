@@ -1,6 +1,8 @@
 # P4 契约清单与冻结基线（backend-platform）
 
-**当前开发版 · 0028 / 工具契约 v7**　`0028_community_notifications.sql` 增加[社区提醒](architecture/creation.md#社区提醒)和静音偏好。新增 `GET /api/me/notifications/preferences`、`PUT /api/me/notifications/preferences`，复用现有通知列表和标记工具。`maintain` 也可发现 `yaji_mark_notification_read`。工具输入契约保持 v7。
+**当前开发版 · 0029 / 工具契约 v8**　`0029_discovery_signals.sql` 为按账号读取版本感谢增加索引。`GET /api/gallery?view=personal` 和 `yaji_get_gallery` 共用[个性化发现](architecture/creation.md#个性化发现)排序。工具描述已更新，数量和输入字段不变。
+
+**0028 / 工具契约 v7**　`0028_community_notifications.sql` 增加[社区提醒](architecture/creation.md#社区提醒)和静音偏好。新增 `GET /api/me/notifications/preferences`、`PUT /api/me/notifications/preferences`，复用现有通知列表和标记工具。`maintain` 也可发现 `yaji_mark_notification_read`。工具输入契约保持 v7。
 
 **0027 / 工具契约 v7**　创作回响增加 `GET /api/me/impact` 与 `yaji_get_creator_impact`，由现有版本关系和感谢记录生成。详见[创作回响](architecture/creation.md#创作回响)。
 

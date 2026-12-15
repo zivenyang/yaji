@@ -30,7 +30,7 @@ import type {
   ReissueVersionInput,
   SessionResponse, SubmitAppealInput, SubmitReportInput, TakedownInput, UpdateIssueInput, UpdateLabelInput, UploadComplete, UploadPartResult, UploadSession, UploadStatus, WorkAnalytics, WorkStatsResponse,
   UpdateVersionInput, User, UserProfile, VersionLegalPatch, VersionSummary, VersionView, WorkCard, WorkModerationDetail, WorkPatch,
-  CreationRecipe, Gallery, GalleryEntry, WorksQuery, WorkView,
+  CreationRecipe, Gallery, GalleryEntry, Recommendation, WorksQuery, WorkView,
 } from './api-types.ts'
 import type { Credit, ImpactReport, ImpactSearch, ImpactSummary } from './impact.ts'
 import { packageApiPath, registryApiPath, registryFileUrl } from './package-ref.ts'
@@ -602,8 +602,13 @@ class ApiClient {
 
   // ---- me / reports --------------------------------------------------------
 
-  async gallery(personal: boolean, signal: AbortSignal) {
-    return this.request<Gallery>(personal ? '/api/gallery?view=personal' : '/api/gallery', { signal, cache: 'no-store' })
+  async galleryThemes(signal: AbortSignal) {
+    return this.request<Gallery>('/api/gallery', { signal, cache: 'no-store' })
+  }
+
+  async recommendations(signal: AbortSignal): Promise<Recommendation[]> {
+    const { items } = await this.request<{ items: Recommendation[] }>('/api/gallery?view=personal&cards=1', { signal, cache: 'no-store' })
+    return items.map(({ work, reason, sourceTitle }) => ({ work: mapWorkCard(work), reason, sourceTitle }))
   }
 
   async galleryAction(workId: string, versionId: string, action: 'thanks' | 'pick', enabled: boolean) {

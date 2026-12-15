@@ -1,6 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { ArrowRight, Heart, Pin, WandSparkles } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowRight, Heart, Pin } from 'lucide-react'
 import { ActionStatus } from '@/components/async-state'
 import { Button } from '@/components/ui/button'
 import { WorkCover } from '@/components/work-cover'
@@ -25,20 +24,13 @@ export function GalleryLink({ item }: { item: GalleryEntry }) {
 
 export function GalleryStrip() {
   const { t } = useI18n()
-  const { user } = useAuth()
-  const [personal, setPersonal] = useState(false)
-  const query = useApiQuery(['gallery', user?.id, personal], signal => api.gallery(personal, signal))
+  const query = useApiQuery(['gallery-themes'], signal => api.galleryThemes(signal))
   const themes = query.data?.themes ?? []
-  return <section aria-label={t('gallery.themes')} className="grid gap-3 border-b pb-4 text-sm">
-    <div className="flex flex-wrap items-center gap-2">
-      <h2 className="mr-2 font-semibold">{t('gallery.themes')}</h2>
-      {user && <Button variant={personal ? 'secondary' : 'outline'} size="sm" aria-pressed={personal} onClick={() => setPersonal(value => !value)}><WandSparkles aria-hidden="true" />{t(personal ? 'gallery.all' : 'gallery.forYou')}</Button>}
-      {!personal && themes.map(theme => <Button asChild variant="ghost" size="sm" key={theme.tag}><Link to="/" search={{ tags: [workTagKey(theme.tag)], includeArchived: false }}>#{theme.tag}<span className="text-muted-foreground">{theme.count}</span></Link></Button>)}
-    </div>
-    {query.error ? <Button variant="ghost" className="justify-self-start" onClick={query.reload}>{t('common.retry')}</Button> : personal && !query.loading && <>
-      <p className="text-xs text-muted-foreground">{t(query.data?.items?.length ? 'gallery.signals' : 'gallery.cold')}</p>
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{query.data?.items?.map(item => <GalleryLink key={item.versionId} item={item} />)}</div>
-    </>}
+  if (!themes.length && !query.error) return null
+  return <section aria-label={t('gallery.themes')} className="theme-strip">
+    <h2>{t('gallery.themes')}</h2>
+    {query.error ? <Button variant="ghost" size="sm" onClick={query.reload}>{t('common.retry')}</Button> : themes.map(theme =>
+      <Link key={theme.tag} to="/" search={{ tags: [workTagKey(theme.tag)], includeArchived: false }}>#{theme.tag}<span>{theme.count}</span></Link>)}
   </section>
 }
 

@@ -32,7 +32,7 @@ func (s *Server) relatedGallery(ctx context.Context, versionID string) (map[stri
 	// dependency. Select these before filling from the current catalogue.
 	sources := []string{}
 	for _, link := range current.Relations {
-		if link.Kind != creation.DependsOn {
+		if creation.IsCredit(link.Kind) {
 			sources = append(sources, link.VersionID)
 		}
 	}
