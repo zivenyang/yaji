@@ -169,6 +169,7 @@ func (s *Server) projectTask(r *http.Request, a *auth.Actor, t *agentTask, histo
 	out["versionStatus"] = v.Status
 	out["semver"] = v.Semver
 	out["visibility"] = w.Visibility
+	out["publiclyVisible"] = access.ExposeVersion(w, v)
 	out["defaultVersionId"] = w.DefaultVersionID
 	if history {
 		steps, err := db.All[struct {

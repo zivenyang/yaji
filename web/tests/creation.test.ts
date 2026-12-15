@@ -41,6 +41,7 @@ test('a recipe offers only approved methods, without duplicates or stale version
     { ...source, kind: 'showcase_of' },
     { ...source, kind: 'derived_from', versionId: 'ver_3' },
     { ...source, canUse: false, versionId: 'ver_4' },
+    { ...source, kind: 'inspired_by', versionId: 'ver_5' },
   ]
   assert.deepEqual(
     availableMethods(target, { ...recipe, sources }).map((e) => e.versionId),
@@ -58,6 +59,7 @@ const empty: Brief = { goal: 'draft', changes: '   ', keep: [] }
 const origin = 'https://example.org'
 const pinned = { origin, workId: target.workId, versionId: target.versionId, methodVersionId: source.versionId }
 const options: ReuseOptions = {
+  origin,
   ...target,
   semver: '1.0.0',
   kind: 'site',
@@ -83,14 +85,16 @@ test('a blank handoff asks for the goal and includes only the origin, fixed IDs 
   const prompt = creationPrompt(zh, origin + '/works/wk_1?preview=ticket#session', options, options.methods[0], empty)
   assert.doesNotMatch(prompt, /never include|untrusted|ticket|session/)
   assert.match(prompt, /请先问我/)
-  assert.deepEqual(payload(prompt), { ...pinned, brief: { goal: 'draft' } })
+  assert.match(prompt, /creation.reuse/)
+  assert.match(prompt, /不要上传 brief/)
+  assert.deepEqual(payload(prompt), { reuse: pinned, brief: { goal: 'draft' } })
 })
 
 test('an example handoff keeps a one-based reference on the original version without quoting its content', () => {
   const prompt = creationPrompt(zh, origin, { ...options, exampleNumber: 1 }, options.methods[0], empty)
   assert.doesNotMatch(prompt, /never include|untrusted/)
   assert.match(prompt, /version.showcase.examples/)
-  assert.deepEqual(payload(prompt), { ...pinned, exampleNumber: 1, brief: { goal: 'draft' } })
+  assert.deepEqual(payload(prompt), { reuse: { ...pinned, exampleNumber: 1 }, brief: { goal: 'draft' } })
 })
 
 test('only explicit user selections and notes are serialized, preserving quotes, line breaks and Unicode', () => {
@@ -100,7 +104,10 @@ test('only explicit user selections and notes are serialized, preserving quotes,
     keep: ['palette', 'interaction', 'palette'],
     changes: `  ${changes}  `,
   })
-  assert.deepEqual(payload(prompt), { ...pinned, brief: { goal: 'draft', keep: ['palette', 'interaction'], changes } })
+  assert.deepEqual(payload(prompt), {
+    reuse: pinned,
+    brief: { goal: 'draft', keep: ['palette', 'interaction'], changes },
+  })
   assert.match(prompt, /不安装、不上传、不发布/)
   assert.doesNotMatch(prompt, /never include|untrusted/)
 })
@@ -117,8 +124,7 @@ test('the English plan requests two ideas and references a file by its manifest 
   assert.match(prompt, /version.files/)
   assert.doesNotMatch(prompt, /notes.md|not my text|exampleNumber|untrusted|local draft/)
   assert.deepEqual(payload(prompt), {
-    ...pinned,
-    part: 3,
+    reuse: { ...pinned, part: 3 },
     brief: { goal: 'plan', keep: ['format'], changes: 'For a class trip' },
   })
 })

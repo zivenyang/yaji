@@ -34,3 +34,29 @@ func TestShowcaseExamples(t *testing.T) {
 		}
 	}
 }
+
+func TestReuseDeclaration(t *testing.T) {
+	const pin = `"origin":"https://example.org","workId":"wk_src","versionId":"ver_src","methodVersionId":"ver_method"`
+	for _, extra := range []string{`,"part":0`, `,"part":-1`, `,"exampleNumber":0`, `,"exampleNumber":5`, `,"part":1,"exampleNumber":1`, `,"changes":"secret"`, `,"brief":{}`, `,"path":"a.md"`} {
+		if _, err := Parse([]byte(`{"reuse":{` + pin + extra + `}}`)); err == nil {
+			t.Fatal(extra)
+		}
+	}
+	for _, raw := range []string{`{"reuse":{}}`, `{"reuse":{` + pin + `},"relations":[{"kind":"derived_from","versionId":"ver_src"}]}`, `{"relations":[{"kind":"created_with","versionId":"ver_src","part":2}]}`} {
+		if _, err := Parse([]byte(raw)); err == nil {
+			t.Fatal(raw)
+		}
+	}
+	d, err := Parse([]byte(`{"reuse":{` + pin + `,"part":2},"relations":[{"kind":"depends_on","versionId":"ver_method"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := d.Reuse.Credits()
+	if len(refs) != 2 || refs[0].Kind != InspiredBy || *refs[0].Part != 2 || refs[1].Kind != CreatedWith || refs[1].Part != nil || !IsCredit(refs[0].Kind) {
+		t.Fatal(refs)
+	}
+	d.Reuse.MethodVersionID = d.Reuse.VersionID
+	if refs = d.Reuse.Credits(); len(refs) != 1 || refs[0].Kind != CreatedWith || *refs[0].Part != 2 {
+		t.Fatal(refs)
+	}
+}

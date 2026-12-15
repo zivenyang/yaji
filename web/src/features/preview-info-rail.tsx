@@ -1,6 +1,6 @@
 import { handoffActionLabel } from '@/lib/handoff'
 import { normalizeSemver } from '@/lib/package-ref'
-import { CreationPanel } from './creation'
+import { CreationPanel, useRecipe } from './creation'
 import { Link } from '@tanstack/react-router'
 import {
   ArrowRight, Bookmark, Copy, Download, Eye, ExternalLink, Heart, MessageSquare, Scale, Share2, Terminal,
@@ -53,6 +53,7 @@ export function PreviewInfoRail({ work, version, exampleNumber, language, t, lik
   onShare: () => void
   onClose: () => void
 }) {
+  const recipe = useRecipe(work.id, version.id)
   const detailSearch = experienceSearch(version, selectedFile, exampleNumber)
   const published = formatDateTime(version.publishedAt, language, { dateStyle: 'medium' })
   const number = (value: number | null) => value === null ? '—' : new Intl.NumberFormat(language).format(value)
@@ -101,7 +102,7 @@ export function PreviewInfoRail({ work, version, exampleNumber, language, t, lik
         <Button type="button" size="sm" variant={work.bookmarked ? 'secondary' : 'outline'} aria-pressed={work.bookmarked} disabled={actionPending} onClick={onBookmark}><Bookmark className={cn('size-3.5', work.bookmarked && 'fill-current')} aria-hidden="true" />{work.bookmarked ? t('preview.modal.bookmarked') : t('preview.modal.bookmark')}</Button>
         {showsIssuesEntry(work) ? <Button asChild size="sm" variant="outline"><Link to="/works/$workId/issues" params={{ workId: work.id }} onClick={onClose}><MessageSquare className="size-3.5" aria-hidden="true" />{t('preview.modal.discuss')}</Link></Button> : null}
       </div>
-      <CreationPanel key={version.id} work={work} version={version} selectedFile={selectedFile} exampleNumber={exampleNumber} onNavigate={onClose} />
+      <CreationPanel key={version.id} recipe={recipe} work={work} version={version} selectedFile={selectedFile} exampleNumber={exampleNumber} onNavigate={onClose} />
       <div className="max-lg:hidden">{primary}</div>
       <div className="flex gap-1.5">
         {!primaryIsDetail ? <Button asChild variant="outline" size="sm" className="flex-1 justify-between"><Link to="/works/$workId" params={{ workId: work.id }} search={detailSearch} onClick={onClose}>{t('preview.modal.openDetail')}<ArrowRight className="size-3.5" aria-hidden="true" /></Link></Button> : null}

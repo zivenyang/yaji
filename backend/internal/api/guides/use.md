@@ -5,3 +5,5 @@
 以 methodVersionId 作为 versionId 调用 yaji_get_capability，核对输入、输出、用法、环境和验证记录。需要文本时传 path（如 SKILL.md 或 references/format.md），每次只读一份。用 yaji_resolve_dependencies 逐层检查依赖，按固定版去重，必要项缺失即停。下载前确认许可，核验包摘要。
 
 brief.changes 描述创作想法，brief.keep 是想保留的特点。目标或材料不清楚时先问。brief.goal 为 plan 时仅给两种方案及所需材料，等用户选择，不创建文件。为 draft 时只用用户授权的材料交付可打开的本地草稿。安装、运行第三方脚本、上传和发布都需另行确认。
+
+交接中的 reuse 只保存本次参考定位。交付草稿时说明实际用到的作品和方法，把 reuse 留在当前对话，供用户核对。用户另行委托上传时读取 publish 指引。不要把 brief、聊天记录或定位数据写进作品文件。

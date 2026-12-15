@@ -226,6 +226,7 @@ test('community inbox maps only matching public fixed versions and drops private
     community: { result: { ...work, internalReason: 'private' }, source: { ...source, sourceUrl: 'private' } } }
   const mapped = mapNotification(item)
   assert.deepEqual(mapped.community, { result: work, source })
+  assert.deepEqual(mapNotification({ ...item, type: 'new_reuse' }).community, { result: work, source })
   assert.deepEqual(mapped.payload, payload)
   assert.deepEqual(mapNotification({ ...item, type: 'followed_release' }).community, { result: work })
   assert.equal(mapNotification({ ...item, type: 'issue_opened' }).community, undefined)

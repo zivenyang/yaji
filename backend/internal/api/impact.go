@@ -107,7 +107,7 @@ func (s *Server) creatorImpact(ctx context.Context, owner, workID, period string
 	default:
 		return report, s.invalid("range 仅支持 all、7d 或 30d")
 	}
-	originals, err := s.publicRows(ctx, "", `and w.owner_id=$1 order by w.title,w.id,v.id`, owner)
+	originals, err := s.publicRows(ctx, "", `and w.owner_id=$1 and w.archived_at is null and u.status='active' order by w.title,w.id,v.id`, owner)
 	if err != nil {
 		return report, err
 	}
@@ -133,7 +133,7 @@ func (s *Server) creatorImpact(ctx context.Context, owner, workID, period string
 		}
 		return report, nil
 	}
-	results, err := s.publicRows(ctx, ",v.relations", `and w.owner_id<>$1 and v.id in (
+	results, err := s.publicRows(ctx, ",v.relations", `and w.owner_id<>$1 and w.archived_at is null and u.status='active' and v.id in (
         select linked.id from unnest($2::text[]) as original(id)
         join work_versions linked on linked.status='published' and linked.relations @> jsonb_build_array(jsonb_build_object('versionId',original.id))
     ) order by v.published_at,v.id`, owner, ids)

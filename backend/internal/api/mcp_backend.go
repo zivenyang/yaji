@@ -815,7 +815,7 @@ func (s *Server) toolLinks(body map[string]any) map[string]string {
 		link += "?version=" + url.QueryEscape(versionID)
 	}
 	links := map[string]string{"work": link}
-	if workPublic && (versionID == "" || versionPublished) {
+	if workPublic && (versionID == "" || versionPublished) || (mapString(body, "taskId") != "" && body["publiclyVisible"] == true) {
 		links["public"] = link
 	}
 	return links

@@ -28,8 +28,14 @@ func creationSchema() map[string]any {
 				"label": strSchema("场景名，最多 24 字"), "before": strSchema("脱敏输入，最多 800 字"), "after": strSchema("实际结果，最多 800 字"),
 			}, "before", "after")},
 		}, "headline"),
+		"reuse": objSchema(map[string]any{
+			"origin": strSchema("交接实例地址"), "workId": strSchema("参考作品 ID"),
+			"versionId": strSchema("参考固定版 ID"), "methodVersionId": strSchema("实际使用的方法固定版 ID，自动署名"),
+			"exampleNumber": map[string]any{"type": "integer", "minimum": 1, "maximum": creation.MaxExamples},
+			"part":          map[string]any{"type": "integer", "minimum": 1, "description": "原文件序号，与 exampleNumber 互斥"},
+		}, "origin", "workId", "versionId", "methodVersionId"),
 		"relations": map[string]any{"type": "array", "maxItems": creation.MaxLinks, "items": objSchema(map[string]any{
-			"kind":      map[string]any{"type": "string", "enum": []string{creation.DependsOn, creation.CreatedWith, creation.DerivedFrom, creation.ShowcaseOf}},
+			"kind":      map[string]any{"type": "string", "enum": []string{creation.DependsOn, creation.CreatedWith, creation.DerivedFrom, creation.ShowcaseOf, creation.InspiredBy}},
 			"versionId": strSchema("本实例公开固定版 ID"), "optional": map[string]any{"type": "boolean", "description": "仅 depends_on"},
 		}, "kind", "versionId")},
 	})

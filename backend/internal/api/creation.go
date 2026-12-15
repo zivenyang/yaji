@@ -20,6 +20,7 @@ import (
 // it: in particular, a target's own links have not been checked for this reader.
 type catalogRow struct {
 	model.WorkVersion
+	AuthorActive  bool       `db:"author_active"`
 	FileCount     int        `db:"file_count"`
 	Tags          []string   `db:"tags"`
 	Cover         string     `db:"cover"`
@@ -57,7 +58,7 @@ func (c *catalogRow) usableMethod() bool {
 // One batch per direction. Links are public references, so even an admin or
 // the owner cannot use a published recipe to disclose a now-private target.
 func (s *Server) catalog(ctx context.Context, suffix string, args ...any) ([]catalogRow, error) {
-	const details = `,v.dist_sha256,v.profile,v.relations,w.slug,w.tags,w.allow_download,w.environment,u.username`
+	const details = `,v.dist_sha256,v.profile,v.relations,w.slug,w.tags,w.allow_download,w.environment,u.username,u.status='active' as author_active`
 	return s.publicRows(ctx, details, suffix, args...)
 }
 
@@ -107,32 +108,55 @@ func (s *Server) parseCreation(ctx context.Context, raw []byte) (creation.Declar
 	}
 	for _, l := range d.Relations {
 		r, ok := targets[l.VersionID]
-		if !ok {
+		if !ok || (creation.IsCredit(l.Kind) && (!r.AuthorActive || r.ArchivedAt != nil)) {
 			return d, s.invalid("关联目标必须是本实例公开可见的已发布固定版本")
 		}
 		if l.Kind == creation.DependsOn && !r.usableMethod() {
 			return d, s.invalid("运行依赖必须指向可获取且声明了能力的固定版本")
 		}
 	}
+	if d.Reuse != nil {
+		credits, err := s.reuseCredits(ctx, d.Reuse)
+		if err != nil {
+			return d, err
+		}
+		d.Relations = append(credits, d.Relations...)
+		d.Reuse = nil
+	}
 	return d, nil
 }
 
 type relatedVersion struct {
-	Kind        string  `json:"kind"`
-	WorkID      string  `json:"workId"`
-	VersionID   string  `json:"versionId"`
-	Semver      string  `json:"semver"`
-	Title       string  `json:"title"`
-	Author      string  `json:"author"`
-	PackageName string  `json:"packageName"`
-	Task        string  `json:"task,omitempty"`
-	CanUse      bool    `json:"canUse"`
-	Optional    bool    `json:"optional,omitempty"`
-	SHA256      *string `json:"sha256,omitempty"`
+	creation.Position
+	Cover        string  `json:"cover,omitempty"`
+	WorkKind     *string `json:"workKind,omitempty"`
+	AuthorID     string  `json:"authorId,omitempty"`
+	ExampleLabel string  `json:"exampleLabel,omitempty"`
+	Kind         string  `json:"kind"`
+	WorkID       string  `json:"workId"`
+	VersionID    string  `json:"versionId"`
+	Semver       string  `json:"semver"`
+	Title        string  `json:"title"`
+	Author       string  `json:"author"`
+	PackageName  string  `json:"packageName"`
+	Task         string  `json:"task,omitempty"`
+	CanUse       bool    `json:"canUse"`
+	Optional     bool    `json:"optional,omitempty"`
+	SHA256       *string `json:"sha256,omitempty"`
 }
 
 func (c *catalogRow) reference(l creation.Relation) relatedVersion {
 	out := relatedVersion{Kind: l.Kind, WorkID: c.WorkID, VersionID: c.ID, Semver: c.Semver, Title: c.Title, Author: c.Author, PackageName: packageName(c.Username, c.Slug), Optional: l.Optional}
+	if creation.IsCredit(l.Kind) {
+		out.Cover, out.WorkKind, out.AuthorID = c.Cover, c.Kind, c.Owner
+		// A reverse reference opens the result itself, not its source position.
+		if c.ID == l.VersionID {
+			out.Position = l.Position
+			if n, sample := l.ExampleNumber, c.Profile.Showcase; n != nil && *n > 0 && sample != nil && *n <= len(sample.Examples) {
+				out.ExampleLabel = sample.Examples[*n-1].Label
+			}
+		}
+	}
 	if cap := c.Profile.Capability; cap != nil {
 		out.Task = cap.Task
 		out.CanUse = c.usableMethod()
@@ -196,7 +220,7 @@ func projectRelations(links []creation.Relation, targets map[string]catalogRow) 
 	for _, l := range links {
 		dest, ok := targets[l.VersionID]
 		if l.Kind != creation.DependsOn {
-			if ok {
+			if ok && dest.AuthorActive && dest.ArchivedAt == nil {
 				sources = append(sources, dest.reference(l))
 			}
 			continue
@@ -234,7 +258,9 @@ func (s *Server) creationRecipe(ctx context.Context, a *auth.Actor, w *model.Wor
 	// Show at most one public example per work. Runtime dependencies do not earn
 	// attribution as finished results. The ordering is stable for equal dates.
 	rows, err := s.catalog(ctx, `and v.relations @> jsonb_build_array(jsonb_build_object('versionId',$1::text))
- and w.id<>$2 order by v.published_at desc,v.id desc limit 64`, v.ID, w.ID)
+ and w.id<>$2 and w.archived_at is null and u.status='active'
+ and exists (select 1 from jsonb_array_elements(v.relations) rel where rel->>'versionId'=$1 and rel->>'kind'<>'depends_on')
+ order by v.published_at desc,v.id desc limit 64`, v.ID, w.ID)
 	if err != nil {
 		return result, err
 	}
@@ -244,7 +270,7 @@ func (s *Server) creationRecipe(ctx context.Context, a *auth.Actor, w *model.Wor
 			continue
 		}
 		for _, l := range r.Relations {
-			if l.VersionID == v.ID && l.Kind != creation.DependsOn {
+			if l.VersionID == v.ID && creation.IsCredit(l.Kind) {
 				result.Examples = append(result.Examples, r.reference(l))
 				seen[r.WorkID] = true
 				break

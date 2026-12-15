@@ -1,7 +1,7 @@
 import { WorkSequence } from './work-sequence'
 import { WorkAuthor, WorkDiscussion } from './work-social'
 import { ShareCard } from './share-card'
-import { CreationPanel } from './creation'
+import { CreationPanel, useRecipe } from './creation'
 import { RelatedWorks } from './related-works'
 import { getRouteApi, Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { ChevronDown, Bookmark, Copy, Ellipsis, Flag, GitFork, Heart, Maximize2, Share2, Terminal } from 'lucide-react'
@@ -321,6 +321,7 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
   const forkVisible = work.visibility === 'public' && work.allowFork && version.status === 'published' && (!user || work.capabilities.canFork)
   const promptFile = promptFileForVersion(version)
   const handoff = handoffKind(work) !== null
+  const recipe = useRecipe(work.id, version.id)
   const { example: selectedExample, version: currentVersion, part } = workRoute.useSearch()
   const [selectedFile, setSelectedFile] = useState(() => currentVersion === version.id && part ? version.files[part - 1]?.path ?? '' : '')
   const changeExample = workRoute.useNavigate()
@@ -467,7 +468,7 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
           {work.summary && <p className="text-sm leading-6 text-muted-foreground wrap-anywhere">{work.summary}</p>}
           {meta}
         </div>
-        <CreationPanel key={version.id} work={work} version={version} selectedFile={selectedFile} exampleNumber={example && !selectedFile ? exampleIndex + 1 : undefined} />
+        <CreationPanel key={version.id} recipe={recipe} work={work} version={version} selectedFile={selectedFile} exampleNumber={example && !selectedFile ? exampleIndex + 1 : undefined} />
         {showsIssuesEntry(work) && <WorkDiscussion work={work} />}
         <button className="info-link" type="button" onClick={() => setInfoOpen(true)}>{t('exhibit.technical')}<ChevronDown aria-hidden="true" className="size-4 -rotate-90" /></button>
         <div className="flex min-w-0 flex-wrap gap-2">
@@ -476,7 +477,7 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
         </div>
       </aside>
     </div>
-    {work.visibility === 'public' && work.state === 'active' && <RelatedWorks versionId={version.id} />}
+    {work.visibility === 'public' && work.state === 'active' && <RelatedWorks key={version.id} versionId={version.id} recipe={recipe.data} />}
     <Dialog open={infoOpen} onOpenChange={setInfoOpen}>
       <DialogContent className="max-h-[90dvh] grid-cols-1 gap-4 overflow-y-auto sm:max-w-3xl">
         <DialogHeader><DialogTitle>{t('exhibit.technical')}</DialogTitle><DialogDescription className="wrap-anywhere">{work.packageName || work.title} · {version.semver} · {workTypeLabel(t,work.kind,work.docSubtype)}</DialogDescription></DialogHeader>

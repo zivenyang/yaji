@@ -77,12 +77,17 @@ func impactWorks(users map[string]model.User, now time.Time) []seedWork {
 	}
 	works := make([]seedWork, 0, len(stories))
 	for _, item := range stories {
+		refs := []creation.Relation{{Kind: item.relation, VersionID: seedVersionID(ids.Stable("wk", item.source), item.version)}}
+		if item.key == "tinyshow" {
+			exhibition := 2 // 展览筹备
+			refs[0].ExampleNumber = &exhibition
+		}
 		works = append(works, seedWork{
 			ID: ids.Stable("wk", item.key), Owner: users[item.author].ID, OwnerName: item.author, Title: item.title, Slug: item.key,
 			Kind: "doc", DocSubtype: "single", Summary: item.intro, Tags: item.tags, Cover: item.cover, Environment: "offline", Visibility: "public",
 			Versions: []seedVersion{{Semver: "v1.0.0", Notes: "初版。", Filename: "index.md", Raw: []byte("# " + item.title + "\n\n" + item.body + "\n"),
 				PublishedAt: now.AddDate(0, 0, -item.days), License: licenseUnspecified, LicenseSource: "default",
-				Creation: creation.Declaration{Relations: []creation.Relation{{Kind: item.relation, VersionID: seedVersionID(ids.Stable("wk", item.source), item.version)}}},
+				Creation: creation.Declaration{Relations: refs},
 			}},
 		})
 	}

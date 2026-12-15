@@ -10,6 +10,12 @@ import (
 	"yaji/internal/model"
 )
 
+//go:embed fireflies.html
+var fireflies []byte
+
+//go:embed fireflies.jpg
+var firefliesCover []byte
+
 //go:embed botanical.html
 var botanical []byte
 
@@ -196,4 +202,21 @@ R-03,渡口,18:05,竹篮里的葱叶擦过报纸`),
 	archive.Network = "仅作配置展示，未接入在线服务"
 	archive.Versions[0].Required = []string{"需自行提供可用的 MCP 服务"}
 	return []seedWork{inks, palette, journal, prompt, skill, archive, poster}
+}
+
+// An ordinary outcome of selecting the print studio's credited color method.
+// Use the same expansion as an Agent returning a verified reference.
+func summerLetter(users map[string]model.User, now time.Time) seedWork {
+	source := seedVersionID(ids.Stable("wk", "botanical"), "v1.0.0")
+	method := seedVersionID(ids.Stable("wk", "paperpalette"), "v1.0.0")
+	credits := creation.Reuse{VersionID: source, MethodVersionID: method}.Credits()
+	return seedWork{
+		ID: ids.Stable("wk", "fireflies"), Owner: users["chenlu"].ID, OwnerName: "chenlu", Title: "萤火来信", Slug: "fireflies",
+		Kind: "site", KindSource: "user", Cover: "upload:" + sha256Hex(firefliesCover), Summary: "把花影印刷所的日光换成蓝调傍晚。每点一下，萤火虫都会捎来一句晚安。",
+		Environment: "offline", Network: "本地文件", Tags: []string{"自然", "配色", "书信"}, Visibility: "public", AllowFork: true,
+		Versions: []seedVersion{{Semver: "v1.0.0", Notes: "第一封夏夜来信。", PublishedAt: now.Add(-3 * time.Hour), License: licenseUnspecified, LicenseSource: "default", PreviewEntry: "index.html",
+			Files:    []artifacts.SourceFile{{Path: "index.html", Data: fireflies}},
+			Creation: creation.Declaration{Relations: credits, Profile: creation.Profile{Showcase: &creation.Showcase{Headline: "轻点夜色，放飞一群萤火虫"}}},
+		}},
+	}
 }

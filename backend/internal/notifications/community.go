@@ -16,12 +16,13 @@ import (
 const (
 	TypeCreatorFeatured = "creator_featured"
 	TypeFirstReuse      = "first_reuse"
+	TypeNewReuse        = "new_reuse"
 	TypeFollowedRelease = "followed_release"
 	TypeRelatedRelease  = "related_release"
 )
 
 func IsCommunity(kind string) bool {
-	return kind == TypeCreatorFeatured || kind == TypeFirstReuse || kind == TypeFollowedRelease || kind == TypeRelatedRelease
+	return kind == TypeCreatorFeatured || kind == TypeFirstReuse || kind == TypeNewReuse || kind == TypeFollowedRelease || kind == TypeRelatedRelease
 }
 
 // These fields are projected from current public versions, never saved as
@@ -168,8 +169,9 @@ func Announce(ctx context.Context, tx pgx.Tx, workID, versionID string) error {
         select source_id,'first_reuse' from fresh order by source_id
         on conflict do nothing returning work_id
     ), audience as (
-        select e.owner_id as recipient, 'first_reuse' as kind, e.result_version as version_id,e.source_version,1 as priority
-        from fresh e join firsts x on x.work_id=e.source_id
+        select e.owner_id as recipient,case when x.work_id is null then 'new_reuse' else 'first_reuse' end as kind,
+               e.result_version as version_id,e.source_version,case when x.work_id is null then 1 else 0 end as priority
+        from fresh e left join firsts x on x.work_id=e.source_id
         union all
         select f.follower_id,'followed_release',$2,null,3 from user_follows f
         where f.followee_id=$3 and exists(select 1 from claims where milestone='debut')
@@ -275,7 +277,7 @@ func ResolveCommunity(ctx context.Context, q db.Queryer, user string, items []Vi
 				detail.Note = note
 				payload["actorDisplayName"] = source.Author
 			}
-			if item.Type == TypeFirstReuse && source.Owner != user {
+			if (item.Type == TypeFirstReuse || item.Type == TypeNewReuse) && source.Owner != user {
 				continue
 			}
 			if item.Type == TypeRelatedRelease && (source.Owner == user || (!active(source.Liked) && !active(source.Saved))) {

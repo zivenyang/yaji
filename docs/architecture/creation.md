@@ -28,12 +28,13 @@
 
 仅发布结果时可以省略 `capability`。作者提供的示例需要脱敏。`creation` 上限 32 KiB。`showcase.headline` 最多 100 字，`examples` 最多四组，按展示顺序排列，组内 `before`、`after` 成对提供，各限 800 字，可选场景名 `label` 限 24 字。`capability` 四项均必填，按示例顺序分别限 160、500、500、2000 字。客户端运行条件沿用 `requirements`，证据沿用 `evidence`。作者声明、用户运行和平台验证分别表达。
 
-`creation.relations` 最多 30 条。每项使用本实例已公开、可读的固定版本 ID。只有 `depends_on` 可以标记 `optional: true`。同一类型和目标的组合不能重复。
+`creation.relations` 与自动生成的署名合计最多 30 条。每项使用本实例已公开、可读的固定版本 ID。只有 `depends_on` 可以标记 `optional: true`。同一类型和目标的组合不能重复。
 
 | kind | 用途 | 读取方式 |
 | --- | --- | --- |
 | `depends_on` | 运行需要的能力 | 必须声明能力且能获取。不可用时只给缺失计数，必要项缺失时停止 |
 | `created_with` | 制作时使用的方法或素材 | 可追溯来源，方法可用时可以交给 Agent |
+| `inspired_by` | 提供创作灵感的作品 | 只用于署名和追溯，不把它当作制作方法或改编声明 |
 | `derived_from` | 作者声明的改编来源 | 展示署名。独立的 Fork 操作仍保留平台记录 |
 | `showcase_of` | 演示哪个版本的效果 | 显示对应版本，支持复用其中的可用方法 |
 
@@ -51,11 +52,36 @@
 
 ## 我也做一份
 
-首页试玩、样例、快速预览和详情共用同一个入口。打开时及复制前，Web 读取 `GET /api/works/{workId}/versions/{versionId}/reuse`。响应包含 `workId,versionId,title,kind,author,cover,semver,fileCount,examples,methods`。每个方法仅含 `versionId,kind,title,semver,task,input,output`。原作与方法均需公开、未归档且作者处于活跃状态，版本必须可见。优先展示作品自带的方法，再按声明顺序列出 `created_with` 和 `showcase_of` 的方法，按固定版本去重。方法必须声明能力、可下载并且没有缺失的直接必要依赖。复制时失效会保留编辑内容，用户需重新选择，系统不会替换版本。
+首页试玩、样例、快速预览和详情共用同一个入口。打开时及复制前，Web 读取 `GET /api/works/{workId}/versions/{versionId}/reuse`。响应包含 `origin,workId,versionId,title,kind,author,cover,semver,fileCount,examples,methods`。每个方法仅含 `versionId,kind,title,semver,task,input,output`。原作与方法均需公开、未归档且作者处于活跃状态，版本必须可见。优先展示作品自带的方法，再按声明顺序列出 `created_with` 和 `showcase_of` 的方法，按固定版本去重。方法必须声明能力、可下载并且没有缺失的直接必要依赖。复制时失效会保留编辑内容，用户需重新选择，系统不会替换版本。
 
-交接指令只包含实例 `origin`、原作品 `workId` 与 `versionId`、`methodVersionId` 及用户确认的选择。可选的 `exampleNumber` 和 `part` 互斥，分别对应原版 `version.showcase.examples` 和 `version.files` 中从 1 开始的序号。文件按原清单计数，和浏览时的排序无关。Agent 用 `yaji_get_version` 复核序号，再按上述查询逐层核对制作方法和依赖。
+交接指令将来源定位 `reuse` 和创作想法 `brief` 分开。`reuse` 包含实例 `origin`、原作品 `workId` 与 `versionId`、`methodVersionId` 及用户选定的参考位置。可选的 `exampleNumber` 和 `part` 互斥，分别对应原版 `version.showcase.examples` 和 `version.files` 中从 1 开始的序号。文件按原清单计数，和浏览时的排序无关。Agent 用 `yaji_get_version` 复核序号，再按上述查询逐层核对制作方法和依赖。
 
 `brief.goal` 默认为 `draft`，表示只交付本地草稿。`plan` 表示先给两种方案和所需材料，等待选择，不创建文件。可选的 `brief.keep` 记录想保留的特点，`brief.changes` 是用户填写的想法，最多 500 字符。缺少创作目标或必要材料时先询问。作品标题、作者说明、样例正文、文件路径、下载票据不会自动进入指令。想法只在当前弹窗内编辑，关闭后清空，复制后由用户自行粘贴到已连接的客户端。交接不授权安装、执行第三方脚本、上传或发布。
+
+## 创作成果回流
+
+用户只要草稿或方案时，Agent 在本地交付。用户随后授权上传，并确认实际使用的来源后，Agent 将 `reuse` 对象直接放到 `yaji_create_version` 或 `yaji_import_git_version` 的 `creation.reuse`。下面是引用「周报速写」第二组样例的版本声明，`origin` 应与当前实例的 `PublicOrigin` 相同。
+
+```json
+{
+  "creation": {
+    "reuse": {
+      "origin": "http://127.0.0.1:8088",
+      "workId": "wk_seedweeklynotes",
+      "versionId": "ver_seedweeklynotesv120",
+      "methodVersionId": "ver_seedweeklynotesv120",
+      "exampleNumber": 2
+    }
+  }
+}
+```
+
+服务端用与弹窗相同的规则复核公开原版、方法及其直接必要依赖，检查所选位置是否仍在原版清单里。来源不匹配或不可用时拒绝本次创建。不得改用默认版或静默删除署名。`brief`、路径和正文均不属于 `reuse`，也不应写进作品包。服务端核实的是引用关系，实际创作过程、许可与使用范围由作者确认。
+
+- 方法来自原版时，生成一条 `created_with`。若方法来自另一版本，生成原版的 `inspired_by` 和方法版的 `created_with`。样例或原件序号只附在原版上。`reuse` 本身不入库。
+- 可同时声明 `creation.showcase`、`capability` 和其他 `relations`。不得为上述固定版本重复声明创作来源。独立的运行依赖仍需显式声明。
+- 新作默认私有。用新版本的 `yaji_get_creation_recipe` 检查 `sources` 后，再按明确授权发版、公开。任务返回 `publiclyVisible`，仅当前公开可读的任务版本提供 `links.public`。待批和私有阶段使用作者链接 `links.work`。交付前重新读取任务及署名，不凭旧回执判断当前状态。
+- 新作详情提供可点击的署名，`sources` 中的 `authorId`、`cover`、`workKind` 用于展示。`exampleNumber` 和 `exampleLabel` 或 `part` 可直达原版的参考位置。原作的 `examples` 按成果作品去重，打开新作自身的固定版本。新作公开后才进入原作的「由此创作」、创作回响与社区提醒。双方转私、下架、归档或作者停用后隐藏相应的社区引用。
 
 ## 任务续办
 
@@ -138,22 +164,23 @@ CSV、TSV 最多展示表头之后的 100 行和 32 列。筛选与排序只作�
 | `creators` | 发布了公开引用作品的不同作者数，不含本人 |
 | `works` | 公开引用了原作的不同作品数。同一件作品引用多件原作只计一次 |
 
-公开引用包含 `created_with`、`derived_from` 和 `showcase_of`。原作和新作都按当前公开可读的固定版本复核。每对原作和新作只登记一次，时间取当前仍然可见的首次引用版本的发布日期，随后才按统计区间筛选。多次发版不会重复增加引用。同一件新作可以在不同原作下各有一条记录。
+公开引用包含 `created_with`、`inspired_by`、`derived_from` 和 `showcase_of`。原作和新作都按当前公开可读的固定版本复核。每对原作和新作只登记一次，时间取当前仍然可见的首次引用版本的发布日期，随后才按统计区间筛选。多次发版不会重复增加引用。同一件新作可以在不同原作下各有一条记录。
 
 感谢只返回按日和版本分组的次数。引用记录可打开公开作者主页以及原作和新作的固定版。撤销感谢、转私、下架、撤回等变化会反映在下次查询里。浏览、下载、私有副本以及单纯的运行依赖均不计入创作回响。这里的数字只描述已记录的行为，无法据此推算实际受益人数。
 
 ## 社区提醒
 
-`/notifications` 通过封面打开触发提醒的固定版本。首次被复用的作者也可以直接查看这件原作的创作回响。打开消息中的链接会标记已读，页面在前台每分钟及重新获得焦点时刷新。四类提醒都可在通知页独立关闭。
+`/notifications` 通过封面打开触发提醒的固定版本。首次和后续引用提醒都能直达对应原作的创作回响。打开消息中的链接会标记已读，页面在前台每分钟及重新获得焦点时刷新。五类提醒都可在通知页独立关闭。
 
 | 类型 | 何时提醒 | 收件人 |
 | --- | --- | --- |
 | `first_reuse` | 一件原作首次被其他作者公开引用 | 原作作者 |
+| `new_reuse` | 原作已有首次引用，另有作品首次公开引用这件原作 | 原作作者 |
 | `related_release` | 一件作品首次公开引用某件原作 | 点赞或收藏原作的人，排除原作作者 |
 | `followed_release` | 作者首次公开这件新作 | 关注作者的人 |
 | `creator_featured` | 原作者明确收录了引用其作品的公开新作 | 新作作者 |
 
-只计入 `created_with`、`derived_from`、`showcase_of`。自己引用自己和纯运行依赖不触发引用提醒。新版本引入新原作时可以触发新的引用提醒。单次发布同一人只收到一条，按表中顺序选择未静音的类别，发布者本人始终排除。感谢继续按日汇总。
+只计入 `created_with`、`inspired_by`、`derived_from`、`showcase_of`。自己引用自己和纯运行依赖不触发引用提醒。新版本引入新原作时可以触发新的引用提醒。单次发布同一人只收到一条，按表中顺序选择未静音的类别，发布者本人始终排除。感谢继续按日汇总。
 
 公开或审批通过时，业务事务同时写入 `publication_milestones` 和 `notification_outbox`。迁移 `0028` 只登记历史里程碑。重新公开、重复声明、清理旧通知和新增关注都不会补发历史提醒。
 

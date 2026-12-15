@@ -78,3 +78,30 @@ func TestFieldNotesAreConsistent(t *testing.T) {
 		}
 	}
 }
+
+func TestSummerLetterCredits(t *testing.T) {
+	users := map[string]model.User{"chenlu": {ID: "usr_chenlu"}}
+	now := time.Now()
+	letter := summerLetter(users, now)
+	v := letter.Versions[0]
+	refs := v.Creation.Relations
+	if len(refs) != 2 || refs[0].Kind != creation.InspiredBy || refs[1].Kind != creation.CreatedWith || v.PublishedAt.After(now) {
+		t.Fatal(refs)
+	}
+	if _, err := jpeg.DecodeConfig(bytes.NewReader(firefliesCover)); err != nil {
+		t.Fatal(err)
+	}
+	for _, source := range fieldNotes(users, now) {
+		sv := source.Versions[0]
+		if seedVersionID(source.ID, sv.Semver) != refs[1].VersionID {
+			continue
+		}
+		for _, color := range []string{"#ffbf23", "#ff7052", "#5289ac", "#071a46", "#203980"} {
+			if !strings.Contains(strings.ToLower(sv.Creation.Showcase.Examples[1].After), color) || !bytes.Contains(v.Files[0].Data, []byte(color)) {
+				t.Fatal(color)
+			}
+		}
+		return
+	}
+	t.Fatal("missing palette")
+}

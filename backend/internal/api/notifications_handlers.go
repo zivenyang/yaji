@@ -250,7 +250,7 @@ func (s *Server) handleNotificationPreferences(w http.ResponseWriter, r *http.Re
 			httpx.WriteError(w, r, err)
 			return
 		}
-		if prefs.Muted == nil || len(prefs.Muted) > 4 {
+		if prefs.Muted == nil {
 			httpx.WriteError(w, r, s.invalid("muted 必须是社区提醒类型列表"))
 			return
 		}

@@ -1,4 +1,4 @@
-import type { GalleryEntry } from './api-types.ts'
+import type { GalleryEntry, RelationKind } from './api-types.ts'
 import type { Language } from './i18n.ts'
 
 export const periods = ['all', '30d', '7d'] as const
@@ -9,7 +9,7 @@ export type ImpactVersion = GalleryEntry & { semver: string }
 export type Credit = {
   day: string
   creatorId: string
-  kind: 'created_with' | 'derived_from' | 'showcase_of'
+  kind: Exclude<RelationKind, 'depends_on'>
   source: ImpactVersion
   result: ImpactVersion
 }

@@ -306,12 +306,17 @@ export type VersionFile = {
 export type ShowcaseExample = { label?: string; before: string; after: string }
 export type Showcase = { headline: string; examples?: ShowcaseExample[] }
 export type Capability = { task: string; input: string; output: string; usage: string }
-export type RelationKind = 'depends_on' | 'created_with' | 'derived_from' | 'showcase_of'
+export type RelationKind = 'depends_on' | 'created_with' | 'derived_from' | 'showcase_of' | 'inspired_by'
 export type VersionRelation = { kind: RelationKind; versionId: string; optional?: boolean }
-export type CreationDeclaration = { capability?: Capability; showcase?: Showcase; relations?: VersionRelation[] }
+export type ReuseReference = {
+  origin: string; workId: string; versionId: string; methodVersionId: string
+  exampleNumber?: number; part?: number
+}
+export type CreationDeclaration = { capability?: Capability; showcase?: Showcase; relations?: VersionRelation[]; reuse?: ReuseReference }
 export type RelatedVersion = VersionRelation & {
   workId: string; semver: string; title: string; author: string; packageName: string
   task?: string; canUse: boolean; sha256?: string
+  authorId?: string; cover?: string; workKind?: WorkKind; exampleNumber?: number; exampleLabel?: string; part?: number
 }
 export type CreationRecipe = {
   thanks: number; thanked: boolean; picked: boolean
@@ -707,7 +712,7 @@ export type ModerateIssueInput = { action: 'hide' | 'unhide'; reason: string }
 
 // ---- notifications（P2 契约 §2.3） -----------------------------------------
 
-export const communityTypes = ['first_reuse', 'followed_release', 'related_release', 'creator_featured'] as const
+export const communityTypes = ['first_reuse', 'new_reuse', 'followed_release', 'related_release', 'creator_featured'] as const
 export type CommunityType = typeof communityTypes[number]
 export type NotificationWork = GalleryEntry & { authorId: string; semver: string }
 export type NotificationType =

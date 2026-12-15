@@ -1,4 +1,4 @@
-import type { CreationRecipe, GalleryEntry, ShowcaseExample, WorkKind } from './api-types.ts'
+import type { CreationRecipe, GalleryEntry, ReuseReference, ShowcaseExample, WorkKind } from './api-types.ts'
 import type { Translate } from './i18n.ts'
 
 export type CreationTarget = {
@@ -11,6 +11,7 @@ export type CreationTarget = {
 export type Method = { versionId: string; title: string; task?: string }
 export type ReuseMethod = Required<Method> & { kind: WorkKind | null; semver: string; input: string; output: string }
 export type ReuseOptions = GalleryEntry & {
+  origin: string
   semver: string
   fileCount: number
   examples: ShowcaseExample[]
@@ -82,13 +83,16 @@ export function creationPrompt(
     throw new RangeError('part')
   const changes = brief.changes.trim()
   if (changes.length > briefLimit) throw new RangeError('changes')
-  const request = {
+  const reuse: ReuseReference = {
     origin: new URL(origin).origin,
     workId: target.workId,
     versionId: target.versionId,
     methodVersionId: method.versionId,
     exampleNumber,
     part,
+  }
+  const request = {
+    reuse,
     brief: {
       goal: brief.goal,
       keep: brief.keep.length ? [...new Set(brief.keep)] : undefined,
@@ -101,6 +105,7 @@ export function creationPrompt(
     part && t('brief.partInstruction'),
     t(brief.goal === 'plan' ? 'brief.planInstruction' : 'brief.draftInstruction'),
     t('brief.boundary'),
+    t('brief.returnInstruction'),
   ]
   return `${guidance.filter(Boolean).join('\n')}\n${JSON.stringify(request, null, 2)}`
 }

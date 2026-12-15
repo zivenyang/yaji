@@ -10,7 +10,7 @@ import (
 // Related works are public links. Both ends must still be visible even when
 // the caller owns the work. Declared links retain their exact version IDs.
 func (s *Server) relatedGallery(ctx context.Context, versionID string) (map[string]any, error) {
-	anchors, err := s.catalog(ctx, `and v.id=$1 and w.archived_at is null`, versionID)
+	anchors, err := s.catalog(ctx, `and v.id=$1 and w.archived_at is null and u.status='active'`, versionID)
 	if err != nil {
 		return nil, err
 	}
@@ -36,10 +36,10 @@ func (s *Server) relatedGallery(ctx context.Context, versionID string) (map[stri
 			sources = append(sources, link.VersionID)
 		}
 	}
-	linked, err := s.catalog(ctx, `and w.id<>$1 and w.archived_at is null and (
+	linked, err := s.catalog(ctx, `and w.id<>$1 and w.archived_at is null and u.status='active' and (
         v.id=any($2::text[]) or (v.relations @> jsonb_build_array(jsonb_build_object('versionId',$3::text))
         and exists (select 1 from jsonb_array_elements(v.relations) rel where rel->>'versionId'=$3
-                   and rel->>'kind' in ('created_with','showcase_of','derived_from'))))
+                   and rel->>'kind' in ('created_with','showcase_of','derived_from','inspired_by'))))
         order by (v.id=any($2::text[])) desc,v.published_at desc,v.id limit 48`, current.WorkID, sources, versionID)
 	if err != nil {
 		return nil, err
@@ -52,7 +52,7 @@ func (s *Server) relatedGallery(ctx context.Context, versionID string) (map[stri
 		appendWork(&linked[i], reason)
 	}
 	if len(items) < limit {
-		others, err := s.catalog(ctx, `and w.id<>$1 and v.id=w.default_version_id and w.archived_at is null
+		others, err := s.catalog(ctx, `and w.id<>$1 and v.id=w.default_version_id and w.archived_at is null and u.status='active'
             and (w.tags && $2::text[] or w.owner_id=$3)
             order by (w.tags && $2::text[]) desc,(v.profile ? 'showcase') desc,w.featured desc,v.published_at desc,v.id limit 32`, current.WorkID, current.Tags, current.Owner)
 		if err != nil {

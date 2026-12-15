@@ -25,7 +25,7 @@ import (
 	migrations "yaji/migrations"
 )
 
-const expectedHead = 30
+const expectedHead = 31
 
 func checkUpgradePlan(t *testing.T, plan *db.MigrationPlan, from int64) {
 	t.Helper()
@@ -243,7 +243,7 @@ func TestMigrateFrom0015AndFailureRollback(t *testing.T) {
 	store := newMigrateTestStore(t, "db_migrate_upgrade_it")
 	applyMigrationsUpTo(t, ctx, store, 15)
 
-	// 0015 存量库：待应用 0016–0030，旧记录没有校验和，新表尚未创建。
+	// 0015 存量库：待应用 0016–0031，旧记录没有校验和，新表尚未创建。
 	plan, err := db.PlanMigrations(ctx, store)
 	if err != nil {
 		t.Fatalf("0015 库 PlanMigrations 失败: %v", err)
@@ -271,7 +271,7 @@ func TestMigrateFrom0015AndFailureRollback(t *testing.T) {
 		t.Fatal("注入表不应被删除（验证失败未半删）")
 	}
 
-	// 修复后可重试：删掉冲突表，0016–0030 成功应用，历史校验和回填。
+	// 修复后可重试：删掉冲突表，0016–0031 成功应用，历史校验和回填。
 	if _, err := store.Exec(ctx, `drop table retention_job_state`); err != nil {
 		t.Fatalf("清理冲突表失败: %v", err)
 	}
@@ -334,7 +334,7 @@ func TestMigrateFrom0021ToHead(t *testing.T) {
 	}
 	checkUpgradePlan(t, plan, 21)
 	if err := db.Migrate(ctx, store); err != nil {
-		t.Fatalf("0021 → 0030 迁移失败: %v", err)
+		t.Fatalf("0021 → 0031 迁移失败: %v", err)
 	}
 	if got := scalarInt(t, ctx, store, `select coalesce(max(version),0) from schema_migrations`); got != expectedHead {
 		t.Fatalf("0021 升级后 head=%d，期望 %d", got, expectedHead)

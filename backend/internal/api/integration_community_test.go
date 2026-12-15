@@ -129,16 +129,21 @@ func TestCommunityReleases(t *testing.T) {
 	if v := owner.mustStatus(200, "GET", prefs, nil); len(v["muted"].([]any)) != 0 {
 		t.Fatal(v)
 	}
+	// Additional works have a separate mute. Changing a preference does not
+	// remove the earlier milestone, or replay credits earned while muted.
+	owner.mustStatus(200, "PUT", prefs, obj{"muted": []string{notifications.TypeNewReuse}})
 	// A new fixed version of an existing public work adds a first creative edge.
 	author.publish(dep, create(token, dep, "1.1.0", "showcase_of", v1))
 	check(fan)
 	check(owner, first)
 	check(follower)
 	fan.mustStatus(200, "PUT", prefs, obj{"muted": []string{}})
+	owner.mustStatus(200, "PUT", prefs, obj{"muted": []string{}})
+	check(owner, first)
 	other := author.createWork("又一件新作", "prompt")
 	e.publishPublic(t, author, nil, other, create(token, other, "1.0.0", "created_with", v1))
 	check(fan, related)
-	check(owner, followed, first)
+	check(owner, notifications.TypeNewReuse, first)
 	check(follower, followed)
 	// Walk past a full raw page of inaccessible entries. The cursor must not skip the last visible item.
 	if _, err := e.store.Exec(ctx, `insert into notifications(id,user_id,type,work_id,payload,created_at)

@@ -59,6 +59,7 @@ type Profile struct {
 const (
 	DependsOn   = "depends_on"
 	CreatedWith = "created_with"
+	InspiredBy  = "inspired_by"
 	DerivedFrom = "derived_from"
 	ShowcaseOf  = "showcase_of"
 	MaxLinks    = 30
@@ -66,10 +67,36 @@ const (
 
 // IsCredit identifies declared creative links used in discovery, impact and notifications.
 func IsCredit(kind string) bool {
-	return kind == CreatedWith || kind == DerivedFrom || kind == ShowcaseOf
+	return kind == CreatedWith || kind == DerivedFrom || kind == ShowcaseOf || kind == InspiredBy
+}
+
+// Position always refers to the source snapshot, never to a result's file order.
+type Position struct {
+	ExampleNumber *int `json:"exampleNumber,omitempty"`
+	Part          *int `json:"part,omitempty"`
+}
+
+// Reuse is an input to version creation. Only the resulting credit relations
+// are persisted. User notes, local paths and the draft itself are not fields.
+type Reuse struct {
+	Origin          string `json:"origin"`
+	WorkID          string `json:"workId"`
+	VersionID       string `json:"versionId"`
+	MethodVersionID string `json:"methodVersionId"`
+	Position
+}
+
+func (r Reuse) Credits() []Relation {
+	method := Relation{Kind: CreatedWith, VersionID: r.MethodVersionID}
+	if r.VersionID == r.MethodVersionID {
+		method.Position = r.Position
+		return []Relation{method}
+	}
+	return []Relation{{Kind: InspiredBy, VersionID: r.VersionID, Position: r.Position}, method}
 }
 
 type Relation struct {
+	Position
 	Kind      string `json:"kind"`
 	VersionID string `json:"versionId"`
 	Optional  bool   `json:"optional,omitempty"`
@@ -78,6 +105,7 @@ type Relation struct {
 type Declaration struct {
 	Profile
 	Relations []Relation `json:"relations"`
+	Reuse     *Reuse     `json:"reuse,omitempty"`
 }
 
 var versionID = regexp.MustCompile(`^ver_[a-zA-Z0-9_-]{1,100}$`)
@@ -118,18 +146,32 @@ func Parse(raw []byte) (Declaration, error) {
 			seen[pair] = true
 		}
 	}
-	if len(d.Relations) > MaxLinks {
-		return d, errors.New("relations 最多 30 项")
+	count := len(d.Relations)
+	if r := d.Reuse; r != nil {
+		if r.Origin == "" || r.WorkID == "" || !versionID.MatchString(r.VersionID) || !versionID.MatchString(r.MethodVersionID) {
+			return d, errors.New("reuse 需要实例地址、原作 ID 和两个固定版本 ID")
+		}
+		if (r.ExampleNumber != nil && (*r.ExampleNumber < 1 || *r.ExampleNumber > MaxExamples || r.Part != nil)) || (r.Part != nil && *r.Part < 1) {
+			return d, errors.New("reuse 只能指定一组样例或一个文件，序号从 1 开始")
+		}
+		count += len(r.Credits())
+	}
+	if count > MaxLinks {
+		return d, errors.New("含自动署名在内，relations 最多 30 项")
 	}
 	seen := map[[2]string]bool{}
 	for _, rel := range d.Relations {
-		switch rel.Kind {
-		case DependsOn, CreatedWith, DerivedFrom, ShowcaseOf:
-		default:
+		if rel.ExampleNumber != nil || rel.Part != nil {
+			return d, errors.New("样例或文件序号只在 reuse 中指定")
+		}
+		if rel.Kind != DependsOn && !IsCredit(rel.Kind) {
 			return d, errors.New("不支持的关系类型")
 		}
 		if rel.Optional && rel.Kind != DependsOn {
 			return d, errors.New("只有运行依赖可标为 optional")
+		}
+		if r := d.Reuse; r != nil && IsCredit(rel.Kind) && (rel.VersionID == r.VersionID || rel.VersionID == r.MethodVersionID) {
+			return d, errors.New("reuse 已包含这项创作来源，无需重复声明")
 		}
 		key := [2]string{rel.Kind, rel.VersionID}
 		if !versionID.MatchString(rel.VersionID) || seen[key] {

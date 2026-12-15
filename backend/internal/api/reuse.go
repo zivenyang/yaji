@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"slices"
 
 	"yaji/internal/creation"
 	"yaji/internal/httpx"
@@ -13,6 +15,7 @@ import (
 // public reference material and the choices needed to prepare a handoff.
 type reuseOptions struct {
 	galleryEntry
+	Origin    string             `json:"origin"`
 	Semver    string             `json:"semver"`
 	FileCount int                `json:"fileCount"`
 	Examples  []creation.Example `json:"examples"`
@@ -51,7 +54,7 @@ func (s *Server) reuseOptions(ctx context.Context, workID, versionID string) (re
 		return out, s.notFound()
 	}
 	target := &rows[0]
-	out = reuseOptions{galleryEntry: target.entry(""), Semver: target.Semver, FileCount: target.FileCount, Examples: []creation.Example{}, Methods: []reuseMethod{}}
+	out = reuseOptions{galleryEntry: target.entry(""), Origin: s.Cfg.PublicOrigin, Semver: target.Semver, FileCount: target.FileCount, Examples: []creation.Example{}, Methods: []reuseMethod{}}
 	if sample := target.Profile.Showcase; sample != nil {
 		out.Examples = append(out.Examples, sample.Examples...)
 	}
@@ -106,4 +109,27 @@ func (s *Server) reuseOptions(ctx context.Context, workID, versionID string) (re
 		out.Methods = append(out.Methods, reuseMethod{VersionID: id, Kind: row.Kind, Title: row.Title, Semver: row.Semver, Task: c.Task, Input: c.Input, Output: c.Output})
 	}
 	return out, nil
+}
+
+// Use the same eligibility checks as the composer. Never resolve through a
+// new default or blindly accept the method ID from an older conversation.
+func (s *Server) reuseCredits(ctx context.Context, r *creation.Reuse) ([]creation.Relation, error) {
+	if r.Origin != s.Cfg.PublicOrigin {
+		return nil, s.invalid("创作参考来自其他实例，请核对原作")
+	}
+	choices, err := s.reuseOptions(ctx, r.WorkID, r.VersionID)
+	var apiErr *httpx.APIError
+	if errors.As(err, &apiErr) && apiErr.HTTPStatus == http.StatusNotFound {
+		return nil, s.invalid("创作参考已不可用，请核对原作和固定版本")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if r.ExampleNumber != nil && *r.ExampleNumber > len(choices.Examples) || r.Part != nil && *r.Part > choices.FileCount {
+		return nil, s.invalid("所选样例或文件不属于这个参考版本")
+	}
+	if !slices.ContainsFunc(choices.Methods, func(m reuseMethod) bool { return m.VersionID == r.MethodVersionID }) {
+		return nil, s.invalid("所选方法不属于这个参考版本或已不可用，请重新核对，不能自动换版")
+	}
+	return r.Credits(), nil
 }

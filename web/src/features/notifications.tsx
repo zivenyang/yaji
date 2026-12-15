@@ -114,9 +114,9 @@ function NotificationRow({ item, disabled, onRead }: RowProps & { disabled: bool
   const unread = item.readAt === null
   const result = item.community?.result
   const source = item.community?.source
-  const first = item.type === 'first_reuse'
+  const credited = item.type === 'first_reuse' || item.type === 'new_reuse'
   const featured = item.type === 'creator_featured' && source
-  const Icon = first || featured ? Sparkles : source ? GitFork : result ? BellRing : Bell
+  const Icon = credited || featured ? Sparkles : source ? GitFork : result ? BellRing : Bell
   return <article className="inbox-item" data-unread={unread}>
     {result && <WorkLink className="inbox-cover" work={result} onRead={onRead}>
       <WorkCover className="size-full" work={{ ...result, id: result.workId }} />
@@ -136,7 +136,7 @@ function NotificationRow({ item, disabled, onRead }: RowProps & { disabled: bool
           {featured ? <Link to="/users/$userId" params={{ userId: source.authorId }} search={{ section: 'inspired' }} onClick={onRead}>{t('exhibit.curatedBy', { name: source.author })}</Link>
             : <Link to="/users/$userId" params={{ userId: result.authorId }} onClick={onRead}>{result.author}</Link>}
           {source && <WorkLink work={source} onRead={onRead}>{t('notifications.source', { title: source.title })}</WorkLink>}
-          {first && source && <Link className="inbox-impact" to="/studio/impact" search={{ workId: source.workId }} onClick={onRead}>{t('impact.title')}<ArrowUpRight aria-hidden="true" /></Link>}
+          {credited && source && <Link className="inbox-impact" to="/studio/impact" search={{ workId: source.workId }} onClick={onRead}>{t('impact.title')}<ArrowUpRight aria-hidden="true" /></Link>}
         </div>
         {featured && item.community?.note && <blockquote className="mt-2 text-sm">“{item.community.note}”</blockquote>}
       </> : <SystemNotice item={item} onRead={onRead} />}
@@ -164,7 +164,7 @@ function Preferences() {
   const [open, setOpen] = useState(false)
   return <Dialog open={open} onOpenChange={setOpen}>
     <DialogTrigger asChild><Button variant="secondary" size="sm" aria-label={t('notifications.preferences')} className="rounded-full px-3 sm:px-4"><SlidersHorizontal aria-hidden="true" />{t('notifications.settingsButton')}</Button></DialogTrigger>
-    <DialogContent className="rounded-2xl">
+    <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl">
       <DialogHeader>
         <DialogTitle>{t('notifications.preferences')}</DialogTitle>
         <DialogDescription>{t('notifications.preferenceDetail')}</DialogDescription>

@@ -72,7 +72,7 @@ function Composer({ initial, target }: { initial: ReuseOptions; target: Creation
   const method = options.methods.find((item) => item.versionId === methodId)
   const current = { ...target, exampleNumber: reference.exampleNumber, part: reference.part }
   const ready = canHandOff(current, methodId, options)
-  const instructions = method && ready ? creationPrompt(t, window.location.origin, current, method, brief) : ''
+  const instructions = method && ready ? creationPrompt(t, options.origin, current, method, brief) : ''
   const restricted = error === 'stale' || !options.methods.length
   const example = reference.exampleNumber ? options.examples[reference.exampleNumber - 1] : undefined
   const external = method && method.versionId !== options.versionId
@@ -118,7 +118,7 @@ function Composer({ initial, target }: { initial: ReuseOptions; target: Creation
       // brief in a URL, analytics event, local storage, or API request.
       const fresh = await api.reuseOptions(target.workId, target.versionId, controller.signal)
       if (controller.signal.aborted) return
-      if (!sameReference(current, fresh)) {
+      if (fresh.origin !== options.origin || !sameReference(current, fresh)) {
         setError('stale')
         setScreen('edit')
         return
@@ -255,6 +255,7 @@ function Composer({ initial, target }: { initial: ReuseOptions; target: Creation
               </span>
               <h2>{t('brief.success')}</h2>
               <p>{t('brief.next')}</p>
+              <p>{t('brief.afterDraft')}</p>
               <a className="brief-link" href="/connect" target="_blank" rel="noopener noreferrer">
                 {t('creation.connect')}
                 <ArrowUpRight />

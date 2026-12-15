@@ -40,7 +40,7 @@ var validTypes = map[string]bool{
 	TypeIssueOpened: true, TypeIssueCommented: true, TypeIssueClosed: true,
 	TypeIssueAssigned: true, TypeTakedown: true, TypeRestored: true,
 	TypeAppealDecided: true, TypeQuarantined: true,
-	TypeCreatorFeatured: true, TypeFirstReuse: true, TypeFollowedRelease: true, TypeRelatedRelease: true,
+	TypeCreatorFeatured: true, TypeFirstReuse: true, TypeNewReuse: true, TypeFollowedRelease: true, TypeRelatedRelease: true,
 }
 
 // allowedPayloadKeys 是通知 payload 的冻结白名单（plan §2.3）：
