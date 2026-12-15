@@ -1,3 +1,4 @@
+import { useFeedLinkState, useFeedSequence } from './work-sequence'
 import { handoffActionLabel } from '@/lib/handoff'
 import { normalizeSemver } from '@/lib/package-ref'
 import { CreationPanel, useRecipe } from './creation'
@@ -53,6 +54,8 @@ export function PreviewInfoRail({ work, version, exampleNumber, language, t, lik
   onShare: () => void
   onClose: () => void
 }) {
+  const linkState=useFeedLinkState()
+  const sequence=useFeedSequence()
   const recipe = useRecipe(work.id, version.id)
   const detailSearch = experienceSearch(version, selectedFile, exampleNumber)
   const published = formatDateTime(version.publishedAt, language, { dateStyle: 'medium' })
@@ -75,11 +78,11 @@ export function PreviewInfoRail({ work, version, exampleNumber, language, t, lik
       ? <Button type="button" size="lg" className="w-full" disabled={actionPending} onClick={onCopyAgent}><Terminal data-icon="inline-start" aria-hidden="true" />{handoffActionLabel(t, work)}</Button>
       : promptFile
         ? <Button type="button" size="lg" className="w-full" disabled={actionPending} onClick={onCopyPrompt}><Copy data-icon="inline-start" aria-hidden="true" />{t('detail.action.copyPrompt')}</Button>
-        : <Button asChild size="lg" className="w-full"><Link to="/works/$workId" params={{ workId: work.id }} search={detailSearch} onClick={onClose}><ArrowRight data-icon="inline-start" aria-hidden="true" />{t('preview.modal.openDetail')}</Link></Button>
+        : <Button asChild size="lg" className="w-full"><Link to="/works/$workId" params={{ workId: work.id }} search={detailSearch} state={sequence?linkState:undefined} replace={!!sequence} onClick={onClose}><ArrowRight data-icon="inline-start" aria-hidden="true" />{t('preview.modal.openDetail')}</Link></Button>
 
   return <aside className="quick-info flex min-h-0 min-w-0 flex-col overflow-y-auto border-t bg-card lg:border-t-0 lg:border-l">
     <div className="flex min-w-0 shrink-0 flex-col gap-4 p-5 pb-0">
-      <div className="flex items-start gap-3 pr-8">
+      <div className="flex items-start gap-3">
         <div className="size-16 shrink-0 overflow-hidden rounded-lg border bg-muted"><WorkCover work={work} className="size-full" /></div>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
@@ -94,9 +97,6 @@ export function PreviewInfoRail({ work, version, exampleNumber, language, t, lik
         </div>
       </div>
       {work.summary ? <p className="line-clamp-2 text-xs leading-5 text-muted-foreground">{work.summary}</p> : null}
-      {tiles.length > 0 && <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground" role="group" aria-label={t('preview.modal.aria')}>
-        {tiles.map(({key,icon:Icon,label,value})=><span key={key} className="inline-flex items-center gap-1.5 tabular-nums" title={label} aria-label={`${label} ${number(value)}`}><Icon className="size-3.5" aria-hidden="true"/>{number(value)}</span>)}
-      </div>}
       <div className={cn('grid gap-1.5 max-lg:hidden', actionColumns)}>
         <Button type="button" size="sm" variant={work.liked ? 'secondary' : 'outline'} aria-pressed={work.liked} disabled={actionPending} onClick={onLike}><Heart className={cn('size-3.5', work.liked && 'fill-current')} aria-hidden="true" />{work.liked ? t('preview.modal.liked') : t('preview.modal.like')}</Button>
         <Button type="button" size="sm" variant={work.bookmarked ? 'secondary' : 'outline'} aria-pressed={work.bookmarked} disabled={actionPending} onClick={onBookmark}><Bookmark className={cn('size-3.5', work.bookmarked && 'fill-current')} aria-hidden="true" />{work.bookmarked ? t('preview.modal.bookmarked') : t('preview.modal.bookmark')}</Button>
@@ -105,7 +105,7 @@ export function PreviewInfoRail({ work, version, exampleNumber, language, t, lik
       <CreationPanel key={version.id} recipe={recipe} work={work} version={version} selectedFile={selectedFile} exampleNumber={exampleNumber} onNavigate={onClose} />
       <div className="max-lg:hidden">{primary}</div>
       <div className="flex gap-1.5">
-        {!primaryIsDetail ? <Button asChild variant="outline" size="sm" className="flex-1 justify-between"><Link to="/works/$workId" params={{ workId: work.id }} search={detailSearch} onClick={onClose}>{t('preview.modal.openDetail')}<ArrowRight className="size-3.5" aria-hidden="true" /></Link></Button> : null}
+        {!primaryIsDetail ? <Button asChild variant="outline" size="sm" className="flex-1 justify-between"><Link to="/works/$workId" params={{ workId: work.id }} search={detailSearch} state={sequence?linkState:undefined} replace={!!sequence} onClick={onClose}>{t('preview.modal.openDetail')}<ArrowRight className="size-3.5" aria-hidden="true" /></Link></Button> : null}
         <Button type="button" variant="outline" size="sm" className={primaryIsDetail ? 'flex-1' : undefined} title={t('preview.modal.share')} aria-label={t('preview.modal.share')} onClick={onShare}><Share2 className="size-3.5" aria-hidden="true" />{primaryIsDetail ? t('preview.modal.share') : null}</Button>
       </div>
       <ActionStatus error={actionError} message={actionMessage ?? shareMessage} />
@@ -114,6 +114,10 @@ export function PreviewInfoRail({ work, version, exampleNumber, language, t, lik
       <div className="grid gap-4">
         <details className="min-w-0 text-sm"><summary className="cursor-pointer py-2 text-muted-foreground">{t('exhibit.technical')} · v{normalizeSemver(version.semver)}</summary>
         <div className="mt-3 grid gap-4">
+          {tiles.length > 0 && <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground" role="group" aria-label={t('preview.modal.aria')}>
+            {tiles.map(({key,icon:Icon,label,value})=><span key={key} className="inline-flex items-center gap-1.5 tabular-nums" title={label} aria-label={`${label} ${number(value)}`}><Icon className="size-3.5" aria-hidden="true"/>{number(value)}</span>)}
+          </div>}
+
         <section className="grid gap-2" aria-label={t('preview.modal.version')}>
           <h3 className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t('preview.modal.version')}</h3>
           <div className="flex flex-wrap items-center gap-1.5">

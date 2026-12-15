@@ -55,3 +55,15 @@
   .inbox-cover img,.inbox-pref input::after { transition:none }
   .inbox-cover:hover img {transform:none}
 }
+.inbox-moment {display:inline-flex;align-items:center;gap:.35rem;color:var(--focus-color);cursor:pointer;font-size:.82rem;min-height:1.65rem}
+.inbox-moment:hover {text-decoration:underline;text-underline-offset:.22rem}
+.inbox-moment svg {width:.85rem;height:.85rem}
+[data-slot=dialog-content].moment-dialog {display:grid;grid-template-columns:minmax(0,1fr);max-width:min(35rem,calc(100vw - 2rem));max-height:94dvh;overflow-y:auto;gap:.85rem;border-radius:1.35rem}
+.moment-dialog [data-slot=dialog-title] {padding-right:1.75rem}
+.moment-loading {display:flex;align-items:center;justify-content:center;min-height:13rem;flex-direction:column;gap:1rem;color:var(--muted-foreground)}
+@media (max-width:28rem) {
+  [data-slot=dialog-content].moment-dialog {padding:1.15rem}
+  .moment-dialog .flex {flex-wrap:wrap}
+  .moment-dialog button {font-size:.8rem;padding-inline:.75rem}
+  .moment-dialog>[data-slot=dialog-close] {padding:0}
+}

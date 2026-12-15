@@ -64,7 +64,7 @@ function TicketFailure({ error, onRetry }: { error: ApiError; onRetry: () => voi
 
 function usePreviewTicket(work: WorkCard, version: Pick<VersionView, 'id'>) {
   const { user } = useAuth()
-  return useApiQuery<PreviewTicket>(['preview-ticket', work.id, version.id, user?.id ?? 'guest'], () => api.previewTicket(work.id, version.id))
+  return useApiQuery<PreviewTicket>(['preview-ticket', work.id, version.id, user?.id ?? 'guest'], signal => api.previewTicket(work.id, version.id, signal))
 }
 
 export function TicketFrame({ work, version, immersive }: { work: WorkCard; version: Pick<VersionView, 'id'>; immersive?: boolean }) {

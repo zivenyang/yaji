@@ -8,6 +8,10 @@ React 19 + TypeScript + Vite、TanStack Router、shadcn/ui（Radix / neutral）�
 
 快速预览与作品详情共用 `src/features/preview-stage.tsx`。`experience.tsx` 提供样例、读本和表格，网页与 PDF 仍走独立预览票据。`src/lib/experience.ts` 负责选择入口、解析表格、提取色值和定位分享内容。展示规则和演示路径见[七类作品的浏览体验](../docs/architecture/creation.md#七类作品的浏览体验)。
 
+首页和快速预览共用 `src/lib/discovery.ts` 的顺序。展位只从第一页的公开作品中挑选，手动切换时与网格交换位置。浏览快照按账号和筛选条件隔离。快速预览的前进、后退在同一条历史记录内切换，关闭后回到列表。直接打开分享链接时不重建他人的浏览顺序。
+
+收到「首次被复用」或「被原作者收录」后，用户可在通知里选择「分享这一刻」。`src/lib/creation-moment.ts` 只向导出组件传递两件公开作品的必要字段。打开、保存和复制前都会复核本人可见的通知，图片由浏览器本地生成。
+
 ## 开发与验证
 
 ```sh
@@ -62,7 +66,7 @@ pnpm build
 | 路径 | 真实能力 |
 |---|---|
 | `/connect` | 静态 Agent 接入页：当前 origin 的 MCP/OAuth、Claude Code/Codex 命令、`llms.txt` 和接入包下载；不依赖登录。 |
-| `/` | 精选作品、输入输出样例、横向作品列表和主题推荐。搜索和筛选复用 `GET /api/works`，收藏使用 `GET /api/me/bookmarks`。列表快照仅在当前标签页的内存中保存。 |
+| `/` | 单件主展位、作品样例、主题入口和去重作品网格。搜索和筛选复用 `GET /api/works`，收藏使用 `GET /api/me/bookmarks`。列表快照仅在当前标签页的内存中保存。 |
 | `/users/$userId` | 作者资料、关注、代表作与公开作品。读者通过作品卡的作者名或详情页头像进入。 |
 | `/?view=following` | `GET /api/works?view=following` 只返回已关注作者的公开作品；顶部 `GET /api/me/following` 横向头像列表展示当前关注用户（头像在上、用户名在下），头像/昵称进入用户空间，未登录时显示登录门。 |
 | `/works/$workId` | 作品主视图，支持网页、文档、代码、样例和文件集合。侧栏提供复用、制作来源和反馈，资料弹窗展示文件、使用条件与版本证据。`?version=` 固定版本。经列表进入时可在当前已加载且有可用默认版的作品间切换。 |

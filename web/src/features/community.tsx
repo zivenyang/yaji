@@ -1,10 +1,10 @@
 import { canPreviewCard } from '@/lib/experience'
-import { FeedSequence, useFeedLinkState } from './work-sequence'
-import { discoverySections, spotlightAlternatives } from '@/lib/discovery'
+import { FeedSequence, useFeedLinkState, useFeedSequence } from './work-sequence'
+import { discoverySections, discoveryBatchSize as batchSize } from '@/lib/discovery'
 import { GalleryStrip } from './gallery'
 import { Spotlight } from './spotlight'
 import { Link } from '@tanstack/react-router'
-import { Archive, ArrowUpDown, Bookmark, ChevronLeft, ChevronRight, Compass, Download, GitFork, Hash, Heart, Loader2, LockKeyhole, Play, SlidersHorizontal, UserRoundCheck, X } from 'lucide-react'
+import { Archive, ArrowUpDown, Bookmark, Compass, Download, GitFork, Hash, Heart, Loader2, LockKeyhole, Play, SlidersHorizontal, UserRoundCheck, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ErrorBlock, LoadingBlock } from '@/components/async-state'
 import { NoResults } from '@/components/review-ui'
@@ -24,7 +24,7 @@ import { localizeApiErrorMessage } from '@/lib/api-errors'
 import type { Recommendation, WorkEnvironment, WorkKind } from '@/lib/api-types'
 import { useAuth } from '@/lib/auth'
 import { toggleWorkTag, workEnvironments, workKinds, workTagKey } from '@/lib/domain'
-import { feedSnapshotKey, patchFeedScroll, rememberShelf, readFeedSnapshot, shouldWriteFeedSnapshot, writeFeedSnapshot, type FeedSnapshot } from '@/lib/feed-snapshot'
+import { feedSnapshotKey, patchFeedScroll, rememberFeature, readFeedSnapshot, shouldWriteFeedSnapshot, writeFeedSnapshot, type FeedSnapshot } from '@/lib/feed-snapshot'
 import { useI18n } from '@/lib/i18n-context'
 import { useApiQuery } from '@/lib/use-api'
 import { workEnvironmentLabel, workKindLabel } from '@/lib/labels'
@@ -46,7 +46,6 @@ export type BrowseSearch = {
 
 type FeedSort = NonNullable<BrowseSearch['sort']>
 
-const batchSize = 24
 const kinds = Object.keys(workKinds) as WorkKind[]
 const environments = Object.keys(workEnvironments) as WorkEnvironment[]
 
@@ -97,13 +96,18 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
   const heading = isSaved ? t('browse.heading.saved') : isFollowing ? t('browse.heading.following') : search.q ? t('browse.heading.search') : t('browse.heading.discover')
   const hasFilters = !!search.q || !!search.kind || !!search.env || !!search.sort || !!tags?.length || search.includeArchived === false
   const filterCount = (tags?.length ?? 0) + [search.env, search.kind, search.sort, search.includeArchived === false].filter(Boolean).length
-  const personalized = useMemo(() => isHome && feed.recommendations.length ? discoverySections(feed.items, feed.recommendations) : null, [feed.items, feed.recommendations, isHome])
-  const canSwitch = !!personalized?.shelf[0]?.recommendation
-  const personal = canSwitch && search.shelf !== 'explore'
-  const { highlights, shelf, remaining } = useMemo(() => {
+  const [feature, setFeature] = useState<{key:string;version:string} | null>(null)
+  const selected = feature?.key === feed.cacheKey ? feature.version : readFeedSnapshot(feed.cacheKey)?.featuredVersion
+  function select(version: string) {
+    rememberFeature(feed.cacheKey, version)
+    setFeature({key:feed.cacheKey,version})
+  }
+  const personalized = useMemo(() => isHome && feed.recommendations.length ? discoverySections(feed.items, feed.recommendations, selected) : null, [feed.items, feed.recommendations, isHome,selected])
+  const personal = !!personalized?.personal && search.shelf !== 'explore'
+  const {current,choices,cards} = useMemo(() => {
     if (personal && personalized) return personalized
-    return isHome ? discoverySections(feed.items) : { highlights: [], shelf: [], remaining: feed.items }
-  }, [personal, personalized, feed.items, isHome])
+    return isHome ? discoverySections(feed.items,[],selected) : {current:undefined,choices:[],cards:feed.items}
+  }, [personal, personalized, feed.items, isHome,selected])
   const statusText = feedStatusText(feed, isSaved, isFollowing, user, t)
   const updateSearch = useCallback((next: BrowseSearch) => {
     onSearch(next)
@@ -111,12 +115,19 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
   }, [onSearch])
   const clearFilters = () => updateSearch(isSaved ? { view: 'saved' } : isFollowing ? { view: 'following' } : {})
 
-  return <FeedSequence sequence={{ key: feed.cacheKey, viewer: user?.id ?? null, home: isHome, personal }}><section aria-labelledby="browse-heading" className="flex min-w-0 flex-col gap-2 sm:gap-3">
-    {highlights.length > 0 && <Spotlight works={highlights.map(item => item.work)} alternatives={spotlightAlternatives(shelf, remaining)} onOpen={feed.rememberPosition} />}
-    {(shelf.length > 0 || canSwitch) && <WorkShelf cacheKey={feed.cacheKey} items={shelf} switchable={canSwitch} personal={personal} onOpen={feed.rememberPosition} />}
-    {isHome && <GalleryStrip />}
-    <header className="flex min-w-0 flex-wrap items-center gap-3 py-1">
-      <h1 id="browse-heading" className="shelf-title">{isHome && shelf.length ? t('creation.more') : heading}</h1>
+  return <FeedSequence sequence={{ key: feed.cacheKey, viewer: user?.id ?? null, home: isHome, personal, featuredVersion:current?.work.defaultVersionId ?? undefined }}><section aria-labelledby="browse-heading" className="flex min-w-0 flex-col gap-2 sm:gap-3">
+    {current && <Spotlight work={current.work} choices={choices} select={select} onOpen={feed.rememberPosition} />}
+    <header className={isHome ? 'discovery-bar' : 'flex min-w-0 flex-wrap items-center gap-3 py-1'}>
+      <h1 id="browse-heading" className={isHome ? 'sr-only' : 'shelf-title'}>{heading}</h1>
+      {isHome && <>
+        <nav className="discovery-modes" aria-label={t('nav.discover')}>
+          {personalized?.personal ? <>
+            <Link to="/" search={{shelf:undefined}} resetScroll={false} replace activeOptions={{exact:true,explicitUndefined:true}} title={t('gallery.signals')} className={personal?'selected':''} aria-current={personal?'page':undefined}>{t('gallery.forYou')}</Link>
+            <Link to="/" search={{shelf:'explore'}} replace resetScroll={false} className={!personal?'selected':''} aria-current={!personal?'page':undefined}>{t('exhibit.explore')}</Link>
+          </> : <span className="selected">{t('exhibit.explore')}</span>}
+        </nav>
+        <GalleryStrip />
+      </>}
       {!isHome && statusText && <span role="status" className="text-xs text-muted-foreground tabular-nums">{statusText}</span>}
       {(!isSaved && !isFollowing || user) && <div className="ml-auto">
         <FeedFilters open={filtersOpen} onOpenChange={setFiltersOpen} search={search} isSaved={isSaved} options={tagOptions} count={filterCount} hasFilters={hasFilters} onChange={updateSearch} onClear={clearFilters} />
@@ -138,8 +149,11 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
           : feed.items.length
           ? <>
             <ul className="art-grid">
-              {remaining.map((item, index) => <li key={item.work.id}>
-                <FeedCard item={item} eager={index < 4} onOpen={feed.rememberPosition} />
+              {cards.map((item, index) => <li key={item.work.id}>
+                <FeedCard item={item} eager={index < 5} onOpen={feed.rememberPosition} />
+                {item.recommendation?.reason === 'creator'
+                  ? <Link className="shelf-reason hover:underline" to="/users/$userId" params={{userId:item.work.owner.id}} onClick={feed.rememberPosition}><UserRoundCheck aria-hidden="true" /><span>{t('exhibit.moreBy',{name:item.work.owner.displayName})}</span></Link>
+                  : item.recommendation && <Reason signal={item.recommendation} />}
               </li>)}
             </ul>
             {feed.error
@@ -640,6 +654,7 @@ export function FeedCard({ item, eager, onOpen, fromExhibition }: { fromExhibiti
   const preview = usePreviewDialog()
   const { work, bookmark } = item
   const linkState = useFeedLinkState()
+  const sequence = useFeedSequence()
   const canPreview = !!preview && canPreviewCard(work) && !(bookmark && !bookmark.readable)
   // showInstallCount=false 时公开面不显示安装量；owner/admin 仍看到真实值（不显示 0）。
   const installsVisible = canViewWorkInstalls(work, user)
@@ -675,7 +690,7 @@ export function FeedCard({ item, eager, onOpen, fromExhibition }: { fromExhibiti
       {work.stats.bookmarks > 0 && <span aria-label={t('browse.bookmarksStat', { count: work.stats.bookmarks })}><Bookmark aria-hidden="true" />{work.stats.bookmarks}</span>}
       {installsVisible && !!work.stats.installs && <span aria-label={t('browse.installsStat', { count: work.stats.installs })}><Download aria-hidden="true" />{work.stats.installs}</span>}
     </div>
-    {canPreview && <button type="button" className="quick-view" aria-label={t('browse.previewWork', { title: work.title })} onClick={() => preview.openPreview(work.id, work.defaultVersionId ?? undefined)}><Play aria-hidden="true" className="size-3.5 fill-current" /></button>}
+    {canPreview && <button type="button" className="quick-view" aria-label={t('browse.previewWork', { title: work.title })} onClick={() => { onOpen(); preview.openPreview(work.id, work.defaultVersionId ?? undefined, sequence) }}><Play aria-hidden="true" className="size-3.5 fill-current" /></button>}
   </article>
 }
 
@@ -687,53 +702,4 @@ function Reason({ signal }: { signal: NonNullable<FeedItem['recommendation']> })
     : reason.startsWith('tag:') ? [Hash, t('gallery.tag', { tag: reason.slice(4) })]
     : [Compass, t('gallery.unexpected')]
   return <p className="shelf-reason" title={label}><Icon aria-hidden="true" /><span>{label}</span></p>
-}
-
-function WorkShelf({ cacheKey, items, personal, switchable, onOpen }: { cacheKey: string; items: FeedItem[]; personal: boolean; switchable: boolean; onOpen: () => void }) {
-  const { t } = useI18n()
-  const rail = useRef<HTMLUListElement>(null)
-  useLayoutEffect(() => {
-    if (!rail.current) return
-    const position = readFeedSnapshot(cacheKey)?.shelf
-    rail.current.scrollLeft = position?.personal === personal ? position.left : 0
-  }, [cacheKey, personal])
-  function openItem() {
-    rememberShelf(cacheKey, personal, rail.current?.scrollLeft ?? 0)
-    onOpen()
-  }
-  const [edges, setEdges] = useState({ first: true, last: true })
-  useEffect(() => {
-    const node = rail.current
-    if (!node) return
-    const update = () => setEdges({ first: node.scrollLeft < 2, last: node.scrollWidth - node.scrollLeft - node.clientWidth < 2 })
-    const watch = new ResizeObserver(update)
-    watch.observe(node)
-    node.addEventListener('scroll', update, { passive: true })
-    update()
-    return () => { watch.disconnect(); node.removeEventListener('scroll', update) }
-  }, [items.length, personal])
-  function slide(direction: number) {
-    const node = rail.current
-    if (node) node.scrollBy({ left: direction * node.clientWidth * .8, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
-  }
-  return <section className="shelf" data-switchable={switchable} aria-label={t(personal ? 'gallery.forYou' : 'exhibit.explore')}>
-    <div className="mb-4 flex items-center gap-2">
-      {switchable ? <nav className="shelf-tabs mr-auto" aria-label={t('nav.discover')}>
-        <Link to="/" search={{}} resetScroll={false} replace title={t('gallery.signals')} className={personal ? 'selected' : ''} activeOptions={{ exact: true, includeSearch: true }}>{t('gallery.forYou')}</Link>
-        <Link to="/" search={{ shelf: 'explore' }} resetScroll={false} replace className={!personal ? 'selected' : ''} activeOptions={{ exact: true, includeSearch: true }}>{t('exhibit.explore')}</Link>
-      </nav> : <h2 className="shelf-title mr-auto">{t('exhibit.explore')}</h2>}
-      {!(edges.first && edges.last) && <>
-        <Button variant="secondary" className="rounded-full" size="icon-sm" aria-label={t('exhibit.previous')} disabled={edges.first} onClick={() => slide(-1)}><ChevronLeft /></Button>
-        <Button variant="secondary" className="rounded-full" size="icon-sm" aria-label={t('exhibit.next')} disabled={edges.last} onClick={() => slide(1)}><ChevronRight /></Button>
-      </>}
-    </div>
-    {items.length > 0 && <ul ref={rail} className="art-shelf">
-      {items.map((item, index) => <li key={item.work.id}>
-        <FeedCard item={item} eager={index < 5} onOpen={openItem} />
-        {item.recommendation?.reason === 'creator'
-          ? <Link className="shelf-reason hover:underline" to="/users/$userId" params={{userId:item.work.owner.id}} onClick={openItem}><UserRoundCheck aria-hidden="true" /><span>{t('exhibit.moreBy',{name:item.work.owner.displayName})}</span></Link>
-          : item.recommendation && <Reason signal={item.recommendation} />}
-      </li>)}
-    </ul>}
-  </section>
 }

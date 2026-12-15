@@ -311,13 +311,13 @@ class ApiClient {
    * `referrerSource` 只含短分类（feed/search/user/direct/external:<domain>），
    * 由服务端再次白名单校验，不携带原始 URL。
    */
-  async getWork(workId: string, version?: string, options?: { trackView?: boolean; referrerSource?: string }): Promise<WorkView> {
+  async getWork(workId: string, version?: string, options?: { trackView?: boolean; referrerSource?: string; signal?: AbortSignal }): Promise<WorkView> {
     const headers: Record<string, string> = {}
     if (options?.trackView) {
       headers['X-Yaji-Surface'] = 'web'
       if (options.referrerSource) headers['X-Yaji-Referrer-Source'] = options.referrerSource
     }
-    const init: RequestInit = { headers }
+    const init: RequestInit = { headers, signal: options?.signal }
     if (options?.trackView) {
       // Issue/Studio 元数据读取曾把同一 URL 放入 30s 公共缓存；详情计数必须真正到服务端。
       init.cache = 'no-store'
@@ -393,8 +393,8 @@ class ApiClient {
     return this.request<CreationRecipe>(`/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/recipe`, { cache: 'no-store', signal })
   }
 
-  async listWorkVersions(workId: string): Promise<Page<VersionSummary>> {
-    const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/versions`)
+  async listWorkVersions(workId: string, signal?: AbortSignal): Promise<Page<VersionSummary>> {
+    const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/versions`, { signal })
     return toPage(payload, mapVersionSummary, ['versions', 'items'])
   }
 
@@ -516,10 +516,10 @@ class ApiClient {
     return ''
   }
 
-  async previewTicket(workId: string, versionId: string): Promise<PreviewTicket> {
+  async previewTicket(workId: string, versionId: string, signal?: AbortSignal): Promise<PreviewTicket> {
     const ticket = mapPreviewTicket(await this.request<unknown>(
       `/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/preview-ticket`,
-      { method: 'POST' },
+      { method: 'POST', signal },
     ))
     if (!ticket.url) {
       throw new ApiError(0, 'preview_unavailable', '预览票据没有返回可用的独立预览地址。')
@@ -580,8 +580,8 @@ class ApiClient {
   }
 
   /** 公开聚合统计；views 公开，installs 受 showInstallCount 控制。 */
-  async workStats(workId: string): Promise<WorkStatsResponse> {
-    return mapWorkStatsResponse(await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/stats`))
+  async workStats(workId: string, signal?: AbortSignal): Promise<WorkStatsResponse> {
+    return mapWorkStatsResponse(await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/stats`, { signal }))
   }
 
   // ---- analytics（P3 §6；只返回聚合值，不含个体访客字段） -----------------

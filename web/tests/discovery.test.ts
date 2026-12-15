@@ -1,72 +1,120 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { discoverySections, neighboringWorks, spotlightAlternatives } from '../src/lib/discovery.ts'
+import { discoverySections, sequenceWorks, workPosition } from '../src/lib/discovery.ts'
 import type { FeedItem } from '../src/lib/saved-feed.ts'
 
-function entry(id: number, cover = String(id), extra = {}): FeedItem {
-  return { work: { id: `work-${id}`, defaultVersionId: `v-${id}`, state: 'active', cover, ...extra }, bookmark: null } as FeedItem
+function entry(id: number, extra = {}): FeedItem {
+  return {
+    work: {
+      id: `work-${id}`,
+      defaultVersionId: `v-${id}`,
+      state: 'active',
+      visibility: 'public',
+      owner: { id: `u-${id}` },
+      cover: String(id),
+      ...extra,
+    },
+    bookmark: null,
+  } as FeedItem
 }
+const lead = entry(1, { featured: true, showcase: { headline: 'A' }, kind: 'site', previewAvailable: true })
+const sample = entry(2, { featured: true, showcase: { headline: 'B', examples: [{ before: 'a', after: 'b' }] } })
+const more = entry(3, { showcase: { headline: 'C' }, kind: 'site', previewAvailable: true })
+const page = [sample, lead, entry(4), more, entry(5), entry(6)]
 
-test('the feature pair puts the interactive work first and never drops a card', () => {
-  const lead = entry(1,'landscape',{ featured:true, showcase:{ headline:'A' } })
-  const sample = entry(2,'notes',{ featured:true, showcase:{ headline:'B', examples:[{before:'notes',after:'sample'}] } })
-  const items = [sample,lead,entry(3,'x'),entry(4,'x'),entry(5,'y',{state:'archived'}),entry(6,'z',{defaultVersionId:null}),entry(7),entry(8),entry(9)]
-  const { highlights, shelf, remaining } = discoverySections(items)
-  assert.deepEqual(highlights, [lead,sample])
-  assert.deepEqual(shelf, [items[2],items[6],items[7],items[8]])
-  assert.deepEqual(remaining, items.slice(3,6))
-  assert.deepEqual(new Set([...highlights,...shelf,...remaining]), new Set(items))
+test('one interactive lead, a reachable sample, and a single grid without duplicate works', () => {
+  const { current, choices, cards } = discoverySections([...page, lead])
+  assert.equal(current, lead)
+  assert.deepEqual(choices, [lead.work, sample.work, more.work])
+  assert.deepEqual(
+    cards,
+    page.filter((item) => item !== lead),
+  )
 })
 
-test('small or repetitive catalogues keep the grid, including works without a default version', () => {
-  const items = Array.from({ length: 8 }, (_, i) => entry(i, 'shared'))
-  for (const group of [items, items.slice(0, 2), []]) {
-    assert.deepEqual(discoverySections(group), { highlights: [], shelf: [], remaining: group })
+test('switching the feature swaps only one grid slot, including across rapid repeated selections', () => {
+  const first = discoverySections(page)
+  for (let step = 0; step < 30; step++) {
+    const picked = first.choices[step % first.choices.length]
+    const { current, cards, choices } = discoverySections(page, [], picked.defaultVersionId!)
+    assert.deepEqual(choices, first.choices)
+    assert.equal(current?.work, picked)
+    assert.deepEqual(
+      cards,
+      first.cards.map((item) => (item.work.id === picked.id ? lead : item)),
+    )
+    assert.equal(new Set([current, ...cards]).size, page.length)
+  }
+  assert.equal(discoverySections(page, [], 'v-old').current, lead)
+})
+
+test('small or unfeatured collections stay accessible without an empty feature', () => {
+  for (const group of [
+    [],
+    [entry(1)],
+    [entry(9, { state: 'archived', showcase: { headline: 'X' } }), entry(3, { defaultVersionId: null })],
+  ]) {
+    assert.deepEqual(discoverySections(group), { current: undefined, choices: [], cards: group, personal: false })
+  }
+  const invalid = entry(42, { visibility: 'private', featured: true, showcase: { headline: 'hidden' } })
+  assert.deepEqual(discoverySections([...page, invalid]).choices, discoverySections(page).choices)
+})
+
+test('pagination cannot reorder the feature or bring a personal recommendation back twice', () => {
+  const earlier = [lead, ...Array.from({ length: 23 }, (_, i) => entry(i + 5))]
+  const picks = [lead, more, more, earlier[2]].map((item) => ({ work: item.work, reason: 'following' }))
+  for (const group of [earlier, [...earlier, more, sample]]) {
+    const { current, choices, cards, personal } = discoverySections(group, picks)
+    assert.equal(current, lead)
+    assert.deepEqual(choices, [lead.work])
+    assert.ok(personal)
+    assert.deepEqual(
+      cards.slice(0, 2).map((item) => item.work),
+      [more.work, earlier[2].work],
+    )
+    assert.equal(cards.length, new Set(cards.map((item) => item.work.id)).size)
+    assert.equal(cards[1].recommendation?.reason, 'following')
   }
 })
 
-test('sequential browsing respects the current list and skips inaccessible entries', () => {
-  const items = [entry(1),entry(2,'cover',{defaultVersionId:null}),entry(3),entry(4),entry(5)]
-  items[3].bookmark = { readable: false } as FeedItem['bookmark']
-  assert.deepEqual(neighboringWorks(items, 'work-3'), [items[0].work,items[4].work])
-  assert.deepEqual(neighboringWorks(items, 'work-1'), [undefined,items[2].work])
-  assert.equal(neighboringWorks(items, 'missing'), null)
+test('exploration-only, private and archived picks never switch a public feed to personal', () => {
+  const picks = [
+    { work: entry(20).work, reason: 'explore' },
+    { work: entry(21, { visibility: 'private' }).work, reason: 'following' },
+    { work: entry(22, { state: 'archived' }).work, reason: 'inspired' },
+  ]
+  assert.deepEqual(discoverySections(page, picks), discoverySections(page))
 })
 
-test('automatically illustrated works can share the shelf even when the template key is title', () => {
-  const items = Array.from({ length: 8 }, (_, i) => entry(i, 'title', { title: `Work ${i}` }))
-  assert.equal(discoverySections(items).shelf.length, 7)
+test('continuous browsing has fixed boundaries and skips unreadable or non-previewable items', () => {
+  const hidden = entry(5)
+  hidden.bookmark = { readable: false } as FeedItem['bookmark']
+  const items = [
+    lead,
+    hidden,
+    entry(6, { defaultVersionId: null }),
+    sample,
+    lead,
+    entry(8, { state: 'taken_down' }),
+    more,
+  ]
+  const list = sequenceWorks(items)
+  assert.deepEqual(list, [lead.work, sample.work, more.work])
+  assert.deepEqual(
+    sequenceWorks(items, (w) => w.kind === 'site'),
+    [lead.work, more.work],
+  )
+  assert.deepEqual(workPosition(list, sample.work.id), { index: 1, total: 3, previous: lead.work, next: more.work })
+  assert.equal(workPosition(list, lead.work.id)?.previous, undefined)
+  assert.equal(workPosition(list, more.work.id)?.next, undefined)
+  assert.equal(workPosition(list, 'missing'), null)
+  assert.equal(workPosition([lead.work], lead.work.id), null)
 })
 
-
-test('featured choices mix recent results with examples even when covers share a family', () => {
-  const sample = { showcase: { headline: 'A', examples: [{ before: 'input', after: 'result' }] } }
-  const shelf = [entry(1), entry(2), entry(3), entry(4), entry(5, 'city', sample)]
-  const remaining = [entry(6, 'notes', { ...sample, state: 'archived' }), entry(7, 'city', sample)]
-  assert.deepEqual(spotlightAlternatives(shelf, remaining).map(work => work.id), ['work-1', 'work-2', 'work-5', 'work-7'])
-  assert.deepEqual(spotlightAlternatives([], []), [])
-})
-
-test('personal works keep their ranking across pagination and stay out of the public grid', () => {
-  const lead = entry(1, 'ridge', { featured:true, showcase:{ headline:'A' }, visibility:'public' })
-  const first = entry(2,'x',{ visibility:'public' }), later = entry(3,'y',{ visibility:'public' })
-  const items = [lead,first,entry(4)]
-  const recommendations = [lead,later,first,first].map(item => ({ work:item.work, reason:'following' }))
-  for (const page of [items, [...items,later]]) {
-    const { highlights, shelf, remaining } = discoverySections(page, recommendations)
-    assert.deepEqual(highlights, [lead])
-    assert.deepEqual(shelf.map(item => item.work), [later.work, first.work])
-    assert.equal(shelf[1].recommendation?.reason, 'following')
-    assert.deepEqual(remaining, [items[2]])
-    assert.deepEqual(neighboringWorks([...highlights, ...shelf, ...remaining], later.work.id), [lead.work, first.work])
-  }
-  assert.deepEqual(discoverySections(items).remaining, [first,items[2]])
-})
-
-test('an exploration slot alone cannot replace the public shelf', () => {
-  const page = Array.from({ length: 9 }, (_, i) => entry(i))
-  const picks = [{ work:entry(20,'x',{ visibility:'public' }).work, reason:'explore' },
-    { work:entry(21,'y',{ visibility:'private' }).work, reason:'following' },
-    { work:entry(22,'z',{ visibility:'public', state:'archived' }).work, reason:'inspired' }]
-  assert.deepEqual(discoverySections(page,picks), discoverySections(page))
+test('same-cover works are spaced without losing cards or moving later pages ahead', () => {
+  const catalog = [lead, entry(2, { cover: 'book' }), entry(3, { cover: 'book' }), entry(4, { cover: 'sky' })]
+  assert.deepEqual(
+    discoverySections(catalog).cards.map((item) => item.work.id),
+    ['work-2', 'work-4', 'work-3'],
+  )
 })

@@ -1,6 +1,6 @@
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { ArrowUpRight, Bell, BellRing, CheckCheck, CircleCheck, GitFork, MailOpen, SlidersHorizontal, Sparkles } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ArrowUpRight, Bell, BellRing, CheckCheck, CircleCheck, GitFork, MailOpen, SlidersHorizontal, Sparkles, Share2 } from 'lucide-react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ActionStatus, ErrorBlock, LoadingBlock } from '@/components/async-state'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -16,6 +16,7 @@ import { useAction, useApiQuery } from '@/lib/use-api'
 import { LoginRequired } from './auth-dialog'
 import './notifications.css'
 
+const MomentCard=lazy(()=>import('./creation-moment'))
 const route = getRouteApi('/notifications')
 const pageSize = 30
 
@@ -33,7 +34,8 @@ function NotificationList({ unreadOnly }: { unreadOnly: boolean }) {
   const { updateCount } = useNotificationBadge()
   const action = useAction()
   const pages = useRef(1)
-  const query = useApiQuery(['notifications', unreadOnly], async signal => {
+  const [moment,setMoment]=useState<string|null>(null)
+  async function readPage(signal:AbortSignal) {
     const page = await api.myNotifications({ unreadOnly, limit: pageSize }, signal)
     // Revalidate the expanded portion too. Previously visible works can become private.
     for (let i = 1; i < pages.current && page.nextCursor; i++) {
@@ -42,7 +44,8 @@ function NotificationList({ unreadOnly }: { unreadOnly: boolean }) {
       page.nextCursor = next.nextCursor
     }
     return page
-  })
+  }
+  const query=useApiQuery(['notifications',unreadOnly],readPage)
   const page = query.data
   const count = page?.unreadCount
   useEffect(() => { if (count !== undefined) updateCount(count) }, [count, updateCount])
@@ -72,6 +75,9 @@ function NotificationList({ unreadOnly }: { unreadOnly: boolean }) {
   }
 
   return <div className="inbox-page">
+    <Dialog open={!!moment} onOpenChange={open=>{if(!open)setMoment(null)}}>
+      {moment && <Suspense fallback={<DialogContent><DialogTitle>{t('moment.share')}</DialogTitle><DialogDescription>{t('common.loading')}</DialogDescription></DialogContent>}><MomentCard id={moment} read={readPage}/></Suspense>}
+    </Dialog>
     <header className="inbox-heading">
       <h1>{t('notifications.title')}</h1>
       <Preferences />
@@ -88,7 +94,7 @@ function NotificationList({ unreadOnly }: { unreadOnly: boolean }) {
     <ActionStatus error={action.error} className="mt-3" />
     {query.error ? <ErrorBlock className="mt-4" error={query.error} title={t('notifications.failed')} onRetry={query.reload} /> : !page ? <LoadingBlock className="mt-4" label={t('notifications.loading')} /> : <>
       {page.items.length ? <ul>{page.items.map(item => <li key={item.id}>
-        <NotificationRow item={item} disabled={busy} onRead={() => { if (!item.readAt) void mark({ ids: [item.id] }) }} />
+        <NotificationRow item={item} onShare={()=>setMoment(item.id)} disabled={busy} onRead={() => { if (!item.readAt) void mark({ ids: [item.id] }) }} />
       </li>)}</ul> : <div className="grid justify-items-center gap-3 py-20 text-center">
         <CircleCheck className="size-8 text-muted-foreground" aria-hidden="true" />
         <h2 className="text-xl font-medium">{t(unreadOnly ? 'notifications.caughtUp' : 'notifications.emptyTitle')}</h2>
@@ -109,7 +115,7 @@ function WorkLink({ work, onRead, children, className }: { work: NotificationWor
     state={state => ({ ...state, yajiInbox: true })} onClick={onRead}>{children}</Link>
 }
 
-function NotificationRow({ item, disabled, onRead }: RowProps & { disabled: boolean }) {
+function NotificationRow({ item, disabled, onRead, onShare }: RowProps & { disabled: boolean; onShare:()=>void }) {
   const { t, language } = useI18n()
   const unread = item.readAt === null
   const result = item.community?.result
@@ -137,6 +143,7 @@ function NotificationRow({ item, disabled, onRead }: RowProps & { disabled: bool
             : <Link to="/users/$userId" params={{ userId: result.authorId }} onClick={onRead}>{result.author}</Link>}
           {source && <WorkLink work={source} onRead={onRead}>{t('notifications.source', { title: source.title })}</WorkLink>}
           {credited && source && <Link className="inbox-impact" to="/studio/impact" search={{ workId: source.workId }} onClick={onRead}>{t('impact.title')}<ArrowUpRight aria-hidden="true" /></Link>}
+          {source && (item.type==='first_reuse'||featured) && <button type="button" onClick={onShare} className="inbox-moment"><Share2 aria-hidden="true"/>{t('moment.share')}</button>}
         </div>
         {featured && item.community?.note && <blockquote className="mt-2 text-sm">“{item.community.note}”</blockquote>}
       </> : <SystemNotice item={item} onRead={onRead} />}

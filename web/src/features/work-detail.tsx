@@ -63,11 +63,11 @@ function WorkPage({ workId, requested, onVersion }: { workId: string; requested?
   const navigate = workRoute.useNavigate()
   // 只在详情页入口消费一次导航来源；Issue/预览/Studio 的 getWork 不带统计头。
   const [viewSource] = useState<string | undefined>(() => consumeViewReferrerSource())
-  const query = useApiQuery(['work', workId, requested, user?.id ?? 'guest'], async () => {
+  const query = useApiQuery(['work', workId, requested, user?.id ?? 'guest'], async signal => {
     if (requested !== undefined && requested.trim() === '') throw new ApiError(400, 'invalid_version_query', t('detail.invalidVersionQuery'))
-    return api.getWork(workId, requested || undefined, { trackView: true, referrerSource: viewSource })
+    return api.getWork(workId, requested || undefined, { trackView: true, referrerSource: viewSource, signal })
   })
-  const versionsQuery = useApiQuery(['work-versions', workId, user?.id ?? 'guest'], () => api.listWorkVersions(workId))
+  const versionsQuery = useApiQuery(['work-versions', workId, user?.id ?? 'guest'], signal => api.listWorkVersions(workId, signal))
   const view = query.data
   const selected = view ? selectFixedVersion(view, requested) : null
 

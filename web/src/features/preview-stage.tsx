@@ -1,5 +1,5 @@
-import { Link } from '@tanstack/react-router'
-import { ExternalLink, Maximize2, RefreshCw } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { Maximize2, RefreshCw } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { hasNativeViewer, type ExperienceProps } from '@/lib/experience'
@@ -9,7 +9,7 @@ import { Experience } from './experience'
 import { PdfControls, type PdfViewerController, type PdfViewerState } from './pdf-controls'
 import { PdfFrame, TicketFrame } from './preview-sample'
 
-type Props = ExperienceProps & { modal?: boolean }
+type Props = ExperienceProps & { modal?: boolean; tools?: HTMLElement | null }
 
 export function PreviewStage(props: Props) {
   return (
@@ -20,7 +20,7 @@ export function PreviewStage(props: Props) {
 }
 
 // Native previews stay ticket-backed. They are only mounted while visible.
-function MediaStage({ work, version, modal }: Props) {
+function MediaStage({ work, version, modal, tools }: Props) {
   const { t } = useI18n()
   const ref = useRef<HTMLDivElement>(null)
   const [reload, setReload] = useState(0)
@@ -49,51 +49,46 @@ function MediaStage({ work, version, modal }: Props) {
         )}
       </div>
     )
+  const controls = (
+    <>
+      <Button
+        type="button"
+        size="icon-xs"
+        variant="ghost"
+        aria-label={t('preview.modal.reload')}
+        onClick={() => setReload((v) => v + 1)}
+      >
+        <RefreshCw />
+      </Button>
+      {document.fullscreenEnabled && (
+        <Button
+          type="button"
+          size="icon-xs"
+          variant="ghost"
+          aria-label={t('preview.modal.fullscreen')}
+          onClick={() => {
+            if (document.fullscreenElement) void document.exitFullscreen()
+            else void ref.current?.requestFullscreen().catch(() => {})
+          }}
+        >
+          <Maximize2 />
+        </Button>
+      )}
+    </>
+  )
   return (
     <div ref={ref} className="relative size-full min-h-0 min-w-0 overflow-hidden bg-muted/40">
       <div key={reload} className="size-full">
         {content}
       </div>
-      <div className="absolute bottom-3 left-1/2 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-1 rounded-xl border border-background/15 bg-foreground/75 px-1.5 py-1 text-background shadow-lg backdrop-blur-md">
-        {!web && controller && state.pages > 0 && <PdfControls state={state} controller={controller} variant="dock" />}
-        <Button
-          type="button"
-          size="icon-xs"
-          variant="ghost"
-          aria-label={t('preview.modal.reload')}
-          onClick={() => setReload((v) => v + 1)}
-        >
-          <RefreshCw />
-        </Button>
-        {document.fullscreenEnabled && (
-          <Button
-            type="button"
-            size="icon-xs"
-            variant="ghost"
-            aria-label={t('preview.modal.fullscreen')}
-            onClick={() => {
-              if (document.fullscreenElement) void document.exitFullscreen()
-              else void ref.current?.requestFullscreen().catch(() => {})
-            }}
-          >
-            <Maximize2 />
-          </Button>
-        )}
-        {web && (
-          <Button asChild size="icon-xs" variant="ghost">
-            <Link
-              to="/preview/$workId"
-              params={{ workId: work.id }}
-              search={{ version: version.id }}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={t('preview.openNewWindow')}
-            >
-              <ExternalLink />
-            </Link>
-          </Button>
-        )}
-      </div>
+      {web ? (
+        tools && createPortal(controls, tools)
+      ) : (
+        <div className="absolute bottom-3 left-1/2 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-1 rounded-xl border border-background/15 bg-foreground/75 px-1.5 py-1 text-background shadow-lg backdrop-blur-md">
+          {controller && state.pages > 0 && <PdfControls state={state} controller={controller} variant="dock" />}
+          {controls}
+        </div>
+      )}
     </div>
   )
 }

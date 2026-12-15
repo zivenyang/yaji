@@ -13,7 +13,7 @@ export type FeedSnapshot = {
   recommendations?: Recommendation[]
   nextCursor: string | null
   scrollY: number
-  shelf?: { personal: boolean; left: number }
+  featuredVersion?: string
   savedAt: number
 }
 
@@ -41,10 +41,10 @@ export function writeFeedSnapshot(
   value: Pick<FeedSnapshot, 'items' | 'recommendations' | 'nextCursor' | 'scrollY'>,
   now = Date.now(),
 ): void {
-  const shelf = snapshots.get(key)?.shelf
+  const featuredVersion = snapshots.get(key)?.featuredVersion
   // Re-insert so the Map also works as a small LRU for filter states.
   snapshots.delete(key)
-  snapshots.set(key, { ...value, shelf, savedAt: now })
+  snapshots.set(key, { ...value, featuredVersion, savedAt: now })
   while (snapshots.size > maxSnapshots) {
     const oldest = snapshots.keys().next().value
     if (oldest === undefined) break
@@ -52,9 +52,9 @@ export function writeFeedSnapshot(
   }
 }
 
-export function rememberShelf(key: string, personal: boolean, left: number) {
+export function rememberFeature(key: string, version: string) {
   const snapshot = snapshots.get(key)
-  if (snapshot) snapshot.shelf = { personal, left }
+  if (snapshot) snapshot.featuredVersion = version
 }
 
 /** Keep the last reading position without rebuilding the whole snapshot. */

@@ -29,9 +29,8 @@ export function GalleryStrip() {
   const themes = query.data?.themes ?? []
   if (!themes.length && !query.error) return null
   return <section aria-label={t('gallery.themes')} className="theme-strip">
-    <h2>{t('gallery.themes')}</h2>
     {query.error ? <Button variant="ghost" size="sm" onClick={query.reload}>{t('common.retry')}</Button> : themes.map(theme =>
-      <Link key={theme.tag} to="/" search={{ tags: [workTagKey(theme.tag)], includeArchived: false }}>#{theme.tag}<span>{theme.count}</span></Link>)}
+      <Link key={theme.tag} title={`${theme.tag} · ${theme.count}`} to="/" search={{ tags: [workTagKey(theme.tag)], includeArchived: false }}>{theme.tag}</Link>)}
   </section>
 }
 
