@@ -12,6 +12,7 @@ import type { PreviewTarget } from '@/lib/preview-url'
 import { useAction, useApiQuery } from '@/lib/use-api'
 import { PreviewInfoRail } from './preview-info-rail'
 import { PreviewStage } from './preview-stage'
+import { experienceSearch } from '@/lib/experience'
 
 export function PreviewDialog({ target, onClose }: { target: PreviewTarget; onClose: () => void }) {
   const { user, openLogin } = useAuth()
@@ -22,7 +23,6 @@ export function PreviewDialog({ target, onClose }: { target: PreviewTarget; onCl
   const versionsQuery = useApiQuery(['preview-versions', target.workId, user?.id ?? 'guest'], () => api.listWorkVersions(target.workId))
   const [exampleIndex, setExampleIndex] = useState(0)
   const [selectedFile, setSelectedFile] = useState('')
-  const [reloadKey, setReloadKey] = useState(0)
   const [shareMessage, setShareMessage] = useState<string | null>(null)
   const action = useAction()
   const view = workQuery.data
@@ -87,8 +87,8 @@ export function PreviewDialog({ target, onClose }: { target: PreviewTarget; onCl
   async function share() {
     if (!work || !version) return
     const url = new URL(`/works/${encodeURIComponent(work.id)}`, window.location.origin)
-    url.searchParams.set('version', version.id)
-    if (exampleNumber && exampleNumber > 1) url.searchParams.set('example', String(exampleNumber))
+    const search = experienceSearch(version, selectedFile, exampleNumber)
+    for (const [key,value] of Object.entries(search)) url.searchParams.set(key,String(value))
     try {
       await navigator.clipboard.writeText(url.href)
       setShareMessage(t('preview.modal.shareCopied'))
@@ -100,13 +100,13 @@ export function PreviewDialog({ target, onClose }: { target: PreviewTarget; onCl
 
   const title = work?.title ?? t('preview.modal.aria')
   const stage = work && version
-    ? <PreviewStage work={work} version={version} exampleIndex={exampleIndex} onExample={setExampleIndex} selectedFile={selectedFile} reloadKey={reloadKey} onReload={() => setReloadKey(value => value + 1)} />
+    ? <PreviewStage work={work} version={version} exampleIndex={exampleIndex} onExample={setExampleIndex} selectedFile={selectedFile} modal onFile={setSelectedFile} />
     : null
 
   return <Dialog open onOpenChange={open => { if (!open) onClose() }}>
     <DialogContent
       showCloseButton
-      className="grid h-[min(860px,calc(100dvh-3.5rem))] w-[min(1320px,calc(100vw-3.5rem))] max-w-none grid-rows-[minmax(0,45dvh)_minmax(0,1fr)] gap-0 overflow-hidden rounded-xl p-0 sm:max-w-none lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-1 max-lg:top-0 max-lg:left-0 max-lg:h-dvh max-lg:w-screen max-lg:max-w-none max-lg:translate-x-0 max-lg:translate-y-0 max-lg:rounded-none max-lg:border-0"
+      className="grid h-[min(860px,calc(100dvh-3.5rem))] w-[min(1320px,calc(100vw-3.5rem))] max-w-none grid-rows-[minmax(0,57dvh)_minmax(0,1fr)] gap-0 overflow-hidden rounded-xl p-0 sm:max-w-none lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-1 max-lg:top-0 max-lg:left-0 max-lg:h-dvh max-lg:w-screen max-lg:max-w-none max-lg:translate-x-0 max-lg:translate-y-0 max-lg:rounded-none max-lg:border-0"
     >
       <DialogTitle className="sr-only">{title}</DialogTitle>
       <DialogDescription className="sr-only">{t('preview.modal.description')}</DialogDescription>

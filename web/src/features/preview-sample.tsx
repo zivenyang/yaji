@@ -1,26 +1,20 @@
-import { getRouteApi, Link } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import { ExternalLink, RefreshCw } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ErrorBlock, LoadingBlock } from '@/components/async-state'
-import { MarkdownView } from '@/components/markdown-view'
-import { CodeFilePreview } from './code-file-preview'
 import { NoResults } from '@/components/review-ui'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { api, ApiError } from '@/lib/api'
 import { localizeApiErrorMessage } from '@/lib/api-errors'
-import { selectFixedVersion } from '@/lib/api-mapping'
 import type { PreviewTicket, VersionView, WorkCard } from '@/lib/api-types'
 import type { PdfViewerController, PdfViewerState } from './pdf-controls'
 import { useAuth } from '@/lib/auth'
 import type { Language, Translate } from '@/lib/i18n'
 import { useI18n } from '@/lib/i18n-context'
-import { versionStatusText } from '@/lib/labels'
 import { useApiQuery } from '@/lib/use-api'
-import { isCodeFilePath } from '@/lib/code-highlight'
-import { canOpenImmersivePreview, pickFileEntry, readVersionFileText } from '@/lib/version-file'
+import { canOpenImmersivePreview } from '@/lib/version-file'
 
-const previewRoute = getRouteApi('/preview/$workId')
 
 type PreviewActionProps = { work: WorkCard; version: VersionView; className?: string }
 
@@ -73,11 +67,14 @@ function usePreviewTicket(work: WorkCard, version: Pick<VersionView, 'id'>) {
   return useApiQuery<PreviewTicket>(['preview-ticket', work.id, version.id, user?.id ?? 'guest'], () => api.previewTicket(work.id, version.id))
 }
 
-export function TicketFrame({ work, version }: { work: WorkCard; version: Pick<VersionView, 'id'> }) {
+export function TicketFrame({ work, version, immersive }: { work: WorkCard; version: Pick<VersionView, 'id'>; immersive?: boolean }) {
   const { t } = useI18n()
   const ticket = usePreviewTicket(work, version)
   if (ticket.loading) return <div className="grid size-full place-items-center p-4"><LoadingBlock label={t('preview.ticket.loading')} /></div>
-  if (ticket.error) return <div className="size-full overflow-auto p-4"><TicketFailure error={ticket.error} onRetry={ticket.reload} /></div>
+  if (ticket.error) return <div className="grid size-full place-content-center gap-3 overflow-auto p-4">
+    <TicketFailure error={ticket.error} onRetry={ticket.reload} />
+    {immersive && <Button asChild variant="ghost" size="sm" className="justify-self-start"><Link to="/works/$workId" params={{ workId: work.id }} search={{ version: version.id }}>{t('preview.immersive.workDetail')}</Link></Button>}
+  </div>
   if (!ticket.data) return null
   return <iframe
     title={t('preview.frameTitle', { title: work.title })}
@@ -231,71 +228,4 @@ export function PdfFrame({ work, version, onState, onController }: {
   return <div ref={containerRef} className="size-full overflow-auto bg-muted/30 p-4">
     <canvas ref={canvasRef} className="mx-auto block bg-white shadow-sm" aria-label={t('preview.pdf.canvasAria', { title: work.title })} />
   </div>
-}
-
-function FullScreenState({ children }: { children: ReactNode }) {
-  return <div className="grid h-dvh w-full place-items-center overflow-auto bg-background p-6">{children}</div>
-}
-
-function ImmersiveTicketFrame({ work, version }: { work: WorkCard; version: VersionView }) {
-  const { t } = useI18n()
-  const ticket = usePreviewTicket(work, version)
-  if (ticket.loading) return <FullScreenState><LoadingBlock label={t('preview.ticket.loading')} /></FullScreenState>
-  if (ticket.error) return <FullScreenState><div className="grid w-full max-w-md gap-3"><TicketFailure error={ticket.error} onRetry={ticket.reload} /><Button asChild variant="ghost" size="sm" className="justify-self-start"><Link to="/works/$workId" params={{ workId: work.id }} search={{ version: version.id }}>{t('preview.immersive.workDetail')}</Link></Button></div></FullScreenState>
-  if (!ticket.data) return null
-  return <iframe
-    title={t('preview.frameTitle', { title: work.title })}
-    className="fixed inset-0 size-full border-0 bg-background"
-    sandbox={ticket.data.mode === 'host' ? 'allow-scripts allow-same-origin' : 'allow-scripts'}
-    referrerPolicy="no-referrer"
-    src={ticket.data.url}
-  />
-}
-
-export function FileEntryPreview({ work, version, entryPath: selectedPath }: { work: WorkCard; version: VersionView; entryPath?: string }) {
-  const { t } = useI18n()
-  const entryPath = selectedPath || pickFileEntry(version)
-  const query = useApiQuery(['file-preview', work.id, version.id, entryPath], () => readVersionFileText(work, version, entryPath))
-  if (!entryPath) return <p className="p-4 text-sm text-muted-foreground">{t('preview.doc.noEntry')}</p>
-  if (query.loading) return <div className="grid size-full place-items-center p-4"><LoadingBlock label={t('preview.file.loading')} /></div>
-  if (query.error) return <div className="grid size-full place-items-center p-4"><ErrorBlock error={query.error} title={t('preview.file.failed')} onRetry={query.reload} /></div>
-  if (isCodeFilePath(entryPath)) return <div className="size-full overflow-auto p-4"><CodeFilePreview work={work} version={version} path={entryPath} /></div>
-  return <pre tabIndex={0} aria-label={t('preview.file.aria')} className="size-full overflow-auto bg-muted p-4 text-sm whitespace-pre-wrap wrap-anywhere"><code>{query.data || t('files.emptyFile')}</code></pre>
-}
-
-export function DocumentPreview({ work, version, entryPath }: { work: WorkCard; version: VersionView; entryPath: string }) {
-  const { t } = useI18n()
-  const query = useApiQuery(['document-preview', work.id, version.id, entryPath], () => readVersionFileText(work, version, entryPath))
-  if (!entryPath) return <p className="text-sm text-muted-foreground">{t('preview.doc.noEntry')}</p>
-  if (query.loading) return <LoadingBlock label={t('preview.doc.loading')} />
-  if (query.error) return <ErrorBlock error={query.error} title={t('preview.doc.failed')} onRetry={query.reload} />
-  const text = query.data ?? ''
-  if (!text) return <p className="text-sm text-muted-foreground">{t('preview.doc.empty')}</p>
-  return <article aria-label={t('preview.doc.aria')} className="min-w-0"><MarkdownView text={text} /></article>
-}
-
-export function ImmersivePreviewRoute() {
-  const { workId } = previewRoute.useParams()
-  const { version: requested } = previewRoute.useSearch()
-  const { user, openLogin } = useAuth()
-  const { t } = useI18n()
-  const query = useApiQuery(['preview-work', workId, requested, user?.id ?? 'guest'], async () => {
-    if (requested !== undefined && requested.trim() === '') throw new ApiError(400, 'invalid_version_query', t('preview.immersive.invalidQuery'))
-    return api.getWork(workId, requested || undefined)
-  })
-  const view = query.data
-  const selected = view ? selectFixedVersion(view, requested) : null
-
-  let content: ReactNode
-  if (query.loading) content = <FullScreenState><LoadingBlock label={t('preview.immersive.loading')} /></FullScreenState>
-  else if (query.error) {
-    if (query.error.code === 'version_not_found' || query.error.code === 'invalid_version_query') content = <FullScreenState><div className="w-full max-w-md"><NoResults title={t('preview.immersive.versionMissing.title')} detail={t('preview.immersive.versionMissing.detail')} /></div></FullScreenState>
-    else content = <FullScreenState><div className="grid w-full max-w-md gap-3"><ErrorBlock error={query.error} title={t('preview.immersive.failed')} onRetry={query.reload} />{query.error.status === 401 ? <Button type="button" className="justify-self-start" onClick={openLogin}>{t('common.login')}</Button> : null}<Button asChild variant="ghost" size="sm" className="justify-self-start"><Link to="/">{t('preview.immersive.back')}</Link></Button></div></FullScreenState>
-  } else if (!view) content = <FullScreenState><LoadingBlock label={t('preview.immersive.loading')} /></FullScreenState>
-  else if (!selected?.version) content = <FullScreenState><div className="grid w-full max-w-md gap-3"><NoResults title={requested ? t('preview.immersive.versionMissing.title') : t('preview.immersive.noRecommended.title')} detail={t('preview.immersive.noVersionDetail')} /><Button asChild variant="ghost" size="sm" className="justify-self-start"><Link to="/works/$workId" params={{ workId: view.work.id }}>{t('preview.immersive.workDetail')}</Link></Button></div></FullScreenState>
-  else if (selected.version.status !== 'published') content = <FullScreenState><div className="grid w-full max-w-md gap-3"><NoResults title={t('preview.immersive.unpublished.title')} detail={t('preview.immersive.unpublished.detail', { status: versionStatusText(t, selected.version.status) })} /><Button asChild variant="ghost" size="sm" className="justify-self-start"><Link to="/works/$workId" params={{ workId: view.work.id }} search={{ version: selected.version.id }}>{t('preview.immersive.workDetail')}</Link></Button></div></FullScreenState>
-  else if (!selected.version.preview || selected.version.preview.kind !== 'web' || !selected.version.preview.entryPath) content = <FullScreenState><div className="grid w-full max-w-md gap-3"><NoResults title={t('preview.immersive.noEntry.title')} detail={t('preview.immersive.noEntry.detail')} /><Button asChild variant="ghost" size="sm" className="justify-self-start"><Link to="/works/$workId" params={{ workId: view.work.id }} search={{ version: selected.version.id }}>{t('preview.immersive.workDetail')}</Link></Button></div></FullScreenState>
-  else content = <ImmersiveTicketFrame work={view.work} version={selected.version} />
-
-  return <div className="h-dvh w-full overflow-hidden bg-background">{content}</div>
 }

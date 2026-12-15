@@ -1,11 +1,5 @@
-// 版本文件读取与预览入口选择（真实 API 对齐）。
-//
-// 真实 seed 实例里：
-// - VersionPreview.kind=document/file 时 entryPath 可能为 null；
-// - GET /api/works/{id}/versions/{id}/file 目前返回 404（后端待修）；
-// - GET /api/registry/packages/{owner}/{slug}/{version}/files/{path} 对公开已发布版本可用。
-// 因此公开已发布版本优先走契约内的 Registry 只读文件路由，其余仍走 works 文件
-// 路由；不伪造内容，失败就展示现有错误状态。
+// Prefer the authorized embedded text. For public files without embedded
+// content, try the pinned registry route before the version's file handler.
 import { api, isApiError } from './api.ts'
 import type { VersionView, WorkCard } from './api-types.ts'
 
@@ -44,7 +38,6 @@ export function isPublicPublished(work: WorkCard, version: VersionView): boolean
   return work.visibility === 'public' && version.status === 'published'
 }
 
-/** 读取版本内文本：公开已发布优先 Registry，404 时回退 works 路由。 */
 /** 详情响应里已授权的只读正文：不再触发文件/下载请求。 */
 export function embeddedFileText(version: Pick<VersionView, 'files'>, path: string): string | undefined {
   return version.files.find(file => file.path === path)?.text

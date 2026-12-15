@@ -51,7 +51,7 @@ const issueDetailRoute = createRoute({
   component: lazyRouteComponent(() => import('@/features/issues'), 'IssueDetailRoute'),
 })
 const notificationsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/notifications', validateSearch: (raw): { unread?: boolean } => raw.unread === true ? { unread: true } : {}, component: lazyRouteComponent(() => import('@/features/notifications'), 'NotificationsPage') })
-const previewRoute = createRoute({ getParentRoute: () => rootRoute, path: '/preview/$workId', validateSearch: validateVersionSearch, component: lazyRouteComponent(() => import('@/features/preview-sample'), 'ImmersivePreviewRoute') })
+const previewRoute = createRoute({ getParentRoute: () => rootRoute, path: '/preview/$workId', validateSearch: validateVersionSearch, component: lazyRouteComponent(() => import('@/features/immersive-preview'), 'ImmersivePreviewRoute') })
 const userRoute = createRoute({ getParentRoute: () => rootRoute, path: '/users/$userId', validateSearch: (raw): { section?: 'inspired' | 'favorites' | 'milestones' } => raw.section === 'inspired' || raw.section === 'favorites' || raw.section === 'milestones' ? { section: raw.section } : {}, component: lazyRouteComponent(() => import('@/features/user-space'), 'UserSpaceRoute') })
 const myWorksRoute = createRoute({ getParentRoute: () => rootRoute, path: '/studio', component: lazyRouteComponent(() => import('@/features/my-works'), 'MyWorksPage') })
 // P3：账号级/作品级统计看板。range 只接受 7d/30d/90d，其他值从 URL 中丢弃。

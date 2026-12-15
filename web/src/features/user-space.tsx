@@ -262,9 +262,6 @@ function PortfolioWorks({ person, works }: { person: UserProfile; works: ReturnT
   const { t } = useI18n()
   const pick = person.pick
   const preview = usePreviewDialog()
-  const card = works.items.find((item) => item.work.id === pick?.workId)?.work
-  const previewable =
-    card && card.defaultVersionId === pick?.versionId && (card.previewAvailable || !!card.showcase?.examples?.length)
   const items = works.items.filter((item) => item.work.id !== pick?.workId)
   if (works.loading && !works.items.length) return <UserWorksSkeleton />
   if (works.error && !works.items.length)
@@ -286,7 +283,7 @@ function PortfolioWorks({ person, works }: { person: UserProfile; works: ReturnT
                 <ArrowUpRight aria-hidden="true" />
               </strong>
             </FixedLink>
-            {previewable && preview && (
+            {preview && (
               <Button
                 size="sm"
                 className="ex-try rounded-full"

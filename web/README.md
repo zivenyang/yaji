@@ -6,6 +6,8 @@ React 19 + TypeScript + Vite、TanStack Router、shadcn/ui（Radix / neutral）�
 
 **设计接入：** 从[品牌定版](../docs/brand/README.md)取正式资产，从 [UI 设计基础](../docs/brand/ui-foundation.md)取使用规则。`public/brand/tokens.css` 是品牌色和字体栈，`src/index.css` 是产品语义色与现有主题；后续开发不从历史原型取色值或重画 Logo。
 
+快速预览与作品详情共用 `src/features/preview-stage.tsx`。`experience.tsx` 提供样例、读本和表格，网页与 PDF 仍走独立预览票据。`src/lib/experience.ts` 负责选择入口、解析表格、提取色值和定位分享内容。展示规则和演示路径见[七类作品的浏览体验](../docs/architecture/creation.md#七类作品的浏览体验)。
+
 ## 开发与验证
 
 ```sh

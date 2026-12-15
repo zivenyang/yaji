@@ -1,6 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { previewTargetFromSearch, withPreviewSearch, withoutPreviewSearch, type PreviewTarget } from '@/lib/preview-url'
-import { PreviewDialog } from './preview-dialog'
+import { LoadingBlock } from '@/components/async-state'
+
+const PreviewDialog = lazy(() => import('./preview-dialog').then(module => ({ default: module.PreviewDialog })))
 
 type PreviewContextValue = { openPreview: (workId: string, versionId?: string) => void }
 const PreviewContext = createContext<PreviewContextValue | null>(null)
@@ -45,7 +47,9 @@ export function PreviewDialogProvider({ children }: { children: ReactNode }) {
   }, [restoreFocus])
   return <PreviewContext.Provider value={{ openPreview }}>
     {children}
-    {target ? <PreviewDialog key={`${target.workId}:${target.versionId ?? ''}`} target={target} onClose={close} /> : null}
+    {target && <Suspense fallback={<LoadingBlock className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 bg-card" />}>
+      <PreviewDialog key={`${target.workId}:${target.versionId ?? ''}`} target={target} onClose={close} />
+    </Suspense>}
   </PreviewContext.Provider>
 }
 

@@ -2,7 +2,6 @@ import { WorkSequence } from './work-sequence'
 import { WorkAuthor, WorkDiscussion } from './work-social'
 import { ShareCard } from './share-card'
 import { CreationPanel } from './creation'
-import { Example } from './showcase'
 import { RelatedWorks } from './related-works'
 import { getRouteApi, Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { ChevronDown, Bookmark, Copy, Ellipsis, Flag, GitFork, Heart, Maximize2, Share2, Terminal } from 'lucide-react'
@@ -40,7 +39,8 @@ import { canOpenImmersivePreview, mainDocumentPath } from '@/lib/version-file'
 import { cn } from '@/lib/utils'
 import { WorkCover } from '@/components/work-cover'
 import { ImmersivePreviewAction } from './preview-sample'
-import { WorkPreview } from './work-preview'
+import { PreviewStage } from './preview-stage'
+import { experienceSearch } from '@/lib/experience'
 import { VersionEvidence } from './version-evidence'
 import { PackageDownloadButton, WorkFiles } from './work-files'
 import { ReportDialog } from './report-dialog'
@@ -321,14 +321,15 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
   const forkVisible = work.visibility === 'public' && work.allowFork && version.status === 'published' && (!user || work.capabilities.canFork)
   const promptFile = promptFileForVersion(version)
   const handoff = handoffKind(work) !== null
-  const { example: selectedExample, version: currentVersion } = workRoute.useSearch()
+  const { example: selectedExample, version: currentVersion, part } = workRoute.useSearch()
+  const [selectedFile, setSelectedFile] = useState(() => currentVersion === version.id && part ? version.files[part - 1]?.path ?? '' : '')
   const changeExample = workRoute.useNavigate()
   const example = version.showcase?.examples?.length ? version.showcase : null
   const exampleIndex = selectedExample && example?.examples?.[selectedExample - 1] ? selectedExample - 1 : 0
   function setExampleIndex(index: number) {
     void changeExample({ search: { version: currentVersion, example: index ? index + 1 : undefined }, replace: true, state: prev => prev, resetScroll: false })
   }
-  const link = router.buildLocation({ to: '/works/$workId', params: { workId: work.id }, search: { version: version.id, example: exampleIndex ? exampleIndex + 1 : undefined } }).href
+  const link = router.buildLocation({ to: '/works/$workId', params: { workId: work.id }, search: experienceSearch(version, selectedFile, exampleIndex + 1) }).href
   const fixedLink = new URL(link, window.location.origin).href
   const primary = handoff ? handoffActionLabel(t, work) : promptFile ? t('detail.action.copyPrompt') : undefined
   const PrimaryIcon = handoff ? Terminal : Copy
@@ -411,7 +412,6 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
 
   const primaryLabel = primary && version.prerelease ? t('detail.installPrerelease', { version: version.semver }) : primary
   const stage = useRef<HTMLElement>(null)
-  const [showOriginal, setShowOriginal] = useState(false)
   const web = version.preview?.kind === 'web' && canOpenImmersivePreview(version)
   const selectable = versions.filter(item => item.status === 'published')
   const canReport = shouldOfferReport(work)
@@ -426,9 +426,7 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
       <div aria-hidden="true" className="work-halo"><WorkCover work={work} eager /></div>
       <div className="stage-area">
         <section ref={stage} id="work-preview" tabIndex={-1} aria-label={t('detail.preview.title')} className={cn('work-stage', web && 'web-stage')}>
-          {example && !showOriginal ? <Example sample={example} index={exampleIndex} onSelect={setExampleIndex} />
-            : bundle ? <div className="grid gap-4 p-5"><h2 className="text-lg font-semibold">{t('detail.files.title')}</h2><p className="text-sm text-muted-foreground">{t('detail.bundle.note')}</p><WorkFiles work={work} version={version} download /></div>
-            : <WorkPreview work={work} version={version} />}
+          <PreviewStage work={work} version={version} selectedFile={selectedFile} onFile={setSelectedFile} exampleIndex={exampleIndex} onExample={setExampleIndex} />
         </section>
         <div className="stage-footer">
           <div className="min-w-0">
@@ -469,8 +467,7 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
           {work.summary && <p className="text-sm leading-6 text-muted-foreground wrap-anywhere">{work.summary}</p>}
           {meta}
         </div>
-        <CreationPanel key={version.id} work={work} version={version} exampleNumber={example && !showOriginal ? exampleIndex + 1 : undefined} />
-        {example && <Button variant="outline" className="rounded-full" onClick={() => setShowOriginal(!showOriginal)}>{t(showOriginal ? 'creation.result' : 'creation.files')}</Button>}
+        <CreationPanel key={version.id} work={work} version={version} exampleNumber={example && !selectedFile ? exampleIndex + 1 : undefined} />
         {showsIssuesEntry(work) && <WorkDiscussion work={work} />}
         <button className="info-link" type="button" onClick={() => setInfoOpen(true)}>{t('exhibit.technical')}<ChevronDown aria-hidden="true" className="size-4 -rotate-90" /></button>
         <div className="flex min-w-0 flex-wrap gap-2">
@@ -485,7 +482,7 @@ function PublishedWork({ work, version, versions, meta, onWorkUpdate, onVersionS
         <DialogHeader><DialogTitle>{t('exhibit.technical')}</DialogTitle><DialogDescription className="wrap-anywhere">{work.packageName || work.title} · {version.semver} · {workTypeLabel(t,work.kind,work.docSubtype)}</DialogDescription></DialogHeader>
         {statsText && <p className="text-xs text-muted-foreground" title={installsText ? t('analytics.installsDownloadedHint') : undefined}>{statsText}</p>}
         {hasPrereleaseAhead(work) && work.latestVersion && <Note title={t('common.prerelease')}>{t('detail.prereleaseNotice', { latest: work.latestVersion.semver, stable: versions.find(item => item.id === work.defaultVersionId)?.semver ?? version.semver })}</Note>}
-        {!bundle && !collection && <section id="work-files" className="grid min-w-0 gap-3"><h2 className="font-semibold">{t('detail.files.title')}</h2><WorkFiles work={work} version={version} download={work.kind === 'doc'} /></section>}
+        {!collection && <section id="work-files" className="grid min-w-0 gap-3"><h2 className="font-semibold">{t('detail.files.title')}</h2><WorkFiles work={work} version={version} download={work.kind === 'doc'} /></section>}
         {collection && <CollectionCard work={work} version={version} />}
       <LicenseAndCopyright version={version} />
       <section id="work-requirements" tabIndex={-1} aria-labelledby="work-requirements-title" className={sectionLayout}>

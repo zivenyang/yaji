@@ -1,3 +1,4 @@
+import { canPreviewCard } from '@/lib/experience'
 import { FeedSequence, useFeedLinkState } from './work-sequence'
 import { discoverySections, spotlightAlternatives } from '@/lib/discovery'
 import { GalleryStrip } from './gallery'
@@ -639,7 +640,7 @@ export function FeedCard({ item, eager, onOpen, fromExhibition }: { fromExhibiti
   const preview = usePreviewDialog()
   const { work, bookmark } = item
   const linkState = useFeedLinkState()
-  const canPreview = !!preview && (work.previewAvailable || !!work.showcase?.examples?.length) && !!work.defaultVersionId && !(bookmark && !bookmark.readable)
+  const canPreview = !!preview && canPreviewCard(work) && !(bookmark && !bookmark.readable)
   // showInstallCount=false 时公开面不显示安装量；owner/admin 仍看到真实值（不显示 0）。
   const installsVisible = canViewWorkInstalls(work, user)
   const versionSearch = item.recommendation ? { version: work.defaultVersionId ?? undefined } : feedCardVersionSearch()

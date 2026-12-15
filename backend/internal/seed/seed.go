@@ -118,10 +118,13 @@ func Run(ctx context.Context, cfg *config.Config, store *db.Store, blob storage.
 		users[spec.username] = *u
 	}
 	now := time.Now().UTC()
-	if err := blob.Put(ctx, "covers/"+sha256Hex(postcardCover), postcardCover, "image/jpeg"); err != nil {
-		return nil, fmt.Errorf("保存山景样例封面: %w", err)
+	for _, cover := range [][]byte{postcardCover, botanicalCover, inksCover, soundCover, journalCover, labelCover, letterCover} {
+		if err := blob.Put(ctx, "covers/"+sha256Hex(cover), cover, "image/jpeg"); err != nil {
+			return nil, fmt.Errorf("保存样例封面: %w", err)
+		}
 	}
 	works := append(sampleWorks(users, now), impactWorks(users, now)...)
+	works = append(works, fieldNotes(users, now)...)
 	created := map[string]bool{}
 	for _, sw := range works {
 		createdWork, createdVersions, skipped, err := ensureWork(ctx, store, blob, sw, now)

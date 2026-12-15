@@ -135,11 +135,14 @@ export function validateVersionSearch(search:Record<string,unknown>): {version?:
   return {version:value===undefined?undefined:typeof value==='string'&&value.length<=80?value:''}
 }
 
-/** A shared comparison is identified by its one-based position on a version. */
-export function validateWorkSearch(search: Record<string, unknown>): { version?: string; example?: number } {
+/** Share one example or one file by its one-based index. File positions require a pinned version. */
+export function validateWorkSearch(search: Record<string, unknown>): { version?: string; example?: number; part?: number } {
   const value = search.example
   const example = typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 4 ? value : undefined
-  return { ...validateVersionSearch(search), example }
+  const fixed = validateVersionSearch(search)
+  const part = search.part
+  if (fixed.version && !example && typeof part === 'number' && Number.isSafeInteger(part) && part > 0) return { ...fixed, part }
+  return { ...fixed, example }
 }
 
 export function findWorkVersion(work:Work,requested?:string) {
