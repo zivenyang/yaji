@@ -81,7 +81,7 @@ export function Spotlight({ works, alternatives, onOpen }: Open & { works: WorkC
   const second = work.showcase?.examples?.length ? work : companion
   const index = page && page.version === second?.defaultVersionId ? page.index : 0
   return <section aria-label={t('creation.spotlight')} className={`spotlight${second ? ' has-sample' : ''}`}>
-    <FeaturedWork key={work.defaultVersionId} work={work} onOpen={onOpen} choices={[lead, ...alternatives]} index={work === second ? index : 0} select={id => { if (id !== work.id) { setSelected(id); setPage(null) } }} />
-    {second && <SampleCard key={second.defaultVersionId} work={second} onOpen={onOpen} index={index} onSelect={index => setPage({ version: second.defaultVersionId!, index })} />}
+    <FeaturedWork key={`featured:${work.defaultVersionId}`} work={work} onOpen={onOpen} choices={[lead, ...alternatives]} index={work === second ? index : 0} select={id => { if (id !== work.id) { setSelected(id); setPage(null) } }} />
+    {second && <SampleCard key={`sample:${second.defaultVersionId}`} work={second} onOpen={onOpen} index={index} onSelect={index => setPage({ version: second.defaultVersionId!, index })} />}
   </section>
 }
