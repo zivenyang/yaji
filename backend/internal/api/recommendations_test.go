@@ -38,3 +38,26 @@ func TestDiscoveryRanking(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestAuthorDiscoveryNeedsTwoDistinctWorks(t *testing.T) {
+	first := catalogRow{WorkVersion: model.WorkVersion{ID: "one", WorkID: "w1"}, Owner: "writer"}
+	second := first
+	second.ID = "two"
+	other := first
+	other.ID = "three"
+	other.WorkID = "w3"
+	rows := []catalogRow{other}
+	if picks := rankGallery(rows, []catalogRow{first, second}, nil, "seed"); len(picks) != 0 {
+		t.Fatal(picks)
+	}
+	second.WorkID = "w2"
+	for _, follow := range []bool{false, true} {
+		want := "creator"
+		if follow {
+			want = "following"
+		}
+		if picks := rankGallery(rows, []catalogRow{first, second}, map[string]bool{"writer": follow}, "seed"); len(picks) != 1 || picks[0].Reason != want {
+			t.Fatal(picks)
+		}
+	}
+}

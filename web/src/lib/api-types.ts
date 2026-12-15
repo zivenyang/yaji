@@ -32,6 +32,8 @@ export type GalleryEntry = { kind: WorkKind | null; workId: string; versionId: s
 export type Recommendation = { work: WorkCard; reason: string; sourceTitle?: string }
 export type Gallery = { items?: GalleryEntry[]; themes?: { tag: string; count: number }[] }
 export type UserProfile = User & {
+  avatar?: string
+  artRevision?: number
   pick?: GalleryEntry | null
   followers: number
   following: number
@@ -705,7 +707,7 @@ export type ModerateIssueInput = { action: 'hide' | 'unhide'; reason: string }
 
 // ---- notifications（P2 契约 §2.3） -----------------------------------------
 
-export const communityTypes = ['first_reuse', 'followed_release', 'related_release'] as const
+export const communityTypes = ['first_reuse', 'followed_release', 'related_release', 'creator_featured'] as const
 export type CommunityType = typeof communityTypes[number]
 export type NotificationWork = GalleryEntry & { authorId: string; semver: string }
 export type NotificationType =
@@ -741,7 +743,7 @@ export type Notification = {
   issueNumber: number | null
   actorDisplayName: string | null
   payload: NotificationPayload
-  community?: { result: NotificationWork; source?: NotificationWork }
+  community?: { result: NotificationWork; source?: NotificationWork; note?: string }
   readAt: string | null
   createdAt: string | null
 }

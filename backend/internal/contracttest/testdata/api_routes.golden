@@ -30,6 +30,7 @@ GET /api/me/analytics
 GET /api/me/analytics/export.csv
 GET /api/me/appeals
 GET /api/me/bookmarks
+GET /api/me/curations/{versionId}
 GET /api/me/following
 GET /api/me/identities
 GET /api/me/impact
@@ -52,6 +53,8 @@ GET /api/registry/packages/{owner}/{slug}/{version}/files/{path...}
 GET /api/transfers/downloads/{token}
 GET /api/transfers/uploads/{uploadId}
 GET /api/users/{userId}
+GET /api/users/{userId}/art/{slot}
+GET /api/users/{userId}/exhibition
 GET /api/users/{userId}/works
 GET /api/works
 GET /api/works/{workId}
@@ -70,6 +73,7 @@ GET /api/works/{workId}/versions/{versionId}/recipe
 GET /api/works/{workId}/versions/{versionId}/showcase
 GET /healthz
 PATCH /api/issues/{issueId}/comments/{commentId}
+PATCH /api/me/exhibition
 PATCH /api/works/{workId}
 PATCH /api/works/{workId}/cover
 PATCH /api/works/{workId}/issues/{number}
@@ -118,6 +122,7 @@ POST /api/works/{workId}/versions/{versionId}/preview-ticket
 POST /api/works/{workId}/versions/{versionId}/publish
 POST /api/works/{workId}/versions/{versionId}/reissue
 POST /api/works/{workId}/versions/{versionId}/withdraw
+PUT /api/me/curations/{versionId}
 PUT /api/me/notifications/preferences
 PUT /api/transfers/ingress/{uploadId}
 PUT /api/transfers/ingress/{uploadId}/parts/{partNo}

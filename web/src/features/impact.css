@@ -101,3 +101,4 @@
   .impact-result {font-size:1rem}
   .impact-narrow {grid-column:2;justify-self:start; padding:0; background:none; color:var(--focus-color); font-size:.75rem}
 }
+@media (max-width:42rem) { .impact-event>div:last-child { grid-column:2 } }

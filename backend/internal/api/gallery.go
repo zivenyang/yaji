@@ -160,6 +160,35 @@ func (s *Server) handleGalleryAction(w http.ResponseWriter, r *http.Request) {
 }
 func galleryTools() []mcp.Tool {
 	return []mcp.Tool{
+		{
+			Name: "yaji_get_exhibition", Scope: auth.ScopeRead, ReadOnly: true,
+			Description: "查看创作者公开作品展、收录与关联作者。省略 userId 时读取本人展示和已达成里程碑。",
+			InputSchema: objSchema(map[string]any{"userId": strSchema("创作者 ID")}),
+		},
+		{
+			Name: "yaji_edit_exhibition", Scope: auth.ScopeSocial, Idempotent: true,
+			Description: "仅在本人确认后修改个人简介、展示样式或公开里程碑。未传字段保持原值。",
+			InputSchema: objSchema(map[string]any{
+				"confirmed":       map[string]any{"type": "boolean"},
+				"bio":             map[string]any{"type": "string", "maxLength": 120},
+				"avatar":          map[string]any{"type": "string", "enum": []string{"jade", "apricot", "indigo", "rose"}},
+				"banner":          map[string]any{"type": "string", "enum": []string{"pine", "dusk", "tide", "night"}},
+				"displayed":       map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "公开里程碑 ID，来自 yaji_get_exhibition"},
+				"idempotency_key": idemProp(),
+			}, "confirmed"),
+		},
+		{
+			Name: "yaji_set_curation", Scope: auth.ScopeSocial, Idempotent: true,
+			Description: "本人确认后公开收录他人作品，或 enabled=false 移除。原作者认可需指定被引用的本人 sourceVersionId。",
+			InputSchema: objSchema(map[string]any{
+				"confirmed":       map[string]any{"type": "boolean"},
+				"enabled":         map[string]any{"type": "boolean"},
+				"versionId":       strSchema("新作固定版"),
+				"sourceVersionId": strSchema("被引用的本人原作固定版"),
+				"note":            map[string]any{"type": "string", "maxLength": 120},
+				"idempotency_key": idemProp(),
+			}, "confirmed", "enabled", "versionId"),
+		},
 		{Name: "yaji_get_gallery", Scope: auth.ScopeRead, ReadOnly: true, Description: "读取主题雅集。指定 versionId 看相关作品，或用 personal=true 按关注、赞藏、感谢与公开引用推荐，含探索作品。", InputSchema: objSchema(map[string]any{"personal": map[string]any{"type": "boolean"}, "versionId": strSchema("公开固定版本，与 personal=true 互斥")})},
 		{Name: "yaji_set_gallery_action", Scope: auth.ScopeSocial, Idempotent: true, Description: "按本人明确意愿感谢他人作品（thanks），或选择自己的公开代表作（pick）。enabled=false 撤销。", InputSchema: objSchema(map[string]any{"action": map[string]any{"type": "string", "enum": []string{"thanks", "pick"}}, "workId": strSchema("作品 ID"), "versionId": strSchema("固定版本 ID"), "enabled": map[string]any{"type": "boolean"}, "idempotency_key": idemProp()}, "workId", "versionId", "action", "enabled")},
 	}

@@ -115,7 +115,8 @@ function NotificationRow({ item, disabled, onRead }: RowProps & { disabled: bool
   const result = item.community?.result
   const source = item.community?.source
   const first = item.type === 'first_reuse'
-  const Icon = first ? Sparkles : source ? GitFork : result ? BellRing : Bell
+  const featured = item.type === 'creator_featured' && source
+  const Icon = first || featured ? Sparkles : source ? GitFork : result ? BellRing : Bell
   return <article className="inbox-item" data-unread={unread}>
     {result && <WorkLink className="inbox-cover" work={result} onRead={onRead}>
       <WorkCover className="size-full" work={{ ...result, id: result.workId }} />
@@ -132,10 +133,12 @@ function NotificationRow({ item, disabled, onRead }: RowProps & { disabled: bool
       {result ? <>
         <h2><WorkLink work={result} onRead={onRead}>{result.title}</WorkLink></h2>
         <div className="inbox-info">
-          <Link to="/users/$userId" params={{ userId: result.authorId }} onClick={onRead}>{result.author}</Link>
+          {featured ? <Link to="/users/$userId" params={{ userId: source.authorId }} search={{ section: 'inspired' }} onClick={onRead}>{t('exhibit.curatedBy', { name: source.author })}</Link>
+            : <Link to="/users/$userId" params={{ userId: result.authorId }} onClick={onRead}>{result.author}</Link>}
           {source && <WorkLink work={source} onRead={onRead}>{t('notifications.source', { title: source.title })}</WorkLink>}
           {first && source && <Link className="inbox-impact" to="/studio/impact" search={{ workId: source.workId }} onClick={onRead}>{t('impact.title')}<ArrowUpRight aria-hidden="true" /></Link>}
         </div>
+        {featured && item.community?.note && <blockquote className="mt-2 text-sm">“{item.community.note}”</blockquote>}
       </> : <SystemNotice item={item} onRead={onRead} />}
     </div>
     {unread && <Button className="inbox-read" size="icon-sm" variant="ghost" aria-label={t('notifications.markRead')} title={t('notifications.markRead')} disabled={disabled} onClick={onRead}><MailOpen aria-hidden="true" /></Button>}

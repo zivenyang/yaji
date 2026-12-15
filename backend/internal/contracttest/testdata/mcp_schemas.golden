@@ -21,6 +21,7 @@ yaji_delete_version scope=yaji:publish readonly=false desc=c78d86dbbcf6755f sche
 yaji_delete_work scope=yaji:publish readonly=false desc=8fe7b874cdd53814 schema=29d0a5563f0fbd10
 yaji_deny_action scope=yaji:admin readonly=false desc=a3b82c84b8202c5e schema=86a5b877150bbd27
 yaji_disable_member scope=yaji:admin readonly=false desc=2aa37def2b4dd7c2 schema=8b167b3ee77eb6bf
+yaji_edit_exhibition scope=yaji:social readonly=false desc=d599e81eb90dd191 schema=f31b1b99b4856768
 yaji_enable_member scope=yaji:admin readonly=false desc=b9b7f100858610c4 schema=8b167b3ee77eb6bf
 yaji_feature_work scope=yaji:admin readonly=false desc=6366d077bf1264aa schema=f6b06bf411d7d4d8
 yaji_fork_version scope=yaji:social readonly=false desc=5ded191f4e5b7723 schema=7276e0ccb91bd2c1
@@ -31,6 +32,7 @@ yaji_get_approval scope=yaji:read readonly=true desc=96cb982769e75349 schema=b33
 yaji_get_capability scope=yaji:read readonly=true desc=d30595ab3958e4d6 schema=0bb41b5086427a4b
 yaji_get_creation_recipe scope=yaji:read readonly=true desc=7a9b0a9037944121 schema=43797eb3c902b42a
 yaji_get_creator_impact scope=yaji:read readonly=true desc=8422c55c2f7ff348 schema=d610c6b00240a283
+yaji_get_exhibition scope=yaji:read readonly=true desc=b56dbbdf9012c4d0 schema=6569fd04f0bc4c73
 yaji_get_gallery scope=yaji:read readonly=true desc=9d68b40791dce10a schema=126069f0789e088e
 yaji_get_guide scope=yaji:read readonly=true desc=31898617ecdd139d schema=1be0e7ed7fc93036
 yaji_get_issue scope=yaji:read readonly=true desc=15112e46e5445b2b schema=eb4682f41a11d351
@@ -72,6 +74,7 @@ yaji_resolve_package scope=yaji:read readonly=true desc=0f8a00f4c1709cff schema=
 yaji_search_audit scope=yaji:admin readonly=true desc=403f13a51b981991 schema=2aca19f49286b855
 yaji_search_capabilities scope=yaji:read readonly=true desc=544828271537bebb schema=94ee1cb66c603279
 yaji_search_works scope=yaji:read readonly=true desc=4730ad702e5201bb schema=fc2c572a52041bfe
+yaji_set_curation scope=yaji:social readonly=false desc=7c8d0d110152c471 schema=b6b2c9668cbc75b4
 yaji_set_gallery_action scope=yaji:social readonly=false desc=3aa42e4f7690af5b schema=e34e8064900767bc
 yaji_set_version_legal scope=yaji:publish readonly=false desc=508cb58261dbc713 schema=8fe55df6c47d2f94
 yaji_set_version_prerelease scope=yaji:publish readonly=false desc=4ff3f99bf4f8c25b schema=7d851accb5de366a

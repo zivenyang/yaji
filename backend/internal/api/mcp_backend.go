@@ -355,7 +355,7 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, name string, args 
 	if (name == "yaji_start_task" || name == "yaji_advance_task") && len(idemKey) < 8 {
 		return nil, badToolArgs("任务写入需提供 8–128 字节的幂等键")
 	}
-	if IsReadOnlyAnalyticsTool(name) || isCreationQuery(name) || name == "yaji_get_task" || name == "yaji_get_guide" || name == "yaji_list_my_works" || name == "yaji_get_creator_impact" || name == "yaji_list_notifications" || name == "yaji_get_gallery" {
+	if IsReadOnlyAnalyticsTool(name) || isCreationQuery(name) || name == "yaji_get_task" || name == "yaji_get_guide" || name == "yaji_list_my_works" || name == "yaji_get_creator_impact" || name == "yaji_list_notifications" || name == "yaji_get_gallery" || name == "yaji_get_exhibition" {
 		// 只读查询不写幂等快照；否则作品删除/清理后仍可从旧快照重放。
 		idemKey = ""
 	}
@@ -1110,6 +1110,24 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 		// The source picker belongs to the Web view. Keep the tool response bounded.
 		delete(body, "sources")
 		return status, body, err
+	case "yaji_get_exhibition":
+		user := get("userId")
+		if user == "" {
+			user = actor.ID()
+		}
+		return do("GET", "/api/users/"+url.PathEscape(user)+"/exhibition", nil, "")
+	case "yaji_edit_exhibition", "yaji_set_curation":
+		if !boolValue("confirmed") {
+			return 0, nil, badToolArgs("需要本人明确确认展示内容")
+		}
+		delete(a, "confirmed")
+		delete(a, "idempotency_key")
+		if name == "yaji_edit_exhibition" {
+			return do("PATCH", "/api/me/exhibition", a, "")
+		}
+		version := get("versionId")
+		delete(a, "versionId")
+		return do("PUT", "/api/me/curations/"+url.PathEscape(version), a, "")
 	case "yaji_get_gallery":
 		path := "/api/gallery"
 		if id := get("versionId"); id != "" {
@@ -1885,6 +1903,8 @@ func toolNextSteps(name, status string) []string {
 		return []string{"用 operationId 或对象 ID 进一步定位；审计不含令牌/密码/完整文件内容"}
 	case "yaji_set_work_tags":
 		return []string{"用 yaji_get_work 复核标签展示；标签变更不产生新版本，也不改变已发布文件"}
+	case "yaji_edit_exhibition", "yaji_set_curation":
+		return []string{"用 yaji_get_exhibition 复核当前作品展"}
 	case "yaji_set_gallery_action":
 		return []string{"通过 yaji_get_creation_recipe 复核目标版本的感谢与代表作状态"}
 	case "yaji_like_work":

@@ -84,7 +84,7 @@ var SupportedProtocolVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26
 const DefaultProtocolVersion = "2025-06-18"
 
 // ToolSchemaVersion 是雅集 MCP 工具契约 schema 版本。
-const ToolSchemaVersion = 8
+const ToolSchemaVersion = 9
 
 // Handler 处理 POST /mcp。
 type Handler struct {

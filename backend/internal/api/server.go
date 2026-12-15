@@ -187,6 +187,11 @@ func (s *Server) routes() {
 	// 用户空间与关注
 	m.HandleFunc("GET /api/users/{userId}", s.handleGetUser)
 	m.HandleFunc("GET /api/users/{userId}/works", s.handleListUserWorks)
+	m.HandleFunc("GET /api/users/{userId}/exhibition", s.handleGetExhibition)
+	m.HandleFunc("GET /api/users/{userId}/art/{slot}", s.handleCreatorArt)
+	m.HandleFunc("PATCH /api/me/exhibition", s.handleEditExhibition)
+	m.HandleFunc("GET /api/me/curations/{versionId}", s.handleCuration)
+	m.HandleFunc("PUT /api/me/curations/{versionId}", s.handleCuration)
 	m.HandleFunc("POST /api/users/{userId}/follow", s.handleFollowUser)
 	m.HandleFunc("DELETE /api/users/{userId}/follow", s.handleFollowUser)
 

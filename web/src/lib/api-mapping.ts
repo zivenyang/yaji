@@ -236,6 +236,8 @@ export function mapUserProfile(raw: unknown): UserProfile {
   const user = mapUser(record)
   return {
     ...user,
+    avatar: asString(record.avatar, 'jade'),
+    artRevision: asNumber(record.artRevision),
     followers: asNumber(record.followers),
     following: asNumber(record.following),
     publicWorks: asNumber(record.publicWorks),
@@ -923,7 +925,10 @@ function communityDetail(record: Record<string, unknown>, payload: NotificationP
   if (!result || result.versionId !== payload.versionId || result.workId !== asRecord(record.work).id) return
   if (record.type === 'followed_release') return { result }
   const source = notificationWork(detail.source)
-  if (source && source.versionId === payload.sourceVersionId) return { result, source }
+  if (source && source.versionId === payload.sourceVersionId) {
+    if (record.type === 'creator_featured' && typeof detail.note === 'string') return { result, source, note: detail.note }
+    return { result, source }
+  }
 }
 
 export function mapNotification(raw: unknown): Notification {

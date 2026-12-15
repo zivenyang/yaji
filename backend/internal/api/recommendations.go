@@ -72,6 +72,7 @@ func rankGallery(candidates, signals []catalogRow, following map[string]bool, se
 	choices := []galleryEntry{}
 	seenWorks := map[string]bool{}
 	knownAuthors := map[string]bool{}
+	appreciated := map[string]int{}
 	sources := map[string]*catalogRow{}
 	tags := map[string]int{}
 	for i := range signals {
@@ -82,6 +83,7 @@ func rankGallery(candidates, signals []catalogRow, following map[string]bool, se
 			continue
 		}
 		seenWorks[row.WorkID] = true
+		appreciated[row.Owner]++
 		for _, tag := range row.Tags {
 			tags[tag]++
 		}
@@ -107,6 +109,10 @@ func rankGallery(candidates, signals []catalogRow, following map[string]bool, se
 			}
 		}
 		score = min(score, 3)
+		if appreciated[row.Owner] >= 2 && !following[row.Owner] {
+			score = max(score, 3)
+			entry.Reason = "creator"
+		}
 		if following[row.Owner] {
 			score += 4
 			entry.Reason = "following"

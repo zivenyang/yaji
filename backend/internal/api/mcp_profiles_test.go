@@ -44,7 +44,7 @@ func TestProfilesAndGuides(t *testing.T) {
 		if size <= prev || !names["yaji_get_guide"] || !names["yaji_get_capability"] || names["yaji_approve_action"] || names["yaji_create_version"] != (mode != "use") || names["yaji_manage_issue"] != (mode == "maintain" || mode == "full") || names["yaji_get_creator_impact"] != (mode == "maintain" || mode == "full") {
 			t.Fatalf("profile %s: %v", mode, names)
 		}
-		for _, name := range []string{"yaji_list_notifications", "yaji_mark_notification_read"} {
+		for _, name := range []string{"yaji_list_notifications", "yaji_mark_notification_read", "yaji_get_exhibition", "yaji_edit_exhibition", "yaji_set_curation"} {
 			if names[name] != (mode == "maintain" || mode == "full") {
 				t.Fatalf("%s: unexpected visibility for %s", mode, name)
 			}

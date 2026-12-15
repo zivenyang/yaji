@@ -32,6 +32,7 @@ import type {
   UpdateVersionInput, User, UserProfile, VersionLegalPatch, VersionSummary, VersionView, WorkCard, WorkModerationDetail, WorkPatch,
   CreationRecipe, Gallery, GalleryEntry, Recommendation, WorksQuery, WorkView,
 } from './api-types.ts'
+import type { CurationState, Exhibition, ExhibitionEdit } from './exhibition.ts'
 import type { Credit, ImpactReport, ImpactSearch, ImpactSummary } from './impact.ts'
 import { packageApiPath, registryApiPath, registryFileUrl } from './package-ref.ts'
 
@@ -246,6 +247,22 @@ class ApiClient {
       state: query.state,
     })}`)
     return toPage(payload, mapWorkCard, ['works', 'items'])
+  }
+
+  async exhibition(userId: string, signal?: AbortSignal) {
+    return this.request<Exhibition>(`/api/users/${encodeURIComponent(userId)}/exhibition`, { signal, cache: 'no-store' })
+  }
+
+  async editExhibition(edit: ExhibitionEdit) {
+    return this.request<{ updated: boolean }>('/api/me/exhibition', { method: 'PATCH', body: JSON.stringify(edit) })
+  }
+
+  async curation(version: string, signal: AbortSignal) {
+    return this.request<CurationState>(`/api/me/curations/${encodeURIComponent(version)}`, { signal, cache: 'no-store' })
+  }
+
+  async setCuration(version: string, edit: { enabled: boolean; note?: string; sourceVersionId?: string }) {
+    return this.request<{ enabled: boolean }>(`/api/me/curations/${encodeURIComponent(version)}`, { method: 'PUT', body: JSON.stringify(edit) })
   }
 
   async getUserProfile(userId: string): Promise<UserProfile> {

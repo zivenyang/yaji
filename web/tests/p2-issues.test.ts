@@ -236,3 +236,15 @@ test('community inbox maps only matching public fixed versions and drops private
     { ...item, type: 'related_release', payload: { ...payload, sourceVersionId: 'ver_new' } },
   ] }).items, [])
 })
+
+test('curator recognition includes only the public note on its verified pair', () => {
+  const result = { workId: 'wk_new', versionId: 'ver_new', authorId: 'usr_reader', author: '贺知', title: '手记' }
+  const source = { ...result, workId: 'wk_old', versionId: 'ver_old', authorId: 'usr_original' }
+  const item = { type:'creator_featured', work:{id:result.workId}, payload:{versionId:'ver_new',sourceVersionId:'ver_old'},
+    community:{ result, source, note:'值得一读', internalReason:'private' } }
+  const view=mapNotification(item)
+  assert.equal(view.community?.note,'值得一读')
+  assert.equal(JSON.stringify(view).includes('private'),false)
+  assert.equal(mapNotification({...item,type:'first_reuse'}).community?.note,undefined)
+  assert.equal(mapNotification({...item,payload:{versionId:'ver_new'}}).community,undefined)
+})

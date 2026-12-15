@@ -10,8 +10,8 @@
 | --- | --- | ---: | ---: |
 | `use` | 查找作品与方法，读指定文件，解析固定依赖 | 11 | 5,741 |
 | `publish` | 增加创作、发版、封面和任务续办 | 34 | 28,262 |
-| `maintain` | 增加反馈、验证、社区与创作回响 | 52 | 42,664 |
-| `full` 或省略 | 当前账号可发现的全部工具 | 72 | 54,933 |
+| `maintain` | 增加反馈、验证、社区与创作回响 | 55 | 44,595 |
+| `full` 或省略 | 当前账号可发现的全部工具 | 75 | 56,864 |
 
 配置限制工具发现，并在前三种模式下精简部分列表和发版回执。精简结果带 `summary=true`。切换用途后应刷新客户端清单。访问控制仍由服务端在每次调用时按账号、当前 OAuth 授权、实例功能和作品状态判定。需要只读权限时仅授予 `yaji:read`。
 
@@ -20,6 +20,8 @@
 `maintain` 或 `full` 下可以调用 `yaji_get_creator_impact`。例如使用 `{"range":"7d"}` 查看最近七个 UTC 自然日的感谢与衍生创作，使用 `workId` 和 `page` 限定作品与页码。统计口径见[创作回响](architecture/creation.md#创作回响)。
 
 `maintain` 和 `full` 提供 `yaji_list_notifications` 与 `yaji_mark_notification_read`。读取时可传 `{"unreadOnly":true,"limit":10}`，只在需要时沿 `nextCursor` 翻页。社区提醒的 `community.result` 和可选 `community.source` 指向公开固定版本。经用户同意处理提醒后，用 `{"ids":["ntf_…"]}` 标记对应消息已读。[社区提醒规则](architecture/creation.md#社区提醒)与 Web 一致。
+
+`maintain` 和 `full` 可用 `yaji_get_exhibition` 查询[创作者作品展](architecture/creation.md#创作者作品展)。用户明确同意公开内容后，才可以使用 `yaji_edit_exhibition` 修改本人展示、用 `yaji_set_curation` 收录或撤下指定版本。两个写入都要求 `confirmed=true`，重试时请沿用原幂等键。
 
 ## 指引与续办
 

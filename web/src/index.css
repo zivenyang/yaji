@@ -394,3 +394,7 @@ html.dark { color-scheme: dark; }
   .spotlight.has-sample:has(+ .shelf[data-switchable=true]) .hero-sample {height:16.5rem; margin-bottom:1rem}
   .spotlight.has-sample + .shelf[data-switchable=true] {order:-1; margin-bottom:.9rem}
 }
+
+:is(.work-author-avatar,.ex-portrait)[data-style=apricot],.ex-color[data-style=apricot] {background:#ffdaa1;color:#65371a}
+:is(.work-author-avatar,.ex-portrait)[data-style=indigo],.ex-color[data-style=indigo] {background:#cdcfff;color:#36296b}
+:is(.work-author-avatar,.ex-portrait)[data-style=rose],.ex-color[data-style=rose] {background:#ffc6bd;color:#632135}

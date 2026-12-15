@@ -63,10 +63,17 @@ func (s *Server) handleGetUser(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
+	art, err := s.presentation(r.Context(), user.ID)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
 	httpx.WriteJSON(w, http.StatusOK, struct {
+		Avatar   string `json:"avatar"`
+		Revision int64  `json:"artRevision"`
 		model.UserProfileView
 		Pick *galleryEntry `json:"pick"`
-	}{Pick: pick, UserProfileView: model.UserProfileView{
+	}{Avatar: art.Avatar, Revision: art.Revision, Pick: pick, UserProfileView: model.UserProfileView{
 		UserView: user.View(), Followers: counts.Followers, Following: counts.Following,
 		PublicWorks: counts.PublicWorks, FollowedByMe: followed, IsSelf: actor != nil && actor.User.ID == user.ID,
 	}})

@@ -135,6 +135,9 @@ func Run(ctx context.Context, cfg *config.Config, store *db.Store, blob storage.
 		sum.VersionsCreated += createdVersions
 		sum.Skipped += skipped
 	}
+	if err := seedExhibitions(ctx, store, users, created); err != nil {
+		return nil, err
+	}
 	if err := seedThanks(ctx, store, users, created, now); err != nil {
 		return nil, err
 	}

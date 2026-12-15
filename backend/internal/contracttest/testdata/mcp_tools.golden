@@ -21,6 +21,7 @@ yaji_delete_version yaji:publish
 yaji_delete_work yaji:publish
 yaji_deny_action yaji:admin
 yaji_disable_member yaji:admin
+yaji_edit_exhibition yaji:social
 yaji_enable_member yaji:admin
 yaji_feature_work yaji:admin
 yaji_fork_version yaji:social
@@ -31,6 +32,7 @@ yaji_get_approval yaji:read
 yaji_get_capability yaji:read
 yaji_get_creation_recipe yaji:read
 yaji_get_creator_impact yaji:read
+yaji_get_exhibition yaji:read
 yaji_get_gallery yaji:read
 yaji_get_guide yaji:read
 yaji_get_issue yaji:read
@@ -72,6 +74,7 @@ yaji_resolve_package yaji:read
 yaji_search_audit yaji:admin
 yaji_search_capabilities yaji:read
 yaji_search_works yaji:read
+yaji_set_curation yaji:social
 yaji_set_gallery_action yaji:social
 yaji_set_version_legal yaji:publish
 yaji_set_version_prerelease yaji:publish

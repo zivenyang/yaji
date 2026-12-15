@@ -633,7 +633,7 @@ function FollowingRailSkeleton() {
   </div>
 }
 
-export function FeedCard({ item, eager, onOpen }: { item: FeedItem; eager: boolean; onOpen: () => void }) {
+export function FeedCard({ item, eager, onOpen, fromExhibition }: { fromExhibition?: boolean; item: FeedItem; eager: boolean; onOpen: () => void }) {
   const { t } = useI18n()
   const { user } = useAuth()
   const preview = usePreviewDialog()
@@ -658,7 +658,7 @@ export function FeedCard({ item, eager, onOpen }: { item: FeedItem; eager: boole
   return <article data-feed-card className="art-tile">
     <WorkCover work={work} eager={eager} className="tile-media" />
     <Link id={`feed-work-${work.id}`} to="/works/$workId" params={{ workId: work.id }} search={versionSearch}
-      state={linkState} onClick={onOpen}
+      state={fromExhibition ? state => ({...state, yajiExhibition: true}) : linkState} onClick={onOpen}
       aria-label={unavailableKey ? t('browse.viewWorkUnavailable', { title: work.title, reason: t(unavailableKey) }) : t('browse.viewWork', { title: work.title })}
       className="tile-open">
       <div className="tile-badges">
@@ -729,7 +729,9 @@ function WorkShelf({ cacheKey, items, personal, switchable, onOpen }: { cacheKey
     {items.length > 0 && <ul ref={rail} className="art-shelf">
       {items.map((item, index) => <li key={item.work.id}>
         <FeedCard item={item} eager={index < 5} onOpen={openItem} />
-        {item.recommendation && <Reason signal={item.recommendation} />}
+        {item.recommendation?.reason === 'creator'
+          ? <Link className="shelf-reason hover:underline" to="/users/$userId" params={{userId:item.work.owner.id}} onClick={openItem}><UserRoundCheck aria-hidden="true" /><span>{t('exhibit.moreBy',{name:item.work.owner.displayName})}</span></Link>
+          : item.recommendation && <Reason signal={item.recommendation} />}
       </li>)}
     </ul>}
   </section>

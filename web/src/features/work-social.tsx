@@ -4,6 +4,7 @@ import { ActionStatus } from '@/components/async-state'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth'
 import { api } from '@/lib/api'
+import { artUrl } from '@/lib/exhibition'
 import type { WorkCard } from '@/lib/api-types'
 import { useI18n } from '@/lib/i18n-context'
 import { useAction, useApiQuery } from '@/lib/use-api'
@@ -12,7 +13,7 @@ export function WorkAuthor({ work }: { work: WorkCard }) {
   const { t } = useI18n()
   const { user, openLogin } = useAuth()
   const { id, displayName } = work.owner
-  const profile = useApiQuery(['work-author', id, user?.id], () => user && id !== user.id ? api.getUserProfile(id) : Promise.resolve(null))
+  const profile = useApiQuery(['work-author', id, user?.id], () => api.getUserProfile(id))
   const follow = useAction()
   const active = profile.data?.followedByMe
   async function toggle() {
@@ -23,7 +24,9 @@ export function WorkAuthor({ work }: { work: WorkCard }) {
   }
   return <div className="flex min-w-0 flex-wrap items-center gap-3 text-sm">
     <Link to="/users/$userId" params={{userId:id}} className="inline-flex min-w-0 items-center gap-2 font-medium hover:underline" aria-label={t('user.viewProfile',{name:displayName})}>
-      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[#cce5da] font-serif font-bold text-[#183f36]">{displayName.slice(0,1)}</span><span className="truncate">{displayName}</span>
+      <span data-style={profile.data?.avatar} className="work-author-avatar grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-[#cce5da] font-serif font-bold text-[#183f36]">
+        {profile.data?.avatar==='custom' ? <img className="size-full object-cover" alt="" src={artUrl(id,'avatar',profile.data.artRevision??0)} /> : Array.from(displayName)[0]}
+      </span><span className="truncate">{displayName}</span>
     </Link>
     {user?.id !== id && <Button type="button" size="sm" className="follow-button" variant="secondary" aria-pressed={!!active} aria-label={t(active ? 'user.unfollowAria' : 'user.followAria', {name:displayName})} onClick={toggle} disabled={follow.pending || (!!user && !profile.data)}>
       {!active && <Plus aria-hidden="true" />}{t(active ? 'user.followingAction' : 'user.follow')}

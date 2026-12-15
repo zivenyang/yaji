@@ -1,3 +1,4 @@
+import { Curate } from './curate'
 import type { ReactNode } from 'react'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, Heart, Info, LockKeyhole } from 'lucide-react'
@@ -125,6 +126,9 @@ function EventRow({ event, filtered }: { event: ImpactEvent; filtered: boolean }
         <div className="flex flex-wrap items-baseline gap-2 text-xs text-muted-foreground">{t('impact.source')}{original}</div>
       </>}
     </div>
+    <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+    {event.kind !== 'thanks' && <Curate version={event.result.versionId} title={event.result.title} source={source.versionId} />}
     {!filtered && <Link to="/studio/impact" search={prev => ({ range: prev.range, workId: source.workId })} className="impact-narrow">{t('impact.only')}</Link>}
+    </div>
   </article>
 }

@@ -14,13 +14,14 @@ import (
 )
 
 const (
+	TypeCreatorFeatured = "creator_featured"
 	TypeFirstReuse      = "first_reuse"
 	TypeFollowedRelease = "followed_release"
 	TypeRelatedRelease  = "related_release"
 )
 
 func IsCommunity(kind string) bool {
-	return kind == TypeFirstReuse || kind == TypeFollowedRelease || kind == TypeRelatedRelease
+	return kind == TypeCreatorFeatured || kind == TypeFirstReuse || kind == TypeFollowedRelease || kind == TypeRelatedRelease
 }
 
 // These fields are projected from current public versions, never saved as
@@ -37,6 +38,7 @@ type PublicWork struct {
 }
 
 type CommunityView struct {
+	Note   string      `json:"note,omitempty"`
 	Result PublicWork  `json:"result"`
 	Source *PublicWork `json:"source,omitempty"`
 }
@@ -192,7 +194,7 @@ func Announce(ctx context.Context, tx pgx.Tx, workID, versionID string) error {
 // ResolveCommunity filters and decorates a batch on both delivery and read.
 // Subscribing again must not revive events from a previous subscription.
 func ResolveCommunity(ctx context.Context, q db.Queryer, user string, items []View) ([]View, error) {
-	var ids []string
+	var ids, featured []string
 	for _, item := range items {
 		if !IsCommunity(item.Type) {
 			continue
@@ -200,6 +202,9 @@ func ResolveCommunity(ctx context.Context, q db.Queryer, user string, items []Vi
 		v, _ := item.Payload["versionId"].(string)
 		src, _ := item.Payload["sourceVersionId"].(string)
 		ids = append(ids, v, src)
+		if item.Type == TypeCreatorFeatured {
+			featured = append(featured, v)
+		}
 	}
 	if len(ids) == 0 {
 		return items, nil
@@ -212,6 +217,22 @@ func ResolveCommunity(ctx context.Context, q db.Queryer, user string, items []Vi
 	for _, row := range rows {
 		refs[row.ID] = row
 	}
+	notes := map[[2]string]string{}
+	if len(featured) > 0 {
+		rows, err := db.All[struct {
+			Version string `db:"version_id"`
+			Source  string `db:"source_version_id"`
+			Note    string `db:"note"`
+		}](ctx, q, `select c.version_id,c.source_version_id,c.note from creator_curations c
+            join work_versions v on v.id=c.source_version_id join works w on w.id=v.work_id
+            where w.owner_id=c.curator_id and c.version_id=any($1)`, featured)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			notes[[2]string{r.Version, r.Source}] = r.Note
+		}
+	}
 	out := make([]View, 0, len(items))
 	for _, item := range items {
 		if !IsCommunity(item.Type) {
@@ -220,7 +241,7 @@ func ResolveCommunity(ctx context.Context, q db.Queryer, user string, items []Vi
 		}
 		id, _ := item.Payload["versionId"].(string)
 		result, ok := refs[id]
-		if !ok || result.Owner == user || item.Work == nil || item.Work.ID != result.WorkID {
+		if !ok || (result.Owner == user) != (item.Type == TypeCreatorFeatured) || item.Work == nil || item.Work.ID != result.WorkID {
 			continue
 		}
 		active := func(since *time.Time) bool { return since != nil && !since.After(item.CreatedAt) }
@@ -245,6 +266,14 @@ func ResolveCommunity(ctx context.Context, q db.Queryer, user string, items []Vi
 			}
 			if !linked {
 				continue
+			}
+			if item.Type == TypeCreatorFeatured {
+				note, ok := notes[[2]string{id, sourceID}]
+				if !ok {
+					continue
+				}
+				detail.Note = note
+				payload["actorDisplayName"] = source.Author
 			}
 			if item.Type == TypeFirstReuse && source.Owner != user {
 				continue

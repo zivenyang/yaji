@@ -1,7 +1,7 @@
 import { ImpactPreview } from './impact-preview'
 import { GalleryLink } from './gallery'
 import { Link } from '@tanstack/react-router'
-import { ArrowUpRight, ChartNoAxesColumn, Ellipsis } from 'lucide-react'
+import { ArrowUpRight, Award, ChartNoAxesColumn, Ellipsis } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { ActionStatus, ErrorBlock, LoadingBlock } from '@/components/async-state'
 import { LoginRequired } from './auth-dialog'
@@ -59,6 +59,7 @@ function MyWorks({ user }: { user: User }) {
       <h1 className="text-2xl font-semibold tracking-tight">{t('studio.title')}</h1>
       <div className="flex flex-wrap items-center gap-2">
         <Button asChild variant="ghost"><Link to="/users/$userId" params={{ userId: user.id }}>{t('creation.profile')}<ArrowUpRight aria-hidden="true" /></Link></Button>
+        <Button asChild variant="ghost"><Link to="/users/$userId" params={{ userId: user.id }} search={{ section: 'milestones' }}><Award aria-hidden="true" />{t('exhibit.milestones')}</Link></Button>
         <Button asChild variant="secondary" className="rounded-full"><Link to="/studio/analytics" search={{}}><ChartNoAxesColumn data-icon="inline-start" aria-hidden="true" />{t('analytics.enter')}</Link></Button>
       </div>
     </header>
