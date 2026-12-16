@@ -256,7 +256,9 @@ function Outcome({
 }) {
   const { t } = useI18n()
   const colors = inkColors(sample.after)
-  const [compare, setCompare] = useState(false)
+  const [compare, setCompare] = useState(
+    () => (work.kind === 'skill' || work.kind === 'mcp') && window.matchMedia('(min-width: 60rem)').matches,
+  )
   return (
     <article className="exp-sample">
       <div className="exp-mark">
@@ -360,15 +362,13 @@ function FileContent({ text, file, work, version, source, large }: FileProps & {
     <article className="exp-reader" data-large={large} aria-label={t('preview.doc.aria')}>
       <WorkCover work={work} className="exp-cover" eager />
       <div className="exp-page">
-        <div className="exp-byline">
-          {work.owner.displayName}
-          {work.kind === 'prompt' &&
-          (promptFileForVersion(version)?.path ?? orderedFiles('prompt', version)[0]?.path) === file.path ? (
-            <PromptCopy text={text} />
-          ) : (
-            <span>{workTypeLabel(t, work.kind, work.docSubtype)}</span>
+        {work.kind === 'prompt' &&
+          (promptFileForVersion(version)?.path ?? orderedFiles('prompt', version)[0]?.path) === file.path && (
+            <div className="exp-byline">
+              <span>{work.owner.displayName}</span>
+              <PromptCopy text={text} />
+            </div>
           )}
-        </div>
         {isMarkdownFilePath(file.path) ? (
           <MarkdownView text={text} />
         ) : (

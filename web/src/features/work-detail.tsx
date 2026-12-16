@@ -1,8 +1,10 @@
-import { SourceCredits } from './work-credits'
+import { OutcomeLink, SourceCredits } from './work-credits'
+import { WorkAbout } from './work-about'
+import './work-detail.css'
 import { CurationEditor } from './curate'
 import { WorkAuthor, WorkDiscussion } from './work-social'
 import { ShareCard } from './share-card'
-import { ReuseAction, useRecipe } from './creation'
+import { CreationMethod, ReuseAction, useRecipe } from './creation'
 import { RelatedWorks } from './related-works'
 import { getRouteApi, Link, useRouter } from '@tanstack/react-router'
 import { ChevronRight, Bookmark, Copy, Ellipsis, Flag, Pin, Heart, Maximize2, Share2, Activity, ExternalLink, BookHeart, ArrowLeft } from 'lucide-react'
@@ -318,7 +320,7 @@ function PublishedWork({
   onVersionSelect: (versionId: string) => void
 }) {
   const { user, openLogin } = useAuth()
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const router = useRouter()
   const action = useAction()
   const [overlay, setOverlay] = useState<Overlay | null>(null)
@@ -370,11 +372,11 @@ function PublishedWork({
         async () => {
           if (work.bookmarked) {
             await api.unbookmark(work.id)
-            onWorkUpdate({ bookmarked: false })
+            onWorkUpdate({ bookmarked: false, stats: { ...work.stats, bookmarks: Math.max(0, work.stats.bookmarks - 1) } })
             return false
           }
           await api.bookmark(work.id)
-          onWorkUpdate({ bookmarked: true })
+          onWorkUpdate({ bookmarked: true, stats: { ...work.stats, bookmarks: work.stats.bookmarks + 1 } })
           return true
         },
         (result) => (result ? t('detail.bookmark.added') : t('detail.bookmark.removed')),
@@ -395,79 +397,172 @@ function PublishedWork({
   }
   const stage = useRef<HTMLElement>(null)
   const web = version.preview?.kind === 'web' && canOpenImmersivePreview(version)
-  const intro = version.showcase?.headline || work.summary
+  const publicWork = work.visibility === 'public' && work.state === 'active'
   const canManage = user?.id === work.owner.id && work.visibility === 'public'
-  const more = canManage || actions.report || web || document.fullscreenEnabled
+  const more = canManage || actions.report || web
   const close = () => setOverlay(null)
+  const counts = new Intl.NumberFormat(language, { notation: 'compact', maximumFractionDigits: 1 })
   return (
     <>
+      <div className="work-halo" aria-hidden="true">
+        <WorkCover work={work} eager />
+      </div>
+      {work.state === 'archived' && <Note title={t('detail.archivedBadge')}>{t('detail.archivedNote')}</Note>}
+      {version.prerelease && (
+        <Note title={t('common.prerelease')}>{t('detail.prereleaseWarning', { version: version.semver })}</Note>
+      )}
       <div className="work-layout">
-        {work.state === 'archived' && <Note title={t('detail.archivedBadge')}>{t('detail.archivedNote')}</Note>}
-        {version.prerelease && (
-          <Note title={t('common.prerelease')}>{t('detail.prereleaseWarning', { version: version.semver })}</Note>
-        )}
-        <section ref={stage} id="work-preview" tabIndex={-1} aria-label={t('detail.preview.title')} className="work-stage">
-          <PreviewStage
+        <div className="stage-area">
+          <section ref={stage} id="work-preview" tabIndex={-1} aria-label={t('detail.preview.title')} className="work-stage">
+            <PreviewStage
+              work={work}
+              version={version}
+              selectedFile={selectedFile}
+              onFile={setSelectedFile}
+              exampleIndex={exampleIndex}
+              onExample={setExampleIndex}
+            />
+          </section>
+          <div className="stage-footer">
+            <div className="work-identity">
+              <h1>{work.title}</h1>
+              <WorkAuthor work={work} />
+            </div>
+            <div className="stage-actions" aria-label={t('detail.action.aria')} role="group">
+              {actions.like && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  title={t(work.liked ? 'detail.action.liked' : 'detail.action.like')}
+                  aria-label={t(work.liked ? 'detail.action.liked' : 'detail.action.like')}
+                  aria-pressed={work.liked}
+                  disabled={action.pending}
+                  onClick={like}
+                >
+                  <Heart className={work.liked ? 'fill-current text-rose-400' : ''} aria-hidden="true" />
+                  <span className="social-label">{t(work.liked ? 'work.liked' : 'detail.action.like')}</span>
+                  {work.likes > 0 && <span className="social-count">{counts.format(work.likes)}</span>}
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                title={t(work.bookmarked ? 'detail.action.unbookmarkAria' : 'detail.action.bookmarkAria')}
+                aria-label={t(work.bookmarked ? 'detail.action.unbookmarkAria' : 'detail.action.bookmarkAria')}
+                aria-pressed={work.bookmarked}
+                disabled={action.pending}
+                onClick={bookmark}
+              >
+                <Bookmark className={work.bookmarked ? 'fill-current' : ''} aria-hidden="true" />
+                <span className="social-label">{t(work.bookmarked ? 'work.saved' : 'work.save')}</span>
+                {work.stats.bookmarks > 0 && <span className="social-count">{counts.format(work.stats.bookmarks)}</span>}
+              </Button>
+              {actions.share && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  aria-label={t('detail.action.share')}
+                  title={t('detail.action.share')}
+                  onClick={() => setOverlay('share')}
+                >
+                  <Share2 aria-hidden="true" />
+                  <span className="social-label">{t('detail.action.share')}</span>
+                </Button>
+              )}
+              {document.fullscreenEnabled && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="stage-fullscreen"
+                  aria-label={t('view.fullscreen')}
+                  title={t('view.fullscreen')}
+                  onClick={() => void stage.current?.requestFullscreen().catch(() => action.setMessage(t('common.retry')))}
+                >
+                  <Maximize2 aria-hidden="true" />
+                </Button>
+              )}
+              {more && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button type="button" variant="ghost" size="icon" aria-label={t('detail.action.more')}>
+                      <Ellipsis aria-hidden="true" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuGroup>
+                      {web && (
+                        <DropdownMenuItem asChild>
+                          <Link
+                            to="/preview/$workId"
+                            params={{ workId: work.id }}
+                            search={{ version: version.id }}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <ExternalLink />
+                            {t('preview.openNewWindow')}
+                          </Link>
+                        </DropdownMenuItem>
+                      )}
+                      {actions.representative && (
+                        <DropdownMenuItem disabled={action.pending} onSelect={() => void toggleRepresentative()}>
+                          <Pin />
+                          {t(recipe.data?.picked ? 'gallery.unpin' : 'gallery.pin')}
+                        </DropdownMenuItem>
+                      )}
+                      {canManage && (
+                        <DropdownMenuItem asChild>
+                          <Link to="/studio/impact" search={{ workId: work.id }}>
+                            <Activity />
+                            {t('impact.title')}
+                          </Link>
+                        </DropdownMenuItem>
+                      )}
+                      {actions.report && (
+                        <DropdownMenuItem
+                          onSelect={() =>
+                            authenticated(() => {
+                              loadVersions()
+                              setOverlay('report')
+                            })
+                          }
+                        >
+                          <Flag />
+                          {t('detail.action.report')}
+                        </DropdownMenuItem>
+                      )}
+                    </DropdownMenuGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
+          </div>
+          <ActionStatus message={action.message} error={action.error} className="work-response" />
+        </div>
+        <aside className="work-rail" aria-label={t('exhibit.about')}>
+          <WorkAbout
             work={work}
             version={version}
-            selectedFile={selectedFile}
-            onFile={setSelectedFile}
-            exampleIndex={exampleIndex}
-            onExample={setExampleIndex}
+            versions={versions}
+            loadVersions={loadVersions}
+            versionStatus={versionStatus}
+            onVersionSelect={onVersionSelect}
           />
-        </section>
-        <div className="stage-footer">
-          <div className="work-identity">
-            <h1>{work.title}</h1>
-            <WorkAuthor work={work} />
-          </div>
-          <div className="stage-actions" aria-label={t('detail.action.aria')} role="group">
-            {actions.like && (
-              <Button
-                type="button"
-                size="icon"
-                variant="secondary"
-                title={t(work.liked ? 'detail.action.liked' : 'detail.action.like')}
-                aria-label={t(work.liked ? 'detail.action.liked' : 'detail.action.like')}
-                aria-pressed={work.liked}
-                disabled={action.pending}
-                onClick={like}
-              >
-                <Heart className={work.liked ? 'fill-current text-rose-400' : ''} aria-hidden="true" />
-                {work.likes > 0 && <span>{work.likes}</span>}
-              </Button>
-            )}
-            <Button
-              type="button"
-              size="icon"
-              variant="secondary"
-              title={t('detail.action.bookmark')}
-              aria-label={t(work.bookmarked ? 'detail.action.unbookmarkAria' : 'detail.action.bookmarkAria')}
-              aria-pressed={work.bookmarked}
-              disabled={action.pending}
-              onClick={bookmark}
-            >
-              <Bookmark className={work.bookmarked ? 'fill-current' : ''} aria-hidden="true" />
-            </Button>
-            {actions.share && (
-              <Button
-                type="button"
-                size="icon"
-                variant="secondary"
-                aria-label={t('detail.action.share')}
-                title={t('detail.action.share')}
-                onClick={() => setOverlay('share')}
-              >
-                <Share2 aria-hidden="true" />
-              </Button>
-            )}
-            {actions.reuse && <ReuseAction target={actions.reuse} />}
-          </div>
-        </div>
-        <ActionStatus message={action.message} error={action.error} />
-        <div className="work-about">
-          <p>{intro}</p>
+          {actions.reuse && <ReuseAction target={actions.reuse} />}
+          {recipe.error && (
+            <button className="text-left text-xs text-muted-foreground hover:underline" onClick={recipe.reload}>
+              {t('creation.methodError')} · {t('common.retry')}
+            </button>
+          )}
+          {recipe.data && <SourceCredits items={recipe.data.sources} />}
+          {publicWork && recipe.data && <OutcomeLink items={recipe.data.examples} />}
+          {showsIssuesEntry(work) && <WorkDiscussion work={work} version={version} />}
           <div className="work-tools">
+            <CreationMethod recipe={recipe.data} version={version} />
             <button
               className="info-link"
               type="button"
@@ -479,81 +574,10 @@ function PublishedWork({
               {t('exhibit.technical')}
               <ChevronRight aria-hidden="true" />
             </button>
-            {more && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button type="button" variant="ghost" size="icon" aria-label={t('detail.action.more')}>
-                    <Ellipsis aria-hidden="true" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuGroup>
-                    {document.fullscreenEnabled && (
-                      <DropdownMenuItem
-                        onSelect={() => void stage.current?.requestFullscreen().catch(() => action.setMessage(t('common.retry')))}
-                      >
-                        <Maximize2 />
-                        {t('view.fullscreen')}
-                      </DropdownMenuItem>
-                    )}
-                    {web && (
-                      <DropdownMenuItem asChild>
-                        <Link
-                          to="/preview/$workId"
-                          params={{ workId: work.id }}
-                          search={{ version: version.id }}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          <ExternalLink />
-                          {t('preview.openNewWindow')}
-                        </Link>
-                      </DropdownMenuItem>
-                    )}
-                    {actions.representative && (
-                      <DropdownMenuItem disabled={action.pending} onSelect={() => void toggleRepresentative()}>
-                        <Pin />
-                        {t(recipe.data?.picked ? 'gallery.unpin' : 'gallery.pin')}
-                      </DropdownMenuItem>
-                    )}
-                    {canManage && (
-                      <DropdownMenuItem asChild>
-                        <Link to="/studio/impact" search={{ workId: work.id }}>
-                          <Activity />
-                          {t('impact.title')}
-                        </Link>
-                      </DropdownMenuItem>
-                    )}
-                    {actions.report && (
-                      <DropdownMenuItem
-                        onSelect={() =>
-                          authenticated(() => {
-                            loadVersions()
-                            setOverlay('report')
-                          })
-                        }
-                      >
-                        <Flag />
-                        {t('detail.action.report')}
-                      </DropdownMenuItem>
-                    )}
-                  </DropdownMenuGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
           </div>
-        </div>
-        {recipe.error && (
-          <button className="text-left text-xs text-muted-foreground hover:underline" onClick={recipe.reload}>
-            {t('creation.methodError')} · {t('common.retry')}
-          </button>
-        )}
-        {recipe.data && <SourceCredits items={recipe.data.sources} />}
-        {showsIssuesEntry(work) && <WorkDiscussion work={work} />}
-        {work.visibility === 'public' && work.state === 'active' && (
-          <RelatedWorks key={version.id} versionId={version.id} recipe={recipe.data} />
-        )}
+        </aside>
       </div>
+      {publicWork && <RelatedWorks key={version.id} versionId={version.id} recipe={recipe.data} />}
       {overlay === 'info' && (
         <Dialog
           open
@@ -574,9 +598,7 @@ function PublishedWork({
               version={version}
               versions={versions}
               versionStatus={versionStatus}
-              recipe={recipe.data}
               actions={actions}
-              onClose={close}
               onVersionSelect={onVersionSelect}
               onAcquire={() => setOverlay(version.prerelease ? 'preflight' : 'install')}
             />

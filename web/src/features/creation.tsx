@@ -164,7 +164,7 @@ export function useRecipe(workId: string, versionId: string) {
   return useApiQuery(['recipe', workId, versionId, user?.id], (signal) => api.getRecipe(workId, versionId, signal))
 }
 
-function Dependencies({ items, onNavigate }: { items: RelatedVersion[]; onNavigate?: () => void }) {
+function Dependencies({ items }: { items: RelatedVersion[] }) {
   const { t } = useI18n()
   return (
     <ul className="grid gap-1">
@@ -174,7 +174,7 @@ function Dependencies({ items, onNavigate }: { items: RelatedVersion[]; onNaviga
             to="/works/$workId"
             params={{ workId: item.workId }}
             search={{ version: item.versionId }}
-            onClick={onNavigate}
+            state={(state) => ({ ...state, yajiRelated: true })}
             className="flex items-center justify-between gap-2 rounded-lg bg-muted/60 px-3 py-2.5 hover:bg-muted"
           >
             <span className="grid min-w-0 gap-0.5 wrap-anywhere">
@@ -191,15 +191,7 @@ function Dependencies({ items, onNavigate }: { items: RelatedVersion[]; onNaviga
   )
 }
 
-export function CreationMethod({
-  recipe,
-  version,
-  onNavigate,
-}: {
-  recipe: CreationRecipe | null
-  version: VersionView
-  onNavigate: () => void
-}) {
+export function CreationMethod({ recipe, version }: { recipe: CreationRecipe | null; version: VersionView }) {
   const { t } = useI18n()
   if (!recipe || recipe.versionId !== version.id) return null
   const { dependencies } = recipe
@@ -233,7 +225,7 @@ export function CreationMethod({
                 </dl>
               </>
             )}
-            <Dependencies items={dependencies.items} onNavigate={onNavigate} />
+            <Dependencies items={dependencies.items} />
             {!!dependencies.missingOptional && (
               <p className="text-xs text-muted-foreground">
                 {t('creation.missingOptional', { count: dependencies.missingOptional })}

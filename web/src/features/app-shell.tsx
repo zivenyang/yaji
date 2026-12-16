@@ -75,7 +75,8 @@ export function AppShell() {
           <Mark className="size-7 md:hidden" />
           <span className="font-[family-name:var(--yaji-serif)] text-[23px] font-bold tracking-wider max-[410px]:hidden">{t('app.name')}</span>
         </Link>}
-        {inWork ? <WorkSequence id={inWork} /> : <GlobalSearch key={query} query={query} keepFilters={onBrowse} />}
+        {inWork && <WorkSequence id={inWork} />}
+        <GlobalSearch key={query} query={query} keepFilters={onBrowse} />
         {!user && <GuestPreferences />}
         {!inWork && <PublishAction />}
         <AccountMenu />

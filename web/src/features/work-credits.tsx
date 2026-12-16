@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { ArrowUpRight, ChevronDown } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, ChevronDown } from 'lucide-react'
 import { useState } from 'react'
 import { WorkCover } from '@/components/work-cover'
 import type { RelatedVersion } from '@/lib/api-types'
@@ -77,6 +77,30 @@ export function SourceCredits({ items }: Credits) {
         </button>
       )}
     </section>
+  )
+}
+
+export function OutcomeLink({ items }: Credits) {
+  const { t } = useI18n()
+  if (!items.length) return null
+  function showWorks() {
+    const gallery = document.getElementById('work-outcomes')
+    gallery?.focus({ preventScroll: true })
+    gallery?.scrollIntoView({
+      block: 'start',
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    })
+  }
+  return (
+    <button type="button" className="outcome-link" aria-controls="work-outcomes" onClick={showWorks}>
+      <span className="outcome-faces" aria-hidden="true">
+        {items.slice(0, 3).map((item) => (
+          <Cover key={item.versionId} item={item} className="outcome-cover" />
+        ))}
+      </span>
+      <span>{t('credits.seeOutcomes')}</span>
+      <ArrowDownRight aria-hidden="true" />
+    </button>
   )
 }
 

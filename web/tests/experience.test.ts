@@ -10,6 +10,7 @@ import {
   orderedFiles,
   packageSummary,
   tableSample,
+  workIntroduction,
 } from '../src/lib/experience.ts'
 import type { VersionFile } from '../src/lib/api-types.ts'
 import { validateWorkSearch } from '../src/lib/domain.ts'
@@ -123,4 +124,30 @@ test('ticketed media keep their fixed-version entry rules', () => {
   assert.equal(hasNativeViewer({ ...doc, preview: { kind: 'document', entryPath: 'book.pdf', url: null } }), true)
   assert.equal(hasNativeViewer({ ...doc, preview: { kind: 'web', entryPath: 'index.html', url: null } }), true)
   assert.equal(hasNativeViewer({ ...doc, files: [file('press.docx')] }), true)
+})
+
+test('the work page shows the purpose alongside the showcase, even without a method', () => {
+  const work = { title: '自然展签', summary: '把几行采集笔记整理成博物馆的展签。' }
+  const showcase = { headline: '让一片叶子也拥有自己的展签' }
+  assert.deepEqual(workIntroduction(work, { showcase, capability: null }), {
+    headline: showcase.headline,
+    summary: work.summary,
+  })
+  assert.deepEqual(workIntroduction(work, { showcase: null, capability: null }), {
+    headline: undefined,
+    summary: work.summary,
+  })
+})
+
+test('repeated titles or summaries give way to a distinct task, without exposing usage instructions', () => {
+  const work = { title: '周报速写', summary: '  周报速写 ' }
+  const capability = { task: '整理一周进展', input: '记录', output: '周报', usage: '具体步骤' }
+  assert.deepEqual(workIntroduction(work, { showcase: { headline: work.title }, capability }), {
+    headline: undefined,
+    summary: capability.task,
+  })
+  assert.deepEqual(workIntroduction(work, { showcase: { headline: capability.task }, capability }), {
+    headline: capability.task,
+    summary: undefined,
+  })
 })

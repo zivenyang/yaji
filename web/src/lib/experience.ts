@@ -11,6 +11,20 @@ export type ExperienceProps = {
   onFile: (path: string) => void
 }
 
+// A headline describes the result, while the summary explains the work.
+// Fall back to the declared task when the author supplied no distinct summary.
+export function workIntroduction(
+  work: Pick<WorkCard, 'title' | 'summary'>,
+  version: Pick<VersionView, 'showcase' | 'capability'>,
+) {
+  const title = work.title.trim()
+  const headline = version.showcase?.headline.trim()
+  const summary = [work.summary, version.capability?.task]
+    .map((text) => text?.trim())
+    .find((text) => text && text !== title && text !== headline)
+  return { headline: headline && headline !== title ? headline : undefined, summary }
+}
+
 // Only an ordinal inside the pinned manifest is shareable. Never put a file
 // path, a filter, clipboard contents or a temporary ticket into a link.
 export function experienceSearch(
