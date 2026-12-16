@@ -14,33 +14,40 @@ type FeedSort = NonNullable<BrowseSearch['sort']>
 const kinds = Object.keys(workKinds) as WorkKind[]
 const environments = Object.keys(workEnvironments) as WorkEnvironment[]
 
+const filterGroupProps = {
+  variant: 'outline',
+  spacing: 2,
+  className: 'w-full flex-wrap justify-start',
+} as const
+
+function FilterOption({ value, children }: { value: string; children: string }) {
+  return (
+    <ToggleGroupItem
+      value={value}
+      className="max-w-full data-[state=on]:border-transparent data-[state=on]:bg-[var(--focus-color)] data-[state=on]:font-semibold data-[state=on]:text-[var(--on-focus)]"
+    >
+      <span className="truncate">{children}</span>
+    </ToggleGroupItem>
+  )
+}
+
 function KindFilter({ value, onChange }: { value?: WorkKind; onChange: (kind?: WorkKind) => void }) {
   const { t } = useI18n()
   return (
     <ToggleGroup
+      {...filterGroupProps}
       type="single"
-      size="sm"
       aria-label={t('browse.kindLabel')}
       value={value ?? 'all'}
       onValueChange={(next) => {
         if (next) onChange(next === 'all' ? undefined : (next as WorkKind))
       }}
-      className="flex w-full flex-wrap justify-start gap-2"
     >
-      <ToggleGroupItem
-        value="all"
-        className="h-8 rounded-md px-2.5 text-sm text-muted-foreground sm:px-3 xl:h-7 data-[state=on]:bg-foreground data-[state=on]:text-background data-[state=on]:shadow-sm"
-      >
-        {t('common.all')}
-      </ToggleGroupItem>
+      <FilterOption value="all">{t('common.all')}</FilterOption>
       {kinds.map((key) => (
-        <ToggleGroupItem
-          key={key}
-          value={key}
-          className="h-8 rounded-md px-2.5 text-sm text-muted-foreground sm:px-3 xl:h-7 data-[state=on]:bg-foreground data-[state=on]:text-background data-[state=on]:shadow-sm"
-        >
+        <FilterOption key={key} value={key}>
           {workKindLabel(t, key)}
-        </ToggleGroupItem>
+        </FilterOption>
       ))}
     </ToggleGroup>
   )
@@ -120,25 +127,18 @@ export default function FeedFilterPanel({
           </h3>
           {options.length ? (
             <ToggleGroup
+              {...filterGroupProps}
               type="multiple"
-              variant="outline"
-              size="default"
-              spacing={2}
               value={tags ?? []}
               onValueChange={(next) => onChange({ ...search, tags: next.length ? next : undefined })}
-              className="flex w-full flex-wrap justify-start"
               aria-label={t('browse.tagFilter')}
             >
               {options.map((label) => {
                 const key = workTagKey(label)
                 return (
-                  <ToggleGroupItem
-                    key={key}
-                    value={key}
-                    className="max-w-full data-[state=on]:border-foreground/30 data-[state=on]:bg-secondary data-[state=on]:font-medium"
-                  >
-                    <span className="truncate">{label}</span>
-                  </ToggleGroupItem>
+                  <FilterOption key={key} value={key}>
+                    {label}
+                  </FilterOption>
                 )
               })}
             </ToggleGroup>
@@ -163,32 +163,20 @@ export default function FeedFilterPanel({
             {t('browse.envLabel')}
           </h3>
           <ToggleGroup
+            {...filterGroupProps}
             type="single"
-            variant="outline"
-            size="default"
-            spacing={2}
             value={search.env ?? 'all'}
             onValueChange={(next) => {
               if (!next) return
               onChange({ ...search, env: next === 'all' ? undefined : (next as WorkEnvironment) })
             }}
-            className="flex w-full flex-wrap justify-start"
             aria-label={t('browse.envLabel')}
           >
-            <ToggleGroupItem
-              value="all"
-              className="data-[state=on]:border-foreground/30 data-[state=on]:bg-secondary data-[state=on]:font-medium"
-            >
-              {t('common.all')}
-            </ToggleGroupItem>
+            <FilterOption value="all">{t('common.all')}</FilterOption>
             {environments.map((key) => (
-              <ToggleGroupItem
-                key={key}
-                value={key}
-                className="data-[state=on]:border-foreground/30 data-[state=on]:bg-secondary data-[state=on]:font-medium"
-              >
+              <FilterOption key={key} value={key}>
                 {workEnvironmentLabel(t, key)}
-              </ToggleGroupItem>
+              </FilterOption>
             ))}
           </ToggleGroup>
         </section>
