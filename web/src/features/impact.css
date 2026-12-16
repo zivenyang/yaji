@@ -19,7 +19,7 @@
 }
 .impact-preview { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:1.4rem 1.6rem }
 .impact-invite { display:grid; min-width:0; gap:1rem; flex:auto; align-content:center }
-.impact-invite h2 { display:flex; gap:.45rem; align-items:center; font-size:1.25rem; font-weight:600 }
+.impact-invite h2 { color:var(--title-color); display:flex; gap:.45rem; align-items:center; font-size:1.25rem; font-weight:600 }
 .impact-invite h2 svg { width:1.1rem; color:var(--focus-color) }
 .impact-invite:hover h2 { color:var(--focus-color) }
 .impact-covers { display:flex; min-width:0; gap:.75rem; justify-content:flex-end; flex:0 1 53%; }
@@ -33,6 +33,8 @@
 .impact-page { display:grid; grid-template-columns:minmax(0,1fr); width:min(100%,67rem); margin:0 auto; gap:1.6rem; padding-bottom:2rem }
 .impact-header,.impact-filters { display:flex; align-items:center; gap:1rem; flex-wrap:wrap; min-width:0 }
 .impact-header { justify-content:space-between }
+.impact-header h1 { color:var(--title-color) }
+.impact-filters button[aria-pressed=true] { color:var(--on-focus); background:var(--focus-color) }
 .impact-filters { gap:.65rem }
 .impact-filters [data-slot=select-value] { display:block; min-width:0; text-overflow:ellipsis; white-space:nowrap; overflow:hidden }
 .impact-overview { padding:clamp(1.5rem,3.25vw,2.5rem) clamp(1.4rem,3.6vw,3rem) 1.25rem }

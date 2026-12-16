@@ -1,11 +1,11 @@
 .inbox-page { width:min(100%,57rem); margin:0 auto; padding:clamp(.25rem,1.8vw,1.5rem) 0 3rem }
 .inbox-heading,.inbox-toolbar,.inbox-toolbar nav,.inbox-toolbar a,.inbox-label,.inbox-info,.inbox-pref { display:flex; align-items:center }
 .inbox-heading,.inbox-toolbar,.inbox-pref { justify-content:space-between; gap:.75rem }
-.inbox-heading h1 { font-size:clamp(1.75rem,3vw,2.3rem); line-height:1.25; font-weight:650; letter-spacing:-.03em }
+.inbox-heading h1 { color:var(--title-color); font-size:clamp(1.75rem,3vw,2.3rem); line-height:1.25; font-weight:650; letter-spacing:-.03em }
 .inbox-toolbar { margin-top:1.4rem; border-bottom:1px solid var(--border) }
 .inbox-toolbar nav { gap:1.75rem }
 .inbox-toolbar a { font-size:.95rem; gap:.5rem; padding-block:.9rem; position:relative; color:var(--muted-foreground) }
-.inbox-toolbar .selected,.inbox-toolbar a:hover { color:var(--foreground) }
+.inbox-toolbar .selected,.inbox-toolbar a:hover { color:var(--focus-color) }
 .inbox-toolbar .selected { font-weight:600 }
 .inbox-toolbar .selected::after { content:''; position:absolute; inset:auto 0 -1px; height:2px; background:currentColor; border-radius:2px }
 .inbox-toolbar a span { color:var(--focus-color); font-size:.77rem; font-weight:600; padding:.02rem .45rem; border-radius:1rem; background:color-mix(in srgb,var(--focus-color) 13%,transparent) }

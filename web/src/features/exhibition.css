@@ -7,7 +7,7 @@
 .ex-back svg,.ex-file svg,.ex-color svg,.ex-stamp svg,.ex-relations svg {width:1rem;height:1rem}
 .ex-back:hover {text-decoration:underline}
 .ex-identity {gap:1.25rem; max-width:100%}
-.ex-identity h1 {font-size:clamp(1.9rem,2.6vw,2.7rem);line-height:1.25;letter-spacing:-.02em;font-weight:650;overflow-wrap:anywhere}
+.ex-identity h1 {color:var(--cover-title);font-size:clamp(1.9rem,2.6vw,2.7rem);line-height:1.25;letter-spacing:-.02em;font-weight:650;overflow-wrap:anywhere}
 .ex-identity p {margin-top:.15rem}
 .ex-portrait,.ex-color {display:grid;place-items:center; flex:none; aspect-ratio:1; border-radius:50%;overflow:hidden;color:#183e37;background:#bbebda}
 .ex-portrait {width:clamp(4.5rem,6.5vw,6rem);box-shadow:0 0 0 3px #ffffff75,0 3px 16px #0002; font:600 2.2rem serif}
@@ -17,12 +17,13 @@
 .ex-stats b {font-weight:660;font-size:1.04rem;color:white;margin-right:.12rem}
 .ex-buttons {margin-top:.6rem;flex-wrap:wrap;gap:.7rem}
 .ex-buttons button {padding-inline:1.25rem;height:2.38rem}
-.ex-buttons .ex-primary {color:#122620;background:#f7faf7}
-.ex-buttons .ex-share {color:white;border:1px solid #ffffff47;background:#0005}
+.ex-buttons .ex-primary {color:var(--yaji-jade);background:var(--yaji-paper)}
+.ex-buttons .ex-primary[aria-pressed=true] {color:var(--selected-foreground);background:var(--selected)}
+.ex-buttons .ex-share {color:white;border:1px solid #ffffff47;background:var(--cover-control);backdrop-filter:var(--cover-blur)}
 .ex-buttons button:hover {filter:brightness(.88)}
 .ex-tabs {gap:clamp(1rem,2.2vw,2.25rem);overflow-x:auto;scrollbar-width:none;margin-bottom:1.2rem; border-bottom:1px solid var(--border)}
 .ex-tabs a {position:relative; gap:.38rem;color:var(--muted-foreground);white-space:nowrap;padding:.35rem 0 1rem;font-weight:500}
-.ex-tabs a.selected,.ex-tabs a:hover {color:var(--foreground)}
+.ex-tabs a.selected,.ex-tabs a:hover {color:var(--focus-color)}
 .ex-tabs a.selected:after {content:'';position:absolute;bottom:0;left:0;right:0;height:2px;background:var(--focus-color)}
 .ex-tabs span {font-size:.8rem;opacity:.75}
 .ex-grid,.ex-picks,.ex-awards,.ex-relations>div {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(.75rem,1.2vw,1.15rem)}
@@ -33,7 +34,7 @@
 .ex-pin strong,.ex-curated strong {display:flex;align-items:center;gap:.55rem;position:absolute;bottom:1.3rem;left:1.5rem;right:1.5rem;font-size:clamp(1.35rem,2vw,2.15rem);font-weight:620;line-height:1.25;overflow-wrap:anywhere}
 .ex-pin svg,.ex-curated svg {width:1em;height:1em;flex:none}
 .ex-pin:hover img,.ex-curated:hover img {filter:brightness(1.08)}
-.ex-stamp {position:absolute;left:1.25rem;top:1rem;gap:.36rem;padding:.36rem .8rem;font-size:.8rem;border-radius:2rem;background:var(--cover-control)}
+.ex-stamp {position:absolute;left:1.25rem;top:1rem;gap:.36rem;padding:.36rem .8rem;font-size:.8rem;border-radius:2rem;background:var(--cover-control);backdrop-filter:var(--cover-blur)}
 .ex-lead:only-child,.ex-lead:nth-last-child(2),.ex-lead:nth-last-child(3) {grid-row:span 1;aspect-ratio:2.2}
 .ex-picks,.ex-awards {grid-template-columns:repeat(3,minmax(0,1fr));row-gap:1.65rem;overflow-wrap:anywhere}
 .ex-curated {height:auto;min-height:0;aspect-ratio:1.74}

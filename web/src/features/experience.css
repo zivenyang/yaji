@@ -18,9 +18,10 @@
 .exp-files small {font-size:.78rem;font-variant-numeric:tabular-nums;white-space:nowrap}
 .exp-toggle,.exp-pager {border-radius:1.3rem;background:var(--secondary);gap:.15rem;padding:.18rem;white-space:nowrap}
 .exp-toggle button,.exp-tools button,.exp-pager button,.exp-copy,.exp-compare {display:flex;align-items:center;justify-content:center;font-weight:500;border-radius:1.3rem;padding:.4rem .9rem;min-height:2rem;font-size:.8rem;color:var(--muted-foreground);cursor:pointer}
-.exp-toggle button[aria-pressed=true] {background:var(--foreground);color:var(--background)}
+.exp-toggle button[aria-pressed=true] {background:var(--focus-color);color:var(--on-focus);font-weight:600}
 .exp-tools button,.exp-pager button {padding:0 .5rem;gap:.15rem}
-.exp-tools button[aria-pressed=true],.exp-tools button:hover,.exp-pager button:hover {color:var(--foreground);background:var(--secondary)}
+.exp-tools button:hover,.exp-pager button:hover {color:var(--foreground);background:var(--secondary)}
+.exp-tools button[aria-pressed=true] {color:var(--selected-foreground);background:var(--selected)}
 .exp-pager button:disabled {opacity:.35;cursor:default}
 .exp-pager span {font-variant-numeric:tabular-nums;font-size:.79rem;padding:0 .2rem;color:var(--foreground)}
 .exp-body {flex:1;min-height:0;min-width:0;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;overflow-wrap:anywhere}
@@ -128,7 +129,7 @@
 }
 /* Keep example controls on the artwork, apart from page-level navigation. */
 .sample-actions {display:flex;align-items:center;justify-content:space-between;padding:.3rem 1.15rem 1rem;gap:.45rem}
-.sample-actions button {display:inline-flex;align-items:center;justify-content:center;gap:.45rem;cursor:pointer;border-radius:99px;min-height:2.52rem;padding:.52rem 1rem;font-size:.835rem;font-weight:530;background:var(--cover-control);color:#fff}
+.sample-actions button {display:inline-flex;align-items:center;justify-content:center;gap:.45rem;cursor:pointer;border-radius:99px;min-height:2.52rem;padding:.52rem 1rem;font-size:.835rem;font-weight:530;background:var(--cover-control);backdrop-filter:var(--cover-blur);color:#fff}
 .sample-actions button:last-child {margin-left:auto}
 .sample-actions button:hover {background:var(--cover-base)}
 .sample-actions button:focus-visible {outline:2px solid white;outline-offset:2px}

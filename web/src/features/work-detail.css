@@ -18,7 +18,7 @@
 .stage-footer,.stage-actions,.work-author,.about-header,.work-facts,.work-topics,.discussion-link,.discussion-preview,.discussion-start,.info-link,.outcome-link,.outcome-faces {display:flex;align-items:center}
 .stage-footer {justify-content:space-between;gap:1rem;flex-wrap:wrap;padding:1.25rem .25rem .25rem}
 .work-identity {flex:1 1 12rem;min-width:0;display:grid;gap:.6rem}
-.work-identity h1 {font-size:clamp(1.4rem,1.85vw,1.8rem);line-height:1.25;letter-spacing:-.025em;font-weight:650;overflow-wrap:anywhere}
+.work-identity h1 {color:var(--title-color);font-size:clamp(1.4rem,1.85vw,1.8rem);line-height:1.25;letter-spacing:-.025em;font-weight:650;overflow-wrap:anywhere}
 .work-author {min-width:0;gap:.8rem;flex-wrap:wrap;font-size:.92rem}
 .work-author a {min-width:0;max-width:100%}
 .work-author-avatar[data-style=indigo] {background:#d6dcf7;color:#23315c}
@@ -26,12 +26,12 @@
 .work-author-avatar[data-style=apricot] {background:#ffdbac;color:#73311e}
 .follow-button {border-radius:99px;height:1.9rem;background:var(--focus-color);color:var(--on-focus);padding-inline:.8rem;gap:.22rem;font-size:.8rem}
 .follow-button:hover {background:color-mix(in srgb,var(--focus-color) 88%,var(--background))}
-.follow-button[aria-pressed=true] {background:var(--secondary);color:var(--secondary-foreground)}
 .stage-actions {flex-wrap:wrap;gap:.5rem;min-width:0;max-width:100%}
 .stage-actions button {border-radius:99px;height:2.65rem;min-width:2.65rem;gap:.4rem;padding-inline:.86rem;font-size:.84rem;font-variant-numeric:tabular-nums;background:color-mix(in srgb,var(--foreground) 8%,transparent)}
 .stage-actions button:has(>svg:only-child) {padding:0}
 .stage-actions button:hover {background:color-mix(in srgb,var(--foreground) 15%,transparent)}
-.stage-actions button[aria-pressed=true] {color:var(--focus-color)}
+.follow-button[aria-pressed=true],.stage-actions button[aria-pressed=true] {background:var(--selected);color:var(--selected-foreground)}
+.stage-actions button[aria-pressed=true]:hover,.follow-button[aria-pressed=true]:hover {background:color-mix(in srgb,var(--selected) 88%,var(--focus-color))}
 .stage-actions svg {width:1.11rem;height:1.11rem}
 .work-response {padding-top:.75rem}
 
@@ -42,7 +42,7 @@
 }
 .work-about {display:grid;min-width:0;gap:.9rem}
 .about-header,.discussion-link,.info-link {justify-content:space-between;gap:.55rem}
-.about-header h2,.work-discussion h2 {font-size:1.04rem;font-weight:640;letter-spacing:-.012em}
+.about-header h2,.work-discussion h2 {color:var(--title-color);font-size:1.04rem;font-weight:640;letter-spacing:-.012em}
 .about-header .about-version {min-width:0;max-width:52%;border-radius:99px;box-shadow:none;border:0;background:var(--secondary);font-size:.77rem;padding-inline:.8rem}
 .about-version [data-slot=select-value] {display:block;overflow:hidden;text-overflow:ellipsis}
 .work-purpose {display:grid;gap:.6rem;min-width:0;overflow-wrap:anywhere}
