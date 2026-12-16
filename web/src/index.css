@@ -55,28 +55,32 @@
   --focus-color: var(--yaji-jade);
   --on-focus: var(--yaji-paper);
   --rail-bg: color-mix(in srgb, var(--yaji-paper) 65%, white);
+  /* Keep the same neutral ground and overlay controls under artwork in either theme. */
+  --cover-base: #1a1a1a;
+  --cover-control: rgb(12 12 12 / 75%);
 }
 
+/* 夜影 — neutral surfaces leave the color to the work and small brand accents. */
 .dark {
-  --background: #0e1513;
-  --foreground: #f4f4eb;
-  --card: #16201d;
-  --popover: #1f2c27;
+  --background: #101010;
+  --foreground: #f2f2f0;
+  --card: #191919;
+  --popover: #242424;
   --primary: var(--yaji-paper);
-  --primary-foreground: var(--yaji-jade);
-  --secondary: #24312c;
+  --primary-foreground: var(--background);
+  --secondary: #262626;
   --secondary-foreground: var(--foreground);
-  --muted: #202c28;
-  --muted-foreground: #adbbb2;
-  --accent: #2b3c34;
+  --muted: #202020;
+  --muted-foreground: #b0b0b0;
+  --accent: #303030;
   --accent-foreground: var(--yaji-paper);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: #f8f5e91f;
-  --input: #f8f5e930;
-  --ring: var(--yaji-bud);
+  --border: rgb(255 255 255 / 10%);
+  --input: rgb(255 255 255 / 19%);
+  --ring: #bcbcbc;
   --focus-color: var(--yaji-bud);
-  --on-focus: #102d24;
-  --rail-bg: #14221e;
+  --on-focus: var(--background);
+  --rail-bg: #151515;
 }
 
 html { color-scheme: light; }
@@ -139,23 +143,23 @@ html.dark { color-scheme: dark; }
 
 /* A single gallery for discovery, saved works and search. */
 .shelf-title { font-weight:680; letter-spacing:-.02em; font-size:clamp(1.23rem,1.6vw,1.55rem); line-height:1.4 }
-.art-grid { display:grid; min-width:0; gap:clamp(.7rem,1vw,1.25rem) }
+.art-grid { display:grid; min-width:0; gap:clamp(.75rem,1.4vw,1.5rem) clamp(.75rem,1.25vw,1.5rem) }
 .art-grid { grid-template-columns:repeat(5,minmax(0,1fr)) }
 .art-grid li { min-width:0 }
-.art-tile { position:relative; isolation:isolate; overflow:hidden; border-radius:1rem; aspect-ratio:16/9.3; background:var(--yaji-jade); color:var(--yaji-paper); text-shadow:0 1px 5px #0008 }
+.art-tile { position:relative; isolation:isolate; overflow:hidden; border-radius:1rem; aspect-ratio:16/9.3; background:var(--cover-base); color:var(--yaji-paper); text-shadow:0 1px 5px #0008 }
 .art-tile:focus-within { outline:2px solid var(--focus-color); outline-offset:-2px }
 .tile-media { position:absolute; inset:0; width:100%; height:100%; aspect-ratio:auto; z-index:-1; transition:transform .35s ease }
-.tile-open { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:flex-end; padding:0.65rem .9rem 2.05rem; background:linear-gradient(0deg,#061310ed, #091b1785 28%,transparent 64%) }
+.tile-open { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:flex-end; padding:0.65rem .9rem 2.05rem; background:linear-gradient(0deg,#000d, #0008 28%,transparent 64%) }
 .tile-open h3 { font-weight:640; font-size:1rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .tile-badges { position:absolute; left:.6rem; right:2.5rem; top:.6rem; display:flex; gap:.3rem; text-shadow:none }
-.tile-badges>* { color:white; background:#101113ab; border:0; backdrop-filter:blur(8px) }
+.tile-badges>* { color:white; background:var(--cover-control); border:0 }
 .tile-meta { display:flex; position:absolute; inset:auto .9rem .66rem; font-size:.75rem; color:var(--yaji-paper); align-items:center; gap:.7rem; font-weight:500; pointer-events:none; white-space:nowrap }
 .tile-meta>a { min-width:0; pointer-events:auto; overflow:hidden; text-overflow:ellipsis }
 .tile-meta>a:hover { text-decoration:underline }
 .tile-meta span { display:flex; align-items:center; gap:.25rem }
 .tile-meta svg { width:.8rem; height:.8rem; fill:currentColor }
 .tile-meta span:last-child svg.lucide-download { fill:none }
-.work-manage { position:absolute; right:.65rem; top:.65rem; background:#13151980; backdrop-filter:blur(10px); display:grid; place-items:center; width:2rem; height:2rem; border-radius:50%; cursor:pointer }
+.work-manage { position:absolute; right:.65rem; top:.65rem; background:var(--cover-control); display:grid; place-items:center; width:2rem; height:2rem; border-radius:50%; cursor:pointer }
 @media (hover:hover) and (prefers-reduced-motion:no-preference) { .art-tile:hover .tile-media { transform:scale(1.045) } }
 @media (max-width:77rem) { .art-grid {grid-template-columns:repeat(4,minmax(0,1fr))} }
 @media (max-width:62rem) { .art-grid {grid-template-columns:repeat(3,minmax(0,1fr))} }
@@ -223,7 +227,7 @@ html.dark { color-scheme: dark; }
 .related-works { padding-block:2rem .75rem; min-width:0 }
 .related-works ul { display:grid; gap:1rem; grid-template-columns:repeat(4,minmax(0,1fr)) }
 .related-works .art-tile { min-width:0 }
-.related-reason { position:absolute; top:.8rem; left:.85rem; background:#080d12a8; backdrop-filter:blur(8px); color:#fff; padding:.35rem .65rem; max-width:calc(100% - 1.7rem); border-radius:2rem; font-size:.72rem; text-overflow:ellipsis; overflow:hidden; white-space:nowrap }
+.related-reason { position:absolute; top:.8rem; left:.85rem; background:var(--cover-control); color:#fff; padding:.35rem .65rem; max-width:calc(100% - 1.7rem); border-radius:2rem; font-size:.72rem; text-overflow:ellipsis; overflow:hidden; white-space:nowrap }
 @media (max-width:60rem) {
   .related-works ul {grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
   .related-reason {top:.55rem;left:.6rem;font-size:.64rem;padding:.2rem .45rem}

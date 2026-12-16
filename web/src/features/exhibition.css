@@ -1,7 +1,7 @@
 .exhibition {display:grid; grid-template-columns:minmax(0,1fr); gap:1.6rem; padding-bottom:2rem}
-.ex-hero {position:relative; isolation:isolate; overflow:hidden; display:flex; flex-direction:column; align-items:start; justify-content:center; gap:1rem; min-height:clamp(21rem,26vw,29rem); color:#fff; border-radius:1.6rem; background:#1a393b; padding:clamp(2rem,3vw,4rem) clamp(2rem,4vw,5rem)}
+.ex-hero {position:relative; isolation:isolate; overflow:hidden; display:flex; flex-direction:column; align-items:start; justify-content:center; gap:1rem; min-height:clamp(21rem,26vw,29rem); color:#fff; border-radius:1.6rem; background:var(--cover-base); padding:clamp(2rem,3vw,4rem) clamp(2rem,4vw,5rem)}
 .ex-landscape,.ex-hero:before {position:absolute; z-index:-2; inset:0; width:100%; height:100%; object-fit:cover; object-position:70% 60%}
-.ex-hero:before {content:'';z-index:-1; background:linear-gradient(90deg,#061919ed 0%,#0a2223b0 30%,#15272812 65%,#03202300),linear-gradient(0deg,#08171c4a,transparent 75%)}
+.ex-hero:before {content:'';z-index:-1; background:linear-gradient(90deg,#101010ed,#101010ab 30%,transparent 72%),linear-gradient(0deg,#0004,transparent 75%)}
 .ex-back,.ex-file,.ex-identity,.ex-buttons,.ex-stats,.ex-tabs,.ex-tabs a,.ex-stamp,.ex-relations a {display:flex; align-items:center}
 .ex-back {gap:.4rem; font-size:.8rem; color:#e6efef; margin-bottom:.5rem}
 .ex-back svg,.ex-file svg,.ex-color svg,.ex-stamp svg,.ex-relations svg {width:1rem;height:1rem}
@@ -10,15 +10,15 @@
 .ex-identity h1 {font-size:clamp(1.9rem,2.6vw,2.7rem);line-height:1.25;letter-spacing:-.02em;font-weight:650;overflow-wrap:anywhere}
 .ex-identity p {margin-top:.15rem}
 .ex-portrait,.ex-color {display:grid;place-items:center; flex:none; aspect-ratio:1; border-radius:50%;overflow:hidden;color:#183e37;background:#bbebda}
-.ex-portrait {width:clamp(4.5rem,6.5vw,6rem);box-shadow:0 0 0 3px #ffffff75,0 3px 16px #00151535; font:600 2.2rem serif}
+.ex-portrait {width:clamp(4.5rem,6.5vw,6rem);box-shadow:0 0 0 3px #ffffff75,0 3px 16px #0002; font:600 2.2rem serif}
 .ex-portrait img,.ex-edit-preview>img,.ex-scene img {width:100%;height:100%;object-fit:cover}
-.ex-bio {margin-top:.25rem;white-space:pre-line;font-size:1.03rem;line-height:1.65;max-width:min(32rem,60%);overflow-wrap:anywhere;text-shadow:0 1px 6px #02070966}
+.ex-bio {margin-top:.25rem;white-space:pre-line;font-size:1.03rem;line-height:1.65;max-width:min(32rem,60%);overflow-wrap:anywhere;text-shadow:0 1px 6px #0006}
 .ex-stats {gap:.55rem 1.25rem;flex-wrap:wrap;font-size:.84rem;color:#e0ede9;font-variant-numeric:tabular-nums}
 .ex-stats b {font-weight:660;font-size:1.04rem;color:white;margin-right:.12rem}
 .ex-buttons {margin-top:.6rem;flex-wrap:wrap;gap:.7rem}
 .ex-buttons button {padding-inline:1.25rem;height:2.38rem}
 .ex-buttons .ex-primary {color:#122620;background:#f7faf7}
-.ex-buttons .ex-share {color:white;border:1px solid #ffffff47;background:#122b2e61;backdrop-filter:blur(10px)}
+.ex-buttons .ex-share {color:white;border:1px solid #ffffff47;background:#0005}
 .ex-buttons button:hover {filter:brightness(.88)}
 .ex-tabs {gap:clamp(1rem,2.2vw,2.25rem);overflow-x:auto;scrollbar-width:none;margin-bottom:1.2rem; border-bottom:1px solid var(--border)}
 .ex-tabs a {position:relative; gap:.38rem;color:var(--muted-foreground);white-space:nowrap;padding:.35rem 0 1rem;font-weight:500}
@@ -27,13 +27,13 @@
 .ex-tabs span {font-size:.8rem;opacity:.75}
 .ex-grid,.ex-picks,.ex-awards,.ex-relations>div {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(.75rem,1.2vw,1.15rem)}
 .ex-lead {position:relative;grid-column:span 2;grid-row:span 2}
-.ex-pin,.ex-curated {display:block;position:relative;isolation:isolate;overflow:hidden;height:100%;width:100%;border-radius:1.1rem;min-height:100%;color:white;background:#173937}
-.ex-pin>div,.ex-curated>div {position:absolute;inset:0;z-index:-1;background:#153537}
-.ex-pin:after,.ex-curated:after {content:'';position:absolute;inset:0;background:linear-gradient(0deg,#040c15b8,transparent 52%);z-index:-1}
+.ex-pin,.ex-curated {display:block;position:relative;isolation:isolate;overflow:hidden;height:100%;width:100%;border-radius:1.1rem;min-height:100%;color:white;background:var(--cover-base)}
+.ex-pin>div,.ex-curated>div {position:absolute;inset:0;z-index:-1;background:var(--cover-base)}
+.ex-pin:after,.ex-curated:after {content:'';position:absolute;inset:0;background:linear-gradient(0deg,#000b,transparent 52%);z-index:-1}
 .ex-pin strong,.ex-curated strong {display:flex;align-items:center;gap:.55rem;position:absolute;bottom:1.3rem;left:1.5rem;right:1.5rem;font-size:clamp(1.35rem,2vw,2.15rem);font-weight:620;line-height:1.25;overflow-wrap:anywhere}
 .ex-pin svg,.ex-curated svg {width:1em;height:1em;flex:none}
 .ex-pin:hover img,.ex-curated:hover img {filter:brightness(1.08)}
-.ex-stamp {position:absolute;left:1.25rem;top:1rem;gap:.36rem;padding:.36rem .8rem;font-size:.8rem;border-radius:2rem;background:#0b111b99;backdrop-filter:blur(8px)}
+.ex-stamp {position:absolute;left:1.25rem;top:1rem;gap:.36rem;padding:.36rem .8rem;font-size:.8rem;border-radius:2rem;background:var(--cover-control)}
 .ex-lead:only-child,.ex-lead:nth-last-child(2),.ex-lead:nth-last-child(3) {grid-row:span 1;aspect-ratio:2.2}
 .ex-picks,.ex-awards {grid-template-columns:repeat(3,minmax(0,1fr));row-gap:1.65rem;overflow-wrap:anywhere}
 .ex-curated {height:auto;min-height:0;aspect-ratio:1.74}
@@ -66,7 +66,7 @@
   .exhibition {gap:1.1rem}
   .ex-hero {padding:1.25rem;min-height:21rem;gap:.85rem;border-radius:1.25rem;justify-content:end}
   .ex-landscape {object-position:72% 50%}
-  .ex-hero:before {background:linear-gradient(90deg,#0616199c,transparent 85%),linear-gradient(0deg,#04191af5,#05181c88 48%,transparent 85%)}
+  .ex-hero:before {background:linear-gradient(90deg,#10101099,transparent 85%),linear-gradient(0deg,#101010f5,#10101088 48%,transparent 85%)}
   .ex-bio {max-width:100%;font-size:.91rem}
   .ex-portrait {width:3.9rem;font-size:1.75rem}
   .ex-identity {gap:.9rem}

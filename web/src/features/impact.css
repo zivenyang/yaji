@@ -4,31 +4,31 @@
   isolation:isolate;
   overflow:hidden;
   border-radius:1.35rem;
-  color:#f8f6ee;
-  background:linear-gradient(112deg,#112e2b,#17443e 65%,#226355);
+  color:var(--card-foreground);
+  background:var(--card);
+  border:1px solid var(--border);
 }
 .impact-preview::before, .impact-overview::before {
   content:'';
   position:absolute;
   inset:0;
   z-index:-1;
-  background:repeating-radial-gradient(ellipse 22rem 7.5rem at 90% 62%, transparent 0 11px, #abefd436 12px, transparent 13px 25px);
+  background:repeating-radial-gradient(ellipse 22rem 7.5rem at 90% 62%, transparent 0 11px, var(--border) 12px, transparent 13px 25px);
   mask-image:linear-gradient(90deg,transparent 12%,#0009 65%,black);
   pointer-events:none;
 }
 .impact-preview { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:1.4rem 1.6rem }
 .impact-invite { display:grid; min-width:0; gap:1rem; flex:auto; align-content:center }
 .impact-invite h2 { display:flex; gap:.45rem; align-items:center; font-size:1.25rem; font-weight:600 }
-.impact-invite h2 svg { width:1.1rem; color:#a3eed5 }
-.impact-invite:hover h2 { color:#a3eed5 }
-.impact-invite>p { color:#d3e6e1 }
+.impact-invite h2 svg { width:1.1rem; color:var(--focus-color) }
+.impact-invite:hover h2 { color:var(--focus-color) }
 .impact-covers { display:flex; min-width:0; gap:.75rem; justify-content:flex-end; flex:0 1 53%; }
-.impact-covers .art-tile { display:block; flex:0 1 33.333%; min-width:0; max-width:15rem; border-radius:.92rem; box-shadow:0 .5rem 1rem #061b1936; outline-offset:3px }
+.impact-covers .art-tile { display:block; flex:0 1 33.333%; min-width:0; max-width:15rem; border-radius:.92rem; box-shadow:0 .5rem 1rem #0002; outline-offset:3px }
 .impact-covers .tile-meta { overflow:hidden; text-overflow:ellipsis; display:block }
 .impact-numbers { display:flex; gap:clamp(1.2rem,4.4vw,5rem); font-variant-numeric:tabular-nums }
 .impact-numbers>div { display:flex; flex-direction:column-reverse; justify-content:flex-end; gap:.5rem; min-width:0 }
-.impact-numbers dt { display:flex; align-items:center; gap:.42rem; color:#d5e9e1; font-size:.875rem; line-height:1.45 }
-.impact-numbers svg { width:1rem; height:1rem; color:#a3eed5; flex:none }
+.impact-numbers dt { display:flex; align-items:center; gap:.42rem; color:var(--muted-foreground); font-size:.875rem; line-height:1.45 }
+.impact-numbers svg { width:1rem; height:1rem; color:var(--focus-color); flex:none }
 .impact-numbers dd { font-size:2.1rem; font-weight:600; line-height:1.05; letter-spacing:-.025em; overflow-wrap:anywhere }
 .impact-page { display:grid; grid-template-columns:minmax(0,1fr); width:min(100%,67rem); margin:0 auto; gap:1.6rem; padding-bottom:2rem }
 .impact-header,.impact-filters { display:flex; align-items:center; gap:1rem; flex-wrap:wrap; min-width:0 }
@@ -38,14 +38,14 @@
 .impact-overview { padding:clamp(1.5rem,3.25vw,2.5rem) clamp(1.4rem,3.6vw,3rem) 1.25rem }
 .impact-overview .impact-numbers { gap:clamp(4rem,10vw,9rem) }
 .impact-overview dd { font-size:clamp(2.6rem,4.2vw,3.5rem); font-weight:550 }
-.impact-note { display:flex; gap:1rem; align-items:baseline; justify-content:space-between; margin-top:1.75rem; border-top:1px solid #d4e1dd33; padding-top:1rem; font-size:.8125rem; color:#d5e9e1 }
+.impact-note { display:flex; gap:1rem; align-items:baseline; justify-content:space-between; margin-top:1.75rem; border-top:1px solid var(--border); padding-top:1rem; font-size:.8125rem; color:var(--muted-foreground) }
 .impact-note summary { display:flex; gap:.35rem; align-items:center; cursor:pointer; list-style:none; width:fit-content; margin-left:auto }
 .impact-note summary::-webkit-details-marker { display:none }
-.impact-note summary:hover { color:white }
+.impact-note summary:hover { color:var(--foreground) }
 .impact-note summary svg { width:.9rem; height:.9rem }
 .impact-note details[open] { display:contents }
 .impact-note:has(details[open]) { flex-wrap:wrap }
-.impact-note details>div { min-width:100%; flex:1; line-height:1.7; background:#112e2bcc; padding:.8rem 1rem; border-radius:.8rem }
+.impact-note details>div { min-width:100%; flex:1; line-height:1.7; background:var(--muted); padding:.8rem 1rem; border-radius:.8rem }
 .impact-feed { display:grid; min-width:0; padding-top:.5rem }
 .impact-feed>header { padding-bottom:.5rem }
 .impact-day { display:grid; grid-template-columns:9rem minmax(0,1fr); position:relative; min-width:0 }
