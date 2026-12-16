@@ -7,7 +7,11 @@
 }
 .yaji-shell:has(.site-nav[data-expanded=true]) {--rail-width:13.5rem}
 .work-shell {--gutter:clamp(1.25rem,2.1vw,2.5rem);padding-left:0}
-.site-header {position:sticky;z-index:30;top:0;background:var(--background)}
+.site-header {
+  position:sticky;z-index:30;top:0;
+  background:color-mix(in srgb,var(--background) 78%,transparent);
+  backdrop-filter:blur(24px) saturate(125%);
+}
 .site-content,.site-header-inner {max-width:112rem;margin-inline:auto;padding-inline:var(--gutter)}
 .site-content {padding-block:.625rem 3rem}
 .site-header-inner {display:flex;align-items:center;height:var(--yaji-header-height);gap:1rem}
@@ -18,13 +22,26 @@
 .site-search {
   display:flex;align-items:center;min-width:0;width:min(30rem,49%);margin-inline:auto;height:2.5rem;
   color:var(--muted-foreground);border:1px solid var(--border);border-radius:999px;
-  background:var(--muted);font-size:.875rem;
+  background:color-mix(in srgb,var(--secondary) 64%,transparent);font-size:.875rem;
+  box-shadow:inset 0 1px 0 #ffffff08;
 }
 .work-shell .site-search {width:min(24rem,40%);margin-right:0}
 .site-search input {flex:1;width:0;outline:none;color:var(--foreground);padding-right:1rem}
 .site-search input::placeholder {color:var(--muted-foreground)}
 .site-search button {padding:.6rem .55rem .6rem 1rem;cursor:pointer}
-.site-search:focus-within {border-color:var(--ring);background:var(--card);box-shadow:0 0 0 3px color-mix(in srgb,var(--ring) 14%,transparent)}
+.site-search:focus-within {
+  color:var(--focus-color);border-color:var(--ring);
+  background:color-mix(in srgb,var(--card) 84%,transparent);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--ring) 14%,transparent);
+}
+@supports not (backdrop-filter:blur(1px)) {
+  .site-header {background:var(--background)}
+}
+.site-header:where([data-transparent=true]) {background:transparent;backdrop-filter:none}
+@media (prefers-reduced-transparency:reduce) {
+  .site-header {background:var(--background);backdrop-filter:none}
+  .site-search,.site-search:focus-within {background:var(--muted)}
+}
 .site-header .publish-button {height:2.38rem;padding-inline:1rem;gap:.4rem;cursor:pointer}
 .site-header .publish-button:hover {background:var(--accent)}
 .nav-trigger {min-width:2.75rem;min-height:2.75rem;justify-content:center;gap:.32rem}
@@ -134,5 +151,6 @@
   .yaji-shell {--gutter:.8rem}
 }
 @media (prefers-reduced-motion:no-preference) {
+  .site-header {transition:background-color .15s ease,backdrop-filter .15s ease}
   .rail-link {transition:color .14s,background-color .14s}
 }

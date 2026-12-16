@@ -4,7 +4,7 @@ import { PublishAction } from './creation'
 import { Link, Outlet, useMatch, useNavigate, useRouterState } from '@tanstack/react-router'
 import { Search } from 'lucide-react'
 import { MainNavigation, NavigationDrawer, Wordmark } from './navigation'
-import { lazy, Suspense, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { Note } from '@/components/review-ui'
@@ -15,6 +15,21 @@ import { useI18n } from '@/lib/i18n-context'
 import { cn } from '@/lib/utils'
 
 const AuthDialog = lazy(() => import('./auth-dialog').then((module) => ({ default: module.AuthDialog })))
+
+function subscribeToScroll(notify: () => void) {
+  window.addEventListener('scroll', notify, { passive: true })
+  return () => window.removeEventListener('scroll', notify)
+}
+
+function SiteHeader({ clearAtTop, children }: { clearAtTop: boolean; children: ReactNode }) {
+  // Read the actual page position, including when the router restores a feed.
+  const transparent = useSyncExternalStore(subscribeToScroll, () => clearAtTop && window.scrollY <= 0)
+  return (
+    <header className="site-header" data-transparent={transparent}>
+      {children}
+    </header>
+  )
+}
 
 export function AppShell() {
   const [expanded, setExpanded] = useState(false)
@@ -35,7 +50,7 @@ export function AppShell() {
           {t('app.skipToContent')}
         </a>
         {!inWork && <MainNavigation expanded={expanded} toggle={() => setExpanded((value) => !value)} />}
-        <header className="site-header">
+        <SiteHeader clearAtTop={location.pathname === '/' || !!inWork}>
           <div className="site-header-inner">
             {inWork ? (
               <BackToFeed />
@@ -51,7 +66,7 @@ export function AppShell() {
             <GlobalSearch key={query} query={query} keepFilters={onBrowse} />
             {inWork ? <NavigationDrawer compact /> : <PublishAction />}
           </div>
-        </header>
+        </SiteHeader>
         <div className="site-content">
           <div className="min-w-0">
             {sessionExpired ? (
