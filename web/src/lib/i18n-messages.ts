@@ -268,6 +268,8 @@ export const zhCN = {
   'creation.example': '看效果',
   'creation.files': '查看原件',
   'creation.open': '体验作品',
+  'creation.pauseRotation': '暂停自动轮播',
+  'creation.startRotation': '开启自动轮播',
   'creation.spotlight': '精选作品',
   'creation.connect': '还没连接 Agent？',
   'creation.save': '收藏',
@@ -305,6 +307,8 @@ export const zhCN = {
   'nav.publicTagsFailed': '标签读取失败。',
   'nav.noPublicTags': '暂无公开标签',
   'nav.browseByTag': '按标签浏览',
+  'nav.inboxShort': '通知',
+  'nav.studioShort': '我的',
   'nav.connect': 'Agent 接入',
   // ---- agent connection ---------------------------------------------------
   'connect.badge': '远程 MCP',

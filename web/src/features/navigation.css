@@ -1,0 +1,139 @@
+/* Keep the primary actions and content on the same left and right margins. */
+.yaji-shell {
+  --gutter:clamp(1.25rem,2.1vw,2.5rem);
+  --rail-width:4.5rem;
+  min-height:100dvh;
+  padding-left:var(--rail-width);
+}
+.yaji-shell:has(.site-nav[data-expanded=true]) {--rail-width:13.5rem}
+.work-shell {padding-left:0}
+.site-header {position:sticky;z-index:30;top:0;background:color-mix(in srgb,var(--background) 90%,transparent);backdrop-filter:blur(24px)}
+.site-content,.site-header-inner {max-width:112rem;margin-inline:auto;padding-inline:var(--gutter)}
+.site-content {padding-block:.625rem 3rem}
+.site-header-inner {display:flex;align-items:center;height:var(--yaji-header-height);gap:1rem}
+.site-home,.rail-mark,.nav-trigger,.drawer-home {display:flex;align-items:center;flex:none;gap:.5rem;color:var(--yaji-signature);cursor:pointer}
+.brand-wordmark {height:2rem;width:auto}
+.site-home {min-height:2.75rem}
+.site-nav[data-expanded=true]+.site-header .site-home,.yaji-shell:not(.work-shell) .nav-trigger {display:none}
+.site-search {
+  display:flex;align-items:center;min-width:0;width:min(30rem,49%);margin-inline:auto;height:2.5rem;
+  color:var(--muted-foreground);border:1px solid var(--border);border-radius:999px;
+  background:var(--muted);font-size:.875rem;
+}
+.work-shell .site-search {width:min(24rem,40%);margin-right:0}
+.site-search input {flex:1;width:0;outline:none;color:var(--foreground);padding-right:1rem}
+.site-search input::placeholder {color:var(--muted-foreground)}
+.site-search button {padding:.6rem .55rem .6rem 1rem;cursor:pointer}
+.site-search:focus-within {border-color:var(--ring);background:var(--card);box-shadow:0 0 0 3px color-mix(in srgb,var(--ring) 14%,transparent)}
+.site-header .publish-button {height:2.38rem;padding-inline:1rem;gap:.4rem;cursor:pointer}
+.site-header .publish-button:hover {background:var(--accent)}
+.nav-trigger {min-width:2.75rem;min-height:2.75rem;justify-content:center;gap:.32rem}
+.nav-trigger .brand-wordmark {height:1.75rem}
+
+/* The compact mark stays in the same place when the labels open. */
+.site-nav,.nav-drawer {
+  display:flex;flex-direction:column;gap:.625rem;
+  background:var(--rail-bg);border-right:1px solid var(--border);
+  padding:0 .8125rem 1rem;
+}
+.site-nav {position:fixed;z-index:35;inset:0 auto 0 0;width:var(--rail-width)}
+.rail-mark,.drawer-home {height:var(--yaji-header-height);padding-inline:.25rem .75rem}
+.rail-mark svg {flex:none}
+.rail-mark .brand-wordmark,.drawer-home .brand-wordmark {height:2.25rem}
+.rail-hint {position:absolute;right:.2rem;width:.9rem;height:.9rem;opacity:0}
+.rail-mark:is(:hover,:focus-visible) .rail-hint {opacity:.85}
+.rail-content,.rail-links,.rail-tools {display:flex;flex-direction:column;gap:.42rem}
+.rail-content {flex:1;min-height:fit-content;gap:1.5rem}
+.rail-tools {margin-top:auto;gap:.25rem}
+.rail-tools::before {content:'';height:1px;background:var(--border);margin:0 .5rem .5rem}
+.rail-link {
+  position:relative;display:flex;align-items:center;flex:none;gap:.85rem;height:2.75rem;
+  padding-inline:.75rem;border-radius:var(--radius-xl);cursor:pointer;
+  font-size:.9rem;font-weight:510;color:var(--muted-foreground);text-align:left;
+}
+.rail-link>svg {width:1.25rem;height:1.25rem;flex:none;stroke-width:1.8}
+.rail-link:is(:hover,[data-state=open]) {background:var(--secondary);color:var(--foreground)}
+.rail-link.is-active {background:var(--accent);color:var(--accent-foreground);font-weight:650}
+.rail-link.is-active>svg {stroke-width:2.15}
+.rail-link.is-active::before {
+  content:'';position:absolute;left:-.8125rem;width:3px;height:1.25rem;
+  background:var(--yaji-jade);border-radius:0 .25rem .25rem 0;
+}
+.dark .rail-link.is-active {background:var(--yaji-jade);color:var(--yaji-paper)}
+.dark .rail-link.is-active::before {background:var(--yaji-gold)}
+.rail-link b {margin-left:auto;border-radius:1rem;padding:.1rem .31rem;font-size:10px;background:#b53647;color:white;line-height:1.35}
+.rail-label {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.rail-short {display:none}
+.rail-account {padding-left:.375rem;gap:.5rem;color:var(--foreground)}
+.rail-account [data-slot=avatar-fallback] {background:var(--yaji-bud);color:var(--yaji-jade);font-weight:620}
+.rail-login {margin-top:.35rem;background:var(--primary);color:var(--primary-foreground);font-weight:610}
+.rail-login:hover {color:var(--primary-foreground);background:color-mix(in srgb,var(--primary) 91%,var(--rail-bg))}
+:is(.rail-link,.rail-mark,.site-home,.drawer-home,.nav-trigger):focus-visible {outline:2px solid var(--ring);outline-offset:2px}
+.nav-drawer {width:min(18rem,88vw);height:100dvh;overflow-y:auto;padding-bottom:calc(1rem + env(safe-area-inset-bottom))}
+.nav-drawer .drawer-home {height:4.25rem;width:fit-content}
+.nav-drawer>button {width:2.5rem;height:2.5rem;display:grid;place-items:center;top:.875rem;right:.75rem;cursor:pointer}
+
+@media (min-width:48rem) {
+  .yaji-shell:not(.work-shell) .site-header-inner {display:grid;grid-template-columns:1fr min(49%,30rem) 1fr}
+  .site-home {justify-self:start}
+  .yaji-shell:not(.work-shell) .site-search {grid-column:2;width:100%}
+  .site-header .publish-button {grid-column:3;justify-self:end}
+  .site-nav[data-expanded=false] .rail-mark {padding:0;justify-content:center}
+  .site-nav[data-expanded=false] .rail-link {padding:0;justify-content:center}
+  .site-nav[data-expanded=false] .rail-link b {position:absolute;top:0;right:0}
+  .site-nav[data-expanded=false] .rail-label {
+    position:absolute;left:calc(100% + 1.1rem);pointer-events:none;visibility:hidden;
+    max-width:18rem;padding:.4rem .7rem;border:1px solid var(--border);border-radius:var(--radius-md);
+    color:var(--popover-foreground);background:var(--popover);box-shadow:0 3px 12px #0e221513;
+    font-size:.8rem;font-weight:500;
+  }
+  .site-nav[data-expanded=false] .rail-link:is(:hover,:focus-visible):not([data-state=open]) .rail-label {visibility:visible}
+  .site-nav[data-expanded=true] .rail-login {justify-content:center}
+  .site-nav[data-expanded=true] .rail-tools .rail-label {font-size:.84rem}
+}
+@media (min-width:48rem) and (max-height:42rem) {
+  .site-nav {gap:.35rem;padding-bottom:.625rem}
+  .site-nav .rail-content {gap:1rem}
+  .site-nav .rail-links,.site-nav .rail-tools {gap:.16rem}
+}
+@media (min-width:48rem) and (max-height:36rem) {
+  .site-nav .rail-mark {height:3.25rem}
+  .site-nav .rail-link {height:2.5rem}
+}
+@media (min-width:48rem) and (max-height:33rem) {
+  .site-nav {overflow-y:auto;overflow-x:hidden;scrollbar-width:thin}
+  .site-nav[data-expanded=false] .rail-label {position:fixed;left:calc(var(--rail-width) + .25rem)}
+}
+@media (max-width:47.999rem) {
+  .yaji-shell {--gutter:1rem;padding-left:0}
+  .yaji-shell:not(.work-shell) {padding-bottom:calc(4rem + env(safe-area-inset-bottom))}
+  .site-header-inner {gap:.55rem}
+  .site-home,.site-nav .rail-mark,.site-nav .rail-tools {display:none}
+  .yaji-shell:not(.work-shell) .nav-trigger {display:flex}
+  .site-search,.work-shell .site-search {height:2.25rem;flex:1;width:0;font-size:.82rem}
+  .site-content {padding-top:.25rem}
+  .site-nav {inset:auto 0 0;width:100%;border:0;border-top:1px solid var(--border);padding:.4rem .15rem calc(.45rem + env(safe-area-inset-bottom))}
+  .site-nav .rail-links {flex-direction:row;justify-content:space-around;gap:0}
+  .site-nav .rail-link {flex:1;min-width:0;flex-direction:column;justify-content:center;gap:.2rem;padding:0;font-size:.625rem}
+  .site-nav .rail-link b {position:absolute;top:-.125rem;left:calc(50% + .25rem)}
+  .site-nav .rail-link:is(.is-active,:hover) {color:var(--focus-color);background:transparent}
+  .site-nav .rail-link.is-active::before {inset:-.4rem auto auto;width:1.5rem;height:2px;border-radius:0 0 .25rem .25rem}
+  .site-nav .rail-label:has(+.rail-short) {display:none}
+  .site-nav .rail-label,.site-nav .rail-short {display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rail-login {justify-content:center}
+}
+@media (max-width:39.999rem) {
+  .site-header-inner {gap:.4rem}
+  .site-header .publish-button {padding:0;width:2.25rem;height:2.25rem}
+  .site-search button {padding-left:.7rem;padding-right:.4rem}
+  .site-search input {padding-right:.5rem}
+  .site-header-inner:has(.site-search:focus-within)>:not(.site-search) {display:none}
+  .site-search:focus-within input {font-size:1rem}
+}
+@media (max-width:23rem) {
+  .nav-trigger .brand-wordmark,.nav-trigger svg:last-child:not(:first-child) {display:none}
+  .yaji-shell {--gutter:.8rem}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .rail-link {transition:color .14s,background-color .14s}
+}
