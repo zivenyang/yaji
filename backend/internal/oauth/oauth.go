@@ -356,6 +356,21 @@ func (s *Server) setConsentCookie(w http.ResponseWriter, signed string) {
 	})
 }
 
+// consentFetchHeader 是授权页脚本同源 fetch 提交同意/拒绝时的显式标记；
+// 服务端据此返回 JSON 回调地址，由页面做顶层导航，而不是返回 302。
+// 302 的跨源 callback 会被 CSP form-action 'self' 拦截：Chrome 把重定向
+// 目标也纳入 form-action 检查，跨端口 loopback（localhost:8000 对
+// localhost:18080）即非同源。
+const consentFetchHeader = "X-Yaji-Consent-Mode"
+
+const consentFetchValue = "navigate"
+
+// isConsentFetch 只认授权页脚本的显式标记。跨源页面无法自带自定义请求头
+// （先要预检，本端点不返回 CORS 许可），因此不能被第三方诱导进入 JSON 分支。
+func isConsentFetch(r *http.Request) bool {
+	return r.Header.Get(consentFetchHeader) == consentFetchValue
+}
+
 var authorizeTmpl = template.Must(template.New("authorize").Parse(`<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>授权 {{.ClientName}} · 雅集</title>
@@ -372,6 +387,7 @@ input{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #d9d2c
 button{flex:1;padding:11px;border-radius:9px;border:1px solid #222;font-size:15px;cursor:pointer}
 .primary{background:#222;color:#fff}.secondary{background:#fff;color:#222}
 .err{background:#fdecea;color:#a12a20;padding:10px 12px;border-radius:8px;font-size:14px;margin-top:14px}
+button:disabled{opacity:.55;cursor:progress}
 code{background:#f1eee7;padding:2px 6px;border-radius:5px;font-size:12px}
 </style></head><body><main class="card">
 <h1>授权 {{.ClientName}}</h1>
@@ -390,7 +406,64 @@ code{background:#f1eee7;padding:2px 6px;border-radius:5px;font-size:12px}
 <button class="primary" name="decision" value="approve">同意并授权</button>
 </div>
 </form>
-</main></body></html>`))
+</main>
+<script>
+(function () {
+  var form = document.querySelector('form');
+  if (!form) return;
+  var pending = false;
+  function showError(message) {
+    var box = document.querySelector('.err');
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'err';
+      form.parentNode.insertBefore(box, form);
+    }
+    box.textContent = message;
+  }
+  function setEnabled(enabled) {
+    var buttons = form.querySelectorAll('button');
+    for (var i = 0; i < buttons.length; i++) buttons[i].disabled = !enabled;
+  }
+  // 同源 fetch 提交同意/拒绝：POST 的 302 目标是跨源 loopback callback，
+  // Chrome 会把重定向目标纳入 form-action 检查而整单拦截；改为由页面拿 JSON
+  // 回调地址后 window.location.assign 做顶层导航（form-action 不约束导航）。
+  // 未启用脚本时仍回退为普通表单 POST（服务端保持 302 语义）。
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    if (pending) return;
+    var body = new FormData(form);
+    var submitter = event.submitter;
+    if (submitter && submitter.name) body.append(submitter.name, submitter.value);
+    pending = true;
+    setEnabled(false);
+    fetch(form.getAttribute('action'), {
+      method: 'POST',
+      body: new URLSearchParams(body),
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: {'Accept': 'application/json', 'X-Yaji-Consent-Mode': 'navigate'}
+    }).then(function (response) {
+      return response.json().catch(function () { return {}; }).then(function (data) {
+        return {ok: response.ok, data: data};
+      });
+    }).then(function (result) {
+      if (result.ok && result.data.redirect_url) {
+        window.location.assign(result.data.redirect_url);
+        return;
+      }
+      pending = false;
+      setEnabled(true);
+      showError(result.data.error_description || '提交失败，请重新打开授权页后重试');
+    }).catch(function () {
+      pending = false;
+      setEnabled(true);
+      showError('网络异常，请稍后重试');
+    });
+  });
+})();
+</script>
+</body></html>`))
 
 type authorizePageData struct {
 	ClientName  string
@@ -508,7 +581,7 @@ func (s *Server) handleAuthorizeSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	decision := r.FormValue("decision")
 	if decision == "deny" {
-		redirectWith(w, r, st.RedirectURI, map[string]string{"error": "access_denied", "error_description": "用户拒绝了授权", "state": st.State})
+		consentRedirect(w, r, st.RedirectURI, map[string]string{"error": "access_denied", "error_description": "用户拒绝了授权", "state": st.State})
 		return
 	}
 	if decision != "approve" {
@@ -522,12 +595,12 @@ func (s *Server) handleAuthorizeSubmit(w http.ResponseWriter, r *http.Request) {
 		password := r.FormValue("password")
 		u, err := s.directoryOrLocalLogin(r, username, password)
 		if err != nil {
-			s.renderAuthorizeError(w, client, st, "账号或密码不正确，或目录暂不可用")
+			s.renderAuthorizeError(w, r, client, st, "账号或密码不正确，或目录暂不可用")
 			return
 		}
 		token, csrf, _, err := s.Auth.CreateSession(r.Context(), u.ID)
 		if err != nil {
-			s.renderAuthorizeError(w, client, st, "创建会话失败，请稍后重试")
+			s.renderAuthorizeError(w, r, client, st, "创建会话失败，请稍后重试")
 			return
 		}
 		s.Auth.SetCookies(w, token, csrf)
@@ -537,11 +610,11 @@ func (s *Server) handleAuthorizeSubmit(w http.ResponseWriter, r *http.Request) {
 	// 管理员 scope 需账号角色 admin（token 只存交集结果，不用角色推导代表 grant）。
 	granted, registeredOK := intersectRequestedScopes(st.Scopes, client.Scope, actor)
 	if !registeredOK {
-		s.renderAuthorizeError(w, client, st, "请求作用域超出客户端注册范围")
+		s.renderAuthorizeError(w, r, client, st, "请求作用域超出客户端注册范围")
 		return
 	}
 	if len(granted) == 0 {
-		s.renderAuthorizeError(w, client, st, "当前账号没有可授予的请求作用域")
+		s.renderAuthorizeError(w, r, client, st, "当前账号没有可授予的请求作用域")
 		return
 	}
 	code := ids.Token(32)
@@ -554,7 +627,7 @@ func (s *Server) handleAuthorizeSubmit(w http.ResponseWriter, r *http.Request) {
 		writeOAuthError(w, http.StatusInternalServerError, "server_error", "创建授权码失败")
 		return
 	}
-	redirectWith(w, r, st.RedirectURI, map[string]string{"code": code, "state": st.State})
+	consentRedirect(w, r, st.RedirectURI, map[string]string{"code": code, "state": st.State})
 }
 
 // directoryOrLocalLogin 在授权页内完成本地或目录登录。目录登录只在显式勾选
@@ -578,7 +651,13 @@ func (s *Server) directoryOrLocalLogin(r *http.Request, username, password strin
 	return u, nil
 }
 
-func (s *Server) renderAuthorizeError(w http.ResponseWriter, client *model.OAuthClient, st *authorizeState, msg string) {
+func (s *Server) renderAuthorizeError(w http.ResponseWriter, r *http.Request, client *model.OAuthClient, st *authorizeState, msg string) {
+	// fetch 模式不重新签发 state/consent cookie：原 state_token 与新 Cookie 仍
+	// 配对有效，页面 JS 可在同一表单上修正后重试；这里只返回可展示的错误。
+	if isConsentFetch(r) {
+		writeOAuthError(w, http.StatusBadRequest, "consent_failed", msg)
+		return
+	}
 	signed := s.signState(st)
 	s.setConsentCookie(w, signed)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -589,7 +668,13 @@ func (s *Server) renderAuthorizeError(w http.ResponseWriter, client *model.OAuth
 	})
 }
 
-func redirectWith(w http.ResponseWriter, r *http.Request, raw string, params map[string]string) {
+// consentRedirect 完成同意/拒绝的浏览器跳转，有两种响应模式：
+//   - 普通表单 POST（含未启用脚本/API 验收）：302 到客户端注册的 callback，
+//     保持既有语义；
+//   - 授权页脚本的同源 fetch（isConsentFetch）：200 JSON {redirect_url}，
+//     由页面 window.location.assign 做顶层导航。顶层导航不属于 form-action
+//     的检查范围，因此跨端口 loopback callback 不再被 CSP 拦截。
+func consentRedirect(w http.ResponseWriter, r *http.Request, raw string, params map[string]string) {
 	u, err := url.Parse(raw)
 	if err != nil {
 		writeOAuthError(w, http.StatusBadRequest, "invalid_redirect_uri", "回调地址无效")
@@ -602,6 +687,12 @@ func redirectWith(w http.ResponseWriter, r *http.Request, raw string, params map
 		}
 	}
 	u.RawQuery = q.Encode()
+	if isConsentFetch(r) {
+		// 回调地址含一次性授权码：禁止缓存，且不写 Location 以免被当作导航响应。
+		w.Header().Set("Cache-Control", "no-store")
+		httpx.WriteJSON(w, http.StatusOK, map[string]string{"redirect_url": u.String()})
+		return
+	}
 	http.Redirect(w, r, u.String(), http.StatusFound)
 }
 
