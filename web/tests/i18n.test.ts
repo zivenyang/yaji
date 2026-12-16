@@ -1,10 +1,11 @@
+import { enUS } from '../src/lib/i18n-en.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   formatDate, formatDateTime, hasMessage, interpolate, isLanguage, missingMessageKeys,
-  normalizeLanguage, resolveLanguage, translate, translateWith, type Translate,
+  normalizeLanguage, resolveLanguage, createTranslator, translateWith,
 } from '../src/lib/i18n.ts'
-import { enUS, zhCN } from '../src/lib/i18n-messages.ts'
+import { zhCN } from '../src/lib/i18n-messages.ts'
 import { localizeApiErrorMessage } from '../src/lib/api-errors.ts'
 import { localizeLegalWarning } from '../src/lib/legal-display.ts'
 import {
@@ -12,7 +13,8 @@ import {
   licenseSummary, moderationCategoryText, validateWorkTagsText, versionStatusText, workKindLabel, workTypeLabel,
 } from '../src/lib/labels.ts'
 
-const en: Translate = (key, params) => translate('en-US', key, params)
+const zh = createTranslator()
+const en = createTranslator(enUS)
 
 test('English catalog covers every Chinese key and missing keys fall back to Chinese', () => {
   assert.deepEqual(missingMessageKeys(enUS), [])
@@ -27,11 +29,11 @@ test('English catalog covers every Chinese key and missing keys fall back to Chi
 })
 
 test('translate returns the selected locale and supports {name} interpolation', () => {
-  assert.equal(translate('zh-CN', 'nav.discover'), '发现')
-  assert.equal(translate('en-US', 'nav.discover'), 'Discover')
-  assert.equal(translate('en-US', 'browse.viewWork', { title: 'Weekly' }), 'View work: Weekly')
-  assert.equal(translate('zh-CN', 'browse.viewWork', { title: '周报' }), '查看作品：周报')
-  assert.equal(translate('en-US', 'detail.acquire.title', { verb: 'install' }), 'Hand to an Agent to install')
+  assert.equal(zh('nav.discover'), '发现')
+  assert.equal(en('nav.discover'), 'Discover')
+  assert.equal(en('browse.viewWork', { title: 'Weekly' }), 'View work: Weekly')
+  assert.equal(zh('browse.viewWork', { title: '周报' }), '查看作品：周报')
+  assert.equal(en('detail.acquire.title', { verb: 'install' }), 'Hand to an Agent to install')
   assert.equal(interpolate('{a} + {b} = {missing}', { a: 1, b: 2 }), '1 + 2 = {missing}')
   assert.equal(interpolate('no params'), 'no params')
   assert.equal(interpolate('{count}', { count: 0 }), '0')
@@ -102,8 +104,8 @@ test('user-facing Chinese copy never uses 制品 as the main noun', () => {
     const stripped = value.replaceAll('版本制品', '')
     assert.equal(stripped.includes('制品'), false, `${key} leaks 制品 as a main noun: ${value}`)
   }
-  assert.match(translate('zh-CN', 'studio.upload.fileLabel'), /作品包/)
-  assert.doesNotMatch(translate('zh-CN', 'studio.upload.fileLabel'), /制品/)
+  assert.match(zh('studio.upload.fileLabel'), /作品包/)
+  assert.doesNotMatch(zh('studio.upload.fileLabel'), /制品/)
 })
 
 test('shared label helpers translate stable server enums', () => {
@@ -138,7 +140,7 @@ test('Apache license prose is not rendered as the copyright holder', () => {
     holder: 'notice that is included in or attached to the work',
     years: '',
     notice: '© notice that is included in or attached to the work',
-  }), translate('en-US', 'common.notDeclared'))
+  }), en('common.notDeclared'))
 })
 
 test('saved and fixed-version copy is work-level and uses default-version terminology', () => {

@@ -6,7 +6,7 @@ import { sanitizeCopyright } from './legal-display.ts'
 import type {
   AppealStatus, ApprovalStatus, DocSubtype, IssueState, IssueStateReason, IssueTimelineEntry, IssueVisibility,
   KindConfidence, KindSource, KindStatus, LicenseDeclaration, LicenseSource, ModerationCategory, ModerationState,
-  Notification, ReportCategory, ReportStatus, VersionStatus, WorkEnvironment, WorkKind, WorkState, WorkVisibility,
+  Notification, ReportCategory, ReportStatus, VersionStatus, VersionSummary, WorkEnvironment, WorkKind, WorkState, WorkVisibility,
 } from './api-types.ts'
 import { formatDateTime, type Language, type Translate } from './i18n.ts'
 import { maxWorkTags, validateWorkTags } from './domain.ts'
@@ -147,6 +147,14 @@ export function visibilityLabel(t: Translate, visibility: WorkVisibility): strin
   return visibility === 'public' ? t('visibility.public') : t('visibility.private')
 }
 
+export function versionOptionLabel(t: Translate, version: VersionSummary, defaultVersionId: string | null, latestVersionId: string | null): string {
+  const badges = [versionStatusText(t, version.status)]
+  if (version.prerelease) badges.push(t('detail.versionBadge.prerelease'))
+  if (version.id === defaultVersionId) badges.push(t('detail.defaultVersionBadge'))
+  else if (version.id === latestVersionId) badges.push(t('detail.versionBadge.latest'))
+  return `${version.semver} · ${badges.join(' · ')}`
+}
+
 export function versionStatusText(t: Translate, status: VersionStatus | string): string {
   switch (status) {
     case 'draft': return t('versionStatus.draft')
@@ -239,6 +247,11 @@ export function reportCategoryText(t: Translate, category: ReportCategory | stri
 
 export function notificationTypeText(t: Translate, type: string): string {
   switch (type) {
+    case 'creator_featured': return t('notificationType.creator_featured')
+    case 'new_reuse': return t('notificationType.new_reuse')
+    case 'first_reuse': return t('notificationType.first_reuse')
+    case 'followed_release': return t('notificationType.followed_release')
+    case 'related_release': return t('notificationType.related_release')
     case 'issue_opened': return t('notificationType.issue_opened')
     case 'issue_commented': return t('notificationType.issue_commented')
     case 'issue_closed': return t('notificationType.issue_closed')

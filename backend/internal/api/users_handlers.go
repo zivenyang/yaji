@@ -9,6 +9,7 @@ import (
 	"yaji/internal/db"
 	"yaji/internal/httpx"
 	"yaji/internal/model"
+	"yaji/internal/policy"
 )
 
 // getActiveUser 返回可公开访问的用户；停用账号按不存在处理，避免暴露目录状态。
@@ -56,10 +57,26 @@ func (s *Server) handleGetUser(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	httpx.WriteJSON(w, http.StatusOK, model.UserProfileView{
+	httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
+	pick, err := s.pick(r.Context(), user.ID)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	art, err := s.presentation(r.Context(), user.ID)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, struct {
+		Avatar   string `json:"avatar"`
+		Revision int64  `json:"artRevision"`
+		model.UserProfileView
+		Pick *galleryEntry `json:"pick"`
+	}{Avatar: art.Avatar, Revision: art.Revision, Pick: pick, UserProfileView: model.UserProfileView{
 		UserView: user.View(), Followers: counts.Followers, Following: counts.Following,
 		PublicWorks: counts.PublicWorks, FollowedByMe: followed, IsSelf: actor != nil && actor.User.ID == user.ID,
-	})
+	}})
 }
 
 func (s *Server) handleListUserWorks(w http.ResponseWriter, r *http.Request) {

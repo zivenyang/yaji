@@ -480,6 +480,10 @@ func TestBackfillStorageFailureRequiresIncomplete(t *testing.T) {
 	_ = mem.Delete(ctx, storage.FileKey(badVer, "docs/a.md"))
 	insertVersion(okVer, "v1.1.0", map[string][]byte{"README.md": []byte("# ok\n")}, true)
 
+	// 先升级历史表结构，再用当前版本的对象模型执行存储回填。
+	if err := db.Migrate(ctx, store); err != nil {
+		t.Fatalf("升级存储迁移夹具: %v", err)
+	}
 	runner := New(store, mem, cfg, Options{DryRun: false, Limit: 10})
 	if err := runner.Run(ctx); err != nil {
 		t.Fatalf("Runner 不应把单版本失败当作致命错误（应进入 report.Failures）: %v", err)

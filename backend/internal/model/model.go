@@ -6,6 +6,8 @@ package model
 import (
 	"encoding/json"
 	"time"
+
+	"yaji/internal/creation"
 )
 
 func init() {
@@ -187,13 +189,15 @@ type WorkVersion struct {
 	Files                       []FileMeta      `db:"-"`
 	FilesJSON                   []byte          `db:"files"`
 	Requirements                []byte          `db:"requirements"`
-	Dependencies                []byte          `db:"dependencies"`
-	Manifest                    []byte          `db:"yaji_manifest"`
-	TaskSpec                    []byte          `db:"task_spec"`
-	CreatedAt                   time.Time       `db:"created_at"`
-	PublishedAt                 *time.Time      `db:"published_at"`
-	WithdrawnAt                 *time.Time      `db:"withdrawn_at"`
-	OperationID                 string          `db:"-"`
+
+	Relations []creation.Relation `db:"relations" json:"-"`
+	Manifest  []byte              `db:"yaji_manifest"`
+
+	Profile     creation.Profile `db:"profile"`
+	CreatedAt   time.Time        `db:"created_at"`
+	PublishedAt *time.Time       `db:"published_at"`
+	WithdrawnAt *time.Time       `db:"withdrawn_at"`
+	OperationID string           `db:"-"`
 }
 
 func (v *WorkVersion) Decode() {
@@ -575,32 +579,34 @@ type WorkStatsView struct {
 }
 
 type WorkCard struct {
-	ID               string             `json:"id"`
-	PackageName      string             `json:"packageName"`
-	Title            string             `json:"title"`
-	Kind             *string            `json:"kind"`
-	KindStatus       string             `json:"kindStatus"`
-	KindSource       string             `json:"kindSource"`
-	KindConfidence   string             `json:"kindConfidence"`
-	DocSubtype       *string            `json:"docSubtype"`
-	Summary          string             `json:"summary"`
-	Owner            UserRef            `json:"owner"`
-	Visibility       string             `json:"visibility"`
-	State            string             `json:"state"`
-	AllowFork        bool               `json:"allowFork"`
-	AllowDownload    bool               `json:"allowDownload"`
-	ShowInstallCount bool               `json:"showInstallCount"`
-	Featured         bool               `json:"featured"`
-	DefaultVersionID *string            `json:"defaultVersionId"`
-	LatestVersion    *LatestVersionView `json:"latestVersion"`
-	Issues           WorkIssuesView     `json:"issues"`
-	License          json.RawMessage    `json:"license"`
-	Copyright        json.RawMessage    `json:"copyright"`
-	LicenseConflict  bool               `json:"licenseConflict"`
-	LicenseSource    string             `json:"licenseSource"`
-	Tags             []string           `json:"tags"`
-	Cover            string             `json:"cover"`
-	CoverURL         string             `json:"coverUrl,omitempty"`
+	Showcase         *creation.ShowcaseCard `json:"showcase,omitempty"`
+	HasCapability    bool                   `json:"hasCapability"`
+	ID               string                 `json:"id"`
+	PackageName      string                 `json:"packageName"`
+	Title            string                 `json:"title"`
+	Kind             *string                `json:"kind"`
+	KindStatus       string                 `json:"kindStatus"`
+	KindSource       string                 `json:"kindSource"`
+	KindConfidence   string                 `json:"kindConfidence"`
+	DocSubtype       *string                `json:"docSubtype"`
+	Summary          string                 `json:"summary"`
+	Owner            UserRef                `json:"owner"`
+	Visibility       string                 `json:"visibility"`
+	State            string                 `json:"state"`
+	AllowFork        bool                   `json:"allowFork"`
+	AllowDownload    bool                   `json:"allowDownload"`
+	ShowInstallCount bool                   `json:"showInstallCount"`
+	Featured         bool                   `json:"featured"`
+	DefaultVersionID *string                `json:"defaultVersionId"`
+	LatestVersion    *LatestVersionView     `json:"latestVersion"`
+	Issues           WorkIssuesView         `json:"issues"`
+	License          json.RawMessage        `json:"license"`
+	Copyright        json.RawMessage        `json:"copyright"`
+	LicenseConflict  bool                   `json:"licenseConflict"`
+	LicenseSource    string                 `json:"licenseSource"`
+	Tags             []string               `json:"tags"`
+	Cover            string                 `json:"cover"`
+	CoverURL         string                 `json:"coverUrl,omitempty"`
 	// Outcome 是类型化领域结果（applied/pending_approval）；由服务端应用层投影。
 	Outcome          map[string]any     `json:"outcome,omitempty"`
 	Environment      string             `json:"environment"`
@@ -689,11 +695,11 @@ type VersionView struct {
 	Preview                     VersionPreviewView `json:"preview"`
 	Files                       []FileView         `json:"files"`
 	Requirements                any                `json:"requirements"`
-	Dependencies                any                `json:"dependencies"`
-	YajiManifest                any                `json:"yajiManifest"`
-	TaskSpec                    any                `json:"taskSpec"`
-	Evidence                    []EvidenceView     `json:"evidence"`
-	OperationID                 string             `json:"operationId,omitempty"`
+
+	creation.Profile
+	YajiManifest any            `json:"yajiManifest"`
+	Evidence     []EvidenceView `json:"evidence"`
+	OperationID  string         `json:"operationId,omitempty"`
 }
 
 type VersionSummary struct {

@@ -28,7 +28,13 @@ export type FollowingUser = {
   followedAt: string | null
 }
 
+export type GalleryEntry = { kind: WorkKind | null; workId: string; versionId: string; title: string; author: string; cover: string; reason?: string }
+export type Recommendation = { work: WorkCard; reason: string; sourceTitle?: string }
+export type Gallery = { items?: GalleryEntry[]; themes?: { tag: string; count: number }[] }
 export type UserProfile = User & {
+  avatar?: string
+  artRevision?: number
+  pick?: GalleryEntry | null
   followers: number
   following: number
   publicWorks: number
@@ -217,6 +223,8 @@ export type WorkStatsResponse = {
 }
 
 export type WorkCard = {
+  showcase: (Showcase & { exampleCount?: number }) | null
+  hasCapability: boolean
   id: string
   title: string
   /** 稳定包名 `@owner/slug`；识别完成前可能为 null。 */
@@ -295,15 +303,27 @@ export type VersionFile = {
   text?: string
 }
 
-export type VersionDependency = {
-  kind: string
-  instance: string
-  namespace: string
-  name: string
-  version: string
+export type ShowcaseExample = { label?: string; before: string; after: string }
+export type Showcase = { headline: string; examples?: ShowcaseExample[] }
+export type Capability = { task: string; input: string; output: string; usage: string }
+export type RelationKind = 'depends_on' | 'created_with' | 'derived_from' | 'showcase_of' | 'inspired_by'
+export type VersionRelation = { kind: RelationKind; versionId: string; optional?: boolean }
+export type ReuseReference = {
+  origin: string; workId: string; versionId: string; methodVersionId: string
+  exampleNumber?: number; part?: number
 }
-
-export type VersionTaskSpec = { expected: string; example: string }
+export type CreationDeclaration = { capability?: Capability; showcase?: Showcase; relations?: VersionRelation[]; reuse?: ReuseReference }
+export type RelatedVersion = VersionRelation & {
+  workId: string; semver: string; title: string; author: string; packageName: string
+  task?: string; canUse: boolean; sha256?: string
+  authorId?: string; cover?: string; workKind?: WorkKind; exampleNumber?: number; exampleLabel?: string; part?: number
+}
+export type CreationRecipe = {
+  canReuse: boolean; picked: boolean
+  workId: string; versionId: string; canUse: boolean
+  sources: RelatedVersion[]; examples: RelatedVersion[]
+  dependencies: { items: RelatedVersion[]; missingRequired: number; missingOptional: number }
+}
 
 export type VersionView = {
   id: string
@@ -332,10 +352,10 @@ export type VersionView = {
   preview: VersionPreview | null
   files: VersionFile[]
   requirements: string[]
-  dependencies: VersionDependency[]
+  capability: Capability | null
   yajiManifest: unknown
   evidence: Record<string, unknown>[]
-  taskSpec: VersionTaskSpec | null
+  showcase: Showcase | null
 }
 
 /** POST /api/works/{workId}/versions 在上传结果上追加识别与法务检测。 */
@@ -432,6 +452,7 @@ export type WorkPatch = {
 }
 
 export type GitImportInput = {
+  creation?: CreationDeclaration
   url: string
   ref?: string
   subdir?: string
@@ -451,9 +472,8 @@ export type CreateVersionInput = {
   license?: LicenseDeclaration | null
   copyright?: CopyrightDeclaration | null
   previewEntry?: string
-  dependencies?: unknown
+  creation?: CreationDeclaration
   requirements?: unknown
-  taskSpec?: unknown
   sourceProvider?: string
   sourceUrl?: string
   sourceRef?: string
@@ -692,7 +712,11 @@ export type ModerateIssueInput = { action: 'hide' | 'unhide'; reason: string }
 
 // ---- notifications（P2 契约 §2.3） -----------------------------------------
 
+export const communityTypes = ['first_reuse', 'new_reuse', 'followed_release', 'related_release', 'creator_featured'] as const
+export type CommunityType = typeof communityTypes[number]
+export type NotificationWork = GalleryEntry & { authorId: string; semver: string }
 export type NotificationType =
+  | CommunityType
   | 'issue_opened' | 'issue_commented' | 'issue_closed' | 'issue_assigned'
   | 'takedown' | 'restored' | 'appeal_decided' | 'quarantined'
 
@@ -707,6 +731,7 @@ export type NotificationPayload = {
   commentId?: string
   actionId?: string
   versionId?: string
+  sourceVersionId?: string
   stateReason?: string
   title?: string
   actorDisplayName?: string
@@ -723,6 +748,7 @@ export type Notification = {
   issueNumber: number | null
   actorDisplayName: string | null
   payload: NotificationPayload
+  community?: { result: NotificationWork; source?: NotificationWork; note?: string }
   readAt: string | null
   createdAt: string | null
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { WorkCard } from '../src/lib/api-types.ts'
 import {
-  clearFeedSnapshots, feedSnapshotKey, patchFeedScroll, readFeedSnapshot, shouldWriteFeedSnapshot, writeFeedSnapshot,
+  clearFeedSnapshots, feedSnapshotKey, patchFeedScroll, readFeedSnapshot, rememberFeature, rememberFeedFocus, shouldWriteFeedSnapshot, writeFeedSnapshot,
 } from '../src/lib/feed-snapshot.ts'
 import type { FeedItem } from '../src/lib/saved-feed.ts'
 
@@ -79,4 +79,30 @@ test('snapshot writes belong only to the resolved request key and a newer respon
   assert.equal(shouldWriteFeedSnapshot({ ...base, loadingMore: true }), false)
   assert.equal(shouldWriteFeedSnapshot({ ...base, error: true }), false)
   assert.equal(shouldWriteFeedSnapshot({ ...base, blocked: true }), false)
+})
+
+
+test('remember the selected work only for the same viewer and retain it through revalidation', () => {
+  clearFeedSnapshots()
+  const data = { items: [item('wk_1')], nextCursor: null, scrollY: 80 }
+  writeFeedSnapshot('viewer-a',data)
+  rememberFeature('viewer-a','ver_1')
+  writeFeedSnapshot('viewer-a',data)
+  writeFeedSnapshot('viewer-b',data)
+  assert.deepEqual(readFeedSnapshot('viewer-a')?.featuredVersion, 'ver_1')
+  assert.equal(readFeedSnapshot('viewer-b')?.featuredVersion, undefined)
+})
+
+test('the original card survives a background refresh only until focus has been restored', () => {
+  clearFeedSnapshots()
+  const page = {items: [item('wk_1')], nextCursor:null, scrollY:400}
+  writeFeedSnapshot('feed',page)
+  rememberFeedFocus('feed','feed-work-wk_1')
+  writeFeedSnapshot('feed',page)
+  assert.equal(readFeedSnapshot('feed')?.focusId, 'feed-work-wk_1')
+  rememberFeedFocus('feed')
+  assert.equal(readFeedSnapshot('feed')?.focusId, undefined)
+  rememberFeedFocus('feed','feed-work-wk_1')
+  clearFeedSnapshots()
+  assert.equal(readFeedSnapshot('feed'),null)
 })

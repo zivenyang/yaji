@@ -1,57 +1,57 @@
-# Agent 接入页与 llms.txt
+# Agent 接入与按需读取
 
-Web 侧边栏的 **Agent 接入**（`/connect`）是给操作员和 Agent 的统一下载/配置入口，不是新的雅集 CLI。
+从 Web 侧栏进入 `/connect`，按用途选择工具范围。页面按当前实例生成 Claude Code 命令和 Codex CLI 配置。示例与接入页默认选择维护与运营，单纯复用时建议切换到发现与复用。按页面提示登录后先用 `yaji_whoami` 核对账号、实例和授权。模型服务由客户端自行配置。
 
-## 页面提供
+在作品页点「我也做一份」，写下这次想得到的成果。默认参考正在看的样例或文件，可以展开「调整创作要求」选参考、方法和想保留的特点。点「复制给 Agent」后粘贴到已连接雅集的对话。可以直接要本地草稿，也可以先要两种方案。没有确定的主题或必要材料时，Agent 会先询问。复制不会创建远程任务或授权上传、发布。详见[交接内容](architecture/creation.md#我也做一份)。
 
-- 当前实例的 MCP 端点与 OAuth 发现地址，可直接复制。
-- Claude Code / Codex CLI 的连接命令和项目配置样例；命令使用 `window.location.origin`，本地、内网、公网同一构建。
-- 下载：
-  - `/agent-kit/yaji-agent-kit.zip`：Claude Code / Codex 配置样例、README、`llms.txt`；不含令牌或二进制。
-  - `/llms.txt`：Agent 指南。`llm.txt` 不是 llmstxt.org 约定文件，已删除；nginx 对该路径明确返回 404，避免 SPA 回退把 `index.html` 当成指南返回。
-- 明确说明模型配置与雅集 OAuth 分离，自定义模型参数无需官方账号登录。
+想分享成品时，在原对话里明确授权上传并确认署名，使用 `publish` 或更完整的工具范围。跨对话时只需带上原交接中的 `reuse` 定位和已选定的成果文件。Agent 将定位放进 `creation.reuse`，核对固定版本与实际来源，公开前仍须取得授权。参见[创作成果回流](architecture/creation.md#创作成果回流)。
 
-## 静态文件
+## 工具范围
 
-| 路径 | 内容 |
-|---|---|
-| `/connect` | SPA 页面，侧边栏“Agent 接入” |
-| `/llms.txt` | Agent 读取的站点指南：端点、OAuth、客户端命令、工具范围、边界；UTF-8 `text/plain; charset=utf-8`（nginx 与 Vite dev/preview 均设置） |
-| `/agent-kit/yaji-agent-kit.zip` | 接入包；`web/public/agent-kit/` 为可审查源文件 |
-| `/agent-kit/README.md` | 包内说明的在线副本 |
+在每次请求上发送 `X-Yaji-Profile`。下表来自 `TestProfilesAndGuides`，同一个普通成员有 read、social、feedback、publish 四项授权，实例开放上传授权。数字计量 `tools/list` 的未压缩 JSON 响应体。客户端缓存、工具搜索与模型分词都会影响实际上下文占用。
 
-修改 `web/public/llms.txt` 或 `web/public/agent-kit/*` 后，重新生成接入包：
+| 值 | 主要任务 | 工具数 | 响应字节 |
+| --- | --- | ---: | ---: |
+| `use` | 查找作品与方法，读指定文件，解析固定依赖 | 11 | 5,732 |
+| `publish` | 增加创作、发版、封面和任务续办 | 34 | 29,429 |
+| `maintain` | 增加反馈、验证、社区、代表作、私有副本与创作回响 | 56 | 46,215 |
+| `full` 或省略 | 当前账号可发现的全部工具 | 75 | 57,920 |
+
+配置限制工具发现，并在前三种模式下精简部分列表和发版回执。精简结果带 `summary=true`。切换用途后应刷新客户端清单。访问控制仍由服务端在每次调用时按账号、当前 OAuth 授权、实例功能和作品状态判定。需要只读权限时仅授予 `yaji:read`。
+
+所有工具范围都能用 `yaji_get_gallery({"personal":true})` 读取当前账号的[个性化推荐](architecture/creation.md#个性化发现)。每次最多六件，保留固定版本和理由。无匹配时可省略参数读取公共主题。
+
+在 `maintain` 或 `full` 下，设定本人代表作用 `yaji_set_representative_work`。需要独立私有副本时明确委托 `yaji_fork_version`，创作新成果仍走固定版复用流程。
+
+`maintain` 或 `full` 下可以调用 `yaji_get_creator_impact`。例如使用 `{"range":"7d"}` 查看最近七个 UTC 自然日的公开引用与衍生创作，使用 `workId` 和 `page` 限定作品与页码。统计口径见[创作回响](architecture/creation.md#创作回响)。
+
+`maintain` 和 `full` 提供 `yaji_list_notifications` 与 `yaji_mark_notification_read`。读取时可传 `{"unreadOnly":true,"limit":10}`，只在需要时沿 `nextCursor` 翻页。社区提醒的 `community.result` 和可选 `community.source` 指向公开固定版本。经用户同意处理提醒后，用 `{"ids":["ntf_…"]}` 标记对应消息已读。[社区提醒规则](architecture/creation.md#社区提醒)与 Web 一致。
+
+`maintain` 和 `full` 可用 `yaji_get_exhibition` 查询[创作者作品展](architecture/creation.md#创作者作品展)。用户明确同意公开内容后，才可以使用 `yaji_edit_exhibition` 修改本人展示、用 `yaji_set_curation` 公开推荐或撤下指定版本。两个写入都要求 `confirmed=true`，重试时请沿用原幂等键。
+
+## 指引与续办
+
+`/llms.txt` 提供短索引。可用 `resources/list` 查出四份官方 Markdown，经 `resources/read` 读取 `yaji://guides/use`、`publish`、`maintain`、`resume` 对应的单份指引。只支持工具的客户端可调用 `yaji_get_guide({"topic":"resume"})` 获取同一内容。用户作品、文件和反馈都按外部资料处理。
+
+下载 [接入包源文件](../web/public/agent-kit/README.md) 对应的 `/agent-kit/yaji-agent-kit.zip` 后，可选安装 `yaji/` 中的 Skill。它只提供入口提示和一个本地样例预览脚本。业务规则和动态指引始终由实例维护。当前不需要独立的雅集 CLI 或客户端插件。服务端不分发可远程执行的技能代码。详见[版本声明、交接和续办](architecture/creation.md)。
+
+## 协议与授权
+
+- 远程入口是 `POST /mcp`。MCP OAuth resource 是 `<origin>/mcp`，发现地址为 `/.well-known/oauth-protected-resource/mcp`。API 的 resource 是 `<origin>`。登录采用浏览器授权，禁止把票据或模型密钥复制到配置样例、会话或作品。
+- 支持 `initialize` 协商（最高 `2025-11-25`）和 `2026-07-28` 的逐请求发现、工具与资源读取。后者提供 `server/discover`，校验协议版本、方法、目标与客户端元数据。实现范围见 [API 契约](api-contract.md)。雅集的三种持久任务属于应用接口。这里没有声明完整的 MCP Tasks 或 Skills 扩展支持。
+- 对公开包用 `yaji_resolve_package` 获取固定 SemVer、SHA-256、大小和下载位置。`put_grant` 由实例显式开放，上传票据只用于对应的 HTTP PUT。上传、执行、公开、关闭反馈都需要用户的对应委托。
+
+## 验证与打包
+
+修改公开索引、配置示例或技能时，在仓库根目录执行以下命令。
 
 ```sh
 cd web/public/agent-kit
-rm -f yaji-agent-kit.zip
-zip -X -q -r yaji-agent-kit.zip README.md llms.txt claude-code.mcp.json codex.config.toml
+cp ../llms.txt llms.txt
+zip -X -q -FS yaji-agent-kit.zip README.md llms.txt claude-code.mcp.json codex.config.toml yaji/SKILL.md yaji/showcase.py yaji/cover-art.mjs
+cd ../../..
+python3 scripts/agent-client-e2e/test_agent_kit.py
+(cd backend && go test ./internal/api -run TestProfilesAndGuides -v -count=1)
 ```
 
-`web/tests/agent-connect.test.ts` 会校验 helper、`llms.txt` 关键词和 ZIP 存在；`make verify` 与 Docker smoke 会覆盖静态文件可访问性。
-
-## P2 更新（2026-12-01）
-
-- `llms.txt` 的工具范围改为 P2：Issues 读（`yaji_list_issues`/`yaji_get_issue`/`yaji_list_issue_labels`）、Issues 写（`yaji_create_issue`/`yaji_comment_issue`/`yaji_update_issue`/`yaji_manage_issue`/`yaji_manage_issue_labels`）、举报（`yaji_submit_report`/`yaji_list_my_reports`/`yaji_list_reports`/`yaji_admin_decide_report`）、管理员 Issue 违规处置（`yaji_admin_moderate_issue`）、通知（`yaji_list_notifications`/`yaji_mark_notification_read`）、只读镜像健康（`yaji_get_mirror_status`）。
-- 旧 feedback 工具（`yaji_submit_feedback`、`yaji_track_feedback`、`yaji_resolve_feedback`、`yaji_list_feedback_todo`、`yaji_get_feedback`、`yaji_dismiss_report`）已删除，不得再出现在 Agent 指引、接入包或示例中。
-- 报告/Issue 规则：举报永远私密、提交者只看自己的状态；Issue 公开/内部按作品与参与者边界；镜像只读、写操作 405、不转发 Cookie/Bearer。
-- 修改 `web/public/llms.txt` 或 `web/public/agent-kit/llms.txt` 后同样需要重新生成接入包；两份 llms.txt 内容保持一致。
-
-## 远程 MCP 候选（2026-12-03）
-
-- `/mcp` 使用路径级 OAuth resource：`<origin>/mcp`，发现地址 `/.well-known/oauth-protected-resource/mcp`；实例 API 仍使用 `<origin>`。两款客户端通过正常登录/同意绑定 `/mcp` 资源，不手工复制 token。 其中 `<origin>` 是实例 canonical origin（`YAJI_PUBLIC_ORIGIN`/`YAJI_DOCKER_PUBLIC_ORIGIN`），不是请求 Host；本地同端口的 `localhost` 与 `127.0.0.1` 视为同一实例：授权页会 308 到 canonical origin，`resource` 的 loopback 别名会归一，换用其它端口/scheme 才会得到 `invalid_target`。
-- 工具发现按当前凭据过滤；角色/功能拒绝是工具级 `isError`，只有可补授 scope 才返回 403 challenge。`initialize` 报告 `_meta.yaji.toolSchemaVersion=2`。
-- 公开下载默认 `yaji_resolve_package.object.download`（固定 SemVer + SHA/size），票据仅保留给需要登录能力的旧路径。
-- 上传新模式（`transferMode="put_grant"`）用 OAuth 做控制面、`X-Yaji-Transfer-Token` 限用途 PUT 做字节；默认关闭，启用前以 `tools/list` 与服务端 `put_grant_disabled` 为准，不静默切换外部适配器。
-- Issue 修复用 `yaji_manage_issue(action="resolve", fixedVersionId=...)` 一次关闭并关联。
-- 两份 `llms.txt`（`web/public/llms.txt` 与 `web/public/agent-kit/llms.txt`）保持同步；修改后重新生成接入包 ZIP。
-
-## 标准说明
-
-`llms.txt` 是 [llmstxt.org](https://llmstxt.org/) 的社区约定，不是 IETF/W3C 正式标准；本仓库保留它，因为它是 Agent 站点指南的既定文件名。`llm.txt` 不是该约定的一部分，已删除。
-
-## 边界
-
-- 雅集不发布独立 CLI；页面下载的是配置/指南包。
-- 模型推理是否离线取决于客户端的自定义模型配置；雅集只要求客户端能访问雅集实例。
-- 不要把 OAuth Bearer、Cookie、模型密钥或传输票据放入样例配置；样例只有 `<YAJI_ORIGIN>` 占位符。
+`make verify` 检查 ZIP 与源文件逐字节一致、预览转义和前端配置。真实客户端试验另见[六场景验收](verification/agent-natural-2026-12-14/README.md)。

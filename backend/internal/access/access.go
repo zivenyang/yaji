@@ -133,6 +133,12 @@ func PubliclyVisible(w *model.Work) bool {
 	return EffectiveState(w).IsPublicVisible()
 }
 
+// AllowsFork is the work-level prerequisite for a private copy. Callers also
+// check the requested version before copying or returning a previous result.
+func AllowsFork(w *model.Work) bool {
+	return w != nil && w.AllowFork && PubliclyVisible(w)
+}
+
 // ---------- 公开表示/版本选择 ----------
 
 // ExposeVersion 报告版本是否可出现在公开表示中（工作公开 + 版本暴露规则）。

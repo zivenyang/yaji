@@ -1,5 +1,7 @@
 # 雅集 API 契约（P4 GA 冻结基线，current-only）
 
+**当前工具契约 v11** · 详见[版本声明、样例与关系](architecture/creation.md)。创建版本和 Git 导入统一传 `creation`，移除旧 `taskSpec` 和顶层 `dependencies`。WorkCard 增加 `showcase`、`hasCapability`，版本详情增加 `showcase`、`capability`。`yaji:read` 新增 `yaji_search_capabilities`、`yaji_get_capability`、`yaji_resolve_dependencies`、`yaji_get_creation_recipe`。`yaji:publish` 新增 `yaji_set_work_cover`。MCP 请求体最多 8 MiB，内联文件解码后总计最多 4 MiB。
+
 **状态：** P4 GA 收口冻结稿（2026-12-02）；P1/P2/P3 契约继续有效。GA 后破坏性变更必须升协议版本 + 迁移 + 独立评审，见 [compatibility-policy.md](compatibility-policy.md)。**不兼容 pre-P1/pre-P2**：旧字段、旧路由、quality 工作流、by-id 下载、旧审批语义、P1 `feedback` 举报兜底均已删除；发送未知字段按严格 JSON `400 unknown_field`。历史契约见 [legacy/api-contract-first-slice.md](legacy/api-contract-first-slice.md)（无效，仅追溯）。
 **实现事实源：** `backend/internal/api/server.go`、`backend/internal/registry`、`backend/internal/issues`、`backend/internal/reports`、`backend/internal/notifications`、`backend/internal/mcp`、`backend/internal/preview`、`backend/cmd/yaji-mirror`；冲突时以代码+本契约为准，任何新路由必须同步本文件与静态守卫。
 
@@ -50,6 +52,10 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
+| GET | `/api/me/impact` | 当前作者的创作回响。`range=all`（默认）、`7d`、`30d`，可选 `workId`、`page`（从 1 起，每页 12 条）。统计与事件仅按当前可公开查看的固定版本计算，响应为 private, no-store。 |
+| GET | `/api/gallery` | 近期公开主题。`view=personal` 需要 `yaji:read`，返回至多 6 个[个性化推荐](architecture/creation.md#个性化发现)及理由。该视图可传 `cards=1` 返回 `{items:[{work,reason,sourceTitle?}]}`，其中 `work` 为 WorkCard。`view=related&versionId=…` 根据指定公开版返回最多四件相关作品和推荐原因 |
+| GET | `/api/works/{workId}/versions/{versionId}/showcase` | 只读取该公开固定版本的成果标题与全部脱敏样例。不可见、版本不匹配或未声明时返回 404 |
+| PUT | `/api/works/{workId}/versions/{versionId}/pick` | `enabled` 布尔值，选择或移除本人的公开代表作 |
 | GET | `/api/works` | 公开发现（归档默认带徽标可见；`includeArchived=false` 可排除；下架由实例配置 410/404）；`limit` 默认 24、最大 50 |
 | POST | `/api/works` | 创建（无 kind；`title/summary/tags/cover?/allowFork?...`；`cover` 只能是内置模板或 `title`），返回作品 |
 | GET | `/api/works/{workId}` | 详情；`?version=<id|semver>` 固定版，必须完整匹配，不存在/歧义/撤回/隔离/未确认法务 `404 version_not_found`，不回退 |
@@ -59,6 +65,11 @@
 | POST | `/api/works/{workId}/likes` | 点赞/取消（toggle；DELETE 已删除） |
 | PUT/DELETE | `/api/works/{workId}/bookmark` | **作品级**收藏/取消；请求体不接受 `versionId` |
 | GET | `/api/me/bookmarks` | 我的作品级收藏 |
+| GET | `/api/users/{userId}/exhibition` | [作品展](architecture/creation.md#创作者作品展)包含简介、头像、封面、公开里程碑、公开推荐和关联创作者。本人还可见全部已达成里程碑和失效推荐的版本 ID |
+| GET | `/api/users/{userId}/art/{slot}` | `avatar` 或 `banner` 的当前自定义 JPEG。无图或账号停用返回 404 |
+| PATCH | `/api/me/exhibition` | `yaji:social`。按需提供 `bio`、`avatar`、`banner`、`displayed`。简介最多 120 字，仅可公开已达成里程碑。头像和封面支持预设样式及浏览器裁切的 JPEG 数据 URL |
+| GET | `/api/me/curations/{versionId}` | `yaji:read`。读取自己对指定公开版本的公开推荐、可选原作及替换提示 |
+| PUT | `/api/me/curations/{versionId}` | `yaji:social`。`{enabled,sourceVersionId?,note?}`。推荐语最多 120 字。撤下用 `enabled=false`。每位作者最多推荐 24 件作品 |
 | POST/DELETE | `/api/users/{userId}/follow` | 关注/取关 |
 | GET | `/api/me/following` | 关注流 |
 | GET | `/api/users/{userId}`、`/api/users/{userId}/works`、`/api/me/works` | 用户页/作品列表（私有作品仅本人/授权） |
@@ -78,6 +89,8 @@
 | GET | `/api/works/{workId}/cover` | 公开上传封面字节；模板/标题封面不经过该路由 |
 | POST | `/api/works/{workId}/cover` | owner；上传 JPEG/PNG/GIF 封面（≤5 MiB，单边 128–4096），返回 WorkCard |
 | PATCH | `/api/works/{workId}/cover` | owner；`{cover}` 只能是内置模板 key 或 `title`（标题生成），返回 WorkCard |
+| GET | `/api/works/{workId}/versions/{versionId}/recipe` | 按固定版权限读制作方法、直接依赖和公开衍生作品，关联目标逐项复核。`picked` 表示是否为作者代表作，`canUse` 表示自身方法可用，`canReuse` 表示至少有一个可委托的自身或关联方法。`private, no-store` |
+| GET | `/api/works/{workId}/versions/{versionId}/reuse` | 公开活跃固定版的[创作参考与可用方法](architecture/creation.md#我也做一份)，不接收创作想法。不可见时 404，无可用方法时返回空数组，`private, no-store` |
 | GET | `/api/works/{workId}/versions` | 版本摘要；default/latest 仅指向可暴露版本；owner 额外返回 `nextSemver`（规范 SemVer，无前导 v；非 owner 省略，避免泄露草稿占用） |
 | POST | `/api/works/{workId}/versions` | owner；`{semver,notes?,prerelease?,uploadId?,sourceType?,...}`；类型/法务/扫描/确定性 tarball 在创建管线完成 |
 | POST | `/api/works/{workId}/versions` source 字段 | `sourceProvider,sourceUrl,sourceRef,sourceCommit,sourcePath,sourceAuthor,sourceVisibility,sourceRetrievedAt`；公开 URL 默认 public，私有 URL/ref/path 仅 owner/admin |
@@ -218,10 +231,16 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/me/notifications` | `unreadOnly=1,limit,cursor`；`{items,nextCursor,unreadCount}` |
-| POST | `/api/me/notifications/read` | `{ids?:[],all?:true}` → `{updated,unreadCount}`；只能标记自己的通知 |
+| GET | `/api/me/notifications` | `unreadOnly=1,limit,cursor` → `{items,nextCursor,unreadCount}`。游标和未读总数只计算当前可见通知 |
+| POST | `/api/me/notifications/read` | `{ids?:[],all?:true}` → `{updated,unreadCount}`。只能标记自己当前可见的通知，单次指定最多 200 个 ID |
+| GET | `/api/me/notifications/preferences` | 返回 `{muted:string[]}`，默认为空数组 |
+| PUT | `/api/me/notifications/preferences` | 用 `{muted:string[]}` 替换静音列表，返回保存值。只接受以下五类社区提醒，重复或未知类型返回 400 |
 
-**NotificationView：** `id,type,work{id,title}?,issueId?,payload,readAt,createdAt`；类型 `issue_opened/issue_commented/issue_closed/issue_assigned/takedown/restored/appeal_decided/quarantined`；payload 不含举报人身份、internalReason、私有来源、凭据。
+通知接口仅供本人使用，响应为 `private, no-store`。读取和标记需要 `yaji:read`，更改偏好需要 `yaji:social`。静音只影响未来投递，保留已有消息。
+
+`NotificationView` 字段为 `id,type,work{id,title}?,issueId?,payload,community?,readAt,createdAt`。既有类型包括 `issue_opened/issue_commented/issue_closed/issue_assigned/takedown/restored/appeal_decided/quarantined`。payload 不含举报人身份、internalReason、私有来源或凭据。
+
+[社区提醒](architecture/creation.md#社区提醒)包括 `first_reuse`、`new_reuse`、`followed_release`、`related_release` 和 `creator_featured`。`community.result` 是公开新作，首次和后续复用、原作者推荐和衍生创作还提供 `community.source`。二者均返回 `workId,versionId,title,kind,cover,author,authorId,semver`。`payload` 提供 `versionId,actorDisplayName` 和可选的 `sourceVersionId`。
 
 ### 6.4 管理员治理
 
@@ -256,13 +275,32 @@
 
 ## 7. MCP（Streamable HTTP）
 
+### 当前开发版 v10
+
+`yaji_create_version`、`yaji_import_git_version` 和对应 HTTP 写入共用可选 `creation.reuse`。仅接受 `{origin,workId,versionId,methodVersionId,exampleNumber?,part?}`，位置从 1 开始且互斥。服务端按固定版本生成 `created_with`，独立的灵感原作另记 `inspired_by`。重复、失效、跨实例及越界引用被拒绝。见[创作成果回流](architecture/creation.md#创作成果回流)。任务详情新增 `publiclyVisible`，公开可读时返回固定版 `links.public`。
+
+`yaji_get_exhibition`（`yaji:read`）接受可选 `userId`，默认查看本人。`yaji_edit_exhibition` 和 `yaji_set_curation` 需要 `yaji:social` 和 `confirmed=true`，支持 `idempotency_key`。工具只允许选择内置头像和封面。原作者推荐通知 `creator_featured` 通过 `community.source` 指向原作，`community.result` 指向被收录的新作，`community.note` 按当前公开推荐语返回。
+
+`yaji_get_creator_impact`（`yaji:read`）与 `/api/me/impact` 使用相同的查询和口径。`summary` 返回 `creators`、`works`，`items` 为分页事件，`page`、`pages` 为当前页与总页数。`yaji_list_my_works` 与 `/api/me/works` 含 `impact` 全期摘要和 `credits` 最近六件公开引用作品。HTTP 还提供 `sources` 供页面选择作品。引用事件带 `source`、`result` 与公开新作的 `creatorId`。查询其他作者或无法公开读取的 `workId` 返回 404。详见[创作回响](architecture/creation.md#创作回响)。
+
+`creation.showcase` 包含标题 `headline` 与可选的 `examples` 数组，最多四项。每项的 `before` 和 `after` 各 1–800 字，`label` 可省略，最多 24 字。版本详情返回完整数组。卡片只含第一项和 `exampleCount` 总数。旧样例通过迁移 `0027` 转成首项。
+
+`yaji_set_work_cover` 必须提供 `workId`、`versionId`、`path` 和 `sha256`。摘要来自确认过的图片文件，可带 `sha256:` 前缀。文件与摘要不符返回 `conflict`，封面保持不变。新增 `files` 模板。未指定类型和封面时，默认 `title` 结合标题和识别出的类型绘制。
+
+- 旧客户端以 `initialize` 协商。逐请求协议 `2026-07-28` 提供 `server/discover`，请求同时发送 `MCP-Protocol-Version`、`Mcp-Method` 及 `params._meta` 中 `io.modelcontextprotocol/` 下的 `protocolVersion`、`clientInfo`、`clientCapabilities`。`tools/call` 的 `Mcp-Name` 对应工具名，`resources/read` 对应 URI。头部与正文不符返回 HTTP 400 和 `-32020`，不支持的版本返回 400 和 `-32022`。逐请求模式的未知方法返回 404 和 `-32601`。
+- `X-Yaji-Profile` 取 `use|publish|maintain|full`，省略即 `full`。发现范围和部分结果摘要随之变化，授权逐次复核。`resources/list` 和 `resources/read` 以 `yaji:read` 读取 `yaji://guides/{topic}`。`yaji_get_guide(topic)` 提供同样的内容，主题有 `use`、`publish`、`maintain`、`resume`。详见[接入指南](agent-connect.md)。
+- `yaji:read` 增加 `yaji_get_task(taskId?)`、`yaji_get_gallery(personal?,versionId?)`。`yaji_get_capability` 可附 `path` 读取单个包内说明。`yaji:social` 增加 `yaji_set_representative_work(workId,versionId,enabled)`。本人可设置或撤销代表作。`maintain` 包含该工具与 `yaji_fork_version`，后者只在明确要求独立私有副本时调用。
+- `yaji:publish` 增加 `yaji_start_task(workId,versionId,goal,number?,idempotency_key)` 和 `yaji_advance_task(taskId,revision,action,idempotency_key)`。目标 `publish|share|repair`，动作 `publish|share|resolve|finish|cancel`。任务变更或步骤不匹配返回 `conflict`。详见[续办规则](architecture/creation.md#任务续办)。
+
+### 基础工具与授权
+
 `POST /mcp`（另 `/.well-known/oauth-*` OAuth 2.1 PKCE）。工具按 scope 分类，以 `tools/list` 为唯一清单。P2 新增/替换：
 
 - read：`yaji_list_issues`、`yaji_get_issue`、`yaji_list_issue_labels`、`yaji_list_notifications`、`yaji_mark_notification_read`、`yaji_list_my_reports`。
 - feedback：`yaji_create_issue`、`yaji_comment_issue`、`yaji_update_issue`、`yaji_submit_report`。
 - publish：`yaji_manage_issue`、`yaji_manage_issue_labels`。
 
-**作品/版本解耦（当前批次）：** `yaji_update_work`（title/summary/tags/cover/allowFork/allowDownload，不产生版本）；`yaji_create_version` 支持 `files` 内联（≤4 MiB、≤100 文件，与 `uploadId` 二选一）与 `publish=true`；`yaji_get_work` 支持 `includeVersions`（owner 含草稿/nextSemver，非 owner 仅已发布）；`yaji_update_version`（草稿元数据）、`yaji_delete_version`（仅草稿）、`yaji_confirm_version_license`（2–500 字理由）。协议冲突时 `publish=true` 返回 `status=ready`、`published=false`、`blockedReasons=[license_confirmation]`，不报假成功。写工具成功结果可选返回 `links.studio` / `links.public`（当前 PublicOrigin，不含票据）；公开链接只在作品公开且版本已发布时返回。
+**作品/版本解耦（当前批次）：** `yaji_update_work`（title/summary/tags/cover/allowFork/allowDownload，不产生版本）；`yaji_create_version` 支持 `files` 内联（≤4 MiB、≤100 文件，与 `uploadId` 二选一）与 `publish=true`；`yaji_get_work` 支持 `includeVersions`（owner 含草稿/nextSemver，非 owner 仅已发布）；`yaji_update_version`（草稿元数据）、`yaji_delete_version`（仅草稿）、`yaji_confirm_version_license`（2–500 字理由）。协议冲突时 `publish=true` 返回 `status=ready`、`published=false`、`blockedReasons=[license_confirmation]`，不报假成功。写工具成功结果可选返回 `links.work` / `links.public`（当前 PublicOrigin，不含票据）；公开链接只在作品公开且版本已发布时返回。
 - admin：`yaji_list_reports`、`yaji_admin_decide_report`、`yaji_admin_moderate_issue`、`yaji_get_mirror_status`。
 
 P3 新增（scope `yaji:read`）：`yaji_get_account_analytics`（range 可选）、`yaji_get_work_analytics`（workId + range 可选）。与 HTTP 同数字/日期范围/权限；失败给 `nextSteps`；不返回个体访客。
@@ -270,7 +308,7 @@ P3 新增（scope `yaji:read`）：`yaji_get_account_analytics`（range 可选�
 **远程 MCP 候选（工具 schema 2）：**
 
 - OAuth：`/mcp` 的 canonical resource 是 `<PublicOrigin>/mcp`，路径元数据 `/.well-known/oauth-protected-resource/mcp`；实例 API resource 是 `PublicOrigin`。授权码/access/refresh 存储或绑定单一 canonical resource；交换/刷新显式切换资源返回 `invalid_target`，缺省沿用原资源。`/mcp` 只接受 MCP resource Bearer；`/api` 只接受实例 API Bearer；下载票据兑换路由按票据绑定接受对应 Bearer（仅该路由例外）。 canonical origin 由 `YAJI_PUBLIC_ORIGIN` 唯一确定，发现元数据与工具链接不使用请求 Host。为兼容本地同端口访问，`resource` 中与 canonical origin 同 scheme/端口的 loopback 别名（`localhost`、`127.0.0.0/8`、`::1`）归一为 canonical origin；浏览器用别名打开 `/oauth/authorize` 时 308 到 canonical origin（复用同一登录 Cookie）。生产域名（非 loopback）不接受任何别名，端口/scheme 不一致仍 `invalid_target`，错误信息会给出 canonical origin。
-- 工具发现与授权：`tools/list` 只展示当前凭据角色/scope/实例功能满足入口条件的工具；`tools/call` 用同一描述符判定。只有当前注册客户端与账号角色确实可补授的 scope 缺失才返回 403 `insufficient_scope` + `resource_metadata=/mcp` 元数据；角色、注册客户端或功能开关拒绝返回 `isError:true` 业务拒绝，不发 challenge。`arguments` 按工具 `inputSchema` 校验结构：未知字段返回 `isError:true` + `code=unknown_field`（MCP 传输层仍为 HTTP 200，不用 JSON-RPC error 表达业务拒绝，也不静默忽略）；类型/必填/嵌套结构不符返回 `code=invalid_params`；枚举/长度/范围等值域仍由业务 handler 校验并保持与 HTTP 一致的错误码；未知工具仍是 JSON-RPC `-32602`。`initialize` 只协商真实支持版本并返回 `_meta.yaji.toolSchemaVersion=2`；显式无效 `MCP-Protocol-Version` 返回 400；未知 Origin 403（无 challenge）。
+- 工具发现与授权：`tools/list` 只展示当前凭据角色/scope/实例功能满足入口条件的工具；`tools/call` 用同一描述符判定。只有当前注册客户端与账号角色确实可补授的 scope 缺失才返回 403 `insufficient_scope` + `resource_metadata=/mcp` 元数据；角色、注册客户端或功能开关拒绝返回 `isError:true` 业务拒绝，不发 challenge。`arguments` 按工具 `inputSchema` 校验结构：未知字段返回 `isError:true` + `code=unknown_field`（MCP 传输层仍为 HTTP 200，不用 JSON-RPC error 表达业务拒绝，也不静默忽略）；类型/必填/嵌套结构不符返回 `code=invalid_params`；枚举/长度/范围等值域仍由业务 handler 校验并保持与 HTTP 一致的错误码；未知工具仍是 JSON-RPC `-32602`。`initialize` 只协商真实支持版本并返回 `_meta.yaji.toolSchemaVersion=11`；显式无效 `MCP-Protocol-Version` 返回 400；未知 Origin 403（无 challenge）。
 - `yaji_whoami` 增补 `auth: {role, scopes, requestableScopes, resource}`（仍要求 `yaji:read`）。
 - 公开下载：`yaji_resolve_package` 返回 `object.download = {status:"available", url, sha256, size}`（固定 SemVer + `PublicOrigin` canonical URL）或 `{status:"unavailable", reason}`（无 URL）。HTTP 包 API 字段/308 契约不变。
 - 上传：`yaji_create_upload` 新增可选 `transferMode="put_grant"`；新增 `yaji_get_upload_status`（只读，返回槽位/完成/消费回执）与 `yaji_issue_upload_grant`（敏感短时指令，不支持幂等键、不参与通用重放）。`yaji_complete_upload` 对两种模式均显式完成；`uploadId` 一次性消费后原键查询返回已提交版本回执。

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { canReadWork, canRetry, editWorkTags, findWorkVersion, forkWork, getVersionPreview, matchesWorkTags, normalizeTagSearch, parseWorkTags, publicWorkTags, recordEvidence, recommendedAfterWithdrawal, toggleWorkTag, validateDraft, validateVersionSearch, validateWorkTags, workLikes } from '../src/lib/domain.ts'
+import { canReadWork, canRetry, editWorkTags, findWorkVersion, forkWork, getVersionPreview, matchesWorkTags, normalizeTagSearch, parseWorkTags, publicWorkTags, recordEvidence, recommendedAfterWithdrawal, toggleWorkTag, validateDraft, validateVersionSearch, validateWorkSearch, validateWorkTags, workLikes } from '../src/lib/domain.ts'
 import { seed } from '../src/lib/sample-data.ts'
 
 test('draft gates distinguish missing fields from the format/check engine', () => {
@@ -143,4 +143,11 @@ test('manual evidence is attached only to the selected published Skill version b
   assert.equal(recordEvidence(seed, 'member', work.id, 'v1.1.0', entry), seed)
   const withdrawn = {...seed, works:[{...work, versions:[{...work.versions[0],state:'withdrawn' as const},work.versions[1]]},...seed.works.slice(1)]}
   assert.equal(recordEvidence(withdrawn, 'author', work.id, 'v1.2.0', entry), withdrawn)
+})
+
+test('sample links accept only valid one-based indexes without losing a fixed version', () => {
+  for (const example of [0, -1, 5, 1.5, true, '3', ['3']]) {
+    assert.deepEqual(validateWorkSearch({ version: 'ver_abc', example }), { version: 'ver_abc', example: undefined })
+  }
+  assert.equal(validateWorkSearch({ version: 'ver_abc', example: 3 }).example, 3)
 })

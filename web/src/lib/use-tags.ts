@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { api } from './api'
 import type { WorkCard } from './api-types'
 import { workTagKey } from './domain'
@@ -16,12 +17,15 @@ export function collectWorkTags(works: readonly WorkCard[]): string[] {
   return Array.from(labels.values()).sort((a, b) => a.localeCompare(b, 'zh-Hans'))
 }
 
-/**
- * The contract has no tag-taxonomy endpoint. The sidebar and filter menus still
- * need options, so this reads the first page of the same public discovery feed.
- * It only ever exposes tags that public cards already expose.
- */
-export function usePublicTagOptions() {
-  const query = useApiQuery(['public-tag-options'], () => api.listWorks({ limit: 50, view: 'public' }))
-  return { ...query, options: query.data ? collectWorkTags(query.data.items) : [] }
+const noCards: WorkCard[] = []
+
+// Only the filter sheet or a direct tag link needs the public taxonomy.
+// Keep the display case: the API matches original labels, not URL keys.
+export function usePublicTagOptions(enabled: boolean) {
+  const query = useApiQuery(['public-tag-options', enabled], async signal => {
+    if (!enabled) return noCards
+    return (await api.listWorks({ limit: 50, view: 'public' }, signal)).items
+  })
+  const items = query.data ?? noCards
+  return { items, options: useMemo(() => collectWorkTags(items), [items]) }
 }

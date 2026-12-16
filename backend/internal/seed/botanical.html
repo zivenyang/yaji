@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>花影印刷所</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#fff;background:#172f33;font-family:system-ui,sans-serif}main{isolation:isolate;position:relative;min-height:100dvh;display:flex;align-items:end;justify-content:center;padding:16px}canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1}nav,button{display:flex;align-items:center;gap:8px}nav{max-width:100%;flex-wrap:wrap;border-radius:26px;padding:9px 13px;box-shadow:0 6px 30px #06181736;background:#10232bd9;backdrop-filter:blur(18px);border:1px solid #fff2;justify-content:center}button{cursor:pointer;border:0;background:transparent;color:inherit;padding:4px;font:600 13px system-ui;min-height:32px;white-space:nowrap}button:focus-visible{outline:2px solid white}button:hover{color:#ffe9bb}button[data-ink]{width:30px;min-height:30px;padding:0;border:3px solid #1f3238;border-radius:50%}button[aria-pressed=true]{outline:2px solid #fff}i{height:21px;width:1px;background:#fff4;margin-inline:4px}svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}output{font-variant-numeric:tabular-nums;font-weight:500;font-size:12px;color:#e4ede9;letter-spacing:.07em} @media(max-width:430px){main{padding:10px}nav{gap:5px;padding:8px 10px}output{display:none}button{font-size:12px}i{margin-inline:1px}}
+</style>
+<main>
+<canvas aria-label="从叶丛中伸出的花枝和野菊，纸张上留着细密的油墨纹理"></canvas>
+<nav aria-label="版画选项">
+<button data-ink="0" aria-label="朱红与湖蓝" aria-pressed="true" style="background:linear-gradient(130deg,#ff5f3b 50%,#106167 50%)"></button>
+<button data-ink="1" aria-label="靛青与柠黄" aria-pressed="false" style="background:linear-gradient(130deg,#ffcd3f 50%,#283a87 50%)"></button>
+<button data-ink="2" aria-label="粉霞与莓紫" aria-pressed="false" style="background:linear-gradient(130deg,#ffbcb1 50%,#6c2342 50%)"></button>
+<i></i><button id="next"><svg viewBox="0 0 24 24"><path d="M3 6h3c5 0 6 12 12 12h3m-3-3 3 3-3 3M3 18h3c5 0 6-12 12-12h3m-3-3 3 3-3 3"/></svg>换一束</button>
+<button id="reset"><svg viewBox="0 0 24 24"><path d="M3 5v6h6M3 10a9 9 0 1 1 2 8"/></svg>复原</button><output>01 / 12</output></nav>
+</main>
+<script>
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+const palettes=[['#f4e9cb','#072e35','#1d6971','#75a785','#ff5334','#fbac24','#fff4d3','#d73523'],['#203980','#071a46','#5289ac','#79beb7','#ffbf23','#ff7052','#fff4bd','#e77421'],['#f5bfb2','#421f43','#782c49','#b75d5c','#ed483e','#ef9227','#fff6df','#bc2244']];
+let color=0,edition=0,state=0;
+const random=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296};
+function path(d,fill,stroke,width=1){const p=new Path2D(d);if(fill){ctx.fillStyle=fill;ctx.fill(p)}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.stroke(p)}}
+function oval(x,y,rx,ry,fill,angle=0){ctx.beginPath();ctx.ellipse(x,y,rx,ry,angle,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill()}
+function frame(x,y,r,s,draw){ctx.save();ctx.translate(x,y);ctx.rotate(r);ctx.scale(s,s);draw();ctx.restore()}
+function leaf(x,y,r,size,ink,vein){frame(x,y,r,size,()=>{
+  const bend=random()*26-13;
+  path(`M0 0Q-51 -66 ${bend} -150Q54 -75 0 0`,ink);
+  path(`M0 0Q3 -62 ${bend} -140`,null,vein,1.8);
+  for(let i=1;i<15;i++){const y=-i*9,w=Math.sin(-y/150*Math.PI)*19,m=bend*y*y/22500;path(`M${m} ${y} l${-w} ${-w*1.1} M${m} ${y-3} l${w} ${-w*.92}`,null,vein,.85)}
+})}
+function flower(x,y,r,size,ink,shadow,core,dark,petals){frame(x,y,r,size,()=>{
+  const shapes=[];
+  for(let n=0;n<petals;n++){
+    const a=n*Math.PI*2/petals+(random()-.5)*.15,L=83+random()*26,w=310/petals+6;
+    const shape=`M0 0C${-w*.3} -25 ${-w*1.35} ${-L+14} ${-w*.5} ${-L+4} Q${-w*.22} ${-L-4} 0 ${-L+2} Q${w*.8} ${-L-7} ${w*.84} ${-L*.74} Q${w} ${-L*.45} 0 0`;
+    shapes.push({a,L,w,shape});frame(0,0,a,1,()=>path(shape,shadow));
+  }
+  shapes.forEach(({a,L,w,shape})=>frame(2,-3,a,.98,()=>{path(shape,ink);for(let i=-2;i<=2;i++){const m=i*w*.14;path(`M${m*.35} -11 Q${m*1.8} -42 ${m} ${-L*(.57+random()*.35)}`,null,shadow,1.05)}}));
+  oval(0,0,25,24,dark);oval(1,-1,19,18,core);
+  for(let i=0;i<155;i++){const a=i*2.39996,d=Math.sqrt(i)*1.97;oval(Math.sin(a)*d,Math.cos(a)*d,1+random()*1.6,1.5,d>18?core:dark,a)}
+})}
+function paint(){
+  const box=canvas.getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio,2000/box.width,1680/box.height);
+  canvas.width=Math.round(box.width*dpr);canvas.height=Math.round(box.height*dpr);
+  const H=800,W=canvas.width/canvas.height*H;
+  ctx.setTransform(canvas.height/H,0,0,canvas.height/H,0,0);state=edition*2197+555;
+  const [paper,dark,teal,sage,red,yellow,cream,accent]=palettes[color];
+  ctx.fillStyle=paper;ctx.fillRect(0,0,W,H);ctx.lineCap='round';
+  oval(W*.77,247,191,191,color===1?'#4063a6':'#efad3f');
+  const stems=[[.04,316,1.12,cream,19],[.21,115,.72,yellow,8],[.35,461,1.13,red,9],[.49,251,1.49,cream,18],[.70,138,1.26,red,8],[.85,388,1.54,red,10],[.99,172,.7,cream,13],[.59,562,.78,yellow,13]];
+  const list=stems.filter((_,i)=>W>970 || ![0,2,6].includes(i)).map(([x,y,s,ink,n])=>({x:W*(x+(random()-.5)*.071),y:y+(random()-.5)*92,s:s*Math.min(1,W/850+.19),ink,n}));
+  for(let k=0;k<Math.ceil(W/64);k++){
+    const x=random()*W,y=100+random()*560,bend=random()*230-115,ink=k%2?teal:sage;
+    path(`M${x} 860Q${x+bend*.8} ${y+200} ${x+bend} ${y}`,null,ink,4);
+    for(let j=0;j<10;j++){const z=j/10;leaf(x+bend*(1-z*.72),y+z*390,j%2?.95:-.95,.25+z*.41,ink,paper)}
+  }
+  list.forEach(({x,y,s})=>{
+    const left=x<W*.5,drift=(left?1:-1)*(50+random()*145);
+    path(`M${x} ${y} C${x} ${y+215} ${x+drift} 550 ${x+drift*.75} 855`,null,dark,8*s);
+    for(let j=0;j<5;j++){const f=(j+1)/6;leaf(x+drift*(3*f*f-2.25*f*f*f),y+(H-y)*f,(j%2===0?1:-1)*(.67+random()*.75),.82+random()*.51,j%2?teal:dark,sage)}
+  });
+  for(let i=0;i<W/21;i++){leaf(random()*W,820+random()*48,(random()-.5)*2.4,1+random()*1.6,i%3?dark:teal,i%3?teal:sage)}
+  list.forEach(({x,y,s,ink,n})=>flower(x,y,random()*5,s,ink,ink===red?accent:ink===cream?'#dec29b':'#e67e26',ink===red?cream:yellow,dark,n));
+  const image=ctx.getImageData(0,0,canvas.width,canvas.height),data=image.data;
+  for(let i=0;i<data.length;i+=4){const grain=(random()-.5)*27+(random()>.985?44:0);for(let c=0;c<3;c++)data[i+c]+=grain}
+  ctx.putImageData(image,0,0);
+  document.querySelector('output').textContent=String(edition+1).padStart(2,'0')+' / 12';
+  document.querySelectorAll('[data-ink]').forEach((b,i)=>b.setAttribute('aria-pressed',i===color));
+}
+document.querySelectorAll('[data-ink]').forEach((b,i)=>b.onclick=()=>{color=i;paint()});
+document.querySelector('#next').onclick=()=>{edition=(edition+1)%12;paint()};document.querySelector('#reset').onclick=()=>{edition=color=0;paint()};
+new ResizeObserver(paint).observe(canvas);
+</script></html>

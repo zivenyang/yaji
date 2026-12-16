@@ -982,7 +982,7 @@ JSON
     --data-binary "@$TMP_SMOKE/init.json"
   record_response "MCP-PROTOCOL-VERSION"
   code_body="$(json_get "$RESP_BODY" error.code)"
-  if [[ "$RESP_STATUS" == "400" && "$code_body" == "unsupported_protocol_version" ]]; then
+  if [[ "$RESP_STATUS" == "400" && "$code_body" == "-32022" ]]; then
     check_pass "MCP-PROTOCOL-VERSION" "无效 MCP-Protocol-Version → 400" "status=400 error=${code_body}"
   else
     check_fail "MCP-PROTOCOL-VERSION" "无效协议版本未被 400 拒绝" \

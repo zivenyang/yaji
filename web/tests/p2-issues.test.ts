@@ -9,10 +9,10 @@ import {
   mapNotificationList, mapNotificationPayload, mapReport, notificationUnreadCount,
 } from '../src/lib/api-mapping.ts'
 import { chineseApiErrorFor, englishApiErrorFor, localizeApiErrorMessage } from '../src/lib/api-errors.ts'
-import { translate, type MessageKey, type MessageParams, type Translate } from '../src/lib/i18n.ts'
+import { createTranslator } from '../src/lib/i18n.ts'
 import { issueEventText, notificationTitleText, reportStatusText } from '../src/lib/labels.ts'
 
-const t: Translate = (key: MessageKey, params?: MessageParams) => translate('zh-CN', key, params)
+const t = createTranslator()
 
 const issueRaw = {
   id: 'iss_1', workId: 'wk_1', number: 12, title: '导出失败', body: '导出 CSV 时 500。',
@@ -216,4 +216,36 @@ test('timeline/report labels render only whitelisted payload fields', () => {
   assert.equal(reportStatusText(t, 'resolved'), '已解决')
   assert.equal(reportStatusText(t, 'dismissed'), '已驳回')
   assert.equal(notificationTitleText(t, { type: 'takedown', issueNumber: null, payload: { versionId: 'ver_1' } }), '作品被下架')
+})
+
+test('community inbox maps only matching public fixed versions and drops private fields', () => {
+  const work = { workId: 'wk_1', kind: 'doc', title: '随笔', author: '小林', authorId: 'usr_1', cover: 'city', versionId: 'ver_1', semver: '1.0.0' }
+  const source = { ...work, workId: 'wk_2', versionId: 'ver_2', authorId: 'usr_2' }
+  const payload = { versionId: work.versionId, sourceVersionId: source.versionId }
+  const item = { type: 'first_reuse', id: 'ntf_1', work: { id: work.workId }, payload,
+    community: { result: { ...work, internalReason: 'private' }, source: { ...source, sourceUrl: 'private' } } }
+  const mapped = mapNotification(item)
+  assert.deepEqual(mapped.community, { result: work, source })
+  assert.deepEqual(mapNotification({ ...item, type: 'new_reuse' }).community, { result: work, source })
+  assert.deepEqual(mapped.payload, payload)
+  assert.deepEqual(mapNotification({ ...item, type: 'followed_release' }).community, { result: work })
+  assert.equal(mapNotification({ ...item, type: 'issue_opened' }).community, undefined)
+  assert.deepEqual(mapNotificationList({ items: [
+    { ...item, community: { result: work } },
+    { ...item, community: { result: { ...work, authorId: '../bad' }, source } },
+    { ...item, payload: { ...payload, versionId: 'ver_new' } },
+    { ...item, type: 'related_release', payload: { ...payload, sourceVersionId: 'ver_new' } },
+  ] }).items, [])
+})
+
+test('curator recognition includes only the public note on its verified pair', () => {
+  const result = { workId: 'wk_new', versionId: 'ver_new', authorId: 'usr_reader', author: '贺知', title: '手记' }
+  const source = { ...result, workId: 'wk_old', versionId: 'ver_old', authorId: 'usr_original' }
+  const item = { type:'creator_featured', work:{id:result.workId}, payload:{versionId:'ver_new',sourceVersionId:'ver_old'},
+    community:{ result, source, note:'值得一读', internalReason:'private' } }
+  const view=mapNotification(item)
+  assert.equal(view.community?.note,'值得一读')
+  assert.equal(JSON.stringify(view).includes('private'),false)
+  assert.equal(mapNotification({...item,type:'first_reuse'}).community?.note,undefined)
+  assert.equal(mapNotification({...item,payload:{versionId:'ver_new'}}).community,undefined)
 })

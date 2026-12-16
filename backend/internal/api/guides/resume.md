@@ -1,0 +1,2 @@
+用 yaji_get_task() 找到本人的待办，指定 taskId 查看最新状态、操作记录、版本、revision 和 nextAction。多个目标无法区分时先问清楚。新任务用 yaji_start_task(workId,versionId,goal,idempotency_key)，只登记目标。
+每次 yaji_advance_task(taskId,revision,action,idempotency_key) 只推进一步。以最新 nextAction 和用户委托为准。publish=发布该版，share=公开整个作品，resolve=关闭并关联修复版，finish=结束记录。verify 需要实测，wait_approval 等待独立审批，blocked/changed 停止复核，none 已结束。cancel 只停止跟踪，不会撤回公开或取消独立审批。失败重试保留原参数与原键，下一步用新键。

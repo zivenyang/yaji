@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>山脊线</title>
+<style>
+body{margin:0;background:#f8d097;color:#462619;font:14px system-ui,sans-serif;overflow:hidden}
+canvas{display:block;width:100vw;height:100dvh}
+header{position:absolute;top:8%;left:6%;letter-spacing:.18em}
+h1{font:600 clamp(24px,7vw,64px)/1.3 'Songti SC',serif;margin:0 0 .15em}
+footer{position:absolute;bottom:8%;left:6%;right:6%;display:flex;align-items:center;justify-content:space-between;color:#fffdf6}
+button{border-radius:2rem;background:#162823d6;border:1px solid #ffffff52;color:inherit;padding:10px 16px;cursor:pointer;font:inherit}
+</style></head><body>
+<canvas aria-label="群山与松林"></canvas>
+<header><h1>山脊线</h1>THE RIDGELINE</header>
+<footer><span>18:06 · 日落</span><button>切到清晨</button></footer>
+<script>
+ const art=document.querySelector('canvas'),ctx=art.getContext('2d',{willReadFrequently:true});
+ let dawn=false;
+ function draw(){
+  const w=art.clientWidth,h=art.clientHeight;if(!w||!h)return;const k=Math.min(2,window.devicePixelRatio||1.5);art.width=Math.round(k*w);art.height=Math.round(k*h);ctx.setTransform(k,0,0,k,0,0);
+  let seed=91;const rand=()=>{seed=seed*16807%2147483647;return seed/2147483647};
+  const sky=ctx.createLinearGradient(0,0,0,h*.7);[dawn?'#a1d1d2':'#e3997f',dawn?'#e1e6cf':'#fac18b',dawn?'#fde7b8':'#f6dbb1'].forEach((c,i)=>sky.addColorStop(i*.5,c));ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);
+  const sx=w * (dawn ? .64 : .727),sy=h * (dawn ? .24 : .32),sr=h*.125;
+  const glow=ctx.createRadialGradient(sx,sy,sr*.85,sx,sy,sr*2.3);glow.addColorStop(0,'#ffefb876');glow.addColorStop(1,'#fff3ba00');ctx.fillStyle=glow;ctx.fillRect(0,0,w,h);ctx.fillStyle=dawn?'#ffffe9':'#ffedb0';ctx.beginPath();ctx.arc(sx,sy,sr,0,Math.PI*2);ctx.fill();
+  for(let i=0;i<78;i++){const x=rand()*w,y=rand()*.52*h;let a=rand();ctx.fillStyle='rgba(255,255,238,'+(.08+a*.16)+')';ctx.fillRect(x,y,rand()*w*.18,rand()*.9)}
+  const colors=dawn?['#a3bcb0','#89a9a2','#659589','#4e776a','#345d56','#204440','#103331']:['#d99b70','#c88161','#a36350','#774a49','#4c4241','#2c3a38','#172f30'];
+  const profiles=[[.42,.47,.45,.37,.42,.39,.32,.40,.38,.35,.29],[.37,.42,.51,.5,.47,.48,.53,.45,.41,.42,.36],[.46,.5,.55,.54,.53,.55,.45,.49,.53,.5,.45],[.53,.56,.61,.63,.57,.56,.58,.59,.54,.49,.46],[.5,.59,.68,.69,.7,.69,.64,.57,.61,.56,.55],[.78,.76,.73,.74,.68,.62,.61,.68,.7,.72,.75],[.62,.65,.7,.74,.8,.83,.82,.78,.72,.7,.68]];
+  for(let j=0;j<colors.length;j++){
+   const p=profiles[j],phase=rand()*15;
+   function ridge(x){const f=Math.max(0,Math.min(9.999,x/w*10)),l=Math.floor(f),t=f-l,t2=t*t*(3-2*t);return h*(p[l]+(p[l+1]-p[l])*t2+.011*Math.sin(x*.063+phase)+.005*Math.cos(x*.18+phase)+.003*Math.sin(x*.47+phase))}
+   const yvals=[];ctx.beginPath();ctx.moveTo(-2,h+1);for(let x=0;x<=w+1;x++){const y=ridge(x)+(rand()-.5)*2.5;ctx.lineTo(x,y);yvals.push(y)}ctx.lineTo(w+1,h+1);ctx.closePath();ctx.fillStyle=colors[j];ctx.fill();
+   if(j>2){ctx.fillStyle=colors[j];for(let x=1;x<w;x+=1+rand()*3){const y=yvals[Math.floor(x)],tall=rand()**2*(j-2)**2*h*.0045+.7;ctx.beginPath();ctx.moveTo(x-tall*.19,y+2);ctx.lineTo(x,y-tall);ctx.lineTo(x+tall*.19,y+2);ctx.fill()}}
+   if(j>=3){ctx.lineWidth=.5;ctx.strokeStyle=dawn?'#cde3c832':'#fbd19730';for(let r=0;r<52;r++){ctx.beginPath();for(let x=0;x<=w+2;x+=3){const y=ridge(x)+3.2+r*(2.65+.82*Math.sin(x*.017+phase+r*.02))+.74*Math.sin(x*.09+r*.11);ctx.lineTo(x,y)}ctx.stroke()}}
+  }
+  for(let i=0;i<5;i++){const x=w*(.45+.029*i),y=h*(.264-.009*i+.015*Math.cos(i*2)),s=1.45+rand()*1.3;ctx.strokeStyle='#413828aa';ctx.lineWidth=.9;ctx.beginPath();ctx.moveTo(x-s*1.5,y-s*.3);ctx.quadraticCurveTo(x-s*.5,y-s*.5,x,y+s*.4);ctx.quadraticCurveTo(x+s*.6,y-s*.5,x+s*1.4,y-s*.7);ctx.stroke()}
+  const pix=ctx.getImageData(0,0,art.width,art.height);for(let i=0;i<pix.data.length;i+=4){const r=(rand()-.5)*12;pix.data[i]+=r;pix.data[i+1]+=r;pix.data[i+2]+=r}ctx.putImageData(pix,0,0);
+ }
+ document.querySelector('button').onclick=()=>{
+   dawn=!dawn;
+   document.body.style.color=dawn?'#173a37':'#462619';
+   document.querySelector('span').textContent=dawn?'06:14 · 晨光':'18:06 · 日落';
+   document.querySelector('button').textContent=dawn?'切到日落':'切到清晨';
+   draw();
+ };
+ window.addEventListener('resize',draw);
+ draw();
+</script></body></html>

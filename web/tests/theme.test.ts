@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { applyTheme, isTheme, nextTheme, prefersDarkScheme, resolveTheme, type ThemeRoot } from '../src/lib/theme.ts'
+import { applyTheme, isTheme, nextTheme, resolveTheme, type ThemeRoot } from '../src/lib/theme.ts'
 
 function fakeRoot(): ThemeRoot & { tokens: Map<string, boolean> } {
   const tokens = new Map<string, boolean>()
@@ -17,16 +17,15 @@ function fakeRoot(): ThemeRoot & { tokens: Map<string, boolean> } {
   }
 }
 
-test('stored theme wins, otherwise the system preference decides', () => {
+test('stored theme wins, otherwise open the dark gallery', () => {
   assert.equal(isTheme('dark'), true)
   assert.equal(isTheme('light'), true)
   assert.equal(isTheme('auto'), false)
-  assert.equal(resolveTheme('dark', false), 'dark')
-  assert.equal(resolveTheme('light', true), 'light')
-  assert.equal(resolveTheme(null, true), 'dark')
-  assert.equal(resolveTheme(undefined, false), 'light')
-  assert.equal(resolveTheme('invalid', true), 'dark', 'an invalid stored value falls back to the system')
-  assert.equal(resolveTheme('invalid', false), 'light')
+  assert.equal(resolveTheme('dark'), 'dark')
+  assert.equal(resolveTheme('light'), 'light')
+  assert.equal(resolveTheme(null), 'dark')
+  assert.equal(resolveTheme(undefined), 'dark')
+  assert.equal(resolveTheme('invalid'), 'dark')
 })
 
 test('toggle flips between the two supported themes', () => {
@@ -45,10 +44,4 @@ test('applyTheme toggles the dark class and color-scheme on the root', () => {
   assert.equal(root.style.colorScheme, 'light')
   applyTheme('dark', null)
   applyTheme('dark', undefined)
-})
-
-test('system preference reader tolerates missing or throwing matchMedia', () => {
-  assert.equal(prefersDarkScheme(undefined), false)
-  assert.equal(prefersDarkScheme(query => ({ matches: query.includes('prefers-color-scheme: dark') })), true)
-  assert.equal(prefersDarkScheme(() => { throw new Error('denied') }), false)
 })

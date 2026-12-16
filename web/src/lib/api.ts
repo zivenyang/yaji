@@ -13,10 +13,11 @@ import {
   mapReport, mapAdminReport,
   mapLicenseOptions, mapPackageAvailability, mapPackageMetadata, mapPackageResolution, mapPreviewTicket, mapPublishVersionResult,
   mapRegistryCatalogEntry, mapRegistryDiscovery, mapRegistryHealth, mapRegistryManifest, mapRegistryPackument,
-  mapSession, mapUploadComplete, mapUploadedVersion, mapUploadPartResult, mapUploadSession, mapUploadStatus, mapUserProfile,
+  mapSession, mapShowcase, mapUploadComplete, mapUploadedVersion, mapUploadPartResult, mapUploadSession, mapUploadStatus, mapUserProfile,
   mapVersionSummary, mapVersionView, mapWorkAnalytics, mapWorkCard, mapWorkModerationDetail, mapWorkStatsResponse, mapWorkView, parseApprovalOutcome, parseErrorBody,
   selectFixedVersion, toPage,
 } from './api-mapping.ts'
+import { communityTypes, type CommunityType } from './api-types.ts'
 import { decodeWorkPatch } from './work-patch.ts'
 import type {
   AccountAnalytics, AdminAppeal, AdminModerationOverview, AdminOverview, AdminReport, AdminReportQuery, AnalyticsRange, AppealDecision, AppealSubmission, Approval, ApprovalOutcome,
@@ -29,8 +30,11 @@ import type {
   ReissueVersionInput,
   SessionResponse, SubmitAppealInput, SubmitReportInput, TakedownInput, UpdateIssueInput, UpdateLabelInput, UploadComplete, UploadPartResult, UploadSession, UploadStatus, WorkAnalytics, WorkStatsResponse,
   UpdateVersionInput, User, UserProfile, VersionLegalPatch, VersionSummary, VersionView, WorkCard, WorkModerationDetail, WorkPatch,
-  WorksQuery, WorkView,
+  CreationRecipe, Gallery, GalleryEntry, Recommendation, WorksQuery, WorkView,
 } from './api-types.ts'
+import type { CurationState, Exhibition, ExhibitionEdit } from './exhibition.ts'
+import type { ReuseOptions } from './creation.ts'
+import type { Credit, ImpactReport, ImpactSearch, ImpactSummary } from './impact.ts'
 import { packageApiPath, registryApiPath, registryFileUrl } from './package-ref.ts'
 
 export class ApiError extends Error {
@@ -230,7 +234,7 @@ class ApiClient {
 
   // ---- works / discovery ---------------------------------------------------
 
-  async listWorks(query: WorksQuery = {}): Promise<Page<WorkCard>> {
+  async listWorks(query: WorksQuery = {}, signal?: AbortSignal): Promise<Page<WorkCard>> {
     const payload = await this.request<unknown>(`/api/works${buildQuery({
       q: query.q,
       kind: query.kind,
@@ -242,8 +246,24 @@ class ApiClient {
       view: query.view,
       includeArchived: query.includeArchived,
       state: query.state,
-    })}`)
+    })}`, { signal })
     return toPage(payload, mapWorkCard, ['works', 'items'])
+  }
+
+  async exhibition(userId: string, signal?: AbortSignal) {
+    return this.request<Exhibition>(`/api/users/${encodeURIComponent(userId)}/exhibition`, { signal, cache: 'no-store' })
+  }
+
+  async editExhibition(edit: ExhibitionEdit) {
+    return this.request<{ updated: boolean }>('/api/me/exhibition', { method: 'PATCH', body: JSON.stringify(edit) })
+  }
+
+  async curation(version: string, signal: AbortSignal) {
+    return this.request<CurationState>(`/api/me/curations/${encodeURIComponent(version)}`, { signal, cache: 'no-store' })
+  }
+
+  async setCuration(version: string, edit: { enabled: boolean; note?: string; sourceVersionId?: string }) {
+    return this.request<{ enabled: boolean }>(`/api/me/curations/${encodeURIComponent(version)}`, { method: 'PUT', body: JSON.stringify(edit) })
   }
 
   async getUserProfile(userId: string): Promise<UserProfile> {
@@ -291,13 +311,13 @@ class ApiClient {
    * `referrerSource` 只含短分类（feed/search/user/direct/external:<domain>），
    * 由服务端再次白名单校验，不携带原始 URL。
    */
-  async getWork(workId: string, version?: string, options?: { trackView?: boolean; referrerSource?: string }): Promise<WorkView> {
+  async getWork(workId: string, version?: string, options?: { trackView?: boolean; referrerSource?: string; signal?: AbortSignal }): Promise<WorkView> {
     const headers: Record<string, string> = {}
     if (options?.trackView) {
       headers['X-Yaji-Surface'] = 'web'
       if (options.referrerSource) headers['X-Yaji-Referrer-Source'] = options.referrerSource
     }
-    const init: RequestInit = { headers }
+    const init: RequestInit = { headers, signal: options?.signal }
     if (options?.trackView) {
       // Issue/Studio 元数据读取曾把同一 URL 放入 30s 公共缓存；详情计数必须真正到服务端。
       init.cache = 'no-store'
@@ -353,8 +373,28 @@ class ApiClient {
     return parseApprovalOutcome(result.status, result.data)
   }
 
-  async listWorkVersions(workId: string): Promise<Page<VersionSummary>> {
-    const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/versions`)
+  async getShowcase(workId: string, versionId: string, signal?: AbortSignal) {
+    const path = `/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/showcase`
+    return mapShowcase(await this.request<unknown>(path, { cache: 'no-store', signal }))
+  }
+
+  async relatedWorks(versionId: string, signal: AbortSignal) {
+    return this.request<{ items: GalleryEntry[] }>(`/api/gallery?view=related&versionId=${encodeURIComponent(versionId)}`, { signal, cache: 'no-store' })
+  }
+
+  async reuseOptions(workId: string, versionId: string, signal: AbortSignal) {
+    return this.request<ReuseOptions>(`/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/reuse`, {
+      signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
+      cache: 'no-store',
+    })
+  }
+
+  async getRecipe(workId: string, versionId: string, signal?: AbortSignal): Promise<CreationRecipe> {
+    return this.request<CreationRecipe>(`/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/recipe`, { cache: 'no-store', signal })
+  }
+
+  async listWorkVersions(workId: string, signal?: AbortSignal): Promise<Page<VersionSummary>> {
+    const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/versions`, { signal })
     return toPage(payload, mapVersionSummary, ['versions', 'items'])
   }
 
@@ -369,9 +409,8 @@ class ApiClient {
     if (input.license !== undefined && input.license !== null) form.set('license', JSON.stringify(input.license))
     if (input.copyright !== undefined && input.copyright !== null) form.set('copyright', JSON.stringify(input.copyright))
     if (input.previewEntry) form.set('previewEntry', input.previewEntry)
-    if (input.dependencies !== undefined) form.set('dependencies', JSON.stringify(input.dependencies))
+    if (input.creation) form.set('creation', JSON.stringify(input.creation))
     if (input.requirements !== undefined) form.set('requirements', JSON.stringify(input.requirements))
-    if (input.taskSpec !== undefined) form.set('taskSpec', JSON.stringify(input.taskSpec))
     for (const key of ['sourceProvider', 'sourceUrl', 'sourceRef', 'sourceCommit', 'sourcePath', 'sourceAuthor', 'sourceVisibility', 'sourceRetrievedAt'] as const) {
       const value = input[key]
       if (value) form.set(key, value)
@@ -446,10 +485,6 @@ class ApiClient {
     }))
   }
 
-  async forkVersion(workId: string, versionId: string): Promise<WorkCard> {
-    return unwrapWork(await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/fork`, { method: 'POST' }))
-  }
-
   async like(workId: string): Promise<LikeResult> {
     return mapLikeResult(await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/likes`, { method: 'POST' }))
   }
@@ -477,10 +512,10 @@ class ApiClient {
     return ''
   }
 
-  async previewTicket(workId: string, versionId: string): Promise<PreviewTicket> {
+  async previewTicket(workId: string, versionId: string, signal?: AbortSignal): Promise<PreviewTicket> {
     const ticket = mapPreviewTicket(await this.request<unknown>(
       `/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/preview-ticket`,
-      { method: 'POST' },
+      { method: 'POST', signal },
     ))
     if (!ticket.url) {
       throw new ApiError(0, 'preview_unavailable', '预览票据没有返回可用的独立预览地址。')
@@ -541,8 +576,8 @@ class ApiClient {
   }
 
   /** 公开聚合统计；views 公开，installs 受 showInstallCount 控制。 */
-  async workStats(workId: string): Promise<WorkStatsResponse> {
-    return mapWorkStatsResponse(await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/stats`))
+  async workStats(workId: string, signal?: AbortSignal): Promise<WorkStatsResponse> {
+    return mapWorkStatsResponse(await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/stats`, { signal }))
   }
 
   // ---- analytics（P3 §6；只返回聚合值，不含个体访客字段） -----------------
@@ -588,13 +623,33 @@ class ApiClient {
 
   // ---- me / reports --------------------------------------------------------
 
-  async meWorks(): Promise<Page<WorkCard>> {
-    return toPage(await this.request<unknown>('/api/me/works'), mapWorkCard, ['works', 'items'])
+  async galleryThemes(signal: AbortSignal) {
+    return this.request<Gallery>('/api/gallery', { signal, cache: 'no-store' })
+  }
+
+  async recommendations(signal: AbortSignal): Promise<Recommendation[]> {
+    const { items } = await this.request<{ items: Recommendation[] }>('/api/gallery?view=personal&cards=1', { signal, cache: 'no-store' })
+    return items.map(({ work, reason, sourceTitle }) => ({ work: mapWorkCard(work), reason, sourceTitle }))
+  }
+
+  async setRepresentativeWork(workId: string, versionId: string, enabled: boolean) {
+    return this.request<{ enabled: boolean }>(`/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/pick`, {
+      method: 'PUT', body: JSON.stringify({ enabled }),
+    })
+  }
+
+  async meWorks() {
+    const result = await this.request<{ impact: ImpactSummary; pick: GalleryEntry | null; credits: Credit[] }>('/api/me/works', { cache: 'no-store' })
+    return { ...toPage(result, mapWorkCard, ['items']), credits: result.credits, impact: result.impact, pick: result.pick }
+  }
+
+  async creatorImpact({ range, workId, page }: ImpactSearch, signal: AbortSignal) {
+    return this.request<ImpactReport>(`/api/me/impact${buildQuery({range, workId, page})}`, { signal, cache: 'no-store' })
   }
 
   /** 作品级收藏快照；服务端最多返回 100 条，无分页游标语义。 */
-  async meBookmarks(): Promise<Page<BookmarkView>> {
-    const payload = await this.request<unknown>('/api/me/bookmarks')
+  async meBookmarks(signal?: AbortSignal): Promise<Page<BookmarkView>> {
+    const payload = await this.request<unknown>('/api/me/bookmarks', { signal })
     return toPage(payload, mapBookmarkView, ['bookmarks', 'items'])
   }
 
@@ -894,12 +949,23 @@ class ApiClient {
 
   // ---- notifications（P2 §2.3） -------------------------------------------
 
-  async myNotifications(options: { unreadOnly?: boolean; limit?: number; cursor?: string } = {}): Promise<NotificationListResponse> {
+  async myNotifications(options: { unreadOnly?: boolean; limit?: number; cursor?: string } = {}, signal?: AbortSignal): Promise<NotificationListResponse> {
     return mapNotificationList(await this.request<unknown>(`/api/me/notifications${buildQuery({
       unreadOnly: options.unreadOnly ? 1 : undefined,
       limit: options.limit,
       cursor: options.cursor,
-    })}`))
+    })}`, { signal }))
+  }
+
+  async notificationPreferences(signal: AbortSignal): Promise<CommunityType[]> {
+    const { muted } = await this.request<{ muted: string[] }>('/api/me/notifications/preferences', { signal })
+    return communityTypes.filter(type => muted.includes(type))
+  }
+
+  async setNotificationPreferences(muted: CommunityType[]) {
+    return this.request<{ muted: CommunityType[] }>('/api/me/notifications/preferences', {
+      method: 'PUT', body: JSON.stringify({ muted }),
+    })
   }
 
   async markNotificationsRead(input: MarkNotificationsReadInput): Promise<MarkNotificationsReadResult> {

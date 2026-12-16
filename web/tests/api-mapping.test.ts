@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { canAccessAdmin, canEditWorkTags, canForkVersion, canPublishVersion, canWithdrawVersion, describeVersionTime, hasPrereleaseAhead, isVersionDefault, isVersionLatest, mapAdminAppeal, mapAdminModeration, mapAdminOverview, mapAppealDecision, mapAppealSubmission, mapApproval, mapAudit, mapBookmarkView, mapJob, mapLegalDetection, mapLatestVersion, mapLicenseOptions, mapMyAppeal, mapPackageAvailability, mapPackageMetadata, mapPackageResolution, mapPreviewTicket, mapPublishVersionResult, mapRegistryCatalogEntry, mapRegistryDiscovery, mapRegistryHealth, mapRegistryManifest, mapRegistryPackument, mapSession, mapUploadedVersion, mapUserProfile, mapVersionSummary, mapVersionView, mapWorkCard, mapWorkModerationDetail, mapWorkStatsResponse, mapWorkView, parseApprovalOutcome, parseErrorBody, selectFixedVersion, toPage, versionStatusLabel, workVersionChannel } from '../src/lib/api-mapping.ts'
+import { canAccessAdmin, canEditWorkTags, canPublishVersion, canWithdrawVersion, describeVersionTime, hasPrereleaseAhead, isVersionDefault, isVersionLatest, mapAdminAppeal, mapAdminModeration, mapAdminOverview, mapAppealDecision, mapAppealSubmission, mapApproval, mapAudit, mapBookmarkView, mapJob, mapLegalDetection, mapLatestVersion, mapLicenseOptions, mapMyAppeal, mapPackageAvailability, mapPackageMetadata, mapPackageResolution, mapPreviewTicket, mapPublishVersionResult, mapRegistryCatalogEntry, mapRegistryDiscovery, mapRegistryHealth, mapRegistryManifest, mapRegistryPackument, mapSession, mapUploadedVersion, mapUserProfile, mapVersionSummary, mapVersionView, mapWorkCard, mapWorkModerationDetail, mapWorkStatsResponse, mapWorkView, parseApprovalOutcome, parseErrorBody, selectFixedVersion, toPage, versionStatusLabel, workVersionChannel } from '../src/lib/api-mapping.ts'
 
 const user = { id: 'usr_member', username: 'mingjing', displayName: '明镜', role: 'member' as const, status: 'active' as const, createdAt: '2026-11-29T10:00:00Z' }
 const admin = { ...user, id: 'usr_admin', username: 'admin', displayName: '管理员', role: 'admin' as const }
@@ -29,9 +29,9 @@ const version = {
   source: { type: 'upload', label: '本地上传', commit: null, urlVisibleToOwner: 'https://example.invalid/private' },
   preview: { kind: 'collection', entryPath: '', url: null },
   files: [{ path: 'README.md', size: 12, sha256: 'sha256:ccc', contentType: 'text/markdown', text: '# 周报' }],
-  requirements: ['浏览器'], dependencies: [{ kind: 'yaji', instance: 'yaji-local', namespace: 'ns', name: 'dep', version: 'v1.0.0' }],
+  requirements: ['浏览器'], capability: { task: '整理会议', input: '记录', output: '纪要', usage: '本地执行' },
   yajiManifest: {}, evidence: [{ id: 'ev_1', harness: 'Claude Code', outcome: 'passed' }],
-  taskSpec: { expected: '列出风险', example: '给一份会议记录' },
+  showcase: { headline: '一页纪要', exampleCount: 3, examples: [{ before: '给一份会议记录', after: '列出风险' }] },
 }
 
 test('session mapping keeps the real user/role/instance and reads publishReview with auto fallback', () => {
@@ -113,9 +113,12 @@ test('version mapping keeps prerelease/dist/license/copyright and the collection
   assert.equal(mapped.preview?.kind, 'collection', 'collection previews must not be discarded')
   assert.equal(mapped.withdrawnAt, null)
   assert.equal(mapped.files[0].text, '# 周报')
-  assert.equal(mapped.dependencies[0].name, 'dep')
+  assert.equal(mapped.capability?.output, '纪要')
   assert.equal(mapped.evidence[0].harness, 'Claude Code')
-  assert.equal(mapped.taskSpec?.example, '给一份会议记录')
+  assert.equal(mapped.showcase?.examples?.[0].before, '给一份会议记录')
+  const card = mapWorkCard({ ...work, showcase: version.showcase })
+  assert.equal(card.showcase?.exampleCount, 3)
+  assert.equal(card.showcase?.examples?.length, 1)
   assert.equal(versionStatusLabel(mapped.status), '已发布')
   assert.match(describeVersionTime(mapped), /发布于/)
   const prerelease = mapVersionView({ ...version, prerelease: false, semver: 'v1.3.0-rc.1' })
@@ -205,10 +208,6 @@ test('capability helpers honor the P1 state matrix', () => {
   assert.equal(canAccessAdmin(admin), true)
   assert.equal(canAccessAdmin(null), false)
   assert.equal(canEditWorkTags(active, user), true)
-  assert.equal(canForkVersion(active, versionMapped, user), true)
-  assert.equal(canForkVersion(active, versionMapped, null), false)
-  assert.equal(canForkVersion({ ...active, moderation: { state: 'taken_down' } }, versionMapped, user), false, 'taken-down works cannot be forked')
-  assert.equal(canForkVersion(active, { ...versionMapped, status: 'quarantined' }, user), false)
   assert.equal(canPublishVersion(active, mapVersionSummary({ ...version, status: 'ready' }), user), true)
   assert.equal(canPublishVersion({ ...active, state: 'archived' }, mapVersionSummary({ ...version, status: 'ready' }), user), false, 'archived works cannot publish')
   assert.equal(canWithdrawVersion(active, versionMapped, user), true)

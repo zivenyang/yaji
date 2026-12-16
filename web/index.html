@@ -11,7 +11,7 @@
     <title>雅集 · Agent 原生作品库</title>
     <script>
       // First-paint language + theme. Keep in sync with src/lib/i18n.ts and
-      // src/lib/theme.ts: storage keys, prefix matching and system fallback.
+      // src/lib/theme.ts: storage keys, prefix matching and gallery default.
       ;(function () {
         try {
           var storedLang = window.localStorage.getItem('yaji.lang') || ''
@@ -22,8 +22,7 @@
           document.documentElement.lang = tag.indexOf('en') === 0 ? 'en-US' : 'zh-CN'
 
           var storedTheme = window.localStorage.getItem('yaji.theme')
-          var systemDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
-          var dark = storedTheme === 'dark' || (storedTheme !== 'light' && systemDark)
+          var dark = storedTheme !== 'light'
           document.documentElement.classList.toggle('dark', dark)
           document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
         } catch (error) {}

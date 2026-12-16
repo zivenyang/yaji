@@ -22,9 +22,9 @@ func TestP1MCPUpdateWorkSettingsAndLinks(t *testing.T) {
 		t.Fatalf("allowFork/allowDownload 未生效: %+v", object)
 	}
 	links, _ := out["links"].(map[string]any)
-	want := e.origin + "/studio/works/" + workID
-	if links["studio"] != want {
-		t.Fatalf("links.studio=%v，期望 %s", links["studio"], want)
+	want := e.origin + "/works/" + workID
+	if links["work"] != want {
+		t.Fatalf("links.work=%v，期望 %s", links["work"], want)
 	}
 	if _, ok := links["public"]; ok {
 		t.Fatalf("私有作品不应返回 public link: %+v", links)

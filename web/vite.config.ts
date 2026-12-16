@@ -2,6 +2,7 @@ import { fileURLToPath, URL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
+import { checkEntryBudget } from './build/entry-budget.ts'
 
 // In `pnpm dev` the SPA is served by Vite, so /api is proxied to the Go
 // service on the same host (cookies ignore ports). In production the Go
@@ -47,11 +48,35 @@ const utf8StaticText: Plugin = {
   },
 }
 
+const galleryBudget: Plugin = {
+  name: 'yaji-gallery-budget',
+  apply: 'build',
+  enforce: 'post',
+  writeBundle(_, bundle) {
+    const { bytes, count } = checkEntryBudget(bundle)
+    this.info(`Gallery entry: ${bytes} bytes in ${count} scripts`)
+  },
+}
+
 const apiOrigin = process.env.YAJI_API_ORIGIN ?? 'http://127.0.0.1:8088'
 const proxy = { '/api': { target: apiOrigin, changeOrigin: false } }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), utf8StaticText],
+  plugins: [react(), tailwindcss(), utf8StaticText, galleryBudget],
+  // Keep the React/router runtime cacheable across content-only releases.
+  // Leave feature dependencies to the bundler so lazy screens remain lazy.
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'runtime', test: /[\\/]node_modules[\\/](?:react(?:-dom)?|scheduler|@tanstack)[\\/]/, tags: ['$initial'] },
+            { name: 'gallery', tags: ['$initial'] },
+          ],
+        },
+      },
+    },
+  },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: { proxy },
   preview: { proxy },

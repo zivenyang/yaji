@@ -4,6 +4,7 @@
 //
 // P1: 类型识别、协议版权、默认/最新版本指针、治理与申诉按冻结形状映射。
 // 版本指针、治理与申诉都按 docs/publish-model-redesign.md §5.1 的冻结形状映射。
+import { communityTypes, type NotificationWork } from './api-types.ts'
 import type {
   AccountAnalytics, AccountAnalyticsWork, AdminAppeal, AdminModerationOverview, AdminModerationWork, AdminOverview, AdminQuarantinedVersion, AdminReport,
   AnalyticsConversion, AnalyticsDay, AnalyticsRange, AnalyticsReferrer, AnalyticsTotals,
@@ -73,6 +74,7 @@ const REPORT_CATEGORIES: readonly ReportCategory[] = [
   'illegal', 'malware', 'privacy', 'copyright', 'harassment', 'hate', 'spam', 'impersonation', 'other',
 ]
 const NOTIFICATION_TYPES: readonly NotificationType[] = [
+  ...communityTypes,
   'issue_opened', 'issue_commented', 'issue_closed', 'issue_assigned',
   'takedown', 'restored', 'appeal_decided', 'quarantined',
 ]
@@ -234,9 +236,16 @@ export function mapUserProfile(raw: unknown): UserProfile {
   const user = mapUser(record)
   return {
     ...user,
+    avatar: asString(record.avatar, 'jade'),
+    artRevision: asNumber(record.artRevision),
     followers: asNumber(record.followers),
     following: asNumber(record.following),
     publicWorks: asNumber(record.publicWorks),
+    pick: isRecord(record.pick) ? {
+      kind: typeof record.pick.kind === 'string' && isWorkKind(record.pick.kind) ? record.pick.kind : null,
+      workId: asString(record.pick.workId), versionId: asString(record.pick.versionId),
+      title: asString(record.pick.title), author: asString(record.pick.author), cover: asString(record.pick.cover),
+    } : undefined,
     followedByMe: asBoolean(record.followedByMe),
     isSelf: asBoolean(record.isSelf),
   }
@@ -375,6 +384,15 @@ export function mapWorkModeration(raw: unknown): WorkModeration {
   return { state: record.state === 'taken_down' ? 'taken_down' : 'clear' }
 }
 
+export function mapShowcase(raw: unknown): WorkCard['showcase'] {
+  if (!isRecord(raw) || !asString(raw.headline)) return null
+  const examples = Array.isArray(raw.examples) ? raw.examples.flatMap(item => {
+    if (!isRecord(item) || !asString(item.before).trim() || !asString(item.after).trim()) return []
+    return [{ label: asString(item.label), before: asString(item.before), after: asString(item.after) }]
+  }) : []
+  return { headline: asString(raw.headline), examples, exampleCount: asNumber(raw.exampleCount, examples.length) }
+}
+
 export function mapWorkCard(raw: unknown): WorkCard {
   const record = asRecord(raw)
   const kindRaw = asString(record.kind)
@@ -433,6 +451,8 @@ export function mapWorkCard(raw: unknown): WorkCard {
     likes,
     liked: asBoolean(record.liked),
     bookmarked: asBoolean(record.bookmarked),
+    showcase: mapShowcase(record.showcase),
+    hasCapability: asBoolean(record.hasCapability),
     previewAvailable: asBoolean(record.previewAvailable) || isRecord(record.preview),
     license: mapLicense(record.license),
     copyright: mapCopyright(record.copyright),
@@ -480,7 +500,7 @@ export function mapVersionView(raw: unknown): VersionView {
   const record = asRecord(raw)
   const sourceRaw = asRecord(record.source)
   const statusRaw = asString(record.status, 'draft')
-  const taskRaw = asRecord(record.taskSpec)
+  const capability = asRecord(record.capability)
   const semver = asString(record.semver, asString(record.id))
   const licenseSourceRaw = asString(record.licenseSource)
   return {
@@ -528,19 +548,13 @@ export function mapVersionView(raw: unknown): VersionView {
       return mapped
     }),
     requirements: stringArray(record.requirements),
-    dependencies: asArray(record.dependencies).filter(isRecord).map(dependency => ({
-      kind: asString(dependency.kind, 'unknown'),
-      instance: asString(dependency.instance),
-      namespace: asString(dependency.namespace),
-      name: asString(dependency.name),
-      version: asString(dependency.version),
-    })),
+    showcase: mapShowcase(record.showcase),
+    capability: asString(capability.task) ? {
+      task: asString(capability.task), input: asString(capability.input),
+      output: asString(capability.output), usage: asString(capability.usage),
+    } : null,
     yajiManifest: record.yajiManifest ?? null,
     evidence: asArray(record.evidence).filter(isRecord),
-    taskSpec: typeof taskRaw.expected === 'string' || typeof taskRaw.example === 'string' ? {
-      expected: asString(taskRaw.expected),
-      example: asString(taskRaw.example),
-    } : null,
   }
 }
 
@@ -876,7 +890,7 @@ export function mapAdminReportList(payload: unknown): Page<AdminReport> {
 }
 
 const NOTIFICATION_PAYLOAD_STRING_KEYS = [
-  'workId', 'issueId', 'commentId', 'actionId', 'versionId', 'stateReason', 'title', 'actorDisplayName',
+  'workId', 'issueId', 'commentId', 'actionId', 'versionId', 'sourceVersionId', 'stateReason', 'title', 'actorDisplayName',
 ] as const
 
 /**
@@ -895,6 +909,28 @@ export function mapNotificationPayload(raw: unknown): NotificationPayload {
   return payload
 }
 
+function notificationWork(raw: unknown): NotificationWork | undefined {
+  const work = asRecord(raw)
+  const workId = asString(work.workId), versionId = asString(work.versionId), authorId = asString(work.authorId)
+  if (!/^wk_[\w-]+$/.test(workId) || !/^ver_[\w-]+$/.test(versionId) || !/^usr_[\w-]+$/.test(authorId)) return
+  const kind = asString(work.kind)
+  return { workId, versionId, authorId, title: asString(work.title), author: asString(work.author),
+    cover: asString(work.cover), kind: isWorkKind(kind) ? kind : null, semver: asString(work.semver) }
+}
+
+function communityDetail(record: Record<string, unknown>, payload: NotificationPayload): Notification['community'] {
+  if (!communityTypes.some(type => type === record.type)) return
+  const detail = asRecord(record.community)
+  const result = notificationWork(detail.result)
+  if (!result || result.versionId !== payload.versionId || result.workId !== asRecord(record.work).id) return
+  if (record.type === 'followed_release') return { result }
+  const source = notificationWork(detail.source)
+  if (source && source.versionId === payload.sourceVersionId) {
+    if (record.type === 'creator_featured' && typeof detail.note === 'string') return { result, source, note: detail.note }
+    return { result, source }
+  }
+}
+
 export function mapNotification(raw: unknown): Notification {
   const record = asRecord(raw)
   const payload = mapNotificationPayload(record.payload)
@@ -905,6 +941,7 @@ export function mapNotification(raw: unknown): Notification {
     type: asString(record.type, 'unknown'),
     workId: asNullableString(record.workId) ?? asNullableString(workRef.id) ?? payload.workId ?? null,
     workTitle: asNullableString(workRef.title),
+    community: communityDetail(record, payload),
     issueId: asNullableString(record.issueId) ?? payload.issueId ?? null,
     issueNumber,
     actorDisplayName: asNullableString(record.actorDisplayName) ?? payload.actorDisplayName ?? null,
@@ -918,7 +955,8 @@ export function mapNotificationList(payload: unknown): NotificationListResponse 
   const page = toPage(payload, mapNotification, ['notifications'])
   const record = asRecord(payload)
   const provided = typeof record.unreadCount === 'number' && Number.isFinite(record.unreadCount) ? asNumber(record.unreadCount) : null
-  return { ...page, unreadCount: provided ?? page.items.filter(item => item.readAt === null).length }
+  const items = page.items.filter(item => item.community || !communityTypes.some(type => type === item.type))
+  return { ...page, items, unreadCount: notificationUnreadCount(items, provided) }
 }
 
 /** GET /api/admin/mirror：未配置时只有 configured=false，其余字段保持 null。 */
@@ -1741,12 +1779,6 @@ export function canEditWorkTags(work: WorkCard, user: User | null): boolean {
 
 export function canPublishVersion(work: WorkCard, version: VersionSummary | VersionView | null, user: User | null): boolean {
   return !!user && work.capabilities.canPublish && work.state === 'active' && version?.status === 'ready'
-}
-
-/** 归档仍可 Fork/预览/下载；下架与隔离版本不可 Fork。 */
-export function canForkVersion(work: WorkCard, version: VersionView | null, user: User | null): boolean {
-  return !!user && work.visibility === 'public' && work.moderation.state === 'clear' &&
-    work.allowFork && work.capabilities.canFork && version?.status === 'published'
 }
 
 export function canWithdrawVersion(work: WorkCard, version: VersionView | VersionSummary | null, user: User | null): boolean {

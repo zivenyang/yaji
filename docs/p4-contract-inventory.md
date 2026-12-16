@@ -1,5 +1,25 @@
 # P4 契约清单与冻结基线（backend-platform）
 
+**RC2 · 0032 / 工具契约 v11**　`0032_retire_thanks.sql` 删除旧的版本致谢及两项关联里程碑，不转成作品点赞。HTTP 移除版本致谢路由，`yaji_set_representative_work` 替换 `yaji_set_gallery_action`，`maintain` 可发现 `yaji_fork_version`。创作回响只计公开创作引用。当前契约以 [HTTP 与 MCP 说明](api-contract.md)及 `backend/internal/contracttest/testdata` 为准。
+
+**0031 / 工具契约 v10**　`0031_new_reuse.sql` 增加可单独静音的后续引用提醒 `new_reuse`，复用既有公开里程碑。版本创建与 Git 导入接受 `creation.reuse`，支持 `inspired_by`、固定版样例和文件序号。任务回执提供公开状态，工具数量不变。见[创作成果回流](architecture/creation.md#创作成果回流)。
+
+**0030 / 工具契约 v9**　`0030_creator_exhibitions.sql` 增加[创作者作品展](architecture/creation.md#创作者作品展)、固定版本收录、原作者认可提醒及个人展示偏好。新增五条 HTTP 路由及 `yaji_get_exhibition`、`yaji_edit_exhibition`、`yaji_set_curation`，见[运行契约](api-contract.md)。
+
+**我也做一份**　新增只读 `GET /api/works/{workId}/versions/{versionId}/reuse`，按固定版本核对[创作参考与可用方法](architecture/creation.md#我也做一份)。数据库仍为 0030，工具契约仍为 v9。
+
+**0029 / 工具契约 v8**　`0029_discovery_signals.sql` 为按账号读取版本感谢增加索引。`GET /api/gallery?view=personal` 和 `yaji_get_gallery` 共用[个性化发现](architecture/creation.md#个性化发现)排序。工具描述已更新，数量和输入字段不变。
+
+**0028 / 工具契约 v7**　`0028_community_notifications.sql` 增加[社区提醒](architecture/creation.md#社区提醒)和静音偏好。新增 `GET /api/me/notifications/preferences`、`PUT /api/me/notifications/preferences`，复用现有通知列表和标记工具。`maintain` 也可发现 `yaji_mark_notification_read`。工具输入契约保持 v7。
+
+**0027 / 工具契约 v7**　创作回响增加 `GET /api/me/impact` 与 `yaji_get_creator_impact`，由现有版本关系和感谢记录生成。详见[创作回响](architecture/creation.md#创作回响)。
+
+**0027 / 工具契约 v6**　`0027_showcase_examples.sql` 将固定版的单组样例迁移为有序的 `showcase.examples`。详情支持指定样例，站内与 Agent 可查询相关作品。v5 的封面摘要校验继续生效。参见[展示与交接](architecture/creation.md)。
+
+**0026 / 工具契约 v4**　`0025_agent_tasks.sql` 保存任务与操作记录，`0026_gallery.sql` 保存公开代表作与版本感谢。新增 3 个社区 HTTP 路由和 6 个 MCP 工具，扩展了按需读取、协议发现与工具范围。详见[运行契约](api-contract.md)和[接入指南](agent-connect.md)。
+
+**后续变更 · 0024 / 工具契约 v3**　迁移和运行接口以 [creation.md](architecture/creation.md) 与当前 golden 为准。新增固定版 recipe GET、四项只读 MCP 查询及一项设置封面动作。版本上传和 Git 导入改用 `creation`。返回作品链接使用 `links.work`。以下 P4 记录供追溯。
+
 **状态：** P4 GA 契约冻结清单。**基线：** 分支 `p4-ga`（HEAD `a674d48`，基于 `main@6ebd651`）。
 **权威实现：** `backend/internal/api/server.go`、`backend/internal/registry`、`backend/internal/mcp`、`backend/internal/preview`、`backend/internal/mirror`、`backend/internal/config`。
 **权威契约：** `docs/api-contract.md`、`docs/registry-storage-mirror.md`、`docs/architecture/policy-kernel.md`。

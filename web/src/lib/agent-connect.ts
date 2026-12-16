@@ -11,23 +11,27 @@ export function mcpEndpoint(origin: string): string {
 }
 
 export function oauthResourceMetadata(origin: string): string {
-  return `${normalizeOrigin(origin)}/.well-known/oauth-protected-resource`
+  return `${normalizeOrigin(origin)}/.well-known/oauth-protected-resource/mcp`
 }
 
-export function claudeMcpConfig(origin: string): string {
-  return JSON.stringify({ mcpServers: { yaji: { type: 'http', url: mcpEndpoint(origin) } } }, null, 2)
+export const profiles = ['use', 'publish', 'maintain', 'full'] as const
+export type AgentProfile = typeof profiles[number]
+
+export function claudeMcpConfig(origin: string, mode: AgentProfile = 'full'): string {
+  return JSON.stringify({ mcpServers: { yaji: { type: 'http', url: mcpEndpoint(origin), headers: { 'X-Yaji-Profile': mode } } } }, null, 2)
 }
 
-export function claudeCommands(origin: string): string {
-  return `claude mcp add --transport http --scope local yaji ${mcpEndpoint(origin)}\nclaude mcp login yaji`
+export function claudeCommands(origin: string, mode: AgentProfile = 'full'): string {
+  return `claude mcp add --transport http --scope local yaji ${mcpEndpoint(origin)} --header "X-Yaji-Profile: ${mode}"\nclaude mcp login yaji`
 }
 
-export function codexMcpConfig(origin: string): string {
-  return `[mcp_servers.yaji]\nurl = "${mcpEndpoint(origin)}"`
+export function codexMcpConfig(origin: string, mode: AgentProfile = 'full'): string {
+  return `[mcp_servers.yaji]\nurl = "${mcpEndpoint(origin)}"\nhttp_headers = { "X-Yaji-Profile" = "${mode}" }`
 }
 
-export function codexCommands(origin: string): string {
-  return `codex mcp add yaji --url ${mcpEndpoint(origin)} --oauth-client-registration dcr\ncodex mcp login yaji --scopes 'yaji:read,yaji:social,yaji:feedback,yaji:publish'`
+export function codexLoginCommand(mode: AgentProfile): string {
+  const scopes = mode === 'use' ? 'yaji:read' : mode === 'publish' ? 'yaji:read,yaji:publish' : 'yaji:read,yaji:social,yaji:feedback,yaji:publish'
+  return `codex mcp login yaji --oauth-client-registration dcr --scopes '${scopes}'`
 }
 
 export function agentKitHref(): string {

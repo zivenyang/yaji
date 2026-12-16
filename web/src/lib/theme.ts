@@ -10,10 +10,9 @@ export function isTheme(value: unknown): value is Theme {
   return value === 'light' || value === 'dark'
 }
 
-/** Stored preference wins; otherwise follow the system colour scheme. */
-export function resolveTheme(stored: string | null | undefined, prefersDark: boolean): Theme {
-  if (isTheme(stored)) return stored
-  return prefersDark ? 'dark' : 'light'
+/** A dark gallery on first visit. Remember explicit light and dark choices. */
+export function resolveTheme(stored: string | null | undefined): Theme {
+  return isTheme(stored) ? stored : 'dark'
 }
 
 export function nextTheme(theme: Theme): Theme {
@@ -33,13 +32,4 @@ export function applyTheme(theme: Theme, root: ThemeRoot | null | undefined): vo
   if (!root) return
   root.classList.toggle(darkClass, theme === 'dark')
   root.style.colorScheme = theme
-}
-
-export function prefersDarkScheme(matchMedia: ((query: string) => { matches: boolean }) | undefined): boolean {
-  if (!matchMedia) return false
-  try {
-    return matchMedia('(prefers-color-scheme: dark)').matches
-  } catch {
-    return false
-  }
 }

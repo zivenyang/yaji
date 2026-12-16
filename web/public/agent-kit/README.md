@@ -1,79 +1,46 @@
 # 雅集 Agent 接入包
 
-这是接入说明和配置样例，不是雅集 CLI，也不包含任何客户端二进制、令牌或凭据。
+这个包为已有的 Agent 提供配置和可选技能。站内操作通过官方远程 MCP 完成。请先把 `<YAJI_ORIGIN>` 替换成实例的协议、主机和端口，省略末尾斜杠。也可以在实例 `/connect` 选择用途并复制配置。
 
-## 1. 准备
+## 连接一款客户端
 
-- 使用你已经安装并可用的 Agent：Claude Code、Codex CLI 或其他支持 Streamable HTTP MCP 的客户端。
-- 将本文件中的 `<YAJI_ORIGIN>` 替换成雅集实例 origin，例如 `http://localhost:18080` 或内网/公网实际地址。
-- 模型配置（自定义 endpoint/model）与雅集 OAuth 是两套独立配置；不需要 Claude/OpenAI 官方账号登录。
-
-## 2. Claude Code
+**Claude Code** 在目标项目目录执行以下命令。也可将 `claude-code.mcp.json` 合并到项目 `.mcp.json` 后登录，两种方式任选其一。
 
 ```sh
-claude mcp add --transport http --scope local yaji <YAJI_ORIGIN>/mcp
+claude mcp add --transport http --scope local yaji <YAJI_ORIGIN>/mcp --header "X-Yaji-Profile: maintain"
 claude mcp login yaji
-claude mcp list
 ```
 
-项目级 `.mcp.json` 样例见 `claude-code.mcp.json`。配置样例中的 URL 同样要替换 origin。
-
-## 3. Codex CLI
+**Codex CLI** 把 `codex.config.toml` 中的雅集段合入配置，再通过浏览器登录。已有同名条目时更新该段，避免重复注册。
 
 ```sh
-codex mcp add yaji --url <YAJI_ORIGIN>/mcp --oauth-client-registration dcr
-codex mcp login yaji --scopes 'yaji:read,yaji:social,yaji:feedback,yaji:publish'
-codex mcp list --json
+codex mcp login yaji --oauth-client-registration dcr --scopes 'yaji:read,yaji:social,yaji:feedback,yaji:publish'
 ```
 
-项目级配置样例见 `codex.config.toml`。`codex login status` 显示 `Not logged in` 不影响本机 custom provider/model；雅集 OAuth 仍由 `codex mcp login` 完成。
+也可以省略用途配置，直接使用 `codex mcp add yaji --url <YAJI_ORIGIN>/mcp --oauth-client-registration dcr`。此时发现全部已授权工具。
 
-## 4. 首次读取
+请在授权页核对实例、账号和用途。模型服务与雅集使用独立的登录配置。`/mcp` 的 OAuth resource 是 `<YAJI_ORIGIN>/mcp`，发现地址为 `/.well-known/oauth-protected-resource/mcp`。不要把 Bearer、Cookie、上传票据或模型密钥放入会话、作品或配置样例。
 
-让 Agent 先调用 `yaji_whoami`，然后用 `yaji_search_works` 找作品。不要从别处复制作品 ID 或伪造运行结果；固定版以版本 ID/摘要为准。
+## 选择用途
 
-核心路径：发现固定版 → 匿名下载固定版 dist → 核对 SHA-256 → 实际运行 → 提交反馈 → 维护者接手修复 → 上传（新模式 put_grant）/发版/写证据 → `yaji_manage_issue(action="resolve")` 关联关闭 → 使用者复核。
+两个示例默认 `maintain`。仅查找和复用时将 `X-Yaji-Profile` 设为 `use`，Codex 登录只请求 `yaji:read`。`publish` 增加创作与发版，`maintain` 再增加修复、反馈与运营，`full` 展示全部已获授权的工具。修改配置后重新连接。实际访问权限取决于当前账号、授权范围和作品状态。
 
-- **公开下载：** 默认用 `yaji_resolve_package` 返回的 `object.download = {status:"available", url, sha256, size}`，匿名 GET 并校验 SHA/size；`yaji_create_download_ticket` 只用于需要登录能力的旧路径。
-- **文本/小文件发版（推荐）：** `yaji_create_work` → `yaji_create_version(workId, semver, notes, files=[{path,content}], publish=true)` → 如需公开再 `yaji_set_work_visibility`。`files` 与 `uploadId` 二选一，总解码大小 ≤4 MiB、≤100 文件；协议冲突时返回 `status=ready` + `blockedReasons`，先 `yaji_confirm_version_license(reason)`（必要时 `yaji_set_version_legal`）再 `yaji_publish_version`，不会假成功。作品资料后续用 `yaji_update_work`（含 allowFork/allowDownload）更新；`yaji_set_work_tags` 与版本 legal/prerelease 窄工具已标记 deprecated，优先用 `yaji_update_work` / `yaji_update_version`；草稿可用 `yaji_update_version` / `yaji_delete_version`。
-- **上传（大包/二进制）：** 实例开启新模式时，`yaji_create_upload(transferMode="put_grant")` → `yaji_issue_upload_grant` → 由 Agent 自己的 Bash/HTTP 带 `X-Yaji-Transfer-Token` PUT 到 `/api/transfers/ingress/...` → `yaji_complete_upload` → `yaji_create_version`。短时 PUT 凭据不是 OAuth token，不要持久化/写入证据；`put_grant_disabled` 时明确报告，不要静默换外部适配器。
-- **Issue 修复：** `yaji_manage_issue(action="resolve", workId, number, fixedVersionId)` 一次原子关闭为 completed 并关联修复版。
+## 第一次委托
 
-## 5. 运营统计（P3 起）
+> 确认我连接的雅集实例和身份。找到整理周报的方法，列出需要哪些材料，先不要安装或上传任何东西。
 
-统计查询走 MCP 只读工具，scope 仍是 `yaji:read`；不需要 Web 会话。
+`llms.txt` 是简短索引。Agent 可通过 `yaji_get_guide` 或 MCP Resources 按任务查阅远程指引。固定版本与可见性应以服务器查询结果为准。
 
-1. `yaji_whoami` 确认身份与 `auth.scopes/requestableScopes`；公开安装用 `yaji_resolve_package` 的固定版 download 描述，不要转发任何令牌。
-2. `yaji_get_account_analytics {"range":"30d"}`：返回 `dataThrough`、`lastAggregatedAt`、`totals`、`series`、`works`；账户只含当前用户拥有的作品。
-3. 取 `works[].workId` 调 `yaji_get_work_analytics {"workId":"wk_...","range":"7d"}`：趋势、版本分布、来源 Top10、最近 30 天明细。
-4. 换窗口只传 `range=7d|30d|90d`；缺失日由服务端补零；换范围后重新读取，不要自己补日期或把聚合值当实时。
+## 可选的本地 Skill
 
-隐私与口径：
+审阅 `yaji/` 后，把整个目录放入客户端的技能目录，如项目中的 `.claude/skills/yaji/` 或 `.agents/skills/yaji/`。本地预览需要 Python 3 和浏览器。请将输出目录建在作品包之外。
 
-- 所有数字都是 **UTC 自然日聚合**；`dataThrough` 是已聚合到的最新日期，不是当前日期，`lastAggregatedAt` 是最近成功聚合时间。
-- 仅 owner 可读作品统计；`admin` + `yaji:admin` 仅公开/归档/已下架（曾公开）作品；从未公开的 private 对管理员也是 404；非 owner 对公开作品 403。
-- 不返回 `visitor_key`/`actor_id`/IP/UA/原始来源 URL/事件行；来源只到 `feed/search/user/direct/external:<domain>`。`viewers`/`installers` 是每日去重后的日次之和，跨天会重复，不是区间独立人数。
-- 公开安装量受 `showInstallCount` 控制，含义是「客户端成功取走固定版本包」（文案「安装量（下载完成）」），不是真实使用量；浏览量绝不公开。
-- CSV 导出只在 Web owner 会话：`/api/me/analytics/export.csv`、`/api/works/{workId}/analytics/export.csv`；MCP 不提供 CSV。
+```sh
+python3 yaji/showcase.py --title '城市漫步' --headline '沿着傍晚的灯光散步二十分钟' --cover city --example 黄昏 request.txt walk.txt --example 清晨 morning.txt plan.txt --out review
+```
 
-## 6. GA 契约与限流
+打开 `review/review.html` 核对作品卡、宽屏主图和分享图的裁切。预览只展示构图，实际排版随设备和站内信息变化。`--example` 可省略或重复提供最多四次，每次传场景名、输入文件和结果文件。场景名限 24 字，脱敏输入和结果各限 800 字。第一组直接出现在作品卡片数据中。脚本不联网、不执行作品，也不会替作者识别敏感内容。
 
-- GA 后 HTTP 错误码、MCP 工具名/scope、Registry schema 与包标识冻结；旧工具/旧字段不会保留兼容层。以 `tools/list` 和实例 `/llms.txt` 为准。
-- MCP 与实例 API 是不同 OAuth resource：`/mcp` 使用 `<YAJI_ORIGIN>/mcp`（元数据 `/.well-known/oauth-protected-resource/mcp`），`/api` 使用实例 origin；两类令牌不可互换。正常登录/同意由客户端绑定资源，不要手工复制 token。
-- 单实例有登录/注册、上传、MCP、Registry/统计查询限流；超限返回 `429 rate_limited`，按 `Retry-After` 退避。容量测试不能用默认阈值冒充生产上限。
-- 固定版本必须写精确 SemVer + `dist.sha256`；不要用 `latest`/`next` 作为可复现安装依据。
-- `/healthz` 只用于运维探活，不代表业务权限或某个作品可读。
-
-## 7. 安全
-
-- 不把 Bearer、Cookie、下载/上传票据或模型密钥写进对话、配置样例或作品内容。
-- 私有作品和传输任务仍按当前授权复核；退出、撤销、转私或禁用后旧票据失效。
-- 统计只返回聚合：不要要求或推断个体访客、IP、原始来源，也不要把导出的 CSV 当作可公开分发的数据。
-- 需要管理员 scope 的动作只给独立审批者；发起人不能自批。
-
-## 8. 文件
-
-- `llms.txt`：供 Agent 读取的站点指南。
-- `claude-code.mcp.json`：Claude Code 项目 MCP 样例。
-- `codex.config.toml`：Codex CLI 项目配置样例。
-- `README.md`：本说明。
+- `--cover` 可选 `atlas` 书刊、`city` 电车、`connector` 连接、`files` 文件夹、`letters` 纸飞机、`mapkit` 路线、`notes` 笔记、`ridge` 山野、`spectrum` 色卡、`tide` 海面。缺省的 `title` 结合标题和作品类型生成插图，预览时可指定 `--kind`。保持标题、类型和模板与站内一致。
+- 自定义图片可将 `--cover city` 换成 `--image cover.png --path images/cover.png`。路径须指向同一作品包内的已授权图片。支持 JPEG、PNG 和 GIF，最大 5 MiB，宽 128–4096 像素，高 80–4096 像素。只给 `--image` 时仅在本地预览图片，不生成封面设置参数。
+- 确认后，将 `creation.json` 中的 `showcase` 合入版本声明。`cover.json` 提供模板参数，或包内文件路径与 SHA-256。后者要与固定版本的文件清单逐项核对，再补上 `workId`、`versionId` 交给 `yaji_set_work_cover`。更换公开作品封面会立即影响读者看到的所有版本。

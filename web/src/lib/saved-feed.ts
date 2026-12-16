@@ -4,7 +4,7 @@
 // 所以收藏卡片链接到作品默认版本；归档/下架/转私/不可读都作为作品状态展示。
 // Nothing in this module performs I/O: pages and the Node test runner can
 // exercise the status rules directly.
-import type { BookmarkView, WorkCard, WorkEnvironment, WorkKind } from './api-types.ts'
+import type { BookmarkView, Recommendation, WorkCard, WorkEnvironment, WorkKind } from './api-types.ts'
 import { workTagKey } from './domain.ts'
 import type { MessageKey } from './i18n.ts'
 
@@ -17,6 +17,7 @@ export type FeedSort = 'latest' | 'popular' | 'featured'
 export type FeedItem = {
   work: WorkCard
   bookmark: BookmarkView | null
+  recommendation?: Pick<Recommendation, 'reason' | 'sourceTitle'>
 }
 
 export type SavedFeedFilter = {

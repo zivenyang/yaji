@@ -21,6 +21,7 @@ GET /api/audit
 GET /api/auth/ldap
 GET /api/auth/oidc
 GET /api/auth/session
+GET /api/gallery
 GET /api/issues/{issueId}
 GET /api/jobs
 GET /api/licenses
@@ -29,10 +30,13 @@ GET /api/me/analytics
 GET /api/me/analytics/export.csv
 GET /api/me/appeals
 GET /api/me/bookmarks
+GET /api/me/curations/{versionId}
 GET /api/me/following
 GET /api/me/identities
+GET /api/me/impact
 GET /api/me/issues
 GET /api/me/notifications
+GET /api/me/notifications/preferences
 GET /api/me/reports
 GET /api/me/works
 GET /api/operations/{id}
@@ -49,6 +53,8 @@ GET /api/registry/packages/{owner}/{slug}/{version}/files/{path...}
 GET /api/transfers/downloads/{token}
 GET /api/transfers/uploads/{uploadId}
 GET /api/users/{userId}
+GET /api/users/{userId}/art/{slot}
+GET /api/users/{userId}/exhibition
 GET /api/users/{userId}/works
 GET /api/works
 GET /api/works/{workId}
@@ -63,8 +69,12 @@ GET /api/works/{workId}/stats
 GET /api/works/{workId}/versions
 GET /api/works/{workId}/versions/{versionId}/file
 GET /api/works/{workId}/versions/{versionId}/files
+GET /api/works/{workId}/versions/{versionId}/recipe
+GET /api/works/{workId}/versions/{versionId}/reuse
+GET /api/works/{workId}/versions/{versionId}/showcase
 GET /healthz
 PATCH /api/issues/{issueId}/comments/{commentId}
+PATCH /api/me/exhibition
 PATCH /api/works/{workId}
 PATCH /api/works/{workId}/cover
 PATCH /api/works/{workId}/issues/{number}
@@ -113,8 +123,11 @@ POST /api/works/{workId}/versions/{versionId}/preview-ticket
 POST /api/works/{workId}/versions/{versionId}/publish
 POST /api/works/{workId}/versions/{versionId}/reissue
 POST /api/works/{workId}/versions/{versionId}/withdraw
+PUT /api/me/curations/{versionId}
+PUT /api/me/notifications/preferences
 PUT /api/transfers/ingress/{uploadId}
 PUT /api/transfers/ingress/{uploadId}/parts/{partNo}
 PUT /api/transfers/uploads/{uploadId}
 PUT /api/transfers/uploads/{uploadId}/parts/{partNo}
 PUT /api/works/{workId}/bookmark
+PUT /api/works/{workId}/versions/{versionId}/pick

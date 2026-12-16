@@ -289,8 +289,9 @@ function IssueRow({ workId, issue }: { workId: string; issue: Issue }) {
   </Link>
 }
 
-function CreateIssueDialog({ work, onClose, onCreated }: {
+export function CreateIssueDialog({ work, onClose, onCreated, fromVersion }: {
   work: WorkCard
+  fromVersion?: string
   onClose: () => void
   onCreated: (issue: Issue) => void
 }) {
@@ -300,9 +301,10 @@ function CreateIssueDialog({ work, onClose, onCreated }: {
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
   const [visibility, setVisibility] = useState<IssueVisibility>(work.issues.visibility)
-  const [versionContext, setVersionContext] = useState('none')
+  const [chosenVersion, setChosenVersion] = useState<string>()
   const [fieldError, setFieldError] = useState('')
   const versions = (versionsQuery.data?.items ?? []).filter(version => version.status === 'published')
+  const versionContext = chosenVersion ?? versions.find(item => item.id === fromVersion)?.id ?? 'none'
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -324,19 +326,19 @@ function CreateIssueDialog({ work, onClose, onCreated }: {
   return <Dialog open onOpenChange={open => { if (!open) onClose() }}>
     <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
       <DialogHeader>
-        <DialogTitle>{t('issues.newTitle', { work: work.title })}</DialogTitle>
-        <DialogDescription>{t('issues.newDescription')}</DialogDescription>
+        <DialogTitle>{t(fromVersion ? 'work.startFeedback' : 'issues.newTitle', { work: work.title })}</DialogTitle>
+        <DialogDescription>{t(fromVersion && work.visibility === 'public' ? 'work.feedbackHint' : 'issues.newDescription')}</DialogDescription>
       </DialogHeader>
       <form onSubmit={submit} className="grid gap-4">
         <FieldGroup>
           <Field>
-            <FieldLabel htmlFor="issue-title">{t('issues.titleLabel')}</FieldLabel>
+            <FieldLabel htmlFor="issue-title">{t(fromVersion ? 'work.feedbackTitle' : 'issues.titleLabel')}</FieldLabel>
             <Input id="issue-title" value={title} maxLength={ISSUE_TITLE_MAX} onChange={event => setTitle(event.target.value)} required />
             <FieldDescription>{t('issues.titleHint', { min: ISSUE_TITLE_MIN, max: ISSUE_TITLE_MAX })}</FieldDescription>
           </Field>
           <Field>
-            <FieldLabel htmlFor="issue-body">{t('issues.bodyLabel')}</FieldLabel>
-            <Textarea id="issue-body" value={body} maxLength={ISSUE_BODY_MAX} rows={8} onChange={event => setBody(event.target.value)} />
+            <FieldLabel htmlFor="issue-body">{t(fromVersion ? 'work.feedbackNote' : 'issues.bodyLabel')}</FieldLabel>
+            <Textarea id="issue-body" value={body} maxLength={ISSUE_BODY_MAX} rows={fromVersion ? 4 : 8} onChange={event => setBody(event.target.value)} />
             <FieldDescription>{t('issues.bodyHint', { max: ISSUE_BODY_MAX })}</FieldDescription>
           </Field>
           {work.visibility === 'public' ? <Field>
@@ -348,15 +350,15 @@ function CreateIssueDialog({ work, onClose, onCreated }: {
                 <SelectItem value="internal">{t('issueVisibility.internal')}</SelectItem>
               </SelectGroup></SelectContent>
             </Select>
-            <FieldDescription>{t('issues.visibilityHint')}</FieldDescription>
+            {!fromVersion && <FieldDescription>{t('issues.visibilityHint')}</FieldDescription>}
           </Field> : null}
           <Field>
-            <FieldLabel htmlFor="issue-version-context">{t('issues.versionContext')}</FieldLabel>
-            <Select value={versionContext} onValueChange={setVersionContext}>
+            <FieldLabel htmlFor="issue-version-context">{t(fromVersion ? 'work.feedbackVersion' : 'issues.versionContext')}</FieldLabel>
+            <Select value={versionContext} onValueChange={setChosenVersion}>
               <SelectTrigger id="issue-version-context" className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent><SelectGroup>
                 <SelectItem value="none">{t('issues.versionContext.none')}</SelectItem>
-                {versions.map(version => <SelectItem key={version.id} value={version.id}>{version.semver} · {version.id}</SelectItem>)}
+                {versions.map(version => <SelectItem key={version.id} value={version.id}>{version.semver}{!fromVersion && ` · ${version.id}`}</SelectItem>)}
               </SelectGroup></SelectContent>
             </Select>
             {versionsQuery.error ? <FieldDescription>{t('issues.versionContext.loadFailed')}</FieldDescription> : null}
@@ -366,7 +368,7 @@ function CreateIssueDialog({ work, onClose, onCreated }: {
         <ActionStatus error={action.error} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="submit" disabled={action.pending}>{action.pending ? t('issues.pending') : t('issues.submit')}</Button>
+          <Button type="submit" disabled={action.pending || (!!fromVersion && versionsQuery.loading)}>{action.pending ? t('issues.pending') : t(fromVersion ? 'work.sendFeedback' : 'issues.submit')}</Button>
         </DialogFooter>
       </form>
     </DialogContent>

@@ -8,7 +8,7 @@
 //
 // This module must stay free of React and browser-only APIs: the Node test
 // runner imports it directly.
-import { enUS, zhCN } from './i18n-messages.ts'
+import { zhCN } from './i18n-messages.ts'
 
 export const languages = ['zh-CN', 'en-US'] as const
 export type Language = (typeof languages)[number]
@@ -26,9 +26,6 @@ export type MessageKey = keyof typeof zhCN
 export type MessageParams = Record<string, string | number | null | undefined>
 export type MessageCatalog = Readonly<Partial<Record<string, string>>>
 export type Translate = (key: MessageKey, params?: MessageParams) => string
-
-export const zhCNMessages: MessageCatalog = zhCN
-export const enUSMessages: MessageCatalog = enUS
 
 /** Normalise a BCP 47 language tag (`en`, `en-GB`, `zh-Hans`, ...). */
 export function normalizeLanguage(value: string | null | undefined): Language | null {
@@ -79,8 +76,8 @@ export function translateWith(
   return interpolate(template, params)
 }
 
-export function translate(language: Language, key: MessageKey, params?: MessageParams): string {
-  return translateWith(language === 'en-US' ? enUS : zhCN, zhCN, key, params)
+export function createTranslator(catalog: MessageCatalog = zhCN): Translate {
+  return (key, params) => translateWith(catalog, zhCN, key, params)
 }
 
 /** Keys present in the Chinese source dictionary but missing from a catalog. */

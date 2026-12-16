@@ -1,12 +1,10 @@
-import { Copy, Download, FileText, Plug, Terminal } from 'lucide-react'
+import { Copy, Download, FileText, Plug } from 'lucide-react'
 import { useState } from 'react'
-import { Note } from '@/components/review-ui'
-import { Badge } from '@/components/ui/badge'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
-  agentKitHref, claudeCommands, claudeMcpConfig, codexCommands, codexMcpConfig,
-  llmsHref, mcpEndpoint, oauthResourceMetadata,
+  agentKitHref, claudeCommands, claudeMcpConfig, codexLoginCommand, codexMcpConfig,
+  llmsHref, mcpEndpoint, oauthResourceMetadata, profiles, type AgentProfile,
 } from '@/lib/agent-connect'
 import { useI18n } from '@/lib/i18n-context'
 
@@ -36,89 +34,51 @@ export function AgentConnectPage() {
   const { t } = useI18n()
   const origin = typeof window === 'undefined' ? '' : window.location.origin
   const endpoint = mcpEndpoint(origin)
-  return <section aria-labelledby="agent-connect-title" className="grid min-w-0 gap-6">
-    <div className="grid min-w-0 gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="secondary"><Plug data-icon="inline-start" aria-hidden="true" />{t('connect.badge')}</Badge>
-        <span className="text-xs text-muted-foreground">{t('connect.transport')}</span>
-      </div>
-      <h1 id="agent-connect-title" className="text-2xl font-semibold tracking-tight">{t('connect.title')}</h1>
-      <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">{t('connect.subtitle')}</p>
-      <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">{t('connect.noCli')}</p>
+  const [mode, setMode] = useState<AgentProfile>('maintain')
+  return <section aria-labelledby="agent-connect-title" className="mx-auto grid min-w-0 max-w-3xl gap-7 pt-4 sm:pt-10">
+    <header className="grid gap-3">
+      <h1 id="agent-connect-title" className="text-2xl font-semibold tracking-tight sm:text-3xl">{t('connect.title')}</h1>
+      <p className="text-sm leading-relaxed text-muted-foreground">{t('connect.subtitle')}</p>
+    </header>
+    <section className="grid gap-3" aria-label={t('connect.profile')}>
+      <h2 className="font-semibold">{t('connect.profile')}</h2>
       <div className="flex flex-wrap gap-2">
-        <Button asChild><a href={agentKitHref()} download><Download data-icon="inline-start" aria-hidden="true" />{t('connect.downloadKit')}</a></Button>
-        <Button asChild variant="outline"><a href={llmsHref()} target="_blank" rel="noreferrer"><FileText data-icon="inline-start" aria-hidden="true" />{t('connect.openLlms')}</a></Button>
+        {profiles.map(item => <Button type="button" size="sm" className="rounded-full px-4" key={item} aria-pressed={item === mode} variant={item === mode ? 'default' : 'secondary'} onClick={() => setMode(item)}>{t(`connect.mode.${item}`)}</Button>)}
       </div>
+      <p className="text-sm text-muted-foreground" aria-live="polite">{t(`connect.hint.${mode}`)} {t('connect.scopes')}</p>
+    </section>
+    <Tabs defaultValue="claude" className="min-w-0 gap-4 rounded-2xl border bg-card p-4 sm:p-6">
+      <TabsList variant="line" className="max-w-full flex-wrap" aria-label={t('nav.connect')}>
+        <TabsTrigger value="claude">{t('connect.claudeTitle')}</TabsTrigger>
+        <TabsTrigger value="codex">{t('connect.codexTitle')}</TabsTrigger>
+        <TabsTrigger value="remote"><Plug aria-hidden="true" /> MCP</TabsTrigger>
+      </TabsList>
+      <TabsContent value="claude" className="grid min-w-0 gap-4 text-sm">
+        <p>{t('connect.claudeDescription')}</p>
+        <CopyBlock key={mode} text={claudeCommands(origin, mode)} label={t('connect.claudeTitle')} />
+        <details className="min-w-0 text-xs"><summary className="cursor-pointer font-medium">{t('connect.projectConfig')}</summary>
+          <div className="mt-3"><CopyBlock key={mode} text={claudeMcpConfig(origin, mode)} label={t('connect.projectConfig')} /></div>
+        </details>
+      </TabsContent>
+      <TabsContent value="codex" className="grid min-w-0 gap-4 text-sm">
+        <p>{t('connect.configFirst')}</p>
+        <CopyBlock key={mode} text={codexMcpConfig(origin, mode)} label={t('connect.codexProjectConfig')} />
+        <CopyBlock key={`login-${mode}`} text={codexLoginCommand(mode)} label={t('connect.codexTitle')} />
+      </TabsContent>
+      <TabsContent value="remote" className="grid min-w-0 gap-3 text-sm">
+        <p>{t('connect.endpointLabel')}</p><CopyBlock text={endpoint} label={t('connect.endpointLabel')} />
+        <CopyBlock key={mode} text={`X-Yaji-Profile: ${mode}`} label={t('connect.profile')} />
+        <p>{t('connect.oauthLabel')}</p><CopyBlock text={oauthResourceMetadata(origin)} label={t('connect.oauthLabel')} />
+      </TabsContent>
+      <p className="text-xs leading-relaxed text-muted-foreground">{t('connect.oauthHint')}</p>
+    </Tabs>
+    <div className="grid gap-3">
+      <div className="flex flex-wrap gap-2">
+        <Button asChild className="rounded-full"><a href={agentKitHref()} download><Download aria-hidden="true" />{t('connect.downloadKit')}</a></Button>
+        <Button asChild variant="ghost"><a href={llmsHref()} target="_blank" rel="noreferrer"><FileText aria-hidden="true" />{t('connect.openLlms')}</a></Button>
+      </div>
+      <p className="text-xs leading-relaxed text-muted-foreground">{t('connect.kitIncludes')}</p>
+      <details className="text-sm"><summary className="cursor-pointer">{t('connect.securityTitle')}</summary><p className="mt-2 leading-relaxed text-muted-foreground">{t('connect.securityBody')}</p></details>
     </div>
-
-    <div className="grid min-w-0 gap-4 lg:grid-cols-2">
-      <Card className="min-w-0">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2"><Plug aria-hidden="true" />{t('connect.endpointTitle')}</CardTitle>
-          <CardDescription>{t('connect.endpointDescription')}</CardDescription>
-        </CardHeader>
-        <CardContent className="grid min-w-0 gap-4">
-          <div className="grid gap-1">
-            <span className="text-xs font-medium text-muted-foreground">{t('connect.endpointLabel')}</span>
-            <code className="overflow-x-auto rounded-md bg-muted p-2 text-xs">{endpoint}</code>
-          </div>
-          <div className="grid gap-1">
-            <span className="text-xs font-medium text-muted-foreground">{t('connect.oauthLabel')}</span>
-            <code className="overflow-x-auto rounded-md bg-muted p-2 text-xs">{oauthResourceMetadata(origin)}</code>
-          </div>
-          <CopyBlock text={`${endpoint}\n${oauthResourceMetadata(origin)}`} label={t('connect.endpointLabel')} />
-          <p className="text-xs leading-relaxed text-muted-foreground">{t('connect.oauthHint')}</p>
-        </CardContent>
-      </Card>
-
-      <Card className="min-w-0">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2"><Download aria-hidden="true" />{t('connect.downloadTitle')}</CardTitle>
-          <CardDescription>{t('connect.downloadDescription')}</CardDescription>
-        </CardHeader>
-        <CardContent className="grid min-w-0 gap-3">
-          <Button asChild variant="default" className="w-full justify-start"><a href={agentKitHref()} download><Download data-icon="inline-start" aria-hidden="true" />{t('connect.downloadKit')}</a></Button>
-          <Button asChild variant="outline" className="w-full justify-start"><a href={llmsHref()} target="_blank" rel="noreferrer"><FileText data-icon="inline-start" aria-hidden="true" />{t('connect.downloadLlms')}</a></Button>
-          <p className="text-xs leading-relaxed text-muted-foreground">{t('connect.kitIncludes')}</p>
-        </CardContent>
-      </Card>
-    </div>
-
-    <div className="grid min-w-0 gap-4 lg:grid-cols-2">
-      <Card className="min-w-0">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2"><Terminal aria-hidden="true" />{t('connect.claudeTitle')}</CardTitle>
-          <CardDescription>{t('connect.claudeDescription')}</CardDescription>
-        </CardHeader>
-        <CardContent className="grid min-w-0 gap-3">
-          <CopyBlock text={claudeCommands(origin)} label={t('connect.claudeTitle')} />
-          <p className="text-xs leading-relaxed text-muted-foreground">{t('connect.claudeNote')}</p>
-          <details className="rounded-md border p-3 text-xs">
-            <summary className="cursor-pointer font-medium">{t('connect.projectConfig')}</summary>
-            <div className="mt-2"><CopyBlock text={claudeMcpConfig(origin)} label={t('connect.claudeTitle')} /></div>
-          </details>
-        </CardContent>
-      </Card>
-
-      <Card className="min-w-0">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2"><Terminal aria-hidden="true" />{t('connect.codexTitle')}</CardTitle>
-          <CardDescription>{t('connect.codexDescription')}</CardDescription>
-        </CardHeader>
-        <CardContent className="grid min-w-0 gap-3">
-          <CopyBlock text={codexCommands(origin)} label={t('connect.codexTitle')} />
-          <p className="text-xs leading-relaxed text-muted-foreground">{t('connect.codexNote')}</p>
-          <details className="rounded-md border p-3 text-xs">
-            <summary className="cursor-pointer font-medium">{t('connect.codexProjectConfig')}</summary>
-            <div className="mt-2"><CopyBlock text={codexMcpConfig(origin)} label={t('connect.codexTitle')} /></div>
-          </details>
-        </CardContent>
-      </Card>
-    </div>
-
-    <Note title={t('connect.securityTitle')}>
-      <span className="leading-relaxed">{t('connect.securityBody')}</span>
-    </Note>
   </section>
 }
-

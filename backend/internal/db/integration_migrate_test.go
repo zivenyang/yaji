@@ -25,6 +25,20 @@ import (
 	migrations "yaji/migrations"
 )
 
+const expectedHead = 32
+
+func checkUpgradePlan(t *testing.T, plan *db.MigrationPlan, from int64) {
+	t.Helper()
+	if plan.AppliedHead != from || plan.Head != expectedHead || int64(len(plan.Pending)) != expectedHead-from {
+		t.Fatalf("unexpected plan after %d: %+v", from, plan)
+	}
+	for i, f := range plan.Pending {
+		if want := from + int64(i) + 1; f.Version != want {
+			t.Fatalf("expected pending migration %d, got %d", want, f.Version)
+		}
+	}
+}
+
 func newMigrateTestStore(t *testing.T, schema string) *db.Store {
 	t.Helper()
 	dbURL := strings.TrimSpace(os.Getenv("YAJI_TEST_DATABASE_URL"))
@@ -190,11 +204,11 @@ func TestMigrateEmptyAndPlanReadOnly(t *testing.T) {
 	if !plan.UpToDate || len(plan.Pending) != 0 {
 		t.Fatalf("迁移后仍有待应用: pending=%d warnings=%v", len(plan.Pending), plan.Warnings)
 	}
-	if plan.AppliedHead != plan.Head || plan.Head != 23 {
-		t.Fatalf("head 不符：appliedHead=%d head=%d，期望均=23", plan.AppliedHead, plan.Head)
+	if plan.AppliedHead != plan.Head || plan.Head != expectedHead {
+		t.Fatalf("head 不符：appliedHead=%d head=%d，期望均=%d", plan.AppliedHead, plan.Head, expectedHead)
 	}
-	if len(plan.Applied) != 23 {
-		t.Fatalf("已应用文件数=%d，期望 23", len(plan.Applied))
+	if len(plan.Applied) != expectedHead {
+		t.Fatalf("已应用文件数=%d，期望 %d", len(plan.Applied), expectedHead)
 	}
 	for _, f := range plan.Applied {
 		if f.ChecksumMatches == nil || !*f.ChecksumMatches {
@@ -229,16 +243,12 @@ func TestMigrateFrom0015AndFailureRollback(t *testing.T) {
 	store := newMigrateTestStore(t, "db_migrate_upgrade_it")
 	applyMigrationsUpTo(t, ctx, store, 15)
 
-	// 0015 存量库：待应用 0016–0023，旧记录没有校验和，新表尚未创建。
+	// 0015 存量库：待应用 0016–0032，旧记录没有校验和，新表尚未创建。
 	plan, err := db.PlanMigrations(ctx, store)
 	if err != nil {
 		t.Fatalf("0015 库 PlanMigrations 失败: %v", err)
 	}
-	if plan.AppliedHead != 15 || len(plan.Pending) != 8 || plan.Pending[0].Version != 16 || plan.Pending[1].Version != 17 ||
-		plan.Pending[2].Version != 18 || plan.Pending[3].Version != 19 || plan.Pending[4].Version != 20 || plan.Pending[5].Version != 21 ||
-		plan.Pending[6].Version != 22 || plan.Pending[7].Version != 23 {
-		t.Fatalf("0015 库计划异常: appliedHead=%d pending=%+v", plan.AppliedHead, plan.Pending)
-	}
+	checkUpgradePlan(t, plan, 15)
 	if len(plan.UnrecordedChecksums) != 15 {
 		t.Fatalf("旧库应有 15 个未记录校验和，实际 %d", len(plan.UnrecordedChecksums))
 	}
@@ -261,15 +271,15 @@ func TestMigrateFrom0015AndFailureRollback(t *testing.T) {
 		t.Fatal("注入表不应被删除（验证失败未半删）")
 	}
 
-	// 修复后可重试：删掉冲突表，0016–0023 成功应用，历史校验和回填。
+	// 修复后可重试：删掉冲突表，0016–0032 成功应用，历史校验和回填。
 	if _, err := store.Exec(ctx, `drop table retention_job_state`); err != nil {
 		t.Fatalf("清理冲突表失败: %v", err)
 	}
 	if err := db.Migrate(ctx, store); err != nil {
 		t.Fatalf("修复后重试迁移失败（应可重试）: %v", err)
 	}
-	if got := scalarInt(t, ctx, store, `select coalesce(max(version),0) from schema_migrations`); got != 23 {
-		t.Fatalf("重试后 head=%d，期望 23", got)
+	if got := scalarInt(t, ctx, store, `select coalesce(max(version),0) from schema_migrations`); got != expectedHead {
+		t.Fatalf("重试后 head=%d，期望 %d", got, expectedHead)
 	}
 	if got := scalarInt(t, ctx, store, `select count(*) from schema_migrations where checksum is null or checksum=''`); got != 0 {
 		t.Fatalf("重试后仍有 %d 条记录未回填校验和", got)
@@ -307,12 +317,12 @@ func TestMigrateFrom0015AndFailureRollback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadMigrationStatus 失败: %v", err)
 	}
-	if !status.Healthy() || status.AppliedHead != 23 {
+	if !status.Healthy() || status.AppliedHead != expectedHead {
 		t.Fatalf("升级后状态异常: %+v", status)
 	}
 }
 
-func TestMigrateFrom0021To0023(t *testing.T) {
+func TestMigrateFrom0021ToHead(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	store := newMigrateTestStore(t, "db_migrate_0021_it")
@@ -322,17 +332,32 @@ func TestMigrateFrom0021To0023(t *testing.T) {
 	if err != nil {
 		t.Fatalf("0021 库 PlanMigrations 失败: %v", err)
 	}
-	if plan.AppliedHead != 21 || len(plan.Pending) != 2 || plan.Pending[0].Version != 22 || plan.Pending[1].Version != 23 {
-		t.Fatalf("0021 库计划异常: appliedHead=%d pending=%+v", plan.AppliedHead, plan.Pending)
+	checkUpgradePlan(t, plan, 21)
+	if err := db.Migrate(ctx, store); err != nil {
+		t.Fatalf("0021 → 0032 迁移失败: %v", err)
+	}
+	if got := scalarInt(t, ctx, store, `select coalesce(max(version),0) from schema_migrations`); got != expectedHead {
+		t.Fatalf("0021 升级后 head=%d，期望 %d", got, expectedHead)
+	}
+	if !scalarBool(t, ctx, store, `select to_regclass('version_preview_derivatives') is not null and to_regclass('agent_tasks') is not null and to_regclass('agent_steps') is not null and to_regclass('gallery_picks') is not null and to_regclass('version_thanks') is null`) {
+		t.Fatal("升级后缺少预览、任务或展厅表")
+	}
+}
+
+func TestMigrateRetireThanks(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	store := newMigrateTestStore(t, "db_migrate_rc2_it")
+	applyMigrationsUpTo(t, ctx, store, 31)
+	if _, err := store.Exec(ctx, `insert into users(id,username,display_name,password_hash,role,status,created_at,updated_at) values('u','artist','作者','x','member','active',now(),now());
+		insert into creator_exhibitions(user_id,displayed) values('u',array['thanked','published','thanks_100','inspired'])`); err != nil {
+		t.Fatal(err)
 	}
 	if err := db.Migrate(ctx, store); err != nil {
-		t.Fatalf("0021 → 0023 迁移失败: %v", err)
+		t.Fatal(err)
 	}
-	if got := scalarInt(t, ctx, store, `select coalesce(max(version),0) from schema_migrations`); got != 23 {
-		t.Fatalf("0021 升级后 head=%d，期望 23", got)
-	}
-	if !scalarBool(t, ctx, store, `select to_regclass('version_preview_derivatives') is not null`) {
-		t.Fatal("0023 迁移后 version_preview_derivatives 不存在")
+	if !scalarBool(t, ctx, store, `select displayed=array['published','inspired'] and revision=2 and to_regclass('version_thanks') is null from creator_exhibitions where user_id='u'`) {
+		t.Fatal("retired milestones were not removed cleanly")
 	}
 }
 
@@ -365,5 +390,65 @@ func TestMigrateRejectsRewrittenHistory(t *testing.T) {
 	}
 	if status.Healthy() {
 		t.Fatal("校验和不匹配时 status 不应判健康")
+	}
+}
+
+func TestMigrateShowcaseExamples(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	store := newMigrateTestStore(t, "db_migrate_showcase_it")
+	applyMigrationsUpTo(t, ctx, store, 26)
+	for _, stmt := range []string{
+		`insert into users(id,username,display_name,password_hash,role,status,created_at,updated_at) values('usr_demo','demo','作者','x','member','active',now(),now())`,
+		`insert into works(id,owner_id,title,kind,summary,visibility,allow_fork,featured,tags,cover,environment,network,revision,ever_public,published_at,created_at,updated_at,slug,kind_source)
+        values('wk_doc','usr_demo','作品','doc','','public',false,false,'{}','notes','offline','',1,true,now(),now(),now(),'demo','auto')`,
+		`insert into work_versions(id,work_id,semver,status,digest,profile,created_at,published_at) values
+        ('ver_one','wk_doc','1.0.0','published','sha256:one','{"showcase":{"headline":"标题","before":"甲","after":"乙"},"capability":{"task":"任务"}}',now(),now()),
+        ('ver_two','wk_doc','2.0.0','published','sha256:two','{"showcase":{"headline":"保留"}}',now(),now())`,
+	} {
+		if _, err := store.Exec(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Migrate(ctx, store); err != nil {
+		t.Fatal(err)
+	}
+	if !scalarBool(t, ctx, store, `select count(*)=2 from work_versions where
+        (id='ver_one' and digest='sha256:one' and profile='{"showcase":{"headline":"标题","examples":[{"before":"甲","after":"乙"}]},"capability":{"task":"任务"}}'::jsonb)
+        or (id='ver_two' and digest='sha256:two' and profile='{"showcase":{"headline":"保留"}}'::jsonb)`) {
+		t.Fatal("样例迁移改变了版本内容")
+	}
+	if _, err := store.Exec(ctx, `update work_versions set profile='{}' where id='ver_one'`); err == nil || !strings.Contains(err.Error(), "immutable") {
+		t.Fatalf("迁移后版本冻结缺失: %v", err)
+	}
+}
+
+func TestMigrateCommunityDoesNotNotifyPastReleases(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	store := newMigrateTestStore(t, "db_migrate_community_it")
+	applyMigrationsUpTo(t, ctx, store, 27)
+	for _, stmt := range []string{
+		`insert into users(id,username,display_name,password_hash,role,status,created_at,updated_at)
+        select 'usr_'||x,x,x,'x','member','active',now(),now() from unnest(array['alice','bob']) x`,
+		`insert into works(id,owner_id,title,kind,summary,visibility,allow_fork,featured,tags,cover,environment,network,revision,ever_public,published_at,created_at,updated_at,slug,kind_source)
+        select 'wk_'||x,'usr_'||u,x,'doc','','private',false,false,'{}','notes','offline','',1,x<>'draft',now(),now(),now(),x,'auto'
+        from (values ('original','alice'),('result','bob'),('draft','bob')) v(x,u)`,
+		`insert into work_versions(id,work_id,semver,status,digest,relations,created_at,published_at) values
+        ('ver_one','wk_original','1.0.0','published','sha256:one',null,now(),now()),
+        ('ver_two','wk_result','1.0.0','published','sha256:two','[{"kind":"created_with","versionId":"ver_one"}]',now(),now()),
+        ('ver_three','wk_draft','1.0.0','published','sha256:three','[{"kind":"derived_from","versionId":"ver_one"}]',now(),now())`,
+	} {
+		if _, err := store.Exec(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Migrate(ctx, store); err != nil {
+		t.Fatal(err)
+	}
+	if !scalarBool(t, ctx, store, `select count(*)=4 and bool_and((work_id,milestone) in (
+        ('wk_original','debut'),('wk_original','first_reuse'),('wk_result','debut'),('wk_result','credit:wk_original')))
+        and not exists (select from notification_outbox) and not exists(select from notifications) from publication_milestones`) {
+		t.Fatal("升级应保留公开历史，跳过草稿并保持收件箱为空")
 	}
 }

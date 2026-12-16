@@ -225,23 +225,6 @@ func TestValidateTags(t *testing.T) {
 	}
 }
 
-func TestParseDependenciesRejectsNonString(t *testing.T) {
-	_, err := parseDependenciesJSON(`[{"name": 1}]`)
-	if err == nil {
-		t.Fatal("依赖字段不是字符串应失败")
-	}
-	out, err := parseDependenciesJSON(`[{"kind":"yaji","name":"weekly-notes","version":"v1.2.0"}]`)
-	if err != nil || len(out) == 0 {
-		t.Fatalf("合法依赖失败: %v", err)
-	}
-	if out, err := parseTaskSpecJSON(`{"goal":"x"}`); err != nil || len(out) == 0 {
-		t.Fatalf("taskSpec 失败: %v", err)
-	}
-	if _, err := parseTaskSpecJSON(`[1]`); err == nil {
-		t.Fatal("taskSpec 必须是对象")
-	}
-}
-
 func TestExplicitVersionSelectorNeverFallsBack(t *testing.T) {
 	// 纯函数层面验证：空字符串、@tag 与非法格式都不应被当成“未传”，固定链接不回退。
 	valid := func(sel string) bool { return isVersionID(sel) || isSemverSelector(sel) }

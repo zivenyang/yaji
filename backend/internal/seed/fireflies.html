@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>萤火来信</title>
+<style>
+  * {box-sizing:border-box}
+  body {margin:0;overflow:hidden;background:#071a46;color:#fff1bc}
+  button,canvas {position:absolute;inset:0;width:100%;height:100%}
+  button {background:transparent;border:0;color:inherit;cursor:crosshair;touch-action:manipulation}
+  button:focus-visible {outline:2px solid #ffbf23;outline-offset:-5px}
+  span,small {position:absolute;left:0;width:100%;text-align:center;text-shadow:0 1px 12px #071a46}
+  span {top:38%;font:500 clamp(26px,6vmin,68px)/1.4 'Songti SC','Noto Serif CJK SC',serif;letter-spacing:.15em;padding-left:.6em}
+  small {top:calc(38% + clamp(46px,11vmin,110px));font:400 clamp(11px,2vmin,18px)/1.5 sans-serif;letter-spacing:.16em}
+</style>
+<canvas id="garden" aria-hidden="true"></canvas><canvas id="lights" aria-hidden="true"></canvas>
+<button type="button" aria-label="放飞萤火虫，读下一句"><span aria-live="polite">晚安，夏天。</span><small>轻点夜色，放飞萤火虫</small></button>
+<script>
+const garden=document.querySelector('#garden'),light=document.querySelector('#lights')
+const c=garden.getContext('2d'),g=light.getContext('2d')
+const motion=matchMedia('(prefers-reduced-motion: reduce)')
+const tau=2*Math.PI, gold='#ffbf23',red='#ff7052',teal='#5289ac',ink='#071a46',blue='#203980'
+let w,h,u,seed,flies=[],verse=0,frame
+function rng(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
+function dot(ctx,x,y,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,tau);ctx.fill()}
+function leaf(x,y,a,s,t,color){
+  c.save();c.translate(x,y);c.rotate(a);c.scale(s,t);c.fillStyle=color;c.beginPath()
+  c.moveTo(0,0);c.bezierCurveTo(.06,-.6,.6,-1.2,1,-.5);c.bezierCurveTo(.65,-.08,.27,.16,0,0);c.fill()
+  c.strokeStyle='#02143766';c.lineWidth=.018;c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(.47,-.48,.91,-.5);c.stroke();c.restore()
+}
+function flower(x,y,r,color){
+  c.save();c.translate(x,y);c.rotate(rng());const n=7+Math.floor(rng()*5)
+  for(let i=0;i<n;i++){
+    c.rotate(tau/n);c.beginPath();c.fillStyle=color;c.moveTo(0,0);const a=r*(.85+rng()*.22)
+    c.bezierCurveTo(-r*.3,-a*.3,-r*.56,-a*1.12,0,-a);c.bezierCurveTo(r*.52,-a*1.15,r*.36,-a*.35,0,0);c.fill()
+    c.strokeStyle='#50153e45';c.lineWidth=r*.015
+    for(let j=-2;j<=2;j++){c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(0,-a*.3,j*.092*r,-a*(.5+rng()*.37));c.stroke()}
+  }
+  dot(c,0,0,r*.29,ink)
+  for(let i=0;i<36;i++){const a=i*2.4,s=r*.05*Math.sqrt(i);dot(c,Math.cos(a)*s,Math.sin(a)*s,r*.028,gold)}
+  c.restore()
+}
+function draw(){
+  w=garden.clientWidth;h=garden.clientHeight
+  if(!w || !h){cancelAnimationFrame(frame);return}
+  seed=745;u=Math.min(w,h);const d=Math.min(2,devicePixelRatio)
+  for(const ctx of [c,g]){ctx.canvas.width=w*d;ctx.canvas.height=h*d;ctx.scale(d,d)}
+  const sky=c.createLinearGradient(0,0,0,h);sky.addColorStop(0,ink);sky.addColorStop(.42,blue);sky.addColorStop(.72,teal);sky.addColorStop(.9,'#ebb787');c.fillStyle=sky;c.fillRect(0,0,w,h)
+  for(let i=0;i<220;i++)dot(c,rng()*w,rng()*h*.68,(rng()+.35)*u/640,'#ffeeb890')
+  const x=w/2,y=h*.216,r=u*.088
+  for(let i=8;i>0;i--)dot(c,x,y,r*(1+i*.15),'#ffcb4110')
+  dot(c,x,y,r,'#ffe38a');dot(c,x+r*.22,y-r*.17,r*.63,'#ffde7a')
+  for(let i=0;i<4;i++){
+    c.fillStyle=['#40699d','#225888','#124573','#102954'][i];c.beginPath();c.moveTo(0,h)
+    for(let j=0;j<=w+2;j+=2)c.lineTo(j,h*(.67+i*.055+.055*Math.sin(j/w*7+i*3)+.02*Math.sin(j/w*17+i)))
+    c.lineTo(w,h);c.fill()
+  }
+  for(let layer=0;layer<3;layer++){
+    for(let i=0;i<Math.min(160,38*w/u);i++){
+      const x=rng()*w,edge=Math.abs(x/w-.5)*2
+      const y=h*(1.06-(.22+edge*edge*.55)*(.42+rng()*.62)*(1-layer*.19)), bend=(rng()-.5)*u*.23
+      const color=['#143961','#071a46','#04132f'][layer]
+      c.lineWidth=(.0015+layer*.0014)*u;c.strokeStyle=color;c.beginPath();c.moveTo(x,h+6);c.quadraticCurveTo(x+bend*.75,y,x+bend,y);c.stroke()
+      for(let j=0;j<7;j++){
+        const t=(j+.7)/8,a=j%2? -Math.PI+.45+rng()*.67:-rng()*.72
+        leaf(x+bend*(1-.5*t-.5*t*t),y+(h-y)*t*t,a,u*(.036+.105*rng()),u*.033,j%4?color:['#436f8d','#146176','#153a54'][layer])
+      }
+      if(rng()<.31)flower(x+bend,y,u*(.012+rng()*.035),[red,gold,'#ffdf9a'][Math.floor(rng()*3)])
+    }
+  }
+  // Grain belongs to the printed landscape, not the moving light layer.
+  const paper=c.getImageData(0,0,garden.width,garden.height)
+  for(let i=0;i<paper.data.length;i+=4){const n=(rng()-.5)*26;for(let j=0;j<3;j++)paper.data[i+j]+=n}
+  c.putImageData(paper,0,0)
+  flies=Array.from({length:56},()=>({x:rng()*w,y:(.51+rng()*.48)*h,phase:rng()*tau,size:.6+1.8*rng()}));paint(performance.now())
+}
+function paint(now){
+  cancelAnimationFrame(frame);g.clearRect(0,0,w,h)
+  for(const f of flies){
+    const age=motion.matches?0:(now-(f.born??0))/1000,phase=age+f.phase
+    const spread=f.born?1-Math.exp(-age):0
+    const x=f.x+Math.sin(phase)*u*.035+spread*(f.dx||0)
+    const y=f.y+Math.cos(phase*.7)*u*.025-spread*(f.dy||0)
+    const s=f.size*(1+.3*Math.cos(phase*2.2))*Math.max(.8,u/650)
+    const glow=g.createRadialGradient(x,y,0,x,y,s*8);glow.addColorStop(0,'#fffbb1');glow.addColorStop(.2,'#ffd32877');glow.addColorStop(1,'#ffb62800')
+    dot(g,x,y,s*8,glow);dot(g,x,y,s*.87,'#fffec5')
+  }
+  if(!motion.matches)frame=requestAnimationFrame(paint)
+}
+const lines=['晚安，夏天。','借我一盏小灯，','照亮回家的路。','也送一盏给你。']
+document.querySelector('button').onclick=e=>{
+  const x=e.detail?e.clientX:w*.5,y=e.detail?e.clientY:h*.64
+  verse=(verse+1)%lines.length;document.querySelector('span').textContent=lines[verse];document.querySelector('small').textContent=verse?'再点一下，读下一句':'轻点夜色，放飞萤火虫'
+  for(let i=0;i<24;i++)flies.push({x,y,phase:rng()*tau,size:1+rng()*1.8,born:performance.now(),dx:(rng()-.5)*u*.55,dy:rng()*u*.36})
+  flies=flies.slice(-144);paint(performance.now())
+}
+new ResizeObserver(draw).observe(garden);motion.addEventListener('change',draw)
+</script>
+</html>

@@ -1,147 +1,206 @@
-// P2 通知中心：只展示服务端通知白名单 payload，不展示举报人/私有来源。
-import { Link } from '@tanstack/react-router'
-import { Bell, CheckCheck, MailOpen } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { getRouteApi, Link } from '@tanstack/react-router'
+import { ArrowUpRight, Bell, BellRing, CheckCheck, CircleCheck, GitFork, MailOpen, SlidersHorizontal, Sparkles, Share2 } from 'lucide-react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ActionStatus, ErrorBlock, LoadingBlock } from '@/components/async-state'
-import { LoginRequired } from '@/features/auth-dialog'
-import { NoResults, PageHeading } from '@/components/review-ui'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { WorkCover } from '@/components/work-cover'
 import { api } from '@/lib/api'
-import type { Notification } from '@/lib/api-types'
+import { applyNotificationsRead } from '@/lib/api-mapping'
+import { communityTypes, type MarkNotificationsReadInput, type Notification, type NotificationWork } from '@/lib/api-types'
 import { useAuth } from '@/lib/auth'
 import { useI18n } from '@/lib/i18n-context'
 import { displayDateTime, notificationTitleText, notificationTypeText } from '@/lib/labels'
-import { useNotificationBadge } from '@/lib/notification-badge'
+import { useNotificationBadge, useInboxRefresh } from '@/lib/notification-badge'
 import { useAction, useApiQuery } from '@/lib/use-api'
+import { LoginRequired } from './auth-dialog'
+import './notifications.css'
+
+const MomentCard=lazy(()=>import('./creation-moment'))
+const route = getRouteApi('/notifications')
+const pageSize = 30
 
 export function NotificationsPage() {
   const { status, user } = useAuth()
   const { t } = useI18n()
+  const { unread } = route.useSearch()
   if (status === 'loading') return <LoadingBlock label={t('common.loadingSession')} />
-  if (!user) return <div className="grid gap-4">
-    <PageHeading category={t('notifications.category')} title={t('notifications.title')} description={t('notifications.description')} />
-    <LoginRequired title={t('notifications.loginTitle')} detail={t('notifications.loginDetail')} />
-  </div>
-  return <NotificationList userId={user.id} />
+  if (!user) return <LoginRequired title={t('notifications.loginTitle')} detail={t('notifications.loginDetail')} />
+  return <NotificationList key={`${user.id}:${!!unread}`} unreadOnly={!!unread} />
 }
 
-function NotificationList({ userId }: { userId: string }) {
+function NotificationList({ unreadOnly }: { unreadOnly: boolean }) {
   const { t } = useI18n()
-  const [filter, setFilter] = useState<'all' | 'unread'>('all')
-  const query = useApiQuery(
-    ['notifications', userId, filter],
-    () => api.myNotifications({ unreadOnly: filter === 'unread', limit: 50 }),
-  )
+  const { updateCount } = useNotificationBadge()
   const action = useAction()
-  const badge = useNotificationBadge()
-  const [extra, setExtra] = useState<Notification[]>([])
-  const [cursor, setCursor] = useState<string | null>(null)
-  const [loadingMore, setLoadingMore] = useState(false)
-  const [moreError, setMoreError] = useState(false)
-  useEffect(() => {
-    setExtra([])
-    setCursor(query.data?.nextCursor ?? null)
-    setMoreError(false)
-  }, [query.data, filter])
-  const items = [...(query.data?.items ?? []), ...extra]
-  const unreadCount = query.data?.unreadCount ?? 0
+  const pages = useRef(1)
+  const [moment,setMoment]=useState<string|null>(null)
+  async function readPage(signal:AbortSignal) {
+    const page = await api.myNotifications({ unreadOnly, limit: pageSize }, signal)
+    // Revalidate the expanded portion too. Previously visible works can become private.
+    for (let i = 1; i < pages.current && page.nextCursor; i++) {
+      const next = await api.myNotifications({ unreadOnly, limit: pageSize, cursor: page.nextCursor }, signal)
+      page.items.push(...next.items)
+      page.nextCursor = next.nextCursor
+    }
+    return page
+  }
+  const query=useApiQuery(['notifications',unreadOnly],readPage)
+  const page = query.data
+  const count = page?.unreadCount
+  useEffect(() => { if (count !== undefined) updateCount(count) }, [count, updateCount])
+  useInboxRefresh(!query.loading && !action.pending, query.reload)
+  const busy = query.loading || action.pending
 
   async function loadMore() {
-    if (!cursor || loadingMore) return
-    setLoadingMore(true)
-    setMoreError(false)
-    try {
-      const page = await api.myNotifications({ unreadOnly: filter === 'unread', limit: 50, cursor })
-      setExtra(current => [...current, ...page.items])
-      setCursor(page.nextCursor)
-    } catch {
-      setMoreError(true)
-    } finally {
-      setLoadingMore(false)
+    if (!page?.nextCursor || busy) return
+    const cursor = page.nextCursor
+    const next = await action.run(() => api.myNotifications({ unreadOnly, limit: pageSize, cursor }))
+    if (next) {
+      pages.current++
+      query.setData(current => ({ ...next, items: [...current.items, ...next.items] }))
     }
   }
 
-  async function refreshAfterRead() {
-    query.reload()
-    await badge.refresh()
+  async function mark(input: MarkNotificationsReadInput) {
+    if (action.pending) return
+    const result = await action.run(() => api.markNotificationsRead(input))
+    if (!result) return
+    updateCount(result.unreadCount)
+    query.setData(current => {
+      const items = applyNotificationsRead(current.items, input, new Date().toISOString())
+      return { ...current, unreadCount: result.unreadCount, items: unreadOnly ? items.filter(item => !item.readAt) : items }
+    })
+    if (unreadOnly || query.loading || result.updated === 0) query.reload()
   }
 
-  async function markOne(item: Notification) {
-    const result = await action.run(() => api.markNotificationsRead({ ids: [item.id] }))
-    if (result) {
-      action.setMessage(t('notifications.markedRead', { count: result.updated }))
-      await refreshAfterRead()
-    }
-  }
-
-  async function markAll() {
-    const result = await action.run(() => api.markNotificationsRead({ all: true }))
-    if (result) {
-      action.setMessage(t('notifications.markedRead', { count: result.updated }))
-      await refreshAfterRead()
-    }
-  }
-
-  return <div className="grid gap-5">
-    <PageHeading
-      category={t('notifications.category')}
-      title={t('notifications.title')}
-      description={t('notifications.description')}
-      action={<div className="flex flex-wrap items-center gap-2">
-        <Badge variant="secondary" aria-label={t('notifications.unreadAria', { count: unreadCount })}>{t('notifications.unread', { count: unreadCount })}</Badge>
-        <Button type="button" size="sm" variant="outline" disabled={action.pending || unreadCount === 0} onClick={() => void markAll()}><CheckCheck data-icon="inline-start" aria-hidden="true" />{t('notifications.markAll')}</Button>
+  return <div className="inbox-page">
+    <Dialog open={!!moment} onOpenChange={open=>{if(!open)setMoment(null)}}>
+      {moment && <Suspense fallback={<DialogContent><DialogTitle>{t('moment.share')}</DialogTitle><DialogDescription>{t('common.loading')}</DialogDescription></DialogContent>}><MomentCard id={moment} read={readPage}/></Suspense>}
+    </Dialog>
+    <header className="inbox-heading">
+      <h1>{t('notifications.title')}</h1>
+      <Preferences />
+    </header>
+    <div className="inbox-toolbar">
+      <nav aria-label={t('notifications.title')}>
+        <Link to="/notifications" search={{}} aria-current={!unreadOnly ? 'page' : undefined} className={!unreadOnly ? 'selected' : ''}>{t('notifications.filter.all')}</Link>
+        <Link to="/notifications" search={{ unread: true }} aria-current={unreadOnly ? 'page' : undefined} className={unreadOnly ? 'selected' : ''}>{t('notifications.filter.unread')}{!!count && <span>{count}</span>}</Link>
+      </nav>
+      {!!count && <Button variant="ghost" size="sm" className="rounded-full text-muted-foreground" disabled={busy} onClick={() => void mark({ all: true })}>
+        <CheckCheck aria-hidden="true" />{t('notifications.markAll')}
+      </Button>}
+    </div>
+    <ActionStatus error={action.error} className="mt-3" />
+    {query.error ? <ErrorBlock className="mt-4" error={query.error} title={t('notifications.failed')} onRetry={query.reload} /> : !page ? <LoadingBlock className="mt-4" label={t('notifications.loading')} /> : <>
+      {page.items.length ? <ul>{page.items.map(item => <li key={item.id}>
+        <NotificationRow item={item} onShare={()=>setMoment(item.id)} disabled={busy} onRead={() => { if (!item.readAt) void mark({ ids: [item.id] }) }} />
+      </li>)}</ul> : <div className="grid justify-items-center gap-3 py-20 text-center">
+        <CircleCheck className="size-8 text-muted-foreground" aria-hidden="true" />
+        <h2 className="text-xl font-medium">{t(unreadOnly ? 'notifications.caughtUp' : 'notifications.emptyTitle')}</h2>
+        {unreadOnly ? <Link className="text-sm hover:underline" to="/notifications" search={{}}>{t('notifications.filter.all')}</Link> : <>
+          <p className="text-sm text-muted-foreground">{t('notifications.emptyDetail')}</p>
+          <Button asChild variant="secondary" className="rounded-full"><Link to="/" search={{}}>{t('nav.discover')}</Link></Button>
+        </>}
       </div>}
-    />
-    <Tabs value={filter} onValueChange={value => setFilter(value === 'unread' ? 'unread' : 'all')}>
-      <TabsList aria-label={t('notifications.title')}>
-        <TabsTrigger value="all">{t('notifications.filter.all')}</TabsTrigger>
-        <TabsTrigger value="unread">{t('notifications.filter.unread')}</TabsTrigger>
-      </TabsList>
-      <TabsContent value={filter} className="grid gap-3">
-        {query.loading ? <LoadingBlock label={t('notifications.loading')} />
-          : query.error ? <ErrorBlock error={query.error} title={t('notifications.failed')} onRetry={query.reload} />
-            : items.length ? items.map(item => <NotificationCard key={item.id} item={item} onMarkRead={() => void markOne(item)} pending={action.pending} />)
-              : <NoResults title={t('notifications.emptyTitle')} detail={t('notifications.emptyDetail')} />}
-        <ActionStatus message={action.message} error={action.error} />
-        {cursor ? <div className="grid gap-2">
-          <Button type="button" variant="outline" disabled={loadingMore} onClick={() => void loadMore()}>
-            {loadingMore ? t('common.loading') : t('notifications.loadMore')}
-          </Button>
-          {moreError ? <p className="text-xs text-destructive">{t('notifications.loadMoreFailed')}</p> : null}
-        </div> : null}
-      </TabsContent>
-    </Tabs>
+      {page.nextCursor && <Button className="mx-auto mt-6 flex rounded-full" variant="secondary" disabled={busy} onClick={() => void loadMore()}>{t('notifications.loadMore')}</Button>}
+    </>}
   </div>
 }
 
-function NotificationCard({ item, onMarkRead, pending }: { item: Notification; onMarkRead: () => void; pending: boolean }) {
+type RowProps = { item: Notification; onRead: () => void }
+
+function WorkLink({ work, onRead, children, className }: { work: NotificationWork; onRead: () => void; children: ReactNode; className?: string }) {
+  return <Link className={className} to="/works/$workId" params={{ workId: work.workId }} search={{ version: work.versionId }}
+    state={state => ({ ...state, yajiInbox: true })} onClick={onRead}>{children}</Link>
+}
+
+function NotificationRow({ item, disabled, onRead, onShare }: RowProps & { disabled: boolean; onShare:()=>void }) {
   const { t, language } = useI18n()
   const unread = item.readAt === null
-  return <Card className="min-w-0 wrap-anywhere">
-    <CardHeader className="gap-1">
-      <div className="flex flex-wrap items-center gap-2">
-        <Bell aria-hidden="true" className={unread ? 'size-4 text-foreground' : 'size-4 text-muted-foreground'} />
-        <Badge variant={unread ? 'secondary' : 'outline'}>{unread ? t('notifications.unreadBadge') : t('notifications.readBadge')}</Badge>
-        <span className="text-xs text-muted-foreground">{notificationTypeText(t, item.type)}</span>
-        <span className="ml-auto text-xs text-muted-foreground">{displayDateTime(t, language, item.createdAt)}</span>
+  const result = item.community?.result
+  const source = item.community?.source
+  const credited = item.type === 'first_reuse' || item.type === 'new_reuse'
+  const featured = item.type === 'creator_featured' && source
+  const Icon = credited || featured ? Sparkles : source ? GitFork : result ? BellRing : Bell
+  return <article className="inbox-item" data-unread={unread}>
+    {result && <WorkLink className="inbox-cover" work={result} onRead={onRead}>
+      <WorkCover className="size-full" work={{ ...result, id: result.workId }} />
+      <span className="sr-only">{result.title}</span>
+    </WorkLink>}
+    <div className="inbox-meta">
+      <div className="inbox-label">
+        <Icon aria-hidden="true" />{notificationTypeText(t, item.type)}
+        {unread && <span className="inbox-dot"><span className="sr-only">{t('notifications.unreadBadge')}</span></span>}
       </div>
-      <CardTitle className="text-base">{notificationTitleText(t, item)}</CardTitle>
-      <CardDescription>
-        {item.workTitle ? `${item.workTitle} · ` : ''}
-        {item.actorDisplayName ? t('notifications.actor', { name: item.actorDisplayName }) : t('notifications.systemActor')}
-        {item.payload.stateReason ? ` · ${t('notifications.stateReason', { reason: item.payload.stateReason })}` : ''}
-      </CardDescription>
-    </CardHeader>
-    <CardContent className="flex flex-wrap items-center gap-2 pt-0">
-      {item.workId && item.issueNumber !== null
-        ? <Button asChild size="sm" variant="outline"><Link to="/works/$workId/issues/$number" params={{ workId: item.workId, number: String(item.issueNumber) }}>{t('notifications.viewIssue')}</Link></Button>
-        : null}
-      {item.workId ? <Button asChild size="sm" variant="ghost"><Link to="/works/$workId" params={{ workId: item.workId }} search={item.payload.versionId ? { version: item.payload.versionId } : {}}>{t('notifications.viewWork')}</Link></Button> : null}
-      {!item.issueNumber && item.issueId ? <span className="text-xs text-muted-foreground">{t('notifications.issueId', { id: item.issueId })}</span> : null}
-      {unread ? <Button type="button" size="sm" variant="ghost" className="ml-auto" disabled={pending} onClick={onMarkRead}><MailOpen data-icon="inline-start" aria-hidden="true" />{t('notifications.markRead')}</Button> : null}
-    </CardContent>
-  </Card>
+      <time dateTime={item.createdAt ?? undefined}>{displayDateTime(t, language, item.createdAt)}</time>
+    </div>
+    <div className="inbox-body">
+      {result ? <>
+        <h2><WorkLink work={result} onRead={onRead}>{result.title}</WorkLink></h2>
+        <div className="inbox-info">
+          {featured ? <Link to="/users/$userId" params={{ userId: source.authorId }} search={{ section: 'inspired' }} onClick={onRead}>{t('exhibit.curatedBy', { name: source.author })}</Link>
+            : <Link to="/users/$userId" params={{ userId: result.authorId }} onClick={onRead}>{result.author}</Link>}
+          {source && <WorkLink work={source} onRead={onRead}>{t('notifications.source', { title: source.title })}</WorkLink>}
+          {credited && source && <Link className="inbox-impact" to="/studio/impact" search={{ workId: source.workId }} onClick={onRead}>{t('impact.title')}<ArrowUpRight aria-hidden="true" /></Link>}
+          {source && (item.type==='first_reuse'||featured) && <button type="button" onClick={onShare} className="inbox-moment"><Share2 aria-hidden="true"/>{t('moment.share')}</button>}
+        </div>
+        {featured && item.community?.note && <blockquote className="mt-2 text-sm">“{item.community.note}”</blockquote>}
+      </> : <SystemNotice item={item} onRead={onRead} />}
+    </div>
+    {unread && <Button className="inbox-read" size="icon-sm" variant="ghost" aria-label={t('notifications.markRead')} title={t('notifications.markRead')} disabled={disabled} onClick={onRead}><MailOpen aria-hidden="true" /></Button>}
+  </article>
+}
+
+function SystemNotice({ item, onRead }: RowProps) {
+  const { t } = useI18n()
+  return <>
+    <h2>{notificationTitleText(t, item)}</h2>
+    <div className="inbox-info">
+      <span>{item.actorDisplayName ?? t('notifications.systemActor')}</span>
+      {item.payload.stateReason && <span>{t('notifications.stateReason', { reason: item.payload.stateReason })}</span>}
+      {item.workId && item.issueNumber !== null ? <Link to="/works/$workId/issues/$number" params={{ workId: item.workId, number: String(item.issueNumber) }} onClick={onRead}>{t('notifications.viewIssue')}</Link>
+        : item.issueId && <span>{t('notifications.issueId', { id: item.issueId })}</span>}
+      {item.workId && <Link to="/works/$workId" params={{ workId: item.workId }} search={{ version: item.payload.versionId }} state={state => ({ ...state, yajiInbox: true })} onClick={onRead}>{item.workTitle || t('notifications.viewWork')}</Link>}
+    </div>
+  </>
+}
+
+function Preferences() {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
+  return <Dialog open={open} onOpenChange={setOpen}>
+    <DialogTrigger asChild><Button variant="secondary" size="sm" aria-label={t('notifications.preferences')} className="rounded-full px-3 sm:px-4"><SlidersHorizontal aria-hidden="true" />{t('notifications.settingsButton')}</Button></DialogTrigger>
+    <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl">
+      <DialogHeader>
+        <DialogTitle>{t('notifications.preferences')}</DialogTitle>
+        <DialogDescription>{t('notifications.preferenceDetail')}</DialogDescription>
+      </DialogHeader>
+      {open && <PreferenceForm close={() => setOpen(false)} />}
+    </DialogContent>
+  </Dialog>
+}
+
+function PreferenceForm({ close }: { close: () => void }) {
+  const { t } = useI18n()
+  const query = useApiQuery(['community-preferences'], signal => api.notificationPreferences(signal))
+  const action = useAction()
+  const muted = query.data
+  if (query.error) return <ErrorBlock error={query.error} onRetry={query.reload} />
+  if (!muted) return <LoadingBlock />
+  return <form onSubmit={async event => {
+    event.preventDefault()
+    if (await action.run(() => api.setNotificationPreferences(muted))) close()
+  }}>
+    {communityTypes.map(kind => <label key={kind} className="inbox-pref">
+      {t(`notifications.preference.${kind}`)}
+      <input type="checkbox" role="switch" checked={!muted.includes(kind)} disabled={action.pending}
+        onChange={event => query.setData(event.target.checked ? muted.filter(item => item !== kind) : [...muted, kind])} />
+    </label>)}
+    <ActionStatus error={action.error} />
+    <DialogFooter className="mt-5">
+      <Button variant="ghost" type="button" onClick={close}>{t('common.cancel')}</Button>
+      <Button type="submit" disabled={action.pending}>{t('common.save')}</Button>
+    </DialogFooter>
+  </form>
 }

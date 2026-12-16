@@ -5,12 +5,16 @@
 // loading jump. A snapshot keeps only the current tab's feed data in memory: it
 // is never written to localStorage, so private saved cards do not outlive the
 // page session. Filter changes use a different key and therefore refetch.
+import type { Recommendation } from './api-types.ts'
 import type { FeedItem } from './saved-feed.ts'
 
 export type FeedSnapshot = {
   items: FeedItem[]
+  recommendations?: Recommendation[]
   nextCursor: string | null
   scrollY: number
+  featuredVersion?: string
+  focusId?: string
   savedAt: number
 }
 
@@ -35,17 +39,28 @@ export function readFeedSnapshot(key: string, now = Date.now()): FeedSnapshot | 
 
 export function writeFeedSnapshot(
   key: string,
-  value: Pick<FeedSnapshot, 'items' | 'nextCursor' | 'scrollY'>,
+  value: Pick<FeedSnapshot, 'items' | 'recommendations' | 'nextCursor' | 'scrollY'>,
   now = Date.now(),
 ): void {
+  const { featuredVersion, focusId } = snapshots.get(key) ?? {}
   // Re-insert so the Map also works as a small LRU for filter states.
   snapshots.delete(key)
-  snapshots.set(key, { ...value, savedAt: now })
+  snapshots.set(key, { ...value, featuredVersion, focusId, savedAt: now })
   while (snapshots.size > maxSnapshots) {
     const oldest = snapshots.keys().next().value
     if (oldest === undefined) break
     snapshots.delete(oldest)
   }
+}
+
+export function rememberFeedFocus(key: string, focusId?: string) {
+  const snapshot = snapshots.get(key)
+  if (snapshot) snapshot.focusId = focusId
+}
+
+export function rememberFeature(key: string, version: string) {
+  const snapshot = snapshots.get(key)
+  if (snapshot) snapshot.featuredVersion = version
 }
 
 /** Keep the last reading position without rebuilding the whole snapshot. */
@@ -82,7 +97,7 @@ export function shouldWriteFeedSnapshot(args: {
     && args.responseVersion !== args.writtenVersion
 }
 
-/** Test helper; the application never needs to clear snapshots explicitly. */
+/** Drop private list snapshots at the end of a signed-in session. */
 export function clearFeedSnapshots(): void {
   snapshots.clear()
 }

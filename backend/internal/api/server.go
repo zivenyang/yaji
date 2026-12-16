@@ -135,6 +135,8 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/me/identities/ldap/bind", s.handleLDAPBind)
 
 	// 作品、版本、发现
+	m.HandleFunc("GET /api/gallery", s.handleGallery)
+	m.HandleFunc("PUT /api/works/{workId}/versions/{versionId}/pick", s.handleGalleryPick)
 	m.HandleFunc("GET /api/works", s.handleListWorks)
 	m.HandleFunc("POST /api/works", s.handleCreateWork)
 	m.HandleFunc("GET /api/works/{workId}", s.handleGetWork)
@@ -153,6 +155,9 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/works/{workId}/cover", s.handleGetCover)
 	m.HandleFunc("POST /api/works/{workId}/cover", s.handleUploadCover)
 	m.HandleFunc("PATCH /api/works/{workId}/cover", s.handleSetCover)
+	m.HandleFunc("GET /api/works/{workId}/versions/{versionId}/recipe", s.handleRecipe)
+	m.HandleFunc("GET /api/works/{workId}/versions/{versionId}/showcase", s.handleShowcase)
+	m.HandleFunc("GET /api/works/{workId}/versions/{versionId}/reuse", s.handleReuseOptions)
 	m.HandleFunc("GET /api/works/{workId}/versions", s.handleListVersions)
 	m.HandleFunc("POST /api/works/{workId}/versions", s.handleCreateVersion)
 	m.HandleFunc("POST /api/works/{workId}/versions/{versionId}/publish", s.handlePublishVersion)
@@ -175,12 +180,18 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/works/{workId}/versions/{versionId}/preview-ticket", s.handlePreviewTicket)
 	m.HandleFunc("POST /api/works/{workId}/git-import", s.handleGitImport)
 	m.HandleFunc("GET /api/me/works", s.handleMyWorks)
+	m.HandleFunc("GET /api/me/impact", s.handleCreatorImpact)
 	m.HandleFunc("GET /api/me/bookmarks", s.handleMyBookmarks)
 	m.HandleFunc("GET /api/me/following", s.handleMyFollowing)
 
 	// 用户空间与关注
 	m.HandleFunc("GET /api/users/{userId}", s.handleGetUser)
 	m.HandleFunc("GET /api/users/{userId}/works", s.handleListUserWorks)
+	m.HandleFunc("GET /api/users/{userId}/exhibition", s.handleGetExhibition)
+	m.HandleFunc("GET /api/users/{userId}/art/{slot}", s.handleCreatorArt)
+	m.HandleFunc("PATCH /api/me/exhibition", s.handleEditExhibition)
+	m.HandleFunc("GET /api/me/curations/{versionId}", s.handleCuration)
+	m.HandleFunc("PUT /api/me/curations/{versionId}", s.handleCuration)
 	m.HandleFunc("POST /api/users/{userId}/follow", s.handleFollowUser)
 	m.HandleFunc("DELETE /api/users/{userId}/follow", s.handleFollowUser)
 
@@ -223,6 +234,8 @@ func (s *Server) routes() {
 	// P2 通知（docs/api-contract.md §6.3）：只能读/标记自己的通知。
 	m.HandleFunc("GET /api/me/notifications", s.handleListNotifications)
 	m.HandleFunc("POST /api/me/notifications/read", s.handleMarkNotificationsRead)
+	m.HandleFunc("GET /api/me/notifications/preferences", s.handleNotificationPreferences)
+	m.HandleFunc("PUT /api/me/notifications/preferences", s.handleNotificationPreferences)
 	// P2 只读镜像健康摘要（docs/api-contract.md §4.1）：admin only，未配置 configured=false。
 	m.HandleFunc("GET /api/admin/mirror", s.handleAdminMirror)
 
