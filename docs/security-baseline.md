@@ -89,6 +89,7 @@
 - OAuth 2.1 PKCE；token 只存 SHA-256；`/oauth/revoke` 撤销 access/refresh；refresh 复用检测会撤销整个 family；撤销/过期/账号禁用后 Bearer 与 MCP 立即 401。
 - **MCP 只接受 Bearer**：MCP 传输层用 `auth.ResolveBearer`（`api.MCPAuthenticator`），Web Cookie 会话/角色不得用于 MCP；工具 scope 只来自 `oauth_tokens.scope`。admin 工具要求「token 含 `yaji:admin`」且「账号 role=admin」双条件。
 - **OAuth grant 交集**：授权页/同意只接受浏览器 Cookie 会话（Bearer 不能代表用户批准）；grant = 请求 scope ∩ 客户端注册 scope ∩ 会话可授予 scope（admin 还需管理员角色）；`/oauth/token` 与 refresh 再次与客户端注册 scope 取交集，防止历史授权/事后收窄越权。
+- **授权页同意/拒绝与 CSP**：授权页脚本以同源 `fetch` 提交（显式 `X-Yaji-Consent-Mode: navigate`），服务端返回 `200 {"redirect_url": ...}`，页面再用 `window.location.assign` 做顶层导航；未启用脚本时仍提交普通表单并得到 302（CLI/验收脚本语义不变）。原因：Chrome 对 `form-action 'self'` 的检查覆盖表单提交的 302 重定向目标，跨端口 loopback callback（`localhost:8000` 对 `localhost:18080`）会被整单拦截；本方案不放宽 CSP。测试：`internal/oauth/consent_test.go`、`internal/api/integration_oauth_consent_test.go`；真实浏览器回归 `scripts/oauth-consent-browser.mjs`（Chrome CDP，断言无 CSP violation 且 `form-action` 未放宽）。
 - **OAuth 入口限流**：动态注册、授权登录/同意、token 兑换按客户端 IP 限流（`YAJI_RATE_LIMIT_OAUTH_PER_MIN`，默认 60/min），超限 429 `rate_limited` + `Retry-After`；授权页 GET 不计入。
 - MCP `tools/call` 每次校验工具 scope（`yaji:read|social|feedback|publish|admin`）；scope 不足 `403 insufficient_scope`（JSON-RPC `-32003`）；admin 角色不满足 `403 forbidden`；工具错误不回显秘密。
 - **admin break-glass：不实现**。契约明确不提供 break-glass/impersonate/提权后门；未知管理路径 404、未认证管理接口 401、普通用户 403。测试：`internal/api/admin_boundary_test.go TestNoBreakGlassAdminRoutes`。
