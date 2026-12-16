@@ -49,7 +49,7 @@ const AccountIdentitiesDialog = lazy(() =>
 function Flower({ small = false }: { small?: boolean }) {
   return (
     <svg aria-hidden="true" className={small ? 'size-7' : 'size-9'} viewBox="0 0 120 120" fill="currentColor">
-      <use href={`/brand/mark-${small ? 'small' : 'compact'}.svg#artwork`} />
+      <use href="/brand/mark-small.svg#artwork" />
     </svg>
   )
 }
