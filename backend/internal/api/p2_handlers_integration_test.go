@@ -32,6 +32,7 @@ import (
 	"yaji/internal/ids"
 	"yaji/internal/model"
 	"yaji/internal/reports"
+	worktopics "yaji/internal/topics"
 )
 
 var (
@@ -904,5 +905,394 @@ func TestP2IntegrationAdminDecideReportPrivateWorkGate(t *testing.T) {
 	}
 	if after.Status != reports.StatusOpen || after.InternalReason != nil {
 		t.Fatalf("404 后举报不得被处置: %+v", after)
+	}
+}
+
+func TestP2IntegrationWorkTopicsReportAndModeration(t *testing.T) {
+	s := p2HTTPTestServer(t)
+	owner := p2SeedUser(t, s.Store, "话题作品作者", "member")
+	author := p2SeedUser(t, s.Store, "话题发起人", "member")
+	cardOwner := p2SeedUser(t, s.Store, "分享作品作者", "member")
+	admin := p2SeedUser(t, s.Store, "话题治理管理员", "admin")
+	workID := p2SeedWork(t, s.Store, owner.ID, "public", "public", true)
+	cardWorkID := p2SeedWork(t, s.Store, cardOwner.ID, "public", "public", true)
+	cardVersionID := ids.New("ver")
+	if _, err := s.Store.Exec(context.Background(), `insert into work_versions(id,work_id,semver,status,digest,created_at,published_at)
+		values($1,$2,'1.2.0','published','sha256:topic-card',now(),now())`, cardVersionID, cardWorkID); err != nil {
+		t.Fatalf("插入分享作品版本失败: %v", err)
+	}
+
+	createdRec := httptest.NewRecorder()
+	createdReq := p2ActorRequest(t, http.MethodPost, "/api/works/"+workID+"/topics", &author,
+		map[string]any{"body": "这个配色很舒服。", "workCard": map[string]string{"workId": cardWorkID, "versionId": cardVersionID}}, map[string]string{"workId": workID})
+	s.handleCreateTopic(createdRec, createdReq)
+	if createdRec.Code != http.StatusCreated {
+		t.Fatalf("创建话题应 201，得到 %d: %s", createdRec.Code, createdRec.Body.String())
+	}
+	var created topicMutationResponse
+	if err := json.Unmarshal(createdRec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if created.Topic.Body != "这个配色很舒服。" || created.Topic.IsCreator || created.Topic.WorkCard == nil ||
+		created.Topic.WorkCard.WorkID != cardWorkID || created.Topic.WorkCard.VersionID != cardVersionID ||
+		created.Topic.WorkCard.Semver != "1.2.0" || created.Topic.WorkCard.AuthorID != cardOwner.ID {
+		t.Fatalf("创建的话题投影错误: %+v", created.Topic)
+	}
+	var curationCount int
+	if err := s.Store.QueryRow(context.Background(), `select count(*) from creator_curations where curator_id=$1 and work_id=$2`, owner.ID, cardWorkID).Scan(&curationCount); err != nil {
+		t.Fatalf("检查附卡未自动推荐失败: %v", err)
+	}
+	if curationCount != 0 {
+		t.Fatal("单纯附上作品卡不得自动写入作品展推荐")
+	}
+
+	guestList := httptest.NewRecorder()
+	s.handleListTopics(guestList, p2ActorRequest(t, http.MethodGet, "/api/works/"+workID+"/topics", nil, nil, map[string]string{"workId": workID}))
+	var page worktopics.Page
+	if guestList.Code != http.StatusOK || json.Unmarshal(guestList.Body.Bytes(), &page) != nil || len(page.Items) != 1 {
+		t.Fatalf("公开访客应读到话题: status=%d body=%s", guestList.Code, guestList.Body.String())
+	}
+	if !strings.Contains(guestList.Header().Get("Cache-Control"), "public, max-age=30") {
+		t.Fatalf("公开话题列表缓存错误: %q", guestList.Header().Get("Cache-Control"))
+	}
+
+	replyRec := httptest.NewRecorder()
+	s.handleCreateTopicReply(replyRec, p2ActorRequest(t, http.MethodPost, "/api/topics/"+created.Topic.ID+"/replies", &owner,
+		map[string]any{"body": "谢谢喜欢，我会继续完善。", "workCard": map[string]string{"workId": cardWorkID, "versionId": cardVersionID}}, map[string]string{"topicId": created.Topic.ID}))
+	if replyRec.Code != http.StatusCreated {
+		t.Fatalf("作者回复应 201，得到 %d: %s", replyRec.Code, replyRec.Body.String())
+	}
+	var createdReply topicReplyMutationResponse
+	if err := json.Unmarshal(replyRec.Body.Bytes(), &createdReply); err != nil {
+		t.Fatal(err)
+	}
+	if !createdReply.Reply.IsCreator || createdReply.Reply.WorkCard == nil || createdReply.Reply.WorkCard.VersionID != cardVersionID {
+		t.Fatalf("作品作者标识丢失: %+v", createdReply.Reply)
+	}
+	if _, err := s.Store.Exec(context.Background(), `update works set visibility='private' where id=$1`, cardWorkID); err != nil {
+		t.Fatalf("隐藏被分享作品失败: %v", err)
+	}
+	detailAfterPrivate, err := s.topicService().Get(context.Background(), created.Topic.ID)
+	if err != nil {
+		t.Fatalf("话题作品卡失效后读取详情失败: %v", err)
+	}
+	if detailAfterPrivate.Topic.WorkCard != nil || len(detailAfterPrivate.Replies) != 1 || detailAfterPrivate.Replies[0].WorkCard != nil {
+		t.Fatalf("私有作品卡仍出现在公开对话中: %+v", detailAfterPrivate)
+	}
+	hostWork, err := s.getWork(context.Background(), workID)
+	if err != nil {
+		t.Fatalf("读取话题所属作品失败: %v", err)
+	}
+	replayReq := p2ActorRequest(t, http.MethodPost, "/api/works/"+workID+"/topics", &author, nil, map[string]string{"workId": workID})
+	replayBody := `{"topic":{"id":"` + created.Topic.ID + `","workCard":{"workId":"` + cardWorkID + `","versionId":"` + cardVersionID + `"}}}`
+	if err := s.replayTopicHTTPGuard(context.Background(), replayReq, hostWork, replayBody); err == nil {
+		t.Fatal("被分享作品转私后，不得幂等重放旧作品卡")
+	}
+	invalidCardRec := httptest.NewRecorder()
+	s.handleCreateTopic(invalidCardRec, p2ActorRequest(t, http.MethodPost, "/api/works/"+workID+"/topics", &author,
+		map[string]any{"body": "不应附上私有作品。", "workCard": map[string]string{"workId": cardWorkID, "versionId": cardVersionID}}, map[string]string{"workId": workID}))
+	if invalidCardRec.Code != http.StatusBadRequest {
+		t.Fatalf("附加私有版本应拒绝，得到 %d: %s", invalidCardRec.Code, invalidCardRec.Body.String())
+	}
+
+	reportRec := httptest.NewRecorder()
+	s.handleSubmitReport(reportRec, p2ActorRequest(t, http.MethodPost, "/api/works/"+workID+"/reports", &author, map[string]any{
+		"targetType": "topic_reply", "targetId": createdReply.Reply.ID, "category": "harassment", "detail": "请管理员检查这条话题回复。",
+	}, map[string]string{"workId": workID}))
+	if reportRec.Code != http.StatusCreated {
+		t.Fatalf("举报话题回复应 201，得到 %d: %s", reportRec.Code, reportRec.Body.String())
+	}
+	var submitted reportSubmitResponse
+	if err := json.Unmarshal(reportRec.Body.Bytes(), &submitted); err != nil {
+		t.Fatal(err)
+	}
+	if submitted.Report.TargetType != "topic_reply" || submitted.Report.TargetID == nil || *submitted.Report.TargetID != createdReply.Reply.ID || submitted.Report.TargetTopicID == nil || *submitted.Report.TargetTopicID != created.Topic.ID {
+		t.Fatalf("举报目标未保留: %+v", submitted.Report)
+	}
+
+	// workCard is optional for both topics and replies; the left-joined card
+	// projection must remain nullable-safe when no card is attached.
+	noCardTopicRec := httptest.NewRecorder()
+	s.handleCreateTopic(noCardTopicRec, p2ActorRequest(t, http.MethodPost, "/api/works/"+workID+"/topics", &author,
+		map[string]any{"body": "没有附作品卡的话题也应该正常发布。"}, map[string]string{"workId": workID}))
+	if noCardTopicRec.Code != http.StatusCreated {
+		t.Fatalf("创建无作品卡话题应 201，得到 %d: %s", noCardTopicRec.Code, noCardTopicRec.Body.String())
+	}
+	var noCardTopic topicMutationResponse
+	if err := json.Unmarshal(noCardTopicRec.Body.Bytes(), &noCardTopic); err != nil || noCardTopic.Topic.WorkCard != nil {
+		t.Fatalf("无作品卡话题响应错误: %+v err=%v", noCardTopic, err)
+	}
+	noCardReplyRec := httptest.NewRecorder()
+	s.handleCreateTopicReply(noCardReplyRec, p2ActorRequest(t, http.MethodPost, "/api/topics/"+noCardTopic.Topic.ID+"/replies", &owner,
+		map[string]any{"body": "没有附作品卡的回复也应该正常发布。"}, map[string]string{"topicId": noCardTopic.Topic.ID}))
+	if noCardReplyRec.Code != http.StatusCreated {
+		t.Fatalf("创建无作品卡回复应 201，得到 %d: %s", noCardReplyRec.Code, noCardReplyRec.Body.String())
+	}
+	var noCardReply topicReplyMutationResponse
+	if err := json.Unmarshal(noCardReplyRec.Body.Bytes(), &noCardReply); err != nil || noCardReply.Reply.WorkCard != nil {
+		t.Fatalf("无作品卡回复响应错误: %+v err=%v", noCardReply, err)
+	}
+
+	hideRec := httptest.NewRecorder()
+	s.handleAdminModerateTopic(hideRec, p2ActorRequest(t, http.MethodPost, "/api/admin/topics/"+created.Topic.ID+"/moderate", &admin, map[string]any{"action": "hide", "reason": "经核实违反社区规则"}, map[string]string{"topicId": created.Topic.ID}))
+	if hideRec.Code != http.StatusOK {
+		t.Fatalf("管理员隐藏话题应 200，得到 %d: %s", hideRec.Code, hideRec.Body.String())
+	}
+	guestDetail := httptest.NewRecorder()
+	s.handleGetTopic(guestDetail, p2ActorRequest(t, http.MethodGet, "/api/topics/"+created.Topic.ID, nil, nil, map[string]string{"topicId": created.Topic.ID}))
+	if guestDetail.Code != http.StatusNotFound || p2ErrorCode(t, guestDetail) != "topic_not_found" {
+		t.Fatalf("隐藏话题访客应 404: %d %s", guestDetail.Code, guestDetail.Body.String())
+	}
+	ownerDetail := httptest.NewRecorder()
+	s.handleGetTopic(ownerDetail, p2ActorRequest(t, http.MethodGet, "/api/topics/"+created.Topic.ID, &owner, nil, map[string]string{"topicId": created.Topic.ID}))
+	var detail worktopics.Detail
+	if ownerDetail.Code != http.StatusOK || json.Unmarshal(ownerDetail.Body.Bytes(), &detail) != nil || !detail.Topic.Hidden || len(detail.Replies) != 1 {
+		t.Fatalf("作者应保留隐藏内容治理可见性: %d %s", ownerDetail.Code, ownerDetail.Body.String())
+	}
+
+	deleteRec := httptest.NewRecorder()
+	s.handleAdminDeleteTopicReply(deleteRec, p2ActorRequest(t, http.MethodDelete, "/api/admin/topics/"+created.Topic.ID+"/replies/"+createdReply.Reply.ID, &admin, map[string]any{"reason": "确认该回复违规"}, map[string]string{"topicId": created.Topic.ID, "replyId": createdReply.Reply.ID}))
+	if deleteRec.Code != http.StatusOK {
+		t.Fatalf("管理员删除违规回复应 200，得到 %d: %s", deleteRec.Code, deleteRec.Body.String())
+	}
+}
+
+func TestP2IntegrationTopicCardVisibilityMatrix(t *testing.T) {
+	s := p2HTTPTestServer(t)
+	host := p2SeedUser(t, s.Store, "话题卡可见性作者", "member")
+	writer := p2SeedUser(t, s.Store, "话题卡可见性参与者", "member")
+	cardOwner := p2SeedUser(t, s.Store, "固定版本卡作者", "member")
+	hostWork := p2SeedWork(t, s.Store, host.ID, "public", "public", true)
+	cardWork := p2SeedWork(t, s.Store, cardOwner.ID, "public", "public", true)
+	cardVersion := ids.New("ver")
+	if _, err := s.Store.Exec(context.Background(), `insert into work_versions(id,work_id,semver,status,digest,created_at,published_at,license_source,scan_state,scan_findings,legal_detection)
+		values($1,$2,'1.0.0','published','sha256:topic-card-matrix',now(),now(),'user','passed','[]','{}')`, cardVersion, cardWork); err != nil {
+		t.Fatalf("插入基准作品卡版本失败: %v", err)
+	}
+	card := map[string]string{"workId": cardWork, "versionId": cardVersion}
+
+	topicRec := httptest.NewRecorder()
+	s.handleCreateTopic(topicRec, p2ActorRequest(t, http.MethodPost, "/api/works/"+hostWork+"/topics", &writer,
+		map[string]any{"body": "固定版本可见性矩阵。", "workCard": card}, map[string]string{"workId": hostWork}))
+	if topicRec.Code != http.StatusCreated {
+		t.Fatalf("创建带卡话题失败: %d %s", topicRec.Code, topicRec.Body.String())
+	}
+	var topicResp topicMutationResponse
+	if err := json.Unmarshal(topicRec.Body.Bytes(), &topicResp); err != nil {
+		t.Fatal(err)
+	}
+	topicID := topicResp.Topic.ID
+
+	replyRec := httptest.NewRecorder()
+	s.handleCreateTopicReply(replyRec, p2ActorRequest(t, http.MethodPost, "/api/topics/"+topicID+"/replies", &host,
+		map[string]any{"body": "回复也附上同一固定版。", "workCard": card}, map[string]string{"topicId": topicID}))
+	if replyRec.Code != http.StatusCreated {
+		t.Fatalf("创建带卡回复失败: %d %s", replyRec.Code, replyRec.Body.String())
+	}
+
+	hostWorkModel, err := s.getWork(context.Background(), hostWork)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replayReq := p2ActorRequest(t, http.MethodPost, "/api/works/"+hostWork+"/topics", &writer, nil, map[string]string{"workId": hostWork})
+	replayBody, err := json.Marshal(map[string]any{"topic": map[string]any{"id": topicID, "workCard": card}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mutateTo := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := s.Store.Exec(context.Background(), sql, args...); err != nil {
+			t.Fatalf("切换固定版本公开状态失败: %v", err)
+		}
+	}
+	assertHidden := func(label string) {
+		t.Helper()
+		page, err := s.topicService().List(context.Background(), worktopics.ListFilter{WorkID: hostWork, Limit: 100})
+		if err != nil || len(page.Items) == 0 {
+			t.Fatalf("%s: 公开话题列表读取失败: page=%+v err=%v", label, page, err)
+		}
+		var listed worktopics.Topic
+		for _, item := range page.Items {
+			if item.ID == topicID {
+				listed = item
+				break
+			}
+		}
+		if listed.ID == "" || listed.WorkCard != nil {
+			t.Fatalf("%s: 列表仍暴露失效固定版卡: %+v", label, listed)
+		}
+		detail, err := s.topicService().Get(context.Background(), topicID)
+		if err != nil || detail.Topic.WorkCard != nil || len(detail.Replies) != 1 || detail.Replies[0].WorkCard != nil {
+			t.Fatalf("%s: 话题/回复详情仍暴露失效固定版卡: detail=%+v err=%v", label, detail, err)
+		}
+		if err := s.replayTopicHTTPGuard(context.Background(), replayReq, hostWorkModel, string(replayBody)); err == nil {
+			t.Fatalf("%s: 幂等重放仍允许返回失效固定版卡", label)
+		}
+		newRec := httptest.NewRecorder()
+		s.handleCreateTopic(newRec, p2ActorRequest(t, http.MethodPost, "/api/works/"+hostWork+"/topics", &writer,
+			map[string]any{"body": "失效版本不应新附加。", "workCard": card}, map[string]string{"workId": hostWork}))
+		if newRec.Code != http.StatusBadRequest {
+			t.Fatalf("%s: 失效固定版仍可新附加，status=%d body=%s", label, newRec.Code, newRec.Body.String())
+		}
+	}
+	reset := func() {
+		t.Helper()
+		mutateTo(`update works set visibility='public',moderation_state='clear',taken_down_at=null,takedown_action_id=null,archived_at=null where id=$1`, cardWork)
+		mutateTo(`update work_versions set status='published',scan_state='passed',scan_findings='[]'::jsonb where id=$1`, cardVersion)
+	}
+
+	cases := []struct {
+		name string
+		sql  string
+		args []any
+	}{
+		{"转私", `update works set visibility='private' where id=$1`, []any{cardWork}},
+		{"作品下架", `update works set moderation_state='taken_down',taken_down_at=now() where id=$1`, []any{cardWork}},
+		{"版本隔离", `update work_versions set status='quarantined' where id=$1`, []any{cardVersion}},
+		{"扫描状态阻断", `update work_versions set scan_state='blocked' where id=$1`, []any{cardVersion}},
+		{"扫描明细阻断", `update work_versions set scan_findings='[{"severity":"block"}]'::jsonb where id=$1`, []any{cardVersion}},
+		{"版本撤回", `update work_versions set status='withdrawn' where id=$1`, []any{cardVersion}},
+	}
+	for i, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			mutateTo(tc.sql, tc.args...)
+			assertHidden(tc.name)
+			if i < len(cases)-1 {
+				reset()
+			}
+		})
+	}
+
+	// Legal facts are immutable after publication, so legal/confirmation blocks
+	// must be rejected at attachment time rather than simulated as later edits.
+	legalCases := []struct {
+		name       string
+		licenseSrc string
+		legal      string
+	}{
+		{"法务冲突", "detected", `{"license":{"source":"detected","confidence":"high","conflict":true}}`},
+		{"低置信待确认", "detected", `{"license":{"source":"detected","confidence":"low"},"needsConfirmation":true}`},
+	}
+	for i, tc := range legalCases {
+		version := ids.New("ver")
+		if _, err := s.Store.Exec(context.Background(), `insert into work_versions(id,work_id,semver,status,digest,created_at,published_at,license_source,scan_state,scan_findings,legal_detection)
+			values($1,$2,$3,'published',$4,now(),now(),$5,'passed','[]',$6::jsonb)`, version, cardWork,
+			fmt.Sprintf("1.%d.0", i+1), fmt.Sprintf("sha256:topic-legal-%d", i), tc.licenseSrc, tc.legal); err != nil {
+			t.Fatalf("插入%s版本失败: %v", tc.name, err)
+		}
+		if _, err := s.topicService().ValidateCard(context.Background(), &worktopics.CardInput{WorkID: cardWork, VersionID: version}); err == nil {
+			t.Fatalf("%s版本不应能新附加", tc.name)
+		}
+		newRec := httptest.NewRecorder()
+		s.handleCreateTopic(newRec, p2ActorRequest(t, http.MethodPost, "/api/works/"+hostWork+"/topics", &writer,
+			map[string]any{"body": "法务/扫描阻断版本不应能新附加。", "workCard": map[string]string{"workId": cardWork, "versionId": version}},
+			map[string]string{"workId": hostWork}))
+		if newRec.Code != http.StatusBadRequest {
+			t.Fatalf("%s版本应由 HTTP 创建入口拒绝，status=%d body=%s", tc.name, newRec.Code, newRec.Body.String())
+		}
+	}
+}
+
+func TestP2IntegrationTopicCardHasNoSocialSideEffectsAndCurationDedupe(t *testing.T) {
+	s := p2HTTPTestServer(t)
+	curator := p2SeedUser(t, s.Store, "话题原作品作者", "member")
+	cardAuthor := p2SeedUser(t, s.Store, "分享作品作者", "member")
+	topicWork := p2SeedWork(t, s.Store, curator.ID, "public", "public", true)
+	sourceVersion := ids.New("ver")
+	if _, err := s.Store.Exec(context.Background(), `insert into work_versions(id,work_id,semver,status,digest,created_at,published_at,relations,license_source,scan_state,scan_findings,legal_detection)
+		values($1,$2,'1.0.0','published','sha256:topic-credit-source',now(),now(),'[]','user','passed','[]','{}')`, sourceVersion, topicWork); err != nil {
+		t.Fatalf("插入 credit 来源版本失败: %v", err)
+	}
+	plainCardWork := p2SeedWork(t, s.Store, cardAuthor.ID, "public", "public", true)
+	plainVersion := ids.New("ver")
+	if _, err := s.Store.Exec(context.Background(), `insert into work_versions(id,work_id,semver,status,digest,created_at,published_at,relations,license_source,scan_state,scan_findings,legal_detection)
+		values($1,$2,'1.0.0','published','sha256:topic-card-no-credit',now(),now(),'[]','user','passed','[]','{}')`, plainVersion, plainCardWork); err != nil {
+		t.Fatalf("插入无 credit 分享版本失败: %v", err)
+	}
+	plainCard := map[string]string{"workId": plainCardWork, "versionId": plainVersion}
+
+	beforeRelations := ""
+	if err := s.Store.QueryRow(context.Background(), `select relations::text from work_versions where id=$1`, plainVersion).Scan(&beforeRelations); err != nil {
+		t.Fatal(err)
+	}
+	create := httptest.NewRecorder()
+	s.handleCreateTopic(create, p2ActorRequest(t, http.MethodPost, "/api/works/"+topicWork+"/topics", &curator,
+		map[string]any{"body": "分享固定版本，不隐式建立创作关系。", "workCard": plainCard}, map[string]string{"workId": topicWork}))
+	if create.Code != http.StatusCreated {
+		t.Fatalf("创建分享话题失败: %d %s", create.Code, create.Body.String())
+	}
+	var created topicMutationResponse
+	if err := json.Unmarshal(create.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	reply := httptest.NewRecorder()
+	s.handleCreateTopicReply(reply, p2ActorRequest(t, http.MethodPost, "/api/topics/"+created.Topic.ID+"/replies", &cardAuthor,
+		map[string]any{"body": "回复附同一作品卡。", "workCard": plainCard}, map[string]string{"topicId": created.Topic.ID}))
+	if reply.Code != http.StatusCreated {
+		t.Fatalf("创建分享回复失败: %d %s", reply.Code, reply.Body.String())
+	}
+	afterRelations := ""
+	if err := s.Store.QueryRow(context.Background(), `select relations::text from work_versions where id=$1`, plainVersion).Scan(&afterRelations); err != nil {
+		t.Fatal(err)
+	}
+	if beforeRelations != afterRelations || afterRelations != "[]" {
+		t.Fatalf("附卡不得改写版本创作关系: before=%q after=%q", beforeRelations, afterRelations)
+	}
+	var curations, sideEffects int
+	if err := s.Store.QueryRow(context.Background(), `select count(*) from creator_curations where curator_id=$1 and work_id=$2`, curator.ID, plainCardWork).Scan(&curations); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Store.QueryRow(context.Background(), `select count(*) from notification_outbox where work_id=$1 and type in ('creator_featured','first_reuse','new_reuse','related_release')`, plainCardWork).Scan(&sideEffects); err != nil {
+		t.Fatal(err)
+	}
+	if curations != 0 || sideEffects != 0 {
+		t.Fatalf("单纯附卡不得自动推荐或发社区提醒: curations=%d outbox=%d", curations, sideEffects)
+	}
+	noCreditCuration := httptest.NewRecorder()
+	s.handleCuration(noCreditCuration, p2ActorRequest(t, http.MethodPut, "/api/me/curations/"+plainVersion, &curator,
+		map[string]any{"enabled": true, "sourceVersionId": sourceVersion, "note": "没有真实 credit 不应推荐"},
+		map[string]string{"versionId": plainVersion}))
+	if noCreditCuration.Code != http.StatusBadRequest {
+		t.Fatalf("无真实 credit 不应进入推荐: %d %s", noCreditCuration.Code, noCreditCuration.Body.String())
+	}
+
+	// A separate, explicitly credited result can be featured by the source-work
+	// curator; repeat/edit/remove/re-enable still yields one creator_featured.
+	realCreditWork := p2SeedWork(t, s.Store, cardAuthor.ID, "public", "public", true)
+	resultVersion := ids.New("ver")
+	if _, err := s.Store.Exec(context.Background(), `insert into work_versions(id,work_id,semver,status,digest,created_at,published_at,relations,license_source,scan_state,scan_findings,legal_detection)
+		values($1,$2,'1.0.0','published','sha256:topic-credit-result',now(),now(),$3::jsonb,'user','passed','[]','{}')`, resultVersion, realCreditWork,
+		fmt.Sprintf(`[{"kind":"inspired_by","versionId":%q}]`, sourceVersion)); err != nil {
+		t.Fatalf("插入真实 credit 分享版本失败: %v", err)
+	}
+
+	curate := func(enabled bool, note string) *httptest.ResponseRecorder {
+		t.Helper()
+		body := map[string]any{"enabled": enabled, "note": note}
+		if enabled {
+			body["sourceVersionId"] = sourceVersion
+		}
+		rec := httptest.NewRecorder()
+		s.handleCuration(rec, p2ActorRequest(t, http.MethodPut, "/api/me/curations/"+resultVersion, &curator, body, map[string]string{"versionId": resultVersion}))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("作品展推荐 enabled=%v 失败: %d %s", enabled, rec.Code, rec.Body.String())
+		}
+		return rec
+	}
+	curate(true, "从话题分享中的固定版本主动推荐")
+	curate(true, "编辑推荐语")
+	curate(false, "")
+	curate(true, "再次推荐")
+
+	var curationCount, featuredCount int
+	if err := s.Store.QueryRow(context.Background(), `select count(*) from creator_curations where curator_id=$1 and work_id=$2 and version_id=$3 and source_version_id=$4`, curator.ID, realCreditWork, resultVersion, sourceVersion).Scan(&curationCount); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Store.QueryRow(context.Background(), `select count(*) from notification_outbox where user_id=$1 and work_id=$2 and type='creator_featured' and payload->>'versionId'=$3 and payload->>'sourceVersionId'=$4`, cardAuthor.ID, realCreditWork, resultVersion, sourceVersion).Scan(&featuredCount); err != nil {
+		t.Fatal(err)
+	}
+	if curationCount != 1 || featuredCount != 1 {
+		t.Fatalf("推荐应固定结果/来源版本且提醒去重: curations=%d creator_featured=%d", curationCount, featuredCount)
 	}
 }

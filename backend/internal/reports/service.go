@@ -12,6 +12,13 @@ import (
 )
 
 // Service 是举报服务层：负责 DB 持久化/状态机/处置留痕，不做 HTTP 与可见性授权。
+func nullableTarget(id string) *string {
+	if id == "" {
+		return nil
+	}
+	return &id
+}
+
 type Service struct {
 	Store *db.Store
 }
@@ -22,6 +29,9 @@ func New(store *db.Store) *Service { return &Service{Store: store} }
 // Report 是 reports 行 + 管理员/提交者表示所需投影（内部理由只进管理员表示）。
 type Report struct {
 	ID             string     `db:"id"`
+	TargetType     string     `db:"target_type"`
+	TargetID       *string    `db:"target_id"`
+	TargetTopicID  *string    `db:"target_topic_id"`
 	WorkID         string     `db:"work_id"`
 	VersionID      *string    `db:"version_id"`
 	ReporterID     string     `db:"reporter_id"`
@@ -48,6 +58,8 @@ type Report struct {
 // SubmitInput 是提交举报入参。
 type SubmitInput struct {
 	WorkID     string
+	TargetType string
+	TargetID   string
 	ReporterID string
 	Category   string
 	Detail     string
@@ -66,8 +78,17 @@ func (s *Service) Submit(ctx context.Context, in SubmitInput) (*Report, error) {
 			return nil, err
 		}
 	}
+	if in.TargetType == "" {
+		in.TargetType = "work"
+	}
+	if in.TargetType != "work" && in.TargetType != "topic" && in.TargetType != "topic_reply" {
+		return nil, ErrInvalid("举报目标类型无效")
+	}
+	if (in.TargetType == "work") != (in.TargetID == "") {
+		return nil, ErrInvalid("举报目标 ID 无效")
+	}
 	report := &Report{
-		ID: ids.New("rpt"), WorkID: in.WorkID, ReporterID: in.ReporterID,
+		ID: ids.New("rpt"), WorkID: in.WorkID, TargetType: in.TargetType, TargetID: nullableTarget(in.TargetID), ReporterID: in.ReporterID,
 		Category: in.Category, Detail: detail, Status: StatusOpen,
 		CreatedAt: in.Now, UpdatedAt: in.Now,
 	}
@@ -75,11 +96,37 @@ func (s *Service) Submit(ctx context.Context, in SubmitInput) (*Report, error) {
 		v := in.VersionID
 		report.VersionID = &v
 	}
-	if _, err := s.Store.Exec(ctx, `insert into reports(
-			id,work_id,version_id,reporter_id,category,detail,status,created_at,updated_at)
-		values($1,$2,$3,$4,$5,$6,'open',$7,$7)`,
-		report.ID, report.WorkID, report.VersionID, report.ReporterID,
-		report.Category, report.Detail, report.CreatedAt); err != nil {
+	insert := func(tx context.Context) error {
+		if in.TargetType == "topic" || in.TargetType == "topic_reply" {
+			var visibility, moderationState, issuesVisibility string
+			var issuesEnabled bool
+			if err := s.Store.QueryRow(tx, `select visibility,moderation_state,issues_enabled,issues_visibility from works where id=$1 for share`, in.WorkID).Scan(&visibility, &moderationState, &issuesEnabled, &issuesVisibility); err != nil || visibility != "public" || moderationState == "taken_down" || !issuesEnabled || issuesVisibility != "public" {
+				return ErrReportNotFound()
+			}
+		}
+		if in.TargetType == "topic" {
+			var targetWorkID string
+			if err := s.Store.QueryRow(tx, `select work_id from work_topics where id=$1 and hidden_at is null for share`, in.TargetID).Scan(&targetWorkID); err != nil || targetWorkID != in.WorkID {
+				return ErrReportNotOpen("举报目标不可用")
+			}
+		} else if in.TargetType == "topic_reply" {
+			var targetWorkID string
+			if err := s.Store.QueryRow(tx, `select t.work_id from work_topic_replies r join work_topics t on t.id=r.topic_id where r.id=$1 and r.deleted_at is null and t.hidden_at is null for share of t,r`, in.TargetID).Scan(&targetWorkID); err != nil || targetWorkID != in.WorkID {
+				return ErrReportNotOpen("举报目标不可用")
+			}
+		}
+		_, err := s.Store.Exec(tx, `insert into reports(
+			id,work_id,target_type,target_id,version_id,reporter_id,category,detail,status,created_at,updated_at)
+		values($1,$2,$3,$4,$5,$6,$7,$8,'open',$9,$9)`,
+			report.ID, report.WorkID, report.TargetType, report.TargetID, report.VersionID, report.ReporterID,
+			report.Category, report.Detail, report.CreatedAt)
+		return err
+	}
+	if in.TargetType == "work" {
+		if err := insert(ctx); err != nil {
+			return nil, fmt.Errorf("提交举报失败: %w", err)
+		}
+	} else if err := s.Store.InTransaction(ctx, insert); err != nil {
 		return nil, fmt.Errorf("提交举报失败: %w", err)
 	}
 	return s.GetByID(ctx, report.ID)
@@ -100,7 +147,10 @@ func (s *Service) load(ctx context.Context, cond string, args ...any) (*Report, 
 			hu.display_name as handled_by_display_name,
 			w.title as work_title, w.owner_id as work_owner_id,
 			w.visibility as work_visibility, w.moderation_state as work_moderation_state,
-			w.archived_at as work_archived_at
+			w.archived_at as work_archived_at,
+		case when r.target_type='topic' then r.target_id
+		     when r.target_type='topic_reply' then (select topic_id from work_topic_replies where id=r.target_id)
+		     else null end as target_topic_id
 		from reports r
 		join users ru on ru.id=r.reporter_id
 		left join users hu on hu.id=r.handled_by
@@ -173,7 +223,10 @@ func (s *Service) List(ctx context.Context, f ListFilter) (*Page, error) {
 			hu.display_name as handled_by_display_name,
 			w.title as work_title, w.owner_id as work_owner_id,
 			w.visibility as work_visibility, w.moderation_state as work_moderation_state,
-			w.archived_at as work_archived_at
+			w.archived_at as work_archived_at,
+		case when r.target_type='topic' then r.target_id
+		     when r.target_type='topic_reply' then (select topic_id from work_topic_replies where id=r.target_id)
+		     else null end as target_topic_id
 		from reports r
 		join users ru on ru.id=r.reporter_id
 		left join users hu on hu.id=r.handled_by

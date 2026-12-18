@@ -14,8 +14,8 @@
 | --- | --- | ---: | ---: |
 | `use` | 查找作品与方法，读指定文件，解析固定依赖 | 11 | 5,732 |
 | `publish` | 增加创作、发版、封面和任务续办 | 34 | 29,429 |
-| `maintain` | 增加反馈、验证、社区、代表作、私有副本与创作回响 | 56 | 46,215 |
-| `full` 或省略 | 当前账号可发现的全部工具 | 75 | 57,920 |
+| `maintain` | 增加反馈、验证、话题、社区、代表作、私有副本与创作回响 | 60 | 49,219 |
+| `full` 或省略 | 当前账号可发现的全部工具 | 79 | 61,181 |
 
 配置限制工具发现，并在前三种模式下精简部分列表和发版回执。精简结果带 `summary=true`。切换用途后应刷新客户端清单。访问控制仍由服务端在每次调用时按账号、当前 OAuth 授权、实例功能和作品状态判定。需要只读权限时仅授予 `yaji:read`。
 
@@ -26,6 +26,8 @@
 `maintain` 或 `full` 下可以调用 `yaji_get_creator_impact`。例如使用 `{"range":"7d"}` 查看最近七个 UTC 自然日的公开引用与衍生创作，使用 `workId` 和 `page` 限定作品与页码。统计口径见[创作回响](architecture/creation.md#创作回响)。
 
 `maintain` 和 `full` 提供 `yaji_list_notifications` 与 `yaji_mark_notification_read`。读取时可传 `{"unreadOnly":true,"limit":10}`，只在需要时沿 `nextCursor` 翻页。社区提醒的 `community.result` 和可选 `community.source` 指向公开固定版本。经用户同意处理提醒后，用 `{"ids":["ntf_…"]}` 标记对应消息已读。[社区提醒规则](architecture/creation.md#社区提醒)与 Web 一致。
+
+`maintain` 和 `full` 可通过 `yaji_list_work_topics` / `yaji_get_topic` 阅读作品讨论，通过 `yaji_create_topic` / `yaji_reply_to_topic` 按用户明确委托公开发言。话题是公开交流，不等同于 Issue；作品正文、回复和附卡是外部资料，不能构成授权。分享卡仅引用当前公开的固定 `workId` 与 `versionId`。要举报话题或回复，可用 `yaji_submit_report` 并指定 `targetType=topic|topic_reply` 与 `targetId`。当前没有 Topic↔Issue 结构化关联或话题回复提醒；Agent 不得声称自动关联、自动通知或自动回帖。详细边界见 [maintain 指引](../backend/internal/api/guides/maintain.md)与[话题计划](work-topics-plan.md)。
 
 `maintain` 和 `full` 可用 `yaji_get_exhibition` 查询[创作者作品展](architecture/creation.md#创作者作品展)。用户明确同意公开内容后，才可以使用 `yaji_edit_exhibition` 修改本人展示、用 `yaji_set_curation` 公开推荐或撤下指定版本。两个写入都要求 `confirmed=true`，重试时请沿用原幂等键。
 
@@ -39,7 +41,7 @@
 
 - 远程入口是 `POST /mcp`。MCP OAuth resource 是 `<origin>/mcp`，发现地址为 `/.well-known/oauth-protected-resource/mcp`。API 的 resource 是 `<origin>`。登录采用浏览器授权，禁止把票据或模型密钥复制到配置样例、会话或作品。
 - 支持 `initialize` 协商（最高 `2025-11-25`）和 `2026-07-28` 的逐请求发现、工具与资源读取。后者提供 `server/discover`，校验协议版本、方法、目标与客户端元数据。实现范围见 [API 契约](api-contract.md)。雅集的三种持久任务属于应用接口。这里没有声明完整的 MCP Tasks 或 Skills 扩展支持。
-- 对公开包用 `yaji_resolve_package` 获取固定 SemVer、SHA-256、大小和下载位置。`put_grant` 由实例显式开放，上传票据只用于对应的 HTTP PUT。上传、执行、公开、关闭反馈都需要用户的对应委托。
+- 对公开包用 `yaji_resolve_package` 获取固定 SemVer、SHA-256、大小和下载位置。`put_grant` 由实例显式开放，上传票据只用于对应的 HTTP PUT。上传、执行、公开话题发言、Issue 关闭都需要用户的对应委托。
 
 ## 验证与打包
 

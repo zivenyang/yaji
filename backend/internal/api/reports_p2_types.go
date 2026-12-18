@@ -10,9 +10,11 @@ import (
 
 // submitReportRequest 是 POST /api/works/{workId}/reports 的请求体。
 type submitReportRequest struct {
-	Category  string `json:"category"`
-	Detail    string `json:"detail"`
-	VersionID string `json:"versionId"`
+	TargetType string `json:"targetType"`
+	TargetID   string `json:"targetId"`
+	Category   string `json:"category"`
+	Detail     string `json:"detail"`
+	VersionID  string `json:"versionId"`
 }
 
 // reportWorkRef 是举报目标作品定位（只含公开标题）。
@@ -23,16 +25,19 @@ type reportWorkRef struct {
 
 // reportView 是提交者表示：不含 reporter/internalReason/handledBy。
 type reportView struct {
-	ID         string        `json:"id"`
-	Work       reportWorkRef `json:"work"`
-	VersionID  *string       `json:"versionId"`
-	Category   string        `json:"category"`
-	Detail     string        `json:"detail"`
-	Status     string        `json:"status"`
-	Resolution *string       `json:"resolution"`
-	CreatedAt  time.Time     `json:"createdAt"`
-	UpdatedAt  time.Time     `json:"updatedAt"`
-	HandledAt  *time.Time    `json:"handledAt"`
+	ID            string        `json:"id"`
+	TargetType    string        `json:"targetType"`
+	TargetID      *string       `json:"targetId"`
+	TargetTopicID *string       `json:"targetTopicId"`
+	Work          reportWorkRef `json:"work"`
+	VersionID     *string       `json:"versionId"`
+	Category      string        `json:"category"`
+	Detail        string        `json:"detail"`
+	Status        string        `json:"status"`
+	Resolution    *string       `json:"resolution"`
+	CreatedAt     time.Time     `json:"createdAt"`
+	UpdatedAt     time.Time     `json:"updatedAt"`
+	HandledAt     *time.Time    `json:"handledAt"`
 }
 
 // adminReportView 是管理员表示：额外含举报人、内部理由与处置人。

@@ -106,3 +106,7 @@ ready/法务未确认冲突/scan blocked；viewer 匿名/登录非 owner/owner/a
 - 旧路由/字段/quality 工作流/by-id/旧契约引用 grep=0（除 `docs/legacy/` 与迁移工具说明）。
 - `make verify`、`make verify-architecture`、`make test-integration`、`make smoke`、`make docker-smoke`、strict e2e、负控全部在新 SHA 上通过；reviewer 独立复评签署。
 - 迁移：新库 0001→0012 通过；0007 存量经离线 legacy CLI 升级（一次性，非兼容运行时）；备份/恢复/回滚文档更新。
+
+## 作品话题策略（0033）
+
+`EvaluateTopic` 是话题列表、详情、发布、回复、定向举报与管理员治理的唯一授权入口。作品的公开状态、`issues_enabled`、`issues_visibility`、归档/下架状态与话题隐藏事实一并判定。匿名公开读取可短缓存，任何身份裁剪、写操作、治理或拒绝响应均为 `private,no-store`。HTTP handler 不自行判定作品状态或缓存范围。隐藏话题仅作者/管理员可治理读取；公开读者得到 404。

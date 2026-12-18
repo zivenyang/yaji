@@ -1,6 +1,6 @@
 # 雅集 API 契约（P4 GA 冻结基线，current-only）
 
-**当前工具契约 v11** · 详见[版本声明、样例与关系](architecture/creation.md)。创建版本和 Git 导入统一传 `creation`，移除旧 `taskSpec` 和顶层 `dependencies`。WorkCard 增加 `showcase`、`hasCapability`，版本详情增加 `showcase`、`capability`。`yaji:read` 新增 `yaji_search_capabilities`、`yaji_get_capability`、`yaji_resolve_dependencies`、`yaji_get_creation_recipe`。`yaji:publish` 新增 `yaji_set_work_cover`。MCP 请求体最多 8 MiB，内联文件解码后总计最多 4 MiB。
+**当前工具契约 v12** · 详见[版本声明、样例与关系](architecture/creation.md)。创建版本和 Git 导入统一传 `creation`，移除旧 `taskSpec` 和顶层 `dependencies`。WorkCard 增加 `showcase`、`hasCapability`，版本详情增加 `showcase`、`capability`。`yaji:read` 新增 `yaji_search_capabilities`、`yaji_get_capability`、`yaji_resolve_dependencies`、`yaji_get_creation_recipe`。`yaji:publish` 新增 `yaji_set_work_cover`；v12 增加作品话题读写 MCP 工具与话题/回复定向举报参数。MCP 请求体最多 8 MiB，内联文件解码后总计最多 4 MiB。
 
 **状态：** P4 GA 收口冻结稿（2026-12-02）；P1/P2/P3 契约继续有效。GA 后破坏性变更必须升协议版本 + 迁移 + 独立评审，见 [compatibility-policy.md](compatibility-policy.md)。**不兼容 pre-P1/pre-P2**：旧字段、旧路由、quality 工作流、by-id 下载、旧审批语义、P1 `feedback` 举报兜底均已删除；发送未知字段按严格 JSON `400 unknown_field`。历史契约见 [legacy/api-contract-first-slice.md](legacy/api-contract-first-slice.md)（无效，仅追溯）。
 **实现事实源：** `backend/internal/api/server.go`、`backend/internal/registry`、`backend/internal/issues`、`backend/internal/reports`、`backend/internal/notifications`、`backend/internal/mcp`、`backend/internal/preview`、`backend/cmd/yaji-mirror`；冲突时以代码+本契约为准，任何新路由必须同步本文件与静态守卫。
@@ -216,18 +216,37 @@
 
 **IssueView：** `id,workId,number,title,body,author{id,displayName},state,stateReason,visibility,locked,versionContextId,fixedVersionId,labels[{id,name,color,description}],assignees[{id,displayName}],commentCount,hidden,createdAt,updatedAt,editedAt,closedAt,closedBy,capabilities{canEdit,canComment,canClose,canReopen,canLock,canManage,canDelete,canSetVisibility}`；详情附加 `comments[]`、`timeline[]`。分页游标只编码实际返回可见的最后一条 Issue；若整页都被 effective 可见性过滤，则不返回 `nextCursor`（fail closed，不泄漏内部/隐藏 Issue 的存在性与时间）。规则：标题 2–120、正文≤8000、评论≤4000（rune）；close 必须 `stateReason`；软删除公开面 404；限流 10 issues/50 comments 每人每作品 24h；归档写 `409 work_archived`；下架公开面 410/404。
 
-### 6.2 举报（私密治理通道，永不公开）
+### 6.2 作品话题（公开交流，独立于维护 Issue）
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/api/works/{workId}/reports` | 登录（feedback scope）；`{category,detail,versionId?}`；201 `{report}`；private 404（P2 无 break-glass）；归档允许，下架 410/404 |
+| GET | `/api/works/{workId}/topics` | `limit,cursor`（默认 20，最大 100）→ `{items,nextCursor}`；只按可见话题计算活动时间游标；匿名公开面为 `public,max-age=30`，登录/作者/管理员为 `private,no-store` |
+| POST | `/api/works/{workId}/topics` | 登录（`yaji:feedback`）；`{body,workCard?:{workId,versionId}}`；正文 1–4000 Unicode 字符；作品卡可省略；201 `{topic,operationId?}` |
+| GET | `/api/topics/{topicId}` | `{topic,replies}`；公开访客可读；回复正序；隐藏话题对公开读者 404 |
+| POST | `/api/topics/{topicId}/replies` | 登录（`yaji:feedback`）；`{body,workCard?:{workId,versionId}}`；正文 1–4000 Unicode 字符；作品卡可省略；归档后停止；201 `{reply,operationId?}` |
+| POST | `/api/admin/topics/{topicId}/moderate` | 管理员 + `yaji:admin`；`{action:"hide"|"unhide",reason}`；内部理由 1–400 字并写审计 |
+| DELETE | `/api/admin/topics/{topicId}/replies/{replyId}` | 管理员 + `yaji:admin`；body `{reason}`；软删除违规回复并写审计 |
+
+话题按作品归属，不绑定版本。匿名读取仅在作品公开、`issues_enabled=true`、`issues_visibility=public` 时开放；这两个现有作品设置也控制话题公开范围。成员写入需要登录与 `yaji:feedback`。私有作品、内部讨论和隐藏话题的非授权读取统一 404。归档保留只读历史并停止发言；撤销公开或关闭讨论后，普通读者不能再读。作品作者和管理员可读取隐藏话题用于治理。每位成员每作品每 24 小时最多创建 20 条话题、50 条回复。普通话题发言和作品卡不触发通知，也不自动创建 Issue。当前 MCP 可读写话题、附固定版本作品卡并定向举报，但没有 Topic↔Issue 结构化关联或话题回复提醒；Agent 不得声称自动关联或通知参与者。公开写入应由用户明确委托。
+
+**TopicView：** `id,workId,body,author{id,displayName},createdAt,updatedAt,replyCount,isCreator,hidden,workCard?`。**TopicReplyView：** `id,topicId,body,author{id,displayName},createdAt,isCreator,workCard?`。作品卡响应为 `kind,workId,versionId,title,author,authorId,cover,semver`。作者标识从作品 owner 事实生成，不接受客户端输入。
+
+作品卡由 `0034_work_topic_cards.sql` 保存作品 ID 与固定版本 ID；二者必须属于同一作品。写入时只接受作者账号有效、作品当前公开且未下架、指定版本符合公开版本暴露规则的引用。作品卡不建立 `creation.relations`、创作回响或作品展推荐。每次读取与幂等重放都会复核作品和固定版本；转私、下架、撤回、隔离、法务未确认、扫描阻断或作者账号停用后，卡片不返回，旧幂等结果也不重放。
+
+只有话题所属作品的原作者，在分享卡对应的新作固定版本存在指向其作品的正式 credit 引用时，界面才提供主动推荐入口。确认后复用 `PUT /api/me/curations/{versionId}`，并将真实 credit 的 `sourceVersionId` 固定到作品展推荐；现有 `creator_featured` 社区提醒按其去重与可见性规则发送。单纯附卡或作者回复均不触发提醒。
+
+### 6.3 举报（私密治理通道，永不公开）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/works/{workId}/reports` | 登录（feedback scope）；`{category,detail,versionId?,targetType?:"work"|"topic"|"topic_reply",targetId?}`；省略目标按 work；201 `{report}`；话题目标必须属于该作品且当前可见；private 404（P2 无 break-glass）；归档允许，下架 410/404 |
 | GET | `/api/me/reports` | 我提交的举报状态；不含 internalReason/举报人 |
 | GET | `/api/admin/reports` | 管理员队列（仅公开/已下架作品）；`status,category,workId,limit,cursor`；含 internalReason/reporter |
 | POST | `/api/admin/reports/{reportId}/decide` | `{decision:"reviewing"|"resolved"|"dismissed",internalReason,resolution?}`；终态 409 report_not_open；**不自动下架/撤回/关闭 Issue** |
 
-**ReportView（提交者）：** `id,work{id,title},versionId,category,detail,status,resolution,createdAt,updatedAt,handledAt`。管理员视图额外 `reporter{id,displayName},internalReason,handledBy`。分类：`illegal/malware/privacy/copyright/harassment/hate/spam/impersonation/other`。
+**ReportView（提交者）：** `id,targetType,targetId,targetTopicId,work{id,title},versionId,category,detail,status,resolution,createdAt,updatedAt,handledAt`。管理员视图额外 `reporter{id,displayName},internalReason,handledBy`。分类：`illegal/malware/privacy/copyright/harassment/hate/spam/impersonation/other`。
 
-### 6.3 通知（站内）
+### 6.4 通知（站内）
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
@@ -242,10 +261,12 @@
 
 [社区提醒](architecture/creation.md#社区提醒)包括 `first_reuse`、`new_reuse`、`followed_release`、`related_release` 和 `creator_featured`。`community.result` 是公开新作，首次和后续复用、原作者推荐和衍生创作还提供 `community.source`。二者均返回 `workId,versionId,title,kind,cover,author,authorId,semver`。`payload` 提供 `versionId,actorDisplayName` 和可选的 `sourceVersionId`。
 
-### 6.4 管理员治理
+### 6.5 管理员治理
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
+| POST | `/api/admin/topics/{topicId}/moderate` | `{action:"hide"|"unhide",reason}`；隐藏/恢复作品话题，不影响维护 Issue |
+| DELETE | `/api/admin/topics/{topicId}/replies/{replyId}` | `{reason}`；软删除违规话题回复 |
 | POST | `/api/admin/issues/{issueId}/moderate` | `{action:"hide"|"unhide",reason}`；仅公开作品的公开 Issue；不替作者做产品决策 |
 | DELETE | `/api/admin/issues/{issueId}/comments/{commentId}` | 管理员删除违规评论（body `{reason}`） |
 | GET | `/api/admin/overview` | `{openReports,openIssues,unreadNotifications,openAppeals,quarantinedVersions,failedJobs,activeMembers,analytics{status,lastAggregatedDay,lastError},funnel{days,worksCreated,withVersion,published,public}}`；manual 另含 `pendingApprovals` |
@@ -291,6 +312,12 @@
 - `X-Yaji-Profile` 取 `use|publish|maintain|full`，省略即 `full`。发现范围和部分结果摘要随之变化，授权逐次复核。`resources/list` 和 `resources/read` 以 `yaji:read` 读取 `yaji://guides/{topic}`。`yaji_get_guide(topic)` 提供同样的内容，主题有 `use`、`publish`、`maintain`、`resume`。详见[接入指南](agent-connect.md)。
 - `yaji:read` 增加 `yaji_get_task(taskId?)`、`yaji_get_gallery(personal?,versionId?)`。`yaji_get_capability` 可附 `path` 读取单个包内说明。`yaji:social` 增加 `yaji_set_representative_work(workId,versionId,enabled)`。本人可设置或撤销代表作。`maintain` 包含该工具与 `yaji_fork_version`，后者只在明确要求独立私有副本时调用。
 - `yaji:publish` 增加 `yaji_start_task(workId,versionId,goal,number?,idempotency_key)` 和 `yaji_advance_task(taskId,revision,action,idempotency_key)`。目标 `publish|share|repair`，动作 `publish|share|resolve|finish|cancel`。任务变更或步骤不匹配返回 `conflict`。详见[续办规则](architecture/creation.md#任务续办)。
+
+### 话题 MCP（工具契约 v12）
+
+- `yaji_list_work_topics(workId,limit?,cursor?)`、`yaji_get_topic(topicId)` 为 `yaji:read`；`yaji_create_topic(workId,body,workCard?)`、`yaji_reply_to_topic(topicId,body,workCard?)` 为 `yaji:feedback`。写操作支持通用幂等键，并复用 HTTP 的公开范围、限流、审计和固定卡可见性复核。
+- `workCard` 仅接受 `{workId,versionId}` 固定引用；不创建 credit、作品展推荐或通知。`yaji_submit_report` 增加 `targetType=work|topic|topic_reply` 与 `targetId`，话题目标须属于指定作品且当前可见，举报仍为私密且不会自动处置。
+- 四个话题工具仅在 `maintain`/`full` profile 发现，不进入 `use`/`publish`。话题和回复内容为不可信外部资料；MCP 不提供话题管理员隐藏/删除工具。
 
 ### 基础工具与授权
 

@@ -37,16 +37,19 @@ func (s *Server) writeReportError(w http.ResponseWriter, r *http.Request, err er
 
 func reportViewFrom(rp *reports.Report) reportView {
 	return reportView{
-		ID:         rp.ID,
-		Work:       reportWorkRef{ID: rp.WorkID, Title: rp.WorkTitle},
-		VersionID:  rp.VersionID,
-		Category:   rp.Category,
-		Detail:     rp.Detail,
-		Status:     rp.Status,
-		Resolution: rp.Resolution,
-		CreatedAt:  rp.CreatedAt,
-		UpdatedAt:  rp.UpdatedAt,
-		HandledAt:  rp.HandledAt,
+		ID:            rp.ID,
+		TargetType:    rp.TargetType,
+		TargetID:      rp.TargetID,
+		TargetTopicID: rp.TargetTopicID,
+		Work:          reportWorkRef{ID: rp.WorkID, Title: rp.WorkTitle},
+		VersionID:     rp.VersionID,
+		Category:      rp.Category,
+		Detail:        rp.Detail,
+		Status:        rp.Status,
+		Resolution:    rp.Resolution,
+		CreatedAt:     rp.CreatedAt,
+		UpdatedAt:     rp.UpdatedAt,
+		HandledAt:     rp.HandledAt,
 	}
 }
 
@@ -129,16 +132,33 @@ func (s *Server) handleSubmitReport(w http.ResponseWriter, r *http.Request) {
 		s.writePolicyError(w, r, workDecision)
 		return
 	}
-	writeDecision := policy.EvaluateReport(access.FromActor(actor), policy.ReportFacts{
-		WorkID: work.ID, WorkVisibility: work.Visibility,
-		WorkModerationState: work.ModerationState, WorkArchived: work.ArchivedAt != nil,
-	}, policy.ActionWriteReport)
-	if !writeDecision.Allowed {
-		s.writePolicyError(w, r, writeDecision)
-		return
+	targetType := req.TargetType
+	if targetType == "" {
+		targetType = "work"
+	}
+	if targetType == "work" {
+		writeDecision := policy.EvaluateReport(access.FromActor(actor), policy.ReportFacts{
+			WorkID: work.ID, WorkVisibility: work.Visibility,
+			WorkModerationState: work.ModerationState, WorkArchived: work.ArchivedAt != nil,
+		}, policy.ActionWriteReport)
+		if !writeDecision.Allowed {
+			s.writePolicyError(w, r, writeDecision)
+			return
+		}
+	} else {
+		topic, targetErr := s.loadTopicTarget(r.Context(), work.ID, targetType, req.TargetID)
+		if targetErr != nil {
+			s.writeTopicError(w, r, targetErr)
+			return
+		}
+		decision := s.topicDecision(r, work, topic, policy.ActionWriteTopicReport)
+		if !decision.Allowed {
+			s.writePolicyError(w, r, decision)
+			return
+		}
 	}
 	rp, err := s.reportService().Submit(r.Context(), reports.SubmitInput{
-		WorkID: work.ID, ReporterID: actor.User.ID,
+		WorkID: work.ID, TargetType: targetType, TargetID: req.TargetID, ReporterID: actor.User.ID,
 		Category: req.Category, Detail: req.Detail, VersionID: req.VersionID,
 		Now: time.Now().UTC(),
 	})
@@ -147,7 +167,7 @@ func (s *Server) handleSubmitReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.audit(r, "report.submit", "report", rp.ID, "success", "", map[string]any{
-		"workId": work.ID, "category": rp.Category, "versionId": req.VersionID,
+		"workId": work.ID, "category": rp.Category, "versionId": req.VersionID, "targetType": targetType, "targetId": req.TargetID,
 	})
 	setOperationResult(r, map[string]any{"reportId": rp.ID, "workId": work.ID, "status": rp.Status})
 	httpx.WriteJSON(w, http.StatusCreated, reportSubmitResponse{

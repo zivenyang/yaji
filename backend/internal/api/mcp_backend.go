@@ -241,6 +241,7 @@ func (s *Server) Tools() []mcp.Tool {
 	tools = append(tools, s.P1Tools()...)
 	tools = append(tools, s.P2Tools()...)
 	tools = append(tools, s.P3Tools()...)
+	tools = append(tools, s.TopicTools()...)
 	tools = append(tools, creationTools()...)
 	tools = append(tools, taskTools()...)
 	tools = append(tools, guideTool())
@@ -355,7 +356,7 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, name string, args 
 	if (name == "yaji_start_task" || name == "yaji_advance_task") && len(idemKey) < 8 {
 		return nil, badToolArgs("任务写入需提供 8–128 字节的幂等键")
 	}
-	if IsReadOnlyAnalyticsTool(name) || isCreationQuery(name) || name == "yaji_get_task" || name == "yaji_get_guide" || name == "yaji_list_my_works" || name == "yaji_get_creator_impact" || name == "yaji_list_notifications" || name == "yaji_get_gallery" || name == "yaji_get_exhibition" {
+	if IsReadOnlyAnalyticsTool(name) || IsReadOnlyTopicTool(name) || isCreationQuery(name) || name == "yaji_get_task" || name == "yaji_get_guide" || name == "yaji_list_my_works" || name == "yaji_get_creator_impact" || name == "yaji_list_notifications" || name == "yaji_get_gallery" || name == "yaji_get_exhibition" {
 		// 只读查询不写幂等快照；否则作品删除/清理后仍可从旧快照重放。
 		idemKey = ""
 	}
@@ -483,6 +484,9 @@ func (s *Server) mcpReplayGuard(r *http.Request, actor *auth.Actor, name string,
 	r = r.WithContext(context.WithValue(r.Context(), actorCtxKey{}, actor))
 	if !actor.HasScope(scope) {
 		return toolErr("forbidden", "当前授权缺少重放该操作所需 scope："+scope, errorNextSteps("forbidden"))
+	}
+	if name == "yaji_create_topic" || name == "yaji_reply_to_topic" {
+		return s.mcpReplayTopicGuard(r, canonical, replayBody)
 	}
 	if workID == "" {
 		if name == "yaji_create_issue" || name == "yaji_comment_issue" || name == "yaji_update_issue" ||
@@ -952,6 +956,9 @@ func errorNextSteps(code string) []string {
 	if steps := P3ErrorNextSteps(code); len(steps) > 0 {
 		return steps
 	}
+	if steps := TopicErrorNextSteps(code); len(steps) > 0 {
+		return steps
+	}
 	if steps := P2ErrorNextSteps(code); len(steps) > 0 {
 		return steps
 	}
@@ -1039,6 +1046,10 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 	}
 	if isCreationQuery(name) {
 		return s.dispatchCreation(r.Context(), actor, name, args)
+	}
+	// 话题工具（mcp_topics_tools.go）复用 HTTP 话题策略；handled=false 才继续分发。
+	if status, body, terr, handled := s.DispatchTopicTool(r, actor, name, args); handled {
+		return status, body, terr
 	}
 	// P3 工具（mcp_p3_tools.go）前置；handled=false 才落到 P2/P1 与旧工具 switch。
 	if status, body, terr, handled := s.DispatchP3Tool(r, actor, name, args); handled {
@@ -1830,6 +1841,9 @@ func toolStatus(name string, body map[string]any) string {
 	if st := P3ToolStatus(name, body); st != "" {
 		return st
 	}
+	if st := TopicToolStatus(name); st != "" {
+		return st
+	}
 	if st := P2ToolStatus(name, body); st != "" {
 		return st
 	}
@@ -1918,6 +1932,9 @@ func toolNextSteps(name, status string) []string {
 		return []string{"导入只保存 subdir 快照、不保存 Git 历史；随后调用 yaji_publish_version 发布", "核对导入版本的 dist.sha256 与来源 commit"}
 	}
 	if steps := P3ToolNextSteps(name, status); len(steps) > 0 {
+		return steps
+	}
+	if steps := TopicToolNextSteps(name, status); len(steps) > 0 {
 		return steps
 	}
 	if steps := P2ToolNextSteps(name, status); len(steps) > 0 {

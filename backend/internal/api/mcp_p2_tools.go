@@ -100,11 +100,13 @@ func (s *Server) P2Tools() []mcp.Tool {
 			"stateReason":     map[string]any{"type": "string", "enum": []string{"completed", "not_planned", "duplicate", "invalid"}, "description": "关闭原因（state=closed 必填）"},
 			"idempotency_key": idemProp(),
 		}, "workId", "number")),
-		t("yaji_submit_report", "举报作品/版本：{category,detail(10–4000),versionId?}；举报私密，不自动下架内容（保留旧工具名，参数已换新）。", auth.ScopeFeedback, objSchema(map[string]any{
+		t("yaji_submit_report", "私密举报作品/版本/话题/回复：{category,detail(10–4000),versionId?,targetType?,targetId?}；话题目标必须可见且属于 workId；不自动隐藏内容。", auth.ScopeFeedback, objSchema(map[string]any{
 			"workId":          strSchema("作品 ID"),
 			"category":        map[string]any{"type": "string", "enum": reportCategoryEnum, "description": "举报分类"},
 			"detail":          strSchema("举报详情 10–4000 字"),
 			"versionId":       strSchema("可选：目标版本 ID（必须属于该作品）"),
+			"targetType":      map[string]any{"type": "string", "enum": []string{"work", "topic", "topic_reply"}, "description": "可选举报目标类型；省略时默认 work"},
+			"targetId":        strSchema("targetType=topic/topic_reply 时必填的目标 ID"),
 			"idempotency_key": idemProp(),
 		}, "workId", "category", "detail")),
 
@@ -420,8 +422,10 @@ func (s *Server) DispatchP2Tool(r *http.Request, actor *auth.Actor, name string,
 			return 0, nil, err, true
 		}
 		payload := map[string]any{"category": get("category"), "detail": get("detail")}
-		if v := get("versionId"); v != "" {
-			payload["versionId"] = v
+		for _, k := range []string{"versionId", "targetType", "targetId"} {
+			if v := get(k); v != "" {
+				payload[k] = v
+			}
 		}
 		status, body, terr = do("POST", "/api/works/"+esc(get("workId"))+"/reports", payload)
 
@@ -679,7 +683,7 @@ func P2ToolNextSteps(name, status string) []string {
 	case "yaji_update_issue":
 		return []string{"关闭需 stateReason；重开清空 stateReason", "用 yaji_get_issue 复核状态"}
 	case "yaji_submit_report":
-		return []string{"用 yaji_list_my_reports 查询举报状态；举报不自动下架内容", "管理员处置后提交者只看到 resolution，不含 internalReason"}
+		return []string{"用 yaji_list_my_reports 查询举报状态；话题/回复举报需提供 targetType 与 targetId", "举报不会自动隐藏内容；提交者只看到 resolution，不含 internalReason"}
 	case "yaji_manage_issue":
 		return []string{"用 yaji_get_issue 复核 locked/labels/assignees/visibility/fixedVersionId", "管理员违规处置走 yaji_admin_moderate_issue，不能替作者做产品决策"}
 	case "yaji_manage_issue_labels":

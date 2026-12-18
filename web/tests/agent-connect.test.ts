@@ -26,11 +26,13 @@ test('connection helpers use the current origin and do not embed credentials', (
 
 test('llms.txt guides agents to the MCP endpoint and connection kit', () => {
   const llms = publicFile('llms.txt')
-  for (const expected of ['# 雅集（Yaji）', '/mcp', 'claude mcp add --transport http', 'codex mcp add yaji', '/agent-kit/yaji-agent-kit.zip', '/.well-known/oauth-protected-resource', 'yaji_whoami', 'yaji_get_guide', 'yaji_get_task', 'yaji_create_issue', 'yaji_submit_report', 'yaji_list_notifications', 'yaji_manage_issue']) {
+  for (const expected of ['# 雅集（Yaji）', '/mcp', 'claude mcp add --transport http', 'codex mcp add yaji', '/agent-kit/yaji-agent-kit.zip', '/.well-known/oauth-protected-resource', 'yaji_whoami', 'yaji_get_guide', 'yaji_get_task', 'yaji_create_issue', 'yaji_submit_report', 'yaji_list_notifications', 'yaji_manage_issue', 'yaji_list_work_topics', 'yaji_reply_to_topic', 'Topic↔Issue']) {
     assert.ok(llms.includes(expected), `llms.txt must mention ${expected}`)
   }
   assert.equal(llms, publicFile('agent-kit/llms.txt'))
   assert.match(publicFile('agent-kit/yaji/SKILL.md'), /yaji_get_guide/)
+  assert.match(publicFile('agent-kit/yaji/SKILL.md'), /只有用户明确要求或授权时/)
+  assert.match(publicFile('agent-kit/yaji/SKILL.md'), /没有结构化关联或话题回复提醒/)
   const kit = readFileSync(new URL('../public/agent-kit/yaji-agent-kit.zip', import.meta.url))
   assert.ok(kit.length > 1000, 'agent kit zip must be present')
   assert.equal(kit.subarray(0, 2).toString(), 'PK', 'agent kit must be a zip archive')

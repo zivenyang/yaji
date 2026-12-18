@@ -84,6 +84,30 @@ test('only detail view requests carry analytics headers; other metadata reads do
   }
 })
 
+test('topic and reply writes send only the fixed work and version card references', async () => {
+  const workCard = { workId: 'wk_shared', versionId: 'ver_fixed' }
+  const stub = installFetch(async call => {
+    const body = JSON.parse(String(call.init.body)) as { workCard?: { workId: string; versionId: string } }
+    return call.url.includes('/replies')
+      ? jsonResponse({ reply: { id: 'trp_1', topicId: 'top_1', body: '分享一下', author: { id: 'usr_1', displayName: '林见' }, workCard: { ...body.workCard, kind: 'doc', title: '萤火来信', author: '陈鹿', authorId: 'usr_creator', cover: 'night', semver: '1.2.0' } } })
+      : jsonResponse({ topic: { id: 'top_1', workId: 'wk_host', body: '我做了一版', author: { id: 'usr_1', displayName: '林见' }, workCard: { ...body.workCard, kind: 'doc', title: '萤火来信', author: '陈鹿', authorId: 'usr_creator', cover: 'night', semver: '1.2.0' } } })
+  })
+  try {
+    const topic = await api.createWorkTopic('wk_host', '我做了一版', workCard)
+    const reply = await api.replyToTopic('top_1', '分享一下', workCard)
+    assert.equal(topic.workCard?.versionId, 'ver_fixed')
+    assert.equal(reply.workCard?.versionId, 'ver_fixed')
+    for (const call of stub.calls) {
+      assert.deepEqual(JSON.parse(String(call.init.body)), {
+        body: call.url.includes('/replies') ? '分享一下' : '我做了一版',
+        workCard,
+      })
+    }
+  } finally {
+    stub.restore()
+  }
+})
+
 test('bookmarks are work-level: PUT without versionId and DELETE, saved feed keeps work status', async () => {
   const stub = installFetch(async call => {
     if (call.url === '/api/me/bookmarks') return jsonResponse({ items: [{ work: card, bookmarkedAt: '2026-12-01T10:00:00Z', readable: true }] })

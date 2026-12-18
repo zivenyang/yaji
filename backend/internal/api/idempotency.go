@@ -256,6 +256,11 @@ func (s *Server) replayGuard(r *http.Request, replayBody string) error {
 			if scopes := replayScopes(path); len(scopes) > 0 && !actorHasAnyScope(actor, scopes) {
 				return httpx.Err(http.StatusForbidden, "forbidden", "当前账号缺少重放该操作所需 scope："+strings.Join(scopes, "/"))
 			}
+			if strings.HasPrefix(path, "/api/topics/") {
+				if gerr := s.replayTopicHTTPGuard(r.Context(), r, nil, replayBody); gerr != nil {
+					return gerr
+				}
+			}
 			// /api/issues/{id}/... has no work id in the path; resolve and
 			// re-authorize against the Issue's current state.
 			if strings.HasPrefix(path, "/api/issues/") {
@@ -318,6 +323,9 @@ func (s *Server) replayGuard(r *http.Request, replayBody string) error {
 	}
 	if !admin {
 		if gerr := s.replayIssueHTTPGuard(r.Context(), r, work, replayBody); gerr != nil {
+			return gerr
+		}
+		if gerr := s.replayTopicHTTPGuard(r.Context(), r, work, replayBody); gerr != nil {
 			return gerr
 		}
 	}
@@ -434,7 +442,7 @@ func replayAction(method, path string) string {
 		return "fork"
 	case strings.HasSuffix(path, "/likes"):
 		return "like"
-	case strings.Contains(path, "/issues"), strings.Contains(path, "/comments"), strings.Contains(path, "/reports"):
+	case strings.Contains(path, "/issues"), strings.Contains(path, "/comments"), strings.Contains(path, "/reports"), strings.Contains(path, "/topics"):
 		// P2 反馈类写动作（建 Issue/评论/作者编辑关闭/举报）：非 owner-only，
 		// 重放只要求作品仍可读；所有者管理字段的重放同样先过可读性，再由 policy 兜底。
 		return "feedback"
@@ -451,7 +459,7 @@ func replayScopes(path string) []string {
 		return []string{auth.ScopeSocial}
 	case strings.Contains(path, "/notifications"):
 		return []string{auth.ScopeRead}
-	case strings.Contains(path, "/issues"), strings.Contains(path, "/comments"), strings.Contains(path, "/reports"):
+	case strings.Contains(path, "/issues"), strings.Contains(path, "/comments"), strings.Contains(path, "/reports"), strings.Contains(path, "/topics"):
 		// 作者编辑/评论/举报需 feedback；所有者管理 Issue/标签需 publish；两者都接受。
 		return []string{auth.ScopeFeedback, auth.ScopePublish}
 	default:

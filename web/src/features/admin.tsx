@@ -571,10 +571,11 @@ function AdminReportCard({ report, onDecide }: { report: AdminReport; onDecide: 
       <div><strong>{t('admin.reports.detailLabel')}{t('common.colon')}</strong><p className="mt-0.5 whitespace-pre-wrap">{report.detail}</p></div>
       {report.internalReason ? <div><strong>{t('admin.reports.internalReason')}{t('common.colon')}</strong><p className="mt-0.5 text-muted-foreground">{report.internalReason}</p></div> : null}
       {report.resolution ? <div><strong>{t('admin.reports.resolution')}{t('common.colon')}</strong><p className="mt-0.5">{report.resolution}</p></div> : null}
+      {report.targetType !== 'work' ? <p className="text-xs text-muted-foreground">{t(report.targetType === 'topic' ? 'admin.reports.topicTarget' : 'admin.reports.topicReplyTarget')}</p> : null}
       <p className="text-xs text-muted-foreground">{t('admin.reports.noAutoAction')}</p>
     </CardContent>
     <CardFooter className="flex flex-wrap gap-2">
-      <Button asChild variant="outline" size="sm"><Link to="/works/$workId" params={{ workId: report.work.id }} search={report.versionId ? { version: report.versionId } : {}}>{t('admin.reports.viewContent')}</Link></Button>
+      <Button asChild variant="outline" size="sm"><Link to="/works/$workId" params={{ workId: report.work.id }} search={report.targetTopicId ? { topic: report.targetTopicId } : report.versionId ? { version: report.versionId } : {}}>{t('admin.reports.viewContent')}</Link></Button>
       {report.status === 'open' ? <Button size="sm" variant="outline" onClick={() => onDecide('reviewing')}>{t('admin.reports.startReview')}</Button> : null}
       {open ? <Button size="sm" onClick={() => onDecide('resolved')}>{t('admin.reports.resolve')}</Button> : null}
       {open ? <Button size="sm" variant="destructive" onClick={() => onDecide('dismissed')}>{t('admin.reports.dismiss')}</Button> : null}

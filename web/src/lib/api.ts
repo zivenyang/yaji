@@ -13,7 +13,7 @@ import {
   mapReport, mapAdminReport,
   mapLicenseOptions, mapPackageAvailability, mapPackageMetadata, mapPackageResolution, mapPreviewTicket, mapPublishVersionResult,
   mapRegistryCatalogEntry, mapRegistryDiscovery, mapRegistryHealth, mapRegistryManifest, mapRegistryPackument,
-  mapSession, mapShowcase, mapUploadComplete, mapUploadedVersion, mapUploadPartResult, mapUploadSession, mapUploadStatus, mapUserProfile,
+  mapSession, mapShowcase, mapWorkTopic, mapTopicReply, mapUploadComplete, mapUploadedVersion, mapUploadPartResult, mapUploadSession, mapUploadStatus, mapUserProfile,
   mapVersionSummary, mapVersionView, mapWorkAnalytics, mapWorkCard, mapWorkModerationDetail, mapWorkStatsResponse, mapWorkView, parseApprovalOutcome, parseErrorBody,
   selectFixedVersion, toPage,
 } from './api-mapping.ts'
@@ -28,7 +28,7 @@ import type {
   NotificationListResponse, Page, PackageAvailability, PackageMetadata, PackageResolution, PreviewTicket, PublishVersionResult, RegistryCatalogEntry,
   RegistryDiscovery, RegistryHealth, RegistryManifest, RegistryPackument, Report, RestoreInput,
   ReissueVersionInput,
-  SessionResponse, SubmitAppealInput, SubmitReportInput, TakedownInput, UpdateIssueInput, UpdateLabelInput, UploadComplete, UploadPartResult, UploadSession, UploadStatus, WorkAnalytics, WorkStatsResponse,
+  SessionResponse, SubmitAppealInput, SubmitReportInput, TakedownInput, WorkTopic, WorkTopicDetail, TopicReply, TopicWorkCardInput, UpdateIssueInput, UpdateLabelInput, UploadComplete, UploadPartResult, UploadSession, UploadStatus, WorkAnalytics, WorkStatsResponse,
   UpdateVersionInput, User, UserProfile, VersionLegalPatch, VersionSummary, VersionView, WorkCard, WorkModerationDetail, WorkPatch,
   CreationRecipe, Gallery, GalleryEntry, Recommendation, WorksQuery, WorkView,
 } from './api-types.ts'
@@ -771,6 +771,44 @@ class ApiClient {
       if (cursor) seen.add(cursor)
     } while (cursor)
     return { ...(first ?? { items: [], nextCursor: null, openCount: 0, closedCount: 0 }), items, nextCursor: null }
+  }
+
+  // ---- 作品话题 ------------------------------------------------------------
+
+  async listWorkTopics(workId: string, query: {limit?:number;cursor?:string} = {}, signal?: AbortSignal): Promise<{items: WorkTopic[]; nextCursor?: string}> {
+    const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/topics${buildQuery({limit:query.limit,cursor:query.cursor})}`, { signal })
+    const record = isRecord(payload) ? payload : {}
+    return { items: Array.isArray(record.items) ? record.items.filter(isRecord).map(mapWorkTopic) : [], nextCursor: typeof record.nextCursor === 'string' ? record.nextCursor : undefined }
+  }
+
+  async getTopic(topicId: string, signal?: AbortSignal): Promise<WorkTopicDetail> {
+    const payload = await this.request<unknown>(`/api/topics/${encodeURIComponent(topicId)}`, { signal })
+    const record = isRecord(payload) ? payload : {}
+    return { topic: mapWorkTopic(record.topic), replies: Array.isArray(record.replies) ? record.replies.filter(isRecord).map(mapTopicReply) : [] }
+  }
+
+  async createWorkTopic(workId: string, body: string, workCard?: TopicWorkCardInput): Promise<WorkTopic> {
+    const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/topics`, {
+      method: 'POST', body: JSON.stringify({body, ...(workCard ? { workCard: { workId: workCard.workId, versionId: workCard.versionId } } : {}) }),
+    })
+    const record = isRecord(payload) && isRecord(payload.topic) ? payload.topic : payload
+    return mapWorkTopic(record)
+  }
+
+  async replyToTopic(topicId: string, body: string, workCard?: TopicWorkCardInput): Promise<TopicReply> {
+    const payload = await this.request<unknown>(`/api/topics/${encodeURIComponent(topicId)}/replies`, {
+      method: 'POST', body: JSON.stringify({body, ...(workCard ? { workCard: { workId: workCard.workId, versionId: workCard.versionId } } : {}) }),
+    })
+    const record = isRecord(payload) && isRecord(payload.reply) ? payload.reply : payload
+    return mapTopicReply(record)
+  }
+
+  async moderateTopic(topicId: string, action: 'hide'|'unhide', reason: string): Promise<void> {
+    await this.request<unknown>(`/api/admin/topics/${encodeURIComponent(topicId)}/moderate`, { method: 'POST', body: JSON.stringify({action,reason}) })
+  }
+
+  async adminDeleteTopicReply(topicId: string, replyId: string, reason: string): Promise<void> {
+    await this.request<unknown>(`/api/admin/topics/${encodeURIComponent(topicId)}/replies/${encodeURIComponent(replyId)}`, { method: 'DELETE', body: JSON.stringify({reason}) })
   }
 
   // ---- reports（P2 §3.1；替代旧 feedback report） -------------------------
