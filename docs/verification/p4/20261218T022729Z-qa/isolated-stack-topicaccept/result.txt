@@ -1,0 +1,13 @@
+gate=isolated-stack-topicaccept
+result=PASS
+exitCode=0
+pass=5
+fail=0
+skip=0
+checksLines=5
+leakPre=0
+leakPost=0
+requiredChecks=0
+minChecks=0
+finished=2026-12-18T02:27:48Z
+evidence=/Users/yangziwen/.codex/worktrees/work-topics/yaji/docs/verification/p4/20261218T022729Z-qa/isolated-stack-topicaccept

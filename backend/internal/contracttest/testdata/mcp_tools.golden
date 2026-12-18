@@ -13,6 +13,7 @@ yaji_complete_upload yaji:publish
 yaji_confirm_version_license yaji:publish
 yaji_create_download_ticket yaji:social
 yaji_create_issue yaji:feedback
+yaji_create_topic yaji:feedback
 yaji_create_upload yaji:publish
 yaji_create_version yaji:publish
 yaji_create_work yaji:publish
@@ -41,6 +42,7 @@ yaji_get_operation yaji:read
 yaji_get_package yaji:read
 yaji_get_registry_health yaji:admin
 yaji_get_task yaji:read
+yaji_get_topic yaji:read
 yaji_get_upload_status yaji:publish
 yaji_get_version yaji:read
 yaji_get_work yaji:read
@@ -63,12 +65,14 @@ yaji_list_notifications yaji:read
 yaji_list_pending_approvals yaji:admin
 yaji_list_reports yaji:admin
 yaji_list_versions yaji:read
+yaji_list_work_topics yaji:read
 yaji_manage_issue yaji:publish
 yaji_manage_issue_labels yaji:publish
 yaji_mark_notification_read yaji:read
 yaji_publish_version yaji:publish
 yaji_record_version_evidence yaji:publish
 yaji_reissue_version yaji:publish
+yaji_reply_to_topic yaji:feedback
 yaji_resolve_dependencies yaji:read
 yaji_resolve_package yaji:read
 yaji_search_audit yaji:admin

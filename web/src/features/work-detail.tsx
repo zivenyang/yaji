@@ -23,7 +23,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { api, ApiError } from '@/lib/api'
 import { localizeApiErrorMessage } from '@/lib/api-errors'
 import { hasPrereleaseAhead, selectFixedVersion, workVersionChannel } from '@/lib/api-mapping'
-import { shouldOfferEmptyVersionBookmark, workActions, showsIssuesEntry } from '@/lib/work-actions'
+import { shouldOfferEmptyVersionBookmark, workActions, showsTopicsEntry } from '@/lib/work-actions'
 import type { VersionSummary, VersionView, WorkCard } from '@/lib/api-types'
 import { useAuth } from '@/lib/auth'
 import { consumeViewReferrerSource } from '@/lib/view-source'
@@ -51,7 +51,7 @@ export function WorkRoute() {
   const { workId } = workRoute.useParams()
   const { version } = workRoute.useSearch()
   const navigate = workRoute.useNavigate()
-  return <WorkPage key={`${workId}:${version ?? 'default'}`} workId={workId} requested={version} onVersion={value => { void navigate({ search: { version: value }, state: previous => previous, replace: true, resetScroll: false }) }} />
+  return <WorkPage key={`${workId}:${version ?? 'default'}`} workId={workId} requested={version} onVersion={value => { void navigate({ search: previous => ({ version: value, topic: previous.topic }), state: previous => previous, replace: true, resetScroll: false }) }} />
 }
 
 function WorkPage({ workId, requested, onVersion }: { workId: string; requested?: string; onVersion: (version: string) => void }) {
@@ -334,7 +334,7 @@ function PublishedWork({
   const exampleIndex = selectedExample && example?.examples?.[selectedExample - 1] ? selectedExample - 1 : 0
   function setExampleIndex(index: number) {
     void changeExample({
-      search: { version: currentVersion, example: index ? index + 1 : undefined },
+      search: previous => ({ ...previous, version: currentVersion, example: index ? index + 1 : undefined, part: undefined }),
       replace: true,
       state: (prev) => prev,
       resetScroll: false,
@@ -558,9 +558,9 @@ function PublishedWork({
               {t('creation.methodError')} · {t('common.retry')}
             </button>
           )}
+          {showsTopicsEntry(work) && <WorkDiscussion work={work} />}
           {recipe.data && <SourceCredits items={recipe.data.sources} />}
           {publicWork && recipe.data && <OutcomeLink items={recipe.data.examples} />}
-          {showsIssuesEntry(work) && <WorkDiscussion work={work} version={version} />}
           <div className="work-tools">
             <CreationMethod recipe={recipe.data} version={version} />
             <button

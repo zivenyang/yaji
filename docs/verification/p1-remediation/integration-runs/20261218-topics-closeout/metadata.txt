@@ -1,0 +1,13 @@
+runId=20261218-topics-closeout
+isolation=1
+gitCommit=7db7ff1f8af6a86af23a6171bc1454b06ab64c5b
+gitBranch=codex/work-topics
+project=yaji-it-59ba3c8f
+network=yaji-it-59ba3c8f-net
+dbName=yaji_it_59ba3c8f
+bucket=yaji-it-59ba3c8f
+anonVolumes=d3eab1215f1e3c06d466fe83197d037c2c1823f5a3b7992a763358ddb0f5403b 3b6340c84cf4d801686f8f65c4bf723c0afa666ba4104a8c9167818b6bcff3e4
+pgPort=62560
+rustfsPort=62561
+testExit=0
+cleanupFailures=0

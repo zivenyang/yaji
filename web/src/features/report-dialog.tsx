@@ -11,7 +11,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/api'
-import type { Report, ReportCategory } from '@/lib/api-types'
+import type { Report, ReportCategory, TopicTargetType } from '@/lib/api-types'
 import type { VersionSummary } from '@/lib/api-types'
 import { useI18n } from '@/lib/i18n-context'
 import { reportCategoryText, reportStatusText } from '@/lib/labels'
@@ -24,13 +24,15 @@ export const reportCategories: readonly ReportCategory[] = [
 const REPORT_DETAIL_MAX = 4000
 const REPORT_DETAIL_MIN = 10
 
-export function ReportDialog({ workId, workTitle, versionId, versions, onClose, onSubmitted }: {
+export function ReportDialog({ workId, workTitle, versionId, versions, targetType = 'work', targetId, onClose, onSubmitted }: {
   workId: string
   workTitle: string
   /** 当前正在查看的版本；只作为默认选项。 */
   versionId?: string | null
   /** 已加载的版本列表；未提供时对话框自行读取。 */
   versions?: VersionSummary[]
+  targetType?: TopicTargetType
+  targetId?: string
   onClose: () => void
   onSubmitted?: (report: Report) => void
 }) {
@@ -42,10 +44,10 @@ export function ReportDialog({ workId, workTitle, versionId, versions, onClose, 
   const [fieldError, setFieldError] = useState('')
   const [submitted, setSubmitted] = useState<Report | null>(null)
   const versionsQuery = useApiQuery(
-    ['report-versions', workId, versions ? 'provided' : 'load'],
-    async () => versions ?? (await api.listWorkVersions(workId)).items,
+    ['report-versions', workId, versions ? 'provided' : 'load', targetType],
+    async () => targetType !== 'work' ? [] : versions ?? (await api.listWorkVersions(workId)).items,
   )
-  const selectable = (versions ?? versionsQuery.data ?? []).filter(version => version.status === 'published')
+  const selectable = targetType === 'work' ? (versions ?? versionsQuery.data ?? []).filter(version => version.status === 'published') : []
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -58,6 +60,8 @@ export function ReportDialog({ workId, workTitle, versionId, versions, onClose, 
     const report = await action.run(() => api.submitReport(workId, {
       category,
       detail: clean,
+      targetType,
+      ...(targetId ? { targetId } : {}),
       ...(versionChoice === 'none' ? {} : { versionId: versionChoice }),
     }))
     if (report) {
@@ -96,7 +100,7 @@ export function ReportDialog({ workId, workTitle, versionId, versions, onClose, 
               <Textarea id="report-detail" value={detail} maxLength={REPORT_DETAIL_MAX} rows={6} placeholder={t('report.detailPlaceholder')} onChange={event => setDetail(event.target.value)} />
               <FieldDescription>{t('report.detailHint', { min: REPORT_DETAIL_MIN, max: REPORT_DETAIL_MAX })}</FieldDescription>
             </Field>
-            <Field>
+            {targetType === 'work' ? <Field>
               <FieldLabel htmlFor="report-version">{t('report.version')}</FieldLabel>
               <Select value={versionChoice} onValueChange={setVersionChoice}>
                 <SelectTrigger id="report-version" className="w-full"><SelectValue /></SelectTrigger>
@@ -106,7 +110,7 @@ export function ReportDialog({ workId, workTitle, versionId, versions, onClose, 
                 </SelectGroup></SelectContent>
               </Select>
               {versionsQuery.error ? <FieldDescription>{t('report.versionLoadFailed')}</FieldDescription> : null}
-            </Field>
+            </Field> : null}
           </FieldGroup>
           {fieldError ? <p role="alert" className="text-sm text-destructive">{fieldError}</p> : null}
           <ActionStatus error={action.error} />

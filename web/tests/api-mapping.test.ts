@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { canAccessAdmin, canEditWorkTags, canPublishVersion, canWithdrawVersion, describeVersionTime, hasPrereleaseAhead, isVersionDefault, isVersionLatest, mapAdminAppeal, mapAdminModeration, mapAdminOverview, mapAppealDecision, mapAppealSubmission, mapApproval, mapAudit, mapBookmarkView, mapJob, mapLegalDetection, mapLatestVersion, mapLicenseOptions, mapMyAppeal, mapPackageAvailability, mapPackageMetadata, mapPackageResolution, mapPreviewTicket, mapPublishVersionResult, mapRegistryCatalogEntry, mapRegistryDiscovery, mapRegistryHealth, mapRegistryManifest, mapRegistryPackument, mapSession, mapUploadedVersion, mapUserProfile, mapVersionSummary, mapVersionView, mapWorkCard, mapWorkModerationDetail, mapWorkStatsResponse, mapWorkView, parseApprovalOutcome, parseErrorBody, selectFixedVersion, toPage, versionStatusLabel, workVersionChannel } from '../src/lib/api-mapping.ts'
+import { canAccessAdmin, canEditWorkTags, canPublishVersion, canWithdrawVersion, describeVersionTime, hasPrereleaseAhead, isVersionDefault, isVersionLatest, mapAdminAppeal, mapAdminModeration, mapAdminOverview, mapAppealDecision, mapAppealSubmission, mapApproval, mapAudit, mapBookmarkView, mapJob, mapLegalDetection, mapLatestVersion, mapLicenseOptions, mapMyAppeal, mapPackageAvailability, mapPackageMetadata, mapPackageResolution, mapPreviewTicket, mapPublishVersionResult, mapRegistryCatalogEntry, mapRegistryDiscovery, mapRegistryHealth, mapRegistryManifest, mapRegistryPackument, mapSession, mapTopicReply, mapUploadedVersion, mapUserProfile, mapVersionSummary, mapVersionView, mapWorkCard, mapWorkTopic, mapWorkModerationDetail, mapWorkStatsResponse, mapWorkView, parseApprovalOutcome, parseErrorBody, selectFixedVersion, toPage, versionStatusLabel, workVersionChannel } from '../src/lib/api-mapping.ts'
 
 const user = { id: 'usr_member', username: 'mingjing', displayName: '明镜', role: 'member' as const, status: 'active' as const, createdAt: '2026-11-29T10:00:00Z' }
 const admin = { ...user, id: 'usr_admin', username: 'admin', displayName: '管理员', role: 'admin' as const }
@@ -33,6 +33,19 @@ const version = {
   yajiManifest: {}, evidence: [{ id: 'ev_1', harness: 'Claude Code', outcome: 'passed' }],
   showcase: { headline: '一页纪要', exampleCount: 3, examples: [{ before: '给一份会议记录', after: '列出风险' }] },
 }
+
+test('topic and reply work cards retain the cited fixed version', () => {
+  const workCard = {
+    kind: 'doc', workId: 'wk_shared', versionId: 'ver_fixed', title: '萤火来信',
+    author: '陈鹿', authorId: 'usr_creator', cover: 'night', semver: '1.2.0',
+  }
+  const topic = mapWorkTopic({ id: 'top_1', workId: 'wk_host', body: '我做了一版', author: { id: 'usr_1', displayName: '林见' }, workCard })
+  const reply = mapTopicReply({ id: 'trp_1', topicId: 'top_1', body: '也分享一下', author: { id: 'usr_2', displayName: '明镜' }, workCard })
+  assert.equal(topic.workCard?.versionId, 'ver_fixed')
+  assert.equal(reply.workCard?.workId, 'wk_shared')
+  assert.equal(reply.workCard?.semver, '1.2.0')
+  assert.equal(mapWorkTopic({ id: 'top_2', workCard: null }).workCard, undefined)
+})
 
 test('session mapping keeps the real user/role/instance and reads publishReview with auto fallback', () => {
   const session = mapSession({ user, csrfToken: 'csrf-1', instance: { id: 'yaji-local', mode: 'intranet', registrationEnabled: true, ldapEnabled: false, oidcEnabled: false, previewEnabled: true, publishReview: 'manual' } })

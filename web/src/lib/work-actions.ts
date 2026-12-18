@@ -10,9 +10,9 @@ export function shouldOfferReport(work: Pick<WorkCard, 'state' | 'visibility'>):
   return work.visibility === 'public' && work.state !== 'taken_down'
 }
 
-/** Issues 入口：作品开启 Issues 且可在公开面展示（内部 Issues 对非参与者只会 404）。 */
-export function showsIssuesEntry(work: Pick<WorkCard, 'issues'>): boolean {
-  return work.issues.enabled
+/** 作品话题只在开放的公开讨论面展示；内部 Issues 不会进入社区话题。 */
+export function showsTopicsEntry(work: Pick<WorkCard, 'issues' | 'visibility'>): boolean {
+  return work.visibility === 'public' && work.issues.enabled && work.issues.visibility === 'public'
 }
 
 /** 仅预发布默认空版页也需要作品级收藏入口（不依赖选中版本）。 */

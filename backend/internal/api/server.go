@@ -223,6 +223,14 @@ func (s *Server) routes() {
 	m.HandleFunc("DELETE /api/works/{workId}/labels/{labelId}", s.handleDeleteIssueLabel)
 	m.HandleFunc("GET /api/me/issues", s.handleMyIssues)
 
+	// 作品话题：独立于维护 Issue；按作品可见性复核读写与举报权限。
+	m.HandleFunc("GET /api/works/{workId}/topics", s.handleListTopics)
+	m.HandleFunc("POST /api/works/{workId}/topics", s.handleCreateTopic)
+	m.HandleFunc("GET /api/topics/{topicId}", s.handleGetTopic)
+	m.HandleFunc("POST /api/topics/{topicId}/replies", s.handleCreateTopicReply)
+	m.HandleFunc("POST /api/admin/topics/{topicId}/moderate", s.handleAdminModerateTopic)
+	m.HandleFunc("DELETE /api/admin/topics/{topicId}/replies/{replyId}", s.handleAdminDeleteTopicReply)
+
 	// P2 举报与治理（docs/api-contract.md §6.2/§6.4）：举报永远私密，不自动下架内容。
 	m.HandleFunc("POST /api/works/{workId}/reports", s.handleSubmitReport)
 	m.HandleFunc("GET /api/me/reports", s.handleMyReports)

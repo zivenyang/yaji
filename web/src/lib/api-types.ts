@@ -659,6 +659,29 @@ export type UpdateIssueInput = {
 export type CreateLabelInput = { name: string; color: string; description?: string }
 export type UpdateLabelInput = Partial<CreateLabelInput>
 
+// ---- work topics（作品话题） -----------------------------------------------
+export type TopicAuthor = { id: string; displayName: string }
+export type TopicWorkCard = {
+  kind: WorkKind | null
+  workId: string
+  versionId: string
+  title: string
+  author: string
+  authorId: string
+  cover: string
+  semver: string
+}
+export type TopicWorkCardInput = Pick<TopicWorkCard, 'workId' | 'versionId'>
+export type WorkTopic = {
+  id: string; workId: string; body: string; author: TopicAuthor; createdAt: string; updatedAt: string
+  replyCount: number; isCreator: boolean; hidden: boolean; workCard?: TopicWorkCard
+}
+export type TopicReply = {
+  id: string; topicId: string; body: string; author: TopicAuthor; createdAt: string; isCreator: boolean; workCard?: TopicWorkCard
+}
+export type WorkTopicDetail = { topic: WorkTopic; replies: TopicReply[] }
+export type TopicTargetType = 'work' | 'topic' | 'topic_reply'
+
 // ---- reports（P2 契约 §2.2 / §3.1；提交者视图绝不包含内部字段） -----------
 
 export type ReportCategory =
@@ -669,6 +692,9 @@ export type ReportStatus = 'open' | 'reviewing' | 'resolved' | 'dismissed'
 /** 提交者/公开面形状：没有 reporter、internalReason 或 handledBy。 */
 export type Report = {
   id: string
+  targetType: TopicTargetType
+  targetId: string | null
+  targetTopicId: string | null
   work: { id: string; title: string }
   versionId: string | null
   category: ReportCategory
@@ -697,6 +723,8 @@ export type AdminReportQuery = {
 }
 
 export type SubmitReportInput = {
+  targetType?: TopicTargetType
+  targetId?: string
   category: ReportCategory
   detail: string
   versionId?: string

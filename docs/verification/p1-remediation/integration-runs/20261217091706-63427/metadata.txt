@@ -1,0 +1,13 @@
+runId=20261217091706-63427
+isolation=1
+gitCommit=7db7ff1f8af6a86af23a6171bc1454b06ab64c5b
+gitBranch=codex/work-topics
+project=yaji-it-f64196b2
+network=yaji-it-f64196b2-net
+dbName=yaji_it_f64196b2
+bucket=yaji-it-f64196b2
+anonVolumes=dd682c9ae30743529e5d5d4db5ed21db4b4d098775c1859d4d59f19d17c1a4cd fcc1da98a5f1c46dc9cb98346af34130a13f13d6c45d3b376a985960311edb87
+pgPort=49580
+rustfsPort=49585
+testExit=0
+cleanupFailures=0

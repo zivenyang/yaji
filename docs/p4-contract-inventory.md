@@ -1,5 +1,13 @@
 # P4 契约清单与冻结基线（backend-platform）
 
+**MCP v12 · 2026-12-18**　同步作品话题 Agent 职责：新增 `yaji_list_work_topics` / `yaji_get_topic`（`yaji:read`）和 `yaji_create_topic` / `yaji_reply_to_topic`（`yaji:feedback`），仅 `maintain`/`full` 可发现；`yaji_submit_report` 增加 `topic` / `topic_reply` 定向举报。话题回复提醒和 Topic↔Issue 结构化关联仍未实现。当前 `Tools()` 为 101 个全量工具，普通成员 `full` profile 可见 79 个。
+
+**0033 · 作品话题（实现分支 `codex/work-topics`，实现时沿用 MCP v11）** 新增独立 `work_topics` / `work_topic_replies` 与公开作品页对话入口；新增 6 条 HTTP 路由；私密举报增加话题与回复目标；管理员隐藏话题/软删除回复写审计。不改变既有 MCP 工具或 P2 Issue 工作流。实现状态以 [作品话题计划](work-topics-plan.md)及当前 contracttest golden 为准。
+
+**0034 · 话题固定版本作品卡（同一实现分支，实现时沿用 MCP v11）** 话题与回复可各附一个当前公开固定版本卡，所有读取与幂等重放按当前作品/版本暴露状态重新核验；原作者对真实 credit 引用的作品主动推荐到展览时复用现有 `creator_featured` 提醒。附卡不产生 credit、创作回响或通知。接口与验收细节见[作品话题计划](work-topics-plan.md)及[API 契约 §6.2](api-contract.md)。
+
+当前实现分支的迁移 head 为 `0034_work_topic_cards.sql`。下方 P4 GA 冻结基线的 `23` 版迁移链与后续历史条目保持为当时的冻结快照。
+
 **RC2 · 0032 / 工具契约 v11**　`0032_retire_thanks.sql` 删除旧的版本致谢及两项关联里程碑，不转成作品点赞。HTTP 移除版本致谢路由，`yaji_set_representative_work` 替换 `yaji_set_gallery_action`，`maintain` 可发现 `yaji_fork_version`。创作回响只计公开创作引用。当前契约以 [HTTP 与 MCP 说明](api-contract.md)及 `backend/internal/contracttest/testdata` 为准。
 
 **0031 / 工具契约 v10**　`0031_new_reuse.sql` 增加可单独静音的后续引用提醒 `new_reuse`，复用既有公开里程碑。版本创建与 Git 导入接受 `creation.reuse`，支持 `inspired_by`、固定版样例和文件序号。任务回执提供公开状态，工具数量不变。见[创作成果回流](architecture/creation.md#创作成果回流)。
@@ -334,7 +342,7 @@ version_conflict
 
 ## 4. MCP 工具与 scope（`tools/list` 唯一清单）
 
-运行时 `Tools()` 共 **82** 个工具，scope 只能取 `yaji:read|social|feedback|publish|admin`。
+运行时 `Tools()` 共 **101** 个工具，scope 只能取 `yaji:read|social|feedback|publish|admin`。名单、scope、inputSchema 与描述摘要由 `backend/internal/contracttest/testdata/mcp_tools.golden` 和 `mcp_schemas.golden` 冻结。
 
 ### `yaji:admin`（22 个）
 
@@ -363,27 +371,32 @@ yaji_list_reports
 yaji_search_audit
 ```
 
-### `yaji:feedback`（4 个）
+### `yaji:feedback`（6 个）
 
 ```text
 yaji_comment_issue
 yaji_create_issue
+yaji_create_topic
+yaji_reply_to_topic
 yaji_submit_report
 yaji_update_issue
 ```
 
-### `yaji:publish`（30 个）
+### `yaji:publish`（33 个）
 
 ```text
+yaji_advance_task
 yaji_archive_work
 yaji_complete_upload
-yaji_get_upload_status
-yaji_issue_upload_grant
+yaji_confirm_version_license
 yaji_create_upload
 yaji_create_version
 yaji_create_work
+yaji_delete_version
 yaji_delete_work
+yaji_get_upload_status
 yaji_import_git_version
+yaji_issue_upload_grant
 yaji_manage_issue
 yaji_manage_issue_labels
 yaji_publish_version
@@ -391,30 +404,38 @@ yaji_record_version_evidence
 yaji_reissue_version
 yaji_set_version_legal
 yaji_set_version_prerelease
+yaji_set_work_cover
 yaji_set_work_kind
 yaji_set_work_legal_defaults
 yaji_set_work_settings
 yaji_set_work_slug
 yaji_set_work_tags
 yaji_set_work_visibility
+yaji_start_task
 yaji_submit_appeal
 yaji_unarchive_work
-yaji_confirm_version_license
-yaji_delete_version
 yaji_update_version
 yaji_update_work
 yaji_upload_part
 yaji_withdraw_version
 ```
 
-### `yaji:read`（22 个）
+### `yaji:read`（33 个）
 
 ```text
 yaji_get_account_analytics
 yaji_get_approval
+yaji_get_capability
+yaji_get_creation_recipe
+yaji_get_creator_impact
+yaji_get_exhibition
+yaji_get_gallery
+yaji_get_guide
 yaji_get_issue
 yaji_get_operation
 yaji_get_package
+yaji_get_task
+yaji_get_topic
 yaji_get_version
 yaji_get_work
 yaji_get_work_analytics
@@ -428,19 +449,25 @@ yaji_list_my_reports
 yaji_list_my_works
 yaji_list_notifications
 yaji_list_versions
+yaji_list_work_topics
 yaji_mark_notification_read
+yaji_resolve_dependencies
 yaji_resolve_package
+yaji_search_capabilities
 yaji_search_works
 yaji_whoami
 ```
 
-### `yaji:social`（4 个）
+### `yaji:social`（7 个）
 
 ```text
 yaji_bookmark_work
 yaji_create_download_ticket
+yaji_edit_exhibition
 yaji_fork_version
 yaji_like_work
+yaji_set_curation
+yaji_set_representative_work
 ```
 
 ## 5. Registry / 分发协议

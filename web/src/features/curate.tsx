@@ -69,34 +69,43 @@ export function Curate({
 export function CurationEditor({
   version,
   source,
+  sourceTitle,
+  fixedSource = false,
   done,
 }: {
   version: string
   source?: string
+  sourceTitle?: string
+  fixedSource?: boolean
   done: (active: boolean) => void
 }) {
   const query = useApiQuery(['curate', version], (signal) => api.curation(version, signal))
   if (query.error) return <ErrorBlock error={query.error} onRetry={query.reload} />
   if (!query.data) return <LoadingBlock />
-  return <CurationForm version={version} state={query.data} source={source} done={done} />
+  return <CurationForm version={version} state={query.data} source={source} sourceTitle={sourceTitle} fixedSource={fixedSource} done={done} />
 }
 
 function CurationForm({
   version,
   state,
   source,
+  sourceTitle,
+  fixedSource,
   done,
 }: {
   version: string
   state: CurationState
   source?: string
+  sourceTitle?: string
+  fixedSource: boolean
   done: (active: boolean) => void
 }) {
   const { t } = useI18n()
   const action = useAction()
-  const [note, setNote] = useState(state.item?.note ?? '')
+  const initialItem = state.item
+  const [note, setNote] = useState(initialItem && initialItem.source?.versionId === source ? initialItem.note : '')
   const [anchor, setAnchor] = useState(
-    state.item
+    fixedSource ? (source ?? '') : state.item
       ? (state.item.source?.versionId ?? '')
       : (state.sources.find((s) => s.versionId === source)?.versionId ?? state.sources[0]?.versionId ?? ''),
   )
@@ -114,7 +123,12 @@ function CurationForm({
         void save(true)
       }}
     >
-      {state.sources.length > 0 && (
+      {state.sources.length > 0 && fixedSource ? <div className="grid gap-1 text-sm">
+        <span>{t('exhibit.collection')}</span>
+        <span>{t('exhibit.inspiredBy', { title: sourceTitle ?? state.sources.find(item => item.versionId === anchor)?.title ?? '' })}</span>
+        {anchor ? <span className="text-xs text-muted-foreground">{t('exhibit.notify')}</span> : null}
+      </div> : null}
+      {state.sources.length > 0 && !fixedSource && (
         <label className="grid gap-1.5 text-sm">
           {t('exhibit.collection')}
           <select
@@ -141,7 +155,7 @@ function CurationForm({
           placeholder={t('exhibit.noteHint')}
         />
       </label>
-      {state.replaces && <p className="text-sm text-muted-foreground">{t('exhibit.replaces')}</p>}
+      {(state.replaces || (fixedSource && state.item && state.item.source?.versionId !== source)) && <p className="text-sm text-muted-foreground">{t('exhibit.replaces')}</p>}
       <ActionStatus error={action.error} />
       <DialogFooter>
         {state.item && (

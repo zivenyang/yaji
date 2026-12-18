@@ -4,7 +4,7 @@ import {
   requiresPrereleaseConfirmation,
   shouldOfferEmptyVersionBookmark,
   shouldOfferReport,
-  showsIssuesEntry,
+  showsTopicsEntry,
   workActions,
 } from '../src/lib/work-actions.ts'
 
@@ -15,9 +15,11 @@ test('report entry follows P2 visibility: archived works stay reportable, privat
   assert.equal(shouldOfferReport({ state: 'active', visibility: 'private' }), false)
 })
 
-test('issues entry is shown only when the work enables issues', () => {
-  assert.equal(showsIssuesEntry({ issues: { enabled: true, visibility: 'public', openCount: 0 } }), true)
-  assert.equal(showsIssuesEntry({ issues: { enabled: false, visibility: 'internal', openCount: 0 } }), false)
+test('topics entry follows the public discussion settings without exposing internal issues', () => {
+  assert.equal(showsTopicsEntry({ visibility: 'public', issues: { enabled: true, visibility: 'public', openCount: 0 } }), true)
+  assert.equal(showsTopicsEntry({ visibility: 'public', issues: { enabled: false, visibility: 'internal', openCount: 0 } }), false)
+  assert.equal(showsTopicsEntry({ visibility: 'public', issues: { enabled: true, visibility: 'internal', openCount: 0 } }), false)
+  assert.equal(showsTopicsEntry({ visibility: 'private', issues: { enabled: true, visibility: 'public', openCount: 0 } }), false)
 })
 
 test('only a prerelease-only default page exposes the work-level bookmark action', () => {

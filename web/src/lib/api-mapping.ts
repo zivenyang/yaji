@@ -19,7 +19,7 @@ import type {
   PublishVersionResult, RegistryCatalogEntry, RegistryDiscovery, RegistryHealth, RegistryManifest,
   RegistryPackument, Report, ReportCategory, ReportStatus, RestoreInput, SessionResponse, TakedownInput, UploadComplete, UploadPartClaim, UploadPartResult, UploadSession,
   UploadStatus, User, UserProfile, UserRole, UserStatus, VersionDist, VersionStatus, VersionSummary, VersionView,
-  WorkAnalytics, WorkAnalyticsVersion, WorkAppealSummary, WorkCard, WorkEnvironment, WorkKind, WorkModeration, WorkModerationAction, WorkModerationDetail, WorkState, WorkStatsResponse,
+  WorkAnalytics, WorkAnalyticsVersion, WorkAppealSummary, WorkCard, WorkTopic, TopicReply, WorkEnvironment, WorkKind, WorkModeration, WorkModerationAction, WorkModerationDetail, WorkState, WorkStatsResponse,
   WorkStats, WorkView,
 } from './api-types.ts'
 import { isPrereleaseSemver, normalizeSemver } from './package-ref.ts'
@@ -850,6 +850,40 @@ export function mapIssueList(payload: unknown): IssueListResponse {
   return { ...page, openCount, closedCount }
 }
 
+export function mapWorkTopic(raw: unknown): WorkTopic {
+  const record = asRecord(raw)
+  const author = asRecord(record.author)
+  return {
+    id: asString(record.id), workId: asString(record.workId), body: asString(record.body),
+    author: { id: asString(author.id), displayName: asString(author.displayName, '雅集成员') },
+    createdAt: asString(record.createdAt), updatedAt: asString(record.updatedAt),
+    replyCount: asNumber(record.replyCount), isCreator: record.isCreator === true, hidden: record.hidden === true,
+    ...(isRecord(record.workCard) ? { workCard: mapTopicWorkCard(record.workCard) } : {}),
+  }
+}
+
+function mapTopicWorkCard(raw: unknown): NonNullable<WorkTopic['workCard']> {
+  const record = asRecord(raw)
+  const kind = asNullableString(record.kind)
+  const allowedKinds: WorkKind[] = ['skill', 'site', 'doc', 'prompt', 'mcp', 'plugin', 'bundle']
+  return {
+    kind: allowedKinds.includes(kind as WorkKind) ? kind as WorkKind : null,
+    workId: asString(record.workId), versionId: asString(record.versionId), title: asString(record.title),
+    author: asString(record.author), authorId: asString(record.authorId), cover: asString(record.cover), semver: asString(record.semver),
+  }
+}
+
+export function mapTopicReply(raw: unknown): TopicReply {
+  const record = asRecord(raw)
+  const author = asRecord(record.author)
+  return {
+    id: asString(record.id), topicId: asString(record.topicId), body: asString(record.body),
+    author: { id: asString(author.id), displayName: asString(author.displayName, '雅集成员') },
+    createdAt: asString(record.createdAt), isCreator: record.isCreator === true,
+    ...(isRecord(record.workCard) ? { workCard: mapTopicWorkCard(record.workCard) } : {}),
+  }
+}
+
 export function mapReport(raw: unknown): Report {
   const record = asRecord(raw)
   const workRaw = asRecord(record.work)
@@ -858,6 +892,9 @@ export function mapReport(raw: unknown): Report {
   const resolutionRaw = asRecord(record.resolution)
   return {
     id: asString(record.id),
+    targetType: record.targetType === 'topic' || record.targetType === 'topic_reply' ? record.targetType : 'work',
+    targetId: asNullableString(record.targetId),
+    targetTopicId: asNullableString(record.targetTopicId),
     work: {
       id: asString(workRaw.id, asString(record.workId)),
       title: asString(workRaw.title, asString(record.workTitle, '关联作品')),

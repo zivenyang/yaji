@@ -1,4 +1,5 @@
 DELETE /api/admin/issues/{issueId}/comments/{commentId}
+DELETE /api/admin/topics/{topicId}/replies/{replyId}
 DELETE /api/issues/{issueId}/comments/{commentId}
 DELETE /api/users/{userId}/follow
 DELETE /api/works/{workId}
@@ -50,6 +51,7 @@ GET /api/registry/packages/{owner}/{slug}
 GET /api/registry/packages/{owner}/{slug}/{versionOrTag}
 GET /api/registry/packages/{owner}/{slug}/{version}/dist
 GET /api/registry/packages/{owner}/{slug}/{version}/files/{path...}
+GET /api/topics/{topicId}
 GET /api/transfers/downloads/{token}
 GET /api/transfers/uploads/{uploadId}
 GET /api/users/{userId}
@@ -66,6 +68,7 @@ GET /api/works/{workId}/issues/{number}
 GET /api/works/{workId}/labels
 GET /api/works/{workId}/moderation
 GET /api/works/{workId}/stats
+GET /api/works/{workId}/topics
 GET /api/works/{workId}/versions
 GET /api/works/{workId}/versions/{versionId}/file
 GET /api/works/{workId}/versions/{versionId}/files
@@ -85,6 +88,7 @@ POST /api/admin/issues/{issueId}/moderate
 POST /api/admin/members/{userId}/disable
 POST /api/admin/members/{userId}/enable
 POST /api/admin/reports/{reportId}/decide
+POST /api/admin/topics/{topicId}/moderate
 POST /api/admin/works/{workId}/feature
 POST /api/admin/works/{workId}/restore
 POST /api/admin/works/{workId}/takedown
@@ -101,6 +105,7 @@ POST /api/issues/{issueId}/comments
 POST /api/me/identities/ldap/bind
 POST /api/me/notifications/read
 POST /api/me/password
+POST /api/topics/{topicId}/replies
 POST /api/transfers/uploads
 POST /api/transfers/uploads/{uploadId}/complete
 POST /api/users/{userId}/follow
@@ -113,6 +118,7 @@ POST /api/works/{workId}/issues
 POST /api/works/{workId}/labels
 POST /api/works/{workId}/likes
 POST /api/works/{workId}/reports
+POST /api/works/{workId}/topics
 POST /api/works/{workId}/unarchive
 POST /api/works/{workId}/versions
 POST /api/works/{workId}/versions/{versionId}/download-ticket

@@ -1,0 +1,13 @@
+runId=20261218-topics-matrix-final
+isolation=1
+gitCommit=7db7ff1f8af6a86af23a6171bc1454b06ab64c5b
+gitBranch=codex/work-topics
+project=yaji-it-4d38ddef
+network=yaji-it-4d38ddef-net
+dbName=yaji_it_4d38ddef
+bucket=yaji-it-4d38ddef
+anonVolumes=ef49a599ab67eef06926ccff8dffafe55fa1ca4cede55742b801fdec25e06648 8396e4c86ff5e4a6680e4d8ffa3778fcf166267d06a4c4aae45588156003fad1
+pgPort=62230
+rustfsPort=62232
+testExit=0
+cleanupFailures=0
