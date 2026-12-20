@@ -18,12 +18,15 @@ import type { CreationRecipe, RelatedVersion, VersionView, WorkCard } from '@/li
 import type { CreationTarget } from '@/lib/creation'
 import { useI18n } from '@/lib/i18n-context'
 import { useApiQuery } from '@/lib/use-api'
+import { ReturnWork } from './reuse-preview'
 import './creative-brief.css'
 
 export function PublishAction() {
   const { t } = useI18n()
+  const [returning, setReturning] = useState(false)
+  const { user } = useAuth()
   return (
-    <Dialog>
+    <Dialog key={user?.id} onOpenChange={() => setReturning(false)}>
       <DialogTrigger asChild>
         <Button
           size="sm"
@@ -35,12 +38,26 @@ export function PublishAction() {
           <span className="hidden sm:inline">{t('creation.create')}</span>
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{t('creation.publish')}</DialogTitle>
-          <DialogDescription>{t('creation.explain')}</DialogDescription>
+          <DialogTitle>{t(returning ? 'return.title' : 'creation.publish')}</DialogTitle>
+          <DialogDescription>{t(returning ? 'return.hint' : 'creation.explain')}</DialogDescription>
         </DialogHeader>
-        <RequestText text={t('creation.publishPrompt', { origin: window.location.origin })} />
+        {returning ? (
+          <ReturnWork onBack={() => setReturning(false)} />
+        ) : (
+          <>
+            <button
+              type="button"
+              className="flex w-full items-center justify-between rounded-lg bg-secondary px-3 py-3 text-sm font-medium hover:underline"
+              onClick={() => setReturning(true)}
+            >
+              {t('return.have')}
+              <ChevronRight className="size-4" />
+            </button>
+            <RequestText text={t('creation.publishPrompt', { origin: window.location.origin })} />
+          </>
+        )}
       </DialogContent>
     </Dialog>
   )

@@ -231,6 +231,8 @@ export type WorkCard = {
   packageName: string | null
   /** 首个版本分析前可为 null（kindStatus=pending）。 */
   kind: WorkKind | null
+  /** 当前公开固定版能力卡上的任务，用于方法发现结果。 */
+  methodTask?: string
   kindStatus: KindStatus
   kindSource: KindSource
   kindConfidence: KindConfidence | null
@@ -410,6 +412,7 @@ export type Page<T> = { items: T[]; nextCursor: string | null; /** 仅 owner：�
 
 export type WorksQuery = {
   q?: string
+  creation?: 'result' | 'method'
   kind?: WorkKind
   tags?: string[]
   environment?: WorkEnvironment

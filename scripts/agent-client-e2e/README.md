@@ -222,3 +222,7 @@ python3 -B scripts/agent-client-e2e/cycle.py \
 ## RC8 社区协作浏览器验收
 
 `rc8-web.cjs` 用同一隔离实例上的两个测试账号，在桌面和手机视口核对公开话题、通知定位、问题关联、回执丢失、修复回告及撤回后的固定版行为。同时检查从话题跟进、普通问题新建及编辑的 Unicode 输入边界、关联冲突或转内部后的刷新、过期预览不误报关闭，以及版本列表临时失败后的原版定位和重试。该脚本只使用 Chrome 和本地 HTTP 服务。复跑命令与结果见[社区协作验收](../../docs/verification/rc8-community-20261220/README.md)。
+
+## RC9 创作复用
+
+`rc9-web.cjs` 使用隔离 Chrome 验证公开搜索和返回、固定版交接、跨会话署名预览、私稿来源与失效阻断。脚本拦截浏览器剪贴板写入，用测试账号模拟单独授权的私稿上传，不调用外部模型。见[运行方式与结果](../../docs/verification/rc9-creation-reuse-20261220/README.md)。

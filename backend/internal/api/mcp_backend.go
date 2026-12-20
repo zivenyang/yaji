@@ -63,7 +63,8 @@ func (s *Server) Tools() []mcp.Tool {
 			"tags":        map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
 			"environment": strSchema("offline|intranet|client"),
 			"sort":        strSchema("latest|popular|featured"), "limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 50},
-			"cursor": strSchema("上一页返回的 nextCursor"),
+			"cursor":   strSchema("上一页返回的 nextCursor"),
+			"creation": map[string]any{"type": "string", "enum": []string{"result", "method"}, "description": "按公开默认版筛选。result 为有展示或可见创作署名的成果，method 为可获取且直接必要依赖齐全的方法，含 methodTask。"},
 		})),
 		queryTool("yaji_get_work", "读取作品与默认/指定版本详情：接受 workId 或 packageRef（@owner/slug[@versionOrTag]）；显式 version 不存在返回 version_not_found，不回退。includeVersions=true 时附带版本摘要与 nextSemver（owner 含草稿，非 owner 仅已发布）。", auth.ScopeRead, objSchema(map[string]any{
 			"workId": strSchema("作品 ID（与 packageRef 二选一）"), "packageRef": strSchema("包引用 @owner/slug[@versionOrTag]（与 workId 二选一）"),
@@ -1038,13 +1039,15 @@ func searchWorksQuery(a map[string]json.RawMessage) url.Values {
 		if !ok {
 			return
 		}
-		var s string
-		if json.Unmarshal(raw, &s) != nil || s == "" {
+		// Preserve an explicitly empty creation enum for validation by the
+		// shared handler. Optional null still means omitted.
+		var s *string
+		if json.Unmarshal(raw, &s) != nil || s == nil || (*s == "" && param != "creation") {
 			return
 		}
-		q.Set(param, s)
+		q.Set(param, *s)
 	}
-	for _, param := range []string{"q", "kind", "environment", "sort", "cursor"} {
+	for _, param := range []string{"q", "kind", "environment", "sort", "cursor", "creation"} {
 		str(param)
 	}
 	if raw, ok := a["tags"]; ok {
@@ -1847,6 +1850,9 @@ func extractObjectID(body map[string]any) string {
 
 func toolObjectID(name string, body map[string]any) string {
 	switch name {
+	case "yaji_preview_reuse":
+		reuse, _ := body["reuse"].(map[string]any)
+		return mapString(reuse, "versionId")
 	case "yaji_get_topic":
 		topic, _ := body["topic"].(map[string]any)
 		return mapString(topic, "id")
@@ -1936,6 +1942,8 @@ func toolNextSteps(name, status string) []string {
 		return []string{"用 yaji_get_task 核对 revision、nextAction 和 preview。只查进度到此停止。wait_approval 需等待，verify 需当前问题和固定版的作者实测证据，changed/blocked 需停止复核。"}
 	case "yaji_search_capabilities":
 		return []string{"按任务选择 versionId，调用 yaji_get_capability 查看用法"}
+	case "yaji_preview_reuse":
+		return []string{"仅 canReuse=true 时核对实际来源、许可和逐层依赖。预览不授予上传或公开权限，交回成品时仅传 creation.reuse，不上传 brief。"}
 	case "yaji_get_creation_recipe":
 		return []string{"仅选可用的制作方法，按固定 versionId 调用 yaji_get_capability；来源和演示不等于运行依赖"}
 	case "yaji_get_capability":

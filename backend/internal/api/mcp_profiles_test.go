@@ -58,6 +58,9 @@ func TestProfilesAndGuides(t *testing.T) {
 			}
 		}
 		byProfile[mode] = names
+		if !names["yaji_preview_reuse"] {
+			t.Errorf("profile %s must expose the read-only reuse preview", mode)
+		}
 		t.Logf("%s: %d tools, %d bytes", mode, len(tools), size)
 		if size <= prev || !names["yaji_get_guide"] || !names["yaji_get_capability"] || names["yaji_approve_action"] || names["yaji_preview_action"] != (mode != "use") || names["yaji_create_version"] != (mode != "use") || names["yaji_manage_issue"] != (mode == "maintain" || mode == "full") || names["yaji_get_creator_impact"] != (mode == "maintain" || mode == "full") {
 			t.Fatalf("profile %s: %v", mode, names)
@@ -113,7 +116,7 @@ func TestProfilesAndGuides(t *testing.T) {
 		}
 		queries[m["name"].(string)] = true
 	}
-	for _, name := range []string{"yaji_get_task", "yaji_get_approval", "yaji_get_operation", "yaji_list_my_issues", "yaji_list_notifications", "yaji_list_my_reports", "yaji_preview_action"} {
+	for _, name := range []string{"yaji_get_task", "yaji_get_approval", "yaji_get_operation", "yaji_list_my_issues", "yaji_list_notifications", "yaji_list_my_reports", "yaji_preview_action", "yaji_preview_reuse"} {
 		if !queries[name] {
 			t.Errorf("进度查询不应要求发布权限 %s", name)
 		}

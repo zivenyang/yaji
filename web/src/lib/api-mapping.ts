@@ -420,6 +420,7 @@ export function mapWorkCard(raw: unknown): WorkCard {
     title: asString(record.title, '未命名作品'),
     packageName: asNullableString(record.packageName),
     kind,
+    ...(typeof record.methodTask === 'string' && record.methodTask.trim() ? { methodTask: record.methodTask.trim() } : {}),
     kindStatus: isKindStatus(kindStatusRaw) ? kindStatusRaw : kind ? 'resolved' : 'pending',
     kindSource: isKindSource(kindSourceRaw) ? kindSourceRaw : 'legacy',
     kindConfidence: isKindConfidence(kindConfidenceRaw) ? kindConfidenceRaw : null,

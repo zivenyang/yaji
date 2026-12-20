@@ -10,6 +10,7 @@ import {
   orderedFiles,
   packageSummary,
   tableSample,
+  usesNativePreview,
   workIntroduction,
 } from '../src/lib/experience.ts'
 import type { VersionFile } from '../src/lib/api-types.ts'
@@ -68,6 +69,16 @@ test('fixed links retain an example or file ordinal, never a path or stale selec
     assert.equal(validateWorkSearch({ part, version: 'ver_x' }).part, undefined)
   assert.equal(validateWorkSearch({ part: 2 }).part, undefined)
   assert.equal(validateWorkSearch({ version: 'ver_x', part: 2, example: 1 }).part, undefined)
+})
+
+test('a selected file takes precedence over a native package entry preview', () => {
+  const version = {
+    id: 'ver_x',
+    files: [file('index.html')],
+    preview: { kind: 'web' as const, entryPath: 'index.html', url: null },
+  }
+  assert.equal(usesNativePreview(version, ''), true)
+  assert.equal(usesNativePreview(version, 'notes.md'), false)
 })
 
 test('CSV sample handles BOM, quoted commas, escaped quotes, line breaks and blank cells', () => {

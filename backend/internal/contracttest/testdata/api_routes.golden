@@ -75,6 +75,7 @@ GET /api/works/{workId}/versions/{versionId}/file
 GET /api/works/{workId}/versions/{versionId}/files
 GET /api/works/{workId}/versions/{versionId}/recipe
 GET /api/works/{workId}/versions/{versionId}/reuse
+GET /api/works/{workId}/versions/{versionId}/reuse/preview
 GET /api/works/{workId}/versions/{versionId}/showcase
 GET /healthz
 PATCH /api/issues/{issueId}/comments/{commentId}

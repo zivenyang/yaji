@@ -97,9 +97,36 @@ func (s *Store) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
 
 // InTransaction binds all Store queries on the returned context to a single transaction.
 func (s *Store) InTransaction(ctx context.Context, fn func(context.Context) error) error {
+	return s.WithTxContext(ctx, func(txCtx context.Context, _ pgx.Tx) error { return fn(txCtx) })
+}
+
+// WithTxContext lets existing pgx operations and Store-based business checks
+// share a transaction. A nested call binds the context to the savepoint.
+func (s *Store) WithTxContext(ctx context.Context, fn func(context.Context, pgx.Tx) error) error {
 	return s.WithTx(ctx, func(tx pgx.Tx) error {
-		return fn(context.WithValue(ctx, transactionKey{}, &boundTransaction{s, tx}))
+		return fn(context.WithValue(ctx, transactionKey{}, &boundTransaction{s, tx}), tx)
 	})
+}
+
+// WithReadOnlySnapshot runs a read-only callback against one repeatable-read
+// snapshot. Queries made through Store with the returned context share it.
+func (s *Store) WithReadOnlySnapshot(ctx context.Context, fn func(context.Context) error) error {
+	if bound, _ := ctx.Value(transactionKey{}).(*boundTransaction); bound != nil && bound.store == s {
+		return fmt.Errorf("只读快照不能嵌套在现有事务中")
+	}
+	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return fmt.Errorf("开启只读快照失败: %w", err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	txCtx := context.WithValue(ctx, transactionKey{}, &boundTransaction{s, tx})
+	if err := fn(txCtx); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("提交只读快照失败: %w", err)
+	}
+	return nil
 }
 
 // WithTx 执行一个事务（有外层事务时使用 savepoint）；fn 返回错误则回滚。

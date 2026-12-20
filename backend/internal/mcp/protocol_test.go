@@ -68,3 +68,21 @@ func TestSummaryResult(t *testing.T) {
 		t.Fatal(compact)
 	}
 }
+
+func TestCreationSearchAndPreviewSummary(t *testing.T) {
+	type obj = map[string]any
+	search := obj{"object": obj{"items": []any{obj{
+		"id": "wk_method", "defaultVersionId": "ver_method", "methodTask": "整理周报",
+		"showcase": obj{"examples": []string{"author material"}},
+	}}}}
+	compact := concise("yaji_search_works", search)
+	card := compact["object"].(obj)["items"].([]any)[0].(obj)
+	if card["defaultVersionId"] != "ver_method" || card["methodTask"] != "整理周报" || card["showcase"] != nil {
+		t.Fatal(card)
+	}
+	preview := obj{"object": obj{"canReuse": false, "missingRequired": 1, "credits": []any{obj{"workId": "wk_method"}}}}
+	got := concise("yaji_preview_reuse", preview)["object"].(obj)
+	if got["canReuse"] != false || got["missingRequired"] != 1 || got["credits"] == nil {
+		t.Fatal(got)
+	}
+}

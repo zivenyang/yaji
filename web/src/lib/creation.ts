@@ -1,4 +1,5 @@
 import type { GalleryEntry, ReuseReference, ShowcaseExample, WorkKind } from './api-types.ts'
+import type { ReuseLicense } from './reuse.ts'
 import type { Translate } from './i18n.ts'
 
 export type CreationTarget = {
@@ -9,10 +10,11 @@ export type CreationTarget = {
   part?: number
 }
 export type Method = { versionId: string; title: string; task?: string }
-export type ReuseMethod = Required<Method> & { kind: WorkKind | null; semver: string; input: string; output: string }
+export type ReuseMethod = Required<Method> & { kind: WorkKind | null; semver: string; input: string; output: string; license?: ReuseLicense }
 export type ReuseOptions = GalleryEntry & {
   origin: string
   semver: string
+  license?: ReuseLicense
   fileCount: number
   examples: ShowcaseExample[]
   methods: ReuseMethod[]

@@ -84,6 +84,31 @@ test('only detail view requests carry analytics headers; other metadata reads do
   }
 })
 
+test('public creation discovery sends its mode with the other composed filters', async () => {
+  const stub = installFetch(async ({ url }) => jsonResponse({
+    items: [url.includes('creation=method') ? { ...card, methodTask: '按模板整理周报' } : card], nextCursor: null,
+  }))
+  try {
+    const page = await api.listWorks({ creation: 'method', q: '周报', kind: 'skill', tags: ['写作'], environment: 'offline', limit: 12 })
+    const query = new URL(stub.calls[0].url, 'http://yaji.test').searchParams
+    assert.equal(query.get('creation'), 'method')
+    assert.equal(query.get('q'), '周报')
+    assert.equal(query.get('kind'), 'skill')
+    assert.equal(query.get('tags'), '写作')
+    assert.equal(query.get('environment'), 'offline')
+    assert.equal(page.items[0].methodTask, '按模板整理周报')
+    const plain = await api.listWorks({ q: '周报' })
+    assert.equal(new URL(stub.calls[1].url, 'http://yaji.test').searchParams.has('creation'), false)
+    assert.equal(plain.items[0].methodTask, undefined)
+    await api.listWorks({ creation: 'result', cursor: 'next 2' })
+    const next = new URL(stub.calls[2].url, 'http://yaji.test').searchParams
+    assert.equal(next.get('creation'), 'result')
+    assert.equal(next.get('cursor'), 'next 2')
+  } finally {
+    stub.restore()
+  }
+})
+
 test('topic and reply writes send only the fixed work and version card references', async () => {
   const workCard = { workId: 'wk_shared', versionId: 'ver_fixed' }
   const stub = installFetch(async call => {
@@ -423,4 +448,21 @@ test('review uses a read-only fixed target, carries the same snapshot on retries
   } finally {
     stub.restore()
   }
+})
+
+test('reuse preview always uses the current site and only the pin as query data', async () => {
+  const mock = installFetch(async () => jsonResponse({}))
+  try {
+    const pasted = {
+      workId: 'wk_1', versionId: 'ver_2', methodVersionId: 'ver_3', origin: 'https://yaji.example',
+      part: 3, brief: { changes: 'private' }, path: 'private.txt',
+    }
+    await api.previewReuse(pasted, new AbortController().signal)
+    assert.equal(mock.calls.length, 1)
+    const { url, init } = mock.calls[0]
+    assert.equal(url, '/api/works/wk_1/versions/ver_2/reuse/preview?origin=https%3A%2F%2Fyaji.example&methodVersionId=ver_3&part=3')
+    assert.equal(init.cache, 'no-store')
+    assert.equal(init.method ?? 'GET', 'GET')
+    assert.ok(!init.body)
+  } finally { mock.restore() }
 })

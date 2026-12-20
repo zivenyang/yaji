@@ -19,11 +19,11 @@ func TestSearchWorksQueryLimitInt(t *testing.T) {
 }
 
 func TestSearchWorksQueryAllDeclaredFields(t *testing.T) {
-	args := json.RawMessage(`{"q":"x","kind":"skill","environment":"offline","sort":"popular","cursor":"abc","tags":["a","b"],"limit":50}`)
+	args := json.RawMessage(`{"q":"x","kind":"skill","creation":"method","environment":"offline","sort":"popular","cursor":"abc","tags":["a","b"],"limit":50}`)
 	q := searchWorksQuery(decodeRawObject(t, args))
 	want := map[string]string{
 		"q": "x", "kind": "skill", "environment": "offline", "sort": "popular",
-		"cursor": "abc", "tags": "a,b", "limit": "50",
+		"cursor": "abc", "tags": "a,b", "limit": "50", "creation": "method",
 	}
 	for key, value := range want {
 		if got := q.Get(key); got != value {

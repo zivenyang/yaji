@@ -108,7 +108,22 @@ type Declaration struct {
 	Reuse     *Reuse     `json:"reuse,omitempty"`
 }
 
-var versionID = regexp.MustCompile(`^ver_[a-zA-Z0-9_-]{1,100}$`)
+var (
+	versionID = regexp.MustCompile(`^ver_[a-zA-Z0-9_-]{1,100}$`)
+	workID    = regexp.MustCompile(`^wk_[a-zA-Z0-9_-]{1,100}$`)
+)
+
+// Validate checks the reusable-source pin without accepting any prompt or file material.
+// The platform handler performs current visibility, method, and dependency checks.
+func (r Reuse) Validate() error {
+	if r.Origin == "" || !workID.MatchString(r.WorkID) || !versionID.MatchString(r.VersionID) || !versionID.MatchString(r.MethodVersionID) {
+		return errors.New("reuse 需要实例地址、作品 ID 和两个固定版本 ID")
+	}
+	if (r.ExampleNumber != nil && (*r.ExampleNumber < 1 || *r.ExampleNumber > MaxExamples || r.Part != nil)) || (r.Part != nil && *r.Part < 1) {
+		return errors.New("reuse 只能指定一组样例或一个文件，序号从 1 开始")
+	}
+	return nil
+}
 
 func Parse(raw []byte) (Declaration, error) {
 	var d Declaration
@@ -148,11 +163,8 @@ func Parse(raw []byte) (Declaration, error) {
 	}
 	count := len(d.Relations)
 	if r := d.Reuse; r != nil {
-		if r.Origin == "" || r.WorkID == "" || !versionID.MatchString(r.VersionID) || !versionID.MatchString(r.MethodVersionID) {
-			return d, errors.New("reuse 需要实例地址、原作 ID 和两个固定版本 ID")
-		}
-		if (r.ExampleNumber != nil && (*r.ExampleNumber < 1 || *r.ExampleNumber > MaxExamples || r.Part != nil)) || (r.Part != nil && *r.Part < 1) {
-			return d, errors.New("reuse 只能指定一组样例或一个文件，序号从 1 开始")
+		if err := r.Validate(); err != nil {
+			return d, err
 		}
 		count += len(r.Credits())
 	}

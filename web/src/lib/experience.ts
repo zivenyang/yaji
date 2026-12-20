@@ -48,6 +48,12 @@ export function hasNativeViewer(version: Pick<VersionView, 'preview' | 'files'>)
 export function isTable(path: string) {
   return /\.(csv|tsv)$/i.test(path)
 }
+
+// Explicit file links should render the pinned file itself. A native viewer
+// opens the package entry and cannot honor a selected file ordinal.
+export function usesNativePreview(version: Pick<VersionView, 'preview' | 'files'>, selectedFile: string) {
+  return !selectedFile && hasNativeViewer(version)
+}
 export function isTextFile(file: VersionFile) {
   return (
     isMarkdownFilePath(file.path) ||

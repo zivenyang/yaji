@@ -1,6 +1,6 @@
 # 雅集 API 契约（P4 GA 冻结基线，current-only）
 
-**当前工具契约 v14** · 新增[公开话题跟进与通知偏好](rc8-community.md) · 详见[版本声明、样例与关系](architecture/creation.md)。创建版本和 Git 导入统一传 `creation`，移除旧 `taskSpec` 和顶层 `dependencies`。WorkCard 增加 `showcase`、`hasCapability`，版本详情增加 `showcase`、`capability`。`yaji:read` 新增 `yaji_search_capabilities`、`yaji_get_capability`、`yaji_resolve_dependencies`、`yaji_get_creation_recipe`。`yaji:publish` 新增 `yaji_set_work_cover`；v12 增加作品话题读写 MCP 工具与话题/回复定向举报参数。MCP 请求体最多 8 MiB，内联文件解码后总计最多 4 MiB。
+**当前工具契约 v15** · 新增[创作发现与署名预览](rc9-creation-reuse.md) · v14 [公开话题跟进与通知偏好](rc8-community.md) · 详见[版本声明、样例与关系](architecture/creation.md)。创建版本和 Git 导入统一传 `creation`，移除旧 `taskSpec` 和顶层 `dependencies`。WorkCard 增加 `showcase`、`hasCapability`，版本详情增加 `showcase`、`capability`。`yaji:read` 新增 `yaji_search_capabilities`、`yaji_get_capability`、`yaji_resolve_dependencies`、`yaji_get_creation_recipe`。`yaji:publish` 新增 `yaji_set_work_cover`；v12 增加作品话题读写 MCP 工具与话题/回复定向举报参数。MCP 请求体最多 8 MiB，内联文件解码后总计最多 4 MiB。
 
 **状态：** P4 GA 收口冻结稿（2026-12-02）；P1/P2/P3 契约继续有效。GA 后破坏性变更必须升协议版本 + 迁移 + 独立评审，见 [compatibility-policy.md](compatibility-policy.md)。**不兼容 pre-P1/pre-P2**：旧字段、旧路由、quality 工作流、by-id 下载、旧审批语义、P1 `feedback` 举报兜底均已删除；发送未知字段按严格 JSON `400 unknown_field`。历史契约见 [legacy/api-contract-first-slice.md](legacy/api-contract-first-slice.md)（无效，仅追溯）。
 **实现事实源：** `backend/internal/api/server.go`、`backend/internal/registry`、`backend/internal/issues`、`backend/internal/reports`、`backend/internal/notifications`、`backend/internal/mcp`、`backend/internal/preview`、`backend/cmd/yaji-mirror`；冲突时以代码+本契约为准，任何新路由必须同步本文件与静态守卫。
@@ -91,6 +91,7 @@
 | PATCH | `/api/works/{workId}/cover` | owner；`{cover}` 只能是内置模板 key 或 `title`（标题生成），返回 WorkCard |
 | GET | `/api/works/{workId}/versions/{versionId}/action-preview` | 作品所有者，`yaji:read`。`action=publish/share/resolve`，仅 resolve 要求 `number`。[预览与提交](agent-decisions.md)，`private, no-store` |
 | GET | `/api/works/{workId}/versions/{versionId}/recipe` | 按固定版权限读制作方法、直接依赖和公开衍生作品，关联目标逐项复核。`picked` 表示是否为作者代表作，`canUse` 表示自身方法可用，`canReuse` 表示至少有一个可委托的自身或关联方法。`private, no-store` |
+| GET | `/api/works/{workId}/versions/{versionId}/reuse/preview` | 匿名核对同实例来源、方法与预计署名。必填 `origin`、`methodVersionId`，可选 `exampleNumber` 或 `part`。拒绝重复和未知字段，`private, no-store` |
 | GET | `/api/works/{workId}/versions/{versionId}/reuse` | 公开活跃固定版的[创作参考与可用方法](architecture/creation.md#我也做一份)，不接收创作想法。不可见时 404，无可用方法时返回空数组，`private, no-store` |
 | GET | `/api/works/{workId}/versions` | 版本摘要；default/latest 仅指向可暴露版本；owner 额外返回 `nextSemver`（规范 SemVer，无前导 v；非 owner 省略，避免泄露草稿占用） |
 | POST | `/api/works/{workId}/versions` | owner；`{semver,notes?,prerelease?,uploadId?,sourceType?,...}`；类型/法务/扫描/确定性 tarball 在创建管线完成 |
@@ -324,6 +325,10 @@ Issue 提交人和指派人优先收到 `issue_closed`，关闭后另行指定�
 - `yaji_list_my_issues`、`yaji_list_my_works` 与不带 ID 的 `yaji_get_task` 均支持 `limit/cursor`。见[跨端找回、过滤及重试规则](agent-resume.md)。
 
 ### 创作、任务与发现
+
+`GET /api/works` 与 `yaji_search_works` 可传 `creation=result|method`。只查当前公开、作者活跃、未归档且默认版可见的作品。`result` 查有展示或仍有公开创作署名的默认版，`method` 查本身声明能力、制品可获取且直接必要依赖可用的默认版，卡片额外给出 `methodTask`。两类可交叠。返回 `items` 和可选 `nextCursor`，同一筛选和排序下续页。按 `defaultVersionId` 打开固定版。省略 `creation` 保留原语义。
+
+`yaji_preview_reuse`（`use` 起可发现，`yaji:read`）只接受 `{reuse}`。与 HTTP 预览共用 `reuse`、`credits`、`method`、`canReuse`、`missingRequired` 和 `missingOptional`。`credits` 含作者、标题、许可摘要、固定版和原版参考位置。`method` 提供输入输出和环境，不含用法正文。来源非公开、无关或方法不可获取时返回 `not_found`，错误实例或位置返回 `invalid`。直接必要依赖缺失时 `canReuse=false`。MCP 保留正常调用审计，预览不建稿、不建任务、不登记署名，也不代表作者已授权。
 
 `yaji_create_version`、`yaji_import_git_version` 和对应 HTTP 写入共用可选 `creation.reuse`。仅接受 `{origin,workId,versionId,methodVersionId,exampleNumber?,part?}`，位置从 1 开始且互斥。服务端按固定版本生成 `created_with`，独立的灵感原作另记 `inspired_by`。重复、失效、跨实例及越界引用被拒绝。见[创作成果回流](architecture/creation.md#创作成果回流)。任务详情新增 `publiclyVisible`，公开可读时返回固定版 `links.public`。
 

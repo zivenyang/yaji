@@ -73,6 +73,7 @@ yaji_manage_issue_labels yaji:publish
 yaji_manage_topic_issue yaji:publish
 yaji_mark_notification_read yaji:read
 yaji_preview_action yaji:read
+yaji_preview_reuse yaji:read
 yaji_publish_version yaji:publish
 yaji_record_version_evidence yaji:publish
 yaji_reissue_version yaji:publish

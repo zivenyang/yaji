@@ -1,5 +1,5 @@
 import { FeedSequence, useFeedLinkState } from './work-sequence'
-import { discoverySections, discoveryBatchSize as batchSize } from '@/lib/discovery'
+import { discoverySections, discoveryBatchSize as batchSize, creationCaption } from '@/lib/discovery'
 import { GalleryStrip } from './gallery'
 import { Spotlight } from './spotlight'
 import { Link } from '@tanstack/react-router'
@@ -33,6 +33,7 @@ const FeedFilterPanel = lazy(() => import('./feed-filter-panel'))
 export type BrowseSearch = {
   q?: string
   kind?: WorkKind
+  creation?: 'result' | 'method'
   view?: 'saved' | 'following'
   shelf?: 'explore'
   sort?: 'latest' | 'popular' | 'featured'
@@ -58,7 +59,7 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
   const taxonomy = usePublicTagOptions(filtersOpen || !!tags?.length)
   const taxonomyOptions = taxonomy.options
   const tagLabels = useMemo(() => tags?.map(key => taxonomyOptions.find(tag => workTagKey(tag) === key) ?? key), [tags, taxonomyOptions])
-  const isHome = !search.view && !search.q && !search.kind && !search.env && !search.sort && !tags?.length && search.includeArchived !== false
+  const isHome = !search.view && !search.creation && !search.q && !search.kind && !search.env && !search.sort && !tags?.length && search.includeArchived !== false
   const feed = useWorksFeed(isHome ? { ...search, sort: 'featured' } : search, user?.id ?? null, user !== null, isSaved ? undefined : tagLabels, isHome && !!user)
   // Tag filter options keep coming from the existing public discovery feed; the
   // saved view does not invent a private tag taxonomy endpoint.
@@ -89,7 +90,9 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
     }
   }, [feed.items.length])
 
-  const heading = isSaved ? t('browse.heading.saved') : isFollowing ? t('browse.heading.following') : search.q ? t('browse.heading.search') : t('browse.heading.discover')
+  const heading = search.creation
+    ? t(search.creation === 'result' ? 'browse.heading.results' : 'browse.heading.methods')
+    : isSaved ? t('browse.heading.saved') : isFollowing ? t('browse.heading.following') : search.q ? t('browse.heading.search') : t('browse.heading.discover')
   const hasFilters = !!search.q || !!search.kind || !!search.env || !!search.sort || !!tags?.length || search.includeArchived === false
   const filterCount = (tags?.length ?? 0) + [search.env, search.kind, search.sort, search.includeArchived === false].filter(Boolean).length
   const [feature, setFeature] = useState<{key:string;version:string} | null>(null)
@@ -109,22 +112,25 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
     onSearch(next)
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'auto' })
   }, [onSearch])
-  const clearFilters = () => updateSearch(isSaved ? { view: 'saved' } : isFollowing ? { view: 'following' } : {})
+  const clearFilters = () => updateSearch({ view: search.view, creation: search.creation, shelf: search.shelf })
 
   return <FeedSequence sequence={{ key: feed.cacheKey, viewer: user?.id ?? null, home: isHome, personal, featuredVersion:current?.work.defaultVersionId ?? undefined }}><section aria-labelledby="browse-heading" className="flex min-w-0 flex-col gap-2 sm:gap-3">
     {current && <Spotlight work={current.work} choices={choices} select={select} onOpen={feed.rememberPosition} />}
     <header className={isHome ? 'discovery-bar' : 'flex min-w-0 flex-wrap items-center gap-3 py-1'}>
-      <h1 id="browse-heading" className={isHome ? 'sr-only' : 'shelf-title'}>{heading}</h1>
-      {isHome && <>
-        <nav className="discovery-modes" aria-label={t('nav.discover')}>
-          {personalized?.personal ? <>
-            <Link to="/" search={{shelf:undefined}} resetScroll={false} replace activeOptions={{exact:true,explicitUndefined:true}} title={t('gallery.signals')} className={personal?'selected':''} aria-current={personal?'page':undefined}>{t('gallery.forYou')}</Link>
-            <Link to="/" search={{shelf:'explore'}} replace resetScroll={false} className={!personal?'selected':''} aria-current={!personal?'page':undefined}>{t('exhibit.explore')}</Link>
-          </> : <span className="selected">{t('exhibit.explore')}</span>}
-        </nav>
-        <GalleryStrip />
-      </>}
-      {!isHome && statusText && <span role="status" className="text-xs text-muted-foreground tabular-nums">{statusText}</span>}
+      <h1 id="browse-heading" className={search.view ? 'shelf-title' : 'sr-only'}>{heading}</h1>
+      {!search.view && <nav className="discovery-modes max-w-full flex-wrap" aria-label={t('browse.creationModes')}>
+        {personalized?.personal && <Link to="/" search={{ shelf: undefined }} resetScroll={false} replace activeOptions={{ exact: true, explicitUndefined: true }} title={t('gallery.signals')} className={personal ? 'selected' : ''} aria-current={personal ? 'page' : undefined}>{t('gallery.forYou')}</Link>}
+        {(['all', 'result', 'method'] as const).map(mode => {
+          const selected = !personal && (search.creation ?? 'all') === mode
+          const creation = mode === 'all' ? undefined : mode
+          return <Link key={mode} data-creation-view={mode}
+            to="/" search={{ ...search, creation, shelf: creation ? undefined : 'explore' }} replace
+            activeOptions={{ exact: true }} className={selected ? 'selected' : ''} aria-current={selected ? 'page' : undefined}
+          >{t(`browse.creation.${mode}`)}</Link>
+        })}
+      </nav>}
+      {isHome && <GalleryStrip />}
+      {!isHome && statusText && <span role="status" className="order-last text-xs text-muted-foreground tabular-nums md:order-none">{statusText}</span>}
       {(!isSaved && !isFollowing || user) && <div className="ml-auto">
         <FeedFilters open={filtersOpen} onOpenChange={setFiltersOpen} search={search} isSaved={isSaved} options={tagOptions} count={filterCount} hasFilters={hasFilters} onChange={updateSearch} onClear={clearFilters} />
       </div>}
@@ -146,7 +152,8 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
           ? <>
             <ul className="art-grid">
               {cards.map((item, index) => <li key={item.work.id}>
-                <FeedCard item={item} eager={index < 5} onOpen={feed.rememberPosition} />
+                <FeedCard item={item} eager={index < 5} onOpen={feed.rememberPosition} creationView={search.creation} />
+                {search.creation && <CreationCaption item={item} mode={search.creation} />}
                 {item.recommendation?.reason === 'creator'
                   ? <Link className="shelf-reason hover:underline" to="/users/$userId" params={{userId:item.work.owner.id}} onClick={feed.rememberPosition}><UserRoundCheck aria-hidden="true" /><span>{t('exhibit.moreBy',{name:item.work.owner.displayName})}</span></Link>
                   : item.recommendation && <Reason signal={item.recommendation} />}
@@ -165,7 +172,7 @@ export function BrowsePage({ search, onSearch }: { search: BrowseSearch; onSearc
               </div>
               : <p className="py-2 text-center text-xs text-muted-foreground">{isSaved ? t('browse.saved.allLoaded') : t('browse.allLoaded')}</p>}
           </>
-          : <EmptyResults isSaved={isSaved} isFollowing={isFollowing} hasFilters={hasFilters} onClear={clearFilters} />}
+          : <EmptyResults isSaved={isSaved} isFollowing={isFollowing} creationView={search.creation} hasFilters={hasFilters} onClear={clearFilters} />}
       </>}
   </section></FeedSequence>
 }
@@ -285,18 +292,16 @@ function FeedLoginGate({ title, detail, onLogin, goDiscover }: { title: string; 
   </Empty>
 }
 
-function EmptyResults({ isSaved, isFollowing, hasFilters, onClear }: { isSaved: boolean; isFollowing: boolean; hasFilters: boolean; onClear: () => void }) {
+function EmptyResults({ isSaved, isFollowing, creationView, hasFilters, onClear }: { isSaved: boolean; isFollowing: boolean; creationView?: BrowseSearch['creation']; hasFilters: boolean; onClear: () => void }) {
   const { t } = useI18n()
-  const title = isSaved
-    ? (hasFilters ? t('browse.empty.savedFiltered') : t('browse.empty.saved'))
-    : isFollowing
-      ? (hasFilters ? t('browse.empty.followingFiltered') : t('browse.empty.following'))
-      : hasFilters ? t('browse.empty.filtered') : t('browse.empty.discover')
-  const detail = isSaved
-    ? (hasFilters ? t('browse.detail.savedFiltered') : t('browse.detail.saved'))
-    : isFollowing
-      ? (hasFilters ? t('browse.detail.followingFiltered') : t('browse.detail.following'))
-      : hasFilters ? t('browse.detail.filtered') : t('browse.detail.discover')
+  const empty = creationView === 'result' ? 'results' : creationView === 'method' ? 'methods'
+    : isSaved ? 'saved' : isFollowing ? 'following' : undefined
+  const title = creationView
+    ? t(creationView === 'result' ? 'browse.empty.results' : 'browse.empty.methods')
+    : isSaved ? t(hasFilters ? 'browse.empty.savedFiltered' : 'browse.empty.saved')
+      : isFollowing ? t(hasFilters ? 'browse.empty.followingFiltered' : 'browse.empty.following')
+        : t(hasFilters ? 'browse.empty.filtered' : 'browse.empty.discover')
+  const detail = empty ? t(`browse.detail.${empty}${hasFilters ? 'Filtered' : ''}`) : t(hasFilters ? 'browse.detail.filtered' : 'browse.detail.discover')
   return <div className="grid gap-3">
     <NoResults title={title} detail={detail} />
     <div className="flex flex-wrap justify-center gap-2">
@@ -322,6 +327,7 @@ async function fetchDiscoveryFeed(search: BrowseSearch, tagLabels: string[] | un
     const page = await api.listWorks({
       q: search.q,
       kind: search.kind,
+      creation: search.creation,
       tags: tagLabels,
       environment: search.env,
       sort: search.sort,
@@ -346,8 +352,8 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
   const saved = search.view === 'saved'
   const following = search.view === 'following'
   const blocked = (saved || following) && !signedIn
-  const cacheKey = feedSnapshotKey([search.q, search.kind, search.sort, search.env, search.tags, search.view, search.includeArchived, userId, recommend])
-  const requestKey = JSON.stringify([search.q, search.kind, search.sort, search.env, search.tags, tagLabels, search.view, search.includeArchived, userId, recommend])
+  const cacheKey = feedSnapshotKey([search.q, search.kind, search.creation, search.sort, search.env, search.tags, search.view, search.includeArchived, userId, recommend])
+  const requestKey = JSON.stringify([cacheKey, tagLabels])
   const initialRef = useRef<{ key: string; snapshot: FeedSnapshot | null } | null>(null)
   if (initialRef.current === null) {
     initialRef.current = { key: cacheKey, snapshot: blocked ? null : readFeedSnapshot(cacheKey) }
@@ -495,7 +501,7 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
     setError(null)
     try {
       const page = await api.listWorks({
-        q: search.q, kind: search.kind, tags: tagLabels, environment: search.env,
+        q: search.q, kind: search.kind, creation: search.creation, tags: tagLabels, environment: search.env,
         sort: search.sort, view: following ? 'following' : 'public', includeArchived: search.includeArchived,
         cursor: nextCursor, limit: batchSize,
       }, controller.signal)
@@ -512,7 +518,7 @@ function useWorksFeed(search: BrowseSearch, userId: string | null, signedIn: boo
       if (pageRequest.current === controller) pageRequest.current = null
       if (generation.current === current) setLoadingMore(false)
     }
-  }, [nextCursor, loadingMore, search.q, search.kind, tagLabels, search.env, search.sort, search.includeArchived, following])
+  }, [nextCursor, loadingMore, search.q, search.kind, search.creation, tagLabels, search.env, search.sort, search.includeArchived, following])
 
   const rememberPosition = useCallback((event?: { currentTarget: HTMLElement }) => {
     if (blocked) return
@@ -561,14 +567,14 @@ function FollowingRailSkeleton() {
   </div>
 }
 
-export function FeedCard({ item, eager, onOpen, fromExhibition }: { fromExhibition?: boolean; item: FeedItem; eager: boolean; onOpen: (event: { currentTarget: HTMLElement }) => void }) {
+export function FeedCard({ item, eager, onOpen, fromExhibition, creationView }: { fromExhibition?: boolean; creationView?: BrowseSearch['creation']; item: FeedItem; eager: boolean; onOpen: (event: { currentTarget: HTMLElement }) => void }) {
   const { t } = useI18n()
   const { user } = useAuth()
   const { work, bookmark } = item
   const linkState = useFeedLinkState()
   // showInstallCount=false 时公开面不显示安装量；owner/admin 仍看到真实值（不显示 0）。
   const installsVisible = canViewWorkInstalls(work, user)
-  const versionSearch = item.recommendation ? { version: work.defaultVersionId ?? undefined } : feedCardVersionSearch()
+  const versionSearch = feedCardVersionSearch(creationView || item.recommendation ? work.defaultVersionId : null)
   const unavailableKey = bookmark && !bookmark.readable ? savedUnavailableMessageKey(bookmark) : null
   const channel = workVersionChannel(work)
   const channelBadge = channel === 'prerelease-only'
@@ -601,6 +607,11 @@ export function FeedCard({ item, eager, onOpen, fromExhibition }: { fromExhibiti
       {installsVisible && !!work.stats.installs && <span aria-label={t('browse.installsStat', { count: work.stats.installs })}><Download aria-hidden="true" />{work.stats.installs}</span>}
     </div>
   </article>
+}
+
+function CreationCaption({ item, mode }: { item: FeedItem; mode: BrowseSearch['creation'] }) {
+  const descriptor = creationCaption(item.work, mode)
+  return descriptor ? <p title={descriptor} className="mt-2 line-clamp-2 px-0.5 text-xs leading-relaxed wrap-anywhere text-muted-foreground sm:text-sm">{descriptor}</p> : null
 }
 
 function Reason({ signal }: { signal: NonNullable<FeedItem['recommendation']> }) {

@@ -30,9 +30,10 @@ import type {
   ReissueVersionInput,
   SessionResponse, SubmitAppealInput, SubmitReportInput, TakedownInput, WorkTopic, WorkTopicDetail, TopicReply, TopicWorkCardInput, TopicIssueInput, TopicIssueReceipt, UpdateIssueInput, UpdateLabelInput, UploadComplete, UploadPartResult, UploadSession, UploadStatus, WorkAnalytics, WorkStatsResponse,
   UpdateVersionInput, User, UserProfile, VersionLegalPatch, VersionSummary, VersionView, WorkCard, WorkModerationDetail, WorkPatch,
-  CreationRecipe, Gallery, GalleryEntry, Recommendation, WorksQuery, WorkView,
+  CreationRecipe, ReuseReference, Gallery, GalleryEntry, Recommendation, WorksQuery, WorkView,
 } from './api-types.ts'
 import type { CurationState, Exhibition, ExhibitionEdit } from './exhibition.ts'
+import type { ReusePreview } from './reuse.ts'
 import type { ReuseOptions } from './creation.ts'
 import type { Credit, ImpactReport, ImpactSearch, ImpactSummary } from './impact.ts'
 import { packageApiPath, registryApiPath, registryFileUrl } from './package-ref.ts'
@@ -242,6 +243,7 @@ class ApiClient {
   async listWorks(query: WorksQuery = {}, signal?: AbortSignal): Promise<Page<WorkCard>> {
     const payload = await this.request<unknown>(`/api/works${buildQuery({
       q: query.q,
+      creation: query.creation,
       kind: query.kind,
       tags: query.tags?.length ? query.tags.join(',') : undefined,
       environment: query.environment,
@@ -402,6 +404,16 @@ class ApiClient {
     return this.request<ReuseOptions>(`/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/reuse`, {
       signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
       cache: 'no-store',
+    })
+  }
+
+  async previewReuse(ref: ReuseReference, signal: AbortSignal) {
+    const { workId, versionId, origin, methodVersionId, exampleNumber, part } = ref
+    const query = new URLSearchParams({ origin, methodVersionId })
+    if (exampleNumber !== undefined) query.set('exampleNumber', String(exampleNumber))
+    if (part !== undefined) query.set('part', String(part))
+    return this.request<ReusePreview>(`/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/reuse/preview?${query}`, {
+      signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]), cache: 'no-store',
     })
   }
 

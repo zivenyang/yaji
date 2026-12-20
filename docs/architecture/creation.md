@@ -2,6 +2,8 @@
 
 一次发布只产生一个作品版本。`Work` 管作者、可见性、点赞、收藏和治理。`Version` 固定作品包、展示样例、能力和关系。`kind` 只说明文件形态。相同的文档既可以供人阅读，也可以通过明确声明供 Agent 复用。
 
+RC9 的跨端发现、可交接范围与成果回流边界见 [创作复用](../rc9-creation-reuse.md)。
+
 ## 作者交付
 
 `yaji_create_version` 与 `yaji_import_git_version` 接受可选 `creation`。HTTP 上传在 multipart 同名字段传 JSON，Git 导入传同名对象。下面是一个可以复用的周报模板。
@@ -56,7 +58,7 @@
 
 `/recipe` 的 `canUse` 描述当前版本自身的方法，`canReuse` 表示当前公开作品有至少一种符合条件的制作方法，包括可用的固定版来源。两者可以不同。前端依据 `canReuse` 决定是否展示委托按钮，服务端统一校验关联方法和直接必要依赖。默认带上正在看的样例或所选文件，用户只需写下创作想法。「调整创作要求」中可以改参考位置、选择方法、指定想保留的特点或先要两种方案。
 
-打开时及复制前，Web 读取 `GET /api/works/{workId}/versions/{versionId}/reuse`。响应包含 `origin,workId,versionId,title,kind,author,cover,semver,fileCount,examples,methods`。每个方法仅含 `versionId,kind,title,semver,task,input,output`。原作与方法均需公开、未归档且作者处于活跃状态，版本必须可见。优先展示作品自带的方法，再按声明顺序列出 `created_with` 和 `showcase_of` 的方法，按固定版本去重。方法必须声明能力、可下载并且没有缺失的直接必要依赖。复制时失效会保留编辑内容，用户需重新选择，系统不会替换版本。
+打开时及复制前，Web 读取 `GET /api/works/{workId}/versions/{versionId}/reuse`。响应包含 `origin,workId,versionId,title,kind,author,cover,semver,fileCount,examples,methods`。原作和方法均附 `license` 摘要。每个方法还包括 `versionId,kind,title,semver,task,input,output`。预览与复制时按当前选择额外读取 `/reuse/preview`。原作与方法均需公开、未归档且作者处于活跃状态，版本必须可见。优先展示作品自带的方法，再按声明顺序列出 `created_with` 和 `showcase_of` 的方法，按固定版本去重。方法必须声明能力、可下载并且没有缺失的直接必要依赖。复制时失效会保留编辑内容，用户需重新选择，系统不会替换版本。
 
 交接指令将来源定位 `reuse` 和创作想法 `brief` 分开。`reuse` 包含实例 `origin`、原作品 `workId` 与 `versionId`、`methodVersionId` 及用户选定的参考位置。可选的 `exampleNumber` 和 `part` 互斥，分别对应原版 `version.showcase.examples` 和 `version.files` 中从 1 开始的序号。文件按原清单计数，和浏览时的排序无关。Agent 用 `yaji_get_version` 复核序号，再按上述查询逐层核对制作方法和依赖。
 
@@ -64,7 +66,7 @@
 
 ## 创作成果回流
 
-用户只要草稿或方案时，Agent 在本地交付。用户随后授权上传，并确认实际使用的来源后，Agent 将 `reuse` 对象直接放到 `yaji_create_version` 或 `yaji_import_git_version` 的 `creation.reuse`。下面是引用「周报速写」第二组样例的版本声明，`origin` 应与当前实例的 `PublicOrigin` 相同。
+用户只要草稿或方案时，Agent 在本地交付。在新会话或「发作品」中可先用 `yaji_preview_reuse` 或同源 Web 预览核对署名与许可。用户随后授权上传，并确认实际使用的来源后，Agent 将 `reuse` 对象直接放到 `yaji_create_version` 或 `yaji_import_git_version` 的 `creation.reuse`。下面是引用「周报速写」第二组样例的版本声明，`origin` 应与当前实例的 `PublicOrigin` 相同。
 
 ```json
 {

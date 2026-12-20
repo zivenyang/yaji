@@ -1,5 +1,5 @@
 {
-  "toolSchemaVersion": 14,
+  "toolSchemaVersion": 15,
   "examples": {
     "fixed": {
       "scope": "yaji:read",
@@ -625,6 +625,263 @@
             "first_reuse",
             "topic_reply",
             "topic_resolved"
+          ]
+        }
+      }
+    },
+    "discoverResult": {
+      "scope": "yaji:read",
+      "name": "yaji_search_works",
+      "arguments": {
+        "creation": "result",
+        "q": "周记"
+      },
+      "isError": false,
+      "structuredContent": {
+        "object": {
+          "items": [
+            {
+              "id": "wk_field",
+              "title": "观察周记",
+              "defaultVersionId": "ver_field"
+            }
+          ]
+        }
+      }
+    },
+    "discoverMethod": {
+      "scope": "yaji:read",
+      "name": "yaji_search_works",
+      "arguments": {
+        "creation": "method",
+        "q": "周报"
+      },
+      "isError": false,
+      "structuredContent": {
+        "object": {
+          "items": [
+            {
+              "id": "wk_weekly",
+              "title": "周报速写",
+              "defaultVersionId": "ver_100",
+              "methodTask": "将记录整理为周报"
+            }
+          ]
+        }
+      }
+    },
+    "previewReuse": {
+      "scope": "yaji:read",
+      "name": "yaji_preview_reuse",
+      "arguments": {
+        "reuse": {
+          "origin": "https://yaji.example",
+          "workId": "wk_field",
+          "versionId": "ver_field",
+          "methodVersionId": "ver_100",
+          "exampleNumber": 1
+        }
+      },
+      "isError": false,
+      "structuredContent": {
+        "object": {
+          "reuse": {
+            "origin": "https://yaji.example",
+            "workId": "wk_field",
+            "versionId": "ver_field",
+            "methodVersionId": "ver_100",
+            "exampleNumber": 1
+          },
+          "credits": [
+            {
+              "kind": "inspired_by",
+              "workId": "wk_field",
+              "versionId": "ver_field",
+              "title": "观察周记",
+              "semver": "1.0.0",
+              "author": "夏雨",
+              "authorId": "usr_xia",
+              "license": {
+                "kind": "spdx",
+                "id": "CC-BY-4.0"
+              },
+              "exampleNumber": 1,
+              "exampleLabel": "春日"
+            },
+            {
+              "kind": "created_with",
+              "workId": "wk_weekly",
+              "versionId": "ver_100",
+              "title": "周报速写",
+              "semver": "1.0.0",
+              "author": "梅",
+              "authorId": "usr_mei",
+              "license": {
+                "kind": "spdx",
+                "id": "MIT"
+              }
+            }
+          ],
+          "method": {
+            "workId": "wk_weekly",
+            "versionId": "ver_100",
+            "kind": "skill",
+            "title": "周报速写",
+            "semver": "1.0.0",
+            "task": "将记录整理为周报",
+            "input": "一周的观察记录",
+            "output": "结构化周报",
+            "environment": "offline",
+            "license": {
+              "kind": "spdx",
+              "id": "MIT"
+            }
+          },
+          "missingRequired": 0,
+          "missingOptional": 0,
+          "canReuse": true
+        }
+      }
+    },
+    "blockedReuse": {
+      "scope": "yaji:read",
+      "name": "yaji_preview_reuse",
+      "arguments": {
+        "reuse": {
+          "origin": "https://yaji.example",
+          "workId": "wk_field",
+          "versionId": "ver_field",
+          "methodVersionId": "ver_100",
+          "exampleNumber": 1
+        }
+      },
+      "isError": false,
+      "structuredContent": {
+        "object": {
+          "reuse": {
+            "origin": "https://yaji.example",
+            "workId": "wk_field",
+            "versionId": "ver_field",
+            "methodVersionId": "ver_100",
+            "exampleNumber": 1
+          },
+          "credits": [
+            {
+              "kind": "inspired_by",
+              "workId": "wk_field",
+              "versionId": "ver_field",
+              "title": "观察周记",
+              "semver": "1.0.0",
+              "author": "夏雨",
+              "authorId": "usr_xia",
+              "license": {
+                "kind": "spdx",
+                "id": "CC-BY-4.0"
+              },
+              "exampleNumber": 1,
+              "exampleLabel": "春日"
+            },
+            {
+              "kind": "created_with",
+              "workId": "wk_weekly",
+              "versionId": "ver_100",
+              "title": "周报速写",
+              "semver": "1.0.0",
+              "author": "梅",
+              "authorId": "usr_mei",
+              "license": {
+                "kind": "spdx",
+                "id": "MIT"
+              }
+            }
+          ],
+          "method": {
+            "workId": "wk_weekly",
+            "versionId": "ver_100",
+            "kind": "skill",
+            "title": "周报速写",
+            "semver": "1.0.0",
+            "task": "将记录整理为周报",
+            "input": "一周的观察记录",
+            "output": "结构化周报",
+            "environment": "offline",
+            "license": {
+              "kind": "spdx",
+              "id": "MIT"
+            }
+          },
+          "missingRequired": 1,
+          "missingOptional": 0,
+          "canReuse": false
+        }
+      }
+    },
+    "returnDraft": {
+      "scope": "yaji:publish",
+      "name": "yaji_create_version",
+      "arguments": {
+        "workId": "wk_my_notes",
+        "semver": "1.0.0",
+        "files": [
+          {
+            "path": "report.md",
+            "content": "# 本周记录\n新发现两种花。"
+          }
+        ],
+        "creation": {
+          "reuse": {
+            "origin": "https://yaji.example",
+            "workId": "wk_field",
+            "versionId": "ver_field",
+            "methodVersionId": "ver_100",
+            "exampleNumber": 1
+          }
+        },
+        "idempotency_key": "example-return-draft"
+      },
+      "isError": false,
+      "structuredContent": {
+        "object": {
+          "version": {
+            "id": "ver_returned",
+            "workId": "wk_my_notes",
+            "status": "ready"
+          }
+        }
+      }
+    },
+    "checkCredits": {
+      "scope": "yaji:read",
+      "name": "yaji_get_creation_recipe",
+      "arguments": {
+        "versionId": "ver_returned"
+      },
+      "isError": false,
+      "structuredContent": {
+        "object": {
+          "workId": "wk_my_notes",
+          "versionId": "ver_returned",
+          "sources": [
+            {
+              "kind": "inspired_by",
+              "workId": "wk_field",
+              "versionId": "ver_field",
+              "title": "观察周记",
+              "semver": "1.0.0",
+              "author": "夏雨",
+              "authorId": "usr_xia",
+              "exampleNumber": 1,
+              "exampleLabel": "春日"
+            },
+            {
+              "kind": "created_with",
+              "workId": "wk_weekly",
+              "versionId": "ver_100",
+              "title": "周报速写",
+              "semver": "1.0.0",
+              "author": "梅",
+              "authorId": "usr_mei"
+            }
           ]
         }
       }

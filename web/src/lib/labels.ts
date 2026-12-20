@@ -118,7 +118,7 @@ export function moderationCategoryText(t: Translate, category: ModerationCategor
 }
 
 /** 协议摘要：SPDX 显示 ID；自定义显示名称；未声明给默认保留所有权利。 */
-export function licenseSummary(t: Translate, license: LicenseDeclaration | null): string {
+export function licenseSummary(t: Translate, license: (Pick<LicenseDeclaration, 'kind'> & Partial<LicenseDeclaration>) | null): string {
   if (!license || license.kind === 'unspecified') return t('license.unspecified')
   if (license.kind === 'all-rights-reserved') return t('license.allRightsReserved')
   if (license.kind === 'custom') return license.name || t('license.custom')

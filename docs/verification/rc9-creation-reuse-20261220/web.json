@@ -1,0 +1,40 @@
+{
+    "desktop": {
+        "width": 1280,
+        "height": 900,
+        "publicDiscovery": true,
+        "searchAndBack": true,
+        "pinnedResult": true,
+        "plan": true,
+        "draft": true,
+        "clipboardCapture": true,
+        "freshSession": true,
+        "creditPreview": true,
+        "privateDraft": true,
+        "sourceRevoked": true,
+        "pageErrors": 0,
+        "consoleErrors": 0,
+        "leaks": 0,
+        "previews": 9,
+        "unexpectedWrites": 0
+    },
+    "mobile": {
+        "width": 390,
+        "height": 844,
+        "publicDiscovery": true,
+        "searchAndBack": true,
+        "pinnedResult": true,
+        "plan": true,
+        "draft": true,
+        "clipboardCapture": true,
+        "freshSession": true,
+        "creditPreview": true,
+        "privateDraft": true,
+        "sourceRevoked": true,
+        "pageErrors": 0,
+        "consoleErrors": 0,
+        "leaks": 0,
+        "previews": 9,
+        "unexpectedWrites": 0
+    }
+}

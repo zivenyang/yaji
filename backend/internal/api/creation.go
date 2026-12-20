@@ -47,18 +47,21 @@ func (c *catalogRow) work() *model.Work {
 	return &model.Work{ID: c.WorkID, OwnerID: c.Owner, Visibility: c.Visibility, ModerationState: c.Moderation, ArchivedAt: c.ArchivedAt, AllowDownload: c.AllowDownload}
 }
 
-func (c *catalogRow) downloadable() bool {
-	return access.BytesPackage(access.Anonymous(), c.work(), &c.WorkVersion).Allowed
+func usableMethod(w *model.Work, v *model.WorkVersion) bool {
+	// Match resolve_package: permission alone does not make a legacy pin
+	// without a distribution digest and size downloadable.
+	return v.Profile.Capability != nil && v.DistSHA256 != nil && v.DistSize != nil &&
+		access.BytesPackage(access.Anonymous(), w, v).Allowed
 }
 
 func (c *catalogRow) usableMethod() bool {
-	return c.Profile.Capability != nil && c.downloadable()
+	return usableMethod(c.work(), &c.WorkVersion)
 }
 
 // One batch per direction. Links are public references, so even an admin or
 // the owner cannot use a published recipe to disclose a now-private target.
 func (s *Server) catalog(ctx context.Context, suffix string, args ...any) ([]catalogRow, error) {
-	const details = `,v.dist_sha256,v.profile,v.relations,w.slug,w.tags,w.allow_download,w.environment,u.username,u.status='active' as author_active`
+	const details = `,v.dist_sha256,v.dist_size,v.profile,v.relations,w.slug,w.tags,w.allow_download,w.environment,u.username,u.status='active' as author_active` + reuseLicenseFields
 	return s.publicRows(ctx, details, suffix, args...)
 }
 
@@ -116,12 +119,11 @@ func (s *Server) parseCreation(ctx context.Context, raw []byte) (creation.Declar
 		}
 	}
 	if d.Reuse != nil {
-		credits, err := s.reuseCredits(ctx, d.Reuse)
-		if err != nil {
+		// Fail before Git fetch or artifact processing, but keep the input pin
+		// until we can check it under the write transaction's row locks.
+		if _, err := s.reuseCredits(ctx, d.Reuse); err != nil {
 			return d, err
 		}
-		d.Relations = append(credits, d.Relations...)
-		d.Reuse = nil
 	}
 	return d, nil
 }
@@ -250,7 +252,7 @@ func (s *Server) creationRecipe(ctx context.Context, w *model.Work, v *model.Wor
 		exists(select from users where id=$2 and status='active')`, v.ID, w.OwnerID).Scan(&result.Picked, &authorActive); err != nil {
 		return result, err
 	}
-	result.CanUse = v.Profile.Capability != nil && result.Dependencies.MissingRequired == 0 && access.BytesPackage(access.Anonymous(), w, v).Allowed
+	result.CanUse = usableMethod(w, v) && result.Dependencies.MissingRequired == 0
 	if authorActive && w.ArchivedAt == nil {
 		result.CanReuse = result.CanUse
 		if !result.CanReuse {
@@ -309,25 +311,52 @@ func (s *Server) searchCapabilities(ctx context.Context, query, env string, limi
 	if len([]rune(query)) > 160 || limit < 1 || limit > 25 {
 		return nil, s.invalid("q 最多 160 字，limit 必须为 1–25")
 	}
-	rows, err := s.catalog(ctx, `and v.id=w.default_version_id and w.archived_at is null and w.allow_download and v.profile ? 'capability'
+	// Rank candidate IDs first, then apply the same batched checks as
+	// creation=method. Ineligible pins must never consume the caller's limit.
+	const candidates = `select v.id` + publicVersions + `and v.id=w.default_version_id and w.archived_at is null
+ and u.status='active' and w.allow_download and v.profile ? 'capability'
  and ($2='' or w.environment=$2)
  and strpos(lower(concat_ws(' ',w.title,w.summary,array_to_string(w.tags,' '),v.profile->'capability'->>'task',v.profile->'capability'->>'input',v.profile->'capability'->>'output')),lower($1))>0
  order by (strpos(lower(v.profile->'capability'->>'task'),lower($1))>0) desc,
  case (select e.outcome from version_evidence e where e.version_id=v.id and e.recorded_by=w.owner_id and e.issue_id is null
        order by e.recorded_at desc,e.id desc limit 1) when 'passed' then 0 when 'failed' then 2 else 1 end,
- w.featured desc,v.published_at desc,v.id limit $3`, query, env, limit)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]map[string]any, 0, len(rows))
-	for _, row := range rows {
-		c := row.Profile.Capability
-		if c == nil || !row.downloadable() {
-			continue
+ w.featured desc,v.published_at desc,v.id limit $3 offset $4`
+	out := make([]map[string]any, 0, limit)
+	err := s.discoverySnapshot(ctx, func(ctx context.Context) error {
+		for offset := 0; ; offset += discoveryBatch {
+			pins, err := db.All[struct {
+				ID string `db:"id"`
+			}](ctx, s.Store, candidates, query, env, discoveryBatch, offset)
+			if err != nil {
+				return err
+			}
+			if len(pins) == 0 {
+				return nil
+			}
+			ids := make([]string, len(pins))
+			for i, pin := range pins {
+				ids[i] = pin.ID
+			}
+			eligible, err := s.discoveryVersions(ctx, "method", ids)
+			if err != nil {
+				return err
+			}
+			for _, id := range ids {
+				row, ok := eligible[id]
+				if !ok {
+					continue
+				}
+				out = append(out, map[string]any{"workId": row.WorkID, "versionId": row.ID, "title": row.Title, "packageName": packageName(row.Username, row.Slug), "semver": row.Semver, "kind": row.Kind, "environment": row.Environment, "task": row.Profile.Capability.Task, "downloadable": true})
+				if len(out) == limit {
+					return nil
+				}
+			}
+			if len(pins) < discoveryBatch {
+				return nil
+			}
 		}
-		out = append(out, map[string]any{"workId": row.WorkID, "versionId": row.ID, "title": row.Title, "packageName": packageName(row.Username, row.Slug), "semver": row.Semver, "kind": row.Kind, "environment": row.Environment, "task": c.Task, "downloadable": true})
-	}
-	return out, nil
+	})
+	return out, err
 }
 
 func capabilityDetail(v *model.WorkVersion) map[string]any {
