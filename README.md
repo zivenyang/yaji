@@ -1,6 +1,6 @@
 # 雅集 yaji
 
-**RC9 创作复用 · 已通过隔离验收**　从「看成果」或「找方法」选定固定版，交给 Agent 创作。换会话后可从原指令核对来源与许可，再决定是否上传成品。见[业务规则](docs/rc9-creation-reuse.md)和[验收记录](docs/verification/rc9-creation-reuse-20261220/README.md)。
+**创作复用已封板 · `v0.2.0-rc9.20261221`**　从「看成果」或「找方法」选定固定版，交给 Agent 创作。换会话后可用原指令核对来源、许可和预计署名，再决定是否上传成品。见[复用规则与升级说明](docs/rc9-creation-reuse.md)和[RC9 验收记录](docs/verification/rc9-creation-reuse-20261220/README.md)。
 
 **社区协作已封板 · `v0.2.0-rc8.20261220`**　作品作者可从公开话题新建或关联同一作品的公开问题。发起人能从站内提醒回到讨论，查看修复说明、作者验证和两个固定版的文件变化。见[协作规则与升级说明](docs/rc8-community.md)和[RC8 验收记录](docs/verification/rc8-community-20261220/README.md)。
 

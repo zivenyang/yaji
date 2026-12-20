@@ -54,3 +54,5 @@ TestReusePreview
 TestReuseOptions
 TestCreativeReturn
 TestCreativeReturnRechecksLockedSources
+TestCreativeReturnDoesNotDeadlockWithWithdrawal
+TestReadOnlySnapshotKeepsOneViewAcrossConcurrentCommit
