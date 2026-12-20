@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { api } from '../src/lib/api.ts'
-import { mapIssueDetail, mapNotificationList } from '../src/lib/api-mapping.ts'
+import { api, ApiError } from '../src/lib/api.ts'
+import { mapIssueDetail, mapNotificationList, mapVersionSummary } from '../src/lib/api-mapping.ts'
+import { reportedVersion } from '../src/lib/issue-fix.ts'
 import { communityTypes } from '../src/lib/api-types.ts'
 import { createTranslator } from '../src/lib/i18n.ts'
 import { enUS } from '../src/lib/i18n-en.ts'
@@ -11,6 +12,46 @@ const workId = 'wk_alpha'
 const issue = { id: 'iss_one', workId, number: 1, title: 'Handle missing data', visibility: 'public', hidden: false,
   state: 'closed', stateReason: 'completed', versionContextId: 'ver_1', fixedVersionId: 'ver_2' }
 const fix = { versionId: 'ver_2', semver: '1.1.0-beta.1', notes: 'Added a new field', prerelease: true, publishedAt: '2026-12-20T14:00:00Z' }
+
+test('a transient version list failure preserves only the fixed link until the reported version is verified', () => {
+  const from = mapVersionSummary({ workId, id: issue.versionContextId, status: 'published', semver: '1.0.0' })
+  const data = { items: [from], nextCursor: null }
+  const failed = { loading: false, error: new ApiError(500, 'internal', 'unavailable'), data: null }
+  assert.deepEqual(reportedVersion(issue, failed), { state: 'failed', linkId: from.id })
+  assert.deepEqual(reportedVersion(issue, { ...failed, data }), { state: 'failed', linkId: from.id })
+  assert.deepEqual(reportedVersion(issue, { loading: true, error: null, data }), { state: 'loading' })
+  assert.deepEqual(reportedVersion(issue, { loading: false, error: null, data }), { state: 'available', linkId: from.id, from })
+  assert.deepEqual(reportedVersion({ ...issue, versionContextId: null }, failed), { state: 'missing' })
+  assert.deepEqual(reportedVersion({ ...issue, versionContextId: 'latest' }, failed), { state: 'unavailable' })
+  assert.equal(reportedVersion(issue, { ...failed, error: new ApiError(404, 'not_found', '') }).linkId, undefined)
+  for (const change of [{ id: fix.versionId }, { status: 'withdrawn' }, { withdrawnAt: fix.publishedAt }, { status: 'quarantined' }, { workId: 'wk_other' }]) {
+    const other = { items: [mapVersionSummary({ ...from, ...change })], nextCursor: null }
+    assert.deepEqual(reportedVersion(issue, { loading: false, error: null, data: other }), { state: 'unavailable' })
+    assert.equal(reportedVersion(issue, { ...failed, data: other }).linkId, undefined)
+  }
+})
+
+test('a rejected close snapshot leaves the issue open and refresh reads the current audience without another write', async t => {
+  const methods: string[] = []
+  const snapshot = 'c'.repeat(64)
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    assert.equal(url, '/api/works/wk_alpha/issues/1')
+    methods.push(init.method!)
+    if (init.method === 'PATCH') {
+      assert.equal(JSON.parse(String(init.body)).expectedSnapshot, snapshot)
+      return Response.json({ error: { code: 'target_changed', message: 'Topic removed' } }, { status: 409 })
+    }
+    return Response.json({ issue: { ...issue, state: 'open', stateReason: null, fixedVersionId: null } })
+  })
+  await assert.rejects(api.updateIssue(workId, issue.number, {
+    state: 'closed', stateReason: 'completed', fixedVersionId: fix.versionId, expectedSnapshot: snapshot,
+  }), { status: 409, code: 'target_changed' })
+  const detail = await api.getWorkIssue(workId, issue.number)
+  assert.equal(detail.issue.state, 'open')
+  assert.deepEqual(detail.sourceTopics, [])
+  assert.equal(detail.fix, undefined)
+  assert.deepEqual(methods, ['PATCH', 'GET'])
+})
 
 test('issue detail pins the fix and only presents public source IDs', () => {
   const sourceTopics = [{ id: 'top_1', body: 'private' }, { id: 'top_1' }, { id: '../escape' }, { id: 'top_hidden', hidden: true }, { id: 'top_other', workId: 'wk_other' }, { id: 'top_2' }]

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { api } from '../src/lib/api.ts'
 import { mapIssue, mapWorkTopicDetail } from '../src/lib/api-mapping.ts'
-import { newTopicIssue, publicIssueChoices } from '../src/lib/topic-issues.ts'
+import { prepareTopicIssue, publicIssueChoices, topicIssueRecovery } from '../src/lib/topic-issues.ts'
 
 const topic = { id: 'top_1', workId: 'wk_original', body: '请问能否保留负责人？' }
 const reference = { id: 'iss_7', number: 7, state: 'closed' as const, title: '保留负责人' }
@@ -36,13 +36,36 @@ test('owner picker excludes internal, hidden, mismatched and already linked Issu
 })
 
 test('new issue carries only reviewed text and an opt-in fixed version', () => {
-  assert.equal(newTopicIssue('  标 ', ''), null)
-  assert.equal(newTopicIssue('标'.repeat(121), ''), null)
-  assert.equal(newTopicIssue('标题', 'x'.repeat(8001)), null)
-  assert.deepEqual(newTopicIssue('  修正周报  ', ''), { action: 'create', title: '修正周报', confirmed: true })
-  assert.deepEqual(newTopicIssue('修正周报', '脱敏后的文字', 'ver_initial'), {
+  assert.equal(prepareTopicIssue('  标 ', '').input, null)
+  assert.equal(prepareTopicIssue('标'.repeat(121), '').input, null)
+  assert.equal(prepareTopicIssue('标题', 'x'.repeat(8001)).input, null)
+  assert.deepEqual(prepareTopicIssue('  修正周报  ', '').input, { action: 'create', title: '修正周报', confirmed: true })
+  assert.deepEqual(prepareTopicIssue('修正周报', '脱敏后的文字', 'ver_initial').input, {
     action: 'create', title: '修正周报', body: '脱敏后的文字', versionContextId: 'ver_initial', confirmed: true,
   })
+})
+
+test('review preserves non-BMP characters at both limits and flags each overflow separately', () => {
+  const title = '😀' + '题'.repeat(119)
+  const body = '文'.repeat(7999) + '𠮷'
+  assert.deepEqual(prepareTopicIssue(title, body), {
+    input: { action: 'create', title, body, confirmed: true }, titleTooLong: false, bodyTooLong: false,
+  })
+  assert.equal(prepareTopicIssue('😀', body).input, null)
+  assert.deepEqual(prepareTopicIssue(title + '字', body), { input: null, titleTooLong: true, bodyTooLong: false })
+  assert.deepEqual(prepareTopicIssue(title, body + '字'), { input: null, titleTooLong: false, bodyTooLong: true })
+  assert.deepEqual(prepareTopicIssue(title + '字', body + '字'), { input: null, titleTooLong: true, bodyTooLong: true })
+})
+
+test('stale topic decisions require a refresh while unconfirmed writes can retry the original request', () => {
+  for (const [status, code] of [
+    [409, 'conflict'], [409, 'target_changed'], [409, 'idempotency_conflict'], [409, 'outcome_unknown'],
+    [404, 'not_found'], [404, 'topic_not_found'], [403, 'forbidden'], [410, 'work_taken_down'], [409, 'work_archived'],
+  ] as const) assert.equal(topicIssueRecovery({ status, code }), 'refresh', code)
+  for (const [status, code] of [
+    [0, 'network_error'], [500, 'retry_same_key'], [502, 'error'], [409, 'processing'],
+  ] as const) assert.equal(topicIssueRecovery({ status, code }), 'retry', code)
+  assert.equal(topicIssueRecovery({ status: 400, code: 'invalid' }), 'edit')
 })
 
 test('topic writes use an explicit confirmation, a stable retry key and the same reviewed work, issue ID and number', async t => {

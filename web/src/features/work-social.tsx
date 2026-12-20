@@ -264,7 +264,7 @@ export function WorkDiscussion({ work, version }: { work: WorkCard; version?: Ve
           {isAdmin ? <Button size="sm" variant="outline" onClick={() => setModeration({type:'topic',id:detail.data!.topic.id,action:detail.data!.topic.hidden?'unhide':'hide'})}>{t(detail.data.topic.hidden?'topics.restore':'topics.hide')}</Button> : null}
           {moderation?.type==='topic' ? <ModerationForm reason={moderationReason} setReason={setModerationReason} error={fieldError} pending={moderate.pending} onCancel={() => {setModeration(null);setFieldError('')}} onSubmit={submitModeration} /> : null}
         </article>
-        <TopicIssues key={`${viewerKey}:${topicId}`} detail={detail.data} workTitle={work.title} version={version} onChanged={detail.reload} />
+        <TopicIssues key={`${viewerKey}:${topicId}`} detail={detail.data} refreshing={detail.loading} workTitle={work.title} version={version} onChanged={detail.reload} />
         <div className="topic-replies" aria-label={t('topics.reply')}>
           {detail.data.replies.map(item => <article id={`reply-${item.id}`} className="topic-reply scroll-mt-24" key={item.id}>
             <div className="topic-post-byline"><strong>{item.author.displayName}</strong>{item.isCreator ? <span className="topic-creator">{t('topics.creator')}</span> : null}<time dateTime={item.createdAt}>{displayDateTime(t, language, item.createdAt)}</time></div>

@@ -16,6 +16,12 @@
     "prereleaseReply": true,
     "prereleaseSource": true,
     "withdrawnNoFallback": true,
+    "unicodeLimits": true,
+    "unicodeCreateEdit": true,
+    "conflictRefresh": true,
+    "privateIssueRefresh": true,
+    "staleCloseRefresh": true,
+    "versionsRetry": true,
     "pageErrors": 0
   },
   "mobile": {
@@ -35,6 +41,12 @@
     "prereleaseReply": true,
     "prereleaseSource": true,
     "withdrawnNoFallback": true,
+    "unicodeLimits": true,
+    "unicodeCreateEdit": true,
+    "conflictRefresh": true,
+    "privateIssueRefresh": true,
+    "staleCloseRefresh": true,
+    "versionsRetry": true,
     "pageErrors": 0
   }
 }

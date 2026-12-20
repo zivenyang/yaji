@@ -22,10 +22,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"yaji/internal/db"
+	"yaji/internal/notifications"
 	migrations "yaji/migrations"
 )
 
-const expectedHead = 38
+const expectedHead = 39
 
 func checkUpgradePlan(t *testing.T, plan *db.MigrationPlan, from int64) {
 	t.Helper()
@@ -546,7 +547,8 @@ func TestMigrateFrom0036PreservesDiscussionHistory(t *testing.T) {
 	// 对比完整行，包含已读时间、未读、去重键、待投递状态及原有静音偏好。
 	history := map[string]string{}
 	for _, table := range []string{"work_topics", "work_topic_replies", "issues", "notifications", "notification_outbox", "community_mutes"} {
-		query := `select jsonb_agg(r order by to_jsonb(r))::text from ` + table + ` r`
+		query := `select jsonb_agg(old_row order by old_row)::text from (
+            select to_jsonb(r)-'resolution_revision'-'topic_link_id'-'reply_order' as old_row from ` + table + ` r) snapshot`
 		history[query] = scalarText(t, ctx, store, query)
 	}
 	if err := db.Migrate(ctx, store); err != nil {
@@ -571,5 +573,72 @@ func TestMigrateFrom0036PreservesDiscussionHistory(t *testing.T) {
 	}
 	if _, err := store.Exec(ctx, `insert into community_mutes(user_id,type) values('reader','issue_fixed')`); err == nil || !strings.Contains(err.Error(), "community_mutes_type_check") {
 		t.Fatalf("issue_fixed 应受事务通知不可静音的约束: %v", err)
+	}
+}
+
+func TestMigrateFrom0038PreservesDiscussionEvents(t *testing.T) {
+	ctx := t.Context()
+	store := newMigrateTestStore(t, "db_migrate_resolution_it")
+	applyMigrationsUpTo(t, ctx, store, 38)
+	// 0038 wrote the application's nanoseconds in issue_closed and PostgreSQL
+	// epoch seconds in fixed. Use a nonzero sub-microsecond remainder and a
+	// future closed_at to ensure migration does not compare the two clocks.
+	if _, err := store.Exec(ctx, `
+		insert into users(id,username,display_name,password_hash,role,status,created_at,updated_at)
+		select x,x,x,'x','member','active',now(),now() from unnest(array['owner','reader','reporter','assignee']) x;
+		insert into works(id,owner_id,title,kind,summary,visibility,issues_visibility,allow_fork,featured,tags,cover,environment,network,revision,ever_public,published_at,created_at,updated_at,slug,kind_source)
+		values('wk','owner','周报','doc','','public','public',false,false,'{}','notes','offline','',1,true,now(),now(),now(),'weekly','auto');
+		insert into work_versions(id,work_id,semver,status,digest,created_at,published_at,license_source)
+		values('v','wk','1.0.1','published','sha256:fix',now(),now(),'user');
+		insert into issues(id,work_id,number,author_id,title,visibility,state,state_reason,fixed_version_id,closed_by,closed_at,created_at,updated_at)
+		values('i','wk',1,'reporter','修复示例','public','closed','completed','v','owner','2033-05-18 03:33:20.123456+00',now(),now());
+		insert into issue_assignees(issue_id,user_id,assigned_at) values ('i','assignee',now());
+		insert into work_topics(id,work_id,author_id,body,created_at,updated_at)
+		values('t','wk','reader','示例',now(),now());
+		insert into work_topic_issues(topic_id,issue_id,work_id,created_at) values('t','i','wk',now()-interval '2 hours');
+		insert into community_mutes(user_id,type) values('reader','topic_reply');
+		insert into notifications(id,user_id,type,work_id,issue_id,payload,dedupe_key,read_at,created_at) values
+		('closed','reporter','issue_closed','wk','i','{"versionId":"v"}','issue_closed:i:2000000000123456789',now(),now()),
+		('prior','reporter','issue_closed','wk','i','{"versionId":"v"}','issue_closed:i:1999999999123456789',null,now()),
+		('relinked','reader','topic_resolved','wk','i','{"topicId":"t","versionId":"v"}','fixed:i:2000000000.123456:v',null,now()-interval '1 hour');
+		insert into notification_outbox(id,user_id,type,work_id,issue_id,payload,dedupe_key,created_at) values
+		('fix','assignee','issue_fixed','wk','i','{"versionId":"v"}','fixed:i:2000000000.123456:v',now()),
+		('notice','reader','topic_resolved','wk','i','{"topicId":"t","versionId":"v"}','fixed:i:2000000000.123456:v',now());
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(ctx, store); err != nil {
+		t.Fatal(err)
+	}
+	if !scalarBool(t, ctx, store, `select count(*)=3 from notifications`) ||
+		!scalarBool(t, ctx, store, `select count(*)=2 from notification_outbox where status='pending'`) ||
+		!scalarBool(t, ctx, store, `select count(*)=1 from community_mutes where user_id='reader' and type='topic_reply'`) {
+		t.Fatal("migration changed notification counts, queue status or preferences")
+	}
+	if sent, failed, err := notifications.Dispatch(ctx, store, 20); err != nil || sent != 2 || failed != 0 {
+		t.Fatal(sent, failed, err)
+	}
+	read := func(user string) []notifications.View {
+		t.Helper()
+		page, err := notifications.ScanPage(ctx, store, user, false, 10, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows, err := notifications.ResolveDiscussion(ctx, store, user, page.Items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	closed := read("reporter")
+	if len(closed) != 2 || closed[0].ID != "prior" || closed[0].Payload["versionId"] != nil || closed[0].ReadAt != nil ||
+		closed[1].ReadAt == nil || closed[1].Payload["semver"] != "1.0.1" {
+		t.Fatal(closed)
+	}
+	if rows := read("assignee"); len(rows) != 1 || rows[0].Payload["versionId"] != "v" {
+		t.Fatal(rows)
+	}
+	if rows := read("reader"); len(rows) != 1 || rows[0].ID != "relinked" || rows[0].Payload["topicId"] != "t" {
+		t.Fatal(rows)
 	}
 }

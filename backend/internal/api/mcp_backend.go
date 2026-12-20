@@ -416,12 +416,14 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, tool *mcp.Tool, ar
 		if gerr := s.mcpReplayGuard(r, actor, name, canonical, *replay.Body); gerr != nil {
 			return nil, gerr
 		}
-		var replayObj map[string]any
-		if json.Unmarshal([]byte(*replay.Body), &replayObj) == nil && !s.canDiscloseResultRefs(r.Context(), actor, replayObj) {
-			return nil, toolErr("not_found", "原操作目标已不可见，不能重放旧结果", errorNextSteps("not_found"))
-		}
 		if err := json.Unmarshal([]byte(*replay.Body), &result); err != nil {
 			return nil, toolErr("internal", "幂等结果损坏", nil)
+		}
+		// replayIssueMCPTarget already checked the exact deletion receipt.
+		// Its tombstone deliberately fails the ordinary Issue read check.
+		deletedIssue := name == "yaji_manage_issue" && string(argMap["deleted"]) == "true"
+		if !deletedIssue && !s.canDiscloseResultRefs(r.Context(), actor, result) {
+			return nil, toolErr("not_found", "原操作目标已不可见，不能重放旧结果", errorNextSteps("not_found"))
 		}
 		if isErr, _ := result["__toolError"].(bool); isErr {
 			return nil, toolErrorFromStored(result)
@@ -432,9 +434,19 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, tool *mcp.Tool, ar
 			if err != nil {
 				return nil, toolErr("not_found", "原任务已不可见", nil)
 			}
-			w, v, err := s.taskTarget(r.WithContext(context.WithValue(ctx, actorCtxKey{}, actor)), actor, task)
+			taskReq := r.WithContext(context.WithValue(ctx, actorCtxKey{}, actor))
+			w, v, err := s.taskTarget(taskReq, actor, task)
 			if err != nil {
 				return nil, toolErr("not_found", "原任务目标已不可见", nil)
+			}
+			// The receipt belongs to the original step. Never substitute a new
+			// decision or replay a preview whose public destinations have changed.
+			if preview, ok := obj["preview"].(map[string]any); ok {
+				target := task.target(mapString(preview, "action"))
+				if obj["revision"] != float64(task.Revision) || s.checkActionSnapshot(taskReq, target, mustJSON(preview["snapshot"])) != nil {
+					delete(obj, "preview")
+					result["nextSteps"] = []string{"原任务预览已失效，请用 yaji_get_task 重新核对当前步骤和影响。"}
+				}
 			}
 			if !access.ExposeVersion(w, v) {
 				links, _ := result["links"].(map[string]any)
@@ -693,16 +705,7 @@ func (s *Server) executeTool(r *http.Request, actor *auth.Actor, name string, ca
 		s.finishToolOperation(ctx, opID, "failed", nil, map[string]any{"code": te.Code, "message": te.Message, "statusCode": statusCode})
 		return statusCode, nil, te
 	}
-	objectID := extractObjectID(body)
-	if IsReadOnlyAnalyticsTool(name) {
-		// 统计响应里的 versions[].versionId 不能被递归扫描误当成对象主键。
-		objectID = ""
-		if name == "yaji_get_work_analytics" {
-			if work, _ := body["work"].(map[string]any); work != nil {
-				objectID, _ = work["id"].(string)
-			}
-		}
-	}
+	objectID := toolObjectID(name, body)
 	status := toolStatus(name, body)
 	next := toolNextSteps(name, status)
 	if body != nil {
@@ -725,7 +728,7 @@ func (s *Server) executeTool(r *http.Request, actor *auth.Actor, name string, ca
 		result["links"] = links
 	}
 	summary := map[string]any{"objectId": objectID, "status": status}
-	if name == "yaji_manage_topic_issue" {
+	if name == "yaji_manage_topic_issue" || (name == "yaji_manage_issue" && body["deleted"] == true) {
 		summary = opResultFrom(req).data
 	}
 	s.finishToolOperation(ctx, opID, "succeeded", summary, nil)
@@ -1840,6 +1843,24 @@ func extractObjectID(body map[string]any) string {
 		}
 	}
 	return ""
+}
+
+func toolObjectID(name string, body map[string]any) string {
+	switch name {
+	case "yaji_get_topic":
+		topic, _ := body["topic"].(map[string]any)
+		return mapString(topic, "id")
+	case "yaji_get_issue":
+		issue, _ := body["issue"].(map[string]any)
+		return mapString(issue, "id")
+	case "yaji_get_work_analytics":
+		work, _ := body["work"].(map[string]any)
+		return mapString(work, "id")
+	}
+	if IsReadOnlyAnalyticsTool(name) {
+		return ""
+	}
+	return extractObjectID(body)
 }
 
 func toolStatus(name string, body map[string]any) string {

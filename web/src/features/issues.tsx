@@ -27,6 +27,7 @@ import type {
 } from '@/lib/api-types'
 import { useAuth } from '@/lib/auth'
 import { useI18n } from '@/lib/i18n-context'
+import { checkIssueText, issueTextLimits } from '@/lib/issue-text'
 import {
   displayDateTime, issueEventText, issueStateReasonText, issueStateText, issueVisibilityText, verificationKindText,
 } from '@/lib/labels'
@@ -38,9 +39,7 @@ import { ReportDialog } from './report-dialog'
 const listRoute = getRouteApi('/works/$workId/issues')
 const detailRoute = getRouteApi('/works/$workId/issues/$number')
 
-const ISSUE_TITLE_MIN = 2
-const ISSUE_TITLE_MAX = 120
-const ISSUE_BODY_MAX = 8000
+const { titleMin, titleMax, bodyMax } = issueTextLimits
 const COMMENT_MAX = 4000
 const LABEL_NAME_MAX = 30
 const ASSIGNEE_MAX = 64
@@ -311,8 +310,8 @@ export function CreateIssueDialog({ work, onClose, onCreated, fromVersion }: {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const cleanTitle = title.trim()
-    if (cleanTitle.length < ISSUE_TITLE_MIN || cleanTitle.length > ISSUE_TITLE_MAX || body.length > ISSUE_BODY_MAX) {
-      setFieldError(t('issues.createRequired', { min: ISSUE_TITLE_MIN, max: ISSUE_TITLE_MAX, bodyMax: ISSUE_BODY_MAX }))
+    if (!checkIssueText(title, body).valid) {
+      setFieldError(t('issues.createRequired', { min: titleMin, max: titleMax, bodyMax }))
       return
     }
     setFieldError('')
@@ -335,13 +334,13 @@ export function CreateIssueDialog({ work, onClose, onCreated, fromVersion }: {
         <FieldGroup>
           <Field>
             <FieldLabel htmlFor="issue-title">{t(fromVersion ? 'work.feedbackTitle' : 'issues.titleLabel')}</FieldLabel>
-            <Input id="issue-title" value={title} maxLength={ISSUE_TITLE_MAX} onChange={event => setTitle(event.target.value)} required />
-            <FieldDescription>{t('issues.titleHint', { min: ISSUE_TITLE_MIN, max: ISSUE_TITLE_MAX })}</FieldDescription>
+            <Input id="issue-title" value={title} onChange={event => setTitle(event.target.value)} required />
+            <FieldDescription>{t('issues.titleHint', { min: titleMin, max: titleMax })}</FieldDescription>
           </Field>
           <Field>
             <FieldLabel htmlFor="issue-body">{t(fromVersion ? 'work.feedbackNote' : 'issues.bodyLabel')}</FieldLabel>
-            <Textarea id="issue-body" value={body} maxLength={ISSUE_BODY_MAX} rows={fromVersion ? 4 : 8} onChange={event => setBody(event.target.value)} />
-            <FieldDescription>{t('issues.bodyHint', { max: ISSUE_BODY_MAX })}</FieldDescription>
+            <Textarea id="issue-body" value={body} className="max-h-56 overflow-y-auto" rows={fromVersion ? 4 : 8} onChange={event => setBody(event.target.value)} />
+            <FieldDescription>{t('issues.bodyHint', { max: bodyMax })}</FieldDescription>
           </Field>
           {work.visibility === 'public' ? <Field>
             <FieldLabel htmlFor="issue-visibility">{t('issues.visibility')}</FieldLabel>
@@ -504,7 +503,7 @@ function IssueDetailPage({ workId, number }: { workId: string; number: string })
         </Card>
 
         <IssueFix key={JSON.stringify([viewer, issue.id, issue.versionContextId, issue.fixedVersionId])} detail={detail}
-          versions={versionsQuery.loading ? undefined : versionsQuery.error ? [] : versions} />
+          versions={versionsQuery} />
 
         <Card>
           <CardHeader>
@@ -594,6 +593,7 @@ function IssueDetailPage({ workId, number }: { workId: string; number: string })
       versions={versions}
       canManage={issue.capabilities.canManage}
       onClose={() => setCloseOpen(false)}
+      onRefresh={() => { setCloseOpen(false); setNotice(null); reload() }}
       onDone={() => { setCloseOpen(false); setNotice(t('issues.closeDone')); reload() }}
     /> : null}
     {editOpen ? <EditIssueDialog workId={workId} issue={issue} onClose={() => setEditOpen(false)} onDone={() => { setEditOpen(false); setNotice(t('issues.editDone')); reload() }} /> : null}
@@ -725,12 +725,13 @@ function CommentRow({ work, issue, comment, onChanged, onAdminDelete }: {
   </div>
 }
 
-function CloseIssueDialog({ workId, issue, versions, canManage, onClose, onDone }: {
+function CloseIssueDialog({ workId, issue, versions, canManage, onClose, onRefresh, onDone }: {
   workId: string
   issue: Issue
   versions: VersionSummary[]
   canManage: boolean
   onClose: () => void
+  onRefresh: () => void
   onDone: () => void
 }) {
   const { t } = useI18n()
@@ -790,7 +791,7 @@ function CloseIssueDialog({ workId, issue, versions, canManage, onClose, onDone 
             <span>{t('issues.authorVerification')} · {proof ? <>{verificationKindText(t, proof.verificationKind)} · {t(proof.outcome === 'passed' ? 'evidence.outcome.passed' : 'evidence.outcome.failed')}</> : t('issues.noVerification')}</span>
           </div>))}
         <ActionStatus error={action.error} />
-        {linking && changed && <Button type="button" variant="outline" onClick={onDone}>{t('review.refreshIssue')}</Button>}
+        {linking && changed && <Button type="button" variant="outline" onClick={onRefresh}>{t('review.refreshIssue')}</Button>}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
           <Button type="submit" disabled={action.pending || (linking && !snapshot)}>{action.pending ? t('common.saving') : t('issues.closeSubmit')}</Button>
@@ -810,7 +811,10 @@ function EditIssueDialog({ workId, issue, onClose, onDone }: { workId: string; i
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const clean = title.trim()
-    if (clean.length < ISSUE_TITLE_MIN || clean.length > ISSUE_TITLE_MAX || body.length > ISSUE_BODY_MAX) { setFieldError(t('issues.createRequired', { min: ISSUE_TITLE_MIN, max: ISSUE_TITLE_MAX, bodyMax: ISSUE_BODY_MAX })); return }
+    if (!checkIssueText(title, body).valid) {
+      setFieldError(t('issues.createRequired', { min: titleMin, max: titleMax, bodyMax }))
+      return
+    }
     setFieldError('')
     const next = await action.run(() => api.updateIssue(workId, issue.number, { title: clean, body }))
     if (next) onDone()
@@ -821,8 +825,8 @@ function EditIssueDialog({ workId, issue, onClose, onDone }: { workId: string; i
       <DialogHeader><DialogTitle>{t('issues.editTitle')}</DialogTitle><DialogDescription>{t('issues.editDescription')}</DialogDescription></DialogHeader>
       <form onSubmit={submit} className="grid gap-4">
         <FieldGroup>
-          <Field><FieldLabel htmlFor="issue-edit-title">{t('issues.titleLabel')}</FieldLabel><Input id="issue-edit-title" value={title} maxLength={ISSUE_TITLE_MAX} onChange={event => setTitle(event.target.value)} /></Field>
-          <Field><FieldLabel htmlFor="issue-edit-body">{t('issues.bodyLabel')}</FieldLabel><Textarea id="issue-edit-body" value={body} maxLength={ISSUE_BODY_MAX} rows={8} onChange={event => setBody(event.target.value)} /></Field>
+          <Field><FieldLabel htmlFor="issue-edit-title">{t('issues.titleLabel')}</FieldLabel><Input id="issue-edit-title" value={title} onChange={event => setTitle(event.target.value)} /></Field>
+          <Field><FieldLabel htmlFor="issue-edit-body">{t('issues.bodyLabel')}</FieldLabel><Textarea id="issue-edit-body" value={body} className="max-h-56 overflow-y-auto" rows={8} onChange={event => setBody(event.target.value)} /></Field>
         </FieldGroup>
         {fieldError ? <p role="alert" className="text-sm text-destructive">{fieldError}</p> : null}
         <ActionStatus error={action.error} />

@@ -1,3 +1,5 @@
+import { checkIssueText } from './issue-text.ts'
+import type { ApiError } from './api.ts'
 import type { Issue, LinkedIssue, TopicIssueInput } from './api-types.ts'
 
 // A creator's own list can contain hidden or internal discussions. Only keep
@@ -14,10 +16,20 @@ export function publicIssueChoices(workId: string, linked: LinkedIssue[], rows: 
   return choices
 }
 
-export function newTopicIssue(title: string, body: string, versionContextId?: string): TopicIssueInput | null {
+export function prepareTopicIssue(title: string, body: string, versionContextId?: string) {
   title = title.trim()
   body = body.trim()
-  const size = Array.from(title).length
-  if (size < 2 || size > 120 || Array.from(body).length > 8000) return null
-  return { action: 'create', title, ...(body ? { body } : {}), ...(versionContextId ? { versionContextId } : {}), confirmed: true }
+  const { valid, titleTooLong, bodyTooLong } = checkIssueText(title, body)
+  const input: TopicIssueInput | null = valid
+    ? { action: 'create', title, ...(body ? { body } : {}), ...(versionContextId ? { versionContextId } : {}), confirmed: true }
+    : null
+  return { input, titleTooLong, bodyTooLong }
+}
+
+export function topicIssueRecovery({ status, code }: Pick<ApiError, 'status' | 'code'>) {
+  // A concurrent request can still commit even though processing is also a 409.
+  if (code === 'processing' || code === 'retry_same_key') return 'retry'
+  if (['outcome_unknown', 'idempotency_conflict', 'target_changed'].includes(code) || [401, 403, 404, 409, 410].includes(status)) return 'refresh'
+  if (status === 0 || status >= 500) return 'retry'
+  return 'edit'
 }

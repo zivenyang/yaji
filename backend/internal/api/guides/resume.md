@@ -8,4 +8,4 @@ resume 是指南主题。查询任务选择 publish 或 maintain 并保留 yaji:
 
 wait_approval 等待独立审批，用 yaji_get_approval 查状态并核实最终可见性。finish 结束记录，none 已结束，cancel 只停止跟踪，不撤回公开或审批。
 
-写入响应丢失时，有 operationId 就用 yaji_get_operation 回查。无 ID 时，仅对已带幂等键且支持重放的写操作，在原实例、同一账号与工具下保留完全相同的参数和原键重试。processing 等待后再查，outcome_unknown、redacted 或失权时核实操作、审计和目标，不盲目换键重提。已确认的新步骤用新键。
+写入响应丢失时，有 operationId 就用 yaji_get_operation 回查。无 ID 时，仅对已带幂等键且支持重放的写操作，在原实例、同一账号与工具下保留完全相同的参数和原键重试。processing 等待后再查，outcome_unknown、redacted 或失权时核实操作、审计和目标，不盲目换键重提。任务回执中的 preview 会在修订变化或快照失效时省略。用 yaji_get_task 重读步骤和影响，不能沿用缓存的旧快照。原操作者可按当前权限查询精简删除回执，不能取回已删除的问题正文。已确认的新步骤用新键。

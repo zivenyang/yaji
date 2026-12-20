@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { ActionStatus, ErrorBlock, LoadingBlock } from '@/components/async-state'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
+import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
@@ -12,7 +12,8 @@ import { api } from '@/lib/api'
 import type { LinkedIssue, TopicIssueInput, VersionView, WorkTopicDetail } from '@/lib/api-types'
 import { useI18n } from '@/lib/i18n-context'
 import { issueStateText } from '@/lib/labels'
-import { newTopicIssue, publicIssueChoices } from '@/lib/topic-issues'
+import { issueTextLimits } from '@/lib/issue-text'
+import { prepareTopicIssue, publicIssueChoices, topicIssueRecovery } from '@/lib/topic-issues'
 import { useAction, useApiQuery } from '@/lib/use-api'
 
 type Props = {
@@ -46,11 +47,12 @@ function IssueLabel({ issue }: { issue: LinkedIssue }) {
   </>
 }
 
-export function TopicIssues({ detail, ...props }: Props) {
+export function TopicIssues({ detail, refreshing, ...props }: Props & { refreshing: boolean }) {
   const { t } = useI18n()
   const { topic, linkedIssues, canManageIssues } = detail
   const [dialog, setDialog] = useState<'choose' | LinkedIssue | null>(null)
-  if (topic.hidden || (!canManageIssues && !linkedIssues.length)) return null
+  // Don't reopen stale links during refresh, or discard a draft if a reply just finished.
+  if ((refreshing && !dialog) || topic.hidden || (!canManageIssues && !linkedIssues.length)) return null
   return <section className="grid min-w-0 gap-2 text-sm" aria-label={t('topics.linkedIssues')}>
     <div className="flex flex-wrap items-center justify-between gap-1">
       {linkedIssues.length > 0 && <h3 className="text-xs font-medium text-muted-foreground">{t('topics.linkedIssues')}</h3>}
@@ -85,10 +87,10 @@ function FollowUpDialog({ detail, workTitle, version, unlink, onChanged, onClose
   }))
   const action = useAction()
   const current = version?.workId === topic.workId && version.status === 'published' ? version : undefined
-  const prepared = newTopicIssue(title, body, pinned ? current?.id : undefined)
-  const error = action.error
-  const mustReload = error && ['outcome_unknown', 'idempotency_conflict', 'target_changed'].includes(error.code)
-  const uncertain = error && (error.status === 0 || error.status >= 500 || error.code === 'processing')
+  const { input: prepared, titleTooLong, bodyTooLong } = prepareTopicIssue(title, body, pinned ? current?.id : undefined)
+  const recovery = action.error && topicIssueRecovery(action.error)
+  const mustReload = recovery === 'refresh'
+  const uncertain = recovery === 'retry'
 
   function dismiss() {
     if (action.pending) return
@@ -97,7 +99,7 @@ function FollowUpDialog({ detail, workTitle, version, unlink, onChanged, onClose
   }
 
   async function submit() {
-    if (!review || action.pending) return
+    if (!review || action.pending || mustReload) return
     const result = await action.run(() => api.manageTopicIssue(topic.workId, topic.id, review.input, review.key))
     if (result) {
       onClose()
@@ -141,15 +143,19 @@ function FollowUpDialog({ detail, workTitle, version, unlink, onChanged, onClose
         <TabsContent value="create" className="grid min-w-0 gap-4">
           <Field>
             <FieldLabel htmlFor="follow-up-title">{t('issues.titleLabel')}</FieldLabel>
-            <Input id="follow-up-title" value={title} onChange={event => setTitle(event.target.value)} required maxLength={120} />
-            <FieldDescription>{t('issues.titleHint', { min: 2, max: 120 })}</FieldDescription>
+            <Input id="follow-up-title" value={title} onChange={event => setTitle(event.target.value)} required
+              aria-invalid={titleTooLong} aria-describedby={titleTooLong ? 'follow-up-title-error' : 'follow-up-title-hint'} />
+            {titleTooLong ? <FieldError id="follow-up-title-error">{t('topics.titleTooLong', { max: issueTextLimits.titleMax })}</FieldError>
+              : <FieldDescription id="follow-up-title-hint">{t('issues.titleHint', { min: issueTextLimits.titleMin, max: issueTextLimits.titleMax })}</FieldDescription>}
           </Field>
           <Field>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <FieldLabel htmlFor="follow-up-body">{t('work.feedbackNote')}</FieldLabel>
               {!body && <Button type="button" variant="link" size="xs" onClick={() => setBody(topic.body)}>{t('topics.quote')}</Button>}
             </div>
-            <Textarea id="follow-up-body" rows={4} maxLength={8000} value={body} onChange={event => setBody(event.target.value)} />
+            <Textarea id="follow-up-body" rows={4} className="max-h-56 overflow-y-auto" value={body} onChange={event => setBody(event.target.value)}
+              aria-invalid={bodyTooLong} aria-describedby={bodyTooLong ? 'follow-up-body-error' : undefined} />
+            {bodyTooLong && <FieldError id="follow-up-body-error">{t('topics.bodyTooLong', { max: issueTextLimits.bodyMax })}</FieldError>}
             <FieldDescription>{t('topics.quoteHint')}</FieldDescription>
           </Field>
           {current && <label className="flex cursor-pointer items-center gap-2 text-sm wrap-anywhere">

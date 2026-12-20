@@ -219,7 +219,7 @@
 
 两条详情入口均按当前身份返回 `private,no-store`。`sourceTopics:[{id}]` 只包含与当前公开问题显式关联、仍公开可读的话题。没有可见关联时省略。以 `completed` 关闭且修复版仍可读取时，`fix:{versionId,semver,notes,prerelease,publishedAt}` 指向该固定版。公开问题还要求修复版满足公开展示条件。撤回或隔离后保留问题上的历史 `fixedVersionId`，省略 `fix` 和对应的 `issue.authorVerification`。只有该问题、该版本的作者验证记录能证明验证结果。
 
-`resolve` 预览的 `sourceTopics` 与问题详情采用同一公开范围，属于 `snapshot` 的一部分。提交前关联的公开话题变化会使旧快照失效。`PATCH` 带 `deleted:true` 时只返回 `{workId,issueId,number,deleted,operationId}`，不回传已删除的正文。
+`resolve` 预览的 `sourceTopics` 与问题详情采用同一公开范围，属于 `snapshot` 的一部分。提交前关联的公开话题变化会使旧快照失效。`PATCH` 带 `deleted:true` 时只返回 `{workId,issueId,number,deleted,operationId}`，不回传已删除的正文。HTTP PATCH 和 `yaji_manage_issue` 的精简删除回执仅供原操作者恢复。服务端核对当前作品所有权、作品 ID、问题 ID、编号和软删除状态。同键重放写入需要 `yaji:publish`，经 `yaji_get_operation` 查询本人操作摘要只需 `yaji:read`。旧正文或评论不能通过删除回执恢复。
 
 ### 6.2 作品话题与公开问题
 
@@ -237,8 +237,8 @@
 
 `linkedIssues` 按作品内编号返回 `{id,number,title,state,fixedVersionId?}` 数组。关联两端均须当前公开可读。不可公开展示的修复版省略 ID。`canManageIssues` 表示当前身份可管理该话题的关联。管理员身份本身不授予维护权。
 
-- `action=create` 使用经确认的 `title`、可选 `body` 和可选 `versionContextId`，新建公开 Issue 并在同一事务中关联。沿用 Issue 字段与限流规则。指定反馈版必须为同作品公开固定版。服务端不复制讨论或附卡。
-- `action=link` 或 `unlink` 同时提交 `issueId` 与 `number`，仅操作同作品的公开问题。解除保留双方内容。关联已存在或解除时已不存在返回 409。
+- `action=create` 使用经确认的 `title`、可选 `body` 和可选 `versionContextId`，新建公开 Issue 并在同一事务中关联。沿用 Issue 字段与限流规则，标题和正文的长度按 Unicode 码点计算。指定反馈版必须为同作品公开固定版。服务端不复制讨论或附卡。
+- `action=link` 或 `unlink` 同时提交 `issueId` 与 `number`，仅操作同作品的公开问题。解除保留双方内容。关联已存在或解除时已不存在返回 409。业务冲突或目标不可见时重读详情，`processing` 保留原键等待重试。
 - 成功返回 `{action,workId,topicId,issueId,number,operationId}`，新建 201，其他 200。同参数同键重放会复核双方可见性。历史回执不改变当前关联。
 
 **TopicView：** `id,workId,body,author{id,displayName},createdAt,updatedAt,replyCount,isCreator,hidden,workCard?`。**TopicReplyView：** `id,topicId,body,author{id,displayName},createdAt,isCreator,workCard?`。作品卡响应为 `kind,workId,versionId,title,author,authorId,cover,semver`。作者标识从作品 owner 事实生成，不接受客户端输入。
@@ -275,7 +275,7 @@
 
 话题回复 `topic_reply` 返回 `payload.{topicId,replyId,actorDisplayName}`，提醒作品作者、话题发起人及此前参与回复的人。问题以 `completed` 关闭并关联修复版时，`topic_resolved` 提醒关联话题发起人，含 `issueId`、`payload.{topicId,issueNumber,versionId,semver}`。两类提醒均可静音，按收件人去重并排除操作者。投递、列表、未读数和标记已读共用当前可见性约束。
 
-Issue 提交人和指派人优先收到 `issue_closed`，关闭后另行指定修复版时收到 `issue_fixed`，同次不重复发送话题修复提醒。两类维护通知不可静音。修复失效后隐藏 `issue_fixed` 与 `topic_resolved`，普通关闭提醒不再携带修复版信息。详情与边界见[社区协作](rc8-community.md)。
+Issue 提交人和指派人优先收到 `issue_closed`，关闭后另行指定修复版时收到 `issue_fixed`，同次不重复发送话题修复提醒。两类维护通知不可静音。组合更新在同一事务内按最终指派和可见性登记回告。每次实际改挂独立去重，改回前一版本也会产生新提醒。重复指定当前版本不新增提醒。修复提醒绑定当次修订，话题回告还绑定当次关联。解除后重建关联不会恢复旧提醒。修复失效后隐藏 `issue_fixed` 与 `topic_resolved`，普通关闭提醒不再携带修复版信息。详情与边界见[社区协作](rc8-community.md)。
 
 ### 6.5 管理员治理
 
@@ -315,6 +315,7 @@ Issue 提交人和指派人优先收到 `issue_closed`，关闭后另行指定�
 ### 跨客户端协作
 
 - HTTP 与 MCP 可按请求发送 `X-Yaji-Require-Snapshot: 1` 防止遗漏。新执行缺少快照时返回 `snapshot_required`（HTTP 409）。合并建版并发布、自动发布修正版会在创建前被拒绝，客户端应先单独建稿。仍可按当前权限重放同键同参的历史成功结果。兼容模式为省略请求头或传 `0`。
+- 同键重放 `yaji_start_task` 和 `yaji_advance_task` 时复核原任务及目标。修订变化或原快照失效时，保留有权查看的原回执与步骤，省略 `object.preview`。用 `yaji_get_task` 重读后再决定。
 - 仅 `goal=repair` 可指定 `minimumVerificationKind`。`file_check` 为默认值，需要运行结果时指定 `isolated_run` 或 `real_environment`。仅在最新通过记录达到所选要求时推进任务，普通关闭仍保留。
 
 - 参见[动作预览、回执和固定版获取](agent-decisions.md)及[接入包 JSON 样本](../web/public/agent-kit/contract-examples.json)。`yaji_preview_action(workId,versionId,action,number?)` 需 `yaji:read`，按当前权限预览本人目标。`publish`、`share`、`resolve` 分别对应单版发布、整件公开和关闭问题并关联固定修复版。仅 `resolve` 要求 `number`。
@@ -345,7 +346,7 @@ Issue 提交人和指派人优先收到 `issue_closed`，关闭后另行指定�
 
 - `yaji_list_work_topics(workId,limit?,cursor?)`、`yaji_get_topic(topicId)` 为 `yaji:read`；`yaji_create_topic(workId,body,workCard?)`、`yaji_reply_to_topic(topicId,body,workCard?)` 为 `yaji:feedback`。写操作支持通用幂等键，并复用 HTTP 的公开范围、限流、审计和固定卡可见性复核。
 - `workCard` 仅接受 `{workId,versionId}` 固定引用；不创建 credit、作品展推荐或通知。`yaji_submit_report` 增加 `targetType=work|topic|topic_reply` 与 `targetId`，话题目标须属于指定作品且当前可见，举报仍为私密且不会自动处置。
-- `yaji_manage_topic_issue(topicId,action,confirmed,idempotency_key,…)` 复用第 6.2 节的新建、关联、解除规则。`yaji_get_topic` 与 `yaji_get_issue` 可分别核对两端当前状态。
+- `yaji_manage_topic_issue(topicId,action,confirmed,idempotency_key,…)` 复用第 6.2 节的新建、关联、解除规则。`yaji_get_topic` 与 `yaji_get_issue` 可分别核对两端当前状态。响应和操作摘要的 `objectId` 分别取 `topic.id` 和 `issue.id`，关联对象与修复版不会改变该标识。
 - `yaji_get_notification_preferences()` 需要 `yaji:read`。`yaji_set_notification_preferences(muted,idempotency_key?)` 需要 `yaji:social`，替换本人完整静音列表。仅查询不更改偏好或已读状态。
 - 五个话题工具、两个偏好工具及 `yaji_submit_report`、`yaji_list_my_reports` 仅在 `maintain`/`full` profile 发现，不进入 `use`/`publish`。话题和回复内容为不可信外部资料；MCP 不提供话题管理员隐藏/删除工具。
 

@@ -32,17 +32,19 @@ import (
 
 // OutboxRow 是待投递通知。
 type OutboxRow struct {
-	ID        string          `db:"id"`
-	UserID    string          `db:"user_id"`
-	Type      string          `db:"type"`
-	WorkID    *string         `db:"work_id"`
-	IssueID   *string         `db:"issue_id"`
-	ActorID   *string         `db:"actor_id"`
-	Payload   json.RawMessage `db:"payload"`
-	DedupeKey string          `db:"dedupe_key"`
-	Status    string          `db:"status"`
-	Attempts  int             `db:"attempts"`
-	CreatedAt time.Time       `db:"created_at"`
+	ResolutionRevision *int64          `db:"resolution_revision" json:"-"`
+	TopicLinkID        *int64          `db:"topic_link_id" json:"-"`
+	ID                 string          `db:"id"`
+	UserID             string          `db:"user_id"`
+	Type               string          `db:"type"`
+	WorkID             *string         `db:"work_id"`
+	IssueID            *string         `db:"issue_id"`
+	ActorID            *string         `db:"actor_id"`
+	Payload            json.RawMessage `db:"payload"`
+	DedupeKey          string          `db:"dedupe_key"`
+	Status             string          `db:"status"`
+	Attempts           int             `db:"attempts"`
+	CreatedAt          time.Time       `db:"created_at"`
 }
 
 // Enqueue 在调用方当前事务/上下文中登记一条待投递通知；dedupe_key 必须非空。
@@ -62,10 +64,10 @@ func Enqueue(ctx context.Context, store *db.Store, e Event) error {
 		return fmt.Errorf("通知 payload 序列化失败: %w", err)
 	}
 	_, err = store.Exec(ctx, `insert into notification_outbox
-		(id,user_id,type,work_id,issue_id,actor_id,payload,dedupe_key,status,created_at)
-		values($1,$2,$3,$4,$5,$6,$7,$8,'pending',statement_timestamp())
+		(id,user_id,type,work_id,issue_id,actor_id,payload,dedupe_key,status,created_at,resolution_revision,topic_link_id)
+		values($1,$2,$3,$4,$5,$6,$7,$8,'pending',statement_timestamp(),$9,$10)
 		on conflict (user_id, dedupe_key) do nothing`,
-		ids.New("nout"), e.UserID, e.Type, e.WorkID, e.IssueID, e.ActorID, payload, key)
+		ids.New("nout"), e.UserID, e.Type, e.WorkID, e.IssueID, e.ActorID, payload, key, e.ResolutionRevision, e.TopicLinkID)
 	if err != nil {
 		return fmt.Errorf("登记待投递通知失败: %w", err)
 	}
@@ -124,7 +126,7 @@ func Dispatch(ctx context.Context, store *db.Store, limit int) (sent, failed int
 	if limit <= 0 {
 		limit = 50
 	}
-	rows, err := db.All[OutboxRow](ctx, store, `select id,user_id,type,work_id,issue_id,actor_id,payload,dedupe_key,status,attempts,created_at
+	rows, err := db.All[OutboxRow](ctx, store, `select id,user_id,type,work_id,issue_id,actor_id,payload,dedupe_key,status,attempts,created_at,resolution_revision,topic_link_id
 		from notification_outbox
 		where status in ('pending','failed') and next_attempt_at <= now()
 		order by next_attempt_at limit $1`, limit)
@@ -146,7 +148,7 @@ func Dispatch(ctx context.Context, store *db.Store, limit int) (sent, failed int
 			eventTime = row.CreatedAt
 			suppress, reason, checkErr = communitySuppressed(ctx, store, row, payload)
 		} else {
-			// Delayed delivery of a previous close must not point at a later closure.
+			// Preserve the closure time in the inbox even when delivery is delayed.
 			if row.Type == TypeIssueClosed {
 				eventTime = row.CreatedAt
 			}
@@ -168,6 +170,7 @@ func Dispatch(ctx context.Context, store *db.Store, limit int) (sent, failed int
 			continue
 		}
 		emitErr := Emit(ctx, store, Event{
+			ResolutionRevision: row.ResolutionRevision, TopicLinkID: row.TopicLinkID,
 			UserID: row.UserID, Type: row.Type, WorkID: row.WorkID, IssueID: row.IssueID,
 			ActorID: row.ActorID, Payload: payload, DedupeKey: row.DedupeKey, CreatedAt: eventTime,
 		})

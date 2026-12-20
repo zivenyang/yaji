@@ -2,7 +2,7 @@ package issues
 
 // 本文件实现 Issue 事件通知（docs/publish-model-p2-plan.md §2.3）。
 //
-// 通知在领域服务的事务提交之后触发，Emit 失败只记录日志，不阻断主业务；
+// 关闭与修复回告在领域事务内登记，提交后投递。其他通知失败只记录日志。
 // 自操作不通知自己；dedupe_key 由事件定位信息构造，唯一索引冲突时服务端忽略
 // （即幂等重试不重复投递）。payload 只含白名单中的定位与公开信息，
 // reporter/internalReason/私有来源/凭据不会进入通知。
@@ -112,8 +112,8 @@ func (s *Service) notifyIssueCommented(ctx context.Context, issue *Issue, commen
 }
 
 // issueClosedEvents 构造 issue.closed 通知事件：作者与指派人（排除操作者），
-// dedupe 以关闭时间定位。
-func issueClosedEvents(issue *Issue, closedAtUnixNano int64, actorID, actorDisplayName string) []notifications.Event {
+// 去重与回告都绑定到本次关闭的修订号。
+func issueClosedEvents(issue *Issue, actorID, actorDisplayName string) []notifications.Event {
 	payload := issueNotifyPayload(issue, actorDisplayName)
 	if issue.StateReason != nil {
 		payload["stateReason"] = *issue.StateReason
@@ -126,32 +126,52 @@ func issueClosedEvents(issue *Issue, closedAtUnixNano int64, actorID, actorDispl
 		events = append(events, notifications.Event{
 			UserID: target, Type: notifications.TypeIssueClosed,
 			WorkID: notifyStrPtr(issue.WorkID), IssueID: notifyStrPtr(issue.ID), ActorID: notifyStrPtr(actorID),
-			Payload:   payload,
-			DedupeKey: "issue_closed:" + issue.ID + ":" + strconv.FormatInt(closedAtUnixNano, 10),
+			Payload:            payload,
+			DedupeKey:          "issue_closed:" + issue.ID + ":r" + strconv.FormatInt(issue.ResolutionRevision, 10),
+			ResolutionRevision: &issue.ResolutionRevision,
 		})
 	}
 	return events
 }
 
-// notifyIssueClosed：提交后登记并尽力投递。
-func (s *Service) notifyIssueClosed(ctx context.Context, issue *Issue, closedAtUnixNano int64, actorID, actorDisplayName string) {
-	for _, event := range issueClosedEvents(issue, closedAtUnixNano, actorID, actorDisplayName) {
-		s.emit(ctx, event)
-	}
+type resolutionNotice struct {
+	issueID, actorID, actorDisplayName string
+	late                               bool
 }
 
-// enqueueIssueClosed：在调用方事务内登记 issue.closed 通知（与业务终态同事务）。
-func (s *Service) enqueueIssueClosed(ctx context.Context, issue *Issue, closedAtUnixNano int64, actorID, actorDisplayName string) error {
-	for _, event := range issueClosedEvents(issue, closedAtUnixNano, actorID, actorDisplayName) {
-		if event.UserID == "" {
-			continue
-		}
-		if err := notifications.Enqueue(ctx, s.Store, event); err != nil {
+// ApplyPatch waits for all fields on one issue, including assignees and
+// visibility, before computing the audience. The copy belongs to this patch
+// alone. Independent commands still enqueue inside their own transaction.
+func (s *Service) ApplyPatch(ctx context.Context, apply func(context.Context, *Service) error) error {
+	return s.Store.InTransaction(ctx, func(txCtx context.Context) error {
+		var notice resolutionNotice
+		patch := *s
+		patch.patch = &notice
+		if err := apply(txCtx, &patch); err != nil || notice.issueID == "" {
 			return err
+		}
+		issue, err := s.loadIssueFull(txCtx, notice.issueID, notice.actorID)
+		if err != nil || issue.Deleted() {
+			return err
+		}
+		return s.notifyResolution(txCtx, issue, notice.actorID, notice.actorDisplayName, notice.late)
+	})
+}
+
+func (s *Service) notifyResolution(ctx context.Context, issue *Issue, actorID, actorDisplayName string, late bool) error {
+	if s.patch != nil {
+		*s.patch = resolutionNotice{issue.ID, actorID, actorDisplayName, late}
+		return nil
+	}
+	if !late {
+		for _, event := range issueClosedEvents(issue, actorID, actorDisplayName) {
+			if err := notifications.Enqueue(ctx, s.Store, event); err != nil {
+				return err
+			}
 		}
 	}
 	if issue.FixedVersionID != nil {
-		return notifications.EnqueueFix(ctx, s.Store, issue.ID, actorID, false)
+		return notifications.EnqueueFix(ctx, s.Store, issue.ID, actorID, late)
 	}
 	return nil
 }

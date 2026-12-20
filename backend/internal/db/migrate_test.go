@@ -71,8 +71,8 @@ func TestLoadMigrationFiles(t *testing.T) {
 		}
 	}
 	head := files[len(files)-1]
-	if head.Version != 38 || head.Name != "0038_topic_notifications.sql" {
-		t.Fatalf("当前 migration head 期望 0038_topic_notifications.sql，实际 %d/%s", head.Version, head.Name)
+	if head.Version != 39 || head.Name != "0039_discussion_events.sql" {
+		t.Fatalf("当前 migration head 期望 0039_discussion_events.sql，实际 %d/%s", head.Version, head.Name)
 	}
 	for _, f := range files {
 		if len(f.SHA256) != 64 {

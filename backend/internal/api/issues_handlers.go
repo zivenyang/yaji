@@ -591,7 +591,7 @@ func (s *Server) patchIssue(w http.ResponseWriter, r *http.Request, work *model.
 	combinedClose := closeCompleted && fixedID != ""
 	// 所有字段变更在同一事务内编排：任一步失败整体回滚，不出现“先提交 resolve
 	// 再返回整次 PATCH 失败”。resolve 分支在事务内重新读取作品归属。
-	applyErr := s.Store.InTransaction(r.Context(), func(txCtx context.Context) error {
+	applyErr := svc.ApplyPatch(r.Context(), func(txCtx context.Context, svc *issues.Service) error {
 		txr := r.WithContext(txCtx)
 		liveWork, werr := s.getWork(txCtx, work.ID)
 		if werr != nil {

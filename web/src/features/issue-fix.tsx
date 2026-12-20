@@ -6,19 +6,21 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { api } from '@/lib/api'
-import type { IssueDetail, VersionSummary } from '@/lib/api-types'
+import type { IssueDetail, Page, VersionSummary } from '@/lib/api-types'
 import { useI18n } from '@/lib/i18n-context'
+import { reportedVersion } from '@/lib/issue-fix'
 import { displayDateTime, verificationKindText } from '@/lib/labels'
-import { useApiQuery } from '@/lib/use-api'
+import { useApiQuery, type QueryResult } from '@/lib/use-api'
 
-export function IssueFix({ detail, versions }: { detail: IssueDetail; versions?: VersionSummary[] }) {
+export function IssueFix({ detail, versions }: { detail: IssueDetail; versions: QueryResult<Page<VersionSummary>> }) {
   const { t, language } = useI18n()
   const [expanded, setExpanded] = useState(false)
   const { issue, fix } = detail
   if (!issue.fixedVersionId) return null
   if (!fix) return <p className="rounded-lg border px-4 py-3 text-sm text-muted-foreground">{t('fix.unavailable')}</p>
-  const { workId, authorVerification: proof, versionContextId } = issue
-  const from = versions?.find(v => v.id === versionContextId && v.workId === workId && v.status === 'published')
+  const { workId, authorVerification: proof } = issue
+  const reported = reportedVersion(issue, versions)
+  const { from, linkId } = reported
   return <Card className="min-w-0 gap-4 wrap-anywhere">
     <CardHeader>
       <div className="flex flex-wrap items-center gap-2">
@@ -45,14 +47,19 @@ export function IssueFix({ detail, versions }: { detail: IssueDetail; versions?:
             {t('fix.open')}<ArrowUpRight aria-hidden="true" />
           </Link>
         </Button>
-        {from && <Button size="sm" variant="outline" asChild>
-          <Link to="/works/$workId" params={{ workId }} search={{ version: from.id }}>{t('fix.reported', { version: from.semver })}</Link>
+        {linkId && <Button size="sm" variant="outline" className="h-auto min-h-8 max-w-full whitespace-normal" asChild>
+          <Link to="/works/$workId" params={{ workId }} search={{ version: linkId }}>{t('fix.reported', { version: from?.semver ?? linkId })}</Link>
         </Button>}
         {from && <Button size="sm" variant="ghost" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
           <Files aria-hidden="true" />{t('fix.compare')}<ChevronDown className={expanded ? 'rotate-180' : ''} aria-hidden="true" />
         </Button>}
       </div>
-      {!from && (versions || !versionContextId) && <p className="text-xs text-muted-foreground">{t(versionContextId ? 'fix.fromUnavailable' : 'fix.noContext')}</p>}
+      {reported.state === 'failed' && <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+        <span>{t('fix.versionsFailed')}</span>
+        <Button type="button" size="xs" variant="outline" onClick={versions.reload}>{t('common.retry')}</Button>
+      </div>}
+      {reported.state === 'unavailable' && <p className="text-xs text-muted-foreground">{t('fix.fromUnavailable')}</p>}
+      {reported.state === 'missing' && <p className="text-xs text-muted-foreground">{t('fix.noContext')}</p>}
       {expanded && from && <FileChanges workId={workId} from={from} to={fix} />}
     </CardContent>
   </Card>

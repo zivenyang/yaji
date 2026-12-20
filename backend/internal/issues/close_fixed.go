@@ -122,7 +122,7 @@ func (s *Service) CloseWithFixedVersion(ctx context.Context, in CloseWithFixedVe
 			return err
 		}
 		if _, err := s.Store.Exec(txCtx, `update issues set state='closed', state_reason=$2,
-				fixed_version_id=$3, closed_by=$4, closed_at=$5, updated_at=$5 where id=$1`,
+				fixed_version_id=$3, closed_by=$4, closed_at=$5, updated_at=$5, resolution_revision=resolution_revision+1 where id=$1`,
 			issue.ID, reason, candidate.ID, in.ActorID, in.Now); err != nil {
 			return fmt.Errorf("关闭 Issue 并关联修复版本失败: %w", err)
 		}
@@ -137,7 +137,7 @@ func (s *Service) CloseWithFixedVersion(ctx context.Context, in CloseWithFixedVe
 		}
 		out = loaded
 		// 通知与业务终态同事务登记；投递失败由后台 dispatcher 重试。
-		if err := s.enqueueIssueClosed(txCtx, loaded, in.Now.UnixNano(), in.ActorID, in.ActorDisplayName); err != nil {
+		if err := s.notifyResolution(txCtx, loaded, in.ActorID, in.ActorDisplayName, false); err != nil {
 			return err
 		}
 		return nil
@@ -219,7 +219,7 @@ func (s *Service) ResolveIssue(ctx context.Context, in ResolveIssueInput) (*Issu
 			return err
 		}
 		if _, err := s.Store.Exec(txCtx, `update issues set state='closed', state_reason=$2,
-				fixed_version_id=$3, closed_by=$4, closed_at=$5, updated_at=$5 where id=$1`,
+				fixed_version_id=$3, closed_by=$4, closed_at=$5, updated_at=$5, resolution_revision=resolution_revision+1 where id=$1`,
 			issue.ID, reason, candidate.ID, in.ActorID, in.Now); err != nil {
 			return fmt.Errorf("关闭 Issue 并关联修复版本失败: %w", err)
 		}
@@ -234,7 +234,7 @@ func (s *Service) ResolveIssue(ctx context.Context, in ResolveIssueInput) (*Issu
 		}
 		out = loaded
 		// 通知与业务终态同事务登记；投递失败由后台 dispatcher 重试。
-		if err := s.enqueueIssueClosed(txCtx, loaded, in.Now.UnixNano(), in.ActorID, in.ActorDisplayName); err != nil {
+		if err := s.notifyResolution(txCtx, loaded, in.ActorID, in.ActorDisplayName, false); err != nil {
 			return err
 		}
 		return nil
