@@ -449,6 +449,8 @@ type packageDistResponse struct {
 }
 
 type packageResolutionResponse struct {
+	WorkID              string               `json:"workId"`
+	Kind                *string              `json:"kind"`
 	Package             string               `json:"package"`
 	Version             string               `json:"version"`
 	VersionID           string               `json:"versionId"`
@@ -524,6 +526,7 @@ func (s *Server) packageResolutionResponse(res *packages.Resolution) packageReso
 		semverForURL = version.Semver
 	}
 	resp := packageResolutionResponse{
+		WorkID: res.Work.ID, Kind: res.Work.Kind,
 		Package:             pkg,
 		Version:             semverForURL,
 		VersionID:           version.ID,

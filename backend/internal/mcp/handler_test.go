@@ -29,8 +29,8 @@ func (fakeBackend) ToolAccess(ctx context.Context, actor *auth.Actor, tool *Tool
 	return Access{Allowed: true, Requestable: tool.Scope != auth.ScopeAdmin, Reason: "缺少作用域"}
 }
 
-func (fakeBackend) CallTool(r *http.Request, actor *auth.Actor, name string, args json.RawMessage, idem string) (map[string]any, *ToolError) {
-	if name == "yaji_create_work" {
+func (fakeBackend) CallTool(r *http.Request, actor *auth.Actor, tool *Tool, args json.RawMessage, idem string) (map[string]any, *ToolError) {
+	if tool.Name == "yaji_create_work" {
 		return nil, &ToolError{Code: "forbidden", Message: "不可以", Details: map[string]any{}, NextSteps: []string{"换个账号"}}
 	}
 	return map[string]any{"object": map[string]any{"user": actor.User.Username}, "objectId": actor.User.ID, "status": "ok", "nextSteps": []string{}}, nil
@@ -174,7 +174,7 @@ func (adminProbeBackend) ToolAccess(ctx context.Context, actor *auth.Actor, tool
 	return Access{Visible: true, Allowed: true}
 }
 
-func (adminProbeBackend) CallTool(r *http.Request, actor *auth.Actor, name string, args json.RawMessage, idem string) (map[string]any, *ToolError) {
+func (adminProbeBackend) CallTool(r *http.Request, actor *auth.Actor, tool *Tool, args json.RawMessage, idem string) (map[string]any, *ToolError) {
 	return map[string]any{"status": "ok"}, nil
 }
 

@@ -52,7 +52,7 @@ func TestAgentEntryPointsAndEvidence(t *testing.T) {
 	}
 	evSchema := toolMap["yaji_record_version_evidence"]["inputSchema"].(map[string]any)
 	evProps, _ := evSchema["properties"].(map[string]any)
-	for _, k := range []string{"harness", "harnessVersion", "environment", "task", "outcome", "method"} {
+	for _, k := range []string{"harness", "harnessVersion", "environment", "task", "outcome", "method", "verificationKind", "number", "taskId"} {
 		if evProps[k] == nil {
 			t.Fatalf("证据工具 schema 缺少字段 %s", k)
 		}

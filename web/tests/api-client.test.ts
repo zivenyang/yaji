@@ -389,3 +389,37 @@ test('updateWork rejects unknown legacy fields locally and never sends a compati
     assert.equal(calls.length, 0, 'strict decoding must fail before the network request')
   } finally { restore() }
 })
+
+test('review uses a read-only fixed target, carries the same snapshot on retries and never silently changes it', async () => {
+  const snapshot = 'b'.repeat(64)
+  const target = { action: 'publish', workId: 'wk_1', versionId: 'ver_1', allowed: true, snapshot, blockers: [], current: { publiclyVisible: false }, ifApplied: { publiclyVisible: true } }
+  const stub = installFetch(async ({ url, init }) => {
+    if (init.method === 'POST') return jsonResponse({ error: { code: 'target_changed', message: 'change' } }, 409)
+    if (init.method === 'PATCH') return jsonResponse({ approvalId: 'apr_1', outcome: { kind: 'pending_approval' } }, 202)
+    return jsonResponse(url.includes('action=share') ? { ...target, action: 'share' } : target)
+  })
+  try {
+    const preview = await api.previewAction('wk_1', 'ver_1', 'publish')
+    assert.equal(stub.calls.length, 1)
+    assert.equal(stub.calls[0].url, '/api/works/wk_1/versions/ver_1/action-preview?action=publish')
+    assert.equal(stub.calls[0].init.cache, 'no-store')
+    assert.equal(preview.ifApplied?.publiclyVisible, true)
+    for (let i = 0; i < 2; ++i) {
+      await assert.rejects(api.publishVersion('wk_1', 'ver_1', preview.snapshot), { code: 'target_changed' })
+    }
+    assert.equal(stub.calls.length, 3)
+    for (const { init } of stub.calls.slice(1)) {
+      assert.deepEqual(JSON.parse(String(init.body)), { expectedSnapshot: snapshot })
+      assert.equal(new Headers(init.headers).get('Idempotency-Key'), 'review-' + snapshot)
+    }
+    const share = await api.previewAction('wk_1', 'ver_1', 'share')
+    const result = await api.setVisibility('wk_1', 'public', { versionId: share.versionId, expectedSnapshot: share.snapshot! })
+    assert.equal(result.approvalRequired, true)
+    assert.deepEqual(JSON.parse(String(stub.calls.at(-1)?.init.body)), { visibility: 'public', versionId: 'ver_1', expectedSnapshot: snapshot })
+    await assert.rejects(api.previewAction('wk_1', 'ver_2', 'publish'), { code: 'target_changed' })
+    await assert.rejects(api.previewAction('wk_1', 'ver_1', 'resolve', 3), { code: 'target_changed' })
+    assert.match(stub.calls.at(-1)!.url, /action=resolve&number=3$/)
+  } finally {
+    stub.restore()
+  }
+})

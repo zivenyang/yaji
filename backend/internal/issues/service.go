@@ -68,27 +68,29 @@ type Event struct {
 
 // Issue 是 issues 行 + 列表/详情所需投影字段。
 type Issue struct {
-	ID               string     `db:"id"`
-	WorkID           string     `db:"work_id"`
-	Number           int        `db:"number"`
-	AuthorID         string     `db:"author_id"`
-	Title            string     `db:"title"`
-	Body             string     `db:"body"`
-	State            string     `db:"state"`
-	StateReason      *string    `db:"state_reason"`
-	Visibility       string     `db:"visibility"`
-	Locked           bool       `db:"locked"`
-	VersionContextID *string    `db:"version_context_id"`
-	FixedVersionID   *string    `db:"fixed_version_id"`
-	HiddenAt         *time.Time `db:"hidden_at"`
-	HiddenBy         *string    `db:"hidden_by"`
-	HiddenReason     *string    `db:"hidden_reason"`
-	ClosedBy         *string    `db:"closed_by"`
-	ClosedAt         *time.Time `db:"closed_at"`
-	EditedAt         *time.Time `db:"edited_at"`
-	DeletedAt        *time.Time `db:"deleted_at"`
-	CreatedAt        time.Time  `db:"created_at"`
-	UpdatedAt        time.Time  `db:"updated_at"`
+	ID                   string              `db:"id"`
+	WorkID               string              `db:"work_id"`
+	Number               int                 `db:"number"`
+	AuthorID             string              `db:"author_id"`
+	Title                string              `db:"title"`
+	Body                 string              `db:"body"`
+	State                string              `db:"state"`
+	StateReason          *string             `db:"state_reason"`
+	Visibility           string              `db:"visibility"`
+	Locked               bool                `db:"locked"`
+	VersionContextID     *string             `db:"version_context_id"`
+	FixedVersionID       *string             `db:"fixed_version_id"`
+	VerificationRevision int64               `db:"verification_revision"`
+	AuthorVerification   *AuthorVerification `db:"-"`
+	HiddenAt             *time.Time          `db:"hidden_at"`
+	HiddenBy             *string             `db:"hidden_by"`
+	HiddenReason         *string             `db:"hidden_reason"`
+	ClosedBy             *string             `db:"closed_by"`
+	ClosedAt             *time.Time          `db:"closed_at"`
+	EditedAt             *time.Time          `db:"edited_at"`
+	DeletedAt            *time.Time          `db:"deleted_at"`
+	CreatedAt            time.Time           `db:"created_at"`
+	UpdatedAt            time.Time           `db:"updated_at"`
 
 	// 投影字段（不落库）。
 	AuthorDisplayName string  `db:"author_display_name"`
@@ -341,7 +343,7 @@ func (s *Service) WorkParticipant(ctx context.Context, workID, userID string) (b
 type ListFilter struct {
 	WorkID        string
 	State         string
-	LabelID       string
+	Label         string // 标签 ID 或名称
 	AuthorID      string
 	ViewerID      string
 	Limit         int
@@ -375,8 +377,12 @@ func (s *Service) List(ctx context.Context, f ListFilter) (*ListPage, error) {
 	if f.AuthorID != "" {
 		add("i.author_id=$%d", f.AuthorID)
 	}
-	if f.LabelID != "" {
-		add("exists(select 1 from issue_label_links x where x.issue_id=i.id and x.label_id=$%d)", f.LabelID)
+	// 直接筛选已关联的标签，避免为按名称查进度触发 ListLabels 的默认标签初始化。
+	if strings.HasPrefix(f.Label, "lbl_") {
+		add("exists(select 1 from issue_label_links x where x.issue_id=i.id and x.label_id=$%d)", f.Label)
+	} else if f.Label != "" {
+		add(`exists(select 1 from issue_label_links x join issue_labels l on l.id=x.label_id
+                       where x.issue_id=i.id and l.work_id=i.work_id and lower(l.name)=lower($%d))`, f.Label)
 	}
 	if f.BeforeUpdated != nil {
 		args = append(args, *f.BeforeUpdated, f.BeforeID)
@@ -416,6 +422,7 @@ func (s *Service) List(ctx context.Context, f ListFilter) (*ListPage, error) {
 type MyIssueFilter struct {
 	UserID        string
 	Role          string
+	WorkID        string
 	State         string
 	Limit         int
 	BeforeUpdated *time.Time
@@ -439,6 +446,10 @@ func (s *Service) MyIssues(ctx context.Context, f MyIssueFilter) (*ListPage, err
 		where = append(where, "i.author_id=$1")
 	} else {
 		where = append(where, "w.owner_id=$1")
+	}
+	if f.WorkID != "" {
+		args = append(args, f.WorkID)
+		where = append(where, fmt.Sprintf("i.work_id=$%d", len(args)))
 	}
 	if f.State != "" {
 		if !ValidState(f.State) {
@@ -480,7 +491,7 @@ func (s *Service) MyIssues(ctx context.Context, f MyIssueFilter) (*ListPage, err
 	return &ListPage{Items: rows, HasMore: hasMore}, nil
 }
 
-// hydrate 批量填充标签与指派人，避免列表 N+1。
+// hydrate 批量填充标签、指派人和修复版验证摘要，避免列表 N+1。
 func (s *Service) hydrate(ctx context.Context, items []*Issue) error {
 	if len(items) == 0 {
 		return nil
@@ -528,7 +539,7 @@ func (s *Service) hydrate(ctx context.Context, items []*Issue) error {
 			it.Assignees = append(it.Assignees, UserRef{ID: a.ID, DisplayName: a.DisplayName})
 		}
 	}
-	return nil
+	return s.hydrateVerifications(ctx, index)
 }
 
 // EditContentInput 是标题/正文编辑入参。
@@ -591,7 +602,8 @@ func (s *Service) EditContent(ctx context.Context, in EditContentInput) (*Issue,
 			to["body"] = *body
 			issue.Body = *body
 		}
-		if _, err := s.Store.Exec(txCtx, `update issues set title=$2, body=$3, edited_at=$4, updated_at=$4 where id=$1`,
+		if _, err := s.Store.Exec(txCtx, `update issues set title=$2, body=$3, edited_at=$4, updated_at=$4,
+			verification_revision=verification_revision+1 where id=$1`,
 			issue.ID, issue.Title, issue.Body, in.Now); err != nil {
 			return fmt.Errorf("更新 Issue 失败: %w", err)
 		}
@@ -660,7 +672,8 @@ func (s *Service) ChangeState(ctx context.Context, in StateChangeInput) (*Issue,
 			}
 		} else {
 			if _, err := s.Store.Exec(txCtx, `update issues set state='open', state_reason=null,
-					closed_by=null, closed_at=null, updated_at=$2 where id=$1`, issue.ID, in.Now); err != nil {
+				closed_by=null, closed_at=null, updated_at=$2, fixed_version_id=null,
+				verification_revision=verification_revision+1 where id=$1`, issue.ID, in.Now); err != nil {
 				return fmt.Errorf("重开 Issue 失败: %w", err)
 			}
 			if err := appendEvent(txCtx, s.Store, issue.ID, in.ActorID, EventReopened, map[string]any{}, in.Now); err != nil {

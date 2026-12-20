@@ -1,6 +1,6 @@
 package api
 
-// P2 MCP 工具定义/状态/nextSteps 单元测试（无 DB）：保证与 plan §5 的 16 个工具
+// P2 MCP 工具定义/状态/nextSteps 单元测试（无 DB）：保证与 plan §5 的工具
 // 名称、scope、schema、错误提示映射一致，且不再暴露旧 feedback 工具。
 
 import (
@@ -14,6 +14,7 @@ import (
 
 func p2ToolScopeMap() map[string]string {
 	return map[string]string{
+		"yaji_list_my_issues":         auth.ScopeRead,
 		"yaji_list_issues":            auth.ScopeRead,
 		"yaji_get_issue":              auth.ScopeRead,
 		"yaji_list_issue_labels":      auth.ScopeRead,
@@ -37,8 +38,8 @@ func TestP2ToolsDefinition(t *testing.T) {
 	s := &Server{}
 	tools := s.P2Tools()
 	want := p2ToolScopeMap()
-	if len(tools) != 16 || len(want) != 16 {
-		t.Fatalf("P2 工具数量应为 16，实际 tools=%d want=%d", len(tools), len(want))
+	if len(tools) != len(want) {
+		t.Fatalf("P2 工具数量与清单不符，实际 tools=%d want=%d", len(tools), len(want))
 	}
 	seen := map[string]bool{}
 	for _, tool := range tools {
@@ -80,9 +81,8 @@ func TestP2ToolsIdempotencyKeyAndNextSteps(t *testing.T) {
 	s := &Server{}
 	for _, tool := range s.P2Tools() {
 		// 只读工具不要求 idempotency_key；写工具必须有（mark_notification_read 也是写）。
-		readTool := strings.HasPrefix(tool.Name, "yaji_get") || strings.HasPrefix(tool.Name, "yaji_list")
 		props, _ := tool.InputSchema["properties"].(map[string]any)
-		if !readTool {
+		if !tool.ReadOnly {
 			if _, ok := props["idempotency_key"]; !ok {
 				t.Fatalf("写工具 %s 缺少 idempotency_key 属性", tool.Name)
 			}

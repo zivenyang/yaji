@@ -1,3 +1,5 @@
+选择 publish，查阅只需 yaji:read，作者改动本人的作品需 yaji:publish。后者也可发版、公开和维护，只委托建稿时不要设置 publish=true。工具不可见时核对 tools/list、用途、授权和实例开关，不自动扩大范围。
+
 先确认文件范围、来源、许可与展示意愿。新作品用 yaji_create_work 建私有草稿，yaji_create_version 用 files 或 uploadId 创建版本。小型文本可内联，较大文件走受限传输。
 
 交付前主动提出一份展示方案。网页优先用作者确认的运行截图，文档用代表页，提示词或 Skill 用真实的脱敏输入和结果。没有可分享图片时用内置 cover 模板，例如 atlas（出版物）、city（城市）、spectrum（配色）、letters（写作）。可用雅集 Skill 的 showcase.py 在本地核对列表、宽屏和分享裁切。不要读取未选定的文件或自动执行作品。
@@ -8,4 +10,8 @@ creation.showcase 只含 headline 和可选 examples 数组。最多四组脱敏
 
 选包内图片时先确认允许随包分发。对照本地已审图片和 yaji_get_version 的文件清单，给 yaji_set_work_cover 传 workId、versionId、path、图片文件的 sha256。封面属于整件作品，公开作品会立即变化。先完成封面再创建发布任务。未经同意不换原封面。
 
-只有明确委托才发布。已公开作品发布新版本也可能立即对外生效。跨会话用 yaji_start_task，goal=publish 只发版，share 还会公开整个作品。遇到许可冲突、待批或权限不足要停下。用 yaji_get_task 核对 publiclyVisible，未公开时只给作者 links.work。公开后复核署名，给出 links.public 固定链接，说明灵感和方法分别来自谁。
+发版和公开分开办理。先用 yaji_preview_action(workId,versionId,action) 查看 current、ifApplied、blockers、missingScopes 和 approvalRequired。publish 锁定该版本，已公开作品的新版本可能立即对外可见。若委托为“先不对外”却将公开，保留草稿并说明冲突，不擅自转私。share 改变整件作品的受众，核对所有 publicVersionIds 和默认版变化。预览不登记任务，不授予执行权限。
+
+仅在 allowed=true、影响与本次委托一致且具备 snapshot 时，用 yaji_publish_version 或 yaji_set_work_visibility(visibility=public) 办理，均带 workId、versionId、对应 snapshot 作为 expectedSnapshot 和幂等键。目标变化须重新预览和核对决定，不能删掉快照重提。跨会话可按 resume 指引使用 yaji_start_task 登记目标，每次只推进已获委托的一步。
+
+遇到许可冲突需本人确认权利。pending_approval 表示等待独立审批，按 approvalId 用 yaji_get_approval 回查。用 yaji_get_task 的 publiclyVisible 或重新读取固定版核实实际可见性。未公开时只给作者 links.work，公开后复核署名并交付 links.public 固定链接。

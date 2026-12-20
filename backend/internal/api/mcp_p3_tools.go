@@ -15,19 +15,16 @@ import (
 
 // P3Tools 返回 P3 新增 MCP 工具定义。
 func (s *Server) P3Tools() []mcp.Tool {
-	t := func(name, desc, scope string, schema map[string]any) mcp.Tool {
-		return mcp.Tool{Name: name, Description: desc, Scope: scope, InputSchema: schema}
-	}
 	rangeProp := map[string]any{
 		"type":        "string",
 		"enum":        []string{"7d", "30d", "90d"},
 		"description": "统计范围（UTC 自然日，默认 30d）",
 	}
 	return []mcp.Tool{
-		t("yaji_get_account_analytics",
+		queryTool("yaji_get_account_analytics",
 			"读取当前账号的运营统计总览：range=7d|30d|90d，UTC 日聚合、按作品排序；只返回聚合，不返回访客标识。",
 			auth.ScopeRead, objSchema(map[string]any{"range": rangeProp})),
-		t("yaji_get_work_analytics",
+		queryTool("yaji_get_work_analytics",
 			"读取单作品运营统计（owner/admin）：趋势、版本分布、来源 Top10、最近 30 天明细；owner-only，不返回访客标识。",
 			auth.ScopeRead, objSchema(map[string]any{
 				"workId": strSchema("作品 ID"),

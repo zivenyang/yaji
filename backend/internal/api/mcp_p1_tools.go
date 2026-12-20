@@ -37,21 +37,21 @@ func (s *Server) P1Tools() []mcp.Tool {
 	}
 	return []mcp.Tool{
 		// ---- yaji:read ----
-		t("yaji_get_package", "按 @owner/slug 读取 packument：owner/visibility/archived/moderation/distTags/defaultVersionId/latestVersion/versions/license/copyright；不泄露私有来源。", auth.ScopeRead, objSchema(map[string]any{
+		queryTool("yaji_get_package", "按 @owner/slug 读取 packument：owner/visibility/archived/moderation/distTags/defaultVersionId/latestVersion/versions/license/copyright；不泄露私有来源。", auth.ScopeRead, objSchema(map[string]any{
 			"owner": strSchema("owner（username，大小写不敏感）"),
 			"slug":  strSchema("包 slug"),
 		}, "owner", "slug")),
-		t("yaji_resolve_package", "解析包引用为固定版本并返回公开下载描述：versionOrTag 接受 latest/next/精确 SemVer；object.download.status=available 时用 url/sha256/size 匿名下载并校验，不再需要下载票据。no_stable_version/no_prerelease/version_not_found 返回真实错误，不回退预发布。", auth.ScopeRead, objSchema(map[string]any{
+		queryTool("yaji_resolve_package", "解析包引用为固定版本并返回公开下载描述：versionOrTag 接受 latest/next/精确 SemVer；object.download.status=available 时用 url/sha256/size 匿名下载并校验，不再需要下载票据。no_stable_version/no_prerelease/version_not_found 返回真实错误，不回退预发布。", auth.ScopeRead, objSchema(map[string]any{
 			"owner":        strSchema("owner（username）"),
 			"slug":         strSchema("包 slug"),
 			"versionOrTag": strSchema("latest|next|精确 SemVer（可带 v 前缀）"),
 		}, "owner", "slug", "versionOrTag")),
-		t("yaji_list_licenses", "列出服务端内置的 SPDX/CC 协议（id/name/url/hasText），离线数据，不返回协议正文。", auth.ScopeRead, objSchema(map[string]any{})),
-		t("yaji_get_work_stats", "读取作品公开聚合统计：likes/bookmarks/forks/comments/installs/views/installCountVisible；views 为公开聚合，不返回访客明细。", auth.ScopeRead, objSchema(map[string]any{
+		queryTool("yaji_list_licenses", "列出服务端内置的 SPDX/CC 协议（id/name/url/hasText），离线数据，不返回协议正文。", auth.ScopeRead, objSchema(map[string]any{})),
+		queryTool("yaji_get_work_stats", "读取作品公开聚合统计：likes/bookmarks/forks/comments/installs/views/installCountVisible；views 为公开聚合，不返回访客明细。", auth.ScopeRead, objSchema(map[string]any{
 			"workId": strSchema("作品 ID"),
 		}, "workId")),
-		t("yaji_list_my_appeals", "列出我作为所有者提交的下架申诉及处理状态。", auth.ScopeRead, objSchema(map[string]any{})),
-		t("yaji_get_work_moderation", "读取单作治理摘要与申诉入口（owner/admin）：state/takenDownAt/action/appeal/canAppeal；不返回举报人身份或私有来源。", auth.ScopeRead, objSchema(map[string]any{
+		queryTool("yaji_list_my_appeals", "列出我作为所有者提交的下架申诉及处理状态。", auth.ScopeRead, objSchema(map[string]any{})),
+		queryTool("yaji_get_work_moderation", "读取单作治理摘要与申诉入口（owner/admin）：state/takenDownAt/action/appeal/canAppeal；不返回举报人身份或私有来源。", auth.ScopeRead, objSchema(map[string]any{
 			"workId": strSchema("作品 ID"),
 		}, "workId")),
 
@@ -150,7 +150,7 @@ func (s *Server) P1Tools() []mcp.Tool {
 			"reason":          map[string]any{"type": "string", "minLength": 2, "maxLength": 400, "description": "内部理由 2–400 字"},
 			"idempotency_key": idemProp(),
 		}, "workId", "versionId", "reason")),
-		t("yaji_list_appeals", "管理员：列出下架/隔离申诉队列（默认全部，可按 open/accepted/rejected 过滤）。", auth.ScopeAdmin, objSchema(map[string]any{
+		queryTool("yaji_list_appeals", "管理员：列出下架/隔离申诉队列（默认全部，可按 open/accepted/rejected 过滤）。", auth.ScopeAdmin, objSchema(map[string]any{
 			"status": map[string]any{"type": "string", "enum": []string{"open", "accepted", "rejected"}, "description": "可选状态过滤"},
 		})),
 		t("yaji_decide_appeal", "管理员：处理申诉；accepted 会恢复作品，rejected 维持下架。必须给出 decision 与 reason。", auth.ScopeAdmin, objSchema(map[string]any{
@@ -159,17 +159,17 @@ func (s *Server) P1Tools() []mcp.Tool {
 			"reason":          map[string]any{"type": "string", "minLength": 2, "maxLength": 400, "description": "理由 2–400 字"},
 			"idempotency_key": idemProp(),
 		}, "appealId", "decision", "reason")),
-		t("yaji_list_admin_works", "管理员：后台作品列表（公开 + 已下架，不含从未公开的私有作品）。", auth.ScopeAdmin, objSchema(map[string]any{
+		queryTool("yaji_list_admin_works", "管理员：后台作品列表（公开 + 已下架，不含从未公开的私有作品）。", auth.ScopeAdmin, objSchema(map[string]any{
 			"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 100, "description": "默认 100"},
 		})),
-		t("yaji_get_registry_health", "管理员：只读 Registry/分发对象健康度聚合（available/distCount/missingDist/pendingPurges/checkedAt）；不返回对象 key 或私有内容。", auth.ScopeAdmin, objSchema(map[string]any{})),
+		queryTool("yaji_get_registry_health", "管理员：只读 Registry/分发对象健康度聚合（available/distCount/missingDist/pendingPurges/checkedAt）；不返回对象 key 或私有内容。", auth.ScopeAdmin, objSchema(map[string]any{})),
 		t("yaji_feature_work", "管理员：设置/取消作品精选（仅公开且有默认正式版）；必须给出理由，结果返回真实 auditId。", auth.ScopeAdmin, objSchema(map[string]any{
 			"workId":          strSchema("作品 ID"),
 			"featured":        boolProp("true=设为精选，false=取消精选"),
 			"reason":          map[string]any{"type": "string", "minLength": 1, "maxLength": 400, "description": "审计理由 1–400 字"},
 			"idempotency_key": idemProp(),
 		}, "workId", "featured", "reason")),
-		t("yaji_list_members", "管理员：成员列表（id/username/displayName/role/status/sessions 摘要）。", auth.ScopeAdmin, objSchema(map[string]any{})),
+		queryTool("yaji_list_members", "管理员：成员列表（id/username/displayName/role/status/sessions 摘要）。", auth.ScopeAdmin, objSchema(map[string]any{})),
 		t("yaji_disable_member", "管理员：停用成员并撤销其会话/令牌（不能停用最后一名应急管理员）；返回真实 auditId。", auth.ScopeAdmin, objSchema(map[string]any{
 			"userId":          strSchema("成员用户 ID"),
 			"reason":          map[string]any{"type": "string", "minLength": 1, "maxLength": 400, "description": "审计理由 1–400 字"},
@@ -180,8 +180,8 @@ func (s *Server) P1Tools() []mcp.Tool {
 			"reason":          map[string]any{"type": "string", "minLength": 1, "maxLength": 400, "description": "审计理由 1–400 字"},
 			"idempotency_key": idemProp(),
 		}, "userId", "reason")),
-		t("yaji_get_admin_moderation", "管理员：治理总览（待处理申诉、隔离版本、下架作品与动作摘要；actionId 用于恢复）。", auth.ScopeAdmin, objSchema(map[string]any{})),
-		t("yaji_get_admin_overview", "管理员：后台总览计数（reports/appeals/quarantined/failedJobs/activeMembers；manual 模式含 pendingApprovals；旧 quality 管理队列已按 A-06 移除）。", auth.ScopeAdmin, objSchema(map[string]any{})),
+		queryTool("yaji_get_admin_moderation", "管理员：治理总览（待处理申诉、隔离版本、下架作品与动作摘要；actionId 用于恢复）。", auth.ScopeAdmin, objSchema(map[string]any{})),
+		queryTool("yaji_get_admin_overview", "管理员：后台总览计数（reports/appeals/quarantined/failedJobs/activeMembers；manual 模式含 pendingApprovals；旧 quality 管理队列已按 A-06 移除）。", auth.ScopeAdmin, objSchema(map[string]any{})),
 	}
 }
 
@@ -615,7 +615,7 @@ func P1ToolNextSteps(name, status string) []string {
 	case "yaji_set_work_kind":
 		return []string{"发布后修改类型需 confirm:true 并写审计；类型不匹配文件返回 kind_mismatch", "kindStatus=pending 时先创建版本让服务端自动识别"}
 	case "yaji_set_work_legal_defaults":
-		return []string{"legalDefaults 只预填新版本，不改变历史版本快照", "版本法务需用 yaji_set_version_legal 手动确认（冲突时以作者选择为准）"}
+		return []string{"legalDefaults 只预填新版本，不改变历史版本快照", "确认作者的实际权利与委托后，用 yaji_update_version 修改草稿许可"}
 	case "yaji_set_version_legal":
 		return []string{"发布后协议/版权不可改（409 work_published_immutable）；licenseSource=user 表示作者确认", "冲突时保留候选与证据，不要静默覆盖"}
 	case "yaji_set_version_prerelease":
@@ -731,7 +731,7 @@ func P1ErrorNextSteps(code string) []string {
 	case "work_published_immutable":
 		return []string{"已发布版本的协议/版权不可改；如需变更请发布新版本"}
 	case "no_published_version":
-		return []string{"公开要求至少一个已发布版本：先 yaji_publish_version"}
+		return []string{"公开要求至少一个已发布版本。发版前用 yaji_preview_action 核对影响和委托"}
 	case "invalid_state":
 		return []string{"当前状态不允许该操作：刷新对象状态后按允许的动作重试"}
 	case "audit_missing":

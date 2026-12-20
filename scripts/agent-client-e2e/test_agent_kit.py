@@ -17,6 +17,7 @@ class AgentKitTest(unittest.TestCase):
     def test_archive_matches_sources(self):
         files = {
             "README.md",
+            "contract-examples.json",
             "llms.txt",
             "claude-code.mcp.json",
             "codex.config.toml",

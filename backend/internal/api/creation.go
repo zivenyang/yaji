@@ -313,7 +313,7 @@ func (s *Server) searchCapabilities(ctx context.Context, query, env string, limi
  and ($2='' or w.environment=$2)
  and strpos(lower(concat_ws(' ',w.title,w.summary,array_to_string(w.tags,' '),v.profile->'capability'->>'task',v.profile->'capability'->>'input',v.profile->'capability'->>'output')),lower($1))>0
  order by (strpos(lower(v.profile->'capability'->>'task'),lower($1))>0) desc,
- case (select e.outcome from version_evidence e where e.version_id=v.id and e.recorded_by=w.owner_id
+ case (select e.outcome from version_evidence e where e.version_id=v.id and e.recorded_by=w.owner_id and e.issue_id is null
        order by e.recorded_at desc,e.id desc limit 1) when 'passed' then 0 when 'failed' then 2 else 1 end,
  w.featured desc,v.published_at desc,v.id limit $3`, query, env, limit)
 	if err != nil {

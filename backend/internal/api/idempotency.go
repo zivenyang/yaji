@@ -71,7 +71,7 @@ func (s *Server) runIdempotent(ctx context.Context, req idemRequest, run func(co
 					return httpx.Err(http.StatusConflict, "processing", "旧幂等记录仍在处理期内，请使用原键查询")
 				}
 				details := map[string]any{}
-				if rec.OperationID != nil {
+				if rec.OperationID != nil && s.canDiscloseOperationByID(ctx, req.principal, *rec.OperationID) {
 					details["originalOperationId"] = *rec.OperationID
 				}
 				return httpx.ErrDetails(http.StatusConflict, "outcome_unknown", "旧幂等记录缺少结果；先核对原操作和审计，不自动补做", details)

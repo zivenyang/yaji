@@ -28,9 +28,10 @@ import type {
 import { useAuth } from '@/lib/auth'
 import { useI18n } from '@/lib/i18n-context'
 import {
-  displayDateTime, issueEventText, issueStateReasonText, issueStateText, issueVisibilityText,
+  displayDateTime, issueEventText, issueStateReasonText, issueStateText, issueVisibilityText, verificationKindText,
 } from '@/lib/labels'
 import { useAction, useApiQuery } from '@/lib/use-api'
+import { PreviewBlockers } from './release-review'
 import { ReportDialog } from './report-dialog'
 
 const listRoute = getRouteApi('/works/$workId/issues')
@@ -724,12 +725,22 @@ function CloseIssueDialog({ workId, issue, versions, canManage, onClose, onDone 
   const [fixedVersion, setFixedVersion] = useState('none')
   const published = versions.filter(version => version.status === 'published')
 
+  const linking = canManage && reason === 'completed' && fixedVersion !== 'none'
+  const preview = useApiQuery(['resolve-preview', workId, issue.id, linking, fixedVersion], signal =>
+    linking ? api.previewAction(workId, fixedVersion, 'resolve', issue.number, signal) : Promise.resolve(null))
+  const proof = preview.data?.authorVerification
+  const changed = action.error?.code === 'target_changed' || (preview.data &&
+    (preview.data.issueId !== issue.id || preview.data.issueUpdatedAt !== issue.updatedAt))
+  const snapshot = linking && !preview.loading && !preview.error && preview.data?.allowed && !changed
+    ? preview.data.snapshot : undefined
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (action.pending || (linking && !snapshot)) return
     const next = await action.run(() => api.updateIssue(workId, issue.number, {
       state: 'closed',
       stateReason: reason,
-      ...(canManage ? { fixedVersionId: reason === 'completed' && fixedVersion !== 'none' ? fixedVersion : null } : {}),
+      ...(canManage ? { fixedVersionId: linking ? fixedVersion : null, expectedSnapshot: snapshot } : {}),
     }))
     if (next) onDone()
   }
@@ -758,10 +769,16 @@ function CloseIssueDialog({ workId, issue, versions, canManage, onClose, onDone 
             <FieldDescription>{t('issues.fixedVersionHint')}</FieldDescription>
           </Field> : null}
         </FieldGroup>
+        {linking && (preview.loading ? <LoadingBlock /> : preview.error ? <ErrorBlock error={preview.error} onRetry={preview.reload} />
+          : preview.data && (!preview.data.allowed ? <PreviewBlockers preview={preview.data} /> : <div className="grid gap-1 text-sm" aria-live="polite">
+            <strong>{t('review.resolve', { number: issue.number, version: preview.data.semver })}</strong>
+            <span>{t('issues.authorVerification')} · {proof ? <>{verificationKindText(t, proof.verificationKind)} · {t(proof.outcome === 'passed' ? 'evidence.outcome.passed' : 'evidence.outcome.failed')}</> : t('issues.noVerification')}</span>
+          </div>))}
         <ActionStatus error={action.error} />
+        {linking && changed && <Button type="button" variant="outline" onClick={onDone}>{t('review.refreshIssue')}</Button>}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="submit" disabled={action.pending}>{action.pending ? t('common.saving') : t('issues.closeSubmit')}</Button>
+          <Button type="submit" disabled={action.pending || (linking && !snapshot)}>{action.pending ? t('common.saving') : t('issues.closeSubmit')}</Button>
         </DialogFooter>
       </form>
     </DialogContent>
@@ -1007,12 +1024,17 @@ function IssueVisibilityCard({ work, issue, onChanged }: { work: WorkCard; issue
 
 function IssueMetaCard({ workId, issue, versionLabel }: { workId: string; issue: Issue; versionLabel: (id: string | null) => string }) {
   const { t, language } = useI18n()
+  const proof = issue.authorVerification
   return <Card>
     <CardHeader><CardTitle>{t('issues.meta.title')}</CardTitle></CardHeader>
     <CardContent className="grid gap-2 text-xs text-muted-foreground">
       <p className="wrap-anywhere"><span className="font-medium text-foreground">{t('issues.meta.id')}{t('common.colon')}</span><code>{issue.id}</code></p>
       {issue.versionContextId ? <p className="wrap-anywhere"><span className="font-medium text-foreground">{t('issues.versionContext.label')}{t('common.colon')}</span><Link to="/works/$workId" params={{ workId }} search={{ version: issue.versionContextId }} className="underline underline-offset-2">{versionLabel(issue.versionContextId)}</Link></p> : null}
       {issue.fixedVersionId ? <p className="wrap-anywhere"><span className="font-medium text-foreground">{t('issues.fixedVersion.label')}{t('common.colon')}</span><Link to="/works/$workId" params={{ workId }} search={{ version: issue.fixedVersionId }} className="underline underline-offset-2">{versionLabel(issue.fixedVersionId)}</Link></p> : null}
+      {issue.fixedVersionId ? <p className="wrap-anywhere">
+        <span className="font-medium text-foreground">{t('issues.authorVerification')}{t('common.colon')}</span>
+        {proof ? <>{verificationKindText(t, proof.verificationKind)} · {t(proof.outcome === 'passed' ? 'evidence.outcome.passed' : 'evidence.outcome.failed')} · {displayDateTime(t, language, proof.recordedAt)}</> : t('issues.noVerification')}
+      </p> : null}
       {issue.closedAt ? <p>{t('issues.meta.closed', { time: displayDateTime(t, language, issue.closedAt), by: issue.closedBy?.displayName ?? t('common.notProvided') })}</p> : null}
     </CardContent>
   </Card>

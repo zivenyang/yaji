@@ -91,7 +91,7 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 		 (select count(*) from work_versions where status='quarantined'),
 		 (select count(*) from jobs where status='failed'),
 		 (select count(*) from users where status='active'),
-		 (select count(*) from approvals where action='work.publish' and status='pending'),
+		 (select count(*) from approvals where action='work.publish' and status='pending' and expires_at>now()),
 		 (select count(*) from works w where w.created_at >= current_date - interval '29 days'),
 		 (select count(*) from works w where w.created_at >= current_date - interval '29 days'
 		    and exists (select 1 from work_versions v where v.work_id = w.id)),

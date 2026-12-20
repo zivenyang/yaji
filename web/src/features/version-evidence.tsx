@@ -5,7 +5,7 @@ import type { VersionSummary, VersionView, WorkCard } from '@/lib/api-types'
 import { useI18n } from '@/lib/i18n-context'
 import { formatDateTime } from '@/lib/i18n'
 import type { Translate } from '@/lib/i18n'
-import { copyrightSummary, formatCheckText, licenseSummary, versionStatusText } from '@/lib/labels'
+import { copyrightSummary, formatCheckText, licenseSummary, verificationKindText, versionStatusText } from '@/lib/labels'
 
 function evidenceValue(entry: Record<string, unknown>, key: string): string | null {
   const value = entry[key]
@@ -18,6 +18,9 @@ function evidenceEntries(t: Translate, entry: Record<string, unknown>): { label:
     ['method', 'evidence.field.method'], ['task', 'evidence.field.task'], ['outcome', 'evidence.field.outcome'], ['recordedBy', 'evidence.field.recordedBy'], ['date', 'evidence.field.date'],
   ]
   const rows: { label: string; value: string }[] = []
+  if (typeof entry.verificationKind === 'string') {
+    rows.push({ label: t('evidence.field.kind'), value: verificationKindText(t, entry.verificationKind) })
+  }
   for (const [key, labelKey] of relevant) {
     const value = evidenceValue(entry, key)
     if (value) rows.push({ label: t(labelKey), value: key === 'outcome' ? (value === 'passed' ? t('evidence.outcome.passed') : value === 'failed' ? t('evidence.outcome.failed') : value) : value })

@@ -271,6 +271,15 @@ func TestMCPFixedVersionDownloadDescriptor(t *testing.T) {
 		t.Fatalf("resolve_package 失败: %+v", resolved)
 	}
 	resolvedObj := mcpObject(t, resolved)
+	if resolvedObj["workId"] != workID || resolvedObj["kind"] != "site" || resolvedObj["versionId"] != versionID || resolvedObj["digest"] != version["digest"] || resolvedObj["license"] == nil {
+		t.Fatalf("固定版身份、作品类型或许可不完整: %+v", resolvedObj)
+	}
+	if bad, _ := mcpCallTool(t, e.origin, token, "yaji_resolve_dependencies", map[string]any{"versionId": versionID}, ""); bad {
+		t.Fatal("无法用已解析的固定版读取依赖")
+	}
+	if bad, out := mcpCallTool(t, e.origin, token, "yaji_resolve_package", map[string]any{"owner": owner.username, "slug": slug, "versionOrTag": "1.2.4"}, ""); !bad || out["code"] != "version_not_found" {
+		t.Fatalf("失效固定版本不能回退: %+v", out)
+	}
 	download, _ := resolvedObj["download"].(map[string]any)
 	if download["status"] != "available" {
 		t.Fatalf("公开固定版应返回 download.status=available: %+v", resolved)

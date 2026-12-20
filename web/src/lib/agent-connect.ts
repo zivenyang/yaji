@@ -17,15 +17,15 @@ export function oauthResourceMetadata(origin: string): string {
 export const profiles = ['use', 'publish', 'maintain', 'full'] as const
 export type AgentProfile = typeof profiles[number]
 
-export function claudeMcpConfig(origin: string, mode: AgentProfile = 'full'): string {
+export function claudeMcpConfig(origin: string, mode: AgentProfile = 'use'): string {
   return JSON.stringify({ mcpServers: { yaji: { type: 'http', url: mcpEndpoint(origin), headers: { 'X-Yaji-Profile': mode } } } }, null, 2)
 }
 
-export function claudeCommands(origin: string, mode: AgentProfile = 'full'): string {
+export function claudeCommands(origin: string, mode: AgentProfile = 'use'): string {
   return `claude mcp add --transport http --scope local yaji ${mcpEndpoint(origin)} --header "X-Yaji-Profile: ${mode}"\nclaude mcp login yaji`
 }
 
-export function codexMcpConfig(origin: string, mode: AgentProfile = 'full'): string {
+export function codexMcpConfig(origin: string, mode: AgentProfile = 'use'): string {
   return `[mcp_servers.yaji]\nurl = "${mcpEndpoint(origin)}"\nhttp_headers = { "X-Yaji-Profile" = "${mode}" }`
 }
 

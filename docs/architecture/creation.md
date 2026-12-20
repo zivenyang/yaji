@@ -95,11 +95,31 @@
 | --- | --- | --- |
 | `publish` | `publish`、`finish` | 目标版已发布，作品可保持私有 |
 | `share` | `publish`、`share`、`finish` | 整个作品已公开且目标版可见，实例可要求独立审批 |
-| `repair` | `publish`、`resolve`、`finish` | 创建时传同作品 Issue `number`。执行 `resolve` 前要求该版本最近一条本人验证记录为 `passed`，关闭时关联修复版 |
+| `repair` | `publish`、`resolve`、`finish` | 创建时传同作品 Issue `number`。执行 `resolve` 前要求作者对该问题、该固定版的最新有效验证为 `passed`，关闭时关联修复版 |
 
-以查询结果为准，已完成的步骤会跳过。`yaji_advance_task` 每次只执行一项，携带最新 `revision` 和本次写入的 `idempotency_key`。重试沿用原参数与原键。服务端锁定任务和目标，复查作者、版本摘要、作品修订号、草稿元数据和版本指针。实际发布、公开和解决反馈复用原有业务动作。`repair` 的证据检查只约束该任务的 `resolve` 步骤。
+详情在下一步为发版、公开或关联修复时给出 `preview`。先[核对实际影响](../agent-decisions.md)，提交时将 `preview.snapshot` 作为 `expectedSnapshot`。只读账号能看见缺少的权限，不能据此提交。修复任务同时绑定问题修订和修复关联。旧任务若缺少这一绑定须重新核对。
+
+以查询结果为准，已完成的步骤会跳过。`yaji_advance_task` 每次只执行一项，携带最新 `revision` 和本次写入的 `idempotency_key`。重试沿用原参数与原键。服务端锁定任务和目标，复查作者、版本摘要、作品修订号、草稿元数据和版本指针。实际发布、公开和解决反馈复用原有业务动作。普通 Issue 可直接关闭，也可关联符合发布条件的修复版。通过 `repair` 解决问题和完成任务都要求对应的作者验证通过。
 
 遇到 `verify` 需要实际验证后通过 `yaji_record_version_evidence` 记录。`wait_approval` 需要独立审批，`changed` 和 `blocked` 需重新核对。`cancel` 只终止跟踪，已经发生的操作和独立审批仍然有效。
+
+### 作者验证与问题关闭
+
+作者通过 `yaji_record_version_evidence` 或 `POST /api/works/{workId}/versions/{versionId}/evidence` 记录已发布版本的验证。关联时提供作品内 `number` 或本人当前有效的 `repair` 任务 `taskId`。两者同时提供时必须指向同一问题，任务的作品和固定版也必须一致。可复用的示例如下。
+
+```json
+{
+  "workId": "wk_weekly", "versionId": "ver_102", "number": 7,
+  "harness": "local-test", "method": "automated", "verificationKind": "isolated_run",
+  "task": "检查生成的周报是否保留负责人", "outcome": "passed"
+}
+```
+
+关联问题时必须声明 `verificationKind`。文件检查 `file_check` 只能说明检查过的文件内容，例如模板有负责人字段。声称输出保留负责人需要实际检查生成结果，并如实标注隔离试跑 `isolated_run` 或实际环境验证 `real_environment`。`method` 描述手动或自动记录方式。
+
+- 未提供问题或任务的记录（包括迁移前记录）仅作版本证据。关联记录不进入版本公开证据或能力排序，避免通过内容、条数或排序披露内部问题。
+- 同一版修复多个问题时，各问题单独取当前作品作者的最新结果。修改问题标题或正文、重开问题会使此前的验证失效。重开同时清空当前修复版，历史关闭事件保留。撤回或隔离版本时不展示该版有效验证。
+- `state`、`fixedVersionId` 各自表示关闭状态和修复关联。只有关联修复版有有效记录时，可读 Issue 的 `authorVerification` 才提供 `versionId`、`verificationKind`、`outcome` 和 `recordedAt`。失败同样展示，缺少记录不能声称已验证。作者结论不代表平台背书、本地已安装或反馈人复验通过。反馈人的个人用例与复验留在宿主，另获授权后才可提交选定摘要。
 
 ## 网页试玩与样例切换
 

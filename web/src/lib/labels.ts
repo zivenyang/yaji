@@ -11,6 +11,15 @@ import type {
 import { formatDateTime, type Language, type Translate } from './i18n.ts'
 import { maxWorkTags, validateWorkTags } from './domain.ts'
 
+export function verificationKindText(t: Translate, kind: string): string {
+  switch (kind) {
+    case 'file_check': return t('evidence.kind.fileCheck')
+    case 'isolated_run': return t('evidence.kind.isolatedRun')
+    case 'real_environment': return t('evidence.kind.realEnvironment')
+    default: return t('common.unknown')
+  }
+}
+
 /** 创建页不再要求选类型，因此 null 是合法状态（kindStatus=pending）。 */
 export function workKindLabel(t: Translate, kind: WorkKind | null): string {
   switch (kind) {

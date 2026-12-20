@@ -6,6 +6,19 @@ import (
 	"time"
 )
 
+func TestValidVerificationKind(t *testing.T) {
+	for _, kind := range []string{"file_check", "isolated_run", "real_environment"} {
+		if !ValidVerificationKind(kind) {
+			t.Errorf("valid kind rejected: %q", kind)
+		}
+	}
+	for _, kind := range []string{"", "manual", "automated", "passed"} {
+		if ValidVerificationKind(kind) {
+			t.Errorf("accepted a method or outcome as verification kind: %q", kind)
+		}
+	}
+}
+
 func TestValidateTitleBodyComment(t *testing.T) {
 	if err := ValidateTitle("ab"); err != nil {
 		t.Fatalf("2 字标题应合法: %v", err)

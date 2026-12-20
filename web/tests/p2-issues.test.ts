@@ -10,7 +10,7 @@ import {
 } from '../src/lib/api-mapping.ts'
 import { chineseApiErrorFor, englishApiErrorFor, localizeApiErrorMessage } from '../src/lib/api-errors.ts'
 import { createTranslator } from '../src/lib/i18n.ts'
-import { issueEventText, notificationTitleText, reportStatusText } from '../src/lib/labels.ts'
+import { issueEventText, notificationTitleText, reportStatusText, verificationKindText } from '../src/lib/labels.ts'
 
 const t = createTranslator()
 
@@ -60,6 +60,17 @@ test('issue mapping keeps public shape, labels, assignees and capabilities', () 
   assert.equal(unknown.state, 'open')
   assert.equal(unknown.visibility, 'internal')
   assert.equal(unknown.labels[0].color, 'ededed')
+})
+
+test('a linked fix only displays author evidence for the same version and preserves what was checked', () => {
+  const linked = { ...issueRaw, state: 'closed', stateReason: 'completed', fixedVersionId: 'ver_2' }
+  const proof = { versionId: 'ver_2', verificationKind: 'file_check', outcome: 'passed', recordedAt: '2026-12-02T08:00:00Z' }
+  assert.equal(mapIssue(linked).authorVerification, null)
+  assert.equal(mapIssue({ ...linked, authorVerification: { ...proof, versionId: 'ver_1' } }).authorVerification, null)
+  assert.equal(mapIssue({ ...linked, authorVerification: { ...proof, verificationKind: 'automated' } }).authorVerification, null)
+  assert.deepEqual(mapIssue({ ...linked, authorVerification: proof }).authorVerification, proof)
+  assert.equal(verificationKindText(t, proof.verificationKind), '文件检查')
+  assert.equal(mapIssue({ ...linked, authorVerification: { ...proof, outcome: 'failed' } }).authorVerification?.outcome, 'failed')
 })
 
 test('issue list keeps open/closed counts from the server and falls back to the page', () => {

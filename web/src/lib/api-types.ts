@@ -581,6 +581,12 @@ export type Issue = {
   locked: boolean
   versionContextId: string | null
   fixedVersionId: string | null
+  authorVerification?: {
+    versionId: string
+    verificationKind: 'file_check' | 'isolated_run' | 'real_environment'
+    outcome: 'passed' | 'failed'
+    recordedAt: string
+  } | null
   labels: IssueLabel[]
   assignees: PersonRef[]
   commentCount: number
@@ -643,7 +649,43 @@ export type CreateIssueInput = {
   versionContextId?: string
 }
 
+type ActionState = {
+  visibility: 'public' | 'private'
+  issuesVisibility: IssueVisibility
+  versionStatus: VersionStatus
+  publiclyVisible: boolean
+  publicVersionIds: string[]
+  defaultVersionId: string | null
+  latestVersionId: string | null
+  issueState?: IssueState
+  fixedVersionId?: string
+}
+
+export type ActionPreview = {
+  workTitle: string
+  issueUpdatedAt?: string
+  actorId: string
+  workId: string
+  versionId: string
+  semver: string
+  digest: string
+  action: 'publish' | 'share' | 'resolve'
+  number?: number
+  issueId?: string
+  authorVerification?: Issue['authorVerification']
+  current: ActionState
+  ifApplied?: ActionState
+  allowed: boolean
+  effect: 'immediate' | 'unchanged' | 'blocked' | 'pending_approval'
+  blockers: string[]
+  missingScopes: string[]
+  approvalRequired: boolean
+  replacesApprovalId?: string
+  snapshot?: string
+}
+
 export type UpdateIssueInput = {
+  expectedSnapshot?: string
   title?: string
   body?: string
   state?: IssueState

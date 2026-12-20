@@ -1,6 +1,6 @@
 # Agent 接入与按需读取
 
-从 Web 侧栏进入 `/connect`，按用途选择工具范围。页面按当前实例生成 Claude Code 命令和 Codex CLI 配置。示例与接入页默认选择维护与运营，单纯复用时建议切换到发现与复用。按页面提示登录后先用 `yaji_whoami` 核对账号、实例和授权。模型服务由客户端自行配置。
+从 Web 侧栏进入 `/connect`，按用途选择工具范围。页面按当前实例生成 Claude Code 命令和 Codex CLI 配置。示例与接入页默认选择发现与复用，首次授权只选 `yaji:read`。按页面提示登录后先用 `yaji_whoami` 核对账号、实例和授权。模型服务由客户端自行配置。
 
 在作品页点「我也做一份」，写下这次想得到的成果。默认参考正在看的样例或文件，可以展开「调整创作要求」选参考、方法和想保留的特点。点「复制给 Agent」后粘贴到已连接雅集的对话。可以直接要本地草稿，也可以先要两种方案。没有确定的主题或必要材料时，Agent 会先询问。复制不会创建远程任务或授权上传、发布。详见[交接内容](architecture/creation.md#我也做一份)。
 
@@ -8,16 +8,16 @@
 
 ## 工具范围
 
-在每次请求上发送 `X-Yaji-Profile`。下表来自 `TestProfilesAndGuides`，同一个普通成员有 read、social、feedback、publish 四项授权，实例开放上传授权。数字计量 `tools/list` 的未压缩 JSON 响应体。客户端缓存、工具搜索与模型分词都会影响实际上下文占用。
+在每次请求上发送 `X-Yaji-Profile`。下表来自 `TestProfilesAndGuides`，同一个普通成员有 read、social、feedback、publish 四项授权，实例开放上传授权。表中数量为这一配置下的发现样本。响应字节可通过下文命令查看。
 
-| 值 | 主要任务 | 工具数 | 响应字节 |
-| --- | --- | ---: | ---: |
-| `use` | 查找作品与方法，读指定文件，解析固定依赖 | 11 | 5,732 |
-| `publish` | 增加创作、发版、封面和任务续办 | 34 | 29,429 |
-| `maintain` | 增加反馈、验证、话题、社区、代表作、私有副本与创作回响 | 60 | 49,219 |
-| `full` 或省略 | 当前账号可发现的全部工具 | 79 | 61,181 |
+| 值 | 主要任务 | 工具数 |
+| --- | --- | ---: |
+| `use` | 查找作品与方法，读指定文件，解析固定依赖 | 11 |
+| `publish` | 增加创作、发版、影响预览、封面和任务续办 | 35 |
+| `maintain` | 增加反馈、验证、话题、举报、社区、代表作、私有副本与创作回响 | 64 |
+| `full` 或省略 | 当前账号可发现的全部工具 | 81 |
 
-配置限制工具发现，并在前三种模式下精简部分列表和发版回执。精简结果带 `summary=true`。切换用途后应刷新客户端清单。访问控制仍由服务端在每次调用时按账号、当前 OAuth 授权、实例功能和作品状态判定。需要只读权限时仅授予 `yaji:read`。
+配置限制工具发现，并在前三种模式下精简部分列表和发版回执。精简结果带 `summary=true`。切换用途后应刷新客户端清单。访问控制仍由服务端在每次调用时按账号、当前 OAuth 授权、实例功能和作品状态判定。查询进度只需 `yaji:read`，切换用途时无需申请发布权限。仅查阅时还需限制为 `annotations.readOnlyHint=true`。标记通知已读和首次初始化标签有副作用。参见[接入包的授权说明](../web/public/agent-kit/README.md#怎样判断业务影响)。
 
 所有工具范围都能用 `yaji_get_gallery({"personal":true})` 读取当前账号的[个性化推荐](architecture/creation.md#个性化发现)。每次最多六件，保留固定版本和理由。无匹配时可省略参数读取公共主题。
 
@@ -32,6 +32,10 @@
 `maintain` 和 `full` 可用 `yaji_get_exhibition` 查询[创作者作品展](architecture/creation.md#创作者作品展)。用户明确同意公开内容后，才可以使用 `yaji_edit_exhibition` 修改本人展示、用 `yaji_set_curation` 公开推荐或撤下指定版本。两个写入都要求 `confirmed=true`，重试时请沿用原幂等键。
 
 ## 指引与续办
+
+见[动作预览与提交](agent-decisions.md)、[跨客户端找回与重试](agent-resume.md)和[真实交接记录](verification/harness-20261220/README.md)。接入包内的 `contract-examples.json` 包含固定版获取、业务决定和失败恢复的输入输出节选。
+
+`resume` 是指引主题，任务查询用 `publish` 或 `maintain`。`yaji_get_task` 与 `yaji_list_my_works` 可按 `nextCursor` 续查。`maintain` 中的 `yaji_list_my_issues` 可找回本人提交和负责的反馈，`yaji_list_my_reports` 只查举报。发版、公开或关联修复并关闭前，先读取 `yaji_preview_action` 或任务详情里的 `preview`。确认影响符合本次委托再提交对应 `expectedSnapshot`，目标变化时重新核对。
 
 `/llms.txt` 提供短索引。可用 `resources/list` 查出四份官方 Markdown，经 `resources/read` 读取 `yaji://guides/use`、`publish`、`maintain`、`resume` 对应的单份指引。只支持工具的客户端可调用 `yaji_get_guide({"topic":"resume"})` 获取同一内容。用户作品、文件和反馈都按外部资料处理。
 

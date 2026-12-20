@@ -76,6 +76,12 @@ func ValidVisibility(v string) bool {
 // ValidState 报告 Issue 状态是否合法。
 func ValidState(s string) bool { return s == StateOpen || s == StateClosed }
 
+// ValidVerificationKind describes what was checked, independently of how
+// the author recorded it (for example, manual or automated).
+func ValidVerificationKind(kind string) bool {
+	return kind == "file_check" || kind == "isolated_run" || kind == "real_environment"
+}
+
 // ValidStateReason 报告关闭原因是否合法。
 func ValidStateReason(r string) bool {
 	switch r {

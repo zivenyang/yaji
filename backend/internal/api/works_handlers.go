@@ -451,6 +451,22 @@ func (s *Server) handlePatchWork(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, s.invalid("没有可更新的字段"))
 		return
 	}
+	if snapshot, ok := raw["expectedSnapshot"]; ok {
+		var versionID, vis string
+		if len(raw) != 3 || json.Unmarshal(raw["versionId"], &versionID) != nil || versionID == "" || json.Unmarshal(raw["visibility"], &vis) != nil || vis != "public" {
+			httpx.WriteError(w, r, s.invalid("公开预览仅适用于 visibility=public 和预览时的 versionId"))
+			return
+		}
+		s.reviewedAction(w, r, actionTarget{WorkID: work.ID, VersionID: versionID, Action: "share"}, snapshot, func(w http.ResponseWriter, r *http.Request) {
+			live, err := s.getWork(r.Context(), work.ID)
+			if err != nil {
+				httpx.WriteError(w, r, err)
+				return
+			}
+			s.handlePatchVisibility(w, r, actor, live, raw["visibility"], "")
+		})
+		return
+	}
 	// 严格 JSON：未知字段（含已删除的旧字段）一律 400 unknown_field，不保留旧错误码兼容。
 	if err := rejectUnknownFields(raw, "visibility", "issuesVisibility", "confirm", "title", "cover", "summary", "tags",
 		"allowFork", "allowDownload", "showInstallCount", "issuesEnabled", "kind", "docSubtype",
@@ -755,7 +771,7 @@ func (s *Server) handlePatchVisibility(w http.ResponseWriter, r *http.Request, a
 		}
 		// P1-14：manual 仅对“从未公开过”的首次公开生效；复公开直接生效。
 		if s.Cfg.PublishReview == "manual" && !work.EverPublic {
-			s.requestPublicApproval(w, r, actor, work, explicitIssues)
+			s.requestPublicApproval(w, r, actor, work, explicitIssues, versions)
 			return
 		}
 		var updated *model.Work
@@ -862,7 +878,7 @@ func (s *Server) setWorkPrivate(ctx context.Context, workID string) (*model.Work
 
 // requestPublicApproval 创建首次公开审批（仅 manual 模式）。已公开时直接 200 且不创建审批；
 // 旧 pending 在过期、作品修订变化或用户重提时置 cancelled，绝不保留可复用 pending。
-func (s *Server) requestPublicApproval(w http.ResponseWriter, r *http.Request, actor *auth.Actor, work *model.Work, explicitIssues string) {
+func (s *Server) requestPublicApproval(w http.ResponseWriter, r *http.Request, actor *auth.Actor, work *model.Work, explicitIssues string, versions []model.WorkVersion) {
 	if work.Visibility == "public" {
 		// 已是公开状态：无需审批。顺带清掉可能残留的 pending，避免后续被误用。
 		_, _ = s.Store.Exec(r.Context(), `update approvals set status='cancelled', decision_reason='cancelled', decided_at=now()
@@ -874,7 +890,18 @@ func (s *Server) requestPublicApproval(w http.ResponseWriter, r *http.Request, a
 	// 取消旧审批与创建新审批必须同事务并按作品串行化，避免并发首次公开留下两条 pending。
 	revisionText := fmt.Sprintf("%d", work.Revision)
 	now := time.Now().UTC()
-	payloadMap := map[string]any{"visibility": "public", "revision": work.Revision, "title": work.Title}
+	published := make([]model.WorkVersion, 0, len(versions))
+	for i := range versions {
+		if versions[i].Status == workstate.VersionPublished {
+			published = append(published, versions[i])
+		}
+	}
+	snapshot, err := releaseSnapshot(work, published)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	payloadMap := map[string]any{"visibility": "public", "revision": work.Revision, "title": work.Title, "releaseSnapshot": snapshot}
 	if explicitIssues != "" {
 		payloadMap["issuesVisibility"] = explicitIssues
 	}
@@ -886,7 +913,7 @@ func (s *Server) requestPublicApproval(w http.ResponseWriter, r *http.Request, a
 	}
 	reason := "作品首次公开"
 	approval.Reason = &reason
-	err := s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
+	err = s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
 		if err := lockWorkTx(r.Context(), tx, work.ID); err != nil {
 			return err
 		}
@@ -1057,6 +1084,15 @@ func scanBlockedStatus(versions []model.WorkVersion, onlyPublished bool) (blocke
 // guardPublicRelease 对“公开切换/公开作品发版”执行完整法务+凭据扫描守卫（P1-01/P1-04）。
 // versions 为作品版本全集；target 非空表示只守卫该将发布版本，nil 表示守卫当前已发布集合。
 func (s *Server) guardPublicRelease(w http.ResponseWriter, r *http.Request, versions []model.WorkVersion, target *model.WorkVersion) bool {
+	if err := publicReleaseError(versions, target); err != nil {
+		httpx.WriteError(w, r, err)
+		return false
+	}
+	return true
+}
+
+// Preview, publication and approval must check the same set of versions.
+func publicReleaseError(versions []model.WorkVersion, target *model.WorkVersion) *httpx.APIError {
 	var needs, conflict bool
 	var details map[string]any
 	message := "公开前需要确认版权协议检测结果"
@@ -1082,18 +1118,16 @@ func (s *Server) guardPublicRelease(w http.ResponseWriter, r *http.Request, vers
 			code = "license_conflict"
 			message = "结构化协议与包内协议文件冲突，公开前需要作者确认"
 		}
-		httpx.WriteError(w, r, httpx.ErrDetails(http.StatusConflict, code, message, details))
-		return false
+		return httpx.ErrDetails(http.StatusConflict, code, message, details)
 	}
 	check := versions
 	if target != nil {
 		check = []model.WorkVersion{*target}
 	}
 	if blocked, details := scanBlockedStatus(check, target == nil); blocked {
-		httpx.WriteError(w, r, httpx.ErrDetails(http.StatusConflict, "secret_detected", "版本包含疑似凭据，不能公开", details))
-		return false
+		return httpx.ErrDetails(http.StatusConflict, "secret_detected", "版本包含疑似凭据，不能公开", details)
 	}
-	return true
+	return nil
 }
 
 // workHasPublishedVersion 判断作品是否至少有一个已发布版本（公开完整性检查）。
@@ -1105,7 +1139,7 @@ func (s *Server) workHasPublishedVersion(ctx context.Context, workID string) (bo
 
 // loadWorkVersions 读取作品全部版本（含撤回/隔离），供指针重算与完整性检查复用。
 func (s *Server) loadWorkVersions(ctx context.Context, workID string) ([]model.WorkVersion, error) {
-	return db.All[model.WorkVersion](ctx, s.Store, `select * from work_versions where work_id=$1`, workID)
+	return db.All[model.WorkVersion](ctx, s.Store, `select * from work_versions where work_id=$1 order by id`, workID)
 }
 
 // uniqueWorkSlug 为作品生成同 owner 内唯一的规范 slug（中文标题走离线拼音转写）。
@@ -1513,6 +1547,23 @@ func (s *Server) cleanupVersionObjects(ctx context.Context, files []model.FileMe
 }
 
 func (s *Server) handlePublishVersion(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ExpectedSnapshot json.RawMessage `json:"expectedSnapshot"`
+	}
+	if r.Body != nil && r.Body != http.NoBody && r.ContentLength != 0 {
+		if err := httpx.DecodeJSON(r, &req); err != nil {
+			httpx.WriteError(w, r, err)
+			return
+		}
+	}
+	if req.ExpectedSnapshot != nil {
+		s.reviewedAction(w, r, actionTarget{WorkID: r.PathValue("workId"), VersionID: r.PathValue("versionId"), Action: "publish"}, req.ExpectedSnapshot, s.publishVersion)
+		return
+	}
+	s.publishVersion(w, r)
+}
+
+func (s *Server) publishVersion(w http.ResponseWriter, r *http.Request) {
 	actor, err := s.requireScope(r, auth.ScopePublish)
 	if err != nil {
 		httpx.WriteError(w, r, err)

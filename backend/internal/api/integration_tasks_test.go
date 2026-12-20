@@ -63,6 +63,9 @@ func TestAgentTaskResume(t *testing.T) {
 	expect(step(repair, 1, "publish", "publish-repair", false), "verify")
 	step(repair, 2, "resolve", "no-proof", true)
 	call(first, "record_version_evidence", obj{"workId": work, "versionId": fix, "task": "核对修复文本", "harness": "local-test", "outcome": "passed"}, false)
+	expect(call(second, "get_task", obj{"taskId": repair}, false), "verify")
+	step(repair, 2, "resolve", "version-only", true)
+	call(first, "record_version_evidence", obj{"workId": work, "versionId": fix, "taskId": repair, "verificationKind": "file_check", "task": "核对修复文本", "harness": "local-test", "outcome": "passed"}, false)
 	expect(step(repair, 2, "resolve", "with-proof", false), "finish")
 	expect(step(repair, 3, "finish", "end-repair", false), "none")
 	another := call(second, "start_task", obj{"workId": work, "versionId": fix, "goal": "publish", "idempotency_key": "new-task-goal"}, false)["taskId"]

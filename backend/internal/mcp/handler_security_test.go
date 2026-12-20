@@ -28,9 +28,9 @@ func (b *scopedBackend) ToolAccess(ctx context.Context, actor *auth.Actor, tool 
 	return b.access(actor, tool)
 }
 
-func (b *scopedBackend) CallTool(r *http.Request, actor *auth.Actor, name string, args json.RawMessage, idem string) (map[string]any, *ToolError) {
+func (b *scopedBackend) CallTool(r *http.Request, actor *auth.Actor, tool *Tool, args json.RawMessage, idem string) (map[string]any, *ToolError) {
 	b.calls.Add(1)
-	b.lastName = name
+	b.lastName = tool.Name
 	return map[string]any{"object": map[string]any{}, "status": "ok", "nextSteps": []string{}}, nil
 }
 

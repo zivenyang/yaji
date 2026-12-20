@@ -20,6 +20,7 @@ import type { Translate } from '@/lib/i18n'
 import { useI18n } from '@/lib/i18n-context'
 import { approvalStatusText, displayDateTime, issueStateReasonText, issueStateText, reportCategoryText, reportStatusText, workTypeLabel } from '@/lib/labels'
 import { useAction, useApiQuery } from '@/lib/use-api'
+import { ReleaseReview } from './release-review'
 import { MaintainAction } from './creation'
 
 export function MyWorksPage() {
@@ -37,6 +38,9 @@ function MyWorks({ user }: { user: User }) {
   const { t } = useI18n()
   const { instance } = useAuth()
   const [showArchived, setShowArchived] = useState(false)
+  const [reviewMessage, setReviewMessage] = useState('')
+  const [revision, setRevision] = useState(0)
+  const more = useAction()
   const worksQuery = useApiQuery(['me-works', user.id], () => api.meWorks())
   // 待办 = 我维护作品上的 Issues（role=owner）；我提交的 = 我创建的 Issues + 举报。
   const todoQuery = useApiQuery(['my-issues-owner', user.id], () => api.allMyIssues('owner'))
@@ -45,6 +49,21 @@ function MyWorks({ user }: { user: User }) {
 
   const works = worksQuery.data?.items ?? []
   const credits = worksQuery.data?.credits ?? []
+  async function loadMore() {
+    const cursor = worksQuery.data?.nextCursor
+    if (!cursor || more.pending) return
+    const next = await more.run(() => api.meWorks(cursor))
+    if (next) worksQuery.setData(current => {
+      if (current.nextCursor !== cursor) return current
+      const ids = new Set(current.items.map(v => v.id))
+      return { ...current, nextCursor: next.nextCursor, items: [...current.items, ...next.items.filter(v => !ids.has(v.id))] }
+    })
+  }
+  function refreshWorks(message = '') {
+    setReviewMessage(message)
+    setRevision(value => value + 1)
+    worksQuery.reload()
+  }
   const activeWorks = works.filter(work => work.state !== 'archived')
   const archivedWorks = works.filter(work => work.state === 'archived')
   const displayedWorks = showArchived ? archivedWorks : activeWorks
@@ -67,7 +86,8 @@ function MyWorks({ user }: { user: User }) {
     {worksQuery.data && <ImpactPreview summary={worksQuery.data.impact} credits={credits} />}
     {worksQuery.data?.pick && <section className="grid max-w-md min-w-0 gap-3"><h2 className="text-base font-semibold">{t('gallery.representative')}</h2><GalleryLink item={worksQuery.data.pick} /></section>}
 
-    {showsApprovalQueue(instance.publishReview) ? <OwnPendingApprovals userId={user.id} /> : null}
+    <ActionStatus message={reviewMessage} />
+    {showsApprovalQueue(instance.publishReview) ? <OwnPendingApprovals key={revision} userId={user.id} /> : null}
 
     <Tabs defaultValue="works">
       <TabsList aria-label={t('studio.tabsLabel')} className="h-auto max-w-full flex-wrap justify-start">
@@ -83,9 +103,11 @@ function MyWorks({ user }: { user: User }) {
         {worksQuery.loading ? <LoadingBlock label={t('studio.works.loading')} />
           : worksQuery.error ? <ErrorBlock error={worksQuery.error} title={t('studio.works.failed')} onRetry={worksQuery.reload} />
             : displayedWorks.length ? <ul className="art-grid">
-              {displayedWorks.map(work => <li key={work.id}><MyWorkCard work={work} onChanged={worksQuery.reload} /></li>)}
+              {displayedWorks.map(work => <li key={work.id}><MyWorkCard work={work} onChanged={refreshWorks} /></li>)}
             </ul>
               : <NoResults title={showArchived ? t('studio.works.emptyArchivedTitle') : archivedWorks.length ? t('studio.works.emptyActiveTitle') : t('studio.works.emptyTitle')} detail={showArchived ? t('studio.works.emptyArchivedDetail') : archivedWorks.length ? t('studio.works.emptyActiveDetail') : t('studio.works.emptyDetail')} />}
+        {worksQuery.data?.nextCursor && !worksQuery.loading && <Button variant="outline" className="justify-self-center" disabled={more.pending} onClick={() => void loadMore()}>{t('review.more')}</Button>}
+        <ActionStatus error={more.error} />
       </TabsContent>
       <TabsContent value="todo" className="grid gap-3">
         {todoQuery.loading ? <LoadingBlock label={t('studio.todo.loading')} />
@@ -141,7 +163,7 @@ function channelLabel(t: Translate, work: WorkCard): string {
   return t('studio.work.channel.none')
 }
 
-function MyWorkCard({ work, onChanged }: { work: WorkCard; onChanged: () => void }) {
+function MyWorkCard({ work, onChanged }: { work: WorkCard; onChanged: (message?: string) => void }) {
   const { t } = useI18n()
   return <article className="art-tile">
     <WorkCover work={work} className="tile-media" />
@@ -160,6 +182,7 @@ function MyWorkCard({ work, onChanged }: { work: WorkCard; onChanged: () => void
         <DialogHeader><DialogTitle className="wrap-anywhere">{work.title}</DialogTitle><DialogDescription>{t(work.visibility === 'public' ? 'visibility.public' : 'visibility.private')}</DialogDescription></DialogHeader>
         {work.visibility === 'public' && work.latestVersion && <Button asChild variant="secondary"><Link to="/studio/impact" search={{ workId: work.id }}>{t('impact.workButton')}</Link></Button>}
         <MaintainAction work={work} />
+        {work.capabilities.canPublish && (work.draftVersionCount > 0 || (work.visibility === 'private' && work.latestVersion)) && <ReleaseReview work={work} onChanged={onChanged} />}
         {work.visibility === 'public' && work.capabilities.canEdit && <PrivateAction work={work} onChanged={onChanged} />}
       </DialogContent>
     </Dialog>

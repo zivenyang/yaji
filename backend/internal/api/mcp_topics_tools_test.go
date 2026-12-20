@@ -28,6 +28,9 @@ func TestTopicToolsContractAndAgentBoundaries(t *testing.T) {
 			t.Fatalf("%s 缺少工具描述或对象 schema: %+v", tool.Name, tool)
 		}
 		props, _ := tool.InputSchema["properties"].(map[string]any)
+		if tool.ReadOnly != (tool.Name == "yaji_list_work_topics" || tool.Name == "yaji_get_topic") {
+			t.Fatalf("%s 只读标记不正确", tool.Name)
+		}
 		if tool.Scope == auth.ScopeFeedback {
 			if _, ok := props["idempotency_key"]; !ok {
 				t.Fatalf("%s 缺少幂等键", tool.Name)
@@ -38,9 +41,6 @@ func TestTopicToolsContractAndAgentBoundaries(t *testing.T) {
 				t.Fatalf("%s 未明确公开发言授权边界: %s", tool.Name, tool.Description)
 			}
 		}
-	}
-	if !IsReadOnlyTopicTool("yaji_list_work_topics") || !IsReadOnlyTopicTool("yaji_get_topic") || IsReadOnlyTopicTool("yaji_create_topic") {
-		t.Fatal("话题读取/写入的只读标记不正确")
 	}
 	if got := TopicToolStatus("yaji_reply_to_topic"); got != "replied" {
 		t.Fatalf("reply status=%q", got)

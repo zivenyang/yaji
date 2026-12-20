@@ -31,6 +31,7 @@ import (
 
 	"yaji/internal/api"
 	"yaji/internal/dist"
+	"yaji/internal/mcp"
 )
 
 // ---------- 仓库与文件枚举 ----------
@@ -318,10 +319,62 @@ func TestGoldenMCPTools(t *testing.T) {
 	}
 }
 
+// 运行时和工具样本使用 mcp.ToolSchemaVersion。接入包与文档随版本一起更新。
+func TestMCPVersionReferences(t *testing.T) {
+	root := repoRoot(t)
+	for file, pattern := range map[string]string{
+		"docs/api-contract.md":               "当前工具契约 v%d**",
+		"README.md":                          "雅集 MCP 工具契约当前为 v%d。",
+		"web/public/agent-kit/README.md":     "工具契约 v%d",
+		"web/public/agent-kit/yaji/SKILL.md": "tool-schema-version: \"%d\"",
+	} {
+		expected := fmt.Sprintf(pattern, mcp.ToolSchemaVersion)
+		if !strings.Contains(readFile(t, root, file), expected) {
+			t.Errorf("%s 缺少 %q", file, expected)
+		}
+	}
+}
+
+func TestAgentKitContractExamples(t *testing.T) {
+	var samples struct {
+		ToolSchemaVersion int `json:"toolSchemaVersion"`
+		Examples          map[string]struct {
+			Name      string          `json:"name"`
+			Scope     string          `json:"scope"`
+			Arguments json.RawMessage `json:"arguments"`
+		} `json:"examples"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, repoRoot(t), "web/public/agent-kit/contract-examples.json")), &samples); err != nil {
+		t.Fatal(err)
+	}
+	if samples.ToolSchemaVersion != mcp.ToolSchemaVersion {
+		t.Fatalf("example contract v%d", samples.ToolSchemaVersion)
+	}
+	tools := map[string]mcp.Tool{}
+	for _, tool := range (&api.Server{}).Tools() {
+		tools[tool.Name] = tool
+	}
+	for _, key := range []string{"fixed", "dependencies", "privatePublish", "publicPublish", "shareForApproval", "pending", "resolve", "changed", "readOnly", "complete", "unknown", "limited"} {
+		if _, ok := samples.Examples[key]; !ok {
+			t.Errorf("missing client example %s", key)
+		}
+	}
+	for key, sample := range samples.Examples {
+		tool, ok := tools[sample.Name]
+		if !ok || tool.Scope != sample.Scope || tool.HostOnly {
+			t.Errorf("%s: unexpected tool or scope", key)
+			continue
+		}
+		if err := mcp.ValidateArguments(&tool, sample.Arguments); err != nil {
+			t.Errorf("%s: %v", key, err)
+		}
+	}
+}
+
 func TestGoldenMCPToolSchemas(t *testing.T) {
 	root := repoRoot(t)
 	tools := (&api.Server{}).Tools()
-	lines := make([]string, 0, len(tools))
+	lines := []string{fmt.Sprintf("toolSchemaVersion=%d", mcp.ToolSchemaVersion)}
 	for _, tool := range tools {
 		if strings.TrimSpace(tool.Description) == "" {
 			t.Fatalf("MCP 工具 %s 缺少描述（冻结 Schema/描述的一部分）", tool.Name)
@@ -335,11 +388,8 @@ func TestGoldenMCPToolSchemas(t *testing.T) {
 		}
 		descHash := sha256.Sum256([]byte(tool.Description))
 		schemaHash := sha256.Sum256(schemaJSON)
-		readonly := strings.HasPrefix(tool.Name, "yaji_get") || strings.HasPrefix(tool.Name, "yaji_list") ||
-			strings.HasPrefix(tool.Name, "yaji_search") || strings.HasPrefix(tool.Name, "yaji_resolve") ||
-			tool.Name == "yaji_whoami"
 		lines = append(lines, fmt.Sprintf("%s scope=%s readonly=%t desc=%s schema=%s",
-			tool.Name, tool.Scope, readonly, hex.EncodeToString(descHash[:8]), hex.EncodeToString(schemaHash[:8])))
+			tool.Name, tool.Scope, tool.ReadOnly, hex.EncodeToString(descHash[:8]), hex.EncodeToString(schemaHash[:8])))
 	}
 	compareGolden(t, root, "mcp_schemas", lines)
 }

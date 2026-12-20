@@ -45,6 +45,12 @@ test('llms.txt guides agents to the MCP endpoint and connection kit', () => {
 
 test('tool profiles change the discovery header without changing the OAuth resource', () => {
   const origin = 'https://yaji.example'
+  assert.equal(claudeMcpConfig(origin), claudeMcpConfig(origin, 'use'))
+  assert.equal(claudeCommands(origin), claudeCommands(origin, 'use'))
+  assert.equal(codexMcpConfig(origin), codexMcpConfig(origin, 'use'))
+  assert.deepEqual(JSON.parse(publicFile('agent-kit/claude-code.mcp.json')), JSON.parse(claudeMcpConfig('<YAJI_ORIGIN>', 'use')))
+  assert.ok(publicFile('agent-kit/codex.config.toml').includes(codexMcpConfig('<YAJI_ORIGIN>', 'use')))
+  assert.ok(publicFile('agent-kit/README.md').includes(codexLoginCommand('use')))
   for (const mode of ['use', 'publish', 'maintain', 'full'] as const) {
     const cc = JSON.parse(claudeMcpConfig(origin, mode)).mcpServers.yaji
     assert.equal(cc.url, origin + '/mcp')

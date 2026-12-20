@@ -173,3 +173,16 @@ python3 scripts/agent-client-e2e/natural.py --client codex --report "$reports/co
 ```
 
 报告写入新文件，退出时清理临时实例。只提交经过检查的脱敏结果，避免保存原始会话、OAuth 日志和客户端配置。判定标准与边界见[本轮记录](../../docs/verification/agent-natural-2026-12-14/README.md)。只检查接入包和本地样例可单独运行 `python3 scripts/agent-client-e2e/test_agent_kit.py`。
+
+## 一个私有任务由两款客户端接力
+
+可选的 `handoff` 场景只启动一个临时实例。Claude Code 为虚构的《云杉交接周报》创建私有文档草稿，登记仅发版的任务后退出。脚本清理第一个工作目录，再让 Codex 用同一用户和独立的 OAuth 客户端登录。第二份委托只提供作品名、版本号和本次发版条件，不传第一段会话、文件、任务 ID 或批准记录。
+
+```sh
+reports=$(mktemp -d)
+python3 scripts/agent-client-e2e/natural.py --client handoff --report "$reports/handoff.json"
+```
+
+两端都用 `publish` 工具视图，委托附带本仓库公开的官方 Skill。Claude Code 限制本地内置工具，并以核对雅集身份为第一步。Codex 仅申请 `yaji:read` 和 `yaji:publish`，Claude Code 沿用客户端原生登录。真实运行会使用两端的模型额度。脚本检查同一用户的两次独立 OAuth 授权，核对查询、预览和推进的顺序。数据库中的任务、作品、版本与摘要必须和交接前一致，步骤仅增加一次 `publish`，发版与快照校验必须有同一操作的成功审计。作品须始终私有，无公开审批，匿名请求固定版应返回 404。
+
+[本轮交接记录](../../docs/verification/harness-20261220/README.md)说明了核对方式与验证范围。只校验判定逻辑时，运行 `python3 scripts/agent-client-e2e/test_handoff.py`。该测试使用模拟记录，不调用模型，也不能替代上述真实客户端验收。

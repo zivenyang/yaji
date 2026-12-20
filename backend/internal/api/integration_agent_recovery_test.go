@@ -305,13 +305,20 @@ func TestIdempotencyLease(t *testing.T) {
 		}
 		call := func(want string) {
 			t.Helper()
+			var failure map[string]any
 			if protocol == "HTTP" {
 				status, out, _ := owner.json("POST", "/api/works", args, map[string]string{"Idempotency-Key": key})
 				if status != 409 || out["error"].(map[string]any)["code"] != want {
 					t.Fatalf("HTTP legacy lease: %d %+v", status, out)
 				}
+				failure = out["error"].(map[string]any)
 			} else if isErr, out := mcpCallTool(t, e.origin, token, "yaji_create_work", args, key); !isErr || out["code"] != want {
 				t.Fatalf("MCP legacy lease: %+v", out)
+			} else {
+				failure = out
+			}
+			if details, _ := failure["details"].(map[string]any); details["originalOperationId"] != nil {
+				t.Fatalf("%s disclosed an unverifiable legacy operation: %+v", protocol, details)
 			}
 		}
 		call("processing")

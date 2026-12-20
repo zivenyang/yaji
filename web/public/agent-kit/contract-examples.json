@@ -1,0 +1,405 @@
+{
+  "toolSchemaVersion": 13,
+  "examples": {
+    "fixed": {
+      "scope": "yaji:read",
+      "name": "yaji_resolve_package",
+      "arguments": {
+        "owner": "mei",
+        "slug": "weekly",
+        "versionOrTag": "1.0.0"
+      },
+      "isError": false,
+      "structuredContent": {
+        "object": {
+          "workId": "wk_weekly",
+          "kind": "skill",
+          "versionId": "ver_100",
+          "resolvedVersion": "1.0.0",
+          "license": {
+            "kind": "spdx",
+            "id": "MIT"
+          },
+          "digest": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+          "dist": {
+            "sha256": "sha256:8888888888888888888888888888888888888888888888888888888888888888",
+            "size": 2310,
+            "format": "tgz-v1"
+          },
+          "download": {
+            "status": "available",
+            "url": "https://yaji.example/api/packages/mei/weekly/1.0.0/dist",
+            "size": 2310,
+            "sha256": "sha256:8888888888888888888888888888888888888888888888888888888888888888"
+          }
+        }
+      }
+    },
+    "dependencies": {
+      "scope": "yaji:read",
+      "name": "yaji_resolve_dependencies",
+      "arguments": {
+        "versionId": "ver_100"
+      },
+      "isError": false,
+      "structuredContent": {
+        "object": {
+          "versionId": "ver_100",
+          "items": [],
+          "missingRequired": 0,
+          "missingOptional": 0
+        }
+      }
+    },
+    "privatePublish": {
+      "scope": "yaji:read",
+      "name": "yaji_preview_action",
+      "arguments": {
+        "workId": "wk_weekly",
+        "versionId": "ver_110",
+        "action": "publish"
+      },
+      "isError": false,
+      "structuredContent": {
+        "object": {
+          "workId": "wk_weekly",
+          "versionId": "ver_110",
+          "action": "publish",
+          "actorId": "usr_author",
+          "workTitle": "周报",
+          "semver": "1.1.0",
+          "digest": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+          "extent": "version",
+          "current": {
+            "visibility": "private",
+            "issuesVisibility": "internal",
+            "versionStatus": "ready",
+            "publiclyVisible": false,
+            "publicVersionIds": [],
+            "defaultVersionId": "ver_100",
+            "latestVersionId": "ver_100"
+          },
+          "ifApplied": {
+            "visibility": "private",
+            "issuesVisibility": "internal",
+            "versionStatus": "published",
+            "publiclyVisible": false,
+            "publicVersionIds": [],
+            "defaultVersionId": "ver_110",
+            "latestVersionId": "ver_110"
+          },
+          "allowed": true,
+          "effect": "immediate",
+          "approvalRequired": false,
+          "blockers": [],
+          "missingScopes": [],
+          "snapshot": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "workRevision": 4
+        }
+      }
+    },
+    "publicPublish": {
+      "scope": "yaji:read",
+      "name": "yaji_preview_action",
+      "arguments": {
+        "workId": "wk_weekly",
+        "versionId": "ver_110",
+        "action": "publish"
+      },
+      "isError": false,
+      "structuredContent": {
+        "object": {
+          "workId": "wk_weekly",
+          "versionId": "ver_110",
+          "action": "publish",
+          "actorId": "usr_author",
+          "workTitle": "周报",
+          "semver": "1.1.0",
+          "digest": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+          "extent": "version",
+          "current": {
+            "visibility": "public",
+            "issuesVisibility": "public",
+            "versionStatus": "ready",
+            "publiclyVisible": false,
+            "publicVersionIds": [
+              "ver_100"
+            ],
+            "defaultVersionId": "ver_100",
+            "latestVersionId": "ver_100"
+          },
+          "ifApplied": {
+            "visibility": "public",
+            "issuesVisibility": "public",
+            "versionStatus": "published",
+            "publiclyVisible": true,
+            "publicVersionIds": [
+              "ver_100",
+              "ver_110"
+            ],
+            "defaultVersionId": "ver_110",
+            "latestVersionId": "ver_110"
+          },
+          "allowed": true,
+          "effect": "immediate",
+          "approvalRequired": false,
+          "blockers": [],
+          "missingScopes": [],
+          "snapshot": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "workRevision": 4
+        }
+      }
+    },
+    "shareForApproval": {
+      "scope": "yaji:read",
+      "name": "yaji_preview_action",
+      "arguments": {
+        "workId": "wk_weekly",
+        "versionId": "ver_110",
+        "action": "share"
+      },
+      "isError": false,
+      "structuredContent": {
+        "object": {
+          "workId": "wk_weekly",
+          "versionId": "ver_110",
+          "action": "share",
+          "actorId": "usr_author",
+          "workTitle": "周报",
+          "semver": "1.1.0",
+          "digest": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+          "extent": "work",
+          "current": {
+            "visibility": "private",
+            "issuesVisibility": "internal",
+            "versionStatus": "published",
+            "publiclyVisible": false,
+            "publicVersionIds": [],
+            "defaultVersionId": "ver_110",
+            "latestVersionId": "ver_110"
+          },
+          "ifApplied": {
+            "visibility": "public",
+            "issuesVisibility": "public",
+            "versionStatus": "published",
+            "publiclyVisible": true,
+            "publicVersionIds": [
+              "ver_100",
+              "ver_110"
+            ],
+            "defaultVersionId": "ver_110",
+            "latestVersionId": "ver_110"
+          },
+          "allowed": true,
+          "effect": "pending_approval",
+          "approvalRequired": true,
+          "blockers": [],
+          "missingScopes": [],
+          "snapshot": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "workRevision": 4
+        }
+      }
+    },
+    "pending": {
+      "scope": "yaji:publish",
+      "name": "yaji_set_work_visibility",
+      "arguments": {
+        "workId": "wk_weekly",
+        "versionId": "ver_110",
+        "visibility": "public",
+        "expectedSnapshot": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "idempotency_key": "share-001"
+      },
+      "isError": false,
+      "structuredContent": {
+        "object": {
+          "approvalId": "apr_review",
+          "operationId": "op_share",
+          "outcome": {
+            "kind": "pending_approval",
+            "approvalId": "apr_review",
+            "workId": "wk_weekly",
+            "visibility": "public"
+          }
+        }
+      }
+    },
+    "resolve": {
+      "scope": "yaji:read",
+      "name": "yaji_preview_action",
+      "arguments": {
+        "workId": "wk_weekly",
+        "versionId": "ver_110",
+        "action": "resolve",
+        "number": 7
+      },
+      "isError": false,
+      "structuredContent": {
+        "object": {
+          "workId": "wk_weekly",
+          "versionId": "ver_110",
+          "action": "resolve",
+          "number": 7,
+          "actorId": "usr_author",
+          "workTitle": "周报",
+          "semver": "1.1.0",
+          "digest": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+          "extent": "issue",
+          "current": {
+            "visibility": "public",
+            "issuesVisibility": "public",
+            "versionStatus": "published",
+            "publiclyVisible": true,
+            "publicVersionIds": [
+              "ver_100",
+              "ver_110"
+            ],
+            "defaultVersionId": "ver_110",
+            "latestVersionId": "ver_110",
+            "issueState": "open"
+          },
+          "ifApplied": {
+            "visibility": "public",
+            "issuesVisibility": "public",
+            "versionStatus": "published",
+            "publiclyVisible": true,
+            "publicVersionIds": [
+              "ver_100",
+              "ver_110"
+            ],
+            "defaultVersionId": "ver_110",
+            "latestVersionId": "ver_110",
+            "issueState": "closed",
+            "fixedVersionId": "ver_110"
+          },
+          "allowed": true,
+          "effect": "immediate",
+          "approvalRequired": false,
+          "blockers": [],
+          "missingScopes": [],
+          "snapshot": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "workRevision": 4,
+          "issueId": "iss_case",
+          "issueUpdatedAt": "2026-12-14T08:00:00Z",
+          "authorVerification": {
+            "versionId": "ver_110",
+            "verificationKind": "file_check",
+            "outcome": "passed",
+            "recordedAt": "2026-12-14T10:00:00Z"
+          }
+        }
+      }
+    },
+    "changed": {
+      "scope": "yaji:publish",
+      "name": "yaji_publish_version",
+      "arguments": {
+        "workId": "wk_weekly",
+        "versionId": "ver_110",
+        "expectedSnapshot": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "idempotency_key": "publish-001"
+      },
+      "isError": true,
+      "structuredContent": {
+        "code": "target_changed",
+        "details": {
+          "action": "publish",
+          "nextAction": "preview",
+          "blockers": [],
+          "httpStatus": 409
+        }
+      }
+    },
+    "readOnly": {
+      "scope": "yaji:read",
+      "name": "yaji_preview_action",
+      "arguments": {
+        "workId": "wk_weekly",
+        "versionId": "ver_110",
+        "action": "publish"
+      },
+      "isError": false,
+      "structuredContent": {
+        "object": {
+          "allowed": false,
+          "missingScopes": [
+            "yaji:publish"
+          ],
+          "blockers": [],
+          "current": {
+            "visibility": "private",
+            "issuesVisibility": "internal",
+            "versionStatus": "ready",
+            "publiclyVisible": false,
+            "publicVersionIds": [],
+            "defaultVersionId": "ver_100",
+            "latestVersionId": "ver_100"
+          },
+          "ifApplied": {
+            "visibility": "private",
+            "issuesVisibility": "internal",
+            "versionStatus": "published",
+            "publiclyVisible": false,
+            "publicVersionIds": [],
+            "defaultVersionId": "ver_110",
+            "latestVersionId": "ver_110"
+          }
+        }
+      }
+    },
+    "complete": {
+      "scope": "yaji:read",
+      "name": "yaji_get_task",
+      "arguments": {
+        "taskId": "task_publish"
+      },
+      "isError": false,
+      "structuredContent": {
+        "object": {
+          "taskId": "task_publish",
+          "workId": "wk_weekly",
+          "versionId": "ver_110",
+          "status": "completed",
+          "goal": "publish",
+          "nextAction": "none",
+          "publiclyVisible": false,
+          "revision": 3,
+          "versionStatus": "published"
+        }
+      }
+    },
+    "unknown": {
+      "scope": "yaji:publish",
+      "name": "yaji_advance_task",
+      "arguments": {
+        "taskId": "task_publish",
+        "revision": 1,
+        "action": "publish",
+        "expectedSnapshot": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "idempotency_key": "publish-task-001"
+      },
+      "isError": true,
+      "structuredContent": {
+        "code": "outcome_unknown",
+        "details": {}
+      }
+    },
+    "limited": {
+      "scope": "yaji:feedback",
+      "name": "yaji_create_issue",
+      "arguments": {
+        "workId": "wk_weekly",
+        "title": "输出缺项",
+        "versionContextId": "ver_100",
+        "idempotency_key": "issue-001"
+      },
+      "isError": true,
+      "structuredContent": {
+        "code": "rate_limited",
+        "details": {
+          "httpStatus": 429
+        }
+      }
+    }
+  }
+}

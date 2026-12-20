@@ -28,13 +28,17 @@ func (s *Server) approvalView(ctx context.Context, a *model.Approval) (model.App
 	return v, nil
 }
 
-// expireStaleApprovals 惰性将过期 pending 审批置为 expired。
+// 查询只投影到期事实，筛选条件与单条读取使用同一个数据库时钟。
+const approvalReadQuery = `select * from (
+    select id, action, requester_id, target_type, target_id, payload,
+           case when status='pending' and expires_at<=now() then 'expired' else status end as status,
+           reason, decision_reason, expires_at, created_at, decided_at, consumed_at, decided_by
+    from approvals
+) current_approvals`
+
+// 只有审批决定才会将过期状态持久化到这一条记录。
 func (s *Server) expireStaleApprovals(ctx context.Context, id string) {
-	if id != "" {
-		_, _ = s.Store.Exec(ctx, `update approvals set status='expired' where id=$1 and status='pending' and expires_at < now()`, id)
-		return
-	}
-	_, _ = s.Store.Exec(ctx, `update approvals set status='expired' where status='pending' and expires_at < now()`)
+	_, _ = s.Store.Exec(ctx, `update approvals set status='expired' where id=$1 and status='pending' and expires_at <= now()`, id)
 }
 
 // manualApprovalsEnabled 报告首次公开审批是否启用；A-06 要求 auto 下遗留审批
@@ -42,7 +46,7 @@ func (s *Server) expireStaleApprovals(ctx context.Context, id string) {
 func (s *Server) manualApprovalsEnabled() bool { return s.Cfg.PublishReview == "manual" }
 
 // errManualModeDisabled 是 auto 模式下遗留 pending 审批的统一错误（409）。
-func errManualModeDisabled() error {
+func errManualModeDisabled() *httpx.APIError {
 	return httpx.Err(http.StatusConflict, "manual_mode_disabled", "当前为自动发布模式，遗留审批不可用")
 }
 
@@ -57,10 +61,9 @@ func (s *Server) handleListApprovals(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, errManualModeDisabled())
 		return
 	}
-	s.expireStaleApprovals(r.Context(), "")
 	status := strings.TrimSpace(r.URL.Query().Get("status"))
 	args := []any{}
-	sql := `select * from approvals`
+	sql := approvalReadQuery
 	where := []string{}
 	if actor.IsAdmin() {
 		// 管理员队列可见全部。
@@ -101,8 +104,7 @@ func (s *Server) handleGetApproval(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	s.expireStaleApprovals(r.Context(), id)
-	a, err := db.One[model.Approval](r.Context(), s.Store, `select * from approvals where id=$1`, id)
+	a, err := db.One[model.Approval](r.Context(), s.Store, approvalReadQuery+` where id=$1`, id)
 	if err != nil {
 		httpx.WriteError(w, r, s.notFound())
 		return
@@ -350,6 +352,7 @@ func (s *Server) executeApprovalAction(ctx context.Context, tx pgx.Tx, a *model.
 			Visibility       string `json:"visibility"`
 			Revision         int64  `json:"revision"`
 			IssuesVisibility string `json:"issuesVisibility"`
+			ReleaseSnapshot  string `json:"releaseSnapshot"`
 		}
 		if err := json.Unmarshal(a.Payload, &payload); err != nil || payload.Visibility != "public" {
 			return nil, httpx.Err(http.StatusConflict, "invalid_state", "审批载荷无效")
@@ -372,28 +375,24 @@ func (s *Server) executeApprovalAction(ctx context.Context, tx pgx.Tx, a *model.
 		if work.Kind == nil {
 			return nil, &approvalStaleError{Code: "kind_pending", Message: "作品类型尚未解析，公开审批已失效", DecisionReason: "cancelled"}
 		}
-		var publishedCount int64
-		if err := tx.QueryRow(ctx, `select count(*) from work_versions where work_id=$1 and status='published'`, work.ID).Scan(&publishedCount); err != nil {
+		versions, err := db.All[model.WorkVersion](ctx, tx, `select * from work_versions where work_id=$1 and status='published' order by id for update`, work.ID)
+		if err != nil {
 			return nil, err
 		}
-		if publishedCount == 0 {
+		if len(versions) == 0 {
 			return nil, &approvalStaleError{Code: "no_published_version", Message: "作品没有已发布版本，公开审批已失效", DecisionReason: "cancelled"}
 		}
-		// manual 审批与默认公开走同一守卫：协议冲突/低置信度未确认时审批失效。
-		versions, verr := db.All[model.WorkVersion](ctx, tx, `select * from work_versions where work_id=$1`, work.ID)
-		if verr != nil {
-			return nil, verr
-		}
-		if needs, conflict, _ := legalPublishStatus(versions); needs {
-			code := "legal_confirmation_required"
-			if conflict {
-				code = "license_conflict"
+		if payload.ReleaseSnapshot != "" {
+			current, err := releaseSnapshot(work, versions)
+			if err != nil {
+				return nil, err
 			}
-			return nil, &approvalStaleError{Code: code, Message: "作品协议尚未确认，公开审批已失效", DecisionReason: "cancelled"}
+			if current != payload.ReleaseSnapshot {
+				return nil, &approvalStaleError{Code: "stale", Message: "将公开的版本或作品信息已变化，请重新核对", DecisionReason: "superseded"}
+			}
 		}
-		// P1-04：manual 审批执行同样复查已发布版本的凭据扫描阻断。
-		if blocked, _ := scanBlockedStatus(versions, true); blocked {
-			return nil, &approvalStaleError{Code: "secret_detected", Message: "作品存在包含疑似凭据的已发布版本，公开审批已失效", DecisionReason: "cancelled"}
+		if problem := publicReleaseError(versions, nil); problem != nil {
+			return nil, &approvalStaleError{Code: problem.Code, Message: problem.Message, DecisionReason: "cancelled"}
 		}
 		explicitIssues := payload.IssuesVisibility
 		if explicitIssues != "public" && explicitIssues != "internal" {

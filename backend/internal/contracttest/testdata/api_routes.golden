@@ -70,6 +70,7 @@ GET /api/works/{workId}/moderation
 GET /api/works/{workId}/stats
 GET /api/works/{workId}/topics
 GET /api/works/{workId}/versions
+GET /api/works/{workId}/versions/{versionId}/action-preview
 GET /api/works/{workId}/versions/{versionId}/file
 GET /api/works/{workId}/versions/{versionId}/files
 GET /api/works/{workId}/versions/{versionId}/recipe

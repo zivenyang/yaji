@@ -208,6 +208,7 @@ def main() -> int:
     ap.add_argument("--workdir", required=True)
     ap.add_argument("--log", required=True)
     ap.add_argument("--client-home", default="")
+    ap.add_argument("--publish-only", action="store_true", help="Codex 仅申请 read 和 publish scope")
     ap.add_argument("--username", default="linjian")
     ap.add_argument("--timeout", type=int, default=180)
     # TLS 模式（A6-TLS）：--base-url 指向 https canonical origin，--ca-cert 为
@@ -254,7 +255,7 @@ def main() -> int:
         cmd = [
             CLIENT_BIN["codex"], "mcp", "login", "yaji", "--no-browser",
             "--oauth-client-registration", "dcr", "--scopes",
-            "yaji:read,yaji:social,yaji:feedback,yaji:publish",
+            "yaji:read,yaji:publish" if args.publish_only else "yaji:read,yaji:social,yaji:feedback,yaji:publish",
         ]
     else:
         cmd = [CLIENT_BIN["cc"], "mcp", "login", "--no-browser", "yaji"]

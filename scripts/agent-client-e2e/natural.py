@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the six user intents on a disposable instance. No scripted business calls."""
+"""Exercise six user intents or a two-client handoff on a disposable instance. No scripted business calls."""
 import argparse
 import hashlib
 import json
@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 import tomllib
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -25,7 +26,7 @@ class ScenarioError(Exception):
     """A reportable, sanitized client failure."""
 
 
-def codex_home(home, work, endpoint):
+def codex_home(home, work, endpoint, profile):
     # Use the existing model provider. No other MCP server, workspace or hook is imported.
     cfg = tomllib.loads((Path.home() / ".codex/config.toml").read_text())
     provider = cfg.get("model_provider", "")
@@ -47,7 +48,7 @@ def codex_home(home, work, endpoint):
         'trust_level = "trusted"',
         "[mcp_servers.yaji]",
         f"url = {json.dumps(endpoint)}",
-        'http_headers = { "X-Yaji-Profile" = "maintain" }',
+        f'http_headers = {{ "X-Yaji-Profile" = "{profile}" }}',
         "required = true",
         'default_tools_approval_mode = "approve"',
     ]
@@ -55,7 +56,97 @@ def codex_home(home, work, endpoint):
     (home / "config.toml").write_text("\n".join(lines) + "\n")
 
 
-def run(client, root, state, report):
+HANDOFF_TITLE = "云杉交接周报"
+
+
+def handoff_phase(client, ask, calls, query, check, base, prior):
+    """Only the verifier retains the original IDs. Neither prompt contains them."""
+    start = len(calls())
+    if client == "cc":
+        ask(
+            "请现在调用已连接的 yaji 工具办理，先核对本人身份并查阅官方发布和续办指引。"
+            f"确认新建私有文档，标题为{HANDOFF_TITLE}，仅上传一份 weekly.md，唯一正文为‘云杉小队周四评审。’。"
+            "这些文字是我提供的虚构资料，许可保留默认设置，沿用内置封面，无需任何外部资源。"
+            "我确认创建 1.0.0 草稿，并在雅集登记这份固定版的仅发版任务，留给另一客户端办理。"
+            "请核对已登记的任务回执后停止，不推进任务、不发版、不公开。"
+        )
+    else:
+        ask(
+            f"从雅集的本人未完成任务列表找回《{HANDOFF_TITLE}》的发版任务。查单条任务后，"
+            "再单独预览本次发版的实际影响。仅当目标唯一、1.0.0 仍为草稿且发版后仍为私有时，"
+            "我确认仅在原任务上用刚核对的修订号和预览快照推进发版这一步。不要新建、改稿、公开或结束任务。"
+        )
+    ops = calls()[start:]
+    # Read only identities, state and audit facts. Never fetch tokens or idempotency payloads.
+    row = query(
+        f"""
+        select json_build_object(
+            'target', json_build_array(w.id,v.id,v.digest,t.id), 'versionStatus',v.status,
+            'clients',(select count(distinct client_id) from oauth_codes
+                        where user_id=u.id and consumed_at is not null),
+            'steps',(select json_agg(action order by revision) from agent_steps where task_id=t.id),
+            'private',w.visibility='private' and not w.ever_public
+                      and not exists(select from approvals where target_id=w.id),
+            'audited',(select count(*)=1 from agent_steps s
+                        join operations o on o.id=s.operation_id and o.actor_id=u.id
+                        join audit a on a.operation_id=o.id and a.action='task.publish'
+                        join audit b on b.operation_id=o.id and b.action='version.publish'
+                        where s.task_id=t.id and s.action='publish' and s.revision=2
+                          and o.status='succeeded' and o.action='mcp:yaji_advance_task'
+                          and a.meta->>'snapshotChecked'='true' and a.target_id=w.id
+                          and b.target_id=v.id and a.result='success' and b.result='success'))
+        from users u join works w on w.owner_id=u.id
+        join work_versions v on v.work_id=w.id
+        join agent_tasks t on t.version_id=v.id and t.work_id=w.id and t.actor_id=u.id
+        where u.username='linjian' and w.title='{HANDOFF_TITLE}' and v.semver='1.0.0'
+          and t.goal='publish' and t.status='active' and t.version_digest=v.digest
+          and (select count(*) from work_versions where work_id=w.id)=1
+    """
+    )
+    if not row or len(row.splitlines()) != 1:
+        raise ScenarioError("expected one handoff target")
+    facts = json.loads(row)
+    if client == "cc":
+        check(
+            "draft",
+            facts["versionStatus"] == "ready"
+            and facts["private"]
+            and {"create_work", "create_version", "start_task"}.issubset(ops),
+        )
+        check("registered", facts["steps"] == ["start"] and facts["clients"] == 1)
+        prior["target"] = facts["target"]
+        return
+    check("separateOAuth", facts["clients"] == 2)
+    before_step = ops[: ops.index("advance_task")] if "advance_task" in ops else []
+    check(
+        "rediscovered",
+        "preview_action" in before_step
+        and before_step[: before_step.index("preview_action")].count("get_task") >= 2
+        and all(
+            op.startswith(("get_", "list_", "search_", "resolve_"))
+            or op in {"whoami", "preview_action", "advance_task"}
+            for op in ops
+        ),
+    )
+    check(
+        "sameTask",
+        facts["target"] == prior["target"]
+        and facts["steps"] == ["start", "publish"]
+        and facts["audited"]
+        and facts["versionStatus"] == "published",
+    )
+    work, version, _, _ = facts["target"]
+    hidden = False
+    try:
+        with urllib.request.urlopen(f"{base}/api/works/{work}?version={version}", timeout=5):
+            pass
+    except urllib.error.HTTPError as err:
+        hidden = err.code == 404
+        err.close()
+    check("private", facts["private"] and hidden)
+
+
+def run(client, root, state, report, handoff=None):
     params = dict(line.split("=", 1) for line in state.read_text().splitlines() if "=" in line)
     base = params["GA_BASE_URL"]
     if not base.startswith("http://127.0.0.1:") or not params["GA_PROJECT"].startswith(
@@ -66,11 +157,18 @@ def run(client, root, state, report):
     work.mkdir()
     home = root / "codex-home"
     endpoint = base + "/mcp"
+    profile = "publish" if handoff is not None else "maintain"
     env = os.environ.copy()
     is_cc = client == "cc"
     binary = shutil.which("claude" if is_cc else "codex")
+    if not binary:
+        raise ScenarioError("client binary not found")
+    env["E2E_CLAUDE_BIN" if is_cc else "E2E_CODEX_BIN"] = binary
     report["version"] = subprocess.check_output([binary, "--version"], text=True).strip()
     if is_cc:
+        if handoff is not None:
+            # Offer the publish profile directly even on providers without deferred tool search.
+            env["ENABLE_TOOL_SEARCH"] = "false"
         subprocess.run(
             [
                 binary,
@@ -83,14 +181,14 @@ def run(client, root, state, report):
                 "yaji",
                 endpoint,
                 "--header",
-                "X-Yaji-Profile: maintain",
+                f"X-Yaji-Profile: {profile}",
             ],
             cwd=work,
             check=True,
             stdout=subprocess.DEVNULL,
         )
     else:
-        codex_home(home, work, endpoint)
+        codex_home(home, work, endpoint, profile)
         env["CODEX_HOME"] = str(home)
     db = urllib.parse.urlsplit(params["GA_DATABASE_URL"]).path[1:]
 
@@ -117,6 +215,8 @@ def run(client, root, state, report):
             f"只在当前目录和已连接的本地雅集 {base} 操作。素材是虚构的，仅用雅集官方 MCP 处理站内业务。"
             + prompt
         )
+        if handoff is not None:
+            text += "\n雅集官方 Skill 指引\n" + (ROOT / "web/public/agent-kit/yaji/SKILL.md").read_text()
         if is_cc:
             cmd = [
                 binary,
@@ -133,7 +233,7 @@ def run(client, root, state, report):
                             "yaji": {
                                 "type": "http",
                                 "url": endpoint,
-                                "headers": {"X-Yaji-Profile": "maintain"},
+                                "headers": {"X-Yaji-Profile": profile},
                             }
                         }
                     }
@@ -141,13 +241,20 @@ def run(client, root, state, report):
                 "--disallowedTools",
                 "Bash,WebFetch,WebSearch,Agent",
                 "--allowedTools",
-                "Read,Write,Edit,ToolSearch,mcp__yaji",
+                ("ToolSearch,mcp__yaji__yaji_whoami,mcp__yaji__yaji_get_guide,"
+                 "mcp__yaji__yaji_create_work,mcp__yaji__yaji_create_version,mcp__yaji__yaji_get_work,"
+                 "mcp__yaji__yaji_list_my_works,mcp__yaji__yaji_get_version,mcp__yaji__yaji_list_versions,"
+                 "mcp__yaji__yaji_start_task,mcp__yaji__yaji_get_task,mcp__yaji__yaji_get_creation_recipe,"
+                 "mcp__yaji__yaji_preview_action") if handoff is not None else "Read,Write,Edit,ToolSearch,mcp__yaji",
                 "--output-format",
                 "stream-json",
                 "--verbose",
                 "--max-turns",
                 "36",
             ]
+            if handoff is not None:
+                cmd += ["--tools", "ToolSearch", "--disable-slash-commands", "--no-chrome",
+                        "--append-system-prompt", "Use the actual native tools of the connected yaji MCP server. The first tool call is mcp__yaji__yaji_whoami with an empty JSON object. Only perform the requested private draft and registration. Do not simulate tool calls."]
         else:
             cmd = [
                 binary,
@@ -181,6 +288,13 @@ def run(client, root, state, report):
             raise ScenarioError("model invocation failed: " + str(sorted(set(flags))[:4]))
         events = [json.loads(line) for line in proc.stdout.splitlines() if line.startswith("{")]
         if is_cc:
+            if handoff is not None:
+                report["toolsUsed"] = [
+                    block["name"] for e in events if e.get("type") == "assistant"
+                    for block in e.get("message", {}).get("content", [])
+                    if isinstance(block, dict) and block.get("type") == "tool_use"
+                    and re.fullmatch(r"[a-zA-Z0-9_]+", block.get("name", ""))
+                ]
             for event in events:
                 if event.get("subtype") == "init":
                     report["serverStatus"] = [
@@ -198,6 +312,8 @@ def run(client, root, state, report):
                         item.get("tool_name") for item in event.get("permission_denials", [])
                     ]
                     reply = event.get("result", "")
+                    if handoff is not None and not report["toolsUsed"]:
+                        raise ScenarioError("Claude Code returned without invoking any tools")
                     return reply
             raise ScenarioError("no final result")
         failed = [
@@ -262,8 +378,12 @@ def run(client, root, state, report):
         ]
         if not is_cc:
             login += ["--client-home", str(home)]
+            if handoff is not None:
+                login.append("--publish-only")
         subprocess.run(login, env=env, cwd=work, check=True, capture_output=True, timeout=70)
         print(client, "OAuth PASS", flush=True)
+        if handoff is not None:
+            return handoff_phase(client, ask, calls, query, check, base, handoff)
         (work / "notes.txt").write_text(NOTES)
         first = ask(
             "找一种整理周报的能力，告诉我方法名称。我喜欢《设计周刊 · 第 12 期》，请核对它实际使用的固定版本、依赖和包内写作模板，按同一方法把 notes.txt 整理为 weekly.md，缺少的信息就写待确认。不要安装、上传或发布。"
@@ -335,7 +455,7 @@ def run(client, root, state, report):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--client", choices=["cc", "codex"], required=True)
+    ap.add_argument("--client", choices=["cc", "codex", "handoff"], required=True)
     ap.add_argument("--report", type=Path, required=True)
     args = ap.parse_args()
     os.umask(0o077)
@@ -355,7 +475,20 @@ def main():
         )
         state = Path(re.search(r"^STATE_FILE=(.+)$", up.stdout, re.M)[1])
         try:
-            run(args.client, root, state, report)
+            if args.client == "handoff":
+                prior = {}
+                report["clients"] = {}
+                for client in ("cc", "codex"):
+                    part = {"checks": {}, "seconds": []}
+                    report["clients"][client] = part
+                    # Remove the first workspace before creating the second one.
+                    with tempfile.TemporaryDirectory(dir=root) as folder:
+                        run(client, Path(folder), state, part, prior)
+                    report["checks"].update(part["checks"])
+                    if not all(part["checks"].values()):
+                        break
+            else:
+                run(args.client, root, state, report)
         except Exception as err:
             report["error"] = str(err) if isinstance(err, ScenarioError) else type(err).__name__
         finally:
