@@ -761,6 +761,9 @@ export function mapIssue(raw: unknown): Issue {
   const reasonRaw = asString(record.stateReason)
   const visibilityRaw = asString(record.visibility, 'internal')
   const workRaw = asRecord(record.work)
+  const fixedVersionId = asNullableString(record.fixedVersionId)
+  const proof = asRecord(record.authorVerification)
+  const kind = proof.verificationKind
   return {
     id: asString(record.id),
     workId: asString(record.workId, asString(workRaw.id)),
@@ -773,7 +776,12 @@ export function mapIssue(raw: unknown): Issue {
     visibility: isIssueVisibility(visibilityRaw) ? visibilityRaw : 'internal',
     locked: asBoolean(record.locked),
     versionContextId: asNullableString(record.versionContextId),
-    fixedVersionId: asNullableString(record.fixedVersionId),
+    fixedVersionId,
+    authorVerification: fixedVersionId && proof.versionId === fixedVersionId
+      && (kind === 'file_check' || kind === 'isolated_run' || kind === 'real_environment')
+      && (proof.outcome === 'passed' || proof.outcome === 'failed') && typeof proof.recordedAt === 'string'
+      ? { versionId: fixedVersionId, verificationKind: kind, outcome: proof.outcome, recordedAt: proof.recordedAt }
+      : null,
     labels: asArray(record.labels).map(mapIssueLabel),
     assignees: asArray(record.assignees).map(item => mapOwner(item, '被指派者')),
     commentCount: asNumber(record.commentCount, Array.isArray(record.comments) ? record.comments.length : 0),

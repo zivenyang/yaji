@@ -68,6 +68,20 @@ func TestAgentFirstPublicApproval(t *testing.T) {
 	if _, err := e.store.Exec(context.Background(), `update approvals set expires_at=now()-interval '1 second' where id=$1`, expired); err != nil {
 		t.Fatal(err)
 	}
+	state(expired, "expired")
+	list := call(adminToken, "yaji_list_pending_approvals", "", map[string]any{"status": "expired"}, "")
+	rows := mcpObject(t, list)["items"].([]any)
+	if len(rows) != 1 || rows[0].(map[string]any)["id"] != expired {
+		t.Fatal(list)
+	}
+	overview := call(adminToken, "yaji_get_admin_overview", "", map[string]any{}, "")
+	if mcpObject(t, overview)["pendingApprovals"] != float64(0) {
+		t.Fatalf("已到期的审批不得计入待办: %+v", overview)
+	}
+	var stored string
+	if err := e.store.QueryRow(context.Background(), `select status from approvals where id=$1`, expired).Scan(&stored); err != nil || stored != "pending" {
+		t.Fatalf("查询应只投影审批过期状态，实际 %q (%v)", stored, err)
+	}
 	approve(adminToken, expired, "public-approval-expired", "approval_expired")
 	state(expired, "expired")
 	pending := request("public-request-final")

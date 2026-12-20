@@ -208,6 +208,16 @@ func (s *Server) replayIssueMCPTarget(ctx context.Context, r *http.Request, acto
 	workID, _ := args["workId"].(string)
 	issueID, _ := args["issueId"].(string)
 	commentID, _ := args["commentId"].(string)
+	if name == "yaji_record_version_evidence" {
+		// A task-only submission has no issue number in its arguments.
+		var stored struct {
+			Object json.RawMessage `json:"object"`
+		}
+		if json.Unmarshal([]byte(body), &stored) != nil {
+			return toolErr("internal", "无法核对验证记录", nil)
+		}
+		issueID = issueIDFromReplayBody(string(stored.Object))
+	}
 	// A create response has no id in arguments; use the stored result.
 	if issueID == "" && (name == "yaji_create_issue" || name == "yaji_comment_issue") {
 		issueID, commentID = replayIssueIDs("", body)

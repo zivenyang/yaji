@@ -62,6 +62,14 @@ func TestMCPP2ToolsFlow(t *testing.T) {
 	if items := list["items"].([]any); len(items) != 1 {
 		t.Fatalf("list_issues 应 1 条，实际 %d", len(items))
 	}
+	filtered := p2MCPObject(t, call(ownerToken, "yaji_list_issues", map[string]any{"workId": workID, "label": "bug"}))
+	if len(filtered["items"].([]any)) != 0 {
+		t.Fatal(filtered)
+	}
+	var labelCount int
+	if err := e.store.QueryRow(t.Context(), `select count(*) from issue_labels where work_id=$1`, workID).Scan(&labelCount); err != nil || labelCount != 0 {
+		t.Fatalf("按标签查询不能创建标签: %d %v", labelCount, err)
+	}
 	byNumber := p2MCPObject(t, call(ownerToken, "yaji_get_issue", map[string]any{"workId": workID, "number": number}))
 	if byNumber["issue"].(map[string]any)["id"] != issueID {
 		t.Fatalf("get_issue(work+number) 返回错误 Issue: %+v", byNumber)
@@ -169,6 +177,34 @@ func TestMCPP2ToolsFlow(t *testing.T) {
 	}
 	if notif["unreadCount"] == float64(0) {
 		t.Fatalf("所有者未读数应 > 0: %+v", notif)
+	}
+	// 换到只授予 read 的连接查进度。审计可以记录查询，业务对象必须保持原状。
+	task := p2MCPObject(t, call(ownerToken, "yaji_start_task", map[string]any{
+		"workId": workID, "versionId": v["id"], "goal": "repair", "number": number, "idempotency_key": "status-check-task",
+	}))
+	viewToken, _, _ := oauthFlowMCP(t, owner, "http://127.0.0.1:53682/progress", "yaji:read")
+	readState := func() string {
+		t.Helper()
+		var state string
+		err := e.store.QueryRow(t.Context(), `select jsonb_build_array(
+			(select to_jsonb(w) from works w where id=$1),
+			(select jsonb_agg(i order by id) from issues i where work_id=$1),
+			(select jsonb_agg(t order by id) from agent_tasks t where work_id=$1),
+			(select jsonb_agg(n order by id) from notifications n where user_id=$2)
+		)::text`, workID, owner.userID).Scan(&state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	before := readState()
+	call(viewToken, "yaji_list_notifications", map[string]any{"unreadOnly": true})
+	call(viewToken, "yaji_get_task", map[string]any{"taskId": task["taskId"]})
+	call(viewToken, "yaji_list_my_works", map[string]any{})
+	call(viewToken, "yaji_list_my_issues", map[string]any{"role": "owner"})
+	call(viewToken, "yaji_get_issue", map[string]any{"issueId": issueID})
+	if readState() != before {
+		t.Fatal("查进度不应修改作品、问题、任务或通知")
 	}
 	// 评论者本人不应收到自己触发的通知。
 	readerNotif := p2MCPObject(t, call(readerToken, "yaji_list_notifications", map[string]any{}))

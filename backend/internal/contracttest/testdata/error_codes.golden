@@ -97,7 +97,9 @@ slack_token
 slug_locked
 slug_missing
 slug_taken
+snapshot_required
 stale
+target_changed
 tool_failed
 topic_not_found
 unauthorized

@@ -6,6 +6,19 @@ import (
 	"time"
 )
 
+func TestValidVerificationKind(t *testing.T) {
+	for _, kind := range []string{"file_check", "isolated_run", "real_environment"} {
+		if !ValidVerificationKind(kind) {
+			t.Errorf("valid kind rejected: %q", kind)
+		}
+	}
+	for _, kind := range []string{"", "manual", "automated", "passed"} {
+		if ValidVerificationKind(kind) {
+			t.Errorf("accepted a method or outcome as verification kind: %q", kind)
+		}
+	}
+}
+
 func TestValidateTitleBodyComment(t *testing.T) {
 	if err := ValidateTitle("ab"); err != nil {
 		t.Fatalf("2 字标题应合法: %v", err)
@@ -289,5 +302,25 @@ func TestDomainErrorMapping(t *testing.T) {
 		if AsError(c.err) == nil {
 			t.Fatalf("AsError 未识别领域错误")
 		}
+	}
+}
+
+func TestMinimumVerification(t *testing.T) {
+	levels := []string{"file_check", "isolated_run", "real_environment"}
+	for i, actual := range levels {
+		for j, minimum := range levels {
+			proof := &AuthorVerification{VerificationKind: actual, Outcome: "passed"}
+			if proof.MeetsMinimum(minimum) != (i >= j) {
+				t.Errorf("%s vs %s", actual, minimum)
+			}
+			proof.Outcome = "failed"
+			if proof.MeetsMinimum(minimum) {
+				t.Errorf("failed %s met %s", actual, minimum)
+			}
+		}
+	}
+	var missing *AuthorVerification
+	if missing.MeetsMinimum("file_check") || (&AuthorVerification{VerificationKind: "real_environment", Outcome: "passed"}).MeetsMinimum("unknown") {
+		t.Fatal("missing proof or unknown minimum must not qualify")
 	}
 }

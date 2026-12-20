@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"yaji/internal/issues"
 	"yaji/internal/model"
 )
 
@@ -32,29 +33,30 @@ type issueCapabilitiesView struct {
 
 // issueView 是 Issue 列表项/详情主体（契约 IssueView）。
 type issueView struct {
-	ID               string                `json:"id"`
-	WorkID           string                `json:"workId"`
-	Number           int                   `json:"number"`
-	Title            string                `json:"title"`
-	Body             string                `json:"body"`
-	Author           model.UserRef         `json:"author"`
-	State            string                `json:"state"`
-	StateReason      *string               `json:"stateReason"`
-	Visibility       string                `json:"visibility"`
-	Locked           bool                  `json:"locked"`
-	VersionContextID *string               `json:"versionContextId"`
-	FixedVersionID   *string               `json:"fixedVersionId"`
-	Labels           []issueLabelView      `json:"labels"`
-	Assignees        []model.UserRef       `json:"assignees"`
-	CommentCount     int64                 `json:"commentCount"`
-	Hidden           bool                  `json:"hidden"`
-	HiddenReason     *string               `json:"hiddenReason,omitempty"` // 仅管理员表示
-	CreatedAt        time.Time             `json:"createdAt"`
-	UpdatedAt        time.Time             `json:"updatedAt"`
-	EditedAt         *time.Time            `json:"editedAt"`
-	ClosedAt         *time.Time            `json:"closedAt"`
-	ClosedBy         *string               `json:"closedBy"`
-	Capabilities     issueCapabilitiesView `json:"capabilities"`
+	ID                 string                     `json:"id"`
+	WorkID             string                     `json:"workId"`
+	Number             int                        `json:"number"`
+	Title              string                     `json:"title"`
+	Body               string                     `json:"body"`
+	Author             model.UserRef              `json:"author"`
+	State              string                     `json:"state"`
+	StateReason        *string                    `json:"stateReason"`
+	Visibility         string                     `json:"visibility"`
+	Locked             bool                       `json:"locked"`
+	VersionContextID   *string                    `json:"versionContextId"`
+	FixedVersionID     *string                    `json:"fixedVersionId"`
+	AuthorVerification *issues.AuthorVerification `json:"authorVerification,omitempty"`
+	Labels             []issueLabelView           `json:"labels"`
+	Assignees          []model.UserRef            `json:"assignees"`
+	CommentCount       int64                      `json:"commentCount"`
+	Hidden             bool                       `json:"hidden"`
+	HiddenReason       *string                    `json:"hiddenReason,omitempty"` // 仅管理员表示
+	CreatedAt          time.Time                  `json:"createdAt"`
+	UpdatedAt          time.Time                  `json:"updatedAt"`
+	EditedAt           *time.Time                 `json:"editedAt"`
+	ClosedAt           *time.Time                 `json:"closedAt"`
+	ClosedBy           *string                    `json:"closedBy"`
+	Capabilities       issueCapabilitiesView      `json:"capabilities"`
 }
 
 // issueCommentView 是评论表示（软删除评论不返回）。
@@ -147,16 +149,17 @@ func (n *nullableString) UnmarshalJSON(data []byte) error {
 
 // patchIssueRequest 是 PATCH Issue 的严格请求体（指针区分设置/缺省）。
 type patchIssueRequest struct {
-	Title          *string        `json:"title"`
-	Body           *string        `json:"body"`
-	State          *string        `json:"state"`
-	StateReason    *string        `json:"stateReason"`
-	Locked         *bool          `json:"locked"`
-	Labels         *[]string      `json:"labels"`
-	Assignees      *[]string      `json:"assignees"`
-	Visibility     *string        `json:"visibility"`
-	FixedVersionID nullableString `json:"fixedVersionId"`
-	Deleted        *bool          `json:"deleted"`
+	ExpectedSnapshot json.RawMessage `json:"expectedSnapshot"`
+	Title            *string         `json:"title"`
+	Body             *string         `json:"body"`
+	State            *string         `json:"state"`
+	StateReason      *string         `json:"stateReason"`
+	Locked           *bool           `json:"locked"`
+	Labels           *[]string       `json:"labels"`
+	Assignees        *[]string       `json:"assignees"`
+	Visibility       *string         `json:"visibility"`
+	FixedVersionID   nullableString  `json:"fixedVersionId"`
+	Deleted          *bool           `json:"deleted"`
 }
 
 // hasAnyField 报告 PATCH 是否至少设置了一个字段。

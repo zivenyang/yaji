@@ -71,8 +71,16 @@ func (s *Server) handleReissueVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req reissueRequest
-	if body, _ := json.Marshal(raw); len(body) > 0 {
-		_ = json.Unmarshal(body, &req)
+	if err := json.Unmarshal(mustJSON(raw), &req); err != nil {
+		httpx.WriteError(w, r, s.invalid("修正版参数无效"))
+		return
+	}
+	publish := req.Publish == nil || *req.Publish
+	if publish {
+		if err := checkSnapshotRequirement(r, nil, true); err != nil {
+			httpx.WriteError(w, r, err)
+			return
+		}
 	}
 	newSemver, serr := nextReissueSemver(old.Semver, req.Semver)
 	if serr != nil {
@@ -295,7 +303,6 @@ func (s *Server) handleReissueVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	publish := req.Publish == nil || *req.Publish
 	var defaultID, latestID *string
 	if publish {
 		if access.ReadWork(access.Anonymous(), work).Allowed {

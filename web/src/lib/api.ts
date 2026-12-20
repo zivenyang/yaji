@@ -20,7 +20,7 @@ import {
 import { communityTypes, type CommunityType } from './api-types.ts'
 import { decodeWorkPatch } from './work-patch.ts'
 import type {
-  AccountAnalytics, AdminAppeal, AdminModerationOverview, AdminOverview, AdminReport, AdminReportQuery, AnalyticsRange, AppealDecision, AppealSubmission, Approval, ApprovalOutcome,
+  AccountAnalytics, ActionPreview, AdminAppeal, AdminModerationOverview, AdminOverview, AdminReport, AdminReportQuery, AnalyticsRange, AppealDecision, AppealSubmission, Approval, ApprovalOutcome,
   AuditRecord, BookmarkView, CreateIssueInput, CreateLabelInput, CreateUploadInput, CreateVersionInput, CreateWorkInput, DecideAppealInput,
   DecideReportInput, FollowingUser, FollowResult, GitImportInput, Identity, Issue, IssueComment, IssueDetail, IssueLabel, IssueListQuery,
   IssueListResponse, JobRecord, LicenseOption, LikeResult, MarkNotificationsReadInput, MarkNotificationsReadResult,
@@ -75,6 +75,11 @@ function buildQuery(params: Record<string, string | number | boolean | undefined
   }
   const text = search.toString()
   return text ? `?${text}` : ''
+}
+
+// Reuse the key only for this exact reviewed action. A changed target yields a new snapshot.
+function reviewHeaders(snapshot?: string): Record<string, string> {
+  return snapshot ? { 'X-Yaji-Require-Snapshot': '1', 'Idempotency-Key': 'review-' + snapshot } : { 'X-Yaji-Require-Snapshot': '1' }
 }
 
 function unwrapWork(payload: unknown): WorkCard {
@@ -365,10 +370,21 @@ class ApiClient {
     }))
   }
 
-  async setVisibility(workId: string, visibility: 'public' | 'private'): Promise<ApprovalOutcome> {
+  async previewAction(workId: string, versionId: string, action: ActionPreview['action'], number?: number, signal?: AbortSignal) {
+    const path = `/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/action-preview`
+    const preview = await this.request<ActionPreview>(path + buildQuery({ action, number }), { cache: 'no-store', signal })
+    if (preview.workId !== workId || preview.versionId !== versionId || preview.action !== action || preview.number !== number ||
+        !preview.current || !Array.isArray(preview.blockers) || (preview.allowed && (!preview.snapshot || !preview.ifApplied))) {
+      throw new ApiError(409, 'target_changed', '无法核对本次操作的目标，请刷新后重试。')
+    }
+    return preview
+  }
+
+  async setVisibility(workId: string, visibility: 'public' | 'private', review?: { versionId: string; expectedSnapshot: string }): Promise<ApprovalOutcome> {
     const result = await this.requestWithStatus<unknown>(`/api/works/${encodeURIComponent(workId)}`, {
       method: 'PATCH',
-      body: JSON.stringify({ visibility }),
+      headers: reviewHeaders(review?.expectedSnapshot),
+      body: JSON.stringify({ visibility, ...review }),
     })
     return parseApprovalOutcome(result.status, result.data)
   }
@@ -471,10 +487,10 @@ class ApiClient {
     return { deleted: isRecord(payload) && payload.deleted === true }
   }
 
-  async publishVersion(workId: string, versionId: string): Promise<PublishVersionResult> {
+  async publishVersion(workId: string, versionId: string, expectedSnapshot?: string): Promise<PublishVersionResult> {
     return mapPublishVersionResult(await this.request<unknown>(
       `/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/publish`,
-      { method: 'POST' },
+      { method: 'POST', headers: reviewHeaders(expectedSnapshot), body: expectedSnapshot === undefined ? undefined : JSON.stringify({ expectedSnapshot }) },
     ))
   }
 
@@ -638,8 +654,8 @@ class ApiClient {
     })
   }
 
-  async meWorks() {
-    const result = await this.request<{ impact: ImpactSummary; pick: GalleryEntry | null; credits: Credit[] }>('/api/me/works', { cache: 'no-store' })
+  async meWorks(cursor?: string) {
+    const result = await this.request<{ impact: ImpactSummary; pick: GalleryEntry | null; credits: Credit[] }>('/api/me/works' + buildQuery({ cursor }), { cache: 'no-store' })
     return { ...toPage(result, mapWorkCard, ['items']), credits: result.credits, impact: result.impact, pick: result.pick }
   }
 
@@ -690,7 +706,7 @@ class ApiClient {
   async updateIssue(workId: string, numberOrId: string | number, patch: UpdateIssueInput): Promise<Issue> {
     return mapIssueResponse(await this.request<unknown>(
       `/api/works/${encodeURIComponent(workId)}/issues/${encodeURIComponent(String(numberOrId))}`,
-      { method: 'PATCH', body: JSON.stringify(patch) },
+      { method: 'PATCH', headers: reviewHeaders(patch.expectedSnapshot), body: JSON.stringify(patch) },
     ))
   }
 

@@ -202,7 +202,7 @@ func (b *spyBackend) ToolAccess(ctx context.Context, actor *auth.Actor, tool *To
 	return Access{Visible: true, Allowed: true}
 }
 
-func (b *spyBackend) CallTool(r *http.Request, actor *auth.Actor, name string, args json.RawMessage, idem string) (map[string]any, *ToolError) {
+func (b *spyBackend) CallTool(r *http.Request, actor *auth.Actor, tool *Tool, args json.RawMessage, idem string) (map[string]any, *ToolError) {
 	b.calls++
 	return map[string]any{"object": map[string]any{"items": []any{}}}, nil
 }

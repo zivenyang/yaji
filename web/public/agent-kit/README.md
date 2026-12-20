@@ -7,23 +7,48 @@
 **Claude Code** 在目标项目目录执行以下命令。也可将 `claude-code.mcp.json` 合并到项目 `.mcp.json` 后登录，两种方式任选其一。
 
 ```sh
-claude mcp add --transport http --scope local yaji <YAJI_ORIGIN>/mcp --header "X-Yaji-Profile: maintain"
+claude mcp add --transport http --scope local yaji <YAJI_ORIGIN>/mcp --header "X-Yaji-Profile: use"
 claude mcp login yaji
 ```
 
 **Codex CLI** 把 `codex.config.toml` 中的雅集段合入配置，再通过浏览器登录。已有同名条目时更新该段，避免重复注册。
 
 ```sh
-codex mcp login yaji --oauth-client-registration dcr --scopes 'yaji:read,yaji:social,yaji:feedback,yaji:publish'
+codex mcp login yaji --oauth-client-registration dcr --scopes 'yaji:read'
 ```
 
-也可以省略用途配置，直接使用 `codex mcp add yaji --url <YAJI_ORIGIN>/mcp --oauth-client-registration dcr`。此时发现全部已授权工具。
+已使用 `codex mcp add yaji --url <YAJI_ORIGIN>/mcp --oauth-client-registration dcr` 的连接若未配置用途，默认发现全部已授权工具。建议补上用途头，避免重复注册。
 
 请在授权页核对实例、账号和用途。模型服务与雅集使用独立的登录配置。`/mcp` 的 OAuth resource 是 `<YAJI_ORIGIN>/mcp`，发现地址为 `/.well-known/oauth-protected-resource/mcp`。不要把 Bearer、Cookie、上传票据或模型密钥放入会话、作品或配置样例。
 
 ## 选择用途
 
-两个示例默认 `maintain`。仅查找和复用时将 `X-Yaji-Profile` 设为 `use`，Codex 登录只请求 `yaji:read`。`publish` 增加创作与发版，`maintain` 再增加修复、反馈与运营，`full` 展示全部已获授权的工具。修改配置后重新连接。实际访问权限取决于当前账号、授权范围和作品状态。
+两个示例从 `use` 和 `yaji:read` 开始，授权页只勾选本次所需范围。`publish` 增加交付和任务，`maintain` 再增加修复、反馈和运营。用途头只限制发现范围。需要查进度时可切换用途并保留读权限。写入前按实际意图增量授权，换实例、账号或配置后用 `yaji_whoami` 和 `tools/list` 重新核实。工具缺失时先查用途、权限和实例开关，不自动切到 `full`。
+
+本包对应雅集工具契约 v13，运行实例通过 `initialize` 或 `server/discover` 的 `_meta.yaji.toolSchemaVersion` 声明。MCP 协议版本单独协商，本地 Skill 版本见 `yaji/SKILL.md` 的 `metadata.version`。以实际发现的输入、注解和返回事实为准。缺少必要的预览、快照或证据时暂停对应写入，不影响浏览和本地使用。
+
+[接入样本](contract-examples.json)提供固定版解析、依赖、三种动作及回执的 MCP 输入和输出节选。所有 ID、摘要、操作键和示例域名均为虚构，不能用于提交。读取 `structuredContent.object`，工具错误读取 `structuredContent.code`。`allowed=false` 或缺少快照时停下，`ifApplied` 描述生效后的条件结果。`pending_approval` 时等待他人审批，`target_changed` 时重新核对，`outcome_unknown` 时查原操作。收到 `rate_limited` 后退避，不换键重提。
+
+## 怎样判断业务影响
+
+接入页的 `publish` 和 `maintain` 配置会发送 `X-Yaji-Require-Snapshot: 1`。登录与调用保持相同的请求头。该选项防止客户端漏传快照。宿主需要强制执行时应固定请求头，并限制未经预览的其他写入路径。未开启时兼容旧客户端。只查询进度无需增加 scope。
+
+开启后，`snapshot_required` 表示本次未执行。请先单独创建草稿，核对影响后再办理发版，不能去掉请求头重试。创建 `repair` 任务时，可指定 `minimumVerificationKind`。只检查文件用 `file_check`，验证实际输出至少需要 `isolated_run`，指定真实环境用 `real_environment`。要求更强证据不等于批准运行代码或上送个人材料。
+
+先看 `tools/list` 的 `annotations.readOnlyHint` 与 `_meta.yaji.requiredScope`，再核对账号角色、对象和当前委托。`destructiveHint` 与 `idempotentHint` 不能代替业务检查。仅查进度时限用只读工具。
+
+| 目的 | 用途和最低 OAuth 授权 | 谁可以做、会改变什么 |
+| --- | --- | --- |
+| 查阅固定版、许可和依赖 | `use` + `yaji:read` | 已授权成员可读可见资料。允许匿名的公开 Registry 下载无需连接 MCP。下载后由宿主核对版本、字节和本地冲突，安装、切换或执行另需用户授权。 |
+| 查进度、预览影响 | `publish` 或 `maintain` + `yaji:read` | 作者查本人作品和任务，用 `yaji_preview_action` 预览。`maintain` 还可按本人角色查 Issue、举报和通知。只看进度不建任务、不改已读、不复验。 |
+| 代表本人处理提醒 | `maintain` + `yaji:read` | `yaji_mark_notification_read` 修改本人的已读状态，须有对应委托。同 scope 的 `yaji_list_issue_labels` 也可能初始化默认标签。两者均标为 `readOnlyHint=false`。 |
+| 代表本人建稿、办理任务、记录证据 | `publish` + `yaji:publish`，修复用 `maintain` | 只提交用户选定的材料。创建私稿、发布、公开和作者维护共用此 scope。只委托建稿时禁用 `publish=true`，可由宿主限制工具和参数。作者证据需区分验证种类和具体问题。 |
+| 反馈、讨论或举报 | `maintain` + `yaji:feedback` | 成员可在允许反馈的作品提交 Issue 或评论，提交者可更新自己的反馈。话题发言公开，举报私密。作品所有者管理、关联修复并关闭用 `yaji:publish`。 |
+| 公开展示或复制 | `maintain` + `yaji:social` | 本人确认后可编辑展示或公开推荐。只复制允许 Fork 的固定版，产生私有副本。 |
+| 发版或改变公开范围 | `publish` + `yaji:publish` | 作品所有者发版可能立即对外可见。公开改变整件作品的受众。逐步核对 `current`、`ifApplied` 和 `approvalRequired`，提交原样的 `expectedSnapshot`。 |
+| 独立审批 | 发起人用 `yaji:read` 查审批。独立管理员可通过 Web 或 `full` + `yaji:admin` 决定 | 手动审批实例首次公开可能进入 `pending_approval`。发起人不能自批。审批结束后重新读取，确认固定版实际公开再交付链接。 |
+
+`_meta.yaji.hostOnly=true` 的上传授权和下载票据结果只允许受信宿主处理。宿主须在模型收到工具清单和结果前隔离这些入口，不能隔离就停用。传输端只返回上传引用或校验结果，不传凭据、带票 URL 或签名请求头。公开固定包可直接由宿主使用 Registry 下载。
 
 ## 第一次委托
 

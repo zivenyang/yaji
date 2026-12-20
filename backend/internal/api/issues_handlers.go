@@ -9,6 +9,7 @@ import (
 
 	"yaji/internal/access"
 	"yaji/internal/auth"
+	"yaji/internal/db"
 	"yaji/internal/httpx"
 	"yaji/internal/issues"
 	"yaji/internal/mcp"
@@ -137,23 +138,24 @@ func (s *Server) buildIssueView(r *http.Request, work *model.Work, issue *issues
 	view := issueView{
 		ID: issue.ID, WorkID: issue.WorkID, Number: issue.Number,
 		Title: issue.Title, Body: issue.Body,
-		Author:           model.UserRef{ID: issue.AuthorID, DisplayName: issue.AuthorDisplayName},
-		State:            issue.State,
-		StateReason:      issue.StateReason,
-		Visibility:       issue.Visibility,
-		Locked:           issue.Locked,
-		VersionContextID: issue.VersionContextID,
-		FixedVersionID:   issue.FixedVersionID,
-		Labels:           labels,
-		Assignees:        assignees,
-		CommentCount:     issue.CommentCount,
-		Hidden:           issue.Hidden(),
-		CreatedAt:        issue.CreatedAt,
-		UpdatedAt:        issue.UpdatedAt,
-		EditedAt:         issue.EditedAt,
-		ClosedAt:         issue.ClosedAt,
-		ClosedBy:         issue.ClosedBy,
-		Capabilities:     issueCapabilitiesView{},
+		Author:             model.UserRef{ID: issue.AuthorID, DisplayName: issue.AuthorDisplayName},
+		State:              issue.State,
+		StateReason:        issue.StateReason,
+		Visibility:         issue.Visibility,
+		Locked:             issue.Locked,
+		VersionContextID:   issue.VersionContextID,
+		FixedVersionID:     issue.FixedVersionID,
+		AuthorVerification: issue.AuthorVerification,
+		Labels:             labels,
+		Assignees:          assignees,
+		CommentCount:       issue.CommentCount,
+		Hidden:             issue.Hidden(),
+		CreatedAt:          issue.CreatedAt,
+		UpdatedAt:          issue.UpdatedAt,
+		EditedAt:           issue.EditedAt,
+		ClosedAt:           issue.ClosedAt,
+		ClosedBy:           issue.ClosedBy,
+		Capabilities:       issueCapabilitiesView{},
 	}
 	if actor := s.actor(r); actor != nil && actor.IsAdmin() {
 		// 管理员治理表示可见 hiddenReason；提交者/公开面不返回。
@@ -212,12 +214,13 @@ func issueEventViewFrom(e *issues.Event) issueEventView {
 	return view
 }
 
-// encodeIssueCursor / decodeIssueCursor 是 updated_at + id 的稳定游标。
+// Updated lists use the same stable descending (updated_at, id) order.
+func updatedCursor(at time.Time, id string) string {
+	return httpx.EncodeCursor(httpx.Cursor{"u": at.UTC().Format(time.RFC3339Nano), "id": id})
+}
+
 func encodeIssueCursor(issue *issues.Issue) string {
-	return httpx.EncodeCursor(httpx.Cursor{
-		"u":  issue.UpdatedAt.UTC().Format(time.RFC3339Nano),
-		"id": issue.ID,
-	})
+	return updatedCursor(issue.UpdatedAt, issue.ID)
 }
 
 func decodeCursor(raw string, timeKey string) (*time.Time, string, error) {
@@ -279,7 +282,7 @@ func (s *Server) handleListIssues(w http.ResponseWriter, r *http.Request) {
 	page, err := s.issueService().List(r.Context(), issues.ListFilter{
 		WorkID:        work.ID,
 		State:         state,
-		LabelID:       strings.TrimSpace(r.URL.Query().Get("label")),
+		Label:         strings.TrimSpace(r.URL.Query().Get("label")),
 		AuthorID:      strings.TrimSpace(r.URL.Query().Get("author")),
 		ViewerID:      s.viewerUserID(r),
 		Limit:         limit,
@@ -462,6 +465,37 @@ func (s *Server) handlePatchIssue(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
+	if req.State != nil && *req.State == issues.StateClosed && req.FixedVersionID.Value != nil && strings.TrimSpace(*req.FixedVersionID.Value) != "" {
+		if err := checkSnapshotRequirement(r, req.ExpectedSnapshot, false); err != nil {
+			httpx.WriteError(w, r, err)
+			return
+		}
+	}
+	if req.ExpectedSnapshot != nil {
+		if req.State == nil || *req.State != issues.StateClosed || req.StateReason == nil || *req.StateReason != issues.ReasonCompleted || req.FixedVersionID.Value == nil || req.Deleted != nil || req.Title != nil || req.Body != nil || req.Labels != nil || req.Assignees != nil || req.Visibility != nil || req.Locked != nil {
+			httpx.WriteError(w, r, s.invalid("问题预览仅适用于关联修复版并关闭"))
+			return
+		}
+		t := actionTarget{WorkID: work.ID, VersionID: *req.FixedVersionID.Value, Action: "resolve", Number: &issue.Number}
+		s.reviewedAction(w, r, t, req.ExpectedSnapshot, func(w http.ResponseWriter, r *http.Request) {
+			live, err := s.getWork(r.Context(), work.ID)
+			if err != nil {
+				httpx.WriteError(w, r, err)
+				return
+			}
+			current, err := s.resolveIssue(r, work.ID, issue.ID)
+			if err != nil {
+				s.writeIssueError(w, r, err)
+				return
+			}
+			s.patchIssue(w, r, live, current, req)
+		})
+		return
+	}
+	s.patchIssue(w, r, work, issue, req)
+}
+
+func (s *Server) patchIssue(w http.ResponseWriter, r *http.Request, work *model.Work, issue *issues.Issue, req patchIssueRequest) {
 	if !req.hasAnyField() {
 		httpx.WriteError(w, r, s.invalid("至少需要提供一个可更新字段"))
 		return
@@ -493,7 +527,7 @@ func (s *Server) handlePatchIssue(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if authorFields && isAuthor {
+	if authorFields && isAuthor && req.ExpectedSnapshot == nil {
 		d := s.issueDecision(r, work, issue, policy.ActionWriteIssue)
 		if !d.Allowed {
 			s.writePolicyError(w, r, d)
@@ -1019,7 +1053,7 @@ func (s *Server) handleDeleteIssueLabel(w http.ResponseWriter, r *http.Request) 
 
 // handleMyIssues 是 GET /api/me/issues?role=author|owner。
 func (s *Server) handleMyIssues(w http.ResponseWriter, r *http.Request) {
-	actor, err := s.requireUser(r)
+	actor, err := s.requireScope(r, auth.ScopeRead)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -1047,35 +1081,110 @@ func (s *Server) handleMyIssues(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	page, err := s.issueService().MyIssues(r.Context(), issues.MyIssueFilter{
-		UserID: actor.User.ID, Role: role, State: state, Limit: limit,
-		BeforeUpdated: before, BeforeID: beforeID,
-	})
-	if err != nil {
-		s.writeIssueError(w, r, err)
-		return
+	filter := issues.MyIssueFilter{
+		UserID: actor.ID(), Role: role, WorkID: strings.TrimSpace(r.URL.Query().Get("workId")), State: state,
+		Limit: min(100, limit+1), BeforeUpdated: before, BeforeID: beforeID,
 	}
 	viewer := access.FromActor(actor)
-	items := make([]issueView, 0, len(page.Items))
-	var lastVisible *issues.Issue
-	for i := range page.Items {
-		issue := &page.Items[i]
-		work, werr := s.getWork(r.Context(), issue.WorkID)
-		if werr != nil {
-			continue
+	works := make(map[string]*model.Work)
+	visible := make([]issues.Issue, 0, limit+1)
+	// Scan past private or hidden items internally. Only a visible item can
+	// supply the outgoing cursor, even when a whole database page is hidden.
+	for {
+		page, err := s.issueService().MyIssues(r.Context(), filter)
+		if err != nil {
+			s.writeIssueError(w, r, err)
+			return
 		}
-		d := policy.EvaluateIssue(viewer, s.issueWorkFacts(work), issuePolicyFacts(issue), policy.ActionReadIssue)
-		if !d.Allowed {
-			continue
+		for i := range page.Items {
+			issue := &page.Items[i]
+			work := works[issue.WorkID]
+			if work == nil {
+				work, err = s.getWork(r.Context(), issue.WorkID)
+				if err != nil {
+					httpx.WriteError(w, r, err)
+					return
+				}
+				works[work.ID] = work
+			}
+			if policy.EvaluateIssue(viewer, s.issueWorkFacts(work), issuePolicyFacts(issue), policy.ActionReadIssue).Allowed {
+				visible = append(visible, *issue)
+				if len(visible) > limit {
+					break
+				}
+			}
 		}
-		items = append(items, s.buildIssueView(r, work, issue))
-		lastVisible = issue
+		if len(visible) > limit || !page.HasMore {
+			break
+		}
+		last := &page.Items[len(page.Items)-1]
+		filter.BeforeUpdated, filter.BeforeID = &last.UpdatedAt, last.ID
 	}
-	resp := issueListResponse{Items: items}
-	if page.HasMore && lastVisible != nil {
-		resp.NextCursor = encodeIssueCursor(lastVisible)
+	var next string
+	if len(visible) > limit {
+		visible = visible[:limit]
+		next = encodeIssueCursor(&visible[limit-1])
 	}
 	cacheDecision := access.ListCache(viewer)
 	httpx.SetCache(w, policy.MetadataCacheControl(cacheDecision), policy.VaryHeader(cacheDecision))
-	httpx.WriteJSON(w, http.StatusOK, resp)
+	if r.URL.Query().Get("summary") == "true" {
+		items, err := s.myIssueSummaries(r.Context(), actor, works, visible)
+		if err != nil {
+			s.writeIssueError(w, r, err)
+			return
+		}
+		resp := map[string]any{"items": items}
+		if next != "" {
+			resp["nextCursor"] = next
+		}
+		httpx.WriteJSON(w, http.StatusOK, resp)
+		return
+	}
+	items := make([]issueView, 0, len(visible))
+	for i := range visible {
+		items = append(items, s.buildIssueView(r, works[visible[i].WorkID], &visible[i]))
+	}
+	httpx.WriteJSON(w, http.StatusOK, issueListResponse{Items: items, NextCursor: next})
+}
+
+// Use an explicit allowlist even in the full profile. A visible Issue does
+// not imply that its feedback and fix versions are still readable.
+func (s *Server) myIssueSummaries(ctx context.Context, actor *auth.Actor, works map[string]*model.Work, rows []issues.Issue) ([]map[string]any, error) {
+	var ids []string
+	for _, issue := range rows {
+		for _, id := range []*string{issue.VersionContextID, issue.FixedVersionID} {
+			if id != nil {
+				ids = append(ids, *id)
+			}
+		}
+	}
+	readable := map[string]string{}
+	if len(ids) > 0 {
+		versions, err := db.All[model.WorkVersion](ctx, s.Store, `select id,work_id,status,license_source,legal_detection,scan_findings,scan_state,dist_sha256
+			from work_versions where id=any($1)`, ids)
+		if err != nil {
+			return nil, err
+		}
+		for i := range versions {
+			v := &versions[i]
+			if work := works[v.WorkID]; work != nil && canReadVersion(actor, work, v) {
+				readable[v.ID] = work.ID
+			}
+		}
+	}
+	items := make([]map[string]any, 0, len(rows))
+	for _, issue := range rows {
+		ref := func(id *string) *string {
+			if id != nil && readable[*id] == issue.WorkID {
+				return id
+			}
+			return nil
+		}
+		items = append(items, map[string]any{
+			"id": issue.ID, "workId": issue.WorkID, "workTitle": works[issue.WorkID].Title,
+			"number": issue.Number, "title": issue.Title, "state": issue.State, "visibility": issue.Visibility,
+			"versionContextId": ref(issue.VersionContextID), "fixedVersionId": ref(issue.FixedVersionID), "updatedAt": issue.UpdatedAt,
+		})
+	}
+	return items, nil
 }

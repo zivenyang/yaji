@@ -1,0 +1,71 @@
+{
+  "client": "handoff",
+  "checks": {
+    "draft": true,
+    "registered": true,
+    "separateOAuth": true,
+    "rediscovered": true,
+    "sameTask": true,
+    "private": true
+  },
+  "seconds": [],
+  "clients": {
+    "cc": {
+      "checks": {
+        "draft": true,
+        "registered": true
+      },
+      "seconds": [
+        55.2
+      ],
+      "version": "2.1.318 (Claude Code)",
+      "toolsUsed": [
+        "mcp__yaji__yaji_whoami",
+        "mcp__yaji__yaji_get_guide",
+        "mcp__yaji__yaji_get_guide",
+        "mcp__yaji__yaji_create_work",
+        "mcp__yaji__yaji_create_version",
+        "mcp__yaji__yaji_start_task"
+      ],
+      "serverStatus": [
+        "connected"
+      ],
+      "registeredTools": 34,
+      "denials": [],
+      "calls": [
+        "whoami",
+        "get_guide",
+        "get_guide",
+        "create_work",
+        "create_version",
+        "start_task"
+      ]
+    },
+    "codex": {
+      "checks": {
+        "separateOAuth": true,
+        "rediscovered": true,
+        "sameTask": true,
+        "private": true
+      },
+      "seconds": [
+        42.8
+      ],
+      "version": "codex-cli 0.173.0",
+      "calls": [
+        "whoami",
+        "get_guide",
+        "get_guide",
+        "create_work",
+        "create_version",
+        "start_task",
+        "whoami",
+        "get_task",
+        "get_task",
+        "preview_action",
+        "advance_task"
+      ]
+    }
+  },
+  "cleaned": true
+}

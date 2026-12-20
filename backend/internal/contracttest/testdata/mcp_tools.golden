@@ -59,6 +59,7 @@ yaji_list_issues yaji:read
 yaji_list_licenses yaji:read
 yaji_list_members yaji:admin
 yaji_list_my_appeals yaji:read
+yaji_list_my_issues yaji:read
 yaji_list_my_reports yaji:read
 yaji_list_my_works yaji:read
 yaji_list_notifications yaji:read
@@ -69,6 +70,7 @@ yaji_list_work_topics yaji:read
 yaji_manage_issue yaji:publish
 yaji_manage_issue_labels yaji:publish
 yaji_mark_notification_read yaji:read
+yaji_preview_action yaji:read
 yaji_publish_version yaji:publish
 yaji_record_version_evidence yaji:publish
 yaji_reissue_version yaji:publish

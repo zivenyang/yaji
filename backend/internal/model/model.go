@@ -658,15 +658,18 @@ type FileView struct {
 // EvidenceView 是版本验证证据的对外形态。
 // 记录成功只代表有人记录过一次真实执行结果，不代表平台背书安全或客户端兼容。
 type EvidenceView struct {
-	ID          string    `json:"id"`
-	Harness     string    `json:"harness"`
-	HarnessVer  string    `json:"harnessVersion"`
-	Environment string    `json:"environment"`
-	Task        string    `json:"task"`
-	Outcome     string    `json:"outcome"`
-	Method      string    `json:"method"`
-	RecordedBy  *UserRef  `json:"recordedBy"`
-	Date        time.Time `json:"date"`
+	ID               string    `json:"id"`
+	Harness          string    `json:"harness"`
+	HarnessVer       string    `json:"harnessVersion"`
+	Environment      string    `json:"environment"`
+	Task             string    `json:"task"`
+	Outcome          string    `json:"outcome"`
+	Method           string    `json:"method"`
+	VerificationKind string    `json:"verificationKind,omitempty"`
+	Number           *int      `json:"number,omitempty"`
+	TaskID           string    `json:"taskId,omitempty"`
+	RecordedBy       *UserRef  `json:"recordedBy"`
+	Date             time.Time `json:"date"`
 }
 
 type VersionView struct {

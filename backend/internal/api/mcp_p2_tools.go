@@ -9,8 +9,8 @@ package api
 //   - 旧反馈工具（单条反馈查询、举报驳回、quality 工作流等）在本轮全部删除；
 //     yaji_submit_report / yaji_list_my_reports / yaji_list_reports 保留工具名但换新契约。
 //
-// 工具清单（16 个）：
-//   read     yaji_list_issues / yaji_get_issue / yaji_list_issue_labels /
+// 工具清单（17 个）：
+//   read     yaji_list_my_issues / yaji_list_issues / yaji_get_issue / yaji_list_issue_labels /
 //            yaji_list_notifications / yaji_mark_notification_read / yaji_list_my_reports
 //   feedback yaji_create_issue / yaji_comment_issue / yaji_update_issue / yaji_submit_report
 //   publish  yaji_manage_issue / yaji_manage_issue_labels
@@ -46,7 +46,13 @@ func (s *Server) P2Tools() []mcp.Tool {
 	}
 	return []mcp.Tool{
 		// ---- yaji:read ----
-		t("yaji_list_issues", "列出作品 Issues：匿名仅 effective public；内部 Issue 仅参与者/所有者可见；返回 {items,nextCursor?}。", auth.ScopeRead, objSchema(map[string]any{
+		queryTool("yaji_list_my_issues", "跨作品查本人提交或负责的 Issue 摘要及反馈版、修复版引用。无正文和评论，按需用 yaji_get_issue 查单条。", auth.ScopeRead, objSchema(map[string]any{
+			"role":   map[string]any{"type": "string", "enum": []string{"author", "owner"}, "description": "author（默认）我提交的，owner 我维护的作品下的"},
+			"workId": strSchema("可选作品 ID"), "state": issueState,
+			"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": 100, "default": 30},
+			"cursor": strSchema("同一筛选条件下上一页的 nextCursor"),
+		})),
+		queryTool("yaji_list_issues", "列出作品 Issues：匿名仅 effective public；内部 Issue 仅参与者/所有者可见；返回 {items,nextCursor?}。", auth.ScopeRead, objSchema(map[string]any{
 			"workId": strSchema("作品 ID"),
 			"state":  map[string]any{"type": "string", "enum": []string{"open", "closed"}, "description": "可选状态筛选"},
 			"label":  strSchema("可选标签名或 labelId"),
@@ -54,25 +60,25 @@ func (s *Server) P2Tools() []mcp.Tool {
 			"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": 100},
 			"cursor": strSchema("上一页返回的 nextCursor"),
 		}, "workId")),
-		t("yaji_get_issue", "读取 Issue 详情 {issue,comments,timeline}：给 workId+number 或 issueId；内部非参与者/private 返回 404，下架按 410/404。", auth.ScopeRead, objSchema(map[string]any{
+		queryTool("yaji_get_issue", "读取 Issue 详情 {issue,comments,timeline}：给 workId+number 或 issueId；内部非参与者/private 返回 404，下架按 410/404。", auth.ScopeRead, objSchema(map[string]any{
 			"workId":  strSchema("作品 ID（与 number 搭配）"),
 			"number":  map[string]any{"type": "integer", "minimum": 1, "description": "作品内 Issue 编号（与 workId 搭配）"},
 			"issueId": strSchema("Issue ID（与 workId+number 二选一）"),
 		})),
 		t("yaji_list_issue_labels", "列出作品级 Issue 标签（首次读取懒初始化 bug/enhancement/question）。", auth.ScopeRead, objSchema(map[string]any{
-			"workId": strSchema("作品 ID"),
+			"workId": strSchema("作品 ID"), "idempotency_key": idemProp(),
 		}, "workId")),
-		t("yaji_list_notifications", "列出当前账号通知：unreadOnly/limit/cursor；返回 {items,nextCursor,unreadCount}。", auth.ScopeRead, objSchema(map[string]any{
+		queryTool("yaji_list_notifications", "列出当前账号通知：unreadOnly/limit/cursor；返回 {items,nextCursor,unreadCount}。", auth.ScopeRead, objSchema(map[string]any{
 			"unreadOnly": map[string]any{"type": "boolean", "description": "只看未读"},
 			"limit":      map[string]any{"type": "integer", "minimum": 1, "maximum": 100},
 			"cursor":     strSchema("上一页返回的 nextCursor"),
 		})),
-		t("yaji_mark_notification_read", "把当前账号的通知标记已读：提供 ids 或 all=true；只能标记自己的通知。", auth.ScopeRead, objSchema(map[string]any{
+		t("yaji_mark_notification_read", "此操作改变已读状态，查进度时不得自动执行。把当前账号的通知标记已读：提供 ids 或 all=true；只能标记自己的通知。", auth.ScopeRead, objSchema(map[string]any{
 			"ids":             strArray("要标记的通知 ID 列表（最多 200）"),
 			"all":             map[string]any{"type": "boolean", "description": "全部未读标记已读"},
 			"idempotency_key": idemProp(),
 		})),
-		t("yaji_list_my_reports", "列出我提交的举报及状态；不含 internalReason/举报人（保留旧工具名，契约已换新）。", auth.ScopeRead, objSchema(map[string]any{
+		queryTool("yaji_list_my_reports", "列出我提交的举报及状态；不含 internalReason/举报人（保留旧工具名，契约已换新）。", auth.ScopeRead, objSchema(map[string]any{
 			"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": 100},
 			"cursor": strSchema("上一页返回的 nextCursor"),
 		})),
@@ -111,18 +117,19 @@ func (s *Server) P2Tools() []mcp.Tool {
 		}, "workId", "category", "detail")),
 
 		// ---- yaji:publish ----
-		t("yaji_manage_issue", "作品所有者管理 Issue：action=resolve 原子关闭并关联 fixedVersionId（只接受 workId/number/fixedVersionId/reason）；其它管理动作为 locked/labels/assignees/visibility/fixedVersionId/deleted（PATCH 所有者管理字段）。", auth.ScopePublish, objSchema(map[string]any{
-			"workId":          strSchema("作品 ID"),
-			"action":          map[string]any{"type": "string", "enum": []string{"resolve"}, "description": "resolve：原子关闭为 completed 并关联修复版本"},
-			"reason":          strSchema("resolve 可选：固定为 completed"),
-			"number":          map[string]any{"type": "integer", "minimum": 1, "description": "作品内 Issue 编号"},
-			"locked":          map[string]any{"type": "boolean", "description": "可选：锁定/解锁"},
-			"labels":          strArray("可选：标签 ID 全量列表"),
-			"assignees":       strArray("可选：指派人 userId 全量列表"),
-			"visibility":      issueVisibility,
-			"fixedVersionId":  map[string]any{"type": []string{"string", "null"}, "description": "可选：关闭为 completed 时关联的已发布版本 ID；显式 null 清空"},
-			"deleted":         map[string]any{"type": "boolean", "description": "可选：软删除（true）"},
-			"idempotency_key": idemProp(),
+		t("yaji_manage_issue", "作品所有者管理 Issue：action=resolve 原子关闭并关联 fixedVersionId（只接受 workId/number/fixedVersionId/reason/expectedSnapshot）；其它管理动作为 locked/labels/assignees/visibility/fixedVersionId/deleted（PATCH 所有者管理字段）。", auth.ScopePublish, objSchema(map[string]any{
+			"expectedSnapshot": snapshotSchema(),
+			"workId":           strSchema("作品 ID"),
+			"action":           map[string]any{"type": "string", "enum": []string{"resolve"}, "description": "resolve：原子关闭为 completed 并关联修复版本"},
+			"reason":           strSchema("resolve 可选：固定为 completed"),
+			"number":           map[string]any{"type": "integer", "minimum": 1, "description": "作品内 Issue 编号"},
+			"locked":           map[string]any{"type": "boolean", "description": "可选：锁定/解锁"},
+			"labels":           strArray("可选：标签 ID 全量列表"),
+			"assignees":        strArray("可选：指派人 userId 全量列表"),
+			"visibility":       issueVisibility,
+			"fixedVersionId":   map[string]any{"type": []string{"string", "null"}, "description": "可选：关闭为 completed 时关联的已发布版本 ID；显式 null 清空"},
+			"deleted":          map[string]any{"type": "boolean", "description": "可选：软删除（true）"},
+			"idempotency_key":  idemProp(),
 		}, "workId", "number")),
 		t("yaji_manage_issue_labels", "作品所有者管理 Issue 标签：action=create/update/delete；create 需 name/color，update/delete 需 labelId。", auth.ScopePublish, objSchema(map[string]any{
 			"workId":          strSchema("作品 ID"),
@@ -135,7 +142,7 @@ func (s *Server) P2Tools() []mcp.Tool {
 		}, "workId", "action")),
 
 		// ---- yaji:admin ----
-		t("yaji_list_reports", "管理员：举报队列（仅公开/已下架作品），含 internalReason/reporter；支持 status/category/workId/limit/cursor。", auth.ScopeAdmin, objSchema(map[string]any{
+		queryTool("yaji_list_reports", "管理员：举报队列（仅公开/已下架作品），含 internalReason/reporter；支持 status/category/workId/limit/cursor。", auth.ScopeAdmin, objSchema(map[string]any{
 			"status":   map[string]any{"type": "string", "enum": []string{"open", "reviewing", "resolved", "dismissed"}, "description": "可选状态筛选"},
 			"category": map[string]any{"type": "string", "enum": reportCategoryEnum, "description": "可选分类筛选"},
 			"workId":   strSchema("可选作品筛选"),
@@ -156,7 +163,7 @@ func (s *Server) P2Tools() []mcp.Tool {
 			"commentId":       strSchema("delete_comment 时的评论 ID"),
 			"idempotency_key": idemProp(),
 		}, "issueId", "action", "reason")),
-		t("yaji_get_mirror_status", "管理员：源站后台镜像健康摘要 {configured,url,healthy,mode,staleItems,lastSyncAt,lastError,checkedAt}；未配置 configured=false。", auth.ScopeAdmin, objSchema(map[string]any{})),
+		queryTool("yaji_get_mirror_status", "管理员：源站后台镜像健康摘要 {configured,url,healthy,mode,staleItems,lastSyncAt,lastError,checkedAt}；未配置 configured=false。", auth.ScopeAdmin, objSchema(map[string]any{})),
 	}
 }
 
@@ -273,39 +280,22 @@ func (s *Server) DispatchP2Tool(r *http.Request, actor *auth.Actor, name string,
 
 	switch name {
 	// ---- read ----
+	case "yaji_list_my_issues":
+		q := url.Values{"summary": {"true"}}
+		for _, k := range []string{"role", "workId", "state", "limit", "cursor"} {
+			if v := get(k); v != "" {
+				q.Set(k, v)
+			}
+		}
+		status, body, terr = do("GET", "/api/me/issues?"+q.Encode(), nil)
 	case "yaji_list_issues":
 		if err := required("workId"); err != nil {
 			return 0, nil, err, true
 		}
 		q := url.Values{}
-		for _, k := range []string{"state", "author", "limit", "cursor"} {
+		for _, k := range []string{"state", "author", "label", "limit", "cursor"} {
 			if v := get(k); v != "" {
 				q.Set(k, v)
-			}
-		}
-		if label := get("label"); label != "" {
-			// Schema 接受标签名或 labelId；HTTP 只按 label_id 过滤。
-			if strings.HasPrefix(label, "lbl_") {
-				q.Set("label", label)
-			} else {
-				lstatus, lbody, lterr := do("GET", "/api/works/"+esc(get("workId"))+"/labels", nil)
-				if lterr != nil {
-					return lstatus, nil, lterr, true
-				}
-				found := ""
-				if items, ok := lbody["items"].([]any); ok {
-					for _, raw := range items {
-						item, _ := raw.(map[string]any)
-						if name, _ := item["name"].(string); strings.EqualFold(name, label) {
-							found, _ = item["id"].(string)
-							break
-						}
-					}
-				}
-				if found == "" {
-					return 0, nil, badToolArgs("标签不存在：" + label), true
-				}
-				q.Set("label", found)
 			}
 		}
 		path := "/api/works/" + esc(get("workId")) + "/issues"
@@ -431,6 +421,9 @@ func (s *Server) DispatchP2Tool(r *http.Request, actor *auth.Actor, name string,
 
 	// ---- publish ----
 	case "yaji_manage_issue":
+		if has("expectedSnapshot") && get("action") != "resolve" {
+			return 0, nil, badToolArgs("问题预览只适用于 resolve"), true
+		}
 		if action := get("action"); action != "" {
 			if action != "resolve" {
 				return 0, nil, badToolArgs("action 只支持 resolve"), true
@@ -454,6 +447,10 @@ func (s *Server) DispatchP2Tool(r *http.Request, actor *auth.Actor, name string,
 			number, nerr := strconv.Atoi(get("number"))
 			if nerr != nil || number < 1 {
 				return 0, nil, badToolArgs("number 必须是正整数"), true
+			}
+			if has("expectedSnapshot") {
+				status, body, terr = do("PATCH", "/api/works/"+esc(workID)+"/issues/"+strconv.Itoa(number), map[string]any{"state": "closed", "stateReason": reason, "fixedVersionId": get("fixedVersionId"), "expectedSnapshot": a["expectedSnapshot"]})
+				return status, body, terr, true
 			}
 			work, werr := s.getWork(r.Context(), workID)
 			if werr != nil {
@@ -653,7 +650,7 @@ func P2ToolStatus(name string, body map[string]any) string {
 			return "unhealthy"
 		}
 		return "ok"
-	case "yaji_list_issues", "yaji_get_issue", "yaji_list_issue_labels", "yaji_list_notifications",
+	case "yaji_list_my_issues", "yaji_list_issues", "yaji_get_issue", "yaji_list_issue_labels", "yaji_list_notifications",
 		"yaji_list_my_reports", "yaji_list_reports":
 		return "ok"
 	default:
@@ -664,6 +661,8 @@ func P2ToolStatus(name string, body map[string]any) string {
 // P2ToolNextSteps 返回 P2 工具的下一步建议（§5 nextSteps 冻结映射）。
 func P2ToolNextSteps(name, status string) []string {
 	switch name {
+	case "yaji_list_my_issues":
+		return []string{"按 id 调用 yaji_get_issue(issueId)，同号不同作品需先核对 workId", "只有个人材料和实际复验结果才能说明本人复验情况"}
 	case "yaji_list_issues":
 		return []string{"用 yaji_get_issue 按 workId+number 读取详情", "公开 Issue 匿名可读；内部 Issue 仅参与者/所有者可见"}
 	case "yaji_get_issue":
@@ -671,7 +670,7 @@ func P2ToolNextSteps(name, status string) []string {
 	case "yaji_list_issue_labels":
 		return []string{"所有者用 yaji_manage_issue_labels 增删改标签，再用 yaji_manage_issue 关联标签"}
 	case "yaji_list_notifications":
-		return []string{"用 yaji_mark_notification_read 标记已读", "notification payload 不含举报人/内部理由/私有来源"}
+		return []string{"查询到此为止。仅在用户授权标记已读后用 yaji_mark_notification_read", "notification payload 不含举报人/内部理由/私有来源"}
 	case "yaji_mark_notification_read":
 		return []string{"用 yaji_list_notifications?unreadOnly=true 复核未读数"}
 	case "yaji_list_my_reports":

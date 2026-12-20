@@ -519,11 +519,22 @@ func (s *Server) handleMyWorks(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
+	before, beforeID, err := decodeCursor(r.URL.Query().Get("cursor"), "u")
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
 	rows, err := db.All[model.Work](r.Context(), s.Store,
-		`select * from works where owner_id=$1 order by updated_at desc limit $2`, actor.User.ID, limit)
+		`select * from works where owner_id=$1
+			and ($2::timestamptz is null or (updated_at,id)<($2,$3))
+			order by updated_at desc,id desc limit $4`, actor.ID(), before, beforeID, limit+1)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取我的作品失败"))
 		return
+	}
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
 	}
 	cards, err := s.buildCards(r.Context(), actor, rows)
 	if err != nil {
@@ -541,7 +552,12 @@ func (s *Server) handleMyWorks(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": cards, "pick": pick, "credits": impact.credits, "impact": impact.Summary})
+	resp := map[string]any{"items": cards, "pick": pick, "credits": impact.credits, "impact": impact.Summary}
+	if hasMore {
+		last := rows[len(rows)-1]
+		resp["nextCursor"] = updatedCursor(last.UpdatedAt, last.ID)
+	}
+	httpx.WriteJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) handleMyBookmarks(w http.ResponseWriter, r *http.Request) {

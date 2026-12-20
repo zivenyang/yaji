@@ -1,4 +1,4 @@
 # 将 <YAJI_ORIGIN> 替换为雅集实例 origin。请通过浏览器完成授权。
 [mcp_servers.yaji]
 url = "<YAJI_ORIGIN>/mcp"
-http_headers = { "X-Yaji-Profile" = "maintain" }
+http_headers = { "X-Yaji-Profile" = "use" }

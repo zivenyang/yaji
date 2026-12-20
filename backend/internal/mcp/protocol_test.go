@@ -34,6 +34,12 @@ func TestModernProtocol(t *testing.T) {
 		if rec.Code != tc.status {
 			t.Fatalf("%+v: %d %+v", tc, rec.Code, out)
 		}
+		if tc.method == "server/discover" && tc.status == 200 {
+			meta := out["result"].(map[string]any)["_meta"].(map[string]any)["yaji"].(map[string]any)
+			if meta["toolSchemaVersion"] != float64(ToolSchemaVersion) {
+				t.Fatalf("server/discover 应报告工具契约 v%d: %v", ToolSchemaVersion, meta)
+			}
+		}
 		if tc.code != 0 {
 			if out["error"].(map[string]any)["code"] != float64(tc.code) {
 				t.Fatal(out)

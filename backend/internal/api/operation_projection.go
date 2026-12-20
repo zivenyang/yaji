@@ -11,8 +11,10 @@ import (
 	"encoding/json"
 	"strings"
 
+	"yaji/internal/access"
 	"yaji/internal/auth"
 	"yaji/internal/model"
+	"yaji/internal/policy"
 )
 
 // operationRefs 从操作的目标与结果中提取需要复核的引用。
@@ -69,15 +71,39 @@ func (s *Server) operationRefs(ctx context.Context, op *model.Operation) (workID
 	return workID, versionID, issueID, uploadID
 }
 
+// A public work can contain hidden or internal Issues. Read the current
+// participation and moderation facts before disclosing even an old reference.
+func (s *Server) canDiscloseIssue(ctx context.Context, actor *auth.Actor, workID, issueID, commentID string) bool {
+	svc := s.issueService()
+	issue, err := svc.GetByID(ctx, issueID, actor.ID())
+	if err != nil || (workID != "" && issue.WorkID != workID) {
+		return false
+	}
+	work, err := s.getWork(ctx, issue.WorkID)
+	if err != nil || !policy.EvaluateIssue(access.FromActor(actor), s.issueWorkFacts(work), issuePolicyFacts(issue), policy.ActionReadIssue).Allowed {
+		return false
+	}
+	if commentID != "" {
+		comment, err := svc.GetComment(ctx, issue.ID, commentID)
+		return err == nil && comment.DeletedAt == nil
+	}
+	return true
+}
+
 // canDiscloseOperation 按当前授权与目标事实判定旧结果能否披露。
 func (s *Server) canDiscloseOperation(ctx context.Context, actor *auth.Actor, op *model.Operation) bool {
 	if actor == nil || op == nil {
 		return false
 	}
+	workID, versionID, issueID, uploadID := s.operationRefs(ctx, op)
+	// A successful DELETE receipt records the actor's own action, not the old discussion.
+	ownDelete := op.Status == "succeeded" && strings.HasPrefix(op.Action, "DELETE ") && ptrValue(op.ActorID) == actor.ID()
+	if issueID != "" && !ownDelete && !s.canDiscloseIssue(ctx, actor, workID, issueID, "") {
+		return false
+	}
 	if actor.IsAdmin() {
 		return true
 	}
-	workID, versionID, issueID, uploadID := s.operationRefs(ctx, op)
 	if workID == "" && versionID == "" && issueID == "" && uploadID == "" {
 		// 结果摘要没有可复核的目标引用（部分 MCP 操作只存 operationId）：无法按
 		// 当前授权和目标事实确认调用者仍有权查看原对象，按 fail-closed 不披露旧
@@ -127,9 +153,6 @@ func (s *Server) canDiscloseResultRefs(ctx context.Context, actor *auth.Actor, r
 	if actor == nil {
 		return false
 	}
-	if actor.IsAdmin() {
-		return true
-	}
 	workID, _ := result["workId"].(string)
 	versionID, _ := result["versionId"].(string)
 	issueID, _ := result["issueId"].(string)
@@ -145,6 +168,21 @@ func (s *Server) canDiscloseResultRefs(ctx context.Context, actor *auth.Actor, r
 		case strings.HasPrefix(objectID, "up_"):
 			uploadID = objectID
 		}
+	}
+	// MCP wraps the created Issue or comment inside object. A creation
+	// request has no ID yet, so its arguments alone cannot guard a replay.
+	obj, _ := result["object"].(map[string]any)
+	commentID := ""
+	if issue, ok := obj["issue"].(map[string]any); ok {
+		issueID = mapString(issue, "id")
+	} else if comment, ok := obj["comment"].(map[string]any); ok {
+		issueID, commentID = mapString(comment, "issueId"), mapString(comment, "id")
+	}
+	if issueID != "" && !s.canDiscloseIssue(ctx, actor, workID, issueID, commentID) {
+		return false
+	}
+	if actor.IsAdmin() {
+		return true
 	}
 	if versionID != "" && workID == "" {
 		_ = s.Store.QueryRow(ctx, `select work_id from work_versions where id=$1`, versionID).Scan(&workID)

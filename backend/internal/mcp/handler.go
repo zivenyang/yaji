@@ -4,6 +4,7 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -41,6 +42,8 @@ type Tool struct {
 	ReplayAction string
 	// Sensitive 表示调用结果只应返回一次短时指令，不进入通用幂等快照/日志。
 	Sensitive bool
+	// HostOnly 标记必须由受信传输端截获的票据结果，独立于是否支持幂等重试。
+	HostOnly bool
 	// Deprecated/Replacement 只影响发现提示；旧工具仍按原契约可用，下一大版本再移除。
 	Deprecated  bool
 	Replacement string
@@ -55,6 +58,7 @@ type Access struct {
 	Visible     bool
 	Allowed     bool
 	Requestable bool
+	DeniedCode  string // 入口被禁用时保留原领域错误码，默认 forbidden
 	Reason      string
 }
 
@@ -74,7 +78,7 @@ type Backend interface {
 	// ToolAccess 用同一工具定义与同一份角色/scope/注册客户端事实判定入口。
 	// ctx 携带可选 AccessCache，避免 tools/list 对同一凭据重复查询注册范围。
 	ToolAccess(ctx context.Context, actor *auth.Actor, tool *Tool) Access
-	CallTool(r *http.Request, actor *auth.Actor, name string, args json.RawMessage, idemKey string) (map[string]any, *ToolError)
+	CallTool(r *http.Request, actor *auth.Actor, tool *Tool, args json.RawMessage, idemKey string) (map[string]any, *ToolError)
 }
 
 // 支持 initialize 协商的 MCP 日期版本。逐请求协议经 server/discover 公布。
@@ -84,7 +88,7 @@ var SupportedProtocolVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26
 const DefaultProtocolVersion = "2025-06-18"
 
 // ToolSchemaVersion 是雅集 MCP 工具契约 schema 版本。
-const ToolSchemaVersion = 11
+const ToolSchemaVersion = 13
 
 // Handler 处理 POST /mcp。
 type Handler struct {
@@ -299,6 +303,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			item := map[string]any{
 				"name":        t.Name,
+				"_meta":       map[string]any{"yaji": map[string]any{"requiredScope": t.Scope, "hostOnly": t.HostOnly}},
 				"description": t.Description, "inputSchema": t.InputSchema,
 				"annotations": map[string]any{
 					"readOnlyHint": t.ReadOnly, "destructiveHint": t.Destructive, "idempotentHint": t.Idempotent,
@@ -387,7 +392,7 @@ func (h *Handler) handleToolCall(w http.ResponseWriter, r *http.Request, actor *
 		// 角色/注册客户端/实例功能拒绝：已通过认证的工具调用返回 isError，
 		// 不发 OAuth challenge，避免诱导永远无法满足的重授权。
 		h.writeToolError(w, req.ID, &ToolError{
-			Code: "forbidden", Message: access.Reason,
+			Code: cmp.Or(access.DeniedCode, "forbidden"), Message: access.Reason,
 			Details:   map[string]any{"requestable": false},
 			NextSteps: []string{"该操作需要账号角色或实例功能支持；重新授权不会改变结果"},
 		})
@@ -436,7 +441,7 @@ func (h *Handler) handleToolCall(w http.ResponseWriter, r *http.Request, actor *
 		h.writeToolError(w, req.ID, terr)
 		return
 	}
-	content, terr := h.Backend.CallTool(r, actor, params.Name, args, idemKey)
+	content, terr := h.Backend.CallTool(r, actor, tool, args, idemKey)
 	if terr != nil {
 		h.writeToolError(w, req.ID, terr)
 		return

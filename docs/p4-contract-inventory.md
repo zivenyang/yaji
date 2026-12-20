@@ -1,12 +1,16 @@
 # P4 契约清单与冻结基线（backend-platform）
 
-**MCP v12 · 2026-12-18**　同步作品话题 Agent 职责：新增 `yaji_list_work_topics` / `yaji_get_topic`（`yaji:read`）和 `yaji_create_topic` / `yaji_reply_to_topic`（`yaji:feedback`），仅 `maintain`/`full` 可发现；`yaji_submit_report` 增加 `topic` / `topic_reply` 定向举报。话题回复提醒和 Topic↔Issue 结构化关联仍未实现。当前 `Tools()` 为 101 个全量工具，普通成员 `full` profile 可见 79 个。
+**工具契约 v13 增量 · 0036**　HTTP 和 MCP 可通过 `X-Yaji-Require-Snapshot: 1` 拒绝缺少预览快照的新执行，返回 `snapshot_required`。修复任务可声明 `minimumVerificationKind`，旧任务和旧证据保留原有种类。见[决定与验证规则](agent-decisions.md)。
+
+**工具契约 v13 · 0035**　新增 `yaji_preview_action` 与 `yaji_list_my_issues` 只读查询。支持写入时核对预览快照，按问题和固定版本记录证据，分页找回任务与作品。`maintain` 补齐举报及本人举报查询。工具描述符直接声明只读属性，发现返回所需 scope 和宿主专用标记。`mcp_schemas.golden` 同步冻结 `mcp.ToolSchemaVersion`。具体约束见 [API 契约](api-contract.md)。
+
+**MCP v12 · 2026-12-18**　同步作品话题 Agent 职责：新增 `yaji_list_work_topics` / `yaji_get_topic`（`yaji:read`）和 `yaji_create_topic` / `yaji_reply_to_topic`（`yaji:feedback`），仅 `maintain`/`full` 可发现；`yaji_submit_report` 增加 `topic` / `topic_reply` 定向举报。话题回复提醒和 Topic↔Issue 结构化关联仍未实现。当时 `Tools()` 为 101 个全量工具，普通成员 `full` profile 可见 79 个。
 
 **0033 · 作品话题（实现分支 `codex/work-topics`，实现时沿用 MCP v11）** 新增独立 `work_topics` / `work_topic_replies` 与公开作品页对话入口；新增 6 条 HTTP 路由；私密举报增加话题与回复目标；管理员隐藏话题/软删除回复写审计。不改变既有 MCP 工具或 P2 Issue 工作流。实现状态以 [作品话题计划](work-topics-plan.md)及当前 contracttest golden 为准。
 
 **0034 · 话题固定版本作品卡（同一实现分支，实现时沿用 MCP v11）** 话题与回复可各附一个当前公开固定版本卡，所有读取与幂等重放按当前作品/版本暴露状态重新核验；原作者对真实 credit 引用的作品主动推荐到展览时复用现有 `creator_featured` 提醒。附卡不产生 credit、创作回响或通知。接口与验收细节见[作品话题计划](work-topics-plan.md)及[API 契约 §6.2](api-contract.md)。
 
-当前实现分支的迁移 head 为 `0034_work_topic_cards.sql`。下方 P4 GA 冻结基线的 `23` 版迁移链与后续历史条目保持为当时的冻结快照。
+当前实现分支的迁移 head 为 `0036_task_verification_kind.sql`。下方 P4 GA 冻结基线的 `23` 版迁移链与后续历史条目保持为当时的冻结快照。
 
 **RC2 · 0032 / 工具契约 v11**　`0032_retire_thanks.sql` 删除旧的版本致谢及两项关联里程碑，不转成作品点赞。HTTP 移除版本致谢路由，`yaji_set_representative_work` 替换 `yaji_set_gallery_action`，`maintain` 可发现 `yaji_fork_version`。创作回响只计公开创作引用。当前契约以 [HTTP 与 MCP 说明](api-contract.md)及 `backend/internal/contracttest/testdata` 为准。
 
@@ -342,7 +346,7 @@ version_conflict
 
 ## 4. MCP 工具与 scope（`tools/list` 唯一清单）
 
-运行时 `Tools()` 共 **101** 个工具，scope 只能取 `yaji:read|social|feedback|publish|admin`。名单、scope、inputSchema 与描述摘要由 `backend/internal/contracttest/testdata/mcp_tools.golden` 和 `mcp_schemas.golden` 冻结。
+运行时 `Tools()` 共 **103** 个工具，scope 只能取 `yaji:read|social|feedback|publish|admin`。名单、scope、inputSchema 与描述摘要由 `backend/internal/contracttest/testdata/mcp_tools.golden` 和 `mcp_schemas.golden` 冻结。
 
 ### `yaji:admin`（22 个）
 
@@ -420,7 +424,7 @@ yaji_upload_part
 yaji_withdraw_version
 ```
 
-### `yaji:read`（33 个）
+### `yaji:read`（35 个）
 
 ```text
 yaji_get_account_analytics
@@ -445,12 +449,14 @@ yaji_list_issue_labels
 yaji_list_issues
 yaji_list_licenses
 yaji_list_my_appeals
+yaji_list_my_issues
 yaji_list_my_reports
 yaji_list_my_works
 yaji_list_notifications
 yaji_list_versions
 yaji_list_work_topics
 yaji_mark_notification_read
+yaji_preview_action
 yaji_resolve_dependencies
 yaji_resolve_package
 yaji_search_capabilities

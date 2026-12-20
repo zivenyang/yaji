@@ -34,7 +34,7 @@ export function AgentConnectPage() {
   const { t } = useI18n()
   const origin = typeof window === 'undefined' ? '' : window.location.origin
   const endpoint = mcpEndpoint(origin)
-  const [mode, setMode] = useState<AgentProfile>('maintain')
+  const [mode, setMode] = useState<AgentProfile>('use')
   return <section aria-labelledby="agent-connect-title" className="mx-auto grid min-w-0 max-w-3xl gap-7 pt-4 sm:pt-10">
     <header className="grid gap-3">
       <h1 id="agent-connect-title" className="text-2xl font-semibold tracking-tight sm:text-3xl">{t('connect.title')}</h1>

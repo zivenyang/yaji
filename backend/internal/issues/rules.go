@@ -76,6 +76,29 @@ func ValidVisibility(v string) bool {
 // ValidState 报告 Issue 状态是否合法。
 func ValidState(s string) bool { return s == StateOpen || s == StateClosed }
 
+// ValidVerificationKind describes what was checked, independently of how
+// the author recorded it (for example, manual or automated).
+func ValidVerificationKind(kind string) bool { return verificationLevel(kind) > 0 }
+
+func verificationLevel(kind string) int {
+	switch kind {
+	case "file_check":
+		return 1
+	case "isolated_run":
+		return 2
+	case "real_environment":
+		return 3
+	}
+	return 0
+}
+
+// MeetsMinimum applies only to a repair task. Always show the actual kind on
+// the Issue, regardless of which minimum a task's author chose.
+func (v *AuthorVerification) MeetsMinimum(kind string) bool {
+	required := verificationLevel(kind)
+	return v != nil && v.Outcome == "passed" && required > 0 && verificationLevel(v.VerificationKind) >= required
+}
+
 // ValidStateReason 报告关闭原因是否合法。
 func ValidStateReason(r string) bool {
 	switch r {

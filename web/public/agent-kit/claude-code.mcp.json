@@ -3,7 +3,7 @@
     "yaji": {
       "type": "http",
       "url": "<YAJI_ORIGIN>/mcp",
-      "headers": { "X-Yaji-Profile": "maintain" }
+      "headers": { "X-Yaji-Profile": "use" }
     }
   }
 }

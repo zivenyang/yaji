@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"yaji/internal/auth"
+	"yaji/internal/mcp"
 )
 
 // mcpContractScopes 是 docs/api-contract.md §10.9 规定的 P1 工具清单与 scope。
@@ -45,16 +46,6 @@ func mcpContractScopes() map[string]string {
 	return want
 }
 
-// isMCPReadTool 判断工具是否只读（只读工具不要求 idempotency_key）。
-func isMCPReadTool(name string) bool {
-	for _, prefix := range []string{"yaji_get", "yaji_list", "yaji_search", "yaji_resolve", "yaji_whoami"} {
-		if strings.HasPrefix(name, prefix) {
-			return true
-		}
-	}
-	return false
-}
-
 // TestP1MCPToolContract 枚举 Tools() 断言：§10.9 名单齐全且 scope 一致、
 // 已删除旧名不存在、无重名、schema 为对象、写工具带 idempotency_key、成功/失败 nextSteps 非空。
 func TestP1MCPToolContract(t *testing.T) {
@@ -63,12 +54,7 @@ func TestP1MCPToolContract(t *testing.T) {
 	if len(tools) < len(mcpContractScopes()) {
 		t.Fatalf("Tools() 数量 %d 少于契约要求的 %d", len(tools), len(mcpContractScopes()))
 	}
-	type toolView struct {
-		scope  string
-		schema map[string]any
-	}
-	byName := map[string]toolView{}
-	sensitive := map[string]bool{}
+	byName := map[string]mcp.Tool{}
 	removed := map[string]bool{
 		"yaji_bookmark_version":       true, // §10.9：旧名删除，不保留别名
 		"yaji_admin_withdraw_version": true, // 旧管理员撤回工具已由 yaji_admin_takedown_version 取代
@@ -91,33 +77,30 @@ func TestP1MCPToolContract(t *testing.T) {
 		default:
 			t.Fatalf("%s scope 非法：%q", tool.Name, tool.Scope)
 		}
-		byName[tool.Name] = toolView{scope: tool.Scope, schema: tool.InputSchema}
-		if tool.Sensitive {
-			sensitive[tool.Name] = true
-		}
+		byName[tool.Name] = tool
 	}
 	for name, scope := range mcpContractScopes() {
 		got, ok := byName[name]
 		if !ok {
 			t.Fatalf("§10.9 要求工具缺失：%s", name)
 		}
-		if got.scope != scope {
-			t.Fatalf("%s scope = %q，契约要求 %q", name, got.scope, scope)
+		if got.Scope != scope {
+			t.Fatalf("%s scope = %q，契约要求 %q", name, got.Scope, scope)
 		}
 	}
-	for name := range byName {
-		if isMCPReadTool(name) {
+	for name, tool := range byName {
+		if tool.ReadOnly {
 			continue
 		}
 		// 敏感签发工具每次返回新短时凭据，明确不参与通用幂等/重放。
-		if sensitive[name] {
+		if tool.Sensitive {
 			status := toolStatus(name, map[string]any{"status": "ok"})
 			if steps := toolNextSteps(name, status); len(steps) == 0 {
 				t.Fatalf("敏感写工具 %s 成功路径缺少 nextSteps", name)
 			}
 			continue
 		}
-		props, _ := byName[name].schema["properties"].(map[string]any)
+		props, _ := tool.InputSchema["properties"].(map[string]any)
 		if _, ok := props["idempotency_key"]; !ok {
 			t.Fatalf("写工具 %s 缺少 idempotency_key 属性", name)
 		}
