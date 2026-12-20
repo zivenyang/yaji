@@ -302,7 +302,7 @@ sbom_pkglist() {
     awk '/^P:/{name=substr($0,3)} /^V:/{ver=substr($0,3); if(name!=""){print name "\t" ver; name=""}}' || true
   docker cp "$cid:/var/lib/dpkg/status" - 2>/dev/null | tar -xO 2>/dev/null | \
     awk '/^Package:/{name=$2} /^Version:/{ver=$2; if(name!=""){print name "\t" ver; name=""}}' || true
-  docker rm -f "$cid" >/dev/null 2>&1 || true
+  docker container rm --volumes "$cid" >/dev/null 2>&1 || true
 }
 for pair in "yaji-app:yaji-app:${VERSION}" "yaji-frontend:yaji-frontend:${VERSION}" "runtime-db:${POSTGRES_IMAGE}" "runtime-object-store:${RUSTFS_IMAGE}"; do
   role="${pair%%:*}"; image="${pair#*:}"

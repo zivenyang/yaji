@@ -33,6 +33,8 @@
 
 ## 指引与续办
 
+接入页的 `publish` 和 `maintain` 配置会发送 `X-Yaji-Require-Snapshot: 1`。登录与调用保持相同的请求头。该选项防止客户端漏传快照。宿主需要强制执行时应固定请求头，并限制未经预览的其他写入路径。未开启时兼容旧客户端。只查询进度无需增加 scope。
+
 见[动作预览与提交](agent-decisions.md)、[跨客户端找回与重试](agent-resume.md)和[真实交接记录](verification/harness-20261220/README.md)。接入包内的 `contract-examples.json` 包含固定版获取、业务决定和失败恢复的输入输出节选。
 
 `resume` 是指引主题，任务查询用 `publish` 或 `maintain`。`yaji_get_task` 与 `yaji_list_my_works` 可按 `nextCursor` 续查。`maintain` 中的 `yaji_list_my_issues` 可找回本人提交和负责的反馈，`yaji_list_my_reports` 只查举报。发版、公开或关联修复并关闭前，先读取 `yaji_preview_action` 或任务详情里的 `preview`。确认影响符合本次委托再提交对应 `expectedSnapshot`，目标变化时重新核对。

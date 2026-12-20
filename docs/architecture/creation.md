@@ -89,7 +89,7 @@
 
 ## 任务续办
 
-任务可由同一账号的另一个授权客户端继续。任务仅绑定已存在的固定版本，不保存原始提示词、会话、授权票据或本地素材。`yaji_start_task` 登记意图，`yaji_get_task` 不带 ID 时列出本人最近 20 个未完成任务的可见项。带 `taskId` 可查看 `revision`、目标现状、`nextAction` 和包含 `operationId` 的步骤历史。
+任务可由同一账号的另一个授权客户端继续。任务仅绑定已存在的固定版本，不保存原始提示词、会话、授权票据或本地素材。`yaji_start_task` 登记意图，`yaji_get_task` 不带 ID 时默认每页列出 20 个本人可见的未完成任务，可沿 `nextCursor` 续查。带 `taskId` 可查看 `revision`、目标现状、`nextAction` 和包含 `operationId` 的步骤历史。
 
 | 目标 | 可执行步骤 | 完成依据 |
 | --- | --- | --- |
@@ -102,6 +102,18 @@
 以查询结果为准，已完成的步骤会跳过。`yaji_advance_task` 每次只执行一项，携带最新 `revision` 和本次写入的 `idempotency_key`。重试沿用原参数与原键。服务端锁定任务和目标，复查作者、版本摘要、作品修订号、草稿元数据和版本指针。实际发布、公开和解决反馈复用原有业务动作。普通 Issue 可直接关闭，也可关联符合发布条件的修复版。通过 `repair` 解决问题和完成任务都要求对应的作者验证通过。
 
 遇到 `verify` 需要实际验证后通过 `yaji_record_version_evidence` 记录。`wait_approval` 需要独立审批，`changed` 和 `blocked` 需重新核对。`cancel` 只终止跟踪，已经发生的操作和独立审批仍然有效。
+
+### 修复任务的最低验证要求
+
+创建 `repair` 时可指定 `minimumVerificationKind`。例如，用户要求确认周报输出保留负责人时，可在 `yaji_start_task` 中指定 `"minimumVerificationKind":"isolated_run"`。只有受托并具备执行权限时才试跑。最低要求只在创建任务时选择，其他目标不接受该参数。
+
+| 任务最低要求 | 可以推进的最新作者通过记录 |
+| --- | --- |
+| `file_check`（未指定和旧任务的默认值） | 文件检查、隔离试跑或实际环境验证 |
+| `isolated_run` | 隔离试跑或实际环境验证 |
+| `real_environment` | 实际环境验证 |
+
+先取当前作者对该问题当前修订和指定固定版的最新记录，再核对结果和种类。缺少记录、最新失败或未达到门槛时，`nextAction=verify`。例如实际环境失败后，即使又做了一次文件检查并通过，也不能据此推进要求实际环境的任务。用 `yaji_get_task(taskId)` 复查最低要求、可用的 `authorVerification` 摘要和下一步。进入 `resolve` 后用该任务的 `preview` 核对影响。另行委托的普通关闭仍按问题规则执行，不能将普通关闭宣称为任务验证通过。
 
 ### 作者验证与问题关闭
 

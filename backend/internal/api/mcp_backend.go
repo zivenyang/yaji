@@ -365,9 +365,17 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, tool *mcp.Tool, ar
 		_, result, te := s.executeTool(r.WithContext(ctx), actor, name, canonical)
 		return result, te
 	}
+	// A successful receipt can be read back after the client opts into stricter
+	// requests. Check the header only for new execution, as on the HTTP path.
+	executeWrite := func(innerCtx context.Context) (int, map[string]any, *mcp.ToolError) {
+		if err := checkToolSnapshotRequirement(r, name, argMap); err != nil {
+			return err.HTTPStatus, nil, &mcp.ToolError{Code: err.Code, Message: err.Message, Details: err.Details, NextSteps: []string{err.Message}}
+		}
+		return s.executeTool(r.WithContext(innerCtx), actor, name, canonical)
+	}
 	if idemKey == "" {
 		innerCtx, hooks := withUploadCleanupHooks(ctx)
-		status, result, te := s.executeTool(r.WithContext(innerCtx), actor, name, canonical)
+		status, result, te := executeWrite(innerCtx)
 		if te == nil && status >= 200 && status < 300 {
 			s.runUploadCleanupHooks(hooks)
 			_, _, _ = notifications.Dispatch(context.WithoutCancel(r.Context()), s.Store, 50)
@@ -386,7 +394,7 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, tool *mcp.Tool, ar
 		var status int
 		innerCtx, hooks := withUploadCleanupHooks(ctx)
 		uploadHooks = hooks
-		status, result, te = s.executeTool(r.WithContext(innerCtx), actor, name, canonical)
+		status, result, te = executeWrite(innerCtx)
 		if te != nil {
 			op, _ := te.Details["operationId"].(string)
 			return status, "application/json", string(mustJSON(toolErrorResult(te, op))), op
@@ -1857,7 +1865,12 @@ func toolStatus(name string, body map[string]any) string {
 		return "private"
 	case "yaji_create_version", "yaji_import_git_version":
 		return "ready"
-	case "yaji_publish_version", "yaji_reissue_version":
+	case "yaji_publish_version":
+		return "published"
+	case "yaji_reissue_version":
+		if version, ok := body["version"].(map[string]any); ok && mapString(version, "status") == workstate.VersionReady {
+			return "ready"
+		}
 		return "published"
 	case "yaji_withdraw_version":
 		return "withdrawn"
@@ -1936,7 +1949,10 @@ func toolNextSteps(name, status string) []string {
 	case "yaji_publish_version":
 		return []string{"defaultVersionId/latestVersionId 已按 SemVer 重算。若需公开，先用 yaji_preview_action(action=share) 核对整个作品的受众和委托", "使用固定版本链接与 dist.sha256，不要引用 latest/next 作为固定安装目标"}
 	case "yaji_reissue_version":
-		return []string{"修正版已复用旧 dist 重建 manifest，旧版本已撤回；核对 source/license 与 manifest 摘要", "若 publish=false，调用 yaji_publish_version 发布后手动撤回旧版"}
+		if status == "ready" {
+			return []string{"修正版仍为草稿，旧版本保持不变。发版前先用 yaji_preview_action 核对影响与委托，撤回旧版需单独授权"}
+		}
+		return []string{"修正版已复用旧 dist 重建 manifest，旧版本已撤回；核对 source/license 与 manifest 摘要"}
 	case "yaji_withdraw_version":
 		return []string{"旧链接不会回退到其他版本；如需新内容请发布新版本", "检查是否存在下载/预览旧票据（服务端会立即失效）"}
 	case "yaji_get_approval":

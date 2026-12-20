@@ -1,5 +1,7 @@
 # P4 契约清单与冻结基线（backend-platform）
 
+**工具契约 v13 增量 · 0036**　HTTP 和 MCP 可通过 `X-Yaji-Require-Snapshot: 1` 拒绝缺少预览快照的新执行，返回 `snapshot_required`。修复任务可声明 `minimumVerificationKind`，旧任务和旧证据保留原有种类。见[决定与验证规则](agent-decisions.md)。
+
 **工具契约 v13 · 0035**　新增 `yaji_preview_action` 与 `yaji_list_my_issues` 只读查询。支持写入时核对预览快照，按问题和固定版本记录证据，分页找回任务与作品。`maintain` 补齐举报及本人举报查询。工具描述符直接声明只读属性，发现返回所需 scope 和宿主专用标记。`mcp_schemas.golden` 同步冻结 `mcp.ToolSchemaVersion`。具体约束见 [API 契约](api-contract.md)。
 
 **MCP v12 · 2026-12-18**　同步作品话题 Agent 职责：新增 `yaji_list_work_topics` / `yaji_get_topic`（`yaji:read`）和 `yaji_create_topic` / `yaji_reply_to_topic`（`yaji:feedback`），仅 `maintain`/`full` 可发现；`yaji_submit_report` 增加 `topic` / `topic_reply` 定向举报。话题回复提醒和 Topic↔Issue 结构化关联仍未实现。当时 `Tools()` 为 101 个全量工具，普通成员 `full` profile 可见 79 个。
@@ -8,7 +10,7 @@
 
 **0034 · 话题固定版本作品卡（同一实现分支，实现时沿用 MCP v11）** 话题与回复可各附一个当前公开固定版本卡，所有读取与幂等重放按当前作品/版本暴露状态重新核验；原作者对真实 credit 引用的作品主动推荐到展览时复用现有 `creator_featured` 提醒。附卡不产生 credit、创作回响或通知。接口与验收细节见[作品话题计划](work-topics-plan.md)及[API 契约 §6.2](api-contract.md)。
 
-当前实现分支的迁移 head 为 `0035_issue_evidence.sql`。下方 P4 GA 冻结基线的 `23` 版迁移链与后续历史条目保持为当时的冻结快照。
+当前实现分支的迁移 head 为 `0036_task_verification_kind.sql`。下方 P4 GA 冻结基线的 `23` 版迁移链与后续历史条目保持为当时的冻结快照。
 
 **RC2 · 0032 / 工具契约 v11**　`0032_retire_thanks.sql` 删除旧的版本致谢及两项关联里程碑，不转成作品点赞。HTTP 移除版本致谢路由，`yaji_set_representative_work` 替换 `yaji_set_gallery_action`，`maintain` 可发现 `yaji_fork_version`。创作回响只计公开创作引用。当前契约以 [HTTP 与 MCP 说明](api-contract.md)及 `backend/internal/contracttest/testdata` 为准。
 

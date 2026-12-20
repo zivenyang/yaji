@@ -465,6 +465,12 @@ func (s *Server) handlePatchIssue(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
+	if req.State != nil && *req.State == issues.StateClosed && req.FixedVersionID.Value != nil && strings.TrimSpace(*req.FixedVersionID.Value) != "" {
+		if err := checkSnapshotRequirement(r, req.ExpectedSnapshot, false); err != nil {
+			httpx.WriteError(w, r, err)
+			return
+		}
+	}
 	if req.ExpectedSnapshot != nil {
 		if req.State == nil || *req.State != issues.StateClosed || req.StateReason == nil || *req.StateReason != issues.ReasonCompleted || req.FixedVersionID.Value == nil || req.Deleted != nil || req.Title != nil || req.Body != nil || req.Labels != nil || req.Assignees != nil || req.Visibility != nil || req.Locked != nil {
 			httpx.WriteError(w, r, s.invalid("问题预览仅适用于关联修复版并关闭"))

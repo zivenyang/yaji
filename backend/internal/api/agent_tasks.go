@@ -25,7 +25,10 @@ import (
 // A task records an intent, not a grant. Every step needs the current author,
 // scope, expected revision, and a new decision from the underlying action.
 type agentTask struct {
-	issue        *issues.Issue
+	issue                   *issues.Issue
+	proof                   *issues.AuthorVerification
+	MinimumVerificationKind *string `db:"minimum_verification_kind" json:"-"`
+
 	ID           string    `db:"id" json:"taskId"`
 	ActorID      string    `db:"actor_id" json:"-"`
 	WorkID       string    `db:"work_id" json:"workId"`
@@ -41,6 +44,8 @@ type agentTask struct {
 	UpdatedAt    time.Time `db:"updated_at" json:"updatedAt"`
 }
 type taskInput struct {
+	MinimumVerificationKind *string `json:"minimumVerificationKind"`
+
 	ExpectedSnapshot json.RawMessage `json:"expectedSnapshot"`
 	Limit            *int            `json:"limit"`
 	Cursor           string          `json:"cursor"`
@@ -58,7 +63,8 @@ func taskTools() []mcp.Tool {
 	fixed := strSchema("固定版本 ID")
 	return []mcp.Tool{
 		{Name: "yaji_start_task", Scope: auth.ScopePublish, Description: "为自己的固定版登记任务，不执行写入作品的动作。publish 仅发版，share 发版并公开，repair 发版后凭验证证据关联并解决问题。", InputSchema: objSchema(map[string]any{
-			"workId": strSchema("作品 ID"), "versionId": fixed, "goal": map[string]any{"type": "string", "enum": []string{"publish", "share", "repair"}}, "number": map[string]any{"type": "integer", "minimum": 1, "description": "仅 repair 必填，作品内 Issue 编号"}, "idempotency_key": idemProp(),
+			"minimumVerificationKind": map[string]any{"type": "string", "enum": []string{"file_check", "isolated_run", "real_environment"}, "description": "仅 repair 可选的最低验证种类。默认 file_check，须检查实际行为时选择 isolated_run 或 real_environment。"},
+			"workId":                  strSchema("作品 ID"), "versionId": fixed, "goal": map[string]any{"type": "string", "enum": []string{"publish", "share", "repair"}}, "number": map[string]any{"type": "integer", "minimum": 1, "description": "仅 repair 必填，作品内 Issue 编号"}, "idempotency_key": idemProp(),
 		}, "workId", "versionId", "goal", "idempotency_key")},
 		{Name: "yaji_get_task", Scope: auth.ScopeRead, ReadOnly: true, Description: "按 taskId 查本人任务当前事实、下一步和记录。省略 taskId 分页查本人任务摘要，默认返回未完成任务。", InputSchema: objSchema(map[string]any{
 			"taskId": strSchema("指定任务 ID 时不能同时传列表参数"),
@@ -71,6 +77,13 @@ func taskTools() []mcp.Tool {
 			"expectedSnapshot": snapshotSchema(), "taskId": strSchema("任务 ID"), "revision": map[string]any{"type": "integer", "minimum": 1}, "action": map[string]any{"type": "string", "enum": []string{"publish", "share", "resolve", "finish", "cancel"}}, "idempotency_key": idemProp(),
 		}, "taskId", "revision", "action", "idempotency_key")},
 	}
+}
+
+func (t *agentTask) minimumKind() string {
+	if t.MinimumVerificationKind == nil {
+		return "file_check"
+	}
+	return *t.MinimumVerificationKind
 }
 
 func (s *Server) taskTarget(r *http.Request, a *auth.Actor, t *agentTask) (*model.Work, *model.WorkVersion, error) {
@@ -166,7 +179,8 @@ func (s *Server) nextTaskStep(r *http.Request, t *agentTask, w *model.Work, v *m
 		if err != nil {
 			return "", err
 		}
-		if proof == nil || proof.Outcome != "passed" {
+		t.proof = proof
+		if !proof.MeetsMinimum(t.minimumKind()) {
 			return "verify", nil
 		}
 		if issue.State == "closed" {
@@ -205,6 +219,12 @@ func (s *Server) projectTask(r *http.Request, a *auth.Actor, t *agentTask, histo
 	out["visibility"] = w.Visibility
 	out["publiclyVisible"] = access.ExposeVersion(w, v)
 	out["defaultVersionId"] = w.DefaultVersionID
+	if t.Goal == "repair" {
+		out["minimumVerificationKind"] = t.minimumKind()
+		if history && t.proof != nil {
+			out["authorVerification"] = t.proof
+		}
+	}
 	if history {
 		switch next {
 		case "publish", "share", "resolve":
@@ -314,7 +334,10 @@ func (s *Server) runTask(r *http.Request, a *auth.Actor, name string, raw json.R
 			if (in.Goal != "publish" && in.Goal != "share" && in.Goal != "repair") || (in.Goal == "repair") != (in.Number != nil) || (in.Number != nil && *in.Number < 1) {
 				return s.invalid("任务目标或 Issue 编号无效")
 			}
-			task = &agentTask{ID: ids.New("task"), ActorID: a.ID(), WorkID: in.WorkID, VersionID: in.VersionID, Goal: in.Goal, Number: in.Number, Status: "active"}
+			if in.MinimumVerificationKind != nil && (in.Goal != "repair" || !issues.ValidVerificationKind(*in.MinimumVerificationKind)) {
+				return s.invalid("minimumVerificationKind 仅适用于 repair，可选 file_check、isolated_run 或 real_environment")
+			}
+			task = &agentTask{MinimumVerificationKind: in.MinimumVerificationKind, ID: ids.New("task"), ActorID: a.ID(), WorkID: in.WorkID, VersionID: in.VersionID, Goal: in.Goal, Number: in.Number, Status: "active"}
 		} else {
 			var err error
 			task, err = db.One[agentTask](ctx, s.Store, `select * from agent_tasks where actor_id=$1 and id=$2 for update`, a.ID(), in.TaskID)
@@ -352,7 +375,8 @@ func (s *Server) runTask(r *http.Request, a *auth.Actor, name string, raw json.R
 			task.Revision = 1
 			task.WorkRevision = w.Revision
 			task.Digest = v.Digest
-			_, err = s.Store.Exec(ctx, `insert into agent_tasks(id,actor_id,work_id,version_id,goal,issue_number,revision,work_revision,version_digest,target_fingerprint,status) values($1,$2,$3,$4,$5,$6,1,$7,$8,$9,'active')`, task.ID, a.ID(), w.ID, v.ID, task.Goal, task.Number, w.Revision, v.Digest, task.fingerprint(w, v))
+			_, err = s.Store.Exec(ctx, `insert into agent_tasks(id,actor_id,work_id,version_id,goal,issue_number,revision,work_revision,version_digest,target_fingerprint,status,minimum_verification_kind)
+                values($1,$2,$3,$4,$5,$6,1,$7,$8,$9,'active',$10)`, task.ID, a.ID(), w.ID, v.ID, task.Goal, task.Number, w.Revision, v.Digest, task.fingerprint(w, v), task.MinimumVerificationKind)
 		} else {
 			next, e := s.nextTaskStep(r, task, w, v)
 			if e != nil {

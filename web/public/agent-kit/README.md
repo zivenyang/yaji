@@ -31,6 +31,10 @@ codex mcp login yaji --oauth-client-registration dcr --scopes 'yaji:read'
 
 ## 怎样判断业务影响
 
+接入页的 `publish` 和 `maintain` 配置会发送 `X-Yaji-Require-Snapshot: 1`。登录与调用保持相同的请求头。该选项防止客户端漏传快照。宿主需要强制执行时应固定请求头，并限制未经预览的其他写入路径。未开启时兼容旧客户端。只查询进度无需增加 scope。
+
+开启后，`snapshot_required` 表示本次未执行。请先单独创建草稿，核对影响后再办理发版，不能去掉请求头重试。创建 `repair` 任务时，可指定 `minimumVerificationKind`。只检查文件用 `file_check`，验证实际输出至少需要 `isolated_run`，指定真实环境用 `real_environment`。要求更强证据不等于批准运行代码或上送个人材料。
+
 先看 `tools/list` 的 `annotations.readOnlyHint` 与 `_meta.yaji.requiredScope`，再核对账号角色、对象和当前委托。`destructiveHint` 与 `idempotentHint` 不能代替业务检查。仅查进度时限用只读工具。
 
 | 目的 | 用途和最低 OAuth 授权 | 谁可以做、会改变什么 |

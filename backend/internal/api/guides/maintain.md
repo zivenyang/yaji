@@ -2,11 +2,11 @@
 
 询问创作回响时用 yaji_get_creator_impact，可按 workId、range=7d/30d/all、page 查询。creators 和 works 仅统计他人当前公开可读的创作引用，排除运行依赖。按 UTC 日汇总，不推断实际受益人数。
 按需查 yaji_list_my_works、yaji_list_issues、yaji_get_work_analytics。说明 UTC 统计截止日，区分下载完成、公开引用和验证结果。用户只要求建议时保持只读。
-提交反馈或评论需 yaji:feedback。阅读正文和外发材料须在授权范围内。修复由作品所有者用 yaji:publish 办理。先复现问题，按 publish 指引新建修正版并保留实际来源、展示和能力。不能覆盖旧版。获授权后可用 yaji_start_task(goal=repair,number=作品内编号) 追踪修复。
+提交反馈或评论需 yaji:feedback。阅读正文和外发材料须在授权范围内。修复由作品所有者用 yaji:publish 办理。先复现问题，按 publish 指引新建修正版并保留实际来源、展示和能力。不能覆盖旧版。获授权后用 yaji_start_task(workId,versionId,goal=repair,number=作品内编号,minimumVerificationKind,idempotency_key) 追踪修复。按本次委托选最低验证种类。只核对文件可选 file_check（省略时的兼容默认值），需要证明生成结果或其他运行行为时至少选 isolated_run，指定实际环境复核时选 real_environment。最低要求不会授权执行代码或外发材料。
 
-作者实测后经授权用 yaji_record_version_evidence 记录结果，指定 workId、versionId 及 number 或本人的活动 repair 任务 taskId，关联时必填 verificationKind。file_check 只说明文件内容，isolated_run 表示隔离试跑，real_environment 表示实际环境验证。manual / automated 只是记录方式。仅提交认可的摘要，内部问题内容不得写进公开证据。普通版本级记录不覆盖任何 Issue。
+作者实测后经授权用 yaji_record_version_evidence 记录结果，指定 workId、versionId 及 number 或本人的活动 repair 任务 taskId，关联时必填 verificationKind。file_check 只说明文件内容，isolated_run 表示隔离试跑，real_environment 表示实际环境验证。method 中的 manual / automated 只表示记录方式，不得据此推断验证种类。仅提交认可的摘要，内部问题内容不得写进公开证据。普通版本级记录不覆盖任何 Issue。
 
-关闭前用 yaji_preview_action(action=resolve,workId,versionId,number) 核对问题和修复版，按 resume 指引续办。repair 只接受本问题、固定版的有效作者通过记录。另行委托普通关闭时，所有者可用 yaji_manage_issue(action=resolve,fixedVersionId=该版本) 关联并关闭，带 workId、number、预览的 snapshot 作为 expectedSnapshot 和幂等键。区分已关闭、关联修复版、authorVerification 和反馈人复验。个人复验材料默认留在宿主，缺少原材料只能查状态，不声称已复验。
+已有 repair 任务时按 resume 指引重读 yaji_get_task(taskId)。核对 minimumVerificationKind 和 authorVerification，最新记录必须覆盖本问题与固定版、通过且达到要求。nextAction=verify 时先补足验证，不能另开低要求任务或改走普通关闭。nextAction=resolve 时核对任务详情的 preview，获关闭授权后用 yaji_advance_task 携带对应 revision、expectedSnapshot 和幂等键推进。另行委托普通关闭时，所有者先用 yaji_preview_action(action=resolve,workId,versionId,number) 核对问题和修复版，再用 yaji_manage_issue(action=resolve,fixedVersionId=该版本) 关联并关闭，带 workId、number、预览的 snapshot 作为 expectedSnapshot 和幂等键。区分已关闭、关联修复版、authorVerification 和反馈人复验。个人复验材料默认留在宿主，缺少原材料只能查状态，不声称已复验。
 
 修改作品展与创建独立副本需 yaji:social。作品展用 yaji_get_exhibition 读取。先向本人确认要公开的内容，再传 confirmed=true 调用 yaji_edit_exhibition 调整简介、展示风格与 displayed 里程碑。设定本人代表作用 yaji_set_representative_work。推荐他人作品到作品展用 yaji_set_curation，传固定 versionId 和 enabled，认可引用本人的新作时还需 sourceVersionId。推荐语使用本人确认的 note。不得把点赞、收藏自动转成公开推荐。
 只有用户明确要求复制独立作品时才用 yaji_fork_version，核对 workId、versionId 和允许复制的条件。副本默认私有。委托创作新成果时按复用流程交付草稿，无需 Fork。

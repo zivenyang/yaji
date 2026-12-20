@@ -410,6 +410,7 @@ test('review uses a read-only fixed target, carries the same snapshot on retries
     assert.equal(stub.calls.length, 3)
     for (const { init } of stub.calls.slice(1)) {
       assert.deepEqual(JSON.parse(String(init.body)), { expectedSnapshot: snapshot })
+      assert.equal(new Headers(init.headers).get('X-Yaji-Require-Snapshot'), '1')
       assert.equal(new Headers(init.headers).get('Idempotency-Key'), 'review-' + snapshot)
     }
     const share = await api.previewAction('wk_1', 'ver_1', 'share')

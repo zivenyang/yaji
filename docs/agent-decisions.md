@@ -17,6 +17,14 @@
 3. 提交时把本次 `snapshot` 原样放进 JSON 的 `expectedSnapshot`。使用任务时，在 `yaji_advance_task` 一并提交对应的 `taskId`、`revision`、`action` 和 `idempotency_key`。直接工具与任务二选一。HTTP 用 `Idempotency-Key`。在同一事务锁定目标后，服务端复核身份、权限、版本内容和元数据、作品修订、版本集合及相关问题和作者验证。`target_changed` 或任务 `changed`、`conflict` 时重新读取事实，按变化重新取得决定。失权或删除时可能只返回不可见。快照不授予权限，切换客户端或账号不能继承同意。
 4. 旧客户端仍可省略快照，继续执行已有的对象权限和状态校验。**只有传回快照的写入才能核对这次预览。** 新客户端不得在失败后去掉快照重提。旧修复任务若缺少问题修订绑定，`nextAction=changed`，请重新核对并登记新目标。旧证据继续作为版本级记录。
 
+## 受控客户端可要求快照
+
+在相应 HTTP 写入或 MCP `tools/call` 请求上发送 `X-Yaji-Require-Snapshot: 1`。发版、公开整件作品、关联修复并关闭以及任务的这三种步骤必须带 `expectedSnapshot`。遗漏快照时返回 `snapshot_required`，HTTP 直接请求的状态码为 409，MCP 则读取 `isError=true` 与 `structuredContent.code`。
+
+- `details.nextAction=preview` 时，先核对固定目标的最新预览和用户委托。已登记任务优先读 `yaji_get_task(taskId)`，带本次预览和修订推进一步。
+- `details.nextAction=create_draft` 时，组合请求未创建版本。`yaji_create_version(publish=true)`、`yaji_reissue_version` 默认行为或 `publish=true`、HTTP 的修正版自动发布都会在建稿前被拒绝。委托允许时以 `publish=false` 创建草稿，随后单独预览。修正版草稿保留旧版，撤回旧版需独立决定。
+- 该头只保护携带它的请求。省略或设为 `0` 沿用兼容模式，已经提供的快照仍然校验。宿主应在受控路径统一附加，避免 Agent 改写或代理丢弃。它不改变 OAuth 授权、独立审批、普通关闭、转私或读取权限。
+
 ## 权限与回执
 
 | 入口 | 最低 OAuth scope 与角色 | 判断依据 |
@@ -38,4 +46,4 @@
 
 ## 验收入口
 
-`TestActionPreviewHandoff` 对比 Web HTTP 与两个独立 OAuth 客户端，检查草稿、受众、问题和验证漂移，以及待批、同键重放和转私后的链接。`TestActionPreviewApprovalDrift` 覆盖审批期间扫描结论变化。`TestIssueEvidenceScope`、`TestAgentTaskResume` 和 `TestAgentResume*` 覆盖证据与跨端找回。`TestAgentKitContractExamples` 用实际工具声明校验接入样本参数。真实客户端交接见[隔离验收脚本](../scripts/agent-client-e2e/README.md)。
+`TestActionPreviewHandoff` 对比 Web HTTP 与两个独立 OAuth 客户端，检查草稿、受众、问题和验证漂移，以及待批、同键重放和转私后的链接。`TestActionPreviewApprovalDrift` 覆盖审批期间扫描结论变化。`TestRequireActionSnapshot` 覆盖缺少快照和组合自动发布，`TestRepairMinimumVerificationKind` 覆盖行为证据门槛。`TestIssueEvidenceScope`、`TestAgentTaskResume` 和 `TestAgentResume*` 覆盖证据与跨端找回。`TestAgentKitContractExamples` 用实际工具声明校验接入样本参数。真实客户端交接见[隔离验收脚本](../scripts/agent-client-e2e/README.md)。

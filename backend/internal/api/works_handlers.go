@@ -451,6 +451,15 @@ func (s *Server) handlePatchWork(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, s.invalid("没有可更新的字段"))
 		return
 	}
+	if vis, ok := raw["visibility"]; ok {
+		var target string
+		if json.Unmarshal(vis, &target) == nil && target == "public" {
+			if err := checkSnapshotRequirement(r, raw["expectedSnapshot"], false); err != nil {
+				httpx.WriteError(w, r, err)
+				return
+			}
+		}
+	}
 	if snapshot, ok := raw["expectedSnapshot"]; ok {
 		var versionID, vis string
 		if len(raw) != 3 || json.Unmarshal(raw["versionId"], &versionID) != nil || versionID == "" || json.Unmarshal(raw["visibility"], &vis) != nil || vis != "public" {
@@ -1555,6 +1564,10 @@ func (s *Server) handlePublishVersion(w http.ResponseWriter, r *http.Request) {
 			httpx.WriteError(w, r, err)
 			return
 		}
+	}
+	if err := checkSnapshotRequirement(r, req.ExpectedSnapshot, false); err != nil {
+		httpx.WriteError(w, r, err)
+		return
 	}
 	if req.ExpectedSnapshot != nil {
 		s.reviewedAction(w, r, actionTarget{WorkID: r.PathValue("workId"), VersionID: r.PathValue("versionId"), Action: "publish"}, req.ExpectedSnapshot, s.publishVersion)

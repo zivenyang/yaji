@@ -299,6 +299,9 @@
 
 ### 跨客户端协作
 
+- HTTP 与 MCP 可按请求发送 `X-Yaji-Require-Snapshot: 1` 防止遗漏。新执行缺少快照时返回 `snapshot_required`（HTTP 409）。合并建版并发布、自动发布修正版会在创建前被拒绝，客户端应先单独建稿。仍可按当前权限重放同键同参的历史成功结果。兼容模式为省略请求头或传 `0`。
+- 仅 `goal=repair` 可指定 `minimumVerificationKind`。`file_check` 为默认值，需要运行结果时指定 `isolated_run` 或 `real_environment`。仅在最新通过记录达到所选要求时推进任务，普通关闭仍保留。
+
 - 参见[动作预览、回执和固定版获取](agent-decisions.md)及[接入包 JSON 样本](../web/public/agent-kit/contract-examples.json)。`yaji_preview_action(workId,versionId,action,number?)` 需 `yaji:read`，按当前权限预览本人目标。`publish`、`share`、`resolve` 分别对应单版发布、整件公开和关闭问题并关联固定修复版。仅 `resolve` 要求 `number`。
 - `yaji_publish_version`、`yaji_set_work_visibility` 的公开请求、`yaji_manage_issue(action=resolve)` 和任务中的对应步骤可回传 `expectedSnapshot`。公开请求带快照时同时提供 `versionId`。旧决定与当前目标不符时返回 `target_changed`，HTTP 409。待批只能报告 `pending_approval`，重读对象后才可交付公开链接。
 - `yaji_record_version_evidence` 支持按 `number` 或 `taskId` 关联修复目标。关联时必填 `verificationKind=file_check|isolated_run|real_environment`。普通关闭无需证明，`repair` 必须具备有效的问题级作者通过记录。
@@ -321,7 +324,7 @@
 - `tools/list` 提供 `_meta.yaji.requiredScope` 与 `_meta.yaji.hostOnly`。后者为真时，宿主须隔离上传授权或下载票据，不能转交模型。查进度限用 `annotations.readOnlyHint=true` 的工具，服务端重查当前事实、保留操作审计，不重放查询快照。`yaji_mark_notification_read` 改变已读状态，`yaji_list_issue_labels` 可能初始化默认标签，虽使用 `yaji:read` 均标为有副作用。
 - `X-Yaji-Profile` 取 `use|publish|maintain|full`，省略即 `full`。发现范围和部分结果摘要随之变化，授权逐次复核。`resources/list` 和 `resources/read` 以 `yaji:read` 读取 `yaji://guides/{topic}`。`yaji_get_guide(topic)` 提供同样的内容，主题有 `use`、`publish`、`maintain`、`resume`。详见[接入指南](agent-connect.md)。手动审批队列、批准和拒绝仅在 `manual` 实例向已获 `yaji:admin` 授权的管理员展示。切换到 `auto` 后通过旧清单调用仍返回 `manual_mode_disabled`。
 - `yaji:read` 增加 `yaji_get_task(taskId?|workId?,status?,limit?,cursor?)`、`yaji_get_gallery(personal?,versionId?)`。`yaji_get_capability` 可附 `path` 读取单个包内说明。`yaji:social` 增加 `yaji_set_representative_work(workId,versionId,enabled)`。本人可设置或撤销代表作。`maintain` 包含该工具与 `yaji_fork_version`，后者只在明确要求独立私有副本时调用。
-- `yaji:publish` 增加 `yaji_start_task(workId,versionId,goal,number?,idempotency_key)` 和 `yaji_advance_task(taskId,revision,action,idempotency_key,expectedSnapshot?)`。目标 `publish|share|repair`，动作 `publish|share|resolve|finish|cancel`。任务变更或步骤不匹配返回 `conflict`。详见[续办规则](architecture/creation.md#任务续办)。
+- `yaji:publish` 增加 `yaji_start_task(workId,versionId,goal,number?,minimumVerificationKind?,idempotency_key)` 和 `yaji_advance_task(taskId,revision,action,idempotency_key,expectedSnapshot?)`。目标 `publish|share|repair`，动作 `publish|share|resolve|finish|cancel`。任务变更或步骤不匹配返回 `conflict`。详见[续办规则](architecture/creation.md#任务续办)。
 
 ### 话题 MCP（v12 引入）
 

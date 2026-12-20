@@ -92,7 +92,7 @@ yaji_set_work_settings scope=yaji:publish readonly=false desc=fba5aaf39d94abf2 s
 yaji_set_work_slug scope=yaji:publish readonly=false desc=97704eb7de3d5c37 schema=9b8b0377998daf87
 yaji_set_work_tags scope=yaji:publish readonly=false desc=f72b830b211cb0ef schema=ff547b2f64b57ce8
 yaji_set_work_visibility scope=yaji:publish readonly=false desc=d4cf9e5633af7937 schema=cd599a52dc41d274
-yaji_start_task scope=yaji:publish readonly=false desc=ec2330b81a015648 schema=5a7ff82ec487023f
+yaji_start_task scope=yaji:publish readonly=false desc=ec2330b81a015648 schema=f6a07e897a306e77
 yaji_submit_appeal scope=yaji:publish readonly=false desc=75913cbab31dd9e2 schema=fc457a42cd163ae0
 yaji_submit_report scope=yaji:feedback readonly=false desc=1040605c1ee3a253 schema=527d01c8bd8f86a8
 yaji_unarchive_work scope=yaji:publish readonly=false desc=e51595e75b3a3a81 schema=51dd7ac0da48fb47

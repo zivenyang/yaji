@@ -304,3 +304,23 @@ func TestDomainErrorMapping(t *testing.T) {
 		}
 	}
 }
+
+func TestMinimumVerification(t *testing.T) {
+	levels := []string{"file_check", "isolated_run", "real_environment"}
+	for i, actual := range levels {
+		for j, minimum := range levels {
+			proof := &AuthorVerification{VerificationKind: actual, Outcome: "passed"}
+			if proof.MeetsMinimum(minimum) != (i >= j) {
+				t.Errorf("%s vs %s", actual, minimum)
+			}
+			proof.Outcome = "failed"
+			if proof.MeetsMinimum(minimum) {
+				t.Errorf("failed %s met %s", actual, minimum)
+			}
+		}
+	}
+	var missing *AuthorVerification
+	if missing.MeetsMinimum("file_check") || (&AuthorVerification{VerificationKind: "real_environment", Outcome: "passed"}).MeetsMinimum("unknown") {
+		t.Fatal("missing proof or unknown minimum must not qualify")
+	}
+}

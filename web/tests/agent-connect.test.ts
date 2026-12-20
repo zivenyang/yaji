@@ -55,6 +55,10 @@ test('tool profiles change the discovery header without changing the OAuth resou
     const cc = JSON.parse(claudeMcpConfig(origin, mode)).mcpServers.yaji
     assert.equal(cc.url, origin + '/mcp')
     assert.equal(cc.headers['X-Yaji-Profile'], mode)
+    const strict = mode === 'publish' || mode === 'maintain'
+    assert.equal(cc.headers['X-Yaji-Require-Snapshot'], strict ? '1' : undefined)
+    assert.equal(claudeCommands(origin, mode).includes('--header "X-Yaji-Require-Snapshot: 1"'), strict)
+    assert.equal(codexMcpConfig(origin, mode).includes('"X-Yaji-Require-Snapshot" = "1"'), strict)
     assert.ok(codexMcpConfig(origin, mode).includes(`"X-Yaji-Profile" = "${mode}"`))
   }
   assert.doesNotMatch(codexLoginCommand('use'), /publish|feedback/)

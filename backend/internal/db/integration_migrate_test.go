@@ -25,7 +25,7 @@ import (
 	migrations "yaji/migrations"
 )
 
-const expectedHead = 35
+const expectedHead = 36
 
 func checkUpgradePlan(t *testing.T, plan *db.MigrationPlan, from int64) {
 	t.Helper()
@@ -243,7 +243,7 @@ func TestMigrateFrom0015AndFailureRollback(t *testing.T) {
 	store := newMigrateTestStore(t, "db_migrate_upgrade_it")
 	applyMigrationsUpTo(t, ctx, store, 15)
 
-	// 0015 存量库：待应用 0016–0035，旧记录没有校验和，新表尚未创建。
+	// 0015 存量库：待应用 0016–0036，旧记录没有校验和，新表尚未创建。
 	plan, err := db.PlanMigrations(ctx, store)
 	if err != nil {
 		t.Fatalf("0015 库 PlanMigrations 失败: %v", err)
@@ -271,7 +271,7 @@ func TestMigrateFrom0015AndFailureRollback(t *testing.T) {
 		t.Fatal("注入表不应被删除（验证失败未半删）")
 	}
 
-	// 修复后可重试：删掉冲突表，0016–0035 成功应用，历史校验和回填。
+	// 修复后可重试：删掉冲突表，0016–0036 成功应用，历史校验和回填。
 	if _, err := store.Exec(ctx, `drop table retention_job_state`); err != nil {
 		t.Fatalf("清理冲突表失败: %v", err)
 	}
@@ -334,7 +334,7 @@ func TestMigrateFrom0021ToHead(t *testing.T) {
 	}
 	checkUpgradePlan(t, plan, 21)
 	if err := db.Migrate(ctx, store); err != nil {
-		t.Fatalf("0021 → 0035 迁移失败: %v", err)
+		t.Fatalf("0021 → 0036 迁移失败: %v", err)
 	}
 	if got := scalarInt(t, ctx, store, `select coalesce(max(version),0) from schema_migrations`); got != expectedHead {
 		t.Fatalf("0021 升级后 head=%d，期望 %d", got, expectedHead)
@@ -476,5 +476,34 @@ func TestMigrateIssueEvidenceKeepsLegacyScope(t *testing.T) {
 	if !scalarBool(t, ctx, store, `select count(*)=1 from version_evidence where id='ev_one' and outcome='passed' and task='修复 #1'
         and issue_id is null and issue_revision is null and verification_kind is null and agent_task_id is null`) {
 		t.Fatal("原始版本证据丢失或被追溯关联")
+	}
+}
+
+func TestMigrateTaskVerificationKind(t *testing.T) {
+	ctx := t.Context()
+	store := newMigrateTestStore(t, "db_migrate_task_verification_kind")
+	applyMigrationsUpTo(t, ctx, store, 35)
+	for _, stmt := range []string{
+		`insert into users(id,username,display_name,password_hash,role,status,created_at,updated_at) values('usr_demo','demo','作者','x','member','active',now(),now())`,
+		`insert into works(id,owner_id,title,kind,summary,visibility,allow_fork,featured,tags,cover,environment,network,revision,ever_public,published_at,created_at,updated_at,slug,kind_source)
+        values('wk_doc','usr_demo','作品','doc','','public',false,false,'{}','notes','offline','',1,true,now(),now(),now(),'demo','auto')`,
+		`insert into work_versions(id,work_id,semver,status,digest,created_at,published_at)
+        values('ver_one','wk_doc','1.0.0','published','sha256:one',now(),now())`,
+		`insert into agent_tasks(id,actor_id,work_id,version_id,goal,issue_number,revision,work_revision,version_digest,target_fingerprint,status)
+        values('task_old','usr_demo','wk_doc','ver_one','repair',1,2,1,'sha256:one','original','active')`,
+	} {
+		if _, err := store.Exec(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Migrate(ctx, store); err != nil {
+		t.Fatal(err)
+	}
+	if !scalarBool(t, ctx, store, `select count(*)=1 from agent_tasks where id='task_old' and revision=2 and target_fingerprint='original'
+        and minimum_verification_kind is null`) {
+		t.Fatal("升级后旧修复任务的修订或门槛已改变")
+	}
+	if _, err := store.Exec(ctx, `update agent_tasks set minimum_verification_kind='automated'`); err == nil {
+		t.Fatal("不能把记录方式作为最低验证种类")
 	}
 }

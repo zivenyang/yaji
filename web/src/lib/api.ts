@@ -78,8 +78,8 @@ function buildQuery(params: Record<string, string | number | boolean | undefined
 }
 
 // Reuse the key only for this exact reviewed action. A changed target yields a new snapshot.
-function reviewHeaders(snapshot?: string) {
-  return snapshot ? { 'Idempotency-Key': 'review-' + snapshot } : undefined
+function reviewHeaders(snapshot?: string): Record<string, string> {
+  return snapshot ? { 'X-Yaji-Require-Snapshot': '1', 'Idempotency-Key': 'review-' + snapshot } : { 'X-Yaji-Require-Snapshot': '1' }
 }
 
 function unwrapWork(payload: unknown): WorkCard {
