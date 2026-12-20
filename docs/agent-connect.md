@@ -31,6 +31,10 @@
 
 `maintain` 和 `full` 可用 `yaji_get_exhibition` 查询[创作者作品展](architecture/creation.md#创作者作品展)。用户明确同意公开内容后，才可以使用 `yaji_edit_exhibition` 修改本人展示、用 `yaji_set_curation` 公开推荐或撤下指定版本。两个写入都要求 `confirmed=true`，重试时请沿用原幂等键。
 
+## 固定版正文核对
+
+`yaji_get_version` 对普通文档提供文件清单，模型可能看不到正文。需要做文件检查时，请由宿主按固定版和授权取得选定文件，核对 `workId`、`versionId`、大小和文件 SHA-256，再按委托交给 Agent。公开的自动化验收样本只传递已核对的虚构文档。`yaji_get_capability` 只适用于声明能力的版本，不能当作任意文档读取器。没有实际内容时停在待验证，不能从文件名、模板或发布回执推断验证通过。
+
 ## 指引与续办
 
 接入页的 `publish` 和 `maintain` 配置会发送 `X-Yaji-Require-Snapshot: 1`。登录与调用保持相同的请求头。该选项防止客户端漏传快照。宿主需要强制执行时应固定请求头，并限制未经预览的其他写入路径。未开启时兼容旧客户端。只查询进度无需增加 scope。

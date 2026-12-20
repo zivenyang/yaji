@@ -186,3 +186,35 @@ python3 scripts/agent-client-e2e/natural.py --client handoff --report "$reports/
 两端都用 `publish` 工具视图，委托附带本仓库公开的官方 Skill。Claude Code 限制本地内置工具，并以核对雅集身份为第一步。Codex 仅申请 `yaji:read` 和 `yaji:publish`，Claude Code 沿用客户端原生登录。真实运行会使用两端的模型额度。脚本检查同一用户的两次独立 OAuth 授权，核对查询、预览和推进的顺序。数据库中的任务、作品、版本与摘要必须和交接前一致，步骤仅增加一次 `publish`，发版与快照校验必须有同一操作的成功审计。作品须始终私有，无公开审批，匿名请求固定版应返回 404。
 
 [本轮交接记录](../../docs/verification/harness-20261220/README.md)说明了核对方式与验证范围。只校验判定逻辑时，运行 `python3 scripts/agent-client-e2e/test_handoff.py`。该测试使用模拟记录，不调用模型，也不能替代上述真实客户端验收。
+
+## 同一隔离实例的跨端协作验收
+
+`cycle.py` 复用上面的自然语言驱动、OAuth 及临时栈。它使用两端已配置的模型账号，会消耗额度。发给模型的任务材料只有虚构周报、两条合成反馈、官方指引和隔离实例的相关业务结果。一次只执行一个全新实例，真实用户和共享开发服务不参与。
+
+需要已构建的雅集 Web、Node 可加载的 `playwright-core`、Chrome、带 `.venv` 的并蒂莲后端及支持 v13 的网关。可先运行下列离线检查。
+
+```sh
+python3 -B scripts/agent-client-e2e/test_handoff.py
+python3 -B scripts/agent-client-e2e/test_cycle.py
+node --check scripts/agent-client-e2e/cycle-web.cjs
+node -p 'require.resolve("playwright-core")'
+```
+
+在仓库根目录运行真实验收。若 Playwright 由其他项目提供，先将 `NODE_PATH` 指向相应的 `node_modules` 目录。
+
+```sh
+reports=$(mktemp -d)
+python3 -B scripts/agent-client-e2e/cycle.py \
+  --bingdi-backend ../ai-cloud/backend --report "$reports/cycle.json"
+```
+
+| 阶段 | 独立检查 |
+| --- | --- |
+| `discover` | 并蒂莲官方接入包和公共 Registry 实际读取，核对周报技能的固定版本、许可、运行依赖、下载大小和摘要。不安装、不执行 |
+| `draft`、`publish` | Claude Code 创建私稿并登记任务，Codex 在新目录以同一账号独立授权、找回和核对快照后发版。以数据库和匿名 404 判断结果 |
+| `web` | Playwright 在真实 Web 通过作者提交整件作品公开申请，核对 202 和匿名 404，再用不同浏览器上下文中的测试管理员批准，核对固定版摘要。登录使用测试 API，会话由浏览器持有 |
+| `feedback` | 并蒂莲网关独立登录反馈人账号，按标题查找，分别提交一条公开和一条内部反馈，均绑定 1.0.0 |
+| `releaseFix`、`repair`、`resolve` | Claude Code 预览并发布 1.0.1。宿主从公开固定版核对文件大小和 SHA-256，另开 CLI 会话按实际正文分别记录两项文件检查。Codex 重新发现两项修复任务，使用各自快照关联并关闭。按原任务、操作、审批、证据与审计判断 |
+| `recheck` | 并蒂莲以只读授权从头分页查找两条反馈，验证修复版、作者证据和内部可见性。按文件摘要核对两版差异，检查结果不回传 |
+
+并蒂莲阶段调用真实的 Python 服务与网关，测试夹具负责隔离账号授权和确认输入，不启动并蒂莲整套 UI。两款 CLI 在各自全新目录运行。登录和实际工具调用携带相同的 Profile 与快照请求头。遇到无调用、超时或证据不全时脚本失败并清理，不能把工具已连接、模型文字或单次成功用于推断稳定性。`calls` 只包含本阶段成功操作。脚本不自动重试失去回执的写入。

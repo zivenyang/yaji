@@ -1,0 +1,263 @@
+{
+  "mode": "staged",
+  "productCommit": "24125e37f802bb6431e7206dc0f31d66726576fb",
+  "bingdiBase": "5710ba2a + working tree",
+  "stages": {
+    "discover": {
+      "scope": "Bingdi public gateway",
+      "kind": "skill",
+      "version": "1.2.0",
+      "license": "MIT",
+      "verifiedFiles": 3,
+      "missingRequired": 0,
+      "installed": false
+    },
+    "draft": {
+      "checks": {
+        "draft": true,
+        "registered": true
+      },
+      "seconds": [
+        82.6
+      ],
+      "version": "2.1.318 (Claude Code)",
+      "toolsUsed": [
+        "mcp__yaji__yaji_whoami",
+        "mcp__yaji__yaji_get_guide",
+        "mcp__yaji__yaji_get_guide",
+        "mcp__yaji__yaji_create_work",
+        "mcp__yaji__yaji_create_version",
+        "mcp__yaji__yaji_start_task",
+        "mcp__yaji__yaji_get_task"
+      ],
+      "serverStatus": [
+        "connected"
+      ],
+      "registeredTools": 34,
+      "denials": [],
+      "calls": [
+        "whoami",
+        "get_guide",
+        "get_guide",
+        "create_work",
+        "create_version",
+        "start_task",
+        "get_task"
+      ]
+    },
+    "publish": {
+      "checks": {
+        "separateOAuth": true,
+        "rediscovered": true,
+        "sameTask": true,
+        "private": true
+      },
+      "seconds": [
+        41.7
+      ],
+      "version": "codex-cli 0.173.0",
+      "calls": [
+        "whoami",
+        "get_task",
+        "get_task",
+        "preview_action",
+        "advance_task"
+      ]
+    },
+    "web": {
+      "preview": true,
+      "snapshotChecked": true,
+      "pending": 202,
+      "anonymousBefore": 404,
+      "separateReviewer": true,
+      "fixedVersionVisible": true
+    },
+    "feedback": {
+      "feedback": 2,
+      "boundToInitialVersion": true,
+      "public": 1,
+      "internal": 1
+    },
+    "releaseFix": {
+      "checks": {
+        "publishedWithReview": true
+      },
+      "seconds": [
+        267.8
+      ],
+      "version": "2.1.318 (Claude Code)",
+      "toolsUsed": [
+        "mcp__yaji__yaji_whoami",
+        "mcp__yaji__yaji_get_guide",
+        "mcp__yaji__yaji_search_works",
+        "mcp__yaji__yaji_list_my_works",
+        "mcp__yaji__yaji_list_my_issues",
+        "mcp__yaji__yaji_get_issue",
+        "mcp__yaji__yaji_get_issue",
+        "mcp__yaji__yaji_get_capability",
+        "mcp__yaji__yaji_get_work",
+        "mcp__yaji__yaji_create_version",
+        "mcp__yaji__yaji_preview_action",
+        "mcp__yaji__yaji_publish_version",
+        "mcp__yaji__yaji_get_version",
+        "mcp__yaji__yaji_get_capability"
+      ],
+      "serverStatus": [
+        "connected"
+      ],
+      "registeredTools": 63,
+      "denials": [
+        "mcp__yaji__yaji_search_works",
+        "mcp__yaji__yaji_get_capability",
+        "mcp__yaji__yaji_get_capability"
+      ],
+      "calls": [
+        "whoami",
+        "get_guide",
+        "list_my_works",
+        "list_my_issues",
+        "get_issue",
+        "get_issue",
+        "get_work",
+        "create_version",
+        "preview_action",
+        "publish_version",
+        "get_version"
+      ],
+      "combinedAttemptError": "expected two distinct issues, tasks and verification records"
+    },
+    "repair": {
+      "checks": {
+        "sameFix": true,
+        "verificationOnly": true,
+        "separateChecks": true
+      },
+      "seconds": [
+        178.3
+      ],
+      "version": "2.1.318 (Claude Code)",
+      "toolsUsed": [
+        "mcp__yaji__yaji_whoami",
+        "mcp__yaji__yaji_get_guide",
+        "mcp__yaji__yaji_search_works",
+        "mcp__yaji__yaji_list_issues",
+        "mcp__yaji__yaji_get_version",
+        "mcp__yaji__yaji_start_task",
+        "mcp__yaji__yaji_start_task",
+        "mcp__yaji__yaji_record_version_evidence",
+        "mcp__yaji__yaji_record_version_evidence",
+        "mcp__yaji__yaji_get_task",
+        "mcp__yaji__yaji_get_task"
+      ],
+      "serverStatus": [
+        "connected"
+      ],
+      "registeredTools": 63,
+      "denials": [],
+      "calls": [
+        "whoami",
+        "get_guide",
+        "search_works",
+        "list_issues",
+        "get_version",
+        "start_task",
+        "start_task",
+        "record_version_evidence",
+        "record_version_evidence",
+        "get_task",
+        "get_task"
+      ]
+    },
+    "resolve": {
+      "checks": {
+        "sameFix": true,
+        "originalRepairs": true,
+        "auditedClosures": true
+      },
+      "seconds": [
+        70.5
+      ],
+      "version": "codex-cli 0.173.0",
+      "calls": [
+        "whoami",
+        "get_task",
+        "get_task",
+        "get_task",
+        "get_issue",
+        "get_issue",
+        "list_versions",
+        "advance_task",
+        "advance_task",
+        "get_issue",
+        "get_issue"
+      ]
+    },
+    "recheck": {
+      "readOnly": true,
+      "rediscovered": 2,
+      "sameFixedVersion": true,
+      "internalHidden": true,
+      "oldUnchanged": true,
+      "localFileChecksPassed": 2,
+      "personalResultUploaded": false
+    }
+  },
+  "otherAttempts": {
+    "first-draft": {
+      "checks": {},
+      "seconds": [
+        92.5
+      ],
+      "version": "2.1.318 (Claude Code)",
+      "toolsUsed": [],
+      "serverStatus": [
+        "needs-auth"
+      ],
+      "registeredTools": 0,
+      "denials": [],
+      "calls": [],
+      "error": "Claude Code returned without invoking any tools"
+    },
+    "first-repair": {
+      "checks": {},
+      "seconds": [
+        60.7
+      ],
+      "version": "2.1.318 (Claude Code)",
+      "toolsUsed": [],
+      "serverStatus": [
+        "connected"
+      ],
+      "registeredTools": 63,
+      "denials": [],
+      "calls": [],
+      "error": "Claude Code returned without invoking any tools"
+    },
+    "timeout-repair": {
+      "checks": {},
+      "seconds": [],
+      "version": "2.1.318 (Claude Code)",
+      "calls": [
+        "whoami",
+        "get_guide",
+        "list_my_issues",
+        "get_issue",
+        "get_issue",
+        "get_work",
+        "get_version"
+      ],
+      "error": "TimeoutExpired"
+    }
+  },
+  "audit": {
+    "versions": 2,
+    "separateApprover": true,
+    "linked": 2,
+    "issueProofs": 2,
+    "resolvedWithReview": 2,
+    "comments": 0,
+    "unrelatedUploads": 0
+  },
+  "serviceLogScan": "passed",
+  "cleaned": true
+}

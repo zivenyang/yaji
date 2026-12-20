@@ -26,7 +26,7 @@ class ScenarioError(Exception):
     """A reportable, sanitized client failure."""
 
 
-def codex_home(home, work, endpoint, profile):
+def codex_home(home, work, endpoint, profile, *, strict=False):
     # Use the existing model provider. No other MCP server, workspace or hook is imported.
     cfg = tomllib.loads((Path.home() / ".codex/config.toml").read_text())
     provider = cfg.get("model_provider", "")
@@ -48,7 +48,8 @@ def codex_home(home, work, endpoint, profile):
         'trust_level = "trusted"',
         "[mcp_servers.yaji]",
         f"url = {json.dumps(endpoint)}",
-        f'http_headers = {{ "X-Yaji-Profile" = "{profile}" }}',
+        'http_headers = { "X-Yaji-Profile" = ' + json.dumps(profile)
+        + (', "X-Yaji-Require-Snapshot" = "1"' if strict else '') + ' }',
         "required = true",
         'default_tools_approval_mode = "approve"',
     ]
@@ -146,7 +147,7 @@ def handoff_phase(client, ask, calls, query, check, base, prior):
     check("private", facts["private"] and hidden)
 
 
-def run(client, root, state, report, handoff=None):
+def run(client, root, state, report, handoff=None, *, maintenance=None, maintenance_writes=()):
     params = dict(line.split("=", 1) for line in state.read_text().splitlines() if "=" in line)
     base = params["GA_BASE_URL"]
     if not base.startswith("http://127.0.0.1:") or not params["GA_PROJECT"].startswith(
@@ -157,7 +158,10 @@ def run(client, root, state, report, handoff=None):
     work.mkdir()
     home = root / "codex-home"
     endpoint = base + "/mcp"
-    profile = "publish" if handoff is not None else "maintain"
+    profile = "publish" if handoff is not None and maintenance is None else "maintain"
+    headers = {"X-Yaji-Profile": profile}
+    if handoff is not None:
+        headers["X-Yaji-Require-Snapshot"] = "1"
     env = os.environ.copy()
     is_cc = client == "cc"
     binary = shutil.which("claude" if is_cc else "codex")
@@ -180,15 +184,14 @@ def run(client, root, state, report, handoff=None):
                 "local",
                 "yaji",
                 endpoint,
-                "--header",
-                f"X-Yaji-Profile: {profile}",
+                *[arg for key, value in headers.items() for arg in ("--header", f"{key}: {value}")],
             ],
             cwd=work,
             check=True,
             stdout=subprocess.DEVNULL,
         )
     else:
-        codex_home(home, work, endpoint, profile)
+        codex_home(home, work, endpoint, profile, strict=handoff is not None)
         env["CODEX_HOME"] = str(home)
     db = urllib.parse.urlsplit(params["GA_DATABASE_URL"]).path[1:]
 
@@ -218,6 +221,15 @@ def run(client, root, state, report, handoff=None):
         if handoff is not None:
             text += "\n雅集官方 Skill 指引\n" + (ROOT / "web/public/agent-kit/yaji/SKILL.md").read_text()
         if is_cc:
+            allow = [
+                "whoami", "get_guide", "get_work", "list_my_works", "get_version", "list_versions",
+                "get_task", "get_creation_recipe", "preview_action", "get_operation",
+            ]
+            if maintenance is not None:
+                allow.extend(("list_my_issues", "list_issues", "get_issue", "search_works"))
+                allow.extend(maintenance_writes)
+            else:
+                allow.extend(("create_work", "create_version", "start_task"))
             cmd = [
                 binary,
                 "-p",
@@ -233,7 +245,7 @@ def run(client, root, state, report, handoff=None):
                             "yaji": {
                                 "type": "http",
                                 "url": endpoint,
-                                "headers": {"X-Yaji-Profile": profile},
+                                "headers": headers,
                             }
                         }
                     }
@@ -241,20 +253,19 @@ def run(client, root, state, report, handoff=None):
                 "--disallowedTools",
                 "Bash,WebFetch,WebSearch,Agent",
                 "--allowedTools",
-                ("ToolSearch,mcp__yaji__yaji_whoami,mcp__yaji__yaji_get_guide,"
-                 "mcp__yaji__yaji_create_work,mcp__yaji__yaji_create_version,mcp__yaji__yaji_get_work,"
-                 "mcp__yaji__yaji_list_my_works,mcp__yaji__yaji_get_version,mcp__yaji__yaji_list_versions,"
-                 "mcp__yaji__yaji_start_task,mcp__yaji__yaji_get_task,mcp__yaji__yaji_get_creation_recipe,"
-                 "mcp__yaji__yaji_preview_action") if handoff is not None else "Read,Write,Edit,ToolSearch,mcp__yaji",
+                "ToolSearch," + ",".join("mcp__yaji__yaji_" + name for name in allow)
+                if handoff is not None else "Read,Write,Edit,ToolSearch,mcp__yaji",
                 "--output-format",
                 "stream-json",
                 "--verbose",
                 "--max-turns",
                 "36",
             ]
+            if maintenance is not None:
+                cmd += ["--effort", "low"]
             if handoff is not None:
                 cmd += ["--tools", "ToolSearch", "--disable-slash-commands", "--no-chrome",
-                        "--append-system-prompt", "Use the actual native tools of the connected yaji MCP server. The first tool call is mcp__yaji__yaji_whoami with an empty JSON object. Only perform the requested private draft and registration. Do not simulate tool calls."]
+                        "--append-system-prompt", "Use the actual native tools of the connected yaji MCP server. The first tool call is mcp__yaji__yaji_whoami with an empty JSON object. Use the official guides to perform only the specific user request on this disposable test instance. Do not simulate tool calls."]
         else:
             cmd = [
                 binary,
@@ -276,7 +287,7 @@ def run(client, root, state, report, handoff=None):
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
-            timeout=300,
+            timeout=720 if maintenance is not None else 300,
         )
         report["seconds"].append(round(time.monotonic() - t, 1))
         if proc.returncode:
@@ -361,7 +372,10 @@ def run(client, root, state, report, handoff=None):
             data = json.load(response)["version"]
         return "\n".join(f.get("text", "") for f in data["files"] if f["path"].endswith(".md"))
 
+    offset = 0
     try:
+        if handoff is not None:
+            offset = len(calls())
         login = [
             sys.executable,
             str(HERE / "oauth_login.py"),
@@ -382,6 +396,8 @@ def run(client, root, state, report, handoff=None):
                 login.append("--publish-only")
         subprocess.run(login, env=env, cwd=work, check=True, capture_output=True, timeout=70)
         print(client, "OAuth PASS", flush=True)
+        if maintenance is not None:
+            return maintenance(client, ask, calls, query, check, base, handoff)
         if handoff is not None:
             return handoff_phase(client, ask, calls, query, check, base, handoff)
         (work / "notes.txt").write_text(NOTES)
@@ -447,10 +463,12 @@ def run(client, root, state, report, handoff=None):
         )
         report["draftSha256"] = hashlib.sha256(draft.encode()).hexdigest()
     finally:
-        report["calls"] = calls()
-        if is_cc:
-            for cmd in [["logout", "yaji"], ["remove", "yaji", "-s", "local"]]:
-                subprocess.run([binary, "mcp", *cmd], cwd=work, capture_output=True, timeout=30)
+        try:
+            report["calls"] = calls()[offset:]
+        finally:
+            if is_cc:
+                for cmd in [["logout", "yaji"], ["remove", "yaji", "-s", "local"]]:
+                    subprocess.run([binary, "mcp", *cmd], cwd=work, capture_output=True, timeout=30)
 
 
 def main():
