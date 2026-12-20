@@ -1,6 +1,6 @@
 # 雅集 yaji
 
-**RC8 开发中 · 社区协作**　作品作者可从公开话题新建或关联同一作品的公开问题。发起人能从站内提醒回到讨论，查看修复说明、作者验证和两个固定版的文件变化。见[设计与验收](docs/rc8-community.md)。
+**社区协作已封板 · `v0.2.0-rc8.20261220`**　作品作者可从公开话题新建或关联同一作品的公开问题。发起人能从站内提醒回到讨论，查看修复说明、作者验证和两个固定版的文件变化。见[协作规则与升级说明](docs/rc8-community.md)和[RC8 验收记录](docs/verification/rc8-community-20261220/README.md)。
 
 **跨客户端协作已封板 · `v0.2.0-rc7.20261220`**　雅集 Web、并蒂莲后端、Claude Code 与 Codex 已在隔离实例完成私稿、发版、独立审批、问题修复和复核。参见[联合验收记录](docs/verification/harness-release-20261220/README.md)和[ARM64 离线安装与恢复演练](docs/verification/harness-release-20261220/recovery.md)。
 
