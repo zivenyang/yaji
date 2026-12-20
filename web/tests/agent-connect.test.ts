@@ -5,6 +5,7 @@ import {
   agentKitHref, claudeCommands, claudeMcpConfig, codexLoginCommand, codexMcpConfig,
   llmsHref, mcpEndpoint, normalizeOrigin, oauthResourceMetadata,
 } from '../src/lib/agent-connect.ts'
+import { mapIssueDetail, mapNotificationList, mapWorkTopicDetail } from '../src/lib/api-mapping.ts'
 
 const publicFile = (name: string) => readFileSync(new URL(`../public/${name}`, import.meta.url), 'utf8')
 
@@ -30,9 +31,9 @@ test('llms.txt guides agents to the MCP endpoint and connection kit', () => {
     assert.ok(llms.includes(expected), `llms.txt must mention ${expected}`)
   }
   assert.equal(llms, publicFile('agent-kit/llms.txt'))
-  assert.match(publicFile('agent-kit/yaji/SKILL.md'), /yaji_get_guide/)
-  assert.match(publicFile('agent-kit/yaji/SKILL.md'), /只有用户明确要求或授权时/)
-  assert.match(publicFile('agent-kit/yaji/SKILL.md'), /没有结构化关联或话题回复提醒/)
+  const skill = publicFile('agent-kit/yaji/SKILL.md')
+  assert.match(skill, /yaji_get_guide/)
+  assert.match(skill, /只有用户明确要求或授权时/)
   const kit = readFileSync(new URL('../public/agent-kit/yaji-agent-kit.zip', import.meta.url))
   assert.ok(kit.length > 1000, 'agent kit zip must be present')
   assert.equal(kit.subarray(0, 2).toString(), 'PK', 'agent kit must be a zip archive')
@@ -41,6 +42,65 @@ test('llms.txt guides agents to the MCP endpoint and connection kit', () => {
   assert.match(readme, /<YAJI_ORIGIN>/)
   assert.match(readme, /claude mcp add/)
   assert.match(readme, /codex mcp add/)
+  const { toolSchemaVersion } = JSON.parse(publicFile('agent-kit/contract-examples.json'))
+  assert.ok(skill.includes(`tool-schema-version: "${toolSchemaVersion}"`))
+  for (const source of [llms, skill, readme]) {
+    for (const token of ['Topic↔Issue', 'yaji_manage_topic_issue', 'confirmed=true', 'yaji_get_notification_preferences', 'yaji_set_notification_preferences']) {
+      assert.ok(source.includes(token), token)
+    }
+  }
+})
+
+test('topic samples preserve the reviewed public target, fix version and existing notification mutes', () => {
+  const { examples } = JSON.parse(publicFile('agent-kit/contract-examples.json'))
+  const topic = mapWorkTopicDetail(examples.topicFollowUp.structuredContent.object)
+  const { issue, sourceTopics, fix } = mapIssueDetail(examples.issueFix.structuredContent.object)
+  assert.equal(topic.canManageIssues, true)
+  assert.equal(issue.visibility, 'public')
+  assert.equal(topic.topic.workId, issue.workId)
+  assert.deepEqual(sourceTopics, [{ id: topic.topic.id }])
+  assert.deepEqual(examples.resolve.structuredContent.object.sourceTopics, sourceTopics)
+  assert.ok(fix && fix.versionId === issue.fixedVersionId && fix.notes)
+  assert.equal(issue.authorVerification?.versionId, fix.versionId)
+  assert.equal(topic.linkedIssues[0].fixedVersionId, fix.versionId)
+  assert.equal(topic.linkedIssues[0].id, issue.id)
+
+  const { topicIssueCreate, topicIssueLink, topicIssueUnlink } = examples
+  assert.deepEqual(topicIssueCreate.additionalScopes, ['yaji:feedback'])
+  const keys = new Set<string>()
+  for (const [action, sample] of [['create', topicIssueCreate], ['link', topicIssueLink], ['unlink', topicIssueUnlink]]) {
+    const { arguments: args, structuredContent: { object: receipt } } = sample
+    assert.equal(sample.name, 'yaji_manage_topic_issue')
+    assert.equal(sample.scope, 'yaji:publish')
+    assert.equal(args.confirmed, true)
+    assert.equal(args.action, action)
+    assert.ok(args.idempotency_key.length >= 8 && args.idempotency_key.length <= 128)
+    keys.add(args.idempotency_key)
+    assert.equal(receipt.topicId, args.topicId)
+    assert.equal(receipt.workId, issue.workId)
+    assert.equal(receipt.issueId, issue.id)
+    assert.equal(receipt.number, issue.number)
+    if (action === 'create') {
+      assert.equal(args.topicId, topic.topic.id)
+      assert.equal(args.title, issue.title)
+      assert.equal(args.versionContextId, issue.versionContextId)
+    } else {
+      assert.equal(args.issueId, issue.id)
+      assert.equal(args.number, issue.number)
+    }
+  }
+  assert.equal(keys.size, 3)
+
+  const inbox = mapNotificationList(examples.discussionNotifications.structuredContent.object)
+  assert.deepEqual(inbox.items.map(item => item.type), ['topic_resolved', 'topic_reply'])
+  assert.ok(inbox.items.every(item => item.payload.topicId === topic.topic.id && item.workId === issue.workId))
+  assert.equal(inbox.items[0].issueId, issue.id)
+  assert.equal(inbox.items[0].payload.versionId, fix.versionId)
+  const { notificationPreferences: before, setNotificationPreferences: after } = examples
+  assert.equal(before.name, 'yaji_get_notification_preferences')
+  assert.equal(after.name, 'yaji_set_notification_preferences')
+  assert.deepEqual(after.arguments.muted, [...before.structuredContent.object.muted, 'topic_reply', 'topic_resolved'])
+  assert.deepEqual(after.structuredContent.object.muted, after.arguments.muted)
 })
 
 test('tool profiles change the discovery header without changing the OAuth resource', () => {

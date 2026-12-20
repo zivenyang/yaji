@@ -95,6 +95,10 @@ func (s *Server) canDiscloseOperation(ctx context.Context, actor *auth.Actor, op
 	if actor == nil || op == nil {
 		return false
 	}
+	if op.Action == "mcp:yaji_manage_topic_issue" || op.Action == "POST /api/topics/{topicId}/issues" {
+		var receipt topicIssueReceipt
+		return json.Unmarshal(op.Result, &receipt) == nil && s.topicReceiptVisible(ctx, actor, receipt)
+	}
 	workID, versionID, issueID, uploadID := s.operationRefs(ctx, op)
 	// A successful DELETE receipt records the actor's own action, not the old discussion.
 	ownDelete := op.Status == "succeeded" && strings.HasPrefix(op.Action, "DELETE ") && ptrValue(op.ActorID) == actor.ID()

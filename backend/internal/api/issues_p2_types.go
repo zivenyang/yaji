@@ -80,9 +80,11 @@ type issueEventView struct {
 
 // issueDetailResponse 是 GET 详情的响应（契约：{issue,comments,timeline}）。
 type issueDetailResponse struct {
-	Issue    issueView          `json:"issue"`
-	Comments []issueCommentView `json:"comments"`
-	Timeline []issueEventView   `json:"timeline"`
+	SourceTopics []topicRef         `json:"sourceTopics,omitempty"`
+	Fix          *fixRelease        `json:"fix,omitempty"`
+	Issue        issueView          `json:"issue"`
+	Comments     []issueCommentView `json:"comments"`
+	Timeline     []issueEventView   `json:"timeline"`
 }
 
 // issueListResponse 是 Issue 列表响应。

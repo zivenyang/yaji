@@ -433,6 +433,11 @@ func (s *Server) serveIssueDetail(w http.ResponseWriter, r *http.Request, work *
 		Comments: make([]issueCommentView, 0, len(comments)),
 		Timeline: make([]issueEventView, 0, len(events)),
 	}
+	if err := s.issueFollowUp(r, work, issue, &resp); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
 	for i := range comments {
 		resp.Comments = append(resp.Comments, issueCommentViewFrom(&comments[i]))
 	}
@@ -703,6 +708,17 @@ func (s *Server) patchIssue(w http.ResponseWriter, r *http.Request, work *model.
 	})
 	if applyErr != nil {
 		s.writeIssueError(w, r, applyErr)
+		return
+	}
+	// Deletion has no readable Issue to project, including when combined with edits.
+	if req.Deleted != nil && *req.Deleted {
+		receipt := map[string]any{"issueId": issue.ID, "workId": work.ID, "number": issue.Number, "deleted": true}
+		setOperationResult(r, receipt)
+		httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{
+			"issueId": issue.ID, "workId": work.ID, "number": issue.Number, "deleted": true,
+			"operationId": httpx.OperationID(r.Context()),
+		})
 		return
 	}
 	setOperationResult(r, map[string]any{

@@ -229,6 +229,7 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/works/{workId}/topics", s.handleCreateTopic)
 	m.HandleFunc("GET /api/topics/{topicId}", s.handleGetTopic)
 	m.HandleFunc("POST /api/topics/{topicId}/replies", s.handleCreateTopicReply)
+	m.HandleFunc("POST /api/topics/{topicId}/issues", s.handleTopicIssue)
 	m.HandleFunc("POST /api/admin/topics/{topicId}/moderate", s.handleAdminModerateTopic)
 	m.HandleFunc("DELETE /api/admin/topics/{topicId}/replies/{replyId}", s.handleAdminDeleteTopicReply)
 

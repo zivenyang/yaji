@@ -12,10 +12,11 @@ func TestTopicToolsContractAndAgentBoundaries(t *testing.T) {
 	s := &Server{}
 	tools := s.TopicTools()
 	want := map[string]string{
-		"yaji_list_work_topics": auth.ScopeRead,
-		"yaji_get_topic":        auth.ScopeRead,
-		"yaji_create_topic":     auth.ScopeFeedback,
-		"yaji_reply_to_topic":   auth.ScopeFeedback,
+		"yaji_list_work_topics":   auth.ScopeRead,
+		"yaji_get_topic":          auth.ScopeRead,
+		"yaji_create_topic":       auth.ScopeFeedback,
+		"yaji_reply_to_topic":     auth.ScopeFeedback,
+		"yaji_manage_topic_issue": auth.ScopePublish,
 	}
 	if len(tools) != len(want) {
 		t.Fatalf("话题 MCP 工具应为 %d 个，实际 %d", len(want), len(tools))

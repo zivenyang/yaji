@@ -1,4 +1,4 @@
-import { Link, getRouteApi } from '@tanstack/react-router'
+import { Link, getRouteApi, useLocation } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowUpRight, Flag, MessageCircle, Plus, X } from 'lucide-react'
 import { ActionStatus, ErrorBlock, LoadingBlock } from '@/components/async-state'
@@ -7,7 +7,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useAuth } from '@/lib/auth'
-import { api } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
 import { artUrl } from '@/lib/exhibition'
 import { displayDateTime } from '@/lib/labels'
 import type { TopicWorkCard as TopicWorkCardType, WorkCard, VersionView, WorkTopic } from '@/lib/api-types'
@@ -15,6 +15,7 @@ import { useI18n } from '@/lib/i18n-context'
 import { useAction, useApiQuery } from '@/lib/use-api'
 import { ReportDialog } from './report-dialog'
 import { TopicCardPicker, TopicWorkCard } from './topic-work-card'
+import { TopicIssues } from './topic-issues'
 
 const workRoute = getRouteApi('/works/$workId')
 
@@ -79,7 +80,7 @@ export function WorkAuthor({ work }: { work: WorkCard }) {
   )
 }
 
-export function WorkDiscussion({ work }: { work: WorkCard; version?: VersionView }) {
+export function WorkDiscussion({ work, version }: { work: WorkCard; version?: VersionView }) {
   const { t, language } = useI18n()
   const { user, openLogin } = useAuth()
   const search = workRoute.useSearch()
@@ -87,9 +88,23 @@ export function WorkDiscussion({ work }: { work: WorkCard; version?: VersionView
   const viewerKey = `${work.id}:${user?.id ?? 'guest'}`
   const query = useApiQuery(['work-topics', work.id, user?.id ?? 'guest'], signal => api.listWorkTopics(work.id, {}, signal))
   const topicId = search.topic
-  const detail = useApiQuery(['work-topic-detail', work.id, topicId ?? '', user?.id ?? 'guest'], signal =>
-    topicId ? api.getTopic(topicId, signal) : Promise.resolve(null),
-  )
+  const detail = useApiQuery(['work-topic-detail', work.id, topicId ?? '', user?.id ?? 'guest'], async signal => {
+    if (!topicId) return null
+    const result = await api.getTopic(topicId, signal)
+    if (result.topic.workId !== work.id) throw new ApiError(404, 'topic_not_found', t('topics.failed'))
+    return result
+  })
+  const thread = useRef<HTMLDivElement>(null)
+  // Deep links can arrive from notifications, moderation or an Issue. Keep
+  // the reader in place on subsequent reloads of an already open thread.
+  const loadedTopic = detail.data?.topic.id
+  const hash = useLocation({ select: location => location.hash })
+  useEffect(() => {
+    if (!loadedTopic || !thread.current) return
+    const reply = /^reply-trp_[A-Za-z0-9_-]+$/.test(hash) ? document.getElementById(hash) : null
+    const target = reply && thread.current.contains(reply) ? reply : thread.current
+    target.scrollIntoView({ block: 'nearest' })
+  }, [loadedTopic, hash])
   const [showAll, setShowAll] = useState(false)
   const [extraPage, setExtraPage] = useState<{key:string;items:WorkTopic[];cursor?:string}>({key:'',items:[]})
   const moreTopics = useAction()
@@ -232,10 +247,10 @@ export function WorkDiscussion({ work }: { work: WorkCard; version?: VersionView
     {!query.loading && !query.error && entries.length === 0 ? <p className="topics-empty">{t('topics.empty')}</p> : null}
     {showAll && nextTopicCursor ? <><Button type="button" variant="ghost" size="sm" className="topics-load-more" onClick={() => void loadMoreTopics()} disabled={moreTopics.pending}>{moreTopics.pending?t('topics.loadingMore'):t('topics.loadMore')}</Button><ActionStatus error={moreTopics.error} /></> : null}
 
-    {topicId ? <div id={`topic-thread-${topicId}`} className="topic-thread" aria-live="polite">
+    {topicId ? <div ref={thread} id={`topic-thread-${topicId}`} className="topic-thread scroll-mt-24" aria-live="polite">
       {detail.loading ? <LoadingBlock label={t('topics.loading')} /> : null}
       {detail.error ? <ErrorBlock error={detail.error} title={t('topics.failed')} onRetry={detail.reload} /> : null}
-      {detail.data ? <>
+      {detail.data && !detail.error ? <>
         <div className="topic-thread-heading">
           <span className="topic-thread-title">{t('topics.title')}</span>
           <button type="button" className="topic-close" aria-label={t('topics.collapse')} onClick={() => setOpenTopic()}><X aria-hidden="true" /></button>
@@ -249,8 +264,9 @@ export function WorkDiscussion({ work }: { work: WorkCard; version?: VersionView
           {isAdmin ? <Button size="sm" variant="outline" onClick={() => setModeration({type:'topic',id:detail.data!.topic.id,action:detail.data!.topic.hidden?'unhide':'hide'})}>{t(detail.data.topic.hidden?'topics.restore':'topics.hide')}</Button> : null}
           {moderation?.type==='topic' ? <ModerationForm reason={moderationReason} setReason={setModerationReason} error={fieldError} pending={moderate.pending} onCancel={() => {setModeration(null);setFieldError('')}} onSubmit={submitModeration} /> : null}
         </article>
+        <TopicIssues key={`${viewerKey}:${topicId}`} detail={detail.data} workTitle={work.title} version={version} onChanged={detail.reload} />
         <div className="topic-replies" aria-label={t('topics.reply')}>
-          {detail.data.replies.map(item => <article className="topic-reply" key={item.id}>
+          {detail.data.replies.map(item => <article id={`reply-${item.id}`} className="topic-reply scroll-mt-24" key={item.id}>
             <div className="topic-post-byline"><strong>{item.author.displayName}</strong>{item.isCreator ? <span className="topic-creator">{t('topics.creator')}</span> : null}<time dateTime={item.createdAt}>{displayDateTime(t, language, item.createdAt)}</time></div>
             <p>{item.body}</p>
             {item.workCard ? <TopicWorkCard hostWorkId={work.id} hostWorkTitle={work.title} hostWorkOwnerId={work.owner.id} card={item.workCard} /> : null}

@@ -118,7 +118,10 @@ async def connect(http, origin, password, scopes):
 
 
 async def discover(site):
-    assert 'tool-schema-version: "13"' in await site.official_entry()
+    version = (await site._json("/agent-kit/contract-examples.json"))["toolSchemaVersion"]
+    assert type(version) is int and version > 0
+    header = (await site.official_entry()).partition("\n---\n")[0]
+    assert f'tool-schema-version: "{version}"' in (line.strip() for line in header.splitlines())
     cards = await site.search("周报", "")
     (card,) = [c for c in cards.items if c.title == "周报速写"]
     (selected,) = [v for v in (await site.versions(card.package)).items if v.is_default]

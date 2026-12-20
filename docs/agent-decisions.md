@@ -1,6 +1,6 @@
 # 跨客户端核对发布与修复
 
-这份说明对应雅集工具契约 v13 的本地开发版本。连接实例后先核对 `yaji_whoami`、`tools/list` 和用途，按需读取[官方指南](agent-connect.md)。工具协议版本由 `initialize` 或 `server/discover` 的 `_meta.yaji.toolSchemaVersion` 给出。[接入包样本](../web/public/agent-kit/contract-examples.json)包含虚构的输入和输出节选，第三方客户端无需解析中文提示。
+这份说明覆盖自雅集工具契约 v13 起的决定与验证规则。v14 的话题跟进见[社区协作](rc8-community.md)。连接实例后先核对 `yaji_whoami`、`tools/list` 和用途，按需读取[官方指南](agent-connect.md)。工具协议版本由 `initialize` 或 `server/discover` 的 `_meta.yaji.toolSchemaVersion` 给出。[接入包样本](../web/public/agent-kit/contract-examples.json)包含虚构的输入和输出节选，第三方客户端无需解析中文提示。
 
 ## 预览一次，只提交一次决定
 
@@ -14,7 +14,7 @@
 
 1. 核对 `actorId`、`workId`、`workTitle`、`versionId`、`semver` 和 `digest`。关闭问题时再核对 `issueId`、`number`、`issueUpdatedAt` 与当前详情。同号不同作品不能合并。`extent` 为 `version`、`work` 或 `issue`。
 2. 比较 `current` 与 `ifApplied` 的 `visibility`、`issuesVisibility`、`publicVersionIds`、`defaultVersionId`、`latestVersionId` 和目标版 `publiclyVisible`。`ifApplied` 仅描述生效后的状态。`effect=unchanged` 时无需重复操作。`allowed=false`、缺少 `snapshot`、无法核实目标或超出委托时停止，查看 `blockers` 与 `missingScopes`。例如用户只要私有发版，但 `ifApplied.publiclyVisible=true`，保留草稿并说明原因。
-3. 提交时把本次 `snapshot` 原样放进 JSON 的 `expectedSnapshot`。使用任务时，在 `yaji_advance_task` 一并提交对应的 `taskId`、`revision`、`action` 和 `idempotency_key`。直接工具与任务二选一。HTTP 用 `Idempotency-Key`。在同一事务锁定目标后，服务端复核身份、权限、版本内容和元数据、作品修订、版本集合及相关问题和作者验证。`target_changed` 或任务 `changed`、`conflict` 时重新读取事实，按变化重新取得决定。失权或删除时可能只返回不可见。快照不授予权限，切换客户端或账号不能继承同意。
+3. 提交时把本次 `snapshot` 原样放进 JSON 的 `expectedSnapshot`。使用任务时，在 `yaji_advance_task` 一并提交对应的 `taskId`、`revision`、`action` 和 `idempotency_key`。直接工具与任务二选一。HTTP 用 `Idempotency-Key`。在同一事务锁定目标后，服务端复核身份、权限、版本内容和元数据、作品修订、版本集合及相关问题和作者验证。`resolve` 时还要核对 `sourceTopics`。这些公开话题会显示修复版，发起人可能收到提醒。关联或可见性变化使公开话题集合改变时，旧快照失效。`target_changed` 或任务 `changed`、`conflict` 时重新读取事实，按变化重新取得决定。失权或删除时可能只返回不可见。快照不授予权限，切换客户端或账号不能继承同意。
 4. 旧客户端仍可省略快照，继续执行已有的对象权限和状态校验。**只有传回快照的写入才能核对这次预览。** 新客户端不得在失败后去掉快照重提。旧修复任务若缺少问题修订绑定，`nextAction=changed`，请重新核对并登记新目标。旧证据继续作为版本级记录。
 
 ## 受控客户端可要求快照

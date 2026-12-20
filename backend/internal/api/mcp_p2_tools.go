@@ -9,9 +9,11 @@ package api
 //   - 旧反馈工具（单条反馈查询、举报驳回、quality 工作流等）在本轮全部删除；
 //     yaji_submit_report / yaji_list_my_reports / yaji_list_reports 保留工具名但换新契约。
 //
-// 工具清单（17 个）：
+// 工具清单
 //   read     yaji_list_my_issues / yaji_list_issues / yaji_get_issue / yaji_list_issue_labels /
-//            yaji_list_notifications / yaji_mark_notification_read / yaji_list_my_reports
+//            yaji_list_notifications / yaji_mark_notification_read / yaji_list_my_reports /
+//            yaji_get_notification_preferences
+//   social   yaji_set_notification_preferences
 //   feedback yaji_create_issue / yaji_comment_issue / yaji_update_issue / yaji_submit_report
 //   publish  yaji_manage_issue / yaji_manage_issue_labels
 //   admin    yaji_list_reports / yaji_admin_decide_report / yaji_admin_moderate_issue /
@@ -60,7 +62,7 @@ func (s *Server) P2Tools() []mcp.Tool {
 			"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": 100},
 			"cursor": strSchema("上一页返回的 nextCursor"),
 		}, "workId")),
-		queryTool("yaji_get_issue", "读取 Issue 详情 {issue,comments,timeline}：给 workId+number 或 issueId；内部非参与者/private 返回 404，下架按 410/404。", auth.ScopeRead, objSchema(map[string]any{
+		queryTool("yaji_get_issue", "读取 Issue 详情 {issue,comments,timeline,sourceTopics?,fix?}，fix 是当前可读的修复版及说明：给 workId+number 或 issueId；内部非参与者/private 返回 404，下架按 410/404。", auth.ScopeRead, objSchema(map[string]any{
 			"workId":  strSchema("作品 ID（与 number 搭配）"),
 			"number":  map[string]any{"type": "integer", "minimum": 1, "description": "作品内 Issue 编号（与 workId 搭配）"},
 			"issueId": strSchema("Issue ID（与 workId+number 二选一）"),
@@ -68,6 +70,11 @@ func (s *Server) P2Tools() []mcp.Tool {
 		t("yaji_list_issue_labels", "列出作品级 Issue 标签（首次读取懒初始化 bug/enhancement/question）。", auth.ScopeRead, objSchema(map[string]any{
 			"workId": strSchema("作品 ID"), "idempotency_key": idemProp(),
 		}, "workId")),
+		queryTool("yaji_get_notification_preferences", "读取本人已静音的社区提醒类型，不修改已读状态。", auth.ScopeRead, objSchema(map[string]any{})),
+		t("yaji_set_notification_preferences", "经本人明确授权，全量替换静音列表。先读现有设置并保留其他选项。仅影响未来提醒，不能静音维护或治理通知。", auth.ScopeSocial, objSchema(map[string]any{
+			"muted":           map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": []string{"topic_reply", "topic_resolved", "first_reuse", "new_reuse", "followed_release", "related_release", "creator_featured"}}, "uniqueItems": true},
+			"idempotency_key": idemProp(),
+		}, "muted")),
 		queryTool("yaji_list_notifications", "列出当前账号通知：unreadOnly/limit/cursor；返回 {items,nextCursor,unreadCount}。", auth.ScopeRead, objSchema(map[string]any{
 			"unreadOnly": map[string]any{"type": "boolean", "description": "只看未读"},
 			"limit":      map[string]any{"type": "integer", "minimum": 1, "maximum": 100},
@@ -318,6 +325,10 @@ func (s *Server) DispatchP2Tool(r *http.Request, actor *auth.Actor, name string,
 			return 0, nil, err, true
 		}
 		status, body, terr = do("GET", "/api/works/"+esc(get("workId"))+"/labels", nil)
+	case "yaji_get_notification_preferences":
+		status, body, terr = do("GET", "/api/me/notifications/preferences", nil)
+	case "yaji_set_notification_preferences":
+		status, body, terr = do("PUT", "/api/me/notifications/preferences", map[string]any{"muted": a["muted"]})
 	case "yaji_list_notifications":
 		q := url.Values{}
 		if unreadOnly, ok, berr := getBool("unreadOnly"); berr != nil {
@@ -650,7 +661,7 @@ func P2ToolStatus(name string, body map[string]any) string {
 			return "unhealthy"
 		}
 		return "ok"
-	case "yaji_list_my_issues", "yaji_list_issues", "yaji_get_issue", "yaji_list_issue_labels", "yaji_list_notifications",
+	case "yaji_get_notification_preferences", "yaji_set_notification_preferences", "yaji_list_my_issues", "yaji_list_issues", "yaji_get_issue", "yaji_list_issue_labels", "yaji_list_notifications",
 		"yaji_list_my_reports", "yaji_list_reports":
 		return "ok"
 	default:
@@ -669,6 +680,10 @@ func P2ToolNextSteps(name, status string) []string {
 		return []string{"用 yaji_comment_issue 参与讨论；作者用 yaji_update_issue 编辑/关闭/重开", "锁定 Issue 仅所有者/管理员可评论"}
 	case "yaji_list_issue_labels":
 		return []string{"所有者用 yaji_manage_issue_labels 增删改标签，再用 yaji_manage_issue 关联标签"}
+	case "yaji_get_notification_preferences":
+		return []string{"仅在本人授权后，用 yaji_set_notification_preferences 提交保留其他选项的完整列表"}
+	case "yaji_set_notification_preferences":
+		return []string{"用 yaji_get_notification_preferences 核对静音设置，已有通知仍保留"}
 	case "yaji_list_notifications":
 		return []string{"查询到此为止。仅在用户授权标记已读后用 yaji_mark_notification_read", "notification payload 不含举报人/内部理由/私有来源"}
 	case "yaji_mark_notification_read":

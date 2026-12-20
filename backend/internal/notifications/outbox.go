@@ -57,13 +57,13 @@ func Enqueue(ctx context.Context, store *db.Store, e Event) error {
 	if key == "" {
 		return fmt.Errorf("notifications.Enqueue: dedupe_key 不能为空")
 	}
-	payload, err := json.Marshal(SanitizePayload(e.Payload))
+	payload, err := json.Marshal(eventPayload(e.Type, e.Payload))
 	if err != nil {
 		return fmt.Errorf("通知 payload 序列化失败: %w", err)
 	}
 	_, err = store.Exec(ctx, `insert into notification_outbox
 		(id,user_id,type,work_id,issue_id,actor_id,payload,dedupe_key,status,created_at)
-		values($1,$2,$3,$4,$5,$6,$7,$8,'pending',now())
+		values($1,$2,$3,$4,$5,$6,$7,$8,'pending',statement_timestamp())
 		on conflict (user_id, dedupe_key) do nothing`,
 		ids.New("nout"), e.UserID, e.Type, e.WorkID, e.IssueID, e.ActorID, payload, key)
 	if err != nil {
@@ -139,10 +139,17 @@ func Dispatch(ctx context.Context, store *db.Store, limit int) (sent, failed int
 		var reason string
 		var checkErr error
 		var eventTime time.Time
-		if IsCommunity(row.Type) {
+		if IsTopic(row.Type) || row.Type == TypeIssueFixed {
+			eventTime = row.CreatedAt
+			suppress, reason, checkErr = discussionSuppressed(ctx, store, row, payload)
+		} else if IsCommunity(row.Type) {
 			eventTime = row.CreatedAt
 			suppress, reason, checkErr = communitySuppressed(ctx, store, row, payload)
 		} else {
+			// Delayed delivery of a previous close must not point at a later closure.
+			if row.Type == TypeIssueClosed {
+				eventTime = row.CreatedAt
+			}
 			suppress, reason, checkErr = issueDeliverable(ctx, store, row)
 		}
 		if checkErr != nil {

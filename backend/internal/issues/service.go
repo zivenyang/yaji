@@ -13,6 +13,7 @@ import (
 
 	"yaji/internal/db"
 	"yaji/internal/ids"
+	"yaji/internal/notifications"
 )
 
 // Service 是 Issues 服务层：负责 DB 事务、作品内编号、限流、软删除、标签/指派、
@@ -838,6 +839,11 @@ func (s *Service) SetFixedVersion(ctx context.Context, issueID, actorID, version
 			"to":   map[string]any{"fixedVersionId": candidate.ID},
 		}, now); err != nil {
 			return err
+		}
+		if issue.FixedVersionID == nil || *issue.FixedVersionID != candidate.ID {
+			if err := notifications.EnqueueFix(txCtx, s.Store, issue.ID, actorID, true); err != nil {
+				return err
+			}
 		}
 		out, err = s.loadIssueFull(txCtx, issue.ID, actorID)
 		return err

@@ -118,6 +118,9 @@ func issueClosedEvents(issue *Issue, closedAtUnixNano int64, actorID, actorDispl
 	if issue.StateReason != nil {
 		payload["stateReason"] = *issue.StateReason
 	}
+	if issue.FixedVersionID != nil {
+		payload["versionId"] = *issue.FixedVersionID
+	}
 	events := make([]notifications.Event, 0, 2)
 	for _, target := range issueActorTargets(issue, actorID) {
 		events = append(events, notifications.Event{
@@ -146,6 +149,9 @@ func (s *Service) enqueueIssueClosed(ctx context.Context, issue *Issue, closedAt
 		if err := notifications.Enqueue(ctx, s.Store, event); err != nil {
 			return err
 		}
+	}
+	if issue.FixedVersionID != nil {
+		return notifications.EnqueueFix(ctx, s.Store, issue.ID, actorID, false)
 	}
 	return nil
 }

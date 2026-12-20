@@ -3,7 +3,7 @@
 // 公开 Issue 匿名只读；内部 Issue 非参与者由服务端返回 404，前端显示空状态。
 // 所有写操作按服务端 capabilities 展示，并用 issueWriteBlockCode 预判归档/下架/
 // 锁定/未登录等硬门槛；失败时显示真实错误码，不做假成功。
-import { getRouteApi, Link } from '@tanstack/react-router'
+import { getRouteApi, Link, useRouterState } from '@tanstack/react-router'
 import {
   ArrowLeft, Eye, EyeOff, Flag, Lock, LockOpen, MessageSquare, Pencil, Plus, ShieldAlert, Tag, Trash2, UserPlus, X,
 } from 'lucide-react'
@@ -32,6 +32,7 @@ import {
 } from '@/lib/labels'
 import { useAction, useApiQuery } from '@/lib/use-api'
 import { PreviewBlockers } from './release-review'
+import { IssueFix } from './issue-fix'
 import { ReportDialog } from './report-dialog'
 
 const listRoute = getRouteApi('/works/$workId/issues')
@@ -387,6 +388,10 @@ function IssueDetailPage({ workId, number }: { workId: string; number: string })
   const { user, openLogin } = useAuth()
   const { t, language } = useI18n()
   const navigate = detailRoute.useNavigate()
+  const sourceTopic = useRouterState({
+    select: ({ location }) => 'yajiSourceTopic' in location.state && typeof location.state.yajiSourceTopic === 'string'
+      ? location.state.yajiSourceTopic : '',
+  })
   const viewer = user?.id ?? 'guest'
   const workQuery = useApiQuery(['issue-work', workId, viewer], () => api.getWork(workId))
   const detailQuery = useApiQuery(['issue-detail', workId, number, viewer], () => api.getWorkIssue(workId, number))
@@ -395,7 +400,7 @@ function IssueDetailPage({ workId, number }: { workId: string; number: string })
     ['work-labels', workId, issue?.capabilities.canManage ? 'manage' : 'idle'],
     async () => issue?.capabilities.canManage ? api.workLabels(workId) : [],
   )
-  const versionsQuery = useApiQuery(['issue-versions', workId, viewer], () => api.listWorkVersions(workId))
+  const versionsQuery = useApiQuery(['issue-versions', workId, viewer], signal => api.listWorkVersions(workId, signal))
   const action = useAction()
   const [closeOpen, setCloseOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
@@ -405,7 +410,7 @@ function IssueDetailPage({ workId, number }: { workId: string; number: string })
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
-  function reload() { detailQuery.reload(); workQuery.reload() }
+  function reload() { detailQuery.reload(); workQuery.reload(); versionsQuery.reload() }
 
   async function reopen() {
     if (!issue) return
@@ -478,6 +483,12 @@ function IssueDetailPage({ workId, number }: { workId: string; number: string })
         {issue.labels.map(label => <LabelChip key={label.id} label={label} />)}
       </div>
       <h1 className="max-w-4xl wrap-break-word text-2xl font-semibold tracking-tight">{issue.title}</h1>
+      {detail.sourceTopics.length > 0 && <div className="flex flex-wrap gap-3 text-sm">
+        {detail.sourceTopics.map(({ id }, index) => <Link key={id} to="/works/$workId" params={{ workId }} search={{ topic: id }} className="inline-flex items-center gap-1 underline-offset-4 hover:underline">
+          <MessageSquare className="size-4" aria-hidden="true" />
+          {detail.sourceTopics.length === 1 || sourceTopic === id ? t('fix.sourceTopic') : t('fix.relatedTopic', { number: index + 1 })}
+        </Link>)}
+      </div>}
       <p className="text-xs text-muted-foreground">
         {t('issues.item.author', { name: issue.author.displayName })} · {t('issues.item.created', { time: displayDateTime(t, language, issue.createdAt) })}
         {issue.updatedAt ? ` · ${t('issues.item.updated', { time: displayDateTime(t, language, issue.updatedAt) })}` : ''}
@@ -491,6 +502,9 @@ function IssueDetailPage({ workId, number }: { workId: string; number: string })
           <CardHeader><CardTitle>{t('issues.body')}</CardTitle></CardHeader>
           <CardContent><div className="text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">{issue.body || t('issues.bodyEmpty')}</div></CardContent>
         </Card>
+
+        <IssueFix key={JSON.stringify([viewer, issue.id, issue.versionContextId, issue.fixedVersionId])} detail={detail}
+          versions={versionsQuery.loading ? undefined : versionsQuery.error ? [] : versions} />
 
         <Card>
           <CardHeader>
@@ -559,7 +573,7 @@ function IssueDetailPage({ workId, number }: { workId: string; number: string })
         <IssueLabelsCard work={work} issue={issue} labels={labelsQuery.data ?? []} onChanged={() => { labelsQuery.reload(); reload() }} />
         <IssueAssigneesCard work={work} issue={issue} onChanged={reload} />
         <IssueVisibilityCard work={work} issue={issue} onChanged={reload} />
-        <IssueMetaCard workId={workId} issue={issue} versionLabel={versionLabel} />
+        <IssueMetaCard workId={workId} detail={detail} versionLabel={versionLabel} />
         {admin && work.visibility === 'public' && issue.visibility === 'public'
           ? <Card>
             <CardHeader><CardTitle className="flex items-center gap-2"><ShieldAlert aria-hidden="true" className="size-4" />{t('issues.admin.title')}</CardTitle><CardDescription>{t('issues.admin.description')}</CardDescription></CardHeader>
@@ -772,6 +786,7 @@ function CloseIssueDialog({ workId, issue, versions, canManage, onClose, onDone 
         {linking && (preview.loading ? <LoadingBlock /> : preview.error ? <ErrorBlock error={preview.error} onRetry={preview.reload} />
           : preview.data && (!preview.data.allowed ? <PreviewBlockers preview={preview.data} /> : <div className="grid gap-1 text-sm" aria-live="polite">
             <strong>{t('review.resolve', { number: issue.number, version: preview.data.semver })}</strong>
+            {preview.data.sourceTopics?.length ? <span>{t('review.resolveTopics', { count: preview.data.sourceTopics.length })}</span> : null}
             <span>{t('issues.authorVerification')} · {proof ? <>{verificationKindText(t, proof.verificationKind)} · {t(proof.outcome === 'passed' ? 'evidence.outcome.passed' : 'evidence.outcome.failed')}</> : t('issues.noVerification')}</span>
           </div>))}
         <ActionStatus error={action.error} />
@@ -1022,19 +1037,14 @@ function IssueVisibilityCard({ work, issue, onChanged }: { work: WorkCard; issue
   </Card>
 }
 
-function IssueMetaCard({ workId, issue, versionLabel }: { workId: string; issue: Issue; versionLabel: (id: string | null) => string }) {
+function IssueMetaCard({ workId, detail, versionLabel }: { workId: string; detail: IssueDetail; versionLabel: (id: string | null) => string }) {
   const { t, language } = useI18n()
-  const proof = issue.authorVerification
+  const { issue } = detail
   return <Card>
     <CardHeader><CardTitle>{t('issues.meta.title')}</CardTitle></CardHeader>
     <CardContent className="grid gap-2 text-xs text-muted-foreground">
       <p className="wrap-anywhere"><span className="font-medium text-foreground">{t('issues.meta.id')}{t('common.colon')}</span><code>{issue.id}</code></p>
-      {issue.versionContextId ? <p className="wrap-anywhere"><span className="font-medium text-foreground">{t('issues.versionContext.label')}{t('common.colon')}</span><Link to="/works/$workId" params={{ workId }} search={{ version: issue.versionContextId }} className="underline underline-offset-2">{versionLabel(issue.versionContextId)}</Link></p> : null}
-      {issue.fixedVersionId ? <p className="wrap-anywhere"><span className="font-medium text-foreground">{t('issues.fixedVersion.label')}{t('common.colon')}</span><Link to="/works/$workId" params={{ workId }} search={{ version: issue.fixedVersionId }} className="underline underline-offset-2">{versionLabel(issue.fixedVersionId)}</Link></p> : null}
-      {issue.fixedVersionId ? <p className="wrap-anywhere">
-        <span className="font-medium text-foreground">{t('issues.authorVerification')}{t('common.colon')}</span>
-        {proof ? <>{verificationKindText(t, proof.verificationKind)} · {t(proof.outcome === 'passed' ? 'evidence.outcome.passed' : 'evidence.outcome.failed')} · {displayDateTime(t, language, proof.recordedAt)}</> : t('issues.noVerification')}
-      </p> : null}
+      {issue.versionContextId && !detail.fix ? <p className="wrap-anywhere"><span className="font-medium text-foreground">{t('issues.versionContext.label')}{t('common.colon')}</span><Link to="/works/$workId" params={{ workId }} search={{ version: issue.versionContextId }} className="underline underline-offset-2">{versionLabel(issue.versionContextId)}</Link></p> : null}
       {issue.closedAt ? <p>{t('issues.meta.closed', { time: displayDateTime(t, language, issue.closedAt), by: issue.closedBy?.displayName ?? t('common.notProvided') })}</p> : null}
     </CardContent>
   </Card>

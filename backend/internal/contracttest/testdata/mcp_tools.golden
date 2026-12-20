@@ -38,6 +38,7 @@ yaji_get_gallery yaji:read
 yaji_get_guide yaji:read
 yaji_get_issue yaji:read
 yaji_get_mirror_status yaji:admin
+yaji_get_notification_preferences yaji:read
 yaji_get_operation yaji:read
 yaji_get_package yaji:read
 yaji_get_registry_health yaji:admin
@@ -69,6 +70,7 @@ yaji_list_versions yaji:read
 yaji_list_work_topics yaji:read
 yaji_manage_issue yaji:publish
 yaji_manage_issue_labels yaji:publish
+yaji_manage_topic_issue yaji:publish
 yaji_mark_notification_read yaji:read
 yaji_preview_action yaji:read
 yaji_publish_version yaji:publish
@@ -81,6 +83,7 @@ yaji_search_audit yaji:admin
 yaji_search_capabilities yaji:read
 yaji_search_works yaji:read
 yaji_set_curation yaji:social
+yaji_set_notification_preferences yaji:social
 yaji_set_representative_work yaji:social
 yaji_set_version_legal yaji:publish
 yaji_set_version_prerelease yaji:publish

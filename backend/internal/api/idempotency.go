@@ -457,6 +457,8 @@ func replayScopes(path string) []string {
 	switch {
 	case strings.Contains(path, "/bookmark"), strings.Contains(path, "/likes"), strings.Contains(path, "/follow"), strings.HasSuffix(path, "/pick"), strings.HasSuffix(path, "/fork"):
 		return []string{auth.ScopeSocial}
+	case strings.HasSuffix(path, "/notifications/preferences"):
+		return []string{auth.ScopeSocial}
 	case strings.Contains(path, "/notifications"):
 		return []string{auth.ScopeRead}
 	case strings.Contains(path, "/issues"), strings.Contains(path, "/comments"), strings.Contains(path, "/reports"), strings.Contains(path, "/topics"):

@@ -355,8 +355,8 @@ func (s *Server) CallTool(r *http.Request, actor *auth.Actor, tool *mcp.Tool, ar
 	if idemKey != "" && tool.Sensitive {
 		return nil, badToolArgs("该工具每次签发新的敏感凭据，不支持幂等键，也不参与通用结果重放")
 	}
-	if (name == "yaji_start_task" || name == "yaji_advance_task") && len(idemKey) < 8 {
-		return nil, badToolArgs("任务写入需提供 8–128 字节的幂等键")
+	if (name == "yaji_start_task" || name == "yaji_advance_task" || name == "yaji_manage_topic_issue") && len(strings.TrimSpace(idemKey)) < 8 {
+		return nil, badToolArgs("此操作需提供 8–128 字节的幂等键")
 	}
 	canonical, _ := json.Marshal(argMap)
 	ctx := context.WithValue(r.Context(), agentToolContextKey{}, true)
@@ -513,7 +513,7 @@ func (s *Server) mcpReplayGuard(r *http.Request, actor *auth.Actor, name string,
 	if !actor.HasScope(scope) {
 		return toolErr("forbidden", "当前授权缺少重放该操作所需 scope："+scope, errorNextSteps("forbidden"))
 	}
-	if name == "yaji_create_topic" || name == "yaji_reply_to_topic" {
+	if name == "yaji_create_topic" || name == "yaji_reply_to_topic" || name == "yaji_manage_topic_issue" {
 		return s.mcpReplayTopicGuard(r, canonical, replayBody)
 	}
 	if workID == "" {
@@ -724,7 +724,11 @@ func (s *Server) executeTool(r *http.Request, actor *auth.Actor, name string, ca
 	if links := s.toolLinks(body); len(links) > 0 {
 		result["links"] = links
 	}
-	s.finishToolOperation(ctx, opID, "succeeded", map[string]any{"objectId": objectID, "status": status}, nil)
+	summary := map[string]any{"objectId": objectID, "status": status}
+	if name == "yaji_manage_topic_issue" {
+		summary = opResultFrom(req).data
+	}
+	s.finishToolOperation(ctx, opID, "succeeded", summary, nil)
 	return statusCode, result, nil
 }
 

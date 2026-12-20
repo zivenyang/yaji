@@ -5,6 +5,7 @@ import "yaji/internal/workstate"
 const codeTopicNotFound = "topic_not_found"
 
 const (
+	ActionManageTopicIssue   Action = "manage_topic_issue"
 	ActionReadTopics         Action = "read_topics"
 	ActionWriteTopic         Action = "write_topic"
 	ActionReadTopic          Action = "read_topic"
@@ -33,6 +34,15 @@ func EvaluateTopic(v Viewer, work WorkFacts, f TopicFacts, action Action) Decisi
 		return nil
 	}
 	switch action {
+	case ActionManageTopicIssue:
+		// A management or moderation view must never turn a hidden topic into a public link.
+		if !EvaluateTopic(GuestViewer(), work, f, ActionReadTopic).Allowed || f.WorkID != work.ID {
+			return deny(codeTopicNotFound, 404, "话题不存在")
+		}
+		if !v.HasScope("yaji:publish") {
+			return deny(codeInsufficientScope, 403, "关联管理需要 yaji:publish")
+		}
+		return EvaluateIssue(v, work, IssueFacts{}, ActionModerateIssue)
 	case ActionReadTopics:
 		if d := readWork(); d != nil {
 			return *d

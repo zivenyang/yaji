@@ -37,6 +37,7 @@ const (
 
 // validTypes 是 DB CHECK 约束的镜像，Emit 在写库前拒绝未知类型。
 var validTypes = map[string]bool{
+	TypeTopicReply: true, TypeTopicResolved: true, TypeIssueFixed: true,
 	TypeIssueOpened: true, TypeIssueCommented: true, TypeIssueClosed: true,
 	TypeIssueAssigned: true, TypeTakedown: true, TypeRestored: true,
 	TypeAppealDecided: true, TypeQuarantined: true,
@@ -137,7 +138,7 @@ func Emit(ctx context.Context, store *db.Store, e Event) error {
 	if err := ValidateEvent(e); err != nil {
 		return err
 	}
-	payload, err := json.Marshal(SanitizePayload(e.Payload))
+	payload, err := json.Marshal(eventPayload(e.Type, e.Payload))
 	if err != nil {
 		return fmt.Errorf("通知 payload 序列化失败: %w", err)
 	}
@@ -234,7 +235,7 @@ func ScanPage(ctx context.Context, store *db.Store, userID string, unreadOnly bo
 				item.Payload = map[string]any{}
 			}
 		}
-		item.Payload = SanitizePayload(item.Payload)
+		item.Payload = eventPayload(item.Type, item.Payload)
 		if workID != nil && *workID != "" {
 			ref := WorkRef{ID: *workID}
 			if workTitle != nil {

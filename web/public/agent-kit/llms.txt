@@ -16,8 +16,14 @@
 
 - use：yaji_search_capabilities 查可用方法。已有作品从 yaji_get_creation_recipe 开始，按固定版读取 yaji_get_capability 和 yaji_resolve_dependencies。
 - publish：私有草稿、脱敏展示、署名、发布与公开。用 yaji_preview_action 先看发版与整件公开的不同影响。已公开作品发新版可能立即可见，待审批不交付公开链接。
-- maintain：用 yaji_list_work_topics、yaji_get_topic 阅读讨论；仅经明确委托才用 yaji_create_topic / yaji_reply_to_topic 公开发言。用 yaji_create_issue、yaji_manage_issue 单独跟踪修复，yaji_submit_report 可定向举报 topic/topic_reply；用 yaji_list_my_issues 查反馈，yaji_list_my_reports 查举报。按需查看 yaji_list_notifications，不自动标已读。当前无 Topic↔Issue 结构化关联或话题回复提醒。
+- maintain：用 yaji_list_work_topics、yaji_get_topic 阅读公开讨论。只有用户明确要求或授权时才用 yaji_create_topic / yaji_reply_to_topic 发言或用 yaji_submit_report 私密举报 topic/topic_reply。用 yaji_create_issue、yaji_manage_issue 单独跟进反馈。用 yaji_list_my_issues 查本人反馈，yaji_list_my_reports 查举报。
 - resume：切到 publish 或 maintain 后以 yaji_get_task 核实任务、版本和下一步。重试保留原参数和幂等键。
+
+## 讨论与提醒（maintain）
+
+- Topic↔Issue 仅限同作品公开内容。先查 linkedIssues 和 canManageIssues。仅作品所有者核准目标、材料和公开范围后可用 yaji_manage_topic_issue（yaji:publish），传 confirmed=true 和 idempotency_key。create 另需 yaji:feedback，link / unlink 同时核对 issueId 和 number。关联不会自动回帖、关闭或发版。
+- 用 yaji_list_notifications 只读查进度，不自动标已读。topic_reply 回原话题，topic_resolved、issue_fixed、issue_closed 用 yaji_get_issue 复核 sourceTopics、fix 和问题级作者验证。不能据此断言对方已收到、已安装或已复验。
+- 用 yaji_get_notification_preferences 读取静音设置。仅经本人授权，保留其他选项后用 yaji_set_notification_preferences（yaji:social）提交完整 muted 列表。静音只影响未来社区提醒。
 
 ## 边界
 

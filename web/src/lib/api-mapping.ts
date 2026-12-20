@@ -4,7 +4,7 @@
 //
 // P1: 类型识别、协议版权、默认/最新版本指针、治理与申诉按冻结形状映射。
 // 版本指针、治理与申诉都按 docs/publish-model-redesign.md §5.1 的冻结形状映射。
-import { communityTypes, type NotificationWork } from './api-types.ts'
+import { communityCardTypes, communityTypes, type NotificationWork } from './api-types.ts'
 import type {
   AccountAnalytics, AccountAnalyticsWork, AdminAppeal, AdminModerationOverview, AdminModerationWork, AdminOverview, AdminQuarantinedVersion, AdminReport,
   AnalyticsConversion, AnalyticsDay, AnalyticsRange, AnalyticsReferrer, AnalyticsTotals,
@@ -19,7 +19,7 @@ import type {
   PublishVersionResult, RegistryCatalogEntry, RegistryDiscovery, RegistryHealth, RegistryManifest,
   RegistryPackument, Report, ReportCategory, ReportStatus, RestoreInput, SessionResponse, TakedownInput, UploadComplete, UploadPartClaim, UploadPartResult, UploadSession,
   UploadStatus, User, UserProfile, UserRole, UserStatus, VersionDist, VersionStatus, VersionSummary, VersionView,
-  WorkAnalytics, WorkAnalyticsVersion, WorkAppealSummary, WorkCard, WorkTopic, TopicReply, WorkEnvironment, WorkKind, WorkModeration, WorkModerationAction, WorkModerationDetail, WorkState, WorkStatsResponse,
+  WorkAnalytics, WorkAnalyticsVersion, WorkAppealSummary, WorkCard, WorkTopic, WorkTopicDetail, TopicReply, LinkedIssue, WorkEnvironment, WorkKind, WorkModeration, WorkModerationAction, WorkModerationDetail, WorkState, WorkStatsResponse,
   WorkStats, WorkView,
 } from './api-types.ts'
 import { isPrereleaseSemver, normalizeSemver } from './package-ref.ts'
@@ -75,7 +75,7 @@ const REPORT_CATEGORIES: readonly ReportCategory[] = [
 ]
 const NOTIFICATION_TYPES: readonly NotificationType[] = [
   ...communityTypes,
-  'issue_opened', 'issue_commented', 'issue_closed', 'issue_assigned',
+  'issue_opened', 'issue_commented', 'issue_closed', 'issue_fixed', 'issue_assigned',
   'takedown', 'restored', 'appeal_decided', 'quarantined',
 ]
 const APPROVAL_STATUSES: readonly ApprovalStatus[] = ['pending', 'approved', 'denied', 'expired', 'consumed', 'cancelled']
@@ -834,8 +834,29 @@ export function mapIssueTimelineEntry(raw: unknown): IssueTimelineEntry {
 export function mapIssueDetail(payload: unknown): IssueDetail {
   const outer = isRecord(payload) && isRecord(payload.data) ? payload.data : payload
   const record = asRecord(outer)
+  const issue = mapIssue(isRecord(record.issue) ? record.issue : record)
+  const release = asRecord(record.fix)
+  const sourceIds = new Set<string>()
+  if (isIssueEffectivelyPublic(issue)) {
+    for (const raw of asArray(record.sourceTopics)) {
+      if (!isRecord(raw) || raw.hidden || (raw.workId !== undefined && raw.workId !== issue.workId)) continue
+      if (typeof raw.id === 'string' && /^top_[\w-]{1,90}$/.test(raw.id)) sourceIds.add(raw.id)
+    }
+  }
+  const { fixedVersionId } = issue
+  let fix: IssueDetail['fix']
+  if (issue.state === 'closed' && issue.stateReason === 'completed' && fixedVersionId && /^ver_[\w-]+$/.test(fixedVersionId)
+      && release.versionId === fixedVersionId && (release.workId === undefined || release.workId === issue.workId)
+      && typeof release.semver === 'string' && release.semver.trim()) {
+    fix = {
+      versionId: fixedVersionId, semver: release.semver, prerelease: asBoolean(release.prerelease),
+      publishedAt: asNullableString(release.publishedAt), notes: asString(release.notes),
+    }
+  }
   return {
-    issue: mapIssue(isRecord(record.issue) ? record.issue : record),
+    issue: fix ? issue : { ...issue, authorVerification: null },
+    sourceTopics: Array.from(sourceIds, id => ({ id })),
+    fix,
     comments: listFrom(record, ['comments']).map(mapIssueComment),
     timeline: listFrom(record, ['timeline', 'events']).map(mapIssueTimelineEntry),
   }
@@ -867,6 +888,30 @@ export function mapWorkTopic(raw: unknown): WorkTopic {
     createdAt: asString(record.createdAt), updatedAt: asString(record.updatedAt),
     replyCount: asNumber(record.replyCount), isCreator: record.isCreator === true, hidden: record.hidden === true,
     ...(isRecord(record.workCard) ? { workCard: mapTopicWorkCard(record.workCard) } : {}),
+  }
+}
+
+// Keep the public topic projection narrow. Issue bodies, private metadata and
+// verification records are available only on the separately authorized detail.
+export function mapWorkTopicDetail(raw: unknown): WorkTopicDetail {
+  const record = asRecord(raw)
+  const topic = mapWorkTopic(record.topic)
+  const linkedIssues: LinkedIssue[] = []
+  if (!topic.hidden) {
+    for (const item of asArray(record.linkedIssues)) {
+      if (!isRecord(item) || item.hidden || (item.visibility !== undefined && item.visibility !== 'public')) continue
+      if (item.workId !== undefined && item.workId !== topic.workId) continue
+      const { id, title, number, state, fixedVersionId } = item
+      if (typeof id !== 'string' || !id || typeof title !== 'string' || !title ||
+          typeof number !== 'number' || !Number.isSafeInteger(number) || number < 1 ||
+          (state !== 'open' && state !== 'closed')) continue
+      linkedIssues.push({ id, title, number, state, ...(state === 'closed' && typeof fixedVersionId === 'string'
+        && /^ver_[A-Za-z0-9_-]+$/.test(fixedVersionId) ? { fixedVersionId } : {}) })
+    }
+  }
+  return {
+    topic, linkedIssues, canManageIssues: !topic.hidden && record.canManageIssues === true,
+    replies: asArray(record.replies).filter(isRecord).map(mapTopicReply).filter(reply => reply.topicId === topic.id),
   }
 }
 
@@ -949,6 +994,9 @@ export function mapNotificationPayload(raw: unknown): NotificationPayload {
     const value = record[key]
     if (typeof value === 'string' && value) payload[key] = value
   }
+  if (typeof record.topicId === 'string' && /^top_[\w-]{1,90}$/.test(record.topicId)) payload.topicId = record.topicId
+  if (typeof record.replyId === 'string' && /^trp_[\w-]+$/.test(record.replyId)) payload.replyId = record.replyId
+  if (typeof record.semver === 'string' && record.semver.trim() && payload.versionId) payload.semver = record.semver
   const issueNumber = record.issueNumber
   if (typeof issueNumber === 'number' && Number.isFinite(issueNumber)) payload.issueNumber = issueNumber
   return payload
@@ -964,7 +1012,7 @@ function notificationWork(raw: unknown): NotificationWork | undefined {
 }
 
 function communityDetail(record: Record<string, unknown>, payload: NotificationPayload): Notification['community'] {
-  if (!communityTypes.some(type => type === record.type)) return
+  if (!communityCardTypes.some(type => type === record.type)) return
   const detail = asRecord(record.community)
   const result = notificationWork(detail.result)
   if (!result || result.versionId !== payload.versionId || result.workId !== asRecord(record.work).id) return
@@ -978,16 +1026,25 @@ function communityDetail(record: Record<string, unknown>, payload: NotificationP
 
 export function mapNotification(raw: unknown): Notification {
   const record = asRecord(raw)
-  const payload = mapNotificationPayload(record.payload)
-  const issueNumber = typeof record.issueNumber === 'number' && Number.isFinite(record.issueNumber) ? asNumber(record.issueNumber) : payload.issueNumber ?? null
+  const data = asRecord(record.payload)
+  const payload = mapNotificationPayload(record.type === 'topic_reply'
+    ? { topicId: data.topicId, replyId: data.replyId, actorDisplayName: data.actorDisplayName }
+    : record.type === 'topic_resolved' || record.type === 'issue_fixed'
+      ? { topicId: record.type === 'topic_resolved' ? data.topicId : undefined, issueNumber: data.issueNumber,
+          versionId: data.versionId, semver: data.semver }
+      : data)
+  const issueNumber = record.type === 'topic_reply' ? null : typeof record.issueNumber === 'number' && Number.isFinite(record.issueNumber)
+    ? record.issueNumber : payload.issueNumber ?? null
   const workRef = asRecord(record.work)
+  const discussion = record.type === 'topic_reply' || record.type === 'topic_resolved' || record.type === 'issue_fixed'
+  const mismatch = discussion && [record.workId, data.workId].some(id => id !== undefined && id !== workRef.id)
   return {
     id: asString(record.id),
     type: asString(record.type, 'unknown'),
-    workId: asNullableString(record.workId) ?? asNullableString(workRef.id) ?? payload.workId ?? null,
+    workId: mismatch ? null : asNullableString(record.workId) ?? asNullableString(workRef.id) ?? payload.workId ?? null,
     workTitle: asNullableString(workRef.title),
     community: communityDetail(record, payload),
-    issueId: asNullableString(record.issueId) ?? payload.issueId ?? null,
+    issueId: record.type === 'topic_reply' ? null : asNullableString(record.issueId) ?? payload.issueId ?? null,
     issueNumber,
     actorDisplayName: asNullableString(record.actorDisplayName) ?? payload.actorDisplayName ?? null,
     payload,
@@ -1000,7 +1057,16 @@ export function mapNotificationList(payload: unknown): NotificationListResponse 
   const page = toPage(payload, mapNotification, ['notifications'])
   const record = asRecord(payload)
   const provided = typeof record.unreadCount === 'number' && Number.isFinite(record.unreadCount) ? asNumber(record.unreadCount) : null
-  const items = page.items.filter(item => item.community || !communityTypes.some(type => type === item.type))
+  const items = page.items.filter(item => {
+    const { type, workId, issueId, issueNumber, payload } = item
+    if (type !== 'topic_reply' && type !== 'topic_resolved' && type !== 'issue_fixed') {
+      return item.community || !communityCardTypes.some(kind => kind === type)
+    }
+    if (!workId || !/^wk_[\w-]+$/.test(workId)) return false
+    if (type === 'topic_reply') return payload.topicId && payload.replyId
+    return (type !== 'topic_resolved' || payload.topicId) && issueId && issueNumber && Number.isSafeInteger(issueNumber)
+      && issueNumber > 0 && payload.semver && payload.versionId && /^ver_[\w-]+$/.test(payload.versionId)
+  })
   return { ...page, items, unreadCount: notificationUnreadCount(items, provided) }
 }
 

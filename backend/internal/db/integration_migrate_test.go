@@ -25,7 +25,7 @@ import (
 	migrations "yaji/migrations"
 )
 
-const expectedHead = 36
+const expectedHead = 38
 
 func checkUpgradePlan(t *testing.T, plan *db.MigrationPlan, from int64) {
 	t.Helper()
@@ -243,7 +243,7 @@ func TestMigrateFrom0015AndFailureRollback(t *testing.T) {
 	store := newMigrateTestStore(t, "db_migrate_upgrade_it")
 	applyMigrationsUpTo(t, ctx, store, 15)
 
-	// 0015 存量库：待应用 0016–0036，旧记录没有校验和，新表尚未创建。
+	// 0015 存量库：待应用 0016 至当前版本，旧记录没有校验和，新表尚未创建。
 	plan, err := db.PlanMigrations(ctx, store)
 	if err != nil {
 		t.Fatalf("0015 库 PlanMigrations 失败: %v", err)
@@ -271,7 +271,7 @@ func TestMigrateFrom0015AndFailureRollback(t *testing.T) {
 		t.Fatal("注入表不应被删除（验证失败未半删）")
 	}
 
-	// 修复后可重试：删掉冲突表，0016–0036 成功应用，历史校验和回填。
+	// 修复后可重试：删掉冲突表，0016 及后续迁移成功应用，历史校验和回填。
 	if _, err := store.Exec(ctx, `drop table retention_job_state`); err != nil {
 		t.Fatalf("清理冲突表失败: %v", err)
 	}
@@ -334,7 +334,7 @@ func TestMigrateFrom0021ToHead(t *testing.T) {
 	}
 	checkUpgradePlan(t, plan, 21)
 	if err := db.Migrate(ctx, store); err != nil {
-		t.Fatalf("0021 → 0036 迁移失败: %v", err)
+		t.Fatalf("0021 → %04d 迁移失败: %v", expectedHead, err)
 	}
 	if got := scalarInt(t, ctx, store, `select coalesce(max(version),0) from schema_migrations`); got != expectedHead {
 		t.Fatalf("0021 升级后 head=%d，期望 %d", got, expectedHead)
@@ -505,5 +505,71 @@ func TestMigrateTaskVerificationKind(t *testing.T) {
 	}
 	if _, err := store.Exec(ctx, `update agent_tasks set minimum_verification_kind='automated'`); err == nil {
 		t.Fatal("不能把记录方式作为最低验证种类")
+	}
+}
+
+func TestMigrateFrom0036PreservesDiscussionHistory(t *testing.T) {
+	ctx := t.Context()
+	store := newMigrateTestStore(t, "db_migrate_discussion_it")
+	applyMigrationsUpTo(t, ctx, store, 36)
+
+	// 旧话题与已修复 Issue 同名，回复还提到编号并附上修复版，仍不能据此建立关联。
+	if _, err := store.Exec(ctx, `
+		insert into users(id,username,display_name,password_hash,role,status,created_at,updated_at)
+		select x,x,x,'x','member','active',now(),now() from unnest(array['owner','reader','reporter']) x;
+		insert into works(id,owner_id,title,kind,summary,visibility,issues_visibility,allow_fork,featured,tags,cover,environment,network,revision,ever_public,published_at,created_at,updated_at,slug,kind_source)
+		values('wk','owner','周报','doc','','public','public',false,false,'{}','notes','offline','',1,true,now(),now(),now(),'weekly','auto');
+		insert into work_versions(id,work_id,semver,status,digest,created_at,published_at)
+		values('ver','wk','1.0.1','published','sha256:fix',now(),now());
+		insert into issues(id,work_id,number,author_id,title,visibility,state,state_reason,fixed_version_id,closed_by,closed_at,created_at,updated_at)
+		values('iss','wk',1,'reporter','缺少负责人','public','closed','completed','ver','owner',now(),now(),now());
+		insert into work_topics(id,work_id,author_id,body,created_at,updated_at)
+		values('topic','wk','reader','缺少负责人',now(),now());
+		insert into work_topic_replies(id,topic_id,author_id,body,card_work_id,card_version_id,created_at)
+		values('reply','topic','owner','已修复 #1','wk','ver',now());
+		insert into notifications(id,user_id,type,work_id,issue_id,actor_id,payload,dedupe_key,read_at,created_at)
+		values('closed','reporter','issue_closed','wk','iss','owner','{"versionId":"ver"}','closed',now(),now()),
+		      ('reuse','reader','new_reuse','wk',null,'owner','{}','reuse',null,now());
+		insert into notification_outbox(id,user_id,type,work_id,dedupe_key,created_at)
+		values('pending','reader','followed_release','wk','release',now());
+		insert into community_mutes(user_id,type)
+		select 'reporter',x from unnest(array['first_reuse','new_reuse','followed_release','related_release','creator_featured']) x;
+	`); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := db.PlanMigrations(ctx, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkUpgradePlan(t, plan, 36)
+
+	// 对比完整行，包含已读时间、未读、去重键、待投递状态及原有静音偏好。
+	history := map[string]string{}
+	for _, table := range []string{"work_topics", "work_topic_replies", "issues", "notifications", "notification_outbox", "community_mutes"} {
+		query := `select jsonb_agg(r order by to_jsonb(r))::text from ` + table + ` r`
+		history[query] = scalarText(t, ctx, store, query)
+	}
+	if err := db.Migrate(ctx, store); err != nil {
+		t.Fatal(err)
+	}
+	if got := scalarInt(t, ctx, store, `select count(*) from work_topic_issues`); got != 0 {
+		t.Fatalf("从历史讨论推断了 %d 条关联", got)
+	}
+	for query, before := range history {
+		if after := scalarText(t, ctx, store, query); before != after {
+			t.Fatalf("升级后历史数据改变或补发通知（%s）：%s → %s", query, before, after)
+		}
+	}
+
+	if _, err := store.Exec(ctx, `
+		insert into work_topic_issues(topic_id,issue_id,work_id,linked_by) values('topic','iss','wk','owner');
+		insert into notifications(id,user_id,type,work_id,created_at)
+		select x,'reader',x,'wk',now() from unnest(array['topic_reply','topic_resolved','issue_fixed']) x;
+		insert into community_mutes(user_id,type) values('reader','topic_reply'),('reader','topic_resolved');
+	`); err != nil {
+		t.Fatalf("升级后无法写入显式关联、新通知或静音偏好: %v", err)
+	}
+	if _, err := store.Exec(ctx, `insert into community_mutes(user_id,type) values('reader','issue_fixed')`); err == nil || !strings.Contains(err.Error(), "community_mutes_type_check") {
+		t.Fatalf("issue_fixed 应受事务通知不可静音的约束: %v", err)
 	}
 }

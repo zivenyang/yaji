@@ -64,6 +64,7 @@ type actionPreview struct {
 	MissingScopes      []string                   `json:"missingScopes"`
 	Snapshot           string                     `json:"snapshot,omitempty"`
 	IssueID            string                     `json:"issueId,omitempty"`
+	SourceTopics       []topicRef                 `json:"sourceTopics,omitempty"`
 	AuthorVerification *issues.AuthorVerification `json:"authorVerification,omitempty"`
 }
 
@@ -233,6 +234,12 @@ func (s *Server) previewAction(r *http.Request, t actionTarget) (*actionPreview,
 		decision = s.issueDecision(r, w, issue, policy.ActionModerateIssue)
 		p.IssueID = issue.ID
 		p.IssueUpdatedAt = &issue.UpdatedAt
+		// Link changes and topic moderation take the same work lock as resolve.
+		// Include public destinations in the snapshot even when the Issue itself is unchanged.
+		p.SourceTopics, err = s.issueSourceTopics(ctx, w, issue)
+		if err != nil {
+			return nil, err
+		}
 		p.Current.IssueState = issue.State
 		p.Current.FixedVersionID = ptrValue(issue.FixedVersionID)
 		if issue.State != issues.StateOpen {
