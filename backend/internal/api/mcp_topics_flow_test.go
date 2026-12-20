@@ -112,16 +112,28 @@ func TestMCPTopicsAgentWorkflow(t *testing.T) {
 		}
 	}
 
-	// Topic posts stay separate from Issues and current notification types.
+	// A reply notifies the author once but never opens an Issue.
 	issues := p2MCPObject(t, call(ownerToken, "yaji_list_issues", map[string]any{"workId": workID}))
 	if len(issues["items"].([]any)) != 0 {
 		t.Fatalf("话题不应自动创建 Issue: %+v", issues)
 	}
 	notifs := p2MCPObject(t, call(ownerToken, "yaji_list_notifications", map[string]any{"unreadOnly": true}))
+	if notifs["unreadCount"] != float64(2) || len(notifs["items"].([]any)) != 2 {
+		t.Fatal(notifs)
+	}
+	seen := map[string]bool{}
 	for _, raw := range notifs["items"].([]any) {
 		item := raw.(map[string]any)
-		if item["topicId"] == topicID || item["type"] == "topic_replied" || item["type"] == "topic_created" {
-			t.Fatalf("话题不应自动通知参与者: %+v", item)
+		payload := item["payload"].(map[string]any)
+		if item["type"] != "topic_reply" || len(payload) != 3 || payload["actorDisplayName"] != "MCP 话题参与者" {
+			t.Fatal(item)
 		}
+		seen[payload["replyId"].(string)] = true
+		if payload["replyId"] == replyID && payload["topicId"] != topicID {
+			t.Fatal(item)
+		}
+	}
+	if !seen[replyID] || !seen[noCardReply["id"].(string)] {
+		t.Fatal(notifs)
 	}
 }

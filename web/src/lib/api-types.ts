@@ -621,8 +621,10 @@ export type IssueTimelineEntry = {
   createdAt: string | null
 }
 
-/** GET /api/works/{workId}/issues/{number} → `{issue,comments,timeline}`。 */
+/** Links and notes are projections of targets still visible to this reader. */
 export type IssueDetail = {
+  sourceTopics: { id: string }[]
+  fix?: { versionId: string; semver: string; prerelease: boolean; publishedAt: string | null; notes: string }
   issue: Issue
   comments: IssueComment[]
   timeline: IssueTimelineEntry[]
@@ -672,6 +674,7 @@ export type ActionPreview = {
   action: 'publish' | 'share' | 'resolve'
   number?: number
   issueId?: string
+  sourceTopics?: Array<{ id: string }>
   authorVerification?: Issue['authorVerification']
   current: ActionState
   ifApplied?: ActionState
@@ -721,7 +724,19 @@ export type WorkTopic = {
 export type TopicReply = {
   id: string; topicId: string; body: string; author: TopicAuthor; createdAt: string; isCreator: boolean; workCard?: TopicWorkCard
 }
-export type WorkTopicDetail = { topic: WorkTopic; replies: TopicReply[] }
+export type LinkedIssue = Pick<Issue, 'id' | 'number' | 'title' | 'state'> & { fixedVersionId?: string }
+export type WorkTopicDetail = {
+  topic: WorkTopic
+  replies: TopicReply[]
+  linkedIssues: LinkedIssue[]
+  canManageIssues: boolean
+}
+export type TopicIssueInput =
+  | { action: 'create'; title: string; body?: string; versionContextId?: string; confirmed: true }
+  | { action: 'link' | 'unlink'; number: number; issueId: string; confirmed: true }
+export type TopicIssueReceipt = {
+  action: TopicIssueInput['action']; topicId: string; workId: string; issueId: string; number: number; operationId?: string
+}
 export type TopicTargetType = 'work' | 'topic' | 'topic_reply'
 
 // ---- reports（P2 契约 §2.2 / §3.1；提交者视图绝不包含内部字段） -----------
@@ -782,12 +797,13 @@ export type ModerateIssueInput = { action: 'hide' | 'unhide'; reason: string }
 
 // ---- notifications（P2 契约 §2.3） -----------------------------------------
 
-export const communityTypes = ['first_reuse', 'new_reuse', 'followed_release', 'related_release', 'creator_featured'] as const
+export const communityCardTypes = ['first_reuse', 'new_reuse', 'followed_release', 'related_release', 'creator_featured'] as const
+export const communityTypes = [...communityCardTypes, 'topic_reply', 'topic_resolved'] as const
 export type CommunityType = typeof communityTypes[number]
 export type NotificationWork = GalleryEntry & { authorId: string; semver: string }
 export type NotificationType =
   | CommunityType
-  | 'issue_opened' | 'issue_commented' | 'issue_closed' | 'issue_assigned'
+  | 'issue_opened' | 'issue_commented' | 'issue_closed' | 'issue_fixed' | 'issue_assigned'
   | 'takedown' | 'restored' | 'appeal_decided' | 'quarantined'
 
 /**
@@ -795,6 +811,9 @@ export type NotificationType =
  * 即使响应意外包含举报人/内部理由也不会进入 UI 状态。
  */
 export type NotificationPayload = {
+  topicId?: string
+  replyId?: string
+  semver?: string
   workId?: string
   issueId?: string
   issueNumber?: number

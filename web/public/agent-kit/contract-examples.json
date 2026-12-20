@@ -1,5 +1,5 @@
 {
-  "toolSchemaVersion": 13,
+  "toolSchemaVersion": 14,
   "examples": {
     "fixed": {
       "scope": "yaji:read",
@@ -281,6 +281,11 @@
           "workRevision": 4,
           "issueId": "iss_case",
           "issueUpdatedAt": "2026-12-14T08:00:00Z",
+          "sourceTopics": [
+            {
+              "id": "top_weekly"
+            }
+          ],
           "authorVerification": {
             "versionId": "ver_110",
             "verificationKind": "file_check",
@@ -398,6 +403,229 @@
         "code": "rate_limited",
         "details": {
           "httpStatus": 429
+        }
+      }
+    },
+    "topicIssueCreate": {
+      "scope": "yaji:publish",
+      "additionalScopes": [
+        "yaji:feedback"
+      ],
+      "name": "yaji_manage_topic_issue",
+      "arguments": {
+        "topicId": "top_weekly",
+        "action": "create",
+        "confirmed": true,
+        "title": "周报遗漏负责人",
+        "versionContextId": "ver_100",
+        "idempotency_key": "topic-create-001"
+      },
+      "isError": false,
+      "structuredContent": {
+        "object": {
+          "topicId": "top_weekly",
+          "action": "create",
+          "workId": "wk_weekly",
+          "issueId": "iss_case",
+          "number": 7,
+          "operationId": "op_topic_create"
+        }
+      }
+    },
+    "topicIssueLink": {
+      "scope": "yaji:publish",
+      "name": "yaji_manage_topic_issue",
+      "arguments": {
+        "topicId": "top_other",
+        "action": "link",
+        "confirmed": true,
+        "issueId": "iss_case",
+        "number": 7,
+        "idempotency_key": "topic-link-001"
+      },
+      "isError": false,
+      "structuredContent": {
+        "object": {
+          "topicId": "top_other",
+          "action": "link",
+          "workId": "wk_weekly",
+          "issueId": "iss_case",
+          "number": 7,
+          "operationId": "op_topic_link"
+        }
+      }
+    },
+    "topicIssueUnlink": {
+      "scope": "yaji:publish",
+      "name": "yaji_manage_topic_issue",
+      "arguments": {
+        "topicId": "top_other",
+        "action": "unlink",
+        "confirmed": true,
+        "issueId": "iss_case",
+        "number": 7,
+        "idempotency_key": "topic-unlink-001"
+      },
+      "isError": false,
+      "structuredContent": {
+        "object": {
+          "topicId": "top_other",
+          "action": "unlink",
+          "workId": "wk_weekly",
+          "issueId": "iss_case",
+          "number": 7,
+          "operationId": "op_topic_unlink"
+        }
+      }
+    },
+    "topicFollowUp": {
+      "scope": "yaji:read",
+      "name": "yaji_get_topic",
+      "arguments": {
+        "topicId": "top_weekly"
+      },
+      "isError": false,
+      "structuredContent": {
+        "object": {
+          "topic": {
+            "id": "top_weekly",
+            "workId": "wk_weekly",
+            "hidden": false
+          },
+          "linkedIssues": [
+            {
+              "id": "iss_case",
+              "number": 7,
+              "title": "周报遗漏负责人",
+              "state": "closed",
+              "fixedVersionId": "ver_110"
+            }
+          ],
+          "canManageIssues": true
+        }
+      }
+    },
+    "issueFix": {
+      "scope": "yaji:read",
+      "name": "yaji_get_issue",
+      "arguments": {
+        "issueId": "iss_case"
+      },
+      "isError": false,
+      "structuredContent": {
+        "object": {
+          "issue": {
+            "id": "iss_case",
+            "number": 7,
+            "workId": "wk_weekly",
+            "title": "周报遗漏负责人",
+            "visibility": "public",
+            "hidden": false,
+            "state": "closed",
+            "stateReason": "completed",
+            "versionContextId": "ver_100",
+            "fixedVersionId": "ver_110",
+            "authorVerification": {
+              "versionId": "ver_110",
+              "verificationKind": "file_check",
+              "outcome": "passed",
+              "recordedAt": "2026-12-14T10:00:00Z"
+            }
+          },
+          "sourceTopics": [
+            {
+              "id": "top_weekly"
+            }
+          ],
+          "fix": {
+            "versionId": "ver_110",
+            "semver": "1.1.0",
+            "notes": "在周报模板中增加负责人栏。",
+            "prerelease": false,
+            "publishedAt": "2026-12-14T09:00:00Z"
+          }
+        }
+      }
+    },
+    "discussionNotifications": {
+      "scope": "yaji:read",
+      "name": "yaji_list_notifications",
+      "arguments": {
+        "unreadOnly": true
+      },
+      "isError": false,
+      "structuredContent": {
+        "object": {
+          "items": [
+            {
+              "id": "ntf_fix",
+              "type": "topic_resolved",
+              "work": {
+                "id": "wk_weekly",
+                "title": "周报"
+              },
+              "issueId": "iss_case",
+              "payload": {
+                "topicId": "top_weekly",
+                "issueNumber": 7,
+                "versionId": "ver_110",
+                "semver": "1.1.0"
+              },
+              "readAt": null,
+              "createdAt": "2026-12-14T11:00:00Z"
+            },
+            {
+              "id": "ntf_reply",
+              "type": "topic_reply",
+              "work": {
+                "id": "wk_weekly",
+                "title": "周报"
+              },
+              "payload": {
+                "topicId": "top_weekly",
+                "replyId": "trp_ack",
+                "actorDisplayName": "小明"
+              },
+              "readAt": null,
+              "createdAt": "2026-12-14T07:00:00Z"
+            }
+          ],
+          "unreadCount": 2
+        }
+      }
+    },
+    "notificationPreferences": {
+      "scope": "yaji:read",
+      "name": "yaji_get_notification_preferences",
+      "arguments": {},
+      "isError": false,
+      "structuredContent": {
+        "object": {
+          "muted": [
+            "first_reuse"
+          ]
+        }
+      }
+    },
+    "setNotificationPreferences": {
+      "scope": "yaji:social",
+      "name": "yaji_set_notification_preferences",
+      "arguments": {
+        "muted": [
+          "first_reuse",
+          "topic_reply",
+          "topic_resolved"
+        ],
+        "idempotency_key": "preferences-001"
+      },
+      "isError": false,
+      "structuredContent": {
+        "object": {
+          "muted": [
+            "first_reuse",
+            "topic_reply",
+            "topic_resolved"
+          ]
         }
       }
     }

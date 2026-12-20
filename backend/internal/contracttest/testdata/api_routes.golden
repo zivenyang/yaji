@@ -106,6 +106,7 @@ POST /api/issues/{issueId}/comments
 POST /api/me/identities/ldap/bind
 POST /api/me/notifications/read
 POST /api/me/password
+POST /api/topics/{topicId}/issues
 POST /api/topics/{topicId}/replies
 POST /api/transfers/uploads
 POST /api/transfers/uploads/{uploadId}/complete

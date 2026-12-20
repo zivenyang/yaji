@@ -13,7 +13,7 @@ import {
   mapReport, mapAdminReport,
   mapLicenseOptions, mapPackageAvailability, mapPackageMetadata, mapPackageResolution, mapPreviewTicket, mapPublishVersionResult,
   mapRegistryCatalogEntry, mapRegistryDiscovery, mapRegistryHealth, mapRegistryManifest, mapRegistryPackument,
-  mapSession, mapShowcase, mapWorkTopic, mapTopicReply, mapUploadComplete, mapUploadedVersion, mapUploadPartResult, mapUploadSession, mapUploadStatus, mapUserProfile,
+  mapSession, mapShowcase, mapWorkTopic, mapWorkTopicDetail, mapTopicReply, mapUploadComplete, mapUploadedVersion, mapUploadPartResult, mapUploadSession, mapUploadStatus, mapUserProfile,
   mapVersionSummary, mapVersionView, mapWorkAnalytics, mapWorkCard, mapWorkModerationDetail, mapWorkStatsResponse, mapWorkView, parseApprovalOutcome, parseErrorBody,
   selectFixedVersion, toPage,
 } from './api-mapping.ts'
@@ -28,7 +28,7 @@ import type {
   NotificationListResponse, Page, PackageAvailability, PackageMetadata, PackageResolution, PreviewTicket, PublishVersionResult, RegistryCatalogEntry,
   RegistryDiscovery, RegistryHealth, RegistryManifest, RegistryPackument, Report, RestoreInput,
   ReissueVersionInput,
-  SessionResponse, SubmitAppealInput, SubmitReportInput, TakedownInput, WorkTopic, WorkTopicDetail, TopicReply, TopicWorkCardInput, UpdateIssueInput, UpdateLabelInput, UploadComplete, UploadPartResult, UploadSession, UploadStatus, WorkAnalytics, WorkStatsResponse,
+  SessionResponse, SubmitAppealInput, SubmitReportInput, TakedownInput, WorkTopic, WorkTopicDetail, TopicReply, TopicWorkCardInput, TopicIssueInput, TopicIssueReceipt, UpdateIssueInput, UpdateLabelInput, UploadComplete, UploadPartResult, UploadSession, UploadStatus, WorkAnalytics, WorkStatsResponse,
   UpdateVersionInput, User, UserProfile, VersionLegalPatch, VersionSummary, VersionView, WorkCard, WorkModerationDetail, WorkPatch,
   CreationRecipe, Gallery, GalleryEntry, Recommendation, WorksQuery, WorkView,
 } from './api-types.ts'
@@ -412,6 +412,37 @@ class ApiClient {
   async listWorkVersions(workId: string, signal?: AbortSignal): Promise<Page<VersionSummary>> {
     const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/versions`, { signal })
     return toPage(payload, mapVersionSummary, ['versions', 'items'])
+  }
+
+  // Read only the file manifests. Never fall back to a tag or fetch file bytes.
+  async compareVersionFiles(workId: string, from: string, to: string, signal?: AbortSignal) {
+    const manifest = async (versionId: string) => {
+      const payload = await this.request<unknown>(
+        `/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/files`,
+        { signal, cache: 'no-store' },
+      )
+      if (!isRecord(payload) || payload.workId !== workId || payload.versionId !== versionId
+        || payload.status !== 'published' || !Array.isArray(payload.items)) {
+        throw new ApiError(409, 'target_changed', '无法核对固定版本的文件清单。')
+      }
+      const hashes = new Map<string, string>()
+      for (const file of payload.items) {
+        if (!isRecord(file) || typeof file.path !== 'string' || !file.path || hashes.has(file.path)
+          || typeof file.sha256 !== 'string' || !/^(?:sha256:)?[a-f0-9]{64}$/i.test(file.sha256)) {
+          throw new ApiError(409, 'target_changed', '无法核对文件路径或摘要。')
+        }
+        hashes.set(file.path, file.sha256.slice(-64).toLowerCase())
+      }
+      return hashes
+    }
+    const [before, after] = await Promise.all([manifest(from), manifest(to)])
+    const changes: { added: string[]; modified: string[]; removed: string[] } = { added: [], modified: [], removed: [] }
+    for (const [path, sha] of after) {
+      if (!before.has(path)) changes.added.push(path)
+      else if (before.get(path) !== sha) changes.modified.push(path)
+    }
+    for (const path of before.keys()) if (!after.has(path)) changes.removed.push(path)
+    return changes
   }
 
   async createVersion(workId: string, input: CreateVersionInput): Promise<ReturnType<typeof mapUploadedVersion>> {
@@ -798,9 +829,29 @@ class ApiClient {
   }
 
   async getTopic(topicId: string, signal?: AbortSignal): Promise<WorkTopicDetail> {
-    const payload = await this.request<unknown>(`/api/topics/${encodeURIComponent(topicId)}`, { signal })
-    const record = isRecord(payload) ? payload : {}
-    return { topic: mapWorkTopic(record.topic), replies: Array.isArray(record.replies) ? record.replies.filter(isRecord).map(mapTopicReply) : [] }
+    const detail = mapWorkTopicDetail(await this.request<unknown>(`/api/topics/${encodeURIComponent(topicId)}`, {
+      signal, cache: 'no-store',
+    }))
+    if (detail.topic.id !== topicId) throw new ApiError(409, 'target_changed', '话题已变化，请刷新后重试。')
+    return detail
+  }
+
+  async manageTopicIssue(workId: string, topicId: string, input: TopicIssueInput, key: string): Promise<TopicIssueReceipt> {
+    if (input.confirmed !== true || key.length < 8 || key.length > 128) {
+      throw new ApiError(400, 'invalid', '请核对后再提交。')
+    }
+    const body = input.action === 'create'
+      ? { action: input.action, title: input.title, body: input.body, versionContextId: input.versionContextId, confirmed: true }
+      : { action: input.action, issueId: input.issueId, number: input.number, confirmed: true }
+    const result = await this.request<TopicIssueReceipt>(`/api/topics/${encodeURIComponent(topicId)}/issues`, {
+      method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify(body),
+    })
+    if (result?.topicId !== topicId || result.workId !== workId || result.action !== input.action ||
+        typeof result.issueId !== 'string' || !result.issueId || !Number.isSafeInteger(result.number) || result.number < 1 ||
+        (input.action !== 'create' && (result.issueId !== input.issueId || result.number !== input.number))) {
+      throw new ApiError(409, 'target_changed', '无法核对关联结果，请重新读取话题。')
+    }
+    return result
   }
 
   async createWorkTopic(workId: string, body: string, workCard?: TopicWorkCardInput): Promise<WorkTopic> {

@@ -13,8 +13,10 @@ import (
 
 	"yaji/internal/access"
 	"yaji/internal/auth"
+	"yaji/internal/db"
 	"yaji/internal/model"
 	"yaji/internal/policy"
+	worktopics "yaji/internal/topics"
 )
 
 // operationRefs 从操作的目标与结果中提取需要复核的引用。
@@ -94,6 +96,30 @@ func (s *Server) canDiscloseIssue(ctx context.Context, actor *auth.Actor, workID
 func (s *Server) canDiscloseOperation(ctx context.Context, actor *auth.Actor, op *model.Operation) bool {
 	if actor == nil || op == nil {
 		return false
+	}
+	if op.Action == "mcp:yaji_manage_topic_issue" || op.Action == "POST /api/topics/{topicId}/issues" {
+		var receipt topicIssueReceipt
+		return json.Unmarshal(op.Result, &receipt) == nil && s.topicReceiptVisible(ctx, actor, receipt)
+	}
+	if op.Action == "mcp:yaji_get_topic" {
+		var result struct {
+			ObjectID string `json:"objectId"`
+		}
+		if json.Unmarshal(op.Result, &result) != nil || result.ObjectID == "" {
+			return false
+		}
+		topic, err := db.One[worktopics.Topic](ctx, s.Store, `select id,work_id,author_id,hidden_at from work_topics where id=$1`, result.ObjectID)
+		if err != nil {
+			return false
+		}
+		work, err := s.getWork(ctx, topic.WorkID)
+		return err == nil && policy.EvaluateTopic(access.FromActor(actor), access.IssueWork(work), topicPolicyFacts(topic), policy.ActionReadTopic).Allowed
+	}
+	if op.Action == "mcp:yaji_manage_issue" || op.Action == "PATCH /api/works/{workId}/issues/{number}" {
+		if receipt, ok := deletionReceipt(op.Result); ok {
+			return op.Status == "succeeded" && ptrValue(op.ActorID) == actor.ID() &&
+				actor.HasScope(auth.ScopeRead) && s.deletionReceiptVisible(ctx, actor, receipt)
+		}
 	}
 	workID, versionID, issueID, uploadID := s.operationRefs(ctx, op)
 	// A successful DELETE receipt records the actor's own action, not the old discussion.

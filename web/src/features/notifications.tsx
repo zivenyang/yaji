@@ -1,5 +1,5 @@
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { ArrowUpRight, Bell, BellRing, CheckCheck, CircleCheck, GitFork, MailOpen, SlidersHorizontal, Sparkles, Share2 } from 'lucide-react'
+import { ArrowUpRight, Bell, BellRing, CheckCheck, CircleCheck, GitFork, MailOpen, MessageCircle, SlidersHorizontal, Sparkles, Share2 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ActionStatus, ErrorBlock, LoadingBlock } from '@/components/async-state'
 import { Button } from '@/components/ui/button'
@@ -122,7 +122,8 @@ function NotificationRow({ item, disabled, onRead, onShare }: RowProps & { disab
   const source = item.community?.source
   const credited = item.type === 'first_reuse' || item.type === 'new_reuse'
   const featured = item.type === 'creator_featured' && source
-  const Icon = credited || featured ? Sparkles : source ? GitFork : result ? BellRing : Bell
+  const Icon = item.type === 'topic_reply' ? MessageCircle : item.type === 'topic_resolved' || item.type === 'issue_fixed' ? CircleCheck
+    : credited || featured ? Sparkles : source ? GitFork : result ? BellRing : Bell
   return <article className="inbox-item" data-unread={unread}>
     {result && <WorkLink className="inbox-cover" work={result} onRead={onRead}>
       <WorkCover className="size-full" work={{ ...result, id: result.workId }} />
@@ -154,14 +155,27 @@ function NotificationRow({ item, disabled, onRead, onShare }: RowProps & { disab
 
 function SystemNotice({ item, onRead }: RowProps) {
   const { t } = useI18n()
+  const { workId, issueNumber, payload } = item
+  const hasFix = item.type === 'topic_resolved' || item.type === 'issue_fixed' || (item.type === 'issue_closed' && payload.semver)
+  const topic = item.type === 'topic_reply' || item.type === 'topic_resolved' ? payload.topicId : undefined
+  const hash = item.type === 'topic_reply' && payload.replyId ? `reply-${payload.replyId}` : undefined
+  const title = topic || item.type === 'issue_fixed' ? item.workTitle || notificationTitleText(t, item) : notificationTitleText(t, item)
   return <>
-    <h2>{notificationTitleText(t, item)}</h2>
+    <h2>{workId && topic ? <Link to="/works/$workId" params={{ workId }} search={{ topic }} hash={hash}
+      state={state => ({ ...state, yajiInbox: true })} onClick={onRead}>{title}</Link> : title}</h2>
     <div className="inbox-info">
-      <span>{item.actorDisplayName ?? t('notifications.systemActor')}</span>
-      {item.payload.stateReason && <span>{t('notifications.stateReason', { reason: item.payload.stateReason })}</span>}
-      {item.workId && item.issueNumber !== null ? <Link to="/works/$workId/issues/$number" params={{ workId: item.workId, number: String(item.issueNumber) }} onClick={onRead}>{t('notifications.viewIssue')}</Link>
-        : item.issueId && <span>{t('notifications.issueId', { id: item.issueId })}</span>}
-      {item.workId && <Link to="/works/$workId" params={{ workId: item.workId }} search={{ version: item.payload.versionId }} state={state => ({ ...state, yajiInbox: true })} onClick={onRead}>{item.workTitle || t('notifications.viewWork')}</Link>}
+      {item.actorDisplayName && <span>{item.actorDisplayName}</span>}
+      {!item.actorDisplayName && !topic && !hasFix && <span>{t('notifications.systemActor')}</span>}
+      {payload.stateReason && !hasFix && <span>{t('notifications.stateReason', { reason: payload.stateReason })}</span>}
+      {workId && topic && <Link to="/works/$workId" params={{ workId }} search={{ topic }} hash={hash} state={state => ({ ...state, yajiInbox: true })}
+        onClick={onRead} className="inbox-impact">{t('notifications.viewTopic')}<ArrowUpRight aria-hidden="true" /></Link>}
+      {workId && issueNumber !== null ? <Link to="/works/$workId/issues/$number" params={{ workId, number: String(issueNumber) }}
+        state={state => ({ ...state, yajiSourceTopic: topic })} onClick={onRead}>
+        {hasFix ? t('notifications.fixDetails', { number: issueNumber }) : t('notifications.viewIssue')}
+      </Link> : item.issueId && <span>{t('notifications.issueId', { id: item.issueId })}</span>}
+      {workId && !topic && !hasFix && <Link to="/works/$workId" params={{ workId }} search={{ version: payload.versionId }} state={state => ({ ...state, yajiInbox: true })} onClick={onRead}>{item.workTitle || t('notifications.viewWork')}</Link>}
+      {workId && hasFix && payload.versionId && <Link to="/works/$workId" params={{ workId }} search={{ version: payload.versionId }}
+        state={state => ({ ...state, yajiInbox: true })} onClick={onRead}>{t('notifications.viewFix', { version: payload.semver })}</Link>}
     </div>
   </>
 }

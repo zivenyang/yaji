@@ -191,7 +191,7 @@ python3 scripts/agent-client-e2e/natural.py --client handoff --report "$reports/
 
 `cycle.py` 复用上面的自然语言驱动、OAuth 及临时栈。它使用两端已配置的模型账号，会消耗额度。发给模型的任务材料只有虚构周报、两条合成反馈、官方指引和隔离实例的相关业务结果。一次只执行一个全新实例，真实用户和共享开发服务不参与。
 
-需要已构建的雅集 Web、Node 可加载的 `playwright-core`、Chrome、带 `.venv` 的并蒂莲后端及支持 v13 的网关。可先运行下列离线检查。
+需要已构建的雅集 Web、Node 可加载的 `playwright-core`、Chrome、带 `.venv` 的并蒂莲后端及支持 v13 决定与验证规则的网关。发现阶段按实例接入样本核对官方 Skill 的工具契约版本。可先运行下列离线检查。
 
 ```sh
 python3 -B scripts/agent-client-e2e/test_handoff.py
@@ -218,3 +218,7 @@ python3 -B scripts/agent-client-e2e/cycle.py \
 | `recheck` | 并蒂莲以只读授权从头分页查找两条反馈，验证修复版、作者证据和内部可见性。按文件摘要核对两版差异，检查结果不回传 |
 
 并蒂莲阶段调用真实的 Python 服务与网关，测试夹具负责隔离账号授权和确认输入，不启动并蒂莲整套 UI。两款 CLI 在各自全新目录运行。登录和实际工具调用携带相同的 Profile 与快照请求头。遇到无调用、超时或证据不全时脚本失败并清理，不能把工具已连接、模型文字或单次成功用于推断稳定性。`calls` 只包含本阶段成功操作。脚本不自动重试失去回执的写入。
+
+## RC8 社区协作浏览器验收
+
+`rc8-web.cjs` 用同一隔离实例上的两个测试账号，在桌面和手机视口核对公开话题、通知定位、问题关联、回执丢失、修复回告及撤回后的固定版行为。同时检查从话题跟进、普通问题新建及编辑的 Unicode 输入边界、关联冲突或转内部后的刷新、过期预览不误报关闭，以及版本列表临时失败后的原版定位和重试。该脚本只使用 Chrome 和本地 HTTP 服务。复跑命令与结果见[社区协作验收](../../docs/verification/rc8-community-20261220/README.md)。

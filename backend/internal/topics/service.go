@@ -15,6 +15,7 @@ import (
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
 	"yaji/internal/model"
+	"yaji/internal/notifications"
 )
 
 const (
@@ -413,7 +414,7 @@ func (s *Service) AddReply(ctx context.Context, in ReplyInput) (*Reply, error) {
 		}
 		reply := row.reply()
 		out = &reply
-		return nil
+		return notifications.EnqueueTopicReply(tx, s.Store, workID, in.TopicID, id, in.AuthorID)
 	})
 	return out, err
 }

@@ -91,6 +91,10 @@ func (s *Server) walkInbox(r *http.Request, actor *auth.Actor, unread bool, curs
 		if err != nil {
 			return err
 		}
+		rows, err = notifications.ResolveDiscussion(ctx, s.Store, actor.User.ID, rows)
+		if err != nil {
+			return err
+		}
 		for _, item := range rows {
 			if item.IssueID != nil && *item.IssueID != "" {
 				d, err := issuevis.Evaluate(ctx, s.Store, access.FromActor(actor), *item.IssueID)
@@ -256,7 +260,7 @@ func (s *Server) handleNotificationPreferences(w http.ResponseWriter, r *http.Re
 		}
 		seen := map[string]bool{}
 		for _, kind := range prefs.Muted {
-			if !notifications.IsCommunity(kind) || seen[kind] {
+			if !(notifications.IsCommunity(kind) || notifications.IsTopic(kind)) || seen[kind] {
 				httpx.WriteError(w, r, s.invalid("无效或重复的社区提醒类型"))
 				return
 			}

@@ -354,7 +354,10 @@ func TestAgentKitContractExamples(t *testing.T) {
 	for _, tool := range (&api.Server{}).Tools() {
 		tools[tool.Name] = tool
 	}
-	for _, key := range []string{"fixed", "dependencies", "privatePublish", "publicPublish", "shareForApproval", "pending", "resolve", "changed", "readOnly", "complete", "unknown", "limited"} {
+	for _, key := range []string{
+		"fixed", "dependencies", "privatePublish", "publicPublish", "shareForApproval", "pending", "resolve", "changed", "readOnly", "complete", "unknown", "limited",
+		"topicIssueCreate", "topicIssueLink", "topicIssueUnlink", "topicFollowUp", "issueFix", "discussionNotifications", "notificationPreferences", "setNotificationPreferences",
+	} {
 		if _, ok := samples.Examples[key]; !ok {
 			t.Errorf("missing client example %s", key)
 		}

@@ -22,6 +22,7 @@ type Service struct {
 	Store *db.Store
 	// Logger 用于通知发送失败等非致命错误日志；为空时使用 slog.Default()。
 	Logger *slog.Logger
+	patch  *resolutionNotice
 }
 
 // New 构造 Issues 服务。
@@ -80,6 +81,7 @@ type Issue struct {
 	Locked               bool                `db:"locked"`
 	VersionContextID     *string             `db:"version_context_id"`
 	FixedVersionID       *string             `db:"fixed_version_id"`
+	ResolutionRevision   int64               `db:"resolution_revision" json:"-"`
 	VerificationRevision int64               `db:"verification_revision"`
 	AuthorVerification   *AuthorVerification `db:"-"`
 	HiddenAt             *time.Time          `db:"hidden_at"`
@@ -659,7 +661,7 @@ func (s *Service) ChangeState(ctx context.Context, in StateChangeInput) (*Issue,
 		}
 		if newState == StateClosed {
 			if _, err := s.Store.Exec(txCtx, `update issues set state='closed', state_reason=$2,
-					closed_by=$3, closed_at=$4, updated_at=$4 where id=$1`,
+					closed_by=$3, closed_at=$4, updated_at=$4, resolution_revision=resolution_revision+1 where id=$1`,
 				issue.ID, newReason, in.ActorID, in.Now); err != nil {
 				return fmt.Errorf("关闭 Issue 失败: %w", err)
 			}
@@ -672,7 +674,7 @@ func (s *Service) ChangeState(ctx context.Context, in StateChangeInput) (*Issue,
 			}
 		} else {
 			if _, err := s.Store.Exec(txCtx, `update issues set state='open', state_reason=null,
-				closed_by=null, closed_at=null, updated_at=$2, fixed_version_id=null,
+				closed_by=null, closed_at=null, updated_at=$2, fixed_version_id=null, resolution_revision=resolution_revision+1,
 				verification_revision=verification_revision+1 where id=$1`, issue.ID, in.Now); err != nil {
 				return fmt.Errorf("重开 Issue 失败: %w", err)
 			}
@@ -681,13 +683,13 @@ func (s *Service) ChangeState(ctx context.Context, in StateChangeInput) (*Issue,
 			}
 		}
 		out, err = s.loadIssueFull(txCtx, issue.ID, in.ActorID)
+		if err == nil && out.State == StateClosed {
+			return s.notifyResolution(txCtx, out, in.ActorID, in.ActorDisplayName, false)
+		}
 		return err
 	})
 	if err != nil {
 		return nil, err
-	}
-	if out.State == StateClosed {
-		s.notifyIssueClosed(ctx, out, in.Now.UnixNano(), in.ActorID, in.ActorDisplayName)
 	}
 	return out, nil
 }
@@ -801,7 +803,11 @@ func (s *Service) SetFixedVersion(ctx context.Context, issueID, actorID, version
 			return err
 		}
 		if versionID == "" {
-			if _, err := s.Store.Exec(txCtx, `update issues set fixed_version_id=null, updated_at=$2 where id=$1`, issue.ID, now); err != nil {
+			if issue.FixedVersionID == nil {
+				out, err = s.loadIssueFull(txCtx, issue.ID, actorID)
+				return err
+			}
+			if _, err := s.Store.Exec(txCtx, `update issues set fixed_version_id=null, updated_at=$2, resolution_revision=resolution_revision+1 where id=$1`, issue.ID, now); err != nil {
 				return err
 			}
 			if err := appendEvent(txCtx, s.Store, issue.ID, actorID, EventEdited, map[string]any{
@@ -830,7 +836,11 @@ func (s *Service) SetFixedVersion(ctx context.Context, issueID, actorID, version
 		if err := ValidateFixedVersion(work.ID, candidate, contextVersion); err != nil {
 			return err
 		}
-		if _, err := s.Store.Exec(txCtx, `update issues set fixed_version_id=$2, updated_at=$3 where id=$1`, issue.ID, candidate.ID, now); err != nil {
+		if issue.FixedVersionID != nil && *issue.FixedVersionID == candidate.ID {
+			out, err = s.loadIssueFull(txCtx, issue.ID, actorID)
+			return err
+		}
+		if _, err := s.Store.Exec(txCtx, `update issues set fixed_version_id=$2, updated_at=$3, resolution_revision=resolution_revision+1 where id=$1`, issue.ID, candidate.ID, now); err != nil {
 			return fmt.Errorf("更新 fixedVersionId 失败: %w", err)
 		}
 		if err := appendEvent(txCtx, s.Store, issue.ID, actorID, EventEdited, map[string]any{
@@ -840,7 +850,10 @@ func (s *Service) SetFixedVersion(ctx context.Context, issueID, actorID, version
 			return err
 		}
 		out, err = s.loadIssueFull(txCtx, issue.ID, actorID)
-		return err
+		if err != nil {
+			return err
+		}
+		return s.notifyResolution(txCtx, out, actorID, "", true)
 	})
 	if err != nil {
 		return nil, err

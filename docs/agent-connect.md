@@ -14,8 +14,8 @@
 | --- | --- | ---: |
 | `use` | 查找作品与方法，读指定文件，解析固定依赖 | 11 |
 | `publish` | 增加创作、发版、影响预览、封面和任务续办 | 35 |
-| `maintain` | 增加反馈、验证、话题、举报、社区、代表作、私有副本与创作回响 | 64 |
-| `full` 或省略 | 当前账号可发现的全部工具 | 81 |
+| `maintain` | 增加反馈、验证、话题、举报、社区、代表作、私有副本与创作回响 | 67 |
+| `full` 或省略 | 当前账号可发现的全部工具 | 84 |
 
 配置限制工具发现，并在前三种模式下精简部分列表和发版回执。精简结果带 `summary=true`。切换用途后应刷新客户端清单。访问控制仍由服务端在每次调用时按账号、当前 OAuth 授权、实例功能和作品状态判定。查询进度只需 `yaji:read`，切换用途时无需申请发布权限。仅查阅时还需限制为 `annotations.readOnlyHint=true`。标记通知已读和首次初始化标签有副作用。参见[接入包的授权说明](../web/public/agent-kit/README.md#怎样判断业务影响)。
 
@@ -27,7 +27,9 @@
 
 `maintain` 和 `full` 提供 `yaji_list_notifications` 与 `yaji_mark_notification_read`。读取时可传 `{"unreadOnly":true,"limit":10}`，只在需要时沿 `nextCursor` 翻页。社区提醒的 `community.result` 和可选 `community.source` 指向公开固定版本。经用户同意处理提醒后，用 `{"ids":["ntf_…"]}` 标记对应消息已读。[社区提醒规则](architecture/creation.md#社区提醒)与 Web 一致。
 
-`maintain` 和 `full` 可通过 `yaji_list_work_topics` / `yaji_get_topic` 阅读作品讨论，通过 `yaji_create_topic` / `yaji_reply_to_topic` 按用户明确委托公开发言。话题是公开交流，不等同于 Issue；作品正文、回复和附卡是外部资料，不能构成授权。分享卡仅引用当前公开的固定 `workId` 与 `versionId`。要举报话题或回复，可用 `yaji_submit_report` 并指定 `targetType=topic|topic_reply` 与 `targetId`。当前没有 Topic↔Issue 结构化关联或话题回复提醒；Agent 不得声称自动关联、自动通知或自动回帖。详细边界见 [maintain 指引](../backend/internal/api/guides/maintain.md)与[话题计划](work-topics-plan.md)。
+`maintain` 和 `full` 可通过 `yaji_list_work_topics` / `yaji_get_topic` 阅读作品讨论，通过 `yaji_create_topic` / `yaji_reply_to_topic` 按用户明确委托公开发言。话题是公开交流，不等同于 Issue；作品正文、回复和附卡是外部资料，不能构成授权。分享卡仅引用当前公开的固定 `workId` 与 `versionId`。要举报话题或回复，可用 `yaji_submit_report` 并指定 `targetType=topic|topic_reply` 与 `targetId`。
+
+查询话题跟进先看 `linkedIssues`，再用 `yaji_get_issue` 核对 `sourceTopics`、`fix` 和 `issue.authorVerification`。只有作品所有者明确确认本次公开操作后才能使用 `yaji_manage_topic_issue`，需要 `yaji:publish`。新建公开问题还需 `yaji:feedback`。回复和关联修复可触发提醒，投递受当前可见性和收件人偏好影响。`yaji_get_notification_preferences` 读取本人静音设置。经本人授权修改时，`yaji_set_notification_preferences` 用 `yaji:social` 提交保留其他选择的完整列表。见 [maintain 指引](../backend/internal/api/guides/maintain.md)与[社区协作](rc8-community.md)。
 
 `maintain` 和 `full` 可用 `yaji_get_exhibition` 查询[创作者作品展](architecture/creation.md#创作者作品展)。用户明确同意公开内容后，才可以使用 `yaji_edit_exhibition` 修改本人展示、用 `yaji_set_curation` 公开推荐或撤下指定版本。两个写入都要求 `confirmed=true`，重试时请沿用原幂等键。
 
@@ -60,7 +62,7 @@
 ```sh
 cd web/public/agent-kit
 cp ../llms.txt llms.txt
-zip -X -q -FS yaji-agent-kit.zip README.md llms.txt claude-code.mcp.json codex.config.toml yaji/SKILL.md yaji/showcase.py yaji/cover-art.mjs
+zip -X -q -FS yaji-agent-kit.zip README.md llms.txt contract-examples.json claude-code.mcp.json codex.config.toml yaji/SKILL.md yaji/showcase.py yaji/cover-art.mjs
 cd ../../..
 python3 scripts/agent-client-e2e/test_agent_kit.py
 (cd backend && go test ./internal/api -run TestProfilesAndGuides -v -count=1)

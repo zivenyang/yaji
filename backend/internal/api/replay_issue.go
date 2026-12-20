@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,35 @@ import (
 	"yaji/internal/model"
 	"yaji/internal/policy"
 )
+
+// Only the compact deletion receipt is recoverable. In particular, legacy
+// responses containing an Issue or a comment must still pass the read policy.
+type issueDeletionReceipt struct {
+	WorkID      string `json:"workId"`
+	IssueID     string `json:"issueId"`
+	Number      int    `json:"number"`
+	Deleted     bool   `json:"deleted"`
+	OperationID string `json:"operationId,omitempty"`
+}
+
+func deletionReceipt(raw []byte) (issueDeletionReceipt, bool) {
+	var receipt issueDeletionReceipt
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	ok := json.Valid(raw) && dec.Decode(&receipt) == nil && receipt.Deleted &&
+		receipt.WorkID != "" && receipt.IssueID != "" && receipt.Number > 0
+	return receipt, ok
+}
+
+// The idempotency principal or the operation row establishes who performed
+// the deletion. Check current ownership and the exact tombstone as well.
+func (s *Server) deletionReceiptVisible(ctx context.Context, actor *auth.Actor, receipt issueDeletionReceipt) bool {
+	var visible bool
+	err := s.Store.QueryRow(ctx, `select exists(select 1 from issues i join works w on w.id=i.work_id
+		where w.owner_id=$1 and i.work_id=$2 and i.id=$3 and i.number=$4 and i.deleted_at is not null)`,
+		actor.ID(), receipt.WorkID, receipt.IssueID, receipt.Number).Scan(&visible)
+	return err == nil && visible
+}
 
 // replayIssueIDs extracts the current Issue/comment target from an HTTP write
 // path. For a create response there is no target in the path yet, so the
@@ -208,6 +238,22 @@ func (s *Server) replayIssueMCPTarget(ctx context.Context, r *http.Request, acto
 	workID, _ := args["workId"].(string)
 	issueID, _ := args["issueId"].(string)
 	commentID, _ := args["commentId"].(string)
+	if name == "yaji_manage_issue" && args["deleted"] == true {
+		var saved struct {
+			Object      json.RawMessage `json:"object"`
+			ObjectID    string          `json:"objectId"`
+			OperationID string          `json:"operationId"`
+		}
+		if err := json.Unmarshal([]byte(body), &saved); err != nil {
+			return toolErr("internal", "无法核对删除回执", nil)
+		}
+		receipt, ok := deletionReceipt(saved.Object)
+		if !ok || saved.OperationID == "" || receipt.OperationID != saved.OperationID || receipt.IssueID != saved.ObjectID ||
+			receipt.WorkID != workID || float64(receipt.Number) != args["number"] || !s.deletionReceiptVisible(ctx, actor, receipt) {
+			return toolErr("issue_not_found", "原删除回执不可见", errorNextSteps("issue_not_found"))
+		}
+		return nil
+	}
 	if name == "yaji_record_version_evidence" {
 		// A task-only submission has no issue number in its arguments.
 		var stored struct {
@@ -265,6 +311,19 @@ func (s *Server) replayIssueHTTPGuard(ctx context.Context, r *http.Request, work
 	issueID, commentID := replayIssueIDs(r.URL.Path, body)
 	if issueID == "" {
 		return nil
+	}
+	if r.Method == http.MethodPatch && work != nil && commentID == "" && strings.Contains(r.URL.Path, "/issues/") {
+		if receipt, ok := deletionReceipt([]byte(body)); ok {
+			actor, err := s.requireScope(r, auth.ScopePublish)
+			if err != nil {
+				return err
+			}
+			number, _ := strconv.Atoi(issueID)
+			if receipt.OperationID == "" || receipt.WorkID != work.ID || (receipt.IssueID != issueID && receipt.Number != number) || !s.deletionReceiptVisible(ctx, actor, receipt) {
+				return s.notFound()
+			}
+			return nil
+		}
 	}
 	return s.replayIssueTarget(ctx, r, work, issueID, commentID)
 }

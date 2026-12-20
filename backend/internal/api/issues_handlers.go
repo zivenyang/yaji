@@ -433,6 +433,11 @@ func (s *Server) serveIssueDetail(w http.ResponseWriter, r *http.Request, work *
 		Comments: make([]issueCommentView, 0, len(comments)),
 		Timeline: make([]issueEventView, 0, len(events)),
 	}
+	if err := s.issueFollowUp(r, work, issue, &resp); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
 	for i := range comments {
 		resp.Comments = append(resp.Comments, issueCommentViewFrom(&comments[i]))
 	}
@@ -586,7 +591,7 @@ func (s *Server) patchIssue(w http.ResponseWriter, r *http.Request, work *model.
 	combinedClose := closeCompleted && fixedID != ""
 	// 所有字段变更在同一事务内编排：任一步失败整体回滚，不出现“先提交 resolve
 	// 再返回整次 PATCH 失败”。resolve 分支在事务内重新读取作品归属。
-	applyErr := s.Store.InTransaction(r.Context(), func(txCtx context.Context) error {
+	applyErr := svc.ApplyPatch(r.Context(), func(txCtx context.Context, svc *issues.Service) error {
 		txr := r.WithContext(txCtx)
 		liveWork, werr := s.getWork(txCtx, work.ID)
 		if werr != nil {
@@ -703,6 +708,17 @@ func (s *Server) patchIssue(w http.ResponseWriter, r *http.Request, work *model.
 	})
 	if applyErr != nil {
 		s.writeIssueError(w, r, applyErr)
+		return
+	}
+	// Deletion has no readable Issue to project, including when combined with edits.
+	if req.Deleted != nil && *req.Deleted {
+		receipt := map[string]any{"issueId": issue.ID, "workId": work.ID, "number": issue.Number, "deleted": true}
+		setOperationResult(r, receipt)
+		httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{
+			"issueId": issue.ID, "workId": work.ID, "number": issue.Number, "deleted": true,
+			"operationId": httpx.OperationID(r.Context()),
+		})
 		return
 	}
 	setOperationResult(r, map[string]any{

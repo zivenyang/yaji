@@ -97,7 +97,17 @@ func (s *Server) handleGetTopic(w http.ResponseWriter, r *http.Request) {
 	if !s.requireTopicsDecision(w, r, work, &detail.Topic, policy.ActionReadTopic) {
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, detail)
+	linked, err := s.topicIssues(r.Context(), work, &detail.Topic)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
+	httpx.WriteJSON(w, http.StatusOK, struct {
+		*worktopics.Detail
+		LinkedIssues    []linkedIssue `json:"linkedIssues"`
+		CanManageIssues bool          `json:"canManageIssues"`
+	}{detail, linked, s.topicDecision(r, work, &detail.Topic, policy.ActionManageTopicIssue).Allowed})
 }
 func (s *Server) handleCreateTopic(w http.ResponseWriter, r *http.Request) {
 	work, err := s.getWork(r.Context(), r.PathValue("workId"))

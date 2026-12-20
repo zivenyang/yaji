@@ -37,6 +37,7 @@ const (
 
 // validTypes 是 DB CHECK 约束的镜像，Emit 在写库前拒绝未知类型。
 var validTypes = map[string]bool{
+	TypeTopicReply: true, TypeTopicResolved: true, TypeIssueFixed: true,
 	TypeIssueOpened: true, TypeIssueCommented: true, TypeIssueClosed: true,
 	TypeIssueAssigned: true, TypeTakedown: true, TypeRestored: true,
 	TypeAppealDecided: true, TypeQuarantined: true,
@@ -67,14 +68,16 @@ var (
 // Event 是一条待投递通知。WorkID/IssueID/ActorID 可空（对应 DB nullable 外键）。
 // DedupeKey 为空表示不做幂等去重；非空时唯一索引 (user_id, dedupe_key) 冲突会被忽略。
 type Event struct {
-	UserID    string
-	Type      string
-	WorkID    *string
-	IssueID   *string
-	ActorID   *string
-	Payload   map[string]any
-	DedupeKey string
-	CreatedAt time.Time
+	ResolutionRevision *int64 `json:"-"`
+	TopicLinkID        *int64 `json:"-"`
+	UserID             string
+	Type               string
+	WorkID             *string
+	IssueID            *string
+	ActorID            *string
+	Payload            map[string]any
+	DedupeKey          string
+	CreatedAt          time.Time
 }
 
 // WorkRef 是通知里的作品定位（id/title），不包含私有来源。
@@ -86,14 +89,17 @@ type WorkRef struct {
 // View 是通知对外 JSON（docs/api-contract.md §6.3）：
 // id,type,work{id,title}?,issueId?,payload,readAt,createdAt。
 type View struct {
-	ID        string         `json:"id"`
-	Type      string         `json:"type"`
-	Work      *WorkRef       `json:"work,omitempty"`
-	Community *CommunityView `json:"community,omitempty"`
-	IssueID   *string        `json:"issueId,omitempty"`
-	Payload   map[string]any `json:"payload"`
-	ReadAt    *time.Time     `json:"readAt"`
-	CreatedAt time.Time      `json:"createdAt"`
+	// Internal references travel separately from the public notification payload.
+	resolutionRevision *int64
+	topicLinkID        *int64
+	ID                 string         `json:"id"`
+	Type               string         `json:"type"`
+	Work               *WorkRef       `json:"work,omitempty"`
+	Community          *CommunityView `json:"community,omitempty"`
+	IssueID            *string        `json:"issueId,omitempty"`
+	Payload            map[string]any `json:"payload"`
+	ReadAt             *time.Time     `json:"readAt"`
+	CreatedAt          time.Time      `json:"createdAt"`
 }
 
 // Page 是分页结果；UnreadCount 为该用户当前全部未读数（与列表筛选无关）。
@@ -137,7 +143,7 @@ func Emit(ctx context.Context, store *db.Store, e Event) error {
 	if err := ValidateEvent(e); err != nil {
 		return err
 	}
-	payload, err := json.Marshal(SanitizePayload(e.Payload))
+	payload, err := json.Marshal(eventPayload(e.Type, e.Payload))
 	if err != nil {
 		return fmt.Errorf("通知 payload 序列化失败: %w", err)
 	}
@@ -149,10 +155,10 @@ func Emit(ctx context.Context, store *db.Store, e Event) error {
 	if now.IsZero() {
 		now = time.Now().UTC()
 	}
-	_, err = store.Exec(ctx, `insert into notifications(id,user_id,type,work_id,issue_id,actor_id,payload,dedupe_key,read_at,created_at)
-		values($1,$2,$3,$4,$5,$6,$7,$8,null,$9)
+	_, err = store.Exec(ctx, `insert into notifications(id,user_id,type,work_id,issue_id,actor_id,payload,dedupe_key,read_at,created_at,resolution_revision,topic_link_id)
+		values($1,$2,$3,$4,$5,$6,$7,$8,null,$9,$10,$11)
 		on conflict do nothing`,
-		ids.New("ntf"), e.UserID, e.Type, e.WorkID, e.IssueID, e.ActorID, payload, dedupe, now)
+		ids.New("ntf"), e.UserID, e.Type, e.WorkID, e.IssueID, e.ActorID, payload, dedupe, now, e.ResolutionRevision, e.TopicLinkID)
 	if err != nil {
 		return fmt.Errorf("写入通知失败: %w", err)
 	}
@@ -208,7 +214,7 @@ func ScanPage(ctx context.Context, store *db.Store, userID string, unreadOnly bo
 	// 多取一行判断是否还有下一页。
 	limitPlaceholder := len(args) + 1
 	args = append(args, limit+1)
-	rows, err := store.Query(ctx, `select n.id, n.type, n.work_id, w.title, n.issue_id, n.payload, n.read_at, n.created_at
+	rows, err := store.Query(ctx, `select n.id, n.type, n.work_id, w.title, n.issue_id, n.payload, n.read_at, n.created_at, n.resolution_revision, n.topic_link_id
 		from notifications n left join works w on w.id = n.work_id
 		where `+strings.Join(where, " and ")+`
 		order by n.created_at desc, n.id desc limit $`+fmt.Sprint(limitPlaceholder), args...)
@@ -217,24 +223,19 @@ func ScanPage(ctx context.Context, store *db.Store, userID string, unreadOnly bo
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var (
-			id, typ         string
-			workID, issueID *string
-			workTitle       *string
-			payload         []byte
-			readAt          *time.Time
-			createdAt       time.Time
-		)
-		if err := rows.Scan(&id, &typ, &workID, &workTitle, &issueID, &payload, &readAt, &createdAt); err != nil {
+		var workID, workTitle *string
+		var payload []byte
+		item := View{Payload: map[string]any{}}
+		if err := rows.Scan(&item.ID, &item.Type, &workID, &workTitle, &item.IssueID, &payload,
+			&item.ReadAt, &item.CreatedAt, &item.resolutionRevision, &item.topicLinkID); err != nil {
 			return page, fmt.Errorf("扫描通知失败: %w", err)
 		}
-		item := View{ID: id, Type: typ, IssueID: issueID, ReadAt: readAt, CreatedAt: createdAt, Payload: map[string]any{}}
 		if len(payload) > 0 {
 			if err := json.Unmarshal(payload, &item.Payload); err != nil {
 				item.Payload = map[string]any{}
 			}
 		}
-		item.Payload = SanitizePayload(item.Payload)
+		item.Payload = eventPayload(item.Type, item.Payload)
 		if workID != nil && *workID != "" {
 			ref := WorkRef{ID: *workID}
 			if workTitle != nil {

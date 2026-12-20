@@ -115,6 +115,7 @@ function WorkPage({ workId, requested, onVersion }: { workId: string; requested?
       {work.state === 'taken_down' ? <TakenDownFiles work={work} versions={versions} /> : null}
       {!requested && shouldOfferEmptyVersionBookmark(work) ? <EmptyVersionBookmark work={work} onWorkUpdate={patch => query.setData(current => current ? { ...current, work: { ...current.work, ...patch } } : current)} /> : null}
       {versions.length ? <VersionListCard work={work} versions={versions} onSelect={onVersion} /> : null}
+      {requested === undefined && work.state !== 'taken_down' && showsTopicsEntry(work) && <WorkDiscussion work={work} />}
     </div>
   }
 
@@ -558,7 +559,7 @@ function PublishedWork({
               {t('creation.methodError')} · {t('common.retry')}
             </button>
           )}
-          {showsTopicsEntry(work) && <WorkDiscussion work={work} />}
+          {showsTopicsEntry(work) && <WorkDiscussion work={work} version={version} />}
           {recipe.data && <SourceCredits items={recipe.data.sources} />}
           {publicWork && recipe.data && <OutcomeLink items={recipe.data.examples} />}
           <div className="work-tools">

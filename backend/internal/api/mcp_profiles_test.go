@@ -62,7 +62,7 @@ func TestProfilesAndGuides(t *testing.T) {
 		if size <= prev || !names["yaji_get_guide"] || !names["yaji_get_capability"] || names["yaji_approve_action"] || names["yaji_preview_action"] != (mode != "use") || names["yaji_create_version"] != (mode != "use") || names["yaji_manage_issue"] != (mode == "maintain" || mode == "full") || names["yaji_get_creator_impact"] != (mode == "maintain" || mode == "full") {
 			t.Fatalf("profile %s: %v", mode, names)
 		}
-		for _, name := range []string{"yaji_list_my_issues", "yaji_submit_report", "yaji_list_my_reports", "yaji_list_notifications", "yaji_mark_notification_read", "yaji_get_exhibition", "yaji_edit_exhibition", "yaji_set_curation", "yaji_set_representative_work", "yaji_fork_version", "yaji_list_work_topics", "yaji_get_topic", "yaji_create_topic", "yaji_reply_to_topic"} {
+		for _, name := range []string{"yaji_get_notification_preferences", "yaji_set_notification_preferences", "yaji_manage_topic_issue", "yaji_list_my_issues", "yaji_submit_report", "yaji_list_my_reports", "yaji_list_notifications", "yaji_mark_notification_read", "yaji_get_exhibition", "yaji_edit_exhibition", "yaji_set_curation", "yaji_set_representative_work", "yaji_fork_version", "yaji_list_work_topics", "yaji_get_topic", "yaji_create_topic", "yaji_reply_to_topic"} {
 			if names[name] != (mode == "maintain" || mode == "full") {
 				t.Fatalf("%s: unexpected visibility for %s", mode, name)
 			}
@@ -97,7 +97,7 @@ func TestProfilesAndGuides(t *testing.T) {
 		t.Fatal(guideText["resume"])
 	}
 	maintainGuide := guideText["maintain"]
-	for _, want := range []string{"yaji_list_work_topics", "yaji_reply_to_topic", "yaji_submit_report", "targetType=topic|topic_reply", "没有 Topic↔Issue"} {
+	for _, want := range []string{"yaji_list_work_topics", "yaji_reply_to_topic", "yaji_submit_report", "targetType=topic|topic_reply", "yaji_manage_topic_issue", "仅限公开"} {
 		if !strings.Contains(maintainGuide, want) {
 			t.Fatalf("动态 maintain 指引缺少话题 Agent 规则 %q: %s", want, maintainGuide)
 		}

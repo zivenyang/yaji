@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"yaji/internal/auth"
 	"yaji/internal/httpx"
 	"yaji/internal/model"
 	"yaji/internal/policy"
@@ -13,6 +14,7 @@ import (
 )
 
 type topicReplayBody struct {
+	topicIssueReceipt
 	Topic struct {
 		ID       string                `json:"id"`
 		WorkCard *worktopics.CardInput `json:"workCard"`
@@ -41,6 +43,19 @@ func (s *Server) replayTopicHTTPGuard(ctx context.Context, r *http.Request, work
 	var result topicReplayBody
 	if body != "" {
 		_ = json.Unmarshal([]byte(body), &result)
+	}
+	if result.IssueID != "" || strings.HasSuffix(path, "/issues") {
+		a, err := s.requireScope(r, auth.ScopePublish)
+		if err != nil {
+			return err
+		}
+		if result.Action == "create" && !a.HasScope(auth.ScopeFeedback) {
+			return s.forbidden("重放新建问题需 yaji:feedback")
+		}
+		if result.TopicID != topicID || !s.topicReceiptVisible(ctx, a, result.topicIssueReceipt) {
+			return s.notFound()
+		}
+		return nil
 	}
 	if topicID == "" {
 		topicID = result.Topic.ID

@@ -149,7 +149,7 @@ func (s *Server) handleVersionFiles(w http.ResponseWriter, r *http.Request) {
 	files := make([]model.FileMeta, 0, len(version.Files))
 	files = append(files, version.Files...)
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
-		"items": files, "versionId": version.ID, "workId": work.ID,
+		"items": files, "versionId": version.ID, "workId": work.ID, "status": version.Status,
 		"previewAvailable": version.PreviewEntry != nil && *version.PreviewEntry != "",
 	})
 }

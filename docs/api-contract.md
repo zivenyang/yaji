@@ -1,6 +1,6 @@
 # 雅集 API 契约（P4 GA 冻结基线，current-only）
 
-**当前工具契约 v13** · 详见[版本声明、样例与关系](architecture/creation.md)。创建版本和 Git 导入统一传 `creation`，移除旧 `taskSpec` 和顶层 `dependencies`。WorkCard 增加 `showcase`、`hasCapability`，版本详情增加 `showcase`、`capability`。`yaji:read` 新增 `yaji_search_capabilities`、`yaji_get_capability`、`yaji_resolve_dependencies`、`yaji_get_creation_recipe`。`yaji:publish` 新增 `yaji_set_work_cover`；v12 增加作品话题读写 MCP 工具与话题/回复定向举报参数。MCP 请求体最多 8 MiB，内联文件解码后总计最多 4 MiB。
+**当前工具契约 v14** · 新增[公开话题跟进与通知偏好](rc8-community.md) · 详见[版本声明、样例与关系](architecture/creation.md)。创建版本和 Git 导入统一传 `creation`，移除旧 `taskSpec` 和顶层 `dependencies`。WorkCard 增加 `showcase`、`hasCapability`，版本详情增加 `showcase`、`capability`。`yaji:read` 新增 `yaji_search_capabilities`、`yaji_get_capability`、`yaji_resolve_dependencies`、`yaji_get_creation_recipe`。`yaji:publish` 新增 `yaji_set_work_cover`；v12 增加作品话题读写 MCP 工具与话题/回复定向举报参数。MCP 请求体最多 8 MiB，内联文件解码后总计最多 4 MiB。
 
 **状态：** P4 GA 收口冻结稿（2026-12-02）；P1/P2/P3 契约继续有效。GA 后破坏性变更必须升协议版本 + 迁移 + 独立评审，见 [compatibility-policy.md](compatibility-policy.md)。**不兼容 pre-P1/pre-P2**：旧字段、旧路由、quality 工作流、by-id 下载、旧审批语义、P1 `feedback` 举报兜底均已删除；发送未知字段按严格 JSON `400 unknown_field`。历史契约见 [legacy/api-contract-first-slice.md](legacy/api-contract-first-slice.md)（无效，仅追溯）。
 **实现事实源：** `backend/internal/api/server.go`、`backend/internal/registry`、`backend/internal/issues`、`backend/internal/reports`、`backend/internal/notifications`、`backend/internal/mcp`、`backend/internal/preview`、`backend/cmd/yaji-mirror`；冲突时以代码+本契约为准，任何新路由必须同步本文件与静态守卫。
@@ -18,11 +18,11 @@
 - 分页：通用 `limit`（1–100，默认 20）+ `cursor`；响应 `{items,nextCursor?}`；游标非法 `400 invalid_cursor`。端点可声明更严格上限/默认值，以该端点说明为准：发现流 `/api/works` 与用户作品列表默认 24、最大 50（与卡片流一致）；Issue/通知/举报等列表最大 100。
 - **严格 JSON：** `PATCH`/`POST` 只接受本契约列出的字段；未知字段一律 `400 unknown_field`，不做旧客户端兼容/自动转换。
 - **缓存（唯一策略由 `internal/policy` 产生）：**
-  - 完全匿名、无特权字段的公开元数据 / 公开 Issue 列表与详情：`Cache-Control: public, max-age=30, must-revalidate`；
+  - 完全匿名、无特权字段的公开元数据 / 公开 Issue 列表：`Cache-Control: public, max-age=30, must-revalidate`；
   - 包固定版 dist（匿名公开）：`public, max-age=60, must-revalidate`；
   - Registry packument/manifest/dist/files（匿名公开）：`public, max-age=30, must-revalidate`；**禁止 `immutable`**；
   - 别名 308 重定向（`redirectedTo`）：`private, no-store`（导航响应不是公开字节/元数据表示，共享缓存不得缓存旧名；见 [artifact-registry.md](artifact-registry.md)）；
-  - 预览票据兑换、下载票据兑换、任何凭证/owner/admin/含 `legalDetection`/未发布版本/私有来源/内部 Issue/举报/通知/运营统计（含 CSV）/拒绝响应：`Cache-Control: private, no-store`，按身份裁剪时 `Vary: Cookie, Authorization`。错误/拒绝响应不得沿用此前公开元数据写入的 `public, max-age`。
+  - 预览票据兑换、下载票据兑换、任何凭证/owner/admin/含 `legalDetection`/未发布版本/私有来源/话题与 Issue 详情/内部 Issue/举报/通知/运营统计（含 CSV）/拒绝响应：`Cache-Control: private, no-store`，按身份裁剪时 `Vary: Cookie, Authorization`。错误/拒绝响应不得沿用此前公开元数据写入的 `public, max-age`。
 - 分发授权：仅 `visibility=public`、`moderation_state=clear`、版本 `published`、作品 `allowDownload=true`、版本通过法务+扫描暴露资格时可出字节；下架 `410`（或配置 `404`）、私有 `404`、隔离 `409/404`、撤回/未发布 `404`、关闭下载 `403 download_disabled`。公开归档仍可读/可分发。
 - **Issue 可见性（effective）：** 公开 = 作品 `visibility=public` + `issues_visibility=public` + issue `visibility=public` + 未隐藏/未删除 + 作品未下架。内部 Issue 仅作品所有者、提交者、参与者（评论者/指派人）可读；匿名一律 404。私有作品禁止公开 Issue（服务端 400 + DB 约束兜底）。
 
@@ -99,7 +99,7 @@
 | DELETE | `/api/works/{workId}/versions/{versionId}` | owner；仅删除 `ready` 草稿（释放 blob 引用）；已发布/撤回/隔离返回 `409 version_not_draft` |
 | POST | `/api/works/{workId}/versions/{versionId}/publish` | ready→published；公开作品发版必须通过完整法务+扫描守卫 |
 | POST | `/api/works/{workId}/versions/{versionId}/withdraw` | 撤回；从 default/latest 移除；撤回后所有票/预览失效 |
-| GET | `/api/works/{workId}/versions/{versionId}/files` / `.../file?path=` | 文件清单按版本元数据可读资格；单文件正文另过分发授权，含 `allowDownload` |
+| GET | `/api/works/{workId}/versions/{versionId}/files` / `.../file?path=` | 清单按版本元数据可读资格返回 `{workId,versionId,status,items,previewAvailable}`。单文件正文另过分发授权，含 `allowDownload` |
 | POST | `/api/works/{workId}/versions/{versionId}/download-ticket` | 签发下载票据；`403 download_disabled` 等按分发授权 |
 | POST | `/api/works/{workId}/versions/{versionId}/preview-ticket` | 签发预览票据 `{url,expiresAt,mode:host|path,viewer:web|pdf}`（独立 origin）；Office 仅返回转换完成的 PDF；`private,no-store` |
 | POST | `/api/works/{workId}/versions/{versionId}/evidence` | 作者记录版本或问题级证据，见[验证种类与作用范围](architecture/creation.md#作者验证与问题关闭) |
@@ -202,7 +202,7 @@
 |---|---|---|
 | GET | `/api/works/{workId}/issues` | 列表；`state,label,author,limit,cursor`。`label` 接受 ID 或名称，直接筛选已关联标签，不初始化默认标签，无匹配时返回空列表。匿名仅 effective public；`{items,nextCursor?}` |
 | POST | `/api/works/{workId}/issues` | 登录（feedback scope）；`{title,body,visibility?,versionContextId?}`；201 `{issue}` |
-| GET | `/api/works/{workId}/issues/{number}` | 详情 `{issue,comments,timeline}`；内部非参与者 404；下架按 410/404 |
+| GET | `/api/works/{workId}/issues/{number}` | 详情 `{issue,comments,timeline,sourceTopics?,fix?}`；内部非参与者 404；下架按 410/404 |
 | GET | `/api/issues/{issueId}` | 按 ID 读详情（同一权限） |
 | PATCH | `/api/works/{workId}/issues/{number}` | 作者编辑标题/正文、关闭/重开；所有者管理 `locked,labels,assignees,visibility,fixedVersionId,deleted`；严格 JSON |
 | DELETE | `/api/works/{workId}/issues/{number}` | 所有者软删除；204 |
@@ -217,24 +217,35 @@
 
 **IssueView：** `id,workId,number,title,body,author{id,displayName},state,stateReason,visibility,locked,versionContextId,fixedVersionId,labels[{id,name,color,description}],assignees[{id,displayName}],commentCount,hidden,createdAt,updatedAt,editedAt,closedAt,closedBy,capabilities{canEdit,canComment,canClose,canReopen,canLock,canManage,canDelete,canSetVisibility}`；详情附加 `comments[]`、`timeline[]`。分页游标只编码实际返回可见的最后一条 Issue；若整页都被 effective 可见性过滤，则不返回 `nextCursor`（fail closed，不泄漏内部/隐藏 Issue 的存在性与时间）。规则：标题 2–120、正文≤8000、评论≤4000（rune）；close 必须 `stateReason`；软删除公开面 404；限流 10 issues/50 comments 每人每作品 24h；归档写 `409 work_archived`；下架公开面 410/404。
 
-### 6.2 作品话题（公开交流，独立于维护 Issue）
+两条详情入口均按当前身份返回 `private,no-store`。`sourceTopics:[{id}]` 只包含与当前公开问题显式关联、仍公开可读的话题。没有可见关联时省略。以 `completed` 关闭且修复版仍可读取时，`fix:{versionId,semver,notes,prerelease,publishedAt}` 指向该固定版。公开问题还要求修复版满足公开展示条件。撤回或隔离后保留问题上的历史 `fixedVersionId`，省略 `fix` 和对应的 `issue.authorVerification`。只有该问题、该版本的作者验证记录能证明验证结果。
+
+`resolve` 预览的 `sourceTopics` 与问题详情采用同一公开范围，属于 `snapshot` 的一部分。提交前关联的公开话题变化会使旧快照失效。`PATCH` 带 `deleted:true` 时只返回 `{workId,issueId,number,deleted,operationId}`，不回传已删除的正文。HTTP PATCH 和 `yaji_manage_issue` 的精简删除回执仅供原操作者恢复。服务端核对当前作品所有权、作品 ID、问题 ID、编号和软删除状态。同键重放写入需要 `yaji:publish`，经 `yaji_get_operation` 查询本人操作摘要只需 `yaji:read`。旧正文或评论不能通过删除回执恢复。
+
+### 6.2 作品话题与公开问题
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/works/{workId}/topics` | `limit,cursor`（默认 20，最大 100）→ `{items,nextCursor}`；只按可见话题计算活动时间游标；匿名公开面为 `public,max-age=30`，登录/作者/管理员为 `private,no-store` |
 | POST | `/api/works/{workId}/topics` | 登录（`yaji:feedback`）；`{body,workCard?:{workId,versionId}}`；正文 1–4000 Unicode 字符；作品卡可省略；201 `{topic,operationId?}` |
-| GET | `/api/topics/{topicId}` | `{topic,replies}`；公开访客可读；回复正序；隐藏话题对公开读者 404 |
+| GET | `/api/topics/{topicId}` | `{topic,replies,linkedIssues,canManageIssues}`，`private,no-store`。回复正序，隐藏话题对公开读者 404 |
+| POST | `/api/topics/{topicId}/issues` | 作品所有者，`yaji:publish`。必填 `Idempotency-Key`、`action` 和 `confirmed:true`。`create` 另需 `yaji:feedback` |
 | POST | `/api/topics/{topicId}/replies` | 登录（`yaji:feedback`）；`{body,workCard?:{workId,versionId}}`；正文 1–4000 Unicode 字符；作品卡可省略；归档后停止；201 `{reply,operationId?}` |
 | POST | `/api/admin/topics/{topicId}/moderate` | 管理员 + `yaji:admin`；`{action:"hide"|"unhide",reason}`；内部理由 1–400 字并写审计 |
 | DELETE | `/api/admin/topics/{topicId}/replies/{replyId}` | 管理员 + `yaji:admin`；body `{reason}`；软删除违规回复并写审计 |
 
-话题按作品归属，不绑定版本。匿名读取仅在作品公开、`issues_enabled=true`、`issues_visibility=public` 时开放；这两个现有作品设置也控制话题公开范围。成员写入需要登录与 `yaji:feedback`。私有作品、内部讨论和隐藏话题的非授权读取统一 404。归档保留只读历史并停止发言；撤销公开或关闭讨论后，普通读者不能再读。作品作者和管理员可读取隐藏话题用于治理。每位成员每作品每 24 小时最多创建 20 条话题、50 条回复。普通话题发言和作品卡不触发通知，也不自动创建 Issue。当前 MCP 可读写话题、附固定版本作品卡并定向举报，但没有 Topic↔Issue 结构化关联或话题回复提醒；Agent 不得声称自动关联或通知参与者。公开写入应由用户明确委托。
+话题按作品归属，不绑定版本。匿名读取仅在作品公开、`issues_enabled=true`、`issues_visibility=public` 时开放；这两个现有作品设置也控制话题公开范围。成员写入需要登录与 `yaji:feedback`。私有作品、内部讨论和隐藏话题的非授权读取统一 404。归档保留只读历史并停止发言；撤销公开或关闭讨论后，普通读者不能再读。作品作者和管理员可读取隐藏话题用于治理。每位成员每作品每 24 小时最多创建 20 条话题、50 条回复。发起话题和单纯附卡不发提醒。回复可触发 `topic_reply`。发言不会自动创建 Issue。公开写入应由用户明确委托。
+
+`linkedIssues` 按作品内编号返回 `{id,number,title,state,fixedVersionId?}` 数组。关联两端均须当前公开可读。不可公开展示的修复版省略 ID。`canManageIssues` 表示当前身份可管理该话题的关联。管理员身份本身不授予维护权。
+
+- `action=create` 使用经确认的 `title`、可选 `body` 和可选 `versionContextId`，新建公开 Issue 并在同一事务中关联。沿用 Issue 字段与限流规则，标题和正文的长度按 Unicode 码点计算。指定反馈版必须为同作品公开固定版。服务端不复制讨论或附卡。
+- `action=link` 或 `unlink` 同时提交 `issueId` 与 `number`，仅操作同作品的公开问题。解除保留双方内容。关联已存在或解除时已不存在返回 409。业务冲突或目标不可见时重读详情，`processing` 保留原键等待重试。
+- 成功返回 `{action,workId,topicId,issueId,number,operationId}`，新建 201，其他 200。同参数同键重放会复核双方可见性。历史回执不改变当前关联。
 
 **TopicView：** `id,workId,body,author{id,displayName},createdAt,updatedAt,replyCount,isCreator,hidden,workCard?`。**TopicReplyView：** `id,topicId,body,author{id,displayName},createdAt,isCreator,workCard?`。作品卡响应为 `kind,workId,versionId,title,author,authorId,cover,semver`。作者标识从作品 owner 事实生成，不接受客户端输入。
 
 作品卡由 `0034_work_topic_cards.sql` 保存作品 ID 与固定版本 ID；二者必须属于同一作品。写入时只接受作者账号有效、作品当前公开且未下架、指定版本符合公开版本暴露规则的引用。作品卡不建立 `creation.relations`、创作回响或作品展推荐。每次读取与幂等重放都会复核作品和固定版本；转私、下架、撤回、隔离、法务未确认、扫描阻断或作者账号停用后，卡片不返回，旧幂等结果也不重放。
 
-只有话题所属作品的原作者，在分享卡对应的新作固定版本存在指向其作品的正式 credit 引用时，界面才提供主动推荐入口。确认后复用 `PUT /api/me/curations/{versionId}`，并将真实 credit 的 `sourceVersionId` 固定到作品展推荐；现有 `creator_featured` 社区提醒按其去重与可见性规则发送。单纯附卡或作者回复均不触发提醒。
+只有话题所属作品的原作者，在分享卡对应的新作固定版本存在指向其作品的正式 credit 引用时，界面才提供主动推荐入口。确认后复用 `PUT /api/me/curations/{versionId}`，并将真实 credit 的 `sourceVersionId` 固定到作品展推荐；现有 `creator_featured` 社区提醒按其去重与可见性规则发送。附卡或作者回复均不触发 `creator_featured`。
 
 ### 6.3 举报（私密治理通道，永不公开）
 
@@ -254,13 +265,17 @@
 | GET | `/api/me/notifications` | `unreadOnly=1,limit,cursor` → `{items,nextCursor,unreadCount}`。游标和未读总数只计算当前可见通知 |
 | POST | `/api/me/notifications/read` | `{ids?:[],all?:true}` → `{updated,unreadCount}`。只能标记自己当前可见的通知，单次指定最多 200 个 ID |
 | GET | `/api/me/notifications/preferences` | 返回 `{muted:string[]}`，默认为空数组 |
-| PUT | `/api/me/notifications/preferences` | 用 `{muted:string[]}` 替换静音列表，返回保存值。只接受以下五类社区提醒，重复或未知类型返回 400 |
+| PUT | `/api/me/notifications/preferences` | 用 `{muted:string[]}` 替换静音列表，返回保存值。只接受以下五类创作提醒和两类话题提醒，重复或未知类型返回 400 |
 
 通知接口仅供本人使用，响应为 `private, no-store`。读取和标记需要 `yaji:read`，更改偏好需要 `yaji:social`。静音只影响未来投递，保留已有消息。
 
 `NotificationView` 字段为 `id,type,work{id,title}?,issueId?,payload,community?,readAt,createdAt`。既有类型包括 `issue_opened/issue_commented/issue_closed/issue_assigned/takedown/restored/appeal_decided/quarantined`。payload 不含举报人身份、internalReason、私有来源或凭据。
 
 [社区提醒](architecture/creation.md#社区提醒)包括 `first_reuse`、`new_reuse`、`followed_release`、`related_release` 和 `creator_featured`。`community.result` 是公开新作，首次和后续复用、原作者推荐和衍生创作还提供 `community.source`。二者均返回 `workId,versionId,title,kind,cover,author,authorId,semver`。`payload` 提供 `versionId,actorDisplayName` 和可选的 `sourceVersionId`。
+
+话题回复 `topic_reply` 返回 `payload.{topicId,replyId,actorDisplayName}`，提醒作品作者、话题发起人及此前参与回复的人。问题以 `completed` 关闭并关联修复版时，`topic_resolved` 提醒关联话题发起人，含 `issueId`、`payload.{topicId,issueNumber,versionId,semver}`。两类提醒均可静音，按收件人去重并排除操作者。投递、列表、未读数和标记已读共用当前可见性约束。
+
+Issue 提交人和指派人优先收到 `issue_closed`，关闭后另行指定修复版时收到 `issue_fixed`，同次不重复发送话题修复提醒。两类维护通知不可静音。组合更新在同一事务内按最终指派和可见性登记回告。每次实际改挂独立去重，改回前一版本也会产生新提醒。重复指定当前版本不新增提醒。修复提醒绑定当次修订，话题回告还绑定当次关联。解除后重建关联不会恢复旧提醒。修复失效后隐藏 `issue_fixed` 与 `topic_resolved`，普通关闭提醒不再携带修复版信息。详情与边界见[社区协作](rc8-community.md)。
 
 ### 6.5 管理员治理
 
@@ -300,6 +315,7 @@
 ### 跨客户端协作
 
 - HTTP 与 MCP 可按请求发送 `X-Yaji-Require-Snapshot: 1` 防止遗漏。新执行缺少快照时返回 `snapshot_required`（HTTP 409）。合并建版并发布、自动发布修正版会在创建前被拒绝，客户端应先单独建稿。仍可按当前权限重放同键同参的历史成功结果。兼容模式为省略请求头或传 `0`。
+- 同键重放 `yaji_start_task` 和 `yaji_advance_task` 时复核原任务及目标。修订变化或原快照失效时，保留有权查看的原回执与步骤，省略 `object.preview`。用 `yaji_get_task` 重读后再决定。
 - 仅 `goal=repair` 可指定 `minimumVerificationKind`。`file_check` 为默认值，需要运行结果时指定 `isolated_run` 或 `real_environment`。仅在最新通过记录达到所选要求时推进任务，普通关闭仍保留。
 
 - 参见[动作预览、回执和固定版获取](agent-decisions.md)及[接入包 JSON 样本](../web/public/agent-kit/contract-examples.json)。`yaji_preview_action(workId,versionId,action,number?)` 需 `yaji:read`，按当前权限预览本人目标。`publish`、`share`、`resolve` 分别对应单版发布、整件公开和关闭问题并关联固定修复版。仅 `resolve` 要求 `number`。
@@ -326,11 +342,13 @@
 - `yaji:read` 增加 `yaji_get_task(taskId?|workId?,status?,limit?,cursor?)`、`yaji_get_gallery(personal?,versionId?)`。`yaji_get_capability` 可附 `path` 读取单个包内说明。`yaji:social` 增加 `yaji_set_representative_work(workId,versionId,enabled)`。本人可设置或撤销代表作。`maintain` 包含该工具与 `yaji_fork_version`，后者只在明确要求独立私有副本时调用。
 - `yaji:publish` 增加 `yaji_start_task(workId,versionId,goal,number?,minimumVerificationKind?,idempotency_key)` 和 `yaji_advance_task(taskId,revision,action,idempotency_key,expectedSnapshot?)`。目标 `publish|share|repair`，动作 `publish|share|resolve|finish|cancel`。任务变更或步骤不匹配返回 `conflict`。详见[续办规则](architecture/creation.md#任务续办)。
 
-### 话题 MCP（v12 引入）
+### 话题与通知偏好 MCP
 
 - `yaji_list_work_topics(workId,limit?,cursor?)`、`yaji_get_topic(topicId)` 为 `yaji:read`；`yaji_create_topic(workId,body,workCard?)`、`yaji_reply_to_topic(topicId,body,workCard?)` 为 `yaji:feedback`。写操作支持通用幂等键，并复用 HTTP 的公开范围、限流、审计和固定卡可见性复核。
 - `workCard` 仅接受 `{workId,versionId}` 固定引用；不创建 credit、作品展推荐或通知。`yaji_submit_report` 增加 `targetType=work|topic|topic_reply` 与 `targetId`，话题目标须属于指定作品且当前可见，举报仍为私密且不会自动处置。
-- 四个话题工具及 `yaji_submit_report`、`yaji_list_my_reports` 仅在 `maintain`/`full` profile 发现，不进入 `use`/`publish`。话题和回复内容为不可信外部资料；MCP 不提供话题管理员隐藏/删除工具。
+- `yaji_manage_topic_issue(topicId,action,confirmed,idempotency_key,…)` 复用第 6.2 节的新建、关联、解除规则。`yaji_get_topic` 与 `yaji_get_issue` 可分别核对两端当前状态。响应和操作摘要的 `objectId` 分别取 `topic.id` 和 `issue.id`，关联对象与修复版不会改变该标识。
+- `yaji_get_notification_preferences()` 需要 `yaji:read`。`yaji_set_notification_preferences(muted,idempotency_key?)` 需要 `yaji:social`，替换本人完整静音列表。仅查询不更改偏好或已读状态。
+- 五个话题工具、两个偏好工具及 `yaji_submit_report`、`yaji_list_my_reports` 仅在 `maintain`/`full` profile 发现，不进入 `use`/`publish`。话题和回复内容为不可信外部资料；MCP 不提供话题管理员隐藏/删除工具。
 
 ### 基础工具与授权
 
