@@ -1,5 +1,16 @@
-import type { Recommendation, WorkCard } from './api-types.ts'
+import type { Recommendation, WorkCard, WorksQuery } from './api-types.ts'
 import type { FeedItem } from './saved-feed.ts'
+
+export function publicCreationMode({ view, creation }: Record<string, unknown>): WorksQuery['creation'] {
+  if (view === 'saved' || view === 'following') return undefined
+  return creation === 'result' || creation === 'method' ? creation : undefined
+}
+
+export function creationCaption(work: WorkCard, mode: WorksQuery['creation']) {
+  if (!mode) return undefined
+  const description = mode === 'result' ? work.showcase?.headline : work.methodTask
+  return [description, work.summary].find(value => value && value !== work.title)
+}
 
 function canFeature({ work, bookmark }: FeedItem) {
   return (

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { discoverySections, sequenceWorks, workPosition } from '../src/lib/discovery.ts'
+import { creationCaption, discoverySections, publicCreationMode, sequenceWorks, workPosition } from '../src/lib/discovery.ts'
+import { feedCardVersionSearch } from '../src/lib/saved-feed.ts'
 import type { FeedItem } from '../src/lib/saved-feed.ts'
 
 function entry(id: number, extra = {}): FeedItem {
@@ -21,6 +22,29 @@ const lead = entry(1, { featured: true, showcase: { headline: 'A' }, kind: 'site
 const sample = entry(2, { featured: true, showcase: { headline: 'B', examples: [{ before: 'a', after: 'b' }] } })
 const more = entry(3, { showcase: { headline: 'C' }, kind: 'site', previewAvailable: true })
 const page = [sample, lead, entry(4), more, entry(5), entry(6)]
+
+test('creation modes stay on public discovery and accept only declared URL choices', () => {
+  for (const creation of ['result', 'method']) {
+    assert.equal(publicCreationMode({ creation, q: '周报', sort: 'popular' }), creation)
+    for (const view of ['saved', 'following']) assert.equal(publicCreationMode({ creation, view }), undefined)
+  }
+  for (const creation of [undefined, 'all', 'other', ['method'], false, 1]) {
+    assert.equal(publicCreationMode({ creation }), undefined)
+  }
+})
+
+test('a dual-purpose work shows the appropriate caption and opens its displayed default, never the latest prerelease', () => {
+  const { work } = entry(4, {
+    title: '周报速写', summary: '每周一篇', methodTask: '整理周报', showcase: { headline: '第 8 期' },
+    latestVersion: { id: 'v-5', prerelease: true },
+  })
+  assert.equal(creationCaption(work, 'method'), '整理周报')
+  assert.equal(creationCaption(work, 'result'), '第 8 期')
+  assert.equal(creationCaption({ ...work, showcase: null }, 'result'), '每周一篇')
+  assert.equal(creationCaption(work, undefined), undefined)
+  assert.deepEqual(feedCardVersionSearch(work.defaultVersionId), { version: 'v-4' })
+  assert.equal(feedCardVersionSearch(), undefined)
+})
 
 test('one interactive lead, a reachable sample, and a single grid without duplicate works', () => {
   const { current, choices, cards } = discoverySections([...page, lead])

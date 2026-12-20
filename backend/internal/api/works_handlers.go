@@ -37,6 +37,14 @@ func (s *Server) handleListWorks(w http.ResponseWriter, r *http.Request) {
 	actor := s.actor(r)
 	setListCacheHeaders(w, actor)
 	q := r.URL.Query()
+	creationMode := q.Get("creation")
+	if q.Has("creation") {
+		httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
+		if len(q["creation"]) != 1 || (creationMode != "result" && creationMode != "method") {
+			httpx.WriteError(w, r, s.invalid("creation 只能是 result 或 method"))
+			return
+		}
+	}
 	view := q.Get("view")
 	if view != "" && view != "public" && view != "saved" && view != "following" {
 		httpx.WriteError(w, r, s.invalid("view 只能是 public、saved 或 following"))
@@ -54,6 +62,10 @@ func (s *Server) handleListWorks(w http.ResponseWriter, r *http.Request) {
 	cursor, err := httpx.DecodeCursor(q.Get("cursor"))
 	if err != nil {
 		httpx.WriteError(w, r, err)
+		return
+	}
+	if cursor["creation"] != nil && creationMode == "" {
+		httpx.WriteError(w, r, httpx.Err(http.StatusBadRequest, "invalid_cursor", "游标与创作筛选不匹配"))
 		return
 	}
 	offset := 0
@@ -109,6 +121,11 @@ func (s *Server) handleListWorks(w http.ResponseWriter, r *http.Request) {
 		return fmt.Sprintf("$%d", len(args))
 	}
 	sql := `select w.* from works w join users u on u.id = w.owner_id`
+	if creationMode != "" {
+		sql = `select w.*, ` + discoveryRank(sortMode) + ` as discovery_rank
+			from works w join users u on u.id=w.owner_id
+			join work_versions dv on dv.id=w.default_version_id and dv.work_id=w.id`
+	}
 	where := []string{}
 	switch view {
 	case "saved":
@@ -135,9 +152,27 @@ func (s *Server) handleListWorks(w http.ResponseWriter, r *http.Request) {
 	} else if stateFilter == "" && !includeArchived {
 		where = append(where, `w.archived_at is null`)
 	}
+	if creationMode != "" {
+		where = append(where, `w.visibility='public' and w.moderation_state='clear' and w.archived_at is null
+			and u.status='active' and dv.status='published' and dv.withdrawn_at is null and not dv.prerelease`)
+		if creationMode == "method" {
+			where = append(where, `w.allow_download and dv.profile ? 'capability'`)
+		} else {
+			where = append(where, `(dv.profile ? 'showcase' or jsonb_array_length(dv.relations)>0)`)
+		}
+	}
 	if query := strings.TrimSpace(q.Get("q")); query != "" {
 		idx := next("%" + query + "%")
-		where = append(where, `(w.title ilike `+idx+` or w.summary ilike `+idx+` or u.display_name ilike `+idx+`)`)
+		fields := []string{"w.title", "w.summary", "u.display_name"}
+		if creationMode != "" {
+			fields = append(fields, `array_to_string(w.tags,' ')`)
+			if creationMode == "result" {
+				fields = append(fields, `dv.profile->'showcase'->>'headline'`)
+			} else {
+				fields = append(fields, `dv.profile->'capability'->>'task'`, `dv.profile->'capability'->>'input'`, `dv.profile->'capability'->>'output'`)
+			}
+		}
+		where = append(where, "("+strings.Join(fields, " ilike "+idx+" or ")+" ilike "+idx+")")
 	}
 	if kind != "" {
 		idx := next(kind)
@@ -153,6 +188,10 @@ func (s *Server) handleListWorks(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(where) > 0 {
 		sql += ` where ` + strings.Join(where, ` and `)
+	}
+	if creationMode != "" {
+		s.handleCreationDiscovery(w, r, actor, creationMode, sortMode, sql, args, limit, cursor)
+		return
 	}
 	// 归档作品默认仍展示但降权：活跃作品永远排在归档作品之前（§3.4）。
 	switch sortMode {
@@ -1455,7 +1494,10 @@ func (s *Server) handleCreateVersion(w http.ResponseWriter, r *http.Request) {
 		PreviewEntry: previewEntry, PrereleaseExplicit: prereleaseRaw != "",
 	}
 	var prepared *PreparedVersion
-	err = s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
+	err = s.Store.WithTxContext(r.Context(), func(txCtx context.Context, tx pgx.Tx) error {
+		if err := s.applyCreationTx(txCtx, actor, declaration, &version); err != nil {
+			return err
+		}
 		pv, perr := s.prepareVersionContent(r.Context(), tx, work, &version, analysis, pipelineOpts)
 		if perr != nil {
 			return perr
@@ -1467,8 +1509,6 @@ func (s *Server) handleCreateVersion(w http.ResponseWriter, r *http.Request) {
 		filesJSON, _ := json.Marshal(analysis.Files)
 		version.FilesJSON = filesJSON
 		version.Requirements = requirements
-		version.Relations = declaration.Relations
-		version.Profile = declaration.Profile
 		version.Manifest = prepared.ManifestJSON
 		if _, ierr := tx.Exec(r.Context(), `insert into work_versions(id,work_id,semver,notes,status,digest,format_check,
 				prerelease,license,license_source,copyright,legal_detection,

@@ -92,11 +92,10 @@ export function isSavedItemUnavailable(item: FeedItem): boolean {
 }
 
 /**
- * 收藏卡片链接到作品当前默认版本；P1 不再保存固定版本，因此不再生成
- * `?version=` 参数。归档/下架/转私由作品状态徽标表达。
+ * 成果、方法与个性化推荐可显式锁定所展示的版本。收藏卡片仍跟随作品。
  */
-export function feedCardVersionSearch(): undefined {
-  return undefined
+export function feedCardVersionSearch(version?: string | null) {
+  return version ? { version } : undefined
 }
 
 /**

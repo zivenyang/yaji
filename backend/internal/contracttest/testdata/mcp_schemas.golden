@@ -1,4 +1,4 @@
-toolSchemaVersion=14
+toolSchemaVersion=15
 yaji_admin_decide_report scope=yaji:admin readonly=false desc=69f5c3db3c070559 schema=fc311c024d5c506e
 yaji_admin_moderate_issue scope=yaji:admin readonly=false desc=a4df28004a140543 schema=8249f88c1850aa88
 yaji_admin_restore_version scope=yaji:admin readonly=false desc=088dd1f21e4c30f8 schema=eec702a7877f8661
@@ -74,6 +74,7 @@ yaji_manage_issue_labels scope=yaji:publish readonly=false desc=866c8d8a90d8e778
 yaji_manage_topic_issue scope=yaji:publish readonly=false desc=3f27b7ccf90639db schema=b23fe2b12adf14e0
 yaji_mark_notification_read scope=yaji:read readonly=false desc=40d6d5542a820763 schema=8a09eb3da7de1044
 yaji_preview_action scope=yaji:read readonly=true desc=acbbe83a0826f678 schema=937d0629a939e56d
+yaji_preview_reuse scope=yaji:read readonly=true desc=9a6843164b4f1fb8 schema=f4f7ab741b1c90d6
 yaji_publish_version scope=yaji:publish readonly=false desc=d80ee29e93bf8039 schema=c2e95f71ae426c85
 yaji_record_version_evidence scope=yaji:publish readonly=false desc=c773e5f90f54237a schema=683b42651999ff19
 yaji_reissue_version scope=yaji:publish readonly=false desc=3cbc0ccb63643d65 schema=1fc5236823f1fbf3
@@ -82,7 +83,7 @@ yaji_resolve_dependencies scope=yaji:read readonly=true desc=2f9028fc37251645 sc
 yaji_resolve_package scope=yaji:read readonly=true desc=0f8a00f4c1709cff schema=cb13f1d973c4ba50
 yaji_search_audit scope=yaji:admin readonly=true desc=403f13a51b981991 schema=2aca19f49286b855
 yaji_search_capabilities scope=yaji:read readonly=true desc=544828271537bebb schema=94ee1cb66c603279
-yaji_search_works scope=yaji:read readonly=true desc=4730ad702e5201bb schema=fc2c572a52041bfe
+yaji_search_works scope=yaji:read readonly=true desc=4730ad702e5201bb schema=9d40bdf1df84386b
 yaji_set_curation scope=yaji:social readonly=false desc=7d487ebf7746bf22 schema=b6b2c9668cbc75b4
 yaji_set_notification_preferences scope=yaji:social readonly=false desc=103dab3de6980d53 schema=03f4ebe37007457e
 yaji_set_representative_work scope=yaji:social readonly=false desc=ef8f1592f8a8ed7f schema=cceba680f2213bdc

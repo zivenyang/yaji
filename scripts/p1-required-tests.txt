@@ -48,3 +48,9 @@ TestTaskReplayRechecksSourceTopics
 TestLinkedDiscussionQueryReceipts
 TestRC8MCPDeletionReceiptReplayAndProjection
 TestIssuePatchDeletionReceipt
+# RC9 成果与方法发现、交接预览、创作回流
+TestCreationDiscovery
+TestReusePreview
+TestReuseOptions
+TestCreativeReturn
+TestCreativeReturnRechecksLockedSources

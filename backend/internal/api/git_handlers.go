@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
 	"yaji/internal/model"
+	"yaji/internal/workstate"
 )
 
 type gitImportRequest struct {
@@ -66,6 +68,9 @@ func (s *Server) handleGitImport(w http.ResponseWriter, r *http.Request) {
 	declaration, declErr := s.parseCreation(r.Context(), req.Creation)
 	if declErr != nil {
 		httpx.WriteError(w, r, declErr)
+		return
+	}
+	if declaration.Reuse != nil && !s.guardWorkWrite(w, r, actor, work, workstate.ActionCreateVersion) {
 		return
 	}
 	jobID := ids.New("job")
@@ -152,7 +157,10 @@ func (s *Server) handleGitImport(w http.ResponseWriter, r *http.Request) {
 	version.SourceLabel = res.Label
 	pipelineOpts := VersionPipelineOptions{PreviewEntry: req.PreviewEntry, SourceJSON: sourceManifestJSON(&version)}
 	var prepared *PreparedVersion
-	err = s.Store.WithTx(r.Context(), func(tx pgx.Tx) error {
+	err = s.Store.WithTxContext(r.Context(), func(txCtx context.Context, tx pgx.Tx) error {
+		if err := s.applyCreationTx(txCtx, actor, declaration, &version); err != nil {
+			return err
+		}
 		pv, perr := s.prepareVersionContent(r.Context(), tx, work, &version, analysis, pipelineOpts)
 		if perr != nil {
 			return perr
@@ -160,8 +168,6 @@ func (s *Server) handleGitImport(w http.ResponseWriter, r *http.Request) {
 		prepared = pv
 		version.LicenseConfirmationRequired = pv.NeedsConfirmation || pv.LicenseConflict
 		version.Requirements = []byte("[]")
-		version.Relations = declaration.Relations
-		version.Profile = declaration.Profile
 		version.Manifest = nil // Git 导入不保留旧 yaji_manifest 快照，分发清单由 pipeline 生成
 		if _, ierr := tx.Exec(r.Context(), `insert into work_versions(id,work_id,semver,notes,status,digest,format_check,
 				prerelease,license,license_source,copyright,legal_detection,

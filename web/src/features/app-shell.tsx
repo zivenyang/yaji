@@ -12,6 +12,7 @@ import { localizeApiErrorMessage } from '@/lib/api-errors'
 import { NotificationBadgeProvider } from '@/lib/notification-badge'
 import { useAuth } from '@/lib/auth'
 import { useI18n } from '@/lib/i18n-context'
+import { publicCreationMode } from '@/lib/discovery'
 import { cn } from '@/lib/utils'
 
 const AuthDialog = lazy(() => import('./auth-dialog').then((module) => ({ default: module.AuthDialog })))
@@ -63,7 +64,7 @@ export function AppShell() {
               </>
             )}
             {inWork && <WorkSequence id={inWork} />}
-            <GlobalSearch key={query} query={query} keepFilters={onBrowse} />
+            <GlobalSearch key={query} query={query} keepFilters={onBrowse} mode={onBrowse ? publicCreationMode(location.search) : undefined} />
             {inWork ? <NavigationDrawer compact /> : <PublishAction />}
           </div>
         </SiteHeader>
@@ -122,7 +123,7 @@ export function AppShell() {
   )
 }
 
-function GlobalSearch({ query, keepFilters }: { query: string; keepFilters: boolean }) {
+function GlobalSearch({ query, keepFilters, mode }: { query: string; keepFilters: boolean; mode?: 'result' | 'method' }) {
   const { t } = useI18n()
   const [value, setValue] = useState(query)
   const navigate = useNavigate()
@@ -140,7 +141,7 @@ function GlobalSearch({ query, keepFilters }: { query: string; keepFilters: bool
       <input
         type="search"
         aria-label={t('search.label')}
-        placeholder={t('exhibit.search')}
+        placeholder={t(mode === 'method' ? 'browse.search.method' : mode === 'result' ? 'browse.search.result' : 'exhibit.search')}
         maxLength={100}
         value={value}
         onChange={(event) => setValue(event.target.value)}

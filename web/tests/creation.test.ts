@@ -57,6 +57,8 @@ test('a blank handoff asks for the goal and includes only the origin, fixed IDs 
   assert.match(prompt, /请先问我/)
   assert.match(prompt, /交付方法所描述的成果/)
   assert.match(prompt, /creation.reuse/)
+  assert.match(prompt, /yaji_preview_reuse/)
+  assert.match(prompt, /does not authorize|不授权/)
   assert.match(prompt, /不要上传 brief/)
   assert.deepEqual(payload(prompt), { reuse: pinned, brief: { goal: 'draft' } })
 })

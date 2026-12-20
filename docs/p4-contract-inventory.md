@@ -1,5 +1,7 @@
 # P4 契约清单与冻结基线（backend-platform）
 
+**工具契约 v15 · RC9**　`yaji_search_works` 和 `GET /api/works` 增加 `creation=result|method`，方法卡含 `methodTask`。新增 `GET /api/works/{workId}/versions/{versionId}/reuse/preview` 和只读 `yaji_preview_reuse`。预览仅传来源定位，回流仍走 `creation.reuse`。迁移维持 0039。见[业务规则](rc9-creation-reuse.md)。
+
 **工具契约 v14 · 0037–0039**　新增 `POST /api/topics/{topicId}/issues` 和 `yaji_manage_topic_issue`，支持新建、关联与解除。话题和问题详情可双向查询。新增 `yaji_get_notification_preferences` 与 `yaji_set_notification_preferences`。`0037_work_topic_issues.sql` 以复合外键限制同作品关联，`0038_topic_notifications.sql` 扩充通知和静音类型。`0039_discussion_events.sql` 给关闭和改挂事件记录修订号，为每次话题关联分配独立标识，按插入顺序复核新回复的参与者。内部引用不进入客户端响应。见[社区协作](rc8-community.md)。
 
 **工具契约 v13 增量 · 0036**　HTTP 和 MCP 可通过 `X-Yaji-Require-Snapshot: 1` 拒绝缺少预览快照的新执行，返回 `snapshot_required`。修复任务可声明 `minimumVerificationKind`，旧任务和旧证据保留原有种类。见[决定与验证规则](agent-decisions.md)。

@@ -181,7 +181,7 @@ export default function FeedFilterPanel({
           </ToggleGroup>
         </section>
         <Separator />
-        <section className="grid gap-2 px-4 py-4" aria-labelledby="mobile-archived-filter-heading">
+        {!search.creation && <section className="grid gap-2 px-4 py-4" aria-labelledby="mobile-archived-filter-heading">
           <h3 id="mobile-archived-filter-heading" className="text-sm font-medium">
             {t('browse.archivedBadge')}
           </h3>
@@ -199,8 +199,8 @@ export default function FeedFilterPanel({
             {t('browse.hideArchived')}
           </Button>
           <p className="text-xs text-muted-foreground">{t('browse.hideArchivedHint')}</p>
-        </section>
-        <Separator />
+        </section>}
+        {!search.creation && <Separator />}
         <section className="grid gap-2 px-4 py-4" aria-labelledby="mobile-sort-filter-heading">
           <h3 id="mobile-sort-filter-heading" className="text-sm font-medium">
             {t('browse.sortLabel')}

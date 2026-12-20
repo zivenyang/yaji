@@ -97,8 +97,14 @@ func (s *Store) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
 
 // InTransaction binds all Store queries on the returned context to a single transaction.
 func (s *Store) InTransaction(ctx context.Context, fn func(context.Context) error) error {
+	return s.WithTxContext(ctx, func(txCtx context.Context, _ pgx.Tx) error { return fn(txCtx) })
+}
+
+// WithTxContext lets existing pgx operations and Store-based business checks
+// share a transaction. A nested call binds the context to the savepoint.
+func (s *Store) WithTxContext(ctx context.Context, fn func(context.Context, pgx.Tx) error) error {
 	return s.WithTx(ctx, func(tx pgx.Tx) error {
-		return fn(context.WithValue(ctx, transactionKey{}, &boundTransaction{s, tx}))
+		return fn(context.WithValue(ctx, transactionKey{}, &boundTransaction{s, tx}), tx)
 	})
 }
 
