@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"sort"
 
 	"yaji/internal/access"
 	"yaji/internal/auth"
@@ -13,27 +14,35 @@ import (
 	"yaji/internal/workstate"
 )
 
-// Lock works in ID order even for cross-reuse (A uses B while B uses A).
-// The destination needs the stronger lock first when it is also a source:
-// Git pointer updates and pending-kind resolution will write that row again.
+// Lock the whole work set before inspecting the pinned source rows.
 func (s *Server) lockReuseTarget(ctx context.Context, actor *auth.Actor, ref *creation.Reuse, target string) error {
-	lockSources := func(before bool) error {
-		_, err := s.Store.Exec(ctx, `with pins(id) as (
-            values ($1::text), ($2::text)
-            union
-            select link->>'versionId' from work_versions method,
-                lateral jsonb_array_elements(method.relations) link
-            where method.id=$2 and link->>'kind'='depends_on' and (link->>'optional') is distinct from 'true'
-        )
-        select v.id from pins p join work_versions v on v.id=p.id
-        join works w on w.id=v.work_id join users u on u.id=w.owner_id
-        where (w.id < $3) = $4
-        order by w.id,v.id for share of w,v,u`, ref.VersionID, ref.MethodVersionID, target, before)
+	// Work-level advisory locks are acquired before row locks by version state
+	// transitions. Lock the complete reuse set in the same stable order so a
+	// withdrawal cannot hold a source work while waiting on a version that this
+	// upload already locked.
+	workIDs, err := db.All[reuseWorkID](ctx, s.Store, `select distinct work_id as id from (
+		select work_id from work_versions where id=$1 or id=$2
+		union
+		select dep.work_id from work_versions method
+		join lateral jsonb_array_elements(method.relations) link on true
+		join work_versions dep on dep.id=link->>'versionId'
+		where method.id=$2 and link->>'kind'='depends_on' and (link->>'optional') is distinct from 'true'
+		union select $3::text
+	) pinned order by id`, ref.VersionID, ref.MethodVersionID, target)
+	if err != nil {
 		return err
 	}
-	if err := lockSources(true); err != nil {
-		return err
+	ids := make([]string, 0, len(workIDs))
+	for _, row := range workIDs {
+		ids = append(ids, row.ID)
 	}
+	sort.Strings(ids)
+	for _, workID := range ids {
+		if err := lockWorkTx(ctx, s.Store, workID); err != nil {
+			return err
+		}
+	}
+
 	current, err := db.One[model.Work](ctx, s.Store, `select * from works where id=$1 for update`, target)
 	if err == db.ErrNotFound {
 		return s.notFound()
@@ -49,7 +58,21 @@ func (s *Server) lockReuseTarget(ctx context.Context, actor *auth.Actor, ref *cr
 		}
 		return httpx.Err(status, decision.ErrorCode, decision.Message)
 	}
-	return lockSources(false)
+	_, err = s.Store.Exec(ctx, `with pins(id) as (
+            values ($1::text), ($2::text)
+            union
+            select link->>'versionId' from work_versions method,
+                lateral jsonb_array_elements(method.relations) link
+            where method.id=$2 and link->>'kind'='depends_on' and (link->>'optional') is distinct from 'true'
+        )
+        select v.id from pins p join work_versions v on v.id=p.id
+        join works w on w.id=v.work_id join users u on u.id=w.owner_id
+        order by w.id,v.id for share of w,v,u`, ref.VersionID, ref.MethodVersionID)
+	return err
+}
+
+type reuseWorkID struct {
+	ID string `db:"id"`
 }
 
 // Uploaded and Git versions use the same transaction-bound checks. Immutable

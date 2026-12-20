@@ -10,6 +10,7 @@ package db_test
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"os"
 	"sort"
@@ -25,6 +26,62 @@ import (
 	"yaji/internal/notifications"
 	migrations "yaji/migrations"
 )
+
+func TestReadOnlySnapshotKeepsOneViewAcrossConcurrentCommit(t *testing.T) {
+	schema := "snapshot_read_" + strconv.FormatInt(time.Now().UnixNano(), 10)
+	store := newMigrateTestStore(t, schema)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := store.Exec(ctx, `create table snapshot_values (value integer not null)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Exec(ctx, `insert into snapshot_values(value) values (1)`); err != nil {
+		t.Fatal(err)
+	}
+
+	readFirst := make(chan struct{})
+	continueRead := make(chan struct{})
+	result := make(chan error, 1)
+	go func() {
+		result <- store.WithReadOnlySnapshot(ctx, func(snapshotCtx context.Context) error {
+			var first int
+			if err := store.QueryRow(snapshotCtx, `select value from snapshot_values`).Scan(&first); err != nil {
+				return err
+			}
+			close(readFirst)
+			select {
+			case <-continueRead:
+			case <-snapshotCtx.Done():
+				return snapshotCtx.Err()
+			}
+			var second int
+			if err := store.QueryRow(snapshotCtx, `select value from snapshot_values`).Scan(&second); err != nil {
+				return err
+			}
+			if first != second {
+				return fmt.Errorf("snapshot changed across reads: %d then %d", first, second)
+			}
+			return nil
+		})
+	}()
+	select {
+	case <-readFirst:
+	case <-ctx.Done():
+		t.Fatal("只读快照没有完成第一次读取")
+	}
+	if _, err := store.Exec(ctx, `update snapshot_values set value=2`); err != nil {
+		t.Fatal(err)
+	}
+	close(continueRead)
+	select {
+	case err := <-result:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("只读快照第二次读取超时")
+	}
+}
 
 const expectedHead = 39
 

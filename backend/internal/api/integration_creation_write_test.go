@@ -1,10 +1,123 @@
 package api_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"io"
+	"net/http"
 	"testing"
 	"time"
 )
+
+// A withdrawal updates the version before recomputing the work pointers. A
+// concurrent same-work return must wait before taking source row locks, so the
+// withdrawal can finish without a work/version row-lock cycle.
+func TestCreativeReturnDoesNotDeadlockWithWithdrawal(t *testing.T) {
+	type obj = map[string]any
+	e := getEnv(t)
+	owner := e.register(t, "同作品回流维护者")
+	token, _, _ := oauthFlowMCP(t, owner, "http://127.0.0.1:53682/rc9-self-return", "yaji:read yaji:publish")
+	work := owner.createWork("可回流的方法作品", "prompt")
+	created := resumeCall(t, e, token, "create_version", obj{
+		"workId": work, "semver": "1.0.0", "files": []obj{{"path": "prompt.md", "content": "整理周报"}},
+		"creation": obj{"capability": obj{"task": "整理周报", "input": "进展", "output": "周报", "usage": "按日期编排"}},
+	})
+	version := created["version"].(obj)["id"].(string)
+	e.publishPublic(t, owner, nil, work, version)
+
+	tx, err := e.store.Pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.Background())
+	var blocker int
+	if _, err := tx.Exec(t.Context(), `select pg_advisory_xact_lock(hashtext($1))`, "yaji.work:"+work); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.QueryRow(t.Context(), `select pg_backend_pid()`).Scan(&blocker); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(t.Context(), `update work_versions set status='withdrawn',withdrawn_at=now() where id=$1`, version); err != nil {
+		t.Fatal(err)
+	}
+
+	callCtx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	type response struct {
+		status int
+		body   map[string]any
+		err    error
+	}
+	result := make(chan response, 1)
+	go func() {
+		payload, _ := json.Marshal(map[string]any{
+			"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+			"params": map[string]any{"name": "yaji_create_version", "arguments": map[string]any{
+				"workId": work, "semver": "1.1.0", "files": []obj{{"path": "prompt.md", "content": "新的周报"}},
+				"creation": obj{"reuse": obj{"origin": e.origin, "workId": work, "versionId": version, "methodVersionId": version}},
+			}},
+		})
+		req, err := http.NewRequestWithContext(callCtx, http.MethodPost, e.origin+"/mcp", bytes.NewReader(payload))
+		if err != nil {
+			result <- response{err: err}
+			return
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			result <- response{err: err}
+			return
+		}
+		defer resp.Body.Close()
+		data, err := io.ReadAll(resp.Body)
+		if err != nil {
+			result <- response{err: err}
+			return
+		}
+		var body map[string]any
+		err = json.Unmarshal(data, &body)
+		result <- response{status: resp.StatusCode, body: body, err: err}
+	}()
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		var waiting bool
+		if err := e.store.QueryRow(t.Context(), `select exists(select from pg_stat_activity where datname=current_database() and $1=any(pg_blocking_pids(pid)))`, blocker).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("回流请求没有进入预期的锁等待")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, err := tx.Exec(t.Context(), `update works set revision=revision+1,updated_at=now() where id=$1`, work); err != nil {
+		t.Fatalf("撤回未能更新作品行，可能发生版本/作品锁死锁: %v", err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatalf("撤回事务未能提交: %v", err)
+	}
+	select {
+	case got := <-result:
+		if got.err != nil || got.status != http.StatusOK {
+			t.Fatalf("回流响应异常: status=%d body=%v err=%v", got.status, got.body, got.err)
+		}
+		response := got.body["result"].(map[string]any)
+		if response["isError"] != true {
+			t.Fatalf("撤回完成后仍允许使用已撤回版本: %+v", got.body)
+		}
+	case <-callCtx.Done():
+		t.Fatal("撤回提交后回流请求仍未结束")
+	}
+	var count int
+	if err := e.store.QueryRow(t.Context(), `select count(*) from work_versions where work_id=$1`, work).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("失效来源仍写入了版本，count=%d err=%v", count, err)
+	}
+}
 
 // Preflight sees the committed (eligible) state. Commit the competing change
 // only after the version writer has actually queued on the affected row.

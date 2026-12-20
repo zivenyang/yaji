@@ -108,6 +108,27 @@ func (s *Store) WithTxContext(ctx context.Context, fn func(context.Context, pgx.
 	})
 }
 
+// WithReadOnlySnapshot runs a read-only callback against one repeatable-read
+// snapshot. Queries made through Store with the returned context share it.
+func (s *Store) WithReadOnlySnapshot(ctx context.Context, fn func(context.Context) error) error {
+	if bound, _ := ctx.Value(transactionKey{}).(*boundTransaction); bound != nil && bound.store == s {
+		return fmt.Errorf("只读快照不能嵌套在现有事务中")
+	}
+	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return fmt.Errorf("开启只读快照失败: %w", err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	txCtx := context.WithValue(ctx, transactionKey{}, &boundTransaction{s, tx})
+	if err := fn(txCtx); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("提交只读快照失败: %w", err)
+	}
+	return nil
+}
+
 // WithTx 执行一个事务（有外层事务时使用 savepoint）；fn 返回错误则回滚。
 func (s *Store) WithTx(ctx context.Context, fn func(tx pgx.Tx) error) error {
 	tx, err := s.queryer(ctx).Begin(ctx)

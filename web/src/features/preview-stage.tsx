@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { hasNativeViewer, type ExperienceProps } from '@/lib/experience'
+import { usesNativePreview, type ExperienceProps } from '@/lib/experience'
 import { useI18n } from '@/lib/i18n-context'
 import { canOpenImmersivePreview } from '@/lib/version-file'
 import { Experience } from './experience'
@@ -9,7 +9,7 @@ import { PdfFrame, TicketFrame } from './preview-sample'
 export function PreviewStage(props: ExperienceProps) {
   return (
     <Experience key={props.version.id} {...props}>
-      {hasNativeViewer(props.version) ? <MediaStage {...props} /> : null}
+      {usesNativePreview(props.version, props.selectedFile) ? <MediaStage {...props} /> : null}
     </Experience>
   )
 }

@@ -52,7 +52,7 @@ export function CreditPreview({ preview }: { preview: ReusePreview }) {
 export function ReturnWork({ onBack, initial }: { onBack: () => void; initial?: ReusePreview }) {
   const { t } = useI18n()
   const [paste, setPaste] = useState('')
-  const [preview, setPreview] = useState(initial)
+  const [preview, setPreview] = useState<ReusePreview>()
   const [state, setState] = useState<
     'idle' | 'invalid' | 'failed' | 'stale' | 'changed' | 'manual' | 'copied' | 'busy'
   >('idle')
@@ -92,6 +92,12 @@ export function ReturnWork({ onBack, initial }: { onBack: () => void; initial?: 
       } else setState('failed')
     }
   }
+
+  // A preview from the previous screen may have gone stale while the draft
+  // was being prepared. Re-resolve the fixed pins before showing copy controls.
+  useEffect(() => {
+    if (initial) void check(initial.reuse)
+  }, [initial])
 
   return (
     <div className="grid min-w-0 gap-4 text-sm">

@@ -58,11 +58,25 @@ type reusePreview struct {
 }
 
 func (s *Server) previewReuse(ctx context.Context, ref *creation.Reuse) (reusePreview, error) {
-	selection, err := s.resolveReuseSelection(ctx, ref)
-	if err != nil {
-		return reusePreview{}, err
+	var out reusePreview
+	if ref == nil {
+		return out, s.invalid("缺少固定创作参考")
 	}
-	return selection.preview(*ref), nil
+	if err := ref.Validate(); err != nil {
+		return out, s.invalid(err.Error())
+	}
+	if !sameHTTPOrigin(ref.Origin, s.Cfg.PublicOrigin) {
+		return out, s.invalid("创作参考来自其他实例，请核对原作")
+	}
+	err := s.Store.WithReadOnlySnapshot(ctx, func(snapshotCtx context.Context) error {
+		selection, err := s.resolveReuseSelection(snapshotCtx, ref)
+		if err != nil {
+			return err
+		}
+		out = selection.preview(*ref)
+		return nil
+	})
+	return out, err
 }
 
 func (selection resolvedReuse) preview(ref creation.Reuse) reusePreview {

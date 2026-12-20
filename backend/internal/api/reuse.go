@@ -3,8 +3,12 @@ package api
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
+	"net/url"
 	"slices"
+	"strconv"
+	"strings"
 
 	"yaji/internal/creation"
 	"yaji/internal/httpx"
@@ -169,7 +173,7 @@ func (s *Server) resolveReuseSelection(ctx context.Context, r *creation.Reuse) (
 	if err := r.Validate(); err != nil {
 		return empty, s.invalid(err.Error())
 	}
-	if r.Origin != s.Cfg.PublicOrigin {
+	if !sameHTTPOrigin(r.Origin, s.Cfg.PublicOrigin) {
 		return empty, s.invalid("创作参考来自其他实例，请核对原作")
 	}
 	rows, err := s.reuseRows(ctx, r.WorkID, r.VersionID, r.MethodVersionID)
@@ -203,4 +207,49 @@ func (s *Server) resolveReuseSelection(ctx context.Context, r *creation.Reuse) (
 	}
 	_, dependencies := projectRelations(method.Relations, targets)
 	return resolvedReuse{Source: source, Method: method, Dependencies: dependencies}, nil
+}
+
+// Browser-generated handoffs use URL.origin, which lowercases hosts and drops
+// default ports. Compare canonical HTTP origins so a valid local PublicOrigin
+// spelling still accepts the handoff it generated. Paths and credentials are
+// never part of an origin pin.
+func sameHTTPOrigin(left, right string) bool {
+	a, okA := canonicalHTTPOrigin(left)
+	b, okB := canonicalHTTPOrigin(right)
+	return okA && okB && a == b
+}
+
+func canonicalHTTPOrigin(raw string) (string, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Opaque != "" || u.User != nil || u.Hostname() == "" ||
+		(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		return "", false
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return "", false
+	}
+	hostname := strings.ToLower(u.Hostname())
+	port := u.Port()
+	if port != "" {
+		n, err := strconv.Atoi(port)
+		if err != nil || n > 65535 {
+			return "", false
+		}
+		if (scheme == "http" && n == 80) || (scheme == "https" && n == 443) {
+			port = ""
+		} else {
+			port = strconv.Itoa(n)
+		}
+	}
+	if strings.Contains(hostname, ":") {
+		if port != "" {
+			hostname = net.JoinHostPort(hostname, port)
+		} else {
+			hostname = "[" + hostname + "]"
+		}
+	} else if port != "" {
+		hostname += ":" + port
+	}
+	return scheme + "://" + hostname, true
 }

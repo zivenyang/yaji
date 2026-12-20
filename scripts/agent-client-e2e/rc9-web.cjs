@@ -93,7 +93,7 @@ async function exercise(browser, viewport) {
     page.on('pageerror', () => counts.pageErrors++)
     page.on('console', message => {
       if (message.type() !== 'error' && message.type() !== 'warning') return
-      if (step === 'lost-source' && message.text().includes('404')) return
+      if (['lost-source', 'stale-return'].includes(step) && message.text().includes('404')) return
       counts.consoleErrors++
     })
     page.on('request', req => {
@@ -177,6 +177,17 @@ async function exercise(browser, viewport) {
   await dialog.getByText('指令已复制', { exact: true }).waitFor()
   const handoff = copied
   assert.deepEqual(payload(handoff), { reuse: pin, brief: { goal: 'draft', changes: note } })
+  await button(dialog, '核对创作来源').click()
+  await button(dialog, '复制回流指令').waitFor()
+  await button(dialog, '返回').click()
+  step = 'stale-return'
+  await owner.write('PATCH', method.path, { allowDownload: false })
+  await button(dialog, '核对创作来源').click()
+  await dialog.getByRole('alert').waitFor()
+  assert.equal(await button(dialog, '复制回流指令').count(), 0)
+  await button(dialog, '返回').click()
+  await owner.write('PATCH', method.path, { allowDownload: true })
+  step = 'draft'
   await button(dialog, '核对创作来源').click()
   await button(dialog, '复制回流指令').waitFor()
   await guest.ctx.close()

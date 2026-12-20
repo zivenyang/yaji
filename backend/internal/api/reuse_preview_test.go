@@ -12,6 +12,30 @@ import (
 	"yaji/internal/model"
 )
 
+func TestSameHTTPOriginCanonicalizesBrowserOrigin(t *testing.T) {
+	for _, pair := range [][2]string{
+		{"https://YAJI.example:443", "https://yaji.example"},
+		{"http://YAJI.example:80/", "http://yaji.example"},
+		{"https://[2001:DB8::1]:443", "https://[2001:db8::1]"},
+		{"https://yaji.example:0", "https://yaji.example:0"},
+	} {
+		if !sameHTTPOrigin(pair[0], pair[1]) {
+			t.Errorf("sameHTTPOrigin(%q, %q) = false", pair[0], pair[1])
+		}
+	}
+	for _, pair := range [][2]string{
+		{"https://yaji.example.evil", "https://yaji.example"},
+		{"https://yaji.example/path", "https://yaji.example"},
+		{"https://user@yaji.example", "https://yaji.example"},
+		{"https://yaji.example/?q=1", "https://yaji.example"},
+		{"https://yaji.example:65536", "https://yaji.example:65536"},
+	} {
+		if sameHTTPOrigin(pair[0], pair[1]) {
+			t.Errorf("sameHTTPOrigin(%q, %q) = true", pair[0], pair[1])
+		}
+	}
+}
+
 func TestReusePreviewProjection(t *testing.T) {
 	source := catalogRow{
 		WorkVersion: model.WorkVersion{
