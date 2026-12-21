@@ -4,6 +4,10 @@
 
 在作品页点「我也做一份」，写下这次想得到的成果。默认参考正在看的样例或文件，可以展开「调整创作要求」选参考、方法和想保留的特点。点「复制给 Agent」后粘贴到已连接雅集的对话。可以直接要本地草稿，也可以先要两种方案。没有确定的主题或必要材料时，Agent 会先询问。复制不会创建远程任务或授权上传、发布。详见[交接内容](architecture/creation.md#我也做一份)。
 
+在 `use` 中用 `yaji_get_version_quality` 查询 `workId` 与目标 `versionId`。对比时加同作品的 `fromVersionId`，方向为基准 → 目标。没有基准时可用 `yaji_get_work(includeVersions=true)` 找到已发布的固定版。核对文件和声明差异、版本自测的种类与用例、公开问题各自的作者验证和维护状态。记录仅覆盖所述用例，不能承诺安全、兼容或持续维护。目标失效时停止，不代换版本。查看不授权安装、执行或升级。
+
+许可引用包内文件时，按两版完整清单的摘要核对。`details.reason=license_file_unavailable` 表示缺少引用文件，无法确认许可变化。版本详情或能力详情出现 `evidenceUnavailable=true` 时说明验证记录暂不可读，需要重试，不能据空数组判断没有验证。
+
 在 `use` 中用 `yaji_search_works` 传 `creation=result` 看成果，传 `creation=method` 找可用方法。`yaji_preview_reuse` 只传原指令中的 `reuse` 对象，跨会话也可复核原版、方法、作者、许可和预计署名。网页「发作品」中的「我用雅集作品做了新作」可从原指令本地提取定位。核对时不会发送 `brief`，也不会创建草稿。见[创作复用](rc9-creation-reuse.md)。
 
 想分享成品时，在原对话里明确授权上传并确认署名，使用 `publish` 或更完整的工具范围。跨对话时只需带上原交接中的 `reuse` 定位和已选定的成果文件。Agent 将定位放进 `creation.reuse`，核对固定版本与实际来源，公开前仍须取得授权。参见[创作成果回流](architecture/creation.md#创作成果回流)。

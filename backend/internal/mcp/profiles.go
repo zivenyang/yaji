@@ -10,7 +10,7 @@ import (
 // and the application's current per-object policy.
 const ProfileHeader = "X-Yaji-Profile"
 
-var core = []string{"whoami", "get_gallery", "get_guide", "get_work", "get_version", "get_creation_recipe", "get_capability", "resolve_dependencies", "resolve_package", "search_works", "search_capabilities", "preview_reuse"}
+var core = []string{"whoami", "get_gallery", "get_guide", "get_work", "get_version", "get_version_quality", "get_creation_recipe", "get_capability", "resolve_dependencies", "resolve_package", "search_works", "search_capabilities", "preview_reuse"}
 var delivery = []string{"create_work", "create_version", "update_work", "update_version", "import_git_version", "create_upload", "issue_upload_grant", "complete_upload", "get_upload_status", "upload_part", "publish_version", "set_work_visibility", "set_work_cover", "list_my_works", "list_versions", "confirm_version_license", "get_approval", "get_operation", "preview_action", "start_task", "get_task", "advance_task", "list_licenses", "set_work_settings"}
 var maintenance = []string{"get_exhibition", "edit_exhibition", "set_curation", "get_creator_impact", "set_representative_work", "fork_version", "get_work_stats", "list_my_issues", "list_issues", "get_issue", "create_issue", "comment_issue", "manage_issue", "record_version_evidence", "withdraw_version", "reissue_version", "get_work_analytics", "get_account_analytics", "list_notifications", "get_notification_preferences", "set_notification_preferences", "mark_notification_read", "list_issue_labels", "update_issue", "manage_issue_labels", "list_work_topics", "get_topic", "create_topic", "reply_to_topic", "manage_topic_issue", "submit_report", "list_my_reports"}
 

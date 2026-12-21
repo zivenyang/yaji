@@ -556,6 +556,7 @@ export function mapVersionView(raw: unknown): VersionView {
     } : null,
     yajiManifest: record.yajiManifest ?? null,
     evidence: asArray(record.evidence).filter(isRecord),
+    evidenceUnavailable: record.evidenceUnavailable === true || !Array.isArray(record.evidence) || !record.evidence.every(isRecord),
   }
 }
 

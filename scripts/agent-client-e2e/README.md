@@ -226,3 +226,7 @@ python3 -B scripts/agent-client-e2e/cycle.py \
 ## RC9 创作复用
 
 `rc9-web.cjs` 使用隔离 Chrome 验证公开搜索和返回、固定版交接、跨会话署名预览、私稿来源与失效阻断。脚本拦截浏览器剪贴板写入，用测试账号模拟单独授权的私稿上传，不调用外部模型。见[运行方式与结果](../../docs/verification/rc9-creation-reuse-20261220/README.md)。
+
+## RC10 质量与信任
+
+`rc10-web.cjs` 在一次性实例中创建多版虚构的周报模板和公开问题。Chrome 访客检查文件和运行要求变化、验证历史、问题证据范围、跨版本切换、基准撤回和归档。另覆盖同路径许可变化、缺少引用文件、跨端发版与下载设置变化、两个历史入口和验证查询失败后的重试。RC9 和 RC10 复用 `web-fixture.cjs` 的隔离会话和界面检查。见[运行方式与结果](../../docs/verification/rc10-quality-trust-20261221/README.md)。

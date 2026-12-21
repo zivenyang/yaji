@@ -33,6 +33,7 @@ import type {
   CreationRecipe, ReuseReference, Gallery, GalleryEntry, Recommendation, WorksQuery, WorkView,
 } from './api-types.ts'
 import type { CurationState, Exhibition, ExhibitionEdit } from './exhibition.ts'
+import { matchesReview, type VersionQuality } from './version-quality.ts'
 import type { ReusePreview } from './reuse.ts'
 import type { ReuseOptions } from './creation.ts'
 import type { Credit, ImpactReport, ImpactSearch, ImpactSummary } from './impact.ts'
@@ -318,14 +319,14 @@ class ApiClient {
    * `referrerSource` 只含短分类（feed/search/user/direct/external:<domain>），
    * 由服务端再次白名单校验，不携带原始 URL。
    */
-  async getWork(workId: string, version?: string, options?: { trackView?: boolean; referrerSource?: string; signal?: AbortSignal }): Promise<WorkView> {
+  async getWork(workId: string, version?: string, options?: { trackView?: boolean; referrerSource?: string; signal?: AbortSignal; fresh?: boolean }): Promise<WorkView> {
     const headers: Record<string, string> = {}
     if (options?.trackView) {
       headers['X-Yaji-Surface'] = 'web'
       if (options.referrerSource) headers['X-Yaji-Referrer-Source'] = options.referrerSource
     }
     const init: RequestInit = { headers, signal: options?.signal }
-    if (options?.trackView) {
+    if (options?.trackView || options?.fresh) {
       // Issue/Studio 元数据读取曾把同一 URL 放入 30s 公共缓存；详情计数必须真正到服务端。
       init.cache = 'no-store'
     }
@@ -421,8 +422,20 @@ class ApiClient {
     return this.request<CreationRecipe>(`/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/recipe`, { cache: 'no-store', signal })
   }
 
+  async getVersionQuality(workId: string, versionId: string, fromVersionId?: string, signal?: AbortSignal) {
+    const query = fromVersionId === undefined ? '' : `?${new URLSearchParams({ fromVersionId })}`
+    const result = await this.request<VersionQuality>(
+      `/api/works/${encodeURIComponent(workId)}/versions/${encodeURIComponent(versionId)}/quality${query}`,
+      { signal, cache: 'no-store' },
+    )
+    if (!matchesReview(result, workId, versionId, fromVersionId)) {
+      throw new ApiError(409, 'target_changed', '无法核对目标版本或对比基准。')
+    }
+    return result
+  }
+
   async listWorkVersions(workId: string, signal?: AbortSignal): Promise<Page<VersionSummary>> {
-    const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/versions`, { signal })
+    const payload = await this.request<unknown>(`/api/works/${encodeURIComponent(workId)}/versions`, { signal, cache: 'no-store' })
     return toPage(payload, mapVersionSummary, ['versions', 'items'])
   }
 

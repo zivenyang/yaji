@@ -64,3 +64,19 @@ func (s *Service) hydrateVerifications(ctx context.Context, index map[string]*Is
 	}
 	return nil
 }
+
+// RecentPublicFixes returns up to five candidates for a release's public
+// summary. The caller must enforce current work, version and issue visibility.
+func (s *Service) RecentPublicFixes(ctx context.Context, workID, versionID string) ([]Issue, error) {
+	rows, err := db.All[Issue](ctx, s.Store, `select id,work_id,number,title,state,state_reason,visibility,fixed_version_id,author_id
+   from issues where work_id=$1 and fixed_version_id=$2 and state='closed' and state_reason='completed'
+   and visibility='public' and hidden_at is null and deleted_at is null order by closed_at desc nulls last,number desc limit 5`, workID, versionID)
+	if err != nil {
+		return nil, err
+	}
+	index := make(map[string]*Issue, len(rows))
+	for i := range rows {
+		index[rows[i].ID] = &rows[i]
+	}
+	return rows, s.hydrateVerifications(ctx, index)
+}

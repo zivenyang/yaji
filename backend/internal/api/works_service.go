@@ -774,6 +774,7 @@ func (s *Server) buildVersionView(ctx context.Context, actor *auth.Actor, w *mod
 	if includeText {
 		// 详情视图不直接发预览票据；Web 按需调用 preview-ticket。
 	}
+	evidence, evidenceErr := s.loadEvidence(ctx, v.ID)
 	view := model.VersionView{
 		ID: v.ID, WorkID: v.WorkID, Semver: v.Semver, Notes: v.Notes, Status: v.Status,
 		Prerelease: v.Prerelease, Digest: v.Digest, Dist: distView(v), FormatCheck: v.FormatCheck,
@@ -783,7 +784,7 @@ func (s *Server) buildVersionView(ctx context.Context, actor *auth.Actor, w *mod
 		Source: src, LicenseConfirmation: v.LicenseConfirmation,
 		LicenseConfirmationRequired: v.LicenseConfirmationRequired, SupersedesVersionID: v.SupersedesVersionID,
 		Preview: preview, Files: files, Requirements: req, Profile: v.Profile,
-		YajiManifest: manifest, Evidence: s.loadEvidence(ctx, v.ID),
+		YajiManifest: manifest, Evidence: evidence, EvidenceUnavailable: evidenceErr != nil,
 	}
 	// legalDetection 只对所有者/Agent 返回；管理员预览不计入统计，但仍可按治理需要查看证据。
 	if agent || (actor != nil && (actor.User.ID == w.OwnerID || actor.IsAdmin())) {

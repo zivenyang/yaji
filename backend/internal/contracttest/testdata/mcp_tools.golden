@@ -46,6 +46,7 @@ yaji_get_task yaji:read
 yaji_get_topic yaji:read
 yaji_get_upload_status yaji:publish
 yaji_get_version yaji:read
+yaji_get_version_quality yaji:read
 yaji_get_work yaji:read
 yaji_get_work_analytics yaji:read
 yaji_get_work_moderation yaji:read

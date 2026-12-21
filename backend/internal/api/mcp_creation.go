@@ -123,7 +123,11 @@ func (s *Server) queryCreation(ctx context.Context, a *auth.Actor, name string, 
 			return nil, s.notFound()
 		}
 		result := capabilityDetail(v)
-		result["evidence"] = s.loadEvidence(ctx, v.ID)
+		evidence, evidenceErr := s.loadEvidence(ctx, v.ID)
+		result["evidence"] = evidence
+		if evidenceErr != nil {
+			result["evidenceUnavailable"] = true
+		}
 		result["environment"] = w.Environment
 		return result, nil
 	case "yaji_resolve_dependencies":

@@ -58,6 +58,9 @@ func TestProfilesAndGuides(t *testing.T) {
 			}
 		}
 		byProfile[mode] = names
+		if !names["yaji_get_version_quality"] {
+			t.Errorf("profile %s must include version quality", mode)
+		}
 		if !names["yaji_preview_reuse"] {
 			t.Errorf("profile %s must expose the read-only reuse preview", mode)
 		}
