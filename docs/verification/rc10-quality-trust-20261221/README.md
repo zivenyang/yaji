@@ -1,12 +1,15 @@
 # RC10 质量与信任验收
 
-2026-12-21 · 本地分支 `codex/rc10-quality-trust` · 基于 RC9 主分支 `e06d540` · [产品规则与字段](../../rc10-quality-trust.md)
+2026-12-21 · 封板标签 `v0.2.0-rc10.20261221` · [产品规则与升级说明](../../rc10-quality-trust.md)
+
+**源码封板范围**　RC10 基于 RC9 主分支 `e06d540`。功能和五项评审修复收录于 `3c32429`，涵盖固定版差异、作者验证展示和作品维护状态。本次未制作离线发行包，也未部署。
 
 ## 结果
 
 | 范围 | 检查结果 |
 | --- | --- |
 | `make verify` | Go 格式、vet、编译、单测、严格路由与契约、前端类型检查、242 项 Web 测试和构建通过。接入包 3 项通过，8 个打包文件与源文件一致，28 组契约样本通过工具、scope 与输入校验 |
+| `make p4-release-verify` | 开发栈与发行包 Compose 配置渲染、发行脚本语法和参数入口检查通过 |
 | 工具发现 | 工具契约 v16，官方 Skill 1.5.0，数据库 0039。`TestProfilesAndGuides` 的普通成员在四项授权下，`use / publish / maintain / full` 分别可见 13 / 37 / 69 / 86 个工具。新增只读 `yaji_get_version_quality` |
 | 一次性 PostgreSQL、RustFS | 最终复跑顶层通过 872 项，含子测试共 1,584 项通过，0 失败。[必跑清单](../../../scripts/p1-required-tests.txt) 56 项全部通过。3 项 Mock LDAP 按环境白名单跳过。临时资源清理成功 |
 | Chrome 桌面与模拟手机 | [脱敏结果](web.json)覆盖 1280×900 和 390×844。页面身份、标题、内容、横向溢出和错误遮罩检查通过。各视口发起 13 次质量查询，访客页面写入、页面异常和非预期控制台错误均为 0。撤回基准后的 404 和缺失许可文件的 409 单独核对 |
@@ -35,7 +38,7 @@
 从仓库根目录执行。浏览器测试依赖本机 Chrome 和可供 Node 解析的 `playwright-core`。本次使用已有依赖，未调整项目依赖。若依赖位于仓库外，可用 `NODE_PATH` 指向其 `node_modules`。省略 `RC10_SHOTS` 即不写截图。
 
 ```sh
-make verify
+make p4-gates
 YAJI_TEST_ISOLATION=1 bash scripts/test-integration.sh
 report=$(mktemp -d)
 GA_OUT="$report/out" GA_RUNTIME_ROOT="$report/run" RC10_SHOTS="$report" \

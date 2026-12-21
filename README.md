@@ -1,6 +1,6 @@
 # 雅集 yaji
 
-**RC10 质量与信任 · 已通过隔离验收**　打开作品页「版本与验证」，比较两个固定版的文件和声明，查看作者自测、具体问题的验证与维护状态。见[业务规则](docs/rc10-quality-trust.md)和[验收记录](docs/verification/rc10-quality-trust-20261221/README.md)。
+**质量与信任已封板 · `v0.2.0-rc10.20261221`**　打开作品页「版本与验证」，比较两个固定版的文件、许可和运行要求，分别查看作者自测、具体问题的验证与作品维护状态。见[业务规则与升级说明](docs/rc10-quality-trust.md)和[RC10 验收记录](docs/verification/rc10-quality-trust-20261221/README.md)。
 
 **创作复用已封板 · `v0.2.0-rc9.20261221`**　从「看成果」或「找方法」选定固定版，交给 Agent 创作。换会话后可用原指令核对来源、许可和预计署名，再决定是否上传成品。见[复用规则与升级说明](docs/rc9-creation-reuse.md)和[RC9 验收记录](docs/verification/rc9-creation-reuse-20261220/README.md)。
 
