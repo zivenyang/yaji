@@ -73,6 +73,7 @@ GET /api/works/{workId}/versions
 GET /api/works/{workId}/versions/{versionId}/action-preview
 GET /api/works/{workId}/versions/{versionId}/file
 GET /api/works/{workId}/versions/{versionId}/files
+GET /api/works/{workId}/versions/{versionId}/quality
 GET /api/works/{workId}/versions/{versionId}/recipe
 GET /api/works/{workId}/versions/{versionId}/reuse
 GET /api/works/{workId}/versions/{versionId}/reuse/preview

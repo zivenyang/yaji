@@ -2,34 +2,12 @@
 // bash scripts/ga-isolated-stack.sh run --role rc9web -- node scripts/agent-client-e2e/rc9-web.cjs
 const assert = require('node:assert/strict')
 const { randomUUID } = require('node:crypto')
-const { join } = require('node:path')
+const { contextFor, checkView } = require('./web-fixture.cjs')
 const { chromium } = require('playwright-core')
-const { GA_BASE_URL: origin, GA_INSTANCE_ID: instance, GA_DEV_PASSWORD: password, RC9_SHOTS: shots } = process.env
+const { GA_BASE_URL: origin, GA_INSTANCE_ID: instance, GA_DEV_PASSWORD: password } = process.env
 const button = (root, name) => root.getByRole('button', { name, exact: true })
 const payload = prompt => JSON.parse(prompt.slice(prompt.indexOf('\n{')))
 let step = 'isolation'
-
-async function contextFor(browser, viewport, user) {
-  const ctx = await browser.newContext({ viewport, baseURL: origin, locale: 'zh-CN', serviceWorkers: 'block' })
-  ctx.setDefaultTimeout(10000)
-  await ctx.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
-  const session = await (await ctx.request.get('/api/auth/session', { maxRedirects: 0 })).json()
-  assert.equal(session.instance.id, instance)
-  assert.equal(session.instance.publishReview, 'auto')
-  if (!user) return { ctx }
-  const login = await ctx.request.post('/api/auth/login', { data: { username: user, password }, maxRedirects: 0 })
-  assert.equal(login.status(), 200)
-  const { csrfToken } = await login.json()
-  const write = async (method, path, data, multipart) => {
-    const response = await ctx.request.fetch(path, {
-      method, data, multipart, maxRedirects: 0,
-      headers: { Origin: origin, 'X-CSRF-Token': csrfToken },
-    })
-    assert.ok(response.ok(), 'HTTP ' + response.status())
-    return response.json()
-  }
-  return { ctx, write }
-}
 
 async function create(write, title, creation, publish) {
   const { id, visibility } = await write('POST', '/api/works', { title, summary: '虚构的城市观察记录', kind: 'doc', tags: ['自然'] })
@@ -49,23 +27,6 @@ async function create(write, title, creation, publish) {
     assert.equal((await write('PATCH', path, { visibility: 'public' })).visibility, 'public')
   }
   return { title, id, path, target, versionId: version.id }
-}
-
-async function checkView(page, name) {
-  assert.equal(new URL(page.url()).origin, origin)
-  assert.match(await page.title(), /雅集|Yaji/i)
-  assert.equal(await page.locator('vite-error-overlay').count(), 0)
-  assert.ok(await page.evaluate(() => {
-    const dialog = document.querySelector('[role="dialog"]')
-    return document.documentElement.scrollWidth <= innerWidth && (!dialog || (
-      dialog.scrollWidth <= dialog.clientWidth + 1 && dialog.getBoundingClientRect().bottom <= innerHeight + 1
-    ))
-  }))
-  if (shots) await page.locator('img').evaluateAll(images => Promise.all(images.filter(image => {
-    const box = image.getBoundingClientRect()
-    return box.top < innerHeight && box.bottom > 0
-  }).map(image => image.decode().catch(() => {}))))
-  if (shots) await page.screenshot({ path: join(shots, page.viewportSize().width + '-' + name + '.png'), animations: 'disabled' })
 }
 
 async function exercise(browser, viewport) {
@@ -139,6 +100,10 @@ async function exercise(browser, viewport) {
   await page.waitForURL(url => url.searchParams.get('version') === method.versionId)
   await page.locator('[data-back-to-feed]').click()
   await page.waitForURL(url => url.searchParams.get('q') === '一段步行记录' && url.searchParams.get('creation') === 'method')
+  // Popstate updates the URL before the search box and filtered feed remount.
+  await methodTile.waitFor()
+  await page.locator('[data-creation-view="method"][aria-current="page"]').waitFor()
+  assert.equal(await search.inputValue(), '一段步行记录')
   await search.fill('')
   await search.press('Enter')
   await page.waitForURL(url => !url.searchParams.has('q') && url.searchParams.get('creation') === 'method')

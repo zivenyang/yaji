@@ -299,6 +299,9 @@ func (s *Server) handleGetWork(w http.ResponseWriter, r *http.Request) {
 			httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "构造版本视图失败"))
 			return
 		}
+		if vv.EvidenceUnavailable {
+			httpx.SetCache(w, string(policy.CachePrivateNoStore), policy.VaryIdentity)
+		}
 		detail.Version = &vv
 	}
 	// 浏览统计：仅 X-Yaji-Surface: web 且同源时计数；失败不阻断响应。

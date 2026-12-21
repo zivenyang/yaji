@@ -32,21 +32,21 @@ type evidenceRow struct {
 	DisplayName      string    `db:"display_name"`
 }
 
-// loadEvidence 读取版本验证证据并按时间升序返回。查询失败时返回空列表，
-// 不因证据读取失败而阻断版本详情。
-func (s *Server) loadEvidence(ctx context.Context, versionID string) []model.EvidenceView {
+// Keep the array shape for older clients. Callers must signal an unavailable
+// history separately from a successful read with zero checks.
+func (s *Server) loadEvidence(ctx context.Context, versionID string) ([]model.EvidenceView, error) {
 	rows, err := db.All[evidenceRow](ctx, s.Store, `select e.id,e.client,e.client_version,e.environment,e.task,
 			e.outcome,e.method,coalesce(e.verification_kind,'') as verification_kind,e.recorded_by,e.recorded_at,coalesce(u.display_name,'') as display_name
 		from version_evidence e left join users u on u.id=e.recorded_by
 		where e.version_id=$1 and e.issue_id is null order by e.recorded_at asc, e.id asc`, versionID)
 	if err != nil {
-		return []model.EvidenceView{}
+		return []model.EvidenceView{}, err
 	}
 	out := make([]model.EvidenceView, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, evidenceView(row))
 	}
-	return out
+	return out, nil
 }
 
 func evidenceView(row evidenceRow) model.EvidenceView {

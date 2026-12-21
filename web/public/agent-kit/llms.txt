@@ -14,6 +14,7 @@
 
 调用 `yaji_get_guide` 传入 topic，或用 resources/read 读取对应的 `yaji://guides/{topic}`。
 
+- use：yaji_get_version_quality 接收 workId、versionId 和可选的 fromVersionId，核对固定版差异、验证与维护状态。作者记录不保证兼容。
 - use：yaji_search_works 传 creation=result 看成果或 creation=method 找方法。先核对实例，仅把 reuse 交给 yaji_preview_reuse，复核 credits、许可与 canReuse。不要上传 brief。yaji_search_capabilities 查可用方法。已有作品从 yaji_get_creation_recipe 开始，按固定版读取 yaji_get_capability 和 yaji_resolve_dependencies。
 - publish：私有草稿、脱敏展示、署名、发布与公开。用 yaji_preview_action 先看发版与整件公开的不同影响。已公开作品发新版可能立即可见，待审批不交付公开链接。
 - maintain：用 yaji_list_work_topics、yaji_get_topic 阅读公开讨论。只有用户明确要求或授权时才用 yaji_create_topic / yaji_reply_to_topic 发言或用 yaji_submit_report 私密举报 topic/topic_reply。用 yaji_create_issue、yaji_manage_issue 单独跟进反馈。用 yaji_list_my_issues 查本人反馈，yaji_list_my_reports 查举报。

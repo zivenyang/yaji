@@ -1,4 +1,7 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { ErrorBlock, LoadingBlock } from '@/components/async-state'
+import { api, ApiError } from '@/lib/api'
+import { useApiQuery } from '@/lib/use-api'
 import { Terminal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -11,7 +14,7 @@ import { handoffActionLabel } from '@/lib/handoff'
 import { useI18n } from '@/lib/i18n-context'
 import { copyrightSummary, licenseSourceText, licenseSummary, workTypeLabel } from '@/lib/labels'
 import { mainDocumentPath } from '@/lib/version-file'
-import type { workActions } from '@/lib/work-actions'
+import { workActions } from '@/lib/work-actions'
 import { VersionEvidence } from './version-evidence'
 import { PackageDownloadButton, WorkFiles } from './work-files'
 
@@ -20,22 +23,52 @@ type Props = {
   version: VersionView
   versions: VersionSummary[]
   versionStatus: ReactNode
-  actions: ReturnType<typeof workActions>
+  loadVersions: () => void
   onVersionSelect: (id: string) => void
-  onAcquire: () => void
+  showHistory: boolean
+  onAcquire: (current: WorkCard) => void
 }
 
-export default function WorkInfo({
-  work,
-  version,
-  versions,
-  versionStatus,
-  actions,
-  onVersionSelect,
-  onAcquire,
-}: Props) {
+// Both entry points re-read the fixed pin without counting another page view.
+// A different client can record a check or change distribution while this page is open.
+export default function WorkInfo({ work: initialWork, version: initialVersion, versions, versionStatus,
+  onVersionSelect, showHistory, onAcquire, loadVersions }: Props) {
   const { user } = useAuth()
   const { t } = useI18n()
+  const [expanded, setExpanded] = useState(showHistory)
+  const workId = initialWork.id
+  const versionId = initialVersion.id
+  const query = useApiQuery(['version-history', user?.id, workId, versionId], async signal => {
+    const { work, version } = await api.getWork(workId, versionId, { signal, fresh: true })
+    if (work.id !== workId || work.state === 'taken_down' || version?.id !== versionId || version.workId !== workId ||
+      version.status !== 'published' || version.withdrawnAt) throw new ApiError(409, 'target_changed', t('quality.failed'))
+    return { work, version }
+  })
+  function refresh() {
+    loadVersions()
+    query.reload()
+  }
+  if (query.error || !query.data) return <DialogContent>
+    <DialogTitle>{t(showHistory ? 'evidence.title' : 'exhibit.technical')}</DialogTitle>
+    <DialogDescription>{initialWork.title} · {initialVersion.semver}</DialogDescription>
+    {query.error ? <ErrorBlock error={query.error} onRetry={refresh} /> : <LoadingBlock />}
+  </DialogContent>
+
+  const { work, version } = query.data
+  const actions = workActions(work, version, null, user?.id)
+  const stable = versions.find(item => item.id === work.defaultVersionId)
+  const history = (
+    <details id="work-versions" open={expanded} className="min-w-0 text-sm" onToggle={event => {
+      const open = event.currentTarget.open
+      if (open && !expanded) refresh()
+      setExpanded(open)
+    }}>
+      <summary className="cursor-pointer py-2 font-medium">{t('evidence.title')}</summary>
+      {expanded && (query.loading ? <LoadingBlock /> : (
+        <VersionEvidence work={work} version={version} versions={versions} onSelectVersion={onVersionSelect} onRetry={refresh} />
+      ))}
+    </details>
+  )
   const collection = work.kind === 'doc' && work.docSubtype === 'collection'
   // §6.4/§8：关闭公开安装量后仅 owner/admin 看到真实值；浏览量是公开聚合值。
   const installsVisible = canViewWorkInstalls(work, user)
@@ -53,14 +86,15 @@ export default function WorkInfo({
         </DialogDescription>
       </DialogHeader>
       {versionStatus}
+      {showHistory && history}
       <div className="flex flex-wrap items-center gap-3">
-        {actions.acquire && (
-          <Button variant="outline" size="sm" onClick={onAcquire}>
+        {!query.loading && actions.acquire && (
+          <Button variant="outline" size="sm" onClick={() => onAcquire(work)}>
             <Terminal />
             {handoffActionLabel(t, work)}
           </Button>
         )}
-        {actions.download && <PackageDownloadButton work={work} version={version} />}
+        {!query.loading && actions.download && <PackageDownloadButton work={work} version={version} />}
       </div>
       {statsText && (
         <p
@@ -70,21 +104,21 @@ export default function WorkInfo({
           {statsText}
         </p>
       )}
-      {hasPrereleaseAhead(work) && work.latestVersion && (
+      {stable && hasPrereleaseAhead(work) && work.latestVersion && (
         <Note title={t('common.prerelease')}>
           {t('detail.prereleaseNotice', {
             latest: work.latestVersion.semver,
-            stable: versions.find((item) => item.id === work.defaultVersionId)?.semver ?? version.semver,
+            stable: stable.semver,
           })}
         </Note>
       )}
-      {!collection && (
+      {!query.loading && !collection && (
         <section id="work-files" className="grid min-w-0 gap-3">
           <h2 className="font-semibold">{t('detail.files.title')}</h2>
           <WorkFiles work={work} version={version} />
         </section>
       )}
-      {collection && <CollectionCard work={work} version={version} />}
+      {!query.loading && collection && <CollectionCard work={work} version={version} />}
       <LicenseAndCopyright version={version} />
       <section id="work-requirements" tabIndex={-1} aria-labelledby="work-requirements-title" className="min-w-0">
         <Card className="gap-3">
@@ -135,10 +169,7 @@ export default function WorkInfo({
           </CardContent>
         </Card>
       </section>
-      <details id="work-versions" className="min-w-0 text-sm">
-        <summary className="cursor-pointer py-2 font-medium">{t('evidence.title')}</summary>
-        <VersionEvidence work={work} version={version} versions={versions} onSelectVersion={onVersionSelect} />
-      </details>
+      {!showHistory && history}
     </DialogContent>
   )
 }

@@ -63,6 +63,9 @@ export function WorkAbout({
   const { t, formatDate } = useI18n()
   const { headline, summary } = workIntroduction(work, version)
   const published = formatDate(version.publishedAt)
+  // Use the flags returned with this list. The work page may predate a release.
+  const defaultId = versions.find(item => item.isDefault)?.id ?? null
+  const latestId = versions.find(item => item.isLatest)?.id ?? null
   const type = workTypeLabel(t, work.kind, work.docSubtype)
   const tags = work.tags.filter((tag) => workTagKey(tag) !== workTagKey(type))
   return (
@@ -85,7 +88,7 @@ export function WorkAbout({
                 .filter((item) => item.status === 'published')
                 .map((item) => (
                   <SelectItem key={item.id} value={item.id}>
-                    {versionOptionLabel(t, item, work.defaultVersionId, work.latestVersion?.id ?? null)}
+                    {versionOptionLabel(t, item, defaultId, latestId)}
                   </SelectItem>
                 ))}
             </SelectGroup>

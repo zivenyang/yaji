@@ -1,4 +1,4 @@
-toolSchemaVersion=15
+toolSchemaVersion=16
 yaji_admin_decide_report scope=yaji:admin readonly=false desc=69f5c3db3c070559 schema=fc311c024d5c506e
 yaji_admin_moderate_issue scope=yaji:admin readonly=false desc=a4df28004a140543 schema=8249f88c1850aa88
 yaji_admin_restore_version scope=yaji:admin readonly=false desc=088dd1f21e4c30f8 schema=eec702a7877f8661
@@ -47,6 +47,7 @@ yaji_get_task scope=yaji:read readonly=true desc=6bdb4c1b05088055 schema=85bf3e3
 yaji_get_topic scope=yaji:read readonly=true desc=5d0fa68a2865add2 schema=b399d6e4343828b9
 yaji_get_upload_status scope=yaji:publish readonly=true desc=0a74a618dc3aa625 schema=6c5bf50221126989
 yaji_get_version scope=yaji:read readonly=true desc=9c4a5eee23120c25 schema=e99a43430086744b
+yaji_get_version_quality scope=yaji:read readonly=true desc=fc418694f857c5dd schema=1f10452bb306ba3a
 yaji_get_work scope=yaji:read readonly=true desc=374a4391d8d4f1bc schema=324070598f2fdee7
 yaji_get_work_analytics scope=yaji:read readonly=true desc=10f585491d0ff823 schema=5d7501c5994608d5
 yaji_get_work_moderation scope=yaji:read readonly=true desc=3940b7995faaf25a schema=0b951528b12e9f81

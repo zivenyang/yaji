@@ -357,6 +357,7 @@ export type VersionView = {
   capability: Capability | null
   yajiManifest: unknown
   evidence: Record<string, unknown>[]
+  evidenceUnavailable?: boolean
   showcase: Showcase | null
 }
 

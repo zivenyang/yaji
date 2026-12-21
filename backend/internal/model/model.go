@@ -700,9 +700,10 @@ type VersionView struct {
 	Requirements                any                `json:"requirements"`
 
 	creation.Profile
-	YajiManifest any            `json:"yajiManifest"`
-	Evidence     []EvidenceView `json:"evidence"`
-	OperationID  string         `json:"operationId,omitempty"`
+	YajiManifest        any            `json:"yajiManifest"`
+	Evidence            []EvidenceView `json:"evidence"`
+	EvidenceUnavailable bool           `json:"evidenceUnavailable,omitempty"`
+	OperationID         string         `json:"operationId,omitempty"`
 }
 
 type VersionSummary struct {

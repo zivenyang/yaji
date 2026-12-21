@@ -25,9 +25,15 @@ codex mcp login yaji --oauth-client-registration dcr --scopes 'yaji:read'
 
 两个示例从 `use` 和 `yaji:read` 开始，授权页只勾选本次所需范围。`publish` 增加交付和任务，`maintain` 再增加修复、反馈和运营。用途头只限制发现范围。需要查进度时可切换用途并保留读权限。写入前按实际意图增量授权，换实例、账号或配置后用 `yaji_whoami` 和 `tools/list` 重新核实。工具缺失时先查用途、权限和实例开关，不自动切到 `full`。
 
-本包对应雅集工具契约 v15，运行实例通过 `initialize` 或 `server/discover` 的 `_meta.yaji.toolSchemaVersion` 声明。MCP 协议版本单独协商，本地 Skill 版本见 `yaji/SKILL.md` 的 `metadata.version`。以实际发现的输入、注解和返回事实为准。缺少必要的预览、快照或证据时暂停对应写入，不影响浏览和本地使用。
+本包对应雅集工具契约 v16，运行实例通过 `initialize` 或 `server/discover` 的 `_meta.yaji.toolSchemaVersion` 声明。MCP 协议版本单独协商，本地 Skill 版本见 `yaji/SKILL.md` 的 `metadata.version`。以实际发现的输入、注解和返回事实为准。缺少必要的预览、快照或证据时暂停对应写入，不影响浏览和本地使用。
 
 [接入样本](contract-examples.json)提供固定版解析、依赖、动作预览、讨论跟进和提醒设置的 MCP 输入和输出节选。所有 ID、摘要、操作键和示例域名均为虚构，不能用于提交。读取 `structuredContent.object`，工具错误读取 `structuredContent.code`。`allowed=false` 或缺少快照时停下，`ifApplied` 描述生效后的条件结果。`pending_approval` 时等待他人审批，`target_changed` 时重新核对，`outcome_unknown` 时查原操作。收到 `rate_limited` 后退避，不换键重提。
+
+## 核对版本与验证
+
+用 `yaji_get_version_quality` 查询 `workId` 与目标 `versionId`。对比时加同作品的 `fromVersionId`，方向为基准 → 目标。没有基准时可用 `yaji_get_work(includeVersions=true)` 找到已发布的固定版。核对文件和声明差异、版本自测的种类与用例、公开问题各自的作者验证和维护状态。`maintenance.status` 表示公开反馈是否开放或作品是否已归档。未返回 `publicIssues` 时不能推断问题数为零。记录仅覆盖所述用例，不能承诺安全、兼容或持续维护。目标失效时停止，不代换版本。查看不授权安装、执行或升级。
+
+许可引用包内文件时，按两版完整清单的摘要核对。`details.reason=license_file_unavailable` 表示缺少引用文件，无法确认许可变化。版本详情或能力详情出现 `evidenceUnavailable=true` 时说明验证记录暂不可读，需要重试，不能据空数组判断没有验证。
 
 ## 从成果到新作
 

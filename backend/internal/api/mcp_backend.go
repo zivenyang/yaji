@@ -71,6 +71,9 @@ func (s *Server) Tools() []mcp.Tool {
 			"version":         strSchema("可选：semver 或版本 ID"),
 			"includeVersions": map[string]any{"type": "boolean", "description": "可选；true 时附带 versions 摘要与 nextSemver"},
 		})),
+		queryTool("yaji_get_version_quality", "只读查看已发布固定版的作者自测、近期发版和公开问题。可指定同作品的 fromVersionId 比较文件与声明。作者记录不保证安全或适用。", auth.ScopeRead, objSchema(map[string]any{
+			"workId": strSchema("作品 ID"), "versionId": strSchema("目标固定版 ID"), "fromVersionId": strSchema("可选的对比基准固定版 ID"),
+		}, "workId", "versionId")),
 		queryTool("yaji_get_version", "读取固定版本详情与文件清单。", auth.ScopeRead, objSchema(map[string]any{
 			"workId": strSchema("作品 ID（可选，省略时按 versionId 反查）"), "versionId": strSchema("版本 ID"),
 		}, "versionId")),
@@ -1283,6 +1286,15 @@ func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, a
 			}
 		}
 		return status, body, terr
+	case "yaji_get_version_quality":
+		if err := required("workId", "versionId"); err != nil {
+			return 0, nil, err
+		}
+		path := "/api/works/" + url.PathEscape(get("workId")) + "/versions/" + url.PathEscape(get("versionId")) + "/quality"
+		if has("fromVersionId") {
+			path += "?fromVersionId=" + url.QueryEscape(get("fromVersionId"))
+		}
+		return do("GET", path, nil, "")
 	case "yaji_get_version":
 		if err := required("versionId"); err != nil {
 			return 0, nil, err
@@ -1850,6 +1862,8 @@ func extractObjectID(body map[string]any) string {
 
 func toolObjectID(name string, body map[string]any) string {
 	switch name {
+	case "yaji_get_version_quality":
+		return mapString(body, "versionId")
 	case "yaji_preview_reuse":
 		reuse, _ := body["reuse"].(map[string]any)
 		return mapString(reuse, "versionId")
@@ -1940,6 +1954,8 @@ func toolNextSteps(name, status string) []string {
 		return []string{"ifApplied 是条件结果。只有 allowed=true 且委托覆盖该影响时才可提交 expectedSnapshot，预览不会自动执行或批准"}
 	case "yaji_start_task", "yaji_advance_task", "yaji_get_task":
 		return []string{"用 yaji_get_task 核对 revision、nextAction 和 preview。只查进度到此停止。wait_approval 需等待，verify 需当前问题和固定版的作者实测证据，changed/blocked 需停止复核。"}
+	case "yaji_get_version_quality":
+		return []string{"核对比较方向和验证种类。作者自测只覆盖所述用例，公开问题按编号单独核对。查看不授权下载、运行或升级。"}
 	case "yaji_search_capabilities":
 		return []string{"按任务选择 versionId，调用 yaji_get_capability 查看用法"}
 	case "yaji_preview_reuse":

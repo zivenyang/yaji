@@ -356,7 +356,7 @@ func TestAgentKitContractExamples(t *testing.T) {
 	}
 	for _, key := range []string{
 		"fixed", "dependencies", "privatePublish", "publicPublish", "shareForApproval", "pending", "resolve", "changed", "readOnly", "complete", "unknown", "limited",
-		"discoverResult", "discoverMethod", "previewReuse", "blockedReuse", "returnDraft", "checkCredits",
+		"versionQuality", "unavailableBaseline", "discoverResult", "discoverMethod", "previewReuse", "blockedReuse", "returnDraft", "checkCredits",
 		"topicIssueCreate", "topicIssueLink", "topicIssueUnlink", "topicFollowUp", "issueFix", "discussionNotifications", "notificationPreferences", "setNotificationPreferences",
 	} {
 		if _, ok := samples.Examples[key]; !ok {

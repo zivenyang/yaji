@@ -466,3 +466,67 @@ test('reuse preview always uses the current site and only the pin as query data'
     assert.ok(!init.body)
   } finally { mock.restore() }
 })
+
+test('quality checks use one read-only request tied to the exact work, target and base', async () => {
+  const empty = { count: 0, paths: [] }
+  const declaration = { license: { kind: 'unspecified' }, required: 0, optional: 0, requirements: [] }
+  const result = {
+    workId: 'wk_a', versionId: 'ver_b', semver: '1.2.0', formatCheck: 'passed', maintenance: { status: 'feedback_not_public' }, verification: [],
+    comparison: { fromVersionId: 'ver_a', fromSemver: '1.0.0', added: empty, modified: empty, removed: empty, changed: [], before: declaration, after: declaration },
+  }
+  let payload: unknown = result
+  const mock = installFetch(async () => jsonResponse(payload))
+  try {
+    const compare = () => api.getVersionQuality('wk_a', 'ver_b', 'ver_a')
+    assert.deepEqual(await compare(), result)
+    assert.equal(mock.calls[0].url, '/api/works/wk_a/versions/ver_b/quality?fromVersionId=ver_a')
+    assert.equal(mock.calls[0].init.cache, 'no-store')
+    for (const mismatch of [
+      { workId: 'wk_b' }, { versionId: 'ver_a' }, { comparison: undefined }, { verification: undefined },
+      { comparison: { ...result.comparison, fromVersionId: 'ver_other' } },
+      { comparison: { ...result.comparison, modified: { paths: [], count: 1 } } },
+      { maintenance: {} }, { maintenance: { status: 'feedback_open' } },
+      { verification: [{ outcome: 'passed', passed: 0, failed: 1 }] },
+      { comparison: { ...result.comparison, after: {} } },
+      { formatCheck: undefined }, { semver: undefined },
+      ...[
+        { versionId: 'ver_other', outcome: 'passed', verificationKind: 'file_check', recordedAt: '2026-12-21T00:00:00Z' },
+        { versionId: 'ver_b', outcome: 'passed' },
+      ].map(authorVerification => ({ maintenance: { status: 'feedback_open', publicIssues: {
+        openCount: 0, fixedCount: 1, fixes: [{ number: 1, title: '公开问题', authorVerification }],
+      } } })),
+    ]) {
+      payload = { ...result, ...mismatch }
+      await assert.rejects(compare, (err: unknown) => err instanceof ApiError && err.code === 'target_changed')
+    }
+    payload = { ...result, comparison: undefined }
+    assert.equal((await api.getVersionQuality('wk_a', 'ver_b')).comparison, undefined)
+    assert.equal(mock.calls.at(-1)?.url, '/api/works/wk_a/versions/ver_b/quality')
+    assert.ok(mock.calls.every(call => (call.init.method ?? 'GET') === 'GET' && !call.init.body))
+  } finally { mock.restore() }
+})
+
+
+test('inspection re-reads both the pinned work and version list without adding a view', async () => {
+  const version = { id: 'ver_1', workId: card.id, status: 'published', semver: '1.0.0' }
+  let fields: Record<string, unknown> = { evidence: [], evidenceUnavailable: true }
+  const mock = installFetch(async ({ url }) => url.endsWith('/versions')
+    ? jsonResponse({ items: [version] })
+    : jsonResponse({ work: card, version: { ...version, ...fields } }))
+  const inspect = async () => (await api.getWork(card.id, version.id, { fresh: true })).version
+  try {
+    assert.equal((await inspect())?.evidenceUnavailable, true)
+    fields = {}
+    assert.equal((await inspect())?.evidenceUnavailable, true)
+    fields = { evidence: [null] }
+    assert.equal((await inspect())?.evidenceUnavailable, true)
+    fields = { evidence: [] }
+    assert.equal((await inspect())?.evidenceUnavailable, false)
+    await api.listWorkVersions(card.id)
+    assert.equal(mock.calls.at(-1)?.url, '/api/works/wk_1/versions')
+    for (const { init } of mock.calls) {
+      assert.equal(init.cache, 'no-store')
+      assert.equal(new Headers(init.headers).get('X-Yaji-Surface'), null)
+    }
+  } finally { mock.restore() }
+})

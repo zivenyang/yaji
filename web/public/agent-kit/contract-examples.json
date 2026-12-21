@@ -1,5 +1,5 @@
 {
-  "toolSchemaVersion": 15,
+  "toolSchemaVersion": 16,
   "examples": {
     "fixed": {
       "scope": "yaji:read",
@@ -884,6 +884,110 @@
             }
           ]
         }
+      }
+    },
+    "versionQuality": {
+      "name": "yaji_get_version_quality",
+      "scope": "yaji:read",
+      "arguments": {
+        "workId": "wk_weekly",
+        "versionId": "ver_120",
+        "fromVersionId": "ver_100"
+      },
+      "isError": false,
+      "structuredContent": {
+        "object": {
+          "workId": "wk_weekly",
+          "versionId": "ver_120",
+          "semver": "1.2.0",
+          "formatCheck": "passed",
+          "verification": [
+            {
+              "verificationKind": "file_check",
+              "passed": 1,
+              "failed": 0,
+              "outcome": "passed",
+              "harness": "local",
+              "task": "检查模板字段",
+              "recordedAt": "2026-12-20T08:00:00Z"
+            }
+          ],
+          "maintenance": {
+            "latestRelease": {
+              "versionId": "ver_120",
+              "semver": "1.2.0",
+              "prerelease": false,
+              "publishedAt": "2026-12-19T08:00:00Z"
+            },
+            "publicIssues": {
+              "openCount": 1,
+              "fixedCount": 1,
+              "fixes": [
+                {
+                  "number": 7,
+                  "title": "负责人字段缺失"
+                }
+              ]
+            },
+            "status": "feedback_open"
+          },
+          "comparison": {
+            "fromVersionId": "ver_100",
+            "fromSemver": "1.0.0",
+            "added": {
+              "count": 0,
+              "paths": []
+            },
+            "modified": {
+              "count": 1,
+              "paths": [
+                "prompt.md"
+              ]
+            },
+            "removed": {
+              "count": 0,
+              "paths": []
+            },
+            "changed": [
+              "requirements"
+            ],
+            "before": {
+              "license": {
+                "kind": "spdx",
+                "id": "MIT"
+              },
+              "required": 0,
+              "optional": 0,
+              "requirements": []
+            },
+            "after": {
+              "license": {
+                "kind": "spdx",
+                "id": "MIT"
+              },
+              "required": 0,
+              "optional": 0,
+              "requirements": [
+                "Markdown"
+              ]
+            }
+          }
+        },
+        "objectId": "ver_120"
+      }
+    },
+    "unavailableBaseline": {
+      "name": "yaji_get_version_quality",
+      "scope": "yaji:read",
+      "arguments": {
+        "workId": "wk_weekly",
+        "versionId": "ver_120",
+        "fromVersionId": "ver_withdrawn"
+      },
+      "isError": true,
+      "structuredContent": {
+        "code": "version_not_found",
+        "message": "版本不存在"
       }
     }
   }

@@ -42,10 +42,11 @@ import { experienceSearch } from '@/lib/experience'
 import { WorkFiles } from './work-files'
 import { ReportDialog } from './report-dialog'
 
+const QualityDialog = lazy(() => import('./version-quality'))
 const WorkInfo = lazy(() => import('./work-info'))
 const workRoute = getRouteApi('/works/$workId')
 
-type Overlay = 'install' | 'share' | 'report' | 'info' | 'preflight'
+type Overlay = 'install' | 'share' | 'report' | 'info' | 'history' | 'quality' | 'preflight'
 
 export function WorkRoute() {
   const { workId } = workRoute.useParams()
@@ -66,10 +67,10 @@ function WorkPage({ workId, requested, onVersion }: { workId: string; requested?
   })
   const view = query.data
   const selected = view ? selectFixedVersion(view, requested) : null
-  const [inspect, setInspect] = useState(false)
+  const [versionRequest, setVersionRequest] = useState(0)
   // A visit only needs the pinned work. Unavailable versions need the list to recover.
-  const needVersions = inspect || (!!view && (view.work.state === 'taken_down' || selected?.version?.status !== 'published'))
-  const versionsQuery = useApiQuery(['work-versions', workId, user?.id, needVersions], async (signal) =>
+  const needVersions = versionRequest > 0 || (!!view && (view.work.state === 'taken_down' || selected?.version?.status !== 'published'))
+  const versionsQuery = useApiQuery(['work-versions', workId, user?.id, needVersions, versionRequest], async (signal) =>
     needVersions ? (await api.listWorkVersions(workId, signal)).items : [],
   )
 
@@ -100,7 +101,7 @@ function WorkPage({ workId, requested, onVersion }: { workId: string; requested?
   if (!view || !selected) return <div className="grid gap-4"><LoadingBlock /></div>
 
   const work = view.work
-  const versions = versionsQuery.data ?? []
+  const versions = versionsQuery.loading || versionsQuery.error ? [] : versionsQuery.data ?? []
   if (!selected.version) {
     return <div className="grid min-w-0 gap-5">
       <WorkHeader work={work} versions={versions} defaultVersionId={work.defaultVersionId} latestVersionId={work.latestVersion?.id ?? null} selectedVersionId={null} onVersion={onVersion} />
@@ -135,11 +136,8 @@ function WorkPage({ workId, requested, onVersion }: { workId: string; requested?
       <PublishedWork
         work={work}
         version={version}
-        versions={mergedVersions}
-        loadVersions={() => {
-          if (versionsQuery.error) versionsQuery.reload()
-          setInspect(true)
-        }}
+        versions={needVersions && !versionsQuery.loading && !versionsQuery.error ? versions : [currentSummary]}
+        loadVersions={() => setVersionRequest(request => request + 1)}
         versionStatus={
           versionsQuery.error ? (
             <ErrorBlock error={versionsQuery.error} onRetry={versionsQuery.reload} />
@@ -553,6 +551,14 @@ function PublishedWork({
             versionStatus={versionStatus}
             onVersionSelect={onVersionSelect}
           />
+          <button type="button" className="info-link" aria-haspopup="dialog" onClick={() => {
+            loadVersions()
+            setOverlay('quality')
+          }}>
+            <span className="font-semibold text-foreground">{t('quality.title')}</span>
+            <span className="ml-auto text-xs">{t('quality.compare')}</span>
+            <ChevronRight className="!ml-0" aria-hidden="true" />
+          </button>
           {actions.reuse && <ReuseAction target={actions.reuse} />}
           {recipe.error && (
             <button className="text-left text-xs text-muted-foreground hover:underline" onClick={recipe.reload}>
@@ -579,7 +585,7 @@ function PublishedWork({
         </aside>
       </div>
       {publicWork && <RelatedWorks key={version.id} versionId={version.id} recipe={recipe.data} />}
-      {overlay === 'info' && (
+      {(overlay === 'info' || overlay === 'history' || overlay === 'quality') && (
         <Dialog
           open
           onOpenChange={(open) => {
@@ -589,20 +595,30 @@ function PublishedWork({
           <Suspense
             fallback={
               <DialogContent>
-                <DialogTitle>{t('exhibit.technical')}</DialogTitle>
+                <DialogTitle>{t(overlay === 'quality' ? 'quality.title' : 'exhibit.technical')}</DialogTitle>
                 <DialogDescription>{t('common.loading')}</DialogDescription>
               </DialogContent>
             }
           >
-            <WorkInfo
-              work={work}
-              version={version}
-              versions={versions}
-              versionStatus={versionStatus}
-              actions={actions}
-              onVersionSelect={onVersionSelect}
-              onAcquire={() => setOverlay(version.prerelease ? 'preflight' : 'install')}
-            />
+            {overlay === 'quality' ? (
+              <QualityDialog key={user?.id ?? 'guest'} work={work} version={version} versions={versions}
+                versionStatus={versionStatus} onVersionSelect={onVersionSelect} loadVersions={loadVersions}
+                onDetails={() => { loadVersions(); setOverlay('history') }} />
+            ) : (
+              <WorkInfo
+                showHistory={overlay === 'history'}
+                work={work}
+                version={version}
+                versions={versions}
+                versionStatus={versionStatus}
+                loadVersions={loadVersions}
+                onVersionSelect={onVersionSelect}
+                onAcquire={current => {
+                  onWorkUpdate(current)
+                  setOverlay(version.prerelease ? 'preflight' : 'install')
+                }}
+              />
+            )}
           </Suspense>
         </Dialog>
       )}
@@ -618,7 +634,7 @@ function PublishedWork({
             <DialogDescription>{t('detail.preflight.detail')}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setOverlay('info')}>
+            <Button variant="outline" onClick={() => { loadVersions(); setOverlay('info') }}>
               {t('common.cancel')}
             </Button>
             <Button onClick={() => setOverlay('install')}>{t('detail.preflight.confirm')}</Button>
