@@ -131,7 +131,7 @@ func setupIntegration(dbURL, s3Endpoint string) (*testEnv, error) {
 
 func (e *testEnv) reset(t *testing.T) {
 	t.Helper()
-	_, err := e.store.Pool.Exec(context.Background(), `truncate table oidc_transactions,oauth_decisions,identity_events,revoked_platform_sessions,platform_subjects, sessions, oauth_codes, oauth_tokens, oauth_clients,
+	_, err := e.store.Pool.Exec(context.Background(), `truncate table delegation_tokens,delegation_proofs,oidc_transactions,oauth_decisions,identity_events,revoked_platform_sessions,platform_subjects, sessions, oauth_codes, oauth_tokens, oauth_clients,
 		notifications, issue_events, issue_label_links, issue_assignees, issue_comments, issue_labels, issues,
 		reports, likes, bookmarks, user_follows, approvals, audit, operations, idempotency_keys, uploads,
 		download_tickets, preview_tickets, jobs, version_evidence, analytics_job_state, work_stats_daily, work_version_stats_daily, work_stats_daily_referrers, work_stats_baseline, analytics_events, analytics_seen, work_versions, works, users restart identity cascade`)

@@ -16,7 +16,7 @@
 
 **0034 · 话题固定版本作品卡（同一实现分支，实现时沿用 MCP v11）** 话题与回复可各附一个当前公开固定版本卡，所有读取与幂等重放按当前作品/版本暴露状态重新核验；原作者对真实 credit 引用的作品主动推荐到展览时复用现有 `creator_featured` 提醒。附卡不产生 credit、创作回响或通知。接口与验收细节见[作品话题计划](work-topics-plan.md)及[API 契约 §6.2](api-contract.md)。
 
-当前实现分支的迁移 head 为 `0040_platform.sql`（[M2 身份与运维](m2-identity.md)）。下方 P4 GA 冻结基线的 `23` 版迁移链与后续历史条目保持为当时的冻结快照。
+当前迁移 head 为 `0041_delegation.sql`。[M3 只读委托](m3-delegation.md)增加 `YAJI_DELEGATION_ENABLED`、`YAJI_GATEWAY_JWKS_FILE` 和独立的令牌、证明去重表。公开入口沿用 `/oauth/token` 与 `/mcp`，内部 mTLS 新增 `POST /internal/v2/delegation-capabilities`。下方 P4 GA 冻结基线的 `23` 版迁移链与后续历史条目保持为当时的冻结快照。
 
 **RC2 · 0032 / 工具契约 v11**　`0032_retire_thanks.sql` 删除旧的版本致谢及两项关联里程碑，不转成作品点赞。HTTP 移除版本致谢路由，`yaji_set_representative_work` 替换 `yaji_set_gallery_action`，`maintain` 可发现 `yaji_fork_version`。创作回响只计公开创作引用。当前契约以 [HTTP 与 MCP 说明](api-contract.md)及 `backend/internal/contracttest/testdata` 为准。
 

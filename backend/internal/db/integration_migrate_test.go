@@ -83,7 +83,7 @@ func TestReadOnlySnapshotKeepsOneViewAcrossConcurrentCommit(t *testing.T) {
 	}
 }
 
-const expectedHead = 40
+const expectedHead = 41
 
 func checkUpgradePlan(t *testing.T, plan *db.MigrationPlan, from int64) {
 	t.Helper()
@@ -697,5 +697,35 @@ func TestMigrateFrom0038PreservesDiscussionEvents(t *testing.T) {
 	}
 	if rows := read("reader"); len(rows) != 1 || rows[0].ID != "relinked" || rows[0].Payload["topicId"] != "t" {
 		t.Fatal(rows)
+	}
+}
+
+func TestMigrateFrom0040PreservesIndependentGrants(t *testing.T) {
+	ctx := t.Context()
+	store := newMigrateTestStore(t, "db_migrate_0040_it")
+	applyMigrationsUpTo(t, ctx, store, 40)
+	if _, err := store.Exec(ctx, `
+      insert into users(id,username,display_name,issuer,subject,role,created_at,updated_at)
+        values ('m','author','合成作者','https://test.invalid',gen_random_uuid(),'member',now(),now());
+      insert into sessions(id,user_id,token_hash,csrf_token,created_at,expires_at,platform_sid,subject_version,policy_version)
+        values ('web','m','web-test','test',now(),now()+interval '1 hour','test',7,3);
+      insert into oauth_clients values ('independent','external','{}','{authorization_code,refresh_token}','{code}','none','yaji:read',now());
+      insert into oauth_tokens(id,token_hash,kind,client_id,user_id,scope,family_id,created_at,expires_at,subject_version,policy_version)
+        select kind,kind,kind,'independent','m','yaji:read','test',now(),now()+interval '1 hour',7,3 from unnest(array['access','refresh']) kind;
+    `); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := db.PlanMigrations(ctx, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkUpgradePlan(t, plan, 40)
+	if err = db.Migrate(ctx, store); err != nil {
+		t.Fatal(err)
+	}
+	if !scalarBool(t, ctx, store, `select (select count(*) from sessions where revoked_at is null)=1
+        and (select count(*) from oauth_tokens where revoked_at is null and platform_sid is null and subject_version=7 and policy_version=3)=2
+        and not exists(select from delegation_tokens) and not exists(select from delegation_proofs)`) {
+		t.Fatal("0041 affected independent grants")
 	}
 }

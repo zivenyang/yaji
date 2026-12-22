@@ -1016,6 +1016,15 @@ func (c *Config) ConfigurePlatform() error {
 	if err != nil {
 		return err
 	}
+	switch get("YAJI_DELEGATION_ENABLED") {
+	case "true":
+		if err := client.EnableDelegation(get("YAJI_GATEWAY_JWKS_FILE")); err != nil {
+			return err
+		}
+	case "", "false":
+	default:
+		return fmt.Errorf("YAJI_DELEGATION_ENABLED 只能为 true 或 false")
+	}
 	c.Platform = client
 	return nil
 }

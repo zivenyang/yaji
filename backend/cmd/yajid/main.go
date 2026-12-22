@@ -56,6 +56,11 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 	if err := db.Migrate(ctx, store); err != nil {
 		return err
 	}
+	if !cfg.Platform.DelegationEnabled() {
+		if _, err := store.Exec(ctx, `update delegation_tokens set revoked_at=now() where revoked_at is null`); err != nil {
+			return err
+		}
+	}
 	blob, err := storage.NewS3(ctx, cfg.S3Endpoint, cfg.S3AccessKey, cfg.S3SecretKey, cfg.S3Bucket, cfg.S3Region)
 	if err != nil {
 		return err
@@ -118,7 +123,7 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 		IdleTimeout:       60 * time.Second,
 	}
 	errCh := make(chan error, 3)
-	internal := &http.Server{Addr: os.Getenv("YAJI_INTERNAL_ADDR"), Handler: http.HandlerFunc(application.API.Auth.Events), TLSConfig: cfg.Platform.ServerTLS, ReadTimeout: 3 * time.Second, WriteTimeout: 3 * time.Second, IdleTimeout: 30 * time.Second}
+	internal := &http.Server{Addr: os.Getenv("YAJI_INTERNAL_ADDR"), Handler: http.HandlerFunc(application.API.Auth.Internal), TLSConfig: cfg.Platform.ServerTLS, ReadTimeout: 3 * time.Second, WriteTimeout: 3 * time.Second, IdleTimeout: 30 * time.Second}
 	go application.API.Auth.Reconcile(ctx)
 	go func() {
 		if err := internal.ListenAndServeTLS("", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {

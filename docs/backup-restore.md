@@ -1,5 +1,7 @@
 # 雅集 · 备份与恢复
 
+> M3 请按[只读委托恢复步骤](m3-delegation.md#关闭与回退)处理 0041 快照，使用 `--schema head41` 并保留防重放记录。
+
 > M2 请优先按[平台身份与恢复](m2-identity.md)执行。使用 0040 快照和全新项目。旧版演练记录保留作历史参考。恢复后先核对撤销和治理记录，再用新签发的雅集测试会话验收。
 
 **状态：** P4 GA + 远程 MCP 候选 AR-6 收口（2026-12-03）。备份允许**短暂停写**以取得 PostgreSQL
@@ -22,8 +24,8 @@
 
 ```sh
 # app 镜像解析顺序：--app-image > env YAJI_RELEASE_VERSION > 运行中容器镜像 > YAJI_APP_IMAGE > yaji-app:local
-bash scripts/backup.sh --env yaji.env --out /srv/yaji-backup/2026-12-02 --project yaji
-# 或 make backup ENV=yaji.env OUT=/srv/yaji-backup/2026-12-02
+bash scripts/backup.sh --env yaji.env --out /srv/yaji-backup/2026-12-22 --project yaji
+# 或 make backup ENV=yaji.env OUT=/srv/yaji-backup/2026-12-22
 ```
 
 流程：
@@ -48,7 +50,7 @@ bash scripts/backup.sh --env yaji.env --out /srv/yaji-backup/2026-12-02 --projec
 ### 3.1 阶段 1：恢复到全新实例并做只读快照核对
 
 ```sh
-bash scripts/restore.sh --env yaji-restore.env --backup /srv/yaji-backup/2026-12-02 \
+bash scripts/restore.sh --env yaji-restore.env --backup /srv/yaji-backup/2026-12-22 \
   --project yaji-restore-<ts> --compose /srv/releases/<matching-release>/docker-compose.yml
 # 选项：--preflight-only（只做隔离预检，零写入）、--keep-on-failure（保留失败现场）、
 #       --app-image、--overlay、--verify-object-limit
@@ -62,6 +64,7 @@ bash scripts/restore.sh --env yaji-restore.env --backup /srv/yaji-backup/2026-12
 3. 渲染 compose 并只接受：`postgres`/`rustfs` 各恰好一个 **volume** 挂载、target 分别为
    `/var/lib/postgresql/data` 与 `/data`、卷为**本项目新建 local 命名卷**、无 external、
    无 bind、无 driver/driver_opts、无 name 覆盖、postgres `PGDATA`/`POSTGRES_DB` 为预期值；
+   校验渲染后的 app 通过本项目专属网络连接 `postgres:5432/yaji`，禁止通过 DSN 查询参数、其他服务文件或主机映射改写连接目标。恢复时保持 `YAJI_DELEGATION_ENABLED=false`。如有冲突，检查 shell 环境、恢复配置和 overlay 的最终取值。
    任一不满足立即退出，不创建任何容器/卷（`--preflight-only` 可离线跑完整预检）；
 4. 启动空 postgres 后**对实际 docker 对象**复核：`docker volume inspect` 的
    Driver=local / Options={} / 本项目 label / Mountpoint 在 DockerRootDir 下；
@@ -128,8 +131,8 @@ bash scripts/verify-restore.sh --env yaji-restore.env --backup <dir> --project <
 
 ```sh
 bash deploy/release/restore-cutover.sh --env yaji-restore.env --project <new-project> \
-  --backup /srv/yaji-backup/2026-12-02 --schema head40 \
-  --changes /srv/yaji-cutover/changes.json [--expect-head 40] \
+  --backup /srv/yaji-backup/2026-12-22 --schema head41 \
+  --changes /srv/yaji-cutover/changes.json [--expect-head 41] \
   [--expected-instance <id>] [--base-url http://127.0.0.1:PORT] \
   [--execute] [--json-report /run/ar6/cutover-report.json]
 ```
@@ -137,20 +140,19 @@ bash deploy/release/restore-cutover.sh --env yaji-restore.env --project <new-pro
 - **默认 dry-run，零写库**：只做只读校验并打印将执行 SQL 节选；`--execute` 才在单个
   PostgreSQL 事务内执行撤销+治理重放，任一目标未命中/终态不满足整体回滚；
 - **写前绑定备份证据**：`postgres.dump`/`rustfs-data.tar.gz` 的实际 SHA-256 必须等于 metadata；
-  备份 M2 `migrationHead` 必须是 40；与 `--schema`/`--expect-head` 不一致即拒绝；
+  M3 备份的 `migrationHead` 为 41，须与 `--schema`、`--expect-head` 及实际目标一致。历史 M2 快照使用匹配的旧版和 `head40`。
 - **写前绑定目标**：compose project label、实际数据卷 driver/options/project label、容器实际挂载、
   `/healthz` 实例 ID、实际 PG head；错项目/错实例/错卷/错 head 在任何写入前拒绝；
 - **schema 门禁**：head16 只撤销 head16 存在的表/view，且不得要求 `upload_grants`/
   `notification_outbox` 等 0017 新表；head17/18/19 校验各自迁移标记（0017 表/列，
   0018 `upload_orphan_objects.claimed_at/claim_token`，0019 `notification_outbox.suppressed_at`
-  与 status=suppressed 约束），撤销/治理 SQL 只使用该 schema 已存在列；未知更高 head
-  （>19）一律阻断；
+  与 status=suppressed 约束）。head40 起核对身份表，head41 另核对 `delegation_tokens` 与 `delegation_proofs`。未登记版本和高于 41 的版本均拒绝。
 - **变更单/对账必填**：缺 `--changes`、`reconciliation.missingRecords=true`、空变更集又未
   `verifiedZeroChanges=true` + `evidenceRefs` 一律拒绝；缺记录不等于零变更；
 - **结果不明不补做**：`reconciliation.unresolvedOperations` 只登记、不执行；报告
   `unresolvedNotReplayed`；
 - 撤销范围：sessions / oauth_tokens / oauth_codes / download_tickets / preview_tickets /
-  未完成 uploads；head17/18/19 另含 upload_grants。保留行/历史，不手改 `schema_migrations`；
+  未完成 uploads。head17 起另撤销 upload_grants，head40 起清除在途 OIDC 事务，head41 另撤销内置令牌。保留证明去重记录和撤销历史，不手改 `schema_migrations`。
 - 重放 kind：`work_takedown`、`work_private`、`work_download_disabled`、`version_takedown`、
   `version_withdraw`、`user_disable`、`admin_demote`、`approval_cancel`；每项必须命中恰好 1 行，
   且重放后仍须有 ≥1 个 `role=admin,status=active` 账号。
@@ -159,10 +161,10 @@ bash deploy/release/restore-cutover.sh --env yaji-restore.env --project <new-pro
 
 ```json
 {
-  "cutoverId": "2026-12-03T...Z",
-  "backup": {"postgresDumpSha256": "…", "rustfsDataSha256": "…", "migrationHead": 17, "createdAt": "…"},
+  "cutoverId": "2026-12-22T...Z",
+  "backup": {"postgresDumpSha256": "…", "rustfsDataSha256": "…", "migrationHead": 41, "createdAt": "…"},
   "reconciliation": {
-    "scope": "works/versions/users/approvals/sessions/oauth/tickets/uploads",
+    "scope": "works/versions/users/approvals/sessions/oauth/delegation_tokens/delegation_proofs/tickets/uploads",
     "recordsSource": "独立审计+变更单",
     "missingRecords": false,
     "verifiedZeroChanges": false,
@@ -252,6 +254,8 @@ dist/manifest 的 draft/历史版本，`publicImpact` 按“公开且已发布�
 **不得靠删除对象或伪造计数变绿**。历史公开版本缺口须单独评估公开可访问性并记录接受人。
 
 ### 3.8 恢复隔离负控
+
+M3 可在仓库根执行 `python3 -B scripts/test-restore-preflight.py`。需要本机 Docker Compose 和已加载的 `yaji-app:local` 镜像，其他本地镜像可用 `YAJI_TEST_APP_IMAGE` 指定。脚本用合成配置对开发及发行模板分别执行 `--preflight-only`，覆盖正常连接、TLS、错库、错误端口、连接参数覆盖、主机映射和委托误开。全程不启动容器或写入数据库。
 
 | 场景 | 期望 | 实测 |
 |---|---|---|

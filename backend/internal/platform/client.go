@@ -1,4 +1,4 @@
-// Package platform implements the oiam v1 RP and internal transport.
+// Package platform implements the oiam RP and internal transport.
 package platform
 
 import (
@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -43,6 +44,7 @@ type Client struct {
 	ServerTLS                        *tls.Config
 	mu                               sync.Mutex
 	provider                         *oidc.Provider
+	gateway                          publicKeys
 }
 
 func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
@@ -57,8 +59,12 @@ func roots(file string) (*x509.CertPool, error) {
 	}
 	return p, nil
 }
+func serviceIdentity(leaf *x509.Certificate, name string) bool {
+	return leaf != nil && len(leaf.URIs) == 1 && leaf.URIs[0].String() == "spiffe://oiam.local/"+name &&
+		slices.Contains(leaf.ExtKeyUsage, x509.ExtKeyUsageClientAuth) && slices.Contains(leaf.ExtKeyUsage, x509.ExtKeyUsageServerAuth)
+}
 func peer(c tls.ConnectionState) error {
-	if len(c.VerifiedChains) == 0 || len(c.PeerCertificates[0].URIs) != 1 || c.PeerCertificates[0].URIs[0].String() != "spiffe://oiam.local/oiam" {
+	if len(c.VerifiedChains) == 0 || len(c.PeerCertificates) == 0 || !serviceIdentity(c.PeerCertificates[0], "oiam") {
 		return Denied
 	}
 	return nil
@@ -80,7 +86,7 @@ func New(origin, issuer, internal, secretFile, publicCA, ca, cert, key string) (
 	if e != nil {
 		return nil, e
 	}
-	if pair.Leaf == nil || len(pair.Leaf.URIs) != 1 || pair.Leaf.URIs[0].String() != "spiffe://oiam.local/yaji" {
+	if !serviceIdentity(pair.Leaf, "yaji") {
 		return nil, errors.New("雅集内部证书身份不匹配")
 	}
 	pool, e := roots(ca)
@@ -188,6 +194,23 @@ func (c *Client) Exchange(ctx context.Context, code, nonce, verifier string) (Bi
 // Decode a single bounded JSON object, preserving exact field names. Ignore
 // extensions only after detecting duplicate keys, including in nested objects.
 func Object(r io.Reader, dst any) (map[string]json.RawMessage, []byte, error) {
+	fields, raw, e := readObject(r)
+	if e != nil {
+		return nil, nil, e
+	}
+	for k := range fields {
+		if strings.ToLower(k) != k {
+			delete(fields, k)
+		}
+	}
+	clean, _ := json.Marshal(fields)
+	if json.Unmarshal(clean, dst) != nil {
+		return nil, nil, Denied
+	}
+	return fields, raw, nil
+}
+
+func readObject(r io.Reader) (map[string]json.RawMessage, []byte, error) {
 	raw, e := io.ReadAll(io.LimitReader(r, 16385))
 	if e != nil || len(raw) > 16384 || !utf8.Valid(raw) {
 		return nil, nil, Denied
@@ -199,15 +222,6 @@ func Object(r io.Reader, dst any) (map[string]json.RawMessage, []byte, error) {
 	}
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(raw, &fields) != nil || fields == nil {
-		return nil, nil, Denied
-	}
-	for k := range fields {
-		if strings.ToLower(k) != k {
-			delete(fields, k)
-		}
-	}
-	clean, _ := json.Marshal(fields)
-	if json.Unmarshal(clean, dst) != nil {
 		return nil, nil, Denied
 	}
 	return fields, raw, nil

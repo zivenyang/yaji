@@ -57,6 +57,7 @@ var DefaultScopes = []string{ScopeRead, ScopeSocial, ScopeFeedback, ScopePublish
 
 // Actor 是已完成认证的调用者。
 type Actor struct {
+	delegationID  string           // Set only after checking the separate MCP credential store.
 	Binding       platform.Binding `json:"-"`
 	User          model.User
 	AuthType      string
@@ -210,7 +211,7 @@ func (s *Service) lookupBearer(ctx context.Context, token string) (*Actor, error
 		}
 		return nil, err
 	}
-	if revokedAt != nil || time.Now().UTC().After(expiresAt) {
+	if clientID == platform.GatewayID || revokedAt != nil || time.Now().UTC().After(expiresAt) {
 		return nil, db.ErrNotFound
 	}
 	if u.Status != "active" {
@@ -467,6 +468,9 @@ func (s *Service) RevokeOtherSessions(ctx context.Context, userID, keepSessionID
 // RevokeAllUserCredentials 撤销账号全部会话与 OAuth 令牌（禁用账号时调用）。
 func (s *Service) RevokeAllUserCredentials(ctx context.Context, userID string) error {
 	return s.Store.WithTx(ctx, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `update delegation_tokens set revoked_at=now() where user_id=$1 and revoked_at is null`, userID); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `update sessions set revoked_at = now() where user_id = $1 and revoked_at is null`, userID); err != nil {
 			return err
 		}

@@ -216,34 +216,44 @@ func (s *Service) Switch(w http.ResponseWriter, r *http.Request) {
 	s.finish(w, r, st, target)
 }
 
+// provision is shared by Web and MCP. Call inside the issuance transaction.
+// The same lock serializes first use, subject updates and session tombstones.
+func (s *Service) provision(ctx context.Context, st platform.Binding) (*model.User, error) {
+	if e := s.lock(ctx, st.Issuer, st.Sub); e != nil {
+		return nil, e
+	}
+	tag, e := s.Store.Exec(ctx, `insert into platform_subjects values($1,$2,$3,'active',false) on conflict(issuer,subject) do update set version=excluded.version,status='active'
+ where not platform_subjects.reconcile and platform_subjects.status<>'deleted' and (platform_subjects.version<excluded.version or platform_subjects.version=excluded.version and platform_subjects.status='active')`, st.Issuer, st.Sub, st.Version)
+	if e != nil {
+		return nil, e
+	}
+	if tag.RowsAffected() != 1 {
+		return nil, platform.Denied
+	}
+	if e = s.revoke(ctx, st.Issuer, st.Sub, "", st.Version); e != nil {
+		return nil, e
+	}
+	u, e := Member(ctx, s.Store, st.Issuer, st.Sub)
+	if e != nil {
+		return nil, e
+	}
+	if u.Status != "active" {
+		return nil, platform.Denied
+	}
+	return u, nil
+}
+
 func (s *Service) finish(w http.ResponseWriter, r *http.Request, st platform.Status, target string) {
 	token, csrf := ids.Token(32), ids.Token(32)
 	err := s.Store.InTransaction(r.Context(), func(ctx context.Context) error {
-		if e := s.lock(ctx, st.Issuer, st.Sub); e != nil {
-			return e
-		}
-		tag, e := s.Store.Exec(ctx, `insert into platform_subjects values($1,$2,$3,'active',false) on conflict(issuer,subject) do update set version=excluded.version,status='active'
- where not platform_subjects.reconcile and platform_subjects.status<>'deleted' and (platform_subjects.version<excluded.version or platform_subjects.version=excluded.version and platform_subjects.status='active')`, st.Issuer, st.Sub, st.Version)
+		u, e := s.provision(ctx, st.Binding)
 		if e != nil {
 			return e
-		}
-		if tag.RowsAffected() != 1 {
-			return platform.Denied
-		}
-		if e = s.revoke(ctx, st.Issuer, st.Sub, "", st.Version); e != nil {
-			return e
-		}
-		u, e := Member(ctx, s.Store, st.Issuer, st.Sub)
-		if e != nil {
-			return e
-		}
-		if u.Status != "active" {
-			return platform.Denied
 		}
 		if _, e = s.Store.Exec(ctx, `update sessions set revoked_at=now() where token_hash=$1 and revoked_at is null`, HashToken(cookie(r, CookieSession))); e != nil {
 			return e
 		}
-		tag, e = s.Store.Exec(ctx, `insert into sessions(id,user_id,token_hash,csrf_token,created_at,expires_at,platform_sid,subject_version,policy_version)
+		tag, e := s.Store.Exec(ctx, `insert into sessions(id,user_id,token_hash,csrf_token,created_at,expires_at,platform_sid,subject_version,policy_version)
  select $1,$2,$3,$4,now(),least($5::timestamptz,to_timestamp($6)), $7,$8,$9
  where to_timestamp($6)>clock_timestamp() and not exists(select from revoked_platform_sessions where issuer=$10 and subject=$11 and platform_sid=$7)`,
 			ids.New("ses"), u.ID, HashToken(token), csrf, time.Now().Add(s.Cfg.SessionTTL), st.Expires, st.SID, st.Version, st.Policy, st.Issuer, st.Sub)

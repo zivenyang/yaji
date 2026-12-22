@@ -142,6 +142,7 @@ if ! "${COMPOSE[@]}" config --format json >"$RENDERED" 2>/dev/null; then
 fi
 if ! python3 - "$RENDERED" "$PROJECT" <<'PY'
 import json, sys
+from urllib.parse import parse_qsl, urlsplit
 path, project = sys.argv[1:3]
 cfg = json.load(open(path))
 services = cfg.get("services") or {}
@@ -186,15 +187,49 @@ for name, decl in volumes_decl.items():
     if decl.get("driver_opts"):
         print(f"拒绝：顶层卷 {name} 存在 driver_opts", file=sys.stderr); sys.exit(1)
 # postgres 数据目录环境：只允许默认或显式预期值；禁止把 PGDATA 指向挂载之外。
-pg_env = services["postgres"].get("environment") or {}
-if isinstance(pg_env, list):
-    pg_env = dict(x.split("=", 1) for x in pg_env if "=" in x)
+def environment(service):
+    values = services.get(service, {}).get("environment") or {}
+    if isinstance(values, list):
+        return dict(x.split("=", 1) for x in values if "=" in x)
+    return values
+
+pg_env = environment("postgres")
 pgdata = (pg_env.get("PGDATA") or "/var/lib/postgresql/data")
 if pgdata != "/var/lib/postgresql/data":
     print(f"拒绝：postgres PGDATA={pgdata!r} 不在预期挂载内", file=sys.stderr); sys.exit(1)
 if (pg_env.get("POSTGRES_DB") or "yaji") != "yaji":
     print(f"拒绝：POSTGRES_DB 必须为 yaji（当前 {pg_env.get('POSTGRES_DB')!r}）", file=sys.stderr); sys.exit(1)
-print("渲染校验通过：postgres/rustfs 均使用本项目新建 local 命名卷与预期挂载目标")
+# app 启动即迁移并在关闭模式下撤销内置令牌。先核对最终渲染结果，
+# 包括 shell 环境与 overlay 的覆盖。不得在诊断中打印 DSN 或解析异常。
+app = environment("app")
+app_service = services.get("app", {})
+networks = cfg.get("networks") or {}
+app_networks = set(app_service.get("networks") or {})
+shared = app_networks.intersection(services["postgres"].get("networks") or {})
+hosts = app_service.get("extra_hosts") or {}
+if isinstance(hosts, list):
+    hosts = [h.split("=", 1)[0].split(":", 1)[0] for h in hosts]
+if (not shared or any(h.lower() == "postgres" for h in hosts)
+        or any(networks[n].get("external") or networks[n].get("name") != f"{project}_{n}" for n in app_networks)):
+    sys.exit("拒绝：恢复目标 app 必须通过本项目专属网络访问 postgres，禁止覆盖 postgres 主机名")
+try:
+    dsn = urlsplit(app.get("YAJI_DATABASE_URL") or "")
+    # pgx 会让 URL 查询参数覆盖 authority 和数据库名。
+    overrides = {"host", "hostaddr", "port", "dbname", "database", "service", "servicefile"}
+    target_ok = (
+        dsn.scheme in ("postgres", "postgresql") and dsn.hostname == "postgres"
+        and dsn.port in (None, 5432) and dsn.path == "/yaji" and not dsn.fragment
+        and not any(k.lower() in overrides for k, _ in parse_qsl(dsn.query, keep_blank_values=True))
+        and not any(app.get(k) for k in ("PGSERVICE", "PGSERVICEFILE"))
+        and (dsn.port is not None or (app.get("PGPORT") or "5432") == "5432")
+    )
+except ValueError:
+    target_ok = False
+if not target_ok:
+    sys.exit("拒绝：恢复目标 app 的 YAJI_DATABASE_URL 必须指向本项目 postgres:5432/yaji，禁止连接目标覆盖")
+if app.get("YAJI_DELEGATION_ENABLED", "false") not in ("false", ""):
+    sys.exit("拒绝：恢复目标 app 必须关闭委托，请设置 YAJI_DELEGATION_ENABLED=false")
+print("渲染校验通过：本项目专属数据卷、app 数据库目标及委托关闭状态符合要求")
 PY
 then
   exit 1
@@ -303,6 +338,10 @@ RESTORED_MIG="$("${COMPOSE[@]}" exec -T postgres psql -U yaji -d yaji -tAq -c "s
 "${COMPOSE[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U yaji -d yaji <<'SQL'
 begin;
 delete from oidc_transactions;
+select max(version)>=41 as has_delegations from schema_migrations \gset
+\if :has_delegations
+update delegation_tokens set revoked_at=now() where revoked_at is null;
+\endif
 update sessions set revoked_at=now() where revoked_at is null;
 update oauth_codes set consumed_at=now() where consumed_at is null;
 update oauth_tokens set revoked_at=now() where revoked_at is null;

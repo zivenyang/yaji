@@ -1,0 +1,72 @@
+package oauth
+
+import (
+	"context"
+	"errors"
+	"mime"
+	"net/http"
+	"strings"
+	"time"
+
+	"yaji/internal/httpx"
+	"yaji/internal/platform"
+)
+
+const (
+	jwtGrant  = "urn:ietf:params:oauth:grant-type:jwt-bearer"
+	jwtClient = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+)
+
+func (s *Server) delegationFormError(r *http.Request) string {
+	f := r.PostForm
+	media, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || len(r.Header.Values("Content-Type")) != 1 || media != "application/x-www-form-urlencoded" ||
+		len(params) > 0 && (len(params) != 1 || !strings.EqualFold(params["charset"], "utf-8")) ||
+		r.URL.RequestURI() != "/oauth/token" || r.Header.Values("Origin") != nil || r.Header.Values("Authorization") != nil || r.Header.Values("Cookie") != nil {
+		return "invalid_request"
+	}
+	if "https://"+r.Host != s.Cfg.PublicOrigin {
+		return codeInvalidTarget
+	}
+	if !s.Cfg.Platform.DelegationEnabled() || f.Get("client_id") != platform.GatewayID || f.Get("grant_type") != jwtGrant || f.Get("client_assertion_type") != jwtClient || f.Get("client_assertion") == "" {
+		return "invalid_client"
+	}
+	if f.Get("resource") != s.Auth.MCPResource() {
+		return codeInvalidTarget
+	}
+	if f.Get("scope") != "yaji:read" {
+		return "invalid_scope"
+	}
+	if f.Get("assertion") == "" {
+		return "invalid_grant"
+	}
+	if len(f) != 7 {
+		return "invalid_request"
+	}
+	for _, values := range f {
+		if len(values) != 1 {
+			return "invalid_request"
+		}
+	}
+	return ""
+}
+
+func (s *Server) tokenDelegation(w http.ResponseWriter, r *http.Request) {
+	if code := s.delegationFormError(r); code != "" {
+		writeOAuthError(w, 400, code, "委托请求无效")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	token, err := s.Auth.ExchangeDelegation(ctx, r.PostForm.Get("client_assertion"), r.PostForm.Get("assertion"))
+	switch {
+	case err == nil:
+		httpx.WriteJSON(w, 200, token)
+	case errors.Is(err, platform.InvalidClient):
+		writeOAuthError(w, 400, "invalid_client", "委托客户端证明无效")
+	case errors.Is(err, platform.Denied):
+		writeOAuthError(w, 400, "invalid_grant", "委托无效或已失效")
+	default:
+		writeOAuthError(w, 503, "temporarily_unavailable", "暂时无法核实委托")
+	}
+}

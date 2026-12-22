@@ -44,7 +44,7 @@ func (e event) valid(issuer string, fields map[string]json.RawMessage) bool {
 
 var requestID = regexp.MustCompile("^[a-zA-Z0-9._~-]{1,128}$")
 
-func (s *Service) Events(w http.ResponseWriter, r *http.Request) {
+func (s *Service) Internal(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	httpx.SetCache(w, "no-store", "")
 	id := r.Header.Get("X-Request-ID")
@@ -52,13 +52,34 @@ func (s *Service) Events(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(code)
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": msg, "request_id": id})
 	}
-	if r.Method != "POST" || r.URL.Path != "/internal/v1/identity-events" || r.URL.RawQuery != "" || r.TLS == nil || len(r.TLS.VerifiedChains) == 0 || r.Header.Get("Origin") != "" {
+	if !requestID.MatchString(id) || len(r.Header.Values("X-Request-ID")) != 1 {
+		id = "invalid"
+		fail(400, "invalid_request")
+		return
+	}
+	path := r.URL.RequestURI()
+	if r.Method != "POST" || (path != "/internal/v1/identity-events" && path != platform.CapabilityPath) ||
+		r.TLS == nil || len(r.TLS.VerifiedChains) == 0 || len(r.Header.Values("Origin")) != 0 {
 		fail(403, "forbidden")
 		return
 	}
-	if !requestID.MatchString(id) || len(r.Header.Values("X-Request-ID")) != 1 || strings.Split(r.Header.Get("Content-Type"), ";")[0] != "application/json" {
-		id = "invalid"
+	if len(r.Header.Values("Content-Type")) != 1 || strings.Split(r.Header.Get("Content-Type"), ";")[0] != "application/json" {
 		fail(400, "invalid_request")
+		return
+	}
+	if path == platform.CapabilityPath {
+		var cap platform.Capability
+		if r.Header.Values("Cookie") != nil || r.Header.Values("Authorization") != nil ||
+			platform.ClosedObject(r.Body, &cap, "iss", "client_id", "resource", "profile") != nil ||
+			cap.Issuer == "" || cap.ClientID == "" || cap.Resource == "" || cap.Profile == "" {
+			fail(400, "invalid_request")
+			return
+		}
+		if !s.Cfg.Platform.Supports(cap) || cap.Resource != s.MCPResource() {
+			fail(403, "forbidden")
+			return
+		}
+		_ = json.NewEncoder(w).Encode(cap)
 		return
 	}
 	var e event
@@ -145,6 +166,7 @@ func (s *Service) revoke(ctx context.Context, iss, sub, sid string, cutoff int64
 	for _, q := range []string{
 		`update sessions set revoked_at=now() where revoked_at is null and ($3='' or platform_sid=$3)`,
 		`update oauth_tokens set revoked_at=now() where revoked_at is null and ($3='' or platform_sid=$3)`,
+		`update delegation_tokens set revoked_at=now() where revoked_at is null and ($3='' or platform_sid=$3)`,
 		`update oauth_codes set consumed_at=now() where consumed_at is null and $3=''`,
 	} {
 		if _, err := s.Store.Exec(ctx, q+` and ($4::bigint=0 or subject_version<$4) and user_id in(select id from users where issuer=$1 and subject=$2)`, iss, sub, sid, cutoff); err != nil {
@@ -169,7 +191,8 @@ func (s *Service) Reconcile(ctx context.Context) {
 	}
 }
 func (s *Service) sweep(ctx context.Context) {
-	for _, q := range []string{"delete from oidc_transactions where expires_at<=now()", "delete from oauth_decisions where expires_at<=now()"} {
+	for _, q := range []string{"delete from oidc_transactions where expires_at<=now()", "delete from oauth_decisions where expires_at<=now()",
+		"delete from delegation_tokens where expires_at<=now()", "delete from delegation_proofs where expires_at<=now()"} {
 		if _, e := s.Store.Exec(ctx, q); e != nil {
 			slog.Warn("登录事务清理失败")
 		}

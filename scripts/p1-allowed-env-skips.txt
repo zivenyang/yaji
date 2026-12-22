@@ -2,3 +2,4 @@
 # 产品错误（kind_pending/invalid_artifact/unsupported_kind 等）一律不得在此豁免。
 TestPlatformBrowser	需本机 Chrome、playwright-core 和 YAJI_TEST_CHROME=1
 TestPlatformClients	需 Codex CLI、Claude Code 和 YAJI_TEST_CLI=1
+TestDelegationSDK	需本机 Node、@modelcontextprotocol/sdk 和 YAJI_TEST_MCP_SDK=1

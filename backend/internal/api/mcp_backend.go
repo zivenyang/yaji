@@ -312,6 +312,12 @@ func (s *Server) ToolAccess(ctx context.Context, actor *auth.Actor, tool *mcp.To
 	if actor == nil {
 		return mcp.Access{Reason: "缺少已认证的调用者"}
 	}
+	if actor.Delegated() {
+		if !mcp.DelegationTool(tool) || !actor.HasScope(auth.ScopeRead) {
+			return mcp.Access{Reason: "超出只读委托范围"}
+		}
+		return mcp.Access{Allowed: true, Visible: true}
+	}
 	if tool.Scope == auth.ScopeAdmin && !actor.IsAdmin() {
 		return mcp.Access{Reason: "该工具需要管理员角色；重新授权不会改变结果"}
 	}
@@ -342,6 +348,12 @@ func (s *Server) ToolAccess(ctx context.Context, actor *auth.Actor, tool *mcp.To
 
 // CallTool 是 MCP 后端入口：复用 HTTP handler 的权限、校验、审计与响应形状。
 func (s *Server) CallTool(r *http.Request, actor *auth.Actor, tool *mcp.Tool, args json.RawMessage, idemKey string) (map[string]any, *mcp.ToolError) {
+	if actor.Delegated() {
+		if idemKey != "" || !s.ToolAccess(r.Context(), actor, tool).Visible {
+			return nil, toolErr("forbidden", "超出只读委托范围", nil)
+		}
+		return s.delegatedRead(r.Context(), actor, tool.Name, args)
+	}
 	if actor == nil {
 		return nil, &mcp.ToolError{Code: "unauthorized", Message: "缺少授权", Details: map[string]any{}, NextSteps: []string{"先完成 OAuth 授权"}}
 	}
@@ -684,6 +696,9 @@ func (s *Server) mcpDefaultVersionReason(ctx context.Context, workID string) str
 type agentToolContextKey struct{}
 
 func (s *Server) executeTool(r *http.Request, actor *auth.Actor, name string, canonical []byte) (int, map[string]any, *mcp.ToolError) {
+	if actor.Delegated() {
+		return 403, nil, toolErr("forbidden", "只读委托禁止通用工具执行", nil)
+	}
 	opID := ids.New("op")
 	now := time.Now().UTC()
 	_, err := s.Store.Exec(r.Context(), `insert into operations(id,action,actor_id,status,created_at,updated_at)
@@ -1072,6 +1087,9 @@ func searchWorksQuery(a map[string]json.RawMessage) url.Values {
 
 // dispatchTool 将 MCP 工具映射为同一业务 handler 的内部调用。
 func (s *Server) dispatchTool(r *http.Request, actor *auth.Actor, name string, args json.RawMessage) (int, map[string]any, *mcp.ToolError) {
+	if actor.Delegated() {
+		return 403, nil, toolErr("forbidden", "只读委托禁止通用工具分派", nil)
+	}
 	switch name {
 	case "yaji_preview_action":
 		var t actionTarget

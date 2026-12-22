@@ -22,6 +22,8 @@ x-yaji-backend-env: &yaji-backend-env
   YAJI_S3_REGION: us-east-1
   YAJI_OIAM_ISSUER: ${YAJI_OIAM_ISSUER:-https://oiam.localhost:18090}
   YAJI_OIAM_INTERNAL_ORIGIN: ${YAJI_OIAM_INTERNAL_ORIGIN:-https://host.docker.internal:18443}
+  YAJI_DELEGATION_ENABLED: ${YAJI_DELEGATION_ENABLED:-false}
+  YAJI_GATEWAY_JWKS_FILE: /run/yaji-identity/gateway-jwks.json
   YAJI_OIAM_SECRET_FILE: /run/yaji-identity/client-secret
   YAJI_OIAM_PUBLIC_CA_FILE: ${YAJI_DOCKER_OIAM_PUBLIC_CA_FILE:-}
   YAJI_INTERNAL_ADDR: "0.0.0.0:8445"

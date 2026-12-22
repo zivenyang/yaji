@@ -63,3 +63,15 @@ TestVersionQualityLicenseFile
 TestPlatformLifecycle
 TestOAuthConsentAfterOIDC
 TestPlatformValidation
+
+# M3 内置委托，真实数据库和 mTLS
+TestDelegationCapabilities
+TestDelegationContract
+TestDelegationTools
+TestDelegationMCPFirst
+TestDelegationFirstUseAndReplay
+TestDelegationRevocation
+TestDelegationLifetimeAndOutage
+TestDelegationRevokedWhileReading
+TestDelegationVisibleDefaultVersion
+TestDelegationClockSkew

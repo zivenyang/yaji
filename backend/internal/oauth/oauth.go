@@ -110,6 +110,11 @@ func (s *Server) withRateLimit(next http.Handler) http.Handler {
 
 func (s *Server) handleAuthServerMetadata(w http.ResponseWriter, r *http.Request) {
 	origin := strings.TrimRight(s.Cfg.PublicOrigin, "/")
+	grants, methods := []string{"authorization_code", "refresh_token"}, []string{"none"}
+	if s.Cfg.Platform.DelegationEnabled() {
+		grants = append(grants, jwtGrant)
+		methods = append(methods, "private_key_jwt")
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"issuer":                                origin,
@@ -119,9 +124,9 @@ func (s *Server) handleAuthServerMetadata(w http.ResponseWriter, r *http.Request
 		"revocation_endpoint":                   origin + "/oauth/revoke",
 		"scopes_supported":                      SupportedScopes,
 		"response_types_supported":              []string{"code"},
-		"grant_types_supported":                 []string{"authorization_code", "refresh_token"},
+		"grant_types_supported":                 grants,
 		"code_challenge_methods_supported":      []string{"S256"},
-		"token_endpoint_auth_methods_supported": []string{"none"},
+		"token_endpoint_auth_methods_supported": methods,
 	})
 }
 
@@ -204,6 +209,7 @@ func requestResource(w http.ResponseWriter, r *http.Request, s *Server) (resourc
 }
 
 type registerClientRequest struct {
+	ClientID                string   `json:"client_id"`
 	ClientName              string   `json:"client_name"`
 	RedirectURIs            []string `json:"redirect_uris"`
 	GrantTypes              []string `json:"grant_types"`
@@ -241,7 +247,7 @@ func (s *Server) handleRegisterClient(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if req.TokenEndpointAuthMethod != "" && req.TokenEndpointAuthMethod != "none" {
+	if req.ClientID == platform.GatewayID || req.TokenEndpointAuthMethod != "" && req.TokenEndpointAuthMethod != "none" {
 		writeOAuthError(w, http.StatusBadRequest, "invalid_client_metadata", "首版只支持公共客户端 token_endpoint_auth_method=none")
 		return
 	}
@@ -464,6 +470,9 @@ type authorizePageData struct {
 }
 
 func (s *Server) loadClient(r *http.Request, clientID string) (*model.OAuthClient, error) {
+	if clientID == platform.GatewayID {
+		return nil, db.ErrNotFound
+	}
 	return db.One[model.OAuthClient](r.Context(), s.Store.Pool, `select * from oauth_clients where id=$1`, clientID)
 }
 
@@ -664,8 +673,13 @@ func consentRedirect(w http.ResponseWriter, r *http.Request, raw string, params 
 func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Pragma", "no-cache")
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	if err := r.ParseForm(); err != nil {
 		writeOAuthError(w, http.StatusBadRequest, "invalid_request", "表单解析失败")
+		return
+	}
+	if contains(r.Form["grant_type"], jwtGrant) || contains(r.Form["client_id"], platform.GatewayID) || r.Form.Has("client_assertion") || r.Form.Has("client_assertion_type") || r.Form.Has("assertion") {
+		s.tokenDelegation(w, r)
 		return
 	}
 	clientID := r.FormValue("client_id")

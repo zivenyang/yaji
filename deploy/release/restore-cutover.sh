@@ -8,10 +8,10 @@
 # 安全语义（fail-closed，全部校验在首次写入前完成）：
 #   - 默认 dry-run：只读校验并打印将执行内容，不写数据库；--execute 才在单个
 #     PostgreSQL 事务内执行撤销 + 变更重放，任一目标不命中/终态不满足整体回滚；
-#   - 显式 --schema head16|head17|head18|head19|head40|auto：head16 路径只操作 head16
+#   - 显式 --schema head16|head17|head18|head19|head40|head41|auto：head16 路径只操作 head16
 #     存在的表/列，不要求 upload_grants/notification_outbox 等 0017 新表；
 #     head17/18/19 撤销/治理 SQL 只使用各自已存在的列（0018/0019 只加列/约束，
-#     不改变撤销/治理语义），并校验对应迁移标记列；未知或更高 head（>40）
+#     不改变撤销/治理语义），并校验对应迁移标记列；未知或更高 head（>41）
 #     一律阻断，不猜测兼容；
 #   - 写前绑定备份证据：postgresDumpSha256 / rustfsDataSha256 / metadata
 #     migrationHead/createdAt；与 --backup 目录实际值不一致即拒绝；
@@ -25,8 +25,8 @@
 #
 # 用法：
 #   bash restore-cutover.sh --env yaji.env --project yaji-restore-<ts> \
-#       --backup /srv/yaji-backup/<ts> --schema head16|head17|head18|head19|head40|auto \
-#       --changes /srv/yaji-cutover/changes.json [--expect-head 16|17|18|19|40] \
+#       --backup /srv/yaji-backup/<ts> --schema head16|head17|head18|head19|head40|head41|auto \
+#       --changes /srv/yaji-cutover/changes.json [--expect-head 16|17|18|19|40|41] \
 #       [--expected-instance <id>] [--base-url http://127.0.0.1:PORT] \
 #       [--execute] [--json-report FILE]
 #
@@ -91,7 +91,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-case "$SCHEMA" in head16|head17|head18|head19|head40|auto) ;; *) die "--schema 必须是 head16|head17|head18|head19|head40|auto（当前 '$SCHEMA'）" ;; esac
+case "$SCHEMA" in head16|head17|head18|head19|head40|head41|auto) ;; *) die "--schema 必须是 head16|head17|head18|head19|head40|head41|auto（当前 '$SCHEMA'）" ;; esac
 [[ -f "$ENV_FILE" ]] || die "env 文件不存在：$ENV_FILE"
 [[ -n "$BACKUP" && -d "$BACKUP" ]] || die "必须提供 --backup（恢复来源备份目录）；缺失证据不得切流"
 [[ -n "$CHANGES" && -f "$CHANGES" ]] || die "必须提供 --changes（备份后变更单 JSON）；缺失证据不得切流"
@@ -166,12 +166,13 @@ case "$SCHEMA" in
   head18) SCHEMA_HEAD=18 ;;
   head19) SCHEMA_HEAD=19 ;;
   head40) SCHEMA_HEAD=40 ;;
+  head41) SCHEMA_HEAD=41 ;;
   auto) SCHEMA_HEAD="$META_HEAD" ;;
 esac
-if [[ ! "$META_HEAD" =~ ^(16|17|18|19|40)$ ]]; then
-  die "备份迁移 head=${META_HEAD}：只支持 head16/head17/head18/head19/head40；未知/更高 head 一律阻断，不猜测兼容"
+if [[ ! "$META_HEAD" =~ ^(16|17|18|19|40|41)$ ]]; then
+  die "备份迁移 head=${META_HEAD}：只支持 head16/head17/head18/head19/head40/head41；未知/更高 head 一律阻断，不猜测兼容"
 fi
-[[ "$SCHEMA_HEAD" =~ ^(16|17|18|19|40)$ ]] || die "无法从备份推导受支持 head（schema=${SCHEMA}）"
+[[ "$SCHEMA_HEAD" =~ ^(16|17|18|19|40|41)$ ]] || die "无法从备份推导受支持 head（schema=${SCHEMA}）"
 [[ "$META_HEAD" == "$SCHEMA_HEAD" ]] || die "备份 head=${META_HEAD} 与 --schema ${SCHEMA}（预期 ${SCHEMA_HEAD}）不一致"
 if [[ -n "$EXPECT_HEAD" ]]; then
   [[ "$EXPECT_HEAD" =~ ^[0-9]+$ ]] || die "--expect-head 必须是整数"
@@ -235,21 +236,24 @@ say "3/8 校验实际迁移 head 与 schema 兼容性"
 HEAD="$(psql_at "select coalesce(max(version),0) from schema_migrations" | tr -d '[:space:]')"
 [[ "$HEAD" =~ ^[0-9]+$ ]] || die "无法读取 schema_migrations head"
 [[ "$HEAD" == "$SCHEMA_HEAD" ]] || die "目标实际 head=${HEAD} 与预期 ${SCHEMA_HEAD}（备份 head=${META_HEAD}）不一致"
-if (( HEAD > 40 )); then
-  die "目标实际 head=${HEAD} 高于已支持 head40；未知更高 head 一律阻断"
+if (( HEAD > 41 )); then
+  die "目标实际 head=${HEAD} 高于已支持 head41；未知更高 head 一律阻断"
 fi
 base_tables=(sessions oauth_tokens oauth_codes download_tickets preview_tickets uploads users works work_versions approvals)
-if [[ "$SCHEMA_HEAD" == 40 ]]; then
+if (( SCHEMA_HEAD >= 40 )); then
   base_tables+=(oidc_transactions oauth_decisions identity_events revoked_platform_sessions platform_subjects)
+fi
+if (( SCHEMA_HEAD == 41 )); then
+  base_tables+=(delegation_tokens delegation_proofs)
 fi
 for table in "${base_tables[@]}"; do
   exists="$(psql_at "select to_regclass('${table}') is not null" | tr -d '[:space:]')"
-  [[ "$exists" == "t" ]] || die "缺少 head16 基础表 ${table}；恢复实例与备份不匹配"
+  [[ "$exists" == "t" ]] || die "缺少目标版本必需表 ${table}；恢复实例与备份不匹配"
 done
 column_exists() { psql_at "select exists(select 1 from information_schema.columns where table_schema='public' and table_name='$1' and column_name='$2')" | tr -d '[:space:]'; }
-if [[ "$SCHEMA_HEAD" == 40 ]]; then
+if (( SCHEMA_HEAD >= 40 )); then
   for pair in users.issuer users.subject sessions.platform_sid sessions.subject_version sessions.policy_version oauth_tokens.subject_version oauth_tokens.policy_version; do
-    [[ "$(column_exists "${pair%.*}" "${pair#*.}")" == t ]] || die "head40 缺少 $pair"
+    [[ "$(column_exists "${pair%.*}" "${pair#*.}")" == t ]] || die "身份迁移缺少 $pair"
   done
 fi
 if [[ "$SCHEMA_HEAD" == "16" ]]; then
@@ -407,7 +411,10 @@ update download_tickets set revoked_at=now() where revoked_at is null;
 update preview_tickets set revoked_at=now() where revoked_at is null;
 update uploads set expires_at=least(expires_at, now()) where status in ('pending','uploaded');
 """
-if schema == "40":
+if schema == "41":
+    revoke += "update delegation_tokens set revoked_at=now() where revoked_at is null;\n"
+    verify.append("if exists(select from delegation_tokens where revoked_at is null) then raise exception '未撤销内置委托令牌'; end if;")
+if schema in ("40", "41"):
     revoke += "delete from oidc_transactions;\n"
     verify.append("if exists(select from oidc_transactions) then raise exception '未清除 OIDC 待处理事务'; end if;")
 if schema != "16":
@@ -442,7 +449,7 @@ PY
 CHANGE_COUNT="$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1],encoding="utf-8")).get("changes") or []))' "$CHANGES")"
 UNRESOLVED_COUNT="$(python3 -c 'import json,sys; print(len((json.load(open(sys.argv[1],encoding="utf-8")).get("reconciliation") or {}).get("unresolvedOperations") or []))' "$CHANGES")"
 VERIFIED_ZERO="$(python3 -c 'import json,sys; print("1" if (json.load(open(sys.argv[1],encoding="utf-8")).get("reconciliation") or {}).get("verifiedZeroChanges") else "0")' "$CHANGES")"
-say "   撤销范围（head${SCHEMA_HEAD}）：sessions / oauth_tokens / oauth_codes / download_tickets / preview_tickets / uploads$([[ "$SCHEMA_HEAD" != "16" ]] && echo " / upload_grants")"
+say "   撤销范围（head${SCHEMA_HEAD}）：sessions / oauth_tokens $([[ "$SCHEMA_HEAD" == "41" ]] && echo "/ delegation_tokens ")/ oauth_codes / download_tickets / preview_tickets / uploads$([[ "$SCHEMA_HEAD" != "16" ]] && echo " / upload_grants")"
 say "   治理重放变更数：${CHANGE_COUNT}（每项必须命中恰好 1 行并在提交后复核）"
 say "   对账：verifiedZeroChanges=${VERIFIED_ZERO} 结果不明未补做=${UNRESOLVED_COUNT}（只登记不执行）"
 

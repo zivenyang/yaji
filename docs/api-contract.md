@@ -359,6 +359,8 @@ Issue 提交人和指派人优先收到 `issue_closed`，关闭后另行指定�
 
 ### 基础工具与授权
 
+[M3 内置只读委托](m3-delegation.md)仅供静态机密客户端 `ai-cloud-yaji`。启用时 `POST /oauth/token` 接受 JWT bearer 与独立的 `private_key_jwt`，只发本站 `/mcp` 短期访问令牌。内置令牌的 `tools/list` 和 `tools/call` 仅有 `yaji_whoami` 与 `yaji_list_my_works`，请求上限 16 KiB。下列第三方授权、作用域和工具规则维持原样。
+
 `POST /mcp`（另 `/.well-known/oauth-*` OAuth 2.1 PKCE）。工具按 scope 分类，以 `tools/list` 为唯一清单。P2 新增/替换：
 
 - read：`yaji_list_my_issues`、`yaji_list_issues`、`yaji_get_issue`、`yaji_list_issue_labels`、`yaji_list_notifications`、`yaji_mark_notification_read`、`yaji_list_my_reports`。

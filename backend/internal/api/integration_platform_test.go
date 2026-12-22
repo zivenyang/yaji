@@ -34,6 +34,7 @@ import (
 
 // The synthetic source and issuer exist only in this test executable.
 type testProvider struct {
+	m3               *delegationPeer
 	pin              string
 	issuer, origin   string
 	codes            sync.Map
@@ -107,6 +108,10 @@ func (f *testProvider) start(ts *httptest.Server, svc *auth.Service) error {
 	status := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if f.outage.Load() {
 			w.WriteHeader(503)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/internal/v2/") {
+			f.m3.serve(f, w, r)
 			return
 		}
 		var b platform.Binding
@@ -215,7 +220,11 @@ func (f *testProvider) start(ts *httptest.Server, svc *auth.Service) error {
 	if err != nil {
 		return err
 	}
-	events := httptest.NewUnstartedServer(http.HandlerFunc(svc.Events))
+	f.m3, err = newDelegationPeer(f, status.URL, dir)
+	if err != nil {
+		return err
+	}
+	events := httptest.NewUnstartedServer(http.HandlerFunc(svc.Internal))
 	events.TLS = svc.Cfg.Platform.ServerTLS
 	events.StartTLS()
 	f.events = events.URL + "/internal/v1/identity-events"

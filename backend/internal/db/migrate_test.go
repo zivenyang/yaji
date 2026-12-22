@@ -71,8 +71,8 @@ func TestLoadMigrationFiles(t *testing.T) {
 		}
 	}
 	head := files[len(files)-1]
-	if head.Version != 40 || head.Name != "0040_platform.sql" {
-		t.Fatalf("当前 migration head 期望 0040_platform.sql，实际 %d/%s", head.Version, head.Name)
+	if head.Version != 41 || head.Name != "0041_delegation.sql" {
+		t.Fatalf("当前 migration head 期望 0041_delegation.sql，实际 %d/%s", head.Version, head.Name)
 	}
 	for _, f := range files {
 		if len(f.SHA256) != 64 {

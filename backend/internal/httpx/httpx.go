@@ -275,6 +275,11 @@ func SafePathPart(parts ...string) string {
 	return strings.Join(escaped, "/")
 }
 
+// IsNoStore checks the mandatory cache policy on internal identity responses.
+func IsNoStore(h http.Header) bool {
+	return len(h.Values("Cache-Control")) == 1 && h.Get("Cache-Control") == "no-store"
+}
+
 // SetCache 统一写入策略内核产生的缓存头（architecture/policy-kernel.md §1）：
 // Cache-Control 只允许由 internal/policy 决定，经本 helper 落到响应；Vary 为空时不写。
 func SetCache(w http.ResponseWriter, cache, vary string) {

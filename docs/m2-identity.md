@@ -89,7 +89,7 @@ YAJI_TEST_ISOLATION=1 YAJI_TEST_CHROME=1 YAJI_TEST_CLI=1 make test-integration
 
 运行中实例的 `make smoke` 要求 `YAJI_SMOKE_BASE_URL`、`YAJI_SMOKE_ALLOWED_ORIGINS`、`YAJI_SMOKE_EXPECT_INSTANCE_ID` 和 `YAJI_SMOKE_{OWNER,OTHER,ADMIN}_SESSION_FILE` 三份专用会话。私有 HTTPS 根可设 `YAJI_SMOKE_CA_FILE`。Docker 冒烟另需项目名、外层实例 ID、独立预览地址及验收成员自己的作品。`scripts/agent-e2e-prepare.sh` 使用 `YAJI_OIAM_ISSUER`、`YAJI_AGENT_OWNER_SUBJECT` 和 `YAJI_AGENT_APPROVER_SUBJECT` 建立专用夹具，不能使用展示样例代替测试账户。
 
-独立验收模拟并蒂莲已解析的主体和会话。真实密码、LDAP、UniGate、完成码交接、三方证书与策略、真实事件投递和代理配置仍需联合验收。并蒂莲当前的链接包装器仅覆盖首页及作品详情并保留查询参数。私稿、个人空间、话题及带片段链接需来源端也使用 start 入口。旧 GA、P1–P4 的独立密码脚本和历史现场证据不作为 M2 通过依据。
+独立验收模拟并蒂莲已解析的主体和会话。三服务本地联调另外验证了并蒂莲实际登录、完成码交接、三方证书与策略以及真实事件投递。并蒂莲当前的链接包装器仅覆盖首页及作品详情并保留查询参数。私稿、个人空间、话题及带片段链接需来源端也使用 start 入口。旧 GA、P1–P4 的独立密码脚本和历史现场证据不作为 M2 通过依据。
 
 ### 断公网现场验收
 
@@ -106,4 +106,10 @@ YAJI_TEST_ISOLATION=1 YAJI_TEST_CHROME=1 YAJI_TEST_CLI=1 make test-integration
 | 本地 arm64 发行包 `m2-local-1797900762` | 4 个镜像，包校验通过。由 RC10 合并基线上的未提交工作树构建，仅用于本机验证。安装和恢复后检查各 19/19 |
 | 数据与权限 | 32 个作品、34 个版本、117 行 blobs、129 个对象完整性核验通过。备份后无治理变更，head40 撤销事务通过。旧会话 401，重新登录成员 ID 一致，私有作品本人 200、匿名 404，退出后 401。独立 HTTP/OAuth/MCP 冒烟 53/53 |
 
-本机使用预载镜像及临时 HTTPS 代理。未发布标签、切换真实流量或触碰其他两个项目的运行环境。完整模型任务、组织身份源及跨服务故障投递仍属联调范围。
+本机使用预载镜像及临时 HTTPS 代理。未发布标签、切换真实流量或触碰其他两个项目的运行环境。完整模型任务和组织身份源仍需现场验证。
+
+## 三服务本地联调（2026-12-22）
+
+雅集 `423ce1c`、oiam `5fe8d6e` 和并蒂莲 `6f4c2879` 通过空库建档、并发首次登录、同显示名隔离、固定版本、换号、管理员初始化及平台停用检查。验证了两跳撤销、依赖故障时的 503 和恢复补投。第三方 MCP 授权仍需独立同意，单设备退出保留授权，主体停用后旧访问与刷新凭据失效。
+
+本轮使用 PostgreSQL 14、临时 RustFS、真实 Chrome 和并蒂莲本地模拟上游。联调记录见 oiam 仓库 `docs/verification/m2-joint-20261222/README.md`，浏览器复跑入口为 `scripts/m2-joint.mjs`。
