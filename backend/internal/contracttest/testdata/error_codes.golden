@@ -9,9 +9,7 @@ bearer_token
 checksum_mismatch
 comment_not_found
 conflict
-cookie_required
 csrf_invalid
-current_password_invalid
 dist_failed
 download_disabled
 empty_artifact
@@ -24,13 +22,11 @@ github_token
 gitlab_token
 gone
 idempotency_conflict
-identity_already_bound
 insecure_transport
 insufficient_scope
 internal
 invalid
 invalid_artifact
-invalid_credentials
 invalid_cursor
 invalid_files
 invalid_license
@@ -50,12 +46,8 @@ issues_disabled
 kind_mismatch
 kind_pending
 last_admin
-ldap_already_bound
-ldap_not_configured
 legal_confirmation_required
 license_conflict
-local_password_not_set
-local_password_required
 manual_mode_disabled
 method_not_allowed
 mirror_integrity_error
@@ -65,7 +57,6 @@ no_prerelease
 no_published_version
 no_stable_version
 not_found
-not_implemented
 office_conversion_failed
 office_conversion_pending
 office_conversion_timeout
@@ -87,7 +78,6 @@ put_grant_disabled
 put_grant_requires_ingress
 put_grant_requires_mcp
 rate_limited
-registration_disabled
 report_not_found
 report_not_open
 requester_inactive
@@ -100,6 +90,7 @@ slug_taken
 snapshot_required
 stale
 target_changed
+temporarily_unavailable
 tool_failed
 topic_not_found
 unauthorized
@@ -118,7 +109,6 @@ upload_object_reclaimed
 upload_part_mismatch
 upload_size_mismatch
 upload_too_large
-username_taken
 version_conflict
 version_not_draft
 version_not_found

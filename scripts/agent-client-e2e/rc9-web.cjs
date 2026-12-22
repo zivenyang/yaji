@@ -1,10 +1,10 @@
 // Build web/dist first. With playwright-core and Chrome available, run:
-// bash scripts/ga-isolated-stack.sh run --role rc9web -- node scripts/agent-client-e2e/rc9-web.cjs
+// Run from TestPlatformBrowser on a fresh isolated stack.
 const assert = require('node:assert/strict')
 const { randomUUID } = require('node:crypto')
 const { contextFor, checkView } = require('./web-fixture.cjs')
 const { chromium } = require('playwright-core')
-const { GA_BASE_URL: origin, GA_INSTANCE_ID: instance, GA_DEV_PASSWORD: password } = process.env
+const { GA_BASE_URL: origin, GA_INSTANCE_ID: instance } = process.env
 const button = (root, name) => root.getByRole('button', { name, exact: true })
 const payload = prompt => JSON.parse(prompt.slice(prompt.indexOf('\n{')))
 let step = 'isolation'
@@ -104,8 +104,10 @@ async function exercise(browser, viewport) {
   await methodTile.waitFor()
   await page.locator('[data-creation-view="method"][aria-current="page"]').waitFor()
   assert.equal(await search.inputValue(), '一段步行记录')
+  // Restored feed focus can move to the tile during keyboard submission.
   await search.fill('')
-  await search.press('Enter')
+  assert.equal(await search.inputValue(), '')
+  await page.getByRole('search').locator('button[type=submit]').click()
   await page.waitForURL(url => !url.searchParams.has('q') && url.searchParams.get('creation') === 'method')
   await methodTile.waitFor()
   assert.equal(await page.locator('#feed-work-' + source.id).count(), 0)
@@ -203,10 +205,10 @@ async function exercise(browser, viewport) {
 }
 
 async function run() {
-  assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/)
-  assert.match(instance, /^yaji-p4-rc9web-[a-f0-9]+$/)
-  assert.ok(password)
-  const browser = await chromium.launch({ channel: 'chrome', headless: true, env: { HOME: process.env.HOME, PATH: process.env.PATH } })
+  assert.match(origin, /^https:\/\/127\.0\.0\.1:\d+$/)
+  assert.match(instance, /^yaji-(?:p4-rc9web|m2-browser)-[a-f0-9]+$/)
+  assert.ok(process.env.YAJI_TEST_ISSUER)
+  const browser = await chromium.launch({ channel: 'chrome', args: ['--ignore-certificate-errors-spki-list=' + process.env.YAJI_TEST_SPKI], headless: true, env: { HOME: process.env.HOME, PATH: process.env.PATH } })
   try {
     const desktop = await exercise(browser, { width: 1280, height: 900 })
     const mobile = await exercise(browser, { width: 390, height: 844 })

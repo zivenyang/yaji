@@ -4,20 +4,19 @@
 // Studio/统计/治理/Issue/预览关键页；截图 + DOM/console/CSP/溢出断言。
 // 输出 BCHECK|PASS|id|desc|detail 行；任何 FAIL 退出码非零。
 import { spawn } from 'node:child_process'
-import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, lstat, writeFile, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 const BASE = (process.env.GA_BASE_URL || '').replace(/\/$/, '')
 const PREVIEW = (process.env.GA_PREVIEW_BASE_URL || '').replace(/\/$/, '')
-const PASSWORD = process.env.GA_DEV_PASSWORD || ''
 const INSTANCE = process.env.GA_INSTANCE_ID || ''
 const OUT = process.env.BROWSER_OUT || ''
 const CHROME = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 const SHOT_DIR = path.join(OUT, 'artifacts', 'browser-screenshots')
 
-if (!BASE || !PASSWORD || !OUT) {
-  console.error('缺 GA_BASE_URL/GA_DEV_PASSWORD/BROWSER_OUT')
+if (!BASE.startsWith('https://') || !INSTANCE || !OUT) {
+  console.error('缺 HTTPS GA_BASE_URL/GA_INSTANCE_ID/BROWSER_OUT')
   process.exit(2)
 }
 await mkdir(SHOT_DIR, { recursive: true })
@@ -40,7 +39,7 @@ function check(id, desc, ok, detail = '') {
 const jar = new Map()
 async function http(method, url, body, extraHeaders = {}) {
   const headers = { ...extraHeaders }
-  if (jar.size) headers.Cookie = [...jar.entries()].map(([k, v]) => `${k}=${v}`).join('; ')
+  if (jar.size && new URL(url,BASE).origin===BASE) headers.Cookie = [...jar.entries()].map(([k, v]) => `${k}=${v}`).join('; ')
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   const res = await fetch(url.startsWith('/') ? BASE + url : url, {
     method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual',
@@ -57,10 +56,18 @@ async function http(method, url, body, extraHeaders = {}) {
 }
 async function login(user) {
   jar.clear()
-  let r = await http('POST', '/api/auth/login', { username: user, password: PASSWORD })
-  if (r.status !== 200) throw new Error(`login ${user}=${r.status}`)
-  r = await http('GET', '/api/auth/session')
-  return { csrf: r.json?.csrfToken || '', cookies: new Map(jar) }
+  const file = process.env['YAJI_SMOKE_'+user.toUpperCase()+'_SESSION_FILE']
+  const stat = await lstat(file)
+  if (!stat.isFile() || stat.uid!==process.getuid() || (stat.mode & 0o077)) throw new Error('需要仅本人可读的测试会话文件')
+  for (const line of (await readFile(file,'utf8')).split(/\r?\n/)) {
+    const [host,subdomains,path,secure,expiry,name,value] = line.replace(/^#HttpOnly_/,'').split('\t')
+    if (host!==new URL(BASE).hostname || subdomains!=='FALSE' || path!=='/' || secure!=='TRUE') continue
+    if (expiry!=='0' && !(Number(expiry)*1000>Date.now())) continue
+    if (['yaji_session','yaji_csrf'].includes(name) && value) jar.set(name,value)
+  }
+  const r = await http('GET', '/api/auth/session')
+  if (r.json?.instance?.id !== INSTANCE || !r.json.user || (user==='admin')!==(r.json.user.role==='admin')) throw new Error('请核对平台测试会话和实例')
+  return { username:r.json.user.username, csrf: r.json?.csrfToken || '', cookies: new Map(jar) }
 }
 function asUser(cookies) {
   jar.clear()
@@ -68,12 +75,12 @@ function asUser(cookies) {
 }
 
 // ---------------- 准备数据 ----------------
-const owner = await login('linjian')
+const owner = await login('owner')
 const admin = await login('admin')
 let seed = null
 let seedDetail = {}
 {
-  // catalog 提供 owner.username；优先选 linjian 拥有的 web 预览作品（issue 夹具清理需要 owner）。
+  // catalog 提供 owner.username；优先选 平台验收成员拥有的 web 预览作品（issue 夹具清理需要 owner）。
   const cat = await http('GET', '/api/registry/catalog?snapshot=1')
   const ownerMap = new Map()
   for (const it of (cat.json?.items || [])) ownerMap.set(it.workId, (it.owner || {}).username || '')
@@ -85,9 +92,9 @@ let seedDetail = {}
     const v = d.version || {}
     const ww = d.work || {}
     if (v.status === 'published' && v.preview?.entryPath && ww.allowDownload !== false) {
-      const isLinjianWeb = ownerMap.get(w.id) === 'linjian' && v.preview?.kind === 'web'
+      const isOwnedWeb = ownerMap.get(w.id) === owner.username && v.preview?.kind === 'web'
       if (!fallback) fallback = [w, d]
-      if (isLinjianWeb) { seed = w; seedDetail = d; break }
+      if (isOwnedWeb) { seed = w; seedDetail = d; break }
     }
   }
   if (!seed && fallback) [seed, seedDetail] = fallback

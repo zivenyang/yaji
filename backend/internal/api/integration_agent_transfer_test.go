@@ -30,6 +30,10 @@ func TestAgentAuthenticatedTransfer(t *testing.T) {
 	// Exercise the actual filesystem/transport code of the acceptance helper;
 	// the interactive browser grant remains a separate on-site step.
 	workspace := t.TempDir()
+	ca := filepath.Join(workspace, "ca.pem")
+	if err := os.WriteFile(ca, e.op.publicCA, 0600); err != nil {
+		t.Fatal(err)
+	}
 	python, err := exec.LookPath("python3")
 	if err != nil {
 		t.Fatal("agent transfer regression requires Python 3")
@@ -52,6 +56,7 @@ try:
 finally:
     os.close(fd)
 `, adapterPath)
+		cmd.Env = append(os.Environ(), "SSL_CERT_FILE="+ca)
 		cmd.Stdin = bytes.NewReader(msg) // never put a credential in argv/output
 		out, err := cmd.Output()
 		if err != nil {

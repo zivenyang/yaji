@@ -32,7 +32,7 @@ def recompute_digest(files: list[dict]) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--base", default="http://yaji.intranet.test")
+    parser.add_argument("--base", default="https://yaji.intranet.test")
     parser.add_argument("--state", default="/run/evidence/state.json")
     parser.add_argument("--evidence", default="/run/evidence/restore-results.json")
     parser.add_argument("--gitea-url", default="https://gitea.intranet.test:3000/yaji/ridge-site.git")
@@ -41,7 +41,8 @@ def main() -> int:
     with open(args.state, encoding="utf-8") as fh:
         state = json.load(fh)
     owner = Client(args.base)
-    owner.login_local(state["owner"]["username"], state["owner"]["password"])
+    if owner.platform_session("OWNER")["user"]["id"] != state["owner"]["id"]:
+        raise AssertionError("恢复后的成员不匹配")
     work_id = state["giteaWork"]
     version_id = state["giteaVersion"]
 

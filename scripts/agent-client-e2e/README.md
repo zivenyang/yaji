@@ -1,5 +1,7 @@
 # 真实客户端远程 MCP 端到端验收入口（A6/B4）
 
+> M2 使用[隔离验收](../../docs/m2-identity.md)启动测试 issuer、真实 Chrome 和两款 CLI。单独运行 oauth_login.py 时指定 --session-file，提供仅本人可读的目标雅集测试会话。以下历史 GA 栈和模型环境示例不属于本次 M2 登录验收。
+
 用**真实** Claude Code 2.1.318 与 Codex CLI 0.173.0，各自在独立工作目录、独立隔离栈
 （独立 compose project / PostgreSQL / RustFS / 端口 / 库 / 桶 / OAuth 客户端）中完成：
 

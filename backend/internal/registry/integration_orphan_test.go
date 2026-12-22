@@ -49,8 +49,8 @@ func TestScanOrphansNeverDeletesReferencedObjects(t *testing.T) {
 	workID := "wk_orphan_" + nonce
 	versionID := "ver_orphan_" + nonce
 	now := time.Now().UTC()
-	if _, err := store.Exec(ctx, `insert into users (id, username, display_name, password_hash, role, status, created_at, updated_at)
-		values ($1,$2,'孤儿扫描测试','x','member','active',now(),now())`, userID, "orphan"+nonce); err != nil {
+	if _, err := store.Exec(ctx, `insert into users (id, username, display_name, issuer,subject, role, status, created_at, updated_at)
+		values ($1,$2,'孤儿扫描测试','https://test.invalid',gen_random_uuid(),'member','active',now(),now())`, userID, "orphan"+nonce); err != nil {
 		t.Fatalf("插入用户失败: %v", err)
 	}
 	if _, err := store.Exec(ctx, `insert into works (id, owner_id, title, visibility, slug, created_at, updated_at)

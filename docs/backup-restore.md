@@ -1,5 +1,7 @@
 # 雅集 · 备份与恢复
 
+> M2 请优先按[平台身份与恢复](m2-identity.md)执行。使用 0040 快照和全新项目。旧版演练记录保留作历史参考。恢复后先核对撤销和治理记录，再用新签发的雅集测试会话验收。
+
 **状态：** P4 GA + 远程 MCP 候选 AR-6 收口（2026-12-03）。备份允许**短暂停写**以取得 PostgreSQL
 与 RustFS 的一致快照；不承诺跨存储事务或零停机。恢复目标必须是**全新 compose 项目/空卷**。
 恢复核对拆为**只读快照阶段**与**授权正负控阶段**；两阶段都完成前不得切流。
@@ -11,7 +13,7 @@
 | PostgreSQL | `pg_dump -Fc` | 账号哈希、作品、版本、P2 Issues/举报/通知、P3 统计、审计等 |
 | RustFS 对象 | 停止 rustfs 后对数据卷做 `tar.gz` | dist tarball、manifest、逐文件对象 |
 | metadata.json | 脚本生成（formatVersion=2，兼容 v1） | migration head、P2/P3 表计数、对象统计、镜像/digest、两项 SHA-256、停写时间窗 |
-| 配置/密钥 | **不在备份中** | `YAJI_DB_PASSWORD`、S3 密钥、`YAJI_SESSION_SECRET`、LDAP 账号、CA 私钥、管理员密码由运维独立保管 |
+| 配置/密钥 | **不在备份中** | `YAJI_DB_PASSWORD`、S3 密钥、`YAJI_SESSION_SECRET`、oiam 客户端密钥和 mTLS 私钥由运维独立保管 |
 
 备份目录含私有数据：脚本拒绝写入 Git 工作区，目录 700、文件 600。不要把备份、密钥、`.env`
 放进 Git 或普通发行包。
@@ -89,15 +91,15 @@ bash scripts/verify-restore.sh --env yaji-restore.env --backup <dir> --project <
 bash scripts/verify-restore.sh --env yaji-restore.env --backup <dir> --project <new-project> \
   --compose <release>/docker-compose.yml --auth-verify \
   --private-work-id wk_... --owner-id usr_... \
-  --login-user <fixture-synthetic-account> --login-password-file /run/secrets/ar6-fixture-password \
+  --base-url "$YAJI_PUBLIC_ORIGIN" --session-file /run/secrets/recovered.cookies \
   --json --report /run/ar6/verify-auth.json
 ```
 
 约束（fail-closed）：
 
-- `--private-work-id`、`--owner-id`、正常登录账号与 0600 密码文件必须显式提供；缺失退出 2；
+- `--private-work-id`、`--owner-id`、恢复实例 HTTPS origin 与 0600 Netscape 会话文件必须显式提供；缺失退出 2；
 - 先核对数据库中该作品的实际 `owner_id == --owner-id`，不匹配/作品不存在即 FAIL；
-- 用恢复目标 `POST /api/auth/login` 正常登录，`/api/me` 用户必须等于 `--owner-id`；
+- 用恢复目标 通过 oiam 重新登录，`/api/me` 用户必须等于 `--owner-id`；
 - 私有作品 owner 访问=200、匿名访问=404；不使用生产 Cookie、不注入数据库会话；
 - 演练后经 `POST /api/auth/logout` 撤销短期会话，并复核原 Cookie 访问 401；
 - 凭据不写入证据/报告/标准输出；证据只留 HTTP 码、ID、计数。
@@ -126,8 +128,8 @@ bash scripts/verify-restore.sh --env yaji-restore.env --backup <dir> --project <
 
 ```sh
 bash deploy/release/restore-cutover.sh --env yaji-restore.env --project <new-project> \
-  --backup /srv/yaji-backup/2026-12-02 --schema head16|head17|head18|head19|auto \
-  --changes /srv/yaji-cutover/changes.json [--expect-head 16|17|18|19] \
+  --backup /srv/yaji-backup/2026-12-02 --schema head40 \
+  --changes /srv/yaji-cutover/changes.json [--expect-head 40] \
   [--expected-instance <id>] [--base-url http://127.0.0.1:PORT] \
   [--execute] [--json-report /run/ar6/cutover-report.json]
 ```
@@ -135,7 +137,7 @@ bash deploy/release/restore-cutover.sh --env yaji-restore.env --project <new-pro
 - **默认 dry-run，零写库**：只做只读校验并打印将执行 SQL 节选；`--execute` 才在单个
   PostgreSQL 事务内执行撤销+治理重放，任一目标未命中/终态不满足整体回滚；
 - **写前绑定备份证据**：`postgres.dump`/`rustfs-data.tar.gz` 的实际 SHA-256 必须等于 metadata；
-  备份 `migrationHead` 必须是 16/17/18/19；与 `--schema`/`--expect-head` 不一致即拒绝；
+  备份 M2 `migrationHead` 必须是 40；与 `--schema`/`--expect-head` 不一致即拒绝；
 - **写前绑定目标**：compose project label、实际数据卷 driver/options/project label、容器实际挂载、
   `/healthz` 实例 ID、实际 PG head；错项目/错实例/错卷/错 head 在任何写入前拒绝；
 - **schema 门禁**：head16 只撤销 head16 存在的表/view，且不得要求 `upload_grants`/
@@ -174,7 +176,7 @@ bash deploy/release/restore-cutover.sh --env yaji-restore.env --project <new-pro
 执行成功后仍需运行同版 `verify-install.sh` 与阶段 2 授权核对，并由独立评审核对
 变更单/审计/镜像 SHA；脚本不切流量、不改 env。
 
-### 3.5 两条恢复路径
+### 3.5 历史两条恢复路径（仅针对旧包，M2 见上文）
 
 | 路径 | 包/数据 | 验证点 |
 |---|---|---|
@@ -272,9 +274,9 @@ dist/manifest 的 draft/历史版本，`publicImpact` 按“公开且已发布�
 
 - `YAJI_DB_PASSWORD`、`YAJI_S3_ACCESS_KEY`、`YAJI_S3_SECRET_KEY`；
 - `YAJI_SESSION_SECRET`（轮换使签名的 OAuth state 失效，不撤销数据库中的会话、授权码或 OAuth token）；
-- LDAP 服务账号 DN/密码、Git 服务账号（如导入需要）；
+- oiam 密钥、Git 服务账号（如导入需要）；
 - 内网 CA 私钥与反向代理 TLS 证书私钥；
-- 首次管理员密码（仅初始化使用）。
+- 经复核的管理员平台 issuer、UUID 与准入清单。
 
 建议放入组织秘密管理/加密介质，备份目录与应用配置分开授权。
 
@@ -317,7 +319,7 @@ dist/manifest 的 draft/历史版本，`publicImpact` 按“公开且已发布�
 ## 7. 限制
 
 - 文件级卷快照绑定 Docker 卷；非 Docker 存储需改用对象存储级复制并重新验收。
-- 不保证与外部 Gitea/LDAP 状态一致；不包含源 Gitea 仓库历史。
+- 不保证与外部 Gitea/oiam 状态一致；不包含源 Gitea 仓库历史。
 - 票据行随备份恢复，旧下载/预览票据在切流撤销前可能仍有效。`yaji-admin cleanup` 只处理过期项，
   不能作为即时撤销证明；切流门禁单独撤销并做负控。
 - `verify-storage` 默认不限制版本数（全量清单）；`--object-limit` 仅限制对象读取预算并显式

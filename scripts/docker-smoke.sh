@@ -14,10 +14,9 @@
 # 环境变量：
 #   YAJI_SMOKE_BASE_URL     默认 http://localhost:18080（必须与 PUBLIC_ORIGIN 一致）
 #   YAJI_PREVIEW_BASE_URL   默认 http://127.0.0.1:18081
-#   YAJI_DEV_PASSWORD       默认 yaji-dev-only（仅本地开发）
 #   YAJI_SMOKE_FULL         auto|1|0，默认 auto（有 Go 就跑完整 smoke）
 #
-# 注意：yaji-smoke 会创建并清理 smoke-* 临时账号/作品；审计记录保留。
+# 注意：yaji-smoke 使用三份隔离平台测试会话，仅创建并清理临时作品；审计记录保留。
 set -uo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
@@ -39,7 +38,7 @@ if ! docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "${DOCKER_SMOKE_PROJ
 fi
 for origin in "$BASE_URL" "$PREVIEW_BASE_URL"; do
   case "$origin" in
-    http://127.0.0.1:*|http://localhost:*) ;;
+    https://127.0.0.1:*|https://localhost:*|http://127.0.0.1:*|http://localhost:*) ;;
     *) printf 'FAIL  TARGET_REJECTED：非本机目标 %s（docker-smoke 仅限一次性本机隔离栈）\n' "$origin" >&2; exit 2 ;;
   esac
 done
@@ -61,14 +60,21 @@ base, preview, fport, aport = sys.argv[1:5]
 def port_of(raw):
     u=urllib.parse.urlsplit(raw)
     return u.port or (443 if u.scheme=="https" else 80)
-if port_of(base) != int(fport):
+if urllib.parse.urlsplit(base).scheme!="https" and port_of(base) != int(fport):
     print(f"FAIL  PROJECT_TARGET_MISMATCH：BASE_URL 端口 {port_of(base)} != project frontend 映射 {fport}（R-05）", file=sys.stderr)
     raise SystemExit(2)
-if port_of(preview) != int(aport):
+if urllib.parse.urlsplit(preview).scheme!="https" and port_of(preview) != int(aport):
     print(f"FAIL  PROJECT_TARGET_MISMATCH：PREVIEW URL 端口 {port_of(preview)} != project app 映射 {aport}（R-05）", file=sys.stderr)
     raise SystemExit(2)
 PY
 if [[ $? -ne 0 ]]; then exit 2; fi
+if [[ "$BASE_URL" == https://* ]]; then
+  actual_origin="$(docker exec "$DOCKER_SMOKE_PROJECT-app-1" printenv YAJI_PUBLIC_ORIGIN)"
+  [[ "$actual_origin" == "$BASE_URL" ]] || { echo 'HTTPS origin 与项目配置不符'; exit 2; }
+fi
+if [[ "$PREVIEW_BASE_URL" == https://* ]]; then
+  [[ "$(docker exec "$DOCKER_SMOKE_PROJECT-app-1" printenv YAJI_PREVIEW_BASE_URL)" == "$PREVIEW_BASE_URL" ]] || exit 2
+fi
 session_json="$(mktemp)"
 code="$(curl -sS --max-redirs 0 -o "$session_json" -w '%{http_code}' --max-time 10 "$BASE_URL/api/auth/session" 2>/dev/null || true)"
 actual_inst="$(python3 - "$session_json" <<'PY'
@@ -87,7 +93,6 @@ if [[ "$actual_inst" != "$DOCKER_EXPECT_INSTANCE" ]]; then
   exit 2
 fi
 rm -f "$session_json"
-DEV_PASSWORD="${YAJI_DEV_PASSWORD:-yaji-dev-only}"
 SMOKE_ALLOWED="${YAJI_SMOKE_ALLOWED_ORIGINS:-}"
 SMOKE_INSTANCE="${YAJI_SMOKE_EXPECT_INSTANCE_ID:-}"
 FULL_SMOKE="${YAJI_SMOKE_FULL:-auto}"
@@ -177,7 +182,6 @@ http_post_json() { # http_post_json <outfile> <url> <json> [curl args...]
   printf '%s' "$code"
 }
 
-json_body() { python3 -c 'import json,sys; print(json.dumps({"username":sys.argv[1],"password":sys.argv[2]}))' "$1" "$2"; }
 
 # pick_public_work <works.json>：输出 work_id|version_id|owner|slug|default_semver
 pick_public_work() {
@@ -307,15 +311,20 @@ else
   bad "instance.publishReview" "期望 auto，实际 ${publish_review:-<空>}"
 fi
 
-login_body="$(json_body linjian "$DEV_PASSWORD")"
-code=$(http_post_json "$TMP/login.json" "$BASE_URL/api/auth/login" "$login_body" -c "$COOKIES" -b "$COOKIES")
-login_user="$(json_val "$TMP/login.json" "user.username" 2>/dev/null || true)"
-if [[ "$code" == "200" ]] && [[ "$login_user" == "linjian" ]]; then
-  ok "开发账号 linjian 登录成功（seed 已执行）"
-else
-  bad "linjian 登录" "HTTP ${code}，user.username=${login_user:-<空>}；先执行 make docker-seed"
-fi
-
+[[ "$BASE_URL" == https://* ]] || { echo "需要 HTTPS 隔离测试实例"; exit 1; }
+python3 - "${YAJI_SMOKE_OWNER_SESSION_FILE:?需要登录后的专用 Netscape Cookie 文件}" "$COOKIES" "$BASE_URL" <<'PYCOOKIE' || exit 2
+import os, stat, sys, urllib.parse
+src, dst, origin = sys.argv[1:]
+info = os.lstat(src)
+if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+    raise SystemExit("需要仅本人可读的 Cookie 文件")
+with open(src) as f, open(dst, 'w') as out:
+    print('# Netscape HTTP Cookie File',file=out)
+    for line in f:
+        fields = line.removeprefix('#HttpOnly_').rstrip().split('\t')
+        if len(fields)==7 and fields[:4]==[urllib.parse.urlsplit(origin).hostname,'FALSE','/','TRUE'] and fields[5] in ('yaji_session','yaji_csrf'):
+            out.write(line)
+PYCOOKIE
 CSRF="$(awk '$6 == "yaji_csrf" { v = $7 } END { print v }' "$COOKIES")"
 if [[ -n "$CSRF" ]]; then
   ok "登录返回 yaji_csrf Cookie"
@@ -325,7 +334,7 @@ fi
 
 code=$(http_get "$TMP/me.json" "$BASE_URL/api/me" -b "$COOKIES")
 me_user="$(json_val "$TMP/me.json" "user.username" 2>/dev/null || true)"
-if [[ "$code" == "200" ]] && [[ "$me_user" == "linjian" ]]; then
+if [[ "$code" == "200" ]] && [[ -n "$me_user" ]]; then
   ok "GET /api/me 会话有效"
 else
   bad "GET /api/me" "HTTP ${code}，user.username=${me_user:-<空>}"
@@ -334,9 +343,9 @@ fi
 code=$(http_get "$TMP/my-works.json" "$BASE_URL/api/me/works" -b "$COOKIES")
 my_count="$(json_val "$TMP/my-works.json" "items" 2>/dev/null | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))' 2>/dev/null || echo 0)"
 if [[ "$code" == "200" ]] && [[ "${my_count:-0}" -gt 0 ]]; then
-  ok "seed 数据可见：linjian 名下作品 ${my_count} 件"
+  ok "平台成员 名下作品 ${my_count} 件"
 else
-  bad "seed 数据（/api/me/works）" "HTTP ${code}，作品数 ${my_count:-0}"
+  bad "请先以平台验收账号创建至少一件作品（/api/me/works）" "HTTP ${code}，作品数 ${my_count:-0}"
 fi
 
 # P3 运营统计主路径（容器内 0014 + worker + HTTP/CSV）。
@@ -364,7 +373,7 @@ if [[ -n "$p3_work_id" ]]; then
     bad "P3 作品 CSV" "HTTP ${code} 或表头不符"
   fi
 else
-  bad "P3 作品统计" "seed 中没有可用于统计的作品 ID"
+  bad "P3 作品统计" "平台验收账号下没有可用于统计的作品 ID"
 fi
 code=$(http_get "$TMP/health.json" "$BASE_URL/healthz")
 health_analytics="$(json_val "$TMP/health.json" "analytics.enabled" 2>/dev/null || true)"
@@ -577,8 +586,7 @@ else
 fi
 
 # 下架作品的公开面与 Registry 不可读。
-admin_body="$(json_body admin "$DEV_PASSWORD")"
-code=$(http_post_json "$TMP/admin-login.json" "$BASE_URL/api/auth/login" "$admin_body" -c "$TMP/admin-cookies.txt" -b "$TMP/admin-cookies.txt")
+cp "${YAJI_SMOKE_ADMIN_SESSION_FILE:?需要管理员测试会话文件}" "$TMP/admin-cookies.txt"
 code=$(http_get "$TMP/admin-works.json" "$BASE_URL/api/admin/works" -b "$TMP/admin-cookies.txt")
 takedown_pkg="$(python3 - "$TMP/admin-works.json" <<'PY'
 import json,sys
@@ -649,7 +657,6 @@ if [[ "$run_full" == "1" ]]; then
   elif (cd "$ROOT/backend" && \
       YAJI_SMOKE_BASE_URL="$BASE_URL" \
       YAJI_PREVIEW_BASE_URL="$PREVIEW_BASE_URL" \
-      YAJI_DEV_PASSWORD="$DEV_PASSWORD" \
       YAJI_SMOKE_ALLOWED_ORIGINS="$SMOKE_ALLOWED" \
       YAJI_SMOKE_EXPECT_INSTANCE_ID="$SMOKE_INSTANCE" \
       go run ./cmd/yaji-smoke "$@"); then

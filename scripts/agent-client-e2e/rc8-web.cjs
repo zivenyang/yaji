@@ -1,9 +1,9 @@
 // Run from the repo root after building web/dist, with playwright-core and Chrome:
-// bash scripts/ga-isolated-stack.sh run --role rc8web -- node scripts/agent-client-e2e/rc8-web.cjs
+// Run from TestPlatformBrowser on a fresh isolated stack.
 const assert = require('node:assert/strict')
 const { randomUUID } = require('node:crypto')
 const { chromium } = require('playwright-core')
-const { GA_BASE_URL: origin, GA_INSTANCE_ID: instance, GA_DEV_PASSWORD: password } = process.env
+const { GA_BASE_URL: origin, GA_INSTANCE_ID: instance } = process.env
 const button = (root, name) => root.getByRole('button', { name, exact: true })
 const link = (root, name) => root.getByRole('link', { name, exact: true })
 let step = 'isolation'
@@ -15,9 +15,7 @@ async function login(browser, viewport, username) {
   const session = await (await context.request.get('/api/auth/session', { maxRedirects: 0 })).json()
   assert.equal(session.instance.id, instance)
   assert.equal(session.instance.publishReview, 'auto')
-  const res = await context.request.post('/api/auth/login', { data: { username, password }, maxRedirects: 0 })
-  assert.equal(res.status(), 200)
-  const { csrfToken } = await res.json()
+  const csrfToken = await require('./web-fixture.cjs').platformLogin(context, username)
   const page = await context.newPage()
   const write = async (method, path, data, multipart) => {
     const headers = { 'X-CSRF-Token': csrfToken, Origin: origin }
@@ -351,10 +349,10 @@ async function exercise(browser, viewport) {
 }
 
 async function run() {
-  assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/)
-  assert.match(instance, /^yaji-p4-rc8web-[a-f0-9]+$/)
-  assert.ok(password)
-  const browser = await chromium.launch({ channel: 'chrome', headless: true, env: { HOME: process.env.HOME, PATH: process.env.PATH } })
+  assert.match(origin, /^https:\/\/127\.0\.0\.1:\d+$/)
+  assert.match(instance, /^yaji-(?:p4-rc8web|m2-browser)-[a-f0-9]+$/)
+  assert.ok(process.env.YAJI_TEST_ISSUER)
+  const browser = await chromium.launch({ channel: 'chrome', args: ['--ignore-certificate-errors-spki-list=' + process.env.YAJI_TEST_SPKI], headless: true, env: { HOME: process.env.HOME, PATH: process.env.PATH } })
   try {
     const desktop = await exercise(browser, { width: 1280, height: 900 })
     const mobile = await exercise(browser, { width: 390, height: 844 })

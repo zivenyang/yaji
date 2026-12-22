@@ -121,7 +121,7 @@ func TestRateLimitMiddlewareLogin(t *testing.T) {
 	}))
 	call := func(ip string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+		req := httptest.NewRequest(http.MethodGet, "/api/auth/oidc/start", nil)
 		req.RemoteAddr = ip + ":54321"
 		handler.ServeHTTP(rec, req)
 		return rec
@@ -201,7 +201,7 @@ func TestRateLimitDisabled(t *testing.T) {
 	}))
 	for i := 0; i < 5; i++ {
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+		req := httptest.NewRequest(http.MethodGet, "/api/auth/oidc/start", nil)
 		req.RemoteAddr = "10.9.0.1:1234"
 		handler.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
@@ -282,7 +282,7 @@ func TestRateLimitTrustedProxyBuckets(t *testing.T) {
 	}))
 	serve := func(remote, xff string) int {
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+		req := httptest.NewRequest(http.MethodGet, "/api/auth/oidc/start", nil)
 		req.RemoteAddr = remote
 		if xff != "" {
 			req.Header.Set("X-Forwarded-For", xff)

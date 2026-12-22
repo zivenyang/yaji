@@ -27,6 +27,7 @@ import (
 	"yaji/internal/app"
 	"yaji/internal/config"
 	"yaji/internal/db"
+	"yaji/internal/ids"
 	"yaji/internal/legaldoc"
 	"yaji/internal/preview"
 	"yaji/internal/registry"
@@ -44,6 +45,7 @@ var (
 )
 
 type testEnv struct {
+	op          *testProvider
 	store       *db.Store
 	blob        *storage.S3
 	cfg         *config.Config
@@ -105,7 +107,7 @@ func setupIntegration(dbURL, s3Endpoint string) (*testEnv, error) {
 	cfg := &config.Config{
 		DatabaseURL: dbURL, S3Endpoint: s3Endpoint, S3AccessKey: access, S3SecretKey: secret,
 		S3Bucket: bucket, S3Region: "us-east-1", SessionSecret: "integration-test-session-secret-32b",
-		InstanceID: "yaji-test", Mode: "intranet", RegistrationEnabled: true,
+		WebDist: "web/dist", InstanceID: "yaji-m2-browser-" + ids.HexToken(6), Mode: "intranet",
 		PreviewEnabled: true, GitAllowFile: true, ApprovalTTL: 24 * time.Hour,
 		SessionTTL: 30 * 24 * time.Hour, TicketTTL: 10 * time.Minute, UploadTTL: time.Hour, GitTimeout: 60 * time.Second,
 		PublishReview: "auto", TakedownPublicStatus: "410",
@@ -116,14 +118,20 @@ func setupIntegration(dbURL, s3Endpoint string) (*testEnv, error) {
 	cfg.PreviewBaseURL = pv.URL
 	// 与 cmd/yajid 使用同一个生产入口装配：同一 MCPAuthenticator、路由、中间件与限流。
 	application := app.Build(cfg, store, blob, nil)
-	ts := httptest.NewServer(application.Root)
+	ts := httptest.NewUnstartedServer(application.Root)
+	op := &testProvider{}
+	cfg.CookieSecure = true
+	if err := op.start(ts, application.API.Auth); err != nil {
+		return nil, err
+	}
+	ts.StartTLS()
 	application.RebindOrigin(ts.URL)
-	return &testEnv{store: store, blob: blob, cfg: cfg, srv: application.API, apiServer: ts, preview: pv, origin: ts.URL, previewBase: pv.URL}, nil
+	return &testEnv{op: op, store: store, blob: blob, cfg: cfg, srv: application.API, apiServer: ts, preview: pv, origin: ts.URL, previewBase: pv.URL}, nil
 }
 
 func (e *testEnv) reset(t *testing.T) {
 	t.Helper()
-	_, err := e.store.Pool.Exec(context.Background(), `truncate table identities, sessions, oauth_codes, oauth_tokens, oauth_clients,
+	_, err := e.store.Pool.Exec(context.Background(), `truncate table oidc_transactions,oauth_decisions,identity_events,revoked_platform_sessions,platform_subjects, sessions, oauth_codes, oauth_tokens, oauth_clients,
 		notifications, issue_events, issue_label_links, issue_assignees, issue_comments, issue_labels, issues,
 		reports, likes, bookmarks, user_follows, approvals, audit, operations, idempotency_keys, uploads,
 		download_tickets, preview_tickets, jobs, version_evidence, analytics_job_state, work_stats_daily, work_version_stats_daily, work_stats_daily_referrers, work_stats_baseline, analytics_events, analytics_seen, work_versions, works, users restart identity cascade`)
@@ -191,28 +199,6 @@ func (c *testClient) json(method, path string, payload any, headers map[string]s
 		_ = json.Unmarshal(data, &out)
 	}
 	return status, out, header
-}
-
-func (e *testEnv) register(t *testing.T, display string) *testClient {
-	t.Helper()
-	userSeq++
-	c := e.newClient()
-	c.t = t
-	c.username = fmt.Sprintf("it%dx%d", time.Now().UnixNano()%1000000, userSeq)
-	status, out, _ := c.json(http.MethodPost, "/api/auth/register", map[string]any{
-		"username": c.username, "displayName": display, "password": "integration-pass-123",
-	}, nil)
-	if status != http.StatusCreated {
-		t.Fatalf("注册失败: %d %+v", status, out)
-	}
-	c.csrf, _ = out["csrfToken"].(string)
-	if u, ok := out["user"].(map[string]any); ok {
-		c.userID, _ = u["id"].(string)
-	}
-	if c.userID == "" || c.csrf == "" {
-		t.Fatalf("注册响应缺少 user/csrf: %+v", out)
-	}
-	return c
 }
 
 func (e *testEnv) promoteAdmin(t *testing.T, c *testClient) {
@@ -830,7 +816,11 @@ func TestIdempotencyAuditAndAccountDisable(t *testing.T) {
 	}
 	fresh := e.newClient()
 	fresh.t = t
-	status, loginOut, _ := fresh.json(http.MethodPost, "/api/auth/login", map[string]any{"username": target.username, "password": "integration-pass-123"}, nil)
+	var sub string
+	if err := e.store.QueryRow(context.Background(), "select subject::text from users where id=$1", target.userID).Scan(&sub); err != nil {
+		t.Fatal(err)
+	}
+	status, _, loginOut := fresh.signIn("/api/auth/oidc/start", sub, "newdevice")
 	if status != http.StatusForbidden {
 		t.Fatalf("禁用账号登录期望 403，实际 %d %+v", status, loginOut)
 	}

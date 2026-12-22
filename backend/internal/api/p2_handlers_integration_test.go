@@ -77,8 +77,8 @@ func p2SeedUser(t *testing.T, store *db.Store, display, role string) model.User 
 	}
 	u := model.User{ID: ids.New("usr"), DisplayName: display, Role: role, Status: "active"}
 	u.Username = "p2it_" + strings.TrimPrefix(u.ID, "usr_")
-	if _, err := store.Exec(context.Background(), `insert into users(id,username,display_name,password_hash,role,status,created_at,updated_at)
-		values($1,$2,$3,'x',$4,'active',now(),now())`, u.ID, u.Username, u.DisplayName, u.Role); err != nil {
+	if _, err := store.Exec(context.Background(), `insert into users(id,username,display_name,issuer,subject,role,status,created_at,updated_at)
+		values($1,$2,$3,'https://test.invalid',gen_random_uuid(),$4,'active',now(),now())`, u.ID, u.Username, u.DisplayName, u.Role); err != nil {
 		t.Fatalf("插入用户失败: %v", err)
 	}
 	return u

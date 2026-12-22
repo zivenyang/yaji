@@ -1,5 +1,4 @@
-// Package auth 实现本地账号密码哈希、会话、Bearer/OAuth 令牌校验与 PKCE。
-// 只保存密码哈希与令牌哈希，从不记录明文密码/令牌。
+// Package auth manages platform login, local sessions and OAuth credentials.
 package auth
 
 import (
@@ -9,21 +8,20 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
-	"fmt"
+
 	"net/http"
 	"regexp"
-	"strconv"
+
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
-	"golang.org/x/crypto/argon2"
-
 	"yaji/internal/config"
 	"yaji/internal/db"
 	"yaji/internal/httpx"
-	"yaji/internal/ids"
+	"yaji/internal/platform"
+
 	"yaji/internal/model"
 )
 
@@ -59,6 +57,7 @@ var DefaultScopes = []string{ScopeRead, ScopeSocial, ScopeFeedback, ScopePublish
 
 // Actor 是已完成认证的调用者。
 type Actor struct {
+	Binding       platform.Binding `json:"-"`
 	User          model.User
 	AuthType      string
 	Scopes        map[string]bool
@@ -97,74 +96,6 @@ type Service struct {
 }
 
 func New(store *db.Store, cfg *config.Config) *Service { return &Service{Store: store, Cfg: cfg} }
-
-// ---------- 密码 ----------
-
-const (
-	argonTime    = 3
-	argonMemory  = 64 * 1024
-	argonThreads = 2
-	argonKeyLen  = 32
-)
-
-// PasswordNotSet 是目录首登账号的占位哈希：不是合法 Argon2id 串，
-// 因此本地密码登录永远失败；不会被当作可校验密码。
-const PasswordNotSet = "!ldap-only"
-
-// HashPassword 生成 Argon2id 编码串。
-func HashPassword(password string) (string, error) {
-	if len(password) < 10 || len(password) > 200 {
-		return "", errors.New("密码长度必须为 10–200 个字符")
-	}
-	salt := ids.RandomBytes(16)
-	key := argon2.IDKey([]byte(password), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
-	return fmt.Sprintf("$argon2id$v=19$m=%d,t=%d,p=%d$%s$%s",
-		argonMemory, argonTime, argonThreads,
-		base64.RawStdEncoding.EncodeToString(salt),
-		base64.RawStdEncoding.EncodeToString(key)), nil
-}
-
-// VerifyPassword 校验密码。未知格式返回错误；密码不符返回 (false, nil)。
-func VerifyPassword(encoded, password string) (bool, error) {
-	parts := strings.Split(encoded, "$")
-	if len(parts) != 6 || parts[1] != "argon2id" {
-		return false, errors.New("密码哈希格式不支持")
-	}
-	var m uint32
-	var t uint32
-	var p uint8
-	for _, kv := range strings.Split(parts[3], ",") {
-		k, v, ok := strings.Cut(kv, "=")
-		if !ok {
-			return false, errors.New("密码哈希参数无效")
-		}
-		n, err := strconv.ParseUint(v, 10, 32)
-		if err != nil {
-			return false, errors.New("密码哈希参数无效")
-		}
-		switch k {
-		case "m":
-			m = uint32(n)
-		case "t":
-			t = uint32(n)
-		case "p":
-			p = uint8(n)
-		}
-	}
-	if m == 0 || t == 0 || p == 0 {
-		return false, errors.New("密码哈希参数无效")
-	}
-	salt, err := base64.RawStdEncoding.DecodeString(parts[4])
-	if err != nil {
-		return false, errors.New("密码哈希盐无效")
-	}
-	want, err := base64.RawStdEncoding.DecodeString(parts[5])
-	if err != nil {
-		return false, errors.New("密码哈希摘要无效")
-	}
-	got := argon2.IDKey([]byte(password), salt, t, m, p, uint32(len(want)))
-	return subtle.ConstantTimeCompare(got, want) == 1, nil
-}
 
 // ---------- 令牌与 PKCE ----------
 
@@ -205,32 +136,11 @@ type sessionRow struct {
 	// user
 	UUsername    string
 	UDisplayName string
-	UPassword    string
+	Issuer, Sub  string
 	URole        string
 	UStatus      string
 	UCreatedAt   time.Time
 	UUpdatedAt   time.Time
-}
-
-// CreateSession 创建会话并返回原始令牌与 CSRF 令牌（由调用方设置 Cookie）。
-func (s *Service) CreateSession(ctx context.Context, userID string) (token, csrf string, sess *model.Session, err error) {
-	token = ids.Token(32)
-	csrf = ids.Token(32)
-	now := time.Now().UTC()
-	sess = &model.Session{
-		ID:        ids.New("ses"),
-		UserID:    userID,
-		TokenHash: HashToken(token),
-		CSRFToken: csrf,
-		CreatedAt: now,
-		ExpiresAt: now.Add(s.Cfg.SessionTTL),
-	}
-	_, err = s.Store.Exec(ctx, `insert into sessions(id,user_id,token_hash,csrf_token,created_at,expires_at)
-		values($1,$2,$3,$4,$5,$6)`, sess.ID, sess.UserID, sess.TokenHash, sess.CSRFToken, sess.CreatedAt, sess.ExpiresAt)
-	if err != nil {
-		return "", "", nil, fmt.Errorf("创建会话失败: %w", err)
-	}
-	return token, csrf, sess, nil
 }
 
 // SetCookies 写入会话与 CSRF Cookie。会话 Cookie HttpOnly；CSRF Cookie 可被脚本读取。
@@ -262,12 +172,12 @@ func (s *Service) lookupSession(ctx context.Context, token string) (*sessionRow,
 	hash := HashToken(token)
 	row := s.Store.QueryRow(ctx, `
 		select s.id, s.user_id, s.token_hash, s.csrf_token, s.expires_at, s.revoked_at,
-		       u.username, u.display_name, u.password_hash, u.role, u.status, u.created_at, u.updated_at
+		       u.username, u.display_name, u.issuer,u.subject::text, u.role, u.status, u.created_at, u.updated_at
 		from sessions s join users u on u.id = s.user_id
 		where s.token_hash = $1`, hash)
 	var sr sessionRow
 	err := row.Scan(&sr.SessionID, &sr.UserID, &sr.TokenHash, &sr.CSRFToken, &sr.ExpiresAt, &sr.RevokedAt,
-		&sr.UUsername, &sr.UDisplayName, &sr.UPassword, &sr.URole, &sr.UStatus, &sr.UCreatedAt, &sr.UUpdatedAt)
+		&sr.UUsername, &sr.UDisplayName, &sr.Issuer, &sr.Sub, &sr.URole, &sr.UStatus, &sr.UCreatedAt, &sr.UUpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, db.ErrNotFound
 	}
@@ -282,7 +192,7 @@ func (s *Service) lookupBearer(ctx context.Context, token string) (*Actor, error
 	hash := HashToken(token)
 	row := s.Store.QueryRow(ctx, `
 		select t.id, t.client_id, t.scope, t.expires_at, t.revoked_at, t.resource,
-		       u.id, u.username, u.display_name, u.password_hash, u.role, u.status, u.created_at, u.updated_at
+		       u.id, u.username, u.display_name, u.issuer,u.subject::text, u.role, u.status, u.created_at, u.updated_at
 		from oauth_tokens t join users u on u.id = t.user_id
 		where t.token_hash = $1 and t.kind = 'access'`, hash)
 	var (
@@ -293,7 +203,7 @@ func (s *Service) lookupBearer(ctx context.Context, token string) (*Actor, error
 		u                        model.User
 	)
 	err := row.Scan(&tokenID, &clientID, &scope, &expiresAt, &revokedAt, &resource,
-		&u.ID, &u.Username, &u.DisplayName, &u.PasswordHash, &u.Role, &u.Status, &u.CreatedAt, &u.UpdatedAt)
+		&u.ID, &u.Username, &u.DisplayName, &u.Issuer, &u.Subject, &u.Role, &u.Status, &u.CreatedAt, &u.UpdatedAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, db.ErrNotFound
@@ -465,6 +375,13 @@ func (s *Service) resolveBearerToken(ctx context.Context, header string) (*Actor
 		}
 		return nil, httpx.Err(http.StatusInternalServerError, "internal", "校验访问令牌失败")
 	}
+	actor.Binding, err = s.Credential(ctx, "", actor.AccessTokenID)
+	if errors.Is(err, platform.Unavailable) {
+		return nil, httpx.Err(503, "temporarily_unavailable", err.Error())
+	}
+	if err != nil {
+		return nil, httpx.Err(401, "invalid_token", "授权已失效")
+	}
 	return actor, nil
 }
 
@@ -487,7 +404,7 @@ func (s *Service) resolveCookieSession(r *http.Request, checkCSRF bool) (*Actor,
 	actor := &Actor{
 		User: model.User{
 			ID: sr.UserID, Username: sr.UUsername, DisplayName: sr.UDisplayName,
-			PasswordHash: sr.UPassword, Role: sr.URole, Status: sr.UStatus,
+			Issuer: sr.Issuer, Subject: sr.Sub, Role: sr.URole, Status: sr.UStatus,
 			CreatedAt: sr.UCreatedAt, UpdatedAt: sr.UUpdatedAt,
 		},
 		AuthType:     AuthCookie,
@@ -503,6 +420,15 @@ func (s *Service) resolveCookieSession(r *http.Request, checkCSRF bool) (*Actor,
 			return nil, httpx.Err(http.StatusForbidden, "csrf_invalid", "CSRF 校验失败，请刷新页面后重试")
 		}
 	}
+	if r.URL.Path != "/api/auth/logout" {
+		actor.Binding, err = s.Credential(r.Context(), sr.SessionID, "")
+		if errors.Is(err, platform.Unavailable) {
+			return nil, httpx.Err(503, "temporarily_unavailable", err.Error())
+		}
+		if err != nil {
+			return nil, nil
+		}
+	}
 	return actor, nil
 }
 
@@ -516,9 +442,6 @@ func isUnsafeMethod(m string) bool {
 
 func csrfExempt(path string) bool {
 	switch {
-	case path == "/api/auth/register", path == "/api/auth/login", path == "/api/auth/ldap", path == "/api/auth/logout":
-		// logout 仍需有效会话；无 CSRF 的风险是登出 CSRF，可接受但保留会话校验。
-		return path != "/api/auth/logout"
 	case strings.HasPrefix(path, "/oauth/"):
 		return true
 	}

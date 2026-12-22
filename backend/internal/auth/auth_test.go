@@ -2,30 +2,6 @@ package auth
 
 import "testing"
 
-func TestPasswordHashAndVerify(t *testing.T) {
-	hash, err := HashPassword("correct horse battery staple")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if hash == "" || hash == "correct horse battery staple" {
-		t.Fatal("密码必须编码为哈希")
-	}
-	ok, err := VerifyPassword(hash, "correct horse battery staple")
-	if err != nil || !ok {
-		t.Fatalf("正确密码应通过: %v %v", ok, err)
-	}
-	ok, err = VerifyPassword(hash, "wrong password")
-	if err != nil || ok {
-		t.Fatalf("错误密码应失败: %v %v", ok, err)
-	}
-	if _, err := HashPassword("short"); err == nil {
-		t.Fatal("短密码应拒绝")
-	}
-	if _, err := VerifyPassword("$bad$format", "x"); err == nil {
-		t.Fatal("坏哈希格式应报错")
-	}
-}
-
 func TestPKCE(t *testing.T) {
 	// RFC 7636 附录 B 向量。
 	verifier := "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
@@ -52,5 +28,18 @@ func TestTokenHash(t *testing.T) {
 	}
 	if HashToken("abd") == h1 {
 		t.Fatal("不同 token 不应同哈希")
+	}
+}
+
+func TestOIDCTarget(t *testing.T) {
+	for _, v := range []string{"/", "/works/wk_123?version=ver_1&tab=issues#comment", "/me/drafts", "/discover?q=%E9%9B%85", "/topics/1"} {
+		if !validTarget(v) {
+			t.Fatal(v)
+		}
+	}
+	for _, v := range []string{"", "https://other.test", "//", "//?q=1", "//other.test", "/\\other.test", "/%2Fother.test", "/../api", "/%2e%2e/internal", "/api/login", "/oauth/authorize", "/mcp", "/internal", "/%0d%0a", "/%255c", "/a\nb"} {
+		if validTarget(v) {
+			t.Fatal(v)
+		}
 	}
 }

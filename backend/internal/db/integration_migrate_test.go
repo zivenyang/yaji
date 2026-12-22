@@ -83,7 +83,7 @@ func TestReadOnlySnapshotKeepsOneViewAcrossConcurrentCommit(t *testing.T) {
 	}
 }
 
-const expectedHead = 39
+const expectedHead = 40
 
 func checkUpgradePlan(t *testing.T, plan *db.MigrationPlan, from int64) {
 	t.Helper()

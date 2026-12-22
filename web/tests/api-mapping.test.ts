@@ -48,15 +48,15 @@ test('topic and reply work cards retain the cited fixed version', () => {
 })
 
 test('session mapping keeps the real user/role/instance and reads publishReview with auto fallback', () => {
-  const session = mapSession({ user, csrfToken: 'csrf-1', instance: { id: 'yaji-local', mode: 'intranet', registrationEnabled: true, ldapEnabled: false, oidcEnabled: false, previewEnabled: true, publishReview: 'manual' } })
+  const session = mapSession({ user, csrfToken: 'csrf-1', instance: { id: 'yaji-local', mode: 'intranet', oidcEnabled: true, previewEnabled: true, publishReview: 'manual' } })
   assert.equal(session.user?.displayName, '明镜')
   assert.equal(session.user?.role, 'member')
   assert.equal(session.csrfToken, 'csrf-1')
-  assert.equal(session.instance.registrationEnabled, true)
+  assert.equal(session.instance.oidcEnabled, true)
   assert.equal(session.instance.publishReview, 'manual')
   const guest = mapSession({ user: null, csrfToken: null, instance: { id: 'yaji-local', mode: 'intranet' } })
   assert.equal(guest.user, null)
-  assert.equal(guest.instance.registrationEnabled, false)
+  assert.equal(guest.instance.oidcEnabled, false)
   assert.equal(guest.instance.publishReview, 'auto', 'missing publishReview is compatible and stays auto')
 })
 

@@ -1,5 +1,7 @@
 # 雅集 · 发行包升级与回滚（GA Runbook）
 
+> M2 请优先按[平台身份与恢复](m2-identity.md)执行。使用 0040 快照和全新项目。旧版演练记录保留作历史参考。恢复后先核对撤销和治理记录，再用新签发的雅集测试会话验收。
+
 **状态：** P4 GA 初稿（2026-12-02）。适用对象：内网离线发行包 `yaji-release-<version>-<arch>`。
 配套脚本（在发行包根目录）：`upgrade.sh`、`rollback.sh`、`backup.sh`、`restore.sh`、`verify-restore.sh`、`verify-install.sh`。
 **核心原则：备份先行；迁移只增；镜像回滚与数据回滚分开决策。**
@@ -111,15 +113,15 @@ bash "$RECOVERY_TOOLS/verify-restore.sh" --env "$RESTORE_ENV" --backup "$BACKUP_
 # 独立变更/审计对账：生成 changes.json（backup 摘要/head、reconciliation、changes、
 # unresolvedOperations）。缺记录/缺证据保持隔离，不得当零变更。
 bash "$RECOVERY_TOOLS/restore-cutover.sh" --env "$RESTORE_ENV" --project "$RESTORE_PROJECT" \
-  --backup "$BACKUP_DIR" --schema head16|head17|head18|head19|auto \
+  --backup "$BACKUP_DIR" --schema head40 \
   --changes /run/ar6/changes.json --json-report /run/ar6/cutover-dryrun.json
 bash "$RECOVERY_TOOLS/restore-cutover.sh" ... --execute --json-report /run/ar6/cutover-report.json
 
 # 阶段 2：治理对账/撤销后，用恢复目标正常登录新签发的短期会话跑授权正负控
 bash "$RECOVERY_TOOLS/verify-restore.sh" --env "$RESTORE_ENV" --backup "$BACKUP_DIR" \
   --project "$RESTORE_PROJECT" --compose "$MATCHING_RELEASE/docker-compose.yml" --auth-verify \
-  --private-work-id wk_... --owner-id usr_... --login-user <fixture> \
-  --login-password-file /run/secrets/ar6-fixture-password --json --report /run/ar6/verify-auth.json
+  --private-work-id wk_... --owner-id usr_... \
+  --base-url "$YAJI_PUBLIC_ORIGIN" --session-file /run/secrets/recovered.cookies --json --report /run/ar6/verify-auth.json
 bash "$MATCHING_RELEASE/verify-install.sh" --env "$RESTORE_ENV" --project "$RESTORE_PROJECT"
 ```
 
@@ -194,7 +196,7 @@ bash "$MATCHING_RELEASE/verify-install.sh" --env "$RESTORE_ENV" --project "$REST
   并要求用匹配旧包的预升级备份恢复到新隔离实例；`rollback.sh` 同样在切换前执行该门禁。
   任意更高/未知 head 都不得按“兼容”处理。
 - **恢复切流门禁（两阶段）：** 恢复实例通过快照核对后仍不得直接切流。必须提供
-  `restore-cutover.sh --backup <dir> --schema head16|head17|head18|head19|auto --changes <变更单>`
+  `restore-cutover.sh --backup <dir> --schema head40 --changes <变更单>`
   （默认 dry-run 零写，`--execute` 单事务撤销+治理重放）；head16 路径不要求 0017 新表，
   head17/18/19 路径校验各自迁移标记列。变更单必须绑定备份摘要/head、包含独立对账记录；
   缺变更单、`missingRecords=true`、空变更集未声明 `verifiedZeroChanges+evidenceRefs` 一律拒绝；

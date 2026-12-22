@@ -299,6 +299,23 @@ if [[ "$PG_RESTORE_RC" -ne 0 ]]; then
   exit 1
 fi
 RESTORED_MIG="$("${COMPOSE[@]}" exec -T postgres psql -U yaji -d yaji -tAq -c "select coalesce(max(version),0) from schema_migrations" | tr -d '[:space:]')"
+[[ "$RESTORED_MIG" -ge 40 ]] || { echo "M2 恢复要求 0040 或更新的快照" >&2; exit 1; }
+"${COMPOSE[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U yaji -d yaji <<'SQL'
+begin;
+delete from oidc_transactions;
+update sessions set revoked_at=now() where revoked_at is null;
+update oauth_codes set consumed_at=now() where consumed_at is null;
+update oauth_tokens set revoked_at=now() where revoked_at is null;
+update upload_grants set revoked_at=now() where revoked_at is null;
+update download_tickets set revoked_at=now() where revoked_at is null;
+update preview_tickets set revoked_at=now() where revoked_at is null;
+commit;
+SQL
+# 通知 worker 启动后会投递快照中的待发送通知。启动前先按原值精确核对。
+EXPECTED_NOTICES="$(python3 -c 'import json,sys; print(int(json.load(open(sys.argv[1]))["tableCounts"]["notifications"]))' "$BACKUP/metadata.json")"
+RESTORED_NOTICES="$("${COMPOSE[@]}" exec -T postgres psql -U yaji -d yaji -tAq -c 'select count(*) from notifications')"
+[[ "$EXPECTED_NOTICES" == "$RESTORED_NOTICES" ]] || { echo "FAIL  通知快照数不一致"; exit 1; }
+echo "PASS  启动前 notifications=$RESTORED_NOTICES"
 echo "PASS  PostgreSQL 导入完成（单事务，migration head=${RESTORED_MIG}）"
 
 # ---------------------------------------------------------------------------
@@ -372,4 +389,4 @@ echo "  2) 从独立变更/审计记录完成备份后治理对账，区分“�
 echo "  3) 运行同版 restore-cutover.sh（--schema 显式，默认 dry-run）撤销旧凭据并重放仍生效的治理限制；"
 echo "  4) 用恢复目标 fixture 账号正常登录新签发短期会话，运行 verify-restore.sh --auth-verify 跑私有 200/匿名 404 正负控，演练后撤销会话；"
 echo "  5) 运行同版 verify-install.sh，并由独立评审后才能切流；本脚本不切流量。"
-echo "注意：目录/LDAP/CA/会话密钥不在备份中，恢复后由运维重新注入；禁止注入数据库会话或复用生产 Cookie 冒充授权核对。"
+echo "注意：oiam/CA/会话密钥不在备份中，恢复后由运维重新注入；禁止注入数据库会话或复用生产 Cookie 冒充授权核对。"

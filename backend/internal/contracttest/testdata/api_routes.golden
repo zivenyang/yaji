@@ -19,8 +19,8 @@ GET /api/admin/works
 GET /api/approvals
 GET /api/approvals/{id}
 GET /api/audit
-GET /api/auth/ldap
-GET /api/auth/oidc
+GET /api/auth/oidc/callback
+GET /api/auth/oidc/start
 GET /api/auth/session
 GET /api/gallery
 GET /api/issues/{issueId}
@@ -33,7 +33,6 @@ GET /api/me/appeals
 GET /api/me/bookmarks
 GET /api/me/curations/{versionId}
 GET /api/me/following
-GET /api/me/identities
 GET /api/me/impact
 GET /api/me/issues
 GET /api/me/notifications
@@ -81,6 +80,7 @@ GET /api/works/{workId}/versions/{versionId}/showcase
 GET /healthz
 PATCH /api/issues/{issueId}/comments/{commentId}
 PATCH /api/me/exhibition
+PATCH /api/me/profile
 PATCH /api/works/{workId}
 PATCH /api/works/{workId}/cover
 PATCH /api/works/{workId}/issues/{number}
@@ -99,15 +99,10 @@ POST /api/admin/works/{workId}/versions/{versionId}/restore
 POST /api/admin/works/{workId}/versions/{versionId}/takedown
 POST /api/approvals/{id}/approve
 POST /api/approvals/{id}/deny
-POST /api/auth/ldap
-POST /api/auth/login
 POST /api/auth/logout
-POST /api/auth/oidc
-POST /api/auth/register
+POST /api/auth/oidc/switch
 POST /api/issues/{issueId}/comments
-POST /api/me/identities/ldap/bind
 POST /api/me/notifications/read
-POST /api/me/password
 POST /api/topics/{topicId}/issues
 POST /api/topics/{topicId}/replies
 POST /api/transfers/uploads

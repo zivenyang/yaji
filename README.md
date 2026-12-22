@@ -1,5 +1,7 @@
 # 雅集 yaji
 
+**M2 平台身份**　通过 oiam 登录，雅集保留作者标识、展示资料、本域权限与独立 MCP 授权。请先阅读[初始化与联调](docs/m2-identity.md)。
+
 **质量与信任已封板 · `v0.2.0-rc10.20261221`**　打开作品页「版本与验证」，比较两个固定版的文件、许可和运行要求，分别查看作者自测、具体问题的验证与作品维护状态。见[业务规则与升级说明](docs/rc10-quality-trust.md)和[RC10 验收记录](docs/verification/rc10-quality-trust-20261221/README.md)。
 
 **创作复用已封板 · `v0.2.0-rc9.20261221`**　从「看成果」或「找方法」选定固定版，交给 Agent 创作。换会话后可用原指令核对来源、许可和预计署名，再决定是否上传成品。见[复用规则与升级说明](docs/rc9-creation-reuse.md)和[RC9 验收记录](docs/verification/rc9-creation-reuse-20261220/README.md)。
@@ -33,19 +35,11 @@
 
 ```sh
 cp .env.example .env
+# 配置独立端口、数据库、HTTPS 代理、oiam 与 identity 目录后启动
 make dev
 ```
 
-打开 <http://127.0.0.1:8088/>；Agent 接入在 <http://127.0.0.1:8088/connect>。开发账号 `linjian` / `mingjing` / `admin`，密码取 `.env` 的 `YAJI_DEV_PASSWORD`（默认 `yaji-dev-only`，**仅本地开发**）。
-
-容器栈（profile `stack`，默认不启动）：
-
-```sh
-make docker-build
-make docker-up        # Web http://localhost:18080，预览 http://127.0.0.1:18081
-make docker-smoke
-make docker-down
-```
+用配置的 HTTPS 主站打开首页或 `/connect`。公开作品允许匿名浏览，登录需平台准入。seed 作者仅用于展示。容器部署先按[独立实例说明](docs/m2-identity.md)设置项目名、卷、端口和证书，再执行 `YAJI_DATABASE_URL= make docker-up`。
 
 生产/内网部署不要使用默认密码或开发 `.env`：必须替换全部秘密、使用 HTTPS origin 与 Secure Cookie，并先做备份与恢复演练。部署与离线包见 [Docker 部署](docs/docker-deployment.md)、[离线发行包](docs/offline-release.md)、[升级/回滚](docs/upgrade-deploy.md)。
 
@@ -57,10 +51,10 @@ make verify-architecture    # 架构守卫；YAJI_ARCH_MATRIX=1 时含入口矩�
 YAJI_TEST_ISOLATION=1 bash scripts/test-integration.sh   # 真实 PG/RustFS 隔离栈
 make smoke                  # 对运行实例跑 HTTP+MCP 全链路
 bash scripts/docker-smoke.sh                             # 容器栈验收
-bash scripts/p3-e2e.sh                                   # P3 严格 e2e（需隔离实例/库）
+YAJI_TEST_ISOLATION=1 YAJI_TEST_CHROME=1 YAJI_TEST_CLI=1 make test-integration  # 需本机浏览器与客户端
 ```
 
-P4 GA 的完整门禁（迁移/恢复/安全/容量/发布/浏览器）见 [GA checklist](docs/ga-checklist.md)。任何失败/跳过都必须如实登记，不得用旧 PASS 或截图替代。
+旧 P1–P4 脚本中的账号夹具仅适用于历史版本。M2 以[平台身份验收](docs/m2-identity.md)为准。P4 GA 的完整门禁（迁移/恢复/安全/容量/发布/浏览器）见 [GA checklist](docs/ga-checklist.md)。任何失败/跳过都必须如实登记，不得用旧 PASS 或截图替代。
 
 ## 目录
 
@@ -69,7 +63,7 @@ backend/        Go 服务、迁移、seed、smoke、集成测试、运维命令
 web/            React SPA（发现、体验、个人空间、治理与统计）
 docs/           产品、契约、安全、运维、验证与评审
 scripts/        启动、集成、e2e、备份恢复、发行、验收
-deploy/         发行包、镜像、内网验收、LDAP/Gitea 测试
+deploy/         发行包、镜像、内网验收、Gitea 测试
 docker-compose.yml  PostgreSQL 16 + RustFS；stack profile 的 app/frontend；可选 mirror/gitea
 ```
 

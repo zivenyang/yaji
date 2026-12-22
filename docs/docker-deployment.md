@@ -30,17 +30,10 @@ app（Go 容器，127.0.0.1:18088 -> 8088；预览 127.0.0.1:18081 -> 8089）
 
 - Docker Engine / Docker Desktop，Docker Compose v2（本文用 Compose v2 语法验证）。
 - 仓库根目录可写；首次构建需要能访问 Docker 镜像源与 npm registry。Go 依赖已 vendor 到 `backend/vendor`，构建不再需要 Go module proxy。
-- 宿主机端口 `18080`、`18081`、`18088` 可用。若被其它项目占用（例如别的 compose 服务的 `0.0.0.0:8080`），先停止占用者，否则 `frontend` 无法启动。
+- 宿主机端口 `18080`、`18081`、`18088` 可用。若被其它项目占用（例如别的 compose 服务的 `0.0.0.0:8080`），请为本项目另选空闲端口，否则 `frontend` 无法启动。
 - 验收脚本需要 `curl`、`python3`；完整链路 smoke 需要 Go 1.27+（或预置 `backend/yaji-smoke`）。
-- 不需要 Redis、OIDC；LDAP 可选（默认关闭，未配置不影响本地登录），配置见 [LDAP 文档](ldap.md)。
-
-开发默认账号（仅本地开发，密码来自 `YAJI_DEV_PASSWORD`，默认 `yaji-dev-only`）：
-
-| 账号 | 角色 | 用途 |
-|---|---|---|
-| `linjian` | 成员 | seed 作品维护者 |
-| `mingjing` | 成员 | 反馈/举报提交者 |
-| `admin` | 管理员（应急） | 审批、精选、单版撤回、审计 |
+- [M2 平台身份](m2-identity.md)要求外部 HTTPS、独立的 oiam issuer、内部 mTLS 和应用准入。先准备包外证书目录与测试 UUID。注册回调使用浏览器可达的主站 origin，18080 是 TLS 代理的上游端口。
+- seed 只生成展示数据。测试成员经平台登录建档，管理员由受审计命令按 issuer 和 UUID 显式授予。
 
 ## 3. 构建镜像
 
@@ -140,7 +133,7 @@ make docker-smoke
 
 - 前端 `/` 200 且包含 SPA 挂载点；未知页面路径 try_files 回退 200；`/covers/*.svg` 由 nginx 静态返回（未代理到后端）；hashed `/assets/*` 带 `immutable` 长缓存。
 - `GET /api/auth/session` 经 nginx 返回 200（`instance.mode=intranet`）。
-- `linjian` 登录、`yaji_csrf` Cookie、`GET /api/me`、`/api/me/works` 与公开发现流的 seed 数据。
+- 平台成员登录、`yaji_csrf` Cookie、`GET /api/me`、`/api/me/works` 与公开发现流的 seed 数据。
 - `POST /mcp` `initialize` 经 nginx 返回 200；未授权 `tools/list` 返回 401 + `WWW-Authenticate: resource_metadata=...`。
 - 预览站 `/healthz`；创建真实预览票据并访问票据 URL（path 模式 CSP `sandbox allow-scripts`；host 模式 `allow-scripts allow-same-origin`；均 `Cache-Control: no-store`）。
 - 本机有 Go 时额外运行 `backend/cmd/yaji-smoke` 完整 32 项（`YAJI_SMOKE_FULL=0` 可跳过）。
@@ -159,10 +152,9 @@ cd backend && YAJI_SMOKE_BASE_URL=http://localhost:18080 \
 Compose 直接转发这些环境变量（shell 环境优先于 `.env`），用于本地演练和部署边界验证：
 
 ```sh
-# 关闭注册、关闭预览、切换实例模式；seed 会因 public 自动跳过
+# 关闭预览、切换实例模式；seed 会因 public 自动跳过
 YAJI_MODE=public \
 YAJI_PREVIEW_ENABLED=false \
-YAJI_REGISTRATION_ENABLED=false \
 docker compose --profile stack config
 
 # 自定义预览来源/旧票据/审批不可回退；主站 origin 必须与浏览器实际地址一致
@@ -190,7 +182,7 @@ docker compose --profile stack up -d
 1. **秘密全部替换**（不要沿用默认值）：
    - `YAJI_SESSION_SECRET`：≥32 字符的随机值，轮换会使现有 OAuth state 失效；
    - `YAJI_DB_PASSWORD`、`YAJI_S3_ACCESS_KEY`、`YAJI_S3_SECRET_KEY`；
-   - `YAJI_DEV_PASSWORD`：仅在需要 seed 时设置，生产不应执行 seed；
+   - `YAJI_IDENTITY_DIR` 使用独立只读目录，禁止在生产写入 seed。
    - 建议用编排平台的 secret 注入，不写入镜像或仓库。
 2. **HTTPS**：在 frontend 之前增加 TLS 终止（外部 nginx/Traefik/云 LB），不要把 18080/18088/18081 直接暴露公网；nginx 已保留上游的 `Host`、`X-Forwarded-Proto`、`X-Forwarded-For`。
 3. **Cookie 安全**：设置 `YAJI_COOKIE_SECURE=true`（本 compose 默认 `false`，仅本地 http）。
@@ -198,7 +190,7 @@ docker compose --profile stack up -d
    - `YAJI_DOCKER_PUBLIC_ORIGIN` = 浏览器实际访问的 HTTPS origin（如 `https://yaji.example.com`）；
    - `YAJI_DOCKER_PREVIEW_BASE_URL` = 预览站实际 origin（如 `https://preview.yaji.example.com`），**必须与主站不同 host**，否则预览隔离失效；
    - 两者都要与外部反向代理最终暴露的地址一致，否则 OAuth issuer、Cookie、预览 CSP 全部错位。
-5. **实例模式**：公网/生产使用 `YAJI_MODE=public`（此时 seed 拒绝写入）；评审 `YAJI_REGISTRATION_ENABLED` 与开放注册策略。
+5. **实例模式**：公网/生产使用 `YAJI_MODE=public`（此时 seed 拒绝写入）；核对 oiam 的应用准入清单。
 6. **Git 导入**：`YAJI_GIT_ALLOW_INSECURE=false`，`YAJI_GIT_ALLOWED_HOSTS` 收紧到明确的 `host[:port]`；内网 CA 需把 PEM 挂载进 app 并设置 `YAJI_GIT_CA_FILE`。
 7. **反向代理语义**：`/api/`、`/oauth/`、`/.well-known/`、`/mcp`、`/healthz` 必须指向 frontend；`/covers` 保持前端静态；MCP 链路必须关闭代理缓冲并放宽读超时（`web/nginx.conf` 已配置）。
 8. 审批可信通道、组织 LDAP/AD 联调、OIDC、限速/配额、真实双客户端现场与生产容量仍未验收；对象存储备份恢复、离线发行包与内网验收见 [内网首版验收记录](intranet-release-acceptance.md)。这些边界不满足生产上线门槛。
@@ -241,7 +233,7 @@ docker compose --profile stack down -v   # 删除 yaji-postgres / yaji-rustfs �
 - **`frontend` 起不来 / 18080 被占用**：`127.0.0.1:18080` 已被其它进程或容器占用（`lsof -nP -iTCP:18080 -sTCP:LISTEN`）；可停止冲突服务，或同时设置 `YAJI_WEB_PORT`、`YAJI_DOCKER_PUBLIC_ORIGIN`（以及预览的 `YAJI_PREVIEW_PORT`、`YAJI_DOCKER_PREVIEW_BASE_URL`）改用其它端口。
 - **`curl http://localhost:18080/` 返回 502/504**：看 `docker compose --profile stack logs app frontend`；常见原因是 app 未健康（数据库/RustFS 未就绪）或 `app` 容器内监听地址不是 `0.0.0.0`。
 - **`app` 反复重启且日志报 `127.0.0.1:55432 connection refused`**：`.env` 的 `YAJI_DATABASE_URL` 是给宿主机 `make dev` 用的；容器内 `127.0.0.1` 指向容器自身。运行容器栈时清空该变量（`YAJI_DATABASE_URL= make docker-up`）或改为 `postgres:5432` 的 compose 内网地址。
-- **登录 401 / smoke 报缺少账号**：先 `make docker-seed`；确认 `YAJI_MODE=intranet`。
+- **登录异常**　核对 HTTPS 回调、issuer、客户端密钥、证书、时钟和准入。状态回查失败时不能进行私有访问。
 - **`/covers/*.svg` 404**：`web/dist` 未包含 `public/covers`（构建失败或用了旧产物），重新 `make docker-build`。
 - **预览票据 404/空白**：确认 `YAJI_DOCKER_PREVIEW_BASE_URL` 与浏览器可达地址一致、版本仍 `published`、`YAJI_PREVIEW_ENABLED=true`。若浏览器报 CSP `frame-ancestors` 拒绝，检查主站访问 origin 是否在 `YAJI_PREVIEW_FRAME_ANCESTORS`（默认回退 `YAJI_DOCKER_PUBLIC_ORIGIN`，本地回环自动含 localhost/127.0.0.1 别名）；自定义域名需显式设置。
 - **MCP 401 的 `resource_metadata` 指向错误 origin**：检查 `YAJI_DOCKER_PUBLIC_ORIGIN` 与外部反向代理地址是否一致（不要用 `127.0.0.1` 打开却配置 `localhost`）。
@@ -252,7 +244,7 @@ docker compose --profile stack down -v   # 删除 yaji-postgres / yaji-rustfs �
 
 **已验证：** 在 arm64 Docker Desktop 上用本地等价镜像完成 `docker compose --profile stack build`、`up`、seed、健康检查、nginx 代理、MCP 代理、预览票据，以及 `scripts/docker-smoke.sh` 的容器检查（PASS 20/20，含 `/connect`、`/llms.txt`（UTF-8 charset）、`/llm.txt` 明确 404、接入包 ZIP）和完整 32 项 `yaji-smoke`（PASS 32/32）。Web 构建 + 53 项前端测试通过；Chrome 实测 zh/en × light/dark。：
 
-- `YAJI_MODE=public YAJI_PREVIEW_ENABLED=false YAJI_REGISTRATION_ENABLED=false` 重建后，`/api/auth/session` 实际返回 `public/false/false`，注册 403，预览站与 preview-ticket 404，seed 输出「跳过开发 seed」并退出 0。
+- `YAJI_MODE=public YAJI_PREVIEW_ENABLED=false` 重建后，`/api/auth/session` 实际返回 `public/false/false`，注册 403，预览站与 preview-ticket 404，seed 输出「跳过开发 seed」并退出 0。
 - 默认主站 `localhost:18080`、预览 `127.0.0.1:18081` 为不同 host；Chrome 实测跨 host iframe 正常。
 - nginx 访问日志只记录 `/api/transfers/downloads/[redacted]` 与 uploads 脱敏路径，完整票据不再入日志。
 - 已验证预览票据在所有者退出后 200→404（容器实测）；更多失败用例在 Go 集成测试中。
@@ -377,4 +369,4 @@ YAJI_APT_MIRROR=mirrors.aliyun.com \
 docker compose --profile stack --profile office up -d --no-build office-broker office-converter
 ```
 
-broker 使用独立的 `office-internal` 网络和最小环境变量（仅 DB/S3/转换参数），不继承主站 session/LDAP/Git 凭据。生产应设置 `YAJI_OFFICE_DATABASE_URL`、`YAJI_OFFICE_S3_ACCESS_KEY`、`YAJI_OFFICE_S3_SECRET_KEY` 使用独立身份；可用 `deploy/office-sidecar/provision-db.sql` 创建仅能读取 work_versions、读写派生状态和登记 PDF blob 的 `yaji_office` 角色。converter 无网络、无凭据，`mem_limit`/`pids_limit` 应结合实例容量调整。未配置/安装 `soffice` 时 converter 明确写失败标记，broker 记录 `office_converter_failed`，不伪造转换成功。
+broker 使用独立的 `office-internal` 网络和最小环境变量（仅 DB/S3/转换参数），不继承主站 session/oiam/Git 凭据。生产应设置 `YAJI_OFFICE_DATABASE_URL`、`YAJI_OFFICE_S3_ACCESS_KEY`、`YAJI_OFFICE_S3_SECRET_KEY` 使用独立身份；可用 `deploy/office-sidecar/provision-db.sql` 创建仅能读取 work_versions、读写派生状态和登记 PDF blob 的 `yaji_office` 角色。converter 无网络、无凭据，`mem_limit`/`pids_limit` 应结合实例容量调整。未配置/安装 `soffice` 时 converter 明确写失败标记，broker 记录 `office_converter_failed`，不伪造转换成功。

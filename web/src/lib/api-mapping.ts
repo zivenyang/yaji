@@ -10,7 +10,7 @@ import type {
   AnalyticsConversion, AnalyticsDay, AnalyticsRange, AnalyticsReferrer, AnalyticsTotals,
   ApiErrorPayload, AppealDecision, AppealStatus, AppealSubmission, Approval, ApprovalOutcome, ApprovalStatus,
   AuditRecord, BookmarkView, CopyrightDeclaration, DecideAppealInput, DocSubtype, FollowingUser, FollowResult,
-  Identity, InstanceInfo, Issue, IssueCapabilities, IssueComment, IssueDetail, IssueLabel, IssueListResponse,
+  InstanceInfo, Issue, IssueCapabilities, IssueComment, IssueDetail, IssueLabel, IssueListResponse,
   IssueState, IssueStateReason, IssueTimelineEntry, IssueVisibility, JobRecord, KindConfidence, KindSource,
   KindStatus, LatestVersionRef, LegalCopyrightCandidate, LegalDetection, LegalLicenseCandidate, LicenseDeclaration, LicenseKind, LicenseSource, LikeResult,
   MeProfile, MeStats, MemberSummary, MirrorHealth, ModerationAction, ModerationActionKind, ModerationCategory, ModerationScope, ModerationState,
@@ -665,8 +665,6 @@ export function mapInstance(raw: unknown): InstanceInfo {
   return {
     id: asString(record.id),
     mode,
-    registrationEnabled: asBoolean(record.registrationEnabled),
-    ldapEnabled: asBoolean(record.ldapEnabled),
     oidcEnabled: asBoolean(record.oidcEnabled),
     previewEnabled: record.previewEnabled === undefined ? true : asBoolean(record.previewEnabled),
     publishReview: record.publishReview === 'manual' ? 'manual' : 'auto',
@@ -679,30 +677,6 @@ export function mapSession(payload: unknown): SessionResponse {
     user: isRecord(record.user) ? mapUser(record.user) : null,
     csrfToken: asNullableString(record.csrfToken),
     instance: mapInstance(record.instance),
-  }
-}
-
-export function mapIdentities(payload: unknown): Identity[] {
-  const record = asRecord(payload)
-  const raw = Array.isArray(record.identities) ? record.identities : Array.isArray(payload) ? payload : []
-  return raw.filter(isRecord).map(item => ({
-    provider: asString(item.provider),
-    available: asBoolean(item.available),
-    subject: asNullableString(item.subject),
-    status: asString(item.status),
-    description: asString(item.description),
-    directory: asNullableString(item.directory),
-    username: asNullableString(item.username),
-    boundAt: asNullableString(item.boundAt),
-    lastLoginAt: asNullableString(item.lastLoginAt),
-  }))
-}
-
-export function mapAuthResult(payload: unknown): { user: User; csrfToken: string | null } {
-  const record = asRecord(payload)
-  return {
-    user: mapUser(record.user),
-    csrfToken: asNullableString(record.csrfToken),
   }
 }
 

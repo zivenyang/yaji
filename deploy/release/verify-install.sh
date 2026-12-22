@@ -369,16 +369,11 @@ else
   fail "独立预览站 /healthz（端口 ${preview_port:-未解析}）"
 fi
 
-# 6) 发行包不 seed：默认开发样例账号必须不可登录（429 视为限流拦截，也非可用账号）。
-code="$(curl -sS --max-time 10 -o "$TMP/devlogin.json" -w '%{http_code}' \
-  -H 'Content-Type: application/json' \
-  --data '{"username":"linjian","password":"yaji-dev-only"}' \
-  "$BASE_URL/api/auth/login" 2>/dev/null || echo 000)"
-if [[ "$code" == "401" || "$code" == "403" || "$code" == "429" ]]; then
-  pass "默认开发样例账号不存在/不可登录（HTTP ${code}）"
-else
-  fail "默认开发样例账号登录返回 HTTP ${code}（发行包实例不应含 seed 账号）"
-fi
+# M2 only. Legacy authentication paths must be absent.
+for path in auth/login auth/register auth/ldap me/password me/identities/ldap/bind; do
+  code="$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' -X POST "$BASE_URL/api/$path" || echo 000)"
+  if [[ "$code" == 404 ]]; then pass "旧接口 $path 已移除"; else fail "$path HTTP $code"; fi
+done
 
 printf '结果：PASS %d / FAIL %d\n' "$PASS" "$FAIL"
 if (( FAIL > 0 )); then

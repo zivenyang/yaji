@@ -421,8 +421,8 @@ func TestBackfillEmptyDatabase(t *testing.T) {
 		t.Fatalf("空库收紧 schema 失败: %v", err)
 	}
 	// 空库收紧后，新作品必须提供 slug。
-	if _, err := store.Exec(ctx, `insert into users(id,username,display_name,password_hash,role,status,created_at,updated_at)
-		values('usr_empty','empty','空','x','member','active',now(),now())`); err != nil {
+	if _, err := store.Exec(ctx, `insert into users(id,username,display_name,issuer,subject,role,status,created_at,updated_at)
+		values('usr_empty','empty','空','https://test.invalid',gen_random_uuid(),'member','active',now(),now())`); err != nil {
 		t.Fatalf("插入用户失败: %v", err)
 	}
 	if _, err := store.Exec(ctx, `insert into works(id,owner_id,title,kind,summary,visibility,allow_fork,featured,tags,cover,environment,network,revision,ever_public,created_at,updated_at)

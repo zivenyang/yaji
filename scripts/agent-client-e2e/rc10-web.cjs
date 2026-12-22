@@ -1,4 +1,4 @@
-// Run only through ga-isolated-stack.sh run --role rc10web.
+// Run from TestPlatformBrowser on a fresh isolated stack.
 const assert = require('node:assert/strict')
 const { chromium } = require('playwright-core')
 const { contextFor, checkView } = require('./web-fixture.cjs')
@@ -203,10 +203,10 @@ async function exercise(browser, viewport) {
 }
 
 async function run() {
-  assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/)
-  assert.match(instance, /^yaji-p4-rc10web-[a-f0-9]+$/)
-  assert.ok(process.env.GA_DEV_PASSWORD)
-  const browser = await chromium.launch({ channel: 'chrome', headless: true, env: { HOME: process.env.HOME, PATH: process.env.PATH } })
+  assert.match(origin, /^https:\/\/127\.0\.0\.1:\d+$/)
+  assert.match(instance, /^yaji-(?:p4-rc10web|m2-browser)-[a-f0-9]+$/)
+  assert.ok(process.env.YAJI_TEST_ISSUER)
+  const browser = await chromium.launch({ channel: 'chrome', args: ['--ignore-certificate-errors-spki-list=' + process.env.YAJI_TEST_SPKI], headless: true, env: { HOME: process.env.HOME, PATH: process.env.PATH } })
   try {
     const desktop = await exercise(browser, { width: 1280, height: 900 })
     const mobile = await exercise(browser, { width: 390, height: 844 })

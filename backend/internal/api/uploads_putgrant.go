@@ -259,6 +259,9 @@ func (s *Server) authorizeIngressGrant(r *http.Request, uploadID string, want in
 	if resource == nil || strings.TrimRight(strings.TrimSpace(*resource), "/") != expectedResource {
 		return nil, nil, httpx.Err(http.StatusForbidden, "forbidden", "PUT 授权不是为 MCP 资源签发的")
 	}
+	if _, err := s.Auth.Credential(r.Context(), "", grant.AccessTokenID); err != nil {
+		return nil, nil, httpx.Err(401, "invalid_transfer_token", "无法核实平台授权")
+	}
 	return upload, grant, nil
 }
 

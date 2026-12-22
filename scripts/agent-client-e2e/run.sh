@@ -251,7 +251,7 @@ PY
   fi
 
   say "[$client] 真实 OAuth 正常同意（--no-browser + 服务端表单）"
-  local oauth_args=(--client "$client" --state-file "$state" --workdir "$dir/work" --log "$evidence/oauth.json")
+  local oauth_args=(--session-file "${YAJI_SMOKE_OWNER_SESSION_FILE:?需要隔离实例 OIDC 测试会话}" --client "$client" --state-file "$state" --workdir "$dir/work" --log "$evidence/oauth.json")
   if [[ "$client" == "codex" ]]; then
     oauth_args+=(--client-home "$dir/codex-home")
   fi

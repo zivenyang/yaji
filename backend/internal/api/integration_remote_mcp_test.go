@@ -571,7 +571,7 @@ func TestAdminRoleLossRevokesTokenNoRevival(t *testing.T) {
 	user := e.register(t, "候选角色降级")
 	e.promoteAdmin(t, user)
 	// 角色变更触发器会撤销旧 Web 会话，按正常流程重新登录后再取得 OAuth 授权。
-	web := e.login(t, user.username, "integration-pass-123")
+	web := e.login(t, user.username)
 	const redirect = "http://127.0.0.1:53682/callback"
 	token, refresh, clientID := oauthFlowMCP(t, web, redirect, "yaji:read yaji:admin")
 	// 另取一个未交换的管理员授权码，验证降级时也被撤销。
@@ -619,7 +619,7 @@ func TestAdminRoleLossRevokesTokenNoRevival(t *testing.T) {
 		t.Fatalf("降级时未消费授权码应被持久撤销，实际 %d %+v", status, codeOut)
 	}
 	// 重新完成 OAuth 同意后的新令牌才可用；重新登录获取新 Web 会话。
-	web2 := e.login(t, user.username, "integration-pass-123")
+	web2 := e.login(t, user.username)
 	fresh, _, _ := oauthFlowMCP(t, web2, redirect, "yaji:read yaji:admin")
 	if bad, out := mcpCallTool(t, e.origin, fresh, "yaji_search_audit", map[string]any{"q": "x", "limit": 1}, ""); bad {
 		t.Fatalf("重新同意后的新令牌应可用: %+v", out)
@@ -715,7 +715,7 @@ func TestOAuthLoopbackAliasCanonicalOrigin(t *testing.T) {
 	if err != nil || u.Hostname() != "127.0.0.1" {
 		t.Skipf("集成环境 origin 不是 127.0.0.1 loopback（%s），跳过别名用例", e.origin)
 	}
-	aliasBase := "http://localhost:" + u.Port()
+	aliasBase := "https://localhost:" + u.Port()
 	user := e.register(t, "loopback 别名用户")
 	const redirect = "http://127.0.0.1:53682/cb"
 

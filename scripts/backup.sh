@@ -262,13 +262,13 @@ meta = {
         "secretValuesIncluded": False,
         "requiredSecretKeys": [
             "YAJI_DB_PASSWORD", "YAJI_S3_ACCESS_KEY", "YAJI_S3_SECRET_KEY",
-            "YAJI_SESSION_SECRET", "YAJI_LDAP_BIND_PASSWORD",
-            "YAJI_GIT_CA_FILE", "YAJI_LDAP_CA_FILE",
-            "YAJI_ADMIN_PASSWORD_FILE",
+            "YAJI_SESSION_SECRET", "YAJI_OIAM_SECRET_FILE",
+            "YAJI_GIT_CA_FILE", "YAJI_INTERNAL_CA_FILE",
+            "YAJI_INTERNAL_KEY_FILE",
         ],
         "note": "备份只含数据，不含配置/密钥值；恢复时由运维从独立秘密管理重新注入。",
     },
-    "notes": "Backup contains private database and object data. Keep it outside Git and the release package. Directory/LDAP/CA secrets are NOT included and must be kept separately.",
+    "notes": "Backup contains private database and object data. Keep it outside Git and the release package. OIDC/mTLS/CA secrets are NOT included and must be kept separately.",
 }
 with open(os.environ["META_OUT"], "w", encoding="utf-8") as fh:
     json.dump(meta, fh, ensure_ascii=False, indent=2)
@@ -283,7 +283,7 @@ cat >"$OUT/README.txt" <<EOF
   rustfs-data.tar.gz     RustFS 数据卷文件级快照（dist tarball、manifest、逐文件对象）
   metadata.json          格式 v2：迁移 head/表计数/对象统计/镜像与 digest/摘要/停写窗口
 
-不包含：YAJI_SESSION_SECRET、数据库/对象存储密码、LDAP 服务账号密码、
+不包含：YAJI_SESSION_SECRET、数据库/对象存储密码、oiam 密钥、
 内网 CA 私钥、管理员密码。这些由运维独立保管，恢复时重新注入。
 
 恢复：

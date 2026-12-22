@@ -47,8 +47,6 @@ export type PublishReview = 'auto' | 'manual'
 export type InstanceInfo = {
   id: string
   mode: 'intranet' | 'public' | string
-  registrationEnabled: boolean
-  ldapEnabled: boolean
   oidcEnabled: boolean
   previewEnabled: boolean
   /** P1 新增：auto 默认放行；manual 才显示审批队列。缺省按 auto 兼容。 */
@@ -62,19 +60,6 @@ export type SessionResponse = {
 }
 
 // 身份绑定摘要（GET /api/me/identities）。服务端只返回绑定事实，不返回目录凭据。
-export type Identity = {
-  provider: 'local' | 'ldap' | 'oidc' | string
-  available: boolean
-  subject: string | null
-  status: string
-  description: string
-  directory: string | null
-  username: string | null
-  boundAt: string | null
-  lastLoginAt: string | null
-}
-
-/** `bundle` 是自动兜底的文件包类型，不进入创建页选项（§3.3.7）。 */
 export type WorkKind = 'skill' | 'site' | 'doc' | 'prompt' | 'mcp' | 'plugin' | 'bundle'
 export type WorkVisibility = 'public' | 'private'
 export type WorkEnvironment = 'offline' | 'intranet' | 'client'

@@ -88,10 +88,10 @@ export const seed: Data = {
     { id:'draft-301', owner:'林见', title:'交互地图工坊', kind:'skill', goal:'根据本地路线、地标与配色生成单页地图。', expected:'一份可独立打开的 HTML 文件，包含路线长度和地标。', example:'有两条路线时分别生成切换按钮；没有坐标时列出待补信息。', method:'git', source:'https://gitea.example.invalid/design/map-kit.git', visibility:'owner', version:'v1.0.0', notes:'首次发布。', dependencies:'无在线地图服务。', tags:['地图','可视化'], state:'draft', errors:[] },
   ],
   members: [
-    { id:'person-1', name:'林见', identity:'LDAP', role:'成员', status:'active' },
-    { id:'person-2', name:'明镜', identity:'本地', role:'成员', status:'active' },
+    { id:'person-1', name:'林见', identity:'OIDC', role:'成员', status:'active' },
+    { id:'person-2', name:'明镜', identity:'OIDC', role:'成员', status:'active' },
     { id:'person-3', name:'青简', identity:'OIDC', role:'成员', status:'active' },
-    { id:'person-4', name:'雅集管理员', identity:'本地', role:'管理员', status:'active', recovery:true },
+    { id:'person-4', name:'雅集管理员', identity:'OIDC', role:'管理员', status:'active', recovery:true },
   ],
   jobs: [
     { id:'job-201', target:'交互地图工坊', type:'Git 导入', status:'failed', message:'签发证书不在已配置的信任链中（模拟）。', attempts:1 },
@@ -101,6 +101,6 @@ export const seed: Data = {
   audit: [
     { id:'audit-401', actor:'雅集管理员', action:'设为精选', target:'周报速写', reason:'核对用途、样例与维护归属（示例）。', at:'2026-11-28 09:42' },
   ],
-  settings: { registration:true, mode:'内网离线', ldap:true, oidc:false, gitHost:'gitea.example.invalid' },
+  settings: { mode:'内网离线', oidc:true, gitHost:'gitea.example.invalid' },
   activity:{ member:{saved:{},likes:[]}, author:{saved:{},likes:[]}, admin:{saved:{},likes:[]} },
 }

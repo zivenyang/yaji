@@ -58,7 +58,7 @@ func run(fixture string) error {
 	}
 	fmt.Printf("开发样例写入完成：用户新增 %d，作品新增 %d，版本新增 %d，跳过 %d\n",
 		sum.UsersCreated, sum.WorksCreated, sum.VersionsCreated, sum.Skipped)
-	fmt.Println("账号：linjian / mingjing / admin；密码来自 YAJI_DEV_PASSWORD（默认仅开发 yaji-dev-only，不在此打印）。")
+	fmt.Println("样例作者无登录能力，管理员通过 yaji-admin 指定平台身份。")
 	fmt.Println("注意：seed 使用真实字节上传 RustFS 并计算摘要；重复执行幂等，不会覆盖已存在版本。")
 	return nil
 }

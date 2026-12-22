@@ -2,7 +2,7 @@ package api
 
 // P4 实例级滥用边界（限流/配额）：
 //
-//   - 登录/LDAP 登录、注册、上传创建、Registry/包/统计查询使用进程内令牌桶；
+//   - 平台登录、上传创建、Registry/包/统计查询使用进程内令牌桶；
 //   - 只做“防滥用”最小边界，不替代领域配额（上传会话上限、Issue 24h 计数等）；
 //   - 超限统一 429 `rate_limited` + Retry-After，复用既有错误码，不新增契约码；
 //   - 单实例内存态：重启清零、不跨实例共享（GA 单实例口径，见 docs/security-baseline.md）；
@@ -17,11 +17,11 @@ import (
 )
 
 type apiRateLimiters struct {
-	login    *httpx.RateLimiter
-	register *httpx.RateLimiter
-	upload   *httpx.RateLimiter
-	read     *httpx.RateLimiter
-	mcp      *httpx.RateLimiter
+	login *httpx.RateLimiter
+
+	upload *httpx.RateLimiter
+	read   *httpx.RateLimiter
+	mcp    *httpx.RateLimiter
 }
 
 func (s *Server) initRateLimiters() {
@@ -29,11 +29,11 @@ func (s *Server) initRateLimiters() {
 		return
 	}
 	s.limiters = apiRateLimiters{
-		login:    httpx.NewRateLimiter(s.Cfg.RateLimitLoginPerMin),
-		register: httpx.NewRateLimiter(s.Cfg.RateLimitRegisterPerMin),
-		upload:   httpx.NewRateLimiter(s.Cfg.RateLimitUploadPerMin),
-		read:     httpx.NewRateLimiter(s.Cfg.RateLimitReadPerMin),
-		mcp:      httpx.NewRateLimiter(s.Cfg.RateLimitMCPPerMin),
+		login: httpx.NewRateLimiter(s.Cfg.RateLimitLoginPerMin),
+
+		upload: httpx.NewRateLimiter(s.Cfg.RateLimitUploadPerMin),
+		read:   httpx.NewRateLimiter(s.Cfg.RateLimitReadPerMin),
+		mcp:    httpx.NewRateLimiter(s.Cfg.RateLimitMCPPerMin),
 	}
 }
 
@@ -89,10 +89,8 @@ func (s *Server) rateLimitTarget(r *http.Request) (*httpx.RateLimiter, string) {
 	ip := "ip:" + s.realClientIP(r)
 	p := r.URL.Path
 	switch {
-	case r.Method == http.MethodPost && (p == "/api/auth/login" || p == "/api/auth/ldap"):
+	case strings.HasPrefix(p, "/api/auth/oidc/"):
 		return s.limiters.login, ip
-	case r.Method == http.MethodPost && p == "/api/auth/register":
-		return s.limiters.register, ip
 	case r.Method == http.MethodPost && p == "/api/transfers/uploads":
 		return s.limiters.upload, ip
 	}

@@ -11,7 +11,7 @@
 #     不属于快照阶段 INCOMPLETE，但 Runbook 未完成阶段 2 不得切流。
 #
 # 阶段 2（显式 --auth-verify）：恢复目标正常登录后的授权正负控
-#   - 必须显式 --private-work-id、--owner-id、--login-user、--login-password-file；
+#   - 必须显式 --private-work-id、--owner-id、--session-file；
 #   - 用恢复目标上的正常登录接口新签发短期 Cookie 会话（fixture 合成账号），
 #     不注入数据库会话、不使用生产 Cookie、不读取备份中旧会话；
 #   - 核对 /api/me 属主 == --owner-id；私有作品 owner 访问 200、匿名 404；
@@ -26,7 +26,7 @@
 #   # 阶段 2：授权正负控（治理对账/撤销之后执行）
 #   bash verify-restore.sh --env <restore.env> --backup <dir> --project <new-project> \
 #        --auth-verify --private-work-id wk_... --owner-id usr_... \
-#        --login-user <fixture-user> --login-password-file <0600-file> [--base-url ...] \
+#        --session-file <0600-file> [--base-url ...] \
 #        [--json] [--report <path>]
 #
 # 退出码：0=全部 PASS；1=FAIL；3=INCOMPLETE（SKIP/不确定/覆盖不完整，不得视为通过）；2=用法/前置错误。
@@ -48,8 +48,7 @@ REPORT=""
 AUTH_VERIFY=0
 PRIVATE_WORK_ID=""
 OWNER_ID=""
-LOGIN_USER=""
-LOGIN_PASSWORD_FILE=""
+SESSION_FILE=""
 ALLOW_HEAD_DRIFT="${YAJI_RESTORE_ALLOW_MIGRATION_HEAD_DRIFT:-0}"
 
 usage() { sed -n '2,48p' "$0" | sed 's/^# \{0,1\}//'; }
@@ -66,8 +65,7 @@ while [[ $# -gt 0 ]]; do
     --auth-verify) AUTH_VERIFY=1; shift ;;
     --private-work-id) PRIVATE_WORK_ID="$2"; shift 2 ;;
     --owner-id) OWNER_ID="$2"; shift 2 ;;
-    --login-user) LOGIN_USER="$2"; shift 2 ;;
-    --login-password-file) LOGIN_PASSWORD_FILE="$2"; shift 2 ;;
+    --session-file) SESSION_FILE="$2"; shift 2 ;;
     --report) REPORT="$2"; shift 2 ;;
     --json) JSON_OUT=1; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -92,20 +90,22 @@ command -v curl >/dev/null 2>&1 || fail "需要 curl 做健康/匿名权限检�
 if [[ "$AUTH_VERIFY" -eq 1 ]]; then
   need --private-work-id "$PRIVATE_WORK_ID"
   need --owner-id "$OWNER_ID"
-  need --login-user "$LOGIN_USER"
-  need --login-password-file "$LOGIN_PASSWORD_FILE"
+  need --session-file "$SESSION_FILE"
   [[ "$PRIVATE_WORK_ID" =~ ^wk_[A-Za-z0-9]+$ ]] || fail "--private-work-id 格式不合法：$PRIVATE_WORK_ID"
   [[ "$OWNER_ID" =~ ^usr_[A-Za-z0-9]+$ ]] || fail "--owner-id 格式不合法：$OWNER_ID"
-  [[ -f "$LOGIN_PASSWORD_FILE" ]] || fail "登录密码文件不存在：$LOGIN_PASSWORD_FILE"
-  [[ ! -L "$LOGIN_PASSWORD_FILE" ]] || fail "登录密码文件不能是符号链接"
-  perm="$(stat -c '%a' "$LOGIN_PASSWORD_FILE" 2>/dev/null || stat -f '%Lp' "$LOGIN_PASSWORD_FILE" 2>/dev/null || echo '')"
-  [[ "$perm" == "600" || "$perm" == "400" ]] || fail "登录密码文件权限必须为 600/400（当前 ${perm:-unknown}）"
+  [[ -f "$SESSION_FILE" ]] || fail "新登录的 Netscape Cookie 文件不存在：$SESSION_FILE"
+  [[ ! -L "$SESSION_FILE" ]] || fail "新登录的 Netscape Cookie 文件不能是符号链接"
+  python3 - "$SESSION_FILE" <<'PYFILE' || fail "Cookie 文件必须为本人所有，权限 600/400"
+import os, stat, sys
+f=os.lstat(sys.argv[1])
+sys.exit(0 if stat.S_ISREG(f.st_mode) and f.st_uid==os.getuid() and stat.S_IMODE(f.st_mode) in (0o600,0o400) else 1)
+PYFILE
   AUTH_TMP="$(mktemp -d)"
   chmod 700 "$AUTH_TMP"
   trap 'rm -rf "$AUTH_TMP"' EXIT
 else
-  if [[ -n "$PRIVATE_WORK_ID$OWNER_ID$LOGIN_USER$LOGIN_PASSWORD_FILE" ]]; then
-    fail "--private-work-id/--owner-id/--login-user/--login-password-file 只能与 --auth-verify 一起使用"
+  if [[ -n "$PRIVATE_WORK_ID$OWNER_ID$SESSION_FILE" ]]; then
+    fail "--private-work-id/--owner-id/--session-file 只能与 --auth-verify 一起使用"
   fi
 fi
 
@@ -424,8 +424,12 @@ check_count_exact "count_works" "作品行数一致" "works" "$meta_works"
 check_count_exact "count_versions" "版本行数一致" "work_versions" "$meta_versions"
 check_count_exact "count_issues" "P2 issues 行数一致" "issues" "$meta_issues"
 check_count_exact "count_reports" "P2 reports 行数一致" "reports" "$meta_reports"
-check_count_exact "count_notifications" "P2 notifications 行数一致" "notifications" "$meta_notifications"
-check_count_exact "count_audit" "审计行数一致" "audit" "$meta_audit"
+check_count_atleast "count_notifications" "通知投递后行数不少于启动前快照" "notifications" "$meta_notifications"
+if [[ "$AUTH_VERIFY" -eq 1 ]]; then
+  check_count_atleast "count_audit" "重新登录后审计行数不少于快照" "audit" "$meta_audit"
+else
+  check_count_exact "count_audit" "审计行数一致" "audit" "$meta_audit"
+fi
 check_count_exact "count_blobs" "blobs 行数一致" "blobs" "$meta_blobs"
 check_count_exact "count_uploads" "uploads 行数一致" "uploads" "$meta_uploads"
 check_count_exact "count_baseline" "P3 计数基线行数一致" "work_stats_baseline" "$meta_stats_baseline"
@@ -457,26 +461,12 @@ if [[ "$AUTH_VERIFY" -eq 1 ]]; then
     fi
   fi
 
-  # ---- 恢复目标正常登录：密码只经 0600 临时文件交给 curl，不打印 ----
+  # Fresh, restore-only browser session obtained via oiam. No database injection.
+  [[ "$BASE_URL" == https://* ]] || fail "身份验收要求恢复目标 HTTPS origin"
+  [[ "$had_fail" -eq 0 && "$BASE_URL" == "$(sed -n 's/^YAJI_PUBLIC_ORIGIN=//p' "$ENV_FILE" | tail -1)" ]] || fail "授权阶段要求已核对的恢复目标公开 origin"
   COOKIE_JAR="$AUTH_TMP/cookies.txt"
-  LOGIN_REQ="$AUTH_TMP/login.json"
-  python3 - "$LOGIN_PASSWORD_FILE" "$LOGIN_USER" "$LOGIN_REQ" <<'PY'
-import json, sys
-pw_path, user, out = sys.argv[1:4]
-with open(pw_path, encoding="utf-8") as fh:
-    pw = fh.read().strip()
-json.dump({"username": user, "password": pw}, open(out, "w", encoding="utf-8"))
-PY
-  chmod 600 "$LOGIN_REQ" 2>/dev/null || true
-  LOGIN_CODE="$(curl -sS -o "$AUTH_TMP/login.out" -c "$COOKIE_JAR" -w '%{http_code}' --max-time 15 \
-    -H 'Content-Type: application/json' --data-binary @"$LOGIN_REQ" "$BASE_URL/api/auth/login" 2>/dev/null || echo 000)"
-  LOGGED_IN=0
-  if [[ "$LOGIN_CODE" == "200" ]]; then
-    LOGGED_IN=1
-    pass "auth_login" "恢复目标正常登录接口 POST /api/auth/login=200（新签发短期会话，未注入数据库会话）"
-  else
-    checkfail "auth_login" "恢复目标正常登录失败 HTTP=${LOGIN_CODE}（禁止改用注入会话/Cookie 兜底）"
-  fi
+  cp "$SESSION_FILE" "$COOKIE_JAR"
+  LOGGED_IN=1
   if [[ "$LOGGED_IN" -eq 1 ]]; then
     me_code="$(curl -sS -o "$AUTH_TMP/me.out" -w '%{http_code}' --max-time 10 -b "$COOKIE_JAR" "$BASE_URL/api/me" 2>/dev/null || echo 000)"
     me_id="$(python3 - "$AUTH_TMP/me.out" <<'PY' 2>/dev/null
@@ -506,7 +496,7 @@ PY
       printf 'header = "X-CSRF-Token: %s"\n' "$csrf" >"$AUTH_TMP/csrf.cfg"
     fi
     chmod 600 "$AUTH_TMP/csrf.cfg" 2>/dev/null || true
-    logout_code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
+    logout_code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -b "$COOKIE_JAR" -H "Origin: $BASE_URL" \
       -X POST --config "$AUTH_TMP/csrf.cfg" "$BASE_URL/api/auth/logout" 2>/dev/null || echo 000)"
     if [[ "$logout_code" == "200" ]]; then
       pass "auth_session_revoked" "演练后正常 logout=200（短期会话已撤销）"
@@ -520,8 +510,6 @@ PY
       checkfail "auth_session_after_logout" "logout 后原 Cookie 访问 /api/me=${after_code}（期望 401）"
     fi
   fi
-  # 临时登录请求（含密码）立即清除；trap 还会兜底删除整个 AUTH_TMP。
-  rm -f "$LOGIN_REQ" "$AUTH_TMP/login.out" "$AUTH_TMP/me.out" 2>/dev/null || true
 else
   # 快照阶段明确声明授权核对延后，不读取 owner Cookie，也不判 INCOMPLETE。
   private_total="$(db_scalar "select count(*) from works where visibility='private'")"

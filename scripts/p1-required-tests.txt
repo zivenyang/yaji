@@ -59,3 +59,7 @@ TestReadOnlySnapshotKeepsOneViewAcrossConcurrentCommit
 # RC10 固定版本差异、作者验证与公开维护信息
 TestVersionQuality
 TestVersionQualityLicenseFile
+
+TestPlatformLifecycle
+TestOAuthConsentAfterOIDC
+TestPlatformValidation

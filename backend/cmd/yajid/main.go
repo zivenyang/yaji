@@ -16,6 +16,7 @@ import (
 	"yaji/internal/config"
 	"yaji/internal/db"
 	"yaji/internal/notifications"
+
 	"yaji/internal/preview"
 	"yaji/internal/seed"
 	"yaji/internal/stats"
@@ -44,6 +45,9 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	if err := cfg.ConfigurePlatform(); err != nil {
+		return err
+	}
 	store, err := db.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err
@@ -113,7 +117,14 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
-	errCh := make(chan error, 2)
+	errCh := make(chan error, 3)
+	internal := &http.Server{Addr: os.Getenv("YAJI_INTERNAL_ADDR"), Handler: http.HandlerFunc(application.API.Auth.Events), TLSConfig: cfg.Platform.ServerTLS, ReadTimeout: 3 * time.Second, WriteTimeout: 3 * time.Second, IdleTimeout: 30 * time.Second}
+	go application.API.Auth.Reconcile(ctx)
+	go func() {
+		if err := internal.ListenAndServeTLS("", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+		}
+	}()
 	go func() {
 		logger.Info("雅集主站已启动", "addr", cfg.Addr, "instance", cfg.InstanceID, "mode", cfg.Mode,
 			"previewEnabled", cfg.PreviewEnabled, "webDist", cfg.WebDist)
@@ -134,11 +145,12 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 	case err := <-errCh:
 		stop()
 		if err != nil {
-			logger.Error("服务监听错误", "error", err)
+			return err
 		}
 	}
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	_ = internal.Shutdown(shutdownCtx)
 	_ = mainHTTP.Shutdown(shutdownCtx)
 	_ = previewHTTP.Shutdown(shutdownCtx)
 	return nil

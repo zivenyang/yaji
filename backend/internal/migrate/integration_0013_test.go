@@ -211,8 +211,8 @@ func TestMigration0013VisibilityGuards(t *testing.T) {
 		t.Fatalf("空库迁移失败: %v", err)
 	}
 	now := time.Now().UTC()
-	if _, err := store.Exec(ctx, `insert into users(id,username,display_name,password_hash,role,status,created_at,updated_at)
-		values('usr_g','ug','UG','x','member','active',$1,$1)`, now); err != nil {
+	if _, err := store.Exec(ctx, `insert into users(id,username,display_name,issuer,subject,role,status,created_at,updated_at)
+		values('usr_g','ug','UG','https://test.invalid',gen_random_uuid(),'member','active',$1,$1)`, now); err != nil {
 		t.Fatalf("插入用户失败: %v", err)
 	}
 	// 直接插入 private + issues_visibility='public'：触发器必须强制为 internal。

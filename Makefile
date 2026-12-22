@@ -17,7 +17,7 @@ GC_LIMIT ?= $(if $(strip $(LIMIT)),$(LIMIT),200)
 OLDER_THAN ?= 24h
 BACKUP ?= $(shell ls -1dt $(HOME)/yaji-backups/*/ 2>/dev/null | head -1)
 
-.PHONY: help up down logs gitea migrate seed build-web dev-web dev run smoke test test-integration build verify verify-architecture docker-build docker-up docker-down docker-logs docker-seed docker-smoke ldap-test-up ldap-test-down ldap-acceptance release-build release-verify p4-release-verify p4-gates backup restore intranet-acceptance p1-e2e p1-backfill p1-gc p1-gc-reconcile
+.PHONY: help up down logs gitea migrate seed build-web dev-web dev run smoke test test-integration build verify verify-architecture docker-build docker-up docker-down docker-logs docker-seed docker-smoke release-build release-verify p4-release-verify p4-gates backup restore intranet-acceptance p1-e2e p1-backfill p1-gc p1-gc-reconcile
 
 help:
 	@echo "make up              启动 PostgreSQL + RustFS"
@@ -31,7 +31,7 @@ help:
 	@echo "make dev             一键：up + seed + 构建 Web + 前台启动服务"
 	@echo "make run             启动雅集主站 + 独立预览站（需先 up/seed/构建）"
 	@echo "make dev-web         仅启动 Vite 开发服务器（代理到 8088）"
-	@echo "make smoke           对运行中的实例跑 HTTP+MCP 全链路"
+	@echo "make smoke           使用独立 OIDC 测试会话验收 HTTP+MCP"
 	@echo "make test-integration 用专用 yaji_test 库与 yaji-test bucket 跑集成测试"
 	@echo "make verify          格式/静态检查/构建 + Go 单测 + Web 测试与构建"
 	@echo "make docker-build    构建后端/前端容器镜像（profile stack）"
@@ -40,9 +40,6 @@ help:
 	@echo "make docker-seed     在容器内幂等写入开发样例"
 	@echo "make docker-logs     跟踪容器栈日志"
 	@echo "make docker-smoke    对容器栈跑 HTTP/MCP/预览验收（失败非零）"
-	@echo "make ldap-test-up    启动独立 Mock LDAP 验收栈（yaji-ldaptest，端口 18180）"
-	@echo "make ldap-acceptance 对 Mock LDAP 栈跑登录/绑定/OAuth 验收（PASS/FAIL）"
-	@echo "make ldap-test-down  清理 Mock LDAP 验收栈（仅该项目容器与卷）"
 	@echo "make release-build   生成离线发行包（dist/，固定镜像 digest+compose+SHA256SUMS）"
 	@echo "make release-verify  复核已生成发行包：PACKAGE=dist/yaji-release-<version>-<arch>"
 	@echo "make p4-release-verify  GA 发布静态门禁：compose 渲染/脚本语法/发行包自检"
@@ -129,10 +126,9 @@ docker-up:
 	$(COMPOSE) --profile stack up -d --build
 	@bash scripts/docker-wait.sh
 	@echo "雅集容器栈已启动"
-	@echo "  Web + API + OAuth + MCP : http://localhost:18080"
+	@echo "  TLS 代理上游（回环）    : http://localhost:18080"
 	@echo "  独立预览站              : http://127.0.0.1:18081"
 	@echo "  app 调试直连（仅本机）  : http://127.0.0.1:18088"
-	@echo "  开发账号 linjian / mingjing / admin，密码取 YAJI_DEV_PASSWORD（默认 yaji-dev-only，仅本地开发）"
 
 docker-down:
 	$(COMPOSE) --profile stack down
@@ -168,15 +164,6 @@ build:
 	cd $(BACKEND) && go build ./...
 	cd $(WEB) && pnpm build
 
-ldap-test-up:
-	bash scripts/ldap-test-up.sh
-
-ldap-test-down:
-	bash scripts/ldap-test-down.sh
-
-ldap-acceptance:
-	python3 scripts/ldap-acceptance.py
-
 release-build:
 	bash scripts/release-build.sh
 
@@ -190,7 +177,7 @@ release-verify:
 # P4 GA 发布静态门禁：两个 compose 都可渲染、发行脚本语法正确、release-build 自身可运行。
 p4-release-verify:
 	@echo "== compose 渲染：开发栈（全部 profile，不启动） =="
-	$(COMPOSE) --profile stack --profile gitea --profile ldap-test --profile mirror config --quiet
+	$(COMPOSE) --profile stack --profile gitea --profile mirror config --quiet
 	@echo "== compose 渲染：发行包（临时无秘密 env，不启动） =="
 	@tmp=$$(mktemp); chmod 600 $$tmp; 	printf '%s\n' \
 	  'YAJI_DB_PASSWORD=p4-release-verify-db' \

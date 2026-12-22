@@ -159,8 +159,6 @@ def browser_or_bingdi(stage, state, backend, directory):
         title=HANDOFF_TITLE,
         stage=stage,
     )
-    if stage in ("web", "feedback", "recheck"):
-        data["password"] = settings["GA_DEV_PASSWORD"]
     env = os.environ.copy()
     if stage == "web":
         cmd = ["node", str(HERE / "cycle-web.cjs")]

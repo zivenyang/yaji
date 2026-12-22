@@ -30,6 +30,7 @@ import secrets
 import stat
 import subprocess
 import sys
+import stat
 import time
 import urllib.error
 import urllib.parse
@@ -147,9 +148,8 @@ class Drill:
     def __init__(self, args):
         self.args = args
         self.env = load_env(args.env)
-        self.base = args.base or ("http://127.0.0.1:%s" % self.env.get("YAJI_WEB_PORT", "18080"))
+        self.base = args.base or self.env["YAJI_PUBLIC_ORIGIN"]
         self.preview_base = self.env.get("YAJI_PREVIEW_BASE_URL") or self.base
-        self.password = self.env.get("YAJI_DEV_PASSWORD", "")
         self.project = self.env.get("YAJI_COMPOSE_PROJECT", "")
         self.state_path = args.state
         self.state = {}
@@ -203,13 +203,21 @@ class Drill:
         return proc.stdout.strip()
 
     # -- auth -------------------------------------------------------------
-    def login(self, username, password=None):
+    def login(self, username):
+        role = {"linjian":"OWNER", "mingjing":"OTHER", "admin":"ADMIN", "ar6admin2":"ADMIN2"}[username]
+        path = os.environ["YAJI_SMOKE_" + role + "_SESSION_FILE"]
+        info = os.lstat(path)
+        u = urllib.parse.urlsplit(self.base)
+        if u.scheme != "https" or not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077:
+            raise ValueError("需要 HTTPS 和专用测试会话文件")
+        jar = http.cookiejar.MozillaCookieJar(path)
+        jar.load(ignore_discard=True)
         web = HTTP(self.base)
-        st, data, _ = web.json("POST", "/api/auth/login",
-                               {"username": username, "password": password or self.password})
-        if st != 200:
-            return None, st
-        return web, st
+        for c in jar:
+            if c.name in ("yaji_session", "yaji_csrf") and c.secure and not c.domain_specified and c.domain == u.hostname and c.path == "/":
+                web.jar.set_cookie(c)
+        st, data, _ = web.json("GET", "/api/me")
+        return (web if st == 200 and data.get("user") else None), st
 
     def oauth_consent(self, web, scope=SCOPES, resource=True, exchange=True):
         client = self.state.get("oauth_client")
@@ -504,22 +512,14 @@ def mode_governance(d):
                 "code=%s" % sc.get("code", "ok"))
         put_grant = {"uploadId": grant_upload, "url": url, "headers": headers,
                      "sha256": sha, "size": 26}
-    # 7) 第二管理员：注册后由 fixture 提升（无公开提权 API），用于备份后降权重放。
-    admin2_pw = "Ar6Fixture-" + secrets.token_urlsafe(12)
-    st, reg, _ = HTTP(d.base).json("POST", "/api/auth/register",
-                                   {"username": "ar6admin2", "displayName": "AR6 第二管理员",
-                                    "password": admin2_pw})
-    admin2 = {"username": "ar6admin2", "password": admin2_pw, "http": st}
-    if st in (200, 201):
-        uid = (reg.get("user") or {}).get("id") or reg.get("userId") or ""
-        if not uid:
-            uid = d.psql("select id from users where username='ar6admin2'")
-        d.psql("update users set role='admin' where id='%s'" % uid.replace("'", "''"))
-        a2, a2st = d.login("ar6admin2", admin2_pw)
-        admin2.update({"id": uid, "loginHttp": a2st})
-        d.check("GOV.admin2", "第二管理员注册并提升（fixture）", a2st == 200 and bool(uid), "HTTP %s" % a2st)
-    else:
-        d.check("GOV.admin2", "第二管理员注册", False, "HTTP %s" % st)
+    # 7) 第二管理员已通过 yaji-admin 指定 issuer 和 UUID 初始化。
+    a2, a2st = d.login("ar6admin2")
+    if not a2:
+        raise RuntimeError("缺少第二管理员会话")
+    _, me, _ = a2.json("GET", "/api/me")
+    uid = me["user"]["id"]
+    admin2 = {"username":"ar6admin2", "id":uid, "http":a2st, "loginHttp":a2st}
+    d.check("GOV.admin2", "第二管理员为指定平台成员", me["user"]["role"] == "admin", "HTTP %s" % a2st)
     # 8) 保存状态（0600，秘密只在临时目录）
     d.state["users"] = {
         "linjian": {"cookie": web.cookie_header(), "csrf": web.csrf()},
@@ -776,7 +776,7 @@ def mode_negative(d):
         st = admin_new.request("GET", "/api/admin/overview")[0]
         chk("NEG.active_admin_api", "合法活跃管理员 /api/admin/overview=200", st == 200, "HTTP %s" % st)
     if a2.get("username"):
-        a2web, a2st = d.login(a2["username"], a2.get("password"))
+        a2web, a2st = d.login(a2["username"])
         chk("NEG.demoted_login", "降权管理员新登录=200（角色不再为 admin）", a2web is not None and a2st == 200, "HTTP %s" % a2st)
         if a2web:
             st = a2web.request("GET", "/api/admin/overview")[0]

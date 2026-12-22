@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"yaji/internal/artifacts"
-	"yaji/internal/auth"
+
 	"yaji/internal/config"
 	"yaji/internal/creation"
 	"yaji/internal/db"
@@ -98,7 +98,7 @@ var (
 func Run(ctx context.Context, cfg *config.Config, store *db.Store, blob storage.Store) (*Summary, error) {
 	sum := &Summary{}
 	users := map[string]model.User{}
-	for _, spec := range []struct {
+	for i, spec := range []struct {
 		username, display, role string
 	}{
 		{"linjian", "林见", "member"},
@@ -106,9 +106,9 @@ func Run(ctx context.Context, cfg *config.Config, store *db.Store, blob storage.
 		{"suran", "苏苒", "member"},
 		{"hezhi", "贺知", "member"},
 		{"chenlu", "陈鹿", "member"},
-		{"admin", "应急管理员", "admin"},
+		{"admin", "示例编辑", "member"},
 	} {
-		u, created, err := ensureUser(ctx, store, cfg.DevPassword, spec.username, spec.display, spec.role)
+		u, created, err := ensureUser(ctx, store, fmt.Sprintf("00000000-0000-4000-8000-%012d", i+1), spec.username, spec.display, spec.role)
 		if err != nil {
 			return nil, err
 		}
@@ -151,29 +151,25 @@ func Run(ctx context.Context, cfg *config.Config, store *db.Store, blob storage.
 	return sum, nil
 }
 
-func ensureUser(ctx context.Context, store *db.Store, password, username, display, role string) (*model.User, bool, error) {
-	u, err := db.One[model.User](ctx, store.Pool, `select * from users where lower(username)=lower($1)`, username)
+func ensureUser(ctx context.Context, store *db.Store, subject, username, display, role string) (*model.User, bool, error) {
+	u, err := db.One[model.User](ctx, store.Pool, `select * from users where issuer='urn:yaji:sample' and subject=$1`, subject)
 	if err == nil {
 		return u, false, nil
 	}
 	if err != db.ErrNotFound {
 		return nil, false, err
 	}
-	hash, err := auth.HashPassword(password)
-	if err != nil {
-		return nil, false, err
-	}
 	now := time.Now().UTC()
 	nu := model.User{
 		ID: ids.Stable("usr", username), Username: username, DisplayName: display,
-		PasswordHash: hash, Role: role, Status: "active", CreatedAt: now, UpdatedAt: now,
+		Issuer: "urn:yaji:sample", Subject: subject, Role: role, Status: "active", CreatedAt: now, UpdatedAt: now,
 	}
-	_, err = store.Pool.Exec(ctx, `insert into users(id,username,display_name,password_hash,role,status,created_at,updated_at)
-		values($1,$2,$3,$4,$5,$6,$7,$8)`, nu.ID, nu.Username, nu.DisplayName, nu.PasswordHash, nu.Role, nu.Status, nu.CreatedAt, nu.UpdatedAt)
+	_, err = store.Pool.Exec(ctx, `insert into users(id,username,display_name,subject,issuer,role,status,created_at,updated_at)
+		values($1,$2,$3,$4,'urn:yaji:sample',$5,$6,$7,$8)`, nu.ID, nu.Username, nu.DisplayName, subject, nu.Role, nu.Status, nu.CreatedAt, nu.UpdatedAt)
 	if err != nil {
 		if db.IsUniqueViolation(err) {
 			// 并发/竞态：重新读取。
-			u2, e2 := db.One[model.User](ctx, store.Pool, `select * from users where lower(username)=lower($1)`, username)
+			u2, e2 := db.One[model.User](ctx, store.Pool, `select * from users where issuer='urn:yaji:sample' and subject=$1`, subject)
 			return u2, false, e2
 		}
 		return nil, false, err

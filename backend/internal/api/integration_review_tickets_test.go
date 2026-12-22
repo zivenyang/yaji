@@ -18,27 +18,6 @@ import (
 
 // ---------- 复审修复专用辅助 ----------
 
-// login 用既有账号重新登录，返回带会话 Cookie 与 CSRF 的客户端。
-func (e *testEnv) login(t *testing.T, username, password string) *testClient {
-	t.Helper()
-	c := e.newClient()
-	c.t = t
-	status, out, _ := c.json(http.MethodPost, "/api/auth/login", map[string]any{
-		"username": username, "password": password,
-	}, nil)
-	if status != http.StatusOK {
-		t.Fatalf("登录失败: %d %+v", status, out)
-	}
-	c.csrf, _ = out["csrfToken"].(string)
-	if u, ok := out["user"].(map[string]any); ok {
-		c.userID, _ = u["id"].(string)
-	}
-	if c.csrf == "" || c.userID == "" {
-		t.Fatalf("登录响应缺少 csrf/user: %+v", out)
-	}
-	return c
-}
-
 // oauthFlowScope 与 oauthFlow 相同，但可指定请求的 scope；不带 resource，
 // 得到绑定实例 API 资源的 token（只能用于 /api，不能进入 /mcp）。
 func oauthFlowScope(t *testing.T, c *testClient, redirect, scope string) (access, refresh, clientID string) {
@@ -242,7 +221,7 @@ func TestTicketBindingAndRevocation(t *testing.T) {
 	owner.mustStatus(http.StatusOK, http.MethodPost, downloadPath, nil)
 
 	// 登录/令牌签发不改变公开票据的 capability 语义；令牌撤销不使已签发票据失效。
-	owner2 := e.login(t, owner.username, "integration-pass-123")
+	owner2 := e.login(t, owner.username)
 	tokenA, _, clientA := oauthFlowScope(t, owner2, "http://127.0.0.1:53682/callback", "yaji:read")
 	status, tokenPreview, _ := owner2.json(http.MethodPost, previewPath, nil,
 		map[string]string{"Authorization": "Bearer " + tokenA})

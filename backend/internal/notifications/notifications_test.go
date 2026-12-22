@@ -131,9 +131,9 @@ func seedNotificationFixture(t *testing.T, store *db.Store) {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()
-	if _, err := store.Exec(ctx, `insert into users(id,username,display_name,password_hash,role,status,created_at,updated_at) values
-		('usr_alice','alice','Alice','x','member','active',$1,$1),
-		('usr_bob','bob','Bob','x','member','active',$1,$1)`, now); err != nil {
+	if _, err := store.Exec(ctx, `insert into users(id,username,display_name,issuer,subject,role,status,created_at,updated_at) values
+		('usr_alice','alice','Alice','https://test.invalid',gen_random_uuid(),'member','active',$1,$1),
+		('usr_bob','bob','Bob','https://test.invalid',gen_random_uuid(),'member','active',$1,$1)`, now); err != nil {
 		t.Fatalf("插入用户失败: %v", err)
 	}
 	if _, err := store.Exec(ctx, `insert into works(id,owner_id,title,kind,slug,summary,visibility,allow_fork,featured,tags,cover,environment,network,revision,ever_public,issues_visibility,issues_enabled,moderation_state,created_at,updated_at)

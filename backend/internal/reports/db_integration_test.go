@@ -58,8 +58,8 @@ func seedUser(t *testing.T, store *db.Store, role string) string {
 	}
 	id := ids.New("usr")
 	username := "rit_" + strings.TrimPrefix(id, "usr_")
-	if _, err := store.Exec(context.Background(), `insert into users(id,username,display_name,password_hash,role,status,created_at,updated_at)
-		values($1,$2,'举报集成测试用户','x',$3,'active',now(),now())`, id, username, role); err != nil {
+	if _, err := store.Exec(context.Background(), `insert into users(id,username,display_name,issuer,subject,role,status,created_at,updated_at)
+		values($1,$2,'举报集成测试用户','https://test.invalid',gen_random_uuid(),$3,'active',now(),now())`, id, username, role); err != nil {
 		t.Fatalf("插入测试用户失败: %v", err)
 	}
 	return id
