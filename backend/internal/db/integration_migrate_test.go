@@ -83,7 +83,7 @@ func TestReadOnlySnapshotKeepsOneViewAcrossConcurrentCommit(t *testing.T) {
 	}
 }
 
-const expectedHead = 41
+const expectedHead = 43
 
 func checkUpgradePlan(t *testing.T, plan *db.MigrationPlan, from int64) {
 	t.Helper()
@@ -727,5 +727,74 @@ func TestMigrateFrom0040PreservesIndependentGrants(t *testing.T) {
         and (select count(*) from oauth_tokens where revoked_at is null and platform_sid is null and subject_version=7 and policy_version=3)=2
         and not exists(select from delegation_tokens) and not exists(select from delegation_proofs)`) {
 		t.Fatal("0041 affected independent grants")
+	}
+}
+
+func TestMigrateFrom0041Identity(t *testing.T) {
+	ctx := t.Context()
+	store := newMigrateTestStore(t, "db_migrate_0041_identity")
+	applyMigrationsUpTo(t, ctx, store, 41)
+	if _, err := store.Exec(ctx, `
+ insert into users(id,username,display_name,issuer,subject,role,created_at,updated_at)
+ select name,name,'test',origin,gen_random_uuid(),'admin',now(),now()
+ from (values('existing','https://issuer.example.test'),('archive','urn:yaji:retired'),('sample','urn:yaji:sample')) u(name,origin);
+ insert into sessions(id,user_id,token_hash,csrf_token,created_at,expires_at,platform_sid,subject_version,policy_version)
+ values('sid','existing','test','test',now(),now()+interval '1 hour','session',2,1);
+ insert into delegation_tokens(id,token_hash,user_id,platform_sid,subject_version,policy_version,client_id,resource,purpose,scope,assertion_jti,expires_at)
+ values('read','test','existing','session',2,1,'ai-cloud-yaji','https://works.example.test/mcp','read','yaji:read','reference',now()+interval '3 minutes');
+ insert into delegation_proofs values('client','ai-cloud-yaji','digest',now()+interval '1 minute');
+ `); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := db.Migrate(ctx, store); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !scalarBool(t, ctx, store, `select (select count(*) from user_identities)=1 and not exists(select from user_credentials)
+ and exists(select from users u join user_identities i on i.user_id=u.id join sessions s on s.identity_id=i.id join delegation_tokens t on t.identity_id=i.id
+ where i.source='oiam' and i.issuer=u.issuer and i.subject=u.subject::text and u.id='existing' and u.username='existing' and u.role='admin'
+ and t.client_id='ai-cloud-yaji' and t.revoked_at is null and s.revoked_at is null) and exists(select from delegation_proofs)`) {
+		t.Fatal("0041 provenance changed")
+	}
+}
+
+func TestMigrateFrom0042Identity(t *testing.T) {
+	ctx := t.Context()
+	store := newMigrateTestStore(t, "db_migrate_0042_identity")
+	applyMigrationsUpTo(t, ctx, store, 42)
+	if _, err := store.Exec(ctx, `
+insert into users(id,username,display_name,issuer,subject,role,created_at,updated_at)
+ values('author','author','author','urn:yaji:external',gen_random_uuid(),'admin',now(),now());
+insert into user_identities(id,user_id,source,issuer,subject)
+ values('initial','author','oidc','https://example.test/op','Pair-A');
+insert into sessions(id,user_id,identity_id,token_hash,csrf_token,created_at,expires_at,subject_version,policy_version)
+ values('old','author','initial',gen_random_uuid()::text,gen_random_uuid()::text,now(),now()+interval '1 hour',1,1);
+`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(ctx, store); err != nil {
+		t.Fatal(err)
+	}
+	if !scalarBool(t, ctx, store, `select exists(select from user_identities i join sessions s on s.identity_id=i.id
+ where i.id='initial' and i.retired_at is null and i.enabled and s.revoked_at is null)`) {
+		t.Fatal("0042 active binding or session changed")
+	}
+	insert := `insert into user_identities(user_id,source,issuer,subject) values('author','direct','https://example.test/op','Pair-A')`
+	if _, err := store.Exec(ctx, insert); err == nil {
+		t.Fatal("two current bindings")
+	}
+	if _, err := store.Exec(ctx, `update user_identities set enabled=false,retired_at=now() where id='initial'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Exec(ctx, `update user_identities set retired_at=null,enabled=true where id='initial'`); err == nil {
+		t.Fatal("retired binding became current")
+	}
+	if _, err := store.Exec(ctx, insert); err != nil {
+		t.Fatal(err)
+	}
+	if !scalarBool(t, ctx, store, `select exists(select from sessions s join user_identities i on i.id=s.identity_id
+ where i.id='initial' and i.source='oidc' and not i.enabled and s.revoked_at is not null)`) {
+		t.Fatal("historical authorization lost")
 	}
 }

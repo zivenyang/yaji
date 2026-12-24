@@ -99,6 +99,8 @@ POST /api/admin/works/{workId}/versions/{versionId}/restore
 POST /api/admin/works/{workId}/versions/{versionId}/takedown
 POST /api/approvals/{id}/approve
 POST /api/approvals/{id}/deny
+POST /api/auth/local/login
+POST /api/auth/local/register
 POST /api/auth/logout
 POST /api/auth/oidc/switch
 POST /api/issues/{issueId}/comments

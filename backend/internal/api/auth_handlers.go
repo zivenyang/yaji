@@ -27,6 +27,14 @@ func (s *Server) handleAuthSession(w http.ResponseWriter, r *http.Request) {
 		PreviewEnabled: s.Cfg.PreviewEnabled,
 		PublishReview:  s.Cfg.PublishReview,
 	}
+	instance.LocalLogin = s.Cfg.LocalLogin
+	instance.Registration = s.Cfg.Registration
+	instance.Providers = map[string]string{}
+	for id, p := range s.Cfg.Providers {
+		if p.WebEnabled() {
+			instance.Providers[id] = p.Label
+		}
+	}
 	resp := map[string]any{"user": nil, "csrfToken": nil, "instance": instance}
 	if actor != nil {
 		u := actor.User.View()

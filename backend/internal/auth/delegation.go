@@ -110,9 +110,9 @@ func insertDelegation(ctx context.Context, q db.Queryer, token *DelegatedToken, 
 	var created, expires time.Time
 	err := q.QueryRow(ctx, `insert into delegation_tokens(
         id,token_hash,user_id,platform_sid,subject_version,policy_version,
-        client_id,resource,purpose,scope,assertion_jti,created_at,expires_at)
+        client_id,resource,purpose,scope,assertion_jti,created_at,expires_at,identity_id)
       select $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,statement_timestamp(),
-             least(statement_timestamp()+interval '300 seconds', $12::timestamptz, to_timestamp($13))
+             least(statement_timestamp()+interval '300 seconds', $12::timestamptz, to_timestamp($13)),$3
       where clock_timestamp()<to_timestamp($14) and not exists(
         select from revoked_platform_sessions where issuer=$15 and subject=$16 and platform_sid=$4)
       returning created_at,expires_at`,
@@ -142,7 +142,7 @@ func HasDelegationBearer(r *http.Request) bool {
 func delegationBearer(r *http.Request) (string, bool) {
 	scheme, raw, _ := strings.Cut(strings.TrimSpace(r.Header.Get("Authorization")), " ")
 	raw = strings.TrimSpace(raw)
-	return raw, strings.EqualFold(scheme, "Bearer") && strings.HasPrefix(raw, delegationPrefix) && len(raw) == len(delegationPrefix)+43
+	return raw, strings.EqualFold(scheme, "Bearer") && (strings.HasPrefix(raw, delegationPrefix) || strings.HasPrefix(raw, directPrefix)) && len(raw) == len(delegationPrefix)+43
 }
 
 // ResolveMCPBearer is deliberately separate from ResolveBearer, including
@@ -156,12 +156,18 @@ func (s *Service) ResolveMCPBearer(r *http.Request) (*Actor, *httpx.APIError) {
 	if !ok {
 		return s.ResolveBearer(r)
 	}
-	if !s.Cfg.Platform.DelegationEnabled() ||
+	if !s.Cfg.DelegationEnabled() ||
 		r.Method != "POST" || r.URL.RequestURI() != "/mcp" || "https://"+r.Host != s.Cfg.PublicOrigin ||
 		r.Header.Values("Origin") != nil || r.Header.Values("Cookie") != nil {
 		return nil, invalid
 	}
-	actor, err := s.lookupDelegation(r.Context(), raw)
+	var actor *Actor
+	var err error
+	if strings.HasPrefix(raw, directPrefix) {
+		actor, err = s.lookupDirect(r.Context(), raw)
+	} else {
+		actor, err = s.lookupDelegation(r.Context(), raw)
+	}
 	if errors.Is(err, platform.Denied) || errors.Is(err, pgx.ErrNoRows) || errors.Is(err, db.ErrNotFound) {
 		return nil, invalid
 	}
@@ -172,6 +178,7 @@ func (s *Service) ResolveMCPBearer(r *http.Request) (*Actor, *httpx.APIError) {
 }
 
 const liveDelegation = ` from delegation_tokens t join users u on u.id=t.user_id
+    join user_identities i on i.id=t.identity_id and i.enabled and i.source='oiam' and i.issuer=u.issuer and i.subject=u.subject::text
     join platform_subjects p on p.issuer=u.issuer and p.subject=u.subject
     where t.revoked_at is null and t.expires_at>clock_timestamp() and u.status='active'
     and not p.reconcile and p.status='active' and p.version=t.subject_version
@@ -216,6 +223,9 @@ func (s *Service) lookupDelegation(ctx context.Context, raw string) (*Actor, err
 // Recheck local state after the network round trip and in the same read-only
 // snapshot as the requested data. A concurrent event or ban wins.
 func (s *Service) DelegationMember(ctx context.Context, a *Actor) (*model.User, error) {
+	if a.Delegated() && a.Binding.Mode == "direct" {
+		return s.directMember(ctx, a)
+	}
 	if !a.Delegated() || !s.Cfg.Platform.DelegationEnabled() || a.Binding.SID == "" {
 		return nil, platform.Denied
 	}

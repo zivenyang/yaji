@@ -262,10 +262,14 @@ meta = {
         "secretValuesIncluded": False,
         "requiredSecretKeys": [
             "YAJI_DB_PASSWORD", "YAJI_S3_ACCESS_KEY", "YAJI_S3_SECRET_KEY",
-            "YAJI_SESSION_SECRET", "YAJI_OIAM_SECRET_FILE",
-            "YAJI_GIT_CA_FILE", "YAJI_INTERNAL_CA_FILE",
-            "YAJI_INTERNAL_KEY_FILE",
+            "YAJI_SESSION_SECRET",
         ],
+        "conditionalReferences": {
+            "git": ["YAJI_GIT_CA_FILE"],
+            "external": ["YAJI_PROVIDERS_FILE", "YAJI_IDENTITY_DIR"],
+            "oiam": ["YAJI_OIAM_SECRET_FILE", "YAJI_INTERNAL_CA_FILE",
+                     "YAJI_INTERNAL_CERT_FILE", "YAJI_INTERNAL_KEY_FILE", "YAJI_GATEWAY_JWKS_FILE"],
+        },
         "note": "备份只含数据，不含配置/密钥值；恢复时由运维从独立秘密管理重新注入。",
     },
     "notes": "Backup contains private database and object data. Keep it outside Git and the release package. OIDC/mTLS/CA secrets are NOT included and must be kept separately.",

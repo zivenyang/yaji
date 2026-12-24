@@ -20,16 +20,21 @@ x-yaji-backend-env: &yaji-backend-env
   YAJI_S3_SECRET_KEY: ${YAJI_S3_SECRET_KEY:-yaji-dev-secret-change-me}
   YAJI_S3_BUCKET: yaji
   YAJI_S3_REGION: us-east-1
-  YAJI_OIAM_ISSUER: ${YAJI_OIAM_ISSUER:-https://oiam.localhost:18090}
-  YAJI_OIAM_INTERNAL_ORIGIN: ${YAJI_OIAM_INTERNAL_ORIGIN:-https://host.docker.internal:18443}
+  YAJI_DIRECT_ENABLED: ${YAJI_DIRECT_ENABLED:-false}
+  YAJI_LOCAL_LOGIN: ${YAJI_LOCAL_LOGIN:-false}
+  YAJI_LOCAL_REGISTRATION: ${YAJI_LOCAL_REGISTRATION:-false}
+  YAJI_PROVIDERS_FILE: ${YAJI_PROVIDERS_FILE:-}
+  YAJI_OIAM_ENABLED: ${YAJI_OIAM_ENABLED:-}
+  YAJI_OIAM_ISSUER: ${YAJI_OIAM_ISSUER:-}
+  YAJI_OIAM_INTERNAL_ORIGIN: ${YAJI_OIAM_INTERNAL_ORIGIN:-}
   YAJI_DELEGATION_ENABLED: ${YAJI_DELEGATION_ENABLED:-false}
-  YAJI_GATEWAY_JWKS_FILE: /run/yaji-identity/gateway-jwks.json
-  YAJI_OIAM_SECRET_FILE: /run/yaji-identity/client-secret
+  YAJI_GATEWAY_JWKS_FILE: ${YAJI_OIAM_ISSUER:+/run/yaji-identity/gateway-jwks.json}
+  YAJI_OIAM_SECRET_FILE: ${YAJI_OIAM_ISSUER:+/run/yaji-identity/client-secret}
   YAJI_OIAM_PUBLIC_CA_FILE: ${YAJI_DOCKER_OIAM_PUBLIC_CA_FILE:-}
-  YAJI_INTERNAL_ADDR: "0.0.0.0:8445"
-  YAJI_INTERNAL_CA_FILE: /run/yaji-identity/ca.pem
-  YAJI_INTERNAL_CERT_FILE: /run/yaji-identity/yaji.pem
-  YAJI_INTERNAL_KEY_FILE: /run/yaji-identity/yaji.key
+  YAJI_INTERNAL_ADDR: "${YAJI_OIAM_ISSUER:+0.0.0.0:8445}"
+  YAJI_INTERNAL_CA_FILE: ${YAJI_OIAM_ISSUER:+/run/yaji-identity/ca.pem}
+  YAJI_INTERNAL_CERT_FILE: ${YAJI_OIAM_ISSUER:+/run/yaji-identity/yaji.pem}
+  YAJI_INTERNAL_KEY_FILE: ${YAJI_OIAM_ISSUER:+/run/yaji-identity/yaji.key}
   YAJI_SESSION_SECRET: ${YAJI_SESSION_SECRET:-dev-only-session-secret-change-me-32bytes}
   # 浏览器从宿主机访问的 origin；必须是实际访问地址（HTTPS 部署时同步替换）。
   YAJI_PUBLIC_ORIGIN: ${YAJI_DOCKER_PUBLIC_ORIGIN:-https://yaji.localhost:18481}
@@ -104,14 +109,6 @@ x-yaji-office-env: &yaji-office-env
   YAJI_S3_BUCKET: yaji
   YAJI_S3_REGION: us-east-1
   # worker 不签发 Cookie/票据；这里只满足 config.Load 的启动校验，绝不能复用主站 session secret。
-  YAJI_OIAM_ISSUER: ${YAJI_OIAM_ISSUER:-https://oiam.localhost:18090}
-  YAJI_OIAM_INTERNAL_ORIGIN: ${YAJI_OIAM_INTERNAL_ORIGIN:-https://host.docker.internal:18443}
-  YAJI_OIAM_SECRET_FILE: /run/yaji-identity/client-secret
-  YAJI_OIAM_PUBLIC_CA_FILE: ${YAJI_DOCKER_OIAM_PUBLIC_CA_FILE:-}
-  YAJI_INTERNAL_ADDR: "0.0.0.0:8445"
-  YAJI_INTERNAL_CA_FILE: /run/yaji-identity/ca.pem
-  YAJI_INTERNAL_CERT_FILE: /run/yaji-identity/yaji.pem
-  YAJI_INTERNAL_KEY_FILE: /run/yaji-identity/yaji.key
   YAJI_SESSION_SECRET: ${YAJI_OFFICE_SESSION_SECRET:-office-worker-only-not-used-32bytes!}
   YAJI_LOG_FORMAT: ${YAJI_LOG_FORMAT:-text}
   YAJI_LOG_LEVEL: ${YAJI_LOG_LEVEL:-info}
@@ -228,7 +225,7 @@ services:
         target: /etc/yaji/git-ca.pem
         read_only: true
       - type: bind
-        source: ${YAJI_IDENTITY_DIR:-./identity}
+        source: ${YAJI_IDENTITY_DIR:-./deploy/empty-ca.pem}
         target: /run/yaji-identity
         read_only: true
         bind:

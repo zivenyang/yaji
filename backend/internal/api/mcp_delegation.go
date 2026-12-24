@@ -31,7 +31,7 @@ func (s *Server) delegatedRead(ctx context.Context, a *auth.Actor, name string, 
 	}
 	if page.Cursor != "" {
 		n := len(page.Cursor) - base64.RawURLEncoding.EncodedLen(sha256.Size)
-		if n <= 0 || !hmac.Equal([]byte(page.Cursor[n:]), []byte(s.pageMAC(a.ID(), page.Cursor[:n]))) {
+		if n <= 0 || !hmac.Equal([]byte(page.Cursor[n:]), []byte(s.pageMAC(a.ClientID+"\x00"+a.ID(), page.Cursor[:n]))) {
 			return nil, badToolArgs("请使用本人上一页的 nextCursor")
 		}
 		page.Cursor = page.Cursor[:n]
@@ -59,7 +59,7 @@ func (s *Server) delegatedRead(ctx context.Context, a *auth.Actor, name string, 
 			}
 			obj["items"] = items
 			if next != "" {
-				obj["nextCursor"] = next + s.pageMAC(u.ID, next)
+				obj["nextCursor"] = next + s.pageMAC(a.ClientID+"\x00"+u.ID, next)
 			}
 		default:
 			return platform.Denied

@@ -701,7 +701,8 @@ export function AdminSettingsPage() {
     [t('admin.settings.instanceId'), instance.id || t('admin.settings.unknown')],
     [t('admin.settings.mode'), instance.mode === 'public' ? t('admin.settings.mode.public') : t('admin.settings.mode.intranet')],
     [t('admin.settings.preview'), instance.previewEnabled ? t('admin.settings.enabled') : t('admin.settings.disabled')],
-    [t('admin.settings.oidc'), instance.oidcEnabled ? t('admin.settings.configured') : t('admin.settings.notEnabled')],
+    [t('auth.local'), instance.localLogin ? t('admin.settings.configured') : t('admin.settings.notEnabled')],
+    [t('admin.settings.oidc'), instance.oidcEnabled || Object.keys(instance.providers).length ? t('admin.settings.configured') : t('admin.settings.notEnabled')],
   ]
   return <div className="grid gap-4">
     <Note title={t('admin.settings.noteTitle')}>{t('admin.settings.note')}</Note>

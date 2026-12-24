@@ -48,6 +48,9 @@ export type InstanceInfo = {
   id: string
   mode: 'intranet' | 'public' | string
   oidcEnabled: boolean
+  localLogin: boolean
+  registration: boolean
+  providers: Record<string, string>
   previewEnabled: boolean
   /** P1 新增：auto 默认放行；manual 才显示审批队列。缺省按 auto 兼容。 */
   publishReview: PublishReview

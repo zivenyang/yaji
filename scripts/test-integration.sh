@@ -30,6 +30,7 @@ cd "$ROOT"
 ISOLATION="${YAJI_TEST_ISOLATION:-}"
 RUN_ID="${YAJI_TEST_RUN_ID:-$(date -u +%Y%m%d%H%M%S)-$$}"
 OUT_BASE="$ROOT/docs/verification/p1-remediation/integration-runs"
+if [[ "${YAJI_TEST_PRIVATE_LOGS:-}" == 1 ]]; then umask 077; OUT_BASE="$ROOT/tmp/integration-runs"; fi
 OUT="$OUT_BASE/$RUN_ID"
 
 fail() { printf 'FAIL  %s\n' "$*" >&2; exit "${EXIT_CODE:-1}"; }
@@ -211,6 +212,7 @@ GO_TEST_ARGS=(./... -count=1 -v -p 1)
 if [[ -n "${YAJI_TEST_PATTERN:-}" ]]; then
   GO_TEST_ARGS=(-run "$YAJI_TEST_PATTERN" -count=1 -v ./internal/api)
 fi
+if [[ "${YAJI_TEST_RACE:-}" == 1 ]]; then GO_TEST_ARGS=(-race "${GO_TEST_ARGS[@]}"); fi
 (cd "$ROOT/backend" && go test "${GO_TEST_ARGS[@]}") 2>&1 | tee -a "$TEST_LOG"
 TEST_RC=${PIPESTATUS[0]}
 set -e

@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -56,11 +57,6 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 	if err := db.Migrate(ctx, store); err != nil {
 		return err
 	}
-	if !cfg.Platform.DelegationEnabled() {
-		if _, err := store.Exec(ctx, `update delegation_tokens set revoked_at=now() where revoked_at is null`); err != nil {
-			return err
-		}
-	}
 	blob, err := storage.NewS3(ctx, cfg.S3Endpoint, cfg.S3AccessKey, cfg.S3SecretKey, cfg.S3Bucket, cfg.S3Region)
 	if err != nil {
 		return err
@@ -80,6 +76,9 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 
 	// 生产与集成共用同一公开入口装配（/mcp、/oauth、/.well-known、/api）。
 	application := app.Build(cfg, store, blob, logger)
+	if err := application.API.Auth.SyncSources(ctx); err != nil {
+		return err
+	}
 
 	// P3 统计 worker：默认随主站启动；失败只写 analytics_job_state/日志，不阻断主业务。
 	analyticsWorker := &stats.Worker{
@@ -122,14 +121,28 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
-	errCh := make(chan error, 3)
-	internal := &http.Server{Addr: os.Getenv("YAJI_INTERNAL_ADDR"), Handler: http.HandlerFunc(application.API.Auth.Internal), TLSConfig: cfg.Platform.ServerTLS, ReadTimeout: 3 * time.Second, WriteTimeout: 3 * time.Second, IdleTimeout: 30 * time.Second}
-	go application.API.Auth.Reconcile(ctx)
-	go func() {
-		if err := internal.ListenAndServeTLS("", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			errCh <- err
+	errCh := make(chan error, 3+len(cfg.Providers))
+	var servers []*http.Server
+	serveInternal := func(addr string, handler http.Handler, tc *tls.Config) {
+		internal := &http.Server{Addr: addr, Handler: handler, TLSConfig: tc, ReadTimeout: 3 * time.Second, WriteTimeout: 3 * time.Second, IdleTimeout: 30 * time.Second}
+		servers = append(servers, internal)
+		go func() {
+			if err := internal.ListenAndServeTLS("", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				errCh <- err
+			}
+		}()
+	}
+	svc := application.API.Auth
+	if cfg.Platform != nil {
+		serveInternal(os.Getenv("YAJI_INTERNAL_ADDR"), http.HandlerFunc(svc.Internal), cfg.Platform.ServerTLS)
+	}
+	for _, p := range cfg.Providers {
+		if p.Direct != nil {
+			serveInternal(p.Direct.Addr, svc.DirectEvents(p), p.ServerTLS)
+			go svc.ReconcileDirect(ctx, p)
 		}
-	}()
+	}
+	go svc.Reconcile(ctx)
 	go func() {
 		logger.Info("雅集主站已启动", "addr", cfg.Addr, "instance", cfg.InstanceID, "mode", cfg.Mode,
 			"previewEnabled", cfg.PreviewEnabled, "webDist", cfg.WebDist)
@@ -155,7 +168,9 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 	}
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	_ = internal.Shutdown(shutdownCtx)
+	for _, srv := range servers {
+		_ = srv.Shutdown(shutdownCtx)
+	}
 	_ = mainHTTP.Shutdown(shutdownCtx)
 	_ = previewHTTP.Shutdown(shutdownCtx)
 	return nil

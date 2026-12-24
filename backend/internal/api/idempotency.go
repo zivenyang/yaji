@@ -102,7 +102,7 @@ func (s *Server) runIdempotent(ctx context.Context, req idemRequest, run func(co
 func (s *Server) idempotencyMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
-		if key == "" || !isWritePath(r) {
+		if key == "" || !isWritePath(r) || strings.HasPrefix(r.URL.Path, "/api/auth/") {
 			next.ServeHTTP(w, r)
 			return
 		}

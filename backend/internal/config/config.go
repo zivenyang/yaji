@@ -62,6 +62,9 @@ type Config struct {
 	PublishReview string
 
 	Platform         *platform.Client
+	LocalLogin       bool
+	Registration     bool
+	Providers        map[string]*platform.Provider
 	GitAllowedHosts  []string
 	GitAllowFile     bool
 	GitAllowInsecure bool
@@ -1009,7 +1012,50 @@ func defaultFrameAncestors(publicOrigin string) []string {
 
 func (c *Config) ConfigurePlatform() error {
 	get := os.Getenv
-	if !c.CookieSecure || get("YAJI_INTERNAL_ADDR") == "" {
+	c.Platform = nil
+	if !c.CookieSecure || !platform.Origin(c.PublicOrigin) {
+		return fmt.Errorf("身份服务要求 HTTPS origin 和 YAJI_COOKIE_SECURE=true")
+	}
+	var err error
+	c.Providers, err = platform.LoadProviders(get("YAJI_PROVIDERS_FILE"), c.PublicOrigin)
+	if err != nil {
+		return err
+	}
+	c.LocalLogin = get("YAJI_LOCAL_LOGIN") == "true"
+	c.Registration = get("YAJI_LOCAL_REGISTRATION") == "true"
+	for _, k := range []string{"YAJI_LOCAL_LOGIN", "YAJI_LOCAL_REGISTRATION", "YAJI_OIAM_ENABLED", "YAJI_DIRECT_ENABLED", "YAJI_DELEGATION_ENABLED"} {
+		if v := get(k); v != "" && v != "true" && v != "false" {
+			return fmt.Errorf("%s 只能为 true 或 false", k)
+		}
+	}
+	if c.Registration && !c.LocalLogin {
+		return fmt.Errorf("注册要求启用本地登录")
+	}
+	if get("YAJI_DIRECT_ENABLED") != "true" {
+		for _, p := range c.Providers {
+			p.Readers = nil
+		}
+	} else if !c.DelegationEnabled() {
+		return fmt.Errorf("直连委托需要至少一个受信客户端")
+	}
+	enabled := get("YAJI_OIAM_ENABLED")
+	// Older deployments select oiam by providing its issuer.
+	if enabled == "false" || enabled == "" && get("YAJI_OIAM_ISSUER") == "" {
+		if enabled == "" && (get("YAJI_OIAM_INTERNAL_ORIGIN") != "" || get("YAJI_OIAM_SECRET_FILE") != "") {
+			return fmt.Errorf("oiam 配置不完整")
+		}
+		if get("YAJI_DELEGATION_ENABLED") == "true" {
+			return fmt.Errorf("集中委托要求启用 oiam")
+		}
+		if !c.LocalLogin && c.WebProviderCount() == 0 {
+			return fmt.Errorf("请明确启用登录来源")
+		}
+		return nil
+	}
+	if c.Provider(get("YAJI_OIAM_ISSUER")) != nil {
+		return fmt.Errorf("重复登记 issuer")
+	}
+	if get("YAJI_INTERNAL_ADDR") == "" {
 		return fmt.Errorf("请设置 YAJI_COOKIE_SECURE=true 和独立 YAJI_INTERNAL_ADDR")
 	}
 	client, err := platform.New(c.PublicOrigin, get("YAJI_OIAM_ISSUER"), get("YAJI_OIAM_INTERNAL_ORIGIN"), get("YAJI_OIAM_SECRET_FILE"), get("YAJI_OIAM_PUBLIC_CA_FILE"), get("YAJI_INTERNAL_CA_FILE"), get("YAJI_INTERNAL_CERT_FILE"), get("YAJI_INTERNAL_KEY_FILE"))
@@ -1027,4 +1073,46 @@ func (c *Config) ConfigurePlatform() error {
 	}
 	c.Platform = client
 	return nil
+}
+
+// WebProviderCount excludes local login and delegation-only providers.
+func (c *Config) WebProviderCount() int {
+	count := 0
+	if c.Platform != nil {
+		count++
+	}
+	for _, p := range c.Providers {
+		if p.WebEnabled() {
+			count++
+		}
+	}
+	return count
+}
+
+func (c *Config) Provider(issuer string) *platform.Provider {
+	for _, p := range c.Providers {
+		if p.Issuer == issuer {
+			return p
+		}
+	}
+	return nil
+}
+func (c *Config) Trusted(id string) *platform.Reader {
+	for _, p := range c.Providers {
+		if r := p.Readers[id]; r != nil {
+			return r
+		}
+	}
+	return nil
+}
+func (c *Config) DelegationEnabled() bool {
+	if c.Platform.DelegationEnabled() {
+		return true
+	}
+	for _, p := range c.Providers {
+		if len(p.Readers) > 0 {
+			return true
+		}
+	}
+	return false
 }

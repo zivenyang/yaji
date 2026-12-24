@@ -1,4 +1,22 @@
-# M2 平台身份部署前提
+# 雅集 M3.5 离线安装
+
+本包使用迁移 `0043_identity_transition.sql`。新装模板显式启用本地登录，默认关闭注册、oiam、集中委托和直连委托。先替换数据库、对象存储和会话秘密，配置主站与预览 HTTPS、独立项目和端口。仅本地部署无需外部身份目录或证书。安装后从受保护的标准输入初始化管理员。`--create` 只建普通账号，`--reset` 只重置已有本地凭据，撤销相关会话与 OAuth。
+
+~~~sh
+bash admin-init.sh --env yaji.env --local curator < /受控目录/首次密码
+bash admin-init.sh --env yaji.env --local author --create < /受控目录/作者密码
+bash admin-init.sh --env yaji.env --local author --reset < /受控目录/更新密码
+~~~
+
+外部接入时，将 `enterprise.example.json` 或 `direct.example.json` 中的数组按需合并，替换端点、主体、证书和公钥文件路径，放入包外的 `YAJI_IDENTITY_DIR`，由 `YAJI_PROVIDERS_FILE=/run/yaji-identity/providers.json` 引用。`cloud-pairing.example.json` 仅供双方管理员逐项核对。公开回调为主站 HTTPS origin 加 `/api/auth/oidc/callback`。多个网页登录源共用回调须支持响应 iss。仅委托的来源不计入。只允许企业登录时将 `YAJI_LOCAL_LOGIN=false`。外部管理员由可信运维人员核验后在 app 容器执行 `/app/yaji-admin bootstrap -provider company -subject "$VERIFIED_SUB"`。
+
+同一 issuer 和 subject 在普通 OIDC 与直连之间迁移时，先停签、停服、备份，核实成员及目标登记。在加载目标配置的管理容器内逐条运行 `/app/yaji-admin transition-identity -member "$MEMBER" -provider "$PROVIDER" -issuer "$ISSUER" -subject "$VERIFIED_SUB" -from oidc -to direct`。反向迁移对调模式。保留原成员及停用状态，撤销旧绑定授权，旧授权不会随回退恢复。仅开关委托时无需迁移。
+
+双边直连使用独立 CA、唯一 DNS SAN 和双 EKU，内部监听 8445 需映射到选定回环端口并经受控网络直连，禁止公开代理。核实双方登记后才设置 `YAJI_DIRECT_ENABLED=true`。只开放本人身份和作品查询。停止时设为 false 并重启，恢复和改密钥后留出 62 秒断言失效窗口。恢复 0043 使用 `head43`，保持两个委托开关关闭，核查管理员登录、来源、撤销水位和快照后变更。0041 或 0042 备份先用匹配版本恢复并完成对账，再升级。
+
+## 选用 M2 平台身份时
+
+设置 `YAJI_OIAM_ENABLED=true`。
 
 请在独立项目和空卷安装。将 YAJI_IDENTITY_DIR 指向包外的绝对目录，放置 client-secret、ca.pem、yaji.pem、yaji.key。仅 app 运行用户应可读私钥和密钥。内部证书须有 clientAuth、serverAuth、目标 DNS/IP SAN 和唯一 URI SAN spiffe://oiam.local/yaji，oiam 使用同根且唯一 URI 为 spiffe://oiam.local/oiam。内部监听映射到回环 YAJI_INTERNAL_PORT，通过受控网络直连，禁止经公开代理转发。私有 HTTPS 根另放 public-ca.pem，配置 YAJI_DOCKER_OIAM_PUBLIC_CA_FILE=/run/yaji-identity/public-ca.pem。
 
@@ -22,12 +40,12 @@ M3 新增 0041。内置委托默认关闭。启用前把网关仅含公钥的 RS
 | `yaji.env.example` | 无秘密配置模板（仅 CHANGE_ME 占位）；复制为 yaji.env 填写 |
 | `install.sh` | 全量预检（SHA256SUMS/架构/镜像 ID/弱秘密/compose config）后启动并等待健康 |
 | `verify-install.sh` | 安装后只读 smoke：容器健康、/healthz=ok、SPA、session 实例 ID、预览站、旧登录接口已移除 |
-| `admin-init.sh` | 受控首次管理员初始化（指定平台 issuer 和 UUID，记录审计） |
+| `admin-init.sh` | 受控本地初始化、开户、重置或平台管理员登记 |
 | `backup.sh` / `restore.sh` | 短暂停写的一致备份与空实例恢复；恢复后自动跑**只读快照核对**，不再读取 owner Cookie/不使用 `--skip-verify` |
 | `verify-restore.sh` | 恢复核对（两阶段）：默认只读快照；治理/撤销后用 `--auth-verify` 正常登录新短期会话跑授权正负控 |
 | `upgrade.sh` | 升级：校验新旧包 → 只读 migration 记录 → **备份先行** → 切版本 → 健康+smoke；失败时先探测实际 DB head，仅当旧镜像认识该 head 才自动回退，否则保持现场要求用备份恢复到新实例 |
 | `rollback.sh` | 回滚镜像到旧包 + 健康/smoke 复核；切换前用旧镜像探测实际迁移 head，高于旧包 head 时拒绝启动旧镜像；数据回滚按 `docs/upgrade-deploy.md` 用备份恢复 |
-| `restore-cutover.sh` | 恢复后切流门禁：`--schema head41`；写前绑定备份摘要/目标 project/实例/实际卷/预期 head；撤销旧会话/OAuth/票据/未完成上传/PUT 授权并按变更单重放下架/转私/关下载/隔离/撤回/停用/降权/审批撤销；缺证据/缺记录/未知更高 head 阻断；dry-run 零写默认 |
+| `restore-cutover.sh` | 恢复后切流门禁：`--schema head43`；写前绑定备份摘要/目标 project/实例/实际卷/预期 head；撤销旧会话/OAuth/票据/未完成上传/PUT 授权并按变更单重放下架/转私/关下载/隔离/撤回/停用/降权/审批撤销；缺证据/缺记录/未知更高 head 阻断；dry-run 零写默认 |
 | `ca/empty-ca.pem` | 未配置内网 CA 时的空占位；真实 CA 由运维放入 `ca/` |
 | `VERSION` | 版本、架构、build_mode、git commit/dirty、built_at、compose_sha256 |
 | `SHA256SUMS` | 包内全部文件（除自身）的 SHA-256；install.sh 启动前强制校验 |
@@ -54,7 +72,7 @@ docker load -i images.tar.gz
 # 2) 配置（秘密由运维从受控渠道注入；YAJI_RELEASE_VERSION 必须等于 VERSION.version）
 cp yaji.env.example yaji.env
 chmod 600 yaji.env
-vi yaji.env     # 替换全部 CHANGE_ME；填真实 origin/CA/oiam/Git
+vi yaji.env     # 替换全部 CHANGE_ME；填实际 origin 和已选来源的配置
 
 # 3) 预检（不启动）：SHA256SUMS/架构/镜像 ID/弱秘密/compose config
 bash install.sh --env yaji.env --check
@@ -65,8 +83,8 @@ bash install.sh --env yaji.env
 # 5) 安装后只读 smoke（全部 PASS 才算部署成功）
 bash verify-install.sh --env yaji.env
 
-# 6) 显式指定准入主体，仅授予本地角色
-bash admin-init.sh --env yaji.env --issuer https://oiam.intranet.example --subject "$PLATFORM_UUID"
+# 6) 仅本地示例，平台模式改用 --issuer 和 --subject
+bash admin-init.sh --env yaji.env --local curator < /受控目录/首次密码
 ```
 
 正式环境必须由反向代理/负载均衡提供 TLS；`YAJI_PUBLIC_ORIGIN`、`YAJI_PREVIEW_BASE_URL`
@@ -98,7 +116,7 @@ bash rollback.sh --env yaji.env --from-release-dir /srv/releases/yaji-release-<o
 
 ## 备份 / 恢复
 
-在恢复配置中设置 `YAJI_DELEGATION_ENABLED=false`。清除源实例的 `YAJI_DATABASE_URL` 覆盖，确认最终渲染的 app 仅连接目标项目的 `postgres:5432/yaji`。可先给下方恢复命令添加 `--preflight-only` 检查配置。切流前完成撤销与对账，核对无误后再启用委托。
+在恢复配置中设置 `YAJI_DELEGATION_ENABLED=false` 和 `YAJI_DIRECT_ENABLED=false`。清除源实例的 `YAJI_DATABASE_URL` 覆盖，确认最终渲染的 app 仅连接目标项目的 `postgres:5432/yaji`。可先给下方恢复命令添加 `--preflight-only` 检查配置。切流前完成撤销与对账，核对无误后再启用委托。
 
 ```sh
 bash backup.sh --env yaji.env --out /srv/yaji-backup/2026-12-22
@@ -106,7 +124,9 @@ bash restore.sh --env yaji-restore.env --backup /srv/yaji-backup/2026-12-22 \
   --project yaji-restore --compose /srv/releases/<matching-release>/docker-compose.yml
 ```
 
-授权核对使用 `verify-restore.sh --auth-verify --base-url "$YAJI_PUBLIC_ORIGIN" --private-work-id "$WORK_ID" --owner-id "$OWNER_ID" --session-file "$SESSION_FILE"`，同时传入与快照核对相同的 `--env`、`--backup` 和 `--project`。会话文件必须是恢复实例重新登录后的 0600 Netscape Cookie 文件。脚本会退出该会话。
+恢复预演会按当前登录策略检查变更后仍能登录的管理员。实际执行在事务内和提交后复查。若无法读取相同版本的管理员检查命令，保持隔离。
+
+授权核对使用 `verify-restore.sh --auth-verify --base-url "$YAJI_PUBLIC_ORIGIN" --private-work-id "$WORK_ID" --owner-id "$OWNER_ID" --session-file "$SESSION_FILE"`，同时传入与快照核对相同的 `--env`、`--backup` 和 `--project`。会话文件必须是恢复实例重新登录后的 0600 Netscape Cookie 文件。属主非管理员时另传 `--admin-session-file` 指定管理员新会话，两份文件只允许本人所有的 0600 或 0400 普通文件。脚本验证管理端返回 200，并退出所有验证会话。
 
 备份包含数据库与对象数据，属于敏感数据；密钥和平台接入配置单独保管，恢复时由运维重新注入。
 恢复后自动执行只读快照核对（head/表计数/全量对象 SHA/引用/桶匿名拒绝）；私有授权正负控
@@ -122,7 +142,7 @@ bash restore.sh --env yaji-restore.env --backup /srv/yaji-backup/2026-12-22 \
 cat > /srv/yaji-cutover/changes.json <<'JSON'
 {
   "cutoverId": "2026-12-22T...Z",
-  "backup": {"postgresDumpSha256": "…", "rustfsDataSha256": "…", "migrationHead": 41, "createdAt": "…"},
+  "backup": {"postgresDumpSha256": "…", "rustfsDataSha256": "…", "migrationHead": 43, "createdAt": "…"},
   "reconciliation": {
     "scope": "works/versions/users/approvals/sessions/oauth/delegation_tokens/delegation_proofs/tickets/uploads",
     "recordsSource": "独立审计+变更单",
@@ -139,12 +159,12 @@ cat > /srv/yaji-cutover/changes.json <<'JSON'
 JSON
 # dry-run（零写）核对将执行的 SQL
 bash restore-cutover.sh --env yaji-restore.env --project yaji-restore --backup /srv/yaji-backup/2026-12-22 \
-  --schema head41 --changes /srv/yaji-cutover/changes.json
+  --schema head43 --changes /srv/yaji-cutover/changes.json
 # 审核后执行；任一项未命中/状态未达成即整体回滚并非零退出
 bash restore-cutover.sh ... --execute
 ```
 
-门禁写前校验备份摘要/target project/实例/实际卷/预期 head；head41 另撤销内置委托，head40 起同时撤销 PUT 授权、清理未完成的 OIDC 事务并核对主体和会话表；未知更高 head、缺变更单、`missingRecords=true`、
+门禁写前校验备份摘要/target project/实例/实际卷/预期 head；head41 起另撤销内置委托，head40 起同时撤销 PUT 授权、清理未完成的 OIDC 事务并核对主体和会话表；未知更高 head、缺变更单、`missingRecords=true`、
 目标不命中均拒绝。执行后复核活动凭据归零、治理终态与至少一个活跃管理员；结果不明操作只登记
 不补做。成功后仍需阶段 2 授权核对、同版 `verify-install.sh` 与独立评审才可切流。
 

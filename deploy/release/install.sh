@@ -247,6 +247,12 @@ expected = {
     "frontend": os.environ["EXPECTED_FRONTEND_IMAGE"],
 }
 errors = []
+auth = (services.get("app") or {}).get("environment") or {}
+central = auth.get("YAJI_OIAM_ENABLED") == "true" or (not auth.get("YAJI_OIAM_ENABLED") and auth.get("YAJI_OIAM_ISSUER"))
+if not (central or auth.get("YAJI_LOCAL_LOGIN") == "true" or auth.get("YAJI_PROVIDERS_FILE")):
+    errors.append("请明确启用至少一个登录来源")
+if central and not (auth.get("YAJI_OIAM_ISSUER") and auth.get("YAJI_OIAM_INTERNAL_ORIGIN")):
+    errors.append("oiam 配置不完整")
 for name, svc in services.items():
     if name not in allowed:
         errors.append(f"overlay/配置新增未知服务：{name}")
@@ -380,6 +386,7 @@ echo "雅集已启动：版本 ${PKG_VERSION}，project=${PROJECT}"
 echo "  Web 入口（经反向代理/TLS 暴露）：请按 YAJI_PUBLIC_ORIGIN 访问"
 echo "  本机直连：http://127.0.0.1:${WEB_PORT}"
 echo "  安装后校验：bash ${DIR}/verify-install.sh --env \"${ENV_FILE}\" --project ${PROJECT}"
-echo "  首次管理员：bash admin-init.sh --env \"${ENV_FILE}\" --issuer https://oiam.example --subject UUID"
+echo "  本地管理员请使用 admin-init.sh --local 用户名，从标准输入提供密码"
+echo "  平台管理员：bash admin-init.sh --env \"${ENV_FILE}\" --issuer https://oiam.example --subject UUID"
 echo "  未自动写入开发样例，也不会自动创建账号；平台登录后自动创建普通成员。"
 echo "  升级前必须先备份：bash backup.sh --env \"${ENV_FILE}\" --out <备份目录>"

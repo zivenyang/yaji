@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"yaji/internal/auth"
 	"yaji/internal/httpx"
 	"yaji/internal/platform"
 )
@@ -28,7 +29,7 @@ func (s *Server) delegationFormError(r *http.Request) string {
 	if "https://"+r.Host != s.Cfg.PublicOrigin {
 		return codeInvalidTarget
 	}
-	if !s.Cfg.Platform.DelegationEnabled() || f.Get("client_id") != platform.GatewayID || f.Get("grant_type") != jwtGrant || f.Get("client_assertion_type") != jwtClient || f.Get("client_assertion") == "" {
+	if !(s.Cfg.Platform.DelegationEnabled() && f.Get("client_id") == platform.GatewayID || s.Cfg.Trusted(f.Get("client_id")) != nil) || f.Get("grant_type") != jwtGrant || f.Get("client_assertion_type") != jwtClient || f.Get("client_assertion") == "" {
 		return "invalid_client"
 	}
 	if f.Get("resource") != s.Auth.MCPResource() {
@@ -58,7 +59,14 @@ func (s *Server) tokenDelegation(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	token, err := s.Auth.ExchangeDelegation(ctx, r.PostForm.Get("client_assertion"), r.PostForm.Get("assertion"))
+	var token *auth.DelegatedToken
+	var err error
+	client, user := r.PostForm.Get("client_assertion"), r.PostForm.Get("assertion")
+	if reader := s.Cfg.Trusted(r.PostForm.Get("client_id")); reader != nil {
+		token, err = s.Auth.ExchangeDirect(ctx, reader, client, user)
+	} else {
+		token, err = s.Auth.ExchangeDelegation(ctx, client, user)
+	}
 	switch {
 	case err == nil:
 		httpx.WriteJSON(w, 200, token)

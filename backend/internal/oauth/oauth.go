@@ -3,6 +3,7 @@
 package oauth
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -11,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -111,7 +113,7 @@ func (s *Server) withRateLimit(next http.Handler) http.Handler {
 func (s *Server) handleAuthServerMetadata(w http.ResponseWriter, r *http.Request) {
 	origin := strings.TrimRight(s.Cfg.PublicOrigin, "/")
 	grants, methods := []string{"authorization_code", "refresh_token"}, []string{"none"}
-	if s.Cfg.Platform.DelegationEnabled() {
+	if s.Cfg.DelegationEnabled() {
 		grants = append(grants, jwtGrant)
 		methods = append(methods, "private_key_jwt")
 	}
@@ -247,7 +249,7 @@ func (s *Server) handleRegisterClient(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if req.ClientID == platform.GatewayID || req.TokenEndpointAuthMethod != "" && req.TokenEndpointAuthMethod != "none" {
+	if s.Auth.Reserved(r.Context(), req.ClientID) || req.TokenEndpointAuthMethod != "" && req.TokenEndpointAuthMethod != "none" {
 		writeOAuthError(w, http.StatusBadRequest, "invalid_client_metadata", "首版只支持公共客户端 token_endpoint_auth_method=none")
 		return
 	}
@@ -470,7 +472,7 @@ type authorizePageData struct {
 }
 
 func (s *Server) loadClient(r *http.Request, clientID string) (*model.OAuthClient, error) {
-	if clientID == platform.GatewayID {
+	if s.Auth.Reserved(r.Context(), clientID) {
 		return nil, db.ErrNotFound
 	}
 	return db.One[model.OAuthClient](r.Context(), s.Store.Pool, `select * from oauth_clients where id=$1`, clientID)
@@ -615,8 +617,8 @@ func (s *Server) handleAuthorizeSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	code := ids.Token(32)
 	now := time.Now().UTC()
-	tag, err = s.Store.Pool.Exec(r.Context(), `insert into oauth_codes(id,code_hash,client_id,user_id,redirect_uri,scope,code_challenge,code_challenge_method,expires_at,created_at,resource,subject_version,policy_version)
- select $1,$2,$3,$4,$5,$6,$7,'S256',$8,$9,$10,subject_version,policy_version from sessions where id=$11 and user_id=$4 and revoked_at is null and expires_at>now() for share`,
+	tag, err = s.Store.Pool.Exec(r.Context(), `insert into oauth_codes(id,code_hash,client_id,user_id,redirect_uri,scope,code_challenge,code_challenge_method,expires_at,created_at,resource,subject_version,policy_version,identity_id)
+ select $1,$2,$3,$4,$5,$6,$7,'S256',$8,$9,$10,subject_version,policy_version,identity_id from sessions where id=$11 and user_id=$4 and revoked_at is null and expires_at>now() for share`,
 		ids.New("code"), auth.HashToken(code), client.ID, actor.User.ID, st.RedirectURI,
 		strings.Join(granted, " "), st.Challenge, now.Add(5*time.Minute), now, st.Resource, actor.SessionID)
 	if err != nil || tag.RowsAffected() != 1 {
@@ -673,12 +675,21 @@ func consentRedirect(w http.ResponseWriter, r *http.Request, raw string, params 
 func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Pragma", "no-cache")
-	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	body, readErr := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	if readErr != nil {
+		writeOAuthError(w, 400, "invalid_request", "表单过长")
+		return
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
 	if err := r.ParseForm(); err != nil {
 		writeOAuthError(w, http.StatusBadRequest, "invalid_request", "表单解析失败")
 		return
 	}
 	if contains(r.Form["grant_type"], jwtGrant) || contains(r.Form["client_id"], platform.GatewayID) || r.Form.Has("client_assertion") || r.Form.Has("client_assertion_type") || r.Form.Has("assertion") {
+		if s.Cfg.Trusted(r.PostForm.Get("client_id")) != nil && len(body) > 16<<10 {
+			writeOAuthError(w, 400, "invalid_request", "直连表单过长")
+			return
+		}
 		s.tokenDelegation(w, r)
 		return
 	}
@@ -742,7 +753,7 @@ func (s *Server) tokenAuthorizationCode(w http.ResponseWriter, r *http.Request, 
 		if resourceExplicit && requestedResource != codeResource {
 			return errInvalidTarget
 		}
-		access, refresh, expiresIn, err = s.issueTokens(r.Context(), tx, client.ID, oc.UserID, strings.Join(granted, " "), "", codeResource, oc.SubjectVersion, oc.PolicyVersion)
+		access, refresh, expiresIn, err = s.issueTokens(r.Context(), tx, client.ID, oc.UserID, strings.Join(granted, " "), "", codeResource, oc.SubjectVersion, oc.PolicyVersion, oc.IdentityID)
 		scope = strings.Join(granted, " ")
 		return err
 	})
@@ -794,7 +805,7 @@ func (s *Server) tokenRefresh(w http.ResponseWriter, r *http.Request, client *mo
 		if resourceExplicit && requestedResource != tokenResource {
 			return errInvalidTarget
 		}
-		access, refresh, expiresIn, err = s.issueTokens(r.Context(), tx, client.ID, tok.UserID, strings.Join(granted, " "), tok.FamilyID, tokenResource, tok.SubjectVersion, tok.PolicyVersion)
+		access, refresh, expiresIn, err = s.issueTokens(r.Context(), tx, client.ID, tok.UserID, strings.Join(granted, " "), tok.FamilyID, tokenResource, tok.SubjectVersion, tok.PolicyVersion, tok.IdentityID)
 		scope = strings.Join(granted, " ")
 		return err
 	})
@@ -820,9 +831,9 @@ type refreshReuseError struct{ familyID string }
 
 func (e *refreshReuseError) Error() string { return "refresh token reused" }
 
-func (s *Server) issueTokens(ctx context.Context, tx pgx.Tx, clientID, userID, scope, family, resource string, version, policy int64) (access, refresh string, expiresIn int64, err error) {
+func (s *Server) issueTokens(ctx context.Context, tx pgx.Tx, clientID, userID, scope, family, resource string, version, policy int64, identity *string) (access, refresh string, expiresIn int64, err error) {
 	now := time.Now().UTC()
-	if e := s.Auth.CheckGrant(ctx, tx, userID, version, policy); e != nil {
+	if e := s.Auth.CheckGrant(ctx, tx, userID, version, policy, identity); e != nil {
 		if errors.Is(e, platform.Denied) {
 			e = errInvalidGrant
 		}
@@ -835,15 +846,15 @@ func (s *Server) issueTokens(ctx context.Context, tx pgx.Tx, clientID, userID, s
 	}
 	accessExp := now.Add(time.Hour)
 	refreshExp := now.Add(30 * 24 * time.Hour)
-	_, err = tx.Exec(ctx, `insert into oauth_tokens(id,token_hash,kind,client_id,user_id,scope,family_id,expires_at,created_at,resource,subject_version,policy_version)
-		values($1,$2,'access',$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-		ids.New("tok"), auth.HashToken(access), clientID, userID, scope, family, accessExp, now, resource, version, policy)
+	_, err = tx.Exec(ctx, `insert into oauth_tokens(id,token_hash,kind,client_id,user_id,scope,family_id,expires_at,created_at,resource,subject_version,policy_version,identity_id)
+		values($1,$2,'access',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+		ids.New("tok"), auth.HashToken(access), clientID, userID, scope, family, accessExp, now, resource, version, policy, identity)
 	if err != nil {
 		return "", "", 0, err
 	}
-	_, err = tx.Exec(ctx, `insert into oauth_tokens(id,token_hash,kind,client_id,user_id,scope,family_id,expires_at,created_at,resource,subject_version,policy_version)
-		values($1,$2,'refresh',$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-		ids.New("tok"), auth.HashToken(refresh), clientID, userID, scope, family, refreshExp, now, resource, version, policy)
+	_, err = tx.Exec(ctx, `insert into oauth_tokens(id,token_hash,kind,client_id,user_id,scope,family_id,expires_at,created_at,resource,subject_version,policy_version,identity_id)
+		values($1,$2,'refresh',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+		ids.New("tok"), auth.HashToken(refresh), clientID, userID, scope, family, refreshExp, now, resource, version, policy, identity)
 	if err != nil {
 		return "", "", 0, err
 	}

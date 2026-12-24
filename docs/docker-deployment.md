@@ -32,7 +32,7 @@ app（Go 容器，127.0.0.1:18088 -> 8088；预览 127.0.0.1:18081 -> 8089）
 - 仓库根目录可写；首次构建需要能访问 Docker 镜像源与 npm registry。Go 依赖已 vendor 到 `backend/vendor`，构建不再需要 Go module proxy。
 - 宿主机端口 `18080`、`18081`、`18088` 可用。若被其它项目占用（例如别的 compose 服务的 `0.0.0.0:8080`），请为本项目另选空闲端口，否则 `frontend` 无法启动。
 - 验收脚本需要 `curl`、`python3`；完整链路 smoke 需要 Go 1.27+（或预置 `backend/yaji-smoke`）。
-- [M2 平台身份](m2-identity.md)要求外部 HTTPS、独立的 oiam issuer、内部 mTLS 和应用准入。先准备包外证书目录与测试 UUID。注册回调使用浏览器可达的主站 origin，18080 是 TLS 代理的上游端口。
+- [M3.5 独立部署](m3.5-identity.md)使用本地登录，无需平台密钥。选择 [M2 平台身份](m2-identity.md)时要求外部 HTTPS、独立的 oiam issuer、内部 mTLS 和应用准入。先准备包外证书目录与测试 UUID。注册回调使用浏览器可达的主站 origin，18080 是 TLS 代理的上游端口。
 - seed 只生成展示数据。测试成员经平台登录建档，管理员由受审计命令按 issuer 和 UUID 显式授予。
 
 ## 3. 构建镜像
@@ -190,7 +190,7 @@ docker compose --profile stack up -d
    - `YAJI_DOCKER_PUBLIC_ORIGIN` = 浏览器实际访问的 HTTPS origin（如 `https://yaji.example.com`）；
    - `YAJI_DOCKER_PREVIEW_BASE_URL` = 预览站实际 origin（如 `https://preview.yaji.example.com`），**必须与主站不同 host**，否则预览隔离失效；
    - 两者都要与外部反向代理最终暴露的地址一致，否则 OAuth issuer、Cookie、预览 CSP 全部错位。
-5. **实例模式**：公网/生产使用 `YAJI_MODE=public`（此时 seed 拒绝写入）；核对 oiam 的应用准入清单。
+5. **实例模式**：公网/生产使用 `YAJI_MODE=public`（此时 seed 拒绝写入）；按已启用的来源核对准入清单。
 6. **Git 导入**：`YAJI_GIT_ALLOW_INSECURE=false`，`YAJI_GIT_ALLOWED_HOSTS` 收紧到明确的 `host[:port]`；内网 CA 需把 PEM 挂载进 app 并设置 `YAJI_GIT_CA_FILE`。
 7. **反向代理语义**：`/api/`、`/oauth/`、`/.well-known/`、`/mcp`、`/healthz` 必须指向 frontend；`/covers` 保持前端静态；MCP 链路必须关闭代理缓冲并放宽读超时（`web/nginx.conf` 已配置）。
 8. 审批可信通道、组织 LDAP/AD 联调、OIDC、限速/配额、真实双客户端现场与生产容量仍未验收；对象存储备份恢复、离线发行包与内网验收见 [内网首版验收记录](intranet-release-acceptance.md)。这些边界不满足生产上线门槛。

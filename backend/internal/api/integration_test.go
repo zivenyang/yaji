@@ -932,6 +932,9 @@ func mcpPost(t *testing.T, origin, token string, payload map[string]any) (int, m
 	body, _ := json.Marshal(payload)
 	req, _ := http.NewRequest(http.MethodPost, origin+"/mcp", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
+	if strings.HasPrefix(token, "yd1_") {
+		req.Header.Set("MCP-Protocol-Version", "2025-06-18")
+	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}

@@ -195,6 +195,12 @@ class ApiClient {
     await this.request('/api/me/profile', { method: 'PATCH', body: JSON.stringify({displayName}) })
   }
 
+  async localSignIn(username: string, password: string, register: boolean, continuation: string): Promise<{redirect: string}> {
+    return this.request(register ? '/api/auth/local/register' : '/api/auth/local/login', {
+      method: 'POST', body: JSON.stringify({ username, password, continue: continuation }),
+    }, { skipUnauthorized: true })
+  }
+
   async logout(): Promise<void> {
     await this.request<unknown>('/api/auth/logout', { method: 'POST' })
   }

@@ -369,7 +369,13 @@ else
   fail "独立预览站 /healthz（端口 ${preview_port:-未解析}）"
 fi
 
-# M2 only. Legacy authentication paths must be absent.
+if python3 - "$TMP/session.json" <<'PYAUTH'
+import json,sys
+i=json.load(open(sys.argv[1]))["instance"]
+sys.exit(0 if i.get("oidcEnabled") or i.get("localLogin") or i.get("providers") else 1)
+PYAUTH
+then pass "至少一种登录方式已启用"; else fail "未启用登录方式"; fi
+# Removed legacy authentication paths remain absent.
 for path in auth/login auth/register auth/ldap me/password me/identities/ldap/bind; do
   code="$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' -X POST "$BASE_URL/api/$path" || echo 000)"
   if [[ "$code" == 404 ]]; then pass "旧接口 $path 已移除"; else fail "$path HTTP $code"; fi

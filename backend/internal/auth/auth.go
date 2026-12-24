@@ -57,6 +57,7 @@ var DefaultScopes = []string{ScopeRead, ScopeSocial, ScopeFeedback, ScopePublish
 
 // Actor 是已完成认证的调用者。
 type Actor struct {
+	generation    int64
 	delegationID  string           // Set only after checking the separate MCP credential store.
 	Binding       platform.Binding `json:"-"`
 	User          model.User
@@ -173,8 +174,8 @@ func (s *Service) lookupSession(ctx context.Context, token string) (*sessionRow,
 	hash := HashToken(token)
 	row := s.Store.QueryRow(ctx, `
 		select s.id, s.user_id, s.token_hash, s.csrf_token, s.expires_at, s.revoked_at,
-		       u.username, u.display_name, u.issuer,u.subject::text, u.role, u.status, u.created_at, u.updated_at
-		from sessions s join users u on u.id = s.user_id
+		       u.username, u.display_name, i.issuer,i.subject, u.role, u.status, u.created_at, u.updated_at
+		from sessions s join users u on u.id = s.user_id join user_identities i on i.id=s.identity_id
 		where s.token_hash = $1`, hash)
 	var sr sessionRow
 	err := row.Scan(&sr.SessionID, &sr.UserID, &sr.TokenHash, &sr.CSRFToken, &sr.ExpiresAt, &sr.RevokedAt,
@@ -193,8 +194,8 @@ func (s *Service) lookupBearer(ctx context.Context, token string) (*Actor, error
 	hash := HashToken(token)
 	row := s.Store.QueryRow(ctx, `
 		select t.id, t.client_id, t.scope, t.expires_at, t.revoked_at, t.resource,
-		       u.id, u.username, u.display_name, u.issuer,u.subject::text, u.role, u.status, u.created_at, u.updated_at
-		from oauth_tokens t join users u on u.id = t.user_id
+		       u.id, u.username, u.display_name, i.issuer,i.subject, u.role, u.status, u.created_at, u.updated_at
+		from oauth_tokens t join users u on u.id = t.user_id join user_identities i on i.id=t.identity_id and i.enabled
 		where t.token_hash = $1 and t.kind = 'access'`, hash)
 	var (
 		tokenID, clientID, scope string
@@ -211,7 +212,7 @@ func (s *Service) lookupBearer(ctx context.Context, token string) (*Actor, error
 		}
 		return nil, err
 	}
-	if clientID == platform.GatewayID || revokedAt != nil || time.Now().UTC().After(expiresAt) {
+	if s.Reserved(ctx, clientID) || revokedAt != nil || time.Now().UTC().After(expiresAt) {
 		return nil, db.ErrNotFound
 	}
 	if u.Status != "active" {

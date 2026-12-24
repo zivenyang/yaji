@@ -89,7 +89,7 @@ func (s *Server) rateLimitTarget(r *http.Request) (*httpx.RateLimiter, string) {
 	ip := "ip:" + s.realClientIP(r)
 	p := r.URL.Path
 	switch {
-	case strings.HasPrefix(p, "/api/auth/oidc/"):
+	case strings.HasPrefix(p, "/api/auth/oidc/"), strings.HasPrefix(p, "/api/auth/local/"):
 		return s.limiters.login, ip
 	case r.Method == http.MethodPost && p == "/api/transfers/uploads":
 		return s.limiters.upload, ip

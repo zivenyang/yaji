@@ -75,3 +75,16 @@ TestDelegationLifetimeAndOutage
 TestDelegationRevokedWhileReading
 TestDelegationVisibleDefaultVersion
 TestDelegationClockSkew
+
+TestMigrateFrom0041Identity
+TestM35Local
+TestM35LocalResume
+TestM35Enterprise
+TestM35Direct
+TestM35RotationAndBan
+TestMigrateFrom0042Identity
+TestM35IdentityTransition
+TestM35RestoreAdminPolicy
+TestM35WebProviderCount
+TestM35LinkedMemberSwitch
+TestM35RegistrationContinuation

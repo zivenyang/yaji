@@ -9,34 +9,96 @@ import (
 	"yaji/internal/platform"
 )
 
-// Always recheck. The optional 60s cache is deliberately unused.
+func (s *Service) Reserved(ctx context.Context, id string) bool {
+	if id == "" {
+		return false
+	}
+	if id == platform.GatewayID || s.Cfg.Trusted(id) != nil {
+		return true
+	}
+	var reserved bool
+	return s.Store.QueryRow(ctx, `select exists(select from trusted_clients where client_id=$1)`, id).Scan(&reserved) != nil || reserved
+}
+
+func (s *Service) checkIdentity(ctx context.Context, q db.Queryer, source string, b platform.Binding, session bool) (int64, error) {
+	if b.Version < 1 || b.Policy < 1 {
+		return 0, platform.Denied
+	}
+	var ok bool
+	var e error
+	switch source {
+	case "local":
+		if !s.Cfg.LocalLogin || b.Issuer != localIssuer || b.SID != "" {
+			return 0, platform.Denied
+		}
+		e = q.QueryRow(ctx, `select exists(select from user_credentials where user_id=$1 and enabled and version=$2)`, b.Sub, b.Version).Scan(&ok)
+	case "oiam":
+		if s.Cfg.Platform == nil || b.Issuer != s.Cfg.Platform.Issuer || session != (b.SID != "") {
+			return 0, platform.Denied
+		}
+		st, err := s.Cfg.Platform.Check(ctx, b)
+		if err != nil {
+			return 0, err
+		}
+		e = q.QueryRow(ctx, `select exists(select from platform_subjects where issuer=$1 and subject=$2 and status='active' and not reconcile and version=$3)`, b.Issuer, b.Sub, b.Version).Scan(&ok)
+		if e != nil {
+			return 0, e
+		}
+		if !ok {
+			return 0, platform.Denied
+		}
+		return st.Expires, nil
+	case "oidc", "direct":
+		p := s.Cfg.Provider(b.Issuer)
+		if p == nil || p.Source() != source || !p.WebAllowed(b.Sub) {
+			return 0, platform.Denied
+		}
+		if source == "oidc" {
+			if b.SID != "" {
+				return 0, platform.Denied
+			}
+			return 0, nil
+		}
+		var until int64
+		if session {
+			until, e = p.CheckWeb(ctx, b)
+			if e != nil {
+				return 0, e
+			}
+		}
+		return until, directAllowed(ctx, q, b, "", "", 0, false)
+	}
+	if e != nil {
+		return 0, e
+	}
+	if !ok {
+		return 0, platform.Denied
+	}
+	return 0, nil
+}
+
 func (s *Service) Credential(ctx context.Context, session, access string) (platform.Binding, error) {
 	var b platform.Binding
 	var expiry time.Time
-	var id string
-	q := `select u.issuer,u.subject::text,coalesce(t.platform_sid,''),t.subject_version,t.policy_version,t.expires_at,t.id from `
+	var source, identity string
+	table, id, filter := "oauth_tokens", access, " and t.kind='access'"
+	sid := "''"
 	if session != "" {
-		q += "sessions"
-		id = session
-	} else {
-		q += "oauth_tokens"
-		id = access
+		table, id, filter = "sessions", session, ""
+		sid = "case when i.source='direct' then coalesce(t.login_sid,'') else coalesce(t.platform_sid,'') end"
 	}
-	q += ` t join users u on t.user_id=u.id where t.id=$1 and t.revoked_at is null and t.expires_at>now() and u.status='active'`
-	if session == "" {
-		q += " and t.kind='access'"
-	}
-	if err := s.Store.QueryRow(ctx, q, id).Scan(&b.Issuer, &b.Sub, &b.SID, &b.Version, &b.Policy, &expiry, &id); err != nil {
+	query := `select i.id,i.source,i.issuer,i.subject,` + sid + `,t.subject_version,t.policy_version,t.expires_at from ` + table + ` t
+ join users u on t.user_id=u.id join user_identities i on i.id=t.identity_id and i.user_id=u.id
+ where i.enabled and t.id=$1 and t.revoked_at is null and t.expires_at>clock_timestamp() and u.status='active'` + filter
+	if err := s.Store.QueryRow(ctx, query, id).Scan(&identity, &source, &b.Issuer, &b.Sub, &b.SID, &b.Version, &b.Policy, &expiry); err != nil {
 		return b, err
 	}
-	b.Mode = "subject"
 	b.Application = "yaji"
-	if b.SID != "" {
+	b.Mode = "subject"
+	if session != "" {
 		b.Mode = "session"
-	} else if session != "" {
-		return b, platform.Denied
 	}
-	st, err := s.Cfg.Platform.Check(ctx, b)
+	until, err := s.checkIdentity(ctx, s.Store, source, b, session != "")
 	if err != nil {
 		if errors.Is(err, platform.Denied) {
 			if session != "" {
@@ -47,13 +109,13 @@ func (s *Service) Credential(ctx context.Context, session, access string) (platf
 		}
 		return b, err
 	}
-	if session != "" && time.Unix(st.Expires, 0).Before(expiry) {
-		if _, err = s.Store.Exec(ctx, `update sessions set expires_at=least(expires_at,to_timestamp($2)) where id=$1`, id, st.Expires); err != nil {
+	if session != "" && until > 0 && time.Unix(until, 0).Before(expiry) {
+		if _, err = s.Store.Exec(ctx, `update sessions set expires_at=least(expires_at,to_timestamp($2)) where id=$1`, id, until); err != nil {
 			return b, err
 		}
 	}
 	var ok bool
-	err = s.Store.QueryRow(ctx, "select exists("+q+` and exists(select from platform_subjects p where p.issuer=u.issuer and p.subject=u.subject and not p.reconcile and p.status='active' and p.version=t.subject_version))`, id).Scan(&ok)
+	err = s.Store.QueryRow(ctx, "select exists("+query+" and i.id=$2)", id, identity).Scan(&ok)
 	if err != nil {
 		return b, err
 	}
@@ -62,29 +124,17 @@ func (s *Service) Credential(ctx context.Context, session, access string) (platf
 	}
 	return b, nil
 }
-
-func (s *Service) CheckGrant(ctx context.Context, q db.Queryer, user string, version, policy int64) error {
-	var b platform.Binding
-	b.Application = "yaji"
-	b.Mode = "subject"
-	b.Version = version
-	b.Policy = policy
-	if version < 1 || policy < 1 {
+func (s *Service) CheckGrant(ctx context.Context, q db.Queryer, user string, version, policy int64, identity *string) error {
+	if identity == nil {
 		return platform.Denied
 	}
-	row, err := db.One[struct {
-		Issuer  string `db:"issuer"`
-		Subject string `db:"subject"`
-	}](ctx, q, `select u.issuer,u.subject::text from users u join platform_subjects p using(issuer,subject)
- where u.id=$1 and u.status='active' and not p.reconcile and p.status='active' and p.version=$2`, user, version)
-	if errors.Is(err, db.ErrNotFound) {
-		return platform.Denied
-	}
+	var source string
+	b := platform.Binding{Mode: "subject", Application: "yaji", Version: version, Policy: policy}
+	err := q.QueryRow(ctx, `select i.source,i.issuer,i.subject from user_identities i join users u on i.user_id=u.id
+ where i.id=$1 and u.id=$2 and i.enabled and u.status='active' for share`, *identity, user).Scan(&source, &b.Issuer, &b.Sub)
 	if err != nil {
-		return err
+		return platform.Denied
 	}
-	b.Issuer = row.Issuer
-	b.Sub = row.Subject
-	_, err = s.Cfg.Platform.Check(ctx, b)
+	_, err = s.checkIdentity(ctx, q, source, b, false)
 	return err
 }

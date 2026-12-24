@@ -11,7 +11,7 @@
 #     不属于快照阶段 INCOMPLETE，但 Runbook 未完成阶段 2 不得切流。
 #
 # 阶段 2（显式 --auth-verify）：恢复目标正常登录后的授权正负控
-#   - 必须显式 --private-work-id、--owner-id、--session-file；
+#   - 必须显式 --private-work-id、--owner-id、--session-file；属主非管理员时另需 --admin-session-file。
 #   - 用恢复目标上的正常登录接口新签发短期 Cookie 会话（fixture 合成账号），
 #     不注入数据库会话、不使用生产 Cookie、不读取备份中旧会话；
 #   - 核对 /api/me 属主 == --owner-id；私有作品 owner 访问 200、匿名 404；
@@ -26,7 +26,7 @@
 #   # 阶段 2：授权正负控（治理对账/撤销之后执行）
 #   bash verify-restore.sh --env <restore.env> --backup <dir> --project <new-project> \
 #        --auth-verify --private-work-id wk_... --owner-id usr_... \
-#        --session-file <0600-file> [--base-url ...] \
+#        --session-file <0600-file> [--admin-session-file <0600-file>] [--base-url ...] \
 #        [--json] [--report <path>]
 #
 # 退出码：0=全部 PASS；1=FAIL；3=INCOMPLETE（SKIP/不确定/覆盖不完整，不得视为通过）；2=用法/前置错误。
@@ -49,6 +49,7 @@ AUTH_VERIFY=0
 PRIVATE_WORK_ID=""
 OWNER_ID=""
 SESSION_FILE=""
+ADMIN_SESSION_FILE=""
 ALLOW_HEAD_DRIFT="${YAJI_RESTORE_ALLOW_MIGRATION_HEAD_DRIFT:-0}"
 
 usage() { sed -n '2,48p' "$0" | sed 's/^# \{0,1\}//'; }
@@ -66,6 +67,7 @@ while [[ $# -gt 0 ]]; do
     --private-work-id) PRIVATE_WORK_ID="$2"; shift 2 ;;
     --owner-id) OWNER_ID="$2"; shift 2 ;;
     --session-file) SESSION_FILE="$2"; shift 2 ;;
+    --admin-session-file) ADMIN_SESSION_FILE="$2"; shift 2 ;;
     --report) REPORT="$2"; shift 2 ;;
     --json) JSON_OUT=1; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -93,19 +95,22 @@ if [[ "$AUTH_VERIFY" -eq 1 ]]; then
   need --session-file "$SESSION_FILE"
   [[ "$PRIVATE_WORK_ID" =~ ^wk_[A-Za-z0-9]+$ ]] || fail "--private-work-id 格式不合法：$PRIVATE_WORK_ID"
   [[ "$OWNER_ID" =~ ^usr_[A-Za-z0-9]+$ ]] || fail "--owner-id 格式不合法：$OWNER_ID"
-  [[ -f "$SESSION_FILE" ]] || fail "新登录的 Netscape Cookie 文件不存在：$SESSION_FILE"
-  [[ ! -L "$SESSION_FILE" ]] || fail "新登录的 Netscape Cookie 文件不能是符号链接"
-  python3 - "$SESSION_FILE" <<'PYFILE' || fail "Cookie 文件必须为本人所有，权限 600/400"
+  python3 - "$SESSION_FILE" "$ADMIN_SESSION_FILE" <<'PYFILE' || fail "会话文件必须为本人所有的普通文件，权限 600/400"
 import os, stat, sys
-f=os.lstat(sys.argv[1])
-sys.exit(0 if stat.S_ISREG(f.st_mode) and f.st_uid==os.getuid() and stat.S_IMODE(f.st_mode) in (0o600,0o400) else 1)
+for path in filter(None, sys.argv[1:]):
+    try:
+        f = os.lstat(path)
+    except OSError:
+        sys.exit(1)
+    if not stat.S_ISREG(f.st_mode) or f.st_uid != os.getuid() or stat.S_IMODE(f.st_mode) not in (0o600, 0o400):
+        sys.exit(1)
 PYFILE
   AUTH_TMP="$(mktemp -d)"
   chmod 700 "$AUTH_TMP"
   trap 'rm -rf "$AUTH_TMP"' EXIT
 else
-  if [[ -n "$PRIVATE_WORK_ID$OWNER_ID$SESSION_FILE" ]]; then
-    fail "--private-work-id/--owner-id/--session-file 只能与 --auth-verify 一起使用"
+  if [[ -n "$PRIVATE_WORK_ID$OWNER_ID$SESSION_FILE$ADMIN_SESSION_FILE" ]]; then
+    fail "--private-work-id/--owner-id/--session-file/--admin-session-file 只能与 --auth-verify 一起使用"
   fi
 fi
 
@@ -272,7 +277,7 @@ done <<<"$vol_expect"
 # ---------------------------------------------------------------------------
 # 1. 健康：顶层 status=ok + instance 与渲染配置一致
 # ---------------------------------------------------------------------------
-if [[ -z "$BASE_URL" ]]; then
+if [[ -z "$BASE_URL" && "$AUTH_VERIFY" -eq 0 ]]; then
   port="$("${COMPOSE[@]}" port frontend 80 2>/dev/null | awk -F: 'NF>1{print $NF; exit}')"
   if [[ -n "$port" ]]; then BASE_URL="http://127.0.0.1:${port}"; fi
 fi
@@ -461,54 +466,69 @@ if [[ "$AUTH_VERIFY" -eq 1 ]]; then
     fi
   fi
 
-  # Fresh, restore-only browser session obtained via oiam. No database injection.
+  # Fresh, restore-only browser session obtained from an enabled login source. No database injection.
   [[ "$BASE_URL" == https://* ]] || fail "身份验收要求恢复目标 HTTPS origin"
   [[ "$had_fail" -eq 0 && "$BASE_URL" == "$(sed -n 's/^YAJI_PUBLIC_ORIGIN=//p' "$ENV_FILE" | tail -1)" ]] || fail "授权阶段要求已核对的恢复目标公开 origin"
   COOKIE_JAR="$AUTH_TMP/cookies.txt"
-  cp "$SESSION_FILE" "$COOKIE_JAR"
-  LOGGED_IN=1
-  if [[ "$LOGGED_IN" -eq 1 ]]; then
-    me_code="$(curl -sS -o "$AUTH_TMP/me.out" -w '%{http_code}' --max-time 10 -b "$COOKIE_JAR" "$BASE_URL/api/me" 2>/dev/null || echo 000)"
-    me_id="$(python3 - "$AUTH_TMP/me.out" <<'PY' 2>/dev/null
+  cp "$SESSION_FILE" "$COOKIE_JAR" || fail "无法读取属主会话"
+  ADMIN_JAR="$COOKIE_JAR"
+  if [[ -n "$ADMIN_SESSION_FILE" ]] && ! cmp -s "$SESSION_FILE" "$ADMIN_SESSION_FILE"; then
+    ADMIN_JAR="$AUTH_TMP/admin.txt"
+    cp "$ADMIN_SESSION_FILE" "$ADMIN_JAR" || fail "无法读取管理员会话"
+  fi
+  admin_code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -b "$ADMIN_JAR" "$BASE_URL/api/admin/overview" 2>/dev/null || echo 000)"
+  if [[ "$admin_code" == 200 ]]; then
+    pass "auth_admin" "管理员新会话访问管理端=200"
+  else
+    checkfail "auth_admin" "管理端访问失败，属主非管理员时须提供独立的 --admin-session-file"
+  fi
+  me_code="$(curl -sS -o "$AUTH_TMP/me.out" -w '%{http_code}' --max-time 10 -b "$COOKIE_JAR" "$BASE_URL/api/me" 2>/dev/null || echo 000)"
+  me_id="$(python3 - "$AUTH_TMP/me.out" <<'PY' 2>/dev/null
 import json, sys
 try:
-    d = json.load(open(sys.argv[1], encoding="utf-8"))
-    u = d.get("user") or {}
-    print(u.get("id", ""))
+  d = json.load(open(sys.argv[1], encoding="utf-8"))
+  u = d.get("user") or {}
+  print(u.get("id", ""))
 except Exception:
-    print("")
+  print("")
 PY
 )"
-    if [[ "$me_code" == "200" && "$me_id" == "$OWNER_ID" ]]; then
-      pass "auth_owner_identity" "新短期会话 /api/me=200 且服务端用户 == --owner-id"
-    else
-      checkfail "auth_owner_identity" "新会话 /api/me=${me_code} 用户=${me_id:-missing}，与 --owner-id=${OWNER_ID} 不符"
-    fi
-    owner_code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -b "$COOKIE_JAR" "$BASE_URL/api/works/$PRIVATE_WORK_ID" 2>/dev/null || echo 000)"
-    anon_code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$BASE_URL/api/works/$PRIVATE_WORK_ID" 2>/dev/null || echo 000)"
-    if [[ "$owner_code" == "200" ]]; then pass "private_owner_200" "owner 新会话访问私有作品=200"; else checkfail "private_owner_200" "owner 新会话访问私有作品=${owner_code}"; fi
-    if [[ "$anon_code" == "404" ]]; then pass "private_work_404" "匿名访问私有作品=404"; else checkfail "private_work_404" "匿名访问私有作品=${anon_code}（期望 404）"; fi
+  if [[ "$me_code" == "200" && "$me_id" == "$OWNER_ID" ]]; then
+    pass "auth_owner_identity" "新短期会话 /api/me=200 且服务端用户 == --owner-id"
+  else
+    checkfail "auth_owner_identity" "新会话 /api/me=${me_code} 用户=${me_id:-missing}，与 --owner-id=${OWNER_ID} 不符"
+  fi
+  owner_code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -b "$COOKIE_JAR" "$BASE_URL/api/works/$PRIVATE_WORK_ID" 2>/dev/null || echo 000)"
+  anon_code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$BASE_URL/api/works/$PRIVATE_WORK_ID" 2>/dev/null || echo 000)"
+  if [[ "$owner_code" == "200" ]]; then pass "private_owner_200" "owner 新会话访问私有作品=200"; else checkfail "private_owner_200" "owner 新会话访问私有作品=${owner_code}"; fi
+  if [[ "$anon_code" == "404" ]]; then pass "private_work_404" "匿名访问私有作品=404"; else checkfail "private_work_404" "匿名访问私有作品=${anon_code}（期望 404）"; fi
 
+  logout_and_check() {
+    local COOKIE_JAR="$1" check_prefix="$2" csrf logout_code after_code
     # ---- logout：撤销短期会话并复核 Cookie 不再可用 ----
     csrf="$(awk -F'\t' '$6=="yaji_csrf"{print $7}' "$COOKIE_JAR" 2>/dev/null | tail -1)"
     : >"$AUTH_TMP/csrf.cfg"
-    if [[ -n "$csrf" ]]; then
+    if [[ "$csrf" =~ ^[A-Za-z0-9_-]+$ ]]; then
       printf 'header = "X-CSRF-Token: %s"\n' "$csrf" >"$AUTH_TMP/csrf.cfg"
     fi
     chmod 600 "$AUTH_TMP/csrf.cfg" 2>/dev/null || true
     logout_code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -b "$COOKIE_JAR" -H "Origin: $BASE_URL" \
       -X POST --config "$AUTH_TMP/csrf.cfg" "$BASE_URL/api/auth/logout" 2>/dev/null || echo 000)"
     if [[ "$logout_code" == "200" ]]; then
-      pass "auth_session_revoked" "演练后正常 logout=200（短期会话已撤销）"
+      pass "${check_prefix}_session_revoked" "演练后正常 logout=200（短期会话已撤销）"
     else
-      checkfail "auth_session_revoked" "正常 logout=${logout_code}；短期会话未能撤销"
+      checkfail "${check_prefix}_session_revoked" "正常 logout=${logout_code}；短期会话未能撤销"
     fi
     after_code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -b "$COOKIE_JAR" "$BASE_URL/api/me" 2>/dev/null || echo 000)"
     if [[ "$after_code" == "401" ]]; then
-      pass "auth_session_after_logout" "logout 后原 Cookie 访问 /api/me=401（会话不可复用）"
+      pass "${check_prefix}_session_after_logout" "logout 后原 Cookie 访问 /api/me=401（会话不可复用）"
     else
-      checkfail "auth_session_after_logout" "logout 后原 Cookie 访问 /api/me=${after_code}（期望 401）"
+      checkfail "${check_prefix}_session_after_logout" "logout 后原 Cookie 访问 /api/me=${after_code}（期望 401）"
     fi
+  }
+  logout_and_check "$COOKIE_JAR" auth
+  if [[ "$ADMIN_JAR" != "$COOKIE_JAR" ]]; then
+    logout_and_check "$ADMIN_JAR" auth_admin
   fi
 else
   # 快照阶段明确声明授权核对延后，不读取 owner Cookie，也不判 INCOMPLETE。
@@ -578,7 +598,7 @@ if [[ "$AUTH_VERIFY" -eq 1 ]]; then
     echo "授权核对 INCOMPLETE：存在 SKIP/不确定项，不得视为 PASS（退出码 3）。"
     exit 3
   fi
-  echo "授权核对通过：显式 workId/owner 匹配、正常登录新会话 200/匿名 404、短期会话已撤销。"
+  echo "授权核对通过：管理员访问 200、显式 workId/owner 匹配、正常登录新会话 200/匿名 404、短期会话已撤销。"
   exit 0
 fi
 echo "== 快照核对汇总：failures=${had_fail} incomplete=${uncertain} deferred=${deferred_count} =="

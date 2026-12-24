@@ -31,7 +31,8 @@ func Member(ctx context.Context, store *db.Store, iss, sub string) (*model.User,
 	if err != nil {
 		return nil, err
 	}
-	return db.One[model.User](ctx, store, `select * from users where issuer=$1 and subject=$2 for update`, iss, sub)
+	return db.One[model.User](ctx, store, `select u.* from users u join user_identities i on i.user_id=u.id
+ where i.source='oiam' and i.enabled and i.issuer=$1 and i.subject=$2 and i.id=u.id and u.issuer=i.issuer and u.subject::text=i.subject for update`, iss, sub)
 }
 
 func validTarget(v string) bool {
@@ -87,7 +88,17 @@ func (s *Service) Start(w http.ResponseWriter, r *http.Request) {
 	if target == "" {
 		target = "/"
 	}
-	if err != nil || !validTarget(target) || len(query["return_to"]) > 1 {
+	if err != nil || len(query["provider"]) > 1 || query.Has("continue") && query.Has("return_to") {
+		loginError(w, expired)
+		return
+	}
+	if state := query.Get("continue"); state != "" {
+		target, err = s.resumeTarget(r.Context(), r, state)
+		if err != nil || len(query["continue"]) != 1 {
+			loginError(w, expired)
+			return
+		}
+	} else if err != nil || !validTarget(target) || len(query["return_to"]) > 1 {
 		http.Error(w, "无效的返回路径", 400)
 		return
 	}
@@ -96,21 +107,48 @@ func (s *Service) Start(w http.ResponseWriter, r *http.Request) {
 
 // Only the validated OAuth endpoint may create a continuation to /oauth.
 func (s *Service) ResumeConsent(w http.ResponseWriter, r *http.Request) {
-	s.begin(w, r, "/oauth/authorize?"+r.URL.RawQuery)
+	target := "/oauth/authorize?" + r.URL.RawQuery
+	if !s.Cfg.LocalLogin && s.Cfg.Platform != nil && s.Cfg.WebProviderCount() == 1 {
+		s.begin(w, r, target)
+		return
+	}
+	protect(w)
+	state, browser := ids.Token(32), ids.Token(32)
+	_, err := s.Store.Exec(r.Context(), `insert into oidc_transactions(state_hash,browser_hash,nonce,verifier,target,expires_at,provider,issuer)
+ values($1,$2,'','',$3,now()+interval '10 minutes','consent','')`, HashToken(state), HashToken(browser), target)
+	if err != nil {
+		loginError(w, err)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: flowCookie, Value: browser, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: 600})
+	http.Redirect(w, r, "/?login_continue="+state, 303)
 }
 func (s *Service) begin(w http.ResponseWriter, r *http.Request, target string) {
 	protect(w)
-	if s.Cfg.Platform == nil {
+	name := r.URL.Query().Get("provider")
+	if name == "" && s.Cfg.Platform != nil {
+		name = "oiam"
+	}
+	p := s.Cfg.Providers[name]
+	if p != nil && !p.WebEnabled() || p == nil && (name != "oiam" || s.Cfg.Platform == nil) {
 		loginError(w, platform.Unavailable)
 		return
 	}
 	state, nonce, verifier, browser := ids.Token(32), ids.Token(32), ids.Token(48), ids.Token(32)
-	location, e := s.Cfg.Platform.Authorize(r.Context(), state, nonce, verifier)
+	var location, issuer string
+	var e error
+	if p != nil {
+		issuer = p.Issuer
+		location, e = p.Authorize(r.Context(), state, nonce, verifier)
+	} else {
+		issuer = s.Cfg.Platform.Issuer
+		location, e = s.Cfg.Platform.Authorize(r.Context(), state, nonce, verifier)
+	}
 	if e != nil {
 		loginError(w, e)
 		return
 	}
-	_, e = s.Store.Exec(r.Context(), `insert into oidc_transactions(state_hash,browser_hash,nonce,verifier,target,expires_at) values($1,$2,$3,$4,$5,now()+interval '10 minutes')`, HashToken(state), HashToken(browser), nonce, verifier, target)
+	_, e = s.Store.Exec(r.Context(), `insert into oidc_transactions(state_hash,browser_hash,nonce,verifier,target,expires_at,provider,issuer) values($1,$2,$3,$4,$5,now()+interval '10 minutes',$6,$7)`, HashToken(state), HashToken(browser), nonce, verifier, target, name, issuer)
 	if e != nil {
 		loginError(w, e)
 		return
@@ -125,21 +163,23 @@ type pending struct {
 	Until    int64
 }
 
-func (s *Service) consume(r *http.Request, state string, sw bool) (string, string, string, []byte, error) {
-	var nonce, verifier, target string
+func (s *Service) consume(r *http.Request, state string, sw bool) (string, string, string, []byte, string, string, error) {
+	var nonce, verifier, target, name, issuer string
 	var raw []byte
-	e := s.Store.QueryRow(r.Context(), `delete from oidc_transactions where state_hash=$1 and browser_hash=$2 and expires_at>now() and (pending is not null)=$3 returning nonce,verifier,target,pending`, HashToken(state), HashToken(cookie(r, flowCookie)), sw).Scan(&nonce, &verifier, &target, &raw)
-	return nonce, verifier, target, raw, e
+	e := s.Store.QueryRow(r.Context(), `delete from oidc_transactions where provider<>'consent' and state_hash=$1 and browser_hash=$2 and expires_at>now() and (pending is not null)=$3 returning nonce,verifier,target,pending,provider,issuer`, HashToken(state), HashToken(cookie(r, flowCookie)), sw).Scan(&nonce, &verifier, &target, &raw, &name, &issuer)
+	return nonce, verifier, target, raw, name, issuer, e
 }
 func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 	protect(w)
 	q, e := url.ParseQuery(r.URL.RawQuery)
-	if e != nil || len(q["state"]) != 1 || s.Cfg.Platform == nil {
+	if e != nil || len(q["state"]) != 1 {
 		loginError(w, platform.Denied)
 		return
 	}
-	nonce, verifier, target, _, e := s.consume(r, q.Get("state"), false)
-	if e != nil || len(q["iss"]) > 1 || q.Has("iss") && q.Get("iss") != s.Cfg.Platform.Issuer {
+	nonce, verifier, target, _, name, issuer, e := s.consume(r, q.Get("state"), false)
+	p := s.Cfg.Providers[name]
+	if e != nil || p == nil && (name != "oiam" || s.Cfg.Platform == nil || issuer != s.Cfg.Platform.Issuer) || p != nil && (!p.WebEnabled() || p.Issuer != issuer) ||
+		len(q["iss"]) > 1 || q.Has("iss") && q.Get("iss") != issuer || !q.Has("iss") && s.Cfg.WebProviderCount() > 1 {
 		loginError(w, expired)
 		return
 	}
@@ -158,12 +198,17 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 		loginError(w, platform.Denied)
 		return
 	}
-	b, e := s.Cfg.Platform.Exchange(r.Context(), q.Get("code"), nonce, verifier)
-	if e != nil {
-		loginError(w, e)
-		return
+	var st platform.Status
+	if p != nil {
+		st, e = p.Exchange(r.Context(), q.Get("code"), nonce, verifier)
+	} else {
+		var binding platform.Binding
+		binding, e = s.Cfg.Platform.Exchange(r.Context(), q.Get("code"), nonce, verifier)
+		if e == nil {
+			st, e = s.Cfg.Platform.Check(r.Context(), binding)
+		}
 	}
-	st, e := s.Cfg.Platform.Check(r.Context(), b)
+	b := st.Binding
 	if e != nil {
 		loginError(w, e)
 		return
@@ -175,10 +220,28 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 			loginError(w, e)
 			return
 		}
-		if old != nil && old.RevokedAt == nil && old.ExpiresAt.After(time.Now()) && (old.Issuer != b.Issuer || old.Sub != b.Sub) {
+		if old != nil && old.RevokedAt == nil && old.ExpiresAt.After(time.Now()) {
+			// Only verified, existing bindings can suppress the switch prompt.
+			// Provisioning waits until after confirmation.
+			source := "oiam"
+			if p != nil {
+				source = p.Source()
+			}
+			var sameMember bool
+			e = s.Store.QueryRow(r.Context(), `select exists(select from user_identities i join users u on i.user_id=u.id
+ where i.issuer=$1 and i.subject=$2 and i.source=$3 and i.user_id=$4 and i.enabled and u.status='active')`,
+				b.Issuer, b.Sub, source, old.UserID).Scan(&sameMember)
+			if e != nil {
+				loginError(w, e)
+				return
+			}
+			if sameMember {
+				s.finish(w, r, st, target)
+				return
+			}
 			state := ids.Token(32)
 			raw, _ := json.Marshal(pending{b, HashToken(previous), st.Expires})
-			_, e = s.Store.Exec(r.Context(), `insert into oidc_transactions values($1,$2,'','',$3,$4,now()+interval '2 minutes')`, HashToken(state), HashToken(cookie(r, flowCookie)), target, raw)
+			_, e = s.Store.Exec(r.Context(), `insert into oidc_transactions values($1,$2,'','',$3,$4,now()+interval '2 minutes',$5,$6)`, HashToken(state), HashToken(cookie(r, flowCookie)), target, raw, name, issuer)
 			if e != nil {
 				loginError(w, e)
 				return
@@ -197,9 +260,10 @@ func (s *Service) Switch(w http.ResponseWriter, r *http.Request) {
 		loginError(w, platform.Denied)
 		return
 	}
-	_, _, target, raw, e := s.consume(r, r.PostForm.Get("state"), true)
+	_, _, target, raw, name, issuer, e := s.consume(r, r.PostForm.Get("state"), true)
 	var p pending
-	if e != nil || json.Unmarshal(raw, &p) != nil || p.Previous != HashToken(cookie(r, CookieSession)) || p.Until <= time.Now().Unix() {
+	old, lookupErr := s.lookupSession(r.Context(), cookie(r, CookieSession))
+	if e != nil || lookupErr != nil || old == nil || old.RevokedAt != nil || !old.ExpiresAt.After(time.Now()) || old.UStatus != "active" || json.Unmarshal(raw, &p) != nil || p.Previous != HashToken(cookie(r, CookieSession)) || p.Until <= time.Now().Unix() {
 		loginError(w, platform.Denied)
 		return
 	}
@@ -207,7 +271,20 @@ func (s *Service) Switch(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", 303)
 		return
 	}
-	st, e := s.Cfg.Platform.Check(r.Context(), p.Binding)
+	st := platform.Status{Binding: p.Binding, Expires: p.Until}
+	if issuer != p.Binding.Issuer {
+		loginError(w, expired)
+		return
+	}
+	if provider := s.Cfg.Providers[name]; provider != nil && issuer == provider.Issuer && p.Binding.Mode == provider.Source() {
+		if provider.Direct != nil {
+			st.Expires, e = provider.CheckWeb(r.Context(), p.Binding)
+		}
+	} else if name == "oiam" && s.Cfg.Platform != nil {
+		st, e = s.Cfg.Platform.Check(r.Context(), p.Binding)
+	} else {
+		e = expired
+	}
 	if e != nil {
 		loginError(w, e)
 		return
@@ -245,31 +322,36 @@ func (s *Service) provision(ctx context.Context, st platform.Binding) (*model.Us
 
 func (s *Service) finish(w http.ResponseWriter, r *http.Request, st platform.Status, target string) {
 	token, csrf := ids.Token(32), ids.Token(32)
-	err := s.Store.InTransaction(r.Context(), func(ctx context.Context) error {
-		u, e := s.provision(ctx, st.Binding)
-		if e != nil {
-			return e
-		}
-		if _, e = s.Store.Exec(ctx, `update sessions set revoked_at=now() where token_hash=$1 and revoked_at is null`, HashToken(cookie(r, CookieSession))); e != nil {
-			return e
-		}
-		tag, e := s.Store.Exec(ctx, `insert into sessions(id,user_id,token_hash,csrf_token,created_at,expires_at,platform_sid,subject_version,policy_version)
- select $1,$2,$3,$4,now(),least($5::timestamptz,to_timestamp($6)), $7,$8,$9
+	var err error
+	if st.Mode == "oidc" || st.Mode == "direct" {
+		err = s.finishExternal(r.Context(), s.Cfg.Provider(st.Issuer), st, cookie(r, CookieSession), token, csrf)
+	} else {
+		err = s.Store.InTransaction(r.Context(), func(ctx context.Context) error {
+			u, e := s.provision(ctx, st.Binding)
+			if e != nil {
+				return e
+			}
+			if _, e = s.Store.Exec(ctx, `update sessions set revoked_at=now() where token_hash=$1 and revoked_at is null`, HashToken(cookie(r, CookieSession))); e != nil {
+				return e
+			}
+			tag, e := s.Store.Exec(ctx, `insert into sessions(id,user_id,token_hash,csrf_token,created_at,expires_at,platform_sid,subject_version,policy_version,identity_id)
+ select $1,$2,$3,$4,now(),least($5::timestamptz,to_timestamp($6)), $7,$8,$9,$2
  where to_timestamp($6)>clock_timestamp() and not exists(select from revoked_platform_sessions where issuer=$10 and subject=$11 and platform_sid=$7)`,
-			ids.New("ses"), u.ID, HashToken(token), csrf, time.Now().Add(s.Cfg.SessionTTL), st.Expires, st.SID, st.Version, st.Policy, st.Issuer, st.Sub)
-		if e != nil {
+				ids.New("ses"), u.ID, HashToken(token), csrf, time.Now().Add(s.Cfg.SessionTTL), st.Expires, st.SID, st.Version, st.Policy, st.Issuer, st.Sub)
+			if e != nil {
+				return e
+			}
+			if tag.RowsAffected() != 1 {
+				return platform.Denied
+			}
+			op := ids.New("op")
+			if _, e = s.Store.Exec(ctx, `insert into operations(id,action,actor_id,status,created_at,updated_at) values($1,'auth.login',$2,'succeeded',now(),now())`, op, u.ID); e != nil {
+				return e
+			}
+			_, e = s.Store.Exec(ctx, `insert into audit(id,operation_id,actor_id,actor_type,action,target_type,target_id,result,meta,created_at) values($1,$2,$3,'cookie','auth.login','user',$3,'success','{"provider":"oiam"}',now())`, ids.New("aud"), op, u.ID)
 			return e
-		}
-		if tag.RowsAffected() != 1 {
-			return platform.Denied
-		}
-		op := ids.New("op")
-		if _, e = s.Store.Exec(ctx, `insert into operations(id,action,actor_id,status,created_at,updated_at) values($1,'auth.login',$2,'succeeded',now(),now())`, op, u.ID); e != nil {
-			return e
-		}
-		_, e = s.Store.Exec(ctx, `insert into audit(id,operation_id,actor_id,actor_type,action,target_type,target_id,result,meta,created_at) values($1,$2,$3,'cookie','auth.login','user',$3,'success','{"provider":"oiam"}',now())`, ids.New("aud"), op, u.ID)
-		return e
-	})
+		})
+	}
 	if err != nil {
 		loginError(w, err)
 		return

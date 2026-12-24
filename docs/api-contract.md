@@ -9,7 +9,7 @@
 
 - Web/API 同源 `/api`；独立预览站 `YAJI_PREVIEW_BASE_URL`（不同 origin，ticket 能力 URL）；Registry 只读 `/api/registry`；独立只读镜像 `yaji-mirror`（`YAJI_MIRROR_MODE=proxy|sync`，见 §4.1）。
 - 关键配置：`YAJI_MODE=intranet|public`、`YAJI_PUBLISH_REVIEW=auto|manual`、`YAJI_TAKEDOWN_PUBLIC_STATUS=410|404`、`YAJI_PREVIEW_ENABLED`、`YAJI_PREVIEW_HOST_MODE=path|host|auto`、`YAJI_PREVIEW_WILDCARD_HOST`、`YAJI_PUBLIC_ORIGIN`、`YAJI_MIRROR_STATUS_URL`（源站后台镜像健康探测，可选）、S3/DB/session secret。
-- 实例信息：`GET /api/auth/session` 返回 `instance{id,mode,oidcEnabled,previewEnabled,publishReview}`；健康检查 `GET /healthz` 额外返回 `analytics{enabled,status,lastAggregatedDay,lastRunAt}`（只含聚合摘要，不含个体数据/错误详情）。
+- 实例信息：`GET /api/auth/session` 返回 `instance{id,mode,oidcEnabled,providers,localLogin,registration,previewEnabled,publishReview}`；健康检查 `GET /healthz` 额外返回 `analytics{enabled,status,lastAggregatedDay,lastRunAt}`（只含聚合摘要，不含个体数据/错误详情）。
 
 ## 1. 通用约定
 
@@ -35,7 +35,9 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/auth/oidc/start` | 以 return_to 保存站内页面、查询和片段，跳转 oiam |
+| POST | `/api/auth/local/login` | 本地密码登录，同源 JSON，username、password、可选 continue。返回 redirect，空值表示留在本站 |
+| POST | `/api/auth/local/register` | 仅显式开启时允许，自助创建普通成员后登录。与登录使用相同请求和响应 |
+| GET | `/api/auth/oidc/start` | provider 选择登记来源，return_to 保存站内页面、查询和片段。独立授权续接使用浏览器绑定的 continue |
 | GET | `/api/auth/oidc/callback` | 一次性浏览器事务，成功签发本站会话或提示切换 |
 | POST | `/api/auth/oidc/switch` | 同源表单和一次性 state，confirm 切换，cancel 终止 |
 | PATCH | `/api/me/profile` | 仅本站 Cookie 和 CSRF，修改 displayName，1–40 字符 |

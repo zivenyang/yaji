@@ -26,16 +26,21 @@ x-yaji-env: &yaji-env
   YAJI_S3_SECRET_KEY: ${YAJI_S3_SECRET_KEY:?缺少 YAJI_S3_SECRET_KEY}
   YAJI_S3_BUCKET: yaji
   YAJI_S3_REGION: us-east-1
-  YAJI_OIAM_ISSUER: ${YAJI_OIAM_ISSUER:-https://oiam.localhost:18090}
-  YAJI_OIAM_INTERNAL_ORIGIN: ${YAJI_OIAM_INTERNAL_ORIGIN:-https://host.docker.internal:18443}
+  YAJI_DIRECT_ENABLED: ${YAJI_DIRECT_ENABLED:-false}
+  YAJI_LOCAL_LOGIN: ${YAJI_LOCAL_LOGIN:-false}
+  YAJI_LOCAL_REGISTRATION: ${YAJI_LOCAL_REGISTRATION:-false}
+  YAJI_PROVIDERS_FILE: ${YAJI_PROVIDERS_FILE:-}
+  YAJI_OIAM_ENABLED: ${YAJI_OIAM_ENABLED:-}
+  YAJI_OIAM_ISSUER: ${YAJI_OIAM_ISSUER:-}
+  YAJI_OIAM_INTERNAL_ORIGIN: ${YAJI_OIAM_INTERNAL_ORIGIN:-}
   YAJI_DELEGATION_ENABLED: ${YAJI_DELEGATION_ENABLED:-false}
-  YAJI_GATEWAY_JWKS_FILE: /run/yaji-identity/gateway-jwks.json
-  YAJI_OIAM_SECRET_FILE: /run/yaji-identity/client-secret
+  YAJI_GATEWAY_JWKS_FILE: ${YAJI_OIAM_ISSUER:+/run/yaji-identity/gateway-jwks.json}
+  YAJI_OIAM_SECRET_FILE: ${YAJI_OIAM_ISSUER:+/run/yaji-identity/client-secret}
   YAJI_OIAM_PUBLIC_CA_FILE: ${YAJI_DOCKER_OIAM_PUBLIC_CA_FILE:-}
-  YAJI_INTERNAL_ADDR: "0.0.0.0:8445"
-  YAJI_INTERNAL_CA_FILE: /run/yaji-identity/ca.pem
-  YAJI_INTERNAL_CERT_FILE: /run/yaji-identity/yaji.pem
-  YAJI_INTERNAL_KEY_FILE: /run/yaji-identity/yaji.key
+  YAJI_INTERNAL_ADDR: "${YAJI_OIAM_ISSUER:+0.0.0.0:8445}"
+  YAJI_INTERNAL_CA_FILE: ${YAJI_OIAM_ISSUER:+/run/yaji-identity/ca.pem}
+  YAJI_INTERNAL_CERT_FILE: ${YAJI_OIAM_ISSUER:+/run/yaji-identity/yaji.pem}
+  YAJI_INTERNAL_KEY_FILE: ${YAJI_OIAM_ISSUER:+/run/yaji-identity/yaji.key}
   YAJI_SESSION_SECRET: ${YAJI_SESSION_SECRET:?缺少 YAJI_SESSION_SECRET}
   YAJI_PUBLIC_ORIGIN: ${YAJI_PUBLIC_ORIGIN:?缺少 YAJI_PUBLIC_ORIGIN}
   YAJI_PREVIEW_BASE_URL: ${YAJI_PREVIEW_BASE_URL:?缺少 YAJI_PREVIEW_BASE_URL}
@@ -163,7 +168,7 @@ services:
         target: /etc/yaji/git-ca.pem
         read_only: true
       - type: bind
-        source: ${YAJI_IDENTITY_DIR:-./identity}
+        source: ${YAJI_IDENTITY_DIR:-./ca/empty-ca.pem}
         target: /run/yaji-identity
         read_only: true
         bind:

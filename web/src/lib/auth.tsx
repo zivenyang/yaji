@@ -10,6 +10,7 @@ const emptyInstance: InstanceInfo = {
   id: '',
   mode: 'intranet',
   oidcEnabled: false,
+  localLogin: false, registration: false, providers: {},
   previewEnabled: true,
   publishReview: 'auto',
 }
@@ -39,7 +40,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [csrfToken, setCsrfToken] = useState<string | null>(null)
   const [sessionError, setSessionError] = useState<ApiError | null>(null)
   const [sessionExpired, setSessionExpired] = useState(false)
-  const [loginOpen, setLoginOpen] = useState(false)
+  const [loginOpen, setLoginOpen] = useState(() => new URLSearchParams(window.location.search).has('login_continue'))
 
   const applySession = useCallback((session: SessionResponse) => {
     setUser(session.user)

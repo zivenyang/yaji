@@ -666,6 +666,9 @@ export function mapInstance(raw: unknown): InstanceInfo {
     id: asString(record.id),
     mode,
     oidcEnabled: asBoolean(record.oidcEnabled),
+    localLogin: asBoolean(record.localLogin),
+    registration: asBoolean(record.registration),
+    providers: Object.fromEntries(Object.entries(asRecord(record.providers)).map(([key, value]) => [key, asString(value)])),
     previewEnabled: record.previewEnabled === undefined ? true : asBoolean(record.previewEnabled),
     publishReview: record.publishReview === 'manual' ? 'manual' : 'auto',
   }

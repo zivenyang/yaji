@@ -56,6 +56,7 @@ type OAuthClient struct {
 }
 
 type OAuthToken struct {
+	IdentityID     *string    `db:"identity_id"`
 	PlatformSID    *string    `db:"platform_sid"`
 	SubjectVersion int64      `db:"subject_version"`
 	PolicyVersion  int64      `db:"policy_version"`
@@ -76,6 +77,7 @@ type OAuthToken struct {
 }
 
 type OAuthCode struct {
+	IdentityID          *string    `db:"identity_id"`
 	SubjectVersion      int64      `db:"subject_version"`
 	PolicyVersion       int64      `db:"policy_version"`
 	ID                  string     `db:"id"`
@@ -497,10 +499,13 @@ type FollowingUserView struct {
 }
 
 type InstanceView struct {
-	ID             string `json:"id"`
-	Mode           string `json:"mode"`
-	OIDCEnabled    bool   `json:"oidcEnabled"`
-	PreviewEnabled bool   `json:"previewEnabled"`
+	LocalLogin     bool              `json:"localLogin"`
+	Registration   bool              `json:"registration"`
+	Providers      map[string]string `json:"providers"`
+	ID             string            `json:"id"`
+	Mode           string            `json:"mode"`
+	OIDCEnabled    bool              `json:"oidcEnabled"`
+	PreviewEnabled bool              `json:"previewEnabled"`
 	// PublishReview 是实例首次公开审核模式：auto（默认放行）/ manual（保留审批）。
 	PublishReview string `json:"publishReview"`
 }

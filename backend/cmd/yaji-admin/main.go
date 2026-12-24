@@ -16,12 +16,14 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"strings"
 	"time"
 
 	"yaji/internal/auth"
+
 	"yaji/internal/config"
 	"yaji/internal/db"
 	"yaji/internal/ids"
@@ -36,8 +38,13 @@ func main() {
 		os.Args = append(os.Args[:1], os.Args[2:]...)
 	}
 	fs := flag.NewFlagSet("yaji-admin", flag.ExitOnError)
-	issuer := fs.String("issuer", "", "平台 issuer")
-	subject := fs.String("subject", "", "平台 UUID")
+	name := fs.String("username", "", "本地用户名，密码从标准输入读取")
+	member := fs.String("member", "", "经核验的本站成员 ID")
+	provider := fs.String("provider", "", "外部来源登记名")
+	issuer := fs.String("issuer", "", "已核验的精确 issuer")
+	from := fs.String("from", "", "transition-identity 迁移前模式 oidc 或 direct")
+	to := fs.String("to", "", "transition-identity 目标模式 direct 或 oidc")
+	subject := fs.String("subject", "", "已核验的外部主体，oiam 须为平台 UUID")
 	migrationTimeout := fs.Duration("timeout", db.ResolveMigrationTimeout(0), "迁移执行总超时（默认取 YAJI_MIGRATION_TIMEOUT 或 5m）")
 	jsonOut := fs.Bool("json", false, "以 JSON 输出（migrate-plan/migrate-status/cleanup）")
 	requireCurrent := fs.Bool("require-current", false, "migrate-status：有待应用/历史异常时以退出码 3 结束（升级预检用）")
@@ -54,9 +61,9 @@ func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 
 	switch action {
-	case "bootstrap", "status", "migrate-status", "migrate-plan", "cleanup", "cleanup-uploads", "verify-storage":
+	case "local-bootstrap", "local-create", "local-reset", "bind", "unbind", "transition-identity", "restore-admin-check", "bootstrap", "status", "migrate-status", "migrate-plan", "cleanup", "cleanup-uploads", "verify-storage":
 	default:
-		fmt.Fprintf(os.Stderr, "未知子命令 %q；可用 bootstrap、status、migrate-status、migrate-plan、cleanup、cleanup-uploads、verify-storage\n", action)
+		fmt.Fprintf(os.Stderr, "未知子命令 %q；可用 local-bootstrap、local-create、local-reset、bind、unbind、transition-identity、restore-admin-check、bootstrap、status、migrate-status、migrate-plan、cleanup、cleanup-uploads、verify-storage\n", action)
 		os.Exit(2)
 	}
 
@@ -86,6 +93,22 @@ func main() {
 	defer store.Close()
 
 	switch action {
+	case "restore-admin-check":
+		// Read-only, including when invoked by restore-cutover --dry-run.
+		if cfg.ConfigurePlatform() != nil {
+			logger.Error("恢复目标登录来源配置无效")
+			os.Exit(1)
+		}
+		bindings, err := auth.New(store, cfg).AdminLoginDigests(ctx)
+		if err != nil || len(bindings) == 0 {
+			logger.Error("未找到符合当前网页登录策略的活跃管理员")
+			os.Exit(1)
+		}
+		if *jsonOut {
+			printJSON(bindings)
+		} else {
+			fmt.Println("管理员网页登录登记检查通过，仍须实际登录核验")
+		}
 	case "migrate-plan":
 		// 只读：不得在此之前自动迁移（dry-run 必须在零写状态观察真实库）。
 		plan, err := db.PlanMigrations(ctx, store)
@@ -168,6 +191,61 @@ func main() {
 				os.Exit(1)
 			}
 			return
+		}
+		if action == "bootstrap" && *provider != "" {
+			if err = cfg.ConfigurePlatform(); err == nil && *issuer == "" {
+				err = auth.New(store, cfg).BootstrapProvider(ctx, *provider, *subject)
+			} else {
+				err = errors.New("仅指定 provider")
+			}
+			if err != nil {
+				logger.Error("外部管理员初始化失败，请检查登记与主体")
+				os.Exit(1)
+			}
+			fmt.Println("外部管理员已登记，登录仍需来源核验")
+			return
+		}
+		if action == "transition-identity" {
+			if fs.NArg() != 0 || *member == "" || *provider == "" || *issuer == "" || *subject == "" || *from == "" || *to == "" {
+				logger.Error("迁移须指定 -member -provider -issuer -subject -from -to")
+				os.Exit(2)
+			}
+			if cfg.ConfigurePlatform() != nil || auth.New(store, cfg).TransitionIdentity(ctx, *member, *provider, *issuer, *subject, *from, *to) != nil {
+				logger.Error("身份迁移失败，请核对成员、来源登记、主体和迁移方向")
+				os.Exit(1)
+			}
+			fmt.Println("身份迁移已审计，原绑定授权已撤销")
+			return
+		}
+		if action == "bind" || action == "unbind" {
+			err = cfg.ConfigurePlatform()
+			if err == nil {
+				err = auth.New(store, cfg).MapIdentity(ctx, *member, *provider, *subject, action == "bind")
+			}
+			if err != nil {
+				logger.Error("绑定变更失败，请核对来源、成员及身份状态")
+				os.Exit(1)
+			}
+			fmt.Println("身份变更已审计")
+			return
+		}
+		if strings.HasPrefix(action, "local-") {
+			raw, e := io.ReadAll(io.LimitReader(os.Stdin, 259))
+			if e != nil || len(raw) >= 259 || os.Getenv("YAJI_LOCAL_LOGIN") != "true" {
+				logger.Error("请显式启用本地登录并从标准输入提供密码")
+				os.Exit(1)
+			}
+			cfg.LocalLogin = true
+			if e = auth.New(store, cfg).ManageLocal(ctx, action, *name, strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r")); e != nil {
+				logger.Error("本地账号操作失败", "error", e)
+				os.Exit(1)
+			}
+			fmt.Println("本地账号操作已完成")
+			return
+		}
+		if os.Getenv("YAJI_OIAM_ENABLED") == "false" {
+			logger.Error("未启用 oiam")
+			os.Exit(1)
 		}
 		if err := bootstrap(ctx, store, *issuer, *subject); err != nil {
 			logger.Error("首次管理员初始化失败", "error", err)

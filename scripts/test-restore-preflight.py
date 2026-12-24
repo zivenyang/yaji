@@ -29,6 +29,7 @@ YAJI_SESSION_SECRET=example-test-only-session-secret-32bytes
 YAJI_RELEASE_VERSION=example
 YAJI_PUBLIC_ORIGIN=https://example.invalid
 YAJI_PREVIEW_BASE_URL=https://preview.invalid
+YAJI_LOCAL_LOGIN=true
 YAJI_DELEGATION_ENABLED=false
 """)
         base = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "DOCKER_CONFIG", "DOCKER_CONTEXT")}
@@ -57,6 +58,8 @@ YAJI_DELEGATION_ENABLED=false
             for url in (local.replace("@postgres", "@other.invalid"), local.replace("5432", "5433"),
                         local+"_other", local+"?host=other.invalid", local+"?dbname=other", local+"?service=other"):
                 check("wrong database", "YAJI_DATABASE_URL", YAJI_DATABASE_URL=url)
+            check("direct enabled", "YAJI_DIRECT_ENABLED", YAJI_DIRECT_ENABLED="true")
+            check("missing login", "登录来源", YAJI_LOCAL_LOGIN="false")
             check("delegation enabled", "YAJI_DELEGATION_ENABLED", YAJI_DELEGATION_ENABLED="true")
             check("overlay", "YAJI_DELEGATION_ENABLED", {"environment": {"YAJI_DELEGATION_ENABLED": "true"}})
             check("overridden host", "禁止覆盖 postgres 主机名", {"extra_hosts": ["postgres:192.0.2.7"]})

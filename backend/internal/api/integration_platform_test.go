@@ -60,7 +60,12 @@ func testPKI(dir, name string, root *x509.Certificate, key *rsa.PrivateKey) (*x5
 		key = k
 	} else {
 		u, _ := url.Parse("spiffe://oiam.local/" + name)
-		c.URIs = []*url.URL{u}
+		if strings.HasPrefix(name, "pair-") {
+			c.DNSNames = []string{strings.TrimPrefix(name, "pair-")}
+			c.IPAddresses = nil
+		} else if name != "site" {
+			c.URIs = []*url.URL{u}
+		}
 		c.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth, x509.ExtKeyUsageServerAuth}
 	}
 	raw, err := x509.CreateCertificate(rand.Reader, c, root, &k.PublicKey, key)

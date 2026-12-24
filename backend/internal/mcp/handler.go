@@ -227,7 +227,24 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var req rpcRequest
 	if actor.Delegated() {
-		if !validDelegationRequest(body, &req) {
+		if actor.Binding.Mode == "direct" {
+			if len(r.Header.Values("MCP-Protocol-Version")) != 1 || r.Header.Get("MCP-Protocol-Version") != DefaultProtocolVersion {
+				h.writeRPCStatus(w, 400, rpcResponse{JSONRPC: "2.0", ID: json.RawMessage("null"), Error: &rpcError{Code: -32602, Message: "需要 MCP 2025-06-18"}})
+				return
+			}
+			if !validDirectRequest(body, &req) {
+				id := req.ID
+				if !validRPCID(id) {
+					id = json.RawMessage("null")
+				}
+				status := 200
+				if forbiddenDirect(req) {
+					status = 403
+				}
+				h.writeRPCStatus(w, status, rpcResponse{JSONRPC: "2.0", ID: id, Error: &rpcError{Code: -32602, Message: "直连请求超出授权或参数无效"}})
+				return
+			}
+		} else if !validDelegationRequest(body, &req) {
 			id := req.ID
 			if !validRPCID(id) {
 				id = json.RawMessage("null")
@@ -301,7 +318,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		protocol := negotiateProtocol(req.Params)
-		if h.Logger != nil {
+		if h.Logger != nil && !actor.Delegated() {
 			logged := "unrecognized"
 			if protocolDate.MatchString(protocol) {
 				logged = protocol

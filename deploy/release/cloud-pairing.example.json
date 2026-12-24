@@ -1,0 +1,38 @@
+{
+  "profile": "yaji-direct-read-v1",
+  "issuer": "https://cloud.example.test/id",
+  "web_client": "works-web",
+  "redirect_uri": "https://works.example.test/api/auth/oidc/callback",
+  "client_id": "lotus-reader",
+  "as_issuer": "https://works.example.test",
+  "token_endpoint": "https://works.example.test/oauth/token",
+  "resource": "https://works.example.test/mcp",
+  "subjects": [
+    "P-A9m:7"
+  ],
+  "methods": [
+    "password",
+    "ldap",
+    "unigate"
+  ],
+  "purpose": "read",
+  "scope": "yaji:read",
+  "source_dns": "status.cloud.example.test",
+  "receiver_dns": "events.works.example.test",
+  "status": "https://status.cloud.example.test/internal/direct/v1/access-status",
+  "events": "https://events.works.example.test/internal/direct/v1/identity-events",
+  "reconcile": "https://status.cloud.example.test/internal/direct/v1/reconcile",
+  "oidc_jwks": "https://cloud.example.test/id/jwks",
+  "authorization_endpoint": "https://cloud.example.test/id/authorize",
+  "oidc_token_endpoint": "https://cloud.example.test/id/token",
+  "user_kid": "delegate-1",
+  "client_kid": "reader-1",
+  "local": {
+    "web_secret_ref": "web-registration",
+    "oidc_key_ref": "op",
+    "user_key_ref": "delegation",
+    "client_key_ref": "reader",
+    "tls_ref": "source",
+    "ca_ref": "pair-ca"
+  }
+}

@@ -101,6 +101,8 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /healthz", s.handleHealthz)
 
 	// 身份与会话
+	m.HandleFunc("POST /api/auth/local/login", s.Auth.Local)
+	m.HandleFunc("POST /api/auth/local/register", s.Auth.Local)
 	m.HandleFunc("GET /api/auth/oidc/start", s.Auth.Start)
 	m.HandleFunc("GET /api/auth/oidc/callback", s.Auth.Callback)
 	m.HandleFunc("POST /api/auth/oidc/switch", s.Auth.Switch)
@@ -454,7 +456,7 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 		p := r.URL.Path
 		// /mcp 由 mcp.Handler 用自己的 MCPAuthenticator 验票，绝不经过 Cookie/通用 Bearer。
 		needAuth := strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/oauth/authorize")
-		if !needAuth || strings.HasPrefix(p, "/api/auth/oidc/") {
+		if !needAuth || strings.HasPrefix(p, "/api/auth/local/") || strings.HasPrefix(p, "/api/auth/oidc/") {
 			next.ServeHTTP(w, r)
 			return
 		}

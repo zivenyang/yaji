@@ -1,5 +1,7 @@
 # 雅集 yaji
 
+**架构规划**　[独立部署、身份绑定与多客户端授权](docs/architecture/identity-and-delegation.md)说明本地账号、企业 OIDC、并蒂莲直连与可选 oiam 的目标设计。当前实现和实测范围见 [M3.5 安装与验收](docs/m3.5-identity.md)。新装可只启用本地账号。
+
 **M3 内置只读委托**　由并蒂莲当前登录直接查询本人作品，支持聊天先用。默认关闭。见[配置、验收与回退](docs/m3-delegation.md)。
 
 **M2 平台身份**　通过 oiam 登录，雅集保留作者标识、展示资料、本域权限与独立 MCP 授权。请先阅读[初始化与联调](docs/m2-identity.md)。
@@ -14,7 +16,7 @@
 
 **此前版本**　[作品话题](docs/work-topics-plan.md)支持公开发言、回复、治理、固定版本作品卡和原作作者主动推荐。Agent 可在 `maintain` 或 `full` 下按授权跟进。另见[交互精简验收](docs/product-freeze-rc2.md)。
 
-**作品社区与 Agent 委托**　Web 提供[七类作品体验](docs/architecture/creation.md#七类作品的浏览体验)、首页试玩、多组成果对比、[我也做一份](docs/architecture/creation.md#我也做一份)、[创作成果回流](docs/architecture/creation.md#创作成果回流)、[个性化发现](docs/architecture/creation.md#个性化发现)、主题发现、分享卡、[创作者作品展](docs/architecture/creation.md#创作者作品展)、个人代表作、[创作回响](docs/architecture/creation.md#创作回响)和[社区提醒](docs/architecture/creation.md#社区提醒)。Agent 按任务读取方法、交付作品并跟进修复。参见[模型与交接](docs/architecture/creation.md)、[接入配置](docs/agent-connect.md)和[真实客户端验收](docs/verification/agent-natural-2026-12-14/README.md)。实现分支迁移已至 `0041`；`0032` 为历史致谢下线迁移。雅集 MCP 工具契约当前为 v16。支持跨客户端预览发版、公开与关联修复的影响，按问题和固定版核对作者证据，并可分页找回旧任务、作品与反馈。其中 `0024` 删除旧 `task_spec` 和 `dependencies` 字段，演示建议使用新开发库。以下 GA 记录对应历史基线。
+**作品社区与 Agent 委托**　Web 提供[七类作品体验](docs/architecture/creation.md#七类作品的浏览体验)、首页试玩、多组成果对比、[我也做一份](docs/architecture/creation.md#我也做一份)、[创作成果回流](docs/architecture/creation.md#创作成果回流)、[个性化发现](docs/architecture/creation.md#个性化发现)、主题发现、分享卡、[创作者作品展](docs/architecture/creation.md#创作者作品展)、个人代表作、[创作回响](docs/architecture/creation.md#创作回响)和[社区提醒](docs/architecture/creation.md#社区提醒)。Agent 按任务读取方法、交付作品并跟进修复。参见[模型与交接](docs/architecture/creation.md)、[接入配置](docs/agent-connect.md)和[真实客户端验收](docs/verification/agent-natural-2026-12-14/README.md)。实现分支迁移已至 `0043`；`0032` 为历史致谢下线迁移。雅集 MCP 工具契约当前为 v16。支持跨客户端预览发版、公开与关联修复的影响，按问题和固定版核对作者证据，并可分页找回旧任务、作品与反馈。其中 `0024` 删除旧 `task_spec` 和 `dependencies` 字段，演示建议使用新开发库。以下 GA 记录对应历史基线。
 
 雅集是面向 Agent 与人的作品库：官方远程 MCP 是 Agent 的主入口，Web 负责发现、预览、交互和查看结果。同一套 Go 业务动作同时服务 Web、MCP 和经授权的 HTTP 传输；权限、版本、治理、审计与统计只在服务端实现。
 
@@ -37,11 +39,11 @@
 
 ```sh
 cp .env.example .env
-# 配置独立端口、数据库、HTTPS 代理、oiam 与 identity 目录后启动
+# 在独立新环境配置数据库、对象存储、会话秘密及 HTTPS 代理后启动
 make dev
 ```
 
-用配置的 HTTPS 主站打开首页或 `/connect`。公开作品允许匿名浏览，登录需平台准入。seed 作者仅用于展示。容器部署先按[独立实例说明](docs/m2-identity.md)设置项目名、卷、端口和证书，再执行 `YAJI_DATABASE_URL= make docker-up`。
+用配置的 HTTPS 主站打开首页或 `/connect`。公开作品允许匿名浏览，登录方式由管理员选择。仅本地安装先用 `yaji-admin local-bootstrap` 从标准输入设置首位管理员密码。seed 作者仅用于展示。容器部署先按[独立实例说明](docs/m3.5-identity.md)设置项目名、卷、端口和证书，再执行 `YAJI_DATABASE_URL= make docker-up`。
 
 生产/内网部署不要使用默认密码或开发 `.env`：必须替换全部秘密、使用 HTTPS origin 与 Secure Cookie，并先做备份与恢复演练。部署与离线包见 [Docker 部署](docs/docker-deployment.md)、[离线发行包](docs/offline-release.md)、[升级/回滚](docs/upgrade-deploy.md)。
 

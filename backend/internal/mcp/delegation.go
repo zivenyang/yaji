@@ -70,3 +70,38 @@ func validDelegationRequest(body []byte, req *rpcRequest) bool {
 	}
 	return false
 }
+
+func forbiddenDirect(req rpcRequest) bool {
+	switch req.Method {
+	case "initialize", "notifications/initialized", "ping", "tools/list", "":
+		return false
+	case "tools/call":
+		var call struct {
+			Name string `json:"name"`
+		}
+		return json.Unmarshal(req.Params, &call) == nil && call.Name != "" && call.Name != "yaji_whoami" && call.Name != "yaji_list_my_works"
+	default:
+		return true
+	}
+}
+
+func validDirectRequest(raw []byte, req *rpcRequest) bool {
+	if !validDelegationRequest(raw, req) {
+		return false
+	}
+	var fields map[string]json.RawMessage
+	switch req.Method {
+	case "tools/call":
+		return platform.ClosedObject(bytes.NewReader(req.Params), &fields, "name", "arguments") == nil
+	case "initialize":
+		if platform.ClosedObject(bytes.NewReader(req.Params), &fields, "protocolVersion", "capabilities", "clientInfo") != nil || string(fields["protocolVersion"]) != `"2025-06-18"` {
+			return false
+		}
+		var empty map[string]any
+		var info struct{ Name, Version string }
+		return platform.ClosedObject(bytes.NewReader(fields["capabilities"]), &empty) == nil &&
+			platform.ClosedObject(bytes.NewReader(fields["clientInfo"]), &info, "name", "version") == nil && info.Name != "" && info.Version != ""
+	default:
+		return len(req.Params) == 0 || platform.ClosedObject(bytes.NewReader(req.Params), &fields) == nil
+	}
+}

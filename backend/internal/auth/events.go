@@ -112,13 +112,21 @@ func (s *Service) lock(ctx context.Context, iss, sub string) error {
 func (s *Service) apply(ctx context.Context, e event, digest string) (string, error) {
 	result := "applied"
 	err := s.Store.InTransaction(ctx, func(ctx context.Context) error {
-		tag, err := s.Store.Exec(ctx, `insert into identity_events(event_id,digest) values($1,$2) on conflict do nothing`, e.ID, digest)
+		var legacy bool
+		if err := s.Store.QueryRow(ctx, `select exists(select from identity_events where issuer='' and event_id=$1 and digest=$2)`, e.ID, digest).Scan(&legacy); err != nil {
+			return err
+		}
+		if legacy {
+			result = "duplicate"
+			return nil
+		}
+		tag, err := s.Store.Exec(ctx, `insert into identity_events(event_id,digest,issuer) values($1,$2,$3) on conflict do nothing`, e.ID, digest, e.Issuer)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() == 0 {
 			var old string
-			if err = s.Store.QueryRow(ctx, `select digest from identity_events where event_id=$1`, e.ID).Scan(&old); err != nil {
+			if err = s.Store.QueryRow(ctx, `select digest from identity_events where event_id=$1 and issuer=$2`, e.ID, e.Issuer).Scan(&old); err != nil {
 				return err
 			}
 			if old != digest {
@@ -169,7 +177,7 @@ func (s *Service) revoke(ctx context.Context, iss, sub, sid string, cutoff int64
 		`update delegation_tokens set revoked_at=now() where revoked_at is null and ($3='' or platform_sid=$3)`,
 		`update oauth_codes set consumed_at=now() where consumed_at is null and $3=''`,
 	} {
-		if _, err := s.Store.Exec(ctx, q+` and ($4::bigint=0 or subject_version<$4) and user_id in(select id from users where issuer=$1 and subject=$2)`, iss, sub, sid, cutoff); err != nil {
+		if _, err := s.Store.Exec(ctx, q+` and ($4::bigint=0 or subject_version<$4) and identity_id in(select id from user_identities where source='oiam' and issuer=$1 and subject=$2)`, iss, sub, sid, cutoff); err != nil {
 			return err
 		}
 	}
@@ -196,6 +204,9 @@ func (s *Service) sweep(ctx context.Context) {
 		if _, e := s.Store.Exec(ctx, q); e != nil {
 			slog.Warn("登录事务清理失败")
 		}
+	}
+	if s.Cfg.Platform == nil {
+		return
 	}
 	rows, err := s.Store.Pool.Query(ctx, `select subject::text from platform_subjects where issuer=$1 and reconcile and status<>'deleted' order by random() limit 100`, s.Cfg.Platform.Issuer)
 	if err != nil {
