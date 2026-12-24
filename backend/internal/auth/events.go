@@ -171,6 +171,9 @@ func (s *Service) apply(ctx context.Context, e event, digest string) (string, er
 }
 
 func (s *Service) revoke(ctx context.Context, iss, sub, sid string, cutoff int64) error {
+	if _, err := s.Store.Exec(ctx, `update write_tokens set revoked_at=now() where revoked_at is null and claims->>'iss'=$1 and claims->>'sub'=$2 and ($3='' or claims->>'platform_sid'=$3) and ($4::bigint=0 or (claims->>'subject_version')::bigint<$4)`, iss, sub, sid, cutoff); err != nil {
+		return err
+	}
 	for _, q := range []string{
 		`update sessions set revoked_at=now() where revoked_at is null and ($3='' or platform_sid=$3)`,
 		`update oauth_tokens set revoked_at=now() where revoked_at is null and ($3='' or platform_sid=$3)`,
@@ -200,7 +203,7 @@ func (s *Service) Reconcile(ctx context.Context) {
 }
 func (s *Service) sweep(ctx context.Context) {
 	for _, q := range []string{"delete from oidc_transactions where expires_at<=now()", "delete from oauth_decisions where expires_at<=now()",
-		"delete from delegation_tokens where expires_at<=now()", "delete from delegation_proofs where expires_at<=now()"} {
+		"delete from write_tokens where expires_at<=now()", "delete from delegation_tokens where expires_at<=now()", "delete from delegation_proofs where expires_at<=now()"} {
 		if _, e := s.Store.Exec(ctx, q); e != nil {
 			slog.Warn("登录事务清理失败")
 		}

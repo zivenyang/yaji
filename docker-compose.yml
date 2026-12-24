@@ -23,6 +23,7 @@ x-yaji-backend-env: &yaji-backend-env
   YAJI_DIRECT_ENABLED: ${YAJI_DIRECT_ENABLED:-false}
   YAJI_LOCAL_LOGIN: ${YAJI_LOCAL_LOGIN:-false}
   YAJI_LOCAL_REGISTRATION: ${YAJI_LOCAL_REGISTRATION:-false}
+  YAJI_WRITERS_FILE: ${YAJI_WRITERS_FILE:-}
   YAJI_PROVIDERS_FILE: ${YAJI_PROVIDERS_FILE:-}
   YAJI_OIAM_ENABLED: ${YAJI_OIAM_ENABLED:-}
   YAJI_OIAM_ISSUER: ${YAJI_OIAM_ISSUER:-}
@@ -216,6 +217,7 @@ services:
     environment: *yaji-backend-env
     ports:
       - "127.0.0.1:${YAJI_INTERNAL_PORT:-18445}:8445"
+      - "127.0.0.1:${YAJI_WRITE_PORT:-18446}:8446"
       - "127.0.0.1:${YAJI_APP_DEBUG_PORT:-18088}:8088" # 调试直连（正常访问走 frontend）
       - "127.0.0.1:${YAJI_PREVIEW_PORT:-18081}:8089" # 独立预览站
     volumes:

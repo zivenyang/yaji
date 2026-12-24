@@ -42,6 +42,7 @@ func Build(cfg *config.Config, store *db.Store, blob storage.Store, logger *slog
 	}
 
 	oauthSrv := oauth.New(cfg, store)
+	oauthSrv.ReviewCheck = apiSrv.ReviewCheck
 	if cfg.RateLimitEnabled {
 		oauthSrv.SetRateLimiter(httpx.NewRateLimiter(cfg.RateLimitOAuthPerMin))
 	}
@@ -56,7 +57,7 @@ func Build(cfg *config.Config, store *db.Store, blob storage.Store, logger *slog
 	}
 
 	root := http.NewServeMux()
-	root.Handle("/mcp", api.MCPRequestRateLimit(cfg, mcpHandler))
+	root.Handle("/mcp", api.MCPRequestRateLimit(cfg, apiSrv.ReviewedMCP(mcpHandler, mcpHandler.RateLimiter)))
 	root.Handle("/oauth/", oauthSrv.Handler())
 	root.Handle("/.well-known/oauth-authorization-server", oauthSrv.Handler())
 	root.Handle("/.well-known/oauth-protected-resource", oauthSrv.Handler())

@@ -36,10 +36,11 @@ var SupportedScopes = auth.SupportedScopes
 var DefaultScopes = auth.DefaultScopes
 
 type Server struct {
-	Cfg   *config.Config
-	Store *db.Store
-	Auth  *auth.Service
-	mux   *http.ServeMux
+	ReviewCheck auth.ReviewCheck
+	Cfg         *config.Config
+	Store       *db.Store
+	Auth        *auth.Service
+	mux         *http.ServeMux
 
 	// limiter 是 OAuth 入口限流（动态注册 / 授权登录 / token 兑换），单实例进程内。
 	// 授权页 GET 不计入；POST approve/deny 计入，防暴力破解与注册滥用。
@@ -113,7 +114,7 @@ func (s *Server) withRateLimit(next http.Handler) http.Handler {
 func (s *Server) handleAuthServerMetadata(w http.ResponseWriter, r *http.Request) {
 	origin := strings.TrimRight(s.Cfg.PublicOrigin, "/")
 	grants, methods := []string{"authorization_code", "refresh_token"}, []string{"none"}
-	if s.Cfg.DelegationEnabled() {
+	if s.Cfg.DelegationEnabled() || len(s.Cfg.Writers) > 0 {
 		grants = append(grants, jwtGrant)
 		methods = append(methods, "private_key_jwt")
 	}
@@ -675,6 +676,7 @@ func consentRedirect(w http.ResponseWriter, r *http.Request, raw string, params 
 func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Pragma", "no-cache")
+	start := time.Now()
 	body, readErr := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
 	if readErr != nil {
 		writeOAuthError(w, 400, "invalid_request", "表单过长")
@@ -686,9 +688,14 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if contains(r.Form["grant_type"], jwtGrant) || contains(r.Form["client_id"], platform.GatewayID) || r.Form.Has("client_assertion") || r.Form.Has("client_assertion_type") || r.Form.Has("assertion") {
-		if s.Cfg.Trusted(r.PostForm.Get("client_id")) != nil && len(body) > 16<<10 {
+		if (s.Cfg.Trusted(r.PostForm.Get("client_id")) != nil || r.PostForm.Get("scope") != "yaji:read") && len(body) > 16<<10 {
 			writeOAuthError(w, 400, "invalid_request", "直连表单过长")
 			return
+		}
+		if s.Cfg.Writers[r.PostForm.Get("client_id")] != nil && r.PostForm.Get("scope") != auth.ScopeRead {
+			ctx, cancel := context.WithDeadline(r.Context(), start.Add(5*time.Second))
+			defer cancel()
+			r = r.WithContext(ctx)
 		}
 		s.tokenDelegation(w, r)
 		return

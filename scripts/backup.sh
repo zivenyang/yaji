@@ -126,6 +126,12 @@ if [[ "$MIG_SCHEMA" == "t" ]]; then
   MIG_NAME="$(psql_q "select name from schema_migrations order by version desc limit 1" 2>/dev/null || true)"
   MIG_APPLIED="$(psql_q "select count(*) from schema_migrations" 2>/dev/null || echo 0)"
 fi
+if [[ "$MIG_HEAD" -ge 44 ]]; then
+  export META_REVIEWED="$(psql_q 'select count(*) from reviewed_steps')"
+  export META_WRITE_EVENTS="$(psql_q 'select count(*) from write_events')"
+  export META_WRITE_FLOORS="$(psql_q 'select count(*) from write_floors')"
+  [[ "$META_REVIEWED" =~ ^[0-9]+$ && "$META_WRITE_EVENTS" =~ ^[0-9]+$ && "$META_WRITE_FLOORS" =~ ^[0-9]+$ ]] || exit 1
+fi
 C_WORKS="$(table_count works)"
 C_VERSIONS="$(table_count work_versions)"
 C_ISSUES="$(table_count issues)"
@@ -227,6 +233,9 @@ meta = {
         "appliedCount": num("META_MIG_APPLIED"),
     },
     "tableCounts": {
+        "reviewedSteps": num("META_REVIEWED"),
+        "writeEvents": num("META_WRITE_EVENTS"),
+        "writeFloors": num("META_WRITE_FLOORS"),
         "works": num("META_C_WORKS"),
         "workVersions": num("META_C_VERSIONS"),
         "issues": num("META_C_ISSUES"),

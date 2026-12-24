@@ -1178,3 +1178,45 @@ func referencedByVersions(ctx context.Context, q db.Queryer, digest string) (boo
 		 where f->>'sha256'=$1)`, digest).Scan(&referenced)
 	return referenced, err
 }
+
+// Stage registers a zero-reference GC candidate before uploading. No business
+// transaction or connection is held across Put/Get. The final transaction
+// checks that the row still exists under the same locks as GC.
+func (b *Blobs) Stage(ctx context.Context, data []byte, ct string, manifest bool) (string, error) {
+	digest := "sha256:" + storage.SHA256Hex(data)
+	key, _ := storage.BlobKey(digest)
+	if manifest {
+		key, _ = storage.ManifestKey(digest)
+	}
+	e := b.db.WithTx(ctx, func(tx pgx.Tx) error {
+		return b.withDigestLocks(ctx, tx, []string{digest}, func() error {
+			_, err := tx.Exec(ctx, `insert into blobs(sha256,size,content_type,ref_count,created_at) values($1,$2,$3,0,clock_timestamp()) on conflict(sha256) do update set created_at=clock_timestamp() where blobs.ref_count=0`, digest, len(data), ct)
+			return err
+		})
+	})
+	if e != nil {
+		return "", e
+	}
+	if e = b.store.Put(ctx, key, data, ct); e != nil {
+		return "", e
+	}
+	got, e := b.store.Get(ctx, key)
+	if e != nil || storage.SHA256Hex(got) != storage.SHA256Hex(data) {
+		return "", ErrBlobMismatch
+	}
+	return digest, nil
+}
+func (b *Blobs) ClaimStaged(ctx context.Context, tx pgx.Tx, digests []string) error {
+	return b.withDigestLocks(ctx, tx, digests, func() error {
+		for _, digest := range digests {
+			tag, e := tx.Exec(ctx, `update blobs set ref_count=ref_count+1 where sha256=$1`, digest)
+			if e != nil {
+				return e
+			}
+			if tag.RowsAffected() != 1 {
+				return ErrBlobMismatch
+			}
+		}
+		return nil
+	})
+}

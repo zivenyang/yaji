@@ -425,6 +425,12 @@ check_count_atleast() {
   if [[ -z "$want" ]]; then incomplete "$id" "备份无 $table 计数"; return; fi
   if [[ "${got:-0}" -ge "$want" ]]; then pass "$id" "$label restored=$got >= 备份=$want"; else checkfail "$id" "$label restored=${got:-0} < 备份=$want"; fi
 }
+if [[ "${meta_head:-0}" -ge 44 ]]; then
+  check_count_exact count_reviewed "写入步骤与结果" reviewed_steps "$(meta_get tableCounts.reviewedSteps)"
+  check_count_exact count_write_events "写入事件流" write_events "$(meta_get tableCounts.writeEvents)"
+  check_count_exact count_write_floors "写入失效水位" write_floors "$(meta_get tableCounts.writeFloors)"
+  if [[ "$(db_scalar "select count(*) from write_tokens where revoked_at is null")" != 0 ]]; then checkfail count_write_live "残留写令牌"; else pass count_write_live "原写入令牌全部失效"; fi
+fi
 check_count_exact "count_works" "作品行数一致" "works" "$meta_works"
 check_count_exact "count_versions" "版本行数一致" "work_versions" "$meta_versions"
 check_count_exact "count_issues" "P2 issues 行数一致" "issues" "$meta_issues"

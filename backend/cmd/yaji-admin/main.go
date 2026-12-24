@@ -61,9 +61,9 @@ func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 
 	switch action {
-	case "local-bootstrap", "local-create", "local-reset", "bind", "unbind", "transition-identity", "restore-admin-check", "bootstrap", "status", "migrate-status", "migrate-plan", "cleanup", "cleanup-uploads", "verify-storage":
+	case "write-status", "local-bootstrap", "local-create", "local-reset", "bind", "unbind", "transition-identity", "restore-admin-check", "bootstrap", "status", "migrate-status", "migrate-plan", "cleanup", "cleanup-uploads", "verify-storage":
 	default:
-		fmt.Fprintf(os.Stderr, "未知子命令 %q；可用 local-bootstrap、local-create、local-reset、bind、unbind、transition-identity、restore-admin-check、bootstrap、status、migrate-status、migrate-plan、cleanup、cleanup-uploads、verify-storage\n", action)
+		fmt.Fprintf(os.Stderr, "未知子命令 %q；可用 write-status、local-bootstrap、local-create、local-reset、bind、unbind、transition-identity、restore-admin-check、bootstrap、status、migrate-status、migrate-plan、cleanup、cleanup-uploads、verify-storage\n", action)
 		os.Exit(2)
 	}
 
@@ -93,6 +93,24 @@ func main() {
 	defer store.Close()
 
 	switch action {
+	case "write-status":
+		rows, e := store.Query(ctx, `select profile,client_id,enabled,epoch,received,head,blocked,coalesce(checked_at>clock_timestamp()-interval '125 seconds',false), (select count(*) from reviewed_steps s where s.route=r.route and state='pending') from write_registrations r order by profile,client_id`)
+		if e != nil {
+			logger.Error("读取写登记失败，请先核对迁移头")
+			os.Exit(1)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			values, e := rows.Values()
+			if e != nil {
+				os.Exit(1)
+			}
+			printJSON(map[string]any{"profile": values[0], "client_id": values[1], "enabled": values[2], "epoch": values[3], "received": values[4], "head": values[5], "blocked": values[6], "recent_check": values[7], "unresolved": values[8]})
+		}
+		if rows.Err() != nil {
+			os.Exit(1)
+		}
+		return
 	case "restore-admin-check":
 		// Read-only, including when invoked by restore-cutover --dry-run.
 		if cfg.ConfigurePlatform() != nil {

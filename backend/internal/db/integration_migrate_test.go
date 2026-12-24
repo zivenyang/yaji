@@ -83,7 +83,7 @@ func TestReadOnlySnapshotKeepsOneViewAcrossConcurrentCommit(t *testing.T) {
 	}
 }
 
-const expectedHead = 43
+const expectedHead = 44
 
 func checkUpgradePlan(t *testing.T, plan *db.MigrationPlan, from int64) {
 	t.Helper()
@@ -796,5 +796,34 @@ insert into sessions(id,user_id,identity_id,token_hash,csrf_token,created_at,exp
 	if !scalarBool(t, ctx, store, `select exists(select from sessions s join user_identities i on i.id=s.identity_id
  where i.id='initial' and i.source='oidc' and not i.enabled and s.revoked_at is not null)`) {
 		t.Fatal("historical authorization lost")
+	}
+}
+
+func TestMigrateFrom0043ReviewedWrite(t *testing.T) {
+	ctx := t.Context()
+	store := newMigrateTestStore(t, "db_migrate_0043_review")
+	applyMigrationsUpTo(t, ctx, store, 43)
+	if _, err := store.Exec(ctx, `insert into delegation_proofs values('client','reader','test',now()+interval '1 hour');
+ insert into direct_streams(issuer,received,head) values('https://direct.example.test',9,10);
+ insert into users(id,username,display_name,issuer,subject,role,created_at,updated_at) values('m','author','作者','https://issuer.example.test',gen_random_uuid(),'member',now(),now());
+ insert into delegation_tokens(id,token_hash,user_id,identity_id,platform_sid,subject_version,policy_version,client_id,resource,purpose,scope,assertion_jti,expires_at)
+ values('test','test','m','m','session',1,1,'ai-cloud-yaji','https://example.test/mcp','read','yaji:read','test',now()+interval '1 minute')`); err != nil {
+		t.Fatal(err)
+	}
+	plan, e := db.PlanMigrations(ctx, store)
+	if e != nil {
+		t.Fatal(e)
+	}
+	checkUpgradePlan(t, plan, 43)
+	for range 2 {
+		if e = db.Migrate(ctx, store); e != nil {
+			t.Fatal(e)
+		}
+	}
+	if !scalarBool(t, ctx, store, `select exists(select from direct_streams where received=9 and head=10) and exists(select from delegation_proofs where jti_hash='test') and exists(select from delegation_tokens where revoked_at is null) and not exists(select from write_registrations)`) {
+		t.Fatal("read history changed or write enabled")
+	}
+	if _, e = store.Exec(ctx, `update delegation_tokens set scope='yaji:publish'`); e == nil {
+		t.Fatal("read promoted")
 	}
 }

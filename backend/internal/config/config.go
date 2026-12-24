@@ -20,6 +20,7 @@ import (
 
 // Config 是进程级配置。字符串字段中可能包含秘密，禁止整体打印。
 type Config struct {
+	Writers        map[string]*platform.Writer
 	Addr           string
 	PreviewAddr    string
 	PreviewBaseURL string
@@ -1011,6 +1012,15 @@ func defaultFrameAncestors(publicOrigin string) []string {
 }
 
 func (c *Config) ConfigurePlatform() error {
+	c.Writers = nil
+	if err := c.configureSources(); err != nil {
+		return err
+	}
+	var err error
+	c.Writers, err = platform.LoadWriters(os.Getenv("YAJI_WRITERS_FILE"), c.PublicOrigin, c.Platform, c.Providers)
+	return err
+}
+func (c *Config) configureSources() error {
 	get := os.Getenv
 	c.Platform = nil
 	if !c.CookieSecure || !platform.Origin(c.PublicOrigin) {

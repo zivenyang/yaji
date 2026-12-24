@@ -8,10 +8,10 @@
 # 安全语义（fail-closed，全部校验在首次写入前完成）：
 #   - 默认 dry-run：只读校验并打印将执行内容，不写数据库；--execute 才在单个
 #     PostgreSQL 事务内执行撤销 + 变更重放，任一目标不命中/终态不满足整体回滚；
-#   - 显式 --schema head16|head17|head18|head19|head40|head41|head42|head43|auto：head16 路径只操作 head16
+#   - 显式 --schema head16|head17|head18|head19|head40|head41|head42|head43|head44|auto：head16 路径只操作 head16
 #     存在的表/列，不要求 upload_grants/notification_outbox 等 0017 新表；
 #     head17/18/19 撤销/治理 SQL 只使用各自已存在的列（0018/0019 只加列/约束，
-#     不改变撤销/治理语义），并校验对应迁移标记列；未知或更高 head（>43）
+#     不改变撤销/治理语义），并校验对应迁移标记列；未知或更高 head（>44）
 #     一律阻断，不猜测兼容；
 #   - 写前绑定备份证据：postgresDumpSha256 / rustfsDataSha256 / metadata
 #     migrationHead/createdAt；与 --backup 目录实际值不一致即拒绝；
@@ -25,8 +25,8 @@
 #
 # 用法：
 #   bash restore-cutover.sh --env yaji.env --project yaji-restore-<ts> \
-#       --backup /srv/yaji-backup/<ts> --schema head16|head17|head18|head19|head40|head41|head42|head43|auto \
-#       --changes /srv/yaji-cutover/changes.json [--expect-head 16|17|18|19|40|41|42|43] \
+#       --backup /srv/yaji-backup/<ts> --schema head16|head17|head18|head19|head40|head41|head42|head43|head44|auto \
+#       --changes /srv/yaji-cutover/changes.json [--expect-head 16|17|18|19|40|41|42|43|44] \
 #       [--expected-instance <id>] [--base-url http://127.0.0.1:PORT] \
 #       [--execute] [--json-report FILE]
 #
@@ -91,7 +91,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-case "$SCHEMA" in head16|head17|head18|head19|head40|head41|head42|head43|auto) ;; *) die "--schema 必须是 head16|head17|head18|head19|head40|head41|head42|head43|auto（当前 '$SCHEMA'）" ;; esac
+case "$SCHEMA" in head16|head17|head18|head19|head40|head41|head42|head43|head44|auto) ;; *) die "--schema 必须是 head16|head17|head18|head19|head40|head41|head42|head43|head44|auto（当前 '$SCHEMA'）" ;; esac
 [[ -f "$ENV_FILE" ]] || die "env 文件不存在：$ENV_FILE"
 [[ -n "$BACKUP" && -d "$BACKUP" ]] || die "必须提供 --backup（恢复来源备份目录）；缺失证据不得切流"
 [[ -n "$CHANGES" && -f "$CHANGES" ]] || die "必须提供 --changes（备份后变更单 JSON）；缺失证据不得切流"
@@ -169,12 +169,13 @@ case "$SCHEMA" in
   head41) SCHEMA_HEAD=41 ;;
   head42) SCHEMA_HEAD=42 ;;
   head43) SCHEMA_HEAD=43 ;;
+  head44) SCHEMA_HEAD=44 ;;
   auto) SCHEMA_HEAD="$META_HEAD" ;;
 esac
-if [[ ! "$META_HEAD" =~ ^(16|17|18|19|40|41|42|43)$ ]]; then
-  die "备份迁移 head=${META_HEAD}：只支持 head16/head17/head18/head19/head40/head41/head42/head43；未知/更高 head 一律阻断，不猜测兼容"
+if [[ ! "$META_HEAD" =~ ^(16|17|18|19|40|41|42|43|44)$ ]]; then
+  die "备份迁移 head=${META_HEAD}：只支持 head16/head17/head18/head19/head40/head41/head42/head43/head44；未知/更高 head 一律阻断，不猜测兼容"
 fi
-[[ "$SCHEMA_HEAD" =~ ^(16|17|18|19|40|41|42|43)$ ]] || die "无法从备份推导受支持 head（schema=${SCHEMA}）"
+[[ "$SCHEMA_HEAD" =~ ^(16|17|18|19|40|41|42|43|44)$ ]] || die "无法从备份推导受支持 head（schema=${SCHEMA}）"
 [[ "$META_HEAD" == "$SCHEMA_HEAD" ]] || die "备份 head=${META_HEAD} 与 --schema ${SCHEMA}（预期 ${SCHEMA_HEAD}）不一致"
 if [[ -n "$EXPECT_HEAD" ]]; then
   [[ "$EXPECT_HEAD" =~ ^[0-9]+$ ]] || die "--expect-head 必须是整数"
@@ -238,8 +239,8 @@ say "3/8 校验实际迁移 head 与 schema 兼容性"
 HEAD="$(psql_at "select coalesce(max(version),0) from schema_migrations" | tr -d '[:space:]')"
 [[ "$HEAD" =~ ^[0-9]+$ ]] || die "无法读取 schema_migrations head"
 [[ "$HEAD" == "$SCHEMA_HEAD" ]] || die "目标实际 head=${HEAD} 与预期 ${SCHEMA_HEAD}（备份 head=${META_HEAD}）不一致"
-if (( HEAD > 43 )); then
-  die "目标实际 head=${HEAD} 高于已支持 head43；未知更高 head 一律阻断"
+if (( HEAD > 44 )); then
+  die "目标实际 head=${HEAD} 高于已支持 head44；未知更高 head 一律阻断"
 fi
 base_tables=(sessions oauth_tokens oauth_codes download_tickets preview_tickets uploads users works work_versions approvals)
 if (( SCHEMA_HEAD >= 40 )); then
@@ -250,6 +251,9 @@ if (( SCHEMA_HEAD >= 41 )); then
 fi
 if (( SCHEMA_HEAD >= 42 )); then
   base_tables+=(user_identities user_credentials identity_sources trusted_clients direct_streams direct_events direct_floors)
+fi
+if (( SCHEMA_HEAD >= 44 )); then
+  base_tables+=(write_tokens write_registrations write_events write_floors reviewed_steps)
 fi
 for table in "${base_tables[@]}"; do
   exists="$(psql_at "select to_regclass('${table}') is not null" | tr -d '[:space:]')"
@@ -433,6 +437,9 @@ update download_tickets set revoked_at=now() where revoked_at is null;
 update preview_tickets set revoked_at=now() where revoked_at is null;
 update uploads set expires_at=least(expires_at, now()) where status in ('pending','uploaded');
 """
+if int(schema) >= 44:
+    revoke += "update write_tokens set revoked_at=now() where revoked_at is null; update write_registrations set enabled=false, epoch=epoch+1,checked_at=null;\n"
+    verify.append("if exists(select from write_tokens where revoked_at is null) then raise exception '未撤销写入委托'; end if;")
 if int(schema) >= 41:
     revoke += "update delegation_tokens set revoked_at=now() where revoked_at is null;\n"
     verify.append("if exists(select from delegation_tokens where revoked_at is null) then raise exception '未撤销内置委托令牌'; end if;")

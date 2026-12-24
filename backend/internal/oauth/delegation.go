@@ -29,13 +29,18 @@ func (s *Server) delegationFormError(r *http.Request) string {
 	if "https://"+r.Host != s.Cfg.PublicOrigin {
 		return codeInvalidTarget
 	}
-	if !(s.Cfg.Platform.DelegationEnabled() && f.Get("client_id") == platform.GatewayID || s.Cfg.Trusted(f.Get("client_id")) != nil) || f.Get("grant_type") != jwtGrant || f.Get("client_assertion_type") != jwtClient || f.Get("client_assertion") == "" {
+	writer := s.Cfg.Writers[f.Get("client_id")]
+	if writer != nil && f.Get("scope") == auth.ScopeRead && (writer.Direct() || platform.WriteProfileHint(f.Get("assertion"))) {
+		return "invalid_scope"
+	}
+	write := writer != nil && (f.Get("scope") == auth.ScopePublish || f.Get("scope") == auth.ScopeFeedback)
+	if !(write || s.Cfg.Platform.DelegationEnabled() && f.Get("client_id") == platform.GatewayID || s.Cfg.Trusted(f.Get("client_id")) != nil) || f.Get("grant_type") != jwtGrant || f.Get("client_assertion_type") != jwtClient || f.Get("client_assertion") == "" {
 		return "invalid_client"
 	}
 	if f.Get("resource") != s.Auth.MCPResource() {
 		return codeInvalidTarget
 	}
-	if f.Get("scope") != "yaji:read" {
+	if !write && f.Get("scope") != "yaji:read" {
 		return "invalid_scope"
 	}
 	if f.Get("assertion") == "" {
@@ -62,7 +67,13 @@ func (s *Server) tokenDelegation(w http.ResponseWriter, r *http.Request) {
 	var token *auth.DelegatedToken
 	var err error
 	client, user := r.PostForm.Get("client_assertion"), r.PostForm.Get("assertion")
-	if reader := s.Cfg.Trusted(r.PostForm.Get("client_id")); reader != nil {
+	if writer := s.Cfg.Writers[r.PostForm.Get("client_id")]; writer != nil && r.PostForm.Get("scope") != auth.ScopeRead {
+		if r.Header.Values("Content-Encoding") != nil || s.ReviewCheck == nil {
+			writeOAuthError(w, 400, "invalid_request", "写委托请求无效")
+			return
+		}
+		token, err = s.Auth.ExchangeWrite(ctx, writer, client, user, r.PostForm.Get("scope"), s.ReviewCheck)
+	} else if reader := s.Cfg.Trusted(r.PostForm.Get("client_id")); reader != nil {
 		token, err = s.Auth.ExchangeDirect(ctx, reader, client, user)
 	} else {
 		token, err = s.Auth.ExchangeDelegation(ctx, client, user)
@@ -70,6 +81,8 @@ func (s *Server) tokenDelegation(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		httpx.WriteJSON(w, 200, token)
+	case errors.Is(err, platform.InvalidWriteScope):
+		writeOAuthError(w, 400, "invalid_scope", "受控写入范围无效")
 	case errors.Is(err, platform.InvalidClient):
 		writeOAuthError(w, 400, "invalid_client", "委托客户端证明无效")
 	case errors.Is(err, platform.Denied):

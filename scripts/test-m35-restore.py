@@ -1,4 +1,4 @@
-"""Exercise a preloaded M3.5 release on two fresh loopback-only Compose projects."""
+"""Exercise a preloaded M4 release on two fresh loopback-only Compose projects."""
 import contextlib
 import http.client
 import http.cookiejar
@@ -90,7 +90,7 @@ def main(package, work):
             cleanup.callback(proxy.shutdown)
             origin = "https://127.0.0.1:" + str(proxy.server_port)
             settings = dict(COMPOSE_PROJECT=name, INSTANCE_ID=name, RELEASE_VERSION=version,
-                WEB_PORT=proxy.upstream, PREVIEW_PORT=port(), APP_DEBUG_PORT=port(), INTERNAL_PORT=port(),
+                WEB_PORT=proxy.upstream, PREVIEW_PORT=port(), APP_DEBUG_PORT=port(), INTERNAL_PORT=port(), WRITE_PORT=port(),
                 PUBLIC_ORIGIN=origin, PREVIEW_BASE_URL="https://preview.example.test",
                 LOCAL_LOGIN="true", LOCAL_REGISTRATION="false", COOKIE_SECURE="true",
                 DB_PASSWORD=db, S3_ACCESS_KEY=access, S3_SECRET_KEY=storage, SESSION_SECRET=session)
@@ -99,6 +99,12 @@ def main(package, work):
             cleanup.callback(run, "docker", "compose", "--env-file", envfile, "-p", name, "-f",
                              package / "docker-compose.yml", "down", "-v")
             return name, envfile, origin
+
+        def sql(statement):
+            return run("docker", "compose", "--env-file", envfile, "-p", name, "-f",
+                       package / "docker-compose.yml", "exec", "-T", "postgres", "psql",
+                       "-U", "yaji", "-d", "yaji", "-qAt", "-v", "ON_ERROR_STOP=1",
+                       stdin=statement.encode()).strip()
 
         def client(filename="session"):
             jar = http.cookiejar.MozillaCookieJar(str(work / filename))
@@ -147,23 +153,41 @@ def main(package, work):
         v = original(route+"/versions",form,201,"multipart/form-data; boundary="+boundary)["version"]
         original(route+"/versions/"+v["id"]+"/publish", {})
         print("PASS install, bootstrap, private release",flush=True)
+        # Synthetic historical evidence. No issuer, live credential or signing material.
+        sql("""
+            insert into write_registrations(route,profile,issuer,client_id,resource,received,head)
+            values('fixture','yaji-direct-reviewed-write-v1','https://source.invalid','fixture-writer',
+                   'https://works.invalid/mcp',1,1);
+            insert into write_events values('fixture',1,'event','digest');
+            insert into write_floors values('fixture','synthetic','subject.changed','',2);
+            insert into reviewed_steps(business_key,route,user_id,identity_id,subject_hash,first_hash,
+                       binding_hash,constraints,args_hash,state,operation_id,receipt)
+            select 'fixture-step','fixture',i.user_id,i.id,'digest','first','binding','{}','args','committed',
+                   'op_fixture',jsonb_build_object('operationId','op_fixture','work_id',w.id)
+              from user_identities i join works w on w.owner_id=i.user_id where i.source='local' limit 1;
+        """)
         backup = work / "backup"
         run("bash","backup.sh","--env",envfile,"--out",backup)
         meta = json.loads((backup/"metadata.json").read_text())
-        assert meta["migrationHead"]["version"] == 43
-        print("PASS snapshot",flush=True)
+        assert meta["migrationHead"]["version"] == 44
+        assert all(meta["tableCounts"][key] == 1 for key in ("reviewedSteps", "writeEvents", "writeFloors"))
+        print("PASS snapshot with synthetic write evidence",flush=True)
         name, envfile, origin = instance()
         args = ["--env",envfile,"--backup",backup,"--project",name]
         run("bash","restore.sh",*args)
         run("bash","verify-install.sh","--env",envfile)
-        print("PASS restore, object integrity and installation checks",flush=True)
+        assert sql("""select count(*) from reviewed_steps s join write_registrations r using(route)
+             join write_events e using(route) join write_floors f using(route)
+             where s.receipt->>'operationId'='op_fixture' and s.state='committed'
+             and e.seq=1 and f.value=2 and not r.enabled and r.epoch>1 and r.checked_at is null""") == b"1"
+        print("PASS restore, object integrity, write evidence, dormant registration and installation checks",flush=True)
         original("/api/me",want=401)
         changes=work/"changes.json"
         changes.write_text(json.dumps({"cutoverId":name, "backup":{**{k:meta[k] for k in
-            ("postgresDumpSha256","rustfsDataSha256","createdAt")}, "migrationHead":43},
+            ("postgresDumpSha256","rustfsDataSha256","createdAt")}, "migrationHead":44},
             "reconciliation":{"scope":"isolated test","recordsSource":"single test driver",
             "missingRecords":False,"verifiedZeroChanges":True,"evidenceRefs":["driver:restore"]},"changes":[]}))
-        cutover = ["bash","restore-cutover.sh",*args,"--schema","head43","--changes",changes]
+        cutover = ["bash","restore-cutover.sh",*args,"--schema","head44","--changes",changes]
         plan = json.loads(changes.read_text())
         for kind, flags in (("admin_demote", []), ("user_disable", ["--execute"])):
             invalid = {**plan, "changes":[{"kind":kind,"userId":manager["id"],"reason":"test"}],
@@ -173,7 +197,7 @@ def main(package, work):
         changes.write_text(json.dumps(plan))
         run(*cutover)
         run(*cutover, "--execute")
-        print("PASS head43, last admin demotion and disable blocked, replay verified", flush=True)
+        print("PASS head44, last admin demotion and disable blocked, replay verified", flush=True)
         verify = ["bash","verify-restore.sh",*args,"--base-url",origin,"--auth-verify","--private-work-id",work_id,
                   "--owner-id",user["id"],"--session-file",work/"session"]
         fresh, jar = client()

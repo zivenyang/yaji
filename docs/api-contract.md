@@ -1,5 +1,9 @@
 # 雅集 API 契约（P4 GA 冻结基线，current-only）
 
+**M4 新增受控分支**　[报文、操作表、时限和错误恢复](m4-identity.md)。`YAJI_WRITERS_FILE` 为空时关闭。`POST /oauth/token` 的写分支只接受 16 KiB 内七项 JWT 兑换表单。`POST /mcp` 写票仅使用协议 2025-06-18 和获准的单一步骤，tools/call 上限 1 MiB，其余 16 KiB。成功只投影 member_id、state 和 receipt。审批等待返回 waiting 与 approval_id。独立 OAuth 的通用工具契约 v16 保持原样。
+
+内部独立 mTLS 监听在 `/internal/v3/` 和 `/internal/direct/write/v1/` 下仅接收 POST delegation-capabilities、review-facts、review-receipt。双边另收 identity-events。雅集调用 review-status、access-status，双边另调 reconcile。公开入口不转发。逐字段样例见[集中](../backend/internal/platform/testdata/m4/m4.json)和[双边](../backend/internal/platform/testdata/m4/m4-direct.json)。
+
 **当前工具契约 v16** · 新增[版本差异、验证与维护状态](rc10-quality-trust.md) · v15 [创作发现与署名预览](rc9-creation-reuse.md) · v14 [公开话题跟进与通知偏好](rc8-community.md) · 详见[版本声明、样例与关系](architecture/creation.md)。创建版本和 Git 导入统一传 `creation`，移除旧 `taskSpec` 和顶层 `dependencies`。WorkCard 增加 `showcase`、`hasCapability`，版本详情增加 `showcase`、`capability`。`yaji:read` 新增 `yaji_search_capabilities`、`yaji_get_capability`、`yaji_resolve_dependencies`、`yaji_get_creation_recipe`。`yaji:publish` 新增 `yaji_set_work_cover`；v12 增加作品话题读写 MCP 工具与话题/回复定向举报参数。MCP 请求体最多 8 MiB，内联文件解码后总计最多 4 MiB。
 
 **状态：** P4 GA 收口冻结稿（2026-12-02）；P1/P2/P3 契约继续有效。GA 后破坏性变更必须升协议版本 + 迁移 + 独立评审，见 [compatibility-policy.md](compatibility-policy.md)。**不兼容 pre-P1/pre-P2**：旧字段、旧路由、quality 工作流、by-id 下载、旧审批语义、P1 `feedback` 举报兜底均已删除；发送未知字段按严格 JSON `400 unknown_field`。历史契约见 [legacy/api-contract-first-slice.md](legacy/api-contract-first-slice.md)（无效，仅追溯）。

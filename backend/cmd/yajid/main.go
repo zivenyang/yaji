@@ -18,6 +18,7 @@ import (
 	"yaji/internal/db"
 	"yaji/internal/notifications"
 
+	"yaji/internal/platform"
 	"yaji/internal/preview"
 	"yaji/internal/seed"
 	"yaji/internal/stats"
@@ -80,6 +81,9 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 		return err
 	}
 
+	if err := application.API.Auth.StartWriters(ctx); err != nil {
+		return err
+	}
 	// P3 统计 worker：默认随主站启动；失败只写 analytics_job_state/日志，不阻断主业务。
 	analyticsWorker := &stats.Worker{
 		Store: store, Logger: logger,
@@ -121,10 +125,10 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
-	errCh := make(chan error, 3+len(cfg.Providers))
+	errCh := make(chan error, 3+len(cfg.Providers)+len(cfg.Writers))
 	var servers []*http.Server
 	serveInternal := func(addr string, handler http.Handler, tc *tls.Config) {
-		internal := &http.Server{Addr: addr, Handler: handler, TLSConfig: tc, ReadTimeout: 3 * time.Second, WriteTimeout: 3 * time.Second, IdleTimeout: 30 * time.Second}
+		internal := &http.Server{Addr: addr, Handler: handler, TLSConfig: tc, ReadTimeout: 3 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
 		servers = append(servers, internal)
 		go func() {
 			if err := internal.ListenAndServeTLS("", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -133,13 +137,21 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 		}()
 	}
 	svc := application.API.Auth
-	if cfg.Platform != nil {
+	if writer := cfg.Writers[platform.GatewayID]; writer != nil {
+		serveInternal(os.Getenv("YAJI_INTERNAL_ADDR"), application.API.ReviewInternal(writer), writer.ServerTLS)
+	} else if cfg.Platform != nil {
 		serveInternal(os.Getenv("YAJI_INTERNAL_ADDR"), http.HandlerFunc(svc.Internal), cfg.Platform.ServerTLS)
 	}
 	for _, p := range cfg.Providers {
 		if p.Direct != nil {
 			serveInternal(p.Direct.Addr, svc.DirectEvents(p), p.ServerTLS)
 			go svc.ReconcileDirect(ctx, p)
+		}
+	}
+	for _, writer := range cfg.Writers {
+		if writer.Direct() {
+			serveInternal(writer.Listen, application.API.ReviewInternal(writer), writer.ServerTLS)
+			go svc.ReconcileWrites(ctx, writer)
 		}
 	}
 	go svc.Reconcile(ctx)

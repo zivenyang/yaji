@@ -229,6 +229,8 @@ if not target_ok:
     sys.exit("拒绝：恢复目标 app 的 YAJI_DATABASE_URL 必须指向本项目 postgres:5432/yaji，禁止连接目标覆盖")
 if app.get("YAJI_DELEGATION_ENABLED", "false") not in ("false", ""):
     sys.exit("拒绝：恢复目标 app 必须关闭委托，请设置 YAJI_DELEGATION_ENABLED=false")
+if app.get("YAJI_WRITERS_FILE",""):
+    sys.exit("拒绝：恢复时须清空 YAJI_WRITERS_FILE 并核对撤销和业务回执")
 if app.get("YAJI_DIRECT_ENABLED","false") not in ("false",""):
     sys.exit("拒绝：恢复时先关闭 YAJI_DIRECT_ENABLED，待核对来源与撤销后再启用")
 if not (app.get("YAJI_PROVIDERS_FILE") or app.get("YAJI_LOCAL_LOGIN")=="true" or (app.get("YAJI_OIAM_ISSUER") and app.get("YAJI_OIAM_ENABLED")!="false")):
@@ -338,11 +340,16 @@ if [[ "$PG_RESTORE_RC" -ne 0 ]]; then
   exit 1
 fi
 RESTORED_MIG="$("${COMPOSE[@]}" exec -T postgres psql -U yaji -d yaji -tAq -c "select coalesce(max(version),0) from schema_migrations" | tr -d '[:space:]')"
-[[ "$RESTORED_MIG" -ge 40 && "$RESTORED_MIG" -le 43 ]] || { echo "仅支持已核验的 0040–0043 快照" >&2; exit 1; }
+[[ "$RESTORED_MIG" -ge 40 && "$RESTORED_MIG" -le 44 ]] || { echo "仅支持已核验的 0040–0044 快照" >&2; exit 1; }
 "${COMPOSE[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U yaji -d yaji <<'SQL'
 begin;
 delete from oidc_transactions;
 delete from oauth_decisions;
+select max(version)>=44 as has_writers from schema_migrations \gset
+\if :has_writers
+update write_tokens set revoked_at=now() where revoked_at is null;
+update write_registrations set enabled=false,checked_at=null,epoch=epoch+1;
+\endif
 select max(version)>=42 as has_identities from schema_migrations \gset
 \if :has_identities
 update direct_streams set checked_at=null;

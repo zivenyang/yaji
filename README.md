@@ -1,5 +1,7 @@
 # 雅集 yaji
 
+**[M4 受控写入交接](docs/m4-identity.md)**　0044 支持集中与双边两种写入登记，默认全部关闭。受控步骤限私稿、社区、私有发版和独立确认的整件公开。需要审批时仍由雅集审批人裁决。
+
 **架构规划**　[独立部署、身份绑定与多客户端授权](docs/architecture/identity-and-delegation.md)说明本地账号、企业 OIDC、并蒂莲直连与可选 oiam 的目标设计。当前实现和实测范围见 [M3.5 安装与验收](docs/m3.5-identity.md)。新装可只启用本地账号。
 
 **M3 内置只读委托**　由并蒂莲当前登录直接查询本人作品，支持聊天先用。默认关闭。见[配置、验收与回退](docs/m3-delegation.md)。
@@ -16,7 +18,7 @@
 
 **此前版本**　[作品话题](docs/work-topics-plan.md)支持公开发言、回复、治理、固定版本作品卡和原作作者主动推荐。Agent 可在 `maintain` 或 `full` 下按授权跟进。另见[交互精简验收](docs/product-freeze-rc2.md)。
 
-**作品社区与 Agent 委托**　Web 提供[七类作品体验](docs/architecture/creation.md#七类作品的浏览体验)、首页试玩、多组成果对比、[我也做一份](docs/architecture/creation.md#我也做一份)、[创作成果回流](docs/architecture/creation.md#创作成果回流)、[个性化发现](docs/architecture/creation.md#个性化发现)、主题发现、分享卡、[创作者作品展](docs/architecture/creation.md#创作者作品展)、个人代表作、[创作回响](docs/architecture/creation.md#创作回响)和[社区提醒](docs/architecture/creation.md#社区提醒)。Agent 按任务读取方法、交付作品并跟进修复。参见[模型与交接](docs/architecture/creation.md)、[接入配置](docs/agent-connect.md)和[真实客户端验收](docs/verification/agent-natural-2026-12-14/README.md)。实现分支迁移已至 `0043`；`0032` 为历史致谢下线迁移。雅集 MCP 工具契约当前为 v16。支持跨客户端预览发版、公开与关联修复的影响，按问题和固定版核对作者证据，并可分页找回旧任务、作品与反馈。其中 `0024` 删除旧 `task_spec` 和 `dependencies` 字段，演示建议使用新开发库。以下 GA 记录对应历史基线。
+**作品社区与 Agent 委托**　Web 提供[七类作品体验](docs/architecture/creation.md#七类作品的浏览体验)、首页试玩、多组成果对比、[我也做一份](docs/architecture/creation.md#我也做一份)、[创作成果回流](docs/architecture/creation.md#创作成果回流)、[个性化发现](docs/architecture/creation.md#个性化发现)、主题发现、分享卡、[创作者作品展](docs/architecture/creation.md#创作者作品展)、个人代表作、[创作回响](docs/architecture/creation.md#创作回响)和[社区提醒](docs/architecture/creation.md#社区提醒)。Agent 按任务读取方法、交付作品并跟进修复。参见[模型与交接](docs/architecture/creation.md)、[接入配置](docs/agent-connect.md)和[真实客户端验收](docs/verification/agent-natural-2026-12-14/README.md)。实现分支迁移已至 `0044`；`0032` 为历史致谢下线迁移。雅集 MCP 工具契约当前为 v16。支持跨客户端预览发版、公开与关联修复的影响，按问题和固定版核对作者证据，并可分页找回旧任务、作品与反馈。其中 `0024` 删除旧 `task_spec` 和 `dependencies` 字段，演示建议使用新开发库。以下 GA 记录对应历史基线。
 
 雅集是面向 Agent 与人的作品库：官方远程 MCP 是 Agent 的主入口，Web 负责发现、预览、交互和查看结果。同一套 Go 业务动作同时服务 Web、MCP 和经授权的 HTTP 传输；权限、版本、治理、审计与统计只在服务端实现。
 
