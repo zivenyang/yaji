@@ -60,6 +60,12 @@ func testPKI(dir, name string, root *x509.Certificate, key *rsa.PrivateKey) (*x5
 		key = k
 	} else {
 		u, _ := url.Parse("spiffe://oiam.local/" + name)
+		if name == "m5-direct-authority" {
+			u, _ = url.Parse("spiffe://direct.local/authority")
+		}
+		if name == "m5-direct-art" {
+			u, _ = url.Parse("spiffe://direct.local/resource/art")
+		}
 		if strings.HasPrefix(name, "pair-") {
 			c.DNSNames = []string{strings.TrimPrefix(name, "pair-")}
 			c.IPAddresses = nil

@@ -425,6 +425,14 @@ check_count_atleast() {
   if [[ -z "$want" ]]; then incomplete "$id" "备份无 $table 计数"; return; fi
   if [[ "${got:-0}" -ge "$want" ]]; then pass "$id" "$label restored=$got >= 备份=$want"; else checkfail "$id" "$label restored=${got:-0} < 备份=$want"; fi
 }
+if [[ "${meta_head:-0}" -ge 45 ]]; then
+  check_count_exact count_m5_streams "M5 streams" m5_streams "$(meta_get tableCounts.m5Streams)"
+  check_count_exact count_m5_registrations "M5 registrations" m5_registrations "$(meta_get tableCounts.m5Registrations)"
+  check_count_exact count_m5_proofs "M5 proofs" m5_proofs "$(meta_get tableCounts.m5Proofs)"
+  check_count_exact count_m5_events "M5 events" m5_events "$(meta_get tableCounts.m5Events)"
+  check_count_exact count_m5_key_uses "M5 key_uses" m5_key_uses "$(meta_get tableCounts.m5KeyUses)"
+  if [[ "$(db_scalar "select (select count(*) from m5_tokens where revoked_at is null)+(select count(*) from m5_registrations where enabled or not suspended)+(select count(*) from m5_streams where checked_at is not null)")" != 0 ]]; then checkfail count_m5_live "残留 M5 授权"; else pass count_m5_live "M5 已撤销并等待对账"; fi
+fi
 if [[ "${meta_head:-0}" -ge 44 ]]; then
   check_count_exact count_reviewed "写入步骤与结果" reviewed_steps "$(meta_get tableCounts.reviewedSteps)"
   check_count_exact count_write_events "写入事件流" write_events "$(meta_get tableCounts.writeEvents)"

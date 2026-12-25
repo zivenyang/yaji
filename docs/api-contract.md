@@ -1,5 +1,7 @@
 # 雅集 API 契约（P4 GA 冻结基线，current-only）
 
+**M5 本人查询**　见[接入、拒绝条件和撤销矩阵](m5-identity.md)及[冻结向量](../backend/internal/api/testdata/oiam-m5.json)。新增可选 `YAJI_M5_FILE`。登记的 `m5-read-1` 客户端使用精确七项表单 POST /oauth/token、双 RS256 证明和每次在线回查。短票最长 60 秒，不刷新。POST /mcp 使用协议 2025-06-18，仅开放无参 `yaji_whoami` 和 `yaji_list_my_works`，投影 user.id 和前 50 项 id、title。内网 mTLS 的 POST /internal/m5/capabilities 和 /internal/m5/events 分别接收能力探测和撤销，出站仅向登记权威 POST /internal/m5/jwks、/internal/m5/access-status、/internal/m5/reconcile。M5 请求上限 16 KiB，MCP 响应上限 1 MiB，其他响应上限 16 KiB。M4 同键按写登记隔离。
+
 **M4 新增受控分支**　[报文、操作表、时限和错误恢复](m4-identity.md)。`YAJI_WRITERS_FILE` 为空时关闭。`POST /oauth/token` 的写分支只接受 16 KiB 内七项 JWT 兑换表单。`POST /mcp` 写票仅使用协议 2025-06-18 和获准的单一步骤，tools/call 上限 1 MiB，其余 16 KiB。成功只投影 member_id、state 和 receipt。审批等待返回 waiting 与 approval_id。独立 OAuth 的通用工具契约 v16 保持原样。
 
 内部独立 mTLS 监听在 `/internal/v3/` 和 `/internal/direct/write/v1/` 下仅接收 POST delegation-capabilities、review-facts、review-receipt。双边另收 identity-events。雅集调用 review-status、access-status，双边另调 reconcile。公开入口不转发。逐字段样例见[集中](../backend/internal/platform/testdata/m4/m4.json)和[双边](../backend/internal/platform/testdata/m4/m4-direct.json)。

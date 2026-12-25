@@ -20,6 +20,7 @@ import (
 
 // Config 是进程级配置。字符串字段中可能包含秘密，禁止整体打印。
 type Config struct {
+	M5             []*platform.M5Stream
 	Writers        map[string]*platform.Writer
 	Addr           string
 	PreviewAddr    string
@@ -1013,11 +1014,15 @@ func defaultFrameAncestors(publicOrigin string) []string {
 
 func (c *Config) ConfigurePlatform() error {
 	c.Writers = nil
+	c.M5 = nil
 	if err := c.configureSources(); err != nil {
 		return err
 	}
 	var err error
 	c.Writers, err = platform.LoadWriters(os.Getenv("YAJI_WRITERS_FILE"), c.PublicOrigin, c.Platform, c.Providers)
+	if err == nil {
+		c.M5, err = platform.LoadM5(os.Getenv("YAJI_M5_FILE"), c.PublicOrigin, c.Platform, c.Providers, c.Writers)
+	}
 	return err
 }
 func (c *Config) configureSources() error {
@@ -1122,6 +1127,17 @@ func (c *Config) DelegationEnabled() bool {
 	for _, p := range c.Providers {
 		if len(p.Readers) > 0 {
 			return true
+		}
+	}
+	return false
+}
+
+func (c *Config) M5Enabled() bool {
+	for _, st := range c.M5 {
+		for _, r := range st.Clients {
+			if r.Enabled {
+				return true
+			}
 		}
 	}
 	return false

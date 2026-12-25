@@ -38,6 +38,7 @@ func main() {
 		os.Args = append(os.Args[:1], os.Args[2:]...)
 	}
 	fs := flag.NewFlagSet("yaji-admin", flag.ExitOnError)
+	route := fs.String("route", "", "M5 登记摘要")
 	name := fs.String("username", "", "本地用户名，密码从标准输入读取")
 	member := fs.String("member", "", "经核验的本站成员 ID")
 	provider := fs.String("provider", "", "外部来源登记名")
@@ -61,9 +62,9 @@ func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 
 	switch action {
-	case "write-status", "local-bootstrap", "local-create", "local-reset", "bind", "unbind", "transition-identity", "restore-admin-check", "bootstrap", "status", "migrate-status", "migrate-plan", "cleanup", "cleanup-uploads", "verify-storage":
+	case "clients", "m5-status", "m5-suspend", "m5-resume", "m5-bind", "m5-unbind", "write-status", "local-bootstrap", "local-create", "local-reset", "bind", "unbind", "transition-identity", "restore-admin-check", "bootstrap", "status", "migrate-status", "migrate-plan", "cleanup", "cleanup-uploads", "verify-storage":
 	default:
-		fmt.Fprintf(os.Stderr, "未知子命令 %q；可用 write-status、local-bootstrap、local-create、local-reset、bind、unbind、transition-identity、restore-admin-check、bootstrap、status、migrate-status、migrate-plan、cleanup、cleanup-uploads、verify-storage\n", action)
+		fmt.Fprintf(os.Stderr, "未知子命令 %q；可用 clients、m5-status、m5-suspend、m5-resume、m5-bind、m5-unbind、write-status、local-bootstrap、local-create、local-reset、bind、unbind、transition-identity、restore-admin-check、bootstrap、status、migrate-status、migrate-plan、cleanup、cleanup-uploads、verify-storage\n", action)
 		os.Exit(2)
 	}
 
@@ -93,6 +94,54 @@ func main() {
 	defer store.Close()
 
 	switch action {
+	case "clients", "m5-status":
+		query := `select json_build_object('stream',r.stream,'route',r.route,'client_id',r.client_id,'display_name',label,'issuer',issuer,'mode',mode,
+ 'instance_id',instance_id,'resource',resource,'profile',profile,'scope',scope,'write',false,'enabled',enabled,'suspended',suspended,
+ 'epoch',epoch,'kids',key_ids,'issuer_kids',issuer_kids,
+ 'ready',enabled and not suspended and valid_after<=clock_timestamp() and not blocked and received=head and coalesce(checked_at>clock_timestamp()-interval '125 seconds',false),'received',received,'head',head,'blocked',blocked,'attempted_at',attempted_at,'checked_at',checked_at,
+ 'next_missing',case when head>received then received+1 end,'recent_check',coalesce(checked_at>clock_timestamp()-interval '125 seconds',false),
+ 'active_tokens',(select count(*) from m5_tokens t where t.route=r.route and revoked_at is null and expires_at>clock_timestamp()))
+ from m5_registrations r join m5_streams using(stream) order by mode,issuer,client_id`
+		if action == "clients" {
+			query = `select json_build_object('kind',kind,'client_id',client_id,'profile',profile,'enabled',enabled,'resource',resource,'route',route)
+ from (
+  select 'oauth' as kind,id as client_id,'authorization_code' as profile,true as enabled,'' as resource,'' as route from oauth_clients
+  union all select 'read', client_id,profile,enabled,resource,'' from trusted_clients
+  union all select 'reviewed_write',client_id,profile,enabled,resource,route from write_registrations
+  union all select 'm5_read',client_id,profile,enabled and not suspended,resource,route from m5_registrations join m5_streams using(stream)
+ ) clients order by kind,client_id,route`
+		}
+		rows, e := store.Query(ctx, query)
+		if e != nil {
+			logger.Error("读取 M5 登记失败，请核对迁移头")
+			os.Exit(1)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var raw []byte
+			if rows.Scan(&raw) != nil {
+				os.Exit(1)
+			}
+			fmt.Println(string(raw))
+		}
+		if rows.Err() != nil {
+			os.Exit(1)
+		}
+		return
+	case "m5-suspend", "m5-resume":
+		if auth.New(store, cfg).SuspendM5(ctx, *route, action == "m5-suspend") != nil {
+			logger.Error("M5 状态变更失败，请核对登记摘要和当前状态")
+			os.Exit(1)
+		}
+		fmt.Println("M5 登记状态已变更并审计")
+		return
+	case "m5-bind", "m5-unbind":
+		if cfg.ConfigurePlatform() != nil || auth.New(store, cfg).MapM5(ctx, *member, *issuer, *subject, action == "m5-bind") != nil {
+			logger.Error("请核对双边来源、主体和成员")
+			os.Exit(1)
+		}
+		fmt.Println("双边绑定已变更并审计")
+		return
 	case "write-status":
 		rows, e := store.Query(ctx, `select profile,client_id,enabled,epoch,received,head,blocked,coalesce(checked_at>clock_timestamp()-interval '125 seconds',false), (select count(*) from reviewed_steps s where s.route=r.route and state='pending') from write_registrations r order by profile,client_id`)
 		if e != nil {

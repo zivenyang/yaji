@@ -13,11 +13,16 @@ func (s *Service) Reserved(ctx context.Context, id string) bool {
 	if id == "" {
 		return false
 	}
+	for _, stream := range s.Cfg.M5 {
+		if stream.Clients[id] != nil {
+			return true
+		}
+	}
 	if id == platform.GatewayID || s.Cfg.Trusted(id) != nil {
 		return true
 	}
 	var reserved bool
-	return s.Store.QueryRow(ctx, `select exists(select from trusted_clients where client_id=$1 union all select from write_registrations where client_id=$1)`, id).Scan(&reserved) != nil || reserved
+	return s.Store.QueryRow(ctx, `select exists(select from trusted_clients where client_id=$1 union all select from write_registrations where client_id=$1 union all select from m5_registrations where client_id=$1)`, id).Scan(&reserved) != nil || reserved
 }
 
 func (s *Service) checkIdentity(ctx context.Context, q db.Queryer, source string, b platform.Binding, session bool) (int64, error) {

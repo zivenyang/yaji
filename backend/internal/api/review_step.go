@@ -41,15 +41,15 @@ type reviewedStep struct {
 	Updated     time.Time `db:"updated_at"`
 }
 
-func (s *Server) step(ctx context.Context, key string) (*reviewedStep, error) {
-	return db.One[reviewedStep](ctx, s.Store, `select route,user_id,identity_id,subject_hash,first_hash,binding_hash,args_hash,state,constraints,receipt,work_hash,updated_at from reviewed_steps where business_key=$1`, key)
+func (s *Server) step(ctx context.Context, route, key string) (*reviewedStep, error) {
+	return db.One[reviewedStep](ctx, s.Store, `select route,user_id,identity_id,subject_hash,first_hash,binding_hash,args_hash,state,constraints,receipt,work_hash,updated_at from reviewed_steps where route=$1 and business_key=$2`, route, key)
 }
 func (s *Server) reviewParent(ctx context.Context, g *auth.WriteGrant, executing bool) (*model.Work, error) {
 	c := g.Constraints
 	t := obj(c, "target")
 	first := platform.First(c)
 	decision := str(c, "decision_id")
-	row, e := s.step(ctx, platform.BusinessKey(decision, str(first, "operation")))
+	row, e := s.step(ctx, g.Writer.Route, platform.BusinessKey(decision, str(first, "operation")))
 	if e != nil {
 		return nil, e
 	}
@@ -93,8 +93,17 @@ func (s *Server) reviewResult(ctx context.Context, g *auth.WriteGrant, key, oper
 		return nil, platform.Denied
 	}
 	out := doc{"member_id": g.Actor.ID(), "state": "unknown"}
-	row, e := s.step(ctx, key)
+	row, e := s.step(ctx, g.Writer.Route, key)
 	if errors.Is(e, db.ErrNotFound) && operationID == "" {
+		// Preserve the M4 denial for a key owned solely by another route.
+		// Never fetch that route's subject, decision or receipt.
+		var other bool
+		if err := s.Store.QueryRow(ctx, `select exists(select from reviewed_steps where business_key=$1 and route<>$2)`, key, g.Writer.Route).Scan(&other); err != nil {
+			return nil, err
+		}
+		if other {
+			return nil, platform.Denied
+		}
 		return out, nil
 	}
 	if e != nil {

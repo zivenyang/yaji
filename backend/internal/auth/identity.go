@@ -40,7 +40,9 @@ func (s *Service) external(ctx context.Context, p *platform.Provider, b platform
 }
 
 func (s *Service) MapIdentity(ctx context.Context, member, name, sub string, bind bool) error {
-	p := s.Cfg.Providers[name]
+	return s.mapIdentity(ctx, member, name, sub, bind, s.Cfg.Providers[name])
+}
+func (s *Service) mapIdentity(ctx context.Context, member, name, sub string, bind bool, p *platform.Provider) error {
 	if p == nil || !platform.Opaque(sub) || bind && !p.Allows(sub) {
 		return platform.Denied
 	}
@@ -114,6 +116,9 @@ func (s *Service) TransitionIdentity(ctx context.Context, member, name, issuer, 
 func (s *Service) SyncSources(ctx context.Context) error {
 	return s.Store.InTransaction(ctx, func(ctx context.Context) error {
 		if _, err := s.Store.Exec(ctx, `select pg_advisory_xact_lock(hashtextextended('yaji-registration',0))`); err != nil {
+			return err
+		}
+		if err := s.syncM5(ctx); err != nil {
 			return err
 		}
 		sources := map[string]string{}

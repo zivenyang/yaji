@@ -126,6 +126,18 @@ if [[ "$MIG_SCHEMA" == "t" ]]; then
   MIG_NAME="$(psql_q "select name from schema_migrations order by version desc limit 1" 2>/dev/null || true)"
   MIG_APPLIED="$(psql_q "select count(*) from schema_migrations" 2>/dev/null || echo 0)"
 fi
+if [[ "$MIG_HEAD" -ge 45 ]]; then
+  export META_M5_STREAMS="$(psql_q 'select count(*) from m5_streams')"
+  [[ "$META_M5_STREAMS" =~ ^[0-9]+$ ]] || exit 1
+  export META_M5_REGISTRATIONS="$(psql_q 'select count(*) from m5_registrations')"
+  [[ "$META_M5_REGISTRATIONS" =~ ^[0-9]+$ ]] || exit 1
+  export META_M5_PROOFS="$(psql_q 'select count(*) from m5_proofs')"
+  [[ "$META_M5_PROOFS" =~ ^[0-9]+$ ]] || exit 1
+  export META_M5_EVENTS="$(psql_q 'select count(*) from m5_events')"
+  [[ "$META_M5_EVENTS" =~ ^[0-9]+$ ]] || exit 1
+  export META_M5_KEY_USES="$(psql_q 'select count(*) from m5_key_uses')"
+  [[ "$META_M5_KEY_USES" =~ ^[0-9]+$ ]] || exit 1
+fi
 if [[ "$MIG_HEAD" -ge 44 ]]; then
   export META_REVIEWED="$(psql_q 'select count(*) from reviewed_steps')"
   export META_WRITE_EVENTS="$(psql_q 'select count(*) from write_events')"
@@ -234,6 +246,11 @@ meta = {
     },
     "tableCounts": {
         "reviewedSteps": num("META_REVIEWED"),
+        "m5Streams": num("META_M5_STREAMS"),
+        "m5Registrations": num("META_M5_REGISTRATIONS"),
+        "m5Proofs": num("META_M5_PROOFS"),
+        "m5Events": num("META_M5_EVENTS"),
+        "m5KeyUses": num("META_M5_KEY_USES"),
         "writeEvents": num("META_WRITE_EVENTS"),
         "writeFloors": num("META_WRITE_FLOORS"),
         "works": num("META_C_WORKS"),

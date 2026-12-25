@@ -103,7 +103,7 @@ func (s *Server) runReview(ctx context.Context, g *auth.WriteGrant, args doc) (d
 	if key != args["idempotency_key"] {
 		return nil, platform.Denied
 	}
-	row, e := s.step(ctx, key)
+	row, e := s.step(ctx, g.Writer.Route, key)
 	if e == nil {
 		if row.Route != g.Writer.Route || row.Identity != g.Identity || row.Binding != g.BindingHash() || row.Args != argHash || platform.Hash(json.RawMessage(row.Constraints)) != platform.Hash(g.Constraints) {
 			return nil, errReviewConflict
@@ -133,7 +133,7 @@ func (s *Server) runReview(ctx context.Context, g *auth.WriteGrant, args doc) (d
 		return nil, e
 	}
 	tag, e := s.Store.Exec(ctx, `insert into reviewed_steps(business_key,route,user_id,identity_id,subject_hash,first_hash,binding_hash,constraints,args_hash,state)
- values($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending') on conflict(business_key) do update set state='pending',updated_at=clock_timestamp()
+ values($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending') on conflict(route,business_key) do update set state='pending',updated_at=clock_timestamp()
  where reviewed_steps.state='failed' and reviewed_steps.binding_hash=$7 and reviewed_steps.args_hash=$9 and reviewed_steps.constraints=$8 and reviewed_steps.identity_id=$4 and reviewed_steps.route=$2`, key, g.Writer.Route, g.Actor.ID(), g.Identity, platform.Hash(g.Claims["sub"]), platform.Hash(platform.First(g.Constraints)), g.BindingHash(), g.Constraints, argHash)
 	if e != nil {
 		return nil, e
@@ -150,7 +150,7 @@ func (s *Server) runReview(ctx context.Context, g *auth.WriteGrant, args doc) (d
 		// a committed receipt, even if the commit acknowledgement was lost.
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 		defer cancel()
-		_, _ = s.Store.Exec(cleanup, `update reviewed_steps set state='failed',updated_at=clock_timestamp() where business_key=$1 and state='pending'`, key)
+		_, _ = s.Store.Exec(cleanup, `update reviewed_steps set state='failed',updated_at=clock_timestamp() where business_key=$1 and route=$2 and state='pending'`, key, g.Writer.Route)
 	}()
 	if g.Op() == "draft.version" {
 		keys, e := s.stageDraft(ctx, g, args)
@@ -170,7 +170,7 @@ func (s *Server) runReview(ctx context.Context, g *auth.WriteGrant, args doc) (d
 			return e
 		}
 		var pending bool
-		if e := s.Store.QueryRow(ctx, `select state='pending' from reviewed_steps where business_key=$1 for update`, key).Scan(&pending); e != nil || !pending {
+		if e := s.Store.QueryRow(ctx, `select state='pending' from reviewed_steps where business_key=$1 and route=$2 for update`, key, g.Writer.Route).Scan(&pending); e != nil || !pending {
 			return errReviewUnknown
 		}
 		basis, err := s.checkedBasis(ctx, g, args)
@@ -197,7 +197,7 @@ func (s *Server) runReview(ctx context.Context, g *auth.WriteGrant, args doc) (d
  values($1,$2,$3,$4,200,'application/json',$5,$6,now())`, "user:"+g.Actor.ID(), "reviewed:"+g.Writer.Route+":"+g.Op(), key, argHash, string(mustJSON(out)), receipt["operationId"]); err != nil {
 			return err
 		}
-		if _, err = s.Store.Exec(ctx, `update reviewed_steps set state='committed',operation_id=$2,receipt=$3,work_hash=$4,approval_id=$5,impact_hash=$6,updated_at=clock_timestamp() where business_key=$1`, key, receipt["operationId"], receipt, workHash, receipt["approval_id"], impact); err != nil {
+		if _, err = s.Store.Exec(ctx, `update reviewed_steps set state='committed',operation_id=$2,receipt=$3,work_hash=$4,approval_id=$5,impact_hash=$6,updated_at=clock_timestamp() where business_key=$1 and route=$7`, key, receipt["operationId"], receipt, workHash, receipt["approval_id"], impact, g.Writer.Route); err != nil {
 			return err
 		}
 		return s.Auth.WriteMember(ctx, g, true, false)

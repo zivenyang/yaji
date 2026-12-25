@@ -83,7 +83,7 @@ func TestReadOnlySnapshotKeepsOneViewAcrossConcurrentCommit(t *testing.T) {
 	}
 }
 
-const expectedHead = 44
+const expectedHead = 45
 
 func checkUpgradePlan(t *testing.T, plan *db.MigrationPlan, from int64) {
 	t.Helper()
@@ -825,5 +825,40 @@ func TestMigrateFrom0043ReviewedWrite(t *testing.T) {
 	}
 	if _, e = store.Exec(ctx, `update delegation_tokens set scope='yaji:publish'`); e == nil {
 		t.Fatal("read promoted")
+	}
+}
+
+func TestMigrateFrom0044MultiDelegation(t *testing.T) {
+	ctx := t.Context()
+	store := newMigrateTestStore(t, "db_migrate_0044_multi")
+	applyMigrationsUpTo(t, ctx, store, 44)
+	if _, e := store.Exec(ctx, `insert into write_registrations(route,profile,issuer,client_id,resource,received,head,blocked)
+ select r,'yaji-direct-reviewed-write-v1','https://issuer.test',r,'https://works.test/mcp',3,5,true from unnest(array['a','b'])r;
+ insert into write_floors values('a','user','family.changed','draft',7);
+ insert into reviewed_steps(business_key,route,user_id,identity_id,subject_hash,first_hash,binding_hash,constraints,args_hash,state,operation_id,receipt)
+ values('same','a','member','binding','subject','first','binding','{}','args','committed','op1','{"operationId":"op1"}')`); e != nil {
+		t.Fatal(e)
+	}
+	plan, err := db.PlanMigrations(ctx, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkUpgradePlan(t, plan, 44)
+	for range 2 {
+		if e := db.Migrate(ctx, store); e != nil {
+			t.Fatal(e)
+		}
+	}
+	if _, e := store.Exec(ctx, `insert into reviewed_steps(business_key,route,user_id,identity_id,subject_hash,first_hash,binding_hash,constraints,args_hash,state)
+ values('same','b','member','binding','subject','first','binding','{}','args','pending')`); e != nil {
+		t.Fatal(e)
+	}
+	if _, e := store.Exec(ctx, `delete from reviewed_steps where route='a'`); e == nil {
+		t.Fatal("immutable receipt deleted")
+	}
+	if !scalarBool(t, ctx, store, `select (select count(*) from reviewed_steps where business_key='same')=2
+ and exists(select from reviewed_steps s join write_registrations r using(route) join write_floors f using(route)
+ where s.receipt->>'operationId'='op1' and r.blocked and r.received=3 and r.head=5 and f.value=7) and not exists(select from m5_registrations)`) {
+		t.Fatal("history lost")
 	}
 }

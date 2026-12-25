@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -153,6 +154,29 @@ func run(cfg *config.Config, logger *slog.Logger) error {
 			serveInternal(writer.Listen, application.API.ReviewInternal(writer), writer.ServerTLS)
 			go svc.ReconcileWrites(ctx, writer)
 		}
+	}
+	for _, st := range cfg.M5 {
+		// A private listener failure must not take down unrelated sources.
+		// SyncSources has already cleared this stream's readiness.
+		ln, err := net.Listen("tcp", st.Listen)
+		if err != nil {
+			st.Offline.Store(true)
+			logger.Error("M5 监听不可用，已隔离该来源", "stream", st.ID)
+			continue
+		}
+		srv := &http.Server{Handler: svc.M5Internal(st), TLSConfig: st.ServerTLS, ReadTimeout: 3 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
+		servers = append(servers, srv)
+		streamCtx, cancel := context.WithCancel(ctx)
+		go svc.ReconcileM5(streamCtx, st)
+		go func() {
+			defer cancel()
+			if err := srv.ServeTLS(ln, "", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				st.Offline.Store(true)
+				cancel()
+				_, _ = store.Exec(ctx, `update m5_streams set checked_at=null where stream=$1`, st.ID)
+				logger.Error("M5 监听中断，已隔离该来源", "stream", st.ID)
+			}
+		}()
 	}
 	go svc.Reconcile(ctx)
 	go func() {

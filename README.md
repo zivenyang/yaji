@@ -1,5 +1,7 @@
 # 雅集 yaji
 
+**[M5 多受信客户端接入与验收](docs/m5-identity.md)**　迁移 0045。集中和双边可独立登记多个客户端，仅授权本人身份和作品列表。新装留空 `YAJI_M5_FILE` 即可独立运行。管理员可用 `yaji-admin clients` 和 `yaji-admin m5-status` 区分授权类型、查看密钥和对账状态。
+
 **[M4 受控写入交接](docs/m4-identity.md)**　0044 支持集中与双边两种写入登记，默认全部关闭。受控步骤限私稿、社区、私有发版和独立确认的整件公开。需要审批时仍由雅集审批人裁决。
 
 **架构规划**　[独立部署、身份绑定与多客户端授权](docs/architecture/identity-and-delegation.md)说明本地账号、企业 OIDC、并蒂莲直连与可选 oiam 的目标设计。当前实现和实测范围见 [M3.5 安装与验收](docs/m3.5-identity.md)。新装可只启用本地账号。

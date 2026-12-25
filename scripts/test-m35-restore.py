@@ -1,4 +1,4 @@
-"""Exercise a preloaded M4 release on two fresh loopback-only Compose projects."""
+"""Exercise a preloaded M5 release on two fresh loopback-only Compose projects."""
 import contextlib
 import http.client
 import http.cookiejar
@@ -155,6 +155,15 @@ def main(package, work):
         print("PASS install, bootstrap, private release",flush=True)
         # Synthetic historical evidence. No issuer, live credential or signing material.
         sql("""
+            insert into m5_streams(stream,mode,issuer,instance_id,resource,endpoints_hash,received,head,checked_at)
+            values('q','direct','https://source.invalid','art','https://works.invalid/mcp','hash',1,1,now());
+            insert into m5_registrations(route,stream,client_id,label,profile,scope,fingerprint,key_ids,enabled)
+            values('r','q','reader','reader','yaji-read-1','yaji:read','hash','{kid}',true);
+            insert into m5_events values('q',1,'event','revoked');
+            insert into m5_proofs(stream,purpose,issuer,jti_hash) values('q','user','https://source.invalid','old');
+            insert into m5_tokens(token_hash,stream,route,epoch,user_id,identity_id,jti_hash,claims,expires_at)
+            select 'fixture','q','r',1,user_id,id,'old','{"version":"m5-read-1","scope":"yaji:read"}',now()+interval '59 seconds'
+            from user_identities limit 1;
             insert into write_registrations(route,profile,issuer,client_id,resource,received,head)
             values('fixture','yaji-direct-reviewed-write-v1','https://source.invalid','fixture-writer',
                    'https://works.invalid/mcp',1,1);
@@ -169,8 +178,8 @@ def main(package, work):
         backup = work / "backup"
         run("bash","backup.sh","--env",envfile,"--out",backup)
         meta = json.loads((backup/"metadata.json").read_text())
-        assert meta["migrationHead"]["version"] == 44
-        assert all(meta["tableCounts"][key] == 1 for key in ("reviewedSteps", "writeEvents", "writeFloors"))
+        assert meta["migrationHead"]["version"] == 45
+        assert all(meta["tableCounts"][key] == 1 for key in ("reviewedSteps", "writeEvents", "writeFloors", "m5Streams", "m5Events", "m5Proofs", "m5Registrations"))
         print("PASS snapshot with synthetic write evidence",flush=True)
         name, envfile, origin = instance()
         args = ["--env",envfile,"--backup",backup,"--project",name]
@@ -180,14 +189,17 @@ def main(package, work):
              join write_events e using(route) join write_floors f using(route)
              where s.receipt->>'operationId'='op_fixture' and s.state='committed'
              and e.seq=1 and f.value=2 and not r.enabled and r.epoch>1 and r.checked_at is null""") == b"1"
+        assert sql("""select count(*) from m5_registrations join m5_streams using(stream) join m5_events using(stream)
+          where received=1 and head=1 and checked_at is null and suspended and not enabled and epoch>1
+          and not exists(select from m5_tokens where revoked_at is null)""") == b"1"
         print("PASS restore, object integrity, write evidence, dormant registration and installation checks",flush=True)
         original("/api/me",want=401)
         changes=work/"changes.json"
         changes.write_text(json.dumps({"cutoverId":name, "backup":{**{k:meta[k] for k in
-            ("postgresDumpSha256","rustfsDataSha256","createdAt")}, "migrationHead":44},
+            ("postgresDumpSha256","rustfsDataSha256","createdAt")}, "migrationHead":45},
             "reconciliation":{"scope":"isolated test","recordsSource":"single test driver",
             "missingRecords":False,"verifiedZeroChanges":True,"evidenceRefs":["driver:restore"]},"changes":[]}))
-        cutover = ["bash","restore-cutover.sh",*args,"--schema","head44","--changes",changes]
+        cutover = ["bash","restore-cutover.sh",*args,"--schema","head45","--changes",changes]
         plan = json.loads(changes.read_text())
         for kind, flags in (("admin_demote", []), ("user_disable", ["--execute"])):
             invalid = {**plan, "changes":[{"kind":kind,"userId":manager["id"],"reason":"test"}],
@@ -197,7 +209,7 @@ def main(package, work):
         changes.write_text(json.dumps(plan))
         run(*cutover)
         run(*cutover, "--execute")
-        print("PASS head44, last admin demotion and disable blocked, replay verified", flush=True)
+        print("PASS head45, last admin demotion and disable blocked, replay verified", flush=True)
         verify = ["bash","verify-restore.sh",*args,"--base-url",origin,"--auth-verify","--private-work-id",work_id,
                   "--owner-id",user["id"],"--session-file",work/"session"]
         fresh, jar = client()

@@ -1,5 +1,7 @@
 # 雅集 · Docker 容器化部署
 
+[M5 多方只读](m5-identity.md)默认关闭。将[登记模板](../deploy/release/m5.example.json)按需裁剪后与各自证书放到包外 `YAJI_IDENTITY_DIR`，设 `YAJI_M5_FILE=/run/yaji-identity/m5.json`。示例集中和双边分别使用容器 8447、8448。设置 `YAJI_M5_CENTRAL_PORT`、`YAJI_M5_DIRECT_PORT` 为对应的固定回环端口，默认 0 表示 Docker 随机分配。新增来源需另配独立监听、CA 和端口映射。内网 Host 必须与 internal 一致，保留端到端 mTLS。公网只发布主站，禁止转发 /internal/。
+
 [M4 接收端](m4-identity.md)默认停写。受控登记通过 `YAJI_IDENTITY_DIR` 只读挂载，`YAJI_WRITERS_FILE` 指向容器路径。集中沿用平台内网端口。双边写使用独立 `YAJI_WRITE_PORT` 到 8446 的回环映射，外部访问需经受控网络保留 TLS、证书身份和 Host。不要在公开反代上转发内部接口。
 
 **状态：** 2026-11-29 第一版容器化验收记录。本文命令均在仓库根目录执行，默认只用于本地开发或受控内网试点；生产部署另有硬性替换项，见第 7 节。

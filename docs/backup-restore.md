@@ -1,6 +1,8 @@
 # 雅集 · 备份与恢复
 
-**当前 M4 快照使用 head44。** 恢复前清空 `YAJI_WRITERS_FILE` 并关闭两类读委托。备份包含受控步骤、不可变回执、登录墓碑和流序号。恢复在 app 启动前撤销写令牌和登记，核对 reviewed_steps、write_events、write_floors 数量。切换时使用 `restore-cutover.sh --schema head44`。核对快照后在途操作、治理和来源补投，重新登录后才开放新授权。0043 快照先配合旧版在隔离项目恢复。详见 [M4 交接](m4-identity.md)。
+**当前快照使用 head45。** 关掉旧读委托并清空 `YAJI_WRITERS_FILE` 和 `YAJI_M5_FILE`。单独保护包外登记和证书。还原在启动前撤销 M5 票、暂停并关闭全部登记、升代并清空对账时间。核对流、登记、事件、证明消费和公钥用途计数，保留连续水位、阻断、绑定历史及 M4 回执。使用 `restore-cutover.sh --schema head45`，核实快照后变更、重新登录、权威补投与对账后，只对再次确认的登记逐条 `m5-resume`。详见 [M5 交接](m5-identity.md)。
+
+**历史 M4 快照使用 head44。** 恢复前清空 `YAJI_WRITERS_FILE` 并关闭两类读委托。备份包含受控步骤、不可变回执、登录墓碑和流序号。恢复在 app 启动前撤销写令牌和登记，核对 reviewed_steps、write_events、write_floors 数量。切换时使用 `restore-cutover.sh --schema head44`。核对快照后在途操作、治理和来源补投，重新登录后才开放新授权。0043 快照先配合旧版在隔离项目恢复。详见 [M4 交接](m4-identity.md)。
 
 > **M3.5** 请按[0043 恢复步骤](m3.5-identity.md#升级恢复与回退)使用 `head43`。历史 0042 快照使用配套旧版和 `head42` 在隔离环境恢复、对账并升级，再复核管理员可登录。恢复前关闭 `YAJI_DIRECT_ENABLED` 和 `YAJI_DELEGATION_ENABLED`，核实快照后凭据与身份变更。
 

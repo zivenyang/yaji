@@ -203,7 +203,7 @@ func (s *Service) Reconcile(ctx context.Context) {
 }
 func (s *Service) sweep(ctx context.Context) {
 	for _, q := range []string{"delete from oidc_transactions where expires_at<=now()", "delete from oauth_decisions where expires_at<=now()",
-		"delete from write_tokens where expires_at<=now()", "delete from delegation_tokens where expires_at<=now()", "delete from delegation_proofs where expires_at<=now()"} {
+		"delete from m5_tokens where expires_at<=now()", "delete from write_tokens where expires_at<=now()", "delete from delegation_tokens where expires_at<=now()", "delete from delegation_proofs where expires_at<=now()"} {
 		if _, e := s.Store.Exec(ctx, q); e != nil {
 			slog.Warn("登录事务清理失败")
 		}

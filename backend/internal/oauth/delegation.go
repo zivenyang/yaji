@@ -91,3 +91,51 @@ func (s *Server) tokenDelegation(w http.ResponseWriter, r *http.Request) {
 		writeOAuthError(w, 503, "temporarily_unavailable", "暂时无法核实委托")
 	}
 }
+
+func (s *Server) m5Client(id string) bool {
+	for _, st := range s.Cfg.M5 {
+		if st.Clients[id] != nil {
+			return true
+		}
+	}
+	return false
+}
+func (s *Server) tokenM5(w http.ResponseWriter, r *http.Request, size int, start time.Time) {
+	fail := func(status int, code string) { platform.M5JSON(w, status, platform.Doc{"error": code}) }
+	f := r.PostForm
+	if r.Method != "POST" || r.URL.RequestURI() != "/oauth/token" || size > 16384 || !platform.M5Headers(r.Header, "application/x-www-form-urlencoded") || r.Header.Values("Authorization") != nil || len(f) != 7 {
+		fail(400, "invalid_request")
+		return
+	}
+	for _, k := range []string{"grant_type", "client_id", "resource", "scope", "assertion", "client_assertion_type", "client_assertion"} {
+		if len(f[k]) != 1 || f.Get(k) == "" {
+			fail(400, "invalid_request")
+			return
+		}
+	}
+	if f.Get("grant_type") != jwtGrant || f.Get("client_assertion_type") != jwtClient {
+		fail(400, "invalid_request")
+		return
+	}
+	if "https://"+r.Host != s.Cfg.PublicOrigin || f.Get("resource") != s.Auth.MCPResource() {
+		fail(400, "invalid_target")
+		return
+	}
+	if f.Get("scope") != auth.ScopeRead {
+		fail(400, "invalid_scope")
+		return
+	}
+	ctx, cancel := context.WithDeadline(r.Context(), start.Add(5*time.Second))
+	defer cancel()
+	token, e := s.Auth.ExchangeM5(ctx, f.Get("client_id"), f.Get("client_assertion"), f.Get("assertion"))
+	switch {
+	case e == nil:
+		platform.M5JSON(w, 200, token)
+	case errors.Is(e, platform.InvalidClient):
+		fail(400, "invalid_client")
+	case errors.Is(e, platform.Denied):
+		fail(400, "invalid_grant")
+	default:
+		fail(503, "temporarily_unavailable")
+	}
+}

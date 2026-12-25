@@ -114,7 +114,7 @@ func (s *Server) withRateLimit(next http.Handler) http.Handler {
 func (s *Server) handleAuthServerMetadata(w http.ResponseWriter, r *http.Request) {
 	origin := strings.TrimRight(s.Cfg.PublicOrigin, "/")
 	grants, methods := []string{"authorization_code", "refresh_token"}, []string{"none"}
-	if s.Cfg.DelegationEnabled() || len(s.Cfg.Writers) > 0 {
+	if s.Cfg.DelegationEnabled() || len(s.Cfg.Writers) > 0 || s.Cfg.M5Enabled() {
 		grants = append(grants, jwtGrant)
 		methods = append(methods, "private_key_jwt")
 	}
@@ -685,6 +685,10 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	if err := r.ParseForm(); err != nil {
 		writeOAuthError(w, http.StatusBadRequest, "invalid_request", "表单解析失败")
+		return
+	}
+	if s.m5Client(r.PostForm.Get("client_id")) {
+		s.tokenM5(w, r, len(body), start)
 		return
 	}
 	if contains(r.Form["grant_type"], jwtGrant) || contains(r.Form["client_id"], platform.GatewayID) || r.Form.Has("client_assertion") || r.Form.Has("client_assertion_type") || r.Form.Has("assertion") {

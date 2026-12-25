@@ -58,6 +58,7 @@ YAJI_DELEGATION_ENABLED=false
             for url in (local.replace("@postgres", "@other.invalid"), local.replace("5432", "5433"),
                         local+"_other", local+"?host=other.invalid", local+"?dbname=other", local+"?service=other"):
                 check("wrong database", "YAJI_DATABASE_URL", YAJI_DATABASE_URL=url)
+            check("M5 enabled", "YAJI_M5_FILE", YAJI_M5_FILE="/run/yaji-identity/m5.json")
             check("writers enabled", "YAJI_WRITERS_FILE", YAJI_WRITERS_FILE="/run/yaji-identity/writers.json")
             check("direct enabled", "YAJI_DIRECT_ENABLED", YAJI_DIRECT_ENABLED="true")
             check("missing login", "登录来源", YAJI_LOCAL_LOGIN="false")

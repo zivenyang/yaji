@@ -1,6 +1,6 @@
-# 雅集 M4 离线安装
+# 雅集 M5 离线安装
 
-本包使用迁移 `0044_reviewed_write.sql`。新装模板显式启用本地登录，默认关闭注册、oiam、集中委托和直连委托。先替换数据库、对象存储和会话秘密，配置主站与预览 HTTPS、独立项目和端口。仅本地部署无需外部身份目录或证书。安装后从受保护的标准输入初始化管理员。`--create` 只建普通账号，`--reset` 只重置已有本地凭据，撤销相关会话与 OAuth。
+本包使用迁移 `0045_multi_delegation.sql`。新装模板显式启用本地登录，默认关闭注册、oiam、集中委托和直连委托。先替换数据库、对象存储和会话秘密，配置主站与预览 HTTPS、独立项目和端口。仅本地部署无需外部身份目录或证书。安装后从受保护的标准输入初始化管理员。`--create` 只建普通账号，`--reset` 只重置已有本地凭据，撤销相关会话与 OAuth。
 
 ~~~sh
 bash admin-init.sh --env yaji.env --local curator < /受控目录/首次密码
@@ -12,11 +12,21 @@ bash admin-init.sh --env yaji.env --local author --reset < /受控目录/更新�
 
 同一 issuer 和 subject 在普通 OIDC 与直连之间迁移时，先停签、停服、备份，核实成员及目标登记。在加载目标配置的管理容器内逐条运行 `/app/yaji-admin transition-identity -member "$MEMBER" -provider "$PROVIDER" -issuer "$ISSUER" -subject "$VERIFIED_SUB" -from oidc -to direct`。反向迁移对调模式。保留原成员及停用状态，撤销旧绑定授权，旧授权不会随回退恢复。仅开关委托时无需迁移。
 
-双边直连使用独立 CA、唯一 DNS SAN 和双 EKU，内部监听 8445 需映射到选定回环端口并经受控网络直连，禁止公开代理。核实双方登记后才设置 `YAJI_DIRECT_ENABLED=true`。只开放本人身份和作品查询。停止时设为 false 并重启，恢复和改密钥后留出 62 秒断言失效窗口。恢复 0044 使用 `head44`，保持两个委托开关关闭，核查管理员登录、来源、撤销水位和快照后变更。0041 至 0043 备份先用匹配版本恢复并完成对账，再升级。
+双边直连使用独立 CA、唯一 DNS SAN 和双 EKU，内部监听 8445 需映射到选定回环端口并经受控网络直连，禁止公开代理。核实双方登记后才设置 `YAJI_DIRECT_ENABLED=true`。只开放本人身份和作品查询。停止时设为 false 并重启，恢复和改密钥后留出 62 秒断言失效窗口。恢复 0045 使用 `head45`，保持两个委托开关关闭，核查管理员登录、来源、撤销水位和快照后变更。0041 至 0044 备份先用匹配版本恢复并完成对账，再升级。
+
+## 可选 M5 多客户端只读
+
+`YAJI_M5_FILE` 默认空。按需取 `m5.example.json` 的一个或多个 streams，保存为包外 `YAJI_IDENTITY_DIR/m5.json`，替换所有域名、端口、证书和主体。每一项对应独立签发者，实例 ID 和本站公开 /mcp 地址保持一致。按双方核实的清单逐个开启 enabled。只读授权固定为 yaji-read-1 和 yaji:read。prebound 要求已核实绑定，allowlisted-member 可按白名单首次建立普通成员。禁止用邮箱或昵称合并。独立 OAuth 和 M4 登记分别管理。
+
+集中权威和资源证书 URI 分别为 spiffe://oiam.local/oiam 和 spiffe://oiam.local/m5/resource/art。双边使用独立 CA、spiffe://direct.local/authority 和 spiffe://direct.local/resource/art。art 换成实际实例 ID。每张证书要求双 EKU、唯一 URI SAN 和目标 DNS/IP SAN。双边每个来源独占 CA 和监听。每个调用方提供独立的 RSA 验签 JWKS。设置容器路径 `YAJI_M5_FILE=/run/yaji-identity/m5.json`。通过 YAJI_M5_CENTRAL_PORT、YAJI_M5_DIRECT_PORT 将 8447、8448 映射到合适的回环端口，填入权威端实际访问的 internal 地址。其他端口使用 Compose 叠加文件。重建 app 后检查对账、成员及作品。
+
+在 app 中运行 `/app/yaji-admin m5-status`，按输出的 route 执行 `m5-suspend -route "$ROUTE"` 或 `m5-resume -route "$ROUTE"`。核实本人后可用 `m5-bind -member "$MEMBER" -issuer "$ISSUER" -subject "$SUB"` 绑定双边来源，解绑改为 m5-unbind。客户端轮换先放双公钥，切签后旧公钥保留至少十分钟并覆盖旧票。
+
+恢复前清空 YAJI_M5_FILE、YAJI_WRITERS_FILE 并关闭旧委托。恢复后逐笔核对快照之后的授权、禁用、回执和事件。保留水位、证明消费记录和停用状态，重建登记并对账后仅对已再次核准的关系逐条 resume，等签发时间越过两秒时钟保护再发新票。禁止无条件批量解封。
 
 ## 可选 M4 写入
 
-默认清空 YAJI_WRITERS_FILE。先部署 0044 并验证独立 Web、OAuth 和原只读。按需从 writers.example.json 选一项或两项，放在包外登记目录，容器引用 /run/yaji-identity/writers.json。集中模式沿用已启用的集中读登记。内部网关证书唯一 URI 为 spiffe://oiam.local/ai-cloud-yaji，仅限 review-facts。双边写入沿用 direct.example.json 同一来源，另配写客户端、独立双 JWKS、专用 CA 和三个唯一 DNS 名，监听 8446 经 YAJI_WRITE_PORT 仅转到回环。与集中并存时双边读需另选无冲突端口。接收端只开启双方核对过的 subjects 和 families，依次验证 draft、community、publish、share。禁止向公开代理暴露内部路由。
+默认清空 YAJI_WRITERS_FILE。先部署 0045 并验证独立 Web、OAuth 和原只读。按需从 writers.example.json 选一项或两项，放在包外登记目录，容器引用 /run/yaji-identity/writers.json。集中模式沿用已启用的集中读登记。内部网关证书唯一 URI 为 spiffe://oiam.local/ai-cloud-yaji，仅限 review-facts。双边写入沿用 direct.example.json 同一来源，另配写客户端、独立双 JWKS、专用 CA 和三个唯一 DNS 名，监听 8446 经 YAJI_WRITE_PORT 仅转到回环。与集中并存时双边读需另选无冲突端口。接收端只开启双方核对过的 subjects 和 families，依次验证 draft、community、publish、share。禁止向公开代理暴露内部路由。
 
 重启废止旧写令牌，已有写登记等待 302 秒，双边须另等对账通过。用 /app/yaji-admin write-status 检查登记和水位。停写时先停签升代、核对原业务键，再移除对应类别或清空文件路径并重启。恢复时停读停写，保留回执、双证明去重及事件，核对快照之后的变更再放行。正式发版仍需真实网关与签发端验收。
 
@@ -51,7 +61,7 @@ M3 新增 0041。内置委托默认关闭。启用前把网关仅含公钥的 RS
 | `verify-restore.sh` | 恢复核对（两阶段）：默认只读快照；治理/撤销后用 `--auth-verify` 正常登录新短期会话跑授权正负控 |
 | `upgrade.sh` | 升级：校验新旧包 → 只读 migration 记录 → **备份先行** → 切版本 → 健康+smoke；失败时先探测实际 DB head，仅当旧镜像认识该 head 才自动回退，否则保持现场要求用备份恢复到新实例 |
 | `rollback.sh` | 回滚镜像到旧包 + 健康/smoke 复核；切换前用旧镜像探测实际迁移 head，高于旧包 head 时拒绝启动旧镜像；数据回滚按 `docs/upgrade-deploy.md` 用备份恢复 |
-| `restore-cutover.sh` | 恢复后切流门禁：`--schema head44`；写前绑定备份摘要/目标 project/实例/实际卷/预期 head；撤销旧会话/OAuth/票据/未完成上传/PUT 授权并按变更单重放下架/转私/关下载/隔离/撤回/停用/降权/审批撤销；缺证据/缺记录/未知更高 head 阻断；dry-run 零写默认 |
+| `restore-cutover.sh` | 恢复后切流门禁：`--schema head45`；写前绑定备份摘要/目标 project/实例/实际卷/预期 head；撤销旧会话/OAuth/票据/未完成上传/PUT 授权并按变更单重放下架/转私/关下载/隔离/撤回/停用/降权/审批撤销；缺证据/缺记录/未知更高 head 阻断；dry-run 零写默认 |
 | `ca/empty-ca.pem` | 未配置内网 CA 时的空占位；真实 CA 由运维放入 `ca/` |
 | `VERSION` | 版本、架构、build_mode、git commit/dirty、built_at、compose_sha256 |
 | `SHA256SUMS` | 包内全部文件（除自身）的 SHA-256；install.sh 启动前强制校验 |
@@ -165,7 +175,7 @@ cat > /srv/yaji-cutover/changes.json <<'JSON'
 JSON
 # dry-run（零写）核对将执行的 SQL
 bash restore-cutover.sh --env yaji-restore.env --project yaji-restore --backup /srv/yaji-backup/2026-12-22 \
-  --schema head44 --changes /srv/yaji-cutover/changes.json
+  --schema head45 --changes /srv/yaji-cutover/changes.json
 # 审核后执行；任一项未命中/状态未达成即整体回滚并非零退出
 bash restore-cutover.sh ... --execute
 ```

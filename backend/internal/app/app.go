@@ -57,7 +57,7 @@ func Build(cfg *config.Config, store *db.Store, blob storage.Store, logger *slog
 	}
 
 	root := http.NewServeMux()
-	root.Handle("/mcp", api.MCPRequestRateLimit(cfg, apiSrv.ReviewedMCP(mcpHandler, mcpHandler.RateLimiter)))
+	root.Handle("/mcp", api.MCPRequestRateLimit(cfg, apiSrv.M5MCP(apiSrv.ReviewedMCP(mcpHandler, mcpHandler.RateLimiter), mcpHandler.RateLimiter)))
 	root.Handle("/oauth/", oauthSrv.Handler())
 	root.Handle("/.well-known/oauth-authorization-server", oauthSrv.Handler())
 	root.Handle("/.well-known/oauth-protected-resource", oauthSrv.Handler())
