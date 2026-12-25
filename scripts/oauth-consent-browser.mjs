@@ -13,20 +13,16 @@
 //   4. 可选：授权码兑换 token 并完成 /mcp initialize（Bearer）。
 //
 // 用法：
-//   YAJI_DEV_PASSWORD=... node scripts/oauth-consent-browser.mjs \
-//     [--base http://localhost:18080] [--user linjian] [--password ...] \
-//     [--decision approve|deny] [--session] [--wrong-first] [--token] \
-//     [--out /tmp/yaji-oauth-consent.json]
-//
-// --session：先用 API 登录把会话 Cookie 注入 Chrome，覆盖“已登录雅集”路径；
-// --wrong-first：先提交错误密码，确认内联错误且页面可重试；
+//   node scripts/oauth-consent-browser.mjs --base https://yaji.test --session-file /private/session.cookies
+//     [--decision approve|deny] [--token] [--out /tmp/yaji-oauth-consent.json]
+// --session-file 仅使用目标实例上通过 oiam 新获取的测试会话，Netscape 格式，0600。
 // --token：同意后继续 token 兑换与 /mcp initialize（resource 默认 <base>/mcp）。
 //
-// 依赖：本机 Chrome、Node 24+（内置 WebSocket）、运行中的雅集实例与开发账号。
+// 依赖：本机 Chrome、Node 24+（内置 WebSocket）、运行中的雅集实例与平台验收账号。
 // 退出码：0 PASS；1 FAIL/ERROR；2 前置失败（注册客户端/缺凭据）。输出不含
 // 授权码、state 或 token 明文。
 import { spawn } from 'node:child_process'
-import { mkdtemp, readFile, rm, mkdir, writeFile } from 'node:fs/promises'
+import { mkdtemp, lstat, readFile, rm, mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
@@ -36,14 +32,11 @@ function arg(name, def = '') {
   const i = process.argv.indexOf(`--${name}`)
   return i >= 0 ? process.argv[i + 1] : def
 }
-const BASE = arg('base', process.env.YAJI_CONSENT_BASE_URL || 'http://localhost:18080').replace(/\/$/, '')
-const USER = arg('user', process.env.YAJI_DEV_USER || 'linjian')
-const PASSWORD = arg('password', process.env.YAJI_DEV_PASSWORD || '')
+const BASE = arg('base', process.env.YAJI_CONSENT_BASE_URL || '').replace(/\/$/, '')
+const sessionFile = arg('session-file')
 const DECISION = arg('decision', 'approve')
 let RESOURCE = arg('resource', '')
 const DO_TOKEN = process.argv.includes('--token')
-const WRONG_FIRST = process.argv.includes('--wrong-first')
-const SESSION = process.argv.includes('--session')
 const OUT = arg('out', '/tmp/yaji-oauth-consent.json')
 const CHROME = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 const redact = (s) => String(s || '').replace(/([?&](state|code|access_token|refresh_token)=)[^&\s"']+/g, '$1<redacted>')
@@ -56,14 +49,23 @@ const redactReport = (value) => {
   return value
 }
 
-const verifier = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+const verifier = crypto.randomBytes(48).toString('base64url')
 const challenge = crypto.createHash('sha256').update(verifier).digest('base64url')
 const state = 'csp-state-' + crypto.randomBytes(6).toString('hex')
 const result = { base: BASE, decision: DECISION, checks: {}, console: [], csp: [], requests: [] }
-if (!PASSWORD) {
-  console.error('缺少 YAJI_DEV_PASSWORD（或 --password）')
+const stat = sessionFile && await lstat(sessionFile)
+if (!stat || !stat.isFile() || stat.uid !== process.getuid() || (stat.mode & 0o077) || !BASE.startsWith('https://') || new URL(BASE).origin !== BASE) {
+  console.error('需要 HTTPS origin 和仅本人可读的 --session-file')
   process.exit(2)
 }
+const cookies = new Map()
+for (const line of (await readFile(sessionFile, 'utf8')).split(/\r?\n/)) {
+  const [host, subdomains, path, secure, expiry, name, value] = line.replace(/^#HttpOnly_/, '').split('\t')
+  if (host !== new URL(BASE).hostname || subdomains !== 'FALSE' || path !== '/' || secure !== 'TRUE') continue
+  if (expiry !== '0' && !(Number(expiry)*1000 > Date.now())) continue
+  if (['yaji_session','yaji_csrf'].includes(name) && value) cookies.set(name, value)
+}
+if (cookies.size !== 2) throw new Error('缺少目标域有效的雅集 Cookie')
 
 // ---------- 1. 回调监听器（临时端口） ----------
 const hits = []
@@ -105,7 +107,8 @@ const clientID = regBody.client_id
 const profile = await mkdtemp(path.join(tmpdir(), 'yaji-csp-chrome-'))
 const chrome = spawn(CHROME, [
   '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
-  '--hide-scrollbars', '--mute-audio', '--no-sandbox',
+  '--hide-scrollbars', '--mute-audio',
+  ...(process.env.YAJI_TEST_SPKI && /^https:\/\/127\.0\.0\.1:\d+$/.test(BASE) ? ['--ignore-certificate-errors-spki-list='+process.env.YAJI_TEST_SPKI] : []),
   '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank',
 ], { stdio: ['ignore', 'ignore', 'pipe'] })
 let chromeErr = ''
@@ -218,17 +221,6 @@ const evalJSON = async (expression) => {
   const r = await cdp.send('Runtime.evaluate', { expression: 'JSON.stringify(' + expression + ')', returnByValue: true })
   return JSON.parse(r.result.value)
 }
-const fill = async (password) => {
-  await cdp.send('Runtime.evaluate', {
-    expression: `(() => {
-      const u = document.querySelector('#username'); const p = document.querySelector('#password');
-      if (u) { u.value = ${JSON.stringify(USER)}; }
-      if (p) { p.value = ${JSON.stringify(password)}; }
-      return true;
-    })()`,
-    returnByValue: true,
-  })
-}
 const clickDecision = async () => {
   const r = await cdp.send('Runtime.evaluate', {
     expression: `(() => { const b = document.querySelector('button[value=${JSON.stringify(DECISION)}]'); if (!b) return 'no-button'; b.click(); return 'clicked'; })()`,
@@ -238,36 +230,14 @@ const clickDecision = async () => {
 }
 
 try {
-  if (SESSION) {
-    // 已登录雅集的真实路径：先把 API 会话 Cookie 注入浏览器，再打开授权页。
-    const login = await fetch(`${BASE}/api/auth/login`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: USER, password: PASSWORD }),
-    })
-    result.checks.login = login.status
-    const setCookies = login.headers.getSetCookie?.() || []
-    for (const sc of setCookies) {
-      const pair = sc.split(';')[0]
-      const i = pair.indexOf('=')
-      if (i <= 0) continue
-      await cdp.send('Network.setCookie', { name: pair.slice(0, i), value: pair.slice(i + 1), url: BASE })
-    }
-    result.checks.sessionCookies = setCookies.length
+  for (const [name,value] of cookies) {
+    await cdp.send('Network.setCookie', { name, value, url: BASE, secure: true, httpOnly: name==='yaji_session' })
   }
   await cdp.send('Page.navigate', { url: authURL })
   await new Promise((r) => setTimeout(r, 1500))
   result.page = await evalJSON(`({ url: location.href, title: document.title, hasForm: !!document.querySelector('form'), hasUser: !!document.querySelector('#username'), hasApprove: !!document.querySelector('button[value="approve"]'), text: (document.body?.innerText||'').slice(0,200) })`)
   result.checks.loggedInPage = result.page.hasUser === false
-  if (WRONG_FIRST) {
-    await fill('definitely-wrong-password')
-    result.checks.clickWrong = await clickDecision()
-    await new Promise((r) => setTimeout(r, 2500))
-    const afterError = await evalJSON(`({ url: location.href, text: (document.body?.innerText||'') })`)
-    result.checks.errorInlineShown = afterError.text.includes('账号或密码不正确')
-    result.checks.errorStayedOnPage = afterError.url.includes('/oauth/authorize')
-    result.checks.errorStillHasForm = afterError.text.includes('同意并授权')
-  }
-  await fill(PASSWORD)
+  if (!result.page.hasApprove || result.page.hasUser) throw new Error('请重新通过 oiam 登录并导出专用测试会话')
   result.checks.click = await clickDecision()
   await new Promise((r) => setTimeout(r, 5000))
   result.after = await evalJSON(`({ url: location.href, title: document.title, cspViolations: window.__cspViolations || [], body: (document.body?.innerText||'').slice(0,300) })`)
@@ -321,8 +291,7 @@ try {
   const approveOK = DECISION === 'approve'
     ? result.checks.landedOnCallback && result.checks.callbackHasCode && result.checks.callbackStateEcho
     : result.checks.landedOnCallback && result.checks.callbackError === 'access_denied' && result.checks.callbackStateEcho
-  const extraOK = (!WRONG_FIRST || (result.checks.errorInlineShown && result.checks.errorStayedOnPage && result.checks.errorStillHasForm))
-    && (!DO_TOKEN || (result.checks.tokenExchange === 200 && result.checks.tokenHasAccess && result.checks.mcpInitialize === 200 && result.checks.mcpHasResult))
+  const extraOK = (!DO_TOKEN || (result.checks.tokenExchange === 200 && result.checks.tokenHasAccess && result.checks.mcpInitialize === 200 && result.checks.mcpHasResult))
   result.checks.verdict = approveOK && result.checks.cspViolations === 0 && extraOK && result.checks.formActionSelf && result.checks.formActionNotWidened ? 'PASS' : 'FAIL'
 } catch (err) {
   result.error = String((err && err.stack) || err)
@@ -347,7 +316,6 @@ console.log(JSON.stringify({
   formActionNotWidened: result.checks.formActionNotWidened,
   csp: result.csp.slice(0, 3).map((x) => redact(x.text)),
   console: result.console.slice(0, 3).map(redact),
-  wrongFirst: WRONG_FIRST ? { shown: result.checks.errorInlineShown, stayed: result.checks.errorStayedOnPage, form: result.checks.errorStillHasForm } : undefined,
   token: DO_TOKEN ? { exchange: result.checks.tokenExchange, hasAccess: result.checks.tokenHasAccess, mcp: result.checks.mcpInitialize, mcpResult: result.checks.mcpHasResult } : undefined,
   url: redact(result.after?.url),
   callbackHits: result.callbackHits?.length,

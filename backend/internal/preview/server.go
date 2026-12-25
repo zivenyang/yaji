@@ -410,6 +410,9 @@ func (s *Server) ticketBindingValid(ctx context.Context, ticket *model.Ticket) b
 	now := time.Now().UTC()
 	switch {
 	case ticket.SessionID != nil:
+		if _, e := auth.New(s.Store, s.Cfg).Credential(ctx, *ticket.SessionID, ""); e != nil {
+			return false
+		}
 		row, err := db.One[struct {
 			UserID    string     `db:"user_id"`
 			ExpiresAt time.Time  `db:"expires_at"`
@@ -420,6 +423,9 @@ func (s *Server) ticketBindingValid(ctx context.Context, ticket *model.Ticket) b
 		}
 		return true
 	case ticket.AccessTokenID != nil:
+		if _, e := auth.New(s.Store, s.Cfg).Credential(ctx, "", *ticket.AccessTokenID); e != nil {
+			return false
+		}
 		row, err := db.One[struct {
 			UserID    string     `db:"user_id"`
 			Kind      string     `db:"kind"`

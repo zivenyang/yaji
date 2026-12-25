@@ -505,7 +505,7 @@ PY
   cp -f "$dir/setup.log" "$ev/setup.log" 2>/dev/null || true
 
   say "[$client] 真实 OAuth 正常同意（--no-browser + 服务端表单，TLS）"
-  local oauth_args=(--client "$client" --state-file "$ga_state" --workdir "$dir/work" \
+  local oauth_args=(--session-file "${YAJI_SMOKE_OWNER_SESSION_FILE:?需要隔离实例 OIDC 测试会话}" --client "$client" --state-file "$ga_state" --workdir "$dir/work" \
     --log "$ev/oauth.json" --base-url "$TLS_ORIGIN" --ca-cert "$ca")
   if [[ "$client" == "codex" ]]; then
     oauth_args+=(--client-home "$dir/codex-home")

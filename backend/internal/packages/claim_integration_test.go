@@ -44,8 +44,8 @@ func TestNameClaimTx(t *testing.T) {
 	other := "usr_a05_other_" + suffix
 	workID := "wk_a05_work_" + suffix
 	for _, id := range []string{owner, other} {
-		if _, err := tx.Exec(ctx, `insert into users(id,username,display_name,password_hash,role,status,created_at,updated_at)
-			values($1,$2,$3,'x','member','active',now(),now())`, id, id, id); err != nil {
+		if _, err := tx.Exec(ctx, `insert into users(id,username,display_name,issuer,subject,role,status,created_at,updated_at)
+			values($1,$2,$3,'https://test.invalid',gen_random_uuid(),'member','active',now(),now())`, id, id, id); err != nil {
 			t.Fatalf("插入用户失败: %v", err)
 		}
 	}

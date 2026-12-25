@@ -1,7 +1,7 @@
 // Helpers for the isolated local Chrome acceptance scripts.
 const assert = require('node:assert/strict')
 const { join } = require('node:path')
-const { GA_BASE_URL: origin, GA_INSTANCE_ID: instance, GA_DEV_PASSWORD: password } = process.env
+const { GA_BASE_URL: origin, GA_INSTANCE_ID: instance } = process.env
 const shots = process.env.RC10_SHOTS || process.env.RC9_SHOTS
 
 async function contextFor(browser, viewport, user) {
@@ -12,9 +12,7 @@ async function contextFor(browser, viewport, user) {
   assert.equal(session.instance.id, instance)
   assert.equal(session.instance.publishReview, 'auto')
   if (!user) return { ctx }
-  const login = await ctx.request.post('/api/auth/login', { data: { username: user, password }, maxRedirects: 0 })
-  assert.equal(login.status(), 200)
-  const { csrfToken } = await login.json()
+  const csrfToken = await platformLogin(ctx, user)
   const write = async (method, path, data, multipart) => {
     const response = await ctx.request.fetch(path, {
       method, data, multipart, maxRedirects: 0,
@@ -43,4 +41,17 @@ async function checkView(page, name) {
   if (shots) await page.screenshot({ path: join(shots, page.viewportSize().width + '-' + name + '.png'), animations: 'disabled' })
 }
 
-module.exports = { contextFor, checkView }
+async function platformLogin(ctx, user) {
+  const issuer = process.env.YAJI_TEST_ISSUER
+  assert.match(issuer, /^https:\/\/localhost:\d+$/)
+  const index = {linjian: 1, mingjing: 2, admin: 3, suran: 4}[user]
+  assert.ok(index)
+  await ctx.addCookies(['sub','sid'].map(name => ({ name, url:issuer, httpOnly:true,secure:true,
+    value:name==='sub'?'11111111-1111-4111-8111-11111111111'+index:require('node:crypto').randomUUID() })))
+  const res = await ctx.request.get('/api/auth/oidc/start')
+  assert.equal(res.status(),200)
+  const auth = await (await ctx.request.get('/api/auth/session')).json()
+  assert.ok(auth.user && auth.csrfToken)
+  return auth.csrfToken
+}
+module.exports = { contextFor, checkView, platformLogin }

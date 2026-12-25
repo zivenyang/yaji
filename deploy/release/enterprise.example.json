@@ -1,0 +1,16 @@
+[
+  {
+    "id": "company",
+    "label": "企业账号",
+    "secret_file": "/run/yaji-identity/enterprise-client",
+    "provision": false,
+    "issuer": "https://login.example.test/tenant",
+    "web_client": "works-corp",
+    "authorization_endpoint": "https://login.example.test/tenant/authorize",
+    "oidc_token_endpoint": "https://login.example.test/tenant/token",
+    "oidc_jwks": "https://login.example.test/tenant/jwks",
+    "subjects": [
+      "pairwise-Account:9"
+    ]
+  }
+]

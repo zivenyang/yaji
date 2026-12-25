@@ -700,26 +700,21 @@ export function AdminSettingsPage() {
   const rows: readonly [string, string][] = [
     [t('admin.settings.instanceId'), instance.id || t('admin.settings.unknown')],
     [t('admin.settings.mode'), instance.mode === 'public' ? t('admin.settings.mode.public') : t('admin.settings.mode.intranet')],
-    [t('admin.settings.registration'), instance.registrationEnabled ? t('admin.settings.enabled') : t('admin.settings.disabled')],
     [t('admin.settings.preview'), instance.previewEnabled ? t('admin.settings.enabled') : t('admin.settings.disabled')],
-    [t('admin.settings.ldap'), instance.ldapEnabled ? t('admin.settings.configured') : t('admin.settings.notEnabled')],
-    [t('admin.settings.oidc'), instance.oidcEnabled ? t('admin.settings.configured') : t('admin.settings.notEnabled')],
+    [t('auth.local'), instance.localLogin ? t('admin.settings.configured') : t('admin.settings.notEnabled')],
+    [t('admin.settings.oidc'), instance.oidcEnabled || Object.keys(instance.providers).length ? t('admin.settings.configured') : t('admin.settings.notEnabled')],
   ]
   return <div className="grid gap-4">
     <Note title={t('admin.settings.noteTitle')}>{t('admin.settings.note')}</Note>
     <Card><CardHeader><CardTitle>{t('admin.settings.title')}</CardTitle><CardDescription>{t('admin.settings.description', { name: user?.displayName ?? t('admin.settings.unknown') })}</CardDescription></CardHeader>
       <CardContent><dl className="grid gap-2 text-sm">{rows.map(([label, value]) => <div key={label} className="grid grid-cols-[8rem_minmax(0,1fr)] gap-2"><dt className="font-medium">{label}</dt><dd className="wrap-anywhere">{value}</dd></div>)}</dl>
         <ul className="mt-4 grid gap-2 text-sm text-muted-foreground">
-          <li>{t('admin.settings.ldapUnavailable')}</li>
           <li>{t('admin.settings.policyUnavailable')}</li>
           <li>{t('admin.settings.previewUnavailable')}</li>
         </ul>
       </CardContent>
     </Card>
-    <div className="grid gap-4 md:grid-cols-2">
-      <Card><CardHeader><CardTitle>{t('admin.settings.ldapCardTitle')}</CardTitle><CardDescription>{t('admin.settings.ldapCardBadge')}</CardDescription></CardHeader><CardContent className="text-sm text-muted-foreground">{t('admin.settings.ldapCardDetail')}</CardContent></Card>
-      <Card><CardHeader><CardTitle>{t('admin.settings.oidcCardTitle')}</CardTitle><CardDescription>{t('admin.settings.oidcCardBadge')}</CardDescription></CardHeader><CardContent className="text-sm text-muted-foreground">{t('admin.settings.oidcCardDetail')}</CardContent></Card>
-    </div>
+
   </div>
 }
 

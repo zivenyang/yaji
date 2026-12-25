@@ -33,7 +33,7 @@ export function isValidGitHost(value:string) {
 }
 
 function sameSettings(a:Settings,b:Settings) {
-  return a.mode===b.mode&&a.registration===b.registration&&a.ldap===b.ldap&&a.oidc===b.oidc&&a.gitHost===b.gitHost
+  return a.mode===b.mode&&a.oidc===b.oidc&&a.gitHost===b.gitHost
 }
 
 // Prototype model only; production must enforce these invariants server-side.
@@ -77,8 +77,8 @@ export function applyAdminCommand(data:Data,role:DemoRole,command:AdminCommand,r
     const jobs=data.jobs.map(j=>j===job?{...j,status:'queued' as const,attempts:j.attempts+1,message:'已加入示例重试队列；没有真实 worker。'}:j)
     return applied({...data,jobs},'重试作业',job.id)
   }
-  const {registration,ldap,oidc,gitHost}=command.changes
-  const settings:Settings={mode:data.settings.mode,registration,ldap,oidc,gitHost:gitHost.trim().toLowerCase()}
+  const {oidc,gitHost}=command.changes
+  const settings:Settings={mode:data.settings.mode,oidc,gitHost:gitHost.trim().toLowerCase()}
   if (!isValidGitHost(settings.gitHost)) return stop('invalid')
   if (!sameSettings(data.settings,command.expected)||sameSettings(data.settings,settings)) return stop('stale')
   return applied({...data,settings},'保存策略','当前演示实例')

@@ -42,13 +42,10 @@ func Build(cfg *config.Config, store *db.Store, blob storage.Store, logger *slog
 	}
 
 	oauthSrv := oauth.New(cfg, store)
+	oauthSrv.ReviewCheck = apiSrv.ReviewCheck
 	if cfg.RateLimitEnabled {
 		oauthSrv.SetRateLimiter(httpx.NewRateLimiter(cfg.RateLimitOAuthPerMin))
 	}
-	if apiSrv.LDAP != nil {
-		oauthSrv.SetDirectoryLogin(apiSrv.DirectoryLogin)
-	}
-
 	mcpHandler := &mcp.Handler{
 		Backend:        apiSrv,
 		Origin:         cfg.PublicOrigin,
@@ -60,11 +57,12 @@ func Build(cfg *config.Config, store *db.Store, blob storage.Store, logger *slog
 	}
 
 	root := http.NewServeMux()
-	root.Handle("/mcp", api.MCPRequestRateLimit(cfg, mcpHandler))
+	root.Handle("/mcp", api.MCPRequestRateLimit(cfg, apiSrv.M5MCP(apiSrv.ReviewedMCP(mcpHandler, mcpHandler.RateLimiter), mcpHandler.RateLimiter)))
 	root.Handle("/oauth/", oauthSrv.Handler())
 	root.Handle("/.well-known/oauth-authorization-server", oauthSrv.Handler())
 	root.Handle("/.well-known/oauth-protected-resource", oauthSrv.Handler())
 	root.Handle("/.well-known/oauth-protected-resource/mcp", oauthSrv.Handler())
+	root.Handle("/internal/", http.NotFoundHandler())
 	root.Handle("/", apiSrv.Handler())
 
 	return &App{

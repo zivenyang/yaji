@@ -1,6 +1,12 @@
 # 雅集 · 内网离线发行包
 
+[M5 升级与恢复](m5-identity.md)使用 0045。发行白名单包含 `m5.example.json`。本地独立部署保持 `YAJI_M5_FILE` 为空。密钥、真实主体和签发端点在包外管理。恢复先关闭所有委托，使用 `--schema head45` 核对快照和撤销。
+
+[M4 升级与恢复](m4-identity.md)使用 0044。发行包内 `writers.example.json` 仅为模板。独立安装清空 `YAJI_WRITERS_FILE`，写入专属证书和公钥由管理员在包外注入。先验证旧读路径，再逐类开启。正式离线分发必须含镜像归档。
+
 **状态：** 2026-11-30 首版实现。构建端可联网；目标端只预载镜像，不构建、不拉取、不安装依赖即可启动。**实测架构：`linux/arm64`**（macOS arm64 Docker Desktop，Docker Engine 29.9.3）。amd64 入口保留但本轮未实测。
+
+新装默认示例启用本地登录，见 [M3.5 独立安装与配置](m3.5-identity.md)。
 
 ## 1. 生成发行包
 
@@ -38,7 +44,7 @@ cd yaji-release-<version>-arm64
 docker load -i images.tar.gz        # 唯一需要外部介质的步骤
 cp yaji.env.example yaji.env
 chmod 600 yaji.env
-vi yaji.env                          # 替换全部 CHANGE_ME；填真实 origin/CA/LDAP/Git
+vi yaji.env                          # 替换全部 CHANGE_ME；填主站和预览地址，按需配置外部来源和 Git
 bash install.sh --env yaji.env
 ```
 
@@ -53,14 +59,11 @@ bash install.sh --env yaji.env
 首次管理员由受控命令显式初始化：
 
 ```sh
-printf '%s' '<受控密码>' > /tmp/yaji-admin-password && chmod 600 /tmp/yaji-admin-password
-bash admin-init.sh --env yaji.env --password-file /tmp/yaji-admin-password
-rm -f /tmp/yaji-admin-password
+bash admin-init.sh --env yaji.env --local curator < /受控目录/首次密码
+# 选用 oiam 时改用 --issuer 和 --subject
 ```
 
-- 密码只能由文件或 stdin 提供，没有默认密码，不写入镜像/环境/日志；
-- 已有管理员时幂等跳过，不会创建第二个管理员；
-- 若用户名已被普通账号占用则失败，不提升既有账号；
+- 仅按配置的发行者与明确指定的平台 UUID 建档或提升。此命令不签发会话、不解除本地封禁。实际登录仍需通过平台核验。
 - 写 `operations` 与 `audit`（`admin.bootstrap`）。
 
 ## 3. 正式配置边界
@@ -69,7 +72,7 @@ rm -f /tmp/yaji-admin-password
 - 不带默认管理员密码、测试 CA、测试私钥、目录密码或备份数据。
 - 秘密只从运维持有的 `yaji.env`（或编排平台 secret）注入；模板只含占位符。
 - TLS 由前端之前的反向代理/负载均衡终止；`YAJI_PUBLIC_ORIGIN`、`YAJI_PREVIEW_BASE_URL` 必须是浏览器实际地址且不同 host。
-- LDAP 默认关闭；`YAJI_LDAP_*` 见 [LDAP 文档](ldap.md)。
+- 仅集中模式按 [M2 配置](m2-identity.md)提供客户端密钥、专用 CA 和双向 TLS 证书。
 - Git 导入默认只允许明确 host 的 HTTPS；`YAJI_GIT_ALLOW_INSECURE=false`；内网 CA 从包内 `ca/` 挂载。
 - 主站/预览站端口默认只绑定 `127.0.0.1`，由反向代理暴露；app 调试端口也只绑定回环。
 

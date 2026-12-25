@@ -1,47 +1,15 @@
 # 内网冷启动验收 overlay：在发行包 compose 之上增加隔离网络、HTTPS Gitea、
-# Mock LDAP、验收端与浏览器。不是发行包内容；不进入生产配置。
+# 验收端与浏览器。不是发行包内容；不进入生产配置。
 #
 # 使用 scripts/intranet-acceptance.sh 生成运行目录与 env 后启动。
 # 默认网络 internal: true：服务端与验收端没有公网路由，只保留内网 DNS/服务可达。
 
 services:
-  frontend:
-    ports: !reset []
-    networks:
-      default:
-        aliases:
-          - yaji.intranet.test
   app:
-    ports: !reset []
     networks:
       default:
         aliases:
           - preview.intranet.test
-    environment:
-      YAJI_PUBLIC_ORIGIN: http://yaji.intranet.test
-      YAJI_PREVIEW_BASE_URL: http://preview.intranet.test:8089
-      YAJI_PREVIEW_FRAME_ANCESTORS: http://yaji.intranet.test
-      YAJI_COOKIE_SECURE: "false"
-      YAJI_MODE: intranet
-      YAJI_INSTANCE_ID: yaji-intranet-acceptance
-      YAJI_PREVIEW_ENABLED: "true"
-      YAJI_GIT_ALLOWED_HOSTS: gitea.intranet.test:3000
-      YAJI_GIT_ALLOW_INSECURE: "false"
-      YAJI_GIT_CA_FILE: /etc/yaji/git-ca.pem
-      YAJI_LDAP_ENABLED: "true"
-      YAJI_LDAP_URL: ldaps://ldap.intranet.test:1636
-      YAJI_LDAP_CA_FILE: /etc/yaji/ldap-ca.pem
-      YAJI_LDAP_BIND_DN: cn=svc,dc=intranet,dc=test
-      YAJI_LDAP_BIND_PASSWORD: mock-ldap-svc-pass-123
-      YAJI_LDAP_BASE_DN: dc=intranet,dc=test
-      YAJI_LDAP_USER_FILTER: (uid={username})
-      YAJI_LDAP_STABLE_ID_ATTR: entryUUID
-      YAJI_LDAP_GROUP_BASE_DN: ou=groups,dc=intranet,dc=test
-      YAJI_LDAP_GROUP_FILTER: (&(objectClass=groupOfNames)(member={dn}))
-      YAJI_LDAP_INSTANCE_ID: yaji-intranet-acceptance-directory
-    volumes:
-      - ${YAJI_TEST_CA_DIR:?缺少测试 CA 目录}/ca.crt:/etc/yaji/git-ca.pem:ro
-      - ${YAJI_TEST_CA_DIR:?缺少测试 CA 目录}/ca.crt:/etc/yaji/ldap-ca.pem:ro
 
   # 故意不信任内网 CA 的第二个 app 实例：用于证明证书不受信时 Git 导入失败且
   # 不降级 HTTP。与主 app 共用数据库/对象存储，只做负例。
@@ -56,7 +24,7 @@ services:
     networks:
       default:
         aliases:
-          - app-badca.intranet.test
+          - badca-upstream.intranet.test
     environment:
       YAJI_ADDR: 0.0.0.0:8088
       YAJI_PREVIEW_ADDR: 0.0.0.0:8089
@@ -67,11 +35,19 @@ services:
       YAJI_S3_BUCKET: yaji
       YAJI_S3_REGION: us-east-1
       YAJI_SESSION_SECRET: ${YAJI_SESSION_SECRET:?}
-      YAJI_PUBLIC_ORIGIN: http://app-badca.intranet.test:8088
+      YAJI_PUBLIC_ORIGIN: https://app-badca.intranet.test
       YAJI_PREVIEW_BASE_URL: http://app-badca-preview.intranet.test:8089
       YAJI_INSTANCE_ID: yaji-intranet-badca
       YAJI_MODE: intranet
-      YAJI_COOKIE_SECURE: "false"
+      YAJI_COOKIE_SECURE: "true"
+      YAJI_OIAM_ISSUER: ${YAJI_OIAM_ISSUER:?}
+      YAJI_OIAM_INTERNAL_ORIGIN: ${YAJI_OIAM_INTERNAL_ORIGIN:?}
+      YAJI_OIAM_SECRET_FILE: /run/yaji-identity/client-secret
+      YAJI_OIAM_PUBLIC_CA_FILE: /run/yaji-identity/public-ca.pem
+      YAJI_INTERNAL_ADDR: 0.0.0.0:8445
+      YAJI_INTERNAL_CA_FILE: /run/yaji-identity/ca.pem
+      YAJI_INTERNAL_CERT_FILE: /run/yaji-identity/yaji.pem
+      YAJI_INTERNAL_KEY_FILE: /run/yaji-identity/yaji.key
       YAJI_WEB_DIST: ""
       YAJI_DEV_SEED: "false"
       YAJI_GIT_ALLOWED_HOSTS: gitea.intranet.test:3000
@@ -79,10 +55,8 @@ services:
       # 空 CA：只用系统信任链，必然拒绝测试 CA 的 Gitea。
       YAJI_GIT_CA_FILE: ""
       YAJI_GIT_CA_HOST_FILE: ${YAJI_REPO_ROOT:?}/deploy/empty-ca.pem
-      YAJI_LDAP_ENABLED: "false"
     volumes:
-      - ${YAJI_REPO_ROOT:?}/deploy/empty-ca.pem:/etc/yaji/git-ca.pem:ro
-      - ${YAJI_REPO_ROOT:?}/deploy/empty-ca.pem:/etc/yaji/ldap-ca.pem:ro
+      - ${YAJI_IDENTITY_DIR:?}:/run/yaji-identity:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8088/healthz || exit 1"]
       interval: 5s
@@ -122,36 +96,19 @@ services:
       start_period: 10s
     restart: unless-stopped
 
-  # Mock LDAP（合成账号 + LDAPS + 测试 CA），仅验收；与正式发行包无关。
-  mock-ldap:
-    image: yaji-mock-ldap:local
-    pull_policy: never
-    networks:
-      default:
-        aliases:
-          - ldap.intranet.test
-    environment:
-      LDAP_BASE_DN: dc=intranet,dc=test
-      LDAP_ADMIN_PASSWORD: mock-ldap-admin-pass-123
-      LDAP_SVC_PASSWORD: mock-ldap-svc-pass-123
-      LDAP_USER_PASSWORD: mock-ldap-user-pass-123
-    volumes:
-      - ${YAJI_TEST_CA_DIR:?}/ca.crt:/certs/ca.crt:ro
-      - ${YAJI_TEST_CA_DIR:?}/ldap.intranet.test.crt:/certs/ldap.intranet.test.crt:ro
-      - ${YAJI_TEST_CA_DIR:?}/ldap.intranet.test.key:/certs/ldap.intranet.test.key:ro
-      - yaji-mock-ldap-data:/var/lib/openldap/openldap-data
-    healthcheck:
-      test: ["CMD-SHELL", "openssl s_client -connect 127.0.0.1:1636 -CAfile /etc/openldap/certs/ca.crt -verify_return_error -brief < /dev/null >/dev/null 2>&1 || exit 1"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-      start_period: 5s
-    restart: unless-stopped
-
   # 验收端：与 app 同在 internal 网络，没有公网路由。
   acceptance-client:
     image: yaji-acceptance-tools:local
     pull_policy: never
+    environment:
+      SSL_CERT_FILE: /run/sessions/public-ca.pem
+      CURL_CA_BUNDLE: /run/sessions/public-ca.pem
+      YAJI_OIAM_ISSUER: ${YAJI_OIAM_ISSUER:?}
+      YAJI_SMOKE_OWNER_SESSION_FILE: /run/sessions/owner.cookies
+      YAJI_SMOKE_OTHER_SESSION_FILE: /run/sessions/other.cookies
+      YAJI_SMOKE_OTHER_DEVICE_SESSION_FILE: /run/sessions/other-device.cookies
+      YAJI_SMOKE_BADCA_SESSION_FILE: /run/sessions/badca.cookies
+      YAJI_SMOKE_ADMIN_SESSION_FILE: /run/sessions/admin.cookies
     command: ["sleep", "infinity"]
     networks:
       default:
@@ -161,7 +118,7 @@ services:
       - ${YAJI_REPO_ROOT:?}/scripts:/repo/scripts:ro
       - ${YAJI_REPO_ROOT:?}/deploy/samples:/repo/samples:ro
       - ${YAJI_RUN_DIR:?}/evidence:/run/evidence:rw
-      - ${YAJI_RUN_DIR:?}/admin-password:/run/admin-password:ro
+      - ${YAJI_RUN_DIR:?}/sessions:/run/sessions:ro
       - ${YAJI_TEST_CA_DIR:?}:/certs:ro
       - ${YAJI_FIXTURE_DIR:?}:/fixture:ro
     restart: unless-stopped
@@ -170,19 +127,28 @@ services:
   acceptance-browser:
     image: yaji-acceptance-tools:local
     pull_policy: never
+    environment:
+      SSL_CERT_FILE: /run/sessions/public-ca.pem
+      CURL_CA_BUNDLE: /run/sessions/public-ca.pem
+      YAJI_OIAM_ISSUER: ${YAJI_OIAM_ISSUER:?}
+      YAJI_SMOKE_OWNER_SESSION_FILE: /run/sessions/owner.cookies
+      YAJI_SMOKE_OTHER_SESSION_FILE: /run/sessions/other.cookies
+      YAJI_SMOKE_OTHER_DEVICE_SESSION_FILE: /run/sessions/other-device.cookies
+      YAJI_SMOKE_BADCA_SESSION_FILE: /run/sessions/badca.cookies
+      YAJI_SMOKE_ADMIN_SESSION_FILE: /run/sessions/admin.cookies
     command: ["sleep", "infinity"]
     networks:
       default:
         aliases:
           - acceptance-browser
     volumes:
+      - ${YAJI_IDENTITY_DIR:?}/public-ca.pem:/run/sessions/public-ca.pem:ro
       - ${YAJI_RUN_DIR:?}/evidence:/run/evidence:rw
       - ${YAJI_TEST_CA_DIR:?}:/certs:ro
     restart: unless-stopped
 
 volumes:
   yaji-gitea-data:
-  yaji-mock-ldap-data:
 
 networks:
   default:

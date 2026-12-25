@@ -50,13 +50,11 @@ test('writes send cookies and the readable CSRF cookie as X-CSRF-Token', async (
   }))
   api.setCsrfToken('session-csrf')
   try {
-    const result = await api.login('linjian', 'yaji-dev-only')
-    assert.equal(result.user.displayName, '林见')
-    assert.equal(result.csrfToken, 'server-csrf')
+    await api.updateProfile('林见')
     const call = stub.calls[0]
     const headers = new Headers(call.init.headers)
-    assert.equal(call.url, '/api/auth/login')
-    assert.equal(call.init.method, 'POST')
+    assert.equal(call.url, '/api/me/profile')
+    assert.equal(call.init.method, 'PATCH')
     assert.equal(call.init.credentials, 'include')
     assert.equal(headers.get('X-CSRF-Token'), 'csrf-cookie', 'readable cookie wins over the in-memory mirror')
     assert.equal(headers.get('Content-Type'), 'application/json')
@@ -356,15 +354,15 @@ test('a 401 notifies the session provider and keeps the unified error fields', a
   }
 })
 
-test('a failed login does not clear the current session', async () => {
+test('a failed session probe does not clear the current session', async () => {
   const stub = installFetch(async () => jsonResponse({
-    error: { code: 'invalid_credentials', message: '用户名或密码不正确', details: {} },
+    error: { code: 'unauthorized', message: '请重新登录', details: {} },
   }, 401))
   let cleared = 0
   api.setUnauthorizedHandler(() => { cleared += 1 })
   try {
-    await assert.rejects(api.login('linjian', 'wrong-password'), ApiError)
-    assert.equal(cleared, 0, 'login failures are form errors, not session-expiry events')
+    await assert.rejects(api.session(), ApiError)
+    assert.equal(cleared, 0, 'initial probe handles errors independently')
   } finally {
     api.setUnauthorizedHandler(null)
     stub.restore()

@@ -240,11 +240,8 @@ func TestValidationHelpers(t *testing.T) {
 	if err := validateReason("x", 2); err == nil {
 		t.Fatal("过短理由应失败")
 	}
-	if err := validateUsername("ab"); err == nil {
-		t.Fatal("过短用户名应失败")
-	}
-	if err := validateUsername("linjian"); err != nil {
-		t.Fatal("合法用户名失败")
+	if validateDisplayName("") == nil {
+		t.Fatal("空显示名应失败")
 	}
 	if err := validateDisplayName("林见"); err != nil {
 		t.Fatal("合法显示名失败")

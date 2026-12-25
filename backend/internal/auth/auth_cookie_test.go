@@ -3,7 +3,7 @@ package auth
 // 会话 Cookie 与 CSRF 边界的单元测试（P4 安全基线）：
 //   - 会话 Cookie HttpOnly+SameSite=Lax，Secure 跟随配置（public 由 config 强制 true）；
 //   - CSRF Cookie 可被前端脚本读取（非 HttpOnly），但写请求必须 Header/Cookie/DB 三方一致；
-//   - 登录/注册/LDAP 为 CSRF 豁免（无会话）；logout 不豁免；OAuth 授权页豁免由独立流程保护。
+//   - logout 不豁免；OAuth 授权页豁免由独立流程保护。
 
 import (
 	"net/http"
@@ -70,7 +70,7 @@ func TestCSRFRequirementMatrix(t *testing.T) {
 			t.Fatalf("%s 必须要求 CSRF", method)
 		}
 	}
-	exempt := []string{"/api/auth/register", "/api/auth/login", "/api/auth/ldap", "/oauth/authorize", "/oauth/token"}
+	exempt := []string{"/oauth/authorize", "/oauth/token"}
 	for _, path := range exempt {
 		if !csrfExempt(path) {
 			t.Fatalf("%s 应为 CSRF 豁免（无会话登录/授权页）", path)

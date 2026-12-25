@@ -35,10 +35,10 @@ export type Draft = {
   method: 'upload' | 'git'; source: string; visibility: Visibility; version: string;
   notes: string; dependencies: string; tags: string[]; allowFork?: boolean; state: 'draft' | 'checked' | 'published'; errors: string[];
 }
-export type Member = { id: string; name: string; identity: '本地' | 'LDAP' | 'OIDC'; role: '成员' | '管理员'; status: 'active' | 'disabled'; recovery?: boolean }
+export type Member = { id: string; name: string; identity: 'OIDC'; role: '成员' | '管理员'; status: 'active' | 'disabled'; recovery?: boolean }
 export type Job = { id: string; target: string; type: 'Git 导入' | '包检查' | '预览检查'; status: 'failed' | 'queued' | 'done'; message: string; attempts: number }
 export type Audit = { id: string; actor: string; action: string; target: string; reason: string; at: string }
-export type Settings = { registration: boolean; mode: '内网离线' | '公网联网'; ldap: boolean; oidc: boolean; gitHost: string }
+export type Settings = { mode: '内网离线' | '公网联网'; oidc: boolean; gitHost: string }
 export type Data = {
   works: Work[]; drafts: Draft[]; members: Member[]; jobs: Job[]; audit: Audit[];
   settings: Settings; activity: Record<Role, { saved: Record<string, string>; likes: string[] }>;

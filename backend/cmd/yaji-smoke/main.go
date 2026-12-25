@@ -6,9 +6,6 @@
 //
 // MCP 使用确定性 OAuth 公共客户端 + PKCE 流程获取 Bearer；不使用长期令牌，不落盘凭据。
 //
-// 依赖：已运行 yajid，并已执行 yaji-seed（需要 linjian/mingjing/admin 开发样例账号）。
-// 环境变量：YAJI_SMOKE_BASE_URL、YAJI_PREVIEW_BASE_URL、YAJI_DEV_PASSWORD。
-//
 // P1 覆盖：创建（不选类型）→ 单文件/分片上传 → 版本 ready/publish → 默认/最新/预发布 →
 // 首次公开 200 → 包解析 @owner/slug@latest/@next/精确版 → 归档只读 → 作品级收藏 →
 // 类型/法务自动识别与冲突手选 → 确定性 tarball/dist_sha256 → 只读 Registry →
@@ -22,6 +19,8 @@ import (
 	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -44,7 +43,6 @@ import (
 var (
 	baseURL        string
 	previewURL     string
-	devPass        string
 	allowedOrigins string
 	expectInstance string
 	passed         int
@@ -54,13 +52,23 @@ var (
 )
 
 func main() {
-	flag.BoolVar(&keepData, "keep", false, "保留 smoke 产生的临时用户与作品（默认尽力清理）")
+	flag.BoolVar(&keepData, "keep", false, "保留 smoke 产生的临时作品（默认尽力清理）")
 	flag.Parse()
 	baseURL = strings.TrimRight(env("YAJI_SMOKE_BASE_URL", "http://127.0.0.1:8088"), "/")
 	previewURL = strings.TrimRight(env("YAJI_PREVIEW_BASE_URL", "http://localhost:8089"), "/")
-	devPass = env("YAJI_DEV_PASSWORD", "yaji-dev-only")
 	allowedOrigins = strings.TrimSpace(os.Getenv("YAJI_SMOKE_ALLOWED_ORIGINS"))
 	expectInstance = strings.TrimSpace(os.Getenv("YAJI_SMOKE_EXPECT_INSTANCE_ID"))
+	if path := os.Getenv("YAJI_SMOKE_CA_FILE"); path != "" {
+		roots := x509.NewCertPool()
+		pem, err := os.ReadFile(path)
+		if err != nil || !roots.AppendCertsFromPEM(pem) {
+			fmt.Println("FAIL  无效的测试 CA")
+			os.Exit(2)
+		}
+		tr := http.DefaultTransport.(*http.Transport).Clone()
+		tr.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
+		http.DefaultTransport = tr
+	}
 	if err := preflightIsolation(); err != nil {
 		fmt.Printf("FAIL  ISOLATION_PREFLIGHT：%v\n", err)
 		os.Exit(2)
@@ -293,13 +301,35 @@ func (c *client) json(method, path string, payload any, headers map[string]strin
 	return status, out, header, nil
 }
 
-func (c *client) login(username, password string) error {
-	status, out, _, err := c.json(http.MethodPost, "/api/auth/login", map[string]any{"username": username, "password": password}, nil)
+func (c *client) login(role string) error {
+	path := os.Getenv("YAJI_SMOKE_" + role + "_SESSION_FILE")
+	file, err := os.Lstat(path)
+	if err != nil || !file.Mode().IsRegular() || file.Mode().Perm()&0077 != 0 {
+		return fmt.Errorf("请提供仅本人可读的 %s OIDC 测试会话文件", role)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	u, err := url.Parse(c.base)
+	if err != nil || u.Scheme != "https" {
+		return fmt.Errorf("需要 HTTPS 测试 origin")
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		f := strings.Split(strings.TrimPrefix(line, "#HttpOnly_"), "\t")
+		if len(f) == 7 && f[0] == u.Hostname() && f[1] == "FALSE" && f[2] == "/" && f[3] == "TRUE" && (f[5] == "yaji_session" || f[5] == "yaji_csrf") {
+			c.hc.Jar.SetCookies(u, []*http.Cookie{{Name: f[5], Value: f[6], Secure: true, Path: "/"}})
+		}
+	}
+	status, out, _, err := c.json(http.MethodGet, "/api/auth/session", nil, nil)
+	if str(out, "user", "id") == "" || str(out, "csrfToken") == "" || (role == "ADMIN") != (str(out, "user", "role") == "admin") {
+		return fmt.Errorf("%s 测试身份无效", role)
+	}
 	if err != nil {
 		return err
 	}
 	if status != http.StatusOK {
-		return fmt.Errorf("登录 %s 失败：HTTP %d %s", username, status, apiErr(out))
+		return fmt.Errorf("登录 %s 失败：HTTP %d %s", role, status, apiErr(out))
 	}
 	if csrf, _ := out["csrfToken"].(string); csrf != "" {
 		c.csrf = csrf
@@ -705,8 +735,6 @@ func run() error {
 	other := newClient()
 	anon := newClient()
 	unique := fmt.Sprintf("smoke-%d-%s", time.Now().Unix(), randomHex(5))
-	smokePassword := "smoke-" + randomURL(9)
-	st.username = unique
 	htmlV1 := htmlDoc("Smoke v1 单页")
 	htmlV2 := htmlDoc("Smoke v2 单页")
 
@@ -724,20 +752,7 @@ func run() error {
 		}
 		return nil
 	})
-	registered := check("注册临时用户", func() error {
-		status, out, _, err := owner.json(http.MethodPost, "/api/auth/register", map[string]any{
-			"username": unique, "displayName": "Smoke 用户", "password": smokePassword,
-		}, nil)
-		if err != nil {
-			return err
-		}
-		if status != http.StatusCreated {
-			return fmt.Errorf("HTTP %d %s", status, apiErr(out))
-		}
-		owner.csrf, _ = out["csrfToken"].(string)
-		owner.user, _ = out["user"].(map[string]any)
-		return nil
-	})
+	registered := check("平台成员会话", func() error { return owner.login("OWNER") })
 	if !registered {
 		return nil
 	}
@@ -747,9 +762,9 @@ func run() error {
 			fmt.Printf("WARN  清理未完成：%v\n", err)
 		}
 	}()
-	check("样例账号 mingjing 登录", func() error { return other.login("mingjing", devPass) })
-	check("样例账号 admin 登录", func() error { return admin.login("admin", devPass) })
-
+	if !check("其他平台成员", func() error { return other.login("OTHER") }) || !check("平台管理员", func() error { return admin.login("ADMIN") }) || str(owner.user, "id") == str(other.user, "id") {
+		return fmt.Errorf("需要独立测试身份")
+	}
 	redirectURI := "http://127.0.0.1:53682/callback"
 	ownerToken := ""
 	check("OAuth 发现元数据", func() error {
@@ -853,7 +868,7 @@ func run() error {
 			return err
 		}
 		object := mcpObject(obj)
-		if got := str(object, "user", "username"); got != unique {
+		if got := str(object, "user", "username"); got != str(owner.user, "username") {
 			return fmt.Errorf("whoami 用户名不符：%q", got)
 		}
 		return nil
@@ -2195,9 +2210,7 @@ func splitParts(data []byte, partSize int) [][]byte {
 	return parts
 }
 
-// cleanupSmoke 删除本次创建的作品（P1 允许所有者删除），并停用临时账号。
-// Fork 作品归属 mingjing（other），需用其会话删除。
-// 安全约束（P1-06）：绝不幂等停用共享 seed 账号（admin/linjian/mingjing）；
+// cleanupSmoke 使用实际所有者会话删除本次创建的作品，不变更平台成员。
 // 任一步失败返回错误，由 main 计入 FAIL/非零。
 func cleanupSmoke(st *smokeState, owner, other, admin *client) error {
 	if keepData {
@@ -2221,32 +2234,9 @@ func cleanupSmoke(st *smokeState, owner, other, admin *client) error {
 			errs = append(errs, fmt.Sprintf("delete %s HTTP %d %v", id, status, err))
 		}
 	}
-	uid := str(owner.user, "id")
-	username := str(owner.user, "username")
-	seedAdminID := str(admin.user, "id")
-	if uid != "" {
-		// 只清理本次随机创建的 smoke-* 临时账号；不触碰共享 seed 账号。
-		if username == "" || !strings.HasPrefix(username, "smoke-") ||
-			(seedAdminID != "" && uid == seedAdminID) ||
-			username == "admin" || username == "linjian" || username == "mingjing" {
-			fmt.Printf("INFO 跳过停用非 smoke 临时账号 uid=%s username=%s（不得停用共享 seed admin）\n", uid, username)
-		} else {
-			if admin.user == nil {
-				if err := admin.login("admin", devPass); err != nil {
-					errs = append(errs, "admin 登录失败，无法清理临时账号: "+err.Error())
-				}
-			}
-			if admin.csrf != "" {
-				if status, _, _, err := admin.json(http.MethodPost, "/api/admin/members/"+uid+"/disable",
-					map[string]any{"reason": "smoke 测试账号清理"}, nil); err != nil || status != http.StatusOK {
-					errs = append(errs, fmt.Sprintf("disable 临时账号 HTTP %d %v", status, err))
-				}
-			}
-		}
-	}
 	if len(errs) > 0 {
 		return fmt.Errorf("%s", strings.Join(errs, "; "))
 	}
-	fmt.Println("INFO 清理：smoke 作品已删除、临时账号已停用（审计记录保留，可用 -keep 保留现场）")
+	fmt.Println("INFO 清理：smoke 作品已删除，保留平台成员（审计记录保留，可用 -keep 保留现场）")
 	return nil
 }

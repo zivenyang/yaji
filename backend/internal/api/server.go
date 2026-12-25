@@ -23,7 +23,6 @@ import (
 	"yaji/internal/db"
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
-	"yaji/internal/ldap"
 	"yaji/internal/model"
 	"yaji/internal/notifications"
 	"yaji/internal/policy"
@@ -44,7 +43,6 @@ type Server struct {
 	Store *db.Store
 	Blob  storage.Store
 	Auth  *auth.Service
-	LDAP  *ldap.Service
 
 	mux     *http.ServeMux
 	handler http.Handler
@@ -62,24 +60,6 @@ func New(cfg *config.Config, store *db.Store, blob storage.Store) *Server {
 	normalizeRuntimeConfig(cfg)
 	s := &Server{Cfg: cfg, Store: store, Blob: blob, Auth: auth.New(store, cfg), mux: http.NewServeMux(), logger: logger,
 		webRoot: resolveWebRoot(cfg.WebDist), startedAt: time.Now().UTC()}
-	if cfg.LDAPEnabled {
-		svc, err := ldap.New(ldap.Settings{
-			URL: cfg.LDAPURL, CAFile: cfg.LDAPCAFile,
-			BindDN: cfg.LDAPBindDN, BindPassword: cfg.LDAPBindPassword,
-			BaseDN: cfg.LDAPBaseDN, UserFilter: cfg.LDAPUserFilter,
-			UsernameAttr: cfg.LDAPUsernameAttr, DisplayNameAttr: cfg.LDAPDisplayAttr,
-			EmailAttr: cfg.LDAPEmailAttr, StableIDAttr: cfg.LDAPStableIDAttr,
-			GroupBaseDN: cfg.LDAPGroupBaseDN, GroupFilter: cfg.LDAPGroupFilter,
-			InstanceID: cfg.LDAPInstanceID, AllowInsecure: cfg.LDAPAllowInsecure,
-			Timeout: cfg.LDAPTimeout,
-		})
-		if err != nil {
-			logger.Error("LDAP 配置无效，目录登录不可用（本地登录不受影响）", "error", err)
-		} else {
-			s.LDAP = svc
-			logger.Info("LDAP 目录登录已配置", "directory", svc.InstanceID(), "trustedCA", svc.HasTrustedCA())
-		}
-	}
 	s.initRateLimiters()
 	s.routes()
 	s.handler = s.middleware(s.mux)
@@ -121,18 +101,15 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /healthz", s.handleHealthz)
 
 	// 身份与会话
+	m.HandleFunc("POST /api/auth/local/login", s.Auth.Local)
+	m.HandleFunc("POST /api/auth/local/register", s.Auth.Local)
+	m.HandleFunc("GET /api/auth/oidc/start", s.Auth.Start)
+	m.HandleFunc("GET /api/auth/oidc/callback", s.Auth.Callback)
+	m.HandleFunc("POST /api/auth/oidc/switch", s.Auth.Switch)
+	m.HandleFunc("PATCH /api/me/profile", s.handleProfile)
 	m.HandleFunc("GET /api/auth/session", s.handleAuthSession)
-	m.HandleFunc("POST /api/auth/register", s.handleRegister)
-	m.HandleFunc("POST /api/auth/login", s.handleLogin)
 	m.HandleFunc("POST /api/auth/logout", s.handleLogout)
-	m.HandleFunc("POST /api/auth/ldap", s.handleLDAPLogin)
-	m.HandleFunc("GET /api/auth/ldap", s.handleLDAPInfo)
-	m.HandleFunc("POST /api/auth/oidc", s.handleOIDCNotImplemented)
-	m.HandleFunc("GET /api/auth/oidc", s.handleOIDCNotImplemented)
 	m.HandleFunc("GET /api/me", s.handleMe)
-	m.HandleFunc("POST /api/me/password", s.handleChangePassword)
-	m.HandleFunc("GET /api/me/identities", s.handleIdentities)
-	m.HandleFunc("POST /api/me/identities/ldap/bind", s.handleLDAPBind)
 
 	// 作品、版本、发现
 	m.HandleFunc("GET /api/gallery", s.handleGallery)
@@ -479,7 +456,7 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 		p := r.URL.Path
 		// /mcp 由 mcp.Handler 用自己的 MCPAuthenticator 验票，绝不经过 Cookie/通用 Bearer。
 		needAuth := strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/oauth/authorize")
-		if !needAuth {
+		if !needAuth || strings.HasPrefix(p, "/api/auth/local/") || strings.HasPrefix(p, "/api/auth/oidc/") {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -514,15 +491,6 @@ func (s *Server) resolveAPIActor(r *http.Request) (*auth.Actor, *httpx.APIError)
 
 func isTicketRedemptionPath(path string) bool {
 	return strings.HasPrefix(path, "/api/transfers/downloads/")
-}
-
-// isAnonymousOperationPath 是允许在认证前登记操作/审计的认证自身入口。
-func isAnonymousOperationPath(path string) bool {
-	switch path {
-	case "/api/auth/login", "/api/auth/register", "/api/auth/ldap":
-		return true
-	}
-	return false
 }
 
 func (s *Server) actor(r *http.Request) *auth.Actor {
@@ -581,9 +549,7 @@ func (s *Server) operationMiddleware(next http.Handler) http.Handler {
 			return
 		}
 		actor := s.actor(r)
-		// 认证前不得创建业务操作记录；仅登录/注册等认证自身入口允许匿名操作记录，
-		// 以便它们保留审计链路。
-		if actor == nil && !isAnonymousOperationPath(r.URL.Path) {
+		if actor == nil {
 			next.ServeHTTP(w, r)
 			return
 		}

@@ -4,9 +4,7 @@ package api_test
 //   - 授权页脚本用同源 fetch + 显式模式头提交时，服务端返回 200 JSON
 //     redirect_url（而不是 302），页面可顶层导航到跨端口 loopback callback；
 //   - 不带模式头的普通表单提交仍返回 302，保持既有 CLI/验收脚本兼容；
-//   - 未登录且密码错误时 fetch 模式返回可展示的 JSON 错误且不重设 consent
-//     cookie，原 state_token 仍可重试，修正密码后同意成功。
-//
+//   - 未登录先完成平台登录，再拒绝或批准。
 // 需要 YAJI_TEST_DATABASE_URL + YAJI_TEST_S3_ENDPOINT（缺失时继承集成测试跳过口径）。
 
 import (
@@ -127,47 +125,40 @@ func TestOAuthConsentFetchAndFormModes(t *testing.T) {
 	}
 }
 
-// TestOAuthConsentFetchLoginRetry 未登录提交：fetch 模式密码错误返回 JSON
-// 且不重设 consent cookie，修正密码后用同一 state_token 重试成功。
-func TestOAuthConsentFetchLoginRetry(t *testing.T) {
+func TestOAuthConsentAfterOIDC(t *testing.T) {
 	e := getEnv(t)
-	owner := e.register(t, "授权页登录用户")
-	redirect := "http://localhost:18099/callback"
-	clientID := registerConsentClient(t, owner, redirect, "yaji:read")
-	verifier := "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-
-	anon := e.newClient()
-	anon.t = t
-	status, _, page := anon.do(http.MethodGet, consentAuthorizeURL(clientID, redirect, "state-login", verifier, "yaji:read"), nil, "", nil)
-	if status != http.StatusOK {
-		t.Fatalf("授权页失败: %d", status)
-	}
-	token := consentStateToken(t, page)
-	badForm := url.Values{
-		"state_token": {token}, "decision": {"approve"},
-		"username": {owner.username}, "password": {"wrong-password"},
-	}
-	status, _, body := consentPost(t, anon, badForm, map[string]string{consentFetchMarker: "navigate"})
-	if status != http.StatusBadRequest {
-		t.Fatalf("错误密码期望 400，实际 %d：%s", status, body)
-	}
-	var errBody map[string]any
-	if err := json.Unmarshal(body, &errBody); err != nil || errBody["error"] != "consent_failed" {
-		t.Fatalf("错误密码响应不符: %v %s", err, body)
-	}
-	// 同一 state_token 重试（错误响应不重设 consent cookie）。
-	okForm := url.Values{
-		"state_token": {token}, "decision": {"approve"},
-		"username": {owner.username}, "password": {"integration-pass-123"},
-	}
-	status, _, body = consentPost(t, anon, okForm, map[string]string{consentFetchMarker: "navigate"})
-	if status != http.StatusOK {
-		t.Fatalf("修正密码后期望 200，实际 %d：%s", status, body)
-	}
-	var out map[string]string
-	_ = json.Unmarshal(body, &out)
-	callback, err := url.Parse(out["redirect_url"])
-	if err != nil || callback.Query().Get("code") == "" {
-		t.Fatalf("修正密码后未返回授权码: %q（%v）", out["redirect_url"], err)
+	for _, decision := range []string{"approve", "deny"} {
+		c := e.newClient()
+		c.t = t
+		redirect := "http://localhost:18099/callback"
+		id := registerConsentClient(t, c, redirect, "yaji:read")
+		v := "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+		path := consentAuthorizeURL(id, redirect, "outer", v, "yaji:read")
+		status, h, _ := c.signIn(path, "11111111-1111-4111-8111-111111111111", "device-"+decision)
+		if status != 303 || h.Get("Location") != path {
+			t.Fatal("outer request not restored", status)
+		}
+		status, _, page := c.do("GET", path, nil, "", nil)
+		if status != 200 {
+			t.Fatal(status)
+		}
+		form := url.Values{"state_token": {consentStateToken(t, page)}, "decision": {decision}}
+		status, h, _ = consentPost(t, c, form, nil)
+		cb, _ := url.Parse(h.Get("Location"))
+		if status != 302 || cb.Query().Get("state") != "outer" {
+			t.Fatal("outer state", status)
+		}
+		if decision == "approve" {
+			tokenForm := url.Values{"grant_type": {"authorization_code"}, "code": {cb.Query().Get("code")}, "redirect_uri": {redirect}, "client_id": {id}, "code_verifier": {v}}
+			if status, tok, _ := postForm(t, e.origin, "/oauth/token", tokenForm); status != 200 || tok["access_token"] == nil {
+				t.Fatal("token", status)
+			}
+		} else if cb.Query().Get("error") != "access_denied" || cb.Query().Has("code") {
+			t.Fatal("deny", status)
+		}
+		form.Set("decision", "approve")
+		if code, _, _ := consentPost(t, c, form, nil); code != 400 {
+			t.Fatal("decision replay", code)
+		}
 	}
 }

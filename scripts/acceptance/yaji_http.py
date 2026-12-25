@@ -12,6 +12,7 @@ import json
 import os
 import re
 import ssl
+import stat
 import sys
 import urllib.error
 import urllib.parse
@@ -133,14 +134,21 @@ class Client:
     def instance(self):
         return self.session().get("instance", {})
 
-    def login_local(self, username: str, password: str):
-        return self.post("/api/auth/login", json_body={"username": username, "password": password})
-
-    def login_ldap(self, username: str, password: str):
-        return self.post("/api/auth/ldap", json_body={"username": username, "password": password})
-
-    def register_local(self, username: str, display_name: str, password: str):
-        return self.post("/api/auth/register", json_body={"username": username, "displayName": display_name, "password": password})
+    def platform_session(self, role):
+        path = os.environ["YAJI_SMOKE_" + role + "_SESSION_FILE"]
+        mode = os.lstat(path)
+        origin = urllib.parse.urlsplit(self.base)
+        if origin.scheme != "https" or not stat.S_ISREG(mode.st_mode) or mode.st_mode & 0o077:
+            raise ValueError("需要 HTTPS 和受保护的测试会话")
+        jar = http.cookiejar.MozillaCookieJar(path)
+        jar.load(ignore_discard=True)
+        for c in jar:
+            if c.name in ("yaji_session", "yaji_csrf") and c.secure and not c.domain_specified and c.domain == origin.hostname and c.path == "/":
+                self.jar.set_cookie(c)
+        result = self.session()
+        if not result.get("user") or not result.get("csrfToken"):
+            raise ValueError("测试会话已过期")
+        return result
 
     def logout(self):
         return self.post("/api/auth/logout")
@@ -150,12 +158,6 @@ class Client:
 
     def my_works(self):
         return self.get("/api/me/works")
-
-    def identities(self):
-        return self.get("/api/me/identities")
-
-    def bind_ldap(self, username: str, password: str):
-        return self.post("/api/me/identities/ldap/bind", json_body={"username": username, "password": password})
 
     def create_work(self, title: str, **extra):
         body = {"title": title, "kind": "skill", "summary": "验收测试作品", **extra}
@@ -200,15 +202,8 @@ class Client:
             raise ApiError(status, "authorize_page", "授权页缺少 state_token")
         return html.unescape(match.group(1)), body
 
-    def oauth_authorize_post(self, state_token: str, *, username: str | None = None,
-                             password: str | None = None, use_ldap: bool = False,
-                             decision: str = "approve"):
+    def oauth_authorize_post(self, state_token: str, *, decision: str = "approve"):
         form = {"state_token": state_token, "decision": decision}
-        if username is not None:
-            form["username"] = username
-            form["password"] = password or ""
-            if use_ldap:
-                form["use_ldap"] = "1"
         status, headers, body = self.request("POST", "/oauth/authorize", form=form, follow_redirects=False)
         location = headers.get("Location", "")
         if status not in (302, 303):

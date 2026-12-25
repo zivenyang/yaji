@@ -15,10 +15,13 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"yaji/internal/platform"
 )
 
 // Config 是进程级配置。字符串字段中可能包含秘密，禁止整体打印。
 type Config struct {
+	M5             []*platform.M5Stream
+	Writers        map[string]*platform.Writer
 	Addr           string
 	PreviewAddr    string
 	PreviewBaseURL string
@@ -52,33 +55,18 @@ type Config struct {
 	SessionSecret string
 	CookieSecure  bool
 
-	InstanceID          string
-	Mode                string
-	RegistrationEnabled bool
+	InstanceID string
+	Mode       string
 
 	// TakedownPublicStatus 是下架作品在公开面返回的 HTTP 状态：410（默认，明确告知已下架）或 404（不泄露存在性）。
 	TakedownPublicStatus string
 	// PublishReview 是首次公开审核模式：auto（默认，直接公开）或 manual（生成 work.publish 审批）。
 	PublishReview string
 
-	// LDAP 仅在 YAJI_LDAP_ENABLED=true 时启用；未配置或暂时不可用不影响本地登录。
-	LDAPEnabled       bool
-	LDAPURL           string
-	LDAPCAFile        string
-	LDAPBindDN        string
-	LDAPBindPassword  string
-	LDAPBaseDN        string
-	LDAPUserFilter    string
-	LDAPUsernameAttr  string
-	LDAPDisplayAttr   string
-	LDAPEmailAttr     string
-	LDAPStableIDAttr  string
-	LDAPGroupBaseDN   string
-	LDAPGroupFilter   string
-	LDAPInstanceID    string
-	LDAPAllowInsecure bool
-	LDAPTimeout       time.Duration
-
+	Platform         *platform.Client
+	LocalLogin       bool
+	Registration     bool
+	Providers        map[string]*platform.Provider
 	GitAllowedHosts  []string
 	GitAllowFile     bool
 	GitAllowInsecure bool
@@ -86,7 +74,6 @@ type Config struct {
 	PreviewEnabled   bool
 	WebDist          string
 	DevSeed          bool
-	DevPassword      string
 
 	// AllowInsecurePublicHTTP 是 public 模式下的显式危险开关（仅隔离验收使用）：
 	// 允许 http PublicOrigin / CookieSecure=false / DB sslmode=disable，但绝不放宽
@@ -94,13 +81,12 @@ type Config struct {
 	AllowInsecurePublicHTTP bool
 
 	// 实例级内存令牌桶（单实例、按进程生效）。0 表示禁用该桶。
-	RateLimitEnabled        bool
-	RateLimitLoginPerMin    int
-	RateLimitRegisterPerMin int
-	RateLimitUploadPerMin   int
-	RateLimitMCPPerMin      int
-	RateLimitReadPerMin     int
-	RateLimitOAuthPerMin    int
+	RateLimitEnabled      bool
+	RateLimitLoginPerMin  int
+	RateLimitUploadPerMin int
+	RateLimitMCPPerMin    int
+	RateLimitReadPerMin   int
+	RateLimitOAuthPerMin  int
 
 	// /healthz 的 analytics worker 健康阈值：启用后超过首次 grace 仍无成功水位，
 	// 或最近成功早于 stale 阈值，判定 stale（degraded），不再无限期把 idle 当 ok。
@@ -233,36 +219,17 @@ func fromGetter(get func(string) string) (*Config, error) {
 		CookieSecure:                     envBool(get, "YAJI_COOKIE_SECURE", false),
 		InstanceID:                       env(get, "YAJI_INSTANCE_ID", "yaji-local"),
 		Mode:                             env(get, "YAJI_MODE", "intranet"),
-		RegistrationEnabled:              envBool(get, "YAJI_REGISTRATION_ENABLED", true),
 		TakedownPublicStatus:             env(get, "YAJI_TAKEDOWN_PUBLIC_STATUS", "410"),
 		PublishReview:                    env(get, "YAJI_PUBLISH_REVIEW", "auto"),
-		LDAPEnabled:                      envBool(get, "YAJI_LDAP_ENABLED", false),
-		LDAPURL:                          strings.TrimSpace(get("YAJI_LDAP_URL")),
-		LDAPCAFile:                       strings.TrimSpace(get("YAJI_LDAP_CA_FILE")),
-		LDAPBindDN:                       strings.TrimSpace(get("YAJI_LDAP_BIND_DN")),
-		LDAPBindPassword:                 strings.TrimSpace(get("YAJI_LDAP_BIND_PASSWORD")),
-		LDAPBaseDN:                       strings.TrimSpace(get("YAJI_LDAP_BASE_DN")),
-		LDAPUserFilter:                   env(get, "YAJI_LDAP_USER_FILTER", "(uid={username})"),
-		LDAPUsernameAttr:                 env(get, "YAJI_LDAP_USERNAME_ATTR", "uid"),
-		LDAPDisplayAttr:                  env(get, "YAJI_LDAP_DISPLAY_NAME_ATTR", "cn"),
-		LDAPEmailAttr:                    env(get, "YAJI_LDAP_EMAIL_ATTR", "mail"),
-		LDAPStableIDAttr:                 env(get, "YAJI_LDAP_STABLE_ID_ATTR", "entryUUID"),
-		LDAPGroupBaseDN:                  strings.TrimSpace(get("YAJI_LDAP_GROUP_BASE_DN")),
-		LDAPGroupFilter:                  strings.TrimSpace(get("YAJI_LDAP_GROUP_FILTER")),
-		LDAPInstanceID:                   strings.TrimSpace(get("YAJI_LDAP_INSTANCE_ID")),
-		LDAPAllowInsecure:                envBool(get, "YAJI_LDAP_ALLOW_INSECURE", false),
-		LDAPTimeout:                      time.Duration(envInt(get, "YAJI_LDAP_TIMEOUT_SECONDS", 10)) * time.Second,
 		GitAllowFile:                     envBool(get, "YAJI_GIT_ALLOW_FILE", false),
 		GitAllowInsecure:                 envBool(get, "YAJI_GIT_ALLOW_INSECURE", false),
 		GitCAFile:                        strings.TrimSpace(get("YAJI_GIT_CA_FILE")),
 		PreviewEnabled:                   envBool(get, "YAJI_PREVIEW_ENABLED", true),
 		WebDist:                          strings.TrimSpace(get("YAJI_WEB_DIST")),
 		DevSeed:                          envBool(get, "YAJI_DEV_SEED", false),
-		DevPassword:                      strings.TrimSpace(get("YAJI_DEV_PASSWORD")),
 		AllowInsecurePublicHTTP:          envBool(get, "YAJI_ALLOW_INSECURE_PUBLIC_HTTP", false),
 		RateLimitEnabled:                 envBool(get, "YAJI_RATE_LIMIT_ENABLED", true),
 		RateLimitLoginPerMin:             envInt(get, "YAJI_RATE_LIMIT_LOGIN_PER_MIN", 60),
-		RateLimitRegisterPerMin:          envInt(get, "YAJI_RATE_LIMIT_REGISTER_PER_MIN", 20),
 		RateLimitUploadPerMin:            envInt(get, "YAJI_RATE_LIMIT_UPLOAD_PER_MIN", 240),
 		RateLimitMCPPerMin:               envInt(get, "YAJI_RATE_LIMIT_MCP_PER_MIN", 600),
 		RateLimitReadPerMin:              envInt(get, "YAJI_RATE_LIMIT_READ_PER_MIN", 6000),
@@ -429,24 +396,6 @@ func fromGetter(get func(string) string) (*Config, error) {
 		return nil, fmt.Errorf("YAJI_ANALYTICS_AGGREGATE_RETENTION_MONTHS=%d 太短：必须覆盖 EVENT_RETENTION_DAYS=%d + LOOKBACK_DAYS=%d",
 			cfg.AnalyticsAggregateRetentionMonth, cfg.AnalyticsEventRetentionDays, cfg.AnalyticsLookbackDays)
 	}
-	if cfg.LDAPEnabled {
-		u, err := url.Parse(cfg.LDAPURL)
-		if err != nil || u.Host == "" {
-			return nil, fmt.Errorf("YAJI_LDAP_ENABLED=true 时 YAJI_LDAP_URL 必须是有效地址")
-		}
-		if u.Scheme != "ldaps" && !(cfg.LDAPAllowInsecure && u.Scheme == "ldap") {
-			return nil, fmt.Errorf("YAJI_LDAP_URL 必须是 ldaps://；仅测试可设置 YAJI_LDAP_ALLOW_INSECURE=true 使用 ldap://")
-		}
-		if cfg.LDAPBaseDN == "" {
-			return nil, fmt.Errorf("YAJI_LDAP_ENABLED=true 时 YAJI_LDAP_BASE_DN 不能为空")
-		}
-		if (cfg.LDAPGroupBaseDN == "") != (cfg.LDAPGroupFilter == "") {
-			return nil, fmt.Errorf("YAJI_LDAP_GROUP_BASE_DN 与 YAJI_LDAP_GROUP_FILTER 必须同时配置或同时留空")
-		}
-		if cfg.LDAPTimeout <= 0 {
-			cfg.LDAPTimeout = 10 * time.Second
-		}
-	}
 	if cfg.DatabaseURL == "" {
 		return nil, fmt.Errorf("缺少 YAJI_DATABASE_URL；可参考仓库根目录 .env.example")
 	}
@@ -458,10 +407,6 @@ func fromGetter(get func(string) string) (*Config, error) {
 	}
 	if cfg.S3AccessKey == "" || cfg.S3SecretKey == "" {
 		return nil, fmt.Errorf("缺少 YAJI_S3_ACCESS_KEY / YAJI_S3_SECRET_KEY；可参考仓库根目录 .env.example")
-	}
-	if cfg.DevPassword == "" {
-		// 仅开发 seed 使用；生产不要显式调用 seed。
-		cfg.DevPassword = "yaji-dev-only"
 	}
 	trusted, err := parseTrustedProxies(strings.TrimSpace(get("YAJI_TRUSTED_PROXY_CIDRS")))
 	if err != nil {
@@ -795,8 +740,8 @@ func (c *Config) validateSecurity() error {
 		return fmt.Errorf("YAJI_MODE=public 时 YAJI_SESSION_SECRET 不安全：%s；请使用至少 %d 字符的高熵随机值（如 openssl rand -base64 48）",
 			reason, publicSessionSecretMinLen)
 	}
-	if c.SessionSecret == c.DevPassword || c.SessionSecret == c.S3SecretKey {
-		return fmt.Errorf("YAJI_MODE=public 时 YAJI_SESSION_SECRET 不能与其他秘密（DevPassword/S3）相同")
+	if c.SessionSecret == c.S3SecretKey {
+		return fmt.Errorf("YAJI_MODE=public 时 YAJI_SESSION_SECRET 不能与其他秘密（S3）相同")
 	}
 	for _, v := range []struct{ name, value string }{
 		{"YAJI_S3_SECRET_KEY", c.S3SecretKey},
@@ -819,7 +764,6 @@ type rateLimitSetting struct {
 func (c *Config) rateLimitSettings() []rateLimitSetting {
 	return []rateLimitSetting{
 		{"YAJI_RATE_LIMIT_LOGIN_PER_MIN", c.RateLimitLoginPerMin},
-		{"YAJI_RATE_LIMIT_REGISTER_PER_MIN", c.RateLimitRegisterPerMin},
 		{"YAJI_RATE_LIMIT_UPLOAD_PER_MIN", c.RateLimitUploadPerMin},
 		{"YAJI_RATE_LIMIT_MCP_PER_MIN", c.RateLimitMCPPerMin},
 		{"YAJI_RATE_LIMIT_READ_PER_MIN", c.RateLimitReadPerMin},
@@ -1066,4 +1010,135 @@ func defaultFrameAncestors(publicOrigin string) []string {
 		out = append(out, origin)
 	}
 	return out
+}
+
+func (c *Config) ConfigurePlatform() error {
+	c.Writers = nil
+	c.M5 = nil
+	if err := c.configureSources(); err != nil {
+		return err
+	}
+	var err error
+	c.Writers, err = platform.LoadWriters(os.Getenv("YAJI_WRITERS_FILE"), c.PublicOrigin, c.Platform, c.Providers)
+	if err == nil {
+		c.M5, err = platform.LoadM5(os.Getenv("YAJI_M5_FILE"), c.PublicOrigin, c.Platform, c.Providers, c.Writers)
+	}
+	return err
+}
+func (c *Config) configureSources() error {
+	get := os.Getenv
+	c.Platform = nil
+	if !c.CookieSecure || !platform.Origin(c.PublicOrigin) {
+		return fmt.Errorf("身份服务要求 HTTPS origin 和 YAJI_COOKIE_SECURE=true")
+	}
+	var err error
+	c.Providers, err = platform.LoadProviders(get("YAJI_PROVIDERS_FILE"), c.PublicOrigin)
+	if err != nil {
+		return err
+	}
+	c.LocalLogin = get("YAJI_LOCAL_LOGIN") == "true"
+	c.Registration = get("YAJI_LOCAL_REGISTRATION") == "true"
+	for _, k := range []string{"YAJI_LOCAL_LOGIN", "YAJI_LOCAL_REGISTRATION", "YAJI_OIAM_ENABLED", "YAJI_DIRECT_ENABLED", "YAJI_DELEGATION_ENABLED"} {
+		if v := get(k); v != "" && v != "true" && v != "false" {
+			return fmt.Errorf("%s 只能为 true 或 false", k)
+		}
+	}
+	if c.Registration && !c.LocalLogin {
+		return fmt.Errorf("注册要求启用本地登录")
+	}
+	if get("YAJI_DIRECT_ENABLED") != "true" {
+		for _, p := range c.Providers {
+			p.Readers = nil
+		}
+	} else if !c.DelegationEnabled() {
+		return fmt.Errorf("直连委托需要至少一个受信客户端")
+	}
+	enabled := get("YAJI_OIAM_ENABLED")
+	// Older deployments select oiam by providing its issuer.
+	if enabled == "false" || enabled == "" && get("YAJI_OIAM_ISSUER") == "" {
+		if enabled == "" && (get("YAJI_OIAM_INTERNAL_ORIGIN") != "" || get("YAJI_OIAM_SECRET_FILE") != "") {
+			return fmt.Errorf("oiam 配置不完整")
+		}
+		if get("YAJI_DELEGATION_ENABLED") == "true" {
+			return fmt.Errorf("集中委托要求启用 oiam")
+		}
+		if !c.LocalLogin && c.WebProviderCount() == 0 {
+			return fmt.Errorf("请明确启用登录来源")
+		}
+		return nil
+	}
+	if c.Provider(get("YAJI_OIAM_ISSUER")) != nil {
+		return fmt.Errorf("重复登记 issuer")
+	}
+	if get("YAJI_INTERNAL_ADDR") == "" {
+		return fmt.Errorf("请设置 YAJI_COOKIE_SECURE=true 和独立 YAJI_INTERNAL_ADDR")
+	}
+	client, err := platform.New(c.PublicOrigin, get("YAJI_OIAM_ISSUER"), get("YAJI_OIAM_INTERNAL_ORIGIN"), get("YAJI_OIAM_SECRET_FILE"), get("YAJI_OIAM_PUBLIC_CA_FILE"), get("YAJI_INTERNAL_CA_FILE"), get("YAJI_INTERNAL_CERT_FILE"), get("YAJI_INTERNAL_KEY_FILE"))
+	if err != nil {
+		return err
+	}
+	switch get("YAJI_DELEGATION_ENABLED") {
+	case "true":
+		if err := client.EnableDelegation(get("YAJI_GATEWAY_JWKS_FILE")); err != nil {
+			return err
+		}
+	case "", "false":
+	default:
+		return fmt.Errorf("YAJI_DELEGATION_ENABLED 只能为 true 或 false")
+	}
+	c.Platform = client
+	return nil
+}
+
+// WebProviderCount excludes local login and delegation-only providers.
+func (c *Config) WebProviderCount() int {
+	count := 0
+	if c.Platform != nil {
+		count++
+	}
+	for _, p := range c.Providers {
+		if p.WebEnabled() {
+			count++
+		}
+	}
+	return count
+}
+
+func (c *Config) Provider(issuer string) *platform.Provider {
+	for _, p := range c.Providers {
+		if p.Issuer == issuer {
+			return p
+		}
+	}
+	return nil
+}
+func (c *Config) Trusted(id string) *platform.Reader {
+	for _, p := range c.Providers {
+		if r := p.Readers[id]; r != nil {
+			return r
+		}
+	}
+	return nil
+}
+func (c *Config) DelegationEnabled() bool {
+	if c.Platform.DelegationEnabled() {
+		return true
+	}
+	for _, p := range c.Providers {
+		if len(p.Readers) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *Config) M5Enabled() bool {
+	for _, st := range c.M5 {
+		for _, r := range st.Clients {
+			if r.Enabled {
+				return true
+			}
+		}
+	}
+	return false
 }

@@ -9,14 +9,12 @@ import type { InstanceInfo, SessionResponse, User } from './api-types'
 const emptyInstance: InstanceInfo = {
   id: '',
   mode: 'intranet',
-  registrationEnabled: false,
-  ldapEnabled: false,
   oidcEnabled: false,
+  localLogin: false, registration: false, providers: {},
   previewEnabled: true,
   publishReview: 'auto',
 }
 
-export type RegisterInput = { username: string; displayName: string; password: string }
 
 type AuthContextValue = {
   status: 'loading' | 'ready'
@@ -29,9 +27,6 @@ type AuthContextValue = {
   loginOpen: boolean
   openLogin: () => void
   closeLogin: () => void
-  login: (username: string, password: string) => Promise<void>
-  ldapLogin: (username: string, password: string) => Promise<void>
-  register: (input: RegisterInput) => Promise<void>
   logout: () => Promise<void>
   refreshSession: () => Promise<void>
 }
@@ -45,7 +40,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [csrfToken, setCsrfToken] = useState<string | null>(null)
   const [sessionError, setSessionError] = useState<ApiError | null>(null)
   const [sessionExpired, setSessionExpired] = useState(false)
-  const [loginOpen, setLoginOpen] = useState(false)
+  const [loginOpen, setLoginOpen] = useState(() => new URLSearchParams(window.location.search).has('login_continue'))
 
   const applySession = useCallback((session: SessionResponse) => {
     setUser(session.user)
@@ -84,36 +79,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void loadSession(true)
   }, [loadSession])
 
-  const login = useCallback(async (username: string, password: string) => {
-    const result = await api.login(username, password)
-    api.setCsrfToken(result.csrfToken)
-    setUser(result.user)
-    setCsrfToken(result.csrfToken)
-    setSessionExpired(false)
-    setSessionError(null)
-    setLoginOpen(false)
-  }, [])
-
-  const ldapLogin = useCallback(async (username: string, password: string) => {
-    const result = await api.ldapLogin(username, password)
-    api.setCsrfToken(result.csrfToken)
-    setUser(result.user)
-    setCsrfToken(result.csrfToken)
-    setSessionExpired(false)
-    setSessionError(null)
-    setLoginOpen(false)
-  }, [])
-
-  const register = useCallback(async (input: RegisterInput) => {
-    const result = await api.register(input)
-    api.setCsrfToken(result.csrfToken)
-    setUser(result.user)
-    setCsrfToken(result.csrfToken)
-    setSessionExpired(false)
-    setSessionError(null)
-    setLoginOpen(false)
-  }, [])
-
   const logout = useCallback(async () => {
     await api.logout()
     endSession(false)
@@ -127,9 +92,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AuthContextValue>(() => ({
     status, user, instance, csrfToken, sessionError, sessionExpired,
-    clearExpired, loginOpen, openLogin, closeLogin, login, ldapLogin, register, logout,
+    clearExpired, loginOpen, openLogin, closeLogin, logout,
     refreshSession: () => loadSession(false),
-  }), [status, user, instance, csrfToken, sessionError, sessionExpired, clearExpired, loginOpen, openLogin, closeLogin, login, ldapLogin, register, logout, loadSession])
+  }), [status, user, instance, csrfToken, sessionError, sessionExpired, clearExpired, loginOpen, openLogin, closeLogin, logout, loadSession])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

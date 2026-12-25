@@ -16,7 +16,9 @@
 
 **0034 · 话题固定版本作品卡（同一实现分支，实现时沿用 MCP v11）** 话题与回复可各附一个当前公开固定版本卡，所有读取与幂等重放按当前作品/版本暴露状态重新核验；原作者对真实 credit 引用的作品主动推荐到展览时复用现有 `creator_featured` 提醒。附卡不产生 credit、创作回响或通知。接口与验收细节见[作品话题计划](work-topics-plan.md)及[API 契约 §6.2](api-contract.md)。
 
-当前实现分支的迁移 head 为 `0039_discussion_events.sql`。下方 P4 GA 冻结基线的 `23` 版迁移链与后续历史条目保持为当时的冻结快照。
+当前迁移头为 `0045_multi_delegation.sql`。[M5](m5-identity.md)新增 `YAJI_M5_FILE`、独立 M5 登记、密钥用途、消费、短票和事件流，M4 步骤改为按路由和业务键唯一。公开 POST /oauth/token 和 /mcp 增加只读分支。内网 POST /internal/m5/ 下接收 capabilities 和 events，回调 jwks、access-status 和 reconcile。通用工具仍为 v16。
+
+上一迁移头为 0044_reviewed_write.sql。[M4 受控写入](m4-identity.md)新增 YAJI_WRITERS_FILE、写登记与事件表、原键步骤与回执、v3 和双边写内部接口，通用工具 v16 不变。此前迁移头为 `0043_identity_transition.sql`，同一外部主体仅允许一条当前绑定，已退役的绑定保留原凭据归属。[M3.5](m3.5-identity.md) 追加来源绑定、本地凭据、受信客户端与直连撤销记录，新增 `YAJI_LOCAL_LOGIN`、`YAJI_LOCAL_REGISTRATION`、`YAJI_OIAM_ENABLED`、`YAJI_PROVIDERS_FILE`、`YAJI_DIRECT_ENABLED`，新增 `POST /api/auth/local/login`、`POST /api/auth/local/register` 及独立 mTLS 接口 `POST /internal/direct/v1/identity-events`。工具契约仍为 v16。[M3 只读委托](m3-delegation.md)增加 `YAJI_DELEGATION_ENABLED`、`YAJI_GATEWAY_JWKS_FILE` 和独立的令牌、证明去重表。公开入口沿用 `/oauth/token` 与 `/mcp`，内部 mTLS 新增 `POST /internal/v2/delegation-capabilities`。下方 P4 GA 冻结基线的 `23` 版迁移链与后续历史条目保持为当时的冻结快照。
 
 **RC2 · 0032 / 工具契约 v11**　`0032_retire_thanks.sql` 删除旧的版本致谢及两项关联里程碑，不转成作品点赞。HTTP 移除版本致谢路由，`yaji_set_representative_work` 替换 `yaji_set_gallery_action`，`maintain` 可发现 `yaji_fork_version`。创作回响只计公开创作引用。当前契约以 [HTTP 与 MCP 说明](api-contract.md)及 `backend/internal/contracttest/testdata` 为准。
 
@@ -156,7 +158,6 @@ PATCH /api/works/{workId}/issues/{number}
 PATCH /api/works/{workId}/labels/{labelId}
 PATCH /api/works/{workId}/versions/{versionId}
 POST /api/me/notifications/read
-POST /api/me/password
 POST /api/users/{userId}/follow
 POST /api/works
 POST /api/works/{workId}/appeals
@@ -241,17 +242,15 @@ POST /api/admin/works/{workId}/versions/{versionId}/takedown
 ### 2.9 身份与会话
 
 ```text
-GET /api/auth/ldap
-GET /api/auth/oidc
+GET /api/auth/oidc/start
+GET /api/auth/oidc/callback
+POST /api/auth/oidc/switch
 GET /api/auth/session
-GET /api/me/identities
-POST /api/auth/ldap
-POST /api/auth/login
 POST /api/auth/logout
-POST /api/auth/oidc
-POST /api/auth/register
-POST /api/me/identities/ldap/bind
+PATCH /api/me/profile
 ```
+
+独立 mTLS 监听只接收 `POST /internal/v1/identity-events`。
 
 ### 2.10 运维/审计/作业
 
@@ -308,7 +307,6 @@ bearer_token
 checksum_mismatch
 cookie_required
 csrf_invalid
-current_password_invalid
 dist_failed
 empty_artifact
 forbidden
@@ -318,16 +316,10 @@ github_token
 gitlab_token
 gone
 idempotency_conflict
-identity_already_bound
 invalid_artifact
-invalid_credentials
 invalid_params
 invalid_token
 last_admin
-ldap_already_bound
-ldap_not_configured
-local_password_not_set
-local_password_required
 not_found
 not_implemented
 outcome_unknown
@@ -335,7 +327,6 @@ preview_unavailable
 preview_unsupported_type
 private_key
 processing
-registration_disabled
 requester_inactive
 retry_same_key
 slack_token
@@ -509,25 +500,19 @@ YAJI_HEALTH_ANALYTICS_FIRST_RUN_GRACE
 YAJI_HEALTH_ANALYTICS_STALE_AFTER
 ```
 
-### LDAP
+### 平台身份
+
+专用 Agent 测试库使用 `YAJI_AGENT_OWNER_SUBJECT` 指定合成作品作者。
 
 ```text
-YAJI_LDAP_ALLOW_INSECURE
-YAJI_LDAP_BASE_DN
-YAJI_LDAP_BIND_DN
-YAJI_LDAP_BIND_PASSWORD
-YAJI_LDAP_CA_FILE
-YAJI_LDAP_DISPLAY_NAME_ATTR
-YAJI_LDAP_EMAIL_ATTR
-YAJI_LDAP_ENABLED
-YAJI_LDAP_GROUP_BASE_DN
-YAJI_LDAP_GROUP_FILTER
-YAJI_LDAP_INSTANCE_ID
-YAJI_LDAP_STABLE_ID_ATTR
-YAJI_LDAP_TIMEOUT_SECONDS
-YAJI_LDAP_URL
-YAJI_LDAP_USERNAME_ATTR
-YAJI_LDAP_USER_FILTER
+YAJI_OIAM_ISSUER
+YAJI_OIAM_INTERNAL_ORIGIN
+YAJI_OIAM_SECRET_FILE
+YAJI_OIAM_PUBLIC_CA_FILE
+YAJI_INTERNAL_ADDR
+YAJI_INTERNAL_CA_FILE
+YAJI_INTERNAL_CERT_FILE
+YAJI_INTERNAL_KEY_FILE
 ```
 
 ### 只读镜像
@@ -564,7 +549,6 @@ YAJI_COOKIE_SECURE
 YAJI_DATABASE_URL
 YAJI_DB_SSLROOTCERT
 YAJI_DB_SSLMODE
-YAJI_DEV_PASSWORD
 YAJI_DEV_SEED
 YAJI_INSTANCE_ID
 YAJI_LOG_FORMAT
@@ -573,7 +557,6 @@ YAJI_MIGRATION_TIMEOUT
 YAJI_MODE
 YAJI_PUBLIC_ORIGIN
 YAJI_PUBLISH_REVIEW
-YAJI_REGISTRATION_ENABLED
 YAJI_SESSION_SECRET
 YAJI_STRICT_SECRETS
 YAJI_TAKEDOWN_PUBLIC_STATUS
@@ -611,7 +594,6 @@ YAJI_RATE_LIMIT_LOGIN_PER_MIN
 YAJI_RATE_LIMIT_MCP_PER_MIN
 YAJI_RATE_LIMIT_OAUTH_PER_MIN
 YAJI_RATE_LIMIT_READ_PER_MIN
-YAJI_RATE_LIMIT_REGISTER_PER_MIN
 YAJI_RATE_LIMIT_UPLOAD_PER_MIN
 ```
 

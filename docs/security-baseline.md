@@ -24,9 +24,9 @@
 
 ## 2. 会话、Cookie 与 CSRF
 
-- 会话 Cookie `yaji_session`：`HttpOnly`、`SameSite=Lax`、`Path=/`、`Secure=YAJI_COOKIE_SECURE`、正 `MaxAge`（`SessionTTL`）。
+- 会话 Cookie `yaji_session`：`HttpOnly`、`SameSite=Lax`、`Path=/`、`Secure（启动时强制）`、正 `MaxAge`（`SessionTTL`）。
 - CSRF Cookie `yaji_csrf`：非 HttpOnly（前端需读取），写入 `X-CSRF-Token`，其余属性同上。
-- **CSRF 覆盖所有 Cookie 认证的非安全方法**（POST/PUT/PATCH/DELETE）：Header、Cookie、DB `sessions.csrf_token` 三方常量时间一致，否则 `403 csrf_invalid`。豁免仅：登录/注册/LDAP 登录（无会话）与 `/oauth/*` 授权页（独立流程）；**logout 不豁免**。
+- Cookie 写入要求请求头、Cookie 和数据库中的 CSRF 值一致。账号切换另验同源 Origin、原会话与一次性浏览器事务。OAuth 授权表单另验签名状态、浏览器 Cookie、会话及一次性决策。退出仍需 CSRF。
 - Bearer/OAuth 请求不校验 CSRF（不使用 Cookie）。
 - 会话撤销：登出撤销当前会话；禁用账号撤销该用户全部会话 + OAuth access/refresh token + 未消费授权码（`RevokeAllUserCredentials`）；撤销后的 token 在 `lookupBearer` 与 MCP 认证处立即 401。
 - 测试：`internal/auth/auth_cookie_test.go`、`internal/api/integration_test.go`（撤销后 MCP 401，集成环境）。
@@ -63,8 +63,7 @@
 
 | 桶 | 路径 | 默认 | env |
 |---|---|---|---|
-| 登录/LDAP | `POST /api/auth/login`、`POST /api/auth/ldap` | 60/min/IP | `YAJI_RATE_LIMIT_LOGIN_PER_MIN` |
-| 注册 | `POST /api/auth/register` | 20/min/IP | `YAJI_RATE_LIMIT_REGISTER_PER_MIN` |
+| 平台登录 | `/api/auth/oidc/*` | 60/min/IP | `YAJI_RATE_LIMIT_LOGIN_PER_MIN` |
 | 上传创建 | `POST /api/transfers/uploads` | 240/min/IP | `YAJI_RATE_LIMIT_UPLOAD_PER_MIN` |
 | MCP 传输层 | `POST /mcp`（认证前） | 600/min/IP | `YAJI_RATE_LIMIT_MCP_PER_MIN` |
 | MCP tools/call | 认证后按账号 | 600/min/账号 | 同上（yajid 注入） |
@@ -114,7 +113,7 @@
 5. 内网默认信任 RFC1918 反代网段；若宿主暴露 app 端口给不可信内网，可伪造 XFF 绕过限流（不涉及权限），生产应显式收紧 `YAJI_TRUSTED_PROXY_CIDRS`。
 6. intranet 默认 dev 占位秘密仅告警不阻断；生产（public）强制拒绝。发行安装必须替换全部秘密。
 7. 无跨实例审计日志外送；日志轮转/保留由部署负责。
-8. LDAP TLS 由部署方提供可信 CA；`YAJI_LDAP_ALLOW_INSECURE` 仅测试。
+8. 主站、oiam 和并蒂莲各自使用独立 HTTPS 主机名。内部接口独立 mTLS，禁止记录回调查询、令牌或 Cookie。见[身份安全与撤销](m2-identity.md)。
 9. **CSP 依赖 frontend 镜像重建 + `YAJI_PREVIEW_BASE_URL` 配置**：nginx 模板与镜像绑定，旧 frontend 镜像不能配新 compose（`/etc/nginx/conf.d` 为 tmpfs 且无模板时站点起不来）；`YAJI_PREVIEW_ORIGIN` 未设置/为空时预览 iframe 会被 CSP 拦截。浏览器 console 无 violation 的实测由 QA 在最终 SHA 完成。
 
 ## 10. 依赖与工具链扫描（P4 GA）

@@ -7,8 +7,8 @@
 // instead of continuing to render stale identity.
 import {
   isRecord, mapAccountAnalytics, mapAdminAppeal, mapAdminModeration, mapAdminOverview, mapAdminReportList, mapAppealDecision, mapAppealSubmission,
-  mapApproval, mapAudit, mapAuthResult, mapBookmarkView, mapFollowingUser,
-  mapFollowResult, mapIdentities, mapIssue, mapIssueComment, mapIssueDetail, mapIssueLabelResponse, mapIssueLabels, mapIssueList, mapIssueResponse,
+  mapApproval, mapAudit,  mapBookmarkView, mapFollowingUser,
+  mapFollowResult,  mapIssue, mapIssueComment, mapIssueDetail, mapIssueLabelResponse, mapIssueLabels, mapIssueList, mapIssueResponse,
   mapJob, mapLikeResult, mapMeProfile, mapMember, mapMirrorHealth, mapMyAppeal, mapNotificationList,
   mapReport, mapAdminReport,
   mapLicenseOptions, mapPackageAvailability, mapPackageMetadata, mapPackageResolution, mapPreviewTicket, mapPublishVersionResult,
@@ -22,14 +22,14 @@ import { decodeWorkPatch } from './work-patch.ts'
 import type {
   AccountAnalytics, ActionPreview, AdminAppeal, AdminModerationOverview, AdminOverview, AdminReport, AdminReportQuery, AnalyticsRange, AppealDecision, AppealSubmission, Approval, ApprovalOutcome,
   AuditRecord, BookmarkView, CreateIssueInput, CreateLabelInput, CreateUploadInput, CreateVersionInput, CreateWorkInput, DecideAppealInput,
-  DecideReportInput, FollowingUser, FollowResult, GitImportInput, Identity, Issue, IssueComment, IssueDetail, IssueLabel, IssueListQuery,
+  DecideReportInput, FollowingUser, FollowResult, GitImportInput,  Issue, IssueComment, IssueDetail, IssueLabel, IssueListQuery,
   IssueListResponse, JobRecord, LicenseOption, LikeResult, MarkNotificationsReadInput, MarkNotificationsReadResult,
   MemberSummary, MirrorHealth, ModerateIssueInput, MyAppeal, MeProfile,
   NotificationListResponse, Page, PackageAvailability, PackageMetadata, PackageResolution, PreviewTicket, PublishVersionResult, RegistryCatalogEntry,
   RegistryDiscovery, RegistryHealth, RegistryManifest, RegistryPackument, Report, RestoreInput,
   ReissueVersionInput,
   SessionResponse, SubmitAppealInput, SubmitReportInput, TakedownInput, WorkTopic, WorkTopicDetail, TopicReply, TopicWorkCardInput, TopicIssueInput, TopicIssueReceipt, UpdateIssueInput, UpdateLabelInput, UploadComplete, UploadPartResult, UploadSession, UploadStatus, WorkAnalytics, WorkStatsResponse,
-  UpdateVersionInput, User, UserProfile, VersionLegalPatch, VersionSummary, VersionView, WorkCard, WorkModerationDetail, WorkPatch,
+  UpdateVersionInput,  UserProfile, VersionLegalPatch, VersionSummary, VersionView, WorkCard, WorkModerationDetail, WorkPatch,
   CreationRecipe, ReuseReference, Gallery, GalleryEntry, Recommendation, WorksQuery, WorkView,
 } from './api-types.ts'
 import type { CurationState, Exhibition, ExhibitionEdit } from './exhibition.ts'
@@ -191,36 +191,14 @@ class ApiClient {
     return mapSession(await this.request<unknown>('/api/auth/session', {}, { skipUnauthorized: true }))
   }
 
-  async login(username: string, password: string): Promise<{ user: User; csrfToken: string | null }> {
-    return mapAuthResult(await this.request<unknown>('/api/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ username, password }),
-    }, { skipUnauthorized: true }))
+  async updateProfile(displayName: string): Promise<void> {
+    await this.request('/api/me/profile', { method: 'PATCH', body: JSON.stringify({displayName}) })
   }
 
-  async ldapLogin(username: string, password: string): Promise<{ user: User; csrfToken: string | null }> {
-    return mapAuthResult(await this.request<unknown>('/api/auth/ldap', {
-      method: 'POST',
-      body: JSON.stringify({ username, password }),
-    }, { skipUnauthorized: true }))
-  }
-
-  async identities(): Promise<Identity[]> {
-    return mapIdentities(await this.request<unknown>('/api/me/identities'))
-  }
-
-  async bindLDAPIdentity(username: string, password: string): Promise<Identity[]> {
-    return mapIdentities(await this.request<unknown>('/api/me/identities/ldap/bind', {
-      method: 'POST',
-      body: JSON.stringify({ username, password }),
-    }))
-  }
-
-  async register(input: { username: string; displayName: string; password: string }): Promise<{ user: User; csrfToken: string | null }> {
-    return mapAuthResult(await this.request<unknown>('/api/auth/register', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    }, { skipUnauthorized: true }))
+  async localSignIn(username: string, password: string, register: boolean, continuation: string): Promise<{redirect: string}> {
+    return this.request(register ? '/api/auth/local/register' : '/api/auth/local/login', {
+      method: 'POST', body: JSON.stringify({ username, password, continue: continuation }),
+    }, { skipUnauthorized: true })
   }
 
   async logout(): Promise<void> {

@@ -9,18 +9,8 @@ import type { Language } from './i18n.ts'
 
 const englishApiErrors: Record<string, string> = {
   unauthorized: 'Please sign in to continue.',
-  invalid_credentials: 'Incorrect username or password.',
+  temporarily_unavailable: 'Platform sign-in is temporarily unavailable. Try again later.',
   account_disabled: 'This account has been disabled. Contact an administrator.',
-  ldap_not_configured: 'LDAP is not configured on this instance; local sign-in still works.',
-  ldap_unavailable: 'The directory service is temporarily unavailable; local sign-in still works.',
-  ldap_tls_failed: 'The directory certificate could not be verified. Ask an administrator to check the intranet CA and hostname.',
-  ldap_not_admitted: 'This directory account is not admitted to this instance.',
-  ldap_identity_unsupported: 'The directory entry has no stable identity attribute, so no account can be linked safely.',
-  ldap_already_bound: 'This account already has a directory identity bound.',
-  identity_already_bound: 'That directory identity is already bound to another Yaji account; nothing was merged.',
-  local_password_required: 'That account has no local password and cannot be used as a binding target.',
-  local_password_not_set: 'This directory-only account has no local password yet.',
-  registration_disabled: 'Self-service registration is disabled on this instance.',
   forbidden: 'Your account is not allowed to do this.',
   not_found: 'The requested object does not exist or is not visible to you.',
   version_not_found: 'The requested version does not exist, is malformed, was withdrawn or quarantined. Fixed links never switch to another version.',
@@ -87,7 +77,7 @@ const englishApiErrors: Record<string, string> = {
 
 const chineseApiErrors: Record<string, string> = {
   unauthorized: '请登录后再继续。',
-  invalid_credentials: '用户名或密码不正确。',
+  temporarily_unavailable: '平台身份服务暂时不可用，请稍后重试。',
   account_disabled: '账号已被停用，请联系管理员。',
   forbidden: '当前账号没有执行此操作的权限。',
   not_found: '对象不存在或对你不可见。',

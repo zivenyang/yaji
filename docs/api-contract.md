@@ -1,5 +1,11 @@
 # 雅集 API 契约（P4 GA 冻结基线，current-only）
 
+**M5 本人查询**　见[接入、拒绝条件和撤销矩阵](m5-identity.md)及[冻结向量](../backend/internal/api/testdata/oiam-m5.json)。新增可选 `YAJI_M5_FILE`。登记的 `m5-read-1` 客户端使用精确七项表单 POST /oauth/token、双 RS256 证明和每次在线回查。短票最长 60 秒，不刷新。POST /mcp 使用协议 2025-06-18，仅开放无参 `yaji_whoami` 和 `yaji_list_my_works`，投影 user.id 和前 50 项 id、title。内网 mTLS 的 POST /internal/m5/capabilities 和 /internal/m5/events 分别接收能力探测和撤销，出站仅向登记权威 POST /internal/m5/jwks、/internal/m5/access-status、/internal/m5/reconcile。M5 请求上限 16 KiB，MCP 响应上限 1 MiB，其他响应上限 16 KiB。M4 同键按写登记隔离。
+
+**M4 新增受控分支**　[报文、操作表、时限和错误恢复](m4-identity.md)。`YAJI_WRITERS_FILE` 为空时关闭。`POST /oauth/token` 的写分支只接受 16 KiB 内七项 JWT 兑换表单。`POST /mcp` 写票仅使用协议 2025-06-18 和获准的单一步骤，tools/call 上限 1 MiB，其余 16 KiB。成功只投影 member_id、state 和 receipt。审批等待返回 waiting 与 approval_id。独立 OAuth 的通用工具契约 v16 保持原样。
+
+内部独立 mTLS 监听在 `/internal/v3/` 和 `/internal/direct/write/v1/` 下仅接收 POST delegation-capabilities、review-facts、review-receipt。双边另收 identity-events。雅集调用 review-status、access-status，双边另调 reconcile。公开入口不转发。逐字段样例见[集中](../backend/internal/platform/testdata/m4/m4.json)和[双边](../backend/internal/platform/testdata/m4/m4-direct.json)。
+
 **当前工具契约 v16** · 新增[版本差异、验证与维护状态](rc10-quality-trust.md) · v15 [创作发现与署名预览](rc9-creation-reuse.md) · v14 [公开话题跟进与通知偏好](rc8-community.md) · 详见[版本声明、样例与关系](architecture/creation.md)。创建版本和 Git 导入统一传 `creation`，移除旧 `taskSpec` 和顶层 `dependencies`。WorkCard 增加 `showcase`、`hasCapability`，版本详情增加 `showcase`、`capability`。`yaji:read` 新增 `yaji_search_capabilities`、`yaji_get_capability`、`yaji_resolve_dependencies`、`yaji_get_creation_recipe`。`yaji:publish` 新增 `yaji_set_work_cover`；v12 增加作品话题读写 MCP 工具与话题/回复定向举报参数。MCP 请求体最多 8 MiB，内联文件解码后总计最多 4 MiB。
 
 **状态：** P4 GA 收口冻结稿（2026-12-02）；P1/P2/P3 契约继续有效。GA 后破坏性变更必须升协议版本 + 迁移 + 独立评审，见 [compatibility-policy.md](compatibility-policy.md)。**不兼容 pre-P1/pre-P2**：旧字段、旧路由、quality 工作流、by-id 下载、旧审批语义、P1 `feedback` 举报兜底均已删除；发送未知字段按严格 JSON `400 unknown_field`。历史契约见 [legacy/api-contract-first-slice.md](legacy/api-contract-first-slice.md)（无效，仅追溯）。
@@ -9,7 +15,7 @@
 
 - Web/API 同源 `/api`；独立预览站 `YAJI_PREVIEW_BASE_URL`（不同 origin，ticket 能力 URL）；Registry 只读 `/api/registry`；独立只读镜像 `yaji-mirror`（`YAJI_MIRROR_MODE=proxy|sync`，见 §4.1）。
 - 关键配置：`YAJI_MODE=intranet|public`、`YAJI_PUBLISH_REVIEW=auto|manual`、`YAJI_TAKEDOWN_PUBLIC_STATUS=410|404`、`YAJI_PREVIEW_ENABLED`、`YAJI_PREVIEW_HOST_MODE=path|host|auto`、`YAJI_PREVIEW_WILDCARD_HOST`、`YAJI_PUBLIC_ORIGIN`、`YAJI_MIRROR_STATUS_URL`（源站后台镜像健康探测，可选）、S3/DB/session secret。
-- 实例信息：`GET /api/auth/session` 返回 `instance{id,mode,registrationEnabled,ldapEnabled,oidcEnabled,previewEnabled,publishReview}`；健康检查 `GET /healthz` 额外返回 `analytics{enabled,status,lastAggregatedDay,lastRunAt}`（只含聚合摘要，不含个体数据/错误详情）。
+- 实例信息：`GET /api/auth/session` 返回 `instance{id,mode,oidcEnabled,providers,localLogin,registration,previewEnabled,publishReview}`；健康检查 `GET /healthz` 额外返回 `analytics{enabled,status,lastAggregatedDay,lastRunAt}`（只含聚合摘要，不含个体数据/错误详情）。
 
 ## 1. 通用约定
 
@@ -35,16 +41,15 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/api/auth/register` | 注册（用户名小写）；受实例开关/限流 |
-| POST | `/api/auth/login` | 密码登录，设 Cookie + CSRF |
+| POST | `/api/auth/local/login` | 本地密码登录，同源 JSON，username、password、可选 continue。返回 redirect，空值表示留在本站 |
+| POST | `/api/auth/local/register` | 仅显式开启时允许，自助创建普通成员后登录。与登录使用相同请求和响应 |
+| GET | `/api/auth/oidc/start` | provider 选择登记来源，return_to 保存站内页面、查询和片段。独立授权续接使用浏览器绑定的 continue |
+| GET | `/api/auth/oidc/callback` | 一次性浏览器事务，成功签发本站会话或提示切换 |
+| POST | `/api/auth/oidc/switch` | 同源表单和一次性 state，confirm 切换，cancel 终止 |
+| PATCH | `/api/me/profile` | 仅本站 Cookie 和 CSRF，修改 displayName，1–40 字符 |
 | POST | `/api/auth/logout` | 注销 |
 | GET | `/api/auth/session` | 会话/实例信息/CSRF |
-| GET/POST | `/api/auth/ldap` | LDAP 登录（实例启用时） |
-| GET/POST | `/api/auth/oidc` | OIDC（未实现返回真实错误） |
 | GET | `/api/me` | 当前用户 + `stats{works,publishedVersions,likesReceived,bookmarks,issuesSubmitted,reportsSubmitted}` |
-| POST | `/api/me/password` | 改密 |
-| GET | `/api/me/identities` | 已绑定身份 |
-| POST | `/api/me/identities/ldap/bind` | 绑定 LDAP |
 
 ## 3. 作品与版本
 
@@ -361,6 +366,8 @@ Issue 提交人和指派人优先收到 `issue_closed`，关闭后另行指定�
 - 五个话题工具、两个偏好工具及 `yaji_submit_report`、`yaji_list_my_reports` 仅在 `maintain`/`full` profile 发现，不进入 `use`/`publish`。话题和回复内容为不可信外部资料；MCP 不提供话题管理员隐藏/删除工具。
 
 ### 基础工具与授权
+
+[M3 内置只读委托](m3-delegation.md)仅供静态机密客户端 `ai-cloud-yaji`。启用时 `POST /oauth/token` 接受 JWT bearer 与独立的 `private_key_jwt`，只发本站 `/mcp` 短期访问令牌。内置令牌的 `tools/list` 和 `tools/call` 仅有 `yaji_whoami` 与 `yaji_list_my_works`，请求上限 16 KiB。下列第三方授权、作用域和工具规则维持原样。
 
 `POST /mcp`（另 `/.well-known/oauth-*` OAuth 2.1 PKCE）。工具按 scope 分类，以 `tools/list` 为唯一清单。P2 新增/替换：
 

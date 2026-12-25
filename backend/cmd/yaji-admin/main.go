@@ -1,8 +1,5 @@
 // yaji-admin 提供受控的首次管理员初始化、只读迁移状态/计划与数据保留清理。
 //
-// 不存在默认管理员密码：密码必须由操作员通过文件或 stdin 提供，只用于本次
-// Argon2id 哈希；重复执行不会创建第二个管理员。正式运行配置不自动 seed。
-//
 // 子命令（默认 bootstrap）：
 //
 //	bootstrap        首次管理员初始化（会执行待应用迁移）
@@ -14,28 +11,25 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"strings"
 	"time"
 
 	"yaji/internal/auth"
+
 	"yaji/internal/config"
 	"yaji/internal/db"
 	"yaji/internal/ids"
 	"yaji/internal/stats"
 	"yaji/internal/storage"
 )
-
-var usernameRe = func(v string) bool {
-	return len(v) >= 3 && len(v) <= 32 && strings.Trim(v, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-") == ""
-}
 
 func main() {
 	action := "bootstrap"
@@ -44,9 +38,14 @@ func main() {
 		os.Args = append(os.Args[:1], os.Args[2:]...)
 	}
 	fs := flag.NewFlagSet("yaji-admin", flag.ExitOnError)
-	passwordFile := fs.String("password-file", os.Getenv("YAJI_ADMIN_PASSWORD_FILE"), "包含初始管理员密码的文件（推荐；也可用 stdin）")
-	username := fs.String("username", envOr("YAJI_ADMIN_USERNAME", "admin"), "初始管理员用户名")
-	displayName := fs.String("display-name", envOr("YAJI_ADMIN_DISPLAY_NAME", "雅集管理员"), "初始管理员显示名")
+	route := fs.String("route", "", "M5 登记摘要")
+	name := fs.String("username", "", "本地用户名，密码从标准输入读取")
+	member := fs.String("member", "", "经核验的本站成员 ID")
+	provider := fs.String("provider", "", "外部来源登记名")
+	issuer := fs.String("issuer", "", "已核验的精确 issuer")
+	from := fs.String("from", "", "transition-identity 迁移前模式 oidc 或 direct")
+	to := fs.String("to", "", "transition-identity 目标模式 direct 或 oidc")
+	subject := fs.String("subject", "", "已核验的外部主体，oiam 须为平台 UUID")
 	migrationTimeout := fs.Duration("timeout", db.ResolveMigrationTimeout(0), "迁移执行总超时（默认取 YAJI_MIGRATION_TIMEOUT 或 5m）")
 	jsonOut := fs.Bool("json", false, "以 JSON 输出（migrate-plan/migrate-status/cleanup）")
 	requireCurrent := fs.Bool("require-current", false, "migrate-status：有待应用/历史异常时以退出码 3 结束（升级预检用）")
@@ -63,9 +62,9 @@ func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 
 	switch action {
-	case "bootstrap", "status", "migrate-status", "migrate-plan", "cleanup", "cleanup-uploads", "verify-storage":
+	case "clients", "m5-status", "m5-suspend", "m5-resume", "m5-bind", "m5-unbind", "write-status", "local-bootstrap", "local-create", "local-reset", "bind", "unbind", "transition-identity", "restore-admin-check", "bootstrap", "status", "migrate-status", "migrate-plan", "cleanup", "cleanup-uploads", "verify-storage":
 	default:
-		fmt.Fprintf(os.Stderr, "未知子命令 %q；可用 bootstrap、status、migrate-status、migrate-plan、cleanup、cleanup-uploads、verify-storage\n", action)
+		fmt.Fprintf(os.Stderr, "未知子命令 %q；可用 clients、m5-status、m5-suspend、m5-resume、m5-bind、m5-unbind、write-status、local-bootstrap、local-create、local-reset、bind、unbind、transition-identity、restore-admin-check、bootstrap、status、migrate-status、migrate-plan、cleanup、cleanup-uploads、verify-storage\n", action)
 		os.Exit(2)
 	}
 
@@ -95,6 +94,88 @@ func main() {
 	defer store.Close()
 
 	switch action {
+	case "clients", "m5-status":
+		query := `select json_build_object('stream',r.stream,'route',r.route,'client_id',r.client_id,'display_name',label,'issuer',issuer,'mode',mode,
+ 'instance_id',instance_id,'resource',resource,'profile',profile,'scope',scope,'write',false,'enabled',enabled,'suspended',suspended,
+ 'epoch',epoch,'kids',key_ids,'issuer_kids',issuer_kids,
+ 'ready',enabled and not suspended and valid_after<=clock_timestamp() and not blocked and received=head and coalesce(checked_at>clock_timestamp()-interval '125 seconds',false),'received',received,'head',head,'blocked',blocked,'attempted_at',attempted_at,'checked_at',checked_at,
+ 'next_missing',case when head>received then received+1 end,'recent_check',coalesce(checked_at>clock_timestamp()-interval '125 seconds',false),
+ 'active_tokens',(select count(*) from m5_tokens t where t.route=r.route and revoked_at is null and expires_at>clock_timestamp()))
+ from m5_registrations r join m5_streams using(stream) order by mode,issuer,client_id`
+		if action == "clients" {
+			query = `select json_build_object('kind',kind,'client_id',client_id,'profile',profile,'enabled',enabled,'resource',resource,'route',route)
+ from (
+  select 'oauth' as kind,id as client_id,'authorization_code' as profile,true as enabled,'' as resource,'' as route from oauth_clients
+  union all select 'read', client_id,profile,enabled,resource,'' from trusted_clients
+  union all select 'reviewed_write',client_id,profile,enabled,resource,route from write_registrations
+  union all select 'm5_read',client_id,profile,enabled and not suspended,resource,route from m5_registrations join m5_streams using(stream)
+ ) clients order by kind,client_id,route`
+		}
+		rows, e := store.Query(ctx, query)
+		if e != nil {
+			logger.Error("读取 M5 登记失败，请核对迁移头")
+			os.Exit(1)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var raw []byte
+			if rows.Scan(&raw) != nil {
+				os.Exit(1)
+			}
+			fmt.Println(string(raw))
+		}
+		if rows.Err() != nil {
+			os.Exit(1)
+		}
+		return
+	case "m5-suspend", "m5-resume":
+		if auth.New(store, cfg).SuspendM5(ctx, *route, action == "m5-suspend") != nil {
+			logger.Error("M5 状态变更失败，请核对登记摘要和当前状态")
+			os.Exit(1)
+		}
+		fmt.Println("M5 登记状态已变更并审计")
+		return
+	case "m5-bind", "m5-unbind":
+		if cfg.ConfigurePlatform() != nil || auth.New(store, cfg).MapM5(ctx, *member, *issuer, *subject, action == "m5-bind") != nil {
+			logger.Error("请核对双边来源、主体和成员")
+			os.Exit(1)
+		}
+		fmt.Println("双边绑定已变更并审计")
+		return
+	case "write-status":
+		rows, e := store.Query(ctx, `select profile,client_id,enabled,epoch,received,head,blocked,coalesce(checked_at>clock_timestamp()-interval '125 seconds',false), (select count(*) from reviewed_steps s where s.route=r.route and state='pending') from write_registrations r order by profile,client_id`)
+		if e != nil {
+			logger.Error("读取写登记失败，请先核对迁移头")
+			os.Exit(1)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			values, e := rows.Values()
+			if e != nil {
+				os.Exit(1)
+			}
+			printJSON(map[string]any{"profile": values[0], "client_id": values[1], "enabled": values[2], "epoch": values[3], "received": values[4], "head": values[5], "blocked": values[6], "recent_check": values[7], "unresolved": values[8]})
+		}
+		if rows.Err() != nil {
+			os.Exit(1)
+		}
+		return
+	case "restore-admin-check":
+		// Read-only, including when invoked by restore-cutover --dry-run.
+		if cfg.ConfigurePlatform() != nil {
+			logger.Error("恢复目标登录来源配置无效")
+			os.Exit(1)
+		}
+		bindings, err := auth.New(store, cfg).AdminLoginDigests(ctx)
+		if err != nil || len(bindings) == 0 {
+			logger.Error("未找到符合当前网页登录策略的活跃管理员")
+			os.Exit(1)
+		}
+		if *jsonOut {
+			printJSON(bindings)
+		} else {
+			fmt.Println("管理员网页登录登记检查通过，仍须实际登录核验")
+		}
 	case "migrate-plan":
 		// 只读：不得在此之前自动迁移（dry-run 必须在零写状态观察真实库）。
 		plan, err := db.PlanMigrations(ctx, store)
@@ -178,7 +259,62 @@ func main() {
 			}
 			return
 		}
-		if err := bootstrap(ctx, store, *username, *displayName, *passwordFile); err != nil {
+		if action == "bootstrap" && *provider != "" {
+			if err = cfg.ConfigurePlatform(); err == nil && *issuer == "" {
+				err = auth.New(store, cfg).BootstrapProvider(ctx, *provider, *subject)
+			} else {
+				err = errors.New("仅指定 provider")
+			}
+			if err != nil {
+				logger.Error("外部管理员初始化失败，请检查登记与主体")
+				os.Exit(1)
+			}
+			fmt.Println("外部管理员已登记，登录仍需来源核验")
+			return
+		}
+		if action == "transition-identity" {
+			if fs.NArg() != 0 || *member == "" || *provider == "" || *issuer == "" || *subject == "" || *from == "" || *to == "" {
+				logger.Error("迁移须指定 -member -provider -issuer -subject -from -to")
+				os.Exit(2)
+			}
+			if cfg.ConfigurePlatform() != nil || auth.New(store, cfg).TransitionIdentity(ctx, *member, *provider, *issuer, *subject, *from, *to) != nil {
+				logger.Error("身份迁移失败，请核对成员、来源登记、主体和迁移方向")
+				os.Exit(1)
+			}
+			fmt.Println("身份迁移已审计，原绑定授权已撤销")
+			return
+		}
+		if action == "bind" || action == "unbind" {
+			err = cfg.ConfigurePlatform()
+			if err == nil {
+				err = auth.New(store, cfg).MapIdentity(ctx, *member, *provider, *subject, action == "bind")
+			}
+			if err != nil {
+				logger.Error("绑定变更失败，请核对来源、成员及身份状态")
+				os.Exit(1)
+			}
+			fmt.Println("身份变更已审计")
+			return
+		}
+		if strings.HasPrefix(action, "local-") {
+			raw, e := io.ReadAll(io.LimitReader(os.Stdin, 259))
+			if e != nil || len(raw) >= 259 || os.Getenv("YAJI_LOCAL_LOGIN") != "true" {
+				logger.Error("请显式启用本地登录并从标准输入提供密码")
+				os.Exit(1)
+			}
+			cfg.LocalLogin = true
+			if e = auth.New(store, cfg).ManageLocal(ctx, action, *name, strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r")); e != nil {
+				logger.Error("本地账号操作失败", "error", e)
+				os.Exit(1)
+			}
+			fmt.Println("本地账号操作已完成")
+			return
+		}
+		if os.Getenv("YAJI_OIAM_ENABLED") == "false" {
+			logger.Error("未启用 oiam")
+			os.Exit(1)
+		}
+		if err := bootstrap(ctx, store, *issuer, *subject); err != nil {
 			logger.Error("首次管理员初始化失败", "error", err)
 			os.Exit(1)
 		}
@@ -304,48 +440,21 @@ func printStorageVerify(report *storageVerifyReport) {
 	}
 }
 
-func bootstrap(ctx context.Context, store *db.Store, username, displayName, passwordFile string) error {
-	username = strings.TrimSpace(username)
-	displayName = strings.TrimSpace(displayName)
-	if !usernameRe(username) {
-		return errors.New("管理员用户名必须为 3–32 位字母、数字、下划线、点或连字符")
-	}
-	if n := len([]rune(displayName)); n < 1 || n > 40 {
-		return errors.New("管理员显示名必须为 1–40 个字符")
-	}
-	var adminCount int
-	if err := store.QueryRow(ctx, `select count(*) from users where role='admin'`).Scan(&adminCount); err != nil {
-		return fmt.Errorf("读取管理员数量失败: %w", err)
-	}
-	if adminCount > 0 {
-		fmt.Println("已存在管理员账号，未创建任何新账号（初始化命令幂等）。如需新增管理员，请使用既有管理员在后台操作。")
-		return nil
-	}
-	var existing int
-	if err := store.QueryRow(ctx, `select count(*) from users where lower(username)=lower($1)`, username).Scan(&existing); err != nil {
-		return fmt.Errorf("检查用户名失败: %w", err)
-	}
-	if existing > 0 {
-		return fmt.Errorf("用户名 %q 已被普通账号占用；请换一个管理员用户名，不能用初始化提升既有账号", username)
-	}
-	password, err := readPassword(passwordFile)
-	if err != nil {
-		return err
-	}
-	if err := validatePassword(password); err != nil {
-		return err
-	}
-	hash, err := auth.HashPassword(password)
-	if err != nil {
-		return fmt.Errorf("生成密码哈希失败: %w", err)
+func bootstrap(ctx context.Context, store *db.Store, issuer, subject string) error {
+	if !auth.ValidMember(issuer, subject) || issuer != os.Getenv("YAJI_OIAM_ISSUER") {
+		return errors.New("需指定与 YAJI_OIAM_ISSUER 一致的 HTTPS issuer 及有效平台 UUID")
 	}
 	now := time.Now().UTC()
-	userID := ids.New("usr")
 	opID := ids.New("op")
-	err = store.InTransaction(ctx, func(txCtx context.Context) error {
-		if _, err := store.Exec(txCtx, `insert into users(id,username,display_name,password_hash,role,status,created_at,updated_at)
-			values($1,$2,$3,$4,'admin','active',$5,$5)`, userID, username, displayName, hash, now); err != nil {
-			return fmt.Errorf("创建管理员失败: %w", err)
+	var userID string
+	err := store.InTransaction(ctx, func(txCtx context.Context) error {
+		u, err := auth.Member(txCtx, store, issuer, subject)
+		if err != nil {
+			return err
+		}
+		userID = u.ID
+		if _, err = store.Exec(txCtx, `update users set role='admin',updated_at=now() where id=$1`, userID); err != nil {
+			return err
 		}
 		if _, err := store.Exec(txCtx, `insert into operations(id,action,actor_id,status,created_at,updated_at)
 			values($1,'admin.bootstrap',null,'succeeded',$2,$2)`, opID, now); err != nil {
@@ -361,8 +470,7 @@ func bootstrap(ctx context.Context, store *db.Store, username, displayName, pass
 	if err != nil {
 		return err
 	}
-	fmt.Printf("首次管理员已初始化：%s（%s）。密码未打印、未写入日志。\n", username, userID)
-	fmt.Println("请立即通过受控渠道交付凭据，并在首次登录后按部署策略轮换。")
+	fmt.Printf("已授予成员 %s 管理员角色，仍需平台准入并登录。\n", userID)
 	return nil
 }
 
@@ -386,37 +494,6 @@ func status(ctx context.Context, store *db.Store) error {
 		fmt.Println("当前没有管理员账号。")
 	}
 	return rows.Err()
-}
-
-func readPassword(path string) (string, error) {
-	var raw []byte
-	var err error
-	if strings.TrimSpace(path) != "" {
-		raw, err = os.ReadFile(strings.TrimSpace(path))
-		if err != nil {
-			return "", fmt.Errorf("读取管理员密码文件失败: %w", err)
-		}
-	} else {
-		fmt.Fprintln(os.Stderr, "从 stdin 读取初始管理员密码（不会回显）：")
-		reader := bufio.NewReader(os.Stdin)
-		line, rerr := reader.ReadString('\n')
-		if rerr != nil && line == "" {
-			return "", fmt.Errorf("读取管理员密码失败: %w", rerr)
-		}
-		raw = []byte(line)
-	}
-	password := strings.TrimRight(string(raw), "\r\n")
-	if strings.TrimSpace(password) == "" {
-		return "", errors.New("管理员密码为空；拒绝使用默认密码")
-	}
-	return password, nil
-}
-
-func validatePassword(v string) error {
-	if len(v) < 10 || len(v) > 200 {
-		return errors.New("管理员密码长度必须为 10–200 个字符")
-	}
-	return nil
 }
 
 func printJSON(v any) {

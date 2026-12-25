@@ -394,6 +394,9 @@ func (s *Server) executeApprovalAction(ctx context.Context, tx pgx.Tx, a *model.
 		if problem := publicReleaseError(versions, nil); problem != nil {
 			return nil, &approvalStaleError{Code: problem.Code, Message: problem.Message, DecisionReason: "cancelled"}
 		}
+		if err := checkReviewedApproval(ctx, tx, a, work); err != nil {
+			return nil, err
+		}
 		explicitIssues := payload.IssuesVisibility
 		if explicitIssues != "public" && explicitIssues != "internal" {
 			explicitIssues = ""

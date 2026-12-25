@@ -2,10 +2,10 @@
 """内网冷启动核心验收（在隔离网络的 acceptance-client 容器内运行）。
 
 阶段（由 scripts/intranet-acceptance.sh 编排）：
-  core    本地注册、LDAP 登录、Gitea HTTPS 导入/固定版下载/预览、撤回旧票据、
+  core    平台成员、跨设备登录、Gitea HTTPS 导入/固定版下载/预览、撤回旧票据、
           MCP OAuth/续期/撤销、私有上传下载、同键重放、首次公开审批（保持 pending）
   offline Gitea 停止后：本地上传、旧版下载、旧版预览仍可用；Gitea 导入失败
-  mcp     以上部分在 core；本阶段做错误 CA/HTTP 降级负例（app-badca）
+  badca   错误 CA/HTTP 降级负例（app-badca）
 
 只用确定性 HTTP/MCP 客户端，不代表真实模型/客户端现场。
 """
@@ -91,12 +91,12 @@ def mcp_expect_error(client: Client, token: str, name: str, arguments: dict, cod
     raise AssertionError(f"期望 MCP 错误 {code}，实际：{json.dumps(payload, ensure_ascii=False)[:400]}")
 
 
-def oauth_code_token(base: str, client_id: str, redirect_uri: str, *, username: str, password: str,
-                     use_ldap: bool = False) -> dict:
+def oauth_code_token(base: str, client_id: str, redirect_uri: str, *, role: str) -> dict:
     page = Client(base)
+    page.platform_session(role)
     verifier = secrets.token_urlsafe(48)
     state_token, _ = page.oauth_authorize_get(client_id, redirect_uri, verifier, secrets.token_hex(8))
-    status, query, body = page.oauth_authorize_post(state_token, username=username, password=password, use_ldap=use_ldap)
+    status, query, body = page.oauth_authorize_post(state_token)
     if status not in (302, 303) or not query or "code" not in query:
         raise AssertionError(f"OAuth 授权失败：{status} {str(body)[:200]}")
     return page.oauth_token(client_id, query["code"], redirect_uri, verifier)
@@ -107,11 +107,6 @@ def fetch_url(client: Client, url: str, headers: dict | None = None, expect: int
     if status != expect:
         raise AssertionError(f"GET {url} 期望 {expect}，实际 {status}")
     return hdrs, data
-
-
-def read_admin_password(path: str) -> str:
-    with open(path, encoding="utf-8") as fh:
-        return fh.read().rstrip("\r\n")
 
 
 def save_state(path: str, state: dict) -> None:
@@ -128,38 +123,25 @@ def load_state(path: str) -> dict:
         return json.load(fh)
 
 
-def login_local(base: str, username: str, password: str) -> Client:
-    client = Client(base)
-    client.login_local(username, password)
-    return client
-
-
 def phase_core(args, report: Reporter) -> int:
     base = args.base
     admin = Client(base)
-    admin.login_local(args.admin_username, read_admin_password(args.admin_password_file))
+    admin_user = admin.platform_session("ADMIN")["user"]
     instance = admin.instance()
-    report.check("实例已启动且 LDAP/预览已配置", lambda: True if instance.get("ldapEnabled") and instance.get("previewEnabled") else (_ for _ in ()).throw(AssertionError(instance)))
-
-    # 本地注册（保留本地开放注册）。
-    owner_user = f"intranet-owner-{secrets.token_hex(3)}"
-    owner_pass = "owner-local-pass-" + secrets.token_hex(6)
+    report.check("平台身份和预览已配置", lambda: instance.get("oidcEnabled") and instance.get("previewEnabled") and admin_user["role"] == "admin" or (_ for _ in ()).throw(AssertionError("平台配置或管理员角色无效")))
     owner_client = Client(base)
-    owner = owner_client.register_local(owner_user, "内网作品维护者", owner_pass)["user"]
-    report.check("本地开放注册可用", lambda: owner.get("id"))
-
-    # LDAP 首次开户 + 重复登录 + OAuth 目录登录。
+    owner = owner_client.platform_session("OWNER")["user"]
     alice = Client(base)
-    alice_user = alice.login_ldap("alice", args.ldap_password)["user"]
-    report.check("LDAP 目录账号首次登录开户", lambda: alice_user.get("id"))
-    alice_again = Client(base)
-    report.check("LDAP 重复登录沿用同一账号", lambda: True if alice_again.login_ldap("alice", args.ldap_password)["user"]["id"] == alice_user["id"] else (_ for _ in ()).throw(AssertionError("ID 变化")))
+    alice_user = alice.platform_session("OTHER")["user"]
+    if len({admin_user["id"],owner["id"],alice_user["id"]}) != 3:
+        raise AssertionError("需要三个独立的平台身份")
+    report.check("另一设备复用同一平台成员", lambda: Client(base).platform_session("OTHER_DEVICE")["user"]["id"] == alice_user["id"] or (_ for _ in ()).throw(AssertionError("跨设备成员不匹配")))
     oauth_client = Client(base)
     owner_client_id = oauth_client.oauth_register("intranet-owner", "http://localhost:19999/cb")
     owner_token = oauth_code_token(base, owner_client_id, "http://localhost:19999/cb",
-                                   username=owner_user, password=owner_pass)
+                                   role="OWNER")
     whoami = oauth_client.mcp_tool(owner_token["access_token"], "yaji_whoami")
-    report.check("本地账号 OAuth 授权后可调用官方 MCP", lambda: True if whoami.get("object", {}).get("user", {}).get("id") == owner["id"] else (_ for _ in ()).throw(AssertionError(whoami)))
+    report.check("平台成员 OAuth 授权后可调用官方 MCP", lambda: True if whoami.get("object", {}).get("user", {}).get("id") == owner["id"] else (_ for _ in ()).throw(AssertionError(whoami)))
     refreshed = oauth_client.oauth_refresh(owner_client_id, owner_token["refresh_token"])
     report.check("MCP OAuth 刷新令牌可续期", lambda: refreshed.get("access_token"))
 
@@ -228,7 +210,7 @@ def phase_core(args, report: Reporter) -> int:
     st_anon, _, _ = Client(base).get_bytes(dl["url"])
     report.check("Agent 下载任务不能匿名取件", lambda: True if st_anon in (401, 403, 404) else (_ for _ in ()).throw(AssertionError(st_anon)))
     alice_token = oauth_code_token(base, oauth_client.oauth_register("intranet-alice", "http://localhost:19999/cb3"),
-                                   "http://localhost:19999/cb3", username="alice", password=args.ldap_password, use_ldap=True)
+                                   "http://localhost:19999/cb3", role="OTHER")
     st_other, _, _ = oauth_client.get_bytes(dl["url"], headers={"Authorization": f"Bearer {alice_token['access_token']}"})
     report.check("不同主体不能使用他人的 Agent 下载任务", lambda: True if st_other in (401, 403, 404) else (_ for _ in ()).throw(AssertionError(st_other)))
 
@@ -264,8 +246,8 @@ def phase_core(args, report: Reporter) -> int:
 
     state = {
         "base": base,
-        "owner": {"username": owner_user, "password": owner_pass, "id": owner["id"]},
-        "alice": {"username": "alice", "password": args.ldap_password, "id": alice_user["id"]},
+        "owner": {"id": owner["id"]},
+        "alice": {"id": alice_user["id"]},
         "giteaWork": work_id,
         "giteaVersion": version_id,
         "giteaDigest": version.get("digest"),
@@ -279,7 +261,7 @@ def phase_core(args, report: Reporter) -> int:
         "mcpVersion": mcp_version["id"],
         "approvalId": approval_id,
         "oauthClientId": owner_client_id,
-        "adminUsername": args.admin_username,
+        "adminUsername": admin_user["username"],
     }
     save_state(args.state, state)
     return report.finish()
@@ -297,7 +279,9 @@ def _expect_mcp_401(client: Client, token: str) -> bool:
 
 def phase_offline(args, report: Reporter) -> int:
     state = load_state(args.state)
-    owner = login_local(args.base, state["owner"]["username"], state["owner"]["password"])
+    owner = Client(args.base)
+    if owner.platform_session("OWNER")["user"]["id"] != state["owner"]["id"]:
+        raise AssertionError("恢复后的成员不匹配")
     work_id = state["giteaWork"]
     # 旧固定版：重新签发下载票据，验证字节仍一致。
     dl = owner.download_ticket(work_id, state["giteaVersion"])
@@ -331,8 +315,7 @@ def phase_offline(args, report: Reporter) -> int:
 def phase_badca(args, report: Reporter) -> int:
     base = args.badca_base
     client = Client(base)
-    user = f"badca-{secrets.token_hex(3)}"
-    client.register_local(user, "错误 CA 测试", "badca-pass-" + secrets.token_hex(6))
+    client.platform_session("BADCA")
     work = client.create_work("错误 CA 负例")
     try:
         client.git_import(work["id"], args.gitea_url, "main", "dist", "v9.9.9", notes="应失败")
@@ -353,13 +336,10 @@ def phase_badca(args, report: Reporter) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--phase", required=True, choices=["core", "offline", "badca"])
-    parser.add_argument("--base", default="http://yaji.intranet.test")
-    parser.add_argument("--badca-base", default="http://app-badca.intranet.test:8088")
+    parser.add_argument("--base", default="https://yaji.intranet.test")
+    parser.add_argument("--badca-base", default="https://app-badca.intranet.test")
     parser.add_argument("--gitea-url", default="https://gitea.intranet.test:3000/yaji/ridge-site.git")
     parser.add_argument("--gitea-commit-file", default="/run/evidence/gitea-commit.txt")
-    parser.add_argument("--admin-password-file", default="/run/admin-password")
-    parser.add_argument("--admin-username", default="admin")
-    parser.add_argument("--ldap-password", default=os.environ.get("YAJI_MOCK_LDAP_USER_PASSWORD", "mock-ldap-user-pass-123"))
     parser.add_argument("--state", default="/run/evidence/state.json")
     args = parser.parse_args()
     if args.phase in ("core", "offline") and not os.path.exists(args.gitea_commit_file):

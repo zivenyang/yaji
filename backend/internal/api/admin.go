@@ -1229,17 +1229,29 @@ func (s *Server) handleDisableMember(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"user": target.View(), "operationId": httpx.OperationID(r.Context())})
 		return
 	}
-	if target.Role == "admin" {
-		var activeAdmins int64
-		_ = s.Store.QueryRow(r.Context(), `select count(*) from users where role='admin' and status='active'`).Scan(&activeAdmins)
-		if activeAdmins <= 1 {
-			s.audit(r, "member.disable", "user", target.ID, "denied", "last_admin", nil)
-			httpx.WriteError(w, r, s.conflict("last_admin", "不能停用最后一名应急管理员"))
-			return
+	var updated *model.User
+	lastAdmin := false
+	err = s.Store.InTransaction(r.Context(), func(ctx context.Context) error {
+		if _, lockErr := s.Store.Exec(ctx, `select pg_advisory_xact_lock(hashtextextended('yaji-local-admin',0))`); lockErr != nil {
+			return lockErr
 		}
+		var role string
+		if e := s.Store.QueryRow(ctx, `select role from users where id=$1 for update`, target.ID).Scan(&role); e != nil {
+			return e
+		}
+		if role == "admin" && !s.Auth.HasLogin(ctx, "", target.ID) {
+			lastAdmin = true
+			return nil
+		}
+		var updateErr error
+		updated, updateErr = db.One[model.User](ctx, s.Store, `update users set status='disabled', updated_at=now() where id=$1 returning *`, target.ID)
+		return updateErr
+	})
+	if lastAdmin {
+		s.audit(r, "member.disable", "user", target.ID, "denied", "last_admin", nil)
+		httpx.WriteError(w, r, s.conflict("last_admin", "不能停用最后一名可登录的管理员"))
+		return
 	}
-	updated, err := db.One[model.User](r.Context(), s.Store, `update users set status='disabled', updated_at=now()
-		where id=$1 returning *`, target.ID)
 	if err != nil {
 		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "停用账号失败"))
 		return

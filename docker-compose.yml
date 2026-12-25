@@ -20,17 +20,32 @@ x-yaji-backend-env: &yaji-backend-env
   YAJI_S3_SECRET_KEY: ${YAJI_S3_SECRET_KEY:-yaji-dev-secret-change-me}
   YAJI_S3_BUCKET: yaji
   YAJI_S3_REGION: us-east-1
+  YAJI_DIRECT_ENABLED: ${YAJI_DIRECT_ENABLED:-false}
+  YAJI_LOCAL_LOGIN: ${YAJI_LOCAL_LOGIN:-false}
+  YAJI_LOCAL_REGISTRATION: ${YAJI_LOCAL_REGISTRATION:-false}
+  YAJI_M5_FILE: ${YAJI_M5_FILE:-}
+  YAJI_WRITERS_FILE: ${YAJI_WRITERS_FILE:-}
+  YAJI_PROVIDERS_FILE: ${YAJI_PROVIDERS_FILE:-}
+  YAJI_OIAM_ENABLED: ${YAJI_OIAM_ENABLED:-}
+  YAJI_OIAM_ISSUER: ${YAJI_OIAM_ISSUER:-}
+  YAJI_OIAM_INTERNAL_ORIGIN: ${YAJI_OIAM_INTERNAL_ORIGIN:-}
+  YAJI_DELEGATION_ENABLED: ${YAJI_DELEGATION_ENABLED:-false}
+  YAJI_GATEWAY_JWKS_FILE: ${YAJI_OIAM_ISSUER:+/run/yaji-identity/gateway-jwks.json}
+  YAJI_OIAM_SECRET_FILE: ${YAJI_OIAM_ISSUER:+/run/yaji-identity/client-secret}
+  YAJI_OIAM_PUBLIC_CA_FILE: ${YAJI_DOCKER_OIAM_PUBLIC_CA_FILE:-}
+  YAJI_INTERNAL_ADDR: "${YAJI_OIAM_ISSUER:+0.0.0.0:8445}"
+  YAJI_INTERNAL_CA_FILE: ${YAJI_OIAM_ISSUER:+/run/yaji-identity/ca.pem}
+  YAJI_INTERNAL_CERT_FILE: ${YAJI_OIAM_ISSUER:+/run/yaji-identity/yaji.pem}
+  YAJI_INTERNAL_KEY_FILE: ${YAJI_OIAM_ISSUER:+/run/yaji-identity/yaji.key}
   YAJI_SESSION_SECRET: ${YAJI_SESSION_SECRET:-dev-only-session-secret-change-me-32bytes}
-  YAJI_DEV_PASSWORD: ${YAJI_DEV_PASSWORD:-yaji-dev-only}
   # 浏览器从宿主机访问的 origin；必须是实际访问地址（HTTPS 部署时同步替换）。
-  YAJI_PUBLIC_ORIGIN: ${YAJI_DOCKER_PUBLIC_ORIGIN:-http://localhost:18080}
+  YAJI_PUBLIC_ORIGIN: ${YAJI_DOCKER_PUBLIC_ORIGIN:-https://yaji.localhost:18481}
   YAJI_PREVIEW_BASE_URL: ${YAJI_DOCKER_PREVIEW_BASE_URL:-http://127.0.0.1:18081}
   YAJI_PREVIEW_HOST_MODE: ${YAJI_PREVIEW_HOST_MODE:-path}
   YAJI_PREVIEW_WILDCARD_HOST: ${YAJI_PREVIEW_WILDCARD_HOST:-}
   # 实例标识可覆盖：隔离验收栈必须使用独立实例 ID（docker-smoke 会校验）。
   YAJI_INSTANCE_ID: ${YAJI_INSTANCE_ID:-yaji-docker}
   YAJI_MODE: ${YAJI_MODE:-intranet}
-  YAJI_REGISTRATION_ENABLED: ${YAJI_REGISTRATION_ENABLED:-true}
   YAJI_PREVIEW_ENABLED: ${YAJI_PREVIEW_ENABLED:-true}
   # P1 发布治理：auto=首次公开默认放行；manual=保留 work.publish 审批（合规实例）。
   YAJI_PUBLISH_REVIEW: ${YAJI_PUBLISH_REVIEW:-auto}
@@ -42,7 +57,7 @@ x-yaji-backend-env: &yaji-backend-env
   YAJI_WEB_DIST: ""
   # 样例由独立的 seed 服务显式执行；app 启动不自动写演示数据。
   YAJI_DEV_SEED: "false"
-  YAJI_COOKIE_SECURE: ${YAJI_COOKIE_SECURE:-false}
+  YAJI_COOKIE_SECURE: ${YAJI_COOKIE_SECURE:-true}
   # 受限 Git 导入白名单；gitea:3000 供容器内访问可选 gitea profile。
   YAJI_GIT_ALLOWED_HOSTS: ${YAJI_GIT_ALLOWED_HOSTS:-127.0.0.1:13000,gitea:3000}
   # 仅本地测试允许 http Git 源；生产必须 false 并改用 HTTPS + 可信 CA。
@@ -50,24 +65,6 @@ x-yaji-backend-env: &yaji-backend-env
   YAJI_GIT_ALLOW_FILE: "false"
   # 可选内网 Git CA；文件由 app 的只读挂载提供，见 volumes。
   YAJI_GIT_CA_FILE: ${YAJI_GIT_CA_FILE:-}
-  # LDAP 目录登录（默认关闭；未配置或不可用不影响本地登录）。
-  # 本地验收可用 --profile ldap-test 启动 Mock LDAP，生产由部署方提供真实目录。
-  YAJI_LDAP_ENABLED: ${YAJI_LDAP_ENABLED:-false}
-  YAJI_LDAP_URL: ${YAJI_LDAP_URL:-}
-  YAJI_LDAP_CA_FILE: ${YAJI_LDAP_CA_FILE:-}
-  YAJI_LDAP_BIND_DN: ${YAJI_LDAP_BIND_DN:-}
-  YAJI_LDAP_BIND_PASSWORD: ${YAJI_LDAP_BIND_PASSWORD:-}
-  YAJI_LDAP_BASE_DN: ${YAJI_LDAP_BASE_DN:-}
-  YAJI_LDAP_USER_FILTER: ${YAJI_LDAP_USER_FILTER:-(uid={username})}
-  YAJI_LDAP_USERNAME_ATTR: ${YAJI_LDAP_USERNAME_ATTR:-uid}
-  YAJI_LDAP_DISPLAY_NAME_ATTR: ${YAJI_LDAP_DISPLAY_NAME_ATTR:-cn}
-  YAJI_LDAP_EMAIL_ATTR: ${YAJI_LDAP_EMAIL_ATTR:-mail}
-  YAJI_LDAP_STABLE_ID_ATTR: ${YAJI_LDAP_STABLE_ID_ATTR:-entryUUID}
-  YAJI_LDAP_GROUP_BASE_DN: ${YAJI_LDAP_GROUP_BASE_DN:-}
-  YAJI_LDAP_GROUP_FILTER: ${YAJI_LDAP_GROUP_FILTER:-}
-  YAJI_LDAP_INSTANCE_ID: ${YAJI_LDAP_INSTANCE_ID:-}
-  YAJI_LDAP_ALLOW_INSECURE: ${YAJI_LDAP_ALLOW_INSECURE:-false}
-  YAJI_LDAP_TIMEOUT_SECONDS: ${YAJI_LDAP_TIMEOUT_SECONDS:-10}
   # P4 安全基线：反向代理信任网段/结构化日志（开发栈默认 text 便于排障）。
   YAJI_TRUSTED_PROXY_CIDRS: ${YAJI_TRUSTED_PROXY_CIDRS:-127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
   YAJI_LOG_FORMAT: ${YAJI_LOG_FORMAT:-text}
@@ -75,7 +72,6 @@ x-yaji-backend-env: &yaji-backend-env
   # P3 统计 worker 保留/重算窗口（可选覆盖；默认与 backend/internal/config 一致）。
   YAJI_RATE_LIMIT_ENABLED: ${YAJI_RATE_LIMIT_ENABLED:-true}
   YAJI_RATE_LIMIT_LOGIN_PER_MIN: ${YAJI_RATE_LIMIT_LOGIN_PER_MIN:-60}
-  YAJI_RATE_LIMIT_REGISTER_PER_MIN: ${YAJI_RATE_LIMIT_REGISTER_PER_MIN:-20}
   YAJI_RATE_LIMIT_UPLOAD_PER_MIN: ${YAJI_RATE_LIMIT_UPLOAD_PER_MIN:-240}
   YAJI_RATE_LIMIT_MCP_PER_MIN: ${YAJI_RATE_LIMIT_MCP_PER_MIN:-600}
   YAJI_RATE_LIMIT_READ_PER_MIN: ${YAJI_RATE_LIMIT_READ_PER_MIN:-6000}
@@ -103,7 +99,6 @@ x-yaji-hardening: &yaji-hardening
       max-size: "10m"
       max-file: "3"
 
-# Office 转换只需要 DB/S3 与转换参数；不得继承 session/LDAP/Git 等主站秘密。
 # 生产仍应为 worker 使用独立的数据库/对象存储最小权限身份。
 x-yaji-office-env: &yaji-office-env
   # 生产应使用独立的 yaji_office 数据库角色与独立 S3 身份；未提供时回退主站凭据仅用于本地开发。
@@ -184,35 +179,6 @@ services:
     restart: unless-stopped
     <<: *yaji-hardening
 
-  # Mock LDAP：仅本地/内网验收，合成账号 + 测试 CA + 只监听 LDAPS。
-  # 不是组织目录，不进入正式发行包；默认不启动，--profile ldap-test 时启用。
-  mock-ldap:
-    image: yaji-mock-ldap:local
-    profiles: ["ldap-test"]
-    build:
-      context: ./deploy/ldap-test
-      dockerfile: Dockerfile
-    environment:
-      LDAP_BASE_DN: dc=intranet,dc=test
-      LDAP_ADMIN_PASSWORD: ${YAJI_MOCK_LDAP_ADMIN_PASSWORD:-mock-ldap-admin-pass-123}
-      LDAP_SVC_PASSWORD: ${YAJI_MOCK_LDAP_SVC_PASSWORD:-mock-ldap-svc-pass-123}
-      LDAP_USER_PASSWORD: ${YAJI_MOCK_LDAP_USER_PASSWORD:-mock-ldap-user-pass-123}
-    networks:
-      default:
-        aliases:
-          - ldap.intranet.test
-    volumes:
-      - ./deploy/test-ca:/certs:ro
-      - yaji-mock-ldap:/var/lib/openldap/openldap-data
-    healthcheck:
-      test: ["CMD-SHELL", "openssl s_client -connect 127.0.0.1:1636 -CAfile /etc/openldap/certs/ca.crt -verify_return_error -brief < /dev/null >/dev/null 2>&1 || exit 1"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-      start_period: 5s
-    restart: unless-stopped
-    <<: *yaji-hardening
-
   # 本地 Git 导入验收源；不是生产实例。默认不启动，make gitea 时启用。
   gitea:
     image: gitea/gitea:1.24@sha256:918955f16b1e91732af6c449bb2db3a34271748dbed1ccfbae48f8a2fb5480b8
@@ -251,6 +217,10 @@ services:
         condition: service_healthy
     environment: *yaji-backend-env
     ports:
+      - "127.0.0.1:${YAJI_INTERNAL_PORT:-18445}:8445"
+      - "127.0.0.1:${YAJI_WRITE_PORT:-18446}:8446"
+      - "127.0.0.1:${YAJI_M5_CENTRAL_PORT:-0}:8447"
+      - "127.0.0.1:${YAJI_M5_DIRECT_PORT:-0}:8448"
       - "127.0.0.1:${YAJI_APP_DEBUG_PORT:-18088}:8088" # 调试直连（正常访问走 frontend）
       - "127.0.0.1:${YAJI_PREVIEW_PORT:-18081}:8089" # 独立预览站
     volumes:
@@ -259,11 +229,12 @@ services:
         source: ${YAJI_GIT_CA_HOST_FILE:-./deploy/empty-ca.pem}
         target: /etc/yaji/git-ca.pem
         read_only: true
-      # 可选 LDAP CA；未设置时挂载空占位文件，不参与信任链。
       - type: bind
-        source: ${YAJI_LDAP_CA_HOST_FILE:-./deploy/empty-ca.pem}
-        target: /etc/yaji/ldap-ca.pem
+        source: ${YAJI_IDENTITY_DIR:-./deploy/empty-ca.pem}
+        target: /run/yaji-identity
         read_only: true
+        bind:
+          create_host_path: false
     # 非 root 运行；根文件系统只读，仅 /tmp 可写（Git 导入等临时文件）。
     read_only: true
     tmpfs:
@@ -468,6 +439,5 @@ volumes:
   yaji-postgres:
   yaji-rustfs:
   yaji-gitea:
-  yaji-mock-ldap:
   yaji-mirror:
   yaji-office-jobs:

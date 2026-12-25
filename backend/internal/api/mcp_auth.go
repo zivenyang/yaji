@@ -1,11 +1,7 @@
 package api
 
-// MCP（Streamable HTTP）传输层认证：只接受绑定 MCP canonical resource 的
-// OAuth access token。
-//
-// 复评 P1-08 / 远程 MCP AR-1：MCP 不得复用 Web Cookie 会话，不得从用户角色推导
-// scope；也不接受实例 API resource 的 Bearer。工具入口判定只信 oauth_tokens 的
-// scope/role 与注册客户端事实（见 Server.ToolAccess）。
+// 独立 OAuth 与内置委托均须显式绑定本站 /mcp。内置委托只查
+// delegation_tokens，并强制逐次回查及工具白名单。
 
 import (
 	"net/http"
@@ -19,7 +15,7 @@ import (
 // 资源解释，不能进入 /mcp。
 func MCPAuthenticator(authSvc *auth.Service) func(*http.Request) (*auth.Actor, *httpx.APIError) {
 	return func(r *http.Request) (*auth.Actor, *httpx.APIError) {
-		actor, ae := authSvc.ResolveBearer(r)
+		actor, ae := authSvc.ResolveMCPBearer(r)
 		if ae != nil {
 			return nil, ae
 		}

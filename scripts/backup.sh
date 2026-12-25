@@ -126,6 +126,24 @@ if [[ "$MIG_SCHEMA" == "t" ]]; then
   MIG_NAME="$(psql_q "select name from schema_migrations order by version desc limit 1" 2>/dev/null || true)"
   MIG_APPLIED="$(psql_q "select count(*) from schema_migrations" 2>/dev/null || echo 0)"
 fi
+if [[ "$MIG_HEAD" -ge 45 ]]; then
+  export META_M5_STREAMS="$(psql_q 'select count(*) from m5_streams')"
+  [[ "$META_M5_STREAMS" =~ ^[0-9]+$ ]] || exit 1
+  export META_M5_REGISTRATIONS="$(psql_q 'select count(*) from m5_registrations')"
+  [[ "$META_M5_REGISTRATIONS" =~ ^[0-9]+$ ]] || exit 1
+  export META_M5_PROOFS="$(psql_q 'select count(*) from m5_proofs')"
+  [[ "$META_M5_PROOFS" =~ ^[0-9]+$ ]] || exit 1
+  export META_M5_EVENTS="$(psql_q 'select count(*) from m5_events')"
+  [[ "$META_M5_EVENTS" =~ ^[0-9]+$ ]] || exit 1
+  export META_M5_KEY_USES="$(psql_q 'select count(*) from m5_key_uses')"
+  [[ "$META_M5_KEY_USES" =~ ^[0-9]+$ ]] || exit 1
+fi
+if [[ "$MIG_HEAD" -ge 44 ]]; then
+  export META_REVIEWED="$(psql_q 'select count(*) from reviewed_steps')"
+  export META_WRITE_EVENTS="$(psql_q 'select count(*) from write_events')"
+  export META_WRITE_FLOORS="$(psql_q 'select count(*) from write_floors')"
+  [[ "$META_REVIEWED" =~ ^[0-9]+$ && "$META_WRITE_EVENTS" =~ ^[0-9]+$ && "$META_WRITE_FLOORS" =~ ^[0-9]+$ ]] || exit 1
+fi
 C_WORKS="$(table_count works)"
 C_VERSIONS="$(table_count work_versions)"
 C_ISSUES="$(table_count issues)"
@@ -227,6 +245,14 @@ meta = {
         "appliedCount": num("META_MIG_APPLIED"),
     },
     "tableCounts": {
+        "reviewedSteps": num("META_REVIEWED"),
+        "m5Streams": num("META_M5_STREAMS"),
+        "m5Registrations": num("META_M5_REGISTRATIONS"),
+        "m5Proofs": num("META_M5_PROOFS"),
+        "m5Events": num("META_M5_EVENTS"),
+        "m5KeyUses": num("META_M5_KEY_USES"),
+        "writeEvents": num("META_WRITE_EVENTS"),
+        "writeFloors": num("META_WRITE_FLOORS"),
         "works": num("META_C_WORKS"),
         "workVersions": num("META_C_VERSIONS"),
         "issues": num("META_C_ISSUES"),
@@ -262,13 +288,17 @@ meta = {
         "secretValuesIncluded": False,
         "requiredSecretKeys": [
             "YAJI_DB_PASSWORD", "YAJI_S3_ACCESS_KEY", "YAJI_S3_SECRET_KEY",
-            "YAJI_SESSION_SECRET", "YAJI_LDAP_BIND_PASSWORD",
-            "YAJI_GIT_CA_FILE", "YAJI_LDAP_CA_FILE",
-            "YAJI_ADMIN_PASSWORD_FILE",
+            "YAJI_SESSION_SECRET",
         ],
+        "conditionalReferences": {
+            "git": ["YAJI_GIT_CA_FILE"],
+            "external": ["YAJI_PROVIDERS_FILE", "YAJI_IDENTITY_DIR"],
+            "oiam": ["YAJI_OIAM_SECRET_FILE", "YAJI_INTERNAL_CA_FILE",
+                     "YAJI_INTERNAL_CERT_FILE", "YAJI_INTERNAL_KEY_FILE", "YAJI_GATEWAY_JWKS_FILE"],
+        },
         "note": "备份只含数据，不含配置/密钥值；恢复时由运维从独立秘密管理重新注入。",
     },
-    "notes": "Backup contains private database and object data. Keep it outside Git and the release package. Directory/LDAP/CA secrets are NOT included and must be kept separately.",
+    "notes": "Backup contains private database and object data. Keep it outside Git and the release package. OIDC/mTLS/CA secrets are NOT included and must be kept separately.",
 }
 with open(os.environ["META_OUT"], "w", encoding="utf-8") as fh:
     json.dump(meta, fh, ensure_ascii=False, indent=2)
@@ -283,7 +313,7 @@ cat >"$OUT/README.txt" <<EOF
   rustfs-data.tar.gz     RustFS 数据卷文件级快照（dist tarball、manifest、逐文件对象）
   metadata.json          格式 v2：迁移 head/表计数/对象统计/镜像与 digest/摘要/停写窗口
 
-不包含：YAJI_SESSION_SECRET、数据库/对象存储密码、LDAP 服务账号密码、
+不包含：YAJI_SESSION_SECRET、数据库/对象存储密码、oiam 密钥、
 内网 CA 私钥、管理员密码。这些由运维独立保管，恢复时重新注入。
 
 恢复：

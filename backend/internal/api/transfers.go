@@ -1144,8 +1144,15 @@ func (s *Server) canUseAgentTransfer(ctx context.Context, actor *auth.Actor, own
 	}
 	var active bool
 	err := s.Store.QueryRow(ctx, `select exists(select 1 from oauth_tokens
-		where id=$1 and user_id=$2 and kind='access' and revoked_at is null and expires_at>now())`, *issuer, owner).Scan(&active)
-	return err == nil && active
+		where id=$1 and user_id=$2 and kind='access' and revoked_at is null and expires_at>now() and $3=any(string_to_array(scope,' ')))`, *issuer, owner, scope).Scan(&active)
+	if err != nil || !active {
+		return false
+	}
+	if *issuer == actor.AccessTokenID {
+		return true
+	}
+	_, err = s.Auth.Credential(ctx, "", *issuer)
+	return err == nil
 }
 
 func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {

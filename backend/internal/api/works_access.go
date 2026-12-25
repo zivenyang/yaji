@@ -508,6 +508,35 @@ func revokeWorkTickets(ctx context.Context, tx db.Queryer, workID string) error 
 
 // ---------- 我的作品/收藏 ----------
 
+// myWorkPage keeps Web and delegated reads on the same owner-only query,
+// descending cursor and version selection rules. No profile initialization.
+func (s *Server) myWorkPage(ctx context.Context, actor *auth.Actor, limit int, cursor string) ([]model.WorkCard, string, error) {
+	before, beforeID, err := decodeCursor(cursor, "u")
+	if err != nil {
+		return nil, "", err
+	}
+	rows, err := db.All[model.Work](ctx, s.Store,
+		`select * from works where owner_id=$1
+         and ($2::timestamptz is null or (updated_at,id)<($2,$3))
+         order by updated_at desc,id desc limit $4`, actor.ID(), before, beforeID, limit+1)
+	if err != nil {
+		return nil, "", httpx.Err(500, "internal", "读取我的作品失败")
+	}
+	var next string
+	if len(rows) > limit {
+		rows = rows[:limit]
+		last := rows[len(rows)-1]
+		next = updatedCursor(last.UpdatedAt, last.ID)
+	}
+	for i := range rows {
+		if rows[i].OwnerID != actor.ID() || !canReadWork(actor, &rows[i]) {
+			return nil, "", httpx.Err(403, "forbidden", "作品不可见")
+		}
+	}
+	cards, err := s.buildCards(ctx, actor, rows)
+	return cards, next, err
+}
+
 func (s *Server) handleMyWorks(w http.ResponseWriter, r *http.Request) {
 	actor, err := s.requireScope(r, auth.ScopeRead)
 	if err != nil {
@@ -519,24 +548,7 @@ func (s *Server) handleMyWorks(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	before, beforeID, err := decodeCursor(r.URL.Query().Get("cursor"), "u")
-	if err != nil {
-		httpx.WriteError(w, r, err)
-		return
-	}
-	rows, err := db.All[model.Work](r.Context(), s.Store,
-		`select * from works where owner_id=$1
-			and ($2::timestamptz is null or (updated_at,id)<($2,$3))
-			order by updated_at desc,id desc limit $4`, actor.ID(), before, beforeID, limit+1)
-	if err != nil {
-		httpx.WriteError(w, r, httpx.Err(http.StatusInternalServerError, "internal", "读取我的作品失败"))
-		return
-	}
-	hasMore := len(rows) > limit
-	if hasMore {
-		rows = rows[:limit]
-	}
-	cards, err := s.buildCards(r.Context(), actor, rows)
+	cards, next, err := s.myWorkPage(r.Context(), actor, limit, r.URL.Query().Get("cursor"))
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -553,9 +565,8 @@ func (s *Server) handleMyWorks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp := map[string]any{"items": cards, "pick": pick, "credits": impact.credits, "impact": impact.Summary}
-	if hasMore {
-		last := rows[len(rows)-1]
-		resp["nextCursor"] = updatedCursor(last.UpdatedAt, last.ID)
+	if next != "" {
+		resp["nextCursor"] = next
 	}
 	httpx.WriteJSON(w, http.StatusOK, resp)
 }

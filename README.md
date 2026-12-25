@@ -1,5 +1,15 @@
 # 雅集 yaji
 
+**[M5 多受信客户端接入与验收](docs/m5-identity.md)**　迁移 0045。集中和双边可独立登记多个客户端，仅授权本人身份和作品列表。新装留空 `YAJI_M5_FILE` 即可独立运行。管理员可用 `yaji-admin clients` 和 `yaji-admin m5-status` 区分授权类型、查看密钥和对账状态。
+
+**[M4 受控写入交接](docs/m4-identity.md)**　0044 支持集中与双边两种写入登记，默认全部关闭。受控步骤限私稿、社区、私有发版和独立确认的整件公开。需要审批时仍由雅集审批人裁决。
+
+**架构规划**　[独立部署、身份绑定与多客户端授权](docs/architecture/identity-and-delegation.md)说明本地账号、企业 OIDC、并蒂莲直连与可选 oiam 的目标设计。独立安装见 [M3.5 安装与验收](docs/m3.5-identity.md)，多客户端委托见 [M5 联合验收](docs/m5-identity.md#三仓联合验收)。新装可只启用本地账号。
+
+**M3 内置只读委托**　由并蒂莲当前登录直接查询本人作品，支持聊天先用。默认关闭。见[配置、验收与回退](docs/m3-delegation.md)。
+
+**M2 平台身份**　通过 oiam 登录，雅集保留作者标识、展示资料、本域权限与独立 MCP 授权。请先阅读[初始化与联调](docs/m2-identity.md)。
+
 **质量与信任已封板 · `v0.2.0-rc10.20261221`**　打开作品页「版本与验证」，比较两个固定版的文件、许可和运行要求，分别查看作者自测、具体问题的验证与作品维护状态。见[业务规则与升级说明](docs/rc10-quality-trust.md)和[RC10 验收记录](docs/verification/rc10-quality-trust-20261221/README.md)。
 
 **创作复用已封板 · `v0.2.0-rc9.20261221`**　从「看成果」或「找方法」选定固定版，交给 Agent 创作。换会话后可用原指令核对来源、许可和预计署名，再决定是否上传成品。见[复用规则与升级说明](docs/rc9-creation-reuse.md)和[RC9 验收记录](docs/verification/rc9-creation-reuse-20261220/README.md)。
@@ -10,7 +20,7 @@
 
 **此前版本**　[作品话题](docs/work-topics-plan.md)支持公开发言、回复、治理、固定版本作品卡和原作作者主动推荐。Agent 可在 `maintain` 或 `full` 下按授权跟进。另见[交互精简验收](docs/product-freeze-rc2.md)。
 
-**作品社区与 Agent 委托**　Web 提供[七类作品体验](docs/architecture/creation.md#七类作品的浏览体验)、首页试玩、多组成果对比、[我也做一份](docs/architecture/creation.md#我也做一份)、[创作成果回流](docs/architecture/creation.md#创作成果回流)、[个性化发现](docs/architecture/creation.md#个性化发现)、主题发现、分享卡、[创作者作品展](docs/architecture/creation.md#创作者作品展)、个人代表作、[创作回响](docs/architecture/creation.md#创作回响)和[社区提醒](docs/architecture/creation.md#社区提醒)。Agent 按任务读取方法、交付作品并跟进修复。参见[模型与交接](docs/architecture/creation.md)、[接入配置](docs/agent-connect.md)和[真实客户端验收](docs/verification/agent-natural-2026-12-14/README.md)。实现分支迁移已至 `0039`；`0032` 为历史致谢下线迁移。雅集 MCP 工具契约当前为 v16。支持跨客户端预览发版、公开与关联修复的影响，按问题和固定版核对作者证据，并可分页找回旧任务、作品与反馈。其中 `0024` 删除旧 `task_spec` 和 `dependencies` 字段，演示建议使用新开发库。以下 GA 记录对应历史基线。
+**作品社区与 Agent 委托**　Web 提供[七类作品体验](docs/architecture/creation.md#七类作品的浏览体验)、首页试玩、多组成果对比、[我也做一份](docs/architecture/creation.md#我也做一份)、[创作成果回流](docs/architecture/creation.md#创作成果回流)、[个性化发现](docs/architecture/creation.md#个性化发现)、主题发现、分享卡、[创作者作品展](docs/architecture/creation.md#创作者作品展)、个人代表作、[创作回响](docs/architecture/creation.md#创作回响)和[社区提醒](docs/architecture/creation.md#社区提醒)。Agent 按任务读取方法、交付作品并跟进修复。参见[模型与交接](docs/architecture/creation.md)、[接入配置](docs/agent-connect.md)和[真实客户端验收](docs/verification/agent-natural-2026-12-14/README.md)。实现分支迁移已至 `0045`。`0032` 为历史致谢下线迁移。雅集 MCP 工具契约当前为 v16。支持跨客户端预览发版、公开与关联修复的影响，按问题和固定版核对作者证据，并可分页找回旧任务、作品与反馈。其中 `0024` 删除旧 `task_spec` 和 `dependencies` 字段，演示建议使用新开发库。以下 GA 记录对应历史基线。
 
 雅集是面向 Agent 与人的作品库：官方远程 MCP 是 Agent 的主入口，Web 负责发现、预览、交互和查看结果。同一套 Go 业务动作同时服务 Web、MCP 和经授权的 HTTP 传输；权限、版本、治理、审计与统计只在服务端实现。
 
@@ -33,19 +43,11 @@
 
 ```sh
 cp .env.example .env
+# 在独立新环境配置数据库、对象存储、会话秘密及 HTTPS 代理后启动
 make dev
 ```
 
-打开 <http://127.0.0.1:8088/>；Agent 接入在 <http://127.0.0.1:8088/connect>。开发账号 `linjian` / `mingjing` / `admin`，密码取 `.env` 的 `YAJI_DEV_PASSWORD`（默认 `yaji-dev-only`，**仅本地开发**）。
-
-容器栈（profile `stack`，默认不启动）：
-
-```sh
-make docker-build
-make docker-up        # Web http://localhost:18080，预览 http://127.0.0.1:18081
-make docker-smoke
-make docker-down
-```
+用配置的 HTTPS 主站打开首页或 `/connect`。公开作品允许匿名浏览，登录方式由管理员选择。仅本地安装先用 `yaji-admin local-bootstrap` 从标准输入设置首位管理员密码。seed 作者仅用于展示。容器部署先按[独立实例说明](docs/m3.5-identity.md)设置项目名、卷、端口和证书，再执行 `YAJI_DATABASE_URL= make docker-up`。
 
 生产/内网部署不要使用默认密码或开发 `.env`：必须替换全部秘密、使用 HTTPS origin 与 Secure Cookie，并先做备份与恢复演练。部署与离线包见 [Docker 部署](docs/docker-deployment.md)、[离线发行包](docs/offline-release.md)、[升级/回滚](docs/upgrade-deploy.md)。
 
@@ -57,10 +59,10 @@ make verify-architecture    # 架构守卫；YAJI_ARCH_MATRIX=1 时含入口矩�
 YAJI_TEST_ISOLATION=1 bash scripts/test-integration.sh   # 真实 PG/RustFS 隔离栈
 make smoke                  # 对运行实例跑 HTTP+MCP 全链路
 bash scripts/docker-smoke.sh                             # 容器栈验收
-bash scripts/p3-e2e.sh                                   # P3 严格 e2e（需隔离实例/库）
+YAJI_TEST_ISOLATION=1 YAJI_TEST_CHROME=1 YAJI_TEST_CLI=1 make test-integration  # 需本机浏览器与客户端
 ```
 
-P4 GA 的完整门禁（迁移/恢复/安全/容量/发布/浏览器）见 [GA checklist](docs/ga-checklist.md)。任何失败/跳过都必须如实登记，不得用旧 PASS 或截图替代。
+旧 P1–P4 脚本中的账号夹具仅适用于历史版本。M2 以[平台身份验收](docs/m2-identity.md)为准。P4 GA 的完整门禁（迁移/恢复/安全/容量/发布/浏览器）见 [GA checklist](docs/ga-checklist.md)。任何失败/跳过都必须如实登记，不得用旧 PASS 或截图替代。
 
 ## 目录
 
@@ -69,7 +71,7 @@ backend/        Go 服务、迁移、seed、smoke、集成测试、运维命令
 web/            React SPA（发现、体验、个人空间、治理与统计）
 docs/           产品、契约、安全、运维、验证与评审
 scripts/        启动、集成、e2e、备份恢复、发行、验收
-deploy/         发行包、镜像、内网验收、LDAP/Gitea 测试
+deploy/         发行包、镜像、内网验收、Gitea 测试
 docker-compose.yml  PostgreSQL 16 + RustFS；stack profile 的 app/frontend；可选 mirror/gitea
 ```
 

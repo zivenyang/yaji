@@ -1,0 +1,29 @@
+[
+  {
+    "profile": "yaji-reviewed-write-v3",
+    "issuer": "https://issuer.example.test",
+    "client_id": "ai-cloud-yaji",
+    "resource": "https://works.example.test/mcp",
+    "subjects": ["00000000-0000-4000-8000-000000000001"],
+    "provision": "allowlisted-member",
+    "families": ["draft"]
+  },
+  {
+    "profile": "yaji-direct-reviewed-write-v1",
+    "issuer": "https://cloud.example.test/id",
+    "client_id": "lotus-writer",
+    "resource": "https://works.example.test/mcp",
+    "subjects": ["P-A9m:7"],
+    "provision": "allowlisted-member",
+    "families": ["draft"],
+    "listen": "0.0.0.0:8446",
+    "source_origin": "https://write.cloud.example.test",
+    "receiver_origin": "https://write.works.example.test",
+    "gateway_dns": "gateway.cloud.example.test",
+    "ca_file": "/run/yaji-identity/write-ca.pem",
+    "cert_file": "/run/yaji-identity/write-receiver.pem",
+    "key_file": "/run/yaji-identity/write-receiver.key",
+    "user_jwks_file": "/run/yaji-identity/write-user.json",
+    "client_jwks_file": "/run/yaji-identity/write-client.json"
+  }
+]

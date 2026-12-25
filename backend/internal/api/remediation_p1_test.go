@@ -504,7 +504,7 @@ func TestP1_18ConsumedUploadSweeperPaginationConcurrency(t *testing.T) {
 	done := make(chan error, 4)
 	for i := 0; i < 4; i++ {
 		go func(n int) {
-			c := e.login(t, owner.username, "integration-pass-123")
+			c := e.login(t, owner.username)
 			payload := []byte("trigger")
 			status, out, _ := c.json(http.MethodPost, "/api/transfers/uploads", map[string]any{
 				"filename": "concurrent-sweep.txt", "size": len(payload), "sha256": shaPrefixed(payload),

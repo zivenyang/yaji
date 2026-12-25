@@ -17,14 +17,16 @@ func init() {
 // ---------- 数据库实体 ----------
 
 type User struct {
-	ID           string    `json:"id" db:"id"`
-	Username     string    `json:"username" db:"username"`
-	DisplayName  string    `json:"displayName" db:"display_name"`
-	PasswordHash string    `json:"-" db:"password_hash"`
-	Role         string    `json:"role" db:"role"`
-	Status       string    `json:"status" db:"status"`
-	CreatedAt    time.Time `json:"createdAt" db:"created_at"`
-	UpdatedAt    time.Time `json:"updatedAt" db:"updated_at"`
+	ID          string `json:"id" db:"id"`
+	Username    string `json:"username" db:"username"`
+	DisplayName string `json:"displayName" db:"display_name"`
+
+	Issuer    string    `json:"-" db:"issuer"`
+	Subject   string    `json:"-" db:"subject"`
+	Role      string    `json:"role" db:"role"`
+	Status    string    `json:"status" db:"status"`
+	CreatedAt time.Time `json:"createdAt" db:"created_at"`
+	UpdatedAt time.Time `json:"updatedAt" db:"updated_at"`
 }
 
 type Session struct {
@@ -54,23 +56,30 @@ type OAuthClient struct {
 }
 
 type OAuthToken struct {
-	ID         string     `db:"id"`
-	TokenHash  string     `db:"token_hash"`
-	Kind       string     `db:"kind"`
-	ClientID   string     `db:"client_id"`
-	UserID     string     `db:"user_id"`
-	Scope      string     `db:"scope"`
-	FamilyID   string     `db:"family_id"`
-	ExpiresAt  time.Time  `db:"expires_at"`
-	RevokedAt  *time.Time `db:"revoked_at"`
-	CreatedAt  time.Time  `db:"created_at"`
-	ReplacedBy *string    `db:"replaced_by"`
+	IdentityID     *string    `db:"identity_id"`
+	PlatformSID    *string    `db:"platform_sid"`
+	SubjectVersion int64      `db:"subject_version"`
+	PolicyVersion  int64      `db:"policy_version"`
+	ID             string     `db:"id"`
+	TokenHash      string     `db:"token_hash"`
+	Kind           string     `db:"kind"`
+	ClientID       string     `db:"client_id"`
+	UserID         string     `db:"user_id"`
+	Scope          string     `db:"scope"`
+	FamilyID       string     `db:"family_id"`
+	ExpiresAt      time.Time  `db:"expires_at"`
+	RevokedAt      *time.Time `db:"revoked_at"`
+	CreatedAt      time.Time  `db:"created_at"`
+	ReplacedBy     *string    `db:"replaced_by"`
 	// Resource 是 RFC 8707 canonical resource；NULL 表示升级前实例 API 资源。
 	Resource *string `db:"resource"`
 	User     User    `json:"-"`
 }
 
 type OAuthCode struct {
+	IdentityID          *string    `db:"identity_id"`
+	SubjectVersion      int64      `db:"subject_version"`
+	PolicyVersion       int64      `db:"policy_version"`
 	ID                  string     `db:"id"`
 	CodeHash            string     `db:"code_hash"`
 	ClientID            string     `db:"client_id"`
@@ -490,12 +499,13 @@ type FollowingUserView struct {
 }
 
 type InstanceView struct {
-	ID                  string `json:"id"`
-	Mode                string `json:"mode"`
-	RegistrationEnabled bool   `json:"registrationEnabled"`
-	LDAPEnabled         bool   `json:"ldapEnabled"`
-	OIDCEnabled         bool   `json:"oidcEnabled"`
-	PreviewEnabled      bool   `json:"previewEnabled"`
+	LocalLogin     bool              `json:"localLogin"`
+	Registration   bool              `json:"registration"`
+	Providers      map[string]string `json:"providers"`
+	ID             string            `json:"id"`
+	Mode           string            `json:"mode"`
+	OIDCEnabled    bool              `json:"oidcEnabled"`
+	PreviewEnabled bool              `json:"previewEnabled"`
 	// PublishReview 是实例首次公开审核模式：auto（默认放行）/ manual（保留审批）。
 	PublishReview string `json:"publishReview"`
 }
@@ -847,22 +857,6 @@ type OverviewView struct {
 	OpenQuality    int64 `json:"openQuality"`
 	FailedJobs     int64 `json:"failedJobs"`
 	ActiveMembers  int64 `json:"activeMembers"`
-}
-
-type IdentitiesView struct {
-	Identities []IdentityView `json:"identities"`
-}
-
-type IdentityView struct {
-	Provider    string     `json:"provider"`
-	Available   bool       `json:"available"`
-	Subject     *string    `json:"subject,omitempty"`
-	Status      string     `json:"status"`
-	Description string     `json:"description"`
-	Directory   string     `json:"directory,omitempty"`
-	Username    string     `json:"username,omitempty"`
-	BoundAt     *time.Time `json:"boundAt,omitempty"`
-	LastLoginAt *time.Time `json:"lastLoginAt,omitempty"`
 }
 
 // PublicSourceMeta 返回可写入公开 Registry manifest 的来源字段。

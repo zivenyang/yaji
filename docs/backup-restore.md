@@ -1,5 +1,15 @@
 # 雅集 · 备份与恢复
 
+**当前快照使用 head45。** 关掉旧读委托并清空 `YAJI_WRITERS_FILE` 和 `YAJI_M5_FILE`。单独保护包外登记和证书。还原在启动前撤销 M5 票、暂停并关闭全部登记、升代并清空对账时间。核对流、登记、事件、证明消费和公钥用途计数，保留连续水位、阻断、绑定历史及 M4 回执。使用 `restore-cutover.sh --schema head45`，核实快照后变更、重新登录、权威补投与对账后，只对再次确认的登记逐条 `m5-resume`。详见 [M5 交接](m5-identity.md)。
+
+**历史 M4 快照使用 head44。** 恢复前清空 `YAJI_WRITERS_FILE` 并关闭两类读委托。备份包含受控步骤、不可变回执、登录墓碑和流序号。恢复在 app 启动前撤销写令牌和登记，核对 reviewed_steps、write_events、write_floors 数量。切换时使用 `restore-cutover.sh --schema head44`。核对快照后在途操作、治理和来源补投，重新登录后才开放新授权。0043 快照先配合旧版在隔离项目恢复。详见 [M4 交接](m4-identity.md)。
+
+> **M3.5** 请按[0043 恢复步骤](m3.5-identity.md#升级恢复与回退)使用 `head43`。历史 0042 快照使用配套旧版和 `head42` 在隔离环境恢复、对账并升级，再复核管理员可登录。恢复前关闭 `YAJI_DIRECT_ENABLED` 和 `YAJI_DELEGATION_ENABLED`，核实快照后凭据与身份变更。
+
+> M3 请按[只读委托恢复步骤](m3-delegation.md#关闭与回退)处理 0041 快照，使用 `--schema head41` 并保留防重放记录。
+
+> M2 请优先按[平台身份与恢复](m2-identity.md)执行。使用 0040 快照和全新项目。旧版演练记录保留作历史参考。恢复后先核对撤销和治理记录，再用新签发的雅集测试会话验收。
+
 **状态：** P4 GA + 远程 MCP 候选 AR-6 收口（2026-12-03）。备份允许**短暂停写**以取得 PostgreSQL
 与 RustFS 的一致快照；不承诺跨存储事务或零停机。恢复目标必须是**全新 compose 项目/空卷**。
 恢复核对拆为**只读快照阶段**与**授权正负控阶段**；两阶段都完成前不得切流。
@@ -11,7 +21,7 @@
 | PostgreSQL | `pg_dump -Fc` | 账号哈希、作品、版本、P2 Issues/举报/通知、P3 统计、审计等 |
 | RustFS 对象 | 停止 rustfs 后对数据卷做 `tar.gz` | dist tarball、manifest、逐文件对象 |
 | metadata.json | 脚本生成（formatVersion=2，兼容 v1） | migration head、P2/P3 表计数、对象统计、镜像/digest、两项 SHA-256、停写时间窗 |
-| 配置/密钥 | **不在备份中** | `YAJI_DB_PASSWORD`、S3 密钥、`YAJI_SESSION_SECRET`、LDAP 账号、CA 私钥、管理员密码由运维独立保管 |
+| 配置/密钥 | **不在备份中** | `YAJI_DB_PASSWORD`、S3 密钥、`YAJI_SESSION_SECRET`、按需使用的 OIDC 配置、客户端密钥和 mTLS 私钥由运维独立保管 |
 
 备份目录含私有数据：脚本拒绝写入 Git 工作区，目录 700、文件 600。不要把备份、密钥、`.env`
 放进 Git 或普通发行包。
@@ -20,8 +30,8 @@
 
 ```sh
 # app 镜像解析顺序：--app-image > env YAJI_RELEASE_VERSION > 运行中容器镜像 > YAJI_APP_IMAGE > yaji-app:local
-bash scripts/backup.sh --env yaji.env --out /srv/yaji-backup/2026-12-02 --project yaji
-# 或 make backup ENV=yaji.env OUT=/srv/yaji-backup/2026-12-02
+bash scripts/backup.sh --env yaji.env --out /srv/yaji-backup/2026-12-22 --project yaji
+# 或 make backup ENV=yaji.env OUT=/srv/yaji-backup/2026-12-22
 ```
 
 流程：
@@ -46,7 +56,7 @@ bash scripts/backup.sh --env yaji.env --out /srv/yaji-backup/2026-12-02 --projec
 ### 3.1 阶段 1：恢复到全新实例并做只读快照核对
 
 ```sh
-bash scripts/restore.sh --env yaji-restore.env --backup /srv/yaji-backup/2026-12-02 \
+bash scripts/restore.sh --env yaji-restore.env --backup /srv/yaji-backup/2026-12-22 \
   --project yaji-restore-<ts> --compose /srv/releases/<matching-release>/docker-compose.yml
 # 选项：--preflight-only（只做隔离预检，零写入）、--keep-on-failure（保留失败现场）、
 #       --app-image、--overlay、--verify-object-limit
@@ -60,6 +70,7 @@ bash scripts/restore.sh --env yaji-restore.env --backup /srv/yaji-backup/2026-12
 3. 渲染 compose 并只接受：`postgres`/`rustfs` 各恰好一个 **volume** 挂载、target 分别为
    `/var/lib/postgresql/data` 与 `/data`、卷为**本项目新建 local 命名卷**、无 external、
    无 bind、无 driver/driver_opts、无 name 覆盖、postgres `PGDATA`/`POSTGRES_DB` 为预期值；
+   校验渲染后的 app 通过本项目专属网络连接 `postgres:5432/yaji`，禁止通过 DSN 查询参数、其他服务文件或主机映射改写连接目标。恢复时保持 `YAJI_DELEGATION_ENABLED=false`。如有冲突，检查 shell 环境、恢复配置和 overlay 的最终取值。
    任一不满足立即退出，不创建任何容器/卷（`--preflight-only` 可离线跑完整预检）；
 4. 启动空 postgres 后**对实际 docker 对象**复核：`docker volume inspect` 的
    Driver=local / Options={} / 本项目 label / Mountpoint 在 DockerRootDir 下；
@@ -89,17 +100,19 @@ bash scripts/verify-restore.sh --env yaji-restore.env --backup <dir> --project <
 bash scripts/verify-restore.sh --env yaji-restore.env --backup <dir> --project <new-project> \
   --compose <release>/docker-compose.yml --auth-verify \
   --private-work-id wk_... --owner-id usr_... \
-  --login-user <fixture-synthetic-account> --login-password-file /run/secrets/ar6-fixture-password \
+  --base-url "$YAJI_PUBLIC_ORIGIN" --session-file /run/secrets/recovered.cookies \
+  --admin-session-file /run/secrets/recovered-admin.cookies \
   --json --report /run/ar6/verify-auth.json
 ```
 
 约束（fail-closed）：
 
-- `--private-work-id`、`--owner-id`、正常登录账号与 0600 密码文件必须显式提供；缺失退出 2；
+- 必须传入 `--private-work-id`、`--owner-id` 和 `--session-file`。授权阶段默认使用配置中的 HTTPS 公开地址，显式指定的 `--base-url` 必须与其一致。
+- 属主同时是管理员时可省略 `--admin-session-file`。否则由管理员在恢复实例另行登录，传入第二份 Netscape 会话文件。每份都必须是本人所有的 0600 或 0400 普通文件，不能是符号链接。
 - 先核对数据库中该作品的实际 `owner_id == --owner-id`，不匹配/作品不存在即 FAIL；
-- 用恢复目标 `POST /api/auth/login` 正常登录，`/api/me` 用户必须等于 `--owner-id`；
+- 通过恢复目标已启用的登录方式重新登录，`/api/me` 用户必须等于 `--owner-id`；
 - 私有作品 owner 访问=200、匿名访问=404；不使用生产 Cookie、不注入数据库会话；
-- 演练后经 `POST /api/auth/logout` 撤销短期会话，并复核原 Cookie 访问 401；
+- 管理员必须能访问 `GET /api/admin/overview`。核对后经 `POST /api/auth/logout` 逐一撤销用于演练的会话，并验证原 Cookie 返回 401。
 - 凭据不写入证据/报告/标准输出；证据只留 HTTP 码、ID、计数。
 
 ### 3.3 恢复后核对矩阵（verify-restore.sh，fail-closed）
@@ -114,6 +127,7 @@ bash scripts/verify-restore.sh --env yaji-restore.env --backup <dir> --project <
 | P2 表计数 | 快照 | works/versions/issues/reports/notifications/audit/blobs/uploads 精确等于 metadata | FAIL |
 | P3 数据 | 快照 | baseline 精确；原始事件/日聚合 >= 备份；analytics_job_state aggregate/cleanup 存在 | FAIL |
 | 对象私有权限 | 快照/授权 | 授权读取由 verify-storage 验 SHA；RustFS 匿名对象 GET 与匿名 LIST 均必须 403/401 | FAIL |
+| 管理员登录 | 授权 | 使用恢复目标的管理员新会话访问管理端须返回 200，退出后须返回 401 | FAIL |
 | 私有双路径 | **授权** | 显式 workId/owner；正常登录新会话 owner 200、匿名 404；logout 后 Cookie 401 | FAIL/INCOMPLETE；阶段 1 明确标记 DEFERRED，不算 INCOMPLETE，但未完成阶段 2 不得切流 |
 
 阶段 1 退出码：`0=PASS（含授权 DEFERRED）`、`1=FAIL`、`3=INCOMPLETE`、`2=用法/前置错误`；
@@ -126,8 +140,8 @@ bash scripts/verify-restore.sh --env yaji-restore.env --backup <dir> --project <
 
 ```sh
 bash deploy/release/restore-cutover.sh --env yaji-restore.env --project <new-project> \
-  --backup /srv/yaji-backup/2026-12-02 --schema head16|head17|head18|head19|auto \
-  --changes /srv/yaji-cutover/changes.json [--expect-head 16|17|18|19] \
+  --backup /srv/yaji-backup/2026-12-24 --schema head43 \
+  --changes /srv/yaji-cutover/changes.json [--expect-head 43] \
   [--expected-instance <id>] [--base-url http://127.0.0.1:PORT] \
   [--execute] [--json-report /run/ar6/cutover-report.json]
 ```
@@ -135,32 +149,32 @@ bash deploy/release/restore-cutover.sh --env yaji-restore.env --project <new-pro
 - **默认 dry-run，零写库**：只做只读校验并打印将执行 SQL 节选；`--execute` 才在单个
   PostgreSQL 事务内执行撤销+治理重放，任一目标未命中/终态不满足整体回滚；
 - **写前绑定备份证据**：`postgres.dump`/`rustfs-data.tar.gz` 的实际 SHA-256 必须等于 metadata；
-  备份 `migrationHead` 必须是 16/17/18/19；与 `--schema`/`--expect-head` 不一致即拒绝；
+  当前版本备份的 `migrationHead` 为 43，须与 `--schema`、`--expect-head` 及实际目标一致。历史 M2 快照使用匹配的旧版和 `head40`。
 - **写前绑定目标**：compose project label、实际数据卷 driver/options/project label、容器实际挂载、
   `/healthz` 实例 ID、实际 PG head；错项目/错实例/错卷/错 head 在任何写入前拒绝；
 - **schema 门禁**：head16 只撤销 head16 存在的表/view，且不得要求 `upload_grants`/
   `notification_outbox` 等 0017 新表；head17/18/19 校验各自迁移标记（0017 表/列，
   0018 `upload_orphan_objects.claimed_at/claim_token`，0019 `notification_outbox.suppressed_at`
-  与 status=suppressed 约束），撤销/治理 SQL 只使用该 schema 已存在列；未知更高 head
-  （>19）一律阻断；
+  与 status=suppressed 约束）。head40 起核对身份表，head42 起另核对身份、客户端、收件与撤销表，head41 起核对 `delegation_tokens` 与 `delegation_proofs`。head43 额外核对 `user_identities.retired_at`。未登记版本和高于 43 的版本均拒绝。
 - **变更单/对账必填**：缺 `--changes`、`reconciliation.missingRecords=true`、空变更集又未
   `verifiedZeroChanges=true` + `evidenceRefs` 一律拒绝；缺记录不等于零变更；
 - **结果不明不补做**：`reconciliation.unresolvedOperations` 只登记、不执行；报告
   `unresolvedNotReplayed`；
 - 撤销范围：sessions / oauth_tokens / oauth_codes / download_tickets / preview_tickets /
-  未完成 uploads；head17/18/19 另含 upload_grants。保留行/历史，不手改 `schema_migrations`；
+  未完成 uploads。head17 起另撤销 upload_grants，head40 起清除在途 OIDC 事务，head41 起另撤销内置令牌。保留证明去重记录和撤销历史，不手改 `schema_migrations`。
 - 重放 kind：`work_takedown`、`work_private`、`work_download_disabled`、`version_takedown`、
   `version_withdraw`、`user_disable`、`admin_demote`、`approval_cancel`；每项必须命中恰好 1 行，
   且重放后仍须有 ≥1 个 `role=admin,status=active` 账号。
+- head42 起，本脚本在核验过的 app 容器执行只读 `yaji-admin restore-admin-check`，按当前登记、来源模式、Web 准入、绑定和本地凭据状态判断。预演剔除计划停用和降权的成员，执行时锁表复核，提交后再查。命令缺失或配置与运行登记不符时保持隔离。历史镜像使用同版工具恢复，在升级后执行新检查和阶段 2。通过预检仍需实际验证外部登录。
 
 `changes.json`（最小结构；`backup` 必须与实际备份一致）：
 
 ```json
 {
-  "cutoverId": "2026-12-03T...Z",
-  "backup": {"postgresDumpSha256": "…", "rustfsDataSha256": "…", "migrationHead": 17, "createdAt": "…"},
+  "cutoverId": "2026-12-24T...Z",
+  "backup": {"postgresDumpSha256": "…", "rustfsDataSha256": "…", "migrationHead": 43, "createdAt": "…"},
   "reconciliation": {
-    "scope": "works/versions/users/approvals/sessions/oauth/tickets/uploads",
+    "scope": "works/versions/users/approvals/sessions/oauth/delegation_tokens/delegation_proofs/tickets/uploads",
     "recordsSource": "独立审计+变更单",
     "missingRecords": false,
     "verifiedZeroChanges": false,
@@ -174,7 +188,7 @@ bash deploy/release/restore-cutover.sh --env yaji-restore.env --project <new-pro
 执行成功后仍需运行同版 `verify-install.sh` 与阶段 2 授权核对，并由独立评审核对
 变更单/审计/镜像 SHA；脚本不切流量、不改 env。
 
-### 3.5 两条恢复路径
+### 3.5 历史两条恢复路径（仅针对旧包，M2 见上文）
 
 | 路径 | 包/数据 | 验证点 |
 |---|---|---|
@@ -251,6 +265,8 @@ dist/manifest 的 draft/历史版本，`publicImpact` 按“公开且已发布�
 
 ### 3.8 恢复隔离负控
 
+M3 可在仓库根执行 `python3 -B scripts/test-restore-preflight.py`。需要本机 Docker Compose 和已加载的 `yaji-app:local` 镜像，其他本地镜像可用 `YAJI_TEST_APP_IMAGE` 指定。脚本用合成配置对开发及发行模板分别执行 `--preflight-only`，覆盖正常连接、TLS、错库、错误端口、连接参数覆盖、主机映射和委托误开。全程不启动容器或写入数据库。
+
 | 场景 | 期望 | 实测 |
 |---|---|---|
 | 正常渲染（基线） | preflight exit 0，零资源 | PASS |
@@ -272,9 +288,9 @@ dist/manifest 的 draft/历史版本，`publicImpact` 按“公开且已发布�
 
 - `YAJI_DB_PASSWORD`、`YAJI_S3_ACCESS_KEY`、`YAJI_S3_SECRET_KEY`；
 - `YAJI_SESSION_SECRET`（轮换使签名的 OAuth state 失效，不撤销数据库中的会话、授权码或 OAuth token）；
-- LDAP 服务账号 DN/密码、Git 服务账号（如导入需要）；
+- oiam 密钥、Git 服务账号（如导入需要）；
 - 内网 CA 私钥与反向代理 TLS 证书私钥；
-- 首次管理员密码（仅初始化使用）。
+- 经复核的管理员平台 issuer、UUID 与准入清单。
 
 建议放入组织秘密管理/加密介质，备份目录与应用配置分开授权。
 
@@ -317,7 +333,7 @@ dist/manifest 的 draft/历史版本，`publicImpact` 按“公开且已发布�
 ## 7. 限制
 
 - 文件级卷快照绑定 Docker 卷；非 Docker 存储需改用对象存储级复制并重新验收。
-- 不保证与外部 Gitea/LDAP 状态一致；不包含源 Gitea 仓库历史。
+- 不保证与外部 Gitea/oiam 状态一致；不包含源 Gitea 仓库历史。
 - 票据行随备份恢复，旧下载/预览票据在切流撤销前可能仍有效。`yaji-admin cleanup` 只处理过期项，
   不能作为即时撤销证明；切流门禁单独撤销并做负控。
 - `verify-storage` 默认不限制版本数（全量清单）；`--object-limit` 仅限制对象读取预算并显式

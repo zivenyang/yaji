@@ -83,7 +83,7 @@ func TestReadOnlySnapshotKeepsOneViewAcrossConcurrentCommit(t *testing.T) {
 	}
 }
 
-const expectedHead = 39
+const expectedHead = 45
 
 func checkUpgradePlan(t *testing.T, plan *db.MigrationPlan, from int64) {
 	t.Helper()
@@ -697,5 +697,168 @@ func TestMigrateFrom0038PreservesDiscussionEvents(t *testing.T) {
 	}
 	if rows := read("reader"); len(rows) != 1 || rows[0].ID != "relinked" || rows[0].Payload["topicId"] != "t" {
 		t.Fatal(rows)
+	}
+}
+
+func TestMigrateFrom0040PreservesIndependentGrants(t *testing.T) {
+	ctx := t.Context()
+	store := newMigrateTestStore(t, "db_migrate_0040_it")
+	applyMigrationsUpTo(t, ctx, store, 40)
+	if _, err := store.Exec(ctx, `
+      insert into users(id,username,display_name,issuer,subject,role,created_at,updated_at)
+        values ('m','author','合成作者','https://test.invalid',gen_random_uuid(),'member',now(),now());
+      insert into sessions(id,user_id,token_hash,csrf_token,created_at,expires_at,platform_sid,subject_version,policy_version)
+        values ('web','m','web-test','test',now(),now()+interval '1 hour','test',7,3);
+      insert into oauth_clients values ('independent','external','{}','{authorization_code,refresh_token}','{code}','none','yaji:read',now());
+      insert into oauth_tokens(id,token_hash,kind,client_id,user_id,scope,family_id,created_at,expires_at,subject_version,policy_version)
+        select kind,kind,kind,'independent','m','yaji:read','test',now(),now()+interval '1 hour',7,3 from unnest(array['access','refresh']) kind;
+    `); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := db.PlanMigrations(ctx, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkUpgradePlan(t, plan, 40)
+	if err = db.Migrate(ctx, store); err != nil {
+		t.Fatal(err)
+	}
+	if !scalarBool(t, ctx, store, `select (select count(*) from sessions where revoked_at is null)=1
+        and (select count(*) from oauth_tokens where revoked_at is null and platform_sid is null and subject_version=7 and policy_version=3)=2
+        and not exists(select from delegation_tokens) and not exists(select from delegation_proofs)`) {
+		t.Fatal("0041 affected independent grants")
+	}
+}
+
+func TestMigrateFrom0041Identity(t *testing.T) {
+	ctx := t.Context()
+	store := newMigrateTestStore(t, "db_migrate_0041_identity")
+	applyMigrationsUpTo(t, ctx, store, 41)
+	if _, err := store.Exec(ctx, `
+ insert into users(id,username,display_name,issuer,subject,role,created_at,updated_at)
+ select name,name,'test',origin,gen_random_uuid(),'admin',now(),now()
+ from (values('existing','https://issuer.example.test'),('archive','urn:yaji:retired'),('sample','urn:yaji:sample')) u(name,origin);
+ insert into sessions(id,user_id,token_hash,csrf_token,created_at,expires_at,platform_sid,subject_version,policy_version)
+ values('sid','existing','test','test',now(),now()+interval '1 hour','session',2,1);
+ insert into delegation_tokens(id,token_hash,user_id,platform_sid,subject_version,policy_version,client_id,resource,purpose,scope,assertion_jti,expires_at)
+ values('read','test','existing','session',2,1,'ai-cloud-yaji','https://works.example.test/mcp','read','yaji:read','reference',now()+interval '3 minutes');
+ insert into delegation_proofs values('client','ai-cloud-yaji','digest',now()+interval '1 minute');
+ `); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := db.Migrate(ctx, store); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !scalarBool(t, ctx, store, `select (select count(*) from user_identities)=1 and not exists(select from user_credentials)
+ and exists(select from users u join user_identities i on i.user_id=u.id join sessions s on s.identity_id=i.id join delegation_tokens t on t.identity_id=i.id
+ where i.source='oiam' and i.issuer=u.issuer and i.subject=u.subject::text and u.id='existing' and u.username='existing' and u.role='admin'
+ and t.client_id='ai-cloud-yaji' and t.revoked_at is null and s.revoked_at is null) and exists(select from delegation_proofs)`) {
+		t.Fatal("0041 provenance changed")
+	}
+}
+
+func TestMigrateFrom0042Identity(t *testing.T) {
+	ctx := t.Context()
+	store := newMigrateTestStore(t, "db_migrate_0042_identity")
+	applyMigrationsUpTo(t, ctx, store, 42)
+	if _, err := store.Exec(ctx, `
+insert into users(id,username,display_name,issuer,subject,role,created_at,updated_at)
+ values('author','author','author','urn:yaji:external',gen_random_uuid(),'admin',now(),now());
+insert into user_identities(id,user_id,source,issuer,subject)
+ values('initial','author','oidc','https://example.test/op','Pair-A');
+insert into sessions(id,user_id,identity_id,token_hash,csrf_token,created_at,expires_at,subject_version,policy_version)
+ values('old','author','initial',gen_random_uuid()::text,gen_random_uuid()::text,now(),now()+interval '1 hour',1,1);
+`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(ctx, store); err != nil {
+		t.Fatal(err)
+	}
+	if !scalarBool(t, ctx, store, `select exists(select from user_identities i join sessions s on s.identity_id=i.id
+ where i.id='initial' and i.retired_at is null and i.enabled and s.revoked_at is null)`) {
+		t.Fatal("0042 active binding or session changed")
+	}
+	insert := `insert into user_identities(user_id,source,issuer,subject) values('author','direct','https://example.test/op','Pair-A')`
+	if _, err := store.Exec(ctx, insert); err == nil {
+		t.Fatal("two current bindings")
+	}
+	if _, err := store.Exec(ctx, `update user_identities set enabled=false,retired_at=now() where id='initial'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Exec(ctx, `update user_identities set retired_at=null,enabled=true where id='initial'`); err == nil {
+		t.Fatal("retired binding became current")
+	}
+	if _, err := store.Exec(ctx, insert); err != nil {
+		t.Fatal(err)
+	}
+	if !scalarBool(t, ctx, store, `select exists(select from sessions s join user_identities i on i.id=s.identity_id
+ where i.id='initial' and i.source='oidc' and not i.enabled and s.revoked_at is not null)`) {
+		t.Fatal("historical authorization lost")
+	}
+}
+
+func TestMigrateFrom0043ReviewedWrite(t *testing.T) {
+	ctx := t.Context()
+	store := newMigrateTestStore(t, "db_migrate_0043_review")
+	applyMigrationsUpTo(t, ctx, store, 43)
+	if _, err := store.Exec(ctx, `insert into delegation_proofs values('client','reader','test',now()+interval '1 hour');
+ insert into direct_streams(issuer,received,head) values('https://direct.example.test',9,10);
+ insert into users(id,username,display_name,issuer,subject,role,created_at,updated_at) values('m','author','作者','https://issuer.example.test',gen_random_uuid(),'member',now(),now());
+ insert into delegation_tokens(id,token_hash,user_id,identity_id,platform_sid,subject_version,policy_version,client_id,resource,purpose,scope,assertion_jti,expires_at)
+ values('test','test','m','m','session',1,1,'ai-cloud-yaji','https://example.test/mcp','read','yaji:read','test',now()+interval '1 minute')`); err != nil {
+		t.Fatal(err)
+	}
+	plan, e := db.PlanMigrations(ctx, store)
+	if e != nil {
+		t.Fatal(e)
+	}
+	checkUpgradePlan(t, plan, 43)
+	for range 2 {
+		if e = db.Migrate(ctx, store); e != nil {
+			t.Fatal(e)
+		}
+	}
+	if !scalarBool(t, ctx, store, `select exists(select from direct_streams where received=9 and head=10) and exists(select from delegation_proofs where jti_hash='test') and exists(select from delegation_tokens where revoked_at is null) and not exists(select from write_registrations)`) {
+		t.Fatal("read history changed or write enabled")
+	}
+	if _, e = store.Exec(ctx, `update delegation_tokens set scope='yaji:publish'`); e == nil {
+		t.Fatal("read promoted")
+	}
+}
+
+func TestMigrateFrom0044MultiDelegation(t *testing.T) {
+	ctx := t.Context()
+	store := newMigrateTestStore(t, "db_migrate_0044_multi")
+	applyMigrationsUpTo(t, ctx, store, 44)
+	if _, e := store.Exec(ctx, `insert into write_registrations(route,profile,issuer,client_id,resource,received,head,blocked)
+ select r,'yaji-direct-reviewed-write-v1','https://issuer.test',r,'https://works.test/mcp',3,5,true from unnest(array['a','b'])r;
+ insert into write_floors values('a','user','family.changed','draft',7);
+ insert into reviewed_steps(business_key,route,user_id,identity_id,subject_hash,first_hash,binding_hash,constraints,args_hash,state,operation_id,receipt)
+ values('same','a','member','binding','subject','first','binding','{}','args','committed','op1','{"operationId":"op1"}')`); e != nil {
+		t.Fatal(e)
+	}
+	plan, err := db.PlanMigrations(ctx, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkUpgradePlan(t, plan, 44)
+	for range 2 {
+		if e := db.Migrate(ctx, store); e != nil {
+			t.Fatal(e)
+		}
+	}
+	if _, e := store.Exec(ctx, `insert into reviewed_steps(business_key,route,user_id,identity_id,subject_hash,first_hash,binding_hash,constraints,args_hash,state)
+ values('same','b','member','binding','subject','first','binding','{}','args','pending')`); e != nil {
+		t.Fatal(e)
+	}
+	if _, e := store.Exec(ctx, `delete from reviewed_steps where route='a'`); e == nil {
+		t.Fatal("immutable receipt deleted")
+	}
+	if !scalarBool(t, ctx, store, `select (select count(*) from reviewed_steps where business_key='same')=2
+ and exists(select from reviewed_steps s join write_registrations r using(route) join write_floors f using(route)
+ where s.receipt->>'operationId'='op1' and r.blocked and r.received=3 and r.head=5 and f.value=7) and not exists(select from m5_registrations)`) {
+		t.Fatal("history lost")
 	}
 }

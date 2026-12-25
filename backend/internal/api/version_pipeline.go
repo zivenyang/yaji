@@ -22,6 +22,7 @@ import (
 	"yaji/internal/previewplan"
 	"yaji/internal/registry"
 	"yaji/internal/secretscan"
+	"yaji/internal/storage"
 	"yaji/internal/typedetect"
 	"yaji/internal/versionpipe"
 )
@@ -253,6 +254,12 @@ func (s *Server) writeVersionArtifacts(ctx context.Context, tx pgx.Tx, prep *ver
 		return errors.New("versionpipe: 缺少准备好的版本产物")
 	}
 	blobs := registry.NewBlobs(s.Blob, s.Store)
+	if staged, ok := ctx.Value(stagedDraftKey{}).([]string); ok {
+		if len(staged) != 3 || len(prep.Files) != 1 || staged[0] != prep.DistSHA256 || staged[1] != prep.ManifestSHA256 || staged[2] != "sha256:"+storage.SHA256Hex(prep.Files[0].Data) {
+			return registry.ErrBlobMismatch
+		}
+		return blobs.ClaimStaged(ctx, tx, staged)
+	}
 	if _, err := blobs.Put(ctx, tx, prep.Tarball, dist.ContentType); err != nil {
 		return err
 	}

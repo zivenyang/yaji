@@ -12,6 +12,7 @@ import json
 import os
 import re
 import secrets
+from http.cookiejar import MozillaCookieJar
 import sys
 from urllib.parse import parse_qs, urlsplit
 
@@ -24,10 +25,14 @@ CASES = {
 }
 
 
-async def connect(http, origin, password, scopes):
+async def connect(http, origin, scopes):
     """Ordinary registration and consent. Keep this test account in memory only."""
     from app.services.yaji_gateway import COMMUNITY_TOOLS, READ_TOOLS, YajiClient
 
+    jar = MozillaCookieJar(os.environ["YAJI_SMOKE_OTHER_SESSION_FILE"])
+    jar.load(ignore_discard=True)
+    http.cookies.update(httpx.Cookies(jar))
+    expected = (await http.get("/api/auth/session")).json()["user"]["id"]
     callback = "http://127.0.0.1:53682/bingdi-cycle"
     client_id = (
         (
@@ -69,8 +74,6 @@ async def connect(http, origin, password, scopes):
         data={
             "state_token": token,
             "decision": "approve",
-            "username": "mingjing",
-            "password": password,
         },
     )
     location = consent.headers["location"]
@@ -108,7 +111,7 @@ async def connect(http, origin, password, scopes):
     if "yaji:feedback" in scopes:
         required.add("yaji_create_issue")
     user = await client.account(required, COMMUNITY_TOOLS | READ_TOOLS, scopes)
-    assert user["username"] == "mingjing" and "yaji_create_download_ticket" not in client.available
+    assert user["id"] == expected and "yaji_create_download_ticket" not in client.available
     assert (
         "yaji_issue_upload_grant" not in client.available
         and "yaji_mark_notification_read" not in client.available
@@ -148,7 +151,7 @@ def text_of(version):
 
 async def main(config):
     origin = config["origin"]
-    assert re.fullmatch(r"http://127\.0\.0\.1:\d+", origin)
+    assert re.fullmatch(r"https://127\.0\.0\.1:\d+", origin)
     assert re.fullmatch(r"yaji-p4-intentcycle-[a-f0-9]+", config["instance"])
     os.environ["YAJI_BASE_URL"] = os.environ["YAJI_PUBLIC_ORIGIN"] = origin
     # Settings are cached at import time by the Bingdi application.
@@ -167,7 +170,7 @@ async def main(config):
         scopes = ["yaji:read"]
         if stage == "feedback":
             scopes.append("yaji:feedback")
-        client, user = await connect(http, origin, config["password"], scopes)
+        client, user = await connect(http, origin, scopes)
         if stage == "feedback":
             matches = await site._json("/api/works", params={"q": config["title"]})
             (work,) = [row for row in matches["items"] if row["title"] == config["title"]]

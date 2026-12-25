@@ -35,8 +35,8 @@ func TestRetentionCleanup(t *testing.T) {
 	uploadObjKey := "tmp/uploads/" + expiredUpload + "/package"
 	freshObjKey := "tmp/uploads/" + freshUpload + "/package"
 
-	mustExec(t, store, `insert into users (id, username, display_name, password_hash, role, status, created_at, updated_at)
-		values ($1,$2,'保留清理测试','x','member','active',now(),now())`, userID, "ret"+nonce)
+	mustExec(t, store, `insert into users (id, username, display_name, issuer,subject, role, status, created_at, updated_at)
+		values ($1,$2,'保留清理测试','https://test.invalid',gen_random_uuid(),'member','active',now(),now())`, userID, "ret"+nonce)
 	mustExec(t, store, `insert into works (id, owner_id, title, visibility, slug, created_at, updated_at)
 		values ($1,$2,'保留清理作品','private',$3,now(),now())`, workID, userID, "ret-"+nonce)
 	mustExec(t, store, `insert into work_versions (id, work_id, semver, status, digest, created_at)

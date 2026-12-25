@@ -1,5 +1,8 @@
 # Q-01 允许的 SKIP 白名单：仅明确环境型（每行 TestName<TAB>原因）。
 # 产品错误（kind_pending/invalid_artifact/unsupported_kind 等）一律不得在此豁免。
-TestMockLDAPProtocol	需要 mock LDAP profile/外部 LDAP 服务（环境型）
-TestMockLDAPRejectsUntrustedCA	需要 mock LDAP profile/外部 LDAP 服务（环境型）
-TestMockLDAPRejectsHostnameMismatch	需要 mock LDAP profile/外部 LDAP 服务（环境型）
+TestPlatformBrowser	需本机 Chrome、playwright-core 和 YAJI_TEST_CHROME=1
+TestPlatformClients	需 Codex CLI、Claude Code 和 YAJI_TEST_CLI=1
+TestDelegationSDK	需本机 Node、@modelcontextprotocol/sdk 和 YAJI_TEST_MCP_SDK=1
+TestM35Browser	需要 Chrome 和 MCP SDK
+TestM35EnterpriseBrowser	需要 Chrome 和 MCP SDK
+TestM35DirectBrowser	需要 Chrome 和 MCP SDK

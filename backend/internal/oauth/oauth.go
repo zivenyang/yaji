@@ -3,6 +3,7 @@
 package oauth
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -11,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -24,6 +26,7 @@ import (
 	"yaji/internal/httpx"
 	"yaji/internal/ids"
 	"yaji/internal/model"
+	"yaji/internal/platform"
 )
 
 // SupportedScopes / DefaultScopes 是 auth 包唯一定义的投影，避免 OAuth 元数据、
@@ -32,28 +35,20 @@ var SupportedScopes = auth.SupportedScopes
 
 var DefaultScopes = auth.DefaultScopes
 
-// DirectoryLoginFunc 由 api.Server 提供：验证目录凭据并解析/创建雅集账号。
-// 返回错误时由授权页显示通用失败信息，不泄漏目录内部错误。
-type DirectoryLoginFunc func(r *http.Request, username, password string) (*model.User, *httpx.APIError)
-
 type Server struct {
-	Cfg   *config.Config
-	Store *db.Store
-	Auth  *auth.Service
-	mux   *http.ServeMux
+	ReviewCheck auth.ReviewCheck
+	Cfg         *config.Config
+	Store       *db.Store
+	Auth        *auth.Service
+	mux         *http.ServeMux
 
-	directoryLogin DirectoryLoginFunc
 	// limiter 是 OAuth 入口限流（动态注册 / 授权登录 / token 兑换），单实例进程内。
-	// 授权页 GET 不计入；POST approve/deny 与密码登录计入，防暴力破解与注册滥用。
+	// 授权页 GET 不计入；POST approve/deny 计入，防暴力破解与注册滥用。
 	limiter *httpx.RateLimiter
 }
 
 // SetRateLimiter 注入实例级 OAuth 入口限流器（nil=禁用）。
 func (s *Server) SetRateLimiter(l *httpx.RateLimiter) { s.limiter = l }
-
-// SetDirectoryLogin 启用授权页上的目录账号登录入口。未设置时只显示本地账号
-// 登录，LDAP 用户仍可先在主站登录后再打开授权页。
-func (s *Server) SetDirectoryLogin(fn DirectoryLoginFunc) { s.directoryLogin = fn }
 
 func New(cfg *config.Config, store *db.Store) *Server {
 	s := &Server{Cfg: cfg, Store: store, Auth: auth.New(store, cfg), mux: http.NewServeMux()}
@@ -118,6 +113,11 @@ func (s *Server) withRateLimit(next http.Handler) http.Handler {
 
 func (s *Server) handleAuthServerMetadata(w http.ResponseWriter, r *http.Request) {
 	origin := strings.TrimRight(s.Cfg.PublicOrigin, "/")
+	grants, methods := []string{"authorization_code", "refresh_token"}, []string{"none"}
+	if s.Cfg.DelegationEnabled() || len(s.Cfg.Writers) > 0 || s.Cfg.M5Enabled() {
+		grants = append(grants, jwtGrant)
+		methods = append(methods, "private_key_jwt")
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"issuer":                                origin,
@@ -127,9 +127,9 @@ func (s *Server) handleAuthServerMetadata(w http.ResponseWriter, r *http.Request
 		"revocation_endpoint":                   origin + "/oauth/revoke",
 		"scopes_supported":                      SupportedScopes,
 		"response_types_supported":              []string{"code"},
-		"grant_types_supported":                 []string{"authorization_code", "refresh_token"},
+		"grant_types_supported":                 grants,
 		"code_challenge_methods_supported":      []string{"S256"},
-		"token_endpoint_auth_methods_supported": []string{"none"},
+		"token_endpoint_auth_methods_supported": methods,
 	})
 }
 
@@ -212,6 +212,7 @@ func requestResource(w http.ResponseWriter, r *http.Request, s *Server) (resourc
 }
 
 type registerClientRequest struct {
+	ClientID                string   `json:"client_id"`
 	ClientName              string   `json:"client_name"`
 	RedirectURIs            []string `json:"redirect_uris"`
 	GrantTypes              []string `json:"grant_types"`
@@ -249,7 +250,7 @@ func (s *Server) handleRegisterClient(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if req.TokenEndpointAuthMethod != "" && req.TokenEndpointAuthMethod != "none" {
+	if s.Auth.Reserved(r.Context(), req.ClientID) || req.TokenEndpointAuthMethod != "" && req.TokenEndpointAuthMethod != "none" {
 		writeOAuthError(w, http.StatusBadRequest, "invalid_client_metadata", "首版只支持公共客户端 token_endpoint_auth_method=none")
 		return
 	}
@@ -301,6 +302,8 @@ func (s *Server) handleRegisterClient(w http.ResponseWriter, r *http.Request) {
 
 // authorizeState 是 HMAC 签名的授权请求上下文。
 type authorizeState struct {
+	Session     string
+	Request     string
 	ClientID    string   `json:"client_id"`
 	RedirectURI string   `json:"redirect_uri"`
 	State       string   `json:"state"`
@@ -396,11 +399,6 @@ code{background:#f1eee7;padding:2px 6px;border-radius:5px;font-size:12px}
 {{if .Error}}<div class="err">{{.Error}}</div>{{end}}
 <form method="post" action="/oauth/authorize">
 <input type="hidden" name="state_token" value="{{.SignedState}}">
-{{if not .LoggedIn}}
-<label for="username">用户名</label><input id="username" name="username" autocomplete="username" required>
-<label for="password">密码</label><input id="password" name="password" type="password" autocomplete="current-password" required>
-{{if .LDAPEnabled}}<label class="check" for="use_ldap"><input id="use_ldap" type="checkbox" name="use_ldap" value="1">使用 LDAP 目录账号（无需本地密码）</label>{{end}}
-{{end}}
 <div class="actions">
 <button class="secondary" name="decision" value="deny">拒绝</button>
 <button class="primary" name="decision" value="approve">同意并授权</button>
@@ -470,12 +468,14 @@ type authorizePageData struct {
 	Scopes      []string
 	SignedState string
 	LoggedIn    bool
-	LDAPEnabled bool
 	User        string
 	Error       string
 }
 
 func (s *Server) loadClient(r *http.Request, clientID string) (*model.OAuthClient, error) {
+	if s.Auth.Reserved(r.Context(), clientID) {
+		return nil, db.ErrNotFound
+	}
 	return db.One[model.OAuthClient](r.Context(), s.Store.Pool, `select * from oauth_clients where id=$1`, clientID)
 }
 
@@ -540,18 +540,21 @@ func (s *Server) handleAuthorizePage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	scopes = intersectScopeList(scopes, clientSet)
-	signed := s.signState(&authorizeState{
+	actor, ae := s.Auth.ResolveCookieSession(r)
+	if ae != nil {
+		writeOAuthError(w, 503, "temporarily_unavailable", "平台暂不可用")
+		return
+	}
+	if actor == nil {
+		s.Auth.ResumeConsent(w, r)
+		return
+	}
+	signed := s.signState(&authorizeState{Session: actor.SessionID, Request: ids.Token(24),
 		ClientID: client.ID, RedirectURI: redirectURI, State: state, Scopes: scopes,
 		Challenge: challenge, Resource: resource, ExpiresUnix: time.Now().Add(10 * time.Minute).Unix(),
 	})
 	s.setConsentCookie(w, signed)
-	// 委托决定只能来自浏览器 Cookie 会话；Bearer 不得出现在授权页。
-	actor, _ := s.Auth.ResolveCookieSession(r)
-	data := authorizePageData{ClientName: client.ClientName, Scopes: scopes, SignedState: signed, LDAPEnabled: s.directoryLogin != nil}
-	if actor != nil {
-		data.LoggedIn = true
-		data.User = actor.User.DisplayName
-	}
+	data := authorizePageData{ClientName: client.ClientName, Scopes: scopes, SignedState: signed, LoggedIn: true, User: actor.User.DisplayName + " (@" + actor.User.Username + ")"}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Frame-Options", "DENY")
@@ -579,6 +582,20 @@ func (s *Server) handleAuthorizeSubmit(w http.ResponseWriter, r *http.Request) {
 		writeOAuthError(w, http.StatusBadRequest, "invalid_client", "客户端或回调地址无效")
 		return
 	}
+	actor, ae := s.Auth.ResolveCookieSession(r)
+	if ae != nil {
+		writeOAuthError(w, 503, "temporarily_unavailable", "平台暂不可用")
+		return
+	}
+	if actor == nil || actor.SessionID != st.Session {
+		writeOAuthError(w, 400, "invalid_request", "登录已变更，请重新授权")
+		return
+	}
+	tag, err := s.Store.Exec(r.Context(), `insert into oauth_decisions values($1,to_timestamp($2)) on conflict do nothing`, auth.HashToken(signed), st.ExpiresUnix)
+	if err != nil || tag.RowsAffected() != 1 {
+		writeOAuthError(w, 400, "invalid_request", "授权表单已失效")
+		return
+	}
 	decision := r.FormValue("decision")
 	if decision == "deny" {
 		consentRedirect(w, r, st.RedirectURI, map[string]string{"error": "access_denied", "error_description": "用户拒绝了授权", "state": st.State})
@@ -587,24 +604,6 @@ func (s *Server) handleAuthorizeSubmit(w http.ResponseWriter, r *http.Request) {
 	if decision != "approve" {
 		writeOAuthError(w, http.StatusBadRequest, "invalid_request", "decision 必须为 approve 或 deny")
 		return
-	}
-	// 只接受浏览器会话（Cookie）；Bearer/Web API 凭证不能代表用户完成委托。
-	actor, _ := s.Auth.ResolveCookieSession(r)
-	if actor == nil {
-		username := strings.TrimSpace(r.FormValue("username"))
-		password := r.FormValue("password")
-		u, err := s.directoryOrLocalLogin(r, username, password)
-		if err != nil {
-			s.renderAuthorizeError(w, r, client, st, "账号或密码不正确，或目录暂不可用")
-			return
-		}
-		token, csrf, _, err := s.Auth.CreateSession(r.Context(), u.ID)
-		if err != nil {
-			s.renderAuthorizeError(w, r, client, st, "创建会话失败，请稍后重试")
-			return
-		}
-		s.Auth.SetCookies(w, token, csrf)
-		actor = &auth.Actor{User: *u, AuthType: auth.AuthCookie}
 	}
 	// grant = 请求 scope ∩ 客户端注册 scope ∩ 当前浏览器会话可授予 scope；
 	// 管理员 scope 需账号角色 admin（token 只存交集结果，不用角色推导代表 grant）。
@@ -619,36 +618,15 @@ func (s *Server) handleAuthorizeSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	code := ids.Token(32)
 	now := time.Now().UTC()
-	_, err = s.Store.Pool.Exec(r.Context(), `insert into oauth_codes(id,code_hash,client_id,user_id,redirect_uri,scope,code_challenge,code_challenge_method,expires_at,created_at,resource)
-		values($1,$2,$3,$4,$5,$6,$7,'S256',$8,$9,$10)`,
+	tag, err = s.Store.Pool.Exec(r.Context(), `insert into oauth_codes(id,code_hash,client_id,user_id,redirect_uri,scope,code_challenge,code_challenge_method,expires_at,created_at,resource,subject_version,policy_version,identity_id)
+ select $1,$2,$3,$4,$5,$6,$7,'S256',$8,$9,$10,subject_version,policy_version,identity_id from sessions where id=$11 and user_id=$4 and revoked_at is null and expires_at>now() for share`,
 		ids.New("code"), auth.HashToken(code), client.ID, actor.User.ID, st.RedirectURI,
-		strings.Join(granted, " "), st.Challenge, now.Add(5*time.Minute), now, st.Resource)
-	if err != nil {
+		strings.Join(granted, " "), st.Challenge, now.Add(5*time.Minute), now, st.Resource, actor.SessionID)
+	if err != nil || tag.RowsAffected() != 1 {
 		writeOAuthError(w, http.StatusInternalServerError, "server_error", "创建授权码失败")
 		return
 	}
 	consentRedirect(w, r, st.RedirectURI, map[string]string{"code": code, "state": st.State})
-}
-
-// directoryOrLocalLogin 在授权页内完成本地或目录登录。目录登录只在显式勾选
-// “使用 LDAP 目录账号”时启用，不回落到本地密码。
-func (s *Server) directoryOrLocalLogin(r *http.Request, username, password string) (*model.User, error) {
-	if s.directoryLogin != nil && r.FormValue("use_ldap") == "1" {
-		u, apiErr := s.directoryLogin(r, username, password)
-		if apiErr != nil {
-			return nil, apiErr
-		}
-		return u, nil
-	}
-	u, err := db.One[model.User](r.Context(), s.Store.Pool, `select * from users where lower(username)=lower($1)`, username)
-	if err != nil || u.Status != "active" {
-		return nil, errors.New("账号不存在或已禁用")
-	}
-	ok, verr := auth.VerifyPassword(u.PasswordHash, password)
-	if verr != nil || !ok {
-		return nil, errors.New("密码不正确")
-	}
-	return u, nil
 }
 
 func (s *Server) renderAuthorizeError(w http.ResponseWriter, r *http.Request, client *model.OAuthClient, st *authorizeState, msg string) {
@@ -664,7 +642,6 @@ func (s *Server) renderAuthorizeError(w http.ResponseWriter, r *http.Request, cl
 	w.Header().Set("Cache-Control", "no-store")
 	_ = authorizeTmpl.Execute(w, authorizePageData{
 		ClientName: client.ClientName, Scopes: st.Scopes, SignedState: signed, Error: msg,
-		LDAPEnabled: s.directoryLogin != nil,
 	})
 }
 
@@ -699,8 +676,32 @@ func consentRedirect(w http.ResponseWriter, r *http.Request, raw string, params 
 func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Pragma", "no-cache")
+	start := time.Now()
+	body, readErr := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	if readErr != nil {
+		writeOAuthError(w, 400, "invalid_request", "表单过长")
+		return
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
 	if err := r.ParseForm(); err != nil {
 		writeOAuthError(w, http.StatusBadRequest, "invalid_request", "表单解析失败")
+		return
+	}
+	if s.m5Client(r.PostForm.Get("client_id")) {
+		s.tokenM5(w, r, len(body), start)
+		return
+	}
+	if contains(r.Form["grant_type"], jwtGrant) || contains(r.Form["client_id"], platform.GatewayID) || r.Form.Has("client_assertion") || r.Form.Has("client_assertion_type") || r.Form.Has("assertion") {
+		if (s.Cfg.Trusted(r.PostForm.Get("client_id")) != nil || r.PostForm.Get("scope") != "yaji:read") && len(body) > 16<<10 {
+			writeOAuthError(w, 400, "invalid_request", "直连表单过长")
+			return
+		}
+		if s.Cfg.Writers[r.PostForm.Get("client_id")] != nil && r.PostForm.Get("scope") != auth.ScopeRead {
+			ctx, cancel := context.WithDeadline(r.Context(), start.Add(5*time.Second))
+			defer cancel()
+			r = r.WithContext(ctx)
+		}
+		s.tokenDelegation(w, r)
 		return
 	}
 	clientID := r.FormValue("client_id")
@@ -763,7 +764,7 @@ func (s *Server) tokenAuthorizationCode(w http.ResponseWriter, r *http.Request, 
 		if resourceExplicit && requestedResource != codeResource {
 			return errInvalidTarget
 		}
-		access, refresh, expiresIn, err = s.issueTokens(r.Context(), tx, client.ID, oc.UserID, strings.Join(granted, " "), "", codeResource)
+		access, refresh, expiresIn, err = s.issueTokens(r.Context(), tx, client.ID, oc.UserID, strings.Join(granted, " "), "", codeResource, oc.SubjectVersion, oc.PolicyVersion, oc.IdentityID)
 		scope = strings.Join(granted, " ")
 		return err
 	})
@@ -815,7 +816,7 @@ func (s *Server) tokenRefresh(w http.ResponseWriter, r *http.Request, client *mo
 		if resourceExplicit && requestedResource != tokenResource {
 			return errInvalidTarget
 		}
-		access, refresh, expiresIn, err = s.issueTokens(r.Context(), tx, client.ID, tok.UserID, strings.Join(granted, " "), tok.FamilyID, tokenResource)
+		access, refresh, expiresIn, err = s.issueTokens(r.Context(), tx, client.ID, tok.UserID, strings.Join(granted, " "), tok.FamilyID, tokenResource, tok.SubjectVersion, tok.PolicyVersion, tok.IdentityID)
 		scope = strings.Join(granted, " ")
 		return err
 	})
@@ -841,8 +842,14 @@ type refreshReuseError struct{ familyID string }
 
 func (e *refreshReuseError) Error() string { return "refresh token reused" }
 
-func (s *Server) issueTokens(ctx context.Context, tx pgx.Tx, clientID, userID, scope, family, resource string) (access, refresh string, expiresIn int64, err error) {
+func (s *Server) issueTokens(ctx context.Context, tx pgx.Tx, clientID, userID, scope, family, resource string, version, policy int64, identity *string) (access, refresh string, expiresIn int64, err error) {
 	now := time.Now().UTC()
+	if e := s.Auth.CheckGrant(ctx, tx, userID, version, policy, identity); e != nil {
+		if errors.Is(e, platform.Denied) {
+			e = errInvalidGrant
+		}
+		return "", "", 0, e
+	}
 	access = ids.Token(32)
 	refresh = ids.Token(48)
 	if family == "" {
@@ -850,15 +857,15 @@ func (s *Server) issueTokens(ctx context.Context, tx pgx.Tx, clientID, userID, s
 	}
 	accessExp := now.Add(time.Hour)
 	refreshExp := now.Add(30 * 24 * time.Hour)
-	_, err = tx.Exec(ctx, `insert into oauth_tokens(id,token_hash,kind,client_id,user_id,scope,family_id,expires_at,created_at,resource)
-		values($1,$2,'access',$3,$4,$5,$6,$7,$8,$9)`,
-		ids.New("tok"), auth.HashToken(access), clientID, userID, scope, family, accessExp, now, resource)
+	_, err = tx.Exec(ctx, `insert into oauth_tokens(id,token_hash,kind,client_id,user_id,scope,family_id,expires_at,created_at,resource,subject_version,policy_version,identity_id)
+		values($1,$2,'access',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+		ids.New("tok"), auth.HashToken(access), clientID, userID, scope, family, accessExp, now, resource, version, policy, identity)
 	if err != nil {
 		return "", "", 0, err
 	}
-	_, err = tx.Exec(ctx, `insert into oauth_tokens(id,token_hash,kind,client_id,user_id,scope,family_id,expires_at,created_at,resource)
-		values($1,$2,'refresh',$3,$4,$5,$6,$7,$8,$9)`,
-		ids.New("tok"), auth.HashToken(refresh), clientID, userID, scope, family, refreshExp, now, resource)
+	_, err = tx.Exec(ctx, `insert into oauth_tokens(id,token_hash,kind,client_id,user_id,scope,family_id,expires_at,created_at,resource,subject_version,policy_version,identity_id)
+		values($1,$2,'refresh',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+		ids.New("tok"), auth.HashToken(refresh), clientID, userID, scope, family, refreshExp, now, resource, version, policy, identity)
 	if err != nil {
 		return "", "", 0, err
 	}
@@ -903,6 +910,8 @@ func (s *Server) handleIntrospect(w http.ResponseWriter, r *http.Request) {
 // 数据源/依赖故障是 500 server_error，不得伪装成 invalid_grant 诱导重新授权。
 func writeTokenExchangeError(w http.ResponseWriter, s *Server, err error, invalidGrantDesc string) {
 	switch {
+	case errors.Is(err, platform.Unavailable):
+		writeOAuthError(w, 503, "temporarily_unavailable", "平台暂不可用")
 	case errors.Is(err, errInvalidTarget):
 		writeOAuthError(w, http.StatusBadRequest, codeInvalidTarget, "resource 与令牌绑定的资源不一致；实例 canonical origin 为 "+s.canonicalOrigin())
 	case errors.Is(err, errInvalidGrant):

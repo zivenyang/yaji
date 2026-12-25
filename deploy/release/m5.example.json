@@ -1,0 +1,70 @@
+{
+  "streams": [
+    {
+      "version": "m5-read-1",
+      "mode": "central",
+      "iss": "https://issuer.example.test",
+      "instance_id": "art",
+      "resource": "https://works.example.test/mcp",
+      "authority": "https://oiam-internal.example.test",
+      "internal": "https://works-private.example.test:8447",
+      "listen": "0.0.0.0:8447",
+      "ca_file": "/run/yaji-identity/central-ca.pem",
+      "cert_file": "/run/yaji-identity/central-resource.pem",
+      "key_file": "/run/yaji-identity/central-resource.key",
+      "clients": [
+        {
+          "client_id": "ai-cloud",
+          "display_name": "并蒂莲",
+          "enabled": false,
+          "profile": "yaji-read-1",
+          "scope": "yaji:read",
+          "client_jwks": "/run/yaji-identity/central-ai-cloud.json",
+          "subjects": [
+            "00000000-0000-4000-8000-000000000001"
+          ],
+          "provision": "prebound"
+        },
+        {
+          "client_id": "example-assistant",
+          "display_name": "参考助手",
+          "enabled": false,
+          "profile": "yaji-read-1",
+          "scope": "yaji:read",
+          "client_jwks": "/run/yaji-identity/central-example-assistant.json",
+          "subjects": [
+            "00000000-0000-4000-8000-000000000001"
+          ],
+          "provision": "prebound"
+        }
+      ]
+    },
+    {
+      "version": "m5-read-1",
+      "mode": "direct",
+      "iss": "https://assistant.example.test",
+      "instance_id": "art",
+      "resource": "https://works.example.test/mcp",
+      "authority": "https://assistant-internal.example.test",
+      "internal": "https://works-private.example.test:8448",
+      "listen": "0.0.0.0:8448",
+      "ca_file": "/run/yaji-identity/direct-ca.pem",
+      "cert_file": "/run/yaji-identity/direct-resource.pem",
+      "key_file": "/run/yaji-identity/direct-resource.key",
+      "clients": [
+        {
+          "client_id": "example-assistant",
+          "display_name": "参考助手",
+          "enabled": false,
+          "profile": "yaji-read-1",
+          "scope": "yaji:read",
+          "client_jwks": "/run/yaji-identity/direct-example-assistant.json",
+          "subjects": [
+            "local-user"
+          ],
+          "provision": "prebound"
+        }
+      ]
+    }
+  ]
+}

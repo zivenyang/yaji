@@ -90,9 +90,9 @@ func TestAdminEndpointsRequireAuth(t *testing.T) {
 
 func TestAPIMethodNotAllowed(t *testing.T) {
 	s := newRoutingTestServer(t)
-	status, header, body := doRequest(t, s, http.MethodGet, "/api/auth/login")
+	status, header, body := doRequest(t, s, http.MethodGet, "/api/auth/logout")
 	if status != http.StatusMethodNotAllowed {
-		t.Fatalf("GET /api/auth/login 应 405，实际 %d %+v", status, body)
+		t.Fatalf("GET /api/auth/logout 应 405，实际 %d %+v", status, body)
 	}
 	if allow := header.Get("Allow"); allow != http.MethodPost {
 		t.Fatalf("405 必须带 Allow: POST，实际 %q", allow)

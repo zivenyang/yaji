@@ -2,17 +2,13 @@
 """真实客户端 OAuth 正常同意驱动器（Claude Code / Codex CLI）。
 
 职责边界：
-  - 只负责把客户端 `mcp login --no-browser` 打印的授权页当作用户浏览器打开，
-    以隔离实例的随机开发账号提交一次真实的服务端同意表单，并把 loopback
-    回调 URL 交回客户端自身的回调监听器。
-  - 不读取、不保存、不打印任何 access/refresh token、授权码、Cookie 或
-    客户端凭据存储内容；令牌交换由客户端自己完成并只落在客户端自己的
-    凭据存储中。
+  - 浏览器代办仅使用指定隔离实例的新测试会话，提交雅集同意表单。
+  - 一次性授权码只通过注册的回调交给客户端。令牌由客户端保管。
   - 输出脱敏 JSON（请求 scope/resource/回调 host/各步状态码/退出码）。
 
 用法：
   oauth_login.py --client cc --state-file /path/state.env --workdir /tmp/x/work \
-      --log /tmp/x/oauth.json [--client-home /tmp/x/codex-home] [--username linjian]
+      --log /tmp/x/oauth.json [--client-home /tmp/x/codex-home] --session-file /private/test.cookies
 """
 
 import argparse
@@ -55,8 +51,8 @@ def load_state(path: str) -> dict:
                 continue
             key, value = line.split("=", 1)
             out[key] = value
-    if not out.get("GA_BASE_URL") or not out.get("GA_DEV_PASSWORD"):
-        raise SystemExit("state.env 缺少 GA_BASE_URL / GA_DEV_PASSWORD")
+    if not out.get("GA_BASE_URL"):
+        raise SystemExit("state.env 缺少 GA_BASE_URL")
     return out
 
 
@@ -122,7 +118,7 @@ def cert_sha256(path: str) -> str:
         return ""
 
 
-def consent(base: str, auth_url: str, username: str, password: str, ca_cert: str = "") -> dict:
+def consent(base: str, auth_url: str, session_file: str, ca_cert: str = "") -> dict:
     parsed = urllib.parse.urlparse(auth_url)
     query = urllib.parse.parse_qs(parsed.query)
     result = {
@@ -133,7 +129,12 @@ def consent(base: str, auth_url: str, username: str, password: str, ca_cert: str
         "redirectHost": urllib.parse.urlparse((query.get("redirect_uri") or [""])[0]).netloc,
         "pkce": query.get("code_challenge_method", [None])[0],
     }
-    jar = http.cookiejar.CookieJar()
+    if parsed.scheme!="https" or parsed.scheme+"://"+parsed.netloc!=base or parsed.path!="/oauth/authorize":
+        raise ValueError("unexpected client origin")
+    if os.stat(session_file).st_mode & 0o077:
+        raise ValueError("session file must be private")
+    jar = http.cookiejar.MozillaCookieJar(session_file)
+    jar.load(ignore_discard=True)
     opener = build_opener(jar, ca_cert)
     page_resp = opener.open(urllib.request.Request(auth_url), timeout=30)
     page = page_resp.read().decode("utf-8", "replace")
@@ -144,7 +145,7 @@ def consent(base: str, auth_url: str, username: str, password: str, ca_cert: str
         return result
     state_token = html.unescape(match.group(1))
     form = urllib.parse.urlencode(
-        {"state_token": state_token, "decision": "approve", "username": username, "password": password}
+        {"state_token": state_token, "decision": "approve"}
     ).encode()
     # 同意表单与授权页同 origin；TLS 模式即 TLS canonical origin。
     submit_url = parsed.scheme + "://" + parsed.netloc + "/oauth/authorize"
@@ -171,6 +172,9 @@ def consent(base: str, auth_url: str, username: str, password: str, ca_cert: str
         cb_query = urllib.parse.parse_qs(urllib.parse.urlparse(location).query)
         result["callbackHasCode"] = bool(cb_query.get("code"))
         result["callbackStateEcho"] = bool(cb_query.get("state"))
+        callback = urllib.parse.urlparse(location)
+        if callback.hostname not in ("localhost", "127.0.0.1", "::1") or callback.scheme != "http" or cb_query.get("state") != query.get("state"):
+            raise ValueError("unexpected callback")
         result["callbackUrl"] = location
         try:
             cb = urllib.request.urlopen(location, timeout=30)
@@ -209,7 +213,7 @@ def main() -> int:
     ap.add_argument("--log", required=True)
     ap.add_argument("--client-home", default="")
     ap.add_argument("--publish-only", action="store_true", help="Codex 仅申请 read 和 publish scope")
-    ap.add_argument("--username", default="linjian")
+    ap.add_argument("--session-file", required=True)
     ap.add_argument("--timeout", type=int, default=180)
     # TLS 模式（A6-TLS）：--base-url 指向 https canonical origin，--ca-cert 为
     # 隔离栈自签 CA。仅通过 SSL_CERT_FILE/NODE_EXTRA_CA_CERTS/CODEX_CA_CERTIFICATE
@@ -278,7 +282,7 @@ def main() -> int:
             drain(master_fd, proc, 1)
             proc.kill()
             return 2
-        consent_info = consent(base, auth_url, args.username, state["GA_DEV_PASSWORD"], ca_cert=ca_cert)
+        consent_info = consent(base, auth_url, args.session_file, ca_cert=ca_cert)
         callback_url = consent_info.pop("callbackUrl", None)
         # 授权码只用于交给客户端自己的 loopback 监听器；绝不写入日志。
         summary.update(consent_info)

@@ -425,19 +425,11 @@ func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []mode
 		return out, nil
 	}
 	ownerIDs := make([]string, 0, len(works))
-	versionIDs := make([]string, 0, len(works)*2)
 	workIDs := make([]string, 0, len(works))
 	forkIDs := make([]string, 0, len(works))
-	versionSet := map[string]bool{}
 	for _, w := range works {
 		ownerIDs = append(ownerIDs, w.OwnerID)
 		workIDs = append(workIDs, w.ID)
-		for _, id := range []*string{w.DefaultVersionID, w.LatestVersionID} {
-			if id != nil && !versionSet[*id] {
-				versionIDs = append(versionIDs, *id)
-				versionSet[*id] = true
-			}
-		}
 		if w.ForkedFromWorkID != nil {
 			forkIDs = append(forkIDs, *w.ForkedFromWorkID)
 		}
@@ -463,24 +455,20 @@ func (s *Server) buildCards(ctx context.Context, actor *auth.Actor, works []mode
 			owners[r.ID] = r
 		}
 	}
-	versions := map[string]cardVersion{}
-	if len(versionIDs) > 0 {
-		if rows, err := db.All[cardVersion](ctx, s.Store, `select id,work_id,status,semver,prerelease,published_at,preview_entry,profile->'showcase' as showcase,profile ? 'capability' as has_capability,
-			license,copyright,license_source,legal_detection,scan_state,scan_findings from work_versions where id = any($1)`, versionIDs); err == nil {
-			for _, r := range rows {
-				versions[r.ID] = r
-			}
-		}
-	}
-	// R-01：卡片的 default/latest/协议/预览必须来自“可公开暴露”的版本集合，
-	// 不得仅凭 DB 指针把未确认法务或被扫描阻断的版本暴露给匿名/社区。
-	publishedByWork := map[string][]cardVersion{}
-	if rows, err := db.All[cardVersion](ctx, s.Store, `select id,work_id,status,semver,prerelease,published_at,preview_entry,profile->'showcase' as showcase,profile ? 'capability' as has_capability,
+	// The visibility policy may select a different default than either stored
+	// pointer. Use the same published rows for selection and card metadata.
+	rows, err := db.All[cardVersion](ctx, s.Store, `select id,work_id,status,semver,prerelease,published_at,preview_entry,profile->'showcase' as showcase,profile ? 'capability' as has_capability,
 		license,copyright,license_source,legal_detection,scan_state,scan_findings
-		from work_versions where work_id = any($1) and status='published'`, workIDs); err == nil {
-		for _, r := range rows {
-			publishedByWork[r.WorkID] = append(publishedByWork[r.WorkID], r)
-		}
+		from work_versions where work_id = any($1) and status='published'`, workIDs)
+	if err != nil {
+		return nil, httpx.Err(http.StatusInternalServerError, "internal", "读取作品版本失败")
+	}
+	publishedByWork := map[string][]cardVersion{}
+	versions := make(map[string]*cardVersion, len(rows))
+	for i := range rows {
+		v := &rows[i]
+		versions[v.ID] = v
+		publishedByWork[v.WorkID] = append(publishedByWork[v.WorkID], *v)
 	}
 	draftCounts := map[string]int64{}
 	if actor != nil {

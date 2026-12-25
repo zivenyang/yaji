@@ -1,14 +1,14 @@
 // Playwright uses separate fresh contexts for the author and the reviewer.
-// Only the disposable instance's login form and session endpoints see credentials.
+// Only the synthetic issuer receives source identity cookies.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const { chromium } = require('playwright-core')
-const { origin, password, title, instance } = JSON.parse(fs.readFileSync(0, 'utf8'))
-assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/)
+const { origin, title, instance } = JSON.parse(fs.readFileSync(0, 'utf8'))
+assert.match(origin, /^https:\/\/127\.0\.0\.1:\d+$/)
 assert.match(instance, /^yaji-p4-intentcycle-[a-f0-9]+$/)
 
 async function run() {
-  const browser = await chromium.launch({ channel: 'chrome', headless: true })
+  const browser = await chromium.launch({ channel: 'chrome', args: ['--ignore-certificate-errors-spki-list=' + process.env.YAJI_TEST_SPKI], headless: true })
   try {
     const login = async (username, path) => {
       const ctx = await browser.newContext({ locale: 'zh-CN', baseURL: origin })
@@ -17,8 +17,7 @@ async function run() {
       const session = await (await ctx.request.get('/api/auth/session')).json()
       assert.equal(session.instance.id, instance)
       assert.equal(session.instance.publishReview, 'manual')
-      const res = await ctx.request.post('/api/auth/login', { data: { username, password } })
-      assert.equal(res.status(), 200)
+      await require('./web-fixture.cjs').platformLogin(ctx, username)
       const page = await ctx.newPage()
       await page.goto(path)
       return page

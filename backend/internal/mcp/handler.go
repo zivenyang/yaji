@@ -142,6 +142,28 @@ type rpcError struct {
 	Data    any    `json:"data,omitempty"`
 }
 
+func (h *Handler) readBody(w http.ResponseWriter, r *http.Request, delegated bool) ([]byte, bool) {
+	// 4 MiB 解码后文件须容纳 Base64 和 JSON 开销。按请求体另设上限，超长不能伪装成语法错误。
+	maxRequest := 8 << 20
+	if delegated {
+		maxRequest = 16 << 10
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, int64(maxRequest)+1))
+	if len(body) > maxRequest {
+		msg := "MCP 请求超过 8 MiB，请用 yaji_create_upload 分离制品字节"
+		if delegated {
+			msg = "只读委托请求超过 16 KiB"
+		}
+		h.writeRPCStatus(w, http.StatusRequestEntityTooLarge, rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32600, Message: msg}})
+		return nil, false
+	}
+	if err != nil {
+		h.writeRPC(w, rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32700, Message: "读取请求失败"}})
+		return nil, false
+	}
+	return body, true
+}
+
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -162,6 +184,17 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if versionErr != nil && r.Header.Get("Authorization") == "" {
 		h.writeRPCStatus(w, http.StatusBadRequest, rpcResponse{JSONRPC: "2.0", ID: json.RawMessage("null"), Error: versionErr})
 		return
+	}
+	// Independent revocation has no local event. Never carry a successful v2
+	// check across a slow body read. Other clients still authenticate first.
+	preRead := auth.HasDelegationBearer(r)
+	var body []byte
+	if preRead {
+		var ok bool
+		body, ok = h.readBody(w, r, true)
+		if !ok {
+			return
+		}
 	}
 	actor, authErr := h.Authenticate(r)
 	if authErr != nil {
@@ -185,19 +218,44 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r = r.WithContext(WithAccessCache(r.Context()))
-	// 4 MiB 解码后文件须容纳 Base64 和 JSON 开销。按请求体另设上限，超长不能伪装成语法错误。
-	const maxRequest = 8 << 20
-	body, err := io.ReadAll(io.LimitReader(r.Body, maxRequest+1))
-	if len(body) > maxRequest {
-		h.writeRPCStatus(w, http.StatusRequestEntityTooLarge, rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32600, Message: "MCP 请求超过 8 MiB，请用 yaji_create_upload 分离制品字节"}})
-		return
-	}
-	if err != nil {
-		h.writeRPC(w, rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32700, Message: "读取请求失败"}})
-		return
+	if !preRead {
+		var ok bool
+		body, ok = h.readBody(w, r, actor.Delegated())
+		if !ok {
+			return
+		}
 	}
 	var req rpcRequest
-	if err := json.Unmarshal(body, &req); err != nil {
+	if actor.Delegated() {
+		if actor.Binding.Mode == "direct" {
+			if len(r.Header.Values("MCP-Protocol-Version")) != 1 || r.Header.Get("MCP-Protocol-Version") != DefaultProtocolVersion {
+				h.writeRPCStatus(w, 400, rpcResponse{JSONRPC: "2.0", ID: json.RawMessage("null"), Error: &rpcError{Code: -32602, Message: "需要 MCP 2025-06-18"}})
+				return
+			}
+			if !validDirectRequest(body, &req) {
+				id := req.ID
+				if !validRPCID(id) {
+					id = json.RawMessage("null")
+				}
+				status := 200
+				if forbiddenDirect(req) {
+					status = 403
+				}
+				h.writeRPCStatus(w, status, rpcResponse{JSONRPC: "2.0", ID: id, Error: &rpcError{Code: -32602, Message: "直连请求超出授权或参数无效"}})
+				return
+			}
+		} else if !validDelegationRequest(body, &req) {
+			id := req.ID
+			if !validRPCID(id) {
+				id = json.RawMessage("null")
+			}
+			h.writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: id, Error: &rpcError{Code: -32602, Message: "委托不允许此方法、工具或参数"}})
+			return
+		}
+		// Ignore all caller-selected discovery and response profiles.
+		r = r.Clone(r.Context())
+		r.Header.Del(ProfileHeader)
+	} else if err := json.Unmarshal(body, &req); err != nil {
 		h.writeRPC(w, rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32700, Message: "JSON-RPC 解析失败"}})
 		return
 	}
@@ -260,7 +318,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		protocol := negotiateProtocol(req.Params)
-		if h.Logger != nil {
+		if h.Logger != nil && !actor.Delegated() {
 			logged := "unrecognized"
 			if protocolDate.MatchString(protocol) {
 				logged = protocol
@@ -274,6 +332,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"serverInfo":      map[string]any{"name": "yaji", "title": "雅集", "version": "0.2.0"},
 			"instructions":    guideHint,
 			"_meta":           map[string]any{"yaji": map[string]any{"toolSchemaVersion": ToolSchemaVersion}},
+		}
+		if actor.Delegated() {
+			result["capabilities"] = map[string]any{"tools": map[string]any{"listChanged": false}}
+			result["instructions"] = "仅可核对本人身份和分页查询本人作品。"
 		}
 		h.writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: result})
 		return
@@ -293,7 +355,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		list := make([]map[string]any, 0, len(tools))
 		for i := range tools {
 			t := tools[i]
-			if !inProfile(profile(r), t.Name) {
+			if actor.Delegated() && !DelegationTool(&t) || !inProfile(profile(r), t.Name) {
 				continue
 			}
 			access := h.Backend.ToolAccess(r.Context(), actor, &t)
